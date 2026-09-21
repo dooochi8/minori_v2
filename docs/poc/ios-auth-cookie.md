@@ -23,10 +23,10 @@
 
 ## 参照基準
 
-- 親checkpointではBetter Auth `1.7.5`を採用候補としている。公式GitHub releaseはv1.7.5（commit `5468e6b`、2026-09-14公開）を示す。ただしHIRANO-385の統合・検証は未完了であり、ここでは参照版であって確定版ではない。
-- Capacitorの採用版はHIRANO-385側の決定に従う。今回参照した公式文書はCapacitor v8（2026-09-22閲覧）。依存追加・root manifest/lock変更は行っていない。
+- HIRANO-385ではSchema生成に使うBetter Auth `1.7.5`を採用候補としている。公式GitHub releaseはv1.7.5（commit `5468e6b`、2026-09-14公開）を示す。ただしHIRANO-385はSchema/Migrationが対象であり、runtime Session・認証APIの成立を担当または保証しない。
+- Capacitorは既存manifest/lockで固定済みの`8.5.2`を基点とする。今回参照した公式文書はCapacitor v8（2026-09-22閲覧）。依存追加・root manifest/lock変更は行っていない。
 - Appleの挙動はWebKit API資料とWebKit公式記事を根拠にする。ただしWKWebView内のCapacitor custom schemeに対するCookie policyの最終挙動は、対象OS・実機で観測する。
-- Cloudflare固定hostはproductionの`<worker>.<account>.workers.dev`または確定したCustom Domain/Routeを指す。deployごとに変わるPreview URLは使わない。Worker名やaccount subdomain変更でもhostが変わるため、設定値として固定・記録する。
+- 本プロジェクトでいうCloudflare固定hostは、HIRANO-383が用意する**開発環境**の`<worker>.<account>.workers.dev` URLを指し、本番deployを意味しない。deployごとに変わるPreview URLは使わない。Worker名やaccount subdomain変更でもhostが変わるため、設定値として固定・記録する。
 
 ## 公式一次source
 
@@ -117,13 +117,13 @@ Cloudflare側はReadableStreamをそのままResponse bodyへ返し、`response.
 | C-09 | 強制終了→再起動、端末再起動、期限内 | 同一Sessionを再ログインなしで利用 | 実機必須、20/20対象 |
 | C-10 | `nonPersistent` storeまたはwebsite data消去 | Session復元しない。通常再ログインへ遷移 | 実機必須 |
 | C-11 | logout後に旧Cookieを再送 | 401、Cookie消去指示 | 準備済・実機必須 |
-| C-12 | 全端末失効/退園/Role変更後に旧Cookieを再送 | 即時拒否、旧権限データ0件 | HIRANO-385/389統合必須 |
-| C-13 | 絶対30日、実利用なし14日の境界前後 | 境界後401。background通信でidle期限延長なし | HIRANO-385統合必須 |
+| C-12 | 全端末失効/退園/Role変更後に旧Cookieを再送 | 即時拒否、旧権限データ0件 | HIRANO-388と後続認可実装が必要（認可の子Issue割当は未確認） |
+| C-13 | 絶対30日、実利用なし14日の境界前後 | 境界後401。background通信でidle期限延長なし | HIRANO-388統合必須 |
 | C-14 | stream responseを読む | 完了前に複数chunkを観測 | 準備済・実機必須 |
-| C-15 | 初期/途中/完了直前で切断 | 再接続GETで同一runの最終結果。再実行0件 | 準備済・HIRANO-389統合・実機必須 |
+| C-15 | 初期/途中/完了直前で切断 | 再接続GETで同一runの最終結果。別Session取得0件、再実行0件 | 準備済・HIRANO-373/REQ-API-02側のAPI実装（子Issue未割当）・HIRANO-389実機必須 |
 | C-16 | CapacitorHttp patch ON/OFF | transport、Cookie store、chunk時刻を別記。buffering構成はT-STREAM不合格 | 実機必須 |
 | C-17 | redirectが別hostへ向く | Cookie/CSRF/Originを別hostへ転送せず、安全に失敗 | Better Auth実装・実機必須 |
-| C-18 | fixed host名、Worker名、Preview URLを照合 | 許可されたproduction hostだけ。Preview URL 0件 | Cloudflare統合必須 |
+| C-18 | fixed host名、Worker名、Preview URLを照合 | 許可された開発環境の固定hostだけ。Preview URL 0件 | HIRANO-383統合必須 |
 
 ## 準備harness
 
@@ -134,17 +134,19 @@ PATH=/Users/norihitohirano/.nvm/versions/node/v24.11.0/bin:$PATH \
   node --test poc/ios-auth/cookie/harness.test.mjs
 ```
 
-検査するのはCookie header属性、exact Origin/CORS、preflight、Cookie+CSRF、logout/期限切れ、逐次stream、切断後の結果取得である。Node fetchはブラウザCookie jar/CORS/WebKit policyを実装せず、テストがCookieとOriginを明示送信する。この成功をWKWebView実証として扱わない。fixtureのSession/CSRF値は合成値で、ログへ出力しない。
+検査するのはCookie header属性、exact Origin/CORS、preflight、Cookie+CSRF、logout/期限切れ、逐次NDJSON、切断後の結果取得、runのSession所有権である。Node fetchはブラウザCookie jar/CORS/WebKit policyを実装せず、テストがCookieとOriginを明示送信する。この成功をWKWebView実証として扱わない。fixtureのSession/CSRF値は合成値で、ログへ出力しない。このPoC testはrootの`pnpm test`対象外なので、上記コマンドを別途実行する。
 
 ## 実機試験チェックリスト
 
 ### 前提記録
 
-- [ ] HIRANO-385のBetter Auth実装commit・version・Cookie全一覧を記録した。
-- [ ] HIRANO-389のstream/final-result API commitを記録した。
-- [ ] HIRANO-383のCapacitor app commit・Capacitor/iOS deployment targetを記録した。
+- [ ] HIRANO-385のBetter Auth Schema/Migration commitと採用versionを記録した。
+- [ ] HIRANO-386/387/388のruntime認証実装commit・Cookie全一覧・Session設定を記録した。
+- [ ] HIRANO-373・REQ-API-02・ADR-052配下で実装されるstream/final-result APIのcommitを記録した（現時点で子Issue割当は未確認）。
+- [ ] HIRANO-389のCapacitor app commit・Capacitor/iOS deployment target・Simulator/実機結果を記録した。
+- [ ] HIRANO-383のCloudflare開発環境deploy・固定workers.dev URLの証跡を記録した。
 - [ ] iPhone/iPad各端末名、OS build、app build、Debug/TestFlightを記録した。
-- [ ] production固定hostを記録し、Preview URLではないことを確認した。
+- [ ] 開発環境の固定workers.dev hostを記録し、Preview URLや本番deployではないことを確認した。
 - [ ] 合成account/園だけを使用し、秘密値を画面・log・証跡へ含めない。
 
 ### Cookie/Origin
@@ -202,8 +204,10 @@ JS storage / console / crash / URL漏えい件数:
 
 ## 未実施・依存
 
-- HIRANO-385のBetter Auth 1.7.5候補統合が未完了のため、実Cookie名・全Cookie属性、Session期限/失効、trustedOriginsの実設定は未検証。
-- HIRANO-389のAPI/streaming実装が未統合のため、Cloudflare上のchunking、切断復元、二重実行0件は未検証。
-- HIRANO-383のCapacitor appが未統合のため、WKWebViewのOrigin、Cookie受理・永続化・再送、JS非露出、実機streamingは未検証。
+- HIRANO-385のBetter Auth 1.7.5候補Schema/Migration統合が未完了である。これはruntime Session・認証APIの完了を意味しない。
+- HIRANO-386/387/388が未完了のため、実Cookie名・全Cookie属性、trustedOrigins、login/logout、Session復元・期限・失効は未検証。
+- HIRANO-373・REQ-API-02・ADR-052に必要なAPI streaming/final-result実装は未統合で、現時点では担当子Issueも確認できない。Cloudflare上のchunking、切断復元、Session/tenant境界、二重実行0件は未検証。
+- HIRANO-383のCloudflare開発環境deploy・固定workers.dev URL確認が未完了である。本番deployは対象外。
+- HIRANO-389のCapacitor Simulator/実機確認が未完了のため、WKWebViewのOrigin、Cookie受理・永続化・再送、JS非露出、実機streamingは未検証。
 - Apple実機、TestFlight、Cloudflareへのdeployは今回実施していない。T-AUTH-02、T-STREAM-01は未合格。
 - Cookie方式の採否、ADR-050本体への反映は、他方式との比較と上記実機結果を受けて親担当が行う。

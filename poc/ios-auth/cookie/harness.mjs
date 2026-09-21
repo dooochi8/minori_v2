@@ -40,6 +40,8 @@ export async function startHarness({
   allowedOrigin = 'capacitor://localhost',
   sessionTtlMs = 60_000,
   streamDelayMs = 25,
+  now = () => Date.now(),
+  streamStep = () => delay(streamDelayMs),
 } = {}) {
   const sessions = new Map();
   const runs = new Map();
@@ -83,7 +85,7 @@ export async function startHarness({
     if (req.method === 'POST' && url.pathname === '/login') {
       const id = token();
       const csrf = token();
-      sessions.set(id, { csrfDigest: digest(csrf), expiresAt: Date.now() + sessionTtlMs, revoked: false });
+      sessions.set(id, { csrfDigest: digest(csrf), expiresAt: now() + sessionTtlMs, revoked: false });
       return sendJson(
         res,
         201,
@@ -94,7 +96,7 @@ export async function startHarness({
 
     const id = cookieValue(req.headers.cookie);
     const session = id && sessions.get(id);
-    if (!session || session.revoked || session.expiresAt <= Date.now()) {
+    if (!session || session.revoked || session.expiresAt <= now()) {
       return sendJson(res, 401, { error: 'invalid_session' }, cors);
     }
 
@@ -105,7 +107,8 @@ export async function startHarness({
     if (req.method === 'GET' && url.pathname === '/stream/result') {
       const run = runs.get(url.searchParams.get('id'));
       if (!run) return sendJson(res, 404, { error: 'run_not_found' }, cors);
-      return sendJson(res, 200, run, cors);
+      if (run.ownerSessionId !== id) return sendJson(res, 404, { error: 'run_not_found' }, cors);
+      return sendJson(res, 200, { id: run.id, status: run.status, result: run.result }, cors);
     }
 
     if (!equalSecret(req.headers['x-csrf-token'], session.csrfDigest)) {
@@ -126,7 +129,7 @@ export async function startHarness({
 
     if (req.method === 'POST' && url.pathname === '/stream') {
       const runId = token(12);
-      const run = { id: runId, status: 'running', result: null };
+      const run = { id: runId, ownerSessionId: id, status: 'running', result: null };
       runs.set(runId, run);
       res.writeHead(200, {
         ...cors,
@@ -139,9 +142,9 @@ export async function startHarness({
         { type: 'delta', text: 'beta' },
         { type: 'done', result: 'alphabeta' },
       ];
-      for (const event of events) {
+      for (const [index, event] of events.entries()) {
         if (!res.destroyed) res.write(`${JSON.stringify(event)}\n`);
-        await delay(streamDelayMs);
+        if (index < events.length - 1) await streamStep();
       }
       run.status = 'complete';
       run.result = 'alphabeta';
@@ -159,7 +162,11 @@ export async function startHarness({
   const address = server.address();
   return {
     baseUrl: `http://127.0.0.1:${address.port}`,
-    close: () => new Promise((resolve, reject) => server.close((error) => (error ? reject(error) : resolve()))),
+    close: () =>
+      new Promise((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()));
+        server.closeAllConnections();
+      }),
   };
 }
 
