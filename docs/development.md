@@ -67,12 +67,13 @@ Phase 0合格前にCore 6全体、全21 AI App、園マニュアルRAG、Push通
 
 ## Commands
 
-Phase 0の開発基盤Issueで、以下を実コマンドへ置き換える。
+SETUP-02時点のworkspace検証コマンド。実アプリのdev、lint、個別testは後続のSETUP-03・04で追加する。
 
-```text
-setup: TBD
-dev: TBD
-test: TBD
-lint: TBD
-build: TBD
+```bash
+corepack enable
+pnpm install --frozen-lockfile
+pnpm check:boundaries
+pnpm test
+pnpm typecheck
+pnpm build
 ```

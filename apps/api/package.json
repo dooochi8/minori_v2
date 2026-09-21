@@ -1,0 +1,13 @@
+{
+  "name": "@minori/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "minori": {
+    "environment": "server"
+  },
+  "dependencies": {
+    "@minori/contracts": "workspace:*",
+    "@minori/db": "workspace:*"
+  }
+}
