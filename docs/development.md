@@ -1,5 +1,13 @@
 # Development workflow
 
+## Repository settings
+
+- GitHub repositoryはprivate。
+- GitHub Issuesは無効化し、開発タスクはLinearへ集約する。
+- merge commitは無効、squash mergeとrebase mergeは有効。
+- マージ後の作業ブランチは自動削除する。
+- 現在のGitHubプランではprivate repositoryのbranch protectionを設定できない。プラン変更までは `AGENTS.md` の「初期セットアップ以外はPR経由」を運用ルールとして守る。
+
 ## Before implementation
 
 1. Linear Project `minori_v2` で同じ成果のIssueを確認する。
