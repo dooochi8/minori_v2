@@ -6,6 +6,7 @@ public enum BridgePolicyError: Error, Equatable, Sendable {
   case callerSuppliedCredentialHeader(String)
   case invalidNativeCredential
   case responseTooLarge
+  case responseContractMismatch
 }
 
 public struct BridgeRequest: Equatable, Sendable {
@@ -31,12 +32,14 @@ public struct AuthorizedNativeRequest: Equatable, Sendable {
 }
 
 /// Response shape that is safe to serialize through the Capacitor bridge.
+/// The native response body is deliberately absent. Every body-bearing endpoint
+/// needs a separate, explicit DTO projection before it can cross the bridge.
 public struct BridgeResponse: Equatable, Sendable {
   public let statusCode: Int
   public let headers: [String: String]
-  public let body: Data
 }
 
+/// Raw transport data is native-only and must never be serialized directly.
 public struct NativeTransportResponse: Equatable, Sendable {
   public let statusCode: Int
   public let headers: [String: String]
@@ -128,9 +131,17 @@ public struct BridgeSecurityPolicy: Sendable {
     false
   }
 
-  public func expose(_ response: NativeTransportResponse) throws -> BridgeResponse {
+  /// Projects a native-consumed response to status and allowlisted metadata only.
+  /// There is intentionally no generic JSON or text response contract.
+  public func exposeStatusOnly(
+    _ response: NativeTransportResponse,
+    allowedStatusCodes: Set<Int>
+  ) throws -> BridgeResponse {
     guard response.body.count <= maximumResponseBytes else {
       throw BridgePolicyError.responseTooLarge
+    }
+    guard allowedStatusCodes.contains(response.statusCode) else {
+      throw BridgePolicyError.responseContractMismatch
     }
 
     let safeHeaders = response.headers.reduce(into: [String: String]()) { result, pair in
@@ -142,8 +153,7 @@ public struct BridgeSecurityPolicy: Sendable {
 
     return BridgeResponse(
       statusCode: response.statusCode,
-      headers: safeHeaders,
-      body: response.body
+      headers: safeHeaders
     )
   }
 }

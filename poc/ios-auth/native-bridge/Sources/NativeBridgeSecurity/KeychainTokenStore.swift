@@ -22,32 +22,23 @@ public final class KeychainTokenStore: @unchecked Sendable {
       throw KeychainTokenStoreError.unexpectedData
     }
 
-    let lookup = baseQuery()
-    let updateStatus = SecItemUpdate(
-      lookup as CFDictionary,
-      [kSecValueData as String: data] as CFDictionary
-    )
-
-    if updateStatus == errSecSuccess {
-      return
-    }
-    guard updateStatus == errSecItemNotFound else {
-      throw KeychainTokenStoreError.osStatus(updateStatus)
+    // Delete every matching legacy item, including synchronizable entries, then
+    // recreate it with the required attributes. Updating only kSecValueData could
+    // retain a weaker accessibility or synchronization policy from an older build.
+    let deleteStatus = SecItemDelete(deletionQuery() as CFDictionary)
+    guard deleteStatus == errSecSuccess || deleteStatus == errSecItemNotFound else {
+      throw KeychainTokenStoreError.osStatus(deleteStatus)
     }
 
-    var insert = lookup
-    insert[kSecValueData as String] = data
-    insert[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-    insert[kSecAttrSynchronizable as String] = false
-
-    let addStatus = SecItemAdd(insert as CFDictionary, nil)
+    let addStatus = SecItemAdd(insertionAttributes(data: data) as CFDictionary, nil)
     guard addStatus == errSecSuccess else {
       throw KeychainTokenStoreError.osStatus(addStatus)
     }
   }
 
   public func load() throws -> String {
-    var query = baseQuery()
+    var query = itemIdentity()
+    query[kSecAttrSynchronizable as String] = false
     query[kSecReturnData as String] = true
     query[kSecMatchLimit as String] = kSecMatchLimitOne
 
@@ -66,13 +57,27 @@ public final class KeychainTokenStore: @unchecked Sendable {
   }
 
   public func delete() throws {
-    let status = SecItemDelete(baseQuery() as CFDictionary)
+    let status = SecItemDelete(deletionQuery() as CFDictionary)
     guard status == errSecSuccess || status == errSecItemNotFound else {
       throw KeychainTokenStoreError.osStatus(status)
     }
   }
 
-  private func baseQuery() -> [String: Any] {
+  func deletionQuery() -> [String: Any] {
+    var query = itemIdentity()
+    query[kSecAttrSynchronizable as String] = kSecAttrSynchronizableAny
+    return query
+  }
+
+  func insertionAttributes(data: Data) -> [String: Any] {
+    var attributes = itemIdentity()
+    attributes[kSecValueData as String] = data
+    attributes[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+    attributes[kSecAttrSynchronizable as String] = false
+    return attributes
+  }
+
+  private func itemIdentity() -> [String: Any] {
     [
       kSecClass as String: kSecClassGenericPassword,
       kSecAttrService as String: service,

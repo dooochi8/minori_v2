@@ -65,7 +65,7 @@ private let syntheticToken = "synthetic-long-lived-token-never-use-a-real-secret
 
 @Test func responseNeverExposesCredentialOrRedirectHeaders() throws {
   let policy = BridgeSecurityPolicy(allowedHosts: ["api.example.test"])
-  let exposed = try policy.expose(
+  let exposed = try policy.exposeStatusOnly(
     NativeTransportResponse(
       statusCode: 200,
       headers: [
@@ -76,7 +76,8 @@ private let syntheticToken = "synthetic-long-lived-token-never-use-a-real-secret
         "X-Request-ID": "request-123",
       ],
       body: Data("{\"ok\":true}".utf8)
-    )
+    ),
+    allowedStatusCodes: [200]
   )
 
   #expect(
@@ -90,8 +91,42 @@ private let syntheticToken = "synthetic-long-lived-token-never-use-a-real-secret
 @Test func limitsBufferedResponses() {
   let policy = BridgeSecurityPolicy(allowedHosts: ["api.example.test"], maximumResponseBytes: 4)
   #expect(throws: BridgePolicyError.responseTooLarge) {
-    try policy.expose(
-      NativeTransportResponse(statusCode: 200, headers: [:], body: Data(repeating: 0, count: 5))
+    try policy.exposeStatusOnly(
+      NativeTransportResponse(statusCode: 200, headers: [:], body: Data(repeating: 0, count: 5)),
+      allowedStatusCodes: [200]
+    )
+  }
+}
+
+@Test func responseBodiesNeverCrossTheBridge() throws {
+  let policy = BridgeSecurityPolicy(allowedHosts: ["api.example.test"])
+  let bodies = [
+    #"{"token":"synthetic-long-lived-token-never-use-a-real-secret"}"#,
+    #"{"session":{"token":"synthetic-long-lived-token-never-use-a-real-secret"}}"#,
+    #"{"sessions":[{"token":"synthetic-long-lived-token-never-use-a-real-secret"}]}"#,
+    #"{"unexpected":{"shape":true}}"#,
+    "synthetic-long-lived-token-never-use-a-real-secret",
+  ]
+
+  for body in bodies {
+    let exposed = try policy.exposeStatusOnly(
+      NativeTransportResponse(statusCode: 200, headers: [:], body: Data(body.utf8)),
+      allowedStatusCodes: [200]
+    )
+    #expect(Mirror(reflecting: exposed).children.compactMap(\.label) == ["statusCode", "headers"])
+    #expect(!String(describing: exposed).contains(syntheticToken))
+    #expect(!String(describing: exposed).contains("unexpected"))
+  }
+
+  #expect(throws: BridgePolicyError.responseContractMismatch) {
+    try policy.exposeStatusOnly(
+      NativeTransportResponse(
+        statusCode: 400,
+        headers: [:],
+        body: Data(
+          #"{"error":{"token":"synthetic-long-lived-token-never-use-a-real-secret"}}"#.utf8)
+      ),
+      allowedStatusCodes: [200]
     )
   }
 }

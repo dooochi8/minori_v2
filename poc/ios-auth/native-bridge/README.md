@@ -8,12 +8,16 @@ It fixes the native security boundary before a Capacitor plugin is added:
 - native-only bearer injection;
 - fail-closed redirect policy;
 - response-header allowlist and buffered-response cap;
+- status-only response projection with no raw body passthrough;
 - metadata-only logging; and
-- a Keychain store using `kSecAttrAccessibleWhenUnlockedThisDeviceOnly`.
+- a Keychain store that removes legacy matching items before recreating them with
+  `kSecAttrAccessibleWhenUnlockedThisDeviceOnly` and synchronization disabled.
 
 The tests use only synthetic values and never read or write a Keychain item.
 They do not prove Capacitor integration, URLSession streaming, background recovery,
 server-side expiry/revocation, or behavior on a physical iPhone/iPad.
+Body-bearing endpoints remain fail-closed until a dedicated native consumer and
+explicit JS-facing DTO projection are implemented for each endpoint.
 
 Run:
 

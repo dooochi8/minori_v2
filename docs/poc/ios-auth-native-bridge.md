@@ -9,7 +9,7 @@
 
 `CapacitorHttp`を有効化するだけでは、ADR-050の不変条件を満たさない。8.5.2のiOS実装はJSからURL・headers・`disableRedirects`を受け取り、通常は`URLSession.shared.dataTask`の完了後に全bodyをBridgeへ返す。KeychainからのToken注入、送信先allowlist、redirectの強制拒否、逐次streamingは提供しない。
 
-長期TokenをJSへ返さないためには、Apple Security.frameworkとURLSessionを使う専用Native plugin境界が必要になる。JS公開APIにはKeychainの`get`を置かず、Native側がTokenを読み、固定送信先を検証し、認証headerを内部で付与する。レスポンスはheader allowlistを通し、`set-auth-token`、`set-cookie`、`location`をJSへ返さない。
+長期TokenをJSへ返さないためには、Apple Security.frameworkとURLSessionを使う専用Native plugin境界が必要になる。JS公開APIにはKeychainの`get`を置かず、Native側がTokenを読み、固定送信先を検証し、認証headerを内部で付与する。レスポンスはheader allowlistだけで安全とせず、raw bodyをJSへ返さない。Native内部で認証応答を消費し、endpointごとの明示DTOへ投影できるものだけを返す。`set-auth-token`、`set-cookie`、`location`もJSへ返さない。
 
 この構成でもXSSは解消しない。XSSはBridge経由で利用者権限の操作を呼べるため、Native側のmethod/path制限とサーバー側の本人・園・Role・対象認可、重要操作の再認証が必要である。
 
@@ -28,13 +28,15 @@
 
 ## Better Auth 1.7.5との接続点
 
-Bearer plugin 1.7.5の一次ソースでは、受信`Authorization: Bearer ...`をsession cookieへ変換し、session cookieを設定する応答では`set-auth-token` headerを公開する。したがって、Native Bridge方式を採る場合は次の境界が必要になる。
+Bearer plugin 1.7.5の一次ソースでは、受信`Authorization: Bearer ...`をsession cookieへ変換し、session cookieを設定する応答では`set-auth-token` headerを公開する。さらにsign-in/emailはJSON bodyのtop-level `token`へ`session.token`を返す。get-session、list-session等もendpoint別にbody schemaを監査する必要がある。したがって、Native Bridge方式を採る場合は次の境界が必要になる。
 
 1. ログイン・session更新を含むToken発行応答はNative transportが受ける。
 2. `set-auth-token`をNative側で検証してKeychainへ保存する。
 3. `set-auth-token`と`set-cookie`はJS向けresponse DTOへ含めない。
-4. 通常APIではKeychainから読んだTokenをNative内部で`Authorization`へ付与する。
-5. logout・全端末失効・退園・Role変更・絶対30日／未使用14日の正本はサーバーとし、端末削除だけを失効と呼ばない。
+4. 認証response bodyはNative内部で消費し、top-level `token`、nested `session.token`、session一覧、未知JSON、error bodyを透過転送しない。
+5. JSへ必要な値はendpoint別の明示DTOへ投影する。未対応endpoint/status/body contractはfail-closedにする。
+6. 通常APIではKeychainから読んだTokenをNative内部で`Authorization`へ付与する。
+7. logout・全端末失効・退園・Role変更・絶対30日／未使用14日の正本はサーバーとし、端末削除だけを失効と呼ばない。
 
 ただし、Token取得endpoint、更新タイミング、失効応答、cookieとの併用、再認証契約は未確定である。HIRANO-385はSchemaと版の前提、HIRANO-389はiOS起動の前提であり、どちらもこのruntime契約を完了しない。本PoCは独自Token protocolを追加せず、この接続を実装していない。固定Cloudflare開発hostはHIRANO-383の成果を待ち、Native broker、API失効、streamingには別の後続PoC実装が必要である。
 
@@ -48,9 +50,10 @@ Bearer plugin 1.7.5の一次ソースでは、受信`Authorization: Bearer ...`�
 - Native内部でのみBearer headerを付与する。
 - 認証付きrequestのredirectは同一hostを含め全拒否する。
 - JSへ返すresponse headerを`content-type`、`etag`、`last-modified`、`retry-after`、`x-request-id`だけに制限する。
+- raw response bodyを`BridgeResponse`から除去した。現在のharnessはNative消費済みresponseの許可statusとmetadataだけを返し、未知statusを拒否する。body-bearing endpointのDTO投影は未実装であり、追加するまでbodyをJSへ返せない。
 - buffered responseに上限を設ける。これはstreaming実装の代替ではない。
 - log helperはmethod、host、statusだけを出し、path、query、headers、bodyを受け取らない。
-- Keychain itemは`kSecAttrAccessibleWhenUnlockedThisDeviceOnly`、非synchronizableで保存し、Native内部にだけ`load()`を持つ。
+- Keychain itemは`kSecAttrAccessibleWhenUnlockedThisDeviceOnly`、非synchronizableで保存し、Native内部にだけ`load()`を持つ。保存時は同期itemを含む同一identityの既存itemを削除し、強い属性で再作成する。追加失敗時は旧itemを復元せず再認証へ倒すfail-closed移行であり、弱い属性を引き継がない。
 
 Keychain harnessはmacOS test buildとiOS 16 Simulator target向けcompileの対象だが、testは実Keychainを読み書きしない。すべて合成Tokenを使う。Simulator runtimeは起動していない。
 
@@ -62,9 +65,10 @@ Keychain harnessはmacOS test buildとiOS 16 Simulator target向けcompileの対
 | JSからcredential header上書き | caller credential headerを拒否、Nativeだけが注入 | `injectsNativeTokenAndRejectsCallerCredentials` | 合成Tokenで実行可能 | WebViewから全大小文字、重複headerを試す |
 | redirect先への認証情報漏えい | Native delegateで全redirect拒否 | `rejectsUnsafeMethodsAndAllRedirects` | policyとして実行可能 | 301/302/303/307/308、同一host・別host、method変換をURLSessionで確認 |
 | response headerからTokenがJSへ露出 | response header allowlist | `responseNeverExposesCredentialOrRedirectHeaders` | 合成headerで実行可能 | Better Auth実応答、Web Inspector、Console、Crash採取を確認 |
+| response bodyからTokenがJSへ露出 | raw bodyをBridge DTOから除外、許可statusだけ投影、endpoint別DTO未実装は拒否 | `responseBodiesNeverCrossTheBridge` | top-level token、nested session.token、session一覧、error、未知JSON、textを合成試験 | sign-in/get-session/list-session等をendpoint別に監査・投影 |
 | ログ漏えい | metadata-only log、raw error/request禁止 | `logMetadataOmitsQueryHeadersBodyAndToken` | 合成queryで実行可能 | OSLog、Capacitor、Cloudflare、Crash/Sentry等の全経路を検索 |
 | 巨大bodyでBridge memory圧迫 | buffered response上限、file transfer/streamは別経路 | `limitsBufferedResponses` | 境界値で実行可能 | Memory graph、background、切断を実機確認 |
-| Tokenの端末移行・iCloud同期 | `WhenUnlockedThisDeviceOnly`、sync false | コンパイルのみ | 実Keychain未操作 | 再起動、locked、backup restore、再install、logout削除を実機確認 |
+| Tokenの端末移行・iCloud同期 | legacy同期itemも削除し`WhenUnlockedThisDeviceOnly`、sync falseで再作成 | `keychainMigrationRecreatesItemWithRequiredAttributes` | query/attributesを合成試験。実Keychain未操作 | 再起動、locked、backup restore、再install、logout削除、移行失敗を実機確認 |
 | XSSからBridge悪用 | method/path allowlist、server authorization、重要操作再認証 | method拒否のみ | path契約待ち | 悪性JSから許可操作、不許可操作、他園IDを試す |
 | Session失効 | server正本、401後はNative削除・再認証 | 未実装 | 後続runtime認証PoC待ち。HIRANO-385/389だけでは完了しない | logout再利用、全端末失効、期限境界、退園・Role変更 |
 | streaming | URLSession chunk受信＋Bridge event、またはdurable結果GET | 未実装 | **未実施** | T-STREAM-01の各切断点、background、強制終了、cursor再利用、最終結果復元 |
@@ -89,16 +93,17 @@ Keychain harnessはmacOS test buildとiOS 16 Simulator target向けcompileの対
 2. HIRANO-383の固定Cloudflare開発hostを送信先allowlistへ反映する。
 3. HIRANO-389のCapacitor iOS appへ、JS getterを持たない専用pluginを統合する。
 4. JS公開method/pathを実API contractに合わせてallowlist化する。任意URL APIを最終形にしない。
-5. redirect delegate、response sanitizer、Keychain storeを実transportへ結線し、Web Inspector・Console・Crash・OSLogを検査する。
-6. logout、全端末失効、期限、退園、Role変更、重要操作再認証をserverと端末の両方で確認する。
-7. T-AUTH-02を20/20、TokenのJS永続storage 0件で実機記録する。
-8. T-STREAM-01は95%以上だけでなく、漏えい・認可迂回・新規Provider二重呼出0件を確認する。
+5. sign-in、get-session、list-session等を監査し、必要な公開値だけのendpoint別DTOを定義する。汎用JSON/text透過responseは追加しない。
+6. redirect delegate、response sanitizer、Keychain storeを実transportへ結線し、Web Inspector・Console・Crash・OSLogを検査する。
+7. logout、全端末失効、期限、退園、Role変更、重要操作再認証をserverと端末の両方で確認する。
+8. T-AUTH-02を20/20、TokenのJS永続storage 0件で実機記録する。
+9. T-STREAM-01は95%以上だけでなく、漏えい・認可迂回・新規Provider二重呼出0件を確認する。
 
 これらが完了するまで、方式採用、実アプリ統合完了、iOS実機合格、streaming合格とは記録しない。
 
 ## 再現手順
 
-環境確認済み: Xcode 26.2（Build 17C52）、Apple Swift 6.2.3。macOS testは6件全件成功。iOS 16 Simulator target向けcompileは成功したが、SwiftPMは`using sysroot for 'MacOSX' but targeting 'iPhone'` warningを出した。実行・Simulator起動・実アプリtarget build・実機試験ではないため、HIRANO-389統合時にXcode app targetで再検証する。
+環境確認済み: Xcode 26.2（Build 17C52）、Apple Swift 6.2.3。macOS testは8件全件成功。iOS 16 Simulator target向けcompileは成功したが、SwiftPMは`using sysroot for 'MacOSX' but targeting 'iPhone'` warningを出した。実行・Simulator起動・実アプリtarget build・実機試験ではないため、HIRANO-389統合時にXcode app targetで再検証する。
 
 ```sh
 cd poc/ios-auth/native-bridge
@@ -126,6 +131,7 @@ DEVELOPER_DIR=/Users/norihitohirano/Downloads/Xcode.app/Contents/Developer xcrun
 - Apple Keychain items: <https://developer.apple.com/documentation/security/keychain-items>
 - Apple URLSessionDataDelegate: <https://developer.apple.com/documentation/foundation/urlsessiondatadelegate>
 - Better Auth 1.7.5 Bearer source: <https://github.com/better-auth/better-auth/blob/v1.7.5/packages/better-auth/src/plugins/bearer/index.ts>
+- Better Auth 1.7.5 sign-in source: <https://github.com/better-auth/better-auth/blob/v1.7.5/packages/better-auth/src/api/routes/sign-in.ts>
 - `capacitor-secure-storage-plugin` source: <https://github.com/martinkasa/capacitor-secure-storage-plugin>
 - `@aparajita/capacitor-secure-storage` source: <https://github.com/aparajita/capacitor-secure-storage/tree/v8.0.0>
 - Capawesome Secure Preferences docs: <https://capawesome.io/docs/sdks/capacitor/secure-preferences/>
