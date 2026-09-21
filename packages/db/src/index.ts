@@ -1,5 +1,8 @@
+export { createDatabase } from "./client.js";
+export { auditLogs } from "./schema.js";
+
 export interface ServerBindings {
-  DB: unknown;
+  DB: D1Database;
   AUTH_SECRET: string;
 }
 

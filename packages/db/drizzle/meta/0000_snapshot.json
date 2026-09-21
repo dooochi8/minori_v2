@@ -1,0 +1,31 @@
+{
+  "version": "6",
+  "dialect": "sqlite",
+  "id": "14126107-d516-4c18-bde7-366dc118ee30",
+  "prevId": "00000000-0000-0000-0000-000000000000",
+  "tables": {
+    "audit_logs": {
+      "name": "audit_logs",
+      "columns": {
+        "id": { "name": "id", "type": "text", "primaryKey": true, "notNull": true, "autoincrement": false },
+        "organization_id": { "name": "organization_id", "type": "text", "primaryKey": false, "notNull": true, "autoincrement": false },
+        "actor_user_id": { "name": "actor_user_id", "type": "text", "primaryKey": false, "notNull": false, "autoincrement": false },
+        "action": { "name": "action", "type": "text", "primaryKey": false, "notNull": true, "autoincrement": false },
+        "created_at_ms": { "name": "created_at_ms", "type": "integer", "primaryKey": false, "notNull": true, "autoincrement": false }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "audit_logs_organization_id_nonempty": { "name": "audit_logs_organization_id_nonempty", "value": "length(trim(\"audit_logs\".\"organization_id\")) > 0" },
+        "audit_logs_action_nonempty": { "name": "audit_logs_action_nonempty", "value": "length(trim(\"audit_logs\".\"action\")) > 0" },
+        "audit_logs_created_at_ms_nonnegative": { "name": "audit_logs_created_at_ms_nonnegative", "value": "\"audit_logs\".\"created_at_ms\" >= 0" }
+      }
+    }
+  },
+  "views": {},
+  "enums": {},
+  "_meta": { "schemas": {}, "tables": {}, "columns": {} },
+  "internal": { "indexes": {} }
+}
