@@ -13,7 +13,35 @@
 1. Linear Project `minori_v2` で同じ成果のIssueを確認する。
 2. 既存Issueがなければ、目的、対象範囲、完了条件、参照・依存を記載して起票する。
 3. Issueを `In Progress` にし、`codex/HIRANO-123-short-slug` 形式のブランチを作る。
-4. 仕様や設計判断が必要なら、コードより先に `docs/` へ記録する。
+4. `docs/requirements/v0.6/11-requirements-traceability.md` から関連要件IDとTest IDを確認する。
+5. 仕様や設計判断が必要なら、コードより先に `docs/` へ記録する。
+
+## Phase 0 candidate stack
+
+次の構成は採用済みではなく、Phase 0で検証する第一候補。
+
+- React 19 + TypeScript
+- React Router v7 Framework Mode（SPA Mode）
+- Hono on Cloudflare Workers
+- Better Auth + Organization plugin
+- Cloudflare D1 + Drizzle ORM
+- Cloudflare R2
+- Capacitor 8
+- Claude API / Gemini API
+- Zod + JSON Schema
+
+重大な不適合があれば、要件を下げずにADRへ結果を記録し、Next.js案、Native Bridge、Expo等を再評価する。
+
+## Phase 0 order
+
+1. 開発基盤とモノレポ
+2. D1・Drizzle・Better Auth Web認証
+3. iOS認証3方式の比較PoCとADR
+4. 園分離、招待、R2、AI実行、Usage台帳、SSE、オフライン下書き
+5. Cloudflare仮URL、Xcode実機、TestFlight
+6. `docs/requirements/v0.6/08-phase0-test-plan.md` による合否判定
+
+Phase 0合格前にCore 6全体、全21 AI App、園マニュアルRAG、Push通知、決済、園内チャット、本格的音声処理、本番App Store審査提出へ広げない。
 
 ## During implementation
 
@@ -39,7 +67,7 @@
 
 ## Commands
 
-技術スタック確定後に、以下を実コマンドへ置き換える。
+Phase 0の開発基盤Issueで、以下を実コマンドへ置き換える。
 
 ```text
 setup: TBD
