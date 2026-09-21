@@ -2,7 +2,7 @@
 
 - Issue: HIRANO-391
 - 調査日: 2026-09-22 JST
-- 基準: Capacitor 8.5.2、Better Auth 1.7.5（HIRANO-385担当の選定checkpoint。統合・契約確定は未完了）
+- 基準: Capacitor 8.5.2、Better Auth 1.7.5（HIRANO-385担当の版選定checkpoint。HIRANO-385はcore＋Organization Schema生成統合であり、runtime認証・失効・Bearer契約の完了Issueではない）
 - 判定: **方式は成立し得るが、現時点では採用・受入合格にしない**
 
 ## 結論
@@ -36,7 +36,7 @@ Bearer plugin 1.7.5の一次ソースでは、受信`Authorization: Bearer ...`�
 4. 通常APIではKeychainから読んだTokenをNative内部で`Authorization`へ付与する。
 5. logout・全端末失効・退園・Role変更・絶対30日／未使用14日の正本はサーバーとし、端末削除だけを失効と呼ばない。
 
-ただし、HIRANO-385/389が未完了のため、Token取得endpoint、更新タイミング、失効応答、cookieとの併用、再認証契約は未確定である。本PoCは独自Token protocolを追加せず、この接続を実装していない。
+ただし、Token取得endpoint、更新タイミング、失効応答、cookieとの併用、再認証契約は未確定である。HIRANO-385はSchemaと版の前提、HIRANO-389はiOS起動の前提であり、どちらもこのruntime契約を完了しない。本PoCは独自Token protocolを追加せず、この接続を実装していない。固定Cloudflare開発hostはHIRANO-383の成果を待ち、Native broker、API失効、streamingには別の後続PoC実装が必要である。
 
 ## 準備したNative境界
 
@@ -66,7 +66,7 @@ Keychain harnessはmacOS test buildとiOS 16 Simulator target向けcompileの対
 | 巨大bodyでBridge memory圧迫 | buffered response上限、file transfer/streamは別経路 | `limitsBufferedResponses` | 境界値で実行可能 | Memory graph、background、切断を実機確認 |
 | Tokenの端末移行・iCloud同期 | `WhenUnlockedThisDeviceOnly`、sync false | コンパイルのみ | 実Keychain未操作 | 再起動、locked、backup restore、再install、logout削除を実機確認 |
 | XSSからBridge悪用 | method/path allowlist、server authorization、重要操作再認証 | method拒否のみ | path契約待ち | 悪性JSから許可操作、不許可操作、他園IDを試す |
-| Session失効 | server正本、401後はNative削除・再認証 | 未実装 | HIRANO-385/389待ち | logout再利用、全端末失効、期限境界、退園・Role変更 |
+| Session失効 | server正本、401後はNative削除・再認証 | 未実装 | 後続runtime認証PoC待ち。HIRANO-385/389だけでは完了しない | logout再利用、全端末失効、期限境界、退園・Role変更 |
 | streaming | URLSession chunk受信＋Bridge event、またはdurable結果GET | 未実装 | **未実施** | T-STREAM-01の各切断点、background、強制終了、cursor再利用、最終結果復元 |
 
 ## streamingの判定
@@ -85,13 +85,14 @@ Keychain harnessはmacOS test buildとiOS 16 Simulator target向けcompileの対
 
 ## 残存riskと次のGate
 
-1. HIRANO-385でBetter Auth 1.7.5のToken発行・更新・失効契約を固定する。
-2. HIRANO-389のCapacitor iOS appへ、JS getterを持たない専用pluginを統合する。
-3. JS公開method/pathを実API contractに合わせてallowlist化する。任意URL APIを最終形にしない。
-4. redirect delegate、response sanitizer、Keychain storeを実transportへ結線し、Web Inspector・Console・Crash・OSLogを検査する。
-5. logout、全端末失効、期限、退園、Role変更、重要操作再認証をserverと端末の両方で確認する。
-6. T-AUTH-02を20/20、TokenのJS永続storage 0件で実機記録する。
-7. T-STREAM-01は95%以上だけでなく、漏えい・認可迂回・新規Provider二重呼出0件を確認する。
+1. HIRANO-385のBetter Auth 1.7.5・Schema統合結果を前提として取り込み、runtime認証・失効・Bearer契約は別の後続PoCで固定する。
+2. HIRANO-383の固定Cloudflare開発hostを送信先allowlistへ反映する。
+3. HIRANO-389のCapacitor iOS appへ、JS getterを持たない専用pluginを統合する。
+4. JS公開method/pathを実API contractに合わせてallowlist化する。任意URL APIを最終形にしない。
+5. redirect delegate、response sanitizer、Keychain storeを実transportへ結線し、Web Inspector・Console・Crash・OSLogを検査する。
+6. logout、全端末失効、期限、退園、Role変更、重要操作再認証をserverと端末の両方で確認する。
+7. T-AUTH-02を20/20、TokenのJS永続storage 0件で実機記録する。
+8. T-STREAM-01は95%以上だけでなく、漏えい・認可迂回・新規Provider二重呼出0件を確認する。
 
 これらが完了するまで、方式採用、実アプリ統合完了、iOS実機合格、streaming合格とは記録しない。
 
