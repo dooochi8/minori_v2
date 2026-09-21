@@ -4,7 +4,7 @@
 
 HIRANO-383は、固定のCloudflare仮URLでWeb・APIを検証するための開発環境を定義する。独自ドメイン、本番公開、本番データは対象外。
 
-2026-09-21 JST時点ではWrangler 4.135.0を実行できたが、既存ログインが期限切れのため、account、workers.dev subdomain、既存Worker、D1、R2は未取得である。外部resourceの作成、Secret登録、deployはまだ行っていない。
+2026-09-21 JST時点ではWrangler 4.135.0を実行できたが、既存ログインが期限切れのため、account、workers.dev subdomain、既存Worker、D1、R2は未取得である。外部resourceの作成、Secret登録、deployはまだ行っていない。Node 24でWeb build、WorkerとAssetsのdry-run bundle、local routingまでは確認済み。
 
 ## 開発環境の契約
 
@@ -61,6 +61,12 @@ node --test tests/cloudflare-dev.test.mjs
 node scripts/cloudflare-dev.mjs preflight
 ```
 
+`bundle-check`は一時configへdeploy不可能なdummy account/D1 IDを設定し、`wrangler deploy --dry-run`でWorkerとAssetsをbundleする。Cloudflareへ接続・uploadせず、一時configは終了時に削除する。dummy IDは実resourceの取得証跡にはならない。
+
+```bash
+node scripts/cloudflare-dev.mjs bundle-check
+```
+
 ## 認証回復後の最短手順
 
 以下は対象accountをユーザーが確認し、ログインまたは最小権限Tokenを設定した後に行う。Token値やSecret値をログ、Issue、PRへ貼らない。
@@ -74,7 +80,23 @@ node scripts/cloudflare-dev.mjs preflight
 7. dry-runの対象Worker、D1、R2、Assetsを再確認してから、明示承認後に限り`node scripts/cloudflare-dev.mjs deploy`を実行する。
 8. 固定URLでWeb asset、health API、存在しない`/api/*`の非SPA応答、AASAの応答を確認し、同じresourceを再取得して記録する。
 
-`dry-run`と`deploy`は`apps/api`に導入されたWranglerを`pnpm --filter @minori/api exec`で呼ぶ。HIRANO-381の実装を取り込むまでは実行できない。
+`dry-run`と`deploy`は`apps/api`に導入されたWranglerを`pnpm --filter @minori/api exec`で呼ぶ。
+
+## 2026-09-21 ローカル検証結果
+
+Node 24.11.0とWrangler 4.135.0で以下を確認した。dummy IDを使ったbundle確認と`wrangler dev --local`だけであり、Cloudflare上のresourceや固定URLを検証した結果ではない。
+
+| 確認 | 結果 |
+|---|---|
+| Web production build | 成功。`apps/client/build/client/index.html`を生成 |
+| Worker + Assets bundle | 成功。Assets 9ファイルと`DB`、`FILES`、`ASSETS`、`APP_ENV`を認識 |
+| `/` | 200 `text/html` |
+| 未知のWeb route `/settings/profile` | 200 `text/html`、SPA fallback |
+| `/api/health` | 200 JSON、`service=api`、`status=ok` |
+| 未知の`/api/unknown` | 404 `text/plain`、SPAへfallbackしない |
+| `/.well-known/apple-app-site-association` | 404 `text/plain`、SPAへfallbackしない |
+
+AASAは後続実装前なので、明示的な404が現在の期待値。固定workers.dev URL、実D1/R2 binding、remote migration、Secret、公開ログは認証回復とresource確認後まで未検証である。
 
 ## 参考資料
 

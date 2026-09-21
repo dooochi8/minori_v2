@@ -1,5 +1,6 @@
-import { access, readFile } from "node:fs/promises";
+import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { constants as fsConstants } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -122,8 +123,8 @@ export async function assertDeployReady(filePath = configPath) {
   return config;
 }
 
-async function runWrangler(mode) {
-  await assertDeployReady();
+async function runWrangler(mode, filePath = configPath) {
+  if (mode !== "bundle-check") await assertDeployReady(filePath);
   const args = [
     "--filter",
     "@minori/api",
@@ -131,11 +132,11 @@ async function runWrangler(mode) {
     "wrangler",
     "deploy",
     "--config",
-    path.relative(path.join(repositoryRoot, "apps/api"), configPath),
+    path.relative(path.join(repositoryRoot, "apps/api"), filePath),
     "--env",
     developmentContract.environment,
   ];
-  if (mode === "dry-run") args.push("--dry-run");
+  if (mode === "dry-run" || mode === "bundle-check") args.push("--dry-run");
 
   const child = spawn("pnpm", args, {
     cwd: repositoryRoot,
@@ -146,6 +147,38 @@ async function runWrangler(mode) {
     child.once("exit", (code) => resolve(code ?? 1));
   });
   process.exitCode = exitCode;
+}
+
+async function runLocalBundleCheck() {
+  const config = await loadDevelopmentConfig();
+  validateDevelopmentConfig(config);
+
+  const apiDirectory = path.join(repositoryRoot, "apps/api");
+  const assetDirectory = path.join(repositoryRoot, "apps/client/build/client");
+  await access(path.join(assetDirectory, "index.html"), fsConstants.R_OK);
+
+  const localConfig = structuredClone(config);
+  localConfig.$schema = path.join(
+    apiDirectory,
+    "node_modules/wrangler/config-schema.json",
+  );
+  localConfig.account_id = "00000000000000000000000000000001";
+  localConfig.main = path.join(apiDirectory, "src/index.ts");
+  localConfig.assets.directory = assetDirectory;
+  const database = localConfig.env.development.d1_databases[0];
+  database.database_id = "00000000-0000-4000-8000-000000000001";
+  database.migrations_dir = path.join(repositoryRoot, "packages/db/drizzle");
+
+  const temporaryDirectory = await mkdtemp(
+    path.join(os.tmpdir(), "minori-cloudflare-bundle-check-"),
+  );
+  const temporaryConfig = path.join(temporaryDirectory, "wrangler.dev.jsonc");
+  try {
+    await writeFile(temporaryConfig, `${JSON.stringify(localConfig, null, 2)}\n`);
+    await runWrangler("bundle-check", temporaryConfig);
+  } finally {
+    await rm(temporaryDirectory, { recursive: true, force: true });
+  }
 }
 
 async function main() {
@@ -160,11 +193,17 @@ async function main() {
     console.log("development deploy前提を確認しました（外部接続なし）。");
     return;
   }
+  if (command === "bundle-check") {
+    await runLocalBundleCheck();
+    return;
+  }
   if (command === "dry-run" || command === "deploy") {
     await runWrangler(command);
     return;
   }
-  throw new Error("使い方: cloudflare-dev.mjs [check|preflight|dry-run|deploy]");
+  throw new Error(
+    "使い方: cloudflare-dev.mjs [check|preflight|bundle-check|dry-run|deploy]",
+  );
 }
 
 const invokedPath = process.argv[1]
