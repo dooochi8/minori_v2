@@ -219,34 +219,41 @@ test("all migrations apply to an empty database and reapply is a no-op", (t) => 
   assert.equal(history[0].results[0].count, migrationNames.length);
 });
 
-test("an existing audit-log database upgrades without losing data", (t) => {
-  const existingMigrationNames = migrationNames.slice(0, 3);
-  const scenario = createScenario(t, existingMigrationNames);
-  applyMigrations(scenario);
-  executeSql(
-    scenario,
-    "INSERT INTO audit_logs (id, organization_id, action, created_at_ms) VALUES ('legacy', 'org-1', 'created', 1);",
-  );
+for (const [label, existingMigrationNames] of [
+  ["base audit-log migration", migrationNames.slice(0, 1)],
+  ["pre-auth audit-log migrations", migrationNames.slice(0, 3)],
+]) {
+  test(`a database at the ${label} upgrades without losing data`, (t) => {
+    const scenario = createScenario(t, existingMigrationNames);
+    applyMigrations(scenario);
+    executeSql(
+      scenario,
+      "INSERT INTO audit_logs (id, organization_id, action, created_at_ms) VALUES ('legacy', 'org-1', 'created', 1);",
+    );
 
-  for (const name of migrationNames.slice(existingMigrationNames.length)) {
-    copyFileSync(path.join(trackedMigrations, name), path.join(scenario.migrations, name));
-  }
-  applyMigrations(scenario);
+    for (const name of migrationNames.slice(existingMigrationNames.length)) {
+      copyFileSync(
+        path.join(trackedMigrations, name),
+        path.join(scenario.migrations, name),
+      );
+    }
+    applyMigrations(scenario);
 
-  const upgraded = query(
-    scenario,
-    "SELECT id, organization_id, target_type, target_id FROM audit_logs WHERE id = 'legacy'; SELECT COUNT(*) AS count FROM d1_migrations;",
-  );
-  assert.deepEqual(upgraded[0].results, [
-    {
-      id: "legacy",
-      organization_id: "org-1",
-      target_type: null,
-      target_id: null,
-    },
-  ]);
-  assert.equal(upgraded[1].results[0].count, migrationNames.length);
-});
+    const upgraded = query(
+      scenario,
+      "SELECT id, organization_id, target_type, target_id FROM audit_logs WHERE id = 'legacy'; SELECT COUNT(*) AS count FROM d1_migrations;",
+    );
+    assert.deepEqual(upgraded[0].results, [
+      {
+        id: "legacy",
+        organization_id: "org-1",
+        target_type: null,
+        target_id: null,
+      },
+    ]);
+    assert.equal(upgraded[1].results[0].count, migrationNames.length);
+  });
+}
 
 test("Better Auth and Organization foreign keys are enforced", (t) => {
   const scenario = createScenario(t);
