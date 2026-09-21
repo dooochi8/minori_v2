@@ -42,12 +42,20 @@
 | AUTH-IOS-04 | [HIRANO-392](https://linear.app/dooochi/issue/HIRANO-392/auth-ios-04-keychain短命token方式を検証する) | HIRANO-373 | Keychain＋短命Token方式 |
 | ADR-01 | [HIRANO-393](https://linear.app/dooochi/issue/HIRANO-393/adr-01-ios認証方式を決定して記録する) | HIRANO-373 | iOS認証方式の決定 |
 
+## Added sub-issues
+
+初期移行後に必要性が確定したIssueは、初期15件と区別して追加する。
+
+| Key | Linear | Parent | 内容 |
+|---|---|---|---|
+| SETUP-06 | [HIRANO-394](https://linear.app/dooochi/issue/HIRANO-394/setup-06-リポジトリ内からlinearを安全に操作できるようにする) | HIRANO-372 | リポジトリ内からの安全なLinear操作 |
+
 ## Dependency overview
 
 Linearの `blocks` 関係で次を登録しています。
 
 - 親Issue: EPIC-00 → EPIC-01 → EPIC-02 → EPIC-04 → EPIC-03。EPIC-05はEPIC-02後、EPIC-06はEPIC-00・01後、EPIC-07はEPIC-01〜06後。
-- 開発基盤: SETUP-01 → SETUP-02 → SETUP-03 → SETUP-05。SETUP-04はSETUP-02後。
+- 開発基盤: SETUP-01 → SETUP-02 → SETUP-03 → SETUP-05。SETUP-04はSETUP-02後。SETUP-06はSETUP-01後。
 - Web認証: SETUP-02 → DB-01 → AUTH-01 → AUTH-02 → AUTH-03 → AUTH-04。AUTH-03はSETUP-05にも依存。
 - iOS認証: SETUP-03 → AUTH-IOS-01。AUTH-IOS-02〜04はAUTH-IOS-01とAUTH-01の後に比較し、3方式の結果がADR-01をブロックする。
 

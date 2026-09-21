@@ -1,0 +1,166 @@
+#!/bin/bash
+set -euo pipefail
+
+TEAM="hirano"
+PROJECT="minori_v2"
+DEFAULT_TOOLS="/Users/norihitohirano/Library/Mobile Documents/iCloud~md~obsidian/Documents/life/.scripts/linear"
+TOOLS_DIR="${MINORI_LINEAR_TOOLS:-$DEFAULT_TOOLS}"
+DRY_RUN="${MINORI_LINEAR_DRY_RUN:-0}"
+
+usage() {
+    cat <<'USAGE'
+Usage: ./scripts/linear <command> [options]
+
+Commands:
+  list      minori_v2のIssue一覧を取得する
+  get       Issue詳細を取得する（--id HIRANO-123）
+  create    minori_v2へIssueを作成する
+  update    minori_v2のIssueを更新する
+  comment   minori_v2のIssueへコメントする
+  cancel    理由を残してIssueをCanceledにする
+  doctor    認証・依存コマンド・接続先を確認する
+  help      このヘルプを表示する
+
+Issue削除コマンドは提供しません。
+USAGE
+}
+
+die() {
+    printf 'ERROR: %s\n' "$1" >&2
+    exit "${2:-1}"
+}
+
+contains_flag() {
+    local target="$1"
+    shift
+    local arg
+    for arg in "$@"; do
+        [ "$arg" = "$target" ] && return 0
+    done
+    return 1
+}
+
+value_after_flag() {
+    local target="$1"
+    shift
+    while [ "$#" -gt 0 ]; do
+        if [ "$1" = "$target" ]; then
+            [ "$#" -ge 2 ] || return 1
+            printf '%s' "$2"
+            return 0
+        fi
+        shift
+    done
+    return 1
+}
+
+tool_path() {
+    local name="$1"
+    printf '%s/linear-%s.sh' "$TOOLS_DIR" "$name"
+}
+
+run_tool() {
+    local name="$1"
+    shift
+    local script
+    script=$(tool_path "$name")
+
+    if [ "$DRY_RUN" = "1" ]; then
+        printf 'script=%s\n' "$script"
+        printf 'arg=<%s>\n' "$@"
+        return 0
+    fi
+
+    [ -f "$script" ] || die "Linear toolが見つかりません: $script"
+    exec bash "$script" "$@"
+}
+
+get_issue_json() {
+    local issue_id="$1"
+    local script
+    script=$(tool_path get)
+    [ -f "$script" ] || die "Linear toolが見つかりません: $script"
+    bash "$script" --id "$issue_id"
+}
+
+assert_project_issue() {
+    local issue_id="$1"
+    local issue_json project
+    issue_json=$(get_issue_json "$issue_id")
+    project=$(printf '%s' "$issue_json" | jq -r '.project // .readBack.project // empty')
+    [ "$project" = "$PROJECT" ] || die "$issue_id はLinear Project $PROJECT のIssueではありません"
+}
+
+assert_no_scope_override() {
+    if contains_flag --team "$@" || contains_flag --project "$@"; then
+        die "TeamとProjectは $TEAM / $PROJECT に固定されています"
+    fi
+}
+
+command="${1:-help}"
+[ "$#" -eq 0 ] || shift
+
+case "$command" in
+    list)
+        assert_no_scope_override "$@"
+        run_tool list "$@" --team "$TEAM" --project "$PROJECT"
+        ;;
+    get)
+        issue_id=$(value_after_flag --id "$@") || die "getには --id が必要です"
+        if [ "$DRY_RUN" != "1" ]; then
+            issue_json=$(get_issue_json "$issue_id")
+            project=$(printf '%s' "$issue_json" | jq -r '.project // .readBack.project // empty')
+            [ "$project" = "$PROJECT" ] || die "$issue_id はLinear Project $PROJECT のIssueではありません"
+            printf '%s\n' "$issue_json"
+        else
+            run_tool get "$@"
+        fi
+        ;;
+    create)
+        assert_no_scope_override "$@"
+        run_tool create "$@" --team "$TEAM" --project "$PROJECT"
+        ;;
+    update)
+        assert_no_scope_override "$@"
+        issue_id=$(value_after_flag --id "$@") || die "updateには --id が必要です"
+        [ "$DRY_RUN" = "1" ] || assert_project_issue "$issue_id"
+        run_tool update "$@"
+        ;;
+    comment)
+        issue_id=$(value_after_flag --issue-id "$@") || die "commentには --issue-id が必要です"
+        [ "$DRY_RUN" = "1" ] || assert_project_issue "$issue_id"
+        run_tool comment "$@"
+        ;;
+    cancel)
+        issue_id=$(value_after_flag --id "$@") || die "cancelには --id が必要です"
+        [ "$DRY_RUN" = "1" ] || assert_project_issue "$issue_id"
+        run_tool cancel "$@"
+        ;;
+    doctor)
+        [ "$DRY_RUN" != "1" ] || die "doctorはdry-runに対応していません"
+        command -v bash >/dev/null || die "bashが見つかりません"
+        command -v curl >/dev/null || die "curlが見つかりません"
+        command -v jq >/dev/null || die "jqが見つかりません"
+        for name in list get create update comment cancel; do
+            [ -f "$(tool_path "$name")" ] || die "Linear toolが見つかりません: $(tool_path "$name")"
+        done
+        result=$(bash "$(tool_path list)" --team "$TEAM" --project "$PROJECT" --limit 1)
+        result_project=$(printf '%s' "$result" | jq -r '.issues[0].project // empty')
+        if [ -n "$result_project" ] && [ "$result_project" != "$PROJECT" ]; then
+            die "接続先Projectが一致しません: $result_project"
+        fi
+        jq -n --arg team "$TEAM" --arg project "$PROJECT" --arg tools "$TOOLS_DIR" \
+            --argjson visibleIssues "$(printf '%s' "$result" | jq '.issues | length')" \
+            '{ok:true,team:$team,project:$project,tools:$tools,visibleIssues:$visibleIssues,deleteCommand:false}'
+        ;;
+    delete|remove|purge)
+        die "Linear Issueの自動削除は禁止されています。cancelを使って理由と履歴を残してください" 64
+        ;;
+    help|-h|--help)
+        usage
+        ;;
+    *)
+        usage >&2
+        die "不明なcommandです: $command"
+        ;;
+esac

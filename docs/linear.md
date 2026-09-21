@@ -65,19 +65,26 @@ Test ID：
 - 書込前に対象IDと現在値、書込後に同じIDの状態と内容を確認する。
 - API失敗や結果未確認を成功として扱わず、再試行前に現在値と重複を確認する。
 
-## Local command path
+## Repository command
 
-このMacではLife Vaultの安全なLinearコマンドを利用できる。
+`minori_v2` のルートから、Projectスコープを固定した入口を利用する。
 
 ```bash
-LINEAR_TOOLS="/Users/norihitohirano/Library/Mobile Documents/iCloud~md~obsidian/Documents/life/.scripts/linear"
-
-"$LINEAR_TOOLS/linear-list.sh" --team hirano --project minori_v2 --limit 50
-"$LINEAR_TOOLS/linear-get.sh" --id HIRANO-123
-"$LINEAR_TOOLS/linear-create.sh" --title "機能名" --team hirano --project minori_v2 --state "In Progress" --label Feature --description "Issue本文"
-"$LINEAR_TOOLS/linear-update.sh" --id HIRANO-123 --state "In Review"
-"$LINEAR_TOOLS/linear-comment.sh" --issue-id HIRANO-123 --body "変更内容と検証結果"
-"$LINEAR_TOOLS/linear-cancel.sh" --id HIRANO-123 --reason "取りやめ理由"
+./scripts/linear doctor
+./scripts/linear list --state Todo --limit 50
+./scripts/linear get --id HIRANO-123
+./scripts/linear create --title "機能名" --state "In Progress" --priority 2 --description "Issue本文" --assignee me
+./scripts/linear update --id HIRANO-123 --state "In Review"
+./scripts/linear comment --issue-id HIRANO-123 --body "変更内容と検証結果"
+./scripts/linear cancel --id HIRANO-123 --reason "取りやめ理由"
 ```
 
-削除コマンドは提供しない。
+Teamは `hirano`、Projectは `minori_v2` に固定する。`get`・`update`・`comment`・`cancel` は操作前にIssueのProjectを取得し、対象外なら拒否する。削除コマンドは提供せず、`delete`・`remove`・`purge` も明示的に拒否する。
+
+認証情報はリポジトリへ保存しない。現在のMacでは既存の安全なLinear command群を利用し、`LINEAR_API_KEY` またはユーザー領域の `~/.linear_token` を参照する。別環境では、互換command群のディレクトリを `MINORI_LINEAR_TOOLS` で指定する。
+
+```bash
+MINORI_LINEAR_TOOLS=/path/to/linear-tools ./scripts/linear doctor
+```
+
+接続確認は `doctor`、commandの引数・削除拒否の回帰確認は `./scripts/test-linear-cli.sh` で行う。Tokenの値を出力したり、Issue本文・ログへ複製したりしない。
