@@ -1,0 +1,244 @@
+[
+  {
+    "name": "active member can read with a narrowly scoped token",
+    "now": 1800000000,
+    "token": {
+      "header": { "alg": "ES256", "typ": "at+jwt" },
+      "claims": {
+        "iss": "https://auth.invalid.example",
+        "aud": "https://api.invalid.example",
+        "sub": "user-a",
+        "sid": "session-a",
+        "client_id": "minori-ios-public",
+        "jti": "access-token-a",
+        "iat": 1799999700,
+        "exp": 1800000600,
+        "auth_time": 1799999700,
+        "scope": "conversation:read"
+      }
+    },
+    "request": {
+      "organizationId": "org-a",
+      "requiredScope": "conversation:read",
+      "allowedCurrentRoles": ["owner", "admin", "member"],
+      "importantOperation": false
+    },
+    "server": {
+      "user": {
+        "id": "user-a",
+        "enabled": true,
+        "emailVerified": true,
+        "validAfter": 0
+      },
+      "session": {
+        "id": "session-a",
+        "userId": "user-a",
+        "active": true,
+        "validAfter": 0,
+        "startedAt": 1799000000,
+        "lastEligibleUserActivityAt": 1799990000,
+        "lastBackgroundActivityAt": 1799999900
+      },
+      "membership": {
+        "userId": "user-a",
+        "organizationId": "org-a",
+        "status": "active",
+        "role": "member"
+      },
+      "reauthentication": {
+        "completed": true,
+        "userId": "user-a",
+        "sessionId": "session-a",
+        "completedAt": 1799999900
+      }
+    },
+    "expected": { "allowed": true, "reasons": [] }
+  },
+  {
+    "name": "future authentication time claim is rejected",
+    "extends": 0,
+    "patch": {
+      "token.claims.auth_time": 1800086400,
+      "request.importantOperation": true
+    },
+    "expected": { "allowed": false, "reasons": ["authentication_time_in_future"] }
+  },
+  {
+    "name": "unapproved signing algorithm is rejected",
+    "extends": 0,
+    "patch": { "token.header.alg": "HS256" },
+    "expected": { "allowed": false, "reasons": ["algorithm_not_allowed"] }
+  },
+  {
+    "name": "ID token substitution is rejected by explicit type",
+    "extends": 0,
+    "patch": { "token.header.typ": "JWT" },
+    "expected": { "allowed": false, "reasons": ["wrong_token_type"] }
+  },
+  {
+    "name": "multiple audiences are rejected by the single resource policy",
+    "extends": 0,
+    "patch": {
+      "token.claims.aud": ["https://api.invalid.example", "https://other.invalid.example"]
+    },
+    "expected": { "allowed": false, "reasons": ["audience_mismatch"] }
+  },
+  {
+    "name": "wrong audience is rejected",
+    "extends": 0,
+    "patch": { "token.claims.aud": "https://other.invalid.example" },
+    "expected": { "allowed": false, "reasons": ["audience_mismatch"] }
+  },
+  {
+    "name": "missing endpoint scope is rejected",
+    "extends": 0,
+    "patch": { "request.requiredScope": "conversation:write" },
+    "expected": { "allowed": false, "reasons": ["scope_missing"] }
+  },
+  {
+    "name": "expired access token is rejected at the exact boundary",
+    "extends": 0,
+    "patch": { "token.claims.exp": 1800000000 },
+    "expected": { "allowed": false, "reasons": ["token_expired"] }
+  },
+  {
+    "name": "access token longer than fifteen minutes is rejected",
+    "extends": 0,
+    "patch": { "token.claims.exp": 1800000601 },
+    "expected": { "allowed": false, "reasons": ["token_lifetime_exceeded"] }
+  },
+  {
+    "name": "logout all cutoff rejects an otherwise valid JWT",
+    "extends": 0,
+    "patch": { "server.user.validAfter": 1799999700 },
+    "expected": { "allowed": false, "reasons": ["logout_all_cutoff"] }
+  },
+  {
+    "name": "ended server session rejects an otherwise valid JWT",
+    "extends": 0,
+    "patch": { "server.session.active": false },
+    "expected": { "allowed": false, "reasons": ["session_inactive"] }
+  },
+  {
+    "name": "server user record must match the token subject",
+    "extends": 0,
+    "patch": { "server.user.id": "other-user" },
+    "expected": { "allowed": false, "reasons": ["user_subject_mismatch"] }
+  },
+  {
+    "name": "server session owner must match the token subject",
+    "extends": 0,
+    "patch": { "server.session.userId": "other-user" },
+    "expected": { "allowed": false, "reasons": ["session_subject_mismatch"] }
+  },
+  {
+    "name": "leaving an organization revokes access immediately",
+    "extends": 0,
+    "patch": { "server.membership.status": "left" },
+    "expected": { "allowed": false, "reasons": ["membership_inactive"] }
+  },
+  {
+    "name": "another user's membership cannot authorize the subject",
+    "extends": 0,
+    "patch": { "server.membership.userId": "other-user" },
+    "expected": { "allowed": false, "reasons": ["membership_subject_mismatch"] }
+  },
+  {
+    "name": "current role wins over a stale privileged token",
+    "extends": 0,
+    "patch": {
+      "token.claims.scope": "organization:manage",
+      "request.requiredScope": "organization:manage",
+      "request.allowedCurrentRoles": ["owner", "admin"],
+      "server.membership.role": "member"
+    },
+    "expected": { "allowed": false, "reasons": ["current_role_forbidden"] }
+  },
+  {
+    "name": "absolute thirty day session boundary is rejected",
+    "extends": 0,
+    "patch": { "server.session.startedAt": 1797408000 },
+    "expected": { "allowed": false, "reasons": ["absolute_session_expired"] }
+  },
+  {
+    "name": "fourteen days without eligible user activity is rejected",
+    "extends": 0,
+    "patch": { "server.session.lastEligibleUserActivityAt": 1798790400 },
+    "expected": { "allowed": false, "reasons": ["inactive_session_expired"] }
+  },
+  {
+    "name": "background traffic does not extend inactivity",
+    "extends": 0,
+    "patch": {
+      "server.session.lastEligibleUserActivityAt": 1798790399,
+      "server.session.lastBackgroundActivityAt": 1799999999
+    },
+    "expected": { "allowed": false, "reasons": ["inactive_session_expired"] }
+  },
+  {
+    "name": "important operation accepts recent matching server evidence",
+    "extends": 0,
+    "patch": { "request.importantOperation": true },
+    "expected": { "allowed": true, "reasons": [] }
+  },
+  {
+    "name": "important operation rejects missing server evidence",
+    "extends": 0,
+    "patch": {
+      "request.importantOperation": true,
+      "server.reauthentication": null
+    },
+    "expected": { "allowed": false, "reasons": ["reauthentication_evidence_missing"] }
+  },
+  {
+    "name": "important operation rejects incomplete server evidence",
+    "extends": 0,
+    "patch": {
+      "request.importantOperation": true,
+      "server.reauthentication.completed": false
+    },
+    "expected": { "allowed": false, "reasons": ["reauthentication_incomplete"] }
+  },
+  {
+    "name": "important operation rejects evidence for another user",
+    "extends": 0,
+    "patch": {
+      "request.importantOperation": true,
+      "server.reauthentication.userId": "other-user"
+    },
+    "expected": { "allowed": false, "reasons": ["reauthentication_subject_mismatch"] }
+  },
+  {
+    "name": "important operation rejects evidence for another session",
+    "extends": 0,
+    "patch": {
+      "request.importantOperation": true,
+      "server.reauthentication.sessionId": "other-session"
+    },
+    "expected": { "allowed": false, "reasons": ["reauthentication_session_mismatch"] }
+  },
+  {
+    "name": "important operation rejects future server evidence",
+    "extends": 0,
+    "patch": {
+      "request.importantOperation": true,
+      "server.reauthentication.completedAt": 1800000001
+    },
+    "expected": { "allowed": false, "reasons": ["reauthentication_time_invalid"] }
+  },
+  {
+    "name": "important operation requires recent server evidence",
+    "extends": 0,
+    "patch": {
+      "request.importantOperation": true,
+      "server.reauthentication.completedAt": 1799999699
+    },
+    "expected": { "allowed": false, "reasons": ["reauthentication_required"] }
+  },
+  {
+    "name": "unverified email never receives normal authorization",
+    "extends": 0,
+    "patch": { "server.user.emailVerified": false },
+    "expected": { "allowed": false, "reasons": ["email_unverified"] }
+  }
+]
