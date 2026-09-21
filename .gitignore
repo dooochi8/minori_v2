@@ -13,6 +13,9 @@ coverage/
 .next/
 .nuxt/
 .vite/
+.react-router/
+.wrangler/
+apps/api/worker-configuration.d.ts
 
 # Python
 __pycache__/

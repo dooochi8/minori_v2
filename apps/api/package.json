@@ -6,8 +6,17 @@
   "minori": {
     "environment": "server"
   },
+  "scripts": {
+    "build:worker": "wrangler deploy --dry-run --outdir dist/worker",
+    "dev": "wrangler dev --port 8787",
+    "typegen": "wrangler types --env-interface CloudflareBindings"
+  },
   "dependencies": {
     "@minori/contracts": "workspace:*",
-    "@minori/db": "workspace:*"
+    "hono": "4.13.8"
+  },
+  "devDependencies": {
+    "@types/node": "24.13.6",
+    "wrangler": "4.135.0"
   }
 }

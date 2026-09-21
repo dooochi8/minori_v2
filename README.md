@@ -55,7 +55,7 @@ Pull RequestではGitHub Actionsが同じ検査をNode.js 24／pnpm 11で実行�
 
 workspaceは `apps/client`、`apps/api`、`apps/ios`、`packages/contracts`、`packages/features`、`packages/db` で構成します。各packageの `minori.environment` を使い、client/shared packageからserver専用packageへ直接・推移的に依存する変更を `pnpm check:boundaries` で拒否します。
 
-現時点の各appはworkspaceと型境界を検証する最小TypeScript構成です。React Router、Hono、Capacitor等の実アプリ導入と正式採用は後続のPhase 0 Issueで扱います。
+`apps/client` はReact Router v7 Framework ModeのSPA、`apps/api` はHono on Cloudflare Workers、`apps/ios` は同じWeb成果物を読むCapacitor 8 shellです。これはPhase 0の検証候補であり、技術スタックの正式採用ではありません。起動・build手順は [Development workflow](./docs/development.md) を参照してください。
 
 ## Documents
 

@@ -6,8 +6,14 @@
   "minori": {
     "environment": "client"
   },
+  "scripts": {
+    "sync": "pnpm --filter @minori/client build:web && cap sync ios"
+  },
   "dependencies": {
-    "@minori/contracts": "workspace:*",
-    "@minori/features": "workspace:*"
+    "@capacitor/core": "8.5.2",
+    "@capacitor/ios": "8.5.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.5.2"
   }
 }

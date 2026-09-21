@@ -9,16 +9,19 @@
     "pnpm": ">=11.19.0 <12"
   },
   "scripts": {
-    "build": "tsc -b",
+    "build": "tsc -b && pnpm --filter @minori/client build:web && pnpm --filter @minori/api build:worker",
     "clean": "tsc -b --clean",
+    "dev:api": "pnpm --filter @minori/api dev",
+    "dev:web": "pnpm --filter @minori/client dev",
+    "ios:sync": "pnpm --filter @minori/ios sync",
     "lint": "oxlint --deny-warnings .",
-    "typecheck": "tsc -b --pretty false",
+    "typecheck": "pnpm --filter @minori/api typegen && pnpm --filter @minori/client typegen && tsc -b --pretty false",
     "check:boundaries": "node scripts/check-workspace-boundaries.mjs",
-    "test": "node --test tests/*.test.mjs",
+    "test": "tsc -b && node --test tests/*.test.mjs",
     "verify": "pnpm lint && pnpm check:boundaries && pnpm typecheck && pnpm test && pnpm build"
   },
   "devDependencies": {
     "oxlint": "^1.83.0",
-    "typescript": "7.0.2"
+    "typescript": "6.0.3"
   }
 }

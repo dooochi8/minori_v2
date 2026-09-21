@@ -1,6 +1,6 @@
-import type { ServiceStatus } from "@minori/contracts";
+import type { HealthResponse } from "@minori/contracts";
 import { formatServiceStatus } from "@minori/features";
 
-export function renderClientStatus(status: ServiceStatus): string {
+export function renderClientStatus(status: HealthResponse): string {
   return formatServiceStatus(status);
 }
