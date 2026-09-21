@@ -14,6 +14,7 @@
   },
   "types": "./dist/index.d.ts",
   "scripts": {
+    "auth:schema:generate": "auth generate --config auth-schema.config.ts --adapter drizzle --dialect sqlite --output src/auth-schema.generated.ts --yes",
     "db:generate": "drizzle-kit generate --config drizzle.config.ts",
     "test": "node --test tests/*.test.mjs"
   },
@@ -22,6 +23,8 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20260920.1",
+    "auth": "1.7.5",
+    "better-auth": "1.7.5",
     "drizzle-kit": "0.31.10",
     "wrangler": "4.135.0"
   }

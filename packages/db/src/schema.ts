@@ -7,6 +7,8 @@ import {
   text,
 } from "drizzle-orm/sqlite-core";
 
+export * from "./auth-schema.generated.js";
+
 export const auditLogs = sqliteTable(
   "audit_logs",
   {

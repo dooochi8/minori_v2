@@ -18,4 +18,27 @@ pnpm --filter @minori/db test
 
 Better AuthとOrganization pluginのSchemaはHIRANO-385で、採用バージョンの生成結果を同じMigration系列へ統合する。
 
-現在のMigrationには外部キーがない。HIRANO-385で外部キーを追加する前に、D1 Migrationでの`PRAGMA defer_foreign_keys = true`の利用可否を検証し、テーブル再作成中だけ整合確認を遅延させる。`PRAGMA foreign_keys`の切替を一般的な回避策として増やさない。
+## Better Auth schema
+
+採用バージョンはBetter Auth `1.7.5`、公式CLI package `auth` `1.7.5`である。いずれも2026-09-15 JST公開の安定版で、導入時点の24時間minimum release ageを満たす。Drizzle adapterの生成契約も`1.7.5`へ揃える。
+
+Schemaの再生成は次で行う。
+
+```bash
+pnpm --filter @minori/db auth:schema:generate
+pnpm --filter @minori/db db:generate
+```
+
+`packages/db/auth-schema.config.ts`はSchema生成専用で、公式CLIへDrizzle／SQLiteを明示する。生成結果は`packages/db/src/auth-schema.generated.ts`へ保存し、手編集しない。Organization pluginは基本構成だけを有効にし、TeamsとDynamic Access Controlは追加していない。生成後は差分をreviewし、Drizzle Kitが作るSQLとsnapshotを同じMigration系列へ含める。`auth migrate`、起動時Migration、別の認証Migration系列は使わない。
+
+`0003_better-auth-organization.sql`はcoreの`user`、`session`、`account`、`verification`と、Organization pluginの`organization`、`member`、`invitation`を追加する。公式生成Schemaどおり、account／sessionからuser、memberからuser／organization、invitationからuser／organizationへ外部キーを持ち、削除時はcascadeする。
+
+これはSchema導入だけであり、runtime認証機能を有効化したことを意味しない。メール確認前の通常Session禁止、完全招待制、最後のowner保護、招待の再送／二重受諾防止はAPI側の後続実装と試験が必要である。また公式生成Schemaには`member(organization_id, user_id)`の複合UNIQUEと`session.active_organization_id`の外部キーはないため、アクティブ園を認可根拠にせず、所属の重複と競合はruntime統合時に別途解決する。
+
+根拠は[Better AuthのDatabase／Schema生成](https://better-auth.com/docs/concepts/database)、[Drizzle adapter](https://better-auth.com/docs/adapters/drizzle)、[Organization plugin](https://better-auth.com/docs/plugins/organization)である。
+
+## D1 foreign keys
+
+D1はqueryとMigrationを含めて既定で外部キーを強制し、各queryを暗黙transaction内で実行する。このためMigration中の`PRAGMA foreign_keys = OFF`を回避策として使わない。将来、外部キーを持つテーブルの再作成で一時的に参照順を崩す必要がある場合だけ、先頭で`PRAGMA defer_foreign_keys = ON`を指定し、transaction終了までに整合を回復させる。未解決の違反が残ればMigration全体を失敗させる。
+
+既存`0002_audit-log-constraints.sql`は外部キー導入前の履歴として変更しない。後続Migrationへ同じ`foreign_keys`切替をコピーしない。`0003`は新規テーブル追加だけで参照整合を崩さないため、defer指定自体が不要である。根拠は[Cloudflare D1のforeign key資料](https://developers.cloudflare.com/d1/sql-api/foreign-keys/)と[D1 Migrations](https://developers.cloudflare.com/d1/reference/migrations/)である。

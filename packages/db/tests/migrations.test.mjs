@@ -5,6 +5,7 @@ import {
   cpSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   readdirSync,
   rmSync,
   writeFileSync,
@@ -23,11 +24,13 @@ const drizzleKit = path.join(
   ".bin",
   "drizzle-kit",
 );
+const authCli = path.join(packageRoot, "node_modules", ".bin", "auth");
 
 const migrationNames = [
   "0000_audit-logs-base.sql",
   "0001_audit-log-targets.sql",
   "0002_audit-log-constraints.sql",
+  "0003_better-auth-organization.sql",
 ];
 
 function run(command, args, options = {}) {
@@ -113,6 +116,32 @@ function query(scenario, sql) {
   return JSON.parse(result.stdout);
 }
 
+test("Better Auth schema matches the official generator output", (t) => {
+  const tempRoot = path.join(packageRoot, "tmp");
+  mkdirSync(tempRoot, { recursive: true });
+  const root = mkdtempSync(path.join(tempRoot, "auth-schema-"));
+  const output = path.join(root, "auth-schema.generated.ts");
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+
+  run(authCli, [
+    "generate",
+    "--config",
+    "auth-schema.config.ts",
+    "--adapter",
+    "drizzle",
+    "--dialect",
+    "sqlite",
+    "--output",
+    output,
+    "--yes",
+  ]);
+
+  assert.equal(
+    readFileSync(output, "utf8"),
+    readFileSync(path.join(packageRoot, "src/auth-schema.generated.ts"), "utf8"),
+  );
+});
+
 test("Drizzle schema and tracked snapshots have no drift", (t) => {
   const tempRoot = path.join(packageRoot, "tmp");
   mkdirSync(tempRoot, { recursive: true });
@@ -190,15 +219,16 @@ test("all migrations apply to an empty database and reapply is a no-op", (t) => 
   assert.equal(history[0].results[0].count, migrationNames.length);
 });
 
-test("a database with the base migration upgrades without losing data", (t) => {
-  const scenario = createScenario(t, [migrationNames[0]]);
+test("an existing audit-log database upgrades without losing data", (t) => {
+  const existingMigrationNames = migrationNames.slice(0, 3);
+  const scenario = createScenario(t, existingMigrationNames);
   applyMigrations(scenario);
   executeSql(
     scenario,
     "INSERT INTO audit_logs (id, organization_id, action, created_at_ms) VALUES ('legacy', 'org-1', 'created', 1);",
   );
 
-  for (const name of migrationNames.slice(1)) {
+  for (const name of migrationNames.slice(existingMigrationNames.length)) {
     copyFileSync(path.join(trackedMigrations, name), path.join(scenario.migrations, name));
   }
   applyMigrations(scenario);
@@ -216,6 +246,99 @@ test("a database with the base migration upgrades without losing data", (t) => {
     },
   ]);
   assert.equal(upgraded[1].results[0].count, migrationNames.length);
+});
+
+test("Better Auth and Organization foreign keys are enforced", (t) => {
+  const scenario = createScenario(t);
+  applyMigrations(scenario);
+
+  const foreignKeys = query(
+    scenario,
+    "PRAGMA foreign_key_list(account); PRAGMA foreign_key_list(session); PRAGMA foreign_key_list(member); PRAGMA foreign_key_list(invitation);",
+  );
+  assert.deepEqual(
+    foreignKeys.map(({ results }) =>
+      results.map(({ from, table, to, on_delete }) => ({
+        from,
+        table,
+        to,
+        on_delete,
+      })),
+    ),
+    [
+      [{ from: "user_id", table: "user", to: "id", on_delete: "CASCADE" }],
+      [{ from: "user_id", table: "user", to: "id", on_delete: "CASCADE" }],
+      [
+        {
+          from: "user_id",
+          table: "user",
+          to: "id",
+          on_delete: "CASCADE",
+        },
+        {
+          from: "organization_id",
+          table: "organization",
+          to: "id",
+          on_delete: "CASCADE",
+        },
+      ],
+      [
+        {
+          from: "inviter_id",
+          table: "user",
+          to: "id",
+          on_delete: "CASCADE",
+        },
+        {
+          from: "organization_id",
+          table: "organization",
+          to: "id",
+          on_delete: "CASCADE",
+        },
+      ],
+    ],
+  );
+
+  for (const statement of [
+    "INSERT INTO account (id, account_id, provider_id, user_id, created_at, updated_at) VALUES ('account-1', 'credential-1', 'credential', 'missing-user', 1, 1);",
+    "INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES ('member-1', 'missing-org', 'missing-user', 'member', 1);",
+    "INSERT INTO invitation (id, organization_id, email, status, expires_at, created_at, inviter_id) VALUES ('invite-1', 'missing-org', 'member@example.com', 'pending', 2, 1, 'missing-user');",
+  ]) {
+    const rejected = executeSql(scenario, statement, { allowFailure: true });
+    assert.notEqual(rejected.status, 0, statement);
+    assert.match(`${rejected.stdout}\n${rejected.stderr}`, /FOREIGN KEY constraint failed/u);
+  }
+
+  executeSql(
+    scenario,
+    "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('user-1', 'Member', 'member@example.com', 1, 1, 1); INSERT INTO organization (id, name, slug, created_at) VALUES ('org-1', 'Kindergarten', 'kindergarten', 1); INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES ('member-1', 'org-1', 'user-1', 'owner', 1); INSERT INTO session (id, expires_at, token, created_at, updated_at, user_id, active_organization_id) VALUES ('session-1', 2, 'token-1', 1, 1, 'user-1', 'org-1');",
+  );
+  executeSql(scenario, "DELETE FROM user WHERE id = 'user-1';");
+  const cascaded = query(
+    scenario,
+    "SELECT COUNT(*) AS count FROM member; SELECT COUNT(*) AS count FROM session;",
+  );
+  assert.equal(cascaded[0].results[0].count, 0);
+  assert.equal(cascaded[1].results[0].count, 0);
+});
+
+test("Better Auth unique identifiers reject duplicates", (t) => {
+  const scenario = createScenario(t);
+  applyMigrations(scenario);
+  executeSql(
+    scenario,
+    "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('user-1', 'One', 'member@example.com', 1, 1, 1); INSERT INTO organization (id, name, slug, created_at) VALUES ('org-1', 'One', 'kindergarten', 1); INSERT INTO session (id, expires_at, token, created_at, updated_at, user_id) VALUES ('session-1', 2, 'token-1', 1, 1, 'user-1');",
+  );
+
+  for (const statement of [
+    "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('user-2', 'Two', 'member@example.com', 1, 1, 1);",
+    "INSERT INTO organization (id, name, slug, created_at) VALUES ('org-2', 'Two', 'kindergarten', 1);",
+    "INSERT INTO session (id, expires_at, token, created_at, updated_at, user_id) VALUES ('session-2', 2, 'token-1', 1, 1, 'user-1');",
+  ]) {
+    const rejected = executeSql(scenario, statement, { allowFailure: true });
+    assert.notEqual(rejected.status, 0, statement);
+    assert.match(`${rejected.stdout}\n${rejected.stderr}`, /UNIQUE constraint failed/u);
+  }
 });
 
 test("a failed migration rolls back and can be corrected before retry", (t) => {
