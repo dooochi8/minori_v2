@@ -67,7 +67,7 @@ Phase 0合格前にCore 6全体、全21 AI App、園マニュアルRAG、Push通
 
 ## Commands
 
-SETUP-04時点のworkspace検証コマンド。`pnpm verify` は以下のlint、workspace境界検査、typecheck、test、buildをすべて順番に実行する。buildはTypeScript project referencesを通してWeb、API、iOS、共有packageを構築する。
+SETUP-03/04時点のworkspace検証コマンド。`pnpm verify` は以下のlint、workspace境界検査、typecheck、test、buildをすべて順番に実行する。buildはTypeScript project references、React Router SPA build、Worker dry-run buildを実行し、Cloudflareへdeployしない。
 
 ```bash
 corepack enable
@@ -79,6 +79,27 @@ pnpm test
 pnpm build
 pnpm verify
 ```
+
+WebとAPIを別々のterminalで起動すると、Webの `/api` はローカルWorkerへproxyされる。
+
+```bash
+pnpm dev:api
+pnpm dev:web
+curl http://127.0.0.1:8787/api/health
+```
+
+iOS shellは別のReact UIを持たず、`apps/client/build/client` をローカルbundleとして使用する。Web buildとnative依存の同期は次でまとめて行う。
+
+```bash
+pnpm ios:sync
+DEVELOPER_DIR=/Users/norihitohirano/Downloads/Xcode.app/Contents/Developer \
+  xcodebuild -workspace apps/ios/ios/App/App.xcworkspace \
+  -scheme App -sdk iphonesimulator -configuration Debug \
+  -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=26.2' \
+  build CODE_SIGNING_ALLOWED=NO
+```
+
+Capacitor 8のiOS buildにはXcode 26.0以上が必要。このshellはCocoaPodsをnative依存管理に使用する。上記はこのMacの署名済みXcode 26.2をコマンド単位で指定し、グローバルの `xcode-select` は変更しない。App Store/TestFlight送信とCloudflare外部deployはこのIssueの対象外。
 
 ## Continuous integration
 

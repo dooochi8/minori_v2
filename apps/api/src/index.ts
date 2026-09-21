@@ -1,14 +1,8 @@
-import type { ServiceStatus } from "@minori/contracts";
-import {
-  assertServerBindings,
-  type ServerBindings,
-} from "@minori/db";
+import { createHealthResponse } from "@minori/contracts";
+import { Hono } from "hono";
 
-export function createApiBootstrap(bindings: ServerBindings): ServiceStatus {
-  assertServerBindings(bindings);
+export const app = new Hono();
 
-  return {
-    service: "api",
-    status: "ok",
-  };
-}
+app.get("/api/health", (context) => context.json(createHealthResponse()));
+
+export default app;

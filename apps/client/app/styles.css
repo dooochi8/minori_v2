@@ -1,0 +1,198 @@
+:root {
+  color: #183028;
+  background: #f4f1e8;
+  font-family:
+    Inter, "Hiragino Kaku Gothic ProN", "Yu Gothic", system-ui, sans-serif;
+  font-synthesis: none;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  background:
+    radial-gradient(circle at 12% 8%, rgb(255 255 255 / 85%), transparent 34rem),
+    #f4f1e8;
+}
+
+.page-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: clamp(1.5rem, 5vw, 4.5rem);
+  overflow: hidden;
+}
+
+.hero {
+  width: min(100%, 70rem);
+  margin: auto;
+  position: relative;
+}
+
+.hero::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  width: min(44vw, 29rem);
+  aspect-ratio: 1;
+  right: -8%;
+  top: -12%;
+  border-radius: 52% 48% 64% 36%;
+  background: #d7e6b7;
+  transform: rotate(-12deg);
+}
+
+.eyebrow,
+.status-kicker,
+footer {
+  font-size: 0.75rem;
+  font-weight: 750;
+  letter-spacing: 0.16em;
+}
+
+.eyebrow {
+  color: #5d7458;
+  margin-bottom: 1.2rem;
+}
+
+h1 {
+  max-width: 12ch;
+  margin: 0;
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", serif;
+  font-size: clamp(3.4rem, 9vw, 7.8rem);
+  font-weight: 500;
+  line-height: 1.03;
+  letter-spacing: -0.055em;
+}
+
+h1 span {
+  display: block;
+  color: #a65335;
+}
+
+.lede {
+  max-width: 38rem;
+  margin: 2rem 0 2.8rem;
+  font-size: clamp(1rem, 2vw, 1.2rem);
+  line-height: 1.9;
+  color: #4d5e57;
+}
+
+.status-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  width: min(100%, 48rem);
+}
+
+.status-card {
+  display: flex;
+  align-items: center;
+  min-height: 8.8rem;
+  padding: 1.35rem;
+  gap: 1rem;
+  border: 1px solid rgb(24 48 40 / 15%);
+  border-radius: 1.25rem;
+  background: rgb(255 255 255 / 66%);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 1.2rem 3rem rgb(34 54 40 / 8%);
+}
+
+.status-card h2,
+.status-card p {
+  margin: 0;
+}
+
+.status-card h2 {
+  margin: 0.3rem 0 0.15rem;
+  font-size: 1.15rem;
+}
+
+.status-card p:last-child {
+  color: #66746f;
+  font-size: 0.86rem;
+}
+
+.status-kicker {
+  color: #7b887f;
+  font-size: 0.62rem;
+}
+
+.status-icon,
+.status-dot {
+  flex: 0 0 auto;
+  width: 2.8rem;
+  height: 2.8rem;
+  border-radius: 50%;
+}
+
+.status-icon {
+  display: grid;
+  place-items: center;
+  background: #183028;
+  color: #f4f1e8;
+  font-family: Georgia, serif;
+  font-size: 1.25rem;
+}
+
+.status-dot {
+  border: 0.78rem solid rgb(24 48 40 / 10%);
+  background: #89948e;
+}
+
+.status-dot--online {
+  background: #6f9b4f;
+  box-shadow: 0 0 0 0.35rem rgb(111 155 79 / 14%);
+}
+
+.status-dot--offline {
+  background: #b46a50;
+}
+
+footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  color: #647169;
+  margin-top: 3rem;
+}
+
+@media (max-width: 640px) {
+  .page-shell {
+    padding: 1.25rem;
+  }
+
+  .hero {
+    margin-top: 12vh;
+  }
+
+  .hero::after {
+    width: 70vw;
+    right: -28%;
+  }
+
+  h1 {
+    font-size: clamp(3.3rem, 16vw, 5.1rem);
+  }
+
+  .status-grid {
+    grid-template-columns: 1fr;
+  }
+
+  footer {
+    align-items: flex-end;
+    font-size: 0.62rem;
+  }
+
+  footer span:last-child {
+    text-align: right;
+  }
+}
