@@ -60,6 +60,7 @@ workspaceは `apps/client`、`apps/api`、`apps/ios`、`packages/contracts`、`p
 ## Documents
 
 - [Development workflow](./docs/development.md)
+- [Database migration](./docs/database.md)
 - [Linear workflow](./docs/linear.md)
 - [Phase 0 backlog mapping](./docs/phase0-backlog.md)
 - [Requirements baseline](./docs/requirements/README.md)

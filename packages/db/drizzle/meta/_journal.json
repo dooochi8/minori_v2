@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1789997369504,
+      "tag": "0000_audit-logs-base",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1789997384210,
+      "tag": "0001_audit-log-targets",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1789998450262,
+      "tag": "0002_audit-log-constraints",
+      "breakpoints": true
+    }
+  ]
+}

@@ -17,7 +17,8 @@
     "lint": "oxlint --deny-warnings .",
     "typecheck": "pnpm --filter @minori/api typegen && pnpm --filter @minori/client typegen && tsc -b --pretty false",
     "check:boundaries": "node scripts/check-workspace-boundaries.mjs",
-    "test": "tsc -b && node --test tests/*.test.mjs",
+    "test": "tsc -b && node --test tests/*.test.mjs && pnpm test:db",
+    "test:db": "pnpm --filter @minori/db test",
     "verify": "pnpm lint && pnpm check:boundaries && pnpm typecheck && pnpm test && pnpm build"
   },
   "devDependencies": {
