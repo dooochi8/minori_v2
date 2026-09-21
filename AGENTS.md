@@ -1,0 +1,46 @@
+# minori_v2 Repository Rules
+
+このファイルは `minori_v2` 配下で親ディレクトリの一般ルールより優先する。
+
+## Communication
+
+- 日本語で結論から簡潔に報告する。
+- 日付・期限・対象期間は JST（Asia/Tokyo）で扱う。
+- 未取得、未実行、結果未確認を成功として報告しない。
+
+## Sources of truth
+
+- 開発の目的、優先順位、状態、完了条件は Linear Project `minori_v2`。
+- コード、差分、レビュー、リリース履歴は Git / GitHub `dooochi8/minori_v2`。
+- 仕様、設計判断、検証手順はこのリポジトリの `docs/`。
+- 日常タスクや定常業務はこのリポジトリへ混在させず、既存の Notion 運用を維持する。
+
+## Linear workflow
+
+- Team は `hirano`、Project は `minori_v2` を使う。
+- 実装・修正を伴う依頼は、同じ成果の既存Issueを確認する。なければ作業開始前に機能・成果単位で起票する。
+- 説明、相談、読み取りだけのレビュー、変更を伴わない診断では自動起票しない。
+- 着手時は `In Progress`、人の確認が必要なら `In Review`、完了条件と検証を満たしたら `Done` にする。
+- 不要になったIssueは理由をコメントして `Canceled`、重複は重複先を示して `Duplicate` にする。
+- Linear Issueは API・CLI・スクリプト・MCP等の自動化経由で削除しない。完全削除はユーザー本人がLinear UIで行う。
+- 終了時に変更内容、検証結果、未解決事項、成果物をIssueへ記録し、同じIssueを再取得して確認する。
+
+詳細は `docs/linear.md` を参照する。
+
+## Git and GitHub workflow
+
+- `main` は常に動作確認済みの状態を保つ。
+- 通常の開発は `codex/HIRANO-123-short-slug` 形式のブランチまたは独立worktreeで行う。
+- 独立していない変更を並列化せず、同じファイルや同じ外部システムを複数担当で同時更新しない。
+- コミットは Conventional Commits を基本にし、関連Issue IDを含める。例: `feat: add onboarding flow (HIRANO-123)`。
+- PRタイトルか本文にIssue IDを含め、目的、変更内容、検証結果、画面変更、残課題を記載する。
+- PRマージだけでLinearを自動的にDoneにしない。完了条件と必要な実環境確認を満たしてからDoneにする。
+- 初期セットアップ以外で `main` へ直接pushしない。
+
+## Implementation and verification
+
+- アプリの技術スタックは未確定。決定後に `README.md` と `docs/development.md` のコマンドを更新する。
+- 既存コード、設定、テストを先に読み、依頼範囲外の整理を追加しない。
+- 秘密情報をコミットしない。`.env` は無視し、共有が必要なキー名だけ `.env.example` に置く。
+- 変更に応じたテスト、lint、build、手動確認を実施する。使える検証が未整備なら、その事実と手動確認内容をPR・Linearへ残す。
+- GUIや外部サービスを変更した場合は、対象URL・ID・範囲を確認し、操作後に同じ対象を再取得して照合する。
