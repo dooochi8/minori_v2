@@ -1,6 +1,6 @@
 # minori_v2
 
-`minori_v2` の開発リポジトリです。プロダクト要件と技術スタックはこれから確定します。
+`minori_v2` の開発リポジトリです。プロダクト要件は v0.6 を基準点とし、技術スタックは Phase 0 の検証に合格した場合だけ正式採用します。
 
 ## Management
 
@@ -13,13 +13,16 @@
 ## Current status
 
 - Repository bootstrap: completed by `HIRANO-370`
-- Product definition: not started
-- Technology stack: not selected
+- Product decision baseline: [`minori v2 要件定義書 v0.6`](./docs/requirements/v0.6/README.md)
+- Phase 0 backlog migration: tracked by [`HIRANO-371`](https://linear.app/dooochi/issue/HIRANO-371/要件定義v06をリポジトリとlinearへ移行する)
+- Technology stack: candidate only; adoption depends on Phase 0 PoC
 
-次の開発に入る前に、プロダクト概要、利用者、主要ユースケース、最初の完成条件、技術スタックをLinear Issueで決めます。
+次はLinearの `Phase 0 - Technical Validation` を進めます。Core 6全体や残り15機能の実装は、Phase 0の合否判定前には開始しません。
 
 ## Documents
 
 - [Development workflow](./docs/development.md)
 - [Linear workflow](./docs/linear.md)
+- [Phase 0 backlog mapping](./docs/phase0-backlog.md)
+- [Requirements baseline](./docs/requirements/README.md)
 - [Repository rules](./AGENTS.md)

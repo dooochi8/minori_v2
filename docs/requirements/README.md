@@ -1,0 +1,29 @@
+# Requirements
+
+minori v2の現行要件基準点は [`v0.6/`](./v0.6/README.md) です。
+
+## Source and integrity
+
+- Source chat: `2026/09/14_minori_v2_要件定義`
+- Imported: 2026-09-21 JST
+- Source ZIP SHA-256: `6896380ef8e3cb597591756948f360adbcea75b0ae4d14127d8409b711b86a89`
+- Validation: 81 decisions, 51 requirements, 158 local links, 27 OpenAPI operations
+- `v0.6/SHA256SUMS.txt` の全23ファイルは取り込み前に一致確認済み
+
+`v0.6/` は基準点として保存し、過去時点の記述を直接書き換えません。要件を変更する場合はLinear Issue、ADR、受入試験、変更理由を同時に更新し、次の版として保存します。
+
+## Current interpretation
+
+v0.6作成時にはリポジトリとIssueが未作成だったため、一部に「GitHub Issue」「repo未作成」と記載されています。現在は次を正とします。
+
+- リポジトリ: `dooochi8/minori_v2`
+- 開発管理: Linear Project `minori_v2`
+- GitHub Issues: 使用しない
+- GitHub Issue表記: LinearのProject Milestone、親Issue、Sub-issue、依存関係へ読み替える
+
+## Open items
+
+- Q67の退会後共有成果物保持とApple削除要件の整合は未解決
+- Dify資産は未取得
+- Phase 0のPoC・受入試験は全件未実施
+- 技術スタックは候補であり、Phase 0合格後に正式採用する

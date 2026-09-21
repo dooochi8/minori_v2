@@ -12,18 +12,20 @@
 
 - 開発の目的、優先順位、状態、完了条件は Linear Project `minori_v2`。
 - コード、差分、レビュー、リリース履歴は Git / GitHub `dooochi8/minori_v2`。
-- 仕様、設計判断、検証手順はこのリポジトリの `docs/`。
+- 仕様、設計判断、検証手順はこのリポジトリの `docs/`。現行の要件基準点は `docs/requirements/v0.6/`。
 - 日常タスクや定常業務はこのリポジトリへ混在させず、既存の Notion 運用を維持する。
 
 ## Linear workflow
 
 - Team は `hirano`、Project は `minori_v2` を使う。
 - 実装・修正を伴う依頼は、同じ成果の既存Issueを確認する。なければ作業開始前に機能・成果単位で起票する。
+- Phase 0ではProject Milestone、親Issue、Sub-issue、`blocks`関係で計画を表す。各Issueに関連要件IDとTest IDを記載する。
 - 説明、相談、読み取りだけのレビュー、変更を伴わない診断では自動起票しない。
 - 着手時は `In Progress`、人の確認が必要なら `In Review`、完了条件と検証を満たしたら `Done` にする。
 - 不要になったIssueは理由をコメントして `Canceled`、重複は重複先を示して `Duplicate` にする。
 - Linear Issueは API・CLI・スクリプト・MCP等の自動化経由で削除しない。完全削除はユーザー本人がLinear UIで行う。
 - 終了時に変更内容、検証結果、未解決事項、成果物をIssueへ記録し、同じIssueを再取得して確認する。
+- 取り込み済み要件書にある「GitHub Issue」は履歴上の表現であり、現在はLinear Issueとして扱う。GitHub Issuesを再有効化しない。
 
 詳細は `docs/linear.md` を参照する。
 

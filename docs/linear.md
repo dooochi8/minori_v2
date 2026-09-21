@@ -14,6 +14,22 @@
 
 Issueは機能・成果単位にする。実装手順はIssue本文のチェックリストへ置き、担当、依存関係、検証、再開の単位が分かれる場合だけSub-issueへ分ける。GUIや外部サービスを含みGitだけでは追跡できないシステム改善も、状態と検証証跡をLinearで管理する。
 
+## Phase 0 mapping
+
+取り込み元の要件書にあるGitHub管理用語は、現在の運用では次のように読み替える。
+
+| 要件書の表現 | Linearでの表現 |
+|---|---|
+| Milestone | Project Milestone `Phase 0 - Technical Validation` |
+| Epic Issue | 親Issue |
+| 子Issue | Sub-issue |
+| 依存Issue | `blocks` / blocked relation |
+| GitHub Issueの参照 | Linear IssueのURL・ID |
+
+GitHub Issuesは無効のまま維持する。Phase 0の親Issue 8件と最初のSub-issue 15件を初期Backlogとし、それ以降はPoC結果に応じて追加する。同時進行数の固定上限は設けない。
+
+実際のLinear IDとの対応は [`phase0-backlog.md`](./phase0-backlog.md) を参照する。
+
 ## Issue template
 
 ```markdown
@@ -29,6 +45,8 @@ Issueは機能・成果単位にする。実装手順はIssue本文のチェッ�
 - [ ] 成果物を保存し、変更先を再取得して確認する
 
 ## 参照・依存
+関連要件ID：
+Test ID：
 仕様、元タスク、関連Issue、先行作業
 
 ## 結果

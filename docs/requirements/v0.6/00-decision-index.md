@@ -1,0 +1,93 @@
+# 00 決定索引
+
+状態：回答の記録。技術の動作保証・法務承認とは別。Q11〜Q34は直近の再整理質問への回答を採用し、それ以前の同番号を再利用しない。後の具体的回答は先の推奨を上書きする。
+
+| 質問 | 回答 | 採用する内容 | 正本 |
+|---|---|---|---|
+| Q1 | B | Core 6から段階公開 | [01-product-requirements.md](01-product-requirements.md) |
+| Q2 | 可能 | Dify資産はComputer Use等で取得可能。取得実行は未実施 | [05-ai-feature-specs/dify-inventory.md](05-ai-feature-specs/dify-inventory.md) |
+| Q3 | 委任 | 取得可能なデータを選択的完全移行。後続回答で現行全件0 | [07-release-migration.md](07-release-migration.md) |
+| Q4 | A | Capacitor継続 | [02-architecture-decisions/README.md](02-architecture-decisions/README.md) |
+| Q5 | B | minori-2をデザイン基準 | [01-product-requirements.md](01-product-requirements.md) |
+| Q6 | B | 職員間チャットは別Epic | [01-product-requirements.md](01-product-requirements.md) |
+| Q7 | 指定 | メール＋パスワード＋メール確認 | [06-security-privacy.md](06-security-privacy.md) |
+| Q8 | E→将来B | 当面無課金・上限あり、将来は園単位SaaS | [01-product-requirements.md](01-product-requirements.md) |
+| Q9 | 指定 | 実名非推奨、園別保持、運営は原則本文不可 | [06-security-privacy.md](06-security-privacy.md) |
+| Q10 | 指定 | Claude／Gemini中心、検索・OCR・音声を交換可能に | [05-ai-feature-specs/README.md](05-ai-feature-specs/README.md) |
+| Q11 | 登録B／閲覧B | owner・admin管理、全員／管理者限定 | [01-product-requirements.md](01-product-requirements.md) |
+| Q12 | C／追加A | 成果物だけ明示共有、閲覧・コピーのみ、共同編集なし | [03-data-architecture.md](03-data-architecture.md) |
+| Q13 | C／再入園A | 退園でアクセス停止、再入園で保持中の本人履歴を復元 | [03-data-architecture.md](03-data-architecture.md) |
+| Q14 | A | 推奨保持期間を採用。詳細はセキュリティ文書 | [06-security-privacy.md](06-security-privacy.md) |
+| Q15 | C→公開後B | ベータ完全招待制、公開後の園作成は承認制 | [01-product-requirements.md](01-product-requirements.md) |
+| Q16 | A | owner／admin／member、最後のownerを保護 | [01-product-requirements.md](01-product-requirements.md) |
+| Q17 | B | 国内向け日本語UI、一部生成物の多言語出力 | [01-product-requirements.md](01-product-requirements.md) |
+| Q18 | iOS B／Web B／Offline B | iPhone・iPad、Safari・Chrome・Edge、下書きと再送 | [06-security-privacy.md](06-security-privacy.md) |
+| Q19 | ドメインなし・正式登録なし | 具体URL／Bundle IDは未入力。Q63で仮ドメイン採用 | [07-release-migration.md](07-release-migration.md) |
+| Q20 | B | メール送信基盤の選定を委任 | [07-release-migration.md](07-release-migration.md) |
+| Q21 | B／上限A | 機能別クレジット。1,000円警告、3,000円で高原価処理停止 | [03-data-architecture.md](03-data-architecture.md) |
+| Q22 | 写真B／実名B／安全A | 写真分析可・本人再現不可、実名検知警告、安全導線 | [06-security-privacy.md](06-security-privacy.md) |
+| Q23 | B／基準承認 | 用途・形式・品質同等以上。文章の完全一致は不要 | [05-ai-feature-specs/evaluation-rubric.md](05-ai-feature-specs/evaluation-rubric.md) |
+| Q24 | B | 残り機能は準備中、Core 6を主表示 | [01-product-requirements.md](01-product-requirements.md) |
+| Q25 | A | React Router＋Hono案はPoC合格を条件に採用 | [02-architecture-decisions/README.md](02-architecture-decisions/README.md) |
+| Q26 | B | minori-v2別リポジトリ | [02-architecture-decisions/README.md](02-architecture-decisions/README.md) |
+| Q27 | B／現行全件0 | 段階切替。ゼロ件の移行基盤を先行実装しない | [07-release-migration.md](07-release-migration.md) |
+| Q28 | B | 本文なしイベント・クラッシュ情報 | [06-security-privacy.md](06-security-privacy.md) |
+| Q29 | B | 期限付き・同意付きサポート。Q68の本人承認を優先 | [06-security-privacy.md](06-security-privacy.md) |
+| Q30 | B | 画像・長時間処理完了Push。Phase 0では実装しない | [07-release-migration.md](07-release-migration.md) |
+| Q31 | D | 将来の園プラン＋人数＋AIクレジット | [01-product-requirements.md](01-product-requirements.md) |
+| Q32 | 3指標指定 | 週次利用園数、成果物再利用率、作業時間削減 | [01-product-requirements.md](01-product-requirements.md) |
+| Q33 | A | 本人履歴と園管理データの権限別エクスポート | [06-security-privacy.md](06-security-privacy.md) |
+| Q34 | B | 運営主体決定済み、規約等は未作成 | [07-release-migration.md](07-release-migration.md) |
+| Q35 | A／氏名指定 | 個人・平野紀仁。Apple登録情報は後で入力 | [07-release-migration.md](07-release-migration.md) |
+| Q36 | A | モデル選択UIなし、サーバー側自動選定 | [05-ai-feature-specs/README.md](05-ai-feature-specs/README.md) |
+| Q37 | B | 検索必要性の自動判定＋ユーザー指定 | [05-ai-feature-specs/README.md](05-ai-feature-specs/README.md) |
+| Q38 | 指定 | 1枚、1024px相当、再生成も1画像クレジット | [05-ai-feature-specs/core6.md](05-ai-feature-specs/core6.md) |
+| Q39 | B | キャラクター・作家風は一般化した独自表現 | [05-ai-feature-specs/core6.md](05-ai-feature-specs/core6.md) |
+| Q40 | B | 生成文章のアプリ内編集・保存 | [03-data-architecture.md](03-data-architecture.md) |
+| Q41 | B | 回答単位で明示提供した本文のみ品質改善に使用 | [06-security-privacy.md](06-security-privacy.md) |
+| Q42 | B | 共有範囲は全員／owner・admin限定、管理削除に理由・監査 | [03-data-architecture.md](03-data-architecture.md) |
+| Q43 | A | 園申請は園名・都道府県・役職・連絡先メール | [01-product-requirements.md](01-product-requirements.md) |
+| Q44 | A | ベータRPO24h／RTO48h | [07-release-migration.md](07-release-migration.md) |
+| Q45 | A | 通常2営業日、重大障害24h以内の初動目標 | [07-release-migration.md](07-release-migration.md) |
+| Q46 | B | ベータ2FA任意、有料公開前owner・admin必須 | [06-security-privacy.md](06-security-privacy.md) |
+| Q47 | A | Core 6の具体的入出力仕様承認 | [05-ai-feature-specs/core6.md](05-ai-feature-specs/core6.md) |
+| Q48 | A | AI出力は下書き、外部自動送信・提出なし | [01-product-requirements.md](01-product-requirements.md) |
+| Q49 | A | 個人ワークスペースなし | [01-product-requirements.md](01-product-requirements.md) |
+| Q50 | A | 複数園可、実行時の園へデータ固定、園間コピーなし | [03-data-architecture.md](03-data-architecture.md) |
+| Q51 | B | 内部順次実装、外部ベータCore 6一斉提供 | [07-release-migration.md](07-release-migration.md) |
+| Q52 | A | 低原価優先、昇格最大1回。Q76で発動条件を限定 | [05-ai-feature-specs/README.md](05-ai-feature-specs/README.md) |
+| Q53 | B | 検索 自動／ON／OFF、初期値自動 | [05-ai-feature-specs/README.md](05-ai-feature-specs/README.md) |
+| Q54 | A | 運営画面を園承認・Usage・監査等に限定 | [01-product-requirements.md](01-product-requirements.md) |
+| Q55 | A | 成人の園職員のみ、子ども・保護者アカウントなし | [01-product-requirements.md](01-product-requirements.md) |
+| Q56 | A | 児童写真初回確認、録音開始ごと確認 | [06-security-privacy.md](06-security-privacy.md) |
+| Q57 | A | 絶対30日、14日未使用で失効、重要操作再認証 | [06-security-privacy.md](06-security-privacy.md) |
+| Q58 | A | 3〜5園・20〜50人・4週間のベータ計画 | [07-release-migration.md](07-release-migration.md) |
+| Q59 | A | 表示名minori | [01-product-requirements.md](01-product-requirements.md) |
+| Q60 | A | メール確認前の通常ログイン・AI・園参加なし | [06-security-privacy.md](06-security-privacy.md) |
+| Q61 | A | Product Decision Baseline／Phase 0 Candidateに変更 | [README.md](README.md) |
+| Q62 | A | iOS認証を3方式で比較し安全性・安定性で選定 | [02-architecture-decisions/ADR-050-ios-auth.md](02-architecture-decisions/ADR-050-ios-auth.md) |
+| Q63 | 独自指定 | WebはCloudflare仮ドメイン、iOSはXcode実機・TestFlight、本番申請前まで | [07-release-migration.md](07-release-migration.md) |
+| Q64 | A | 認証を含むSchema・Migrationの正本はDrizzle | [02-architecture-decisions/ADR-051-migrations.md](02-architecture-decisions/ADR-051-migrations.md) |
+| Q65 | A | 現在の所属と参加・退園・再入園イベントを分離 | [03-data-architecture.md](03-data-architecture.md) |
+| Q66 | A／履歴A・20版 | AI原文・下書き・版・共有を分離、保存版は直近20版 | [03-data-architecture.md](03-data-architecture.md) |
+| Q67 | A | 共有を園へ保持、作成者は退会済み。Apple要件整合は未解決 | [06-security-privacy.md](06-security-privacy.md) |
+| Q68 | A／分離承認 | 同意履歴を保存。非共有会話は本人だけがサポート許可 | [06-security-privacy.md](06-security-privacy.md) |
+| Q69 | A | 保持短縮は既存にも適用、7日警告。削除済みを復活させない | [06-security-privacy.md](06-security-privacy.md) |
+| Q70 | A／7日／再送 | メール指定・1回限り招待。標準7日、再送可能 | [03-data-architecture.md](03-data-architecture.md) |
+| Q71 | A | チャットturns／フォームai-runs、Runは共通状態管理 | [04-api-contract.yaml](04-api-contract.yaml) |
+| Q72 | A | 障害等で利用者枠返却、再生成は新Run、実原価は別計上 | [03-data-architecture.md](03-data-architecture.md) |
+| Q73 | A | 不変Usage台帳＋推定枠予約・精算・解放 | [03-data-architecture.md](03-data-architecture.md) |
+| Q74 | A | 即時アクセス停止→30日取消→本体削除→Backup自然失効 | [06-security-privacy.md](06-security-privacy.md) |
+| Q75 | A | 端末永続保存はテキスト・選択値・送信メタデータ、ファイルは再選択 | [06-security-privacy.md](06-security-privacy.md) |
+| Q76 | A | 機械判定可能な失敗のみ昇格、安全上の拒否で再実行しない | [05-ai-feature-specs/README.md](05-ai-feature-specs/README.md) |
+| Q77 | 評価者A／Rubric A | 平野氏のみ評価、Rubric原案は実装側が作り本人が承認 | [05-ai-feature-specs/evaluation-rubric.md](05-ai-feature-specs/evaluation-rubric.md) |
+| Q78 | A | Phase 0は最小基盤・テキストAI1機能、RAG・Push等は除外 | [08-phase0-test-plan.md](08-phase0-test-plan.md) |
+| Q79 | A | 提示済みPoC合格基準を採用、試験は未実施 | [08-phase0-test-plan.md](08-phase0-test-plan.md) |
+| Q80 | A／A | UI基盤不適合時Next.js再評価、認証不適合時iOSを止めBridge／Expo再検討 | [02-architecture-decisions/README.md](02-architecture-decisions/README.md) |
+| Q81 | A | 文書分割、要件ID・優先度・Phase・受入条件・試験を紐付け | [11-requirements-traceability.md](11-requirements-traceability.md) |
+
+## 優先順位
+
+ユーザーの最新明示回答 ＞ 以前の回答 ＞ 旧文書の推奨。外部サービス規約・技術制約と衝突する場合は、黙ってどちらかへ変更せずリスク台帳へ記載する。
+
+今回の要注意差分はQ63（仮URL／TestFlight）、Q70（常にメール指定招待で開始）、Q77（単独評価）。Q67は望む仕様の記録であって、Apple適合の確認結果ではない。
