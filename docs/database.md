@@ -17,3 +17,5 @@ pnpm --filter @minori/db test
 適用済みMigrationは編集しない。未適用Migrationが失敗した場合は、失敗時点の`d1_migrations`とSchemaを確認し、原因を修正してから再適用する。適用済み環境の変更が必要な場合は、既存SQLを書き換えず新しいMigrationを追加する。
 
 Better AuthとOrganization pluginのSchemaはHIRANO-385で、採用バージョンの生成結果を同じMigration系列へ統合する。
+
+現在のMigrationには外部キーがない。HIRANO-385で外部キーを追加する前に、D1 Migrationでの`PRAGMA defer_foreign_keys = true`の利用可否を検証し、テーブル再作成中だけ整合確認を遅延させる。`PRAGMA foreign_keys`の切替を一般的な回避策として増やさない。

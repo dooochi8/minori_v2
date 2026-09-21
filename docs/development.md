@@ -80,6 +80,15 @@ pnpm build
 pnpm verify
 ```
 
+D1 Schemaを変更するときはDrizzle Migrationを生成し、ローカルD1で空DB・upgrade・失敗復旧・SQLite制約を検証する。remote databaseへは接続しない。
+
+```bash
+pnpm --filter @minori/db db:generate
+pnpm test:db
+```
+
+Migrationの正本、禁止操作、復旧手順は [Database migration](./database.md) を参照する。
+
 WebとAPIを別々のterminalで起動すると、Webの `/api` はローカルWorkerへproxyされる。
 
 ```bash

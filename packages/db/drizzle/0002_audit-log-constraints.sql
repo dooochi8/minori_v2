@@ -10,7 +10,7 @@ CREATE TABLE `__new_audit_logs` (
 	`created_at_ms` integer NOT NULL,
 	CONSTRAINT "audit_logs_organization_id_nonempty" CHECK(length(trim("__new_audit_logs"."organization_id")) > 0),
 	CONSTRAINT "audit_logs_action_nonempty" CHECK(length(trim("__new_audit_logs"."action")) > 0),
-	CONSTRAINT "audit_logs_created_at_ms_nonnegative" CHECK("__new_audit_logs"."created_at_ms" >= 0),
+	CONSTRAINT "audit_logs_created_at_ms_nonnegative" CHECK(typeof("__new_audit_logs"."created_at_ms") = 'integer' AND "__new_audit_logs"."created_at_ms" >= 0),
 	CONSTRAINT "audit_logs_target_pair" CHECK(("__new_audit_logs"."target_type" IS NULL AND "__new_audit_logs"."target_id" IS NULL) OR ("__new_audit_logs"."target_type" IS NOT NULL AND "__new_audit_logs"."target_id" IS NOT NULL AND length(trim("__new_audit_logs"."target_type")) > 0 AND length(trim("__new_audit_logs"."target_id")) > 0))
 );
 --> statement-breakpoint

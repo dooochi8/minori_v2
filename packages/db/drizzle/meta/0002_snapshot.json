@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "a85e1e3e-69f0-4cc4-9bfe-762165243689",
+  "id": "9242f393-c55d-4c3c-9976-b1adfcdbc083",
   "prevId": "8a0d3571-9e50-4a5f-b8a9-0ef02207548b",
   "tables": {
     "audit_logs": {
@@ -25,7 +25,7 @@
       "checkConstraints": {
         "audit_logs_organization_id_nonempty": { "name": "audit_logs_organization_id_nonempty", "value": "length(trim(\"audit_logs\".\"organization_id\")) > 0" },
         "audit_logs_action_nonempty": { "name": "audit_logs_action_nonempty", "value": "length(trim(\"audit_logs\".\"action\")) > 0" },
-        "audit_logs_created_at_ms_nonnegative": { "name": "audit_logs_created_at_ms_nonnegative", "value": "\"audit_logs\".\"created_at_ms\" >= 0" },
+        "audit_logs_created_at_ms_nonnegative": { "name": "audit_logs_created_at_ms_nonnegative", "value": "typeof(\"audit_logs\".\"created_at_ms\") = 'integer' AND \"audit_logs\".\"created_at_ms\" >= 0" },
         "audit_logs_target_pair": { "name": "audit_logs_target_pair", "value": "(\"audit_logs\".\"target_type\" IS NULL AND \"audit_logs\".\"target_id\" IS NULL) OR (\"audit_logs\".\"target_type\" IS NOT NULL AND \"audit_logs\".\"target_id\" IS NOT NULL AND length(trim(\"audit_logs\".\"target_type\")) > 0 AND length(trim(\"audit_logs\".\"target_id\")) > 0)" }
       }
     }

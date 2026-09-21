@@ -27,7 +27,7 @@ const drizzleKit = path.join(
 const migrationNames = [
   "0000_audit-logs-base.sql",
   "0001_audit-log-targets.sql",
-  "0002_audit-log-target-constraint.sql",
+  "0002_audit-log-constraints.sql",
 ];
 
 function run(command, args, options = {}) {
@@ -113,7 +113,7 @@ function query(scenario, sql) {
   return JSON.parse(result.stdout);
 }
 
-test("Drizzle schema and tracked migrations have no drift", (t) => {
+test("Drizzle schema and tracked snapshots have no drift", (t) => {
   const tempRoot = path.join(packageRoot, "tmp");
   mkdirSync(tempRoot, { recursive: true });
   const root = mkdtempSync(path.join(tempRoot, "migration-drift-"));
@@ -147,6 +147,42 @@ test("all migrations apply to an empty database and reapply is a no-op", (t) => 
     migrationNames,
   );
   assert.equal(firstRead[1].results[0].audit_count, 0);
+
+  const physicalSchema = query(
+    scenario,
+    "PRAGMA table_info(audit_logs); SELECT sql FROM sqlite_schema WHERE type = 'table' AND name = 'audit_logs'; PRAGMA index_info(audit_logs_organization_created_at_idx);",
+  );
+  assert.deepEqual(
+    physicalSchema[0].results.map(({ name }) => name),
+    [
+      "id",
+      "organization_id",
+      "actor_user_id",
+      "action",
+      "target_type",
+      "target_id",
+      "result",
+      "created_at_ms",
+    ],
+  );
+  const createdAt = physicalSchema[0].results.find(
+    ({ name }) => name === "created_at_ms",
+  );
+  assert.equal(createdAt.type, "INTEGER");
+  assert.equal(createdAt.notnull, 1);
+
+  const createTableSql = physicalSchema[1].results[0].sql;
+  assert.match(createTableSql, /audit_logs_organization_id_nonempty/u);
+  assert.match(
+    createTableSql,
+    /typeof\("audit_logs"\."created_at_ms"\) = 'integer'/u,
+  );
+  assert.match(createTableSql, /"target_type" IS NOT NULL/u);
+  assert.match(createTableSql, /"target_id" IS NOT NULL/u);
+  assert.deepEqual(
+    physicalSchema[2].results.map(({ name }) => name),
+    ["organization_id", "created_at_ms"],
+  );
 
   const reapplied = applyMigrations(scenario);
   assert.match(`${reapplied.stdout}\n${reapplied.stderr}`, /No migrations to apply/u);
@@ -229,6 +265,8 @@ test("SQLite rejects invalid audit log values including one-sided targets", (t) 
     "INSERT INTO audit_logs (id, organization_id, action, created_at_ms) VALUES ('empty-org', '   ', 'read', 3);",
     "INSERT INTO audit_logs (id, organization_id, action, created_at_ms) VALUES ('empty-action', 'org-1', '   ', 3);",
     "INSERT INTO audit_logs (id, organization_id, action, created_at_ms) VALUES ('negative-time', 'org-1', 'read', -1);",
+    "INSERT INTO audit_logs (id, organization_id, action, created_at_ms) VALUES ('text-time', 'org-1', 'read', 'not-a-timestamp');",
+    "INSERT INTO audit_logs (id, organization_id, action, created_at_ms) VALUES ('decimal-time', 'org-1', 'read', 1.5);",
     "INSERT INTO audit_logs (id, organization_id, action, target_type, created_at_ms) VALUES ('type-only', 'org-1', 'read', 'conversation', 3);",
     "INSERT INTO audit_logs (id, organization_id, action, target_id, created_at_ms) VALUES ('id-only', 'org-1', 'read', 'conv-1', 3);",
     "INSERT INTO audit_logs (id, organization_id, action, target_type, target_id, created_at_ms) VALUES ('blank-target', 'org-1', 'read', ' ', ' ', 3);",
