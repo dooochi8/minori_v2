@@ -67,13 +67,21 @@ Phase 0合格前にCore 6全体、全21 AI App、園マニュアルRAG、Push通
 
 ## Commands
 
-SETUP-02時点のworkspace検証コマンド。実アプリのdev、lint、個別testは後続のSETUP-03・04で追加する。
+SETUP-04時点のworkspace検証コマンド。`pnpm verify` は以下のlint、workspace境界検査、typecheck、test、buildをすべて順番に実行する。buildはTypeScript project referencesを通してWeb、API、iOS、共有packageを構築する。
 
 ```bash
 corepack enable
 pnpm install --frozen-lockfile
+pnpm lint
 pnpm check:boundaries
-pnpm test
 pnpm typecheck
+pnpm test
 pnpm build
+pnpm verify
 ```
+
+## Continuous integration
+
+Pull Requestの作成・更新時に `.github/workflows/ci.yml` がNode.js 24／pnpm 11で同じ検査を実行する。各検査は独立したstepとして失敗時にjobを停止し、`continue-on-error` は使わない。
+
+GitHub Actionsの権限は `contents: read` のみに限定する。依存関係は `pnpm install --frozen-lockfile` で固定し、pnpm storeをlockfile基準でcacheする。workflowからSecretを参照せず、ログやartifactへSecretを渡さない。将来Secretが必要な検査を追加する場合は、値ではなく必要な名前・権限・マスク方法を先に文書化する。

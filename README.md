@@ -41,6 +41,18 @@ pnpm install --frozen-lockfile
 pnpm verify
 ```
 
+`pnpm verify` はlint、workspace境界検査、typecheck、test、buildを順に実行します。個別に確認する場合は次の実コマンドを使います。
+
+```bash
+pnpm lint
+pnpm check:boundaries
+pnpm typecheck
+pnpm test
+pnpm build
+```
+
+Pull RequestではGitHub Actionsが同じ検査をNode.js 24／pnpm 11で実行します。依存キャッシュはpnpm lockfileをキーにし、workflow権限はリポジトリ内容の読み取りだけです。CIはSecretを参照せず、artifactも生成しません。
+
 workspaceは `apps/client`、`apps/api`、`apps/ios`、`packages/contracts`、`packages/features`、`packages/db` で構成します。各packageの `minori.environment` を使い、client/shared packageからserver専用packageへ直接・推移的に依存する変更を `pnpm check:boundaries` で拒否します。
 
 現時点の各appはworkspaceと型境界を検証する最小TypeScript構成です。React Router、Hono、Capacitor等の実アプリ導入と正式採用は後続のPhase 0 Issueで扱います。
