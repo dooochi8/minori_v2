@@ -24,7 +24,12 @@
       "importantOperation": false
     },
     "server": {
-      "user": { "enabled": true, "emailVerified": true, "validAfter": 0 },
+      "user": {
+        "id": "user-a",
+        "enabled": true,
+        "emailVerified": true,
+        "validAfter": 0
+      },
       "session": {
         "id": "session-a",
         "userId": "user-a",
@@ -34,9 +39,29 @@
         "lastEligibleUserActivityAt": 1799990000,
         "lastBackgroundActivityAt": 1799999900
       },
-      "membership": { "organizationId": "org-a", "status": "active", "role": "member" }
+      "membership": {
+        "userId": "user-a",
+        "organizationId": "org-a",
+        "status": "active",
+        "role": "member"
+      },
+      "reauthentication": {
+        "completed": true,
+        "userId": "user-a",
+        "sessionId": "session-a",
+        "completedAt": 1799999900
+      }
     },
     "expected": { "allowed": true, "reasons": [] }
+  },
+  {
+    "name": "future authentication time claim is rejected",
+    "extends": 0,
+    "patch": {
+      "token.claims.auth_time": 1800086400,
+      "request.importantOperation": true
+    },
+    "expected": { "allowed": false, "reasons": ["authentication_time_in_future"] }
   },
   {
     "name": "unapproved signing algorithm is rejected",
@@ -95,10 +120,28 @@
     "expected": { "allowed": false, "reasons": ["session_inactive"] }
   },
   {
+    "name": "server user record must match the token subject",
+    "extends": 0,
+    "patch": { "server.user.id": "other-user" },
+    "expected": { "allowed": false, "reasons": ["user_subject_mismatch"] }
+  },
+  {
+    "name": "server session owner must match the token subject",
+    "extends": 0,
+    "patch": { "server.session.userId": "other-user" },
+    "expected": { "allowed": false, "reasons": ["session_subject_mismatch"] }
+  },
+  {
     "name": "leaving an organization revokes access immediately",
     "extends": 0,
     "patch": { "server.membership.status": "left" },
     "expected": { "allowed": false, "reasons": ["membership_inactive"] }
+  },
+  {
+    "name": "another user's membership cannot authorize the subject",
+    "extends": 0,
+    "patch": { "server.membership.userId": "other-user" },
+    "expected": { "allowed": false, "reasons": ["membership_subject_mismatch"] }
   },
   {
     "name": "current role wins over a stale privileged token",
@@ -133,11 +176,62 @@
     "expected": { "allowed": false, "reasons": ["inactive_session_expired"] }
   },
   {
-    "name": "important operation requires recent authentication",
+    "name": "important operation accepts recent matching server evidence",
+    "extends": 0,
+    "patch": { "request.importantOperation": true },
+    "expected": { "allowed": true, "reasons": [] }
+  },
+  {
+    "name": "important operation rejects missing server evidence",
     "extends": 0,
     "patch": {
       "request.importantOperation": true,
-      "token.claims.auth_time": 1799999699
+      "server.reauthentication": null
+    },
+    "expected": { "allowed": false, "reasons": ["reauthentication_evidence_missing"] }
+  },
+  {
+    "name": "important operation rejects incomplete server evidence",
+    "extends": 0,
+    "patch": {
+      "request.importantOperation": true,
+      "server.reauthentication.completed": false
+    },
+    "expected": { "allowed": false, "reasons": ["reauthentication_incomplete"] }
+  },
+  {
+    "name": "important operation rejects evidence for another user",
+    "extends": 0,
+    "patch": {
+      "request.importantOperation": true,
+      "server.reauthentication.userId": "other-user"
+    },
+    "expected": { "allowed": false, "reasons": ["reauthentication_subject_mismatch"] }
+  },
+  {
+    "name": "important operation rejects evidence for another session",
+    "extends": 0,
+    "patch": {
+      "request.importantOperation": true,
+      "server.reauthentication.sessionId": "other-session"
+    },
+    "expected": { "allowed": false, "reasons": ["reauthentication_session_mismatch"] }
+  },
+  {
+    "name": "important operation rejects future server evidence",
+    "extends": 0,
+    "patch": {
+      "request.importantOperation": true,
+      "server.reauthentication.completedAt": 1800000001
+    },
+    "expected": { "allowed": false, "reasons": ["reauthentication_time_invalid"] }
+  },
+  {
+    "name": "important operation requires recent server evidence",
+    "extends": 0,
+    "patch": {
+      "request.importantOperation": true,
+      "server.reauthentication.completedAt": 1799999699
     },
     "expected": { "allowed": false, "reasons": ["reauthentication_required"] }
   },

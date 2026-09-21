@@ -45,6 +45,7 @@ export function evaluateSyntheticRequest(testCase, overrides = {}) {
   } else {
     if (now >= exp) deny(reasons, "token_expired");
     if (iat > now + policy.clockSkewSeconds) deny(reasons, "issued_in_future");
+    if (authTime > now) deny(reasons, "authentication_time_in_future");
     if (exp <= iat || exp - iat > policy.accessTokenMaxAgeSeconds) {
       deny(reasons, "token_lifetime_exceeded");
     }
@@ -71,6 +72,7 @@ export function evaluateSyntheticRequest(testCase, overrides = {}) {
   // model the live server lookup required for immediate revocation.
   if (!server.user?.enabled) deny(reasons, "user_disabled");
   if (!server.user?.emailVerified) deny(reasons, "email_unverified");
+  if (server.user?.id !== token.claims?.sub) deny(reasons, "user_subject_mismatch");
   if (server.session?.id !== token.claims?.sid || !server.session?.active) {
     deny(reasons, "session_inactive");
   }
@@ -103,6 +105,9 @@ export function evaluateSyntheticRequest(testCase, overrides = {}) {
   ) {
     deny(reasons, "membership_inactive");
   }
+  if (server.membership?.userId !== token.claims?.sub) {
+    deny(reasons, "membership_subject_mismatch");
+  }
   if (
     request.allowedCurrentRoles?.length > 0 &&
     !request.allowedCurrentRoles.includes(server.membership?.role)
@@ -110,11 +115,24 @@ export function evaluateSyntheticRequest(testCase, overrides = {}) {
     deny(reasons, "current_role_forbidden");
   }
 
-  if (
-    request.importantOperation &&
-    (!isFiniteInteger(authTime) || now - authTime > policy.importantOperationReauthSeconds)
-  ) {
-    deny(reasons, "reauthentication_required");
+  if (request.importantOperation) {
+    const evidence = server.reauthentication;
+    if (!evidence) {
+      deny(reasons, "reauthentication_evidence_missing");
+    } else {
+      if (!evidence.completed) deny(reasons, "reauthentication_incomplete");
+      if (evidence.userId !== token.claims?.sub) {
+        deny(reasons, "reauthentication_subject_mismatch");
+      }
+      if (evidence.sessionId !== token.claims?.sid) {
+        deny(reasons, "reauthentication_session_mismatch");
+      }
+      if (!isFiniteInteger(evidence.completedAt) || evidence.completedAt > now) {
+        deny(reasons, "reauthentication_time_invalid");
+      } else if (now - evidence.completedAt > policy.importantOperationReauthSeconds) {
+        deny(reasons, "reauthentication_required");
+      }
+    }
   }
 
   return { allowed: reasons.length === 0, reasons };
