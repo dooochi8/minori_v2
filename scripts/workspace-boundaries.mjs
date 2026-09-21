@@ -9,6 +9,14 @@ const dependencyFields = [
   "peerDependencies",
 ];
 const allowedEnvironments = new Set(["client", "server", "shared"]);
+const ignoredSourceDirectories = new Set([
+  ".git",
+  ".react-router",
+  "build",
+  "coverage",
+  "dist",
+  "node_modules",
+]);
 
 async function readPackageDirectories(parentDirectory) {
   const entries = await readdir(parentDirectory, { withFileTypes: true });
@@ -36,11 +44,54 @@ export async function loadWorkspacePackages(rootDirectory) {
   );
 }
 
-function localDependencies(workspacePackage, packageNames) {
+function resolveLocalDependency(
+  workspacePackage,
+  dependencyName,
+  specifier,
+  workspacePackages,
+) {
+  const directDependency = workspacePackages.find(
+    ({ manifest }) => manifest.name === dependencyName,
+  );
+  if (directDependency) return directDependency.manifest.name;
+  if (typeof specifier !== "string" || !specifier.startsWith("workspace:")) {
+    return null;
+  }
+
+  const workspaceTarget = specifier.slice("workspace:".length);
+  const aliasedDependency = workspacePackages.find(
+    ({ manifest }) =>
+      workspaceTarget === manifest.name ||
+      workspaceTarget.startsWith(`${manifest.name}@`),
+  );
+  if (aliasedDependency) return aliasedDependency.manifest.name;
+
+  if (workspaceTarget.startsWith(".")) {
+    const targetDirectory = path.resolve(
+      workspacePackage.directory,
+      workspaceTarget,
+    );
+    const relativeDependency = workspacePackages.find(
+      ({ directory }) => path.resolve(directory) === targetDirectory,
+    );
+    if (relativeDependency) return relativeDependency.manifest.name;
+  }
+
+  return null;
+}
+
+function localDependencies(workspacePackage, workspacePackages) {
   return dependencyFields.flatMap((field) =>
-    Object.keys(workspacePackage.manifest[field] ?? {}).filter((name) =>
-      packageNames.has(name),
-    ),
+    Object.entries(workspacePackage.manifest[field] ?? {})
+      .map(([name, specifier]) =>
+        resolveLocalDependency(
+          workspacePackage,
+          name,
+          specifier,
+          workspacePackages,
+        ),
+      )
+      .filter((name) => name !== null),
   );
 }
 
@@ -51,7 +102,6 @@ export function findServerDependencyPath(workspacePackages, startName) {
       workspacePackage,
     ]),
   );
-  const packageNames = new Set(packagesByName.keys());
   const queue = [[startName]];
   const visited = new Set();
 
@@ -70,7 +120,10 @@ export function findServerDependencyPath(workspacePackages, startName) {
       return dependencyPath;
     }
 
-    for (const dependency of localDependencies(workspacePackage, packageNames)) {
+    for (const dependency of localDependencies(
+      workspacePackage,
+      workspacePackages,
+    )) {
       queue.push([...dependencyPath, dependency]);
     }
   }
@@ -98,7 +151,11 @@ async function listTypeScriptFiles(directory) {
   const files = await Promise.all(
     entries.map(async (entry) => {
       const entryPath = path.join(directory, entry.name);
-      if (entry.isDirectory()) return listTypeScriptFiles(entryPath);
+      if (entry.isDirectory()) {
+        return ignoredSourceDirectories.has(entry.name)
+          ? []
+          : listTypeScriptFiles(entryPath);
+      }
       return /\.[cm]?tsx?$/u.test(entry.name) ? [entryPath] : [];
     }),
   );
@@ -145,8 +202,7 @@ export async function assertWorkspaceBoundaries(workspacePackages) {
     ({ manifest }) => manifest.minori.environment === "server",
   );
   for (const workspacePackage of nonServerPackages) {
-    const sourceDirectory = path.join(workspacePackage.directory, "src");
-    const sourceFiles = await listTypeScriptFiles(sourceDirectory);
+    const sourceFiles = await listTypeScriptFiles(workspacePackage.directory);
     for (const sourceFile of sourceFiles) {
       const source = await readFile(sourceFile, "utf8");
       for (const specifier of extractModuleSpecifiers(source)) {
