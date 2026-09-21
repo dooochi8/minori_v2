@@ -71,13 +71,13 @@ node scripts/cloudflare-dev.mjs bundle-check
 
 以下は対象accountをユーザーが確認し、ログインまたは最小権限Tokenを設定した後に行う。Token値やSecret値をログ、Issue、PRへ貼らない。
 
-1. `pnpm exec wrangler whoami`で対象accountと権限を確認する。
-2. `pnpm exec wrangler d1 list`と`pnpm exec wrangler r2 bucket list`で候補名の既存resourceを確認する。
+1. `pnpm --filter @minori/api exec wrangler whoami`で対象accountと権限を確認する。
+2. `pnpm --filter @minori/api exec wrangler d1 list`と`pnpm --filter @minori/api exec wrangler r2 bucket list`で候補名の既存resourceを確認する。
 3. Cloudflare Dashboardでaccount subdomainと同名Workerの有無を確認する。
 4. resourceが存在しなければ、対象account・作成名・費用条件を確認してからD1/R2を作成する。
 5. configの`account_id`と`database_id`だけを実値へ置換し、R2候補名を取得結果と照合する。
 6. Web build後に`node scripts/cloudflare-dev.mjs preflight`、続けて`node scripts/cloudflare-dev.mjs dry-run`を実行する。
-7. dry-runの対象Worker、D1、R2、Assetsを再確認してから、明示承認後に限り`node scripts/cloudflare-dev.mjs deploy`を実行する。
+7. dry-runの対象Worker、D1、R2、Assetsが依頼された開発環境の範囲内であることを再確認してから、`node scripts/cloudflare-dev.mjs deploy`を実行する。
 8. 固定URLでWeb asset、health API、存在しない`/api/*`の非SPA応答、AASAの応答を確認し、同じresourceを再取得して記録する。
 
 `dry-run`と`deploy`は`apps/api`に導入されたWranglerを`pnpm --filter @minori/api exec`で呼ぶ。
