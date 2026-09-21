@@ -1,0 +1,29 @@
+{
+  "longLivedCredential": {
+    "kind": "rotating_refresh_token",
+    "owner": "native_auth_broker",
+    "persistence": "ios_keychain_this_device_only",
+    "javascriptReadable": false,
+    "loggable": false,
+    "urlAllowed": false
+  },
+  "shortLivedAccessToken": {
+    "maxLifetimeSeconds": 900,
+    "owner": "web_runtime",
+    "persistence": "none",
+    "javascriptReadable": true,
+    "memoryOnly": true,
+    "loggable": false,
+    "urlAllowed": false
+  },
+  "forbiddenStores": [
+    "localStorage",
+    "sessionStorage",
+    "IndexedDB",
+    "Capacitor Preferences",
+    "URL",
+    "console",
+    "crash report",
+    "analytics event"
+  ]
+}
