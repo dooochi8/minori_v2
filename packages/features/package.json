@@ -1,0 +1,19 @@
+{
+  "name": "@minori/features",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "minori": {
+    "environment": "shared"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "types": "./dist/index.d.ts",
+  "dependencies": {
+    "@minori/contracts": "workspace:*"
+  }
+}

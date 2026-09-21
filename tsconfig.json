@@ -1,0 +1,11 @@
+{
+  "files": [],
+  "references": [
+    { "path": "packages/contracts" },
+    { "path": "packages/features" },
+    { "path": "packages/db" },
+    { "path": "apps/client" },
+    { "path": "apps/api" },
+    { "path": "apps/ios" }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "name": "@minori/client",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "minori": {
+    "environment": "client"
+  },
+  "dependencies": {
+    "@minori/contracts": "workspace:*",
+    "@minori/features": "workspace:*"
+  }
+}

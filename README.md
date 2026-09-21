@@ -31,6 +31,20 @@
 
 詳細は [Linear workflow](./docs/linear.md) を参照してください。
 
+## Workspace
+
+Node.js 24とpnpm 11を利用します。Corepackを有効にした新規環境では、次のコマンドで依存関係とworkspaceを再現できます。
+
+```bash
+corepack enable
+pnpm install --frozen-lockfile
+pnpm verify
+```
+
+workspaceは `apps/client`、`apps/api`、`apps/ios`、`packages/contracts`、`packages/features`、`packages/db` で構成します。各packageの `minori.environment` を使い、client/shared packageからserver専用packageへ直接・推移的に依存する変更を `pnpm check:boundaries` で拒否します。
+
+現時点の各appはworkspaceと型境界を検証する最小TypeScript構成です。React Router、Hono、Capacitor等の実アプリ導入と正式採用は後続のPhase 0 Issueで扱います。
+
 ## Documents
 
 - [Development workflow](./docs/development.md)
