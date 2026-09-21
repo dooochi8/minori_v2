@@ -26,6 +26,7 @@
 - Linear Issueは API・CLI・スクリプト・MCP等の自動化経由で削除しない。完全削除はユーザー本人がLinear UIで行う。
 - 終了時に変更内容、検証結果、未解決事項、成果物をIssueへ記録し、同じIssueを再取得して確認する。
 - 取り込み済み要件書にある「GitHub Issue」は履歴上の表現であり、現在はLinear Issueとして扱う。GitHub Issuesを再有効化しない。
+- リポジトリ内からのLinear操作は `./scripts/linear` を使う。Team `hirano` とProject `minori_v2` のスコープ確認を迂回して直接APIを操作しない。
 
 詳細は `docs/linear.md` を参照する。
 
@@ -44,5 +45,6 @@
 - アプリの技術スタックは未確定。決定後に `README.md` と `docs/development.md` のコマンドを更新する。
 - 既存コード、設定、テストを先に読み、依頼範囲外の整理を追加しない。
 - 秘密情報をコミットしない。`.env` は無視し、共有が必要なキー名だけ `.env.example` に置く。
+- Linear API Tokenは環境変数またはユーザー領域だけで管理し、リポジトリへ保存しない。
 - 変更に応じたテスト、lint、build、手動確認を実施する。使える検証が未整備なら、その事実と手動確認内容をPR・Linearへ残す。
 - GUIや外部サービスを変更した場合は、対象URL・ID・範囲を確認し、操作後に同じ対象を再取得して照合する。

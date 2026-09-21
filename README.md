@@ -19,6 +19,18 @@
 
 次はLinearの `Phase 0 - Technical Validation` を進めます。Core 6全体や残り15機能の実装は、Phase 0の合否判定前には開始しません。
 
+## Linear command
+
+リポジトリ直下から `./scripts/linear` を使います。接続先はTeam `hirano` / Project `minori_v2` に固定され、Issue削除コマンドはありません。
+
+```bash
+./scripts/linear doctor
+./scripts/linear list --state Todo --limit 50
+./scripts/linear get --id HIRANO-394
+```
+
+詳細は [Linear workflow](./docs/linear.md) を参照してください。
+
 ## Documents
 
 - [Development workflow](./docs/development.md)
