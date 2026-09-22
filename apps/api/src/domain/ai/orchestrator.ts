@@ -239,8 +239,7 @@ export async function executeAiRun(input: ExecuteAiRunInput): Promise<AiExecutio
     const attemptNumber = (index + 1) as 1 | 2;
     const missing = missingCapabilities(provider, input.requiredCapabilities);
     if (missing.length > 0) {
-      const settlementStatus =
-        attempts.length === 0 ? "not_started" : await confirmSettlement(input, attempts);
+      const settlementStatus = await confirmSettlement(input, attempts);
       return failedResult(
         run,
         attempts,
@@ -295,20 +294,27 @@ export async function executeAiRun(input: ExecuteAiRunInput): Promise<AiExecutio
       } catch {
         return pendingResult(run, attempts, events, "result_commit_state_unknown");
       }
-      const resultReference = isRecord(commit) ? commit.resultReference : undefined;
       if (
         !isRecord(commit) ||
-        commit.committed !== true ||
-        typeof resultReference !== "string" ||
-        resultReference.trim().length === 0
+        (commit.committed !== true && commit.committed !== false)
       ) {
+        return pendingResult(run, attempts, events, "result_commit_state_unknown");
+      }
+      if (commit.committed === false) {
         return failedResult(
           run,
           attempts,
           events,
           "result_not_committed",
-          "reconciliation_pending",
+          await confirmSettlement(input, attempts),
         );
+      }
+      const resultReference = commit.resultReference;
+      if (
+        typeof resultReference !== "string" ||
+        resultReference.trim().length === 0
+      ) {
+        return pendingResult(run, attempts, events, "result_commit_state_unknown");
       }
 
       const committedRun = { ...run, resultReference };

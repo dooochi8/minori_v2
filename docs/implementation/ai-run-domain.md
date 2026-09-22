@@ -45,11 +45,11 @@ Provider結果は実行時にもshapeを検証する。repairable reason、refus
 - 有効な非空結果を永続化し、参照IDを確定すること
 - 全AttemptのUsage・原価・予約／返却の精算を確定すること
 
-主要Attemptが機械的失敗でも、最大Attempt数が1、Fallback未設定、または追加予約が拒否・結果不明ならAttempt 2を開始しない。Attempt 2の結果にかかわらずAttempt 3は作らない。
+主要Attemptが機械的失敗でも、最大Attempt数が1、Fallback未設定、または追加予約が拒否・結果不明ならAttempt 2を開始しない。Attempt 2の結果にかかわらずAttempt 3は作らない。主要枠予約後にCapability不足でProviderを呼ばない場合も、予約の返却／精算確認を省略せず、不明なら `reconciliation_pending` にする。
 
-Provider成功後も、結果保存コールバックが `committed: true` と非空の参照IDを返し、精算確認コールバックが厳密なboolean `true` を返すまでは `succeeded`／`completed` にしない。成果物保存または精算の結果不明・例外は非終端の `running`／`streaming` と `reconciliation_pending` を維持し、例外メッセージを結果へ複製しない。これにより、後続照合で成功が確定した際に終端状態を復活させず正しく `succeeded` へ進める。拒否・恒久エラー・修復不能エラーは `failed` にできるが、精算確認の明示証跡がない限り `settled` にしない。受付結果不明とFallback予約結果不明は無条件に `reconciliation_pending` とする。
+Provider成功後も、結果保存コールバックが `committed: true` と非空の参照IDを返し、精算確認コールバックが厳密なboolean `true` を返すまでは `succeeded`／`completed` にしない。`committed: false` だけを未保存の確定結果とし、null、不正shape、truthyな文字列、参照ID欠損は結果不明として扱う。成果物保存または精算の結果不明・例外は非終端の `running`／`streaming` と `reconciliation_pending` を維持し、例外メッセージを結果へ複製しない。これにより、後続照合で成功が確定した際に終端状態を復活させず正しく `succeeded` へ進める。拒否・恒久エラー・修復不能エラーは `failed` にできるが、精算確認の明示証跡がない限り `settled` にしない。受付結果不明とFallback予約結果不明は無条件に `reconciliation_pending` とする。
 
-`resolveRunReconciliation` は外部照合済みの証跡を受けて、照合待ちRunを `succeeded` または `failed` と `settled` に確定する。既にfailedのRunは精算確定だけ可能で、failedからsucceededへの復活は拒否する。実際の照会・DB更新・監査イベントは後続永続層の責務である。
+`resolveRunReconciliation` は外部照合済みの証跡を受けて、照合待ちRunを `succeeded`、`failed`、または元の `cancelled` のまま `settled` に確定する。resolutionは実行時allowlistで検査し、nullや未知状態を拒否する。既にfailedのRunは精算確定だけ可能で、failed／cancelledからsucceededへの復活を拒否する。既に保存済みの成果物参照と照合結果の参照が異なる場合も拒否する。実際の照会・DB更新・監査イベントは後続永続層の責務である。
 
 永続受付、主要枠予約、Fallback追加予約、成果物保存、精算確認のboolean Gateは実行時に `=== true` で検査する。`maxAttempts` は1または2、最大出力Tokenは正のsafe integerでなければProvider呼出前に拒否する。
 
@@ -76,6 +76,9 @@ Provider成功後も、結果保存コールバックが `committed: true` と�
 - 空出力を成功にしないこと
 - 成果物と精算の両方が確定する前にcompletedを出さないこと
 - 照合待ちを非終端で保持し、外部確定時にも終端を復活させないこと
+- 未知resolution、cancelledの状態変更、成果物参照の差替えを拒否すること
+- Provider未呼出でも主要予約済みなら精算確認を省略しないこと
+- 明示的な `committed: false` と不正なcommit結果を区別すること
 - cursor観測が実行や取消を作らないこと
 - ログ投影に本文、Token、Provider request ID、例外詳細を含めないこと
 

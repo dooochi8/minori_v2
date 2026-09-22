@@ -29,7 +29,8 @@ export interface CreateRunInput {
 
 export type ReconciliationResolution =
   | { readonly status: "succeeded"; readonly resultReference: string }
-  | { readonly status: "failed" };
+  | { readonly status: "failed" }
+  | { readonly status: "cancelled" };
 
 const TRANSITIONS: Readonly<Record<RunStatus, readonly RunStatus[]>> = {
   queued: ["running", "failed", "cancelled"],
@@ -104,16 +105,34 @@ export function resolveRunReconciliation(
   if (run.settlementStatus !== "reconciliation_pending") {
     throw new Error("run is not pending reconciliation");
   }
+  if (
+    typeof resolution !== "object" ||
+    resolution === null ||
+    (resolution.status !== "succeeded" &&
+      resolution.status !== "failed" &&
+      resolution.status !== "cancelled")
+  ) {
+    throw new Error("invalid reconciliation resolution");
+  }
   if (resolution.status === "succeeded") {
     requireIdentifier(resolution.resultReference, "resultReference");
     if (run.status !== "running" && run.status !== "streaming") {
       throw new Error("a terminal run cannot be reconciled as succeeded");
+    }
+    if (run.resultReference !== null && run.resultReference !== resolution.resultReference) {
+      throw new Error("reconciliation result reference does not match the committed result");
     }
     return {
       ...transitionRun(run, "succeeded"),
       settlementStatus: "settled",
       resultReference: resolution.resultReference,
     };
+  }
+  if (resolution.status === "cancelled") {
+    if (run.status !== "cancelled") {
+      throw new Error("only a cancelled run can reconcile as cancelled");
+    }
+    return { ...run, settlementStatus: "settled" };
   }
   if (run.status === "succeeded" || run.status === "cancelled") {
     throw new Error("a completed run cannot be reconciled as failed");

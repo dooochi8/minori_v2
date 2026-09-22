@@ -462,7 +462,7 @@ test("永続確定できない結果はcompletedにしない", async () => {
   );
 
   assert.equal(result.run.status, "failed");
-  assert.equal(result.run.settlementStatus, "reconciliation_pending");
+  assert.equal(result.run.settlementStatus, "settled");
   assert.equal(result.run.resultReference, null);
   assert.equal(result.output, null);
   assert.equal(result.events.some((event) => event.type === "completed"), false);
@@ -484,16 +484,21 @@ test("永続確定処理の例外内容を漏らさずcompletedにしない", as
   assert.doesNotMatch(JSON.stringify(result), /secret database detail/u);
 });
 
-test("文字列のtruthyな成果物確定を拒否する", async () => {
-  const result = await ai.executeAiRun(
-    executionInput({
-      commitResult: async () => ({ committed: "true", resultReference: "artifact-1" }),
-    }),
-  );
+test("不正shapeやtruthy文字列の成果物確定は照合待ちにする", async () => {
+  for (const commit of [
+    null,
+    { committed: "true", resultReference: "artifact-1" },
+    { committed: true },
+  ]) {
+    const result = await ai.executeAiRun(
+      executionInput({ commitResult: async () => commit }),
+    );
 
-  assert.equal(result.failureCode, "result_not_committed");
-  assert.equal(result.run.settlementStatus, "reconciliation_pending");
-  assert.equal(result.events.some((event) => event.type === "completed"), false);
+    assert.equal(result.failureCode, "result_commit_state_unknown");
+    assert.equal(result.run.status, "running");
+    assert.equal(result.run.settlementStatus, "reconciliation_pending");
+    assert.equal(result.events.some((event) => event.type === "completed"), false);
+  }
 });
 
 test("成果物確定後も精算未確定ならcompletedにしない", async () => {
@@ -550,6 +555,48 @@ test("照合待ちRunは外部確定証跡でだけ終端化する", async () =>
   assert.equal(failedSettled.settlementStatus, "settled");
 });
 
+test("照合resolutionはallowlist・終端状態・成果物参照を破らない", async () => {
+  const pending = await ai.executeAiRun(
+    executionInput({ confirmSettlement: async () => false }),
+  );
+
+  assert.throws(
+    () => ai.resolveRunReconciliation(pending.run, { status: "unknown" }),
+    /invalid reconciliation resolution/u,
+  );
+  assert.throws(
+    () => ai.resolveRunReconciliation(pending.run, null),
+    /invalid reconciliation resolution/u,
+  );
+  assert.throws(
+    () =>
+      ai.resolveRunReconciliation(pending.run, {
+        status: "succeeded",
+        resultReference: "different-artifact",
+      }),
+    /does not match/u,
+  );
+
+  const cancelled = ai.cancelRun(pending.run);
+  assert.throws(
+    () =>
+      ai.resolveRunReconciliation(cancelled, {
+        status: "succeeded",
+        resultReference: "artifact-1",
+      }),
+    /terminal run cannot be reconciled as succeeded/u,
+  );
+  assert.throws(
+    () => ai.resolveRunReconciliation(cancelled, { status: "failed" }),
+    /completed run cannot be reconciled as failed/u,
+  );
+  const cancelledSettled = ai.resolveRunReconciliation(cancelled, {
+    status: "cancelled",
+  });
+  assert.equal(cancelledSettled.status, "cancelled");
+  assert.equal(cancelledSettled.settlementStatus, "settled");
+});
+
 test("文字列のtruthyな精算確定を拒否する", async () => {
   const result = await ai.executeAiRun(
     executionInput({ confirmSettlement: async () => "true" }),
@@ -592,6 +639,7 @@ test("拒否時も精算証跡がなければ要照合のままにする", async
 
 test("不足CapabilityはProviderを呼ばず失敗する", async () => {
   const calls = [];
+  let settlementChecks = 0;
   const result = await ai.executeAiRun(
     executionInput({
       primary: fakeProvider({
@@ -600,12 +648,18 @@ test("不足CapabilityはProviderを呼ばず失敗する", async () => {
         calls,
       }),
       requiredCapabilities: new Set(["text", "search"]),
+      confirmSettlement: async () => {
+        settlementChecks += 1;
+        return false;
+      },
     }),
   );
 
   assert.equal(result.failureCode, "unsupported_capability:search");
   assert.equal(result.attempts.length, 0);
   assert.equal(calls.length, 0);
+  assert.equal(settlementChecks, 1);
+  assert.equal(result.run.settlementStatus, "reconciliation_pending");
 });
 
 test("ログ投影は入力本文・出力本文・Provider request ID・Tokenを含めない", async () => {
