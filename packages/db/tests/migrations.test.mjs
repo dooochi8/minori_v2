@@ -32,6 +32,7 @@ const migrationNames = [
   "0002_audit-log-constraints.sql",
   "0003_better-auth-organization.sql",
   "0004_email-verification-challenges.sql",
+  "0005_quick_wallflower.sql",
 ];
 
 function run(command, args, options = {}) {
@@ -416,6 +417,154 @@ test("email verification trigger confirms only the bound current user atomically
   assert.deepEqual(rolledBack[1].results, [
     { consumed_at_ms: null, consumption_id: null },
   ]);
+});
+
+test("new users get an active lifecycle row without backfilling existing users", (t) => {
+  const scenario = createScenario(t, migrationNames.slice(0, 5));
+  applyMigrations(scenario);
+  executeSql(
+    scenario,
+    "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('legacy-user', 'Legacy', 'legacy@example.test', 0, 10, 10);",
+  );
+  copyFileSync(
+    path.join(trackedMigrations, migrationNames[5]),
+    path.join(scenario.migrations, migrationNames[5]),
+  );
+  applyMigrations(scenario);
+
+  const legacy = query(
+    scenario,
+    "SELECT COUNT(*) AS count FROM user_account_states WHERE user_id = 'legacy-user';",
+  );
+  assert.equal(legacy[0].results[0].count, 0);
+
+  executeSql(
+    scenario,
+    "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('new-user', 'New', 'new@example.test', 0, 20, 20);",
+  );
+  const initialized = query(
+    scenario,
+    "SELECT user_id, status, version, created_at_ms, updated_at_ms FROM user_account_states WHERE user_id = 'new-user';",
+  );
+  assert.deepEqual(initialized[0].results, [
+    {
+      user_id: "new-user",
+      status: "active",
+      version: 1,
+      created_at_ms: 20,
+      updated_at_ms: 20,
+    },
+  ]);
+
+  const rejected = executeSql(
+    scenario,
+    "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('invalid-user', 'Invalid', 'invalid@example.test', 0, -1, -1);",
+    { allowFailure: true },
+  );
+  assert.notEqual(rejected.status, 0);
+  assert.match(`${rejected.stdout}\n${rejected.stderr}`, /CHECK constraint failed/u);
+  const rolledBack = query(
+    scenario,
+    "SELECT COUNT(*) AS count FROM user WHERE id = 'invalid-user';",
+  );
+  assert.equal(rolledBack[0].results[0].count, 0);
+});
+
+test("membership lifecycle rows must match immutable Better Auth member identity", (t) => {
+  const scenario = createScenario(t);
+  applyMigrations(scenario);
+  executeSql(
+    scenario,
+    "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('member-user', 'Member', 'member-state@example.test', 1, 1, 1); INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('other-user', 'Other', 'other-state@example.test', 1, 1, 1); INSERT INTO organization (id, name, slug, created_at) VALUES ('state-org', 'State Org', 'state-org', 1); INSERT INTO organization_states (organization_id, status, version, created_at_ms, updated_at_ms) VALUES ('state-org', 'active', 1, 1, 1); INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES ('state-member', 'state-org', 'member-user', 'member', 1);",
+  );
+
+  const missingIsNotSynthesized = query(
+    scenario,
+    "SELECT COUNT(*) AS count FROM membership_states WHERE member_id = 'state-member';",
+  );
+  assert.equal(missingIsNotSynthesized[0].results[0].count, 0);
+
+  const mismatch = executeSql(
+    scenario,
+    "INSERT INTO membership_states (member_id, organization_id, user_id, status, version, created_at_ms, updated_at_ms) VALUES ('state-member', 'state-org', 'other-user', 'active', 1, 1, 1);",
+    { allowFailure: true },
+  );
+  assert.notEqual(mismatch.status, 0);
+  assert.match(`${mismatch.stdout}\n${mismatch.stderr}`, /MEMBERSHIP_STATE_MEMBER_MISMATCH/u);
+
+  executeSql(
+    scenario,
+    "INSERT INTO membership_states (member_id, organization_id, user_id, status, version, created_at_ms, updated_at_ms) VALUES ('state-member', 'state-org', 'member-user', 'active', 1, 1, 1);",
+  );
+  const changedIdentity = executeSql(
+    scenario,
+    "UPDATE member SET user_id = 'other-user' WHERE id = 'state-member';",
+    { allowFailure: true },
+  );
+  assert.notEqual(changedIdentity.status, 0);
+  assert.match(`${changedIdentity.stdout}\n${changedIdentity.stderr}`, /MEMBER_IDENTITY_STATE_MISMATCH/u);
+
+  const leftRow = executeSql(
+    scenario,
+    "UPDATE membership_states SET status = 'left', version = 2, updated_at_ms = 2 WHERE member_id = 'state-member';",
+    { allowFailure: true },
+  );
+  assert.notEqual(leftRow.status, 0);
+  assert.match(`${leftRow.stdout}\n${leftRow.stderr}`, /CHECK constraint failed/u);
+});
+
+test("membership history keeps a unique operation and survives current membership deletion", (t) => {
+  const scenario = createScenario(t);
+  applyMigrations(scenario);
+  executeSql(
+    scenario,
+    "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('history-user', 'History', 'history@example.test', 1, 1, 1); INSERT INTO organization (id, name, slug, created_at) VALUES ('history-org', 'History Org', 'history-org', 1); INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES ('history-member', 'history-org', 'history-user', 'member', 1); INSERT INTO membership_states (member_id, organization_id, user_id, status, version, created_at_ms, updated_at_ms) VALUES ('history-member', 'history-org', 'history-user', 'active', 1, 1, 1); INSERT INTO membership_events (id, operation_id, payload_hash, organization_id, subject_user_id, actor_user_id, member_id_snapshot, event_type, previous_status, next_status, previous_role, next_role, occurred_at_ms, recorded_at_ms) VALUES ('event-1', 'operation-1', 'hash-1', 'history-org', 'history-user', NULL, 'history-member', 'joined', NULL, 'active', NULL, 'member', 1, 1);",
+  );
+
+  const duplicateOperation = executeSql(
+    scenario,
+    "INSERT INTO membership_events (id, operation_id, payload_hash, organization_id, subject_user_id, actor_user_id, member_id_snapshot, event_type, previous_status, next_status, previous_role, next_role, occurred_at_ms, recorded_at_ms) VALUES ('event-2', 'operation-1', 'different-hash', 'history-org', 'history-user', NULL, 'history-member', 'role_changed', 'active', 'active', 'member', 'admin', 2, 2);",
+    { allowFailure: true },
+  );
+  assert.notEqual(duplicateOperation.status, 0);
+  assert.match(`${duplicateOperation.stdout}\n${duplicateOperation.stderr}`, /UNIQUE constraint failed/u);
+
+  executeSql(scenario, "DELETE FROM member WHERE id = 'history-member';");
+  const retained = query(
+    scenario,
+    "SELECT operation_id, payload_hash, member_id_snapshot FROM membership_events; SELECT COUNT(*) AS count FROM membership_states;",
+  );
+  assert.deepEqual(retained[0].results, [
+    {
+      operation_id: "operation-1",
+      payload_hash: "hash-1",
+      member_id_snapshot: "history-member",
+    },
+  ]);
+  assert.equal(retained[1].results[0].count, 0);
+});
+
+test("migration refuses pre-existing duplicate organization memberships", (t) => {
+  const scenario = createScenario(t, migrationNames.slice(0, 5));
+  applyMigrations(scenario);
+  executeSql(
+    scenario,
+    "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('duplicate-user', 'Duplicate', 'duplicate@example.test', 1, 1, 1); INSERT INTO organization (id, name, slug, created_at) VALUES ('duplicate-org', 'Duplicate Org', 'duplicate-org', 1); INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES ('duplicate-member-1', 'duplicate-org', 'duplicate-user', 'member', 1); INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES ('duplicate-member-2', 'duplicate-org', 'duplicate-user', 'admin', 2);",
+  );
+  copyFileSync(
+    path.join(trackedMigrations, migrationNames[5]),
+    path.join(scenario.migrations, migrationNames[5]),
+  );
+
+  const rejected = applyMigrations(scenario, { allowFailure: true });
+  assert.notEqual(rejected.status, 0);
+  assert.match(`${rejected.stdout}\n${rejected.stderr}`, /CHECK constraint failed/u);
+  const after = query(
+    scenario,
+    "SELECT COUNT(*) AS migration_count FROM d1_migrations; SELECT COUNT(*) AS state_table_count FROM sqlite_schema WHERE type = 'table' AND name = 'membership_states';",
+  );
+  assert.equal(after[0].results[0].migration_count, 5);
+  assert.equal(after[1].results[0].state_table_count, 0);
 });
 
 test("a failed migration rolls back and can be corrected before retry", (t) => {
