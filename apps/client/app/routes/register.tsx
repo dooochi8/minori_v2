@@ -10,7 +10,13 @@ type SubmissionState =
   | { kind: "idle" }
   | { kind: "submitting" }
   | { kind: "error"; message: string }
-  | { kind: "accepted"; message: string };
+  | {
+      kind: "accepted";
+      message: string;
+      email: string;
+      resendAvailable: boolean;
+      resendMessage?: string;
+    };
 
 export function meta() {
   return [
@@ -56,11 +62,49 @@ export default function Register() {
       }
 
       setPassword("");
-      setSubmission({ kind: "accepted", message: body.message });
+      setSubmission({
+        kind: "accepted",
+        message: body.message,
+        email: validation.value.email,
+        resendAvailable: body.resendAvailable,
+      });
     } catch {
       setSubmission({
         kind: "error",
         message: "通信できませんでした。接続を確認して再度お試しください。",
+      });
+    }
+  }
+
+  async function resend() {
+    if (submission.kind !== "accepted" || !submission.resendAvailable) return;
+    const current = submission;
+    setSubmission({ ...current, resendMessage: "再送を受け付けています…" });
+    try {
+      const response = await fetch("/api/auth/send-verification-email", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email: current.email, returnTo: "/" }),
+      });
+      const body: unknown = await response.json();
+      if (!response.ok) {
+        setSubmission({
+          ...current,
+          resendMessage: isPublicApiError(body)
+            ? body.message
+            : "再送を受け付けられませんでした。",
+        });
+        return;
+      }
+      setSubmission({
+        ...current,
+        resendMessage: "新しい確認手段を発行しました。古いリンクは利用できません。",
+      });
+    } catch {
+      setSubmission({
+        ...current,
+        resendMessage: "通信できませんでした。接続を確認してください。",
       });
     }
   }
@@ -150,7 +194,16 @@ export default function Register() {
             <div className="form-message form-message--accepted" role="status">
               <strong>登録を受け付けました</strong>
               <p>{submission.message}</p>
-              <p>確認メールの再送も、メール配送の準備完了後に利用できます。</p>
+              {submission.resendAvailable ? (
+                <>
+                  <button className="secondary-button" type="button" onClick={resend}>
+                    確認メールを再送
+                  </button>
+                  {submission.resendMessage ? <p>{submission.resendMessage}</p> : null}
+                </>
+              ) : (
+                <p>確認メールの再送も、メール配送の準備完了後に利用できます。</p>
+              )}
             </div>
           ) : null}
 

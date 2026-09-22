@@ -9,7 +9,7 @@
   "scripts": {
     "build:worker": "wrangler deploy --config wrangler.dev.jsonc --env development --dry-run --outdir dist/worker",
     "dev": "wrangler dev --config wrangler.dev.jsonc --env development --local --port 8787",
-    "test": "wrangler deploy --config wrangler.jsonc --dry-run --outdir dist/test-worker && node --test tests/*.test.mjs",
+    "test": "wrangler deploy --config wrangler.jsonc --dry-run --outdir dist/test-worker && wrangler deploy --config wrangler.test.jsonc --dry-run --outdir dist/email-test-worker && node --test tests/*.test.mjs",
     "typegen": "wrangler types --config wrangler.dev.jsonc --env development --env-interface CloudflareBindings"
   },
   "dependencies": {

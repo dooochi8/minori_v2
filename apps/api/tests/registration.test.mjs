@@ -13,7 +13,24 @@ const origin = "http://minori.test";
 const secret = "test-only-auth-secret-with-at-least-32-characters";
 const password = "safe-test-password-386";
 
-async function createFixture() {
+const authMigrationNames = [
+  "0003_better-auth-organization.sql",
+  "0004_email-verification-challenges.sql",
+];
+
+async function applyAuthMigrations(database) {
+  for (const name of authMigrationNames) {
+    const migration = await readFile(
+      new URL(`../../../packages/db/drizzle/${name}`, import.meta.url),
+      "utf8",
+    );
+    for (const statement of migration.split("--> statement-breakpoint")) {
+      if (statement.trim().length > 0) await database.prepare(statement).run();
+    }
+  }
+}
+
+async function createFixture({ onDelivery } = {}) {
   const miniflare = new Miniflare({
     workers: [
       {
@@ -39,16 +56,8 @@ async function createFixture() {
     ],
   });
   const database = await miniflare.getD1Database("DB");
-  const migration = await readFile(
-    new URL("../../../packages/db/drizzle/0003_better-auth-organization.sql", import.meta.url),
-    "utf8",
-  );
   try {
-    for (const statement of migration.split("--> statement-breakpoint")) {
-      if (statement.trim().length > 0) {
-        await database.prepare(statement).run();
-      }
-    }
+    await applyAuthMigrations(database);
   } catch (error) {
     await miniflare.dispose();
     throw error;
@@ -58,6 +67,7 @@ async function createFixture() {
   const app = createApp({
     sendVerificationEmail: async (delivery) => {
       deliveries.push(delivery);
+      await onDelivery?.(delivery, deliveries.length);
     },
   });
   const bindings = {
@@ -70,6 +80,27 @@ async function createFixture() {
   };
 
   return { app, bindings, database, deliveries, miniflare };
+}
+
+function tokenFrom(delivery) {
+  return new URL(delivery.verificationUrl).searchParams.get("token");
+}
+
+function verifyRequest(delivery, returnTo = "/") {
+  return postJson("/api/auth/verify-email", {
+    token: tokenFrom(delivery),
+    returnTo,
+  });
+}
+
+async function withoutExpectedServerError(run) {
+  const original = console.error;
+  console.error = () => undefined;
+  try {
+    return await run();
+  } finally {
+    console.error = original;
+  }
 }
 
 function postJson(path, body, headers = {}) {
@@ -176,6 +207,18 @@ test("registration creates only an unverified user and keeps protected routes cl
   assert.equal(sessionsAfterSignUp.count, 0);
   assert.equal(fixture.deliveries.length, 1);
   assert.equal(fixture.deliveries[0].to, input.email);
+  assert.equal(new URL(fixture.deliveries[0].verificationUrl).pathname, "/verify-email");
+  const firstToken = tokenFrom(fixture.deliveries[0]);
+  assert.match(firstToken, /^[a-f0-9]{64}$/u);
+  const storedChallenge = await fixture.database
+    .prepare(
+      "SELECT active_token_hash, pending_token_hash, consumed_at_ms FROM email_verification_challenges WHERE user_id = ?",
+    )
+    .bind(user.id)
+    .first();
+  assert.notEqual(storedChallenge.active_token_hash, firstToken);
+  assert.equal(storedChallenge.pending_token_hash, null);
+  assert.equal(storedChallenge.consumed_at_ms, null);
 
   const duplicate = await fixture.app.request(
     postJson("/api/auth/sign-up/email", input),
@@ -243,18 +286,50 @@ test("registration creates only an unverified user and keeps protected routes cl
   assert.equal(publicSignIn.status, 404);
   assert.doesNotMatch(publicSignInBody, /safe-test-password|session_token|"token"/iu);
 
-  const verification = await auth.handler(
-    new Request(fixture.deliveries[0].verificationUrl, {
-      headers: { origin },
-    }),
+  for (const method of ["GET", "HEAD"]) {
+    const scan = await fixture.app.request(
+      new Request(`${origin}/api/auth/verify-email`, {
+        method,
+        headers: { origin },
+      }),
+      undefined,
+      fixture.bindings,
+    );
+    assert.equal(scan.status, 405);
+  }
+  assert.equal(
+    (
+      await fixture.database
+        .prepare("SELECT email_verified FROM user WHERE id = ?")
+        .bind(user.id)
+        .first()
+    ).email_verified,
+    0,
   );
-  assert.equal(verification.status, 302);
-  assert.equal(verification.headers.get("location"), "/");
+
+  const verification = await fixture.app.request(
+    verifyRequest(fixture.deliveries[0], "https://attacker.example/steal"),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(verification.status, 200);
+  assert.deepEqual(await verification.json(), {
+    status: "verified",
+    continueTo: "/",
+  });
   assert.equal(verification.headers.get("set-cookie"), null);
   const sessionsAfterVerification = await fixture.database
     .prepare("SELECT COUNT(*) AS count FROM session")
     .first();
   assert.equal(sessionsAfterVerification.count, 0);
+
+  const replay = await fixture.app.request(
+    verifyRequest(fixture.deliveries[0]),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(replay.status, 400);
+  assert.equal((await replay.json()).code, "VERIFICATION_LINK_INVALID");
 
   const verifiedSignIn = await auth.handler(
     postJson("/api/auth/sign-in/email", {
@@ -318,6 +393,7 @@ test("registration creates only an unverified user and keeps protected routes cl
 
   const serializedLogs = JSON.stringify(capturedLogs);
   assert.doesNotMatch(serializedLogs, /teacher386@example\.test|safe-test-password|session_token/iu);
+  assert.equal(serializedLogs.includes(firstToken), false);
 });
 
 test("public validation, origin checks and unavailable resend fail safely", async (t) => {
@@ -378,6 +454,22 @@ test("public validation, origin checks and unavailable resend fail safely", asyn
   );
   assert.equal(allowedDevelopmentProxy.status, 202);
 
+  const missingSecretVerification = await fixture.app.request(
+    verifyRequest(fixture.deliveries.at(-1)),
+    undefined,
+    { ...fixture.bindings, AUTH_SECRET: undefined },
+  );
+  assert.equal(missingSecretVerification.status, 503);
+  assert.equal(
+    (
+      await fixture.database
+        .prepare("SELECT email_verified FROM user WHERE email = ?")
+        .bind("proxy386@example.test")
+        .first()
+    ).email_verified,
+    0,
+  );
+
   for (const bindings of [
     { ...fixture.bindings, APP_ENV: "production" },
     { ...fixture.bindings, AUTH_TRUSTED_ORIGIN: undefined },
@@ -403,6 +495,293 @@ test("public validation, origin checks and unavailable resend fail safely", asyn
     code: "EMAIL_DELIVERY_UNAVAILABLE",
     message: "確認メールの再送は現在利用できません。",
   });
+});
+
+test("resend rotates the active generation even within the same second and expiry fails closed", async (t) => {
+  const fixture = await createFixture();
+  t.after(() => fixture.miniflare.dispose());
+  const email = "resend387@example.test";
+
+  const registration = await fixture.app.request(
+    postJson("/api/auth/sign-up/email", {
+      name: "Resend Teacher",
+      email,
+      password,
+    }),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(registration.status, 202);
+  const firstDelivery = fixture.deliveries[0];
+
+  const resend = await fixture.app.request(
+    postJson("/api/auth/send-verification-email", { email, returnTo: "/welcome" }),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(resend.status, 200);
+  assert.equal(fixture.deliveries.length, 2);
+  const secondDelivery = fixture.deliveries[1];
+  assert.notEqual(tokenFrom(firstDelivery), tokenFrom(secondDelivery));
+  assert.equal(
+    new URL(secondDelivery.verificationUrl).searchParams.get("returnTo"),
+    "/welcome",
+  );
+
+  const oldLink = await fixture.app.request(
+    verifyRequest(firstDelivery),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(oldLink.status, 400);
+
+  await fixture.database
+    .prepare(
+      "UPDATE email_verification_challenges SET active_expires_at_ms = ? WHERE email = ?",
+    )
+    .bind(Date.now() - 1, email)
+    .run();
+  const expired = await fixture.app.request(
+    verifyRequest(secondDelivery),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(expired.status, 400);
+  assert.equal(
+    (
+      await fixture.database
+        .prepare("SELECT email_verified FROM user WHERE email = ?")
+        .bind(email)
+        .first()
+    ).email_verified,
+    0,
+  );
+});
+
+test("simultaneous confirmation has one winner and response loss cannot replay", async (t) => {
+  const fixture = await createFixture();
+  t.after(() => fixture.miniflare.dispose());
+  const email = "race387@example.test";
+  await fixture.app.request(
+    postJson("/api/auth/sign-up/email", {
+      name: "Race Teacher",
+      email,
+      password,
+    }),
+    undefined,
+    fixture.bindings,
+  );
+  const delivery = fixture.deliveries[0];
+
+  const responses = await Promise.all([
+    fixture.app.request(verifyRequest(delivery), undefined, fixture.bindings),
+    fixture.app.request(verifyRequest(delivery), undefined, fixture.bindings),
+  ]);
+  assert.deepEqual(
+    responses.map(({ status }) => status).sort((left, right) => left - right),
+    [200, 400],
+  );
+  assert.equal(
+    (
+      await fixture.database
+        .prepare("SELECT email_verified FROM user WHERE email = ?")
+        .bind(email)
+        .first()
+    ).email_verified,
+    1,
+  );
+
+  const lostResponseRetry = await fixture.app.request(
+    verifyRequest(delivery),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(lostResponseRetry.status, 400);
+});
+
+test("user binding mismatch aborts and rolls back challenge consumption", async (t) => {
+  const fixture = await createFixture();
+  t.after(() => fixture.miniflare.dispose());
+  const email = "rollback387@example.test";
+  await fixture.app.request(
+    postJson("/api/auth/sign-up/email", {
+      name: "Rollback Teacher",
+      email,
+      password,
+    }),
+    undefined,
+    fixture.bindings,
+  );
+  const delivery = fixture.deliveries[0];
+  await fixture.database
+    .prepare("UPDATE email_verification_challenges SET email = ? WHERE email = ?")
+    .bind("mismatch@example.test", email)
+    .run();
+
+  const rejected = await fixture.app.request(
+    verifyRequest(delivery),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(rejected.status, 503);
+  const state = await fixture.database
+    .prepare(
+      `SELECT challenge.consumed_at_ms, user.email_verified
+       FROM email_verification_challenges AS challenge
+       JOIN user ON user.id = challenge.user_id
+       WHERE user.email = ?`,
+    )
+    .bind(email)
+    .first();
+  assert.equal(state.consumed_at_ms, null);
+  assert.equal(state.email_verified, 0);
+});
+
+test("delivery failure preserves the prior active link", async (t) => {
+  let failNext = false;
+  const fixture = await createFixture({
+    onDelivery: async () => {
+      if (failNext) throw new Error("synthetic delivery failure");
+    },
+  });
+  t.after(() => fixture.miniflare.dispose());
+  const email = "delivery-failure387@example.test";
+  await fixture.app.request(
+    postJson("/api/auth/sign-up/email", {
+      name: "Delivery Teacher",
+      email,
+      password,
+    }),
+    undefined,
+    fixture.bindings,
+  );
+  const priorDelivery = fixture.deliveries[0];
+  failNext = true;
+  const failedResend = await withoutExpectedServerError(() =>
+    fixture.app.request(
+      postJson("/api/auth/send-verification-email", { email }),
+      undefined,
+      fixture.bindings,
+    ),
+  );
+  assert.ok(failedResend.status >= 400);
+
+  const priorStillWorks = await fixture.app.request(
+    verifyRequest(priorDelivery),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(priorStillWorks.status, 200);
+});
+
+test("a pending resend cannot reactivate after the prior link verifies", async (t) => {
+  let releaseDelivery;
+  let deliveryCount = 0;
+  const blockedDelivery = new Promise((resolve) => {
+    releaseDelivery = resolve;
+  });
+  const fixture = await createFixture({
+    onDelivery: async () => {
+      deliveryCount += 1;
+      if (deliveryCount === 2) await blockedDelivery;
+    },
+  });
+  t.after(() => fixture.miniflare.dispose());
+  const email = "resend-confirm-race387@example.test";
+  await fixture.app.request(
+    postJson("/api/auth/sign-up/email", {
+      name: "Resend Race Teacher",
+      email,
+      password,
+    }),
+    undefined,
+    fixture.bindings,
+  );
+  const activeDelivery = fixture.deliveries[0];
+  const resendPromise = fixture.app.request(
+    postJson("/api/auth/send-verification-email", { email }),
+    undefined,
+    fixture.bindings,
+  );
+  while (fixture.deliveries.length < 2) await new Promise((resolve) => setTimeout(resolve, 0));
+  const pendingDelivery = fixture.deliveries[1];
+
+  const verified = await fixture.app.request(
+    verifyRequest(activeDelivery),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(verified.status, 200);
+  releaseDelivery();
+  const resend = await withoutExpectedServerError(() => resendPromise);
+  assert.ok(resend.status >= 400);
+
+  const pendingRejected = await fixture.app.request(
+    verifyRequest(pendingDelivery),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(pendingRejected.status, 400);
+});
+
+test("concurrent resends keep only the newest pending generation active", async (t) => {
+  const releases = [];
+  let deliveryCount = 0;
+  const fixture = await createFixture({
+    onDelivery: async () => {
+      deliveryCount += 1;
+      if (deliveryCount <= 1) return;
+      await new Promise((resolve) => releases.push(resolve));
+    },
+  });
+  t.after(() => fixture.miniflare.dispose());
+  const email = "concurrent-resend387@example.test";
+  await fixture.app.request(
+    postJson("/api/auth/sign-up/email", {
+      name: "Concurrent Resend",
+      email,
+      password,
+    }),
+    undefined,
+    fixture.bindings,
+  );
+  const initialDelivery = fixture.deliveries[0];
+
+  const firstResend = fixture.app.request(
+    postJson("/api/auth/send-verification-email", { email }),
+    undefined,
+    fixture.bindings,
+  );
+  while (releases.length < 1) await new Promise((resolve) => setTimeout(resolve, 0));
+  const firstResendDelivery = fixture.deliveries[1];
+  const secondResend = fixture.app.request(
+    postJson("/api/auth/send-verification-email", { email }),
+    undefined,
+    fixture.bindings,
+  );
+  while (releases.length < 2) await new Promise((resolve) => setTimeout(resolve, 0));
+  const secondResendDelivery = fixture.deliveries[2];
+
+  releases[1]();
+  assert.equal((await secondResend).status, 200);
+  releases[0]();
+  const firstResponse = await withoutExpectedServerError(() => firstResend);
+  assert.ok(firstResponse.status >= 400);
+
+  for (const invalidDelivery of [initialDelivery, firstResendDelivery]) {
+    const rejected = await fixture.app.request(
+      verifyRequest(invalidDelivery),
+      undefined,
+      fixture.bindings,
+    );
+    assert.equal(rejected.status, 400);
+  }
+  const accepted = await fixture.app.request(
+    verifyRequest(secondResendDelivery),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(accepted.status, 200);
 });
 
 test("registration body limit stops streaming input before buffering the full body", async (t) => {
@@ -497,13 +876,7 @@ test("Wrangler bundle runs registration inside workerd with local D1", async (t)
   });
   t.after(() => miniflare.dispose());
   const database = await miniflare.getD1Database("DB");
-  const migration = await readFile(
-    new URL("../../../packages/db/drizzle/0003_better-auth-organization.sql", import.meta.url),
-    "utf8",
-  );
-  for (const statement of migration.split("--> statement-breakpoint")) {
-    if (statement.trim().length > 0) await database.prepare(statement).run();
-  }
+  await applyAuthMigrations(database);
 
   const response = await miniflare.dispatchFetch(
     `${origin}/api/auth/sign-up/email`,
@@ -532,5 +905,93 @@ test("Wrangler bundle runs registration inside workerd with local D1", async (t)
   assert.equal(
     (await database.prepare("SELECT COUNT(*) AS count FROM session").first()).count,
     0,
+  );
+});
+
+test("test-delivery Wrangler bundle verifies exactly once inside workerd with local D1", async (t) => {
+  const bundle = await readFile(
+    new URL("../dist/email-test-worker/test-entry.js", import.meta.url),
+    "utf8",
+  );
+  const textBinding = (value) => ({ type: "text", value });
+  const miniflare = new Miniflare({
+    workers: [
+      {
+        config: {
+          name: "email-verification-worker-test",
+          type: "worker",
+          compatibilityDate: "2026-09-21",
+          compatibilityFlags: ["nodejs_compat"],
+          manifest: {
+            mainModule: "index.js",
+            modulesRoot: process.cwd(),
+            modules: { "index.js": { type: "esm", contents: bundle } },
+          },
+          env: {
+            DB: { type: "d1", name: "email-verification-worker-test" },
+            APP_ENV: textBinding("test"),
+            AUTH_EMAIL_DELIVERY: textBinding("test-only"),
+            AUTH_SECRET: textBinding(secret),
+          },
+        },
+      },
+    ],
+  });
+  t.after(() => miniflare.dispose());
+  const database = await miniflare.getD1Database("DB");
+  await applyAuthMigrations(database);
+  await database
+    .prepare(
+      "CREATE TABLE email_test_deliveries (email text NOT NULL, verification_url text NOT NULL)",
+    )
+    .run();
+
+  const email = "workerd-verify387@example.test";
+  const registration = await miniflare.dispatchFetch(
+    `${origin}/api/auth/sign-up/email`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json", origin },
+      body: JSON.stringify({ name: "Workerd Verify", email, password }),
+    },
+  );
+  assert.equal(registration.status, 202);
+  assert.equal((await registration.json()).emailDelivery, "test-only");
+  const captured = await database
+    .prepare("SELECT verification_url FROM email_test_deliveries WHERE email = ?")
+    .bind(email)
+    .first();
+  const token = new URL(captured.verification_url).searchParams.get("token");
+  assert.match(token, /^[a-f0-9]{64}$/u);
+
+  const scan = await miniflare.dispatchFetch(`${origin}/api/auth/verify-email`, {
+    method: "GET",
+    headers: { origin },
+  });
+  assert.equal(scan.status, 405);
+  const verification = await miniflare.dispatchFetch(
+    `${origin}/api/auth/verify-email`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json", origin },
+      body: JSON.stringify({ token, returnTo: "/" }),
+    },
+  );
+  assert.equal(verification.status, 200);
+  assert.equal(verification.headers.get("set-cookie"), null);
+  const replay = await miniflare.dispatchFetch(`${origin}/api/auth/verify-email`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin },
+    body: JSON.stringify({ token, returnTo: "/" }),
+  });
+  assert.equal(replay.status, 400);
+  assert.deepEqual(
+    await database
+      .prepare(
+        "SELECT email_verified, (SELECT COUNT(*) FROM session) AS session_count FROM user WHERE email = ?",
+      )
+      .bind(email)
+      .first(),
+    { email_verified: 1, session_count: 0 },
   );
 });
