@@ -485,3 +485,64 @@ export const usageLedgerQuantities = sqliteTable(
     index("usage_ledger_quantities_entry_idx").on(table.ledgerEntryId),
   ],
 );
+
+export const privateFiles = sqliteTable(
+  "private_files",
+  {
+    id: text("id").primaryKey(),
+    objectKey: text("object_key").notNull(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "restrict" }),
+    ownerUserId: text("owner_user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "restrict" }),
+    status: text("status").notNull(),
+    extension: text("extension").notNull(),
+    contentType: text("content_type").notNull(),
+    maxBytes: integer("max_bytes").notNull(),
+    uploadExpiresAtMs: integer("upload_expires_at_ms").notNull(),
+    retentionExpiresAtMs: integer("retention_expires_at_ms").notNull(),
+    objectVersion: text("object_version"),
+    objectEtag: text("object_etag"),
+    sizeBytes: integer("size_bytes"),
+    sha256: text("sha256"),
+    revision: integer("revision").default(1).notNull(),
+    createdAtMs: integer("created_at_ms").notNull(),
+    updatedAtMs: integer("updated_at_ms").notNull(),
+    deletedAtMs: integer("deleted_at_ms"),
+  },
+  (table) => [
+    uniqueIndex("private_files_object_key_unique").on(table.objectKey),
+    check(
+      "private_files_identifiers_nonempty",
+      sql`length(trim(${table.id})) > 0 AND length(trim(${table.objectKey})) > 0 AND length(trim(${table.organizationId})) > 0 AND length(trim(${table.ownerUserId})) > 0`,
+    ),
+    check("private_files_status", sql`${table.status} IN ('pending', 'ready', 'rejected', 'deleted')`),
+    check(
+      "private_files_png_contract",
+      sql`${table.extension} = 'png' AND ${table.contentType} = 'image/png'`,
+    ),
+    check(
+      "private_files_numbers",
+      sql`typeof(${table.maxBytes}) = 'integer' AND ${table.maxBytes} > 0 AND ${table.maxBytes} <= 5242880 AND typeof(${table.uploadExpiresAtMs}) = 'integer' AND ${table.uploadExpiresAtMs} >= 0 AND typeof(${table.retentionExpiresAtMs}) = 'integer' AND ${table.retentionExpiresAtMs} > ${table.createdAtMs} AND typeof(${table.revision}) = 'integer' AND ${table.revision} >= 1 AND typeof(${table.createdAtMs}) = 'integer' AND ${table.createdAtMs} >= 0 AND typeof(${table.updatedAtMs}) = 'integer' AND ${table.updatedAtMs} >= ${table.createdAtMs}`,
+    ),
+    check(
+      "private_files_verified_group",
+      sql`(${table.status} IN ('pending', 'rejected') AND ${table.objectVersion} IS NULL AND ${table.objectEtag} IS NULL AND ${table.sizeBytes} IS NULL AND ${table.sha256} IS NULL) OR (${table.status} IN ('ready', 'deleted') AND ${table.objectVersion} IS NOT NULL AND length(trim(${table.objectVersion})) > 0 AND ${table.objectEtag} IS NOT NULL AND length(trim(${table.objectEtag})) > 0 AND typeof(${table.sizeBytes}) = 'integer' AND ${table.sizeBytes} > 0 AND ${table.sizeBytes} <= ${table.maxBytes} AND ${table.sha256} IS NOT NULL AND length(${table.sha256}) = 64 AND ${table.sha256} NOT GLOB '*[^0-9a-f]*')`,
+    ),
+    check(
+      "private_files_deleted_group",
+      sql`(${table.status} = 'deleted' AND typeof(${table.deletedAtMs}) = 'integer' AND ${table.deletedAtMs} >= ${table.createdAtMs}) OR (${table.status} <> 'deleted' AND ${table.deletedAtMs} IS NULL)`,
+    ),
+    index("private_files_owner_status_idx").on(
+      table.organizationId,
+      table.ownerUserId,
+      table.status,
+    ),
+    index("private_files_pending_expiry_idx").on(
+      table.status,
+      table.uploadExpiresAtMs,
+    ),
+  ],
+);
