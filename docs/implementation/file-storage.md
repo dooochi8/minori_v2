@@ -1,0 +1,66 @@
+# 非公開ファイル保存基盤
+
+## 対象
+
+HIRANO-377 第4波として、REQ-FILE-01、REQ-SAFE-01、REQ-ORG-02 のうちローカルで検証できる非公開ファイル経路を実装する。対象は `image/png` のみで、PNGは8-bit RGBA・非インターレース・IHDR/IDAT/IENDだけの最小形式に限定する。JPEG、音声、PDF、未知形式や追加chunkは許可しない。
+
+実装範囲は次のとおり。
+
+1. 最新Session・本人・園所属を確認し、サーバー生成のfile IDとR2 keyでD1へ`pending`を作る。この時点をユーザー添付画像の保持起点とし、要件の標準30日を`retention_expires_at_ms`へ固定する。
+2. R2 objectを事前の容量、MIME、拡張子、全バイト、PNG chunk CRC、展開後scanline、SHA-256で検証する。
+3. 検証したR2 version・etag・size・hashをD1へCASで固定し、`ready`だけを取得可能にする。
+4. 取得ごとに最新Session・所属・園・所有者・削除状態を確認し、R2のversion・etag・size・hashが固定値と一致しない場合は拒否する。全R2 bodyの読取・hash照合後にもD1のrevision・状態と認可を再取得し、返却直前の退園・削除・権限失効を拒否する。
+5. 削除はD1を先に`deleted`へ進め、以後の取得を止めてからR2を消す。
+
+R2 keyのprefixは整理用であり、認可根拠には使わない。クライアントのuser ID、園ID、MIME、URLの自己申告だけで認可・検証を通さない。
+
+D1 triggerは、file ID、R2 key、園、所有者、拡張子、MIME、上限byte、upload期限、作成時刻を作成後不変にする。検証済みversion・etag・size・hashも`ready`以降は不変とする。状態遷移は`pending→ready/rejected`と`ready→deleted`だけを許可し、`rejected`や`deleted`から復活させない。保持期限は将来の承認済み短縮・変更方針を妨げないよう、このidentity triggerの対象には含めない。
+
+## 状態と失敗時の扱い
+
+状態は`pending`、`ready`、`rejected`、`deleted`の4つである。
+
+- `pending`: upload前または検証前。取得不可。
+- `ready`: R2の特定versionを全内容検証し、D1へ固定済み。認可後のみ取得可能。
+- `rejected`: 期限、容量、MIME、PNG構造・CRC・展開内容のいずれかが不正。取得不可。
+- `deleted`: D1で非公開化済み。R2削除が一時失敗しても取得不可で、同じ削除要求により清掃を再試行できる。
+
+R2とD1には共通transactionがない。したがって原子性を主張せず、次のfail-closed規則を採用する。
+
+- R2検証後のD1更新が失敗した場合、`pending`のままで取得不可とする。
+- `rejected`へのCASに失敗した場合、別処理が`ready`にした可能性があるためR2を削除しない。
+- 削除時はD1を先に`deleted`にし、R2削除失敗時も公開を再開しない。
+- R2読取失敗、D1読取失敗、条件付きGET不成立は成功へ読み替えない。
+- 保持期限の到達後は`ready`でも取得・完了再実行を拒否する。閲覧、完了再実行、R2再取得では期限を延長しない。
+
+`upload_expires_at_ms`はPUTと初回完了検証を受け付ける短い期限（最大15分）である。`retention_expires_at_ms`はユーザー添付画像をアクセス可能にする保持期限（初期化時から標準30日）であり、両者を流用しない。物理清掃の自動化は別Gateだが、保持期限到達時点から通常取得はできない。
+
+返却直前の再検査後から呼び出し元がbytesを受け取るまでをD1/R2 transactionにすることはできない。したがって、同時刻の失効と返却について完全な直列化は主張しない。現在の境界は「R2全体検証後に最新D1認可とrevisionを再確認し、その検査で観測できた失効は返さない」である。
+
+D1 CHECKと`loadFile`の両方で、`max_bytes`を1〜5 MiBの安全な整数に制限し、検証済み`size_bytes`はその上限以下、SHA-256は小文字hex 64文字、R2 keyは園・所有者・file IDから作るcanonical keyであることを確認する。破損行はR2 body取得前にfail closedとする。
+
+## 署名アップロード契約
+
+`PresignedUploadRequest`は、サーバー生成key、`image/png`、上限byte、期限を固定する。`issueBoundPresignedUpload`は、issuerが返したPUT grantについて全固定値と許可済みHTTPS originを再照合する。任意URL、別key、別MIME、別期限への差し替えは拒否する。
+
+実S3署名器、署名PUTの公開API、実R2への接続は未実装である。`unconnectedPresignedUploadIssuer`は常に`presigned_upload_unavailable`を返す。AWS署名処理を独自実装しない。
+
+## 検証境界
+
+ローカルMiniflareでD1とR2を接続し、T-FILE-01/T-TENANT-01/T-SAFE-02に対応する正常・否定・競合・故障試験を行う。ただし、以下は別Gateである。
+
+- 実R2の通常通信アップロード成功率95%以上
+- 実署名PUTと期限切れ署名の実環境確認
+- 公開HTTP APIとClient/iOS接続
+- orphan定期清掃ジョブと運用監視
+- JPEG等の追加形式
+- 実環境での負荷、メモリ、長時間故障試験
+
+したがって、本実装だけでT-FILE-01全体またはHIRANO-377を完了扱いにしない。
+
+## 参照
+
+- Cloudflare R2 Workers API: `head`、条件付き`get`、object `version` / `etag`、strong consistency
+- Cloudflare R2 Presigned URLs: 署名時のmethod・key・期限・header固定
+- 関連要件: REQ-FILE-01、REQ-SAFE-01、REQ-ORG-02
+- 関連Test: T-FILE-01、T-TENANT-01、T-SAFE-02
