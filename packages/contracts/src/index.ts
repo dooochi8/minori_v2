@@ -62,7 +62,33 @@ export interface PublicApiError {
   message: string;
 }
 
+export interface VerificationEmailRequest {
+  email: string;
+  returnTo?: string;
+}
+
+export interface VerificationEmailInput {
+  token: string;
+  returnTo?: string;
+}
+
+export interface EmailVerificationResponse {
+  status: "verified";
+  continueTo: string;
+}
+
+export interface VerificationEmailAcceptedResponse {
+  status: "accepted";
+}
+
 const SIMPLE_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
+const VERIFICATION_TOKEN_PATTERN = /^[a-f0-9]{64}$/u;
+
+function optionalReturnTo(input: unknown): string | undefined | null {
+  if (input === undefined) return undefined;
+  if (typeof input !== "string" || input.length > 2_048) return null;
+  return input;
+}
 
 export function validateRegistrationInput(
   input: unknown,
@@ -130,4 +156,44 @@ export function isPublicApiError(value: unknown): value is PublicApiError {
   if (typeof value !== "object" || value === null) return false;
   const candidate = value as Partial<PublicApiError>;
   return typeof candidate.code === "string" && typeof candidate.message === "string";
+}
+
+export function validateVerificationEmailRequest(
+  input: unknown,
+): VerificationEmailRequest | null {
+  if (typeof input !== "object" || input === null) return null;
+  const candidate = input as Partial<Record<keyof VerificationEmailRequest, unknown>>;
+  const email =
+    typeof candidate.email === "string"
+      ? candidate.email.trim().toLowerCase()
+      : "";
+  const returnTo = optionalReturnTo(candidate.returnTo);
+  if (
+    email.length === 0 ||
+    email.length > REGISTRATION_LIMITS.emailMaxLength ||
+    !SIMPLE_EMAIL_PATTERN.test(email) ||
+    returnTo === null
+  ) {
+    return null;
+  }
+  return returnTo === undefined ? { email } : { email, returnTo };
+}
+
+export function validateEmailVerificationInput(
+  input: unknown,
+): VerificationEmailInput | null {
+  if (typeof input !== "object" || input === null) return null;
+  const candidate = input as Partial<Record<keyof VerificationEmailInput, unknown>>;
+  const token = typeof candidate.token === "string" ? candidate.token : "";
+  const returnTo = optionalReturnTo(candidate.returnTo);
+  if (!VERIFICATION_TOKEN_PATTERN.test(token) || returnTo === null) return null;
+  return returnTo === undefined ? { token } : { token, returnTo };
+}
+
+export function isEmailVerificationResponse(
+  value: unknown,
+): value is EmailVerificationResponse {
+  if (typeof value !== "object" || value === null) return false;
+  const candidate = value as Partial<EmailVerificationResponse>;
+  return candidate.status === "verified" && typeof candidate.continueTo === "string";
 }

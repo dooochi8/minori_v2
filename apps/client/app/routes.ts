@@ -1,3 +1,6 @@
-import { type RouteConfig, index } from "@react-router/dev/routes";
+import { type RouteConfig, index, route } from "@react-router/dev/routes";
 
-export default [index("routes/register.tsx")] satisfies RouteConfig;
+export default [
+  index("routes/register.tsx"),
+  route("verify-email", "routes/verify-email.tsx"),
+] satisfies RouteConfig;

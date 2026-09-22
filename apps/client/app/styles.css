@@ -61,6 +61,8 @@ input { font: inherit; }
   text-decoration: none;
 }
 
+.brand--compact { margin-bottom: 3rem; }
+
 .eyebrow,
 .step-label {
   margin: 0 0 0.9rem;
@@ -224,6 +226,79 @@ input:disabled {
 }
 
 .form-message--accepted p { margin: 0; }
+
+.secondary-button {
+  width: 100%;
+  min-height: 2.8rem;
+  margin: 0.8rem 0 0.35rem;
+  color: #244a3d;
+  background: transparent;
+  border: 1px solid rgb(36 74 61 / 28%);
+  box-shadow: none;
+}
+
+.secondary-button:hover:not(:disabled) { background: rgb(36 74 61 / 8%); }
+
+.verification-shell {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 1.25rem;
+}
+
+.verification-card {
+  width: min(100%, 34rem);
+  padding: clamp(1.6rem, 6vw, 3.25rem);
+  border: 1px solid rgb(33 53 47 / 13%);
+  border-radius: 1.75rem;
+  background: rgb(255 255 255 / 82%);
+  box-shadow: 0 1.8rem 5rem rgb(49 66 52 / 12%);
+  backdrop-filter: blur(22px);
+}
+
+.verification-title {
+  max-width: none;
+  font-size: clamp(2rem, 7vw, 3.2rem);
+  letter-spacing: -0.035em;
+}
+
+.verification-copy {
+  margin: 1.4rem 0;
+  color: #566861;
+  line-height: 1.8;
+}
+
+.verification-card > button { width: 100%; }
+
+.verification-result { text-align: center; }
+
+.verification-result > span {
+  width: 3.5rem;
+  height: 3.5rem;
+  margin: 1.8rem auto 1rem;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: #fffdf6;
+  background: #46695c;
+  font-size: 1.5rem;
+}
+
+.verification-result h2 { margin: 0; }
+
+.verification-result p { color: #566861; line-height: 1.75; }
+
+.primary-link {
+  min-height: 3.25rem;
+  display: grid;
+  place-items: center;
+  margin-top: 1.3rem;
+  border-radius: 0.9rem;
+  color: #fffdf6;
+  background: #244a3d;
+  font-weight: 750;
+  text-decoration: none;
+}
 
 .availability-note {
   margin: 1.2rem 0 0;

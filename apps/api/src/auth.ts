@@ -3,21 +3,29 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { organization } from "better-auth/plugins";
 
+import {
+  activateEmailVerificationChallenge,
+  createBrowserVerificationUrl,
+  discardStagedEmailVerificationChallenge,
+  EMAIL_VERIFICATION_TTL_SECONDS,
+  stageEmailVerificationChallenge,
+} from "./email-verification.js";
+
 export interface VerificationEmailDelivery {
   to: string;
   verificationUrl: string;
-  token: string;
 }
 
 export type VerificationEmailSender = (
   delivery: VerificationEmailDelivery,
+  context: { database: D1Database },
 ) => Promise<void>;
 
 export interface AuthRuntimeOptions {
   sendVerificationEmail?: VerificationEmailSender;
 }
 
-function assertAuthBindings(
+export function assertAuthBindings(
   bindings: CloudflareBindings,
 ): asserts bindings is CloudflareBindings & {
   AUTH_SECRET: string;
@@ -59,17 +67,44 @@ export function createAuthRuntime(
       maxPasswordLength: 128,
     },
     emailVerification: {
+      expiresIn: EMAIL_VERIFICATION_TTL_SECONDS,
       sendOnSignUp: true,
       sendOnSignIn: false,
       autoSignInAfterVerification: false,
       ...(sendVerificationEmail
         ? {
-            sendVerificationEmail: async ({ user, url, token }) => {
-              await sendVerificationEmail({
-                to: user.email,
-                verificationUrl: url,
-                token,
-              });
+            sendVerificationEmail: async ({ user, url }) => {
+              const challenge = await stageEmailVerificationChallenge(
+                bindings.DB,
+                user.id,
+                user.email,
+              );
+              try {
+                await sendVerificationEmail(
+                  {
+                    to: user.email,
+                    verificationUrl: createBrowserVerificationUrl(
+                      url,
+                      challenge.token,
+                    ),
+                  },
+                  { database: bindings.DB },
+                );
+              } catch (error) {
+                await discardStagedEmailVerificationChallenge(
+                  bindings.DB,
+                  user.id,
+                  challenge,
+                );
+                throw error;
+              }
+              const activated = await activateEmailVerificationChallenge(
+                bindings.DB,
+                user.id,
+                user.email,
+                challenge,
+              );
+              if (!activated) throw new Error("VERIFICATION_SUPERSEDED");
             },
           }
         : {}),

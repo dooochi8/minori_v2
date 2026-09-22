@@ -45,6 +45,10 @@ export function validateDevelopmentConfig(
   config,
   { requireResolvedIds = false } = {},
 ) {
+  assert(
+    config.observability?.redact_query_string === true,
+    "認証URLのquery stringをログから除外してください",
+  );
   assert(config.workers_dev === false, "既定環境のworkers.devは無効にしてください");
   assert(config.preview_urls === false, "Preview URLは既定環境でも無効にしてください");
   assert(

@@ -31,6 +31,7 @@ const migrationNames = [
   "0001_audit-log-targets.sql",
   "0002_audit-log-constraints.sql",
   "0003_better-auth-organization.sql",
+  "0004_email-verification-challenges.sql",
 ];
 
 function run(command, args, options = {}) {
@@ -329,6 +330,33 @@ test("Better Auth and Organization foreign keys are enforced", (t) => {
   assert.equal(cascaded[1].results[0].count, 0);
 });
 
+test("a database at the Better Auth migration upgrades without losing users", (t) => {
+  const scenario = createScenario(t, migrationNames.slice(0, 4));
+  applyMigrations(scenario);
+  executeSql(
+    scenario,
+    "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('upgrade-user', 'Upgrade', 'upgrade@example.test', 0, 1, 1);",
+  );
+  copyFileSync(
+    path.join(trackedMigrations, migrationNames[4]),
+    path.join(scenario.migrations, migrationNames[4]),
+  );
+  applyMigrations(scenario);
+
+  const upgraded = query(
+    scenario,
+    "SELECT id, email, email_verified FROM user WHERE id = 'upgrade-user'; SELECT COUNT(*) AS count FROM email_verification_challenges;",
+  );
+  assert.deepEqual(upgraded[0].results, [
+    {
+      id: "upgrade-user",
+      email: "upgrade@example.test",
+      email_verified: 0,
+    },
+  ]);
+  assert.equal(upgraded[1].results[0].count, 0);
+});
+
 test("Better Auth unique identifiers reject duplicates", (t) => {
   const scenario = createScenario(t);
   applyMigrations(scenario);
@@ -346,6 +374,48 @@ test("Better Auth unique identifiers reject duplicates", (t) => {
     assert.notEqual(rejected.status, 0, statement);
     assert.match(`${rejected.stdout}\n${rejected.stderr}`, /UNIQUE constraint failed/u);
   }
+});
+
+test("email verification trigger confirms only the bound current user atomically", (t) => {
+  const scenario = createScenario(t);
+  applyMigrations(scenario);
+  executeSql(
+    scenario,
+    "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('verify-user', 'Verify', 'verify@example.test', 0, 1, 1); INSERT INTO email_verification_challenges (user_id, email, purpose, active_generation, active_token_hash, active_expires_at_ms) VALUES ('verify-user', 'verify@example.test', 'registration_email', 'generation-1', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 9999999999999);",
+  );
+
+  executeSql(
+    scenario,
+    "UPDATE email_verification_challenges SET consumed_at_ms = 2, consumption_id = 'consume-1' WHERE user_id = 'verify-user' AND consumed_at_ms IS NULL;",
+  );
+  const confirmed = query(
+    scenario,
+    "SELECT email_verified, updated_at FROM user WHERE id = 'verify-user'; SELECT consumed_at_ms, consumption_id FROM email_verification_challenges WHERE user_id = 'verify-user';",
+  );
+  assert.deepEqual(confirmed[0].results, [{ email_verified: 1, updated_at: 2 }]);
+  assert.deepEqual(confirmed[1].results, [
+    { consumed_at_ms: 2, consumption_id: "consume-1" },
+  ]);
+
+  executeSql(
+    scenario,
+    "UPDATE user SET email_verified = 0, updated_at = 3 WHERE id = 'verify-user'; UPDATE email_verification_challenges SET consumed_at_ms = NULL, consumption_id = NULL, email = 'mismatch@example.test' WHERE user_id = 'verify-user';",
+  );
+  const mismatch = executeSql(
+    scenario,
+    "UPDATE email_verification_challenges SET consumed_at_ms = 4, consumption_id = 'consume-2' WHERE user_id = 'verify-user' AND consumed_at_ms IS NULL;",
+    { allowFailure: true },
+  );
+  assert.notEqual(mismatch.status, 0);
+  assert.match(`${mismatch.stdout}\n${mismatch.stderr}`, /EMAIL_VERIFICATION_USER_MISMATCH/u);
+  const rolledBack = query(
+    scenario,
+    "SELECT email_verified FROM user WHERE id = 'verify-user'; SELECT consumed_at_ms, consumption_id FROM email_verification_challenges WHERE user_id = 'verify-user';",
+  );
+  assert.deepEqual(rolledBack[0].results, [{ email_verified: 0 }]);
+  assert.deepEqual(rolledBack[1].results, [
+    { consumed_at_ms: null, consumption_id: null },
+  ]);
 });
 
 test("a failed migration rolls back and can be corrected before retry", (t) => {

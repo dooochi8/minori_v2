@@ -19,6 +19,14 @@ test("development config keeps Worker, D1 and R2 isolated", async () => {
   assert.deepEqual(environment.secrets, { required: ["AUTH_SECRET"] });
   assert.equal(environment.vars.AUTH_SECRET, undefined);
   assert.equal(environment.vars.AUTH_TRUSTED_ORIGIN, "http://localhost:5173");
+  assert.equal(config.observability.redact_query_string, true);
+});
+
+test("all standard Worker configs redact verification-link query strings", async () => {
+  const config = JSON.parse(
+    await readFile(new URL("../apps/api/wrangler.jsonc", import.meta.url), "utf8"),
+  );
+  assert.equal(config.observability.redact_query_string, true);
 });
 
 test("normal API dev and Worker build use the isolated development config", async () => {

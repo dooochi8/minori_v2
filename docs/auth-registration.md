@@ -1,6 +1,6 @@
 # Webメール＋パスワード登録
 
-HIRANO-386では、Better Auth `1.7.5`のメール＋パスワード登録をCloudflare Workers／D1へ接続する。独自のpassword hash、Session token、確認tokenは実装しない。
+HIRANO-386では、Better Auth `1.7.5`のメール＋パスワード登録をCloudflare Workers／D1へ接続する。独自のpassword hashやSession tokenは実装しない。HIRANO-387では同版の標準確認JWTだけでは一度限り消費と再送世代を保証できないため、下記のD1-backed challengeを確認操作の公開capabilityとして追加する。
 
 ## 公開境界
 
@@ -14,7 +14,13 @@ HIRANO-386では、Better Auth `1.7.5`のメール＋パスワード登録をClo
 
 実メールproviderは未設定である。通常runtimeには`sendVerificationEmail`を渡さず、画面は確認メールを「送信済み」と表示しない。再送入口は`503 EMAIL_DELIVERY_UNAVAILABLE`を返す。
 
-試験だけは外部通信をしないin-memory adapterを注入し、合成メールアドレスへ生成される確認URLを捕捉する。token、URL、password、Session cookieはログへ出さない。
+試験だけは外部通信をしないfake delivery adapterを注入し、合成メールアドレスへ生成される確認URLをメモリまたはテスト専用local D1へ捕捉する。テスト用Workerは`wrangler.test.jsonc`の`do-not-deploy` bundleに分離する。token、URL、password、Session cookieはログへ出さない。
+
+確認リンクはBetter Auth 1.7.5が生成するJWTをそのまま公開capabilityには使わない。同版のJWTは同じメール・同じ秒の再生成で同一になり得て、標準GETは確認済みの再実行も成功として扱うためである。配送ごとにWeb Cryptoで独立した256-bit challengeを生成し、D1にはSHA-256 hash、対象user ID・現在email・用途、世代、期限だけを保存する。期限は採用版の標準1時間を明示的に踏襲する。
+
+再送は新世代をpendingへ置き、配送成功後に同じpending世代・未確認userだけをactiveへ昇格する。配送失敗はpendingだけを破棄して旧activeを維持し、同時再送で古い配送完了が新世代を上書きしない。確認リンクのGET／HEADはWeb確認画面を表示するだけで消費せず、同一Originの明示POSTだけがactive challengeを消費する。
+
+challenge消費と`user.email_verified`更新は同じD1 transactionで行う。消費UPDATEのtriggerは保存済みuser ID・現在email・用途に一致するuserだけを更新し、1件更新できなければDBエラーでtransaction全体をrollbackする。成功時も消費行と確認済みuserの双方を読み返す。Better Authの確認hookは現設定で未使用であり、Sessionは発行しない。以後のBetter Auth sign-inと業務APIは同じ`email_verified`を検査する。
 
 ## Secrets
 

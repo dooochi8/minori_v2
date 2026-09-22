@@ -1,15 +1,24 @@
 import {
   createHealthResponse,
+  type EmailVerificationResponse,
   type PublicApiError,
   type RegistrationAcceptedResponse,
+  type VerificationEmailAcceptedResponse,
+  validateEmailVerificationInput,
   validateRegistrationInput,
+  validateVerificationEmailRequest,
 } from "@minori/contracts";
 import { Hono, type Context } from "hono";
 
 import {
+  assertAuthBindings,
   createAuthRuntime,
   type AuthRuntimeOptions,
 } from "./auth.js";
+import {
+  consumeEmailVerificationChallenge,
+  normalizeReturnTo,
+} from "./email-verification.js";
 
 type AppEnvironment = { Bindings: CloudflareBindings };
 
@@ -214,18 +223,8 @@ export function createApp(options: AuthRuntimeOptions = {}) {
         400,
       );
     }
-    const email =
-      typeof input === "object" &&
-      input !== null &&
-      typeof (input as { email?: unknown }).email === "string"
-        ? (input as { email: string }).email.trim().toLowerCase()
-        : "";
-    const validation = validateRegistrationInput({
-      name: "verification",
-      email,
-      password: "validation-only",
-    });
-    if (!validation.ok) {
+    const validation = validateVerificationEmailRequest(input);
+    if (!validation) {
       return context.json(
         errorBody("INVALID_REQUEST", "入力内容を確認してください。"),
         400,
@@ -237,7 +236,10 @@ export function createApp(options: AuthRuntimeOptions = {}) {
       authRequestFrom(
         context.req.raw,
         "/api/auth/send-verification-email",
-        { email },
+        {
+          email: validation.email,
+          callbackURL: normalizeReturnTo(validation.returnTo),
+        },
       ),
     );
     if (!upstream.ok) {
@@ -246,11 +248,73 @@ export function createApp(options: AuthRuntimeOptions = {}) {
         upstream.status >= 500 ? 503 : 400,
       );
     }
-    return context.json({ status: "accepted" as const });
+    const response: VerificationEmailAcceptedResponse = { status: "accepted" };
+    return context.json(response);
   });
 
+  app.post("/api/auth/verify-email", async (context) => {
+    const developmentOrigin =
+      context.env.APP_ENV === "development"
+        ? context.env.AUTH_TRUSTED_ORIGIN
+        : undefined;
+    if (!hasSameOrigin(context.req.raw, developmentOrigin)) {
+      return context.json(
+        errorBody("UNTRUSTED_ORIGIN", "この送信元からは確認できません。"),
+        403,
+      );
+    }
+    assertAuthBindings(context.env);
+
+    let input: unknown;
+    try {
+      input = await readBoundedJson(context.req.raw);
+    } catch {
+      return context.json(
+        errorBody("INVALID_REQUEST", "確認リンクを確認してください。"),
+        400,
+      );
+    }
+    const validation = validateEmailVerificationInput(input);
+    if (!validation) {
+      return context.json(
+        errorBody("INVALID_REQUEST", "確認リンクを確認してください。"),
+        400,
+      );
+    }
+
+    const result = await consumeEmailVerificationChallenge(
+      context.env.DB,
+      validation.token,
+    );
+    if (!result.ok) {
+      return context.json(
+        errorBody(
+          "VERIFICATION_LINK_INVALID",
+          "この確認リンクは無効、使用済み、または期限切れです。",
+        ),
+        400,
+      );
+    }
+
+    const response: EmailVerificationResponse = {
+      status: "verified",
+      continueTo: normalizeReturnTo(validation.returnTo),
+    };
+    return context.json(response);
+  });
+
+  app.on(["GET", "HEAD"], "/api/auth/verify-email", (context) =>
+    context.json(
+      errorBody(
+        "VERIFICATION_CONFIRMATION_REQUIRED",
+        "画面で確認操作を行ってください。",
+      ),
+      405,
+      { Allow: "POST" },
+    ),
+  );
+
   app.post("/api/auth/sign-in/email", unavailableAuthResponse);
-  app.get("/api/auth/verify-email", unavailableAuthResponse);
   app.get("/api/auth/get-session", unavailableAuthResponse);
   app.post("/api/auth/sign-out", unavailableAuthResponse);
 
