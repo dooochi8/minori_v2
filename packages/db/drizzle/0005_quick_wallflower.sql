@@ -121,14 +121,11 @@ BEGIN
 END;
 --> statement-breakpoint
 CREATE TRIGGER `member_identity_consistent_before_update`
-BEFORE UPDATE OF `organization_id`, `user_id` ON `member`
+BEFORE UPDATE OF `id`, `organization_id`, `user_id` ON `member`
 FOR EACH ROW
-WHEN EXISTS (
-	SELECT 1
-	FROM `membership_states`
-	WHERE `member_id` = OLD.`id`
-		AND (`organization_id` <> NEW.`organization_id` OR `user_id` <> NEW.`user_id`)
-)
+WHEN OLD.`id` <> NEW.`id`
+	OR OLD.`organization_id` <> NEW.`organization_id`
+	OR OLD.`user_id` <> NEW.`user_id`
 BEGIN
-	SELECT RAISE(ABORT, 'MEMBER_IDENTITY_STATE_MISMATCH');
+	SELECT RAISE(ABORT, 'MEMBER_IDENTITY_IMMUTABLE');
 END;
