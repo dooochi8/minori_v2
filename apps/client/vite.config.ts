@@ -5,7 +5,7 @@ export default defineConfig({
   plugins: [reactRouter()],
   server: {
     proxy: {
-      "/api": "http://127.0.0.1:8787",
+      "/api": process.env.MINORI_API_ORIGIN ?? "http://127.0.0.1:8787",
     },
   },
 });

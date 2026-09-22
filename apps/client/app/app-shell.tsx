@@ -1,0 +1,155 @@
+import { useState, type ReactNode } from "react";
+
+import {
+  GARDEN_STATUS_COPY,
+  type GardenStatus,
+  type SessionState,
+} from "./app-shell-model";
+import { useThemePreference } from "./app-shell-hooks";
+
+type SessionControls = {
+  state: SessionState;
+  refresh: () => void;
+};
+
+export function SessionEntry({ state, refresh }: SessionControls) {
+  useThemePreference();
+  if (state.kind === "restoring") {
+    return (
+      <main className="session-entry" aria-labelledby="session-title">
+        <section className="session-entry__card" role="status" aria-live="polite">
+          <span className="session-spinner" aria-hidden="true" />
+          <p className="step-label">SESSION</p>
+          <h1 id="session-title">ログイン状態を確認しています</h1>
+          <p>安全なSessionを復元しています。しばらくお待ちください。</p>
+        </section>
+      </main>
+    );
+  }
+
+  if (state.kind === "error") {
+    return (
+      <main className="session-entry" aria-labelledby="session-title">
+        <section className="session-entry__card">
+          <a className="brand brand--compact" href="/">minori</a>
+          <p className="step-label">CONNECTION</p>
+          <h1 id="session-title">ログイン状態を確認できません</h1>
+          <p className="form-message form-message--error" role="alert">{state.message}</p>
+          <button type="button" onClick={refresh}>もう一度確認する</button>
+          <a className="text-link" href="/login">ログイン画面を開く</a>
+        </section>
+      </main>
+    );
+  }
+
+  if (state.kind === "signed_out") {
+    return (
+      <main className="session-entry" aria-labelledby="session-title">
+        <section className="session-entry__card">
+          <a className="brand brand--compact" href="/">minori</a>
+          <p className="eyebrow">WELCOME TO MINORI</p>
+          <h1 id="session-title">毎日のことばを、安心して育てる。</h1>
+          <p>ホームを利用するには、確認済みのメールアドレスでログインしてください。</p>
+          {state.message ? <p className="form-message form-message--accepted" role="status">{state.message}</p> : null}
+          <div className="session-entry__actions">
+            <a className="primary-link" href="/login">ログイン</a>
+            <a className="secondary-link" href="/register">アカウントを作成</a>
+          </div>
+        </section>
+      </main>
+    );
+  }
+
+  return null;
+}
+
+type AppFrameProps = {
+  active: "home" | "settings";
+  user: { name: string; email: string };
+  children: ReactNode;
+  gardenStatus?: GardenStatus;
+};
+
+export function AppFrame({
+  active,
+  user,
+  children,
+  gardenStatus = "unconnected",
+}: AppFrameProps) {
+  useThemePreference();
+  const garden = GARDEN_STATUS_COPY[gardenStatus];
+  return (
+    <div className="app-shell">
+      <a className="skip-link" href="#main-content">本文へ移動</a>
+      <aside className="app-sidebar">
+        <a className="app-brand" href="/" aria-label="minori ホーム">minori</a>
+        <div className={`garden-status garden-status--${gardenStatus}`}>
+          <span className="garden-status__mark" aria-hidden="true" />
+          <div>
+            <strong>{garden.label}</strong>
+            <span>{garden.description}</span>
+          </div>
+        </div>
+        <nav className="app-navigation" aria-label="メインナビゲーション">
+          <a href="/" aria-current={active === "home" ? "page" : undefined}>
+            <span aria-hidden="true">⌂</span>ホーム
+          </a>
+          <a href="/settings" aria-current={active === "settings" ? "page" : undefined}>
+            <span aria-hidden="true">⚙</span>設定
+          </a>
+        </nav>
+        <div className="app-user">
+          <span className="app-user__avatar" aria-hidden="true">{user.name.slice(0, 1) || "M"}</span>
+          <div><strong>{user.name}</strong><span>{user.email}</span></div>
+        </div>
+      </aside>
+      <div className="app-workspace">
+        <header className="app-topbar">
+          <a className="app-brand app-brand--mobile" href="/">minori</a>
+          <p>{active === "home" ? "ホーム" : "設定"}</p>
+          <a className="topbar-settings" href="/settings" aria-label="設定を開く">⚙</a>
+        </header>
+        <main id="main-content" className="app-main">{children}</main>
+        <nav className="bottom-navigation" aria-label="モバイルナビゲーション">
+          <a href="/" aria-current={active === "home" ? "page" : undefined}><span aria-hidden="true">⌂</span>ホーム</a>
+          <a href="/settings" aria-current={active === "settings" ? "page" : undefined}><span aria-hidden="true">⚙</span>設定</a>
+        </nav>
+      </div>
+    </div>
+  );
+}
+
+export function SignOutButton({ onSignedOut }: { onSignedOut: (message: string) => void }) {
+  const [state, setState] = useState<"idle" | "busy" | "error">("idle");
+
+  async function signOut() {
+    if (state === "busy") return;
+    setState("busy");
+    try {
+      const response = await fetch("/api/auth/sign-out", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: "{}",
+      });
+      if (!response.ok) {
+        setState("error");
+        return;
+      }
+      onSignedOut("ログアウトしました。");
+    } catch {
+      setState("error");
+    }
+  }
+
+  return (
+    <div className="sign-out-panel">
+      {state === "error" ? (
+        <p className="form-message form-message--error" role="alert">ログアウトできませんでした。接続を確認して再度お試しください。</p>
+      ) : null}
+      <button className="danger-button" type="button" onClick={signOut} disabled={state === "busy"}>
+        {state === "busy" ? "ログアウトしています…" : "この端末からログアウト"}
+      </button>
+    </div>
+  );
+}
