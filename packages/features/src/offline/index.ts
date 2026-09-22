@@ -21,6 +21,7 @@ export type {
   OfflineDraft,
   OfflineDraftClock,
   OfflineDraftCollection,
+  OfflineDraftFormContract,
   OfflineDraftResendBlockedReason,
   OfflineDraftResendContext,
   OfflineDraftResendDecision,

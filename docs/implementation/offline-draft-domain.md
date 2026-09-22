@@ -15,7 +15,9 @@
 - 送信識別子：`featureId`、`clientOperationId`、元の `idempotencyKey`
 - 下書き識別子、schema version、作成・更新・失効時刻
 
-任意metadata、入れ子object、binary、Blob/File相当の値は保存形に含めない。認証Token、Cookie、password、secret、添付・写真・音声・file参照用の専用フィールド名も拒否する。復元時はrootと送信識別子の未知propertyを拒否し、入力objectと配列をcopy・freezeする。
+任意metadata、入れ子object、binary、Blob/File相当の値は保存形に含めない。認証Token、Cookie、password、secret、添付・写真・音声・file参照用の専用フィールド名も拒否する。さらに `createOfflineDraft`、`restoreOfflineDraft`、`updateOfflineDraft` は、信頼されたfeature設定から渡す `OfflineDraftFormContract.allowedFields` を必須とし、契約にないフォームfieldを拒否する。この契約は永続データへ保存せず、復元対象自身による許可fieldの自己申告を採用しない。
+
+復元時はrootと送信識別子の未知propertyを拒否し、入力objectと配列をcopy・freezeする。Validation errorは固定codeと固定messageを返し、未知property名やフォームfield名をmessageへ反映しない。
 
 これはフォームの自由記述欄へ利用者がToken文字列やBase64文字列を貼り付ける行為を完全検出する仕組みではない。専用の認証・添付構造を保存しないdomain制約と、利用者本文の内容検査は別の責務である。
 
@@ -28,6 +30,7 @@ collection操作は次を提供する。
 - logoutとaccount切替時に旧userの全園下書きを消去
 - 期限切れ消去
 - 同じdraftを別user・別園・別operationへ移す更新を拒否
+- 同じdraftのfeature、作成時刻、失効時刻を固定し、`updatedAtMs` の逆行を拒否
 - 元のIdempotency Keyの変更と、同一scope内の別draftへの再利用を拒否
 
 collectionは不変配列を返す純粋関数であり、複数process・複数tab・永続storage間の原子的競合制御を保証しない。永続adapter実装時にtransactionまたは同等の排他を別途検証する。

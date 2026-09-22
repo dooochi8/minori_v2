@@ -35,6 +35,11 @@ export interface OfflineDraftClock {
   readonly ttlMs: number;
 }
 
+/** 信頼されたfeature設定。永続化する下書き自身には含めない。 */
+export interface OfflineDraftFormContract {
+  readonly allowedFields: readonly string[];
+}
+
 export type OfflineDraftCollection = readonly OfflineDraft[];
 
 export type MembershipState = "active" | "left" | "suspended";
@@ -96,11 +101,14 @@ export type OfflineDraftValidationCode =
   | "invalid_timestamp"
   | "invalid_ttl"
   | "empty_payload"
+  | "invalid_form_contract"
+  | "unknown_form_field"
   | "forbidden_form_field"
   | "invalid_form_value"
   | "invalid_draft"
   | "draft_expired"
   | "draft_scope_conflict"
+  | "draft_revision_conflict"
   | "idempotency_conflict";
 
 export class OfflineDraftValidationError extends Error {
@@ -114,6 +122,7 @@ export class OfflineDraftValidationError extends Error {
 }
 
 const forbiddenFormFields = new Set([
+  "token",
   "accesstoken",
   "refreshtoken",
   "idtoken",
@@ -128,6 +137,7 @@ const forbiddenFormFields = new Set([
   "attachments",
   "file",
   "fileid",
+  "fileids",
   "files",
   "photo",
   "photoid",
@@ -139,6 +149,40 @@ const forbiddenFormFields = new Set([
   "blob",
   "binary",
   "base64",
+]);
+
+const forbiddenStandaloneTokens = new Set([
+  "token",
+  "authorization",
+  "cookie",
+  "password",
+  "secret",
+  "attachment",
+  "attachments",
+  "file",
+  "files",
+  "blob",
+  "binary",
+  "base64",
+]);
+
+const mediaTokens = new Set(["image", "images", "photo", "photos", "audio", "voice"]);
+const mediaReferenceTokens = new Set([
+  "id",
+  "ids",
+  "url",
+  "uri",
+  "data",
+  "content",
+  "path",
+  "key",
+  "base64",
+  "bytes",
+  "name",
+  "ref",
+  "refs",
+  "handle",
+  "object",
 ]);
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -160,7 +204,7 @@ function requireExactKeys(
   if (unknownKey !== undefined) {
     throw new OfflineDraftValidationError(
       "invalid_draft",
-      `${fieldName} contains unsupported property ${unknownKey}`,
+      `${fieldName} contains an unsupported property`,
     );
   }
 }
@@ -193,7 +237,67 @@ function normalizeFormFieldName(fieldName: string): string {
   return fieldName.toLowerCase().replaceAll(/[^a-z0-9]/gu, "");
 }
 
-function cloneFormValue(value: unknown, fieldName: string): DraftFormValue {
+function formFieldTokens(fieldName: string): readonly string[] {
+  return fieldName
+    .replaceAll(/([a-z0-9])([A-Z])/gu, "$1 $2")
+    .toLowerCase()
+    .split(/[^a-z0-9]+/gu)
+    .filter((token) => token.length > 0);
+}
+
+function isForbiddenFormField(fieldName: string): boolean {
+  const normalized = normalizeFormFieldName(fieldName);
+  if (forbiddenFormFields.has(normalized)) return true;
+
+  const tokens = formFieldTokens(fieldName);
+  if (tokens.some((token) => forbiddenStandaloneTokens.has(token))) return true;
+
+  return (
+    tokens.some((token) => mediaTokens.has(token)) &&
+    (tokens.length === 1 ||
+      tokens.some((token) => mediaReferenceTokens.has(token)))
+  );
+}
+
+function validateFormContract(
+  value: unknown,
+): ReadonlySet<string> {
+  if (!isPlainRecord(value)) {
+    throw new OfflineDraftValidationError(
+      "invalid_form_contract",
+      "form contract must be an object",
+    );
+  }
+  requireExactKeys(value, ["allowedFields"], "form contract");
+  if (
+    !Array.isArray(value.allowedFields) ||
+    !value.allowedFields.every(
+      (fieldName) => typeof fieldName === "string" && fieldName.trim().length > 0,
+    )
+  ) {
+    throw new OfflineDraftValidationError(
+      "invalid_form_contract",
+      "form contract fields must be non-empty strings",
+    );
+  }
+
+  const allowedFields = new Set(value.allowedFields);
+  if (allowedFields.size !== value.allowedFields.length) {
+    throw new OfflineDraftValidationError(
+      "invalid_form_contract",
+      "form contract fields must be unique",
+    );
+  }
+  if ([...allowedFields].some((fieldName) => isForbiddenFormField(fieldName))) {
+    throw new OfflineDraftValidationError(
+      "forbidden_form_field",
+      "form contract contains a forbidden field",
+    );
+  }
+  return allowedFields;
+}
+
+function cloneFormValue(value: unknown): DraftFormValue {
   if (
     value === null ||
     typeof value === "string" ||
@@ -210,11 +314,15 @@ function cloneFormValue(value: unknown, fieldName: string): DraftFormValue {
 
   throw new OfflineDraftValidationError(
     "invalid_form_value",
-    `${fieldName} contains a value outside the offline draft allowlist`,
+    "form value is outside the offline draft allowlist",
   );
 }
 
-function cloneFormValues(value: unknown): Readonly<Record<string, DraftFormValue>> {
+function cloneFormValues(
+  value: unknown,
+  contract: OfflineDraftFormContract,
+): Readonly<Record<string, DraftFormValue>> {
+  const allowedFields = validateFormContract(contract);
   if (!isPlainRecord(value)) {
     throw new OfflineDraftValidationError(
       "invalid_form_value",
@@ -233,13 +341,19 @@ function cloneFormValues(value: unknown): Readonly<Record<string, DraftFormValue
         "formValues cannot contain an empty field name",
       );
     }
-    if (forbiddenFormFields.has(normalizeFormFieldName(fieldName))) {
+    if (isForbiddenFormField(fieldName)) {
       throw new OfflineDraftValidationError(
         "forbidden_form_field",
-        `${fieldName} is not allowed in an offline draft`,
+        "offline drafts cannot contain auth, attachment or binary fields",
       );
     }
-    cloned[fieldName] = cloneFormValue(fieldValue, fieldName);
+    if (!allowedFields.has(fieldName)) {
+      throw new OfflineDraftValidationError(
+        "unknown_form_field",
+        "form value is not allowed by the trusted feature contract",
+      );
+    }
+    cloned[fieldName] = cloneFormValue(fieldValue);
   }
   return Object.freeze(cloned);
 }
@@ -292,6 +406,7 @@ function validatePayload(
 export function createOfflineDraft(
   input: CreateOfflineDraftInput,
   clock: OfflineDraftClock,
+  formContract: OfflineDraftFormContract,
 ): OfflineDraft {
   const nowMs = requireTimestamp(clock.nowMs, "nowMs");
   if (
@@ -313,7 +428,7 @@ export function createOfflineDraft(
     );
   }
 
-  const formValues = cloneFormValues(input.formValues ?? {});
+  const formValues = cloneFormValues(input.formValues ?? {}, formContract);
   const text = validatePayload(input.text ?? null, formValues);
 
   return freezeDraft({
@@ -334,7 +449,11 @@ export function createOfflineDraft(
  * 永続化adapterから戻ったunknownを検証する。期限切れは復元しない。
  * 任意の追加propertyは復元後のmodelへコピーされない。
  */
-export function restoreOfflineDraft(value: unknown, nowMsInput: number): OfflineDraft {
+export function restoreOfflineDraft(
+  value: unknown,
+  nowMsInput: number,
+  formContract: OfflineDraftFormContract,
+): OfflineDraft {
   const nowMs = requireTimestamp(nowMsInput, "nowMs");
   if (!isPlainRecord(value) || value.schemaVersion !== OFFLINE_DRAFT_SCHEMA_VERSION) {
     throw new OfflineDraftValidationError(
@@ -381,7 +500,7 @@ export function restoreOfflineDraft(value: unknown, nowMsInput: number): Offline
     );
   }
 
-  const formValues = cloneFormValues(value.formValues);
+  const formValues = cloneFormValues(value.formValues, formContract);
   const text = validatePayload(value.text, formValues);
 
   return freezeDraft({
@@ -405,6 +524,7 @@ export function updateOfflineDraft(
     readonly formValues?: Readonly<Record<string, DraftFormValue>>;
   },
   nowMsInput: number,
+  formContract: OfflineDraftFormContract,
 ): OfflineDraft {
   const nowMs = requireTimestamp(nowMsInput, "nowMs");
   if (nowMs < draft.updatedAtMs || nowMs >= draft.expiresAtMs) {
@@ -414,7 +534,10 @@ export function updateOfflineDraft(
     );
   }
 
-  const formValues = cloneFormValues(update.formValues ?? draft.formValues);
+  const formValues = cloneFormValues(
+    update.formValues ?? draft.formValues,
+    formContract,
+  );
   const text = validatePayload(update.text === undefined ? draft.text : update.text, formValues);
   return freezeDraft({
     ...draft,
@@ -433,7 +556,8 @@ export function upsertOfflineDraft(
     sameId !== undefined &&
     (sameId.userId !== draft.userId ||
       sameId.organizationId !== draft.organizationId ||
-      sameId.submission.clientOperationId !== draft.submission.clientOperationId)
+      sameId.submission.clientOperationId !== draft.submission.clientOperationId ||
+      sameId.submission.featureId !== draft.submission.featureId)
   ) {
     throw new OfflineDraftValidationError(
       "draft_scope_conflict",
@@ -447,6 +571,17 @@ export function upsertOfflineDraft(
     throw new OfflineDraftValidationError(
       "idempotency_conflict",
       "an existing draft must retain its original idempotency key",
+    );
+  }
+  if (
+    sameId !== undefined &&
+    (sameId.createdAtMs !== draft.createdAtMs ||
+      sameId.expiresAtMs !== draft.expiresAtMs ||
+      draft.updatedAtMs < sameId.updatedAtMs)
+  ) {
+    throw new OfflineDraftValidationError(
+      "draft_revision_conflict",
+      "an existing draft must retain its lifetime and monotonic revision",
     );
   }
 

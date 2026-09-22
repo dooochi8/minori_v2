@@ -18,6 +18,18 @@ import {
 
 const NOW = 1_800_000_000_000;
 const TTL = 60_000;
+const FORM_CONTRACT = Object.freeze({
+  allowedFields: Object.freeze([
+    "tone",
+    "count",
+    "approved",
+    "optional",
+    "tags",
+    "label",
+    "ageGroup",
+    "unsafe",
+  ]),
+});
 
 function input(overrides = {}) {
   return {
@@ -41,8 +53,12 @@ function input(overrides = {}) {
   };
 }
 
-function draft(overrides = {}, clock = { nowMs: NOW, ttlMs: TTL }) {
-  return createOfflineDraft(input(overrides), clock);
+function draft(
+  overrides = {},
+  clock = { nowMs: NOW, ttlMs: TTL },
+  formContract = FORM_CONTRACT,
+) {
+  return createOfflineDraft(input(overrides), clock, formContract);
 }
 
 function serverCheck(overrides = {}) {
@@ -106,7 +122,7 @@ test("creates only the allowlisted offline draft shape with an explicit finite T
 test("requires a positive finite safe-integer TTL without inventing a default", () => {
   for (const ttlMs of [undefined, 0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
     assertValidationCode(
-      () => createOfflineDraft(input(), { nowMs: NOW, ttlMs }),
+      () => createOfflineDraft(input(), { nowMs: NOW, ttlMs }, FORM_CONTRACT),
       "invalid_ttl",
     );
   }
@@ -115,7 +131,7 @@ test("requires a positive finite safe-integer TTL without inventing a default", 
       createOfflineDraft(input(), {
         nowMs: Number.MAX_SAFE_INTEGER - 1,
         ttlMs: 2,
-      }),
+      }, FORM_CONTRACT),
     "invalid_ttl",
   );
 });
@@ -123,7 +139,7 @@ test("requires a positive finite safe-integer TTL without inventing a default", 
 test("rejects invalid clock values", () => {
   for (const nowMs of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
     assertValidationCode(
-      () => createOfflineDraft(input(), { nowMs, ttlMs: TTL }),
+      () => createOfflineDraft(input(), { nowMs, ttlMs: TTL }, FORM_CONTRACT),
       "invalid_timestamp",
     );
   }
@@ -150,7 +166,41 @@ test("rejects auth, attachment and binary fields", () => {
     "base64",
   ]) {
     assertValidationCode(
-      () => draft({ formValues: { [fieldName]: "not-stored" } }),
+      () =>
+        draft(
+          { formValues: { [fieldName]: "not-stored" } },
+          { nowMs: NOW, ttlMs: TTL },
+          { allowedFields: [fieldName] },
+        ),
+      "forbidden_form_field",
+    );
+  }
+});
+
+test("requires a trusted feature contract and rejects unknown form fields", () => {
+  assertValidationCode(
+    () => createOfflineDraft(input(), { nowMs: NOW, ttlMs: TTL }),
+    "invalid_form_contract",
+  );
+  assertValidationCode(
+    () => draft({ formValues: { unregisteredField: "value" } }),
+    "unknown_form_field",
+  );
+});
+
+test("rejects common API attachment and token field shapes even when a contract requests them", () => {
+  for (const [fieldName, value] of [
+    ["file_ids", ["r2-file"]],
+    ["imageUrl", "https://example.test/picture"],
+    ["token", "synthetic-token"],
+  ]) {
+    assertValidationCode(
+      () =>
+        draft(
+          { formValues: { [fieldName]: value } },
+          { nowMs: NOW, ttlMs: TTL },
+          { allowedFields: [fieldName] },
+        ),
       "forbidden_form_field",
     );
   }
@@ -189,7 +239,12 @@ test("copies and freezes input records and arrays", () => {
 test("restore rejects unknown root and submission properties", () => {
   const serialized = JSON.parse(JSON.stringify(draft()));
   assertValidationCode(
-    () => restoreOfflineDraft({ ...serialized, authToken: "secret" }, NOW + 1),
+    () =>
+      restoreOfflineDraft(
+        { ...serialized, authToken: "secret" },
+        NOW + 1,
+        FORM_CONTRACT,
+      ),
     "invalid_draft",
   );
   assertValidationCode(
@@ -200,36 +255,75 @@ test("restore rejects unknown root and submission properties", () => {
           submission: { ...serialized.submission, endpoint: "https://example.test" },
         },
         NOW + 1,
+        FORM_CONTRACT,
       ),
     "invalid_draft",
+  );
+});
+
+test("validation messages do not echo untrusted property names", () => {
+  const serialized = JSON.parse(JSON.stringify(draft()));
+  const untrustedProperty = "secret-child-name";
+  assert.throws(
+    () =>
+      restoreOfflineDraft(
+        { ...serialized, [untrustedProperty]: "sensitive" },
+        NOW + 1,
+        FORM_CONTRACT,
+      ),
+    (error) => {
+      assert.equal(error instanceof OfflineDraftValidationError, true);
+      assert.equal(error.message.includes(untrustedProperty), false);
+      return true;
+    },
   );
 });
 
 test("restore rejects future, inconsistent and boundary-expired timestamps", () => {
   const serialized = JSON.parse(JSON.stringify(draft()));
   assertValidationCode(
-    () => restoreOfflineDraft({ ...serialized, createdAtMs: NOW + 2 }, NOW + 1),
+    () =>
+      restoreOfflineDraft(
+        { ...serialized, createdAtMs: NOW + 2 },
+        NOW + 1,
+        FORM_CONTRACT,
+      ),
     "invalid_draft",
   );
   assertValidationCode(
-    () => restoreOfflineDraft({ ...serialized, expiresAtMs: NOW }, NOW),
+    () =>
+      restoreOfflineDraft(
+        { ...serialized, expiresAtMs: NOW },
+        NOW,
+        FORM_CONTRACT,
+      ),
     "invalid_draft",
   );
   assertValidationCode(
-    () => restoreOfflineDraft(serialized, serialized.expiresAtMs),
+    () => restoreOfflineDraft(serialized, serialized.expiresAtMs, FORM_CONTRACT),
     "draft_expired",
   );
 });
 
 test("restore copies nested values instead of retaining source references", () => {
   const serialized = JSON.parse(JSON.stringify(draft()));
-  const restored = restoreOfflineDraft(serialized, NOW + 1);
+  const restored = restoreOfflineDraft(serialized, NOW + 1, FORM_CONTRACT);
 
   serialized.formValues.tags.push("mutated");
   serialized.submission.idempotencyKey = "changed";
 
   assert.deepEqual(restored.formValues.tags, ["spring", "indoor"]);
   assert.equal(restored.submission.idempotencyKey, "idem-original");
+});
+
+test("restore rejects fields absent from the current trusted feature contract", () => {
+  const serialized = JSON.parse(JSON.stringify(draft()));
+  serialized.formValues.newField = "self-declared";
+
+  assertValidationCode(
+    () => restoreOfflineDraft(serialized, NOW + 1, FORM_CONTRACT),
+    "unknown_form_field",
+  );
 });
 
 test("lists drafts only inside the requested user and organization scope", () => {
@@ -255,6 +349,12 @@ test("upsert cannot move a draft across user, organization or operation", () => 
       submission: {
         ...input().submission,
         clientOperationId: "operation-2",
+      },
+    }),
+    draft({
+      submission: {
+        ...input().submission,
+        featureId: "other-feature",
       },
     }),
   ]) {
@@ -284,12 +384,46 @@ test("upsert rejects reuse of one idempotency key by another draft in the same s
   );
 });
 
+test("upsert cannot recreate an existing draft with a new lifetime", () => {
+  const original = draft();
+  const recreated = draft({}, { nowMs: NOW + 1, ttlMs: TTL + 1_000 });
+  assertValidationCode(
+    () => upsertOfflineDraft([original], recreated),
+    "draft_revision_conflict",
+  );
+
+  assertValidationCode(
+    () =>
+      upsertOfflineDraft(
+        [original],
+        Object.freeze({ ...original, expiresAtMs: original.expiresAtMs + 1 }),
+      ),
+    "draft_revision_conflict",
+  );
+});
+
+test("upsert rejects an updatedAt rollback", () => {
+  const original = draft();
+  const updated = updateOfflineDraft(
+    original,
+    { text: "newer" },
+    NOW + 10,
+    FORM_CONTRACT,
+  );
+
+  assertValidationCode(
+    () => upsertOfflineDraft([updated], original),
+    "draft_revision_conflict",
+  );
+});
+
 test("update changes payload without extending expiry or changing submission identity", () => {
   const original = draft();
   const updated = updateOfflineDraft(
     original,
     { text: "更新本文", formValues: { tags: ["updated"] } },
     NOW + 1,
+    FORM_CONTRACT,
   );
 
   assert.equal(updated.text, "更新本文");
@@ -302,12 +436,37 @@ test("update changes payload without extending expiry or changing submission ide
 test("update rejects stale clocks and the exact expiry boundary", () => {
   const original = draft();
   assertValidationCode(
-    () => updateOfflineDraft(original, { text: "stale" }, NOW - 1),
+    () =>
+      updateOfflineDraft(
+        original,
+        { text: "stale" },
+        NOW - 1,
+        FORM_CONTRACT,
+      ),
     "draft_expired",
   );
   assertValidationCode(
-    () => updateOfflineDraft(original, { text: "expired" }, original.expiresAtMs),
+    () =>
+      updateOfflineDraft(
+        original,
+        { text: "expired" },
+        original.expiresAtMs,
+        FORM_CONTRACT,
+      ),
     "draft_expired",
+  );
+});
+
+test("update rejects fields absent from the trusted feature contract", () => {
+  assertValidationCode(
+    () =>
+      updateOfflineDraft(
+        draft(),
+        { formValues: { selfDeclared: "value" } },
+        NOW + 1,
+        FORM_CONTRACT,
+      ),
+    "unknown_form_field",
   );
 });
 
