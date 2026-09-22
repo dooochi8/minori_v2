@@ -475,7 +475,7 @@ test("membership lifecycle rows must match immutable Better Auth member identity
   applyMigrations(scenario);
   executeSql(
     scenario,
-    "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('member-user', 'Member', 'member-state@example.test', 1, 1, 1); INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('other-user', 'Other', 'other-state@example.test', 1, 1, 1); INSERT INTO organization (id, name, slug, created_at) VALUES ('state-org', 'State Org', 'state-org', 1); INSERT INTO organization_states (organization_id, status, version, created_at_ms, updated_at_ms) VALUES ('state-org', 'active', 1, 1, 1); INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES ('state-member', 'state-org', 'member-user', 'member', 1);",
+    "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('member-user', 'Member', 'member-state@example.test', 1, 1, 1); INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('other-user', 'Other', 'other-state@example.test', 1, 1, 1); INSERT INTO organization (id, name, slug, created_at) VALUES ('state-org', 'State Org', 'state-org', 1); INSERT INTO organization (id, name, slug, created_at) VALUES ('other-org', 'Other Org', 'other-org', 1); INSERT INTO organization_states (organization_id, status, version, created_at_ms, updated_at_ms) VALUES ('state-org', 'active', 1, 1, 1); INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES ('state-member', 'state-org', 'member-user', 'member', 1);",
   );
 
   const missingIsNotSynthesized = query(
@@ -483,6 +483,36 @@ test("membership lifecycle rows must match immutable Better Auth member identity
     "SELECT COUNT(*) AS count FROM membership_states WHERE member_id = 'state-member';",
   );
   assert.equal(missingIsNotSynthesized[0].results[0].count, 0);
+
+  for (const statement of [
+    "UPDATE member SET id = 'changed-member' WHERE id = 'state-member';",
+    "UPDATE member SET organization_id = 'other-org' WHERE id = 'state-member';",
+    "UPDATE member SET user_id = 'other-user' WHERE id = 'state-member';",
+  ]) {
+    const rejectedIdentity = executeSql(scenario, statement, { allowFailure: true });
+    assert.notEqual(rejectedIdentity.status, 0, statement);
+    assert.match(
+      `${rejectedIdentity.stdout}\n${rejectedIdentity.stderr}`,
+      /MEMBER_IDENTITY_IMMUTABLE/u,
+    );
+  }
+
+  executeSql(
+    scenario,
+    "UPDATE member SET id = id, organization_id = organization_id, user_id = user_id WHERE id = 'state-member'; UPDATE member SET role = 'admin' WHERE id = 'state-member';",
+  );
+  const roleChanged = query(
+    scenario,
+    "SELECT id, organization_id, user_id, role FROM member WHERE id = 'state-member';",
+  );
+  assert.deepEqual(roleChanged[0].results, [
+    {
+      id: "state-member",
+      organization_id: "state-org",
+      user_id: "member-user",
+      role: "admin",
+    },
+  ]);
 
   const mismatch = executeSql(
     scenario,
@@ -496,13 +526,16 @@ test("membership lifecycle rows must match immutable Better Auth member identity
     scenario,
     "INSERT INTO membership_states (member_id, organization_id, user_id, status, version, created_at_ms, updated_at_ms) VALUES ('state-member', 'state-org', 'member-user', 'active', 1, 1, 1);",
   );
-  const changedIdentity = executeSql(
+  const changedIdentityWithState = executeSql(
     scenario,
     "UPDATE member SET user_id = 'other-user' WHERE id = 'state-member';",
     { allowFailure: true },
   );
-  assert.notEqual(changedIdentity.status, 0);
-  assert.match(`${changedIdentity.stdout}\n${changedIdentity.stderr}`, /MEMBER_IDENTITY_STATE_MISMATCH/u);
+  assert.notEqual(changedIdentityWithState.status, 0);
+  assert.match(
+    `${changedIdentityWithState.stdout}\n${changedIdentityWithState.stderr}`,
+    /MEMBER_IDENTITY_IMMUTABLE/u,
+  );
 
   const leftRow = executeSql(
     scenario,
@@ -529,19 +562,27 @@ test("membership history keeps a unique operation and survives current membershi
   assert.notEqual(duplicateOperation.status, 0);
   assert.match(`${duplicateOperation.stdout}\n${duplicateOperation.stderr}`, /UNIQUE constraint failed/u);
 
-  executeSql(scenario, "DELETE FROM member WHERE id = 'history-member';");
+  executeSql(
+    scenario,
+    "DELETE FROM member WHERE id = 'history-member'; DELETE FROM user WHERE id = 'history-user'; DELETE FROM organization WHERE id = 'history-org';",
+  );
   const retained = query(
     scenario,
-    "SELECT operation_id, payload_hash, member_id_snapshot FROM membership_events; SELECT COUNT(*) AS count FROM membership_states;",
+    "SELECT operation_id, payload_hash, organization_id, subject_user_id, member_id_snapshot FROM membership_events; SELECT COUNT(*) AS count FROM membership_states; SELECT COUNT(*) AS count FROM member; SELECT COUNT(*) AS count FROM user WHERE id = 'history-user'; SELECT COUNT(*) AS count FROM organization WHERE id = 'history-org';",
   );
   assert.deepEqual(retained[0].results, [
     {
       operation_id: "operation-1",
       payload_hash: "hash-1",
+      organization_id: "history-org",
+      subject_user_id: "history-user",
       member_id_snapshot: "history-member",
     },
   ]);
   assert.equal(retained[1].results[0].count, 0);
+  assert.equal(retained[2].results[0].count, 0);
+  assert.equal(retained[3].results[0].count, 0);
+  assert.equal(retained[4].results[0].count, 0);
 });
 
 test("migration refuses pre-existing duplicate organization memberships", (t) => {
