@@ -376,6 +376,144 @@ test("account lifecycle is required and inactive accounts cannot sign in, restor
   );
 });
 
+test("inactive sign-in revokes older device sessions before an account can reactivate", async (t) => {
+  const fixture = await createFixture();
+  t.after(() => fixture.miniflare.dispose());
+  const email = "inactive-signin388@example.test";
+  await createVerifiedUser(fixture, email);
+  const user = await fixture.database
+    .prepare("SELECT id FROM user WHERE email = ?")
+    .bind(email)
+    .first();
+  const oldCookies = [await signIn(fixture, email), await signIn(fixture, email)];
+
+  await fixture.database
+    .prepare("UPDATE user_account_states SET status = 'suspended', version = version + 1, updated_at_ms = ? WHERE user_id = ?")
+    .bind(Date.now(), user.id)
+    .run();
+  const rejected = await fixture.app.request(
+    request("/api/auth/sign-in/email", { body: { email, password } }),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(rejected.status, 403);
+  assert.equal(rejected.headers.get("set-cookie"), null);
+  assert.equal(
+    (await fixture.database.prepare("SELECT COUNT(*) AS count FROM session").first()).count,
+    0,
+  );
+
+  await fixture.database
+    .prepare("UPDATE user_account_states SET status = 'active', version = version + 1, updated_at_ms = ? WHERE user_id = ?")
+    .bind(Date.now(), user.id)
+    .run();
+  for (const cookie of oldCookies) {
+    const restored = await fixture.app.request(
+      request("/api/auth/get-session", { cookie }),
+      undefined,
+      fixture.bindings,
+    );
+    assert.equal(restored.status, 401);
+  }
+});
+
+test("an expired device activity cannot revoke another active device", async (t) => {
+  const fixture = await createFixture();
+  t.after(() => fixture.miniflare.dispose());
+  const email = "expired-activity388@example.test";
+  await createVerifiedUser(fixture, email);
+  const expiredCookie = await signIn(fixture, email);
+  const expiredSession = await fixture.database.prepare("SELECT id FROM session").first();
+  const activeCookie = await signIn(fixture, email);
+  const fourteenDaysMs = 14 * 24 * 60 * 60 * 1_000;
+
+  await fixture.database
+    .prepare("UPDATE session SET updated_at = ? WHERE id = ?")
+    .bind(Date.now() - fourteenDaysMs, expiredSession.id)
+    .run();
+  const activity = await fixture.app.request(
+    request("/api/auth/session/activity", { body: {}, cookie: expiredCookie }),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(activity.status, 401);
+  assert.equal(
+    (await fixture.database.prepare("SELECT COUNT(*) AS count FROM session").first()).count,
+    1,
+  );
+  const restored = await fixture.app.request(
+    request("/api/auth/get-session", { cookie: activeCookie }),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(restored.status, 200);
+});
+
+test("an expired device cannot revoke another active device with a wrong password", async (t) => {
+  const fixture = await createFixture();
+  t.after(() => fixture.miniflare.dispose());
+  const email = "expired-revoke388@example.test";
+  await createVerifiedUser(fixture, email);
+  const expiredCookie = await signIn(fixture, email);
+  const expiredSession = await fixture.database.prepare("SELECT id FROM session").first();
+  const activeCookie = await signIn(fixture, email);
+  const fourteenDaysMs = 14 * 24 * 60 * 60 * 1_000;
+
+  await fixture.database
+    .prepare("UPDATE session SET updated_at = ? WHERE id = ?")
+    .bind(Date.now() - fourteenDaysMs, expiredSession.id)
+    .run();
+  const rejected = await fixture.app.request(
+    request("/api/auth/revoke-all", {
+      body: { password: "wrong-test-password-388" },
+      cookie: expiredCookie,
+    }),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(rejected.status, 401);
+  assert.equal(
+    (await fixture.database.prepare("SELECT COUNT(*) AS count FROM session").first()).count,
+    1,
+  );
+  const restored = await fixture.app.request(
+    request("/api/auth/get-session", { cookie: activeCookie }),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(restored.status, 200);
+});
+
+test("inactive account cleanup takes precedence over an expired presented session", async (t) => {
+  const fixture = await createFixture();
+  t.after(() => fixture.miniflare.dispose());
+  const email = "inactive-expired388@example.test";
+  await createVerifiedUser(fixture, email);
+  const expiredCookie = await signIn(fixture, email);
+  const expiredSession = await fixture.database.prepare("SELECT id, user_id FROM session").first();
+  await signIn(fixture, email);
+  const fourteenDaysMs = 14 * 24 * 60 * 60 * 1_000;
+
+  await fixture.database
+    .prepare("UPDATE session SET updated_at = ? WHERE id = ?")
+    .bind(Date.now() - fourteenDaysMs, expiredSession.id)
+    .run();
+  await fixture.database
+    .prepare("UPDATE user_account_states SET status = 'suspended', version = version + 1, updated_at_ms = ? WHERE user_id = ?")
+    .bind(Date.now(), expiredSession.user_id)
+    .run();
+  const rejected = await fixture.app.request(
+    request("/api/auth/get-session", { cookie: expiredCookie }),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(rejected.status, 401);
+  assert.equal(
+    (await fixture.database.prepare("SELECT COUNT(*) AS count FROM session").first()).count,
+    0,
+  );
+});
+
 test("twenty synthetic verified users complete sign-in, restore, and sign-out", async (t) => {
   const fixture = await createFixture();
   t.after(() => fixture.miniflare.dispose());

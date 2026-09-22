@@ -256,6 +256,17 @@ async function deleteUserSessions(database: D1Database, userId: string): Promise
   await database.prepare("DELETE FROM session WHERE user_id = ?").bind(userId).run();
 }
 
+async function deleteSession(
+  database: D1Database,
+  sessionId: string,
+  userId: string,
+): Promise<void> {
+  await database
+    .prepare("DELETE FROM session WHERE id = ? AND user_id = ?")
+    .bind(sessionId, userId)
+    .run();
+}
+
 async function clearSessionCookie(
   auth: ReturnType<typeof createAuthRuntime>,
   source: Request,
@@ -503,9 +514,7 @@ export function createApp(options: AuthRuntimeOptions = {}) {
       return context.json(errorBody("SIGN_IN_REJECTED", "ログインできませんでした。"), 503);
     }
     if (!(await hasActiveAccount(context.env.DB, signedIn.userId))) {
-      await context.env.DB.prepare("DELETE FROM session WHERE token = ? AND user_id = ?")
-        .bind(signedIn.token, signedIn.userId)
-        .run();
+      await deleteUserSessions(context.env.DB, signedIn.userId);
       return context.json(
         errorBody("ACCOUNT_UNAVAILABLE", "このアカウントではログインできません。"),
         403,
@@ -529,21 +538,21 @@ export function createApp(options: AuthRuntimeOptions = {}) {
         401,
       );
     }
-    if (!isWithinSessionDeadlines(authenticated.session)) {
-      await context.env.DB.prepare(
-        "DELETE FROM session WHERE id = ? AND user_id = ?",
-      )
-        .bind(authenticated.session.id, authenticated.session.userId)
-        .run();
-      return new Response(
-        JSON.stringify(errorBody("SESSION_EXPIRED", "Sessionの有効期限が切れました。")),
-        { status: 401, headers: await clearSessionCookie(auth, context.req.raw) },
-      );
-    }
     if (!(await hasActiveAccount(context.env.DB, authenticated.session.userId))) {
       await deleteUserSessions(context.env.DB, authenticated.session.userId);
       return new Response(
         JSON.stringify(errorBody("ACCOUNT_UNAVAILABLE", "このアカウントは利用できません。")),
+        { status: 401, headers: await clearSessionCookie(auth, context.req.raw) },
+      );
+    }
+    if (!isWithinSessionDeadlines(authenticated.session)) {
+      await deleteSession(
+        context.env.DB,
+        authenticated.session.id,
+        authenticated.session.userId,
+      );
+      return new Response(
+        JSON.stringify(errorBody("SESSION_EXPIRED", "Sessionの有効期限が切れました。")),
         { status: 401, headers: await clearSessionCookie(auth, context.req.raw) },
       );
     }
@@ -571,14 +580,19 @@ export function createApp(options: AuthRuntimeOptions = {}) {
     const authenticated = upstream.ok
       ? authenticatedUpstream(await upstream.json())
       : null;
-    if (
-      !authenticated ||
-      !isWithinSessionDeadlines(authenticated.session) ||
-      !(await hasActiveAccount(context.env.DB, authenticated.session.userId))
-    ) {
-      if (authenticated) {
-        await deleteUserSessions(context.env.DB, authenticated.session.userId);
-      }
+    if (!authenticated) {
+      return context.json(errorBody("AUTHENTICATED_SESSION_REQUIRED", "ログインが必要です。"), 401);
+    }
+    if (!(await hasActiveAccount(context.env.DB, authenticated.session.userId))) {
+      await deleteUserSessions(context.env.DB, authenticated.session.userId);
+      return context.json(errorBody("AUTHENTICATED_SESSION_REQUIRED", "ログインが必要です。"), 401);
+    }
+    if (!isWithinSessionDeadlines(authenticated.session)) {
+      await deleteSession(
+        context.env.DB,
+        authenticated.session.id,
+        authenticated.session.userId,
+      );
       return context.json(errorBody("AUTHENTICATED_SESSION_REQUIRED", "ログインが必要です。"), 401);
     }
     const now = Date.now();
@@ -633,14 +647,19 @@ export function createApp(options: AuthRuntimeOptions = {}) {
     const authenticated = upstreamSession.ok
       ? authenticatedUpstream(await upstreamSession.json())
       : null;
-    if (
-      !authenticated ||
-      !isWithinSessionDeadlines(authenticated.session) ||
-      !(await hasActiveAccount(context.env.DB, authenticated.session.userId))
-    ) {
-      if (authenticated) {
-        await deleteUserSessions(context.env.DB, authenticated.session.userId);
-      }
+    if (!authenticated) {
+      return context.json(errorBody("AUTHENTICATED_SESSION_REQUIRED", "ログインが必要です。"), 401);
+    }
+    if (!(await hasActiveAccount(context.env.DB, authenticated.session.userId))) {
+      await deleteUserSessions(context.env.DB, authenticated.session.userId);
+      return context.json(errorBody("AUTHENTICATED_SESSION_REQUIRED", "ログインが必要です。"), 401);
+    }
+    if (!isWithinSessionDeadlines(authenticated.session)) {
+      await deleteSession(
+        context.env.DB,
+        authenticated.session.id,
+        authenticated.session.userId,
+      );
       return context.json(errorBody("AUTHENTICATED_SESSION_REQUIRED", "ログインが必要です。"), 401);
     }
     const verified = await auth.handler(
@@ -693,11 +712,19 @@ export function createApp(options: AuthRuntimeOptions = {}) {
     const upstream = await auth.handler(getSessionRequest(context.req.raw));
     if (!upstream.ok) return false;
     const authenticated = authenticatedUpstream(await upstream.json());
-    if (!authenticated || !isWithinSessionDeadlines(authenticated.session)) {
+    if (!authenticated) {
       return false;
     }
     if (!(await hasActiveAccount(context.env.DB, authenticated.session.userId))) {
       await deleteUserSessions(context.env.DB, authenticated.session.userId);
+      return false;
+    }
+    if (!isWithinSessionDeadlines(authenticated.session)) {
+      await deleteSession(
+        context.env.DB,
+        authenticated.session.id,
+        authenticated.session.userId,
+      );
       return false;
     }
     return true;
