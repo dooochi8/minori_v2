@@ -1,0 +1,55 @@
+# Phase 0 証跡対応表
+
+基準日は2026-09-22 JST、対象commitは `7c46ba7b7c71732278bf9404816d17c9b3da2b28` です。Go/No-Goは**未判定**です。本資料は判定材料の索引であり、要件基準点 `docs/requirements/v0.6/` を変更しません。
+
+正本データは [`evidence-matrix.json`](evidence-matrix.json) です。`node scripts/verify-phase0-evidence.mjs` は、08の全対象Test ID、11のPhase 0対象要件、重複、参照切れ、基点外commit、状態・残Gateの欠落を検査します。commitの存在と基点祖先関係には完全なGit履歴が必要で、浅いcloneや基点未取得は成功扱いせず検査を停止します。`baselineMaxPrNumber` はPR参照の補助境界であり、commitが基点に含まれる根拠の代替にはしません。
+
+## 状態の意味
+
+- `確認済み`: 記載した範囲を記載環境で確認済み。要件全体の合格とは限りません。
+- `partial`: 一部の証跡はあるが、受入条件の一部または実環境が未検証です。
+- `未実施`: 試験・操作を実施していません。
+- `未取得`: 実施有無または結果を裏付ける証跡を取得できていません。
+
+ローカル、合成データ、mock、Simulatorの成功は、実メール、実Provider、remote Cloudflare、実iPhone/iPad、TestFlightの合格へ読み替えません。単体テスト件数は20回・95%等の観測条件を代替しません。
+
+## 対応状況
+
+| 要件 | Test | 状態 | 既存証跡の環境 | 未検証事項 |
+|---|---|---|---|---|
+| REQ-PLAT-01 | T-PLAT-01 | partial | ローカルbuild・Simulator | 実機・同一契約・TestFlight |
+| REQ-PLAT-02 | T-OFF-01 | partial | Node・fake-indexeddb・ローカルブラウザ | 実Session、添付、iOS消去・再送 |
+| REQ-AUTH-01 | T-AUTH-01 | partial | local workerd/D1・fake配送 | 実メールを含む20/20 |
+| REQ-AUTH-02 | T-AUTH-02 | partial | 静的検査・Vitest・Simulator | 実機20/20、JS保存0件 |
+| REQ-AUTH-03 | T-LINK-01 | 未実施 | なし | 招待復帰20回、認可迂回0件 |
+| REQ-AUTH-04 | T-AUTH-03 | partial | local workerd/D1・fake clock | 重要操作、実環境境界 |
+| REQ-ORG-01 | T-ORG-01 | 未実施 | なし | 招待制の園作成・未承認AI拒否 |
+| REQ-ORG-02 | T-TENANT-01 | partial | Node・local D1 | 公開経路、remote、同時切替 |
+| REQ-ORG-03 | T-ROLE-01 | partial | Node・local D1 | 本文resource・公開経路 |
+| REQ-ORG-04 | T-INVITE-01 | 未実施 | なし | 期限、再送、同時accept、別メール |
+| REQ-ORG-05 | T-MEMBER-01 | partial | local D1 | 再入園、処理中失効、派生成果物 |
+| REQ-FILE-01 | T-FILE-01 | 未実施 | なし | R2 95%、MIME、容量、他園、孤児 |
+| REQ-AI-01 | T-DIFY-01 | partial | Node・合成Provider | 公開v2経路のDify通信0 |
+| REQ-AI-02 | T-AI-01 | partial | Node・mock Adapter | 実Adapter、Schema、秘密値ログ |
+| REQ-AI-04 | T-RETRY-01 | partial | Node・mock Provider | 実Provider失敗分類・実費 |
+| REQ-COST-01 | T-COST-01 | partial | Node・local D1・合成Usage | Run接続、Provider請求・実費照合 |
+| REQ-COST-03 | T-COST-02 | partial | Node・local D1 | remote並行、月跨ぎ、再通知 |
+| REQ-API-01 | T-IDEM-01 | partial | Node・合成Run | 公開POST・永続Run/Usage原子接続 |
+| REQ-API-02 | T-STREAM-01 | partial | Node・fixture SSE | 実永続/iOS切断で95% |
+| REQ-API-03 | T-DISPATCH-01 | partial | Node・合成Run | 202、Outbox、Queue、クラッシュ復旧 |
+| REQ-DATA-01 | T-DB-01 | partial | local D1 | remote D1・backup/restore |
+| REQ-PRIV-01 | T-CONSENT-01 | 未実施 | なし | 同意、撤回、期限、越境拒否 |
+| REQ-SAFE-01 | T-SAFE-02 | partial | Node・local workerd | 危険入力、HTML、SSRF、PII、添付 |
+| REQ-OPS-02 | T-LOG-01 | partial | local workerd・否定試験 | 本番相当ログ横断監査 |
+| REQ-RELEASE-01 | T-RELEASE-01 | partial | ローカルbuild・Simulator | 固定仮URL、実機、TestFlight |
+| REQ-GOV-01 | T-DOC-01 | partial | Git・要件基準点 | 判定者承認と全外部証跡 |
+
+## 未取得・未実施のGate
+
+- 実費、実Provider呼出数、既知重大欠陥件数は**未取得**です。0円・0回・0件とは推測しません。
+- 実メールの送信・到達は[HIRANO-387](https://linear.app/dooochi/issue/HIRANO-387)、Cloudflare固定仮URL・remote D1/R2は[HIRANO-383](https://linear.app/dooochi/issue/HIRANO-383)の既存手順・担当範囲で追跡します。
+- 実iPhone/iPad、署名、Associated Domains、TestFlightは[HIRANO-389](https://linear.app/dooochi/issue/HIRANO-389)の既存手順・担当範囲で追跡します。本資料から新しい設定操作は要求しません。
+- 実Providerは費用上限確定後に[HIRANO-375](https://linear.app/dooochi/issue/HIRANO-375)で追跡します。
+- Go/No-Goと重大欠陥0件の最終確認は[HIRANO-379](https://linear.app/dooochi/issue/HIRANO-379)で行います。
+
+本基点以後の並列PRは、mergeされて対象commitを更新し、同じ検査を再実行するまで本表の確認済み証跡へ含めません。
