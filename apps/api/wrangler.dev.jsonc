@@ -31,7 +31,8 @@
       "preview_urls": false,
       "vars": {
         "APP_ENV": "development",
-        "AUTH_EMAIL_DELIVERY": "unavailable"
+        "AUTH_EMAIL_DELIVERY": "unavailable",
+        "AUTH_TRUSTED_ORIGIN": "http://localhost:5173"
       },
       "secrets": {
         "required": ["AUTH_SECRET"]

@@ -64,6 +64,7 @@ async function createFixture() {
     APP_ENV: "development",
     AUTH_EMAIL_DELIVERY: "unavailable",
     AUTH_SECRET: secret,
+    AUTH_TRUSTED_ORIGIN: "http://localhost:5173",
     DB: database,
     FILES: {},
   };
@@ -355,6 +356,39 @@ test("public validation, origin checks and unavailable resend fail safely", asyn
     fixture.bindings,
   );
   assert.equal(wrongOrigin.status, 403);
+
+  const proxiedBody = JSON.stringify({
+    name: "Proxy Teacher",
+    email: "proxy386@example.test",
+    password,
+  });
+  const proxyRequest = () =>
+    new Request("http://127.0.0.1:8787/api/auth/sign-up/email", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin: "http://localhost:5173",
+      },
+      body: proxiedBody,
+    });
+  const allowedDevelopmentProxy = await fixture.app.request(
+    proxyRequest(),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(allowedDevelopmentProxy.status, 202);
+
+  for (const bindings of [
+    { ...fixture.bindings, APP_ENV: "production" },
+    { ...fixture.bindings, AUTH_TRUSTED_ORIGIN: undefined },
+  ]) {
+    const blockedProxy = await fixture.app.request(
+      proxyRequest(),
+      undefined,
+      bindings,
+    );
+    assert.equal(blockedProxy.status, 403);
+  }
 
   const runtimeApp = createApp();
   const resend = await runtimeApp.request(

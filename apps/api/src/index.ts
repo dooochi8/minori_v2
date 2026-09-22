@@ -19,12 +19,19 @@ function errorBody(code: string, message: string): PublicApiError {
   return { code, message };
 }
 
-function hasSameOrigin(request: Request): boolean {
+function hasSameOrigin(
+  request: Request,
+  developmentOrigin?: string,
+): boolean {
   const origin = request.headers.get("origin");
   if (!origin) return false;
 
   try {
-    return new URL(origin).origin === new URL(request.url).origin;
+    const normalizedOrigin = new URL(origin).origin;
+    return (
+      normalizedOrigin === new URL(request.url).origin ||
+      normalizedOrigin === developmentOrigin
+    );
   } catch {
     return false;
   }
@@ -117,7 +124,11 @@ export function createApp(options: AuthRuntimeOptions = {}) {
   app.get("/api/health", (context) => context.json(createHealthResponse()));
 
   app.post("/api/auth/sign-up/email", async (context) => {
-    if (!hasSameOrigin(context.req.raw)) {
+    const developmentOrigin =
+      context.env.APP_ENV === "development"
+        ? context.env.AUTH_TRUSTED_ORIGIN
+        : undefined;
+    if (!hasSameOrigin(context.req.raw, developmentOrigin)) {
       return context.json(
         errorBody("UNTRUSTED_ORIGIN", "この送信元からは登録できません。"),
         403,
@@ -174,7 +185,11 @@ export function createApp(options: AuthRuntimeOptions = {}) {
   });
 
   app.post("/api/auth/send-verification-email", async (context) => {
-    if (!hasSameOrigin(context.req.raw)) {
+    const developmentOrigin =
+      context.env.APP_ENV === "development"
+        ? context.env.AUTH_TRUSTED_ORIGIN
+        : undefined;
+    if (!hasSameOrigin(context.req.raw, developmentOrigin)) {
       return context.json(
         errorBody("UNTRUSTED_ORIGIN", "この送信元からは再送できません。"),
         403,

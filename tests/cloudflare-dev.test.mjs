@@ -18,6 +18,7 @@ test("development config keeps Worker, D1 and R2 isolated", async () => {
   assert.equal(bucket.bucket_name, developmentContract.bucketName);
   assert.deepEqual(environment.secrets, { required: ["AUTH_SECRET"] });
   assert.equal(environment.vars.AUTH_SECRET, undefined);
+  assert.equal(environment.vars.AUTH_TRUSTED_ORIGIN, "http://localhost:5173");
 });
 
 test("normal API dev and Worker build use the isolated development config", async () => {

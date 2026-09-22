@@ -46,6 +46,11 @@ export function createAuthRuntime(
     }),
     secret: bindings.AUTH_SECRET,
     basePath: "/api/auth",
+    trustedOrigins:
+      bindings.APP_ENV === "development" &&
+      typeof bindings.AUTH_TRUSTED_ORIGIN === "string"
+        ? [bindings.AUTH_TRUSTED_ORIGIN]
+        : [],
     emailAndPassword: {
       enabled: true,
       autoSignIn: false,
