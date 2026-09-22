@@ -1,14 +1,12 @@
 :root {
-  color: #183028;
-  background: #f4f1e8;
+  color: #21352f;
+  background: #f2eee4;
   font-family:
     Inter, "Hiragino Kaku Gothic ProN", "Yu Gothic", system-ui, sans-serif;
   font-synthesis: none;
 }
 
-* {
-  box-sizing: border-box;
-}
+* { box-sizing: border-box; }
 
 html,
 body {
@@ -18,181 +16,244 @@ body {
 
 body {
   background:
-    radial-gradient(circle at 12% 8%, rgb(255 255 255 / 85%), transparent 34rem),
-    #f4f1e8;
+    radial-gradient(circle at 8% 6%, rgb(255 255 255 / 88%), transparent 31rem),
+    radial-gradient(circle at 90% 94%, rgb(192 212 158 / 45%), transparent 28rem),
+    #f2eee4;
 }
 
-.page-shell {
+button,
+input { font: inherit; }
+
+.registration-shell {
+  width: min(100%, 76rem);
   min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
+  margin: 0 auto;
   padding: clamp(1.5rem, 5vw, 4.5rem);
-  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(21rem, 0.92fr);
+  gap: clamp(2.5rem, 7vw, 7rem);
+  align-items: center;
 }
 
-.hero {
-  width: min(100%, 70rem);
-  margin: auto;
-  position: relative;
-}
+.registration-intro { position: relative; }
 
-.hero::after {
+.registration-intro::before {
   content: "";
   position: absolute;
   z-index: -1;
-  width: min(44vw, 29rem);
+  width: min(43vw, 28rem);
   aspect-ratio: 1;
-  right: -8%;
-  top: -12%;
-  border-radius: 52% 48% 64% 36%;
-  background: #d7e6b7;
-  transform: rotate(-12deg);
+  left: -22%;
+  top: -21%;
+  border-radius: 61% 39% 46% 54%;
+  background: #d9e3bd;
+  transform: rotate(15deg);
+}
+
+.brand {
+  display: inline-block;
+  margin-bottom: clamp(3rem, 10vh, 7rem);
+  color: #21352f;
+  font-family: Georgia, "Yu Mincho", serif;
+  font-size: 1.35rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-decoration: none;
 }
 
 .eyebrow,
-.status-kicker,
-footer {
-  font-size: 0.75rem;
-  font-weight: 750;
-  letter-spacing: 0.16em;
-}
-
-.eyebrow {
-  color: #5d7458;
-  margin-bottom: 1.2rem;
+.step-label {
+  margin: 0 0 0.9rem;
+  color: #748268;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.17em;
+  text-transform: uppercase;
 }
 
 h1 {
-  max-width: 12ch;
+  max-width: 13ch;
   margin: 0;
   font-family: "Hiragino Mincho ProN", "Yu Mincho", serif;
-  font-size: clamp(3.4rem, 9vw, 7.8rem);
+  font-size: clamp(2.9rem, 6.4vw, 5.8rem);
   font-weight: 500;
-  line-height: 1.03;
-  letter-spacing: -0.055em;
+  line-height: 1.11;
+  letter-spacing: -0.045em;
 }
 
 h1 span {
   display: block;
-  color: #a65335;
+  color: #a9583b;
 }
 
 .lede {
-  max-width: 38rem;
-  margin: 2rem 0 2.8rem;
-  font-size: clamp(1rem, 2vw, 1.2rem);
+  max-width: 35rem;
+  margin: 1.8rem 0;
+  color: #566861;
+  font-size: 1rem;
   line-height: 1.9;
-  color: #4d5e57;
 }
 
-.status-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1rem;
-  width: min(100%, 48rem);
-}
-
-.status-card {
+.security-note {
   display: flex;
   align-items: center;
-  min-height: 8.8rem;
-  padding: 1.35rem;
-  gap: 1rem;
-  border: 1px solid rgb(24 48 40 / 15%);
-  border-radius: 1.25rem;
-  background: rgb(255 255 255 / 66%);
-  backdrop-filter: blur(18px);
-  box-shadow: 0 1.2rem 3rem rgb(34 54 40 / 8%);
+  gap: 0.75rem;
+  max-width: 34rem;
+  color: #57675e;
+  font-size: 0.82rem;
 }
 
-.status-card h2,
-.status-card p {
-  margin: 0;
-}
-
-.status-card h2 {
-  margin: 0.3rem 0 0.15rem;
-  font-size: 1.15rem;
-}
-
-.status-card p:last-child {
-  color: #66746f;
-  font-size: 0.86rem;
-}
-
-.status-kicker {
-  color: #7b887f;
-  font-size: 0.62rem;
-}
-
-.status-icon,
-.status-dot {
+.security-note span {
   flex: 0 0 auto;
-  width: 2.8rem;
-  height: 2.8rem;
-  border-radius: 50%;
-}
-
-.status-icon {
+  width: 1.65rem;
+  height: 1.65rem;
   display: grid;
   place-items: center;
-  background: #183028;
-  color: #f4f1e8;
-  font-family: Georgia, serif;
-  font-size: 1.25rem;
+  border-radius: 50%;
+  color: #f7f5ee;
+  background: #46695c;
+  font-weight: 800;
 }
 
-.status-dot {
-  border: 0.78rem solid rgb(24 48 40 / 10%);
-  background: #89948e;
+.security-note p { margin: 0; line-height: 1.65; }
+
+.registration-panel {
+  padding: clamp(1.5rem, 4vw, 2.75rem);
+  border: 1px solid rgb(33 53 47 / 13%);
+  border-radius: 1.75rem;
+  background: rgb(255 255 255 / 77%);
+  box-shadow: 0 1.8rem 5rem rgb(49 66 52 / 12%);
+  backdrop-filter: blur(22px);
 }
 
-.status-dot--online {
-  background: #6f9b4f;
-  box-shadow: 0 0 0 0.35rem rgb(111 155 79 / 14%);
+.panel-heading h2 {
+  margin: 0;
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", serif;
+  font-size: clamp(1.7rem, 4vw, 2.3rem);
+  font-weight: 600;
 }
 
-.status-dot--offline {
-  background: #b46a50;
+.panel-heading > p:last-child {
+  margin: 0.65rem 0 1.8rem;
+  color: #6b7974;
+  font-size: 0.9rem;
 }
 
-footer {
+form { display: grid; gap: 0.65rem; }
+
+label {
+  margin-top: 0.45rem;
+  font-size: 0.84rem;
+  font-weight: 750;
+}
+
+.label-row {
   display: flex;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 1rem;
-  color: #647169;
-  margin-top: 3rem;
+  margin-top: 0.45rem;
 }
 
-@media (max-width: 640px) {
-  .page-shell {
-    padding: 1.25rem;
-  }
+.label-row label { margin: 0; }
 
-  .hero {
-    margin-top: 12vh;
-  }
+.label-row span {
+  color: #77837e;
+  font-size: 0.72rem;
+}
 
-  .hero::after {
-    width: 70vw;
-    right: -28%;
-  }
+input {
+  width: 100%;
+  min-height: 3.25rem;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid rgb(33 53 47 / 20%);
+  border-radius: 0.8rem;
+  outline: none;
+  color: #21352f;
+  background: rgb(255 255 255 / 72%);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
 
-  h1 {
-    font-size: clamp(3.3rem, 16vw, 5.1rem);
-  }
+input:focus {
+  border-color: #587a6d;
+  box-shadow: 0 0 0 0.22rem rgb(88 122 109 / 14%);
+}
 
-  .status-grid {
+input::placeholder { color: #98a19d; }
+
+button {
+  min-height: 3.45rem;
+  margin-top: 1rem;
+  border: 0;
+  border-radius: 0.9rem;
+  color: #fffdf6;
+  background: #244a3d;
+  font-weight: 750;
+  cursor: pointer;
+  box-shadow: 0 0.8rem 1.8rem rgb(36 74 61 / 18%);
+}
+
+button:hover:not(:disabled) { background: #1b3f34; }
+
+button:disabled,
+input:disabled {
+  cursor: wait;
+  opacity: 0.66;
+}
+
+.form-message {
+  margin: 0.65rem 0 0;
+  padding: 0.9rem 1rem;
+  border-radius: 0.8rem;
+  font-size: 0.82rem;
+  line-height: 1.6;
+}
+
+.form-message--error {
+  color: #7c342a;
+  background: #f7e5df;
+}
+
+.form-message--accepted {
+  color: #315447;
+  background: #e6efdc;
+}
+
+.form-message--accepted strong {
+  display: block;
+  margin-bottom: 0.2rem;
+}
+
+.form-message--accepted p { margin: 0; }
+
+.availability-note {
+  margin: 1.2rem 0 0;
+  padding-top: 1.1rem;
+  border-top: 1px solid rgb(33 53 47 / 12%);
+  color: #77837e;
+  font-size: 0.74rem;
+  line-height: 1.65;
+}
+
+@media (max-width: 800px) {
+  .registration-shell {
     grid-template-columns: 1fr;
+    gap: 2.5rem;
   }
 
-  footer {
-    align-items: flex-end;
-    font-size: 0.62rem;
-  }
+  .brand { margin-bottom: 4rem; }
 
-  footer span:last-child {
-    text-align: right;
+  .registration-intro::before {
+    width: 76vw;
+    left: -32%;
   }
+}
+
+@media (max-width: 480px) {
+  .registration-shell { padding: 1.1rem; }
+
+  .registration-intro { padding: 1rem 0.35rem 0; }
+
+  h1 { font-size: clamp(2.6rem, 13vw, 3.8rem); }
+
+  .registration-panel { border-radius: 1.35rem; }
 }

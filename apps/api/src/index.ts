@@ -1,8 +1,278 @@
-import { createHealthResponse } from "@minori/contracts";
-import { Hono } from "hono";
+import {
+  createHealthResponse,
+  type PublicApiError,
+  type RegistrationAcceptedResponse,
+  validateRegistrationInput,
+} from "@minori/contracts";
+import { Hono, type Context } from "hono";
 
-export const app = new Hono();
+import {
+  createAuthRuntime,
+  type AuthRuntimeOptions,
+} from "./auth.js";
 
-app.get("/api/health", (context) => context.json(createHealthResponse()));
+type AppEnvironment = { Bindings: CloudflareBindings };
+
+const MAX_AUTH_BODY_BYTES = 4_096;
+
+function errorBody(code: string, message: string): PublicApiError {
+  return { code, message };
+}
+
+function hasSameOrigin(request: Request): boolean {
+  const origin = request.headers.get("origin");
+  if (!origin) return false;
+
+  try {
+    return new URL(origin).origin === new URL(request.url).origin;
+  } catch {
+    return false;
+  }
+}
+
+async function readBoundedJson(request: Request): Promise<unknown> {
+  const declaredLength = Number(request.headers.get("content-length"));
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_AUTH_BODY_BYTES) {
+    throw new Error("AUTH_BODY_TOO_LARGE");
+  }
+
+  const text = await request.text();
+  if (new TextEncoder().encode(text).byteLength > MAX_AUTH_BODY_BYTES) {
+    throw new Error("AUTH_BODY_TOO_LARGE");
+  }
+
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    throw new Error("AUTH_BODY_INVALID");
+  }
+}
+
+function authRequestFrom(
+  source: Request,
+  path: string,
+  body: unknown,
+): Request {
+  const url = new URL(source.url);
+  url.pathname = path;
+  url.search = "";
+  const headers = new Headers(source.headers);
+  headers.set("content-type", "application/json");
+  headers.delete("content-length");
+
+  return new Request(url, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(body),
+  });
+}
+
+function unavailableAuthResponse(context: Context<AppEnvironment>) {
+  return context.json(
+    errorBody(
+      "AUTH_ROUTE_NOT_AVAILABLE",
+      "この認証機能は現在利用できません。",
+    ),
+    404,
+  );
+}
+
+export function createApp(options: AuthRuntimeOptions = {}) {
+  const app = new Hono<AppEnvironment>();
+
+  app.onError((error, context) => {
+    const code =
+      error instanceof Error && error.message === "AUTH_RUNTIME_UNAVAILABLE"
+        ? "AUTH_RUNTIME_UNAVAILABLE"
+        : "INTERNAL_ERROR";
+    return context.json(
+      errorBody(code, "認証サービスを現在利用できません。"),
+      503,
+    );
+  });
+
+  app.get("/api/health", (context) => context.json(createHealthResponse()));
+
+  app.post("/api/auth/sign-up/email", async (context) => {
+    if (!hasSameOrigin(context.req.raw)) {
+      return context.json(
+        errorBody("UNTRUSTED_ORIGIN", "この送信元からは登録できません。"),
+        403,
+      );
+    }
+
+    let input: unknown;
+    try {
+      input = await readBoundedJson(context.req.raw);
+    } catch {
+      return context.json(
+        errorBody("INVALID_REQUEST", "入力内容を確認してください。"),
+        400,
+      );
+    }
+
+    const validation = validateRegistrationInput(input);
+    if (!validation.ok) {
+      return context.json(
+        errorBody("INVALID_REGISTRATION", validation.message),
+        400,
+      );
+    }
+
+    const auth = createAuthRuntime(context.env, options);
+    const upstream = await auth.handler(
+      authRequestFrom(
+        context.req.raw,
+        "/api/auth/sign-up/email",
+        validation.value,
+      ),
+    );
+
+    if (!upstream.ok) {
+      return context.json(
+        errorBody(
+          "REGISTRATION_REJECTED",
+          "登録を受け付けられませんでした。時間をおいて再度お試しください。",
+        ),
+        upstream.status >= 500 ? 503 : 400,
+      );
+    }
+
+    const deliveryAvailable = options.sendVerificationEmail !== undefined;
+    const response: RegistrationAcceptedResponse = {
+      status: "verification_required",
+      emailDelivery: deliveryAvailable ? "test-only" : "unavailable",
+      resendAvailable: deliveryAvailable,
+      message: deliveryAvailable
+        ? "登録を受け付けました。テスト用の確認手段で確認してください。"
+        : "登録を受け付けました。確認メールの配送は現在準備中です。",
+    };
+    return context.json(response, 202);
+  });
+
+  app.post("/api/auth/send-verification-email", async (context) => {
+    if (!hasSameOrigin(context.req.raw)) {
+      return context.json(
+        errorBody("UNTRUSTED_ORIGIN", "この送信元からは再送できません。"),
+        403,
+      );
+    }
+    if (!options.sendVerificationEmail) {
+      return context.json(
+        errorBody(
+          "EMAIL_DELIVERY_UNAVAILABLE",
+          "確認メールの再送は現在利用できません。",
+        ),
+        503,
+      );
+    }
+
+    let input: unknown;
+    try {
+      input = await readBoundedJson(context.req.raw);
+    } catch {
+      return context.json(
+        errorBody("INVALID_REQUEST", "入力内容を確認してください。"),
+        400,
+      );
+    }
+    const email =
+      typeof input === "object" &&
+      input !== null &&
+      typeof (input as { email?: unknown }).email === "string"
+        ? (input as { email: string }).email.trim().toLowerCase()
+        : "";
+    const validation = validateRegistrationInput({
+      name: "verification",
+      email,
+      password: "validation-only",
+    });
+    if (!validation.ok) {
+      return context.json(
+        errorBody("INVALID_REQUEST", "入力内容を確認してください。"),
+        400,
+      );
+    }
+
+    const auth = createAuthRuntime(context.env, options);
+    const upstream = await auth.handler(
+      authRequestFrom(
+        context.req.raw,
+        "/api/auth/send-verification-email",
+        { email },
+      ),
+    );
+    if (!upstream.ok) {
+      return context.json(
+        errorBody("RESEND_REJECTED", "再送を受け付けられませんでした。"),
+        upstream.status >= 500 ? 503 : 400,
+      );
+    }
+    return context.json({ status: "accepted" as const });
+  });
+
+  app.post("/api/auth/sign-in/email", unavailableAuthResponse);
+  app.get("/api/auth/verify-email", unavailableAuthResponse);
+  app.get("/api/auth/get-session", unavailableAuthResponse);
+  app.post("/api/auth/sign-out", unavailableAuthResponse);
+
+  const requireVerifiedSession = async (
+    context: Context<AppEnvironment>,
+  ) => {
+    const auth = createAuthRuntime(context.env, options);
+    const session = await auth.api.getSession({
+      headers: context.req.raw.headers,
+    });
+    return session?.user.emailVerified === true ? { auth, session } : null;
+  };
+
+  app.all("/api/auth/organization/*", async (context) => {
+    const verified = await requireVerifiedSession(context);
+    if (!verified) {
+      return context.json(
+        errorBody(
+          "VERIFIED_SESSION_REQUIRED",
+          "メール確認済みのログインが必要です。",
+        ),
+        401,
+      );
+    }
+    return verified.auth.handler(context.req.raw);
+  });
+
+  app.get("/api/v1/features", async (context) => {
+    const verified = await requireVerifiedSession(context);
+    if (!verified) {
+      return context.json(
+        errorBody(
+          "VERIFIED_SESSION_REQUIRED",
+          "メール確認済みのログインが必要です。",
+        ),
+        401,
+      );
+    }
+    return context.json([
+      {
+        id: "unlimited",
+        name: "自由入力",
+        available: false,
+        ui_type: "chat",
+      },
+    ]);
+  });
+
+  app.all("/api/auth/*", unavailableAuthResponse);
+
+  return app;
+}
+
+export const app = createApp();
 
 export default app;
+
+export { createAuthRuntime } from "./auth.js";
+export type {
+  AuthRuntimeOptions,
+  VerificationEmailDelivery,
+  VerificationEmailSender,
+} from "./auth.js";

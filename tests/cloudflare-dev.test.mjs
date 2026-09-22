@@ -15,7 +15,8 @@ test("development config keeps Worker, D1 and R2 isolated", async () => {
   assert.equal(environment.name, developmentContract.workerName);
   assert.equal(database.database_name, developmentContract.databaseName);
   assert.equal(bucket.bucket_name, developmentContract.bucketName);
-  assert.equal(environment.secrets, undefined);
+  assert.deepEqual(environment.secrets, { required: ["AUTH_SECRET"] });
+  assert.equal(environment.vars.AUTH_SECRET, undefined);
 });
 
 test("API and AASA never fall through to the SPA shell", async () => {

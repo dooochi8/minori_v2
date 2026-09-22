@@ -26,3 +26,108 @@ export function isHealthResponse(value: unknown): value is HealthResponse {
     candidate.version === HEALTH_CONTRACT_VERSION
   );
 }
+
+export const REGISTRATION_LIMITS = {
+  nameMaxLength: 80,
+  emailMaxLength: 254,
+  passwordMinLength: 12,
+  passwordMaxLength: 128,
+} as const;
+
+export interface RegistrationInput {
+  name: string;
+  email: string;
+  password: string;
+}
+
+export type RegistrationField = keyof RegistrationInput;
+
+export type RegistrationValidationResult =
+  | { ok: true; value: RegistrationInput }
+  | {
+      ok: false;
+      field: RegistrationField | "request";
+      message: string;
+    };
+
+export interface RegistrationAcceptedResponse {
+  status: "verification_required";
+  emailDelivery: "unavailable" | "test-only";
+  resendAvailable: boolean;
+  message: string;
+}
+
+export interface PublicApiError {
+  code: string;
+  message: string;
+}
+
+const SIMPLE_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
+
+export function validateRegistrationInput(
+  input: unknown,
+): RegistrationValidationResult {
+  if (typeof input !== "object" || input === null) {
+    return { ok: false, field: "request", message: "入力内容を確認してください。" };
+  }
+
+  const candidate = input as Partial<Record<RegistrationField, unknown>>;
+  const name = typeof candidate.name === "string" ? candidate.name.trim() : "";
+  const email =
+    typeof candidate.email === "string"
+      ? candidate.email.trim().toLowerCase()
+      : "";
+  const password =
+    typeof candidate.password === "string" ? candidate.password : "";
+
+  if (name.length === 0 || name.length > REGISTRATION_LIMITS.nameMaxLength) {
+    return {
+      ok: false,
+      field: "name",
+      message: `お名前は1〜${REGISTRATION_LIMITS.nameMaxLength}文字で入力してください。`,
+    };
+  }
+  if (
+    email.length === 0 ||
+    email.length > REGISTRATION_LIMITS.emailMaxLength ||
+    !SIMPLE_EMAIL_PATTERN.test(email)
+  ) {
+    return {
+      ok: false,
+      field: "email",
+      message: "メールアドレスの形式を確認してください。",
+    };
+  }
+  if (
+    password.length < REGISTRATION_LIMITS.passwordMinLength ||
+    password.length > REGISTRATION_LIMITS.passwordMaxLength
+  ) {
+    return {
+      ok: false,
+      field: "password",
+      message: `パスワードは${REGISTRATION_LIMITS.passwordMinLength}〜${REGISTRATION_LIMITS.passwordMaxLength}文字で入力してください。`,
+    };
+  }
+
+  return { ok: true, value: { name, email, password } };
+}
+
+export function isRegistrationAcceptedResponse(
+  value: unknown,
+): value is RegistrationAcceptedResponse {
+  if (typeof value !== "object" || value === null) return false;
+  const candidate = value as Partial<RegistrationAcceptedResponse>;
+  return (
+    candidate.status === "verification_required" &&
+    (candidate.emailDelivery === "unavailable" ||
+      candidate.emailDelivery === "test-only") &&
+    typeof candidate.resendAvailable === "boolean" &&
+    typeof candidate.message === "string"
+  );
+}
+
+export function isPublicApiError(value: unknown): value is PublicApiError {
+  if (typeof value !== "object" || value === null) return false;
+  const candidate = value as Partial<PublicApiError>;
+  return typeof candidate.code === "string" && typeof candidate.message === "string";
+}

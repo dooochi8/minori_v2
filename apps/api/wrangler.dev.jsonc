@@ -21,13 +21,20 @@
     "head_sampling_rate": 1,
     "redact_query_string": true
   },
+  "secrets": {
+    "required": ["AUTH_SECRET"]
+  },
   "env": {
     "development": {
       "name": "minori-v2-dev",
       "workers_dev": true,
       "preview_urls": false,
       "vars": {
-        "APP_ENV": "development"
+        "APP_ENV": "development",
+        "AUTH_EMAIL_DELIVERY": "unavailable"
+      },
+      "secrets": {
+        "required": ["AUTH_SECRET"]
       },
       "d1_databases": [
         {
