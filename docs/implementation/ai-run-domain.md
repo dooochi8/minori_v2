@@ -8,9 +8,9 @@
 
 ## この実装の範囲
 
-`apps/api/src/domain/ai/` に、外部SDKへ依存しないAI実行のドメイン契約を実装した。Provider通信、HTTP／SSE transport、DB、Queue／Outbox、認証、Usage台帳との接続は含まない。
+`apps/api/src/domain/ai/` に、外部SDKへ依存しないAI実行のドメイン契約を実装した。加えて `apps/api/src/transport/ai-runs/router.ts` に、永続済みRunの状態・確定結果取得とイベント再送だけを担う独立HTTP／SSE routerを実装した。Provider通信、DB、Queue／Outbox、認証実装、Usage台帳との接続は含まない。
 
-公開入口は `apps/api/src/domain/ai/index.ts`。既存API routeや `apps/api/src/index.ts` からはまだ公開していない。
+domainの公開入口は `apps/api/src/domain/ai/index.ts`。transportは後続のAPI統合から明示的にmountするfactoryであり、既存API routeや `apps/api/src/index.ts` からはまだ公開していない。production用のfake repositoryも含めない。
 
 ## RunとAttempt
 
@@ -61,6 +61,24 @@ Provider成功後も、結果保存コールバックが `committed: true` と�
 
 `createRunLogRecord` はallowlist方式でRun／Attemptの識別子、状態、Provider／model ID、結果種別だけを投影する。入力本文、生成本文、Provider request ID、認証Token、例外メッセージを受け取らず、ログへ含めない。
 
+## Run HTTP／SSE transport
+
+`createAiRunRouter` は次のserver-side境界を注入する。
+
+- `AiRunRepository.getRun(runId)`: 永続層からRun、イベント、確定結果を取得する。
+- `authorizeRunAccess({ request, run })`: server-side Sessionと現在所属を使い、その時点でRunを取得できるかを厳密なbooleanで返す。
+
+クライアントがquery等で申告した園ID・利用者IDは認可根拠にしない。状態GETとSSE開始時にrepository由来のRunで認可し、SSEは各イベント送出直前にもRunを再取得して再認可する。退園・所属変更・Session失効・認可境界の例外はfail-closedで以後のイベントを送らない。認可snapshotをstream寿命中ずっとcacheしない。
+
+routerへmountした相対pathは次のとおり。
+
+- `GET /:runId`: Run状態、精算状態、参照IDと一致する確定結果だけを返す。
+- `GET /:runId/events`: `text/event-stream` でRunイベントを再送する。
+
+SSEのcursorは `?cursor=` または標準の `Last-Event-ID` を使う。両方がある場合は同値を要求し、欠落時は0として先頭から返す。負数、小数、先頭ゼロ、非数、安全整数外、query/headerの競合は400、既知最大sequenceより未来は409とする。終端cursorと同値なら空streamを正常終了する。完全に同じ重複イベントは1件へ畳み、同一sequenceで内容が矛盾するrepositoryデータは500で拒否する。
+
+streamは1回のpullにつき1イベントだけ進め、読み手のbackpressureに従う。client abortやreader cancelは通信資源の解放だけを行い、Run取消・新Run作成・Provider再実行・精算を発火しない。1イベントは4 KiB、1接続の再送は1,000件、確定結果JSONは64 KiBを上限とする。古すぎるcursorで1,000件を超える再送は409とし、`latestCursor`を返す。SSE payloadはRun ID、sequence、イベント種別、状態のallowlistだけで、入力本文・生成本文・Token・Provider情報・例外詳細を含めない。確定本文は認可済み状態GETだけから取得する。
+
 ## 単体検証
 
 `tests/ai-run-domain.test.mjs` は決定的なFake Providerで次を検証する。
@@ -82,4 +100,14 @@ Provider成功後も、結果保存コールバックが `committed: true` と�
 - cursor観測が実行や取消を作らないこと
 - ログ投影に本文、Token、Provider request ID、例外詳細を含めないこと
 
-この単体検証は対象ドメイン契約の証拠であり、実ProviderのCapability・保持条件・料金、SSE復旧率95%、202後のdispatch耐久性、DBの同時操作安全性、Usage精算、Dify通信0件を実環境で合格とするものではない。これらは後続統合とPhase 0試験に残す。
+`tests/ai-run-transport.test.mjs` は実通信・実Providerを使わない決定的なfixture repositoryで次を検証する。
+
+- domain実行を一度だけ行ったRunの切断、cursor再接続、確定結果GETでProvider再実行・新Runが0件であること
+- 別園、別人、退園後、truthy文字列、認可例外、repositoryのRun取り違えをfail-closedで拒否すること
+- stream中の所属失効を次イベント送出前に反映すること
+- cursor欠落、`Last-Event-ID`、不正値、競合、未来値、終端値を定義どおり扱うこと
+- 完全重複eventの一意化と矛盾重複の拒否
+- client abortがRun取消を作らず、未読イベントを先送りしないこと
+- SSE本文非搭載、結果payload上限、再送件数上限
+
+この単体検証は対象domainと独立transport契約の証拠であり、実ProviderのCapability・保持条件・料金、公開APIへのmount、実Session・現在所属・永続repositoryとの接続、SSE復旧率95%の実環境計測、202後のdispatch耐久性、DBの同時操作安全性、Usage精算、Dify通信0件を合格とするものではない。これらは後続統合とPhase 0試験に残す。
