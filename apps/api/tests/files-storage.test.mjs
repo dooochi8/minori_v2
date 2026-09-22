@@ -316,7 +316,6 @@ test("unknown database roles fail closed for initialization and every ready-file
   for (const operation of [
     () => service.get({ ...actor(), fileId: initialized.fileId }),
     () => service.complete({ ...actor(), fileId: initialized.fileId }),
-    () => service.delete({ ...actor(), fileId: initialized.fileId }),
   ]) {
     await assert.rejects(operation(), rejectsWith("access_denied"));
   }
@@ -538,8 +537,8 @@ test("unsupported, unsafe, empty, and expired uploads are denied", async (t) => 
   );
 });
 
-test("pending, rejected, and deleted files are never returned", async (t) => {
-  const { bucket, service } = await createFixture(t);
+test("pending, rejected, and logical-deleted files are never returned", async (t) => {
+  const { bucket, database, service } = await createFixture(t);
   const pending = await service.initialize(initializeRequest());
   await assert.rejects(
     service.get({ ...actor(), fileId: pending.fileId }),
@@ -560,16 +559,21 @@ test("pending, rejected, and deleted files are never returned", async (t) => {
 
   const { initialized } = await initializeAndPut(service, bucket);
   await service.complete({ ...actor(), fileId: initialized.fileId });
-  assert.deepEqual(await service.delete({ ...actor(), fileId: initialized.fileId }), {
-    replayed: false,
-  });
-  assert.deepEqual(await service.delete({ ...actor(), fileId: initialized.fileId }), {
-    replayed: true,
-  });
+  await database
+    .prepare(
+      `UPDATE private_files
+       SET status = 'deleted', deleted_at_ms = ?, revision = revision + 1,
+           updated_at_ms = ?
+       WHERE id = ? AND status = 'ready'`,
+    )
+    .bind(NOW, NOW, initialized.fileId)
+    .run();
   await assert.rejects(
     service.get({ ...actor(), fileId: initialized.fileId }),
     rejectsWith("file_not_ready"),
   );
+  assert.notEqual(await bucket.head(initialized.objectKey), null);
+  assert.equal("delete" in service, false);
 });
 
 test("concurrent completion is idempotent and object replacement after verification is rejected", async (t) => {
@@ -744,7 +748,15 @@ test("download rechecks authorization and file state after the bounded R2 read",
           .prepare("UPDATE membership_states SET status = 'suspended' WHERE member_id = 'membership-owner-a'")
           .run();
       } else {
-        await service.delete({ ...actor(), fileId: initialized.fileId });
+        await database
+          .prepare(
+            `UPDATE private_files
+             SET status = 'deleted', deleted_at_ms = ?, revision = revision + 1,
+                 updated_at_ms = ?
+             WHERE id = ? AND status = 'ready'`,
+          )
+          .bind(NOW, NOW, initialized.fileId)
+          .run();
       }
       releaseRead();
       await assert.rejects(
@@ -806,41 +818,6 @@ test("R2 and D1 failures fail closed without promoting pending metadata", async 
     service.get({ ...actor(), fileId: initialized.fileId }),
     rejectsWith("file_not_ready"),
   );
-});
-
-test("delete marks metadata inaccessible before best-effort R2 cleanup", async (t) => {
-  const { bucket, database, service } = await createFixture(t);
-  const { initialized } = await initializeAndPut(service, bucket);
-  await service.complete({ ...actor(), fileId: initialized.fileId });
-  const failingDelete = createFileStorageService({
-    database,
-    bucket: new Proxy(bucket, {
-      get(target, property, receiver) {
-        if (property === "delete") return async () => { throw new Error("synthetic"); };
-        const value = Reflect.get(target, property, receiver);
-        return typeof value === "function" ? value.bind(target) : value;
-      },
-    }),
-  });
-  await assert.rejects(
-    failingDelete.delete({ ...actor(), fileId: initialized.fileId }),
-    rejectsWith("storage_unavailable"),
-  );
-  assert.deepEqual(
-    await database
-      .prepare("SELECT status FROM private_files WHERE id = ?")
-      .bind(initialized.fileId)
-      .first(),
-    { status: "deleted" },
-  );
-  await assert.rejects(
-    service.get({ ...actor(), fileId: initialized.fileId }),
-    rejectsWith("file_not_ready"),
-  );
-  assert.deepEqual(await service.delete({ ...actor(), fileId: initialized.fileId }), {
-    replayed: true,
-  });
-  assert.equal(await bucket.head(initialized.objectKey), null);
 });
 
 test("the presigned upload port remains explicitly unconnected and cannot accept an arbitrary URL", async () => {

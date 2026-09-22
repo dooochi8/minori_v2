@@ -137,7 +137,6 @@ export interface FileStorageService {
   initialize(request: InitializeFileRequest): Promise<InitializedFile>;
   complete(request: FileOperationRequest): Promise<{ readonly replayed: boolean }>;
   get(request: FileOperationRequest): Promise<RetrievedFile>;
-  delete(request: FileOperationRequest): Promise<{ readonly replayed: boolean }>;
 }
 
 interface AuthRow {
@@ -820,38 +819,5 @@ export function createFileStorageService(dependencies: {
       };
     },
 
-    async delete(request: FileOperationRequest): Promise<{ readonly replayed: boolean }> {
-      const row = await loadAuthorizedFile(database, request);
-      if (row.status === "deleted") {
-        try {
-          await bucket.delete(row.object_key);
-        } catch {
-          throw new FileStorageError("storage_unavailable");
-        }
-        return { replayed: true };
-      }
-      if (row.status !== "ready") throw new FileStorageError("file_not_ready");
-      try {
-        const result = await database
-          .prepare(
-            `UPDATE private_files
-             SET status = 'deleted', deleted_at_ms = ?, revision = revision + 1,
-                 updated_at_ms = ?
-             WHERE id = ? AND status = 'ready' AND revision = ?`,
-          )
-          .bind(request.nowEpochMs, request.nowEpochMs, row.id, row.revision)
-          .run();
-        if (result.meta.changes !== 1) throw new FileStorageError("operation_conflict");
-      } catch (error) {
-        if (error instanceof FileStorageError) throw error;
-        throw new FileStorageError("storage_unavailable");
-      }
-      try {
-        await bucket.delete(row.object_key);
-      } catch {
-        throw new FileStorageError("storage_unavailable");
-      }
-      return { replayed: false };
-    },
   });
 }
