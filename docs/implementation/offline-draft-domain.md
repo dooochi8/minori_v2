@@ -89,7 +89,7 @@ Client接続時の順序は次を必須とする。
 
 復元時に期限切れ行を見つけた場合は対象feature・scopeの行だけを削除して返却しない。破損行は文字列の`draftId`を信頼せず、cursor相当のIndexedDB primary keyで同じ対象範囲の行だけをtransaction内で削除し、`corrupt_row`を返して呼出側へ黙らせない。別user・別園・別featureの行は消去しない。
 
-DB open完了前にstoreが`close()`された場合も、pending callerを残さず`storage_unavailable`でrejectする。遅れて成功したDB connectionは即座にcloseする。
+DB open完了前にstoreが`close()`された場合も、後からsuccess／blocked／errorのどのeventが届いてもpending callerを残さず`storage_unavailable`でrejectする。遅れて成功したDB connectionは即座にcloseする。
 
 フォームの配列値は、通常のdenseな`string[]`だけを受け入れる。sparse配列、独自iterator、独自property、accessor要素は、永続化前と復元時の両方で`invalid_form_value`として拒否する。
 

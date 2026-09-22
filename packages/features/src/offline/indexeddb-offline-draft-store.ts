@@ -140,6 +140,13 @@ function mapStorageError(error: unknown): Error {
   );
 }
 
+function storeClosedWhileOpeningError(): OfflineDraftStoreError {
+  return new OfflineDraftStoreError(
+    "storage_unavailable",
+    "offline draft store was closed while opening",
+  );
+}
+
 function requireTimestamp(value: unknown, fieldName: string): number {
   if (
     typeof value !== "number" ||
@@ -245,6 +252,10 @@ export function createIndexedDbOfflineDraftStore(
       request.onblocked = () => {
         if (settled) return;
         settled = true;
+        if (closed) {
+          reject(storeClosedWhileOpeningError());
+          return;
+        }
         reject(
           new OfflineDraftStoreError(
             "upgrade_blocked",
@@ -255,6 +266,10 @@ export function createIndexedDbOfflineDraftStore(
       request.onerror = () => {
         if (settled) return;
         settled = true;
+        if (closed) {
+          reject(storeClosedWhileOpeningError());
+          return;
+        }
         reject(mapStorageError(request.error));
       };
       request.onsuccess = () => {
@@ -266,12 +281,7 @@ export function createIndexedDbOfflineDraftStore(
         if (closed) {
           settled = true;
           database.close();
-          reject(
-            new OfflineDraftStoreError(
-              "storage_unavailable",
-              "offline draft store was closed while opening",
-            ),
-          );
+          reject(storeClosedWhileOpeningError());
           return;
         }
         settled = true;

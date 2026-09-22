@@ -510,6 +510,45 @@ test("uses IndexedDB primary keys to remove numeric-key corrupt rows only in sco
   reopened.close();
 });
 
+test("close wins over a delayed blocked event while opening", async () => {
+  const blockedFactory = new IDBFactory();
+  const oldDatabase = await openDatabase(blockedFactory, "close-blocked", 1);
+  const upgradingFactory = {
+    open: (name, version) => blockedFactory.open(name, version + 1),
+  };
+  const blockedStore = createIndexedDbOfflineDraftStore({
+    indexedDB: upgradingFactory,
+    databaseName: "close-blocked",
+  });
+  const blockedPending = blockedStore.captureWriteGuard("user-1");
+  blockedStore.close();
+  try {
+    await assert.rejects(blockedPending, assertStoreCode("storage_unavailable"));
+  } finally {
+    oldDatabase.close();
+  }
+});
+
+test("close wins over a delayed error event while opening", async () => {
+  let delayedRequest;
+  const delayedErrorFactory = {
+    open: () => {
+      delayedRequest = {
+        error: new DOMException("delayed open failure", "UnknownError"),
+      };
+      queueMicrotask(() => delayedRequest.onerror?.());
+      return delayedRequest;
+    },
+  };
+  const errorStore = createIndexedDbOfflineDraftStore({
+    indexedDB: delayedErrorFactory,
+    databaseName: "close-error",
+  });
+  const errorPending = errorStore.captureWriteGuard("user-1");
+  errorStore.close();
+  await assert.rejects(errorPending, assertStoreCode("storage_unavailable"));
+});
+
 test("surfaces upgrade blocking and quota failures with stable codes", async () => {
   const blockedFactory = new IDBFactory();
   const oldDatabase = await openDatabase(blockedFactory, "blocked", 1);
@@ -526,6 +565,24 @@ test("surfaces upgrade blocking and quota failures with stable codes", async () 
   );
   oldDatabase.close();
   blockedStore.close();
+
+  let errorRequest;
+  const errorFactory = {
+    open: () => {
+      errorRequest = { error: new DOMException("open failed", "UnknownError") };
+      queueMicrotask(() => errorRequest.onerror?.());
+      return errorRequest;
+    },
+  };
+  const errorStore = createIndexedDbOfflineDraftStore({
+    indexedDB: errorFactory,
+    databaseName: "open-error",
+  });
+  await assert.rejects(
+    errorStore.captureWriteGuard("user-1"),
+    assertStoreCode("storage_failure"),
+  );
+  errorStore.close();
 
   const quotaFactory = new IDBFactory();
   const quotaStore = createIndexedDbOfflineDraftStore({
