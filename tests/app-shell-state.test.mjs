@@ -100,8 +100,20 @@ test("テーマ保存は許可値だけを受け入れる", () => {
   assert.equal(normalizeTheme("system"), "system");
   assert.equal(normalizeTheme("session-token"), "system");
   assert.equal(normalizeTheme(null), "system");
-  assert.equal(readThemePreference({ getItem: () => "dark" }), "dark");
-  assert.equal(readThemePreference({ getItem: () => { throw new Error("blocked"); } }), "system");
-  assert.equal(writeThemePreference({ setItem: () => {} }, "light"), true);
-  assert.equal(writeThemePreference({ setItem: () => { throw new Error("full"); } }, "light"), false);
+  assert.equal(readThemePreference(() => ({ getItem: () => "dark" })), "dark");
+  assert.equal(readThemePreference(() => ({ getItem: () => { throw new Error("blocked"); } })), "system");
+  assert.equal(writeThemePreference(() => ({ setItem: () => {} }), "light"), true);
+  assert.equal(writeThemePreference(() => ({ setItem: () => { throw new Error("full"); } }), "light"), false);
+});
+
+test("Storage getter自体が失敗してもテーマ読取と保存を画面へthrowしない", () => {
+  let getterCalls = 0;
+  const blockedStorage = () => {
+    getterCalls += 1;
+    throw new DOMException("blocked", "SecurityError");
+  };
+
+  assert.equal(readThemePreference(blockedStorage), "system");
+  assert.equal(writeThemePreference(blockedStorage, "dark"), false);
+  assert.equal(getterCalls, 2);
 });

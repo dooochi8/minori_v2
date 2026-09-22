@@ -62,12 +62,12 @@ export function useThemePreference() {
   const [theme, setThemeState] = useState<ThemePreference>(() =>
     typeof window === "undefined"
       ? "system"
-      : readThemePreference(window.localStorage),
+      : readThemePreference(() => window.localStorage),
   );
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    writeThemePreference(window.localStorage, theme);
+    writeThemePreference(() => window.localStorage, theme);
   }, [theme]);
 
   return { theme, setTheme: setThemeState };

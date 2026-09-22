@@ -27,8 +27,9 @@ Core 6のAI Appはすべて `coming_soon` で、遷移先を持たないdisabled
 - 768px: 2列カード、上部ヘッダー、下部ナビゲーション
 - 1280px: 3列カード、園状態・利用者を含むサイドバー
 - Safe Area: 上下左右の `env(safe-area-inset-*)` を主要シェルと固定ナビゲーションへ適用
-- テーマ: light / dark / system。`localStorage` には `minori:theme` の許可値だけを保存
+- テーマ: light / dark / system。`localStorage` には `minori:theme` の許可値だけを保存し、Storage getter・読取・保存が拒否された場合もsystem表示へ安全に戻す
 - アクセシビリティ: skip link、見出し構造、`aria-current`、状態のlive region、フォーカス表示、reduced-motion、タッチ端末から分離したhover
+- コントラスト: shell内のブランド、補助ラベル、主要CTAはlight / dark / system-darkですべて4.5:1以上
 
 ## 2026-09-22 JST ローカルブラウザ確認
 

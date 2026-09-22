@@ -117,9 +117,11 @@ export function normalizeTheme(value: unknown): ThemePreference {
 }
 
 type ThemeStorage = Pick<Storage, "getItem" | "setItem">;
+type ThemeStorageAccessor = () => ThemeStorage;
 
-export function readThemePreference(storage: ThemeStorage): ThemePreference {
+export function readThemePreference(getStorage: ThemeStorageAccessor): ThemePreference {
   try {
+    const storage = getStorage();
     return normalizeTheme(storage.getItem(THEME_STORAGE_KEY));
   } catch {
     return "system";
@@ -127,10 +129,11 @@ export function readThemePreference(storage: ThemeStorage): ThemePreference {
 }
 
 export function writeThemePreference(
-  storage: ThemeStorage,
+  getStorage: ThemeStorageAccessor,
   theme: ThemePreference,
 ): boolean {
   try {
+    const storage = getStorage();
     storage.setItem(THEME_STORAGE_KEY, theme);
     return true;
   } catch {

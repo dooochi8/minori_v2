@@ -25,8 +25,55 @@ test("準備中AI Appはdisabled buttonとして描画する", () => {
 });
 
 test("ブラウザ永続化はテーマ設定だけに限定する", () => {
-  assert.match(hooks, /writeThemePreference\(window\.localStorage, theme\)/u);
+  assert.match(hooks, /readThemePreference\(\(\) => window\.localStorage\)/u);
+  assert.match(hooks, /writeThemePreference\(\(\) => window\.localStorage, theme\)/u);
   assert.doesNotMatch(hooks, /localStorage\.setItem\([^,]+,\s*(?:state|session|user|garden)/u);
+});
+
+function relativeLuminance(hex) {
+  const channels = hex.match(/[0-9a-f]{2}/giu).map((value) => Number.parseInt(value, 16) / 255);
+  const linear = channels.map((value) =>
+    value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4,
+  );
+  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+}
+
+function contrastRatio(foreground, background) {
+  const first = relativeLuminance(foreground);
+  const second = relativeLuminance(background);
+  return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+}
+
+function cssColor(block, property) {
+  return block.match(new RegExp(`${property}:\\s*(#[0-9a-f]{6})`, "iu"))?.[1];
+}
+
+test("アプリシェルのlight/dark文字色は通常文字の4.5:1を満たす", () => {
+  const light = styles.match(/\.app-shell,\s*\.session-entry\s*\{(?<block>[^}]+)\}/u)?.groups?.block ?? "";
+  const dark = styles.match(/html\[data-theme="dark"\] \.app-shell,[^{]+\{(?<block>[^}]+)\}/u)?.groups?.block ?? "";
+  const systemDark = styles.match(/html\[data-theme="system"\] \.app-shell,[^{]+\{(?<block>[^}]+)\}/u)?.groups?.block ?? "";
+
+  for (const [foreground, background] of [
+    [cssColor(light, "--app-ink"), cssColor(light, "--app-surface")],
+    [cssColor(light, "--app-label"), cssColor(light, "--app-surface")],
+    [cssColor(light, "--app-label"), cssColor(light, "--app-bg")],
+    [cssColor(light, "--app-on-accent"), cssColor(light, "--app-accent-strong")],
+    [cssColor(dark, "--app-ink"), cssColor(dark, "--app-surface")],
+    [cssColor(dark, "--app-label"), cssColor(dark, "--app-surface")],
+    [cssColor(dark, "--app-label"), cssColor(dark, "--app-bg")],
+    [cssColor(dark, "--app-on-accent"), cssColor(dark, "--app-accent-strong")],
+    [cssColor(systemDark, "--app-ink"), cssColor(systemDark, "--app-surface")],
+    [cssColor(systemDark, "--app-label"), cssColor(systemDark, "--app-bg")],
+    [cssColor(systemDark, "--app-on-accent"), cssColor(systemDark, "--app-accent-strong")],
+  ]) {
+    assert.equal(typeof foreground, "string");
+    assert.equal(typeof background, "string");
+    assert.ok(contrastRatio(foreground, background) >= 4.5, `${foreground} on ${background}`);
+  }
+
+  assert.match(styles, /\.app-shell \.brand,\s*\.session-entry \.brand\s*\{[^}]*color:\s*var\(--app-ink\)/u);
+  assert.match(styles, /\.app-shell \.eyebrow,[^}]*\.session-entry \.step-label\s*\{[^}]*color:\s*var\(--app-label\)/u);
+  assert.match(styles, /\.session-entry \.primary-link\s*\{[^}]*color:\s*var\(--app-on-accent\)/u);
 });
 
 test("Safe Area、狭幅、reduced-motion、hover境界を持つ", () => {

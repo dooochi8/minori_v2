@@ -330,7 +330,9 @@ input:disabled {
   --app-surface: #fffdf7;
   --app-surface-soft: #ebe9dc;
   --app-ink: #18352d;
-  --app-muted: #66766f;
+  --app-muted: #5f7068;
+  --app-label: #5f7068;
+  --app-on-accent: #fffdf7;
   --app-line: rgb(24 53 45 / 12%);
   --app-accent: #2f6b56;
   --app-accent-strong: #1c4f3d;
@@ -347,6 +349,8 @@ html[data-theme="dark"] .session-entry {
   --app-surface-soft: #253b34;
   --app-ink: #edf4ed;
   --app-muted: #b0c0b8;
+  --app-label: #b0c0b8;
+  --app-on-accent: #14241f;
   --app-line: rgb(231 244 235 / 13%);
   --app-accent: #83c4a5;
   --app-accent-strong: #b0ddc5;
@@ -363,6 +367,8 @@ html[data-theme="dark"] .session-entry {
     --app-surface-soft: #253b34;
     --app-ink: #edf4ed;
     --app-muted: #b0c0b8;
+    --app-label: #b0c0b8;
+    --app-on-accent: #14241f;
     --app-line: rgb(231 244 235 / 13%);
     --app-accent: #83c4a5;
     --app-accent-strong: #b0ddc5;
@@ -385,6 +391,14 @@ html[data-theme="dark"] .session-entry {
 }
 
 .skip-link:focus-visible { transform: translateY(0); }
+
+.app-shell .brand,
+.session-entry .brand { color: var(--app-ink); }
+
+.app-shell .eyebrow,
+.app-shell .step-label,
+.session-entry .eyebrow,
+.session-entry .step-label { color: var(--app-label); }
 
 .app-shell {
   min-height: 100dvh;
@@ -525,7 +539,7 @@ html[data-theme="dark"] .session-entry {
 .session-entry__actions { margin-top: 1.5rem; display: flex; flex-wrap: wrap; gap: 0.7rem; }
 .session-entry .primary-link,
 .session-entry .secondary-link { min-height: 3rem; padding: 0.7rem 1rem; display: inline-flex; align-items: center; justify-content: center; border-radius: 0.85rem; font-weight: 750; text-decoration: none; }
-.session-entry .primary-link { color: white; background: var(--app-accent-strong); }
+.session-entry .primary-link { color: var(--app-on-accent); background: var(--app-accent-strong); }
 .session-entry .secondary-link { border: 1px solid var(--app-line); color: var(--app-ink); background: var(--app-surface-soft); }
 .session-entry .text-link { margin-top: 1rem; display: block; color: var(--app-accent-strong); font-size: 0.82rem; font-weight: 700; }
 .session-spinner { width: 2.2rem; height: 2.2rem; margin-bottom: 1.2rem; display: block; border: 0.2rem solid var(--app-line); border-top-color: var(--app-accent); border-radius: 50%; animation: session-spin 760ms linear infinite; }
