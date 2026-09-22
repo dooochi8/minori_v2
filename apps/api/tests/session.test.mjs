@@ -1,0 +1,403 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+
+import { Miniflare } from "miniflare";
+
+import { createApp } from "../dist/index.js";
+
+const origin = "http://minori.test";
+const secret = "test-only-auth-secret-with-at-least-32-characters";
+const password = "safe-test-password-388";
+
+async function createFixture() {
+  const miniflare = new Miniflare({
+    workers: [{
+      config: {
+        name: "session-test",
+        type: "worker",
+        compatibilityDate: "2026-09-22",
+        compatibilityFlags: ["nodejs_compat"],
+        manifest: {
+          mainModule: "index.js",
+          modulesRoot: process.cwd(),
+          modules: { "index.js": { type: "esm", contents: "export default { fetch() { return new Response('ok') } }" } },
+        },
+        env: { DB: { type: "d1", name: "session-test" } },
+      },
+    }],
+  });
+  const database = await miniflare.getD1Database("DB");
+  for (const name of [
+    "0003_better-auth-organization.sql",
+    "0004_email-verification-challenges.sql",
+    "0005_quick_wallflower.sql",
+  ]) {
+    const migration = await readFile(
+      new URL(`../../../packages/db/drizzle/${name}`, import.meta.url),
+      "utf8",
+    );
+    for (const statement of migration.split("--> statement-breakpoint")) {
+      if (statement.trim()) await database.prepare(statement).run();
+    }
+  }
+  const deliveries = [];
+  const app = createApp({
+    sendVerificationEmail: async (delivery) => deliveries.push(delivery),
+  });
+  const bindings = {
+    APP_ENV: "development",
+    AUTH_EMAIL_DELIVERY: "unavailable",
+    AUTH_SECRET: secret,
+    AUTH_TRUSTED_ORIGIN: "http://localhost:5173",
+    DB: database,
+    FILES: {},
+  };
+  return { app, bindings, database, deliveries, miniflare };
+}
+
+function request(path, { body, cookie, method = body ? "POST" : "GET", requestOrigin = origin } = {}) {
+  const headers = new Headers({ origin: requestOrigin });
+  if (body) headers.set("content-type", "application/json");
+  if (cookie) headers.set("cookie", cookie);
+  const init = {
+    method,
+    headers,
+  };
+  if (body) init.body = JSON.stringify(body);
+  return new Request(`${origin}${path}`, init);
+}
+
+async function createVerifiedUser(fixture, email) {
+  const registration = await fixture.app.request(
+    request("/api/auth/sign-up/email", {
+      body: { name: "Session Teacher", email, password },
+    }),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(registration.status, 202);
+  const token = new URL(fixture.deliveries.at(-1).verificationUrl).searchParams.get("token");
+  const verification = await fixture.app.request(
+    request("/api/auth/verify-email", { body: { token, returnTo: "/login" } }),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(verification.status, 200);
+}
+
+async function signIn(fixture, email) {
+  const response = await fixture.app.request(
+    request("/api/auth/sign-in/email", { body: { email, password } }),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(response.status, 200);
+  return response.headers.get("set-cookie")?.split(";")[0];
+}
+
+test("verified user signs in, restores the session, and signs out without exposing a token", async (t) => {
+  const fixture = await createFixture();
+  t.after(() => fixture.miniflare.dispose());
+  const email = "session388@example.test";
+  await createVerifiedUser(fixture, email);
+
+  const signIn = await fixture.app.request(
+    request("/api/auth/sign-in/email", { body: { email, password } }),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(signIn.status, 200);
+  const signInBody = await signIn.json();
+  assert.deepEqual(signInBody, {
+    status: "authenticated",
+    user: { name: "Session Teacher", email },
+  });
+  assert.doesNotMatch(JSON.stringify(signInBody), /token/iu);
+  const cookie = signIn.headers.get("set-cookie")?.split(";")[0];
+  assert.ok(cookie);
+  const setCookie = signIn.headers.get("set-cookie") ?? "";
+  assert.match(setCookie, /HttpOnly/iu);
+  assert.match(setCookie, /SameSite=Lax/iu);
+
+  const restored = await fixture.app.request(
+    request("/api/auth/get-session", { cookie }),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(restored.status, 200);
+  assert.deepEqual(await restored.json(), signInBody);
+  assert.equal(restored.headers.get("set-cookie"), null);
+
+  const signOut = await fixture.app.request(
+    request("/api/auth/sign-out", { body: {}, cookie }),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(signOut.status, 200);
+  assert.deepEqual(await signOut.json(), { status: "signed_out" });
+  assert.match(signOut.headers.get("set-cookie") ?? "", /Max-Age=0/iu);
+
+  const rejected = await fixture.app.request(
+    request("/api/auth/get-session", { cookie }),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(rejected.status, 401);
+});
+
+test("session mutations reject a mismatched origin without changing sessions", async (t) => {
+  const fixture = await createFixture();
+  t.after(() => fixture.miniflare.dispose());
+  const email = "origin388@example.test";
+  await createVerifiedUser(fixture, email);
+  const cookie = await signIn(fixture, email);
+  const before = await fixture.database.prepare("SELECT COUNT(*) AS count FROM session").first();
+
+  for (const [path, body] of [
+    ["/api/auth/sign-in/email", { email, password }],
+    ["/api/auth/sign-out", {}],
+    ["/api/auth/session/activity", {}],
+    ["/api/auth/revoke-all", { password }],
+  ]) {
+    const response = await fixture.app.request(
+      request(path, {
+        body,
+        cookie,
+        requestOrigin: "https://attacker.example",
+      }),
+      undefined,
+      fixture.bindings,
+    );
+    assert.equal(response.status, 403);
+    assert.equal((await response.json()).code, "UNTRUSTED_ORIGIN");
+  }
+  const after = await fixture.database.prepare("SELECT COUNT(*) AS count FROM session").first();
+  assert.equal(after.count, before.count);
+});
+
+test("session polling does not count as activity and idle and absolute boundaries fail closed", async (t) => {
+  const fixture = await createFixture();
+  t.after(() => fixture.miniflare.dispose());
+  const email = "boundaries388@example.test";
+  await createVerifiedUser(fixture, email);
+  const cookie = await signIn(fixture, email);
+  const initial = await fixture.database
+    .prepare("SELECT id, created_at, updated_at FROM session")
+    .first();
+
+  for (let index = 0; index < 3; index += 1) {
+    const poll = await fixture.app.request(
+      request("/api/auth/get-session", { cookie }),
+      undefined,
+      fixture.bindings,
+    );
+    assert.equal(poll.status, 200);
+  }
+  const afterPoll = await fixture.database
+    .prepare("SELECT updated_at FROM session WHERE id = ?")
+    .bind(initial.id)
+    .first();
+  assert.equal(afterPoll.updated_at, initial.updated_at);
+
+  const fourteenDaysMs = 14 * 24 * 60 * 60 * 1_000;
+  await fixture.database
+    .prepare("UPDATE session SET updated_at = ? WHERE id = ?")
+    .bind(Date.now() - fourteenDaysMs, initial.id)
+    .run();
+  const protectedAfterIdle = await fixture.app.request(
+    request("/api/v1/features", { cookie }),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(protectedAfterIdle.status, 401);
+  const idleExpired = await fixture.app.request(
+    request("/api/auth/get-session", { cookie }),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(idleExpired.status, 401);
+  assert.equal(
+    (await fixture.database.prepare("SELECT COUNT(*) AS count FROM session").first()).count,
+    0,
+  );
+
+  const secondCookie = await signIn(fixture, email);
+  const current = await fixture.database.prepare("SELECT id FROM session").first();
+  const thirtyDaysMs = 30 * 24 * 60 * 60 * 1_000;
+  await fixture.database
+    .prepare("UPDATE session SET created_at = ?, updated_at = ? WHERE id = ?")
+    .bind(Date.now() - thirtyDaysMs, Date.now(), current.id)
+    .run();
+  const absoluteExpired = await fixture.app.request(
+    request("/api/auth/get-session", { cookie: secondCookie }),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(absoluteExpired.status, 401);
+});
+
+test("explicit activity extends idle use but cannot recreate a revoked session", async (t) => {
+  const fixture = await createFixture();
+  t.after(() => fixture.miniflare.dispose());
+  const email = "activity388@example.test";
+  await createVerifiedUser(fixture, email);
+  const cookie = await signIn(fixture, email);
+  const session = await fixture.database
+    .prepare("SELECT id, updated_at FROM session")
+    .first();
+
+  const activity = await fixture.app.request(
+    request("/api/auth/session/activity", { body: {}, cookie }),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(activity.status, 200);
+  assert.equal((await activity.json()).status, "active");
+  const touched = await fixture.database
+    .prepare("SELECT updated_at FROM session WHERE id = ?")
+    .bind(session.id)
+    .first();
+  assert.ok(touched.updated_at >= session.updated_at);
+
+  await fixture.database.prepare("DELETE FROM session WHERE id = ?").bind(session.id).run();
+  const afterRevocation = await fixture.app.request(
+    request("/api/auth/session/activity", { body: {}, cookie }),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(afterRevocation.status, 401);
+  assert.equal(
+    (await fixture.database.prepare("SELECT COUNT(*) AS count FROM session").first()).count,
+    0,
+  );
+});
+
+test("revoke-all requires the current password and invalidates every session", async (t) => {
+  const fixture = await createFixture();
+  t.after(() => fixture.miniflare.dispose());
+  const email = "revoke388@example.test";
+  await createVerifiedUser(fixture, email);
+  const firstCookie = await signIn(fixture, email);
+  const secondCookie = await signIn(fixture, email);
+
+  const rejected = await fixture.app.request(
+    request("/api/auth/revoke-all", {
+      body: { password: "wrong-test-password-388" },
+      cookie: firstCookie,
+    }),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(rejected.status, 403);
+  assert.equal(
+    (await fixture.database.prepare("SELECT COUNT(*) AS count FROM session").first()).count,
+    2,
+  );
+
+  const revoked = await fixture.app.request(
+    request("/api/auth/revoke-all", { body: { password }, cookie: firstCookie }),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(revoked.status, 200);
+  assert.deepEqual(await revoked.json(), { status: "all_sessions_revoked" });
+  assert.match(revoked.headers.get("set-cookie") ?? "", /Max-Age=0/iu);
+  assert.equal(
+    (await fixture.database.prepare("SELECT COUNT(*) AS count FROM session").first()).count,
+    0,
+  );
+  for (const cookie of [firstCookie, secondCookie]) {
+    const restore = await fixture.app.request(
+      request("/api/auth/get-session", { cookie }),
+      undefined,
+      fixture.bindings,
+    );
+    assert.equal(restore.status, 401);
+  }
+});
+
+test("account lifecycle is required and inactive accounts cannot sign in, restore, touch, or revoke", async (t) => {
+  const fixture = await createFixture();
+  t.after(() => fixture.miniflare.dispose());
+  const email = "lifecycle388@example.test";
+  await createVerifiedUser(fixture, email);
+  const user = await fixture.database
+    .prepare("SELECT id FROM user WHERE email = ?")
+    .bind(email)
+    .first();
+  assert.equal(
+    (
+      await fixture.database
+        .prepare("SELECT status FROM user_account_states WHERE user_id = ?")
+        .bind(user.id)
+        .first()
+    ).status,
+    "active",
+  );
+  const firstCookie = await signIn(fixture, email);
+  const secondCookie = await signIn(fixture, email);
+
+  await fixture.database
+    .prepare("UPDATE user_account_states SET status = 'suspended', version = version + 1, updated_at_ms = ? WHERE user_id = ?")
+    .bind(Date.now(), user.id)
+    .run();
+  for (const [path, body, cookie] of [
+    ["/api/auth/get-session", undefined, firstCookie],
+    ["/api/auth/session/activity", {}, secondCookie],
+    ["/api/auth/revoke-all", { password }, secondCookie],
+  ]) {
+    const response = await fixture.app.request(
+      request(path, { body, cookie }),
+      undefined,
+      fixture.bindings,
+    );
+    assert.equal(response.status, 401);
+  }
+  assert.equal(
+    (await fixture.database.prepare("SELECT COUNT(*) AS count FROM session").first()).count,
+    0,
+  );
+
+  await fixture.database
+    .prepare("DELETE FROM user_account_states WHERE user_id = ?")
+    .bind(user.id)
+    .run();
+  const missingStateSignIn = await fixture.app.request(
+    request("/api/auth/sign-in/email", { body: { email, password } }),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(missingStateSignIn.status, 403);
+  assert.equal(missingStateSignIn.headers.get("set-cookie"), null);
+  assert.equal(
+    (await fixture.database.prepare("SELECT COUNT(*) AS count FROM session").first()).count,
+    0,
+  );
+});
+
+test("twenty synthetic verified users complete sign-in, restore, and sign-out", async (t) => {
+  const fixture = await createFixture();
+  t.after(() => fixture.miniflare.dispose());
+
+  for (let index = 1; index <= 20; index += 1) {
+    const email = `flow-${index}-388@example.test`;
+    await createVerifiedUser(fixture, email);
+    const cookie = await signIn(fixture, email);
+    assert.ok(cookie, `flow ${index} issued a cookie`);
+
+    const restored = await fixture.app.request(
+      request("/api/auth/get-session", { cookie }),
+      undefined,
+      fixture.bindings,
+    );
+    assert.equal(restored.status, 200, `flow ${index} restored`);
+
+    const signedOut = await fixture.app.request(
+      request("/api/auth/sign-out", { body: {}, cookie }),
+      undefined,
+      fixture.bindings,
+    );
+    assert.equal(signedOut.status, 200, `flow ${index} signed out`);
+  }
+});

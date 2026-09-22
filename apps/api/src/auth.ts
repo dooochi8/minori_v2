@@ -25,6 +25,9 @@ export interface AuthRuntimeOptions {
   sendVerificationEmail?: VerificationEmailSender;
 }
 
+export const SESSION_IDLE_SECONDS = 60 * 60 * 24 * 14;
+export const SESSION_ABSOLUTE_SECONDS = 60 * 60 * 24 * 30;
+
 export function assertAuthBindings(
   bindings: CloudflareBindings,
 ): asserts bindings is CloudflareBindings & {
@@ -65,6 +68,11 @@ export function createAuthRuntime(
       requireEmailVerification: true,
       minPasswordLength: 12,
       maxPasswordLength: 128,
+    },
+    session: {
+      expiresIn: SESSION_ABSOLUTE_SECONDS,
+      disableSessionRefresh: true,
+      freshAge: 0,
     },
     emailVerification: {
       expiresIn: EMAIL_VERIFICATION_TTL_SECONDS,

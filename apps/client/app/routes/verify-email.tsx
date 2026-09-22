@@ -77,9 +77,9 @@ export default function VerifyEmail() {
           <div className="verification-result" role="status">
             <span aria-hidden="true">✓</span>
             <h2>確認が完了しました</h2>
-            <p>メールアドレスを確認しました。ログイン画面の公開まではお待ちください。</p>
-            <a className="primary-link" href={state.continueTo}>
-              minoriへ戻る
+            <p>メールアドレスを確認しました。ログインしてminoriを始められます。</p>
+            <a className="primary-link" href={state.continueTo === "/" ? "/login" : state.continueTo}>
+              ログインへ進む
             </a>
           </div>
         ) : (
