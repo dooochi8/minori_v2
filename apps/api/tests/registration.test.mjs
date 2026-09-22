@@ -83,6 +83,38 @@ function postJson(path, body, headers = {}) {
   });
 }
 
+function postStream(path, stream, headers = {}) {
+  return new Request(`${origin}${path}`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      origin,
+      ...headers,
+    },
+    body: stream,
+    duplex: "half",
+  });
+}
+
+function oversizedStream({ close = false, chunkSize = 1_024 } = {}) {
+  let pulls = 0;
+  let cancelled = false;
+  const stream = new ReadableStream({
+    pull(controller) {
+      pulls += 1;
+      controller.enqueue(new Uint8Array(chunkSize).fill(0x20));
+      if (close && pulls >= 40) controller.close();
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+  return {
+    stream,
+    state: () => ({ pulls, cancelled }),
+  };
+}
+
 test("registration creates only an unverified user and keeps protected routes closed", async (t) => {
   const fixture = await createFixture();
   t.after(() => fixture.miniflare.dispose());
@@ -234,6 +266,35 @@ test("registration creates only an unverified user and keeps protected routes cl
   assert.ok(setCookie);
   const cookie = setCookie.split(";")[0];
 
+  const verifiedButClosedOrganization = await fixture.app.request(
+    postJson(
+      "/api/auth/organization/create",
+      { name: "Approval Required", slug: "approval-required" },
+      { cookie },
+    ),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(verifiedButClosedOrganization.status, 404);
+  assert.equal(
+    (await verifiedButClosedOrganization.json()).code,
+    "ORGANIZATION_ROUTE_NOT_AVAILABLE",
+  );
+
+  const pluginCreation = await auth.handler(
+    postJson(
+      "/api/auth/organization/create",
+      { name: "Plugin Closed", slug: "plugin-closed" },
+      { cookie },
+    ),
+  );
+  assert.ok(pluginCreation.status >= 400);
+  assert.equal(
+    (await fixture.database.prepare("SELECT COUNT(*) AS count FROM organization").first())
+      .count,
+    0,
+  );
+
   await fixture.database
     .prepare("UPDATE user SET email_verified = 0 WHERE id = ?")
     .bind(user.id)
@@ -308,4 +369,134 @@ test("public validation, origin checks and unavailable resend fail safely", asyn
     code: "EMAIL_DELIVERY_UNAVAILABLE",
     message: "確認メールの再送は現在利用できません。",
   });
+});
+
+test("registration body limit stops streaming input before buffering the full body", async (t) => {
+  const fixture = await createFixture();
+  t.after(() => fixture.miniflare.dispose());
+
+  for (const headers of [{}, { "content-length": "1" }]) {
+    const source = oversizedStream({ close: true });
+    const response = await fixture.app.request(
+      postStream("/api/auth/sign-up/email", source.stream, headers),
+      undefined,
+      fixture.bindings,
+    );
+    assert.equal(response.status, 400);
+    assert.equal(source.state().cancelled, true);
+    assert.ok(source.state().pulls < 40);
+  }
+
+  const oneLargeChunk = oversizedStream({ close: true, chunkSize: 4_097 });
+  const largeResponse = await fixture.app.request(
+    postStream("/api/auth/sign-up/email", oneLargeChunk.stream),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(largeResponse.status, 400);
+  assert.equal(oneLargeChunk.state().cancelled, true);
+  assert.ok(oneLargeChunk.state().pulls <= 2);
+
+  const neverEnding = oversizedStream({ chunkSize: 4_097 });
+  const neverEndingResponse = await fixture.app.request(
+    postStream("/api/auth/sign-up/email", neverEnding.stream),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(neverEndingResponse.status, 400);
+  assert.equal(neverEnding.state().cancelled, true);
+  assert.ok(neverEnding.state().pulls <= 2);
+
+  const prefix = JSON.stringify({
+    name: "Boundary",
+    email: "boundary@example.test",
+    password,
+    pad: "",
+  });
+  const exactBody = prefix.replace('""}', `"${"x".repeat(4_096 - prefix.length)}"}`);
+  assert.equal(new TextEncoder().encode(exactBody).byteLength, 4_096);
+  const boundaryResponse = await fixture.app.request(
+    postStream(
+      "/api/auth/sign-up/email",
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode(exactBody));
+          controller.close();
+        },
+      }),
+      { "content-length": "4096" },
+    ),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(boundaryResponse.status, 202);
+});
+
+test("Wrangler bundle runs registration inside workerd with local D1", async (t) => {
+  const bundle = await readFile(
+    new URL("../dist/test-worker/index.js", import.meta.url),
+    "utf8",
+  );
+  const textBinding = (value) => ({ type: "text", value });
+  const miniflare = new Miniflare({
+    workers: [
+      {
+        config: {
+          name: "registration-worker-test",
+          type: "worker",
+          compatibilityDate: "2026-09-21",
+          compatibilityFlags: ["nodejs_compat"],
+          manifest: {
+            mainModule: "index.js",
+            modulesRoot: process.cwd(),
+            modules: { "index.js": { type: "esm", contents: bundle } },
+          },
+          env: {
+            DB: { type: "d1", name: "registration-worker-test" },
+            APP_ENV: textBinding("test"),
+            AUTH_EMAIL_DELIVERY: textBinding("unavailable"),
+            AUTH_SECRET: textBinding(secret),
+          },
+        },
+      },
+    ],
+  });
+  t.after(() => miniflare.dispose());
+  const database = await miniflare.getD1Database("DB");
+  const migration = await readFile(
+    new URL("../../../packages/db/drizzle/0003_better-auth-organization.sql", import.meta.url),
+    "utf8",
+  );
+  for (const statement of migration.split("--> statement-breakpoint")) {
+    if (statement.trim().length > 0) await database.prepare(statement).run();
+  }
+
+  const response = await miniflare.dispatchFetch(
+    `${origin}/api/auth/sign-up/email`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json", origin },
+      body: JSON.stringify({
+      name: "Workerd Teacher",
+      email: "workerd386@example.test",
+      password,
+      }),
+    },
+  );
+  assert.equal(response.status, 202);
+  assert.deepEqual(await response.json(), {
+    status: "verification_required",
+    emailDelivery: "unavailable",
+    resendAvailable: false,
+    message: "登録を受け付けました。確認メールの配送は現在準備中です。",
+  });
+  const user = await database
+    .prepare("SELECT email_verified FROM user WHERE email = ?")
+    .bind("workerd386@example.test")
+    .first();
+  assert.equal(user.email_verified, 0);
+  assert.equal(
+    (await database.prepare("SELECT COUNT(*) AS count FROM session").first()).count,
+    0,
+  );
 });

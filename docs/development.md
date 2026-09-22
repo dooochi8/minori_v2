@@ -90,8 +90,12 @@ pnpm test:db
 Migrationの正本、禁止操作、復旧手順は [Database migration](./database.md) を参照する。
 
 WebとAPIを別々のterminalで起動すると、Webの `/api` はローカルWorkerへproxyされる。
+APIは`apps/api/wrangler.dev.jsonc`の`development`環境を`--local`で起動し、D1／R2の`remote: false`を維持する。初回は`.dev.vars.example`を`.dev.vars.development`へ複製して32文字以上のローカル専用`AUTH_SECRET`を設定し、同じ設定ファイルのlocal D1へmigrationを適用する。placeholderのCloudflare IDはlocal実行では外部接続に使わず、deploy preflightでは引き続き拒否する。
 
 ```bash
+cp -n apps/api/.dev.vars.example apps/api/.dev.vars.development
+pnpm --filter @minori/api exec wrangler d1 migrations apply minori-v2-dev \
+  --config wrangler.dev.jsonc --env development --local
 pnpm dev:api
 pnpm dev:web
 curl http://127.0.0.1:8787/api/health

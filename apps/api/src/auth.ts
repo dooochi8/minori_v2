@@ -71,7 +71,7 @@ export function createAuthRuntime(
     },
     plugins: [
       organization({
-        allowUserToCreateOrganization: (user) => user.emailVerified,
+        allowUserToCreateOrganization: async () => false,
         requireEmailVerificationOnInvitation: true,
       }),
     ],

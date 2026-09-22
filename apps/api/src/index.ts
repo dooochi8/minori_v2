@@ -36,10 +36,33 @@ async function readBoundedJson(request: Request): Promise<unknown> {
     throw new Error("AUTH_BODY_TOO_LARGE");
   }
 
-  const text = await request.text();
-  if (new TextEncoder().encode(text).byteLength > MAX_AUTH_BODY_BYTES) {
-    throw new Error("AUTH_BODY_TOO_LARGE");
+  if (!request.body) throw new Error("AUTH_BODY_INVALID");
+
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let receivedBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      receivedBytes += value.byteLength;
+      if (receivedBytes > MAX_AUTH_BODY_BYTES) {
+        void reader.cancel("AUTH_BODY_TOO_LARGE").catch(() => undefined);
+        throw new Error("AUTH_BODY_TOO_LARGE");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
   }
+
+  const bytes = new Uint8Array(receivedBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
 
   try {
     return JSON.parse(text) as unknown;
@@ -223,7 +246,7 @@ export function createApp(options: AuthRuntimeOptions = {}) {
     const session = await auth.api.getSession({
       headers: context.req.raw.headers,
     });
-    return session?.user.emailVerified === true ? { auth, session } : null;
+    return session?.user.emailVerified === true;
   };
 
   app.all("/api/auth/organization/*", async (context) => {
@@ -237,7 +260,13 @@ export function createApp(options: AuthRuntimeOptions = {}) {
         401,
       );
     }
-    return verified.auth.handler(context.req.raw);
+    return context.json(
+      errorBody(
+        "ORGANIZATION_ROUTE_NOT_AVAILABLE",
+        "園の作成・参加機能は現在利用できません。",
+      ),
+      404,
+    );
   });
 
   app.get("/api/v1/features", async (context) => {

@@ -6,8 +6,8 @@ HIRANO-386では、Better Auth `1.7.5`のメール＋パスワード登録をClo
 
 - `POST /api/auth/sign-up/email`だけを登録入口として公開する。共有契約で入力を検証し、Better Authへ渡した後の応答は確認待ち状態だけに縮約する。
 - `emailAndPassword.requireEmailVerification: true`と`autoSignIn: false`を併用する。登録時のユーザーは`email_verified = false`で、SessionとCookieを発行しない。
-- 通常業務APIとOrganization plugin経路は、Better Authが復元したSessionに加えて`user.emailVerified === true`を再検査する。
-- sign-in、verify-email、get-session、sign-outの公開完了はHIRANO-388へ分ける。このIssueではBetter Auth本体への統合試験で未確認sign-in拒否を確認する。
+- 通常業務APIとOrganization plugin経路は、Better Authが復元したSessionに加えて`user.emailVerified === true`を再検査する。Organization経路は確認済みでもHIRANO-374の招待・承認認可が入るまで公開せず、plugin側の園作成も常に拒否する。
+- verify-emailの公開完了はHIRANO-387、sign-in、get-session、sign-outはHIRANO-388へ分ける。このIssueではBetter Auth本体への統合試験で未確認sign-in拒否を確認する。
 - Google／Apple、OAuth Provider、iOS transportは対象外。
 
 ## メール配送
@@ -25,6 +25,10 @@ HIRANO-386では、Better Auth `1.7.5`のメール＋パスワード登録をClo
 ```sh
 wrangler secret put AUTH_SECRET
 ```
+
+通常のローカル起動とWorker dry-runは、どちらも`wrangler.dev.jsonc`の`development`環境を使う。D1／R2は`remote: false`のため、`pnpm dev:api`からremote resourceへ接続しない。ローカルD1へmigrationを適用後、別terminalの`pnpm dev:web`から`/api` proxy経由で登録を試せる。
+
+Node上でHonoとD1を組み合わせる試験に加えて、Wranglerが生成した実Worker bundleをworkerd上のMiniflareで起動し、登録202、未確認user、Session非作成まで検証する。
 
 ## 根拠
 
