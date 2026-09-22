@@ -3,9 +3,12 @@ import {
   type EmailVerificationResponse,
   type PublicApiError,
   type RegistrationAcceptedResponse,
+  type AuthenticatedSessionResponse,
+  type SignedOutResponse,
   type VerificationEmailAcceptedResponse,
   validateEmailVerificationInput,
   validateRegistrationInput,
+  validateSignInInput,
   validateVerificationEmailRequest,
 } from "@minori/contracts";
 import { Hono, type Context } from "hono";
@@ -13,6 +16,8 @@ import { Hono, type Context } from "hono";
 import {
   assertAuthBindings,
   createAuthRuntime,
+  SESSION_ABSOLUTE_SECONDS,
+  SESSION_IDLE_SECONDS,
   type AuthRuntimeOptions,
 } from "./auth.js";
 import {
@@ -114,6 +119,162 @@ function unavailableAuthResponse(context: Context<AppEnvironment>) {
     ),
     404,
   );
+}
+
+function copySetCookie(upstream: Response, headers = new Headers()): Headers {
+  const cookieHeaders = upstream.headers as Headers & {
+    getSetCookie?: () => string[];
+  };
+  const setCookies = cookieHeaders.getSetCookie?.() ?? [];
+  if (setCookies.length > 0) {
+    for (const setCookie of setCookies) headers.append("set-cookie", setCookie);
+  } else {
+    const setCookie = upstream.headers.get("set-cookie");
+    if (setCookie) headers.append("set-cookie", setCookie);
+  }
+  return headers;
+}
+
+interface AuthenticatedUpstream {
+  response: AuthenticatedSessionResponse;
+  session: {
+    id: string;
+    token: string;
+    userId: string;
+    createdAtMs: number;
+    updatedAtMs: number;
+  };
+}
+
+interface SignedInUpstream {
+  response: AuthenticatedSessionResponse;
+  userId: string;
+  token: string;
+}
+
+function signedInUpstream(value: unknown): SignedInUpstream | null {
+  if (typeof value !== "object" || value === null) return null;
+  const candidate = value as {
+    token?: unknown;
+    user?: {
+      id?: unknown;
+      emailVerified?: unknown;
+      name?: unknown;
+      email?: unknown;
+    };
+  };
+  if (
+    candidate.user?.emailVerified !== true ||
+    typeof candidate.user.id !== "string" ||
+    typeof candidate.user.name !== "string" ||
+    typeof candidate.user.email !== "string" ||
+    typeof candidate.token !== "string"
+  ) {
+    return null;
+  }
+  return {
+    response: {
+      status: "authenticated",
+      user: { name: candidate.user.name, email: candidate.user.email },
+    },
+    userId: candidate.user.id,
+    token: candidate.token,
+  };
+}
+
+function timestamp(value: unknown): number | null {
+  if (typeof value !== "string" && !(value instanceof Date)) return null;
+  const result = new Date(value).getTime();
+  return Number.isFinite(result) ? result : null;
+}
+
+function authenticatedUpstream(value: unknown): AuthenticatedUpstream | null {
+  if (typeof value !== "object" || value === null) return null;
+  const candidate = value as {
+    user?: { emailVerified?: unknown; name?: unknown; email?: unknown };
+    session?: {
+      id?: unknown;
+      token?: unknown;
+      userId?: unknown;
+      createdAt?: unknown;
+      updatedAt?: unknown;
+    };
+  };
+  const createdAtMs = timestamp(candidate.session?.createdAt);
+  const updatedAtMs = timestamp(candidate.session?.updatedAt);
+  if (
+    candidate.user?.emailVerified !== true ||
+    typeof candidate.user.name !== "string" ||
+    typeof candidate.user.email !== "string" ||
+    typeof candidate.session?.id !== "string" ||
+    typeof candidate.session.token !== "string" ||
+    typeof candidate.session.userId !== "string" ||
+    createdAtMs === null ||
+    updatedAtMs === null
+  ) {
+    return null;
+  }
+  return {
+    response: {
+      status: "authenticated",
+      user: { name: candidate.user.name, email: candidate.user.email },
+    },
+    session: {
+      id: candidate.session.id,
+      token: candidate.session.token,
+      userId: candidate.session.userId,
+      createdAtMs,
+      updatedAtMs,
+    },
+  };
+}
+
+function getSessionRequest(source: Request): Request {
+  const url = new URL(source.url);
+  url.pathname = "/api/auth/get-session";
+  url.search = "";
+  return new Request(url, { method: "GET", headers: source.headers });
+}
+
+function isWithinSessionDeadlines(session: AuthenticatedUpstream["session"]): boolean {
+  const now = Date.now();
+  return (
+    now < session.createdAtMs + SESSION_ABSOLUTE_SECONDS * 1_000 &&
+    now < session.updatedAtMs + SESSION_IDLE_SECONDS * 1_000
+  );
+}
+
+async function hasActiveAccount(database: D1Database, userId: string): Promise<boolean> {
+  const state = await database
+    .prepare("SELECT status FROM user_account_states WHERE user_id = ?")
+    .bind(userId)
+    .first<{ status: string }>();
+  return state?.status === "active";
+}
+
+async function deleteUserSessions(database: D1Database, userId: string): Promise<void> {
+  await database.prepare("DELETE FROM session WHERE user_id = ?").bind(userId).run();
+}
+
+async function deleteSession(
+  database: D1Database,
+  sessionId: string,
+  userId: string,
+): Promise<void> {
+  await database
+    .prepare("DELETE FROM session WHERE id = ? AND user_id = ?")
+    .bind(sessionId, userId)
+    .run();
+}
+
+async function clearSessionCookie(
+  auth: ReturnType<typeof createAuthRuntime>,
+  source: Request,
+): Promise<Headers> {
+  const upstream = await auth.handler(
+    authRequestFrom(source, "/api/auth/sign-out", {}),
+  );
+  return copySetCookie(upstream, new Headers({ "content-type": "application/json" }));
 }
 
 export function createApp(options: AuthRuntimeOptions = {}) {
@@ -314,18 +475,259 @@ export function createApp(options: AuthRuntimeOptions = {}) {
     ),
   );
 
-  app.post("/api/auth/sign-in/email", unavailableAuthResponse);
-  app.get("/api/auth/get-session", unavailableAuthResponse);
-  app.post("/api/auth/sign-out", unavailableAuthResponse);
+  app.post("/api/auth/sign-in/email", async (context) => {
+    const developmentOrigin =
+      context.env.APP_ENV === "development"
+        ? context.env.AUTH_TRUSTED_ORIGIN
+        : undefined;
+    if (!hasSameOrigin(context.req.raw, developmentOrigin)) {
+      return context.json(
+        errorBody("UNTRUSTED_ORIGIN", "この送信元からはログインできません。"),
+        403,
+      );
+    }
+    let input: unknown;
+    try {
+      input = await readBoundedJson(context.req.raw);
+    } catch {
+      return context.json(errorBody("INVALID_REQUEST", "入力内容を確認してください。"), 400);
+    }
+    const validated = validateSignInInput(input);
+    if (!validated) {
+      return context.json(errorBody("INVALID_SIGN_IN", "入力内容を確認してください。"), 400);
+    }
+    const auth = createAuthRuntime(context.env, options);
+    const upstream = await auth.handler(
+      authRequestFrom(context.req.raw, "/api/auth/sign-in/email", validated),
+    );
+    if (!upstream.ok) {
+      return context.json(
+        errorBody(
+          "SIGN_IN_REJECTED",
+          "メールアドレス、パスワード、または確認状態を確認してください。",
+        ),
+        upstream.status === 403 ? 403 : 401,
+      );
+    }
+    const signedIn = signedInUpstream(await upstream.json());
+    if (!signedIn) {
+      return context.json(errorBody("SIGN_IN_REJECTED", "ログインできませんでした。"), 503);
+    }
+    if (!(await hasActiveAccount(context.env.DB, signedIn.userId))) {
+      await deleteUserSessions(context.env.DB, signedIn.userId);
+      return context.json(
+        errorBody("ACCOUNT_UNAVAILABLE", "このアカウントではログインできません。"),
+        403,
+      );
+    }
+    return new Response(JSON.stringify(signedIn.response), {
+      status: 200,
+      headers: copySetCookie(upstream, new Headers({ "content-type": "application/json" })),
+    });
+  });
+
+  app.get("/api/auth/get-session", async (context) => {
+    const auth = createAuthRuntime(context.env, options);
+    const upstream = await auth.handler(getSessionRequest(context.req.raw));
+    const authenticated = upstream.ok
+      ? authenticatedUpstream(await upstream.json())
+      : null;
+    if (!authenticated) {
+      return context.json(
+        errorBody("AUTHENTICATED_SESSION_REQUIRED", "ログインが必要です。"),
+        401,
+      );
+    }
+    if (!(await hasActiveAccount(context.env.DB, authenticated.session.userId))) {
+      await deleteUserSessions(context.env.DB, authenticated.session.userId);
+      return new Response(
+        JSON.stringify(errorBody("ACCOUNT_UNAVAILABLE", "このアカウントは利用できません。")),
+        { status: 401, headers: await clearSessionCookie(auth, context.req.raw) },
+      );
+    }
+    if (!isWithinSessionDeadlines(authenticated.session)) {
+      await deleteSession(
+        context.env.DB,
+        authenticated.session.id,
+        authenticated.session.userId,
+      );
+      return new Response(
+        JSON.stringify(errorBody("SESSION_EXPIRED", "Sessionの有効期限が切れました。")),
+        { status: 401, headers: await clearSessionCookie(auth, context.req.raw) },
+      );
+    }
+    return context.json(authenticated.response, 200, {
+      "cache-control": "no-store",
+      pragma: "no-cache",
+    });
+  });
+
+  app.post("/api/auth/session/activity", async (context) => {
+    const developmentOrigin =
+      context.env.APP_ENV === "development"
+        ? context.env.AUTH_TRUSTED_ORIGIN
+        : undefined;
+    if (!hasSameOrigin(context.req.raw, developmentOrigin)) {
+      return context.json(errorBody("UNTRUSTED_ORIGIN", "この送信元は利用できません。"), 403);
+    }
+    try {
+      await readBoundedJson(context.req.raw);
+    } catch {
+      return context.json(errorBody("INVALID_REQUEST", "入力内容を確認してください。"), 400);
+    }
+    const auth = createAuthRuntime(context.env, options);
+    const upstream = await auth.handler(getSessionRequest(context.req.raw));
+    const authenticated = upstream.ok
+      ? authenticatedUpstream(await upstream.json())
+      : null;
+    if (!authenticated) {
+      return context.json(errorBody("AUTHENTICATED_SESSION_REQUIRED", "ログインが必要です。"), 401);
+    }
+    if (!(await hasActiveAccount(context.env.DB, authenticated.session.userId))) {
+      await deleteUserSessions(context.env.DB, authenticated.session.userId);
+      return context.json(errorBody("AUTHENTICATED_SESSION_REQUIRED", "ログインが必要です。"), 401);
+    }
+    if (!isWithinSessionDeadlines(authenticated.session)) {
+      await deleteSession(
+        context.env.DB,
+        authenticated.session.id,
+        authenticated.session.userId,
+      );
+      return context.json(errorBody("AUTHENTICATED_SESSION_REQUIRED", "ログインが必要です。"), 401);
+    }
+    const now = Date.now();
+    const updated = await context.env.DB.prepare(
+      `UPDATE session SET updated_at = ?
+       WHERE id = ? AND user_id = ?
+         AND created_at > ? AND updated_at > ? AND expires_at > ?
+         AND EXISTS (
+           SELECT 1 FROM user_account_states
+           WHERE user_id = session.user_id AND status = 'active'
+         )`,
+    )
+      .bind(
+        now,
+        authenticated.session.id,
+        authenticated.session.userId,
+        now - SESSION_ABSOLUTE_SECONDS * 1_000,
+        now - SESSION_IDLE_SECONDS * 1_000,
+        now,
+      )
+      .run();
+    if (updated.meta.changes !== 1) {
+      return context.json(errorBody("AUTHENTICATED_SESSION_REQUIRED", "ログインが必要です。"), 401);
+    }
+    return context.json({ status: "active" as const });
+  });
+
+  app.post("/api/auth/revoke-all", async (context) => {
+    const developmentOrigin =
+      context.env.APP_ENV === "development"
+        ? context.env.AUTH_TRUSTED_ORIGIN
+        : undefined;
+    if (!hasSameOrigin(context.req.raw, developmentOrigin)) {
+      return context.json(errorBody("UNTRUSTED_ORIGIN", "この送信元は利用できません。"), 403);
+    }
+    let input: unknown;
+    try {
+      input = await readBoundedJson(context.req.raw);
+    } catch {
+      return context.json(errorBody("INVALID_REQUEST", "入力内容を確認してください。"), 400);
+    }
+    const password =
+      typeof input === "object" && input !== null &&
+      typeof (input as { password?: unknown }).password === "string"
+        ? (input as { password: string }).password
+        : "";
+    if (password.length < 12 || password.length > 128) {
+      return context.json(errorBody("REAUTHENTICATION_FAILED", "パスワードを確認してください。"), 403);
+    }
+    const auth = createAuthRuntime(context.env, options);
+    const upstreamSession = await auth.handler(getSessionRequest(context.req.raw));
+    const authenticated = upstreamSession.ok
+      ? authenticatedUpstream(await upstreamSession.json())
+      : null;
+    if (!authenticated) {
+      return context.json(errorBody("AUTHENTICATED_SESSION_REQUIRED", "ログインが必要です。"), 401);
+    }
+    if (!(await hasActiveAccount(context.env.DB, authenticated.session.userId))) {
+      await deleteUserSessions(context.env.DB, authenticated.session.userId);
+      return context.json(errorBody("AUTHENTICATED_SESSION_REQUIRED", "ログインが必要です。"), 401);
+    }
+    if (!isWithinSessionDeadlines(authenticated.session)) {
+      await deleteSession(
+        context.env.DB,
+        authenticated.session.id,
+        authenticated.session.userId,
+      );
+      return context.json(errorBody("AUTHENTICATED_SESSION_REQUIRED", "ログインが必要です。"), 401);
+    }
+    const verified = await auth.handler(
+      authRequestFrom(context.req.raw, "/api/auth/verify-password", { password }),
+    );
+    if (!verified.ok) {
+      return context.json(errorBody("REAUTHENTICATION_FAILED", "パスワードを確認してください。"), 403);
+    }
+    await deleteUserSessions(context.env.DB, authenticated.session.userId);
+    return new Response(JSON.stringify({ status: "all_sessions_revoked" as const }), {
+      status: 200,
+      headers: await clearSessionCookie(auth, context.req.raw),
+    });
+  });
+
+  app.post("/api/auth/sign-out", async (context) => {
+    const developmentOrigin =
+      context.env.APP_ENV === "development"
+        ? context.env.AUTH_TRUSTED_ORIGIN
+        : undefined;
+    if (!hasSameOrigin(context.req.raw, developmentOrigin)) {
+      return context.json(
+        errorBody("UNTRUSTED_ORIGIN", "この送信元からはログアウトできません。"),
+        403,
+      );
+    }
+    try {
+      await readBoundedJson(context.req.raw);
+    } catch {
+      return context.json(errorBody("INVALID_REQUEST", "入力内容を確認してください。"), 400);
+    }
+    const auth = createAuthRuntime(context.env, options);
+    const upstream = await auth.handler(
+      authRequestFrom(context.req.raw, "/api/auth/sign-out", {}),
+    );
+    if (!upstream.ok) {
+      return context.json(errorBody("SIGN_OUT_FAILED", "ログアウトできませんでした。"), 503);
+    }
+    const response: SignedOutResponse = { status: "signed_out" };
+    return new Response(JSON.stringify(response), {
+      status: 200,
+      headers: copySetCookie(upstream, new Headers({ "content-type": "application/json" })),
+    });
+  });
 
   const requireVerifiedSession = async (
     context: Context<AppEnvironment>,
   ) => {
     const auth = createAuthRuntime(context.env, options);
-    const session = await auth.api.getSession({
-      headers: context.req.raw.headers,
-    });
-    return session?.user.emailVerified === true;
+    const upstream = await auth.handler(getSessionRequest(context.req.raw));
+    if (!upstream.ok) return false;
+    const authenticated = authenticatedUpstream(await upstream.json());
+    if (!authenticated) {
+      return false;
+    }
+    if (!(await hasActiveAccount(context.env.DB, authenticated.session.userId))) {
+      await deleteUserSessions(context.env.DB, authenticated.session.userId);
+      return false;
+    }
+    if (!isWithinSessionDeadlines(authenticated.session)) {
+      await deleteSession(
+        context.env.DB,
+        authenticated.session.id,
+        authenticated.session.userId,
+      );
+      return false;
+    }
+    return true;
   };
 
   app.all("/api/auth/organization/*", async (context) => {
