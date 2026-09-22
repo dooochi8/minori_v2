@@ -7,16 +7,20 @@
     "environment": "server"
   },
   "scripts": {
-    "build:worker": "wrangler deploy --dry-run --outdir dist/worker",
-    "dev": "wrangler dev --port 8787",
-    "typegen": "wrangler types --env-interface CloudflareBindings"
+    "build:worker": "wrangler deploy --config wrangler.dev.jsonc --env development --dry-run --outdir dist/worker",
+    "dev": "wrangler dev --config wrangler.dev.jsonc --env development --local --port 8787",
+    "test": "wrangler deploy --config wrangler.jsonc --dry-run --outdir dist/test-worker && node --test tests/*.test.mjs",
+    "typegen": "wrangler types --config wrangler.dev.jsonc --env development --env-interface CloudflareBindings"
   },
   "dependencies": {
     "@minori/contracts": "workspace:*",
+    "@minori/db": "workspace:*",
+    "better-auth": "1.7.5",
     "hono": "4.13.8"
   },
   "devDependencies": {
     "@types/node": "24.13.6",
+    "miniflare": "5.20260918.0-alpha",
     "wrangler": "4.135.0"
   }
 }

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import {
@@ -15,7 +16,21 @@ test("development config keeps Worker, D1 and R2 isolated", async () => {
   assert.equal(environment.name, developmentContract.workerName);
   assert.equal(database.database_name, developmentContract.databaseName);
   assert.equal(bucket.bucket_name, developmentContract.bucketName);
-  assert.equal(environment.secrets, undefined);
+  assert.deepEqual(environment.secrets, { required: ["AUTH_SECRET"] });
+  assert.equal(environment.vars.AUTH_SECRET, undefined);
+  assert.equal(environment.vars.AUTH_TRUSTED_ORIGIN, "http://localhost:5173");
+});
+
+test("normal API dev and Worker build use the isolated development config", async () => {
+  const packageJson = JSON.parse(
+    await readFile(new URL("../apps/api/package.json", import.meta.url), "utf8"),
+  );
+
+  assert.match(packageJson.scripts.dev, /--config wrangler\.dev\.jsonc/u);
+  assert.match(packageJson.scripts.dev, /--env development/u);
+  assert.match(packageJson.scripts.dev, /--local/u);
+  assert.match(packageJson.scripts["build:worker"], /--config wrangler\.dev\.jsonc/u);
+  assert.match(packageJson.scripts["build:worker"], /--env development/u);
 });
 
 test("API and AASA never fall through to the SPA shell", async () => {

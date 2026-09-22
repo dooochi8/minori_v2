@@ -1,0 +1,2 @@
+# 32文字以上のランダム値をローカルの .dev.vars.development に設定する。
+AUTH_SECRET=

@@ -3,6 +3,7 @@
   "name": "minori-v2-api",
   "main": "src/index.ts",
   "compatibility_date": "2026-09-21",
+  "compatibility_flags": ["nodejs_compat"],
   "observability": {
     "enabled": true
   }

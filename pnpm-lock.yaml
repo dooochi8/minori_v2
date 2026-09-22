@@ -23,6 +23,12 @@ importers:
       '@minori/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@minori/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      better-auth:
+        specifier: 1.7.5
+        version: 1.7.5(drizzle-kit@0.31.10)(drizzle-orm@0.45.2(@cloudflare/workers-types@5.20260920.1)(kysely@0.29.6))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       hono:
         specifier: 4.13.8
         version: 4.13.8
@@ -30,6 +36,9 @@ importers:
       '@types/node':
         specifier: 24.13.6
         version: 24.13.6
+      miniflare:
+        specifier: 5.20260918.0-alpha
+        version: 5.20260918.0-alpha(@types/node@24.13.6)
       wrangler:
         specifier: 4.135.0
         version: 4.135.0(@cloudflare/workers-types@5.20260920.1)(@types/node@24.13.6)
