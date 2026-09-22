@@ -39,6 +39,8 @@ export interface ProviderUsageLine {
 }
 
 export interface ProviderCostInput {
+  readonly providerId: string;
+  readonly modelId: string;
   readonly currency: string;
   readonly pricingVersion: string;
   readonly fxVersion: string;
@@ -141,10 +143,15 @@ export interface UserCreditLedgerEntry extends LedgerEntryBase {
 export interface ProviderCostLedgerEntry extends LedgerEntryBase {
   readonly kind: "provider_cost";
   readonly certainty: "confirmed";
+  readonly providerId: string;
+  readonly modelId: string;
   readonly nativeCostMicros: number;
   readonly currency: string;
   readonly pricingVersion: string;
   readonly fxVersion: string;
+  readonly fxNumeratorJpyMicros: number;
+  readonly fxDenominatorNativeMicros: number;
+  readonly usageLines: readonly ProviderUsageLine[];
   readonly jpyCostMicros: number;
 }
 
@@ -177,6 +184,8 @@ export function createJstMonthlyPeriod(year: number, month: number): JstMonthlyP
 
 export function calculateProviderCost(input: ProviderCostInput): ProviderCostQuote {
   if (!isRecord(input)) invalid("provider cost input must be an object");
+  assertNonEmpty("providerId", input.providerId);
+  assertNonEmpty("modelId", input.modelId);
   assertNonEmpty("currency", input.currency);
   assertNonEmpty("pricingVersion", input.pricingVersion);
   assertNonEmpty("fxVersion", input.fxVersion);
@@ -219,6 +228,8 @@ export function calculateProviderCost(input: ProviderCostInput): ProviderCostQuo
   );
 
   return {
+    providerId: input.providerId,
+    modelId: input.modelId,
     currency: input.currency,
     pricingVersion: input.pricingVersion,
     fxVersion: input.fxVersion,
@@ -488,10 +499,15 @@ function providerCostEntry(
     reservedPeriodKey: reservation.period.key,
     kind,
     certainty: "confirmed",
+    providerId: cost.providerId,
+    modelId: cost.modelId,
     nativeCostMicros: cost.nativeCostMicros,
     currency: cost.currency,
     pricingVersion: cost.pricingVersion,
     fxVersion: cost.fxVersion,
+    fxNumeratorJpyMicros: cost.fxNumeratorJpyMicros,
+    fxDenominatorNativeMicros: cost.fxDenominatorNativeMicros,
+    usageLines: cost.usageLines.map((line) => ({ ...line })),
     jpyCostMicros: cost.jpyCostMicros,
   };
 }

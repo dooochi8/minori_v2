@@ -33,6 +33,7 @@ const migrationNames = [
   "0003_better-auth-organization.sql",
   "0004_email-verification-challenges.sql",
   "0005_quick_wallflower.sql",
+  "0006_rich_nehzno.sql",
 ];
 
 function run(command, args, options = {}) {

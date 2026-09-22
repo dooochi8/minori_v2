@@ -1,0 +1,458 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+
+import { Miniflare } from "miniflare";
+
+import { createD1UsageRepository } from "../dist/domain/usage/repository.js";
+import {
+  UsageDomainError,
+  calculateProviderCost,
+  createJstMonthlyPeriod,
+} from "../dist/domain/usage/index.js";
+import { UsageRepositoryError } from "../dist/domain/usage/repository.js";
+
+async function createFixture(t) {
+  const miniflare = new Miniflare({
+    workers: [
+      {
+        config: {
+          name: "usage-repository-test",
+          type: "worker",
+          compatibilityDate: "2026-09-21",
+          manifest: {
+            mainModule: "index.js",
+            modulesRoot: process.cwd(),
+            modules: {
+              "index.js": {
+                type: "esm",
+                contents: "export default { fetch() { return new Response('ok') } }",
+              },
+            },
+          },
+          env: { DB: { type: "d1", name: "usage-repository-test" } },
+        },
+      },
+    ],
+  });
+  t.after(() => miniflare.dispose());
+  const database = await miniflare.getD1Database("DB");
+  const migration = await readFile(
+    new URL("../../../packages/db/drizzle/0006_rich_nehzno.sql", import.meta.url),
+    "utf8",
+  );
+  for (const statement of migration.split("--> statement-breakpoint")) {
+    if (statement.trim().length > 0) await database.prepare(statement).run();
+  }
+  return { database, repository: createD1UsageRepository(database) };
+}
+
+const scope = {
+  organizationId: "org-synthetic-1",
+  userId: "user-synthetic-1",
+  featureId: "mail",
+  runId: "run-synthetic-1",
+};
+
+function reservation(overrides = {}) {
+  return {
+    ...scope,
+    reservationId: "reservation-synthetic-1",
+    sourceEventKey: "source-reserve-1",
+    period: createJstMonthlyPeriod(2026, 9),
+    userCreditUnit: "generation_credit",
+    reservedUserCredits: 2,
+    reservedProviderCostJpyMicros: 100,
+    reservedAt: "2026-09-30T14:59:59.999Z",
+    ...overrides,
+  };
+}
+
+function cost(overrides = {}) {
+  return calculateProviderCost({
+    providerId: "provider-synthetic",
+    modelId: "model-synthetic",
+    currency: "SYN",
+    pricingVersion: "pricing-synthetic-v1",
+    fxVersion: "fx-synthetic-v1",
+    fxNumeratorJpyMicros: 3,
+    fxDenominatorNativeMicros: 2,
+    usageLines: [
+      {
+        unitType: "synthetic_input_unit",
+        quantity: 1_001,
+        rateNumeratorNativeMicros: 10,
+        rateDenominatorUnits: 1_000,
+      },
+    ],
+    ...overrides,
+  });
+}
+
+function settleEvent(overrides = {}) {
+  return {
+    ...scope,
+    type: "settle",
+    sourceEventKey: "source-settle-1",
+    attemptId: "attempt-synthetic-1",
+    providerRequestId: "provider-request-synthetic-1",
+    occurredAt: "2026-10-01T00:00:00.000Z",
+    consumedUserCredits: 1,
+    providerUsage: { status: "known", cost: cost() },
+    ...overrides,
+  };
+}
+
+function releaseEvent(overrides = {}) {
+  return {
+    ...scope,
+    type: "release",
+    sourceEventKey: "source-release-1",
+    attemptId: "attempt-synthetic-1",
+    providerRequestId: "provider-request-synthetic-1",
+    occurredAt: "2026-10-01T00:00:00.000Z",
+    reason: "cancelled",
+    providerUsage: { status: "known", cost: cost() },
+    ...overrides,
+  };
+}
+
+test("a reservation is persisted once and an identical retry is a no-op", async (t) => {
+  const { database, repository } = await createFixture(t);
+  const input = {
+    reservation: reservation(),
+    userCreditLimit: 5,
+    providerCostJpyMicrosLimit: 1_000,
+  };
+
+  const first = await repository.reserve(input);
+  const duplicate = await repository.reserve(input);
+
+  assert.equal(first.duplicate, false);
+  assert.equal(duplicate.duplicate, true);
+  assert.deepEqual(duplicate.reservation, first.reservation);
+  const persisted = await repository.getReservation(input.reservation.reservationId);
+  assert.deepEqual(persisted, first.reservation);
+
+  const counts = await database
+    .prepare(
+      "SELECT (SELECT COUNT(*) FROM quota_reservations) AS reservations, (SELECT COUNT(*) FROM usage_event_receipts) AS receipts",
+    )
+    .first();
+  assert.deepEqual(counts, { reservations: 1, receipts: 1 });
+});
+
+test("the same source key with a different reservation payload is rejected", async (t) => {
+  const { repository } = await createFixture(t);
+  const input = {
+    reservation: reservation(),
+    userCreditLimit: 5,
+    providerCostJpyMicrosLimit: 1_000,
+  };
+  await repository.reserve(input);
+
+  await assert.rejects(
+    repository.reserve({
+      ...input,
+      reservation: reservation({
+        reservationId: "reservation-synthetic-conflict",
+        runId: "run-synthetic-conflict",
+        reservedUserCredits: 1,
+      }),
+    }),
+    (error) =>
+      error instanceof UsageRepositoryError && error.code === "SOURCE_EVENT_CONFLICT",
+  );
+});
+
+test("a first reservation above either configured limit is rejected without rows", async (t) => {
+  const { database, repository } = await createFixture(t);
+  await assert.rejects(
+    repository.reserve({
+      reservation: reservation(),
+      userCreditLimit: 1,
+      providerCostJpyMicrosLimit: 1_000,
+    }),
+    (error) =>
+      error instanceof UsageRepositoryError && error.code === "QUOTA_EXCEEDED",
+  );
+  const count = await database
+    .prepare("SELECT COUNT(*) AS count FROM quota_reservations")
+    .first();
+  assert.equal(count.count, 0);
+});
+
+test("simultaneous reservations cannot exceed either quota balance", async (t) => {
+  const { database, repository } = await createFixture(t);
+  const common = {
+    userCreditLimit: 3,
+    providerCostJpyMicrosLimit: 150,
+  };
+  const results = await Promise.allSettled([
+    repository.reserve({ reservation: reservation(), ...common }),
+    repository.reserve({
+      reservation: reservation({
+        reservationId: "reservation-synthetic-2",
+        sourceEventKey: "source-reserve-2",
+        runId: "run-synthetic-2",
+      }),
+      ...common,
+    }),
+  ]);
+
+  assert.equal(results.filter(({ status }) => status === "fulfilled").length, 1);
+  const rejected = results.find(({ status }) => status === "rejected");
+  assert.equal(rejected.status, "rejected");
+  assert.ok(rejected.reason instanceof UsageRepositoryError);
+  assert.equal(rejected.reason.code, "QUOTA_EXCEEDED");
+  const persisted = await database
+    .prepare("SELECT COUNT(*) AS reservations FROM quota_reservations")
+    .first();
+  assert.equal(persisted.reservations, 1);
+  const balances = await database
+    .prepare("SELECT unit, held_amount FROM quota_balances ORDER BY unit")
+    .all();
+  assert.deepEqual(balances.results, [
+    { unit: "generation_credit", held_amount: 2 },
+    { unit: "provider_cost_jpy_micros", held_amount: 100 },
+  ]);
+});
+
+test("settlement atomically moves held balances and appends queryable ledger rows", async (t) => {
+  const { database, repository } = await createFixture(t);
+  await repository.reserve({
+    reservation: reservation(),
+    userCreditLimit: 5,
+    providerCostJpyMicrosLimit: 1_000,
+  });
+
+  const settled = await repository.applyEvent(
+    "reservation-synthetic-1",
+    settleEvent(),
+  );
+  const duplicate = await repository.applyEvent(
+    "reservation-synthetic-1",
+    settleEvent(),
+  );
+
+  assert.equal(settled.duplicate, false);
+  assert.equal(settled.reservation.status, "settled");
+  assert.equal(duplicate.duplicate, true);
+  const balances = await database
+    .prepare(
+      "SELECT unit, held_amount, consumed_amount FROM quota_balances ORDER BY unit",
+    )
+    .all();
+  assert.deepEqual(balances.results, [
+    { unit: "generation_credit", held_amount: 0, consumed_amount: 1 },
+    { unit: "provider_cost_jpy_micros", held_amount: 0, consumed_amount: 17 },
+  ]);
+  const ledger = await repository.listLedgerEntries("reservation-synthetic-1");
+  assert.equal(ledger.length, 2);
+  assert.deepEqual(
+    ledger.map(({ kind, reservedPeriodKey }) => ({ kind, reservedPeriodKey })),
+    [
+      { kind: "provider_cost", reservedPeriodKey: "2026-09" },
+      { kind: "user_credit", reservedPeriodKey: "2026-09" },
+    ],
+  );
+  const providerEntry = ledger.find(({ kind }) => kind === "provider_cost");
+  assert.equal(providerEntry.providerId, "provider-synthetic");
+  assert.equal(providerEntry.modelId, "model-synthetic");
+  assert.deepEqual(providerEntry.usageLines, cost().usageLines);
+  const grouped = await database
+    .prepare(
+      "SELECT organization_id, user_id, feature_id, reserved_period_key, COUNT(*) AS entries FROM usage_ledger GROUP BY organization_id, user_id, feature_id, reserved_period_key",
+    )
+    .first();
+  assert.deepEqual(grouped, {
+    organization_id: scope.organizationId,
+    user_id: scope.userId,
+    feature_id: scope.featureId,
+    reserved_period_key: "2026-09",
+    entries: 2,
+  });
+
+  for (const statement of [
+    "UPDATE usage_ledger SET jpy_cost_micros = 0 WHERE kind = 'provider_cost'",
+    "DELETE FROM usage_ledger WHERE kind = 'provider_cost'",
+    "UPDATE usage_event_receipts SET fingerprint = 'tampered' WHERE source_event_key = 'source-settle-1'",
+    "DELETE FROM usage_event_receipts WHERE source_event_key = 'source-settle-1'",
+    "UPDATE usage_ledger_quantities SET quantity = 0",
+    "DELETE FROM usage_ledger_quantities",
+  ]) {
+    await assert.rejects(database.prepare(statement).run(), /IMMUTABLE/u);
+  }
+});
+
+test("unknown Provider usage keeps its reservation until later reconciliation", async (t) => {
+  const { repository } = await createFixture(t);
+  await repository.reserve({
+    reservation: reservation(),
+    userCreditLimit: 5,
+    providerCostJpyMicrosLimit: 1_000,
+  });
+  const unknownEvent = settleEvent({
+    providerUsage: { status: "unknown" },
+  });
+
+  const pending = await repository.applyEvent(
+    "reservation-synthetic-1",
+    unknownEvent,
+  );
+  assert.equal(pending.reservation.status, "reconcile");
+  assert.equal(pending.reservation.heldProviderCostJpyMicros, 100);
+  assert.equal((await repository.listLedgerEntries("reservation-synthetic-1")).length, 1);
+
+  const reconciled = await repository.applyEvent("reservation-synthetic-1", {
+    ...scope,
+    type: "reconcile",
+    sourceEventKey: "source-reconcile-1",
+    attemptId: unknownEvent.attemptId,
+    providerRequestId: unknownEvent.providerRequestId,
+    occurredAt: "2026-10-31T15:00:00.000Z",
+    providerCost: cost(),
+  });
+  assert.equal(reconciled.reservation.status, "settled");
+  assert.equal(reconciled.reservation.period.key, "2026-09");
+  assert.equal(reconciled.reservation.heldProviderCostJpyMicros, 0);
+  assert.equal((await repository.listLedgerEntries("reservation-synthetic-1")).length, 2);
+});
+
+test("release returns user credits while preserving confirmed Provider cost", async (t) => {
+  const { repository } = await createFixture(t);
+  await repository.reserve({
+    reservation: reservation(),
+    userCreditLimit: 5,
+    providerCostJpyMicrosLimit: 1_000,
+  });
+
+  const released = await repository.applyEvent(
+    "reservation-synthetic-1",
+    releaseEvent(),
+  );
+  assert.equal(released.reservation.status, "released");
+  assert.equal(released.reservation.consumedUserCredits, 0);
+  const userBalance = await repository.getBalance({
+    ...scope,
+    periodKey: "2026-09",
+    unit: "generation_credit",
+  });
+  const providerBalance = await repository.getBalance({
+    ...scope,
+    periodKey: "2026-09",
+    unit: "provider_cost_jpy_micros",
+  });
+  assert.deepEqual(
+    {
+      held: userBalance.heldAmount,
+      consumed: userBalance.consumedAmount,
+    },
+    { held: 0, consumed: 0 },
+  );
+  assert.deepEqual(
+    {
+      held: providerBalance.heldAmount,
+      consumed: providerBalance.consumedAmount,
+    },
+    { held: 0, consumed: 17 },
+  );
+  const ledger = await repository.listLedgerEntries("reservation-synthetic-1");
+  assert.deepEqual(ledger.map(({ kind }) => kind), ["provider_cost"]);
+});
+
+test("actual Provider cost above the hold is recorded and blocks later reservations", async (t) => {
+  const { repository } = await createFixture(t);
+  await repository.reserve({
+    reservation: reservation({ reservedProviderCostJpyMicros: 10 }),
+    userCreditLimit: 5,
+    providerCostJpyMicrosLimit: 10,
+  });
+  await repository.applyEvent("reservation-synthetic-1", settleEvent());
+  const providerBalance = await repository.getBalance({
+    ...scope,
+    periodKey: "2026-09",
+    unit: "provider_cost_jpy_micros",
+  });
+  assert.deepEqual(
+    { held: providerBalance.heldAmount, consumed: providerBalance.consumedAmount },
+    { held: 0, consumed: 17 },
+  );
+
+  await assert.rejects(
+    repository.reserve({
+      reservation: reservation({
+        reservationId: "reservation-after-overage",
+        sourceEventKey: "source-after-overage",
+        runId: "run-after-overage",
+        reservedProviderCostJpyMicros: 1,
+      }),
+      userCreditLimit: 5,
+      providerCostJpyMicrosLimit: 10,
+    }),
+    (error) =>
+      error instanceof UsageRepositoryError && error.code === "QUOTA_EXCEEDED",
+  );
+});
+
+test("settlement and release racing on one reservation cannot both commit", async (t) => {
+  const { database, repository } = await createFixture(t);
+  await repository.reserve({
+    reservation: reservation(),
+    userCreditLimit: 5,
+    providerCostJpyMicrosLimit: 1_000,
+  });
+
+  const results = await Promise.allSettled([
+    repository.applyEvent("reservation-synthetic-1", settleEvent()),
+    repository.applyEvent("reservation-synthetic-1", releaseEvent()),
+  ]);
+  assert.equal(results.filter(({ status }) => status === "fulfilled").length, 1);
+  const rejected = results.find(({ status }) => status === "rejected");
+  assert.equal(rejected.status, "rejected");
+  assert.ok(
+    (rejected.reason instanceof UsageRepositoryError &&
+      rejected.reason.code === "CONCURRENT_MODIFICATION") ||
+      (rejected.reason instanceof UsageDomainError &&
+        rejected.reason.code === "INVALID_TRANSITION"),
+  );
+  const counts = await database
+    .prepare(
+      "SELECT (SELECT COUNT(*) FROM usage_event_receipts) AS receipts, (SELECT COUNT(*) FROM usage_ledger) AS ledger_entries",
+    )
+    .first();
+  assert.equal(counts.receipts, 2);
+  assert.ok(counts.ledger_entries === 1 || counts.ledger_entries === 2);
+});
+
+test("a ledger write failure rolls back reservation, receipt, and both balances", async (t) => {
+  const { database, repository } = await createFixture(t);
+  await repository.reserve({
+    reservation: reservation(),
+    userCreditLimit: 5,
+    providerCostJpyMicrosLimit: 1_000,
+  });
+  await database
+    .prepare(
+      "CREATE TRIGGER fail_provider_ledger BEFORE INSERT ON usage_ledger WHEN NEW.kind = 'provider_cost' BEGIN SELECT RAISE(ABORT, 'SYNTHETIC_LEDGER_FAILURE'); END",
+    )
+    .run();
+
+  await assert.rejects(
+    repository.applyEvent("reservation-synthetic-1", settleEvent()),
+    /SYNTHETIC_LEDGER_FAILURE/u,
+  );
+  const persisted = await repository.getReservation("reservation-synthetic-1");
+  assert.equal(persisted.status, "pending");
+  const state = await database
+    .prepare(
+      "SELECT (SELECT COUNT(*) FROM usage_event_receipts) AS receipts, (SELECT COUNT(*) FROM usage_ledger) AS ledger_entries, (SELECT SUM(held_amount) FROM quota_balances) AS held_total, (SELECT SUM(consumed_amount) FROM quota_balances) AS consumed_total",
+    )
+    .first();
+  assert.deepEqual(state, {
+    receipts: 1,
+    ledger_entries: 0,
+    held_total: 102,
+    consumed_total: 0,
+  });
+});

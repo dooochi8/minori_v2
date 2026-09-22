@@ -8,7 +8,7 @@
 
 ## 実装した契約
 
-`apps/api/src/domain/usage/` は外部SDKや永続化へ依存しない純粋なドメイン実装である。
+`apps/api/src/domain/usage/index.ts` は外部SDKや永続化へ依存しない純粋なドメイン実装である。
 
 - `createJstMonthlyPeriod` は `Asia/Tokyo` の月境界をUTC時刻へ変換し、予約期間を予約時点で固定する。予約日時は固定期間の `[start, end)` 内でなければならず、翌月に精算・照合しても期間を再計算しない。
 - `calculateProviderCost` は数量、料金分子・分母、FX分子・分母を安全な整数で受け取り、中間計算に `bigint` を使う。各usage lineは `ceil(quantity × rateNumeratorNativeMicros ÷ rateDenominatorUnits)`、JPY換算は `ceil(nativeCostMicros × fxNumeratorJpyMicros ÷ fxDenominatorNativeMicros)` とする。料金版とFX版は必須で、端数は保守的に切り上げる。全usage lineは入力した単一currency建てであり、currency・単位・版の欠損や暗黙の1倍換算は許可しない。実Provider料金や承認済みプランは定義しない。
@@ -19,7 +19,22 @@
 - 照合はUsage不明を記録した同じAttemptに限定する。Unknown記録時にProvider Request IDが既知なら同じIDだけを照合に使え、別IDやnullへの差替えを拒否する。Unknown記録時にIDがnullだった場合に限り、後日の照合で判明したIDを受け入れ、台帳entryへ引き継ぐ。
 - 負数、小数、`NaN`、`Infinity`、安全整数範囲外、再計算値と不一致の原価、主体不一致、不正な状態遷移はfail closedで拒否する。
 
-返される台帳entryは追記候補であり、既存entryの上書きを表現しない。永続層は `sourceEventKey` 等へ一意制約を置き、予約状態と台帳追記を同一トランザクションで扱う必要がある。
+返される台帳entryは追記候補であり、既存entryの上書きを表現しない。
+
+## local D1永続化
+
+`apps/api/src/domain/usage/repository.ts` はD1 bindingを直接使い、純粋ドメインの予約と状態遷移を次の表へ永続化する。
+
+- `quota_reservations`: 予約時点のJST期間と状態snapshot、楽観排他用version
+- `quota_balances`: 園・利用者・AI App・JST期間・単位ごとの上限、予約中、消費済みProjection
+- `usage_event_receipts`: 業務event keyとpayload fingerprint。再通知のno-opと異payload拒否の正本。DB triggerで更新・削除を拒否する
+- `usage_ledger`: 利用者クレジットとProvider原価を分離し、Provider・model・料金版・FX版・整数原価を持つ追記行。DB triggerで更新・削除を拒否する
+- `usage_ledger_quantities`: Provider原価行ごとのtoken・画像・音声・検索等の単位、数量、版付き単価入力。DB triggerで更新・削除を拒否する
+- `usage_transaction_guards`: 条件付き更新0件をSQL制約エラーへ変換するbatch内guard。成功時は同じbatchで削除する
+
+予約では利用者クレジットとProvider原価の2残高を同じD1 batchで確保する。現在値のreadとwriteを分離せず、batch内guardが予約identityの未使用、既存limitとの一致、`held + consumed + requested <= limit` を再検査する。精算・返却・照合も予約version、event key未使用、両残高の存在をguardし、予約更新、receipt、残高Projection、台帳追記を1 batchへ入れる。D1はSQLエラー時にbatch全体をrollbackするが、`changes=0`だけではrollbackしないため、guardのCHECK違反を明示的なabort条件に使う。
+
+Provider Usage不明ではProvider原価の予約を保持し、後日の同一Attempt照合でだけ解放・台帳追記する。翌月に精算または照合しても`reserved_period_key`は予約時のJST月から変えない。Provider実原価が保守予約を超えた場合も台帳を失わないよう、確定消費Projectionは上限超過を記録できる一方、新規予約guardはその超過を含めて拒否する。
 
 ## 合成データでの検証
 
@@ -35,14 +50,16 @@
 - Unknown時に既知のProvider Request IDを差し替える照合の拒否と、元nullからの後日確定
 - 終端後の別イベント、過剰消費、改ざん原価の拒否
 
+`apps/api/tests/usage-repository.test.mjs` はMiniflareのlocal D1と合成データだけを使い、予約の永続化、同一key再通知、同時予約の上限競合、精算対返却、部分保存失敗のrollback、Usage不明の後日照合、JST月跨ぎ、園・利用者・AI App単位の台帳集計を検証する。
+
 ## 未接続・未実施のGate
 
 この実装だけでは、REQ-COST-01／REQ-COST-03またはPhase 0受入の完了を意味しない。次は後続統合と実環境試験が必要である。
 
-- D1の台帳・予約Schema、一意制約、原子的な残枠取得、トランザクション、再構築可能なProjection
-- 複数Worker／複数インスタンスの同時予約、精算・取消競合、部分保存失敗、クラッシュ復旧
+- remote D1と複数Worker／複数リージョンでの同時予約、精算・取消競合、クラッシュ復旧
+- 台帳からのProjection再構築Jobと、remote D1 backup／recovery手順
 - Worker/API、Run・Attempt、Provider Request ID、認可、監査、実Provider Usage・請求照合との接続
 - 実料金表の承認、運用上限、課金プラン、決済
-- T-COST-01の実台帳照合と、T-COST-02のD1並行実行・月跨ぎ・重複callback試験
+- T-COST-01の実Provider請求・実台帳照合と、T-COST-02のremote D1並行実行試験
 
-純粋関数のsource event冪等性は、永続DBでの一意性や複数インスタンス競合安全性を代替しない。
+local D1の検証はremote D1や実Providerの受入を代替しない。AI Run永続化とdispatch outboxは未実装であり、このrepositoryだけを根拠にAPIの202を「永続的に受理済み」として返してはならない。

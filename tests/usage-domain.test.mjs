@@ -18,6 +18,8 @@ const scope = {
 
 function cost(overrides = {}) {
   return calculateProviderCost({
+    providerId: "provider-synthetic",
+    modelId: "model-synthetic",
     currency: "SYN",
     pricingVersion: "pricing-synthetic-v1",
     fxVersion: "fx-synthetic-v1",
@@ -68,6 +70,8 @@ test("versioned integer pricing and FX round up without floating point arithmeti
 
   assert.equal(quote.nativeCostMicros, 11);
   assert.equal(quote.jpyCostMicros, 17);
+  assert.equal(quote.providerId, "provider-synthetic");
+  assert.equal(quote.modelId, "model-synthetic");
   assert.equal(quote.pricingVersion, "pricing-synthetic-v1");
   assert.equal(quote.fxVersion, "fx-synthetic-v1");
 });
@@ -98,6 +102,8 @@ test("pricing rejects negative, fractional, non-finite, and overflowing values",
   );
 
   for (const missing of [
+    { providerId: undefined },
+    { modelId: undefined },
     { pricingVersion: undefined },
     { fxVersion: undefined },
     { currency: undefined },
