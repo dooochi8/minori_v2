@@ -9,10 +9,20 @@ export type {
   ExecuteAiRunInput,
   ResultCommit,
 } from "./orchestrator.js";
-export { missingCapabilities, PROVIDER_CAPABILITIES } from "./provider.js";
+export {
+  missingCapabilities,
+  PROVIDER_ACCEPTANCE_UNKNOWN_CODES,
+  PROVIDER_CAPABILITIES,
+  PROVIDER_PERMANENT_ERROR_CODES,
+  PROVIDER_REFUSAL_CODES,
+  REPAIRABLE_FAILURE_REASONS,
+} from "./provider.js";
 export type {
+  ProviderAcceptanceUnknownCode,
   ProviderAdapter,
   ProviderCapability,
+  ProviderPermanentErrorCode,
+  ProviderRefusalCode,
   ProviderRequest,
   ProviderResult,
   RepairableFailureReason,
@@ -21,7 +31,13 @@ export {
   cancelRun,
   createRegeneration,
   createRun,
+  resolveRunReconciliation,
   RUN_STATUSES,
   transitionRun,
 } from "./run.js";
-export type { AiRun, CreateRunInput, RunStatus } from "./run.js";
+export type {
+  AiRun,
+  CreateRunInput,
+  ReconciliationResolution,
+  RunStatus,
+} from "./run.js";

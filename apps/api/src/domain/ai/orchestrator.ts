@@ -1,9 +1,15 @@
 import type { RunEvent, RunEventType } from "./events.js";
 import {
   missingCapabilities,
+  PROVIDER_ACCEPTANCE_UNKNOWN_CODES,
+  PROVIDER_CAPABILITIES,
+  PROVIDER_PERMANENT_ERROR_CODES,
+  PROVIDER_REFUSAL_CODES,
+  REPAIRABLE_FAILURE_REASONS,
   type ProviderAdapter,
   type ProviderCapability,
   type ProviderResult,
+  type RepairableFailureReason,
 } from "./provider.js";
 import { transitionRun, type AiRun, type RunStatus } from "./run.js";
 
@@ -36,6 +42,7 @@ export interface ExecuteAiRunInput {
   };
   readonly authorizeFallback: () => Promise<boolean>;
   readonly commitResult: (output: string) => Promise<ResultCommit>;
+  readonly confirmSettlement: (attempts: readonly AiAttempt[]) => Promise<boolean>;
 }
 
 export interface AiExecutionResult {
@@ -50,8 +57,88 @@ function providerRequestId(result: ProviderResult): string | null {
   return result.providerRequestId ?? null;
 }
 
-function safeProviderCode(code: string, fallback: string): string {
-  return /^[a-z0-9][a-z0-9_.-]{0,63}$/u.test(code) ? code : fallback;
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function optionalProviderRequestId(
+  value: unknown,
+): { readonly providerRequestId?: string } {
+  return typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u.test(value)
+    ? { providerRequestId: value }
+    : {};
+}
+
+function normalizeProviderResult(value: unknown): ProviderResult {
+  if (!isRecord(value) || typeof value.kind !== "string") {
+    return { kind: "acceptance_unknown", errorCode: "provider_result_invalid" };
+  }
+  const requestId = optionalProviderRequestId(value.providerRequestId);
+  if (
+    value.kind === "succeeded" &&
+    typeof value.output === "string" &&
+    (value.delivery === "complete" || value.delivery === "streamed")
+  ) {
+    return { kind: "succeeded", output: value.output, delivery: value.delivery, ...requestId };
+  }
+  if (
+    value.kind === "repairable_failure" &&
+    typeof value.reason === "string" &&
+    REPAIRABLE_FAILURE_REASONS.includes(value.reason as RepairableFailureReason)
+  ) {
+    return {
+      kind: "repairable_failure",
+      reason: value.reason as RepairableFailureReason,
+      ...requestId,
+    };
+  }
+  if (value.kind === "refused") {
+    const refusalCode =
+      typeof value.refusalCode === "string" &&
+      PROVIDER_REFUSAL_CODES.includes(
+        value.refusalCode as (typeof PROVIDER_REFUSAL_CODES)[number],
+      )
+        ? (value.refusalCode as (typeof PROVIDER_REFUSAL_CODES)[number])
+        : "provider_refusal";
+    return { kind: "refused", refusalCode, ...requestId };
+  }
+  if (value.kind === "permanent_failure") {
+    const errorCode =
+      typeof value.errorCode === "string" &&
+      PROVIDER_PERMANENT_ERROR_CODES.includes(
+        value.errorCode as (typeof PROVIDER_PERMANENT_ERROR_CODES)[number],
+      )
+        ? (value.errorCode as (typeof PROVIDER_PERMANENT_ERROR_CODES)[number])
+        : "provider_permanent_failure";
+    return { kind: "permanent_failure", errorCode, ...requestId };
+  }
+  if (
+    value.kind === "acceptance_unknown" &&
+    typeof value.errorCode === "string" &&
+    PROVIDER_ACCEPTANCE_UNKNOWN_CODES.includes(
+      value.errorCode as (typeof PROVIDER_ACCEPTANCE_UNKNOWN_CODES)[number],
+    )
+  ) {
+    return {
+      kind: "acceptance_unknown",
+      errorCode: value.errorCode as (typeof PROVIDER_ACCEPTANCE_UNKNOWN_CODES)[number],
+      ...requestId,
+    };
+  }
+  return { kind: "acceptance_unknown", errorCode: "provider_result_invalid" };
+}
+
+async function confirmSettlement(
+  input: ExecuteAiRunInput,
+  attempts: readonly AiAttempt[],
+): Promise<AiRun["settlementStatus"]> {
+  try {
+    return (await input.confirmSettlement(attempts)) === true
+      ? "settled"
+      : "reconciliation_pending";
+  } catch {
+    return "reconciliation_pending";
+  }
 }
 
 function createEvent(
@@ -68,7 +155,7 @@ function failedResult(
   attempts: readonly AiAttempt[],
   events: readonly RunEvent[],
   failureCode: string,
-  settlementStatus: AiRun["settlementStatus"] = "settled",
+  settlementStatus: AiRun["settlementStatus"],
 ): AiExecutionResult {
   const failed = {
     ...transitionRun(run, "failed"),
@@ -83,18 +170,57 @@ function failedResult(
   };
 }
 
+function pendingResult(
+  run: AiRun,
+  attempts: readonly AiAttempt[],
+  events: readonly RunEvent[],
+  failureCode: string,
+): AiExecutionResult {
+  return {
+    run: { ...run, settlementStatus: "reconciliation_pending" },
+    attempts,
+    events,
+    output: null,
+    failureCode,
+  };
+}
+
 export async function executeAiRun(input: ExecuteAiRunInput): Promise<AiExecutionResult> {
   if (input.run.status !== "queued") {
     throw new Error("only a queued run can be executed");
   }
   if (
-    !input.preconditions.durableAcceptanceConfirmed ||
-    !input.preconditions.primaryBudgetReserved
+    !isRecord(input.preconditions) ||
+    input.preconditions.durableAcceptanceConfirmed !== true ||
+    input.preconditions.primaryBudgetReserved !== true
   ) {
     throw new Error("AI run execution preconditions are not confirmed");
   }
-  if (!Number.isSafeInteger(input.limits.maxOutputTokens) || input.limits.maxOutputTokens <= 0) {
-    throw new Error("maxOutputTokens must be a positive safe integer");
+  if (
+    !isRecord(input.limits) ||
+    (input.limits.maxAttempts !== 1 && input.limits.maxAttempts !== 2) ||
+    !Number.isSafeInteger(input.limits.maxOutputTokens) ||
+    typeof input.limits.maxOutputTokens !== "number" ||
+    input.limits.maxOutputTokens <= 0
+  ) {
+    throw new Error("AI run limits are invalid");
+  }
+  if (typeof input.input !== "string") {
+    throw new Error("AI run input must be a string");
+  }
+  if (!(input.requiredCapabilities instanceof Set)) {
+    throw new Error("requiredCapabilities must be a Set");
+  }
+  for (const capability of input.requiredCapabilities) {
+    if (!PROVIDER_CAPABILITIES.includes(capability)) {
+      throw new Error("requiredCapabilities contains an invalid value");
+    }
+  }
+  if (typeof input.authorizeFallback !== "function") {
+    throw new Error("authorizeFallback must be a function");
+  }
+  if (typeof input.commitResult !== "function" || typeof input.confirmSettlement !== "function") {
+    throw new Error("AI run completion callbacks are required");
   }
 
   let run = transitionRun(input.run, "running");
@@ -113,22 +239,27 @@ export async function executeAiRun(input: ExecuteAiRunInput): Promise<AiExecutio
     const attemptNumber = (index + 1) as 1 | 2;
     const missing = missingCapabilities(provider, input.requiredCapabilities);
     if (missing.length > 0) {
+      const settlementStatus =
+        attempts.length === 0 ? "not_started" : await confirmSettlement(input, attempts);
       return failedResult(
         run,
         attempts,
         events,
         `unsupported_capability:${missing.join(",")}`,
+        settlementStatus,
       );
     }
 
     let result: ProviderResult;
     try {
-      result = await provider.execute({
-        runId: run.id,
-        attemptNumber,
-        input: input.input,
-        maxOutputTokens: input.limits.maxOutputTokens,
-      });
+      result = normalizeProviderResult(
+        await provider.execute({
+          runId: run.id,
+          attemptNumber,
+          input: input.input,
+          maxOutputTokens: input.limits.maxOutputTokens,
+        }),
+      );
     } catch {
       result = {
         kind: "acceptance_unknown",
@@ -162,17 +293,37 @@ export async function executeAiRun(input: ExecuteAiRunInput): Promise<AiExecutio
       try {
         commit = await input.commitResult(result.output);
       } catch {
-        return failedResult(run, attempts, events, "result_commit_state_unknown");
+        return pendingResult(run, attempts, events, "result_commit_state_unknown");
       }
-      const resultReference = commit.resultReference;
-      if (!commit.committed || resultReference === undefined || resultReference.trim().length === 0) {
-        return failedResult(run, attempts, events, "result_not_committed");
+      const resultReference = isRecord(commit) ? commit.resultReference : undefined;
+      if (
+        !isRecord(commit) ||
+        commit.committed !== true ||
+        typeof resultReference !== "string" ||
+        resultReference.trim().length === 0
+      ) {
+        return failedResult(
+          run,
+          attempts,
+          events,
+          "result_not_committed",
+          "reconciliation_pending",
+        );
       }
 
+      const committedRun = { ...run, resultReference };
+      const settlementStatus = await confirmSettlement(input, attempts);
+      if (settlementStatus !== "settled") {
+        return pendingResult(
+          committedRun,
+          attempts,
+          events,
+          "settlement_not_confirmed",
+        );
+      }
       const succeeded = {
-        ...transitionRun(run, "succeeded"),
-        settlementStatus: "settled" as const,
-        resultReference,
+        ...transitionRun(committedRun, "succeeded"),
+        settlementStatus,
       };
       return {
         run: succeeded,
@@ -187,28 +338,26 @@ export async function executeAiRun(input: ExecuteAiRunInput): Promise<AiExecutio
     }
 
     if (result.kind === "acceptance_unknown") {
-      return failedResult(
-        run,
-        attempts,
-        events,
-        safeProviderCode(result.errorCode, "provider_execution_state_unknown"),
-        "reconciliation_pending",
-      );
+      return pendingResult(run, attempts, events, result.errorCode);
     }
     if (result.kind === "refused") {
+      const settlementStatus = await confirmSettlement(input, attempts);
       return failedResult(
         run,
         attempts,
         events,
-        `refused:${safeProviderCode(result.refusalCode, "provider_refusal")}`,
+        `refused:${result.refusalCode}`,
+        settlementStatus,
       );
     }
     if (result.kind === "permanent_failure") {
+      const settlementStatus = await confirmSettlement(input, attempts);
       return failedResult(
         run,
         attempts,
         events,
-        safeProviderCode(result.errorCode, "provider_permanent_failure"),
+        result.errorCode,
+        settlementStatus,
       );
     }
 
@@ -217,18 +366,36 @@ export async function executeAiRun(input: ExecuteAiRunInput): Promise<AiExecutio
       input.limits.maxAttempts === 2 &&
       input.fallback !== undefined;
     if (!mayFallback) {
-      return failedResult(run, attempts, events, result.reason);
+      return failedResult(
+        run,
+        attempts,
+        events,
+        result.reason,
+        await confirmSettlement(input, attempts),
+      );
     }
     let fallbackAuthorized = false;
     try {
       fallbackAuthorized = await input.authorizeFallback();
     } catch {
-      return failedResult(run, attempts, events, "fallback_authorization_unknown");
+      return failedResult(
+        run,
+        attempts,
+        events,
+        "fallback_authorization_unknown",
+        "reconciliation_pending",
+      );
     }
-    if (!fallbackAuthorized) {
-      return failedResult(run, attempts, events, "fallback_not_authorized");
+    if (fallbackAuthorized !== true) {
+      return failedResult(
+        run,
+        attempts,
+        events,
+        "fallback_not_authorized",
+        await confirmSettlement(input, attempts),
+      );
     }
   }
 
-  return failedResult(run, attempts, events, "provider_unavailable");
+  return failedResult(run, attempts, events, "provider_unavailable", "not_started");
 }

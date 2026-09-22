@@ -17,6 +17,39 @@ export type RepairableFailureReason =
   | "empty_output"
   | "temporary_failure";
 
+export const REPAIRABLE_FAILURE_REASONS = [
+  "schema_invalid",
+  "required_field_missing",
+  "constraint_violation",
+  "missing_citation",
+  "empty_output",
+  "temporary_failure",
+] as const satisfies readonly RepairableFailureReason[];
+
+export const PROVIDER_REFUSAL_CODES = [
+  "unsafe_input",
+  "policy_refusal",
+  "provider_refusal",
+] as const;
+export type ProviderRefusalCode = (typeof PROVIDER_REFUSAL_CODES)[number];
+
+export const PROVIDER_PERMANENT_ERROR_CODES = [
+  "forbidden",
+  "invalid_request",
+  "unsupported_model",
+  "quota_exhausted",
+  "provider_permanent_failure",
+] as const;
+export type ProviderPermanentErrorCode = (typeof PROVIDER_PERMANENT_ERROR_CODES)[number];
+
+export const PROVIDER_ACCEPTANCE_UNKNOWN_CODES = [
+  "provider_timeout",
+  "provider_execution_state_unknown",
+  "provider_result_invalid",
+] as const;
+export type ProviderAcceptanceUnknownCode =
+  (typeof PROVIDER_ACCEPTANCE_UNKNOWN_CODES)[number];
+
 export type ProviderResult =
   | {
       readonly kind: "succeeded";
@@ -31,17 +64,17 @@ export type ProviderResult =
     }
   | {
       readonly kind: "refused";
-      readonly refusalCode: string;
+      readonly refusalCode: ProviderRefusalCode;
       readonly providerRequestId?: string;
     }
   | {
       readonly kind: "permanent_failure";
-      readonly errorCode: string;
+      readonly errorCode: ProviderPermanentErrorCode;
       readonly providerRequestId?: string;
     }
   | {
       readonly kind: "acceptance_unknown";
-      readonly errorCode: string;
+      readonly errorCode: ProviderAcceptanceUnknownCode;
       readonly providerRequestId?: string;
     };
 

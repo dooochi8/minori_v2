@@ -27,7 +27,9 @@ Provider Adapterは次を宣言する。
 - Run ID、Attempt番号、入力、最大出力Tokenを受ける `execute`
 - `succeeded`、`repairable_failure`、`refused`、`permanent_failure`、`acceptance_unknown` の結果種別
 
-`repairable_failure` はSchema不一致、必須項目不足、機械的制約違反、必須出典欠落、空出力、受付前と判定済みの一時障害だけを表す。安全拒否、恒久エラー、受付結果不明は別種別でありFallback対象にしない。Adapterが例外を投げた場合は、受付前と断定せず `acceptance_unknown` 相当へ閉じ、例外メッセージを結果へ複製しない。Provider由来のerror／refusal codeも短い機械コード形式だけを許可し、自由文は固定コードへ置換する。
+`repairable_failure` はSchema不一致、必須項目不足、機械的制約違反、必須出典欠落、空出力、受付前と判定済みの一時障害だけを表す。安全拒否、恒久エラー、受付結果不明は別種別でありFallback対象にしない。Adapterが例外を投げた場合は、受付前と断定せず `acceptance_unknown` 相当へ閉じ、例外メッセージを結果へ複製しない。
+
+Provider結果は実行時にもshapeを検証する。repairable reason、refusal code、恒久error code、受付不明codeは有限の承認済み値だけを受け入れる。未知のrepairable reason、未知kind、null、不正shapeは `provider_result_invalid` の受付不明へ閉じ、Fallbackしない。未知のrefusal／恒久error codeは自由文を通さず固定コードへ置換する。
 
 `succeeded` はAdapter側でProvider原応答を検証済みの結果を表す。ただし空文字または空白だけの出力はドメイン側でも成功にせず、機械的な `empty_output` として扱う。
 
@@ -41,10 +43,15 @@ Provider Adapterは次を宣言する。
 - 正の最大出力Token数が設定済みであること
 - Attempt 2の直前にFallback追加予約を許可すること
 - 有効な非空結果を永続化し、参照IDを確定すること
+- 全AttemptのUsage・原価・予約／返却の精算を確定すること
 
 主要Attemptが機械的失敗でも、最大Attempt数が1、Fallback未設定、または追加予約が拒否・結果不明ならAttempt 2を開始しない。Attempt 2の結果にかかわらずAttempt 3は作らない。
 
-Provider成功後も、結果保存コールバックが `committed: true` と非空の参照IDを返すまでは `succeeded`／`completed` にしない。保存処理の例外メッセージも結果へ複製しない。
+Provider成功後も、結果保存コールバックが `committed: true` と非空の参照IDを返し、精算確認コールバックが厳密なboolean `true` を返すまでは `succeeded`／`completed` にしない。成果物保存または精算の結果不明・例外は非終端の `running`／`streaming` と `reconciliation_pending` を維持し、例外メッセージを結果へ複製しない。これにより、後続照合で成功が確定した際に終端状態を復活させず正しく `succeeded` へ進める。拒否・恒久エラー・修復不能エラーは `failed` にできるが、精算確認の明示証跡がない限り `settled` にしない。受付結果不明とFallback予約結果不明は無条件に `reconciliation_pending` とする。
+
+`resolveRunReconciliation` は外部照合済みの証跡を受けて、照合待ちRunを `succeeded` または `failed` と `settled` に確定する。既にfailedのRunは精算確定だけ可能で、failedからsucceededへの復活は拒否する。実際の照会・DB更新・監査イベントは後続永続層の責務である。
+
+永続受付、主要枠予約、Fallback追加予約、成果物保存、精算確認のboolean Gateは実行時に `=== true` で検査する。`maxAttempts` は1または2、最大出力Tokenは正のsafe integerでなければProvider呼出前に拒否する。
 
 これらの真偽値やコールバックは呼出側が確定した事実をドメインへ渡すためのGateであり、DBトランザクション、202応答、Outbox、原価予約の永続性をこの純粋実装だけで保証するものではない。
 
@@ -64,8 +71,11 @@ Provider成功後も、結果保存コールバックが `committed: true` と�
 - Capability不足時のProvider未呼出
 - 機械的失敗だけのAttempt 2、Fallback予約Gate、Attempt 3の禁止
 - 安全拒否、恒久エラー、受付結果不明、Provider例外の無条件再送禁止
+- truthyな文字列のGateと不正なAttempt上限をProvider呼出前または次Attempt前に拒否
+- null、不正shape、未知コード／reasonのProvider結果を自由文漏えいなしでfail-closed
 - 空出力を成功にしないこと
-- 永続確定前にcompletedを出さないこと
+- 成果物と精算の両方が確定する前にcompletedを出さないこと
+- 照合待ちを非終端で保持し、外部確定時にも終端を復活させないこと
 - cursor観測が実行や取消を作らないこと
 - ログ投影に本文、Token、Provider request ID、例外詳細を含めないこと
 

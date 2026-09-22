@@ -27,6 +27,10 @@ export interface CreateRunInput {
   readonly featureId: string;
 }
 
+export type ReconciliationResolution =
+  | { readonly status: "succeeded"; readonly resultReference: string }
+  | { readonly status: "failed" };
+
 const TRANSITIONS: Readonly<Record<RunStatus, readonly RunStatus[]>> = {
   queued: ["running", "failed", "cancelled"],
   running: ["streaming", "succeeded", "failed", "cancelled"],
@@ -91,4 +95,31 @@ export function transitionRun(run: AiRun, status: RunStatus): AiRun {
 
 export function cancelRun(run: AiRun): AiRun {
   return transitionRun(run, "cancelled");
+}
+
+export function resolveRunReconciliation(
+  run: AiRun,
+  resolution: ReconciliationResolution,
+): AiRun {
+  if (run.settlementStatus !== "reconciliation_pending") {
+    throw new Error("run is not pending reconciliation");
+  }
+  if (resolution.status === "succeeded") {
+    requireIdentifier(resolution.resultReference, "resultReference");
+    if (run.status !== "running" && run.status !== "streaming") {
+      throw new Error("a terminal run cannot be reconciled as succeeded");
+    }
+    return {
+      ...transitionRun(run, "succeeded"),
+      settlementStatus: "settled",
+      resultReference: resolution.resultReference,
+    };
+  }
+  if (run.status === "succeeded" || run.status === "cancelled") {
+    throw new Error("a completed run cannot be reconciled as failed");
+  }
+  return {
+    ...(run.status === "failed" ? run : transitionRun(run, "failed")),
+    settlementStatus: "settled",
+  };
 }
