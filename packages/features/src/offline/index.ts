@@ -29,3 +29,17 @@ export type {
   OfflineDraftValidationCode,
   ResendServerCheck,
 } from "./offline-draft.js";
+
+export {
+  OfflineDraftStoreError,
+  createIndexedDbOfflineDraftStore,
+} from "./indexeddb-offline-draft-store.js";
+
+export type {
+  IndexedDbOfflineDraftStore,
+  IndexedDbOfflineDraftStoreOptions,
+  OfflineDraftStoreErrorCode,
+  OfflineDraftWriteGuard,
+  RestoreOfflineDraftOptions,
+  SaveOfflineDraftOptions,
+} from "./indexeddb-offline-draft-store.js";

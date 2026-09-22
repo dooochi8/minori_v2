@@ -22,6 +22,7 @@
     "verify": "pnpm lint && pnpm check:boundaries && pnpm typecheck && pnpm test && pnpm build"
   },
   "devDependencies": {
+    "fake-indexeddb": "6.2.5",
     "oxlint": "^1.83.0",
     "typescript": "6.0.3"
   }

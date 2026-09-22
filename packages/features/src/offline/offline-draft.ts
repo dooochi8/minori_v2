@@ -308,8 +308,29 @@ function cloneFormValue(value: unknown): DraftFormValue {
   if (typeof value === "number" && Number.isFinite(value)) {
     return value;
   }
-  if (Array.isArray(value) && value.every((item) => typeof item === "string")) {
-    return Object.freeze([...value]);
+  if (Array.isArray(value) && Object.getPrototypeOf(value) === Array.prototype) {
+    const ownKeys = Reflect.ownKeys(value);
+    if (
+      ownKeys.length === value.length + 1 &&
+      ownKeys.every(
+        (key) =>
+          key === "length" ||
+          (typeof key === "string" && /^(0|[1-9][0-9]*)$/u.test(key)),
+      )
+    ) {
+      const cloned: string[] = [];
+      for (let index = 0; index < value.length; index += 1) {
+        const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
+        if (descriptor === undefined || typeof descriptor.value !== "string") {
+          throw new OfflineDraftValidationError(
+            "invalid_form_value",
+            "form value is outside the offline draft allowlist",
+          );
+        }
+        cloned.push(descriptor.value);
+      }
+      return Object.freeze(cloned);
+    }
   }
 
   throw new OfflineDraftValidationError(
