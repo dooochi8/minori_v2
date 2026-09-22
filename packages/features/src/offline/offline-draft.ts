@@ -548,7 +548,13 @@ export function updateOfflineDraft(
   formContract: OfflineDraftFormContract,
 ): OfflineDraft {
   const nowMs = requireTimestamp(nowMsInput, "nowMs");
-  if (nowMs < draft.updatedAtMs || nowMs >= draft.expiresAtMs) {
+  if (nowMs <= draft.updatedAtMs) {
+    throw new OfflineDraftValidationError(
+      "draft_revision_conflict",
+      "offline draft updates require a strictly newer revision timestamp",
+    );
+  }
+  if (nowMs >= draft.expiresAtMs) {
     throw new OfflineDraftValidationError(
       "draft_expired",
       "expired drafts cannot be updated",

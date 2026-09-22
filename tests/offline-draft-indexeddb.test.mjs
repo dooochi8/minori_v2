@@ -56,6 +56,20 @@ function transactionDone(transaction) {
   });
 }
 
+async function readAllDraftRows(indexedDB, name) {
+  const database = await openDatabase(indexedDB, name, 1);
+  const transaction = database.transaction(["drafts"], "readonly");
+  const done = transactionDone(transaction);
+  const request = transaction.objectStore("drafts").getAll();
+  const rows = await new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  await done;
+  database.close();
+  return rows;
+}
+
 async function saveWithCurrentGuard(store, candidate, options) {
   const writeGuard = await store.captureWriteGuard(candidate.userId);
   return store.save(candidate, { ...options, writeGuard });
@@ -187,6 +201,44 @@ test("rejects a stale revision from another tab without changing the stored draf
   );
   firstTab.close();
   secondTab.close();
+});
+
+test("rejects same-tick content updates instead of silently overwriting", async () => {
+  const indexedDB = new IDBFactory();
+  const firstTab = createIndexedDbOfflineDraftStore({ indexedDB, databaseName: "same-tick" });
+  const initial = draft();
+  await saveWithCurrentGuard(firstTab, initial, {
+    nowMs: 1_000,
+    formContract,
+    expectedUpdatedAtMs: null,
+  });
+
+  await assert.rejects(
+    saveWithCurrentGuard(firstTab, { ...initial, text: "same tick replacement" }, {
+      nowMs: 1_000,
+      formContract,
+      expectedUpdatedAtMs: 1_000,
+    }),
+    assertStoreCode("write_conflict"),
+  );
+  firstTab.close();
+});
+
+test("closing during a pending open settles the caller with storage_unavailable", async () => {
+  const indexedDB = new IDBFactory();
+  const store = createIndexedDbOfflineDraftStore({ indexedDB, databaseName: "close-pending-open" });
+  const pending = store.captureWriteGuard("user-1");
+  store.close();
+
+  await assert.rejects(
+    Promise.race([
+      pending,
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error("pending open did not settle")), 50),
+      ),
+    ]),
+    assertStoreCode("storage_unavailable"),
+  );
 });
 
 test("logout and account switch invalidate delayed writes while preserving other users", async () => {
@@ -403,6 +455,58 @@ test("removes a corrupt row only inside the requested scope and reports it", asy
     ),
     [otherUser],
   );
+  reopened.close();
+});
+
+test("uses IndexedDB primary keys to remove numeric-key corrupt rows only in scope", async () => {
+  const indexedDB = new IDBFactory();
+  const name = "corrupt-numeric-key";
+  const store = createIndexedDbOfflineDraftStore({ indexedDB, databaseName: name });
+  await store.captureWriteGuard("user-1");
+  store.close();
+
+  const database = await openDatabase(indexedDB, name, 1);
+  const transaction = database.transaction(["drafts"], "readwrite");
+  const done = transactionDone(transaction);
+  const objectStore = transaction.objectStore("drafts");
+  objectStore.put({ ...draft(), draftId: 42, formValues: { token: "corrupt" } });
+  objectStore.put({
+    ...draft({ userId: "user-2", organizationId: "org-2" }),
+    draftId: 43,
+    formValues: { token: "other scope" },
+  });
+  await done;
+  database.close();
+
+  const reopened = createIndexedDbOfflineDraftStore({ indexedDB, databaseName: name });
+  await assert.rejects(
+    reopened.list(
+      { userId: "user-1", organizationId: "org-1" },
+      { nowMs: 2_000, featureId: "letter", formContract },
+    ),
+    assertStoreCode("corrupt_row"),
+  );
+  assert.deepEqual(
+    await reopened.list(
+      { userId: "user-1", organizationId: "org-1" },
+      { nowMs: 2_000, featureId: "letter", formContract },
+    ),
+    [],
+  );
+  assert.deepEqual((await readAllDraftRows(indexedDB, name)).map((row) => row.draftId), [43]);
+
+  const targetDatabase = await openDatabase(indexedDB, name, 1);
+  const targetTransaction = targetDatabase.transaction(["drafts"], "readwrite");
+  const targetDone = transactionDone(targetTransaction);
+  targetTransaction.objectStore("drafts").put({
+    ...draft(),
+    draftId: 44,
+    formValues: { token: "logout cleanup" },
+  });
+  await targetDone;
+  targetDatabase.close();
+  await reopened.clearForLogout("user-1");
+  assert.deepEqual((await readAllDraftRows(indexedDB, name)).map((row) => row.draftId), [43]);
   reopened.close();
 });
 

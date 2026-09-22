@@ -66,7 +66,7 @@ clearForLogout(userId: string): Promise<void>
 clearForAccountSwitch(previousUserId: string): Promise<void>
 ```
 
-`expectedUpdatedAtMs: null`は新規作成だけを許可する。更新は画面が読んだ元の`updatedAtMs`を渡し、別tab更新後なら`write_conflict`として再読込を要求する。
+`expectedUpdatedAtMs: null`は新規作成だけを許可する。更新は画面が読んだ元の`updatedAtMs`を渡し、新しいdraftの`updatedAtMs`は既存値より厳密に大きくなければならない。同一tick更新や別tab更新後は`write_conflict`として再読込を要求し、同値revisionで本文を黙って上書きしない。
 
 Client接続時の順序は次を必須とする。
 
@@ -87,7 +87,9 @@ Client接続時の順序は次を必須とする。
 | `storage_unavailable` | IndexedDB未提供またはstore close済み | 端末保存不可を明示する |
 | `storage_failure` | 上記以外のopen／transaction／保存失敗 | 未保存を明示し、原因詳細や本文をlogへ出さない |
 
-復元時に期限切れ行を見つけた場合は対象feature・scopeの行だけを削除して返却しない。破損行は同じ対象範囲の行だけをtransactionで削除し、`corrupt_row`を返して呼出側へ黙らせない。別user・別園・別featureの行は消去しない。
+復元時に期限切れ行を見つけた場合は対象feature・scopeの行だけを削除して返却しない。破損行は文字列の`draftId`を信頼せず、cursor相当のIndexedDB primary keyで同じ対象範囲の行だけをtransaction内で削除し、`corrupt_row`を返して呼出側へ黙らせない。別user・別園・別featureの行は消去しない。
+
+DB open完了前にstoreが`close()`された場合も、pending callerを残さず`storage_unavailable`でrejectする。遅れて成功したDB connectionは即座にcloseする。
 
 フォームの配列値は、通常のdenseな`string[]`だけを受け入れる。sparse配列、独自iterator、独自property、accessor要素は、永続化前と復元時の両方で`invalid_form_value`として拒否する。
 

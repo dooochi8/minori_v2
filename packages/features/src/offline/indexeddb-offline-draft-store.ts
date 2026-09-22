@@ -105,6 +105,22 @@ function transactionDone(transaction: IDBTransaction): Promise<void> {
   });
 }
 
+async function readStoredRows(
+  objectStore: IDBObjectStore,
+): Promise<readonly { readonly key: IDBValidKey; readonly value: unknown }[]> {
+  const [values, keys] = await Promise.all([
+    requestResult(objectStore.getAll() as IDBRequest<unknown[]>),
+    requestResult(objectStore.getAllKeys()),
+  ]);
+  if (values.length !== keys.length) {
+    throw new OfflineDraftStoreError(
+      "storage_failure",
+      "offline draft keys and rows are inconsistent",
+    );
+  }
+  return values.map((value, index) => ({ key: keys[index]!, value }));
+}
+
 function mapStorageError(error: unknown): Error {
   if (
     error instanceof OfflineDraftStoreError ||
@@ -243,8 +259,19 @@ export function createIndexedDbOfflineDraftStore(
       };
       request.onsuccess = () => {
         const database = request.result;
-        if (settled || closed) {
+        if (settled) {
           database.close();
+          return;
+        }
+        if (closed) {
+          settled = true;
+          database.close();
+          reject(
+            new OfflineDraftStoreError(
+              "storage_unavailable",
+              "offline draft store was closed while opening",
+            ),
+          );
           return;
         }
         settled = true;
@@ -409,6 +436,12 @@ export function createIndexedDbOfflineDraftStore(
             "offline draft changed in another tab",
           );
         }
+        if (existing !== undefined && draft.updatedAtMs <= existing.updatedAtMs) {
+          throw new OfflineDraftStoreError(
+            "write_conflict",
+            "offline draft updates require a strictly newer revision",
+          );
+        }
         if (rawRows.some((candidate) => hasMatchingIdempotencyKey(candidate, draft))) {
           throw new OfflineDraftValidationError(
             "idempotency_conflict",
@@ -428,12 +461,10 @@ export function createIndexedDbOfflineDraftStore(
   ): Promise<readonly OfflineDraft[]> {
     const result = await runTransaction([DRAFT_STORE], "readwrite", async (transaction) => {
       const draftStore = transaction.objectStore(DRAFT_STORE);
-      const rawRows = await requestResult(
-        draftStore.getAll() as IDBRequest<unknown[]>,
-      );
+      const storedRows = await readStoredRows(draftStore);
       const restored: OfflineDraft[] = [];
       let corrupt = false;
-      for (const rawRow of rawRows) {
+      for (const { key, value: rawRow } of storedRows) {
         if (
           !belongsToScope(rawRow, scope) ||
           !belongsToFeature(rawRow, restoreOptions.featureId)
@@ -449,9 +480,7 @@ export function createIndexedDbOfflineDraftStore(
             ),
           );
         } catch (error) {
-          if (isRecord(rawRow) && typeof rawRow.draftId === "string") {
-            await requestResult(draftStore.delete(rawRow.draftId));
-          }
+          await requestResult(draftStore.delete(key));
           if (
             !(error instanceof OfflineDraftValidationError) ||
             error.code !== "draft_expired"
@@ -481,16 +510,10 @@ export function createIndexedDbOfflineDraftStore(
         : [DRAFT_STORE, GENERATION_STORE];
     await runTransaction(storeNames, "readwrite", async (transaction) => {
       const draftStore = transaction.objectStore(DRAFT_STORE);
-      const rawRows = await requestResult(
-        draftStore.getAll() as IDBRequest<unknown[]>,
-      );
-      for (const rawRow of rawRows) {
-        if (
-          predicate(rawRow) &&
-          isRecord(rawRow) &&
-          typeof rawRow.draftId === "string"
-        ) {
-          await requestResult(draftStore.delete(rawRow.draftId));
+      const storedRows = await readStoredRows(draftStore);
+      for (const { key, value: rawRow } of storedRows) {
+        if (predicate(rawRow)) {
+          await requestResult(draftStore.delete(key));
         }
       }
       if (invalidateUserId !== undefined) {

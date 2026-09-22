@@ -456,7 +456,7 @@ test("update changes payload without extending expiry or changing submission ide
   assert.equal(updated.submission.idempotencyKey, "idem-original");
 });
 
-test("update rejects stale clocks and the exact expiry boundary", () => {
+test("update requires a strictly newer revision and rejects the exact expiry boundary", () => {
   const original = draft();
   assertValidationCode(
     () =>
@@ -466,7 +466,17 @@ test("update rejects stale clocks and the exact expiry boundary", () => {
         NOW - 1,
         FORM_CONTRACT,
       ),
-    "draft_expired",
+    "draft_revision_conflict",
+  );
+  assertValidationCode(
+    () =>
+      updateOfflineDraft(
+        original,
+        { text: "same tick" },
+        NOW,
+        FORM_CONTRACT,
+      ),
+    "draft_revision_conflict",
   );
   assertValidationCode(
     () =>
