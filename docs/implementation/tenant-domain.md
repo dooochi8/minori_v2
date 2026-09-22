@@ -44,15 +44,41 @@
 
 この単体試験は純粋domainの決定だけを検証する。T-TENANT-01、T-ROLE-01、T-MEMBER-01の実環境受入完了を意味しない。
 
+## 現在MembershipのDB原子更新
+
+`apps/api/src/domain/tenancy/membership-service.ts` は、公開routerへ未接続のサーバー内部境界として次を提供する。
+
+- `changeMembershipRole`: 現在Roleを条件付き更新し、`membership_states.version`、所属イベント、本文なし監査を同一D1 transactionで確定する
+- `exitMembership`: Better Authの現在Membershipである`member`行を物理削除し、cascadeで現在stateを消した後も、独立した所属イベントsnapshotと本文なし監査を保持する
+
+各要求では、DBから現在のSession、メール確認、`user_account_states`、`organization_states`、actor／targetの`member`と`membership_states`、active owner数を読み直す。SessionはHIRANO-388の契約と同じidle 14日・absolute 30日をこの非公開service内のprivate定数で検査し、`expires_at`が未来でも`updated_at`または`created_at`の境界到達時に拒否する。state行欠損、active以外、stateとmemberの主体不一致、同じ園・本人の重複Membership、他園、Role不足を許可へ倒さない。表示中のactive organizationは参照しない。HIRANO-388統合時に定数の共通化要否を確認する。
+
+初回認可の後も、条件付き`UPDATE`／`DELETE`内でSessionの`expires_at`・`created_at`・`updated_at`とidle/absolute境界、本人確認、lifecycle status/version、actor Role/state version、target Role/state version、園・本人一致、重複数、owner数を再照合する。先行DML直後にもSession時刻をguardで再検査し、事前取得後に時刻情報が変わった場合は全体をrollbackする。先行DMLが0件なら`tenant_transaction_guards`のCHECK違反を起こし、D1 `batch()` 全体をrollbackする。Role更新後のstate version更新が0件の場合も同じguardを再評価する。guard行は成功transactionの最後に削除し、業務履歴には残さない。eventまたはauditのINSERTが失敗した場合も、Role変更／退園を含むtransaction全体をrollbackする。
+
+所属イベントの`operation_id`は一意で、operation種別・園・actor・対象Membership・次Roleから作るpayload hashを保存する。現在有効なSession、本人state、園stateを確認した後に限り、同じoperation ID・同じpayloadは`replayed`として最小結果を返す。同じoperation IDの異なるpayloadは拒否する。退園再送でMembershipや旧Roleを復元しない。
+
+このサービスをRole変更・退園の唯一の原子writerとして使う。Better Auth Organization pluginのRole変更／退園endpointをそのまま公開せず、Pluginによる別transaction更新の後にhookで履歴を足す構成は採用しない。
+
+`apps/api/tests/tenant-db.test.mjs` はlocal D1と正式Migrationを使い、正常系に加えて次を検証する。
+
+- state欠損・停止、自己owner昇格、別園、actor／target重複Membership
+- `expires_at`が未来でもidle 14日・absolute 30日の境界で初回操作とreceipt replayを拒否
+- 初回取得後にSession時刻が変わったRole変更／退園の完全rollback
+- 退園後の新規要求拒否、認証済み同一operation再送、異payload衝突
+- actorの降格／退園後の再要求拒否
+- 最後のowner二人による同時降格／同時退園で一人を保持
+- 条件付きRole更新／退園が0件の場合の副作用0件
+- Role更新後のstate version更新0件、event失敗、audit失敗による完全rollback
+- 退園後も所属イベントsnapshotを保持し、現在Membership/stateは復元しないこと
+
 ## 後続統合Gate
 
 今回未接続・未実施の項目は次のとおり。
 
 - 認証・業務API入口、SSE、ファイル、Export、検索へのポリシー接続
-- Better Authの現在Session・Membership・園・対象を同一リクエストで再取得する処理
-- DB Schema、Migration、所属イベント、招待、再入園、共有snapshot実装
-- Role変更・退園と所属イベントをまとめるDB原子更新
-- 最終owner数を条件付き更新・制約・更新件数確認で競合から保護する試験
+- Auth runtimeの最終Session契約からこの内部サービスへの接続
+- 招待、再入園、共有snapshot実装。再入園では新member IDとstateを同一transactionで作り、旧Roleを自動復元しない
+- 新規Organization／Membership作成時にstateを同一transactionで生成するworkflow
 - 実園データ、実環境、同時切替によるT-TENANT-01等の受入試験
 
-`activeOwnerCount` は呼出側が読み取った事前条件であり、純粋関数だけでは同時操作に対する保証にならない。ADR-051に従い、統合時にDBの原子的な条件付き更新と失敗注入試験を追加するまでは「最後のowner保護を実環境で保証済み」と扱わない。
+純粋domainの`activeOwnerCount`は単独では競合保証にならない。DBサービスはowner数を条件付きSQL内でも再評価し、local D1の同時操作試験を通している。ただし公開API未接続・実園未検証のため、T-TENANT-01、T-ROLE-01、T-MEMBER-01の実環境受入完了とは扱わない。
