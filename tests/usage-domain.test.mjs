@@ -147,6 +147,15 @@ test("reservation separates user credits, provider cost hold, and fixed period",
       }),
     (error) => error instanceof UsageDomainError && error.code === "INVALID_INPUT",
   );
+  for (const reservedAt of [
+    "2026-09-30T15:00:00.000Z",
+    "2026-10-01T00:00:00.000Z",
+  ]) {
+    assert.throws(
+      () => reservation({ reservedAt }),
+      (error) => error instanceof UsageDomainError && error.code === "INVALID_INPUT",
+    );
+  }
 });
 
 test("settlement emits separate user-credit and provider-cost ledger entries", () => {
@@ -162,8 +171,25 @@ test("settlement emits separate user-credit and provider-cost ledger entries", (
   ]);
   assert.equal(result.ledgerEntries[0].reservedPeriodKey, "2026-09");
   assert.equal(result.ledgerEntries[1].reservedPeriodKey, "2026-09");
+  assert.notEqual(result.ledgerEntries[0].sourceEventKey, result.ledgerEntries[1].sourceEventKey);
+  assert.equal(result.ledgerEntries[0].sourceEventReceiptKey, "source-settle-1");
+  assert.equal(result.ledgerEntries[1].sourceEventReceiptKey, "source-settle-1");
   assert.equal(result.reservation.reservedAt, "2026-09-30T14:59:59.999Z");
   assert.equal(settleEvent().occurredAt, "2026-09-30T15:00:00.000Z");
+});
+
+test("ledger identities use unambiguous tuples even when delimiters occur in IDs", () => {
+  const first = applyUsageEvent(
+    reservation({ reservationId: "r:a" }),
+    settleEvent({ sourceEventKey: "b" }),
+  );
+  const second = applyUsageEvent(
+    reservation({ reservationId: "r", sourceEventKey: "reserve-other" }),
+    settleEvent({ sourceEventKey: "a:b" }),
+  );
+
+  assert.notEqual(first.ledgerEntries[0].entryId, second.ledgerEntries[0].entryId);
+  assert.notEqual(first.ledgerEntries[1].entryId, second.ledgerEntries[1].entryId);
 });
 
 test("same source event and payload is a no-op after settlement", () => {
@@ -301,6 +327,54 @@ test("reconciliation cannot attribute unknown usage to a different attempt", () 
         providerCost: cost(),
       }),
     (error) => error instanceof UsageDomainError && error.code === "SCOPE_MISMATCH",
+  );
+});
+
+test("known Provider request evidence cannot be replaced during reconciliation", () => {
+  const unknown = applyUsageEvent(
+    reservation(),
+    settleEvent({ providerUsage: { status: "unknown" } }),
+  );
+
+  assert.equal(unknown.reservation.pendingProviderRequestId, "provider-request-synthetic-1");
+  assert.throws(
+    () =>
+      applyUsageEvent(unknown.reservation, {
+        ...scope,
+        type: "reconcile",
+        sourceEventKey: "source-reconcile-wrong-request-1",
+        attemptId: "attempt-synthetic-1",
+        providerRequestId: "provider-request-other",
+        occurredAt: "2026-10-03T00:00:00.000Z",
+        providerCost: cost(),
+      }),
+    (error) => error instanceof UsageDomainError && error.code === "SCOPE_MISMATCH",
+  );
+});
+
+test("missing Provider request evidence may be filled when reconciliation identifies it", () => {
+  const unknown = applyUsageEvent(
+    reservation(),
+    settleEvent({
+      providerRequestId: null,
+      providerUsage: { status: "unknown" },
+    }),
+  );
+  const reconciled = applyUsageEvent(unknown.reservation, {
+    ...scope,
+    type: "reconcile",
+    sourceEventKey: "source-reconcile-new-request-1",
+    attemptId: "attempt-synthetic-1",
+    providerRequestId: "provider-request-later-identified",
+    occurredAt: "2026-10-03T00:00:00.000Z",
+    providerCost: cost(),
+  });
+
+  assert.equal(unknown.reservation.pendingProviderRequestId, null);
+  assert.equal(reconciled.reservation.status, "settled");
+  assert.equal(
+    reconciled.ledgerEntries[0].providerRequestId,
+    "provider-request-later-identified",
   );
 });
 

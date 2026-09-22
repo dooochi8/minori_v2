@@ -85,6 +85,7 @@ export interface UsageReservation extends UsageScope {
   readonly status: ReservationStatus;
   readonly intendedDisposition: ReservationDisposition | null;
   readonly pendingReconciliationAttemptId: string | null;
+  readonly pendingProviderRequestId: string | null;
   readonly reservedAt: string;
   readonly processedSourceEvents: readonly ProcessedSourceEvent[];
 }
@@ -124,6 +125,7 @@ export type UsageEvent = SettleUsageEvent | ReleaseUsageEvent | ReconcileUsageEv
 interface LedgerEntryBase extends UsageScope {
   readonly entryId: string;
   readonly sourceEventKey: string;
+  readonly sourceEventReceiptKey: string;
   readonly attemptId: string | null;
   readonly providerRequestId: string | null;
   readonly occurredAt: string;
@@ -244,6 +246,13 @@ export function createUsageReservation(
   );
   assertUtcTimestamp("reservedAt", input.reservedAt);
   assertPeriod(input.period);
+  const reservedAtEpoch = Date.parse(input.reservedAt);
+  if (
+    reservedAtEpoch < Date.parse(input.period.startsAtUtc) ||
+    reservedAtEpoch >= Date.parse(input.period.endsAtUtc)
+  ) {
+    invalid("reservedAt must be within the fixed reservation period [start, end)");
+  }
 
   return {
     organizationId: input.organizationId,
@@ -264,6 +273,7 @@ export function createUsageReservation(
     status: "pending",
     intendedDisposition: null,
     pendingReconciliationAttemptId: null,
+    pendingProviderRequestId: null,
     reservedAt: input.reservedAt,
     processedSourceEvents: [
       {
@@ -283,6 +293,9 @@ export function applyUsageEvent(
   assertEventScopeMatches(reservation, event);
   assertNonEmpty("sourceEventKey", event.sourceEventKey);
   if (event.attemptId !== null) assertNonEmpty("attemptId", event.attemptId);
+  if (event.providerRequestId !== null) {
+    assertNonEmpty("providerRequestId", event.providerRequestId);
+  }
   assertUtcTimestamp("occurredAt", event.occurredAt);
 
   const fingerprint = canonicalJson(event);
@@ -331,6 +344,8 @@ function settle(
       intendedDisposition: "settled",
       pendingReconciliationAttemptId:
         event.providerUsage.status === "unknown" ? event.attemptId : null,
+      pendingProviderRequestId:
+        event.providerUsage.status === "unknown" ? event.providerRequestId : null,
       processedSourceEvents: [...reservation.processedSourceEvents, receipt],
     },
     ledgerEntries,
@@ -357,6 +372,8 @@ function release(
       intendedDisposition: "released",
       pendingReconciliationAttemptId:
         event.providerUsage.status === "unknown" ? event.attemptId : null,
+      pendingProviderRequestId:
+        event.providerUsage.status === "unknown" ? event.providerRequestId : null,
       processedSourceEvents: [...reservation.processedSourceEvents, receipt],
     },
     ledgerEntries,
@@ -379,6 +396,15 @@ function reconcile(
       "reconciliation attempt does not match the unknown Provider usage",
     );
   }
+  if (
+    reservation.pendingProviderRequestId !== null &&
+    reservation.pendingProviderRequestId !== event.providerRequestId
+  ) {
+    throw new UsageDomainError(
+      "SCOPE_MISMATCH",
+      "reconciliation Provider request does not match the unknown usage evidence",
+    );
+  }
   assertProviderCost(event.providerCost);
   const entry = providerCostEntry(reservation, event, event.providerCost);
 
@@ -390,6 +416,7 @@ function reconcile(
       providerUsageState: "confirmed",
       status: reservation.intendedDisposition,
       pendingReconciliationAttemptId: null,
+      pendingProviderRequestId: null,
       processedSourceEvents: [...reservation.processedSourceEvents, receipt],
     },
     ledgerEntries: [entry],
@@ -428,15 +455,17 @@ function userCreditEntry(
   event: SettleUsageEvent,
   quantity: number,
 ): UserCreditLedgerEntry {
+  const kind = "user_credit" as const;
   return {
     ...scopeOf(reservation),
-    entryId: `${reservation.reservationId}:${event.sourceEventKey}:user_credit`,
-    sourceEventKey: event.sourceEventKey,
+    entryId: encodeTuple("usage-entry", reservation.reservationId, event.sourceEventKey, kind),
+    sourceEventKey: encodeTuple("usage-ledger-source", event.sourceEventKey, kind),
+    sourceEventReceiptKey: event.sourceEventKey,
     attemptId: event.attemptId,
     providerRequestId: event.providerRequestId,
     occurredAt: event.occurredAt,
     reservedPeriodKey: reservation.period.key,
-    kind: "user_credit",
+    kind,
     unit: reservation.userCreditUnit,
     quantity,
   };
@@ -447,15 +476,17 @@ function providerCostEntry(
   event: UsageEvent,
   cost: ProviderCostQuote,
 ): ProviderCostLedgerEntry {
+  const kind = "provider_cost" as const;
   return {
     ...scopeOf(reservation),
-    entryId: `${reservation.reservationId}:${event.sourceEventKey}:provider_cost`,
-    sourceEventKey: event.sourceEventKey,
+    entryId: encodeTuple("usage-entry", reservation.reservationId, event.sourceEventKey, kind),
+    sourceEventKey: encodeTuple("usage-ledger-source", event.sourceEventKey, kind),
+    sourceEventReceiptKey: event.sourceEventKey,
     attemptId: event.attemptId,
     providerRequestId: event.providerRequestId,
     occurredAt: event.occurredAt,
     reservedPeriodKey: reservation.period.key,
-    kind: "provider_cost",
+    kind,
     certainty: "confirmed",
     nativeCostMicros: cost.nativeCostMicros,
     currency: cost.currency,
@@ -602,6 +633,10 @@ function assertUtcTimestamp(name: string, value: string): void {
 
 function divideRoundUp(numerator: bigint, denominator: bigint): bigint {
   return numerator === 0n ? 0n : (numerator + denominator - 1n) / denominator;
+}
+
+function encodeTuple(...parts: readonly string[]): string {
+  return JSON.stringify(parts);
 }
 
 function toSafeNumber(name: string, value: bigint): number {
