@@ -46,6 +46,10 @@ Session Cookieの最大期間は初回認証から30日で、Better Authのrolli
 
 アカウント停止・削除状態はメール確認と別の正本である。sign-in、get-session、activity、revoke-allと保護APIは`user_account_states`を毎回確認し、状態行の欠損・`suspended`・`deleted`をfail-closedに拒否する。新規userだけはDB triggerが同じINSERT transaction内で`active`を初期化する。ログイン時の自己修復や既存userの暗黙active化は行わず、inactive検出時は同一userのSessionを全削除する。
 
+### ローカル受入記録
+
+2026-09-22 JSTに、テスト専用Worker、local D1、合成ユーザー、実ブラウザを使い、確認済み状態からログイン、ページ再読込後のSession復元、単端末ログアウト、再ログイン後の現在パスワード再認証付き全端末失効、失効後の再読込拒否までを1本の連続フローで確認した。確認challengeはローカルプロセス内だけで消費し、ブラウザや端末出力へtoken／確認URLを表示していない。これは実メール配送、remote D1、実Provider、本番、実ユーザーによる確認ではない。
+
 ## 根拠
 
 - [Better Auth Email](https://better-auth.com/docs/concepts/email)
