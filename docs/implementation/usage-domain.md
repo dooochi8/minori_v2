@@ -36,6 +36,8 @@
 
 Provider Usage不明ではProvider原価の予約を保持し、後日の同一Attempt照合でだけ解放・台帳追記する。翌月に精算または照合しても`reserved_period_key`は予約時のJST月から変えない。Provider実原価が保守予約を超えた場合も台帳を失わないよう、確定消費Projectionは上限超過を記録できる一方、新規予約guardはその超過を含めて拒否する。
 
+`getBalance` の数値型契約は `number` のままとし、上限・予約中・消費済みは非負の安全整数だけを返す。D1内の正確な整数がJavaScriptの安全整数範囲を超えるなど、不正または安全に表現できないProjectionは丸めて返さず、`CORRUPT_STATE` でfail closedにする。台帳への実原価保存と精算は継続し、読み取り都合で拒否・切り捨てしない。
+
 ## 合成データでの検証
 
 `tests/usage-domain.test.mjs` は実料金、実利用者、外部APIを使わず、次を検証する。

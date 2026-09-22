@@ -395,6 +395,85 @@ test("actual Provider cost above the hold is recorded and blocks later reservati
   );
 });
 
+test("balance reads fail closed after exact D1 totals exceed safe integers", async (t) => {
+  const { database, repository } = await createFixture(t);
+  const maximumSafeCost = cost({
+    fxNumeratorJpyMicros: 1,
+    fxDenominatorNativeMicros: 1,
+    usageLines: [
+      {
+        unitType: "synthetic_input_unit",
+        quantity: Number.MAX_SAFE_INTEGER,
+        rateNumeratorNativeMicros: 1,
+        rateDenominatorUnits: 1,
+      },
+    ],
+  });
+
+  for (const index of [1, 2, 3]) {
+    await repository.reserve({
+      reservation: reservation({
+        reservationId: `reservation-safe-integer-${index}`,
+        sourceEventKey: `source-reserve-safe-integer-${index}`,
+        runId: `run-safe-integer-${index}`,
+        reservedUserCredits: 0,
+        reservedProviderCostJpyMicros: 1,
+      }),
+      userCreditLimit: Number.MAX_SAFE_INTEGER,
+      providerCostJpyMicrosLimit: Number.MAX_SAFE_INTEGER,
+    });
+  }
+
+  await repository.applyEvent(
+    "reservation-safe-integer-1",
+    settleEvent({
+      runId: "run-safe-integer-1",
+      sourceEventKey: "source-settle-safe-integer-1",
+      attemptId: "attempt-safe-integer-1",
+      providerRequestId: "provider-request-safe-integer-1",
+      consumedUserCredits: 0,
+      providerUsage: { status: "known", cost: maximumSafeCost },
+    }),
+  );
+  const boundaryBalance = await repository.getBalance({
+    ...scope,
+    periodKey: "2026-09",
+    unit: "provider_cost_jpy_micros",
+  });
+  assert.equal(boundaryBalance.limitAmount, Number.MAX_SAFE_INTEGER);
+  assert.equal(boundaryBalance.heldAmount, 2);
+  assert.equal(boundaryBalance.consumedAmount, Number.MAX_SAFE_INTEGER);
+
+  for (const index of [2, 3]) {
+    await repository.applyEvent(
+      `reservation-safe-integer-${index}`,
+      settleEvent({
+        runId: `run-safe-integer-${index}`,
+        sourceEventKey: `source-settle-safe-integer-${index}`,
+        attemptId: `attempt-safe-integer-${index}`,
+        providerRequestId: `provider-request-safe-integer-${index}`,
+        consumedUserCredits: 0,
+        providerUsage: { status: "known", cost: maximumSafeCost },
+      }),
+    );
+  }
+
+  const stored = await database
+    .prepare(
+      "SELECT printf('%lld', SUM(jpy_cost_micros)) AS exact_provider_cost FROM usage_ledger WHERE kind = 'provider_cost'",
+    )
+    .first();
+  assert.equal(stored.exact_provider_cost, "27021597764222973");
+  await assert.rejects(
+    repository.getBalance({
+      ...scope,
+      periodKey: "2026-09",
+      unit: "provider_cost_jpy_micros",
+    }),
+    (error) => error instanceof UsageRepositoryError && error.code === "CORRUPT_STATE",
+  );
+});
+
 test("settlement and release racing on one reservation cannot both commit", async (t) => {
   const { database, repository } = await createFixture(t);
   await repository.reserve({

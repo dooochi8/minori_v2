@@ -318,9 +318,9 @@ export class D1UsageRepository {
       featureId: row.feature_id,
       periodKey: row.period_key,
       unit: row.unit,
-      limitAmount: row.limit_amount,
-      heldAmount: row.held_amount,
-      consumedAmount: row.consumed_amount,
+      limitAmount: nonNegativeSafeInteger(row.limit_amount, "limit_amount"),
+      heldAmount: nonNegativeSafeInteger(row.held_amount, "held_amount"),
+      consumedAmount: nonNegativeSafeInteger(row.consumed_amount, "consumed_amount"),
     };
   }
 
@@ -798,6 +798,16 @@ function integerField(row: Record<string, unknown>, key: string): number {
   const value = row[key];
   if (typeof value !== "number" || !Number.isSafeInteger(value)) {
     throw new UsageRepositoryError("CORRUPT_STATE", `${key} is not an integer`);
+  }
+  return value;
+}
+
+function nonNegativeSafeInteger(value: unknown, key: string): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
+    throw new UsageRepositoryError(
+      "CORRUPT_STATE",
+      `${key} is not a non-negative safe integer`,
+    );
   }
   return value;
 }
