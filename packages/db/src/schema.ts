@@ -257,3 +257,231 @@ export const tenantTransactionGuards = sqliteTable(
     check("tenant_transaction_guards_assertion", sql`${table.assertion} = 1`),
   ],
 );
+
+export const usageTransactionGuards = sqliteTable(
+  "usage_transaction_guards",
+  {
+    id: text("id").primaryKey(),
+    assertion: integer("assertion").notNull(),
+  },
+  (table) => [
+    check("usage_transaction_guards_assertion", sql`${table.assertion} = 1`),
+  ],
+);
+
+export const quotaBalances = sqliteTable(
+  "quota_balances",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id").notNull(),
+    userId: text("user_id"),
+    userScopeKey: text("user_scope_key").notNull(),
+    featureId: text("feature_id").notNull(),
+    periodKey: text("period_key").notNull(),
+    unit: text("unit").notNull(),
+    limitAmount: integer("limit_amount").notNull(),
+    heldAmount: integer("held_amount").default(0).notNull(),
+    consumedAmount: integer("consumed_amount").default(0).notNull(),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("quota_balances_scope_unique").on(
+      table.organizationId,
+      table.userScopeKey,
+      table.featureId,
+      table.periodKey,
+      table.unit,
+    ),
+    check(
+      "quota_balances_scope_nonempty",
+      sql`length(trim(${table.organizationId})) > 0 AND length(trim(${table.userScopeKey})) > 0 AND length(trim(${table.featureId})) > 0 AND length(trim(${table.periodKey})) > 0 AND length(trim(${table.unit})) > 0`,
+    ),
+    check(
+      "quota_balances_user_scope_key",
+      sql`${table.userScopeKey} = CASE WHEN ${table.userId} IS NULL THEN 'null' ELSE 'user:' || ${table.userId} END`,
+    ),
+    check(
+      "quota_balances_amounts",
+      sql`typeof(${table.limitAmount}) = 'integer' AND ${table.limitAmount} >= 0 AND typeof(${table.heldAmount}) = 'integer' AND ${table.heldAmount} >= 0 AND typeof(${table.consumedAmount}) = 'integer' AND ${table.consumedAmount} >= 0`,
+    ),
+    index("quota_balances_organization_period_idx").on(
+      table.organizationId,
+      table.periodKey,
+    ),
+  ],
+);
+
+export const quotaReservations = sqliteTable(
+  "quota_reservations",
+  {
+    id: text("id").primaryKey(),
+    sourceEventKey: text("source_event_key").notNull(),
+    sourceEventFingerprint: text("source_event_fingerprint").notNull(),
+    organizationId: text("organization_id").notNull(),
+    userId: text("user_id"),
+    userScopeKey: text("user_scope_key").notNull(),
+    featureId: text("feature_id").notNull(),
+    runId: text("run_id").notNull(),
+    periodKey: text("period_key").notNull(),
+    periodStartsAtUtc: text("period_starts_at_utc").notNull(),
+    periodEndsAtUtc: text("period_ends_at_utc").notNull(),
+    userCreditUnit: text("user_credit_unit").notNull(),
+    reservedUserCredits: integer("reserved_user_credits").notNull(),
+    reservedProviderCostJpyMicros: integer("reserved_provider_cost_jpy_micros").notNull(),
+    heldUserCredits: integer("held_user_credits").notNull(),
+    heldProviderCostJpyMicros: integer("held_provider_cost_jpy_micros").notNull(),
+    consumedUserCredits: integer("consumed_user_credits").notNull(),
+    status: text("status").notNull(),
+    providerUsageState: text("provider_usage_state").notNull(),
+    intendedDisposition: text("intended_disposition"),
+    pendingReconciliationAttemptId: text("pending_reconciliation_attempt_id"),
+    pendingProviderRequestId: text("pending_provider_request_id"),
+    reservedAt: text("reserved_at").notNull(),
+    stateJson: text("state_json").notNull(),
+    version: integer("version").default(1).notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("quota_reservations_source_event_unique").on(table.sourceEventKey),
+    uniqueIndex("quota_reservations_run_unique").on(table.runId),
+    check(
+      "quota_reservations_scope_nonempty",
+      sql`length(trim(${table.organizationId})) > 0 AND length(trim(${table.userScopeKey})) > 0 AND length(trim(${table.featureId})) > 0 AND length(trim(${table.runId})) > 0`,
+    ),
+    check(
+      "quota_reservations_user_scope_key",
+      sql`${table.userScopeKey} = CASE WHEN ${table.userId} IS NULL THEN 'null' ELSE 'user:' || ${table.userId} END`,
+    ),
+    check(
+      "quota_reservations_amounts",
+      sql`typeof(${table.reservedUserCredits}) = 'integer' AND ${table.reservedUserCredits} >= 0 AND typeof(${table.reservedProviderCostJpyMicros}) = 'integer' AND ${table.reservedProviderCostJpyMicros} > 0 AND typeof(${table.heldUserCredits}) = 'integer' AND ${table.heldUserCredits} >= 0 AND typeof(${table.heldProviderCostJpyMicros}) = 'integer' AND ${table.heldProviderCostJpyMicros} >= 0 AND typeof(${table.consumedUserCredits}) = 'integer' AND ${table.consumedUserCredits} >= 0`,
+    ),
+    check(
+      "quota_reservations_status",
+      sql`${table.status} IN ('pending', 'settled', 'released', 'reconcile')`,
+    ),
+    check(
+      "quota_reservations_provider_usage_state",
+      sql`${table.providerUsageState} IN ('reserved', 'unknown', 'confirmed')`,
+    ),
+    check(
+      "quota_reservations_disposition",
+      sql`${table.intendedDisposition} IS NULL OR ${table.intendedDisposition} IN ('settled', 'released')`,
+    ),
+    check(
+      "quota_reservations_version",
+      sql`typeof(${table.version}) = 'integer' AND ${table.version} >= 1`,
+    ),
+    index("quota_reservations_organization_period_idx").on(
+      table.organizationId,
+      table.periodKey,
+    ),
+    index("quota_reservations_user_period_idx").on(table.userId, table.periodKey),
+    index("quota_reservations_feature_period_idx").on(
+      table.featureId,
+      table.periodKey,
+    ),
+  ],
+);
+
+export const usageEventReceipts = sqliteTable(
+  "usage_event_receipts",
+  {
+    sourceEventKey: text("source_event_key").primaryKey(),
+    reservationId: text("reservation_id")
+      .notNull()
+      .references(() => quotaReservations.id, { onDelete: "cascade" }),
+    fingerprint: text("fingerprint").notNull(),
+    recordedAt: text("recorded_at").notNull(),
+  },
+  (table) => [
+    check(
+      "usage_event_receipts_nonempty",
+      sql`length(trim(${table.sourceEventKey})) > 0 AND length(trim(${table.fingerprint})) > 0`,
+    ),
+    index("usage_event_receipts_reservation_idx").on(table.reservationId),
+  ],
+);
+
+export const usageLedger = sqliteTable(
+  "usage_ledger",
+  {
+    entryId: text("entry_id").primaryKey(),
+    sourceEventKey: text("source_event_key").notNull(),
+    sourceEventReceiptKey: text("source_event_receipt_key").notNull(),
+    reservationId: text("reservation_id")
+      .notNull()
+      .references(() => quotaReservations.id, { onDelete: "restrict" }),
+    organizationId: text("organization_id").notNull(),
+    userId: text("user_id"),
+    featureId: text("feature_id").notNull(),
+    runId: text("run_id").notNull(),
+    attemptId: text("attempt_id"),
+    providerRequestId: text("provider_request_id"),
+    kind: text("kind").notNull(),
+    unit: text("unit"),
+    quantity: integer("quantity"),
+    certainty: text("certainty"),
+    providerId: text("provider_id"),
+    modelId: text("model_id"),
+    nativeCostMicros: integer("native_cost_micros"),
+    currency: text("currency"),
+    pricingVersion: text("pricing_version"),
+    fxVersion: text("fx_version"),
+    fxNumeratorJpyMicros: integer("fx_numerator_jpy_micros"),
+    fxDenominatorNativeMicros: integer("fx_denominator_native_micros"),
+    jpyCostMicros: integer("jpy_cost_micros"),
+    occurredAt: text("occurred_at").notNull(),
+    reservedPeriodKey: text("reserved_period_key").notNull(),
+    recordedAt: text("recorded_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("usage_ledger_source_event_unique").on(table.sourceEventKey),
+    check(
+      "usage_ledger_scope_nonempty",
+      sql`length(trim(${table.organizationId})) > 0 AND length(trim(${table.featureId})) > 0 AND length(trim(${table.runId})) > 0`,
+    ),
+    check(
+      "usage_ledger_kind_payload",
+      sql`(${table.kind} = 'user_credit' AND ${table.unit} IS NOT NULL AND length(trim(${table.unit})) > 0 AND typeof(${table.quantity}) = 'integer' AND ${table.quantity} >= 0 AND ${table.certainty} IS NULL AND ${table.providerId} IS NULL AND ${table.modelId} IS NULL AND ${table.nativeCostMicros} IS NULL AND ${table.currency} IS NULL AND ${table.pricingVersion} IS NULL AND ${table.fxVersion} IS NULL AND ${table.fxNumeratorJpyMicros} IS NULL AND ${table.fxDenominatorNativeMicros} IS NULL AND ${table.jpyCostMicros} IS NULL) OR (${table.kind} = 'provider_cost' AND ${table.unit} IS NULL AND ${table.quantity} IS NULL AND ${table.certainty} = 'confirmed' AND ${table.providerId} IS NOT NULL AND length(trim(${table.providerId})) > 0 AND ${table.modelId} IS NOT NULL AND length(trim(${table.modelId})) > 0 AND typeof(${table.nativeCostMicros}) = 'integer' AND ${table.nativeCostMicros} >= 0 AND ${table.currency} IS NOT NULL AND length(trim(${table.currency})) > 0 AND ${table.pricingVersion} IS NOT NULL AND length(trim(${table.pricingVersion})) > 0 AND ${table.fxVersion} IS NOT NULL AND length(trim(${table.fxVersion})) > 0 AND typeof(${table.fxNumeratorJpyMicros}) = 'integer' AND ${table.fxNumeratorJpyMicros} > 0 AND typeof(${table.fxDenominatorNativeMicros}) = 'integer' AND ${table.fxDenominatorNativeMicros} > 0 AND typeof(${table.jpyCostMicros}) = 'integer' AND ${table.jpyCostMicros} >= 0)`,
+    ),
+    index("usage_ledger_organization_period_idx").on(
+      table.organizationId,
+      table.reservedPeriodKey,
+    ),
+    index("usage_ledger_user_period_idx").on(table.userId, table.reservedPeriodKey),
+    index("usage_ledger_feature_period_idx").on(
+      table.featureId,
+      table.reservedPeriodKey,
+    ),
+    index("usage_ledger_reservation_idx").on(table.reservationId),
+  ],
+);
+
+export const usageLedgerQuantities = sqliteTable(
+  "usage_ledger_quantities",
+  {
+    id: text("id").primaryKey(),
+    ledgerEntryId: text("ledger_entry_id")
+      .notNull()
+      .references(() => usageLedger.entryId, { onDelete: "restrict" }),
+    lineIndex: integer("line_index").notNull(),
+    unitType: text("unit_type").notNull(),
+    quantity: integer("quantity").notNull(),
+    rateNumeratorNativeMicros: integer("rate_numerator_native_micros").notNull(),
+    rateDenominatorUnits: integer("rate_denominator_units").notNull(),
+  },
+  (table) => [
+    uniqueIndex("usage_ledger_quantities_entry_line_unique").on(
+      table.ledgerEntryId,
+      table.lineIndex,
+    ),
+    check(
+      "usage_ledger_quantities_values",
+      sql`typeof(${table.lineIndex}) = 'integer' AND ${table.lineIndex} >= 0 AND length(trim(${table.unitType})) > 0 AND typeof(${table.quantity}) = 'integer' AND ${table.quantity} >= 0 AND typeof(${table.rateNumeratorNativeMicros}) = 'integer' AND ${table.rateNumeratorNativeMicros} >= 0 AND typeof(${table.rateDenominatorUnits}) = 'integer' AND ${table.rateDenominatorUnits} > 0`,
+    ),
+    index("usage_ledger_quantities_unit_idx").on(table.unitType),
+    index("usage_ledger_quantities_entry_idx").on(table.ledgerEntryId),
+  ],
+);

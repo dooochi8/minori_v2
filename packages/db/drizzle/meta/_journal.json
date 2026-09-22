@@ -43,6 +43,13 @@
       "when": 1790046888511,
       "tag": "0005_quick_wallflower",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1790048574460,
+      "tag": "0006_rich_nehzno",
+      "breakpoints": true
     }
   ]
 }
