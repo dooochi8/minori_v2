@@ -1,0 +1,72 @@
+# AI Run domain 実装契約
+
+対象Issue: HIRANO-375
+
+対象要件: REQ-AI-01、REQ-AI-02、REQ-AI-04、REQ-API-02、REQ-API-03
+
+対象Test ID: T-AI-01、T-RETRY-01、T-STREAM-01、T-DISPATCH-01、T-LOG-01
+
+## この実装の範囲
+
+`apps/api/src/domain/ai/` に、外部SDKへ依存しないAI実行のドメイン契約を実装した。Provider通信、HTTP／SSE transport、DB、Queue／Outbox、認証、Usage台帳との接続は含まない。
+
+公開入口は `apps/api/src/domain/ai/index.ts`。既存API routeや `apps/api/src/index.ts` からはまだ公開していない。
+
+## RunとAttempt
+
+Run状態は `queued`、`running`、`streaming`、`succeeded`、`failed`、`cancelled` の6つに固定する。許可遷移は要件の状態機械に限定し、終端状態から別状態への遷移を拒否する。同じ状態への遷移だけは冪等な読み替えとして同一Runを返す。
+
+ユーザー再生成は `createRegeneration` で新しいRun IDを要求し、元Run IDを `parentRunId` に保存する。元Runは変更しない。内部Fallbackは `executeAiRun` の同一Run内でAttempt 2として記録し、新Runを作らない。
+
+## Provider最小契約
+
+Provider Adapterは次を宣言する。
+
+- Provider IDとmodel ID
+- `text`、`structured_output`、`streaming`、`image`、`audio`、`search` のCapability集合
+- Run ID、Attempt番号、入力、最大出力Tokenを受ける `execute`
+- `succeeded`、`repairable_failure`、`refused`、`permanent_failure`、`acceptance_unknown` の結果種別
+
+`repairable_failure` はSchema不一致、必須項目不足、機械的制約違反、必須出典欠落、空出力、受付前と判定済みの一時障害だけを表す。安全拒否、恒久エラー、受付結果不明は別種別でありFallback対象にしない。Adapterが例外を投げた場合は、受付前と断定せず `acceptance_unknown` 相当へ閉じ、例外メッセージを結果へ複製しない。Provider由来のerror／refusal codeも短い機械コード形式だけを許可し、自由文は固定コードへ置換する。
+
+`succeeded` はAdapter側でProvider原応答を検証済みの結果を表す。ただし空文字または空白だけの出力はドメイン側でも成功にせず、機械的な `empty_output` として扱う。
+
+## 実行GateとFallback
+
+`executeAiRun` は次を呼出側の明示契約として要求する。
+
+- 永続受付が確定済みであること
+- 主要Attemptの予算予約が確定済みであること
+- 最大Attempt数が1または2であること
+- 正の最大出力Token数が設定済みであること
+- Attempt 2の直前にFallback追加予約を許可すること
+- 有効な非空結果を永続化し、参照IDを確定すること
+
+主要Attemptが機械的失敗でも、最大Attempt数が1、Fallback未設定、または追加予約が拒否・結果不明ならAttempt 2を開始しない。Attempt 2の結果にかかわらずAttempt 3は作らない。
+
+Provider成功後も、結果保存コールバックが `committed: true` と非空の参照IDを返すまでは `succeeded`／`completed` にしない。保存処理の例外メッセージも結果へ複製しない。
+
+これらの真偽値やコールバックは呼出側が確定した事実をドメインへ渡すためのGateであり、DBトランザクション、202応答、Outbox、原価予約の永続性をこの純粋実装だけで保証するものではない。
+
+## 観測とログ
+
+`observeRunEvents` は指定Runのcursorより新しいイベントを順序づけて返すread-only関数である。Provider Adapterを受け取らず、新Run、Attempt、Provider呼出、取消を作らない。通信切断は明示キャンセルと扱わない。
+
+`createRunLogRecord` はallowlist方式でRun／Attemptの識別子、状態、Provider／model ID、結果種別だけを投影する。入力本文、生成本文、Provider request ID、認証Token、例外メッセージを受け取らず、ログへ含めない。
+
+## 単体検証
+
+`tests/ai-run-domain.test.mjs` は決定的なFake Providerで次を検証する。
+
+- 6状態、許可遷移、終端状態の非復活、完了後キャンセル拒否
+- ユーザー再生成と内部FallbackのRun分離
+- 最大出力TokenとAttempt上限の伝播
+- Capability不足時のProvider未呼出
+- 機械的失敗だけのAttempt 2、Fallback予約Gate、Attempt 3の禁止
+- 安全拒否、恒久エラー、受付結果不明、Provider例外の無条件再送禁止
+- 空出力を成功にしないこと
+- 永続確定前にcompletedを出さないこと
+- cursor観測が実行や取消を作らないこと
+- ログ投影に本文、Token、Provider request ID、例外詳細を含めないこと
+
+この単体検証は対象ドメイン契約の証拠であり、実ProviderのCapability・保持条件・料金、SSE復旧率95%、202後のdispatch耐久性、DBの同時操作安全性、Usage精算、Dify通信0件を実環境で合格とするものではない。これらは後続統合とPhase 0試験に残す。

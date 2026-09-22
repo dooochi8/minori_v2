@@ -1,0 +1,94 @@
+export const RUN_STATUSES = [
+  "queued",
+  "running",
+  "streaming",
+  "succeeded",
+  "failed",
+  "cancelled",
+] as const;
+
+export type RunStatus = (typeof RUN_STATUSES)[number];
+
+export interface AiRun {
+  readonly id: string;
+  readonly parentRunId: string | null;
+  readonly organizationId: string;
+  readonly userId: string;
+  readonly featureId: string;
+  readonly status: RunStatus;
+  readonly settlementStatus: "not_started" | "settled" | "reconciliation_pending";
+  readonly resultReference: string | null;
+}
+
+export interface CreateRunInput {
+  readonly id: string;
+  readonly organizationId: string;
+  readonly userId: string;
+  readonly featureId: string;
+}
+
+const TRANSITIONS: Readonly<Record<RunStatus, readonly RunStatus[]>> = {
+  queued: ["running", "failed", "cancelled"],
+  running: ["streaming", "succeeded", "failed", "cancelled"],
+  streaming: ["succeeded", "failed", "cancelled"],
+  succeeded: [],
+  failed: [],
+  cancelled: [],
+};
+
+function requireIdentifier(value: string, field: string): void {
+  if (value.trim().length === 0) {
+    throw new Error(`${field} must not be empty`);
+  }
+}
+
+export function createRun(input: CreateRunInput): AiRun {
+  requireIdentifier(input.id, "id");
+  requireIdentifier(input.organizationId, "organizationId");
+  requireIdentifier(input.userId, "userId");
+  requireIdentifier(input.featureId, "featureId");
+
+  return {
+    id: input.id,
+    parentRunId: null,
+    organizationId: input.organizationId,
+    userId: input.userId,
+    featureId: input.featureId,
+    status: "queued",
+    settlementStatus: "not_started",
+    resultReference: null,
+  };
+}
+
+export function createRegeneration(parent: AiRun, id: string): AiRun {
+  requireIdentifier(id, "id");
+  if (id === parent.id) {
+    throw new Error("a regeneration must use a new run id");
+  }
+
+  return {
+    id,
+    parentRunId: parent.id,
+    organizationId: parent.organizationId,
+    userId: parent.userId,
+    featureId: parent.featureId,
+    status: "queued",
+    settlementStatus: "not_started",
+    resultReference: null,
+  };
+}
+
+export function transitionRun(run: AiRun, status: RunStatus): AiRun {
+  if (status === run.status) {
+    return run;
+  }
+  if (!TRANSITIONS[run.status].includes(status)) {
+    throw new Error(`invalid AI run transition: ${run.status} -> ${status}`);
+  }
+
+  return { ...run, status };
+}
+
+export function cancelRun(run: AiRun): AiRun {
+  return transitionRun(run, "cancelled");
+}
