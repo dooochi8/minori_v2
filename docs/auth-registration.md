@@ -7,7 +7,7 @@ HIRANO-386では、Better Auth `1.7.5`のメール＋パスワード登録をClo
 - `POST /api/auth/sign-up/email`だけを登録入口として公開する。共有契約で入力を検証し、Better Authへ渡した後の応答は確認待ち状態だけに縮約する。
 - `emailAndPassword.requireEmailVerification: true`と`autoSignIn: false`を併用する。登録時のユーザーは`email_verified = false`で、SessionとCookieを発行しない。
 - 通常業務APIとOrganization plugin経路は、Better Authが復元したSessionに加えて`user.emailVerified === true`を再検査する。Organization経路は確認済みでもHIRANO-374の招待・承認認可が入るまで公開せず、plugin側の園作成も常に拒否する。
-- verify-emailの公開完了はHIRANO-387、sign-in、get-session、sign-outはHIRANO-388へ分ける。このIssueではBetter Auth本体への統合試験で未確認sign-in拒否を確認する。
+- verify-emailはHIRANO-387、sign-in、get-session、sign-out、全端末失効はHIRANO-388で公開する。公開応答は利用者名とメールアドレスだけへ縮約し、Session tokenを本文へ返さない。未確認sign-inは通常Sessionを発行せず拒否する。
 - Google／Apple、OAuth Provider、iOS transportは対象外。
 
 ## メール配送
@@ -35,6 +35,22 @@ wrangler secret put AUTH_SECRET
 通常のローカル起動とWorker dry-runは、どちらも`wrangler.dev.jsonc`の`development`環境を使う。D1／R2は`remote: false`のため、`pnpm dev:api`からremote resourceへ接続しない。ローカルD1へmigrationを適用後、別terminalの`pnpm dev:web`から`/api` proxy経由で登録を試せる。
 
 Node上でHonoとD1を組み合わせる試験に加えて、Wranglerが生成した実Worker bundleをworkerd上のMiniflareで起動し、登録202、未確認user、Session非作成まで検証する。
+
+## Web Session
+
+WebはBetter AuthのHttpOnly／SameSite Cookieを利用し、`localStorage`や`sessionStorage`へtokenを保存しない。`POST /api/auth/sign-in/email`、`POST /api/auth/sign-out`、`POST /api/auth/session/activity`、`POST /api/auth/revoke-all`は同一Originを必須とし、developmentだけ設定済み`http://localhost:5173`を許可する。入力本文は共通の4096-byte上限で読み取る。
+
+Session Cookieの最大期間は初回認証から30日で、Better Authのrolling refreshは`disableSessionRefresh`で停止する。サーバーは既存`session.created_at`から30日絶対期限、`session.updated_at`から14日idle期限を毎回検査し、境界時点で失効させる。`GET /api/auth/get-session`とページ再読込・自動pollは`updated_at`を更新しない。明示的な利用者操作だけが`POST /api/auth/session/activity`を呼び、条件付きUPDATEでidle起点を更新する。削除済みSessionをINSERTやupsertで復活させない。
+
+`POST /api/auth/revoke-all`は、Sessionの作成時刻に基づく任意のfreshness時間を認可根拠にせず、現在のcredential passwordをその場で再照合した場合だけ同一userの全Sessionを削除する。単端末ログアウトと全端末失効はCookieも期限切れにする。Cookie cacheは有効化せず、DB削除後の旧Cookie再利用を拒否する。
+
+アカウント停止・削除状態はメール確認と別の正本である。sign-in、get-session、activity、revoke-allと保護APIは`user_account_states`を毎回確認し、状態行の欠損・`suspended`・`deleted`をfail-closedに拒否する。新規userだけはDB triggerが同じINSERT transaction内で`active`を初期化する。ログイン時の自己修復や既存userの暗黙active化は行わず、inactive検出時は同一userのSessionを全削除する。
+
+将来アカウントを`suspended`または`deleted`へ遷移させるwriterを追加する際は、状態遷移と対象userの全Session削除を同じtransactionで原子的に実行することを統合Gateとする。現時点ではその公開writerを実装しない。
+
+### ローカル受入記録
+
+2026-09-22 JSTに、テスト専用Worker、local D1、合成ユーザー、実ブラウザを使い、確認済み状態からログイン、ページ再読込後のSession復元、単端末ログアウト、再ログイン後の現在パスワード再認証付き全端末失効、失効後の再読込拒否までを1本の連続フローで確認した。確認challengeはローカルプロセス内だけで消費し、ブラウザや端末出力へtoken／確認URLを表示していない。これは実メール配送、remote D1、実Provider、本番、実ユーザーによる確認ではない。
 
 ## 根拠
 

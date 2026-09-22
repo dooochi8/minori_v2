@@ -16,6 +16,7 @@ const password = "safe-test-password-386";
 const authMigrationNames = [
   "0003_better-auth-organization.sql",
   "0004_email-verification-challenges.sql",
+  "0005_quick_wallflower.sql",
 ];
 
 async function applyAuthMigrations(database) {
@@ -283,7 +284,7 @@ test("registration creates only an unverified user and keeps protected routes cl
     fixture.bindings,
   );
   const publicSignInBody = await publicSignIn.text();
-  assert.equal(publicSignIn.status, 404);
+  assert.equal(publicSignIn.status, 403);
   assert.doesNotMatch(publicSignInBody, /safe-test-password|session_token|"token"/iu);
 
   for (const method of ["GET", "HEAD"]) {
