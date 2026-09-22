@@ -56,6 +56,17 @@ async function commitIsInBaseline(repositoryRoot, commit, baseline) {
   }
 }
 
+async function commitExists(repositoryRoot, commit) {
+  try {
+    await execFileAsync("git", ["cat-file", "-e", `${commit}^{commit}`], {
+      cwd: repositoryRoot,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function repositoryIsShallow(repositoryRoot) {
   const { stdout } = await execFileAsync("git", ["rev-parse", "--is-shallow-repository"], {
     cwd: repositoryRoot,
@@ -75,9 +86,28 @@ export async function validateEvidenceData(repositoryRoot, data) {
   const actualPairs = (data.records ?? []).map(({ requirementId, testId }) => `${requirementId}:${testId}`);
   const expectedAcceptance = phase0AcceptanceTests(plan);
   const actualTests = new Set((data.records ?? []).map(({ testId }) => testId));
+  const sourceCommitHasValidFormat = /^[0-9a-f]{40}$/.test(data.sourceCommit ?? "");
+  const sourceCommitExists = sourceCommitHasValidFormat
+    ? await commitExists(repositoryRoot, data.sourceCommit)
+    : false;
+  const evidenceCommits = [...new Set((data.records ?? [])
+    .flatMap((record) => record.evidence ?? [])
+    .map((evidence) => evidence.commit)
+    .filter((commit) => /^[0-9a-f]{40}$/.test(commit ?? "")))];
+  const evidenceCommitExists = new Map(await Promise.all(evidenceCommits.map(async (commit) => [
+    commit,
+    await commitExists(repositoryRoot, commit),
+  ])));
+  const evidenceCommitIsInBaseline = !isShallow && sourceCommitExists
+    ? new Map(await Promise.all(evidenceCommits
+      .filter((commit) => evidenceCommitExists.get(commit))
+      .map(async (commit) => [commit, await commitIsInBaseline(repositoryRoot, commit, data.sourceCommit)])))
+    : new Map();
 
   if (data.decision !== "未判定") errors.push("Go/No-Goは未判定でなければなりません");
-  if (!/^[0-9a-f]{40}$/.test(data.sourceCommit ?? "")) errors.push("sourceCommitは40桁commitで指定してください");
+  if (!sourceCommitHasValidFormat) errors.push("sourceCommitは40桁commitで指定してください");
+  if (isShallow) errors.push("履歴不足: shallow repositoryでは基点祖先関係を検証できません。完全履歴を取得してください");
+  if (sourceCommitHasValidFormat && !sourceCommitExists) errors.push(`履歴不足: 基点commitを取得できません: ${data.sourceCommit}`);
   if (!Number.isSafeInteger(data.baselineMaxPrNumber) || data.baselineMaxPrNumber < 1) errors.push("基点PR番号が不正です");
   for (const duplicate of duplicates(actualPairs)) errors.push(`要件/Test IDが重複しています: ${duplicate}`);
   for (const pair of expectedPairs.filter((pair) => !actualPairs.includes(pair))) errors.push(`Phase 0対象が不足しています: ${pair}`);
@@ -99,6 +129,10 @@ export async function validateEvidenceData(repositoryRoot, data) {
       for (const field of ["environment", "commit", "measuredScope", "limitations"]) {
         if (!evidence[field]) errors.push(`${record.requirementId}: 証跡の${field}がありません`);
       }
+      const evidenceCommitHasValidFormat = /^[0-9a-f]{40}$/.test(evidence.commit ?? "");
+      if (evidence.commit && !evidenceCommitHasValidFormat) {
+        errors.push(`${record.requirementId}: 証跡commitは40桁SHAで指定してください`);
+      }
       if (!Array.isArray(evidence.environmentClasses) || evidence.environmentClasses.length === 0) {
         errors.push(`${record.requirementId}: 証跡の環境クラスがありません`);
       } else {
@@ -112,8 +146,13 @@ export async function validateEvidenceData(repositoryRoot, data) {
       } else if (Number(prMatch[1]) > data.baselineMaxPrNumber) {
         errors.push(`${record.requirementId}: 基点外PRです: ${evidence.prUrl}`);
       }
-      if (!isShallow && evidence.commit && !await commitIsInBaseline(repositoryRoot, evidence.commit, data.sourceCommit)) {
-        errors.push(`${record.requirementId}: 基点外commitです: ${evidence.commit}`);
+      if (evidenceCommitHasValidFormat) {
+        if (!evidenceCommitExists.get(evidence.commit)) {
+          errors.push(`${record.requirementId}: 不明commitです: ${evidence.commit}`);
+        } else if (!isShallow && sourceCommitExists
+          && !evidenceCommitIsInBaseline.get(evidence.commit)) {
+          errors.push(`${record.requirementId}: 基点外commitです: ${evidence.commit}`);
+        }
       }
       for (const reference of evidence.references ?? []) {
         if (!await referenceExists(repositoryRoot, reference)) errors.push(`${record.requirementId}: 参照切れ: ${reference}`);
@@ -126,6 +165,9 @@ export async function validateEvidenceData(repositoryRoot, data) {
   }
   if (data.gates?.knownMajorDefectsStatus === "未取得" && data.gates.knownMajorDefects === 0) {
     errors.push("未取得情報から重大欠陥0件を推測できません");
+  }
+  if (data.gates?.realProviderCallsStatus === "未取得" && data.gates.realProviderCalls === 0) {
+    errors.push("未取得情報から実Provider呼出0回を推測できません");
   }
   for (const gate of data.remainingGates ?? []) {
     if (!allowedStates.has(gate.status) || !gate.issueUrl || !gate.environment || !gate.scope) {
