@@ -62,6 +62,23 @@ export interface PublicApiError {
   message: string;
 }
 
+export interface SignInInput {
+  email: string;
+  password: string;
+}
+
+export interface AuthenticatedSessionResponse {
+  status: "authenticated";
+  user: {
+    name: string;
+    email: string;
+  };
+}
+
+export interface SignedOutResponse {
+  status: "signed_out";
+}
+
 export interface VerificationEmailRequest {
   email: string;
   returnTo?: string;
@@ -156,6 +173,41 @@ export function isPublicApiError(value: unknown): value is PublicApiError {
   if (typeof value !== "object" || value === null) return false;
   const candidate = value as Partial<PublicApiError>;
   return typeof candidate.code === "string" && typeof candidate.message === "string";
+}
+
+export function validateSignInInput(input: unknown): SignInInput | null {
+  if (typeof input !== "object" || input === null) return null;
+  const candidate = input as Partial<Record<keyof SignInInput, unknown>>;
+  const email =
+    typeof candidate.email === "string"
+      ? candidate.email.trim().toLowerCase()
+      : "";
+  const password = typeof candidate.password === "string" ? candidate.password : "";
+  if (
+    email.length === 0 ||
+    email.length > REGISTRATION_LIMITS.emailMaxLength ||
+    !SIMPLE_EMAIL_PATTERN.test(email) ||
+    password.length < REGISTRATION_LIMITS.passwordMinLength ||
+    password.length > REGISTRATION_LIMITS.passwordMaxLength
+  ) {
+    return null;
+  }
+  return { email, password };
+}
+
+export function isAuthenticatedSessionResponse(
+  value: unknown,
+): value is AuthenticatedSessionResponse {
+  if (typeof value !== "object" || value === null) return false;
+  const candidate = value as Partial<AuthenticatedSessionResponse>;
+  const user = candidate.user;
+  return (
+    candidate.status === "authenticated" &&
+    typeof user === "object" &&
+    user !== null &&
+    typeof user.name === "string" &&
+    typeof user.email === "string"
+  );
 }
 
 export function validateVerificationEmailRequest(

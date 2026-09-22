@@ -196,6 +196,13 @@ button {
 
 button:hover:not(:disabled) { background: #1b3f34; }
 
+button:focus-visible,
+a:focus-visible,
+input:focus-visible {
+  outline: 0.2rem solid #a9583b;
+  outline-offset: 0.2rem;
+}
+
 button:disabled,
 input:disabled {
   cursor: wait;
@@ -307,6 +314,27 @@ input:disabled {
   color: #77837e;
   font-size: 0.74rem;
   line-height: 1.65;
+}
+
+.availability-note a,
+.session-email { color: #46695c; }
+
+.session-restoring { min-height: 12rem; }
+
+.session-panel h2 { margin: 0; font-size: clamp(1.7rem, 4vw, 2.3rem); }
+
+.session-email { margin: 0.55rem 0 1.5rem; overflow-wrap: anywhere; }
+
+.revoke-form {
+  margin-top: 2rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid rgb(33 53 47 / 12%);
+}
+
+.revoke-form > p { margin: 0 0 0.5rem; color: #6b7974; font-size: 0.82rem; line-height: 1.6; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; }
 }
 
 @media (max-width: 800px) {

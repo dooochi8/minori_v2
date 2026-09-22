@@ -216,6 +216,7 @@ export default function Register() {
 
         <p className="availability-note">
           現在は確認メール配送の準備中です。登録後も「送信済み」とは表示しません。
+          <br />登録済みの場合は <a href="/login">ログイン</a> へ進んでください。
         </p>
       </section>
     </main>
