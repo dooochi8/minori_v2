@@ -68,6 +68,8 @@ Provider成功後も、結果保存コールバックが `committed: true` と�
 - `AiRunRepository.getRun(runId, { afterSequence, eventLimit })`: 永続層からRun、指定cursorより後のイベント、既知の最新sequence、確定結果を取得する。状態GETと再認可用読取は `eventLimit: 0`、SSE開始時も最大1,001件に制限する。
 - `authorizeRunAccess({ request, run })`: server-side Sessionと現在所属を使い、その時点でRunを取得できるかを厳密なbooleanで返す。
 
+repositoryは重複sequenceを一意化した後のlogical event件数へ `eventLimit` を適用し、`afterSequence` より後のevent、`latestSequence`、Run本体を同一snapshotから返す。`eventLimit: 0` ではevent本文を取得しない。確定結果の本文・参照IDはDBから無制限に取得せず、repository側でも取得前またはquery段階でbound／projectionする。transport側の上限は取得後の多層防御であり、DB読取量の上限を代替しない。
+
 クライアントがquery等で申告した園ID・利用者IDは認可根拠にしない。状態GETとSSE開始時にrepository由来のRunで認可し、SSEは各イベント送出直前にもRunを再取得して再認可する。退園・所属変更・Session失効・認可境界の例外はfail-closedで以後のイベントを送らない。認可snapshotをstream寿命中ずっとcacheしない。
 
 routerへmountした相対pathは次のとおり。
@@ -111,6 +113,7 @@ streamは1回のpullにつき1イベントだけ進め、読み手のbackpressur
 - SSE本文非搭載、結果payload上限、再送件数上限
 - repository例外の固定503化とstderr／responseへの詳細非漏えい
 - 確定結果のallowlist projection、`succeeded && settled` Gate、参照ID・本文の事前上限
+- 欠落・非object・Arrayの結果shapeを固定エラーへ閉じ、例外詳細を出さないこと
 - repositoryのbounded読取引数とsequence連続性
 
 この単体検証は対象domainと独立transport契約の証拠であり、実ProviderのCapability・保持条件・料金、公開APIへのmount、実Session・現在所属・永続repositoryとの接続、SSE復旧率95%の実環境計測、202後のdispatch耐久性、DBの同時操作安全性、Usage精算、Dify通信0件を合格とするものではない。これらは後続統合とPhase 0試験に残す。

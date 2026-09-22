@@ -66,6 +66,13 @@ function isStoredAiRun(value: unknown, runId: string): value is StoredAiRun {
   const record = value as Partial<StoredAiRun>;
   if (typeof record.run !== "object" || record.run === null) return false;
   const run = record.run;
+  const result = record.result;
+  const hasValidResultShape =
+    result === null ||
+    (typeof result === "object" &&
+      !Array.isArray(result) &&
+      typeof result.reference === "string" &&
+      typeof result.content === "string");
   return (
     run.id === runId &&
     typeof run.organizationId === "string" &&
@@ -77,6 +84,7 @@ function isStoredAiRun(value: unknown, runId: string): value is StoredAiRun {
         run.resultReference.length > 0 &&
         run.resultReference.length <= MAX_RESULT_REFERENCE_LENGTH)) &&
     Array.isArray(record.events) &&
+    hasValidResultShape &&
     Number.isSafeInteger(record.latestSequence) &&
     typeof record.latestSequence === "number" &&
     record.latestSequence >= 0

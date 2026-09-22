@@ -443,6 +443,27 @@ test("確定結果はallowlist projectionだけを返し、未知fieldを落と�
   });
 });
 
+test("欠落・非object・Arrayのresultを固定エラーへ閉じ、stderrへ漏らさない", async () => {
+  const record = succeededFixture();
+  const messages = [];
+  const originalConsoleError = console.error;
+  console.error = (...values) => messages.push(values.join(" "));
+  try {
+    for (const invalidResult of [undefined, "private-result", []]) {
+      const app = transport.createAiRunRouter({
+        repository: repository({ ...record, result: invalidResult }),
+        authorizeRunAccess: async () => true,
+      });
+      const response = await app.request("/run-1");
+      assert.equal(response.status, 500);
+      assert.deepEqual(await response.json(), { code: "run_record_invalid" });
+    }
+  } finally {
+    console.error = originalConsoleError;
+  }
+  assert.equal(messages.length, 0);
+});
+
 test("確定本文はsucceededかつsettledだけに限定する", async () => {
   const record = succeededFixture();
   const inconsistent = transport.createAiRunRouter({
