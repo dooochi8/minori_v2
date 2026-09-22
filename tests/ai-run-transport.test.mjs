@@ -23,14 +23,21 @@ function succeededFixture() {
       { runId: run.id, sequence: 2, type: "status", status: "running" },
       { runId: run.id, sequence: 3, type: "completed", status: "succeeded" },
     ],
+    latestSequence: 3,
     result: { reference: "artifact-1", content: "synthetic final draft" },
   };
 }
 
 function repository(record) {
   return {
-    async getRun(runId) {
-      return runId === record.run.id ? record : null;
+    async getRun(runId, { afterSequence, eventLimit }) {
+      if (runId !== record.run.id) return null;
+      return {
+        ...record,
+        events: record.events
+          .filter((event) => event.sequence > afterSequence)
+          .slice(0, eventLimit),
+      };
     },
   };
 }
@@ -72,6 +79,7 @@ async function executedFixture() {
     record: {
       run: execution.run,
       events: execution.events,
+      latestSequence: execution.events.at(-1).sequence,
       result: {
         reference: "artifact-stream",
         content: execution.output,
@@ -269,9 +277,16 @@ test("client abortはRunを取消さず、backpressureで未読イベントを�
   let repositoryReads = 0;
   const app = transport.createAiRunRouter({
     repository: {
-      async getRun(runId) {
+      async getRun(runId, { afterSequence, eventLimit }) {
         repositoryReads += 1;
-        return runId === record.run.id ? record : null;
+        return runId === record.run.id
+          ? {
+              ...record,
+              events: record.events
+                .filter((event) => event.sequence > afterSequence)
+                .slice(0, eventLimit),
+            }
+          : null;
       },
     },
     authorizeRunAccess: async () => true,
@@ -310,6 +325,17 @@ test("本文はSSEへ載せず、確定結果responseのpayload上限を超え�
   const oversized = await oversizedApp.request("/run-stream");
   assert.equal(oversized.status, 500);
   assert.deepEqual(await oversized.json(), { code: "run_payload_too_large" });
+
+  const oversizedReference = "r".repeat(70 * 1024);
+  const oversizedReferenceApp = transport.createAiRunRouter({
+    repository: repository({
+      ...record,
+      run: { ...record.run, resultReference: oversizedReference },
+      result: { reference: oversizedReference, content: "bounded" },
+    }),
+    authorizeRunAccess: async () => true,
+  });
+  assert.equal((await oversizedReferenceApp.request("/run-stream")).status, 500);
 });
 
 test("truthy文字列・認可例外・repositoryの別Run返却をfail-closedで拒否する", async () => {
@@ -334,6 +360,12 @@ test("truthy文字列・認可例外・repositoryの別Run返却をfail-closed�
     authorizeRunAccess: async () => true,
   });
   assert.equal((await mismatched.request("/different-run")).status, 500);
+
+  const malformed = transport.createAiRunRouter({
+    repository: { async getRun() { return { run: null }; } },
+    authorizeRunAccess: async () => true,
+  });
+  assert.equal((await malformed.request("/run-1")).status, 500);
 });
 
 test("古すぎるcursorの一括再送を上限で拒否する", async () => {
@@ -345,7 +377,11 @@ test("古すぎるcursorの一括再送を上限で拒否する", async () => {
     status: "running",
   }));
   const app = transport.createAiRunRouter({
-    repository: repository({ ...record, events: manyEvents }),
+    repository: repository({
+      ...record,
+      events: manyEvents,
+      latestSequence: 1_001,
+    }),
     authorizeRunAccess: async () => true,
   });
 
@@ -355,4 +391,121 @@ test("古すぎるcursorの一括再送を上限で拒否する", async () => {
     code: "cursor_too_old",
     latestCursor: 1_001,
   });
+});
+
+test("repository例外は固定503へ閉じ、生例外をstderrやresponseへ漏らさない", async () => {
+  const secret = "SECRET_DB_DETAIL";
+  const messages = [];
+  const originalConsoleError = console.error;
+  console.error = (...values) => messages.push(values.join(" "));
+  try {
+    const app = transport.createAiRunRouter({
+      repository: {
+        async getRun() {
+          throw new Error(secret);
+        },
+      },
+      authorizeRunAccess: async () => true,
+    });
+
+    for (const path of ["/run-1", "/run-1/events"]) {
+      const response = await app.request(path);
+      assert.equal(response.status, 503);
+      assert.deepEqual(await response.json(), {
+        code: "run_repository_unavailable",
+      });
+    }
+  } finally {
+    console.error = originalConsoleError;
+  }
+  assert.equal(messages.length, 0);
+  assert.doesNotMatch(messages.join(" "), new RegExp(secret, "u"));
+});
+
+test("確定結果はallowlist projectionだけを返し、未知fieldを落とす", async () => {
+  const record = succeededFixture();
+  const app = transport.createAiRunRouter({
+    repository: repository({
+      ...record,
+      result: {
+        ...record.result,
+        token: "private-token",
+        providerRequestId: "private-provider-request",
+      },
+    }),
+    authorizeRunAccess: async () => true,
+  });
+
+  const response = await app.request("/run-1");
+  assert.deepEqual((await response.json()).result, {
+    reference: "artifact-1",
+    content: "synthetic final draft",
+  });
+});
+
+test("確定本文はsucceededかつsettledだけに限定する", async () => {
+  const record = succeededFixture();
+  const inconsistent = transport.createAiRunRouter({
+    repository: repository({
+      ...record,
+      run: { ...record.run, settlementStatus: "reconciliation_pending" },
+    }),
+    authorizeRunAccess: async () => true,
+  });
+  const inconsistentResponse = await inconsistent.request("/run-1");
+  assert.equal(inconsistentResponse.status, 500);
+  assert.doesNotMatch(await inconsistentResponse.text(), /synthetic final draft/u);
+
+  const pending = transport.createAiRunRouter({
+    repository: repository({
+      ...record,
+      run: {
+        ...record.run,
+        status: "running",
+        settlementStatus: "reconciliation_pending",
+      },
+    }),
+    authorizeRunAccess: async () => true,
+  });
+  const pendingResponse = await pending.request("/run-1");
+  assert.equal(pendingResponse.status, 200);
+  assert.equal((await pendingResponse.json()).result, null);
+});
+
+test("repository読取はcursorと最大1001件のbounded契約を渡す", async () => {
+  const record = succeededFixture();
+  const reads = [];
+  const baseRepository = repository(record);
+  const app = transport.createAiRunRouter({
+    repository: {
+      async getRun(runId, options) {
+        reads.push(options);
+        return baseRepository.getRun(runId, options);
+      },
+    },
+    authorizeRunAccess: async () => true,
+  });
+
+  const response = await app.request("/run-1/events?cursor=1");
+  await response.text();
+  assert.deepEqual(reads[0], { afterSequence: 1, eventLimit: 1_001 });
+  assert.equal(reads.slice(1).every((read) => read.eventLimit === 0), true);
+
+  await app.request("/run-1");
+  assert.deepEqual(reads.at(-1), { afterSequence: 0, eventLimit: 0 });
+});
+
+test("sequence欠落は静かに送らずrepository不整合として拒否する", async () => {
+  const record = succeededFixture();
+  const app = transport.createAiRunRouter({
+    repository: repository({
+      ...record,
+      events: [record.events[0], record.events[2]],
+    }),
+    authorizeRunAccess: async () => true,
+  });
+
+  const response = await app.request("/run-1/events");
+  assert.equal(response.status, 500);
+  assert.deepEqual(await response.json(), { code: "run_events_invalid" });
 });

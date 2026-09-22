@@ -4,7 +4,9 @@ import { observeRunEvents, type RunEvent } from "../../domain/ai/events.js";
 import { RUN_STATUSES, type AiRun } from "../../domain/ai/run.js";
 
 const MAX_RUN_ID_LENGTH = 128;
+const MAX_RESULT_REFERENCE_LENGTH = 256;
 const MAX_RESULT_RESPONSE_BYTES = 64 * 1024;
+const MAX_RESULT_CONTENT_CODE_UNITS = 8 * 1024;
 const MAX_SSE_EVENT_BYTES = 4 * 1024;
 const MAX_SSE_REPLAY_EVENTS = 1_000;
 const RUN_EVENT_TYPES = [
@@ -16,18 +18,29 @@ const RUN_EVENT_TYPES = [
   "failed",
   "cancelled",
 ] as const;
+const SETTLEMENT_STATUSES = [
+  "not_started",
+  "settled",
+  "reconciliation_pending",
+] as const;
 
 export interface StoredAiRun {
   readonly run: AiRun;
   readonly events: readonly RunEvent[];
+  readonly latestSequence: number;
   readonly result: {
     readonly reference: string;
     readonly content: string;
   } | null;
 }
 
+export interface AiRunReadOptions {
+  readonly afterSequence: number;
+  readonly eventLimit: number;
+}
+
 export interface AiRunRepository {
-  getRun(runId: string): Promise<StoredAiRun | null>;
+  getRun(runId: string, options: AiRunReadOptions): Promise<StoredAiRun | null>;
 }
 
 export interface RunAccessInput {
@@ -48,6 +61,28 @@ function isValidRunId(runId: string): boolean {
   );
 }
 
+function isStoredAiRun(value: unknown, runId: string): value is StoredAiRun {
+  if (typeof value !== "object" || value === null) return false;
+  const record = value as Partial<StoredAiRun>;
+  if (typeof record.run !== "object" || record.run === null) return false;
+  const run = record.run;
+  return (
+    run.id === runId &&
+    typeof run.organizationId === "string" &&
+    typeof run.userId === "string" &&
+    RUN_STATUSES.includes(run.status) &&
+    SETTLEMENT_STATUSES.includes(run.settlementStatus) &&
+    (run.resultReference === null ||
+      (typeof run.resultReference === "string" &&
+        run.resultReference.length > 0 &&
+        run.resultReference.length <= MAX_RESULT_REFERENCE_LENGTH)) &&
+    Array.isArray(record.events) &&
+    Number.isSafeInteger(record.latestSequence) &&
+    typeof record.latestSequence === "number" &&
+    record.latestSequence >= 0
+  );
+}
+
 function jsonResponse(value: unknown, status = 200): Response {
   const body = JSON.stringify(value);
   if (new TextEncoder().encode(body).byteLength > MAX_RESULT_RESPONSE_BYTES) {
@@ -62,6 +97,24 @@ function jsonResponse(value: unknown, status = 200): Response {
   });
 }
 
+type RunReadResult =
+  | { readonly kind: "found"; readonly record: StoredAiRun }
+  | { readonly kind: "not_found" }
+  | { readonly kind: "unavailable" };
+
+async function readRun(
+  dependencies: AiRunRouterDependencies,
+  runId: string,
+  options: AiRunReadOptions,
+): Promise<RunReadResult> {
+  try {
+    const record = await dependencies.repository.getRun(runId, options);
+    return record === null ? { kind: "not_found" } : { kind: "found", record };
+  } catch {
+    return { kind: "unavailable" };
+  }
+}
+
 async function isAuthorized(
   dependencies: AiRunRouterDependencies,
   request: Request,
@@ -74,7 +127,17 @@ async function isAuthorized(
   }
 }
 
-function canonicalEvents(record: StoredAiRun): readonly RunEvent[] | null {
+function canonicalEvents(
+  record: StoredAiRun,
+  afterSequence: number,
+): readonly RunEvent[] | null {
+  if (
+    !Number.isSafeInteger(record.latestSequence) ||
+    record.latestSequence < 0 ||
+    record.events.length > MAX_SSE_REPLAY_EVENTS + 1
+  ) {
+    return null;
+  }
   const bySequence = new Map<number, RunEvent>();
   for (const event of record.events) {
     if (
@@ -82,7 +145,8 @@ function canonicalEvents(record: StoredAiRun): readonly RunEvent[] | null {
       event === null ||
       event.runId !== record.run.id ||
       !Number.isSafeInteger(event.sequence) ||
-      event.sequence <= 0 ||
+      event.sequence <= afterSequence ||
+      event.sequence > record.latestSequence ||
       !RUN_EVENT_TYPES.includes(event.type) ||
       !RUN_STATUSES.includes(event.status)
     ) {
@@ -97,7 +161,46 @@ function canonicalEvents(record: StoredAiRun): readonly RunEvent[] | null {
     }
     bySequence.set(event.sequence, event);
   }
-  return [...bySequence.values()].sort((left, right) => left.sequence - right.sequence);
+  const events = [...bySequence.values()].sort(
+    (left, right) => left.sequence - right.sequence,
+  );
+  for (let index = 0; index < events.length; index += 1) {
+    if (events[index]?.sequence !== afterSequence + index + 1) {
+      return null;
+    }
+  }
+  return events;
+}
+
+function projectResult(record: StoredAiRun):
+  | { readonly kind: "ready"; readonly result: { reference: string; content: string } }
+  | { readonly kind: "absent" }
+  | { readonly kind: "too_large" }
+  | { readonly kind: "invalid" } {
+  if (record.run.status !== "succeeded") {
+    return { kind: "absent" };
+  }
+  if (
+    record.run.settlementStatus !== "settled" ||
+    record.result === null ||
+    typeof record.result.reference !== "string" ||
+    typeof record.result.content !== "string" ||
+    record.result.reference.length === 0 ||
+    record.result.reference.length > MAX_RESULT_REFERENCE_LENGTH ||
+    record.result.reference !== record.run.resultReference
+  ) {
+    return { kind: "invalid" };
+  }
+  if (record.result.content.length > MAX_RESULT_CONTENT_CODE_UNITS) {
+    return { kind: "too_large" };
+  }
+  return {
+    kind: "ready",
+    result: {
+      reference: record.result.reference,
+      content: record.result.content,
+    },
+  };
 }
 
 function parseCursor(request: Request): number | null {
@@ -145,31 +248,45 @@ export function createAiRunRouter(dependencies: AiRunRouterDependencies): Hono {
       return jsonResponse({ code: "invalid_cursor" }, 400);
     }
 
-    const record = await dependencies.repository.getRun(runId);
-    if (record === null) {
+    const read = await readRun(dependencies, runId, {
+      afterSequence: cursor,
+      eventLimit: MAX_SSE_REPLAY_EVENTS + 1,
+    });
+    if (read.kind === "unavailable") {
+      return jsonResponse({ code: "run_repository_unavailable" }, 503);
+    }
+    if (read.kind === "not_found") {
       return jsonResponse({ code: "run_not_found" }, 404);
     }
-    if (record.run.id !== runId) {
+    const record = read.record;
+    if (!isStoredAiRun(record, runId)) {
       return jsonResponse({ code: "run_record_invalid" }, 500);
     }
     if (!(await isAuthorized(dependencies, context.req.raw, record.run))) {
       return jsonResponse({ code: "run_access_denied" }, 403);
     }
 
-    const events = canonicalEvents(record);
+    if (cursor > record.latestSequence) {
+      return jsonResponse(
+        { code: "cursor_out_of_range", maxCursor: record.latestSequence },
+        409,
+      );
+    }
+    const events = canonicalEvents(record, cursor);
     if (events === null) {
       return jsonResponse({ code: "run_events_invalid" }, 500);
-    }
-    const maxSequence = events.at(-1)?.sequence ?? 0;
-    if (cursor > maxSequence) {
-      return jsonResponse({ code: "cursor_out_of_range", maxCursor: maxSequence }, 409);
     }
     const observed = observeRunEvents(record.run, events, cursor);
     if (observed.events.length > MAX_SSE_REPLAY_EVENTS) {
       return jsonResponse(
-        { code: "cursor_too_old", latestCursor: maxSequence },
+        { code: "cursor_too_old", latestCursor: record.latestSequence },
         409,
       );
+    }
+    if (
+      (observed.events.at(-1)?.sequence ?? cursor) !== record.latestSequence
+    ) {
+      return jsonResponse({ code: "run_events_invalid" }, 500);
     }
     const frames = observed.events.map(sseFrame);
     if (frames.some((frame) => frame === null)) {
@@ -203,17 +320,15 @@ export function createAiRunRouter(dependencies: AiRunRouterDependencies): Hono {
             return;
           }
 
-          let current: StoredAiRun | null = null;
-          try {
-            current = await dependencies.repository.getRun(runId);
-          } catch {
-            // A read failure cannot preserve authorization, so stop the stream.
-          }
+          const currentRead = await readRun(dependencies, runId, {
+            afterSequence: 0,
+            eventLimit: 0,
+          });
           if (closed) return;
           if (
-            current === null ||
-            current.run.id !== runId ||
-            !(await isAuthorized(dependencies, request, current.run))
+            currentRead.kind !== "found" ||
+            !isStoredAiRun(currentRead.record, runId) ||
+            !(await isAuthorized(dependencies, request, currentRead.record.run))
           ) {
             closed = true;
             if (abortHandler !== undefined) {
@@ -257,25 +372,32 @@ export function createAiRunRouter(dependencies: AiRunRouterDependencies): Hono {
       return jsonResponse({ code: "invalid_run_id" }, 400);
     }
 
-    const record = await dependencies.repository.getRun(runId);
-    if (record === null) {
+    const read = await readRun(dependencies, runId, {
+      afterSequence: 0,
+      eventLimit: 0,
+    });
+    if (read.kind === "unavailable") {
+      return jsonResponse({ code: "run_repository_unavailable" }, 503);
+    }
+    if (read.kind === "not_found") {
       return jsonResponse({ code: "run_not_found" }, 404);
     }
-    if (record.run.id !== runId) {
+    const record = read.record;
+    if (!isStoredAiRun(record, runId)) {
       return jsonResponse({ code: "run_record_invalid" }, 500);
     }
     if (!(await isAuthorized(dependencies, context.req.raw, record.run))) {
       return jsonResponse({ code: "run_access_denied" }, 403);
     }
 
-    const result =
-      record.run.status === "succeeded" &&
-      record.result !== null &&
-      typeof record.result.reference === "string" &&
-      typeof record.result.content === "string" &&
-      record.result.reference === record.run.resultReference
-        ? record.result
-        : null;
+    const projected = projectResult(record);
+    if (projected.kind === "too_large") {
+      return jsonResponse({ code: "run_payload_too_large" }, 500);
+    }
+    if (projected.kind === "invalid") {
+      return jsonResponse({ code: "run_record_invalid" }, 500);
+    }
+    const result = projected.kind === "ready" ? projected.result : null;
 
     return jsonResponse({
       runId: record.run.id,

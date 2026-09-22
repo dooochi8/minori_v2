@@ -65,7 +65,7 @@ Provider成功後も、結果保存コールバックが `committed: true` と�
 
 `createAiRunRouter` は次のserver-side境界を注入する。
 
-- `AiRunRepository.getRun(runId)`: 永続層からRun、イベント、確定結果を取得する。
+- `AiRunRepository.getRun(runId, { afterSequence, eventLimit })`: 永続層からRun、指定cursorより後のイベント、既知の最新sequence、確定結果を取得する。状態GETと再認可用読取は `eventLimit: 0`、SSE開始時も最大1,001件に制限する。
 - `authorizeRunAccess({ request, run })`: server-side Sessionと現在所属を使い、その時点でRunを取得できるかを厳密なbooleanで返す。
 
 クライアントがquery等で申告した園ID・利用者IDは認可根拠にしない。状態GETとSSE開始時にrepository由来のRunで認可し、SSEは各イベント送出直前にもRunを再取得して再認可する。退園・所属変更・Session失効・認可境界の例外はfail-closedで以後のイベントを送らない。認可snapshotをstream寿命中ずっとcacheしない。
@@ -75,9 +75,9 @@ routerへmountした相対pathは次のとおり。
 - `GET /:runId`: Run状態、精算状態、参照IDと一致する確定結果だけを返す。
 - `GET /:runId/events`: `text/event-stream` でRunイベントを再送する。
 
-SSEのcursorは `?cursor=` または標準の `Last-Event-ID` を使う。両方がある場合は同値を要求し、欠落時は0として先頭から返す。負数、小数、先頭ゼロ、非数、安全整数外、query/headerの競合は400、既知最大sequenceより未来は409とする。終端cursorと同値なら空streamを正常終了する。完全に同じ重複イベントは1件へ畳み、同一sequenceで内容が矛盾するrepositoryデータは500で拒否する。
+SSEのcursorは `?cursor=` または標準の `Last-Event-ID` を使う。両方がある場合は同値を要求し、欠落時は0として先頭から返す。負数、小数、先頭ゼロ、非数、安全整数外、重複query、query/headerの競合は400、既知最大sequenceより未来は409とする。終端cursorと同値なら空streamを正常終了する。現段階ではevent retentionを行わず、cursor直後から最新sequenceまでの連続eventを要求する。完全に同じ重複イベントは1件へ畳み、sequence欠落または同一sequenceで内容が矛盾するrepositoryデータは500で拒否する。
 
-streamは1回のpullにつき1イベントだけ進め、読み手のbackpressureに従う。client abortやreader cancelは通信資源の解放だけを行い、Run取消・新Run作成・Provider再実行・精算を発火しない。1イベントは4 KiB、1接続の再送は1,000件、確定結果JSONは64 KiBを上限とする。古すぎるcursorで1,000件を超える再送は409とし、`latestCursor`を返す。SSE payloadはRun ID、sequence、イベント種別、状態のallowlistだけで、入力本文・生成本文・Token・Provider情報・例外詳細を含めない。確定本文は認可済み状態GETだけから取得する。
+streamは1回のpullにつき1イベントだけ進め、読み手のbackpressureに従う。client abortやreader cancelは通信資源の解放だけを行い、Run取消・新Run作成・Provider再実行・精算を発火しない。1イベントは4 KiB、1接続の再送は1,000件、確定結果本文はJSON組立前に8,192 UTF-16 code unit、確定結果JSONは64 KiBを上限とする。古すぎるcursorで1,000件を超える再送は409とし、`latestCursor`を返す。SSE payloadはRun ID、sequence、イベント種別、状態のallowlistだけで、入力本文・生成本文・Token・Provider情報・例外詳細を含めない。確定本文は `succeeded` かつ `settled` で成果物参照が一致する場合だけ、`reference` と `content` の明示projectionとして認可済み状態GETから返す。repository例外は生のmessage・stackをログや応答へ渡さず固定503へ閉じる。
 
 ## 単体検証
 
@@ -109,5 +109,8 @@ streamは1回のpullにつき1イベントだけ進め、読み手のbackpressur
 - 完全重複eventの一意化と矛盾重複の拒否
 - client abortがRun取消を作らず、未読イベントを先送りしないこと
 - SSE本文非搭載、結果payload上限、再送件数上限
+- repository例外の固定503化とstderr／responseへの詳細非漏えい
+- 確定結果のallowlist projection、`succeeded && settled` Gate、参照ID・本文の事前上限
+- repositoryのbounded読取引数とsequence連続性
 
 この単体検証は対象domainと独立transport契約の証拠であり、実ProviderのCapability・保持条件・料金、公開APIへのmount、実Session・現在所属・永続repositoryとの接続、SSE復旧率95%の実環境計測、202後のdispatch耐久性、DBの同時操作安全性、Usage精算、Dify通信0件を合格とするものではない。これらは後続統合とPhase 0試験に残す。
