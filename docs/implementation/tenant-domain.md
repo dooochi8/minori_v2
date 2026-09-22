@@ -51,9 +51,9 @@
 - `changeMembershipRole`: 現在Roleを条件付き更新し、`membership_states.version`、所属イベント、本文なし監査を同一D1 transactionで確定する
 - `exitMembership`: Better Authの現在Membershipである`member`行を物理削除し、cascadeで現在stateを消した後も、独立した所属イベントsnapshotと本文なし監査を保持する
 
-各要求では、DBから現在のSession、メール確認、`user_account_states`、`organization_states`、actor／targetの`member`と`membership_states`、active owner数を読み直す。state行欠損、active以外、stateとmemberの主体不一致、同じ園・本人の重複Membership、他園、Role不足を許可へ倒さない。表示中のactive organizationは参照しない。
+各要求では、DBから現在のSession、メール確認、`user_account_states`、`organization_states`、actor／targetの`member`と`membership_states`、active owner数を読み直す。SessionはHIRANO-388の契約と同じidle 14日・absolute 30日をこの非公開service内のprivate定数で検査し、`expires_at`が未来でも`updated_at`または`created_at`の境界到達時に拒否する。state行欠損、active以外、stateとmemberの主体不一致、同じ園・本人の重複Membership、他園、Role不足を許可へ倒さない。表示中のactive organizationは参照しない。HIRANO-388統合時に定数の共通化要否を確認する。
 
-初回認可の後も、条件付き`UPDATE`／`DELETE`内でSession期限、本人確認、lifecycle status/version、actor Role/state version、target Role/state version、園・本人一致、重複数、owner数を再照合する。先行DMLが0件なら`tenant_transaction_guards`のCHECK違反を起こし、D1 `batch()` 全体をrollbackする。Role更新後のstate version更新が0件の場合も同じguardを再評価する。guard行は成功transactionの最後に削除し、業務履歴には残さない。eventまたはauditのINSERTが失敗した場合も、Role変更／退園を含むtransaction全体をrollbackする。
+初回認可の後も、条件付き`UPDATE`／`DELETE`内でSessionの`expires_at`・`created_at`・`updated_at`とidle/absolute境界、本人確認、lifecycle status/version、actor Role/state version、target Role/state version、園・本人一致、重複数、owner数を再照合する。先行DML直後にもSession時刻をguardで再検査し、事前取得後に時刻情報が変わった場合は全体をrollbackする。先行DMLが0件なら`tenant_transaction_guards`のCHECK違反を起こし、D1 `batch()` 全体をrollbackする。Role更新後のstate version更新が0件の場合も同じguardを再評価する。guard行は成功transactionの最後に削除し、業務履歴には残さない。eventまたはauditのINSERTが失敗した場合も、Role変更／退園を含むtransaction全体をrollbackする。
 
 所属イベントの`operation_id`は一意で、operation種別・園・actor・対象Membership・次Roleから作るpayload hashを保存する。現在有効なSession、本人state、園stateを確認した後に限り、同じoperation ID・同じpayloadは`replayed`として最小結果を返す。同じoperation IDの異なるpayloadは拒否する。退園再送でMembershipや旧Roleを復元しない。
 
@@ -62,6 +62,8 @@
 `apps/api/tests/tenant-db.test.mjs` はlocal D1と正式Migrationを使い、正常系に加えて次を検証する。
 
 - state欠損・停止、自己owner昇格、別園、actor／target重複Membership
+- `expires_at`が未来でもidle 14日・absolute 30日の境界で初回操作とreceipt replayを拒否
+- 初回取得後にSession時刻が変わったRole変更／退園の完全rollback
 - 退園後の新規要求拒否、認証済み同一operation再送、異payload衝突
 - actorの降格／退園後の再要求拒否
 - 最後のowner二人による同時降格／同時退園で一人を保持

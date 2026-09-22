@@ -8,6 +8,8 @@ import {
 
 const encoder = new TextEncoder();
 const roles = new Set<TenantRole>(["owner", "admin", "member"]);
+const sessionIdleMs = 14 * 24 * 60 * 60 * 1_000;
+const sessionAbsoluteMs = 30 * 24 * 60 * 60 * 1_000;
 
 type DenialReason = Exclude<AuthorizationDecision, { allowed: true }>["reason"];
 type MutationReason =
@@ -39,6 +41,8 @@ export type ExitMembershipRequest = MutationBase;
 interface AuthSnapshot {
   readonly email_verified: number;
   readonly session_expires_at: number;
+  readonly session_created_at: number;
+  readonly session_updated_at: number;
   readonly user_status: "active" | "suspended" | "deleted";
   readonly user_state_version: number;
   readonly organization_status: "active" | "suspended" | "deleted";
@@ -110,6 +114,8 @@ async function readAuthSnapshot(
     .prepare(
       `SELECT user.email_verified,
               session.expires_at AS session_expires_at,
+              session.created_at AS session_created_at,
+              session.updated_at AS session_updated_at,
               user_state.status AS user_status,
               user_state.version AS user_state_version,
               organization_state.status AS organization_status,
@@ -127,7 +133,14 @@ async function readAuthSnapshot(
 
   if (snapshot === null) return { ok: false, reason: "session_inactive" };
   if (snapshot.email_verified !== 1) return { ok: false, reason: "identity_not_verified" };
-  if (snapshot.session_expires_at <= nowEpochMs) {
+  if (
+    !validNow(snapshot.session_expires_at) ||
+    !validNow(snapshot.session_created_at) ||
+    !validNow(snapshot.session_updated_at) ||
+    snapshot.session_expires_at <= nowEpochMs ||
+    snapshot.session_created_at <= nowEpochMs - sessionAbsoluteMs ||
+    snapshot.session_updated_at <= nowEpochMs - sessionIdleMs
+  ) {
     return { ok: false, reason: "session_expired" };
   }
   if (snapshot.user_status !== "active") return { ok: false, reason: "identity_inactive" };
@@ -283,7 +296,10 @@ function commonMutationPredicate(): string {
       JOIN user ON user.id = session.user_id
       JOIN user_account_states AS user_state ON user_state.user_id = user.id
       WHERE session.id = ? AND session.user_id = ?
-        AND session.expires_at > ? AND user.email_verified = 1
+        AND session.expires_at = ? AND session.created_at = ? AND session.updated_at = ?
+        AND session.expires_at > ?
+        AND session.created_at > ? AND session.updated_at > ?
+        AND user.email_verified = 1
         AND user_state.status = 'active' AND user_state.version = ?
     )
     AND EXISTS (
@@ -316,7 +332,12 @@ function commonBindings(
   return [
     request.sessionId,
     request.actorUserId,
+    auth.session_expires_at,
+    auth.session_created_at,
+    auth.session_updated_at,
     nowEpochMs,
+    nowEpochMs - sessionAbsoluteMs,
+    nowEpochMs - sessionIdleMs,
     auth.user_state_version,
     request.organizationId,
     auth.organization_state_version,
@@ -328,6 +349,43 @@ function commonBindings(
     request.organizationId,
     request.actorUserId,
   ];
+}
+
+function sessionGuardStatement(
+  database: D1Database,
+  guardId: string,
+  request: MutationBase,
+  nowEpochMs: number,
+  auth: AuthSnapshot,
+): D1PreparedStatement {
+  return database
+    .prepare(
+      `UPDATE tenant_transaction_guards
+       SET assertion = CASE WHEN EXISTS (
+         SELECT 1 FROM session
+         JOIN user ON user.id = session.user_id
+         JOIN user_account_states AS user_state ON user_state.user_id = user.id
+         WHERE session.id = ? AND session.user_id = ?
+           AND session.expires_at = ? AND session.created_at = ? AND session.updated_at = ?
+           AND session.expires_at > ?
+           AND session.created_at > ? AND session.updated_at > ?
+           AND user.email_verified = 1 AND user_state.status = 'active'
+           AND user_state.version = ?
+       ) THEN 1 ELSE 0 END
+       WHERE id = ?`,
+    )
+    .bind(
+      request.sessionId,
+      request.actorUserId,
+      auth.session_expires_at,
+      auth.session_created_at,
+      auth.session_updated_at,
+      nowEpochMs,
+      nowEpochMs - sessionAbsoluteMs,
+      nowEpochMs - sessionIdleMs,
+      auth.user_state_version,
+      guardId,
+    );
 }
 
 function denial(decision: AuthorizationDecision): MembershipMutationResult | null {
@@ -439,6 +497,7 @@ export async function changeMembershipRole(
       database
         .prepare("INSERT INTO tenant_transaction_guards (id, assertion) VALUES (?, changes())")
         .bind(guardId),
+      sessionGuardStatement(database, guardId, request, nowEpochMs, auth),
       database
         .prepare(
           `UPDATE membership_states
@@ -581,6 +640,7 @@ export async function exitMembership(
       database
         .prepare("INSERT INTO tenant_transaction_guards (id, assertion) VALUES (?, changes())")
         .bind(guardId),
+      sessionGuardStatement(database, guardId, request, nowEpochMs, auth),
       database
         .prepare(
           `INSERT INTO membership_events

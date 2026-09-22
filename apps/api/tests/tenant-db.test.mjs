@@ -10,6 +10,8 @@ import {
 } from "../dist/domain/tenancy/membership-service.js";
 
 const NOW = 1_800_000_000_000;
+const SESSION_IDLE_MS = 14 * 24 * 60 * 60 * 1_000;
+const SESSION_ABSOLUTE_MS = 30 * 24 * 60 * 60 * 1_000;
 const migrationNames = [
   "0000_audit-logs-base.sql",
   "0001_audit-log-targets.sql",
@@ -204,6 +206,34 @@ test("missing lifecycle rows fail closed", async (t) => {
   assert.deepEqual(await mutationCounts(database), { events: 0, audits: 0, guards: 0 });
 });
 
+test("idle and absolute session boundaries fail closed even while expires_at is future", async (t) => {
+  await t.test("idle role change", async (t) => {
+    const database = await createFixture(t);
+    await database
+      .prepare("UPDATE session SET updated_at = ? WHERE id = 'session-owner-a'")
+      .bind(NOW - SESSION_IDLE_MS)
+      .run();
+    assert.deepEqual(await changeMembershipRole(database, roleRequest()), {
+      ok: false,
+      reason: "session_expired",
+    });
+    assert.deepEqual(await mutationCounts(database), { events: 0, audits: 0, guards: 0 });
+  });
+
+  await t.test("absolute exit", async (t) => {
+    const database = await createFixture(t);
+    await database
+      .prepare("UPDATE session SET created_at = ? WHERE id = 'session-owner-a'")
+      .bind(NOW - SESSION_ABSOLUTE_MS)
+      .run();
+    assert.deepEqual(await exitMembership(database, exitRequest()), {
+      ok: false,
+      reason: "session_expired",
+    });
+    assert.deepEqual(await mutationCounts(database), { events: 0, audits: 0, guards: 0 });
+  });
+});
+
 test("admin self-promotion and cross-tenant target are rejected", async (t) => {
   const database = await createFixture(t);
   await makeSecondOwner(database);
@@ -281,6 +311,21 @@ test("role change retries are idempotent and conflicting payload reuse is reject
     await changeMembershipRole(database, roleRequest({ nextRole: "owner" })),
     { ok: false, reason: "operation_conflict" },
   );
+  assert.deepEqual(await mutationCounts(database), { events: 1, audits: 1, guards: 0 });
+});
+
+test("an expired session cannot read an existing idempotency receipt", async (t) => {
+  const database = await createFixture(t);
+  assert.deepEqual(await changeMembershipRole(database, roleRequest()), { ok: true });
+  await database
+    .prepare("UPDATE session SET updated_at = ? WHERE id = 'session-owner-a'")
+    .bind(NOW - SESSION_IDLE_MS)
+    .run();
+
+  assert.deepEqual(await changeMembershipRole(database, roleRequest()), {
+    ok: false,
+    reason: "session_expired",
+  });
   assert.deepEqual(await mutationCounts(database), { events: 1, audits: 1, guards: 0 });
 });
 
@@ -550,6 +595,54 @@ test("a failed state version update rolls the role change back", async (t) => {
     { role: "member", version: 1 },
   );
   assert.deepEqual(await mutationCounts(database), { events: 0, audits: 0, guards: 0 });
+});
+
+test("session timing changes after the initial read roll the entire mutation back", async (t) => {
+  await t.test("role change", async (t) => {
+    const database = await createFixture(t);
+    await database.prepare(`CREATE TRIGGER expire_session_during_role_change
+      BEFORE UPDATE OF role ON member
+      WHEN OLD.id = 'membership-member-b'
+      BEGIN
+        UPDATE session SET updated_at = ${NOW - SESSION_IDLE_MS}
+        WHERE id = 'session-owner-a';
+      END`).run();
+
+    assert.deepEqual(await changeMembershipRole(database, roleRequest()), {
+      ok: false,
+      reason: "stale_state",
+    });
+    assert.deepEqual(
+      await database.prepare(
+        "SELECT member.role, state.version, session.updated_at FROM member JOIN membership_states AS state ON state.member_id = member.id JOIN session ON session.id = 'session-owner-a' WHERE member.id = 'membership-member-b'",
+      ).first(),
+      { role: "member", version: 1, updated_at: NOW },
+    );
+    assert.deepEqual(await mutationCounts(database), { events: 0, audits: 0, guards: 0 });
+  });
+
+  await t.test("exit", async (t) => {
+    const database = await createFixture(t);
+    await database.prepare(`CREATE TRIGGER expire_session_during_exit
+      BEFORE DELETE ON member
+      WHEN OLD.id = 'membership-member-b'
+      BEGIN
+        UPDATE session SET created_at = ${NOW - SESSION_ABSOLUTE_MS}
+        WHERE id = 'session-owner-a';
+      END`).run();
+
+    assert.deepEqual(await exitMembership(database, exitRequest()), {
+      ok: false,
+      reason: "stale_state",
+    });
+    assert.deepEqual(
+      await database.prepare(
+        "SELECT member.id, state.status, session.created_at FROM member JOIN membership_states AS state ON state.member_id = member.id JOIN session ON session.id = 'session-owner-a' WHERE member.id = 'membership-member-b'",
+      ).first(),
+      { id: "membership-member-b", status: "active", created_at: NOW },
+    );
+    assert.deepEqual(await mutationCounts(database), { events: 0, audits: 0, guards: 0 });
+  });
 });
 
 test("role changes roll back completely when event or audit insertion fails", async (t) => {
