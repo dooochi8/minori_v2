@@ -562,19 +562,27 @@ test("membership history keeps a unique operation and survives current membershi
   assert.notEqual(duplicateOperation.status, 0);
   assert.match(`${duplicateOperation.stdout}\n${duplicateOperation.stderr}`, /UNIQUE constraint failed/u);
 
-  executeSql(scenario, "DELETE FROM member WHERE id = 'history-member';");
+  executeSql(
+    scenario,
+    "DELETE FROM member WHERE id = 'history-member'; DELETE FROM user WHERE id = 'history-user'; DELETE FROM organization WHERE id = 'history-org';",
+  );
   const retained = query(
     scenario,
-    "SELECT operation_id, payload_hash, member_id_snapshot FROM membership_events; SELECT COUNT(*) AS count FROM membership_states;",
+    "SELECT operation_id, payload_hash, organization_id, subject_user_id, member_id_snapshot FROM membership_events; SELECT COUNT(*) AS count FROM membership_states; SELECT COUNT(*) AS count FROM member; SELECT COUNT(*) AS count FROM user WHERE id = 'history-user'; SELECT COUNT(*) AS count FROM organization WHERE id = 'history-org';",
   );
   assert.deepEqual(retained[0].results, [
     {
       operation_id: "operation-1",
       payload_hash: "hash-1",
+      organization_id: "history-org",
+      subject_user_id: "history-user",
       member_id_snapshot: "history-member",
     },
   ]);
   assert.equal(retained[1].results[0].count, 0);
+  assert.equal(retained[2].results[0].count, 0);
+  assert.equal(retained[3].results[0].count, 0);
+  assert.equal(retained[4].results[0].count, 0);
 });
 
 test("migration refuses pre-existing duplicate organization memberships", (t) => {
