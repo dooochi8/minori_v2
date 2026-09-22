@@ -22,7 +22,7 @@
 - `authorizeRoleChange`: Role変更前に操作権限、自己owner昇格、最後のowner喪失を検査する
 - `authorizeMembershipExit`: 退園・除名前に操作権限と最後のowner喪失を検査する
 
-拒否は固定のreason codeだけを返し、本文、Token、個人情報、対象IDを含めない。不明なaction、欠損した所有者・共有範囲、不正な時刻・識別子は許可へ倒さず `invalid_input` とする。有効期限と現在時刻が同じSessionは失効済みとして拒否する。
+拒否は固定のreason codeだけを返し、本文、Token、個人情報、対象IDを含めない。不明または文字列でないaction、真偽値でないメール確認状態、欠損した所有者・共有範囲、不正な時刻・識別子、同一本人の現在Membershipと対象MembershipのRole矛盾は許可へ倒さず `invalid_input` とする。有効期限と現在時刻が同じSessionは失効済みとして拒否する。公開するRole表と操作表は実行時にもfreezeし、呼出側から規則を変更できないようにする。
 
 ## Role許可表
 

@@ -1,18 +1,20 @@
-export const TENANT_ROLES = ["owner", "admin", "member"] as const;
+export const TENANT_ROLES = Object.freeze(["owner", "admin", "member"] as const);
 
 export type TenantRole = (typeof TENANT_ROLES)[number];
 
 export const TENANT_ACTION_ROLES = {
   use_ai: TENANT_ROLES,
-  delete_organization: ["owner"],
-  manage_billing: ["owner"],
-  transfer_ownership: ["owner"],
-  invite_member: ["owner", "admin"],
-  manage_documents: ["owner", "admin"],
+  delete_organization: Object.freeze(["owner"] as const),
+  manage_billing: Object.freeze(["owner"] as const),
+  transfer_ownership: Object.freeze(["owner"] as const),
+  invite_member: Object.freeze(["owner", "admin"] as const),
+  manage_documents: Object.freeze(["owner", "admin"] as const),
   read_private_content: TENANT_ROLES,
   read_shared_content: TENANT_ROLES,
-  read_operational_metadata: ["owner", "admin"],
+  read_operational_metadata: Object.freeze(["owner", "admin"] as const),
 } as const satisfies Record<string, readonly TenantRole[]>;
+
+Object.freeze(TENANT_ACTION_ROLES);
 
 export type TenantAction = keyof typeof TENANT_ACTION_ROLES;
 
@@ -101,6 +103,22 @@ function isTenantRole(value: unknown): value is TenantRole {
   return TENANT_ROLES.some((role) => role === value);
 }
 
+function isIdentityStatus(value: unknown): value is VerifiedIdentity["status"] {
+  return value === "active" || value === "suspended" || value === "deleted";
+}
+
+function isSessionStatus(value: unknown): value is ActiveSession["status"] {
+  return value === "active" || value === "revoked" || value === "expired";
+}
+
+function isOrganizationStatus(value: unknown): value is OrganizationState["status"] {
+  return value === "active" || value === "suspended" || value === "deleted";
+}
+
+function isMembershipStatus(value: unknown): value is MembershipState["status"] {
+  return value === "active" || value === "left" || value === "suspended";
+}
+
 function expectedTargetKind(action: TenantAction): AccessTarget["kind"] {
   if (action === "read_private_content") return "private_content";
   if (action === "read_shared_content") return "shared_content";
@@ -125,11 +143,16 @@ function validateContext(context: AuthorizationContext): AuthorizationDecision {
     context.nowEpochMs < 0 ||
     !Number.isSafeInteger(session.expiresAtEpochMs) ||
     !isIdentifier(identity.userId) ||
+    typeof identity.emailVerified !== "boolean" ||
+    !isIdentityStatus(identity.status) ||
     !isIdentifier(session.userId) ||
+    !isSessionStatus(session.status) ||
     !isIdentifier(organization.organizationId) ||
+    !isOrganizationStatus(organization.status) ||
     !isIdentifier(membership.userId) ||
     !isIdentifier(membership.organizationId) ||
-    !isTenantRole(membership.role)
+    !isTenantRole(membership.role) ||
+    !isMembershipStatus(membership.status)
   ) {
     return deny("invalid_input");
   }
@@ -161,6 +184,7 @@ export function authorizeTenantAccess(
 
   const { target } = request;
   if (
+    typeof request.action !== "string" ||
     !Object.hasOwn(TENANT_ACTION_ROLES, request.action) ||
     !isIdentifier(target.organizationId) ||
     target.kind !== expectedTargetKind(request.action)
@@ -213,7 +237,8 @@ function validateTargetMembership(
   if (
     !isIdentifier(targetMembership.userId) ||
     !isIdentifier(targetMembership.organizationId) ||
-    !isTenantRole(targetMembership.role)
+    !isTenantRole(targetMembership.role) ||
+    !isMembershipStatus(targetMembership.status)
   ) {
     return deny("invalid_input");
   }
@@ -221,6 +246,12 @@ function validateTargetMembership(
     return deny("tenant_mismatch");
   }
   if (targetMembership.status !== "active") return deny("membership_inactive");
+  if (
+    targetMembership.userId === context.membership.userId &&
+    targetMembership.role !== context.membership.role
+  ) {
+    return deny("invalid_input");
+  }
   return ALLOW;
 }
 

@@ -60,6 +60,13 @@ test("role table grants only the documented owner/admin/member capabilities", ()
   });
 });
 
+test("exported role rules cannot be mutated at runtime", () => {
+  assert.equal(Object.isFrozen(TENANT_ACTION_ROLES), true);
+  assert.equal(Object.isFrozen(TENANT_ACTION_ROLES.invite_member), true);
+  assert.throws(() => TENANT_ACTION_ROLES.invite_member.push("member"), TypeError);
+  assert.throws(() => TENANT_ACTION_ROLES.use_ai.pop(), TypeError);
+});
+
 test("all roles may use AI in their active garden", () => {
   for (const role of ["owner", "admin", "member"]) {
     const actor = context({ membership: { ...context().membership, role } });
@@ -311,6 +318,39 @@ test("missing objects and unknown role fail closed instead of throwing", () => {
   );
 });
 
+test("non-boolean and missing email verification fail closed in every public policy", () => {
+  for (const emailVerified of ["false", 1, {}, undefined]) {
+    const invalidContext = context({
+      identity: { userId: "user-a", status: "active", emailVerified },
+    });
+    assert.deepEqual(decision("use_ai", { context: invalidContext }), {
+      allowed: false,
+      reason: "invalid_input",
+    });
+    assert.deepEqual(authorizeRoleChange(roleChange({ context: invalidContext })), {
+      allowed: false,
+      reason: "invalid_input",
+    });
+    assert.deepEqual(
+      authorizeMembershipExit({
+        context: invalidContext,
+        targetMembership: invalidContext.membership,
+        activeOwnerCount: 1,
+      }),
+      { allowed: false, reason: "invalid_input" },
+    );
+  }
+});
+
+test("non-string actions do not pass property-key coercion", () => {
+  for (const action of [["use_ai"], { toString: () => "use_ai" }]) {
+    assert.deepEqual(authorizeTenantAccess(context(), { action, target: target() }), {
+      allowed: false,
+      reason: "invalid_input",
+    });
+  }
+});
+
 function roleChange(overrides = {}) {
   return {
     context: context({ membership: { ...context().membership, role: "owner" } }),
@@ -447,6 +487,29 @@ test("role and exit preconditions reject cross-tenant targets and stale membersh
       activeOwnerCount: 1,
     }),
     { allowed: false, reason: "membership_inactive" },
+  );
+});
+
+test("same membership cannot replace the current owner role to bypass owner protection", () => {
+  const ownerContext = roleChange().context;
+  const contradictorySelf = { ...ownerContext.membership, role: "member" };
+
+  assert.deepEqual(
+    authorizeRoleChange(roleChange({
+      context: ownerContext,
+      targetMembership: contradictorySelf,
+      nextRole: "admin",
+      activeOwnerCount: 1,
+    })),
+    { allowed: false, reason: "invalid_input" },
+  );
+  assert.deepEqual(
+    authorizeMembershipExit({
+      context: ownerContext,
+      targetMembership: contradictorySelf,
+      activeOwnerCount: 1,
+    }),
+    { allowed: false, reason: "invalid_input" },
   );
 });
 
