@@ -33,7 +33,65 @@ collection操作は次を提供する。
 - 同じdraftのfeature、作成時刻、失効時刻を固定し、`updatedAtMs` の逆行を拒否
 - 元のIdempotency Keyの変更と、同一scope内の別draftへの再利用を拒否
 
-collectionは不変配列を返す純粋関数であり、複数process・複数tab・永続storage間の原子的競合制御を保証しない。永続adapter実装時にtransactionまたは同等の排他を別途検証する。
+collectionは不変配列を返す純粋関数であり、複数process・複数tab・永続storage間の原子的競合制御は次のIndexedDB adapterが担当する。
+
+## IndexedDB adapter
+
+`@minori/features/offline` の `createIndexedDbOfflineDraftStore` は、browserのnative `IDBFactory` を注入して利用する。testでは公式配布の `fake-indexeddb@6.2.5` を固定したtest-only依存として同じ公開interfaceを検証する。
+
+adapterは下書き行とuser別の失効世代を別object storeに置き、次を提供する。
+
+- 保存、再読込、full scope指定の1件削除、scope削除、期限切れ削除
+- feature IDと信頼済み`allowedFields`を呼出側から毎回受け取る復元
+- 保存時の`expectedUpdatedAtMs`による別tab更新のcompare-and-swap
+- `captureWriteGuard(userId)`で取得した世代と、保存transaction内の現在世代の照合
+- logout／account switch時の旧user全園削除と、同じtransaction内での世代更新
+- 容量超過、upgrade blocked、一般保存失敗、破損行、revision競合、世代失効を固定error codeで区別
+
+保存は、現在世代、同じdraft IDの既存revision、scope、元のIdempotency Key、同一scopeでのKey再利用を、書込と同じreadwrite transaction内で照合する。別tabのlogout／account switchと競合したtransactionは、並び順にかかわらず「保存後に削除される」か「古いwrite guardとして拒否される」のどちらかになり、旧userの下書きを復活させない。
+
+呼出側は保存処理の開始前に`captureWriteGuard`を取得し、`save`へ必ず渡す。`save`の`writeGuard`は型でもruntimeでも必須であり、省略を許可しない。
+
+最終的な保存・消去signatureは次のとおり。
+
+```ts
+captureWriteGuard(userId: string): Promise<OfflineDraftWriteGuard>
+save(draft: OfflineDraft, {
+  nowMs: number
+  formContract: OfflineDraftFormContract
+  expectedUpdatedAtMs: number | null
+  writeGuard: OfflineDraftWriteGuard
+}): Promise<void>
+clearForLogout(userId: string): Promise<void>
+clearForAccountSwitch(previousUserId: string): Promise<void>
+```
+
+`expectedUpdatedAtMs: null`は新規作成だけを許可する。更新は画面が読んだ元の`updatedAtMs`を渡し、新しいdraftの`updatedAtMs`は既存値より厳密に大きくなければならない。同一tick更新や別tab更新後は`write_conflict`として再読込を要求し、同値revisionで本文を黙って上書きしない。
+
+Client接続時の順序は次を必須とする。
+
+1. logout／account switch開始時に、そのuser向けautosaveの新規受付を停止する。
+2. 既に開始済みの非同期処理は、開始前に取得したguard付きでしか保存できない状態を維持する。
+3. `clearForLogout(currentUserId)`または`clearForAccountSwitch(previousUserId)`を`await`する。このtransactionが旧userの全園下書き削除と世代更新をまとめて確定する。
+4. clear成功後だけ、次userの下書き復元とautosave受付を開始する。clear失敗時は次userの復元を開始せず、local cleanup失敗として再試行可能にする。server側logout処理の成否を、local下書き消去成功の代用にしない。
+
+`OfflineDraftStoreError.code`の呼出側契約は次のとおり。
+
+| code | 意味 | 呼出側の扱い |
+|---|---|---|
+| `write_invalidated` | logout／account switchで世代が変わった、guard欠落・別user | 遅延結果を破棄し、再保存しない |
+| `write_conflict` | 別tab更新、既存作成、期限切れ同一ID | 最新行を再読込し、黙って上書き・TTL延長しない |
+| `quota_exceeded` | browser容量超過 | 未保存を明示し、添付等を削って自動再試行しない |
+| `upgrade_blocked` | 別tabがDB upgradeを阻害 | 他tabを閉じる案内と明示再試行。成功扱いしない |
+| `corrupt_row` | 対象scope・featureの永続行または世代metadataが不正 | 対象下書きを復元せず、固定文言で再入力を案内する |
+| `storage_unavailable` | IndexedDB未提供またはstore close済み | 端末保存不可を明示する |
+| `storage_failure` | 上記以外のopen／transaction／保存失敗 | 未保存を明示し、原因詳細や本文をlogへ出さない |
+
+復元時に期限切れ行を見つけた場合は対象feature・scopeの行だけを削除して返却しない。破損行は文字列の`draftId`を信頼せず、cursor相当のIndexedDB primary keyで同じ対象範囲の行だけをtransaction内で削除し、`corrupt_row`を返して呼出側へ黙らせない。別user・別園・別featureの行は消去しない。
+
+DB open完了前にstoreが`close()`された場合も、後からsuccess／blocked／errorのどのeventが届いてもpending callerを残さず`storage_unavailable`でrejectする。遅れて成功したDB connectionは即座にcloseする。
+
+フォームの配列値は、通常のdenseな`string[]`だけを受け入れる。sparse配列、独自iterator、独自property、accessor要素は、永続化前と復元時の両方で`invalid_form_value`として拒否する。
 
 ## 再送判定
 
@@ -51,10 +109,12 @@ collectionは不変配列を返す純粋関数であり、複数process・複数
 
 ## 今回未接続・未実施のGate
 
-- IndexedDB等への端末実永続化と暗号化・容量・複数tab競合の検証
-- logout／account切替event、UI、ネットワーク復旧eventとの接続
+- Clientのlogout／account切替event、UI、ネットワーク復旧eventとの接続
+- 端末下書きのapp-level暗号化方針と実装
 - APIでの最新Session・所属・payload hash・Idempotency整合の最終認可
 - 自動再送、AI実行、R2、添付再選択、孤児file清掃
 - Web／iOS実機でのT-OFF-01受入とT-SAFE-02全fixture
 
-したがって、このdomain単体テストだけでPhase 0、親EPIC、端末オフライン受入、DB永続性、同時操作安全性が完了したとは判定しない。
+adapter単体では、native IndexedDBへの保存・再open復元・明示消去、user×園×feature分離、TTL、Idempotency維持、別tab revision競合、logout／account switch世代競合、容量超過、upgrade blocked、破損行、未知配列入力を検証する。これをClient認証eventや再送導線へ接続していないため、Phase 0、親EPIC、端末オフライン受入、T-OFF-01全体が完了したとは判定しない。
+
+2026-09-22 JSTにlocalhostの実ブラウザで、native IndexedDBへ合成下書きを保存し、ページ再読込後に本文と元のIdempotency Keyを復元し、full scope指定で明示消去した後に0件となることを確認した。実ユーザー、実認証、実Provider、remote storageは使用していない。

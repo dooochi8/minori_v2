@@ -119,6 +119,29 @@ test("creates only the allowlisted offline draft shape with an explicit finite T
   ]);
 });
 
+test("rejects sparse and custom-iterator arrays at the offline boundary", () => {
+  const sparse = ["first", "second", "third"];
+  Reflect.deleteProperty(sparse, "1");
+  const customIterator = ["safe"];
+  customIterator[Symbol.iterator] = function* () {
+    yield "substituted";
+  };
+
+  for (const choices of [sparse, customIterator]) {
+    assert.throws(
+      () =>
+        createOfflineDraft(
+          input({ draftId: "draft-array-boundary", formValues: { choices } }),
+          { nowMs: NOW, ttlMs: TTL },
+          { allowedFields: ["choices"] },
+        ),
+      (error) =>
+        error instanceof OfflineDraftValidationError &&
+        error.code === "invalid_form_value",
+    );
+  }
+});
+
 test("requires a positive finite safe-integer TTL without inventing a default", () => {
   for (const ttlMs of [undefined, 0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
     assertValidationCode(
@@ -433,7 +456,7 @@ test("update changes payload without extending expiry or changing submission ide
   assert.equal(updated.submission.idempotencyKey, "idem-original");
 });
 
-test("update rejects stale clocks and the exact expiry boundary", () => {
+test("update requires a strictly newer revision and rejects the exact expiry boundary", () => {
   const original = draft();
   assertValidationCode(
     () =>
@@ -443,7 +466,17 @@ test("update rejects stale clocks and the exact expiry boundary", () => {
         NOW - 1,
         FORM_CONTRACT,
       ),
-    "draft_expired",
+    "draft_revision_conflict",
+  );
+  assertValidationCode(
+    () =>
+      updateOfflineDraft(
+        original,
+        { text: "same tick" },
+        NOW,
+        FORM_CONTRACT,
+      ),
+    "draft_revision_conflict",
   );
   assertValidationCode(
     () =>

@@ -308,8 +308,29 @@ function cloneFormValue(value: unknown): DraftFormValue {
   if (typeof value === "number" && Number.isFinite(value)) {
     return value;
   }
-  if (Array.isArray(value) && value.every((item) => typeof item === "string")) {
-    return Object.freeze([...value]);
+  if (Array.isArray(value) && Object.getPrototypeOf(value) === Array.prototype) {
+    const ownKeys = Reflect.ownKeys(value);
+    if (
+      ownKeys.length === value.length + 1 &&
+      ownKeys.every(
+        (key) =>
+          key === "length" ||
+          (typeof key === "string" && /^(0|[1-9][0-9]*)$/u.test(key)),
+      )
+    ) {
+      const cloned: string[] = [];
+      for (let index = 0; index < value.length; index += 1) {
+        const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
+        if (descriptor === undefined || typeof descriptor.value !== "string") {
+          throw new OfflineDraftValidationError(
+            "invalid_form_value",
+            "form value is outside the offline draft allowlist",
+          );
+        }
+        cloned.push(descriptor.value);
+      }
+      return Object.freeze(cloned);
+    }
   }
 
   throw new OfflineDraftValidationError(
@@ -527,7 +548,13 @@ export function updateOfflineDraft(
   formContract: OfflineDraftFormContract,
 ): OfflineDraft {
   const nowMs = requireTimestamp(nowMsInput, "nowMs");
-  if (nowMs < draft.updatedAtMs || nowMs >= draft.expiresAtMs) {
+  if (nowMs <= draft.updatedAtMs) {
+    throw new OfflineDraftValidationError(
+      "draft_revision_conflict",
+      "offline draft updates require a strictly newer revision timestamp",
+    );
+  }
+  if (nowMs >= draft.expiresAtMs) {
     throw new OfflineDraftValidationError(
       "draft_expired",
       "expired drafts cannot be updated",
