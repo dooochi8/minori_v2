@@ -13,7 +13,7 @@ minori_v2には、dev-baseで日本語化・整理した [ECC](https://github.co
 | `skills/security-review/SKILL.md`, `rules/common/security.md` | [security-review](../.agents/skills/security-review/SKILL.md) | 差分と信頼境界を確認。特定の認証方式を強制せず、既存の園分離・権限・セッション設計に沿って拒否ケースを確認 |
 | `skills/verification-loop/SKILL.md` | [verify](../.agents/skills/verify/SKILL.md)へ統合 | ビルド・型・lint・テスト・セキュリティ・差分の該当項目を確認。既存CIの必須チェックは維持 |
 | `skills/strategic-compact/SKILL.md` | [長い作業の再開](codex.md#長い作業の再開) | 中断前に事実を記録し再開時に照合。自動メモリ更新・強制圧縮は行わない |
-| `.codex/config.toml` | [プロジェクト設定](../.codex/config.toml) | 開発用のGPT-6 Astra / xhigh。製品アプリのLLM設定とは別 |
+| `.codex/config.toml` | [プロジェクト設定](../.codex/config.toml) | 開発用GPT-6 Astraの5段階（low / medium / high / xhigh / max）、既定はxhigh。製品アプリのLLM設定とは別 |
 | `rules/common/testing.md` | 既存の `tdd` / `debug` を継続 | 振る舞い中心の検証を維持。一律80%・全変更でのE2E・強制委譲は追加しない |
 
 既存19スキルに2スキルを追加した計21本。正本は `.agents/skills/`、Claude側は相対リンクとし、dev-baseのトップレベル配置や同期スクリプトで上書きしない。`linear-workflow` はminori_v2の固定Team/Projectと既存CLIを維持する。

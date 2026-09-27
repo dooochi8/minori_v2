@@ -60,7 +60,7 @@ workspaceは `apps/client`、`apps/api`、`apps/ios`、`packages/contracts`、`p
 ## Documents
 
 - [開発支援スキル21本・使い方](./docs/skills.md)
-- [GPT-6 Astraでの開発設定](./docs/codex.md)
+- [GPT-6 Astraでの開発設定](./docs/codex.md): low / medium / high / xhigh / max に対応（既定: xhigh）
 - [ECCの採用範囲と出典](./docs/ecc-adoption.md)
 - [スキルの組み合わせ](./docs/workflows.md)
 - [Development workflow](./docs/development.md)
