@@ -23,7 +23,7 @@ const skillNames = [
   "debug", "dev-base", "emil-design-eng", "empirical-prompt-tuning",
   "grill-me", "grilling", "improve-codebase-architecture", "linear-workflow",
   "orient", "plan-design-review", "plan-eng-review", "plan-handoff",
-  "prd-to-issues", "review-diff", "show-me", "smart-docs", "tdd", "verify",
+  "prd-to-issues", "review-diff", "search-first", "security-review", "show-me", "smart-docs", "tdd", "verify",
   "write-a-prd",
 ];
 
@@ -45,7 +45,7 @@ async function fixture(t, withSkill = true) {
   return directory;
 }
 
-test("all 19 skill packages have metadata and resolve from both clients", async () => {
+test("all 21 skill packages have metadata and resolve from both clients", async () => {
   assert.deepEqual((await readdir(path.join(root, ".agents/skills"))).sort(), skillNames);
   assert.deepEqual((await readdir(path.join(root, ".claude/skills"))).sort(), skillNames);
   for (const name of skillNames) {
@@ -80,6 +80,11 @@ test("supporting references, scripts, licenses and repository guides are include
     ".agents/skills/smart-docs/UPSTREAM.md",
     ".agents/skills/smart-docs/LICENSE",
     "docs/workflows.md", "docs/skill-sources.md", "docs/skills.md",
+    "docs/codex.md", "docs/ecc-adoption.md", "docs/third-party/ecc/LICENSE",
+    ".codex/config.toml",
+    ".agents/skills/search-first/UPSTREAM.md", ".agents/skills/search-first/LICENSE",
+    ".agents/skills/security-review/UPSTREAM.md", ".agents/skills/security-review/LICENSE",
+    ".agents/skills/verify/UPSTREAM.md", ".agents/skills/verify/LICENSE",
     "templates/linear-issue.md", "CLAUDE.md",
   ];
   for (const relative of required) {

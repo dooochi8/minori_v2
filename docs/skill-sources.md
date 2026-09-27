@@ -24,3 +24,14 @@
 - 元のdev-base、ユーザー領域のスキル、アプリコード、既存Linear CLI、要件書、依存関係は変更していない。
 
 出典記録は元の著作権・ライセンスを変更するものではありません。検査は配置・参照・既存回帰の確認であり、全スキルの実行評価ではありません。
+
+## ECC / GPT-6 Astra対応（2026-09-27 JST）
+
+HIRANO-413で、dev-base commit `5d48e37aa86181ea0014724be152441e4937a823`（HIRANO-412 / [PR #3](https://github.com/dooochi8/dev-base/pull/3)）を固定して追加反映しました。
+
+- `search-first` / `security-review` を追加し、計21スキルに更新。
+- `dev-base` / `verify` / `review-diff` の対象部分を更新。verifyのECC出典・MITライセンスを保持。
+- Codexの `gpt-6-astra` / `xhigh` 設定と、長い作業の再開・必要な検証で完了する運用を追加。
+- minori_v2専用の `linear-workflow`、既存の同期スクリプト、他のスキルは維持。`project-start` は導入しない。
+
+ECCの固定commit・対応表・利用条件は [ECCの採用範囲](ecc-adoption.md) を参照してください。元のdev-baseやグローバル設定を変更する処理はありません。
