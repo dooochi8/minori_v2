@@ -30,6 +30,15 @@
 
 詳細は `docs/linear.md` を参照する。
 
+## Repository skills
+
+- スキルの正本は `.agents/skills/<name>/`。Claude側の `.claude/skills/<name>` は正本への相対リンクであり、二重編集しない。
+- 一覧と使い分けは `docs/skills.md`、組み合わせ方は `docs/workflows.md` を参照し、必要なスキルだけ読む。
+- 技術設計は `plan-eng-review`、画面・導線は `plan-design-review`、UIの実装品質は `emil-design-eng`、コードの文書化は `smart-docs` を使い分ける。
+- スキルの汎用例より、このファイルと既存の要件・開発ルールを優先する。Linear操作は既存の `./scripts/linear` を使う。
+- スキル追加・変更後は `bash scripts/sync-skills.sh --check` と `node --test tests/skills.test.mjs` で配置・参照を検査する。新規追加時は先に `bash scripts/sync-skills.sh` でリンクを作る。
+- スキルの導入は、そのスキルの対話・評価・UI変更を開始する指示ではない。既存セッションで一覧が更新されない場合は、このリポジトリで新しいセッションを開始する。
+
 ## Git and GitHub workflow
 
 - `main` は常に動作確認済みの状態を保つ。

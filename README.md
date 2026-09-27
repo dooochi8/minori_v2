@@ -59,6 +59,8 @@ workspaceは `apps/client`、`apps/api`、`apps/ios`、`packages/contracts`、`p
 
 ## Documents
 
+- [開発支援スキル19本・使い方](./docs/skills.md)
+- [スキルの組み合わせ](./docs/workflows.md)
 - [Development workflow](./docs/development.md)
 - [Database migration](./docs/database.md)
 - [Linear workflow](./docs/linear.md)

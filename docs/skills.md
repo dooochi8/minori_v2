@@ -1,0 +1,51 @@
+# minori_v2の開発支援スキル
+
+dev-baseの19スキルを、このリポジトリ内で利用できます。グローバル環境へのインストールやアプリへの依存追加は不要です。
+
+## 使い分け
+
+| スキル | 用途 |
+|---|---|
+| `orient` | 初めて読むリポジトリの構成・主要経路を把握 |
+| `dev-base` | 探索から最小の実装・検証まで進める |
+| `grill-me` | 要件・設計の前提を一問ずつ詰める |
+| `grilling` | 独立した質問をラウンドで確認する |
+| `write-a-prd` | 問題・範囲・受け入れ条件をPRDへ整理 |
+| `prd-to-issues` | PRDを成果単位のIssue案へ分解 |
+| `linear-workflow` | 既存minori_v2 CLIでIssueと実装・検証を結ぶ |
+| `plan-handoff` | 別担当へ作業を渡す場合の実行指示書 |
+| `plan-eng-review` | 実装前の技術設計・データ・エラー処理のレビュー |
+| `plan-design-review` | 画面導線・空・エラー・読み込み中の状態をレビュー |
+| `emil-design-eng` | UI・操作感・アニメーション・アクセシビリティを改善 |
+| `tdd` | 失敗テストから最小の修正へ進める |
+| `debug` | 再現・仮説・切り分けで原因を特定 |
+| `verify` | テスト・型・lint・手動確認の証拠を残す |
+| `review-diff` | 差分の不具合・単純化余地をレビュー |
+| `improve-codebase-architecture` | 設計上の摩擦と改善案を整理 |
+| `show-me` | 構造・処理順・比較を必要に応じて図解 |
+| `smart-docs` | コードを根拠に構成・主要フローを文書化 |
+| `empirical-prompt-tuning` | 独立実行の証拠を使って指示文を評価・改善 |
+
+Codexでは `$plan-eng-review`、Claudeでは `/plan-eng-review` のように指定します。一覧に出ない既存セッションでは新しいセッションを開始してください。必要なら `.agents/skills/plan-eng-review/SKILL.md` のように対象ファイルを明示できます。
+
+導入だけではスキル内の対話・反復評価や画面変更を開始しません。レビュー依頼と実装依頼を区別し、常に [AGENTS.md](../AGENTS.md) と [要件基準点](requirements/v0.6/README.md) を優先します。
+
+
+## 配置と検査
+
+- 正本: `.agents/skills/<name>/`。参照文書・補助スクリプト・ライセンスも同梱。
+- Claude: `.claude/skills/<name>` から正本への相対リンク。
+- 説明: [組み合わせ方](workflows.md)、[導入元と調整点](skill-sources.md)。
+- Issue本文: [共通テンプレート](../templates/linear-issue.md)。実操作は [Linear手順](linear.md) を使用。
+
+```bash
+bash scripts/sync-skills.sh
+bash scripts/sync-skills.sh --check
+node --test tests/skills.test.mjs
+```
+
+同期は欠けたリンクだけを作ります。不正なリンク、既存の実ディレクトリ、正本のない項目は検出して停止し、自動削除・上書きしません。既存の `pnpm test` / CIでもスキルの配置テストが実行されます。
+
+これは取り込み時点のコピーです。dev-baseとの自動同期は行いません。更新時は差分・出典・参照先を確認し、minori_v2専用のLinearコマンドを汎用版で上書きしないでください。
+
+配置テストは全スキルの自動発動・対話品質・反復評価の収束を証明するものではありません。今回、それらの実行評価やアプリUI変更は行っていません。
