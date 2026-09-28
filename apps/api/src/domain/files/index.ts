@@ -3,6 +3,17 @@ import {
   type AuthorizationContext,
 } from "../tenancy/policy.js";
 
+export {
+  createD1FileInitializeIdempotency,
+  FileInitializeIdempotencyError,
+} from "./idempotency.js";
+export type {
+  D1FileInitializeIdempotencyOptions,
+  D1FileInitializeIdempotencyPort,
+  FileInitializeIdempotencyReconcileInput,
+  FileInitializeIdempotencyReconciliation,
+} from "./idempotency.js";
+
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const MAX_UPLOAD_WINDOW_MS = 15 * 60 * 1_000;
 export const USER_UPLOAD_RETENTION_MS = 30 * 24 * 60 * 60 * 1_000;
