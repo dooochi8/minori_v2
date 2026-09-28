@@ -50,7 +50,7 @@ Usage repositoryの`applyEventWithAtomicStatements`は、Usage予約・receipt�
 
 `apps/client/app/routes/runs.tsx` と `routes/run.tsx` は、現在所属園のbounded履歴を主導線にして詳細へ遷移する。詳細URLの園IDは取得済みmembershipと照合し、Session変更・園変更・遅い旧応答はAbortControllerとattempt guardで適用しない。SSEはallowlistされた状態イベントのみを観測し、409 cursorはbounded retryとGET再同期で処理する。イベントから本文を推測せず、入力・本文・TokenをStorageやログへ保存しない。queued／running／streaming／精算待ち／succeeded／failed／cancelled／期限切れ／401／403／404／503を画面上で明示し、実行開始、Provider、Queue、課金はこのread sliceから発火しない。
 
-履歴readの実Provider・実Queue・remote D1、結果本文のpurge job、実環境でのSSE再接続率、生成画面と新規Runの公開mountは未接続であり、local D1と合成fixtureの検証範囲を超える。
+履歴readと結果画面は親Appへ接続済みで、実Cookie結合とローカル画面の確認範囲は `docs/verification/wave9-local-ui.md` に記録する。実Provider・実Queue・remote D1、結果本文のpurge job、実環境でのSSE再接続率、生成入力画面と実Providerを伴う公開環境への配置は未実施であり、local D1と合成fixtureの検証範囲を超える。
 
 ## RunとAttempt
 
