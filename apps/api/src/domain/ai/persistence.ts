@@ -8,7 +8,6 @@ import type {
   CreateUsageReservationInput,
   ReleaseUsageEvent,
   ReconcileUsageEvent,
-  SettleUsageEvent,
   UsageEvent,
   UsageReservation,
 } from "../usage/index.js";
@@ -152,7 +151,12 @@ export interface DispatchLeaseInput {
   readonly now: string;
 }
 
-export type DispatchUnknownUsageEvent = SettleUsageEvent | ReleaseUsageEvent;
+/**
+ * A dispatch whose Provider outcome is unknown can only release its
+ * reservation. Settling requires a durable result and therefore belongs to
+ * finalizeDispatch, not the unknown-outcome path.
+ */
+export type DispatchUnknownUsageEvent = ReleaseUsageEvent;
 
 export interface DispatchUnknownInput extends DispatchLeaseInput {
   /** Unknown Provider acceptance must be recorded in Usage in the same batch. */
@@ -1258,13 +1262,10 @@ function validateReconcileUsageEvent(event: ReconcileUsageEvent, runId: string):
 }
 
 function validateUnknownUsageEvent(event: DispatchUnknownUsageEvent): void {
-  if (
-    (event.type !== "settle" && event.type !== "release") ||
-    event.providerUsage.status !== "unknown"
-  ) {
+  if (event.type !== "release" || event.providerUsage.status !== "unknown") {
     throw new DurableAiRepositoryError(
       "INVALID_INPUT",
-      "dispatch unknown transition requires a settle or release event with unknown Provider usage",
+      "dispatch unknown transition requires a release event with unknown Provider usage",
     );
   }
   assertIdentifier(event.sourceEventKey, "usageEvent.sourceEventKey");
@@ -1281,15 +1282,6 @@ function validateUnknownUsageEvent(event: DispatchUnknownUsageEvent): void {
     }
   }
   assertUtcTimestamp(event.occurredAt, "usageEvent.occurredAt");
-  if (
-    event.type === "settle" &&
-    (!Number.isSafeInteger(event.consumedUserCredits) || event.consumedUserCredits < 0)
-  ) {
-    throw new DurableAiRepositoryError(
-      "INVALID_INPUT",
-      "usageEvent.consumedUserCredits is invalid",
-    );
-  }
 }
 
 function validateUnknownUsageScope(

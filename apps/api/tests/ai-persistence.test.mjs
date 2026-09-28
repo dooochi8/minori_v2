@@ -92,6 +92,22 @@ function unknownReleaseEvent(accepted, attempt, occurredAt, suffix) {
   };
 }
 
+function unknownSettleEvent(accepted, attempt, occurredAt, suffix) {
+  return {
+    type: "settle",
+    organizationId: accepted.run.organizationId,
+    userId: accepted.run.userId,
+    featureId: accepted.run.featureId,
+    runId: accepted.run.id,
+    attemptId: attempt.id,
+    providerRequestId: `provider-${suffix}`,
+    sourceEventKey: `reservation:${accepted.run.id}:unknown-settle:${suffix}`,
+    occurredAt,
+    consumedUserCredits: 1,
+    providerUsage: { status: "unknown" },
+  };
+}
+
 async function counts(database) {
   return database
     .prepare(
@@ -520,6 +536,49 @@ test("release requires an active lease and expired leases become unknown at the 
       leaseDurationMs: 30_000,
     }),
     null,
+  );
+});
+
+test("dispatch unknown rejects settle+unknown before any side effect", async (t) => {
+  const { database, repository } = await createFixture(t);
+  const accepted = await repository.acceptRun(acceptance());
+  const claim = await repository.claimDispatch({
+    dispatchKey: accepted.dispatch.dispatchKey,
+    now: "2026-09-28T00:09:30.000Z",
+    leaseDurationMs: 30_000,
+  });
+  assert.ok(claim);
+
+  await assert.rejects(
+    repository.markDispatchUnknown({
+      dispatchKey: accepted.dispatch.dispatchKey,
+      claimToken: claim.claimToken,
+      now: "2026-09-28T00:09:31.000Z",
+      usageEvent: unknownSettleEvent(
+        accepted,
+        claim.attempt,
+        "2026-09-28T00:09:31.000Z",
+        "settle-rejected",
+      ),
+    }),
+    (error) =>
+      error instanceof DurableAiRepositoryError && error.code === "INVALID_INPUT",
+  );
+
+  assert.deepEqual(
+    await database
+      .prepare(
+        "SELECT (SELECT status FROM ai_dispatch_outbox) AS dispatch_status, (SELECT status FROM ai_attempts) AS attempt_status, (SELECT status FROM ai_runs) AS run_status, (SELECT settlement_status FROM ai_runs) AS settlement_status, (SELECT status FROM quota_reservations) AS reservation_status, (SELECT COUNT(*) AS count FROM usage_event_receipts) AS receipt_count",
+      )
+      .first(),
+    {
+      dispatch_status: "leased",
+      attempt_status: "running",
+      run_status: "running",
+      settlement_status: "not_started",
+      reservation_status: "pending",
+      receipt_count: 1,
+    },
   );
 });
 
