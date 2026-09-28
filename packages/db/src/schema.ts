@@ -811,3 +811,45 @@ export const privateFiles = sqliteTable(
     ),
   ],
 );
+
+/** Reserves a file identity before the pending object row is created. */
+export const fileInitializeIdempotencyRecords = sqliteTable(
+  "file_initialize_idempotency_records",
+  {
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "restrict" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "restrict" }),
+    operation: text("operation").notNull(),
+    idempotencyKey: text("idempotency_key").notNull(),
+    payloadFingerprint: text("payload_fingerprint").notNull(),
+    fileId: text("file_id").notNull(),
+    status: text("status").notNull(),
+    claimToken: text("claim_token"),
+    claimExpiresAtMs: integer("claim_expires_at_ms"),
+    responseUploadUrl: text("response_upload_url"),
+    responseExpiresAt: text("response_expires_at"),
+    revision: integer("revision").default(1).notNull(),
+    createdAtMs: integer("created_at_ms").notNull(),
+    updatedAtMs: integer("updated_at_ms").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.organizationId, table.userId, table.operation, table.idempotencyKey] }),
+    uniqueIndex("file_initialize_idempotency_file_unique").on(table.fileId),
+    index("file_initialize_idempotency_lease_idx").on(table.status, table.claimExpiresAtMs),
+    check(
+      "file_initialize_idempotency_identifiers",
+      sql`length(trim(${table.organizationId})) > 0 AND length(trim(${table.userId})) > 0 AND ${table.operation} = 'initialize' AND length(${table.idempotencyKey}) BETWEEN 1 AND 128 AND length(trim(${table.fileId})) > 0 AND length(${table.payloadFingerprint}) = 64 AND ${table.payloadFingerprint} NOT GLOB '*[^0-9a-f]*'`,
+    ),
+    check(
+      "file_initialize_idempotency_state",
+      sql`(${table.status} = 'claimed' AND ${table.claimToken} IS NOT NULL AND length(trim(${table.claimToken})) > 0 AND typeof(${table.claimExpiresAtMs}) = 'integer' AND ${table.claimExpiresAtMs} >= 0 AND ${table.responseUploadUrl} IS NULL AND ${table.responseExpiresAt} IS NULL) OR (${table.status} = 'committed' AND ${table.claimToken} IS NULL AND ${table.claimExpiresAtMs} IS NULL AND ${table.responseUploadUrl} IS NOT NULL AND length(${table.responseUploadUrl}) BETWEEN 1 AND 4096 AND ${table.responseExpiresAt} IS NOT NULL AND length(${table.responseExpiresAt}) = 24)`,
+    ),
+    check(
+      "file_initialize_idempotency_numbers",
+      sql`typeof(${table.revision}) = 'integer' AND ${table.revision} >= 1 AND typeof(${table.createdAtMs}) = 'integer' AND ${table.createdAtMs} >= 0 AND typeof(${table.updatedAtMs}) = 'integer' AND ${table.updatedAtMs} >= ${table.createdAtMs}`,
+    ),
+  ],
+);
