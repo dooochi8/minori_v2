@@ -35,7 +35,23 @@ test("履歴projectionは本人・園の一致とbounded itemsを要求する", 
     nextCursor: null,
   };
   assert.deepEqual(parseAiRunHistoryResponse(page, "garden-a", "user-a"), page);
-  assert.equal(parseAiRunHistoryResponse({ ...page, userId: "other-user" }, "garden-a", "user-a"), null);
+  assert.deepEqual(
+    parseAiRunHistoryResponse(
+      { ...page, userId: "other-user", items: [historyItem({ userId: "other-user" })] },
+      "garden-a",
+      "user-a",
+    ),
+    { kind: "identity_mismatch" },
+  );
+  assert.deepEqual(
+    parseAiRunHistoryResponse(
+      { ...page, organizationId: "garden-b", items: [historyItem({ organizationId: "garden-b" })] },
+      "garden-a",
+      "user-a",
+    ),
+    { kind: "identity_mismatch" },
+  );
+  assert.equal(parseAiRunHistoryResponse({ ...page, userId: 42 }, "garden-a", "user-a"), null);
   assert.equal(parseAiRunHistoryResponse({ ...page, items: [historyItem(), historyItem({ runId: "run-1" })] }, "garden-a", "user-a"), null);
   assert.equal(parseAiRunHistoryResponse({ ...page, items: Array.from({ length: AI_RUN_HISTORY_LIMIT + 1 }, (_, index) => historyItem({ runId: `run-${index}` })) }, "garden-a", "user-a"), null);
   assert.equal(parseAiRunHistoryResponse({ ...page, items: [historyItem({ updatedAt: "2026-09-28T00:00:00.0000Z" })] }, "garden-a", "user-a"), null);
@@ -52,7 +68,12 @@ test("詳細projectionは結果をsucceeded+settledの確定値だけ受け付�
     result: { reference: "artifact-1", content: "安全な結果" },
   };
   assert.deepEqual(parseAiRunResponse(result, "run-1", "garden-a", "user-a"), result);
-  assert.equal(parseAiRunResponse({ ...result, organizationId: "garden-b" }, "run-1", "garden-a", "user-a"), null);
+  assert.deepEqual(
+    parseAiRunResponse({ ...result, organizationId: "garden-b" }, "run-1", "garden-a", "user-a"),
+    { kind: "identity_mismatch" },
+  );
+  assert.equal(parseAiRunResponse({ ...result, userId: 42 }, "run-1", "garden-a", "user-a"), null);
+  assert.equal(parseAiRunResponse({ ...result, runId: "run-2" }, "run-1", "garden-a", "user-a"), null);
   assert.equal(parseAiRunResponse({ ...result, status: "streaming", result: null }, "run-1", "garden-a", "user-a").status, "streaming");
   assert.equal(parseAiRunResponse({ ...result, result: { reference: "artifact-1", content: "x".repeat(8_193) } }, "run-1", "garden-a", "user-a"), null);
   assert.equal(parseAiRunResponse({ ...result, result: { reference: "artifact-1", content: "<script>alert(1)</script>" } }, "run-1", "garden-a", "user-a").result.content, "<script>alert(1)</script>");
@@ -77,6 +98,17 @@ test("履歴・詳細fetchはsame-origin credentialsとserver identityを使う"
   assert.equal(calls[1].input, "/api/v1/ai-runs/run-1");
   assert.equal(calls[1].init.credentials, "same-origin");
   assert.deepEqual(await fetchAiRunHistory(request, "", "user-a"), { kind: "identity_unavailable" });
+
+  const staleIdentityRequest = async (input) => new Response(JSON.stringify(
+    String(input).includes("/ai-runs?")
+      ? { organizationId: "garden-a", userId: "user-b", items: [], nextCursor: null }
+      : {
+          runId: "run-1", organizationId: "garden-a", userId: "user-b", featureId: "mail",
+          status: "failed", settlementStatus: "not_started", result: null,
+        },
+  ), { status: 200 });
+  assert.deepEqual(await fetchAiRunHistory(staleIdentityRequest, "garden-a", "user-a"), { kind: "identity_mismatch" });
+  assert.deepEqual(await fetchAiRun(staleIdentityRequest, "run-1", "garden-a", "user-a"), { kind: "identity_mismatch" });
 });
 
 test("SSEはallowlistされた状態だけを観測し、409 cursorをbounded resetする", async () => {
@@ -131,7 +163,7 @@ test("大きなcoalesced SSE chunkはframe単位で処理し、巨大な単一fr
 });
 
 test("409 cursor後の再同期エラーは具体的な認可理由を失わない", async () => {
-  for (const reason of ["unauthorized", "forbidden", "not_found"]) {
+  for (const reason of ["unauthorized", "forbidden", "not_found", "identity_mismatch"]) {
     const observed = await observeAiRunEvents({
       runId: "run-reset",
       maxReconnects: 1,

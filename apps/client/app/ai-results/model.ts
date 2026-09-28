@@ -81,6 +81,8 @@ export interface AiRunRecord {
   readonly result: AiRunResult | null;
 }
 
+export type AiRunIdentityMismatch = Readonly<{ kind: "identity_mismatch" }>;
+
 export type AiRunRequest = (
   input: RequestInfo | URL,
   init?: RequestInit,
@@ -130,6 +132,7 @@ export type AiRunObservationResult =
   | Readonly<{ kind: "forbidden"; lastSequence: number }>
   | Readonly<{ kind: "not_found"; lastSequence: number }>
   | Readonly<{ kind: "unavailable"; lastSequence: number }>
+  | Readonly<{ kind: "identity_mismatch"; lastSequence: number }>
   | Readonly<{ kind: "invalid"; lastSequence: number }>;
 
 export type AiRunCursorResetResult =
@@ -139,6 +142,7 @@ export type AiRunCursorResetResult =
   | "forbidden"
   | "not_found"
   | "unavailable"
+  | "identity_mismatch"
   | "invalid";
 
 export interface ObserveAiRunEventsOptions {
@@ -159,6 +163,15 @@ function isIdentifier(value: unknown, maxLength = 128): value is string {
     value.length <= maxLength &&
     value.trim() === value &&
     /^[A-Za-z0-9][A-Za-z0-9._:-]*$/u.test(value)
+  );
+}
+
+function isAiRunIdentityMismatch(value: unknown): value is AiRunIdentityMismatch {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    (value as { kind?: unknown }).kind === "identity_mismatch"
   );
 }
 
@@ -261,7 +274,7 @@ export function parseAiRunHistoryResponse(
   value: unknown,
   expectedOrganizationId: string,
   expectedUserId: string,
-): AiRunHistoryPage | null {
+): AiRunHistoryPage | AiRunIdentityMismatch | null {
   if (
     !isIdentifier(expectedOrganizationId) ||
     !isIdentifier(expectedUserId) ||
@@ -278,8 +291,8 @@ export function parseAiRunHistoryResponse(
     nextCursor?: unknown;
   };
   if (
-    body.organizationId !== expectedOrganizationId ||
-    body.userId !== expectedUserId ||
+    !isIdentifier(body.organizationId) ||
+    !isIdentifier(body.userId) ||
     !Array.isArray(body.items) ||
     body.items.length > AI_RUN_HISTORY_LIMIT ||
     (body.nextCursor !== null &&
@@ -293,14 +306,20 @@ export function parseAiRunHistoryResponse(
   const runIds = new Set<string>();
   if (parsedItems.some((item) => {
     if (
-      item.organizationId !== expectedOrganizationId ||
-      item.userId !== expectedUserId ||
+      item.organizationId !== body.organizationId ||
+      item.userId !== body.userId ||
       runIds.has(item.runId)
     ) return true;
     runIds.add(item.runId);
     return false;
   })) {
     return null;
+  }
+  if (
+    body.organizationId !== expectedOrganizationId ||
+    body.userId !== expectedUserId
+  ) {
+    return { kind: "identity_mismatch" };
   }
   return {
     organizationId: expectedOrganizationId,
@@ -315,7 +334,7 @@ export function parseAiRunResponse(
   expectedRunId: string,
   expectedOrganizationId: string,
   expectedUserId: string,
-): AiRunRecord | null {
+): AiRunRecord | AiRunIdentityMismatch | null {
   if (
     !isIdentifier(expectedRunId) ||
     !isIdentifier(expectedOrganizationId) ||
@@ -327,8 +346,8 @@ export function parseAiRunResponse(
   const body = value as Partial<AiRunRecord>;
   if (
     body.runId !== expectedRunId ||
-    body.organizationId !== expectedOrganizationId ||
-    body.userId !== expectedUserId ||
+    !isIdentifier(body.organizationId) ||
+    !isIdentifier(body.userId) ||
     !isFeatureId(body.featureId) ||
     !isRunStatus(body.status) ||
     !isSettlementStatus(body.settlementStatus)
@@ -346,6 +365,12 @@ export function parseAiRunResponse(
       body.settlementStatus !== "settled"
     ) return null;
     result = { reference: candidate.reference, content: candidate.content };
+  }
+  if (
+    body.organizationId !== expectedOrganizationId ||
+    body.userId !== expectedUserId
+  ) {
+    return { kind: "identity_mismatch" };
   }
   return {
     runId: expectedRunId,
@@ -387,7 +412,9 @@ export async function fetchAiRunHistory(
       organizationId,
       userId,
     );
-    return page === null ? { kind: "invalid" } : { kind: "ready", page };
+    if (page === null) return { kind: "invalid" };
+    if (isAiRunIdentityMismatch(page)) return page;
+    return { kind: "ready", page };
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") throw error;
     return { kind: "invalid" };
@@ -418,7 +445,9 @@ export async function fetchAiRun(
       organizationId,
       userId,
     );
-    return run === null ? { kind: "invalid" } : { kind: "ready", run };
+    if (run === null) return { kind: "invalid" };
+    if (isAiRunIdentityMismatch(run)) return run;
+    return { kind: "ready", run };
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") throw error;
     return { kind: "invalid" };
@@ -571,6 +600,7 @@ export async function observeAiRunEvents(
         reset === "forbidden" ||
         reset === "not_found" ||
         reset === "unavailable" ||
+        reset === "identity_mismatch" ||
         reset === "invalid"
       ) {
         return { kind: reset, lastSequence: cursor };

@@ -82,7 +82,9 @@ export function useAiRunHistory(options: HistoryOptions) {
           publish({ kind: "ready", page: result.page, loadingMore: false });
           return;
         }
-        if (result.kind === "unauthorized") options.onUnauthorized?.();
+        if (result.kind === "unauthorized" || result.kind === "identity_mismatch") {
+          options.onUnauthorized?.();
+        }
         publish({ kind: "error", reason: historyError(result) });
       })
       .catch((error: unknown) => {
@@ -124,7 +126,9 @@ export function useAiRunHistory(options: HistoryOptions) {
             },
           });
         } else {
-          if (result.kind === "unauthorized") options.onUnauthorized?.();
+          if (result.kind === "unauthorized" || result.kind === "identity_mismatch") {
+            options.onUnauthorized?.();
+          }
           publish({ kind: "error", reason: historyError(result) });
         }
       })
@@ -166,6 +170,7 @@ function observationFailure(result: AiRunObservationResult): AiRunPageError | nu
     case "forbidden":
     case "not_found":
     case "unavailable":
+    case "identity_mismatch":
     case "invalid":
       return result.kind;
     default:
@@ -208,7 +213,9 @@ export function useAiRunDetail(options: DetailOptions) {
       );
       if (attemptRef.current !== attempt || controller.signal.aborted) return;
       if (result.kind !== "ready") {
-        if (result.kind === "unauthorized") options.onUnauthorized?.();
+        if (result.kind === "unauthorized" || result.kind === "identity_mismatch") {
+          options.onUnauthorized?.();
+        }
         publish({ kind: "error", reason: detailError(result) });
         return;
       }
@@ -233,11 +240,11 @@ export function useAiRunDetail(options: DetailOptions) {
         );
         if (attemptRef.current !== attempt || observationController.signal.aborted) return false;
         if (synced.kind !== "ready") {
-          if (synced.kind === "unauthorized") options.onUnauthorized?.();
+          if (synced.kind === "unauthorized" || synced.kind === "identity_mismatch") {
+            options.onUnauthorized?.();
+          }
           publish({ kind: "error", reason: detailError(synced) });
-          return synced.kind === "identity_unavailable" || synced.kind === "identity_mismatch"
-            ? "invalid"
-            : synced.kind;
+          return synced.kind === "identity_unavailable" ? "invalid" : synced.kind;
         }
         latestRun = synced.run;
         publish({ kind: "ready", run: latestRun, observing: !isTerminal(latestRun) });
@@ -256,7 +263,9 @@ export function useAiRunDetail(options: DetailOptions) {
       }
       const failure = observationFailure(observed);
       if (failure !== null) {
-        if (failure === "unauthorized") options.onUnauthorized?.();
+        if (failure === "unauthorized" || failure === "identity_mismatch") {
+          options.onUnauthorized?.();
+        }
         publish({ kind: "error", reason: failure });
         return;
       }

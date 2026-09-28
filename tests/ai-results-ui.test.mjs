@@ -44,3 +44,10 @@ test("feature名は既存AI App定義を再利用し、精算未完了を失敗�
   assert.match(components, /reconciliation_pending/u);
   assert.match(components, /精算確認待ち/u);
 });
+
+test("主体不一致は本文を表示せず履歴・詳細・再同期の認証再確認へ戻す", () => {
+  assert.match(model, /kind: "identity_mismatch"/u);
+  assert.match(hooks, /result\.kind === "identity_mismatch"/u);
+  assert.match(hooks, /synced\.kind === "identity_mismatch"/u);
+  assert.match(hooks, /failure === "identity_mismatch"/u);
+});
