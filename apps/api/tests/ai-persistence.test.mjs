@@ -174,6 +174,22 @@ test("accepted input is durable and remains private to the Run receipt", async (
     ).count,
     1,
   );
+  assert.equal(
+    await repository.getRunInput(accepted.run.id, {
+      organizationId: "other-organization",
+      userId: input.userId,
+      now: input.acceptedAt,
+    }),
+    null,
+  );
+  assert.equal(
+    await repository.getRunInput(accepted.run.id, {
+      organizationId: input.organizationId,
+      userId: input.userId,
+      now: input.inputRetentionExpiresAt,
+    }),
+    null,
+  );
 });
 
 test("durable input retention and body must be supplied together", async (t) => {
