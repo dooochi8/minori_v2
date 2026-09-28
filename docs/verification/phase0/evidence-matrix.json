@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "asOfJst": "2026-09-22",
-  "sourceCommit": "7c46ba7b7c71732278bf9404816d17c9b3da2b28",
-  "baselineMaxPrNumber": 25,
+  "asOfJst": "2026-09-28",
+  "sourceCommit": "f63441e947835f8740bfb7ff16a991a8e0b60480",
+  "baselineMaxPrNumber": 36,
   "decision": "未判定",
   "scopeRule": "11-requirements-traceabilityのPhase列がP0を含む要件とREQ-GOV-01。08の数値基準は同じTest IDへ統合する。",
   "sourceDocuments": [
@@ -21,19 +21,30 @@
     {
       "requirementId": "REQ-PLAT-01", "testId": "T-PLAT-01", "status": "partial",
       "acceptance": { "status": "未実施", "quantitative": false },
-      "evidence": [{ "environment": "ローカルbuild・iPhone/iPad Simulator", "environmentClasses": ["local", "simulator"], "commit": "7a4f966279e1e634412eb125b0fef824557d81f8", "measuredScope": "Web/API/iOS最小アプリのbuildとSimulator起動画像", "limitations": "同一契約での実機操作、実API接続、TestFlightは未実施", "references": ["tests/minimum-apps.test.mjs", "docs/ios-device-validation.md", "docs/assets/HIRANO-389-iphone-simulator.png", "docs/assets/HIRANO-389-ipad-simulator.png"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/13" }],
+      "evidence": [
+        { "environment": "ローカルbuild・iPhone/iPad Simulator", "environmentClasses": ["local", "simulator"], "commit": "7a4f966279e1e634412eb125b0fef824557d81f8", "measuredScope": "Web/API/iOS最小アプリのbuildとSimulator起動画像", "limitations": "同一契約での実機操作、実API接続、TestFlightは未実施", "references": ["tests/minimum-apps.test.mjs", "docs/ios-device-validation.md", "docs/assets/HIRANO-389-iphone-simulator.png", "docs/assets/HIRANO-389-ipad-simulator.png"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/13" },
+        { "environment": "ローカルブラウザ・合成Session・静的UI検査", "environmentClasses": ["local", "synthetic", "mock"], "commit": "c2c1304012c164e88205da189ba5c4abbc7c3ca1", "measuredScope": "Session復元状態、認証済みホーム、設定、準備中Appのdisabled表示、375/768/1280pxのシェルとSafe Area", "limitations": "固定Cloudflare URL、remote D1/R2、実Provider、iPhone/iPad実機、TestFlight、園API接続は未実施", "references": ["tests/app-shell-state.test.mjs", "tests/app-shell-ui.test.mjs", "docs/implementation/app-shell.md"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/27" },
+        { "environment": "local workerd・local D1/R2・Codexブラウザ・合成Session", "environmentClasses": ["local", "synthetic", "mock"], "commit": "f63441e947835f8740bfb7ff16a991a8e0b60480", "measuredScope": "c01d890固定headでlogin→home→園切替（あおば→さくら）を確認。b8ae415固定headでは通常login→home→settings logout、初回401、Session期限切れ後のrevokeAll要求401、A→B主体切替後のB園表示を再確認", "limitations": "実iPhone/iPad、TestFlight、固定remote URL、実園、実Providerは未実施。同一契約の実機受入へ読み替えない。園選択とSession lifecycleの測定headを混在させない", "references": ["docs/verification/wave6-local-browser.md", "apps/api/tests/tenancy-auth-integration.test.mjs", "tests/app-shell-ui.test.mjs"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/33" }
+      ],
       "remaining": "実iPhone・実iPadで同一契約のWeb/iOS操作を確認する"
     },
     {
       "requirementId": "REQ-PLAT-02", "testId": "T-OFF-01", "status": "partial",
       "acceptance": { "status": "未実施", "quantitative": false },
-      "evidence": [{ "environment": "Node合成データ・fake-indexeddb・ローカルブラウザ", "environmentClasses": ["local", "synthetic", "mock"], "commit": "5ccf338e5aa1c2f5e3fb0b1b6883386bdd7221a1", "measuredScope": "園/利用者scope、期限、競合、世代失効、IndexedDB復元", "limitations": "添付再選択、実Session接続、iOS実機消去・再送は未実施", "references": ["tests/offline-draft-domain.test.mjs", "tests/offline-draft-indexeddb.test.mjs", "docs/implementation/offline-draft-domain.md"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/22" }],
-      "remaining": "実Session・所属と接続し、Web/iOSで添付非永続と安全な再送を確認する"
+      "evidence": [
+        { "environment": "Node合成データ・fake-indexeddb・ローカルブラウザ", "environmentClasses": ["local", "synthetic", "mock"], "commit": "5ccf338e5aa1c2f5e3fb0b1b6883386bdd7221a1", "measuredScope": "園/利用者scope、期限、競合、世代失効、IndexedDB復元", "limitations": "添付再選択、実Session接続、iOS実機消去・再送は未実施", "references": ["tests/offline-draft-domain.test.mjs", "tests/offline-draft-indexeddb.test.mjs", "docs/implementation/offline-draft-domain.md"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/22" },
+        { "environment": "Node 24・fake-indexeddb・local lifecycle fixture", "environmentClasses": ["local", "synthetic", "mock"], "commit": "cce87aab4985b94adb3f67bbfd79b8f2b98b98a9", "measuredScope": "logout/account switchの全園下書き消去、世代guard、遅延旧write/401、cleanup失敗停止、ABAと同一user再ログインを自動検証", "limitations": "実ブラウザの遅延レスポンス注入・複数tab全競合、添付再選択、自動保存・自動再送、実iOSは未実施", "references": ["tests/offline-lifecycle.test.mjs", "tests/offline-draft-indexeddb.test.mjs", "apps/client/app/offline-lifecycle.ts", "docs/implementation/offline-draft-domain.md"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/36" },
+        { "environment": "local workerd・local D1/R2・Codexブラウザ・合成Session・native IndexedDB", "environmentClasses": ["local", "synthetic", "mock"], "commit": "f63441e947835f8740bfb7ff16a991a8e0b60480", "measuredScope": "b8ae415固定headのsettings logout、初回Session401、Session期限切れ後のrevokeAll要求401、A→B Cookie切替で旧下書き1件→0件を実ブラウザ確認", "limitations": "固定headでのlocal受入であり、実メール・実機・remote storage、遅延競合のブラウザ注入、添付・自動保存・元の園への安全な再送は未実施", "references": ["docs/verification/wave6-local-browser.md", "tests/offline-lifecycle.test.mjs", "apps/api/tests/tenancy-auth-integration.test.mjs", "docs/implementation/offline-draft-domain.md"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/33" }
+      ],
+      "remaining": "local Sessionのlogout・期限切れ401・revokeAll要求401・A→B切替時の下書き清掃は確認済み。実機、添付非永続、元の園への安全な再送、自動保存は未実施"
     },
     {
       "requirementId": "REQ-AUTH-01", "testId": "T-AUTH-01", "status": "partial",
       "acceptance": { "status": "未実施", "quantitative": true, "criterion": "実メールを含む正常系20回中20回" },
-      "evidence": [{ "environment": "local workerd・local D1・fake配送・合成アカウント", "environmentClasses": ["local", "synthetic", "mock"], "commit": "2b477c726edc448b4cdf985c1367a1c2461997aa", "measuredScope": "登録、明示確認、確認済みログイン、Session復元、ログアウトの合成20/20", "limitations": "実メール送信元・宛先到達を含まず、数値受入の代替ではない", "references": ["apps/api/tests/registration.test.mjs", "apps/api/tests/session.test.mjs", "docs/auth-registration.md"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/23" }],
+      "evidence": [
+        { "environment": "local workerd・local D1・fake配送・合成アカウント", "environmentClasses": ["local", "synthetic", "mock"], "commit": "2b477c726edc448b4cdf985c1367a1c2461997aa", "measuredScope": "登録、明示確認、確認済みログイン、Session復元、ログアウトの合成20/20", "limitations": "実メール送信元・宛先到達を含まず、数値受入の代替ではない", "references": ["apps/api/tests/registration.test.mjs", "apps/api/tests/session.test.mjs", "docs/auth-registration.md"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/23" },
+        { "environment": "local workerd・local D1・fake配送・合成メールアドレス", "environmentClasses": ["local", "synthetic", "mock"], "commit": "a38b44395027002bc3b814831ad808d9bada2511", "measuredScope": "確認メールの同一メール5回/15分、同一送信元20回/15分のD1原子制限、HMACキー保存、一般化応答、bounded cleanup、制限時の送信未実行", "limitations": "実メールprovider、到達、正常系20回、実費、remote D1は未実施。ローカル試験はT-AUTH-01の数値受入を代替しない", "references": ["apps/api/tests/registration.test.mjs", "docs/verification/t-auth-01-email-delivery.md", "docs/auth-registration.md"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/32" }
+      ],
       "remaining": "実メールの送信・到達を含む正常系を20回実測する"
     },
     {
@@ -45,12 +56,16 @@
     {
       "requirementId": "REQ-AUTH-03", "testId": "T-LINK-01", "status": "未実施",
       "acceptance": { "status": "未実施", "quantitative": true, "criterion": "20回中19回以上、認可迂回0件" },
-      "evidence": [], "remaining": "招待発行・復帰経路を実装し、実メールと実機を含む20回を測定する"
+      "evidence": [], "remaining": "HIRANO-374で招待発行・所属承認・復帰経路を実装し、同Issueの受入手順で20回を測定する（実メールprovider設定はHIRANO-387）"
     },
     {
       "requirementId": "REQ-AUTH-04", "testId": "T-AUTH-03", "status": "partial",
       "acceptance": { "status": "partial", "quantitative": false },
-      "evidence": [{ "environment": "local workerd・local D1・fake clock", "environmentClasses": ["local", "synthetic", "mock"], "commit": "2b477c726edc448b4cdf985c1367a1c2461997aa", "measuredScope": "30日絶対期限、14日idle、復元非延長、単端末/全端末失効", "limitations": "重要操作全体への再認証接続と実環境時刻差は未検証", "references": ["apps/api/tests/session.test.mjs", "docs/auth-registration.md"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/23" }],
+      "evidence": [
+        { "environment": "local workerd・local D1・fake clock", "environmentClasses": ["local", "synthetic", "mock"], "commit": "2b477c726edc448b4cdf985c1367a1c2461997aa", "measuredScope": "30日絶対期限、14日idle、復元非延長、単端末/全端末失効", "limitations": "重要操作全体への再認証接続と実環境時刻差は未検証", "references": ["apps/api/tests/session.test.mjs", "docs/auth-registration.md"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/23" },
+        { "environment": "ローカルブラウザ・test-only Worker・local D1・合成user・fake clock", "environmentClasses": ["local", "synthetic", "mock"], "commit": "92d34d64a40d73665adf64284b24f6e993b72106", "measuredScope": "e12547f固定headの実ブラウザ受入: login→home→settings、updated_at更新、連続操作の抑制、reload非更新/復元、settings logout。原head 8ceb5afでは期限切れ後の401表示と再login/logoutを確認。コード上は明示操作だけのactivity、5分throttle/in-flight共有、5秒timeout/body cancel、restore/logout世代競合保護を確認", "limitations": "実メール、実機、remote Cloudflare、実環境時刻差、Providerは未実施。e12547f/8ceb5afはsquash merge後のmain祖先ではないため、検査対象commitは取り込み済みmainの92d34d6で固定", "references": ["apps/api/tests/session.test.mjs", "tests/app-shell-state.test.mjs", "tests/app-shell-ui.test.mjs", "docs/implementation/session-activity.md", "https://linear.app/dooochi/issue/HIRANO-388/auth-04-webのログインログアウトsession復yuanを実装する"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/31" },
+        { "environment": "local workerd・local D1・Codexブラウザ・合成Session・D1時刻値の境界fixture", "environmentClasses": ["local", "synthetic", "mock"], "commit": "f63441e947835f8740bfb7ff16a991a8e0b60480", "measuredScope": "b8ae415固定headでlocal D1のSession updated_atをidle 14日境界へ変更し、初回復元401と期限切れ後のrevokeAll要求401を確認。settings logoutを含む各ケースで下書き1件→0件を確認", "limitations": "これはSession lifecycleと下書き清掃のlocalブラウザ範囲であり、重要操作全体、実メール・実機・remote Cloudflare・実環境時刻差は未実施", "references": ["docs/verification/wave6-local-browser.md", "apps/api/tests/tenancy-auth-integration.test.mjs", "tests/offline-lifecycle.test.mjs", "docs/implementation/session-activity.md"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/33" }
+      ],
       "remaining": "重要操作一覧へ再認証を接続し、実環境の境界を確認する"
     },
     {
@@ -61,8 +76,12 @@
     {
       "requirementId": "REQ-ORG-02", "testId": "T-TENANT-01", "status": "partial",
       "acceptance": { "status": "未実施", "quantitative": false, "criterion": "不正取得0件" },
-      "evidence": [{ "environment": "Node合成データ・local D1", "environmentClasses": ["local", "synthetic"], "commit": "d9d25e8668610f11c67cd3660fb050c58c3b3080", "measuredScope": "他園拒否、現在Membership再取得、状態競合、退園rollback", "limitations": "公開router、同時タブ、実園・remote D1での越境探索は未実施", "references": ["tests/tenancy-domain.test.mjs", "apps/api/tests/tenant-db.test.mjs", "docs/implementation/tenant-domain.md"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/24" }],
-      "remaining": "公開経路とremote環境でID列挙・差替え・同時切替を試験する"
+      "evidence": [
+        { "environment": "Node合成データ・local D1", "environmentClasses": ["local", "synthetic"], "commit": "d9d25e8668610f11c67cd3660fb050c58c3b3080", "measuredScope": "他園拒否、現在Membership再取得、状態競合、退園rollback", "limitations": "公開router、同時タブ、実園・remote D1での越境探索は未実施", "references": ["tests/tenancy-domain.test.mjs", "apps/api/tests/tenant-db.test.mjs", "docs/implementation/tenant-domain.md"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/24" },
+        { "environment": "local Miniflare D1/R2・合成PNG・fake Session", "environmentClasses": ["local", "synthetic", "mock"], "commit": "74588f7c1612029f698dffd82994a461c031e826", "measuredScope": "ファイル初期化・完了・取得の各操作でSession、membership、園、所有者を再確認し、別利用者・別園・未知Role・状態競合を拒否", "limitations": "公開router、同時タブ、remote D1/R2、実園でのID列挙・差替えは未実施", "references": ["apps/api/tests/files-storage.test.mjs", "docs/implementation/file-storage.md"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/28" },
+        { "environment": "local workerd・local D1・実Session Cookie・Codexブラウザ・合成Membership", "environmentClasses": ["local", "synthetic", "mock"], "commit": "f63441e947835f8740bfb7ff16a991a8e0b60480", "measuredScope": "c01d890固定headのAPI/router結合試験14件で、本人の現在Sessionから2園だけを返し、query主体差替え・停止所属・期限切れ・本人停止・logout後を拒否。b8ae415固定headの修正後ブラウザ再確認はA/B Cookie切替後のB園表示分離のみに限定し、旧A下書き清掃はT-OFF-01の証跡として園API14件とは分けて扱う", "limitations": "remote D1・実園・実機、複数tab全競合、Role変更/退園等の公開更新経路、数値受入は未実施", "references": ["apps/api/tests/tenancy-auth-integration.test.mjs", "apps/api/tests/tenancy-router.test.mjs", "docs/implementation/tenant-domain.md", "docs/verification/wave6-local-browser.md"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/33" }
+      ],
+      "remaining": "remote D1・実園・実機での越境探索、複数tab全競合、Role変更/退園等の公開更新経路を試験する"
     },
     {
       "requirementId": "REQ-ORG-03", "testId": "T-ROLE-01", "status": "partial",
@@ -73,7 +92,7 @@
     {
       "requirementId": "REQ-ORG-04", "testId": "T-INVITE-01", "status": "未実施",
       "acceptance": { "status": "未実施", "quantitative": false }, "evidence": [],
-      "remaining": "7日期限、再送旧Token失効、同時accept、別メール、既参加を検証する"
+      "remaining": "HIRANO-374で7日期限、再送旧Token失効、同時accept、別メール、既参加を実装・検証する"
     },
     {
       "requirementId": "REQ-ORG-05", "testId": "T-MEMBER-01", "status": "partial",
@@ -82,62 +101,90 @@
       "remaining": "再入園、処理中失効、派生成果物の停止を実環境相当で確認する"
     },
     {
-      "requirementId": "REQ-FILE-01", "testId": "T-FILE-01", "status": "未実施",
-      "acceptance": { "status": "未実施", "quantitative": true, "criterion": "通常通信R2アップロード95%以上" }, "evidence": [],
-      "remaining": "R2直接uploadを実装し、通常通信、MIME、容量、他園、孤児清掃を測定する"
+      "requirementId": "REQ-FILE-01", "testId": "T-FILE-01", "status": "partial",
+      "acceptance": { "status": "未実施", "quantitative": true, "criterion": "通常通信R2アップロード95%以上" },
+      "evidence": [{ "environment": "local Miniflare D1/R2・合成PNG・fake Session", "environmentClasses": ["local", "synthetic", "mock"], "commit": "74588f7c1612029f698dffd82994a461c031e826", "measuredScope": "サーバー生成file identity、pending→ready/rejected、PNG全内容検証、owner/membership/tenant認可、version/etag/hash固定、保持期限、再取得時の失効検査、完了競合と冪等性", "limitations": "実R2通常通信95%、実署名PUT、公開API、Client/iOS接続、孤児清掃、JPEG等追加形式、remote負荷は未実施。ローカル試験はT-FILE-01の数値受入を代替しない", "references": ["apps/api/tests/files-storage.test.mjs", "docs/implementation/file-storage.md", "packages/db/tests/migrations.test.mjs"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/28" }],
+      "remaining": "実R2署名PUTと通常通信95%、公開API・Client/iOS接続、MIME・容量・他園・孤児清掃を測定する"
     },
     {
       "requirementId": "REQ-AI-01", "testId": "T-DIFY-01", "status": "partial",
       "acceptance": { "status": "未実施", "quantitative": false },
-      "evidence": [{ "environment": "Node単体・合成Provider", "environmentClasses": ["local", "synthetic", "mock"], "commit": "a54d865a73684a8adf7f58d90e95aed0d860b986", "measuredScope": "Dify非依存のRun/Attempt状態機械", "limitations": "通常v2公開経路と実Providerが未接続でDify通信0を実測できない", "references": ["tests/ai-run-domain.test.mjs", "docs/implementation/ai-run-domain.md", "docs/requirements/v0.6/05-ai-feature-specs/dify-inventory.md"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/16" }],
+      "evidence": [
+        { "environment": "Node単体・合成Provider", "environmentClasses": ["local", "synthetic", "mock"], "commit": "a54d865a73684a8adf7f58d90e95aed0d860b986", "measuredScope": "Dify非依存のRun/Attempt状態機械", "limitations": "通常v2公開経路と実Providerが未接続でDify通信0を実測できない", "references": ["tests/ai-run-domain.test.mjs", "docs/implementation/ai-run-domain.md", "docs/requirements/v0.6/05-ai-feature-specs/dify-inventory.md"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/16" },
+        { "environment": "local Miniflare D1・合成Run・mock Provider未接続", "environmentClasses": ["local", "synthetic", "mock"], "commit": "6ec7470dad9b39405e3108ffd674c75ad3d90d36", "measuredScope": "AI Run永続受付をDify通信なしで検証し、Run/Attempt/event/outbox/idempotency/Usage予約を同一D1.batchへ保存", "limitations": "公開v2経路・Dify通信0の実Provider観測・実Session/所属・remote D1/Queueは未実施", "references": ["apps/api/tests/ai-persistence.test.mjs", "apps/api/src/domain/ai/persistence.ts", "docs/implementation/ai-run-domain.md"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/35" }
+      ],
       "remaining": "公開した通常v2実行でDify通信・Secret依存0を観測する"
     },
     {
       "requirementId": "REQ-AI-02", "testId": "T-AI-01", "status": "partial",
       "acceptance": { "status": "未実施", "quantitative": false },
-      "evidence": [{ "environment": "Node単体・mock Adapter", "environmentClasses": ["local", "mock"], "commit": "a54d865a73684a8adf7f58d90e95aed0d860b986", "measuredScope": "capability、retry分類、結果確定のdomain契約", "limitations": "Claude/Gemini実Adapter、Schema、秘密値ログの実環境観測は未実施", "references": ["tests/ai-run-domain.test.mjs", "docs/implementation/ai-run-domain.md"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/16" }],
+      "evidence": [
+        { "environment": "Node単体・mock Adapter", "environmentClasses": ["local", "mock"], "commit": "a54d865a73684a8adf7f58d90e95aed0d860b986", "measuredScope": "capability、retry分類、結果確定のdomain契約", "limitations": "Claude/Gemini実Adapter、Schema、秘密値ログの実環境観測は未実施", "references": ["tests/ai-run-domain.test.mjs", "docs/implementation/ai-run-domain.md"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/16" },
+        { "environment": "local Miniflare D1・合成Run・mock Provider未接続", "environmentClasses": ["local", "synthetic", "mock"], "commit": "6ec7470dad9b39405e3108ffd674c75ad3d90d36", "measuredScope": "Provider呼出前の永続受付とAI行の整合、Run/Attempt/outboxのD1永続を10テストで検証", "limitations": "Claude/Gemini実Adapter、Capabilities/Schema、秘密値ログ、実Provider・実Session/所属は未実施", "references": ["apps/api/tests/ai-persistence.test.mjs", "apps/api/src/domain/ai/persistence.ts", "docs/implementation/ai-run-domain.md"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/35" }
+      ],
       "remaining": "実Provider Adapterを接続しCapabilities/Schema/ログを検証する"
     },
     {
       "requirementId": "REQ-AI-04", "testId": "T-RETRY-01", "status": "partial",
       "acceptance": { "status": "partial", "quantitative": false },
-      "evidence": [{ "environment": "Node単体・mock Provider", "environmentClasses": ["local", "mock"], "commit": "a54d865a73684a8adf7f58d90e95aed0d860b986", "measuredScope": "最大1回の限定昇格、安全拒否、受付不明の再送抑止", "limitations": "実Providerのerror/timeout分類と実費連携は未実施", "references": ["tests/ai-run-domain.test.mjs", "docs/implementation/ai-run-domain.md"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/16" }],
+      "evidence": [
+        { "environment": "Node単体・mock Provider", "environmentClasses": ["local", "mock"], "commit": "a54d865a73684a8adf7f58d90e95aed0d860b986", "measuredScope": "最大1回の限定昇格、安全拒否、受付不明の再送抑止", "limitations": "実Providerのerror/timeout分類と実費連携は未実施", "references": ["tests/ai-run-domain.test.mjs", "docs/implementation/ai-run-domain.md"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/16" },
+        { "environment": "local Miniflare D1・合成dispatch・mock Provider未接続", "environmentClasses": ["local", "synthetic", "mock"], "commit": "6ec7470dad9b39405e3108ffd674c75ad3d90d36", "measuredScope": "provider_not_calledに限定したlease release/reclaim、期限境界のunknown/reconciliation_pending、unknown後の再claim停止", "limitations": "実Providerのerror/timeout分類・実費・Provider受付不明の実環境・exactly-onceは未実施", "references": ["apps/api/tests/ai-persistence.test.mjs", "apps/api/src/domain/ai/persistence.ts", "docs/implementation/ai-run-domain.md"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/35" }
+      ],
       "remaining": "実Providerの失敗分類とUsageを接続して再試験する"
     },
     {
       "requirementId": "REQ-COST-01", "testId": "T-COST-01", "status": "partial",
       "acceptance": { "status": "未実施", "quantitative": false, "criterion": "説明不能な不一致0件" },
-      "evidence": [{ "environment": "Node単体・local D1・合成Usage", "environmentClasses": ["local", "synthetic"], "commit": "7c46ba7b7c71732278bf9404816d17c9b3da2b28", "measuredScope": "予約、精算、返却、Usage不明、追記台帳、event冪等", "limitations": "Run/dispatch未接続、remote競合、Provider請求・実費照合なし", "references": ["tests/usage-domain.test.mjs", "apps/api/tests/usage-repository.test.mjs", "docs/implementation/usage-domain.md"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/25" }],
+      "evidence": [
+        { "environment": "Node単体・local D1・合成Usage", "environmentClasses": ["local", "synthetic"], "commit": "7c46ba7b7c71732278bf9404816d17c9b3da2b28", "measuredScope": "予約、精算、返却、Usage不明、追記台帳、event冪等", "limitations": "Run/dispatch未接続、remote競合、Provider請求・実費照合なし", "references": ["tests/usage-domain.test.mjs", "apps/api/tests/usage-repository.test.mjs", "docs/implementation/usage-domain.md"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/25" },
+        { "environment": "local Miniflare D1・合成Usage・合成AI受付", "environmentClasses": ["local", "synthetic", "mock"], "commit": "6ec7470dad9b39405e3108ffd674c75ad3d90d36", "measuredScope": "AI Run/Attempt/event/outbox/idempotencyとUsage予約を同一D1.batchへ保存し、quota拒否・outbox失敗rollback・再作成repositoryの冪等replayを検証", "limitations": "実Provider Usage/請求・Run公開接続・remote競合・実費照合は未実施", "references": ["apps/api/tests/ai-persistence.test.mjs", "apps/api/src/domain/usage/repository.ts", "docs/implementation/ai-run-domain.md", "docs/implementation/usage-domain.md"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/35" }
+      ],
       "remaining": "Runと実Provider Usage/請求を接続し、実測照合する"
     },
     {
       "requirementId": "REQ-COST-03", "testId": "T-COST-02", "status": "partial",
       "acceptance": { "status": "未実施", "quantitative": false, "criterion": "並行実行・月跨ぎ・重複精算の二重消費0" },
-      "evidence": [{ "environment": "Node単体・local D1・合成並行入力", "environmentClasses": ["local", "synthetic"], "commit": "7c46ba7b7c71732278bf9404816d17c9b3da2b28", "measuredScope": "残枠競合、JST予約月固定、重複event、返却/精算競合", "limitations": "複数Worker/リージョン、実請求再通知、クラッシュ復旧は未実施", "references": ["tests/usage-domain.test.mjs", "apps/api/tests/usage-repository.test.mjs"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/25" }],
+      "evidence": [
+        { "environment": "Node単体・local D1・合成並行入力", "environmentClasses": ["local", "synthetic"], "commit": "7c46ba7b7c71732278bf9404816d17c9b3da2b28", "measuredScope": "残枠競合、JST予約月固定、重複event、返却/精算競合", "limitations": "複数Worker/リージョン、実請求再通知、クラッシュ復旧は未実施", "references": ["tests/usage-domain.test.mjs", "apps/api/tests/usage-repository.test.mjs"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/25" },
+        { "environment": "local Miniflare D1・合成並行入力", "environmentClasses": ["local", "synthetic", "mock"], "commit": "6ec7470dad9b39405e3108ffd674c75ad3d90d36", "measuredScope": "同一Run一件の並行acceptance、dispatch claim単一所有、lease失効境界、unknown後再claim不可、D1 transaction guardを検証", "limitations": "複数remote Worker/region、月跨ぎの実環境、実請求再通知、Provider retryは未実施", "references": ["apps/api/tests/ai-persistence.test.mjs", "apps/api/src/domain/usage/repository.ts", "docs/implementation/usage-domain.md"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/35" }
+      ],
       "remaining": "remote D1と複数Workerで並行・月跨ぎ・重複通知を検証する"
     },
     {
       "requirementId": "REQ-API-01", "testId": "T-IDEM-01", "status": "partial",
       "acceptance": { "status": "未実施", "quantitative": false, "criterion": "二重Run・二重消費0" },
-      "evidence": [{ "environment": "Node単体・合成Run", "environmentClasses": ["local", "synthetic", "mock"], "commit": "a54d865a73684a8adf7f58d90e95aed0d860b986", "measuredScope": "同一operation/payloadの同一Runと異payload競合", "limitations": "公開POST、永続repository、Usage原子接続、実通信再送は未実施", "references": ["tests/ai-run-domain.test.mjs", "docs/implementation/ai-run-domain.md"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/16" }],
-      "remaining": "公開API・永続Run・Usageを原子接続し二重タップ/通信再送を検証する"
+      "evidence": [
+        { "environment": "Node単体・合成Run", "environmentClasses": ["local", "synthetic", "mock"], "commit": "a54d865a73684a8adf7f58d90e95aed0d860b986", "measuredScope": "同一operation/payloadの同一Runと異payload競合", "limitations": "公開POST、永続repository、Usage原子接続、実通信再送は未実施", "references": ["tests/ai-run-domain.test.mjs", "docs/implementation/ai-run-domain.md"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/16" },
+        { "environment": "local Miniflare D1・合成Run・合成Usage", "environmentClasses": ["local", "synthetic", "mock"], "commit": "6ec7470dad9b39405e3108ffd674c75ad3d90d36", "measuredScope": "同一principal/operation/key/fingerprintの再送で同一Run/Attempt/outbox/reservation、異payload拒否、別principal分離を検証", "limitations": "公開POST、current Session/membership認可、実通信再送は未実施", "references": ["apps/api/tests/ai-persistence.test.mjs", "apps/api/src/domain/ai/persistence.ts", "docs/implementation/ai-run-domain.md"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/35" }
+      ],
+      "remaining": "公開POST・current Session/membership認可・実通信再送へmountし、remote/障害時の二重タップと再送を検証する"
     },
     {
       "requirementId": "REQ-API-02", "testId": "T-STREAM-01", "status": "partial",
       "acceptance": { "status": "未実施", "quantitative": true, "criterion": "定義した切断試験で最終結果95%以上復元" },
-      "evidence": [{ "environment": "Node・fixture repository・合成SSE", "environmentClasses": ["local", "synthetic", "mock"], "commit": "dcd0894d064ddcd759a446f287b93cd9f828fc0a", "measuredScope": "cursor再送、欠番、終端、abort、確定結果GET、Provider再実行0", "limitations": "公開mount、永続repository、実Provider、iOSバックグラウンド/強制終了、95%計測なし", "references": ["tests/ai-run-transport.test.mjs", "docs/implementation/ai-run-domain.md"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/20" }],
+      "evidence": [
+        { "environment": "Node・fixture repository・合成SSE", "environmentClasses": ["local", "synthetic", "mock"], "commit": "dcd0894d064ddcd759a446f287b93cd9f828fc0a", "measuredScope": "cursor再送、欠番、終端、abort、確定結果GET、Provider再実行0", "limitations": "公開mount、永続repository、実Provider、iOSバックグラウンド/強制終了、95%計測なし", "references": ["tests/ai-run-transport.test.mjs", "docs/implementation/ai-run-domain.md"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/20" },
+        { "environment": "local Miniflare D1・合成Run・fixture event", "environmentClasses": ["local", "synthetic", "mock"], "commit": "6ec7470dad9b39405e3108ffd674c75ad3d90d36", "measuredScope": "Run/Attempt/accepted event/outboxの永続受付とD1再読取の基盤を検証", "limitations": "SSE公開mount、cursor再接続、実永続の公開経路、iOS切断、復元率95%は未実施", "references": ["apps/api/tests/ai-persistence.test.mjs", "apps/api/src/domain/ai/persistence.ts", "docs/implementation/ai-run-domain.md"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/35" }
+      ],
       "remaining": "実永続経路とiOSを含む定義済み切断条件で復元率を測定する"
     },
     {
       "requirementId": "REQ-API-03", "testId": "T-DISPATCH-01", "status": "partial",
       "acceptance": { "status": "未実施", "quantitative": false },
-      "evidence": [{ "environment": "Node単体・合成Run", "environmentClasses": ["local", "synthetic", "mock"], "commit": "a54d865a73684a8adf7f58d90e95aed0d860b986", "measuredScope": "Run/Attempt状態遷移と受付不明の再送抑止", "limitations": "202受付、永続Run+枠+Outbox原子保存、Queue、クラッシュ復旧は未実装", "references": ["tests/ai-run-domain.test.mjs", "docs/implementation/ai-run-domain.md"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/16" }],
-      "remaining": "永続Run・枠予約・Outboxを原子保存し、各故障点で復旧を試験する"
+      "evidence": [
+        { "environment": "Node単体・合成Run", "environmentClasses": ["local", "synthetic", "mock"], "commit": "a54d865a73684a8adf7f58d90e95aed0d860b986", "measuredScope": "Run/Attempt状態遷移と受付不明の再送抑止", "limitations": "202受付、永続Run+枠+Outbox原子保存、Queue、クラッシュ復旧は未実装", "references": ["tests/ai-run-domain.test.mjs", "docs/implementation/ai-run-domain.md"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/16" },
+        { "environment": "local Miniflare D1・合成Run・合成Usage", "environmentClasses": ["local", "synthetic", "mock"], "commit": "6ec7470dad9b39405e3108ffd674c75ad3d90d36", "measuredScope": "202前の公開routeではなく、Run/accepted event/dispatch outboxと枠予約を同一batchへ永続化し、lease claim/release/unknown・再claim停止を検証", "limitations": "公開202、Queue、crash recovery、remote D1、Provider exactly-onceは未実施", "references": ["apps/api/tests/ai-persistence.test.mjs", "apps/api/src/domain/ai/persistence.ts", "docs/implementation/ai-run-domain.md", "docs/implementation/usage-domain.md"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/35" }
+      ],
+      "remaining": "公開202・Queueへmountし、remote D1・クラッシュ復旧・Provider境界での再配信を検証する"
     },
     {
       "requirementId": "REQ-DATA-01", "testId": "T-DB-01", "status": "partial",
       "acceptance": { "status": "partial", "quantitative": false },
-      "evidence": [{ "environment": "local D1・空/更新DB fixture", "environmentClasses": ["local", "synthetic"], "commit": "7c46ba7b7c71732278bf9404816d17c9b3da2b28", "measuredScope": "空DB適用、upgrade、再適用、失敗rollback、Drizzle差分", "limitations": "remote D1、backup/restore、実運用途中失敗は未実施", "references": ["packages/db/tests/migrations.test.mjs", "docs/database.md"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/25" }],
+      "evidence": [
+        { "environment": "local D1・空/更新DB fixture", "environmentClasses": ["local", "synthetic"], "commit": "7c46ba7b7c71732278bf9404816d17c9b3da2b28", "measuredScope": "空DB適用、upgrade、再適用、失敗rollback、Drizzle差分", "limitations": "remote D1、backup/restore、実運用途中失敗は未実施", "references": ["packages/db/tests/migrations.test.mjs", "docs/database.md"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/25" },
+        { "environment": "local D1 migration fixture・合成schema", "environmentClasses": ["local", "synthetic"], "commit": "6ec7470dad9b39405e3108ffd674c75ad3d90d36", "measuredScope": "0009/0010 AI・Usage schema migrationを既存migration testのempty/upgrade chainへ追加し、Drizzle migration chainを検査", "limitations": "remote D1、backup/restore、実運用途中失敗は未実施", "references": ["packages/db/tests/migrations.test.mjs", "packages/db/drizzle/0009_magenta_adam_destine.sql", "packages/db/drizzle/0010_classy_shiva.sql", "docs/database.md"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/35" }
+      ],
       "remaining": "remote D1とbackup/restoreを含む復旧手順を実測する"
     },
     {
@@ -148,7 +195,10 @@
     {
       "requirementId": "REQ-SAFE-01", "testId": "T-SAFE-02", "status": "partial",
       "acceptance": { "status": "未実施", "quantitative": false },
-      "evidence": [{ "environment": "Node合成入力・local workerd", "environmentClasses": ["local", "synthetic"], "commit": "dcd0894d064ddcd759a446f287b93cd9f828fc0a", "measuredScope": "不正cursor/result shape、payload上限、固定エラー、Token/stack非露出", "limitations": "危険Prompt、Raw HTML、SSRF、PII警告、添付MIMEの統合fixtureは未実施", "references": ["tests/ai-run-transport.test.mjs", "apps/api/tests/registration.test.mjs"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/20" }],
+      "evidence": [
+        { "environment": "Node合成入力・local workerd", "environmentClasses": ["local", "synthetic"], "commit": "dcd0894d064ddcd759a446f287b93cd9f828fc0a", "measuredScope": "不正cursor/result shape、payload上限、固定エラー、Token/stack非露出", "limitations": "危険Prompt、Raw HTML、SSRF、PII警告、添付MIMEの統合fixtureは未実施", "references": ["tests/ai-run-transport.test.mjs", "apps/api/tests/registration.test.mjs"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/20" },
+        { "environment": "local Miniflare D1/R2・合成PNG", "environmentClasses": ["local", "synthetic", "mock"], "commit": "74588f7c1612029f698dffd82994a461c031e826", "measuredScope": "許可MIME・PNG構造・CRC・展開内容・容量・期限・R2 version/etag/hashを検査し、不正入力・破損・置換・期限切れをfail closed", "limitations": "危険Prompt、Raw HTML、SSRF、PII警告との統合fixture、実R2負荷・公開経路は未実施", "references": ["apps/api/tests/files-storage.test.mjs", "docs/implementation/file-storage.md"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/28" }
+      ],
       "remaining": "08/06で定義された危険入力・HTML・SSRF・PII・添付fixtureを統合実行する"
     },
     {
@@ -160,18 +210,22 @@
     {
       "requirementId": "REQ-RELEASE-01", "testId": "T-RELEASE-01", "status": "partial",
       "acceptance": { "status": "未実施", "quantitative": false },
-      "evidence": [{ "environment": "ローカルWeb build・iOS Simulator", "environmentClasses": ["local", "simulator"], "commit": "7a4f966279e1e634412eb125b0fef824557d81f8", "measuredScope": "Web build、iPhone/iPad Simulator起動、署名前preflight", "limitations": "Cloudflare固定仮URL、実機署名、Associated Domains、TestFlight未実施", "references": ["docs/ios-device-validation.md", "docs/cloudflare-development.md", "docs/assets/HIRANO-389-iphone-simulator.png", "docs/assets/HIRANO-389-ipad-simulator.png"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/13" }],
+      "evidence": [
+        { "environment": "ローカルWeb build・iOS Simulator", "environmentClasses": ["local", "simulator"], "commit": "7a4f966279e1e634412eb125b0fef824557d81f8", "measuredScope": "Web build、iPhone/iPad Simulator起動、署名前preflight", "limitations": "Cloudflare固定仮URL、実機署名、Associated Domains、TestFlight未実施", "references": ["docs/ios-device-validation.md", "docs/cloudflare-development.md", "docs/assets/HIRANO-389-iphone-simulator.png", "docs/assets/HIRANO-389-ipad-simulator.png"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/13" },
+        { "environment": "ローカルNode・Wrangler bundle／preflight検査", "environmentClasses": ["local", "document"], "commit": "946d64feed2d02339319c2483766b147f707f128", "measuredScope": "公開前のplaceholder、Web build、binding、routing、AUTH_SECRET名、local migration履歴順序の検査と、未確定状態でのdry-run/deploy停止条件", "limitations": "Cloudflare login、resource作成、Secret登録、remote D1/R2 migration、固定仮URL、deploy、実機/TestFlightは未実施", "references": ["scripts/cloudflare-dev.mjs", "tests/cloudflare-dev.test.mjs", "docs/cloudflare-development.md"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/30" }
+      ],
       "remaining": "HIRANO-383/389の既存手順で固定仮URL、実機、TestFlightを本人確認する"
     },
     {
       "requirementId": "REQ-GOV-01", "testId": "T-DOC-01", "status": "partial",
       "acceptance": { "status": "partial", "quantitative": false },
-      "evidence": [{ "environment": "Git commit・要件基準点", "environmentClasses": ["document"], "commit": "7c46ba7b7c71732278bf9404816d17c9b3da2b28", "measuredScope": "v0.6不変基準点、要件/Test ID、基点に含まれるPR/commit/ローカル資料参照", "limitations": "本表自体は基点後の判定材料であり、判定者の承認・Go/No-Go・全外部証跡取得ではない", "references": ["docs/requirements/v0.6/08-phase0-test-plan.md", "docs/requirements/v0.6/11-requirements-traceability.md", "docs/phase0-backlog.md"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/25" }],
+      "evidence": [{ "environment": "Git commit・要件基準点", "environmentClasses": ["document"], "commit": "a808fab0ab628c08365edebb41199d5bf3d754ca", "measuredScope": "v0.6不変基準点、要件/Test ID、Phase 0証跡対応表とfail-closed検査の初版", "limitations": "現行main基点への今回更新を含む最終判定ではなく、判定者の承認・Go/No-Go・全外部証跡取得ではない", "references": ["docs/requirements/v0.6/08-phase0-test-plan.md", "docs/requirements/v0.6/11-requirements-traceability.md", "docs/verification/phase0/README.md", "docs/verification/phase0/evidence-matrix.json", "scripts/verify-phase0-evidence.mjs"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/26" }],
       "remaining": "残Gate実施後に判定者が証跡を確認しGo/No-Goと残存リスクを記録する"
     }
   ],
   "remainingGates": [
-    { "id": "REAL-MAIL", "status": "未実施", "environment": "実メール送信元・実宛先", "scope": "T-AUTH-01/T-LINK-01の到達・遅延・失敗・scannerを含む実測", "issueUrl": "https://linear.app/dooochi/issue/HIRANO-387" },
+    { "id": "REAL-MAIL", "status": "未実施", "environment": "実メール送信元・実宛先", "scope": "T-AUTH-01の登録・確認・ログインと、メール到達・遅延・失敗・scannerを含む実測", "issueUrl": "https://linear.app/dooochi/issue/HIRANO-387" },
+    { "id": "INVITATION-RETURN", "status": "未実施", "environment": "招待・所属承認の開発経路と招待受入環境", "scope": "T-LINK-01/T-INVITE-01の招待発行、所属承認、元リンク復帰、7日期限、再送旧Token失効、同時accept、別メール、既参加、認可迂回の実装・受入。実メールproviderの設定・到達はHIRANO-387のREAL-MAILで追跡", "issueUrl": "https://linear.app/dooochi/issue/HIRANO-374" },
     { "id": "REMOTE-CLOUDFLARE", "status": "未実施", "environment": "Cloudflare固定仮URL・remote D1/R2", "scope": "deploy、remote競合、R2 95%、ログ、障害復旧。新規設定は本資料で要求しない", "issueUrl": "https://linear.app/dooochi/issue/HIRANO-383" },
     { "id": "IOS-DEVICE", "status": "未実施", "environment": "実iPhone・実iPad・TestFlight", "scope": "認証20回、Universal Links 20回、SSE切断、オフライン、署名。本人向け既存手順を維持", "issueUrl": "https://linear.app/dooochi/issue/HIRANO-389" },
     { "id": "REAL-PROVIDER", "status": "未実施", "environment": "承認済み費用上限下の実Provider", "scope": "Adapter、retry、Usage、請求、実費。費用上限確定前は呼び出さない", "issueUrl": "https://linear.app/dooochi/issue/HIRANO-375" },

@@ -59,7 +59,7 @@ test("未取得の実費・重大欠陥・実Provider呼出数を0として補�
 test("基点より後のPRを証跡へ混入できない", async () => {
   const original = JSON.parse(await readFile(evidencePath, "utf8"));
   const broken = structuredClone(original);
-  broken.records[0].evidence[0].prUrl = "https://github.com/dooochi8/minori_v2/pull/26";
+  broken.records[0].evidence[0].prUrl = "https://github.com/dooochi8/minori_v2/pull/37";
 
   const errors = await validateEvidenceData(repositoryRoot, broken);
 
@@ -71,6 +71,7 @@ test("完全履歴では基点後commitと存在しないcommitを拒否する",
   const afterBaseline = structuredClone(original);
   const unknown = structuredClone(original);
   const { stdout } = await execFileAsync("git", ["rev-parse", "HEAD"], { cwd: repositoryRoot });
+  afterBaseline.sourceCommit = "7c46ba7b7c71732278bf9404816d17c9b3da2b28";
   afterBaseline.records[0].evidence[0].commit = stdout.trim();
   unknown.records[0].evidence[0].commit = "f".repeat(40);
 
