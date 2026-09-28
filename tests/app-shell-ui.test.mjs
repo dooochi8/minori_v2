@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-const [routes, home, settings, hooks, styles] = await Promise.all([
+const [routes, home, settings, hooks, styles, model, shell] = await Promise.all([
   readFile(new URL("../apps/client/app/routes.ts", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/routes/home.tsx", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/routes/settings.tsx", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/app-shell-hooks.ts", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/styles.css", import.meta.url), "utf8"),
+  readFile(new URL("../apps/client/app/app-shell-model.ts", import.meta.url), "utf8"),
+  readFile(new URL("../apps/client/app/app-shell.tsx", import.meta.url), "utf8"),
 ]);
 
 test("既存認証routeを維持してホームと設定を分離する", () => {
@@ -28,6 +30,16 @@ test("ブラウザ永続化はテーマ設定だけに限定する", () => {
   assert.match(hooks, /readThemePreference\(\(\) => window\.localStorage\)/u);
   assert.match(hooks, /writeThemePreference\(\(\) => window\.localStorage, theme\)/u);
   assert.doesNotMatch(hooks, /localStorage\.setItem\([^,]+,\s*(?:state|session|user|garden)/u);
+});
+
+test("明示操作だけがSession activityを呼び、初期復元には混入しない", () => {
+  assert.match(model, /SESSION_ACTIVITY_PATH\s*=\s*["']\/api\/auth\/session\/activity/u);
+  assert.match(model, /SESSION_ACTIVITY_INTERVAL_MS\s*=\s*5\s*\*\s*60/u);
+  assert.match(hooks, /recordActivity/u);
+  assert.match(shell, /SessionActivityLink/u);
+  assert.match(home, /onUserAction=\{session\.recordActivity\}/u);
+  assert.match(settings, /void session\.recordActivity\(\)/u);
+  assert.doesNotMatch(hooks, /restoreSession[\s\S]*SESSION_ACTIVITY_PATH/u);
 });
 
 function relativeLuminance(hex) {

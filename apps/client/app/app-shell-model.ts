@@ -11,6 +11,130 @@ export type SessionRequest = (
   init?: RequestInit,
 ) => Promise<Response>;
 
+export const SESSION_ACTIVITY_PATH = "/api/auth/session/activity";
+export const SESSION_ACTIVITY_INTERVAL_MS = 5 * 60 * 1_000;
+
+export type SessionActivityResult =
+  | "recorded"
+  | "throttled"
+  | "signed_out"
+  | "failed";
+
+export type SessionActivityTracker = {
+  record(request?: SessionRequest): Promise<SessionActivityResult>;
+  reset(): void;
+};
+
+export function shouldApplySessionActivityResult(
+  result: SessionActivityResult,
+  isCurrentAttempt: boolean,
+  isCurrentTracker: boolean,
+): boolean {
+  return result === "signed_out" && isCurrentAttempt && isCurrentTracker;
+}
+
+type SessionActivityTrackerOptions = {
+  intervalMs?: number;
+  now?: () => number;
+  timeoutMs?: number;
+};
+
+/**
+ * Explicit user actions may refresh a session, but polling and restore must
+ * never do so. Keeping this as a small stateful boundary makes that contract
+ * testable without coupling it to a React component.
+ */
+export function createSessionActivityTracker(
+  options: SessionActivityTrackerOptions = {},
+): SessionActivityTracker {
+  const intervalMs = options.intervalMs ?? SESSION_ACTIVITY_INTERVAL_MS;
+  const now = options.now ?? Date.now;
+  const timeoutMs = options.timeoutMs ?? 5_000;
+  let lastRecordedAt = Number.NEGATIVE_INFINITY;
+  let inFlight: Promise<SessionActivityResult> | null = null;
+  let generation = 0;
+
+  return {
+    record(request: SessionRequest = fetch) {
+      if (inFlight) return inFlight;
+
+      const startedAt = now();
+      if (startedAt - lastRecordedAt < intervalMs) {
+        return Promise.resolve("throttled");
+      }
+
+      const requestGeneration = generation;
+      const controller = new AbortController();
+      let settled = false;
+      let timeoutId: ReturnType<typeof setTimeout> | undefined;
+      const responsePromise = Promise.resolve()
+        .then(() => request(SESSION_ACTIVITY_PATH, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+          body: "{}",
+          signal: controller.signal,
+        }))
+        .then((response): SessionActivityResult => {
+          if (settled) return "failed";
+          if (response.status === 401) return "signed_out";
+          if (!response.ok) return "failed";
+          if (generation === requestGeneration) lastRecordedAt = now();
+          return "recorded";
+        })
+        .catch(() => "failed" as const);
+      const timeoutPromise = new Promise<SessionActivityResult>((resolve) => {
+        timeoutId = setTimeout(() => {
+          settled = true;
+          controller.abort();
+          resolve("failed");
+        }, timeoutMs);
+      });
+      const pending = Promise.race([responsePromise, timeoutPromise]).finally(() => {
+        settled = true;
+        if (timeoutId !== undefined) clearTimeout(timeoutId);
+      });
+      const tracked = pending.finally(() => {
+        if (inFlight === tracked) inFlight = null;
+      });
+      inFlight = tracked;
+      return tracked;
+    },
+    reset() {
+      generation += 1;
+      lastRecordedAt = Number.NEGATIVE_INFINITY;
+      inFlight = null;
+    },
+  };
+}
+
+let sharedSessionActivityTracker: SessionActivityTracker | null = null;
+let sharedSessionActivityKey: string | null = null;
+
+/**
+ * Routes mount independently in the SPA. Share only the in-memory throttle
+ * (never a token or session payload) so a navigation does not become a burst
+ * of activity writes.
+ */
+export function getSharedSessionActivityTracker(
+  sessionKey: string,
+): SessionActivityTracker {
+  if (
+    sharedSessionActivityTracker === null ||
+    sharedSessionActivityKey !== sessionKey
+  ) {
+    sharedSessionActivityTracker = createSessionActivityTracker();
+    sharedSessionActivityKey = sessionKey;
+  }
+  return sharedSessionActivityTracker;
+}
+
+export function resetSharedSessionActivityTracker(): void {
+  sharedSessionActivityTracker?.reset();
+  sharedSessionActivityTracker = null;
+  sharedSessionActivityKey = null;
+}
+
 export function createSessionAttemptGuard() {
   let currentAttempt = 0;
   return {

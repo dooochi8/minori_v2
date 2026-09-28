@@ -176,6 +176,33 @@ test("session mutations reject a mismatched origin without changing sessions", a
   assert.equal(after.count, before.count);
 });
 
+test("Hono経由のsign-inは未確認ユーザーを拒否しSessionとCookieを残さない", async (t) => {
+  const fixture = await createFixture();
+  t.after(() => fixture.miniflare.dispose());
+  const email = "unverified-entry388@example.test";
+  const registration = await fixture.app.request(
+    request("/api/auth/sign-up/email", {
+      body: { name: "Unverified Teacher", email, password },
+    }),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(registration.status, 202);
+
+  const signIn = await fixture.app.request(
+    request("/api/auth/sign-in/email", { body: { email, password } }),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(signIn.status, 403);
+  assert.equal(signIn.headers.get("set-cookie"), null);
+  assert.doesNotMatch(await signIn.text(), /token|session/iu);
+  assert.equal(
+    (await fixture.database.prepare("SELECT COUNT(*) AS count FROM session").first()).count,
+    0,
+  );
+});
+
 test("session polling does not count as activity and idle and absolute boundaries fail closed", async (t) => {
   const fixture = await createFixture();
   t.after(() => fixture.miniflare.dispose());
@@ -201,6 +228,18 @@ test("session polling does not count as activity and idle and absolute boundarie
   assert.equal(afterPoll.updated_at, initial.updated_at);
 
   const fourteenDaysMs = 14 * 24 * 60 * 60 * 1_000;
+  const beforeIdleBoundary = Date.now();
+  await fixture.database
+    .prepare("UPDATE session SET updated_at = ? WHERE id = ?")
+    .bind(beforeIdleBoundary - fourteenDaysMs + 1_000, initial.id)
+    .run();
+  const validBeforeIdleBoundary = await fixture.app.request(
+    request("/api/auth/get-session", { cookie }),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(validBeforeIdleBoundary.status, 200);
+
   await fixture.database
     .prepare("UPDATE session SET updated_at = ? WHERE id = ?")
     .bind(Date.now() - fourteenDaysMs, initial.id)
@@ -225,6 +264,21 @@ test("session polling does not count as activity and idle and absolute boundarie
   const secondCookie = await signIn(fixture, email);
   const current = await fixture.database.prepare("SELECT id FROM session").first();
   const thirtyDaysMs = 30 * 24 * 60 * 60 * 1_000;
+  const beforeAbsoluteBoundary = Date.now();
+  await fixture.database
+    .prepare("UPDATE session SET created_at = ?, updated_at = ? WHERE id = ?")
+    .bind(
+      beforeAbsoluteBoundary - thirtyDaysMs + 1_000,
+      beforeAbsoluteBoundary,
+      current.id,
+    )
+    .run();
+  const validBeforeAbsoluteBoundary = await fixture.app.request(
+    request("/api/auth/get-session", { cookie: secondCookie }),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(validBeforeAbsoluteBoundary.status, 200);
   await fixture.database
     .prepare("UPDATE session SET created_at = ?, updated_at = ? WHERE id = ?")
     .bind(Date.now() - thirtyDaysMs, Date.now(), current.id)

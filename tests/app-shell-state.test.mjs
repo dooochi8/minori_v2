@@ -5,10 +5,12 @@ import {
   AI_APPS,
   GARDEN_STATUS_COPY,
   THEME_STORAGE_KEY,
+  createSessionActivityTracker,
   createSessionAttemptGuard,
   normalizeTheme,
   readThemePreference,
   restoreSession,
+  shouldApplySessionActivityResult,
   writeThemePreference,
 } from "../apps/client/app/app-shell-model.ts";
 
@@ -75,6 +77,77 @@ test("ログアウト後に遅いSession復元結果を反映しない", async (
   await restore;
 
   assert.deepEqual(state, { kind: "signed_out" });
+});
+
+test("明示操作のactivityは間隔内の連打を抑え、通信失敗は次回操作を妨げない", async () => {
+  let now = 1_000;
+  const calls = [];
+  const responses = [
+    new Response("{}", { status: 503 }),
+    new Response(JSON.stringify({ status: "active" }), { status: 200 }),
+  ];
+  const request = async (input, init) => {
+    calls.push({ input, init });
+    return responses.shift();
+  };
+  const tracker = createSessionActivityTracker({ intervalMs: 5_000, now: () => now });
+
+  assert.equal(await tracker.record(request), "failed");
+  assert.equal(await tracker.record(request), "recorded");
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].input, "/api/auth/session/activity");
+  assert.equal(calls[0].init.method, "POST");
+  assert.equal(calls[0].init.credentials, "same-origin");
+
+  now += 1_000;
+  assert.equal(await tracker.record(request), "throttled");
+  now += 5_000;
+  responses.push(new Response(JSON.stringify({ status: "active" }), { status: 200 }));
+  assert.equal(await tracker.record(request), "recorded");
+  assert.equal(calls.length, 3);
+});
+
+test("activityの同時実行を1回にまとめ、401をSession失効として返す", async () => {
+  let release;
+  const pending = new Promise((resolve) => {
+    release = resolve;
+  });
+  let callCount = 0;
+  const tracker = createSessionActivityTracker({ intervalMs: 1_000 });
+  const request = async () => {
+    callCount += 1;
+    await pending;
+    return new Response("{}", { status: 401 });
+  };
+
+  const first = tracker.record(request);
+  const second = tracker.record(request);
+  await Promise.resolve();
+  assert.equal(callCount, 1);
+  release();
+  assert.equal(await first, "signed_out");
+  assert.equal(await second, "signed_out");
+});
+
+test("古いactivity応答は現在のSession trackerが変わったら失効させない", () => {
+  assert.equal(shouldApplySessionActivityResult("signed_out", true, true), true);
+  assert.equal(shouldApplySessionActivityResult("signed_out", true, false), false);
+  assert.equal(shouldApplySessionActivityResult("signed_out", false, true), false);
+  assert.equal(shouldApplySessionActivityResult("failed", true, true), false);
+});
+
+test("応答がハングしてもactivityのin-flightを解放し、次の操作を再試行できる", async () => {
+  let callCount = 0;
+  const tracker = createSessionActivityTracker({ timeoutMs: 5 });
+  const request = async () => {
+    callCount += 1;
+    if (callCount === 1) return new Promise(() => {});
+    return new Response(JSON.stringify({ status: "active" }), { status: 200 });
+  };
+
+  assert.equal(await tracker.record(request), "failed");
+  assert.equal(await tracker.record(request), "recorded");
+  assert.equal(callCount, 2);
 });
 
 test("園状態は未接続、空、失敗、取得済みを別の案内にする", () => {

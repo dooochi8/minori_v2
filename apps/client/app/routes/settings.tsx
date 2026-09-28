@@ -23,7 +23,11 @@ export default function Settings() {
   }
 
   return (
-    <AppFrame active="settings" user={session.state.session.user}>
+    <AppFrame
+      active="settings"
+      user={session.state.session.user}
+      onUserAction={session.recordActivity}
+    >
       <header className="settings-heading">
         <p className="eyebrow">PREFERENCES</p>
         <h1>設定</h1>
@@ -58,7 +62,10 @@ export default function Settings() {
                     name="theme"
                     value={option.value}
                     checked={theme === option.value}
-                    onChange={() => setTheme(option.value)}
+                    onChange={() => {
+                      setTheme(option.value);
+                      void session.recordActivity();
+                    }}
                   />
                   <span><strong>{option.label}</strong><small>{option.description}</small></span>
                 </label>

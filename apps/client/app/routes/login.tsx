@@ -6,6 +6,7 @@ import {
   type AuthenticatedSessionResponse,
 } from "@minori/contracts";
 import { useEffect, useState, type FormEvent } from "react";
+import { resetSharedSessionActivityTracker } from "../app-shell-model";
 
 type AuthState =
   | { kind: "restoring" }
@@ -79,6 +80,7 @@ export default function Login() {
         });
         return;
       }
+      resetSharedSessionActivityTracker();
       setPassword("");
       setAuthState({ kind: "authenticated", session: body });
     } catch {
@@ -105,6 +107,7 @@ export default function Login() {
         });
         return;
       }
+      resetSharedSessionActivityTracker();
       setReauthPassword("");
       setAuthState({ kind: "signed_out", message: "ログアウトしました。" });
     } catch {
@@ -133,6 +136,7 @@ export default function Login() {
         });
         return;
       }
+      resetSharedSessionActivityTracker();
       setReauthPassword("");
       setAuthState({ kind: "signed_out", message: "すべての端末からログアウトしました。" });
     } catch {
