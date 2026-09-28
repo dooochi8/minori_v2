@@ -59,7 +59,7 @@ test("未取得の実費・重大欠陥・実Provider呼出数を0として補�
 test("基点より後のPRを証跡へ混入できない", async () => {
   const original = JSON.parse(await readFile(evidencePath, "utf8"));
   const broken = structuredClone(original);
-  broken.records[0].evidence[0].prUrl = "https://github.com/dooochi8/minori_v2/pull/38";
+  broken.records[0].evidence[0].prUrl = "https://github.com/dooochi8/minori_v2/pull/40";
 
   const errors = await validateEvidenceData(repositoryRoot, broken);
 
