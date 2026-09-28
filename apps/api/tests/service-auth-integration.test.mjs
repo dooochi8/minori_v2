@@ -221,7 +221,11 @@ test("実CookieのAI結果GET/SSEは切断後も永続結果を返し、別本�
   assert.equal((await fixture.database.prepare("SELECT COUNT(*) AS count FROM ai_runs").first()).count, 1);
   assert.equal((await fixture.database.prepare("SELECT COUNT(*) AS count FROM ai_attempts").first()).count, 1);
   assert.equal((await fixture.database.prepare("SELECT COUNT(*) AS count FROM usage_event_receipts").first()).count, before);
+  const guardedStream = await fixture.call(`${path}/events`, { cookie: alice.cookie });
+  const guardedReader = guardedStream.body.getReader();
+  assert.match(new TextDecoder().decode((await guardedReader.read()).value), /id: 1/u);
   await fixture.database.prepare("UPDATE membership_states SET status='suspended' WHERE user_id=?").bind(alice.userId).run();
+  assert.equal((await guardedReader.read()).done, true);
   assert.equal((await fixture.call(path, { cookie: alice.cookie })).status, 403);
   assert.equal((await fixture.call(`${path}/events`, { cookie: alice.cookie })).status, 403);
   await fixture.database.prepare("UPDATE membership_states SET status='active' WHERE user_id=?").bind(alice.userId).run();
