@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile, readdir } from "node:fs/promises";
 import test from "node:test";
 
 import { Miniflare } from "miniflare";
@@ -10,28 +11,6 @@ import {
 
 const NOW = 1_800_000_000_000;
 const CLAIM_LEASE_MS = 15 * 60 * 1_000;
-
-const CREATE_TABLE = `
-CREATE TABLE file_initialize_idempotency_records (
-  organization_id TEXT NOT NULL,
-  user_id TEXT NOT NULL,
-  operation TEXT NOT NULL,
-  idempotency_key TEXT NOT NULL,
-  payload_fingerprint TEXT NOT NULL,
-  file_id TEXT NOT NULL,
-  status TEXT NOT NULL,
-  claim_token TEXT,
-  claim_expires_at_ms INTEGER,
-  response_upload_url TEXT,
-  response_expires_at TEXT,
-  revision INTEGER NOT NULL DEFAULT 1,
-  created_at_ms INTEGER NOT NULL,
-  updated_at_ms INTEGER NOT NULL,
-  PRIMARY KEY (organization_id, user_id, operation, idempotency_key)
-);
-CREATE INDEX file_initialize_idempotency_claim_expiry_idx
-  ON file_initialize_idempotency_records(status, claim_expires_at_ms);
-`;
 
 async function createFixture(t) {
   const name = `file-idempotency-${crypto.randomUUID()}`;
@@ -57,9 +36,23 @@ async function createFixture(t) {
   });
   t.after(() => miniflare.dispose());
   const database = await miniflare.getD1Database("DB");
-  for (const statement of CREATE_TABLE.split(";")) {
-    if (statement.trim().length > 0) await database.prepare(statement).run();
+  const directory = new URL("../../../packages/db/drizzle/", import.meta.url);
+  for (const file of (await readdir(directory))
+    .filter((name) => name.endsWith(".sql"))
+    .sort()) {
+    const migration = await readFile(new URL(file, directory), "utf8");
+    for (const statement of migration.split("--> statement-breakpoint")) {
+      if (statement.trim().length > 0) await database.prepare(statement).run();
+    }
   }
+  await database.batch([
+    database.prepare(
+      "INSERT INTO user (id,name,email,email_verified,created_at,updated_at) VALUES ('owner-a','Owner A','owner-a@example.test',1,1,1)",
+    ),
+    database.prepare(
+      "INSERT INTO organization (id,name,slug,created_at) VALUES ('garden-a','Garden A','garden-a',1)",
+    ),
+  ]);
   return { database };
 }
 
