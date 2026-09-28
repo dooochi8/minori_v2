@@ -50,6 +50,8 @@ D1 CHECKと`loadFile`の両方で、`max_bytes`を1〜5 MiBの安全な整数に
 
 `apps/api/src/transport/files/router.ts` は、親アプリが信頼済みの依存を注入してからmountする薄いHTTP adapterである。現在の経路は次の3つに限定する。
 
+`createApp` はこのrouterを `/api/v1` 配下へmountし、既存のBetter Auth Cookie解決と4KiB bounded readerを共用する。署名器・Feature認可・永続冪等性の実装は標準アプリへ注入していないため、新規uploadは503のままである。既存ファイルの確定・取得は、現SessionとD1/R2を通して実行する。
+
 - `POST /organizations/{organizationId}/uploads`: `{feature_id, filename, mime_type, size_bytes}`を受け、サーバー生成のpendingを初期化し、署名済みPUT URLを返す。
 - `POST /files/{fileId}/complete`: 空bodyと`Idempotency-Key`だけを受け、file metadataから園を導出して完了検証する。
 - `GET /files/{fileId}/content`: file metadataから園を導出して再認可し、検証済みbytesを`no-store`で返す。
@@ -74,12 +76,14 @@ D1 CHECKと`loadFile`の両方で、`max_bytes`を1〜5 MiBの安全な整数に
 
 - 実R2の通常通信アップロード成功率95%以上
 - 実署名PUTと期限切れ署名の実環境確認
-- 公開HTTP APIとClient/iOS接続
+- 公開環境への配置とClient/iOS接続（ローカルcreateAppのHTTP mountは実装済み）
 - orphan定期清掃ジョブと運用監視
 - JPEG等の追加形式
 - 実環境での負荷、メモリ、長時間故障試験
 
 したがって、本実装だけでT-FILE-01全体またはHIRANO-377を完了扱いにしない。
+
+`apps/api/tests/service-auth-integration.test.mjs` は実際に発行したローカルSession Cookieを使い、未設定uploadの503と保存ゼロ、既存ファイルの確定・取得、別ownerへの非公開、所属停止、保持期限を検査する。合成PNGとlocal D1/R2による結合であり、実署名PUTや実R2の成功率は測定しない。
 
 ## 参照
 

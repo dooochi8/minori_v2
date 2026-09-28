@@ -1,0 +1,245 @@
+import assert from "node:assert/strict";
+import { readFile, readdir } from "node:fs/promises";
+import test from "node:test";
+
+import { Miniflare } from "miniflare";
+
+import { createApp } from "../dist/index.js";
+import { createFileStorageService } from "../dist/domain/files/index.js";
+
+const origin = "http://minori.test";
+const password = "local-only-service-integration-password";
+
+async function createFixture(t, serviceOptions = {}) {
+  const name = `service-auth-${crypto.randomUUID()}`;
+  const miniflare = new Miniflare({
+    workers: [{
+      config: {
+        name,
+        type: "worker",
+        compatibilityDate: "2026-09-22",
+        compatibilityFlags: ["nodejs_compat"],
+        manifest: {
+          mainModule: "index.js",
+          modulesRoot: process.cwd(),
+          modules: { "index.js": { type: "esm", contents: "export default { fetch() { return new Response('ok') } }" } },
+        },
+        env: { DB: { type: "d1", name }, FILES: { type: "r2", name } },
+      },
+    }],
+  });
+  t.after(() => miniflare.dispose());
+  const database = await miniflare.getD1Database("DB");
+  const bucket = await miniflare.getR2Bucket("FILES");
+  const migrationDirectory = new URL("../../../packages/db/drizzle/", import.meta.url);
+  for (const file of (await readdir(migrationDirectory)).filter((name) => name.endsWith(".sql")).sort()) {
+    const migration = await readFile(new URL(file, migrationDirectory), "utf8");
+    for (const statement of migration.split("--> statement-breakpoint")) {
+      if (statement.trim()) await database.prepare(statement).run();
+    }
+  }
+  const deliveries = [];
+  const app = createApp({ sendVerificationEmail: async (delivery) => deliveries.push(delivery) }, serviceOptions);
+  const bindings = {
+    APP_ENV: "development",
+    AUTH_EMAIL_DELIVERY: "unavailable",
+    AUTH_SECRET: "test-only-service-auth-secret-at-least-thirty-two-characters",
+    AUTH_TRUSTED_ORIGIN: "http://localhost:5173",
+    DB: database,
+    FILES: bucket,
+  };
+  async function call(path, { method, body, cookie, requestOrigin = origin, headers: extraHeaders = {}, rawBody } = {}) {
+    const headers = new Headers(extraHeaders);
+    if (requestOrigin !== null) headers.set("origin", requestOrigin);
+    if (body !== undefined || rawBody !== undefined) headers.set("content-type", "application/json");
+    if (cookie) headers.set("cookie", cookie);
+    return app.request(new Request(`${origin}${path}`, {
+      method: method ?? (body === undefined && rawBody === undefined ? "GET" : "POST"),
+      headers,
+      ...(body === undefined && rawBody === undefined ? {} : { body: rawBody ?? JSON.stringify(body) }),
+    }), undefined, bindings);
+  }
+  async function signIn(email) {
+    const registration = await call("/api/auth/sign-up/email", { body: { name: "API結合テスト", email, password } });
+    assert.equal(registration.status, 202);
+    const token = new URL(deliveries.at(-1).verificationUrl).searchParams.get("token");
+    assert.equal((await call("/api/auth/verify-email", { body: { token, returnTo: "/login" } })).status, 200);
+    const response = await call("/api/auth/sign-in/email", { body: { email, password } });
+    assert.equal(response.status, 200);
+    const user = await database.prepare("SELECT id FROM user WHERE email = ?").bind(email).first();
+    const cookie = response.headers.get("set-cookie")?.split(";")[0];
+    assert.ok(cookie);
+    return { userId: user.id, cookie };
+  }
+  async function join(userId, organizationId, role = "member") {
+    const now = Date.now();
+    const memberId = `${organizationId}-${userId}`;
+    await database.batch([
+      database.prepare("INSERT OR IGNORE INTO organization (id, name, slug, created_at) VALUES (?, ?, ?, ?)").bind(organizationId, organizationId, organizationId, now),
+      database.prepare("INSERT OR IGNORE INTO organization_states (organization_id, status, version, created_at_ms, updated_at_ms) VALUES (?, 'active', 1, ?, ?)").bind(organizationId, now, now),
+      database.prepare("INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES (?, ?, ?, ?, ?)").bind(memberId, organizationId, userId, role, now),
+      database.prepare("INSERT INTO membership_states (member_id, organization_id, user_id, status, version, created_at_ms, updated_at_ms) VALUES (?, ?, ?, 'active', 1, ?, ?)").bind(memberId, organizationId, userId, now, now),
+    ]);
+    return memberId;
+  }
+  return { database, bucket, call, signIn, join };
+}
+
+test("実Cookieで接続したAI受付と署名アップロードは未設定時に保存せず閉じる", async (t) => {
+  const fixture = await createFixture(t);
+  const alice = await fixture.signIn("service-unavailable@example.test");
+  await fixture.join(alice.userId, "garden-a", "owner");
+  const requests = [
+    ["/api/v1/organizations/garden-a/ai-runs", { feature_id: "mail", input: { message: "合成テスト入力" } }],
+    ["/api/v1/organizations/garden-a/uploads", { feature_id: "mail", filename: "synthetic.png", mime_type: "image/png", size_bytes: 128 }],
+  ];
+  for (const [path, body] of requests) {
+    const headers = { "idempotency-key": `integration-${crypto.randomUUID()}` };
+    assert.equal((await fixture.call(path, { body, headers })).status, 401);
+    const unavailable = await fixture.call(path, { body, headers, cookie: alice.cookie });
+    assert.equal(unavailable.status, 503);
+    assert.equal(unavailable.headers.get("cache-control"), "no-store");
+    const serialized = JSON.stringify(await unavailable.json());
+    assert.doesNotMatch(serialized, /合成テスト入力|synthetic\.png|token|stack|sessionId/u);
+    for (const requestOrigin of [null, "https://untrusted.example.test"]) {
+      assert.equal((await fixture.call(path, { body, headers, cookie: alice.cookie, requestOrigin })).status, 403);
+    }
+  }
+  assert.equal((await fixture.database.prepare("SELECT COUNT(*) AS count FROM ai_runs").first()).count, 0);
+  assert.equal((await fixture.database.prepare("SELECT COUNT(*) AS count FROM private_files").first()).count, 0);
+  const features = await fixture.call("/api/v1/features", { cookie: alice.cookie });
+  assert.equal(features.status, 200);
+  assert.ok((await features.json()).every((feature) => feature.available === false));
+});
+
+test("実Cookieの所属操作は園・Role・最後のowner・Origin・再送を検査する", async (t) => {
+  const fixture = await createFixture(t);
+  const alice = await fixture.signIn("service-owner@example.test");
+  const bob = await fixture.signIn("service-member@example.test");
+  const ownerId = await fixture.join(alice.userId, "garden-a", "owner");
+  const memberId = await fixture.join(bob.userId, "garden-a");
+  const foreignId = await fixture.join(bob.userId, "garden-b", "owner");
+  const memberPath = `/api/v1/organizations/garden-a/members/${memberId}`;
+  const ownerPath = `/api/v1/organizations/garden-a/members/${ownerId}`;
+  const roleBody = { role: "admin", operationId: "integration-role-change-01" };
+  const role = (overrides = {}) => fixture.call(`${memberPath}/role`, {
+    method: "PATCH", body: roleBody, cookie: alice.cookie, ...overrides,
+  });
+  assert.equal((await role({ cookie: undefined })).status, 401);
+  assert.equal((await role({ requestOrigin: null })).status, 403);
+  assert.equal((await role({ requestOrigin: "https://untrusted.example.test" })).status, 403);
+  assert.equal((await role({ body: { ...roleBody, actorUserId: alice.userId } })).status, 400);
+  assert.equal((await role({ rawBody: JSON.stringify({ ...roleBody, extra: "x".repeat(4_096) }) })).status, 400);
+  assert.equal((await role({ cookie: bob.cookie })).status, 403);
+  assert.equal((await fixture.call(`/api/v1/organizations/garden-a/members/${foreignId}/role`, {
+    method: "PATCH", cookie: alice.cookie, body: roleBody,
+  })).status, 403);
+
+  const changed = await role();
+  assert.equal(changed.status, 200);
+  assert.equal(changed.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await changed.json(), { ok: true });
+  assert.deepEqual(await (await role()).json(), { ok: true, replayed: true });
+  assert.equal((await role({ body: { ...roleBody, role: "member" } })).status, 409);
+  assert.equal((await fixture.database.prepare("SELECT role FROM member WHERE id = ?").bind(memberId).first()).role, "admin");
+
+  assert.equal((await fixture.call(`${ownerPath}/role`, {
+    method: "PATCH", cookie: alice.cookie, body: { role: "member", operationId: "integration-last-owner-role" },
+  })).status, 403);
+  assert.equal((await fixture.call(ownerPath, {
+    method: "DELETE", cookie: alice.cookie, body: { operationId: "integration-last-owner-exit" },
+  })).status, 403);
+  const exitOptions = { method: "DELETE", cookie: bob.cookie, body: { operationId: "integration-self-exit-01" } };
+  assert.equal((await fixture.call(memberPath, exitOptions)).status, 200);
+  assert.deepEqual(await (await fixture.call(memberPath, exitOptions)).json(), { ok: true, replayed: true });
+  assert.equal(await fixture.database.prepare("SELECT id FROM member WHERE id = ?").bind(memberId).first(), null);
+
+  await fixture.database.prepare("UPDATE session SET updated_at = ? WHERE user_id = ?").bind(Date.now() - 14 * 24 * 60 * 60 * 1_000, alice.userId).run();
+  assert.equal((await role()).status, 401);
+  assert.equal((await fixture.database.prepare("SELECT role FROM member WHERE id = ?").bind(ownerId).first()).role, "owner");
+});
+
+test("実Cookieのファイル確定・取得は本人だけに許可し、退園と保持期限で失効する", async (t) => {
+  const fixture = await createFixture(t);
+  const alice = await fixture.signIn("service-file-owner@example.test");
+  const bob = await fixture.signIn("service-file-other-owner@example.test");
+  await fixture.join(alice.userId, "garden-a", "owner");
+  await fixture.join(bob.userId, "garden-a", "owner");
+  const session = await fixture.database.prepare("SELECT id FROM session WHERE user_id = ?").bind(alice.userId).first();
+  const service = createFileStorageService({ database: fixture.database, bucket: fixture.bucket });
+  const now = Date.now();
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGPgUbL4DwACCgFmeGgpMwAAAABJRU5ErkJggg==", "base64");
+  const initialized = await service.initialize({
+    sessionId: session.id, actorUserId: alice.userId, organizationId: "garden-a",
+    nowEpochMs: now, extension: "png", contentType: "image/png", maxBytes: png.length,
+    uploadExpiresAtMs: now + 60_000,
+  });
+  await fixture.bucket.put(initialized.objectKey, png, { httpMetadata: { contentType: "image/png" } });
+  const path = `/api/v1/files/${initialized.fileId}`;
+  const completeOptions = { method: "POST", cookie: alice.cookie, headers: { "idempotency-key": "integration-file-complete-01" } };
+  assert.equal((await fixture.call(`${path}/complete`, { ...completeOptions, cookie: undefined })).status, 401);
+  assert.equal((await fixture.call(`${path}/complete`, { ...completeOptions, requestOrigin: null })).status, 403);
+  assert.equal((await fixture.call(`${path}/complete`, { ...completeOptions, cookie: bob.cookie })).status, 403);
+  assert.equal((await fixture.call(`${path}/complete`, completeOptions)).status, 200);
+  assert.equal((await fixture.call(`${path}/complete`, completeOptions)).status, 200);
+  assert.equal((await fixture.call(`${path}/content`)).status, 401);
+  assert.equal((await fixture.call(`${path}/content`, { cookie: bob.cookie })).status, 403);
+  const content = await fixture.call(`${path}/content`, { cookie: alice.cookie });
+  assert.equal(content.status, 200);
+  assert.equal(content.headers.get("cache-control"), "no-store");
+  assert.equal(content.headers.get("content-type"), "image/png");
+  assert.deepEqual(Buffer.from(await content.arrayBuffer()), png);
+  await fixture.database.prepare("UPDATE membership_states SET status = 'suspended' WHERE user_id = ?").bind(alice.userId).run();
+  assert.equal((await fixture.call(`${path}/content`, { cookie: alice.cookie })).status, 403);
+  await fixture.database.prepare("UPDATE membership_states SET status = 'active' WHERE user_id = ?").bind(alice.userId).run();
+  await fixture.database.prepare("UPDATE private_files SET retention_expires_at_ms = ? WHERE id = ?").bind(Date.now() - 1, initialized.fileId).run();
+  assert.equal((await fixture.call(`${path}/content`, { cookie: alice.cookie })).status, 409);
+});
+
+test("実CookieのAI受付は本文と予約を永続化し、再送・上限・所属失効を検査する", async (t) => {
+  const fixture = await createFixture(t, {
+    aiAcceptance: {
+      features: {
+        mail: {
+          providerId: "synthetic-provider", modelId: "synthetic-model", userCreditUnit: "generation_credit",
+          reservedUserCredits: 2, reservedProviderCostJpyMicros: 10,
+          userCreditLimit: 2, providerCostJpyMicrosLimit: 10,
+          validateInput: (input) => Object.keys(input).length === 1 && typeof input.message === "string" && input.message.length > 0,
+        },
+      },
+    },
+  });
+  const alice = await fixture.signIn("service-ai@example.test");
+  await fixture.join(alice.userId, "garden-a");
+  const path = "/api/v1/organizations/garden-a/ai-runs";
+  const body = { feature_id: "mail", input: { message: "合成データのみ: 受付保存の確認" } };
+  const headers = { "idempotency-key": "integration-ai-acceptance-01" };
+  const send = (overrides = {}) => fixture.call(path, { body, headers, cookie: alice.cookie, ...overrides });
+  assert.equal((await send({ body: { ...body, actorUserId: "forged-user" } })).status, 400);
+  assert.equal((await send({ body: { ...body, input: { ...body.input, provider_id: "forged-provider" } } })).status, 400);
+  assert.equal((await send({ rawBody: JSON.stringify({ ...body, input: { message: "x".repeat(4_096) } }) })).status, 400);
+  assert.equal((await fixture.call("/api/v1/organizations/garden-other/ai-runs", { body, headers, cookie: alice.cookie })).status, 403);
+  const accepted = await send();
+  assert.equal(accepted.status, 202);
+  assert.equal(accepted.headers.get("cache-control"), "no-store");
+  const receipt = await accepted.json();
+  assert.equal(receipt.status, "queued");
+  assert.ok(receipt.run_id);
+  assert.doesNotMatch(JSON.stringify(receipt), /合成データ|provider|model|session|reservation/u);
+  const replay = await send();
+  assert.equal(replay.status, 202);
+  assert.equal((await replay.json()).run_id, receipt.run_id);
+  assert.equal((await send({ body: { ...body, input: { message: "別入力" } } })).status, 409);
+  assert.equal((await send({ headers: { "idempotency-key": "integration-ai-acceptance-02" } })).status, 429);
+  const stored = await fixture.database.prepare("SELECT input_json, retention_expires_at, created_at FROM ai_run_inputs WHERE run_id = ?").bind(receipt.run_id).first();
+  assert.equal(JSON.parse(stored.input_json).input.message, body.input.message);
+  assert.equal(Date.parse(stored.retention_expires_at) - Date.parse(stored.created_at), 365 * 24 * 60 * 60 * 1_000);
+  assert.equal((await fixture.database.prepare("SELECT COUNT(*) AS count FROM ai_runs").first()).count, 1);
+  assert.equal((await fixture.database.prepare("SELECT COUNT(*) AS count FROM quota_reservations").first()).count, 1);
+  assert.equal((await fixture.database.prepare("SELECT provider_id FROM ai_attempts WHERE run_id = ?").bind(receipt.run_id).first()).provider_id, "synthetic-provider");
+  await fixture.database.prepare("UPDATE membership_states SET status = 'suspended' WHERE user_id = ?").bind(alice.userId).run();
+  assert.equal((await send()).status, 403);
+  await fixture.database.prepare("UPDATE membership_states SET status = 'active' WHERE user_id = ?").bind(alice.userId).run();
+  await fixture.database.prepare("UPDATE session SET updated_at = ? WHERE user_id = ?").bind(Date.now() - 14 * 24 * 60 * 60 * 1_000, alice.userId).run();
+  assert.equal((await send()).status, 401);
+});
