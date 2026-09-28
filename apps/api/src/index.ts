@@ -30,12 +30,13 @@ import {
 } from "./email-verification.js";
 import { createTenancyRouter } from "./transport/tenancy/router.js";
 import { createMembershipRouter } from "./transport/tenancy/membership-router.js";
+import { createManagementReadRouter } from "./transport/tenancy/management-router.js";
 import { createInvitationRouter, type InvitationRouterOptions } from "./transport/tenancy/invitation-router.js";
 import { createFilesRouter, type FilesRouterOptions } from "./transport/files/router.js";
 import { createD1FileInitializeIdempotency } from "./domain/files/idempotency.js";
 import { readAiAuthorizationSnapshot } from "./domain/ai/authorization.js";
-import { createAiRunRouter } from "./transport/ai-runs/router.js";
-import { createDurableAiRunReadRepository } from "./transport/ai-runs/durable-repository.js";
+import { createAiRunHistoryRouter, createAiRunRouter } from "./transport/ai-runs/router.js";
+import { createDurableAiRunHistoryRepository, createDurableAiRunReadRepository } from "./transport/ai-runs/durable-repository.js";
 import {
   createAiAcceptanceRouter,
   type AiAcceptanceServerConfig,
@@ -837,6 +838,7 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
     readJson: readBoundedJson,
   };
   app.route("/api/v1", createMembershipRouter(serviceBoundary));
+  app.route("/api/v1", createManagementReadRouter(serviceBoundary));
   app.route("/api/v1", createInvitationRouter({
     ...services.invitations,
     ...serviceBoundary,
@@ -851,6 +853,26 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
     ...(services.aiAcceptance === undefined ? {} : { serverConfig: services.aiAcceptance }),
     ...serviceBoundary,
   }));
+
+  app.get("/api/v1/organizations/:organizationId/ai-runs", async (context) => {
+    context.header("cache-control", "no-store");
+    if (context.req.raw.headers.has("origin") && !serviceBoundary.isTrustedOrigin(context.req.raw, context.env)) {
+      return context.json(errorBody("UNTRUSTED_ORIGIN", "この送信元からは実行履歴を取得できません。"), 403);
+    }
+    const history = new Hono<AppEnvironment>();
+    history.route("/api/v1", createAiRunHistoryRouter({
+      repository: createDurableAiRunHistoryRepository({ database: context.env.DB }),
+      getVerifiedSession,
+      authorizeOrganizationAccess: async ({ sessionId, userId, organizationId, bindings }) => {
+        const access = await readAiAuthorizationSnapshot(bindings.DB, {
+          sessionId, userId, organizationId, nowEpochMs: Date.now(),
+        });
+        if (!access.ok && access.reason === "state_invalid") throw new Error("AI_HISTORY_STATE_UNAVAILABLE");
+        return access.ok;
+      },
+    }));
+    return history.fetch(context.req.raw, context.env);
+  });
 
   app.on("GET", ["/api/v1/ai-runs/:runId", "/api/v1/ai-runs/:runId/events"], async (context) => {
     // Authenticate before looking up the Run. The observer repeats current
