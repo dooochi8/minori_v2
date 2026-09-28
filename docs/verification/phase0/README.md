@@ -35,14 +35,14 @@ PR29（HIRANO-413 / ECC・Astra設定）はopenの別件のため、本対応表
 
 | 要件 | Test | 状態 | 既存証跡の環境 | 未検証事項 |
 |---|---|---|---|---|
-| REQ-PLAT-01 | T-PLAT-01 | partial | ローカルbuild・Simulator・local workerd/D1/R2・Codexブラウザ・合成Session | 実iPhone/iPad・同一契約・TestFlight |
-| REQ-PLAT-02 | T-OFF-01 | partial | Node・fake-indexeddb・local workerd/D1・Codexブラウザ・合成Session | local Sessionのlogout/期限切れ401/revokeAll401/A→B清掃は確認済み。実機、添付、自動保存・再送、数値受入 |
+| REQ-PLAT-01 | T-PLAT-01 | partial | ローカルbuild・Simulator・local workerd/D1/R2・Codexブラウザ（園選択=c01d890、Session lifecycle=b8ae415）・合成Session | 実iPhone/iPad・同一契約・TestFlight |
+| REQ-PLAT-02 | T-OFF-01 | partial | Node・fake-indexeddb（自動）・local workerd/D1・Codexブラウザ・native IndexedDB（実ブラウザ）・合成Session | local Sessionのlogout/期限切れ401/revokeAll要求401/A→B清掃は確認済み。実機、添付非永続、元の園への安全な再送、自動保存 |
 | REQ-AUTH-01 | T-AUTH-01 | partial | local workerd/D1・fake配送・送信回数制限 | 実メールを含む20/20 |
 | REQ-AUTH-02 | T-AUTH-02 | partial | 静的検査・Vitest・Simulator | 実機20/20、JS保存0件 |
 | REQ-AUTH-03 | T-LINK-01 | 未実施 | なし | HIRANO-374で招待復帰20回、認可迂回0件。実メールprovider設定はHIRANO-387 |
 | REQ-AUTH-04 | T-AUTH-03 | partial | local workerd/D1・fake clock・明示操作activity・実ブラウザSession lifecycle | 重要操作全体、実メール・実機・remote環境 |
 | REQ-ORG-01 | T-ORG-01 | 未実施 | なし | 招待制の園作成・未承認AI拒否 |
-| REQ-ORG-02 | T-TENANT-01 | partial | Node・local D1・local workerd/D1・実Session Cookie・Codexブラウザ | remote D1・実園・実機、複数tab全競合、Role変更/退園等の公開更新経路 |
+| REQ-ORG-02 | T-TENANT-01 | partial | Node・local D1・local workerd/D1・実Session Cookie・Codexブラウザ（API/router14件=c01d890、A/B表示=b8ae415） | remote D1・実園・実機、複数tab全競合、Role変更/退園等の公開更新経路 |
 | REQ-ORG-03 | T-ROLE-01 | partial | Node・local D1 | 本文resource・公開経路 |
 | REQ-ORG-04 | T-INVITE-01 | 未実施 | なし | HIRANO-374で期限、再送、同時accept、別メール、既参加 |
 | REQ-ORG-05 | T-MEMBER-01 | partial | local D1 | 再入園、処理中失効、派生成果物 |
