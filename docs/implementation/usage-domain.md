@@ -50,6 +50,8 @@ Provider Usage不明ではProvider原価の予約を保持し、後日の同一A
 
 成功時の既知UsageはRunを`succeeded／settled`へ、既知の失敗Usageは利用者枠を返して`failed／settled`へ進める。Provider Usage不明は予約原価を保持した`reconcile`へ遷移し、Run結果を保存しても`reconciliation_pending`を維持する。後日の`reconcileRun`は元のAttemptとProvider request IDに限定し、同じUsage event receiptを二重適用せず、再dispatchや二重消費を発火しない。未知Usageを0へ置換する補償処理、期限切れleaseからの無条件再実行、実Provider／課金連携はこの実装に含めない。
 
+dispatch結果不明・lease期限切れも、AI行だけでなくUsageを同じbatchで`reconcile`へ移す。未保存の結果を成功としてクレジット精算せず、利用者枠を戻した上で未知原価holdを維持する。結果本文の保持期限はUsage照合の期限ではなく、本文が取得期限を過ぎても実費の照合とhold解放を行える。Provider照会job・本文purge jobは未実装であり、ここでは保存済みmetadataを使うlocalの精算境界だけを検証する。
+
 ## 合成データでの検証
 
 `tests/usage-domain.test.mjs` は実料金、実利用者、外部APIを使わず、次を検証する。

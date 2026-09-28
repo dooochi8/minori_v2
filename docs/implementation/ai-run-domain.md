@@ -36,7 +36,9 @@ domainの公開入口は `apps/api/src/domain/ai/index.ts`。`createApp` は受�
 
 Provider Usageが既知なら成功は`succeeded／settled`、失敗は`failed／settled`となり、確定eventを一度だけ追加する。Usageが不明な場合はProvider原価を0へ丸めず、結果を保持したままRunを非終端の`running`／`reconciliation_pending`（失敗は`failed`／`reconciliation_pending`）へ残し、outboxは完了として再dispatchを止める。`reconcileRun` は同じAttempt・Provider request IDのUsage `reconcile`だけを受け、Usage台帳とRunのterminal settlementを同じbatchで確定する。lease期限切れ、token不一致、終端Run、主体不一致は副作用なしで拒否し、Provider側のexactly-onceやクラッシュ直後の外部二重実行を保証しない。
 
-`createDurableAiRunReadRepository` は既存 `createAiRunRouter` のrepository実装として、Run、cursor以降のbounded event、最新sequence、`succeeded && settled` の結果projectionだけを返す。結果本文は8,192 UTF-16 code unit／64KiB byteの上限を満たす場合だけ取得する。routerの認可callbackにはrequestごとの`CloudflareBindings`を渡し、呼出側がVerified Sessionと現在membershipを再検査する。GET／SSEはread-onlyで、切断・再接続・結果再取得から新Run、Provider実行、Usage二重精算を発火しない。
+`markDispatchUnknown`／`markExpiredDispatchUnknown` は、未保存の結果を成功扱いにせず、Usageの`release`（Provider Usageは`unknown`）とoutbox／Attempt／Runの照合待ちを同じbatchへ保存する。利用者枠は戻し、未知のProvider原価holdは照合まで残す。結果保存済みの成功と未知Usageを扱う境界は`finalizeDispatch`に限定する。Usageを伴わない旧`completeDispatch`は副作用なしで拒否し、期限切れworkerだけでoutboxを閉じる経路を残さない。
+
+`createDurableAiRunReadRepository` は既存 `createAiRunRouter` のrepository実装として、Run、cursor以降のbounded event、最新sequence、`succeeded && settled` の結果projectionを単一D1 batchのsnapshotから返す。結果本文は8,192 UTF-16 code unit／64KiB byteの上限を満たす場合だけ取得する。scopeとreferenceが一致する保存済みrowの期限切れを証明できた場合、本文を取得せずserver-ownedの`resultExpired: true`を付け、認可済みGETは`result: null`を返す。この内部flagはHTTPへ返さず、row欠損や不正flagを期限切れへ読み替えない。結果保持期限を過ぎてもUsage照合・原価精算は停止しない。routerの認可callbackにはrequestごとの`CloudflareBindings`を渡し、呼出側がVerified Sessionと現在membershipを再検査する。GET／SSEはread-onlyで、切断・再接続・結果再取得から新Run、Provider実行、Usage二重精算を発火しない。
 
 Usage repositoryの`applyEventWithAtomicStatements`は、Usage予約・receipt・残高・台帳とAI側の追加statementを単一batchへ拡張するための境界である。実Provider、Queue、課金、remote環境への配置、Provider照会jobは今回も未接続であり、合成Providerはテストだけで使う。`service-auth-integration.test.mjs`では実発行したローカルCookieと合成の完了処理を使い、永続結果GET・SSE切断／cursor再接続・別本人拒否・所属停止／Session期限失効・読取でRun/Attempt/Usage receiptが増えないことを検証する。
 

@@ -229,6 +229,13 @@ test("実CookieのAI結果GET/SSEは切断後も永続結果を返し、別本�
   assert.equal((await fixture.call(path, { cookie: alice.cookie })).status, 403);
   assert.equal((await fixture.call(`${path}/events`, { cookie: alice.cookie })).status, 403);
   await fixture.database.prepare("UPDATE membership_states SET status='active' WHERE user_id=?").bind(alice.userId).run();
+  const resultRow = await fixture.database.prepare("SELECT created_at FROM ai_run_results WHERE run_id=?").bind(runId).first();
+  await fixture.database.prepare("UPDATE ai_run_results SET retention_expires_at=? WHERE run_id=?")
+    .bind(new Date(Date.parse(resultRow.created_at) + 1).toISOString(), runId).run();
+  const expiredResult = await fixture.call(path, { cookie: alice.cookie });
+  assert.equal(expiredResult.status, 200);
+  assert.equal((await expiredResult.json()).result, null);
+  assert.equal((await fixture.database.prepare("SELECT COUNT(*) AS count FROM usage_event_receipts").first()).count, before);
   await fixture.database.prepare("UPDATE session SET updated_at=? WHERE user_id=?").bind(Date.now() - 14 * 86_400_000, alice.userId).run();
   assert.equal((await fixture.call(path, { cookie: alice.cookie })).status, 401);
 });
