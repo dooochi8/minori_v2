@@ -3,6 +3,7 @@ import type { AuthenticatedSessionResponse } from "@minori/contracts";
 export type SessionState =
   | { kind: "restoring" }
   | { kind: "signed_out"; message?: string }
+  | { kind: "cleanup_failed"; message: string }
   | { kind: "error"; message: string }
   | { kind: "authenticated"; session: AuthenticatedSessionResponse };
 
@@ -221,6 +222,8 @@ function isAuthenticatedSession(
     candidate.status === "authenticated" &&
     typeof user === "object" &&
     user !== null &&
+    typeof user.id === "string" &&
+    user.id.length > 0 &&
     typeof user.name === "string" &&
     typeof user.email === "string"
   );

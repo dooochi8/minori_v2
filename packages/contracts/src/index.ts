@@ -70,6 +70,8 @@ export interface SignInInput {
 export interface AuthenticatedSessionResponse {
   status: "authenticated";
   user: {
+    /** Stable database user identifier. Never a token or session secret. */
+    id: string;
     name: string;
     email: string;
   };
@@ -205,6 +207,8 @@ export function isAuthenticatedSessionResponse(
     candidate.status === "authenticated" &&
     typeof user === "object" &&
     user !== null &&
+    typeof user.id === "string" &&
+    user.id.length > 0 &&
     typeof user.name === "string" &&
     typeof user.email === "string"
   );

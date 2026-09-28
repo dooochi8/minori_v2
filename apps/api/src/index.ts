@@ -28,6 +28,7 @@ import {
   consumeEmailVerificationChallenge,
   normalizeReturnTo,
 } from "./email-verification.js";
+import { createTenancyRouter } from "./transport/tenancy/router.js";
 
 type AppEnvironment = { Bindings: CloudflareBindings };
 
@@ -191,6 +192,7 @@ function signedInUpstream(value: unknown): SignedInUpstream | null {
   if (
     candidate.user?.emailVerified !== true ||
     typeof candidate.user.id !== "string" ||
+    candidate.user.id.length === 0 ||
     typeof candidate.user.name !== "string" ||
     typeof candidate.user.email !== "string" ||
     typeof candidate.token !== "string"
@@ -200,7 +202,11 @@ function signedInUpstream(value: unknown): SignedInUpstream | null {
   return {
     response: {
       status: "authenticated",
-      user: { name: candidate.user.name, email: candidate.user.email },
+      user: {
+        id: candidate.user.id,
+        name: candidate.user.name,
+        email: candidate.user.email,
+      },
     },
     userId: candidate.user.id,
     token: candidate.token,
@@ -234,6 +240,7 @@ function authenticatedUpstream(value: unknown): AuthenticatedUpstream | null {
     typeof candidate.session?.id !== "string" ||
     typeof candidate.session.token !== "string" ||
     typeof candidate.session.userId !== "string" ||
+    candidate.session.userId.length === 0 ||
     createdAtMs === null ||
     updatedAtMs === null
   ) {
@@ -242,7 +249,11 @@ function authenticatedUpstream(value: unknown): AuthenticatedUpstream | null {
   return {
     response: {
       status: "authenticated",
-      user: { name: candidate.user.name, email: candidate.user.email },
+      user: {
+        id: candidate.session.userId,
+        name: candidate.user.name,
+        email: candidate.user.email,
+      },
     },
     session: {
       id: candidate.session.id,
@@ -757,33 +768,36 @@ export function createApp(options: AuthRuntimeOptions = {}) {
     });
   });
 
-  const requireVerifiedSession = async (
-    context: Context<AppEnvironment>,
+  const getVerifiedSession = async (
+    request: Request,
+    bindings: CloudflareBindings,
   ) => {
-    const auth = createAuthRuntime(context.env, options);
-    const upstream = await auth.handler(getSessionRequest(context.req.raw));
-    if (!upstream.ok) return false;
+    const auth = createAuthRuntime(bindings, options);
+    const upstream = await auth.handler(getSessionRequest(request));
+    if (!upstream.ok) return null;
     const authenticated = authenticatedUpstream(await upstream.json());
     if (!authenticated) {
-      return false;
+      return null;
     }
-    if (!(await hasActiveAccount(context.env.DB, authenticated.session.userId))) {
-      await deleteUserSessions(context.env.DB, authenticated.session.userId);
-      return false;
+    if (!(await hasActiveAccount(bindings.DB, authenticated.session.userId))) {
+      await deleteUserSessions(bindings.DB, authenticated.session.userId);
+      return null;
     }
     if (!isWithinSessionDeadlines(authenticated.session)) {
       await deleteSession(
-        context.env.DB,
+        bindings.DB,
         authenticated.session.id,
         authenticated.session.userId,
       );
-      return false;
+      return null;
     }
-    return true;
+    return { sessionId: authenticated.session.id, userId: authenticated.session.userId };
   };
 
+  app.route("/api/v1", createTenancyRouter({ getVerifiedSession }));
+
   app.all("/api/auth/organization/*", async (context) => {
-    const verified = await requireVerifiedSession(context);
+    const verified = await getVerifiedSession(context.req.raw, context.env);
     if (!verified) {
       return context.json(
         errorBody(
@@ -803,7 +817,7 @@ export function createApp(options: AuthRuntimeOptions = {}) {
   });
 
   app.get("/api/v1/features", async (context) => {
-    const verified = await requireVerifiedSession(context);
+    const verified = await getVerifiedSession(context.req.raw, context.env);
     if (!verified) {
       return context.json(
         errorBody(

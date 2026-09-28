@@ -18,7 +18,7 @@ import {
 
 const authenticatedSession = {
   status: "authenticated",
-  user: { name: "みのり先生", email: "teacher@example.test" },
+  user: { id: "user-1", name: "みのり先生", email: "teacher@example.test" },
 };
 
 test("Session復元は認証済み、未認証、応答失敗、通信失敗を区別する", async () => {
@@ -54,6 +54,19 @@ test("Session復元は認証済み、未認証、応答失敗、通信失敗を�
 test("不正な200応答を認証済みとして扱わない", async () => {
   assert.deepEqual(
     await restoreSession(async () => new Response(JSON.stringify({ status: "authenticated" }), { status: 200 })),
+    {
+      kind: "error",
+      message: "Sessionを確認できませんでした。接続を確認して再度お試しください。",
+    },
+  );
+});
+
+test("不変user.idのないSession応答は認証済みとして扱わない", async () => {
+  assert.deepEqual(
+    await restoreSession(async () => new Response(JSON.stringify({
+      status: "authenticated",
+      user: { name: "みのり先生", email: "teacher@example.test" },
+    }), { status: 200 })),
     {
       kind: "error",
       message: "Sessionを確認できませんでした。接続を確認して再度お試しください。",

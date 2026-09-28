@@ -44,6 +44,47 @@
 
 この単体試験は純粋domainの決定だけを検証する。T-TENANT-01、T-ROLE-01、T-MEMBER-01の実環境受入完了を意味しない。
 
+## 園所属一覧のローカル縦切り（HIRANO-374 / HIRANO-378）
+
+認証済み本人の現在所属を表示する読み取り経路を追加した。親アプリは次のfactoryを `/api/v1` 配下へmountする。
+
+```ts
+createTenancyRouter({
+  getVerifiedSession: resolveVerifiedSession,
+  // 任意: 親アプリの共通Origin方針
+  isTrustedOrigin: sameOrigin,
+})
+```
+
+`resolveVerifiedSession` の戻り値は `Promise<{ sessionId: string; userId: string } | null>`、`sameOrigin` は `(request, bindings) => boolean` とする。
+
+相対pathは `GET /organizations`、mount後の実URLは `GET /api/v1/organizations` とする。成功レスポンスは、園名表示に必要な最小projectionだけを返す。
+
+```json
+{
+  "userId": "user-a",
+  "organizations": [
+    { "id": "garden-a", "name": "ひかり園", "slug": "hikari", "role": "owner" }
+  ]
+}
+```
+
+`userId` はrouterがD1で再検査したSession主体から生成する。クライアントは現在の認証Sessionの`user.id`と一致しない応答を適用しない。Session主体が未確定の間は一覧要求を送らず、主体変更時は旧試行を無効化するため、別タブのCookie切替や遅い応答で別利用者の一覧を表示しない。
+
+一覧にはビジネス上の所属数制限とは別に、技術的な防御上限を設ける。D1は`ORGANIZATION_LIST_MAX_ITEMS + 1`（現在129件）まで取得し、129件目が存在した場合は部分成功にせず`503 TENANCY_UNAVAILABLE`とする。投影する識別子・園名・slug・Role・lifecycle statusはserver-sideで上限長と実長を検査し、上限超過や欠損はfail closedする。相関重複数は各`LIMIT 2`のbounded countで検査する。
+
+クライアントも`GARDEN_LIST_MAX_ITEMS`（現在128件）、識別子128文字、園名256文字、slug128文字、JSON body 128KiBの防御上限を持つ。bodyは`response.json()`へ直接渡さずbounded readerで読み、配列・フィールド・server-derived `userId`を検証する。
+
+routerが受け取るSessionは認可結果ではなくD1の検索ヒントである。router内で `session.id` と `session.user_id`、`expires_at`、絶対30日・未使用14日の期限、確認済み本人、`user_account_states`、現在の `member`、`membership_states`、`organization_states` を再取得する。欠損・未知値・所属の重複・別ユーザー／別園の組合せは `503 TENANCY_UNAVAILABLE` で停止し、データを返さない。期限切れ・主体不一致は `401 VERIFIED_SESSION_REQUIRED` とする。停止中の園・所属は一覧から除外し、所属がない本人だけが `200 { "organizations": [] }` になる。
+
+このGETは副作用を持たないため、router自身はCSRFトークンを要求しない。親アプリが共通のOrigin方針を適用したい場合は、factoryの任意 `isTrustedOrigin` callbackで拒否できる。将来、表示中の園をサーバー状態として更新するPOSTを追加する場合は、このcallbackを必須にし、Session・Membershipを同一トランザクションで再検査する。
+
+クライアントは `loading`、`unconnected`（未mountの404を含む）、`empty`、`failed`、`ready` を分離する。ready時の選択は表示上のcontextだけで、認可・保存キー・AI Runの園IDには使わない。再取得では開始時点の選択IDを保持し、所属から消えた場合だけ先頭の現在所属へ戻す。AbortControllerと試行世代で、遅い旧応答・旧401が現在の表示やSessionを上書きしないようにする。
+
+`createApp` は `GET /api/v1/organizations` をmountし、既存のBetter Auth Cookieから検証済みSessionを解決する。ホームと設定は公開Sessionの `user.id` を期待主体として渡す。401または一覧の主体不一致ではSessionを再取得し、遅い一覧応答だけで新しいアカウントをログアウト扱いにしない。
+
+専用検証は `apps/api/tests/tenancy-router.test.mjs`、`apps/api/tests/tenancy-auth-integration.test.mjs`、`tests/garden-model.test.mjs`、`tests/garden-ui.test.mjs` に置いた。実Session Cookieとlocal D1を通す結合テストで、本人2園・別本人1園の分離、queryによる主体差替え拒否、停止所属の除外、所属なし、期限切れ、本人停止、logout後の拒否を確認する。これはremote D1、実園データ、iOS実機での受入完了を意味しない。
+
 ## 現在MembershipのDB原子更新
 
 `apps/api/src/domain/tenancy/membership-service.ts` は、公開routerへ未接続のサーバー内部境界として次を提供する。
@@ -75,10 +116,10 @@
 
 今回未接続・未実施の項目は次のとおり。
 
-- 認証・業務API入口、SSE、ファイル、Export、検索へのポリシー接続
-- Auth runtimeの最終Session契約からこの内部サービスへの接続
+- 園一覧GET以外の業務API入口へのrouter mount、SSE、ファイル、Export、検索へのポリシー接続
+- Role変更・退園等の内部更新サービスへの実Session接続（一覧GETは接続済み）
 - 招待、再入園、共有snapshot実装。再入園では新member IDとstateを同一transactionで作り、旧Roleを自動復元しない
 - 新規Organization／Membership作成時にstateを同一transactionで生成するworkflow
 - 実園データ、実環境、同時切替によるT-TENANT-01等の受入試験
 
-純粋domainの`activeOwnerCount`は単独では競合保証にならない。DBサービスはowner数を条件付きSQL内でも再評価し、local D1の同時操作試験を通している。ただし公開API未接続・実園未検証のため、T-TENANT-01、T-ROLE-01、T-MEMBER-01の実環境受入完了とは扱わない。
+純粋domainの`activeOwnerCount`は単独では競合保証にならない。DBサービスはowner数を条件付きSQL内でも再評価し、local D1の同時操作試験を通している。ただし更新API未接続・実園未検証のため、T-TENANT-01、T-ROLE-01、T-MEMBER-01の実環境受入完了とは扱わない。

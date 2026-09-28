@@ -107,14 +107,31 @@ DB open完了前にstoreが`close()`された場合も、後からsuccess／bloc
 
 この `allowed: true` はネットワーク送信の認可証ではない。domainはSession DBや所属正本を照会できないため、呼出側は同じ送信request内で取得した最新のサーバー認証・認可結果を使い、API側でも本人・元の園・有効所属・payloadとIdempotency Keyの整合を最終検査しなければならない。古い判定結果をcacheして送信へ再利用してはならない。
 
+## Web認証lifecycle接続（2026-09-28 JST）
+
+WebのSession復元・失効・ログアウトから、下書きstoreの旧ユーザー清掃を呼び出す。
+Sessionの公開応答には、表示用のname/emailとは別に、scope識別専用の不変`user.id`を含める。
+Token、Cookie、Session本文はClientへ渡さず、emailをscope識別へ利用しない。
+
+- 認証主体の切替はIndexedDBのactive-user marker読取、旧user全園削除、世代更新、新user marker保存を1 transactionで行う。
+- logout／Session失効時も旧userの全園下書きを消去し、遅延して到着した旧write guardは`write_invalidated`として拒否する。
+- 清掃失敗時は`cleanup_failed`状態として次userを復元せず、保存領域が復旧した後の明示再試行へ止める。
+- active-user markerはuser IDと単調増加するmarker世代だけを保存する。認証情報は保存しない。
+- Session取得・logout・全Session失効のHTTP処理を始める前に`captureTicket()`でuser IDとmarker世代を取得する。応答後のactivate／clearは、このticketが現在markerと一致するときだけ同一transaction内で実行する。
+- 他tabが主体を切り替えた後の古い成功応答・401は`stale_ticket`として拒否する。A→B→Aや同じuserの再ログインでもmarker世代が変わるため、古い処理が新しい下書きを消去しない。初回復元401では、応答時のmarkerではなく取得済みticketのuserを清掃対象にする。
+- 同一lifecycle内で新しい操作に置き換わった待機処理はstoreを呼ぶ前に破棄する。旧形式のmarker（世代なし）は世代0として読み取る。
+- 全Session失効の401は認証終了として清掃する。503などの一時失敗では認証状態を維持し、logout成功扱いにしない。
+
+これは認証lifecycleへの清掃接続までを検証するもので、下書きの自動保存・実データUI・自動再送を有効化する変更ではない。
+
 ## 今回未接続・未実施のGate
 
-- Clientのlogout／account切替event、UI、ネットワーク復旧eventとの接続
+- Clientのネットワーク復旧eventとの接続
 - 端末下書きのapp-level暗号化方針と実装
 - APIでの最新Session・所属・payload hash・Idempotency整合の最終認可
 - 自動再送、AI実行、R2、添付再選択、孤児file清掃
 - Web／iOS実機でのT-OFF-01受入とT-SAFE-02全fixture
 
-adapter単体では、native IndexedDBへの保存・再open復元・明示消去、user×園×feature分離、TTL、Idempotency維持、別tab revision競合、logout／account switch世代競合、容量超過、upgrade blocked、破損行、未知配列入力を検証する。これをClient認証eventや再送導線へ接続していないため、Phase 0、親EPIC、端末オフライン受入、T-OFF-01全体が完了したとは判定しない。
+adapter単体では、native IndexedDBへの保存・再open復元・明示消去、user×園×feature分離、TTL、Idempotency維持、別tab revision競合、logout／account switch世代競合、容量超過、upgrade blocked、破損行、未知配列入力を検証する。Client認証eventへの清掃接続は実装済みだが、入力・自動保存・再送導線と実環境受入は未完了であり、Phase 0、親EPIC、端末オフライン受入、T-OFF-01全体が完了したとは判定しない。
 
 2026-09-22 JSTにlocalhostの実ブラウザで、native IndexedDBへ合成下書きを保存し、ページ再読込後に本文と元のIdempotency Keyを復元し、full scope指定で明示消去した後に0件となることを確認した。実ユーザー、実認証、実Provider、remote storageは使用していない。

@@ -38,6 +38,7 @@ export {
 export type {
   IndexedDbOfflineDraftStore,
   IndexedDbOfflineDraftStoreOptions,
+  OfflineDraftActiveUserTicket,
   OfflineDraftStoreErrorCode,
   OfflineDraftWriteGuard,
   RestoreOfflineDraftOptions,
