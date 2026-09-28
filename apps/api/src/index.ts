@@ -21,6 +21,10 @@ import {
   type AuthRuntimeOptions,
 } from "./auth.js";
 import {
+  consumeAuthEmailRateLimit,
+  trustedAuthRequestSource,
+} from "./auth-rate-limit.js";
+import {
   consumeEmailVerificationChallenge,
   normalizeReturnTo,
 } from "./email-verification.js";
@@ -118,6 +122,27 @@ function unavailableAuthResponse(context: Context<AppEnvironment>) {
       "この認証機能は現在利用できません。",
     ),
     404,
+  );
+}
+
+function registrationAcceptedResponse(
+  options: AuthRuntimeOptions,
+): RegistrationAcceptedResponse {
+  const deliveryAvailable = options.sendVerificationEmail !== undefined;
+  return {
+    status: "verification_required",
+    emailDelivery: deliveryAvailable ? "test-only" : "unavailable",
+    resendAvailable: deliveryAvailable,
+    message: deliveryAvailable
+      ? "登録を受け付けました。テスト用の確認手段で確認してください。"
+      : "登録を受け付けました。確認メールの配送は現在準備中です。",
+  };
+}
+
+function rateLimitUnavailableResponse(context: Context<AppEnvironment>) {
+  return context.json(
+    errorBody("AUTH_RUNTIME_UNAVAILABLE", "認証サービスを現在利用できません。"),
+    503,
   );
 }
 
@@ -323,6 +348,21 @@ export function createApp(options: AuthRuntimeOptions = {}) {
       );
     }
 
+    let rateLimit;
+    try {
+      rateLimit = await consumeAuthEmailRateLimit({
+        database: context.env.DB,
+        email: validation.value.email,
+        source: trustedAuthRequestSource(context.req.raw),
+        secret: context.env.AUTH_SECRET,
+      });
+    } catch {
+      return rateLimitUnavailableResponse(context);
+    }
+    if (!rateLimit.allowed) {
+      return context.json(registrationAcceptedResponse(options), 202);
+    }
+
     const auth = createAuthRuntime(context.env, options);
     const upstream = await auth.handler(
       authRequestFrom(
@@ -333,6 +373,9 @@ export function createApp(options: AuthRuntimeOptions = {}) {
     );
 
     if (!upstream.ok) {
+      if (upstream.status < 500) {
+        return context.json(registrationAcceptedResponse(options), 202);
+      }
       return context.json(
         errorBody(
           "REGISTRATION_REJECTED",
@@ -342,16 +385,7 @@ export function createApp(options: AuthRuntimeOptions = {}) {
       );
     }
 
-    const deliveryAvailable = options.sendVerificationEmail !== undefined;
-    const response: RegistrationAcceptedResponse = {
-      status: "verification_required",
-      emailDelivery: deliveryAvailable ? "test-only" : "unavailable",
-      resendAvailable: deliveryAvailable,
-      message: deliveryAvailable
-        ? "登録を受け付けました。テスト用の確認手段で確認してください。"
-        : "登録を受け付けました。確認メールの配送は現在準備中です。",
-    };
-    return context.json(response, 202);
+    return context.json(registrationAcceptedResponse(options), 202);
   });
 
   app.post("/api/auth/send-verification-email", async (context) => {
@@ -392,6 +426,21 @@ export function createApp(options: AuthRuntimeOptions = {}) {
       );
     }
 
+    let rateLimit;
+    try {
+      rateLimit = await consumeAuthEmailRateLimit({
+        database: context.env.DB,
+        email: validation.email,
+        source: trustedAuthRequestSource(context.req.raw),
+        secret: context.env.AUTH_SECRET,
+      });
+    } catch {
+      return rateLimitUnavailableResponse(context);
+    }
+    if (!rateLimit.allowed) {
+      return context.json({ status: "accepted" } satisfies VerificationEmailAcceptedResponse);
+    }
+
     const auth = createAuthRuntime(context.env, options);
     const upstream = await auth.handler(
       authRequestFrom(
@@ -404,6 +453,9 @@ export function createApp(options: AuthRuntimeOptions = {}) {
       ),
     );
     if (!upstream.ok) {
+      if (upstream.status < 500) {
+        return context.json({ status: "accepted" } satisfies VerificationEmailAcceptedResponse);
+      }
       return context.json(
         errorBody("RESEND_REJECTED", "再送を受け付けられませんでした。"),
         upstream.status >= 500 ? 503 : 400,
