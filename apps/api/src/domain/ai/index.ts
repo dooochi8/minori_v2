@@ -58,6 +58,8 @@ export type {
   DispatchClaim,
   DispatchClaimInput,
   DispatchLeaseInput,
+  DispatchUnknownInput,
+  DispatchUnknownUsageEvent,
   DispatchRetryableErrorCode,
   DispatchState,
   DispatchStatus,
@@ -68,4 +70,7 @@ export type {
   DurableRunInput,
   DurableRunInputReadScope,
   ExpiredDispatchInput,
+  AiRunResultInput,
+  FinalizeDispatchInput,
+  ReconcileRunInput,
 } from "./persistence.js";

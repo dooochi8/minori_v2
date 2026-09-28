@@ -50,7 +50,7 @@ D1 CHECKと`loadFile`の両方で、`max_bytes`を1〜5 MiBの安全な整数に
 
 `apps/api/src/transport/files/router.ts` は、親アプリが信頼済みの依存を注入してからmountする薄いHTTP adapterである。現在の経路は次の3つに限定する。
 
-`createApp` はこのrouterを `/api/v1` 配下へmountし、既存のBetter Auth Cookie解決と4KiB bounded readerを共用する。署名器・Feature認可・永続冪等性の実装は標準アプリへ注入していないため、新規uploadは503のままである。既存ファイルの確定・取得は、現SessionとD1/R2を通して実行する。
+`createApp` はこのrouterを `/api/v1` 配下へmountし、既存のBetter Auth Cookie解決と4KiB bounded readerを共用する。第8波でD1永続冪等性portをrequestごとのDB bindingへ接続した。署名器・Feature認可は標準アプリへ注入していないため、新規uploadは503のままである。既存ファイルの確定・取得は、現SessionとD1/R2を通して実行する。実Cookie結合では合成署名器を注入し、別requestでも同じfile IDを復元すること、commit適用後の応答喪失から復帰すること、再送時の現在所属検査を確認する。実署名PUTやremote R2の検証とは区別する。
 
 - `POST /organizations/{organizationId}/uploads`: `{feature_id, filename, mime_type, size_bytes}`を受け、サーバー生成のpendingを初期化し、署名済みPUT URLを返す。
 - `POST /files/{fileId}/complete`: 空bodyと`Idempotency-Key`だけを受け、file metadataから園を導出して完了検証する。
@@ -64,12 +64,16 @@ D1 CHECKと`loadFile`の両方で、`max_bytes`を1〜5 MiBの安全な整数に
 - 現Feature権限を再検査する`authorizeFeature`
 - 園・本人・operation・冪等キー・payload fingerprintを耐久保存する`initializeIdempotency`
 
-プロセス内Mapを本番の冪等性ストアとして使わない。テスト用in-memory portは正常経路の検証専用であり、プロセス再起動・途中crash・claim commit前後のdurabilityを保証しない。`begin`が返すopaque `claimToken`は園・本人・operation・keyへscopeされ、`commit`と必須`rollback`はそのtokenだけを対象にatomicかつ再実行可能でなければならない。`rollback`はclaimをabortして同じkeyをretry可能にし、port側はlease/expiryまたは同等のcrash recoveryを持つ。初期化ではpending作成、署名発行、期限のcanonical化、claim commitの順に進む。署名発行・期限生成などcommit前に未適用と確定できる失敗だけは、同じ園・本人・pending状態に限定して行とclaimを掃除し、成功を返さない。`commit`のrejectやworker断のように適用有無が不明な失敗では、pendingとclaimを削除・rollbackせず503にして、portの再照合・replay・lease/maintenance Gateへ委ねる。D1作成後のプロセス断ではpendingが残り得るが、残ったpendingを取得可能状態へ昇格させる経路はない。
+プロセス内Mapを本番の冪等性ストアとして使わない。テスト用in-memory portは正常経路の検証専用であり、プロセス再起動・途中crash・claim commit前後のdurabilityを保証しない。`begin`が返すopaque `claimToken`は園・本人・operation・keyへscopeされ、`commit`と必須`rollback`はそのtokenだけを対象にatomicかつ再実行可能でなければならない。D1 portはcommit前に未適用と確定できる署名失敗などでは、`rollbackAndRemovePending`をtoken・revisionと同一batchへ束ねてpendingとclaimを掃除する。batchのDELETEが0行、または適用前後の例外で結果が不明な場合はclaimだけを解放せず、再照合へ残す。旧in-memory portはこのoptional seamがなくても従来のrollback後cleanupを使える。`rollback`はclaimをabortして同じkeyをretry可能にし、port側はlease/expiryまたは同等のcrash recoveryを持つ。初期化ではpending作成、署名発行、期限のcanonical化、claim commitの順に進む。`commit`のrejectやworker断のように適用有無が不明な失敗では、pendingとclaimを削除・rollbackせず503にして、portの再照合・replay・lease/maintenance Gateへ委ねる。D1作成後のプロセス断ではpendingが残り得るが、残ったpendingを取得可能状態へ昇格させる経路はない。
 `begin`の戻り値は、record/kindとnew claimのtoken・commit・rollback、replayのresponse shapeを検証し、null・undefined・不完全値は固定503へ閉じる。
+
+標準のD1 adapterは`file_initialize_idempotency_records`を正本にし、園・本人・operation・keyを複合主キーとしてpayload fingerprintを拘束する。claim leaseは5分で、PUTのupload期限（最大15分）より短くする。`begin`でサーバー生成の`file_id`を先に予約し、lease切れのclaimを同じfile IDのままrevision+claim tokenのCASで引き継ぐ。`FileStorageService.initialize`はこの予約IDの既存`pending`を再利用するため、worker crash後の再送でも新しいpending/file IDを増殖させない。upload期限までの復旧なら同じpendingとreceiptを再利用し、期限後は同じfile IDの`UPLOAD_EXPIRED`へ閉じて新しいfile IDを作らない。active claim中はconflict、fingerprint違いは拒否し、committed行は保存済みresponseをreplayする。
+
+`commit`はclaim token・revision・lease期限を条件に`claimed→committed`を更新し、古いclaimやlease切れclaimの更新を拒否する。D1更新後の応答消失など結果不明の例外ではpending/claimを削除せず、`reconcile`でcommitted responseまたはactive/expired claimを再照合する。commit前の署名・response失敗に対する`rollbackAndRemovePending`も同じD1 batch内でscope・file ID・token・revisionをCASし、古いworkerがtakeover後のpendingを消せないようにする。pending側の削除が成立しない場合はclaimを解放しない。通常の`rollback`も同じ予約file IDにpendingが残る間はclaimだけを解放せず、認証失敗やservice factory失敗でpendingを孤立させない。正式migrationとcreateAppへのrequest binding factoryは接続済みで、local D1/R2と実Cookieで確認する。期限切れclaim/pendingの保守jobと、期限後に利用者の明示操作で新規uploadを始めるUIは未実装であり、同じkeyからの自動的な新規ID発行では代替しない。
 
 冪等replayでも保存済みresponseをそのまま返さず、`FileStorageService.assertPending`でfile IDとrequest園の一致、現Session・所属・所有者、pending状態、upload/retention期限を副作用なしに再検査する。初回issuer検証とreplay検証は同じconfigured HTTPS originのcanonical policyを使い、設定値自体もusername/passwordを許可しない。さらに署名URLはconfigured HTTPS originと一致し、credential/hashを持たず、DB pendingのupload期限をcanonical ISO値で完全一致しなければならない。ready/rejected/deletedへの状態遷移、期限切れ、所属失効、別園指定、別originのURLは再署名URLの201へ読み替えない。
 
-`complete`の`Idempotency-Key`は契約上必須だが、現adapterは新たな冪等テーブルを作らず、既存`FileStorageService`のrevision/CASとready状態による再実行安全性を使う。初期化のdurable冪等テーブルと、実R2署名・PUT proxy・delete/purge/autosave/UI接続は別Gateである。
+`complete`の`Idempotency-Key`は契約上必須だが、現adapterは新たな冪等テーブルを作らず、既存`FileStorageService`のrevision/CASとready状態による再実行安全性を使う。実装済みの初期化用durable冪等テーブルは、実R2署名・PUT proxy・delete/purge/autosave/UI接続の検証を代替しない。
 
 ## 検証境界
 

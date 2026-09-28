@@ -76,6 +76,38 @@ function acceptance(overrides = {}) {
   };
 }
 
+function unknownReleaseEvent(accepted, attempt, occurredAt, suffix) {
+  return {
+    type: "release",
+    organizationId: accepted.run.organizationId,
+    userId: accepted.run.userId,
+    featureId: accepted.run.featureId,
+    runId: accepted.run.id,
+    attemptId: attempt.id,
+    providerRequestId: `provider-${suffix}`,
+    sourceEventKey: `reservation:${accepted.run.id}:unknown:${suffix}`,
+    occurredAt,
+    reason: "failed",
+    providerUsage: { status: "unknown" },
+  };
+}
+
+function unknownSettleEvent(accepted, attempt, occurredAt, suffix) {
+  return {
+    type: "settle",
+    organizationId: accepted.run.organizationId,
+    userId: accepted.run.userId,
+    featureId: accepted.run.featureId,
+    runId: accepted.run.id,
+    attemptId: attempt.id,
+    providerRequestId: `provider-${suffix}`,
+    sourceEventKey: `reservation:${accepted.run.id}:unknown-settle:${suffix}`,
+    occurredAt,
+    consumedUserCredits: 1,
+    providerUsage: { status: "unknown" },
+  };
+}
+
 async function counts(database) {
   return database
     .prepare(
@@ -299,7 +331,7 @@ test("concurrent acceptance returns one durable Run and one duplicate response",
 });
 
 test("dispatch claim is single-owner, safe retry is explicit, and unknown acceptance is never re-run", async (t) => {
-  const { repository } = await createFixture(t);
+  const { database, repository } = await createFixture(t);
   const accepted = await repository.acceptRun(acceptance());
   const claimResults = await Promise.allSettled([
     repository.claimDispatch({
@@ -354,6 +386,12 @@ test("dispatch claim is single-owner, safe retry is explicit, and unknown accept
       dispatchKey: accepted.dispatch.dispatchKey,
       claimToken: retry.claimToken,
       now: "2026-09-28T00:01:04.000Z",
+      usageEvent: unknownReleaseEvent(
+        accepted,
+        retry.attempt,
+        "2026-09-28T00:01:04.000Z",
+        "active",
+      ),
     }),
     true,
   );
@@ -369,6 +407,18 @@ test("dispatch claim is single-owner, safe retry is explicit, and unknown accept
   assert.equal(state.status, "unknown");
   const run = await repository.getRun(accepted.run.id);
   assert.equal(run.settlementStatus, "reconciliation_pending");
+  const reservation = await database
+    .prepare(
+      "SELECT status, intended_disposition, pending_reconciliation_attempt_id, pending_provider_request_id FROM quota_reservations WHERE id = ?1",
+    )
+    .bind(`reservation:${accepted.run.id}`)
+    .first();
+  assert.deepEqual(reservation, {
+    status: "reconcile",
+    intended_disposition: "released",
+    pending_reconciliation_attempt_id: accepted.attempt.id,
+    pending_provider_request_id: "provider-active",
+  });
 });
 
 test("release requires an active lease and expired leases become unknown at the boundary", async (t) => {
@@ -425,6 +475,12 @@ test("release requires an active lease and expired leases become unknown at the 
     await repository.markExpiredDispatchUnknown({
       dispatchKey: atExpiry.dispatch.dispatchKey,
       now: "2026-09-28T00:05:01.000Z",
+      usageEvent: unknownReleaseEvent(
+        atExpiry,
+        atExpiryClaim.attempt,
+        "2026-09-28T00:05:01.000Z",
+        "at-expiry",
+      ),
     }),
     true,
   );
@@ -464,6 +520,12 @@ test("release requires an active lease and expired leases become unknown at the 
     await repository.markExpiredDispatchUnknown({
       dispatchKey: afterExpiry.dispatch.dispatchKey,
       now: "2026-09-28T00:06:01.001Z",
+      usageEvent: unknownReleaseEvent(
+        afterExpiry,
+        afterExpiryClaim.attempt,
+        "2026-09-28T00:06:01.001Z",
+        "after-expiry",
+      ),
     }),
     true,
   );
@@ -474,6 +536,108 @@ test("release requires an active lease and expired leases become unknown at the 
       leaseDurationMs: 30_000,
     }),
     null,
+  );
+});
+
+test("active dispatch unknown requires a lease token at runtime", async (t) => {
+  const { database, repository } = await createFixture(t);
+  const accepted = await repository.acceptRun(acceptance());
+  const claim = await repository.claimDispatch({ dispatchKey: accepted.dispatch.dispatchKey, now: "2026-09-28T00:09:30.000Z", leaseDurationMs: 30_000 });
+  const query = "SELECT (SELECT status FROM ai_dispatch_outbox) AS dispatch_status, (SELECT status FROM ai_runs) AS run_status, (SELECT status FROM quota_reservations) AS reservation_status, (SELECT COUNT(*) FROM usage_event_receipts) AS receipts";
+  const before = await database.prepare(query).first();
+  for (const claimToken of [undefined, null, "", 123]) {
+    await assert.rejects(repository.markDispatchUnknown({
+      dispatchKey: accepted.dispatch.dispatchKey, claimToken, now: "2026-09-28T00:09:31.000Z",
+      usageEvent: unknownReleaseEvent(accepted, claim.attempt, "2026-09-28T00:09:31.000Z", "missing-lease"),
+    }), (error) => error instanceof DurableAiRepositoryError && error.code === "INVALID_INPUT");
+    assert.deepEqual(await database.prepare(query).first(), before);
+  }
+});
+
+test("dispatch unknown rejects settle+unknown before any side effect", async (t) => {
+  const { database, repository } = await createFixture(t);
+  const accepted = await repository.acceptRun(acceptance());
+  const claim = await repository.claimDispatch({
+    dispatchKey: accepted.dispatch.dispatchKey,
+    now: "2026-09-28T00:09:30.000Z",
+    leaseDurationMs: 30_000,
+  });
+  assert.ok(claim);
+
+  await assert.rejects(
+    repository.markDispatchUnknown({
+      dispatchKey: accepted.dispatch.dispatchKey,
+      claimToken: claim.claimToken,
+      now: "2026-09-28T00:09:31.000Z",
+      usageEvent: unknownSettleEvent(
+        accepted,
+        claim.attempt,
+        "2026-09-28T00:09:31.000Z",
+        "settle-rejected",
+      ),
+    }),
+    (error) =>
+      error instanceof DurableAiRepositoryError && error.code === "INVALID_INPUT",
+  );
+
+  assert.deepEqual(
+    await database
+      .prepare(
+        "SELECT (SELECT status FROM ai_dispatch_outbox) AS dispatch_status, (SELECT status FROM ai_attempts) AS attempt_status, (SELECT status FROM ai_runs) AS run_status, (SELECT settlement_status FROM ai_runs) AS settlement_status, (SELECT status FROM quota_reservations) AS reservation_status, (SELECT COUNT(*) AS count FROM usage_event_receipts) AS receipt_count",
+      )
+      .first(),
+    {
+      dispatch_status: "leased",
+      attempt_status: "running",
+      run_status: "running",
+      settlement_status: "not_started",
+      reservation_status: "pending",
+      receipt_count: 1,
+    },
+  );
+});
+
+test("unknown dispatch and Usage transition roll back together on an AI write failure", async (t) => {
+  const { database, repository } = await createFixture(t);
+  const accepted = await repository.acceptRun(acceptance());
+  const claim = await repository.claimDispatch({
+    dispatchKey: accepted.dispatch.dispatchKey,
+    now: "2026-09-28T00:09:00.000Z",
+    leaseDurationMs: 30_000,
+  });
+  assert.ok(claim);
+  await database
+    .prepare(
+      "CREATE TRIGGER fail_unknown_dispatch BEFORE UPDATE OF status ON ai_dispatch_outbox WHEN NEW.status = 'unknown' BEGIN SELECT RAISE(ABORT, 'SYNTHETIC_UNKNOWN_FAILURE'); END",
+    )
+    .run();
+
+  assert.equal(
+    await repository.markDispatchUnknown({
+      dispatchKey: accepted.dispatch.dispatchKey,
+      claimToken: claim.claimToken,
+      now: "2026-09-28T00:09:01.000Z",
+      usageEvent: unknownReleaseEvent(
+        accepted,
+        claim.attempt,
+        "2026-09-28T00:09:01.000Z",
+        "rollback",
+      ),
+    }),
+    false,
+  );
+  assert.equal(
+    (await database.prepare("SELECT status FROM ai_dispatch_outbox").first()).status,
+    "leased",
+  );
+  assert.equal((await database.prepare("SELECT status FROM ai_runs").first()).status, "running");
+  assert.equal(
+    (await database.prepare("SELECT status FROM quota_reservations").first()).status,
+    "pending",
+  );
+  assert.equal(
+    (await database.prepare("SELECT COUNT(*) AS count FROM usage_event_receipts").first()).count,
+    1,
   );
 });
 
@@ -525,6 +689,40 @@ test("a pending outbox cannot claim a terminal Run", async (t) => {
   }
 });
 
+test("retired completeDispatch refuses to close a lease without Usage settlement", async (t) => {
+  const { database, repository } = await createFixture(t);
+  const accepted = await repository.acceptRun(acceptance());
+  const claim = await repository.claimDispatch({
+    dispatchKey: accepted.dispatch.dispatchKey,
+    now: "2026-09-28T00:08:00.000Z",
+    leaseDurationMs: 30_000,
+  });
+  assert.ok(claim);
+  await assert.rejects(
+    repository.completeDispatch({
+      dispatchKey: accepted.dispatch.dispatchKey,
+      claimToken: claim.claimToken,
+      now: "2026-09-28T00:08:01.000Z",
+      outcome: "succeeded",
+    }),
+    (error) =>
+      error instanceof DurableAiRepositoryError && error.code === "INVALID_INPUT",
+  );
+  assert.equal(
+    (await database.prepare("SELECT status FROM ai_dispatch_outbox").first()).status,
+    "leased",
+  );
+  assert.equal(
+    (await database.prepare("SELECT status FROM ai_attempts").first()).status,
+    "running",
+  );
+  assert.equal((await database.prepare("SELECT status FROM ai_runs").first()).status, "running");
+  assert.equal(
+    (await database.prepare("SELECT status FROM quota_reservations").first()).status,
+    "pending",
+  );
+});
+
 test("an expired lease is closed as unknown instead of being re-delivered", async (t) => {
   const { repository } = await createFixture(t);
   const accepted = await repository.acceptRun(acceptance());
@@ -538,6 +736,12 @@ test("an expired lease is closed as unknown instead of being re-delivered", asyn
     await repository.markExpiredDispatchUnknown({
       dispatchKey: accepted.dispatch.dispatchKey,
       now: "2026-09-28T00:03:00.002Z",
+      usageEvent: unknownReleaseEvent(
+        accepted,
+        claim.attempt,
+        "2026-09-28T00:03:00.002Z",
+        "expired",
+      ),
     }),
     true,
   );

@@ -26,9 +26,21 @@ Outbox claimは条件付きguardとlease tokenで一度に一所有者だけへ�
 
 HTTP入力本文は `ai_run_inputs` へcanonical JSONとしてRunと同時に保存する。表はRun FK、園ID、本人ID、本文、`retention_expires_at`、作成時刻だけを持ち、event payload・audit・log・RunReceiptへ本文を複製しない。保持期限はserverが選択し、既定365日、園設定候補は30/90/180/365/730日である（園設定UIとpurge jobは未実装）。入力schemaとfile認可は未完成のため、file_idsが非空またはfeature validatorが未設定ならfail-closedとする。`getRunInput` はprivate tableの耐久読取境界で、Run IDだけでは本文を返さず、serverが解決した園・本人scopeと現在時刻を必須にして期限切れ（境界を含む）を返さない。既存のRun状態／SSE本文投影とは別責務である。冪等再送時に本文行が欠損またはfingerprint対象本文と不一致なら202を返さず、永続状態不整合として503へ閉じる。
 
-domainの公開入口は `apps/api/src/domain/ai/index.ts`。`createApp` は受付factoryを `/api/v1` 配下へmountし、Better Auth Cookieから得たSessionを渡す。信頼済み設定は第2引数の `aiAcceptance` だけから渡し、通常アプリでは未設定のため503、featuresのavailableもfalseのままである。状態GET／SSEのfactoryは未mountであり、production用のfake repositoryも含めない。
+domainの公開入口は `apps/api/src/domain/ai/index.ts`。`createApp` は受付factoryを `/api/v1` 配下へmountし、Better Auth Cookieから得たSessionを渡す。信頼済み設定は第2引数の `aiAcceptance` だけから渡し、通常アプリでは未設定のため503、featuresのavailableもfalseのままである。第8波では `GET /api/v1/ai-runs/:runId` と `GET /api/v1/ai-runs/:runId/events` をD1読取repositoryへ接続した。未ログインは読取前に拒否し、Run本人と現在Session・園・所属をGET時および各SSE送出前に再検査する。production用のfake repositoryは含めない。
 
 `apps/api/tests/service-auth-integration.test.mjs` は実際に発行したローカルCookieとlocal D1を使い、未設定時の保存ゼロ、テスト専用server configでの本文・利用枠の同時保存、同じキーの再送、改ざん・Quota超過・所属停止・Session期限切れの拒否を検証する。テスト用Provider IDを保存するだけで、外部Providerは呼び出さない。
+
+## 第8波：dispatch完了・結果保持・Usage精算
+
+`DurableAiRepository.finalizeDispatch` は、active lease token、Run／Attemptの主体と状態、Usage eventのscopeを再検査したうえで、結果本文、outbox完了、Attempt終端、Run状態、Run event、Usageのsettle／releaseを同じD1 batchへ保存する。Provider request IDはAttemptとUsage eventで一致させ、結果参照と本文は空値・上限超過・保持期限切れを拒否する。成功結果の本文はevent payloadやログへ複製せず、`ai_run_results` のprivate rowへ保存する。表はRun FK、園・本人scope、result reference、本文、保持期限、作成時刻だけを持ち、GET時にもRun scopeと保持期限を再検査する。
+
+Provider Usageが既知なら成功は`succeeded／settled`、失敗は`failed／settled`となり、確定eventを一度だけ追加する。Usageが不明な場合はProvider原価を0へ丸めず、結果を保持したままRunを非終端の`running`／`reconciliation_pending`（失敗は`failed`／`reconciliation_pending`）へ残し、outboxは完了として再dispatchを止める。`reconcileRun` は同じAttempt・Provider request IDのUsage `reconcile`だけを受け、Usage台帳とRunのterminal settlementを同じbatchで確定する。lease期限切れ、token不一致、終端Run、主体不一致は副作用なしで拒否し、Provider側のexactly-onceやクラッシュ直後の外部二重実行を保証しない。
+
+`markDispatchUnknown`／`markExpiredDispatchUnknown` は、未保存の結果を成功扱いにせず、Usageの`release`（Provider Usageは`unknown`）とoutbox／Attempt／Runの照合待ちを同じbatchへ保存する。利用者枠は戻し、未知のProvider原価holdは照合まで残す。結果保存済みの成功と未知Usageを扱う境界は`finalizeDispatch`に限定する。Usageを伴わない旧`completeDispatch`は副作用なしで拒否し、期限切れworkerだけでoutboxを閉じる経路を残さない。
+
+`createDurableAiRunReadRepository` は既存 `createAiRunRouter` のrepository実装として、Run、cursor以降のbounded event、最新sequence、`succeeded && settled` の結果projectionを単一D1 batchのsnapshotから返す。結果本文は8,192 UTF-16 code unit／64KiB byteの上限を満たす場合だけ取得する。scopeとreferenceが一致する保存済みrowの期限切れを証明できた場合、本文を取得せずserver-ownedの`resultExpired: true`を付け、認可済みGETは`result: null`を返す。この内部flagはHTTPへ返さず、row欠損や不正flagを期限切れへ読み替えない。結果保持期限を過ぎてもUsage照合・原価精算は停止しない。routerの認可callbackにはrequestごとの`CloudflareBindings`を渡し、呼出側がVerified Sessionと現在membershipを再検査する。GET／SSEはread-onlyで、切断・再接続・結果再取得から新Run、Provider実行、Usage二重精算を発火しない。
+
+Usage repositoryの`applyEventWithAtomicStatements`は、Usage予約・receipt・残高・台帳とAI側の追加statementを単一batchへ拡張するための境界である。実Provider、Queue、課金、remote環境への配置、Provider照会jobは今回も未接続であり、合成Providerはテストだけで使う。`service-auth-integration.test.mjs`では実発行したローカルCookieと合成の完了処理を使い、永続結果GET・SSE切断／cursor再接続・別本人拒否・所属停止／Session期限失効・読取でRun/Attempt/Usage receiptが増えないことを検証する。
 
 ## RunとAttempt
 
@@ -120,7 +132,7 @@ streamは1回のpullにつき1イベントだけ進め、読み手のbackpressur
 - cursor観測が実行や取消を作らないこと
 - ログ投影に本文、Token、Provider request ID、例外詳細を含めないこと
 
-`tests/ai-run-transport.test.mjs` は実通信・実Providerを使わない決定的なfixture repositoryで次を検証する。
+`tests/ai-run-transport.test.mjs` と `apps/api/tests/ai-run-completion.test.mjs` は実通信・実Providerを使わない決定的なfixture repository／local D1で次を検証する。
 
 - domain実行を一度だけ行ったRunの切断、cursor再接続、確定結果GETでProvider再実行・新Runが0件であること
 - 別園、別人、退園後、truthy文字列、認可例外、repositoryのRun取り違えをfail-closedで拒否すること
@@ -134,4 +146,4 @@ streamは1回のpullにつき1イベントだけ進め、読み手のbackpressur
 - 欠落・非object・Arrayの結果shapeを固定エラーへ閉じ、例外詳細を出さないこと
 - repositoryのbounded読取引数とsequence連続性
 
-この単体検証と第6〜7波のlocal D1／実Cookie結合検証は対象domain・永続受付・認可snapshot guard・入力本文の耐久保存・安全な再claimの証拠であり、実ProviderのCapability・保持条件・料金、公開環境での認証と配置、SSE復旧率95%の実環境計測、remote D1／Queueでの202後耐久性、Provider受付後のexactly-once、Usage精算、Dify通信0件を合格とするものではない。これらは後続統合とPhase 0試験に残す。
+第6〜8波のlocal D1／実Cookie結合検証は対象domain・永続受付・認可snapshot guard・入力本文／結果本文の耐久保存・安全な再claim・終端精算とread projectionの証拠であり、実ProviderのCapability・保持条件・料金、公開環境での認証と配置、SSE復旧率95%の実環境計測、remote D1／Queueでの202後耐久性、Provider受付後のexactly-once、Provider照会job、Dify通信0件を合格とするものではない。これらは後続統合とPhase 0試験に残す。

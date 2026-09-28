@@ -24,6 +24,8 @@ const SETTLEMENT_STATUSES = [
   "reconciliation_pending",
 ] as const;
 
+type AppEnvironment = { Bindings: CloudflareBindings };
+
 export interface StoredAiRun {
   readonly run: AiRun;
   readonly events: readonly RunEvent[];
@@ -32,6 +34,8 @@ export interface StoredAiRun {
     readonly reference: string;
     readonly content: string;
   } | null;
+  /** Only the repository may attest that an existing scoped result expired. */
+  readonly resultExpired?: true;
 }
 
 export interface AiRunReadOptions {
@@ -46,6 +50,7 @@ export interface AiRunRepository {
 export interface RunAccessInput {
   readonly request: Request;
   readonly run: AiRun;
+  readonly bindings: CloudflareBindings;
 }
 
 export interface AiRunRouterDependencies {
@@ -73,6 +78,11 @@ function isStoredAiRun(value: unknown, runId: string): value is StoredAiRun {
       !Array.isArray(result) &&
       typeof result.reference === "string" &&
       typeof result.content === "string");
+  const hasValidExpiry = record.resultExpired === undefined || (
+    record.resultExpired === true && result === null &&
+    run.status === "succeeded" && run.settlementStatus === "settled" &&
+    typeof run.resultReference === "string"
+  );
   return (
     run.id === runId &&
     typeof run.organizationId === "string" &&
@@ -85,6 +95,7 @@ function isStoredAiRun(value: unknown, runId: string): value is StoredAiRun {
         run.resultReference.length <= MAX_RESULT_REFERENCE_LENGTH)) &&
     Array.isArray(record.events) &&
     hasValidResultShape &&
+    hasValidExpiry &&
     Number.isSafeInteger(record.latestSequence) &&
     typeof record.latestSequence === "number" &&
     record.latestSequence >= 0
@@ -127,9 +138,10 @@ async function isAuthorized(
   dependencies: AiRunRouterDependencies,
   request: Request,
   run: AiRun,
+  bindings: CloudflareBindings,
 ): Promise<boolean> {
   try {
-    return (await dependencies.authorizeRunAccess({ request, run })) === true;
+    return (await dependencies.authorizeRunAccess({ request, run, bindings })) === true;
   } catch {
     return false;
   }
@@ -188,6 +200,10 @@ function projectResult(record: StoredAiRun):
   if (record.run.status !== "succeeded") {
     return { kind: "absent" };
   }
+  if (record.resultExpired === true && record.result === null &&
+      record.run.settlementStatus === "settled" && record.run.resultReference !== null) {
+    return { kind: "absent" };
+  }
   if (
     record.run.settlementStatus !== "settled" ||
     record.result === null ||
@@ -243,8 +259,8 @@ function sseFrame(event: RunEvent): Uint8Array | null {
   return frame.byteLength <= MAX_SSE_EVENT_BYTES ? frame : null;
 }
 
-export function createAiRunRouter(dependencies: AiRunRouterDependencies): Hono {
-  const app = new Hono();
+export function createAiRunRouter(dependencies: AiRunRouterDependencies): Hono<AppEnvironment> {
+  const app = new Hono<AppEnvironment>();
 
   app.get("/:runId/events", async (context) => {
     const runId = context.req.param("runId");
@@ -270,7 +286,7 @@ export function createAiRunRouter(dependencies: AiRunRouterDependencies): Hono {
     if (!isStoredAiRun(record, runId)) {
       return jsonResponse({ code: "run_record_invalid" }, 500);
     }
-    if (!(await isAuthorized(dependencies, context.req.raw, record.run))) {
+    if (!(await isAuthorized(dependencies, context.req.raw, record.run, context.env))) {
       return jsonResponse({ code: "run_access_denied" }, 403);
     }
 
@@ -336,7 +352,7 @@ export function createAiRunRouter(dependencies: AiRunRouterDependencies): Hono {
           if (
             currentRead.kind !== "found" ||
             !isStoredAiRun(currentRead.record, runId) ||
-            !(await isAuthorized(dependencies, request, currentRead.record.run))
+            !(await isAuthorized(dependencies, request, currentRead.record.run, context.env))
           ) {
             closed = true;
             if (abortHandler !== undefined) {
@@ -394,7 +410,7 @@ export function createAiRunRouter(dependencies: AiRunRouterDependencies): Hono {
     if (!isStoredAiRun(record, runId)) {
       return jsonResponse({ code: "run_record_invalid" }, 500);
     }
-    if (!(await isAuthorized(dependencies, context.req.raw, record.run))) {
+    if (!(await isAuthorized(dependencies, context.req.raw, record.run, context.env))) {
       return jsonResponse({ code: "run_access_denied" }, 403);
     }
 

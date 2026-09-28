@@ -278,6 +278,83 @@ export const membershipEvents = sqliteTable(
   ],
 );
 
+// Kept separate from generated Better Auth tables: this is the atomic
+// application workflow, and the raw Organization invitation API stays closed.
+export const tenantInvitations = sqliteTable(
+  "tenant_invitations",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id").notNull().references(() => organization.id, { onDelete: "restrict" }),
+    recipientEmail: text("recipient_email").notNull(),
+    role: text("role").notNull(),
+    status: text("status").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    tokenVersion: integer("token_version").notNull(),
+    expiresAtMs: integer("expires_at_ms").notNull(),
+    createdAtMs: integer("created_at_ms").notNull(),
+    updatedAtMs: integer("updated_at_ms").notNull(),
+    inviterId: text("inviter_id").notNull().references(() => user.id, { onDelete: "restrict" }),
+    acceptedAtMs: integer("accepted_at_ms"),
+    revokedAtMs: integer("revoked_at_ms"),
+  },
+  (table) => [
+    uniqueIndex("tenant_invitations_token_unique").on(table.tokenHash),
+    uniqueIndex("tenant_invitations_pending_recipient_unique")
+      .on(table.organizationId, table.recipientEmail).where(sql`${table.status} = 'pending'`),
+    index("tenant_invitations_organization_status_idx").on(table.organizationId, table.status),
+    check(
+      "tenant_invitations_identifiers",
+      sql`length(trim(${table.id})) > 0 AND length(trim(${table.organizationId})) > 0 AND length(trim(${table.inviterId})) > 0 AND length(${table.recipientEmail}) BETWEEN 3 AND 254 AND ${table.recipientEmail} = lower(trim(${table.recipientEmail})) AND length(${table.tokenHash}) = 64 AND ${table.tokenHash} NOT GLOB '*[^0-9a-f]*'`,
+    ),
+    check("tenant_invitations_role", sql`${table.role} IN ('admin', 'member')`),
+    check(
+      "tenant_invitations_state",
+      sql`(${table.status} IN ('pending', 'expired') AND ${table.acceptedAtMs} IS NULL AND ${table.revokedAtMs} IS NULL) OR (${table.status} = 'accepted' AND typeof(${table.acceptedAtMs}) = 'integer' AND ${table.acceptedAtMs} >= ${table.createdAtMs} AND ${table.revokedAtMs} IS NULL) OR (${table.status} = 'revoked' AND typeof(${table.revokedAtMs}) = 'integer' AND ${table.revokedAtMs} >= ${table.createdAtMs} AND ${table.acceptedAtMs} IS NULL)`,
+    ),
+    check(
+      "tenant_invitations_numbers",
+      sql`typeof(${table.tokenVersion}) = 'integer' AND ${table.tokenVersion} >= 1 AND typeof(${table.createdAtMs}) = 'integer' AND ${table.createdAtMs} >= 0 AND typeof(${table.updatedAtMs}) = 'integer' AND ${table.updatedAtMs} >= ${table.createdAtMs} AND typeof(${table.expiresAtMs}) = 'integer' AND ${table.expiresAtMs} > ${table.createdAtMs}`,
+    ),
+  ],
+);
+
+export const tenantInvitationDeliveries = sqliteTable(
+  "tenant_invitation_deliveries",
+  {
+    id: text("id").primaryKey(),
+    invitationId: text("invitation_id").notNull().references(() => tenantInvitations.id, { onDelete: "restrict" }),
+    organizationId: text("organization_id").notNull().references(() => organization.id, { onDelete: "restrict" }),
+    actorUserId: text("actor_user_id").notNull().references(() => user.id, { onDelete: "restrict" }),
+    operationId: text("operation_id").notNull(),
+    operationKind: text("operation_kind").notNull(),
+    tokenVersion: integer("token_version").notNull(),
+    status: text("status"),
+    providerId: text("provider_id"),
+    payloadHash: text("payload_hash").notNull(),
+    createdAtMs: integer("created_at_ms").notNull(),
+    updatedAtMs: integer("updated_at_ms").notNull(),
+  },
+  (table) => [
+    uniqueIndex("tenant_invitation_deliveries_operation_unique").on(table.operationId),
+    uniqueIndex("tenant_invitation_deliveries_version_unique")
+      .on(table.invitationId, table.tokenVersion)
+      .where(sql`${table.operationKind} IN ('create', 'resend')`),
+    index("tenant_invitation_deliveries_invitation_created_idx").on(table.invitationId, table.createdAtMs),
+    check(
+      "tenant_invitation_deliveries_identifiers",
+      sql`length(trim(${table.id})) > 0 AND length(trim(${table.invitationId})) > 0 AND length(trim(${table.organizationId})) > 0 AND length(trim(${table.actorUserId})) > 0 AND length(${table.operationId}) BETWEEN 16 AND 128 AND length(${table.payloadHash}) = 64 AND ${table.payloadHash} NOT GLOB '*[^0-9a-f]*'`,
+    ),
+    check(
+      "tenant_invitation_deliveries_state",
+      sql`(${table.operationKind} IN ('create', 'resend') AND ${table.status} IS NOT NULL AND ${table.status} IN ('queued', 'sent', 'failed', 'unknown')) OR (${table.operationKind} IN ('accept', 'revoke') AND ${table.status} IS NULL AND ${table.providerId} IS NULL)`,
+    ),
+    check(
+      "tenant_invitation_deliveries_numbers",
+      sql`typeof(${table.tokenVersion}) = 'integer' AND ${table.tokenVersion} >= 1 AND typeof(${table.createdAtMs}) = 'integer' AND ${table.createdAtMs} >= 0 AND typeof(${table.updatedAtMs}) = 'integer' AND ${table.updatedAtMs} >= ${table.createdAtMs}`,
+    ),
+  ],
+);
+
 export const tenantTransactionGuards = sqliteTable(
   "tenant_transaction_guards",
   {
@@ -589,6 +666,31 @@ export const aiRunInputs = sqliteTable(
   ],
 );
 
+export const aiRunResults = sqliteTable(
+  "ai_run_results",
+  {
+    runId: text("run_id").primaryKey().references(() => aiRuns.id, { onDelete: "cascade" }),
+    organizationId: text("organization_id").notNull(),
+    userId: text("user_id").notNull(),
+    resultReference: text("result_reference").notNull(),
+    content: text("content").notNull(),
+    retentionExpiresAt: text("retention_expires_at").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [
+    index("ai_run_results_organization_retention_idx").on(table.organizationId, table.retentionExpiresAt),
+    check(
+      "ai_run_results_identifiers",
+      sql`length(trim(${table.runId})) > 0 AND length(trim(${table.organizationId})) > 0 AND length(trim(${table.userId})) > 0 AND length(${table.resultReference}) BETWEEN 1 AND 256`,
+    ),
+    check("ai_run_results_content_size", sql`length(CAST(${table.content} AS BLOB)) <= 65536`),
+    check(
+      "ai_run_results_retention",
+      sql`length(${table.createdAt}) = 24 AND length(${table.retentionExpiresAt}) = 24 AND ${table.retentionExpiresAt} > ${table.createdAt}`,
+    ),
+  ],
+);
+
 export const aiIdempotencyRecords = sqliteTable(
   "ai_idempotency_records",
   {
@@ -808,6 +910,48 @@ export const privateFiles = sqliteTable(
     index("private_files_pending_expiry_idx").on(
       table.status,
       table.uploadExpiresAtMs,
+    ),
+  ],
+);
+
+/** Reserves a file identity before the pending object row is created. */
+export const fileInitializeIdempotencyRecords = sqliteTable(
+  "file_initialize_idempotency_records",
+  {
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "restrict" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "restrict" }),
+    operation: text("operation").notNull(),
+    idempotencyKey: text("idempotency_key").notNull(),
+    payloadFingerprint: text("payload_fingerprint").notNull(),
+    fileId: text("file_id").notNull(),
+    status: text("status").notNull(),
+    claimToken: text("claim_token"),
+    claimExpiresAtMs: integer("claim_expires_at_ms"),
+    responseUploadUrl: text("response_upload_url"),
+    responseExpiresAt: text("response_expires_at"),
+    revision: integer("revision").default(1).notNull(),
+    createdAtMs: integer("created_at_ms").notNull(),
+    updatedAtMs: integer("updated_at_ms").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.organizationId, table.userId, table.operation, table.idempotencyKey] }),
+    uniqueIndex("file_initialize_idempotency_file_unique").on(table.fileId),
+    index("file_initialize_idempotency_lease_idx").on(table.status, table.claimExpiresAtMs),
+    check(
+      "file_initialize_idempotency_identifiers",
+      sql`length(trim(${table.organizationId})) > 0 AND length(trim(${table.userId})) > 0 AND ${table.operation} = 'initialize' AND length(${table.idempotencyKey}) BETWEEN 1 AND 128 AND length(trim(${table.fileId})) > 0 AND length(${table.payloadFingerprint}) = 64 AND ${table.payloadFingerprint} NOT GLOB '*[^0-9a-f]*'`,
+    ),
+    check(
+      "file_initialize_idempotency_state",
+      sql`(${table.status} = 'claimed' AND ${table.claimToken} IS NOT NULL AND length(trim(${table.claimToken})) > 0 AND typeof(${table.claimExpiresAtMs}) = 'integer' AND ${table.claimExpiresAtMs} >= 0 AND ${table.responseUploadUrl} IS NULL AND ${table.responseExpiresAt} IS NULL) OR (${table.status} = 'committed' AND ${table.claimToken} IS NULL AND ${table.claimExpiresAtMs} IS NULL AND ${table.responseUploadUrl} IS NOT NULL AND length(${table.responseUploadUrl}) BETWEEN 1 AND 4096 AND ${table.responseExpiresAt} IS NOT NULL AND length(${table.responseExpiresAt}) = 24)`,
+    ),
+    check(
+      "file_initialize_idempotency_numbers",
+      sql`typeof(${table.revision}) = 'integer' AND ${table.revision} >= 1 AND typeof(${table.createdAtMs}) = 'integer' AND ${table.createdAtMs} >= 0 AND typeof(${table.updatedAtMs}) = 'integer' AND ${table.updatedAtMs} >= ${table.createdAtMs}`,
     ),
   ],
 );

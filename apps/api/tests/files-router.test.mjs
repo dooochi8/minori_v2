@@ -8,6 +8,7 @@ import { Miniflare } from "miniflare";
 import {
   createFileStorageService,
 } from "../dist/domain/files/index.js";
+import { createD1FileInitializeIdempotency } from "../dist/domain/files/idempotency.js";
 import { createFilesRouter } from "../dist/transport/files/router.js";
 
 const ORIGIN = "https://minori.test";
@@ -22,6 +23,12 @@ const MIGRATIONS = [
   "0005_quick_wallflower.sql",
   "0006_rich_nehzno.sql",
   "0007_rich_sharon_carter.sql",
+  "0008_auth-email-rate-limits.sql",
+  "0009_magenta_adam_destine.sql",
+  "0010_classy_shiva.sql",
+  "0011_goofy_wrecker.sql",
+  "0012_grey_exiles.sql",
+  "0013_motionless_gladiator.sql",
 ];
 
 async function applyMigrations(database) {
@@ -278,6 +285,47 @@ test("署名器・Feature認可・永続冪等性が未接続なら初期化せ�
   assert.equal((await response.json()).code, "FILE_UPLOAD_UNAVAILABLE");
   assert.equal(response.headers.get("cache-control"), "no-store");
   assert.equal(await countPending(fixture.database), 0);
+});
+
+test("D1 durable portとfake signerのrouter再送は同じfile IDをreplayする", async (t) => {
+  const fixture = await createFixture(t);
+  const idempotency = createD1FileInitializeIdempotency(fixture.database, {
+    now: () => NOW,
+  });
+  const router = routerFor(fixture, {
+    uploadOrigin: UPLOAD_ORIGIN,
+    presignedUploadIssuer: signer(),
+    authorizeFeature: async () => true,
+    createInitializeIdempotency: () => idempotency,
+  });
+  const first = await call(
+    router,
+    fixture,
+    jsonRequest("/organizations/garden-a/uploads", initializeBody()),
+  );
+  assert.equal(first.status, 201);
+  const firstBody = await first.json();
+
+  const replay = await call(
+    router,
+    fixture,
+    jsonRequest("/organizations/garden-a/uploads", initializeBody()),
+  );
+  assert.equal(replay.status, 201);
+  assert.deepEqual(await replay.json(), firstBody);
+  assert.equal(await countPending(fixture.database), 1);
+
+  const conflict = await call(
+    router,
+    fixture,
+    jsonRequest(
+      "/organizations/garden-a/uploads",
+      initializeBody({ size_bytes: 2_048 }),
+    ),
+  );
+  assert.equal(conflict.status, 409);
+  assert.equal((await conflict.json()).code, "IDEMPOTENCY_CONFLICT");
+  assert.equal(await countPending(fixture.database), 1);
 });
 
 test("冪等portのnull・undefined・不完全claim/replay結果を固定503へ閉じる", async (t) => {

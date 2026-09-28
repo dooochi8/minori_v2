@@ -209,6 +209,31 @@ test("initialization fixes a server-generated private key and pending metadata",
   );
 });
 
+test("durable claimが予約したfile IDで既存pendingを再利用する", async (t) => {
+  const { database, service } = await createFixture(t);
+  const reservedFileId = "reserved-file-id-0001";
+  const first = await service.initialize(
+    initializeRequest({ fileId: reservedFileId }),
+  );
+  const second = await service.initialize(
+    initializeRequest({
+      fileId: reservedFileId,
+      nowEpochMs: NOW + 1_000,
+      uploadExpiresAtMs: NOW + 30_000,
+    }),
+  );
+
+  assert.equal(second.fileId, first.fileId);
+  assert.deepEqual(second.upload, first.upload);
+  assert.equal(
+    await database
+      .prepare("SELECT COUNT(*) AS count FROM private_files WHERE id = ?")
+      .bind(reservedFileId)
+      .first("count"),
+    1,
+  );
+});
+
 test("a complete valid PNG becomes ready and can be retrieved only by its owner", async (t) => {
   const { bucket, database, service } = await createFixture(t);
   const { bytes, initialized } = await initializeAndPut(service, bucket);

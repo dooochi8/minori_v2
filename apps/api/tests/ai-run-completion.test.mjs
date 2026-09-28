@@ -1,0 +1,531 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+
+import { Miniflare } from "miniflare";
+
+import { createAiRunRouter } from "../dist/transport/ai-runs/router.js";
+import { createDurableAiRunReadRepository } from "../dist/transport/ai-runs/durable-repository.js";
+import {
+  createDurableAiRepository,
+  DurableAiRepositoryError,
+} from "../dist/domain/ai/persistence.js";
+import { createJstMonthlyPeriod } from "../dist/domain/usage/index.js";
+
+const NOW = "2026-09-28T00:10:00.000Z";
+const LATER = "2026-09-28T00:11:00.000Z";
+const RETENTION = "2027-09-28T00:10:00.000Z";
+
+async function createFixture(t) {
+  const name = `ai-completion-${crypto.randomUUID()}`;
+  const miniflare = new Miniflare({
+    workers: [
+      {
+        config: {
+          name,
+          type: "worker",
+          compatibilityDate: "2026-09-21",
+          manifest: {
+            mainModule: "index.js",
+            modulesRoot: process.cwd(),
+            modules: {
+              "index.js": {
+                type: "esm",
+                contents: "export default { fetch() { return new Response('ok') } }",
+              },
+            },
+          },
+          env: { DB: { type: "d1", name } },
+        },
+      },
+    ],
+  });
+  t.after(() => miniflare.dispose());
+  const database = await miniflare.getD1Database("DB");
+  for (const file of [
+    "0006_rich_nehzno.sql",
+    "0009_magenta_adam_destine.sql",
+    "0011_goofy_wrecker.sql",
+  ]) {
+    const migration = await readFile(
+      new URL(`../../../packages/db/drizzle/${file}`, import.meta.url),
+      "utf8",
+    );
+    for (const statement of migration.split("--> statement-breakpoint")) {
+      if (statement.trim().length > 0) await database.prepare(statement).run();
+    }
+  }
+  await database
+    .prepare(
+      "CREATE TABLE IF NOT EXISTS ai_run_results (run_id TEXT PRIMARY KEY NOT NULL REFERENCES ai_runs(id) ON DELETE CASCADE, organization_id TEXT NOT NULL, user_id TEXT NOT NULL, result_reference TEXT NOT NULL, content TEXT NOT NULL, retention_expires_at TEXT NOT NULL, created_at TEXT NOT NULL)",
+    )
+    .run();
+  await database
+    .prepare(
+      "CREATE INDEX IF NOT EXISTS ai_run_results_organization_retention_idx ON ai_run_results (organization_id, retention_expires_at)",
+    )
+    .run();
+  return { database, repository: createDurableAiRepository(database) };
+}
+
+function acceptance(overrides = {}) {
+  return {
+    organizationId: "org-completion",
+    userId: "user-completion",
+    featureId: "mail",
+    operation: "completion-test",
+    idempotencyKey: `completion-key-${crypto.randomUUID()}`,
+    payloadFingerprint: "completion-payload",
+    acceptedAt: NOW,
+    providerId: "provider-test",
+    modelId: "model-test",
+    usage: {
+      userCreditLimit: 10,
+      providerCostJpyMicrosLimit: 1_000,
+      reservation: {
+        period: createJstMonthlyPeriod(2026, 9),
+        userCreditUnit: "generation_credit",
+        reservedUserCredits: 2,
+        reservedProviderCostJpyMicros: 100,
+      },
+    },
+    ...overrides,
+  };
+}
+
+function cost() {
+  return {
+    providerId: "provider-test",
+    modelId: "model-test",
+    currency: "JPY",
+    pricingVersion: "test-v1",
+    fxVersion: "test-fx",
+    fxNumeratorJpyMicros: 1,
+    fxDenominatorNativeMicros: 1,
+    usageLines: [
+      {
+        unitType: "output_token",
+        quantity: 1,
+        rateNumeratorNativeMicros: 100,
+        rateDenominatorUnits: 1,
+      },
+    ],
+    nativeCostMicros: 100,
+    jpyCostMicros: 100,
+  };
+}
+
+function settleEvent(accepted, providerRequestId, providerUsage) {
+  return {
+    type: "settle",
+    organizationId: accepted.run.organizationId,
+    userId: accepted.run.userId,
+    featureId: accepted.run.featureId,
+    runId: accepted.run.id,
+    attemptId: accepted.attempt.id,
+    providerRequestId,
+    sourceEventKey: `reservation:${accepted.run.id}:settle:${accepted.attempt.id}`,
+    occurredAt: LATER,
+    consumedUserCredits: 1,
+    providerUsage,
+  };
+}
+
+function releaseEvent(accepted, providerRequestId, providerUsage) {
+  return {
+    type: "release",
+    organizationId: accepted.run.organizationId,
+    userId: accepted.run.userId,
+    featureId: accepted.run.featureId,
+    runId: accepted.run.id,
+    attemptId: accepted.attempt.id,
+    providerRequestId,
+    sourceEventKey: `reservation:${accepted.run.id}:release:${accepted.attempt.id}`,
+    occurredAt: LATER,
+    reason: "failed",
+    providerUsage,
+  };
+}
+
+function reconcileEvent(accepted, providerRequestId) {
+  return {
+    type: "reconcile",
+    organizationId: accepted.run.organizationId,
+    userId: accepted.run.userId,
+    featureId: accepted.run.featureId,
+    runId: accepted.run.id,
+    attemptId: accepted.attempt.id,
+    providerRequestId,
+    sourceEventKey: `reservation:${accepted.run.id}:reconcile:${accepted.attempt.id}`,
+    occurredAt: LATER,
+    providerCost: cost(),
+  };
+}
+
+async function claimDispatch(repository, accepted) {
+  const claimed = await repository.claimDispatch({
+    dispatchKey: accepted.dispatch.dispatchKey,
+    now: NOW,
+    leaseDurationMs: 120_000,
+  });
+  assert.ok(claimed);
+  return claimed;
+}
+
+test("durable completion commits provider result, Usage settlement, and GET/SSE projection once", async (t) => {
+  const { database, repository } = await createFixture(t);
+  const accepted = await repository.acceptRun(acceptance());
+  const claim = await claimDispatch(repository, accepted);
+  let providerCalls = 0;
+  const fakeProvider = {
+    async execute() {
+      providerCalls += 1;
+      return { kind: "succeeded", output: "生成結果", providerRequestId: "provider-request-1" };
+    },
+  };
+  const providerResult = await fakeProvider.execute();
+  assert.equal(providerCalls, 1);
+  const finalized = await repository.finalizeDispatch({
+    dispatchKey: accepted.dispatch.dispatchKey,
+    claimToken: claim.claimToken,
+    now: LATER,
+    outcome: "succeeded",
+    providerRequestId: providerResult.providerRequestId,
+    result: {
+      reference: `result-${accepted.run.id}`,
+      content: providerResult.output,
+      retentionExpiresAt: RETENTION,
+    },
+    usageEvent: settleEvent(accepted, providerResult.providerRequestId, {
+      status: "known",
+      cost: cost(),
+    }),
+  });
+  assert.equal(finalized, true);
+  assert.equal(
+    await repository.finalizeDispatch({
+      dispatchKey: accepted.dispatch.dispatchKey,
+      claimToken: claim.claimToken,
+      now: LATER,
+      outcome: "succeeded",
+      providerRequestId: providerResult.providerRequestId,
+      result: {
+        reference: `result-${accepted.run.id}`,
+        content: providerResult.output,
+        retentionExpiresAt: RETENTION,
+      },
+      usageEvent: settleEvent(accepted, providerResult.providerRequestId, {
+        status: "known",
+        cost: cost(),
+      }),
+    }),
+    false,
+  );
+  assert.equal(providerCalls, 1);
+
+  const run = await repository.getRun(accepted.run.id);
+  assert.deepEqual(
+    { status: run.status, settlementStatus: run.settlementStatus, resultReference: run.resultReference },
+    {
+      status: "succeeded",
+      settlementStatus: "settled",
+      resultReference: `result-${accepted.run.id}`,
+    },
+  );
+  assert.equal((await repository.getDispatch(accepted.dispatch.dispatchKey)).status, "completed");
+  assert.equal((await repository.getRunInput(accepted.run.id, {
+    organizationId: accepted.run.organizationId,
+    userId: accepted.run.userId,
+    now: NOW,
+  })), null);
+  assert.equal((await database.prepare("SELECT status, consumed_user_credits FROM quota_reservations").first()).status, "settled");
+  assert.equal((await database.prepare("SELECT COUNT(*) AS count FROM usage_event_receipts WHERE source_event_key LIKE '%:settle:%'").first()).count, 1);
+  assert.equal((await database.prepare("SELECT COUNT(*) AS count FROM ai_run_results").first()).count, 1);
+
+  const readRepository = createDurableAiRunReadRepository({
+    database,
+    now: () => LATER,
+  });
+  const router = createAiRunRouter({
+    repository: readRepository,
+    authorizeRunAccess: async ({ run: authorizedRun, bindings }) =>
+      authorizedRun.organizationId === accepted.run.organizationId && bindings.DB === database,
+  });
+  const env = { DB: database };
+  const response = await router.request(new Request(`https://minori.test/${accepted.run.id}`), undefined, env);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    runId: accepted.run.id,
+    status: "succeeded",
+    settlementStatus: "settled",
+    result: { reference: `result-${accepted.run.id}`, content: "生成結果" },
+  });
+  const sse = await router.request(new Request(`https://minori.test/${accepted.run.id}/events`), undefined, env);
+  assert.equal(sse.status, 200);
+  const sseBody = await sse.text();
+  assert.match(sseBody, /event: accepted/u);
+  assert.match(sseBody, /event: completed/u);
+});
+
+test("Run read keeps one D1 batch snapshot when finalization follows the snapshot", async (t) => {
+  const { database, repository } = await createFixture(t);
+  const accepted = await repository.acceptRun(acceptance());
+  const claim = await claimDispatch(repository, accepted);
+  let finalizeCalls = 0;
+  const interleavedDatabase = {
+    prepare: (...args) => database.prepare(...args),
+    async batch(statements) {
+      const snapshot = await database.batch(statements);
+      if (finalizeCalls === 0) {
+        finalizeCalls += 1;
+        assert.equal(
+          await repository.finalizeDispatch({
+            dispatchKey: accepted.dispatch.dispatchKey,
+            claimToken: claim.claimToken,
+            now: LATER,
+            outcome: "succeeded",
+            providerRequestId: "provider-request-snapshot",
+            result: {
+              reference: `result-${accepted.run.id}`,
+              content: "snapshot result",
+              retentionExpiresAt: RETENTION,
+            },
+            usageEvent: settleEvent(accepted, "provider-request-snapshot", {
+              status: "known",
+              cost: cost(),
+            }),
+          }),
+          true,
+        );
+      }
+      return snapshot;
+    },
+  };
+  const readRepository = createDurableAiRunReadRepository({
+    database: interleavedDatabase,
+    now: () => LATER,
+  });
+
+  const snapshot = await readRepository.getRun(accepted.run.id, {
+    afterSequence: 0,
+    eventLimit: 100,
+  });
+  assert.ok(snapshot);
+  assert.equal(finalizeCalls, 1);
+  assert.equal(snapshot.run.status, "running");
+  assert.equal(snapshot.latestSequence, 1);
+  assert.deepEqual(snapshot.events.map((event) => event.type), ["accepted"]);
+  assert.equal(snapshot.result, null);
+
+  const afterFinalization = await readRepository.getRun(accepted.run.id, {
+    afterSequence: 0,
+    eventLimit: 0,
+  });
+  assert.ok(afterFinalization);
+  assert.equal(afterFinalization.run.status, "succeeded");
+  assert.equal(afterFinalization.latestSequence, 2);
+  assert.deepEqual(afterFinalization.events, []);
+  assert.deepEqual(afterFinalization.result, {
+    reference: `result-${accepted.run.id}`,
+    content: "snapshot result",
+  });
+});
+
+test("failed completion releases known Usage and does not create a result", async (t) => {
+  const { database, repository } = await createFixture(t);
+  const accepted = await repository.acceptRun(acceptance());
+  const claim = await claimDispatch(repository, accepted);
+  assert.equal(
+    await repository.finalizeDispatch({
+      dispatchKey: accepted.dispatch.dispatchKey,
+      claimToken: claim.claimToken,
+      now: LATER,
+      outcome: "failed",
+      providerRequestId: "provider-request-failed",
+      usageEvent: releaseEvent(accepted, "provider-request-failed", {
+        status: "known",
+        cost: cost(),
+      }),
+    }),
+    true,
+  );
+  const run = await repository.getRun(accepted.run.id);
+  assert.equal(run.status, "failed");
+  assert.equal(run.settlementStatus, "settled");
+  assert.equal(run.resultReference, null);
+  assert.equal((await database.prepare("SELECT status, held_user_credits FROM quota_reservations").first()).status, "released");
+  assert.equal((await database.prepare("SELECT COUNT(*) AS count FROM ai_run_results").first()).count, 0);
+});
+
+test("unknown Usage commits the result without redispatch; reconciliation settles the same Run once", async (t) => {
+  const { repository } = await createFixture(t);
+  const accepted = await repository.acceptRun(acceptance());
+  const claim = await claimDispatch(repository, accepted);
+  assert.equal(
+    await repository.finalizeDispatch({
+      dispatchKey: accepted.dispatch.dispatchKey,
+      claimToken: claim.claimToken,
+      now: LATER,
+      outcome: "succeeded",
+      providerRequestId: "provider-request-unknown",
+      result: {
+        reference: `result-${accepted.run.id}`,
+        content: "再取得可能な結果",
+        retentionExpiresAt: RETENTION,
+      },
+      usageEvent: settleEvent(accepted, "provider-request-unknown", { status: "unknown" }),
+    }),
+    true,
+  );
+  const pending = await repository.getRun(accepted.run.id);
+  assert.equal(pending.status, "running");
+  assert.equal(pending.settlementStatus, "reconciliation_pending");
+  assert.equal(await repository.claimDispatch({
+    dispatchKey: accepted.dispatch.dispatchKey,
+    now: LATER,
+    leaseDurationMs: 60_000,
+  }), null);
+  const reconciled = await repository.reconcileRun({
+    runId: accepted.run.id,
+    now: LATER,
+    event: reconcileEvent(accepted, "provider-request-unknown"),
+  });
+  assert.equal(reconciled, true);
+  const settled = await repository.getRun(accepted.run.id);
+  assert.equal(settled.status, "succeeded");
+  assert.equal(settled.settlementStatus, "settled");
+  assert.equal(await repository.reconcileRun({
+    runId: accepted.run.id,
+    now: LATER,
+    event: reconcileEvent(accepted, "provider-request-unknown"),
+  }), false);
+});
+
+test("expired result stays nullable while reconciliation settles Usage after retention", async (t) => {
+  const { database, repository } = await createFixture(t);
+  const accepted = await repository.acceptRun(acceptance());
+  const claim = await claimDispatch(repository, accepted);
+  const retentionExpiresAt = "2026-09-28T00:11:00.001Z";
+  assert.equal(
+    await repository.finalizeDispatch({
+      dispatchKey: accepted.dispatch.dispatchKey,
+      claimToken: claim.claimToken,
+      now: LATER,
+      outcome: "succeeded",
+      providerRequestId: "provider-request-expired",
+      result: {
+        reference: `result-${accepted.run.id}`,
+        content: "本文は保持期限後に返さない",
+        retentionExpiresAt,
+      },
+      usageEvent: settleEvent(accepted, "provider-request-expired", {
+        status: "unknown",
+      }),
+    }),
+    true,
+  );
+
+  assert.equal(
+    await repository.reconcileRun({
+      runId: accepted.run.id,
+      now: "2026-09-28T00:12:00.000Z",
+      event: reconcileEvent(accepted, "provider-request-expired"),
+    }),
+    true,
+  );
+  const settled = await repository.getRun(accepted.run.id);
+  assert.equal(settled.status, "succeeded");
+  assert.equal(settled.settlementStatus, "settled");
+
+  const readRepository = createDurableAiRunReadRepository({
+    database,
+    now: () => "2026-09-28T00:12:00.000Z",
+  });
+  const expired = await readRepository.getRun(accepted.run.id, {
+    afterSequence: 0,
+    eventLimit: 0,
+  });
+  assert.ok(expired);
+  assert.equal(expired.result, null);
+  assert.equal(expired.resultExpired, true);
+  assert.equal(
+    (await database.prepare("SELECT content FROM ai_run_results WHERE run_id = ?1").bind(accepted.run.id).first()).content,
+    "本文は保持期限後に返さない",
+  );
+});
+
+test("finalization cannot commit after lease expiry", async (t) => {
+  const { database, repository } = await createFixture(t);
+  const accepted = await repository.acceptRun(acceptance());
+  const claim = await repository.claimDispatch({
+    dispatchKey: accepted.dispatch.dispatchKey,
+    now: NOW,
+    leaseDurationMs: 1,
+  });
+  assert.ok(claim);
+  assert.equal(
+    await repository.finalizeDispatch({
+      dispatchKey: accepted.dispatch.dispatchKey,
+      claimToken: claim.claimToken,
+      now: LATER,
+      outcome: "failed",
+      usageEvent: releaseEvent(accepted, null, { status: "unknown" }),
+    }),
+    false,
+  );
+  assert.equal((await database.prepare("SELECT status FROM quota_reservations").first()).status, "pending");
+  assert.equal((await repository.getRun(accepted.run.id)).status, "running");
+});
+
+test("result and Usage are rolled back when result persistence fails", async (t) => {
+  const { database, repository } = await createFixture(t);
+  const accepted = await repository.acceptRun(acceptance());
+  const claim = await claimDispatch(repository, accepted);
+  await database
+    .prepare(
+      "CREATE TRIGGER fail_ai_run_result BEFORE INSERT ON ai_run_results BEGIN SELECT RAISE(ABORT, 'SYNTHETIC_RESULT_FAILURE'); END",
+    )
+    .run();
+  await assert.rejects(
+    repository.finalizeDispatch({
+      dispatchKey: accepted.dispatch.dispatchKey,
+      claimToken: claim.claimToken,
+      now: LATER,
+      outcome: "succeeded",
+      providerRequestId: "provider-request-rollback",
+      result: {
+        reference: `result-${accepted.run.id}`,
+        content: "rollback",
+        retentionExpiresAt: RETENTION,
+      },
+      usageEvent: settleEvent(accepted, "provider-request-rollback", {
+        status: "known",
+        cost: cost(),
+      }),
+    }),
+    /SYNTHETIC_RESULT_FAILURE/u,
+  );
+  assert.equal((await database.prepare("SELECT status FROM quota_reservations").first()).status, "pending");
+  assert.equal((await database.prepare("SELECT status FROM ai_dispatch_outbox").first()).status, "leased");
+  assert.equal((await repository.getRun(accepted.run.id)).status, "running");
+});
+
+test("completion rejects mismatched Usage scope before side effects", async (t) => {
+  const { database, repository } = await createFixture(t);
+  const accepted = await repository.acceptRun(acceptance());
+  const claim = await claimDispatch(repository, accepted);
+  await assert.rejects(
+    repository.finalizeDispatch({
+      dispatchKey: accepted.dispatch.dispatchKey,
+      claimToken: claim.claimToken,
+      now: LATER,
+      outcome: "failed",
+      usageEvent: {
+        ...releaseEvent(accepted, null, { status: "unknown" }),
+        userId: "other-user",
+      },
+    }),
+    (error) => error instanceof DurableAiRepositoryError && error.code === "INVALID_INPUT",
+  );
+  assert.equal((await database.prepare("SELECT status FROM quota_reservations").first()).status, "pending");
+});
