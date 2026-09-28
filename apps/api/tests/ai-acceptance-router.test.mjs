@@ -16,6 +16,7 @@ import { createJstMonthlyPeriod } from "../dist/domain/usage/index.js";
 
 const ORIGIN = "http://minori.test";
 const NOW = 1_800_000_000_000;
+const ACCEPTED_AT = new Date(NOW).toISOString();
 const MIGRATIONS = [
   "0000_audit-logs-base.sql",
   "0001_audit-log-targets.sql",
@@ -146,7 +147,10 @@ async function createFixture(t, options = {}) {
   return { database, bindings, router, routeOptions, miniflare };
 }
 
-function request(body, { key = "request-key-000001", origin = ORIGIN, headers = {} } = {}) {
+function request(
+  body,
+  { key = "request-key-000001", origin = ORIGIN, headers = {}, rawBody } = {},
+) {
   const requestHeaders = new Headers({
     origin,
     "content-type": "application/json",
@@ -156,7 +160,7 @@ function request(body, { key = "request-key-000001", origin = ORIGIN, headers = 
   return new Request(`${ORIGIN}/organizations/garden-a/ai-runs`, {
     method: "POST",
     headers: requestHeaders,
-    body: JSON.stringify(body),
+    body: rawBody ?? JSON.stringify(body),
   });
 }
 
@@ -294,6 +298,57 @@ test("受付境界はOrigin、Session、添付認可、入力なりすまし、4
   assert.equal((await bounded.json()).code, "INVALID_REQUEST");
 });
 
+test("入力のunsafe整数はraw JSONの値差を安全に拒否し、safe整数差は409にする", async (t) => {
+  const unsafe = await createFixture(t);
+  for (const rawInteger of ["9007199254740992", "9007199254740993"]) {
+    const response = await call(
+      unsafe,
+      undefined,
+      {
+        key: "request-key-unsafe-number",
+        rawBody: `{"feature_id":"mail","input":{"subject":"x","count":${rawInteger}}}`,
+      },
+    );
+    assert.equal(response.status, 400);
+  }
+  assert.deepEqual(
+    await unsafe.database
+      .prepare(
+        "SELECT (SELECT COUNT(*) FROM ai_runs) AS runs, (SELECT COUNT(*) FROM quota_reservations) AS reservations",
+      )
+      .first(),
+    { runs: 0, reservations: 0 },
+  );
+
+  const safe = await createFixture(t);
+  const first = await call(
+    safe,
+    undefined,
+    {
+      key: "request-key-safe-number",
+      rawBody: '{"feature_id":"mail","input":{"subject":"x","count":9007199254740991}}',
+    },
+  );
+  assert.equal(first.status, 202);
+  const conflict = await call(
+    safe,
+    undefined,
+    {
+      key: "request-key-safe-number",
+      rawBody: '{"feature_id":"mail","input":{"subject":"x","count":9007199254740990}}',
+    },
+  );
+  assert.equal(conflict.status, 409);
+  assert.deepEqual(
+    await safe.database
+      .prepare(
+        "SELECT (SELECT COUNT(*) FROM ai_runs) AS runs, (SELECT COUNT(*) FROM quota_reservations) AS reservations",
+      )
+      .first(),
+    { runs: 1, reservations: 1 },
+  );
+});
+
 test("未設定featureは503、feature validator拒否は400、quota超過は429", async (t) => {
   const unavailable = await createFixture(t, { serverConfig: { features: {} } });
   assert.equal((await call(unavailable, validBody)).status, 503);
@@ -349,11 +404,11 @@ test("preflight後に所属versionが変わるとatomic guardが全体をrollbac
       operation: "form-run:mail",
       idempotencyKey: "request-key-atomic",
       payloadFingerprint: "fingerprint-atomic",
-      acceptedAt: "2027-01-15T00:00:00.000Z",
+      acceptedAt: ACCEPTED_AT,
       providerId: "provider-mail",
       modelId: "model-mail",
       inputJson: '{"feature_id":"mail","file_ids":[],"input":{"subject":"x"}}',
-      inputRetentionExpiresAt: "2028-01-15T00:00:00.000Z",
+      inputRetentionExpiresAt: "2028-01-15T08:00:00.000Z",
       authorization: checked.snapshot,
       usage: {
         userCreditLimit: 5,
@@ -375,6 +430,62 @@ test("preflight後に所属versionが変わるとatomic guardが全体をrollbac
     )
     .first();
   assert.deepEqual(rows, { runs: 0, inputs: 0, reservations: 0 });
+});
+
+test("repositoryはauthorization snapshotの園・本人・時刻不一致を副作用前に拒否する", async (t) => {
+  const fixture = await createFixture(t);
+  const checked = await readAiAuthorizationSnapshot(fixture.database, {
+    sessionId: "session-a",
+    userId: "user-a",
+    organizationId: "garden-a",
+    nowEpochMs: NOW,
+  });
+  assert.equal(checked.ok, true);
+  const base = {
+    organizationId: "garden-a",
+    userId: "user-a",
+    featureId: "mail",
+    operation: "form-run:mail",
+    idempotencyKey: "request-key-auth-match",
+    payloadFingerprint: "fingerprint-auth-match",
+    acceptedAt: ACCEPTED_AT,
+    providerId: "provider-mail",
+    modelId: "model-mail",
+    inputJson: '{"feature_id":"mail","file_ids":[],"input":{"subject":"x"}}',
+    inputRetentionExpiresAt: "2028-01-15T08:00:00.000Z",
+    usage: {
+      userCreditLimit: 5,
+      providerCostJpyMicrosLimit: 1_000,
+      reservation: {
+        period: createJstMonthlyPeriod(2027, 1),
+        userCreditUnit: "generation_credit",
+        reservedUserCredits: 1,
+        reservedProviderCostJpyMicros: 100,
+      },
+    },
+  };
+  for (const authorization of [
+    { ...checked.snapshot, organizationId: "garden-other" },
+    { ...checked.snapshot, userId: "user-other" },
+    { ...checked.snapshot, nowEpochMs: NOW - 1 },
+  ]) {
+    await assert.rejects(
+      createDurableAiRepository(fixture.database).acceptRun({
+        ...base,
+        authorization,
+      }),
+      (error) =>
+        error instanceof DurableAiRepositoryError && error.code === "INVALID_INPUT",
+    );
+  }
+  assert.deepEqual(
+    await fixture.database
+      .prepare(
+        "SELECT (SELECT COUNT(*) FROM ai_runs) AS runs, (SELECT COUNT(*) FROM ai_run_inputs) AS inputs, (SELECT COUNT(*) FROM quota_reservations) AS reservations",
+      )
+      .first(),
+    { runs: 0, inputs: 0, reservations: 0 },
+  );
 });
 
 test("期限切れSessionと停止所属は受付を拒否する", async (t) => {

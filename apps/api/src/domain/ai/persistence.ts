@@ -801,6 +801,16 @@ function validateAcceptanceInput(input: DurableRunAcceptanceInput): void {
   }
   if (input.authorization !== undefined) {
     validateAuthorizationSnapshot(input.authorization);
+    if (
+      input.authorization.organizationId !== input.organizationId ||
+      input.authorization.userId !== input.userId ||
+      input.authorization.nowEpochMs !== Date.parse(input.acceptedAt)
+    ) {
+      throw new DurableAiRepositoryError(
+        "INVALID_INPUT",
+        "authorization snapshot does not match the acceptance scope",
+      );
+    }
   }
   if (typeof input.usage !== "object" || input.usage === null) {
     throw new DurableAiRepositoryError("INVALID_INPUT", "usage input is invalid");

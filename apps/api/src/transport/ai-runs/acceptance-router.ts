@@ -129,7 +129,9 @@ function isJsonValue(value: unknown, depth = 0): boolean {
   if (depth > MAX_INPUT_DEPTH) return false;
   if (value === null || typeof value === "boolean") return true;
   if (typeof value === "string") return value.length <= MAX_INPUT_STRING_LENGTH;
-  if (typeof value === "number") return Number.isFinite(value);
+  if (typeof value === "number") {
+    return Number.isFinite(value) && (!Number.isInteger(value) || Number.isSafeInteger(value));
+  }
   if (Array.isArray(value)) {
     return (
       value.length <= MAX_INPUT_ARRAY_ITEMS &&
