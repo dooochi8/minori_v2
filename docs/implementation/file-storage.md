@@ -50,7 +50,7 @@ D1 CHECKと`loadFile`の両方で、`max_bytes`を1〜5 MiBの安全な整数に
 
 `apps/api/src/transport/files/router.ts` は、親アプリが信頼済みの依存を注入してからmountする薄いHTTP adapterである。現在の経路は次の3つに限定する。
 
-`createApp` はこのrouterを `/api/v1` 配下へmountし、既存のBetter Auth Cookie解決と4KiB bounded readerを共用する。署名器・Feature認可・永続冪等性の実装は標準アプリへ注入していないため、新規uploadは503のままである。既存ファイルの確定・取得は、現SessionとD1/R2を通して実行する。
+`createApp` はこのrouterを `/api/v1` 配下へmountし、既存のBetter Auth Cookie解決と4KiB bounded readerを共用する。第8波でD1永続冪等性portをrequestごとのDB bindingへ接続した。署名器・Feature認可は標準アプリへ注入していないため、新規uploadは503のままである。既存ファイルの確定・取得は、現SessionとD1/R2を通して実行する。実Cookie結合では合成署名器を注入し、別requestでも同じfile IDを復元すること、commit適用後の応答喪失から復帰すること、再送時の現在所属検査を確認する。実署名PUTやremote R2の検証とは区別する。
 
 - `POST /organizations/{organizationId}/uploads`: `{feature_id, filename, mime_type, size_bytes}`を受け、サーバー生成のpendingを初期化し、署名済みPUT URLを返す。
 - `POST /files/{fileId}/complete`: 空bodyと`Idempotency-Key`だけを受け、file metadataから園を導出して完了検証する。

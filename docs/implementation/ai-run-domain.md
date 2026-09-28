@@ -26,7 +26,7 @@ Outbox claimは条件付きguardとlease tokenで一度に一所有者だけへ�
 
 HTTP入力本文は `ai_run_inputs` へcanonical JSONとしてRunと同時に保存する。表はRun FK、園ID、本人ID、本文、`retention_expires_at`、作成時刻だけを持ち、event payload・audit・log・RunReceiptへ本文を複製しない。保持期限はserverが選択し、既定365日、園設定候補は30/90/180/365/730日である（園設定UIとpurge jobは未実装）。入力schemaとfile認可は未完成のため、file_idsが非空またはfeature validatorが未設定ならfail-closedとする。`getRunInput` はprivate tableの耐久読取境界で、Run IDだけでは本文を返さず、serverが解決した園・本人scopeと現在時刻を必須にして期限切れ（境界を含む）を返さない。既存のRun状態／SSE本文投影とは別責務である。冪等再送時に本文行が欠損またはfingerprint対象本文と不一致なら202を返さず、永続状態不整合として503へ閉じる。
 
-domainの公開入口は `apps/api/src/domain/ai/index.ts`。`createApp` は受付factoryを `/api/v1` 配下へmountし、Better Auth Cookieから得たSessionを渡す。信頼済み設定は第2引数の `aiAcceptance` だけから渡し、通常アプリでは未設定のため503、featuresのavailableもfalseのままである。状態GET／SSEのfactoryは未mountであり、production用のfake repositoryも含めない。
+domainの公開入口は `apps/api/src/domain/ai/index.ts`。`createApp` は受付factoryを `/api/v1` 配下へmountし、Better Auth Cookieから得たSessionを渡す。信頼済み設定は第2引数の `aiAcceptance` だけから渡し、通常アプリでは未設定のため503、featuresのavailableもfalseのままである。第8波では `GET /api/v1/ai-runs/:runId` と `GET /api/v1/ai-runs/:runId/events` をD1読取repositoryへ接続した。未ログインは読取前に拒否し、Run本人と現在Session・園・所属をGET時および各SSE送出前に再検査する。production用のfake repositoryは含めない。
 
 `apps/api/tests/service-auth-integration.test.mjs` は実際に発行したローカルCookieとlocal D1を使い、未設定時の保存ゼロ、テスト専用server configでの本文・利用枠の同時保存、同じキーの再送、改ざん・Quota超過・所属停止・Session期限切れの拒否を検証する。テスト用Provider IDを保存するだけで、外部Providerは呼び出さない。
 
@@ -38,7 +38,7 @@ Provider Usageが既知なら成功は`succeeded／settled`、失敗は`failed�
 
 `createDurableAiRunReadRepository` は既存 `createAiRunRouter` のrepository実装として、Run、cursor以降のbounded event、最新sequence、`succeeded && settled` の結果projectionだけを返す。結果本文は8,192 UTF-16 code unit／64KiB byteの上限を満たす場合だけ取得する。routerの認可callbackにはrequestごとの`CloudflareBindings`を渡し、呼出側がVerified Sessionと現在membershipを再検査する。GET／SSEはread-onlyで、切断・再接続・結果再取得から新Run、Provider実行、Usage二重精算を発火しない。
 
-Usage repositoryの`applyEventWithAtomicStatements`は、Usage予約・receipt・残高・台帳とAI側の追加statementを単一batchへ拡張するための境界である。実Provider、Queue、課金、公開mount、Provider照会jobは今回も未接続であり、合成Providerは専用local D1 testだけで使う。
+Usage repositoryの`applyEventWithAtomicStatements`は、Usage予約・receipt・残高・台帳とAI側の追加statementを単一batchへ拡張するための境界である。実Provider、Queue、課金、remote環境への配置、Provider照会jobは今回も未接続であり、合成Providerはテストだけで使う。`service-auth-integration.test.mjs`では実発行したローカルCookieと合成の完了処理を使い、永続結果GET・SSE切断／cursor再接続・別本人拒否・所属停止／Session期限失効・読取でRun/Attempt/Usage receiptが増えないことを検証する。
 
 ## RunとAttempt
 

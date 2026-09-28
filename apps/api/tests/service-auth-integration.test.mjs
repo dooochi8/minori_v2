@@ -7,6 +7,7 @@ import { Miniflare } from "miniflare";
 import { createApp } from "../dist/index.js";
 import { createFileStorageService } from "../dist/domain/files/index.js";
 import { createD1FileInitializeIdempotency } from "../dist/domain/files/idempotency.js";
+import { createDurableAiRepository } from "../dist/domain/ai/persistence.js";
 
 const origin = "http://minori.test";
 const password = "local-only-service-integration-password";
@@ -96,6 +97,137 @@ function syntheticUploadServices(overrides = {}) {
     ...overrides,
   } };
 }
+
+test("実Cookieの招待は受信本人だけが受諾でき、再入園で以前のRoleを復元しない", async (t) => {
+  const deliveries = [];
+  const fixture = await createFixture(t, { invitations: { deliverInvitation: async (delivery) => deliveries.push(delivery) } });
+  const owner = await fixture.signIn("invite-owner@example.test");
+  const recipient = await fixture.signIn("invite-recipient@example.test");
+  await fixture.join(owner.userId, "garden-a", "owner");
+  const path = "/api/v1/organizations/garden-a/invitations";
+  const options = {
+    cookie: owner.cookie, body: { email: "invite-recipient@example.test", role: "admin" },
+    headers: { "idempotency-key": "cookie-invitation-create-001" },
+  };
+  assert.equal((await fixture.call(path, { ...options, cookie: undefined })).status, 401);
+  assert.equal((await fixture.call(path, { ...options, requestOrigin: "https://untrusted.example" })).status, 403);
+  assert.equal((await fixture.call(path, { ...options, cookie: recipient.cookie })).status, 403);
+  const created = await fixture.call(path, options);
+  assert.equal(created.status, 201);
+  const invitation = await created.json();
+  assert.equal(invitation.delivery_status, "sent");
+  assert.equal("token" in invitation, false);
+  assert.equal(created.headers.get("cache-control"), "no-store");
+  assert.equal((await fixture.call(path, options)).status, 201);
+  assert.equal(deliveries.length, 1);
+  const acceptPath = `/api/v1/invitations/${invitation.id}/accept`;
+  const acceptOptions = { cookie: recipient.cookie, body: { token: deliveries[0].token }, headers: { "idempotency-key": "cookie-invitation-accept-001" } };
+  assert.equal((await fixture.call(acceptPath, { ...acceptOptions, cookie: owner.cookie })).status, 403);
+  assert.equal((await fixture.call(acceptPath, { cookie: recipient.cookie })).status, 404);
+  assert.equal((await fixture.database.prepare("SELECT status FROM tenant_invitations WHERE id=?").bind(invitation.id).first()).status, "pending");
+  assert.equal((await fixture.call(acceptPath, acceptOptions)).status, 200);
+  assert.equal((await fixture.call(acceptPath, acceptOptions)).status, 200);
+  const firstMember = await fixture.database.prepare("SELECT id,role FROM member WHERE user_id=? AND organization_id='garden-a'").bind(recipient.userId).first();
+  assert.equal(firstMember.role, "admin");
+  const leave = await fixture.call(`/api/v1/organizations/garden-a/members/${firstMember.id}`, {
+    method: "DELETE", cookie: owner.cookie, body: { operationId: "cookie-invitation-leave-001" },
+  });
+  assert.equal(leave.status, 200);
+  const second = await fixture.call(path, { ...options, body: { email: "invite-recipient@example.test", role: "member" }, headers: { "idempotency-key": "cookie-invitation-create-002" } });
+  assert.equal(second.status, 201);
+  const secondInvitation = await second.json();
+  assert.equal((await fixture.call(`/api/v1/invitations/${secondInvitation.id}/accept`, {
+    cookie: recipient.cookie, body: { token: deliveries[1].token }, headers: { "idempotency-key": "cookie-invitation-accept-002" },
+  })).status, 200);
+  const secondMember = await fixture.database.prepare("SELECT id,role FROM member WHERE user_id=? AND organization_id='garden-a'").bind(recipient.userId).first();
+  assert.notEqual(secondMember.id, firstMember.id);
+  assert.equal(secondMember.role, "member");
+  assert.equal((await fixture.database.prepare("SELECT COUNT(*) AS count FROM membership_events WHERE subject_user_id=? AND event_type='rejoined'").bind(recipient.userId).first()).count, 1);
+  await fixture.database.prepare("UPDATE membership_states SET status='suspended' WHERE user_id=?").bind(owner.userId).run();
+  assert.equal((await fixture.call(path, options)).status, 403);
+});
+
+test("招待配送未設定時は認証後503となり招待・receiptを作成しない", async (t) => {
+  const fixture = await createFixture(t);
+  const owner = await fixture.signIn("invite-disabled@example.test");
+  await fixture.join(owner.userId, "garden-a", "owner");
+  const response = await fixture.call("/api/v1/organizations/garden-a/invitations", {
+    cookie: owner.cookie, body: { email: "not-sent@example.test", role: "member" },
+    headers: { "idempotency-key": "cookie-invitation-disabled-001" },
+  });
+  assert.equal(response.status, 503);
+  assert.equal((await fixture.database.prepare("SELECT COUNT(*) AS count FROM tenant_invitations").first()).count, 0);
+  assert.equal((await fixture.database.prepare("SELECT COUNT(*) AS count FROM tenant_invitation_deliveries").first()).count, 0);
+});
+
+test("実CookieのAI結果GET/SSEは切断後も永続結果を返し、別本人と所属失効を拒否する", async (t) => {
+  const fixture = await createFixture(t, { aiAcceptance: { features: { mail: {
+    providerId: "synthetic-provider", modelId: "synthetic-model", userCreditUnit: "generation_credit",
+    reservedUserCredits: 2, reservedProviderCostJpyMicros: 10,
+    userCreditLimit: 10, providerCostJpyMicrosLimit: 100,
+    validateInput: (input) => typeof input.message === "string",
+  } } } });
+  const alice = await fixture.signIn("result-reader@example.test");
+  const bob = await fixture.signIn("result-other@example.test");
+  await fixture.join(alice.userId, "garden-a", "owner");
+  await fixture.join(bob.userId, "garden-a", "owner");
+  const acceptance = await fixture.call("/api/v1/organizations/garden-a/ai-runs", {
+    body: { feature_id: "mail", input: { message: "合成入力" } },
+    headers: { "idempotency-key": "result-read-00000001" }, cookie: alice.cookie,
+  });
+  assert.equal(acceptance.status, 202);
+  const { run_id: runId } = await acceptance.json();
+  const repository = createDurableAiRepository(fixture.database);
+  const dispatchKey = `${runId}:attempt:1`;
+  const now = new Date().toISOString();
+  const claim = await repository.claimDispatch({ dispatchKey, now, leaseDurationMs: 120_000 });
+  assert.ok(claim);
+  const attempt = await fixture.database.prepare("SELECT id FROM ai_attempts WHERE run_id=?").bind(runId).first();
+  // Synthetic server-side completion only: no external Provider or charge.
+  assert.equal(await repository.finalizeDispatch({
+    dispatchKey, claimToken: claim.claimToken, now, outcome: "succeeded", providerRequestId: "synthetic-result-1",
+    result: { reference: `result-${runId}`, content: "合成の確定結果", retentionExpiresAt: new Date(Date.now() + 86_400_000).toISOString() },
+    usageEvent: {
+      type: "settle", organizationId: "garden-a", userId: alice.userId, featureId: "mail", runId,
+      attemptId: attempt.id, providerRequestId: "synthetic-result-1", sourceEventKey: `result-settle:${runId}`,
+      occurredAt: now, consumedUserCredits: 1,
+      providerUsage: { status: "known", cost: {
+        providerId: "synthetic-provider", modelId: "synthetic-model", currency: "JPY",
+        pricingVersion: "synthetic-v1", fxVersion: "synthetic-fx", fxNumeratorJpyMicros: 1, fxDenominatorNativeMicros: 1,
+        usageLines: [{ unitType: "output_token", quantity: 1, rateNumeratorNativeMicros: 1, rateDenominatorUnits: 1 }],
+        nativeCostMicros: 1, jpyCostMicros: 1,
+      } },
+    },
+  }), true);
+  const path = `/api/v1/ai-runs/${runId}`;
+  const before = (await fixture.database.prepare("SELECT COUNT(*) AS count FROM usage_event_receipts").first()).count;
+  assert.equal((await fixture.call(path)).status, 401);
+  assert.equal((await fixture.call(path, { cookie: bob.cookie })).status, 403);
+  const first = await fixture.call(path, { cookie: alice.cookie });
+  assert.equal(first.status, 200);
+  assert.equal(first.headers.get("cache-control"), "no-store");
+  assert.equal((await first.json()).result.content, "合成の確定結果");
+  const stream = await fixture.call(`${path}/events`, { cookie: alice.cookie });
+  assert.equal(stream.status, 200);
+  const reader = stream.body.getReader();
+  assert.match(new TextDecoder().decode((await reader.read()).value), /id: 1/u);
+  await reader.cancel();
+  const reconnected = await fixture.call(`${path}/events?cursor=1`, { cookie: alice.cookie });
+  assert.equal(reconnected.status, 200);
+  assert.match(await reconnected.text(), /event: completed/u);
+  const recovered = await fixture.call(path, { cookie: alice.cookie });
+  assert.equal(recovered.status, 200);
+  assert.equal((await recovered.json()).result.content, "合成の確定結果");
+  assert.equal((await fixture.database.prepare("SELECT COUNT(*) AS count FROM ai_runs").first()).count, 1);
+  assert.equal((await fixture.database.prepare("SELECT COUNT(*) AS count FROM ai_attempts").first()).count, 1);
+  assert.equal((await fixture.database.prepare("SELECT COUNT(*) AS count FROM usage_event_receipts").first()).count, before);
+  await fixture.database.prepare("UPDATE membership_states SET status='suspended' WHERE user_id=?").bind(alice.userId).run();
+  assert.equal((await fixture.call(path, { cookie: alice.cookie })).status, 403);
+  assert.equal((await fixture.call(`${path}/events`, { cookie: alice.cookie })).status, 403);
+  await fixture.database.prepare("UPDATE membership_states SET status='active' WHERE user_id=?").bind(alice.userId).run();
+  await fixture.database.prepare("UPDATE session SET updated_at=? WHERE user_id=?").bind(Date.now() - 14 * 86_400_000, alice.userId).run();
+  assert.equal((await fixture.call(path, { cookie: alice.cookie })).status, 401);
+});
 
 test("実Cookieの添付初期化はD1記録から同じIDを復元し、現在所属を再検査する", async (t) => {
   const fixture = await createFixture(t, syntheticUploadServices());

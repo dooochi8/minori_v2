@@ -133,7 +133,7 @@ router factoryには、`getVerifiedSession(request, bindings)`、`isTrustedOrigi
 
 今回未接続・未実施の項目は次のとおり。
 
-- 未接続のSSE、Export、検索等へのポリシー接続（園一覧、Role変更・退園、AI受付、ファイル確定・取得のローカルmountは接続済み）
+- 未接続のExport、検索等へのポリシー接続（園一覧、Role変更・退園、招待、AI受付・結果GET/SSE、ファイル確定・取得のローカルmountは接続済み）
 - Role変更・退園のClient/iOS UI、cross-originブラウザ、公開環境での結合検証
 - 招待、再入園、共有snapshot実装。再入園では新member IDとstateを同一transactionで作り、旧Roleを自動復元しない
 - 新規Organization／Membership作成時にstateを同一transactionで生成するworkflow
@@ -160,4 +160,6 @@ factoryへ`getVerifiedSession(request, bindings)`、`isTrustedOrigin(request, bi
 
 招待URLのGETやメールリンクのpreviewは参加を消費しない。参加を不可逆に変更するのは`POST .../accept`だけであり、将来read-only previewを追加する場合もToken検証・表示だけに限定し、同GETでmember/state/eventを作らない。リンクスキャナ、旧Token、別メール・別Session、取消・期限切れ、既参加、二重accept、退園後の再入園（新member ID＋`rejoined` event）を専用local D1試験で確認する。
 
-今回の検証は`apps/api/tests/invitation-router.test.mjs`の合成user／園とfake deliveryに限定する。実メール、実Provider、remote D1、Cookieを通した親`createApp` mount、ブラウザ／iOSの招待復帰は未実施で、T-INVITE-01の実環境受入Gateとして親統合後に残る。
+`createApp`は招待routerを`/api/v1`に接続し、既存Better Auth Cookie・Origin判定・4KiB readerを使う。配送adapterはserver-ownedの`services.invitations.deliverInvitation`からのみ注入する。未設定時の作成・再送は503となり、招待や配送receiptを作成しない。受諾・取消は配送adapterを必要としない。
+
+`apps/api/tests/invitation-router.test.mjs`は合成user／園とfake deliveryで検証する。`service-auth-integration.test.mjs`では実発行したローカルCookieを使い、本人メール一致、GETで消費しないこと、再送receipt、受諾後の退園・再招待・新しいmember IDでの再入園・古いRoleを戻さないこと、所属停止後の拒否を確認する。実メール、実Provider、remote D1、ブラウザ／iOSの招待復帰は未実施で、T-INVITE-01の実環境受入Gateとして残る。

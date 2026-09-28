@@ -30,8 +30,12 @@ import {
 } from "./email-verification.js";
 import { createTenancyRouter } from "./transport/tenancy/router.js";
 import { createMembershipRouter } from "./transport/tenancy/membership-router.js";
+import { createInvitationRouter, type InvitationRouterOptions } from "./transport/tenancy/invitation-router.js";
 import { createFilesRouter, type FilesRouterOptions } from "./transport/files/router.js";
 import { createD1FileInitializeIdempotency } from "./domain/files/idempotency.js";
+import { readAiAuthorizationSnapshot } from "./domain/ai/authorization.js";
+import { createAiRunRouter } from "./transport/ai-runs/router.js";
+import { createDurableAiRunReadRepository } from "./transport/ai-runs/durable-repository.js";
 import {
   createAiAcceptanceRouter,
   type AiAcceptanceServerConfig,
@@ -42,6 +46,7 @@ type AppEnvironment = { Bindings: CloudflareBindings };
 /** Server-only dependencies. The default app does not enable unsigned uploads. */
 export interface AppServiceOptions {
   readonly aiAcceptance?: AiAcceptanceServerConfig;
+  readonly invitations?: Pick<InvitationRouterOptions, "deliverInvitation">;
   readonly files?: Pick<
     FilesRouterOptions,
     "uploadOrigin" | "presignedUploadIssuer" | "authorizeFeature" | "initializeIdempotency" | "createInitializeIdempotency"
@@ -832,6 +837,10 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
     readJson: readBoundedJson,
   };
   app.route("/api/v1", createMembershipRouter(serviceBoundary));
+  app.route("/api/v1", createInvitationRouter({
+    ...services.invitations,
+    ...serviceBoundary,
+  }));
   app.route("/api/v1", createFilesRouter({
     ...services.files,
     ...serviceBoundary,
@@ -842,6 +851,35 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
     ...(services.aiAcceptance === undefined ? {} : { serverConfig: services.aiAcceptance }),
     ...serviceBoundary,
   }));
+
+  app.on("GET", ["/api/v1/ai-runs/:runId", "/api/v1/ai-runs/:runId/events"], async (context) => {
+    // Authenticate before looking up the Run. The observer repeats current
+    // authorization during streaming; reading never starts a Provider call.
+    context.header("cache-control", "no-store");
+    try {
+      if (!(await getVerifiedSession(context.req.raw, context.env))) {
+        return context.json(errorBody("VERIFIED_SESSION_REQUIRED", "ログインが必要です。"), 401);
+      }
+    } catch {
+      return context.json(errorBody("AI_RUN_UNAVAILABLE", "実行結果を現在取得できません。"), 503);
+    }
+    const reader = new Hono<AppEnvironment>();
+    reader.route("/api/v1/ai-runs", createAiRunRouter({
+      repository: createDurableAiRunReadRepository({ database: context.env.DB }),
+      authorizeRunAccess: async ({ request, run }) => {
+        const verified = await getVerifiedSession(request, context.env);
+        if (verified === null || verified.userId !== run.userId) return false;
+        const access = await readAiAuthorizationSnapshot(context.env.DB, {
+          sessionId: verified.sessionId,
+          userId: verified.userId,
+          organizationId: run.organizationId,
+          nowEpochMs: Date.now(),
+        });
+        return access.ok;
+      },
+    }));
+    return reader.fetch(context.req.raw, context.env);
+  });
 
   app.all("/api/auth/organization/*", async (context) => {
     const verified = await getVerifiedSession(context.req.raw, context.env);
