@@ -50,7 +50,7 @@ export type MutationResult =
   | Readonly<{ kind: "ok"; replayed?: boolean }>
   | Readonly<{ kind: "unauthorized" }>
   | Readonly<{ kind: "forbidden" }>
-  | Readonly<{ kind: "conflict"; state?: "expired" | "wrong_email" | "already_member" | "revoked" | "accepted" | "unknown" }>
+  | Readonly<{ kind: "conflict"; state?: "expired" | "wrong_email" | "invalid_or_wrong_account" | "already_member" | "revoked" | "accepted" | "unknown" }>
   | Readonly<{ kind: "rate_limited" }>
   | Readonly<{ kind: "delivery_unavailable" }>
   | Readonly<{ kind: "unavailable" }>
@@ -341,15 +341,15 @@ async function postMutation(
     if (response.ok) return { kind: "ok", ...(payload.replayed === true ? { replayed: true } : {}) };
     if (response.status === 401) return { kind: "unauthorized" };
     if (response.status === 403) {
-      return payload.state === "wrong_email"
-        ? { kind: "conflict", state: "wrong_email" }
+      return payload.state === "invalid_or_wrong_account"
+        ? { kind: "conflict", state: "invalid_or_wrong_account" }
         : { kind: "forbidden" };
     }
     if (response.status === 409) {
       const state = payload.state;
       return {
         kind: "conflict",
-        state: state === "expired" || state === "wrong_email" || state === "already_member" || state === "revoked" || state === "accepted"
+        state: state === "expired" || state === "wrong_email" || state === "invalid_or_wrong_account" || state === "already_member" || state === "revoked" || state === "accepted"
           ? state
           : "unknown",
       };

@@ -1,6 +1,6 @@
 import "../invitations/styles.css";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
@@ -72,11 +72,17 @@ function InvitationForm({
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<InvitationRole>("member");
   const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const submissionSequenceRef = useRef(0);
+  const submissionRef = useRef<{ id: number; email: string; role: InvitationRole } | null>(null);
+  const emailValueRef = useRef("");
+  const roleValueRef = useRef<InvitationRole>("member");
   const operationKey = `create:${email.trim().toLowerCase()}:${role}`;
-  const busy = pending(operationKey);
+  const busy = submitting || pending(operationKey);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submissionRef.current !== null) return;
     const normalized = email.trim().toLowerCase();
     if (normalized.length === 0) {
       setMessage({ kind: "error", text: "招待先のメールアドレスを入力してください。" });
@@ -86,11 +92,31 @@ function InvitationForm({
       setMessage({ kind: "error", text: "招待先のメールアドレスを確認してください。" });
       return;
     }
+    const submission = {
+      id: submissionSequenceRef.current + 1,
+      email: normalized,
+      role,
+    } as const;
+    submissionSequenceRef.current = submission.id;
+    submissionRef.current = submission;
+    setSubmitting(true);
     setMessage(null);
-    const result = await onCreate(normalized, role);
-    const next = mutationMessage(result);
-    setMessage(next);
-    if (next.kind === "ok") setEmail("");
+    try {
+      const result = await onCreate(submission.email, submission.role);
+      const inputStillMatches = emailValueRef.current.trim().toLowerCase() === submission.email && roleValueRef.current === submission.role;
+      if (submissionRef.current?.id !== submission.id || !inputStillMatches) return;
+      const next = mutationMessage(result);
+      setMessage(next);
+      if (next.kind === "ok") {
+        emailValueRef.current = "";
+        setEmail("");
+      }
+    } finally {
+      if (submissionRef.current?.id === submission.id) {
+        submissionRef.current = null;
+        setSubmitting(false);
+      }
+    }
   }
 
   return (
@@ -104,7 +130,11 @@ function InvitationForm({
         <input
           type="email"
           value={email}
-          onChange={(event) => setEmail(event.currentTarget.value)}
+          onChange={(event) => {
+            emailValueRef.current = event.currentTarget.value;
+            setEmail(event.currentTarget.value);
+          }}
+          disabled={busy}
           maxLength={254}
           autoComplete="email"
           required
@@ -112,7 +142,11 @@ function InvitationForm({
       </label>
       <label className="management-field">
         <span>付与するRole</span>
-        <select value={role} onChange={(event) => setRole(event.currentTarget.value as InvitationRole)}>
+        <select value={role} onChange={(event) => {
+          const nextRole = event.currentTarget.value as InvitationRole;
+          roleValueRef.current = nextRole;
+          setRole(nextRole);
+        }} disabled={busy}>
           <option value="member">member</option>
           <option value="admin">admin</option>
         </select>
@@ -198,7 +232,7 @@ function InvitationRow({
     const result = await onRevoke(invitation.id);
     setMessage(mutationMessage(result));
   }
-  const expires = new Date(invitation.expiresAt).toLocaleDateString("ja-JP");
+  const expires = new Date(invitation.expiresAt).toLocaleDateString("ja-JP", { timeZone: "Asia/Tokyo" });
   return (
     <li className="management-row management-invitation-row">
       <div className="management-row__identity">

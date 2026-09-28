@@ -213,8 +213,8 @@ function mapFailure(
       return jsonResponse(context, errorBody("INVITATION_NOT_FOUND", "招待を確認できません。"), 404);
     case "invitation_forbidden":
       return jsonResponse(context, {
-        ...errorBody("INVITATION_FORBIDDEN", "この招待操作は許可されていません。"),
-        state: "wrong_email",
+        ...errorBody("INVITATION_FORBIDDEN", "招待リンクが無効か、招待先と異なるアカウントです。最新の招待メールと宛先を確認してください。"),
+        state: "invalid_or_wrong_account",
       }, 403);
     case "organization_inactive":
     case "membership_inactive":

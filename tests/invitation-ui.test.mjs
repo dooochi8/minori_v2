@@ -89,9 +89,10 @@ test("招待Tokenはfragmentだけを読み、query・制御文字・過大値�
 });
 
 test("管理UIは遅い旧mutationとToken漏えいを境界で隔離する", async () => {
-  const [hooks, invitationRoute, styles] = await Promise.all([
+  const [hooks, invitationRoute, membersRoute, styles] = await Promise.all([
     readFile(new URL("../apps/client/app/invitations/hooks.ts", import.meta.url), "utf8"),
     readFile(new URL("../apps/client/app/routes/invitation.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../apps/client/app/routes/members.tsx", import.meta.url), "utf8"),
     readFile(new URL("../apps/client/app/invitations/styles.css", import.meta.url), "utf8"),
   ]);
   assert.match(hooks, /operationEpochRef/u);
@@ -100,6 +101,14 @@ test("管理UIは遅い旧mutationとToken漏えいを境界で隔離する", as
   assert.match(hooks, /guardRef\.current \+= 1/u);
   assert.doesNotMatch(invitationRoute, /localStorage|sessionStorage|returnTo/u);
   assert.match(invitationRoute, /history\.replaceState/u);
+  assert.match(invitationRoute, /元の最新招待メールをもう一度開く/u);
+  assert.match(invitationRoute, /自動復帰は行いません/u);
+  assert.match(membersRoute, /submissionRef/u);
+  assert.match(membersRoute, /emailValueRef/u);
+  assert.match(membersRoute, /disabled=\{busy\}/u);
+  assert.match(membersRoute, /submissionRef\.current\?\.id/u);
+  assert.match(membersRoute, /toLocaleDateString\("ja-JP", \{ timeZone: "Asia\/Tokyo" \}\)/u);
+  assert.equal(new Date("2026-09-30T15:00:00.000Z").toLocaleDateString("ja-JP", { timeZone: "Asia/Tokyo" }), "2026/10/1");
   assert.match(styles, /:focus-visible/u);
   assert.match(styles, /prefers-reduced-motion/u);
   assert.match(styles, /max-width: 38rem/u);

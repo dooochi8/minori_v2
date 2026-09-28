@@ -209,7 +209,7 @@ export type InvitationAcceptanceState =
   | Readonly<{ kind: "submitting" }>
   | Readonly<{ kind: "accepted"; replayed: boolean }>
   | Readonly<{ kind: "unauthorized" }>
-  | Readonly<{ kind: "forbidden" | "expired" | "wrong_email" | "already_member" | "revoked" | "failed"; message: string }>;
+  | Readonly<{ kind: "forbidden" | "expired" | "wrong_email" | "invalid_or_wrong_account" | "already_member" | "revoked" | "failed"; message: string }>;
 
 export function useInvitationAcceptance(
   invitationId: string,
@@ -244,10 +244,10 @@ export function useInvitationAcceptance(
         setState({ kind: "unauthorized" });
         onUnauthorized?.();
       } else if (result.kind === "conflict") {
-        const kind = result.state === "expired" || result.state === "wrong_email" || result.state === "already_member" || result.state === "revoked"
+        const kind = result.state === "expired" || result.state === "wrong_email" || result.state === "invalid_or_wrong_account" || result.state === "already_member" || result.state === "revoked"
           ? result.state
           : "failed";
-        setState({ kind, message: kind === "expired" ? "この招待の期限が切れています。" : kind === "wrong_email" ? "招待先のメールアドレスと現在のアカウントが一致しません。" : kind === "already_member" ? "この園にはすでに参加しています。" : kind === "revoked" ? "この招待は取り消されています。" : "招待の状態を確認できませんでした。" });
+        setState({ kind, message: kind === "expired" ? "この招待の期限が切れています。" : kind === "wrong_email" || kind === "invalid_or_wrong_account" ? "招待リンクが無効か、招待先と異なるアカウントです。最新の招待メールと宛先を確認してください。" : kind === "already_member" ? "この園にはすでに参加しています。" : kind === "revoked" ? "この招待は取り消されています。" : "招待の状態を確認できませんでした。" });
       } else if (result.kind === "forbidden") {
         setState({ kind: "forbidden", message: "この招待を受け取る権限がありません。" });
       } else {

@@ -61,7 +61,7 @@ function InvitationCard({
       ) : null}
       {state.kind === "submitting" ? <p role="status" aria-live="polite">招待を確認しています…</p> : null}
       {state.kind === "unauthorized" ? <p className="management-form-message--error" role="alert">Sessionの有効期限が切れました。ログインし直してください。</p> : null}
-      {state.kind === "forbidden" || state.kind === "expired" || state.kind === "wrong_email" || state.kind === "already_member" || state.kind === "revoked" || state.kind === "failed" ? <p className="management-form-message--error" role="alert">{state.message}</p> : null}
+      {state.kind === "forbidden" || state.kind === "expired" || state.kind === "wrong_email" || state.kind === "invalid_or_wrong_account" || state.kind === "already_member" || state.kind === "revoked" || state.kind === "failed" ? <p className="management-form-message--error" role="alert">{state.message}</p> : null}
       {state.kind !== "accepted" && state.kind !== "idle" && state.kind !== "submitting" ? <button type="button" onClick={() => void acceptance.accept()}>もう一度確認する</button> : null}
     </section>
   );
@@ -74,7 +74,16 @@ function SignedOutInvitation({ hasToken }: { hasToken: boolean }) {
         <a className="brand brand--compact" href="/">minori</a>
         <p className="eyebrow">INVITATION</p>
         <h1 id="invitation-title">園への招待があります</h1>
-        {hasToken ? <p>招待を受け入れるには、招待先のメールアドレスでログインしてください。招待Tokenはログイン先へ引き渡さず、このタブのメモリ内にだけ保持します。</p> : <p className="form-message form-message--error" role="alert">招待Tokenを確認できません。メールのリンクを開き直してください。</p>}
+        {hasToken ? (
+          <>
+            <p>ログイン後に招待を受け入れます。URLのTokenはログイン・登録へ引き渡さず、保存もしません。</p>
+            <ol>
+              <li>招待先のメールアドレスでログインまたは登録し、メール確認を完了する</li>
+              <li>ログイン後、元の最新招待メールをもう一度開く（この画面からの自動復帰は行いません）</li>
+              <li>招待画面で「招待を受け入れる」を明示的に押す</li>
+            </ol>
+          </>
+        ) : <p className="form-message form-message--error" role="alert">招待Tokenを確認できません。最新の招待メールのリンクを開き直してください。</p>}
         <div className="session-entry__actions">
           <a className="primary-link" href="/login">ログイン</a>
           <a className="secondary-link" href="/register">アカウントを作成</a>

@@ -74,6 +74,40 @@ async function call(fixture, path, options) {
   return fixture.router.request(request(path, options), undefined, { DB: fixture.database });
 }
 
+function databaseThatRevokesAfterProjection(database, projectionMarker, revoke) {
+  let triggered = false;
+  function wrapStatement(statement, shouldRevoke) {
+    return new Proxy(statement, {
+      get(target, property) {
+        if (property === "bind") {
+          return (...values) => wrapStatement(target.bind(...values), shouldRevoke);
+        }
+        if (property === "all" && shouldRevoke) {
+          return async (...values) => {
+            const result = await target.all(...values);
+            if (!triggered) {
+              triggered = true;
+              await revoke();
+            }
+            return result;
+          };
+        }
+        const value = Reflect.get(target, property, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+  }
+  return new Proxy(database, {
+    get(target, property) {
+      if (property === "prepare") {
+        return (sql) => wrapStatement(target.prepare(sql), typeof sql === "string" && sql.includes(projectionMarker));
+      }
+      const value = Reflect.get(target, property, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+}
+
 test("owner/adminの現在園だけがメンバー・招待のbounded projectionを読める", async (t) => {
   const fixture = await createFixture(t);
   const members = await call(fixture, "/organizations/garden-a/members");
@@ -172,5 +206,33 @@ test("認可前提の欠損・期限切れ・一覧上限超過は503/401でデ�
     const response = await call(fixture, "/organizations/garden-a/members");
     assert.equal(response.status, 503);
     assert.equal((await response.json()).code, "MANAGEMENT_UNAVAILABLE");
+  });
+});
+
+test("一覧projection後にRole／Membershipが失効した応答を返さない", async (t) => {
+  await t.test("Role降格を再認可して403", async (t) => {
+    const fixture = await createFixture(t);
+    const database = fixture.database;
+    fixture.database = databaseThatRevokesAfterProjection(
+      database,
+      "ORDER BY member.created_at ASC",
+      () => database.prepare("UPDATE member SET role='member' WHERE id='membership-owner-a'").run(),
+    );
+    const response = await call(fixture, "/organizations/garden-a/members");
+    assert.equal(response.status, 403);
+    assert.equal((await response.json()).code, "MANAGEMENT_FORBIDDEN");
+  });
+
+  await t.test("Membership停止を再認可して403", async (t) => {
+    const fixture = await createFixture(t);
+    const database = fixture.database;
+    fixture.database = databaseThatRevokesAfterProjection(
+      database,
+      "ORDER BY invitation.created_at_ms DESC",
+      () => database.prepare("UPDATE membership_states SET status='suspended' WHERE member_id='membership-owner-a'").run(),
+    );
+    const response = await call(fixture, "/organizations/garden-a/invitations");
+    assert.equal(response.status, 403);
+    assert.equal((await response.json()).code, "MANAGEMENT_FORBIDDEN");
   });
 });

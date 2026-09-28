@@ -553,6 +553,8 @@ export async function listManagementMembers(
   if (typeof auth === "string") return { ok: false, reason: auth };
   const members = await listMembersAfterAuth(database, organizationId);
   if (members === null) return { ok: false, reason: "state_invalid" };
+  const currentAuth = await readManagerAuth(database, session, organizationId, nowEpochMs);
+  if (typeof currentAuth === "string") return { ok: false, reason: currentAuth };
   return { ok: true, userId: session.userId, organizationId, members };
 }
 
@@ -569,6 +571,8 @@ export async function listManagementInvitations(
   if (typeof auth === "string") return { ok: false, reason: auth };
   const invitations = await listInvitationsAfterAuth(database, organizationId, nowEpochMs);
   if (invitations === null) return { ok: false, reason: "state_invalid" };
+  const currentAuth = await readManagerAuth(database, session, organizationId, nowEpochMs);
+  if (typeof currentAuth === "string") return { ok: false, reason: currentAuth };
   return { ok: true, userId: session.userId, organizationId, invitations };
 }
 
