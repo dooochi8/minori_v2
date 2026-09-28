@@ -25,6 +25,8 @@
 
 `apps/api/src/domain/usage/repository.ts` はD1 bindingを直接使い、純粋ドメインの予約と状態遷移を次の表へ永続化する。
 
+`reserveWithAtomicStatements` は予約・残高Projection・receiptを作る同じ `D1.batch()` に、予約成功時だけ必要な隣接domainのstatementを追加するための狭い境界である。第6波ではAI repositoryがこの境界を使い、Run・Attempt・accepted event・dispatch outbox・Idempotency recordを同じbatchへ追加する。追加statement側の失敗もD1 batch全体をrollbackし、予約だけが残る状態を許可しない。通常の `reserve` は追加statementなしで従来どおり動作する。
+
 - `quota_reservations`: 予約時点のJST期間と状態snapshot、楽観排他用version
 - `quota_balances`: 園・利用者・AI App・JST期間・単位ごとの上限、予約中、消費済みProjection
 - `usage_event_receipts`: 業務event keyとpayload fingerprint。再通知のno-opと異payload拒否の正本。DB triggerで更新・削除を拒否する
@@ -56,12 +58,13 @@ Provider Usage不明ではProvider原価の予約を保持し、後日の同一A
 
 ## 未接続・未実施のGate
 
-この実装だけでは、REQ-COST-01／REQ-COST-03またはPhase 0受入の完了を意味しない。次は後続統合と実環境試験が必要である。
+この実装だけでは、REQ-COST-01／REQ-COST-03またはPhase 0受入の完了を意味しない。AIのローカル永続受付と安全なdispatch claimを追加したが、次は後続統合と実環境試験が必要である。
 
 - remote D1と複数Worker／複数リージョンでの同時予約、精算・取消競合、クラッシュ復旧
 - 台帳からのProjection再構築Jobと、remote D1 backup／recovery手順
 - Worker/API、Run・Attempt、Provider Request ID、認可、監査、実Provider Usage・請求照合との接続
+- AI repositoryのfingerprint生成、Session・現在membershipの検査、公開POST routeへのmountは未接続。これらはtransport／認証境界の責務であり、repositoryの受入試験から推測しない
 - 実料金表の承認、運用上限、課金プラン、決済
 - T-COST-01の実Provider請求・実台帳照合と、T-COST-02のremote D1並行実行試験
 
-local D1の検証はremote D1や実Providerの受入を代替しない。AI Run永続化とdispatch outboxは未実装であり、このrepositoryだけを根拠にAPIの202を「永続的に受理済み」として返してはならない。
+local D1の検証はremote D1や実Providerの受入を代替しない。第6波はAI Run・枠予約・dispatch outboxの原子保存を検証するが、このrepositoryだけを根拠に公開APIの202、実Providerのexactly-once、remote D1のクラッシュ復旧を合格扱いにしてはならない。

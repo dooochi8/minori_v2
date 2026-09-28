@@ -10,6 +10,14 @@
 
 `apps/api/src/domain/ai/` に、外部SDKへ依存しないAI実行のドメイン契約を実装した。加えて `apps/api/src/transport/ai-runs/router.ts` に、永続済みRunの状態・確定結果取得とイベント再送だけを担う独立HTTP／SSE routerを実装した。Provider通信、DB、Queue／Outbox、認証実装、Usage台帳との接続は含まない。
 
+## 第6波：ローカルD1の永続受付スライス
+
+`apps/api/src/domain/ai/persistence.ts` に、公開HTTP routeから独立したD1 repositoryを追加した。`acceptRun` は既存のUsage予約repositoryが提供する追加statement境界を使い、Run・初回Attempt・accepted event・idempotency record・dispatch outboxを利用枠予約と同じ `D1.batch()` へ入れる。途中のoutbox失敗やQuota拒否ではAI行と予約をすべてrollbackする。
+
+同じ園・本人・operation・Idempotency Keyの同じpayload fingerprintは、repositoryを作り直した後も同じRun／Attempt／outbox／予約を返す。本人が同じkeyを異なるpayloadで再利用した場合は拒否する。Idempotencyの正本は園×本人×operation×keyであり、別本人の同じkeyは別Runとして分離する。fingerprintの生成とSession・現在所属の検査は、このrepositoryでは行わず、認証済みAPI transportの責務とする。未認証・別園・所属失効をこのrepository単体で合格扱いにしない。
+
+Outbox claimは条件付きguardとlease tokenで一度に一所有者だけへ渡す。Provider未呼出を確認できる固定allowlistの理由だけ、`lease_expires_at > now` の有効なleaseに限って明示的にpendingへ戻せる。期限境界・期限後のleaseは `markExpiredDispatchUnknown` で `unknown`／`reconciliation_pending` として閉じ、自動claimを止める。Provider側がexactly-onceを保証しない場合の外部二重実行・二重課金は、このrepositoryでは保証しない。
+
 domainの公開入口は `apps/api/src/domain/ai/index.ts`。transportは後続のAPI統合から明示的にmountするfactoryであり、既存API routeや `apps/api/src/index.ts` からはまだ公開していない。production用のfake repositoryも含めない。
 
 ## RunとAttempt
@@ -116,4 +124,4 @@ streamは1回のpullにつき1イベントだけ進め、読み手のbackpressur
 - 欠落・非object・Arrayの結果shapeを固定エラーへ閉じ、例外詳細を出さないこと
 - repositoryのbounded読取引数とsequence連続性
 
-この単体検証は対象domainと独立transport契約の証拠であり、実ProviderのCapability・保持条件・料金、公開APIへのmount、実Session・現在所属・永続repositoryとの接続、SSE復旧率95%の実環境計測、202後のdispatch耐久性、DBの同時操作安全性、Usage精算、Dify通信0件を合格とするものではない。これらは後続統合とPhase 0試験に残す。
+この単体検証と第6波のD1検証は対象domain・永続受付・安全な再claimの証拠であり、実ProviderのCapability・保持条件・料金、公開APIへのmount、実Session・現在所属・永続repositoryとの接続、SSE復旧率95%の実環境計測、remote D1／Queueでの202後耐久性、Provider受付後のexactly-once、Usage精算、Dify通信0件を合格とするものではない。これらは後続統合とPhase 0試験に残す。

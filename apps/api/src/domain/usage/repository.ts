@@ -41,6 +41,16 @@ export interface ReserveUsageResult {
   readonly duplicate: boolean;
 }
 
+export interface AtomicReservationStatementContext {
+  readonly reservation: UsageReservation;
+  readonly receipt: ProcessedSourceEvent;
+  readonly recordedAt: string;
+}
+
+export type AtomicReservationStatementFactory = (
+  context: AtomicReservationStatementContext,
+) => readonly D1PreparedStatement[];
+
 export interface QuotaBalanceKey {
   readonly organizationId: string;
   readonly userId: string | null;
@@ -98,6 +108,13 @@ export class D1UsageRepository {
   }
 
   async reserve(input: ReserveUsageInput): Promise<ReserveUsageResult> {
+    return this.reserveWithAtomicStatements(input, () => []);
+  }
+
+  async reserveWithAtomicStatements(
+    input: ReserveUsageInput,
+    statementFactory: AtomicReservationStatementFactory,
+  ): Promise<ReserveUsageResult> {
     assertLimit("userCreditLimit", input.userCreditLimit);
     assertLimit("providerCostJpyMicrosLimit", input.providerCostJpyMicrosLimit);
     const reservation = createUsageReservation(input.reservation);
@@ -127,7 +144,19 @@ export class D1UsageRepository {
     const guardId = crypto.randomUUID();
     const recordedAt = reservation.reservedAt;
 
+    let additionalStatements: readonly D1PreparedStatement[];
     try {
+      additionalStatements = statementFactory({
+        reservation,
+        receipt,
+        recordedAt,
+      });
+      if (!Array.isArray(additionalStatements)) {
+        throw new UsageRepositoryError(
+          "INVALID_INPUT",
+          "atomic reservation statement factory must return an array",
+        );
+      }
       await this.#database.batch([
         this.#database
           .prepare(
@@ -200,6 +229,7 @@ export class D1UsageRepository {
             recordedAt,
             providerBalanceId,
           ),
+        ...additionalStatements,
         this.#database
           .prepare("DELETE FROM usage_transaction_guards WHERE id = ?1")
           .bind(guardId),
