@@ -1,8 +1,8 @@
-import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { constants as fsConstants } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const moduleDirectory = path.dirname(fileURLToPath(import.meta.url));
@@ -19,7 +19,7 @@ export const developmentContract = Object.freeze({
   databaseName: "minori-v2-dev",
   bucketBinding: "FILES",
   bucketName: "minori-v2-dev-files",
-  plannedSecrets: ["AUTH_SECRET"],
+  requiredSecrets: ["AUTH_SECRET"],
   workerFirstRoutes: [
     "/api/*",
     "/.well-known/apple-app-site-association",
@@ -72,6 +72,16 @@ export function validateDevelopmentConfig(
   assert(environment.workers_dev === true, "developmentではworkers.devを有効にします");
   assert(environment.preview_urls === false, "developmentのPreview URLは無効にします");
   assert(environment.vars?.APP_ENV === "development", "APP_ENVがdevelopmentではありません");
+  for (const scope of [config, environment]) {
+    assert(
+      JSON.stringify(scope.secrets?.required) ===
+        JSON.stringify(developmentContract.requiredSecrets),
+      "必須Secretの宣言がdevelopment契約と一致しません",
+    );
+    for (const name of developmentContract.requiredSecrets) {
+      assert(scope.vars?.[name] === undefined, "必須Secretをvarsへ保存しないでください");
+    }
+  }
 
   const database = bindingByName(
     environment.d1_databases ?? [],
@@ -115,20 +125,79 @@ export async function loadDevelopmentConfig(filePath = configPath) {
   return JSON.parse(await readFile(filePath, "utf8"));
 }
 
-export async function assertDeployReady(filePath = configPath) {
+function runWranglerRead(args, accountId) {
+  return new Promise((resolve, reject) => {
+    const child = execFile("pnpm", ["--filter", "@minori/api", "exec", "wrangler", ...args], {
+      cwd: repositoryRoot,
+      encoding: "utf8",
+      timeout: 30_000,
+      maxBuffer: 1024 * 1024,
+      env: { ...process.env, CI: "true", WRANGLER_SEND_METRICS: "false", CLOUDFLARE_ACCOUNT_ID: accountId },
+    }, (error, stdout) => {
+      // Wrangler output can include account details: never forward it on failure.
+      if (error) reject(new Error("Cloudflareの読取検査に失敗しました。ログインと対象権限を確認してください"));
+      else resolve(stdout);
+    });
+    child.stdin.end();
+  });
+}
+
+async function readJson(runReadCommand, args, accountId) {
+  try {
+    return JSON.parse(await runReadCommand(args, accountId));
+  } catch {
+    throw new Error("Cloudflareの読取結果を確認できません。ログイン・権限・Wranglerの応答形式を確認してください");
+  }
+}
+
+export async function assertDeployReady(
+  filePath = configPath,
+  { runReadCommand = runWranglerRead } = {},
+) {
   const config = await loadDevelopmentConfig(filePath);
-  validateDevelopmentConfig(config, { requireResolvedIds: true });
+  const { database } = validateDevelopmentConfig(config, { requireResolvedIds: true });
 
   const assetDirectory = path.resolve(
     path.dirname(filePath),
     config.assets.directory,
   );
   await access(path.join(assetDirectory, "index.html"), fsConstants.R_OK);
+
+  // Match Wrangler's top-level SQL layout. Unknown layouts fail closed.
+  assert(database.migrations_pattern === undefined, "独自migration patternには未対応です");
+  const migrationTable = database.migrations_table ?? "d1_migrations";
+  assert(/^[a-zA-Z_][a-zA-Z0-9_]*$/u.test(migrationTable), "migration table名が不正です");
+  const migrationDirectory = path.resolve(path.dirname(filePath), database.migrations_dir ?? "migrations");
+  const migrations = (await readdir(migrationDirectory, { withFileTypes: true }))
+    .filter((entry) => entry.isFile() && entry.name.endsWith(".sql"))
+    .map((entry) => entry.name).sort();
+  assert(migrations.length > 0, "ローカルmigrationがありません");
+
+  const targetArgs = ["--config", path.resolve(filePath), "--env", developmentContract.environment];
+  const secrets = await readJson(runReadCommand, ["secret", "list", "--format", "json", ...targetArgs], config.account_id);
+  assert(Array.isArray(secrets) && secrets.every((secret) => typeof secret?.name === "string"), "Secret一覧の応答形式が不正です");
+  for (const name of developmentContract.requiredSecrets) {
+    assert(secrets.some((secret) => secret.name === name && secret.type === "secret_text"), `必須Secretが未登録です: ${name}`);
+  }
+
+  // `d1 migrations list` initializes a table; use a read-only SELECT instead.
+  const result = await readJson(runReadCommand, [
+    "d1", "execute", database.database_name, "--remote", "--json", "--command",
+    `SELECT name FROM "${migrationTable}" ORDER BY id`, ...targetArgs,
+  ], config.account_id);
+  assert(Array.isArray(result) && result.length === 1 && result[0]?.success === true &&
+    Array.isArray(result[0].results) && result[0].results.every((row) => typeof row?.name === "string"),
+  "D1 migration履歴の応答形式が不正です");
+  const applied = new Set(result[0].results.map((row) => row.name));
+  assert(migrations.every((name) => applied.has(name)), "remote D1に未適用migrationがあります");
+  assert([...applied].every((name) => migrations.includes(name)), "remote D1にこのcheckoutにないmigrationがあります");
   return config;
 }
 
 async function runWrangler(mode, filePath = configPath) {
-  if (mode !== "bundle-check") await assertDeployReady(filePath);
+  const config = mode === "bundle-check"
+    ? await loadDevelopmentConfig(filePath)
+    : await assertDeployReady(filePath);
   const args = [
     "--filter",
     "@minori/api",
@@ -145,6 +214,7 @@ async function runWrangler(mode, filePath = configPath) {
   const child = spawn("pnpm", args, {
     cwd: repositoryRoot,
     stdio: "inherit",
+    env: { ...process.env, CLOUDFLARE_ACCOUNT_ID: config.account_id, WRANGLER_SEND_METRICS: "false" },
   });
   const exitCode = await new Promise((resolve, reject) => {
     child.once("error", reject);
@@ -194,7 +264,7 @@ async function main() {
   }
   if (command === "preflight") {
     await assertDeployReady();
-    console.log("development deploy前提を確認しました（外部接続なし）。");
+    console.log("development deploy前提を確認しました（Secret名とremote D1履歴を読み取り確認）。");
     return;
   }
   if (command === "bundle-check") {

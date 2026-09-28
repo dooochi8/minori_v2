@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import test from "node:test";
 
 import {
@@ -112,4 +114,122 @@ test("preview URLs remain disabled until an isolation policy is approved", async
     () => validateDevelopmentConfig(config),
     /developmentのPreview URLは無効/u,
   );
+});
+
+test("required Secret declarations cannot drift from the deployment contract", async () => {
+  const config = await loadDevelopmentConfig();
+  for (const scope of [config, config.env.development]) {
+    const original = scope.secrets.required;
+    for (const invalid of [undefined, [], ["OTHER_SECRET"], ["AUTH_SECRET", "AUTH_SECRET"]]) {
+      scope.secrets.required = invalid;
+      assert.throws(() => validateDevelopmentConfig(config), /必須Secret/u);
+    }
+    scope.secrets.required = original;
+    scope.vars = { ...scope.vars, AUTH_SECRET: "must-not-be-in-config" };
+    assert.throws(() => validateDevelopmentConfig(config), /varsへ保存/u);
+    delete scope.vars.AUTH_SECRET;
+  }
+});
+
+async function deploymentFixture(t) {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "minori-preflight-test-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const config = await loadDevelopmentConfig();
+  config.account_id = "0123456789abcdef0123456789abcdef";
+  const database = config.env.development.d1_databases[0];
+  database.database_id = "123e4567-e89b-42d3-a456-426614174000";
+  database.migrations_dir = "./migrations";
+  config.assets.directory = "./assets";
+  await mkdir(path.join(directory, "assets"));
+  await mkdir(path.join(directory, "migrations"));
+  await writeFile(path.join(directory, "assets/index.html"), "fixture");
+  await writeFile(path.join(directory, "migrations/0000_fixture.sql"), "SELECT 1;");
+  const filePath = path.join(directory, "wrangler.jsonc");
+  await writeFile(filePath, JSON.stringify(config));
+  return { filePath, directory, config };
+}
+
+test("preflight refuses missing registered Secret even with resolved IDs and Assets", async (t) => {
+  const { filePath } = await deploymentFixture(t);
+  await assert.rejects(
+    assertDeployReady(filePath, {
+      runReadCommand: async () => "[]",
+    }),
+    /必須Secretが未登録/u,
+  );
+});
+
+const registeredSecrets = [{ name: "AUTH_SECRET", type: "secret_text" }];
+const appliedMigrations = [{ success: true, results: [{ name: "0000_fixture.sql" }] }];
+
+test("preflight reads only names and migration history in the exact development target", async (t) => {
+  const { filePath, config } = await deploymentFixture(t);
+  const commands = [];
+  const ready = await assertDeployReady(filePath, {
+    runReadCommand: async (args, accountId) => {
+      commands.push(args);
+      assert.equal(accountId, config.account_id);
+      return JSON.stringify(args[0] === "secret" ? registeredSecrets : appliedMigrations);
+    },
+  });
+  assert.deepEqual(ready, config);
+  assert.deepEqual(commands, [
+    ["secret", "list", "--format", "json", "--config", filePath, "--env", "development"],
+    ["d1", "execute", "minori-v2-dev", "--remote", "--json", "--command", 'SELECT name FROM "d1_migrations" ORDER BY id', "--config", filePath, "--env", "development"],
+  ]);
+});
+
+test("preflight rejects missing, failed, malformed and ahead-of-checkout migration history", async (t) => {
+  const { filePath } = await deploymentFixture(t);
+  for (const history of [
+    [{ success: true, results: [] }],
+    [{ success: false, results: [{ name: "0000_fixture.sql" }] }],
+    [], {}, null, [{ success: true, results: [{}] }],
+    [{ success: true, results: [{ name: "0000_fixture.sql" }, { name: "9999_unknown.sql" }] }],
+  ]) {
+    await assert.rejects(assertDeployReady(filePath, {
+      runReadCommand: async (args) => JSON.stringify(args[0] === "secret" ? registeredSecrets : history),
+    }), /migration/u);
+  }
+});
+
+test("preflight rejects invalid Secret metadata and cannot leak raw CLI errors", async (t) => {
+  const { filePath } = await deploymentFixture(t);
+  for (const output of ["not-json", "{}", "null", '[{"name":"AUTH_SECRET","type":"plain_text"}]']) {
+    await assert.rejects(assertDeployReady(filePath, { runReadCommand: async () => output }));
+  }
+  for (const failedCommand of ["secret", "d1"]) {
+    await assert.rejects(assertDeployReady(filePath, {
+      runReadCommand: async (args) => {
+        if (args[0] === failedCommand) throw new Error("fixture-sensitive-cli-output");
+        return JSON.stringify(registeredSecrets);
+      },
+    }), (error) => error.message.includes("読取結果") && !error.message.includes("fixture-sensitive"));
+  }
+});
+
+test("local config, Assets and migration layout errors prevent all remote reads", async (t) => {
+  const { filePath, directory, config } = await deploymentFixture(t);
+  const failOnRead = async () => assert.fail("remote read must not run");
+  config.env.development.d1_databases[0].migrations_table = 'invalid"; DROP TABLE user;';
+  await writeFile(filePath, JSON.stringify(config));
+  await assert.rejects(assertDeployReady(filePath, { runReadCommand: failOnRead }), /table名/u);
+  delete config.env.development.d1_databases[0].migrations_table;
+  config.env.development.d1_databases[0].migrations_pattern = "**/*.sql";
+  await writeFile(filePath, JSON.stringify(config));
+  await assert.rejects(assertDeployReady(filePath, { runReadCommand: failOnRead }), /pattern/u);
+  delete config.env.development.d1_databases[0].migrations_pattern;
+  await writeFile(filePath, JSON.stringify(config));
+  await rm(path.join(directory, "migrations/0000_fixture.sql"));
+  await assert.rejects(assertDeployReady(filePath, { runReadCommand: failOnRead }), /ローカルmigration/u);
+  await rm(path.join(directory, "assets/index.html"));
+  await assert.rejects(assertDeployReady(filePath, { runReadCommand: failOnRead }), /ENOENT/u);
+});
+
+test("deployment docs describe every required Secret as required, not planned", async () => {
+  const doc = await readFile(new URL("../docs/cloudflare-development.md", import.meta.url), "utf8");
+  for (const name of developmentContract.requiredSecrets) {
+    assert.ok(doc.includes(`| 必須Worker Secret | \`${name}\` |`));
+  }
+  assert.doesNotMatch(doc, /現時点ではWorker Secretを必須化しない/u);
 });
