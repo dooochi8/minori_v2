@@ -16,6 +16,23 @@ HIRANO-386では、Better Auth `1.7.5`のメール＋パスワード登録をClo
 
 試験だけは外部通信をしないfake delivery adapterを注入し、合成メールアドレスへ生成される確認URLをメモリまたはテスト専用local D1へ捕捉する。テスト用Workerは`wrangler.test.jsonc`の`do-not-deploy` bundleに分離する。token、URL、password、Session cookieはログへ出さない。
 
+### 送信回数制限
+
+未認証で呼べる登録・確認メール再送の入口には、実provider接続前提として次の二つの制限を適用する。
+
+- 同じ正規化済みメールアドレス: 15分あたり5回
+- 同じ送信元: 15分あたり20回
+
+送信元はCloudflareが付与する`CF-Connecting-IP`だけを使う。`X-Forwarded-For`などのクライアント入力は採用せず、ローカルや値がない場合は同じ`unknown`キーへ束ねてfail-closedにする。メールアドレスと送信元の値は保存せず、`AUTH_SECRET`を鍵にしたHMAC-SHA-256の64文字hexだけをD1へ保存する。保存対象はdimension、キーhash、window開始時刻、回数だけであり、制限判定のための本文・IP・メールアドレスのログ出力も行わない。
+
+二つのカウンタ更新と判定は、D1の`batch()`で一つの原子的な処理として実行する。どちらか一方でも制限に達した場合は、Better Authや送信adapterを呼ばず、対象の存在・確認状態・制限超過を区別できない汎用の受付応答を返す。D1が利用できない、スキーマが未適用、結果の形式が壊れている場合も送信を行わず、認証サービス利用不可として終了する。
+
+同じbatchの先頭で、`window_start_ms < 現在のwindow開始時刻 - 2 * 15分` の行を、`window_start_ms` indexの昇順から1要求あたり最大128行だけ削除する。現在の窓と直前2窓は境界を含めて保持し、古い窓の遅着要求が新しい窓を巻き戻したり、保持対象のcounterを削除したりしない。1要求で増える新規行はsourceとemailの最大2行なので、通信が続けば期限切れのbacklogをboundedに排出できる。通信がない間は自動削除は動かず、次の認証受付時にだけ実行する。cleanupの失敗もfail-closedとして送信adapterを呼ばない。
+
+運用監視では平文のメールアドレス・IP・hashを取得せず、例えば`SELECT COUNT(*) AS count, MIN(window_start_ms) AS oldest_window_ms FROM auth_rate_limit_counters`のような集計だけで行数と最古窓を確認する。これは削除の遅延や想定外の増加を検知するための確認であり、個別キーの復元や出力を行わない。
+
+正本にはD1カウンタを採用した。Workers Rate Limiting bindingは、[公式仕様](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)上、simple periodが10秒または60秒に限られ、Cloudflare location単位で、カウンタはeventually consistentかつ正確な会計用途には使えない。今回の15分窓、メール＋送信元の二軸、D1と同じ障害時fail-closedを満たすには適さないため、追加bindingやnamespace設定は導入しない。D1の`batch()`は[公式D1仕様](https://developers.cloudflare.com/d1/worker-api/d1-database/#batch)に従い、文の途中で失敗した場合にシーケンス全体をrollbackする。
+
 確認リンクはBetter Auth 1.7.5が生成するJWTをそのまま公開capabilityには使わない。同版のJWTは同じメール・同じ秒の再生成で同一になり得て、標準GETは確認済みの再実行も成功として扱うためである。配送ごとにWeb Cryptoで独立した256-bit challengeを生成し、D1にはSHA-256 hash、対象user ID・現在email・用途、世代、期限だけを保存する。期限は採用版の標準1時間を明示的に踏襲する。
 
 再送は新世代をpendingへ置き、配送成功後に同じpending世代・未確認userだけをactiveへ昇格する。配送失敗はpendingだけを破棄して旧activeを維持し、同時再送で古い配送完了が新世代を上書きしない。確認リンクのGET／HEADはWeb確認画面を表示するだけで消費せず、同一Originの明示POSTだけがactive challengeを消費する。

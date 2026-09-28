@@ -3,6 +3,7 @@ import {
   check,
   index,
   integer,
+  primaryKey,
   sqliteTable,
   text,
   uniqueIndex,
@@ -93,6 +94,36 @@ export const emailVerificationChallenges = sqliteTable(
       "email_verification_challenges_pending_group",
       sql`(${table.pendingGeneration} IS NULL AND ${table.pendingTokenHash} IS NULL AND ${table.pendingExpiresAtMs} IS NULL AND ${table.pendingCreatedAtMs} IS NULL) OR (${table.pendingGeneration} IS NOT NULL AND length(trim(${table.pendingGeneration})) > 0 AND ${table.pendingTokenHash} IS NOT NULL AND length(${table.pendingTokenHash}) = 64 AND typeof(${table.pendingExpiresAtMs}) = 'integer' AND ${table.pendingExpiresAtMs} >= 0 AND typeof(${table.pendingCreatedAtMs}) = 'integer' AND ${table.pendingCreatedAtMs} >= 0)`,
     ),
+  ],
+);
+
+export const authRateLimitCounters = sqliteTable(
+  "auth_rate_limit_counters",
+  {
+    dimension: text("dimension").notNull(),
+    keyHash: text("key_hash").notNull(),
+    windowStartMs: integer("window_start_ms").notNull(),
+    requestCount: integer("request_count").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.dimension, table.keyHash] }),
+    check(
+      "auth_rate_limit_counters_dimension",
+      sql`${table.dimension} IN ('email', 'source')`,
+    ),
+    check(
+      "auth_rate_limit_counters_key_hash",
+      sql`length(${table.keyHash}) = 64`,
+    ),
+    check(
+      "auth_rate_limit_counters_window_start_ms",
+      sql`typeof(${table.windowStartMs}) = 'integer' AND ${table.windowStartMs} >= 0`,
+    ),
+    check(
+      "auth_rate_limit_counters_request_count",
+      sql`typeof(${table.requestCount}) = 'integer' AND ${table.requestCount} >= 0`,
+    ),
+    index("auth_rate_limit_counters_window_start_idx").on(table.windowStartMs),
   ],
 );
 

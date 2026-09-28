@@ -8,6 +8,13 @@ import {
   createApp,
   createAuthRuntime,
 } from "../dist/index.js";
+import {
+  AUTH_RATE_LIMIT_CLEANUP_MAX_ROWS,
+  AUTH_EMAIL_RATE_LIMIT,
+  AUTH_SOURCE_RATE_LIMIT,
+  consumeAuthEmailRateLimit,
+  trustedAuthRequestSource,
+} from "../dist/auth-rate-limit.js";
 
 const origin = "http://minori.test";
 const secret = "test-only-auth-secret-with-at-least-32-characters";
@@ -17,6 +24,7 @@ const authMigrationNames = [
   "0003_better-auth-organization.sql",
   "0004_email-verification-challenges.sql",
   "0005_quick_wallflower.sql",
+  "0008_auth-email-rate-limits.sql",
 ];
 
 async function applyAuthMigrations(database) {
@@ -783,6 +791,421 @@ test("concurrent resends keep only the newest pending generation active", async 
     fixture.bindings,
   );
   assert.equal(accepted.status, 200);
+});
+
+test("email and trusted source rate limits reject without revealing state or sending", async (t) => {
+  const fixture = await createFixture();
+  t.after(() => fixture.miniflare.dispose());
+  const email = "RateLimit387@example.test";
+  const headers = { "cf-connecting-ip": "203.0.113.7" };
+
+  const registration = await fixture.app.request(
+    postJson(
+      "/api/auth/sign-up/email",
+      { name: "Rate Limit Teacher", email, password },
+      headers,
+    ),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(registration.status, 202);
+
+  for (let attempt = 1; attempt < AUTH_EMAIL_RATE_LIMIT.limit; attempt += 1) {
+    const resend = await fixture.app.request(
+      postJson(
+        "/api/auth/send-verification-email",
+        { email: ` ${email.toUpperCase()} ` },
+        headers,
+      ),
+      undefined,
+      fixture.bindings,
+    );
+    assert.equal(resend.status, 200);
+    assert.deepEqual(await resend.json(), { status: "accepted" });
+  }
+  assert.equal(fixture.deliveries.length, AUTH_EMAIL_RATE_LIMIT.limit);
+
+  const emailLimited = await fixture.app.request(
+    postJson(
+      "/api/auth/send-verification-email",
+      { email },
+      headers,
+    ),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(emailLimited.status, 200);
+  assert.deepEqual(await emailLimited.json(), { status: "accepted" });
+  assert.equal(fixture.deliveries.length, AUTH_EMAIL_RATE_LIMIT.limit);
+
+  const sourceHeaders = { "cf-connecting-ip": "203.0.113.8" };
+  for (let index = 0; index < AUTH_SOURCE_RATE_LIMIT.limit; index += 1) {
+    const sourceLimitedRegistration = await fixture.app.request(
+      postJson(
+        "/api/auth/sign-up/email",
+        {
+          name: `Source ${index}`,
+          email: `source-${index}@example.test`,
+          password,
+        },
+        sourceHeaders,
+      ),
+      undefined,
+      fixture.bindings,
+    );
+    assert.equal(sourceLimitedRegistration.status, 202);
+  }
+  const sourceLimited = await fixture.app.request(
+    postJson(
+      "/api/auth/sign-up/email",
+      { name: "Source Blocked", email: "source-blocked@example.test", password },
+      { ...sourceHeaders, "x-forwarded-for": "198.51.100.42" },
+    ),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(sourceLimited.status, 202);
+  assert.equal(
+    (
+      await fixture.database
+        .prepare("SELECT COUNT(*) AS count FROM user WHERE email = ?")
+        .bind("source-blocked@example.test")
+        .first()
+    ).count,
+    0,
+  );
+
+  const rows = await fixture.database
+    .prepare("SELECT dimension, key_hash FROM auth_rate_limit_counters")
+    .all();
+  assert.ok(rows.results.length >= 2);
+  for (const row of rows.results) {
+    assert.match(row.key_hash, /^[a-f0-9]{64}$/u);
+    assert.equal(row.key_hash.includes("ratelimit387"), false);
+    assert.equal(row.key_hash.includes("203.0.113"), false);
+  }
+  assert.equal(
+    trustedAuthRequestSource(
+      new Request(origin, {
+        headers: { "x-forwarded-for": "198.51.100.42" },
+      }),
+    ),
+    "unknown",
+  );
+});
+
+test("valid unknown and verified email requests share the generic acceptance response", async (t) => {
+  const fixture = await createFixture();
+  t.after(() => fixture.miniflare.dispose());
+  const headers = { "cf-connecting-ip": "203.0.113.11" };
+  const unknown = await fixture.app.request(
+    postJson(
+      "/api/auth/send-verification-email",
+      { email: "unknown-state@example.test" },
+      headers,
+    ),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(unknown.status, 200);
+  assert.deepEqual(await unknown.json(), { status: "accepted" });
+  assert.equal(fixture.deliveries.length, 0);
+
+  const email = "verified-state@example.test";
+  const registration = await fixture.app.request(
+    postJson(
+      "/api/auth/sign-up/email",
+      { name: "Verified State", email, password },
+      headers,
+    ),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(registration.status, 202);
+  const verified = await fixture.app.request(
+    verifyRequest(fixture.deliveries[0]),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(verified.status, 200);
+
+  const resend = await fixture.app.request(
+    postJson("/api/auth/send-verification-email", { email }, headers),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(resend.status, 200);
+  assert.deepEqual(await resend.json(), { status: "accepted" });
+
+  const duplicate = await fixture.app.request(
+    postJson(
+      "/api/auth/sign-up/email",
+      { name: "Verified State Again", email: email.toUpperCase(), password },
+      headers,
+    ),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(duplicate.status, 202);
+  assert.deepEqual(await duplicate.json(), {
+    status: "verification_required",
+    emailDelivery: "test-only",
+    resendAvailable: true,
+    message: "登録を受け付けました。テスト用の確認手段で確認してください。",
+  });
+  assert.equal(fixture.deliveries.length, 1);
+});
+
+test("rate limit windows recover and concurrent requests have one atomic quota", async (t) => {
+  const fixture = await createFixture();
+  t.after(() => fixture.miniflare.dispose());
+  const firstWindow = 1_000;
+  const attempts = await Promise.all(
+    Array.from({ length: AUTH_EMAIL_RATE_LIMIT.limit + 3 }, (_, index) =>
+      consumeAuthEmailRateLimit({
+        database: fixture.database,
+        email: "concurrent-rate-limit@example.test",
+        source: `203.0.113.${index + 10}`,
+        secret,
+        nowMs: firstWindow,
+      }),
+    ),
+  );
+  assert.equal(
+    attempts.filter(({ allowed }) => allowed).length,
+    AUTH_EMAIL_RATE_LIMIT.limit,
+  );
+  assert.equal(
+    attempts.filter(({ allowed }) => !allowed).length,
+    3,
+  );
+
+  const recovered = await consumeAuthEmailRateLimit({
+    database: fixture.database,
+    email: "concurrent-rate-limit@example.test",
+    source: "203.0.113.10",
+    secret,
+    nowMs: AUTH_EMAIL_RATE_LIMIT.windowMs + 1_000,
+  });
+  assert.equal(recovered.allowed, true);
+
+  const newerWindow = AUTH_EMAIL_RATE_LIMIT.windowMs + 1_000;
+  const oldWindow = await consumeAuthEmailRateLimit({
+    database: fixture.database,
+    email: "concurrent-rate-limit@example.test",
+    source: "203.0.113.10",
+    secret,
+    nowMs: firstWindow,
+  });
+  assert.equal(oldWindow.allowed, false);
+  const newestWindow = await consumeAuthEmailRateLimit({
+    database: fixture.database,
+    email: "concurrent-rate-limit@example.test",
+    source: "203.0.113.10",
+    secret,
+    nowMs: newerWindow,
+  });
+  assert.equal(newestWindow.allowed, true);
+});
+
+test("source exhaustion does not create counters for attacker-chosen emails", async (t) => {
+  const fixture = await createFixture();
+  t.after(() => fixture.miniflare.dispose());
+  const source = "203.0.113.12";
+  for (let index = 0; index < AUTH_SOURCE_RATE_LIMIT.limit; index += 1) {
+    const result = await consumeAuthEmailRateLimit({
+      database: fixture.database,
+      email: `source-exhaustion-${index}@example.test`,
+      source,
+      secret,
+      nowMs: 1_000,
+    });
+    assert.equal(result.allowed, true);
+  }
+  const before = await fixture.database
+    .prepare("SELECT COUNT(*) AS count FROM auth_rate_limit_counters")
+    .first();
+  const blocked = await consumeAuthEmailRateLimit({
+    database: fixture.database,
+    email: "random-attacker-email@example.test",
+    source,
+    secret,
+    nowMs: 1_000,
+  });
+  assert.equal(blocked.allowed, false);
+  const after = await fixture.database
+    .prepare("SELECT COUNT(*) AS count FROM auth_rate_limit_counters")
+    .first();
+  assert.equal(after.count, before.count);
+});
+
+test("rate limit cleanup is bounded and retains the current and prior two windows", async (t) => {
+  const fixture = await createFixture();
+  t.after(() => fixture.miniflare.dispose());
+  const windowMs = AUTH_EMAIL_RATE_LIMIT.windowMs;
+  const currentWindowStart = windowMs * 5;
+  const cutoff = currentWindowStart - windowMs * 2;
+  const insert = fixture.database.prepare(
+    "INSERT INTO auth_rate_limit_counters (dimension, key_hash, window_start_ms, request_count) VALUES ('email', ?, ?, 1)",
+  );
+  const expiredRows = [];
+  for (const [windowStart, base] of [
+    [currentWindowStart - windowMs * 3, 0],
+    [currentWindowStart - windowMs * 4, 1_000],
+    [currentWindowStart - windowMs * 5, 2_000],
+  ]) {
+    for (let index = 0; index < 44; index += 1) {
+      expiredRows.push(
+        insert.bind(
+          `${(base + index).toString(16).padStart(64, "0")}`,
+          windowStart,
+        ),
+      );
+    }
+  }
+  for (let offset = 0; offset < expiredRows.length; offset += 50) {
+    await fixture.database.batch(expiredRows.slice(offset, offset + 50));
+  }
+  await fixture.database.batch(
+    [
+      currentWindowStart - windowMs * 2,
+      currentWindowStart - windowMs,
+      currentWindowStart,
+    ].map((windowStart, index) =>
+      insert.bind(`${(10_000 + index).toString(16).padStart(64, "0")}`, windowStart),
+    ),
+  );
+
+  const before = await fixture.database
+    .prepare("SELECT COUNT(*) AS count FROM auth_rate_limit_counters WHERE window_start_ms < ?")
+    .bind(cutoff)
+    .first();
+  assert.equal(before.count, 132);
+  const cleanupPlan = await fixture.database
+    .prepare(
+      `EXPLAIN QUERY PLAN
+         SELECT rowid
+           FROM auth_rate_limit_counters INDEXED BY auth_rate_limit_counters_window_start_idx
+          WHERE window_start_ms < ?
+          ORDER BY window_start_ms ASC
+          LIMIT ?`,
+    )
+    .bind(cutoff, AUTH_RATE_LIMIT_CLEANUP_MAX_ROWS)
+    .all();
+  const cleanupPlanDetails = cleanupPlan.results.map(({ detail }) => detail);
+  assert.ok(
+    cleanupPlanDetails.some((detail) =>
+      /USING (?:COVERING )?INDEX auth_rate_limit_counters_window_start_idx/u.test(detail),
+    ),
+    cleanupPlanDetails.join(" | "),
+  );
+  assert.equal(
+    cleanupPlanDetails.some((detail) => /USE TEMP B-TREE FOR ORDER BY/u.test(detail)),
+    false,
+  );
+
+  const first = await consumeAuthEmailRateLimit({
+    database: fixture.database,
+    email: "cleanup-cardinality@example.test",
+    source: "203.0.113.14",
+    secret,
+    nowMs: currentWindowStart + 1_000,
+  });
+  assert.equal(first.allowed, true);
+
+  const afterFirst = await fixture.database
+    .prepare("SELECT COUNT(*) AS count FROM auth_rate_limit_counters WHERE window_start_ms < ?")
+    .bind(cutoff)
+    .first();
+  assert.equal(afterFirst.count, 4);
+  for (const [windowStart, expectedCount] of [
+    [currentWindowStart - windowMs * 2, 1],
+    [currentWindowStart - windowMs, 1],
+    [currentWindowStart, 3],
+  ]) {
+    const retained = await fixture.database
+      .prepare("SELECT COUNT(*) AS count FROM auth_rate_limit_counters WHERE window_start_ms = ?")
+      .bind(windowStart)
+      .first();
+    assert.equal(retained.count, expectedCount);
+  }
+
+  const second = await consumeAuthEmailRateLimit({
+    database: fixture.database,
+    email: "cleanup-cardinality@example.test",
+    source: "203.0.113.14",
+    secret,
+    nowMs: currentWindowStart + 1_000,
+  });
+  assert.equal(second.allowed, true);
+  const afterSecond = await fixture.database
+    .prepare("SELECT COUNT(*) AS count FROM auth_rate_limit_counters WHERE window_start_ms < ?")
+    .bind(cutoff)
+    .first();
+  assert.equal(afterSecond.count, 0);
+});
+
+test("malformed rate-limit results fail closed", async () => {
+  const statement = { bind() { return statement; } };
+  const malformedDatabase = {
+    prepare() {
+      return statement;
+    },
+    async batch() {
+      return [
+        { success: true, results: [] },
+        { success: true, results: [] },
+        { success: true, results: [] },
+        {
+          success: true,
+          results: [{ window_start_ms: 0, request_count: Number.MAX_SAFE_INTEGER + 1 }],
+        },
+        { success: true, results: [] },
+      ];
+    },
+  };
+  await assert.rejects(
+    consumeAuthEmailRateLimit({
+      database: malformedDatabase,
+      email: "malformed-result@example.test",
+      source: "203.0.113.13",
+      secret,
+      nowMs: 1_000,
+    }),
+    /AUTH_RATE_LIMIT_RESULT_INVALID/u,
+  );
+});
+
+test("cleanup failure fails closed before invoking the delivery adapter", async (t) => {
+  const fixture = await createFixture();
+  t.after(() => fixture.miniflare.dispose());
+  const unavailableDatabase = {
+    prepare() {
+      return { bind() { return this; } };
+    },
+    async batch() {
+      return [{ success: false, results: [] }];
+    },
+  };
+  const response = await fixture.app.request(
+    postJson(
+      "/api/auth/sign-up/email",
+      {
+        name: "Unavailable Limiter",
+        email: "unavailable-rate-limit@example.test",
+        password,
+      },
+      { "cf-connecting-ip": "203.0.113.9" },
+    ),
+    undefined,
+    { ...fixture.bindings, DB: unavailableDatabase },
+  );
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), {
+    code: "AUTH_RUNTIME_UNAVAILABLE",
+    message: "認証サービスを現在利用できません。",
+  });
+  assert.equal(fixture.deliveries.length, 0);
 });
 
 test("registration body limit stops streaming input before buffering the full body", async (t) => {
