@@ -310,6 +310,31 @@ test("古いworkerのsigner失敗はtakeover後のpendingとcommitted receiptを
   assert.equal(finalReceipt.file_id, secondBody.file_id);
 });
 
+test("lease期限後の旧cleanupはtakeover前でも同じfile IDの対応を保持する", async (t) => {
+  const fixture = await createFixture(t);
+  const now = { value: NOW };
+  const port = createD1FileInitializeIdempotency(fixture.database, { now: () => now.value });
+  const first = await port.begin(input());
+  assert.equal(first.kind, "new");
+  await initializePending(fixture, first);
+  now.value += CLAIM_LEASE_MS;
+  await first.rollbackAndRemovePending();
+  await first.rollback();
+  assert.deepEqual((await pendingRows(fixture.database)).map((row) => row.id), [first.fileId]);
+  assert.equal((await receipt(fixture.database)).file_id, first.fileId);
+  const next = await port.begin({ ...input(), nowEpochMs: now.value });
+  assert.equal(next.kind, "new");
+  assert.equal(next.fileId, first.fileId);
+
+  const emptyFixture = await createFixture(t);
+  const emptyClock = { value: NOW };
+  const emptyPort = createD1FileInitializeIdempotency(emptyFixture.database, { now: () => emptyClock.value });
+  const empty = await emptyPort.begin(input());
+  emptyClock.value += CLAIM_LEASE_MS;
+  await empty.rollback();
+  assert.equal((await receipt(emptyFixture.database)).file_id, empty.fileId);
+});
+
 test("upload期限後のcrash復旧は同一file IDの期限切れ状態を保持して新規IDを作らない", async (t) => {
   const fixture = await createFixture(t);
   const now = { value: NOW };

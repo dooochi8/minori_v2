@@ -346,6 +346,7 @@ export function createD1FileInitializeIdempotency(
         }
       },
       async rollbackAndRemovePending(): Promise<void> {
+        const cleanupNow = readNow();
         let results: D1Result<unknown>[];
         try {
           // D1 batches run on one SQLite connection. The second DELETE uses
@@ -363,6 +364,7 @@ export function createD1FileInitializeIdempotency(
                        AND operation = ?4 AND idempotency_key = ?5
                        AND file_id = ?1 AND status = 'claimed'
                        AND claim_token = ?6 AND revision = ?7
+                       AND claim_expires_at_ms > ?8
                    )`,
               )
               .bind(
@@ -373,6 +375,7 @@ export function createD1FileInitializeIdempotency(
                 input.key,
                 claimToken,
                 revision,
+                cleanupNow,
               ),
             database
               .prepare(
@@ -381,6 +384,7 @@ export function createD1FileInitializeIdempotency(
                    AND operation = ?3 AND idempotency_key = ?4
                    AND file_id = ?5 AND status = 'claimed'
                    AND claim_token = ?6 AND revision = ?7
+                   AND claim_expires_at_ms > ?8
                    AND changes() = 1
                    AND NOT EXISTS (
                      SELECT 1
@@ -396,6 +400,7 @@ export function createD1FileInitializeIdempotency(
                 fileId,
                 claimToken,
                 revision,
+                cleanupNow,
               ),
           ]);
         } catch {
@@ -413,6 +418,7 @@ export function createD1FileInitializeIdempotency(
         }
       },
       async rollback(): Promise<void> {
+        const rollbackNow = readNow();
         try {
           await database
             .prepare(
@@ -420,6 +426,7 @@ export function createD1FileInitializeIdempotency(
                  WHERE organization_id = ?1 AND user_id = ?2 AND operation = ?3
                    AND idempotency_key = ?4 AND file_id = ?5
                    AND status = 'claimed' AND claim_token = ?6 AND revision = ?7
+                   AND claim_expires_at_ms > ?8
                    AND NOT EXISTS (
                      SELECT 1
                      FROM private_files
@@ -434,6 +441,7 @@ export function createD1FileInitializeIdempotency(
               fileId,
               claimToken,
               revision,
+              rollbackNow,
             )
             .run();
         } catch {
