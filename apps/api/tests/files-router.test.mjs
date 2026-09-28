@@ -1,0 +1,419 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import { deflateSync } from "node:zlib";
+
+import { Miniflare } from "miniflare";
+
+import {
+  createFileStorageService,
+} from "../dist/domain/files/index.js";
+import { createFilesRouter } from "../dist/transport/files/router.js";
+
+const ORIGIN = "https://minori.test";
+const UPLOAD_ORIGIN = "https://uploads.example.test";
+const NOW = 1_800_000_000_000;
+const MIGRATIONS = [
+  "0000_audit-logs-base.sql",
+  "0001_audit-log-targets.sql",
+  "0002_audit-log-constraints.sql",
+  "0003_better-auth-organization.sql",
+  "0004_email-verification-challenges.sql",
+  "0005_quick_wallflower.sql",
+  "0006_rich_nehzno.sql",
+  "0007_rich_sharon_carter.sql",
+];
+
+async function applyMigrations(database) {
+  for (const name of MIGRATIONS) {
+    const migration = await readFile(
+      new URL(`../../../packages/db/drizzle/${name}`, import.meta.url),
+      "utf8",
+    );
+    for (const statement of migration.split("--> statement-breakpoint")) {
+      if (statement.trim()) await database.prepare(statement).run();
+    }
+  }
+}
+
+async function createFixture(t) {
+  const name = `files-router-${crypto.randomUUID()}`;
+  const miniflare = new Miniflare({
+    workers: [{
+      config: {
+        name,
+        type: "worker",
+        compatibilityDate: "2026-09-22",
+        compatibilityFlags: ["nodejs_compat"],
+        manifest: {
+          mainModule: "index.js",
+          modulesRoot: process.cwd(),
+          modules: {
+            "index.js": {
+              type: "esm",
+              contents: "export default { fetch() { return new Response('ok') } }",
+            },
+          },
+        },
+        env: {
+          DB: { type: "d1", name },
+          FILES: { type: "r2", name },
+        },
+      },
+    }],
+  });
+  t.after(() => miniflare.dispose());
+  const database = await miniflare.getD1Database("DB");
+  const bucket = await miniflare.getR2Bucket("FILES");
+  await applyMigrations(database);
+  await database.batch([
+    database.prepare(
+      "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('owner-a', 'Owner A', 'owner-a@example.test', 1, ?, ?)",
+    ).bind(NOW, NOW),
+    database.prepare(
+      "INSERT INTO organization (id, name, slug, created_at) VALUES ('garden-a', 'Garden A', 'garden-a', ?)",
+    ).bind(NOW),
+    database.prepare(
+      "INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES ('membership-owner-a', 'garden-a', 'owner-a', 'owner', ?)",
+    ).bind(NOW),
+    database.prepare(
+      "INSERT INTO session (id, expires_at, token, created_at, updated_at, user_id) VALUES ('session-owner-a', ?, 'session-token-a', ?, ?, 'owner-a')",
+    ).bind(NOW + 60_000, NOW, NOW),
+    database.prepare(
+      "INSERT INTO organization_states (organization_id, status, version, created_at_ms, updated_at_ms) VALUES ('garden-a', 'active', 1, ?, ?)",
+    ).bind(NOW, NOW),
+    database.prepare(
+      "INSERT INTO membership_states (member_id, organization_id, user_id, status, version, created_at_ms, updated_at_ms) VALUES ('membership-owner-a', 'garden-a', 'owner-a', 'active', 1, ?, ?)",
+    ).bind(NOW, NOW),
+  ]);
+  const bindings = { DB: database, FILES: bucket };
+  const service = createFileStorageService({ database, bucket });
+  return { bucket, database, bindings, service };
+}
+
+function jsonRequest(path, body, { idempotencyKey = "router-test-key-0001", origin = ORIGIN } = {}) {
+  const headers = new Headers({
+    origin,
+    "content-type": "application/json",
+    "Idempotency-Key": idempotencyKey,
+  });
+  return new Request(`${ORIGIN}${path}`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(body),
+  });
+}
+
+function emptyPostRequest(path, { idempotencyKey = "router-test-key-0001", origin = ORIGIN } = {}) {
+  return new Request(`${ORIGIN}${path}`, {
+    method: "POST",
+    headers: new Headers({ origin, "Idempotency-Key": idempotencyKey }),
+  });
+}
+
+function getRequest(path) {
+  return new Request(`${ORIGIN}${path}`, { method: "GET" });
+}
+
+function session() {
+  return { sessionId: "session-owner-a", userId: "owner-a" };
+}
+
+function baseOptions(fixture, overrides = {}) {
+  return {
+    getVerifiedSession: async () => session(),
+    isTrustedOrigin: (request) => request.headers.get("origin") === ORIGIN,
+    readJson: (request) => request.json(),
+    now: () => NOW,
+    createStorageService: () => fixture.service,
+    ...overrides,
+  };
+}
+
+function initializeBody(overrides = {}) {
+  return {
+    feature_id: "feature-garden",
+    filename: "drawing.png",
+    mime_type: "image/png",
+    size_bytes: 1_048_576,
+    ...overrides,
+  };
+}
+
+function createIdempotencyPort() {
+  let record = null;
+  let rollbackCount = 0;
+  return {
+    get rollbackCount() {
+      return rollbackCount;
+    },
+    async begin(input) {
+      if (record !== null) {
+        if (
+          record.organizationId !== input.organizationId ||
+          record.userId !== input.userId ||
+          record.key !== input.key
+        ) {
+          return { kind: "conflict" };
+        }
+        if (record.payloadFingerprint !== input.payloadFingerprint) {
+          return { kind: "conflict" };
+        }
+        return { kind: "replay", response: record.response };
+      }
+      let rolledBack = false;
+      return {
+        kind: "new",
+        async commit(response) {
+          if (rolledBack) throw new Error("claim rolled back");
+          record = { ...input, response };
+        },
+        async rollback() {
+          rolledBack = true;
+          rollbackCount += 1;
+        },
+      };
+    },
+  };
+}
+
+function crc32(bytes) {
+  let crc = 0xffffffff;
+  for (const byte of bytes) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit += 1) {
+      crc = (crc & 1) === 1 ? 0xedb88320 ^ (crc >>> 1) : crc >>> 1;
+    }
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function pngChunk(type, data) {
+  const typeBytes = Buffer.from(type, "ascii");
+  const output = Buffer.alloc(12 + data.length);
+  output.writeUInt32BE(data.length, 0);
+  typeBytes.copy(output, 4);
+  data.copy(output, 8);
+  output.writeUInt32BE(crc32(Buffer.concat([typeBytes, data])), 8 + data.length);
+  return output;
+}
+
+function validPng() {
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(1, 0);
+  header.writeUInt32BE(1, 4);
+  header[8] = 8;
+  header[9] = 6;
+  const pixels = Buffer.from([0, 12, 34, 56, 255]);
+  return new Uint8Array(
+    Buffer.concat([
+      Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+      pngChunk("IHDR", header),
+      pngChunk("IDAT", deflateSync(pixels)),
+      pngChunk("IEND", Buffer.alloc(0)),
+    ]),
+  );
+}
+
+async function countPending(database) {
+  const row = await database
+    .prepare("SELECT COUNT(*) AS count FROM private_files WHERE status = 'pending'")
+    .first();
+  return Number(row.count);
+}
+
+function signer() {
+  return {
+    async issue(request) {
+      return {
+        ...request,
+        method: "PUT",
+        url: `${UPLOAD_ORIGIN}/put/${crypto.randomUUID()}`,
+      };
+    },
+  };
+}
+
+function routerFor(fixture, overrides = {}) {
+  return createFilesRouter(baseOptions(fixture, overrides));
+}
+
+async function call(router, fixture, request) {
+  return router.request(request, undefined, fixture.bindings);
+}
+
+test("署名器・Feature認可・永続冪等性が未接続なら初期化せず503にする", async (t) => {
+  const fixture = await createFixture(t);
+  const router = routerFor(fixture);
+  const response = await call(
+    router,
+    fixture,
+    jsonRequest("/organizations/garden-a/uploads", initializeBody()),
+  );
+
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).code, "FILE_UPLOAD_UNAVAILABLE");
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.equal(await countPending(fixture.database), 0);
+});
+
+test("初期化は固定入力・署名URL・冪等replayを検証し、pendingを1件だけ作る", async (t) => {
+  const fixture = await createFixture(t);
+  const idempotency = createIdempotencyPort();
+  const router = routerFor(fixture, {
+    uploadOrigin: UPLOAD_ORIGIN,
+    presignedUploadIssuer: signer(),
+    authorizeFeature: async () => true,
+    initializeIdempotency: idempotency,
+  });
+  const first = await call(
+    router,
+    fixture,
+    jsonRequest("/organizations/garden-a/uploads", initializeBody()),
+  );
+  assert.equal(first.status, 201);
+  const firstBody = await first.json();
+  assert.match(firstBody.file_id, /^[0-9a-f-]{36}$/u);
+  assert.equal(new URL(firstBody.upload_url).origin, UPLOAD_ORIGIN);
+  assert.equal(await countPending(fixture.database), 1);
+
+  const replay = await call(
+    router,
+    fixture,
+    jsonRequest("/organizations/garden-a/uploads", initializeBody()),
+  );
+  assert.equal(replay.status, 201);
+  assert.deepEqual(await replay.json(), firstBody);
+  assert.equal(await countPending(fixture.database), 1);
+
+  const extra = await call(
+    router,
+    fixture,
+    jsonRequest("/organizations/garden-a/uploads", {
+      ...initializeBody(),
+      filename: "other.png",
+    }),
+  );
+  assert.equal(extra.status, 409);
+  assert.equal((await extra.json()).code, "IDEMPOTENCY_CONFLICT");
+});
+
+test("署名発行失敗は成功に見せず、作成済みpendingと冪等claimを巻き戻す", async (t) => {
+  const fixture = await createFixture(t);
+  const idempotency = createIdempotencyPort();
+  const router = routerFor(fixture, {
+    uploadOrigin: UPLOAD_ORIGIN,
+    presignedUploadIssuer: {
+      async issue() {
+        throw new Error("signer is not configured");
+      },
+    },
+    authorizeFeature: async () => true,
+    initializeIdempotency: idempotency,
+  });
+  const response = await call(
+    router,
+    fixture,
+    jsonRequest("/organizations/garden-a/uploads", initializeBody()),
+  );
+
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).code, "FILE_STORAGE_UNAVAILABLE");
+  assert.equal(await countPending(fixture.database), 0);
+  assert.equal(idempotency.rollbackCount, 1);
+});
+
+test("complete/getはfile metadataから園を導出し、毎回認可してno-storeで返す", async (t) => {
+  const fixture = await createFixture(t);
+  const initialized = await fixture.service.initialize({
+    sessionId: "session-owner-a",
+    actorUserId: "owner-a",
+    organizationId: "garden-a",
+    extension: "png",
+    contentType: "image/png",
+    maxBytes: 1_048_576,
+    uploadExpiresAtMs: NOW + 30_000,
+    nowEpochMs: NOW,
+  });
+  const bytes = validPng();
+  await fixture.bucket.put(initialized.objectKey, bytes, {
+    httpMetadata: { contentType: "image/png" },
+  });
+  const router = routerFor(fixture);
+
+  const complete = await call(
+    router,
+    fixture,
+    emptyPostRequest(`/files/${initialized.fileId}/complete`),
+  );
+  assert.equal(complete.status, 200);
+  assert.deepEqual(await complete.json(), {
+    file_id: initialized.fileId,
+    status: "ready",
+  });
+  assert.equal(complete.headers.get("cache-control"), "no-store");
+
+  const content = await call(
+    router,
+    fixture,
+    getRequest(`/files/${initialized.fileId}/content`),
+  );
+  assert.equal(content.status, 200);
+  assert.equal(content.headers.get("cache-control"), "no-store");
+  assert.equal(content.headers.get("pragma"), "no-cache");
+  assert.equal(content.headers.get("content-type"), "image/png");
+  assert.deepEqual(new Uint8Array(await content.arrayBuffer()), bytes);
+});
+
+test("Origin・Session・body・Idempotency-Keyの境界をfail-closedにする", async (t) => {
+  const fixture = await createFixture(t);
+  const idempotency = createIdempotencyPort();
+  const options = {
+    uploadOrigin: UPLOAD_ORIGIN,
+    presignedUploadIssuer: signer(),
+    authorizeFeature: async () => true,
+    initializeIdempotency: idempotency,
+  };
+  const router = routerFor(fixture, options);
+
+  const untrusted = await call(
+    router,
+    fixture,
+    jsonRequest("/organizations/garden-a/uploads", initializeBody(), {
+      origin: "https://attacker.example",
+    }),
+  );
+  assert.equal(untrusted.status, 403);
+  assert.equal(await countPending(fixture.database), 0);
+
+  const unauthenticated = await call(
+    createFilesRouter(baseOptions(fixture, {
+      ...options,
+      getVerifiedSession: async () => null,
+    })),
+    fixture,
+    jsonRequest("/organizations/garden-a/uploads", initializeBody()),
+  );
+  assert.equal(unauthenticated.status, 401);
+
+  const extraField = await call(
+    router,
+    fixture,
+    jsonRequest("/organizations/garden-a/uploads", {
+      ...initializeBody(),
+      unexpected: true,
+    }, { idempotencyKey: "router-test-key-0002" }),
+  );
+  assert.equal(extraField.status, 400);
+  assert.equal(await countPending(fixture.database), 0);
+
+  const shortKey = await call(
+    router,
+    fixture,
+    jsonRequest("/organizations/garden-a/uploads", initializeBody(), {
+      idempotencyKey: "short",
+    }),
+  );
+  assert.equal(shortKey.status, 400);
+  assert.equal(await countPending(fixture.database), 0);
+});

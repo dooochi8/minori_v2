@@ -102,11 +102,14 @@ export const unconnectedPresignedUploadIssuer: PresignedUploadIssuer = Object.fr
   },
 });
 
-interface ActorRequest {
+interface SessionActorRequest {
   readonly sessionId: string;
   readonly actorUserId: string;
-  readonly organizationId: string;
   readonly nowEpochMs: number;
+}
+
+interface ActorRequest extends SessionActorRequest {
+  readonly organizationId: string;
 }
 
 export interface InitializeFileRequest extends ActorRequest {
@@ -116,8 +119,10 @@ export interface InitializeFileRequest extends ActorRequest {
   readonly uploadExpiresAtMs: number;
 }
 
-export interface FileOperationRequest extends ActorRequest {
+export interface FileOperationRequest extends SessionActorRequest {
   readonly fileId: string;
+  /** Complete/get derive the organization from the persisted file metadata. */
+  readonly organizationId?: string;
 }
 
 export interface InitializedFile {
@@ -183,15 +188,21 @@ function validEpoch(value: unknown): value is number {
   return Number.isSafeInteger(value) && (value as number) >= 0;
 }
 
-function assertActorRequest(request: ActorRequest): void {
+function assertSessionActorRequest(request: SessionActorRequest): void {
   if (
     typeof request !== "object" ||
     request === null ||
     !validIdentifier(request.sessionId) ||
     !validIdentifier(request.actorUserId) ||
-    !validIdentifier(request.organizationId) ||
     !validEpoch(request.nowEpochMs)
   ) {
+    throw new FileStorageError("invalid_input");
+  }
+}
+
+function assertActorRequest(request: ActorRequest): void {
+  assertSessionActorRequest(request);
+  if (!validIdentifier(request.organizationId)) {
     throw new FileStorageError("invalid_input");
   }
 }
@@ -367,7 +378,13 @@ async function loadAuthorizedFile(
   database: D1Database,
   request: FileOperationRequest,
 ): Promise<FileRow> {
-  await authorize(database, request);
+  assertSessionActorRequest(request);
+  if (
+    request.organizationId !== undefined &&
+    !validIdentifier(request.organizationId)
+  ) {
+    throw new FileStorageError("invalid_input");
+  }
   let row: FileRow;
   try {
     row = await loadFile(database, request.fileId);
@@ -377,7 +394,20 @@ async function loadAuthorizedFile(
     }
     throw error;
   }
-  await authorize(database, request, row);
+  if (
+    request.organizationId !== undefined &&
+    request.organizationId !== row.organization_id
+  ) {
+    throw new FileStorageError("access_denied");
+  }
+  const authorizedRequest: ActorRequest = {
+    sessionId: request.sessionId,
+    actorUserId: request.actorUserId,
+    organizationId: row.organization_id,
+    nowEpochMs: request.nowEpochMs,
+  };
+  await authorize(database, authorizedRequest);
+  await authorize(database, authorizedRequest, row);
   return row;
 }
 
