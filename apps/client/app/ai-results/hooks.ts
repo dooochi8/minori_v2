@@ -240,9 +240,6 @@ export function useAiRunDetail(options: DetailOptions) {
         );
         if (attemptRef.current !== attempt || observationController.signal.aborted) return false;
         if (synced.kind !== "ready") {
-          if (synced.kind === "unauthorized" || synced.kind === "identity_mismatch") {
-            options.onUnauthorized?.();
-          }
           publish({ kind: "error", reason: detailError(synced) });
           return synced.kind === "identity_unavailable" ? "invalid" : synced.kind;
         }
@@ -258,7 +255,10 @@ export function useAiRunDetail(options: DetailOptions) {
       });
       if (attemptRef.current !== attempt || observationController.signal.aborted) return;
       if (observed.kind === "terminal") {
-        await reSync();
+        const synced = await reSync();
+        if (synced === "unauthorized" || synced === "identity_mismatch") {
+          options.onUnauthorized?.();
+        }
         return;
       }
       const failure = observationFailure(observed);

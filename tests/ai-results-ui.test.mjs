@@ -48,6 +48,17 @@ test("feature名は既存AI App定義を再利用し、精算未完了を失敗�
 test("主体不一致は本文を表示せず履歴・詳細・再同期の認証再確認へ戻す", () => {
   assert.match(model, /kind: "identity_mismatch"/u);
   assert.match(hooks, /result\.kind === "identity_mismatch"/u);
-  assert.match(hooks, /synced\.kind === "identity_mismatch"/u);
+  assert.match(hooks, /synced === "identity_mismatch"/u);
   assert.match(hooks, /failure === "identity_mismatch"/u);
+});
+
+test("409再同期の認証更新は一層だけで行う", () => {
+  const reSyncStart = hooks.indexOf("const reSync = async");
+  const reSyncEnd = hooks.indexOf("const observed = await", reSyncStart);
+  assert.ok(reSyncStart >= 0 && reSyncEnd > reSyncStart);
+  assert.doesNotMatch(hooks.slice(reSyncStart, reSyncEnd), /onUnauthorized/u);
+  assert.match(
+    hooks,
+    /const synced = await reSync\(\);[\s\S]*?synced === "unauthorized" \|\| synced === "identity_mismatch"[\s\S]*?onUnauthorized/u,
+  );
 });
