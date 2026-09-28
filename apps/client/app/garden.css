@@ -16,8 +16,8 @@
 
 .garden-panel__heading h2 {
   margin: 0;
-  color: var(--app-ink);
-  font-family: "Hiragino Mincho ProN", "Yu Mincho", serif;
+  color: var(--app-heading);
+  font-family: var(--font-primary);
   font-size: clamp(1.35rem, 3vw, 1.8rem);
 }
 
@@ -28,8 +28,8 @@
   place-items: center;
   flex: 0 0 auto;
   border-radius: 50%;
-  color: #1e543f;
-  background: #d9e8ce;
+  color: var(--app-on-accent);
+  background: var(--accent-peach);
   font-size: 0.7rem;
   font-weight: 800;
 }
@@ -52,7 +52,9 @@
 .garden-panel__status--error {
   display: grid;
   gap: 0.75rem;
-  border-color: color-mix(in srgb, #a9583b 32%, var(--app-line));
+  border-color: var(--status-error);
+  color: var(--app-error-ink);
+  background: var(--app-error-bg);
 }
 
 .garden-panel__status button {
@@ -87,10 +89,10 @@
   width: 100%;
   min-height: 2.9rem;
   padding: 0.65rem 0.75rem;
-  border: 1px solid var(--app-line);
+  border: 1px solid var(--app-control-line);
   border-radius: 0.75rem;
   color: var(--app-ink);
-  background: var(--app-bg);
+  background: var(--app-surface);
 }
 
 .garden-panel__selected {
