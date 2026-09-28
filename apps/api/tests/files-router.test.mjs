@@ -8,6 +8,7 @@ import { Miniflare } from "miniflare";
 import {
   createFileStorageService,
 } from "../dist/domain/files/index.js";
+import { createD1FileInitializeIdempotency } from "../dist/domain/files/idempotency.js";
 import { createFilesRouter } from "../dist/transport/files/router.js";
 
 const ORIGIN = "https://minori.test";
@@ -89,6 +90,31 @@ async function createFixture(t) {
   const bindings = { DB: database, FILES: bucket };
   const service = createFileStorageService({ database, bucket });
   return { bucket, database, bindings, service };
+}
+
+async function createFileIdempotencyTable(database) {
+  await database.prepare(`
+    CREATE TABLE file_initialize_idempotency_records (
+      organization_id TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      operation TEXT NOT NULL,
+      idempotency_key TEXT NOT NULL,
+      payload_fingerprint TEXT NOT NULL,
+      file_id TEXT NOT NULL UNIQUE,
+      status TEXT NOT NULL,
+      claim_token TEXT,
+      claim_expires_at_ms INTEGER,
+      response_upload_url TEXT,
+      response_expires_at TEXT,
+      revision INTEGER NOT NULL DEFAULT 1,
+      created_at_ms INTEGER NOT NULL,
+      updated_at_ms INTEGER NOT NULL,
+      PRIMARY KEY (organization_id, user_id, operation, idempotency_key)
+    )
+  `).run();
+  await database.prepare(
+    "CREATE INDEX file_initialize_idempotency_claim_expiry_idx ON file_initialize_idempotency_records(status, claim_expires_at_ms)",
+  ).run();
 }
 
 function jsonRequest(path, body, { idempotencyKey = "router-test-key-0001", origin = ORIGIN } = {}) {
@@ -278,6 +304,48 @@ test("署名器・Feature認可・永続冪等性が未接続なら初期化せ�
   assert.equal((await response.json()).code, "FILE_UPLOAD_UNAVAILABLE");
   assert.equal(response.headers.get("cache-control"), "no-store");
   assert.equal(await countPending(fixture.database), 0);
+});
+
+test("D1 durable portとfake signerのrouter再送は同じfile IDをreplayする", async (t) => {
+  const fixture = await createFixture(t);
+  await createFileIdempotencyTable(fixture.database);
+  const idempotency = createD1FileInitializeIdempotency(fixture.database, {
+    now: () => NOW,
+  });
+  const router = routerFor(fixture, {
+    uploadOrigin: UPLOAD_ORIGIN,
+    presignedUploadIssuer: signer(),
+    authorizeFeature: async () => true,
+    initializeIdempotency: idempotency,
+  });
+  const first = await call(
+    router,
+    fixture,
+    jsonRequest("/organizations/garden-a/uploads", initializeBody()),
+  );
+  assert.equal(first.status, 201);
+  const firstBody = await first.json();
+
+  const replay = await call(
+    router,
+    fixture,
+    jsonRequest("/organizations/garden-a/uploads", initializeBody()),
+  );
+  assert.equal(replay.status, 201);
+  assert.deepEqual(await replay.json(), firstBody);
+  assert.equal(await countPending(fixture.database), 1);
+
+  const conflict = await call(
+    router,
+    fixture,
+    jsonRequest(
+      "/organizations/garden-a/uploads",
+      initializeBody({ size_bytes: 2_048 }),
+    ),
+  );
+  assert.equal(conflict.status, 409);
+  assert.equal((await conflict.json()).code, "IDEMPOTENCY_CONFLICT");
+  assert.equal(await countPending(fixture.database), 1);
 });
 
 test("冪等portのnull・undefined・不完全claim/replay結果を固定503へ閉じる", async (t) => {

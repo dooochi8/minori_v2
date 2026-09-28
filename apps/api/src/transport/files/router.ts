@@ -48,6 +48,8 @@ export interface FileInitializeResponse {
 
 export interface FileInitializeIdempotencyClaim {
   readonly kind: "new";
+  /** Server-reserved file ID reused when a claim is recovered after a crash. */
+  readonly fileId?: string;
   /** Opaque per-attempt token; the port scopes all state transitions to it. */
   readonly claimToken: string;
   /**
@@ -113,6 +115,10 @@ export interface FilesRouterOptions {
   ) => FileStorageService;
   /** Durable test/production port; absent means initialization is unavailable. */
   readonly initializeIdempotency?: FileInitializeIdempotencyPort;
+  /** Request-binding factory for a durable D1 port owned by the parent app. */
+  readonly createInitializeIdempotency?: (
+    bindings: CloudflareBindings,
+  ) => FileInitializeIdempotencyPort;
 }
 
 interface InitializeInput {
@@ -340,6 +346,7 @@ function isUsableClaim(value: unknown): value is FileInitializeIdempotencyClaim 
   return (
     isRecord(value) &&
     value.kind === "new" &&
+    (value.fileId === undefined || isIdentifier(value.fileId)) &&
     typeof value.claimToken === "string" &&
     value.claimToken.length > 0 &&
     value.claimToken.length <= 512 &&
@@ -481,7 +488,17 @@ export function createFilesRouter(options: FilesRouterOptions): Hono<AppEnvironm
     if (options.presignedUploadIssuer === undefined || options.uploadOrigin === undefined) {
       return unavailable("FILE_UPLOAD_UNAVAILABLE");
     }
-    if (options.authorizeFeature === undefined || options.initializeIdempotency === undefined) {
+    if (options.authorizeFeature === undefined) {
+      return unavailable("FILE_INITIALIZE_UNAVAILABLE");
+    }
+    let initializeIdempotency: FileInitializeIdempotencyPort | undefined;
+    try {
+      initializeIdempotency =
+        options.initializeIdempotency ?? options.createInitializeIdempotency?.(bindings);
+    } catch {
+      return unavailable("FILE_IDEMPOTENCY_UNAVAILABLE");
+    }
+    if (initializeIdempotency === undefined) {
       return unavailable("FILE_INITIALIZE_UNAVAILABLE");
     }
 
@@ -514,7 +531,7 @@ export function createFilesRouter(options: FilesRouterOptions): Hono<AppEnvironm
 
     let rawClaim: unknown;
     try {
-      rawClaim = await options.initializeIdempotency.begin({
+      rawClaim = await initializeIdempotency.begin({
         organizationId,
         userId: sessionResult.session.userId,
         nowEpochMs: now,
@@ -578,6 +595,12 @@ export function createFilesRouter(options: FilesRouterOptions): Hono<AppEnvironm
     }
     if (claim.kind !== "new") return unavailable("FILE_IDEMPOTENCY_UNAVAILABLE");
 
+    const reservedFileId = claim.fileId;
+    if (reservedFileId !== undefined && !isIdentifier(reservedFileId)) {
+      await rollbackClaim(claim);
+      return unavailable("FILE_IDEMPOTENCY_UNAVAILABLE");
+    }
+
     const uploadExpiresAtMs = now + MAX_UPLOAD_WINDOW_MS;
     if (!Number.isSafeInteger(uploadExpiresAtMs)) {
       await rollbackClaim(claim);
@@ -594,6 +617,7 @@ export function createFilesRouter(options: FilesRouterOptions): Hono<AppEnvironm
         maxBytes: input.sizeBytes,
         uploadExpiresAtMs,
         nowEpochMs: now,
+        ...(reservedFileId === undefined ? {} : { fileId: reservedFileId }),
       });
     } catch (error) {
       await rollbackClaim(claim);

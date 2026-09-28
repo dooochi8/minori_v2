@@ -115,6 +115,8 @@ interface ActorRequest extends SessionActorRequest {
 }
 
 export interface InitializeFileRequest extends ActorRequest {
+  /** Trusted server reservation used to recover a durable idempotency claim. */
+  readonly fileId?: string;
   readonly extension: string;
   readonly contentType: string;
   readonly maxBytes: number;
@@ -691,6 +693,7 @@ export function createFileStorageService(dependencies: {
     async initialize(request: InitializeFileRequest): Promise<InitializedFile> {
       assertActorRequest(request);
       if (
+        (request.fileId !== undefined && !validIdentifier(request.fileId)) ||
         request.extension !== "png" ||
         request.contentType !== "image/png" ||
         !Number.isSafeInteger(request.maxBytes) ||
@@ -703,7 +706,47 @@ export function createFileStorageService(dependencies: {
         throw new FileStorageError("invalid_input");
       }
       await authorize(database, request);
-      const fileId = crypto.randomUUID();
+      const requestedFileId = request.fileId;
+      if (requestedFileId !== undefined) {
+        let existing: FileRow | null = null;
+        try {
+          existing = await loadFile(database, requestedFileId);
+        } catch (error) {
+          if (
+            !(error instanceof FileStorageError) ||
+            error.code !== "file_not_found"
+          ) {
+            throw error;
+          }
+        }
+        if (existing !== null) {
+          if (
+            existing.organization_id !== request.organizationId ||
+            existing.owner_user_id !== request.actorUserId ||
+            existing.status !== "pending" ||
+            existing.max_bytes !== request.maxBytes
+          ) {
+            throw new FileStorageError("storage_unavailable");
+          }
+          if (request.nowEpochMs >= existing.retention_expires_at_ms) {
+            throw new FileStorageError("retention_expired");
+          }
+          if (request.nowEpochMs >= existing.upload_expires_at_ms) {
+            throw new FileStorageError("upload_expired");
+          }
+          return Object.freeze({
+            fileId: existing.id,
+            objectKey: existing.object_key,
+            upload: Object.freeze({
+              objectKey: existing.object_key,
+              contentType: "image/png" as const,
+              maxBytes: existing.max_bytes,
+              expiresAtMs: existing.upload_expires_at_ms,
+            }),
+          });
+        }
+      }
+      const fileId = requestedFileId ?? crypto.randomUUID();
       const retentionExpiresAtMs = request.nowEpochMs + USER_UPLOAD_RETENTION_MS;
       if (!Number.isSafeInteger(retentionExpiresAtMs)) {
         throw new FileStorageError("invalid_input");

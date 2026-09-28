@@ -67,6 +67,10 @@ D1 CHECKと`loadFile`の両方で、`max_bytes`を1〜5 MiBの安全な整数に
 プロセス内Mapを本番の冪等性ストアとして使わない。テスト用in-memory portは正常経路の検証専用であり、プロセス再起動・途中crash・claim commit前後のdurabilityを保証しない。`begin`が返すopaque `claimToken`は園・本人・operation・keyへscopeされ、`commit`と必須`rollback`はそのtokenだけを対象にatomicかつ再実行可能でなければならない。`rollback`はclaimをabortして同じkeyをretry可能にし、port側はlease/expiryまたは同等のcrash recoveryを持つ。初期化ではpending作成、署名発行、期限のcanonical化、claim commitの順に進む。署名発行・期限生成などcommit前に未適用と確定できる失敗だけは、同じ園・本人・pending状態に限定して行とclaimを掃除し、成功を返さない。`commit`のrejectやworker断のように適用有無が不明な失敗では、pendingとclaimを削除・rollbackせず503にして、portの再照合・replay・lease/maintenance Gateへ委ねる。D1作成後のプロセス断ではpendingが残り得るが、残ったpendingを取得可能状態へ昇格させる経路はない。
 `begin`の戻り値は、record/kindとnew claimのtoken・commit・rollback、replayのresponse shapeを検証し、null・undefined・不完全値は固定503へ閉じる。
 
+標準のD1 adapterは`file_initialize_idempotency_records`を正本にし、園・本人・operation・keyを複合主キーとしてpayload fingerprintを拘束する。`begin`でサーバー生成の`file_id`を先に予約し、lease切れのclaimを同じfile IDのままrevision+claim tokenのCASで引き継ぐ。`FileStorageService.initialize`はこの予約IDの既存`pending`を再利用するため、worker crash後の再送でも新しいpending/file IDを増殖させない。active claim中はconflict、fingerprint違いは拒否し、committed行は保存済みresponseをreplayする。
+
+`commit`はclaim token・revision・lease期限を条件に`claimed→committed`を更新し、古いclaimやlease切れclaimの更新を拒否する。D1更新後の応答消失など結果不明の例外ではpending/claimを削除せず、`reconcile`でcommitted responseまたはactive/expired claimを再照合する。`rollback`は同じscope・file ID・token・revisionのclaimed行だけを削除し、別claimやcommitted行を壊さない。実D1 migrationのDDLとcreateAppへのrequest binding factory接続は親integrationのGateである。
+
 冪等replayでも保存済みresponseをそのまま返さず、`FileStorageService.assertPending`でfile IDとrequest園の一致、現Session・所属・所有者、pending状態、upload/retention期限を副作用なしに再検査する。初回issuer検証とreplay検証は同じconfigured HTTPS originのcanonical policyを使い、設定値自体もusername/passwordを許可しない。さらに署名URLはconfigured HTTPS originと一致し、credential/hashを持たず、DB pendingのupload期限をcanonical ISO値で完全一致しなければならない。ready/rejected/deletedへの状態遷移、期限切れ、所属失効、別園指定、別originのURLは再署名URLの201へ読み替えない。
 
 `complete`の`Idempotency-Key`は契約上必須だが、現adapterは新たな冪等テーブルを作らず、既存`FileStorageService`のrevision/CASとready状態による再実行安全性を使う。初期化のdurable冪等テーブルと、実R2署名・PUT proxy・delete/purge/autosave/UI接続は別Gateである。
