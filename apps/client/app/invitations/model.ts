@@ -121,8 +121,8 @@ export function parseManagementMembersResponse(
   const candidate = value as Record<string, unknown>;
   if (
     hasSensitiveTokenField(candidate) ||
-    candidate.userId !== expectedUserId ||
-    candidate.organizationId !== expectedOrganizationId ||
+    !isIdentifier(candidate.userId) ||
+    !isIdentifier(candidate.organizationId) ||
     !Array.isArray(candidate.members) ||
     candidate.members.length > MANAGEMENT_LIST_MAX_ITEMS
   ) return null;
@@ -155,7 +155,7 @@ export function parseManagementMembersResponse(
       status: row.status,
     });
   }
-  return { userId: expectedUserId, organizationId: expectedOrganizationId, members };
+  return { userId: candidate.userId, organizationId: candidate.organizationId, members };
 }
 
 export function parseManagementInvitationsResponse(
@@ -168,8 +168,8 @@ export function parseManagementInvitationsResponse(
   const candidate = value as Record<string, unknown>;
   if (
     hasSensitiveTokenField(candidate) ||
-    candidate.userId !== expectedUserId ||
-    candidate.organizationId !== expectedOrganizationId ||
+    !isIdentifier(candidate.userId) ||
+    !isIdentifier(candidate.organizationId) ||
     !Array.isArray(candidate.invitations) ||
     candidate.invitations.length > MANAGEMENT_LIST_MAX_ITEMS
   ) return null;
@@ -203,7 +203,7 @@ export function parseManagementInvitationsResponse(
         : { ...base, deliveryStatus: row.deliveryStatus },
     );
   }
-  return { userId: expectedUserId, organizationId: expectedOrganizationId, invitations };
+  return { userId: candidate.userId, organizationId: candidate.organizationId, invitations };
 }
 
 async function readBoundedJson(response: Response): Promise<unknown> {

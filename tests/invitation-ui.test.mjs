@@ -41,7 +41,12 @@ test("管理projectionはserver identity、bounded配列、Token秘密を再検�
     ...identity,
     invitations: [invitation],
   });
-  assert.equal(parseManagementMembersResponse({ ...identity, userId: "user-b", members: [member] }, identity.userId, identity.organizationId), null);
+  assert.deepEqual(parseManagementMembersResponse({ ...identity, userId: "user-b", members: [member] }, identity.userId, identity.organizationId), {
+    userId: "user-b",
+    organizationId: identity.organizationId,
+    members: [member],
+  });
+  assert.equal(parseManagementMembersResponse({ ...identity, userId: "", members: [member] }, identity.userId, identity.organizationId), null);
   assert.equal(parseManagementMembersResponse({ ...identity, members: [{ ...member, token: "raw-secret" }] }, identity.userId, identity.organizationId), null);
   assert.equal(parseManagementInvitationsResponse({ ...identity, invitations: [{ ...invitation, token_hash: "hash" }] }, identity.userId, identity.organizationId), null);
   assert.equal(parseManagementMembersResponse({ ...identity, members: Array.from({ length: MANAGEMENT_LIST_MAX_ITEMS + 1 }, (_, index) => ({ ...member, membershipId: `membership-${index}`, userId: `user-${index}` })) }, identity.userId, identity.organizationId), null);
@@ -63,6 +68,10 @@ test("管理readは401/503と応答byte上限をreadyへ混ぜない", async () 
     kind: "failed",
     message: "園の管理情報を取得できませんでした。時間をおいて再度お試しください。",
   });
+  const switchedIdentityResponse = async (input) => new Response(JSON.stringify(input.includes("/members")
+    ? { userId: "user-b", organizationId: identity.organizationId, members: [member] }
+    : { userId: "user-b", organizationId: identity.organizationId, invitations: [invitation] }), { status: 200 });
+  assert.deepEqual(await fetchManagement(switchedIdentityResponse, identity.userId, identity.organizationId), { kind: "identity_mismatch" });
 });
 
 test("招待mutationは既存HTTP契約と配送未設定状態を保持する", async () => {
@@ -99,6 +108,7 @@ test("管理UIは遅い旧mutationとToken漏えいを境界で隔離する", as
   assert.match(hooks, /pendingTokensRef/u);
   assert.match(hooks, /epoch === operationEpochRef\.current/u);
   assert.match(hooks, /guardRef\.current \+= 1/u);
+  assert.match(hooks, /result\.kind === "unauthorized" \|\| result\.kind === "identity_mismatch"/u);
   assert.doesNotMatch(invitationRoute, /localStorage|sessionStorage|returnTo/u);
   assert.match(invitationRoute, /history\.replaceState/u);
   assert.match(invitationRoute, /元の最新招待メールをもう一度開く/u);
