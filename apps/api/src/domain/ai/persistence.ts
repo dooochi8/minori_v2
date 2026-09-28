@@ -549,6 +549,7 @@ export class DurableAiRepository {
   }
 
   async markDispatchUnknown(input: DispatchUnknownInput): Promise<boolean> {
+    assertLeaseInput(input);
     return this.#markDispatchUnknown(input, false);
   }
 

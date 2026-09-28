@@ -539,6 +539,21 @@ test("release requires an active lease and expired leases become unknown at the 
   );
 });
 
+test("active dispatch unknown requires a lease token at runtime", async (t) => {
+  const { database, repository } = await createFixture(t);
+  const accepted = await repository.acceptRun(acceptance());
+  const claim = await repository.claimDispatch({ dispatchKey: accepted.dispatch.dispatchKey, now: "2026-09-28T00:09:30.000Z", leaseDurationMs: 30_000 });
+  const query = "SELECT (SELECT status FROM ai_dispatch_outbox) AS dispatch_status, (SELECT status FROM ai_runs) AS run_status, (SELECT status FROM quota_reservations) AS reservation_status, (SELECT COUNT(*) FROM usage_event_receipts) AS receipts";
+  const before = await database.prepare(query).first();
+  for (const claimToken of [undefined, null, "", 123]) {
+    await assert.rejects(repository.markDispatchUnknown({
+      dispatchKey: accepted.dispatch.dispatchKey, claimToken, now: "2026-09-28T00:09:31.000Z",
+      usageEvent: unknownReleaseEvent(accepted, claim.attempt, "2026-09-28T00:09:31.000Z", "missing-lease"),
+    }), (error) => error instanceof DurableAiRepositoryError && error.code === "INVALID_INPUT");
+    assert.deepEqual(await database.prepare(query).first(), before);
+  }
+});
+
 test("dispatch unknown rejects settle+unknown before any side effect", async (t) => {
   const { database, repository } = await createFixture(t);
   const accepted = await repository.acceptRun(acceptance());
