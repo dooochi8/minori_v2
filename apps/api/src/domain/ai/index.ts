@@ -41,3 +41,23 @@ export type {
   ReconciliationResolution,
   RunStatus,
 } from "./run.js";
+export {
+  createDurableAiRepository,
+  DurableAiRepository,
+  DurableAiRepositoryError,
+  DISPATCH_RETRYABLE_ERROR_CODES,
+} from "./persistence.js";
+export type {
+  CompleteDispatchInput,
+  DispatchClaim,
+  DispatchClaimInput,
+  DispatchLeaseInput,
+  DispatchRetryableErrorCode,
+  DispatchState,
+  DispatchStatus,
+  DurableAiRepositoryErrorCode,
+  DurableAttempt,
+  DurableRunAcceptance,
+  DurableRunAcceptanceInput,
+  ExpiredDispatchInput,
+} from "./persistence.js";
