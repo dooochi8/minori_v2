@@ -36,7 +36,7 @@ export interface InvitationRouterOptions {
   /** Parent-owned bounded JSON reader (the default app caps it at 4 KiB). */
   readonly readJson: (request: Request) => Promise<unknown>;
   /** Fake/local delivery in tests; production wiring must provide the adapter explicitly. */
-  readonly deliverInvitation: InvitationDeliverySender;
+  readonly deliverInvitation?: InvitationDeliverySender;
   /** Injectable server clock for deterministic tests. */
   readonly now?: () => number;
 }
@@ -268,6 +268,10 @@ export function createInvitationRouter(options: InvitationRouterOptions): Hono<A
     }
     const nowEpochMs = readNow(options);
     if (nowEpochMs === null) return jsonResponse(context, errorBody("INVITATION_UNAVAILABLE", "招待機能を現在利用できません。"), 503);
+    const deliverInvitation = options.deliverInvitation;
+    if (deliverInvitation === undefined) {
+      return jsonResponse(context, errorBody("INVITATION_UNAVAILABLE", "招待機能を現在利用できません。"), 503);
+    }
     try {
       return finish(
         context,
@@ -282,7 +286,7 @@ export function createInvitationRouter(options: InvitationRouterOptions): Hono<A
             role: rawBody.role,
             nowEpochMs,
           },
-          options.deliverInvitation,
+          deliverInvitation,
         ),
         201,
       );
@@ -306,13 +310,17 @@ export function createInvitationRouter(options: InvitationRouterOptions): Hono<A
     if (session instanceof Response) return session;
     const nowEpochMs = readNow(options);
     if (nowEpochMs === null) return jsonResponse(context, errorBody("INVITATION_UNAVAILABLE", "招待機能を現在利用できません。"), 503);
+    const deliverInvitation = options.deliverInvitation;
+    if (deliverInvitation === undefined) {
+      return jsonResponse(context, errorBody("INVITATION_UNAVAILABLE", "招待機能を現在利用できません。"), 503);
+    }
     try {
       return finish(
         context,
         await resendInvitation(
           context.env.DB,
           { sessionId: session.sessionId, actorUserId: session.userId, invitationId, operationId, nowEpochMs },
-          options.deliverInvitation,
+          deliverInvitation,
         ),
         202,
       );

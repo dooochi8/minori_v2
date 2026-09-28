@@ -53,11 +53,14 @@ async function createFixture(t, options = {}) {
   let nowEpochMs = NOW;
   let session = { sessionId: "session-owner-a", userId: "owner-a" };
   const deliveries = [];
+  const deliveryOption = options.withoutDelivery
+    ? {}
+    : { deliverInvitation: options.deliverInvitation ?? (async (delivery) => { deliveries.push(delivery); }) };
   const router = createInvitationRouter({
     getVerifiedSession: async () => options.session === undefined ? session : options.session,
     isTrustedOrigin: options.isTrustedOrigin ?? ((request) => request.headers.get("origin") === ORIGIN),
     readJson: options.readJson ?? (async (request) => JSON.parse(await request.text())),
-    deliverInvitation: options.deliverInvitation ?? (async (delivery) => { deliveries.push(delivery); }),
+    ...deliveryOption,
     now: () => nowEpochMs,
   });
   return {
@@ -82,6 +85,11 @@ function request(path, { method = "POST", body, operationId = "operation-invitat
 
 async function call(fixture, path, options = {}) {
   return fixture.router.request(request(path, options), undefined, { DB: fixture.database });
+}
+
+async function tokenHash(token) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 test("招待作成はmanager認可・7日期限・token非露出・配送receiptを確定する", async (t) => {
@@ -235,4 +243,49 @@ test("退園後の再受諾は新memberとrejoined履歴を作り、旧招待を
   assert.equal(response.status, 200);
   assert.equal((await fixture.database.prepare("SELECT role FROM member WHERE organization_id='garden-a' AND user_id='recipient-a'").first()).role, "admin");
   assert.equal((await fixture.database.prepare("SELECT event_type FROM membership_events WHERE operation_id='invitation:operation-rejoin-accept-05'").first()).event_type, "rejoined");
+});
+
+test("配送adapter未設定ではcreate/resendをDB操作前に503で停止し、accept/revokeは動作する", async (t) => {
+  const fixture = await createFixture(t, { withoutDelivery: true });
+  const create = await call(fixture, "/organizations/garden-a/invitations", {
+    body: { email: "other@example.test", role: "member" },
+    operationId: "operation-no-delivery-create-01",
+  });
+  assert.equal(create.status, 503);
+  assert.equal((await fixture.database.prepare("SELECT COUNT(*) AS count FROM tenant_invitations").first()).count, 0);
+  assert.equal((await fixture.database.prepare("SELECT COUNT(*) AS count FROM tenant_invitation_deliveries").first()).count, 0);
+
+  const resendToken = "manual-resend-token";
+  const acceptToken = "manual-accept-token";
+  const resendHash = await tokenHash(resendToken);
+  const acceptHash = await tokenHash(acceptToken);
+  await fixture.database.batch([
+    fixture.database.prepare(`INSERT INTO tenant_invitations
+      (id,organization_id,recipient_email,role,status,token_hash,token_version,expires_at_ms,created_at_ms,updated_at_ms,inviter_id)
+      VALUES ('manual-resend-invitation','garden-a','other@example.test','member','pending',?,1,?,?,?,'owner-a')`).bind(resendHash, fixture.now + 604_800_000, fixture.now, fixture.now),
+    fixture.database.prepare(`INSERT INTO tenant_invitations
+      (id,organization_id,recipient_email,role,status,token_hash,token_version,expires_at_ms,created_at_ms,updated_at_ms,inviter_id)
+      VALUES ('manual-accept-invitation','garden-a','recipient@example.test','member','pending',?,1,?,?,?,'owner-a')`).bind(acceptHash, fixture.now + 604_800_000, fixture.now, fixture.now),
+  ]);
+  const resend = await call(fixture, "/invitations/manual-resend-invitation/resend", {
+    operationId: "operation-no-delivery-resend-01",
+  });
+  assert.equal(resend.status, 503);
+  assert.equal((await fixture.database.prepare("SELECT COUNT(*) AS count FROM tenant_invitation_deliveries").first()).count, 0);
+  assert.equal((await fixture.database.prepare("SELECT token_hash FROM tenant_invitations WHERE id='manual-resend-invitation'").first()).token_hash, resendHash);
+
+  const revoke = await call(fixture, "/invitations/manual-resend-invitation", {
+    method: "DELETE",
+    operationId: "operation-no-delivery-revoke-01",
+  });
+  assert.equal(revoke.status, 200);
+  assert.equal((await revoke.json()).status, "revoked");
+
+  fixture.session = { sessionId: "session-recipient-a", userId: "recipient-a" };
+  const accept = await call(fixture, "/invitations/manual-accept-invitation/accept", {
+    body: { token: acceptToken },
+    operationId: "operation-no-delivery-accept-01",
+  });
+  assert.equal(accept.status, 200);
+  assert.equal((await accept.json()).status, "accepted");
 });
