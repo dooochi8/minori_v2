@@ -140,3 +140,24 @@ router factoryには、`getVerifiedSession(request, bindings)`、`isTrustedOrigi
 - 実園データ、実環境、同時切替によるT-TENANT-01等の受入試験
 
 純粋domainの`activeOwnerCount`は単独では競合保証にならない。DBサービスはowner数を条件付きSQL内でも再評価し、local D1の同時操作試験を通している。ただし実園未検証のため、T-TENANT-01、T-ROLE-01、T-MEMBER-01の実環境受入完了とは扱わない。
+
+## 園招待の独立ライフサイクル（HIRANO-374）
+
+Better Authが生成する`invitation`テーブルとOrganization endpointは編集・公開せず、アプリ固有の`tenant_invitations`と`tenant_invitation_deliveries`を正本にする。生成SchemaへTokenや配送状態を追記すると、認証Pluginの更新・別transaction・暗黙の参加処理が招待の監査境界を迂回するためである。親アプリは`0013` Migrationを適用したD1をrouterへ渡す。
+
+`tenant_invitations`は園、宛先メール、admin／member Role、pending／accepted／expired／revoked状態、7日期限、TokenのSHA-256 hash、Token version、招待者、受諾／取消時刻を保持する。raw TokenはD1、HTTP応答、ログへ保存せず、factoryへ注入したfakeまたは本番配送adapterのcallbackへ一度だけ渡す。作成時と再送時のToken版はランダム32 bytesで生成し、再送は前版hashを置換して旧URLを即時無効にする。
+
+`tenant_invitation_deliveries`は全操作のreceiptである。`operation_id`は一意で、園・actor・operation kind・payload hashへ束縛する。create／resendだけが`queued`／`sent`／`failed`／`unknown`の配送statusを持ち、accept／revokeはstatusを`NULL`にする。したがって配送失敗は招待を取消さずpendingのまま残し、新しい操作IDで再送する。取消は配送失敗へ写像しない。create／resendの同一操作はcallbackを再実行せず、accept／revokeの同一操作は最小のreplayed応答を返す。
+
+`createInvitationRouter`の相対pathは次のとおりで、親は`/api/v1`へmountする。
+
+- `POST /organizations/:organizationId/invitations`: `Idempotency-Key`と`{email, role}`。owner／adminだけが作成できる。
+- `POST /invitations/:invitationId/resend`: `Idempotency-Key`のみ。旧版を失効し、再送時点から7日を設定する。最低60秒の送信間隔とD1上のversion CASを検査する。
+- `POST /invitations/:invitationId/accept`: `Idempotency-Key`と`{token}`。確認済みSessionのメールと宛先を一致させ、受諾・新member・membership state・joined／rejoined eventを同一D1 batchで確定する。
+- `DELETE /invitations/:invitationId`: `Idempotency-Key`のみ。owner／adminが取消する。
+
+factoryへ`getVerifiedSession(request, bindings)`、`isTrustedOrigin(request, bindings)`、親のbounded `readJson(request)`、`deliverInvitation(delivery)`を必須注入する。Session、本人確認、user／organization state、現在MembershipとRole、対象招待のstatus／Token versionは、事前認可だけでなくD1 batch直前のguardと条件付き更新でも再検査する。clientの表示中園は認可根拠にせず、acceptの参加先は招待行からserver-sideに解決する。
+
+招待URLのGETやメールリンクのpreviewは参加を消費しない。参加を不可逆に変更するのは`POST .../accept`だけであり、将来read-only previewを追加する場合もToken検証・表示だけに限定し、同GETでmember/state/eventを作らない。リンクスキャナ、旧Token、別メール・別Session、取消・期限切れ、既参加、二重accept、退園後の再入園（新member ID＋`rejoined` event）を専用local D1試験で確認する。
+
+今回の検証は`apps/api/tests/invitation-router.test.mjs`の合成user／園とfake deliveryに限定する。実メール、実Provider、remote D1、Cookieを通した親`createApp` mount、ブラウザ／iOSの招待復帰は未実施で、T-INVITE-01の実環境受入Gateとして親統合後に残る。

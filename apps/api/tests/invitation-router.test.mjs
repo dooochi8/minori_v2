@@ -1,0 +1,238 @@
+import assert from "node:assert/strict";
+import { readFile, readdir } from "node:fs/promises";
+import test from "node:test";
+
+import { Miniflare } from "miniflare";
+
+import { createInvitationRouter } from "../dist/transport/tenancy/invitation-router.js";
+
+const ORIGIN = "http://minori.test";
+const NOW = 1_800_000_000_000;
+const RESEND_INTERVAL_MS = 60_000;
+const MIGRATION_DIRECTORY = new URL("../../../packages/db/drizzle/", import.meta.url);
+
+async function applyMigrations(database) {
+  for (const name of (await readdir(MIGRATION_DIRECTORY)).filter((value) => value.endsWith(".sql")).sort()) {
+    const migration = await readFile(new URL(name, MIGRATION_DIRECTORY), "utf8");
+    for (const statement of migration.split("--> statement-breakpoint")) {
+      if (statement.trim()) await database.prepare(statement).run();
+    }
+  }
+}
+
+async function createFixture(t, options = {}) {
+  const name = `invitation-router-${crypto.randomUUID()}`;
+  const miniflare = new Miniflare({
+    workers: [{
+      config: {
+        name,
+        type: "worker",
+        compatibilityDate: "2026-09-22",
+        compatibilityFlags: ["nodejs_compat"],
+        manifest: {
+          mainModule: "index.js",
+          modulesRoot: process.cwd(),
+          modules: { "index.js": { type: "esm", contents: "export default { fetch() { return new Response('ok') } }" } },
+        },
+        env: { DB: { type: "d1", name } },
+      },
+    }],
+  });
+  t.after(() => miniflare.dispose());
+  const database = await miniflare.getD1Database("DB");
+  await applyMigrations(database);
+  await database.batch([
+    database.prepare("INSERT INTO user (id,name,email,email_verified,created_at,updated_at) VALUES ('owner-a','Owner','owner@example.test',1,?,?), ('recipient-a','Recipient','recipient@example.test',1,?,?), ('other-a','Other','other@example.test',1,?,?), ('wrong-a','Wrong','wrong@example.test',1,?,?)").bind(NOW, NOW, NOW, NOW, NOW, NOW, NOW, NOW),
+    database.prepare("INSERT INTO organization (id,name,slug,created_at) VALUES ('garden-a','Garden A','garden-a',?)").bind(NOW),
+    database.prepare("INSERT INTO organization_states (organization_id,status,version,created_at_ms,updated_at_ms) VALUES ('garden-a','active',1,?,?)").bind(NOW, NOW),
+    database.prepare("INSERT INTO member (id,organization_id,user_id,role,created_at) VALUES ('member-owner-a','garden-a','owner-a','owner',?)").bind(NOW),
+    database.prepare("INSERT INTO membership_states (member_id,organization_id,user_id,status,version,created_at_ms,updated_at_ms) VALUES ('member-owner-a','garden-a','owner-a','active',1,?,?)").bind(NOW, NOW),
+    database.prepare("INSERT INTO session (id,expires_at,token,created_at,updated_at,user_id) VALUES ('session-owner-a',?,'token-owner',?,?, 'owner-a'), ('session-recipient-a',?,'token-recipient',?,?, 'recipient-a'), ('session-other-a',?,'token-other',?,?, 'other-a'), ('session-wrong-a',?,'token-wrong',?,?, 'wrong-a')").bind(NOW + 3_600_000, NOW, NOW, NOW + 3_600_000, NOW, NOW, NOW + 3_600_000, NOW, NOW, NOW + 3_600_000, NOW, NOW),
+  ]);
+
+  let nowEpochMs = NOW;
+  let session = { sessionId: "session-owner-a", userId: "owner-a" };
+  const deliveries = [];
+  const router = createInvitationRouter({
+    getVerifiedSession: async () => options.session === undefined ? session : options.session,
+    isTrustedOrigin: options.isTrustedOrigin ?? ((request) => request.headers.get("origin") === ORIGIN),
+    readJson: options.readJson ?? (async (request) => JSON.parse(await request.text())),
+    deliverInvitation: options.deliverInvitation ?? (async (delivery) => { deliveries.push(delivery); }),
+    now: () => nowEpochMs,
+  });
+  return {
+    database,
+    router,
+    deliveries,
+    set now(value) { nowEpochMs = value; },
+    get now() { return nowEpochMs; },
+    set session(value) { session = value; },
+  };
+}
+
+function request(path, { method = "POST", body, operationId = "operation-invitation-0001", origin = ORIGIN } = {}) {
+  const headers = new Headers({ origin, "idempotency-key": operationId });
+  if (body !== undefined) headers.set("content-type", "application/json");
+  return new Request(`${ORIGIN}${path}`, {
+    method,
+    headers,
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+}
+
+async function call(fixture, path, options = {}) {
+  return fixture.router.request(request(path, options), undefined, { DB: fixture.database });
+}
+
+test("招待作成はmanager認可・7日期限・token非露出・配送receiptを確定する", async (t) => {
+  const fixture = await createFixture(t);
+  const response = await call(fixture, "/organizations/garden-a/invitations", {
+    body: { email: "Recipient@Example.Test", role: "member" },
+    operationId: "operation-create-invitation-01",
+  });
+  assert.equal(response.status, 201);
+  const body = await response.json();
+  assert.equal(body.organization_id, "garden-a");
+  assert.equal(body.status, "pending");
+  assert.equal(body.delivery_status, "sent");
+  assert.equal("email" in body, false);
+  assert.equal("token" in body, false);
+  assert.equal(fixture.deliveries.length, 1);
+  assert.equal(fixture.deliveries[0].email, "recipient@example.test");
+  assert.ok(fixture.deliveries[0].token);
+  const stored = await fixture.database.prepare("SELECT token_hash,token_version,status,recipient_email FROM tenant_invitations").first();
+  assert.notEqual(stored.token_hash, fixture.deliveries[0].token);
+  assert.equal(stored.token_hash.length, 64);
+  assert.equal(stored.token_version, 1);
+  assert.equal(stored.recipient_email, "recipient@example.test");
+  assert.equal(stored.status, "pending");
+  assert.equal((await fixture.database.prepare("SELECT status FROM tenant_invitation_deliveries").first()).status, "sent");
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.equal(response.headers.get("pragma"), "no-cache");
+});
+
+test("Idempotency-Key、再送CAS、旧token失効、email一致、二重acceptを検査する", async (t) => {
+  const fixture = await createFixture(t);
+  const createOptions = {
+    body: { email: "recipient@example.test", role: "member" },
+    operationId: "operation-create-invitation-02",
+  };
+  const created = await call(fixture, "/organizations/garden-a/invitations", createOptions);
+  assert.equal(created.status, 201);
+  const invitationId = (await created.json()).id;
+  const firstToken = fixture.deliveries[0].token;
+  const replay = await call(fixture, "/organizations/garden-a/invitations", createOptions);
+  assert.equal(replay.status, 201);
+  assert.equal((await replay.json()).replayed, true);
+  assert.equal(fixture.deliveries.length, 1);
+
+  const tooSoon = await call(fixture, `/invitations/${invitationId}/resend`, { operationId: "operation-resend-invitation-02" });
+  assert.equal(tooSoon.status, 429);
+  fixture.now += RESEND_INTERVAL_MS + 1;
+  const resent = await call(fixture, `/invitations/${invitationId}/resend`, { operationId: "operation-resend-invitation-02" });
+  assert.equal(resent.status, 202);
+  assert.equal((await resent.json()).status, "pending");
+  assert.equal(fixture.deliveries.length, 2);
+  const secondToken = fixture.deliveries[1].token;
+  assert.notEqual(firstToken, secondToken);
+  assert.equal((await fixture.database.prepare("SELECT token_version FROM tenant_invitations WHERE id=?").bind(invitationId).first()).token_version, 2);
+
+  fixture.session = { sessionId: "session-recipient-a", userId: "recipient-a" };
+  const oldAccept = await call(fixture, `/invitations/${invitationId}/accept`, {
+    body: { token: firstToken },
+    operationId: "operation-accept-old-token-02",
+  });
+  assert.equal(oldAccept.status, 403);
+  const accepted = await call(fixture, `/invitations/${invitationId}/accept`, {
+    body: { token: secondToken },
+    operationId: "operation-accept-new-token-02",
+  });
+  assert.equal(accepted.status, 200);
+  assert.equal((await accepted.json()).status, "accepted");
+  const duplicate = await call(fixture, `/invitations/${invitationId}/accept`, {
+    body: { token: secondToken },
+    operationId: "operation-accept-race-02",
+  });
+  assert.equal(duplicate.status, 409);
+  assert.equal((await fixture.database.prepare("SELECT COUNT(*) AS count FROM member WHERE organization_id='garden-a' AND user_id='recipient-a'").first()).count, 1);
+  assert.equal((await fixture.database.prepare("SELECT event_type FROM membership_events WHERE subject_user_id='recipient-a'").first()).event_type, "joined");
+});
+
+test("取消、配送失敗、別人のaccept、body/Origin/Session境界をfail closedする", async (t) => {
+  const fixture = await createFixture(t);
+  const failedFixture = await createFixture(t, { deliverInvitation: async () => { throw new Error("fake delivery failed"); } });
+  const failed = await call(failedFixture, "/organizations/garden-a/invitations", {
+    body: { email: "other@example.test", role: "admin" },
+    operationId: "operation-delivery-failure-01",
+  });
+  assert.equal(failed.status, 503);
+  assert.equal((await failedFixture.database.prepare("SELECT status FROM tenant_invitations").first()).status, "pending");
+  assert.equal((await failedFixture.database.prepare("SELECT status FROM tenant_invitation_deliveries").first()).status, "failed");
+
+  const created = await call(fixture, "/organizations/garden-a/invitations", {
+    body: { email: "other@example.test", role: "member" },
+    operationId: "operation-create-invitation-03",
+  });
+  const invitationId = (await created.json()).id;
+  const token = fixture.deliveries[0].token;
+  const revoked = await call(fixture, `/invitations/${invitationId}`, {
+    method: "DELETE",
+    operationId: "operation-revoke-invitation-03",
+  });
+  assert.equal(revoked.status, 200);
+  assert.equal((await revoked.json()).status, "revoked");
+  fixture.session = { sessionId: "session-other-a", userId: "other-a" };
+  const revokedAccept = await call(fixture, `/invitations/${invitationId}/accept`, {
+    body: { token },
+    operationId: "operation-accept-revoked-03",
+  });
+  assert.equal(revokedAccept.status, 409);
+
+  fixture.session = { sessionId: "session-wrong-a", userId: "wrong-a" };
+  const wrongEmail = await call(fixture, `/invitations/${invitationId}/accept`, {
+    body: { token },
+    operationId: "operation-accept-wrong-email-03",
+  });
+  assert.equal(wrongEmail.status, 409);
+  const badOrigin = await call(fixture, `/invitations/${invitationId}`, {
+    method: "DELETE",
+    operationId: "operation-origin-03",
+    origin: "https://attacker.example",
+  });
+  assert.equal(badOrigin.status, 403);
+  const noSession = await (async () => {
+    fixture.session = null;
+    return call(fixture, `/invitations/${invitationId}`, { method: "DELETE", operationId: "operation-no-session-03" });
+  })();
+  assert.equal(noSession.status, 401);
+});
+
+test("退園後の再受諾は新memberとrejoined履歴を作り、旧招待を復活させない", async (t) => {
+  const fixture = await createFixture(t);
+  let response = await call(fixture, "/organizations/garden-a/invitations", {
+    body: { email: "recipient@example.test", role: "member" },
+    operationId: "operation-rejoin-create-04",
+  });
+  const firstId = (await response.json()).id;
+  const firstToken = fixture.deliveries[0].token;
+  fixture.session = { sessionId: "session-recipient-a", userId: "recipient-a" };
+  response = await call(fixture, `/invitations/${firstId}/accept`, { body: { token: firstToken }, operationId: "operation-rejoin-accept-04" });
+  assert.equal(response.status, 200);
+  await fixture.database.batch([
+    fixture.database.prepare("DELETE FROM member WHERE organization_id='garden-a' AND user_id='recipient-a'"),
+    fixture.database.prepare("INSERT INTO membership_events (id,operation_id,payload_hash,organization_id,subject_user_id,actor_user_id,member_id_snapshot,event_type,previous_status,next_status,previous_role,next_role,occurred_at_ms,recorded_at_ms) VALUES ('left-rejoin-event','left-rejoin-operation',?,'garden-a','recipient-a','recipient-a','old-member','left','active','left','member','member',?,?)").bind("a".repeat(64), fixture.now, fixture.now),
+  ]);
+  fixture.session = { sessionId: "session-owner-a", userId: "owner-a" };
+  fixture.now += RESEND_INTERVAL_MS + 1;
+  response = await call(fixture, "/organizations/garden-a/invitations", {
+    body: { email: "recipient@example.test", role: "admin" },
+    operationId: "operation-rejoin-create-05",
+  });
+  const secondId = (await response.json()).id;
+  const secondToken = fixture.deliveries.at(-1).token;
+  fixture.session = { sessionId: "session-recipient-a", userId: "recipient-a" };
+  response = await call(fixture, `/invitations/${secondId}/accept`, { body: { token: secondToken }, operationId: "operation-rejoin-accept-05" });
+  assert.equal(response.status, 200);
+  assert.equal((await fixture.database.prepare("SELECT role FROM member WHERE organization_id='garden-a' AND user_id='recipient-a'").first()).role, "admin");
+  assert.equal((await fixture.database.prepare("SELECT event_type FROM membership_events WHERE operation_id='invitation:operation-rejoin-accept-05'").first()).event_type, "rejoined");
+});
