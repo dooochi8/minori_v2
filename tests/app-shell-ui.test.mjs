@@ -126,7 +126,7 @@ test("アプリシェルのlight/dark文字色は通常文字の4.5:1を満た�
         assert.ok(contrastRatio(cssColor(theme, foreground), cssColor(theme, background)) >= 4.5, `${foreground} on ${background}`);
       }
     }
-    for (const fill of ["--primary-main", "--primary-light", "--primary-dark", "--status-error", "--status-success", "--status-warning"]) {
+    for (const fill of ["--primary-main", "--primary-light", "--primary-dark", "--status-error", "--status-success", "--status-warning", "--app-danger-hover", "--app-danger-active"]) {
       assert.ok(contrastRatio(cssColor(theme, "--app-on-accent"), cssColor(theme, fill)) >= 4.5, `CTA/status on ${fill}`);
     }
     for (const [foreground, background] of [
@@ -135,6 +135,7 @@ test("アプリシェルのlight/dark文字色は通常文字の4.5:1を満た�
       assert.ok(contrastRatio(cssColor(theme, foreground), cssColor(theme, background)) >= 4.5);
     }
     assert.ok(contrastRatio(cssColor(theme, "--app-control-line"), cssColor(theme, "--app-surface")) >= 3);
+    assert.ok(contrastRatio(cssColor(theme, "--app-control-line"), cssColor(theme, "--app-bg")) >= 3);
     for (const background of ["--app-bg", "--app-surface", "--app-surface-soft"]) {
       assert.ok(contrastRatio(cssColor(theme, "--app-focus"), cssColor(theme, background)) >= 3);
     }
@@ -143,6 +144,14 @@ test("アプリシェルのlight/dark文字色は通常文字の4.5:1を満た�
   assert.match(styles, /\.app-shell \.brand,\s*\.session-entry \.brand\s*\{[^}]*color:\s*var\(--app-heading\)/u);
   assert.match(styles, /\.app-shell \.eyebrow,[^}]*\.session-entry \.step-label\s*\{[^}]*color:\s*var\(--app-label\)/u);
   assert.match(styles, /\.session-entry \.primary-link\s*\{[^}]*color:\s*var\(--app-on-accent\)/u);
+});
+
+test("テーマ選択と副導線に操作部の境界色を使い、危険操作はhoverとactiveもcoral系を保つ", () => {
+  assert.match(styles, /\.theme-option span\s*\{[^}]*border:\s*1px solid var\(--app-control-line\)/u);
+  assert.match(styles, /\.session-entry \.secondary-link\s*\{[^}]*border:\s*1px solid var\(--app-focus\)/u);
+  assert.match(styles, /\.danger-button\s*\{[^}]*background:\s*var\(--status-error\)/u);
+  assert.match(styles, /\.danger-button:hover:not\(:disabled\)\s*\{[^}]*background:\s*var\(--app-danger-hover\)/u);
+  assert.match(styles, /\.danger-button:active:not\(:disabled\)\s*\{[^}]*background:\s*var\(--app-danger-active\)/u);
 });
 
 test("Safe Area、狭幅、reduced-motion、hover境界を持つ", () => {
