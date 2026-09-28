@@ -25,7 +25,11 @@ export default function Home() {
   }
 
   return (
-    <AppFrame active="home" user={session.state.session.user}>
+    <AppFrame
+      active="home"
+      user={session.state.session.user}
+      onUserAction={session.recordActivity}
+    >
       <section className="home-hero" aria-labelledby="home-title">
         <div>
           <p className="eyebrow">MINORI WORKSPACE</p>

@@ -11,6 +11,187 @@ export type SessionRequest = (
   init?: RequestInit,
 ) => Promise<Response>;
 
+export const SESSION_ACTIVITY_PATH = "/api/auth/session/activity";
+export const SESSION_ACTIVITY_INTERVAL_MS = 5 * 60 * 1_000;
+
+export type SessionActivityResult =
+  | "recorded"
+  | "throttled"
+  | "signed_out"
+  | "failed";
+
+export type SessionActivityTracker = {
+  record(
+    request?: SessionRequest,
+    subscriberGeneration?: number,
+  ): Promise<SessionActivityResult>;
+  reset(): void;
+  beginSessionRestore(): void;
+  getGeneration(): number;
+  isGenerationCurrent(generation: number): boolean;
+};
+
+export function shouldApplySessionActivityResult(
+  result: SessionActivityResult,
+  isCurrentAttempt: boolean,
+  isCurrentTracker: boolean,
+  isCurrentGeneration = true,
+): boolean {
+  return (
+    result === "signed_out" &&
+    isCurrentAttempt &&
+    isCurrentTracker &&
+    isCurrentGeneration
+  );
+}
+
+type SessionActivityTrackerOptions = {
+  intervalMs?: number;
+  now?: () => number;
+  timeoutMs?: number;
+};
+
+/**
+ * Explicit user actions may refresh a session, but polling and restore must
+ * never do so. Keeping this as a small stateful boundary makes that contract
+ * testable without coupling it to a React component.
+ */
+export function createSessionActivityTracker(
+  options: SessionActivityTrackerOptions = {},
+): SessionActivityTracker {
+  const intervalMs = options.intervalMs ?? SESSION_ACTIVITY_INTERVAL_MS;
+  const now = options.now ?? Date.now;
+  const timeoutMs = options.timeoutMs ?? 5_000;
+  let lastRecordedAt = Number.NEGATIVE_INFINITY;
+  let inFlight: {
+    generation: number;
+    promise: Promise<SessionActivityResult>;
+  } | null = null;
+  let generation = 0;
+  let resetEpoch = 0;
+
+  return {
+    record(
+      request: SessionRequest = fetch,
+      subscriberGeneration = generation,
+    ) {
+      if (inFlight) {
+        if (inFlight.generation === subscriberGeneration) return inFlight.promise;
+        return inFlight.promise.then((result) =>
+          result === "signed_out" ? "failed" : result,
+        );
+      }
+
+      const startedAt = now();
+      if (startedAt - lastRecordedAt < intervalMs) {
+        return Promise.resolve("throttled");
+      }
+
+      const requestGeneration = generation;
+      const requestResetEpoch = resetEpoch;
+      const controller = new AbortController();
+      let settled = false;
+      let timeoutId: ReturnType<typeof setTimeout> | undefined;
+      let responseBodyReader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+      async function consumeResponseBody(response: Response): Promise<void> {
+        if (!response.body) return;
+        const reader = response.body.getReader();
+        responseBodyReader = reader;
+        try {
+          while (true) {
+            const chunk = await reader.read();
+            if (chunk.done) return;
+          }
+        } finally {
+          if (responseBodyReader === reader) responseBodyReader = null;
+          reader.releaseLock();
+        }
+      }
+      const responsePromise = Promise.resolve()
+        .then(() => request(SESSION_ACTIVITY_PATH, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+          body: "{}",
+          signal: controller.signal,
+        }))
+        .then(async (response): Promise<SessionActivityResult> => {
+          if (settled) return "failed";
+          await consumeResponseBody(response);
+          if (settled) return "failed";
+          if (response.status === 401) return "signed_out";
+          if (!response.ok) return "failed";
+          if (resetEpoch === requestResetEpoch) lastRecordedAt = now();
+          return "recorded";
+        })
+        .catch(() => "failed" as const);
+      const timeoutPromise = new Promise<SessionActivityResult>((resolve) => {
+        timeoutId = setTimeout(() => {
+          settled = true;
+          controller.abort();
+          if (responseBodyReader) {
+            void responseBodyReader.cancel().catch(() => undefined);
+          }
+          resolve("failed");
+        }, timeoutMs);
+      });
+      const pending = Promise.race([responsePromise, timeoutPromise]).finally(() => {
+        settled = true;
+        if (timeoutId !== undefined) clearTimeout(timeoutId);
+      });
+      const tracked = pending.finally(() => {
+        if (inFlight?.promise === tracked) inFlight = null;
+      });
+      inFlight = { generation: requestGeneration, promise: tracked };
+      return tracked;
+    },
+    reset() {
+      generation += 1;
+      resetEpoch += 1;
+      lastRecordedAt = Number.NEGATIVE_INFINITY;
+      inFlight = null;
+    },
+    beginSessionRestore() {
+      generation += 1;
+    },
+    getGeneration() {
+      return generation;
+    },
+    isGenerationCurrent(currentGeneration: number) {
+      return currentGeneration === generation;
+    },
+  };
+}
+
+let sharedSessionActivityTracker: SessionActivityTracker | null = null;
+let sharedSessionActivityKey: string | null = null;
+
+/**
+ * Routes mount independently in the SPA. Share only the in-memory throttle
+ * (never a token or session payload) so a navigation does not become a burst
+ * of activity writes.
+ */
+export function getSharedSessionActivityTracker(
+  sessionKey: string,
+): SessionActivityTracker {
+  if (
+    sharedSessionActivityTracker === null ||
+    sharedSessionActivityKey !== sessionKey
+  ) {
+    sharedSessionActivityTracker = createSessionActivityTracker();
+    sharedSessionActivityKey = sessionKey;
+  } else {
+    sharedSessionActivityTracker.beginSessionRestore();
+  }
+  return sharedSessionActivityTracker;
+}
+
+export function resetSharedSessionActivityTracker(): void {
+  sharedSessionActivityTracker?.reset();
+  sharedSessionActivityTracker = null;
+  sharedSessionActivityKey = null;
+}
+
 export function createSessionAttemptGuard() {
   let currentAttempt = 0;
   return {

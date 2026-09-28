@@ -1,8 +1,10 @@
-import { useState, type ReactNode } from "react";
+import { useState, type MouseEvent, type ReactNode } from "react";
+import { Link } from "react-router";
 
 import {
   GARDEN_STATUS_COPY,
   type GardenStatus,
+  type SessionActivityResult,
   type SessionState,
 } from "./app-shell-model";
 import { useThemePreference } from "./app-shell-hooks";
@@ -68,13 +70,46 @@ type AppFrameProps = {
   user: { name: string; email: string };
   children: ReactNode;
   gardenStatus?: GardenStatus;
+  onUserAction?: () => Promise<SessionActivityResult>;
 };
+
+type SessionActivityLinkProps = {
+  to: string;
+  onUserAction?: (() => Promise<SessionActivityResult>) | undefined;
+  children: ReactNode;
+  className?: string;
+  "aria-label"?: string;
+  "aria-current"?: "page" | undefined;
+};
+
+function SessionActivityLink({
+  to,
+  onUserAction,
+  children,
+  ...props
+}: SessionActivityLinkProps) {
+  function handleClick(event: MouseEvent<HTMLAnchorElement>) {
+    if (
+      onUserAction &&
+      event.button === 0 &&
+      !event.metaKey &&
+      !event.altKey &&
+      !event.ctrlKey &&
+      !event.shiftKey
+    ) {
+      void onUserAction();
+    }
+  }
+
+  return <Link to={to} onClick={handleClick} {...props}>{children}</Link>;
+}
 
 export function AppFrame({
   active,
   user,
   children,
   gardenStatus = "unconnected",
+  onUserAction,
 }: AppFrameProps) {
   useThemePreference();
   const garden = GARDEN_STATUS_COPY[gardenStatus];
@@ -82,7 +117,7 @@ export function AppFrame({
     <div className="app-shell">
       <a className="skip-link" href="#main-content">本文へ移動</a>
       <aside className="app-sidebar">
-        <a className="app-brand" href="/" aria-label="minori ホーム">minori</a>
+        <SessionActivityLink className="app-brand" to="/" aria-label="minori ホーム" onUserAction={onUserAction}>minori</SessionActivityLink>
         <div className={`garden-status garden-status--${gardenStatus}`}>
           <span className="garden-status__mark" aria-hidden="true" />
           <div>
@@ -91,12 +126,12 @@ export function AppFrame({
           </div>
         </div>
         <nav className="app-navigation" aria-label="メインナビゲーション">
-          <a href="/" aria-current={active === "home" ? "page" : undefined}>
+          <SessionActivityLink to="/" aria-current={active === "home" ? "page" : undefined} onUserAction={onUserAction}>
             <span aria-hidden="true">⌂</span>ホーム
-          </a>
-          <a href="/settings" aria-current={active === "settings" ? "page" : undefined}>
+          </SessionActivityLink>
+          <SessionActivityLink to="/settings" aria-current={active === "settings" ? "page" : undefined} onUserAction={onUserAction}>
             <span aria-hidden="true">⚙</span>設定
-          </a>
+          </SessionActivityLink>
         </nav>
         <div className="app-user">
           <span className="app-user__avatar" aria-hidden="true">{user.name.slice(0, 1) || "M"}</span>
@@ -105,14 +140,14 @@ export function AppFrame({
       </aside>
       <div className="app-workspace">
         <header className="app-topbar">
-          <a className="app-brand app-brand--mobile" href="/">minori</a>
+          <SessionActivityLink className="app-brand app-brand--mobile" to="/" onUserAction={onUserAction}>minori</SessionActivityLink>
           <p>{active === "home" ? "ホーム" : "設定"}</p>
-          <a className="topbar-settings" href="/settings" aria-label="設定を開く">⚙</a>
+          <SessionActivityLink className="topbar-settings" to="/settings" aria-label="設定を開く" onUserAction={onUserAction}>⚙</SessionActivityLink>
         </header>
         <main id="main-content" className="app-main">{children}</main>
         <nav className="bottom-navigation" aria-label="モバイルナビゲーション">
-          <a href="/" aria-current={active === "home" ? "page" : undefined}><span aria-hidden="true">⌂</span>ホーム</a>
-          <a href="/settings" aria-current={active === "settings" ? "page" : undefined}><span aria-hidden="true">⚙</span>設定</a>
+          <SessionActivityLink to="/" aria-current={active === "home" ? "page" : undefined} onUserAction={onUserAction}><span aria-hidden="true">⌂</span>ホーム</SessionActivityLink>
+          <SessionActivityLink to="/settings" aria-current={active === "settings" ? "page" : undefined} onUserAction={onUserAction}><span aria-hidden="true">⚙</span>設定</SessionActivityLink>
         </nav>
       </div>
     </div>

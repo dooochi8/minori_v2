@@ -4,7 +4,7 @@
 
 HIRANO-383は、固定のCloudflare仮URLでWeb・APIを検証するための開発環境を定義する。独自ドメイン、本番公開、本番データは対象外。
 
-2026-09-21 JST時点ではWrangler 4.135.0を実行できたが、既存ログインが期限切れのため、account、workers.dev subdomain、既存Worker、D1、R2は未取得である。外部resourceの作成、Secret登録、deployはまだ行っていない。Node 24でWeb build、WorkerとAssetsのdry-run bundle、local routingまでは確認済み。
+2026-09-28 JST時点の第5波は、公開前検査と手順のローカル改修である。Cloudflareログイン・resource作成・Secret登録・remote migration・deployはこの作業では実施していない。前回2026-09-23のログイン期限切れ記録は、現在の接続状態を再確認した結果ではない。現在のアプリには認証とDB依存があるため、health APIだけの初期手順では公開準備を満たさない。
 
 ## 開発環境の契約
 
@@ -16,12 +16,12 @@ HIRANO-383は、固定のCloudflare仮URLでWeb・APIを検証するための開
 | 固定URL | `https://minori-v2-dev.<account-subdomain>.workers.dev` |
 | D1 binding / 候補名 | `DB` / `minori-v2-dev` |
 | R2 binding / 候補名 | `FILES` / `minori-v2-dev-files` |
-| 後続認証で追加予定のWorker Secret | `AUTH_SECRET` |
+| 必須Worker Secret | `AUTH_SECRET` |
 | 非Secret | `APP_ENV=development` |
 
 `account_id`とD1 `database_id`は意図的に`REPLACE_WITH_...`のままにしている。`scripts/cloudflare-dev.mjs`は、このプレースホルダ、Web build、binding、routingを検査し、未確定状態でdry-runまたはdeployへ進まない。
 
-初期health APIはSecretを使用しないため、現時点ではWorker Secretを必須化しない。`AUTH_SECRET`は後続の認証実装で必要になった時点で環境別に追加する。
+`AUTH_SECRET`は認証実装の必須設定で、既定config・developmentの`secrets.required`・検査scriptの`requiredSecrets`を一致させる。値を`vars`へ入れてはいけない。公開前に対象Workerへの登録を確認する。検査では名前と型だけを照合し、値の取得・表示はしない。名前が存在するだけでは長さ・乱数品質は証明できないため、新規登録時は下の生成手順を使う。
 
 Cloudflare API TokenはCI・CLIのdeploy資格情報であり、Workerへ渡すSecretではない。ProviderとメールのSecret名は採用Adapter決定後に追加し、仮の名前や値を先行登録しない。
 
@@ -55,7 +55,7 @@ node scripts/cloudflare-dev.mjs check
 node --test tests/cloudflare-dev.test.mjs
 ```
 
-`preflight`は外部接続しない。実account ID、D1 ID、`apps/client/build/client/index.html`が揃うまでは失敗する。
+`check`と自動テストは外部接続しない。`preflight`は、実account ID・D1 ID・Web build・ローカルmigrationの検査後、Cloudflareへ読み取り接続する。本人のログイン・対象account確認後だけ実行する。Secret未登録、未適用migration、履歴未取得・不正応答・ローカルにない履歴があれば失敗する。外部接続なしのbundle検査には`bundle-check`を使う。
 
 ```bash
 node scripts/cloudflare-dev.mjs preflight
@@ -69,18 +69,57 @@ node scripts/cloudflare-dev.mjs bundle-check
 
 ## 認証回復後の最短手順
 
-以下は対象accountをユーザーが確認し、ログインまたは最小権限Tokenを設定した後に行う。Token値やSecret値をログ、Issue、PRへ貼らない。
+以下は対象accountをユーザーが確認し、本人ログインと開発用resource変更の許可が揃った後の手順。今回のローカル改修では実行しない。リポジトリルート・Node 24・固定版Wrangler 4.135.0で実行する。Token値やSecret値をログ、Issue、PRへ貼らない。
 
 1. `pnpm --filter @minori/api exec wrangler whoami`で対象accountと権限を確認する。
 2. `pnpm --filter @minori/api exec wrangler d1 list`と`pnpm --filter @minori/api exec wrangler r2 bucket list`で候補名の既存resourceを確認する。
 3. Cloudflare Dashboardでaccount subdomainと同名Workerの有無を確認する。
-4. resourceが存在しなければ、対象account・作成名・費用条件を確認してからD1/R2を作成する。
+4. resourceが存在しなければ、対象account・作成名・費用条件を確認してからD1/R2を作成する。R2で支払情報登録を求められたら本人判断まで停止する。R2なしで進む場合も現在のconfigはFILES必須なので、そのまま検査を迂回せず別途構成変更を行う。
 5. configの`account_id`と`database_id`だけを実値へ置換し、R2候補名を取得結果と照合する。
-6. Web build後に`node scripts/cloudflare-dev.mjs preflight`、続けて`node scripts/cloudflare-dev.mjs dry-run`を実行する。
-7. dry-runの対象Worker、D1、R2、Assetsが依頼された開発環境の範囲内であることを再確認してから、`node scripts/cloudflare-dev.mjs deploy`を実行する。
-8. 固定URLでWeb asset、health API、存在しない`/api/*`の非SPA応答、AASAの応答を確認し、同じresourceを再取得して記録する。
+6. 下の「必須Secret登録」を実施する。既存の`AUTH_SECRET`は勝手に上書きしない。Workerが存在しない場合のdraft作成も外部変更として対象を確認する。
+7. 下の「remote D1 migration」を実施し、履歴・triggerを再取得して照合する。SQLファイルの一部だけを直接適用しない。
+8. `pnpm --filter @minori/client build:web`後に`node scripts/cloudflare-dev.mjs preflight`、続けて`node scripts/cloudflare-dev.mjs dry-run`を実行する。両方ともSecretとremote D1履歴を読み取り確認する。
+9. dry-runの対象Worker、D1、R2、Assetsが許可された開発環境であることを再確認して、`node scripts/cloudflare-dev.mjs deploy`を実行する。deploy直前にも同じ検査を行う。
+10. 固定URLを下の受入表で確認し、同じWorker・D1・R2を再取得して記録する。IDやSecret値ではなくIssue・commit・日時・試験結果・未実施項目を証跡に残す。
 
 `dry-run`と`deploy`は`apps/api`に導入されたWranglerを`pnpm --filter @minori/api exec`で呼ぶ。
+
+### 必須Secret登録（許可後のみ）
+
+まず`wrangler secret list --config wrangler.dev.jsonc --env development --format json`を`pnpm --filter @minori/api exec`経由で実行し、名前を確認する。Worker未作成のエラーは「Secretなし」と同じ扱いにせず、Dashboardで作成対象を再確認する。既存Secretの更新・ローテーションは別の明示判断が必要。
+
+新規登録が必要な場合だけ、乱数32バイトを生成し、値を画面・ファイル・シェル変数へ出さず直接標準入力へ渡す。`set -x`、`tee`、出力保存や生成部分だけの実行は禁止。コマンドの履歴に残るのは生成式であり、値は含まれない。
+
+```bash
+node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))' | pnpm --filter @minori/api exec wrangler secret put AUTH_SECRET --config wrangler.dev.jsonc --env development
+```
+
+Wrangler 4.135.0は未作成Workerについてdraft作成を案内する場合がある。意図した`minori-v2-dev`以外なら中止する。登録後に同じ`secret list`で`AUTH_SECRET` / `secret_text`を確認する。これは値の品質を読み戻す操作ではない。
+
+### remote D1 migration（許可後のみ）
+
+最新checkoutの`packages/db/drizzle/*.sql`をすべて対象にする。第4波基点74588f7では0000〜0007の8本（確認challenge・所属状態・台帳・ファイルのtriggerを含む）。後続migrationが増えた場合も全件照合する。
+
+```bash
+pnpm --filter @minori/api exec wrangler d1 migrations apply minori-v2-dev --config wrangler.dev.jsonc --env development --remote
+pnpm --filter @minori/api exec wrangler d1 execute minori-v2-dev --config wrangler.dev.jsonc --env development --remote --json --command 'SELECT name FROM d1_migrations ORDER BY id'
+pnpm --filter @minori/api exec wrangler d1 execute minori-v2-dev --config wrangler.dev.jsonc --env development --remote --json --command "SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name"
+```
+
+適用前に表示される対象名・account・DBを確認し、違えば中止する。適用結果が失敗/不明ならdeployしない。履歴のファイル名をローカルSQL全件と、trigger名をSQLの`CREATE TRIGGER`全件と照合する。`preflight`は履歴の一致を確認するが、trigger定義の改変までは検出しない。
+
+自動検査では`d1 migrations list`を使わない。固定版Wranglerでは同コマンドが履歴tableを初期化するため、代わりに`d1 execute --remote --json`で履歴をSELECTする。履歴table未作成も失敗として止め、勝手に初期化しない。
+
+### 固定URLの受入範囲
+
+| 確認 | 期待値 / 判定の範囲 |
+|---|---|
+| Web・ログイン画面 | 表示可能。画面表示はログイン成功ではない |
+| `/api/health` | 200 JSON。DB/メールの受入成功を意味しない |
+| 存在しない`/api/*`、AASA | 404、SPAへfallbackしない。AASAは未実装 |
+| 未ログインの`/api/auth/get-session` | 401、認証済み情報を返さない |
+| 登録→メール確認→ログイン | `AUTH_EMAIL_DELIVERY=unavailable`のため未実施。HIRANO-387のProvider選定・接続後に別途20回試験 |
+| 園・AI・R2の機能全体、実機 | resourceの存在や画面表示だけで合格にしない。各Issueの残試験で管理 |
 
 ## 2026-09-21 ローカル検証結果
 
@@ -96,7 +135,7 @@ Node 24.11.0とWrangler 4.135.0で以下を確認した。dummy IDを使ったbu
 | 未知の`/api/unknown` | 404 `text/plain`、SPAへfallbackしない |
 | `/.well-known/apple-app-site-association` | 404 `text/plain`、SPAへfallbackしない |
 
-AASAは後続実装前なので、明示的な404が現在の期待値。固定workers.dev URL、実D1/R2 binding、remote migration、Secret、公開ログは認証回復とresource確認後まで未検証である。
+上表は2026-09-21のローカル記録であり、現在の認証受入ではない。AASAの404は現在も未実装の期待値。固定workers.dev URL、実D1/R2 binding、remote migration、Secret、公開ログは本作業では未検証である。
 
 ## 参考資料
 
@@ -104,3 +143,6 @@ AASAは後続実装前なので、明示的な404が現在の期待値。固定w
 - [Wrangler environments](https://developers.cloudflare.com/workers/wrangler/environments/)
 - [Static Assets routing](https://developers.cloudflare.com/workers/static-assets/routing/single-page-application/)
 - [Preview URLs](https://developers.cloudflare.com/workers/versions-and-deployments/preview-urls/)
+- [Wrangler Secret commands](https://developers.cloudflare.com/workers/wrangler/commands/workers/#secret-list)
+- [D1 execute](https://developers.cloudflare.com/d1/wrangler-commands/#d1-execute)
+- [D1 migrationsと履歴table](https://developers.cloudflare.com/d1/reference/migrations/)
