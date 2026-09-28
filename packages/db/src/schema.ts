@@ -517,6 +517,216 @@ export const usageLedgerQuantities = sqliteTable(
   ],
 );
 
+export const aiRuns = sqliteTable(
+  "ai_runs",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id").notNull(),
+    userId: text("user_id").notNull(),
+    featureId: text("feature_id").notNull(),
+    parentRunId: text("parent_run_id"),
+    operation: text("operation").notNull(),
+    idempotencyKey: text("idempotency_key").notNull(),
+    payloadFingerprint: text("payload_fingerprint").notNull(),
+    status: text("status").notNull(),
+    settlementStatus: text("settlement_status").notNull(),
+    resultReference: text("result_reference"),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+    version: integer("version").default(1).notNull(),
+  },
+  (table) => [
+    uniqueIndex("ai_runs_idempotency_unique").on(
+      table.organizationId,
+      table.userId,
+      table.operation,
+      table.idempotencyKey,
+    ),
+    index("ai_runs_organization_updated_idx").on(
+      table.organizationId,
+      table.updatedAt,
+    ),
+    check(
+      "ai_runs_identifiers_nonempty",
+      sql`length(trim(${table.id})) > 0 AND length(trim(${table.organizationId})) > 0 AND length(trim(${table.userId})) > 0 AND length(trim(${table.featureId})) > 0 AND length(trim(${table.operation})) > 0 AND length(trim(${table.idempotencyKey})) > 0 AND length(trim(${table.payloadFingerprint})) > 0 AND length(trim(${table.createdAt})) > 0 AND length(trim(${table.updatedAt})) > 0`,
+    ),
+    check(
+      "ai_runs_status",
+      sql`${table.status} IN ('queued', 'running', 'streaming', 'succeeded', 'failed', 'cancelled')`,
+    ),
+    check(
+      "ai_runs_settlement_status",
+      sql`${table.settlementStatus} IN ('not_started', 'settled', 'reconciliation_pending')`,
+    ),
+    check(
+      "ai_runs_version",
+      sql`typeof(${table.version}) = 'integer' AND ${table.version} >= 1`,
+    ),
+  ],
+);
+
+export const aiIdempotencyRecords = sqliteTable(
+  "ai_idempotency_records",
+  {
+    organizationId: text("organization_id").notNull(),
+    userId: text("user_id").notNull(),
+    operation: text("operation").notNull(),
+    idempotencyKey: text("idempotency_key").notNull(),
+    payloadFingerprint: text("payload_fingerprint").notNull(),
+    runId: text("run_id")
+      .notNull()
+      .references(() => aiRuns.id, { onDelete: "cascade" }),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [
+    primaryKey({
+      columns: [
+        table.organizationId,
+        table.userId,
+        table.operation,
+        table.idempotencyKey,
+      ],
+    }),
+    index("ai_idempotency_principal_key_idx").on(
+      table.organizationId,
+      table.userId,
+      table.operation,
+      table.idempotencyKey,
+    ),
+    check(
+      "ai_idempotency_identifiers_nonempty",
+      sql`length(trim(${table.organizationId})) > 0 AND length(trim(${table.userId})) > 0 AND length(trim(${table.operation})) > 0 AND length(trim(${table.idempotencyKey})) > 0 AND length(trim(${table.payloadFingerprint})) > 0 AND length(trim(${table.runId})) > 0 AND length(trim(${table.createdAt})) > 0`,
+    ),
+  ],
+);
+
+export const aiAttempts = sqliteTable(
+  "ai_attempts",
+  {
+    id: text("id").primaryKey(),
+    runId: text("run_id")
+      .notNull()
+      .references(() => aiRuns.id, { onDelete: "cascade" }),
+    attemptNumber: integer("attempt_number").notNull(),
+    providerId: text("provider_id").notNull(),
+    modelId: text("model_id").notNull(),
+    status: text("status").notNull(),
+    providerRequestId: text("provider_request_id"),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("ai_attempts_run_number_unique").on(
+      table.runId,
+      table.attemptNumber,
+    ),
+    check(
+      "ai_attempts_identifiers_nonempty",
+      sql`length(trim(${table.id})) > 0 AND length(trim(${table.runId})) > 0 AND length(trim(${table.providerId})) > 0 AND length(trim(${table.modelId})) > 0 AND length(trim(${table.createdAt})) > 0 AND length(trim(${table.updatedAt})) > 0`,
+    ),
+    check(
+      "ai_attempts_number",
+      sql`typeof(${table.attemptNumber}) = 'integer' AND ${table.attemptNumber} >= 1 AND ${table.attemptNumber} <= 2`,
+    ),
+    check(
+      "ai_attempts_status",
+      sql`${table.status} IN ('queued', 'running', 'succeeded', 'failed', 'unknown')`,
+    ),
+  ],
+);
+
+export const aiRunEvents = sqliteTable(
+  "ai_run_events",
+  {
+    id: text("id").primaryKey(),
+    runId: text("run_id")
+      .notNull()
+      .references(() => aiRuns.id, { onDelete: "cascade" }),
+    sequence: integer("sequence").notNull(),
+    type: text("type").notNull(),
+    status: text("status").notNull(),
+    payloadJson: text("payload_json").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("ai_run_events_run_sequence_unique").on(
+      table.runId,
+      table.sequence,
+    ),
+    check(
+      "ai_run_events_identifiers_nonempty",
+      sql`length(trim(${table.id})) > 0 AND length(trim(${table.runId})) > 0 AND length(trim(${table.type})) > 0 AND length(trim(${table.status})) > 0 AND length(trim(${table.payloadJson})) > 0 AND length(trim(${table.createdAt})) > 0`,
+    ),
+    check(
+      "ai_run_events_sequence",
+      sql`typeof(${table.sequence}) = 'integer' AND ${table.sequence} >= 1`,
+    ),
+    check(
+      "ai_run_events_type",
+      sql`${table.type} IN ('accepted', 'status', 'delta', 'artifact', 'completed', 'failed', 'cancelled')`,
+    ),
+    check(
+      "ai_run_events_status",
+      sql`${table.status} IN ('queued', 'running', 'streaming', 'succeeded', 'failed', 'cancelled')`,
+    ),
+  ],
+);
+
+export const aiDispatchOutbox = sqliteTable(
+  "ai_dispatch_outbox",
+  {
+    id: text("id").primaryKey(),
+    runId: text("run_id")
+      .notNull()
+      .references(() => aiRuns.id, { onDelete: "cascade" }),
+    attemptId: text("attempt_id")
+      .notNull()
+      .references(() => aiAttempts.id, { onDelete: "cascade" }),
+    dispatchKey: text("dispatch_key").notNull(),
+    status: text("status").notNull(),
+    attemptCount: integer("attempt_count").default(0).notNull(),
+    leaseToken: text("lease_token"),
+    leaseExpiresAt: text("lease_expires_at"),
+    lastErrorCode: text("last_error_code"),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("ai_dispatch_outbox_key_unique").on(table.dispatchKey),
+    uniqueIndex("ai_dispatch_outbox_run_attempt_unique").on(
+      table.runId,
+      table.attemptId,
+    ),
+    check(
+      "ai_dispatch_outbox_identifiers_nonempty",
+      sql`length(trim(${table.id})) > 0 AND length(trim(${table.runId})) > 0 AND length(trim(${table.attemptId})) > 0 AND length(trim(${table.dispatchKey})) > 0 AND length(trim(${table.createdAt})) > 0 AND length(trim(${table.updatedAt})) > 0`,
+    ),
+    check(
+      "ai_dispatch_outbox_status",
+      sql`${table.status} IN ('pending', 'leased', 'completed', 'unknown')`,
+    ),
+    check(
+      "ai_dispatch_outbox_attempt_count",
+      sql`typeof(${table.attemptCount}) = 'integer' AND ${table.attemptCount} >= 0`,
+    ),
+    check(
+      "ai_dispatch_outbox_lease_group",
+      sql`(${table.status} IN ('pending', 'completed', 'unknown') AND ${table.leaseToken} IS NULL AND ${table.leaseExpiresAt} IS NULL) OR (${table.status} = 'leased' AND ${table.leaseToken} IS NOT NULL AND length(trim(${table.leaseToken})) > 0 AND ${table.leaseExpiresAt} IS NOT NULL AND length(trim(${table.leaseExpiresAt})) > 0)`,
+    ),
+  ],
+);
+
+export const aiDispatchTransactionGuards = sqliteTable(
+  "ai_dispatch_transaction_guards",
+  {
+    id: text("id").primaryKey(),
+    assertion: integer("assertion").notNull(),
+  },
+  (table) => [
+    check("ai_dispatch_transaction_guards_assertion", sql`${table.assertion} = 1`),
+  ],
+);
+
 export const privateFiles = sqliteTable(
   "private_files",
   {

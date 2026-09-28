@@ -64,6 +64,20 @@
       "when": 1790558586911,
       "tag": "0008_auth-email-rate-limits",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1790561661185,
+      "tag": "0009_magenta_adam_destine",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1790562214885,
+      "tag": "0010_classy_shiva",
+      "breakpoints": true
     }
   ]
 }
