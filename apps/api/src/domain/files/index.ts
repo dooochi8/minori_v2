@@ -140,6 +140,8 @@ export interface RetrievedFile {
 
 export interface FileStorageService {
   initialize(request: InitializeFileRequest): Promise<InitializedFile>;
+  /** Recheck an initialization replay without reading R2 or changing state. */
+  assertPending(request: FileOperationRequest): Promise<void>;
   complete(request: FileOperationRequest): Promise<{ readonly replayed: boolean }>;
   get(request: FileOperationRequest): Promise<RetrievedFile>;
 }
@@ -735,6 +737,19 @@ export function createFileStorageService(dependencies: {
           expiresAtMs: request.uploadExpiresAtMs,
         }),
       });
+    },
+
+    async assertPending(request: FileOperationRequest): Promise<void> {
+      const row = await loadAuthorizedFile(database, request);
+      if (request.nowEpochMs >= row.retention_expires_at_ms) {
+        throw new FileStorageError("retention_expired");
+      }
+      if (row.status !== "pending") {
+        throw new FileStorageError("file_not_ready");
+      }
+      if (request.nowEpochMs >= row.upload_expires_at_ms) {
+        throw new FileStorageError("upload_expired");
+      }
     },
 
     async complete(request: FileOperationRequest): Promise<{ readonly replayed: boolean }> {

@@ -34,6 +34,7 @@ export interface FileFeatureAuthorizationInput {
 export interface FileInitializeIdempotencyInput {
   readonly organizationId: string;
   readonly userId: string;
+  readonly nowEpochMs: number;
   readonly operation: "initialize";
   readonly key: string;
   readonly payloadFingerprint: string;
@@ -432,6 +433,7 @@ export function createFilesRouter(options: FilesRouterOptions): Hono<AppEnvironm
       claim = await options.initializeIdempotency.begin({
         organizationId,
         userId: sessionResult.session.userId,
+        nowEpochMs: now,
         operation: "initialize",
         key: idempotencyKey,
         payloadFingerprint: await fingerprint({
@@ -447,11 +449,6 @@ export function createFilesRouter(options: FilesRouterOptions): Hono<AppEnvironm
     if (claim.kind === "conflict") {
       return errorResponse("IDEMPOTENCY_CONFLICT", "同じキーを別の入力で再利用できません。", 409);
     }
-    if (claim.kind === "replay") {
-      return initializeResponse(claim.response)
-        ? jsonResponse(claim.response, 201)
-        : unavailable("FILE_IDEMPOTENCY_UNAVAILABLE");
-    }
 
     const service = (() => {
       try {
@@ -461,9 +458,27 @@ export function createFilesRouter(options: FilesRouterOptions): Hono<AppEnvironm
       }
     })();
     if (service === null) {
-      await rollbackClaim(claim);
+      if (claim.kind === "new") await rollbackClaim(claim);
       return unavailable();
     }
+    if (claim.kind === "replay") {
+      if (!initializeResponse(claim.response)) {
+        return unavailable("FILE_IDEMPOTENCY_UNAVAILABLE");
+      }
+      try {
+        await service.assertPending({
+          sessionId: sessionResult.session.sessionId,
+          actorUserId: sessionResult.session.userId,
+          fileId: claim.response.file_id,
+          organizationId,
+          nowEpochMs: now,
+        });
+      } catch (error) {
+        return mapStorageError(error);
+      }
+      return jsonResponse(claim.response, 201);
+    }
+    if (claim.kind !== "new") return unavailable("FILE_IDEMPOTENCY_UNAVAILABLE");
 
     const uploadExpiresAtMs = now + MAX_UPLOAD_WINDOW_MS;
     if (!Number.isSafeInteger(uploadExpiresAtMs)) {

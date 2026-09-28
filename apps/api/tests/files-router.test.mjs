@@ -260,11 +260,13 @@ test("署名器・Feature認可・永続冪等性が未接続なら初期化せ�
 test("初期化は固定入力・署名URL・冪等replayを検証し、pendingを1件だけ作る", async (t) => {
   const fixture = await createFixture(t);
   const idempotency = createIdempotencyPort();
+  const clock = { value: NOW };
   const router = routerFor(fixture, {
     uploadOrigin: UPLOAD_ORIGIN,
     presignedUploadIssuer: signer(),
     authorizeFeature: async () => true,
     initializeIdempotency: idempotency,
+    now: () => clock.value,
   });
   const first = await call(
     router,
@@ -296,6 +298,32 @@ test("初期化は固定入力・署名URL・冪等replayを検証し、pending�
   );
   assert.equal(extra.status, 409);
   assert.equal((await extra.json()).code, "IDEMPOTENCY_CONFLICT");
+
+  clock.value = NOW + 15 * 60 * 1_000;
+  await fixture.database
+    .prepare("UPDATE session SET expires_at = ? WHERE id = 'session-owner-a'")
+    .bind(clock.value + 60_000)
+    .run();
+  const expiredUploadReplay = await call(
+    router,
+    fixture,
+    jsonRequest("/organizations/garden-a/uploads", initializeBody()),
+  );
+  assert.equal(expiredUploadReplay.status, 409);
+  assert.equal((await expiredUploadReplay.json()).code, "UPLOAD_EXPIRED");
+
+  await fixture.database
+    .prepare("UPDATE session SET expires_at = ? WHERE id = 'session-owner-a'")
+    .bind(clock.value)
+    .run();
+  const expiredReplay = await call(
+    router,
+    fixture,
+    jsonRequest("/organizations/garden-a/uploads", initializeBody()),
+  );
+  assert.equal(expiredReplay.status, 403);
+  assert.equal((await expiredReplay.json()).code, "FILE_ACCESS_DENIED");
+  assert.equal(await countPending(fixture.database), 1);
 });
 
 test("署名発行失敗は成功に見せず、作成済みpendingと冪等claimを巻き戻す", async (t) => {
