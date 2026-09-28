@@ -1,0 +1,220 @@
+export const GARDENS_PATH = "/api/v1/organizations";
+
+export const GARDEN_ROLES = ["owner", "admin", "member"] as const;
+export type GardenRole = (typeof GARDEN_ROLES)[number];
+// These are transport safety limits, not a product-level membership quota.
+export const GARDEN_LIST_MAX_ITEMS = 128;
+export const GARDEN_IDENTIFIER_MAX_LENGTH = 128;
+export const GARDEN_NAME_MAX_LENGTH = 256;
+export const GARDEN_SLUG_MAX_LENGTH = 128;
+export const GARDEN_RESPONSE_MAX_BYTES = 128 * 1024;
+
+export interface GardenSummary {
+  readonly id: string;
+  readonly name: string;
+  readonly slug: string;
+  readonly role: GardenRole;
+}
+
+export interface ParsedGardenResponse {
+  readonly userId: string;
+  readonly organizations: readonly GardenSummary[];
+}
+
+export type GardenFetchResult =
+  | Readonly<{ kind: "unconnected" }>
+  | Readonly<{ kind: "unauthorized" }>
+  | Readonly<{ kind: "identity_unavailable" }>
+  | Readonly<{ kind: "identity_mismatch" }>
+  | Readonly<{ kind: "failed"; message: string }>
+  | Readonly<{
+      kind: "ready";
+      userId: string;
+      gardens: readonly GardenSummary[];
+    }>;
+
+export type GardenState =
+  | Readonly<{ kind: "loading" }>
+  | Readonly<{ kind: "unconnected" }>
+  | Readonly<{ kind: "empty" }>
+  | Readonly<{ kind: "failed"; message: string }>
+  | Readonly<{
+      kind: "ready";
+      gardens: readonly GardenSummary[];
+      selectedGardenId: string;
+    }>;
+
+export const GARDEN_FETCH_ERROR_MESSAGE =
+  "園情報を取得できませんでした。時間をおいて再度お試しください。";
+
+function isNonEmptyIdentifier(
+  value: unknown,
+  maxLength = GARDEN_IDENTIFIER_MAX_LENGTH,
+): value is string {
+  return (
+    typeof value === "string" &&
+    value.length > 0 &&
+    value.length <= maxLength &&
+    value.trim() === value
+  );
+}
+
+function isGardenRole(value: unknown): value is GardenRole {
+  return typeof value === "string" && GARDEN_ROLES.includes(value as GardenRole);
+}
+
+export function isGardenSummary(value: unknown): value is GardenSummary {
+  if (typeof value !== "object" || value === null) return false;
+  const candidate = value as Partial<GardenSummary>;
+  return (
+    isNonEmptyIdentifier(candidate.id) &&
+    isNonEmptyIdentifier(candidate.name, GARDEN_NAME_MAX_LENGTH) &&
+    isNonEmptyIdentifier(candidate.slug, GARDEN_SLUG_MAX_LENGTH) &&
+    isGardenRole(candidate.role)
+  );
+}
+
+export function parseGardenResponse(value: unknown): ParsedGardenResponse | null {
+  if (typeof value !== "object" || value === null) return null;
+  const candidate = value as { userId?: unknown; organizations?: unknown };
+  if (!isNonEmptyIdentifier(candidate.userId)) return null;
+  const organizations = candidate.organizations;
+  if (
+    !Array.isArray(organizations) ||
+    organizations.length > GARDEN_LIST_MAX_ITEMS ||
+    !organizations.every(isGardenSummary)
+  ) {
+    return null;
+  }
+
+  const ids = new Set<string>();
+  const slugs = new Set<string>();
+  for (const organization of organizations) {
+    if (ids.has(organization.id) || slugs.has(organization.slug)) return null;
+    ids.add(organization.id);
+    slugs.add(organization.slug);
+  }
+  return { userId: candidate.userId, organizations };
+}
+
+export type GardenRequest = (
+  input: RequestInfo | URL,
+  init?: RequestInit,
+) => Promise<Response>;
+
+async function readBoundedJson(response: Response): Promise<unknown> {
+  const declaredLength = Number(response.headers.get("content-length"));
+  if (Number.isFinite(declaredLength) && declaredLength > GARDEN_RESPONSE_MAX_BYTES) {
+    throw new Error("GARDEN_RESPONSE_TOO_LARGE");
+  }
+  if (!response.body) throw new Error("GARDEN_RESPONSE_BODY_MISSING");
+
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let receivedBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      receivedBytes += value.byteLength;
+      if (receivedBytes > GARDEN_RESPONSE_MAX_BYTES) {
+        await reader.cancel("GARDEN_RESPONSE_TOO_LARGE").catch(() => undefined);
+        throw new Error("GARDEN_RESPONSE_TOO_LARGE");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const bytes = new Uint8Array(receivedBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  return JSON.parse(text) as unknown;
+}
+
+export async function fetchGardens(
+  request: GardenRequest = fetch,
+  signal?: AbortSignal,
+  expectedUserId?: string,
+): Promise<GardenFetchResult> {
+  if (!isNonEmptyIdentifier(expectedUserId)) return { kind: "identity_unavailable" };
+
+  try {
+    const response = await request(GARDENS_PATH, {
+      method: "GET",
+      credentials: "same-origin",
+      ...(signal ? { signal } : {}),
+    });
+    if (response.status === 404) return { kind: "unconnected" };
+    if (response.status === 401) return { kind: "unauthorized" };
+    if (!response.ok) return { kind: "failed", message: GARDEN_FETCH_ERROR_MESSAGE };
+
+    const body = await readBoundedJson(response);
+    const parsed = parseGardenResponse(body);
+    if (parsed === null) return { kind: "failed", message: GARDEN_FETCH_ERROR_MESSAGE };
+    if (parsed.userId !== expectedUserId) return { kind: "identity_mismatch" };
+    return { kind: "ready", userId: parsed.userId, gardens: parsed.organizations };
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    return { kind: "failed", message: GARDEN_FETCH_ERROR_MESSAGE };
+  }
+}
+
+export function createGardenAttemptGuard() {
+  let currentAttempt = 0;
+  return {
+    begin() {
+      currentAttempt += 1;
+      return currentAttempt;
+    },
+    invalidate() {
+      currentAttempt += 1;
+    },
+    isCurrent(attempt: number) {
+      return attempt === currentAttempt;
+    },
+  };
+}
+
+export function chooseGardenId(
+  gardens: readonly GardenSummary[],
+  previousId?: string,
+): string | null {
+  if (gardens.length === 0) return null;
+  if (previousId && gardens.some((garden) => garden.id === previousId)) return previousId;
+  return gardens[0]?.id ?? null;
+}
+
+export function toGardenState(
+  result: GardenFetchResult,
+  previousId?: string,
+): GardenState {
+  if (result.kind === "ready") {
+    const selectedGardenId = chooseGardenId(result.gardens, previousId);
+    return selectedGardenId === null
+      ? { kind: "empty" }
+      : { kind: "ready", gardens: result.gardens, selectedGardenId };
+  }
+  if (result.kind === "unconnected") return { kind: "unconnected" };
+  if (result.kind === "failed") return result;
+  if (result.kind === "unauthorized") return { kind: "failed", message: "Sessionの有効期限が切れました。ログインし直してください。" };
+  if (result.kind === "identity_unavailable" || result.kind === "identity_mismatch") {
+    return { kind: "failed", message: GARDEN_FETCH_ERROR_MESSAGE };
+  }
+  return { kind: "loading" };
+}
+
+export function selectGarden(
+  state: GardenState,
+  gardenId: string,
+): GardenState {
+  if (state.kind !== "ready") return state;
+  return state.gardens.some((garden) => garden.id === gardenId)
+    ? { ...state, selectedGardenId: gardenId }
+    : state;
+}

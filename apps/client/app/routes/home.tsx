@@ -1,6 +1,9 @@
 import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
 import { AI_APPS } from "../app-shell-model";
+import { useGardens } from "../garden-hooks";
+import { GardenSelector } from "../garden-selector";
+import type { GardenState } from "../garden-model";
 
 export function meta() {
   return [
@@ -18,8 +21,20 @@ const appMarks: Record<string, string> = {
   youroku: "▤",
 };
 
+function shellGardenStatus(state: GardenState): "unconnected" | "empty" | "failed" | "ready" {
+  if (state.kind === "loading" || state.kind === "unconnected") return "unconnected";
+  if (state.kind === "empty") return "empty";
+  if (state.kind === "failed") return "failed";
+  return "ready";
+}
+
 export default function Home() {
   const session = useSession();
+  const gardens = useGardens({
+    enabled: session.state.kind === "authenticated",
+    identityKey: session.state.kind === "authenticated" ? session.state.session.user.id : "",
+    onUnauthorized: session.refresh,
+  });
   if (session.state.kind !== "authenticated") {
     return <SessionEntry state={session.state} refresh={session.refresh} />;
   }
@@ -28,6 +43,7 @@ export default function Home() {
     <AppFrame
       active="home"
       user={session.state.session.user}
+      gardenStatus={shellGardenStatus(gardens.state)}
       onUserAction={session.recordActivity}
     >
       <section className="home-hero" aria-labelledby="home-title">
@@ -41,6 +57,12 @@ export default function Home() {
           <p><strong>今日のホーム</strong>AI Appは接続準備中です。現在は実行できません。</p>
         </div>
       </section>
+
+      <GardenSelector
+        state={gardens.state}
+        onSelect={gardens.choose}
+        onRetry={gardens.refresh}
+      />
 
       <section className="app-section" aria-labelledby="apps-title">
         <div className="section-heading">

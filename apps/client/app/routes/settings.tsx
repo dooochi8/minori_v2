@@ -1,6 +1,7 @@
 import { AppFrame, SessionEntry, SignOutButton } from "../app-shell";
 import { useSession, useThemePreference } from "../app-shell-hooks";
 import type { ThemePreference } from "../app-shell-model";
+import { useGardens } from "../garden-hooks";
 
 export function meta() {
   return [
@@ -18,6 +19,11 @@ const themes: Array<{ value: ThemePreference; label: string; description: string
 export default function Settings() {
   const session = useSession();
   const { theme, setTheme } = useThemePreference();
+  const gardens = useGardens({
+    enabled: session.state.kind === "authenticated",
+    identityKey: session.state.kind === "authenticated" ? session.state.session.user.id : "",
+    onUnauthorized: session.refresh,
+  });
   if (session.state.kind !== "authenticated") {
     return <SessionEntry state={session.state} refresh={session.refresh} />;
   }
@@ -26,6 +32,7 @@ export default function Settings() {
     <AppFrame
       active="settings"
       user={session.state.session.user}
+      gardenStatus={gardens.state.kind === "loading" ? "unconnected" : gardens.state.kind}
       onUserAction={session.recordActivity}
     >
       <header className="settings-heading">
@@ -71,7 +78,7 @@ export default function Settings() {
                 </label>
               ))}
             </fieldset>
-            <p className="settings-note">この端末にはテーマ設定だけを保存します。</p>
+            <p className="settings-note">テーマ設定はこの端末に保存します。ログイン情報のTokenはJavaScriptの保存領域に残しません。</p>
           </div>
         </section>
 
