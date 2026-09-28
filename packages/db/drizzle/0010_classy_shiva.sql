@@ -1,0 +1,2 @@
+DROP INDEX `ai_idempotency_scope_key_idx`;--> statement-breakpoint
+CREATE INDEX `ai_idempotency_principal_key_idx` ON `ai_idempotency_records` (`organization_id`,`user_id`,`operation`,`idempotency_key`);
