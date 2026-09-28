@@ -44,6 +44,21 @@ export function SessionEntry({ state, refresh }: SessionControls) {
     );
   }
 
+  if (state.kind === "cleanup_failed") {
+    return (
+      <main className="session-entry" aria-labelledby="session-title">
+        <section className="session-entry__card">
+          <a className="brand brand--compact" href="/">minori</a>
+          <p className="step-label">LOCAL CLEANUP</p>
+          <h1 id="session-title">端末の下書きを確認できません</h1>
+          <p className="form-message form-message--error" role="alert">{state.message}</p>
+          <button type="button" onClick={refresh}>もう一度確認する</button>
+          <a className="text-link" href="/login">ログイン画面を開く</a>
+        </section>
+      </main>
+    );
+  }
+
   if (state.kind === "signed_out") {
     return (
       <main className="session-entry" aria-labelledby="session-title">
@@ -154,7 +169,11 @@ export function AppFrame({
   );
 }
 
-export function SignOutButton({ onSignedOut }: { onSignedOut: (message: string) => void }) {
+export function SignOutButton({
+  onSignedOut,
+}: {
+  onSignedOut: (message: string) => Promise<boolean> | boolean;
+}) {
   const [state, setState] = useState<"idle" | "busy" | "error">("idle");
 
   async function signOut() {
@@ -171,7 +190,7 @@ export function SignOutButton({ onSignedOut }: { onSignedOut: (message: string) 
         setState("error");
         return;
       }
-      onSignedOut("ログアウトしました。");
+      await onSignedOut("ログアウトしました。");
     } catch {
       setState("error");
     }

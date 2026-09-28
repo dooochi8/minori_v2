@@ -1,0 +1,176 @@
+import {
+  createIndexedDbOfflineDraftStore,
+  OfflineDraftStoreError,
+  type IndexedDbOfflineDraftStore,
+  type OfflineDraftStoreErrorCode,
+} from "@minori/features/offline";
+
+type OfflineDraftLifecycleStore = Pick<
+  IndexedDbOfflineDraftStore,
+  | "getActiveUserId"
+  | "switchActiveUser"
+  | "clearForLogout"
+>;
+
+export type OfflineDraftLifecycleFailureCode =
+  | OfflineDraftStoreErrorCode
+  | "invalid_user_id";
+
+export type OfflineDraftLifecycleResult =
+  | { readonly ok: true; readonly userId: string | null }
+  | { readonly ok: false; readonly code: OfflineDraftLifecycleFailureCode };
+
+export interface OfflineDraftLifecycle {
+  /**
+   * Mark a successfully restored user as active. If another user was left in
+   * the local marker, clear that user's drafts before exposing this user.
+   */
+  activate(userId: string): Promise<OfflineDraftLifecycleResult>;
+  /**
+   * Remove the old user's drafts and marker. The marker is intentionally kept
+   * on failure so a later refresh can retry cleanup before another user is
+   * restored.
+   */
+  clearForLogout(userId?: string): Promise<OfflineDraftLifecycleResult>;
+  getCachedActiveUserId(): string | null;
+}
+
+export interface CreateOfflineDraftLifecycleOptions {
+  readonly store?: OfflineDraftLifecycleStore;
+  readonly indexedDB?: IDBFactory;
+  readonly databaseName?: string;
+}
+
+export class OfflineDraftLifecycleError extends Error {
+  readonly code: OfflineDraftLifecycleFailureCode;
+
+  constructor(code: OfflineDraftLifecycleFailureCode, message: string) {
+    super(message);
+    this.name = "OfflineDraftLifecycleError";
+    this.code = code;
+  }
+}
+
+function errorCode(error: unknown): OfflineDraftLifecycleFailureCode {
+  if (error instanceof OfflineDraftLifecycleError) return error.code;
+  if (error instanceof OfflineDraftStoreError) return error.code;
+  return "storage_failure";
+}
+
+function requireUserId(userId: string): string {
+  if (typeof userId !== "string" || userId.length === 0) {
+    throw new OfflineDraftLifecycleError(
+      "invalid_user_id",
+      "authenticated user identifier is invalid",
+    );
+  }
+  return userId;
+}
+
+function browserIndexedDb(): IDBFactory | null {
+  return typeof indexedDB === "undefined" ? null : indexedDB;
+}
+
+export function createOfflineDraftLifecycle(
+  options: CreateOfflineDraftLifecycleOptions = {},
+): OfflineDraftLifecycle {
+  let store = options.store;
+  let activeUserId: string | null = null;
+  let queue: Promise<void> = Promise.resolve();
+
+  function getStore(): OfflineDraftLifecycleStore {
+    if (store !== undefined) return store;
+    const indexedDatabase = options.indexedDB ?? browserIndexedDb();
+    if (indexedDatabase === null) {
+      throw new OfflineDraftLifecycleError(
+        "storage_unavailable",
+        "offline draft storage is unavailable",
+      );
+    }
+    store = createIndexedDbOfflineDraftStore({
+      indexedDB: indexedDatabase,
+      ...(options.databaseName ? { databaseName: options.databaseName } : {}),
+    });
+    return store;
+  }
+
+  function enqueue<T>(operation: () => Promise<T>): Promise<T> {
+    const next = queue.then(operation, operation);
+    queue = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next;
+  }
+
+  async function activate(userIdInput: string): Promise<OfflineDraftLifecycleResult> {
+    let userId: string;
+    try {
+      userId = requireUserId(userIdInput);
+    } catch (error) {
+      return { ok: false, code: errorCode(error) };
+    }
+
+    return enqueue(async () => {
+      try {
+        await getStore().switchActiveUser(userId);
+        activeUserId = userId;
+        return { ok: true, userId } as const;
+      } catch (error) {
+        try {
+          activeUserId = await getStore().getActiveUserId();
+        } catch {
+          // Preserve the previous cache when storage cannot even be read.
+        }
+        return { ok: false, code: errorCode(error) } as const;
+      }
+    }).catch((error: unknown) => ({ ok: false, code: errorCode(error) }) as const);
+  }
+
+  async function clearForLogout(
+    userIdInput?: string,
+  ): Promise<OfflineDraftLifecycleResult> {
+    let requestedUserId: string | undefined;
+    try {
+      if (userIdInput !== undefined) requestedUserId = requireUserId(userIdInput);
+    } catch (error) {
+      return { ok: false, code: errorCode(error) };
+    }
+
+    return enqueue(async () => {
+      const markerUserId = await getStore().getActiveUserId();
+      const userId = requestedUserId ?? markerUserId;
+      if (userId === null || userId === undefined) {
+        activeUserId = null;
+        return { ok: true, userId: null } as const;
+      }
+      try {
+        await getStore().clearForLogout(userId);
+        activeUserId = markerUserId === userId ? null : markerUserId;
+        return { ok: true, userId } as const;
+      } catch (error) {
+        activeUserId = markerUserId;
+        return { ok: false, code: errorCode(error) } as const;
+      }
+    }).catch((error: unknown) => ({ ok: false, code: errorCode(error) }) as const);
+  }
+
+  return Object.freeze({
+    activate,
+    clearForLogout,
+    getCachedActiveUserId: () => activeUserId,
+  });
+}
+
+let sharedOfflineDraftLifecycle: OfflineDraftLifecycle | null = null;
+
+export function getSharedOfflineDraftLifecycle(): OfflineDraftLifecycle {
+  if (sharedOfflineDraftLifecycle === null) {
+    sharedOfflineDraftLifecycle = createOfflineDraftLifecycle();
+  }
+  return sharedOfflineDraftLifecycle;
+}
+
+export function resetSharedOfflineDraftLifecycle(): void {
+  sharedOfflineDraftLifecycle = null;
+}

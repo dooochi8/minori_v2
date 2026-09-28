@@ -286,6 +286,41 @@ test("logout and account switch invalidate delayed writes while preserving other
   secondTab.close();
 });
 
+test("atomic active-user switch reads the current marker across tabs before clearing", async () => {
+  const indexedDB = new IDBFactory();
+  const firstTab = createIndexedDbOfflineDraftStore({ indexedDB, databaseName: "active-user-switch" });
+  const secondTab = createIndexedDbOfflineDraftStore({ indexedDB, databaseName: "active-user-switch" });
+  const oldDraft = draft();
+  await saveWithCurrentGuard(firstTab, oldDraft, {
+    nowMs: 1_000,
+    formContract,
+    expectedUpdatedAtMs: null,
+  });
+  await firstTab.switchActiveUser("user-1");
+  const delayedGuard = await firstTab.captureWriteGuard("user-1");
+
+  await secondTab.switchActiveUser("user-2");
+  assert.equal(await firstTab.getActiveUserId(), "user-2");
+  assert.deepEqual(
+    await firstTab.list(
+      { userId: "user-1", organizationId: "org-1" },
+      { nowMs: 2_000, featureId: "letter", formContract },
+    ),
+    [],
+  );
+  await assert.rejects(
+    firstTab.save(oldDraft, {
+      nowMs: 1_000,
+      formContract,
+      expectedUpdatedAtMs: null,
+      writeGuard: delayedGuard,
+    }),
+    assertStoreCode("write_invalidated"),
+  );
+  firstTab.close();
+  secondTab.close();
+});
+
 test("requires a user-bound write guard for every save", async () => {
   const indexedDB = new IDBFactory();
   const store = createIndexedDbOfflineDraftStore({ indexedDB, databaseName: "required-guard" });

@@ -11,6 +11,7 @@ import type {
 const DATABASE_VERSION = 1;
 const DRAFT_STORE = "drafts";
 const GENERATION_STORE = "user-generations";
+const ACTIVE_USER_METADATA_KEY = "__minori_active_user__";
 
 export type OfflineDraftStoreErrorCode =
   | "storage_unavailable"
@@ -58,6 +59,10 @@ export interface RestoreOfflineDraftOptions {
 
 export interface IndexedDbOfflineDraftStore {
   captureWriteGuard(userId: string): Promise<OfflineDraftWriteGuard>;
+  /** Read the last authenticated user marker without storing a token or session payload. */
+  getActiveUserId(): Promise<string | null>;
+  /** Atomically clear a previous marker owner and publish the next user marker. */
+  switchActiveUser(userId: string): Promise<void>;
   save(draft: OfflineDraft, options: SaveOfflineDraftOptions): Promise<void>;
   list(
     scope: { readonly userId: string; readonly organizationId: string },
@@ -81,6 +86,7 @@ export interface IndexedDbOfflineDraftStore {
 interface GenerationRow {
   readonly userId: string;
   readonly generation: number;
+  readonly activeUserId?: string | null;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -174,6 +180,23 @@ function generationFrom(value: unknown): number {
   throw new OfflineDraftStoreError(
     "corrupt_row",
     "offline draft generation metadata failed validation",
+  );
+}
+
+function activeUserIdFrom(value: unknown): string | null {
+  if (value === undefined) return null;
+  if (
+    isRecord(value) &&
+    value.userId === ACTIVE_USER_METADATA_KEY &&
+    value.generation === 0 &&
+    (value.activeUserId === null ||
+      (typeof value.activeUserId === "string" && value.activeUserId.length > 0))
+  ) {
+    return value.activeUserId ?? null;
+  }
+  throw new OfflineDraftStoreError(
+    "corrupt_row",
+    "offline draft active-user metadata failed validation",
   );
 }
 
@@ -326,6 +349,12 @@ export function createIndexedDbOfflineDraftStore(
   }
 
   async function captureWriteGuard(userId: string): Promise<OfflineDraftWriteGuard> {
+    if (userId === ACTIVE_USER_METADATA_KEY) {
+      throw new OfflineDraftStoreError(
+        "storage_failure",
+        "user identifier is reserved for offline draft metadata",
+      );
+    }
     const generation = await runTransaction(
       [GENERATION_STORE],
       "readonly",
@@ -337,6 +366,77 @@ export function createIndexedDbOfflineDraftStore(
         ),
     );
     return Object.freeze({ userId, generation });
+  }
+
+  async function getActiveUserId(): Promise<string | null> {
+    return runTransaction(
+      [GENERATION_STORE],
+      "readonly",
+      async (transaction) =>
+        activeUserIdFrom(
+          await requestResult(
+            transaction
+              .objectStore(GENERATION_STORE)
+              .get(ACTIVE_USER_METADATA_KEY) as IDBRequest<unknown>,
+          ),
+        ),
+    );
+  }
+
+  async function switchActiveUser(userId: string): Promise<void> {
+    if (
+      typeof userId !== "string" ||
+      userId.length === 0 ||
+      userId === ACTIVE_USER_METADATA_KEY
+    ) {
+      throw new OfflineDraftStoreError(
+        "storage_failure",
+        "active user identifier is invalid",
+      );
+    }
+    await runTransaction(
+      [DRAFT_STORE, GENERATION_STORE],
+      "readwrite",
+      async (transaction) => {
+        const draftStore = transaction.objectStore(DRAFT_STORE);
+        const generationStore = transaction.objectStore(GENERATION_STORE);
+        const previousUserId = activeUserIdFrom(
+          await requestResult(
+            generationStore.get(ACTIVE_USER_METADATA_KEY) as IDBRequest<unknown>,
+          ),
+        );
+        if (previousUserId !== null && previousUserId !== userId) {
+          const storedRows = await readStoredRows(draftStore);
+          for (const { key, value: rawRow } of storedRows) {
+            if (belongsToUser(rawRow, previousUserId)) {
+              await requestResult(draftStore.delete(key));
+            }
+          }
+          const current = generationFrom(
+            await requestResult(
+              generationStore.get(previousUserId) as IDBRequest<unknown>,
+            ),
+          );
+          const next = current + 1;
+          if (!Number.isSafeInteger(next)) {
+            throw new OfflineDraftStoreError(
+              "storage_failure",
+              "offline draft generation overflowed",
+            );
+          }
+          await requestResult(
+            generationStore.put({ userId: previousUserId, generation: next }),
+          );
+        }
+        await requestResult(
+          generationStore.put({
+            userId: ACTIVE_USER_METADATA_KEY,
+            generation: 0,
+            activeUserId: userId,
+          } satisfies GenerationRow),
+        );
+      },
+    );
   }
 
   async function save(
@@ -542,12 +642,29 @@ export function createIndexedDbOfflineDraftStore(
         }
         const row: GenerationRow = { userId: invalidateUserId, generation: next };
         await requestResult(generationStore.put(row));
+
+        const activeUserRow = activeUserIdFrom(
+          await requestResult(
+            generationStore.get(ACTIVE_USER_METADATA_KEY) as IDBRequest<unknown>,
+          ),
+        );
+        if (activeUserRow === invalidateUserId) {
+          await requestResult(
+            generationStore.put({
+              userId: ACTIVE_USER_METADATA_KEY,
+              generation: 0,
+              activeUserId: null,
+            } satisfies GenerationRow),
+          );
+        }
       }
     });
   }
 
   const store: IndexedDbOfflineDraftStore = {
     captureWriteGuard,
+    getActiveUserId,
+    switchActiveUser,
     save,
     list,
     clearDraft: async (target) =>
