@@ -52,3 +52,39 @@ test("file retry schema reserves one identity and rejects incomplete lease/recei
     response_expires_at='2026-09-28T12:00:00.000Z',revision=2,updated_at_ms=2`).run();
   assert.equal((await db.prepare("SELECT status FROM file_initialize_idempotency_records").first()).status, "committed");
 });
+
+test("invitation schema allows one pending recipient and one receipt per operation/version", async (t) => {
+  const db = await createDatabase(t);
+  const invite = (id, hash) => db.prepare(`INSERT INTO tenant_invitations
+    (id,organization_id,recipient_email,role,status,token_hash,token_version,expires_at_ms,created_at_ms,updated_at_ms,inviter_id)
+    VALUES (?,'schema-org','recipient@example.test','member','pending',?,1,604800001,1,1,'schema-user')`).bind(id, hash).run();
+  await invite("invite-1", "a".repeat(64));
+  await assert.rejects(invite("invite-2", "b".repeat(64)), /UNIQUE/u);
+  for (const assignment of ["role='owner'", "token_version=0", "status='accepted'", "expires_at_ms=1"]) {
+    await assert.rejects(db.prepare(`UPDATE tenant_invitations SET ${assignment}`).run(), /CHECK/u);
+  }
+  const receipt = (id, key, version) => db.prepare(`INSERT INTO tenant_invitation_deliveries
+    (id,invitation_id,organization_id,actor_user_id,operation_id,operation_kind,token_version,status,payload_hash,created_at_ms,updated_at_ms)
+    VALUES (?,'invite-1','schema-org','schema-user',?,'create',?,'queued',?,1,1)`).bind(id, key, version, "c".repeat(64)).run();
+  await receipt("delivery-1", "operation-00000001", 1);
+  await assert.rejects(receipt("delivery-2", "operation-00000001", 2), /UNIQUE/u);
+  await assert.rejects(receipt("delivery-3", "operation-00000002", 1), /UNIQUE/u);
+  await assert.rejects(db.prepare("UPDATE tenant_invitation_deliveries SET status=NULL").run(), /CHECK/u);
+  await db.prepare("UPDATE tenant_invitations SET status='accepted',accepted_at_ms=2,updated_at_ms=2").run();
+  await invite("invite-2", "b".repeat(64));
+});
+
+test("AI results have one retained artifact per Run and enforce payload/expiry bounds", async (t) => {
+  const db = await createDatabase(t);
+  await db.prepare(`INSERT INTO ai_runs
+    (id,organization_id,user_id,feature_id,operation,idempotency_key,payload_fingerprint,status,settlement_status,created_at,updated_at)
+    VALUES ('run-1','schema-org','schema-user','mail','generate','result-key','fingerprint','running','not_started','2026-09-28T08:00:00.000Z','2026-09-28T08:00:00.000Z')`).run();
+  await db.prepare(`INSERT INTO ai_run_results
+    (run_id,organization_id,user_id,result_reference,content,retention_expires_at,created_at)
+    VALUES ('run-1','schema-org','schema-user','artifact-1','合成結果','2026-10-28T08:00:00.000Z','2026-09-28T08:00:00.000Z')`).run();
+  await assert.rejects(db.prepare("UPDATE ai_run_results SET content=?").bind("x".repeat(65_537)).run(), /CHECK/u);
+  await assert.rejects(db.prepare("UPDATE ai_run_results SET retention_expires_at=created_at").run(), /CHECK/u);
+  await assert.rejects(db.prepare("UPDATE ai_run_results SET run_id='missing-run'").run(), /FOREIGN KEY/u);
+  await db.prepare("DELETE FROM ai_runs WHERE id='run-1'").run();
+  assert.equal((await db.prepare("SELECT COUNT(*) AS count FROM ai_run_results").first()).count, 0);
+});

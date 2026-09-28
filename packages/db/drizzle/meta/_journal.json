@@ -92,6 +92,13 @@
       "when": 1790584743465,
       "tag": "0012_grey_exiles",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1790585055818,
+      "tag": "0013_motionless_gladiator",
+      "breakpoints": true
     }
   ]
 }
