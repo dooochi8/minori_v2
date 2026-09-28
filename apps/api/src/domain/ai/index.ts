@@ -58,6 +58,8 @@ export type {
   DispatchClaim,
   DispatchClaimInput,
   DispatchLeaseInput,
+  DispatchUnknownInput,
+  DispatchUnknownUsageEvent,
   DispatchRetryableErrorCode,
   DispatchState,
   DispatchStatus,

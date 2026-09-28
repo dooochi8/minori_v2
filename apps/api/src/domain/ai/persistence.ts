@@ -6,7 +6,9 @@ import {
 } from "../usage/repository.js";
 import type {
   CreateUsageReservationInput,
+  ReleaseUsageEvent,
   ReconcileUsageEvent,
+  SettleUsageEvent,
   UsageEvent,
   UsageReservation,
 } from "../usage/index.js";
@@ -150,9 +152,20 @@ export interface DispatchLeaseInput {
   readonly now: string;
 }
 
+export type DispatchUnknownUsageEvent = SettleUsageEvent | ReleaseUsageEvent;
+
+export interface DispatchUnknownInput extends DispatchLeaseInput {
+  /** Unknown Provider acceptance must be recorded in Usage in the same batch. */
+  readonly usageEvent: DispatchUnknownUsageEvent;
+}
+
 export interface ExpiredDispatchInput {
   readonly dispatchKey: string;
   readonly now: string;
+  /** Optional stale-lease identity; the sweeper may close by dispatch key after expiry. */
+  readonly claimToken?: string;
+  /** Unknown Provider acceptance must be recorded in Usage in the same batch. */
+  readonly usageEvent: DispatchUnknownUsageEvent;
 }
 
 export interface CompleteDispatchInput extends DispatchLeaseInput {
@@ -531,132 +544,84 @@ export class DurableAiRepository {
     }
   }
 
-  async markDispatchUnknown(input: DispatchLeaseInput): Promise<boolean> {
-    assertLeaseInput(input);
-    const current = await this.#findDispatch(input.dispatchKey);
-    if (current === null) {
-      throw new DurableAiRepositoryError("DISPATCH_NOT_FOUND", "dispatch was not found");
-    }
-    if (current.status !== "leased" || current.lease_token !== input.claimToken) return false;
-    const guardId = crypto.randomUUID();
-    try {
-      await this.#database.batch([
-        this.#database
-          .prepare(
-            "INSERT INTO ai_dispatch_transaction_guards (id, assertion) SELECT ?1, CASE WHEN EXISTS (SELECT 1 FROM ai_dispatch_outbox WHERE dispatch_key = ?2 AND status = 'leased' AND lease_token = ?3) THEN 1 ELSE 0 END",
-          )
-          .bind(guardId, input.dispatchKey, input.claimToken),
-        this.#database
-          .prepare(
-            "UPDATE ai_dispatch_outbox SET status = 'unknown', lease_token = NULL, lease_expires_at = NULL, last_error_code = 'provider_acceptance_unknown', updated_at = ?1 WHERE dispatch_key = ?2 AND status = 'leased' AND lease_token = ?3",
-          )
-          .bind(input.now, input.dispatchKey, input.claimToken),
-        this.#database
-          .prepare(
-            "UPDATE ai_attempts SET status = 'unknown', updated_at = ?1 WHERE id = (SELECT attempt_id FROM ai_dispatch_outbox WHERE dispatch_key = ?2) AND status = 'running'",
-          )
-          .bind(input.now, input.dispatchKey),
-        this.#database
-          .prepare(
-            "UPDATE ai_runs SET settlement_status = 'reconciliation_pending', updated_at = ?1, version = version + 1 WHERE id = (SELECT run_id FROM ai_dispatch_outbox WHERE dispatch_key = ?2)",
-          )
-          .bind(input.now, input.dispatchKey),
-        this.#database
-          .prepare("DELETE FROM ai_dispatch_transaction_guards WHERE id = ?1")
-          .bind(guardId),
-      ]);
-      return true;
-    } catch {
-      return false;
-    }
+  async markDispatchUnknown(input: DispatchUnknownInput): Promise<boolean> {
+    return this.#markDispatchUnknown(input, false);
   }
 
   async markExpiredDispatchUnknown(input: ExpiredDispatchInput): Promise<boolean> {
-    assertIdentifier(input.dispatchKey, "dispatchKey");
-    assertUtcTimestamp(input.now, "now");
-    const current = await this.#findDispatch(input.dispatchKey);
-    if (current === null) {
-      throw new DurableAiRepositoryError("DISPATCH_NOT_FOUND", "dispatch was not found");
-    }
-    if (
-      current.status !== "leased" ||
-      current.lease_expires_at === null ||
-      Date.parse(current.lease_expires_at) > Date.parse(input.now)
-    ) {
-      return false;
-    }
-    const guardId = crypto.randomUUID();
-    try {
-      await this.#database.batch([
-        this.#database
-          .prepare(
-            "INSERT INTO ai_dispatch_transaction_guards (id, assertion) SELECT ?1, CASE WHEN EXISTS (SELECT 1 FROM ai_dispatch_outbox o INNER JOIN ai_attempts a ON a.id = o.attempt_id INNER JOIN ai_runs r ON r.id = o.run_id WHERE o.dispatch_key = ?2 AND o.status = 'leased' AND o.lease_expires_at <= ?3 AND a.status = 'running' AND a.run_id = o.run_id AND r.id = o.run_id AND r.status IN ('queued', 'running', 'streaming')) THEN 1 ELSE 0 END",
-          )
-          .bind(guardId, input.dispatchKey, input.now),
-        this.#database
-          .prepare(
-            "UPDATE ai_dispatch_outbox SET status = 'unknown', lease_token = NULL, lease_expires_at = NULL, last_error_code = 'provider_acceptance_unknown', updated_at = ?1 WHERE dispatch_key = ?2 AND status = 'leased' AND lease_expires_at <= ?1",
-          )
-          .bind(input.now, input.dispatchKey),
-        this.#database
-          .prepare(
-            "UPDATE ai_attempts SET status = 'unknown', updated_at = ?1 WHERE id = (SELECT attempt_id FROM ai_dispatch_outbox WHERE dispatch_key = ?2) AND status = 'running'",
-          )
-          .bind(input.now, input.dispatchKey),
-        this.#database
-          .prepare(
-            "UPDATE ai_runs SET settlement_status = 'reconciliation_pending', updated_at = ?1, version = version + 1 WHERE id = (SELECT run_id FROM ai_dispatch_outbox WHERE dispatch_key = ?2)",
-          )
-          .bind(input.now, input.dispatchKey),
-        this.#database
-          .prepare("DELETE FROM ai_dispatch_transaction_guards WHERE id = ?1")
-          .bind(guardId),
-      ]);
-      return true;
-    } catch {
-      return false;
-    }
+    return this.#markDispatchUnknown(input, true);
   }
 
-  async completeDispatch(input: CompleteDispatchInput): Promise<boolean> {
-    assertLeaseInput(input);
-    if (input.outcome !== "succeeded" && input.outcome !== "failed") {
-      throw new DurableAiRepositoryError("INVALID_INPUT", "dispatch outcome is invalid");
-    }
-    if (
-      input.providerRequestId !== undefined &&
-      !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u.test(input.providerRequestId)
-    ) {
-      throw new DurableAiRepositoryError("INVALID_INPUT", "providerRequestId is invalid");
-    }
+  /**
+   * The old completion API had no Usage event and could leave a Run and
+   * reservation unfinished. Keep the symbol for source compatibility, but
+   * fail closed so callers must use finalizeDispatch instead.
+   */
+  async completeDispatch(_input: CompleteDispatchInput): Promise<boolean> {
+    throw new DurableAiRepositoryError(
+      "INVALID_INPUT",
+      "completeDispatch is retired; use finalizeDispatch with a Usage event",
+    );
+  }
+
+  async #markDispatchUnknown(
+    input: DispatchUnknownInput | ExpiredDispatchInput,
+    expired: boolean,
+  ): Promise<boolean> {
+    assertIdentifier(input.dispatchKey, "dispatchKey");
+    assertUtcTimestamp(input.now, "now");
+    validateUnknownUsageEvent(input.usageEvent);
     const current = await this.#findDispatch(input.dispatchKey);
     if (current === null) {
       throw new DurableAiRepositoryError("DISPATCH_NOT_FOUND", "dispatch was not found");
     }
-    if (current.status !== "leased" || current.lease_token !== input.claimToken) return false;
-    const guardId = crypto.randomUUID();
+    const leaseIsExpired =
+      current.lease_expires_at !== null && !isLeaseActive(current.lease_expires_at, input.now);
+    if (
+      current.status !== "leased" ||
+      (input.claimToken !== undefined && current.lease_token !== input.claimToken) ||
+      (expired ? !leaseIsExpired : !isLeaseActive(current.lease_expires_at, input.now))
+    ) {
+      return false;
+    }
+
+    const [run, attempt] = await Promise.all([
+      this.getRun(current.run_id),
+      this.#findAttempt(current.attempt_id),
+    ]);
+    if (run === null || attempt === null) {
+      throw new DurableAiRepositoryError(
+        "CORRUPT_STATE",
+        "dispatch unknown rows are incomplete",
+      );
+    }
+    if (
+      run.status !== "running" &&
+      run.status !== "streaming"
+    ) {
+      return false;
+    }
+    if (run.settlementStatus !== "not_started" || attempt.status !== "running") {
+      return false;
+    }
+    validateUnknownUsageScope(input.usageEvent, run, attempt);
+
     try {
-      await this.#database.batch([
-        this.#database
-          .prepare(
-            "INSERT INTO ai_dispatch_transaction_guards (id, assertion) SELECT ?1, CASE WHEN EXISTS (SELECT 1 FROM ai_dispatch_outbox WHERE dispatch_key = ?2 AND status = 'leased' AND lease_token = ?3) THEN 1 ELSE 0 END",
-          )
-          .bind(guardId, input.dispatchKey, input.claimToken),
-        this.#database
-          .prepare(
-            "UPDATE ai_dispatch_outbox SET status = 'completed', lease_token = NULL, lease_expires_at = NULL, last_error_code = NULL, updated_at = ?1 WHERE dispatch_key = ?2 AND status = 'leased' AND lease_token = ?3",
-          )
-          .bind(input.now, input.dispatchKey, input.claimToken),
-        this.#database
-          .prepare(
-            "UPDATE ai_attempts SET status = ?1, provider_request_id = COALESCE(?2, provider_request_id), updated_at = ?3 WHERE id = (SELECT attempt_id FROM ai_dispatch_outbox WHERE dispatch_key = ?4) AND status = 'running'",
-          )
-          .bind(input.outcome, input.providerRequestId ?? null, input.now, input.dispatchKey),
-        this.#database
-          .prepare("DELETE FROM ai_dispatch_transaction_guards WHERE id = ?1")
-          .bind(guardId),
-      ]);
-      return true;
+      const transition = await this.#usage.applyEventWithAtomicStatements(
+        `reservation:${run.id}`,
+        input.usageEvent,
+        () =>
+          markDispatchUnknownStatements(this.#database, {
+            dispatchKey: input.dispatchKey,
+            claimToken: input.claimToken ?? null,
+            now: input.now,
+            run,
+            attemptId: attempt.id,
+            providerRequestId: input.usageEvent.providerRequestId,
+            expired,
+          }),
+      );
+      return !transition.duplicate;
     } catch {
       return false;
     }
@@ -1292,6 +1257,114 @@ function validateReconcileUsageEvent(event: ReconcileUsageEvent, runId: string):
   }
 }
 
+function validateUnknownUsageEvent(event: DispatchUnknownUsageEvent): void {
+  if (
+    (event.type !== "settle" && event.type !== "release") ||
+    event.providerUsage.status !== "unknown"
+  ) {
+    throw new DurableAiRepositoryError(
+      "INVALID_INPUT",
+      "dispatch unknown transition requires a settle or release event with unknown Provider usage",
+    );
+  }
+  assertIdentifier(event.sourceEventKey, "usageEvent.sourceEventKey");
+  assertIdentifier(event.runId, "usageEvent.runId");
+  assertIdentifier(event.organizationId, "usageEvent.organizationId");
+  assertIdentifier(event.featureId, "usageEvent.featureId");
+  assertIdentifier(event.attemptId, "usageEvent.attemptId");
+  if (event.providerRequestId !== null) {
+    if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u.test(event.providerRequestId)) {
+      throw new DurableAiRepositoryError(
+        "INVALID_INPUT",
+        "usageEvent.providerRequestId is invalid",
+      );
+    }
+  }
+  assertUtcTimestamp(event.occurredAt, "usageEvent.occurredAt");
+  if (
+    event.type === "settle" &&
+    (!Number.isSafeInteger(event.consumedUserCredits) || event.consumedUserCredits < 0)
+  ) {
+    throw new DurableAiRepositoryError(
+      "INVALID_INPUT",
+      "usageEvent.consumedUserCredits is invalid",
+    );
+  }
+}
+
+function validateUnknownUsageScope(
+  event: DispatchUnknownUsageEvent,
+  run: AiRun,
+  attempt: StoredAttemptRow,
+): void {
+  if (
+    attempt.run_id !== run.id ||
+    event.runId !== run.id ||
+    event.organizationId !== run.organizationId ||
+    event.userId !== run.userId ||
+    event.featureId !== run.featureId ||
+    event.attemptId !== attempt.id ||
+    (attempt.provider_request_id !== null &&
+      event.providerRequestId !== attempt.provider_request_id)
+  ) {
+    throw new DurableAiRepositoryError(
+      "INVALID_INPUT",
+      "dispatch unknown Usage scope does not match the Run and Attempt",
+    );
+  }
+}
+
+interface MarkDispatchUnknownStatementInput {
+  readonly dispatchKey: string;
+  readonly claimToken: string | null;
+  readonly now: string;
+  readonly run: AiRun;
+  readonly attemptId: string;
+  readonly providerRequestId: string | null;
+  readonly expired: boolean;
+}
+
+function markDispatchUnknownStatements(
+  database: D1Database,
+  input: MarkDispatchUnknownStatementInput,
+): D1PreparedStatement[] {
+  const guardId = crypto.randomUUID();
+  const leasePredicate = input.expired ? "o.lease_expires_at <= ?5" : "o.lease_expires_at > ?5";
+  return [
+    database
+      .prepare(
+        `INSERT INTO ai_dispatch_transaction_guards (id, assertion) SELECT ?1, CASE WHEN EXISTS (SELECT 1 FROM ai_dispatch_outbox o INNER JOIN ai_attempts a ON a.id = o.attempt_id INNER JOIN ai_runs r ON r.id = o.run_id WHERE o.dispatch_key = ?2 AND o.attempt_id = ?3 AND o.status = 'leased' AND (?4 IS NULL OR o.lease_token = ?4) AND ${leasePredicate} AND a.status = 'running' AND a.run_id = o.run_id AND r.id = o.run_id AND r.organization_id = ?6 AND r.user_id = ?7 AND r.status IN ('running', 'streaming') AND r.settlement_status = 'not_started') THEN 1 ELSE 0 END`,
+      )
+      .bind(
+        guardId,
+        input.dispatchKey,
+        input.attemptId,
+        input.claimToken,
+        input.now,
+        input.run.organizationId,
+        input.run.userId,
+      ),
+    database
+      .prepare(
+        `UPDATE ai_dispatch_outbox SET status = 'unknown', lease_token = NULL, lease_expires_at = NULL, last_error_code = 'provider_acceptance_unknown', updated_at = ?1 WHERE dispatch_key = ?2 AND status = 'leased' AND (?3 IS NULL OR lease_token = ?3) AND ${input.expired ? "lease_expires_at <= ?1" : "lease_expires_at > ?1"}`,
+      )
+      .bind(input.now, input.dispatchKey, input.claimToken),
+    database
+      .prepare(
+        "UPDATE ai_attempts SET status = 'unknown', provider_request_id = COALESCE(?1, provider_request_id), updated_at = ?2 WHERE id = ?3 AND run_id = ?4 AND status = 'running'",
+      )
+      .bind(input.providerRequestId, input.now, input.attemptId, input.run.id),
+    database
+      .prepare(
+        "UPDATE ai_runs SET settlement_status = 'reconciliation_pending', updated_at = ?1, version = version + 1 WHERE id = ?2 AND status IN ('running', 'streaming') AND settlement_status = 'not_started'",
+      )
+      .bind(input.now, input.run.id),
+    database
+      .prepare("DELETE FROM ai_dispatch_transaction_guards WHERE id = ?1")
+      .bind(guardId),
+  ];
+}
+
 interface FinalizeDispatchStatementInput {
   readonly dispatchKey: string;
   readonly claimToken: string;
@@ -1403,9 +1476,9 @@ function reconcileRunStatements(
   const guard = isSettled
     ? database
         .prepare(
-          "INSERT INTO ai_dispatch_transaction_guards (id, assertion) SELECT ?1, CASE WHEN EXISTS (SELECT 1 FROM ai_runs r WHERE r.id = ?2 AND r.settlement_status = 'reconciliation_pending' AND r.status IN ('running', 'streaming') AND r.result_reference IS NOT NULL AND EXISTS (SELECT 1 FROM ai_run_results rr WHERE rr.run_id = r.id AND rr.organization_id = r.organization_id AND rr.user_id = r.user_id AND rr.result_reference = r.result_reference AND rr.retention_expires_at > ?3)) THEN 1 ELSE 0 END",
+          "INSERT INTO ai_dispatch_transaction_guards (id, assertion) SELECT ?1, CASE WHEN EXISTS (SELECT 1 FROM ai_runs r WHERE r.id = ?2 AND r.settlement_status = 'reconciliation_pending' AND r.status IN ('running', 'streaming') AND r.result_reference IS NOT NULL AND EXISTS (SELECT 1 FROM ai_run_results rr WHERE rr.run_id = r.id AND rr.organization_id = r.organization_id AND rr.user_id = r.user_id AND rr.result_reference = r.result_reference)) THEN 1 ELSE 0 END",
         )
-        .bind(guardId, input.run.id, input.now)
+        .bind(guardId, input.run.id)
     : database
         .prepare(
           "INSERT INTO ai_dispatch_transaction_guards (id, assertion) SELECT ?1, CASE WHEN EXISTS (SELECT 1 FROM ai_runs r WHERE r.id = ?2 AND r.settlement_status = 'reconciliation_pending' AND r.status IN ('running', 'streaming', 'failed')) THEN 1 ELSE 0 END",

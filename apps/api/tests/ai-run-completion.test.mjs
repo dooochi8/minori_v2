@@ -267,6 +267,70 @@ test("durable completion commits provider result, Usage settlement, and GET/SSE 
   assert.match(sseBody, /event: completed/u);
 });
 
+test("Run read keeps one D1 batch snapshot when finalization follows the snapshot", async (t) => {
+  const { database, repository } = await createFixture(t);
+  const accepted = await repository.acceptRun(acceptance());
+  const claim = await claimDispatch(repository, accepted);
+  let finalizeCalls = 0;
+  const interleavedDatabase = {
+    prepare: (...args) => database.prepare(...args),
+    async batch(statements) {
+      const snapshot = await database.batch(statements);
+      if (finalizeCalls === 0) {
+        finalizeCalls += 1;
+        assert.equal(
+          await repository.finalizeDispatch({
+            dispatchKey: accepted.dispatch.dispatchKey,
+            claimToken: claim.claimToken,
+            now: LATER,
+            outcome: "succeeded",
+            providerRequestId: "provider-request-snapshot",
+            result: {
+              reference: `result-${accepted.run.id}`,
+              content: "snapshot result",
+              retentionExpiresAt: RETENTION,
+            },
+            usageEvent: settleEvent(accepted, "provider-request-snapshot", {
+              status: "known",
+              cost: cost(),
+            }),
+          }),
+          true,
+        );
+      }
+      return snapshot;
+    },
+  };
+  const readRepository = createDurableAiRunReadRepository({
+    database: interleavedDatabase,
+    now: () => LATER,
+  });
+
+  const snapshot = await readRepository.getRun(accepted.run.id, {
+    afterSequence: 0,
+    eventLimit: 100,
+  });
+  assert.ok(snapshot);
+  assert.equal(finalizeCalls, 1);
+  assert.equal(snapshot.run.status, "running");
+  assert.equal(snapshot.latestSequence, 1);
+  assert.deepEqual(snapshot.events.map((event) => event.type), ["accepted"]);
+  assert.equal(snapshot.result, null);
+
+  const afterFinalization = await readRepository.getRun(accepted.run.id, {
+    afterSequence: 0,
+    eventLimit: 0,
+  });
+  assert.ok(afterFinalization);
+  assert.equal(afterFinalization.run.status, "succeeded");
+  assert.equal(afterFinalization.latestSequence, 2);
+  assert.deepEqual(afterFinalization.events, []);
+  assert.deepEqual(afterFinalization.result, {
+    reference: `result-${accepted.run.id}`,
+    content: "snapshot result",
+  });
+});
+
 test("failed completion releases known Usage and does not create a result", async (t) => {
   const { database, repository } = await createFixture(t);
   const accepted = await repository.acceptRun(acceptance());
@@ -335,6 +399,59 @@ test("unknown Usage commits the result without redispatch; reconciliation settle
     now: LATER,
     event: reconcileEvent(accepted, "provider-request-unknown"),
   }), false);
+});
+
+test("expired result stays nullable while reconciliation settles Usage after retention", async (t) => {
+  const { database, repository } = await createFixture(t);
+  const accepted = await repository.acceptRun(acceptance());
+  const claim = await claimDispatch(repository, accepted);
+  const retentionExpiresAt = "2026-09-28T00:11:00.001Z";
+  assert.equal(
+    await repository.finalizeDispatch({
+      dispatchKey: accepted.dispatch.dispatchKey,
+      claimToken: claim.claimToken,
+      now: LATER,
+      outcome: "succeeded",
+      providerRequestId: "provider-request-expired",
+      result: {
+        reference: `result-${accepted.run.id}`,
+        content: "本文は保持期限後に返さない",
+        retentionExpiresAt,
+      },
+      usageEvent: settleEvent(accepted, "provider-request-expired", {
+        status: "unknown",
+      }),
+    }),
+    true,
+  );
+
+  assert.equal(
+    await repository.reconcileRun({
+      runId: accepted.run.id,
+      now: "2026-09-28T00:12:00.000Z",
+      event: reconcileEvent(accepted, "provider-request-expired"),
+    }),
+    true,
+  );
+  const settled = await repository.getRun(accepted.run.id);
+  assert.equal(settled.status, "succeeded");
+  assert.equal(settled.settlementStatus, "settled");
+
+  const readRepository = createDurableAiRunReadRepository({
+    database,
+    now: () => "2026-09-28T00:12:00.000Z",
+  });
+  const expired = await readRepository.getRun(accepted.run.id, {
+    afterSequence: 0,
+    eventLimit: 0,
+  });
+  assert.ok(expired);
+  assert.equal(expired.result, null);
+  assert.equal(expired.resultExpired, true);
+  assert.equal(
+    (await database.prepare("SELECT content FROM ai_run_results WHERE run_id = ?1").bind(accepted.run.id).first()).content,
+    "本文は保持期限後に返さない",
+  );
 });
 
 test("finalization cannot commit after lease expiry", async (t) => {

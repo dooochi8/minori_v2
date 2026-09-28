@@ -34,9 +34,31 @@ interface StoredEventRow {
   readonly status: string;
 }
 
-interface StoredResultRow {
+interface StoredResultMetadataRow {
+  readonly result_reference: string;
+  readonly retention_expires_at: string;
+}
+
+interface StoredResultContentRow {
   readonly result_reference: string;
   readonly content: string;
+}
+
+function firstBatchRow<T>(
+  result: D1Result<unknown> | undefined,
+  label: string,
+): T | null {
+  if (result === undefined || result.success !== true || !Array.isArray(result.results)) {
+    throw new Error(`stored AI Run ${label} query result is invalid`);
+  }
+  return (result.results as T[])[0] ?? null;
+}
+
+function batchRows<T>(result: D1Result<unknown> | undefined, label: string): T[] {
+  if (result === undefined || result.success !== true || !Array.isArray(result.results)) {
+    throw new Error(`stored AI Run ${label} query result is invalid`);
+  }
+  return result.results as T[];
 }
 
 const RUN_EVENT_TYPES = new Set<RunEvent["type"]>([
@@ -139,18 +161,51 @@ export function createDurableAiRunReadRepository(
         throw new Error("runId is invalid");
       }
       assertReadOptions(readOptions);
-      const row = await options.database
-        .prepare(
-          "SELECT id, organization_id, user_id, feature_id, parent_run_id, status, settlement_status, result_reference FROM ai_runs WHERE id = ?1",
-        )
-        .bind(runId)
-        .first<StoredRunRow>();
+      const retentionNow = now();
+      const statements: D1PreparedStatement[] = [
+        options.database
+          .prepare(
+            "SELECT id, organization_id, user_id, feature_id, parent_run_id, status, settlement_status, result_reference FROM ai_runs WHERE id = ?1",
+          )
+          .bind(runId),
+        options.database
+          .prepare("SELECT COALESCE(MAX(sequence), 0) AS latest_sequence FROM ai_run_events WHERE run_id = ?1")
+          .bind(runId),
+      ];
+      if (readOptions.eventLimit > 0) {
+        statements.push(
+          options.database
+            .prepare(
+              "SELECT sequence, type, status FROM ai_run_events WHERE run_id = ?1 AND sequence > ?2 ORDER BY sequence LIMIT ?3",
+            )
+            .bind(runId, readOptions.afterSequence, readOptions.eventLimit),
+        );
+      }
+      const resultMetadataStatementIndex = statements.length;
+      statements.push(
+        options.database
+          .prepare(
+            "SELECT result.result_reference, result.retention_expires_at FROM ai_run_results AS result INNER JOIN ai_runs AS run ON run.id = result.run_id WHERE run.id = ?1 AND run.status = 'succeeded' AND run.settlement_status = 'settled' AND run.result_reference = result.result_reference AND result.organization_id = run.organization_id AND result.user_id = run.user_id LIMIT 1",
+          )
+          .bind(runId),
+      );
+      const resultContentStatementIndex = statements.length;
+      statements.push(
+        options.database
+          .prepare(
+            "SELECT result.result_reference, result.content FROM ai_run_results AS result INNER JOIN ai_runs AS run ON run.id = result.run_id WHERE run.id = ?1 AND run.status = 'succeeded' AND run.settlement_status = 'settled' AND run.result_reference = result.result_reference AND result.organization_id = run.organization_id AND result.user_id = run.user_id AND result.retention_expires_at > ?2 AND length(result.content) <= ?3 LIMIT 1",
+          )
+          .bind(runId, retentionNow, MAX_RESULT_CONTENT_BYTES),
+      );
+
+      const results = await options.database.batch(statements);
+      const row = firstBatchRow<StoredRunRow>(results[0], "Run");
       if (row === null) return null;
       const run = decodeRun(row);
-      const latestRow = await options.database
-        .prepare("SELECT COALESCE(MAX(sequence), 0) AS latest_sequence FROM ai_run_events WHERE run_id = ?1")
-        .bind(runId)
-        .first<{ latest_sequence: number }>();
+      const latestRow = firstBatchRow<{ latest_sequence: number }>(
+        results[1],
+        "event cursor",
+      );
       if (latestRow === null || !Number.isSafeInteger(latestRow.latest_sequence)) {
         throw new Error("stored AI Run event cursor is invalid");
       }
@@ -158,17 +213,11 @@ export function createDurableAiRunReadRepository(
       const eventRows =
         readOptions.eventLimit === 0
           ? []
-          : (
-              await options.database
-                .prepare(
-                  "SELECT sequence, type, status FROM ai_run_events WHERE run_id = ?1 AND sequence > ?2 ORDER BY sequence LIMIT ?3",
-                )
-                .bind(runId, readOptions.afterSequence, readOptions.eventLimit)
-                .all<StoredEventRow>()
-            ).results;
+          : batchRows<StoredEventRow>(results[2], "event");
       const events = eventRows.map((event) => decodeEvent(event, run.id));
 
       let result: StoredAiRun["result"] = null;
+      let resultExpired = false;
       if (
         run.status === "succeeded" &&
         run.settlementStatus === "settled" &&
@@ -177,39 +226,46 @@ export function createDurableAiRunReadRepository(
         if (run.resultReference.length > MAX_RESULT_REFERENCE_LENGTH) {
           throw new Error("stored AI Run result reference is too large");
         }
-        const retentionNow = now();
         assertCanonicalUtc(retentionNow);
-        const resultRow = await options.database
-          .prepare(
-            "SELECT result_reference, content FROM ai_run_results WHERE run_id = ?1 AND organization_id = ?2 AND user_id = ?3 AND result_reference = ?4 AND retention_expires_at > ?5 AND length(content) <= ?6 LIMIT 1",
-          )
-          .bind(
-            run.id,
-            run.organizationId,
-            run.userId,
-            run.resultReference,
-            retentionNow,
-            MAX_RESULT_CONTENT_BYTES,
-          )
-          .first<StoredResultRow>();
+        const resultMetadataRow = firstBatchRow<StoredResultMetadataRow>(
+          results[resultMetadataStatementIndex],
+          "result metadata",
+        );
+        const resultContentRow = firstBatchRow<StoredResultContentRow>(
+          results[resultContentStatementIndex],
+          "result",
+        );
         if (
-          resultRow !== null &&
-          resultRow.result_reference === run.resultReference &&
-          resultRow.content.length <= MAX_RESULT_CONTENT_CODE_UNITS &&
-          new TextEncoder().encode(resultRow.content).byteLength <= MAX_RESULT_CONTENT_BYTES
+          resultMetadataRow !== null &&
+          resultMetadataRow.result_reference === run.resultReference
         ) {
-          result = {
-            reference: resultRow.result_reference,
-            content: resultRow.content,
-          };
+          assertCanonicalUtc(resultMetadataRow.retention_expires_at);
+          if (resultMetadataRow.retention_expires_at <= retentionNow) {
+            resultExpired = true;
+          } else if (
+            resultContentRow !== null &&
+            resultContentRow.result_reference === run.resultReference &&
+            resultContentRow.content.length <= MAX_RESULT_CONTENT_CODE_UNITS &&
+            new TextEncoder().encode(resultContentRow.content).byteLength <=
+              MAX_RESULT_CONTENT_BYTES
+          ) {
+            result = {
+              reference: resultContentRow.result_reference,
+              content: resultContentRow.content,
+            };
+          }
         }
       }
-      return {
+      const stored: StoredAiRun = {
         run,
         events,
         latestSequence: latestRow.latest_sequence,
         result,
       };
+      if (resultExpired) {
+        return Object.assign(stored, { resultExpired: true });
+      }
+      return stored;
     },
   };
 }
