@@ -117,11 +117,21 @@ export class FileMaintenanceError extends Error {
   }
 }
 
+export interface FileMaintenanceCursor {
+  readonly createdAtMs: number;
+  readonly fileId: string;
+}
+
 export interface FileMaintenanceRunRequest {
   /** A testable, request-scoped clock. Defaults to the service clock. */
   readonly nowEpochMs?: number;
   /** Maximum rows touched by one invocation. The hard upper bound is 100. */
   readonly limit?: number;
+  /**
+   * Keyset position from a previous page. Pass the returned nextCursor until
+   * it becomes null, then start a new sweep without a cursor.
+   */
+  readonly cursor?: FileMaintenanceCursor | null;
 }
 
 export interface FileMaintenanceRunResult {
@@ -135,6 +145,8 @@ export interface FileMaintenanceRunResult {
   readonly skipped: number;
   /** R2 deletes that failed after D1 rejection was durably recorded. */
   readonly failed: number;
+  /** The next keyset position, or null when this sweep reached its end. */
+  readonly nextCursor: FileMaintenanceCursor | null;
 }
 
 export interface FileMaintenanceService {
@@ -168,7 +180,11 @@ function readChanges(result: D1Result<unknown>): number {
 function assertRunRequest(
   request: FileMaintenanceRunRequest,
   clock: () => number,
-): { readonly nowEpochMs: number; readonly limit: number } {
+): {
+  readonly nowEpochMs: number;
+  readonly limit: number;
+  readonly cursor: FileMaintenanceCursor | null;
+} {
   if (typeof request !== "object" || request === null) {
     throw new FileMaintenanceError("invalid_input");
   }
@@ -182,15 +198,53 @@ function assertRunRequest(
   ) {
     throw new FileMaintenanceError("invalid_input");
   }
-  return { nowEpochMs, limit };
+  let cursor: FileMaintenanceCursor | null = null;
+  if (request.cursor !== undefined && request.cursor !== null) {
+    if (
+      !isRecord(request.cursor) ||
+      !isSafeEpoch(request.cursor.createdAtMs) ||
+      !isIdentifier(request.cursor.fileId)
+    ) {
+      throw new FileMaintenanceError("invalid_input");
+    }
+    cursor = Object.freeze({
+      createdAtMs: request.cursor.createdAtMs,
+      fileId: request.cursor.fileId,
+    });
+  }
+  return { nowEpochMs, limit, cursor };
+}
+
+function cursorFromRow(value: unknown): FileMaintenanceCursor {
+  if (
+    !isRecord(value) ||
+    !isSafeEpoch(value.created_at_ms) ||
+    !isIdentifier(value.id)
+  ) {
+    throw new FileMaintenanceError("storage_unavailable");
+  }
+  return Object.freeze({
+    createdAtMs: value.created_at_ms as number,
+    fileId: value.id as string,
+  });
 }
 
 async function findCandidates(
   database: D1Database,
   nowEpochMs: number,
   limit: number,
+  cursor: FileMaintenanceCursor | null,
 ): Promise<unknown[]> {
   let result: D1Result<unknown>;
+  const cursorPredicate = cursor === null
+    ? ""
+    : " AND (private_files.created_at_ms > ?" +
+      " OR (private_files.created_at_ms = ? AND private_files.id > ?))";
+  const bindValues: unknown[] = [nowEpochMs, nowEpochMs];
+  if (cursor !== null) {
+    bindValues.push(cursor.createdAtMs, cursor.createdAtMs, cursor.fileId);
+  }
+  bindValues.push(limit);
   try {
     result = await database
       .prepare(
@@ -207,10 +261,11 @@ async function findCandidates(
           " (private_files.status = 'pending' AND private_files.upload_expires_at_ms <= ?)" +
           " OR private_files.status = 'rejected'" +
           " )" +
+          cursorPredicate +
           " ORDER BY private_files.created_at_ms ASC, private_files.id ASC" +
           " LIMIT ?",
       )
-      .bind(nowEpochMs, nowEpochMs, limit)
+      .bind(...bindValues)
       .all();
   } catch {
     throw new FileMaintenanceError("storage_unavailable");
@@ -293,8 +348,13 @@ export function createFileMaintenanceService(
   const clock = options.now ?? (() => Date.now());
   return Object.freeze({
     async run(request: FileMaintenanceRunRequest = {}): Promise<FileMaintenanceRunResult> {
-      const { nowEpochMs, limit } = assertRunRequest(request, clock);
-      const rawRows = await findCandidates(dependencies.database, nowEpochMs, limit);
+      const { nowEpochMs, limit, cursor } = assertRunRequest(request, clock);
+      const rawRows = await findCandidates(
+        dependencies.database,
+        nowEpochMs,
+        limit,
+        cursor,
+      );
       let rejected = 0;
       let cleaned = 0;
       let skipped = 0;
@@ -337,6 +397,9 @@ export function createFileMaintenanceService(
         cleaned,
         skipped,
         failed,
+        nextCursor: rawRows.length === limit
+          ? cursorFromRow(rawRows[rawRows.length - 1])
+          : null,
       });
     },
   });

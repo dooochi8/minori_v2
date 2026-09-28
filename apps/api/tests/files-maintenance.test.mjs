@@ -181,6 +181,55 @@ async function fileState(database, fileId) {
   ).bind(fileId).first();
 }
 
+function canonicalObjectKey(fileId) {
+  return "private/garden-a/owner-a/" + fileId + ".png";
+}
+
+function maintenanceRow(
+  id,
+  status,
+  { createdAtMs = NOW, uploadExpiresAtMs = NOW - 1, objectKey } = {},
+) {
+  return {
+    id,
+    objectKey: objectKey ?? canonicalObjectKey(id),
+    organizationId: "garden-a",
+    ownerUserId: "owner-a",
+    status,
+    maxBytes: 1_048_576,
+    uploadExpiresAtMs,
+    retentionExpiresAtMs: createdAtMs + 30_000,
+    revision: 1,
+    createdAtMs,
+    updatedAtMs: createdAtMs,
+  };
+}
+
+async function insertMaintenanceRows(database, rows) {
+  const statement =
+    "INSERT INTO private_files " +
+    "(id, object_key, organization_id, owner_user_id, status, extension, content_type, " +
+    "max_bytes, upload_expires_at_ms, retention_expires_at_ms, revision, created_at_ms, updated_at_ms) " +
+    "VALUES (?, ?, ?, ?, ?, 'png', 'image/png', ?, ?, ?, ?, ?, ?)";
+  for (let offset = 0; offset < rows.length; offset += 50) {
+    await database.batch(
+      rows.slice(offset, offset + 50).map((row) => database.prepare(statement).bind(
+        row.id,
+        row.objectKey,
+        row.organizationId,
+        row.ownerUserId,
+        row.status,
+        row.maxBytes,
+        row.uploadExpiresAtMs,
+        row.retentionExpiresAtMs,
+        row.revision,
+        row.createdAtMs,
+        row.updatedAtMs,
+      )),
+    );
+  }
+}
+
 function errorCode(code) {
   return (error) => error instanceof FileMaintenanceError && error.code === code;
 }
@@ -196,6 +245,7 @@ test("期限切れpendingをCASでrejected化しR2を掃除し、同じreceipt�
     cleaned: 1,
     skipped: 0,
     failed: 0,
+    nextCursor: null,
   });
   assert.deepEqual(await fileState(fixture.database, initialized.fileId), {
     status: "rejected",
@@ -230,6 +280,7 @@ test("active claimは保護し、lease失効後だけ同じfile IDをrejected化
     cleaned: 0,
     skipped: 0,
     failed: 0,
+    nextCursor: null,
   });
   assert.equal((await fileState(fixture.database, initialized.fileId)).status, "pending");
   assert.notEqual(await fixture.bucket.head(initialized.objectKey), null);
@@ -404,7 +455,14 @@ test("D1 CAS失敗はR2を削除せず、R2失敗と応答喪失はrejectedを�
       database: fixture.database,
       bucket: failingBucket,
     }).run({ nowEpochMs: NOW + 2 });
-    assert.deepEqual(failed, { scanned: 1, rejected: 1, cleaned: 0, skipped: 0, failed: 1 });
+    assert.deepEqual(failed, {
+      scanned: 1,
+      rejected: 1,
+      cleaned: 0,
+      skipped: 0,
+      failed: 1,
+      nextCursor: null,
+    });
     assert.equal((await fileState(fixture.database, initialized.fileId)).status, "rejected");
     assert.notEqual(await fixture.bucket.head(initialized.objectKey), null);
     const retried = await fixture.maintenance.run({ nowEpochMs: NOW + 3 });
@@ -439,6 +497,121 @@ test("D1 CAS失敗はR2を削除せず、R2失敗と応答喪失はrejectedを�
   });
 });
 
+test("100件のrejectedが先頭を占めてもkeyset cursorで後続pendingへ進む", async (t) => {
+  const fixture = await createFixture(t);
+  const rejected = Array.from({ length: 100 }, (_, index) => (
+    maintenanceRow("old-rejected-" + String(index).padStart(3, "0"), "rejected")
+  ));
+  const pending = maintenanceRow("zzzz-expired-pending", "pending", {
+    createdAtMs: NOW + 1,
+  });
+  await insertMaintenanceRows(fixture.database, [...rejected, pending]);
+  await fixture.bucket.put(pending.objectKey, validPng(), {
+    httpMetadata: { contentType: "image/png" },
+  });
+
+  const first = await fixture.maintenance.run({ nowEpochMs: NOW + 2, limit: 100 });
+  assert.equal(first.scanned, 100);
+  assert.equal(first.rejected, 100);
+  assert.equal(first.cleaned, 100);
+  assert.deepEqual(first.nextCursor, {
+    createdAtMs: NOW,
+    fileId: "old-rejected-099",
+  });
+  assert.equal((await fileState(fixture.database, pending.id)).status, "pending");
+
+  const second = await fixture.maintenance.run({
+    nowEpochMs: NOW + 2,
+    limit: 100,
+    cursor: first.nextCursor,
+  });
+  assert.equal(second.scanned, 1);
+  assert.equal(second.rejected, 1);
+  assert.equal(second.cleaned, 1);
+  assert.equal(second.nextCursor, null);
+  assert.equal((await fileState(fixture.database, pending.id)).status, "rejected");
+  assert.equal(await fixture.bucket.head(pending.objectKey), null);
+});
+
+test("100件のcanonical不正行が先頭を占めても後続pendingを処理する", async (t) => {
+  const fixture = await createFixture(t);
+  const malformed = Array.from({ length: 100 }, (_, index) => {
+    const id = "malformed-" + String(index).padStart(3, "0");
+    return maintenanceRow(id, "rejected", {
+      objectKey: "private/not-canonical/" + id,
+    });
+  });
+  const pending = maintenanceRow("zzzz-valid-pending", "pending", {
+    createdAtMs: NOW + 1,
+  });
+  await insertMaintenanceRows(fixture.database, [...malformed, pending]);
+  await fixture.bucket.put(pending.objectKey, validPng(), {
+    httpMetadata: { contentType: "image/png" },
+  });
+  let deleteCalls = 0;
+  const bucket = new Proxy(fixture.bucket, {
+    get(target, property, receiver) {
+      if (property === "delete") {
+        return async (key) => {
+          deleteCalls += 1;
+          return target.delete(key);
+        };
+      }
+      return Reflect.get(target, property, receiver);
+    },
+  });
+  const maintenance = createFileMaintenanceService({
+    database: fixture.database,
+    bucket,
+  });
+
+  const first = await maintenance.run({ nowEpochMs: NOW + 2, limit: 100 });
+  assert.equal(first.scanned, 100);
+  assert.equal(first.skipped, 100);
+  assert.equal(first.rejected, 0);
+  assert.equal(deleteCalls, 0);
+  assert.deepEqual(first.nextCursor, {
+    createdAtMs: NOW,
+    fileId: "malformed-099",
+  });
+  assert.equal((await fileState(fixture.database, pending.id)).status, "pending");
+
+  const second = await maintenance.run({
+    nowEpochMs: NOW + 2,
+    limit: 100,
+    cursor: first.nextCursor,
+  });
+  assert.equal(second.scanned, 1);
+  assert.equal(second.skipped, 0);
+  assert.equal(second.rejected, 1);
+  assert.equal(deleteCalls, 1);
+  assert.equal(second.nextCursor, null);
+});
+
+test("keyset cursorの最終pageはnullになり、次の一巡を開始できる", async (t) => {
+  const fixture = await createFixture(t);
+  const rows = [
+    maintenanceRow("boundary-a", "rejected"),
+    maintenanceRow("boundary-b", "rejected"),
+  ];
+  await insertMaintenanceRows(fixture.database, rows);
+
+  const first = await fixture.maintenance.run({ nowEpochMs: NOW + 2, limit: 2 });
+  assert.deepEqual(first.nextCursor, {
+    createdAtMs: NOW,
+    fileId: "boundary-b",
+  });
+  const last = await fixture.maintenance.run({
+    nowEpochMs: NOW + 2,
+    limit: 2,
+    cursor: first.nextCursor,
+  });
+  assert.equal(last.scanned, 0);
+  assert.equal(last.nextCursor, null);
+  const nextSweep = await fixture.maintenance.run({ nowEpochMs: NOW + 2, limit: 2 });
+  assert.equal(nextSweep.scanned, 2);
+});
+
 test("保守処理の入力clockとbatch上限をfail closedにする", async (t) => {
   const fixture = await createFixture(t);
   await assert.rejects(
@@ -447,6 +620,13 @@ test("保守処理の入力clockとbatch上限をfail closedにする", async (t
   );
   await assert.rejects(
     fixture.maintenance.run({ nowEpochMs: NOW, limit: 101 }),
+    errorCode("invalid_input"),
+  );
+  await assert.rejects(
+    fixture.maintenance.run({
+      nowEpochMs: NOW,
+      cursor: { createdAtMs: -1, fileId: "malformed" },
+    }),
     errorCode("invalid_input"),
   );
 });

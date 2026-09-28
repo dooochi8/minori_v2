@@ -38,6 +38,8 @@ R2とD1には共通transactionがない。したがって原子性を主張せ�
 
 `apps/api/src/domain/files/maintenance.ts` の `createFileMaintenanceService` は、公開HTTPやcronへ自動登録しない、呼び出し元が明示的に起動するbounded batchである。1回の候補取得は最大100行で、`pending`はupload期限到達後、`rejected`は再清掃対象として扱う。`ready`、`deleted`、未期限切れの`pending`、canonicalなR2 keyでない破損行は対象外にする。
 
+候補は`(created_at_ms ASC, id ASC)`のkeyset cursorでページングする。呼び出し元は`run({ nowEpochMs, limit, cursor })`の`nextCursor`を次回の`cursor`へ渡し、`nextCursor: null`になるまで一巡する。その後はcursorなしで新しい一巡を開始する。cursorは保守状態やreceiptではなく、R2削除成功済みの`rejected`も再清掃対象から永久除外しない。これにより、古いrejected行やcanonical不正行が1ページを占有しても、後続の期限切れpendingを恒久的に飢餓させず、次の一巡でR2遅延書込や失敗を再確認できる。cursorの形式不正はD1へ触れずfail closedにする。
+
 候補のD1行について、状態、園、所有者、PNG契約、期限、revision、検証済み値、canonical keyを読み取り、`file_initialize_idempotency_records` に有効なclaimがないことを同じD1 CASで再確認する。CAS成功後にだけ`pending→rejected`を確定し、その後でR2のcanonical keyを削除する。CAS敗北、D1読み書き失敗、row不整合ではR2へ触れない。
 
 D1とR2には共通transactionがないため、R2削除失敗や適用後の応答喪失では`rejected`を戻さず、次回のbounded batchで同じkeyを再試行する。保守処理はclaim/receiptを削除せず、同一冪等keyから新しいfile IDを発行する復旧手段にもならない。lease takeover、初期化、完了、利用者削除、ready retention purge、30日取消、実R2の運用削除は別Gateであり、このserviceはそれらを実行しない。
