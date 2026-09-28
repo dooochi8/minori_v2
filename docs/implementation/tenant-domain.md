@@ -87,7 +87,7 @@ routerが受け取るSessionは認可結果ではなくD1の検索ヒントで�
 
 ## 現在MembershipのDB原子更新
 
-`apps/api/src/domain/tenancy/membership-service.ts` は、公開routerへ未接続のサーバー内部境界として次を提供する。
+`apps/api/src/domain/tenancy/membership-service.ts` は、HTTP routerから呼ばれるサーバー内部の原子更新境界として次を提供する。
 
 - `changeMembershipRole`: 現在Roleを条件付き更新し、`membership_states.version`、所属イベント、本文なし監査を同一D1 transactionで確定する
 - `exitMembership`: Better Authの現在Membershipである`member`行を物理削除し、cascadeで現在stateを消した後も、独立した所属イベントsnapshotと本文なし監査を保持する
@@ -113,7 +113,9 @@ router factoryには、`getVerifiedSession(request, bindings)`、`isTrustedOrigi
 
 成功は`{ "ok": true }`、同一operationの同一payload再送だけ`{ "ok": true, "replayed": true }`を返す。入力不正、Session失効、権限拒否、状態競合、内部状態異常は固定codeと固定メッセージへ写像し、reason・ID・内部例外を本文へ漏らさない。成功・失敗を問わず`cache-control: no-store`と`pragma: no-cache`を付ける。`MEMBERSHIP_UNAVAILABLE`は欠損・重複stateやservice例外を含むため、クライアントは成功扱いにせず再試行可能な失敗として表示する。
 
-専用 `apps/api/tests/membership-router.test.mjs` はlocal D1の合成Membershipだけで、Role変更、退園と履歴保持、replay、Origin／Session、body偽装・unknown field、ID／operationId bounds、4KiB reader失敗、idle期限、最後のowner、operation conflict、重複Membershipを確認する。実Cookieからのmount、cross-originブラウザ、remote D1は親の統合検証範囲であり、このrouter単体では完了扱いにしない。
+専用 `apps/api/tests/membership-router.test.mjs` はlocal D1の合成Membershipだけで、Role変更、退園と履歴保持、replay、Origin／Session、body偽装・unknown field、ID／operationId bounds、4KiB reader失敗、idle期限、最後のowner、operation conflict、重複Membership、state欠損・不整合を確認する。
+
+`createApp` はrouterを `/api/v1` 配下へmountし、既存Better Auth Cookie、Origin判定、4KiB readerを注入する。`service-auth-integration.test.mjs`で実際に発行したローカルCookieを使い、本人の変更・退園、別園と別主体の拒否、Origin欠落・不一致、最後のowner保護、replay、Session期限を確認する。account state欠損は503で閉じ、破損を通常の停止・削除と混同して有効Sessionを破棄しない。cross-originブラウザ、remote D1、実園の受入は未実施である。
 
 `apps/api/tests/tenant-db.test.mjs` はlocal D1と正式Migrationを使い、正常系に加えて次を検証する。
 
@@ -131,10 +133,10 @@ router factoryには、`getVerifiedSession(request, bindings)`、`isTrustedOrigi
 
 今回未接続・未実施の項目は次のとおり。
 
-- 園一覧GET以外の業務API入口へのrouter mount、SSE、ファイル、Export、検索へのポリシー接続
-- Role変更・退園routerのcreateApp mount、実Session Cookie、cross-origin、主体彩替、期限、last-owner、replayの統合検証
+- 未接続のSSE、Export、検索等へのポリシー接続（園一覧、Role変更・退園、AI受付、ファイル確定・取得のローカルmountは接続済み）
+- Role変更・退園のClient/iOS UI、cross-originブラウザ、公開環境での結合検証
 - 招待、再入園、共有snapshot実装。再入園では新member IDとstateを同一transactionで作り、旧Roleを自動復元しない
 - 新規Organization／Membership作成時にstateを同一transactionで生成するworkflow
 - 実園データ、実環境、同時切替によるT-TENANT-01等の受入試験
 
-純粋domainの`activeOwnerCount`は単独では競合保証にならない。DBサービスはowner数を条件付きSQL内でも再評価し、local D1の同時操作試験を通している。ただし更新API未接続・実園未検証のため、T-TENANT-01、T-ROLE-01、T-MEMBER-01の実環境受入完了とは扱わない。
+純粋domainの`activeOwnerCount`は単独では競合保証にならない。DBサービスはowner数を条件付きSQL内でも再評価し、local D1の同時操作試験を通している。ただし実園未検証のため、T-TENANT-01、T-ROLE-01、T-MEMBER-01の実環境受入完了とは扱わない。

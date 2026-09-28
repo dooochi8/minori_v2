@@ -794,7 +794,18 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
     if (!authenticated) {
       return null;
     }
-    if (!(await hasActiveAccount(bindings.DB, authenticated.session.userId))) {
+    const account = await bindings.DB
+      .prepare("SELECT status FROM user_account_states WHERE user_id = ?")
+      .bind(authenticated.session.userId)
+      .first<{ status: string }>();
+    if (
+      account === null ||
+      !["active", "suspended", "deleted"].includes(account.status)
+    ) {
+      // Projection corruption is retryable; do not revoke a valid session.
+      throw new Error("ACCOUNT_STATE_UNAVAILABLE");
+    }
+    if (account.status !== "active") {
       await deleteUserSessions(bindings.DB, authenticated.session.userId);
       return null;
     }

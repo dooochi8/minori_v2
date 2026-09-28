@@ -110,6 +110,16 @@ test("実Cookieで接続したAI受付と署名アップロードは未設定時
   const features = await fixture.call("/api/v1/features", { cookie: alice.cookie });
   assert.equal(features.status, 200);
   assert.ok((await features.json()).every((feature) => feature.available === false));
+  await fixture.database.prepare("DELETE FROM user_account_states WHERE user_id = ?").bind(alice.userId).run();
+  for (const [path, body] of requests) {
+    assert.equal((await fixture.call(path, {
+      body, cookie: alice.cookie, headers: { "idempotency-key": "integration-missing-account" },
+    })).status, 503);
+  }
+  assert.equal((await fixture.call(`/api/v1/organizations/garden-a/members/garden-a-${alice.userId}/role`, {
+    method: "PATCH", cookie: alice.cookie, body: { role: "member", operationId: "integration-missing-account" },
+  })).status, 503);
+  assert.equal((await fixture.database.prepare("SELECT COUNT(*) AS count FROM session WHERE user_id = ?").bind(alice.userId).first()).count, 1);
 });
 
 test("実Cookieの所属操作は園・Role・最後のowner・Origin・再送を検査する", async (t) => {

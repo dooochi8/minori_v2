@@ -67,8 +67,8 @@ Provider Usage不明ではProvider原価の予約を保持し、後日の同一A
 - remote D1と複数Worker／複数リージョンでの同時予約、精算・取消競合、クラッシュ復旧
 - 台帳からのProjection再構築Jobと、remote D1 backup／recovery手順
 - Worker/API、Run・Attempt、Provider Request ID、認可、監査、実Provider Usage・請求照合との接続
-- AI repository単体のfingerprint生成、公開POST routeへのmount、実Provider／Queue／課金は未接続。HTTP transportはserver側でfingerprintを生成し、Session・現在membershipのpreflightとD1内のatomic guardを組み合わせるが、実Session callback・公開mount・remote D1の受入を代替しない
+- 実Provider／Queue／課金は未接続。HTTP transportはserver側でfingerprintを生成し、実Session Cookie・現在membershipのpreflightとD1内のatomic guardへ接続済みだが、標準アプリはserver config未設定の503のままであり、remote D1の受入を代替しない
 - 実料金表の承認、運用上限、課金プラン、決済
 - T-COST-01の実Provider請求・実台帳照合と、T-COST-02のremote D1並行実行試験
 
-local D1の検証はremote D1や実Providerの受入を代替しない。第6〜7波はAI Run・枠予約・dispatch outbox・private inputの原子保存と認可guardを検証するが、このrepositoryだけを根拠に公開mount、実Providerのexactly-once、remote D1のクラッシュ復旧を合格扱いにしてはならない。
+local D1の検証はremote D1や実Providerの受入を代替しない。第6〜7波はAI Run・枠予約・dispatch outbox・private inputの原子保存と認可guardを検証し、`service-auth-integration.test.mjs`でローカルHTTP mountと実Cookieも確認するが、実Providerのexactly-once、remote D1のクラッシュ復旧を合格扱いにしてはならない。
