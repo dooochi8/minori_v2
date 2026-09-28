@@ -1,0 +1,170 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+
+import { Miniflare } from "miniflare";
+
+import { createTenancyRouter } from "../dist/transport/tenancy/router.js";
+
+const ORIGIN = "http://minori.test";
+const NOW = 1_800_000_000_000;
+const SESSION_IDLE_MS = 14 * 24 * 60 * 60 * 1_000;
+const SESSION_ABSOLUTE_MS = 30 * 24 * 60 * 60 * 1_000;
+const MIGRATIONS = [
+  "0000_audit-logs-base.sql",
+  "0001_audit-log-targets.sql",
+  "0002_audit-log-constraints.sql",
+  "0003_better-auth-organization.sql",
+  "0004_email-verification-challenges.sql",
+  "0005_quick_wallflower.sql",
+];
+
+async function applyMigrations(database) {
+  for (const name of MIGRATIONS) {
+    const migration = await readFile(
+      new URL(`../../../packages/db/drizzle/${name}`, import.meta.url),
+      "utf8",
+    );
+    for (const statement of migration.split("--> statement-breakpoint")) {
+      if (statement.trim()) await database.prepare(statement).run();
+    }
+  }
+}
+
+function request(path, { cookie, requestOrigin = ORIGIN } = {}) {
+  const headers = new Headers({ origin: requestOrigin });
+  if (cookie) headers.set("cookie", cookie);
+  return new Request(`${ORIGIN}${path}`, { method: "GET", headers });
+}
+
+async function createFixture(t, { withMemberships = true } = {}) {
+  const name = `tenancy-router-${crypto.randomUUID()}`;
+  const miniflare = new Miniflare({
+    workers: [{
+      config: {
+        name,
+        type: "worker",
+        compatibilityDate: "2026-09-22",
+        compatibilityFlags: ["nodejs_compat"],
+        manifest: {
+          mainModule: "index.js",
+          modulesRoot: process.cwd(),
+          modules: { "index.js": { type: "esm", contents: "export default { fetch() { return new Response('ok') } }" } },
+        },
+        env: { DB: { type: "d1", name } },
+      },
+    }],
+  });
+  t.after(() => miniflare.dispose());
+  const database = await miniflare.getD1Database("DB");
+  await applyMigrations(database);
+  await database.batch([
+    database.prepare("INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('user-a', 'A先生', 'a@example.test', 1, ?, ?)").bind(NOW, NOW),
+    database.prepare("INSERT INTO session (id, expires_at, token, created_at, updated_at, user_id) VALUES ('session-a', ?, 'secret-session-token', ?, ?, 'user-a')").bind(NOW + 60_000, NOW, NOW),
+  ]);
+  if (withMemberships) {
+    await database.batch([
+      database.prepare("INSERT INTO organization (id, name, slug, created_at) VALUES ('garden-a', 'ひかり園', 'hikari', ?), ('garden-b', 'こもれび園', 'komorebi', ?), ('garden-c', '休止園', 'paused', ?)").bind(NOW, NOW, NOW),
+      database.prepare("INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES ('membership-a', 'garden-a', 'user-a', 'owner', ?), ('membership-b', 'garden-b', 'user-a', 'member', ?), ('membership-c', 'garden-c', 'user-a', 'admin', ?)").bind(NOW, NOW, NOW),
+      database.prepare("INSERT INTO organization_states (organization_id, status, version, created_at_ms, updated_at_ms) VALUES ('garden-a', 'active', 1, ?, ?), ('garden-b', 'active', 1, ?, ?), ('garden-c', 'suspended', 1, ?, ?)").bind(NOW, NOW, NOW, NOW, NOW, NOW),
+      database.prepare("INSERT INTO membership_states (member_id, organization_id, user_id, status, version, created_at_ms, updated_at_ms) VALUES ('membership-a', 'garden-a', 'user-a', 'active', 1, ?, ?), ('membership-b', 'garden-b', 'user-a', 'active', 1, ?, ?), ('membership-c', 'garden-c', 'user-a', 'active', 1, ?, ?)").bind(NOW, NOW, NOW, NOW, NOW, NOW),
+    ]);
+  }
+  const bindings = { DB: database };
+  const session = { sessionId: "session-a", userId: "user-a" };
+  const router = createTenancyRouter({
+    getVerifiedSession: async () => session,
+    isTrustedOrigin: (incoming) => incoming.headers.get("origin") === ORIGIN,
+    now: () => NOW,
+  });
+  return { database, bindings, router, session, miniflare };
+}
+
+async function call(fixture, path = "/organizations", options = {}) {
+  return fixture.router.request(
+    request(path, options),
+    undefined,
+    fixture.bindings,
+  );
+}
+
+test("本人の有効所属だけを最小projectionで返し、停止園は除外する", async (t) => {
+  const fixture = await createFixture(t);
+  const response = await call(fixture);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    organizations: [
+      { id: "garden-a", name: "ひかり園", slug: "hikari", role: "owner" },
+      { id: "garden-b", name: "こもれび園", slug: "komorebi", role: "member" },
+    ],
+  });
+  assert.equal(response.headers.get("cache-control"), "no-store");
+});
+
+test("callback未認証、Origin不一致、セッション再検査失敗を拒否する", async (t) => {
+  const fixture = await createFixture(t);
+  const unauthenticated = createTenancyRouter({
+    getVerifiedSession: async () => null,
+    now: () => NOW,
+  });
+  const response = await unauthenticated.request(
+    request("/organizations"),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(response.status, 401);
+  assert.deepEqual(await response.json(), {
+    code: "VERIFIED_SESSION_REQUIRED",
+    message: "メール確認済みのログインが必要です。",
+  });
+
+  const untrusted = await call(fixture, "/organizations", { requestOrigin: "https://attacker.example" });
+  assert.equal(untrusted.status, 403);
+  assert.equal((await untrusted.json()).code, "UNTRUSTED_ORIGIN");
+
+  const wrongSession = createTenancyRouter({
+    getVerifiedSession: async () => ({ sessionId: "session-a", userId: "other-user" }),
+    now: () => NOW,
+  });
+  const rejected = await wrongSession.request(request("/organizations"), undefined, fixture.bindings);
+  assert.equal(rejected.status, 401);
+});
+
+test("session期限、所属状態欠損、所属重複はデータを返さずfail closedする", async (t) => {
+  await t.test("idle boundary", async (t) => {
+    const fixture = await createFixture(t);
+    await fixture.database.prepare("UPDATE session SET updated_at = ? WHERE id = 'session-a'").bind(NOW - SESSION_IDLE_MS).run();
+    const response = await call(fixture);
+    assert.equal(response.status, 401);
+  });
+
+  await t.test("absolute boundary", async (t) => {
+    const fixture = await createFixture(t);
+    await fixture.database.prepare("UPDATE session SET created_at = ? WHERE id = 'session-a'").bind(NOW - SESSION_ABSOLUTE_MS).run();
+    const response = await call(fixture);
+    assert.equal(response.status, 401);
+  });
+
+  await t.test("missing membership state", async (t) => {
+    const fixture = await createFixture(t);
+    await fixture.database.prepare("DELETE FROM membership_states WHERE member_id = 'membership-a'").run();
+    const response = await call(fixture);
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).code, "TENANCY_UNAVAILABLE");
+  });
+
+  await t.test("duplicate current member", async (t) => {
+    const fixture = await createFixture(t);
+    await fixture.database.prepare("INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES ('membership-a-duplicate', 'garden-a', 'user-a', 'owner', ?)").bind(NOW).run();
+    const response = await call(fixture);
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).code, "TENANCY_UNAVAILABLE");
+  });
+});
+
+test("所属がない本人は空配列を受け取る", async (t) => {
+  const fixture = await createFixture(t, { withMemberships: false });
+  const response = await call(fixture);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { organizations: [] });
+});

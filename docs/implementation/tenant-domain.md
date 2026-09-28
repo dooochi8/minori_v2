@@ -44,6 +44,38 @@
 
 この単体試験は純粋domainの決定だけを検証する。T-TENANT-01、T-ROLE-01、T-MEMBER-01の実環境受入完了を意味しない。
 
+## 園所属一覧のローカル縦切り（HIRANO-374 / HIRANO-378）
+
+認証済み本人の現在所属を表示する読み取り経路を追加した。親アプリは次のfactoryを `/api/v1` 配下へmountする。
+
+```ts
+createTenancyRouter({
+  getVerifiedSession: resolveVerifiedSession,
+  // 任意: 親アプリの共通Origin方針
+  isTrustedOrigin: sameOrigin,
+})
+```
+
+`resolveVerifiedSession` の戻り値は `Promise<{ sessionId: string; userId: string } | null>`、`sameOrigin` は `(request, bindings) => boolean` とする。
+
+相対pathは `GET /organizations`、mount後の実URLは `GET /api/v1/organizations` とする。成功レスポンスは、園名表示に必要な最小projectionだけを返す。
+
+```json
+{
+  "organizations": [
+    { "id": "garden-a", "name": "ひかり園", "slug": "hikari", "role": "owner" }
+  ]
+}
+```
+
+routerが受け取るSessionは認可結果ではなくD1の検索ヒントである。router内で `session.id` と `session.user_id`、`expires_at`、絶対30日・未使用14日の期限、確認済み本人、`user_account_states`、現在の `member`、`membership_states`、`organization_states` を再取得する。欠損・未知値・所属の重複・別ユーザー／別園の組合せは `503 TENANCY_UNAVAILABLE` で停止し、データを返さない。期限切れ・主体不一致は `401 VERIFIED_SESSION_REQUIRED` とする。停止中の園・所属は一覧から除外し、所属がない本人だけが `200 { "organizations": [] }` になる。
+
+このGETは副作用を持たないため、router自身はCSRFトークンを要求しない。親アプリが共通のOrigin方針を適用したい場合は、factoryの任意 `isTrustedOrigin` callbackで拒否できる。将来、表示中の園をサーバー状態として更新するPOSTを追加する場合は、このcallbackを必須にし、Session・Membershipを同一トランザクションで再検査する。
+
+クライアントは `loading`、`unconnected`（未mountの404を含む）、`empty`、`failed`、`ready` を分離する。ready時の選択は表示上のcontextだけで、認可・保存キー・AI Runの園IDには使わない。再取得では開始時点の選択IDを保持し、所属から消えた場合だけ先頭の現在所属へ戻す。AbortControllerと試行世代で、遅い旧応答・旧401が現在の表示やSessionを上書きしないようにする。
+
+専用検証は `apps/api/tests/tenancy-router.test.mjs`、`tests/garden-model.test.mjs`、`tests/garden-ui.test.mjs` に置いた。これはlocal D1と合成データの接続証拠であり、parentによるcreateAppへのmount、remote D1、実園データ、実機ブラウザ受入を完了したことを意味しない。
+
 ## 現在MembershipのDB原子更新
 
 `apps/api/src/domain/tenancy/membership-service.ts` は、公開routerへ未接続のサーバー内部境界として次を提供する。
@@ -75,7 +107,7 @@
 
 今回未接続・未実施の項目は次のとおり。
 
-- 認証・業務API入口、SSE、ファイル、Export、検索へのポリシー接続
+- parentの認証・業務API入口へのrouter mount、SSE、ファイル、Export、検索へのポリシー接続
 - Auth runtimeの最終Session契約からこの内部サービスへの接続
 - 招待、再入園、共有snapshot実装。再入園では新member IDとstateを同一transactionで作り、旧Roleを自動復元しない
 - 新規Organization／Membership作成時にstateを同一transactionで生成するworkflow
