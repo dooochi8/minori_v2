@@ -182,6 +182,8 @@ function createIdempotencyPort() {
           if (activeClaim?.claimToken !== claimToken) throw new Error("claim is not active");
           if (failNextCommit) {
             failNextCommit = false;
+            record = { ...input, response };
+            activeClaim = null;
             throw new Error("durable commit unavailable");
           }
           record = { ...input, response };
@@ -276,6 +278,58 @@ test("署名器・Feature認可・永続冪等性が未接続なら初期化せ�
   assert.equal((await response.json()).code, "FILE_UPLOAD_UNAVAILABLE");
   assert.equal(response.headers.get("cache-control"), "no-store");
   assert.equal(await countPending(fixture.database), 0);
+});
+
+test("冪等portのnull・undefined・不完全claim/replay結果を固定503へ閉じる", async (t) => {
+  const fixture = await createFixture(t);
+  const base = {
+    uploadOrigin: UPLOAD_ORIGIN,
+    presignedUploadIssuer: signer(),
+    authorizeFeature: async () => true,
+  };
+  const malformedResults = [
+    null,
+    undefined,
+    { kind: "new", claimToken: "claim-only" },
+    { kind: "replay", response: null },
+    { kind: "replay", response: { file_id: "file-only" } },
+  ];
+  for (const result of malformedResults) {
+    const router = routerFor(fixture, {
+      ...base,
+      initializeIdempotency: { begin: async () => result },
+    });
+    const response = await call(
+      router,
+      fixture,
+      jsonRequest("/organizations/garden-a/uploads", initializeBody(), {
+        idempotencyKey: `malformed-result-${String(malformedResults.indexOf(result)).padStart(4, "0")}`,
+      }),
+    );
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).code, "FILE_IDEMPOTENCY_UNAVAILABLE");
+    assert.equal(await countPending(fixture.database), 0);
+  }
+});
+
+test("credential付きuploadOriginは初回署名でもrejectしpendingを残さない", async (t) => {
+  const fixture = await createFixture(t);
+  const idempotency = createIdempotencyPort();
+  const router = routerFor(fixture, {
+    uploadOrigin: "https://user:pass@uploads.example.test",
+    presignedUploadIssuer: signer(),
+    authorizeFeature: async () => true,
+    initializeIdempotency: idempotency,
+  });
+  const response = await call(
+    router,
+    fixture,
+    jsonRequest("/organizations/garden-a/uploads", initializeBody()),
+  );
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).code, "FILE_STORAGE_UNAVAILABLE");
+  assert.equal(await countPending(fixture.database), 0);
+  assert.equal(idempotency.rollbackCount, 1);
 });
 
 test("初期化は固定入力・署名URL・冪等replayを検証し、pendingを1件だけ作る", async (t) => {
@@ -413,7 +467,7 @@ test("Date範囲外になる安全整数clockは期限応答前にcleanupし副�
   assert.equal(idempotency.rollbackCount, 1);
 });
 
-test("冪等claim commit失敗もabort後に同一キーを再試行できる", async (t) => {
+test("冪等claimの適用後throwは結果不明としてpendingとreplayを保持する", async (t) => {
   const fixture = await createFixture(t);
   const idempotency = createIdempotencyPort();
   idempotency.failNextCommit();
@@ -430,8 +484,8 @@ test("冪等claim commit失敗もabort後に同一キーを再試行できる", 
   );
   assert.equal(failed.status, 503);
   assert.equal((await failed.json()).code, "FILE_IDEMPOTENCY_UNAVAILABLE");
-  assert.equal(await countPending(fixture.database), 0);
-  assert.equal(idempotency.rollbackCount, 1);
+  assert.equal(await countPending(fixture.database), 1);
+  assert.equal(idempotency.rollbackCount, 0);
 
   const retry = await call(
     router,
@@ -439,6 +493,11 @@ test("冪等claim commit失敗もabort後に同一キーを再試行できる", 
     jsonRequest("/organizations/garden-a/uploads", initializeBody()),
   );
   assert.equal(retry.status, 201);
+  const retryBody = await retry.json();
+  const pending = await fixture.database
+    .prepare("SELECT id FROM private_files WHERE status = 'pending'")
+    .first();
+  assert.equal(retryBody.file_id, pending.id);
   assert.equal(await countPending(fixture.database), 1);
 });
 

@@ -76,6 +76,8 @@ export async function issueBoundPresignedUpload(
       expectedOrigin.pathname !== "/" ||
       expectedOrigin.search !== "" ||
       expectedOrigin.hash !== "" ||
+      expectedOrigin.username !== "" ||
+      expectedOrigin.password !== "" ||
       issuedUrl.protocol !== "https:" ||
       issuedUrl.origin !== expectedOrigin.origin ||
       issuedUrl.username !== "" ||

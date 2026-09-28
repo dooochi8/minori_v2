@@ -336,10 +336,9 @@ async function fingerprint(value: unknown): Promise<string> {
   ).join("");
 }
 
-function isUsableClaim(
-  value: FileInitializeIdempotencyResult,
-): value is FileInitializeIdempotencyClaim {
+function isUsableClaim(value: unknown): value is FileInitializeIdempotencyClaim {
   return (
+    isRecord(value) &&
     value.kind === "new" &&
     typeof value.claimToken === "string" &&
     value.claimToken.length > 0 &&
@@ -347,6 +346,33 @@ function isUsableClaim(
     typeof value.commit === "function" &&
     typeof value.rollback === "function"
   );
+}
+
+function isInitializeResponseShape(
+  value: unknown,
+): value is FileInitializeResponse {
+  return (
+    isRecord(value) &&
+    isIdentifier(value.file_id) &&
+    typeof value.upload_url === "string" &&
+    value.upload_url.length > 0 &&
+    typeof value.expires_at === "string"
+  );
+}
+
+function parseIdempotencyResult(
+  value: unknown,
+): FileInitializeIdempotencyResult | null {
+  if (!isRecord(value)) return null;
+  if (value.kind === "conflict") return { kind: "conflict" };
+  if (value.kind === "new") return isUsableClaim(value) ? value : null;
+  if (
+    value.kind === "replay" &&
+    isInitializeResponseShape(value.response)
+  ) {
+    return { kind: "replay", response: value.response };
+  }
+  return null;
 }
 
 function emptyPostBody(request: Request): boolean {
@@ -419,15 +445,7 @@ function initializeResponse(
   uploadOrigin: string,
   uploadExpiresAtMs: number,
 ): value is FileInitializeResponse {
-  if (!isRecord(value)) return false;
-  if (
-    !isIdentifier(value.file_id) ||
-    typeof value.upload_url !== "string" ||
-    value.upload_url.length === 0 ||
-    typeof value.expires_at !== "string"
-  ) {
-    return false;
-  }
+  if (!isInitializeResponseShape(value)) return false;
   try {
     const expectedOrigin = trustedUploadOrigin(uploadOrigin);
     const url = new URL(value.upload_url);
@@ -494,9 +512,9 @@ export function createFilesRouter(options: FilesRouterOptions): Hono<AppEnvironm
       return errorResponse("FILE_FEATURE_FORBIDDEN", "このFeatureではファイルを利用できません。", 403);
     }
 
-    let claim: FileInitializeIdempotencyResult;
+    let rawClaim: unknown;
     try {
-      claim = await options.initializeIdempotency.begin({
+      rawClaim = await options.initializeIdempotency.begin({
         organizationId,
         userId: sessionResult.session.userId,
         nowEpochMs: now,
@@ -512,11 +530,15 @@ export function createFilesRouter(options: FilesRouterOptions): Hono<AppEnvironm
     } catch {
       return unavailable("FILE_IDEMPOTENCY_UNAVAILABLE");
     }
+    let claim: FileInitializeIdempotencyResult | null;
+    try {
+      claim = parseIdempotencyResult(rawClaim);
+    } catch {
+      return unavailable("FILE_IDEMPOTENCY_UNAVAILABLE");
+    }
+    if (claim === null) return unavailable("FILE_IDEMPOTENCY_UNAVAILABLE");
     if (claim.kind === "conflict") {
       return errorResponse("IDEMPOTENCY_CONFLICT", "同じキーを別の入力で再利用できません。", 409);
-    }
-    if (claim.kind === "new" && !isUsableClaim(claim)) {
-      return unavailable("FILE_IDEMPOTENCY_UNAVAILABLE");
     }
 
     const service = (() => {
@@ -590,24 +612,33 @@ export function createFilesRouter(options: FilesRouterOptions): Hono<AppEnvironm
       await rollbackClaim(claim);
       return mapStorageError(error);
     }
+    let response: FileInitializeResponse;
     try {
       const expiresAt = isoDate(grant.expiresAtMs);
       if (expiresAt === null) {
         throw new FileStorageError("presigned_upload_unavailable");
       }
-      const response: FileInitializeResponse = {
+      response = {
         file_id: initialized.fileId,
         upload_url: grant.url,
         expires_at: expiresAt,
       };
-      await claim.commit(response);
-      return jsonResponse(response, 201);
     } catch (error) {
       await removePendingRow(bindings, initialized.fileId, organizationId, sessionResult.session.userId);
       await rollbackClaim(claim);
       if (error instanceof FileStorageError) return mapStorageError(error);
       return unavailable("FILE_IDEMPOTENCY_UNAVAILABLE");
     }
+    try {
+      await claim.commit(response);
+    } catch {
+      // Commit rejection is an unknown outcome: the durable port may have
+      // applied the response before the error reached this worker. Keep both
+      // pending metadata and the claim for replay/reconciliation; never
+      // delete or rollback a possibly committed operation.
+      return unavailable("FILE_IDEMPOTENCY_UNAVAILABLE");
+    }
+    return jsonResponse(response, 201);
   });
 
   router.post("/files/:fileId/complete", async (context) => {
