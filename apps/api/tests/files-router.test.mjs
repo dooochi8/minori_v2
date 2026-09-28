@@ -23,6 +23,12 @@ const MIGRATIONS = [
   "0005_quick_wallflower.sql",
   "0006_rich_nehzno.sql",
   "0007_rich_sharon_carter.sql",
+  "0008_auth-email-rate-limits.sql",
+  "0009_magenta_adam_destine.sql",
+  "0010_classy_shiva.sql",
+  "0011_goofy_wrecker.sql",
+  "0012_grey_exiles.sql",
+  "0013_motionless_gladiator.sql",
 ];
 
 async function applyMigrations(database) {
@@ -90,31 +96,6 @@ async function createFixture(t) {
   const bindings = { DB: database, FILES: bucket };
   const service = createFileStorageService({ database, bucket });
   return { bucket, database, bindings, service };
-}
-
-async function createFileIdempotencyTable(database) {
-  await database.prepare(`
-    CREATE TABLE file_initialize_idempotency_records (
-      organization_id TEXT NOT NULL,
-      user_id TEXT NOT NULL,
-      operation TEXT NOT NULL,
-      idempotency_key TEXT NOT NULL,
-      payload_fingerprint TEXT NOT NULL,
-      file_id TEXT NOT NULL UNIQUE,
-      status TEXT NOT NULL,
-      claim_token TEXT,
-      claim_expires_at_ms INTEGER,
-      response_upload_url TEXT,
-      response_expires_at TEXT,
-      revision INTEGER NOT NULL DEFAULT 1,
-      created_at_ms INTEGER NOT NULL,
-      updated_at_ms INTEGER NOT NULL,
-      PRIMARY KEY (organization_id, user_id, operation, idempotency_key)
-    )
-  `).run();
-  await database.prepare(
-    "CREATE INDEX file_initialize_idempotency_claim_expiry_idx ON file_initialize_idempotency_records(status, claim_expires_at_ms)",
-  ).run();
 }
 
 function jsonRequest(path, body, { idempotencyKey = "router-test-key-0001", origin = ORIGIN } = {}) {
@@ -308,7 +289,6 @@ test("署名器・Feature認可・永続冪等性が未接続なら初期化せ�
 
 test("D1 durable portとfake signerのrouter再送は同じfile IDをreplayする", async (t) => {
   const fixture = await createFixture(t);
-  await createFileIdempotencyTable(fixture.database);
   const idempotency = createD1FileInitializeIdempotency(fixture.database, {
     now: () => NOW,
   });
