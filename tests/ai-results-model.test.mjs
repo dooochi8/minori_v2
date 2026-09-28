@@ -1,0 +1,104 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import {
+  AI_RUN_HISTORY_LIMIT,
+  fetchAiRun,
+  fetchAiRunHistory,
+  observeAiRunEvents,
+  parseAiRunHistoryResponse,
+  parseAiRunResponse,
+} from "../apps/client/app/ai-results/model.ts";
+
+const updatedAt = "2026-09-28T00:00:00.000Z";
+
+function historyItem(overrides = {}) {
+  return {
+    runId: "run-1",
+    organizationId: "garden-a",
+    userId: "user-a",
+    featureId: "mail",
+    status: "succeeded",
+    settlementStatus: "settled",
+    resultReference: "artifact-1",
+    updatedAt,
+    ...overrides,
+  };
+}
+
+test("履歴projectionは本人・園の一致とbounded itemsを要求する", () => {
+  const page = {
+    organizationId: "garden-a",
+    userId: "user-a",
+    items: [historyItem()],
+    nextCursor: null,
+  };
+  assert.deepEqual(parseAiRunHistoryResponse(page, "garden-a", "user-a"), page);
+  assert.equal(parseAiRunHistoryResponse({ ...page, userId: "other-user" }, "garden-a", "user-a"), null);
+  assert.equal(parseAiRunHistoryResponse({ ...page, items: [historyItem(), historyItem({ runId: "run-1" })] }, "garden-a", "user-a"), null);
+  assert.equal(parseAiRunHistoryResponse({ ...page, items: Array.from({ length: AI_RUN_HISTORY_LIMIT + 1 }, (_, index) => historyItem({ runId: `run-${index}` })) }, "garden-a", "user-a"), null);
+  assert.equal(parseAiRunHistoryResponse({ ...page, items: [historyItem({ updatedAt: "2026-09-28T00:00:00.0000Z" })] }, "garden-a", "user-a"), null);
+});
+
+test("詳細projectionは結果をsucceeded+settledの確定値だけ受け付ける", () => {
+  const result = {
+    runId: "run-1",
+    organizationId: "garden-a",
+    userId: "user-a",
+    featureId: "mail",
+    status: "succeeded",
+    settlementStatus: "settled",
+    result: { reference: "artifact-1", content: "安全な結果" },
+  };
+  assert.deepEqual(parseAiRunResponse(result, "run-1", "garden-a", "user-a"), result);
+  assert.equal(parseAiRunResponse({ ...result, organizationId: "garden-b" }, "run-1", "garden-a", "user-a"), null);
+  assert.equal(parseAiRunResponse({ ...result, status: "streaming", result: null }, "run-1", "garden-a", "user-a").status, "streaming");
+  assert.equal(parseAiRunResponse({ ...result, result: { reference: "artifact-1", content: "x".repeat(8_193) } }, "run-1", "garden-a", "user-a"), null);
+  assert.equal(parseAiRunResponse({ ...result, result: { reference: "artifact-1", content: "<script>alert(1)</script>" } }, "run-1", "garden-a", "user-a").result.content, "<script>alert(1)</script>");
+});
+
+test("履歴・詳細fetchはsame-origin credentialsとserver identityを使う", async () => {
+  const calls = [];
+  const request = async (input, init) => {
+    calls.push({ input, init });
+    if (String(input).includes("/ai-runs?")) {
+      return new Response(JSON.stringify({ organizationId: "garden-a", userId: "user-a", items: [], nextCursor: null }), { status: 200 });
+    }
+    return new Response(JSON.stringify({
+      runId: "run-1", organizationId: "garden-a", userId: "user-a", featureId: "mail",
+      status: "failed", settlementStatus: "not_started", result: null,
+    }), { status: 200 });
+  };
+  assert.deepEqual((await fetchAiRunHistory(request, "garden-a", "user-a")).kind, "ready");
+  assert.deepEqual((await fetchAiRun(request, "run-1", "garden-a", "user-a")).kind, "ready");
+  assert.match(calls[0].input, /^\/api\/v1\/organizations\/garden-a\/ai-runs\?limit=20$/u);
+  assert.equal(calls[0].init.credentials, "same-origin");
+  assert.equal(calls[1].input, "/api/v1/ai-runs/run-1");
+  assert.equal(calls[1].init.credentials, "same-origin");
+  assert.deepEqual(await fetchAiRunHistory(request, "", "user-a"), { kind: "identity_unavailable" });
+});
+
+test("SSEはallowlistされた状態だけを観測し、409 cursorをbounded resetする", async () => {
+  let callCount = 0;
+  const events = [];
+  const request = async (input) => {
+    callCount += 1;
+    assert.match(input, /\/api\/v1\/ai-runs\/run-1\/events\?cursor=/u);
+    if (callCount === 1) return new Response("", { status: 409 });
+    return new Response(
+      "id: 1\nevent: completed\ndata: {\"runId\":\"run-1\",\"sequence\":1,\"type\":\"completed\",\"status\":\"succeeded\"}\n\n",
+      { status: 200, headers: { "content-type": "text/event-stream" } },
+    );
+  };
+  let resets = 0;
+  const observed = await observeAiRunEvents({
+    request,
+    runId: "run-1",
+    maxReconnects: 2,
+    onCursorReset: async () => { resets += 1; return true; },
+    onEvent: (event) => events.push(event),
+  });
+  assert.deepEqual(observed, { kind: "terminal", lastSequence: 1 });
+  assert.equal(resets, 1);
+  assert.deepEqual(events, [{ runId: "run-1", sequence: 1, type: "completed", status: "succeeded" }]);
+});

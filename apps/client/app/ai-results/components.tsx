@@ -1,0 +1,179 @@
+import { Link } from "react-router";
+import type { ReactNode } from "react";
+
+import type {
+  AiRunHistoryItem,
+  AiRunRecord,
+  AiRunStatus,
+} from "./model";
+
+export const FEATURE_LABELS: Record<string, string> = {
+  mail: "連絡帳",
+  seisaku: "製作アイデア",
+  nurie: "ぬりえ",
+  illust: "イラスト",
+  youroku: "要録",
+};
+
+const STATUS_LABELS: Record<AiRunStatus, string> = {
+  queued: "受付済み",
+  running: "準備中",
+  streaming: "生成中",
+  succeeded: "完了",
+  failed: "失敗",
+  cancelled: "キャンセル",
+};
+
+export function statusLabel(status: AiRunStatus): string {
+  return STATUS_LABELS[status];
+}
+
+export function featureLabel(featureId: string): string {
+  return FEATURE_LABELS[featureId] ?? "AI App";
+}
+
+function formatUpdatedAt(value: string): string {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "更新日時を確認できません";
+  return new Intl.DateTimeFormat("ja-JP", {
+    month: "numeric",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date);
+}
+
+export function AiResultMessage({
+  title,
+  children,
+  tone = "neutral",
+}: {
+  readonly title: string;
+  readonly children?: ReactNode;
+  readonly tone?: "neutral" | "error" | "success";
+}) {
+  return (
+    <section className={`ai-results-message ai-results-message--${tone}`} role={tone === "error" ? "alert" : "status"}>
+      <h2>{title}</h2>
+      {children ? <div className="ai-results-message__body">{children}</div> : null}
+    </section>
+  );
+}
+
+export function HistoryItemCard({ item }: { readonly item: AiRunHistoryItem }) {
+  const stateCopy = item.status === "succeeded" && item.settlementStatus !== "settled"
+    ? "精算待ち"
+    : statusLabel(item.status);
+  return (
+    <li className="ai-results-history__item">
+      <Link
+        className="ai-results-history__link"
+        to={`/runs/${encodeURIComponent(item.runId)}?organizationId=${encodeURIComponent(item.organizationId)}`}
+      >
+        <span className="ai-results-history__icon" aria-hidden="true">▤</span>
+        <span className="ai-results-history__body">
+          <strong>{featureLabel(item.featureId)}</strong>
+          <span>{stateCopy}</span>
+        </span>
+        <span className="ai-results-history__meta">
+          <time dateTime={item.updatedAt}>{formatUpdatedAt(item.updatedAt)}</time>
+          <span aria-hidden="true">→</span>
+        </span>
+      </Link>
+    </li>
+  );
+}
+
+export function HistoryList({
+  items,
+  nextCursor,
+  loadingMore,
+  onLoadMore,
+}: {
+  readonly items: readonly AiRunHistoryItem[];
+  readonly nextCursor: string | null;
+  readonly loadingMore: boolean;
+  readonly onLoadMore: () => void;
+}) {
+  if (items.length === 0) {
+    return <AiResultMessage title="まだAI結果がありません">AI Appを実行すると、ここに本人の履歴だけが表示されます。</AiResultMessage>;
+  }
+  return (
+    <>
+      <ul className="ai-results-history" aria-label="AI実行履歴">
+        {items.map((item) => <HistoryItemCard item={item} key={item.runId} />)}
+      </ul>
+      {nextCursor !== null ? (
+        <button
+          className="ai-results-more"
+          type="button"
+          onClick={onLoadMore}
+          disabled={loadingMore}
+        >
+          {loadingMore ? "読み込んでいます…" : "さらに読み込む"}
+        </button>
+      ) : null}
+    </>
+  );
+}
+
+export function RunStateSummary({ run }: { readonly run: AiRunRecord }) {
+  if (run.status === "succeeded" && run.settlementStatus !== "settled") {
+    return <AiResultMessage title="結果を精算しています…">精算が確認できるまで、結果本文は表示しません。</AiResultMessage>;
+  }
+  if (run.status === "succeeded" && run.result === null) {
+    return <AiResultMessage title="結果の表示期限が過ぎています">精算済みですが、本文の保持期限を過ぎたため表示できません。</AiResultMessage>;
+  }
+  if (run.status === "failed") {
+    return <AiResultMessage title="AI Appの実行に失敗しました" tone="error">入力内容や接続を確認して、必要なら新しい実行を開始してください。</AiResultMessage>;
+  }
+  if (run.status === "cancelled") {
+    return <AiResultMessage title="この実行はキャンセルされました">結果本文は保存されていません。</AiResultMessage>;
+  }
+  if (run.status === "queued") {
+    return <AiResultMessage title="AI Appを準備しています">実行を受け付けました。ページを開いたままにしなくても、あとで履歴から確認できます。</AiResultMessage>;
+  }
+  if (run.status === "running") {
+    return <AiResultMessage title="AI Appを実行しています">安全に処理を進めています。結果が確定すると自動で表示します。</AiResultMessage>;
+  }
+  if (run.status === "streaming") {
+    return <AiResultMessage title="結果を生成しています">生成途中の本文は表示せず、確定した結果だけを表示します。</AiResultMessage>;
+  }
+  if (run.result === null) {
+    return <AiResultMessage title="結果を確認できません">確定した結果本文が見つかりませんでした。</AiResultMessage>;
+  }
+  return (
+    <section className="ai-results-content" aria-labelledby="ai-result-content-title">
+      <div className="ai-results-content__heading">
+        <p className="step-label">CONFIRMED RESULT</p>
+        <h2 id="ai-result-content-title">結果本文</h2>
+        <span>{run.result.reference}</span>
+      </div>
+      <pre>{run.result.content}</pre>
+    </section>
+  );
+}
+
+export function RunDetailView({
+  run,
+  observing,
+}: {
+  readonly run: AiRunRecord;
+  readonly observing: boolean;
+}) {
+  return (
+    <>
+      <header className="ai-results-detail__heading">
+        <Link className="ai-results-back" to="/runs">← 履歴へ戻る</Link>
+        <p className="eyebrow">AI RUN</p>
+        <h1>{featureLabel(run.featureId)}</h1>
+        <p className="ai-results-detail__status">
+          <span className={`ai-results-status-dot ai-results-status-dot--${run.status}`} aria-hidden="true" />
+          {run.status === "succeeded" && run.settlementStatus !== "settled" ? "精算待ち" : statusLabel(run.status)}
+          {observing ? <span className="ai-results-detail__observing">状態を確認中</span> : null}
+        </p>
+      </header>
+      <RunStateSummary run={run} />
+    </>
+  );
+}

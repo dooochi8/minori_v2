@@ -1,0 +1,40 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+
+const [runs, run, model, hooks, components, css] = await Promise.all([
+  readFile(new URL("../apps/client/app/routes/runs.tsx", import.meta.url), "utf8"),
+  readFile(new URL("../apps/client/app/routes/run.tsx", import.meta.url), "utf8"),
+  readFile(new URL("../apps/client/app/ai-results/model.ts", import.meta.url), "utf8"),
+  readFile(new URL("../apps/client/app/ai-results/hooks.ts", import.meta.url), "utf8"),
+  readFile(new URL("../apps/client/app/ai-results/components.tsx", import.meta.url), "utf8"),
+  readFile(new URL("../apps/client/app/ai-results/results.css", import.meta.url), "utf8"),
+]);
+
+test("AI結果は本人の履歴を主導線にし、手入力Run IDを要求しない", () => {
+  assert.match(runs, /useAiRunHistory/u);
+  assert.match(runs, /HistoryList/u);
+  assert.match(run, /useParams/u);
+  assert.match(run, /organizationId/u);
+  assert.doesNotMatch(runs, /<input[^>]+run/iu);
+  assert.doesNotMatch(components, /dangerouslySetInnerHTML/u);
+});
+
+test("Result本文は確定GETを正本にし、SSE本文やStorageへ保存しない", () => {
+  assert.match(hooks, /observeAiRunEvents/u);
+  assert.match(hooks, /fetchAiRun\(/u);
+  assert.match(model, /candidate\.runId === expectedRunId/u);
+  assert.doesNotMatch(model, /localStorage|sessionStorage|indexedDB/u);
+  assert.doesNotMatch(hooks, /localStorage|sessionStorage|indexedDB/u);
+  assert.match(components, /<pre>\{run\.result\.content\}<\/pre>/u);
+});
+
+test("画面は認証・bounded履歴のエラー状態と、狭幅・focus・reduced-motionを持つ", () => {
+  for (const value of ["Sessionの有効期限", "AI結果を取得", "精算待ち", "表示期限"]) {
+    assert.match(`${runs}\n${run}\n${components}`, new RegExp(value, "u"));
+  }
+  assert.match(css, /@media \(max-width: 32rem\)/u);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)/u);
+  assert.match(css, /ai-results-history__item:hover/u);
+  assert.doesNotMatch(css, /transition:\s*all/u);
+});

@@ -1,12 +1,21 @@
 import type { RunEvent } from "../../domain/ai/events.js";
 import type { AiRun } from "../../domain/ai/run.js";
 import type {
+  AiRunHistoryItem,
+  AiRunHistoryListInput,
+  AiRunHistoryPage,
+  AiRunHistoryRepository,
   AiRunReadOptions,
   AiRunRepository,
   StoredAiRun,
 } from "./router.js";
+import {
+  decodeAiRunHistoryCursor,
+  encodeAiRunHistoryCursor,
+} from "./history-cursor.js";
 
 const MAX_EVENT_LIMIT = 1_001;
+const MAX_HISTORY_LIMIT = 20;
 const MAX_RESULT_CONTENT_BYTES = 64 * 1024;
 const MAX_RESULT_CONTENT_CODE_UNITS = 8 * 1024;
 const MAX_RESULT_REFERENCE_LENGTH = 256;
@@ -42,6 +51,17 @@ interface StoredResultMetadataRow {
 interface StoredResultContentRow {
   readonly result_reference: string;
   readonly content: string;
+}
+
+interface StoredHistoryRunRow {
+  readonly id: string;
+  readonly organization_id: string;
+  readonly user_id: string;
+  readonly feature_id: string;
+  readonly status: string;
+  readonly settlement_status: string;
+  readonly result_reference: string | null;
+  readonly updated_at: string;
 }
 
 function firstBatchRow<T>(
@@ -148,6 +168,40 @@ function decodeEvent(row: StoredEventRow, runId: string): RunEvent {
     sequence: row.sequence,
     type: row.type as RunEvent["type"],
     status: row.status as AiRun["status"],
+  };
+}
+
+function decodeHistoryItem(row: StoredHistoryRunRow): AiRunHistoryItem {
+  if (
+    typeof row.id !== "string" ||
+    !/^[A-Za-z0-9][A-Za-z0-9._:-]*$/u.test(row.id) ||
+    row.id.length > 128 ||
+    typeof row.organization_id !== "string" ||
+    row.organization_id.length === 0 ||
+    row.organization_id.length > 128 ||
+    typeof row.user_id !== "string" ||
+    row.user_id.length === 0 ||
+    row.user_id.length > 128 ||
+    typeof row.feature_id !== "string" ||
+    row.feature_id.length === 0 ||
+    row.feature_id.length > 128 ||
+    !RUN_STATUSES.has(row.status as AiRun["status"]) ||
+    !["not_started", "settled", "reconciliation_pending"].includes(row.settlement_status) ||
+    (row.result_reference !== null &&
+      (row.result_reference.length === 0 || row.result_reference.length > MAX_RESULT_REFERENCE_LENGTH))
+  ) {
+    throw new Error("stored AI Run history row is invalid");
+  }
+  assertCanonicalUtc(row.updated_at);
+  return {
+    runId: row.id,
+    organizationId: row.organization_id,
+    userId: row.user_id,
+    featureId: row.feature_id,
+    status: row.status as AiRun["status"],
+    settlementStatus: row.settlement_status as AiRun["settlementStatus"],
+    resultReference: row.result_reference,
+    updatedAt: row.updated_at,
   };
 }
 
@@ -266,6 +320,61 @@ export function createDurableAiRunReadRepository(
         return Object.assign(stored, { resultExpired: true });
       }
       return stored;
+    },
+  };
+}
+
+export interface DurableAiRunHistoryRepositoryOptions {
+  readonly database: D1Database;
+}
+
+export function createDurableAiRunHistoryRepository(
+  options: DurableAiRunHistoryRepositoryOptions,
+): AiRunHistoryRepository {
+  return {
+    async listRuns(input: AiRunHistoryListInput): Promise<AiRunHistoryPage> {
+      if (
+        typeof input.organizationId !== "string" ||
+        input.organizationId.length === 0 ||
+        input.organizationId.length > 128 ||
+        typeof input.userId !== "string" ||
+        input.userId.length === 0 ||
+        input.userId.length > 128 ||
+        !Number.isSafeInteger(input.limit) ||
+        input.limit < 1 ||
+        input.limit > MAX_HISTORY_LIMIT
+      ) {
+        throw new Error("AI Run history input is invalid");
+      }
+      const cursor = input.cursor === null ? null : decodeAiRunHistoryCursor(input.cursor);
+      if (input.cursor !== null && cursor === null) {
+        throw new Error("AI Run history cursor is invalid");
+      }
+      const limit = input.limit + 1;
+      const query = cursor === null
+        ? options.database
+            .prepare(
+              "SELECT id, organization_id, user_id, feature_id, status, settlement_status, result_reference, updated_at FROM ai_runs WHERE organization_id = ?1 AND user_id = ?2 ORDER BY updated_at DESC, id DESC LIMIT ?3",
+            )
+            .bind(input.organizationId, input.userId, limit)
+        : options.database
+            .prepare(
+              "SELECT id, organization_id, user_id, feature_id, status, settlement_status, result_reference, updated_at FROM ai_runs WHERE organization_id = ?1 AND user_id = ?2 AND (updated_at < ?3 OR (updated_at = ?3 AND id < ?4)) ORDER BY updated_at DESC, id DESC LIMIT ?5",
+            )
+            .bind(input.organizationId, input.userId, cursor.updatedAt, cursor.runId, limit);
+      const result = await query.all<StoredHistoryRunRow>();
+      if (result.success !== true || !Array.isArray(result.results)) {
+        throw new Error("AI Run history query result is invalid");
+      }
+      const rows = result.results.map((row) => decodeHistoryItem(row));
+      const pageRows = rows.slice(0, input.limit);
+      const last = pageRows.at(-1);
+      return {
+        items: pageRows,
+        nextCursor: rows.length > input.limit && last !== undefined
+          ? encodeAiRunHistoryCursor({ updatedAt: last.updatedAt, runId: last.runId })
+          : null,
+      };
     },
   };
 }

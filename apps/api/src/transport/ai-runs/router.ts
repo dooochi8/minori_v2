@@ -2,8 +2,11 @@ import { Hono } from "hono";
 
 import { observeRunEvents, type RunEvent } from "../../domain/ai/events.js";
 import { RUN_STATUSES, type AiRun } from "../../domain/ai/run.js";
+import { decodeAiRunHistoryCursor } from "./history-cursor.js";
 
 const MAX_RUN_ID_LENGTH = 128;
+const DEFAULT_HISTORY_LIMIT = 20;
+const MAX_HISTORY_CURSOR_LENGTH = 512;
 const MAX_RESULT_REFERENCE_LENGTH = 256;
 const MAX_RESULT_RESPONSE_BYTES = 64 * 1024;
 const MAX_RESULT_CONTENT_CODE_UNITS = 8 * 1024;
@@ -58,12 +61,138 @@ export interface AiRunRouterDependencies {
   readonly authorizeRunAccess: (input: RunAccessInput) => Promise<boolean>;
 }
 
+export interface AiRunHistoryItem {
+  readonly runId: string;
+  readonly organizationId: string;
+  readonly userId: string;
+  readonly featureId: string;
+  readonly status: AiRun["status"];
+  readonly settlementStatus: AiRun["settlementStatus"];
+  readonly resultReference: string | null;
+  readonly updatedAt: string;
+}
+
+export interface AiRunHistoryListInput {
+  readonly organizationId: string;
+  readonly userId: string;
+  readonly limit: number;
+  readonly cursor: string | null;
+}
+
+export interface AiRunHistoryPage {
+  readonly items: readonly AiRunHistoryItem[];
+  readonly nextCursor: string | null;
+}
+
+export interface AiRunHistoryRepository {
+  listRuns(input: AiRunHistoryListInput): Promise<AiRunHistoryPage>;
+}
+
+export interface AiRunHistoryAuthorizationInput {
+  readonly request: Request;
+  readonly bindings: CloudflareBindings;
+  readonly sessionId: string;
+  readonly userId: string;
+  readonly organizationId: string;
+}
+
+export interface AiRunHistoryRouterDependencies {
+  readonly repository: AiRunHistoryRepository;
+  readonly getVerifiedSession: (
+    request: Request,
+    bindings: CloudflareBindings,
+  ) => Promise<{ sessionId: string; userId: string } | null>;
+  /** Must re-read the current Session and membership snapshot server-side. */
+  readonly authorizeOrganizationAccess: (
+    input: AiRunHistoryAuthorizationInput,
+  ) => Promise<boolean>;
+}
+
 function isValidRunId(runId: string): boolean {
   return (
     runId.length > 0 &&
     runId.length <= MAX_RUN_ID_LENGTH &&
     /^[A-Za-z0-9][A-Za-z0-9._:-]*$/u.test(runId)
   );
+}
+
+function isCanonicalUtc(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(value) &&
+    Number.isFinite(Date.parse(value)) &&
+    new Date(Date.parse(value)).toISOString() === value
+  );
+}
+
+function parseHistoryQuery(request: Request):
+  | { readonly limit: number; readonly cursor: string | null }
+  | null {
+  const url = new URL(request.url);
+  const limitValues = url.searchParams.getAll("limit");
+  const cursorValues = url.searchParams.getAll("cursor");
+  if (limitValues.length > 1 || cursorValues.length > 1) return null;
+  const rawLimit = limitValues[0] ?? String(DEFAULT_HISTORY_LIMIT);
+  if (!/^(?:[1-9]|1[0-9]|20)$/u.test(rawLimit)) return null;
+  const limit = Number(rawLimit);
+  const cursor = cursorValues[0] ?? null;
+  if (
+    (cursor !== null &&
+      (cursor.length === 0 || cursor.length > MAX_HISTORY_CURSOR_LENGTH ||
+        decodeAiRunHistoryCursor(cursor) === null))
+  ) {
+    return null;
+  }
+  return { limit, cursor };
+}
+
+function isHistoryItem(value: unknown): value is AiRunHistoryItem {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const item = value as Partial<AiRunHistoryItem>;
+  return (
+    typeof item.runId === "string" && isValidRunId(item.runId) &&
+    typeof item.organizationId === "string" && isValidRunId(item.organizationId) &&
+    typeof item.userId === "string" && isValidRunId(item.userId) &&
+    typeof item.featureId === "string" && isValidRunId(item.featureId) &&
+    typeof item.status === "string" && RUN_STATUSES.includes(item.status) &&
+    typeof item.settlementStatus === "string" && SETTLEMENT_STATUSES.includes(item.settlementStatus) &&
+    (item.resultReference === null || (
+      typeof item.resultReference === "string" &&
+      item.resultReference.length > 0 &&
+      item.resultReference.length <= MAX_RESULT_REFERENCE_LENGTH
+    )) &&
+    isCanonicalUtc(item.updatedAt)
+  );
+}
+
+function isHistoryPage(
+  value: unknown,
+  organizationId: string,
+  userId: string,
+  limit: number,
+): value is AiRunHistoryPage {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const page = value as Partial<AiRunHistoryPage>;
+  if (
+    !Array.isArray(page.items) ||
+    page.items.length > limit ||
+    !page.items.every((item) => isHistoryItem(item)) ||
+    (page.nextCursor !== null &&
+      (typeof page.nextCursor !== "string" ||
+        page.nextCursor.length === 0 ||
+        page.nextCursor.length > MAX_HISTORY_CURSOR_LENGTH ||
+        decodeAiRunHistoryCursor(page.nextCursor) === null))
+  ) {
+    return false;
+  }
+  const seenRunIds = new Set<string>();
+  return page.items.every((item) => {
+    if (item.organizationId !== organizationId || item.userId !== userId || seenRunIds.has(item.runId)) {
+      return false;
+    }
+    seenRunIds.add(item.runId);
+    return true;
+  });
 }
 
 function isStoredAiRun(value: unknown, runId: string): value is StoredAiRun {
@@ -425,9 +554,93 @@ export function createAiRunRouter(dependencies: AiRunRouterDependencies): Hono<A
 
     return jsonResponse({
       runId: record.run.id,
+      organizationId: record.run.organizationId,
+      userId: record.run.userId,
+      featureId: record.run.featureId,
       status: record.run.status,
       settlementStatus: record.run.settlementStatus,
       result,
+    });
+  });
+
+  return app;
+}
+
+export function createAiRunHistoryRouter(
+  dependencies: AiRunHistoryRouterDependencies,
+): Hono<AppEnvironment> {
+  const app = new Hono<AppEnvironment>();
+
+  app.get("/organizations/:organizationId/ai-runs", async (context) => {
+    const organizationId = context.req.param("organizationId");
+    if (!isValidRunId(organizationId)) {
+      return jsonResponse({ code: "invalid_organization_id" }, 400);
+    }
+    const query = parseHistoryQuery(context.req.raw);
+    if (query === null) {
+      return jsonResponse({ code: "invalid_history_query" }, 400);
+    }
+
+    let verified: { sessionId: string; userId: string } | null;
+    try {
+      verified = await dependencies.getVerifiedSession(context.req.raw, context.env);
+    } catch {
+      return jsonResponse({ code: "history_unavailable" }, 503);
+    }
+    if (verified === null) {
+      return jsonResponse({ code: "verified_session_required" }, 401);
+    }
+
+    let authorized: boolean;
+    try {
+      authorized = await dependencies.authorizeOrganizationAccess({
+        request: context.req.raw,
+        bindings: context.env,
+        sessionId: verified.sessionId,
+        userId: verified.userId,
+        organizationId,
+      });
+    } catch {
+      return jsonResponse({ code: "history_unavailable" }, 503);
+    }
+    if (authorized !== true) {
+      return jsonResponse({ code: "history_access_denied" }, 403);
+    }
+
+    let page: AiRunHistoryPage;
+    try {
+      page = await dependencies.repository.listRuns({
+        organizationId,
+        userId: verified.userId,
+        limit: query.limit,
+        cursor: query.cursor,
+      });
+    } catch {
+      return jsonResponse({ code: "history_unavailable" }, 503);
+    }
+    try {
+      authorized = await dependencies.authorizeOrganizationAccess({
+        request: context.req.raw,
+        bindings: context.env,
+        sessionId: verified.sessionId,
+        userId: verified.userId,
+        organizationId,
+      });
+    } catch {
+      return jsonResponse({ code: "history_unavailable" }, 503);
+    }
+    if (authorized !== true) {
+      return jsonResponse({ code: "history_access_denied" }, 403);
+    }
+    if (!isHistoryPage(page, organizationId, verified.userId, query.limit)) {
+      return jsonResponse({ code: "history_unavailable" }, 503);
+    }
+
+    return jsonResponse({
+      organizationId,
+      userId: verified.userId,
+      items: page.items,
+      nextCursor: page.nextCursor,
     });
   });
 

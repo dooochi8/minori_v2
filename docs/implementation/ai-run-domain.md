@@ -42,6 +42,16 @@ Provider Usageが既知なら成功は`succeeded／settled`、失敗は`failed�
 
 Usage repositoryの`applyEventWithAtomicStatements`は、Usage予約・receipt・残高・台帳とAI側の追加statementを単一batchへ拡張するための境界である。実Provider、Queue、課金、remote環境への配置、Provider照会jobは今回も未接続であり、合成Providerはテストだけで使う。`service-auth-integration.test.mjs`では実発行したローカルCookieと合成の完了処理を使い、永続結果GET・SSE切断／cursor再接続・別本人拒否・所属停止／Session期限失効・読取でRun/Attempt/Usage receiptが増えないことを検証する。
 
+## 第9波：本人限定の履歴readと結果表示
+
+履歴の正本pathは `GET /api/v1/organizations/{organizationId}/ai-runs?limit=20&cursor={opaque}` である。transportはrequestごとにVerified Sessionを取得し、Session ID・本人ID・現在の園membershipをserver-side callbackで再検査してから、D1 repositoryへ園×本人scopeを渡す。`limit` は1〜20、cursorはcanonical UTC timestampとRun IDを含むbounded opaque tokenで、重複query・不正値・repository由来の別主体projectionは400／503へ閉じる。応答は園ID・本人ID・Run状態・精算状態・結果参照・更新日時だけを返し、入力本文・生成本文・Token・Provider情報を履歴へ含めない。結果一覧は `updated_at DESC, id DESC` のkeyset paginationであり、別園・別人の同じRun IDを返さない。
+
+既存 `GET /api/v1/ai-runs/:runId` の結果projectionには、クライアントがserver responseの `organizationId`・`userId`・`featureId` を期待値と照合できるよう主体識別子を含める。状態と確定本文は既存read repository／SSE契約を使い、本文は `succeeded && settled` の確定GETだけを正本とする。本文保持期限切れは `result: null` の明示状態として表示し、row欠損やscope不一致を期限切れへ読み替えない。
+
+`apps/client/app/routes/runs.tsx` と `routes/run.tsx` は、現在所属園のbounded履歴を主導線にして詳細へ遷移する。詳細URLの園IDは取得済みmembershipと照合し、Session変更・園変更・遅い旧応答はAbortControllerとattempt guardで適用しない。SSEはallowlistされた状態イベントのみを観測し、409 cursorはbounded retryとGET再同期で処理する。イベントから本文を推測せず、入力・本文・TokenをStorageやログへ保存しない。queued／running／streaming／精算待ち／succeeded／failed／cancelled／期限切れ／401／403／404／503を画面上で明示し、実行開始、Provider、Queue、課金はこのread sliceから発火しない。
+
+履歴readの実Provider・実Queue・remote D1、結果本文のpurge job、実環境でのSSE再接続率、生成画面と新規Runの公開mountは未接続であり、local D1と合成fixtureの検証範囲を超える。
+
 ## RunとAttempt
 
 Run状態は `queued`、`running`、`streaming`、`succeeded`、`failed`、`cancelled` の6つに固定する。許可遷移は要件の状態機械に限定し、終端状態から別状態への遷移を拒否する。同じ状態への遷移だけは冪等な読み替えとして同一Runを返す。

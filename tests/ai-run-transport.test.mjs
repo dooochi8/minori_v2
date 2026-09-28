@@ -117,6 +117,9 @@ test("認可済みGETは永続Runの状態と確定結果を返す", async () =>
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), {
     runId: "run-1",
+    organizationId: "org-a",
+    userId: "user-a",
+    featureId: "mail-reply",
     status: "succeeded",
     settlementStatus: "settled",
     result: { reference: "artifact-1", content: "synthetic final draft" },
@@ -522,7 +525,15 @@ test("保持期限切れの明示証跡だけnullable結果を返し、実欠損
   const app = transport.createAiRunRouter({ repository: repository(expired), authorizeRunAccess: async () => true });
   const response = await app.request("http://minori.test/run-1");
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { runId: "run-1", status: "succeeded", settlementStatus: "settled", result: null });
+  assert.deepEqual(await response.json(), {
+    runId: "run-1",
+    organizationId: "org-a",
+    userId: "user-a",
+    featureId: "mail-reply",
+    status: "succeeded",
+    settlementStatus: "settled",
+    result: null,
+  });
   assert.equal(response.headers.get("cache-control"), "no-store");
   for (const corrupt of [
     { ...record, result: null },

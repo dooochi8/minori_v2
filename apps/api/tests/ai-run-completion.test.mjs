@@ -256,6 +256,9 @@ test("durable completion commits provider result, Usage settlement, and GET/SSE 
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), {
     runId: accepted.run.id,
+    organizationId: accepted.run.organizationId,
+    userId: accepted.run.userId,
+    featureId: accepted.run.featureId,
     status: "succeeded",
     settlementStatus: "settled",
     result: { reference: `result-${accepted.run.id}`, content: "生成結果" },
