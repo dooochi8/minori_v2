@@ -298,7 +298,6 @@ export function createD1FileInitializeIdempotency(
     fileId: string,
     claimToken: string,
     revision: number,
-    claimExpiresAtMs: number,
   ): FileInitializeIdempotencyClaim {
     return Object.freeze({
       kind: "new" as const,
@@ -413,7 +412,6 @@ export function createD1FileInitializeIdempotency(
           row.file_id,
           claimToken,
           row.revision + 1,
-          claimExpiresAtMs,
         )
       : null;
   }
@@ -453,7 +451,7 @@ export function createD1FileInitializeIdempotency(
       const claimToken = crypto.randomUUID();
       try {
         await insertClaim(input, fileId, claimToken, claimExpiresAtMs);
-        return makeClaim(input, fileId, claimToken, 1, claimExpiresAtMs);
+        return makeClaim(input, fileId, claimToken, 1);
       } catch (error) {
         if (!(error instanceof FileInitializeIdempotencyError)) throw error;
         // A unique-key race is resolved by the next read. Other D1 errors
