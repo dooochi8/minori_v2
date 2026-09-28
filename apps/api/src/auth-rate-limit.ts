@@ -1,4 +1,6 @@
 const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1_000;
+export const AUTH_RATE_LIMIT_CLEANUP_MAX_ROWS = 128;
+const RETAINED_RATE_LIMIT_WINDOWS = 3;
 
 export const AUTH_EMAIL_RATE_LIMIT = {
   limit: 5,
@@ -114,6 +116,11 @@ export async function consumeAuthEmailRateLimit({
   }
 
   const currentWindowStartMs = windowStartMs(nowMs, RATE_LIMIT_WINDOW_MS);
+  const retentionCutoffMs = Math.max(
+    0,
+    currentWindowStartMs -
+      (RETAINED_RATE_LIMIT_WINDOWS - 1) * RATE_LIMIT_WINDOW_MS,
+  );
   const [emailHash, sourceHash] = await Promise.all([
     hashRateLimitKey(secret, "email", emailValue),
     hashRateLimitKey(secret, "source", sourceValue),
@@ -138,6 +145,16 @@ export async function consumeAuthEmailRateLimit({
            THEN auth_rate_limit_counters.request_count + 1
         ELSE ? + 1
        END`,
+  );
+  const cleanup = database.prepare(
+    `DELETE FROM auth_rate_limit_counters
+      WHERE rowid IN (
+        SELECT rowid
+         FROM auth_rate_limit_counters INDEXED BY auth_rate_limit_counters_window_start_idx
+         WHERE window_start_ms < ?
+         ORDER BY window_start_ms ASC
+         LIMIT ?
+      )`,
   );
   const emailUpsert = database.prepare(
     `INSERT INTO auth_rate_limit_counters
@@ -174,6 +191,7 @@ export async function consumeAuthEmailRateLimit({
   );
 
   const results = await database.batch([
+    cleanup.bind(retentionCutoffMs, AUTH_RATE_LIMIT_CLEANUP_MAX_ROWS),
     sourceUpsert.bind(
       sourceHash,
       currentWindowStartMs,
@@ -196,8 +214,8 @@ export async function consumeAuthEmailRateLimit({
   if (results.some((result) => result?.success !== true)) {
     throw new Error("AUTH_RATE_LIMIT_RESULT_INVALID");
   }
-  const sourceCounter = counterFrom(results[2]);
-  const emailCounter = counterFrom(results[3]);
+  const sourceCounter = counterFrom(results[3]);
+  const emailCounter = counterFrom(results[4]);
   const emailAllowed =
     emailCounter !== null &&
     emailCounter.windowStartMs === currentWindowStartMs &&

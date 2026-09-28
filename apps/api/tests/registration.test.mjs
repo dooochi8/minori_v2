@@ -9,6 +9,7 @@ import {
   createAuthRuntime,
 } from "../dist/index.js";
 import {
+  AUTH_RATE_LIMIT_CLEANUP_MAX_ROWS,
   AUTH_EMAIL_RATE_LIMIT,
   AUTH_SOURCE_RATE_LIMIT,
   consumeAuthEmailRateLimit,
@@ -1038,6 +1039,112 @@ test("source exhaustion does not create counters for attacker-chosen emails", as
   assert.equal(after.count, before.count);
 });
 
+test("rate limit cleanup is bounded and retains the current and prior two windows", async (t) => {
+  const fixture = await createFixture();
+  t.after(() => fixture.miniflare.dispose());
+  const windowMs = AUTH_EMAIL_RATE_LIMIT.windowMs;
+  const currentWindowStart = windowMs * 5;
+  const cutoff = currentWindowStart - windowMs * 2;
+  const insert = fixture.database.prepare(
+    "INSERT INTO auth_rate_limit_counters (dimension, key_hash, window_start_ms, request_count) VALUES ('email', ?, ?, 1)",
+  );
+  const expiredRows = [];
+  for (const [windowStart, base] of [
+    [currentWindowStart - windowMs * 3, 0],
+    [currentWindowStart - windowMs * 4, 1_000],
+    [currentWindowStart - windowMs * 5, 2_000],
+  ]) {
+    for (let index = 0; index < 44; index += 1) {
+      expiredRows.push(
+        insert.bind(
+          `${(base + index).toString(16).padStart(64, "0")}`,
+          windowStart,
+        ),
+      );
+    }
+  }
+  for (let offset = 0; offset < expiredRows.length; offset += 50) {
+    await fixture.database.batch(expiredRows.slice(offset, offset + 50));
+  }
+  await fixture.database.batch(
+    [
+      currentWindowStart - windowMs * 2,
+      currentWindowStart - windowMs,
+      currentWindowStart,
+    ].map((windowStart, index) =>
+      insert.bind(`${(10_000 + index).toString(16).padStart(64, "0")}`, windowStart),
+    ),
+  );
+
+  const before = await fixture.database
+    .prepare("SELECT COUNT(*) AS count FROM auth_rate_limit_counters WHERE window_start_ms < ?")
+    .bind(cutoff)
+    .first();
+  assert.equal(before.count, 132);
+  const cleanupPlan = await fixture.database
+    .prepare(
+      `EXPLAIN QUERY PLAN
+         SELECT rowid
+           FROM auth_rate_limit_counters INDEXED BY auth_rate_limit_counters_window_start_idx
+          WHERE window_start_ms < ?
+          ORDER BY window_start_ms ASC
+          LIMIT ?`,
+    )
+    .bind(cutoff, AUTH_RATE_LIMIT_CLEANUP_MAX_ROWS)
+    .all();
+  const cleanupPlanDetails = cleanupPlan.results.map(({ detail }) => detail);
+  assert.ok(
+    cleanupPlanDetails.some((detail) =>
+      /USING (?:COVERING )?INDEX auth_rate_limit_counters_window_start_idx/u.test(detail),
+    ),
+    cleanupPlanDetails.join(" | "),
+  );
+  assert.equal(
+    cleanupPlanDetails.some((detail) => /USE TEMP B-TREE FOR ORDER BY/u.test(detail)),
+    false,
+  );
+
+  const first = await consumeAuthEmailRateLimit({
+    database: fixture.database,
+    email: "cleanup-cardinality@example.test",
+    source: "203.0.113.14",
+    secret,
+    nowMs: currentWindowStart + 1_000,
+  });
+  assert.equal(first.allowed, true);
+
+  const afterFirst = await fixture.database
+    .prepare("SELECT COUNT(*) AS count FROM auth_rate_limit_counters WHERE window_start_ms < ?")
+    .bind(cutoff)
+    .first();
+  assert.equal(afterFirst.count, 4);
+  for (const [windowStart, expectedCount] of [
+    [currentWindowStart - windowMs * 2, 1],
+    [currentWindowStart - windowMs, 1],
+    [currentWindowStart, 3],
+  ]) {
+    const retained = await fixture.database
+      .prepare("SELECT COUNT(*) AS count FROM auth_rate_limit_counters WHERE window_start_ms = ?")
+      .bind(windowStart)
+      .first();
+    assert.equal(retained.count, expectedCount);
+  }
+
+  const second = await consumeAuthEmailRateLimit({
+    database: fixture.database,
+    email: "cleanup-cardinality@example.test",
+    source: "203.0.113.14",
+    secret,
+    nowMs: currentWindowStart + 1_000,
+  });
+  assert.equal(second.allowed, true);
+  const afterSecond = await fixture.database
+    .prepare("SELECT COUNT(*) AS count FROM auth_rate_limit_counters WHERE window_start_ms < ?")
+    .bind(cutoff)
+    .first();
+  assert.equal(afterSecond.count, 0);
+});
+
 test("malformed rate-limit results fail closed", async () => {
   const statement = { bind() { return statement; } };
   const malformedDatabase = {
@@ -1046,6 +1153,7 @@ test("malformed rate-limit results fail closed", async () => {
     },
     async batch() {
       return [
+        { success: true, results: [] },
         { success: true, results: [] },
         { success: true, results: [] },
         {
@@ -1068,12 +1176,15 @@ test("malformed rate-limit results fail closed", async () => {
   );
 });
 
-test("rate limiter fails closed before invoking the delivery adapter", async (t) => {
+test("cleanup failure fails closed before invoking the delivery adapter", async (t) => {
   const fixture = await createFixture();
   t.after(() => fixture.miniflare.dispose());
   const unavailableDatabase = {
     prepare() {
-      throw new Error("synthetic rate limiter outage");
+      return { bind() { return this; } };
+    },
+    async batch() {
+      return [{ success: false, results: [] }];
     },
   };
   const response = await fixture.app.request(
