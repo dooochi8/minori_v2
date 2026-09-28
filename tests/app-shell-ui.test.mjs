@@ -24,11 +24,28 @@ test("既存認証routeを維持してホームと設定を分離する", () => 
 
 test("ログインrouteも認証lifecycleで下書きの切替と失効清掃を先に完了する", () => {
   assert.match(login, /getSharedOfflineDraftLifecycle/u);
-  assert.match(login, /activate\(session\.user\.id\)/u);
+  assert.match(login, /activate\(session\.user\.id,\s*ticket\)/u);
   assert.match(login, /clearForLogout\(/u);
+  assert.match(login, /captureRequestTicket/u);
   assert.match(login, /response\.status === 401/u);
+  assert.match(login, /response\.status === 503/u);
   assert.match(login, /kind: "cleanup_failed"/u);
   assert.match(login, /operationRef/u);
+});
+
+test("revoke-allは401だけ下書きを清掃し、503では認証状態を維持する", () => {
+  const revokeSource = login.slice(login.indexOf("async function revokeAll"));
+  const unauthorized = revokeSource.indexOf("if (response.status === 401)");
+  const unavailable = revokeSource.indexOf("if (response.status === 503)");
+  const otherFailure = revokeSource.indexOf("if (!response.ok)");
+  assert.ok(unauthorized >= 0);
+  assert.ok(unavailable > unauthorized);
+  assert.ok(otherFailure > unavailable);
+  assert.doesNotMatch(
+    revokeSource.slice(unavailable, otherFailure),
+    /clearLocalDrafts/u,
+  );
+  assert.match(revokeSource.slice(unauthorized, unavailable), /clearLocalDrafts/u);
 });
 
 test("準備中AI Appはdisabled buttonとして描画する", () => {

@@ -10,6 +10,8 @@ import { resetSharedSessionActivityTracker } from "../app-shell-model";
 import {
   getSharedOfflineDraftLifecycle,
   type OfflineDraftLifecycleResult,
+  type OfflineDraftLifecycleTicket,
+  type OfflineDraftLifecycleTicketResult,
 } from "../offline-lifecycle";
 
 const OFFLINE_CLEANUP_ERROR_MESSAGE =
@@ -19,6 +21,12 @@ function cleanupSucceeded(result: OfflineDraftLifecycleResult): result is Extrac
   OfflineDraftLifecycleResult,
   { readonly ok: true }
 > {
+  return result.ok;
+}
+
+function ticketSucceeded(
+  result: OfflineDraftLifecycleTicketResult,
+): result is Extract<OfflineDraftLifecycleTicketResult, { readonly ok: true }> {
   return result.ok;
 }
 
@@ -62,11 +70,24 @@ export default function Login() {
     return operationRef.current === operation;
   }
 
+  async function captureRequestTicket(
+    operation: number,
+  ): Promise<OfflineDraftLifecycleTicket | null> {
+    const captured = await lifecycleRef.current.captureTicket();
+    if (!isCurrentOperation(operation)) return null;
+    if (!ticketSucceeded(captured)) {
+      setAuthState({ kind: "cleanup_failed", message: OFFLINE_CLEANUP_ERROR_MESSAGE });
+      return null;
+    }
+    return captured.ticket;
+  }
+
   async function activateSession(
     session: AuthenticatedSessionResponse,
     operation: number,
+    ticket: OfflineDraftLifecycleTicket,
   ): Promise<boolean> {
-    const activation = await lifecycleRef.current.activate(session.user.id);
+    const activation = await lifecycleRef.current.activate(session.user.id, ticket);
     if (!isCurrentOperation(operation)) return false;
     if (!cleanupSucceeded(activation)) {
       setAuthState({ kind: "cleanup_failed", message: OFFLINE_CLEANUP_ERROR_MESSAGE });
@@ -82,10 +103,12 @@ export default function Login() {
     operation: number,
     message: string | undefined,
     explicitUserId?: string,
+    ticket?: OfflineDraftLifecycleTicket,
   ): Promise<boolean> {
     pendingSignedOutMessageRef.current = message;
     const cleanup = await lifecycleRef.current.clearForLogout(
       explicitUserId ?? currentUserIdRef.current ?? undefined,
+      ticket,
     );
     if (!isCurrentOperation(operation)) return false;
     if (!cleanupSucceeded(cleanup)) {
@@ -103,13 +126,15 @@ export default function Login() {
 
   async function restoreAuth(operation: number, signal: AbortSignal): Promise<void> {
     try {
+      const ticket = await captureRequestTicket(operation);
+      if (ticket === null || signal.aborted) return;
       const response = await fetch("/api/auth/get-session", {
         credentials: "same-origin",
         signal,
       });
       if (!isCurrentOperation(operation) || signal.aborted) return;
       if (response.status === 401) {
-        await clearLocalDrafts(operation, undefined);
+        await clearLocalDrafts(operation, undefined, undefined, ticket);
         return;
       }
       if (!response.ok) {
@@ -122,7 +147,7 @@ export default function Login() {
         setAuthState({ kind: "error", message: "Sessionを確認できませんでした。再度お試しください。" });
         return;
       }
-      await activateSession(body, operation);
+      await activateSession(body, operation, ticket);
     } catch (error) {
       if (
         !isCurrentOperation(operation) ||
@@ -165,6 +190,8 @@ export default function Login() {
     const operation = beginOperation();
     setAuthState({ kind: "submitting" });
     try {
+      const ticket = await captureRequestTicket(operation);
+      if (ticket === null) return;
       const response = await fetch("/api/auth/sign-in/email", {
         method: "POST",
         credentials: "same-origin",
@@ -182,7 +209,7 @@ export default function Login() {
         });
         return;
       }
-      if (!(await activateSession(body, operation))) return;
+      if (!(await activateSession(body, operation, ticket))) return;
       setPassword("");
     } catch {
       if (!isCurrentOperation(operation)) return;
@@ -196,6 +223,8 @@ export default function Login() {
     const operation = beginOperation();
     setAuthState({ kind: "authenticated", session: current.session, busy: true });
     try {
+      const ticket = await captureRequestTicket(operation);
+      if (ticket === null) return;
       const response = await fetch("/api/auth/sign-out", {
         method: "POST",
         credentials: "same-origin",
@@ -203,6 +232,10 @@ export default function Login() {
         body: "{}",
       });
       if (!isCurrentOperation(operation)) return;
+      if (response.status === 401) {
+        await clearLocalDrafts(operation, undefined, current.session.user.id, ticket);
+        return;
+      }
       if (!response.ok) {
         let body: unknown = null;
         try {
@@ -218,7 +251,7 @@ export default function Login() {
         });
         return;
       }
-      await clearLocalDrafts(operation, "ログアウトしました。", current.session.user.id);
+      await clearLocalDrafts(operation, "ログアウトしました。", current.session.user.id, ticket);
     } catch {
       if (!isCurrentOperation(operation)) return;
       setAuthState({ ...current, message: "通信できませんでした。接続を確認してください。" });
@@ -233,6 +266,8 @@ export default function Login() {
     const operation = beginOperation();
     setAuthState({ kind: "authenticated", session: current.session, busy: true });
     try {
+      const ticket = await captureRequestTicket(operation);
+      if (ticket === null) return;
       const response = await fetch("/api/auth/revoke-all", {
         method: "POST",
         credentials: "same-origin",
@@ -240,6 +275,17 @@ export default function Login() {
         body: JSON.stringify({ password: reauthPassword }),
       });
       if (!isCurrentOperation(operation)) return;
+      if (response.status === 401) {
+        await clearLocalDrafts(operation, undefined, current.session.user.id, ticket);
+        return;
+      }
+      if (response.status === 503) {
+        setAuthState({
+          ...current,
+          message: "全端末からログアウトできませんでした。",
+        });
+        return;
+      }
       if (!response.ok) {
         let body: unknown = null;
         try {
@@ -259,6 +305,7 @@ export default function Login() {
         operation,
         "すべての端末からログアウトしました。",
         current.session.user.id,
+        ticket,
       );
     } catch {
       if (!isCurrentOperation(operation)) return;
