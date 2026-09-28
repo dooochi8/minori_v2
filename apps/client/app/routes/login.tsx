@@ -5,13 +5,28 @@ import {
   validateSignInInput,
   type AuthenticatedSessionResponse,
 } from "@minori/contracts";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { resetSharedSessionActivityTracker } from "../app-shell-model";
+import {
+  getSharedOfflineDraftLifecycle,
+  type OfflineDraftLifecycleResult,
+} from "../offline-lifecycle";
+
+const OFFLINE_CLEANUP_ERROR_MESSAGE =
+  "端末の下書きを安全に消去できませんでした。保存領域を確認して、もう一度お試しください。";
+
+function cleanupSucceeded(result: OfflineDraftLifecycleResult): result is Extract<
+  OfflineDraftLifecycleResult,
+  { readonly ok: true }
+> {
+  return result.ok;
+}
 
 type AuthState =
   | { kind: "restoring" }
   | { kind: "signed_out"; message?: string }
   | { kind: "submitting" }
+  | { kind: "cleanup_failed"; message: string }
   | { kind: "error"; message: string }
   | {
       kind: "authenticated";
@@ -32,27 +47,112 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [reauthPassword, setReauthPassword] = useState("");
   const [authState, setAuthState] = useState<AuthState>({ kind: "restoring" });
+  const lifecycleRef = useRef(getSharedOfflineDraftLifecycle());
+  const currentUserIdRef = useRef<string | null>(null);
+  const operationRef = useRef(0);
+  const restoreControllerRef = useRef<AbortController | null>(null);
+  const pendingSignedOutMessageRef = useRef<string | undefined>(undefined);
+
+  function beginOperation(): number {
+    operationRef.current += 1;
+    return operationRef.current;
+  }
+
+  function isCurrentOperation(operation: number): boolean {
+    return operationRef.current === operation;
+  }
+
+  async function activateSession(
+    session: AuthenticatedSessionResponse,
+    operation: number,
+  ): Promise<boolean> {
+    const activation = await lifecycleRef.current.activate(session.user.id);
+    if (!isCurrentOperation(operation)) return false;
+    if (!cleanupSucceeded(activation)) {
+      setAuthState({ kind: "cleanup_failed", message: OFFLINE_CLEANUP_ERROR_MESSAGE });
+      return false;
+    }
+    currentUserIdRef.current = session.user.id;
+    resetSharedSessionActivityTracker();
+    setAuthState({ kind: "authenticated", session });
+    return true;
+  }
+
+  async function clearLocalDrafts(
+    operation: number,
+    message: string | undefined,
+    explicitUserId?: string,
+  ): Promise<boolean> {
+    pendingSignedOutMessageRef.current = message;
+    const cleanup = await lifecycleRef.current.clearForLogout(
+      explicitUserId ?? currentUserIdRef.current ?? undefined,
+    );
+    if (!isCurrentOperation(operation)) return false;
+    if (!cleanupSucceeded(cleanup)) {
+      setAuthState({ kind: "cleanup_failed", message: OFFLINE_CLEANUP_ERROR_MESSAGE });
+      return false;
+    }
+    currentUserIdRef.current = null;
+    resetSharedSessionActivityTracker();
+    setReauthPassword("");
+    const signedOutMessage = pendingSignedOutMessageRef.current;
+    pendingSignedOutMessageRef.current = undefined;
+    setAuthState({ kind: "signed_out", ...(signedOutMessage ? { message: signedOutMessage } : {}) });
+    return true;
+  }
+
+  async function restoreAuth(operation: number, signal: AbortSignal): Promise<void> {
+    try {
+      const response = await fetch("/api/auth/get-session", {
+        credentials: "same-origin",
+        signal,
+      });
+      if (!isCurrentOperation(operation) || signal.aborted) return;
+      if (response.status === 401) {
+        await clearLocalDrafts(operation, undefined);
+        return;
+      }
+      if (!response.ok) {
+        setAuthState({ kind: "error", message: "Sessionを確認できませんでした。再度お試しください。" });
+        return;
+      }
+      const body: unknown = await response.json();
+      if (!isCurrentOperation(operation) || signal.aborted) return;
+      if (!isAuthenticatedSessionResponse(body)) {
+        setAuthState({ kind: "error", message: "Sessionを確認できませんでした。再度お試しください。" });
+        return;
+      }
+      await activateSession(body, operation);
+    } catch (error) {
+      if (
+        !isCurrentOperation(operation) ||
+        signal.aborted ||
+        (error instanceof DOMException && error.name === "AbortError")
+      ) {
+        return;
+      }
+      setAuthState({ kind: "error", message: "Sessionを確認できませんでした。再度お試しください。" });
+    }
+  }
+
+  function retrySessionRestore() {
+    const operation = beginOperation();
+    restoreControllerRef.current?.abort();
+    const controller = new AbortController();
+    restoreControllerRef.current = controller;
+    setAuthState({ kind: "restoring" });
+    void restoreAuth(operation, controller.signal);
+  }
 
   useEffect(() => {
     const controller = new AbortController();
-    void (async () => {
-      try {
-        const response = await fetch("/api/auth/get-session", {
-          credentials: "same-origin",
-          signal: controller.signal,
-        });
-        const body: unknown = await response.json();
-        if (response.ok && isAuthenticatedSessionResponse(body)) {
-          setAuthState({ kind: "authenticated", session: body });
-        } else {
-          setAuthState({ kind: "signed_out" });
-        }
-      } catch (error) {
-        if (error instanceof DOMException && error.name === "AbortError") return;
-        setAuthState({ kind: "error", message: "Sessionを確認できませんでした。再度お試しください。" });
-      }
-    })();
-    return () => controller.abort();
+    const operation = beginOperation();
+    restoreControllerRef.current = controller;
+    void restoreAuth(operation, controller.signal);
+    return () => {
+      controller.abort();
+      operationRef.current += 1;
+    };
   }, []);
 
   async function signIn(event: FormEvent<HTMLFormElement>) {
@@ -62,6 +162,7 @@ export default function Login() {
       setAuthState({ kind: "error", message: "メールアドレスと12文字以上のパスワードを確認してください。" });
       return;
     }
+    const operation = beginOperation();
     setAuthState({ kind: "submitting" });
     try {
       const response = await fetch("/api/auth/sign-in/email", {
@@ -71,6 +172,7 @@ export default function Login() {
         body: JSON.stringify(input),
       });
       const body: unknown = await response.json();
+      if (!isCurrentOperation(operation)) return;
       if (!response.ok || !isAuthenticatedSessionResponse(body)) {
         setAuthState({
           kind: "error",
@@ -80,10 +182,10 @@ export default function Login() {
         });
         return;
       }
-      resetSharedSessionActivityTracker();
+      if (!(await activateSession(body, operation))) return;
       setPassword("");
-      setAuthState({ kind: "authenticated", session: body });
     } catch {
+      if (!isCurrentOperation(operation)) return;
       setAuthState({ kind: "error", message: "通信できませんでした。接続を確認してください。" });
     }
   }
@@ -91,6 +193,7 @@ export default function Login() {
   async function signOut() {
     if (authState.kind !== "authenticated") return;
     const current = authState;
+    const operation = beginOperation();
     setAuthState({ kind: "authenticated", session: current.session, busy: true });
     try {
       const response = await fetch("/api/auth/sign-out", {
@@ -99,18 +202,25 @@ export default function Login() {
         headers: { "content-type": "application/json" },
         body: "{}",
       });
-      const body: unknown = await response.json();
+      if (!isCurrentOperation(operation)) return;
       if (!response.ok) {
+        let body: unknown = null;
+        try {
+          body = await response.json();
+        } catch {
+          // Keep the authenticated state when the server reports a failure
+          // without a readable public error body.
+        }
+        if (!isCurrentOperation(operation)) return;
         setAuthState({
           ...current,
           message: isPublicApiError(body) ? body.message : "ログアウトできませんでした。",
         });
         return;
       }
-      resetSharedSessionActivityTracker();
-      setReauthPassword("");
-      setAuthState({ kind: "signed_out", message: "ログアウトしました。" });
+      await clearLocalDrafts(operation, "ログアウトしました。", current.session.user.id);
     } catch {
+      if (!isCurrentOperation(operation)) return;
       setAuthState({ ...current, message: "通信できませんでした。接続を確認してください。" });
     }
   }
@@ -120,6 +230,7 @@ export default function Login() {
     if (reauthPassword.length < REGISTRATION_LIMITS.passwordMinLength) return;
     if (authState.kind !== "authenticated") return;
     const current = authState;
+    const operation = beginOperation();
     setAuthState({ kind: "authenticated", session: current.session, busy: true });
     try {
       const response = await fetch("/api/auth/revoke-all", {
@@ -128,20 +239,35 @@ export default function Login() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ password: reauthPassword }),
       });
-      const body: unknown = await response.json();
+      if (!isCurrentOperation(operation)) return;
       if (!response.ok) {
+        let body: unknown = null;
+        try {
+          body = await response.json();
+        } catch {
+          // Keep the authenticated state when the server reports a failure
+          // without a readable public error body.
+        }
+        if (!isCurrentOperation(operation)) return;
         setAuthState({
           ...current,
           message: isPublicApiError(body) ? body.message : "全端末からログアウトできませんでした。",
         });
         return;
       }
-      resetSharedSessionActivityTracker();
-      setReauthPassword("");
-      setAuthState({ kind: "signed_out", message: "すべての端末からログアウトしました。" });
+      await clearLocalDrafts(
+        operation,
+        "すべての端末からログアウトしました。",
+        current.session.user.id,
+      );
     } catch {
+      if (!isCurrentOperation(operation)) return;
       setAuthState(current);
     }
+  }
+
+  function retryCleanup() {
+    retrySessionRestore();
   }
 
   const busy =
@@ -188,6 +314,14 @@ export default function Login() {
               />
               <button className="secondary-button" type="submit" disabled={busy || reauthPassword.length < REGISTRATION_LIMITS.passwordMinLength}>すべてのSessionを失効</button>
             </form>
+          </div>
+        ) : authState.kind === "cleanup_failed" ? (
+          <div className="session-restoring">
+            <p className="step-label">LOCAL CLEANUP</p>
+            <h2 id="login-title">端末の下書きを確認できません</h2>
+            <p className="form-message form-message--error" role="alert">{authState.message}</p>
+            <button type="button" onClick={retryCleanup}>もう一度確認する</button>
+            <a className="text-link" href="/login">ログイン画面を開く</a>
           </div>
         ) : (
           <>

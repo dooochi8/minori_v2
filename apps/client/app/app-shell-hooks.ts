@@ -12,6 +12,20 @@ import {
   type SessionState,
   type ThemePreference,
 } from "./app-shell-model";
+import {
+  getSharedOfflineDraftLifecycle,
+  type OfflineDraftLifecycleResult,
+} from "./offline-lifecycle";
+
+const OFFLINE_CLEANUP_ERROR_MESSAGE =
+  "端末の下書きを安全に消去できませんでした。保存領域を確認して、もう一度お試しください。";
+
+function cleanupSucceeded(result: OfflineDraftLifecycleResult): result is Extract<
+  OfflineDraftLifecycleResult,
+  { readonly ok: true }
+> {
+  return result.ok;
+}
 
 export function useSession() {
   const [state, setState] = useState<SessionState>({ kind: "restoring" });
@@ -19,6 +33,25 @@ export function useSession() {
   const activityGuardRef = useRef(createSessionAttemptGuard());
   const activityTrackerRef = useRef<ReturnType<typeof getSharedSessionActivityTracker> | null>(null);
   const controllerRef = useRef<AbortController | null>(null);
+  const lifecycleRef = useRef(getSharedOfflineDraftLifecycle());
+  const currentUserIdRef = useRef<string | null>(null);
+
+  const applySignedOut = useCallback(async (
+    message: string,
+    attempt: number,
+  ): Promise<boolean> => {
+    const cleanup = await lifecycleRef.current.clearForLogout(currentUserIdRef.current ?? undefined);
+    if (!attemptGuardRef.current.isCurrent(attempt)) return false;
+    if (!cleanupSucceeded(cleanup)) {
+      setState({ kind: "cleanup_failed", message: OFFLINE_CLEANUP_ERROR_MESSAGE });
+      return false;
+    }
+    currentUserIdRef.current = null;
+    activityTrackerRef.current = null;
+    resetSharedSessionActivityTracker();
+    setState({ kind: "signed_out", message });
+    return true;
+  }, []);
 
   const refresh = useCallback(() => {
     const attempt = attemptGuardRef.current.begin();
@@ -32,12 +65,23 @@ export function useSession() {
       .then((nextState) => {
         if (attemptGuardRef.current.isCurrent(attempt) && !controller.signal.aborted) {
           if (nextState.kind === "authenticated") {
-            activityTrackerRef.current = getSharedSessionActivityTracker(
-              nextState.session.user.email,
-            );
-          } else if (nextState.kind === "signed_out") {
-            activityTrackerRef.current = null;
-            resetSharedSessionActivityTracker();
+            void lifecycleRef.current.activate(nextState.session.user.id).then((cleanup) => {
+              if (!attemptGuardRef.current.isCurrent(attempt) || controller.signal.aborted) return;
+              if (!cleanupSucceeded(cleanup)) {
+                setState({ kind: "cleanup_failed", message: OFFLINE_CLEANUP_ERROR_MESSAGE });
+                return;
+              }
+              currentUserIdRef.current = nextState.session.user.id;
+              activityTrackerRef.current = getSharedSessionActivityTracker(
+                nextState.session.user.id,
+              );
+              setState(nextState);
+            });
+            return;
+          }
+          if (nextState.kind === "signed_out") {
+            void applySignedOut(nextState.message ?? "", attempt);
+            return;
           }
           setState(nextState);
         }
@@ -54,16 +98,16 @@ export function useSession() {
           });
         }
       });
-  }, []);
+  }, [applySignedOut]);
 
   const markSignedOut = useCallback((message: string) => {
-    attemptGuardRef.current.invalidate();
+    const attempt = attemptGuardRef.current.begin();
     activityGuardRef.current.invalidate();
     controllerRef.current?.abort();
     activityTrackerRef.current = null;
     resetSharedSessionActivityTracker();
-    setState({ kind: "signed_out", message });
-  }, []);
+    return applySignedOut(message, attempt);
+  }, [applySignedOut]);
 
   const recordActivity = useCallback(async (): Promise<SessionActivityResult> => {
     const tracker = activityTrackerRef.current;

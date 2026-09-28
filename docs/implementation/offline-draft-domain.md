@@ -107,9 +107,22 @@ DB open完了前にstoreが`close()`された場合も、後からsuccess／bloc
 
 この `allowed: true` はネットワーク送信の認可証ではない。domainはSession DBや所属正本を照会できないため、呼出側は同じ送信request内で取得した最新のサーバー認証・認可結果を使い、API側でも本人・元の園・有効所属・payloadとIdempotency Keyの整合を最終検査しなければならない。古い判定結果をcacheして送信へ再利用してはならない。
 
+## Web認証lifecycle接続（2026-09-28 JST）
+
+WebのSession復元・失効・ログアウトから、下書きstoreの旧ユーザー清掃を呼び出す。
+Sessionの公開応答には、表示用のname/emailとは別に、scope識別専用の不変`user.id`を含める。
+Token、Cookie、Session本文はClientへ渡さず、emailをscope識別へ利用しない。
+
+- 認証主体の切替はIndexedDBのactive-user marker読取、旧user全園削除、世代更新、新user marker保存を1 transactionで行う。
+- logout／Session失効時も旧userの全園下書きを消去し、遅延して到着した旧write guardは`write_invalidated`として拒否する。
+- 清掃失敗時は`cleanup_failed`状態として次userを復元せず、保存領域が復旧した後の明示再試行へ止める。
+- active-user markerはuser IDだけを保存し、複数tabからの切替でもtransaction内の現在markerを正本にする。
+
+これは認証lifecycleへの清掃接続までを検証するもので、下書きの自動保存・実データUI・自動再送を有効化する変更ではない。
+
 ## 今回未接続・未実施のGate
 
-- Clientのlogout／account切替event、UI、ネットワーク復旧eventとの接続
+- Clientのネットワーク復旧eventとの接続
 - 端末下書きのapp-level暗号化方針と実装
 - APIでの最新Session・所属・payload hash・Idempotency整合の最終認可
 - 自動再送、AI実行、R2、添付再選択、孤児file清掃

@@ -110,9 +110,13 @@ test("verified user signs in, restores the session, and signs out without exposi
   );
   assert.equal(signIn.status, 200);
   const signInBody = await signIn.json();
+  const user = await fixture.database
+    .prepare("SELECT id FROM user WHERE email = ?")
+    .bind(email)
+    .first();
   assert.deepEqual(signInBody, {
     status: "authenticated",
-    user: { name: "Session Teacher", email },
+    user: { id: user.id, name: "Session Teacher", email },
   });
   assert.doesNotMatch(JSON.stringify(signInBody), /token/iu);
   const cookie = signIn.headers.get("set-cookie")?.split(";")[0];

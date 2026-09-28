@@ -191,6 +191,7 @@ function signedInUpstream(value: unknown): SignedInUpstream | null {
   if (
     candidate.user?.emailVerified !== true ||
     typeof candidate.user.id !== "string" ||
+    candidate.user.id.length === 0 ||
     typeof candidate.user.name !== "string" ||
     typeof candidate.user.email !== "string" ||
     typeof candidate.token !== "string"
@@ -200,7 +201,11 @@ function signedInUpstream(value: unknown): SignedInUpstream | null {
   return {
     response: {
       status: "authenticated",
-      user: { name: candidate.user.name, email: candidate.user.email },
+      user: {
+        id: candidate.user.id,
+        name: candidate.user.name,
+        email: candidate.user.email,
+      },
     },
     userId: candidate.user.id,
     token: candidate.token,
@@ -234,6 +239,7 @@ function authenticatedUpstream(value: unknown): AuthenticatedUpstream | null {
     typeof candidate.session?.id !== "string" ||
     typeof candidate.session.token !== "string" ||
     typeof candidate.session.userId !== "string" ||
+    candidate.session.userId.length === 0 ||
     createdAtMs === null ||
     updatedAtMs === null
   ) {
@@ -242,7 +248,11 @@ function authenticatedUpstream(value: unknown): AuthenticatedUpstream | null {
   return {
     response: {
       status: "authenticated",
-      user: { name: candidate.user.name, email: candidate.user.email },
+      user: {
+        id: candidate.session.userId,
+        name: candidate.user.name,
+        email: candidate.user.email,
+      },
     },
     session: {
       id: candidate.session.id,
