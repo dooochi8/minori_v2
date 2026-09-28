@@ -36,12 +36,12 @@ PR29（HIRANO-413 / ECC・Astra設定）はopenの別件のため、本対応表
 | REQ-PLAT-02 | T-OFF-01 | partial | Node・fake-indexeddb・ローカルブラウザ | 実Session、添付、iOS消去・再送 |
 | REQ-AUTH-01 | T-AUTH-01 | partial | local workerd/D1・fake配送・送信回数制限 | 実メールを含む20/20 |
 | REQ-AUTH-02 | T-AUTH-02 | partial | 静的検査・Vitest・Simulator | 実機20/20、JS保存0件 |
-| REQ-AUTH-03 | T-LINK-01 | 未実施 | なし | 招待復帰20回、認可迂回0件 |
+| REQ-AUTH-03 | T-LINK-01 | 未実施 | なし | HIRANO-374で招待復帰20回、認可迂回0件。実メールprovider設定はHIRANO-387 |
 | REQ-AUTH-04 | T-AUTH-03 | partial | local workerd/D1・fake clock・明示操作activity・実ブラウザ受入 | 重要操作、実メール・実機・remote環境 |
 | REQ-ORG-01 | T-ORG-01 | 未実施 | なし | 招待制の園作成・未承認AI拒否 |
 | REQ-ORG-02 | T-TENANT-01 | partial | Node・local D1 | 公開経路、remote、同時切替 |
 | REQ-ORG-03 | T-ROLE-01 | partial | Node・local D1 | 本文resource・公開経路 |
-| REQ-ORG-04 | T-INVITE-01 | 未実施 | なし | 期限、再送、同時accept、別メール |
+| REQ-ORG-04 | T-INVITE-01 | 未実施 | なし | HIRANO-374で期限、再送、同時accept、別メール、既参加 |
 | REQ-ORG-05 | T-MEMBER-01 | partial | local D1 | 再入園、処理中失効、派生成果物 |
 | REQ-FILE-01 | T-FILE-01 | partial | local Miniflare D1/R2・合成PNG | 実R2 95%、署名PUT、公開API、MIME、容量、他園、孤児 |
 | REQ-AI-01 | T-DIFY-01 | partial | Node・合成Provider | 公開v2経路のDify通信0 |
@@ -62,7 +62,9 @@ PR29（HIRANO-413 / ECC・Astra設定）はopenの別件のため、本対応表
 ## 未取得・未実施のGate
 
 - 実費、実Provider呼出数、既知重大欠陥件数は**未取得**です。0円・0回・0件とは推測しません。
-- 実メールの送信・到達は[HIRANO-387](https://linear.app/dooochi/issue/HIRANO-387)、Cloudflare固定仮URL・remote D1/R2は[HIRANO-383](https://linear.app/dooochi/issue/HIRANO-383)の既存手順・担当範囲で追跡します。
+- 実メールproviderの設定、登録・確認メールの送信・到達は[HIRANO-387](https://linear.app/dooochi/issue/HIRANO-387)のT-AUTH-01担当範囲で追跡します。
+- 招待発行・所属承認・招待から元リンクへの復帰、期限・再送・別メール・既参加の受入は[HIRANO-374](https://linear.app/dooochi/issue/HIRANO-374)のT-LINK-01/T-INVITE-01担当範囲で追跡します。実メールprovider設定・到達そのものはHIRANO-387のGateと重複させません。
+- Cloudflare固定仮URL・remote D1/R2は[HIRANO-383](https://linear.app/dooochi/issue/HIRANO-383)の既存手順・担当範囲で追跡します。
 - 実iPhone/iPad、署名、Associated Domains、TestFlightは[HIRANO-389](https://linear.app/dooochi/issue/HIRANO-389)の既存手順・担当範囲で追跡します。本資料から新しい設定操作は要求しません。
 - 実Providerは費用上限確定後に[HIRANO-375](https://linear.app/dooochi/issue/HIRANO-375)で追跡します。
 - Go/No-Goと重大欠陥0件の最終確認は[HIRANO-379](https://linear.app/dooochi/issue/HIRANO-379)で行います。

@@ -51,7 +51,7 @@
     {
       "requirementId": "REQ-AUTH-03", "testId": "T-LINK-01", "status": "未実施",
       "acceptance": { "status": "未実施", "quantitative": true, "criterion": "20回中19回以上、認可迂回0件" },
-      "evidence": [], "remaining": "招待発行・復帰経路を実装し、実メールと実機を含む20回を測定する"
+      "evidence": [], "remaining": "HIRANO-374で招待発行・所属承認・復帰経路を実装し、同Issueの受入手順で20回を測定する（実メールprovider設定はHIRANO-387）"
     },
     {
       "requirementId": "REQ-AUTH-04", "testId": "T-AUTH-03", "status": "partial",
@@ -85,7 +85,7 @@
     {
       "requirementId": "REQ-ORG-04", "testId": "T-INVITE-01", "status": "未実施",
       "acceptance": { "status": "未実施", "quantitative": false }, "evidence": [],
-      "remaining": "7日期限、再送旧Token失効、同時accept、別メール、既参加を検証する"
+      "remaining": "HIRANO-374で7日期限、再送旧Token失効、同時accept、別メール、既参加を実装・検証する"
     },
     {
       "requirementId": "REQ-ORG-05", "testId": "T-MEMBER-01", "status": "partial",
@@ -190,7 +190,8 @@
     }
   ],
   "remainingGates": [
-    { "id": "REAL-MAIL", "status": "未実施", "environment": "実メール送信元・実宛先", "scope": "T-AUTH-01/T-LINK-01の到達・遅延・失敗・scannerを含む実測", "issueUrl": "https://linear.app/dooochi/issue/HIRANO-387" },
+    { "id": "REAL-MAIL", "status": "未実施", "environment": "実メール送信元・実宛先", "scope": "T-AUTH-01の登録・確認・ログインと、メール到達・遅延・失敗・scannerを含む実測", "issueUrl": "https://linear.app/dooochi/issue/HIRANO-387" },
+    { "id": "INVITATION-RETURN", "status": "未実施", "environment": "招待・所属承認の開発経路と招待受入環境", "scope": "T-LINK-01/T-INVITE-01の招待発行、所属承認、元リンク復帰、7日期限、再送旧Token失効、同時accept、別メール、既参加、認可迂回の実装・受入。実メールproviderの設定・到達はHIRANO-387のREAL-MAILで追跡", "issueUrl": "https://linear.app/dooochi/issue/HIRANO-374" },
     { "id": "REMOTE-CLOUDFLARE", "status": "未実施", "environment": "Cloudflare固定仮URL・remote D1/R2", "scope": "deploy、remote競合、R2 95%、ログ、障害復旧。新規設定は本資料で要求しない", "issueUrl": "https://linear.app/dooochi/issue/HIRANO-383" },
     { "id": "IOS-DEVICE", "status": "未実施", "environment": "実iPhone・実iPad・TestFlight", "scope": "認証20回、Universal Links 20回、SSE切断、オフライン、署名。本人向け既存手順を維持", "issueUrl": "https://linear.app/dooochi/issue/HIRANO-389" },
     { "id": "REAL-PROVIDER", "status": "未実施", "environment": "承認済み費用上限下の実Provider", "scope": "Adapter、retry、Usage、請求、実費。費用上限確定前は呼び出さない", "issueUrl": "https://linear.app/dooochi/issue/HIRANO-375" },
