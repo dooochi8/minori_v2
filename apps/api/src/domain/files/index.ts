@@ -138,10 +138,18 @@ export interface RetrievedFile {
   readonly sha256: string;
 }
 
+export interface PendingFileAssertion {
+  readonly fileId: string;
+  readonly organizationId: string;
+  readonly ownerUserId: string;
+  readonly uploadExpiresAtMs: number;
+  readonly retentionExpiresAtMs: number;
+}
+
 export interface FileStorageService {
   initialize(request: InitializeFileRequest): Promise<InitializedFile>;
   /** Recheck an initialization replay without reading R2 or changing state. */
-  assertPending(request: FileOperationRequest): Promise<void>;
+  assertPending(request: FileOperationRequest): Promise<PendingFileAssertion>;
   complete(request: FileOperationRequest): Promise<{ readonly replayed: boolean }>;
   get(request: FileOperationRequest): Promise<RetrievedFile>;
 }
@@ -739,7 +747,7 @@ export function createFileStorageService(dependencies: {
       });
     },
 
-    async assertPending(request: FileOperationRequest): Promise<void> {
+    async assertPending(request: FileOperationRequest): Promise<PendingFileAssertion> {
       const row = await loadAuthorizedFile(database, request);
       if (request.nowEpochMs >= row.retention_expires_at_ms) {
         throw new FileStorageError("retention_expired");
@@ -750,6 +758,13 @@ export function createFileStorageService(dependencies: {
       if (request.nowEpochMs >= row.upload_expires_at_ms) {
         throw new FileStorageError("upload_expired");
       }
+      return {
+        fileId: row.id,
+        organizationId: row.organization_id,
+        ownerUserId: row.owner_user_id,
+        uploadExpiresAtMs: row.upload_expires_at_ms,
+        retentionExpiresAtMs: row.retention_expires_at_ms,
+      };
     },
 
     async complete(request: FileOperationRequest): Promise<{ readonly replayed: boolean }> {

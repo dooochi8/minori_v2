@@ -64,9 +64,9 @@ D1 CHECKと`loadFile`の両方で、`max_bytes`を1〜5 MiBの安全な整数に
 - 現Feature権限を再検査する`authorizeFeature`
 - 園・本人・operation・冪等キー・payload fingerprintを耐久保存する`initializeIdempotency`
 
-プロセス内Mapを本番の冪等性ストアとして使わない。テスト用in-memory portは正常経路の検証専用であり、プロセス再起動・途中crash・claim commit前後のdurabilityを保証しない。初期化ではpending作成、署名発行、claim commitの順に進み、署名発行またはcommitが失敗した場合は同じ園・本人・pending状態に限定して行を掃除し、成功を返さない。一方、D1作成後のプロセス断・worker crashではpendingが残り得るため、これは未実装の耐久reconciliation/maintenance Gateで回収する。残ったpendingを取得可能状態へ昇格させる経路はない。
+プロセス内Mapを本番の冪等性ストアとして使わない。テスト用in-memory portは正常経路の検証専用であり、プロセス再起動・途中crash・claim commit前後のdurabilityを保証しない。`begin`が返すopaque `claimToken`は園・本人・operation・keyへscopeされ、`commit`と必須`rollback`はそのtokenだけを対象にatomicかつ再実行可能でなければならない。`rollback`はclaimをabortして同じkeyをretry可能にし、port側はlease/expiryまたは同等のcrash recoveryを持つ。初期化ではpending作成、署名発行、claim commitの順に進み、署名発行またはcommitが失敗した場合は同じ園・本人・pending状態に限定して行を掃除し、成功を返さない。一方、D1作成後のプロセス断・worker crashではpendingが残り得るため、これは未実装の耐久reconciliation/maintenance Gateで回収する。残ったpendingを取得可能状態へ昇格させる経路はない。
 
-冪等replayでも保存済みresponseをそのまま返さず、`FileStorageService.assertPending`でfile IDとrequest園の一致、現Session・所属・所有者、pending状態、upload/retention期限を副作用なしに再検査する。ready/rejected/deletedへの状態遷移、期限切れ、所属失効、別園指定は再署名URLの201へ読み替えない。
+冪等replayでも保存済みresponseをそのまま返さず、`FileStorageService.assertPending`でfile IDとrequest園の一致、現Session・所属・所有者、pending状態、upload/retention期限を副作用なしに再検査する。さらに署名URLはconfigured HTTPS originと一致し、credential/hashを持たず、DB pendingのupload期限をcanonical ISO値で完全一致しなければならない。ready/rejected/deletedへの状態遷移、期限切れ、所属失効、別園指定、別originのURLは再署名URLの201へ読み替えない。
 
 `complete`の`Idempotency-Key`は契約上必須だが、現adapterは新たな冪等テーブルを作らず、既存`FileStorageService`のrevision/CASとready状態による再実行安全性を使う。初期化のdurable冪等テーブルと、実R2署名・PUT proxy・delete/purge/autosave/UI接続は別Gateである。
 

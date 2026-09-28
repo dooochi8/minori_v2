@@ -48,8 +48,19 @@ export interface FileInitializeResponse {
 
 export interface FileInitializeIdempotencyClaim {
   readonly kind: "new";
+  /** Opaque per-attempt token; the port scopes all state transitions to it. */
+  readonly claimToken: string;
+  /**
+   * Atomically commits this claim. The port must reject a token from another
+   * organization/user/key and must make commit idempotent for this token.
+   */
   commit(response: FileInitializeResponse): Promise<void>;
-  rollback?(): Promise<void>;
+  /**
+   * Atomically aborts this claim and releases its key for retry. This is
+   * mandatory: the port must back it with a scoped abort and a lease/expiry so
+   * a worker crash cannot permanently reserve an idempotency key.
+   */
+  rollback(): Promise<void>;
 }
 
 export interface FileInitializeIdempotencyReplay {
@@ -325,21 +336,33 @@ async function fingerprint(value: unknown): Promise<string> {
   ).join("");
 }
 
+function isUsableClaim(
+  value: FileInitializeIdempotencyResult,
+): value is FileInitializeIdempotencyClaim {
+  return (
+    value.kind === "new" &&
+    typeof value.claimToken === "string" &&
+    value.claimToken.length > 0 &&
+    value.claimToken.length <= 512 &&
+    typeof value.commit === "function" &&
+    typeof value.rollback === "function"
+  );
+}
+
 function emptyPostBody(request: Request): boolean {
+  if (request.body !== null) return false;
   const declaredLength = request.headers.get("content-length");
-  if (declaredLength !== null) {
-    const length = Number(declaredLength);
-    return Number.isSafeInteger(length) && length === 0;
-  }
-  return request.body === null;
+  if (declaredLength === null) return true;
+  const length = Number(declaredLength);
+  return Number.isSafeInteger(length) && length === 0;
 }
 
 async function rollbackClaim(claim: FileInitializeIdempotencyClaim): Promise<void> {
   try {
-    await claim.rollback?.();
+    await claim.rollback();
   } catch {
-    // The operation is already fail-closed; a later durable reconciliation can
-    // inspect the claim without exposing it as a successful upload.
+    // A broken port contract must remain fail-closed. The port owns lease
+    // expiry/reconciliation if this abort itself cannot be acknowledged.
   }
 }
 
@@ -363,7 +386,39 @@ async function removePendingRow(
   }
 }
 
-function initializeResponse(value: unknown): value is FileInitializeResponse {
+function isoDate(value: unknown): string | null {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
+    return null;
+  }
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return null;
+  return date.toISOString();
+}
+
+function trustedUploadOrigin(value: string): URL | null {
+  try {
+    const origin = new URL(value);
+    if (
+      origin.protocol !== "https:" ||
+      origin.pathname !== "/" ||
+      origin.search !== "" ||
+      origin.hash !== "" ||
+      origin.username !== "" ||
+      origin.password !== ""
+    ) {
+      return null;
+    }
+    return origin;
+  } catch {
+    return null;
+  }
+}
+
+function initializeResponse(
+  value: unknown,
+  uploadOrigin: string,
+  uploadExpiresAtMs: number,
+): value is FileInitializeResponse {
   if (!isRecord(value)) return false;
   if (
     !isIdentifier(value.file_id) ||
@@ -374,8 +429,19 @@ function initializeResponse(value: unknown): value is FileInitializeResponse {
     return false;
   }
   try {
+    const expectedOrigin = trustedUploadOrigin(uploadOrigin);
     const url = new URL(value.upload_url);
-    return url.protocol === "https:" && Number.isFinite(new Date(value.expires_at).getTime());
+    const expectedExpiresAt = isoDate(uploadExpiresAtMs);
+    return (
+      expectedOrigin !== null &&
+      expectedExpiresAt !== null &&
+      url.protocol === "https:" &&
+      url.origin === expectedOrigin.origin &&
+      url.username === "" &&
+      url.password === "" &&
+      url.hash === "" &&
+      value.expires_at === expectedExpiresAt
+    );
   } catch {
     return false;
   }
@@ -449,6 +515,9 @@ export function createFilesRouter(options: FilesRouterOptions): Hono<AppEnvironm
     if (claim.kind === "conflict") {
       return errorResponse("IDEMPOTENCY_CONFLICT", "同じキーを別の入力で再利用できません。", 409);
     }
+    if (claim.kind === "new" && !isUsableClaim(claim)) {
+      return unavailable("FILE_IDEMPOTENCY_UNAVAILABLE");
+    }
 
     const service = (() => {
       try {
@@ -462,11 +531,9 @@ export function createFilesRouter(options: FilesRouterOptions): Hono<AppEnvironm
       return unavailable();
     }
     if (claim.kind === "replay") {
-      if (!initializeResponse(claim.response)) {
-        return unavailable("FILE_IDEMPOTENCY_UNAVAILABLE");
-      }
+      let pending: Awaited<ReturnType<FileStorageService["assertPending"]>>;
       try {
-        await service.assertPending({
+        pending = await service.assertPending({
           sessionId: sessionResult.session.sessionId,
           actorUserId: sessionResult.session.userId,
           fileId: claim.response.file_id,
@@ -475,6 +542,15 @@ export function createFilesRouter(options: FilesRouterOptions): Hono<AppEnvironm
         });
       } catch (error) {
         return mapStorageError(error);
+      }
+      if (
+        !initializeResponse(
+          claim.response,
+          options.uploadOrigin,
+          pending.uploadExpiresAtMs,
+        )
+      ) {
+        return unavailable("FILE_IDEMPOTENCY_UNAVAILABLE");
       }
       return jsonResponse(claim.response, 201);
     }
@@ -514,19 +590,24 @@ export function createFilesRouter(options: FilesRouterOptions): Hono<AppEnvironm
       await rollbackClaim(claim);
       return mapStorageError(error);
     }
-    const response: FileInitializeResponse = {
-      file_id: initialized.fileId,
-      upload_url: grant.url,
-      expires_at: new Date(grant.expiresAtMs).toISOString(),
-    };
     try {
+      const expiresAt = isoDate(grant.expiresAtMs);
+      if (expiresAt === null) {
+        throw new FileStorageError("presigned_upload_unavailable");
+      }
+      const response: FileInitializeResponse = {
+        file_id: initialized.fileId,
+        upload_url: grant.url,
+        expires_at: expiresAt,
+      };
       await claim.commit(response);
-    } catch {
+      return jsonResponse(response, 201);
+    } catch (error) {
       await removePendingRow(bindings, initialized.fileId, organizationId, sessionResult.session.userId);
       await rollbackClaim(claim);
+      if (error instanceof FileStorageError) return mapStorageError(error);
       return unavailable("FILE_IDEMPOTENCY_UNAVAILABLE");
     }
-    return jsonResponse(response, 201);
   });
 
   router.post("/files/:fileId/complete", async (context) => {

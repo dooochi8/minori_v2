@@ -142,12 +142,22 @@ function initializeBody(overrides = {}) {
 
 function createIdempotencyPort() {
   let record = null;
+  let activeClaim = null;
   let rollbackCount = 0;
+  let failNextCommit = false;
   return {
     get rollbackCount() {
       return rollbackCount;
     },
+    setResponse(response) {
+      if (record === null) throw new Error("no committed response");
+      record = { ...record, response };
+    },
+    failNextCommit() {
+      failNextCommit = true;
+    },
     async begin(input) {
+      if (activeClaim !== null) return { kind: "conflict" };
       if (record !== null) {
         if (
           record.organizationId !== input.organizationId ||
@@ -161,15 +171,26 @@ function createIdempotencyPort() {
         }
         return { kind: "replay", response: record.response };
       }
+      const claimToken = crypto.randomUUID();
+      activeClaim = { ...input, claimToken };
       let rolledBack = false;
       return {
         kind: "new",
+        claimToken,
         async commit(response) {
           if (rolledBack) throw new Error("claim rolled back");
+          if (activeClaim?.claimToken !== claimToken) throw new Error("claim is not active");
+          if (failNextCommit) {
+            failNextCommit = false;
+            throw new Error("durable commit unavailable");
+          }
           record = { ...input, response };
+          activeClaim = null;
         },
         async rollback() {
+          if (activeClaim?.claimToken !== claimToken) return;
           rolledBack = true;
+          activeClaim = null;
           rollbackCount += 1;
         },
       };
@@ -329,11 +350,17 @@ test("初期化は固定入力・署名URL・冪等replayを検証し、pending�
 test("署名発行失敗は成功に見せず、作成済みpendingと冪等claimを巻き戻す", async (t) => {
   const fixture = await createFixture(t);
   const idempotency = createIdempotencyPort();
+  let failSigning = true;
   const router = routerFor(fixture, {
     uploadOrigin: UPLOAD_ORIGIN,
     presignedUploadIssuer: {
-      async issue() {
-        throw new Error("signer is not configured");
+      async issue(request) {
+        if (failSigning) throw new Error("signer is not configured");
+        return {
+          ...request,
+          method: "PUT",
+          url: `${UPLOAD_ORIGIN}/put/${crypto.randomUUID()}`,
+        };
       },
     },
     authorizeFeature: async () => true,
@@ -349,6 +376,108 @@ test("署名発行失敗は成功に見せず、作成済みpendingと冪等clai
   assert.equal((await response.json()).code, "FILE_STORAGE_UNAVAILABLE");
   assert.equal(await countPending(fixture.database), 0);
   assert.equal(idempotency.rollbackCount, 1);
+
+  failSigning = false;
+  const retry = await call(
+    router,
+    fixture,
+    jsonRequest("/organizations/garden-a/uploads", initializeBody()),
+  );
+  assert.equal(retry.status, 201);
+  assert.equal(await countPending(fixture.database), 1);
+});
+
+test("Date範囲外になる安全整数clockは期限応答前にcleanupし副作用なく503にする", async (t) => {
+  const fixture = await createFixture(t);
+  const idempotency = createIdempotencyPort();
+  const boundaryClock = 8_640_000_000_000_000;
+  await fixture.database
+    .prepare("UPDATE session SET expires_at = ?, created_at = ?, updated_at = ? WHERE id = 'session-owner-a'")
+    .bind(boundaryClock + 60_000, boundaryClock, boundaryClock)
+    .run();
+  const router = routerFor(fixture, {
+    now: () => boundaryClock,
+    uploadOrigin: UPLOAD_ORIGIN,
+    presignedUploadIssuer: signer(),
+    authorizeFeature: async () => true,
+    initializeIdempotency: idempotency,
+  });
+  const response = await call(
+    router,
+    fixture,
+    jsonRequest("/organizations/garden-a/uploads", initializeBody()),
+  );
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).code, "FILE_STORAGE_UNAVAILABLE");
+  assert.equal(await countPending(fixture.database), 0);
+  assert.equal(idempotency.rollbackCount, 1);
+});
+
+test("冪等claim commit失敗もabort後に同一キーを再試行できる", async (t) => {
+  const fixture = await createFixture(t);
+  const idempotency = createIdempotencyPort();
+  idempotency.failNextCommit();
+  const router = routerFor(fixture, {
+    uploadOrigin: UPLOAD_ORIGIN,
+    presignedUploadIssuer: signer(),
+    authorizeFeature: async () => true,
+    initializeIdempotency: idempotency,
+  });
+  const failed = await call(
+    router,
+    fixture,
+    jsonRequest("/organizations/garden-a/uploads", initializeBody()),
+  );
+  assert.equal(failed.status, 503);
+  assert.equal((await failed.json()).code, "FILE_IDEMPOTENCY_UNAVAILABLE");
+  assert.equal(await countPending(fixture.database), 0);
+  assert.equal(idempotency.rollbackCount, 1);
+
+  const retry = await call(
+    router,
+    fixture,
+    jsonRequest("/organizations/garden-a/uploads", initializeBody()),
+  );
+  assert.equal(retry.status, 201);
+  assert.equal(await countPending(fixture.database), 1);
+});
+
+test("冪等replayの署名URLと期限をconfigured origin・pending metadataへ再拘束する", async (t) => {
+  const fixture = await createFixture(t);
+  const idempotency = createIdempotencyPort();
+  const router = routerFor(fixture, {
+    uploadOrigin: UPLOAD_ORIGIN,
+    presignedUploadIssuer: signer(),
+    authorizeFeature: async () => true,
+    initializeIdempotency: idempotency,
+  });
+  const first = await call(
+    router,
+    fixture,
+    jsonRequest("/organizations/garden-a/uploads", initializeBody()),
+  );
+  assert.equal(first.status, 201);
+  const original = await first.json();
+  const tamperedResponses = [
+    { ...original, upload_url: "https://attacker.example/upload" },
+    { ...original, upload_url: "https://user:pass@uploads.example.test/upload" },
+    { ...original, upload_url: "https://uploads.example.test/upload#fragment" },
+    {
+      ...original,
+      expires_at: new Date(Date.parse(original.expires_at) + 1_000).toISOString(),
+    },
+  ];
+  for (const tampered of tamperedResponses) {
+    idempotency.setResponse(tampered);
+    const response = await call(
+      router,
+      fixture,
+      jsonRequest("/organizations/garden-a/uploads", initializeBody()),
+    );
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).code, "FILE_IDEMPOTENCY_UNAVAILABLE");
+  }
+  assert.equal(await countPending(fixture.database), 1);
 });
 
 test("complete/getはfile metadataから園を導出し、毎回認可してno-storeで返す", async (t) => {
@@ -391,6 +520,33 @@ test("complete/getはfile metadataから園を導出し、毎回認可してno-s
   assert.equal(content.headers.get("pragma"), "no-cache");
   assert.equal(content.headers.get("content-type"), "image/png");
   assert.deepEqual(new Uint8Array(await content.arrayBuffer()), bytes);
+});
+
+test("Content-Length: 0でも実bodyを空POSTとして扱わずserviceへ渡さない", async (t) => {
+  const fixture = await createFixture(t);
+  let serviceCalls = 0;
+  const router = routerFor(fixture, {
+    createStorageService: () => {
+      serviceCalls += 1;
+      return fixture.service;
+    },
+  });
+  const response = await call(
+    router,
+    fixture,
+    new Request(`${ORIGIN}/files/not-a-file/complete`, {
+      method: "POST",
+      headers: new Headers({
+        origin: ORIGIN,
+        "content-length": "0",
+        "Idempotency-Key": "router-test-key-0001",
+      }),
+      body: "{}",
+    }),
+  );
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).code, "INVALID_REQUEST");
+  assert.equal(serviceCalls, 0);
 });
 
 test("Origin・Session・body・Idempotency-Keyの境界をfail-closedにする", async (t) => {
