@@ -47,6 +47,12 @@ export {
   DurableAiRepositoryError,
   DISPATCH_RETRYABLE_ERROR_CODES,
 } from "./persistence.js";
+export { readAiAuthorizationSnapshot } from "./authorization.js";
+export type {
+  AiAuthorizationRequest,
+  AiAuthorizationResult,
+  AiAuthorizationSnapshot,
+} from "./authorization.js";
 export type {
   CompleteDispatchInput,
   DispatchClaim,
@@ -59,5 +65,6 @@ export type {
   DurableAttempt,
   DurableRunAcceptance,
   DurableRunAcceptanceInput,
+  DurableRunInput,
   ExpiredDispatchInput,
 } from "./persistence.js";

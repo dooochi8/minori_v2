@@ -35,7 +35,11 @@ async function createFixture(t) {
   });
   t.after(() => miniflare.dispose());
   const database = await miniflare.getD1Database("DB");
-  for (const file of ["0006_rich_nehzno.sql", "0009_magenta_adam_destine.sql"]) {
+  for (const file of [
+    "0006_rich_nehzno.sql",
+    "0009_magenta_adam_destine.sql",
+    "0011_goofy_wrecker.sql",
+  ]) {
     const migration = await readFile(
       new URL(`../../../packages/db/drizzle/${file}`, import.meta.url),
       "utf8",
@@ -116,6 +120,65 @@ test("acceptance atomically stores Run, Attempt, event, outbox and Usage; a recr
     idempotency: 1,
     reservations: 1,
   });
+});
+
+test("accepted input is durable and remains private to the Run receipt", async (t) => {
+  const { database, repository } = await createFixture(t);
+  const input = acceptance({
+    inputJson: '{"feature_id":"mail","file_ids":[],"input":{"body":"hello"}}',
+    inputRetentionExpiresAt: "2027-09-28T00:00:00.000Z",
+  });
+
+  const accepted = await repository.acceptRun(input);
+  const stored = await repository.getRunInput(accepted.run.id);
+  assert.deepEqual(stored, {
+    runId: accepted.run.id,
+    organizationId: input.organizationId,
+    userId: input.userId,
+    inputJson: input.inputJson,
+    retentionExpiresAt: input.inputRetentionExpiresAt,
+    createdAt: input.acceptedAt,
+  });
+  assert.equal(
+    (
+      await database
+        .prepare("SELECT payload_json FROM ai_run_events WHERE run_id = ?1")
+        .bind(accepted.run.id)
+        .first()
+    ).payload_json,
+    "{}",
+  );
+
+  const recreated = createDurableAiRepository(database);
+  const duplicate = await recreated.acceptRun(input);
+  assert.equal(duplicate.duplicate, true);
+  assert.equal((await recreated.getRunInput(accepted.run.id)).inputJson, input.inputJson);
+  assert.equal(
+    (
+      await database
+        .prepare("SELECT COUNT(*) AS count FROM ai_run_inputs")
+        .first()
+    ).count,
+    1,
+  );
+});
+
+test("durable input retention and body must be supplied together", async (t) => {
+  const { repository } = await createFixture(t);
+  await assert.rejects(
+    repository.acceptRun(
+      acceptance({ inputJson: '{"body":"hello"}' }),
+    ),
+    (error) =>
+      error instanceof DurableAiRepositoryError && error.code === "INVALID_INPUT",
+  );
+  await assert.rejects(
+    repository.acceptRun(
+      acceptance({ inputRetentionExpiresAt: "2027-09-28T00:00:00.000Z" }),
+    ),
+    (error) =>
+      error instanceof DurableAiRepositoryError && error.code === "INVALID_INPUT",
+  );
 });
 
 test("same principal rejects a different payload while another principal gets its own Run", async (t) => {
