@@ -5,6 +5,7 @@ import {
   AI_RUN_HISTORY_LIMIT,
   fetchAiRun,
   fetchAiRunHistory,
+  formatAiRunUpdatedAt,
   observeAiRunEvents,
   parseAiRunHistoryResponse,
   parseAiRunResponse,
@@ -101,4 +102,42 @@ test("SSEはallowlistされた状態だけを観測し、409 cursorをbounded re
   assert.deepEqual(observed, { kind: "terminal", lastSequence: 1 });
   assert.equal(resets, 1);
   assert.deepEqual(events, [{ runId: "run-1", sequence: 1, type: "completed", status: "succeeded" }]);
+});
+
+test("UTC境界の日付表示はJSTを正本にする", () => {
+  assert.equal(formatAiRunUpdatedAt("2026-09-28T14:30:00.000Z"), "9/28 23:30");
+});
+
+test("大きなcoalesced SSE chunkはframe単位で処理し、巨大な単一frameだけ拒否する", async () => {
+  const frame = (sequence, padding = "") =>
+    `id: ${sequence}\nevent: status\ndata: ${JSON.stringify({ runId: "run-many", sequence, type: "status", status: "running", padding })}\n\n`;
+  const coalesced = Array.from({ length: 220 }, (_, index) => frame(index + 1)).join("");
+  let events = 0;
+  const accepted = await observeAiRunEvents({
+    runId: "run-many",
+    maxReconnects: 0,
+    request: async () => new Response(coalesced, { status: 200, headers: { "content-type": "text/event-stream" } }),
+    onEvent: () => { events += 1; },
+  });
+  assert.deepEqual(accepted, { kind: "exhausted", lastSequence: 220 });
+  assert.equal(events, 220);
+
+  const rejected = await observeAiRunEvents({
+    runId: "run-many",
+    maxReconnects: 0,
+    request: async () => new Response(frame(1, "x".repeat(20 * 1024)), { status: 200, headers: { "content-type": "text/event-stream" } }),
+  });
+  assert.deepEqual(rejected, { kind: "invalid", lastSequence: 0 });
+});
+
+test("409 cursor後の再同期エラーは具体的な認可理由を失わない", async () => {
+  for (const reason of ["unauthorized", "forbidden", "not_found"]) {
+    const observed = await observeAiRunEvents({
+      runId: "run-reset",
+      maxReconnects: 1,
+      request: async () => new Response("", { status: 409 }),
+      onCursorReset: async () => reason,
+    });
+    assert.deepEqual(observed, { kind: reason, lastSequence: 0 });
+  }
 });

@@ -1,19 +1,18 @@
 import { Link } from "react-router";
 import type { ReactNode } from "react";
 
+import { AI_APPS } from "../app-shell-model";
+
 import type {
   AiRunHistoryItem,
   AiRunRecord,
   AiRunStatus,
 } from "./model";
+import { formatAiRunUpdatedAt } from "./model";
 
-export const FEATURE_LABELS: Record<string, string> = {
-  mail: "連絡帳",
-  seisaku: "製作アイデア",
-  nurie: "ぬりえ",
-  illust: "イラスト",
-  youroku: "要録",
-};
+export const FEATURE_LABELS: Record<string, string> = Object.fromEntries(
+  AI_APPS.map((app) => [app.id, app.name]),
+);
 
 const STATUS_LABELS: Record<AiRunStatus, string> = {
   queued: "受付済み",
@@ -32,15 +31,8 @@ export function featureLabel(featureId: string): string {
   return FEATURE_LABELS[featureId] ?? "AI App";
 }
 
-function formatUpdatedAt(value: string): string {
-  const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) return "更新日時を確認できません";
-  return new Intl.DateTimeFormat("ja-JP", {
-    month: "numeric",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(date);
+function settlementLabel(settlementStatus: AiRunRecord["settlementStatus"]): string | null {
+  return settlementStatus === "reconciliation_pending" ? "精算確認待ち" : null;
 }
 
 export function AiResultMessage({
@@ -61,9 +53,11 @@ export function AiResultMessage({
 }
 
 export function HistoryItemCard({ item }: { readonly item: AiRunHistoryItem }) {
-  const stateCopy = item.status === "succeeded" && item.settlementStatus !== "settled"
-    ? "精算待ち"
-    : statusLabel(item.status);
+  const stateCopy = settlementLabel(item.settlementStatus) ?? (
+    item.status === "succeeded" && item.settlementStatus !== "settled"
+      ? "精算待ち"
+      : statusLabel(item.status)
+  );
   return (
     <li className="ai-results-history__item">
       <Link
@@ -76,7 +70,7 @@ export function HistoryItemCard({ item }: { readonly item: AiRunHistoryItem }) {
           <span>{stateCopy}</span>
         </span>
         <span className="ai-results-history__meta">
-          <time dateTime={item.updatedAt}>{formatUpdatedAt(item.updatedAt)}</time>
+          <time dateTime={item.updatedAt}>{formatAiRunUpdatedAt(item.updatedAt)}</time>
           <span aria-hidden="true">→</span>
         </span>
       </Link>
@@ -118,6 +112,9 @@ export function HistoryList({
 }
 
 export function RunStateSummary({ run }: { readonly run: AiRunRecord }) {
+  if (run.settlementStatus === "reconciliation_pending") {
+    return <AiResultMessage title="精算確認待ち">利用状況の確認が終わるまで、結果の成功・失敗を確定しません。</AiResultMessage>;
+  }
   if (run.status === "succeeded" && run.settlementStatus !== "settled") {
     return <AiResultMessage title="結果を精算しています…">精算が確認できるまで、結果本文は表示しません。</AiResultMessage>;
   }
@@ -161,6 +158,11 @@ export function RunDetailView({
   readonly run: AiRunRecord;
   readonly observing: boolean;
 }) {
+  const detailStatus = settlementLabel(run.settlementStatus) ?? (
+    run.status === "succeeded" && run.settlementStatus !== "settled"
+      ? "精算待ち"
+      : statusLabel(run.status)
+  );
   return (
     <>
       <header className="ai-results-detail__heading">
@@ -169,7 +171,7 @@ export function RunDetailView({
         <h1>{featureLabel(run.featureId)}</h1>
         <p className="ai-results-detail__status">
           <span className={`ai-results-status-dot ai-results-status-dot--${run.status}`} aria-hidden="true" />
-          {run.status === "succeeded" && run.settlementStatus !== "settled" ? "精算待ち" : statusLabel(run.status)}
+          {detailStatus}
           {observing ? <span className="ai-results-detail__observing">状態を確認中</span> : null}
         </p>
       </header>

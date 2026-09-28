@@ -4,6 +4,7 @@ import {
   fetchAiRun,
   fetchAiRunHistory,
   observeAiRunEvents,
+  type AiRunCursorResetResult,
   type AiRunDetailFetchResult,
   type AiRunEvent,
   type AiRunHistoryPage,
@@ -222,7 +223,7 @@ export function useAiRunDetail(options: DetailOptions) {
         latestRun = { ...latestRun, status: event.status };
         publish({ kind: "ready", run: latestRun, observing: true });
       };
-      const reSync = async (): Promise<boolean> => {
+      const reSync = async (): Promise<AiRunCursorResetResult> => {
         const synced = await fetchAiRun(
           fetch,
           options.runId,
@@ -234,7 +235,9 @@ export function useAiRunDetail(options: DetailOptions) {
         if (synced.kind !== "ready") {
           if (synced.kind === "unauthorized") options.onUnauthorized?.();
           publish({ kind: "error", reason: detailError(synced) });
-          return false;
+          return synced.kind === "identity_unavailable" || synced.kind === "identity_mismatch"
+            ? "invalid"
+            : synced.kind;
         }
         latestRun = synced.run;
         publish({ kind: "ready", run: latestRun, observing: !isTerminal(latestRun) });

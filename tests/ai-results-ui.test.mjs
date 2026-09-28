@@ -38,3 +38,9 @@ test("画面は認証・bounded履歴のエラー状態と、狭幅・focus・re
   assert.match(css, /ai-results-history__item:hover/u);
   assert.doesNotMatch(css, /transition:\s*all/u);
 });
+
+test("feature名は既存AI App定義を再利用し、精算未完了を失敗へ隠さない", () => {
+  assert.match(components, /AI_APPS/u);
+  assert.match(components, /reconciliation_pending/u);
+  assert.match(components, /精算確認待ち/u);
+});

@@ -5,6 +5,18 @@ export const AI_RUN_RESULT_MAX_BYTES = 64 * 1024;
 export const AI_RUN_SSE_MAX_RECONNECTS = 3;
 export const AI_RUN_SSE_BACKOFF_MS = [200, 400, 800] as const;
 
+export function formatAiRunUpdatedAt(value: string): string {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "更新日時を確認できません";
+  return new Intl.DateTimeFormat("ja-JP", {
+    month: "numeric",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "Asia/Tokyo",
+  }).format(date);
+}
+
 export const AI_RUN_FEATURE_IDS = [
   "mail",
   "seisaku",
@@ -120,6 +132,15 @@ export type AiRunObservationResult =
   | Readonly<{ kind: "unavailable"; lastSequence: number }>
   | Readonly<{ kind: "invalid"; lastSequence: number }>;
 
+export type AiRunCursorResetResult =
+  | true
+  | false
+  | "unauthorized"
+  | "forbidden"
+  | "not_found"
+  | "unavailable"
+  | "invalid";
+
 export interface ObserveAiRunEventsOptions {
   readonly request?: AiRunRequest;
   readonly runId: string;
@@ -128,7 +149,7 @@ export interface ObserveAiRunEventsOptions {
   readonly maxReconnects?: number;
   readonly onEvent?: (event: AiRunEvent) => void;
   /** Re-fetch current GET state before resetting a stale cursor. */
-  readonly onCursorReset?: () => Promise<boolean>;
+  readonly onCursorReset?: () => Promise<AiRunCursorResetResult>;
 }
 
 function isIdentifier(value: unknown, maxLength = 128): value is string {
@@ -433,6 +454,9 @@ function parseSseBlock(block: string, expectedRunId: string): AiRunEvent | null 
   }
 }
 
+const AI_RUN_SSE_FRAME_MAX_CODE_UNITS = 16 * 1024;
+const AI_RUN_SSE_PARTIAL_MAX_CODE_UNITS = 16 * 1024;
+
 async function consumeSse(
   response: Response,
   runId: string,
@@ -450,9 +474,11 @@ async function consumeSse(
       const { done, value } = await reader.read();
       if (done) break;
       buffer += decoder.decode(value, { stream: true });
-      if (buffer.length > 16 * 1024) return { kind: "invalid", lastSequence };
       let separator = buffer.indexOf("\n\n");
       while (separator >= 0) {
+        if (separator > AI_RUN_SSE_FRAME_MAX_CODE_UNITS) {
+          return { kind: "invalid", lastSequence };
+        }
         const block = buffer.slice(0, separator).replace(/\r/g, "");
         buffer = buffer.slice(separator + 2);
         const event = parseSseBlock(block, runId);
@@ -465,6 +491,9 @@ async function consumeSse(
           return { kind: "terminal", lastSequence };
         }
         separator = buffer.indexOf("\n\n");
+      }
+      if (buffer.length > AI_RUN_SSE_PARTIAL_MAX_CODE_UNITS) {
+        return { kind: "invalid", lastSequence };
       }
       if (signal?.aborted) return { kind: "complete", lastSequence };
     }
@@ -531,7 +560,21 @@ export async function observeAiRunEvents(
     if (response.status === 403) return { kind: "forbidden", lastSequence: cursor };
     if (response.status === 404) return { kind: "not_found", lastSequence: cursor };
     if (response.status === 409) {
-      const reset = await options.onCursorReset?.();
+      let reset: AiRunCursorResetResult | undefined;
+      try {
+        reset = await options.onCursorReset?.();
+      } catch {
+        return { kind: "unavailable", lastSequence: cursor };
+      }
+      if (
+        reset === "unauthorized" ||
+        reset === "forbidden" ||
+        reset === "not_found" ||
+        reset === "unavailable" ||
+        reset === "invalid"
+      ) {
+        return { kind: reset, lastSequence: cursor };
+      }
       if (reset === false) return { kind: "unavailable", lastSequence: cursor };
       cursor = 0;
       reconnects += 1;
