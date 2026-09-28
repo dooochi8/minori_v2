@@ -7,7 +7,11 @@ import type {
   FileInitializeResponse,
 } from "../../transport/files/router.js";
 
-const CLAIM_LEASE_MS = 15 * 60 * 1_000;
+// Keep the durable claim lease shorter than the 15-minute upload window. A
+// worker that dies after creating pending metadata can then be taken over
+// while the reserved upload is still reusable; later expiry remains closed on
+// the same file ID instead of creating a new receipt.
+const CLAIM_LEASE_MS = 5 * 60 * 1_000;
 const MAX_ID_LENGTH = 128;
 const MAX_TOKEN_LENGTH = 512;
 const MAX_URL_LENGTH = 4_096;
@@ -341,14 +345,86 @@ export function createD1FileInitializeIdempotency(
           throw new FileInitializeIdempotencyError("claim is no longer active");
         }
       },
+      async rollbackAndRemovePending(): Promise<void> {
+        let results: D1Result<unknown>[];
+        try {
+          // D1 batches run on one SQLite connection. The second DELETE uses
+          // changes() so a zero-row pending DELETE cannot release the claim.
+          results = await database.batch([
+            database
+              .prepare(
+                `DELETE FROM private_files
+                 WHERE id = ?1 AND organization_id = ?2
+                   AND owner_user_id = ?3 AND status = 'pending'
+                   AND EXISTS (
+                     SELECT 1
+                     FROM file_initialize_idempotency_records
+                     WHERE organization_id = ?2 AND user_id = ?3
+                       AND operation = ?4 AND idempotency_key = ?5
+                       AND file_id = ?1 AND status = 'claimed'
+                       AND claim_token = ?6 AND revision = ?7
+                   )`,
+              )
+              .bind(
+                fileId,
+                input.organizationId,
+                input.userId,
+                input.operation,
+                input.key,
+                claimToken,
+                revision,
+              ),
+            database
+              .prepare(
+                `DELETE FROM file_initialize_idempotency_records
+                 WHERE organization_id = ?1 AND user_id = ?2
+                   AND operation = ?3 AND idempotency_key = ?4
+                   AND file_id = ?5 AND status = 'claimed'
+                   AND claim_token = ?6 AND revision = ?7
+                   AND changes() = 1
+                   AND NOT EXISTS (
+                     SELECT 1
+                     FROM private_files
+                     WHERE id = ?5
+                   )`,
+              )
+              .bind(
+                input.organizationId,
+                input.userId,
+                input.operation,
+                input.key,
+                fileId,
+                claimToken,
+                revision,
+              ),
+          ]);
+        } catch {
+          // The batch may have committed before the worker observed the
+          // exception. Do not issue a second unscoped cleanup operation.
+          throw new FileInitializeIdempotencyError("claim cleanup uncertain");
+        }
+        if (!Array.isArray(results) || results.length !== 2) {
+          throw new FileInitializeIdempotencyError("claim cleanup uncertain");
+        }
+        const pendingDeleted = changes(results[0]!);
+        const claimDeleted = changes(results[1]!);
+        if (claimDeleted === 0 && pendingDeleted !== 0) {
+          throw new FileInitializeIdempotencyError("claim cleanup uncertain");
+        }
+      },
       async rollback(): Promise<void> {
         try {
           await database
             .prepare(
               `DELETE FROM file_initialize_idempotency_records
-               WHERE organization_id = ?1 AND user_id = ?2 AND operation = ?3
-                 AND idempotency_key = ?4 AND file_id = ?5
-                 AND status = 'claimed' AND claim_token = ?6 AND revision = ?7`,
+                 WHERE organization_id = ?1 AND user_id = ?2 AND operation = ?3
+                   AND idempotency_key = ?4 AND file_id = ?5
+                   AND status = 'claimed' AND claim_token = ?6 AND revision = ?7
+                   AND NOT EXISTS (
+                     SELECT 1
+                     FROM private_files
+                     WHERE id = ?5
+                   )`,
             )
             .bind(
               input.organizationId,

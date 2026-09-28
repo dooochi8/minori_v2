@@ -63,6 +63,12 @@ export interface FileInitializeIdempotencyClaim {
    * a worker crash cannot permanently reserve an idempotency key.
    */
   rollback(): Promise<void>;
+  /**
+   * Optional durable cleanup for a pending file. Implementations must delete
+   * the pending row and release this claim in one token/revision-scoped
+   * transaction. Legacy in-memory ports may omit this seam.
+   */
+  rollbackAndRemovePending?(): Promise<void>;
 }
 
 export interface FileInitializeIdempotencyReplay {
@@ -390,13 +396,48 @@ function emptyPostBody(request: Request): boolean {
   return Number.isSafeInteger(length) && length === 0;
 }
 
-async function rollbackClaim(claim: FileInitializeIdempotencyClaim): Promise<void> {
+async function rollbackClaim(claim: FileInitializeIdempotencyClaim): Promise<boolean> {
   try {
     await claim.rollback();
+    return true;
   } catch {
     // A broken port contract must remain fail-closed. The port owns lease
     // expiry/reconciliation if this abort itself cannot be acknowledged.
+    return false;
   }
+}
+
+async function rollbackClaimAndRemovePending(
+  claim: FileInitializeIdempotencyClaim,
+  bindings: CloudflareBindings,
+  initializedFileId: string,
+  organizationId: string,
+  userId: string,
+): Promise<void> {
+  if (typeof claim.rollbackAndRemovePending === "function") {
+    try {
+      await claim.rollbackAndRemovePending();
+    } catch {
+      // The durable batch has an unknown outcome. Do not issue a second
+      // rollback or an unscoped DELETE; the claim/lease owns reconciliation.
+    }
+    return;
+  }
+  // Legacy in-memory ports have no cross-worker durable takeover. Keep their
+  // existing behavior, but only delete after their rollback was acknowledged.
+  if (await rollbackClaim(claim)) {
+    await removePendingRow(bindings, initializedFileId, organizationId, userId);
+  }
+}
+
+function preserveClaimAfterInitializeFailure(error: unknown): boolean {
+  if (!(error instanceof FileStorageError)) return true;
+  return (
+    error.outcome === "unknown" ||
+    error.code === "storage_unavailable" ||
+    error.code === "upload_expired" ||
+    error.code === "retention_expired"
+  );
 }
 
 async function removePendingRow(
@@ -620,7 +661,9 @@ export function createFilesRouter(options: FilesRouterOptions): Hono<AppEnvironm
         ...(reservedFileId === undefined ? {} : { fileId: reservedFileId }),
       });
     } catch (error) {
-      await rollbackClaim(claim);
+      if (!preserveClaimAfterInitializeFailure(error)) {
+        await rollbackClaim(claim);
+      }
       return mapStorageError(error);
     }
 
@@ -632,8 +675,13 @@ export function createFilesRouter(options: FilesRouterOptions): Hono<AppEnvironm
         options.uploadOrigin,
       );
     } catch (error) {
-      await removePendingRow(bindings, initialized.fileId, organizationId, sessionResult.session.userId);
-      await rollbackClaim(claim);
+      await rollbackClaimAndRemovePending(
+        claim,
+        bindings,
+        initialized.fileId,
+        organizationId,
+        sessionResult.session.userId,
+      );
       return mapStorageError(error);
     }
     let response: FileInitializeResponse;
@@ -648,8 +696,13 @@ export function createFilesRouter(options: FilesRouterOptions): Hono<AppEnvironm
         expires_at: expiresAt,
       };
     } catch (error) {
-      await removePendingRow(bindings, initialized.fileId, organizationId, sessionResult.session.userId);
-      await rollbackClaim(claim);
+      await rollbackClaimAndRemovePending(
+        claim,
+        bindings,
+        initialized.fileId,
+        organizationId,
+        sessionResult.session.userId,
+      );
       if (error instanceof FileStorageError) return mapStorageError(error);
       return unavailable("FILE_IDEMPOTENCY_UNAVAILABLE");
     }

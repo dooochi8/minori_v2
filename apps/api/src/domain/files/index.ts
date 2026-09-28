@@ -36,8 +36,13 @@ export type FileStorageErrorCode =
   | "storage_unavailable"
   | "presigned_upload_unavailable";
 
+export type FileStorageErrorOutcome = "known" | "unknown";
+
 export class FileStorageError extends Error {
-  constructor(readonly code: FileStorageErrorCode) {
+  constructor(
+    readonly code: FileStorageErrorCode,
+    readonly outcome: FileStorageErrorOutcome = "known",
+  ) {
     super(code);
     this.name = "FileStorageError";
   }
@@ -789,7 +794,10 @@ export function createFileStorageService(dependencies: {
           )
           .run();
       } catch {
-        throw new FileStorageError("storage_unavailable");
+        // D1 may have applied the INSERT before the worker observed an
+        // exception. The caller must retain its durable claim and reconcile
+        // the reserved file ID instead of rolling back to a new ID.
+        throw new FileStorageError("storage_unavailable", "unknown");
       }
       return Object.freeze({
         fileId,
