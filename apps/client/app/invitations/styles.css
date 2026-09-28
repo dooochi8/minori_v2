@@ -194,7 +194,7 @@
 
 .management-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(7rem, auto) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 0.8rem;
   align-items: center;
   padding: 0.85rem;
@@ -207,12 +207,15 @@
   min-width: 0;
 }
 
+.management-card .management-row__identity {
+  grid-column: 1 / -1;
+}
+
 .management-row__identity strong,
 .management-row__identity span {
   display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .management-row__identity strong {

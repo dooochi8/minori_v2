@@ -324,7 +324,12 @@ test("AI履歴の実Cookie一覧は本人と選択園に限定されページ送
   assert.equal((await fixture.call("/api/v1/organizations/garden-b/ai-runs", { cookie: bob.cookie })).status, 403);
   assert.equal((await fixture.call(`${path}?limit=21`, { cookie: alice.cookie })).status, 400);
   assert.equal((await fixture.call(path, { cookie: alice.cookie, requestOrigin: "https://untrusted.example" })).status, 403);
-  assert.equal((await fixture.call(`${path}?userId=${bob.userId}`, { cookie: alice.cookie })).status, 400);
+  const spoofed = await fixture.call(`${path}?userId=${bob.userId}`, { cookie: alice.cookie });
+  assert.equal(spoofed.status, 200);
+  const scoped = await spoofed.json();
+  assert.equal(scoped.userId, alice.userId);
+  assert.deepEqual(new Set(scoped.items.map((item) => item.runId)), new Set(expected));
+  assert.ok(scoped.items.every((item) => item.userId === alice.userId && item.organizationId === "garden-a"));
   const observed = [];
   let cursor = null;
   for (let page = 0; page < 2; page += 1) {

@@ -104,3 +104,8 @@ test("管理UIは遅い旧mutationとToken漏えいを境界で隔離する", as
   assert.match(styles, /prefers-reduced-motion/u);
   assert.match(styles, /max-width: 38rem/u);
 });
+test("管理操作の対象名とメールアドレスを省略せず表示する", async () => {
+  const css = await readFile(new URL("../apps/client/app/invitations/styles.css", import.meta.url), "utf8");
+  assert.match(css, /\.management-card \.management-row__identity\s*\{[^}]*grid-column:\s*1\s*\/\s*-1/su);
+  assert.match(css, /\.management-row__identity span\s*\{[^}]*overflow-wrap:\s*anywhere[^}]*white-space:\s*normal/su);
+});
