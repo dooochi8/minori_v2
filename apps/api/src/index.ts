@@ -31,6 +31,7 @@ import {
 import { createTenancyRouter } from "./transport/tenancy/router.js";
 import { createMembershipRouter } from "./transport/tenancy/membership-router.js";
 import { createFilesRouter, type FilesRouterOptions } from "./transport/files/router.js";
+import { createD1FileInitializeIdempotency } from "./domain/files/idempotency.js";
 import {
   createAiAcceptanceRouter,
   type AiAcceptanceServerConfig,
@@ -43,7 +44,7 @@ export interface AppServiceOptions {
   readonly aiAcceptance?: AiAcceptanceServerConfig;
   readonly files?: Pick<
     FilesRouterOptions,
-    "uploadOrigin" | "presignedUploadIssuer" | "authorizeFeature" | "initializeIdempotency"
+    "uploadOrigin" | "presignedUploadIssuer" | "authorizeFeature" | "initializeIdempotency" | "createInitializeIdempotency"
   >;
 }
 
@@ -831,7 +832,12 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
     readJson: readBoundedJson,
   };
   app.route("/api/v1", createMembershipRouter(serviceBoundary));
-  app.route("/api/v1", createFilesRouter({ ...services.files, ...serviceBoundary }));
+  app.route("/api/v1", createFilesRouter({
+    ...services.files,
+    ...serviceBoundary,
+    createInitializeIdempotency: services.files?.createInitializeIdempotency ??
+      ((bindings) => createD1FileInitializeIdempotency(bindings.DB)),
+  }));
   app.route("/api/v1", createAiAcceptanceRouter({
     ...(services.aiAcceptance === undefined ? {} : { serverConfig: services.aiAcceptance }),
     ...serviceBoundary,

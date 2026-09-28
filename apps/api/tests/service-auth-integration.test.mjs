@@ -6,6 +6,7 @@ import { Miniflare } from "miniflare";
 
 import { createApp } from "../dist/index.js";
 import { createFileStorageService } from "../dist/domain/files/index.js";
+import { createD1FileInitializeIdempotency } from "../dist/domain/files/idempotency.js";
 
 const origin = "http://minori.test";
 const password = "local-only-service-integration-password";
@@ -84,6 +85,71 @@ async function createFixture(t, serviceOptions = {}) {
   }
   return { database, bucket, call, signIn, join };
 }
+
+function syntheticUploadServices(overrides = {}) {
+  return { files: {
+    uploadOrigin: "https://uploads.example.test",
+    presignedUploadIssuer: { async issue(request) {
+      return { ...request, method: "PUT", url: `https://uploads.example.test/${request.objectKey}?synthetic=1` };
+    } },
+    authorizeFeature: async ({ featureId }) => featureId === "mail",
+    ...overrides,
+  } };
+}
+
+test("実Cookieの添付初期化はD1記録から同じIDを復元し、現在所属を再検査する", async (t) => {
+  const fixture = await createFixture(t, syntheticUploadServices());
+  const alice = await fixture.signIn("durable-upload@example.test");
+  await fixture.join(alice.userId, "garden-a", "owner");
+  const body = { feature_id: "mail", filename: "synthetic.png", mime_type: "image/png", size_bytes: 128 };
+  const headers = { "idempotency-key": "durable-upload-00000001" };
+  const send = (overrides = {}) => fixture.call("/api/v1/organizations/garden-a/uploads", {
+    body, headers, cookie: alice.cookie, ...overrides,
+  });
+  const first = await send();
+  assert.equal(first.status, 201);
+  const receipt = await first.json();
+  const replay = await send();
+  assert.equal(replay.status, 201);
+  assert.deepEqual(await replay.json(), receipt);
+  assert.equal(replay.headers.get("cache-control"), "no-store");
+  assert.equal((await send({ body: { ...body, size_bytes: 129 } })).status, 409);
+  assert.equal((await send({ body: { ...body, feature_id: "unavailable" } })).status, 403);
+  assert.equal((await fixture.database.prepare("SELECT COUNT(*) AS count FROM private_files").first()).count, 1);
+  assert.equal((await fixture.database.prepare("SELECT status FROM file_initialize_idempotency_records").first()).status, "committed");
+  await fixture.database.prepare("UPDATE membership_states SET status='suspended' WHERE user_id=?").bind(alice.userId).run();
+  assert.equal((await send()).status, 403);
+});
+
+test("実Cookieの添付commit応答喪失後も別requestのD1再照合で同じfileへ戻る", async (t) => {
+  let dropResponse = true;
+  const fixture = await createFixture(t, syntheticUploadServices({
+    createInitializeIdempotency(bindings) {
+      const port = createD1FileInitializeIdempotency(bindings.DB);
+      return { async begin(input) {
+        const claim = await port.begin(input);
+        if (claim.kind !== "new") return claim;
+        return { ...claim, async commit(response) {
+          await claim.commit(response);
+          if (dropResponse) { dropResponse = false; throw new Error("synthetic response loss"); }
+        } };
+      } };
+    },
+  }));
+  const alice = await fixture.signIn("durable-upload-loss@example.test");
+  await fixture.join(alice.userId, "garden-a", "owner");
+  const options = {
+    body: { feature_id: "mail", filename: "synthetic.png", mime_type: "image/png", size_bytes: 128 },
+    headers: { "idempotency-key": "durable-upload-loss-0001" }, cookie: alice.cookie,
+  };
+  assert.equal((await fixture.call("/api/v1/organizations/garden-a/uploads", options)).status, 503);
+  const stored = await fixture.database.prepare("SELECT file_id,status FROM file_initialize_idempotency_records").first();
+  assert.equal(stored.status, "committed");
+  const replay = await fixture.call("/api/v1/organizations/garden-a/uploads", options);
+  assert.equal(replay.status, 201);
+  assert.equal((await replay.json()).file_id, stored.file_id);
+  assert.equal((await fixture.database.prepare("SELECT COUNT(*) AS count FROM private_files").first()).count, 1);
+});
 
 test("実Cookieで接続したAI受付と署名アップロードは未設定時に保存せず閉じる", async (t) => {
   const fixture = await createFixture(t);
