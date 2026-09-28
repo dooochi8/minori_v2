@@ -68,4 +68,7 @@ export type {
   DurableRunInput,
   DurableRunInputReadScope,
   ExpiredDispatchInput,
+  AiRunResultInput,
+  FinalizeDispatchInput,
+  ReconcileRunInput,
 } from "./persistence.js";

@@ -30,6 +30,16 @@ domainの公開入口は `apps/api/src/domain/ai/index.ts`。`createApp` は受�
 
 `apps/api/tests/service-auth-integration.test.mjs` は実際に発行したローカルCookieとlocal D1を使い、未設定時の保存ゼロ、テスト専用server configでの本文・利用枠の同時保存、同じキーの再送、改ざん・Quota超過・所属停止・Session期限切れの拒否を検証する。テスト用Provider IDを保存するだけで、外部Providerは呼び出さない。
 
+## 第8波：dispatch完了・結果保持・Usage精算
+
+`DurableAiRepository.finalizeDispatch` は、active lease token、Run／Attemptの主体と状態、Usage eventのscopeを再検査したうえで、結果本文、outbox完了、Attempt終端、Run状態、Run event、Usageのsettle／releaseを同じD1 batchへ保存する。Provider request IDはAttemptとUsage eventで一致させ、結果参照と本文は空値・上限超過・保持期限切れを拒否する。成功結果の本文はevent payloadやログへ複製せず、`ai_run_results` のprivate rowへ保存する。表はRun FK、園・本人scope、result reference、本文、保持期限、作成時刻だけを持ち、GET時にもRun scopeと保持期限を再検査する。
+
+Provider Usageが既知なら成功は`succeeded／settled`、失敗は`failed／settled`となり、確定eventを一度だけ追加する。Usageが不明な場合はProvider原価を0へ丸めず、結果を保持したままRunを非終端の`running`／`reconciliation_pending`（失敗は`failed`／`reconciliation_pending`）へ残し、outboxは完了として再dispatchを止める。`reconcileRun` は同じAttempt・Provider request IDのUsage `reconcile`だけを受け、Usage台帳とRunのterminal settlementを同じbatchで確定する。lease期限切れ、token不一致、終端Run、主体不一致は副作用なしで拒否し、Provider側のexactly-onceやクラッシュ直後の外部二重実行を保証しない。
+
+`createDurableAiRunReadRepository` は既存 `createAiRunRouter` のrepository実装として、Run、cursor以降のbounded event、最新sequence、`succeeded && settled` の結果projectionだけを返す。結果本文は8,192 UTF-16 code unit／64KiB byteの上限を満たす場合だけ取得する。routerの認可callbackにはrequestごとの`CloudflareBindings`を渡し、呼出側がVerified Sessionと現在membershipを再検査する。GET／SSEはread-onlyで、切断・再接続・結果再取得から新Run、Provider実行、Usage二重精算を発火しない。
+
+Usage repositoryの`applyEventWithAtomicStatements`は、Usage予約・receipt・残高・台帳とAI側の追加statementを単一batchへ拡張するための境界である。実Provider、Queue、課金、公開mount、Provider照会jobは今回も未接続であり、合成Providerは専用local D1 testだけで使う。
+
 ## RunとAttempt
 
 Run状態は `queued`、`running`、`streaming`、`succeeded`、`failed`、`cancelled` の6つに固定する。許可遷移は要件の状態機械に限定し、終端状態から別状態への遷移を拒否する。同じ状態への遷移だけは冪等な読み替えとして同一Runを返す。
@@ -120,7 +130,7 @@ streamは1回のpullにつき1イベントだけ進め、読み手のbackpressur
 - cursor観測が実行や取消を作らないこと
 - ログ投影に本文、Token、Provider request ID、例外詳細を含めないこと
 
-`tests/ai-run-transport.test.mjs` は実通信・実Providerを使わない決定的なfixture repositoryで次を検証する。
+`tests/ai-run-transport.test.mjs` と `apps/api/tests/ai-run-completion.test.mjs` は実通信・実Providerを使わない決定的なfixture repository／local D1で次を検証する。
 
 - domain実行を一度だけ行ったRunの切断、cursor再接続、確定結果GETでProvider再実行・新Runが0件であること
 - 別園、別人、退園後、truthy文字列、認可例外、repositoryのRun取り違えをfail-closedで拒否すること
@@ -134,4 +144,4 @@ streamは1回のpullにつき1イベントだけ進め、読み手のbackpressur
 - 欠落・非object・Arrayの結果shapeを固定エラーへ閉じ、例外詳細を出さないこと
 - repositoryのbounded読取引数とsequence連続性
 
-この単体検証と第6〜7波のlocal D1／実Cookie結合検証は対象domain・永続受付・認可snapshot guard・入力本文の耐久保存・安全な再claimの証拠であり、実ProviderのCapability・保持条件・料金、公開環境での認証と配置、SSE復旧率95%の実環境計測、remote D1／Queueでの202後耐久性、Provider受付後のexactly-once、Usage精算、Dify通信0件を合格とするものではない。これらは後続統合とPhase 0試験に残す。
+第6〜8波のlocal D1／実Cookie結合検証は対象domain・永続受付・認可snapshot guard・入力本文／結果本文の耐久保存・安全な再claim・終端精算とread projectionの証拠であり、実ProviderのCapability・保持条件・料金、公開環境での認証と配置、SSE復旧率95%の実環境計測、remote D1／Queueでの202後耐久性、Provider受付後のexactly-once、Provider照会job、Dify通信0件を合格とするものではない。これらは後続統合とPhase 0試験に残す。

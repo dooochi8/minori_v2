@@ -24,6 +24,8 @@ const SETTLEMENT_STATUSES = [
   "reconciliation_pending",
 ] as const;
 
+type AppEnvironment = { Bindings: CloudflareBindings };
+
 export interface StoredAiRun {
   readonly run: AiRun;
   readonly events: readonly RunEvent[];
@@ -46,6 +48,7 @@ export interface AiRunRepository {
 export interface RunAccessInput {
   readonly request: Request;
   readonly run: AiRun;
+  readonly bindings: CloudflareBindings;
 }
 
 export interface AiRunRouterDependencies {
@@ -127,9 +130,10 @@ async function isAuthorized(
   dependencies: AiRunRouterDependencies,
   request: Request,
   run: AiRun,
+  bindings: CloudflareBindings,
 ): Promise<boolean> {
   try {
-    return (await dependencies.authorizeRunAccess({ request, run })) === true;
+    return (await dependencies.authorizeRunAccess({ request, run, bindings })) === true;
   } catch {
     return false;
   }
@@ -243,8 +247,8 @@ function sseFrame(event: RunEvent): Uint8Array | null {
   return frame.byteLength <= MAX_SSE_EVENT_BYTES ? frame : null;
 }
 
-export function createAiRunRouter(dependencies: AiRunRouterDependencies): Hono {
-  const app = new Hono();
+export function createAiRunRouter(dependencies: AiRunRouterDependencies): Hono<AppEnvironment> {
+  const app = new Hono<AppEnvironment>();
 
   app.get("/:runId/events", async (context) => {
     const runId = context.req.param("runId");
@@ -270,7 +274,7 @@ export function createAiRunRouter(dependencies: AiRunRouterDependencies): Hono {
     if (!isStoredAiRun(record, runId)) {
       return jsonResponse({ code: "run_record_invalid" }, 500);
     }
-    if (!(await isAuthorized(dependencies, context.req.raw, record.run))) {
+    if (!(await isAuthorized(dependencies, context.req.raw, record.run, context.env))) {
       return jsonResponse({ code: "run_access_denied" }, 403);
     }
 
@@ -336,7 +340,7 @@ export function createAiRunRouter(dependencies: AiRunRouterDependencies): Hono {
           if (
             currentRead.kind !== "found" ||
             !isStoredAiRun(currentRead.record, runId) ||
-            !(await isAuthorized(dependencies, request, currentRead.record.run))
+            !(await isAuthorized(dependencies, request, currentRead.record.run, context.env))
           ) {
             closed = true;
             if (abortHandler !== undefined) {
@@ -394,7 +398,7 @@ export function createAiRunRouter(dependencies: AiRunRouterDependencies): Hono {
     if (!isStoredAiRun(record, runId)) {
       return jsonResponse({ code: "run_record_invalid" }, 500);
     }
-    if (!(await isAuthorized(dependencies, context.req.raw, record.run))) {
+    if (!(await isAuthorized(dependencies, context.req.raw, record.run, context.env))) {
       return jsonResponse({ code: "run_access_denied" }, 403);
     }
 
