@@ -36,6 +36,8 @@ const migrationNames = [
   "0006_rich_nehzno.sql",
   "0007_rich_sharon_carter.sql",
   "0008_auth-email-rate-limits.sql",
+  "0009_magenta_adam_destine.sql",
+  "0010_classy_shiva.sql",
 ];
 
 function run(command, args, options = {}) {
