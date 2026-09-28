@@ -32,6 +32,7 @@ async function createFixture() {
     "0003_better-auth-organization.sql",
     "0004_email-verification-challenges.sql",
     "0005_quick_wallflower.sql",
+    "0008_auth-email-rate-limits.sql",
   ]) {
     const migration = await readFile(
       new URL(`../../../packages/db/drizzle/${name}`, import.meta.url),
