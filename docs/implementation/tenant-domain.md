@@ -81,7 +81,9 @@ routerが受け取るSessionは認可結果ではなくD1の検索ヒントで�
 
 クライアントは `loading`、`unconnected`（未mountの404を含む）、`empty`、`failed`、`ready` を分離する。ready時の選択は表示上のcontextだけで、認可・保存キー・AI Runの園IDには使わない。再取得では開始時点の選択IDを保持し、所属から消えた場合だけ先頭の現在所属へ戻す。AbortControllerと試行世代で、遅い旧応答・旧401が現在の表示やSessionを上書きしないようにする。
 
-専用検証は `apps/api/tests/tenancy-router.test.mjs`、`tests/garden-model.test.mjs`、`tests/garden-ui.test.mjs` に置いた。これはlocal D1と合成データの接続証拠であり、parentによるcreateAppへのmount、remote D1、実園データ、実機ブラウザ受入を完了したことを意味しない。
+`createApp` は `GET /api/v1/organizations` をmountし、既存のBetter Auth Cookieから検証済みSessionを解決する。ホームと設定は公開Sessionの `user.id` を期待主体として渡す。401または一覧の主体不一致ではSessionを再取得し、遅い一覧応答だけで新しいアカウントをログアウト扱いにしない。
+
+専用検証は `apps/api/tests/tenancy-router.test.mjs`、`apps/api/tests/tenancy-auth-integration.test.mjs`、`tests/garden-model.test.mjs`、`tests/garden-ui.test.mjs` に置いた。実Session Cookieとlocal D1を通す結合テストで、本人2園・別本人1園の分離、queryによる主体差替え拒否、停止所属の除外、所属なし、期限切れ、本人停止、logout後の拒否を確認する。これはremote D1、実園データ、iOS実機での受入完了を意味しない。
 
 ## 現在MembershipのDB原子更新
 
@@ -114,10 +116,10 @@ routerが受け取るSessionは認可結果ではなくD1の検索ヒントで�
 
 今回未接続・未実施の項目は次のとおり。
 
-- parentの認証・業務API入口へのrouter mount、SSE、ファイル、Export、検索へのポリシー接続
-- Auth runtimeの最終Session契約からこの内部サービスへの接続
+- 園一覧GET以外の業務API入口へのrouter mount、SSE、ファイル、Export、検索へのポリシー接続
+- Role変更・退園等の内部更新サービスへの実Session接続（一覧GETは接続済み）
 - 招待、再入園、共有snapshot実装。再入園では新member IDとstateを同一transactionで作り、旧Roleを自動復元しない
 - 新規Organization／Membership作成時にstateを同一transactionで生成するworkflow
 - 実園データ、実環境、同時切替によるT-TENANT-01等の受入試験
 
-純粋domainの`activeOwnerCount`は単独では競合保証にならない。DBサービスはowner数を条件付きSQL内でも再評価し、local D1の同時操作試験を通している。ただし公開API未接続・実園未検証のため、T-TENANT-01、T-ROLE-01、T-MEMBER-01の実環境受入完了とは扱わない。
+純粋domainの`activeOwnerCount`は単独では競合保証にならない。DBサービスはowner数を条件付きSQL内でも再評価し、local D1の同時操作試験を通している。ただし更新API未接続・実園未検証のため、T-TENANT-01、T-ROLE-01、T-MEMBER-01の実環境受入完了とは扱わない。

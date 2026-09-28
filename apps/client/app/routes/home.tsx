@@ -1,5 +1,3 @@
-import { useCallback } from "react";
-
 import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
 import { AI_APPS } from "../app-shell-model";
@@ -32,13 +30,10 @@ function shellGardenStatus(state: GardenState): "unconnected" | "empty" | "faile
 
 export default function Home() {
   const session = useSession();
-  const onGardenUnauthorized = useCallback(
-    () => session.markSignedOut("Sessionの有効期限が切れました。ログインし直してください。"),
-    [session.markSignedOut],
-  );
   const gardens = useGardens({
     enabled: session.state.kind === "authenticated",
-    onUnauthorized: onGardenUnauthorized,
+    identityKey: session.state.kind === "authenticated" ? session.state.session.user.id : "",
+    onUnauthorized: session.refresh,
   });
   if (session.state.kind !== "authenticated") {
     return <SessionEntry state={session.state} refresh={session.refresh} />;

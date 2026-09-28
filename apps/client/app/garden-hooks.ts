@@ -41,7 +41,7 @@ export function useGardens(options: UseGardensOptions = {}) {
     void fetchGardens(fetch, controller.signal, options.identityKey)
       .then((result) => {
         if (!guardRef.current.isCurrent(attempt) || controller.signal.aborted) return;
-        if (result.kind === "unauthorized") {
+        if (result.kind === "unauthorized" || result.kind === "identity_mismatch") {
           options.onUnauthorized?.();
           return;
         }
