@@ -316,7 +316,7 @@ test("D1 durable portとfake signerのrouter再送は同じfile IDをreplayす�
     uploadOrigin: UPLOAD_ORIGIN,
     presignedUploadIssuer: signer(),
     authorizeFeature: async () => true,
-    initializeIdempotency: idempotency,
+    createInitializeIdempotency: () => idempotency,
   });
   const first = await call(
     router,
