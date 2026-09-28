@@ -85,7 +85,7 @@ export function SessionEntry({ state, refresh }: SessionControls) {
 }
 
 type AppFrameProps = {
-  active: "home" | "settings";
+  active: "home" | "members" | "runs" | "settings";
   user: { name: string; email: string };
   children: ReactNode;
   gardenStatus?: GardenStatus;
@@ -132,6 +132,7 @@ export function AppFrame({
 }: AppFrameProps) {
   useThemePreference();
   const garden = GARDEN_STATUS_COPY[gardenStatus];
+  const pageTitle = { home: "ホーム", members: "園の管理", runs: "AI結果", settings: "設定" }[active];
   return (
     <div className="app-shell">
       <a className="skip-link" href="#main-content">本文へ移動</a>
@@ -148,6 +149,12 @@ export function AppFrame({
           <SessionActivityLink to="/" aria-current={active === "home" ? "page" : undefined} onUserAction={onUserAction}>
             <span aria-hidden="true">⌂</span>ホーム
           </SessionActivityLink>
+          <SessionActivityLink to="/members" aria-current={active === "members" ? "page" : undefined} onUserAction={onUserAction}>
+            <span aria-hidden="true">♧</span>園の管理
+          </SessionActivityLink>
+          <SessionActivityLink to="/runs" aria-current={active === "runs" ? "page" : undefined} onUserAction={onUserAction}>
+            <span aria-hidden="true">▤</span>AI結果
+          </SessionActivityLink>
           <SessionActivityLink to="/settings" aria-current={active === "settings" ? "page" : undefined} onUserAction={onUserAction}>
             <span aria-hidden="true">⚙</span>設定
           </SessionActivityLink>
@@ -160,12 +167,14 @@ export function AppFrame({
       <div className="app-workspace">
         <header className="app-topbar">
           <SessionActivityLink className="app-brand app-brand--mobile" to="/" onUserAction={onUserAction}>minori</SessionActivityLink>
-          <p>{active === "home" ? "ホーム" : "設定"}</p>
+          <p>{pageTitle}</p>
           <SessionActivityLink className="topbar-settings" to="/settings" aria-label="設定を開く" onUserAction={onUserAction}>⚙</SessionActivityLink>
         </header>
         <main id="main-content" className="app-main">{children}</main>
         <nav className="bottom-navigation" aria-label="モバイルナビゲーション">
           <SessionActivityLink to="/" aria-current={active === "home" ? "page" : undefined} onUserAction={onUserAction}><span aria-hidden="true">⌂</span>ホーム</SessionActivityLink>
+          <SessionActivityLink to="/members" aria-current={active === "members" ? "page" : undefined} onUserAction={onUserAction}><span aria-hidden="true">♧</span>園の管理</SessionActivityLink>
+          <SessionActivityLink to="/runs" aria-current={active === "runs" ? "page" : undefined} onUserAction={onUserAction}><span aria-hidden="true">▤</span>AI結果</SessionActivityLink>
           <SessionActivityLink to="/settings" aria-current={active === "settings" ? "page" : undefined} onUserAction={onUserAction}><span aria-hidden="true">⚙</span>設定</SessionActivityLink>
         </nav>
       </div>
