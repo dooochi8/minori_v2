@@ -286,6 +286,87 @@ test("logout and account switch invalidate delayed writes while preserving other
   secondTab.close();
 });
 
+test("atomic active-user switch reads the current marker across tabs before clearing", async () => {
+  const indexedDB = new IDBFactory();
+  const firstTab = createIndexedDbOfflineDraftStore({ indexedDB, databaseName: "active-user-switch" });
+  const secondTab = createIndexedDbOfflineDraftStore({ indexedDB, databaseName: "active-user-switch" });
+  const oldDraft = draft();
+  await saveWithCurrentGuard(firstTab, oldDraft, {
+    nowMs: 1_000,
+    formContract,
+    expectedUpdatedAtMs: null,
+  });
+  await firstTab.switchActiveUser("user-1");
+  const delayedGuard = await firstTab.captureWriteGuard("user-1");
+
+  await secondTab.switchActiveUser("user-2");
+  assert.equal(await firstTab.getActiveUserId(), "user-2");
+  assert.deepEqual(
+    await firstTab.list(
+      { userId: "user-1", organizationId: "org-1" },
+      { nowMs: 2_000, featureId: "letter", formContract },
+    ),
+    [],
+  );
+  await assert.rejects(
+    firstTab.save(oldDraft, {
+      nowMs: 1_000,
+      formContract,
+      expectedUpdatedAtMs: null,
+      writeGuard: delayedGuard,
+    }),
+    assertStoreCode("write_invalidated"),
+  );
+  firstTab.close();
+  secondTab.close();
+});
+
+test("accepts a legacy active-user marker and upgrades its ticket generation", async () => {
+  const indexedDB = new IDBFactory();
+  const name = "legacy-active-user-marker";
+  const initial = createIndexedDbOfflineDraftStore({ indexedDB, databaseName: name });
+  const oldDraft = draft();
+  await saveWithCurrentGuard(initial, oldDraft, {
+    nowMs: 1_000,
+    formContract,
+    expectedUpdatedAtMs: null,
+  });
+  initial.close();
+
+  const database = await openDatabase(indexedDB, name, 1);
+  const transaction = database.transaction(["user-generations"], "readwrite");
+  const done = transactionDone(transaction);
+  transaction.objectStore("user-generations").put({
+    userId: "__minori_active_user__",
+    generation: 0,
+    activeUserId: "user-1",
+  });
+  await done;
+  database.close();
+
+  const reloaded = createIndexedDbOfflineDraftStore({ indexedDB, databaseName: name });
+  assert.deepEqual(await reloaded.getActiveUserTicket(), {
+    userId: "user-1",
+    markerGeneration: 0,
+  });
+  await reloaded.switchActiveUser("user-2", {
+    userId: "user-1",
+    markerGeneration: 0,
+  });
+  assert.deepEqual(await reloaded.getActiveUserTicket(), {
+    userId: "user-2",
+    markerGeneration: 1,
+  });
+  assert.deepEqual(
+    await reloaded.list(
+      { userId: "user-1", organizationId: "org-1" },
+      { nowMs: 2_000, featureId: "letter", formContract },
+    ),
+    [],
+  );
+  reloaded.close();
+});
+
 test("requires a user-bound write guard for every save", async () => {
   const indexedDB = new IDBFactory();
   const store = createIndexedDbOfflineDraftStore({ indexedDB, databaseName: "required-guard" });

@@ -8,6 +8,10 @@ import {
   type SessionState,
 } from "./app-shell-model";
 import { useThemePreference } from "./app-shell-hooks";
+import {
+  getSharedOfflineDraftLifecycle,
+  type OfflineDraftLifecycleTicket,
+} from "./offline-lifecycle";
 
 type SessionControls = {
   state: SessionState;
@@ -36,6 +40,21 @@ export function SessionEntry({ state, refresh }: SessionControls) {
           <a className="brand brand--compact" href="/">minori</a>
           <p className="step-label">CONNECTION</p>
           <h1 id="session-title">ログイン状態を確認できません</h1>
+          <p className="form-message form-message--error" role="alert">{state.message}</p>
+          <button type="button" onClick={refresh}>もう一度確認する</button>
+          <a className="text-link" href="/login">ログイン画面を開く</a>
+        </section>
+      </main>
+    );
+  }
+
+  if (state.kind === "cleanup_failed") {
+    return (
+      <main className="session-entry" aria-labelledby="session-title">
+        <section className="session-entry__card">
+          <a className="brand brand--compact" href="/">minori</a>
+          <p className="step-label">LOCAL CLEANUP</p>
+          <h1 id="session-title">端末の下書きを確認できません</h1>
           <p className="form-message form-message--error" role="alert">{state.message}</p>
           <button type="button" onClick={refresh}>もう一度確認する</button>
           <a className="text-link" href="/login">ログイン画面を開く</a>
@@ -154,13 +173,25 @@ export function AppFrame({
   );
 }
 
-export function SignOutButton({ onSignedOut }: { onSignedOut: (message: string) => void }) {
+export function SignOutButton({
+  onSignedOut,
+}: {
+  onSignedOut: (
+    message: string,
+    ticket?: OfflineDraftLifecycleTicket,
+  ) => Promise<boolean> | boolean;
+}) {
   const [state, setState] = useState<"idle" | "busy" | "error">("idle");
 
   async function signOut() {
     if (state === "busy") return;
     setState("busy");
     try {
+      const ticketResult = await getSharedOfflineDraftLifecycle().captureTicket();
+      if (!ticketResult.ok) {
+        setState("error");
+        return;
+      }
       const response = await fetch("/api/auth/sign-out", {
         method: "POST",
         credentials: "same-origin",
@@ -168,10 +199,19 @@ export function SignOutButton({ onSignedOut }: { onSignedOut: (message: string) 
         body: "{}",
       });
       if (!response.ok) {
+        if (response.status === 401) {
+          const cleared = await onSignedOut(
+            "Sessionの有効期限が切れました。ログインし直してください。",
+            ticketResult.ticket,
+          );
+          if (!cleared) setState("error");
+          return;
+        }
         setState("error");
         return;
       }
-      onSignedOut("ログアウトしました。");
+      const cleared = await onSignedOut("ログアウトしました。", ticketResult.ticket);
+      if (!cleared) setState("error");
     } catch {
       setState("error");
     }

@@ -1,0 +1,280 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { IDBFactory } from "fake-indexeddb";
+
+import {
+  createIndexedDbOfflineDraftStore,
+  createOfflineDraft,
+} from "../packages/features/dist/offline/index.js";
+import { createOfflineDraftLifecycle } from "../apps/client/app/offline-lifecycle.ts";
+
+const formContract = Object.freeze({ allowedFields: Object.freeze(["topic"]) });
+
+function draft(userId, draftId) {
+  return createOfflineDraft(
+    {
+      draftId,
+      userId,
+      organizationId: "org-1",
+      text: `${userId}の下書き`,
+      formValues: { topic: ["保護者向け"] },
+      submission: {
+        featureId: "letter",
+        clientOperationId: `${draftId}-operation`,
+        idempotencyKey: `${draftId}-idempotency`,
+      },
+    },
+    { nowMs: 1_000, ttlMs: 60_000 },
+    formContract,
+  );
+}
+
+async function save(store, candidate) {
+  await store.save(candidate, {
+    nowMs: 1_000,
+    formContract,
+    expectedUpdatedAtMs: null,
+    writeGuard: await store.captureWriteGuard(candidate.userId),
+  });
+}
+
+function list(store, userId) {
+  return store.list(
+    { userId, organizationId: "org-1" },
+    { nowMs: 2_000, featureId: "letter", formContract },
+  );
+}
+
+test("再読込後のuser.id切替で旧ユーザーの下書きだけを消去する", async () => {
+  const indexedDB = new IDBFactory();
+  const store = createIndexedDbOfflineDraftStore({
+    indexedDB,
+    databaseName: "offline-lifecycle-switch",
+  });
+  await save(store, draft("user-1", "old-draft"));
+  await save(store, draft("user-2", "new-draft"));
+  await store.switchActiveUser("user-1");
+
+  const lifecycle = createOfflineDraftLifecycle({ store });
+  assert.deepEqual(await lifecycle.activate("user-2"), { ok: true, userId: "user-2" });
+  assert.deepEqual(await list(store, "user-1"), []);
+  assert.deepEqual((await list(store, "user-2")).map(({ draftId }) => draftId), ["new-draft"]);
+  assert.equal(await store.getActiveUserId(), "user-2");
+
+  const activeTicket = await store.getActiveUserTicket();
+  assert.deepEqual(await lifecycle.clearForLogout(undefined, activeTicket), {
+    ok: true,
+    userId: "user-2",
+  });
+  assert.deepEqual(await list(store, "user-2"), []);
+  assert.equal(await store.getActiveUserId(), null);
+  store.close();
+});
+
+test("account switch invalidates a delayed old-user write guard", async () => {
+  const indexedDB = new IDBFactory();
+  const store = createIndexedDbOfflineDraftStore({ indexedDB, databaseName: "offline-lifecycle-guard" });
+  const oldDraft = draft("user-1", "old-draft");
+  const delayedGuard = await store.captureWriteGuard("user-1");
+  const lifecycle = createOfflineDraftLifecycle({ store });
+  assert.deepEqual(await lifecycle.activate("user-1"), { ok: true, userId: "user-1" });
+  assert.deepEqual(await lifecycle.activate("user-2"), { ok: true, userId: "user-2" });
+
+  await assert.rejects(
+    store.save(oldDraft, {
+      nowMs: 1_000,
+      formContract,
+      expectedUpdatedAtMs: null,
+      writeGuard: delayedGuard,
+    }),
+    (error) => error?.code === "write_invalidated",
+  );
+  assert.deepEqual(await list(store, "user-1"), []);
+  store.close();
+});
+
+test("清掃失敗は次ユーザーを復元せず、再試行でのみ進める", async () => {
+  let activeUserId = "user-1";
+  let markerGeneration = 4;
+  let failOnce = true;
+  const calls = [];
+  const store = {
+    async getActiveUserId() {
+      calls.push("get");
+      return activeUserId;
+    },
+    async getActiveUserTicket() {
+      calls.push("ticket");
+      return { userId: activeUserId, markerGeneration };
+    },
+    async clearForLogout(userId) {
+      calls.push(["logout", userId]);
+    },
+    async switchActiveUser(userId) {
+      calls.push(["switch", activeUserId, userId]);
+      if (failOnce) {
+        failOnce = false;
+        throw new Error("storage unavailable");
+      }
+      activeUserId = userId;
+      markerGeneration += 1;
+    },
+  };
+  const lifecycle = createOfflineDraftLifecycle({ store });
+
+  assert.deepEqual(await lifecycle.activate("user-2"), {
+    ok: false,
+    code: "storage_failure",
+  });
+  assert.equal(lifecycle.getCachedActiveUserId(), "user-1");
+  assert.equal(activeUserId, "user-1");
+
+  assert.deepEqual(await lifecycle.activate("user-2"), { ok: true, userId: "user-2" });
+  assert.equal(activeUserId, "user-2");
+  assert.deepEqual(calls, [
+    "ticket",
+    ["switch", "user-1", "user-2"],
+    "get",
+    "ticket",
+    ["switch", "user-1", "user-2"],
+  ]);
+});
+
+test("遅延した旧tabのactivateは新しいmarkerと下書きを消さない", async () => {
+  const indexedDB = new IDBFactory();
+  const delayedTab = createIndexedDbOfflineDraftStore({
+    indexedDB,
+    databaseName: "offline-lifecycle-stale-activate",
+  });
+  const currentTab = createIndexedDbOfflineDraftStore({
+    indexedDB,
+    databaseName: "offline-lifecycle-stale-activate",
+  });
+  const lifecycle = createOfflineDraftLifecycle({ store: delayedTab });
+  const requestTicket = await lifecycle.captureTicket();
+  assert.equal(requestTicket.ok, true);
+  if (!requestTicket.ok) return;
+
+  const currentDraft = draft("user-b", "user-b-draft");
+  await save(currentTab, currentDraft);
+  await currentTab.switchActiveUser("user-b");
+
+  assert.deepEqual(
+    await lifecycle.activate("user-a", requestTicket.ticket),
+    { ok: false, code: "stale_ticket" },
+  );
+  assert.deepEqual(await delayedTab.getActiveUserTicket(), {
+    userId: "user-b",
+    markerGeneration: 1,
+  });
+  assert.deepEqual(await list(delayedTab, "user-b"), [currentDraft]);
+  delayedTab.close();
+  currentTab.close();
+});
+
+test("遅延した401は開始時にowner不明なら新しいuserの下書きを消さない", async () => {
+  const indexedDB = new IDBFactory();
+  const delayedTab = createIndexedDbOfflineDraftStore({
+    indexedDB,
+    databaseName: "offline-lifecycle-stale-401",
+  });
+  const currentTab = createIndexedDbOfflineDraftStore({
+    indexedDB,
+    databaseName: "offline-lifecycle-stale-401",
+  });
+  const lifecycle = createOfflineDraftLifecycle({ store: delayedTab });
+  const requestTicket = await lifecycle.captureTicket();
+  assert.equal(requestTicket.ok, true);
+  if (!requestTicket.ok) return;
+  assert.deepEqual(requestTicket.ticket, { userId: null, markerGeneration: 0 });
+
+  const currentDraft = draft("user-b", "user-b-draft");
+  await save(currentTab, currentDraft);
+  await currentTab.switchActiveUser("user-b");
+
+  assert.deepEqual(
+    await lifecycle.clearForLogout(undefined, requestTicket.ticket),
+    { ok: false, code: "stale_ticket" },
+  );
+  assert.deepEqual(await delayedTab.getActiveUserTicket(), {
+    userId: "user-b",
+    markerGeneration: 1,
+  });
+  assert.deepEqual(await list(delayedTab, "user-b"), [currentDraft]);
+  delayedTab.close();
+  currentTab.close();
+});
+
+test("同一userの再ログインで古いclear ticketを再利用しない", async () => {
+  const indexedDB = new IDBFactory();
+  const store = createIndexedDbOfflineDraftStore({
+    indexedDB,
+    databaseName: "offline-lifecycle-aba",
+  });
+  const lifecycle = createOfflineDraftLifecycle({ store });
+  const initialTicket = await store.getActiveUserTicket();
+  await store.switchActiveUser("user-a", initialTicket);
+  const oldTicket = await store.getActiveUserTicket();
+  const currentDraft = draft("user-a", "user-a-draft");
+  await save(store, currentDraft);
+
+  await store.switchActiveUser("user-a", oldTicket);
+  assert.deepEqual(
+    await lifecycle.clearForLogout("user-a", oldTicket),
+    { ok: false, code: "stale_ticket" },
+  );
+  assert.deepEqual(await store.getActiveUserTicket(), {
+    userId: "user-a",
+    markerGeneration: 2,
+  });
+  assert.deepEqual(await list(store, "user-a"), [currentDraft]);
+  store.close();
+});
+
+test("obsoleteなlifecycle queue操作はstore呼び出し前に破棄する", async () => {
+  let releaseFirstTicket;
+  let markFirstTicketStarted;
+  const firstTicketStarted = new Promise((resolve) => {
+    markFirstTicketStarted = resolve;
+  });
+  const firstTicketRelease = new Promise((resolve) => {
+    releaseFirstTicket = resolve;
+  });
+  let activeUserId = null;
+  let markerGeneration = 0;
+  const switches = [];
+  const store = {
+    async getActiveUserId() {
+      return activeUserId;
+    },
+    async getActiveUserTicket() {
+      markFirstTicketStarted?.();
+      await firstTicketRelease;
+      return { userId: activeUserId, markerGeneration };
+    },
+    async switchActiveUser(userId) {
+      switches.push(userId);
+      activeUserId = userId;
+      markerGeneration += 1;
+    },
+    async clearForLogout() {},
+  };
+  const lifecycle = createOfflineDraftLifecycle({ store });
+  const first = lifecycle.activate("user-a");
+  await firstTicketStarted;
+  const second = lifecycle.activate("user-b");
+  releaseFirstTicket();
+
+  assert.deepEqual(await first, { ok: false, code: "stale_ticket" });
+  assert.deepEqual(await second, { ok: true, userId: "user-b" });
+  assert.deepEqual(switches, ["user-b"]);
+});
+
+test("IndexedDBが利用できない場合は認証主体の復元を許可しない", async () => {
+  const lifecycle = createOfflineDraftLifecycle({ indexedDB: undefined });
+  assert.deepEqual(await lifecycle.activate("user-1"), {
+    ok: false,
+    code: "storage_unavailable",
+  });
+});

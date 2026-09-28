@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-const [routes, home, settings, hooks, styles, model, shell] = await Promise.all([
+const [routes, home, settings, login, hooks, styles, model, shell] = await Promise.all([
   readFile(new URL("../apps/client/app/routes.ts", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/routes/home.tsx", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/routes/settings.tsx", import.meta.url), "utf8"),
+  readFile(new URL("../apps/client/app/routes/login.tsx", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/app-shell-hooks.ts", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/styles.css", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/app-shell-model.ts", import.meta.url), "utf8"),
@@ -19,6 +20,32 @@ test("既存認証routeを維持してホームと設定を分離する", () => 
   assert.doesNotMatch(home, /from "\.\/login"/u);
   assert.match(home, /useSession/u);
   assert.match(settings, /SignOutButton/u);
+});
+
+test("ログインrouteも認証lifecycleで下書きの切替と失効清掃を先に完了する", () => {
+  assert.match(login, /getSharedOfflineDraftLifecycle/u);
+  assert.match(login, /activate\(session\.user\.id,\s*ticket\)/u);
+  assert.match(login, /clearForLogout\(/u);
+  assert.match(login, /captureRequestTicket/u);
+  assert.match(login, /response\.status === 401/u);
+  assert.match(login, /response\.status === 503/u);
+  assert.match(login, /kind: "cleanup_failed"/u);
+  assert.match(login, /operationRef/u);
+});
+
+test("revoke-allは401だけ下書きを清掃し、503では認証状態を維持する", () => {
+  const revokeSource = login.slice(login.indexOf("async function revokeAll"));
+  const unauthorized = revokeSource.indexOf("if (response.status === 401)");
+  const unavailable = revokeSource.indexOf("if (response.status === 503)");
+  const otherFailure = revokeSource.indexOf("if (!response.ok)");
+  assert.ok(unauthorized >= 0);
+  assert.ok(unavailable > unauthorized);
+  assert.ok(otherFailure > unavailable);
+  assert.doesNotMatch(
+    revokeSource.slice(unavailable, otherFailure),
+    /clearLocalDrafts/u,
+  );
+  assert.match(revokeSource.slice(unauthorized, unavailable), /clearLocalDrafts/u);
 });
 
 test("準備中AI Appはdisabled buttonとして描画する", () => {
