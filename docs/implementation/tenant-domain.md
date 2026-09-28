@@ -62,11 +62,18 @@ createTenancyRouter({
 
 ```json
 {
+  "userId": "user-a",
   "organizations": [
     { "id": "garden-a", "name": "ひかり園", "slug": "hikari", "role": "owner" }
   ]
 }
 ```
+
+`userId` はrouterがD1で再検査したSession主体から生成する。クライアントは現在の認証Sessionの`user.id`と一致しない応答を適用しない。Session主体が未確定の間は一覧要求を送らず、主体変更時は旧試行を無効化するため、別タブのCookie切替や遅い応答で別利用者の一覧を表示しない。
+
+一覧にはビジネス上の所属数制限とは別に、技術的な防御上限を設ける。D1は`ORGANIZATION_LIST_MAX_ITEMS + 1`（現在129件）まで取得し、129件目が存在した場合は部分成功にせず`503 TENANCY_UNAVAILABLE`とする。投影する識別子・園名・slug・Role・lifecycle statusはserver-sideで上限長と実長を検査し、上限超過や欠損はfail closedする。相関重複数は各`LIMIT 2`のbounded countで検査する。
+
+クライアントも`GARDEN_LIST_MAX_ITEMS`（現在128件）、識別子128文字、園名256文字、slug128文字、JSON body 128KiBの防御上限を持つ。bodyは`response.json()`へ直接渡さずbounded readerで読み、配列・フィールド・server-derived `userId`を検証する。
 
 routerが受け取るSessionは認可結果ではなくD1の検索ヒントである。router内で `session.id` と `session.user_id`、`expires_at`、絶対30日・未使用14日の期限、確認済み本人、`user_account_states`、現在の `member`、`membership_states`、`organization_states` を再取得する。欠損・未知値・所属の重複・別ユーザー／別園の組合せは `503 TENANCY_UNAVAILABLE` で停止し、データを返さない。期限切れ・主体不一致は `401 VERIFIED_SESSION_REQUIRED` とする。停止中の園・所属は一覧から除外し、所属がない本人だけが `200 { "organizations": [] }` になる。
 

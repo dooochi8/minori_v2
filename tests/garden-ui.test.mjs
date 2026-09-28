@@ -26,6 +26,8 @@ test("園UIはloading、empty、failed、readyを混同せず、選択を認可�
   assert.match(hooks, /controllerRef\.current\?\.abort\(\)/u);
   assert.match(hooks, /const previousId =/u);
   assert.match(hooks, /toGardenState\(result, previousId\)/u);
+  assert.match(hooks, /identityKey/u);
+  assert.match(hooks, /fetchGardens\(fetch, controller\.signal, options\.identityKey\)/u);
   assert.doesNotMatch(home, /localStorage/u);
   assert.doesNotMatch(component, /email/u);
 });

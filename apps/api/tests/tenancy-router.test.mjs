@@ -80,6 +80,16 @@ async function createFixture(t, { withMemberships = true } = {}) {
   return { database, bindings, router, session, miniflare };
 }
 
+async function addExtraMemberships(database, count) {
+  const sequence = "WITH RECURSIVE sequence(sequence_number) AS (SELECT 1 UNION ALL SELECT sequence_number + 1 FROM sequence WHERE sequence_number < ? )";
+  await database.batch([
+    database.prepare(`${sequence} INSERT INTO organization (id, name, slug, created_at) SELECT printf('garden-extra-%03d', sequence_number), printf('追加園%03d', sequence_number), printf('extra-%03d', sequence_number), ? FROM sequence`).bind(count, NOW),
+    database.prepare(`${sequence} INSERT INTO member (id, organization_id, user_id, role, created_at) SELECT printf('membership-extra-%03d', sequence_number), printf('garden-extra-%03d', sequence_number), 'user-a', 'member', ? FROM sequence`).bind(count, NOW),
+    database.prepare(`${sequence} INSERT INTO organization_states (organization_id, status, version, created_at_ms, updated_at_ms) SELECT printf('garden-extra-%03d', sequence_number), 'active', 1, ?, ? FROM sequence`).bind(count, NOW, NOW),
+    database.prepare(`${sequence} INSERT INTO membership_states (member_id, organization_id, user_id, status, version, created_at_ms, updated_at_ms) SELECT printf('membership-extra-%03d', sequence_number), printf('garden-extra-%03d', sequence_number), 'user-a', 'active', 1, ?, ? FROM sequence`).bind(count, NOW, NOW),
+  ]);
+}
+
 async function call(fixture, path = "/organizations", options = {}) {
   return fixture.router.request(
     request(path, options),
@@ -93,6 +103,7 @@ test("本人の有効所属だけを最小projectionで返し、停止園は除�
   const response = await call(fixture);
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), {
+    userId: "user-a",
     organizations: [
       { id: "garden-a", name: "ひかり園", slug: "hikari", role: "owner" },
       { id: "garden-b", name: "こもれび園", slug: "komorebi", role: "member" },
@@ -166,5 +177,42 @@ test("所属がない本人は空配列を受け取る", async (t) => {
   const fixture = await createFixture(t, { withMemberships: false });
   const response = await call(fixture);
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { organizations: [] });
+  assert.deepEqual(await response.json(), { userId: "user-a", organizations: [] });
+});
+
+test("一覧の技術上限は境界値を許可し、超過時は部分成功せず拒否する", async (t) => {
+  await t.test("上限件数", async (t) => {
+    const fixture = await createFixture(t);
+    await addExtraMemberships(fixture.database, 125);
+    const response = await call(fixture);
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.userId, "user-a");
+    assert.equal(body.organizations.length, 127);
+  });
+
+  await t.test("上限超過", async (t) => {
+    const fixture = await createFixture(t);
+    await addExtraMemberships(fixture.database, 126);
+    const response = await call(fixture);
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), {
+      code: "TENANCY_UNAVAILABLE",
+      message: "園情報を現在利用できません。",
+    });
+  });
+});
+
+test("投影フィールドの技術上限を超えるD1値は拒否する", async (t) => {
+  const fixture = await createFixture(t);
+  await fixture.database
+    .prepare("UPDATE organization SET name = ? WHERE id = 'garden-a'")
+    .bind("x".repeat(257))
+    .run();
+  const response = await call(fixture);
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), {
+    code: "TENANCY_UNAVAILABLE",
+    message: "園情報を現在利用できません。",
+  });
 });

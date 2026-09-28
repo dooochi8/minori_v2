@@ -85,7 +85,7 @@ export function createTenancyRouter(options: TenancyRouterOptions) {
         );
       }
       return context.json(
-        { organizations: listed.organizations },
+        { userId: listed.userId, organizations: listed.organizations },
         200,
         { "cache-control": "no-store", pragma: "no-cache" },
       );

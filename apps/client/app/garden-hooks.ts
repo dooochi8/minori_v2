@@ -10,6 +10,8 @@ import {
 
 export interface UseGardensOptions {
   readonly enabled?: boolean;
+  /** Server response identity must match the current authenticated Session. */
+  readonly identityKey?: string;
   readonly onUnauthorized?: () => void;
 }
 
@@ -36,7 +38,7 @@ export function useGardens(options: UseGardensOptions = {}) {
     controllerRef.current = controller;
     publish({ kind: "loading" });
 
-    void fetchGardens(fetch, controller.signal)
+    void fetchGardens(fetch, controller.signal, options.identityKey)
       .then((result) => {
         if (!guardRef.current.isCurrent(attempt) || controller.signal.aborted) return;
         if (result.kind === "unauthorized") {
@@ -54,7 +56,7 @@ export function useGardens(options: UseGardensOptions = {}) {
           publish(toGardenState({ kind: "failed", message: "園情報を取得できませんでした。時間をおいて再度お試しください。" }));
         }
       });
-  }, [options.enabled, options.onUnauthorized, publish]);
+  }, [options.enabled, options.identityKey, options.onUnauthorized, publish]);
 
   const choose = useCallback((gardenId: string) => {
     publish(selectGarden(stateRef.current, gardenId));
@@ -72,7 +74,7 @@ export function useGardens(options: UseGardensOptions = {}) {
       guardRef.current.invalidate();
       controllerRef.current?.abort();
     };
-  }, [options.enabled, publish, refresh]);
+  }, [options.enabled, options.identityKey, publish, refresh]);
 
   return { state, refresh, choose };
 }
