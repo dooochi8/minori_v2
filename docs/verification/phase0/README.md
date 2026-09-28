@@ -23,7 +23,7 @@
 
 PR29（HIRANO-413 / ECC・Astra設定）はopenの別件のため、本対応表の基点・証跡・判定には含めません。
 
-PR37のGitHub CI `36385374673` はroot230/API169/DB15の計414件、lint・boundary・typecheck・Web build・Worker dry-runを成功しました。実Cookie結合6件（新規4・既存2）はlocal D1/R2のHTTP境界として反映していますが、実Provider・課金・実メール・remote D1/R2・実機は未実施です。
+PR37のGitHub CI `36385374673` はroot230/API169/DB15の計414件、lint・boundary・typecheck・Web build・Worker dry-runを成功しました。実Cookie結合6件のうち、新規4件はlocal D1/R2、既存2件はlocal D1のHTTP境界として反映していますが、実Provider・課金・実メール・remote D1/R2・実機は未実施です。
 
 ## 状態の意味
 
