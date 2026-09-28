@@ -1,0 +1,106 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+
+import {
+  MANAGEMENT_LIST_MAX_ITEMS,
+  MANAGEMENT_RESPONSE_MAX_BYTES,
+  acceptInvitation,
+  createInvitation,
+  fetchManagement,
+  parseManagementInvitationsResponse,
+  parseManagementMembersResponse,
+  revokeInvitation,
+} from "../apps/client/app/invitations/model.ts";
+import { readInvitationTokenFromFragment } from "../apps/client/app/invitations/token.ts";
+
+const identity = { userId: "user-a", organizationId: "garden-a" };
+const member = {
+  membershipId: "membership-a",
+  userId: "user-a",
+  name: "主任🌱",
+  email: "owner@example.test",
+  role: "owner",
+  status: "active",
+};
+const invitation = {
+  id: "invitation-a",
+  email: "member@example.test",
+  role: "member",
+  status: "pending",
+  expiresAt: "2026-10-01T00:00:00.000Z",
+  deliveryStatus: "sent",
+};
+
+test("管理projectionはserver identity、bounded配列、Token秘密を再検証する", () => {
+  assert.deepEqual(parseManagementMembersResponse({ ...identity, members: [member] }, identity.userId, identity.organizationId), {
+    ...identity,
+    members: [member],
+  });
+  assert.deepEqual(parseManagementInvitationsResponse({ ...identity, invitations: [invitation] }, identity.userId, identity.organizationId), {
+    ...identity,
+    invitations: [invitation],
+  });
+  assert.equal(parseManagementMembersResponse({ ...identity, userId: "user-b", members: [member] }, identity.userId, identity.organizationId), null);
+  assert.equal(parseManagementMembersResponse({ ...identity, members: [{ ...member, token: "raw-secret" }] }, identity.userId, identity.organizationId), null);
+  assert.equal(parseManagementInvitationsResponse({ ...identity, invitations: [{ ...invitation, token_hash: "hash" }] }, identity.userId, identity.organizationId), null);
+  assert.equal(parseManagementMembersResponse({ ...identity, members: Array.from({ length: MANAGEMENT_LIST_MAX_ITEMS + 1 }, (_, index) => ({ ...member, membershipId: `membership-${index}`, userId: `user-${index}` })) }, identity.userId, identity.organizationId), null);
+});
+
+test("管理readは401/503と応答byte上限をreadyへ混ぜない", async () => {
+  const response = async (input) => new Response(JSON.stringify(input.includes("/members")
+    ? { ...identity, members: [member] }
+    : { ...identity, invitations: [invitation] }), { status: 200 });
+  assert.deepEqual(await fetchManagement(response, identity.userId, identity.organizationId), {
+    kind: "ready",
+    ...identity,
+    members: [member],
+    invitations: [invitation],
+  });
+  assert.deepEqual(await fetchManagement(async () => new Response("", { status: 401 }), identity.userId, identity.organizationId), { kind: "unauthorized" });
+  assert.deepEqual(await fetchManagement(async () => new Response("", { status: 503 }), identity.userId, identity.organizationId), { kind: "unavailable" });
+  assert.deepEqual(await fetchManagement(async () => new Response("x".repeat(MANAGEMENT_RESPONSE_MAX_BYTES + 1), { status: 200 }), identity.userId, identity.organizationId), {
+    kind: "failed",
+    message: "園の管理情報を取得できませんでした。時間をおいて再度お試しください。",
+  });
+});
+
+test("招待mutationは既存HTTP契約と配送未設定状態を保持する", async () => {
+  const calls = [];
+  const noContent = async (input, init) => {
+    calls.push({ input, init });
+    return new Response(null, { status: 204 });
+  };
+  assert.deepEqual(await revokeInvitation(noContent, "invitation-a", "operation-revoke"), { kind: "ok" });
+  assert.equal(calls[0].init.method, "DELETE");
+  assert.equal(calls[0].init.headers["Idempotency-Key"], "operation-revoke");
+
+  const deliveryUnavailable = async () => new Response(JSON.stringify({ code: "INVITATION_UNAVAILABLE" }), { status: 503 });
+  assert.deepEqual(await createInvitation(deliveryUnavailable, "garden-a", "member@example.test", "member", "operation-create"), { kind: "delivery_unavailable" });
+  assert.deepEqual(await acceptInvitation(deliveryUnavailable, "invitation-a", "raw-token", "operation-accept"), { kind: "unavailable" });
+});
+
+test("招待Tokenはfragmentだけを読み、query・制御文字・過大値を拒否する", () => {
+  assert.equal(readInvitationTokenFromFragment("#token=raw-token"), "raw-token");
+  assert.equal(readInvitationTokenFromFragment("#context=invite&token=raw-token"), "raw-token");
+  assert.equal(readInvitationTokenFromFragment("?token=raw-token"), null);
+  assert.equal(readInvitationTokenFromFragment("#token=raw%00token"), null);
+  assert.equal(readInvitationTokenFromFragment(`#token=${"x".repeat(513)}`), null);
+});
+
+test("管理UIは遅い旧mutationとToken漏えいを境界で隔離する", async () => {
+  const [hooks, invitationRoute, styles] = await Promise.all([
+    readFile(new URL("../apps/client/app/invitations/hooks.ts", import.meta.url), "utf8"),
+    readFile(new URL("../apps/client/app/routes/invitation.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../apps/client/app/invitations/styles.css", import.meta.url), "utf8"),
+  ]);
+  assert.match(hooks, /operationEpochRef/u);
+  assert.match(hooks, /pendingTokensRef/u);
+  assert.match(hooks, /epoch === operationEpochRef\.current/u);
+  assert.match(hooks, /guardRef\.current \+= 1/u);
+  assert.doesNotMatch(invitationRoute, /localStorage|sessionStorage|returnTo/u);
+  assert.match(invitationRoute, /history\.replaceState/u);
+  assert.match(styles, /:focus-visible/u);
+  assert.match(styles, /prefers-reduced-motion/u);
+  assert.match(styles, /max-width: 38rem/u);
+});

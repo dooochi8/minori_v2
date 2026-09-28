@@ -1,0 +1,333 @@
+.management-page {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.management-heading {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.management-heading h1 {
+  margin: 0;
+  color: var(--app-ink);
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", serif;
+  font-size: clamp(2rem, 4vw, 3.7rem);
+  letter-spacing: -0.04em;
+}
+
+.management-heading p:last-child {
+  max-width: 42rem;
+  margin: 0;
+  color: var(--app-muted);
+  line-height: 1.7;
+}
+
+.management-status,
+.management-card,
+.management-invite-form,
+.management-list {
+  border: 1px solid var(--app-line);
+  border-radius: 1.2rem;
+  background: var(--app-surface);
+  box-shadow: 0 0.7rem 2.5rem rgb(24 53 45 / 5%);
+}
+
+.management-status {
+  padding: 1.2rem;
+  color: var(--app-muted);
+  line-height: 1.7;
+}
+
+.management-status--error {
+  border-color: color-mix(in srgb, var(--app-warm) 60%, var(--app-line));
+}
+
+.management-status p {
+  margin: 0;
+}
+
+.management-status button,
+.management-card button,
+.management-invite-form button {
+  min-height: 2.7rem;
+  padding: 0.65rem 0.95rem;
+  border: 1px solid var(--app-accent-strong);
+  border-radius: 0.7rem;
+  color: var(--app-on-accent);
+  background: var(--app-accent-strong);
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.management-status button:active,
+.management-card button:active,
+.management-invite-form button:active {
+  transform: scale(0.97);
+}
+
+.management-status button:disabled,
+.management-card button:disabled,
+.management-invite-form button:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+
+.management-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(18rem, 0.75fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.management-card,
+.management-invite-form,
+.management-list {
+  min-width: 0;
+  padding: clamp(1rem, 2.5vw, 1.45rem);
+}
+
+.management-card__heading,
+.management-list__heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.management-card__heading h2,
+.management-list__heading h2 {
+  margin: 0;
+  color: var(--app-ink);
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", serif;
+  font-size: 1.3rem;
+}
+
+.management-card__heading p,
+.management-list__heading p {
+  margin: 0.25rem 0 0;
+  color: var(--app-muted);
+  font-size: 0.73rem;
+}
+
+.management-count {
+  flex: 0 0 auto;
+  color: var(--app-muted);
+  font-size: 0.72rem;
+}
+
+.management-invite-form {
+  display: grid;
+  gap: 0.8rem;
+}
+
+.management-invite-form h2 {
+  margin: 0;
+  color: var(--app-ink);
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", serif;
+  font-size: 1.3rem;
+}
+
+.management-field {
+  display: grid;
+  gap: 0.35rem;
+  color: var(--app-label);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.management-field input,
+.management-field select,
+.management-row select {
+  min-height: 2.75rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--app-line);
+  border-radius: 0.7rem;
+  color: var(--app-ink);
+  background: var(--app-bg);
+  font: inherit;
+  font-size: 0.82rem;
+}
+
+.management-field input:focus-visible,
+.management-field select:focus-visible,
+.management-row select:focus-visible,
+.management-card button:focus-visible,
+.management-invite-form button:focus-visible,
+.management-status button:focus-visible {
+  outline: 0.2rem solid var(--app-warm);
+  outline-offset: 0.16rem;
+}
+
+.management-form-note {
+  margin: 0;
+  color: var(--app-muted);
+  font-size: 0.7rem;
+  line-height: 1.55;
+}
+
+.management-form-message {
+  margin: 0;
+  color: var(--app-accent-strong);
+  font-size: 0.74rem;
+  line-height: 1.55;
+}
+
+.management-form-message--error {
+  color: var(--app-warm);
+}
+
+.management-list {
+  grid-column: 1 / -1;
+}
+
+.management-list__items {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.management-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(7rem, auto) auto;
+  gap: 0.8rem;
+  align-items: center;
+  padding: 0.85rem;
+  border: 1px solid var(--app-line);
+  border-radius: 0.9rem;
+  background: var(--app-bg);
+}
+
+.management-row__identity {
+  min-width: 0;
+}
+
+.management-row__identity strong,
+.management-row__identity span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.management-row__identity strong {
+  color: var(--app-ink);
+  font-size: 0.84rem;
+}
+
+.management-row__identity span {
+  margin-top: 0.2rem;
+  color: var(--app-muted);
+  font-size: 0.7rem;
+}
+
+.management-row__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.45rem;
+}
+
+.management-row__actions button {
+  min-height: 2.3rem;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--app-line);
+  border-radius: 0.6rem;
+  color: var(--app-ink);
+  background: var(--app-surface);
+  font-size: 0.7rem;
+}
+
+.management-row__actions button[data-danger="true"] {
+  color: #fff8f4;
+  border-color: #9b4435;
+  background: #9b4435;
+}
+
+.management-row__actions button:active {
+  transform: scale(0.97);
+}
+
+.management-invitation-row {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+
+.management-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.6rem;
+  padding: 0.25rem 0.55rem;
+  border-radius: 999px;
+  color: var(--app-muted);
+  background: var(--app-surface-soft);
+  font-size: 0.65rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.management-badge--failed {
+  color: #fff8f4;
+  background: #9b4435;
+}
+
+.management-list__empty {
+  margin: 0;
+  padding: 1rem;
+  border: 1px dashed var(--app-line);
+  border-radius: 0.8rem;
+  color: var(--app-muted);
+  font-size: 0.76rem;
+  line-height: 1.6;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .management-status button:hover:not(:disabled),
+  .management-card button:hover:not(:disabled),
+  .management-invite-form button:hover:not(:disabled) {
+    background: var(--app-accent);
+  }
+
+  .management-row__actions button:hover:not(:disabled) {
+    border-color: var(--app-accent);
+  }
+}
+
+@media (max-width: 52rem) {
+  .management-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .management-list {
+    grid-column: auto;
+  }
+}
+
+@media (max-width: 38rem) {
+  .management-row,
+  .management-invitation-row {
+    grid-template-columns: 1fr;
+    align-items: start;
+  }
+
+  .management-row__actions {
+    justify-content: flex-start;
+  }
+
+  .management-row select {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .management-status button:active,
+  .management-card button:active,
+  .management-invite-form button:active,
+  .management-row__actions button:active {
+    transform: none;
+  }
+}
