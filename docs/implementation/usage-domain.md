@@ -29,6 +29,8 @@
 
 第7波では同じ追加statement境界へ、AI受付のprivate `ai_run_inputs` と認可snapshot guardを渡す。入力本文はcanonical JSON、園・本人スコープ、server選択の保持期限つきでRunと同じbatchに保存され、Usage event・監査・ログへ複製しない。認可guardはSessionの期限／state version、園state version、現在membership／membership state versionをSQLで再検査するため、preflight後に所属やSessionが変わった受付はUsage予約を含めて全rollbackする。未設定のProvider／model／quotaはtransport側で503へ閉じ、Usage層は実Providerや課金を選択しない。
 
+private inputの読取はRun ID単独では許可せず、server解決済みの園・本人scopeとcanonicalな現在時刻を条件に含める。`retention_expires_at <= now`、Runとinputのscope不一致、または入力行欠損は本文を返さず、冪等受付の再送でも202へ昇格させない。
+
 - `quota_reservations`: 予約時点のJST期間と状態snapshot、楽観排他用version
 - `quota_balances`: 園・利用者・AI App・JST期間・単位ごとの上限、予約中、消費済みProjection
 - `usage_event_receipts`: 業務event keyとpayload fingerprint。再通知のno-opと異payload拒否の正本。DB triggerで更新・削除を拒否する

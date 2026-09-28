@@ -66,5 +66,6 @@ export type {
   DurableRunAcceptance,
   DurableRunAcceptanceInput,
   DurableRunInput,
+  DurableRunInputReadScope,
   ExpiredDispatchInput,
 } from "./persistence.js";

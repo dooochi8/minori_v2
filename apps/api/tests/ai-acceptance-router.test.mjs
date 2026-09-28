@@ -241,6 +241,30 @@ test("同一key同一payloadは同じRunを返し、異payloadは409で追加保
   assert.deepEqual(counts, { runs: 1, inputs: 1 });
 });
 
+test("HTTP冪等再送はprivate inputの欠損・不一致を202として隠さない", async (t) => {
+  const missing = await createFixture(t);
+  const missingKey = "request-key-input-missing";
+  const missingFirst = await call(missing, validBody, { key: missingKey });
+  const missingReceipt = await missingFirst.json();
+  await missing.database
+    .prepare("DELETE FROM ai_run_inputs WHERE run_id = ?1")
+    .bind(missingReceipt.run_id)
+    .run();
+  const missingRetry = await call(missing, validBody, { key: missingKey });
+  assert.equal(missingRetry.status, 503);
+
+  const mismatched = await createFixture(t);
+  const mismatchedKey = "request-key-input-mismatch";
+  const mismatchedFirst = await call(mismatched, validBody, { key: mismatchedKey });
+  const mismatchedReceipt = await mismatchedFirst.json();
+  await mismatched.database
+    .prepare("UPDATE ai_run_inputs SET input_json = ?1 WHERE run_id = ?2")
+    .bind('{"feature_id":"mail","file_ids":[],"input":{"subject":"tampered"}}', mismatchedReceipt.run_id)
+    .run();
+  const mismatchedRetry = await call(mismatched, validBody, { key: mismatchedKey });
+  assert.equal(mismatchedRetry.status, 503);
+});
+
 test("受付境界はOrigin、Session、添付認可、入力なりすまし、4KiBをfail-closedする", async (t) => {
   const fixture = await createFixture(t);
   assert.equal(

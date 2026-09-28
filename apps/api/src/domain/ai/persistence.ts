@@ -115,6 +115,15 @@ export interface DurableRunInput {
   readonly createdAt: string;
 }
 
+export interface DurableRunInputReadScope {
+  /** Server-resolved current organization scope; never take this from the Run body. */
+  readonly organizationId: string;
+  /** Server-resolved current user scope; never take this from the Run body. */
+  readonly userId: string;
+  /** Current server time. Expiry is exclusive: retention_expires_at <= now is unreadable. */
+  readonly now: string;
+}
+
 export interface DispatchClaimInput {
   readonly dispatchKey: string;
   readonly now: string;
@@ -365,13 +374,19 @@ export class DurableAiRepository {
     return row === null ? null : decodeDispatch(row);
   }
 
-  async getRunInput(runId: string): Promise<DurableRunInput | null> {
+  async getRunInput(
+    runId: string,
+    scope: DurableRunInputReadScope,
+  ): Promise<DurableRunInput | null> {
     assertIdentifier(runId, "runId");
+    assertIdentifier(scope.organizationId, "runInput.organizationId");
+    assertIdentifier(scope.userId, "runInput.userId");
+    assertUtcTimestamp(scope.now, "runInput.now");
     const row = await this.#database
       .prepare(
-        "SELECT run_id, organization_id, user_id, input_json, retention_expires_at, created_at FROM ai_run_inputs WHERE run_id = ?1",
+        "SELECT input.run_id, input.organization_id, input.user_id, input.input_json, input.retention_expires_at, input.created_at FROM ai_run_inputs AS input INNER JOIN ai_runs AS run ON run.id = input.run_id WHERE input.run_id = ?1 AND input.organization_id = ?2 AND input.user_id = ?3 AND run.organization_id = ?2 AND run.user_id = ?3 AND input.retention_expires_at > ?4",
       )
-      .bind(runId)
+      .bind(runId, scope.organizationId, scope.userId, scope.now)
       .first<StoredRunInputRow>();
     if (row === null) return null;
     return decodeRunInput(row);
@@ -649,6 +664,19 @@ export class DurableAiRepository {
         "IDEMPOTENCY_PAYLOAD_CONFLICT",
         "idempotency key was reused with a different payload",
       );
+    }
+    if (input.inputJson !== undefined && input.inputRetentionExpiresAt !== undefined) {
+      const storedInput = await this.getRunInput(existing.run_id, {
+        organizationId: input.organizationId,
+        userId: input.userId,
+        now: input.acceptedAt,
+      });
+      if (storedInput === null || storedInput.inputJson !== input.inputJson) {
+        throw new DurableAiRepositoryError(
+          "CORRUPT_STATE",
+          "durable input is missing or does not match the idempotent request",
+        );
+      }
     }
     return { ...(await this.#loadAcceptance(existing.run_id)), duplicate: true };
   }

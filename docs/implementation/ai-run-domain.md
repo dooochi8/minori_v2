@@ -24,7 +24,7 @@ Outbox claimは条件付きguardとlease tokenで一度に一所有者だけへ�
 
 受付前にSessionの期限・絶対期限・idle期限・確認済み状態・利用者state version、園state version、現在membershipとmembership state versionを読み、`acceptRun` のUsage予約・Run・Attempt・accepted event・Idempotency・outboxと同じD1 batch内で再検査する。snapshotがbatch中に古くなった場合はguardのCHECK違反で全体をrollbackし、202を返さない。重複keyの同一payloadだけは既存receiptを返すが、再送時も認可guardを再検査する。
 
-HTTP入力本文は `ai_run_inputs` へcanonical JSONとしてRunと同時に保存する。表はRun FK、園ID、本人ID、本文、`retention_expires_at`、作成時刻だけを持ち、event payload・audit・log・RunReceiptへ本文を複製しない。保持期限はserverが選択し、既定365日、園設定候補は30/90/180/365/730日である（園設定UIとpurge jobは未実装）。入力schemaとfile認可は未完成のため、file_idsが非空またはfeature validatorが未設定ならfail-closedとする。`getRunInput` はprivate tableの耐久読取境界であり、既存のRun状態／SSE本文投影とは別責務である。
+HTTP入力本文は `ai_run_inputs` へcanonical JSONとしてRunと同時に保存する。表はRun FK、園ID、本人ID、本文、`retention_expires_at`、作成時刻だけを持ち、event payload・audit・log・RunReceiptへ本文を複製しない。保持期限はserverが選択し、既定365日、園設定候補は30/90/180/365/730日である（園設定UIとpurge jobは未実装）。入力schemaとfile認可は未完成のため、file_idsが非空またはfeature validatorが未設定ならfail-closedとする。`getRunInput` はprivate tableの耐久読取境界で、Run IDだけでは本文を返さず、serverが解決した園・本人scopeと現在時刻を必須にして期限切れ（境界を含む）を返さない。既存のRun状態／SSE本文投影とは別責務である。冪等再送時に本文行が欠損またはfingerprint対象本文と不一致なら202を返さず、永続状態不整合として503へ閉じる。
 
 domainの公開入口は `apps/api/src/domain/ai/index.ts`。transportは後続のAPI統合から明示的にmountするfactoryであり、既存API routeや `apps/api/src/index.ts` からはまだ公開していない。production用のfake repositoryも含めない。
 

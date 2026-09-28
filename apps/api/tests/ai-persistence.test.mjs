@@ -130,7 +130,11 @@ test("accepted input is durable and remains private to the Run receipt", async (
   });
 
   const accepted = await repository.acceptRun(input);
-  const stored = await repository.getRunInput(accepted.run.id);
+  const stored = await repository.getRunInput(accepted.run.id, {
+    organizationId: input.organizationId,
+    userId: input.userId,
+    now: input.acceptedAt,
+  });
   assert.deepEqual(stored, {
     runId: accepted.run.id,
     organizationId: input.organizationId,
@@ -152,7 +156,16 @@ test("accepted input is durable and remains private to the Run receipt", async (
   const recreated = createDurableAiRepository(database);
   const duplicate = await recreated.acceptRun(input);
   assert.equal(duplicate.duplicate, true);
-  assert.equal((await recreated.getRunInput(accepted.run.id)).inputJson, input.inputJson);
+  assert.equal(
+    (
+      await recreated.getRunInput(accepted.run.id, {
+        organizationId: input.organizationId,
+        userId: input.userId,
+        now: input.acceptedAt,
+      })
+    ).inputJson,
+    input.inputJson,
+  );
   assert.equal(
     (
       await database
