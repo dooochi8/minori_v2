@@ -1,6 +1,6 @@
 # Phase 0 証跡対応表
 
-基準日は2026-09-28 JST、対象commitは `a38b44395027002bc3b814831ad808d9bada2511`（main、HIRANO-387 PR32取り込み済み）です。Go/No-Goは**未判定**です。本資料は判定材料の索引であり、要件基準点 `docs/requirements/v0.6/` を変更しません。
+基準日は2026-09-28 JST、対象commitは `6ec7470dad9b39405e3108ffd674c75ad3d90d36`（main、HIRANO-375/HIRANO-376のPR35取り込み済み）です。Go/No-Goは**未判定**です。本資料は判定材料の索引であり、要件基準点 `docs/requirements/v0.6/` を変更しません。
 
 正本データは [`evidence-matrix.json`](evidence-matrix.json) です。`node scripts/verify-phase0-evidence.mjs` は、08の全対象Test ID、11のPhase 0対象要件、重複、参照切れ、基点外commit、状態・残Gateの欠落を検査します。commitの存在と基点祖先関係には完全なGit履歴が必要で、浅いcloneや基点未取得は成功扱いせず検査を停止します。`baselineMaxPrNumber` はPR参照の補助境界であり、commitが基点に含まれる根拠の代替にはしません。
 
@@ -16,6 +16,7 @@
 | [#30](https://github.com/dooochi8/minori_v2/pull/30) | HIRANO-383 | `946d64feed2d02339319c2483766b147f707f128` | T-RELEASE-01の公開前検査証跡 |
 | [#31](https://github.com/dooochi8/minori_v2/pull/31) | HIRANO-388 | `92d34d64a40d73665adf64284b24f6e993b72106` | T-AUTH-03のSession activity証跡 |
 | [#32](https://github.com/dooochi8/minori_v2/pull/32) | HIRANO-387 | `a38b44395027002bc3b814831ad808d9bada2511` | T-AUTH-01の送信回数制限証跡 |
+| [#35](https://github.com/dooochi8/minori_v2/pull/35) | HIRANO-375 / HIRANO-376 | `6ec7470dad9b39405e3108ffd674c75ad3d90d36` | T-DIFY-01/T-AI-01/T-RETRY-01/T-COST-01/T-COST-02/T-IDEM-01/T-STREAM-01/T-DISPATCH-01/T-DB-01のlocal D1永続受付・Usage予約・dispatch lease・migration証跡 |
 
 PR29（HIRANO-413 / ECC・Astra設定）はopenの別件のため、本対応表の基点・証跡・判定には含めません。
 
@@ -44,15 +45,15 @@ PR29（HIRANO-413 / ECC・Astra設定）はopenの別件のため、本対応表
 | REQ-ORG-04 | T-INVITE-01 | 未実施 | なし | HIRANO-374で期限、再送、同時accept、別メール、既参加 |
 | REQ-ORG-05 | T-MEMBER-01 | partial | local D1 | 再入園、処理中失効、派生成果物 |
 | REQ-FILE-01 | T-FILE-01 | partial | local Miniflare D1/R2・合成PNG | 実R2 95%、署名PUT、公開API、MIME、容量、他園、孤児 |
-| REQ-AI-01 | T-DIFY-01 | partial | Node・合成Provider | 公開v2経路のDify通信0 |
-| REQ-AI-02 | T-AI-01 | partial | Node・mock Adapter | 実Adapter、Schema、秘密値ログ |
-| REQ-AI-04 | T-RETRY-01 | partial | Node・mock Provider | 実Provider失敗分類・実費 |
-| REQ-COST-01 | T-COST-01 | partial | Node・local D1・合成Usage | Run接続、Provider請求・実費照合 |
-| REQ-COST-03 | T-COST-02 | partial | Node・local D1 | remote並行、月跨ぎ、再通知 |
-| REQ-API-01 | T-IDEM-01 | partial | Node・合成Run | 公開POST・永続Run/Usage原子接続 |
-| REQ-API-02 | T-STREAM-01 | partial | Node・fixture SSE | 実永続/iOS切断で95% |
-| REQ-API-03 | T-DISPATCH-01 | partial | Node・合成Run | 202、Outbox、Queue、クラッシュ復旧 |
-| REQ-DATA-01 | T-DB-01 | partial | local D1 | remote D1・backup/restore |
+| REQ-AI-01 | T-DIFY-01 | partial | Node・合成Provider、local Miniflare D1・合成Run | 公開v2経路のDify通信0、実Provider、実Session/所属 |
+| REQ-AI-02 | T-AI-01 | partial | Node・mock Adapter、local Miniflare D1・合成Run | 実Adapter、Schema、秘密値ログ、実Provider |
+| REQ-AI-04 | T-RETRY-01 | partial | Node・mock Provider、local Miniflare D1・合成dispatch | 実Provider失敗分類・実費・受付不明の実環境 |
+| REQ-COST-01 | T-COST-01 | partial | Node・local D1・合成Usage、AI受付同一batch | 実Provider Usage/請求・Run公開接続・実費照合 |
+| REQ-COST-03 | T-COST-02 | partial | Node・local D1・合成並行入力、AI dispatch lease | remote並行、月跨ぎ、再通知、クラッシュ復旧 |
+| REQ-API-01 | T-IDEM-01 | partial | Node・合成Run、local Miniflare D1・合成Usage | 公開POST・current Session/membership認可・実通信再送 |
+| REQ-API-02 | T-STREAM-01 | partial | Node・fixture SSE、local Miniflare D1・合成Run | SSE公開mount、実永続経路、iOS切断で95% |
+| REQ-API-03 | T-DISPATCH-01 | partial | Node・合成Run、local Miniflare D1・合成Usage | 公開202、Queue、crash recovery、Provider exactly-once |
+| REQ-DATA-01 | T-DB-01 | partial | local D1・空/更新migration fixture、0009/0010 | remote D1・backup/restore・実運用途中失敗 |
 | REQ-PRIV-01 | T-CONSENT-01 | 未実施 | なし | 同意、撤回、期限、越境拒否 |
 | REQ-SAFE-01 | T-SAFE-02 | partial | Node・local workerd・local D1/R2 | 危険入力、HTML、SSRF、PII、添付統合、実R2 |
 | REQ-OPS-02 | T-LOG-01 | partial | local workerd・否定試験 | 本番相当ログ横断監査 |
