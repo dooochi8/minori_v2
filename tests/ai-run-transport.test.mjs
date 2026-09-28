@@ -516,6 +516,29 @@ test("repository読取はcursorと最大1001件のbounded契約を渡す", async
   assert.deepEqual(reads.at(-1), { afterSequence: 0, eventLimit: 0 });
 });
 
+test("保持期限切れの明示証跡だけnullable結果を返し、実欠損や偽flagを成功扱いにしない", async () => {
+  const record = succeededFixture();
+  const expired = { ...record, result: null, resultExpired: true };
+  const app = transport.createAiRunRouter({ repository: repository(expired), authorizeRunAccess: async () => true });
+  const response = await app.request("http://minori.test/run-1");
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { runId: "run-1", status: "succeeded", settlementStatus: "settled", result: null });
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  for (const corrupt of [
+    { ...record, result: null },
+    { ...record, result: null, resultExpired: "true" },
+    { ...record, result: null, resultExpired: false },
+    { ...record, resultExpired: true },
+    { ...expired, run: { ...record.run, settlementStatus: "reconciliation_pending" } },
+    { ...expired, run: { ...record.run, resultReference: null } },
+  ]) {
+    const invalid = transport.createAiRunRouter({ repository: repository(corrupt), authorizeRunAccess: async () => true });
+    assert.equal((await invalid.request("http://minori.test/run-1?resultExpired=true")).status, 500);
+  }
+  const denied = transport.createAiRunRouter({ repository: repository(expired), authorizeRunAccess: async () => false });
+  assert.equal((await denied.request("http://minori.test/run-1")).status, 403);
+});
+
 test("sequence欠落は静かに送らずrepository不整合として拒否する", async () => {
   const record = succeededFixture();
   const app = transport.createAiRunRouter({

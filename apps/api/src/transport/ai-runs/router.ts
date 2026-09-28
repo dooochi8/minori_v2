@@ -34,6 +34,8 @@ export interface StoredAiRun {
     readonly reference: string;
     readonly content: string;
   } | null;
+  /** Only the repository may attest that an existing scoped result expired. */
+  readonly resultExpired?: true;
 }
 
 export interface AiRunReadOptions {
@@ -76,6 +78,11 @@ function isStoredAiRun(value: unknown, runId: string): value is StoredAiRun {
       !Array.isArray(result) &&
       typeof result.reference === "string" &&
       typeof result.content === "string");
+  const hasValidExpiry = record.resultExpired === undefined || (
+    record.resultExpired === true && result === null &&
+    run.status === "succeeded" && run.settlementStatus === "settled" &&
+    typeof run.resultReference === "string"
+  );
   return (
     run.id === runId &&
     typeof run.organizationId === "string" &&
@@ -88,6 +95,7 @@ function isStoredAiRun(value: unknown, runId: string): value is StoredAiRun {
         run.resultReference.length <= MAX_RESULT_REFERENCE_LENGTH)) &&
     Array.isArray(record.events) &&
     hasValidResultShape &&
+    hasValidExpiry &&
     Number.isSafeInteger(record.latestSequence) &&
     typeof record.latestSequence === "number" &&
     record.latestSequence >= 0
@@ -190,6 +198,10 @@ function projectResult(record: StoredAiRun):
   | { readonly kind: "too_large" }
   | { readonly kind: "invalid" } {
   if (record.run.status !== "succeeded") {
+    return { kind: "absent" };
+  }
+  if (record.resultExpired === true && record.result === null &&
+      record.run.settlementStatus === "settled" && record.run.resultReference !== null) {
     return { kind: "absent" };
   }
   if (
