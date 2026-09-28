@@ -1,6 +1,6 @@
 # Phase 0 証跡対応表
 
-基準日は2026-09-28 JST、対象commitは `6ec7470dad9b39405e3108ffd674c75ad3d90d36`（main、HIRANO-375/HIRANO-376のPR35取り込み済み）です。Go/No-Goは**未判定**です。本資料は判定材料の索引であり、要件基準点 `docs/requirements/v0.6/` を変更しません。
+基準日は2026-09-28 JST、対象commitは `f63441e947835f8740bfb7ff16a991a8e0b60480`（main、HIRANO-374/HIRANO-375/HIRANO-376/HIRANO-377/HIRANO-378のPR33/35/36取り込み済み）です。Go/No-Goは**未判定**です。本資料は判定材料の索引であり、要件基準点 `docs/requirements/v0.6/` を変更しません。
 
 正本データは [`evidence-matrix.json`](evidence-matrix.json) です。`node scripts/verify-phase0-evidence.mjs` は、08の全対象Test ID、11のPhase 0対象要件、重複、参照切れ、基点外commit、状態・残Gateの欠落を検査します。commitの存在と基点祖先関係には完全なGit履歴が必要で、浅いcloneや基点未取得は成功扱いせず検査を停止します。`baselineMaxPrNumber` はPR参照の補助境界であり、commitが基点に含まれる根拠の代替にはしません。
 
@@ -16,7 +16,9 @@
 | [#30](https://github.com/dooochi8/minori_v2/pull/30) | HIRANO-383 | `946d64feed2d02339319c2483766b147f707f128` | T-RELEASE-01の公開前検査証跡 |
 | [#31](https://github.com/dooochi8/minori_v2/pull/31) | HIRANO-388 | `92d34d64a40d73665adf64284b24f6e993b72106` | T-AUTH-03のSession activity証跡 |
 | [#32](https://github.com/dooochi8/minori_v2/pull/32) | HIRANO-387 | `a38b44395027002bc3b814831ad808d9bada2511` | T-AUTH-01の送信回数制限証跡 |
+| [#33](https://github.com/dooochi8/minori_v2/pull/33) | HIRANO-374 / HIRANO-378 | `f63441e947835f8740bfb7ff16a991a8e0b60480` | T-PLAT-01/T-OFF-01/T-AUTH-03/T-TENANT-01のlocal Session・園一覧・下書き清掃・ブラウザ証跡 |
 | [#35](https://github.com/dooochi8/minori_v2/pull/35) | HIRANO-375 / HIRANO-376 | `6ec7470dad9b39405e3108ffd674c75ad3d90d36` | T-DIFY-01/T-AI-01/T-RETRY-01/T-COST-01/T-COST-02/T-IDEM-01/T-STREAM-01/T-DISPATCH-01/T-DB-01のlocal D1永続受付・Usage予約・dispatch lease・migration証跡 |
+| [#36](https://github.com/dooochi8/minori_v2/pull/36) | HIRANO-377 | `cce87aab4985b94adb3f67bbfd79b8f2b98b98a9` | T-OFF-01のIndexedDB lifecycle・世代guard・遅延401/cleanup失敗自動検証 |
 
 PR29（HIRANO-413 / ECC・Astra設定）はopenの別件のため、本対応表の基点・証跡・判定には含めません。
 
@@ -33,14 +35,14 @@ PR29（HIRANO-413 / ECC・Astra設定）はopenの別件のため、本対応表
 
 | 要件 | Test | 状態 | 既存証跡の環境 | 未検証事項 |
 |---|---|---|---|---|
-| REQ-PLAT-01 | T-PLAT-01 | partial | ローカルbuild・Simulator・ローカルブラウザ | 実機・同一契約・TestFlight |
-| REQ-PLAT-02 | T-OFF-01 | partial | Node・fake-indexeddb・ローカルブラウザ | 実Session、添付、iOS消去・再送 |
+| REQ-PLAT-01 | T-PLAT-01 | partial | ローカルbuild・Simulator・local workerd/D1/R2・Codexブラウザ・合成Session | 実iPhone/iPad・同一契約・TestFlight |
+| REQ-PLAT-02 | T-OFF-01 | partial | Node・fake-indexeddb・local workerd/D1・Codexブラウザ・合成Session | local Sessionのlogout/期限切れ401/revokeAll401/A→B清掃は確認済み。実機、添付、自動保存・再送、数値受入 |
 | REQ-AUTH-01 | T-AUTH-01 | partial | local workerd/D1・fake配送・送信回数制限 | 実メールを含む20/20 |
 | REQ-AUTH-02 | T-AUTH-02 | partial | 静的検査・Vitest・Simulator | 実機20/20、JS保存0件 |
 | REQ-AUTH-03 | T-LINK-01 | 未実施 | なし | HIRANO-374で招待復帰20回、認可迂回0件。実メールprovider設定はHIRANO-387 |
-| REQ-AUTH-04 | T-AUTH-03 | partial | local workerd/D1・fake clock・明示操作activity・実ブラウザ受入 | 重要操作、実メール・実機・remote環境 |
+| REQ-AUTH-04 | T-AUTH-03 | partial | local workerd/D1・fake clock・明示操作activity・実ブラウザSession lifecycle | 重要操作全体、実メール・実機・remote環境 |
 | REQ-ORG-01 | T-ORG-01 | 未実施 | なし | 招待制の園作成・未承認AI拒否 |
-| REQ-ORG-02 | T-TENANT-01 | partial | Node・local D1 | 公開経路、remote、同時切替 |
+| REQ-ORG-02 | T-TENANT-01 | partial | Node・local D1・local workerd/D1・実Session Cookie・Codexブラウザ | remote D1・実園・実機、複数tab全競合、Role変更/退園等の公開更新経路 |
 | REQ-ORG-03 | T-ROLE-01 | partial | Node・local D1 | 本文resource・公開経路 |
 | REQ-ORG-04 | T-INVITE-01 | 未実施 | なし | HIRANO-374で期限、再送、同時accept、別メール、既参加 |
 | REQ-ORG-05 | T-MEMBER-01 | partial | local D1 | 再入園、処理中失効、派生成果物 |
@@ -50,9 +52,9 @@ PR29（HIRANO-413 / ECC・Astra設定）はopenの別件のため、本対応表
 | REQ-AI-04 | T-RETRY-01 | partial | Node・mock Provider、local Miniflare D1・合成dispatch | 実Provider失敗分類・実費・受付不明の実環境 |
 | REQ-COST-01 | T-COST-01 | partial | Node・local D1・合成Usage、AI受付同一batch | 実Provider Usage/請求・Run公開接続・実費照合 |
 | REQ-COST-03 | T-COST-02 | partial | Node・local D1・合成並行入力、AI dispatch lease | remote並行、月跨ぎ、再通知、クラッシュ復旧 |
-| REQ-API-01 | T-IDEM-01 | partial | Node・合成Run、local Miniflare D1・合成Usage | 公開POST・current Session/membership認可・実通信再送 |
+| REQ-API-01 | T-IDEM-01 | partial | Node・合成Run、local Miniflare D1・合成Usage | 公開POST・current Session/membership認可・実通信再送へのmount、remote/障害時の二重タップ |
 | REQ-API-02 | T-STREAM-01 | partial | Node・fixture SSE、local Miniflare D1・合成Run | SSE公開mount、実永続経路、iOS切断で95% |
-| REQ-API-03 | T-DISPATCH-01 | partial | Node・合成Run、local Miniflare D1・合成Usage | 公開202、Queue、crash recovery、Provider exactly-once |
+| REQ-API-03 | T-DISPATCH-01 | partial | Node・合成Run、local Miniflare D1・合成Usage | 公開202・Queueへのmount、remote D1・crash recovery・Provider境界の再配信 |
 | REQ-DATA-01 | T-DB-01 | partial | local D1・空/更新migration fixture、0009/0010 | remote D1・backup/restore・実運用途中失敗 |
 | REQ-PRIV-01 | T-CONSENT-01 | 未実施 | なし | 同意、撤回、期限、越境拒否 |
 | REQ-SAFE-01 | T-SAFE-02 | partial | Node・local workerd・local D1/R2 | 危険入力、HTML、SSRF、PII、添付統合、実R2 |
