@@ -7,8 +7,10 @@ import {
   THEME_STORAGE_KEY,
   createSessionActivityTracker,
   createSessionAttemptGuard,
+  getSharedSessionActivityTracker,
   normalizeTheme,
   readThemePreference,
+  resetSharedSessionActivityTracker,
   restoreSession,
   shouldApplySessionActivityResult,
   writeThemePreference,
@@ -133,6 +135,7 @@ test("古いactivity応答は現在のSession trackerが変わったら失効さ
   assert.equal(shouldApplySessionActivityResult("signed_out", true, true), true);
   assert.equal(shouldApplySessionActivityResult("signed_out", true, false), false);
   assert.equal(shouldApplySessionActivityResult("signed_out", false, true), false);
+  assert.equal(shouldApplySessionActivityResult("signed_out", true, true, false), false);
   assert.equal(shouldApplySessionActivityResult("failed", true, true), false);
 });
 
@@ -146,6 +149,117 @@ test("応答がハングしてもactivityのin-flightを解放し、次の操作
   };
 
   assert.equal(await tracker.record(request), "failed");
+  assert.equal(await tracker.record(request), "recorded");
+  assert.equal(callCount, 2);
+});
+
+test("レスポンス本文のstallもactivity timeoutで中断し、次の操作を再試行できる", async () => {
+  let callCount = 0;
+  let cancelled = false;
+  const stalledBody = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array([1]));
+    },
+    pull() {
+      return new Promise(() => {});
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+  const request = async () => {
+    callCount += 1;
+    if (callCount === 1) return new Response(stalledBody, { status: 200 });
+    return new Response("{}", { status: 200 });
+  };
+  const tracker = createSessionActivityTracker({ timeoutMs: 20 });
+
+  assert.equal(await tracker.record(request), "failed");
+  assert.equal(cancelled, true);
+  assert.equal(await tracker.record(request), "recorded");
+  assert.equal(callCount, 2);
+});
+
+test("同一emailのrestore世代を跨ぐ旧401は新しいrecord購読者へ共有しない", async () => {
+  resetSharedSessionActivityTracker();
+  let releaseOld;
+  const oldPending = new Promise((resolve) => {
+    releaseOld = resolve;
+  });
+  let callCount = 0;
+  const request = async () => {
+    callCount += 1;
+    if (callCount === 1) {
+      await oldPending;
+      return new Response("{}", { status: 401 });
+    }
+    return new Response("{}", { status: 200 });
+  };
+  const oldTracker = getSharedSessionActivityTracker("same@example.test");
+  const oldGeneration = oldTracker.getGeneration();
+  const oldResult = oldTracker.record(request, oldGeneration);
+  await Promise.resolve();
+
+  const currentTracker = getSharedSessionActivityTracker("same@example.test");
+  const currentGeneration = currentTracker.getGeneration();
+  const currentResult = currentTracker.record(request, currentGeneration);
+  assert.equal(currentTracker, oldTracker);
+  assert.equal(callCount, 1);
+
+  releaseOld();
+  assert.equal(await oldResult, "signed_out");
+  assert.equal(await currentResult, "failed");
+  assert.equal(
+    shouldApplySessionActivityResult(
+      "signed_out",
+      true,
+      true,
+      currentTracker.isGenerationCurrent(oldGeneration),
+    ),
+    false,
+  );
+  resetSharedSessionActivityTracker();
+});
+
+test("restore世代を進めても既存activityの間隔抑制を維持する", async () => {
+  let now = 1_000;
+  let callCount = 0;
+  const tracker = createSessionActivityTracker({
+    intervalMs: 5_000,
+    now: () => now,
+  });
+  const request = async () => {
+    callCount += 1;
+    return new Response("{}", { status: 200 });
+  };
+
+  assert.equal(await tracker.record(request), "recorded");
+  tracker.beginSessionRestore();
+  now += 1_000;
+  assert.equal(await tracker.record(request), "throttled");
+  assert.equal(callCount, 1);
+});
+
+test("reset後に旧activityの成功応答で間隔抑制を復活させない", async () => {
+  let releaseOld;
+  const oldPending = new Promise((resolve) => {
+    releaseOld = resolve;
+  });
+  let callCount = 0;
+  const request = async () => {
+    callCount += 1;
+    if (callCount === 1) {
+      await oldPending;
+    }
+    return new Response("{}", { status: 200 });
+  };
+  const tracker = createSessionActivityTracker({ intervalMs: 5_000 });
+  const oldResult = tracker.record(request);
+  await Promise.resolve();
+  tracker.reset();
+  releaseOld();
+
+  assert.equal(await oldResult, "recorded");
   assert.equal(await tracker.record(request), "recorded");
   assert.equal(callCount, 2);
 });

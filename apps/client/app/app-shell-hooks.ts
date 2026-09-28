@@ -70,11 +70,13 @@ export function useSession() {
     if (!tracker) return "failed";
 
     const attempt = activityGuardRef.current.begin();
-    const result = await tracker.record(fetch);
+    const trackerGeneration = tracker.getGeneration();
+    const result = await tracker.record(fetch, trackerGeneration);
     if (shouldApplySessionActivityResult(
       result,
       activityGuardRef.current.isCurrent(attempt),
       activityTrackerRef.current === tracker,
+      tracker.isGenerationCurrent(trackerGeneration),
     )) {
       markSignedOut("Sessionの有効期限が切れました。ログインし直してください。");
     }

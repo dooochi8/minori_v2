@@ -35,3 +35,20 @@ HIRANO-388 / REQ-AUTH-01・REQ-AUTH-04 / T-AUTH-01・T-AUTH-03
 - API、DB Schema、Migrationの変更
 - 実メール、実機、remote Cloudflare、本番デプロイ
 - AI Appの未接続操作
+
+## ローカル実測記録
+
+### 2026-09-28 JST / 原head `8ceb5af`
+
+- `http://localhost:5174` のWeb、test-only Worker `18787`、local D1で確認。
+- 合成ユーザーでログインし、home表示後にsettingsへ遷移すると、`updated_at` は
+  `1790557718724` から `1790557767569` へ更新された。
+- themeの連続変更は間隔内で抑制され、reloadでは`updated_at`が変化しなかった。
+- fixtureのSession時刻を14日超へ変更した後のtheme操作で、期限切れ表示へ遷移した。
+- 再ログイン後のsettingsからのlogoutとreloadで、未ログイン保護画面を確認した。
+
+### 修正headでの追加確認
+
+- 同一emailのrestore世代を跨ぐ旧401を新しい購読者へ適用しない回帰テストを追加。
+- レスポンス本文stallの5秒timeout・body cancel・次回再試行の回帰テストを追加。
+- 修正headでのブラウザ再実測は未実施。実メール、実機、remote環境は未実施。

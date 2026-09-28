@@ -21,16 +21,28 @@ export type SessionActivityResult =
   | "failed";
 
 export type SessionActivityTracker = {
-  record(request?: SessionRequest): Promise<SessionActivityResult>;
+  record(
+    request?: SessionRequest,
+    subscriberGeneration?: number,
+  ): Promise<SessionActivityResult>;
   reset(): void;
+  beginSessionRestore(): void;
+  getGeneration(): number;
+  isGenerationCurrent(generation: number): boolean;
 };
 
 export function shouldApplySessionActivityResult(
   result: SessionActivityResult,
   isCurrentAttempt: boolean,
   isCurrentTracker: boolean,
+  isCurrentGeneration = true,
 ): boolean {
-  return result === "signed_out" && isCurrentAttempt && isCurrentTracker;
+  return (
+    result === "signed_out" &&
+    isCurrentAttempt &&
+    isCurrentTracker &&
+    isCurrentGeneration
+  );
 }
 
 type SessionActivityTrackerOptions = {
@@ -51,12 +63,24 @@ export function createSessionActivityTracker(
   const now = options.now ?? Date.now;
   const timeoutMs = options.timeoutMs ?? 5_000;
   let lastRecordedAt = Number.NEGATIVE_INFINITY;
-  let inFlight: Promise<SessionActivityResult> | null = null;
+  let inFlight: {
+    generation: number;
+    promise: Promise<SessionActivityResult>;
+  } | null = null;
   let generation = 0;
+  let resetEpoch = 0;
 
   return {
-    record(request: SessionRequest = fetch) {
-      if (inFlight) return inFlight;
+    record(
+      request: SessionRequest = fetch,
+      subscriberGeneration = generation,
+    ) {
+      if (inFlight) {
+        if (inFlight.generation === subscriberGeneration) return inFlight.promise;
+        return inFlight.promise.then((result) =>
+          result === "signed_out" ? "failed" : result,
+        );
+      }
 
       const startedAt = now();
       if (startedAt - lastRecordedAt < intervalMs) {
@@ -64,9 +88,25 @@ export function createSessionActivityTracker(
       }
 
       const requestGeneration = generation;
+      const requestResetEpoch = resetEpoch;
       const controller = new AbortController();
       let settled = false;
       let timeoutId: ReturnType<typeof setTimeout> | undefined;
+      let responseBodyReader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+      async function consumeResponseBody(response: Response): Promise<void> {
+        if (!response.body) return;
+        const reader = response.body.getReader();
+        responseBodyReader = reader;
+        try {
+          while (true) {
+            const chunk = await reader.read();
+            if (chunk.done) return;
+          }
+        } finally {
+          if (responseBodyReader === reader) responseBodyReader = null;
+          reader.releaseLock();
+        }
+      }
       const responsePromise = Promise.resolve()
         .then(() => request(SESSION_ACTIVITY_PATH, {
           method: "POST",
@@ -75,11 +115,13 @@ export function createSessionActivityTracker(
           body: "{}",
           signal: controller.signal,
         }))
-        .then((response): SessionActivityResult => {
+        .then(async (response): Promise<SessionActivityResult> => {
+          if (settled) return "failed";
+          await consumeResponseBody(response);
           if (settled) return "failed";
           if (response.status === 401) return "signed_out";
           if (!response.ok) return "failed";
-          if (generation === requestGeneration) lastRecordedAt = now();
+          if (resetEpoch === requestResetEpoch) lastRecordedAt = now();
           return "recorded";
         })
         .catch(() => "failed" as const);
@@ -87,6 +129,9 @@ export function createSessionActivityTracker(
         timeoutId = setTimeout(() => {
           settled = true;
           controller.abort();
+          if (responseBodyReader) {
+            void responseBodyReader.cancel().catch(() => undefined);
+          }
           resolve("failed");
         }, timeoutMs);
       });
@@ -95,15 +140,25 @@ export function createSessionActivityTracker(
         if (timeoutId !== undefined) clearTimeout(timeoutId);
       });
       const tracked = pending.finally(() => {
-        if (inFlight === tracked) inFlight = null;
+        if (inFlight?.promise === tracked) inFlight = null;
       });
-      inFlight = tracked;
+      inFlight = { generation: requestGeneration, promise: tracked };
       return tracked;
     },
     reset() {
       generation += 1;
+      resetEpoch += 1;
       lastRecordedAt = Number.NEGATIVE_INFINITY;
       inFlight = null;
+    },
+    beginSessionRestore() {
+      generation += 1;
+    },
+    getGeneration() {
+      return generation;
+    },
+    isGenerationCurrent(currentGeneration: number) {
+      return currentGeneration === generation;
     },
   };
 }
@@ -125,6 +180,8 @@ export function getSharedSessionActivityTracker(
   ) {
     sharedSessionActivityTracker = createSessionActivityTracker();
     sharedSessionActivityKey = sessionKey;
+  } else {
+    sharedSessionActivityTracker.beginSessionRestore();
   }
   return sharedSessionActivityTracker;
 }
