@@ -100,6 +100,21 @@ routerが受け取るSessionは認可結果ではなくD1の検索ヒントで�
 
 このサービスをRole変更・退園の唯一の原子writerとして使う。Better Auth Organization pluginのRole変更／退園endpointをそのまま公開せず、Pluginによる別transaction更新の後にhookで履歴を足す構成は採用しない。
 
+## Membership Role変更・退園 HTTP縦切り（HIRANO-374）
+
+`apps/api/src/transport/tenancy/membership-router.ts` は、上記の原子的serviceだけをwriterとして呼び出す薄いHTTP境界である。親アプリは `/api/v1` 配下へmountする。
+
+- `PATCH /organizations/{organizationId}/members/{membershipId}/role`
+  - JSON body: `{ "role": "owner" | "admin" | "member", "operationId": "..." }`
+- `DELETE /organizations/{organizationId}/members/{membershipId}`
+  - JSON body: `{ "operationId": "..." }`
+
+router factoryには、`getVerifiedSession(request, bindings)`、`isTrustedOrigin(request, bindings)`、親の4KiB bounded `readJson(request)`を必須注入する。Origin判定は戻り値が厳密に`true`の場合だけ通し、callback例外・Session解決例外・bounded reader例外は安全側へ倒す。Sessionから得た`sessionId`と`userId`、router内のserver clockだけをserviceへ渡し、bodyやpathのactor／session／時刻申告は受けない。path IDは128文字、operationIdは16–128文字の英数系識別子、Roleは固定3値、unknown field・配列・null・型違いは400で拒否する。
+
+成功は`{ "ok": true }`、同一operationの同一payload再送だけ`{ "ok": true, "replayed": true }`を返す。入力不正、Session失効、権限拒否、状態競合、内部状態異常は固定codeと固定メッセージへ写像し、reason・ID・内部例外を本文へ漏らさない。成功・失敗を問わず`cache-control: no-store`と`pragma: no-cache`を付ける。`MEMBERSHIP_UNAVAILABLE`は欠損・重複stateやservice例外を含むため、クライアントは成功扱いにせず再試行可能な失敗として表示する。
+
+専用 `apps/api/tests/membership-router.test.mjs` はlocal D1の合成Membershipだけで、Role変更、退園と履歴保持、replay、Origin／Session、body偽装・unknown field、ID／operationId bounds、4KiB reader失敗、idle期限、最後のowner、operation conflict、重複Membershipを確認する。実Cookieからのmount、cross-originブラウザ、remote D1は親の統合検証範囲であり、このrouter単体では完了扱いにしない。
+
 `apps/api/tests/tenant-db.test.mjs` はlocal D1と正式Migrationを使い、正常系に加えて次を検証する。
 
 - state欠損・停止、自己owner昇格、別園、actor／target重複Membership
@@ -117,7 +132,7 @@ routerが受け取るSessionは認可結果ではなくD1の検索ヒントで�
 今回未接続・未実施の項目は次のとおり。
 
 - 園一覧GET以外の業務API入口へのrouter mount、SSE、ファイル、Export、検索へのポリシー接続
-- Role変更・退園等の内部更新サービスへの実Session接続（一覧GETは接続済み）
+- Role変更・退園routerのcreateApp mount、実Session Cookie、cross-origin、主体彩替、期限、last-owner、replayの統合検証
 - 招待、再入園、共有snapshot実装。再入園では新member IDとstateを同一transactionで作り、旧Roleを自動復元しない
 - 新規Organization／Membership作成時にstateを同一transactionで生成するworkflow
 - 実園データ、実環境、同時切替によるT-TENANT-01等の受入試験
