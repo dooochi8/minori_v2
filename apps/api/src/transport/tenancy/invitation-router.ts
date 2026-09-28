@@ -172,8 +172,7 @@ async function readEmptyBodyIfPresent(
   context: Context<AppEnvironment>,
   options: InvitationRouterOptions,
 ): Promise<Response | null> {
-  const declaredLength = Number(context.req.header("content-length"));
-  if (!Number.isFinite(declaredLength) || declaredLength <= 0) return null;
+  if (context.req.raw.body === null) return null;
   const body = await readJson(context, options);
   if (body instanceof Response) return body;
   if (!isRecord(body) || Object.keys(body).length !== 0) {

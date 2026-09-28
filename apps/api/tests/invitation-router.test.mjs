@@ -73,9 +73,10 @@ async function createFixture(t, options = {}) {
   };
 }
 
-function request(path, { method = "POST", body, operationId = "operation-invitation-0001", origin = ORIGIN } = {}) {
+function request(path, { method = "POST", body, operationId = "operation-invitation-0001", origin = ORIGIN, contentLength } = {}) {
   const headers = new Headers({ origin, "idempotency-key": operationId });
   if (body !== undefined) headers.set("content-type", "application/json");
+  if (contentLength !== undefined) headers.set("content-length", String(contentLength));
   return new Request(`${ORIGIN}${path}`, {
     method,
     headers,
@@ -288,4 +289,46 @@ test("配送adapter未設定ではcreate/resendをDB操作前に503で停止し�
   });
   assert.equal(accept.status, 200);
   assert.equal((await accept.json()).status, "accepted");
+});
+
+test("resend/revokeはbody実体をbounded readerへ通し、偽装Content-Lengthやreader失敗を無視しない", async (t) => {
+  const fixture = await createFixture(t);
+  const created = await call(fixture, "/organizations/garden-a/invitations", {
+    body: { email: "other@example.test", role: "member" },
+    operationId: "operation-body-boundary-create-01",
+  });
+  assert.equal(created.status, 201);
+  const invitationId = (await created.json()).id;
+  const before = await fixture.database.prepare("SELECT token_version,status FROM tenant_invitations WHERE id=?").bind(invitationId).first();
+  const beforeReceipts = (await fixture.database.prepare("SELECT COUNT(*) AS count FROM tenant_invitation_deliveries").first()).count;
+
+  const noContentLength = await call(fixture, `/invitations/${invitationId}/resend`, {
+    body: { unexpected: true },
+    operationId: "operation-body-boundary-unknown-01",
+  });
+  assert.equal(noContentLength.status, 400);
+  const falseZero = await call(fixture, `/invitations/${invitationId}/resend`, {
+    body: { unexpected: true },
+    contentLength: 0,
+    operationId: "operation-body-boundary-false-zero-01",
+  });
+  assert.equal(falseZero.status, 400);
+  const noBody = await call(fixture, `/invitations/${invitationId}/resend`, {
+    operationId: "operation-body-boundary-empty-01",
+  });
+  assert.equal(noBody.status, 429);
+  assert.deepEqual(await fixture.database.prepare("SELECT token_version,status FROM tenant_invitations WHERE id=?").bind(invitationId).first(), before);
+  assert.equal((await fixture.database.prepare("SELECT COUNT(*) AS count FROM tenant_invitation_deliveries").first()).count, beforeReceipts);
+
+  const readerFailure = await createFixture(t, { readJson: async () => { throw new Error("AUTH_BODY_TOO_LARGE"); } });
+  await readerFailure.database.prepare(`INSERT INTO tenant_invitations
+    (id,organization_id,recipient_email,role,status,token_hash,token_version,expires_at_ms,created_at_ms,updated_at_ms,inviter_id)
+    VALUES ('reader-failure-invitation','garden-a','other@example.test','member','pending',?,1,?,?,?,'owner-a')`).bind("b".repeat(64), readerFailure.now + 604_800_000, readerFailure.now, readerFailure.now).run();
+  const failedReader = await call(readerFailure, "/invitations/reader-failure-invitation/resend", {
+    body: {},
+    operationId: "operation-body-boundary-reader-failure-01",
+  });
+  assert.equal(failedReader.status, 400);
+  assert.equal((await readerFailure.database.prepare("SELECT COUNT(*) AS count FROM tenant_invitation_deliveries").first()).count, 0);
+  assert.deepEqual(await readerFailure.database.prepare("SELECT token_version,status FROM tenant_invitations WHERE id='reader-failure-invitation'").first(), { token_version: 1, status: "pending" });
 });
