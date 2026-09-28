@@ -20,7 +20,8 @@ export type OfflineDraftStoreErrorCode =
   | "storage_failure"
   | "corrupt_row"
   | "write_conflict"
-  | "write_invalidated";
+  | "write_invalidated"
+  | "stale_ticket";
 
 export class OfflineDraftStoreError extends Error {
   readonly code: OfflineDraftStoreErrorCode;
@@ -35,6 +36,11 @@ export class OfflineDraftStoreError extends Error {
 export interface OfflineDraftWriteGuard {
   readonly userId: string;
   readonly generation: number;
+}
+
+export interface OfflineDraftActiveUserTicket {
+  readonly userId: string | null;
+  readonly markerGeneration: number;
 }
 
 export interface IndexedDbOfflineDraftStoreOptions {
@@ -61,8 +67,13 @@ export interface IndexedDbOfflineDraftStore {
   captureWriteGuard(userId: string): Promise<OfflineDraftWriteGuard>;
   /** Read the last authenticated user marker without storing a token or session payload. */
   getActiveUserId(): Promise<string | null>;
+  /** Read the marker identity and its monotonic generation for a CAS ticket. */
+  getActiveUserTicket(): Promise<OfflineDraftActiveUserTicket>;
   /** Atomically clear a previous marker owner and publish the next user marker. */
-  switchActiveUser(userId: string): Promise<void>;
+  switchActiveUser(
+    userId: string,
+    expectedTicket?: OfflineDraftActiveUserTicket,
+  ): Promise<void>;
   save(draft: OfflineDraft, options: SaveOfflineDraftOptions): Promise<void>;
   list(
     scope: { readonly userId: string; readonly organizationId: string },
@@ -77,7 +88,10 @@ export interface IndexedDbOfflineDraftStore {
     readonly userId: string;
     readonly organizationId: string;
   }): Promise<void>;
-  clearForLogout(userId: string): Promise<void>;
+  clearForLogout(
+    userId: string | null,
+    expectedTicket?: OfflineDraftActiveUserTicket,
+  ): Promise<void>;
   clearForAccountSwitch(previousUserId: string): Promise<void>;
   clearExpired(nowMs: number): Promise<number>;
   close(): void;
@@ -87,6 +101,12 @@ interface GenerationRow {
   readonly userId: string;
   readonly generation: number;
   readonly activeUserId?: string | null;
+  readonly markerGeneration?: number;
+}
+
+interface ActiveUserMarker {
+  readonly userId: string | null;
+  readonly markerGeneration: number;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -183,21 +203,54 @@ function generationFrom(value: unknown): number {
   );
 }
 
-function activeUserIdFrom(value: unknown): string | null {
-  if (value === undefined) return null;
+function activeUserMarkerFrom(value: unknown): ActiveUserMarker {
+  if (value === undefined) {
+    return { userId: null, markerGeneration: 0 };
+  }
   if (
     isRecord(value) &&
     value.userId === ACTIVE_USER_METADATA_KEY &&
     value.generation === 0 &&
     (value.activeUserId === null ||
-      (typeof value.activeUserId === "string" && value.activeUserId.length > 0))
+      (typeof value.activeUserId === "string" && value.activeUserId.length > 0)) &&
+    (value.markerGeneration === undefined ||
+      (typeof value.markerGeneration === "number" &&
+        Number.isSafeInteger(value.markerGeneration) &&
+        value.markerGeneration >= 0))
   ) {
-    return value.activeUserId ?? null;
+    return {
+      userId: value.activeUserId ?? null,
+      // Marker rows written before CAS support are a safe generation-zero
+      // legacy ticket. The first successful mutation upgrades the row.
+      markerGeneration:
+        typeof value.markerGeneration === "number" ? value.markerGeneration : 0,
+    };
   }
   throw new OfflineDraftStoreError(
     "corrupt_row",
     "offline draft active-user metadata failed validation",
   );
+}
+
+function markerMatches(
+  current: ActiveUserMarker,
+  expected: OfflineDraftActiveUserTicket,
+): boolean {
+  return (
+    current.userId === expected.userId &&
+    current.markerGeneration === expected.markerGeneration
+  );
+}
+
+function nextMarkerGeneration(current: number): number {
+  const next = current + 1;
+  if (!Number.isSafeInteger(next)) {
+    throw new OfflineDraftStoreError(
+      "storage_failure",
+      "offline draft active-user marker generation overflowed",
+    );
+  }
+  return next;
 }
 
 function belongsToUser(value: unknown, userId: string): boolean {
@@ -369,11 +422,16 @@ export function createIndexedDbOfflineDraftStore(
   }
 
   async function getActiveUserId(): Promise<string | null> {
+    const ticket = await getActiveUserTicket();
+    return ticket.userId;
+  }
+
+  async function getActiveUserTicket(): Promise<OfflineDraftActiveUserTicket> {
     return runTransaction(
       [GENERATION_STORE],
       "readonly",
       async (transaction) =>
-        activeUserIdFrom(
+        activeUserMarkerFrom(
           await requestResult(
             transaction
               .objectStore(GENERATION_STORE)
@@ -383,7 +441,10 @@ export function createIndexedDbOfflineDraftStore(
     );
   }
 
-  async function switchActiveUser(userId: string): Promise<void> {
+  async function switchActiveUser(
+    userId: string,
+    expectedTicket?: OfflineDraftActiveUserTicket,
+  ): Promise<void> {
     if (
       typeof userId !== "string" ||
       userId.length === 0 ||
@@ -400,11 +461,18 @@ export function createIndexedDbOfflineDraftStore(
       async (transaction) => {
         const draftStore = transaction.objectStore(DRAFT_STORE);
         const generationStore = transaction.objectStore(GENERATION_STORE);
-        const previousUserId = activeUserIdFrom(
+        const currentMarker = activeUserMarkerFrom(
           await requestResult(
             generationStore.get(ACTIVE_USER_METADATA_KEY) as IDBRequest<unknown>,
           ),
         );
+        if (expectedTicket !== undefined && !markerMatches(currentMarker, expectedTicket)) {
+          throw new OfflineDraftStoreError(
+            "stale_ticket",
+            "offline draft active-user switch ticket is stale",
+          );
+        }
+        const previousUserId = currentMarker.userId;
         if (previousUserId !== null && previousUserId !== userId) {
           const storedRows = await readStoredRows(draftStore);
           for (const { key, value: rawRow } of storedRows) {
@@ -417,13 +485,7 @@ export function createIndexedDbOfflineDraftStore(
               generationStore.get(previousUserId) as IDBRequest<unknown>,
             ),
           );
-          const next = current + 1;
-          if (!Number.isSafeInteger(next)) {
-            throw new OfflineDraftStoreError(
-              "storage_failure",
-              "offline draft generation overflowed",
-            );
-          }
+          const next = nextMarkerGeneration(current);
           await requestResult(
             generationStore.put({ userId: previousUserId, generation: next }),
           );
@@ -433,6 +495,7 @@ export function createIndexedDbOfflineDraftStore(
             userId: ACTIVE_USER_METADATA_KEY,
             generation: 0,
             activeUserId: userId,
+            markerGeneration: nextMarkerGeneration(currentMarker.markerGeneration),
           } satisfies GenerationRow),
         );
       },
@@ -612,14 +675,36 @@ export function createIndexedDbOfflineDraftStore(
 
   async function deleteMatching(
     predicate: (value: unknown) => boolean,
-    invalidateUserId?: string,
+    invalidateUserId?: string | null,
+    expectedTicket?: OfflineDraftActiveUserTicket,
   ): Promise<void> {
     const storeNames =
-      invalidateUserId === undefined
+      invalidateUserId === undefined && expectedTicket === undefined
         ? [DRAFT_STORE]
         : [DRAFT_STORE, GENERATION_STORE];
     await runTransaction(storeNames, "readwrite", async (transaction) => {
       const draftStore = transaction.objectStore(DRAFT_STORE);
+      const generationStore =
+        invalidateUserId !== undefined || expectedTicket !== undefined
+          ? transaction.objectStore(GENERATION_STORE)
+          : undefined;
+      const currentMarker = generationStore === undefined
+        ? undefined
+        : activeUserMarkerFrom(
+            await requestResult(
+              generationStore.get(ACTIVE_USER_METADATA_KEY) as IDBRequest<unknown>,
+            ),
+          );
+      if (
+        expectedTicket !== undefined &&
+        currentMarker !== undefined &&
+        !markerMatches(currentMarker, expectedTicket)
+      ) {
+        throw new OfflineDraftStoreError(
+          "stale_ticket",
+          "offline draft logout ticket is stale",
+        );
+      }
       const storedRows = await readStoredRows(draftStore);
       for (const { key, value: rawRow } of storedRows) {
         if (predicate(rawRow)) {
@@ -627,33 +712,29 @@ export function createIndexedDbOfflineDraftStore(
         }
       }
       if (invalidateUserId !== undefined) {
-        const generationStore = transaction.objectStore(GENERATION_STORE);
+        if (generationStore === undefined || currentMarker === undefined) {
+          throw new OfflineDraftStoreError(
+            "storage_failure",
+            "offline draft generation store is unavailable",
+          );
+        }
+        if (invalidateUserId === null) return;
         const current = generationFrom(
           await requestResult(
             generationStore.get(invalidateUserId) as IDBRequest<unknown>,
           ),
         );
-        const next = current + 1;
-        if (!Number.isSafeInteger(next)) {
-          throw new OfflineDraftStoreError(
-            "storage_failure",
-            "offline draft generation overflowed",
-          );
-        }
+        const next = nextMarkerGeneration(current);
         const row: GenerationRow = { userId: invalidateUserId, generation: next };
         await requestResult(generationStore.put(row));
 
-        const activeUserRow = activeUserIdFrom(
-          await requestResult(
-            generationStore.get(ACTIVE_USER_METADATA_KEY) as IDBRequest<unknown>,
-          ),
-        );
-        if (activeUserRow === invalidateUserId) {
+        if (currentMarker.userId === invalidateUserId) {
           await requestResult(
             generationStore.put({
               userId: ACTIVE_USER_METADATA_KEY,
               generation: 0,
               activeUserId: null,
+              markerGeneration: nextMarkerGeneration(currentMarker.markerGeneration),
             } satisfies GenerationRow),
           );
         }
@@ -664,6 +745,7 @@ export function createIndexedDbOfflineDraftStore(
   const store: IndexedDbOfflineDraftStore = {
     captureWriteGuard,
     getActiveUserId,
+    getActiveUserTicket,
     switchActiveUser,
     save,
     list,
@@ -675,8 +757,12 @@ export function createIndexedDbOfflineDraftStore(
           value.draftId === target.draftId,
       ),
     clearScope: async (scope) => deleteMatching((value) => belongsToScope(value, scope)),
-    clearForLogout: async (userId) =>
-      deleteMatching((value) => belongsToUser(value, userId), userId),
+    clearForLogout: async (userId, expectedTicket) =>
+      deleteMatching(
+        (value) => userId !== null && belongsToUser(value, userId),
+        userId,
+        expectedTicket,
+      ),
     clearForAccountSwitch: async (previousUserId) =>
       deleteMatching((value) => belongsToUser(value, previousUserId), previousUserId),
     clearExpired: async (nowMs) => {

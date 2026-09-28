@@ -8,6 +8,10 @@ import {
   type SessionState,
 } from "./app-shell-model";
 import { useThemePreference } from "./app-shell-hooks";
+import {
+  getSharedOfflineDraftLifecycle,
+  type OfflineDraftLifecycleTicket,
+} from "./offline-lifecycle";
 
 type SessionControls = {
   state: SessionState;
@@ -172,7 +176,10 @@ export function AppFrame({
 export function SignOutButton({
   onSignedOut,
 }: {
-  onSignedOut: (message: string) => Promise<boolean> | boolean;
+  onSignedOut: (
+    message: string,
+    ticket?: OfflineDraftLifecycleTicket,
+  ) => Promise<boolean> | boolean;
 }) {
   const [state, setState] = useState<"idle" | "busy" | "error">("idle");
 
@@ -180,6 +187,11 @@ export function SignOutButton({
     if (state === "busy") return;
     setState("busy");
     try {
+      const ticketResult = await getSharedOfflineDraftLifecycle().captureTicket();
+      if (!ticketResult.ok) {
+        setState("error");
+        return;
+      }
       const response = await fetch("/api/auth/sign-out", {
         method: "POST",
         credentials: "same-origin",
@@ -187,10 +199,19 @@ export function SignOutButton({
         body: "{}",
       });
       if (!response.ok) {
+        if (response.status === 401) {
+          const cleared = await onSignedOut(
+            "Sessionの有効期限が切れました。ログインし直してください。",
+            ticketResult.ticket,
+          );
+          if (!cleared) setState("error");
+          return;
+        }
         setState("error");
         return;
       }
-      await onSignedOut("ログアウトしました。");
+      const cleared = await onSignedOut("ログアウトしました。", ticketResult.ticket);
+      if (!cleared) setState("error");
     } catch {
       setState("error");
     }

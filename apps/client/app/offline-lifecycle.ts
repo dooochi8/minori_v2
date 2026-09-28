@@ -1,6 +1,7 @@
 import {
   createIndexedDbOfflineDraftStore,
   OfflineDraftStoreError,
+  type OfflineDraftActiveUserTicket,
   type IndexedDbOfflineDraftStore,
   type OfflineDraftStoreErrorCode,
 } from "@minori/features/offline";
@@ -8,6 +9,7 @@ import {
 type OfflineDraftLifecycleStore = Pick<
   IndexedDbOfflineDraftStore,
   | "getActiveUserId"
+  | "getActiveUserTicket"
   | "switchActiveUser"
   | "clearForLogout"
 >;
@@ -16,22 +18,36 @@ export type OfflineDraftLifecycleFailureCode =
   | OfflineDraftStoreErrorCode
   | "invalid_user_id";
 
+export type OfflineDraftLifecycleTicket = OfflineDraftActiveUserTicket;
+
+export type OfflineDraftLifecycleTicketResult =
+  | { readonly ok: true; readonly ticket: OfflineDraftLifecycleTicket }
+  | { readonly ok: false; readonly code: OfflineDraftLifecycleFailureCode };
+
 export type OfflineDraftLifecycleResult =
   | { readonly ok: true; readonly userId: string | null }
   | { readonly ok: false; readonly code: OfflineDraftLifecycleFailureCode };
 
 export interface OfflineDraftLifecycle {
+  /** Capture the shared marker before starting a session network request. */
+  captureTicket(): Promise<OfflineDraftLifecycleTicketResult>;
   /**
    * Mark a successfully restored user as active. If another user was left in
    * the local marker, clear that user's drafts before exposing this user.
    */
-  activate(userId: string): Promise<OfflineDraftLifecycleResult>;
+  activate(
+    userId: string,
+    ticket?: OfflineDraftLifecycleTicket,
+  ): Promise<OfflineDraftLifecycleResult>;
   /**
    * Remove the old user's drafts and marker. The marker is intentionally kept
    * on failure so a later refresh can retry cleanup before another user is
    * restored.
    */
-  clearForLogout(userId?: string): Promise<OfflineDraftLifecycleResult>;
+  clearForLogout(
+    userId?: string,
+    ticket?: OfflineDraftLifecycleTicket,
+  ): Promise<OfflineDraftLifecycleResult>;
   getCachedActiveUserId(): string | null;
 }
 
@@ -77,6 +93,7 @@ export function createOfflineDraftLifecycle(
   let store = options.store;
   let activeUserId: string | null = null;
   let queue: Promise<void> = Promise.resolve();
+  let mutationSequence = 0;
 
   function getStore(): OfflineDraftLifecycleStore {
     if (store !== undefined) return store;
@@ -103,7 +120,67 @@ export function createOfflineDraftLifecycle(
     return next;
   }
 
-  async function activate(userIdInput: string): Promise<OfflineDraftLifecycleResult> {
+  function staleResult(): OfflineDraftLifecycleResult {
+    return { ok: false, code: "stale_ticket" };
+  }
+
+  function requireTicket(value: OfflineDraftLifecycleTicket): OfflineDraftLifecycleTicket {
+    if (
+      typeof value === "object" &&
+      value !== null &&
+      (value.userId === null ||
+        (typeof value.userId === "string" && value.userId.length > 0)) &&
+      Number.isSafeInteger(value.markerGeneration) &&
+      value.markerGeneration >= 0
+    ) {
+      return Object.freeze({
+        userId: value.userId,
+        markerGeneration: value.markerGeneration,
+      });
+    }
+    throw new OfflineDraftLifecycleError(
+      "stale_ticket",
+      "offline draft active-user ticket failed validation",
+    );
+  }
+
+  async function syncCachedActiveUserId(): Promise<void> {
+    try {
+      activeUserId = await getStore().getActiveUserId();
+    } catch {
+      // Preserve the last safe cache when storage cannot be read.
+    }
+  }
+
+  async function captureTicket(): Promise<OfflineDraftLifecycleTicketResult> {
+    return enqueue(async () => {
+      try {
+        const ticket = requireTicket(await getStore().getActiveUserTicket());
+        activeUserId = ticket.userId;
+        return { ok: true, ticket } as const;
+      } catch (error) {
+        return { ok: false, code: errorCode(error) } as const;
+      }
+    }).catch((error: unknown) => ({ ok: false, code: errorCode(error) }) as const);
+  }
+
+  async function resolveTicket(
+    ticketInput: OfflineDraftLifecycleTicket | undefined,
+  ): Promise<OfflineDraftLifecycleTicketResult> {
+    if (ticketInput !== undefined) {
+      try {
+        return { ok: true, ticket: requireTicket(ticketInput) };
+      } catch (error) {
+        return { ok: false, code: errorCode(error) };
+      }
+    }
+    return captureTicket();
+  }
+
+  async function activate(
+    userIdInput: string,
+    ticketInput?: OfflineDraftLifecycleTicket,
+  ): Promise<OfflineDraftLifecycleResult> {
     let userId: string;
     try {
       userId = requireUserId(userIdInput);
@@ -111,17 +188,18 @@ export function createOfflineDraftLifecycle(
       return { ok: false, code: errorCode(error) };
     }
 
+    const operationId = ++mutationSequence;
+    const ticketResult = await resolveTicket(ticketInput);
+    if (!ticketResult.ok) return ticketResult;
+
     return enqueue(async () => {
+      if (operationId !== mutationSequence) return staleResult();
       try {
-        await getStore().switchActiveUser(userId);
+        await getStore().switchActiveUser(userId, ticketResult.ticket);
         activeUserId = userId;
         return { ok: true, userId } as const;
       } catch (error) {
-        try {
-          activeUserId = await getStore().getActiveUserId();
-        } catch {
-          // Preserve the previous cache when storage cannot even be read.
-        }
+        await syncCachedActiveUserId();
         return { ok: false, code: errorCode(error) } as const;
       }
     }).catch((error: unknown) => ({ ok: false, code: errorCode(error) }) as const);
@@ -129,6 +207,7 @@ export function createOfflineDraftLifecycle(
 
   async function clearForLogout(
     userIdInput?: string,
+    ticketInput?: OfflineDraftLifecycleTicket,
   ): Promise<OfflineDraftLifecycleResult> {
     let requestedUserId: string | undefined;
     try {
@@ -137,25 +216,29 @@ export function createOfflineDraftLifecycle(
       return { ok: false, code: errorCode(error) };
     }
 
+    const operationId = ++mutationSequence;
+    const ticketResult = await resolveTicket(ticketInput);
+    if (!ticketResult.ok) return ticketResult;
+    const userId = requestedUserId ?? ticketResult.ticket.userId;
+
     return enqueue(async () => {
-      const markerUserId = await getStore().getActiveUserId();
-      const userId = requestedUserId ?? markerUserId;
-      if (userId === null || userId === undefined) {
-        activeUserId = null;
-        return { ok: true, userId: null } as const;
-      }
+      if (operationId !== mutationSequence) return staleResult();
       try {
-        await getStore().clearForLogout(userId);
-        activeUserId = markerUserId === userId ? null : markerUserId;
+        await getStore().clearForLogout(userId, ticketResult.ticket);
+        activeUserId =
+          userId !== null && ticketResult.ticket.userId === userId
+            ? null
+            : ticketResult.ticket.userId;
         return { ok: true, userId } as const;
       } catch (error) {
-        activeUserId = markerUserId;
+        await syncCachedActiveUserId();
         return { ok: false, code: errorCode(error) } as const;
       }
     }).catch((error: unknown) => ({ ok: false, code: errorCode(error) }) as const);
   }
 
   return Object.freeze({
+    captureTicket,
     activate,
     clearForLogout,
     getCachedActiveUserId: () => activeUserId,
