@@ -149,6 +149,7 @@ function mapMutationResult(
         401,
       );
     case "membership_ambiguous":
+    case "state_invalid":
       return jsonResponse(
         context,
         errorBody("MEMBERSHIP_UNAVAILABLE", "所属情報を現在利用できません。"),

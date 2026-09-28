@@ -269,3 +269,117 @@ test("Session期限、認可拒否、operation conflictは固定errorで返す",
     assert.equal((await response.json()).code, "MEMBERSHIP_UNAVAILABLE");
   });
 });
+
+test("投影stateの欠損は再試行可能な503へ写像し、通常の拒否は403を維持する", async (t) => {
+  const missingStateCases = [
+    {
+      name: "user_account_states欠損",
+      sql: "DELETE FROM user_account_states WHERE user_id = 'owner-a'",
+    },
+    {
+      name: "organization_states欠損",
+      sql: "DELETE FROM organization_states WHERE organization_id = 'garden-a'",
+    },
+    {
+      name: "actor membership_states欠損",
+      sql: "DELETE FROM membership_states WHERE member_id = 'membership-owner-a'",
+    },
+    {
+      name: "target membership_states欠損",
+      sql: "DELETE FROM membership_states WHERE member_id = 'membership-member-b'",
+    },
+  ];
+
+  for (const [index, scenario] of missingStateCases.entries()) {
+    await t.test(scenario.name, async (t) => {
+      const fixture = await createFixture(t);
+      await fixture.database.prepare(scenario.sql).run();
+      const response = await call(
+        fixture,
+        "/organizations/garden-a/members/membership-member-b/role",
+        { body: { role: "admin", operationId: `operation-state-invalid-${index}-0001` } },
+      );
+      assert.equal(response.status, 503);
+      assert.deepEqual(await response.json(), {
+        code: "MEMBERSHIP_UNAVAILABLE",
+        message: "所属情報を現在利用できません。",
+      });
+    });
+  }
+
+  await t.test("未知のmembership stateはstate_invalidとして503", async (t) => {
+    const fixture = await createFixture(t);
+    await fixture.database.prepare("PRAGMA ignore_check_constraints = ON").run();
+    await fixture.database
+      .prepare("UPDATE membership_states SET status = 'unknown' WHERE member_id = 'membership-member-b'")
+      .run();
+    const response = await call(
+      fixture,
+      "/organizations/garden-a/members/membership-member-b/role",
+      { body: { role: "admin", operationId: "operation-state-unknown-001" } },
+    );
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).code, "MEMBERSHIP_UNAVAILABLE");
+  });
+
+  await t.test("不正なstate versionはstate_invalidとして503", async (t) => {
+    const fixture = await createFixture(t);
+    await fixture.database.prepare("PRAGMA ignore_check_constraints = ON").run();
+    await fixture.database
+      .prepare("UPDATE membership_states SET version = 0 WHERE member_id = 'membership-member-b'")
+      .run();
+    const response = await call(
+      fixture,
+      "/organizations/garden-a/members/membership-member-b/role",
+      { body: { role: "admin", operationId: "operation-state-version-001" } },
+    );
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).code, "MEMBERSHIP_UNAVAILABLE");
+  });
+
+  await t.test("suspended membership stateは通常の403", async (t) => {
+    const fixture = await createFixture(t);
+    await fixture.database
+      .prepare("UPDATE membership_states SET status = 'suspended' WHERE member_id = 'membership-member-b'")
+      .run();
+    const response = await call(
+      fixture,
+      "/organizations/garden-a/members/membership-member-b/role",
+      { body: { role: "admin", operationId: "operation-membership-suspended-001" } },
+    );
+    assert.equal(response.status, 403);
+    assert.equal((await response.json()).code, "MEMBERSHIP_FORBIDDEN");
+  });
+
+  await t.test("退園済みtargetは通常の403", async (t) => {
+    const fixture = await createFixture(t);
+    await fixture.database
+      .prepare("DELETE FROM member WHERE id = 'membership-member-b'")
+      .run();
+    const response = await call(
+      fixture,
+      "/organizations/garden-a/members/membership-member-b/role",
+      { body: { role: "admin", operationId: "operation-membership-left-001" } },
+    );
+    assert.equal(response.status, 403);
+    assert.equal((await response.json()).code, "MEMBERSHIP_FORBIDDEN");
+  });
+
+  await t.test("role不足は通常の403", async (t) => {
+    const fixture = await createFixture(t);
+    await fixture.database.batch([
+      fixture.database
+        .prepare("UPDATE member SET role = 'member' WHERE id = 'membership-owner-a'"),
+      fixture.database
+        .prepare("UPDATE member SET role = 'owner' WHERE id = 'membership-member-b'"),
+    ]);
+    const response = await call(
+      fixture,
+      "/organizations/garden-a/members/membership-member-b/role",
+      { body: { role: "admin", operationId: "operation-role-insufficient-001" } },
+    );
+    const body = await response.json();
+    assert.equal(response.status, 403, JSON.stringify(body));
+    assert.equal(body.code, "MEMBERSHIP_FORBIDDEN");
+  });
+});

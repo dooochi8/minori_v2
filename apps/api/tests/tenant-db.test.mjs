@@ -201,7 +201,7 @@ test("missing lifecycle rows fail closed", async (t) => {
     .run();
   assert.deepEqual(await changeMembershipRole(database, roleRequest()), {
     ok: false,
-    reason: "membership_inactive",
+    reason: "state_invalid",
   });
   assert.deepEqual(await mutationCounts(database), { events: 0, audits: 0, guards: 0 });
 });

@@ -15,6 +15,7 @@ type DenialReason = Exclude<AuthorizationDecision, { allowed: true }>["reason"];
 type MutationReason =
   | DenialReason
   | "membership_ambiguous"
+  | "state_invalid"
   | "operation_conflict"
   | "role_unchanged"
   | "stale_state";
@@ -43,9 +44,24 @@ interface AuthSnapshot {
   readonly session_expires_at: number;
   readonly session_created_at: number;
   readonly session_updated_at: number;
-  readonly user_status: "active" | "suspended" | "deleted";
+  readonly user_state_user_id: string | null;
+  readonly user_status: string | null;
+  readonly user_state_version: number | null;
+  readonly organization_state_organization_id: string | null;
+  readonly organization_status: string | null;
+  readonly organization_state_version: number | null;
+}
+
+type IdentityStatus = "active" | "suspended" | "deleted";
+type OrganizationStatus = IdentityStatus;
+type MembershipStatus = "active" | "left" | "suspended";
+
+interface ValidAuthSnapshot extends AuthSnapshot {
+  readonly user_state_user_id: string;
+  readonly user_status: IdentityStatus;
   readonly user_state_version: number;
-  readonly organization_status: "active" | "suspended" | "deleted";
+  readonly organization_state_organization_id: string;
+  readonly organization_status: OrganizationStatus;
   readonly organization_state_version: number;
 }
 
@@ -54,12 +70,18 @@ interface MembershipSnapshotRow {
   readonly actor_user_id: string | null;
   readonly actor_organization_id: string | null;
   readonly actor_role: string | null;
+  readonly actor_state_member_id: string | null;
+  readonly actor_state_organization_id: string | null;
+  readonly actor_state_user_id: string | null;
   readonly actor_status: string | null;
   readonly actor_state_version: number | null;
   readonly target_member_id: string;
   readonly target_user_id: string;
   readonly target_organization_id: string;
   readonly target_role: string;
+  readonly target_state_member_id: string | null;
+  readonly target_state_organization_id: string | null;
+  readonly target_state_user_id: string | null;
   readonly target_status: string | null;
   readonly target_state_version: number | null;
   readonly owner_count: number;
@@ -98,6 +120,22 @@ function validNow(value: unknown): value is number {
   return Number.isSafeInteger(value) && (value as number) >= 0;
 }
 
+function validStateVersion(value: unknown): value is number {
+  return Number.isSafeInteger(value) && (value as number) >= 1;
+}
+
+function validIdentityStatus(value: unknown): value is IdentityStatus {
+  return value === "active" || value === "suspended" || value === "deleted";
+}
+
+function validOrganizationStatus(value: unknown): value is OrganizationStatus {
+  return validIdentityStatus(value);
+}
+
+function validMembershipStatus(value: unknown): value is MembershipStatus {
+  return value === "active" || value === "left" || value === "suspended";
+}
+
 async function fingerprint(parts: readonly string[]): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", encoder.encode(JSON.stringify(parts)));
   return Array.from(new Uint8Array(digest), (byte) =>
@@ -109,15 +147,17 @@ async function readAuthSnapshot(
   database: D1Database,
   request: MutationBase,
   nowEpochMs: number,
-): Promise<AuthSnapshot | MembershipMutationResult> {
+): Promise<ValidAuthSnapshot | MembershipMutationResult> {
   const snapshot = await database
     .prepare(
       `SELECT user.email_verified,
               session.expires_at AS session_expires_at,
               session.created_at AS session_created_at,
               session.updated_at AS session_updated_at,
+              user_state.user_id AS user_state_user_id,
               user_state.status AS user_status,
               user_state.version AS user_state_version,
+              organization_state.organization_id AS organization_state_organization_id,
               organization_state.status AS organization_status,
               organization_state.version AS organization_state_version
        FROM session
@@ -143,11 +183,21 @@ async function readAuthSnapshot(
   ) {
     return { ok: false, reason: "session_expired" };
   }
+  if (
+    snapshot.user_state_user_id !== request.actorUserId ||
+    !validIdentityStatus(snapshot.user_status) ||
+    !validStateVersion(snapshot.user_state_version) ||
+    snapshot.organization_state_organization_id !== request.organizationId ||
+    !validOrganizationStatus(snapshot.organization_status) ||
+    !validStateVersion(snapshot.organization_state_version)
+  ) {
+    return { ok: false, reason: "state_invalid" };
+  }
   if (snapshot.user_status !== "active") return { ok: false, reason: "identity_inactive" };
   if (snapshot.organization_status !== "active") {
     return { ok: false, reason: "organization_inactive" };
   }
-  return snapshot;
+  return snapshot as ValidAuthSnapshot;
 }
 
 async function readReceipt(
@@ -185,7 +235,7 @@ async function readMembershipSnapshot(
   database: D1Database,
   request: MutationBase,
   nowEpochMs: number,
-  auth: AuthSnapshot,
+  auth: ValidAuthSnapshot,
 ): Promise<MutationSnapshot | MembershipMutationResult> {
   const result = await database
     .prepare(
@@ -193,12 +243,18 @@ async function readMembershipSnapshot(
               actor.user_id AS actor_user_id,
               actor.organization_id AS actor_organization_id,
               actor.role AS actor_role,
+              actor_state.member_id AS actor_state_member_id,
+              actor_state.organization_id AS actor_state_organization_id,
+              actor_state.user_id AS actor_state_user_id,
               actor_state.status AS actor_status,
               actor_state.version AS actor_state_version,
               target.id AS target_member_id,
               target.user_id AS target_user_id,
               target.organization_id AS target_organization_id,
               target.role AS target_role,
+              target_state.member_id AS target_state_member_id,
+              target_state.organization_id AS target_state_organization_id,
+              target_state.user_id AS target_state_user_id,
               target_state.status AS target_status,
               target_state.version AS target_state_version,
               (SELECT COUNT(*)
@@ -238,23 +294,41 @@ async function readMembershipSnapshot(
   if (
     row.actor_member_id === null ||
     row.actor_user_id !== request.actorUserId ||
-    row.actor_organization_id !== request.organizationId ||
-    row.actor_status !== "active" ||
-    row.actor_state_version === null ||
-    !roles.has(row.actor_role as TenantRole)
+    row.actor_organization_id !== request.organizationId
   ) {
     return { ok: false, reason: "membership_inactive" };
   }
   if (
-    row.target_status !== "active" ||
-    row.target_state_version === null ||
-    !roles.has(row.target_role as TenantRole)
+    row.actor_state_member_id !== row.actor_member_id ||
+    row.actor_state_organization_id !== row.actor_organization_id ||
+    row.actor_state_user_id !== row.actor_user_id ||
+    !validMembershipStatus(row.actor_status) ||
+    !validStateVersion(row.actor_state_version)
   ) {
+    return { ok: false, reason: "state_invalid" };
+  }
+  if (row.actor_status !== "active") return { ok: false, reason: "membership_inactive" };
+  if (!roles.has(row.actor_role as TenantRole)) {
+    return { ok: false, reason: "membership_inactive" };
+  }
+  if (
+    row.target_state_member_id !== row.target_member_id ||
+    row.target_state_organization_id !== row.target_organization_id ||
+    row.target_state_user_id !== row.target_user_id ||
+    !validMembershipStatus(row.target_status) ||
+    !validStateVersion(row.target_state_version)
+  ) {
+    return { ok: false, reason: "state_invalid" };
+  }
+  if (row.target_status !== "active") return { ok: false, reason: "membership_inactive" };
+  if (!roles.has(row.target_role as TenantRole)) {
     return { ok: false, reason: "membership_inactive" };
   }
 
   const actorRole = row.actor_role as TenantRole;
   const targetRole = row.target_role as TenantRole;
+  const actorStateVersion = row.actor_state_version;
+  const targetStateVersion = row.target_state_version;
   const context: AuthorizationContext = {
     nowEpochMs,
     identity: { userId: request.actorUserId, emailVerified: true, status: "active" },
@@ -275,7 +349,7 @@ async function readMembershipSnapshot(
     context,
     actorMemberId: row.actor_member_id,
     actorRole,
-    actorStateVersion: row.actor_state_version,
+    actorStateVersion,
     targetMembership: {
       userId: row.target_user_id,
       organizationId: row.target_organization_id,
@@ -284,7 +358,7 @@ async function readMembershipSnapshot(
     },
     targetMemberId: row.target_member_id,
     targetRole,
-    targetStateVersion: row.target_state_version,
+    targetStateVersion,
     activeOwnerCount: row.owner_count,
   };
 }
@@ -326,7 +400,7 @@ function commonMutationPredicate(): string {
 function commonBindings(
   request: MutationBase,
   nowEpochMs: number,
-  auth: AuthSnapshot,
+  auth: ValidAuthSnapshot,
   snapshot: MutationSnapshot,
 ): readonly (string | number)[] {
   return [
@@ -356,7 +430,7 @@ function sessionGuardStatement(
   guardId: string,
   request: MutationBase,
   nowEpochMs: number,
-  auth: AuthSnapshot,
+  auth: ValidAuthSnapshot,
 ): D1PreparedStatement {
   return database
     .prepare(
