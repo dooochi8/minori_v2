@@ -208,6 +208,24 @@ test("preflight rejects invalid Secret metadata and cannot leak raw CLI errors",
   }
 });
 
+test("preflight rejects reordered and duplicated remote migration history", async (t) => {
+  const { filePath, directory } = await deploymentFixture(t);
+  await writeFile(path.join(directory, "migrations/0001_next.sql"), "SELECT 1;");
+  for (const names of [
+    ["0001_next.sql", "0000_fixture.sql"],
+    ["0000_fixture.sql", "0001_next.sql", "0001_next.sql"],
+  ]) {
+    await assert.rejects(assertDeployReady(filePath, {
+      runReadCommand: async (args) => JSON.stringify(args[0] === "secret" ? registeredSecrets :
+        [{ success: true, results: names.map((name) => ({ name })) }]),
+    }), /migration履歴/u);
+  }
+  await assertDeployReady(filePath, {
+    runReadCommand: async (args) => JSON.stringify(args[0] === "secret" ? registeredSecrets :
+      [{ success: true, results: [{ name: "0000_fixture.sql" }, { name: "0001_next.sql" }] }]),
+  });
+});
+
 test("local config, Assets and migration layout errors prevent all remote reads", async (t) => {
   const { filePath, directory, config } = await deploymentFixture(t);
   const failOnRead = async () => assert.fail("remote read must not run");

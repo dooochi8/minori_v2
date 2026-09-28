@@ -170,8 +170,13 @@ export async function assertDeployReady(
   const migrationDirectory = path.resolve(path.dirname(filePath), database.migrations_dir ?? "migrations");
   const migrations = (await readdir(migrationDirectory, { withFileTypes: true }))
     .filter((entry) => entry.isFile() && entry.name.endsWith(".sql"))
-    .map((entry) => entry.name).sort();
+    .map((entry) => entry.name);
   assert(migrations.length > 0, "ローカルmigrationがありません");
+  assert(migrations.every((name) => /^\d+_.+\.sql$/u.test(name) && Number.isSafeInteger(Number.parseInt(name, 10))),
+    "migrationの番号接頭辞が不正です");
+  migrations.sort((left, right) => Number.parseInt(left, 10) - Number.parseInt(right, 10));
+  assert(new Set(migrations.map((name) => Number.parseInt(name, 10))).size === migrations.length,
+    "ローカルmigrationの番号が重複しています");
 
   const targetArgs = ["--config", path.resolve(filePath), "--env", developmentContract.environment];
   const secrets = await readJson(runReadCommand, ["secret", "list", "--format", "json", ...targetArgs], config.account_id);
@@ -188,9 +193,9 @@ export async function assertDeployReady(
   assert(Array.isArray(result) && result.length === 1 && result[0]?.success === true &&
     Array.isArray(result[0].results) && result[0].results.every((row) => typeof row?.name === "string"),
   "D1 migration履歴の応答形式が不正です");
-  const applied = new Set(result[0].results.map((row) => row.name));
-  assert(migrations.every((name) => applied.has(name)), "remote D1に未適用migrationがあります");
-  assert([...applied].every((name) => migrations.includes(name)), "remote D1にこのcheckoutにないmigrationがあります");
+  const applied = result[0].results.map((row) => row.name);
+  assert(applied.length === migrations.length && applied.every((name, index) => name === migrations[index]),
+    "remote D1のmigration履歴がローカルと一致しません（未適用・順序・重複を確認）");
   return config;
 }
 
