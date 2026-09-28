@@ -279,6 +279,141 @@ test("dispatch claim is single-owner, safe retry is explicit, and unknown accept
   assert.equal(run.settlementStatus, "reconciliation_pending");
 });
 
+test("release requires an active lease and expired leases become unknown at the boundary", async (t) => {
+  const { repository } = await createFixture(t);
+
+  const justBeforeExpiry = await repository.acceptRun(
+    acceptance({
+      userId: "user-ai-synthetic-before-expiry",
+      idempotencyKey: "operation-key-before-expiry",
+    }),
+  );
+  const justBeforeClaim = await repository.claimDispatch({
+    dispatchKey: justBeforeExpiry.dispatch.dispatchKey,
+    now: "2026-09-28T00:04:00.000Z",
+    leaseDurationMs: 1_000,
+  });
+  assert.ok(justBeforeClaim);
+  assert.equal(
+    await repository.releaseDispatch(
+      {
+        dispatchKey: justBeforeExpiry.dispatch.dispatchKey,
+        claimToken: justBeforeClaim.claimToken,
+        now: "2026-09-28T00:04:00.999Z",
+      },
+      "provider_not_called",
+    ),
+    true,
+  );
+
+  const atExpiry = await repository.acceptRun(
+    acceptance({
+      userId: "user-ai-synthetic-at-expiry",
+      idempotencyKey: "operation-key-at-expiry",
+    }),
+  );
+  const atExpiryClaim = await repository.claimDispatch({
+    dispatchKey: atExpiry.dispatch.dispatchKey,
+    now: "2026-09-28T00:05:00.000Z",
+    leaseDurationMs: 1_000,
+  });
+  assert.ok(atExpiryClaim);
+  assert.equal(
+    await repository.releaseDispatch(
+      {
+        dispatchKey: atExpiry.dispatch.dispatchKey,
+        claimToken: atExpiryClaim.claimToken,
+        now: "2026-09-28T00:05:01.000Z",
+      },
+      "provider_not_called",
+    ),
+    false,
+  );
+  assert.equal(
+    await repository.markExpiredDispatchUnknown({
+      dispatchKey: atExpiry.dispatch.dispatchKey,
+      now: "2026-09-28T00:05:01.000Z",
+    }),
+    true,
+  );
+  assert.equal(
+    await repository.claimDispatch({
+      dispatchKey: atExpiry.dispatch.dispatchKey,
+      now: "2026-09-28T00:05:01.001Z",
+      leaseDurationMs: 30_000,
+    }),
+    null,
+  );
+
+  const afterExpiry = await repository.acceptRun(
+    acceptance({
+      userId: "user-ai-synthetic-after-expiry",
+      idempotencyKey: "operation-key-after-expiry",
+    }),
+  );
+  const afterExpiryClaim = await repository.claimDispatch({
+    dispatchKey: afterExpiry.dispatch.dispatchKey,
+    now: "2026-09-28T00:06:00.000Z",
+    leaseDurationMs: 1_000,
+  });
+  assert.ok(afterExpiryClaim);
+  assert.equal(
+    await repository.releaseDispatch(
+      {
+        dispatchKey: afterExpiry.dispatch.dispatchKey,
+        claimToken: afterExpiryClaim.claimToken,
+        now: "2026-09-28T00:06:01.001Z",
+      },
+      "provider_not_called",
+    ),
+    false,
+  );
+  assert.equal(
+    await repository.markExpiredDispatchUnknown({
+      dispatchKey: afterExpiry.dispatch.dispatchKey,
+      now: "2026-09-28T00:06:01.001Z",
+    }),
+    true,
+  );
+  assert.equal(
+    await repository.claimDispatch({
+      dispatchKey: afterExpiry.dispatch.dispatchKey,
+      now: "2026-09-28T00:06:01.002Z",
+      leaseDurationMs: 30_000,
+    }),
+    null,
+  );
+});
+
+test("AI persistence accepts only canonical UTC timestamps", async (t) => {
+  const { repository } = await createFixture(t);
+  const accepted = await repository.acceptRun(acceptance());
+
+  const invalidTimestamps = [
+    "2026-09-28T00:07:00.0000Z",
+    "2026-09-28T00:07:00.000+00:00",
+    "2026-02-30T00:07:00.000Z",
+  ];
+  for (const now of invalidTimestamps) {
+    await assert.rejects(
+      repository.claimDispatch({
+        dispatchKey: accepted.dispatch.dispatchKey,
+        now,
+        leaseDurationMs: 30_000,
+      }),
+      (error) =>
+        error instanceof DurableAiRepositoryError && error.code === "INVALID_INPUT",
+    );
+  }
+
+  const canonical = await repository.claimDispatch({
+    dispatchKey: accepted.dispatch.dispatchKey,
+    now: "2026-09-28T00:07:00.000Z",
+    leaseDurationMs: 30_000,
+  });
+  assert.ok(canonical);
+});
+
 test("a pending outbox cannot claim a terminal Run", async (t) => {
   const { database, repository } = await createFixture(t);
   const accepted = await repository.acceptRun(acceptance());

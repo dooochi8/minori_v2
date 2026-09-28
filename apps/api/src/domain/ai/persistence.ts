@@ -358,20 +358,26 @@ export class DurableAiRepository {
     if (current === null) {
       throw new DurableAiRepositoryError("DISPATCH_NOT_FOUND", "dispatch was not found");
     }
-    if (current.status !== "leased" || current.lease_token !== input.claimToken) return false;
+    if (
+      current.status !== "leased" ||
+      current.lease_token !== input.claimToken ||
+      !isLeaseActive(current.lease_expires_at, input.now)
+    ) {
+      return false;
+    }
     const guardId = crypto.randomUUID();
     try {
       await this.#database.batch([
         this.#database
           .prepare(
-            "INSERT INTO ai_dispatch_transaction_guards (id, assertion) SELECT ?1, CASE WHEN EXISTS (SELECT 1 FROM ai_dispatch_outbox WHERE dispatch_key = ?2 AND status = 'leased' AND lease_token = ?3) THEN 1 ELSE 0 END",
+            "INSERT INTO ai_dispatch_transaction_guards (id, assertion) SELECT ?1, CASE WHEN EXISTS (SELECT 1 FROM ai_dispatch_outbox o INNER JOIN ai_attempts a ON a.id = o.attempt_id INNER JOIN ai_runs r ON r.id = o.run_id WHERE o.dispatch_key = ?2 AND o.status = 'leased' AND o.lease_token = ?3 AND o.lease_expires_at > ?4 AND a.status = 'running' AND a.run_id = o.run_id AND r.id = o.run_id AND r.status IN ('queued', 'running', 'streaming')) THEN 1 ELSE 0 END",
           )
-          .bind(guardId, input.dispatchKey, input.claimToken),
+          .bind(guardId, input.dispatchKey, input.claimToken, input.now),
         this.#database
           .prepare(
-            "UPDATE ai_dispatch_outbox SET status = 'pending', lease_token = NULL, lease_expires_at = NULL, last_error_code = ?1, updated_at = ?2 WHERE dispatch_key = ?3 AND status = 'leased' AND lease_token = ?4",
+            "UPDATE ai_dispatch_outbox SET status = 'pending', lease_token = NULL, lease_expires_at = NULL, last_error_code = ?1, updated_at = ?2 WHERE dispatch_key = ?3 AND status = 'leased' AND lease_token = ?4 AND lease_expires_at > ?5",
           )
-          .bind(errorCode, input.now, input.dispatchKey, input.claimToken),
+          .bind(errorCode, input.now, input.dispatchKey, input.claimToken, input.now),
         this.#database
           .prepare(
             "UPDATE ai_attempts SET status = 'queued', updated_at = ?1 WHERE id = (SELECT attempt_id FROM ai_dispatch_outbox WHERE dispatch_key = ?2) AND status = 'running'",
@@ -654,9 +660,18 @@ function assertIdentifier(value: unknown, field: string): asserts value is strin
 
 function assertUtcTimestamp(value: unknown, field: string): asserts value is string {
   assertIdentifier(value, field);
-  if (!value.endsWith("Z") || !Number.isFinite(Date.parse(value))) {
+  const parsed = Date.parse(value);
+  if (
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(value) ||
+    !Number.isFinite(parsed) ||
+    new Date(parsed).toISOString() !== value
+  ) {
     throw new DurableAiRepositoryError("INVALID_INPUT", `${field} must be a UTC timestamp`);
   }
+}
+
+function isLeaseActive(leaseExpiresAt: string | null, now: string): boolean {
+  return leaseExpiresAt !== null && Date.parse(leaseExpiresAt) > Date.parse(now);
 }
 
 function decodeRun(row: StoredRunRow): AiRun {

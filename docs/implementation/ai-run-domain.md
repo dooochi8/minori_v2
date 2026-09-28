@@ -16,7 +16,7 @@
 
 同じ園・本人・operation・Idempotency Keyの同じpayload fingerprintは、repositoryを作り直した後も同じRun／Attempt／outbox／予約を返す。本人が同じkeyを異なるpayloadで再利用した場合は拒否する。Idempotencyの正本は園×本人×operation×keyであり、別本人の同じkeyは別Runとして分離する。fingerprintの生成とSession・現在所属の検査は、このrepositoryでは行わず、認証済みAPI transportの責務とする。未認証・別園・所属失効をこのrepository単体で合格扱いにしない。
 
-Outbox claimは条件付きguardとlease tokenで一度に一所有者だけへ渡す。Provider未呼出を確認できる固定allowlistの理由だけ明示的にpendingへ戻せる。lease切れやProvider呼出後の受付結果不明は `unknown`／`reconciliation_pending` として閉じ、自動claimを止める。Provider側がexactly-onceを保証しない場合の外部二重実行・二重課金は、このrepositoryでは保証しない。
+Outbox claimは条件付きguardとlease tokenで一度に一所有者だけへ渡す。Provider未呼出を確認できる固定allowlistの理由だけ、`lease_expires_at > now` の有効なleaseに限って明示的にpendingへ戻せる。期限境界・期限後のleaseは `markExpiredDispatchUnknown` で `unknown`／`reconciliation_pending` として閉じ、自動claimを止める。Provider側がexactly-onceを保証しない場合の外部二重実行・二重課金は、このrepositoryでは保証しない。
 
 domainの公開入口は `apps/api/src/domain/ai/index.ts`。transportは後続のAPI統合から明示的にmountするfactoryであり、既存API routeや `apps/api/src/index.ts` からはまだ公開していない。production用のfake repositoryも含めない。
 
