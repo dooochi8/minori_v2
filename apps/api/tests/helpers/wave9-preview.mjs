@@ -152,7 +152,7 @@ const server = createServer(async (request, response) => {
       response.on("close", () => abort.abort());
       const result = await app.request(new Request(url, {
         method: request.method, headers: request.headers, signal: abort.signal,
-        ...(["GET", "HEAD"].includes(request.method) ? {} : { body: Buffer.concat(chunks) }),
+        ...(["GET", "HEAD"].includes(request.method) || size === 0 ? {} : { body: Buffer.concat(chunks) }),
       }), undefined, bindings);
       const headers = Object.fromEntries(result.headers);
       const cookies = result.headers.getSetCookie();
