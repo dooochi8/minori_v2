@@ -29,8 +29,23 @@ import {
   normalizeReturnTo,
 } from "./email-verification.js";
 import { createTenancyRouter } from "./transport/tenancy/router.js";
+import { createMembershipRouter } from "./transport/tenancy/membership-router.js";
+import { createFilesRouter, type FilesRouterOptions } from "./transport/files/router.js";
+import {
+  createAiAcceptanceRouter,
+  type AiAcceptanceServerConfig,
+} from "./transport/ai-runs/acceptance-router.js";
 
 type AppEnvironment = { Bindings: CloudflareBindings };
+
+/** Server-only dependencies. The default app does not enable unsigned uploads. */
+export interface AppServiceOptions {
+  readonly aiAcceptance?: AiAcceptanceServerConfig;
+  readonly files?: Pick<
+    FilesRouterOptions,
+    "uploadOrigin" | "presignedUploadIssuer" | "authorizeFeature" | "initializeIdempotency"
+  >;
+}
 
 const MAX_AUTH_BODY_BYTES = 4_096;
 
@@ -313,7 +328,7 @@ async function clearSessionCookie(
   return copySetCookie(upstream, new Headers({ "content-type": "application/json" }));
 }
 
-export function createApp(options: AuthRuntimeOptions = {}) {
+export function createApp(options: AuthRuntimeOptions = {}, services: AppServiceOptions = {}) {
   const app = new Hono<AppEnvironment>();
 
   app.onError((error, context) => {
@@ -779,7 +794,18 @@ export function createApp(options: AuthRuntimeOptions = {}) {
     if (!authenticated) {
       return null;
     }
-    if (!(await hasActiveAccount(bindings.DB, authenticated.session.userId))) {
+    const account = await bindings.DB
+      .prepare("SELECT status FROM user_account_states WHERE user_id = ?")
+      .bind(authenticated.session.userId)
+      .first<{ status: string }>();
+    if (
+      account === null ||
+      !["active", "suspended", "deleted"].includes(account.status)
+    ) {
+      // Projection corruption is retryable; do not revoke a valid session.
+      throw new Error("ACCOUNT_STATE_UNAVAILABLE");
+    }
+    if (account.status !== "active") {
       await deleteUserSessions(bindings.DB, authenticated.session.userId);
       return null;
     }
@@ -795,6 +821,21 @@ export function createApp(options: AuthRuntimeOptions = {}) {
   };
 
   app.route("/api/v1", createTenancyRouter({ getVerifiedSession }));
+  const serviceBoundary = {
+    getVerifiedSession,
+    isTrustedOrigin: (request: Request, bindings: CloudflareBindings) =>
+      hasSameOrigin(
+        request,
+        bindings.APP_ENV === "development" ? bindings.AUTH_TRUSTED_ORIGIN : undefined,
+      ),
+    readJson: readBoundedJson,
+  };
+  app.route("/api/v1", createMembershipRouter(serviceBoundary));
+  app.route("/api/v1", createFilesRouter({ ...services.files, ...serviceBoundary }));
+  app.route("/api/v1", createAiAcceptanceRouter({
+    ...(services.aiAcceptance === undefined ? {} : { serverConfig: services.aiAcceptance }),
+    ...serviceBoundary,
+  }));
 
   app.all("/api/auth/organization/*", async (context) => {
     const verified = await getVerifiedSession(context.req.raw, context.env);

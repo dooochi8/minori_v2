@@ -5,11 +5,19 @@ import {
   type ReserveUsageResult,
 } from "../usage/repository.js";
 import type { CreateUsageReservationInput, UsageReservation } from "../usage/index.js";
+import {
+  AI_SESSION_ABSOLUTE_MS,
+  AI_SESSION_IDLE_MS,
+  type AiAuthorizationSnapshot,
+} from "./authorization.js";
+
+const MAX_DURABLE_INPUT_BYTES = 16 * 1024;
 
 export type DurableAiRepositoryErrorCode =
   | "INVALID_INPUT"
   | "IDEMPOTENCY_PAYLOAD_CONFLICT"
   | "IDEMPOTENCY_PRINCIPAL_CONFLICT"
+  | "AUTHORIZATION_CONFLICT"
   | "RUN_NOT_FOUND"
   | "DISPATCH_NOT_FOUND"
   | "DISPATCH_CONFLICT"
@@ -47,6 +55,12 @@ export interface DurableRunAcceptanceInput {
   readonly acceptedAt: string;
   readonly providerId: string;
   readonly modelId: string;
+  /** Canonical, bounded request payload kept in the private input table. */
+  readonly inputJson?: string;
+  /** Server-selected retention expiry for the private request payload. */
+  readonly inputRetentionExpiresAt?: string;
+  /** Snapshot repeated by the atomic D1 authorization guard. */
+  readonly authorization?: AiAuthorizationSnapshot;
   readonly usage: Omit<ReserveUsageInput, "reservation"> & {
     readonly reservation: DurableReservationTemplate;
   };
@@ -90,6 +104,24 @@ export interface DurableRunAcceptance {
   readonly dispatch: DispatchState;
   readonly reservation: UsageReservation;
   readonly duplicate: boolean;
+}
+
+export interface DurableRunInput {
+  readonly runId: string;
+  readonly organizationId: string;
+  readonly userId: string;
+  readonly inputJson: string;
+  readonly retentionExpiresAt: string;
+  readonly createdAt: string;
+}
+
+export interface DurableRunInputReadScope {
+  /** Server-resolved current organization scope; never take this from the Run body. */
+  readonly organizationId: string;
+  /** Server-resolved current user scope; never take this from the Run body. */
+  readonly userId: string;
+  /** Current server time. Expiry is exclusive: retention_expires_at <= now is unreadable. */
+  readonly now: string;
 }
 
 export interface DispatchClaimInput {
@@ -162,6 +194,15 @@ interface StoredDispatchRow {
   readonly last_error_code: string | null;
 }
 
+interface StoredRunInputRow {
+  readonly run_id: string;
+  readonly organization_id: string;
+  readonly user_id: string;
+  readonly input_json: string;
+  readonly retention_expires_at: string;
+  readonly created_at: string;
+}
+
 export class DurableAiRepository {
   readonly #database: D1Database;
   readonly #usage: ReturnType<typeof createD1UsageRepository>;
@@ -206,8 +247,21 @@ export class DurableAiRepository {
     try {
       reservationResult = await this.#usage.reserveWithAtomicStatements(
         usageInput,
-        () => [
-          this.#database
+        () => {
+          const authorizationGuardId =
+            input.authorization === undefined ? null : crypto.randomUUID();
+          const statements: D1PreparedStatement[] = [];
+          if (input.authorization !== undefined && authorizationGuardId !== null) {
+            statements.push(
+              authorizationGuardStatement(
+                this.#database,
+                authorizationGuardId,
+                input.authorization,
+              ),
+            );
+          }
+          statements.push(
+            this.#database
             .prepare(
               "INSERT INTO ai_runs (id, organization_id, user_id, feature_id, parent_run_id, operation, idempotency_key, payload_fingerprint, status, settlement_status, result_reference, created_at, updated_at, version) VALUES (?1, ?2, ?3, ?4, NULL, ?5, ?6, ?7, 'queued', 'not_started', NULL, ?8, ?8, 1)",
             )
@@ -221,7 +275,25 @@ export class DurableAiRepository {
               input.payloadFingerprint,
               input.acceptedAt,
             ),
-          this.#database
+          );
+          if (input.inputJson !== undefined && input.inputRetentionExpiresAt !== undefined) {
+            statements.push(
+              this.#database
+                .prepare(
+                  "INSERT INTO ai_run_inputs (run_id, organization_id, user_id, input_json, retention_expires_at, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                )
+                .bind(
+                  run.id,
+                  input.organizationId,
+                  input.userId,
+                  input.inputJson,
+                  input.inputRetentionExpiresAt,
+                  input.acceptedAt,
+                ),
+            );
+          }
+          statements.push(
+            this.#database
             .prepare(
               "INSERT INTO ai_idempotency_records (organization_id, user_id, operation, idempotency_key, payload_fingerprint, run_id, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             )
@@ -234,24 +306,45 @@ export class DurableAiRepository {
               run.id,
               input.acceptedAt,
             ),
-          this.#database
+          );
+          statements.push(
+            this.#database
             .prepare(
               "INSERT INTO ai_attempts (id, run_id, attempt_number, provider_id, model_id, status, provider_request_id, created_at, updated_at) VALUES (?1, ?2, 1, ?3, ?4, 'queued', NULL, ?5, ?5)",
             )
             .bind(attemptId, run.id, input.providerId, input.modelId, input.acceptedAt),
-          this.#database
+          );
+          statements.push(
+            this.#database
             .prepare(
               "INSERT INTO ai_run_events (id, run_id, sequence, type, status, payload_json, created_at) VALUES (?1, ?2, 1, 'accepted', 'queued', '{}', ?3)",
             )
             .bind(`${run.id}:event:1`, run.id, input.acceptedAt),
-          this.#database
+          );
+          statements.push(
+            this.#database
             .prepare(
               "INSERT INTO ai_dispatch_outbox (id, run_id, attempt_id, dispatch_key, status, attempt_count, lease_token, lease_expires_at, last_error_code, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, 'pending', 0, NULL, NULL, NULL, ?5, ?5)",
             )
             .bind(dispatchId, run.id, attemptId, dispatchKey, input.acceptedAt),
-        ],
+          );
+          if (authorizationGuardId !== null) {
+            statements.push(
+              this.#database
+                .prepare("DELETE FROM tenant_transaction_guards WHERE id = ?1")
+                .bind(authorizationGuardId),
+            );
+          }
+          return statements;
+        },
       );
     } catch (error) {
+      if (input.authorization !== undefined && isAuthorizationGuardFailure(error)) {
+        throw new DurableAiRepositoryError(
+          "AUTHORIZATION_CONFLICT",
+          "session or membership changed during AI acceptance",
+        );
+      }
       const raced = await this.#findIdempotency(input);
       if (raced !== null) return this.#resolveExisting(input, raced);
       throw error;
@@ -279,6 +372,24 @@ export class DurableAiRepository {
     assertIdentifier(dispatchKey, "dispatchKey");
     const row = await this.#findDispatch(dispatchKey);
     return row === null ? null : decodeDispatch(row);
+  }
+
+  async getRunInput(
+    runId: string,
+    scope: DurableRunInputReadScope,
+  ): Promise<DurableRunInput | null> {
+    assertIdentifier(runId, "runId");
+    assertIdentifier(scope.organizationId, "runInput.organizationId");
+    assertIdentifier(scope.userId, "runInput.userId");
+    assertUtcTimestamp(scope.now, "runInput.now");
+    const row = await this.#database
+      .prepare(
+        "SELECT input.run_id, input.organization_id, input.user_id, input.input_json, input.retention_expires_at, input.created_at FROM ai_run_inputs AS input INNER JOIN ai_runs AS run ON run.id = input.run_id WHERE input.run_id = ?1 AND input.organization_id = ?2 AND input.user_id = ?3 AND run.organization_id = ?2 AND run.user_id = ?3 AND input.retention_expires_at > ?4",
+      )
+      .bind(runId, scope.organizationId, scope.userId, scope.now)
+      .first<StoredRunInputRow>();
+    if (row === null) return null;
+    return decodeRunInput(row);
   }
 
   async claimDispatch(input: DispatchClaimInput): Promise<DispatchClaim | null> {
@@ -542,6 +653,9 @@ export class DurableAiRepository {
     input: DurableRunAcceptanceInput,
     existing: StoredIdempotencyRow,
   ): Promise<DurableRunAcceptance> {
+    if (input.authorization !== undefined) {
+      await this.#assertAuthorization(input.authorization);
+    }
     if (existing.user_id !== input.userId) {
       throw new DurableAiRepositoryError("CORRUPT_STATE", "idempotency principal is invalid");
     }
@@ -551,7 +665,37 @@ export class DurableAiRepository {
         "idempotency key was reused with a different payload",
       );
     }
+    if (input.inputJson !== undefined && input.inputRetentionExpiresAt !== undefined) {
+      const storedInput = await this.getRunInput(existing.run_id, {
+        organizationId: input.organizationId,
+        userId: input.userId,
+        now: input.acceptedAt,
+      });
+      if (storedInput === null || storedInput.inputJson !== input.inputJson) {
+        throw new DurableAiRepositoryError(
+          "CORRUPT_STATE",
+          "durable input is missing or does not match the idempotent request",
+        );
+      }
+    }
     return { ...(await this.#loadAcceptance(existing.run_id)), duplicate: true };
+  }
+
+  async #assertAuthorization(snapshot: AiAuthorizationSnapshot): Promise<void> {
+    const guardId = crypto.randomUUID();
+    try {
+      await this.#database.batch([
+        authorizationGuardStatement(this.#database, guardId, snapshot),
+        this.#database
+          .prepare("DELETE FROM tenant_transaction_guards WHERE id = ?1")
+          .bind(guardId),
+      ]);
+    } catch {
+      throw new DurableAiRepositoryError(
+        "AUTHORIZATION_CONFLICT",
+        "session or membership is no longer active",
+      );
+    }
   }
 
   async #loadAcceptance(runId: string): Promise<Omit<DurableRunAcceptance, "duplicate">> {
@@ -637,6 +781,37 @@ function validateAcceptanceInput(input: DurableRunAcceptanceInput): void {
     assertIdentifier(value, key);
   }
   assertUtcTimestamp(input.acceptedAt, "acceptedAt");
+  const hasInputJson = input.inputJson !== undefined;
+  const hasInputRetention = input.inputRetentionExpiresAt !== undefined;
+  if (hasInputJson !== hasInputRetention) {
+    throw new DurableAiRepositoryError(
+      "INVALID_INPUT",
+      "inputJson and inputRetentionExpiresAt must be provided together",
+    );
+  }
+  if (hasInputJson && hasInputRetention) {
+    assertDurableInputJson(input.inputJson);
+    assertUtcTimestamp(input.inputRetentionExpiresAt, "inputRetentionExpiresAt");
+    if (Date.parse(input.inputRetentionExpiresAt) <= Date.parse(input.acceptedAt)) {
+      throw new DurableAiRepositoryError(
+        "INVALID_INPUT",
+        "inputRetentionExpiresAt must be after acceptedAt",
+      );
+    }
+  }
+  if (input.authorization !== undefined) {
+    validateAuthorizationSnapshot(input.authorization);
+    if (
+      input.authorization.organizationId !== input.organizationId ||
+      input.authorization.userId !== input.userId ||
+      input.authorization.nowEpochMs !== Date.parse(input.acceptedAt)
+    ) {
+      throw new DurableAiRepositoryError(
+        "INVALID_INPUT",
+        "authorization snapshot does not match the acceptance scope",
+      );
+    }
+  }
   if (typeof input.usage !== "object" || input.usage === null) {
     throw new DurableAiRepositoryError("INVALID_INPUT", "usage input is invalid");
   }
@@ -644,6 +819,160 @@ function validateAcceptanceInput(input: DurableRunAcceptanceInput): void {
   if (typeof reservation !== "object" || reservation === null) {
     throw new DurableAiRepositoryError("INVALID_INPUT", "reservation input is invalid");
   }
+}
+
+function assertDurableInputJson(value: unknown): asserts value is string {
+  if (typeof value !== "string") {
+    throw new DurableAiRepositoryError("INVALID_INPUT", "inputJson must be a string");
+  }
+  if (new TextEncoder().encode(value).byteLength > MAX_DURABLE_INPUT_BYTES) {
+    throw new DurableAiRepositoryError("INVALID_INPUT", "inputJson is too large");
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value) as unknown;
+  } catch {
+    throw new DurableAiRepositoryError("INVALID_INPUT", "inputJson must be valid JSON");
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    throw new DurableAiRepositoryError("INVALID_INPUT", "inputJson must contain an object");
+  }
+}
+
+function validateAuthorizationSnapshot(snapshot: AiAuthorizationSnapshot): void {
+  for (const [field, value] of Object.entries({
+    sessionId: snapshot.sessionId,
+    userId: snapshot.userId,
+    organizationId: snapshot.organizationId,
+    memberId: snapshot.memberId,
+  })) {
+    assertIdentifier(value, `authorization.${field}`);
+  }
+  for (const [field, value] of Object.entries({
+    nowEpochMs: snapshot.nowEpochMs,
+    sessionExpiresAt: snapshot.sessionExpiresAt,
+    sessionCreatedAt: snapshot.sessionCreatedAt,
+    sessionUpdatedAt: snapshot.sessionUpdatedAt,
+    userStateVersion: snapshot.userStateVersion,
+    organizationStateVersion: snapshot.organizationStateVersion,
+    membershipStateVersion: snapshot.membershipStateVersion,
+  })) {
+    if (!Number.isSafeInteger(value) || value < 0) {
+      throw new DurableAiRepositoryError(
+        "INVALID_INPUT",
+        `authorization.${field} is invalid`,
+      );
+    }
+  }
+  if (
+    snapshot.userStateVersion < 1 ||
+    snapshot.organizationStateVersion < 1 ||
+    snapshot.membershipStateVersion < 1 ||
+    snapshot.sessionExpiresAt <= snapshot.nowEpochMs ||
+    snapshot.sessionCreatedAt <= snapshot.nowEpochMs - AI_SESSION_ABSOLUTE_MS ||
+    snapshot.sessionUpdatedAt <= snapshot.nowEpochMs - AI_SESSION_IDLE_MS
+  ) {
+    throw new DurableAiRepositoryError(
+      "INVALID_INPUT",
+      "authorization snapshot is expired or invalid",
+    );
+  }
+}
+
+function authorizationGuardStatement(
+  database: D1Database,
+  guardId: string,
+  snapshot: AiAuthorizationSnapshot,
+): D1PreparedStatement {
+  return database
+    .prepare(
+      `INSERT INTO tenant_transaction_guards (id, assertion)
+       SELECT ?1, CASE WHEN EXISTS (
+         SELECT 1
+           FROM session
+           JOIN user ON user.id = session.user_id
+           JOIN user_account_states AS user_state
+             ON user_state.user_id = user.id
+           JOIN organization_states AS organization_state
+             ON organization_state.organization_id = ?11
+           JOIN member
+             ON member.organization_id = ?11
+            AND member.user_id = ?3
+           JOIN membership_states AS membership_state
+             ON membership_state.member_id = member.id
+          WHERE session.id = ?2
+            AND session.user_id = ?3
+            AND session.expires_at = ?4
+            AND session.created_at = ?5
+            AND session.updated_at = ?6
+            AND session.expires_at > ?7
+            AND session.created_at > ?8
+            AND session.updated_at > ?9
+            AND user.email_verified = 1
+            AND user_state.status = 'active'
+            AND user_state.version = ?10
+            AND organization_state.status = 'active'
+            AND organization_state.version = ?12
+            AND member.id = ?13
+            AND member.organization_id = ?11
+            AND member.user_id = ?3
+            AND member.role IN ('owner', 'admin', 'member')
+            AND membership_state.organization_id = member.organization_id
+            AND membership_state.user_id = member.user_id
+            AND membership_state.status = 'active'
+            AND membership_state.version = ?14
+            AND (SELECT COUNT(*)
+                   FROM member AS duplicate_member
+                  WHERE duplicate_member.organization_id = ?11
+                    AND duplicate_member.user_id = ?3) = 1
+            AND (SELECT COUNT(*)
+                   FROM membership_states AS duplicate_state
+                  WHERE duplicate_state.member_id = member.id) = 1
+       ) THEN 1 ELSE 0 END`,
+    )
+    .bind(
+      guardId,
+      snapshot.sessionId,
+      snapshot.userId,
+      snapshot.sessionExpiresAt,
+      snapshot.sessionCreatedAt,
+      snapshot.sessionUpdatedAt,
+      snapshot.nowEpochMs,
+      snapshot.nowEpochMs - AI_SESSION_ABSOLUTE_MS,
+      snapshot.nowEpochMs - AI_SESSION_IDLE_MS,
+      snapshot.userStateVersion,
+      snapshot.organizationId,
+      snapshot.organizationStateVersion,
+      snapshot.memberId,
+      snapshot.membershipStateVersion,
+    );
+}
+
+function isAuthorizationGuardFailure(error: unknown): boolean {
+  return error instanceof Error && error.message.includes("tenant_transaction_guards");
+}
+
+function decodeRunInput(row: StoredRunInputRow): DurableRunInput {
+  assertIdentifier(row.run_id, "runInput.run_id");
+  assertIdentifier(row.organization_id, "runInput.organization_id");
+  assertIdentifier(row.user_id, "runInput.user_id");
+  assertDurableInputJson(row.input_json);
+  assertUtcTimestamp(row.retention_expires_at, "runInput.retention_expires_at");
+  assertUtcTimestamp(row.created_at, "runInput.created_at");
+  if (Date.parse(row.retention_expires_at) <= Date.parse(row.created_at)) {
+    throw new DurableAiRepositoryError(
+      "CORRUPT_STATE",
+      "stored run input retention has expired before creation",
+    );
+  }
+  return {
+    runId: row.run_id,
+    organizationId: row.organization_id,
+    userId: row.user_id,
+    inputJson: row.input_json,
+    retentionExpiresAt: row.retention_expires_at,
+    createdAt: row.created_at,
+  };
 }
 
 function assertLeaseInput(input: DispatchLeaseInput): void {

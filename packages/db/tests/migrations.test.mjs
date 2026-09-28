@@ -38,6 +38,7 @@ const migrationNames = [
   "0008_auth-email-rate-limits.sql",
   "0009_magenta_adam_destine.sql",
   "0010_classy_shiva.sql",
+  "0011_goofy_wrecker.sql",
 ];
 
 function run(command, args, options = {}) {

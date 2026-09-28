@@ -27,6 +27,10 @@
 
 `reserveWithAtomicStatements` は予約・残高Projection・receiptを作る同じ `D1.batch()` に、予約成功時だけ必要な隣接domainのstatementを追加するための狭い境界である。第6波ではAI repositoryがこの境界を使い、Run・Attempt・accepted event・dispatch outbox・Idempotency recordを同じbatchへ追加する。追加statement側の失敗もD1 batch全体をrollbackし、予約だけが残る状態を許可しない。通常の `reserve` は追加statementなしで従来どおり動作する。
 
+第7波では同じ追加statement境界へ、AI受付のprivate `ai_run_inputs` と認可snapshot guardを渡す。入力本文はcanonical JSON、園・本人スコープ、server選択の保持期限つきでRunと同じbatchに保存され、Usage event・監査・ログへ複製しない。認可guardはSessionの期限／state version、園state version、現在membership／membership state versionをSQLで再検査するため、preflight後に所属やSessionが変わった受付はUsage予約を含めて全rollbackする。未設定のProvider／model／quotaはtransport側で503へ閉じ、Usage層は実Providerや課金を選択しない。
+
+private inputの読取はRun ID単独では許可せず、server解決済みの園・本人scopeとcanonicalな現在時刻を条件に含める。`retention_expires_at <= now`、Runとinputのscope不一致、または入力行欠損は本文を返さず、冪等受付の再送でも202へ昇格させない。
+
 - `quota_reservations`: 予約時点のJST期間と状態snapshot、楽観排他用version
 - `quota_balances`: 園・利用者・AI App・JST期間・単位ごとの上限、予約中、消費済みProjection
 - `usage_event_receipts`: 業務event keyとpayload fingerprint。再通知のno-opと異payload拒否の正本。DB triggerで更新・削除を拒否する
@@ -63,8 +67,8 @@ Provider Usage不明ではProvider原価の予約を保持し、後日の同一A
 - remote D1と複数Worker／複数リージョンでの同時予約、精算・取消競合、クラッシュ復旧
 - 台帳からのProjection再構築Jobと、remote D1 backup／recovery手順
 - Worker/API、Run・Attempt、Provider Request ID、認可、監査、実Provider Usage・請求照合との接続
-- AI repositoryのfingerprint生成、Session・現在membershipの検査、公開POST routeへのmountは未接続。これらはtransport／認証境界の責務であり、repositoryの受入試験から推測しない
+- 実Provider／Queue／課金は未接続。HTTP transportはserver側でfingerprintを生成し、実Session Cookie・現在membershipのpreflightとD1内のatomic guardへ接続済みだが、標準アプリはserver config未設定の503のままであり、remote D1の受入を代替しない
 - 実料金表の承認、運用上限、課金プラン、決済
 - T-COST-01の実Provider請求・実台帳照合と、T-COST-02のremote D1並行実行試験
 
-local D1の検証はremote D1や実Providerの受入を代替しない。第6波はAI Run・枠予約・dispatch outboxの原子保存を検証するが、このrepositoryだけを根拠に公開APIの202、実Providerのexactly-once、remote D1のクラッシュ復旧を合格扱いにしてはならない。
+local D1の検証はremote D1や実Providerの受入を代替しない。第6〜7波はAI Run・枠予約・dispatch outbox・private inputの原子保存と認可guardを検証し、`service-auth-integration.test.mjs`でローカルHTTP mountと実Cookieも確認するが、実Providerのexactly-once、remote D1のクラッシュ復旧を合格扱いにしてはならない。

@@ -76,6 +76,8 @@ export async function issueBoundPresignedUpload(
       expectedOrigin.pathname !== "/" ||
       expectedOrigin.search !== "" ||
       expectedOrigin.hash !== "" ||
+      expectedOrigin.username !== "" ||
+      expectedOrigin.password !== "" ||
       issuedUrl.protocol !== "https:" ||
       issuedUrl.origin !== expectedOrigin.origin ||
       issuedUrl.username !== "" ||
@@ -102,11 +104,14 @@ export const unconnectedPresignedUploadIssuer: PresignedUploadIssuer = Object.fr
   },
 });
 
-interface ActorRequest {
+interface SessionActorRequest {
   readonly sessionId: string;
   readonly actorUserId: string;
-  readonly organizationId: string;
   readonly nowEpochMs: number;
+}
+
+interface ActorRequest extends SessionActorRequest {
+  readonly organizationId: string;
 }
 
 export interface InitializeFileRequest extends ActorRequest {
@@ -116,8 +121,10 @@ export interface InitializeFileRequest extends ActorRequest {
   readonly uploadExpiresAtMs: number;
 }
 
-export interface FileOperationRequest extends ActorRequest {
+export interface FileOperationRequest extends SessionActorRequest {
   readonly fileId: string;
+  /** Complete/get derive the organization from the persisted file metadata. */
+  readonly organizationId?: string;
 }
 
 export interface InitializedFile {
@@ -133,8 +140,18 @@ export interface RetrievedFile {
   readonly sha256: string;
 }
 
+export interface PendingFileAssertion {
+  readonly fileId: string;
+  readonly organizationId: string;
+  readonly ownerUserId: string;
+  readonly uploadExpiresAtMs: number;
+  readonly retentionExpiresAtMs: number;
+}
+
 export interface FileStorageService {
   initialize(request: InitializeFileRequest): Promise<InitializedFile>;
+  /** Recheck an initialization replay without reading R2 or changing state. */
+  assertPending(request: FileOperationRequest): Promise<PendingFileAssertion>;
   complete(request: FileOperationRequest): Promise<{ readonly replayed: boolean }>;
   get(request: FileOperationRequest): Promise<RetrievedFile>;
 }
@@ -183,15 +200,21 @@ function validEpoch(value: unknown): value is number {
   return Number.isSafeInteger(value) && (value as number) >= 0;
 }
 
-function assertActorRequest(request: ActorRequest): void {
+function assertSessionActorRequest(request: SessionActorRequest): void {
   if (
     typeof request !== "object" ||
     request === null ||
     !validIdentifier(request.sessionId) ||
     !validIdentifier(request.actorUserId) ||
-    !validIdentifier(request.organizationId) ||
     !validEpoch(request.nowEpochMs)
   ) {
+    throw new FileStorageError("invalid_input");
+  }
+}
+
+function assertActorRequest(request: ActorRequest): void {
+  assertSessionActorRequest(request);
+  if (!validIdentifier(request.organizationId)) {
     throw new FileStorageError("invalid_input");
   }
 }
@@ -367,7 +390,13 @@ async function loadAuthorizedFile(
   database: D1Database,
   request: FileOperationRequest,
 ): Promise<FileRow> {
-  await authorize(database, request);
+  assertSessionActorRequest(request);
+  if (
+    request.organizationId !== undefined &&
+    !validIdentifier(request.organizationId)
+  ) {
+    throw new FileStorageError("invalid_input");
+  }
   let row: FileRow;
   try {
     row = await loadFile(database, request.fileId);
@@ -377,7 +406,20 @@ async function loadAuthorizedFile(
     }
     throw error;
   }
-  await authorize(database, request, row);
+  if (
+    request.organizationId !== undefined &&
+    request.organizationId !== row.organization_id
+  ) {
+    throw new FileStorageError("access_denied");
+  }
+  const authorizedRequest: ActorRequest = {
+    sessionId: request.sessionId,
+    actorUserId: request.actorUserId,
+    organizationId: row.organization_id,
+    nowEpochMs: request.nowEpochMs,
+  };
+  await authorize(database, authorizedRequest);
+  await authorize(database, authorizedRequest, row);
   return row;
 }
 
@@ -705,6 +747,26 @@ export function createFileStorageService(dependencies: {
           expiresAtMs: request.uploadExpiresAtMs,
         }),
       });
+    },
+
+    async assertPending(request: FileOperationRequest): Promise<PendingFileAssertion> {
+      const row = await loadAuthorizedFile(database, request);
+      if (request.nowEpochMs >= row.retention_expires_at_ms) {
+        throw new FileStorageError("retention_expired");
+      }
+      if (row.status !== "pending") {
+        throw new FileStorageError("file_not_ready");
+      }
+      if (request.nowEpochMs >= row.upload_expires_at_ms) {
+        throw new FileStorageError("upload_expired");
+      }
+      return {
+        fileId: row.id,
+        organizationId: row.organization_id,
+        ownerUserId: row.owner_user_id,
+        uploadExpiresAtMs: row.upload_expires_at_ms,
+        retentionExpiresAtMs: row.retention_expires_at_ms,
+      };
     },
 
     async complete(request: FileOperationRequest): Promise<{ readonly replayed: boolean }> {

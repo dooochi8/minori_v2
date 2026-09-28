@@ -46,18 +46,45 @@ D1 CHECKと`loadFile`の両方で、`max_bytes`を1〜5 MiBの安全な整数に
 
 実S3署名器、署名PUTの公開API、実R2への接続は未実装である。`unconnectedPresignedUploadIssuer`は常に`presigned_upload_unavailable`を返す。AWS署名処理を独自実装しない。
 
+## HTTP adapter の境界
+
+`apps/api/src/transport/files/router.ts` は、親アプリが信頼済みの依存を注入してからmountする薄いHTTP adapterである。現在の経路は次の3つに限定する。
+
+`createApp` はこのrouterを `/api/v1` 配下へmountし、既存のBetter Auth Cookie解決と4KiB bounded readerを共用する。署名器・Feature認可・永続冪等性の実装は標準アプリへ注入していないため、新規uploadは503のままである。既存ファイルの確定・取得は、現SessionとD1/R2を通して実行する。
+
+- `POST /organizations/{organizationId}/uploads`: `{feature_id, filename, mime_type, size_bytes}`を受け、サーバー生成のpendingを初期化し、署名済みPUT URLを返す。
+- `POST /files/{fileId}/complete`: 空bodyと`Idempotency-Key`だけを受け、file metadataから園を導出して完了検証する。
+- `GET /files/{fileId}/content`: file metadataから園を導出して再認可し、検証済みbytesを`no-store`で返す。
+
+全経路で`getVerifiedSession`、入力境界、現Session・所属・園状態・所有者・保持期限を確認する。書込経路は`isTrustedOrigin(...) === true`を必須とし、応答は原則`Cache-Control: no-store`と`Pragma: no-cache`を付ける。clientはactor、時刻、R2 key、retentionを指定できず、MIMEと上限byteも`image/png`・5 MiB以内のサーバー契約へ照合される。
+
+初期化は、次の親依存がすべて接続されるまで503でfail-closedになる。
+
+- `uploadOrigin` と、固定済みrequestだけを受ける`presignedUploadIssuer`
+- 現Feature権限を再検査する`authorizeFeature`
+- 園・本人・operation・冪等キー・payload fingerprintを耐久保存する`initializeIdempotency`
+
+プロセス内Mapを本番の冪等性ストアとして使わない。テスト用in-memory portは正常経路の検証専用であり、プロセス再起動・途中crash・claim commit前後のdurabilityを保証しない。`begin`が返すopaque `claimToken`は園・本人・operation・keyへscopeされ、`commit`と必須`rollback`はそのtokenだけを対象にatomicかつ再実行可能でなければならない。`rollback`はclaimをabortして同じkeyをretry可能にし、port側はlease/expiryまたは同等のcrash recoveryを持つ。初期化ではpending作成、署名発行、期限のcanonical化、claim commitの順に進む。署名発行・期限生成などcommit前に未適用と確定できる失敗だけは、同じ園・本人・pending状態に限定して行とclaimを掃除し、成功を返さない。`commit`のrejectやworker断のように適用有無が不明な失敗では、pendingとclaimを削除・rollbackせず503にして、portの再照合・replay・lease/maintenance Gateへ委ねる。D1作成後のプロセス断ではpendingが残り得るが、残ったpendingを取得可能状態へ昇格させる経路はない。
+`begin`の戻り値は、record/kindとnew claimのtoken・commit・rollback、replayのresponse shapeを検証し、null・undefined・不完全値は固定503へ閉じる。
+
+冪等replayでも保存済みresponseをそのまま返さず、`FileStorageService.assertPending`でfile IDとrequest園の一致、現Session・所属・所有者、pending状態、upload/retention期限を副作用なしに再検査する。初回issuer検証とreplay検証は同じconfigured HTTPS originのcanonical policyを使い、設定値自体もusername/passwordを許可しない。さらに署名URLはconfigured HTTPS originと一致し、credential/hashを持たず、DB pendingのupload期限をcanonical ISO値で完全一致しなければならない。ready/rejected/deletedへの状態遷移、期限切れ、所属失効、別園指定、別originのURLは再署名URLの201へ読み替えない。
+
+`complete`の`Idempotency-Key`は契約上必須だが、現adapterは新たな冪等テーブルを作らず、既存`FileStorageService`のrevision/CASとready状態による再実行安全性を使う。初期化のdurable冪等テーブルと、実R2署名・PUT proxy・delete/purge/autosave/UI接続は別Gateである。
+
 ## 検証境界
 
 ローカルMiniflareでD1とR2を接続し、T-FILE-01/T-TENANT-01/T-SAFE-02に対応する正常・否定・競合・故障試験を行う。ただし、以下は別Gateである。
 
 - 実R2の通常通信アップロード成功率95%以上
 - 実署名PUTと期限切れ署名の実環境確認
-- 公開HTTP APIとClient/iOS接続
+- 公開環境への配置とClient/iOS接続（ローカルcreateAppのHTTP mountは実装済み）
 - orphan定期清掃ジョブと運用監視
 - JPEG等の追加形式
 - 実環境での負荷、メモリ、長時間故障試験
 
 したがって、本実装だけでT-FILE-01全体またはHIRANO-377を完了扱いにしない。
+
+`apps/api/tests/service-auth-integration.test.mjs` は実際に発行したローカルSession Cookieを使い、未設定uploadの503と保存ゼロ、既存ファイルの確定・取得、別ownerへの非公開、所属停止、保持期限を検査する。合成PNGとlocal D1/R2による結合であり、実署名PUTや実R2の成功率は測定しない。
 
 ## 参照
 

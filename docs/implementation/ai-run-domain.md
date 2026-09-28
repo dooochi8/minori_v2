@@ -8,17 +8,27 @@
 
 ## この実装の範囲
 
-`apps/api/src/domain/ai/` に、外部SDKへ依存しないAI実行のドメイン契約を実装した。加えて `apps/api/src/transport/ai-runs/router.ts` に、永続済みRunの状態・確定結果取得とイベント再送だけを担う独立HTTP／SSE routerを実装した。Provider通信、DB、Queue／Outbox、認証実装、Usage台帳との接続は含まない。
+`apps/api/src/domain/ai/` に、外部SDKへ依存しないAI実行のドメイン契約とlocal D1永続化を実装した。加えて `apps/api/src/transport/ai-runs/router.ts` に永続済みRunの状態・確定結果取得とイベント再送、`acceptance-router.ts` に認証境界から注入される受付factoryを実装した。受付routeは既存Sessionへ接続しているが、Provider通信、Queue実行、実Usage精算、公開環境への配置は含まない。
 
 ## 第6波：ローカルD1の永続受付スライス
 
 `apps/api/src/domain/ai/persistence.ts` に、公開HTTP routeから独立したD1 repositoryを追加した。`acceptRun` は既存のUsage予約repositoryが提供する追加statement境界を使い、Run・初回Attempt・accepted event・idempotency record・dispatch outboxを利用枠予約と同じ `D1.batch()` へ入れる。途中のoutbox失敗やQuota拒否ではAI行と予約をすべてrollbackする。
 
-同じ園・本人・operation・Idempotency Keyの同じpayload fingerprintは、repositoryを作り直した後も同じRun／Attempt／outbox／予約を返す。本人が同じkeyを異なるpayloadで再利用した場合は拒否する。Idempotencyの正本は園×本人×operation×keyであり、別本人の同じkeyは別Runとして分離する。fingerprintの生成とSession・現在所属の検査は、このrepositoryでは行わず、認証済みAPI transportの責務とする。未認証・別園・所属失効をこのrepository単体で合格扱いにしない。
+同じ園・本人・operation・Idempotency Keyの同じpayload fingerprintは、repositoryを作り直した後も同じRun／Attempt／outbox／予約を返す。本人が同じkeyを異なるpayloadで再利用した場合は拒否する。Idempotencyの正本は園×本人×operation×keyであり、別本人の同じkeyは別Runとして分離する。fingerprintの生成とSession・現在所属の事前検査は認証済みAPI transportの責務とし、第7波ではそのsnapshotをrepositoryのatomic guardでも再検査する。未認証・別園・所属失効をこのrepository単体で合格扱いにしない。
 
 Outbox claimは条件付きguardとlease tokenで一度に一所有者だけへ渡す。Provider未呼出を確認できる固定allowlistの理由だけ、`lease_expires_at > now` の有効なleaseに限って明示的にpendingへ戻せる。期限境界・期限後のleaseは `markExpiredDispatchUnknown` で `unknown`／`reconciliation_pending` として閉じ、自動claimを止める。Provider側がexactly-onceを保証しない場合の外部二重実行・二重課金は、このrepositoryでは保証しない。
 
-domainの公開入口は `apps/api/src/domain/ai/index.ts`。transportは後続のAPI統合から明示的にmountするfactoryであり、既存API routeや `apps/api/src/index.ts` からはまだ公開していない。production用のfake repositoryも含めない。
+## 第7波：AI受付HTTPと入力本文の耐久保持
+
+`apps/api/src/transport/ai-runs/acceptance-router.ts` は、既存の認証・Origin・4KiB bounded JSON readerを注入して使う受付factoryである。正本pathは `POST /organizations/{organizationId}/ai-runs`、bodyは `feature_id`、`input`、任意の `file_ids`、`Idempotency-Key` は16〜128文字である。`mail`、`seisaku`、`nurie`、`illust`、`youroku` 以外、未認証、信頼できないOrigin、予約主体・時刻・Provider・予算を含む入力は拒否する。Provider、model、quota、feature validatorは `AiAcceptanceServerConfig` のserver-owned値だけを使い、未設定または不正設定は503へ閉じる。実Provider、Queue、課金、unlimited turns、公開環境への配置はこの波に含めない。
+
+受付前にSessionの期限・絶対期限・idle期限・確認済み状態・利用者state version、園state version、現在membershipとmembership state versionを読み、`acceptRun` のUsage予約・Run・Attempt・accepted event・Idempotency・outboxと同じD1 batch内で再検査する。snapshotがbatch中に古くなった場合はguardのCHECK違反で全体をrollbackし、202を返さない。重複keyの同一payloadだけは既存receiptを返すが、再送時も認可guardを再検査する。
+
+HTTP入力本文は `ai_run_inputs` へcanonical JSONとしてRunと同時に保存する。表はRun FK、園ID、本人ID、本文、`retention_expires_at`、作成時刻だけを持ち、event payload・audit・log・RunReceiptへ本文を複製しない。保持期限はserverが選択し、既定365日、園設定候補は30/90/180/365/730日である（園設定UIとpurge jobは未実装）。入力schemaとfile認可は未完成のため、file_idsが非空またはfeature validatorが未設定ならfail-closedとする。`getRunInput` はprivate tableの耐久読取境界で、Run IDだけでは本文を返さず、serverが解決した園・本人scopeと現在時刻を必須にして期限切れ（境界を含む）を返さない。既存のRun状態／SSE本文投影とは別責務である。冪等再送時に本文行が欠損またはfingerprint対象本文と不一致なら202を返さず、永続状態不整合として503へ閉じる。
+
+domainの公開入口は `apps/api/src/domain/ai/index.ts`。`createApp` は受付factoryを `/api/v1` 配下へmountし、Better Auth Cookieから得たSessionを渡す。信頼済み設定は第2引数の `aiAcceptance` だけから渡し、通常アプリでは未設定のため503、featuresのavailableもfalseのままである。状態GET／SSEのfactoryは未mountであり、production用のfake repositoryも含めない。
+
+`apps/api/tests/service-auth-integration.test.mjs` は実際に発行したローカルCookieとlocal D1を使い、未設定時の保存ゼロ、テスト専用server configでの本文・利用枠の同時保存、同じキーの再送、改ざん・Quota超過・所属停止・Session期限切れの拒否を検証する。テスト用Provider IDを保存するだけで、外部Providerは呼び出さない。
 
 ## RunとAttempt
 
@@ -124,4 +134,4 @@ streamは1回のpullにつき1イベントだけ進め、読み手のbackpressur
 - 欠落・非object・Arrayの結果shapeを固定エラーへ閉じ、例外詳細を出さないこと
 - repositoryのbounded読取引数とsequence連続性
 
-この単体検証と第6波のD1検証は対象domain・永続受付・安全な再claimの証拠であり、実ProviderのCapability・保持条件・料金、公開APIへのmount、実Session・現在所属・永続repositoryとの接続、SSE復旧率95%の実環境計測、remote D1／Queueでの202後耐久性、Provider受付後のexactly-once、Usage精算、Dify通信0件を合格とするものではない。これらは後続統合とPhase 0試験に残す。
+この単体検証と第6〜7波のlocal D1／実Cookie結合検証は対象domain・永続受付・認可snapshot guard・入力本文の耐久保存・安全な再claimの証拠であり、実ProviderのCapability・保持条件・料金、公開環境での認証と配置、SSE復旧率95%の実環境計測、remote D1／Queueでの202後耐久性、Provider受付後のexactly-once、Usage精算、Dify通信0件を合格とするものではない。これらは後続統合とPhase 0試験に残す。

@@ -565,6 +565,30 @@ export const aiRuns = sqliteTable(
   ],
 );
 
+export const aiRunInputs = sqliteTable(
+  "ai_run_inputs",
+  {
+    runId: text("run_id")
+      .primaryKey()
+      .references(() => aiRuns.id, { onDelete: "cascade" }),
+    organizationId: text("organization_id").notNull(),
+    userId: text("user_id").notNull(),
+    inputJson: text("input_json").notNull(),
+    retentionExpiresAt: text("retention_expires_at").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [
+    index("ai_run_inputs_organization_retention_idx").on(
+      table.organizationId,
+      table.retentionExpiresAt,
+    ),
+    check(
+      "ai_run_inputs_identifiers_nonempty",
+      sql`length(trim(${table.runId})) > 0 AND length(trim(${table.organizationId})) > 0 AND length(trim(${table.userId})) > 0 AND length(trim(${table.inputJson})) > 0 AND length(trim(${table.retentionExpiresAt})) > 0 AND length(trim(${table.createdAt})) > 0`,
+    ),
+  ],
+);
+
 export const aiIdempotencyRecords = sqliteTable(
   "ai_idempotency_records",
   {
