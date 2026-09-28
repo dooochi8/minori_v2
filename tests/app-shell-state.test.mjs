@@ -5,10 +5,14 @@ import {
   AI_APPS,
   GARDEN_STATUS_COPY,
   THEME_STORAGE_KEY,
+  createSessionActivityTracker,
   createSessionAttemptGuard,
+  getSharedSessionActivityTracker,
   normalizeTheme,
   readThemePreference,
+  resetSharedSessionActivityTracker,
   restoreSession,
+  shouldApplySessionActivityResult,
   writeThemePreference,
 } from "../apps/client/app/app-shell-model.ts";
 
@@ -75,6 +79,189 @@ test("ログアウト後に遅いSession復元結果を反映しない", async (
   await restore;
 
   assert.deepEqual(state, { kind: "signed_out" });
+});
+
+test("明示操作のactivityは間隔内の連打を抑え、通信失敗は次回操作を妨げない", async () => {
+  let now = 1_000;
+  const calls = [];
+  const responses = [
+    new Response("{}", { status: 503 }),
+    new Response(JSON.stringify({ status: "active" }), { status: 200 }),
+  ];
+  const request = async (input, init) => {
+    calls.push({ input, init });
+    return responses.shift();
+  };
+  const tracker = createSessionActivityTracker({ intervalMs: 5_000, now: () => now });
+
+  assert.equal(await tracker.record(request), "failed");
+  assert.equal(await tracker.record(request), "recorded");
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].input, "/api/auth/session/activity");
+  assert.equal(calls[0].init.method, "POST");
+  assert.equal(calls[0].init.credentials, "same-origin");
+
+  now += 1_000;
+  assert.equal(await tracker.record(request), "throttled");
+  now += 5_000;
+  responses.push(new Response(JSON.stringify({ status: "active" }), { status: 200 }));
+  assert.equal(await tracker.record(request), "recorded");
+  assert.equal(calls.length, 3);
+});
+
+test("activityの同時実行を1回にまとめ、401をSession失効として返す", async () => {
+  let release;
+  const pending = new Promise((resolve) => {
+    release = resolve;
+  });
+  let callCount = 0;
+  const tracker = createSessionActivityTracker({ intervalMs: 1_000 });
+  const request = async () => {
+    callCount += 1;
+    await pending;
+    return new Response("{}", { status: 401 });
+  };
+
+  const first = tracker.record(request);
+  const second = tracker.record(request);
+  await Promise.resolve();
+  assert.equal(callCount, 1);
+  release();
+  assert.equal(await first, "signed_out");
+  assert.equal(await second, "signed_out");
+});
+
+test("古いactivity応答は現在のSession trackerが変わったら失効させない", () => {
+  assert.equal(shouldApplySessionActivityResult("signed_out", true, true), true);
+  assert.equal(shouldApplySessionActivityResult("signed_out", true, false), false);
+  assert.equal(shouldApplySessionActivityResult("signed_out", false, true), false);
+  assert.equal(shouldApplySessionActivityResult("signed_out", true, true, false), false);
+  assert.equal(shouldApplySessionActivityResult("failed", true, true), false);
+});
+
+test("応答がハングしてもactivityのin-flightを解放し、次の操作を再試行できる", async () => {
+  let callCount = 0;
+  const tracker = createSessionActivityTracker({ timeoutMs: 5 });
+  const request = async () => {
+    callCount += 1;
+    if (callCount === 1) return new Promise(() => {});
+    return new Response(JSON.stringify({ status: "active" }), { status: 200 });
+  };
+
+  assert.equal(await tracker.record(request), "failed");
+  assert.equal(await tracker.record(request), "recorded");
+  assert.equal(callCount, 2);
+});
+
+test("レスポンス本文のstallもactivity timeoutで中断し、次の操作を再試行できる", async () => {
+  let callCount = 0;
+  let cancelled = false;
+  const stalledBody = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array([1]));
+    },
+    pull() {
+      return new Promise(() => {});
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+  const request = async () => {
+    callCount += 1;
+    if (callCount === 1) return new Response(stalledBody, { status: 200 });
+    return new Response("{}", { status: 200 });
+  };
+  const tracker = createSessionActivityTracker({ timeoutMs: 20 });
+
+  assert.equal(await tracker.record(request), "failed");
+  assert.equal(cancelled, true);
+  assert.equal(await tracker.record(request), "recorded");
+  assert.equal(callCount, 2);
+});
+
+test("同一emailのrestore世代を跨ぐ旧401は新しいrecord購読者へ共有しない", async () => {
+  resetSharedSessionActivityTracker();
+  let releaseOld;
+  const oldPending = new Promise((resolve) => {
+    releaseOld = resolve;
+  });
+  let callCount = 0;
+  const request = async () => {
+    callCount += 1;
+    if (callCount === 1) {
+      await oldPending;
+      return new Response("{}", { status: 401 });
+    }
+    return new Response("{}", { status: 200 });
+  };
+  const oldTracker = getSharedSessionActivityTracker("same@example.test");
+  const oldGeneration = oldTracker.getGeneration();
+  const oldResult = oldTracker.record(request, oldGeneration);
+  await Promise.resolve();
+
+  const currentTracker = getSharedSessionActivityTracker("same@example.test");
+  const currentGeneration = currentTracker.getGeneration();
+  const currentResult = currentTracker.record(request, currentGeneration);
+  assert.equal(currentTracker, oldTracker);
+  assert.equal(callCount, 1);
+
+  releaseOld();
+  assert.equal(await oldResult, "signed_out");
+  assert.equal(await currentResult, "failed");
+  assert.equal(
+    shouldApplySessionActivityResult(
+      "signed_out",
+      true,
+      true,
+      currentTracker.isGenerationCurrent(oldGeneration),
+    ),
+    false,
+  );
+  resetSharedSessionActivityTracker();
+});
+
+test("restore世代を進めても既存activityの間隔抑制を維持する", async () => {
+  let now = 1_000;
+  let callCount = 0;
+  const tracker = createSessionActivityTracker({
+    intervalMs: 5_000,
+    now: () => now,
+  });
+  const request = async () => {
+    callCount += 1;
+    return new Response("{}", { status: 200 });
+  };
+
+  assert.equal(await tracker.record(request), "recorded");
+  tracker.beginSessionRestore();
+  now += 1_000;
+  assert.equal(await tracker.record(request), "throttled");
+  assert.equal(callCount, 1);
+});
+
+test("reset後に旧activityの成功応答で間隔抑制を復活させない", async () => {
+  let releaseOld;
+  const oldPending = new Promise((resolve) => {
+    releaseOld = resolve;
+  });
+  let callCount = 0;
+  const request = async () => {
+    callCount += 1;
+    if (callCount === 1) {
+      await oldPending;
+    }
+    return new Response("{}", { status: 200 });
+  };
+  const tracker = createSessionActivityTracker({ intervalMs: 5_000 });
+  const oldResult = tracker.record(request);
+  await Promise.resolve();
+  tracker.reset();
+  releaseOld();
+
+  assert.equal(await oldResult, "recorded");
+  assert.equal(await tracker.record(request), "recorded");
+  assert.equal(callCount, 2);
 });
 
 test("園状態は未接続、空、失敗、取得済みを別の案内にする", () => {
