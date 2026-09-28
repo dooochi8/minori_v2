@@ -52,6 +52,9 @@ test("履歴projectionは本人・園の一致とbounded itemsを要求する", 
     { kind: "identity_mismatch" },
   );
   assert.equal(parseAiRunHistoryResponse({ ...page, userId: 42 }, "garden-a", "user-a"), null);
+  assert.equal(parseAiRunHistoryResponse({ ...page, userId: "other-user" }, "garden-a", "user-a"), null);
+  assert.equal(parseAiRunHistoryResponse({ ...page, userId: "other-user", items: "malformed" }, "garden-a", "user-a"), null);
+  assert.equal(parseAiRunHistoryResponse({ ...page, userId: "other-user", items: [{}] }, "garden-a", "user-a"), null);
   assert.equal(parseAiRunHistoryResponse({ ...page, items: [historyItem(), historyItem({ runId: "run-1" })] }, "garden-a", "user-a"), null);
   assert.equal(parseAiRunHistoryResponse({ ...page, items: Array.from({ length: AI_RUN_HISTORY_LIMIT + 1 }, (_, index) => historyItem({ runId: `run-${index}` })) }, "garden-a", "user-a"), null);
   assert.equal(parseAiRunHistoryResponse({ ...page, items: [historyItem({ updatedAt: "2026-09-28T00:00:00.0000Z" })] }, "garden-a", "user-a"), null);
@@ -74,6 +77,8 @@ test("詳細projectionは結果をsucceeded+settledの確定値だけ受け付�
   );
   assert.equal(parseAiRunResponse({ ...result, userId: 42 }, "run-1", "garden-a", "user-a"), null);
   assert.equal(parseAiRunResponse({ ...result, runId: "run-2" }, "run-1", "garden-a", "user-a"), null);
+  assert.equal(parseAiRunResponse({ ...result, organizationId: "garden-b", featureId: "unknown-feature" }, "run-1", "garden-a", "user-a"), null);
+  assert.equal(parseAiRunResponse({ ...result, organizationId: "garden-b", status: "unknown" }, "run-1", "garden-a", "user-a"), null);
   assert.equal(parseAiRunResponse({ ...result, status: "streaming", result: null }, "run-1", "garden-a", "user-a").status, "streaming");
   assert.equal(parseAiRunResponse({ ...result, result: { reference: "artifact-1", content: "x".repeat(8_193) } }, "run-1", "garden-a", "user-a"), null);
   assert.equal(parseAiRunResponse({ ...result, result: { reference: "artifact-1", content: "<script>alert(1)</script>" } }, "run-1", "garden-a", "user-a").result.content, "<script>alert(1)</script>");
