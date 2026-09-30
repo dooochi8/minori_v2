@@ -5,7 +5,8 @@ import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
-import { HistoryList, AiResultMessage } from "../ai-results/components";
+import { AiResultMessage } from "../ai-results/components";
+import { FilteredHistory } from "../ai-results/history-filters";
 import { useAiRunHistory } from "../ai-results/hooks";
 
 export function meta() {
@@ -85,12 +86,15 @@ export default function Runs() {
                 <span>{history.state.reason === "unauthorized" ? "再度ログインすると確認できます。" : "接続を確認して、もう一度お試しください。"}</span>
                 <button className="secondary-button" type="button" onClick={history.refresh}>もう一度取得する</button>
               </AiResultMessage>
+            ) : history.state.page.organizationId !== selectedGardenId || history.state.page.userId !== userId ? (
+              <AiResultMessage title="選択した園の履歴を読み込んでいます…" />
             ) : (
-              <HistoryList
-                items={history.state.page.items}
-                nextCursor={history.state.page.nextCursor}
+              <FilteredHistory
+                key={JSON.stringify([userId, selectedGardenId])}
+                page={history.state.page}
                 loadingMore={history.state.loadingMore}
                 onLoadMore={history.loadMore}
+                onRefresh={history.refresh}
               />
             )}
           </section>

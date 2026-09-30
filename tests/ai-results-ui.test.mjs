@@ -13,7 +13,7 @@ const [runs, run, model, hooks, components, css] = await Promise.all([
 
 test("AI結果は本人の履歴を主導線にし、手入力Run IDを要求しない", () => {
   assert.match(runs, /useAiRunHistory/u);
-  assert.match(runs, /HistoryList/u);
+  assert.match(runs, /FilteredHistory/u);
   assert.match(run, /useParams/u);
   assert.match(run, /organizationId/u);
   assert.doesNotMatch(runs, /<input[^>]+run/iu);

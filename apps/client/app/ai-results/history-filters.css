@@ -1,0 +1,67 @@
+.ai-history-filters {
+  min-width: 0;
+  margin: 0;
+  padding: 1rem;
+  border: 1px solid var(--app-line);
+  border-radius: 1rem;
+  background: var(--app-surface);
+}
+
+.ai-history-filters legend {
+  padding-inline: 0.4rem;
+  color: var(--app-heading);
+  font-weight: 700;
+}
+
+.ai-history-filters__fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.ai-history-filters label { min-width: 0; margin: 0; }
+
+.ai-history-filters select {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.75rem;
+  margin-top: 0.45rem;
+  padding: 0.55rem;
+  border: 1px solid var(--app-control-line);
+  border-radius: 0.6rem;
+  color: var(--app-ink);
+  background: var(--app-surface);
+  font: inherit;
+  font-size: 1rem;
+}
+
+.ai-history-filters select:focus-visible {
+  outline: 0.2rem solid var(--app-focus);
+  outline-offset: 0.2rem;
+}
+
+.ai-history-filters__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-top: 0.85rem;
+}
+
+.ai-history-filters__actions button {
+  width: auto;
+  min-height: 2.75rem;
+  margin: 0;
+  padding-inline: 0.9rem;
+}
+
+.ai-history-filters__scope {
+  color: var(--app-muted);
+  font-size: 0.875rem;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 32rem) {
+  .ai-history-filters__fields { grid-template-columns: minmax(0, 1fr); }
+  .ai-history-filters__actions button { width: 100%; }
+}
