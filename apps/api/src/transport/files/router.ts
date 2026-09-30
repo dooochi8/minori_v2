@@ -31,6 +31,12 @@ export interface FileFeatureAuthorizationInput {
   readonly featureId: string;
 }
 
+export interface FileUploadDependencies {
+  readonly uploadOrigin: string;
+  readonly presignedUploadIssuer: PresignedUploadIssuer;
+  readonly authorizeFeature: (input: FileFeatureAuthorizationInput) => Promise<boolean>;
+}
+
 export interface FileInitializeIdempotencyInput {
   readonly organizationId: string;
   readonly userId: string;
@@ -97,6 +103,10 @@ export interface FileInitializeIdempotencyPort {
 }
 
 export interface FilesRouterOptions {
+  /** Resolve server-only signer configuration per request, never from its body. */
+  readonly createUploadDependencies?: (
+    bindings: CloudflareBindings,
+  ) => FileUploadDependencies | undefined;
   readonly getVerifiedSession: (
     request: Request,
     bindings: CloudflareBindings,
@@ -526,12 +536,22 @@ export function createFilesRouter(options: FilesRouterOptions): Hono<AppEnvironm
     }
     const sessionResult = await readVerifiedSession(options, request, bindings);
     if ("response" in sessionResult) return sessionResult.response;
-    if (options.presignedUploadIssuer === undefined || options.uploadOrigin === undefined) {
+    let upload: Partial<FileUploadDependencies>;
+    try {
+      // Explicit dependency injection remains a server/test-only override.
+      upload = options.presignedUploadIssuer !== undefined || options.uploadOrigin !== undefined || options.authorizeFeature !== undefined
+        ? options
+        : options.createUploadDependencies?.(bindings) ?? {};
+    } catch {
       return unavailable("FILE_UPLOAD_UNAVAILABLE");
     }
-    if (options.authorizeFeature === undefined) {
+    if (upload.presignedUploadIssuer === undefined || upload.uploadOrigin === undefined) {
+      return unavailable("FILE_UPLOAD_UNAVAILABLE");
+    }
+    if (upload.authorizeFeature === undefined) {
       return unavailable("FILE_INITIALIZE_UNAVAILABLE");
     }
+    const { presignedUploadIssuer, uploadOrigin, authorizeFeature } = upload;
     let initializeIdempotency: FileInitializeIdempotencyPort | undefined;
     try {
       initializeIdempotency =
@@ -556,7 +576,7 @@ export function createFilesRouter(options: FilesRouterOptions): Hono<AppEnvironm
 
     let featureAllowed: boolean;
     try {
-      featureAllowed = await options.authorizeFeature({
+      featureAllowed = await authorizeFeature({
         request,
         bindings,
         session: sessionResult.session,
@@ -610,6 +630,27 @@ export function createFilesRouter(options: FilesRouterOptions): Hono<AppEnvironm
       if (claim.kind === "new") await rollbackClaim(claim);
       return unavailable();
     }
+    const recheckBeforeGrant = async (fileId: string): Promise<Response | null> => {
+      const currentNow = nowEpochMs(options);
+      if (currentNow === null) return unavailable("CLOCK_UNAVAILABLE");
+      try {
+        await service.assertPending({
+          sessionId: sessionResult.session.sessionId,
+          actorUserId: sessionResult.session.userId,
+          fileId, organizationId, nowEpochMs: currentNow,
+        });
+      } catch (error) {
+        return mapStorageError(error);
+      }
+      try {
+        if (await authorizeFeature({ request, bindings, session: sessionResult.session, organizationId, featureId: input.featureId }) !== true) {
+          return errorResponse("FILE_FEATURE_FORBIDDEN", "このFeatureではファイルを利用できません。", 403);
+        }
+      } catch {
+        return unavailable("FILE_FEATURE_UNAVAILABLE");
+      }
+      return null;
+    };
     if (claim.kind === "replay") {
       let pending: Awaited<ReturnType<FileStorageService["assertPending"]>>;
       try {
@@ -626,12 +667,14 @@ export function createFilesRouter(options: FilesRouterOptions): Hono<AppEnvironm
       if (
         !initializeResponse(
           claim.response,
-          options.uploadOrigin,
+          uploadOrigin,
           pending.uploadExpiresAtMs,
         )
       ) {
         return unavailable("FILE_IDEMPOTENCY_UNAVAILABLE");
       }
+      const denied = await recheckBeforeGrant(claim.response.file_id);
+      if (denied !== null) return denied;
       return jsonResponse(claim.response, 201);
     }
     if (claim.kind !== "new") return unavailable("FILE_IDEMPOTENCY_UNAVAILABLE");
@@ -670,9 +713,9 @@ export function createFilesRouter(options: FilesRouterOptions): Hono<AppEnvironm
     let grant;
     try {
       grant = await issueBoundPresignedUpload(
-        options.presignedUploadIssuer,
+        presignedUploadIssuer,
         initialized.upload,
-        options.uploadOrigin,
+        uploadOrigin,
       );
     } catch (error) {
       await rollbackClaimAndRemovePending(
@@ -706,6 +749,11 @@ export function createFilesRouter(options: FilesRouterOptions): Hono<AppEnvironm
       if (error instanceof FileStorageError) return mapStorageError(error);
       return unavailable("FILE_IDEMPOTENCY_UNAVAILABLE");
     }
+    const deniedBeforeCommit = await recheckBeforeGrant(initialized.fileId);
+    if (deniedBeforeCommit !== null) {
+      await rollbackClaimAndRemovePending(claim, bindings, initialized.fileId, organizationId, sessionResult.session.userId);
+      return deniedBeforeCommit;
+    }
     try {
       await claim.commit(response);
     } catch {
@@ -715,6 +763,10 @@ export function createFilesRouter(options: FilesRouterOptions): Hono<AppEnvironm
       // delete or rollback a possibly committed operation.
       return unavailable("FILE_IDEMPOTENCY_UNAVAILABLE");
     }
+    // A committed receipt must survive a late failure; retry still rechecks
+    // current authorization and never creates a second file under this key.
+    const deniedAfterCommit = await recheckBeforeGrant(initialized.fileId);
+    if (deniedAfterCommit !== null) return deniedAfterCommit;
     return jsonResponse(response, 201);
   });
 

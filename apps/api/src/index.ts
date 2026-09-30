@@ -34,6 +34,7 @@ import { createManagementReadRouter } from "./transport/tenancy/management-route
 import { createUsageRouter } from "./transport/usage/router.js";
 import { createInvitationRouter, type InvitationRouterOptions } from "./transport/tenancy/invitation-router.js";
 import { createFilesRouter, type FilesRouterOptions } from "./transport/files/router.js";
+import { createR2FileUploadDependencies } from "./transport/files/upload-dependencies.js";
 import { createD1FileInitializeIdempotency } from "./domain/files/idempotency.js";
 import { readAiAuthorizationSnapshot } from "./domain/ai/authorization.js";
 import { createAiRunHistoryRouter, createAiRunRouter } from "./transport/ai-runs/router.js";
@@ -51,7 +52,7 @@ export interface AppServiceOptions {
   readonly invitations?: Pick<InvitationRouterOptions, "deliverInvitation">;
   readonly files?: Pick<
     FilesRouterOptions,
-    "uploadOrigin" | "presignedUploadIssuer" | "authorizeFeature" | "initializeIdempotency" | "createInitializeIdempotency"
+    "uploadOrigin" | "presignedUploadIssuer" | "authorizeFeature" | "initializeIdempotency" | "createInitializeIdempotency" | "createUploadDependencies"
   >;
 }
 
@@ -846,6 +847,7 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
     ...serviceBoundary,
   }));
   app.route("/api/v1", createFilesRouter({
+    createUploadDependencies: createR2FileUploadDependencies,
     ...services.files,
     ...serviceBoundary,
     createInitializeIdempotency: services.files?.createInitializeIdempotency ??
