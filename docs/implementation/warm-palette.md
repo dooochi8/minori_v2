@@ -40,6 +40,25 @@
 
 設定アイコンはマウスのhoverと押下色を区別し、タッチ相当ではhoverを適用しない。フォーカス枠は共通の既存スタイルを維持し、新しい移動アニメーションは加えない。園名の全文、role、認可の説明、loading / unconnected / empty / failed / readyの案内、6個の無効なAI Appボタンを保持する。
 
+## 招待管理・AI結果への適用（2026-09-30 JST）
+
+HIRANO-419 の新規画面にも同じ役割別tokenを適用する。`apps/client/app/styles.css` の `--app-*` が状態色と影の正本であり、画面固有CSSへ色値を直書きしない。
+
+| Before | After | Why |
+| --- | --- | --- |
+| 招待管理の緑系影・赤系直書き | `--app-card-shadow`、`--app-danger`、`--app-error-*` | 既存画面とlight / dark / systemの意味を揃える |
+| AI結果の緑・茶系状態色の直書き | `--app-status-pending` / `--app-status-success` / `--app-status-error` | 状態の読みやすさとテーマごとのコントラストを保つ |
+| 明朝見出しと小さい補足文字 | `--font-primary`、補足文字13px相当 | 画面間の文字組みと可読性を揃える |
+| 43px未満の操作部・小さい入力文字 | 操作部44px以上、入力文字16px | タッチ操作とモバイル入力時の拡大を防ぐ |
+
+招待管理の作成・再送・取消・退会と、AI結果の履歴・再取得・詳細導線は通常、hover、pressed、focus-visible、disabledを区別する。hoverはマウス操作時だけに限定し、押下の既存縮小表現は `prefers-reduced-motion` で解除する。新しい移動演出や依存パッケージは追加しない。
+
+`tests/warm-new-screens-palette.test.mjs` は役割別tokenのlight / dark / systemコントラスト、画面固有CSSのtoken接続、直書き色の混入、フォント・レスポンシブ・focus・reduced-motionの有無をソースレベルで検査する。この適用段階ではブラウザ、E2E、全テストは未実行で、後続のまとめ検証へ残す。
+
+## PR #38（2026-09-28 JST）の確認証跡
+
+以下はメール入力導線・4項目ナビ・新しい招待/AI画面の統合前の記録であり、第10波の表示確認結果ではない。
+
 標準文字サイズ・同じ合成データ・高さ900pxで、AI App一覧の見出し上端を比較した（変更前 `46feff4`）。数値はこのfixture条件での測定値であり、全ての名前・端末で同じ位置を保証しない。
 
 | 横幅 | 変更前 | 変更後 | 上へ移動した距離 |
