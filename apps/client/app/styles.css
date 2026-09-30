@@ -601,6 +601,7 @@ input:disabled {
 .settings-card { min-width: 0; padding: clamp(1.2rem, 3vw, 2rem); display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1rem; border: 1px solid var(--app-line); border-radius: 1.35rem; background: var(--app-surface); overflow-wrap: anywhere; }
 .settings-card__icon { width: 2.75rem; height: 2.75rem; margin: 0; display: grid; place-items: center; border-radius: 0.95rem; color: var(--app-heading); background: var(--app-surface-soft); font-size: 0.82rem; font-weight: 800; }
 .settings-card h2 { margin: 0; font-family: var(--font-primary); font-size: 1.35rem; }
+.settings-card__link { width: fit-content; max-width: 100%; padding: 0.65rem 1rem; display: inline-flex; align-items: center; border-radius: 0.9rem; font-weight: 700; text-decoration: none; }
 .settings-card > div > p:not(.step-label):not(.settings-note) { color: var(--app-muted); line-height: 1.65; }
 .profile-list { margin: 1.2rem 0 0; }
 .profile-list div { padding: 0.75rem 0; display: grid; grid-template-columns: minmax(6rem, 0.35fr) minmax(0, 1fr); gap: 1rem; border-bottom: 1px solid var(--app-line); }

@@ -1,3 +1,4 @@
+import { Link } from "react-router";
 import { AppFrame, SessionEntry, SignOutButton } from "../app-shell";
 import { useSession, useThemePreference } from "../app-shell-hooks";
 import type { ThemePreference } from "../app-shell-model";
@@ -42,6 +43,17 @@ export default function Settings() {
       </header>
 
       <div className="settings-grid">
+        {gardens.state.kind === "ready" && gardens.state.gardens.some((garden) => garden.role === "owner" || garden.role === "admin") ? (
+          <section className="settings-card" aria-labelledby="usage-settings-title">
+            <p className="settings-card__icon" aria-hidden="true">枠</p>
+            <div>
+              <p className="step-label">USAGE</p>
+              <h2 id="usage-settings-title">園の利用状況</h2>
+              <p>当月のクレジット・残枠・原価の記録を確認できます。owner・admin向けの読み取り専用画面です。</p>
+              <Link className="secondary-button settings-card__link" to="/usage">利用状況を確認する</Link>
+            </div>
+          </section>
+        ) : null}
         <section className="settings-card" aria-labelledby="profile-title">
           <p className="settings-card__icon" aria-hidden="true">人</p>
           <div>

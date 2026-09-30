@@ -540,6 +540,18 @@ async function listInvitationsAfterAuth(
   return invitations;
 }
 
+/** Reuse the current-session/manager boundary without reading member PII. */
+export async function checkManagementReadAccess(
+  database: D1Database,
+  session: ManagementVerifiedSession,
+  organizationId: string,
+  nowEpochMs: number,
+): Promise<ManagementReadFailureReason | null> {
+  if (!validTimestamp(nowEpochMs) || !validIdentifier(organizationId)) return "state_invalid";
+  const auth = await readManagerAuth(database, session, organizationId, nowEpochMs);
+  return typeof auth === "string" ? auth : null;
+}
+
 export async function listManagementMembers(
   database: D1Database,
   session: ManagementVerifiedSession,
