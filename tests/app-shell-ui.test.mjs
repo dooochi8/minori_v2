@@ -93,14 +93,24 @@ function contrastRatio(foreground, background) {
   return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
 }
 
-function cssColor(block, property) {
-  return block.match(new RegExp(`${property}:\\s*(#[0-9a-f]{6})`, "iu"))?.[1];
+function cssColor(block, property, visited = new Set()) {
+  assert.ok(!visited.has(property), `cyclic token ${property}`);
+  visited.add(property);
+  const value = [...block.matchAll(new RegExp(`${property}:\\s*([^;]+);`, "gu"))].at(-1)?.[1];
+  const alias = value?.match(/^var\((--[\w-]+)\)$/u)?.[1];
+  if (alias) return cssColor(block, alias, visited);
+  assert.match(value ?? "", /^#[0-9a-f]{6}$/iu, property);
+  return value;
 }
 
 test("アプリシェルのlight/dark文字色は通常文字の4.5:1を満たす", () => {
-  const light = styles.match(/\.app-shell,\s*\.session-entry\s*\{(?<block>[^}]+)\}/u)?.groups?.block ?? "";
-  const dark = styles.match(/html\[data-theme="dark"\] \.app-shell,[^{]+\{(?<block>[^}]+)\}/u)?.groups?.block ?? "";
-  const systemDark = styles.match(/html\[data-theme="system"\] \.app-shell,[^{]+\{(?<block>[^}]+)\}/u)?.groups?.block ?? "";
+  const light = styles.match(/^:root\s*\{(?<block>[^}]+)\}/u)?.groups?.block ?? "";
+  const darkOverrides = styles.match(/html\[data-theme="dark"\]\s*\{(?<block>[^}]+)\}/u)?.groups?.block ?? "";
+  const systemOverrides = styles.match(/html\[data-theme="system"\]\s*\{(?<block>[^}]+)\}/u)?.groups?.block ?? "";
+  assert.ok(darkOverrides.length > 0);
+  assert.equal(systemOverrides.replace(/\s/gu, ""), darkOverrides.replace(/\s/gu, ""));
+  const dark = `${light}\n${darkOverrides}`;
+  const systemDark = `${light}\n${systemOverrides}`;
 
   for (const [foreground, background] of [
     [cssColor(light, "--app-ink"), cssColor(light, "--app-surface")],
@@ -120,9 +130,38 @@ test("アプリシェルのlight/dark文字色は通常文字の4.5:1を満た�
     assert.ok(contrastRatio(foreground, background) >= 4.5, `${foreground} on ${background}`);
   }
 
-  assert.match(styles, /\.app-shell \.brand,\s*\.session-entry \.brand\s*\{[^}]*color:\s*var\(--app-ink\)/u);
+  for (const theme of [light, dark, systemDark]) {
+    for (const foreground of ["--app-ink", "--app-heading", "--app-muted", "--app-label", "--app-link"]) {
+      for (const background of ["--app-bg", "--app-surface", "--app-surface-soft", "--app-highlight"]) {
+        assert.ok(contrastRatio(cssColor(theme, foreground), cssColor(theme, background)) >= 4.5, `${foreground} on ${background}`);
+      }
+    }
+    for (const fill of ["--primary-main", "--primary-light", "--primary-dark", "--status-error", "--status-success", "--status-warning", "--app-danger-hover", "--app-danger-active"]) {
+      assert.ok(contrastRatio(cssColor(theme, "--app-on-accent"), cssColor(theme, fill)) >= 4.5, `CTA/status on ${fill}`);
+    }
+    for (const [foreground, background] of [
+      ["--app-success-ink", "--app-success-bg"], ["--app-error-ink", "--app-error-bg"],
+    ]) {
+      assert.ok(contrastRatio(cssColor(theme, foreground), cssColor(theme, background)) >= 4.5);
+    }
+    assert.ok(contrastRatio(cssColor(theme, "--app-control-line"), cssColor(theme, "--app-surface")) >= 3);
+    assert.ok(contrastRatio(cssColor(theme, "--app-control-line"), cssColor(theme, "--app-bg")) >= 3);
+    for (const background of ["--app-bg", "--app-surface", "--app-surface-soft"]) {
+      assert.ok(contrastRatio(cssColor(theme, "--app-focus"), cssColor(theme, background)) >= 3);
+    }
+  }
+
+  assert.match(styles, /\.app-shell \.brand,\s*\.session-entry \.brand\s*\{[^}]*color:\s*var\(--app-heading\)/u);
   assert.match(styles, /\.app-shell \.eyebrow,[^}]*\.session-entry \.step-label\s*\{[^}]*color:\s*var\(--app-label\)/u);
   assert.match(styles, /\.session-entry \.primary-link\s*\{[^}]*color:\s*var\(--app-on-accent\)/u);
+});
+
+test("テーマ選択と副導線に操作部の境界色を使い、危険操作はhoverとactiveもcoral系を保つ", () => {
+  assert.match(styles, /\.theme-option span\s*\{[^}]*border:\s*1px solid var\(--app-control-line\)/u);
+  assert.match(styles, /\.session-entry \.secondary-link\s*\{[^}]*border:\s*1px solid var\(--app-focus\)/u);
+  assert.match(styles, /\.danger-button\s*\{[^}]*background:\s*var\(--status-error\)/u);
+  assert.match(styles, /\.danger-button:hover:not\(:disabled\)\s*\{[^}]*background:\s*var\(--app-danger-hover\)/u);
+  assert.match(styles, /\.danger-button:active:not\(:disabled\)\s*\{[^}]*background:\s*var\(--app-danger-active\)/u);
 });
 
 test("Safe Area、狭幅、reduced-motion、hover境界を持つ", () => {
