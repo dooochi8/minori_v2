@@ -176,6 +176,14 @@ export function RunDetailView({
         </p>
       </header>
       <RunStateSummary run={run} />
+      {run.featureId === "mail" && run.status === "succeeded" && run.settlementStatus === "settled" && run.result !== null ? (
+        <Link
+          className="ai-results-back"
+          to={`/ai/mail?sourceRunId=${encodeURIComponent(run.runId)}&organizationId=${encodeURIComponent(run.organizationId)}`}
+        >
+          この結果を編集する
+        </Link>
+      ) : null}
     </>
   );
 }

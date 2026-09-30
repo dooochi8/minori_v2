@@ -58,7 +58,9 @@ test("revoke-allは401だけ下書きを清掃し、503では認証状態を維�
   assert.match(revokeSource.slice(unauthorized, unavailable), /clearLocalDrafts/u);
 });
 
-test("準備中AI Appはdisabled buttonとして描画する", () => {
+test("メールAIは入力画面へ進み、未着手のAI Appはdisabled buttonとして描画する", () => {
+  assert.match(home, /to="\/ai\/mail"/u);
+  assert.match(home, /入力画面を開く/u);
   assert.match(home, /<button type="button" disabled aria-disabled="true">準備中<\/button>/u);
   assert.doesNotMatch(home, /href=\{app\.href\}/u);
 });
