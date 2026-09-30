@@ -18,6 +18,22 @@ Test ID: T-AI-01、T-FEAT-01、T-PLAT-01、T-SAFE-02。
 実AI生成、メール送信、課金、端末への永続下書き保存、本番公開は有効化しない。
 保持期間の未確定を勝手なTTLで補わない。コピーはユーザーの明示操作だけで行う。
 
+## 今回の軽量確認（2026-09-30 JST）
+
+コード基点: `ac47efb4bd18a7bff6ae440c1ced694e57dac6e4`。型検査時点からの追加はCSS・文書・静的検査ファイルのみ。
+
+| コマンド | 結果 |
+| --- | --- |
+| `pnpm typecheck` | 成功（Worker/React Router型生成、workspace TypeScript） |
+| `pnpm lint` | 成功。後から追加した配色検査ファイルも対象lintで成功 |
+| `pnpm check:boundaries` | 6 packages成功 |
+| `pnpm --filter @minori/client build:web` | 成功（統合後のWeb配布物生成） |
+| `git diff --check` | 成功 |
+| ブラウザー / E2E / ローカル単体・統合テスト一式 | 本人指示により後回し、未実施 |
+
+ビルドでは既存の`envFile`非推奨・React Router v8 future flag案内が出るが、終了コードは0。依存更新や設定変更は今回に混在させない。
+既存CIのチェックは無効化しない。CIの自動実行結果もローカルE2Eの代わりにはしない。
+
 ## 後でまとめるE2E（この版では未実施）
 
 以下はCodex側でローカルの合成データを用いて実施する予定。実環境・iOS実機の受入とは別に扱う。
