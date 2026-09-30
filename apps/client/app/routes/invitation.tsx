@@ -1,7 +1,7 @@
 import "../invitations/styles.css";
 
-import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router";
+import { useLayoutEffect, useRef, useState } from "react";
+import { Link, useLocation, useParams } from "react-router";
 import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
@@ -95,9 +95,13 @@ function SignedOutInvitation({ hasToken }: { hasToken: boolean }) {
 
 export default function Invitation() {
   const params = useParams();
+  const location = useLocation();
   const invitationId = validIdentifier(params.invitationId) ? params.invitationId : "";
-  const [token, setToken] = useState<string | null>(null);
-  const [fragmentRead, setFragmentRead] = useState(false);
+  const [fragment, setFragment] = useState<{ token: string | null; revision: number; pathname: string } | null>(null);
+  const capturedNavigation = useRef<string | null>(null);
+  const revision = useRef(0);
+  const fragmentRead = fragment !== null && fragment.pathname === location.pathname;
+  const token = fragmentRead ? fragment.token : null;
   const session = useSession();
   const user = session.state.kind === "authenticated" ? session.state.session.user : null;
   const authenticated = user !== null;
@@ -107,15 +111,27 @@ export default function Invitation() {
     onUnauthorized: session.refresh,
   });
 
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const nextToken = readInvitationTokenFromFragment(window.location.hash);
-    setToken(nextToken);
-    setFragmentRead(true);
-    // Remove the fragment from the visible URL. The captured value remains
-    // only in React memory until the explicit accept request completes.
-    if (window.location.hash) window.history.replaceState(null, "", window.location.pathname);
-  }, []);
+  useLayoutEffect(() => {
+    function capture(force = false) {
+      if (window.location.pathname !== location.pathname) return;
+      const navigation = JSON.stringify([window.location.pathname, window.location.search, window.history.state?.key]);
+      // Router and native hash navigation can report the same link. Do not
+      // interpret our own fragment removal as a second, token-less link.
+      if (!force && capturedNavigation.current === navigation && !window.location.hash) return;
+      capturedNavigation.current = navigation;
+      revision.current += 1;
+      setFragment({ token: readInvitationTokenFromFragment(window.location.hash), revision: revision.current, pathname: window.location.pathname });
+      // Keep Router's history metadata. The token lives only in React memory.
+      if (window.location.hash) window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+    }
+    function onHashChange(event: HashChangeEvent) {
+      // Ignore queued events for a link already consumed or superseded.
+      if (event.newURL === window.location.href) capture(true);
+    }
+    capture();
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, [location]);
 
   if (session.state.kind === "restoring") return <SessionEntry state={session.state} refresh={session.refresh} />;
   if (!authenticated || user === null) {
@@ -140,7 +156,13 @@ export default function Invitation() {
             <p>リンクを開き直してください。TokenはURLのqueryや保存領域から読み取りません。</p>
           </section>
         ) : (
-          <InvitationCard invitationId={invitationId} token={token} userId={user.id} onUnauthorized={session.refresh} />
+          <InvitationCard
+            key={JSON.stringify([invitationId, user.id, fragment?.revision])}
+            invitationId={invitationId} token={token} userId={user.id}
+            onUnauthorized={() => {
+              if (revision.current === fragment?.revision && !window.location.hash && window.location.pathname === location.pathname) session.refresh();
+            }}
+          />
         )}
       </div>
     </AppFrame>

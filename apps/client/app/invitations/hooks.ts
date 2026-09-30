@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import {
   acceptInvitation,
@@ -223,11 +223,17 @@ export function useInvitationAcceptance(
   const inFlightRef = useRef<Promise<MutationResult> | null>(null);
   const attemptRef = useRef(0);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     attemptRef.current += 1;
     operationIdRef.current = createOperationId();
     inFlightRef.current = null;
     setState({ kind: "idle" });
+    return () => {
+      // A replaced link or unmounted card must not process an older response,
+      // including a late 401 that would otherwise refresh the new session UI.
+      attemptRef.current += 1;
+      inFlightRef.current = null;
+    };
   }, [identityKey, invitationId, token]);
 
   const accept = useCallback(() => {

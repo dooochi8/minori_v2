@@ -172,10 +172,10 @@ export function AppFrame({
         </header>
         <main id="main-content" className="app-main">{children}</main>
         <nav className="bottom-navigation" aria-label="モバイルナビゲーション">
-          <SessionActivityLink to="/" aria-current={active === "home" ? "page" : undefined} onUserAction={onUserAction}><span aria-hidden="true">⌂</span>ホーム</SessionActivityLink>
-          <SessionActivityLink to="/members" aria-current={active === "members" ? "page" : undefined} onUserAction={onUserAction}><span aria-hidden="true">♧</span>園の管理</SessionActivityLink>
-          <SessionActivityLink to="/runs" aria-current={active === "runs" ? "page" : undefined} onUserAction={onUserAction}><span aria-hidden="true">▤</span>AI結果</SessionActivityLink>
-          <SessionActivityLink to="/settings" aria-current={active === "settings" ? "page" : undefined} onUserAction={onUserAction}><span aria-hidden="true">⚙</span>設定</SessionActivityLink>
+          <SessionActivityLink to="/" aria-current={active === "home" ? "page" : undefined} onUserAction={onUserAction}><span aria-hidden="true">⌂</span><span className="bottom-navigation__label">ホーム</span></SessionActivityLink>
+          <SessionActivityLink to="/members" aria-current={active === "members" ? "page" : undefined} onUserAction={onUserAction}><span aria-hidden="true">♧</span><span className="bottom-navigation__label">園の管理</span></SessionActivityLink>
+          <SessionActivityLink to="/runs" aria-current={active === "runs" ? "page" : undefined} onUserAction={onUserAction}><span aria-hidden="true">▤</span><span className="bottom-navigation__label">AI結果</span></SessionActivityLink>
+          <SessionActivityLink to="/settings" aria-current={active === "settings" ? "page" : undefined} onUserAction={onUserAction}><span aria-hidden="true">⚙</span><span className="bottom-navigation__label">設定</span></SessionActivityLink>
         </nav>
       </div>
     </div>

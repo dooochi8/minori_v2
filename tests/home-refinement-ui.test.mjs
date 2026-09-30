@@ -6,12 +6,18 @@ const styles = await readFile(new URL("../apps/client/app/styles.css", import.me
 const garden = await readFile(new URL("../apps/client/app/garden.css", import.meta.url), "utf8");
 const home = await readFile(new URL("../apps/client/app/routes/home.tsx", import.meta.url), "utf8");
 
-test("設定と下部ナビは文字拡大に追従する44px相当の最小操作領域を持つ", () => {
-  for (const selector of ["\\.topbar-settings", "\\.bottom-navigation a"]) {
-    const block = [...styles.matchAll(new RegExp(`${selector}\\s*\\{([^}]+)\\}`, "gu"))].map(match => match[1]).join(" ");
-    assert.match(block, /min-width:\s*2\.75rem/u);
-    assert.match(block, /min-height:\s*2\.75rem/u);
-  }
+test("設定は44px相当、下部ナビは44px下限と列幅内の文字拡大を両立する", () => {
+  const block = (selector) => [...styles.matchAll(new RegExp(`${selector}\\s*\\{([^}]+)\\}`, "gu"))].map(match => match[1]).join(" ");
+  assert.match(block("\\.topbar-settings"), /min-width:\s*2\.75rem/u);
+  assert.match(block("\\.topbar-settings"), /min-height:\s*2\.75rem/u);
+  // At 320px / 200%, an uncapped 2.75rem width exceeds a four-column cell.
+  // Keep the target floor, but cap its rem growth at the available cell width.
+  assert.match(block("\\.bottom-navigation a"), /min-width:\s*max\(44px, min\(2\.75rem, 100%\)\)/u);
+  assert.match(block("\\.bottom-navigation a"), /min-height:\s*2\.75rem/u);
+  assert.match(block("\\.bottom-navigation__label"), /overflow-wrap:\s*anywhere/u);
+  assert.match(block("\\.bottom-navigation__label"), /min-height:\s*2\.4375rem/u);
+  assert.match(block("\\.app-shell"), /padding-bottom:\s*calc\(var\(--bottom-navigation-size\)[^;]+safe-area-inset-bottom/u);
+  assert.match(block("\\.bottom-navigation"), /min-height:\s*calc\(var\(--bottom-navigation-size\)[^;]+safe-area-inset-bottom/u);
 });
 
 test("ホームは挨拶と名前の階層を分け、準備中の案内と機能の見出しを維持する", () => {
