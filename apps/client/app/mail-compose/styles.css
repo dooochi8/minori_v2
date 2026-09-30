@@ -323,7 +323,86 @@
   opacity: 0.56;
 }
 
+.mail-leave-dialog {
+  width: min(30rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  box-sizing: border-box;
+  overflow: auto;
+  padding: clamp(1rem, 4vw, 1.5rem);
+  border: 1px solid var(--app-line);
+  border-radius: 1.1rem;
+  color: var(--app-ink);
+  background: var(--app-surface);
+  box-shadow: var(--app-shadow);
+  overflow-wrap: anywhere;
+}
+
+.mail-leave-dialog::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+
+.mail-leave-dialog h2 {
+  margin: 0;
+  font-size: 1.2rem;
+  line-height: 1.5;
+}
+
+.mail-leave-dialog p {
+  margin: 0.8rem 0 1.25rem;
+  color: var(--app-muted);
+  font-size: 1rem;
+  line-height: 1.7;
+}
+
+.mail-leave-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.mail-leave-dialog__actions button {
+  flex: 1 1 11rem;
+  min-width: 0;
+  min-height: 2.75rem;
+  margin: 0;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--app-control-line);
+  border-radius: 0.7rem;
+  font: inherit;
+  font-weight: 700;
+  line-height: 1.5;
+  box-shadow: none;
+  transform: none;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.mail-leave-dialog__stay {
+  color: var(--app-on-accent);
+  background: var(--app-accent-strong);
+}
+
+.mail-leave-dialog__discard {
+  color: var(--app-ink);
+  background: var(--app-surface-soft);
+}
+
+.mail-leave-dialog__actions button:focus-visible {
+  outline: 0.2rem solid var(--app-focus);
+  outline-offset: 0.2rem;
+}
+
+.mail-leave-dialog__actions button:active {
+  color: var(--app-on-accent);
+  background: var(--primary-dark);
+}
+
 @media (hover: hover) and (pointer: fine) {
+  .mail-leave-dialog__actions button:hover:not(:active) {
+    border-color: var(--app-accent);
+    color: var(--app-on-accent);
+    background: var(--primary-light);
+  }
+
   .mail-compose-copy:hover:not(:disabled) {
     border-color: var(--app-accent);
     color: var(--app-ink);
@@ -359,6 +438,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .mail-leave-dialog__actions button,
   .mail-compose-copy,
   .mail-compose-secondary,
   .mail-compose-generate {

@@ -1,5 +1,18 @@
 export type MailClipboardWriter = (value: string) => Promise<void>;
 
+/** Hash-only and unrelated query changes keep the same editor instance. */
+export function mailNavigationDiscardsInput(
+  current: Readonly<{ pathname: string; search: string }>,
+  next: Readonly<{ pathname: string; search: string }>,
+): boolean {
+  if (current.pathname !== next.pathname) return true;
+  const currentSearch = new URLSearchParams(current.search);
+  const nextSearch = new URLSearchParams(next.search);
+  return ["sourceRunId", "organizationId"].some((name) => (
+    (currentSearch.get(name) ?? "") !== (nextSearch.get(name) ?? "")
+  ));
+}
+
 export type MailCopyOutcome =
   | Readonly<{ kind: "success" }>
   | Readonly<{ kind: "empty" }>

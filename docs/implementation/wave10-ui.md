@@ -49,3 +49,44 @@ Test ID: T-AI-01、T-FEAT-01、T-PLAT-01、T-SAFE-02。
 
 旧版のスクリーンショットやCI成功をこの版のブラウザー検証結果として流用しない。
 本人の見た目確認はHIRANO-419、実環境の設定・実機操作は既存のHIRANO-383/387/389の手順を維持する。
+
+## 追加実装: メール入力の離脱確認（2026-09-30 JST）
+
+対象はHIRANO-375。要件はREQ-APP-04、REQ-SAFE-01、REQ-PLAT-01、Test IDはT-FEAT-01、T-SAFE-01/02、T-PLAT-01のWeb範囲。
+
+入力の消失を防ぐため、原メール・返信要点・文体・言語・件名・本文のいずれかに内容がある間は、画面移動・編集元の変更・本人による園切替を確認する。
+「編集を続ける」で入力と元の園を維持し、「破棄して移動／園を切り替える」で初めて切り替える。
+コピーは保存ではないため、コピー成功後も確認は有効。全欄を空にした場合、同じ園の再選択、同じ編集元のままのhash／無関係なquery変更には確認を出さない。
+
+既存React Router 7.18.4の`useBlocker`でSPA内の移動を止め、標準`dialog.showModal()`で確認する。新しい依存・`window.confirm`・History APIの独自差替えは追加しない。
+更新・外部ページ移動・タブ終了には、入力がある間だけ`beforeunload`を登録する。
+ブラウザ標準の警告文は変更できず、モバイルの強制終了などで警告が出ることも保証できない。自動保存は行わない。
+
+確認処理は本人／園／元Runでkeyを分けた編集コンポーネント内に置く。
+Session失効・本人変更などで編集コンポーネントが破棄される経路は止めず、確認ダイアログとブラウザ終了監視も破棄する。認証・認可APIは変更しない。
+本文をログ・URL・Storageへ保存せず、元のAI出力も変更しない。
+
+UI判断:
+
+| Before | After | Why |
+| --- | --- | --- |
+| 入力中に移動すると即座に消失 | 破棄前に確認し、初期フォーカスは「編集を続ける」 | 誤操作による消失を防ぐ |
+| 園selectを即時に反映 | 確定するまで旧園と入力を維持 | 入力を別園に持ち込まない |
+| 離脱確認なし | Escapeで編集続行、閉じた後は元の操作へフォーカスを戻す | キーボードで安全に中止できる |
+
+確認画面の出入りにアニメーションは加えない。既存パレット・44px相当の操作域・focus表示・狭幅折返し・reduced-motionの方針を維持する。
+
+### 検証と残作業
+
+型・lint・境界・Web build・差分の確認結果はPRとLinearの提出headに紐付けて記録する。
+下記操作試験および追加単体・統合テストは本人の実装先行方針により後日。[HIRANO-421](https://linear.app/dooochi/issue/HIRANO-421)に集約し、実行済みとは扱わない。
+
+- [ ] 空欄から移動、各6項目単独入力、元出力取込、コピー済み、全欄を空に戻した場合。
+- [ ] 戻るリンク／4項目ナビ／ブラウザ戻る・進む／元Run・元園query変更で、続行・破棄・Escapeの両分岐。
+- [ ] 園切替をキャンセルして入力・選択園を維持、確定すると別園へ切り替わり入力を破棄。同じ園の再選択には確認なし。
+- [ ] 確認中にSession失効・本人変更となった場合は、確認画面と旧本文が消え、再ログイン後に復活しない。
+- [ ] 園切替確認中のブラウザ戻る、連続した戻る／進むで、古い園切替が後から実行されない。
+- [ ] 更新・外部移動・タブ終了の標準警告、入力を消した後／編集画面を離れた後の監視解除。
+- [ ] light/dark/system、320px、200%文字、Tab/Shift+Tab/Enter/Escape、初期フォーカス・復帰、タッチ相当操作。
+
+根拠: [React RouterのNavigation Blocking](https://reactrouter.com/how-to/navigation-blocking)、[useBlocker](https://reactrouter.com/api/hooks/useBlocker)、[MDN dialog](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/dialog)、[MDN beforeunloadの制約](https://developer.mozilla.org/en-US/docs/Web/API/Window/beforeunload_event)。

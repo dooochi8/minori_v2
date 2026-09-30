@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 
 import { useAiRunDetail, type AiRunPageError } from "../ai-results/hooks";
+import { GardenSelector } from "../garden-selector";
+import type { GardenState } from "../garden-model";
 import { createMailCopyController } from "./model";
+import { MailLeaveDialog, useMailNavigationGuard } from "./navigation-guard";
 
 export const MAIL_TONE_OPTIONS = [
   { value: "", label: "選択してください（任意）" },
@@ -146,12 +149,18 @@ export function MailComposeForm({
   sourceScopeReady,
   userId,
   onUnauthorized,
+  gardenState,
+  onSelectGarden,
+  onRefreshGardens,
 }: {
   readonly sourceRunId: string;
   readonly sourceOrganizationId: string;
   readonly sourceScopeReady: boolean;
   readonly userId: string;
   readonly onUnauthorized?: () => void;
+  readonly gardenState: Extract<GardenState, { readonly kind: "ready" }>;
+  readonly onSelectGarden: (gardenId: string) => void;
+  readonly onRefreshGardens: () => void;
 }) {
   const [originalEmail, setOriginalEmail] = useState("");
   const [replyPoints, setReplyPoints] = useState("");
@@ -162,6 +171,11 @@ export function MailComposeForm({
   const [copyState, setCopyState] = useState<CopyState | null>(null);
   const copyControllerRef = useRef<ReturnType<typeof createMailCopyController> | null>(null);
   const hasSource = sourceRunId.length > 0 && sourceOrganizationId.length > 0;
+  const navigation = useMailNavigationGuard({
+    hasInput: [originalEmail, replyPoints, tone, language, subject, body].some((value) => value.length > 0),
+    selectedGardenId: gardenState.selectedGardenId,
+    onSelectGarden,
+  });
 
   useEffect(() => {
     return () => {
@@ -181,7 +195,7 @@ export function MailComposeForm({
     setCopyState({ field, kind: outcome.kind });
   }
 
-  return (
+  const form = (
     <form className="mail-compose-form" onSubmit={(event) => event.preventDefault()} noValidate>
       <section className="mail-compose-card mail-compose-card--inputs" aria-labelledby="mail-input-title">
         <div className="mail-compose-card__heading">
@@ -236,7 +250,7 @@ export function MailComposeForm({
         </div>
 
         <p className="mail-compose-privacy" id="mail-privacy-note">
-          入力内容と編集内容はこの画面内のメモリだけで扱います。外部送信や永続保存は行わず、ページ・園・Sessionを切り替えると失われます。個人情報は必要最小限にしてください。
+          入力内容と編集内容はこの画面内のメモリだけで扱います。外部送信や永続保存は行わず、ページ・園・Sessionを切り替えると失われます。入力がある間の画面移動・園切替は、破棄前に確認します。Session失効時は安全のため確認せず破棄します。個人情報は必要最小限にしてください。
         </p>
       </section>
 
@@ -300,5 +314,15 @@ export function MailComposeForm({
         </button>
       </section>
     </form>
+  );
+
+  return (
+    <>
+      <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />
+      {form}
+      {navigation.pending !== null ? (
+        <MailLeaveDialog destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} />
+      ) : null}
+    </>
   );
 }
