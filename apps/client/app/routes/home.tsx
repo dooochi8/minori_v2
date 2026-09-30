@@ -5,6 +5,7 @@ import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
 import { Link } from "react-router";
+import "../file-upload/styles.css";
 
 export function meta() {
   return [
@@ -78,7 +79,7 @@ export default function Home() {
             <article className={`ai-app-card ai-app-card--${app.id}`} key={app.id}>
               <div className="ai-app-card__topline">
                 <span className="ai-app-card__mark" aria-hidden="true">{appMarks[app.id]}</span>
-                <span className="coming-soon">{app.id === "mail" ? "入力可能" : "準備中"}</span>
+                <span className="coming-soon">{app.id === "mail" ? "入力可能" : app.id === "unlimited" ? "画像の準備" : "準備中"}</span>
               </div>
               <h3>{app.name}</h3>
               <p>{app.description}</p>
@@ -103,6 +104,8 @@ export default function Home() {
                 >
                   入力画面を開く
                 </Link>
+              ) : app.id === "unlimited" ? (
+                <Link className="file-upload-home-link" to="/ai/unlimited">画像を準備する</Link>
               ) : (
                 <button type="button" disabled aria-disabled="true">準備中</button>
               )}
