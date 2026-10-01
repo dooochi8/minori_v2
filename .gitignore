@@ -38,3 +38,4 @@ venv/
 *.log
 tmp/
 temp/
+.artifacts/

@@ -13,6 +13,9 @@
     "clean": "tsc -b --clean",
     "dev:api": "pnpm --filter @minori/api dev",
     "dev:web": "pnpm --filter @minori/client dev",
+    "evidence:prepare": "pnpm typecheck && pnpm build",
+    "evidence": "node browser-evidence/scripts/run.mjs",
+    "test:evidence:harness": "node --test browser-evidence/tests/*.test.mjs && python3 -B -m unittest discover -s browser-evidence/tests -p 'test_*.py'",
     "ios:sync": "pnpm --filter @minori/ios sync",
     "lint": "oxlint --deny-warnings .",
     "typecheck": "pnpm --filter @minori/api typegen && pnpm --filter @minori/client typegen && tsc -b --pretty false",
@@ -22,6 +25,7 @@
     "verify": "pnpm lint && pnpm check:boundaries && pnpm typecheck && pnpm test && pnpm build"
   },
   "devDependencies": {
+    "@playwright/test": "1.58.2",
     "fake-indexeddb": "6.2.5",
     "oxlint": "^1.83.0",
     "typescript": "6.0.3"

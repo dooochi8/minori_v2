@@ -48,3 +48,10 @@
 - Linear API Tokenは環境変数またはユーザー領域だけで管理し、リポジトリへ保存しない。
 - 変更に応じたテスト、lint、build、手動確認を実施する。使える検証が未整備なら、その事実と手動確認内容をPR・Linearへ残す。
 - GUIや外部サービスを変更した場合は、対象URL・ID・範囲を確認し、操作後に同じ対象を再取得して照合する。
+
+## Browser evidence
+
+- Web画面の挙動を変更した場合は `browser-evidence/SKILL.md` と `docs/browser-evidence.md` に従い、実ブラウザの操作動画と結果を残す。
+- 正本はトップレベルの `browser-evidence/`。`.agents/skills/` のリンクと `.claude/skills/` の生成物は `./scripts/sync-skills.sh` で同期し、`--check` で確認する。
+- `pnpm evidence:prepare` と `pnpm evidence` は専用のlocal D1/R2と合成データを使う。既存development DB、remote Cloudflare、実メール、実Providerには接続しない。
+- 公開用の録画はコミット済みのPR headで取り直す。保存先の認証は公開処理だけに渡し、アプリ実行のPR workflowへ渡さない。

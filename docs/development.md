@@ -116,6 +116,8 @@ Capacitor 8のiOS buildにはXcode 26.0以上が必要。このshellはCocoaPods
 
 ## Continuous integration
 
+Webの操作動画とPR証跡のハーネスは [Browser evidence](./browser-evidence.md) を参照する。`pnpm evidence:prepare` / `pnpm evidence`で専用local環境を起動・録画する。録画workflowとSecretを使う公開workflowは別にし、既存の品質CIのread-only設定は維持する。
+
 Pull Requestの作成・更新時に `.github/workflows/ci.yml` がNode.js 24／pnpm 11で同じ検査を実行する。各検査は独立したstepとして失敗時にjobを停止し、`continue-on-error` は使わない。
 
 GitHub Actionsの権限は `contents: read` のみに限定する。依存関係は `pnpm install --frozen-lockfile` で固定し、pnpm storeをlockfile基準でcacheする。workflowからSecretを参照せず、ログやartifactへSecretを渡さない。将来Secretが必要な検査を追加する場合は、値ではなく必要な名前・権限・マスク方法を先に文書化する。

@@ -1,0 +1,53 @@
+name: Browser evidence
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browser-evidence-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the PR head to be recorded
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Set up pnpm
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Install browser and recording tools
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Build the local application
+        run: pnpm evidence:prepare
+      - name: Check recording and publication harness
+        run: pnpm test:evidence:harness
+      - name: Run real browser scenarios and record
+        run: pnpm evidence
+      - name: Stage media and manifest
+        if: ${{ always() && hashFiles('.artifacts/browser-evidence/latest.json') != '' }}
+        run: node browser-evidence/scripts/stage.mjs
+      - name: Pass evidence to the trusted publisher
+        if: ${{ always() && hashFiles('tmp/browser-evidence-upload/manifest.json') != '' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: browser-evidence
+          path: |
+            tmp/browser-evidence-upload/manifest.json
+            tmp/browser-evidence-upload/assets/
+          retention-days: 7
+          if-no-files-found: error
+          include-hidden-files: false

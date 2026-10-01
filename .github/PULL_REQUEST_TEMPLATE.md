@@ -25,4 +25,5 @@
 
 ## Risks and follow-ups
 
-
+<!-- Web操作の変更はbrowser-evidenceの動画URL・画面・検証したhead SHAを添える。
+     ストレージ保存・PRコメントが未実行なら、その項目を未実行と明記する。 -->
