@@ -120,7 +120,7 @@ export async function runLocalAiDispatchWorker(
   options: LocalAiDispatchWorkerOptions,
 ): Promise<LocalAiDispatchWorkerReport> {
   validateOptions(options);
-  const repository = createDurableAiRepository(options.database);
+  const repository = createDurableAiRepository(options.database, { now: options.now });
   const firstNow = options.now();
   const candidates = await repository.listDispatchCandidates({
     now: firstNow,
