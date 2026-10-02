@@ -43,6 +43,8 @@ async function createFixture(t) {
   t.after(() => miniflare.dispose());
   const database = await miniflare.getD1Database("DB");
   for (const file of [
+    "0003_better-auth-organization.sql",
+    "0005_quick_wallflower.sql",
     "0006_rich_nehzno.sql",
     "0009_magenta_adam_destine.sql",
     "0011_goofy_wrecker.sql",
@@ -55,6 +57,31 @@ async function createFixture(t) {
       if (statement.trim().length > 0) await database.prepare(statement).run();
     }
   }
+  await database
+    .prepare(
+      "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('user-completion', 'Completion User', 'user-completion@example.test', 1, 1, 1)",
+    )
+    .run();
+  await database
+    .prepare(
+      "INSERT INTO organization (id, name, slug, created_at) VALUES ('org-completion', 'Completion Org', 'org-completion', 1)",
+    )
+    .run();
+  await database
+    .prepare(
+      "INSERT INTO organization_states (organization_id, status, version, created_at_ms, updated_at_ms) VALUES ('org-completion', 'active', 1, 1, 1)",
+    )
+    .run();
+  await database
+    .prepare(
+      "INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES ('member-completion', 'org-completion', 'user-completion', 'member', 1)",
+    )
+    .run();
+  await database
+    .prepare(
+      "INSERT INTO membership_states (member_id, organization_id, user_id, status, version, created_at_ms, updated_at_ms) VALUES ('member-completion', 'org-completion', 'user-completion', 'active', 1, 1, 1)",
+    )
+    .run();
   await database
     .prepare(
       "CREATE TABLE IF NOT EXISTS ai_run_results (run_id TEXT PRIMARY KEY NOT NULL REFERENCES ai_runs(id) ON DELETE CASCADE, organization_id TEXT NOT NULL, user_id TEXT NOT NULL, result_reference TEXT NOT NULL, content TEXT NOT NULL, retention_expires_at TEXT NOT NULL, created_at TEXT NOT NULL)",
@@ -79,6 +106,8 @@ function acceptance(overrides = {}) {
     acceptedAt: NOW,
     providerId: "provider-test",
     modelId: "model-test",
+    inputJson: '{"feature_id":"mail","input":{"body":"hello"}}',
+    inputRetentionExpiresAt: RETENTION,
     usage: {
       userCreditLimit: 10,
       providerCostJpyMicrosLimit: 1_000,
@@ -233,11 +262,18 @@ test("durable completion commits provider result, Usage settlement, and GET/SSE 
     },
   );
   assert.equal((await repository.getDispatch(accepted.dispatch.dispatchKey)).status, "completed");
-  assert.equal((await repository.getRunInput(accepted.run.id, {
+  assert.deepEqual(await repository.getRunInput(accepted.run.id, {
     organizationId: accepted.run.organizationId,
     userId: accepted.run.userId,
     now: NOW,
-  })), null);
+  }), {
+    runId: accepted.run.id,
+    organizationId: accepted.run.organizationId,
+    userId: accepted.run.userId,
+    inputJson: '{"feature_id":"mail","input":{"body":"hello"}}',
+    retentionExpiresAt: RETENTION,
+    createdAt: NOW,
+  });
   assert.equal((await database.prepare("SELECT status, consumed_user_credits FROM quota_reservations").first()).status, "settled");
   assert.equal((await database.prepare("SELECT COUNT(*) AS count FROM usage_event_receipts WHERE source_event_key LIKE '%:settle:%'").first()).count, 1);
   assert.equal((await database.prepare("SELECT COUNT(*) AS count FROM ai_run_results").first()).count, 1);

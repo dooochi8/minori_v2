@@ -341,3 +341,197 @@ test("finalization guard blocks a lifecycle change between post-Provider read an
     results: 0,
   });
 });
+
+test("worker finalizes a Run already in streaming state", async (t) => {
+  const { database, repository } = await createFixture(t);
+  const principal = await createPrincipal(database);
+  const accepted = await repository.acceptRun(acceptance(principal));
+  await database
+    .prepare("UPDATE ai_runs SET status = 'streaming' WHERE id = ?1")
+    .bind(accepted.run.id)
+    .run();
+
+  const report = await runLocalAiDispatchWorker(workerOptions(database));
+
+  assert.equal(report.records[0].outcome, "completed");
+  assert.deepEqual(await state(database), {
+    dispatch_status: "completed",
+    attempt_status: "succeeded",
+    run_status: "succeeded",
+    settlement_status: "settled",
+    reservation_status: "settled",
+    results: 1,
+  });
+});
+
+test("worker rejects unallowlisted Provider failure data without leaking it", async (t) => {
+  const { database, repository } = await createFixture(t);
+  const principal = await createPrincipal(database);
+  await repository.acceptRun(acceptance(principal));
+  const report = await runLocalAiDispatchWorker(
+    workerOptions(database, {
+      provider: {
+        id: "provider-pending",
+        modelId: "model-pending",
+        capabilities: new Set(["text"]),
+        async execute() {
+          return {
+            kind: "repairable_failure",
+            reason: "Bearer secret-token",
+            providerRequestId: "Bearer secret-token",
+          };
+        },
+      },
+    }),
+  );
+
+  assert.equal(report.records[0].outcome, "unknown");
+  assert.equal(report.records[0].reason, "provider_result_invalid");
+  assert.doesNotMatch(JSON.stringify(report), /Bearer secret-token/u);
+  assert.equal(
+    (await database.prepare("SELECT provider_request_id FROM ai_attempts").first()).provider_request_id,
+    null,
+  );
+  assert.deepEqual(await state(database), {
+    dispatch_status: "unknown",
+    attempt_status: "unknown",
+    run_status: "running",
+    settlement_status: "reconciliation_pending",
+    reservation_status: "reconcile",
+    results: 0,
+  });
+});
+
+test("worker normalizes whitespace success to the allowlisted empty_output failure", async (t) => {
+  const { database, repository } = await createFixture(t);
+  const principal = await createPrincipal(database);
+  await repository.acceptRun(acceptance(principal));
+  const report = await runLocalAiDispatchWorker(
+    workerOptions(database, {
+      provider: {
+        id: "provider-pending",
+        modelId: "model-pending",
+        capabilities: new Set(["text"]),
+        async execute() {
+          return { kind: "succeeded", delivery: "complete", output: " \t\n" };
+        },
+      },
+    }),
+  );
+
+  assert.equal(report.records[0].outcome, "failed");
+  assert.equal(report.records[0].reason, "empty_output");
+  assert.deepEqual(await state(database), {
+    dispatch_status: "completed",
+    attempt_status: "failed",
+    run_status: "failed",
+    settlement_status: "settled",
+    reservation_status: "released",
+    results: 0,
+  });
+});
+
+test("worker rechecks input and lease after asynchronous result retention", async (t) => {
+  const { database, repository } = await createFixture(t);
+  const principal = await createPrincipal(database);
+  await repository.acceptRun(acceptance(principal));
+  let now = NOW;
+  const report = await runLocalAiDispatchWorker(
+    workerOptions(database, {
+      now: () => now,
+      resultRetentionExpiresAt: async () => {
+        now = "2026-09-28T00:10:01.000Z";
+        await database.prepare("DELETE FROM ai_run_inputs").run();
+        await database
+          .prepare("UPDATE ai_dispatch_outbox SET lease_expires_at = ?1")
+          .bind(NOW)
+          .run();
+        return FUTURE;
+      },
+    }),
+  );
+
+  assert.equal(report.records[0].outcome, "unknown");
+  assert.match(report.records[0].reason, /expired_lease|input_retention_expired_at_finalize/u);
+  assert.deepEqual(await state(database), {
+    dispatch_status: "unknown",
+    attempt_status: "unknown",
+    run_status: "running",
+    settlement_status: "reconciliation_pending",
+    reservation_status: "reconcile",
+    results: 0,
+  });
+});
+
+test("worker releases a cancellation observed before Provider invocation", async (t) => {
+  const { database, repository } = await createFixture(t);
+  const principal = await createPrincipal(database);
+  await repository.acceptRun(acceptance(principal));
+  let providerCalls = 0;
+  const report = await runLocalAiDispatchWorker(
+    workerOptions(database, {
+      provider: () => {
+        void database
+          .prepare("UPDATE ai_runs SET status = 'cancelled', version = version + 1")
+          .run();
+        return {
+          id: "provider-pending",
+          modelId: "model-pending",
+          capabilities: new Set(["text"]),
+          async execute() {
+            providerCalls += 1;
+            return { kind: "succeeded", delivery: "complete", output: "must-not-run" };
+          },
+        };
+      },
+    }),
+  );
+
+  assert.equal(providerCalls, 0);
+  assert.equal(report.records[0].outcome, "released");
+  assert.equal(report.records[0].reason, "run_cancelled_before_provider");
+  assert.deepEqual(await state(database), {
+    dispatch_status: "completed",
+    attempt_status: "failed",
+    run_status: "cancelled",
+    settlement_status: "settled",
+    reservation_status: "released",
+    results: 0,
+  });
+});
+
+test("worker does not strand a pending queued cancellation", async (t) => {
+  const { database, repository } = await createFixture(t);
+  const principal = await createPrincipal(database);
+  const accepted = await repository.acceptRun(acceptance(principal));
+  await database
+    .prepare("UPDATE ai_runs SET status = 'cancelled', version = version + 1 WHERE id = ?1")
+    .bind(accepted.run.id)
+    .run();
+  let providerCalls = 0;
+
+  const report = await runLocalAiDispatchWorker(
+    workerOptions(database, {
+      provider: {
+        id: "provider-pending",
+        modelId: "model-pending",
+        capabilities: new Set(["text"]),
+        async execute() {
+          providerCalls += 1;
+          return { kind: "succeeded", delivery: "complete", output: "must-not-run" };
+        },
+      },
+    }),
+  );
+
+  assert.equal(providerCalls, 0);
+  assert.equal(report.records[0].outcome, "released");
+  assert.deepEqual(await state(database), {
+    dispatch_status: "completed",
+    attempt_status: "failed",
+    run_status: "cancelled",
+    settlement_status: "settled",
+    reservation_status: "released",
+    results: 0,
+  });
+});

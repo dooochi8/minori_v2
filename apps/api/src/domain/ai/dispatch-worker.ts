@@ -10,7 +10,11 @@ import {
   type DispatchClaim,
 } from "./persistence.js";
 import {
+  PROVIDER_ACCEPTANCE_UNKNOWN_CODES,
   PROVIDER_CAPABILITIES,
+  PROVIDER_PERMANENT_ERROR_CODES,
+  PROVIDER_REFUSAL_CODES,
+  REPAIRABLE_FAILURE_REASONS,
   type ProviderAdapter,
   type ProviderCapability,
   type ProviderRequest,
@@ -162,6 +166,10 @@ async function processCandidate(
       : { ...base, outcome: "contended", reason: "lease_changed" };
   }
 
+  if (candidate.run.status === "cancelled" && candidate.attempt.status === "queued") {
+    return releaseCancelledPending(repository, candidate, options, "run_cancelled_before_claim");
+  }
+
   const claimNow = options.now();
   let claim: DispatchClaim | null;
   try {
@@ -173,10 +181,24 @@ async function processCandidate(
   } catch (error) {
     return { ...base, outcome: "error", reason: safeReason(error) };
   }
-  if (claim === null) return { ...base, outcome: "contended", reason: "claim_lost" };
+  if (claim === null) {
+    const latestRun = await repository.getRun(candidate.run.id);
+    if (latestRun?.status === "cancelled") {
+      return releaseCancelledPending(
+        repository,
+        { ...candidate, run: latestRun },
+        options,
+        "run_cancelled_before_claim",
+      );
+    }
+    return { ...base, outcome: "contended", reason: "claim_lost" };
+  }
 
   const currentRun = await repository.getRun(claim.dispatch.runId);
-  if (!sameRunScope(currentRun, candidate) || currentRun.status !== "running") {
+  if (!sameRunScope(currentRun, candidate) || !isActiveRunStatus(currentRun?.status)) {
+    if (currentRun?.status === "cancelled") {
+      return releaseCancelledBeforeProvider(repository, claim, options, "run_cancelled_before_provider");
+    }
     return releaseBeforeProvider(repository, claim, options, "run_scope_changed");
   }
 
@@ -205,7 +227,10 @@ async function processCandidate(
   // an execution authorization for a queued dispatch.
   const beforeProviderNow = options.now();
   const beforeProviderRun = await repository.getRun(claim.dispatch.runId);
-  if (!sameRunScope(beforeProviderRun, candidate) || beforeProviderRun.status !== "running") {
+  if (!sameRunScope(beforeProviderRun, candidate) || !isActiveRunStatus(beforeProviderRun?.status)) {
+    if (beforeProviderRun?.status === "cancelled") {
+      return releaseCancelledBeforeProvider(repository, claim, options, "run_cancelled_before_provider");
+    }
     return releaseBeforeProvider(repository, claim, options, "run_scope_changed");
   }
   try {
@@ -240,8 +265,19 @@ async function processCandidate(
     );
   }
 
+  // Re-read before resolving the Provider, then again after the factory below;
+  // a local factory is an execution boundary and may observe or trigger state
+  // changes before the adapter is invoked.
+  const executionRun = await repository.getRun(claim.dispatch.runId);
+  if (!sameRunScope(executionRun, candidate) || !isActiveRunStatus(executionRun?.status)) {
+    if (executionRun?.status === "cancelled") {
+      return releaseCancelledBeforeProvider(repository, claim, options, "run_cancelled_before_provider");
+    }
+    return releaseBeforeProvider(repository, claim, options, "run_scope_changed");
+  }
+
   const provider = resolveProvider(options.provider, {
-    runId: currentRun.id,
+    runId: executionRun.id,
     attempt: claim.attempt,
   });
   if (
@@ -254,10 +290,18 @@ async function processCandidate(
     return releaseBeforeProvider(repository, claim, options, "provider_not_configured");
   }
 
+  const invocationRun = await repository.getRun(claim.dispatch.runId);
+  if (!sameRunScope(invocationRun, candidate) || !isActiveRunStatus(invocationRun?.status)) {
+    if (invocationRun?.status === "cancelled") {
+      return releaseCancelledBeforeProvider(repository, claim, options, "run_cancelled_before_provider");
+    }
+    return releaseBeforeProvider(repository, claim, options, "run_scope_changed");
+  }
+
   let result: ProviderResult;
   try {
     result = await provider.execute({
-      runId: currentRun.id,
+      runId: invocationRun.id,
       attemptNumber: claim.attempt.attemptNumber,
       input: durableInput.inputJson,
       maxOutputTokens: options.maxOutputTokens,
@@ -266,7 +310,16 @@ async function processCandidate(
     return markUnknownAfterProvider(repository, claim, options, null, "provider_execution_state_unknown");
   }
 
-  const normalized = normalizeProviderResult(result);
+  let normalized = normalizeProviderResult(result);
+  if (normalized.kind === "succeeded" && normalized.output.trim().length === 0) {
+    normalized = {
+      kind: "repairable_failure",
+      reason: "empty_output",
+      ...(normalized.providerRequestId === undefined
+        ? {}
+        : { providerRequestId: normalized.providerRequestId }),
+    };
+  }
   if (normalized.kind === "acceptance_unknown") {
     return markUnknownAfterProvider(
       repository,
@@ -296,7 +349,7 @@ async function processCandidate(
   }
   if (
     !sameRunScope(afterProviderRun, candidate) ||
-    afterProviderRun.status !== "running"
+    !isActiveRunStatus(afterProviderRun?.status)
   ) {
     return markUnknownAfterProvider(
       repository,
@@ -345,44 +398,11 @@ async function processCandidate(
     );
   }
 
-  // Sample the commit time after the second re-read. finalizeDispatch has an
-  // atomic lifecycle guard as the final race barrier in the D1 batch.
-  const finalizationNow = options.now();
-  try {
-    const finalizationInput = await repository.getRunInput(claim.dispatch.runId, {
-      organizationId: afterProviderRun.organizationId,
-      userId: afterProviderRun.userId,
-      now: finalizationNow,
-    });
-    if (finalizationInput === null) {
-      return markUnknownAfterProvider(
-        repository,
-        claim,
-        options,
-        normalized.providerRequestId ?? null,
-        "input_retention_expired_at_finalize",
-      );
-    }
-    durableInput = finalizationInput;
-  } catch (error) {
-    return markUnknownAfterProvider(
-      repository,
-      claim,
-      options,
-      normalized.providerRequestId ?? null,
-      `input_state_unknown_at_finalize:${safeReason(error)}`,
-    );
-  }
   if (normalized.kind === "succeeded") {
     const providerRequestId = normalized.providerRequestId ?? null;
-    const usage = resolveProviderUsage(options.providerCost, {
-      now: finalizationNow,
-      runId: afterProviderRun.id,
-      attempt: claim.attempt,
-      inputJson: durableInput.inputJson,
-    });
+    const retentionPolicyNow = options.now();
     const resultRetentionExpiresAt = await safeRetentionExpiry(options, {
-      now: finalizationNow,
+      now: retentionPolicyNow,
       runId: afterProviderRun.id,
       attempt: claim.attempt,
       inputJson: durableInput.inputJson,
@@ -396,12 +416,76 @@ async function processCandidate(
         "result_retention_unknown",
       );
     }
+
+    // The retention policy may be asynchronous. Re-read every execution
+    // precondition after it returns; the earlier clock/input/lease snapshot is
+    // no longer authoritative.
+    const finalizationNow = options.now();
+    if (!isFutureUtcTimestamp(resultRetentionExpiresAt, finalizationNow)) {
+      return markUnknownAfterProvider(
+        repository,
+        claim,
+        options,
+        providerRequestId,
+        "result_retention_expired_at_finalize",
+      );
+    }
+    const latestDispatch = await repository.getDispatch(claim.dispatch.dispatchKey);
+    if (
+      latestDispatch === null ||
+      latestDispatch.status !== "leased" ||
+      latestDispatch.leaseToken !== claim.claimToken ||
+      !isLeaseActive(latestDispatch.leaseExpiresAt, finalizationNow)
+    ) {
+      return recoverLostLease(repository, claim, options, "finalization_lease_changed");
+    }
+    const latestRun = await repository.getRun(claim.dispatch.runId);
+    if (!sameRunScope(latestRun, candidate) || !isActiveRunStatus(latestRun?.status)) {
+      return markUnknownAfterProvider(
+        repository,
+        claim,
+        options,
+        providerRequestId,
+        "run_scope_changed_at_finalize",
+      );
+    }
+    try {
+      const finalizationInput = await repository.getRunInput(claim.dispatch.runId, {
+        organizationId: latestRun.organizationId,
+        userId: latestRun.userId,
+        now: finalizationNow,
+      });
+      if (finalizationInput === null) {
+        return markUnknownAfterProvider(
+          repository,
+          claim,
+          options,
+          providerRequestId,
+          "input_retention_expired_at_finalize",
+        );
+      }
+      durableInput = finalizationInput;
+    } catch (error) {
+      return markUnknownAfterProvider(
+        repository,
+        claim,
+        options,
+        providerRequestId,
+        `input_state_unknown_at_finalize:${safeReason(error)}`,
+      );
+    }
+    const usage = resolveProviderUsage(options.providerCost, {
+      now: finalizationNow,
+      runId: latestRun.id,
+      attempt: claim.attempt,
+      inputJson: durableInput.inputJson,
+    });
     let finalized: boolean;
     try {
       finalized = await finalizeResult(
         repository,
         claim,
-        afterProviderRun,
+        latestRun,
         options,
         finalizationNow,
         normalized.output,
@@ -422,6 +506,7 @@ async function processCandidate(
     return recoverLostLease(repository, claim, options, "result_finalize_not_committed");
   }
 
+  const finalizationNow = options.now();
   const providerRequestId = normalized.providerRequestId ?? null;
   const usage = resolveProviderUsage(options.providerCost, {
     now: finalizationNow,
@@ -436,6 +521,7 @@ async function processCandidate(
       claimToken: claim.claimToken,
       now: finalizationNow,
       outcome: "failed",
+      requireInputRetention: true,
       ...(providerRequestId === null ? {} : { providerRequestId }),
       usageEvent: releaseUsageEvent(
         afterProviderRun,
@@ -475,6 +561,7 @@ async function finalizeResult(
     claimToken: claim.claimToken,
     now,
     outcome: "succeeded",
+    requireInputRetention: true,
     ...(providerRequestId === null ? {} : { providerRequestId }),
     result: {
       reference: `local-result:${run.id}:${claim.attempt.id}`,
@@ -500,17 +587,111 @@ async function releaseBeforeProvider(
   errorCode: "provider_not_called" | "dispatch_not_started" | "worker_crashed_before_provider" =
     "provider_not_called",
 ): Promise<LocalDispatchRecord> {
+  const now = options.now();
   const released = await repository.releaseDispatch(
     {
       dispatchKey: claim.dispatch.dispatchKey,
       claimToken: claim.claimToken,
-      now: options.now(),
+      now,
     },
     errorCode,
   );
+  if (!released) {
+    const run = await repository.getRun(claim.dispatch.runId);
+    if (run?.status === "cancelled" && run.settlementStatus === "not_started") {
+      return releaseCancelledBeforeProvider(repository, claim, options, reason);
+    }
+  }
   return released
     ? { dispatchKey: claim.dispatch.dispatchKey, runId: claim.dispatch.runId, outcome: "released", reason }
     : { dispatchKey: claim.dispatch.dispatchKey, runId: claim.dispatch.runId, outcome: "contended", reason: `${reason}:lease_changed` };
+}
+
+async function releaseCancelledBeforeProvider(
+  repository: ReturnType<typeof createDurableAiRepository>,
+  claim: DispatchClaim,
+  options: LocalAiDispatchWorkerOptions,
+  reason: string,
+): Promise<LocalDispatchRecord> {
+  const now = options.now();
+  const run = await repository.getRun(claim.dispatch.runId);
+  if (run === null) {
+    return {
+      dispatchKey: claim.dispatch.dispatchKey,
+      runId: claim.dispatch.runId,
+      outcome: "error",
+      reason: `${reason}:run_missing`,
+    };
+  }
+  if (run.status !== "cancelled" || run.settlementStatus !== "not_started") {
+    return {
+      dispatchKey: claim.dispatch.dispatchKey,
+      runId: claim.dispatch.runId,
+      outcome: "contended",
+      reason: `${reason}:state_changed`,
+    };
+  }
+  let released: boolean;
+  try {
+    released = await repository.finalizeDispatch({
+      dispatchKey: claim.dispatch.dispatchKey,
+      claimToken: claim.claimToken,
+      now,
+      outcome: "failed",
+      usageEvent: releaseUsageEvent(
+        run,
+        claim.attempt,
+        now,
+        null,
+        noProviderUsage(claim.attempt),
+        "cancelled",
+      ),
+    });
+  } catch (error) {
+    return {
+      dispatchKey: claim.dispatch.dispatchKey,
+      runId: claim.dispatch.runId,
+      outcome: "error",
+      reason: `${reason}:${safeReason(error)}`,
+    };
+  }
+  return released
+    ? { dispatchKey: claim.dispatch.dispatchKey, runId: claim.dispatch.runId, outcome: "released", reason }
+    : recoverLostLease(repository, claim, options, `${reason}:lease_changed`);
+}
+
+async function releaseCancelledPending(
+  repository: ReturnType<typeof createDurableAiRepository>,
+  candidate: DispatchCandidate,
+  options: LocalAiDispatchWorkerOptions,
+  reason: string,
+): Promise<LocalDispatchRecord> {
+  const now = options.now();
+  let released: boolean;
+  try {
+    released = await repository.releaseCancelledDispatch({
+      dispatchKey: candidate.dispatch.dispatchKey,
+      now,
+      usageEvent: releaseUsageEvent(
+        candidate.run,
+        candidate.attempt,
+        now,
+        null,
+        noProviderUsage(candidate.attempt),
+        "cancelled",
+      ),
+    });
+  } catch (error) {
+    return {
+      dispatchKey: candidate.dispatch.dispatchKey,
+      runId: candidate.run.id,
+      outcome: "error",
+      reason: `${reason}:${safeReason(error)}`,
+    };
+  }
+  return released
+    ? { dispatchKey: candidate.dispatch.dispatchKey, runId: candidate.run.id, outcome: "released", reason }
+    : { dispatchKey: candidate.dispatch.dispatchKey, runId: candidate.run.id, outcome: "contended", reason: `${reason}:state_changed` };
 }
 
 async function markUnknownAfterProvider(
@@ -599,6 +780,24 @@ function sameRunScope(
   );
 }
 
+function isActiveRunStatus(status: AiRun["status"] | undefined): boolean {
+  return status === "running" || status === "streaming";
+}
+
+function isLeaseActive(leaseExpiresAt: string | null, now: string): boolean {
+  return leaseExpiresAt !== null && Date.parse(leaseExpiresAt) > Date.parse(now);
+}
+
+function isFutureUtcTimestamp(value: string, now: string): boolean {
+  const parsed = Date.parse(value);
+  return (
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(value) &&
+    Number.isFinite(parsed) &&
+    new Date(parsed).toISOString() === value &&
+    parsed > Date.parse(now)
+  );
+}
+
 function currentPrincipalRequest(run: AiRun, now: string) {
   return {
     userId: run.userId,
@@ -622,8 +821,12 @@ function resolveProvider(
   }
 }
 
-function normalizeProviderResult(value: ProviderResult): ProviderResult {
-  if (typeof value !== "object" || value === null || typeof value.kind !== "string") {
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function normalizeProviderResult(value: unknown): ProviderResult {
+  if (!isRecord(value) || typeof value.kind !== "string") {
     return { kind: "acceptance_unknown", errorCode: "provider_result_invalid" };
   }
   const providerRequestId = normalizeProviderRequestId(value.providerRequestId);
@@ -639,13 +842,51 @@ function normalizeProviderResult(value: ProviderResult): ProviderResult {
       ...(providerRequestId === null ? {} : { providerRequestId }),
     };
   }
-  if (value.kind === "repairable_failure" || value.kind === "refused" || value.kind === "permanent_failure") {
-    return { ...value, ...(providerRequestId === null ? {} : { providerRequestId }) } as ProviderResult;
+  if (
+    value.kind === "repairable_failure" &&
+    typeof value.reason === "string" &&
+    REPAIRABLE_FAILURE_REASONS.includes(value.reason as (typeof REPAIRABLE_FAILURE_REASONS)[number])
+  ) {
+    return {
+      kind: "repairable_failure",
+      reason: value.reason as (typeof REPAIRABLE_FAILURE_REASONS)[number],
+      ...(providerRequestId === null ? {} : { providerRequestId }),
+    };
   }
-  if (value.kind === "acceptance_unknown") {
+  if (value.kind === "refused") {
+    const refusalCode =
+      typeof value.refusalCode === "string" &&
+      PROVIDER_REFUSAL_CODES.includes(value.refusalCode as (typeof PROVIDER_REFUSAL_CODES)[number])
+        ? (value.refusalCode as (typeof PROVIDER_REFUSAL_CODES)[number])
+        : "provider_refusal";
+    return {
+      kind: "refused",
+      refusalCode,
+      ...(providerRequestId === null ? {} : { providerRequestId }),
+    };
+  }
+  if (value.kind === "permanent_failure") {
+    const errorCode =
+      typeof value.errorCode === "string" &&
+      PROVIDER_PERMANENT_ERROR_CODES.includes(value.errorCode as (typeof PROVIDER_PERMANENT_ERROR_CODES)[number])
+        ? (value.errorCode as (typeof PROVIDER_PERMANENT_ERROR_CODES)[number])
+        : "provider_permanent_failure";
+    return {
+      kind: "permanent_failure",
+      errorCode,
+      ...(providerRequestId === null ? {} : { providerRequestId }),
+    };
+  }
+  if (
+    value.kind === "acceptance_unknown" &&
+    typeof value.errorCode === "string" &&
+    PROVIDER_ACCEPTANCE_UNKNOWN_CODES.includes(
+      value.errorCode as (typeof PROVIDER_ACCEPTANCE_UNKNOWN_CODES)[number],
+    )
+  ) {
     return {
       kind: "acceptance_unknown",
-      errorCode: value.errorCode,
+      errorCode: value.errorCode as (typeof PROVIDER_ACCEPTANCE_UNKNOWN_CODES)[number],
       ...(providerRequestId === null ? {} : { providerRequestId }),
     };
   }
@@ -720,7 +961,7 @@ function releaseUsageEvent(
   now: string,
   providerRequestId: string | null,
   providerUsage: ProviderUsageResult,
-  reason: "failed" | "refused",
+  reason: "cancelled" | "failed" | "refused",
 ) {
   return {
     type: "release" as const,
@@ -737,11 +978,37 @@ function releaseUsageEvent(
   };
 }
 
+function noProviderUsage(attempt: DurableAttempt): ProviderUsageResult {
+  return {
+    status: "known",
+    cost: {
+      providerId: attempt.providerId,
+      modelId: attempt.modelId,
+      currency: "JPY",
+      pricingVersion: "local-provider-not-called-v1",
+      fxVersion: "local-provider-not-called-v1",
+      fxNumeratorJpyMicros: 1,
+      fxDenominatorNativeMicros: 1,
+      usageLines: [
+        {
+          unitType: "provider_not_called",
+          quantity: 0,
+          rateNumeratorNativeMicros: 0,
+          rateDenominatorUnits: 1,
+        },
+      ],
+      nativeCostMicros: 0,
+      jpyCostMicros: 0,
+    },
+  };
+}
+
 function unknownReleaseEvent(
   candidate: DispatchCandidate,
   now: string,
   providerRequestId: string | null = candidate.attempt.providerRequestId,
 ) {
+  const normalizedProviderRequestId = normalizeProviderRequestId(providerRequestId);
   return {
     type: "release" as const,
     organizationId: candidate.run.organizationId,
@@ -749,7 +1016,7 @@ function unknownReleaseEvent(
     featureId: candidate.run.featureId,
     runId: candidate.run.id,
     attemptId: candidate.attempt.id,
-    providerRequestId,
+    providerRequestId: normalizedProviderRequestId,
     sourceEventKey: `reservation:${candidate.run.id}:unknown:${candidate.attempt.id}`,
     occurredAt: now,
     reason: "failed" as const,
@@ -794,7 +1061,20 @@ function validateOptions(options: LocalAiDispatchWorkerOptions): void {
 }
 
 function safeReason(error: unknown): string {
-  if (error instanceof Error && error.name.length > 0) return error.name;
+  if (
+    error instanceof Error &&
+    [
+      "Error",
+      "TypeError",
+      "RangeError",
+      "SyntaxError",
+      "AggregateError",
+      "DurableAiRepositoryError",
+      "UsageRepositoryError",
+    ].includes(error.name)
+  ) {
+    return error.name;
+  }
   return "worker_error";
 }
 

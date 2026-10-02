@@ -20,17 +20,25 @@ synthetic Providerはlocal検証用の明示した既定値である。
 ## 実行境界
 
 1. `listDispatchCandidates` は最大100件のpending候補を `updated_at` と
-   `dispatch_key` で安定順序に列挙する。期限切れleased候補も回収候補として列挙する。
+   `dispatch_key` で安定順序に列挙する。claim前にcancelledとなったqueued候補と、
+   期限切れleased候補（cancelledを含む）も回収候補として列挙する。
 2. pending候補はlease token付きでclaimし、Run／Attemptのscopeと状態を再読する。
+   Provider未呼出でcancelledを観測した場合は、ゼロの既知原価でUsage holdを同一batch
+   releaseし、Provider中または受付不明はunknown／reconciliationへ閉じる。
 3. Provider呼出し直前に、受付時のSession・認可snapshotを再利用せず、現在の
    user、organization、membership stateを再読する。`active` でなければProviderを
    呼ばず、`provider_not_called` としてleaseをpendingへ戻す。
 4. 入力本文はProvider直前にも `retention_expires_at > now` を再検査する。
 5. Providerが例外、受付結果不明、不正shapeを返した場合は `unknown` とし、Usage原価を
-   0へ丸めず、`reconciliation_pending` の照合待ちへ閉じる。
+   0へ丸めず、`reconciliation_pending` の照合待ちへ閉じる。Provider結果のreason／codeは
+   既存orchestratorのallowlistへ正規化し、未知値は `provider_result_invalid` など固定値へ
+   閉じる。空白だけの成功本文は `empty_output` のrepairable failureへ変換する。
 6. Provider後にもRun、現在の主体state、入力保持期限を明示clockで再読する。削除・停止・
    退園・保持満了を観測した場合、成果物を公開せずProvider結果を `unknown` とする。
-7. 成功結果の保存と既知Usageの精算は `finalizeDispatch` の同一D1 batchへ渡す。
+7. 成功結果の保存と既知Usageの精算は `finalizeDispatch` の同一D1 batchへ渡す。非同期の
+   結果保持ポリシー後に現在時刻・入力保持・lease・結果TTLを再検証し、batch guardでも
+   `ai_run_inputs` のRun／organization／user scopeと保持期限を再検証する。tenant lifecycle
+   3表が揃わないschemaはfail-closedする。
    finalize guardはRun／Attempt／leaseだけでなく、現在のuser・organization・membership
    がactiveであることと重複member不整合がないことを原子的に再確認する。
 8. lease期限切れやtoken競合は再実行可能な成功へ読み替えず、既存のunknown／contended
@@ -54,6 +62,8 @@ unknownへ閉じる。結果本文は既存の64KiB／8,192 UTF-16 code unit制�
 - Provider後のmembership停止によるunknown・結果非公開
 - Provider後の入力保持期限満了によるunknown・原価照合待ち
 - finalize直前のorganization停止を原子的guardで拒否し、unknownへ閉じること
+- streaming Runの継続処理、空白成功の `empty_output` 化、未知Provider結果の固定値化
+- 非同期保持ポリシー後の入力・lease再検証、claim前cancelledのUsage release、Provider後cancelledのunknown化
 
 対象検査:
 
