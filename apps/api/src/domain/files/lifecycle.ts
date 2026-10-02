@@ -989,7 +989,13 @@ export function createFileLifecycleService(
       } catch {
         const afterFile = await loadFile(database, file.id).catch(() => null);
         const afterDeletion = await loadDeletion(database, file.id);
-        if (afterFile?.status === "ready" && afterDeletion?.status === "cancelled") {
+        if (
+          afterFile?.status === "ready" &&
+          afterDeletion?.status === "cancelled" &&
+          afterDeletion.id === request.deletionId &&
+          afterDeletion.file_revision === request.deletionRevision &&
+          afterFile.revision === request.deletionRevision + 1
+        ) {
           await authorizeActor(database, request);
           return lifecycleReceipt(afterDeletion, true);
         }

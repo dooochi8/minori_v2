@@ -49,6 +49,8 @@ R2削除後にD1応答が失われても、receiptは`purging`のまま残る。
 
 purge時刻は`min(削除開始時刻+30日, retention_expires_at_ms)`で計算する。retention到達が先なら取消期間は短くなり、保持期限を延長しない。
 
+保持期限短縮後に旧receiptの`purge_at_ms`まで物理削除が遅延する経路は、現headに保持期限writerが未接続のため今回のin-scopeには含めない。writer接続時に保持期限更新、purge候補条件、既存receiptの扱いを別Gateとして確定し、現実装から推測補完しない。
+
 ## 検証境界
 
 `apps/api/tests/files-lifecycle.test.mjs` はMiniflareの合成D1/R2だけで以下を確認する。
@@ -62,6 +64,7 @@ purge時刻は`min(削除開始時刻+30日, retention_expires_at_ms)`で計算�
 - mutation直前のmembership停止で、削除開始・取消のD1 batchがcommitしない。
 - purge後の同一file ID初期化と、旧generationの取消を拒否する。
 - receipt replayとD1応答喪失後のreceipt返却直前に認可を再取得する。
+- 旧cancelの応答喪失回収が、新世代receiptをreplayしない。
 - 取消読取後のretention短縮では`deleted`から`ready`へ復元しない。
 
-未検証の別Gateは、実R2、外部credentials、HTTP/UI接続、AI実行経路・検索index停止、cron運用、backupの自然失効、E2Eである。AI入力や検索indexは現リポジトリでこのserviceから参照されていないため、本差分だけで停止完了とは主張しない。
+未検証の別Gateは、実R2、外部credentials、HTTP/UI接続、AI実行経路・検索index停止、cron運用、backupの自然失効、保持期限writer接続後のpurge仕様、E2Eである。AI入力や検索indexは現リポジトリでこのserviceから参照されていないため、本差分だけで停止完了とは主張しない。

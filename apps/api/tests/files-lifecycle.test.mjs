@@ -610,6 +610,45 @@ test("取消batch後の応答喪失でも認可失効したmetadataを返さな�
   );
 });
 
+test("旧取消の応答喪失回収は新世代receiptをreplayしない", async (t) => {
+  const fixture = await createFixture(t);
+  const initialized = await createReadyFile(fixture);
+  const first = await fixture.lifecycle.requestDeletion(actor(initialized.fileId));
+  let newCancelled = null;
+  const racedDatabase = databaseWithAppliedBatchFailure(
+    fixture.database,
+    async () => {
+      const nextDeleted = await fixture.lifecycle.requestDeletion(
+        actor(initialized.fileId, NOW + 2),
+      );
+      newCancelled = await fixture.lifecycle.cancelDeletion(
+        cancelActor(nextDeleted, NOW + 3),
+      );
+    },
+  );
+  const racedLifecycle = createFileLifecycleService({
+    database: racedDatabase,
+    bucket: fixture.bucket,
+  });
+
+  await assert.rejects(
+    racedLifecycle.cancelDeletion(cancelActor(first, NOW + 1)),
+    rejectsWith("operation_conflict"),
+  );
+  assert.equal(newCancelled?.status, "cancelled");
+  assert.notEqual(newCancelled?.fileRevision, first.fileRevision);
+  assert.deepEqual(
+    await fixture.database.prepare("SELECT status, revision FROM private_files WHERE id = ?")
+      .bind(initialized.fileId).first(),
+    { status: "ready", revision: newCancelled.fileRevision + 1 },
+  );
+  assert.deepEqual(
+    await fixture.database.prepare("SELECT status, file_revision FROM private_file_deletion_receipts WHERE file_id = ?")
+      .bind(initialized.fileId).first(),
+    { status: "cancelled", file_revision: newCancelled.fileRevision },
+  );
+});
+
 test("保持期限短縮との取消競合はdeletedとrequestedを維持する", async (t) => {
   const fixture = await createFixture(t);
   const initialized = await createReadyFile(fixture);
