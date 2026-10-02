@@ -24,7 +24,7 @@ HIRANO-377のローカル検証用として、`apps/api/src/domain/files/lifecyc
 | `cancelled` | 期限内の本人取消でfile行を`ready`へ戻した終端状態 |
 | `purged` | R2削除とD1 file行削除を完了した終端receipt。file行は残さない |
 
-receiptには削除対象のcanonical R2 key、元の保持期限、削除後のfile revisionをsnapshotする。物理purge後もreceiptを残すことで、同じfile IDを別の状態として復活させない。
+receiptには削除対象のcanonical R2 key、元の保持期限、削除後のfile revisionをsnapshotする。未接続のdomain service内部境界では、取消要求にreceipt IDだけでなく、この`file_revision`を`deletionRevision`として必須にする。これは現段階のHTTP/API契約を変更するものではなく、既存の`requestId`経路と公開cancel契約は別途確定する。物理purge後もreceiptを残すことで、同じfile IDを別の状態として復活させない。
 
 ## 認可と取消
 
@@ -32,9 +32,11 @@ receiptには削除対象のcanonical R2 key、元の保持期限、削除後の
 
 `private_files_state_transition_before_update`は従来の状態遷移を維持し、`deleted→ready`だけを無条件には許可しない。取消batchに限り、同じfileとreceiptを指す`private_file_lifecycle_guards`の`operation='cancel'`かつ`assertion=1`、receiptの`status='requested'`がトリガーから見える場合に許可する。ガードはbatch末尾で削除するため、通常の直接SQL更新やreceiptなしの復元は失敗する。
 
+purged receiptが残るfile IDは、初期化serviceのreceipt照合とD1の`BEFORE INSERT` triggerの二重境界で再利用を拒否する。これにより、purge後に同じIDをpending→readyへ作り直す経路を閉じる。
+
 ## D1/R2境界と競合
 
-削除開始はD1 batchでreceipt作成（またはcancelled receiptの再開）、guard作成、`ready→deleted` CAS、guard assertion検査をまとめる。成功後もR2 objectを保持するため、取消が可能である。D1とR2を一つのtransactionとして扱わない。
+削除開始はD1 batchでreceipt作成（またはcancelled receiptの再開）、guard作成、`ready→deleted` CAS、guard assertion検査をまとめる。成功後もR2 objectを保持するため、取消が可能である。D1とR2を一つのtransactionとして扱わない。receiptの再利用は`file_revision`を世代として更新するため、古い取消要求を新しい削除へ適用できない。
 
 purgeは次の順序で実行する。
 
@@ -58,5 +60,8 @@ purge時刻は`min(削除開始時刻+30日, retention_expires_at_ms)`で計算�
 - R2失敗を`purge_failed`として残し、次回bounded sweepで再試行できる。
 - Session期限切れ、取消期限到達後の取消を拒否する。
 - mutation直前のmembership停止で、削除開始・取消のD1 batchがcommitしない。
+- purge後の同一file ID初期化と、旧generationの取消を拒否する。
+- receipt replayとD1応答喪失後のreceipt返却直前に認可を再取得する。
+- 取消読取後のretention短縮では`deleted`から`ready`へ復元しない。
 
 未検証の別Gateは、実R2、外部credentials、HTTP/UI接続、AI実行経路・検索index停止、cron運用、backupの自然失効、E2Eである。AI入力や検索indexは現リポジトリでこのserviceから参照されていないため、本差分だけで停止完了とは主張しない。

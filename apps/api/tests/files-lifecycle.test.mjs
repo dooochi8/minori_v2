@@ -3,7 +3,10 @@ import { readFile, readdir } from "node:fs/promises";
 import test from "node:test";
 import { Miniflare } from "miniflare";
 
-import { createFileStorageService } from "../dist/domain/files/index.js";
+import {
+  FileStorageError,
+  createFileStorageService,
+} from "../dist/domain/files/index.js";
 import {
   FileLifecycleError,
   USER_FILE_DELETION_GRACE_MS,
@@ -105,6 +108,14 @@ function actor(fileId, nowEpochMs = NOW, overrides = {}) {
   };
 }
 
+function cancelActor(receipt, nowEpochMs = NOW, overrides = {}) {
+  return actor(receipt.fileId, nowEpochMs, {
+    deletionId: receipt.deletionId,
+    deletionRevision: receipt.fileRevision,
+    ...overrides,
+  });
+}
+
 function validPng() {
   // The storage service's existing tests cover the full PNG fixture. Lifecycle
   // tests only need a persisted ready row, so use a preverified row below.
@@ -150,6 +161,53 @@ function databaseWithMutationRace(database, beforeBatch) {
         };
       }
       return Reflect.get(target, property, receiver);
+    },
+  });
+}
+
+function databaseWithReadRace(database, predicate, beforeRead) {
+  let armed = true;
+  return new Proxy(database, {
+    get(target, property, receiver) {
+      if (property !== "prepare") return Reflect.get(target, property, receiver);
+      return (sql) => {
+        const statement = target.prepare(sql);
+        if (!armed || typeof sql !== "string" || !predicate(sql)) return statement;
+        const wrapFirst = (boundStatement) => new Proxy(boundStatement, {
+          get(statementTarget, statementProperty, statementReceiver) {
+            if (statementProperty === "bind") {
+              return (...args) => wrapFirst(statementTarget.bind(...args));
+            }
+            if (statementProperty !== "first") {
+              return Reflect.get(statementTarget, statementProperty, statementReceiver);
+            }
+            return async (...args) => {
+              await beforeRead();
+              return statementTarget.first(...args);
+            };
+          },
+        });
+        armed = false;
+        return wrapFirst(statement);
+      };
+    },
+  });
+}
+
+function databaseWithAppliedBatchFailure(database, afterBatch) {
+  let armed = true;
+  return new Proxy(database, {
+    get(target, property, receiver) {
+      if (property !== "batch") return Reflect.get(target, property, receiver);
+      return async (statements) => {
+        const result = await target.batch(statements);
+        if (armed) {
+          armed = false;
+          await afterBatch();
+          throw new Error("synthetic response loss");
+        }
+        return result;
+      };
     },
   });
 }
@@ -203,7 +261,7 @@ test("deletedからreadyへの直接更新はguardなしで拒否し、期限内
   );
 
   const cancelled = await fixture.lifecycle.cancelDeletion(
-    actor(initialized.fileId, NOW + 1),
+    cancelActor(deleted, NOW + 1),
   );
   assert.equal(cancelled.deletionId, deleted.deletionId);
   assert.equal(cancelled.status, "cancelled");
@@ -244,8 +302,56 @@ test("purgeは期限到達後にR2を消し、D1のfile行を消してreceiptだ
     { status: "purged", purged_at_ms: deleted.purgeAtMs },
   );
   await assert.rejects(
-    fixture.lifecycle.cancelDeletion(actor(initialized.fileId, deleted.purgeAtMs)),
+    fixture.lifecycle.cancelDeletion(cancelActor(deleted, deleted.purgeAtMs)),
     rejectsWith("access_denied"),
+  );
+});
+
+test("purge済みreceiptのfile IDはinitializeとDB triggerの両境界で再利用を拒否する", async (t) => {
+  const fixture = await createFixture(t);
+  const initialized = await createReadyFile(fixture);
+  const deleted = await fixture.lifecycle.requestDeletion(actor(initialized.fileId));
+  await fixture.lifecycle.purge({ nowEpochMs: deleted.purgeAtMs });
+
+  await assert.rejects(
+    fixture.storage.initialize(initializeRequest({
+      fileId: initialized.fileId,
+      nowEpochMs: NOW + 1,
+      uploadExpiresAtMs: NOW + 1 + UPLOAD_WINDOW_MS,
+    })),
+    (error) => error instanceof FileStorageError && error.code === "storage_unavailable",
+  );
+  assert.equal(
+    await fixture.database.prepare("SELECT id FROM private_files WHERE id = ?")
+      .bind(initialized.fileId).first(),
+    null,
+  );
+  assert.deepEqual(
+    await fixture.database.prepare("SELECT status FROM private_file_deletion_receipts WHERE file_id = ?")
+      .bind(initialized.fileId).first(),
+    { status: "purged" },
+  );
+
+  await assert.rejects(
+    fixture.database
+      .prepare(
+        `INSERT INTO private_files
+         (id, object_key, organization_id, owner_user_id, status, extension,
+          content_type, max_bytes, upload_expires_at_ms, retention_expires_at_ms,
+          revision, created_at_ms, updated_at_ms)
+         VALUES (?, ?, 'garden-a', 'owner-a', 'pending', 'png', 'image/png', ?, ?, ?, 1, ?, ?)`,
+      )
+      .bind(
+        initialized.fileId,
+        initialized.objectKey,
+        1_048_576,
+        NOW + 10_000,
+        NOW + 20_000,
+        NOW + 1,
+        NOW + 1,
+      )
+      .run(),
+    /PRIVATE_FILE_DELETION_RECEIPT_ID_REUSE/u,
   );
 });
 
@@ -296,7 +402,7 @@ test("取消は現在の本人・園認可と30日境界を再確認する", asy
     .bind(NOW + 1)
     .run();
   await assert.rejects(
-    fixture.lifecycle.cancelDeletion(actor(initialized.fileId, NOW + 2)),
+    fixture.lifecycle.cancelDeletion(cancelActor(deleted, NOW + 2)),
     rejectsWith("access_denied"),
   );
 
@@ -306,7 +412,7 @@ test("取消は現在の本人・園認可と30日境界を再確認する", asy
     .bind(lateNow + 60_000, lateNow, lateNow)
     .run();
   await assert.rejects(
-    fixture.lifecycle.cancelDeletion(actor(initialized.fileId, deleted.purgeAtMs)),
+    fixture.lifecycle.cancelDeletion(cancelActor(deleted, deleted.purgeAtMs)),
     rejectsWith("deletion_expired"),
   );
   assert.deepEqual(
@@ -362,7 +468,7 @@ test("mutation直前の所属停止は取消batchをrollbackする", async (t) =
   });
 
   await assert.rejects(
-    racedLifecycle.cancelDeletion(actor(initialized.fileId, NOW + 1)),
+    racedLifecycle.cancelDeletion(cancelActor(deleted, NOW + 1)),
     rejectsWith("operation_conflict"),
   );
   assert.deepEqual(
@@ -378,5 +484,160 @@ test("mutation直前の所属停止は取消batchをrollbackする", async (t) =
       .bind(initialized.fileId)
       .first(),
     { status: "requested", id: deleted.deletionId },
+  );
+});
+
+test("取消は削除generationを照合し、同一receipt IDの旧取消で新しい削除を復元しない", async (t) => {
+  const fixture = await createFixture(t);
+  const initialized = await createReadyFile(fixture);
+  const first = await fixture.lifecycle.requestDeletion(actor(initialized.fileId));
+  await fixture.lifecycle.cancelDeletion(cancelActor(first, NOW + 1));
+  const second = await fixture.lifecycle.requestDeletion(actor(initialized.fileId, NOW + 2));
+  assert.equal(second.deletionId, first.deletionId);
+  assert.notEqual(second.fileRevision, first.fileRevision);
+
+  await assert.rejects(
+    fixture.lifecycle.cancelDeletion(cancelActor(first, NOW + 3)),
+    rejectsWith("operation_conflict"),
+  );
+  assert.deepEqual(
+    await fixture.database.prepare("SELECT status, revision FROM private_files WHERE id = ?")
+      .bind(initialized.fileId).first(),
+    { status: "deleted", revision: second.fileRevision },
+  );
+  assert.deepEqual(
+    await fixture.database.prepare("SELECT status, file_revision FROM private_file_deletion_receipts WHERE id = ?")
+      .bind(first.deletionId).first(),
+    { status: "requested", file_revision: second.fileRevision },
+  );
+});
+
+test("requested replayは返却直前の認可失効を拒否する", async (t) => {
+  const fixture = await createFixture(t);
+  const initialized = await createReadyFile(fixture);
+  await fixture.lifecycle.requestDeletion(actor(initialized.fileId));
+  const racedDatabase = databaseWithReadRace(
+    fixture.database,
+    (sql) => sql.includes("FROM private_files WHERE id = ?"),
+    () => suspendMembership(fixture.database),
+  );
+  const racedLifecycle = createFileLifecycleService({
+    database: racedDatabase,
+    bucket: fixture.bucket,
+  });
+
+  await assert.rejects(
+    racedLifecycle.requestDeletion(actor(initialized.fileId, NOW + 1)),
+    rejectsWith("access_denied"),
+  );
+});
+
+test("cancelled replayは返却直前の認可失効を拒否する", async (t) => {
+  const fixture = await createFixture(t);
+  const initialized = await createReadyFile(fixture);
+  const deleted = await fixture.lifecycle.requestDeletion(actor(initialized.fileId));
+  const cancelled = await fixture.lifecycle.cancelDeletion(cancelActor(deleted, NOW + 1));
+  const racedDatabase = databaseWithReadRace(
+    fixture.database,
+    (sql) => sql.includes("FROM private_files WHERE id = ?"),
+    () => suspendMembership(fixture.database),
+  );
+  const racedLifecycle = createFileLifecycleService({
+    database: racedDatabase,
+    bucket: fixture.bucket,
+  });
+
+  await assert.rejects(
+    racedLifecycle.cancelDeletion(cancelActor(cancelled, NOW + 2)),
+    rejectsWith("access_denied"),
+  );
+});
+
+test("削除開始batch後の応答喪失でも認可失効したmetadataを返さない", async (t) => {
+  const fixture = await createFixture(t);
+  const initialized = await createReadyFile(fixture);
+  const racedDatabase = databaseWithAppliedBatchFailure(
+    fixture.database,
+    () => suspendMembership(fixture.database),
+  );
+  const racedLifecycle = createFileLifecycleService({
+    database: racedDatabase,
+    bucket: fixture.bucket,
+  });
+
+  await assert.rejects(
+    racedLifecycle.requestDeletion(actor(initialized.fileId)),
+    rejectsWith("access_denied"),
+  );
+  assert.deepEqual(
+    await fixture.database.prepare("SELECT status FROM private_files WHERE id = ?")
+      .bind(initialized.fileId).first(),
+    { status: "deleted" },
+  );
+  assert.deepEqual(
+    await fixture.database.prepare("SELECT status FROM private_file_deletion_receipts WHERE file_id = ?")
+      .bind(initialized.fileId).first(),
+    { status: "requested" },
+  );
+});
+
+test("取消batch後の応答喪失でも認可失効したmetadataを返さない", async (t) => {
+  const fixture = await createFixture(t);
+  const initialized = await createReadyFile(fixture);
+  const deleted = await fixture.lifecycle.requestDeletion(actor(initialized.fileId));
+  const racedDatabase = databaseWithAppliedBatchFailure(
+    fixture.database,
+    () => suspendMembership(fixture.database),
+  );
+  const racedLifecycle = createFileLifecycleService({
+    database: racedDatabase,
+    bucket: fixture.bucket,
+  });
+
+  await assert.rejects(
+    racedLifecycle.cancelDeletion(cancelActor(deleted, NOW + 1)),
+    rejectsWith("access_denied"),
+  );
+  assert.deepEqual(
+    await fixture.database.prepare("SELECT status FROM private_files WHERE id = ?")
+      .bind(initialized.fileId).first(),
+    { status: "ready" },
+  );
+  assert.deepEqual(
+    await fixture.database.prepare("SELECT status FROM private_file_deletion_receipts WHERE file_id = ?")
+      .bind(initialized.fileId).first(),
+    { status: "cancelled" },
+  );
+});
+
+test("保持期限短縮との取消競合はdeletedとrequestedを維持する", async (t) => {
+  const fixture = await createFixture(t);
+  const initialized = await createReadyFile(fixture);
+  const deleted = await fixture.lifecycle.requestDeletion(actor(initialized.fileId));
+  const racedDatabase = databaseWithMutationRace(
+    fixture.database,
+    () => fixture.database
+      .prepare("UPDATE private_files SET retention_expires_at_ms = ? WHERE id = ?")
+      .bind(NOW + 10, initialized.fileId)
+      .run(),
+  );
+  const racedLifecycle = createFileLifecycleService({
+    database: racedDatabase,
+    bucket: fixture.bucket,
+  });
+
+  await assert.rejects(
+    racedLifecycle.cancelDeletion(cancelActor(deleted, NOW + 1)),
+    rejectsWith("operation_conflict"),
+  );
+  assert.deepEqual(
+    await fixture.database.prepare("SELECT status, retention_expires_at_ms FROM private_files WHERE id = ?")
+      .bind(initialized.fileId).first(),
+    { status: "deleted", retention_expires_at_ms: NOW + 10 },
+  );
+  assert.deepEqual(
+    await fixture.database.prepare("SELECT status, retention_expires_at_ms FROM private_file_deletion_receipts WHERE file_id = ?")
+      .bind(initialized.fileId).first(),
+    { status: "requested", retention_expires_at_ms: deleted.purgeAtMs },
   );
 });

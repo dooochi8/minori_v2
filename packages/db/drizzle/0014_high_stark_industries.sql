@@ -62,3 +62,17 @@ WHEN NEW.`status` <> OLD.`status`
 BEGIN
 	SELECT RAISE(ABORT, 'PRIVATE_FILE_STATE_TRANSITION_INVALID');
 END;
+--> statement-breakpoint
+DROP TRIGGER IF EXISTS `private_files_deletion_receipt_id_reuse_before_insert`;
+--> statement-breakpoint
+CREATE TRIGGER `private_files_deletion_receipt_id_reuse_before_insert`
+BEFORE INSERT ON `private_files`
+FOR EACH ROW
+WHEN EXISTS (
+	SELECT 1
+	FROM `private_file_deletion_receipts` AS receipt
+	WHERE receipt.`file_id` = NEW.`id`
+)
+BEGIN
+	SELECT RAISE(ABORT, 'PRIVATE_FILE_DELETION_RECEIPT_ID_REUSE');
+END;

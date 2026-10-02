@@ -23,6 +23,7 @@ const migrationNames = [
   "0005_quick_wallflower.sql",
   "0006_rich_nehzno.sql",
   "0007_rich_sharon_carter.sql",
+  "0014_high_stark_industries.sql",
 ];
 
 async function applyMigrations(database) {

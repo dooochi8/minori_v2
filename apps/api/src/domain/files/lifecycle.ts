@@ -45,11 +45,20 @@ export interface FileDeletionRequest {
   readonly nowEpochMs: number;
 }
 
+export interface FileDeletionCancelRequest extends FileDeletionRequest {
+  /** Receipt identity returned by the matching deletion request. */
+  readonly deletionId: string;
+  /** File revision captured when that deletion generation entered deleted. */
+  readonly deletionRevision: number;
+}
+
 export interface FileDeletionReceipt {
   readonly deletionId: string;
   readonly fileId: string;
   readonly organizationId: string;
   readonly ownerUserId: string;
+  readonly fileRevision: number;
+  readonly revision: number;
   readonly status: DeletionStatus;
   readonly requestedAtMs: number;
   readonly purgeAtMs: number;
@@ -82,7 +91,7 @@ export interface FilePurgeRunResult {
 
 export interface FileLifecycleService {
   requestDeletion(request: FileDeletionRequest): Promise<FileDeletionReceipt>;
-  cancelDeletion(request: FileDeletionRequest): Promise<FileDeletionReceipt>;
+  cancelDeletion(request: FileDeletionCancelRequest): Promise<FileDeletionReceipt>;
   purge(request?: FilePurgeRunRequest): Promise<FilePurgeRunResult>;
 }
 
@@ -196,6 +205,17 @@ function assertDeletionRequest(request: FileDeletionRequest): void {
     !isIdentifier(request.organizationId) ||
     !isIdentifier(request.fileId) ||
     !isEpoch(request.nowEpochMs)
+  ) {
+    throw new FileLifecycleError("invalid_input");
+  }
+}
+
+function assertCancellationRequest(request: FileDeletionCancelRequest): void {
+  assertDeletionRequest(request);
+  if (
+    !isIdentifier(request.deletionId) ||
+    !Number.isSafeInteger(request.deletionRevision) ||
+    request.deletionRevision < 1
   ) {
     throw new FileLifecycleError("invalid_input");
   }
@@ -566,6 +586,8 @@ function lifecycleReceipt(row: DeletionRow, replayed: boolean): FileDeletionRece
     fileId: row.file_id,
     organizationId: row.organization_id,
     ownerUserId: row.owner_user_id,
+    fileRevision: row.file_revision,
+    revision: row.revision,
     status: row.status,
     requestedAtMs: row.requested_at_ms,
     purgeAtMs: row.purge_at_ms,
@@ -756,6 +778,7 @@ export function createFileLifecycleService(
         if (existing.status === "purged") throw new FileLifecycleError("operation_conflict");
         if (existing.status === "requested" || existing.status === "purging" || existing.status === "purge_failed") {
           if (file.status !== "deleted") throw new FileLifecycleError("storage_unavailable");
+          await authorizeActor(database, request);
           return lifecycleReceipt(existing, true);
         }
         if (existing.status !== "cancelled") throw new FileLifecycleError("storage_unavailable");
@@ -868,6 +891,7 @@ export function createFileLifecycleService(
           afterDeletion !== null &&
           (afterDeletion.status === "requested" || afterDeletion.status === "purging" || afterDeletion.status === "purge_failed")
         ) {
+          await authorizeActor(database, request);
           return lifecycleReceipt(afterDeletion, true);
         }
         if (afterDeletion?.status === "purged") throw new FileLifecycleError("operation_conflict");
@@ -877,11 +901,12 @@ export function createFileLifecycleService(
       if (result === null || result.status !== "requested") {
         throw new FileLifecycleError("storage_unavailable");
       }
+      await authorizeActor(database, request);
       return lifecycleReceipt(result, false);
     },
 
-    async cancelDeletion(request: FileDeletionRequest): Promise<FileDeletionReceipt> {
-      assertDeletionRequest(request);
+    async cancelDeletion(request: FileDeletionCancelRequest): Promise<FileDeletionReceipt> {
+      assertCancellationRequest(request);
       const authorization = await authorizeActor(database, request);
       const file = await loadFile(database, request.fileId);
       if (
@@ -892,10 +917,17 @@ export function createFileLifecycleService(
       }
       const deletion = await findExistingDeletion(database, file);
       if (deletion === null) throw new FileLifecycleError("deletion_not_found");
+      if (
+        deletion.id !== request.deletionId ||
+        deletion.file_revision !== request.deletionRevision
+      ) {
+        throw new FileLifecycleError("operation_conflict");
+      }
       if (deletion.status === "cancelled" && file.status === "ready") {
         if (request.nowEpochMs >= file.retention_expires_at_ms) {
           throw new FileLifecycleError("retention_expired");
         }
+        await authorizeActor(database, request);
         return lifecycleReceipt(deletion, true);
       }
       if (deletion.status !== "requested") throw new FileLifecycleError("operation_conflict");
@@ -919,7 +951,8 @@ export function createFileLifecycleService(
                SET status = 'ready', deleted_at_ms = NULL, revision = revision + 1,
                    updated_at_ms = ?
                WHERE id = ? AND organization_id = ? AND owner_user_id = ?
-                 AND status = 'deleted' AND revision = ? AND deleted_at_ms IS NOT NULL`,
+                 AND status = 'deleted' AND revision = ? AND deleted_at_ms IS NOT NULL
+                 AND retention_expires_at_ms = ? AND retention_expires_at_ms > ?`,
             )
             .bind(
               request.nowEpochMs,
@@ -927,6 +960,8 @@ export function createFileLifecycleService(
               file.organization_id,
               file.owner_user_id,
               file.revision,
+              file.retention_expires_at_ms,
+              request.nowEpochMs,
             ),
           authorizationGuardAssertion(database, guardId, authorization),
           database
@@ -935,7 +970,8 @@ export function createFileLifecycleService(
                SET status = 'cancelled', cancelled_at_ms = ?, revision = revision + 1,
                    updated_at_ms = ?
                WHERE id = ? AND file_id = ? AND status = 'requested'
-                 AND revision = ? AND purge_at_ms > ?`,
+                 AND revision = ? AND file_revision = ? AND purge_at_ms > ?
+                 AND retention_expires_at_ms = ?`,
             )
             .bind(
               request.nowEpochMs,
@@ -943,7 +979,9 @@ export function createFileLifecycleService(
               deletion.id,
               file.id,
               deletion.revision,
+              deletion.file_revision,
               request.nowEpochMs,
+              file.retention_expires_at_ms,
             ),
           authorizationGuardAssertion(database, guardId, authorization),
           database.prepare("DELETE FROM private_file_lifecycle_guards WHERE id = ?").bind(guardId),
@@ -952,6 +990,7 @@ export function createFileLifecycleService(
         const afterFile = await loadFile(database, file.id).catch(() => null);
         const afterDeletion = await loadDeletion(database, file.id);
         if (afterFile?.status === "ready" && afterDeletion?.status === "cancelled") {
+          await authorizeActor(database, request);
           return lifecycleReceipt(afterDeletion, true);
         }
         if (afterDeletion?.status === "purging" || afterDeletion?.status === "purged") {
@@ -966,6 +1005,7 @@ export function createFileLifecycleService(
       if (result === null || result.status !== "cancelled") {
         throw new FileLifecycleError("storage_unavailable");
       }
+      await authorizeActor(database, request);
       return lifecycleReceipt(result, false);
     },
 
