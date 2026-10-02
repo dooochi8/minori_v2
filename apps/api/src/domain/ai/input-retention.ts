@@ -197,8 +197,11 @@ function cursorFromRawRow(value: unknown): AiInputRetentionCursor {
   });
 }
 
-function readChanges(result: D1Result<unknown>): 0 | 1 {
-  const changes = result.meta?.changes;
+function readChanges(value: unknown): 0 | 1 {
+  if (!isRecord(value) || value.success !== true || !isRecord(value.meta)) {
+    throw new AiInputRetentionError("storage_unavailable", "unknown");
+  }
+  const changes = value.meta.changes;
   if (changes === 0 || changes === 1) return changes;
   throw new AiInputRetentionError("storage_unavailable", "unknown");
 }
@@ -245,7 +248,12 @@ async function findCandidates(
   } catch {
     throw new AiInputRetentionError("storage_unavailable");
   }
-  if (!Array.isArray(result.results)) {
+  if (
+    !isRecord(result) ||
+    result.success !== true ||
+    !Array.isArray(result.results) ||
+    result.results.length > limit
+  ) {
     throw new AiInputRetentionError("storage_unavailable");
   }
   return result.results;
@@ -279,7 +287,7 @@ async function deleteCandidate(
     throw new AiInputRetentionError("storage_unavailable");
   }
 
-  let result: D1Result<unknown>;
+  let result: unknown;
   try {
     result = await statement
       .bind(
