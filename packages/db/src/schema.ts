@@ -914,6 +914,79 @@ export const privateFiles = sqliteTable(
   ],
 );
 
+/** Durable receipt for the user deletion grace window and physical purge. */
+export const privateFileDeletionReceipts = sqliteTable(
+  "private_file_deletion_receipts",
+  {
+    id: text("id").primaryKey(),
+    fileId: text("file_id").notNull(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "restrict" }),
+    ownerUserId: text("owner_user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "restrict" }),
+    objectKey: text("object_key").notNull(),
+    retentionExpiresAtMs: integer("retention_expires_at_ms").notNull(),
+    fileRevision: integer("file_revision").notNull(),
+    status: text("status").notNull(),
+    requestedAtMs: integer("requested_at_ms").notNull(),
+    purgeAtMs: integer("purge_at_ms").notNull(),
+    cancelledAtMs: integer("cancelled_at_ms"),
+    purgedAtMs: integer("purged_at_ms"),
+    revision: integer("revision").default(1).notNull(),
+    updatedAtMs: integer("updated_at_ms").notNull(),
+  },
+  (table) => [
+    uniqueIndex("private_file_deletion_receipts_file_unique").on(table.fileId),
+    index("private_file_deletion_receipts_due_idx").on(
+      table.status,
+      table.purgeAtMs,
+    ),
+    check(
+      "private_file_deletion_receipts_identifiers",
+      sql`length(trim(${table.id})) > 0 AND length(trim(${table.fileId})) > 0 AND length(trim(${table.organizationId})) > 0 AND length(trim(${table.ownerUserId})) > 0 AND length(trim(${table.objectKey})) > 0`,
+    ),
+    check(
+      "private_file_deletion_receipts_status",
+      sql`${table.status} IN ('requested', 'purging', 'purge_failed', 'cancelled', 'purged')`,
+    ),
+    check(
+      "private_file_deletion_receipts_state",
+      sql`(((${table.status} IN ('requested', 'purging', 'purge_failed')) AND ${table.cancelledAtMs} IS NULL AND ${table.purgedAtMs} IS NULL) OR (${table.status} = 'cancelled' AND typeof(${table.cancelledAtMs}) = 'integer' AND ${table.cancelledAtMs} >= ${table.requestedAtMs} AND ${table.purgedAtMs} IS NULL) OR (${table.status} = 'purged' AND ${table.cancelledAtMs} IS NULL AND typeof(${table.purgedAtMs}) = 'integer' AND ${table.purgedAtMs} >= ${table.requestedAtMs}))`,
+    ),
+    check(
+      "private_file_deletion_receipts_numbers",
+      sql`typeof(${table.retentionExpiresAtMs}) = 'integer' AND ${table.retentionExpiresAtMs} >= 0 AND typeof(${table.fileRevision}) = 'integer' AND ${table.fileRevision} >= 1 AND typeof(${table.requestedAtMs}) = 'integer' AND ${table.requestedAtMs} >= 0 AND ${table.retentionExpiresAtMs} > ${table.requestedAtMs} AND typeof(${table.purgeAtMs}) = 'integer' AND ${table.purgeAtMs} > ${table.requestedAtMs} AND ${table.purgeAtMs} <= ${table.retentionExpiresAtMs} AND typeof(${table.revision}) = 'integer' AND ${table.revision} >= 1 AND typeof(${table.updatedAtMs}) = 'integer' AND ${table.updatedAtMs} >= ${table.requestedAtMs}`,
+    ),
+  ],
+);
+
+/** Short-lived D1 assertion visible to the deleted -> ready cancel trigger. */
+export const privateFileLifecycleGuards = sqliteTable(
+  "private_file_lifecycle_guards",
+  {
+    id: text("id").primaryKey(),
+    fileId: text("file_id").notNull(),
+    deletionReceiptId: text("deletion_receipt_id")
+      .notNull()
+      .references(() => privateFileDeletionReceipts.id, { onDelete: "restrict" }),
+    operation: text("operation").notNull(),
+    assertion: integer("assertion").notNull(),
+  },
+  (table) => [
+    check(
+      "private_file_lifecycle_guards_identifiers",
+      sql`length(trim(${table.id})) > 0 AND length(trim(${table.fileId})) > 0 AND length(trim(${table.deletionReceiptId})) > 0`,
+    ),
+    check(
+      "private_file_lifecycle_guards_operation",
+      sql`${table.operation} IN ('delete', 'cancel', 'purge')`,
+    ),
+    check("private_file_lifecycle_guards_assertion", sql`${table.assertion} = 1`),
+  ],
+);
+
 /** Reserves a file identity before the pending object row is created. */
 export const fileInitializeIdempotencyRecords = sqliteTable(
   "file_initialize_idempotency_records",

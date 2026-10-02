@@ -26,11 +26,11 @@ HIRANO-377 第4波として、REQ-FILE-01、REQ-SAFE-01、REQ-ORG-02 のうち�
 2. R2 objectを事前の容量、MIME、拡張子、全バイト、PNG chunk CRC、展開後scanline、SHA-256で検証する。
 3. 検証したR2 version・etag・size・hashをD1へCASで固定し、`ready`だけを取得可能にする。
 4. 取得ごとに最新Session・所属・園・所有者・削除状態を確認し、R2のversion・etag・size・hashが固定値と一致しない場合は拒否する。全R2 bodyの読取・hash照合後にもD1のrevision・状態と認可を再取得し、返却直前の退園・削除・権限失効を拒否する。
-5. `deleted`を含む取得不可状態を防御する。ただし、利用者削除・取消・物理purgeの入口は今回のserviceへ実装しない。
+5. `deleted`を含む取得不可状態を防御する。利用者削除・取消・物理purgeは、取得serviceとは分離した`file-lifecycle` serviceで実装し、HTTP/UIへはまだ接続しない。
 
 R2 keyのprefixは整理用であり、認可根拠には使わない。クライアントのuser ID、園ID、MIME、URLの自己申告だけで認可・検証を通さない。
 
-D1 triggerは、file ID、R2 key、園、所有者、拡張子、MIME、上限byte、upload期限、作成時刻を作成後不変にする。検証済みversion・etag・size・hashも`ready`以降は不変とする。状態遷移は`pending→ready/rejected`と、将来の信頼済み削除ワークフローが使う`ready→deleted`だけを許可し、`rejected`や`deleted`から復活させない。保持期限は将来の承認済み短縮・変更方針を妨げないよう、このidentity triggerの対象には含めない。
+D1 triggerは、file ID、R2 key、園、所有者、拡張子、MIME、上限byte、upload期限、作成時刻を作成後不変にする。検証済みversion・etag・size・hashも`ready`以降は不変とする。状態遷移は`pending→ready/rejected`と、信頼済み削除ワークフローが使う`ready→deleted`だけを無条件に許可し、`rejected`からの復活は拒否する。`deleted→ready`は`file-lifecycle`の正規取消batchにある専用guardとreceiptが揃う場合だけ許可する。保持期限は承認済み短縮・変更方針を妨げないよう、このidentity triggerの対象には含めない。
 
 ## 状態と失敗時の扱い
 
@@ -39,7 +39,7 @@ D1 triggerは、file ID、R2 key、園、所有者、拡張子、MIME、上限by
 - `pending`: upload前または検証前。取得不可。
 - `ready`: R2の特定versionを全内容検証し、D1へ固定済み。認可後のみ取得可能。
 - `rejected`: 期限、容量、MIME、PNG構造・CRC・展開内容のいずれかが不正。取得不可。
-- `deleted`: 将来の信頼済み削除ワークフローがD1で非公開化した状態。今回のserviceはこの状態を作らず、取得だけを拒否する。
+- `deleted`: `file-lifecycle`がD1で非公開化した状態。取得serviceはこの状態を拒否し、取消またはpurgeの専用経路だけが後続処理する。
 
 R2とD1には共通transactionがない。したがって原子性を主張せず、次のfail-closed規則を採用する。
 
@@ -58,11 +58,11 @@ R2とD1には共通transactionがない。したがって原子性を主張せ�
 
 候補のD1行について、状態、園、所有者、PNG契約、期限、revision、検証済み値、canonical keyを読み取り、`file_initialize_idempotency_records` に有効なclaimがないことを同じD1 CASで再確認する。CAS成功後にだけ`pending→rejected`を確定し、その後でR2のcanonical keyを削除する。CAS敗北、D1読み書き失敗、row不整合ではR2へ触れない。
 
-D1とR2には共通transactionがないため、R2削除失敗や適用後の応答喪失では`rejected`を戻さず、次回のbounded batchで同じkeyを再試行する。保守処理はclaim/receiptを削除せず、同一冪等keyから新しいfile IDを発行する復旧手段にもならない。lease takeover、初期化、完了、利用者削除、ready retention purge、30日取消、実R2の運用削除は別Gateであり、このserviceはそれらを実行しない。
+D1とR2には共通transactionがないため、R2削除失敗や適用後の応答喪失では`rejected`を戻さず、次回のbounded batchで同じkeyを再試行する。upload保守処理はclaim/receiptを削除せず、同一冪等keyから新しいfile IDを発行する復旧手段にもならない。lease takeover、初期化、完了、ready retention purge、実R2の運用削除、HTTP/UI接続は別Gateであり、利用者削除のD1/R2ライフサイクルは`file-lifecycle`側の専用serviceが担当する。
 
 返却直前の再検査後から呼び出し元がbytesを受け取るまでをD1/R2 transactionにすることはできない。したがって、同時刻の失効と返却について完全な直列化は主張しない。現在の境界は「R2全体検証後に最新D1認可とrevisionを再確認し、その検査で観測できた失効は返さない」である。
 
-利用者削除は要件上「即時アクセス停止→30日取消→物理purge」であり、通常owner Sessionによる即時R2削除とは別である。そのため`FileStorageService`はdelete/purge callableを公開しない。現migrationの`deleted`は取消復帰をまだ許可しない防御状態であり、削除機能として公開接続してはならない。取消フロー、本人確認、論理削除への遷移、既存retentionを延長しないpurge時刻、物理清掃は将来migrationとmaintenance Gateで実装・検証する。
+利用者削除は要件上「即時アクセス停止→30日取消→物理purge」であり、通常owner Sessionによる即時R2削除とは別である。そのため`FileStorageService`はdelete/purge callableを公開せず、`createFileLifecycleService`が専用receiptとCASを持つ別経路を担当する。`deleted→ready`は取消receiptが`requested`で、専用guardが同一D1 batchに存在する場合だけトリガーで許可する。purgeはreceiptを`purging`へCASした後にR2を削除し、成功後のD1 batchでfile行を物理削除する。R2失敗またはD1応答喪失では状態を戻さず、`purge_failed`または期限切れ`purging`をbounded sweepで再試行する。既存`retention_expires_at_ms`より後へ取消・purgeを延長せず、HTTP/UI・自動cron・実R2接続は別Gateである。
 
 D1 CHECKと`loadFile`の両方で、`max_bytes`を1〜5 MiBの安全な整数に制限し、検証済み`size_bytes`はその上限以下、SHA-256は小文字hex 64文字、R2 keyは園・所有者・file IDから作るcanonical keyであることを確認する。破損行はR2 body取得前にfail closedとする。
 

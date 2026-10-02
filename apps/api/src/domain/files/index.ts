@@ -4,6 +4,24 @@ import {
 } from "../tenancy/policy.js";
 
 export {
+  createFileLifecycleService,
+  FileLifecycleError,
+  FILE_PURGE_CLAIM_LEASE_MS,
+  MAX_FILE_PURGE_BATCH,
+  USER_FILE_DELETION_GRACE_MS,
+} from "./lifecycle.js";
+export type {
+  FileDeletionReceipt,
+  FileDeletionRequest,
+  FileLifecycleErrorCode,
+  FileLifecycleOptions,
+  FileLifecycleService,
+  FilePurgeCursor,
+  FilePurgeRunRequest,
+  FilePurgeRunResult,
+} from "./lifecycle.js";
+
+export {
   createD1FileInitializeIdempotency,
   FileInitializeIdempotencyError,
 } from "./idempotency.js";
