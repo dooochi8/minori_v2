@@ -32,8 +32,16 @@ HTTP router、UI、Provider、課金、台帳の修正処理には接続して�
 - user creditの`consumed`: 予約の`consumed_user_credits`、台帳の`user_credit.quantity`、projection
 - Provider costの`consumed`: 台帳の`provider_cost.jpy_cost_micros`とprojection
 - `held + consumed <= limit`
+- `consumed_user_credits <= reserved_user_credits` を全状態で確認し、状態列だけでなく
+  `state_json.processedSourceEvents` と `source_event_fingerprint` の正本も検査すること
 - reservationの状態、Provider Usage状態、意図したdispositionが状態機械と一致すること
-- reservationのsource eventとledgerの`source_event_receipt_key`が不変receiptへ解決できること
+- reservationのsource eventとreceiptの所有reservation・fingerprintが一致すること
+- ledgerは対象reservationを起点に取得し、非正規化された園・本人・AI App・run・JST月と
+  reservationのscope、receiptの所有、`["usage-ledger-source", receiptKey, kind]` の正規source keyを照合すること
+
+reserve時のreceiptや、unknownからreconcileするまでの中間receiptのように、正本stateに存在するが
+ledgerから直接参照されないreceiptは正常な遷移として扱う。stateに存在しない孤立receiptだけを
+`RECEIPT_NOT_IN_RESERVATION_STATE` として診断する。
 
 データが存在しない場合は `not_recorded` とし、ゼロ補完しない。projectionだけが存在する場合は
 `partial` と `SOURCE_NOT_RECORDED` を返す。immutable sourceがあるのにprojectionがない場合は
@@ -75,7 +83,8 @@ if (!result.ok) {
 ## 検証範囲と未接続Gate
 
 `apps/api/tests/usage-reconciliation.test.mjs` はMiniflareのlocal D1と合成データで、pending／settled／
-unknown Provider usage／projection差分／scope未取得／上限partial／DB失敗／JST月入力／大整数を確認する。
+released／unknownからconfirmedへのreconcile／projection差分／消費上限逸脱／receipt所有と正本state／
+ledger scope混入／scope未取得／上限partial／DB失敗／壊れたstate／JST月入力／大整数を確認する。
 
 未接続の範囲はremote D1、複数Worker同時実行、実Provider請求、台帳からのprojection再構築、
 HTTP公開、UI/E2E、自動修復である。これらをこの診断の成功条件へ含めない。

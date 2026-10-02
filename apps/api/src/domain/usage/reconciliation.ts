@@ -1,4 +1,9 @@
-import { createJstMonthlyPeriod, JST_TIME_ZONE, type JstMonthlyPeriod } from "./index.js";
+import {
+  createJstMonthlyPeriod,
+  JST_TIME_ZONE,
+  type JstMonthlyPeriod,
+  type ProcessedSourceEvent,
+} from "./index.js";
 
 export const USAGE_RECONCILIATION_DEFAULT_MAX_RECORDS = 100 as const;
 export const USAGE_RECONCILIATION_MAX_RECORDS = 1_000 as const;
@@ -34,7 +39,12 @@ export type UsageReconciliationFindingCode =
   | "BALANCE_CONSUMED_MISMATCH"
   | "BALANCE_OVER_LIMIT"
   | "LEDGER_RESERVATION_MISMATCH"
+  | "LEDGER_SCOPE_MISMATCH"
+  | "LEDGER_SOURCE_KEY_MISMATCH"
   | "LEDGER_RECEIPT_MISSING"
+  | "RECEIPT_NOT_IN_RESERVATION_STATE"
+  | "RECEIPT_RESERVATION_MISMATCH"
+  | "RECEIPT_STATE_MISMATCH"
   | "RESERVATION_RECEIPT_MISSING"
   | "RESERVATION_STATE_INVALID"
   | "SOURCE_NOT_RECORDED"
@@ -126,6 +136,7 @@ interface BalanceRow {
 interface ReservationRow {
   readonly id: string;
   readonly sourceEventKey: string;
+  readonly sourceEventFingerprint: string;
   readonly organizationId: string;
   readonly userId: string | null;
   readonly featureId: string;
@@ -140,11 +151,13 @@ interface ReservationRow {
   readonly status: ReservationStatus;
   readonly providerUsageState: ProviderUsageState;
   readonly intendedDisposition: "settled" | "released" | null;
+  readonly processedSourceEvents: readonly ProcessedSourceEvent[];
 }
 
 interface ReceiptRow {
   readonly sourceEventKey: string;
   readonly reservationId: string;
+  readonly fingerprint: string;
 }
 
 interface LedgerRow {
@@ -157,6 +170,11 @@ interface LedgerRow {
   readonly featureId: string;
   readonly runId: string;
   readonly reservedPeriodKey: string;
+  readonly reservationOrganizationId: string;
+  readonly reservationUserId: string | null;
+  readonly reservationFeatureId: string;
+  readonly reservationRunId: string;
+  readonly reservationPeriodKey: string;
   readonly kind: "user_credit" | "provider_cost";
   readonly unit: string | null;
   readonly quantity: bigint | null;
@@ -262,6 +280,7 @@ async function readSnapshot(
   const balanceScope = scopeWhere("b", scope, "period_key");
   const reservationScope = scopeWhere("r", scope, "period_key");
   const receiptScope = scopeWhere("rsv", scope, "period_key");
+  const ledgerReservationScope = scopeWhere("rsv", scope, "period_key");
   const ledgerScope = scopeWhere("l", scope, "reserved_period_key");
   const limit = maxRecords + 1;
 
@@ -286,6 +305,7 @@ async function readSnapshot(
       .prepare(
         `SELECT r.id AS id,
                 r.source_event_key AS source_event_key,
+                r.source_event_fingerprint AS source_event_fingerprint,
                 r.organization_id AS organization_id,
                 r.user_id AS user_id,
                 r.feature_id AS feature_id,
@@ -299,7 +319,8 @@ async function readSnapshot(
                 CAST(r.consumed_user_credits AS TEXT) AS consumed_user_credits,
                 r.status AS status,
                 r.provider_usage_state AS provider_usage_state,
-                r.intended_disposition AS intended_disposition
+                r.intended_disposition AS intended_disposition,
+                r.state_json AS state_json
            FROM quota_reservations r
           WHERE ${reservationScope.sql}
           ORDER BY r.id
@@ -309,7 +330,8 @@ async function readSnapshot(
     database
       .prepare(
         `SELECT receipts.source_event_key AS source_event_key,
-                receipts.reservation_id AS reservation_id
+                receipts.reservation_id AS reservation_id,
+                receipts.fingerprint AS fingerprint
            FROM usage_event_receipts receipts
            INNER JOIN quota_reservations rsv ON rsv.id = receipts.reservation_id
           WHERE ${receiptScope.sql}
@@ -328,16 +350,22 @@ async function readSnapshot(
                 l.feature_id AS feature_id,
                 l.run_id AS run_id,
                 l.reserved_period_key AS reserved_period_key,
+                rsv.organization_id AS reservation_organization_id,
+                rsv.user_id AS reservation_user_id,
+                rsv.feature_id AS reservation_feature_id,
+                rsv.run_id AS reservation_run_id,
+                rsv.period_key AS reservation_period_key,
                 l.kind AS kind,
                 l.unit AS unit,
                 CAST(l.quantity AS TEXT) AS quantity,
                 CAST(l.jpy_cost_micros AS TEXT) AS jpy_cost_micros
            FROM usage_ledger l
-          WHERE ${ledgerScope.sql}
+           INNER JOIN quota_reservations rsv ON rsv.id = l.reservation_id
+          WHERE (${ledgerReservationScope.sql}) OR (${ledgerScope.sql})
           ORDER BY l.recorded_at, l.entry_id
           LIMIT ?`,
       )
-      .bind(...ledgerScope.params, limit),
+      .bind(...ledgerReservationScope.params, ...ledgerScope.params, limit),
   ];
 
   let results: readonly D1Result<unknown>[];
@@ -389,7 +417,7 @@ function buildReport(
 
   const reservationById = new Map(snapshot.reservations.map((row) => [row.id, row]));
   const ledgerByReservation = new Map<string, LedgerRow[]>();
-  const receiptKeys = new Set<string>();
+  const receiptByKey = new Map<string, ReceiptRow>();
   const balanceByUnit = new Map<string, BalanceRow>();
   const units = new Set<string>();
   const sourceByUnit = new Map<string, UnitAccumulator>();
@@ -416,17 +444,20 @@ function buildReport(
     }
   }
 
-  for (const receipt of snapshot.receipts) receiptKeys.add(receipt.sourceEventKey);
+  for (const receipt of snapshot.receipts) {
+    if (receiptByKey.has(receipt.sourceEventKey)) {
+      findings.push({
+        code: "RECEIPT_STATE_MISMATCH",
+        message: "multiple immutable receipts share one source event key",
+      });
+    } else {
+      receiptByKey.set(receipt.sourceEventKey, receipt);
+    }
+  }
 
   const lifecycle = createLifecycle();
   for (const reservation of snapshot.reservations) {
-    if (!receiptKeys.has(reservation.sourceEventKey)) {
-      findings.push({
-        code: "RESERVATION_RECEIPT_MISSING",
-        reservationId: reservation.id,
-        message: "reservation source event has no immutable receipt in the bounded snapshot",
-      });
-    }
+    validateReservationReceipts(reservation, receiptByKey, snapshot.receipts, findings);
     const bucket = lifecycle[reservation.status];
     bucket.count += 1;
     bucket.reservedUserCredits += reservation.reservedUserCredits;
@@ -472,22 +503,13 @@ function buildReport(
       "ledgerConsumed",
       ledger.kind === "provider_cost" ? ledger.jpyCostMicros ?? 0n : ledger.quantity ?? 0n,
     );
-    if (!receiptKeys.has(ledger.sourceEventReceiptKey)) {
-      findings.push({
-        code: "LEDGER_RECEIPT_MISSING",
-        reservationId: ledger.reservationId,
-        unit,
-        message: "ledger entry points to a source event without an immutable receipt",
-      });
-    }
-    if (!reservationById.has(ledger.reservationId)) {
-      findings.push({
-        code: "LEDGER_RESERVATION_MISMATCH",
-        reservationId: ledger.reservationId,
-        unit,
-        message: "ledger entry has no reservation in the requested scope",
-      });
-    }
+    validateLedgerRecord(
+      ledger,
+      reservationById.get(ledger.reservationId) ?? null,
+      receiptByKey,
+      findings,
+      unit,
+    );
   }
 
   for (const reservation of snapshot.reservations) {
@@ -622,6 +644,136 @@ function buildReport(
   };
 }
 
+function validateReservationReceipts(
+  reservation: ReservationRow,
+  receiptByKey: ReadonlyMap<string, ReceiptRow>,
+  receipts: readonly ReceiptRow[],
+  findings: UsageReconciliationFinding[],
+): void {
+  const firstEvent = reservation.processedSourceEvents[0];
+  if (
+    firstEvent === undefined ||
+    firstEvent.sourceEventKey !== reservation.sourceEventKey ||
+    firstEvent.fingerprint !== reservation.sourceEventFingerprint
+  ) {
+    findings.push({
+      code: "RECEIPT_STATE_MISMATCH",
+      reservationId: reservation.id,
+      message: "reservation source event columns do not match its canonical state receipt",
+    });
+  }
+
+  const stateSourceEventKeys = new Set<string>();
+  for (const event of reservation.processedSourceEvents) {
+    stateSourceEventKeys.add(event.sourceEventKey);
+    const receipt = receiptByKey.get(event.sourceEventKey);
+    if (receipt === undefined) {
+      findings.push({
+        code: event.sourceEventKey === reservation.sourceEventKey
+          ? "RESERVATION_RECEIPT_MISSING"
+          : "RECEIPT_STATE_MISMATCH",
+        reservationId: reservation.id,
+        message: "canonical reservation state receipt is missing from the immutable receipt set",
+      });
+      continue;
+    }
+    if (receipt.reservationId !== reservation.id || receipt.fingerprint !== event.fingerprint) {
+      findings.push({
+        code: "RECEIPT_STATE_MISMATCH",
+        reservationId: reservation.id,
+        message: "immutable receipt ownership or fingerprint does not match canonical reservation state",
+      });
+    }
+  }
+
+  for (const receipt of receipts) {
+    if (receipt.reservationId === reservation.id && !stateSourceEventKeys.has(receipt.sourceEventKey)) {
+      findings.push({
+        code: "RECEIPT_NOT_IN_RESERVATION_STATE",
+        reservationId: reservation.id,
+        message: "immutable receipt is not present in the reservation canonical state",
+      });
+    }
+  }
+}
+
+function validateLedgerRecord(
+  ledger: LedgerRow,
+  reservation: ReservationRow | null,
+  receiptByKey: ReadonlyMap<string, ReceiptRow>,
+  findings: UsageReconciliationFinding[],
+  unit: string,
+): void {
+  if (reservation === null) {
+    findings.push({
+      code: "LEDGER_RESERVATION_MISMATCH",
+      reservationId: ledger.reservationId,
+      unit,
+      message: "ledger entry reservation is outside the requested reservation scope",
+    });
+  }
+  if (
+    ledger.organizationId !== ledger.reservationOrganizationId ||
+    ledger.userId !== ledger.reservationUserId ||
+    ledger.featureId !== ledger.reservationFeatureId ||
+    ledger.runId !== ledger.reservationRunId ||
+    ledger.reservedPeriodKey !== ledger.reservationPeriodKey
+  ) {
+    findings.push({
+      code: "LEDGER_SCOPE_MISMATCH",
+      reservationId: ledger.reservationId,
+      unit,
+      message: "ledger scope fields do not match its joined reservation scope",
+    });
+  }
+
+  const receipt = receiptByKey.get(ledger.sourceEventReceiptKey);
+  if (receipt === undefined) {
+    findings.push({
+      code: "LEDGER_RECEIPT_MISSING",
+      reservationId: ledger.reservationId,
+      unit,
+      message: "ledger entry points to a source event without an immutable receipt",
+    });
+  } else {
+    if (receipt.reservationId !== ledger.reservationId) {
+      findings.push({
+        code: "RECEIPT_RESERVATION_MISMATCH",
+        reservationId: ledger.reservationId,
+        unit,
+        message: "ledger receipt belongs to a different reservation",
+      });
+    }
+    if (reservation !== null) {
+      const stateEvent = reservation.processedSourceEvents.find(
+        (event) => event.sourceEventKey === ledger.sourceEventReceiptKey,
+      );
+      if (stateEvent === undefined || stateEvent.fingerprint !== receipt.fingerprint) {
+        findings.push({
+          code: "RECEIPT_STATE_MISMATCH",
+          reservationId: ledger.reservationId,
+          unit,
+          message: "ledger receipt does not match the canonical reservation state",
+        });
+      }
+    }
+  }
+
+  const canonicalSourceEventKey = JSON.stringify([
+    "usage-ledger-source",
+    ledger.sourceEventReceiptKey,
+    ledger.kind,
+  ]);
+  if (ledger.sourceEventKey !== canonicalSourceEventKey) {
+    findings.push({
+      code: "LEDGER_SOURCE_KEY_MISMATCH",
+      reservationId: ledger.reservationId,
+      unit,
+      message: "ledger source event key does not match its canonical receipt and kind",
+    });
+  }
+}
+
 function validateReservationState(
   reservation: ReservationRow,
   findings: UsageReconciliationFinding[],
@@ -631,6 +783,9 @@ function validateReservationState(
     reservationId: reservation.id,
     message,
   });
+  if (reservation.consumedUserCredits > reservation.reservedUserCredits) {
+    invalid("reservation consumed user credits exceed its reserved user credits");
+  }
   if (reservation.status === "pending") {
     if (reservation.providerUsageState !== "reserved" || reservation.intendedDisposition !== null) {
       invalid("pending reservation must keep reserved Provider usage and no intended disposition");
@@ -809,6 +964,7 @@ function parseReservationRow(row: Record<string, unknown>): ReservationRow {
   return {
     id: text(row, "id"),
     sourceEventKey: text(row, "source_event_key"),
+    sourceEventFingerprint: text(row, "source_event_fingerprint"),
     organizationId: text(row, "organization_id"),
     userId: nullableText(row, "user_id"),
     featureId: text(row, "feature_id"),
@@ -823,6 +979,7 @@ function parseReservationRow(row: Record<string, unknown>): ReservationRow {
     status,
     providerUsageState,
     intendedDisposition,
+    processedSourceEvents: parseProcessedSourceEvents(text(row, "state_json")),
   };
 }
 
@@ -830,6 +987,7 @@ function parseReceiptRow(row: Record<string, unknown>): ReceiptRow {
   return {
     sourceEventKey: text(row, "source_event_key"),
     reservationId: text(row, "reservation_id"),
+    fingerprint: text(row, "fingerprint"),
   };
 }
 
@@ -855,11 +1013,37 @@ function parseLedgerRow(row: Record<string, unknown>): LedgerRow {
     featureId: text(row, "feature_id"),
     runId: text(row, "run_id"),
     reservedPeriodKey: text(row, "reserved_period_key"),
+    reservationOrganizationId: text(row, "reservation_organization_id"),
+    reservationUserId: nullableText(row, "reservation_user_id"),
+    reservationFeatureId: text(row, "reservation_feature_id"),
+    reservationRunId: text(row, "reservation_run_id"),
+    reservationPeriodKey: text(row, "reservation_period_key"),
     kind,
     unit,
     quantity,
     jpyCostMicros,
   };
+}
+
+function parseProcessedSourceEvents(serialized: string): readonly ProcessedSourceEvent[] {
+  let value: unknown;
+  try {
+    value = JSON.parse(serialized);
+  } catch {
+    throw new ReconciliationStateError();
+  }
+  if (!isRecord(value) || !Array.isArray(value.processedSourceEvents) || value.processedSourceEvents.length === 0) {
+    throw new ReconciliationStateError();
+  }
+  const keys = new Set<string>();
+  return value.processedSourceEvents.map((item): ProcessedSourceEvent => {
+    if (!isRecord(item) || !nonEmpty(item.sourceEventKey) || !nonEmpty(item.fingerprint)) {
+      throw new ReconciliationStateError();
+    }
+    if (keys.has(item.sourceEventKey)) throw new ReconciliationStateError();
+    keys.add(item.sourceEventKey);
+    return { sourceEventKey: item.sourceEventKey, fingerprint: item.fingerprint };
+  });
 }
 
 function validateInput(
