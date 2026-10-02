@@ -215,6 +215,11 @@ export interface FinalizeDispatchInput extends DispatchLeaseInput {
   readonly requireInputRetention?: boolean;
 }
 
+export interface DurableAiRepositoryOptions {
+  /** Trusted server clock sampled at the final atomic Usage statement boundary. */
+  readonly now?: () => string;
+}
+
 export interface ReconcileRunInput {
   readonly runId: string;
   readonly now: string;
@@ -306,10 +311,12 @@ interface StoredRunInputRow {
 export class DurableAiRepository {
   readonly #database: D1Database;
   readonly #usage: ReturnType<typeof createD1UsageRepository>;
+  readonly #now: (() => string) | undefined;
 
-  constructor(database: D1Database) {
+  constructor(database: D1Database, options: DurableAiRepositoryOptions = {}) {
     this.#database = database;
     this.#usage = createD1UsageRepository(database);
+    this.#now = options.now;
   }
 
   async acceptRun(input: DurableRunAcceptanceInput): Promise<DurableRunAcceptance> {
@@ -865,15 +872,19 @@ export class DurableAiRepository {
     const resultReference = input.result?.reference ?? null;
     const result = input.result;
     const enforcePrincipalState = await this.#principalStateTablesPresent();
+    const commitTimedUsageEvent = createCommitTimedUsageEvent(
+      input.usageEvent,
+      this.#now ?? (() => input.now),
+    );
 
     const transition = await this.#usage.applyEventWithAtomicStatements(
       `reservation:${run.id}`,
-      input.usageEvent,
+      commitTimedUsageEvent.event,
       () =>
         finalizeDispatchStatements(this.#database, {
           dispatchKey: input.dispatchKey,
           claimToken: input.claimToken,
-          now: input.now,
+          now: commitTimedUsageEvent.now(),
           outcome: input.outcome,
           providerRequestId: input.providerRequestId ?? input.usageEvent.providerRequestId,
           run,
@@ -1118,8 +1129,11 @@ export class DurableAiRepository {
   }
 }
 
-export function createDurableAiRepository(database: D1Database): DurableAiRepository {
-  return new DurableAiRepository(database);
+export function createDurableAiRepository(
+  database: D1Database,
+  options: DurableAiRepositoryOptions = {},
+): DurableAiRepository {
+  return new DurableAiRepository(database, options);
 }
 
 function validateAcceptanceInput(input: DurableRunAcceptanceInput): void {
@@ -1363,6 +1377,34 @@ function isLeaseActive(leaseExpiresAt: string | null, now: string): boolean {
 
 function dispatchDisposition(outcome: DispatchRunOutcome): "succeeded" | "failed" {
   return outcome.kind === "completed" ? "succeeded" : "failed";
+}
+
+/**
+ * Defers the trusted finalization clock until Usage has completed its own
+ * asynchronous reservation read. The same cached timestamp is then used by
+ * the Usage event and the AI transaction guard, so an expiry observed during
+ * either pre-read aborts the whole D1 batch.
+ */
+function createCommitTimedUsageEvent(
+  event: UsageEvent,
+  trustedNow: () => string,
+): { readonly event: UsageEvent; readonly now: () => string } {
+  let committedAt: string | null = null;
+  const now = (): string => {
+    if (committedAt === null) {
+      const candidate = trustedNow();
+      assertUtcTimestamp(candidate, "commitNow");
+      committedAt = candidate;
+    }
+    return committedAt;
+  };
+  const commitTimedEvent = { ...event } as UsageEvent;
+  Object.defineProperty(commitTimedEvent, "occurredAt", {
+    configurable: false,
+    enumerable: true,
+    get: now,
+  });
+  return { event: commitTimedEvent, now };
 }
 
 function validateFinalizeDispatchInput(input: FinalizeDispatchInput): void {
@@ -1739,41 +1781,45 @@ function finalizeDispatchStatements(
                    AND input_state.retention_expires_at > ?5
               )`
     : "";
+  const resultRetentionPredicate = input.result !== undefined
+    ? " AND ?8 > ?5"
+    : "";
   const runStatusPredicate = input.preserveCancelled
     ? "r.status IN ('running', 'streaming', 'cancelled')"
     : "r.status IN ('running', 'streaming')";
+  const guard = database.prepare(
+    `INSERT INTO ai_dispatch_transaction_guards (id, assertion)
+     SELECT ?1, CASE WHEN EXISTS (
+       SELECT 1
+         FROM ai_dispatch_outbox o
+         INNER JOIN ai_attempts a ON a.id = o.attempt_id
+         INNER JOIN ai_runs r ON r.id = o.run_id
+        WHERE o.dispatch_key = ?2
+          AND o.attempt_id = ?3
+          AND o.status = 'leased'
+          AND o.lease_token = ?4
+          AND o.lease_expires_at > ?5
+          AND a.status = 'running'
+          AND a.run_id = o.run_id
+          AND r.id = o.run_id
+          AND r.organization_id = ?6
+          AND r.user_id = ?7
+          AND ${runStatusPredicate}
+          AND r.settlement_status = 'not_started'${principalStatePredicate}${inputRetentionPredicate}${resultRetentionPredicate}
+     ) THEN 1 ELSE 0 END`,
+  );
+  const guardParameters = [
+    guardId,
+    input.dispatchKey,
+    input.attemptId,
+    input.claimToken,
+    input.now,
+    input.run.organizationId,
+    input.run.userId,
+  ];
+  if (input.result !== undefined) guardParameters.push(input.result.retentionExpiresAt);
   const statements: D1PreparedStatement[] = [
-    database
-      .prepare(
-        `INSERT INTO ai_dispatch_transaction_guards (id, assertion)
-         SELECT ?1, CASE WHEN EXISTS (
-           SELECT 1
-             FROM ai_dispatch_outbox o
-             INNER JOIN ai_attempts a ON a.id = o.attempt_id
-             INNER JOIN ai_runs r ON r.id = o.run_id
-            WHERE o.dispatch_key = ?2
-              AND o.attempt_id = ?3
-              AND o.status = 'leased'
-              AND o.lease_token = ?4
-              AND o.lease_expires_at > ?5
-              AND a.status = 'running'
-              AND a.run_id = o.run_id
-              AND r.id = o.run_id
-              AND r.organization_id = ?6
-              AND r.user_id = ?7
-              AND ${runStatusPredicate}
-              AND r.settlement_status = 'not_started'${principalStatePredicate}${inputRetentionPredicate}
-         ) THEN 1 ELSE 0 END`,
-      )
-      .bind(
-        guardId,
-        input.dispatchKey,
-        input.attemptId,
-        input.claimToken,
-        input.now,
-        input.run.organizationId,
-        input.run.userId,
-      ),
+    guard.bind(...guardParameters),
   ];
   if (input.result !== undefined) {
     statements.push(

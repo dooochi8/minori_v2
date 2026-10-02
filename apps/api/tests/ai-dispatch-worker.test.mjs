@@ -11,6 +11,7 @@ import {
 import { createJstMonthlyPeriod } from "../dist/domain/usage/index.js";
 
 const NOW = "2026-09-28T00:10:00.000Z";
+const T1 = "2026-09-28T00:10:01.000Z";
 const FUTURE = "2027-09-28T00:10:00.000Z";
 
 async function createFixture(t) {
@@ -165,6 +166,88 @@ async function state(database) {
       "SELECT (SELECT status FROM ai_dispatch_outbox) AS dispatch_status, (SELECT status FROM ai_attempts) AS attempt_status, (SELECT status FROM ai_runs) AS run_status, (SELECT settlement_status FROM ai_runs) AS settlement_status, (SELECT status FROM quota_reservations) AS reservation_status, (SELECT COUNT(*) FROM ai_run_results) AS results",
     )
     .first();
+}
+
+function delayedUsageReservationReadDatabase(database, state, mutate) {
+  function wrapStatement(statement, sql) {
+    return new Proxy(statement, {
+      get(target, property, receiver) {
+        if (property === "bind") {
+          return (...args) => wrapStatement(target.bind(...args), sql);
+        }
+        if (
+          property === "first" &&
+          sql.includes("quota_reservations") &&
+          state.ready &&
+          !state.triggered
+        ) {
+          return async (...args) => {
+            state.triggered = true;
+            state.current = T1;
+            await mutate(database);
+            return target.first(...args);
+          };
+        }
+        const value = Reflect.get(target, property, receiver);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+  }
+  return new Proxy(database, {
+    get(target, property, receiver) {
+      if (property === "prepare") {
+        return (sql) => wrapStatement(target.prepare(sql), sql);
+      }
+      const value = Reflect.get(target, property, receiver);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+}
+
+async function runCommitExpiryScenario(t, { outcome, expireInput, expireLease }) {
+  const { database, repository } = await createFixture(t);
+  const principal = await createPrincipal(database);
+  await repository.acceptRun(acceptance(principal));
+  const clock = { current: NOW, ready: false, triggered: false };
+  const delayedDatabase = delayedUsageReservationReadDatabase(
+    database,
+    clock,
+    async (rawDatabase) => {
+      if (expireInput) {
+        await rawDatabase
+          .prepare("UPDATE ai_run_inputs SET retention_expires_at = ?1")
+          .bind(T1)
+          .run();
+      }
+      if (expireLease) {
+        await rawDatabase
+          .prepare("UPDATE ai_dispatch_outbox SET lease_expires_at = ?1")
+          .bind(T1)
+          .run();
+      }
+    },
+  );
+  const overrides = {
+    database: delayedDatabase,
+    now: () => clock.current,
+    resultRetentionExpiresAt: async () => {
+      clock.ready = true;
+      return FUTURE;
+    },
+  };
+  if (outcome === "failed") {
+    overrides.provider = {
+      id: "provider-pending",
+      modelId: "model-pending",
+      capabilities: new Set(["text"]),
+      async execute() {
+        clock.ready = true;
+        return { kind: "repairable_failure", reason: "temporary_failure" };
+      },
+    };
+  }
+  const report = await runLocalAiDispatchWorker(workerOptions(delayedDatabase, overrides));
+  return { database, clock, report };
 }
 
 test("local worker claims one candidate and atomically settles a synthetic result", async (t) => {
@@ -453,6 +536,156 @@ test("worker rechecks input and lease after asynchronous result retention", asyn
 
   assert.equal(report.records[0].outcome, "unknown");
   assert.match(report.records[0].reason, /expired_lease|input_retention_expired_at_finalize/u);
+  assert.deepEqual(await state(database), {
+    dispatch_status: "unknown",
+    attempt_status: "unknown",
+    run_status: "running",
+    settlement_status: "reconciliation_pending",
+    reservation_status: "reconcile",
+    results: 0,
+  });
+});
+
+test("success finalization records Usage and Run timestamps from the commit clock", async (t) => {
+  const { database, repository } = await createFixture(t);
+  const principal = await createPrincipal(database);
+  const accepted = await repository.acceptRun(acceptance(principal));
+  const clock = { current: NOW, ready: false, triggered: false };
+  const delayedDatabase = delayedUsageReservationReadDatabase(database, clock, async () => {});
+
+  const report = await runLocalAiDispatchWorker(
+    workerOptions(delayedDatabase, {
+      database: delayedDatabase,
+      now: () => clock.current,
+      resultRetentionExpiresAt: async () => {
+        clock.ready = true;
+        return FUTURE;
+      },
+    }),
+  );
+
+  assert.equal(report.records[0].outcome, "completed");
+  assert.equal(clock.triggered, true);
+  assert.equal(
+    (
+      await database
+        .prepare("SELECT occurred_at FROM usage_ledger WHERE reservation_id = ?1 ORDER BY entry_id DESC LIMIT 1")
+        .bind(`reservation:${accepted.run.id}`)
+        .first()
+    ).occurred_at,
+    T1,
+  );
+  assert.equal(
+    (await database.prepare("SELECT created_at FROM ai_run_results").first()).created_at,
+    T1,
+  );
+  assert.equal(
+    (await database.prepare("SELECT updated_at FROM ai_runs").first()).updated_at,
+    T1,
+  );
+});
+
+test("success finalization uses the commit clock for result retention", async (t) => {
+  const { database, repository } = await createFixture(t);
+  const principal = await createPrincipal(database);
+  await repository.acceptRun(acceptance(principal));
+  const clock = { current: NOW, ready: false, triggered: false };
+  const delayedDatabase = delayedUsageReservationReadDatabase(database, clock, async () => {});
+
+  const report = await runLocalAiDispatchWorker(
+    workerOptions(delayedDatabase, {
+      database: delayedDatabase,
+      now: () => clock.current,
+      resultRetentionExpiresAt: async () => {
+        clock.ready = true;
+        return T1;
+      },
+    }),
+  );
+
+  assert.equal(clock.triggered, true);
+  assert.equal(report.records[0].outcome, "unknown");
+  assert.match(report.records[0].reason, /result_finalize_state_unknown/u);
+  assert.deepEqual(await state(database), {
+    dispatch_status: "unknown",
+    attempt_status: "unknown",
+    run_status: "running",
+    settlement_status: "reconciliation_pending",
+    reservation_status: "reconcile",
+    results: 0,
+  });
+});
+
+test("success finalization uses the commit clock for input retention expiry", async (t) => {
+  const { database, clock, report } = await runCommitExpiryScenario(t, {
+    outcome: "succeeded",
+    expireInput: true,
+    expireLease: false,
+  });
+
+  assert.equal(clock.triggered, true);
+  assert.equal(report.records[0].outcome, "unknown");
+  assert.match(report.records[0].reason, /result_finalize_state_unknown/u);
+  assert.deepEqual(await state(database), {
+    dispatch_status: "unknown",
+    attempt_status: "unknown",
+    run_status: "running",
+    settlement_status: "reconciliation_pending",
+    reservation_status: "reconcile",
+    results: 0,
+  });
+});
+
+test("success finalization uses the commit clock for lease expiry", async (t) => {
+  const { database, clock, report } = await runCommitExpiryScenario(t, {
+    outcome: "succeeded",
+    expireInput: false,
+    expireLease: true,
+  });
+
+  assert.equal(clock.triggered, true);
+  assert.equal(report.records[0].outcome, "unknown");
+  assert.match(report.records[0].reason, /expired_lease/u);
+  assert.deepEqual(await state(database), {
+    dispatch_status: "unknown",
+    attempt_status: "unknown",
+    run_status: "running",
+    settlement_status: "reconciliation_pending",
+    reservation_status: "reconcile",
+    results: 0,
+  });
+});
+
+test("failed finalization uses the commit clock for input retention expiry", async (t) => {
+  const { database, clock, report } = await runCommitExpiryScenario(t, {
+    outcome: "failed",
+    expireInput: true,
+    expireLease: false,
+  });
+
+  assert.equal(clock.triggered, true);
+  assert.equal(report.records[0].outcome, "unknown");
+  assert.match(report.records[0].reason, /failed_finalize_state_unknown/u);
+  assert.deepEqual(await state(database), {
+    dispatch_status: "unknown",
+    attempt_status: "unknown",
+    run_status: "running",
+    settlement_status: "reconciliation_pending",
+    reservation_status: "reconcile",
+    results: 0,
+  });
+});
+
+test("failed finalization uses the commit clock for lease expiry", async (t) => {
+  const { database, clock, report } = await runCommitExpiryScenario(t, {
+    outcome: "failed",
+    expireInput: false,
+    expireLease: true,
+  });
+
+  assert.equal(clock.triggered, true);
+  assert.equal(report.records[0].outcome, "unknown");
+  assert.match(report.records[0].reason, /expired_lease/u);
   assert.deepEqual(await state(database), {
     dispatch_status: "unknown",
     attempt_status: "unknown",

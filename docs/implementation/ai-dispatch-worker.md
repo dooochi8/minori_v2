@@ -40,7 +40,11 @@ synthetic Providerはlocal検証用の明示した既定値である。
    `ai_run_inputs` のRun／organization／user scopeと保持期限を再検証する。tenant lifecycle
    3表が揃わないschemaはfail-closedする。
    finalize guardはRun／Attempt／leaseだけでなく、現在のuser・organization・membership
-   がactiveであることと重複member不整合がないことを原子的に再確認する。
+   がactiveであることと重複member不整合がないことを原子的に再確認する。Repositoryの
+   trusted server-only clockはUsage予約の非同期pre-read後、同期の終端処理開始時に一度だけ
+   評価し、同じcommit時刻をUsage eventと最終statement factoryのinput／lease／result TTL guard、
+   Run確定へ伝播する。これによりworker側のfresh read後にlogical clockが進んでも、古い時刻で
+   公開・精算しない。
 8. lease期限切れやtoken競合は再実行可能な成功へ読み替えず、既存のunknown／contended
    契約へ閉じる。結果確定後の再dispatchは行わない。
 
@@ -63,7 +67,8 @@ unknownへ閉じる。結果本文は既存の64KiB／8,192 UTF-16 code unit制�
 - Provider後の入力保持期限満了によるunknown・原価照合待ち
 - finalize直前のorganization停止を原子的guardで拒否し、unknownへ閉じること
 - streaming Runの継続処理、空白成功の `empty_output` 化、未知Provider結果の固定値化
-- 非同期保持ポリシー後の入力・lease再検証、claim前cancelledのUsage release、Provider後cancelledのunknown化
+- 非同期保持ポリシー後の入力・lease再検証、Usage pre-read中のcommit clockによる
+  input／lease／result TTL拒否（成功・失敗）、claim前cancelledのUsage release、Provider後cancelledのunknown化
 
 対象検査:
 
