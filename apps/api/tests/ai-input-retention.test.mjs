@@ -411,6 +411,76 @@ test("D1失敗と応答喪失を成功完了にせず、安全に再試行でき
     const retried = await fixture.retention.run({ organizationId: "garden-a", now: NOW });
     assert.deepEqual(retried, { scanned: 0, purged: 0, skipped: 0, nextCursor: null });
   });
+
+  await t.test("候補queryのD1 result形状不正", async (t) => {
+    const malformedResults = [
+      undefined,
+      null,
+      { success: false, results: [], meta: {} },
+      { success: true, results: [{} , {}], meta: {} },
+    ];
+    for (const malformed of malformedResults) {
+      const fixture = await createFixture(t);
+      await insertRunAndInput(fixture.database, { runId: `run-query-malformed-${malformedResults.indexOf(malformed)}` });
+      const database = new Proxy(fixture.database, {
+        get(target, property, receiver) {
+          if (property !== "prepare") return Reflect.get(target, property, receiver);
+          return (sql) => {
+            const statement = target.prepare(sql);
+            if (!sql.includes("FROM ai_run_inputs")) return statement;
+            return {
+              bind(..._values) {
+                return { all: async () => malformed };
+              },
+            };
+          };
+        },
+      });
+      await assert.rejects(
+        createAiInputRetentionService({ database }).run({ organizationId: "garden-a", now: NOW, limit: 1 }),
+        (error) => isRetentionError(error) && error.outcome === "known",
+      );
+      assert.equal(await rowCount(fixture.database, "ai_run_inputs"), 1);
+    }
+  });
+
+  await t.test("DELETE resultのsuccess false／形状不正", async (t) => {
+    const malformedResults = [
+      { success: false, results: [], meta: { changes: 1 } },
+      { success: true, results: [], meta: null },
+      { success: true, results: [], meta: { changes: "1" } },
+    ];
+    for (const [index, malformed] of malformedResults.entries()) {
+      const fixture = await createFixture(t);
+      const runId = `run-delete-malformed-${index}`;
+      await insertRunAndInput(fixture.database, { runId });
+      const database = new Proxy(fixture.database, {
+        get(target, property, receiver) {
+          if (property !== "prepare") return Reflect.get(target, property, receiver);
+          return (sql) => {
+            const statement = target.prepare(sql);
+            if (!sql.includes("DELETE FROM ai_run_inputs")) return statement;
+            return {
+              bind(..._values) {
+                return { run: async () => malformed };
+              },
+            };
+          };
+        },
+      });
+      await assert.rejects(
+        createAiInputRetentionService({ database }).run({ organizationId: "garden-a", now: NOW }),
+        (error) => (
+          isRetentionError(error) &&
+          error.outcome === "unknown" &&
+          error.progress?.scanned === 1 &&
+          error.progress?.purged === 0 &&
+          error.progress?.skipped === 0
+        ),
+      );
+      assert.notEqual(await inputRow(fixture.database, runId), null);
+    }
+  });
 });
 
 test("requestのUTC時刻・scope・limit・cursorをruntime validateする", async (t) => {
