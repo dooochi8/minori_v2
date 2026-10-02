@@ -30,6 +30,35 @@ export type AiAuthorizationResult =
       reason: "session_invalid" | "membership_inactive" | "state_invalid";
     }>;
 
+export interface AiDispatchPrincipalStateRequest {
+  readonly userId: string;
+  readonly organizationId: string;
+  readonly nowEpochMs: number;
+}
+
+export type AiDispatchPrincipalStateResult =
+  | Readonly<{
+      ok: true;
+      userStatus: "active";
+      organizationStatus: "active";
+      membershipStatus: "active";
+      memberId: string;
+      userStateVersion: number;
+      organizationStateVersion: number;
+      membershipStateVersion: number;
+    }>
+  | Readonly<{
+      ok: false;
+      reason:
+        | "user_inactive"
+        | "organization_inactive"
+        | "membership_inactive"
+        | "state_invalid";
+      userStatus: string | null;
+      organizationStatus: string | null;
+      membershipStatus: string | null;
+    }>;
+
 interface SessionRow {
   readonly session_id: string;
   readonly session_user_id: string;
@@ -43,6 +72,21 @@ interface SessionRow {
 
 interface MembershipRow {
   readonly organization_id: string;
+  readonly organization_status: string | null;
+  readonly organization_state_version: number | null;
+  readonly member_id: string | null;
+  readonly member_organization_id: string | null;
+  readonly member_user_id: string | null;
+  readonly member_role: string | null;
+  readonly membership_status: string | null;
+  readonly membership_state_version: number | null;
+  readonly member_count: number;
+  readonly membership_state_count: number;
+}
+
+interface DispatchPrincipalStateRow {
+  readonly user_status: string | null;
+  readonly user_state_version: number | null;
   readonly organization_status: string | null;
   readonly organization_state_version: number | null;
   readonly member_id: string | null;
@@ -218,6 +262,105 @@ export async function readAiAuthorizationSnapshot(
       memberId: membership.member_id,
       membershipStateVersion: membership.membership_state_version,
     },
+  };
+}
+
+/**
+ * Reads only the current lifecycle state needed by a durable AI dispatcher.
+ * A queued dispatch may outlive the session that accepted it, so this must be
+ * called at each provider/finalization boundary instead of reusing a session
+ * authorization snapshot.
+ */
+export async function readCurrentAiDispatchPrincipalState(
+  database: D1Database,
+  request: AiDispatchPrincipalStateRequest,
+): Promise<AiDispatchPrincipalStateResult> {
+  if (
+    !validIdentifier(request.userId) ||
+    !validIdentifier(request.organizationId) ||
+    !validEpochMs(request.nowEpochMs)
+  ) {
+    return {
+      ok: false,
+      reason: "state_invalid",
+      userStatus: null,
+      organizationStatus: null,
+      membershipStatus: null,
+    };
+  }
+
+  const row = await database
+    .prepare(
+      `SELECT user_account_states.status AS user_status,
+              user_account_states.version AS user_state_version,
+              organization_states.status AS organization_status,
+              organization_states.version AS organization_state_version,
+              member.id AS member_id,
+              member.organization_id AS member_organization_id,
+              member.user_id AS member_user_id,
+              member.role AS member_role,
+              membership_states.status AS membership_status,
+              membership_states.version AS membership_state_version,
+              (SELECT COUNT(*)
+                 FROM member AS duplicate_member
+                WHERE duplicate_member.organization_id = ?2
+                  AND duplicate_member.user_id = ?1) AS member_count,
+              (SELECT COUNT(*)
+                 FROM membership_states AS duplicate_state
+                WHERE duplicate_state.member_id = member.id) AS membership_state_count
+       FROM user_account_states
+       LEFT JOIN organization_states
+         ON organization_states.organization_id = ?2
+       LEFT JOIN member
+         ON member.organization_id = ?2
+        AND member.user_id = ?1
+       LEFT JOIN membership_states
+         ON membership_states.member_id = member.id
+       WHERE user_account_states.user_id = ?1`,
+    )
+    .bind(request.userId, request.organizationId)
+    .first<DispatchPrincipalStateRow>();
+
+  const statuses = {
+    userStatus: row?.user_status ?? null,
+    organizationStatus: row?.organization_status ?? null,
+    membershipStatus: row?.membership_status ?? null,
+  };
+  if (row === null) return { ok: false, reason: "state_invalid", ...statuses };
+  if (row.user_status !== "active") {
+    return { ok: false, reason: "user_inactive", ...statuses };
+  }
+  if (row.organization_status !== "active") {
+    return { ok: false, reason: "organization_inactive", ...statuses };
+  }
+  if (
+    row.membership_status !== "active" ||
+    row.member_count !== 1 ||
+    row.membership_state_count !== 1 ||
+    !validIdentifier(row.member_id) ||
+    row.member_organization_id !== request.organizationId ||
+    row.member_user_id !== request.userId ||
+    typeof row.member_role !== "string" ||
+    !TENANT_ROLES.has(row.member_role)
+  ) {
+    return { ok: false, reason: "membership_inactive", ...statuses };
+  }
+  if (
+    !validVersion(row.user_state_version) ||
+    !validVersion(row.organization_state_version) ||
+    !validVersion(row.membership_state_version)
+  ) {
+    return { ok: false, reason: "state_invalid", ...statuses };
+  }
+  return {
+    ok: true,
+    userStatus: "active",
+    organizationStatus: "active",
+    membershipStatus: "active",
+    memberId: row.member_id,
+    userStateVersion: row.user_state_version,
+    organizationStateVersion: row.organization_state_version,
+    membershipStateVersion: row.membership_state_version,
   };
 }
 

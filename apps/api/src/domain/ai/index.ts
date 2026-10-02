@@ -47,16 +47,23 @@ export {
   DurableAiRepositoryError,
   DISPATCH_RETRYABLE_ERROR_CODES,
 } from "./persistence.js";
-export { readAiAuthorizationSnapshot } from "./authorization.js";
+export {
+  readAiAuthorizationSnapshot,
+  readCurrentAiDispatchPrincipalState,
+} from "./authorization.js";
 export type {
   AiAuthorizationRequest,
   AiAuthorizationResult,
   AiAuthorizationSnapshot,
+  AiDispatchPrincipalStateRequest,
+  AiDispatchPrincipalStateResult,
 } from "./authorization.js";
 export type {
   CompleteDispatchInput,
   DispatchClaim,
   DispatchClaimInput,
+  DispatchCandidate,
+  DispatchCandidateQuery,
   DispatchLeaseInput,
   DispatchUnknownInput,
   DispatchUnknownUsageEvent,
@@ -74,3 +81,15 @@ export type {
   FinalizeDispatchInput,
   ReconcileRunInput,
 } from "./persistence.js";
+export {
+  createDeterministicSyntheticProvider,
+  runLocalAiDispatchWorker,
+} from "./dispatch-worker.js";
+export type {
+  LocalAiDispatchWorkerOptions,
+  LocalDispatchContext,
+  LocalDispatchOutcome,
+  LocalDispatchRecord,
+  LocalAiDispatchWorkerReport,
+  LocalSyntheticProviderContext,
+} from "./dispatch-worker.js";
