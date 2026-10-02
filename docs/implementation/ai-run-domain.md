@@ -30,6 +30,14 @@ HTTP入力本文は `ai_run_inputs` へcanonical JSONとしてRunと同時に保
 
 物理削除は候補取得後に、run_id・園・本人・作成時刻・現在の保持期限、および現在の `ai_runs` scopeが一致するDELETE CASでのみ行う。保持期限の延長／短縮、owner変更、別園、Runとのscope不整合、同時削除はCAS敗北として本文を残す。D1の途中失敗は成功結果へ丸めず、D1適用後の応答喪失は適用結果不明として再試行可能なエラーと進捗を返す。再実行は同じcursorから安全に行える。purge対象は `ai_run_inputs` の本文行だけであり、Run／Attempt／events／idempotency／Usage／outbox／resultsは変更しない。期限後の `getRunInput` は既存readerのnull、本文欠損後の同一idempotency再送は既存契約の503を維持する。Provider／Queue／実鍵／課金／E2Eは未接続であり、dispatch統合受入は別Gateとする。
 
+### Input本文purgeとDispatchの共存検証
+
+`apps/api/tests/ai-input-dispatch-retention.test.mjs` は、local Miniflare D1と合成Providerだけで、入力本文の物理削除がDispatchの実行・終端精算と混同されない境界を検証する。期限内本文はpurgeせずProvider成功とUsage settleを一度だけ確定し、Provider前の期限境界purgeはProviderを呼ばず、leaseだけをpendingへ戻す既存retryable契約を維持する。この場合、Usage予約を返却・終端精算したり、既知ゼロ原価へ読み替えたりせず、Run／Attemptの再claim待ちを保つ。Provider実行中、非同期の結果保持policy callback中、最終atomic guard直前に本文が削除された場合は、Provider原価を0へ丸めずunknown／`reconciliation_pending`へ閉じ、結果rowを公開・保存しない。
+
+完了後のpurgeは `ai_run_inputs` だけを物理削除し、Run／Attempt／event／idempotency／outbox／Usage／`ai_run_results` の正本行を変えない。結果保持期限内の確定結果は残る一方、`getRunInput` はnullになり、同一受付の冪等再送は既存の永続状態不整合mapper（HTTP 503）へ閉じる。CAS、園・本人scope、期限境界、Provider呼出回数、Usage receiptを同一fixtureで照合する。実Provider、remote／cron／Queue、実鍵、課金、E2Eは別Gateであり、この共存検証から接続しない。
+
+期限後に本文が欠損したままpendingへ戻るDispatchの運用回収方針（自動終端失敗・取消と既知ゼロ原価返却にするか、retryable保持を続けるか）は、本番Queue／cron接続前の業務・運用Gateとして未実施である。Provider後unknownの原価照合とは別の判断として扱う。
+
 domainの公開入口は `apps/api/src/domain/ai/index.ts`。`createApp` は受付factoryを `/api/v1` 配下へmountし、Better Auth Cookieから得たSessionを渡す。信頼済み設定は第2引数の `aiAcceptance` だけから渡し、通常アプリでは未設定のため503、featuresのavailableもfalseのままである。第8波では `GET /api/v1/ai-runs/:runId` と `GET /api/v1/ai-runs/:runId/events` をD1読取repositoryへ接続した。未ログインは読取前に拒否し、Run本人と現在Session・園・所属をGET時および各SSE送出前に再検査する。production用のfake repositoryは含めない。
 
 `apps/api/tests/service-auth-integration.test.mjs` は実際に発行したローカルCookieとlocal D1を使い、未設定時の保存ゼロ、テスト専用server configでの本文・利用枠の同時保存、同じキーの再送、改ざん・Quota超過・所属停止・Session期限切れの拒否を検証する。テスト用Provider IDを保存するだけで、外部Providerは呼び出さない。
