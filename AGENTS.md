@@ -32,12 +32,15 @@
 
 ## Repository skills
 
+- 通常の開発は `.agents/skills/poteto-mode/SKILL.md` を標準入口とし、依頼に合うplaybookだけを選ぶ。既存の `dev-base` も同じ入口へ接続する。相談・読み取りレビューでは書込へ進まない。
+- pstackの原文より、このファイルとユーザー・実行環境の上位指示を優先する。原文の固定モデル・専用agent・自動マージ例は、その環境での利用可否や操作許可を意味しない。移植範囲と制限は `docs/pstack-adoption.md`。
 - スキルの正本は `.agents/skills/<name>/`。Claude側の `.claude/skills/<name>` は正本への相対リンクであり、二重編集しない。
 - 一覧と使い分けは `docs/skills.md`、組み合わせ方は `docs/workflows.md` を参照し、必要なスキルだけ読む。
 - 技術設計は `plan-eng-review`、画面・導線は `plan-design-review`、UIの実装品質は `emil-design-eng`、コードの文書化は `smart-docs` を使い分ける。
 - 依存・連携・共通機能の導入前は `search-first`。認証・認可・外部入力・秘密情報・決済の変更は `security-review` で該当する境界を確認する。
 - スキルの汎用例より、このファイルと既存の要件・開発ルールを優先する。Linear操作は既存の `./scripts/linear` を使う。
 - スキル追加・変更後は `bash scripts/sync-skills.sh --check` と `node --test tests/skills.test.mjs` で配置・参照を検査する。新規追加時は先に `bash scripts/sync-skills.sh` でリンクを作る。
+- pstack資産の変更後は `python3 scripts/check_pstack.py` と `node --test tests/pstack.test.mjs` で固定原文・参照・ライセンスを検査する。上流更新の代わりにハッシュだけを変更しない。
 - スキルの導入は、そのスキルの対話・評価・UI変更を開始する指示ではない。既存セッションで一覧が更新されない場合は、このリポジトリで新しいセッションを開始する。
 
 ## Codex development

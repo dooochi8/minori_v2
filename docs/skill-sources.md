@@ -40,3 +40,9 @@ ECCの固定commit・対応表・利用条件は [ECCの採用範囲](ecc-adopti
 ## Emil全13本への拡張（2026-09-28 JST）
 
 HIRANO-417でcommit `d16ebe60d09a5ba2afcb7054ede9d0a10c9f6128` に固定し、既存emil-design-engの原文を更新、残り12本を追加。[一覧と使い方](emil-skills.md)を参照。以前の中心スキルのみの導入記録は履歴。全パッケージにMITライセンス・原文・付属資料・出典を保持。
+
+## pstackを標準入口へ適応（2026-10-03 JST）
+
+HIRANO-427でdev-base commit `ea9feaaf42350477a5cfded23dd1de64a29e9397` のpstack構成を移植。上流は `michael-denyer/pstack-claude` のversion `0.9.63` / commit `b1f7a460cc52eecc2d913313a307d6e22bb440ff`。54スキル・23playbook・参照・補助スクリプト・MIT/NOTICEを保持しました。
+
+保存先はminoriの `.agents/skills` 正本とClaude相対リンクを維持。poteto-modeを標準入口にし、dev-baseを接続、tddを切り替え、既存入口を履歴保存。既存Linear CLI・verify・ECC・Emil・モデル設定を保持し、計86スキル。[固定manifest](pstack-manifest.json) と [採用判断・検証・制限](pstack-adoption.md) を参照。個人設定やnative plugin/hooksはコピーしていません。
