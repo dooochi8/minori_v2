@@ -20,12 +20,13 @@ import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const skillNames = [
+  "animate", "animate-expo", "animation-vocabulary", "apple-design", "ask-sonner", "find-animation-opportunities", "improve-animations", "mobile-native", "pick-ui-library", "prototype", "review-animations", "write-swift",
   "debug", "dev-base", "emil-design-eng", "empirical-prompt-tuning",
   "grill-me", "grilling", "improve-codebase-architecture", "linear-workflow",
   "orient", "plan-design-review", "plan-eng-review", "plan-handoff",
   "prd-to-issues", "review-diff", "search-first", "security-review", "show-me", "smart-docs", "tdd", "verify",
   "write-a-prd",
-];
+].sort();
 
 function sync(directory, args = []) {
   return spawnSync("bash", [path.join(directory, "scripts/sync-skills.sh"), ...args], {
@@ -45,7 +46,7 @@ async function fixture(t, withSkill = true) {
   return directory;
 }
 
-test("all 21 skill packages have metadata and resolve from both clients", async () => {
+test("all 33 skill packages have metadata and resolve from both clients", async () => {
   assert.deepEqual((await readdir(path.join(root, ".agents/skills"))).sort(), skillNames);
   assert.deepEqual((await readdir(path.join(root, ".claude/skills"))).sort(), skillNames);
   for (const name of skillNames) {

@@ -36,3 +36,7 @@ HIRANO-413で、dev-base commit `5d48e37aa86181ea0014724be152441e4937a823`（HIR
 - minori_v2専用の `linear-workflow`、既存の同期スクリプト、他のスキルは維持。`project-start` は導入しない。
 
 ECCの固定commit・対応表・利用条件は [ECCの採用範囲](ecc-adoption.md) を参照してください。元のdev-baseやグローバル設定を変更する処理はありません。
+
+## Emil全13本への拡張（2026-09-28 JST）
+
+HIRANO-417でcommit `d16ebe60d09a5ba2afcb7054ede9d0a10c9f6128` に固定し、既存emil-design-engの原文を更新、残り12本を追加。[一覧と使い方](emil-skills.md)を参照。以前の中心スキルのみの導入記録は履歴。全パッケージにMITライセンス・原文・付属資料・出典を保持。
