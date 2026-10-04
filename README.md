@@ -59,9 +59,16 @@ workspaceは `apps/client`、`apps/api`、`apps/ios`、`packages/contracts`、`p
 
 ## Documents
 
+- [pstack標準入口と開発支援スキル86本](./docs/skills.md)
+- [pstackの採用範囲・検証・既知の制限](./docs/pstack-adoption.md)
+- [GPT-6 Astraでの開発設定](./docs/codex.md): low / medium / high / xhigh / max に対応（既定: xhigh）
+- [ECCの採用範囲と出典](./docs/ecc-adoption.md)
+- [スキルの組み合わせ](./docs/workflows.md)
 - [Development workflow](./docs/development.md)
 - [Database migration](./docs/database.md)
 - [Linear workflow](./docs/linear.md)
 - [Phase 0 backlog mapping](./docs/phase0-backlog.md)
 - [Requirements baseline](./docs/requirements/README.md)
 - [Repository rules](./AGENTS.md)
+
+EmilのUI・アニメーションスキル全13本は[一覧と使い方](docs/emil-skills.md)を参照してください。
