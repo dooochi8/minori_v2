@@ -30,6 +30,8 @@ Astraの `low` / `medium` / `high` / `xhigh` / `max` の5段階に対応する�
 
 ## 指示とスキル
 
+通常の開発は [poteto-mode](../.agents/skills/poteto-mode/SKILL.md) が必要なplaybookを選びます。pstackの固定モデル名より、現在のセッションとユーザー指定を優先します。[採用範囲](pstack-adoption.md) のskills-only構成であり、専用agent/hooksや全補助ランタイムは登録・導入していません。
+
 依頼には目的、対象、制約、完了条件を示す。AGENTS.mdは共通の境界、スキルはその作業で必要な手順を持つ。単純な修正でPRD・全体マップ・引継ぎを作る必要はない。
 
 - 新しい依存・連携・共通機能を足す時は `search-first`。

@@ -2,6 +2,7 @@
 
 # Secrets and local configuration
 .env
+.pstack-models.md
 .env.*
 !.env.example
 .dev.vars*
