@@ -1,6 +1,6 @@
 # Phase 0 証跡対応表
 
-基準日は2026-09-28 JST、対象commitは `8820b16a8e963ad22110a025fa9490a598f42577`（main、HIRANO-374/HIRANO-375/HIRANO-376/HIRANO-377/HIRANO-378のPR33/35/36/37取り込み済み）です。Go/No-Goは**未判定**です。本資料は判定材料の索引であり、要件基準点 `docs/requirements/v0.6/` を変更しません。
+基準日は2026-09-28 JST、対象commitは `8820b16a8e963ad22110a025fa9490a598f42577`（main、HIRANO-374/HIRANO-375/HIRANO-376/HIRANO-377/HIRANO-378のPR33/35/36/37取り込み済み）です。Go/No-Goは**未判定**です。受入条件の文言の正本は現行要件 `docs/requirements/v0.7/` です。測定の基点commitと各行の状態は2026-09-28のままです。`scripts/verify-phase0-evidence.mjs` は v0.6 の08／11にあるTest ID集合と本JSONを照合します。v0.7の追加判定条件表を同じ検査へ入れると、検査が数えるTest IDが8件から26件に増え、既存の件数断言と衝突するため、検査対象ファイルはv0.6のままにしています。
 
 正本データは [`evidence-matrix.json`](evidence-matrix.json) です。`node scripts/verify-phase0-evidence.mjs` は、08の全対象Test ID、11のPhase 0対象要件、重複、参照切れ、基点外commit、状態・残Gateの欠落を検査します。commitの存在と基点祖先関係には完全なGit履歴が必要で、浅いcloneや基点未取得は成功扱いせず検査を停止します。`baselineMaxPrNumber` はPR参照の補助境界であり、commitが基点に含まれる根拠の代替にはしません。
 

@@ -1,0 +1,91 @@
+# 09 変更履歴・レビュー対応
+
+日付：2026-10-09／v0.7。v0.6は書き換えず残した。本版は設計文書であり、各行の技術実証は別途行う。判断D-1-1〜D-4-5は仮決定（2026-10-09）で、再検討できる。
+
+## v0.7 レビュー対応
+
+| CR | 論点 | v0.7での対応 | 残る確認 |
+|---|---|---|---|
+| CR-001 | P0の17件に08の判定条件がない | Phase 0判定対象26件と追加判定条件を08へ追加。Q79の数値は維持し、T-AUTH-02へ長期Token条件を統合 | ※提案値は仮。試験は未実施 |
+| CR-002 | AI結果の保存先と「下書き」の意味 | ai_run_inputs／ai_run_resultsをP0の正本にし、編集下書きはP1。端末下書きTTLは7日（仮） | purge jobと保持設定UIは未実装 |
+| CR-003 | 退園・ロール変更・owner移譲のAPI契約がない | membersの一覧・ロール変更・退園を04へ追加。書込みはアプリserviceのみ | listMembersは未実装 |
+| CR-004 | refused／partialをRun・SSEで表せない | Run.outcomeを追加。SSEは7種のまま。partialはベータで扱わない。精算待ちでもsucceededなら結果を返す | migration 0014とGETの命名・エラー形式は未実装 |
+
+## 仮決定（2026-10-09）
+
+| ID | 内容 | 仮決定 |
+|---|---|---|
+| D-1-1 | local証跡を合格根拠に使う範囲 | B。08の判定環境列 |
+| D-1-2 | Phase 0にTestFlightを含めるか | A。Xcode実機まで。TestFlightはP1 |
+| D-1-3 | T-CONSENT-01のPhase 0範囲 | A。規約・プライバシー同意の記録と撤回。サポート許可はP1 |
+| D-1-4 | 追加判定条件 | 承認（仮）。※提案値は仮の数値 |
+| D-2-1 | P1のartifactsとai_run_results | A。ai_run_resultsを正本として参照 |
+| D-2-2 | Phase 0の結果保持期限 | A。365日＋園の選択 |
+| D-2-3 | 端末下書きのTTL | B。7日 |
+| D-3-1 | 所属操作の冪等キー | A。bodyのoperationId |
+| D-3-2 | owner移譲 | A。2段階。ownerは複数可 |
+| D-3-3 | 最後のowner保護のエラー | A。403 MEMBERSHIP_FORBIDDEN |
+| D-3-4 | メンバー一覧の見える範囲 | A。owner／adminは全員、memberは自分だけ。メールは返さない |
+| D-3-5 | 退園時のmember行 | A。物理削除し、イベントで履歴を残す |
+| D-4-1 | refused／emptyの表現 | A。Run.outcome。SSEは7種 |
+| D-4-2 | partial | A。ベータでは扱わない |
+| D-4-3 | 精算不明中の結果表示 | B。succeededかつreconciliation_pendingで表示 |
+| D-4-4 | GET Runの命名 | A。snake_case |
+| D-4-5 | Error形式 | A。request_idは任意。codeはUPPER_SNAKE |
+
+## 変更管理（v0.7）
+
+CR-001：理由は、Phase 0対象26件のうち17件の合格条件が08に無かったこと。選択肢は08の追加表（採用）と、数値をremote必須へ揃える案（不採用、D-1-1 B）。影響は08、07 G1、03の同時予約、11のREQ-AUTH-02／REQ-PRIV-01／REQ-RELEASE-01、証跡索引のcriterion。費用・プライバシーの新規収集はない。TestFlightをG1から外す（D-1-2 A）。
+
+CR-002：理由は、Phase 0のテキスト結果の保存先が仕様に無く、「下書き」が端末下書きと編集下書きを指していたこと。選択肢はai_run_resultsを正本に残す（採用、D-2-1 A）。影響は03、06、08、04のRun.result。保持期限はコードどおり365日と園の選択（D-2-2 A）。端末TTLは7日（D-2-3 B、仮）。
+
+CR-003：理由は、実装済みのロール変更・退園がAPI契約に無かったこと。一覧は未実装の新規契約。選択肢はbodyのoperationId、2段階移譲、403へ理由を出さない、一覧は権限で絞る、退園行は物理削除（いずれも仮決定の推奨案）。影響は04、03、01、ADR-051、11のREQ-ORG-03。メールアドレスは返さない。
+
+CR-004：理由は、refusedが保存時にfailedへ潰れ、partialを契約で表せず、Runのsettlement_statusが台帳語と食い違っていたこと。選択肢はRun.outcome（採用、D-4-1 A）、partialはベータ外（D-4-2 A）、精算待ちでも結果を見せる（D-4-3 B）、snake_case（D-4-4 A）、request_id任意とUPPER_SNAKE（D-4-5 A）。影響は04、03、ADR-052、core6、11のREQ-AI-04／REQ-API-02。受付不明は終端outcomeにしない。
+
+未検証結果を合格済みとしない。この改訂の作成時、`./scripts/linear` は実行環境に無く、Linear Issueは未起票である。
+
+## v0.6（2026-09-21）
+
+日付：2026-09-21／v0.6。入力はv0.5、同レビュー、Q61〜Q81の最新回答。旧ファイルは変更せず残した。現在の成果は設計文書であり、各行の技術実証は別途行う。
+
+| レビュー論点 | v0.6での対応 | 残る確認 |
+|---|---|---|
+| P0-01 Ready表記 | Product Decision Baseline／Phase 0 Candidateへ変更、配布Gateを分離 | PoC未実施 |
+| P0-02 iOS認証 | ADR-050で3方式・不変条件・実機試験を定義 | Cookie／Bridge／短命Tokenの方式選定 |
+| P0-03 Migration | Drizzle正本、D1 batchの制約と原子性検証を追加 | 実際のPlugin・Adapter・SQLで実証 |
+| P0-04 不足データ | 所属イベント、編集版、共有snapshot、同意、許可、配信、削除、Export等追加 | 実SQLの作成・制約テスト |
+| P0-05 Usage二重正本 | append-only台帳、Attempt、枠予約、投影、失敗時の実原価を分離 | 並行・請求照合試験 |
+| P0-06 API重複 | chat turnsとform runs、SSE read-only、冪等性、dispatch責務 | Transport／永続実行PoC |
+| P0-07 削除とBackup | 本体削除・Backup失効を区別、復旧時tombstone再適用 | Q67のApple整合未解決 |
+| P0-08 Offline範囲 | テキスト・選択値のみ、ファイル再選択、端末の残存リスクを明記 | 実機消去・再送試験 |
+| 招待状態 | メール指定1回7日、再送旧Token失効、配送と参加を分離 | メールScanner／Provider失敗試験 |
+| モデル昇格 | 機械的エラーだけ、安全拒否は再実行しない | Feature Fixture検証 |
+| 評価の分母 | 単独評価／Rubric原案、内容品質と信頼性・Mockを分離 | Rubric承認と実試験 |
+| 過剰Phase 0 | テキストAI1機能、RAG・Push・決済・移行ETL除外 | 切断復旧の最小実行基盤のみ選定 |
+| 文書重複 | 所管別に分割、決定索引と要件追跡表 | 実装変更時の継続運用 |
+
+## 特に変更した解釈
+
+Q63の独自指定をAへ丸めていない。Webの仮ドメインを許容し、iOS実機・TestFlightを完了条件へ入れ、本番App Store審査提出は除外した。外部TestFlight審査とApple登録を不要とは書かない。
+
+Q70はDではなくA。メール指定・1回限り・7日・再送。将来共有リンクを自動追加する予定にはしない。
+
+Q77はBではなくA。評価者は平野氏のみ。現場職員・専門家が評価したとは記録しない。
+
+## 追加の重要リスク
+
+| ID | 内容 | 対応・判定時点 |
+|---|---|---|
+| REL-BLOCK-01 | 退会後共有保持とAppleの共有UGC削除要件 | 実データ外部ベータ／申請準備完了前に解決。希望を黙って全削除へ変えない |
+| TECH-01 | 仮ホストでのUniversal Linksが未実証 | 実機・TestFlightでAASAと復帰検証 |
+| TECH-02 | 202応答後の処理をwaitUntilだけに任せると長期完了を保証できない | 最小dispatchをPoCで選定 |
+| COST-01 | 利用者返金と原価免除は異なる | 実費を残し、cancel連打・API異常利用も制限 |
+| COST-02 | 3,000円は高原価処理停止線、軽量テキスト継続ゆえ総費用絶対上限ではない | 別の緊急予算・Rate limit設定 |
+| OPS-01 | 仮ドメインではメール送信元準備が自動で済まない | Provider／送信元検証と外部宛到達を実証 |
+
+## 変更管理
+
+承認済みユーザー判断を変える変更はCR-ID、理由、選択肢、影響する要件・API・データ・費用・プライバシー・テストを記録する。技術の具体化は採用ADRへ根拠を残す。未検証結果を『合格済み』としない。
+
+GitHubへ保存する段階では文書をPR化し、実装Issueから要件IDを参照する。今回、GitHubへの書込みは行っていない。新しい多数の質問を追加せず、未入力の外部アカウント情報と技術PoCで判明した実際の制約を順に解消する。

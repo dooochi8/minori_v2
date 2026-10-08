@@ -1,0 +1,30 @@
+{
+  "version": "0.7",
+  "checked_at": "2026-10-09",
+  "document_validation": "passed",
+  "checks": {
+    "questions": 81,
+    "provisional_decisions": 17,
+    "requirements": 51,
+    "local_links_checked": 176,
+    "openapi_operations": 30,
+    "local_openapi_refs_checked": 254,
+    "json_schema_components": 12,
+    "phase0_tests_defined": true,
+    "question_61_81_present": true,
+    "custom_domain_not_required": true,
+    "testflight_not_app_store_submission": true,
+    "invite_specific_7days_resend": true,
+    "history_20_versions": true,
+    "single_evaluator": true,
+    "privacy_conflict_not_falsely_closed": true,
+    "cost_vs_user_credit_separated": true,
+    "poc_results_not_executed": true
+  },
+  "limitations": [
+    "OpenAPI全体の公式メタスキーマ検証は未実施。YAML構文、内部$ref、path parameterの宣言、operationIdの一意性を確認した。",
+    "API・アプリ・D1・iOS・TestFlight・Provider呼出の動作試験は未実施。",
+    "Q67のApple削除方針との整合は未解決。"
+  ],
+  "errors": []
+}
