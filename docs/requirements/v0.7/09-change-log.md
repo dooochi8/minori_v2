@@ -10,6 +10,7 @@
 | CR-002 | AI結果の保存先と「下書き」の意味 | ai_run_inputs／ai_run_resultsをP0の正本にし、編集下書きはP1。端末下書きTTLは7日（仮） | purge jobと保持設定UIは未実装 |
 | CR-003 | 退園・ロール変更・owner移譲のAPI契約がない | membersの一覧・ロール変更・退園を04へ追加。書込みはアプリserviceのみ。listMembersは非所属・不明な園を404にし、上限128件は※提案値のまま | listMembersは未実装 |
 | CR-004 | refused／partialをRun・SSEで表せない | Run.outcomeを追加。SSEは7種のまま。partialはベータで扱わない。精算待ちでもsucceededなら結果を返す | migration 0014とGETの命名・エラー形式は未実装 |
+| CR-005 | 索引・表記・証跡が本文と食い違う | 00の正本リンク、01のUX・言語・KPI・サポート許可、03の園間コピー禁止、08と11のT-AUTH-02合格条件、REQ-CONTENT-01の期間、ADR-050とTECH-01、READMEとbacklog、T-AUTH-02証跡を訂正 | 試験は未実施。証跡のstatusはpartialのまま |
 | CR-006 | アップロード上限・SSE event・削除tombstone | getRunEventsへevent名とdataキー（runId、sequence、type、status）を書く。initializeUploadをPNG・maximum 5242880にする。03の削除行へ起因を足し、06へ保持期限満了・保持短縮のtombstone再適用を書く | organization_incident_metadataは未追加。削除tombstoneは未実装 |
 
 ## 仮決定（2026-10-09）
@@ -52,6 +53,8 @@ CR-003：理由は、実装済みのロール変更・退園がAPI契約に無�
 
 CR-004：理由は、refusedが保存時にfailedへ潰れ、partialを契約で表せず、Runのsettlement_statusが台帳語と食い違っていたこと。選択肢はRun.outcome（採用、D-4-1 A）、partialはベータ外（D-4-2 A）、精算待ちでも結果を見せる（D-4-3 B）、snake_case（D-4-4 A）、request_id任意とUPPER_SNAKE（D-4-5 A）。影響は04、03、ADR-052、core6、11のREQ-AI-04／REQ-API-02。受付不明は終端outcomeにしない。
 
+CR-005：理由は、決定索引の正本、要件の表記、T-AUTH-02の合格条件と証跡が本文およびPR #12と食い違っていたこと。判断は不要。影響は00、01、03のQ50文、08、09のTECH-01、11のREQ-CONTENT-01とREQ-AUTH-02、ADR-050、README、phase0-backlog、evidence-matrix。API・費用・プライバシーの新規収集はない。v0.6は変更しない。
+
 CR-006：理由は、初期上限が実装のPNG 5 MiB（5242880）なのに06と04が画像10MiBのままで、SSEのevent名とdataのプロパティ名が契約に無かったこと。選択肢はコードの値へ合わせる（採用）。resource_typeのorganization_incident_metadataはコードに無いので追加しない。影響は04のgetRunEventsとinitializeUpload、03のdeletion_jobs／deletion_tombstones、06のファイル上限と削除。費用・プライバシーの新規収集はない。画面変更はない。
 
 2026-10-10：listMembersへ404を足し、一覧上限128は※提案値のまま維持し、証跡検査の読み取り先をv0.7へ移した（D-3-6、D-3-7、D-1-5）。未検証結果を合格済みとしない。この改訂の作成時、`./scripts/linear` は実行環境に無く、Linear Issueは未起票である。
@@ -89,7 +92,7 @@ Q77はBではなくA。評価者は平野氏のみ。現場職員・専門家が
 | ID | 内容 | 対応・判定時点 |
 |---|---|---|
 | REL-BLOCK-01 | 退会後共有保持とAppleの共有UGC削除要件 | 実データ外部ベータ／申請準備完了前に解決。希望を黙って全削除へ変えない |
-| TECH-01 | 仮ホストでのUniversal Linksが未実証 | 実機・TestFlightでAASAと復帰検証 |
+| TECH-01 | 仮ホストでのUniversal Linksが未実証 | Phase 0はXcode署名の実機でAASAと復帰を検証（D-1-2）。TestFlightでの再確認はP1 |
 | TECH-02 | 202応答後の処理をwaitUntilだけに任せると長期完了を保証できない | 最小dispatchをPoCで選定 |
 | COST-01 | 利用者返金と原価免除は異なる | 実費を残し、cancel連打・API異常利用も制限 |
 | COST-02 | 3,000円は高原価処理停止線、軽量テキスト継続ゆえ総費用絶対上限ではない | 別の緊急予算・Rate limit設定 |

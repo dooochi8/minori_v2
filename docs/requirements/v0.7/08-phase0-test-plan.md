@@ -25,7 +25,7 @@ Web／ローカルDB／仮URLでの準備は、Apple登録前から可能。実�
 | Test | 内容 | 合格条件 | 結果 |
 |---|---|---|---|
 | T-AUTH-01 | Web登録・確認・ログイン・ログアウト | 正常系20回中20回成功 | 未実施 |
-| T-AUTH-02 | iOSログイン・再起動復元・ログアウト、長期認証Tokenの保存先 | 正常系20回中20回成功、かつ長期TokenのJS永続ストレージ（localStorage／IndexedDB／Preferences）・ログ・URLへの保存0件 | 未実施 |
+| T-AUTH-02 | iOSログイン・再起動復元・ログアウト、長期認証Tokenの保存先 | 正常系20回中20回成功、かつ長期TokenのJS永続ストレージ（localStorage／IndexedDB／Preferences）・ログ・URL・解析イベント・crash reportへの保存0件 | 未実施 |
 | T-LINK-01 | 招待→登録→メール確認→元招待へ復帰 | 20回中19回以上成功 | 未実施 |
 | T-TENANT-01 | 他園データアクセス | 不正取得0件 | 未実施 |
 | T-IDEM-01 | 二重タップ・通信再送 | 二重Run／二重クレジット消費0件 | 未実施 |
