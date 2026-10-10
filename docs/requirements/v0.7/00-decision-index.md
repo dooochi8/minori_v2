@@ -160,6 +160,14 @@
 | D-9-1 | A | 共有するのは今の下書き。未保存の内容も対象で、保存済みの版だけには限らない。draft_revisionが食い違えば409。共有はsnapshotのコピーで、20版を消費しない | [03-data-architecture.md](03-data-architecture.md) |
 | D-9-2 | A | チャット（unlimited）の回答はArtifactにしない。共有と編集の対象はフォーム型の機能だけ。core6のフォーム型はmail、seisaku、nurie、illust、youroku | [01-product-requirements.md](01-product-requirements.md) |
 
+## CR-011 仮決定（2026-10-10）
+
+ストリーミング切断試験の回数と、断片再現の分離。仮決定であり、再検討できる。各10回は※提案値。
+
+| ID | 仮決定 | 採用する内容 | 正本 |
+|---|---|---|---|
+| D-11-1 | A | T-STREAM-01は08のSSE切断9パターンを各10回行う。回数は※提案値。合格は全体で最終結果を95%以上復元すること。断片の完全再現はT-STREAM-02（P1）に分け、Phase 0の26件には入れない | [08-phase0-test-plan.md](08-phase0-test-plan.md) |
+
 ## 優先順位
 
 ユーザーの最新明示回答 ＞ 以前の回答 ＞ 旧文書の推奨。外部サービス規約・技術制約と衝突する場合は、黙ってどちらかへ変更せずリスク台帳へ記載する。

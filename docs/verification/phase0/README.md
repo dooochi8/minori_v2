@@ -56,7 +56,7 @@ PR37のGitHub CI `36385374673` はroot230/API169/DB15の計414件、lint・bound
 | REQ-COST-01 | T-COST-01 | partial | Node・local D1・合成Usage、AI受付同一batch・local workerd/D1・実Cookie | 実Provider Usage/請求・Run公開接続・remote競合・実費照合 |
 | REQ-COST-03 | T-COST-02 | partial | Node・local D1・合成並行入力、AI dispatch lease | remote並行、月跨ぎ、再通知、クラッシュ復旧 |
 | REQ-API-01 | T-IDEM-01 | partial | Node・合成Run、local Miniflare D1・合成Usage・local workerd/D1・実Cookie | 公開remote POST・current Session/membership認可のremote受入・障害時の二重タップと再送 |
-| REQ-API-02 | T-STREAM-01 | partial | Node・fixture SSE、local Miniflare D1・合成Run | SSE公開mount、実永続経路、iOS切断で95% |
+| REQ-API-02 | T-STREAM-01 | partial | Node・fixture SSE、local Miniflare D1・合成Run | SSE公開mount、実永続経路、iOSの9パターン各10回で95%。断片再現（T-STREAM-02）はP1でこの表の外 |
 | REQ-API-03 | T-DISPATCH-01 | partial | Node・合成Run、local Miniflare D1・合成Usage・local workerd/D1・実Cookie | 公開remote 202・Queueへのmount、remote D1・crash recovery・Provider境界の再配信 |
 | REQ-DATA-01 | T-DB-01 | partial | local D1・空/更新migration fixture、0009/0010/0011 | remote D1・backup/restore・実運用途中失敗 |
 | REQ-PRIV-01 | T-CONSENT-01 | 未実施 | なし | 同意、撤回、期限、越境拒否 |
