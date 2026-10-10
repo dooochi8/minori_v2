@@ -10,7 +10,7 @@
 | Q4 | A | Capacitor継続 | [02-architecture-decisions/README.md](02-architecture-decisions/README.md) |
 | Q5 | B | minori-2をデザイン基準 | [01-product-requirements.md](01-product-requirements.md) |
 | Q6 | B | 職員間チャットは別Epic | [01-product-requirements.md](01-product-requirements.md) |
-| Q7 | 指定 | メール＋パスワード＋メール確認 | [06-security-privacy.md](06-security-privacy.md) |
+| Q7 | 指定 | メール＋パスワード＋メール確認 | [01-product-requirements.md](01-product-requirements.md)（REQ-AUTH-01） |
 | Q8 | E→将来B | 当面無課金・上限あり、将来は園単位SaaS | [01-product-requirements.md](01-product-requirements.md) |
 | Q9 | 指定 | 実名非推奨、園別保持、運営は原則本文不可 | [06-security-privacy.md](06-security-privacy.md) |
 | Q10 | 指定 | Claude／Gemini中心、検索・OCR・音声を交換可能に | [05-ai-feature-specs/README.md](05-ai-feature-specs/README.md) |
@@ -21,7 +21,7 @@
 | Q15 | C→公開後B | ベータ完全招待制、公開後の園作成は承認制 | [01-product-requirements.md](01-product-requirements.md) |
 | Q16 | A | owner／admin／member、最後のownerを保護 | [01-product-requirements.md](01-product-requirements.md) |
 | Q17 | B | 国内向け日本語UI、一部生成物の多言語出力 | [01-product-requirements.md](01-product-requirements.md) |
-| Q18 | iOS B／Web B／Offline B | iPhone・iPad、Safari・Chrome・Edge、下書きと再送 | [06-security-privacy.md](06-security-privacy.md) |
+| Q18 | iOS B／Web B／Offline B | iPhone・iPad、Safari・Chrome・Edge、下書きと再送 | [01-product-requirements.md](01-product-requirements.md)。オフラインは[06](06-security-privacy.md) |
 | Q19 | ドメインなし・正式登録なし | 具体URL／Bundle IDは未入力。Q63で仮ドメイン採用 | [07-release-migration.md](07-release-migration.md) |
 | Q20 | B | メール送信基盤の選定を委任 | [07-release-migration.md](07-release-migration.md) |
 | Q21 | B／上限A | 機能別クレジット。1,000円警告、3,000円で高原価処理停止 | [03-data-architecture.md](03-data-architecture.md) |
@@ -45,7 +45,7 @@
 | Q39 | B | キャラクター・作家風は一般化した独自表現 | [05-ai-feature-specs/core6.md](05-ai-feature-specs/core6.md) |
 | Q40 | B | 生成文章のアプリ内編集・保存 | [03-data-architecture.md](03-data-architecture.md) |
 | Q41 | B | 回答単位で明示提供した本文のみ品質改善に使用 | [06-security-privacy.md](06-security-privacy.md) |
-| Q42 | B | 共有範囲は全員／owner・admin限定、管理削除に理由・監査 | [03-data-architecture.md](03-data-architecture.md) |
+| Q42 | B | 共有範囲は全員／owner・admin限定、管理削除に理由・監査 | [01-product-requirements.md](01-product-requirements.md)（REQ-CONTENT-04） |
 | Q43 | A | 園申請は園名・都道府県・役職・連絡先メール | [01-product-requirements.md](01-product-requirements.md) |
 | Q44 | A | ベータRPO24h／RTO48h | [07-release-migration.md](07-release-migration.md) |
 | Q45 | A | 通常2営業日、重大障害24h以内の初動目標 | [07-release-migration.md](07-release-migration.md) |

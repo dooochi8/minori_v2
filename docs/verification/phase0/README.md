@@ -41,7 +41,7 @@ PR37のGitHub CI `36385374673` はroot230/API169/DB15の計414件、lint・bound
 | REQ-PLAT-01 | T-PLAT-01 | partial | ローカルbuild・Simulator・local workerd/D1/R2・Codexブラウザ（園選択=c01d890、Session lifecycle=b8ae415）・合成Session | 実iPhone/iPad・同一契約・TestFlight |
 | REQ-PLAT-02 | T-OFF-01 | partial | Node・fake-indexeddb（自動）・local workerd/D1・Codexブラウザ・native IndexedDB（実ブラウザ）・合成Session | local Sessionのlogout/期限切れ401/revokeAll要求401/A→B清掃は確認済み。実機、添付非永続、元の園への安全な再送、自動保存 |
 | REQ-AUTH-01 | T-AUTH-01 | partial | local workerd/D1・fake配送・送信回数制限 | 実メールを含む20/20 |
-| REQ-AUTH-02 | T-AUTH-02 | partial | 静的検査・Vitest・Simulator | 実機20/20、JS保存0件 |
+| REQ-AUTH-02 | T-AUTH-02 | partial | macOS swift test・iOS Simulator向けcompileのみ（Simulator未起動）・local/synthetic | 実機20/20、JS保存0件 |
 | REQ-AUTH-03 | T-LINK-01 | 未実施 | なし | HIRANO-374で招待復帰20回、認可迂回0件。実メールprovider設定はHIRANO-387 |
 | REQ-AUTH-04 | T-AUTH-03 | partial | local workerd/D1・fake clock・明示操作activity・実ブラウザSession lifecycle | 重要操作全体、実メール・実機・remote環境 |
 | REQ-ORG-01 | T-ORG-01 | 未実施 | なし | 招待制の園作成・未承認AI拒否 |
