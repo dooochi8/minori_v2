@@ -256,9 +256,11 @@ test("durable completion commits provider result, Usage settlement, and GET/SSE 
   const response = await router.request(new Request(`https://minori.test/${accepted.run.id}`), undefined, env);
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), {
-    runId: accepted.run.id,
+    run_id: accepted.run.id,
     status: "succeeded",
-    settlementStatus: "settled",
+    organization_id: "org-completion",
+    feature_id: "mail",
+    settlement_status: "settled",
     outcome: { kind: "completed", code: null },
     result: { reference: `result-${accepted.run.id}`, content: "生成結果" },
   });

@@ -104,12 +104,12 @@ repositoryは重複sequenceを一意化した後のlogical event件数へ `event
 
 routerへmountした相対pathは次のとおり。
 
-- `GET /:runId`: Run状態、精算状態、参照IDと一致する確定結果だけを返す。
-- `GET /:runId/events`: `text/event-stream` でRunイベントを再送する。
+- `GET /:runId`: Run状態、精算状態、参照IDと一致する確定結果だけを返す。本文のプロパティは `run_id`、`status`、`organization_id`、`feature_id`、`settlement_status`、`outcome`、`result` である。
+- `GET /:runId/events`: `text/event-stream` でRunイベントを再送する。event dataのキーは `runId`、`sequence`、`type`、`status` のままである。
 
 SSEのcursorは `?cursor=` または標準の `Last-Event-ID` を使う。両方がある場合は同値を要求し、欠落時は0として先頭から返す。負数、小数、先頭ゼロ、非数、安全整数外、重複query、query/headerの競合は400、既知最大sequenceより未来は409とする。終端cursorと同値なら空streamを正常終了する。現段階ではevent retentionを行わず、cursor直後から最新sequenceまでの連続eventを要求する。完全に同じ重複イベントは1件へ畳み、sequence欠落または同一sequenceで内容が矛盾するrepositoryデータは500で拒否する。
 
-streamは1回のpullにつき1イベントだけ進め、読み手のbackpressureに従う。client abortやreader cancelは通信資源の解放だけを行い、Run取消・新Run作成・Provider再実行・精算を発火しない。1イベントは4 KiB、1接続の再送は1,000件、確定結果本文はJSON組立前に8,192 UTF-16 code unit、確定結果JSONは64 KiBを上限とする。古すぎるcursorで1,000件を超える再送は409とし、`latestCursor`を返す。SSE payloadはRun ID、sequence、イベント種別、状態のallowlistだけで、入力本文・生成本文・Token・Provider情報・例外詳細を含めない。確定本文は `succeeded` かつ `settled` で成果物参照が一致する場合だけ、`reference` と `content` の明示projectionとして認可済み状態GETから返す。repository例外は生のmessage・stackをログや応答へ渡さず固定503へ閉じる。
+streamは1回のpullにつき1イベントだけ進め、読み手のbackpressureに従う。client abortやreader cancelは通信資源の解放だけを行い、Run取消・新Run作成・Provider再実行・精算を発火しない。1イベントは4 KiB、1接続の再送は1,000件、確定結果本文はJSON組立前に8,192 UTF-16 code unit、確定結果JSONは64 KiBを上限とする。古すぎるcursorで1,000件を超える再送は409とする。GETとSSEのJSONエラーは `code`（UPPER_SNAKE）、`message`、`request_id` だけを返す。SSE payloadはRun ID、sequence、イベント種別、状態のallowlistだけで、入力本文・生成本文・Token・Provider情報・例外詳細を含めない。確定本文は `succeeded` かつ `settled` で成果物参照が一致する場合だけ、`reference` と `content` の明示projectionとして認可済み状態GETから返す。repository例外は生のmessage・stackをログや応答へ渡さず固定503へ閉じる。
 
 ## 単体検証
 

@@ -60,6 +60,7 @@ export interface RegistrationAcceptedResponse {
 export interface PublicApiError {
   code: string;
   message: string;
+  request_id?: string;
 }
 
 export interface SignInInput {
@@ -174,7 +175,11 @@ export function isRegistrationAcceptedResponse(
 export function isPublicApiError(value: unknown): value is PublicApiError {
   if (typeof value !== "object" || value === null) return false;
   const candidate = value as Partial<PublicApiError>;
-  return typeof candidate.code === "string" && typeof candidate.message === "string";
+  return (
+    typeof candidate.code === "string" &&
+    typeof candidate.message === "string" &&
+    (candidate.request_id === undefined || typeof candidate.request_id === "string")
+  );
 }
 
 export function validateSignInInput(input: unknown): SignInInput | null {
