@@ -1,6 +1,6 @@
 # 09 変更履歴・レビュー対応
 
-日付：2026-10-10／v0.7。v0.6は書き換えず残した。本版は設計文書であり、各行の技術実証は別途行う。判断D-1-1〜D-4-5は仮決定（2026-10-09）、D-1-5・D-3-6・D-3-7は仮決定（2026-10-10）で、再検討できる。
+日付：2026-10-10／v0.7。v0.6は書き換えず残した。本版は設計文書であり、各行の技術実証は別途行う。判断D-1-1〜D-4-5は仮決定（2026-10-09）、D-1-5・D-3-6・D-3-7・D-3-8・D-3-9・D-3-10は仮決定（2026-10-10）で、再検討できる。
 
 ## v0.7 レビュー対応
 
@@ -12,6 +12,7 @@
 | CR-004 | refused／partialをRun・SSEで表せない | Run.outcomeを追加。SSEは7種のまま。partialはベータで扱わない。精算待ちでもsucceededなら結果を返す | migration 0014とGETの命名・エラー形式は未実装 |
 | CR-005 | 索引・表記・証跡が本文と食い違う | 00の正本リンク、01のUX・言語・KPI・サポート許可、03の園間コピー禁止、08と11のT-AUTH-02合格条件、REQ-CONTENT-01の期間、ADR-050とTECH-01、READMEとbacklog、T-AUTH-02証跡を訂正 | 試験は未実施。証跡のstatusはpartialのまま |
 | CR-006 | アップロード上限・SSE event・削除tombstone | getRunEventsへevent名とdataキー（runId、sequence、type、status）を書く。initializeUploadをPNG・maximum 5242880にする。03の削除行へ起因を足し、06へ保持期限満了・保持短縮のtombstone再適用を書く | organization_incident_metadataは未追加。削除tombstoneは未実装 |
+| CR-010 | 招待の再発行、最初のowner、保持の変更者、同意API | 期限切れは同一レコードをpendingへ戻す。保持変更はownerのみ。最初のownerは監査付き運営CLI（スクリプトは未作成）。同意・フィードバックと保持のpreview、発効前取消を04へ追加 | 同意API・保持変更・運営CLIは未実装。expiredからの再送は現行コードが受け付ける |
 
 ## 仮決定（2026-10-09）
 
@@ -42,6 +43,9 @@
 | D-1-5 | 証跡検査の読み取り先 | A。v0.7の08と11を読み、Phase 0のTest ID 26件を照合する |
 | D-3-6 | listMembersの404 | A。非所属または不明な園は404。存在を秘匿する |
 | D-3-7 | メンバー一覧の上限 | A。128件のまま。※提案値は維持する |
+| D-3-8 | 期限切れ招待の再発行 | A。同じレコードをexpiredからpendingへ戻し、Token版と7日期限を更新する。revokedとacceptedは再発行しない |
+| D-3-9 | 保持期間を変えられる人 | A。ownerのみ |
+| D-3-10 | Phase 0の最初のowner | A。監査行つきの運営CLI。該当スクリプトはまだない |
 
 ## 変更管理（v0.7）
 
@@ -56,6 +60,8 @@ CR-004：理由は、refusedが保存時にfailedへ潰れ、partialを契約で
 CR-005：理由は、決定索引の正本、要件の表記、T-AUTH-02の合格条件と証跡が本文およびPR #12と食い違っていたこと。判断は不要。影響は00、01、03のQ50文、08、09のTECH-01、11のREQ-CONTENT-01とREQ-AUTH-02、ADR-050、README、phase0-backlog、evidence-matrix。API・費用・プライバシーの新規収集はない。v0.6は変更しない。
 
 CR-006：理由は、初期上限が実装のPNG 5 MiB（5242880）なのに06と04が画像10MiBのままで、SSEのevent名とdataのプロパティ名が契約に無かったこと。選択肢はコードの値へ合わせる（採用）。resource_typeのorganization_incident_metadataはコードに無いので追加しない。影響は04のgetRunEventsとinitializeUpload、03のdeletion_jobs／deletion_tombstones、06のファイル上限と削除。費用・プライバシーの新規収集はない。画面変更はない。
+
+CR-010：理由は、期限切れ招待の再発行、保持期間を変えられる人、Phase 0の最初のownerの作り方、同意とフィードバックのAPIが契約に無かったこと。仮決定A（2026-10-10）は、期限切れは同じレコードをexpiredからpendingへ戻しToken版と7日期限を更新する（D-3-8。revokedとacceptedは再発行しない）、保持期間の変更はownerのみ（D-3-9）、最初のownerは監査行つきの運営CLIで作る（D-3-10）。2026-10-10時点のresendInvitationはexpiredからの再送を受け付け、revokedとacceptedは409である。運営CLIのスクリプトはscripts/にまだない。同意・フィードバックと保持のpreview、発効前取消は未実装の契約である。影響は01、03、04、06、00、09、11のREQ-ORG-01、REQ-ORG-03、REQ-ORG-04、REQ-PRIV-02。画面変更はない。アプリケーションコードとv0.6は変更しない。
 
 2026-10-10：listMembersへ404を足し、一覧上限128は※提案値のまま維持し、証跡検査の読み取り先をv0.7へ移した（D-3-6、D-3-7、D-1-5）。未検証結果を合格済みとしない。この改訂の作成時、`./scripts/linear` は実行環境に無く、Linear Issueは未起票である。
 

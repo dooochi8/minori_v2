@@ -524,7 +524,7 @@ paths:
     post:
       operationId: createInvitation
       summary: メール指定招待
-      description: owner／adminのみ。標準有効期限7日、1回。最初のowner招待は別の承認済みbootstrapで扱う。
+      description: owner／adminのみ。標準有効期限7日、1回。Phase 0の最初のownerは監査行つきの運営CLIで作る（D-3-10 仮決定A、2026-10-10）。該当スクリプトはまだない。
       responses:
         '201':
           description: 成功
@@ -575,7 +575,7 @@ paths:
     post:
       operationId: resendInvitation
       summary: 招待を再送
-      description: 旧Tokenを失効、新Token版と再送から7日の期限を発行。メール送信も冪等・Rate limit。
+      description: pendingまたはexpiredの同じレコードをpendingへ戻し、新Token版と再送から7日の期限を発行して旧Tokenを失効する（D-3-8 仮決定A、2026-10-10）。revokedとacceptedは409。2026-10-10時点のresendInvitationはexpiredからの再送を受け付ける。メール送信も冪等・Rate limit。
       responses:
         '202':
           description: 成功
@@ -1070,11 +1070,182 @@ paths:
         required: true
         schema:
           type: string
+  /consents:
+    post:
+      operationId: createConsent
+      summary: 同意を記録する
+      description: 同意者と時刻はサーバーが記録する。purposeは06の記録対象（規約・プライバシー、児童写真、録音、品質改善、サポート一時閲覧）に限る。consent_recordsへ保存する。
+      responses:
+        '201':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Consent'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/QuotaExceeded'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                purpose:
+                  enum:
+                  - terms_privacy
+                  - child_photo
+                  - recording
+                  - quality_improvement
+                  - support_view
+                resource_scope:
+                  type: string
+                consent_version:
+                  type: string
+              additionalProperties: false
+              required:
+              - purpose
+              - resource_scope
+              - consent_version
+    get:
+      operationId: listConsents
+      summary: 同意の一覧
+      description: 本人のconsent_recordsを返す。本文は返さない。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  consents:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Consent'
+                additionalProperties: false
+                required:
+                - consents
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/QuotaExceeded'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /consents/{consentId}/withdraw:
+    post:
+      operationId: withdrawConsent
+      summary: 同意を撤回する
+      description: 撤回をconsent_recordsへ追記する。撤回でサポート許可は即時失効する。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Consent'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/QuotaExceeded'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      parameters:
+      - name: consentId
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/IdempotencyKey'
+  /feedback:
+    post:
+      operationId: submitFeedback
+      summary: 評価と提供同意を送る
+      description: ratingと、提供するsnapshotの同意ID。評価だけでは本文を送らない。
+      responses:
+        '201':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  feedback_id:
+                    type: string
+                  consent_id:
+                    type: string
+                additionalProperties: false
+                required:
+                - feedback_id
+                - consent_id
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/QuotaExceeded'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                rating:
+                  type: integer
+                  description: 評価の値。尺度は本書では固定しない。
+                consent_id:
+                  type: string
+                  description: 提供するsnapshotの同意ID。
+              additionalProperties: false
+              required:
+              - rating
+              - consent_id
   /support-access-grants:
     post:
       operationId: createSupportGrant
       summary: 期限付きサポート許可
-      description: 個人会話は本人のみ、共有／園設定は権限あるowner／admin。目的外利用・他人への再委譲不可。
+      description: 個人会話は本人のみ、共有／園設定は権限あるowner／admin。目的外利用・他人への再委譲不可。発行した同意はconsent_recordsに記録し、consent_idを返す。
       responses:
         '201':
           description: 成功
@@ -1085,12 +1256,15 @@ paths:
                 properties:
                   grant_id:
                     type: string
+                  consent_id:
+                    type: string
                   expires_at:
                     type: string
                     format: date-time
                 additionalProperties: false
                 required:
                 - grant_id
+                - consent_id
                 - expires_at
         '400':
           $ref: '#/components/responses/BadRequest'
@@ -1317,7 +1491,7 @@ paths:
     patch:
       operationId: changeRetention
       summary: 園の保持期間変更
-      description: 権限ある管理者のみ。短縮は既存へ7日警告後適用。削除済み復活なし。
+      description: ownerのみ（D-3-9 仮決定A、2026-10-10）。data_typeごとの許可する日数は06に従う。短縮は既存へ7日警告後適用。削除済み復活なし。発効前はpendingを取り消せる。
       responses:
         '200':
           description: 成功
@@ -1364,16 +1538,120 @@ paths:
             schema:
               type: object
               properties:
-                conversation_days:
+                data_type:
                   enum:
-                  - 30
-                  - 90
-                  - 180
-                  - 365
-                  - 730
+                  - conversation
+                  - generated_image
+                  - attachment
+                  - audio
+                  - transcript
+                days:
+                  type: integer
+                  description: 許可する値は06の種別ごとの期限に従う。
               additionalProperties: false
               required:
-              - conversation_days
+              - data_type
+              - days
+  /organizations/{organizationId}/retention-policy/preview:
+    post:
+      operationId: previewRetention
+      summary: 保持期間変更の影響件数
+      description: ownerのみ（D-3-9 仮決定A、2026-10-10）。変更前に影響件数を返す。本文は返さない。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  affected_count:
+                    type: integer
+                    minimum: 0
+                additionalProperties: false
+                required:
+                - affected_count
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/QuotaExceeded'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data_type:
+                  enum:
+                  - conversation
+                  - generated_image
+                  - attachment
+                  - audio
+                  - transcript
+                days:
+                  type: integer
+                  description: 許可する値は06の種別ごとの期限に従う。
+              additionalProperties: false
+              required:
+              - data_type
+              - days
+  /organizations/{organizationId}/retention-policy/pending:
+    delete:
+      operationId: cancelPendingRetention
+      summary: 発効前の保持期間変更を取り消す
+      description: ownerのみ（D-3-9 仮決定A、2026-10-10）。発効前の変更だけを取り消す。発効済みと削除済みは復活しない。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  cancelled:
+                    type: boolean
+                additionalProperties: false
+                required:
+                - cancelled
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/QuotaExceeded'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/IdempotencyKey'
 components:
   securitySchemes:
     WebSession:
@@ -1667,6 +1945,41 @@ components:
         expensive_operations_paused:
           type: boolean
       description: 台帳Projection。3,000円は高原価処理停止線で総原価絶対上限ではない。
+    Consent:
+      type: object
+      description: consent_records。purposeは06の記録対象に限る。actorと時刻はサーバーが記録する。
+      additionalProperties: false
+      required:
+      - id
+      - purpose
+      - actor_user_id
+      - resource_scope
+      - consent_version
+      - recorded_at
+      properties:
+        id:
+          type: string
+        purpose:
+          enum:
+          - terms_privacy
+          - child_photo
+          - recording
+          - quality_improvement
+          - support_view
+        actor_user_id:
+          type: string
+        resource_scope:
+          type: string
+        consent_version:
+          type: string
+        recorded_at:
+          type: string
+          format: date-time
+        withdrawn_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
   parameters:
     IdempotencyKey:
       name: Idempotency-Key
