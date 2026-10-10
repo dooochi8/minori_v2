@@ -110,6 +110,16 @@
 | D-4-4 | A | GET Runのプロパティ名はsnake_case。camelCaseは契約に合わない | [04-api-contract.yaml](04-api-contract.yaml) |
 | D-4-5 | A | Error.request_idは任意。codeはUPPER_SNAKE | [04-api-contract.yaml](04-api-contract.yaml) |
 
+## v0.7 仮決定（2026-10-10）
+
+未決3件への判断。仮決定であり、再検討できる。※提案値は仮の数値のまま残す。
+
+| ID | 仮決定 | 採用する内容 | 正本 |
+|---|---|---|---|
+| D-1-5 | A | 証跡検査はv0.7の08と11を読み、Phase 0のTest ID 26件を照合する | [08-phase0-test-plan.md](08-phase0-test-plan.md) |
+| D-3-6 | A | listMembersは非所属または不明な園を404にする。他の園スコープAPIと同じく存在を秘匿する | [04-api-contract.yaml](04-api-contract.yaml) |
+| D-3-7 | A | メンバー一覧の上限は128件のまま。※提案値は維持する | [04-api-contract.yaml](04-api-contract.yaml) |
+
 ## 優先順位
 
 ユーザーの最新明示回答 ＞ 以前の回答 ＞ 旧文書の推奨。外部サービス規約・技術制約と衝突する場合は、黙ってどちらかへ変更せずリスク台帳へ記載する。

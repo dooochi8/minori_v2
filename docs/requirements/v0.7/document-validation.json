@@ -1,14 +1,14 @@
 {
   "version": "0.7",
-  "checked_at": "2026-10-09",
+  "checked_at": "2026-10-10",
   "document_validation": "passed",
   "checks": {
     "questions": 81,
-    "provisional_decisions": 17,
+    "provisional_decisions": 20,
     "requirements": 51,
-    "local_links_checked": 176,
+    "local_links_checked": 179,
     "openapi_operations": 30,
-    "local_openapi_refs_checked": 254,
+    "local_openapi_refs_checked": 255,
     "json_schema_components": 12,
     "phase0_tests_defined": true,
     "question_61_81_present": true,

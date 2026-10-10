@@ -371,7 +371,7 @@ paths:
     get:
       operationId: listMembers
       summary: 園メンバー一覧
-      description: owner／adminは有効メンバー全員、memberは自分の行だけを返す（D-3-4 仮決定A、2026-10-09）。Role変更・退園の対象membershipIdを得る経路。本文・Token・招待Token・メールアドレスを返さない。要求ごとに現在Session・所属・園状態を再検査する。配列の上限128件は※提案値。未実装。
+      description: owner／adminは有効メンバー全員、memberは自分の行だけを返す（D-3-4 仮決定A、2026-10-09）。Role変更・退園の対象membershipIdを得る経路。本文・Token・招待Token・メールアドレスを返さない。要求ごとに現在Session・所属・園状態を再検査する。非所属または不明な園は404とし、存在を秘匿する（D-3-6 仮決定、2026-10-10）。配列の上限128件は仮決定（D-3-7、2026-10-10）でも※提案値のまま。未実装。
       parameters:
       - name: organizationId
         in: path
@@ -398,6 +398,8 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '503':
           $ref: '#/components/responses/Unavailable'
   /organizations/{organizationId}/members/{membershipId}/role:
