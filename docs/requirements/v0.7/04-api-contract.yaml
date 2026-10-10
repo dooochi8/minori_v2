@@ -257,7 +257,7 @@ paths:
     get:
       operationId: getRunEvents
       summary: SSE観測
-      description: read-only。再接続で新Run／Provider呼出を作らない。CookieまたはPoC採用transportで認証。長期TokenをURLへ含めない。
+      description: read-only。再接続で新Run／Provider呼出を作らない。CookieまたはPoC採用transportで認証。長期TokenをURLへ含めない。event名はaccepted／status／delta／artifact／completed／failed／cancelled。dataはrunId・sequence・type・statusだけ。cursorは最後に受け取ったsequenceで、Last-Event-IDと同じ意味。
       responses:
         '200':
           description: Run seq付きイベントまたは完了Checkpoint。
@@ -742,10 +742,11 @@ paths:
                 filename:
                   type: string
                 mime_type:
-                  type: string
+                  enum: [image/png]
                 size_bytes:
                   type: integer
                   minimum: 1
+                  maximum: 5242880
               additionalProperties: false
               required:
               - feature_id
