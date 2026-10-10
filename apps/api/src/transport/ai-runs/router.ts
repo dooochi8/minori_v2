@@ -1,6 +1,10 @@
 import { Hono } from "hono";
 
 import { observeRunEvents, type RunEvent } from "../../domain/ai/events.js";
+import {
+  isRunOutcome,
+  outcomeMatchesRunStatus,
+} from "../../domain/ai/outcome.js";
 import { RUN_STATUSES, type AiRun } from "../../domain/ai/run.js";
 
 const MAX_RUN_ID_LENGTH = 128;
@@ -78,11 +82,16 @@ function isStoredAiRun(value: unknown, runId: string): value is StoredAiRun {
       !Array.isArray(result) &&
       typeof result.reference === "string" &&
       typeof result.content === "string");
+  const resultSettlement =
+    run.settlementStatus === "settled" || run.settlementStatus === "reconciliation_pending";
   const hasValidExpiry = record.resultExpired === undefined || (
     record.resultExpired === true && result === null &&
-    run.status === "succeeded" && run.settlementStatus === "settled" &&
+    run.status === "succeeded" && resultSettlement &&
     typeof run.resultReference === "string"
   );
+  const hasValidOutcome = isRunOutcome(run.outcome)
+    ? outcomeMatchesRunStatus(run.status, run.outcome)
+    : run.outcome === null;
   return (
     run.id === runId &&
     typeof run.organizationId === "string" &&
@@ -96,6 +105,7 @@ function isStoredAiRun(value: unknown, runId: string): value is StoredAiRun {
     Array.isArray(record.events) &&
     hasValidResultShape &&
     hasValidExpiry &&
+    hasValidOutcome &&
     Number.isSafeInteger(record.latestSequence) &&
     typeof record.latestSequence === "number" &&
     record.latestSequence >= 0
@@ -200,12 +210,15 @@ function projectResult(record: StoredAiRun):
   if (record.run.status !== "succeeded") {
     return { kind: "absent" };
   }
+  const resultVisible =
+    record.run.settlementStatus === "settled" ||
+    record.run.settlementStatus === "reconciliation_pending";
   if (record.resultExpired === true && record.result === null &&
-      record.run.settlementStatus === "settled" && record.run.resultReference !== null) {
+      resultVisible && record.run.resultReference !== null) {
     return { kind: "absent" };
   }
   if (
-    record.run.settlementStatus !== "settled" ||
+    !resultVisible ||
     record.result === null ||
     typeof record.result.reference !== "string" ||
     typeof record.result.content !== "string" ||
@@ -427,6 +440,7 @@ export function createAiRunRouter(dependencies: AiRunRouterDependencies): Hono<A
       runId: record.run.id,
       status: record.run.status,
       settlementStatus: record.run.settlementStatus,
+      outcome: record.run.outcome,
       result,
     });
   });

@@ -6,6 +6,7 @@ import { IDBFactory } from "fake-indexeddb";
 import {
   createIndexedDbOfflineDraftStore,
   createOfflineDraft,
+  OFFLINE_DRAFT_TTL_MS,
 } from "../packages/features/dist/offline/index.js";
 import { createOfflineDraftLifecycle } from "../apps/client/app/offline-lifecycle.ts";
 
@@ -25,7 +26,7 @@ function draft(userId, draftId) {
         idempotencyKey: `${draftId}-idempotency`,
       },
     },
-    { nowMs: 1_000, ttlMs: 60_000 },
+    { nowMs: 1_000, ttlMs: OFFLINE_DRAFT_TTL_MS },
     formContract,
   );
 }

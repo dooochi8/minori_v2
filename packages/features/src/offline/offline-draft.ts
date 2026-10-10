@@ -1,5 +1,15 @@
 export const OFFLINE_DRAFT_SCHEMA_VERSION = 1 as const;
 
+export const OFFLINE_DRAFT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+export function offlineDraftStillLive(
+  createdAtMs: number,
+  expiresAtMs: number,
+  nowMs: number,
+): boolean {
+  return nowMs < expiresAtMs && nowMs - createdAtMs < OFFLINE_DRAFT_TTL_MS;
+}
+
 export type DraftFormValue = string | number | boolean | null | readonly string[];
 
 export interface OfflineDraftSubmission {
@@ -430,18 +440,14 @@ export function createOfflineDraft(
   formContract: OfflineDraftFormContract,
 ): OfflineDraft {
   const nowMs = requireTimestamp(clock.nowMs, "nowMs");
-  if (
-    typeof clock.ttlMs !== "number" ||
-    !Number.isSafeInteger(clock.ttlMs) ||
-    clock.ttlMs <= 0
-  ) {
+  if (clock.ttlMs !== OFFLINE_DRAFT_TTL_MS) {
     throw new OfflineDraftValidationError(
       "invalid_ttl",
-      "ttlMs must be a finite, positive safe integer",
+      "ttlMs must be the 7-day device draft lifetime",
     );
   }
 
-  const expiresAtMs = nowMs + clock.ttlMs;
+  const expiresAtMs = nowMs + OFFLINE_DRAFT_TTL_MS;
   if (!Number.isSafeInteger(expiresAtMs)) {
     throw new OfflineDraftValidationError(
       "invalid_ttl",
@@ -514,7 +520,7 @@ export function restoreOfflineDraft(
       "offline draft timestamps cannot be in the future",
     );
   }
-  if (nowMs >= expiresAtMs) {
+  if (!offlineDraftStillLive(createdAtMs, expiresAtMs, nowMs)) {
     throw new OfflineDraftValidationError(
       "draft_expired",
       "expired offline drafts are not restored",
@@ -554,7 +560,7 @@ export function updateOfflineDraft(
       "offline draft updates require a strictly newer revision timestamp",
     );
   }
-  if (nowMs >= draft.expiresAtMs) {
+  if (!offlineDraftStillLive(draft.createdAtMs, draft.expiresAtMs, nowMs)) {
     throw new OfflineDraftValidationError(
       "draft_expired",
       "expired drafts cannot be updated",
@@ -641,7 +647,7 @@ export function listOfflineDrafts(
       (draft) =>
         draft.userId === scope.userId &&
         draft.organizationId === scope.organizationId &&
-        nowMs < draft.expiresAtMs,
+        offlineDraftStillLive(draft.createdAtMs, draft.expiresAtMs, nowMs),
     ),
   );
 }
@@ -696,7 +702,11 @@ export function clearExpiredOfflineDrafts(
   nowMsInput: number,
 ): OfflineDraftCollection {
   const nowMs = requireTimestamp(nowMsInput, "nowMs");
-  return Object.freeze(drafts.filter((draft) => nowMs < draft.expiresAtMs));
+  return Object.freeze(
+    drafts.filter((draft) =>
+      offlineDraftStillLive(draft.createdAtMs, draft.expiresAtMs, nowMs),
+    ),
+  );
 }
 
 function blocked(reason: OfflineDraftResendBlockedReason): OfflineDraftResendDecision {
@@ -712,7 +722,9 @@ export function decideOfflineDraftResend(
   context: OfflineDraftResendContext,
 ): OfflineDraftResendDecision {
   const nowMs = requireTimestamp(context.nowMs, "nowMs");
-  if (nowMs >= draft.expiresAtMs) return blocked("draft_expired");
+  if (!offlineDraftStillLive(draft.createdAtMs, draft.expiresAtMs, nowMs)) {
+    return blocked("draft_expired");
+  }
   if (context.serverCheck === null) return blocked("server_check_missing");
   if (context.serverCheck.checkedAtMs !== nowMs) {
     return blocked("server_check_not_current");

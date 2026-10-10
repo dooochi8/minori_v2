@@ -103,7 +103,7 @@
     "priority": "Must",
     "phase": "P0最小→P1",
     "title": "招待制・園承認",
-    "acceptance": "最初の園を安全に作り未承認園はAI不可",
+    "acceptance": "監査付き運営CLIで最初のownerを作る。未承認園はAI不可",
     "test_id": "T-ORG-01",
     "source": "01-product-requirements.md"
   },
@@ -121,7 +121,7 @@
     "priority": "Must",
     "phase": "P0→P1",
     "title": "ロール",
-    "acceptance": "最後のowner喪失・自己昇格・adminのowner付与0、個人本文は管理Roleでも不可",
+    "acceptance": "最後のowner喪失・自己昇格・adminのowner付与0、保持期間の変更はownerのみ、個人本文は管理Roleでも不可",
     "test_id": "T-ROLE-01",
     "source": "01-product-requirements.md"
   },
@@ -130,7 +130,7 @@
     "priority": "Must",
     "phase": "P0",
     "title": "メール指定招待",
-    "acceptance": "7日、再送旧Token失効、二重参加0、別メールは拒否",
+    "acceptance": "7日、再送は旧Token失効、期限切れは同一レコードをpendingへ戻す。revokedとacceptedは再発行しない。二重参加0、別メールは拒否",
     "test_id": "T-INVITE-01",
     "source": "03-data-architecture.md"
   },
@@ -301,7 +301,7 @@
     "priority": "Must",
     "phase": "P1",
     "title": "保持変更",
-    "acceptance": "7日警告・既存適用・削除済み非復活・短期音声例外を確認",
+    "acceptance": "ownerのみが変更できる。7日警告・既存適用・削除済み非復活・短期音声例外を確認",
     "test_id": "T-RETENTION-01",
     "source": "06-security-privacy.md"
   },

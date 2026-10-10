@@ -15,10 +15,10 @@ Mustは記載Phaseの完了条件。Shouldは不足時の影響と受容を記�
 | REQ-AUTH-03 | Must | P0 | リンク復帰 | 招待→登録→確認→元招待が20回中19回以上成功、認可迂回0 | T-LINK-01 | [02-architecture-decisions/ADR-050-ios-auth.md](02-architecture-decisions/ADR-050-ios-auth.md) |
 | REQ-AUTH-04 | Must | P0→P1 | 期限・再認証 | 絶対30日／未使用14日境界と重要操作をFake clockでも検証 | T-AUTH-03 | [06-security-privacy.md](06-security-privacy.md) |
 | REQ-AUTH-05 | Must | P1→有料前 | 2FA段階導入 | ベータ任意、有料owner・admin必須、回復・失効も確認 | T-AUTH-04 | [06-security-privacy.md](06-security-privacy.md) |
-| REQ-ORG-01 | Must | P0最小→P1 | 招待制・園承認 | 最初の園を安全に作り未承認園はAI不可 | T-ORG-01 | [01-product-requirements.md](01-product-requirements.md) |
+| REQ-ORG-01 | Must | P0最小→P1 | 招待制・園承認 | 監査付き運営CLIで最初のownerを作る。未承認園はAI不可 | T-ORG-01 | [01-product-requirements.md](01-product-requirements.md) |
 | REQ-ORG-02 | Must | P0 | 園分離 | 他園IDの列挙・差替え・同時切替による越境取得0 | T-TENANT-01 | [03-data-architecture.md](03-data-architecture.md) |
-| REQ-ORG-03 | Must | P0→P1 | ロール | 最後のowner喪失・自己昇格・adminのowner付与0、個人本文は管理Roleでも不可 | T-ROLE-01 | [01-product-requirements.md](01-product-requirements.md) |
-| REQ-ORG-04 | Must | P0 | メール指定招待 | 7日、再送旧Token失効、二重参加0、別メールは拒否 | T-INVITE-01 | [03-data-architecture.md](03-data-architecture.md) |
+| REQ-ORG-03 | Must | P0→P1 | ロール | 最後のowner喪失・自己昇格・adminのowner付与0、保持期間の変更はownerのみ、個人本文は管理Roleでも不可 | T-ROLE-01 | [01-product-requirements.md](01-product-requirements.md) |
+| REQ-ORG-04 | Must | P0 | メール指定招待 | 7日、再送は旧Token失効、期限切れは同一レコードをpendingへ戻す。revokedとacceptedは再発行しない。二重参加0、別メールは拒否 | T-INVITE-01 | [03-data-architecture.md](03-data-architecture.md) |
 | REQ-ORG-05 | Must | P0→P1 | 所属イベント | 退園即時アクセス停止、保持中履歴のみ再入園復元 | T-MEMBER-01 | [03-data-architecture.md](03-data-architecture.md) |
 | REQ-CONTENT-01 | Must | P1 | 本人履歴 | 園・機能・期間で絞込み、本人以外は拒否 | T-HISTORY-01 | [01-product-requirements.md](01-product-requirements.md) |
 | REQ-CONTENT-02 | Must | P1 | 編集版20 | 原文不変、明示保存20版、競合を黙って上書きしない | T-DRAFT-01 | [03-data-architecture.md](03-data-architecture.md) |
@@ -37,7 +37,7 @@ Mustは記載Phaseの完了条件。Shouldは不足時の影響と受容を記�
 | REQ-API-03 | Must | P0 | 永続受付 | 202後にdispatchが消失しない、クラッシュから状態照合 | T-DISPATCH-01 | [02-architecture-decisions/ADR-052-ai-execution-cost.md](02-architecture-decisions/ADR-052-ai-execution-cost.md) |
 | REQ-DATA-01 | Must | P0 | Migration正本 | 空DB再現、更新・途中失敗・復旧を実証 | T-DB-01 | [02-architecture-decisions/ADR-051-migrations.md](02-architecture-decisions/ADR-051-migrations.md) |
 | REQ-PRIV-01 | Must | P0基盤→P1 | 同意とサポート | P0は規約・プライバシー同意の記録と撤回。サポート閲覧はP1で、非共有会話は本人のみ承認 | T-CONSENT-01 | [06-security-privacy.md](06-security-privacy.md) |
-| REQ-PRIV-02 | Must | P1 | 保持変更 | 7日警告・既存適用・削除済み非復活・短期音声例外を確認 | T-RETENTION-01 | [06-security-privacy.md](06-security-privacy.md) |
+| REQ-PRIV-02 | Must | P1 | 保持変更 | ownerのみが変更できる。7日警告・既存適用・削除済み非復活・短期音声例外を確認 | T-RETENTION-01 | [06-security-privacy.md](06-security-privacy.md) |
 | REQ-PRIV-03 | Must | P1 | 削除とBackup | 即時非公開、30日取消、媒体別削除、復旧時tombstone再適用 | T-DELETE-01 | [06-security-privacy.md](06-security-privacy.md) |
 | REQ-PRIV-04 | Must | P1 | 本文提供同意 | 低評価のみで本文は送らず対象snapshotを確認 | T-FEEDBACK-01 | [06-security-privacy.md](06-security-privacy.md) |
 | REQ-SAFE-01 | Must | P0→P1 | AI・添付安全 | 危険入力、Raw HTML、SSRF、PII警告のFixtureを実行 | T-SAFE-02 | [06-security-privacy.md](06-security-privacy.md) |

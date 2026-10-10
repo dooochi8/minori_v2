@@ -130,6 +130,16 @@
 | D-7-2 | C | 月1,000円の警告と月3,000円の高原価処理停止は園ごと。サービス全体の緊急上限は別。金額は月15,000円（※提案値、最終額ではない） | [03-data-architecture.md](03-data-architecture.md) |
 | D-7-3 | A | ベータのAI成功率95%はRun単位。分母から利用者の取消（cancelled）、refused、emptyを除く。アプリ起因のエラー率1%未満は別指標 | [08-phase0-test-plan.md](08-phase0-test-plan.md) |
 
+## CR-010 仮決定（2026-10-10）
+
+招待の再発行、保持期間の変更者、Phase 0の最初のowner。仮決定であり、再検討できる。
+
+| ID | 仮決定 | 採用する内容 | 正本 |
+|---|---|---|---|
+| D-3-8 | A | 期限切れ招待の再発行は同じレコードをexpiredからpendingへ戻し、Token版と7日期限を更新する。revokedとacceptedは再発行しない | [03-data-architecture.md](03-data-architecture.md) |
+| D-3-9 | A | 保持期間を変えられるのはownerのみ | [06-security-privacy.md](06-security-privacy.md) |
+| D-3-10 | A | Phase 0の最初のownerは監査行つきの運営CLIで作る。該当スクリプトはまだない | [03-data-architecture.md](03-data-architecture.md) |
+
 ## 優先順位
 
 ユーザーの最新明示回答 ＞ 以前の回答 ＞ 旧文書の推奨。外部サービス規約・技術制約と衝突する場合は、黙ってどちらかへ変更せずリスク台帳へ記載する。

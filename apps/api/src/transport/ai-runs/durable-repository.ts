@@ -1,4 +1,5 @@
 import type { RunEvent } from "../../domain/ai/events.js";
+import { parseStoredRunOutcome } from "../../domain/ai/outcome.js";
 import type { AiRun } from "../../domain/ai/run.js";
 import type {
   AiRunReadOptions,
@@ -26,6 +27,8 @@ interface StoredRunRow {
   readonly status: string;
   readonly settlement_status: string;
   readonly result_reference: string | null;
+  readonly outcome_kind: string | null;
+  readonly outcome_code: string | null;
 }
 
 interface StoredEventRow {
@@ -131,6 +134,7 @@ function decodeRun(row: StoredRunRow): AiRun {
     status: row.status as AiRun["status"],
     settlementStatus: row.settlement_status as AiRun["settlementStatus"],
     resultReference: row.result_reference,
+    outcome: parseStoredRunOutcome(row.outcome_kind, row.outcome_code),
   };
 }
 
@@ -165,7 +169,7 @@ export function createDurableAiRunReadRepository(
       const statements: D1PreparedStatement[] = [
         options.database
           .prepare(
-            "SELECT id, organization_id, user_id, feature_id, parent_run_id, status, settlement_status, result_reference FROM ai_runs WHERE id = ?1",
+            "SELECT id, organization_id, user_id, feature_id, parent_run_id, status, settlement_status, result_reference, outcome_kind, outcome_code FROM ai_runs WHERE id = ?1",
           )
           .bind(runId),
         options.database
@@ -185,7 +189,7 @@ export function createDurableAiRunReadRepository(
       statements.push(
         options.database
           .prepare(
-            "SELECT result.result_reference, result.retention_expires_at FROM ai_run_results AS result INNER JOIN ai_runs AS run ON run.id = result.run_id WHERE run.id = ?1 AND run.status = 'succeeded' AND run.settlement_status = 'settled' AND run.result_reference = result.result_reference AND result.organization_id = run.organization_id AND result.user_id = run.user_id LIMIT 1",
+            "SELECT result.result_reference, result.retention_expires_at FROM ai_run_results AS result INNER JOIN ai_runs AS run ON run.id = result.run_id WHERE run.id = ?1 AND run.status = 'succeeded' AND run.settlement_status IN ('settled', 'reconciliation_pending') AND run.result_reference = result.result_reference AND result.organization_id = run.organization_id AND result.user_id = run.user_id LIMIT 1",
           )
           .bind(runId),
       );
@@ -193,7 +197,7 @@ export function createDurableAiRunReadRepository(
       statements.push(
         options.database
           .prepare(
-            "SELECT result.result_reference, result.content FROM ai_run_results AS result INNER JOIN ai_runs AS run ON run.id = result.run_id WHERE run.id = ?1 AND run.status = 'succeeded' AND run.settlement_status = 'settled' AND run.result_reference = result.result_reference AND result.organization_id = run.organization_id AND result.user_id = run.user_id AND result.retention_expires_at > ?2 AND length(result.content) <= ?3 LIMIT 1",
+            "SELECT result.result_reference, result.content FROM ai_run_results AS result INNER JOIN ai_runs AS run ON run.id = result.run_id WHERE run.id = ?1 AND run.status = 'succeeded' AND run.settlement_status IN ('settled', 'reconciliation_pending') AND run.result_reference = result.result_reference AND result.organization_id = run.organization_id AND result.user_id = run.user_id AND result.retention_expires_at > ?2 AND length(result.content) <= ?3 LIMIT 1",
           )
           .bind(runId, retentionNow, MAX_RESULT_CONTENT_BYTES),
       );
@@ -220,7 +224,8 @@ export function createDurableAiRunReadRepository(
       let resultExpired = false;
       if (
         run.status === "succeeded" &&
-        run.settlementStatus === "settled" &&
+        (run.settlementStatus === "settled" ||
+          run.settlementStatus === "reconciliation_pending") &&
         run.resultReference !== null
       ) {
         if (run.resultReference.length > MAX_RESULT_REFERENCE_LENGTH) {
