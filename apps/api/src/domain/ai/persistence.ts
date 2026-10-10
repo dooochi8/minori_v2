@@ -1,3 +1,8 @@
+import {
+  isDispatchRunOutcome,
+  parseStoredRunOutcome,
+  type DispatchRunOutcome,
+} from "./outcome.js";
 import { createRun, type AiRun } from "./run.js";
 import {
   createD1UsageRepository,
@@ -184,7 +189,7 @@ export interface AiRunResultInput {
 }
 
 export interface FinalizeDispatchInput extends DispatchLeaseInput {
-  readonly outcome: "succeeded" | "failed";
+  readonly outcome: DispatchRunOutcome;
   readonly providerRequestId?: string;
   readonly result?: AiRunResultInput;
   readonly usageEvent: UsageEvent;
@@ -205,6 +210,8 @@ interface StoredRunRow {
   readonly status: string;
   readonly settlement_status: string;
   readonly result_reference: string | null;
+  readonly outcome_kind: string | null;
+  readonly outcome_code: string | null;
 }
 
 interface StoredIdempotencyRow {
@@ -405,7 +412,7 @@ export class DurableAiRepository {
     assertIdentifier(runId, "runId");
     const row = await this.#database
       .prepare(
-        "SELECT id, organization_id, user_id, feature_id, parent_run_id, status, settlement_status, result_reference FROM ai_runs WHERE id = ?1",
+        "SELECT id, organization_id, user_id, feature_id, parent_run_id, status, settlement_status, result_reference, outcome_kind, outcome_code FROM ai_runs WHERE id = ?1",
       )
       .bind(runId)
       .first<StoredRunRow>();
@@ -635,11 +642,11 @@ export class DurableAiRepository {
   /**
    * Atomically closes a claimed dispatch with its terminal Usage event.
    *
-   * A successful Provider call with unknown Usage is intentionally kept
-   * non-terminal: the result is durable, but Run settlement remains pending
-   * until reconcileRun confirms the Provider cost. The lease must still be
-   * active, so an expired worker cannot finalize or accidentally duplicate a
-   * Provider execution.
+   * A committed result becomes succeeded even when Provider Usage is unknown.
+   * Settlement stays reconciliation_pending until reconcileRun confirms the
+   * cost, and the result remains readable (D-4-3). Refusal, empty output, and
+   * other terminal failures release the user credit. The lease must still be
+   * active, so an expired worker cannot finalize or duplicate a Provider call.
    */
   async finalizeDispatch(input: FinalizeDispatchInput): Promise<boolean> {
     assertLeaseInput(input);
@@ -747,7 +754,9 @@ export class DurableAiRepository {
     }
     if (reservation.intendedDisposition === "settled") {
       if (
-        (run.status !== "running" && run.status !== "streaming") ||
+        (run.status !== "running" &&
+          run.status !== "streaming" &&
+          run.status !== "succeeded") ||
         run.resultReference === null
       ) {
         throw new DurableAiRepositoryError(
@@ -1150,8 +1159,12 @@ function isLeaseActive(leaseExpiresAt: string | null, now: string): boolean {
   return leaseExpiresAt !== null && Date.parse(leaseExpiresAt) > Date.parse(now);
 }
 
+function dispatchDisposition(outcome: DispatchRunOutcome): "succeeded" | "failed" {
+  return outcome.kind === "completed" ? "succeeded" : "failed";
+}
+
 function validateFinalizeDispatchInput(input: FinalizeDispatchInput): void {
-  if (input.outcome !== "succeeded" && input.outcome !== "failed") {
+  if (!isDispatchRunOutcome(input.outcome)) {
     throw new DurableAiRepositoryError("INVALID_INPUT", "dispatch outcome is invalid");
   }
   if (
@@ -1160,7 +1173,7 @@ function validateFinalizeDispatchInput(input: FinalizeDispatchInput): void {
   ) {
     throw new DurableAiRepositoryError("INVALID_INPUT", "providerRequestId is invalid");
   }
-  if (input.outcome === "succeeded") {
+  if (dispatchDisposition(input.outcome) === "succeeded") {
     if (input.usageEvent.type !== "settle" || input.result === undefined) {
       throw new DurableAiRepositoryError(
         "INVALID_INPUT",
@@ -1172,6 +1185,14 @@ function validateFinalizeDispatchInput(input: FinalizeDispatchInput): void {
     throw new DurableAiRepositoryError(
       "INVALID_INPUT",
       "failed dispatch requires a release event and no result",
+    );
+  } else if (
+    input.outcome.kind === "refused" &&
+    input.usageEvent.reason !== "refused"
+  ) {
+    throw new DurableAiRepositoryError(
+      "INVALID_INPUT",
+      "refusal releases the user credit",
     );
   }
 }
@@ -1362,7 +1383,7 @@ interface FinalizeDispatchStatementInput {
   readonly dispatchKey: string;
   readonly claimToken: string;
   readonly now: string;
-  readonly outcome: "succeeded" | "failed";
+  readonly outcome: DispatchRunOutcome;
   readonly providerRequestId: string | null;
   readonly run: AiRun;
   readonly attemptId: string;
@@ -1418,30 +1439,34 @@ function finalizeDispatchStatements(
       .prepare(
         "UPDATE ai_attempts SET status = ?1, provider_request_id = COALESCE(?2, provider_request_id), updated_at = ?3 WHERE id = ?4 AND status = 'running'",
       )
-      .bind(input.outcome, input.providerRequestId, input.now, input.attemptId),
+      .bind(
+        dispatchDisposition(input.outcome),
+        input.providerRequestId,
+        input.now,
+        input.attemptId,
+      ),
     database
       .prepare(
-        "UPDATE ai_runs SET status = CASE WHEN ?1 = 'succeeded' AND ?2 = 'settled' THEN 'succeeded' WHEN ?1 = 'failed' THEN 'failed' ELSE status END, settlement_status = ?2, result_reference = COALESCE(?3, result_reference), updated_at = ?4, version = version + 1 WHERE id = ?5 AND status IN ('running', 'streaming') AND settlement_status = 'not_started'",
+        "UPDATE ai_runs SET status = CASE WHEN ?1 = 'completed' THEN 'succeeded' ELSE 'failed' END, settlement_status = ?2, outcome_kind = ?1, outcome_code = ?3, result_reference = COALESCE(?4, result_reference), updated_at = ?5, version = version + 1 WHERE id = ?6 AND status IN ('running', 'streaming') AND settlement_status = 'not_started'",
       )
       .bind(
-        input.outcome,
+        input.outcome.kind,
         input.settlementStatus,
+        input.outcome.code,
         input.resultReference,
         input.now,
         input.run.id,
       ),
   );
-  if (input.outcome === "failed" || input.settlementStatus === "settled") {
-    const eventType = input.outcome === "succeeded" ? "completed" : "failed";
-    const eventStatus = input.outcome === "succeeded" ? "succeeded" : "failed";
-    statements.push(
-      database
-        .prepare(
-          "INSERT INTO ai_run_events (id, run_id, sequence, type, status, payload_json, created_at) SELECT ?1, ?2, COALESCE(MAX(sequence), 0) + 1, ?3, ?4, '{}', ?5 FROM ai_run_events WHERE run_id = ?2",
-        )
-        .bind(`${input.run.id}:event:${crypto.randomUUID()}`, input.run.id, eventType, eventStatus, input.now),
-    );
-  }
+  const eventType = input.outcome.kind === "completed" ? "completed" : "failed";
+  const eventStatus = input.outcome.kind === "completed" ? "succeeded" : "failed";
+  statements.push(
+    database
+      .prepare(
+        "INSERT INTO ai_run_events (id, run_id, sequence, type, status, payload_json, created_at) SELECT ?1, ?2, COALESCE(MAX(sequence), 0) + 1, ?3, ?4, '{}', ?5 FROM ai_run_events WHERE run_id = ?2",
+      )
+      .bind(`${input.run.id}:event:${crypto.randomUUID()}`, input.run.id, eventType, eventStatus, input.now),
+  );
   statements.push(
     database
       .prepare("DELETE FROM ai_dispatch_transaction_guards WHERE id = ?1")
@@ -1469,7 +1494,7 @@ function reconcileRunStatements(
   const guard = isSettled
     ? database
         .prepare(
-          "INSERT INTO ai_dispatch_transaction_guards (id, assertion) SELECT ?1, CASE WHEN EXISTS (SELECT 1 FROM ai_runs r WHERE r.id = ?2 AND r.settlement_status = 'reconciliation_pending' AND r.status IN ('running', 'streaming') AND r.result_reference IS NOT NULL AND EXISTS (SELECT 1 FROM ai_run_results rr WHERE rr.run_id = r.id AND rr.organization_id = r.organization_id AND rr.user_id = r.user_id AND rr.result_reference = r.result_reference)) THEN 1 ELSE 0 END",
+          "INSERT INTO ai_dispatch_transaction_guards (id, assertion) SELECT ?1, CASE WHEN EXISTS (SELECT 1 FROM ai_runs r WHERE r.id = ?2 AND r.settlement_status = 'reconciliation_pending' AND r.status IN ('running', 'streaming', 'succeeded') AND r.result_reference IS NOT NULL AND EXISTS (SELECT 1 FROM ai_run_results rr WHERE rr.run_id = r.id AND rr.organization_id = r.organization_id AND rr.user_id = r.user_id AND rr.result_reference = r.result_reference)) THEN 1 ELSE 0 END",
         )
         .bind(guardId, input.run.id)
     : database
@@ -1485,7 +1510,10 @@ function reconcileRunStatements(
       )
       .bind(isSettled ? "succeeded" : "failed", input.now, input.run.id),
   );
-  if (isSettled || input.run.status !== "failed") {
+  const alreadyTerminal = isSettled
+    ? input.run.status === "succeeded"
+    : input.run.status === "failed";
+  if (!alreadyTerminal) {
     const eventType = isSettled ? "completed" : "failed";
     const eventStatus = isSettled ? "succeeded" : "failed";
     statements.push(
@@ -1519,6 +1547,12 @@ function decodeRun(row: StoredRunRow): AiRun {
   }
   if (row.parent_run_id !== null) assertIdentifier(row.parent_run_id, "run.parent_run_id");
   if (row.result_reference !== null) assertIdentifier(row.result_reference, "run.result_reference");
+  let outcome;
+  try {
+    outcome = parseStoredRunOutcome(row.outcome_kind, row.outcome_code);
+  } catch {
+    throw new DurableAiRepositoryError("CORRUPT_STATE", "stored run outcome is invalid");
+  }
   return {
     id: row.id,
     parentRunId: row.parent_run_id,
@@ -1528,6 +1562,7 @@ function decodeRun(row: StoredRunRow): AiRun {
     status: row.status as AiRun["status"],
     settlementStatus: row.settlement_status as AiRun["settlementStatus"],
     resultReference: row.result_reference,
+    outcome,
   };
 }
 
