@@ -1,5 +1,7 @@
 export const OFFLINE_DRAFT_SCHEMA_VERSION = 1 as const;
 
+export const OFFLINE_DRAFT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
 export type DraftFormValue = string | number | boolean | null | readonly string[];
 
 export interface OfflineDraftSubmission {
@@ -430,18 +432,14 @@ export function createOfflineDraft(
   formContract: OfflineDraftFormContract,
 ): OfflineDraft {
   const nowMs = requireTimestamp(clock.nowMs, "nowMs");
-  if (
-    typeof clock.ttlMs !== "number" ||
-    !Number.isSafeInteger(clock.ttlMs) ||
-    clock.ttlMs <= 0
-  ) {
+  if (clock.ttlMs !== OFFLINE_DRAFT_TTL_MS) {
     throw new OfflineDraftValidationError(
       "invalid_ttl",
-      "ttlMs must be a finite, positive safe integer",
+      "ttlMs must be the 7-day device draft lifetime",
     );
   }
 
-  const expiresAtMs = nowMs + clock.ttlMs;
+  const expiresAtMs = nowMs + OFFLINE_DRAFT_TTL_MS;
   if (!Number.isSafeInteger(expiresAtMs)) {
     throw new OfflineDraftValidationError(
       "invalid_ttl",

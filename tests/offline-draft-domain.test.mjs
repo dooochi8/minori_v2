@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  OFFLINE_DRAFT_TTL_MS,
   OfflineDraftValidationError,
   clearDraftsForAccountSwitch,
   clearDraftsForLogout,
@@ -17,7 +18,7 @@ import {
 } from "../packages/features/dist/offline/index.js";
 
 const NOW = 1_800_000_000_000;
-const TTL = 60_000;
+const TTL = OFFLINE_DRAFT_TTL_MS;
 const FORM_CONTRACT = Object.freeze({
   allowedFields: Object.freeze([
     "tone",
@@ -142,8 +143,18 @@ test("rejects sparse and custom-iterator arrays at the offline boundary", () => 
   }
 });
 
-test("requires a positive finite safe-integer TTL without inventing a default", () => {
-  for (const ttlMs of [undefined, 0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+test("requires the 7-day device draft TTL and does not invent another lifetime", () => {
+  for (const ttlMs of [
+    undefined,
+    0,
+    -1,
+    1.5,
+    60_000,
+    TTL - 1,
+    TTL + 1,
+    Number.NaN,
+    Number.POSITIVE_INFINITY,
+  ]) {
     assertValidationCode(
       () => createOfflineDraft(input(), { nowMs: NOW, ttlMs }, FORM_CONTRACT),
       "invalid_ttl",
@@ -152,8 +163,8 @@ test("requires a positive finite safe-integer TTL without inventing a default", 
   assertValidationCode(
     () =>
       createOfflineDraft(input(), {
-        nowMs: Number.MAX_SAFE_INTEGER - 1,
-        ttlMs: 2,
+        nowMs: Number.MAX_SAFE_INTEGER - TTL + 1,
+        ttlMs: TTL,
       }, FORM_CONTRACT),
     "invalid_ttl",
   );
@@ -409,11 +420,6 @@ test("upsert rejects reuse of one idempotency key by another draft in the same s
 
 test("upsert cannot recreate an existing draft with a new lifetime", () => {
   const original = draft();
-  const recreated = draft({}, { nowMs: NOW + 1, ttlMs: TTL + 1_000 });
-  assertValidationCode(
-    () => upsertOfflineDraft([original], recreated),
-    "draft_revision_conflict",
-  );
 
   assertValidationCode(
     () =>
@@ -561,6 +567,47 @@ test("expiry cleanup removes a draft at the exact expiry boundary", () => {
   const original = draft();
   assert.equal(clearExpiredOfflineDrafts([original], original.expiresAtMs - 1).length, 1);
   assert.equal(clearExpiredOfflineDrafts([original], original.expiresAtMs).length, 0);
+});
+
+test("removes device drafts at 7 days and keeps newer drafts", () => {
+  const newer = draft({ draftId: "newer" });
+  const expired = draft(
+    {
+      draftId: "expired",
+      submission: {
+        ...input().submission,
+        clientOperationId: "operation-expired",
+        idempotencyKey: "idem-expired",
+      },
+    },
+    { nowMs: NOW - TTL, ttlMs: TTL },
+  );
+  const scope = { userId: "user-1", organizationId: "org-1" };
+
+  assert.equal(newer.expiresAtMs - newer.createdAtMs, TTL);
+  assert.equal(expired.expiresAtMs, NOW);
+  assert.equal(restoreOfflineDraft(newer, newer.expiresAtMs - 1, FORM_CONTRACT).draftId, "newer");
+  assertValidationCode(
+    () => restoreOfflineDraft(newer, newer.expiresAtMs, FORM_CONTRACT),
+    "draft_expired",
+  );
+
+  const beforeBoundary = clearExpiredOfflineDrafts([newer, expired], NOW - 1);
+  assert.deepEqual(
+    beforeBoundary.map(({ draftId }) => draftId),
+    ["newer", "expired"],
+  );
+  assert.equal(listOfflineDrafts([newer, expired], scope, NOW - 1).length, 2);
+
+  const atBoundary = clearExpiredOfflineDrafts([newer, expired], NOW);
+  assert.deepEqual(
+    atBoundary.map(({ draftId }) => draftId),
+    ["newer"],
+  );
+  assert.deepEqual(
+    listOfflineDrafts([newer, expired], scope, NOW).map(({ draftId }) => draftId),
+    ["newer"],
+  );
 });
 
 test("resend allows only the original identity, organization and idempotency key", () => {

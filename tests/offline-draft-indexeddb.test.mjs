@@ -6,6 +6,7 @@ import { IDBFactory, IDBObjectStore } from "fake-indexeddb";
 import {
   createIndexedDbOfflineDraftStore,
   createOfflineDraft,
+  OFFLINE_DRAFT_TTL_MS,
   OfflineDraftStoreError,
   OfflineDraftValidationError,
   updateOfflineDraft,
@@ -28,7 +29,7 @@ function draft(overrides = {}) {
       },
       ...overrides,
     },
-    { nowMs: 1_000, ttlMs: 60_000 },
+    { nowMs: 1_000, ttlMs: OFFLINE_DRAFT_TTL_MS },
     formContract,
   );
 }
@@ -392,6 +393,15 @@ test("removes expired drafts without extending their explicit lifetime", async (
     expectedUpdatedAtMs: null,
   });
 
+  assert.equal(
+    (
+      await store.list(
+        { userId: "user-1", organizationId: "org-1" },
+        { nowMs: saved.expiresAtMs - 1, featureId: "letter", formContract },
+      )
+    ).length,
+    1,
+  );
   assert.deepEqual(
     await store.list(
       { userId: "user-1", organizationId: "org-1" },
@@ -406,7 +416,8 @@ test("removes expired drafts without extending their explicit lifetime", async (
 test("does not replace an expired row with the same draft ID and a longer TTL", async () => {
   const indexedDB = new IDBFactory();
   const store = createIndexedDbOfflineDraftStore({ indexedDB, databaseName: "no-ttl-extension" });
-  await saveWithCurrentGuard(store, draft(), {
+  const saved = draft();
+  await saveWithCurrentGuard(store, saved, {
     nowMs: 1_000,
     formContract,
     expectedUpdatedAtMs: null,
@@ -424,13 +435,13 @@ test("does not replace an expired row with the same draft ID and a longer TTL", 
         idempotencyKey: "idempotency-1",
       },
     },
-    { nowMs: 61_000, ttlMs: 60_000 },
+    { nowMs: saved.expiresAtMs, ttlMs: OFFLINE_DRAFT_TTL_MS },
     formContract,
   );
 
   await assert.rejects(
     saveWithCurrentGuard(store, recreated, {
-      nowMs: 61_000,
+      nowMs: saved.expiresAtMs,
       formContract,
       expectedUpdatedAtMs: null,
     }),
