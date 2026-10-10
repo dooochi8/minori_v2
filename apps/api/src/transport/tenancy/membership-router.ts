@@ -3,6 +3,8 @@ import { Hono, type Context } from "hono";
 import {
   changeMembershipRole,
   exitMembership,
+  listMembers,
+  type ListMembersResult,
   type MembershipMutationResult,
 } from "../../domain/tenancy/membership-service.js";
 
@@ -13,7 +15,7 @@ const MIN_OPERATION_ID_LENGTH = 16;
 const MAX_OPERATION_ID_LENGTH = 128;
 const TRUSTED_ROLES = new Set(["owner", "admin", "member"]);
 
-type MembershipHttpStatus = 200 | 400 | 401 | 403 | 409 | 503;
+type MembershipHttpStatus = 200 | 400 | 401 | 403 | 404 | 409 | 503;
 
 export interface MembershipRouterOptions {
   /** Resolve the current Better Auth session at the parent application boundary. */
@@ -97,6 +99,11 @@ function readExitBody(body: unknown): { readonly operationId: string } | null {
   return isBoundedOperationId(body.operationId)
     ? { operationId: body.operationId }
     : null;
+}
+
+function readOrganizationId(context: Context<AppEnvironment>): string | null {
+  const organizationId = context.req.param("organizationId");
+  return isBoundedIdentifier(organizationId) ? organizationId : null;
 }
 
 function readPath(context: Context<AppEnvironment>): {
@@ -242,6 +249,106 @@ function trustedOrigin(
   }
 }
 
+function mapListResult(
+  context: Context<AppEnvironment>,
+  result: ListMembersResult,
+): Response {
+  if (result.ok) {
+    return jsonResponse(context, { members: result.members }, 200);
+  }
+
+  switch (result.reason) {
+    case "invalid_input":
+      return jsonResponse(
+        context,
+        errorBody("INVALID_REQUEST", "入力内容を確認してください。"),
+        400,
+      );
+    case "identity_not_verified":
+    case "identity_inactive":
+    case "session_inactive":
+    case "session_expired":
+      return jsonResponse(
+        context,
+        errorBody("VERIFIED_SESSION_REQUIRED", "メール確認済みのログインが必要です。"),
+        401,
+      );
+    case "not_found":
+      return jsonResponse(
+        context,
+        errorBody("MEMBERSHIP_NOT_FOUND", "所属を確認できません。"),
+        404,
+      );
+    case "organization_inactive":
+    case "membership_inactive":
+      return jsonResponse(
+        context,
+        errorBody("MEMBERSHIP_FORBIDDEN", "この所属情報は参照できません。"),
+        403,
+      );
+    case "membership_ambiguous":
+    case "state_invalid":
+      return jsonResponse(
+        context,
+        errorBody("MEMBERSHIP_UNAVAILABLE", "所属情報を現在利用できません。"),
+        503,
+      );
+    default:
+      return mapUnexpectedListReason(result.reason);
+  }
+}
+
+function mapUnexpectedListReason(_reason: never): never {
+  throw new Error("Unhandled listMembers reason");
+}
+
+async function handleList(
+  context: Context<AppEnvironment>,
+  options: MembershipRouterOptions,
+): Promise<Response> {
+  if (!trustedOrigin(context, options)) {
+    return jsonResponse(
+      context,
+      errorBody("UNTRUSTED_ORIGIN", "この送信元からは所属を取得できません。"),
+      403,
+    );
+  }
+  const session = await resolveSession(context, options);
+  if (session instanceof Response) return session;
+  const organizationId = readOrganizationId(context);
+  const nowEpochMs = readServerNow(options);
+  if (organizationId === null || nowEpochMs === null) {
+    return jsonResponse(
+      context,
+      errorBody(
+        nowEpochMs === null ? "MEMBERSHIP_UNAVAILABLE" : "INVALID_REQUEST",
+        nowEpochMs === null
+          ? "所属情報を現在利用できません。"
+          : "入力内容を確認してください。",
+      ),
+      nowEpochMs === null ? 503 : 400,
+    );
+  }
+
+  try {
+    return mapListResult(
+      context,
+      await listMembers(context.env.DB, {
+        sessionId: session.sessionId,
+        actorUserId: session.userId,
+        organizationId,
+        nowEpochMs,
+      }),
+    );
+  } catch {
+    return jsonResponse(
+      context,
+      errorBody("MEMBERSHIP_UNAVAILABLE", "所属情報を現在利用できません。"),
+      503,
+    );
+  }
+}
+
 async function handleRoleChange(
   context: Context<AppEnvironment>,
   options: MembershipRouterOptions,
@@ -366,6 +473,10 @@ async function handleExit(
 export function createMembershipRouter(options: MembershipRouterOptions) {
   const router = new Hono<AppEnvironment>();
 
+  router.get(
+    "/organizations/:organizationId/members",
+    (context) => handleList(context, options),
+  );
   router.patch(
     "/organizations/:organizationId/members/:membershipId/role",
     (context) => handleRoleChange(context, options),
