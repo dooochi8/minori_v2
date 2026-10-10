@@ -22,7 +22,7 @@ Better AuthのBearer pluginはCookieが使えないAPI等に慎重に利用す�
 
 ## 仮ドメインとUniversal Links
 
-独自ドメインの購入は前提としない。管理可能な固定のCloudflare割当サブドメインで、AASAをHTTPS・正しいMIME・認証不要で返し、Associated Domainsに正確なホストとTeam／Bundleを設定する案を検証する。[S01,S05] この構成が実機・TestFlightでも成立するかは未検証である。
+独自ドメインの購入は前提としない。管理可能な固定のCloudflare割当サブドメインで、AASAをHTTPS・正しいMIME・認証不要で返し、Associated Domainsに正確なホストとTeam／Bundleを設定する案を検証する。[S01,S05] Phase 0ではXcode署名の実機、P1ではTestFlightで成立を確認する。いずれも未検証である。
 
 デプロイごとに変わるPreview URLを認証やリンク復帰の恒久URLにしない。Apple側の取得に必要なAASAをCloudflare AccessやBot Challengeで塞がない。アプリ本体の認証は別に維持する。
 

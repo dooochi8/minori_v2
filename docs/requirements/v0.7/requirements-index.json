@@ -67,7 +67,7 @@
     "priority": "Must",
     "phase": "P0",
     "title": "iOS認証比較",
-    "acceptance": "iOS正常系20回中20回。長期TokenのJS永続ストレージ・ログ・URLへの保存0件",
+    "acceptance": "iOS正常系20回中20回。長期TokenのJS永続ストレージ・ログ・URL・解析イベント・crash reportへの保存0件",
     "test_id": "T-AUTH-02",
     "source": "02-architecture-decisions/ADR-050-ios-auth.md"
   },
@@ -148,7 +148,7 @@
     "priority": "Must",
     "phase": "P1",
     "title": "本人履歴",
-    "acceptance": "園・機能で絞込み、本人以外は拒否",
+    "acceptance": "園・機能・期間で絞込み、本人以外は拒否",
     "test_id": "T-HISTORY-01",
     "source": "01-product-requirements.md"
   },

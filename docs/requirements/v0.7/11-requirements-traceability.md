@@ -11,7 +11,7 @@ Mustは記載Phaseの完了条件。Shouldは不足時の影響と受容を記�
 | REQ-PLAT-01 | Must | P0→P1 | Web／iOS共通 | 同じ契約で対象WebとiPhone・iPadが操作可能 | T-PLAT-01 | [01-product-requirements.md](01-product-requirements.md) |
 | REQ-PLAT-02 | Must | P0→P1 | オフライン限定 | 添付を端末永続保存せず、ログアウト・失効・切替で消去し、元の園へ安全に再送 | T-OFF-01 | [06-security-privacy.md](06-security-privacy.md) |
 | REQ-AUTH-01 | Must | P0 | 登録・確認 | 未確認通常ログイン不可、確認済み20回中20回の正常系成功 | T-AUTH-01 | [06-security-privacy.md](06-security-privacy.md) |
-| REQ-AUTH-02 | Must | P0 | iOS認証比較 | iOS正常系20回中20回。長期TokenのJS永続ストレージ・ログ・URLへの保存0件 | T-AUTH-02 | [02-architecture-decisions/ADR-050-ios-auth.md](02-architecture-decisions/ADR-050-ios-auth.md) |
+| REQ-AUTH-02 | Must | P0 | iOS認証比較 | iOS正常系20回中20回。長期TokenのJS永続ストレージ・ログ・URL・解析イベント・crash reportへの保存0件 | T-AUTH-02 | [02-architecture-decisions/ADR-050-ios-auth.md](02-architecture-decisions/ADR-050-ios-auth.md) |
 | REQ-AUTH-03 | Must | P0 | リンク復帰 | 招待→登録→確認→元招待が20回中19回以上成功、認可迂回0 | T-LINK-01 | [02-architecture-decisions/ADR-050-ios-auth.md](02-architecture-decisions/ADR-050-ios-auth.md) |
 | REQ-AUTH-04 | Must | P0→P1 | 期限・再認証 | 絶対30日／未使用14日境界と重要操作をFake clockでも検証 | T-AUTH-03 | [06-security-privacy.md](06-security-privacy.md) |
 | REQ-AUTH-05 | Must | P1→有料前 | 2FA段階導入 | ベータ任意、有料owner・admin必須、回復・失効も確認 | T-AUTH-04 | [06-security-privacy.md](06-security-privacy.md) |
@@ -20,7 +20,7 @@ Mustは記載Phaseの完了条件。Shouldは不足時の影響と受容を記�
 | REQ-ORG-03 | Must | P0→P1 | ロール | 最後のowner喪失・自己昇格・adminのowner付与0、個人本文は管理Roleでも不可 | T-ROLE-01 | [01-product-requirements.md](01-product-requirements.md) |
 | REQ-ORG-04 | Must | P0 | メール指定招待 | 7日、再送旧Token失効、二重参加0、別メールは拒否 | T-INVITE-01 | [03-data-architecture.md](03-data-architecture.md) |
 | REQ-ORG-05 | Must | P0→P1 | 所属イベント | 退園即時アクセス停止、保持中履歴のみ再入園復元 | T-MEMBER-01 | [03-data-architecture.md](03-data-architecture.md) |
-| REQ-CONTENT-01 | Must | P1 | 本人履歴 | 園・機能で絞込み、本人以外は拒否 | T-HISTORY-01 | [01-product-requirements.md](01-product-requirements.md) |
+| REQ-CONTENT-01 | Must | P1 | 本人履歴 | 園・機能・期間で絞込み、本人以外は拒否 | T-HISTORY-01 | [01-product-requirements.md](01-product-requirements.md) |
 | REQ-CONTENT-02 | Must | P1 | 編集版20 | 原文不変、明示保存20版、競合を黙って上書きしない | T-DRAFT-01 | [03-data-architecture.md](03-data-architecture.md) |
 | REQ-CONTENT-03 | Must | P1 | 共有snapshot | 元Draft更新・削除と寿命を分離、対象者だけ閲覧可能 | T-SHARE-01 | [03-data-architecture.md](03-data-architecture.md) |
 | REQ-CONTENT-04 | Must | P1 | 共有解除・退会 | 解除は即時、Q67はREL-BLOCK-01解決まで適合未確定 | T-SHARE-02 | [06-security-privacy.md](06-security-privacy.md) |

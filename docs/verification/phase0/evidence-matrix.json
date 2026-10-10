@@ -49,8 +49,8 @@
     },
     {
       "requirementId": "REQ-AUTH-02", "testId": "T-AUTH-02", "status": "partial",
-      "acceptance": { "status": "未実施", "quantitative": true, "criterion": "iOS正常系20回中20回成功、かつ長期TokenのJS永続ストレージ・ログ・URLへの保存0件" },
-      "evidence": [{ "environment": "静的検査・Vitest・Simulator", "environmentClasses": ["local", "simulator"], "commit": "6b5dd56d623d9e27952cd3aff0d2bee8abd78185", "measuredScope": "Native HTTP Bridgeの許可host、Cookie非公開、redirect制限、設定整合", "limitations": "実機再起動・失効20回、Keychain/Cookie実保存、実hostは未実施", "references": ["docs/poc/ios-auth-native-bridge.md", "docs/poc/ios-auth-cookie.md", "docs/poc/ios-auth-short-lived-token.md", "docs/ios-device-validation.md"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/12" }],
+      "acceptance": { "status": "未実施", "quantitative": true, "criterion": "iOS正常系20回中20回成功、かつ長期TokenのJS永続ストレージ・ログ・URL・解析イベント・crash reportへの保存0件" },
+      "evidence": [{ "environment": "macOS swift test・iOS Simulator向けcompileのみ（Simulator未起動）", "environmentClasses": ["local", "synthetic"], "commit": "6b5dd56d623d9e27952cd3aff0d2bee8abd78185", "measuredScope": "Native HTTP Bridge準備harness：送信先allowlist、caller credential header拒否、全redirect拒否、response header allowlist、raw body非透過、metadata-only log、Keychain属性（合成Token、実Keychain未操作）", "limitations": "実アプリ統合、Simulator・実機での実行、実Keychain、Better Auth実応答、streaming、T-AUTH-02受入回数は未実施", "references": ["docs/poc/ios-auth-native-bridge.md", "docs/ios-device-validation.md"], "prUrl": "https://github.com/dooochi8/minori_v2/pull/12" }],
       "remaining": "採用方式確定後、実機でログイン・再起動復元・失効を20回測定しJS保存0件を確認する"
     },
     {
