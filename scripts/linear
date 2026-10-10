@@ -2,10 +2,36 @@
 set -euo pipefail
 
 TEAM="hirano"
+TEAM_KEY="HIRANO"
 PROJECT="minori_v2"
+WORKSPACE_URL_KEY="dooochi"
+PROJECT_SLUG="minori-v2-30a272d6c662"
+PROJECT_URL="https://linear.app/dooochi/project/minori-v2-30a272d6c662"
+CURL_MAX_TIME=30
 DEFAULT_TOOLS="/Users/norihitohirano/Library/Mobile Documents/iCloud~md~obsidian/Documents/life/.scripts/linear"
 TOOLS_DIR="${MINORI_LINEAR_TOOLS:-$DEFAULT_TOOLS}"
 DRY_RUN="${MINORI_LINEAR_DRY_RUN:-0}"
+LINEAR_GRAPHQL_URL="https://api.linear.app/graphql"
+SCOPE_READY=0
+TEAM_ID=""
+PROJECT_ID=""
+STATES_JSON='[]'
+TMP_FILES=()
+OPT_ID=""
+OPT_ISSUE_ID=""
+OPT_TITLE=""
+OPT_STATE=""
+OPT_PRIORITY=""
+OPT_DESCRIPTION=""
+OPT_ASSIGNEE=""
+OPT_BODY=""
+OPT_REASON=""
+OPT_LIMIT=""
+SEEN_TITLE=0
+SEEN_STATE=0
+SEEN_PRIORITY=0
+SEEN_DESCRIPTION=0
+SEEN_ASSIGNEE=0
 
 usage() {
     cat <<'USAGE'
@@ -21,13 +47,42 @@ Commands:
   doctor    認証・依存コマンド・接続先を確認する
   help      このヘルプを表示する
 
-Issue削除コマンドは提供しません。
+LINEAR_API_KEYが非空のときは https://api.linear.app/graphql を直接呼ぶ。
+未設定のときは MINORI_LINEAR_TOOLS の linear-*.sh を使う。
+Issue削除コマンドは提供しない。
 USAGE
 }
 
+cleanup_tmp() {
+    local file
+    for file in "${TMP_FILES[@]-}"; do
+        [ -n "$file" ] || continue
+        rm -f -- "$file"
+    done
+}
+trap cleanup_tmp EXIT
+
+redact() {
+    local text="$1"
+    local key="${LINEAR_API_KEY:-}"
+    if [ -n "$key" ]; then
+        text=${text//"$key"/[REDACTED]}
+    fi
+    printf '%s' "$text"
+}
+
 die() {
-    printf 'ERROR: %s\n' "$1" >&2
+    local message
+    cleanup_tmp
+    message=$(redact "$1")
+    printf 'ERROR: %s\n' "$message" >&2
     exit "${2:-1}"
+}
+
+emit() {
+    local text
+    text=$(redact "$1")
+    printf '%s\n' "${text%$'\n'}"
 }
 
 contains_flag() {
@@ -97,70 +152,838 @@ assert_no_scope_override() {
     fi
 }
 
-command="${1:-help}"
-[ "$#" -eq 0 ] || shift
+local_list() {
+    assert_no_scope_override "$@"
+    run_tool list "$@" --team "$TEAM" --project "$PROJECT"
+}
 
-case "$command" in
-    list)
-        assert_no_scope_override "$@"
-        run_tool list "$@" --team "$TEAM" --project "$PROJECT"
-        ;;
-    get)
-        issue_id=$(value_after_flag --id "$@") || die "getには --id が必要です"
-        if [ "$DRY_RUN" != "1" ]; then
-            issue_json=$(get_issue_json "$issue_id")
-            project=$(printf '%s' "$issue_json" | jq -r '.project // .readBack.project // empty')
-            [ "$project" = "$PROJECT" ] || die "$issue_id はLinear Project $PROJECT のIssueではありません"
-            printf '%s\n' "$issue_json"
+local_get() {
+    local issue_id issue_json project
+    issue_id=$(value_after_flag --id "$@") || die "getには --id が必要です"
+    if [ "$DRY_RUN" != "1" ]; then
+        issue_json=$(get_issue_json "$issue_id")
+        project=$(printf '%s' "$issue_json" | jq -r '.project // .readBack.project // empty')
+        [ "$project" = "$PROJECT" ] || die "$issue_id はLinear Project $PROJECT のIssueではありません"
+        printf '%s\n' "$issue_json"
+    else
+        run_tool get "$@"
+    fi
+}
+
+local_create() {
+    assert_no_scope_override "$@"
+    run_tool create "$@" --team "$TEAM" --project "$PROJECT"
+}
+
+local_update() {
+    local issue_id
+    assert_no_scope_override "$@"
+    issue_id=$(value_after_flag --id "$@") || die "updateには --id が必要です"
+    [ "$DRY_RUN" = "1" ] || assert_project_issue "$issue_id"
+    run_tool update "$@"
+}
+
+local_comment() {
+    local issue_id
+    issue_id=$(value_after_flag --issue-id "$@") || die "commentには --issue-id が必要です"
+    [ "$DRY_RUN" = "1" ] || assert_project_issue "$issue_id"
+    run_tool comment "$@"
+}
+
+local_cancel() {
+    local issue_id
+    issue_id=$(value_after_flag --id "$@") || die "cancelには --id が必要です"
+    [ "$DRY_RUN" = "1" ] || assert_project_issue "$issue_id"
+    run_tool cancel "$@"
+}
+
+local_doctor() {
+    local name result result_project
+    [ "$DRY_RUN" != "1" ] || die "doctorはdry-runに対応していません"
+    command -v bash >/dev/null || die "bashが見つかりません"
+    command -v curl >/dev/null || die "curlが見つかりません"
+    command -v jq >/dev/null || die "jqが見つかりません"
+    for name in list get create update comment cancel; do
+        [ -f "$(tool_path "$name")" ] || die "Linear toolが見つかりません: $(tool_path "$name")"
+    done
+    result=$(bash "$(tool_path list)" --team "$TEAM" --project "$PROJECT" --limit 1)
+    result_project=$(printf '%s' "$result" | jq -r '.issues[0].project // empty')
+    if [ -n "$result_project" ] && [ "$result_project" != "$PROJECT" ]; then
+        die "接続先Projectが一致しません: $result_project"
+    fi
+    jq -n --arg team "$TEAM" --arg project "$PROJECT" --arg tools "$TOOLS_DIR" \
+        --argjson visibleIssues "$(printf '%s' "$result" | jq '.issues | length')" \
+        '{ok:true,team:$team,project:$project,tools:$tools,visibleIssues:$visibleIssues,deleteCommand:false}'
+}
+
+parse_api_args() {
+    local allow=" $1 "
+    shift
+    OPT_ID=""
+    OPT_ISSUE_ID=""
+    OPT_TITLE=""
+    OPT_STATE=""
+    OPT_PRIORITY=""
+    OPT_DESCRIPTION=""
+    OPT_ASSIGNEE=""
+    OPT_BODY=""
+    OPT_REASON=""
+    OPT_LIMIT=""
+    SEEN_TITLE=0
+    SEEN_STATE=0
+    SEEN_PRIORITY=0
+    SEEN_DESCRIPTION=0
+    SEEN_ASSIGNEE=0
+    local seen=" "
+    local flag name value
+    while [ "$#" -gt 0 ]; do
+        flag="$1"
+        case "$flag" in
+            --team|--project)
+                die "TeamとProjectは $TEAM / $PROJECT に固定されています"
+                ;;
+            --*)
+                ;;
+            *)
+                die "不明なoptionです: $flag"
+                ;;
+        esac
+        name="${flag#--}"
+        case "$allow" in
+            *" $name "*) ;;
+            *) die "このcommandでは --$name は使えません" ;;
+        esac
+        if [ "$#" -lt 2 ]; then
+            die "--$name には値が必要です"
+        fi
+        value="$2"
+        case "$seen" in
+            *" $name "*) die "optionが重複しています: --$name" ;;
+        esac
+        seen="$seen$name "
+        case "$name" in
+            id) OPT_ID=$value ;;
+            issue-id) OPT_ISSUE_ID=$value ;;
+            title) OPT_TITLE=$value; SEEN_TITLE=1 ;;
+            state) OPT_STATE=$value; SEEN_STATE=1 ;;
+            priority) OPT_PRIORITY=$value; SEEN_PRIORITY=1 ;;
+            description) OPT_DESCRIPTION=$value; SEEN_DESCRIPTION=1 ;;
+            assignee) OPT_ASSIGNEE=$value; SEEN_ASSIGNEE=1 ;;
+            body) OPT_BODY=$value ;;
+            reason) OPT_REASON=$value ;;
+            limit) OPT_LIMIT=$value ;;
+            *) die "このcommandでは --$name は使えません" ;;
+        esac
+        shift 2
+    done
+}
+
+require_nonempty() {
+    local name="$1"
+    local value="$2"
+    [ -n "$value" ] || die "--$name には値が必要です"
+}
+
+require_identifier() {
+    local value="$1"
+    local label="$2"
+    [[ "$value" =~ ^HIRANO-[0-9]+$ ]] || die "$label は HIRANO-数字 の形式です"
+}
+
+validate_priority() {
+    if [ "$SEEN_PRIORITY" = 1 ]; then
+        [[ "$OPT_PRIORITY" =~ ^[0-4]$ ]] || die "priorityは0から4の整数です"
+    fi
+}
+
+validate_limit() {
+    if [ -z "$OPT_LIMIT" ]; then
+        OPT_LIMIT=50
+    else
+        [[ "$OPT_LIMIT" =~ ^[1-9][0-9]*$ ]] || die "limitは1以上の整数です"
+        [ "$OPT_LIMIT" -le 250 ] || die "limitは250以下です"
+    fi
+}
+
+api_require_key_shape() {
+    [[ "${LINEAR_API_KEY}" =~ ^[A-Za-z0-9._-]{1,512}$ ]] || die "LINEAR_API_KEYの形式が不正です"
+}
+
+api_require_runtime() {
+    command -v curl >/dev/null || die "curlが見つかりません"
+    command -v jq >/dev/null || die "jqが見つかりません"
+    api_require_key_shape
+}
+
+assert_query_allowed() {
+    local query="$1"
+    local lowered
+    lowered=$(printf '%s' "$query" | tr '[:upper:]' '[:lower:]')
+    case "$lowered" in
+        *delete*|*remove*|*purge*|*trash*|*archive*)
+            die "GraphQLの削除操作は禁止されています" 64
+            ;;
+    esac
+}
+
+graphql() {
+    local operation="$1"
+    local query="$2"
+    local variables="$3"
+    local body_file response errors
+    case "$operation" in
+        Scope|IssueByIdentifier|Issues|IssueCreate|IssueUpdate|CommentCreate|CommentById|Viewer|UsersByEmail|UsersByName)
+            ;;
+        *)
+            die "許可されていないGraphQL operationです" 64
+            ;;
+    esac
+    assert_query_allowed "$query"
+    body_file=$(mktemp "${TMPDIR:-/tmp}/minori-linear.XXXXXX")
+    TMP_FILES+=("$body_file")
+    jq -n \
+        --arg operationName "$operation" \
+        --arg query "$query" \
+        --argjson variables "$variables" \
+        '{operationName:$operationName, query:$query, variables:$variables}' >"$body_file"
+    response=$(graphql_post "$body_file") || exit $?
+    errors=$(printf '%s' "$response" | jq -r 'if (.errors | type) == "array" and (.errors | length) > 0 then (.errors | map(.message) | join("; ")) else empty end')
+    if [ -n "$errors" ]; then
+        die "Linear APIが失敗しました: $(redact "$errors")"
+    fi
+    if ! printf '%s' "$response" | jq -e '.data != null' >/dev/null; then
+        die "Linear APIの応答にdataがありません"
+    fi
+    response=$(printf '%s' "$response" | jq '.data')
+    rm -f -- "$body_file"
+    printf '%s' "$response"
+}
+
+graphql_post() {
+    local body_file="$1"
+    local header_file response_file err_file code_file
+    local status=0 http_code="" err_text="" raw="" msg=""
+    header_file=$(mktemp "${TMPDIR:-/tmp}/minori-linear.XXXXXX")
+    response_file=$(mktemp "${TMPDIR:-/tmp}/minori-linear.XXXXXX")
+    err_file=$(mktemp "${TMPDIR:-/tmp}/minori-linear.XXXXXX")
+    code_file=$(mktemp "${TMPDIR:-/tmp}/minori-linear.XXXXXX")
+    TMP_FILES+=("$header_file" "$response_file" "$err_file" "$code_file")
+    chmod 600 "$header_file"
+    # Authorizationはargvに載せない。psへキーが出るのを避ける。
+    printf 'Authorization: %s\n' "$LINEAR_API_KEY" >"$header_file"
+    command curl \
+        --silent \
+        --show-error \
+        --proto '=https' \
+        --tlsv1.2 \
+        --max-redirs 0 \
+        --retry 0 \
+        --max-time "$CURL_MAX_TIME" \
+        --request POST \
+        --header 'Content-Type: application/json' \
+        --header "@${header_file}" \
+        --output "$response_file" \
+        --write-out '%{http_code}' \
+        --data-binary "@${body_file}" \
+        --url "$LINEAR_GRAPHQL_URL" \
+        >"$code_file" 2>"$err_file" || status=$?
+    http_code=$(tr -cd '0-9' <"$code_file" || true)
+    err_text=$(redact "$(cat "$err_file" 2>/dev/null || true)")
+    if [ -z "$http_code" ] || [ "$http_code" = "000" ]; then
+        die "Linear APIへ接続できませんでした${err_text:+: $err_text}"
+    fi
+    raw=$(redact "$(cat "$response_file" 2>/dev/null || true)")
+    if [ "$http_code" != "200" ]; then
+        msg=$(printf '%s' "$raw" | jq -r 'if (.errors | type) == "array" then (.errors | map(.message) | join("; ")) else empty end' 2>/dev/null || true)
+        if [ -n "$msg" ]; then
+            die "Linear APIが失敗しました (HTTP ${http_code}): $(redact "$msg")"
+        fi
+        die "Linear APIが失敗しました (HTTP ${http_code})"
+    fi
+    if [ "$status" -ne 0 ]; then
+        die "Linear APIへ接続できませんでした${err_text:+: $err_text}"
+    fi
+    if ! printf '%s' "$raw" | jq -e . >/dev/null 2>&1; then
+        die "Linear APIの応答がJSONではありません"
+    fi
+    rm -f -- "$header_file" "$response_file" "$err_file" "$code_file"
+    printf '%s' "$raw"
+}
+
+read -r -d '' QUERY_SCOPE <<'EOF' || true
+query Scope($teamKey: String!, $projectSlug: String!) {
+  organization { urlKey }
+  teams(filter: { key: { eq: $teamKey } }, first: 5) {
+    nodes {
+      id
+      key
+      states(first: 50) {
+        nodes { id name }
+        pageInfo { hasNextPage }
+      }
+    }
+    pageInfo { hasNextPage }
+  }
+  project(id: $projectSlug) {
+    id
+    name
+    slugId
+    url
+  }
+}
+EOF
+
+read -r -d '' QUERY_ISSUE <<'EOF' || true
+query IssueByIdentifier($id: String!) {
+  issue(id: $id) {
+    id
+    identifier
+    title
+    description
+    priority
+    url
+    state { name }
+    project { id name slugId }
+    team { key }
+    assignee { name }
+  }
+}
+EOF
+
+read -r -d '' QUERY_ISSUES <<'EOF' || true
+query Issues($filter: IssueFilter, $first: Int, $after: String) {
+  issues(filter: $filter, first: $first, after: $after, orderBy: updatedAt) {
+    nodes {
+      id
+      identifier
+      title
+      priority
+      url
+      state { name }
+      project { id name }
+      team { key }
+    }
+    pageInfo { hasNextPage endCursor }
+  }
+}
+EOF
+
+read -r -d '' QUERY_ISSUE_CREATE <<'EOF' || true
+mutation IssueCreate($input: IssueCreateInput!) {
+  issueCreate(input: $input) {
+    success
+    issue { id identifier }
+  }
+}
+EOF
+
+read -r -d '' QUERY_ISSUE_UPDATE <<'EOF' || true
+mutation IssueUpdate($id: String!, $input: IssueUpdateInput!) {
+  issueUpdate(id: $id, input: $input) {
+    success
+    issue { id identifier }
+  }
+}
+EOF
+
+read -r -d '' QUERY_COMMENT_CREATE <<'EOF' || true
+mutation CommentCreate($input: CommentCreateInput!) {
+  commentCreate(input: $input) {
+    success
+    comment { id }
+  }
+}
+EOF
+
+read -r -d '' QUERY_COMMENT <<'EOF' || true
+query CommentById($id: String!) {
+  comment(id: $id) {
+    id
+    body
+    issueId
+    issue { id }
+  }
+}
+EOF
+
+read -r -d '' QUERY_VIEWER <<'EOF' || true
+query Viewer {
+  viewer { id name }
+}
+EOF
+
+read -r -d '' QUERY_USERS_EMAIL <<'EOF' || true
+query UsersByEmail($email: String!) {
+  users(filter: { email: { eq: $email } }, first: 5) {
+    nodes { id name }
+    pageInfo { hasNextPage }
+  }
+}
+EOF
+
+read -r -d '' QUERY_USERS_NAME <<'EOF' || true
+query UsersByName($name: String!) {
+  users(filter: { name: { eq: $name } }, first: 5) {
+    nodes { id name }
+    pageInfo { hasNextPage }
+  }
+}
+EOF
+
+api_load_scope() {
+    local vars data team_count team_key states_next teams_next url_key project_json
+    local proj_id proj_name proj_slug proj_url
+    [ "$SCOPE_READY" = 1 ] && return 0
+    api_require_runtime
+    vars=$(jq -n --arg teamKey "$TEAM_KEY" --arg projectSlug "$PROJECT_SLUG" '{teamKey:$teamKey, projectSlug:$projectSlug}')
+    data=$(graphql Scope "$QUERY_SCOPE" "$vars") || exit $?
+    url_key=$(printf '%s' "$data" | jq -r '.organization.urlKey // empty')
+    [ "$url_key" = "$WORKSPACE_URL_KEY" ] || die "Workspace urlKeyが $WORKSPACE_URL_KEY ではありません"
+    teams_next=$(printf '%s' "$data" | jq -r '.teams.pageInfo.hasNextPage')
+    team_count=$(printf '%s' "$data" | jq '.teams.nodes | length')
+    [ "$teams_next" = "false" ] && [ "$team_count" = "1" ] || die "Team $TEAM (key $TEAM_KEY) を一意に解決できません"
+    team_key=$(printf '%s' "$data" | jq -r '.teams.nodes[0].key')
+    [ "$team_key" = "$TEAM_KEY" ] || die "Team keyが一致しません"
+    TEAM_ID=$(printf '%s' "$data" | jq -r '.teams.nodes[0].id')
+    [ -n "$TEAM_ID" ] && [ "$TEAM_ID" != "null" ] || die "Team IDを取得できません"
+    states_next=$(printf '%s' "$data" | jq -r '.teams.nodes[0].states.pageInfo.hasNextPage')
+    [ "$states_next" = "false" ] || die "Team $TEAM の状態一覧を末尾まで取得できません"
+    STATES_JSON=$(printf '%s' "$data" | jq -c '.teams.nodes[0].states.nodes')
+    project_json=$(printf '%s' "$data" | jq -c '.project')
+    [ "$project_json" != "null" ] && [ -n "$project_json" ] || die "Project $PROJECT_SLUG を解決できません"
+    proj_id=$(printf '%s' "$project_json" | jq -r '.id // empty')
+    proj_name=$(printf '%s' "$project_json" | jq -r '.name // empty')
+    proj_slug=$(printf '%s' "$project_json" | jq -r '.slugId // empty')
+    proj_url=$(printf '%s' "$project_json" | jq -r '.url // empty')
+    [ -n "$proj_id" ] || die "Project IDを取得できません"
+    [ "$proj_name" = "$PROJECT" ] || die "Project名が $PROJECT ではありません"
+    [ "$proj_url" = "$PROJECT_URL" ] || die "Project URLが $PROJECT_URL ではありません"
+    if [ "$proj_slug" = "$PROJECT_SLUG" ]; then
+        :
+    elif [[ "$proj_slug" =~ ^[0-9a-f]{12}$ && "$PROJECT_SLUG" == *"-$proj_slug" ]]; then
+        :
+    else
+        die "Project slugIdが一致しません"
+    fi
+    PROJECT_ID=$proj_id
+    SCOPE_READY=1
+}
+
+api_state_id() {
+    local name="$1"
+    local id
+    api_load_scope
+    id=$(printf '%s' "$STATES_JSON" | jq -r --arg name "$name" '[.[] | select(.name == $name) | .id] | if length == 1 then .[0] else "" end')
+    [ -n "$id" ] || die "Team $TEAM に状態「$name」が一つに定まりません"
+    printf '%s' "$id"
+}
+
+format_issue() {
+    printf '%s' "$1" | jq -e '{
+        id: (.identifier // ""),
+        uuid: (.id // ""),
+        title: .title,
+        description: .description,
+        state: (.state.name // ""),
+        project: (.project.name // ""),
+        projectId: (.project.id // ""),
+        teamKey: (.team.key // ""),
+        url: .url,
+        priority: .priority,
+        assignee: (.assignee.name // null),
+        readBack: {
+            id: (.identifier // ""),
+            project: (.project.name // ""),
+            projectId: (.project.id // ""),
+            state: (.state.name // ""),
+            teamKey: (.team.key // "")
+        }
+    }'
+}
+
+assert_issue_in_scope() {
+    local issue_json="$1"
+    local issue_id project project_id team_key
+    api_load_scope
+    issue_id=$(printf '%s' "$issue_json" | jq -r '.id // empty')
+    project=$(printf '%s' "$issue_json" | jq -r '.project // .readBack.project // empty')
+    project_id=$(printf '%s' "$issue_json" | jq -r '.projectId // .readBack.projectId // empty')
+    team_key=$(printf '%s' "$issue_json" | jq -r '.teamKey // .readBack.teamKey // empty')
+    [ -n "$issue_id" ] || die "Issue IDを確認できません"
+    [ "$project" = "$PROJECT" ] || die "$issue_id はLinear Project $PROJECT のIssueではありません"
+    [ "$project_id" = "$PROJECT_ID" ] || die "$issue_id のProject IDが一致しません"
+    [ "$team_key" = "$TEAM_KEY" ] || die "$issue_id はTeam $TEAM のIssueではありません"
+}
+
+api_fetch_formatted() {
+    local issue_id="$1"
+    local vars data issue formatted
+    require_identifier "$issue_id" "Issue ID"
+    api_require_runtime
+    vars=$(jq -n --arg id "$issue_id" '{id:$id}')
+    data=$(graphql IssueByIdentifier "$QUERY_ISSUE" "$vars") || exit $?
+    issue=$(printf '%s' "$data" | jq -c '.issue')
+    if [ "$issue" = "null" ] || [ -z "$issue" ]; then
+        die "$issue_id が見つかりません"
+    fi
+    formatted=$(format_issue "$issue") || die "Linear APIのIssue形式が不正です"
+    printf '%s' "$formatted"
+}
+
+api_collect_issues() {
+    local filter vars data nodes collected has_next after remaining page_size count bad_project bad_team
+    collected='[]'
+    has_next=false
+    after=""
+    remaining="$OPT_LIMIT"
+    filter=$(jq -n \
+        --arg teamKey "$TEAM_KEY" \
+        --arg projectId "$PROJECT_ID" \
+        --arg state "$OPT_STATE" \
+        '{team:{key:{eq:$teamKey}}, project:{id:{eq:$projectId}}} + (if $state == "" then {} else {state:{name:{eq:$state}}} end)')
+    while [ "$remaining" -gt 0 ]; do
+        page_size=$remaining
+        if [ "$page_size" -gt 50 ]; then
+            page_size=50
+        fi
+        if [ -n "$after" ]; then
+            vars=$(jq -n --argjson filter "$filter" --argjson first "$page_size" --arg after "$after" \
+                '{filter:$filter, first:$first, after:$after}')
         else
-            run_tool get "$@"
+            vars=$(jq -n --argjson filter "$filter" --argjson first "$page_size" \
+                '{filter:$filter, first:$first}')
         fi
-        ;;
-    create)
-        assert_no_scope_override "$@"
-        run_tool create "$@" --team "$TEAM" --project "$PROJECT"
-        ;;
-    update)
-        assert_no_scope_override "$@"
-        issue_id=$(value_after_flag --id "$@") || die "updateには --id が必要です"
-        [ "$DRY_RUN" = "1" ] || assert_project_issue "$issue_id"
-        run_tool update "$@"
-        ;;
-    comment)
-        issue_id=$(value_after_flag --issue-id "$@") || die "commentには --issue-id が必要です"
-        [ "$DRY_RUN" = "1" ] || assert_project_issue "$issue_id"
-        run_tool comment "$@"
-        ;;
-    cancel)
-        issue_id=$(value_after_flag --id "$@") || die "cancelには --id が必要です"
-        [ "$DRY_RUN" = "1" ] || assert_project_issue "$issue_id"
-        run_tool cancel "$@"
-        ;;
-    doctor)
-        [ "$DRY_RUN" != "1" ] || die "doctorはdry-runに対応していません"
-        command -v bash >/dev/null || die "bashが見つかりません"
-        command -v curl >/dev/null || die "curlが見つかりません"
-        command -v jq >/dev/null || die "jqが見つかりません"
-        for name in list get create update comment cancel; do
-            [ -f "$(tool_path "$name")" ] || die "Linear toolが見つかりません: $(tool_path "$name")"
-        done
-        result=$(bash "$(tool_path list)" --team "$TEAM" --project "$PROJECT" --limit 1)
-        result_project=$(printf '%s' "$result" | jq -r '.issues[0].project // empty')
-        if [ -n "$result_project" ] && [ "$result_project" != "$PROJECT" ]; then
-            die "接続先Projectが一致しません: $result_project"
+        data=$(graphql Issues "$QUERY_ISSUES" "$vars") || exit $?
+        nodes=$(printf '%s' "$data" | jq -c '.issues.nodes')
+        [ "$nodes" != "null" ] || die "Linear APIのIssue一覧が不正です"
+        bad_project=$(printf '%s' "$nodes" | jq --arg project "$PROJECT" --arg projectId "$PROJECT_ID" \
+            '[.[] | select((.project.name // "") != $project or (.project.id // "") != $projectId)] | length')
+        bad_team=$(printf '%s' "$nodes" | jq --arg teamKey "$TEAM_KEY" \
+            '[.[] | select((.team.key // "") != $teamKey)] | length')
+        [ "$bad_project" -eq 0 ] || die "接続先Projectが一致しません"
+        [ "$bad_team" -eq 0 ] || die "接続先Teamが一致しません"
+        collected=$(jq -n --argjson left "$collected" --argjson right "$nodes" '$left + $right')
+        count=$(printf '%s' "$nodes" | jq 'length')
+        if [ "$count" -gt "$remaining" ]; then
+            die "Linear APIが要求より多くのIssueを返しました"
         fi
-        jq -n --arg team "$TEAM" --arg project "$PROJECT" --arg tools "$TOOLS_DIR" \
-            --argjson visibleIssues "$(printf '%s' "$result" | jq '.issues | length')" \
-            '{ok:true,team:$team,project:$project,tools:$tools,visibleIssues:$visibleIssues,deleteCommand:false}'
-        ;;
-    delete|remove|purge)
-        die "Linear Issueの自動削除は禁止されています。cancelを使って理由と履歴を残してください" 64
-        ;;
-    help|-h|--help)
-        usage
-        ;;
-    *)
-        usage >&2
-        die "不明なcommandです: $command"
-        ;;
-esac
+        remaining=$((remaining - count))
+        has_next=$(printf '%s' "$data" | jq -r '.issues.pageInfo.hasNextPage')
+        case "$has_next" in
+            true|false) ;;
+            *) die "Linear APIのページ情報が不正です" ;;
+        esac
+        after=$(printf '%s' "$data" | jq -r '.issues.pageInfo.endCursor // empty')
+        if [ "$has_next" != "true" ] || [ "$count" -eq 0 ]; then
+            break
+        fi
+        [ -n "$after" ] || die "Linear APIのページ情報が不正です"
+    done
+    jq -n \
+        --argjson issues "$collected" \
+        --argjson hasNext "$has_next" \
+        --argjson limit "$OPT_LIMIT" \
+        '{
+            issues: ($issues[:$limit] | map({
+                id: .identifier,
+                title: .title,
+                state: (.state.name // ""),
+                project: (.project.name // ""),
+                projectId: (.project.id // ""),
+                teamKey: (.team.key // ""),
+                url: .url,
+                priority: .priority
+            })),
+            hasNextPage: $hasNext
+        }'
+}
+
+api_assignee_id() {
+    local value="$1"
+    local data id count next vars
+    api_require_runtime
+    if [ "$value" = "me" ]; then
+        data=$(graphql Viewer "$QUERY_VIEWER" '{}') || exit $?
+        id=$(printf '%s' "$data" | jq -r '.viewer.id // empty')
+        [ -n "$id" ] || die "viewerを解決できません"
+        printf '%s' "$id"
+        return 0
+    fi
+    if [[ "$value" == *@* ]]; then
+        vars=$(jq -n --arg email "$value" '{email:$email}')
+        data=$(graphql UsersByEmail "$QUERY_USERS_EMAIL" "$vars") || exit $?
+    else
+        vars=$(jq -n --arg name "$value" '{name:$name}')
+        data=$(graphql UsersByName "$QUERY_USERS_NAME" "$vars") || exit $?
+    fi
+    count=$(printf '%s' "$data" | jq '.users.nodes | length')
+    next=$(printf '%s' "$data" | jq -r '.users.pageInfo.hasNextPage')
+    [ "$next" = "false" ] && [ "$count" = "1" ] || die "担当者を一意に解決できません"
+    id=$(printf '%s' "$data" | jq -r '.users.nodes[0].id')
+    [ -n "$id" ] && [ "$id" != "null" ] || die "担当者を一意に解決できません"
+    printf '%s' "$id"
+}
+
+api_list() {
+    local result
+    parse_api_args "state limit" "$@"
+    if [ "$SEEN_STATE" = 1 ]; then
+        require_nonempty state "$OPT_STATE"
+    fi
+    validate_limit
+    api_require_runtime
+    api_load_scope
+    if [ -n "$OPT_STATE" ]; then
+        api_state_id "$OPT_STATE" >/dev/null
+    fi
+    result=$(api_collect_issues) || exit $?
+    emit "$result"
+}
+
+api_get() {
+    local issue
+    parse_api_args "id" "$@"
+    require_nonempty id "$OPT_ID"
+    require_identifier "$OPT_ID" "--id"
+    api_load_scope
+    issue=$(api_fetch_formatted "$OPT_ID") || exit $?
+    assert_issue_in_scope "$issue"
+    emit "$issue"
+}
+
+api_create() {
+    local state_id="" assignee_id="" vars data ok identifier readback
+    parse_api_args "title state priority description assignee" "$@"
+    require_nonempty title "$OPT_TITLE"
+    if [ "$SEEN_STATE" = 1 ]; then
+        require_nonempty state "$OPT_STATE"
+    fi
+    if [ "$SEEN_DESCRIPTION" = 1 ]; then
+        require_nonempty description "$OPT_DESCRIPTION"
+    fi
+    if [ "$SEEN_ASSIGNEE" = 1 ]; then
+        require_nonempty assignee "$OPT_ASSIGNEE"
+    fi
+    validate_priority
+    api_require_runtime
+    api_load_scope
+    if [ "$SEEN_STATE" = 1 ]; then
+        state_id=$(api_state_id "$OPT_STATE") || exit $?
+    fi
+    if [ "$SEEN_ASSIGNEE" = 1 ]; then
+        assignee_id=$(api_assignee_id "$OPT_ASSIGNEE") || exit $?
+    fi
+    vars=$(jq -n \
+        --arg teamId "$TEAM_ID" \
+        --arg projectId "$PROJECT_ID" \
+        --arg title "$OPT_TITLE" \
+        --arg description "$OPT_DESCRIPTION" \
+        --arg stateId "$state_id" \
+        --arg assigneeId "$assignee_id" \
+        --arg priority "$OPT_PRIORITY" \
+        --argjson seenDescription "$SEEN_DESCRIPTION" \
+        --argjson seenState "$SEEN_STATE" \
+        --argjson seenAssignee "$SEEN_ASSIGNEE" \
+        --argjson seenPriority "$SEEN_PRIORITY" \
+        '{
+            input: (
+                {teamId:$teamId, projectId:$projectId, title:$title}
+                + (if $seenDescription == 1 then {description:$description} else {} end)
+                + (if $seenState == 1 then {stateId:$stateId} else {} end)
+                + (if $seenAssignee == 1 then {assigneeId:$assigneeId} else {} end)
+                + (if $seenPriority == 1 then {priority: ($priority | tonumber)} else {} end)
+            )
+        }')
+    data=$(graphql IssueCreate "$QUERY_ISSUE_CREATE" "$vars") || exit $?
+    ok=$(printf '%s' "$data" | jq -r '.issueCreate.success')
+    [ "$ok" = "true" ] || die "Issueの作成に失敗しました"
+    identifier=$(printf '%s' "$data" | jq -r '.issueCreate.issue.identifier // empty')
+    [ -n "$identifier" ] || die "作成結果にIssue IDがありません"
+    readback=$(api_fetch_formatted "$identifier") || die "作成後の再取得に失敗しました: $identifier"
+    assert_issue_in_scope "$readback"
+    emit "$readback"
+}
+
+api_update() {
+    local state_id="" assignee_id="" issue uuid vars data ok identifier readback
+    parse_api_args "id state title description priority assignee" "$@"
+    require_nonempty id "$OPT_ID"
+    require_identifier "$OPT_ID" "--id"
+    if [ "$SEEN_STATE" = 1 ]; then
+        require_nonempty state "$OPT_STATE"
+    fi
+    if [ "$SEEN_TITLE" = 1 ]; then
+        require_nonempty title "$OPT_TITLE"
+    fi
+    if [ "$SEEN_DESCRIPTION" = 1 ]; then
+        require_nonempty description "$OPT_DESCRIPTION"
+    fi
+    if [ "$SEEN_ASSIGNEE" = 1 ]; then
+        require_nonempty assignee "$OPT_ASSIGNEE"
+    fi
+    validate_priority
+    if [ "$SEEN_STATE" != 1 ] && [ "$SEEN_TITLE" != 1 ] && [ "$SEEN_DESCRIPTION" != 1 ] && [ "$SEEN_PRIORITY" != 1 ] && [ "$SEEN_ASSIGNEE" != 1 ]; then
+        die "updateする項目がありません"
+    fi
+    api_load_scope
+    issue=$(api_fetch_formatted "$OPT_ID") || exit $?
+    assert_issue_in_scope "$issue"
+    uuid=$(printf '%s' "$issue" | jq -r '.uuid')
+    [ -n "$uuid" ] && [ "$uuid" != "null" ] || die "Issue UUIDを確認できません"
+    if [ "$SEEN_STATE" = 1 ]; then
+        state_id=$(api_state_id "$OPT_STATE") || exit $?
+    fi
+    if [ "$SEEN_ASSIGNEE" = 1 ]; then
+        assignee_id=$(api_assignee_id "$OPT_ASSIGNEE") || exit $?
+    fi
+    vars=$(jq -n \
+        --arg id "$uuid" \
+        --arg stateId "$state_id" \
+        --arg assigneeId "$assignee_id" \
+        --arg title "$OPT_TITLE" \
+        --arg description "$OPT_DESCRIPTION" \
+        --arg priority "$OPT_PRIORITY" \
+        --argjson seenState "$SEEN_STATE" \
+        --argjson seenTitle "$SEEN_TITLE" \
+        --argjson seenDescription "$SEEN_DESCRIPTION" \
+        --argjson seenAssignee "$SEEN_ASSIGNEE" \
+        --argjson seenPriority "$SEEN_PRIORITY" \
+        '{
+            id: $id,
+            input: (
+                {}
+                + (if $seenState == 1 then {stateId:$stateId} else {} end)
+                + (if $seenTitle == 1 then {title:$title} else {} end)
+                + (if $seenDescription == 1 then {description:$description} else {} end)
+                + (if $seenAssignee == 1 then {assigneeId:$assigneeId} else {} end)
+                + (if $seenPriority == 1 then {priority: ($priority | tonumber)} else {} end)
+            )
+        }')
+    data=$(graphql IssueUpdate "$QUERY_ISSUE_UPDATE" "$vars") || exit $?
+    ok=$(printf '%s' "$data" | jq -r '.issueUpdate.success')
+    [ "$ok" = "true" ] || die "Issueの更新に失敗しました: $OPT_ID"
+    identifier=$(printf '%s' "$issue" | jq -r '.id')
+    readback=$(api_fetch_formatted "$identifier") || die "更新後の再取得に失敗しました: $identifier"
+    assert_issue_in_scope "$readback"
+    emit "$readback"
+}
+
+api_require_comment() {
+    local comment_id="$1"
+    local expected_issue_uuid="$2"
+    local expected_body="$3"
+    local vars data comment got_issue got_body
+    [ -n "$comment_id" ] || die "コメントIDを確認できません"
+    vars=$(jq -n --arg id "$comment_id" '{id:$id}')
+    data=$(graphql CommentById "$QUERY_COMMENT" "$vars") || exit $?
+    comment=$(printf '%s' "$data" | jq -c '.comment')
+    [ "$comment" != "null" ] && [ -n "$comment" ] || die "コメントの再取得に失敗しました"
+    got_issue=$(printf '%s' "$comment" | jq -r '.issue.id // empty')
+    got_body=$(printf '%s' "$comment" | jq -r '.body // empty')
+    [ "$got_issue" = "$expected_issue_uuid" ] || die "コメントのIssue IDが一致しません"
+    [ "$got_body" = "$expected_body" ] || die "コメント本文が一致しません"
+}
+
+api_comment() {
+    local issue uuid vars data ok comment_id issue_id
+    parse_api_args "issue-id body" "$@"
+    require_nonempty issue-id "$OPT_ISSUE_ID"
+    require_identifier "$OPT_ISSUE_ID" "--issue-id"
+    require_nonempty body "$OPT_BODY"
+    api_load_scope
+    issue=$(api_fetch_formatted "$OPT_ISSUE_ID") || exit $?
+    assert_issue_in_scope "$issue"
+    uuid=$(printf '%s' "$issue" | jq -r '.uuid')
+    issue_id=$(printf '%s' "$issue" | jq -r '.id')
+    [ -n "$uuid" ] && [ "$uuid" != "null" ] || die "Issue UUIDを確認できません"
+    vars=$(jq -n --arg issueId "$uuid" --arg body "$OPT_BODY" '{input:{issueId:$issueId, body:$body}}')
+    data=$(graphql CommentCreate "$QUERY_COMMENT_CREATE" "$vars") || exit $?
+    ok=$(printf '%s' "$data" | jq -r '.commentCreate.success')
+    [ "$ok" = "true" ] || die "コメントの作成に失敗しました"
+    comment_id=$(printf '%s' "$data" | jq -r '.commentCreate.comment.id // empty')
+    api_require_comment "$comment_id" "$uuid" "$OPT_BODY"
+    emit "$(jq -n --arg id "$issue_id" --arg project "$PROJECT" --arg projectId "$PROJECT_ID" --arg commentId "$comment_id" --arg body "$OPT_BODY" \
+        '{ok:true, id:$id, project:$project, projectId:$projectId, commentId:$commentId, body:$body}')"
+}
+
+api_cancel() {
+    local issue uuid identifier state_id comment_id comment_vars comment_data update_vars update_data readback state ok
+    parse_api_args "id reason" "$@"
+    require_nonempty id "$OPT_ID"
+    require_identifier "$OPT_ID" "--id"
+    require_nonempty reason "$OPT_REASON"
+    api_load_scope
+    issue=$(api_fetch_formatted "$OPT_ID") || exit $?
+    assert_issue_in_scope "$issue"
+    uuid=$(printf '%s' "$issue" | jq -r '.uuid')
+    identifier=$(printf '%s' "$issue" | jq -r '.id')
+    [ -n "$uuid" ] && [ "$uuid" != "null" ] || die "Issue UUIDを確認できません"
+    state_id=$(api_state_id "Canceled") || exit $?
+    comment_vars=$(jq -n --arg issueId "$uuid" --arg body "$OPT_REASON" '{input:{issueId:$issueId, body:$body}}')
+    comment_data=$(graphql CommentCreate "$QUERY_COMMENT_CREATE" "$comment_vars") || exit $?
+    ok=$(printf '%s' "$comment_data" | jq -r '.commentCreate.success')
+    [ "$ok" = "true" ] || die "取りやめ理由の記録に失敗しました: $identifier"
+    comment_id=$(printf '%s' "$comment_data" | jq -r '.commentCreate.comment.id // empty')
+    api_require_comment "$comment_id" "$uuid" "$OPT_REASON"
+    update_vars=$(jq -n --arg id "$uuid" --arg stateId "$state_id" '{id:$id, input:{stateId:$stateId}}')
+    update_data=$(graphql IssueUpdate "$QUERY_ISSUE_UPDATE" "$update_vars") || exit $?
+    ok=$(printf '%s' "$update_data" | jq -r '.issueUpdate.success')
+    [ "$ok" = "true" ] || die "状態の更新に失敗しました: $identifier"
+    readback=$(api_fetch_formatted "$identifier") || die "取りやめ後の再取得に失敗しました: $identifier"
+    assert_issue_in_scope "$readback"
+    state=$(printf '%s' "$readback" | jq -r '.state')
+    [ "$state" = "Canceled" ] || die "再取得した状態がCanceledではありません: $identifier"
+    emit "$readback"
+}
+
+api_doctor() {
+    local result result_project count
+    if [ "$#" -gt 0 ]; then
+        die "doctorは引数を取りません"
+    fi
+    command -v bash >/dev/null || die "bashが見つかりません"
+    api_require_runtime
+    api_load_scope
+    OPT_STATE=""
+    OPT_LIMIT=1
+    result=$(api_collect_issues) || exit $?
+    result_project=$(printf '%s' "$result" | jq -r '.issues[0].project // empty')
+    if [ -n "$result_project" ] && [ "$result_project" != "$PROJECT" ]; then
+        die "接続先Projectが一致しません: $result_project"
+    fi
+    count=$(printf '%s' "$result" | jq '.issues | length')
+    emit "$(jq -n --arg team "$TEAM" --arg project "$PROJECT" --argjson visibleIssues "$count" \
+        '{ok:true, team:$team, project:$project, tools:"graphql", visibleIssues:$visibleIssues, deleteCommand:false, transport:"graphql"}')"
+}
+
+main() {
+    local command="${1:-help}"
+    [ "$#" -eq 0 ] || shift
+    case "$command" in
+        delete|remove|purge)
+            die "Linear Issueの自動削除は禁止されています。cancelを使って理由と履歴を残してください" 64
+            ;;
+        help|-h|--help)
+            usage
+            return 0
+            ;;
+        list|get|create|update|comment|cancel|doctor)
+            ;;
+        *)
+            usage >&2
+            die "不明なcommandです: $command"
+            ;;
+    esac
+    if [ -n "${LINEAR_API_KEY:-}" ]; then
+        if [ "$DRY_RUN" = "1" ]; then
+            die "LINEAR_API_KEYが設定されているときはdry-runを使えません"
+        fi
+        "api_${command}" "$@"
+    else
+        "local_${command}" "$@"
+    fi
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+    main "$@"
+fi
