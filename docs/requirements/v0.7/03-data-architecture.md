@@ -36,7 +36,7 @@
 | usage_ledger | 不変の利用・原価・予約関連イベント。正本は下記 | P0 |
 | quota_balances | 台帳／予約から更新する同時実行制御Projection、再構築可能 | P0 |
 | files | 園、所有者、R2 key、用途、bytes、MIME、hash、状態、expiry | P0 |
-| artifacts | AI生成物の型・内容／file、原Run、園、所有者。テキスト結果の本文はai_run_resultsを正本として参照し、複製しない（D-2-1 仮決定A、2026-10-09） | P1 |
+| artifacts | AI生成物の型・内容／file、原Run、園、所有者。テキスト結果の本文はai_run_resultsを正本として参照し、複製しない（D-2-1 仮決定A、2026-10-09）。フォーム型のRunだけが持ち、unlimitedの回答は作らない（D-9-2） | P1 |
 | drafts | 元AI Artifact、現在編集版、revision、version check | P1 |
 | artifact_versions | draft×version UNIQUE、本文、保存者、保存日時、最大20版 | P1 |
 | shared_artifacts | 独立snapshot、園、作成者参照nullable、visibility、共有日起点のretention、解除状態。作成者の退園後も残す（D-8-1） | P1 |
@@ -78,9 +78,11 @@ P0で必要ないテーブルは、論理設計があるだけでMigrationへ先
 
 Phase 0のテキストAI（メール返信のフォーム実行）は、確定結果をai_run_resultsへ保存し、これを不変のAI原文とする。Runがsucceededの場合は、settlement_statusがsettledまたはreconciliation_pendingでも認可済みGETで本文を返す（D-4-3 仮決定B、2026-10-09）。保持期限の到達後は本文を返さない。入力本文はai_run_inputsへ分離して保存する。Phase 0ではdrafts／artifact_versions／shared_artifactsを作らず、編集下書き・版・共有はP1（REQ-CONTENT-02／03）で導入する。
 
-AI原文は生成結果として不変にする。下書きは楽観的排他制御のrevisionを持ち、複数端末更新で黙って上書きしない。明示保存時に新しい版を作り、直近20版へ整理する。自動下書き保存は現在版更新とし、入力ごとの無制限履歴を作らない。
+AI原文は生成結果として不変にする。下書きは楽観的排他制御のrevisionを持ち、複数端末更新で黙って上書きしない。明示保存時に新しい版を作り、直近20版へ整理する。自動下書き保存は現在版更新とし、入力ごとの無制限履歴を作らない。saveDraftのcreate_versionがfalseのときはこの更新であり、20版を消費しない。trueのときだけ版を作る。保存した版は現在の下書きへ戻せる。戻す操作は版を消費しない。
 
-共有は本文・画像参照・見える範囲をsnapshotへ固定する。画像は独立R2 keyにコピーするか参照カウントで寿命を分離し、元の個人会話削除だけで共有画像が壊れない。実装方式はPoC後に決める。
+unlimitedの回答はartifactsにしない。共有と編集の対象はフォーム型（mail、seisaku、nurie、illust、youroku）だけである（D-9-2 仮決定A、2026-10-10）。
+
+共有は本文・画像参照・見える範囲をsnapshotへ固定する。共有元は今の下書きで、未保存の内容を含む。保存済みの版だけには限らない。draft_revisionが現在の下書きと食い違えば共有せず409を返す。共有はsnapshotのコピーであり、版を消費しない（D-9-1 仮決定A、2026-10-10）。画像は独立R2 keyにコピーするか参照カウントで寿命を分離し、元の個人会話削除だけで共有画像が壊れない。実装方式はPoC後に決める。
 
 shared_artifactsのsource参照から元会話を返さない。作成者が退園しても共有物は残す。author_display.kindがleftのとき、表示は「退園済み」とする。管理はownerとadminが行う。再入園しても、退園前に作った共有物の管理権は戻さない（D-8-1 仮決定A、2026-10-10）。保持の起点は共有した日である。期限は園の会話保持期間（既定365日）である。解除したら閲覧を止め、30日の取消期間のあと削除する（D-8-4 仮決定A、2026-10-10）。アカウント削除時はauthor_user_idをnullにできる。その表示は「退会済み」とする。これはQ67であり、Apple削除要件との整合は未解決である。D-8-1はQ67を閉じない。原本の個人情報が消えるわけではない点は06を参照する。
 

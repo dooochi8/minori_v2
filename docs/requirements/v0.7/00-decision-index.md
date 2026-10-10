@@ -151,6 +151,15 @@
 | D-8-3 | C | 共有物のダウンロードは画像だけ。テキストは閲覧とコピー。Q12をこの決定で変える。共有画面は、端末へ保存した分を回収できないと示す | [01-product-requirements.md](01-product-requirements.md) |
 | D-8-4 | A | 共有物は共有した日から園の会話保持期間（既定365日）まで残す。解除したら閲覧を止め、30日の取消期間のあと削除する | [06-security-privacy.md](06-security-privacy.md) |
 
+## CR-009 仮決定（2026-10-10）
+
+共有の元になる下書きと、チャット回答をArtifactにしないこと。仮決定であり、再検討できる。
+
+| ID | 仮決定 | 採用する内容 | 正本 |
+|---|---|---|---|
+| D-9-1 | A | 共有するのは今の下書き。未保存の内容も対象で、保存済みの版だけには限らない。draft_revisionが食い違えば409。共有はsnapshotのコピーで、20版を消費しない | [03-data-architecture.md](03-data-architecture.md) |
+| D-9-2 | A | チャット（unlimited）の回答はArtifactにしない。共有と編集の対象はフォーム型の機能だけ。core6のフォーム型はmail、seisaku、nurie、illust、youroku | [01-product-requirements.md](01-product-requirements.md) |
+
 ## 優先順位
 
 ユーザーの最新明示回答 ＞ 以前の回答 ＞ 旧文書の推奨。外部サービス規約・技術制約と衝突する場合は、黙ってどちらかへ変更せずリスク台帳へ記載する。
