@@ -1944,7 +1944,7 @@ components:
             type: number
         expensive_operations_paused:
           type: boolean
-      description: 台帳Projection。3,000円は高原価処理停止線で総原価絶対上限ではない。
+      description: 台帳Projection。3,000円は園ごとの高原価処理停止線で、総原価の絶対上限ではない。サービス全体の緊急上限は別（03。月15,000円は※提案値）。
     Consent:
       type: object
       description: consent_records。purposeは06の記録対象に限る。actorと時刻はサーバーが記録する。

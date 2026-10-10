@@ -24,7 +24,7 @@
 | Q18 | iOS B／Web B／Offline B | iPhone・iPad、Safari・Chrome・Edge、下書きと再送 | [01-product-requirements.md](01-product-requirements.md)。オフラインは[06](06-security-privacy.md) |
 | Q19 | ドメインなし・正式登録なし | 具体URL／Bundle IDは未入力。Q63で仮ドメイン採用 | [07-release-migration.md](07-release-migration.md) |
 | Q20 | B | メール送信基盤の選定を委任 | [07-release-migration.md](07-release-migration.md) |
-| Q21 | B／上限A | 機能別クレジット。1,000円警告、3,000円で高原価処理停止 | [03-data-architecture.md](03-data-architecture.md) |
+| Q21 | B／上限A | 機能別クレジット。1,000円警告と3,000円の高原価処理停止は園ごと。サービス全体の緊急上限は別（D-7-2、月15,000円は※提案値） | [03-data-architecture.md](03-data-architecture.md) |
 | Q22 | 写真B／実名B／安全A | 写真分析可・本人再現不可、実名検知警告、安全導線 | [06-security-privacy.md](06-security-privacy.md) |
 | Q23 | B／基準承認 | 用途・形式・品質同等以上。文章の完全一致は不要 | [05-ai-feature-specs/evaluation-rubric.md](05-ai-feature-specs/evaluation-rubric.md) |
 | Q24 | B | 残り機能は準備中、Core 6を主表示 | [01-product-requirements.md](01-product-requirements.md) |
@@ -119,6 +119,16 @@
 | D-1-5 | A | 証跡検査はv0.7の08と11を読み、Phase 0のTest ID 26件を照合する | [08-phase0-test-plan.md](08-phase0-test-plan.md) |
 | D-3-6 | A | listMembersは非所属または不明な園を404にする。他の園スコープAPIと同じく存在を秘匿する | [04-api-contract.yaml](04-api-contract.yaml) |
 | D-3-7 | A | メンバー一覧の上限は128件のまま。※提案値は維持する | [04-api-contract.yaml](04-api-contract.yaml) |
+
+## CR-007 仮決定（2026-10-10）
+
+完了範囲、園ごとの予算、ベータのAI成功率。仮決定であり、再検討できる。緊急上限の月15,000円は※提案値であり、最終額ではない。
+
+| ID | 仮決定 | 採用する内容 | 正本 |
+|---|---|---|---|
+| D-7-1 | A | 今回の完了からベータ判定を外す。REL-BLOCK-01とQ67は、実データの外部ベータ開始前と申請準備完了前の関門のまま | [07-release-migration.md](07-release-migration.md) |
+| D-7-2 | C | 月1,000円の警告と月3,000円の高原価処理停止は園ごと。サービス全体の緊急上限は別。金額は月15,000円（※提案値、最終額ではない） | [03-data-architecture.md](03-data-architecture.md) |
+| D-7-3 | A | ベータのAI成功率95%はRun単位。分母から利用者の取消（cancelled）、refused、emptyを除く。アプリ起因のエラー率1%未満は別指標 | [08-phase0-test-plan.md](08-phase0-test-plan.md) |
 
 ## CR-010 仮決定（2026-10-10）
 
