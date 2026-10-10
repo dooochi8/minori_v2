@@ -39,7 +39,7 @@
 | artifacts | AI生成物の型・内容／file、原Run、園、所有者。テキスト結果の本文はai_run_resultsを正本として参照し、複製しない（D-2-1 仮決定A、2026-10-09） | P1 |
 | drafts | 元AI Artifact、現在編集版、revision、version check | P1 |
 | artifact_versions | draft×version UNIQUE、本文、保存者、保存日時、最大20版 | P1 |
-| shared_artifacts | 独立snapshot、園、作成者参照nullable、visibility、retention、解除状態 | P1 |
+| shared_artifacts | 独立snapshot、園、作成者参照nullable、visibility、共有日起点のretention、解除状態。作成者の退園後も残す（D-8-1） | P1 |
 | shared_artifact_files | snapshotとR2保持参照。元の個人履歴削除と独立 | P1 |
 | consent_records | purpose、actor、resource scope、文面版、時刻、withdrawal | P0基盤／P1 |
 | support_access_grants | 誰に何をいつまで許可するか、承認者、同意ID、reason、失効 | P1 |
@@ -58,7 +58,7 @@ P0で必要ないテーブルは、論理設計があるだけでMigrationへ先
 
 現在状態はactive／suspendedを扱う。leftは現在所属行の物理削除とmembership_eventsのleftで表す（D-3-5 仮決定A、2026-10-09）。joined／left／rejoined／role_changedイベントを追記し、認可が失効してから履歴アクセス復元を判断する。退会削除後の同メール別アカウントへ旧履歴を付与しない。
 
-最後のowner保護と移譲は同時操作で破れない制約にする。役割変更・退園時はSessionのアクティブ園表示だけでなく、API、SSE、ファイル、Export、共有、検索にも失効を反映する。
+最後のowner保護と移譲は同時操作で破れない制約にする。最後のownerのアカウント削除は受け付けない（D-8-2 仮決定A、2026-10-10）。先にownerを移すか、園を削除する。アカウント削除から園の削除へは連鎖させない。役割変更・退園時はSessionのアクティブ園表示だけでなく、API、SSE、ファイル、Export、共有、検索にも失効を反映する。
 
 所属の書込みはアプリの原子的service（ロール変更・退園・招待受諾）だけが行い、Better Auth Organization pluginの書込みルートは閉じる。owner移譲は「別メンバーをownerへ昇格→自分を降格」の2操作で行い、ownerは複数でもよい（D-3-2 仮決定A、2026-10-09）。各操作は操作ID UNIQUEのmembership_eventsで冪等化する。最後のowner保護は、owner数を条件にした更新とCHECK guardを同じD1 batchへ入れて実現する。退園時は現在所属行を物理削除し、membership_eventsのleftと本文なし監査は同じbatchで残す（D-3-5 仮決定A、2026-10-09）。Phase 0の最初のownerは、監査行つきの運営CLIで作る（D-3-10 仮決定A、2026-10-10）。`scripts/` にそのスクリプトはまだない。利用者による園作成は許可しない。
 
@@ -82,7 +82,7 @@ AI原文は生成結果として不変にする。下書きは楽観的排他制
 
 共有は本文・画像参照・見える範囲をsnapshotへ固定する。画像は独立R2 keyにコピーするか参照カウントで寿命を分離し、元の個人会話削除だけで共有画像が壊れない。実装方式はPoC後に決める。
 
-shared_artifactsのsource参照から元会話を返さない。author_user_idはアカウント削除時にnull化可能とし「退会済みユーザー」を表示する案。ただしQ67の保持適合性が未解決なので、これを削除要件の解決策として確定しない。原本の個人情報が消えるわけではない点は06を参照する。
+shared_artifactsのsource参照から元会話を返さない。作成者が退園しても共有物は残す。author_display.kindがleftのとき、表示は「退園済み」とする。管理はownerとadminが行う。再入園しても、退園前に作った共有物の管理権は戻さない（D-8-1 仮決定A、2026-10-10）。保持の起点は共有した日である。期限は園の会話保持期間（既定365日）である。解除したら閲覧を止め、30日の取消期間のあと削除する（D-8-4 仮決定A、2026-10-10）。アカウント削除時はauthor_user_idをnullにできる。その表示は「退会済み」とする。これはQ67であり、Apple削除要件との整合は未解決である。D-8-1はQ67を閉じない。原本の個人情報が消えるわけではない点は06を参照する。
 
 ## AI Runの状態機械
 

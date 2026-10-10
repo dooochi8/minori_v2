@@ -916,7 +916,7 @@ paths:
     post:
       operationId: shareArtifact
       summary: 園へ成果物snapshot共有
-      description: 会話全体ではない。管理者限定でも作成者は自分の共有を管理可能。
+      description: 会話全体ではない。在籍中の作成者は自分の共有を確認できる。退園前に作った共有の解除は、退園後と再入園後はownerとadminだけができる（D-8-1）。ダウンロードは画像だけ（D-8-3）。画像を含むときは、共有する画面で端末へ保存した分を回収できないと示す。
       responses:
         '201':
           description: 成功
@@ -968,7 +968,7 @@ paths:
     get:
       operationId: getShare
       summary: 共有snapshot取得
-      description: 所属とvisibilityを再検査し、元会話の本文は返さない。
+      description: 所属とvisibilityを再検査し、元会話の本文は返さない。contentはコピー用である。file_idsの画像だけダウンロードできる（D-8-3）。author_display.kindがleftのとき、表示は「退園済み」とする。
       responses:
         '200':
           description: 成功
@@ -999,7 +999,7 @@ paths:
     delete:
       operationId: removeShare
       summary: 共有解除／管理削除
-      description: 作成者または権限あるowner／admin。管理削除理由は監査ログへ。
+      description: 在籍中の作成者は自分の共有を解除できる。退園前に作った共有は、退園後も再入園後も、ownerとadminだけが解除できる（D-8-1）。解除で閲覧を止め、30日の取消期間のあと削除する（D-8-4）。管理削除の理由は監査ログへ残す。
       responses:
         '200':
           description: 成功
@@ -1038,6 +1038,63 @@ paths:
                 reason:
                   type: string
               additionalProperties: false
+  /organizations/{organizationId}/shared-artifacts:
+    get:
+      operationId: listSharedArtifacts
+      summary: 園の共有一覧
+      description: 可視範囲だけを返す。organizationの共有は在籍メンバーに見える。administratorsの共有はowner、admin、在籍中の作成者に見える。visibilityでさらに絞る。cursorは続きの位置。非所属または不明な園は404。未実装。
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: visibility
+        in: query
+        required: false
+        schema:
+          enum:
+          - organization
+          - administrators
+      responses:
+        '200':
+          description: 一覧
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - items
+                - next_cursor
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Share'
+                  next_cursor:
+                    type:
+                    - string
+                    - 'null'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/QuotaExceeded'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /organizations/{organizationId}/usage:
     get:
       operationId: getOrganizationUsage
@@ -1412,7 +1469,7 @@ paths:
     post:
       operationId: requestDeletion
       summary: 削除を開始
-      description: 再認証、即時通常アクセス停止、30日取消。本体とBackupを区別。Q67の未解決範囲は外部配布前に確定する。
+      description: 再認証、即時通常アクセス停止、30日取消。本体とBackupを区別。Q67の未解決範囲は外部配布前に確定する。scopeがaccountで、対象者がいずれかの園の最後のownerなら403で拒否する。アカウントも園も削除しない。先にownerを移すか、園を削除する（D-8-2）。
       responses:
         '202':
           description: 成功
@@ -1886,12 +1943,21 @@ components:
           type: string
     Share:
       type: object
+      description: 共有snapshot。作成者の退園後も残す（D-8-1）。kindがleftの表示は「退園済み」。kindがdeletedの表示は「退会済み」で、Q67は未解決。保持期限は共有日起点（D-8-4）。テキストはコピーのみ。画像だけダウンロードできる（D-8-3）。
       required:
       - id
+      - organization_id
       - visibility
       - status
+      - content
+      - file_ids
+      - author_display
+      - created_at
+      - retention_expires_at
       properties:
         id:
+          type: string
+        organization_id:
           type: string
         visibility:
           enum:
@@ -1902,6 +1968,36 @@ components:
           - active
           - revoked
           - deleted
+        content:
+          type:
+          - string
+          - 'null'
+        file_ids:
+          type: array
+          items:
+            type: string
+        author_display:
+          type: object
+          additionalProperties: false
+          required:
+          - kind
+          - name
+          properties:
+            kind:
+              enum:
+              - active
+              - left
+              - deleted
+            name:
+              type:
+              - string
+              - 'null'
+        created_at:
+          type: string
+          format: date-time
+        retention_expires_at:
+          type: string
+          format: date-time
     Job:
       type: object
       required:
