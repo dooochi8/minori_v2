@@ -90,6 +90,31 @@ async function executedFixture() {
   };
 }
 
+const RUN_ERROR_CODE = /^[A-Z][A-Z0-9_]*$/u;
+
+function assertRunError(body, code) {
+  assert.deepEqual(Object.keys(body).sort(), ["code", "message", "request_id"]);
+  assert.equal(body.code, code);
+  assert.match(body.code, RUN_ERROR_CODE);
+  assert.equal(typeof body.message, "string");
+  assert.equal(body.message.length > 0, true);
+  assert.equal(typeof body.request_id, "string");
+  assert.equal(body.request_id.length > 0, true);
+  assert.equal(/\s/u.test(body.request_id), false);
+}
+
+function publicRunBody(run, result) {
+  return {
+    run_id: run.id,
+    status: run.status,
+    organization_id: run.organizationId,
+    feature_id: run.featureId,
+    settlement_status: run.settlementStatus,
+    outcome: run.outcome,
+    result,
+  };
+}
+
 function parseSse(text) {
   return text
     .trim()
@@ -116,13 +141,58 @@ test("認可済みGETは永続Runの状態と確定結果を返す", async () =>
   const response = await app.request("/run-1");
 
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), {
-    runId: "run-1",
-    status: "succeeded",
-    settlementStatus: "settled",
-    outcome: { kind: "completed", code: null },
-    result: { reference: "artifact-1", content: "synthetic final draft" },
+  const body = await response.json();
+  assert.deepEqual(body, publicRunBody(record.run, {
+    reference: "artifact-1",
+    content: "synthetic final draft",
+  }));
+  assert.equal("runId" in body, false);
+  assert.equal("settlementStatus" in body, false);
+  assert.equal("userId" in body, false);
+  assert.equal("user_id" in body, false);
+});
+
+test("GET Runの本文はsnake_caseで、エラーはUPPER_SNAKEのcodeとrequest_idを返す", async () => {
+  const record = succeededFixture();
+  const app = transport.createAiRunRouter({
+    repository: repository(record),
+    authorizeRunAccess: async () => true,
   });
+
+  const ok = await (await app.request("/run-1")).json();
+  assert.deepEqual(Object.keys(ok).sort(), [
+    "feature_id",
+    "organization_id",
+    "outcome",
+    "result",
+    "run_id",
+    "settlement_status",
+    "status",
+  ]);
+  assert.equal(ok.run_id, "run-1");
+  assert.equal(ok.organization_id, "org-a");
+  assert.equal(ok.feature_id, "mail-reply");
+  assert.equal(ok.settlement_status, "settled");
+  assert.equal(ok.outcome.kind, "completed");
+
+  const invalid = await app.request("/_bad");
+  assert.equal(invalid.status, 400);
+  const invalidBody = await invalid.json();
+  assertRunError(invalidBody, "INVALID_RUN_ID");
+
+  const missing = await app.request("/missing-run");
+  assert.equal(missing.status, 404);
+  const missingBody = await missing.json();
+  assertRunError(missingBody, "RUN_NOT_FOUND");
+  assert.notEqual(invalidBody.request_id, missingBody.request_id);
+
+  const denied = transport.createAiRunRouter({
+    repository: repository(record),
+    authorizeRunAccess: async () => false,
+  });
+  const deniedResponse = await denied.request("/run-1");
+  assert.equal(deniedResponse.status, 403);
+  assertRunError(await deniedResponse.json(), "RUN_ACCESS_DENIED");
 });
 
 test("SSE切断後はcursorから同じRunを再開し、Providerを再実行しない", async () => {
@@ -151,9 +221,15 @@ test("SSE切断後はcursorから同じRunを再開し、Providerを再実行し
 
   const finalResponse = await app.request("/run-stream");
   const finalBody = await finalResponse.json();
-  assert.equal(finalBody.runId, "run-stream");
+  assert.equal(finalBody.run_id, "run-stream");
+  assert.equal(finalBody.runId, undefined);
   assert.equal(finalBody.status, "succeeded");
+  assert.equal(finalBody.organization_id, "org-a");
+  assert.equal(finalBody.feature_id, "mail-reply");
+  assert.equal(finalBody.settlement_status, "settled");
   assert.equal(finalBody.result.content, "synthetic streamed draft");
+  assert.equal(resumedEvents.at(-1).data.runId, "run-stream");
+  assert.equal("run_id" in resumedEvents.at(-1).data, false);
   assert.equal(providerCalls.length, 1);
 });
 
@@ -245,10 +321,13 @@ test("不正・競合・将来cursorをfail-closedで拒否する", async () => 
     headers: { "Last-Event-ID": "2" },
   });
   assert.equal(conflict.status, 400);
+  assertRunError(await conflict.json(), "INVALID_CURSOR");
 
   const future = await app.request("/run-1/events?cursor=99");
   assert.equal(future.status, 409);
-  assert.deepEqual(await future.json(), { code: "cursor_out_of_range", maxCursor: 3 });
+  const futureBody = await future.json();
+  assertRunError(futureBody, "CURSOR_OUT_OF_RANGE");
+  assert.equal("maxCursor" in futureBody, false);
 });
 
 test("同一sequenceの完全重複は1回だけ送り、矛盾する重複は拒否する", async () => {
@@ -326,7 +405,7 @@ test("本文はSSEへ載せず、確定結果responseのpayload上限を超え�
   });
   const oversized = await oversizedApp.request("/run-stream");
   assert.equal(oversized.status, 500);
-  assert.deepEqual(await oversized.json(), { code: "run_payload_too_large" });
+  assertRunError(await oversized.json(), "RUN_PAYLOAD_TOO_LARGE");
 
   const oversizedReference = "r".repeat(70 * 1024);
   const oversizedReferenceApp = transport.createAiRunRouter({
@@ -389,10 +468,9 @@ test("古すぎるcursorの一括再送を上限で拒否する", async () => {
 
   const response = await app.request("/run-1/events");
   assert.equal(response.status, 409);
-  assert.deepEqual(await response.json(), {
-    code: "cursor_too_old",
-    latestCursor: 1_001,
-  });
+  const body = await response.json();
+  assertRunError(body, "CURSOR_TOO_OLD");
+  assert.equal("latestCursor" in body, false);
 });
 
 test("repository例外は固定503へ閉じ、生例外をstderrやresponseへ漏らさない", async () => {
@@ -413,9 +491,9 @@ test("repository例外は固定503へ閉じ、生例外をstderrやresponseへ�
     for (const path of ["/run-1", "/run-1/events"]) {
       const response = await app.request(path);
       assert.equal(response.status, 503);
-      assert.deepEqual(await response.json(), {
-        code: "run_repository_unavailable",
-      });
+      const body = await response.json();
+      assertRunError(body, "RUN_REPOSITORY_UNAVAILABLE");
+      assert.equal(JSON.stringify(body).includes(secret), false);
     }
   } finally {
     console.error = originalConsoleError;
@@ -458,7 +536,7 @@ test("欠落・非object・Arrayのresultを固定エラーへ閉じ、stderrへ
       });
       const response = await app.request("/run-1");
       assert.equal(response.status, 500);
-      assert.deepEqual(await response.json(), { code: "run_record_invalid" });
+      assertRunError(await response.json(), "RUN_RECORD_INVALID");
     }
   } finally {
     console.error = originalConsoleError;
@@ -528,13 +606,10 @@ test("保持期限切れの明示証跡だけnullable結果を返し、実欠損
   const app = transport.createAiRunRouter({ repository: repository(expired), authorizeRunAccess: async () => true });
   const response = await app.request("http://minori.test/run-1");
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), {
-    runId: "run-1",
-    status: "succeeded",
-    settlementStatus: "settled",
-    outcome: { kind: "completed", code: null },
-    result: null,
-  });
+  const expiredBody = await response.json();
+  assert.deepEqual(expiredBody, publicRunBody(record.run, null));
+  assert.equal("parent_run_id" in expiredBody, false);
+  assert.equal("cancel_requested" in expiredBody, false);
   assert.equal(response.headers.get("cache-control"), "no-store");
   const pendingExpired = transport.createAiRunRouter({
     repository: repository({
@@ -571,5 +646,5 @@ test("sequence欠落は静かに送らずrepository不整合として拒否す�
 
   const response = await app.request("/run-1/events");
   assert.equal(response.status, 500);
-  assert.deepEqual(await response.json(), { code: "run_events_invalid" });
+  assertRunError(await response.json(), "RUN_EVENTS_INVALID");
 });

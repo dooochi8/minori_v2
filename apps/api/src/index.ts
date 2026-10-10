@@ -59,6 +59,13 @@ function errorBody(code: string, message: string): PublicApiError {
   return { code, message };
 }
 
+function aiRunGatewayError(
+  code: "VERIFIED_SESSION_REQUIRED" | "AI_RUN_UNAVAILABLE",
+  message: string,
+): PublicApiError {
+  return { code, message, request_id: crypto.randomUUID() };
+}
+
 function hasSameOrigin(
   request: Request,
   developmentOrigin?: string,
@@ -853,15 +860,19 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
   }));
 
   app.on("GET", ["/api/v1/ai-runs/:runId", "/api/v1/ai-runs/:runId/events"], async (context) => {
-    // Authenticate before looking up the Run. The observer repeats current
-    // authorization during streaming; reading never starts a Provider call.
     context.header("cache-control", "no-store");
     try {
       if (!(await getVerifiedSession(context.req.raw, context.env))) {
-        return context.json(errorBody("VERIFIED_SESSION_REQUIRED", "ログインが必要です。"), 401);
+        return context.json(
+          aiRunGatewayError("VERIFIED_SESSION_REQUIRED", "ログインが必要です。"),
+          401,
+        );
       }
     } catch {
-      return context.json(errorBody("AI_RUN_UNAVAILABLE", "実行結果を現在取得できません。"), 503);
+      return context.json(
+        aiRunGatewayError("AI_RUN_UNAVAILABLE", "実行結果を現在取得できません。"),
+        503,
+      );
     }
     const reader = new Hono<AppEnvironment>();
     reader.route("/api/v1/ai-runs", createAiRunRouter({
