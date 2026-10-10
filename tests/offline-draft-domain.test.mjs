@@ -569,6 +569,45 @@ test("expiry cleanup removes a draft at the exact expiry boundary", () => {
   assert.equal(clearExpiredOfflineDrafts([original], original.expiresAtMs).length, 0);
 });
 
+function legacyStoredDraft(draftId, createdAtMs) {
+  return {
+    ...draft({ draftId }),
+    submission: {
+      ...input().submission,
+      clientOperationId: `${draftId}-operation`,
+      idempotencyKey: `${draftId}-key`,
+    },
+    createdAtMs,
+    updatedAtMs: createdAtMs,
+    expiresAtMs: createdAtMs + TTL * 2,
+  };
+}
+
+test("caps a stored expiresAtMs at 7 days from creation", () => {
+  const past = legacyStoredDraft("past", NOW - TTL - 1);
+  const inside = legacyStoredDraft("inside", NOW - TTL + 1);
+  const scope = { userId: "user-1", organizationId: "org-1" };
+
+  assert.equal(past.expiresAtMs > NOW, true);
+  assert.equal(inside.expiresAtMs > NOW, true);
+  assertValidationCode(
+    () => restoreOfflineDraft(past, NOW, FORM_CONTRACT),
+    "draft_expired",
+  );
+  assert.equal(
+    restoreOfflineDraft(inside, NOW, FORM_CONTRACT).draftId,
+    "inside",
+  );
+  assert.deepEqual(
+    clearExpiredOfflineDrafts([past, inside], NOW).map(({ draftId }) => draftId),
+    ["inside"],
+  );
+  assert.deepEqual(
+    listOfflineDrafts([past, inside], scope, NOW).map(({ draftId }) => draftId),
+    ["inside"],
+  );
+});
+
 test("removes device drafts at 7 days and keeps newer drafts", () => {
   const newer = draft({ draftId: "newer" });
   const expired = draft(

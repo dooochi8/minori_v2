@@ -1,5 +1,6 @@
 import {
   OfflineDraftValidationError,
+  offlineDraftStillLive,
   restoreOfflineDraft,
   upsertOfflineDraft,
 } from "./offline-draft.js";
@@ -111,6 +112,18 @@ interface ActiveUserMarker {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function storedDraftExpired(value: unknown, nowMs: number): boolean {
+  if (!isRecord(value) || typeof value.expiresAtMs !== "number") return false;
+  if (
+    typeof value.createdAtMs === "number" &&
+    Number.isSafeInteger(value.createdAtMs) &&
+    Number.isSafeInteger(value.expiresAtMs)
+  ) {
+    return !offlineDraftStillLive(value.createdAtMs, value.expiresAtMs, nowMs);
+  }
+  return nowMs >= value.expiresAtMs;
 }
 
 function requestResult<T>(request: IDBRequest<T>): Promise<T> {
@@ -769,10 +782,7 @@ export function createIndexedDbOfflineDraftStore(
       const validNowMs = requireTimestamp(nowMs, "nowMs");
       let removed = 0;
       await deleteMatching((value) => {
-        const expired =
-          isRecord(value) &&
-          typeof value.expiresAtMs === "number" &&
-          validNowMs >= value.expiresAtMs;
+        const expired = storedDraftExpired(value, validNowMs);
         if (expired) removed += 1;
         return expired;
       });
