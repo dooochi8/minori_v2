@@ -79,7 +79,7 @@ Test ID：
 ./scripts/linear cancel --id HIRANO-123 --reason "取りやめ理由"
 ```
 
-Teamは `hirano`（key は `HIRANO`）、Projectは `minori_v2` に固定する。`--team` と `--project` は受け付けない。`get`、`update`、`comment`、`cancel` は操作前にIssueを取得し、Project名が `minori_v2` でない、またはTeam keyが `HIRANO` でない場合は拒否する。`list` もこのTeamとProjectに絞る。削除コマンドは提供せず、`delete`、`remove`、`purge` は終了コード 64 で拒否する。API経路は GraphQL の delete、trash、archive を送らない。
+Teamは `hirano`（key は `HIRANO`）、Projectは `minori_v2` に固定する。Workspace の urlKey は `dooochi`、Project の URL は `https://linear.app/dooochi/project/minori-v2-30a272d6c662` である。`--team` と `--project` は受け付けない。`create`、`update`、`comment`、`cancel` は書き込む前に、この urlKey と Project URL から解決した Project ID を要求する。既存 Issue は `project.id` がその ID と一致しない場合も拒否する。名前が同じだけの別 Workspace や別 Project には書かない。`list` も解決した Project ID で絞る。削除コマンドは提供せず、`delete`、`remove`、`purge` は終了コード 64 で拒否する。API経路は GraphQL の delete、trash、archive を送らない。各 GraphQL 呼び出しの curl には `--max-time 30` を付ける。`comment` と `cancel` はコメント作成後にそのコメントを読み戻し、Issue ID と本文が一致してから成功にする。
 
 ## 認証
 
@@ -127,7 +127,7 @@ cursor.com の Secrets に名前 `LINEAR_API_KEY` を追加する。Setup の文
 
 `list` は `issues` と `hasNextPage` を返す。各Issueは `id`、`title`、`state`、`project`、`teamKey`、`url`、`priority` を持つ。`id` は `HIRANO-123` の形式で、`project` は `minori_v2`、`teamKey` は `HIRANO` である。
 
-`get`、`create`、`update`、`cancel` は同じIssueの形に `uuid`、`description`、`assignee`、`readBack` を足して返す。`readBack` には `id`、`project`、`state`、`teamKey` がある。`comment` は `ok`、`id`、`project`、`commentId` を返す。
+`get`、`create`、`update`、`cancel` は同じIssueの形に `uuid`、`description`、`assignee`、`readBack` を足して返す。`readBack` には `id`、`project`、`state`、`teamKey` がある。`comment` は `ok`、`id`、`project`、`projectId`、`commentId`、`body` を返す。`body` は読み戻した本文と一致した値である。
 
 `doctor` は `ok`、`team`、`project`、`tools`、`visibleIssues`、`deleteCommand`、`transport` を返す。API経路では `tools` と `transport` が `graphql`、`deleteCommand` が false である。ローカル経路の `tools` は command ディレクトリのままである。
 

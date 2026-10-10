@@ -4,6 +4,10 @@ set -euo pipefail
 TEAM="hirano"
 TEAM_KEY="HIRANO"
 PROJECT="minori_v2"
+WORKSPACE_URL_KEY="dooochi"
+PROJECT_SLUG="minori-v2-30a272d6c662"
+PROJECT_URL="https://linear.app/dooochi/project/minori-v2-30a272d6c662"
+CURL_MAX_TIME=30
 DEFAULT_TOOLS="/Users/norihitohirano/Library/Mobile Documents/iCloud~md~obsidian/Documents/life/.scripts/linear"
 TOOLS_DIR="${MINORI_LINEAR_TOOLS:-$DEFAULT_TOOLS}"
 DRY_RUN="${MINORI_LINEAR_DRY_RUN:-0}"
@@ -328,7 +332,7 @@ graphql() {
     local variables="$3"
     local body_file response errors
     case "$operation" in
-        Scope|IssueByIdentifier|Issues|IssueCreate|IssueUpdate|CommentCreate|Viewer|UsersByEmail|UsersByName)
+        Scope|IssueByIdentifier|Issues|IssueCreate|IssueUpdate|CommentCreate|CommentById|Viewer|UsersByEmail|UsersByName)
             ;;
         *)
             die "許可されていないGraphQL operationです" 64
@@ -374,6 +378,7 @@ graphql_post() {
         --tlsv1.2 \
         --max-redirs 0 \
         --retry 0 \
+        --max-time "$CURL_MAX_TIME" \
         --request POST \
         --header 'Content-Type: application/json' \
         --header "@${header_file}" \
@@ -406,7 +411,8 @@ graphql_post() {
 }
 
 read -r -d '' QUERY_SCOPE <<'EOF' || true
-query Scope($teamKey: String!, $projectName: String!) {
+query Scope($teamKey: String!, $projectSlug: String!) {
+  organization { urlKey }
   teams(filter: { key: { eq: $teamKey } }, first: 5) {
     nodes {
       id
@@ -418,15 +424,11 @@ query Scope($teamKey: String!, $projectName: String!) {
     }
     pageInfo { hasNextPage }
   }
-  projects(
-    filter: {
-      name: { eq: $projectName }
-      accessibleTeams: { some: { key: { eq: $teamKey } } }
-    }
-    first: 10
-  ) {
-    nodes { id name }
-    pageInfo { hasNextPage }
+  project(id: $projectSlug) {
+    id
+    name
+    slugId
+    url
   }
 }
 EOF
@@ -441,7 +443,7 @@ query IssueByIdentifier($id: String!) {
     priority
     url
     state { name }
-    project { name }
+    project { id name slugId }
     team { key }
     assignee { name }
   }
@@ -458,7 +460,7 @@ query Issues($filter: IssueFilter, $first: Int, $after: String) {
       priority
       url
       state { name }
-      project { name }
+      project { id name }
       team { key }
     }
     pageInfo { hasNextPage endCursor }
@@ -493,6 +495,17 @@ mutation CommentCreate($input: CommentCreateInput!) {
 }
 EOF
 
+read -r -d '' QUERY_COMMENT <<'EOF' || true
+query CommentById($id: String!) {
+  comment(id: $id) {
+    id
+    body
+    issueId
+    issue { id }
+  }
+}
+EOF
+
 read -r -d '' QUERY_VIEWER <<'EOF' || true
 query Viewer {
   viewer { id name }
@@ -518,11 +531,14 @@ query UsersByName($name: String!) {
 EOF
 
 api_load_scope() {
-    local vars data team_count team_key project_count states_next teams_next projects_next
+    local vars data team_count team_key states_next teams_next url_key project_json
+    local proj_id proj_name proj_slug proj_url
     [ "$SCOPE_READY" = 1 ] && return 0
     api_require_runtime
-    vars=$(jq -n --arg teamKey "$TEAM_KEY" --arg projectName "$PROJECT" '{teamKey:$teamKey, projectName:$projectName}')
+    vars=$(jq -n --arg teamKey "$TEAM_KEY" --arg projectSlug "$PROJECT_SLUG" '{teamKey:$teamKey, projectSlug:$projectSlug}')
     data=$(graphql Scope "$QUERY_SCOPE" "$vars") || exit $?
+    url_key=$(printf '%s' "$data" | jq -r '.organization.urlKey // empty')
+    [ "$url_key" = "$WORKSPACE_URL_KEY" ] || die "Workspace urlKeyが $WORKSPACE_URL_KEY ではありません"
     teams_next=$(printf '%s' "$data" | jq -r '.teams.pageInfo.hasNextPage')
     team_count=$(printf '%s' "$data" | jq '.teams.nodes | length')
     [ "$teams_next" = "false" ] && [ "$team_count" = "1" ] || die "Team $TEAM (key $TEAM_KEY) を一意に解決できません"
@@ -533,11 +549,23 @@ api_load_scope() {
     states_next=$(printf '%s' "$data" | jq -r '.teams.nodes[0].states.pageInfo.hasNextPage')
     [ "$states_next" = "false" ] || die "Team $TEAM の状態一覧を末尾まで取得できません"
     STATES_JSON=$(printf '%s' "$data" | jq -c '.teams.nodes[0].states.nodes')
-    projects_next=$(printf '%s' "$data" | jq -r '.projects.pageInfo.hasNextPage')
-    project_count=$(printf '%s' "$data" | jq '.projects.nodes | length')
-    [ "$projects_next" = "false" ] && [ "$project_count" = "1" ] || die "Project $PROJECT を一意に解決できません"
-    PROJECT_ID=$(printf '%s' "$data" | jq -r '.projects.nodes[0].id')
-    [ -n "$PROJECT_ID" ] && [ "$PROJECT_ID" != "null" ] || die "Project IDを取得できません"
+    project_json=$(printf '%s' "$data" | jq -c '.project')
+    [ "$project_json" != "null" ] && [ -n "$project_json" ] || die "Project $PROJECT_SLUG を解決できません"
+    proj_id=$(printf '%s' "$project_json" | jq -r '.id // empty')
+    proj_name=$(printf '%s' "$project_json" | jq -r '.name // empty')
+    proj_slug=$(printf '%s' "$project_json" | jq -r '.slugId // empty')
+    proj_url=$(printf '%s' "$project_json" | jq -r '.url // empty')
+    [ -n "$proj_id" ] || die "Project IDを取得できません"
+    [ "$proj_name" = "$PROJECT" ] || die "Project名が $PROJECT ではありません"
+    [ "$proj_url" = "$PROJECT_URL" ] || die "Project URLが $PROJECT_URL ではありません"
+    if [ "$proj_slug" = "$PROJECT_SLUG" ]; then
+        :
+    elif [[ "$proj_slug" =~ ^[0-9a-f]{12}$ && "$PROJECT_SLUG" == *"-$proj_slug" ]]; then
+        :
+    else
+        die "Project slugIdが一致しません"
+    fi
+    PROJECT_ID=$proj_id
     SCOPE_READY=1
 }
 
@@ -558,6 +586,7 @@ format_issue() {
         description: .description,
         state: (.state.name // ""),
         project: (.project.name // ""),
+        projectId: (.project.id // ""),
         teamKey: (.team.key // ""),
         url: .url,
         priority: .priority,
@@ -565,6 +594,7 @@ format_issue() {
         readBack: {
             id: (.identifier // ""),
             project: (.project.name // ""),
+            projectId: (.project.id // ""),
             state: (.state.name // ""),
             teamKey: (.team.key // "")
         }
@@ -573,12 +603,15 @@ format_issue() {
 
 assert_issue_in_scope() {
     local issue_json="$1"
-    local issue_id project team_key
+    local issue_id project project_id team_key
+    api_load_scope
     issue_id=$(printf '%s' "$issue_json" | jq -r '.id // empty')
     project=$(printf '%s' "$issue_json" | jq -r '.project // .readBack.project // empty')
+    project_id=$(printf '%s' "$issue_json" | jq -r '.projectId // .readBack.projectId // empty')
     team_key=$(printf '%s' "$issue_json" | jq -r '.teamKey // .readBack.teamKey // empty')
     [ -n "$issue_id" ] || die "Issue IDを確認できません"
     [ "$project" = "$PROJECT" ] || die "$issue_id はLinear Project $PROJECT のIssueではありません"
+    [ "$project_id" = "$PROJECT_ID" ] || die "$issue_id のProject IDが一致しません"
     [ "$team_key" = "$TEAM_KEY" ] || die "$issue_id はTeam $TEAM のIssueではありません"
 }
 
@@ -605,9 +638,9 @@ api_collect_issues() {
     remaining="$OPT_LIMIT"
     filter=$(jq -n \
         --arg teamKey "$TEAM_KEY" \
-        --arg project "$PROJECT" \
+        --arg projectId "$PROJECT_ID" \
         --arg state "$OPT_STATE" \
-        '{team:{key:{eq:$teamKey}}, project:{name:{eq:$project}}} + (if $state == "" then {} else {state:{name:{eq:$state}}} end)')
+        '{team:{key:{eq:$teamKey}}, project:{id:{eq:$projectId}}} + (if $state == "" then {} else {state:{name:{eq:$state}}} end)')
     while [ "$remaining" -gt 0 ]; do
         page_size=$remaining
         if [ "$page_size" -gt 50 ]; then
@@ -623,8 +656,8 @@ api_collect_issues() {
         data=$(graphql Issues "$QUERY_ISSUES" "$vars") || exit $?
         nodes=$(printf '%s' "$data" | jq -c '.issues.nodes')
         [ "$nodes" != "null" ] || die "Linear APIのIssue一覧が不正です"
-        bad_project=$(printf '%s' "$nodes" | jq --arg project "$PROJECT" \
-            '[.[] | select((.project.name // "") != $project)] | length')
+        bad_project=$(printf '%s' "$nodes" | jq --arg project "$PROJECT" --arg projectId "$PROJECT_ID" \
+            '[.[] | select((.project.name // "") != $project or (.project.id // "") != $projectId)] | length')
         bad_team=$(printf '%s' "$nodes" | jq --arg teamKey "$TEAM_KEY" \
             '[.[] | select((.team.key // "") != $teamKey)] | length')
         [ "$bad_project" -eq 0 ] || die "接続先Projectが一致しません"
@@ -656,6 +689,7 @@ api_collect_issues() {
                 title: .title,
                 state: (.state.name // ""),
                 project: (.project.name // ""),
+                projectId: (.project.id // ""),
                 teamKey: (.team.key // ""),
                 url: .url,
                 priority: .priority
@@ -698,6 +732,7 @@ api_list() {
     fi
     validate_limit
     api_require_runtime
+    api_load_scope
     if [ -n "$OPT_STATE" ]; then
         api_state_id "$OPT_STATE" >/dev/null
     fi
@@ -710,6 +745,7 @@ api_get() {
     parse_api_args "id" "$@"
     require_nonempty id "$OPT_ID"
     require_identifier "$OPT_ID" "--id"
+    api_load_scope
     issue=$(api_fetch_formatted "$OPT_ID") || exit $?
     assert_issue_in_scope "$issue"
     emit "$issue"
@@ -789,6 +825,7 @@ api_update() {
     if [ "$SEEN_STATE" != 1 ] && [ "$SEEN_TITLE" != 1 ] && [ "$SEEN_DESCRIPTION" != 1 ] && [ "$SEEN_PRIORITY" != 1 ] && [ "$SEEN_ASSIGNEE" != 1 ]; then
         die "updateする項目がありません"
     fi
+    api_load_scope
     issue=$(api_fetch_formatted "$OPT_ID") || exit $?
     assert_issue_in_scope "$issue"
     uuid=$(printf '%s' "$issue" | jq -r '.uuid')
@@ -831,12 +868,29 @@ api_update() {
     emit "$readback"
 }
 
+api_require_comment() {
+    local comment_id="$1"
+    local expected_issue_uuid="$2"
+    local expected_body="$3"
+    local vars data comment got_issue got_body
+    [ -n "$comment_id" ] || die "コメントIDを確認できません"
+    vars=$(jq -n --arg id "$comment_id" '{id:$id}')
+    data=$(graphql CommentById "$QUERY_COMMENT" "$vars") || exit $?
+    comment=$(printf '%s' "$data" | jq -c '.comment')
+    [ "$comment" != "null" ] && [ -n "$comment" ] || die "コメントの再取得に失敗しました"
+    got_issue=$(printf '%s' "$comment" | jq -r '.issue.id // empty')
+    got_body=$(printf '%s' "$comment" | jq -r '.body // empty')
+    [ "$got_issue" = "$expected_issue_uuid" ] || die "コメントのIssue IDが一致しません"
+    [ "$got_body" = "$expected_body" ] || die "コメント本文が一致しません"
+}
+
 api_comment() {
     local issue uuid vars data ok comment_id issue_id
     parse_api_args "issue-id body" "$@"
     require_nonempty issue-id "$OPT_ISSUE_ID"
     require_identifier "$OPT_ISSUE_ID" "--issue-id"
     require_nonempty body "$OPT_BODY"
+    api_load_scope
     issue=$(api_fetch_formatted "$OPT_ISSUE_ID") || exit $?
     assert_issue_in_scope "$issue"
     uuid=$(printf '%s' "$issue" | jq -r '.uuid')
@@ -847,16 +901,18 @@ api_comment() {
     ok=$(printf '%s' "$data" | jq -r '.commentCreate.success')
     [ "$ok" = "true" ] || die "コメントの作成に失敗しました"
     comment_id=$(printf '%s' "$data" | jq -r '.commentCreate.comment.id // empty')
-    emit "$(jq -n --arg id "$issue_id" --arg project "$PROJECT" --arg commentId "$comment_id" \
-        '{ok:true, id:$id, project:$project, commentId:$commentId}')"
+    api_require_comment "$comment_id" "$uuid" "$OPT_BODY"
+    emit "$(jq -n --arg id "$issue_id" --arg project "$PROJECT" --arg projectId "$PROJECT_ID" --arg commentId "$comment_id" --arg body "$OPT_BODY" \
+        '{ok:true, id:$id, project:$project, projectId:$projectId, commentId:$commentId, body:$body}')"
 }
 
 api_cancel() {
-    local issue uuid identifier state_id comment_vars comment_data update_vars update_data readback state ok
+    local issue uuid identifier state_id comment_id comment_vars comment_data update_vars update_data readback state ok
     parse_api_args "id reason" "$@"
     require_nonempty id "$OPT_ID"
     require_identifier "$OPT_ID" "--id"
     require_nonempty reason "$OPT_REASON"
+    api_load_scope
     issue=$(api_fetch_formatted "$OPT_ID") || exit $?
     assert_issue_in_scope "$issue"
     uuid=$(printf '%s' "$issue" | jq -r '.uuid')
@@ -867,6 +923,8 @@ api_cancel() {
     comment_data=$(graphql CommentCreate "$QUERY_COMMENT_CREATE" "$comment_vars") || exit $?
     ok=$(printf '%s' "$comment_data" | jq -r '.commentCreate.success')
     [ "$ok" = "true" ] || die "取りやめ理由の記録に失敗しました: $identifier"
+    comment_id=$(printf '%s' "$comment_data" | jq -r '.commentCreate.comment.id // empty')
+    api_require_comment "$comment_id" "$uuid" "$OPT_REASON"
     update_vars=$(jq -n --arg id "$uuid" --arg stateId "$state_id" '{id:$id, input:{stateId:$stateId}}')
     update_data=$(graphql IssueUpdate "$QUERY_ISSUE_UPDATE" "$update_vars") || exit $?
     ok=$(printf '%s' "$update_data" | jq -r '.issueUpdate.success')
