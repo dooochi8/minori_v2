@@ -62,6 +62,8 @@ P0で必要ないテーブルは、論理設計があるだけでMigrationへ先
 
 所属の書込みはアプリの原子的service（ロール変更・退園・招待受諾）だけが行い、Better Auth Organization pluginの書込みルートは閉じる。owner移譲は「別メンバーをownerへ昇格→自分を降格」の2操作で行い、ownerは複数でもよい（D-3-2 仮決定A、2026-10-09）。各操作は操作ID UNIQUEのmembership_eventsで冪等化する。最後のowner保護は、owner数を条件にした更新とCHECK guardを同じD1 batchへ入れて実現する。退園時は現在所属行を物理削除し、membership_eventsのleftと本文なし監査は同じbatchで残す（D-3-5 仮決定A、2026-10-09）。
 
+園間コピー・移動の機能は設けない。データのorganization_idは作成時に固定し、変更しない。
+
 ## 招待の状態
 
 招待の業務状態はpending → accepted／expired／revoked。opened、確認メールを送った等はイベントであり、権限付与状態ではない。メール未確認からのacceptは拒否するが、期限内の招待を継続するための必要な情報を安全に保持する。
