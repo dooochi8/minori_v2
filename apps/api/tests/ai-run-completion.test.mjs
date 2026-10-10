@@ -374,7 +374,43 @@ test("stored outcome rejects partial and a mismatched kind and code", async (t) 
     ).bind(accepted.run.id).run(),
     /ai_runs_outcome/u,
   );
+  await assert.rejects(
+    database.prepare(
+      "UPDATE ai_runs SET outcome_kind = 'refused', outcome_code = NULL WHERE id = ?1",
+    ).bind(accepted.run.id).run(),
+    /ai_runs_outcome/u,
+  );
+  await assert.rejects(
+    database.prepare(
+      "UPDATE ai_runs SET outcome_kind = NULL, outcome_code = 'policy_refusal' WHERE id = ?1",
+    ).bind(accepted.run.id).run(),
+    /ai_runs_outcome/u,
+  );
+  await assert.rejects(
+    database.prepare(
+      `INSERT INTO ai_runs (
+        id, organization_id, user_id, feature_id, parent_run_id, operation, idempotency_key,
+        payload_fingerprint, status, settlement_status, result_reference, outcome_kind, outcome_code,
+        created_at, updated_at, version
+      )
+      SELECT 'half-null-insert', organization_id, user_id, feature_id, parent_run_id, operation,
+        'half-null-key', payload_fingerprint, status, settlement_status, result_reference,
+        'failed', NULL, created_at, updated_at, version
+      FROM ai_runs WHERE id = ?1`,
+    ).bind(accepted.run.id).run(),
+    /ai_runs_outcome/u,
+  );
+  assert.equal(
+    await database.prepare(
+      "UPDATE ai_runs SET outcome_kind = NULL, outcome_code = NULL WHERE id = ?1",
+    ).bind(accepted.run.id).run().then(() => true),
+    true,
+  );
   assert.equal((await repository.getRun(accepted.run.id)).outcome, null);
+  assert.equal(
+    (await database.prepare("SELECT COUNT(*) AS count FROM ai_runs WHERE id = 'half-null-insert'").first()).count,
+    0,
+  );
 });
 
 test("refusal and empty output stay failed, release the user credit, and keep SSE at failed", async (t) => {
