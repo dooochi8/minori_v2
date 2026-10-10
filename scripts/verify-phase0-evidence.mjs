@@ -9,8 +9,8 @@ const allowedStates = new Set(["確認済み", "partial", "未実施", "未取�
 const allowedEnvironmentClasses = new Set([
   "document", "local", "synthetic", "mock", "simulator", "real_environment", "real_device",
 ]);
-const source08 = "docs/requirements/v0.6/08-phase0-test-plan.md";
-const source11 = "docs/requirements/v0.6/11-requirements-traceability.md";
+const source08 = "docs/requirements/v0.7/08-phase0-test-plan.md";
+const source11 = "docs/requirements/v0.7/11-requirements-traceability.md";
 
 function tableRows(markdown) {
   return markdown

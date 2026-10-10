@@ -1,0 +1,1722 @@
+openapi: 3.1.0
+info:
+  title: minori v2 Application API — design draft
+  version: 0.7.0
+  description: Phase 0／Core 6の主要業務APIの設計ドラフト。v0.7で所属変更とRun.outcomeを追加した。ロール変更と退園の経路は実装に合わせ、メンバー一覧とRun.outcomeの保存は未実装。Better Auth自身の認証APIは採用版から生成して別途統合する。iOS認証方式はADR-050で未確定。各認証ルートはminoriのメール確認・招待・Role方針で保護する。
+servers:
+- url: /api/v1
+  description: 同一Originの固定Cloudflare仮ホストを想定。実在URLではない。
+x-contract-status: design-draft-not-implemented
+x-ios-auth-status: pending-ADR-050
+x-scope: Primary application endpoints. Provider webhooks, generated auth APIs and full operations UI contracts will be added
+  with implementation.
+security:
+- WebSession: []
+paths:
+  /features:
+    get:
+      operationId: listFeatures
+      summary: 利用可能Feature一覧
+      description: 未実装の準備中情報は返せるがexecute権限は与えない。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                    name:
+                      type: string
+                    available:
+                      type: boolean
+                    ui_type:
+                      enum:
+                      - form
+                      - chat
+                      - form-chat
+                  additionalProperties: false
+                  required:
+                  - id
+                  - name
+                  - available
+                  - ui_type
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/QuotaExceeded'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /organizations/{organizationId}/conversations:
+    post:
+      operationId: createConversation
+      summary: 空の会話を作成
+      description: 本人の有効所属を確認。AI実行・クレジット消費は行わない。
+      responses:
+        '201':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Conversation'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/QuotaExceeded'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                feature_id:
+                  enum:
+                  - unlimited
+                title:
+                  type: string
+              additionalProperties: false
+              required:
+              - feature_id
+  /conversations/{conversationId}/turns:
+    post:
+      operationId: createTurn
+      summary: チャットTurnを永続受理
+      description: 本人所有・園所属・Feature一致を再検証。User message／Run／枠予約／dispatchを原子的に保存した後だけ202を返す。
+      responses:
+        '202':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunReceipt'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/QuotaExceeded'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                message:
+                  type: string
+                  minLength: 1
+                file_ids:
+                  type: array
+                  items:
+                    type: string
+                search_mode:
+                  enum:
+                  - auto
+                  - 'on'
+                  - 'off'
+                  default: auto
+              additionalProperties: false
+              required:
+              - message
+  /organizations/{organizationId}/ai-runs:
+    post:
+      operationId: createFormRun
+      summary: フォーム実行を永続受理
+      description: Feature別の入力Schemaで追加検証し、永続受付・予約後だけ202。フォーム以外のunlimitedはこの経路では実行しない。
+      responses:
+        '202':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunReceipt'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/QuotaExceeded'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                feature_id:
+                  enum:
+                  - mail
+                  - seisaku
+                  - nurie
+                  - illust
+                  - youroku
+                input:
+                  type: object
+                  description: 05/core6で定めるFeature入力。実装時はdiscriminated union Schemaを生成する。
+                file_ids:
+                  type: array
+                  items:
+                    type: string
+              additionalProperties: false
+              required:
+              - feature_id
+              - input
+  /ai-runs/{runId}:
+    get:
+      operationId: getRun
+      summary: 状態・最終結果
+      description: 本人所有・所属・削除を検査。取得で生成を再実行しない。応答のプロパティ名はsnake_case（run_id、organization_id、feature_id、settlement_status、outcome）。camelCaseは契約に合わない（D-4-4 仮決定A、2026-10-09）。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Run'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/QuotaExceeded'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      parameters:
+      - name: runId
+        in: path
+        required: true
+        schema:
+          type: string
+  /ai-runs/{runId}/events:
+    get:
+      operationId: getRunEvents
+      summary: SSE観測
+      description: read-only。再接続で新Run／Provider呼出を作らない。CookieまたはPoC採用transportで認証。長期TokenをURLへ含めない。
+      responses:
+        '200':
+          description: Run seq付きイベントまたは完了Checkpoint。
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/QuotaExceeded'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      parameters:
+      - name: runId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+  /ai-runs/{runId}/cancel:
+    post:
+      operationId: cancelRun
+      summary: 明示キャンセル要求
+      description: 可能ならProviderも取消。既に発生した原価は残し、ベータ利用者枠は返却。終端状態を勝手にrunningへ戻さない。
+      responses:
+        '202':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Run'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/QuotaExceeded'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      parameters:
+      - name: runId
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/IdempotencyKey'
+  /ai-runs/{runId}/regenerations:
+    post:
+      operationId: regenerateRun
+      summary: 新Runとして再生成
+      description: 元Runを上書きせずparent_run_idを設定。内部FallbackはこのAPIを呼ばない。
+      responses:
+        '202':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunReceipt'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/QuotaExceeded'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      parameters:
+      - name: runId
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                input_override:
+                  type: object
+              additionalProperties: false
+  /organizations/{organizationId}/members:
+    get:
+      operationId: listMembers
+      summary: 園メンバー一覧
+      description: owner／adminは有効メンバー全員、memberは自分の行だけを返す（D-3-4 仮決定A、2026-10-09）。Role変更・退園の対象membershipIdを得る経路。本文・Token・招待Token・メールアドレスを返さない。要求ごとに現在Session・所属・園状態を再検査する。非所属または不明な園は404とし、存在を秘匿する（D-3-6 仮決定、2026-10-10）。配列の上限128件は仮決定（D-3-7、2026-10-10）でも※提案値のまま。未実装。
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 一覧
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - members
+                properties:
+                  members:
+                    type: array
+                    maxItems: 128
+                    items:
+                      $ref: '#/components/schemas/Member'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /organizations/{organizationId}/members/{membershipId}/role:
+    patch:
+      operationId: changeMemberRole
+      summary: ロール変更（owner追加・降格を含む）
+      description: アプリの原子的serviceだけが書き込む。現在Role・state version・owner数を条件付き更新で再検査し、membership_eventsと本文なし監査を同じD1 batchで確定する。ownerだけがowner Roleを付与・変更できる。adminはadmin／memberだけを変更できる。自分をownerへ昇格できない。最後のownerを降格できない。同じoperationIdの再送は同じ結果を返す（replayed=true）。冪等キーはbodyのoperationId（D-3-1 仮決定A、2026-10-09）。
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: membershipId
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - role
+              - operationId
+              properties:
+                role:
+                  enum:
+                  - owner
+                  - admin
+                  - member
+                operationId:
+                  type: string
+                  minLength: 16
+                  maxLength: 128
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MembershipMutation'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: MEMBERSHIP_FORBIDDEN（最後のowner保護、自分をownerへ昇格、ownerの変更不可、Role不足）またはUNTRUSTED_ORIGIN。理由の内訳は返さない（D-3-3 仮決定A、2026-10-09）。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: MEMBERSHIP_CONFLICT（operationIdの別内容再利用、Role不変、状態更新競合）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /organizations/{organizationId}/members/{membershipId}:
+    delete:
+      operationId: removeMember
+      summary: 退園（本人）・除名（owner／admin）
+      description: memberは自分の退園だけ。最後のownerは退園・除名できない。現在所属行を削除してもmembership_eventsのleftと監査は保持し、同じbatchで確定する（D-3-5 仮決定A、2026-10-09）。以降のAPI・SSE・ファイル・AI結果GETは次の要求から拒否する。
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: membershipId
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - operationId
+              properties:
+                operationId:
+                  type: string
+                  minLength: 16
+                  maxLength: 128
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MembershipMutation'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: MEMBERSHIP_FORBIDDENまたはUNTRUSTED_ORIGIN。理由の内訳は返さない（D-3-3 仮決定A、2026-10-09）。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: MEMBERSHIP_CONFLICT
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /organizations/{organizationId}/invitations:
+    post:
+      operationId: createInvitation
+      summary: メール指定招待
+      description: owner／adminのみ。標準有効期限7日、1回。最初のowner招待は別の承認済みbootstrapで扱う。
+      responses:
+        '201':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invitation'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/QuotaExceeded'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email:
+                  type: string
+                  format: email
+                role:
+                  enum:
+                  - admin
+                  - member
+              additionalProperties: false
+              required:
+              - email
+              - role
+  /invitations/{invitationId}/resend:
+    post:
+      operationId: resendInvitation
+      summary: 招待を再送
+      description: 旧Tokenを失効、新Token版と再送から7日の期限を発行。メール送信も冪等・Rate limit。
+      responses:
+        '202':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invitation'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/QuotaExceeded'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      parameters:
+      - name: invitationId
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/IdempotencyKey'
+  /invitations/{invitationId}/accept:
+    post:
+      operationId: acceptInvitation
+      summary: 確認済み本人が受諾
+      description: メール一致、期限、取消状態、有効所属を確認し二重参加を防止。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invitation'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/QuotaExceeded'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      parameters:
+      - name: invitationId
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                token:
+                  type: string
+                  writeOnly: true
+              additionalProperties: false
+              required:
+              - token
+  /invitations/{invitationId}:
+    delete:
+      operationId: revokeInvitation
+      summary: 招待取消
+      description: 管理者のみ。旧URLも無効。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invitation'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/QuotaExceeded'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      parameters:
+      - name: invitationId
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/IdempotencyKey'
+  /organizations/{organizationId}/uploads:
+    post:
+      operationId: initializeUpload
+      summary: R2アップロード初期化
+      description: 本人所属とFeature権限を確認。keyとMIME・サイズ上限・短期期限を固定。
+      responses:
+        '201':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  file_id:
+                    type: string
+                  upload_url:
+                    type: string
+                    format: uri
+                  expires_at:
+                    type: string
+                    format: date-time
+                additionalProperties: false
+                required:
+                - file_id
+                - upload_url
+                - expires_at
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/QuotaExceeded'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                feature_id:
+                  type: string
+                filename:
+                  type: string
+                mime_type:
+                  type: string
+                size_bytes:
+                  type: integer
+                  minimum: 1
+              additionalProperties: false
+              required:
+              - feature_id
+              - filename
+              - mime_type
+              - size_bytes
+  /files/{fileId}/complete:
+    post:
+      operationId: completeUpload
+      summary: アップロード確定
+      description: R2サイズ・実内容・hashをサーバー検証、未承認fileをAIへ渡さない。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  file_id:
+                    type: string
+                  status:
+                    enum:
+                    - ready
+                    - rejected
+                additionalProperties: false
+                required:
+                - file_id
+                - status
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/QuotaExceeded'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      parameters:
+      - name: fileId
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/IdempotencyKey'
+  /files/{fileId}/content:
+    get:
+      operationId: getFile
+      summary: ファイル取得
+      description: 最新の所属・所有・共有ACLを検査。Cacheから他人に渡さない。署名GET方式を選ぶ場合の差異は実装ADRへ記録。
+      responses:
+        '200':
+          description: 認可後のファイル内容
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/QuotaExceeded'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      parameters:
+      - name: fileId
+        in: path
+        required: true
+        schema:
+          type: string
+  /artifacts/{artifactId}/drafts:
+    post:
+      operationId: createDraft
+      summary: 原文から編集下書きを作成
+      description: 原AI Artifactは不変。
+      responses:
+        '201':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Draft'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/QuotaExceeded'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      parameters:
+      - name: artifactId
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/IdempotencyKey'
+  /drafts/{draftId}:
+    put:
+      operationId: saveDraft
+      summary: 明示保存と版作成
+      description: expected_revision不一致は409。保存版は最大20、原文は別。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Draft'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/QuotaExceeded'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      parameters:
+      - name: draftId
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                expected_revision:
+                  type: integer
+                  minimum: 1
+                text:
+                  type: string
+              additionalProperties: false
+              required:
+              - expected_revision
+              - text
+  /artifacts/{artifactId}/shares:
+    post:
+      operationId: shareArtifact
+      summary: 園へ成果物snapshot共有
+      description: 会話全体ではない。管理者限定でも作成者は自分の共有を管理可能。
+      responses:
+        '201':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Share'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/QuotaExceeded'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      parameters:
+      - name: artifactId
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                visibility:
+                  enum:
+                  - organization
+                  - administrators
+                draft_id:
+                  type: string
+                draft_revision:
+                  type: integer
+                  minimum: 1
+              additionalProperties: false
+              required:
+              - visibility
+  /shared-artifacts/{shareId}:
+    get:
+      operationId: getShare
+      summary: 共有snapshot取得
+      description: 所属とvisibilityを再検査し、元会話の本文は返さない。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Share'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/QuotaExceeded'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      parameters:
+      - name: shareId
+        in: path
+        required: true
+        schema:
+          type: string
+    delete:
+      operationId: removeShare
+      summary: 共有解除／管理削除
+      description: 作成者または権限あるowner／admin。管理削除理由は監査ログへ。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Share'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/QuotaExceeded'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      parameters:
+      - name: shareId
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+              additionalProperties: false
+  /organizations/{organizationId}/usage:
+    get:
+      operationId: getOrganizationUsage
+      summary: 原価・残枠
+      description: 園owner／admin向けメタデータ。個人本文を含めない。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Usage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/QuotaExceeded'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+  /support-access-grants:
+    post:
+      operationId: createSupportGrant
+      summary: 期限付きサポート許可
+      description: 個人会話は本人のみ、共有／園設定は権限あるowner／admin。目的外利用・他人への再委譲不可。
+      responses:
+        '201':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  grant_id:
+                    type: string
+                  expires_at:
+                    type: string
+                    format: date-time
+                additionalProperties: false
+                required:
+                - grant_id
+                - expires_at
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/QuotaExceeded'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                organization_id:
+                  type: string
+                resource_type:
+                  enum:
+                  - conversation
+                  - shared_artifact
+                  - organization_settings
+                resource_ids:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: string
+                operator_id:
+                  type: string
+                reason:
+                  type: string
+                expires_at:
+                  type: string
+                  format: date-time
+                consent_version:
+                  type: string
+              additionalProperties: false
+              required:
+              - organization_id
+              - resource_type
+              - resource_ids
+              - operator_id
+              - reason
+              - expires_at
+              - consent_version
+  /support-access-grants/{grantId}:
+    delete:
+      operationId: revokeSupportGrant
+      summary: サポート許可取消
+      description: 承認本人・許可された管理者が対象範囲のGrantを取消。即時失効。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  revoked:
+                    type: boolean
+                additionalProperties: false
+                required:
+                - revoked
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/QuotaExceeded'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      parameters:
+      - name: grantId
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/IdempotencyKey'
+  /exports:
+    post:
+      operationId: createExport
+      summary: 権限内データExport
+      description: 本人履歴、またはownerが園管理・共有物。後から失効したデータは含めない。
+      responses:
+        '202':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/QuotaExceeded'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                organization_id:
+                  type: string
+                scope:
+                  enum:
+                  - own_history
+                  - organization_management
+                format:
+                  enum:
+                  - json
+                  - markdown
+              additionalProperties: false
+              required:
+              - organization_id
+              - scope
+              - format
+  /deletion-requests:
+    post:
+      operationId: requestDeletion
+      summary: 削除を開始
+      description: 再認証、即時通常アクセス停止、30日取消。本体とBackupを区別。Q67の未解決範囲は外部配布前に確定する。
+      responses:
+        '202':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/QuotaExceeded'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                scope:
+                  enum:
+                  - account
+                  - organization
+                  - conversation
+                resource_id:
+                  type: string
+              additionalProperties: false
+              required:
+              - scope
+              - resource_id
+  /deletion-requests/{requestId}/cancel:
+    post:
+      operationId: cancelDeletion
+      summary: 本人確認後に削除取消
+      description: 通常Sessionを失効した場合は限定的な本人確認フローが必要。認証スキームはPoC後に別契約へ統合。保持満了・purge済みは復活しない。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/QuotaExceeded'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      parameters:
+      - name: requestId
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/IdempotencyKey'
+  /organizations/{organizationId}/retention-policy:
+    patch:
+      operationId: changeRetention
+      summary: 園の保持期間変更
+      description: 権限ある管理者のみ。短縮は既存へ7日警告後適用。削除済み復活なし。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  effective_at:
+                    type: string
+                    format: date-time
+                  affected_count:
+                    type: integer
+                    minimum: 0
+                additionalProperties: false
+                required:
+                - effective_at
+                - affected_count
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/QuotaExceeded'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                conversation_days:
+                  enum:
+                  - 30
+                  - 90
+                  - 180
+                  - 365
+                  - 730
+              additionalProperties: false
+              required:
+              - conversation_days
+components:
+  securitySchemes:
+    WebSession:
+      type: apiKey
+      in: cookie
+      name: __Secure-better-auth.session_token
+      description: 設計上のCookie名。採用Better Auth設定と生成契約に一致させる。iOS方式はPoC後に定義し、このcookieで実証済みとはしない。
+  schemas:
+    Error:
+      type: object
+      description: codeはUPPER_SNAKE。request_idは任意（D-4-5 仮決定A、2026-10-09）。実装がcodeだけ、または小文字codeを返す場合は契約に合わせて直す。
+      required:
+      - code
+      - message
+      properties:
+        code:
+          type: string
+          pattern: '^[A-Z][A-Z0-9_]*$'
+        message:
+          type: string
+        request_id:
+          type: string
+      additionalProperties: false
+    Conversation:
+      type: object
+      required:
+      - id
+      - organization_id
+      - feature_id
+      properties:
+        id:
+          type: string
+        organization_id:
+          type: string
+        feature_id:
+          type: string
+        title:
+          type:
+          - string
+          - 'null'
+    RunReceipt:
+      type: object
+      required:
+      - run_id
+      - status
+      properties:
+        run_id:
+          type: string
+        conversation_id:
+          type:
+          - string
+          - 'null'
+        turn_id:
+          type:
+          - string
+          - 'null'
+        parent_run_id:
+          type:
+          - string
+          - 'null'
+        status:
+          enum:
+          - queued
+          - running
+          - streaming
+          - succeeded
+          - failed
+          - cancelled
+    Run:
+      allOf:
+      - $ref: '#/components/schemas/RunReceipt'
+      - type: object
+        required:
+        - organization_id
+        - feature_id
+        properties:
+          organization_id:
+            type: string
+          feature_id:
+            type: string
+          outcome:
+            type:
+            - object
+            - 'null'
+            description: 終端Runの結果種別。非終端ではnull。受付結果不明（provider_timeout、provider_execution_state_unknown、provider_result_invalid）は終端にせずoutcomeはnullのままとする。codeは次の対応だけを許す。completedとcancelledはcode=null。refusedはunsafe_input／policy_refusal／provider_refusal。emptyはempty_output。failedはschema_invalid／required_field_missing／constraint_violation／missing_citation／temporary_failure／forbidden／invalid_request／unsupported_model／quota_exhausted／provider_permanent_failure／fallback_authorization_unknown。Provider原文・本文・内部Promptを含めない（D-4-1 仮決定A、2026-10-09）。
+            required:
+            - kind
+            properties:
+              kind:
+                enum:
+                - completed
+                - refused
+                - empty
+                - failed
+                - cancelled
+              code:
+                type:
+                - string
+                - 'null'
+                enum:
+                - unsafe_input
+                - policy_refusal
+                - provider_refusal
+                - empty_output
+                - schema_invalid
+                - required_field_missing
+                - constraint_violation
+                - missing_citation
+                - temporary_failure
+                - forbidden
+                - invalid_request
+                - unsupported_model
+                - quota_exhausted
+                - provider_permanent_failure
+                - fallback_authorization_unknown
+                - null
+            additionalProperties: false
+          result:
+            type:
+            - object
+            - 'null'
+            description: statusがsucceededの場合に返す。settlement_statusがsettledまたはreconciliation_pendingでも返す（D-4-3 仮決定B、2026-10-09）。保存先はai_run_results。保持期限切れ・他人・他園はnull。Feature別Schemaで追加検証。内部Promptや他人の入力を返さない。
+          error:
+            anyOf:
+            - $ref: '#/components/schemas/Error'
+            - type: 'null'
+          settlement_status:
+            description: 利用枠の精算状態。業務状態（status）とは別に持つ。reservedとreleasedは台帳イベントで表し、Runの値にはしない。
+            enum:
+            - not_started
+            - settled
+            - reconciliation_pending
+          cancel_requested:
+            type: boolean
+    Artifact:
+      type: object
+      required:
+      - id
+      - organization_id
+      - kind
+      properties:
+        id:
+          type: string
+        organization_id:
+          type: string
+        kind:
+          enum:
+          - text
+          - image
+        content:
+          type:
+          - string
+          - 'null'
+        file_id:
+          type:
+          - string
+          - 'null'
+    Invitation:
+      type: object
+      required:
+      - id
+      - organization_id
+      - status
+      - expires_at
+      properties:
+        id:
+          type: string
+        organization_id:
+          type: string
+        status:
+          enum:
+          - pending
+          - accepted
+          - expired
+          - revoked
+        expires_at:
+          type: string
+          format: date-time
+        delivery_status:
+          enum:
+          - queued
+          - sent
+          - failed
+          - unknown
+    Member:
+      type: object
+      additionalProperties: false
+      required:
+      - membership_id
+      - user_id
+      - role
+      properties:
+        membership_id:
+          type: string
+        user_id:
+          type: string
+        display_name:
+          type:
+          - string
+          - 'null'
+          maxLength: 256
+        role:
+          enum:
+          - owner
+          - admin
+          - member
+    MembershipMutation:
+      type: object
+      additionalProperties: false
+      required:
+      - ok
+      properties:
+        ok:
+          const: true
+        replayed:
+          type: boolean
+    Draft:
+      type: object
+      required:
+      - id
+      - revision
+      - text
+      properties:
+        id:
+          type: string
+        revision:
+          type: integer
+          minimum: 1
+        text:
+          type: string
+        artifact_id:
+          type: string
+    Share:
+      type: object
+      required:
+      - id
+      - visibility
+      - status
+      properties:
+        id:
+          type: string
+        visibility:
+          enum:
+          - organization
+          - administrators
+        status:
+          enum:
+          - active
+          - revoked
+          - deleted
+    Job:
+      type: object
+      required:
+      - id
+      - status
+      properties:
+        id:
+          type: string
+        status:
+          enum:
+          - pending
+          - running
+          - completed
+          - failed
+          - cancelled
+        expires_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    Usage:
+      type: object
+      required:
+      - organization_id
+      - period
+      - estimated_cost_jpy_micros
+      - unsettled_reservation_jpy_micros
+      properties:
+        organization_id:
+          type: string
+        period:
+          type: string
+        estimated_cost_jpy_micros:
+          type: integer
+        unsettled_reservation_jpy_micros:
+          type: integer
+        credits:
+          type: object
+          additionalProperties:
+            type: number
+        expensive_operations_paused:
+          type: boolean
+      description: 台帳Projection。3,000円は高原価処理停止線で総原価絶対上限ではない。
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        minLength: 16
+        maxLength: 128
+      description: 同一operationの再送で再利用。同じキーで別payloadは409。秘密値や本人情報をキーにしない。
+  responses:
+    BadRequest:
+      description: 入力不正
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthenticated:
+      description: 未認証／メール未確認
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: 権限なし
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: 存在しない、または存在を秘匿
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Conflict:
+      description: 競合・異なるpayloadのKey再使用
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    QuotaExceeded:
+      description: 利用枠・Rate limit
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unavailable:
+      description: 一時利用不可
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+x-auth-contract: Better Auth採用版のOpenAPI／型から統合。登録・確認・再送・reset・logout・2FA・deletion recoveryを含む。Better Auth Organization pluginの組織作成・招待・Role変更・退園・メンバー削除の生成ルートは公開しない。未認証は401、確認済みSessionでは /api/auth/organization/* は404 ORGANIZATION_ROUTE_NOT_AVAILABLE。所属変更は本契約のinvitations／membersだけで行う。独自認証をこのドラフトで再実装しない。

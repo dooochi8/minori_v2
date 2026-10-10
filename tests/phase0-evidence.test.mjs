@@ -24,7 +24,7 @@ test("Phase 0対象を重複なく網羅し、参照と証跡境界が有効で�
   assert.equal(result.errors.length, 0, result.errors.join("\n"));
   assert.equal(result.summary.decision, "未判定");
   assert.equal(result.summary.phase0RequirementCount, 26);
-  assert.equal(result.summary.phase0AcceptanceTestCount, 8);
+  assert.equal(result.summary.phase0AcceptanceTestCount, 26);
 });
 
 test("重複、参照切れ、ローカル試験による数値基準代替を拒否する", async () => {

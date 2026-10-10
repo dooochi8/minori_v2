@@ -12,7 +12,7 @@
 
 - 開発の目的、優先順位、状態、完了条件は Linear Project `minori_v2`。
 - コード、差分、レビュー、リリース履歴は Git / GitHub `dooochi8/minori_v2`。
-- 仕様、設計判断、検証手順はこのリポジトリの `docs/`。現行の要件基準点は `docs/requirements/v0.6/`。
+- 仕様、設計判断、検証手順はこのリポジトリの `docs/`。現行の要件基準点は `docs/requirements/v0.7/`。`v0.6/` は不変の過去基準点。
 - 日常タスクや定常業務はこのリポジトリへ混在させず、既存の Notion 運用を維持する。
 
 ## Linear workflow

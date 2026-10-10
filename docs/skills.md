@@ -31,7 +31,7 @@
 
 Codexでは `$plan-eng-review`、Claudeでは `/plan-eng-review` のように指定します。一覧に出ない既存セッションでは新しいセッションを開始してください。必要なら `.agents/skills/plan-eng-review/SKILL.md` のように対象ファイルを明示できます。
 
-導入だけではスキル内の対話・反復評価や画面変更を開始しません。レビュー依頼と実装依頼を区別し、常に [AGENTS.md](../AGENTS.md) と [要件基準点](requirements/v0.6/README.md) を優先します。
+導入だけではスキル内の対話・反復評価や画面変更を開始しません。レビュー依頼と実装依頼を区別し、常に [AGENTS.md](../AGENTS.md) と [要件基準点](requirements/v0.7/README.md) を優先します。
 
 
 ## 配置と検査
