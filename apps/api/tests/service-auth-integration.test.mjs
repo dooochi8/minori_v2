@@ -185,7 +185,7 @@ test("実CookieのAI結果GET/SSEは切断後も永続結果を返し、別本�
   const attempt = await fixture.database.prepare("SELECT id FROM ai_attempts WHERE run_id=?").bind(runId).first();
   // Synthetic server-side completion only: no external Provider or charge.
   assert.equal(await repository.finalizeDispatch({
-    dispatchKey, claimToken: claim.claimToken, now, outcome: "succeeded", providerRequestId: "synthetic-result-1",
+    dispatchKey, claimToken: claim.claimToken, now, outcome: { kind: "completed", code: null }, providerRequestId: "synthetic-result-1",
     result: { reference: `result-${runId}`, content: "合成の確定結果", retentionExpiresAt: new Date(Date.now() + 86_400_000).toISOString() },
     usageEvent: {
       type: "settle", organizationId: "garden-a", userId: alice.userId, featureId: "mail", runId,

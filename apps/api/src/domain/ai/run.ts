@@ -1,3 +1,5 @@
+import type { RunOutcome } from "./outcome.js";
+
 export const RUN_STATUSES = [
   "queued",
   "running",
@@ -18,6 +20,7 @@ export interface AiRun {
   readonly status: RunStatus;
   readonly settlementStatus: "not_started" | "settled" | "reconciliation_pending";
   readonly resultReference: string | null;
+  readonly outcome: RunOutcome | null;
 }
 
 export interface CreateRunInput {
@@ -62,6 +65,7 @@ export function createRun(input: CreateRunInput): AiRun {
     status: "queued",
     settlementStatus: "not_started",
     resultReference: null,
+    outcome: null,
   };
 }
 
@@ -80,6 +84,7 @@ export function createRegeneration(parent: AiRun, id: string): AiRun {
     status: "queued",
     settlementStatus: "not_started",
     resultReference: null,
+    outcome: null,
   };
 }
 
@@ -95,7 +100,10 @@ export function transitionRun(run: AiRun, status: RunStatus): AiRun {
 }
 
 export function cancelRun(run: AiRun): AiRun {
-  return transitionRun(run, "cancelled");
+  return {
+    ...transitionRun(run, "cancelled"),
+    outcome: { kind: "cancelled", code: null },
+  };
 }
 
 export function resolveRunReconciliation(
@@ -116,16 +124,24 @@ export function resolveRunReconciliation(
   }
   if (resolution.status === "succeeded") {
     requireIdentifier(resolution.resultReference, "resultReference");
-    if (run.status !== "running" && run.status !== "streaming") {
-      throw new Error("a terminal run cannot be reconciled as succeeded");
-    }
     if (run.resultReference !== null && run.resultReference !== resolution.resultReference) {
       throw new Error("reconciliation result reference does not match the committed result");
+    }
+    if (run.status === "succeeded") {
+      return {
+        ...run,
+        settlementStatus: "settled",
+        resultReference: resolution.resultReference,
+      };
+    }
+    if (run.status !== "running" && run.status !== "streaming") {
+      throw new Error("a terminal run cannot be reconciled as succeeded");
     }
     return {
       ...transitionRun(run, "succeeded"),
       settlementStatus: "settled",
       resultReference: resolution.resultReference,
+      outcome: { kind: "completed", code: null },
     };
   }
   if (resolution.status === "cancelled") {

@@ -2,6 +2,14 @@ export { observeRunEvents } from "./events.js";
 export type { RunEvent, RunEventType, RunObservation } from "./events.js";
 export { createRunLogRecord } from "./logging.js";
 export type { AttemptLogRecord, RunLogRecord } from "./logging.js";
+export {
+  FAILED_OUTCOME_CODES,
+  isDispatchRunOutcome,
+  isRunOutcome,
+  outcomeFromProviderResult,
+  outcomeMatchesRunStatus,
+} from "./outcome.js";
+export type { DispatchRunOutcome, FailedOutcomeCode, RunOutcome } from "./outcome.js";
 export { executeAiRun } from "./orchestrator.js";
 export type {
   AiAttempt,

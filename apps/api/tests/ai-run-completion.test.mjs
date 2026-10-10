@@ -46,6 +46,7 @@ async function createFixture(t) {
     "0006_rich_nehzno.sql",
     "0009_magenta_adam_destine.sql",
     "0011_goofy_wrecker.sql",
+    "0014_easy_ted_forrester.sql",
   ]) {
     const migration = await readFile(
       new URL(`../../../packages/db/drizzle/${file}`, import.meta.url),
@@ -189,7 +190,7 @@ test("durable completion commits provider result, Usage settlement, and GET/SSE 
     dispatchKey: accepted.dispatch.dispatchKey,
     claimToken: claim.claimToken,
     now: LATER,
-    outcome: "succeeded",
+    outcome: { kind: "completed", code: null },
     providerRequestId: providerResult.providerRequestId,
     result: {
       reference: `result-${accepted.run.id}`,
@@ -207,7 +208,7 @@ test("durable completion commits provider result, Usage settlement, and GET/SSE 
       dispatchKey: accepted.dispatch.dispatchKey,
       claimToken: claim.claimToken,
       now: LATER,
-      outcome: "succeeded",
+      outcome: { kind: "completed", code: null },
       providerRequestId: providerResult.providerRequestId,
       result: {
         reference: `result-${accepted.run.id}`,
@@ -258,6 +259,7 @@ test("durable completion commits provider result, Usage settlement, and GET/SSE 
     runId: accepted.run.id,
     status: "succeeded",
     settlementStatus: "settled",
+    outcome: { kind: "completed", code: null },
     result: { reference: `result-${accepted.run.id}`, content: "生成結果" },
   });
   const sse = await router.request(new Request(`https://minori.test/${accepted.run.id}/events`), undefined, env);
@@ -283,7 +285,7 @@ test("Run read keeps one D1 batch snapshot when finalization follows the snapsho
             dispatchKey: accepted.dispatch.dispatchKey,
             claimToken: claim.claimToken,
             now: LATER,
-            outcome: "succeeded",
+            outcome: { kind: "completed", code: null },
             providerRequestId: "provider-request-snapshot",
             result: {
               reference: `result-${accepted.run.id}`,
@@ -340,7 +342,7 @@ test("failed completion releases known Usage and does not create a result", asyn
       dispatchKey: accepted.dispatch.dispatchKey,
       claimToken: claim.claimToken,
       now: LATER,
-      outcome: "failed",
+      outcome: { kind: "failed", code: "temporary_failure" },
       providerRequestId: "provider-request-failed",
       usageEvent: releaseEvent(accepted, "provider-request-failed", {
         status: "known",
@@ -357,8 +359,70 @@ test("failed completion releases known Usage and does not create a result", asyn
   assert.equal((await database.prepare("SELECT COUNT(*) AS count FROM ai_run_results").first()).count, 0);
 });
 
+test("stored outcome rejects partial and a mismatched kind and code", async (t) => {
+  const { database, repository } = await createFixture(t);
+  const accepted = await repository.acceptRun(acceptance());
+  await assert.rejects(
+    database.prepare(
+      "UPDATE ai_runs SET outcome_kind = 'partial', outcome_code = NULL WHERE id = ?1",
+    ).bind(accepted.run.id).run(),
+    /ai_runs_outcome/u,
+  );
+  await assert.rejects(
+    database.prepare(
+      "UPDATE ai_runs SET outcome_kind = 'refused', outcome_code = 'empty_output' WHERE id = ?1",
+    ).bind(accepted.run.id).run(),
+    /ai_runs_outcome/u,
+  );
+  assert.equal((await repository.getRun(accepted.run.id)).outcome, null);
+});
+
+test("refusal and empty output stay failed, release the user credit, and keep SSE at failed", async (t) => {
+  const { database, repository } = await createFixture(t);
+  for (const outcome of [
+    { kind: "refused", code: "policy_refusal" },
+    { kind: "empty", code: "empty_output" },
+  ]) {
+    const accepted = await repository.acceptRun(acceptance());
+    const claim = await claimDispatch(repository, accepted);
+    const reason = outcome.kind === "refused" ? "refused" : "failed";
+    assert.equal(
+      await repository.finalizeDispatch({
+        dispatchKey: accepted.dispatch.dispatchKey,
+        claimToken: claim.claimToken,
+        now: LATER,
+        outcome,
+        providerRequestId: `provider-${outcome.kind}`,
+        usageEvent: {
+          ...releaseEvent(accepted, `provider-${outcome.kind}`, {
+            status: "known",
+            cost: cost(),
+          }),
+          reason,
+        },
+      }),
+      true,
+    );
+    const run = await repository.getRun(accepted.run.id);
+    assert.equal(run.status, "failed");
+    assert.deepEqual(run.outcome, outcome);
+    assert.equal(run.resultReference, null);
+    const reservation = await database.prepare(
+      "SELECT status, held_user_credits, consumed_user_credits FROM quota_reservations WHERE run_id = ?1",
+    ).bind(accepted.run.id).first();
+    assert.equal(reservation.status, "released");
+    assert.equal(reservation.held_user_credits, 0);
+    assert.equal(reservation.consumed_user_credits, 0);
+    assert.deepEqual(
+      (await database.prepare("SELECT type FROM ai_run_events WHERE run_id = ?1 ORDER BY sequence").bind(accepted.run.id).all()).results.map((row) => row.type),
+      ["accepted", "failed"],
+    );
+  }
+  assert.equal((await database.prepare("SELECT COUNT(*) AS count FROM ai_run_results").first()).count, 0);
+});
+
 test("unknown Usage commits the result without redispatch; reconciliation settles the same Run once", async (t) => {
-  const { repository } = await createFixture(t);
+  const { database, repository } = await createFixture(t);
   const accepted = await repository.acceptRun(acceptance());
   const claim = await claimDispatch(repository, accepted);
   assert.equal(
@@ -366,7 +430,7 @@ test("unknown Usage commits the result without redispatch; reconciliation settle
       dispatchKey: accepted.dispatch.dispatchKey,
       claimToken: claim.claimToken,
       now: LATER,
-      outcome: "succeeded",
+      outcome: { kind: "completed", code: null },
       providerRequestId: "provider-request-unknown",
       result: {
         reference: `result-${accepted.run.id}`,
@@ -378,8 +442,25 @@ test("unknown Usage commits the result without redispatch; reconciliation settle
     true,
   );
   const pending = await repository.getRun(accepted.run.id);
-  assert.equal(pending.status, "running");
+  assert.equal(pending.status, "succeeded");
   assert.equal(pending.settlementStatus, "reconciliation_pending");
+  assert.deepEqual(pending.outcome, { kind: "completed", code: null });
+  const readRepository = createDurableAiRunReadRepository({
+    database,
+    now: () => LATER,
+  });
+  const visible = await readRepository.getRun(accepted.run.id, {
+    afterSequence: 0,
+    eventLimit: 0,
+  });
+  assert.deepEqual(visible.result, {
+    reference: `result-${accepted.run.id}`,
+    content: "再取得可能な結果",
+  });
+  assert.deepEqual(
+    (await database.prepare("SELECT type FROM ai_run_events WHERE run_id = ?1 ORDER BY sequence").bind(accepted.run.id).all()).results.map((row) => row.type),
+    ["accepted", "completed"],
+  );
   assert.equal(await repository.claimDispatch({
     dispatchKey: accepted.dispatch.dispatchKey,
     now: LATER,
@@ -394,6 +475,11 @@ test("unknown Usage commits the result without redispatch; reconciliation settle
   const settled = await repository.getRun(accepted.run.id);
   assert.equal(settled.status, "succeeded");
   assert.equal(settled.settlementStatus, "settled");
+  assert.deepEqual(settled.outcome, { kind: "completed", code: null });
+  assert.deepEqual(
+    (await database.prepare("SELECT type FROM ai_run_events WHERE run_id = ?1 ORDER BY sequence").bind(accepted.run.id).all()).results.map((row) => row.type),
+    ["accepted", "completed"],
+  );
   assert.equal(await repository.reconcileRun({
     runId: accepted.run.id,
     now: LATER,
@@ -411,7 +497,7 @@ test("expired result stays nullable while reconciliation settles Usage after ret
       dispatchKey: accepted.dispatch.dispatchKey,
       claimToken: claim.claimToken,
       now: LATER,
-      outcome: "succeeded",
+      outcome: { kind: "completed", code: null },
       providerRequestId: "provider-request-expired",
       result: {
         reference: `result-${accepted.run.id}`,
@@ -468,7 +554,7 @@ test("finalization cannot commit after lease expiry", async (t) => {
       dispatchKey: accepted.dispatch.dispatchKey,
       claimToken: claim.claimToken,
       now: LATER,
-      outcome: "failed",
+      outcome: { kind: "failed", code: "temporary_failure" },
       usageEvent: releaseEvent(accepted, null, { status: "unknown" }),
     }),
     false,
@@ -491,7 +577,7 @@ test("result and Usage are rolled back when result persistence fails", async (t)
       dispatchKey: accepted.dispatch.dispatchKey,
       claimToken: claim.claimToken,
       now: LATER,
-      outcome: "succeeded",
+      outcome: { kind: "completed", code: null },
       providerRequestId: "provider-request-rollback",
       result: {
         reference: `result-${accepted.run.id}`,
@@ -519,7 +605,7 @@ test("completion rejects mismatched Usage scope before side effects", async (t) 
       dispatchKey: accepted.dispatch.dispatchKey,
       claimToken: claim.claimToken,
       now: LATER,
-      outcome: "failed",
+      outcome: { kind: "failed", code: "temporary_failure" },
       usageEvent: {
         ...releaseEvent(accepted, null, { status: "unknown" }),
         userId: "other-user",

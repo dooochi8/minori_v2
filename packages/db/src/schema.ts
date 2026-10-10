@@ -608,6 +608,8 @@ export const aiRuns = sqliteTable(
     status: text("status").notNull(),
     settlementStatus: text("settlement_status").notNull(),
     resultReference: text("result_reference"),
+    outcomeKind: text("outcome_kind"),
+    outcomeCode: text("outcome_code"),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
     version: integer("version").default(1).notNull(),
@@ -638,6 +640,10 @@ export const aiRuns = sqliteTable(
     check(
       "ai_runs_version",
       sql`typeof(${table.version}) = 'integer' AND ${table.version} >= 1`,
+    ),
+    check(
+      "ai_runs_outcome",
+      sql`(${table.outcomeKind} IS NULL AND ${table.outcomeCode} IS NULL) OR (${table.outcomeKind} = 'completed' AND ${table.outcomeCode} IS NULL) OR (${table.outcomeKind} = 'cancelled' AND ${table.outcomeCode} IS NULL) OR (${table.outcomeKind} = 'refused' AND ${table.outcomeCode} IN ('unsafe_input', 'policy_refusal', 'provider_refusal')) OR (${table.outcomeKind} = 'empty' AND ${table.outcomeCode} = 'empty_output') OR (${table.outcomeKind} = 'failed' AND ${table.outcomeCode} IN ('schema_invalid', 'required_field_missing', 'constraint_violation', 'missing_citation', 'temporary_failure', 'forbidden', 'invalid_request', 'unsupported_model', 'quota_exhausted', 'provider_permanent_failure', 'fallback_authorization_unknown'))`,
     ),
   ],
 );

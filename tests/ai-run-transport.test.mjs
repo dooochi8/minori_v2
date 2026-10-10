@@ -15,6 +15,7 @@ function succeededFixture() {
     status: "succeeded",
     settlementStatus: "settled",
     resultReference: "artifact-1",
+    outcome: { kind: "completed", code: null },
   };
   return {
     run,
@@ -119,6 +120,7 @@ test("認可済みGETは永続Runの状態と確定結果を返す", async () =>
     runId: "run-1",
     status: "succeeded",
     settlementStatus: "settled",
+    outcome: { kind: "completed", code: null },
     result: { reference: "artifact-1", content: "synthetic final draft" },
   });
 });
@@ -464,33 +466,37 @@ test("欠落・非object・Arrayのresultを固定エラーへ閉じ、stderrへ
   assert.equal(messages.length, 0);
 });
 
-test("確定本文はsucceededかつsettledだけに限定する", async () => {
+test("確定本文はsucceededのsettledとreconciliation_pendingで返す", async () => {
   const record = succeededFixture();
-  const inconsistent = transport.createAiRunRouter({
+  const pendingSettlement = transport.createAiRunRouter({
     repository: repository({
       ...record,
       run: { ...record.run, settlementStatus: "reconciliation_pending" },
     }),
     authorizeRunAccess: async () => true,
   });
-  const inconsistentResponse = await inconsistent.request("/run-1");
-  assert.equal(inconsistentResponse.status, 500);
-  assert.doesNotMatch(await inconsistentResponse.text(), /synthetic final draft/u);
+  const pendingResponse = await pendingSettlement.request("/run-1");
+  assert.equal(pendingResponse.status, 200);
+  assert.deepEqual((await pendingResponse.json()).result, {
+    reference: "artifact-1",
+    content: "synthetic final draft",
+  });
 
-  const pending = transport.createAiRunRouter({
+  const running = transport.createAiRunRouter({
     repository: repository({
       ...record,
       run: {
         ...record.run,
         status: "running",
         settlementStatus: "reconciliation_pending",
+        outcome: null,
       },
     }),
     authorizeRunAccess: async () => true,
   });
-  const pendingResponse = await pending.request("/run-1");
-  assert.equal(pendingResponse.status, 200);
-  assert.equal((await pendingResponse.json()).result, null);
+  const runningResponse = await running.request("/run-1");
+  assert.equal(runningResponse.status, 200);
+  assert.equal((await runningResponse.json()).result, null);
 });
 
 test("repository読取はcursorと最大1001件のbounded契約を渡す", async () => {
@@ -522,14 +528,28 @@ test("保持期限切れの明示証跡だけnullable結果を返し、実欠損
   const app = transport.createAiRunRouter({ repository: repository(expired), authorizeRunAccess: async () => true });
   const response = await app.request("http://minori.test/run-1");
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { runId: "run-1", status: "succeeded", settlementStatus: "settled", result: null });
+  assert.deepEqual(await response.json(), {
+    runId: "run-1",
+    status: "succeeded",
+    settlementStatus: "settled",
+    outcome: { kind: "completed", code: null },
+    result: null,
+  });
   assert.equal(response.headers.get("cache-control"), "no-store");
+  const pendingExpired = transport.createAiRunRouter({
+    repository: repository({
+      ...expired,
+      run: { ...record.run, settlementStatus: "reconciliation_pending" },
+    }),
+    authorizeRunAccess: async () => true,
+  });
+  assert.equal((await pendingExpired.request("http://minori.test/run-1")).status, 200);
+  assert.equal((await pendingExpired.request("http://minori.test/run-1").then((pending) => pending.json())).result, null);
   for (const corrupt of [
     { ...record, result: null },
     { ...record, result: null, resultExpired: "true" },
     { ...record, result: null, resultExpired: false },
     { ...record, resultExpired: true },
-    { ...expired, run: { ...record.run, settlementStatus: "reconciliation_pending" } },
     { ...expired, run: { ...record.run, resultReference: null } },
   ]) {
     const invalid = transport.createAiRunRouter({ repository: repository(corrupt), authorizeRunAccess: async () => true });
