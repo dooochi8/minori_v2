@@ -10,6 +10,12 @@ const encoder = new TextEncoder();
 const roles = new Set<TenantRole>(["owner", "admin", "member"]);
 const sessionIdleMs = 14 * 24 * 60 * 60 * 1_000;
 const sessionAbsoluteMs = 30 * 24 * 60 * 60 * 1_000;
+const memberListLimit = 128;
+const displayNameMaxLength = 256;
+const listIdentifierMaxLength = 128;
+const listIdentifierFetchLength = listIdentifierMaxLength + 1;
+const displayNameFetchLength = displayNameMaxLength + 1;
+const statusFetchLength = 17;
 
 type DenialReason = Exclude<AuthorizationDecision, { allowed: true }>["reason"];
 type MutationReason =
@@ -38,6 +44,43 @@ export interface ChangeMembershipRoleRequest extends MutationBase {
 }
 
 export type ExitMembershipRequest = MutationBase;
+
+export interface ListMembersRequest {
+  readonly sessionId: string;
+  readonly actorUserId: string;
+  readonly organizationId: string;
+  readonly nowEpochMs?: number;
+}
+
+export interface ListedMember {
+  readonly membership_id: string;
+  readonly user_id: string;
+  readonly display_name: string | null;
+  readonly role: TenantRole;
+}
+
+export type ListMembersReason =
+  | "invalid_input"
+  | "identity_not_verified"
+  | "identity_inactive"
+  | "session_inactive"
+  | "session_expired"
+  | "not_found"
+  | "organization_inactive"
+  | "membership_inactive"
+  | "membership_ambiguous"
+  | "state_invalid";
+
+export type ListMembersResult =
+  | { readonly ok: true; readonly members: readonly ListedMember[] }
+  | { readonly ok: false; readonly reason: ListMembersReason };
+
+type MemberListScope = "garden" | "self";
+
+interface ActorListAccess {
+  readonly scope: MemberListScope;
+  readonly actorMemberId: string;
+}
 
 interface AuthSnapshot {
   readonly email_verified: number;
@@ -762,4 +805,384 @@ export async function exitMembership(
     }
     throw error;
   }
+}
+
+function listFailure(reason: ListMembersReason): Extract<ListMembersResult, { ok: false }> {
+  return { ok: false, reason };
+}
+
+function memberListScope(role: TenantRole): MemberListScope {
+  return role === "member" ? "self" : "garden";
+}
+
+function validListIdentifier(value: unknown): value is string {
+  return typeof value === "string" &&
+    value.length > 0 &&
+    value.length <= listIdentifierMaxLength &&
+    value.trim() === value;
+}
+
+function readBoundedId(value: unknown, length: unknown): string | null {
+  if (typeof value !== "string" || typeof length !== "number") return null;
+  if (!Number.isSafeInteger(length) || length < 1 || length > listIdentifierMaxLength) return null;
+  if (value.length !== length || value.trim() !== value) return null;
+  return value;
+}
+
+function readVersion(value: unknown): number | null {
+  return validStateVersion(value) ? value : null;
+}
+
+function statusText(value: unknown, length: unknown): string | null {
+  if (typeof value !== "string" || typeof length !== "number") return null;
+  if (!Number.isSafeInteger(length) || length < 1 || value.length !== length) return null;
+  return value;
+}
+
+function readListedRole(value: unknown, length: unknown): TenantRole | null {
+  const role = statusText(value, length);
+  if (role === "owner" || role === "admin" || role === "member") return role;
+  return null;
+}
+
+function readDisplayName(value: unknown, length: unknown): string | null | "invalid" {
+  if (typeof length !== "number" || !Number.isSafeInteger(length) || length < 0) return "invalid";
+  if (length === 0 || length > displayNameMaxLength) return null;
+  if (typeof value !== "string" || value.length === 0) return "invalid";
+  return value;
+}
+
+interface ListSessionRow {
+  readonly email_verified: number;
+  readonly session_expires_at: number;
+  readonly session_created_at: number;
+  readonly session_updated_at: number;
+  readonly user_state_user_id: string | null;
+  readonly user_status: string | null;
+  readonly user_status_length: number | null;
+  readonly user_state_version: number | null;
+}
+
+type SessionGate = { readonly ready: true } | Extract<ListMembersResult, { ok: false }>;
+
+async function readListedSession(
+  database: D1Database,
+  request: ListMembersRequest,
+  nowEpochMs: number,
+): Promise<SessionGate> {
+  const snapshot = await database
+    .prepare(
+      `SELECT user.email_verified AS email_verified,
+              session.expires_at AS session_expires_at,
+              session.created_at AS session_created_at,
+              session.updated_at AS session_updated_at,
+              user_state.user_id AS user_state_user_id,
+              substr(user_state.status, 1, ${statusFetchLength}) AS user_status,
+              length(user_state.status) AS user_status_length,
+              user_state.version AS user_state_version
+       FROM session
+       JOIN user ON user.id = session.user_id
+       LEFT JOIN user_account_states AS user_state ON user_state.user_id = user.id
+       WHERE session.id = ? AND session.user_id = ?`,
+    )
+    .bind(request.sessionId, request.actorUserId)
+    .first<ListSessionRow>();
+
+  if (snapshot === null) return listFailure("session_inactive");
+  if (snapshot.email_verified !== 1) return listFailure("identity_not_verified");
+  if (
+    !validNow(snapshot.session_expires_at) ||
+    !validNow(snapshot.session_created_at) ||
+    !validNow(snapshot.session_updated_at) ||
+    snapshot.session_expires_at <= nowEpochMs ||
+    snapshot.session_created_at <= nowEpochMs - sessionAbsoluteMs ||
+    snapshot.session_updated_at <= nowEpochMs - sessionIdleMs
+  ) {
+    return listFailure("session_expired");
+  }
+
+  const userStatus = statusText(snapshot.user_status, snapshot.user_status_length);
+  if (
+    snapshot.user_state_user_id !== request.actorUserId ||
+    readVersion(snapshot.user_state_version) === null ||
+    userStatus === null
+  ) {
+    return listFailure("state_invalid");
+  }
+  if (userStatus !== "active") {
+    return userStatus === "suspended" || userStatus === "deleted"
+      ? listFailure("identity_inactive")
+      : listFailure("state_invalid");
+  }
+  return { ready: true };
+}
+
+interface ActorListRow {
+  readonly organization_id: string | null;
+  readonly organization_id_length: number | null;
+  readonly organization_status: string | null;
+  readonly organization_status_length: number | null;
+  readonly organization_state_version: number | null;
+  readonly actor_member_id: string | null;
+  readonly actor_member_id_length: number | null;
+  readonly actor_user_id: string | null;
+  readonly actor_user_id_length: number | null;
+  readonly actor_organization_id: string | null;
+  readonly actor_organization_id_length: number | null;
+  readonly actor_role: string | null;
+  readonly actor_role_length: number | null;
+  readonly actor_state_member_id: string | null;
+  readonly actor_state_member_id_length: number | null;
+  readonly actor_state_organization_id: string | null;
+  readonly actor_state_organization_id_length: number | null;
+  readonly actor_state_user_id: string | null;
+  readonly actor_state_user_id_length: number | null;
+  readonly actor_status: string | null;
+  readonly actor_status_length: number | null;
+  readonly actor_state_version: number | null;
+  readonly actor_identity_count: number | null;
+}
+
+type ActorGate = ActorListAccess | Extract<ListMembersResult, { ok: false }>;
+
+function classifyActor(row: ActorListRow, request: ListMembersRequest): ActorGate {
+  if (row.actor_member_id === null || row.actor_user_id === null) {
+    return listFailure("not_found");
+  }
+
+  const actorMemberId = readBoundedId(row.actor_member_id, row.actor_member_id_length);
+  const actorUserId = readBoundedId(row.actor_user_id, row.actor_user_id_length);
+  const actorOrganizationId = readBoundedId(row.actor_organization_id, row.actor_organization_id_length);
+  const stateMemberId = readBoundedId(row.actor_state_member_id, row.actor_state_member_id_length);
+  const stateOrganizationId = readBoundedId(
+    row.actor_state_organization_id,
+    row.actor_state_organization_id_length,
+  );
+  const stateUserId = readBoundedId(row.actor_state_user_id, row.actor_state_user_id_length);
+  const organizationId = readBoundedId(row.organization_id, row.organization_id_length);
+  const role = readListedRole(row.actor_role, row.actor_role_length);
+  const membershipStatus = statusText(row.actor_status, row.actor_status_length);
+  const organizationStatus = statusText(row.organization_status, row.organization_status_length);
+  if (
+    actorMemberId === null ||
+    actorUserId !== request.actorUserId ||
+    actorOrganizationId !== request.organizationId ||
+    organizationId !== request.organizationId ||
+    stateMemberId !== actorMemberId ||
+    stateOrganizationId !== request.organizationId ||
+    stateUserId !== request.actorUserId ||
+    role === null ||
+    readVersion(row.actor_state_version) === null ||
+    readVersion(row.organization_state_version) === null ||
+    row.actor_identity_count !== 1
+  ) {
+    return row.actor_identity_count !== 1
+      ? listFailure("membership_ambiguous")
+      : listFailure("state_invalid");
+  }
+
+  if (organizationStatus === "suspended" || organizationStatus === "deleted") {
+    return listFailure("organization_inactive");
+  }
+  if (organizationStatus !== "active") return listFailure("state_invalid");
+  if (membershipStatus === "suspended" || membershipStatus === "left") {
+    return listFailure("membership_inactive");
+  }
+  if (membershipStatus !== "active") return listFailure("state_invalid");
+  return { scope: memberListScope(role), actorMemberId };
+}
+
+async function readActorAccess(
+  database: D1Database,
+  request: ListMembersRequest,
+): Promise<ActorGate> {
+  const result = await database
+    .prepare(
+      `SELECT substr(organization.id, 1, ${listIdentifierFetchLength}) AS organization_id,
+              length(organization.id) AS organization_id_length,
+              substr(organization_state.status, 1, ${statusFetchLength}) AS organization_status,
+              length(organization_state.status) AS organization_status_length,
+              organization_state.version AS organization_state_version,
+              substr(actor.id, 1, ${listIdentifierFetchLength}) AS actor_member_id,
+              length(actor.id) AS actor_member_id_length,
+              substr(actor.user_id, 1, ${listIdentifierFetchLength}) AS actor_user_id,
+              length(actor.user_id) AS actor_user_id_length,
+              substr(actor.organization_id, 1, ${listIdentifierFetchLength}) AS actor_organization_id,
+              length(actor.organization_id) AS actor_organization_id_length,
+              substr(actor.role, 1, ${statusFetchLength}) AS actor_role,
+              length(actor.role) AS actor_role_length,
+              substr(actor_state.member_id, 1, ${listIdentifierFetchLength}) AS actor_state_member_id,
+              length(actor_state.member_id) AS actor_state_member_id_length,
+              substr(actor_state.organization_id, 1, ${listIdentifierFetchLength}) AS actor_state_organization_id,
+              length(actor_state.organization_id) AS actor_state_organization_id_length,
+              substr(actor_state.user_id, 1, ${listIdentifierFetchLength}) AS actor_state_user_id,
+              length(actor_state.user_id) AS actor_state_user_id_length,
+              substr(actor_state.status, 1, ${statusFetchLength}) AS actor_status,
+              length(actor_state.status) AS actor_status_length,
+              actor_state.version AS actor_state_version,
+              (SELECT COUNT(*)
+                 FROM member AS duplicate
+                WHERE duplicate.organization_id = organization.id
+                  AND duplicate.user_id = ?) AS actor_identity_count
+       FROM organization
+       LEFT JOIN organization_states AS organization_state
+         ON organization_state.organization_id = organization.id
+       LEFT JOIN member AS actor
+         ON actor.organization_id = organization.id AND actor.user_id = ?
+       LEFT JOIN membership_states AS actor_state
+         ON actor_state.member_id = actor.id
+       WHERE organization.id = ?`,
+    )
+    .bind(request.actorUserId, request.actorUserId, request.organizationId)
+    .all<ActorListRow>();
+
+  if (result.results.length === 0) return listFailure("not_found");
+  if (result.results.length !== 1) return listFailure("membership_ambiguous");
+  const row = result.results[0];
+  if (row === undefined) return listFailure("state_invalid");
+  return classifyActor(row, request);
+}
+
+interface VisibleMemberRow {
+  readonly membership_id: string | null;
+  readonly membership_id_length: number | null;
+  readonly user_id: string | null;
+  readonly user_id_length: number | null;
+  readonly role: string | null;
+  readonly role_length: number | null;
+  readonly display_name: string | null;
+  readonly display_name_length: number | null;
+  readonly state_member_id: string | null;
+  readonly state_member_id_length: number | null;
+  readonly state_organization_id: string | null;
+  readonly state_organization_id_length: number | null;
+  readonly state_user_id: string | null;
+  readonly state_user_id_length: number | null;
+  readonly state_status: string | null;
+  readonly state_status_length: number | null;
+  readonly state_version: number | null;
+  readonly joined_user_id: string | null;
+  readonly identity_count: number | null;
+}
+
+function readVisibleMember(
+  row: VisibleMemberRow,
+  organizationId: string,
+): ListedMember | "invalid" | "ambiguous" {
+  if (row.identity_count !== 1) return "ambiguous";
+  const membershipId = readBoundedId(row.membership_id, row.membership_id_length);
+  const userId = readBoundedId(row.user_id, row.user_id_length);
+  const stateMemberId = readBoundedId(row.state_member_id, row.state_member_id_length);
+  const stateOrganizationId = readBoundedId(
+    row.state_organization_id,
+    row.state_organization_id_length,
+  );
+  const stateUserId = readBoundedId(row.state_user_id, row.state_user_id_length);
+  const role = readListedRole(row.role, row.role_length);
+  const displayName = readDisplayName(row.display_name, row.display_name_length);
+  const membershipStatus = statusText(row.state_status, row.state_status_length);
+  if (
+    membershipId === null ||
+    userId === null ||
+    role === null ||
+    displayName === "invalid" ||
+    membershipStatus !== "active" ||
+    stateMemberId !== membershipId ||
+    stateOrganizationId !== organizationId ||
+    stateUserId !== userId ||
+    row.joined_user_id !== userId ||
+    readVersion(row.state_version) === null
+  ) {
+    return "invalid";
+  }
+  return {
+    membership_id: membershipId,
+    user_id: userId,
+    display_name: displayName,
+    role,
+  };
+}
+
+async function readVisibleMembers(
+  database: D1Database,
+  request: ListMembersRequest,
+  access: ActorListAccess,
+): Promise<ListMembersResult> {
+  const seeGarden = access.scope === "garden" ? 1 : 0;
+  const result = await database
+    .prepare(
+      `SELECT substr(member.id, 1, ${listIdentifierFetchLength}) AS membership_id,
+              length(member.id) AS membership_id_length,
+              substr(member.user_id, 1, ${listIdentifierFetchLength}) AS user_id,
+              length(member.user_id) AS user_id_length,
+              substr(member.role, 1, ${statusFetchLength}) AS role,
+              length(member.role) AS role_length,
+              substr(user.name, 1, ${displayNameFetchLength}) AS display_name,
+              length(user.name) AS display_name_length,
+              substr(state.member_id, 1, ${listIdentifierFetchLength}) AS state_member_id,
+              length(state.member_id) AS state_member_id_length,
+              substr(state.organization_id, 1, ${listIdentifierFetchLength}) AS state_organization_id,
+              length(state.organization_id) AS state_organization_id_length,
+              substr(state.user_id, 1, ${listIdentifierFetchLength}) AS state_user_id,
+              length(state.user_id) AS state_user_id_length,
+              substr(state.status, 1, ${statusFetchLength}) AS state_status,
+              length(state.status) AS state_status_length,
+              state.version AS state_version,
+              substr(user.id, 1, ${listIdentifierFetchLength}) AS joined_user_id,
+              (SELECT COUNT(*)
+                 FROM member AS duplicate
+                WHERE duplicate.organization_id = member.organization_id
+                  AND duplicate.user_id = member.user_id) AS identity_count
+       FROM member
+       JOIN membership_states AS state
+         ON state.member_id = member.id
+        AND state.organization_id = member.organization_id
+        AND state.user_id = member.user_id
+        AND state.status = 'active'
+       LEFT JOIN user ON user.id = member.user_id
+       WHERE member.organization_id = ?
+         AND (? = 1 OR member.user_id = ?)
+       ORDER BY member.created_at ASC, member.id ASC
+       LIMIT ?`,
+    )
+    .bind(request.organizationId, seeGarden, request.actorUserId, memberListLimit + 1)
+    .all<VisibleMemberRow>();
+
+  if (result.results.length > memberListLimit) return listFailure("state_invalid");
+
+  const members: ListedMember[] = [];
+  for (const row of result.results) {
+    const listed = readVisibleMember(row, request.organizationId);
+    if (listed === "ambiguous") return listFailure("membership_ambiguous");
+    if (listed === "invalid") return listFailure("state_invalid");
+    members.push(listed);
+  }
+
+  const actorListed = members.some((member) =>
+    member.membership_id === access.actorMemberId && member.user_id === request.actorUserId
+  );
+  if (!actorListed) return listFailure("state_invalid");
+  if (access.scope === "self" && members.length !== 1) return listFailure("state_invalid");
+  return { ok: true, members };
+}
+
+export async function listMembers(
+  database: D1Database,
+  request: ListMembersRequest,
+): Promise<ListMembersResult> {
+  const nowEpochMs = request.nowEpochMs ?? Date.now();
+  if (
+    !validListIdentifier(request.sessionId) ||
+    !validListIdentifier(request.actorUserId) ||
+    !validListIdentifier(request.organizationId) ||
+    !validNow(nowEpochMs)
+  ) {
+    return listFailure("invalid_input");
+  }
+
+  const session = await readListedSession(database, request, nowEpochMs);
+  if ("reason" in session) return session;
+  const access = await readActorAccess(database, request);
+  if ("reason" in access) return access;
+  return readVisibleMembers(database, request, access);
 }
