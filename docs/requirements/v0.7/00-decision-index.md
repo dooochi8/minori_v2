@@ -15,11 +15,11 @@
 | Q9 | 指定 | 実名非推奨、園別保持、運営は原則本文不可 | [06-security-privacy.md](06-security-privacy.md) |
 | Q10 | 指定 | Claude／Gemini中心、検索・OCR・音声を交換可能に | [05-ai-feature-specs/README.md](05-ai-feature-specs/README.md) |
 | Q11 | 登録B／閲覧B | owner・admin管理、全員／管理者限定 | [01-product-requirements.md](01-product-requirements.md) |
-| Q12 | C／追加A | 成果物だけ明示共有、閲覧・コピーのみ、共同編集なし | [03-data-architecture.md](03-data-architecture.md) |
-| Q13 | C／再入園A | 退園でアクセス停止、再入園で保持中の本人履歴を復元 | [03-data-architecture.md](03-data-architecture.md) |
+| Q12 | C／追加A（CR-008で変更） | 成果物だけ明示共有。閲覧とコピー。ダウンロードは画像だけ。共同編集なし（D-8-3） | [01-product-requirements.md](01-product-requirements.md) |
+| Q13 | C／再入園A | 退園で個人データへのアクセスを停止し、共有物は残す。再入園で保持中の本人履歴は復元し、旧共有物の管理権は戻さない（D-8-1） | [03-data-architecture.md](03-data-architecture.md) |
 | Q14 | A | 推奨保持期間を採用。詳細はセキュリティ文書 | [06-security-privacy.md](06-security-privacy.md) |
 | Q15 | C→公開後B | ベータ完全招待制、公開後の園作成は承認制 | [01-product-requirements.md](01-product-requirements.md) |
-| Q16 | A | owner／admin／member、最後のownerを保護 | [01-product-requirements.md](01-product-requirements.md) |
+| Q16 | A | owner／admin／member。最後のownerの退園・降格・アカウント削除を拒否（D-8-2） | [01-product-requirements.md](01-product-requirements.md) |
 | Q17 | B | 国内向け日本語UI、一部生成物の多言語出力 | [01-product-requirements.md](01-product-requirements.md) |
 | Q18 | iOS B／Web B／Offline B | iPhone・iPad、Safari・Chrome・Edge、下書きと再送 | [01-product-requirements.md](01-product-requirements.md)。オフラインは[06](06-security-privacy.md) |
 | Q19 | ドメインなし・正式登録なし | 具体URL／Bundle IDは未入力。Q63で仮ドメイン採用 | [07-release-migration.md](07-release-migration.md) |
@@ -139,6 +139,17 @@
 | D-3-8 | A | 期限切れ招待の再発行は同じレコードをexpiredからpendingへ戻し、Token版と7日期限を更新する。revokedとacceptedは再発行しない | [03-data-architecture.md](03-data-architecture.md) |
 | D-3-9 | A | 保持期間を変えられるのはownerのみ | [06-security-privacy.md](06-security-privacy.md) |
 | D-3-10 | A | Phase 0の最初のownerは監査行つきの運営CLIで作る。該当スクリプトはまだない | [03-data-architecture.md](03-data-architecture.md) |
+
+## CR-008 仮決定（2026-10-10）
+
+共有物の退園、最後のownerのアカウント削除、ダウンロード、保持期間。仮決定であり、再検討できる。Q67とApple削除要件の整合は未解決のまま。
+
+| ID | 仮決定 | 採用する内容 | 正本 |
+|---|---|---|---|
+| D-8-1 | A | 作成者が退園しても共有物は残す。表示は「退園済み」。管理はownerとadmin。再入園しても、退園前に作った共有物の管理権は戻さない | [03-data-architecture.md](03-data-architecture.md) |
+| D-8-2 | A | 最後のownerのアカウント削除は受け付けない。先にownerを移すか、園を削除する。園の削除へは連鎖させない | [01-product-requirements.md](01-product-requirements.md) |
+| D-8-3 | C | 共有物のダウンロードは画像だけ。テキストは閲覧とコピー。Q12をこの決定で変える。共有画面は、端末へ保存した分を回収できないと示す | [01-product-requirements.md](01-product-requirements.md) |
+| D-8-4 | A | 共有物は共有した日から園の会話保持期間（既定365日）まで残す。解除したら閲覧を止め、30日の取消期間のあと削除する | [06-security-privacy.md](06-security-privacy.md) |
 
 ## 優先順位
 
