@@ -265,7 +265,7 @@
     "priority": "Must",
     "phase": "P0→P1",
     "title": "SSE復旧",
-    "acceptance": "切断条件を明記し最終結果95%以上復元、GETでAI再実行0。終端後のGETでRun.outcomeを取得",
+    "acceptance": "SSEの9パターンを各10回（※提案値）し最終結果95%以上復元、GETでAI再実行0。終端後のGETでRun.outcomeを取得。断片の完全再現はT-STREAM-02",
     "test_id": "T-STREAM-01",
     "source": "02-architecture-decisions/ADR-052-ai-execution-cost.md"
   },

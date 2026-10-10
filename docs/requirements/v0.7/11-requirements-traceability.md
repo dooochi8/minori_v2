@@ -33,7 +33,7 @@ Mustは記載Phaseの完了条件。Shouldは不足時の影響と受容を記�
 | REQ-COST-02 | Must | P1 | 将来課金準備 | 決済なしでも園プラン・クレジットを設定できる | T-PLAN-01 | [01-product-requirements.md](01-product-requirements.md) |
 | REQ-COST-03 | Must | P0 | 同時予約 | 並行実行・月跨ぎ・重複精算で二重消費0 | T-COST-02 | [03-data-architecture.md](03-data-architecture.md) |
 | REQ-API-01 | Must | P0 | turn／Run契約 | 同じ操作Keyは同一Run、異なるpayloadは409 | T-IDEM-01 | [04-api-contract.yaml](04-api-contract.yaml) |
-| REQ-API-02 | Must | P0→P1 | SSE復旧 | 切断条件を明記し最終結果95%以上復元、GETでAI再実行0。終端後のGETでRun.outcomeを取得 | T-STREAM-01 | [02-architecture-decisions/ADR-052-ai-execution-cost.md](02-architecture-decisions/ADR-052-ai-execution-cost.md) |
+| REQ-API-02 | Must | P0→P1 | SSE復旧 | SSEの9パターンを各10回（※提案値）し最終結果95%以上復元、GETでAI再実行0。終端後のGETでRun.outcomeを取得。断片の完全再現はT-STREAM-02 | T-STREAM-01 | [02-architecture-decisions/ADR-052-ai-execution-cost.md](02-architecture-decisions/ADR-052-ai-execution-cost.md) |
 | REQ-API-03 | Must | P0 | 永続受付 | 202後にdispatchが消失しない、クラッシュから状態照合 | T-DISPATCH-01 | [02-architecture-decisions/ADR-052-ai-execution-cost.md](02-architecture-decisions/ADR-052-ai-execution-cost.md) |
 | REQ-DATA-01 | Must | P0 | Migration正本 | 空DB再現、更新・途中失敗・復旧を実証 | T-DB-01 | [02-architecture-decisions/ADR-051-migrations.md](02-architecture-decisions/ADR-051-migrations.md) |
 | REQ-PRIV-01 | Must | P0基盤→P1 | 同意とサポート | P0は規約・プライバシー同意の記録と撤回。サポート閲覧はP1で、非共有会話は本人のみ承認 | T-CONSENT-01 | [06-security-privacy.md](06-security-privacy.md) |
@@ -55,6 +55,8 @@ Mustは記載Phaseの完了条件。Shouldは不足時の影響と受容を記�
 | REQ-GOV-01 | Must | 全Phase | 変更管理 | 要件・ADR・試験・理由を同時更新、結果を捏造しない | T-DOC-01 | [09-change-log.md](09-change-log.md) |
 | REQ-UX-01 | Should | P1 | 履歴補助 | タイトル変更・ピン・アーカイブの権限を確認 | T-UX-01 | [01-product-requirements.md](01-product-requirements.md) |
 | REQ-UX-02 | Could | P1以降 | ホーム補助 | お気に入り・並べ替えを利用者設定として分離 | T-UX-02 | [01-product-requirements.md](01-product-requirements.md) |
+
+REQ-API-02の副Test IDはT-STREAM-02（P1、D-11-1）。上表のTest IDはPhase 0の照合に使うT-STREAM-01のままとする。
 
 ## 個別AI App試験
 

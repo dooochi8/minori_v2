@@ -4,9 +4,9 @@
   "document_validation": "passed",
   "checks": {
     "questions": 81,
-    "provisional_decisions": 32,
+    "provisional_decisions": 33,
     "requirements": 51,
-    "local_links_checked": 192,
+    "local_links_checked": 193,
     "openapi_operations": 43,
     "local_openapi_refs_checked": 360,
     "json_schema_components": 13,

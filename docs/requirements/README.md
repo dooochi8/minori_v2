@@ -9,7 +9,7 @@ minori v2の現行要件基準点は [`v0.7/`](./v0.7/README.md) です。`v0.6/
 - v0.7 revised: 2026-10-09 JST（CR-001〜CR-004。判断17件は仮決定）。2026-10-10 JSTに判断3件を追加
 - Source ZIP SHA-256: `6896380ef8e3cb597591756948f360adbcea75b0ae4d14127d8409b711b86a89`
 - v0.6 validation: 81 decisions, 51 requirements, 158 local links, 27 OpenAPI operations
-- v0.7 validation: 81 decisions, 32 provisional decisions, 51 requirements, 192 local links, 43 OpenAPI operations, 13 JSON Schema components, 360 local OpenAPI refs
+- v0.7 validation: 81 decisions, 33 provisional decisions, 51 requirements, 193 local links, 43 OpenAPI operations, 13 JSON Schema components, 360 local OpenAPI refs
 - `v0.6/SHA256SUMS.txt` の22ファイル（ディレクトリは自身を含め23ファイル）は取り込み前に一致確認済み
 - `v0.7/SHA256SUMS.txt` はv0.6と同じ形式で、自身を除く22ファイルを再計算した（ディレクトリは23ファイル）
 
