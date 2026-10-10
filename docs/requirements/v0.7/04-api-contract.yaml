@@ -107,6 +107,78 @@ paths:
               additionalProperties: false
               required:
               - feature_id
+    get:
+      operationId: listConversations
+      summary: 本人の会話一覧
+      description: 本人の会話だけを返す。feature、from、to、cursorで絞る。本人以外、非所属、不明な園は404。未実装。
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: feature
+        in: query
+        required: false
+        schema:
+          enum:
+          - mail
+          - seisaku
+          - nurie
+          - illust
+          - unlimited
+          - youroku
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 一覧
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - items
+                - next_cursor
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Conversation'
+                  next_cursor:
+                    type:
+                    - string
+                    - 'null'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/QuotaExceeded'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /conversations/{conversationId}/turns:
     post:
       operationId: createTurn
@@ -163,6 +235,75 @@ paths:
               additionalProperties: false
               required:
               - message
+  /conversations/{conversationId}/messages:
+    get:
+      operationId: listMessages
+      summary: 本人の会話メッセージ
+      description: 本人の会話だけを返す。チャットの回答はここにある。Artifactにはしない（D-9-2）。本人以外は404。未実装。
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 一覧
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - items
+                - next_cursor
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required:
+                      - id
+                      - role
+                      properties:
+                        id:
+                          type: string
+                        role:
+                          enum:
+                          - user
+                          - assistant
+                        content:
+                          type:
+                          - string
+                          - 'null'
+                        run_id:
+                          type:
+                          - string
+                          - 'null'
+                  next_cursor:
+                    type:
+                    - string
+                    - 'null'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/QuotaExceeded'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /organizations/{organizationId}/ai-runs:
     post:
       operationId: createFormRun
@@ -830,6 +971,38 @@ paths:
         required: true
         schema:
           type: string
+  /artifacts/{artifactId}:
+    get:
+      operationId: getArtifact
+      summary: Artifact取得
+      description: 本人、またはそのArtifactを含む共有の可視範囲にいる人だけ。チャットの回答はこの資源にしない（D-9-2）。範囲外は404。未実装。
+      parameters:
+      - name: artifactId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Artifact'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/QuotaExceeded'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /artifacts/{artifactId}/drafts:
     post:
       operationId: createDraft
@@ -866,8 +1039,8 @@ paths:
   /drafts/{draftId}:
     put:
       operationId: saveDraft
-      summary: 明示保存と版作成
-      description: expected_revision不一致は409。保存版は最大20、原文は別。
+      summary: 自動保存（版なし）と明示保存（版作成）
+      description: create_versionの既定はfalse。falseは現在の版を更新し、20版の枠を消費しない。trueは明示保存で版を作る。expected_revision不一致は409。保存版は最大20、原文は別。
       responses:
         '200':
           description: 成功
@@ -908,15 +1081,143 @@ paths:
                   minimum: 1
                 text:
                   type: string
+                create_version:
+                  type: boolean
+                  default: false
+                  description: falseは現在の版を更新し、20版の枠を消費しない。trueは明示保存で版を作る。
               additionalProperties: false
               required:
               - expected_revision
               - text
+    get:
+      operationId: getDraft
+      summary: 現在の下書き
+      description: 本人の下書きだけ。他人は404。未実装。
+      parameters:
+      - name: draftId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Draft'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/QuotaExceeded'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /drafts/{draftId}/versions:
+    get:
+      operationId: listDraftVersions
+      summary: 保存済みの版一覧
+      description: 本人の明示保存だけ。自動保存の上書きは版にしない。最大20版。他人は404。未実装。
+      parameters:
+      - name: draftId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 一覧
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required:
+                      - version
+                      - text
+                      - saved_at
+                      properties:
+                        version:
+                          type: integer
+                          minimum: 1
+                        text:
+                          type: string
+                        saved_at:
+                          type: string
+                          format: date-time
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/QuotaExceeded'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /drafts/{draftId}/versions/{version}/restore:
+    post:
+      operationId: restoreDraftVersion
+      summary: 保存版を現在の下書きへ戻す
+      description: 指定版の本文を現在の下書きへコピーし、revisionを進める。20版は消費しない。保存済みの版は残す。無い版と他人の下書きは404。未実装。
+      parameters:
+      - name: draftId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: version
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Draft'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/QuotaExceeded'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /artifacts/{artifactId}/shares:
     post:
       operationId: shareArtifact
       summary: 園へ成果物snapshot共有
-      description: 会話全体ではない。在籍中の作成者は自分の共有を確認できる。退園前に作った共有の解除は、退園後と再入園後はownerとadminだけができる（D-8-1）。ダウンロードは画像だけ（D-8-3）。画像を含むときは、共有する画面で端末へ保存した分を回収できないと示す。
+      description: 会話全体ではない。共有元は今の下書きで、未保存の内容も含む。保存済みの版だけには限らない。draft_revisionが現在の下書きと食い違えば409。共有はsnapshotのコピーで、20版を消費しない（D-9-1）。在籍中の作成者は自分の共有を確認できる。退園前に作った共有の解除は、退園後と再入園後はownerとadminだけができる（D-8-1）。ダウンロードは画像だけ（D-8-3）。画像を含むときは、共有する画面で端末へ保存した分を回収できないと示す。
       responses:
         '201':
           description: 成功
@@ -961,9 +1262,11 @@ paths:
                 draft_revision:
                   type: integer
                   minimum: 1
+                  description: 今の下書きのrevision。一致しなければ409（D-9-1）。
               additionalProperties: false
               required:
               - visibility
+              - draft_revision
   /shared-artifacts/{shareId}:
     get:
       operationId: getShare
@@ -1784,6 +2087,7 @@ components:
         required:
         - organization_id
         - feature_id
+        - artifact_ids
         properties:
           organization_id:
             type: string
@@ -1841,6 +2145,11 @@ components:
             - not_started
             - settled
             - reconciliation_pending
+          artifact_ids:
+            type: array
+            items:
+              type: string
+            description: フォーム型Runが作ったArtifactのID。unlimitedは空配列。チャットの回答はArtifactにしない（D-9-2）。
           cancel_requested:
             type: boolean
     Artifact:
