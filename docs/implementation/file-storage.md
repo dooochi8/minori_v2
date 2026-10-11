@@ -1,5 +1,21 @@
 # 非公開ファイル保存基盤
 
+## 成果提出の再開（2026-10-01 JST）
+
+本人が独立レビュー・commit/PR化・Linear反映を承認したため、下記9月30日のローカル限定工程の成果を提出する。署名adapterの製品コードは同日の検証版から変更なし。独立レビューではP1/P2の指摘なし、通常keyとpercent encodingを含むkeyのネットワークなしHMAC検証も成功。実R2・credentials登録・merge/deployは今回も対象外。
+検証と境界は[提出記録](../verification/hirano377-signed-upload-20261001.md)を参照。ファイル入力UIはこの署名adapterとは別の後続差分として扱う。
+
+## 署名PUT接続の作業範囲（2026-09-30 JST）
+
+HIRANO-377、基点 `3d6342067205d967bdfa67bea71988ad8dad8b8c`、branch `codex/HIRANO-377-signed-upload`。
+今回承認は署名PUT adapter・Feature認可のローカル実装／試験のみ。既存の未追跡検証証跡を保持し、実R2、credentials登録、commit/push、PR、Linear等の外部更新、merge/deployは行わない。Issueは開始時にIn Progressを取得済み。
+
+既存のD1冪等port・private file service・Session/所属projectionを再利用する。署名の独自実装はせず、Cloudflare公式例がある `aws4fetch@1.0.20`（MIT、追加の推移依存なし、npm公式registryで2024-08-28公開とintegrityを確認）をAPIだけへ追加する。AWS SDK全体の追加はこのPUT署名だけの用途には不要と判断した。画像入力が仕様化されている`unlimited`だけを明示設定で許可し、既定は無効。保持30日・暗号化・AIへの添付接続・画面は変更しない。
+
+署名URLはBearer権限で、発行後のSession失効だけで即時取消にはならない。PUT期限を15分以下へ固定し、完了／取得時には現在の認可を再検査する。R2実環境のCORS、サイズ制約、署名期限、通常通信95%以上の受入は別Gate。
+
+参照: [Cloudflareの署名URL](https://developers.cloudflare.com/r2/api/s3/presigned-urls/)、[aws4fetch公式例](https://developers.cloudflare.com/r2/examples/aws/aws4fetch/)、[aws4fetch 1.0.20上流](https://github.com/mhart/aws4fetch/tree/v1.0.20)。確認日2026-09-30。
+
 ## 対象
 
 HIRANO-377 第4波として、REQ-FILE-01、REQ-SAFE-01、REQ-ORG-02 のうちローカルで検証できる非公開ファイル経路を実装する。対象は `image/png` のみで、PNGは8-bit RGBA・非インターレース・IHDR/IDAT/IENDだけの最小形式に限定する。JPEG、音声、PDF、未知形式や追加chunkは許可しない。
@@ -54,13 +70,25 @@ D1 CHECKと`loadFile`の両方で、`max_bytes`を1〜5 MiBの安全な整数に
 
 `PresignedUploadRequest`は、サーバー生成key、`image/png`、上限byte、期限を固定する。`issueBoundPresignedUpload`は、issuerが返したPUT grantについて全固定値と許可済みHTTPS originを再照合する。任意URL、別key、別MIME、別期限への差し替えは拒否する。
 
-実S3署名器、署名PUTの公開API、実R2への接続は未実装である。`unconnectedPresignedUploadIssuer`は常に`presigned_upload_unavailable`を返す。AWS署名処理を独自実装しない。
+`presigned-upload.ts`のR2/S3署名adapterは`aws4fetch@1.0.20`を使い、ネットワーク送信せず署名だけを作る。`unconnectedPresignedUploadIssuer`は従来どおり常に`presigned_upload_unavailable`を返す。実R2接続・公開配置は未実施である。AWS署名処理を製品側で独自実装しない。
+
+設定はサーバー側の`FILE_UPLOAD_ACCOUNT_ID`、`FILE_UPLOAD_BUCKET_NAME`、`FILE_UPLOAD_ACCESS_KEY_ID`、`FILE_UPLOAD_SECRET_ACCESS_KEY`、`FILE_UPLOAD_FEATURES`。すべて揃い、R2 account/key形式・bucket名が妥当で、`FILE_UPLOAD_FEATURES=unlimited`の場合だけ標準アプリへ接続する。空欄・不正値ではpending/claim作成前に503。`FILES` bindingと同一bucketであること、bucket限定の最小権限、鍵管理とローテーションは実環境設定時に別途照合する。任意endpoint・public/custom domain・一時credentialsは今回対応しない。
+
+`unlimited`はCore 6で画像入力が定義されたFeatureであり、他のtext formや画像**出力**機能をupload許可へ読み替えない。Featureの明示設定に加え、既存D1認可snapshotで現在の本人・Session・園・所属・Roleを毎回確認する。全有効所属Roleが対象。認可データ取得失敗は成功にしない。Feature一覧の利用可能表示、AI本文へのfile ID取込、Feature別DB権限管理を追加したものではない。
+
+PUT署名は固定のR2 account origin、bucket、サーバー生成key、`Content-Type: image/png`、`Content-Length: size_bytes`、15分以下の期限を拘束する。SDKは標準でContent-Type/Lengthを署名対象から除くため、`allHeaders: true`を必須にして署名対象も確認する。`size_bytes`は今回実ファイルの**正確なbyte数**を指定する（最大5MiB）。ブラウザでは既知サイズのFile/Blobを送り、Content-LengthはHTTPクライアントが自動生成する。未知長stream・chunked転送は対象外。実ブラウザ→R2でのヘッダー/CORS適合は未検証。
+
+SigV4は秒精度なので、署名期限をD1の期限より延ばさず切り捨てる。応答`expires_at`は既存D1契約を維持し、署名の実期限は最大999ms早い。残りの秒単位有効期限がなくなれば署名しない。key内の既エンコード済みtenant segmentはURLへもう一度エンコードし、R2に記録した文字列そのものを指定する。
+
+署名は本文hashを固定しない`UNSIGNED-PAYLOAD`であり、署名PUTが通っても本文を検証済みにはしない。既存completeによるPNG全内容・容量・hash検証、ready version固定と取得時再照合を維持する。有効中のURL再利用・同じkeyの再PUTはできるため、ready後にobjectを変更すると取得はfail closedになる。初期化を再送しても同じreceipt/file IDを使い、期限を延長しない。
 
 ## HTTP adapter の境界
 
 `apps/api/src/transport/files/router.ts` は、親アプリが信頼済みの依存を注入してからmountする薄いHTTP adapterである。現在の経路は次の3つに限定する。
 
-`createApp` はこのrouterを `/api/v1` 配下へmountし、既存のBetter Auth Cookie解決と4KiB bounded readerを共用する。第8波でD1永続冪等性portをrequestごとのDB bindingへ接続した。署名器・Feature認可は標準アプリへ注入していないため、新規uploadは503のままである。既存ファイルの確定・取得は、現SessionとD1/R2を通して実行する。実Cookie結合では合成署名器を注入し、別requestでも同じfile IDを復元すること、commit適用後の応答喪失から復帰すること、再送時の現在所属検査を確認する。実署名PUTやremote R2の検証とは区別する。
+`createApp` はこのrouterを `/api/v1` 配下へmountし、既存のBetter Auth Cookie解決と4KiB bounded readerを共用する。第8波でD1永続冪等性portをrequestごとのDB bindingへ接続した。今回、request bindingから署名器・Feature認可を解決するfactoryを接続した。承認済み実設定はまだなく、通常のローカル起動では新規uploadは503のままである。既存ファイルの確定・取得は、現SessionとD1/R2を通して実行する。実Cookie結合は合成署名器の既存試験に加え、合成credentialsを使う実SDK署名→独立Node HMAC検証→local R2保存→complete/contentまで確認する。これはin-processの疑似PUTで、実R2や実HTTP uploadではない。
+
+初期化では署名前のFeature検査だけでなく、署名後・receipt commit後・replay返却前にも現在のpending／Session／所属／Featureを確認する。commit前の失効なら所有claimのCAS付きcleanup、commit後の失効・読取失敗はreceipt/pendingを保持してURLを返さない。再検査の直後からレスポンス返却までの完全な原子性、発行済みURLの即時取消は主張しない。
 
 - `POST /organizations/{organizationId}/uploads`: `{feature_id, filename, mime_type, size_bytes}`を受け、サーバー生成のpendingを初期化し、署名済みPUT URLを返す。
 - `POST /files/{fileId}/complete`: 空bodyと`Idempotency-Key`だけを受け、file metadataから園を導出して完了検証する。

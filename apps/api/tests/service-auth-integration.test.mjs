@@ -8,6 +8,8 @@ import { createApp } from "../dist/index.js";
 import { createFileStorageService } from "../dist/domain/files/index.js";
 import { createD1FileInitializeIdempotency } from "../dist/domain/files/idempotency.js";
 import { createDurableAiRepository } from "../dist/domain/ai/persistence.js";
+import { createR2FileUploadDependencies } from "../dist/transport/files/upload-dependencies.js";
+import { verifySyntheticPut } from "./helpers/files-synthetic-s3.mjs";
 
 const origin = "http://minori.test";
 const password = "local-only-service-integration-password";
@@ -84,8 +86,150 @@ async function createFixture(t, serviceOptions = {}) {
     ]);
     return memberId;
   }
-  return { database, bucket, call, signIn, join };
+  return { database, bucket, call, signIn, join, bindings };
 }
+
+const syntheticR2Configuration = {
+  accountId: "a".repeat(32), bucketName: "synthetic-local-files",
+  accessKeyId: "b".repeat(32), secretAccessKey: "c".repeat(64),
+};
+const syntheticR2Bindings = {
+  FILE_UPLOAD_ACCOUNT_ID: syntheticR2Configuration.accountId,
+  FILE_UPLOAD_BUCKET_NAME: syntheticR2Configuration.bucketName,
+  FILE_UPLOAD_ACCESS_KEY_ID: syntheticR2Configuration.accessKeyId,
+  FILE_UPLOAD_SECRET_ACCESS_KEY: syntheticR2Configuration.secretAccessKey,
+  FILE_UPLOAD_FEATURES: "unlimited",
+};
+const uploadPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGPgUbL4DwACCgFmeGgpMwAAAABJRU5ErkJggg==", "base64");
+const signedUploadBody = { feature_id: "unlimited", filename: "synthetic.png", mime_type: "image/png", size_bytes: uploadPng.length };
+const signedUploadPath = "/api/v1/organizations/garden-a/uploads";
+
+test("署名PUT接続は実Cookieから独立署名検査の合成PUT・確定・本人取得まで通る", async (t) => {
+  const fixture = await createFixture(t);
+  Object.assign(fixture.bindings, syntheticR2Bindings);
+  const alice = await fixture.signIn("signed-upload-owner@example.test");
+  const bob = await fixture.signIn("signed-upload-other@example.test");
+  await fixture.join(alice.userId, "garden-a", "member");
+  await fixture.join(bob.userId, "garden-a", "owner");
+  const options = { cookie: alice.cookie, body: signedUploadBody, headers: { "idempotency-key": "signed-upload-flow-0001" } };
+  const initialized = await fixture.call(signedUploadPath, options);
+  assert.equal(initialized.status, 201);
+  assert.equal(initialized.headers.get("cache-control"), "no-store");
+  const receipt = await initialized.json();
+  assert.deepEqual(await (await fixture.call(signedUploadPath, options)).json(), receipt);
+  const row = await fixture.database.prepare("SELECT * FROM private_files WHERE id=?").bind(receipt.file_id).first();
+  assert.equal(row.status, "pending");
+  const putKey = verifySyntheticPut({ url: receipt.upload_url, method: "PUT", headers: { "content-type": "image/png", "content-length": String(uploadPng.length) }, bytes: uploadPng, now: Date.now(), configuration: syntheticR2Configuration });
+  assert.equal(putKey, row.object_key);
+  const path = `/api/v1/files/${receipt.file_id}`;
+  assert.equal((await fixture.call(`${path}/content`, { cookie: alice.cookie })).status, 409);
+  // This is an in-process test receiver, NOT a network PUT to Cloudflare.
+  await fixture.bucket.put(putKey, uploadPng, { httpMetadata: { contentType: "image/png" } });
+  const complete = { method: "POST", cookie: alice.cookie, headers: { "idempotency-key": "signed-upload-complete-0001" } };
+  assert.equal((await fixture.call(`${path}/complete`, { ...complete, cookie: bob.cookie })).status, 403);
+  assert.equal((await fixture.call(`${path}/complete`, complete)).status, 200);
+  assert.equal((await fixture.call(`${path}/complete`, complete)).status, 200);
+  assert.equal((await fixture.call(`${path}/content`, { cookie: bob.cookie })).status, 403);
+  const content = await fixture.call(`${path}/content`, { cookie: alice.cookie });
+  assert.equal(content.status, 200);
+  assert.equal(content.headers.get("cache-control"), "no-store");
+  assert.deepEqual(Buffer.from(await content.arrayBuffer()), uploadPng);
+  assert.notEqual((await fixture.call(signedUploadPath, options)).status, 201);
+  await fixture.database.prepare("UPDATE membership_states SET status='suspended',version=version+1 WHERE user_id=?").bind(alice.userId).run();
+  assert.equal((await fixture.call(`${path}/content`, { cookie: alice.cookie })).status, 403);
+});
+
+test("署名PUTの未設定・不正設定・Feature外・他園・不正入力は保存前に拒否する", async (t) => {
+  const fixture = await createFixture(t);
+  const alice = await fixture.signIn("signed-upload-denied@example.test");
+  await fixture.join(alice.userId, "garden-a", "owner");
+  const options = { cookie: alice.cookie, body: signedUploadBody, headers: { "idempotency-key": "signed-upload-denied-0001" } };
+  for (const setting of [ {}, { ...syntheticR2Bindings, FILE_UPLOAD_SECRET_ACCESS_KEY: "" }, { ...syntheticR2Bindings, FILE_UPLOAD_ACCOUNT_ID: "https://untrusted.example" }, { ...syntheticR2Bindings, FILE_UPLOAD_FEATURES: "mail" } ]) {
+    for (const key of Object.keys(syntheticR2Bindings)) delete fixture.bindings[key];
+    Object.assign(fixture.bindings, setting);
+    assert.equal((await fixture.call(signedUploadPath, options)).status, 503);
+  }
+  Object.assign(fixture.bindings, syntheticR2Bindings);
+  assert.equal((await fixture.call(signedUploadPath, { ...options, cookie: undefined })).status, 401);
+  assert.equal((await fixture.call(signedUploadPath, { ...options, requestOrigin: "https://untrusted.example" })).status, 403);
+  for (const feature_id of ["mail", "nurie", "unknown", "__proto__"]) {
+    assert.equal((await fixture.call(signedUploadPath, { ...options, body: { ...signedUploadBody, feature_id } })).status, feature_id === "__proto__" ? 400 : 403);
+  }
+  assert.equal((await fixture.call("/api/v1/organizations/garden-b/uploads", options)).status, 403);
+  for (const bad of [{ size_bytes: 0 }, { size_bytes: 5 * 1024 * 1024 + 1 }, { mime_type: "text/plain" }, { object_key: "forged" }]) {
+    assert.equal((await fixture.call(signedUploadPath, { ...options, body: { ...signedUploadBody, ...bad } })).status, 400);
+  }
+  assert.equal((await fixture.database.prepare("SELECT COUNT(*) AS count FROM private_files").first()).count, 0);
+  assert.equal((await fixture.database.prepare("SELECT COUNT(*) AS count FROM file_initialize_idempotency_records").first()).count, 0);
+});
+
+test("署名PUT発行中の所属失効はURLを返さずpendingとclaimを掃除する", async (t) => {
+  const fixture = await createFixture(t, { files: { createUploadDependencies(bindings) {
+    const dependencies = createR2FileUploadDependencies(bindings);
+    return { ...dependencies, presignedUploadIssuer: { async issue(request) {
+      const grant = await dependencies.presignedUploadIssuer.issue(request);
+      await bindings.DB.prepare("UPDATE membership_states SET status='suspended',version=version+1 WHERE organization_id='garden-a'").run();
+      return grant;
+    } } };
+  } } });
+  Object.assign(fixture.bindings, syntheticR2Bindings);
+  const alice = await fixture.signIn("signed-upload-race@example.test");
+  await fixture.join(alice.userId, "garden-a");
+  const response = await fixture.call(signedUploadPath, { cookie: alice.cookie, body: signedUploadBody, headers: { "idempotency-key": "signed-upload-race-0001" } });
+  assert.equal(response.status, 403);
+  assert.equal("upload_url" in await response.json(), false);
+  assert.equal((await fixture.database.prepare("SELECT COUNT(*) AS count FROM private_files").first()).count, 0);
+  assert.equal((await fixture.database.prepare("SELECT COUNT(*) AS count FROM file_initialize_idempotency_records WHERE status='committed'").first()).count, 0);
+});
+
+test("署名PUTを通った同容量の偽PNGも完了検証で拒否し取得不能にする", async (t) => {
+  const fixture = await createFixture(t);
+  Object.assign(fixture.bindings, syntheticR2Bindings);
+  const alice = await fixture.signIn("signed-upload-invalid-content@example.test");
+  await fixture.join(alice.userId, "garden-a");
+  const initialized = await fixture.call(signedUploadPath, { cookie: alice.cookie, body: signedUploadBody, headers: { "idempotency-key": "signed-upload-invalid-png-0001" } });
+  assert.equal(initialized.status, 201);
+  const receipt = await initialized.json();
+  const bytes = Buffer.from(uploadPng); bytes[0] = 0;
+  const key = verifySyntheticPut({ url: receipt.upload_url, method: "PUT", headers: { "content-type": "image/png", "content-length": String(bytes.length) }, bytes, now: Date.now(), configuration: syntheticR2Configuration });
+  assert.ok(key);
+  await fixture.bucket.put(key, bytes, { httpMetadata: { contentType: "image/png" } });
+  const completed = await fixture.call(`/api/v1/files/${receipt.file_id}/complete`, { method: "POST", cookie: alice.cookie, headers: { "idempotency-key": "signed-upload-invalid-complete-0001" } });
+  assert.equal(completed.status, 409);
+  assert.equal((await completed.json()).code, "FILE_REJECTED");
+  assert.equal((await fixture.database.prepare("SELECT status FROM private_files WHERE id=?").bind(receipt.file_id).first()).status, "rejected");
+  assert.equal((await fixture.call(`/api/v1/files/${receipt.file_id}/content`, { cookie: alice.cookie })).status, 409);
+});
+
+test("署名PUTのcommit中にFeatureを停止したらreceiptを保持してURL返却を拒否する", async (t) => {
+  const fixture = await createFixture(t, { files: { createInitializeIdempotency(bindings) {
+    const port = createD1FileInitializeIdempotency(bindings.DB);
+    return { async begin(input) {
+      const claim = await port.begin(input);
+      return claim.kind !== "new" ? claim : { ...claim, async commit(receipt) {
+        await claim.commit(receipt);
+        bindings.FILE_UPLOAD_FEATURES = "";
+      } };
+    } };
+  } } });
+  Object.assign(fixture.bindings, syntheticR2Bindings);
+  const alice = await fixture.signIn("signed-upload-disable@example.test");
+  await fixture.join(alice.userId, "garden-a");
+  const options = { cookie: alice.cookie, body: signedUploadBody, headers: { "idempotency-key": "signed-upload-disable-0001" } };
+  const denied = await fixture.call(signedUploadPath, options);
+  assert.equal(denied.status, 403);
+  assert.equal("upload_url" in await denied.json(), false);
+  const row = await fixture.database.prepare("SELECT file_id,status FROM file_initialize_idempotency_records").first();
+  assert.equal(row.status, "committed");
+  assert.equal((await fixture.call(signedUploadPath, options)).status, 503);
+  fixture.bindings.FILE_UPLOAD_FEATURES = "unlimited";
+  const replay = await fixture.call(signedUploadPath, options);
+  assert.equal(replay.status, 201);
+  assert.equal((await replay.json()).file_id, row.file_id);
+  await fixture.database.prepare("UPDATE membership_states SET status='suspended',version=version+1 WHERE user_id=?").bind(alice.userId).run();
+  assert.equal((await fixture.call(signedUploadPath, options)).status, 403);
+  assert.equal((await fixture.database.prepare("SELECT COUNT(*) AS count FROM private_files").first()).count, 1);
+});
 
 function syntheticUploadServices(overrides = {}) {
   return { files: {

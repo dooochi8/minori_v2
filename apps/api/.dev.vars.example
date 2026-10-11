@@ -1,2 +1,12 @@
 # 32文字以上のランダム値をローカルの .dev.vars.development に設定する。
 AUTH_SECRET=
+
+# 署名PUTは下記すべての承認済み設定がある場合だけ有効。空欄のままなら503。
+# 今回のローカル検証は合成値をテスト内だけで使う。実キー生成／登録は別承認。
+# bucketはFILES bindingと同じ非公開R2 bucketであることを実環境Gateで照合する。
+FILE_UPLOAD_ACCOUNT_ID=
+FILE_UPLOAD_BUCKET_NAME=
+FILE_UPLOAD_ACCESS_KEY_ID=
+FILE_UPLOAD_SECRET_ACCESS_KEY=
+# 仕様に画像入力がある unlimited のみ対応。既定では有効化しない。
+FILE_UPLOAD_FEATURES=
