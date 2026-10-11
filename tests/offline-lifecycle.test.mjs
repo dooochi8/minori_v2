@@ -210,7 +210,7 @@ test("遅延した401は開始時にowner不明なら新しいuserの下書き�
   currentTab.close();
 });
 
-test("同一userの再ログインで古いclear ticketを再利用しない", async () => {
+test("同一userの再activate後のlogoutはticketを読み直して下書きを0件にする", async () => {
   const indexedDB = new IDBFactory();
   const store = createIndexedDbOfflineDraftStore({
     indexedDB,
@@ -220,19 +220,40 @@ test("同一userの再ログインで古いclear ticketを再利用しない", a
   const initialTicket = await store.getActiveUserTicket();
   await store.switchActiveUser("user-a", initialTicket);
   const oldTicket = await store.getActiveUserTicket();
-  const currentDraft = draft("user-a", "user-a-draft");
-  await save(store, currentDraft);
+  await save(store, draft("user-a", "user-a-draft"));
 
   await store.switchActiveUser("user-a", oldTicket);
-  assert.deepEqual(
-    await lifecycle.clearForLogout("user-a", oldTicket),
-    { ok: false, code: "stale_ticket" },
-  );
-  assert.deepEqual(await store.getActiveUserTicket(), {
+  assert.deepEqual(await lifecycle.clearForLogout("user-a", oldTicket), {
+    ok: true,
     userId: "user-a",
-    markerGeneration: 2,
   });
-  assert.deepEqual(await list(store, "user-a"), [currentDraft]);
+  assert.deepEqual(await store.getActiveUserTicket(), {
+    userId: null,
+    markerGeneration: 3,
+  });
+  assert.deepEqual(await list(store, "user-a"), []);
+  store.close();
+});
+
+test("別userのactivateで古くなったclearは相手の下書きを消さない", async () => {
+  const indexedDB = new IDBFactory();
+  const store = createIndexedDbOfflineDraftStore({
+    indexedDB,
+    databaseName: "offline-lifecycle-other-user-clear",
+  });
+  const lifecycle = createOfflineDraftLifecycle({ store });
+  const initialTicket = await store.getActiveUserTicket();
+  await store.switchActiveUser("user-a", initialTicket);
+  const oldTicket = await store.getActiveUserTicket();
+  const otherDraft = draft("user-b", "user-b-draft");
+  await save(store, otherDraft);
+  await store.switchActiveUser("user-b", oldTicket);
+
+  const cleanup = await lifecycle.clearForLogout("user-a", oldTicket);
+  assert.deepEqual(cleanup, { ok: false, code: "stale_ticket" });
+  assert.equal(cleanup.sameUser, undefined);
+  assert.deepEqual(await list(store, "user-b"), [otherDraft]);
+  assert.equal(await store.getActiveUserId(), "user-b");
   store.close();
 });
 
@@ -287,6 +308,10 @@ test("stale_ticketはログイン欄を塞がず、他の失敗はLOCAL CLEANUP�
   assert.equal(
     deviceDraftCleanupPresentation({ ok: false, code: "stale_ticket" }),
     "sign_in",
+  );
+  assert.equal(
+    deviceDraftCleanupPresentation({ ok: false, code: "stale_ticket", sameUser: true }),
+    "local_cleanup",
   );
   assert.equal(
     deviceDraftCleanupPresentation({ ok: false, code: "corrupt_row" }),
