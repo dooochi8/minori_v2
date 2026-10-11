@@ -113,6 +113,8 @@ export async function readBoundedJson(request: Request): Promise<unknown> {
     reader.releaseLock();
   }
 
+  if (receivedBytes === 0) throw new Error("AUTH_BODY_EMPTY");
+
   const bytes = new Uint8Array(receivedBytes);
   let offset = 0;
   for (const chunk of chunks) {
