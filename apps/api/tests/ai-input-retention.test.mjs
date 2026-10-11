@@ -227,6 +227,48 @@ test("期限ちょうどでも未終端Runは残し、終端Runだけを消す",
   assert.equal(await inputRow(fixture.database, "run-future").then((row) => row.retention_expires_at), FUTURE);
 });
 
+test("壊れたcreated_atでも期限切れの入力本文を削除する", async (t) => {
+  const fixture = await createFixture(t);
+  await insertRunAndInput(fixture.database, { runId: "run-corrupt-created-at" });
+  await fixture.database.prepare(
+    "UPDATE ai_run_inputs SET created_at = 'not-a-timestamp' WHERE run_id = ?",
+  ).bind("run-corrupt-created-at").run();
+  await insertRunAndInput(fixture.database, {
+    runId: "run-inverted-created-at",
+    createdAt: NOW,
+  });
+  await insertRunAndInput(fixture.database, {
+    runId: "run-corrupt-future",
+    retentionExpiresAt: FUTURE,
+  });
+  await fixture.database.prepare(
+    "UPDATE ai_run_inputs SET created_at = 'not-a-timestamp' WHERE run_id = ?",
+  ).bind("run-corrupt-future").run();
+  await insertRunAndInput(fixture.database, { runId: "run-corrupt-scope" });
+  await fixture.database.prepare(
+    "UPDATE ai_run_inputs SET created_at = 'not-a-timestamp', user_id = 'user-b' WHERE run_id = ?",
+  ).bind("run-corrupt-scope").run();
+
+  const result = await fixture.retention.run({ organizationId: "garden-a", now: NOW });
+  assert.deepEqual(result, { scanned: 3, purged: 2, skipped: 1, nextCursor: null });
+  assert.equal(await inputRow(fixture.database, "run-corrupt-created-at"), null);
+  assert.equal(await inputRow(fixture.database, "run-inverted-created-at"), null);
+  const future = await inputRow(fixture.database, "run-corrupt-future");
+  assert.equal(future.created_at, "not-a-timestamp");
+  assert.equal(future.retention_expires_at, FUTURE);
+  const mismatched = await inputRow(fixture.database, "run-corrupt-scope");
+  assert.equal(mismatched.user_id, "user-b");
+  assert.equal(mismatched.created_at, "not-a-timestamp");
+  const tombstone = await fixture.database.prepare(
+    "SELECT id, resource_id, cause FROM deletion_tombstones WHERE resource_id = ?",
+  ).bind("run-corrupt-created-at").first();
+  assert.deepEqual(tombstone, {
+    id: "ai-run-input:run-corrupt-created-at:retention_expired",
+    resource_id: "run-corrupt-created-at",
+    cause: "retention_expired",
+  });
+});
+
 test("園・本人scopeを限定し、scope不整合のRunは削除しない", async (t) => {
   const fixture = await createFixture(t);
   await insertRunAndInput(fixture.database, {
@@ -314,8 +356,8 @@ test("満杯page末尾の破損候補でも先行件数と再開境界を失わ�
     const first = await fixture.retention.run({ organizationId: "garden-a", now: NOW, limit: 2 });
     assert.deepEqual(first, {
       scanned: 2,
-      purged: 1,
-      skipped: 1,
+      purged: 2,
+      skipped: 0,
       nextCursor: { retentionExpiresAt: EXPIRED, runId: "run-z-malformed-tail" },
     });
     const second = await fixture.retention.run({
@@ -325,7 +367,7 @@ test("満杯page末尾の破損候補でも先行件数と再開境界を失わ�
       cursor: first.nextCursor,
     });
     assert.deepEqual(second, { scanned: 0, purged: 0, skipped: 0, nextCursor: null });
-    assert.notEqual(await inputRow(fixture.database, "run-z-malformed-tail"), null);
+    assert.equal(await inputRow(fixture.database, "run-z-malformed-tail"), null);
   });
 
   await t.test("ordering key破損は先行purgeをprogress付きで通知", async (t) => {
