@@ -42,6 +42,7 @@ const migrationNames = [
   "0012_grey_exiles.sql",
   "0013_motionless_gladiator.sql",
   "0014_easy_ted_forrester.sql",
+  "0015_salty_jean_grey.sql",
 ];
 
 function run(command, args, options = {}) {
