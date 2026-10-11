@@ -322,6 +322,69 @@ test("atomic active-user switch reads the current marker across tabs before clea
   secondTab.close();
 });
 
+test("reads a non-zero active-user generation and clears only that user's drafts", async () => {
+  const indexedDB = new IDBFactory();
+  const name = "nonzero-active-user-generation";
+  const initial = createIndexedDbOfflineDraftStore({ indexedDB, databaseName: name });
+  const owned = draft({ draftId: "owned", userId: "user-1" });
+  const other = draft({
+    draftId: "other",
+    userId: "user-2",
+    submission: {
+      featureId: "letter",
+      clientOperationId: "other-operation",
+      idempotencyKey: "other-idempotency",
+    },
+  });
+  await saveWithCurrentGuard(initial, owned, {
+    nowMs: 1_000,
+    formContract,
+    expectedUpdatedAtMs: null,
+  });
+  await saveWithCurrentGuard(initial, other, {
+    nowMs: 1_000,
+    formContract,
+    expectedUpdatedAtMs: null,
+  });
+  initial.close();
+
+  const database = await openDatabase(indexedDB, name, 1);
+  const transaction = database.transaction(["user-generations"], "readwrite");
+  const done = transactionDone(transaction);
+  transaction.objectStore("user-generations").put({
+    userId: "__minori_active_user__",
+    generation: 1,
+    activeUserId: "user-1",
+    markerGeneration: 2,
+  });
+  await done;
+  database.close();
+
+  const reloaded = createIndexedDbOfflineDraftStore({ indexedDB, databaseName: name });
+  assert.deepEqual(await reloaded.getActiveUserTicket(), {
+    userId: "user-1",
+    markerGeneration: 2,
+  });
+  await assert.rejects(
+    reloaded.clearForLogout("user-1", { userId: "user-1", markerGeneration: 0 }),
+    assertStoreCode("stale_ticket"),
+  );
+  assert.deepEqual(
+    (await readAllDraftRows(indexedDB, name)).map((row) => row.draftId).sort(),
+    ["other", "owned"],
+  );
+  await reloaded.clearForLogout("user-1", { userId: "user-1", markerGeneration: 2 });
+  assert.deepEqual(
+    (await readAllDraftRows(indexedDB, name)).map((row) => row.draftId),
+    ["other"],
+  );
+  assert.deepEqual(await reloaded.getActiveUserTicket(), {
+    userId: null,
+    markerGeneration: 3,
+  });
+  reloaded.close();
+});
+
 test("accepts a legacy active-user marker and upgrades its ticket generation", async () => {
   const indexedDB = new IDBFactory();
   const name = "legacy-active-user-marker";
