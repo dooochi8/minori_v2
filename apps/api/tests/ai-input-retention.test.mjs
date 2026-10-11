@@ -50,7 +50,29 @@ async function createFixture(t) {
   t.after(() => miniflare.dispose());
   const database = await miniflare.getD1Database("DB");
   await applyMigrations(database);
+  await ensureDeletionTombstones(database);
   return { database, retention: createAiInputRetentionService({ database }) };
+}
+
+async function ensureDeletionTombstones(database) {
+  await database.prepare(
+    `CREATE TABLE IF NOT EXISTS deletion_tombstones (
+      id TEXT PRIMARY KEY NOT NULL,
+      organization_id TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      resource_type TEXT NOT NULL,
+      resource_id TEXT NOT NULL,
+      cause TEXT NOT NULL,
+      requested_at TEXT NOT NULL,
+      cancellation_deadline TEXT,
+      purge_due_at TEXT NOT NULL,
+      d1_completed_at TEXT,
+      backup_expires_at TEXT,
+      CHECK (cause = 'retention_expired'),
+      CHECK (resource_type = 'ai_run_input'),
+      CHECK (cancellation_deadline IS NULL)
+    )`,
+  ).run();
 }
 
 async function insertRunAndInput(database, {
@@ -59,7 +81,7 @@ async function insertRunAndInput(database, {
   userId = "user-a",
   retentionExpiresAt = EXPIRED,
   createdAt = "2026-09-27T00:00:00.000Z",
-  status = "queued",
+  status = "succeeded",
 } = {}) {
   await database.batch([
     database.prepare(
@@ -130,6 +152,10 @@ test("期限切れ本文を物理削除し、Runと本文以外の正本を残�
   const sql = [];
   const database = new Proxy(fixture.database, {
     get(target, property, receiver) {
+      if (property === "batch") {
+        const batch = Reflect.get(target, property, target);
+        return (statements) => batch.call(target, statements);
+      }
       if (property !== "prepare") return Reflect.get(target, property, receiver);
       return (statement) => {
         sql.push(statement);
@@ -155,14 +181,37 @@ test("期限切れ本文を物理削除し、Runと本文以外の正本を残�
   for (const [table, count] of Object.entries(before)) {
     assert.equal(await rowCount(fixture.database, table), count, `${table} must remain`);
   }
+  const tombstone = await fixture.database.prepare(
+    "SELECT id, organization_id, user_id, resource_type, resource_id, cause, requested_at, cancellation_deadline, purge_due_at, d1_completed_at, backup_expires_at FROM deletion_tombstones",
+  ).all();
+  assert.equal(tombstone.results.length, 1);
+  assert.deepEqual(tombstone.results[0], {
+    id: "ai-run-input:run-expired:retention_expired",
+    organization_id: "garden-a",
+    user_id: "user-a",
+    resource_type: "ai_run_input",
+    resource_id: "run-expired",
+    cause: "retention_expired",
+    requested_at: NOW,
+    cancellation_deadline: null,
+    purge_due_at: EXPIRED,
+    d1_completed_at: NOW,
+    backup_expires_at: null,
+  });
+  assert.equal(sql.some((statement) => statement.includes("input_json")), false);
 });
 
-test("期限境界・期限前・実行中Runを区別し、本文以外を再実行で消費しない", async (t) => {
+test("期限ちょうどでも未終端Runは残し、終端Runだけを消す", async (t) => {
   const fixture = await createFixture(t);
   await insertRunAndInput(fixture.database, {
     runId: "run-at-boundary",
     retentionExpiresAt: NOW,
     status: "running",
+  });
+  await insertRunAndInput(fixture.database, {
+    runId: "run-terminal-boundary",
+    retentionExpiresAt: NOW,
+    status: "succeeded",
   });
   await insertRunAndInput(fixture.database, {
     runId: "run-future",
@@ -171,7 +220,8 @@ test("期限境界・期限前・実行中Runを区別し、本文以外を再�
   });
   const first = await fixture.retention.run({ organizationId: "garden-a", now: NOW });
   assert.deepEqual(first, { scanned: 1, purged: 1, skipped: 0, nextCursor: null });
-  assert.equal(await inputRow(fixture.database, "run-at-boundary"), null);
+  assert.notEqual(await inputRow(fixture.database, "run-at-boundary"), null);
+  assert.equal(await inputRow(fixture.database, "run-terminal-boundary"), null);
   assert.notEqual(await inputRow(fixture.database, "run-future"), null);
   assert.equal((await fixture.retention.run({ organizationId: "garden-a", now: NOW })).scanned, 0);
   assert.equal(await inputRow(fixture.database, "run-future").then((row) => row.retention_expires_at), FUTURE);
@@ -292,23 +342,16 @@ test("保持期限・owner競合のDELETE CASは本文を保護する", async (t
     const releasePromise = new Promise((resolve) => { release = resolve; });
     const database = new Proxy(fixture.database, {
       get(target, property, receiver) {
-        if (property !== "prepare") return Reflect.get(target, property, receiver);
-        return (sql) => {
-          const statement = target.prepare(sql);
-          if (!sql.includes("DELETE FROM ai_run_inputs")) return statement;
-          return {
-            bind(...values) {
-              const bound = statement.bind(...values);
-              return {
-                async run() {
-                  reached();
-                  await releasePromise;
-                  return bound.run();
-                },
-              };
-            },
+        if (property === "batch") {
+          const batch = Reflect.get(target, property, target);
+          return async (statements) => {
+            reached();
+            await releasePromise;
+            return batch.call(target, statements);
           };
-        };
+        }
+        if (property !== "prepare") return Reflect.get(target, property, receiver);
+        return (sql) => target.prepare(sql);
       },
     });
     const pending = createAiInputRetentionService({ database }).run({ organizationId: "garden-a", now: NOW });
@@ -329,23 +372,16 @@ test("保持期限・owner競合のDELETE CASは本文を保護する", async (t
     const releasePromise = new Promise((resolve) => { release = resolve; });
     const database = new Proxy(fixture.database, {
       get(target, property, receiver) {
-        if (property !== "prepare") return Reflect.get(target, property, receiver);
-        return (sql) => {
-          const statement = target.prepare(sql);
-          if (!sql.includes("DELETE FROM ai_run_inputs")) return statement;
-          return {
-            bind(...values) {
-              const bound = statement.bind(...values);
-              return {
-                async run() {
-                  reached();
-                  await releasePromise;
-                  return bound.run();
-                },
-              };
-            },
+        if (property === "batch") {
+          const batch = Reflect.get(target, property, target);
+          return async (statements) => {
+            reached();
+            await releasePromise;
+            return batch.call(target, statements);
           };
-        };
+        }
+        if (property !== "prepare") return Reflect.get(target, property, receiver);
+        return (sql) => target.prepare(sql);
       },
     });
     const pending = createAiInputRetentionService({ database }).run({ organizationId: "garden-a", now: NOW });
@@ -384,22 +420,15 @@ test("D1失敗と応答喪失を成功完了にせず、安全に再試行でき
     await insertRunAndInput(fixture.database, { runId: "run-response-loss" });
     const database = new Proxy(fixture.database, {
       get(target, property, receiver) {
-        if (property !== "prepare") return Reflect.get(target, property, receiver);
-        return (sql) => {
-          const statement = target.prepare(sql);
-          if (!sql.includes("DELETE FROM ai_run_inputs")) return statement;
-          return {
-            bind(...values) {
-              const bound = statement.bind(...values);
-              return {
-                async run() {
-                  await bound.run();
-                  throw new Error("D1 response lost");
-                },
-              };
-            },
+        if (property === "batch") {
+          const batch = Reflect.get(target, property, target);
+          return async (statements) => {
+            await batch.call(target, statements);
+            throw new Error("D1 response lost");
           };
-        };
+        }
+        if (property !== "prepare") return Reflect.get(target, property, receiver);
+        return (sql) => target.prepare(sql);
       },
     });
     const service = createAiInputRetentionService({ database });
@@ -456,16 +485,14 @@ test("D1失敗と応答喪失を成功完了にせず、安全に再試行でき
       await insertRunAndInput(fixture.database, { runId });
       const database = new Proxy(fixture.database, {
         get(target, property, receiver) {
+          if (property === "batch") {
+            return async () => [
+              { success: true, results: [], meta: { changes: 1 } },
+              malformed,
+            ];
+          }
           if (property !== "prepare") return Reflect.get(target, property, receiver);
-          return (sql) => {
-            const statement = target.prepare(sql);
-            if (!sql.includes("DELETE FROM ai_run_inputs")) return statement;
-            return {
-              bind(..._values) {
-                return { run: async () => malformed };
-              },
-            };
-          };
+          return (sql) => target.prepare(sql);
         },
       });
       await assert.rejects(
@@ -481,6 +508,17 @@ test("D1失敗と応答喪失を成功完了にせず、安全に再試行でき
       assert.notEqual(await inputRow(fixture.database, runId), null);
     }
   });
+});
+
+test("台帳が無いD1ではpurgeを始めず本文を残す", async (t) => {
+  const fixture = await createFixture(t);
+  await fixture.database.prepare("DROP TABLE deletion_tombstones").run();
+  await insertRunAndInput(fixture.database, { runId: "run-without-ledger" });
+  await assert.rejects(
+    fixture.retention.run({ organizationId: "garden-a", now: NOW }),
+    (error) => isRetentionError(error) && error.outcome === "known" && error.progress === undefined,
+  );
+  assert.notEqual(await inputRow(fixture.database, "run-without-ledger"), null);
 });
 
 test("requestのUTC時刻・scope・limit・cursorをruntime validateする", async (t) => {

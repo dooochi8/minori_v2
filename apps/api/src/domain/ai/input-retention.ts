@@ -88,6 +88,29 @@ interface CandidateRow {
   readonly created_at: string;
 }
 
+/**
+ * A dispatch that can still be claimed, or a Run that has not reached a
+ * terminal status with settlement, is not a deletion candidate. The same
+ * predicate is repeated on the DELETE so a claim that lands after the read
+ * cannot commit a body removal on its own.
+ */
+const ACTIVE_EXECUTION_EXCLUSION = `
+  AND NOT EXISTS (
+    SELECT 1
+      FROM ai_dispatch_outbox AS active_dispatch
+     WHERE active_dispatch.run_id = input.run_id
+       AND active_dispatch.status IN ('pending', 'leased')
+  )
+  AND NOT EXISTS (
+    SELECT 1
+      FROM ai_runs AS active_run
+     WHERE active_run.id = input.run_id
+       AND active_run.status IN ('queued', 'running', 'streaming')
+       AND active_run.settlement_status = 'not_started'
+  )`;
+
+const TOMBSTONE_LEDGER = "deletion_tombstones";
+
 function isRecord(value: unknown): value is UnknownRecord {
   return typeof value === "object" && value !== null;
 }
@@ -241,6 +264,7 @@ async function findCandidates(
           "input.retention_expires_at, input.created_at " +
           "FROM ai_run_inputs AS input WHERE " +
           where.join(" AND ") +
+          ACTIVE_EXECUTION_EXCLUSION +
           " ORDER BY input.retention_expires_at ASC, input.run_id ASC LIMIT ?",
       )
       .bind(...values)
@@ -259,54 +283,94 @@ async function findCandidates(
   return result.results;
 }
 
+function tombstoneId(runId: string): string {
+  return `ai-run-input:${runId}:retention_expired`;
+}
+
+const INPUT_MATCH = `
+  input.run_id = ?
+  AND input.organization_id = ?
+  AND input.user_id = ?
+  AND input.retention_expires_at = ?
+  AND input.created_at = ?
+  AND input.retention_expires_at <= ?
+  AND EXISTS (
+    SELECT 1 FROM ai_runs AS run
+     WHERE run.id = input.run_id
+       AND run.organization_id = input.organization_id
+       AND run.user_id = input.user_id
+       AND run.organization_id = ?
+       AND run.user_id = ?
+  )${ACTIVE_EXECUTION_EXCLUSION}`;
+
+async function assertTombstoneLedger(database: D1Database): Promise<void> {
+  let row: unknown;
+  try {
+    row = await database
+      .prepare(
+        "SELECT 1 AS present FROM sqlite_master WHERE type = 'table' AND name = ?",
+      )
+      .bind(TOMBSTONE_LEDGER)
+      .first();
+  } catch {
+    throw new AiInputRetentionError("storage_unavailable");
+  }
+  if (!isRecord(row) || row.present !== 1) {
+    throw new AiInputRetentionError("storage_unavailable");
+  }
+}
+
 async function deleteCandidate(
   database: D1Database,
   row: CandidateRow,
   now: string,
 ): Promise<0 | 1> {
-  let statement: D1PreparedStatement;
+  const id = tombstoneId(row.run_id);
+  const match = [
+    row.run_id,
+    row.organization_id,
+    row.user_id,
+    row.retention_expires_at,
+    row.created_at,
+    now,
+    row.organization_id,
+    row.user_id,
+  ];
+  let insert: D1PreparedStatement;
+  let removal: D1PreparedStatement;
   try {
-    statement = database.prepare(
-      "DELETE FROM ai_run_inputs " +
-        "WHERE run_id = ? " +
-        "AND organization_id = ? " +
-        "AND user_id = ? " +
-        "AND retention_expires_at = ? " +
-        "AND created_at = ? " +
-        "AND retention_expires_at <= ? " +
-        "AND EXISTS (" +
-        "SELECT 1 FROM ai_runs AS run " +
-        "WHERE run.id = ai_run_inputs.run_id " +
-        "AND run.organization_id = ai_run_inputs.organization_id " +
-        "AND run.user_id = ai_run_inputs.user_id " +
-        "AND run.organization_id = ? " +
-        "AND run.user_id = ?" +
-        ")",
+    insert = database.prepare(
+      "INSERT INTO deletion_tombstones (" +
+        "id, organization_id, user_id, resource_type, resource_id, cause, " +
+        "requested_at, cancellation_deadline, purge_due_at, d1_completed_at, backup_expires_at" +
+        ") SELECT ?, input.organization_id, input.user_id, 'ai_run_input', input.run_id, " +
+        "'retention_expired', ?, NULL, input.retention_expires_at, ?, NULL " +
+        "FROM ai_run_inputs AS input WHERE " +
+        INPUT_MATCH +
+        " AND NOT EXISTS (SELECT 1 FROM deletion_tombstones WHERE id = ?)",
+    );
+    removal = database.prepare(
+      "DELETE FROM ai_run_inputs AS input WHERE " +
+        INPUT_MATCH +
+        " AND EXISTS (SELECT 1 FROM deletion_tombstones WHERE id = ?)",
     );
   } catch {
     throw new AiInputRetentionError("storage_unavailable");
   }
 
-  let result: unknown;
+  let results: readonly unknown[];
   try {
-    result = await statement
-      .bind(
-        row.run_id,
-        row.organization_id,
-        row.user_id,
-        row.retention_expires_at,
-        row.created_at,
-        now,
-        row.organization_id,
-        row.user_id,
-      )
-      .run();
+    results = await database.batch([
+      insert.bind(id, now, now, ...match, id),
+      removal.bind(...match, id),
+    ]);
   } catch {
-    // D1 may have applied the DELETE before the response was lost. Retrying
-    // the same page is safe because this statement is compare-and-delete.
+    // The tombstone insert and the DELETE commit together. A lost response
+    // may already have removed the body, so the caller must not treat it as
+    // a clean zero and must retry from the same cursor.
     throw new AiInputRetentionError("storage_unavailable", "unknown");
   }
-  return readChanges(result);
+  return readChanges(results[1]);
 }
 
 function progress(
@@ -331,6 +395,7 @@ export function createAiInputRetentionService(
   return Object.freeze({
     async run(request: AiInputRetentionRunRequest): Promise<AiInputRetentionRunResult> {
       const { organizationId, userId, now, limit, cursor } = assertRunRequest(request, clock);
+      await assertTombstoneLedger(dependencies.database);
       const rawRows = await findCandidates(
         dependencies.database,
         organizationId,

@@ -56,6 +56,24 @@ async function createFixture(t) {
   t.after(() => miniflare.dispose());
   const database = await miniflare.getD1Database("DB");
   await applyMigrations(database);
+  await database.prepare(
+    `CREATE TABLE IF NOT EXISTS deletion_tombstones (
+      id TEXT PRIMARY KEY NOT NULL,
+      organization_id TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      resource_type TEXT NOT NULL,
+      resource_id TEXT NOT NULL,
+      cause TEXT NOT NULL,
+      requested_at TEXT NOT NULL,
+      cancellation_deadline TEXT,
+      purge_due_at TEXT NOT NULL,
+      d1_completed_at TEXT,
+      backup_expires_at TEXT,
+      CHECK (cause = 'retention_expired'),
+      CHECK (resource_type = 'ai_run_input'),
+      CHECK (cancellation_deadline IS NULL)
+    )`,
+  ).run();
   return { database, repository: createDurableAiRepository(database) };
 }
 
@@ -361,7 +379,7 @@ test("Provider前の期限後purgeはProviderを呼ばず、既知のrelease状�
     userId: USER_ID,
     now: T1,
   });
-  assert.deepEqual(purge, { scanned: 1, purged: 1, skipped: 0, nextCursor: null });
+  assert.deepEqual(purge, { scanned: 0, purged: 0, skipped: 0, nextCursor: null });
   let providerCalls = 0;
 
   const report = await runLocalAiDispatchWorker(workerOptions(database, {
@@ -388,7 +406,7 @@ test("Provider前の期限後purgeはProviderを呼ばず、既知のrelease状�
     reservation_status: "pending",
     results: 0,
   });
-  assert.equal(await inputRow(database), null);
+  assert.notEqual(await inputRow(database), null);
 
   const retry = await runLocalAiDispatchWorker(workerOptions(database, {
     now: () => T1,
@@ -446,7 +464,7 @@ test("Provider実行中の期限満了purgeはunknownへ閉じ、原価reconcile
     userId: USER_ID,
     now: T1,
   });
-  assert.deepEqual(purge, { scanned: 1, purged: 1, skipped: 0, nextCursor: null });
+  assert.deepEqual(purge, { scanned: 0, purged: 0, skipped: 0, nextCursor: null });
   releaseProvider();
   const report = await workerPromise;
 
@@ -462,10 +480,10 @@ test("Provider実行中の期限満了purgeはunknownへ閉じ、原価reconcile
     results: 0,
   });
   assert.equal((await usageRows(database, "unknown")).results.length, 1);
-  assert.equal(await inputRow(database), null);
+  assert.notEqual(await inputRow(database), null);
 });
 
-test("resultRetention callback中のpurgeは成功結果を公開せずunknownへ閉じる", async (t) => {
+test("leased中のsweepは本文を消さず、成功結果を確定する", async (t) => {
   const { database, repository } = await createFixture(t);
   await createPrincipal(database);
   await repository.acceptRun(acceptance({ retention: FUTURE }));
@@ -489,21 +507,20 @@ test("resultRetention callback中のpurgeは成功結果を公開せずunknown�
   }));
 
   assert.equal(providerCalls, 1);
-  assert.deepEqual(purge, { scanned: 1, purged: 1, skipped: 0, nextCursor: null });
-  assert.equal(report.records[0].outcome, "unknown");
-  assert.equal(report.records[0].reason, "input_retention_expired_at_finalize");
+  assert.deepEqual(purge, { scanned: 0, purged: 0, skipped: 0, nextCursor: null });
+  assert.equal(report.records[0].outcome, "completed");
   assert.deepEqual(await state(database), {
-    dispatch_status: "unknown",
-    attempt_status: "unknown",
-    run_status: "running",
-    settlement_status: "reconciliation_pending",
-    reservation_status: "reconcile",
-    results: 0,
+    dispatch_status: "completed",
+    attempt_status: "succeeded",
+    run_status: "succeeded",
+    settlement_status: "settled",
+    reservation_status: "settled",
+    results: 1,
   });
-  assert.equal(await inputRow(database), null);
+  assert.notEqual(await inputRow(database), null);
 });
 
-test("最終atomic guardと本文実削除の競合は精算・結果をcommitせずunknownへ閉じる", async (t) => {
+test("最終atomic guardの期限切れは本文を残したままunknownへ閉じる", async (t) => {
   const { database, repository } = await createFixture(t);
   await createPrincipal(database);
   await repository.acceptRun(acceptance({ retention: FUTURE }));
@@ -546,7 +563,7 @@ test("最終atomic guardと本文実削除の競合は精算・結果をcommit�
 
   assert.equal(providerCalls, 1);
   assert.equal(clock.triggered, true);
-  assert.deepEqual(purge, { scanned: 1, purged: 1, skipped: 0, nextCursor: null });
+  assert.deepEqual(purge, { scanned: 0, purged: 0, skipped: 0, nextCursor: null });
   assert.equal(report.records[0].outcome, "unknown");
   assert.equal(report.records[0].reason, "result_finalize_state_unknown");
   assert.deepEqual(await state(database), {
@@ -557,7 +574,7 @@ test("最終atomic guardと本文実削除の競合は精算・結果をcommit�
     reservation_status: "reconcile",
     results: 0,
   });
-  assert.equal(await inputRow(database), null);
+  assert.notEqual(await inputRow(database), null);
 });
 
 test("完了後purgeはRun等の正本を変えず、結果保持・getRunInput null・再送503を保つ", async (t) => {
