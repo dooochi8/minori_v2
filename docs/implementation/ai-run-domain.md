@@ -4,7 +4,7 @@
 
 対象要件: REQ-AI-01、REQ-AI-02、REQ-AI-04、REQ-API-02、REQ-API-03
 
-対象Test ID: T-AI-01、T-RETRY-01、T-STREAM-01、T-DISPATCH-01、T-LOG-01
+対象Test ID: T-AI-01、T-RETRY-01、T-STREAM-01、T-DISPATCH-01、T-LOG-01、T-RETENTION-01
 
 ## この実装の範囲
 
@@ -24,7 +24,19 @@ Outbox claimは条件付きguardとlease tokenで一度に一所有者だけへ�
 
 受付前にSessionの期限・絶対期限・idle期限・確認済み状態・利用者state version、園state version、現在membershipとmembership state versionを読み、`acceptRun` のUsage予約・Run・Attempt・accepted event・Idempotency・outboxと同じD1 batch内で再検査する。snapshotがbatch中に古くなった場合はguardのCHECK違反で全体をrollbackし、202を返さない。重複keyの同一payloadだけは既存receiptを返すが、再送時も認可guardを再検査する。
 
-HTTP入力本文は `ai_run_inputs` へcanonical JSONとしてRunと同時に保存する。表はRun FK、園ID、本人ID、本文、`retention_expires_at`、作成時刻だけを持ち、event payload・audit・log・RunReceiptへ本文を複製しない。保持期限はserverが選択し、既定365日、園設定候補は30/90/180/365/730日である（園設定UIとpurge jobは未実装）。入力schemaとfile認可は未完成のため、file_idsが非空またはfeature validatorが未設定ならfail-closedとする。`getRunInput` はprivate tableの耐久読取境界で、Run IDだけでは本文を返さず、serverが解決した園・本人scopeと現在時刻を必須にして期限切れ（境界を含む）を返さない。既存のRun状態／SSE本文投影とは別責務である。冪等再送時に本文行が欠損またはfingerprint対象本文と不一致なら202を返さず、永続状態不整合として503へ閉じる。
+HTTP入力本文は `ai_run_inputs` へcanonical JSONとしてRunと同時に保存する。表はRun FK、園ID、本人ID、本文、`retention_expires_at`、作成時刻だけを持ち、event payload・audit・log・RunReceiptへ本文を複製しない。保持期限はserverが選択し、未指定時365日、園設定候補は30/90/180/365/730日である（園設定UIは未実装）。入力schemaとfile認可は未完成のため、file_idsが非空またはfeature validatorが未設定ならfail-closedとする。`getRunInput` はprivate tableの耐久読取境界で、Run IDだけでは本文を返さず、serverが解決した園・本人scopeと現在時刻を必須にして期限切れ（境界を含む）を返さない。既存のRun状態／SSE本文投影とは別責務である。冪等再送時に本文行が欠損またはfingerprint対象本文と不一致なら202を返さず、永続状態不整合として503へ閉じる。
+
+`apps/api/src/domain/ai/input-retention.ts` は、trusted internal callerだけが明示起動するlocal D1の本文purge serviceである。HTTP／cron／scheduledへ自動接続せず、必須の園scope（任意で本人scope）、canonical UTC時刻、1〜100のlimit、`(retention_expires_at, run_id)` keyset cursorをruntime validateする。候補queryは既存の園×保持期限indexを使い、`input_json`をSELECT／報告／ログへ投影しない。期限境界は `retention_expires_at <= now` である。`pending`／`leased` の dispatch、または status が `queued`／`running`／`streaming` かつ settlement が `not_started` の Run は候補にしない。終端と本文削除は、同じ D1 batch の成否で扱う。30日の取消猶予は自動期限へ足さない。
+
+物理削除は候補取得後に、run_id・園・本人・作成時刻・現在の保持期限、現在の `ai_runs` scope、および上の未終端除外が一致する DELETE CAS でのみ行う。同じ batch で `deletion_tombstones` へ起因 `retention_expired` の行を書く。取消期限は付けない。本文は台帳へ複製しない。台帳テーブルが無い D1 では DELETE を始めない。保持期限の延長／短縮、owner変更、別園、Runとのscope不整合、同時削除はCAS敗北として本文を残す。D1の途中失敗は成功結果へ丸めず、D1適用後の応答喪失は適用結果不明として再試行可能なエラーと進捗を返す。再実行は同じcursorから安全に行える。purge対象は `ai_run_inputs` の本文行だけであり、Run／Attempt／events／idempotency／Usage／outbox／resultsは変更しない。期限後の `getRunInput` は既存readerのnull、本文欠損後の同一idempotency再送は既存契約の503を維持する。Provider／Queue／実鍵／課金／E2Eは未接続であり、`deletion_tombstones` は本番 migration に先行投入しない。
+
+### Input本文purgeとDispatchの共存検証
+
+`apps/api/tests/ai-input-dispatch-retention.test.mjs` は、local Miniflare D1と合成Providerだけで、入力本文の物理削除がDispatchの実行・終端精算と混同されない境界を検証する。期限内本文はpurgeせずProvider成功とUsage settleを一度だけ確定する。未終端の dispatch は期限後でも本文を消さない。Provider前に本文が読めない場合はProviderを呼ばず、leaseだけをpendingへ戻す既存retryable契約を維持する。この場合、Usage予約を返却・終端精算したり、既知ゼロ原価へ読み替えたりしない。Provider実行中に期限が今へ落ちても本文行は残し、結果rowは公開・保存しない。結果保持 callback 中の sweep は leased の本文を消さず、期限内の確定は一度だけ成功する。最終 atomic guard の時刻で期限が切れた場合は、本文を残したまま unknown／`reconciliation_pending` へ閉じ、Provider原価を0へ丸めない。
+
+完了後のpurgeは `ai_run_inputs` だけを物理削除し、Run／Attempt／event／idempotency／outbox／Usage／`ai_run_results` の正本行を変えない。結果保持期限内の確定結果は残る一方、`getRunInput` はnullになり、同一受付の冪等再送は既存の永続状態不整合mapper（HTTP 503）へ閉じる。CAS、園・本人scope、期限境界、Provider呼出回数、Usage receiptを同一fixtureで照合する。実Provider、remote／cron／Queue、実鍵、課金、E2Eは別Gateであり、この共存検証から接続しない。
+
+期限後に本文が欠損したままpendingへ戻るDispatchの運用回収方針（自動終端失敗・取消と既知ゼロ原価返却にするか、retryable保持を続けるか）は、本番Queue／cron接続前の業務・運用Gateとして未実施である。Provider後unknownの原価照合とは別の判断として扱う。
 
 domainの公開入口は `apps/api/src/domain/ai/index.ts`。`createApp` は受付factoryを `/api/v1` 配下へmountし、Better Auth Cookieから得たSessionを渡す。信頼済み設定は第2引数の `aiAcceptance` だけから渡し、通常アプリでは未設定のため503、featuresのavailableもfalseのままである。第8波では `GET /api/v1/ai-runs/:runId` と `GET /api/v1/ai-runs/:runId/events` をD1読取repositoryへ接続した。未ログインは読取前に拒否し、Run本人と現在Session・園・所属をGET時および各SSE送出前に再検査する。production用のfake repositoryは含めない。
 
