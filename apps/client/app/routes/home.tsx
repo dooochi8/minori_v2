@@ -4,6 +4,7 @@ import { AI_APPS } from "../app-shell-model";
 import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
+import { Link } from "react-router";
 
 export function meta() {
   return [
@@ -77,11 +78,34 @@ export default function Home() {
             <article className={`ai-app-card ai-app-card--${app.id}`} key={app.id}>
               <div className="ai-app-card__topline">
                 <span className="ai-app-card__mark" aria-hidden="true">{appMarks[app.id]}</span>
-                <span className="coming-soon">準備中</span>
+                <span className="coming-soon">{app.id === "mail" ? "入力可能" : "準備中"}</span>
               </div>
               <h3>{app.name}</h3>
               <p>{app.description}</p>
-              <button type="button" disabled aria-disabled="true">準備中</button>
+              {app.id === "mail" ? (
+                <Link
+                  to="/ai/mail"
+                  className="ai-app-card__mail-link"
+                  style={{
+                    minHeight: "2.6rem",
+                    marginTop: "auto",
+                    padding: "0.65rem 0.8rem",
+                    display: "grid",
+                    placeItems: "center",
+                    border: "1px solid var(--app-accent-strong)",
+                    borderRadius: "0.75rem",
+                    color: "var(--app-on-accent)",
+                    background: "var(--app-accent-strong)",
+                    fontSize: "0.75rem",
+                    fontWeight: 750,
+                    textDecoration: "none",
+                  }}
+                >
+                  入力画面を開く
+                </Link>
+              ) : (
+                <button type="button" disabled aria-disabled="true">準備中</button>
+              )}
             </article>
           ))}
         </div>
