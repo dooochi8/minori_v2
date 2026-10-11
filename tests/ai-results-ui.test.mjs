@@ -1,0 +1,64 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+
+const [runs, run, model, hooks, components, css] = await Promise.all([
+  readFile(new URL("../apps/client/app/routes/runs.tsx", import.meta.url), "utf8"),
+  readFile(new URL("../apps/client/app/routes/run.tsx", import.meta.url), "utf8"),
+  readFile(new URL("../apps/client/app/ai-results/model.ts", import.meta.url), "utf8"),
+  readFile(new URL("../apps/client/app/ai-results/hooks.ts", import.meta.url), "utf8"),
+  readFile(new URL("../apps/client/app/ai-results/components.tsx", import.meta.url), "utf8"),
+  readFile(new URL("../apps/client/app/ai-results/results.css", import.meta.url), "utf8"),
+]);
+
+test("AI結果は本人の履歴を主導線にし、手入力Run IDを要求しない", () => {
+  assert.match(runs, /useAiRunHistory/u);
+  assert.match(runs, /HistoryList/u);
+  assert.match(run, /useParams/u);
+  assert.match(run, /organizationId/u);
+  assert.doesNotMatch(runs, /<input[^>]+run/iu);
+  assert.doesNotMatch(components, /dangerouslySetInnerHTML/u);
+});
+
+test("Result本文は確定GETを正本にし、SSE本文やStorageへ保存しない", () => {
+  assert.match(hooks, /observeAiRunEvents/u);
+  assert.match(hooks, /fetchAiRun\(/u);
+  assert.match(model, /candidate\.runId === expectedRunId/u);
+  assert.doesNotMatch(model, /localStorage|sessionStorage|indexedDB/u);
+  assert.doesNotMatch(hooks, /localStorage|sessionStorage|indexedDB/u);
+  assert.match(components, /<pre>\{run\.result\.content\}<\/pre>/u);
+});
+
+test("画面は認証・bounded履歴のエラー状態と、狭幅・focus・reduced-motionを持つ", () => {
+  for (const value of ["Sessionの有効期限", "AI結果を取得", "精算待ち", "表示期限"]) {
+    assert.match(`${runs}\n${run}\n${components}`, new RegExp(value, "u"));
+  }
+  assert.match(css, /@media \(max-width: 32rem\)/u);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)/u);
+  assert.match(css, /ai-results-history__item:hover/u);
+  assert.doesNotMatch(css, /transition:\s*all/u);
+});
+
+test("feature名は既存AI App定義を再利用し、精算未完了を失敗へ隠さない", () => {
+  assert.match(components, /AI_APPS/u);
+  assert.match(components, /reconciliation_pending/u);
+  assert.match(components, /精算確認待ち/u);
+});
+
+test("主体不一致は本文を表示せず履歴・詳細・再同期の認証再確認へ戻す", () => {
+  assert.match(model, /kind: "identity_mismatch"/u);
+  assert.match(hooks, /result\.kind === "identity_mismatch"/u);
+  assert.match(hooks, /synced === "identity_mismatch"/u);
+  assert.match(hooks, /failure === "identity_mismatch"/u);
+});
+
+test("409再同期の認証更新は一層だけで行う", () => {
+  const reSyncStart = hooks.indexOf("const reSync = async");
+  const reSyncEnd = hooks.indexOf("const observed = await", reSyncStart);
+  assert.ok(reSyncStart >= 0 && reSyncEnd > reSyncStart);
+  assert.doesNotMatch(hooks.slice(reSyncStart, reSyncEnd), /onUnauthorized/u);
+  assert.match(
+    hooks,
+    /const synced = await reSync\(\);[\s\S]*?synced === "unauthorized" \|\| synced === "identity_mismatch"[\s\S]*?onUnauthorized/u,
+  );
+});

@@ -1,0 +1,326 @@
+.ai-results-page {
+  min-width: 0;
+}
+
+.ai-results-heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.ai-results-heading h1,
+.ai-results-detail__heading h1 {
+  max-width: none;
+  margin: 0;
+  color: var(--app-ink);
+  font-size: clamp(2.25rem, 5vw, 4.5rem);
+  line-height: 1.13;
+}
+
+.ai-results-heading > p:last-child {
+  max-width: 34rem;
+  margin: 0.9rem 0 0;
+  color: var(--app-muted);
+  line-height: 1.7;
+}
+
+.ai-results-context {
+  margin-top: 2rem;
+}
+
+.ai-results-detail-context {
+  margin-bottom: 2.2rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--app-line);
+  border-radius: 0.95rem;
+  background: var(--app-surface-soft);
+}
+
+.ai-results-detail-context .step-label {
+  margin-bottom: 0.28rem;
+}
+
+.ai-results-detail-context strong,
+.ai-results-detail-context span {
+  display: block;
+}
+
+.ai-results-detail-context strong {
+  font-size: 0.9rem;
+}
+
+.ai-results-detail-context span {
+  margin-top: 0.22rem;
+  color: var(--app-muted);
+  font-size: 0.7rem;
+}
+
+.ai-results-section {
+  margin-top: 2rem;
+}
+
+.ai-results-section__header {
+  margin-bottom: 0.95rem;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.ai-results-section__header h2 {
+  margin: 0;
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", serif;
+  font-size: clamp(1.45rem, 2.6vw, 2.15rem);
+}
+
+.ai-results-section__header span {
+  color: var(--app-muted);
+  font-size: 0.74rem;
+}
+
+.ai-results-history {
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.7rem;
+  list-style: none;
+}
+
+.ai-results-history__item {
+  min-width: 0;
+  border: 1px solid var(--app-line);
+  border-radius: 1.1rem;
+  background: var(--app-surface);
+  box-shadow: 0 0.55rem 2rem rgb(24 53 45 / 5%);
+}
+
+.ai-results-history__link {
+  min-width: 0;
+  padding: 1rem 1.1rem;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.85rem;
+  color: var(--app-ink);
+  text-decoration: none;
+}
+
+.ai-results-history__icon {
+  width: 2.7rem;
+  height: 2.7rem;
+  display: grid;
+  place-items: center;
+  border-radius: 0.9rem;
+  color: var(--app-accent-strong);
+  background: var(--app-surface-soft);
+  font-size: 1rem;
+}
+
+.ai-results-history__body,
+.ai-results-history__meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ai-results-history__body {
+  gap: 0.24rem;
+}
+
+.ai-results-history__body strong {
+  overflow: hidden;
+  font-size: 0.9rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-results-history__body span,
+.ai-results-history__meta {
+  color: var(--app-muted);
+  font-size: 0.72rem;
+}
+
+.ai-results-history__meta {
+  align-items: end;
+  gap: 0.25rem;
+}
+
+.ai-results-history__meta span {
+  color: var(--app-accent-strong);
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.ai-results-more {
+  width: 100%;
+  min-height: 2.9rem;
+  margin-top: 0.85rem;
+  color: var(--app-accent-strong);
+  background: transparent;
+  border: 1px solid var(--app-line);
+  box-shadow: none;
+}
+
+.ai-results-message {
+  margin-top: 1rem;
+  padding: 1.25rem;
+  border: 1px solid var(--app-line);
+  border-radius: 1.1rem;
+  background: var(--app-surface);
+}
+
+.ai-results-message--error {
+  border-color: rgb(155 68 53 / 24%);
+  background: color-mix(in srgb, var(--app-surface) 87%, #f0b29f);
+}
+
+.ai-results-message--success {
+  border-color: rgb(47 107 86 / 24%);
+}
+
+.ai-results-message h2 {
+  margin: 0;
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", serif;
+  font-size: 1.25rem;
+}
+
+.ai-results-message__body {
+  margin: 0.65rem 0 0;
+  color: var(--app-muted);
+  font-size: 0.82rem;
+  line-height: 1.7;
+}
+
+.ai-results-message__body button {
+  width: auto;
+  min-height: 2.6rem;
+  margin-top: 0.8rem;
+  padding: 0.55rem 0.85rem;
+  box-shadow: none;
+}
+
+.ai-results-detail__heading {
+  max-width: 48rem;
+}
+
+.ai-results-back {
+  display: inline-block;
+  margin-bottom: 1.7rem;
+  color: var(--app-accent-strong);
+  font-size: 0.82rem;
+  font-weight: 750;
+  text-decoration: none;
+}
+
+.ai-results-detail__status {
+  margin: 1rem 0 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--app-muted);
+  font-size: 0.84rem;
+  font-weight: 750;
+}
+
+.ai-results-status-dot {
+  width: 0.68rem;
+  height: 0.68rem;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--app-muted);
+}
+
+.ai-results-status-dot--queued,
+.ai-results-status-dot--running,
+.ai-results-status-dot--streaming { background: #bd8b52; }
+.ai-results-status-dot--succeeded { background: #3d8a65; }
+.ai-results-status-dot--failed,
+.ai-results-status-dot--cancelled { background: #a9583b; }
+
+.ai-results-detail__observing {
+  color: var(--app-muted);
+  font-size: 0.7rem;
+  font-weight: 500;
+}
+
+.ai-results-content {
+  margin-top: 1.8rem;
+  border: 1px solid var(--app-line);
+  border-radius: 1.25rem;
+  background: var(--app-surface);
+  box-shadow: var(--app-shadow);
+  overflow: hidden;
+}
+
+.ai-results-content__heading {
+  padding: 1.15rem 1.25rem;
+  border-bottom: 1px solid var(--app-line);
+}
+
+.ai-results-content__heading .step-label {
+  margin-bottom: 0.35rem;
+}
+
+.ai-results-content__heading h2 {
+  margin: 0;
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", serif;
+  font-size: 1.35rem;
+}
+
+.ai-results-content__heading > span {
+  display: block;
+  margin-top: 0.42rem;
+  overflow-wrap: anywhere;
+  color: var(--app-muted);
+  font-size: 0.68rem;
+}
+
+.ai-results-content pre {
+  max-width: 100%;
+  margin: 0;
+  padding: 1.35rem 1.25rem;
+  overflow: auto;
+  color: var(--app-ink);
+  font: inherit;
+  font-size: 0.92rem;
+  line-height: 1.85;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ai-results-history__item:hover {
+    border-color: var(--app-accent);
+  }
+
+  .ai-results-more:hover:not(:disabled) {
+    color: var(--app-ink);
+    background: var(--app-surface-soft);
+  }
+}
+
+@media (max-width: 32rem) {
+  .ai-results-heading {
+    display: block;
+  }
+
+  .ai-results-history__link {
+    padding: 0.85rem;
+    gap: 0.62rem;
+  }
+
+  .ai-results-history__icon {
+    width: 2.35rem;
+    height: 2.35rem;
+  }
+
+  .ai-results-history__meta time {
+    font-size: 0.64rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-results-history__item,
+  .ai-results-more { transition-duration: 0.01ms; }
+}

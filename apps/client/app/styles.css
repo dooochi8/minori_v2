@@ -565,7 +565,7 @@ html[data-theme="dark"] .session-entry {
   .app-topbar p { margin: 0; font-size: 0.8rem; font-weight: 800; }
   .app-brand--mobile { font-size: 1.25rem; }
   .topbar-settings { justify-self: end; color: var(--app-ink); text-decoration: none; }
-  .bottom-navigation { position: fixed; z-index: 20; right: 0; bottom: 0; left: 0; min-height: calc(4.25rem + env(safe-area-inset-bottom)); padding: 0.45rem max(1rem, env(safe-area-inset-right)) max(0.45rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left)); display: grid; grid-template-columns: repeat(2, 1fr); border-top: 1px solid var(--app-line); background: color-mix(in srgb, var(--app-surface) 94%, transparent); backdrop-filter: blur(14px); }
+  .bottom-navigation { position: fixed; z-index: 20; right: 0; bottom: 0; left: 0; min-height: calc(4.25rem + env(safe-area-inset-bottom)); padding: 0.45rem max(1rem, env(safe-area-inset-right)) max(0.45rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left)); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--app-line); background: color-mix(in srgb, var(--app-surface) 94%, transparent); backdrop-filter: blur(14px); }
   .bottom-navigation a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.15rem; border-radius: 0.7rem; color: var(--app-muted); font-size: 0.62rem; font-weight: 700; text-decoration: none; }
   .bottom-navigation a span { font-size: 1.15rem; }
   .bottom-navigation a[aria-current="page"] { color: var(--app-accent-strong); background: var(--app-surface-soft); }

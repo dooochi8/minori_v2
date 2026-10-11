@@ -152,6 +152,23 @@ test("Idempotency-Key、再送CAS、旧token失効、email一致、二重accept�
     operationId: "operation-accept-old-token-02",
   });
   assert.equal(oldAccept.status, 403);
+  assert.deepEqual(await oldAccept.json(), {
+    code: "INVITATION_FORBIDDEN",
+    message: "招待リンクが無効か、招待先と異なるアカウントです。最新の招待メールと宛先を確認してください。",
+    state: "invalid_or_wrong_account",
+  });
+  fixture.session = { sessionId: "session-wrong-a", userId: "wrong-a" };
+  const wrongAccount = await call(fixture, `/invitations/${invitationId}/accept`, {
+    body: { token: secondToken },
+    operationId: "operation-accept-wrong-account-02",
+  });
+  assert.equal(wrongAccount.status, 403);
+  assert.deepEqual(await wrongAccount.json(), {
+    code: "INVITATION_FORBIDDEN",
+    message: "招待リンクが無効か、招待先と異なるアカウントです。最新の招待メールと宛先を確認してください。",
+    state: "invalid_or_wrong_account",
+  });
+  fixture.session = { sessionId: "session-recipient-a", userId: "recipient-a" };
   const accepted = await call(fixture, `/invitations/${invitationId}/accept`, {
     body: { token: secondToken },
     operationId: "operation-accept-new-token-02",
