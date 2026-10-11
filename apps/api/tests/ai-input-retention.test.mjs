@@ -252,6 +252,31 @@ test("園・本人scopeを限定し、scope不整合のRunは削除しない", a
   assert.notEqual(await inputRow(fixture.database, "run-user-scope"), null);
 });
 
+test("run_idページは園×run_id索引を使い、ORDER BYの一時ソートをしない", async (t) => {
+  const fixture = await createFixture(t);
+  const sql = [];
+  const database = new Proxy(fixture.database, {
+    get(target, property, receiver) {
+      if (property !== "prepare") return Reflect.get(target, property, receiver);
+      return (statement) => {
+        sql.push(statement);
+        return target.prepare(statement);
+      };
+    },
+  });
+  await createAiInputRetentionService({ database }).run({
+    organizationId: "garden-a",
+    now: NOW,
+    limit: 1,
+  });
+  const candidateQuery = sql.find((statement) => statement.includes("ORDER BY input.run_id"));
+  assert.ok(candidateQuery);
+  const plan = await fixture.database.prepare(`EXPLAIN QUERY PLAN ${candidateQuery}`).bind("garden-a", NOW, 1).all();
+  const details = plan.results.map((row) => row.detail).join("\n");
+  assert.match(details, /ai_run_inputs_organization_run_idx/u);
+  assert.doesNotMatch(details, /USE TEMP B-TREE FOR ORDER BY/u);
+});
+
 test("100件上限とrun_id keyset cursorで後続を処理する", async (t) => {
   const fixture = await createFixture(t);
   for (let index = 0; index < 3; index += 1) {

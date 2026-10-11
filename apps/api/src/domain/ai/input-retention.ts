@@ -262,7 +262,7 @@ async function findCandidates(
       .prepare(
         "SELECT input.run_id, input.organization_id, input.user_id, " +
           "input.retention_expires_at, input.created_at " +
-          "FROM ai_run_inputs AS input WHERE " +
+          "FROM ai_run_inputs AS input INDEXED BY ai_run_inputs_organization_run_idx WHERE " +
           where.join(" AND ") +
           ACTIVE_EXECUTION_EXCLUSION +
           " ORDER BY input.run_id ASC LIMIT ?",

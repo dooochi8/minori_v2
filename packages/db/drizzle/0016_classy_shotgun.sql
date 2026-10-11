@@ -1,0 +1,1 @@
+CREATE INDEX `ai_run_inputs_organization_run_idx` ON `ai_run_inputs` (`organization_id`,`run_id`);
