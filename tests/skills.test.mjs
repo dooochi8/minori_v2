@@ -1,0 +1,182 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import {
+  cp,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  readlink,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
+const existingSkillNames = [
+  "animate", "animate-expo", "animation-vocabulary", "apple-design", "ask-sonner", "find-animation-opportunities", "improve-animations", "mobile-native", "pick-ui-library", "prototype", "review-animations", "write-swift",
+  "debug", "dev-base", "emil-design-eng", "empirical-prompt-tuning",
+  "grill-me", "grilling", "improve-codebase-architecture", "linear-workflow",
+  "orient", "plan-design-review", "plan-eng-review", "plan-handoff",
+  "prd-to-issues", "review-diff", "search-first", "security-review", "show-me", "smart-docs", "tdd", "verify",
+  "write-a-prd",
+].sort();
+const pstackManifest = JSON.parse(await readFile(path.join(root, "docs/pstack-manifest.json"), "utf8"));
+const skillNames = [...new Set([...existingSkillNames, ...Object.keys(pstackManifest.skills)])].sort();
+
+function sync(directory, args = []) {
+  return spawnSync("bash", [path.join(directory, "scripts/sync-skills.sh"), ...args], {
+    cwd: os.tmpdir(), encoding: "utf8", timeout: 10_000,
+  });
+}
+
+async function fixture(t, withSkill = true) {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "minori skills "));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  await mkdir(path.join(directory, "scripts"));
+  await cp(path.join(root, "scripts/sync-skills.sh"), path.join(directory, "scripts/sync-skills.sh"));
+  if (withSkill) {
+    await mkdir(path.join(directory, ".agents/skills/example"), { recursive: true });
+    await writeFile(path.join(directory, ".agents/skills/example/SKILL.md"), "example\n");
+  }
+  return directory;
+}
+
+test("existing and pinned pstack skill packages resolve from both clients", async () => {
+  assert.equal(existingSkillNames.length, 33);
+  assert.equal(Object.keys(pstackManifest.skills).length, 54);
+  assert.equal(skillNames.length, 86);
+  assert.deepEqual((await readdir(path.join(root, ".agents/skills"))).sort(), skillNames);
+  assert.deepEqual((await readdir(path.join(root, ".claude/skills"))).sort(), skillNames);
+  for (const name of skillNames) {
+    const source = path.join(root, ".agents/skills", name);
+    const link = path.join(root, ".claude/skills", name);
+    assert.equal((await lstat(source)).isDirectory(), true, name);
+    const content = await readFile(path.join(source, "SKILL.md"), "utf8");
+    assert.match(content, new RegExp(`^---\\nname: ${name}\\ndescription: .+\\n`, "u"));
+    assert.equal(await readlink(link), `../../.agents/skills/${name}`);
+    assert.equal(await realpath(link), await realpath(source));
+  }
+  const result = sync(root, ["--check"]);
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test("supporting references, scripts, licenses and repository guides are included", async () => {
+  const required = [
+    ".agents/skills/dev-base/references/discovery.md",
+    ".agents/skills/dev-base/references/slicing.md",
+    ".agents/skills/dev-base/references/tdd.md",
+    ".agents/skills/dev-base/references/architecture.md",
+    ".agents/skills/dev-base/references/prd-lite.md",
+    ".agents/skills/emil-design-eng/references/upstream.md",
+    ".agents/skills/emil-design-eng/UPSTREAM.md",
+    ".agents/skills/emil-design-eng/LICENSE",
+    ".agents/skills/empirical-prompt-tuning/scripts/ept_score.py",
+    ".agents/skills/empirical-prompt-tuning/references/example-run.md",
+    ".agents/skills/empirical-prompt-tuning/references/manual-scoring.md",
+    ".agents/skills/grilling/references/upstream.md",
+    ".agents/skills/grilling/evals/evals.json",
+    ".agents/skills/smart-docs/references/documentation-templates.md",
+    ".agents/skills/smart-docs/UPSTREAM.md",
+    ".agents/skills/smart-docs/LICENSE",
+    "docs/workflows.md", "docs/skill-sources.md", "docs/skills.md",
+    "docs/codex.md", "docs/ecc-adoption.md", "docs/third-party/ecc/LICENSE",
+    ".codex/config.toml",
+    ".agents/skills/search-first/UPSTREAM.md", ".agents/skills/search-first/LICENSE",
+    ".agents/skills/security-review/UPSTREAM.md", ".agents/skills/security-review/LICENSE",
+    ".agents/skills/verify/UPSTREAM.md", ".agents/skills/verify/LICENSE",
+    "templates/linear-issue.md", "CLAUDE.md",
+  ];
+  for (const relative of required) {
+    assert.ok((await readFile(path.join(root, relative))).length > 0, relative);
+  }
+  assert.match(await readFile(path.join(root, "CLAUDE.md"), "utf8"), /^@AGENTS\.md/mu);
+});
+
+test("a relocated checkout keeps relative links, and synchronization is idempotent", async (t) => {
+  const directory = await fixture(t, false);
+  await cp(path.join(root, ".agents"), path.join(directory, ".agents"), { recursive: true });
+  await cp(path.join(root, ".claude"), path.join(directory, ".claude"), {
+    recursive: true, verbatimSymlinks: true,
+  });
+  for (const args of [["--check"], [], []]) {
+    const result = sync(directory, args);
+    assert.equal(result.status, 0, result.stderr);
+  }
+  for (const name of skillNames) {
+    const relative = path.join(".agents/skills", name, "SKILL.md");
+    assert.equal(await readFile(path.join(directory, relative), "utf8"), await readFile(path.join(root, relative), "utf8"));
+    assert.equal(await realpath(path.join(directory, ".claude/skills", name)), await realpath(path.join(directory, ".agents/skills", name)));
+  }
+});
+
+test("check detects missing links without writing; sync creates them", async (t) => {
+  const directory = await fixture(t);
+  assert.equal(sync(directory, ["--check"]).status, 1);
+  await assert.rejects(lstat(path.join(directory, ".claude")), { code: "ENOENT" });
+  assert.equal(sync(directory).status, 0);
+  assert.equal(sync(directory, ["--check"]).status, 0);
+  await writeFile(path.join(directory, ".agents/skills/example/SKILL.md"), "updated\n");
+  assert.equal(await readFile(path.join(directory, ".claude/skills/example/SKILL.md"), "utf8"), "updated\n");
+});
+
+test("a real directory collision is preserved without partial synchronization", async (t) => {
+  const directory = await fixture(t);
+  const collision = path.join(directory, ".claude/skills/owned");
+  await mkdir(collision, { recursive: true });
+  await writeFile(path.join(collision, "notes.md"), "user-owned");
+  assert.equal(sync(directory).status, 1);
+  assert.equal(await readFile(path.join(collision, "notes.md"), "utf8"), "user-owned");
+  await assert.rejects(lstat(path.join(directory, ".claude/skills/example")), { code: "ENOENT" });
+});
+
+test("wrong and orphan links are reported, never replaced or deleted", async (t) => {
+  for (const [name, target] of [["example", "/missing-target"], ["orphan", "../../.agents/skills/orphan"]]) {
+    const directory = await fixture(t);
+    await mkdir(path.join(directory, ".claude/skills"), { recursive: true });
+    const link = path.join(directory, ".claude/skills", name);
+    await symlink(target, link);
+    assert.equal(sync(directory, ["--check"]).status, 1);
+    assert.equal(sync(directory).status, 1);
+    assert.equal(await readlink(link), target);
+  }
+});
+
+test("missing SKILL.md and an empty source fail closed", async (t) => {
+  const directory = await fixture(t);
+  await rm(path.join(directory, ".agents/skills/example/SKILL.md"));
+  assert.equal(sync(directory).status, 1);
+  const empty = await fixture(t, false);
+  assert.equal(sync(empty).status, 1);
+});
+
+test("a symlinked management directory is not followed for writes", async (t) => {
+  const directory = await fixture(t);
+  const outside = await mkdtemp(path.join(os.tmpdir(), "minori skills outside "));
+  t.after(() => rm(outside, { recursive: true, force: true }));
+  await symlink(outside, path.join(directory, ".claude"));
+  assert.equal(sync(directory).status, 1);
+  assert.deepEqual(await readdir(outside), []);
+});
+
+test("unexpected arguments fail without mutation", async (t) => {
+  const directory = await fixture(t);
+  assert.equal(sync(directory, ["--unknown"]).status, 2);
+  assert.equal(sync(directory, ["--check", "extra"]).status, 2);
+  await assert.rejects(lstat(path.join(directory, ".claude")), { code: "ENOENT" });
+});
+
+test("Linear skill uses minori command contracts and retains no-delete rules", async () => {
+  const content = await readFile(path.join(root, ".agents/skills/linear-workflow/SKILL.md"), "utf8");
+  assert.match(content, /Team `hirano` \/ Project `minori_v2`/u);
+  assert.match(content, /comment --issue-id ID --body/u);
+  assert.match(content, /create --title .+ --description/u);
+  assert.match(content, /自動化経由で削除しない/u);
+  assert.doesNotMatch(content, /--description-file|--body-file|--parent|`discover`/u);
+});

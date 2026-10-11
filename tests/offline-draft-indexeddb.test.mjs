@@ -6,6 +6,7 @@ import { IDBFactory, IDBObjectStore } from "fake-indexeddb";
 import {
   createIndexedDbOfflineDraftStore,
   createOfflineDraft,
+  OFFLINE_DRAFT_TTL_MS,
   OfflineDraftStoreError,
   OfflineDraftValidationError,
   updateOfflineDraft,
@@ -28,7 +29,7 @@ function draft(overrides = {}) {
       },
       ...overrides,
     },
-    { nowMs: 1_000, ttlMs: 60_000 },
+    { nowMs: 1_000, ttlMs: OFFLINE_DRAFT_TTL_MS },
     formContract,
   );
 }
@@ -392,6 +393,15 @@ test("removes expired drafts without extending their explicit lifetime", async (
     expectedUpdatedAtMs: null,
   });
 
+  assert.equal(
+    (
+      await store.list(
+        { userId: "user-1", organizationId: "org-1" },
+        { nowMs: saved.expiresAtMs - 1, featureId: "letter", formContract },
+      )
+    ).length,
+    1,
+  );
   assert.deepEqual(
     await store.list(
       { userId: "user-1", organizationId: "org-1" },
@@ -403,10 +413,88 @@ test("removes expired drafts without extending their explicit lifetime", async (
   store.close();
 });
 
+function legacyStoredDraft(draftId, createdAtMs) {
+  const base = draft({ draftId });
+  return {
+    ...base,
+    submission: {
+      featureId: "letter",
+      clientOperationId: `${draftId}-operation`,
+      idempotencyKey: `${draftId}-idempotency`,
+    },
+    createdAtMs,
+    updatedAtMs: createdAtMs,
+    expiresAtMs: createdAtMs + OFFLINE_DRAFT_TTL_MS * 2,
+  };
+}
+
+async function plantDraftRows(indexedDB, databaseName, rows) {
+  const opener = createIndexedDbOfflineDraftStore({ indexedDB, databaseName });
+  await opener.captureWriteGuard("user-1");
+  opener.close();
+  await new Promise((resolve, reject) => {
+    const request = indexedDB.open(databaseName, 1);
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const database = request.result;
+      const transaction = database.transaction("drafts", "readwrite");
+      const drafts = transaction.objectStore("drafts");
+      for (const row of rows) drafts.put(row);
+      transaction.oncomplete = () => {
+        database.close();
+        resolve();
+      };
+      transaction.onerror = () => reject(transaction.error);
+    };
+  });
+}
+
+test("caps an existing IndexedDB row at 7 days from creation", async () => {
+  const nowMs = 1_700_000_000_000;
+  const past = legacyStoredDraft("past", nowMs - OFFLINE_DRAFT_TTL_MS - 1);
+  const inside = legacyStoredDraft("inside", nowMs - OFFLINE_DRAFT_TTL_MS + 1);
+  const indexedDB = new IDBFactory();
+  await plantDraftRows(indexedDB, "legacy-ttl-cap", [past, inside]);
+  const store = createIndexedDbOfflineDraftStore({
+    indexedDB,
+    databaseName: "legacy-ttl-cap",
+  });
+
+  assert.equal(past.expiresAtMs > nowMs, true);
+  assert.equal(inside.expiresAtMs > nowMs, true);
+  assert.equal(await store.clearExpired(nowMs), 1);
+  assert.deepEqual(
+    (
+      await store.list(
+        { userId: "user-1", organizationId: "org-1" },
+        { nowMs, featureId: "letter", formContract },
+      )
+    ).map(({ draftId }) => draftId),
+    ["inside"],
+  );
+  store.close();
+
+  const restoreDb = new IDBFactory();
+  await plantDraftRows(restoreDb, "legacy-ttl-restore", [past]);
+  const restoreStore = createIndexedDbOfflineDraftStore({
+    indexedDB: restoreDb,
+    databaseName: "legacy-ttl-restore",
+  });
+  assert.deepEqual(
+    await restoreStore.list(
+      { userId: "user-1", organizationId: "org-1" },
+      { nowMs, featureId: "letter", formContract },
+    ),
+    [],
+  );
+  restoreStore.close();
+});
+
 test("does not replace an expired row with the same draft ID and a longer TTL", async () => {
   const indexedDB = new IDBFactory();
   const store = createIndexedDbOfflineDraftStore({ indexedDB, databaseName: "no-ttl-extension" });
-  await saveWithCurrentGuard(store, draft(), {
+  const saved = draft();
+  await saveWithCurrentGuard(store, saved, {
     nowMs: 1_000,
     formContract,
     expectedUpdatedAtMs: null,
@@ -424,13 +512,13 @@ test("does not replace an expired row with the same draft ID and a longer TTL", 
         idempotencyKey: "idempotency-1",
       },
     },
-    { nowMs: 61_000, ttlMs: 60_000 },
+    { nowMs: saved.expiresAtMs, ttlMs: OFFLINE_DRAFT_TTL_MS },
     formContract,
   );
 
   await assert.rejects(
     saveWithCurrentGuard(store, recreated, {
-      nowMs: 61_000,
+      nowMs: saved.expiresAtMs,
       formContract,
       expectedUpdatedAtMs: null,
     }),

@@ -1,6 +1,10 @@
 import { Hono } from "hono";
 
 import { observeRunEvents, type RunEvent } from "../../domain/ai/events.js";
+import {
+  isRunOutcome,
+  outcomeMatchesRunStatus,
+} from "../../domain/ai/outcome.js";
 import { RUN_STATUSES, type AiRun } from "../../domain/ai/run.js";
 
 const MAX_RUN_ID_LENGTH = 128;
@@ -23,6 +27,23 @@ const SETTLEMENT_STATUSES = [
   "settled",
   "reconciliation_pending",
 ] as const;
+const RUN_ERROR_MESSAGES = {
+  INVALID_RUN_ID: "Run IDを確認してください。",
+  INVALID_CURSOR: "cursorを確認してください。",
+  RUN_NOT_FOUND: "実行結果が見つかりません。",
+  RUN_ACCESS_DENIED: "この実行結果にはアクセスできません。",
+  CURSOR_OUT_OF_RANGE: "cursorが範囲外です。",
+  CURSOR_TOO_OLD: "cursorが古すぎます。",
+  RUN_REPOSITORY_UNAVAILABLE: "実行結果を現在取得できません。",
+  RUN_RECORD_INVALID: "実行結果を現在取得できません。",
+  RUN_EVENTS_INVALID: "実行結果を現在取得できません。",
+  RUN_EVENT_TOO_LARGE: "実行結果を現在取得できません。",
+  RUN_PAYLOAD_TOO_LARGE: "実行結果を現在取得できません。",
+} as const;
+
+type RunErrorCode = keyof typeof RUN_ERROR_MESSAGES;
+
+type AppEnvironment = { Bindings: CloudflareBindings };
 
 export interface StoredAiRun {
   readonly run: AiRun;
@@ -32,6 +53,8 @@ export interface StoredAiRun {
     readonly reference: string;
     readonly content: string;
   } | null;
+  /** Only the repository may attest that an existing scoped result expired. */
+  readonly resultExpired?: true;
 }
 
 export interface AiRunReadOptions {
@@ -46,6 +69,7 @@ export interface AiRunRepository {
 export interface RunAccessInput {
   readonly request: Request;
   readonly run: AiRun;
+  readonly bindings: CloudflareBindings;
 }
 
 export interface AiRunRouterDependencies {
@@ -73,6 +97,16 @@ function isStoredAiRun(value: unknown, runId: string): value is StoredAiRun {
       !Array.isArray(result) &&
       typeof result.reference === "string" &&
       typeof result.content === "string");
+  const resultSettlement =
+    run.settlementStatus === "settled" || run.settlementStatus === "reconciliation_pending";
+  const hasValidExpiry = record.resultExpired === undefined || (
+    record.resultExpired === true && result === null &&
+    run.status === "succeeded" && resultSettlement &&
+    typeof run.resultReference === "string"
+  );
+  const hasValidOutcome = isRunOutcome(run.outcome)
+    ? outcomeMatchesRunStatus(run.status, run.outcome)
+    : run.outcome === null;
   return (
     run.id === runId &&
     typeof run.organizationId === "string" &&
@@ -85,24 +119,71 @@ function isStoredAiRun(value: unknown, runId: string): value is StoredAiRun {
         run.resultReference.length <= MAX_RESULT_REFERENCE_LENGTH)) &&
     Array.isArray(record.events) &&
     hasValidResultShape &&
+    hasValidExpiry &&
+    hasValidOutcome &&
     Number.isSafeInteger(record.latestSequence) &&
     typeof record.latestSequence === "number" &&
     record.latestSequence >= 0
   );
 }
 
+function runError(code: RunErrorCode): {
+  readonly code: RunErrorCode;
+  readonly message: string;
+  readonly request_id: string;
+} {
+  return {
+    code,
+    message: RUN_ERROR_MESSAGES[code],
+    request_id: crypto.randomUUID(),
+  };
+}
+
+function jsonHeaders(): HeadersInit {
+  return {
+    "cache-control": "no-store",
+    "content-type": "application/json; charset=UTF-8",
+  };
+}
+
+function errorResponse(code: RunErrorCode, status: number): Response {
+  return new Response(JSON.stringify(runError(code)), {
+    status,
+    headers: jsonHeaders(),
+  });
+}
+
 function jsonResponse(value: unknown, status = 200): Response {
   const body = JSON.stringify(value);
   if (new TextEncoder().encode(body).byteLength > MAX_RESULT_RESPONSE_BYTES) {
-    return Response.json({ code: "run_payload_too_large" }, { status: 500 });
+    return errorResponse("RUN_PAYLOAD_TOO_LARGE", 500);
   }
   return new Response(body, {
     status,
-    headers: {
-      "cache-control": "no-store",
-      "content-type": "application/json; charset=UTF-8",
-    },
+    headers: jsonHeaders(),
   });
+}
+
+interface PublicRun {
+  readonly run_id: string;
+  readonly status: AiRun["status"];
+  readonly organization_id: string;
+  readonly feature_id: string;
+  readonly settlement_status: AiRun["settlementStatus"];
+  readonly outcome: AiRun["outcome"];
+  readonly result: StoredAiRun["result"];
+}
+
+function publicRun(record: StoredAiRun, result: StoredAiRun["result"]): PublicRun {
+  return {
+    run_id: record.run.id,
+    status: record.run.status,
+    organization_id: record.run.organizationId,
+    feature_id: record.run.featureId,
+    settlement_status: record.run.settlementStatus,
+    outcome: record.run.outcome,
+    result,
+  };
 }
 
 type RunReadResult =
@@ -127,9 +208,10 @@ async function isAuthorized(
   dependencies: AiRunRouterDependencies,
   request: Request,
   run: AiRun,
+  bindings: CloudflareBindings,
 ): Promise<boolean> {
   try {
-    return (await dependencies.authorizeRunAccess({ request, run })) === true;
+    return (await dependencies.authorizeRunAccess({ request, run, bindings })) === true;
   } catch {
     return false;
   }
@@ -188,8 +270,15 @@ function projectResult(record: StoredAiRun):
   if (record.run.status !== "succeeded") {
     return { kind: "absent" };
   }
+  const resultVisible =
+    record.run.settlementStatus === "settled" ||
+    record.run.settlementStatus === "reconciliation_pending";
+  if (record.resultExpired === true && record.result === null &&
+      resultVisible && record.run.resultReference !== null) {
+    return { kind: "absent" };
+  }
   if (
-    record.run.settlementStatus !== "settled" ||
+    !resultVisible ||
     record.result === null ||
     typeof record.result.reference !== "string" ||
     typeof record.result.content !== "string" ||
@@ -243,17 +332,17 @@ function sseFrame(event: RunEvent): Uint8Array | null {
   return frame.byteLength <= MAX_SSE_EVENT_BYTES ? frame : null;
 }
 
-export function createAiRunRouter(dependencies: AiRunRouterDependencies): Hono {
-  const app = new Hono();
+export function createAiRunRouter(dependencies: AiRunRouterDependencies): Hono<AppEnvironment> {
+  const app = new Hono<AppEnvironment>();
 
   app.get("/:runId/events", async (context) => {
     const runId = context.req.param("runId");
     if (!isValidRunId(runId)) {
-      return jsonResponse({ code: "invalid_run_id" }, 400);
+      return errorResponse("INVALID_RUN_ID", 400);
     }
     const cursor = parseCursor(context.req.raw);
     if (cursor === null) {
-      return jsonResponse({ code: "invalid_cursor" }, 400);
+      return errorResponse("INVALID_CURSOR", 400);
     }
 
     const read = await readRun(dependencies, runId, {
@@ -261,44 +350,38 @@ export function createAiRunRouter(dependencies: AiRunRouterDependencies): Hono {
       eventLimit: MAX_SSE_REPLAY_EVENTS + 1,
     });
     if (read.kind === "unavailable") {
-      return jsonResponse({ code: "run_repository_unavailable" }, 503);
+      return errorResponse("RUN_REPOSITORY_UNAVAILABLE", 503);
     }
     if (read.kind === "not_found") {
-      return jsonResponse({ code: "run_not_found" }, 404);
+      return errorResponse("RUN_NOT_FOUND", 404);
     }
     const record = read.record;
     if (!isStoredAiRun(record, runId)) {
-      return jsonResponse({ code: "run_record_invalid" }, 500);
+      return errorResponse("RUN_RECORD_INVALID", 500);
     }
-    if (!(await isAuthorized(dependencies, context.req.raw, record.run))) {
-      return jsonResponse({ code: "run_access_denied" }, 403);
+    if (!(await isAuthorized(dependencies, context.req.raw, record.run, context.env))) {
+      return errorResponse("RUN_ACCESS_DENIED", 403);
     }
 
     if (cursor > record.latestSequence) {
-      return jsonResponse(
-        { code: "cursor_out_of_range", maxCursor: record.latestSequence },
-        409,
-      );
+      return errorResponse("CURSOR_OUT_OF_RANGE", 409);
     }
     const events = canonicalEvents(record, cursor);
     if (events === null) {
-      return jsonResponse({ code: "run_events_invalid" }, 500);
+      return errorResponse("RUN_EVENTS_INVALID", 500);
     }
     const observed = observeRunEvents(record.run, events, cursor);
     if (observed.events.length > MAX_SSE_REPLAY_EVENTS) {
-      return jsonResponse(
-        { code: "cursor_too_old", latestCursor: record.latestSequence },
-        409,
-      );
+      return errorResponse("CURSOR_TOO_OLD", 409);
     }
     if (
       (observed.events.at(-1)?.sequence ?? cursor) !== record.latestSequence
     ) {
-      return jsonResponse({ code: "run_events_invalid" }, 500);
+      return errorResponse("RUN_EVENTS_INVALID", 500);
     }
     const frames = observed.events.map(sseFrame);
     if (frames.some((frame) => frame === null)) {
-      return jsonResponse({ code: "run_event_too_large" }, 500);
+      return errorResponse("RUN_EVENT_TOO_LARGE", 500);
     }
 
     const request = context.req.raw;
@@ -336,7 +419,7 @@ export function createAiRunRouter(dependencies: AiRunRouterDependencies): Hono {
           if (
             currentRead.kind !== "found" ||
             !isStoredAiRun(currentRead.record, runId) ||
-            !(await isAuthorized(dependencies, request, currentRead.record.run))
+            !(await isAuthorized(dependencies, request, currentRead.record.run, context.env))
           ) {
             closed = true;
             if (abortHandler !== undefined) {
@@ -377,7 +460,7 @@ export function createAiRunRouter(dependencies: AiRunRouterDependencies): Hono {
   app.get("/:runId", async (context) => {
     const runId = context.req.param("runId");
     if (!isValidRunId(runId)) {
-      return jsonResponse({ code: "invalid_run_id" }, 400);
+      return errorResponse("INVALID_RUN_ID", 400);
     }
 
     const read = await readRun(dependencies, runId, {
@@ -385,34 +468,29 @@ export function createAiRunRouter(dependencies: AiRunRouterDependencies): Hono {
       eventLimit: 0,
     });
     if (read.kind === "unavailable") {
-      return jsonResponse({ code: "run_repository_unavailable" }, 503);
+      return errorResponse("RUN_REPOSITORY_UNAVAILABLE", 503);
     }
     if (read.kind === "not_found") {
-      return jsonResponse({ code: "run_not_found" }, 404);
+      return errorResponse("RUN_NOT_FOUND", 404);
     }
     const record = read.record;
     if (!isStoredAiRun(record, runId)) {
-      return jsonResponse({ code: "run_record_invalid" }, 500);
+      return errorResponse("RUN_RECORD_INVALID", 500);
     }
-    if (!(await isAuthorized(dependencies, context.req.raw, record.run))) {
-      return jsonResponse({ code: "run_access_denied" }, 403);
+    if (!(await isAuthorized(dependencies, context.req.raw, record.run, context.env))) {
+      return errorResponse("RUN_ACCESS_DENIED", 403);
     }
 
     const projected = projectResult(record);
     if (projected.kind === "too_large") {
-      return jsonResponse({ code: "run_payload_too_large" }, 500);
+      return errorResponse("RUN_PAYLOAD_TOO_LARGE", 500);
     }
     if (projected.kind === "invalid") {
-      return jsonResponse({ code: "run_record_invalid" }, 500);
+      return errorResponse("RUN_RECORD_INVALID", 500);
     }
     const result = projected.kind === "ready" ? projected.result : null;
 
-    return jsonResponse({
-      runId: record.run.id,
-      status: record.run.status,
-      settlementStatus: record.run.settlementStatus,
-      result,
-    });
+    return jsonResponse(publicRun(record, result));
   });
 
   return app;

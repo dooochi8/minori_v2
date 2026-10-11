@@ -1,6 +1,6 @@
 # minori_v2
 
-`minori_v2` の開発リポジトリです。プロダクト要件は v0.6 を基準点とし、技術スタックは Phase 0 の検証に合格した場合だけ正式採用します。
+`minori_v2` の開発リポジトリです。プロダクト要件は v0.7 を基準点とし、技術スタックは Phase 0 の検証に合格した場合だけ正式採用します。
 
 ## Management
 
@@ -13,7 +13,7 @@
 ## Current status
 
 - Repository bootstrap: completed by `HIRANO-370`
-- Product decision baseline: [`minori v2 要件定義書 v0.6`](./docs/requirements/v0.6/README.md)
+- Product decision baseline: [`minori v2 要件定義書 v0.7`](./docs/requirements/v0.7/README.md)
 - Phase 0 backlog migration: tracked by [`HIRANO-371`](https://linear.app/dooochi/issue/HIRANO-371/要件定義v06をリポジトリとlinearへ移行する)
 - Technology stack: candidate only; adoption depends on Phase 0 PoC
 
@@ -59,9 +59,16 @@ workspaceは `apps/client`、`apps/api`、`apps/ios`、`packages/contracts`、`p
 
 ## Documents
 
+- [pstack標準入口と開発支援スキル86本](./docs/skills.md)
+- [pstackの採用範囲・検証・既知の制限](./docs/pstack-adoption.md)
+- [GPT-6 Astraでの開発設定](./docs/codex.md): low / medium / high / xhigh / max に対応（既定: xhigh）
+- [ECCの採用範囲と出典](./docs/ecc-adoption.md)
+- [スキルの組み合わせ](./docs/workflows.md)
 - [Development workflow](./docs/development.md)
 - [Database migration](./docs/database.md)
 - [Linear workflow](./docs/linear.md)
 - [Phase 0 backlog mapping](./docs/phase0-backlog.md)
 - [Requirements baseline](./docs/requirements/README.md)
 - [Repository rules](./AGENTS.md)
+
+EmilのUI・アニメーションスキル全13本は[一覧と使い方](docs/emil-skills.md)を参照してください。

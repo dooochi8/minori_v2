@@ -12,7 +12,7 @@
 
 - 開発の目的、優先順位、状態、完了条件は Linear Project `minori_v2`。
 - コード、差分、レビュー、リリース履歴は Git / GitHub `dooochi8/minori_v2`。
-- 仕様、設計判断、検証手順はこのリポジトリの `docs/`。現行の要件基準点は `docs/requirements/v0.6/`。
+- 仕様、設計判断、検証手順はこのリポジトリの `docs/`。現行の要件基準点は `docs/requirements/v0.7/`。`v0.6/` は不変の過去基準点。
 - 日常タスクや定常業務はこのリポジトリへ混在させず、既存の Notion 運用を維持する。
 
 ## Linear workflow
@@ -29,6 +29,27 @@
 - リポジトリ内からのLinear操作は `./scripts/linear` を使う。Team `hirano` とProject `minori_v2` のスコープ確認を迂回して直接APIを操作しない。
 
 詳細は `docs/linear.md` を参照する。
+
+## Repository skills
+
+- 通常の開発は `.agents/skills/poteto-mode/SKILL.md` を標準入口とし、依頼に合うplaybookだけを選ぶ。既存の `dev-base` も同じ入口へ接続する。相談・読み取りレビューでは書込へ進まない。
+- pstackの原文より、このファイルとユーザー・実行環境の上位指示を優先する。原文の固定モデル・専用agent・自動マージ例は、その環境での利用可否や操作許可を意味しない。移植範囲と制限は `docs/pstack-adoption.md`。
+- スキルの正本は `.agents/skills/<name>/`。Claude側の `.claude/skills/<name>` は正本への相対リンクであり、二重編集しない。
+- 一覧と使い分けは `docs/skills.md`、組み合わせ方は `docs/workflows.md` を参照し、必要なスキルだけ読む。
+- 技術設計は `plan-eng-review`、画面・導線は `plan-design-review`、UIの実装品質は `emil-design-eng`、コードの文書化は `smart-docs` を使い分ける。
+- 依存・連携・共通機能の導入前は `search-first`。認証・認可・外部入力・秘密情報・決済の変更は `security-review` で該当する境界を確認する。
+- スキルの汎用例より、このファイルと既存の要件・開発ルールを優先する。Linear操作は既存の `./scripts/linear` を使う。
+- スキル追加・変更後は `bash scripts/sync-skills.sh --check` と `node --test tests/skills.test.mjs` で配置・参照を検査する。新規追加時は先に `bash scripts/sync-skills.sh` でリンクを作る。
+- pstack資産の変更後は `python3 scripts/check_pstack.py` と `node --test tests/pstack.test.mjs` で固定原文・参照・ライセンスを検査する。上流更新の代わりにハッシュだけを変更しない。
+- スキルの導入は、そのスキルの対話・評価・UI変更を開始する指示ではない。既存セッションで一覧が更新されない場合は、このリポジトリで新しいセッションを開始する。
+
+## Codex development
+
+- 開発用Codexのプロジェクト既定はGPT-6 Astra / xhigh。`low` / `medium` / `high` / `xhigh` / `max` すべてで同じ手順を適用し、ユーザーが明示した推論量を優先する。計画・実装・検証を同じ環境で完了でき、別モデルへの引継ぎは必須にしない。製品アプリのAIモデル設定は別に扱う。
+- モデル設定・長い作業の再開時は `docs/codex.md`、ECCの採用範囲・更新時は `docs/ecc-adoption.md` を参照する。全資料・全スキルを毎回読み込まない。
+- 依頼された実装・検証と、それに起因する修正まで進める。通常の実装判断やローカル検査の継続を再確認しない。結果を変える未確定の業務判断や未許可の不可逆操作だけ確認し、独立した作業は続ける。
+- 独立した調査・検査は利用可能なツールでまとめ、依存する操作や同じ対象への書込は順に行う。サブエージェントは依頼・実行環境の条件を満たし、独立した担当範囲が有益な時だけ使う。
+- プロジェクトの必須チェックを維持し、合格後は新しい変更・失敗・未解決の懸念がない限り同じ検査を繰り返さない。
 
 ## Git and GitHub workflow
 
@@ -48,3 +69,7 @@
 - Linear API Tokenは環境変数またはユーザー領域だけで管理し、リポジトリへ保存しない。
 - 変更に応じたテスト、lint、build、手動確認を実施する。使える検証が未整備なら、その事実と手動確認内容をPR・Linearへ残す。
 - GUIや外部サービスを変更した場合は、対象URL・ID・範囲を確認し、操作後に同じ対象を再取得して照合する。
+
+## Emilスキルの使い分け
+
+全13本の用途と呼び出しは `docs/emil-skills.md`。Webの動きは `animate`、Expoは `animate-expo`、モバイルWebは `mobile-native`、Swiftは `write-swift`。レビューや改善計画の依頼だけで実装へ進めない。

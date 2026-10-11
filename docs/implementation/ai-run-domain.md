@@ -26,9 +26,21 @@ Outbox claimは条件付きguardとlease tokenで一度に一所有者だけへ�
 
 HTTP入力本文は `ai_run_inputs` へcanonical JSONとしてRunと同時に保存する。表はRun FK、園ID、本人ID、本文、`retention_expires_at`、作成時刻だけを持ち、event payload・audit・log・RunReceiptへ本文を複製しない。保持期限はserverが選択し、既定365日、園設定候補は30/90/180/365/730日である（園設定UIとpurge jobは未実装）。入力schemaとfile認可は未完成のため、file_idsが非空またはfeature validatorが未設定ならfail-closedとする。`getRunInput` はprivate tableの耐久読取境界で、Run IDだけでは本文を返さず、serverが解決した園・本人scopeと現在時刻を必須にして期限切れ（境界を含む）を返さない。既存のRun状態／SSE本文投影とは別責務である。冪等再送時に本文行が欠損またはfingerprint対象本文と不一致なら202を返さず、永続状態不整合として503へ閉じる。
 
-domainの公開入口は `apps/api/src/domain/ai/index.ts`。`createApp` は受付factoryを `/api/v1` 配下へmountし、Better Auth Cookieから得たSessionを渡す。信頼済み設定は第2引数の `aiAcceptance` だけから渡し、通常アプリでは未設定のため503、featuresのavailableもfalseのままである。状態GET／SSEのfactoryは未mountであり、production用のfake repositoryも含めない。
+domainの公開入口は `apps/api/src/domain/ai/index.ts`。`createApp` は受付factoryを `/api/v1` 配下へmountし、Better Auth Cookieから得たSessionを渡す。信頼済み設定は第2引数の `aiAcceptance` だけから渡し、通常アプリでは未設定のため503、featuresのavailableもfalseのままである。第8波では `GET /api/v1/ai-runs/:runId` と `GET /api/v1/ai-runs/:runId/events` をD1読取repositoryへ接続した。未ログインは読取前に拒否し、Run本人と現在Session・園・所属をGET時および各SSE送出前に再検査する。production用のfake repositoryは含めない。
 
 `apps/api/tests/service-auth-integration.test.mjs` は実際に発行したローカルCookieとlocal D1を使い、未設定時の保存ゼロ、テスト専用server configでの本文・利用枠の同時保存、同じキーの再送、改ざん・Quota超過・所属停止・Session期限切れの拒否を検証する。テスト用Provider IDを保存するだけで、外部Providerは呼び出さない。
+
+## 第8波：dispatch完了・結果保持・Usage精算
+
+`DurableAiRepository.finalizeDispatch` は、active lease token、Run／Attemptの主体と状態、Usage eventのscopeを再検査したうえで、結果本文、outbox完了、Attempt終端、Run状態、Run event、Usageのsettle／releaseを同じD1 batchへ保存する。Provider request IDはAttemptとUsage eventで一致させ、結果参照と本文は空値・上限超過・保持期限切れを拒否する。成功結果の本文はevent payloadやログへ複製せず、`ai_run_results` のprivate rowへ保存する。表はRun FK、園・本人scope、result reference、本文、保持期限、作成時刻だけを持ち、GET時にもRun scopeと保持期限を再検査する。
+
+Provider Usageが既知なら成功は`succeeded／settled`、失敗は`failed／settled`となり、確定eventを一度だけ追加する。成果物が確定してUsageが不明な場合は、Provider原価を0へ丸めず`succeeded／reconciliation_pending`で結果と`completed`を残し、outboxは完了として再dispatchを止める。拒否・空出力も`failed` eventで終端し、`outcome`にkindとcodeを残す。`reconcileRun` は同じAttempt・Provider request IDのUsage `reconcile`だけを受け、すでに`succeeded`のRunへは精算だけを確定し、`completed`を重ねない。lease期限切れ、token不一致、主体不一致は副作用なしで拒否し、Provider側のexactly-onceやクラッシュ直後の外部二重実行を保証しない。
+
+`markDispatchUnknown`／`markExpiredDispatchUnknown` は、未保存の結果を成功扱いにせず、Usageの`release`（Provider Usageは`unknown`）とoutbox／Attempt／Runの照合待ちを同じbatchへ保存する。利用者枠は戻し、未知のProvider原価holdは照合まで残す。結果保存済みの成功と未知Usageを扱う境界は`finalizeDispatch`に限定する。Usageを伴わない旧`completeDispatch`は副作用なしで拒否し、期限切れworkerだけでoutboxを閉じる経路を残さない。
+
+`createDurableAiRunReadRepository` は既存 `createAiRunRouter` のrepository実装として、Run、cursor以降のbounded event、最新sequence、`succeeded` かつ `settled` または `reconciliation_pending` の結果projectionを単一D1 batchのsnapshotから返す。GETは`outcome`も返す。SSE payloadへ結果種別は載せない。結果本文は8,192 UTF-16 code unit／64KiB byteの上限を満たす場合だけ取得する。scopeとreferenceが一致する保存済みrowの期限切れを証明できた場合、本文を取得せずserver-ownedの`resultExpired: true`を付け、認可済みGETは`result: null`を返す。この内部flagはHTTPへ返さず、row欠損や不正flagを期限切れへ読み替えない。結果保持期限を過ぎてもUsage照合・原価精算は停止しない。routerの認可callbackにはrequestごとの`CloudflareBindings`を渡し、呼出側がVerified Sessionと現在membershipを再検査する。GET／SSEはread-onlyで、切断・再接続・結果再取得から新Run、Provider実行、Usage二重精算を発火しない。
+
+Usage repositoryの`applyEventWithAtomicStatements`は、Usage予約・receipt・残高・台帳とAI側の追加statementを単一batchへ拡張するための境界である。実Provider、Queue、課金、remote環境への配置、Provider照会jobは今回も未接続であり、合成Providerはテストだけで使う。`service-auth-integration.test.mjs`では実発行したローカルCookieと合成の完了処理を使い、永続結果GET・SSE切断／cursor再接続・別本人拒否・所属停止／Session期限失効・読取でRun/Attempt/Usage receiptが増えないことを検証する。
 
 ## RunとAttempt
 
@@ -65,7 +77,7 @@ Provider結果は実行時にもshapeを検証する。repairable reason、refus
 
 主要Attemptが機械的失敗でも、最大Attempt数が1、Fallback未設定、または追加予約が拒否・結果不明ならAttempt 2を開始しない。Attempt 2の結果にかかわらずAttempt 3は作らない。主要枠予約後にCapability不足でProviderを呼ばない場合も、予約の返却／精算確認を省略せず、不明なら `reconciliation_pending` にする。
 
-Provider成功後も、結果保存コールバックが `committed: true` と非空の参照IDを返し、精算確認コールバックが厳密なboolean `true` を返すまでは `succeeded`／`completed` にしない。`committed: false` だけを未保存の確定結果とし、null、不正shape、truthyな文字列、参照ID欠損は結果不明として扱う。成果物保存または精算の結果不明・例外は非終端の `running`／`streaming` と `reconciliation_pending` を維持し、例外メッセージを結果へ複製しない。これにより、後続照合で成功が確定した際に終端状態を復活させず正しく `succeeded` へ進める。拒否・恒久エラー・修復不能エラーは `failed` にできるが、精算確認の明示証跡がない限り `settled` にしない。受付結果不明とFallback予約結果不明は無条件に `reconciliation_pending` とする。
+Provider成功後も、結果保存コールバックが `committed: true` と非空の参照IDを返すまでは `succeeded`／`completed` にしない。精算確認が厳密なboolean `true` でなくても、成果物が確定していれば `succeeded` と `completed` にし、`settlement_status` は `reconciliation_pending` のまま結果を返す（D-4-3）。`committed: false` だけを未保存の確定結果とし、null、不正shape、truthyな文字列、参照ID欠損は結果不明として扱う。成果物保存の結果不明・例外は非終端の `running`／`streaming` と `reconciliation_pending` を維持し、例外メッセージを結果へ複製しない。拒否は `failed` かつ `outcome.kind=refused`、空出力の終端は `failed` かつ `outcome.kind=empty` とする。いずれも精算確認の明示証跡がない限り `settled` にしない。利用者クレジットは拒否を含む失敗で返す。受付結果不明は終端にせず `outcome` は null のまま `reconciliation_pending` とする。partial は保存しない。SSEのイベント種別は7種のままである。
 
 `resolveRunReconciliation` は外部照合済みの証跡を受けて、照合待ちRunを `succeeded`、`failed`、または元の `cancelled` のまま `settled` に確定する。resolutionは実行時allowlistで検査し、nullや未知状態を拒否する。既にfailedのRunは精算確定だけ可能で、failed／cancelledからsucceededへの復活を拒否する。既に保存済みの成果物参照と照合結果の参照が異なる場合も拒否する。実際の照会・DB更新・監査イベントは後続永続層の責務である。
 
@@ -92,12 +104,12 @@ repositoryは重複sequenceを一意化した後のlogical event件数へ `event
 
 routerへmountした相対pathは次のとおり。
 
-- `GET /:runId`: Run状態、精算状態、参照IDと一致する確定結果だけを返す。
-- `GET /:runId/events`: `text/event-stream` でRunイベントを再送する。
+- `GET /:runId`: Run状態、精算状態、参照IDと一致する確定結果だけを返す。本文のプロパティは `run_id`、`status`、`organization_id`、`feature_id`、`settlement_status`、`outcome`、`result` である。
+- `GET /:runId/events`: `text/event-stream` でRunイベントを再送する。event dataのキーは `runId`、`sequence`、`type`、`status` のままである。
 
 SSEのcursorは `?cursor=` または標準の `Last-Event-ID` を使う。両方がある場合は同値を要求し、欠落時は0として先頭から返す。負数、小数、先頭ゼロ、非数、安全整数外、重複query、query/headerの競合は400、既知最大sequenceより未来は409とする。終端cursorと同値なら空streamを正常終了する。現段階ではevent retentionを行わず、cursor直後から最新sequenceまでの連続eventを要求する。完全に同じ重複イベントは1件へ畳み、sequence欠落または同一sequenceで内容が矛盾するrepositoryデータは500で拒否する。
 
-streamは1回のpullにつき1イベントだけ進め、読み手のbackpressureに従う。client abortやreader cancelは通信資源の解放だけを行い、Run取消・新Run作成・Provider再実行・精算を発火しない。1イベントは4 KiB、1接続の再送は1,000件、確定結果本文はJSON組立前に8,192 UTF-16 code unit、確定結果JSONは64 KiBを上限とする。古すぎるcursorで1,000件を超える再送は409とし、`latestCursor`を返す。SSE payloadはRun ID、sequence、イベント種別、状態のallowlistだけで、入力本文・生成本文・Token・Provider情報・例外詳細を含めない。確定本文は `succeeded` かつ `settled` で成果物参照が一致する場合だけ、`reference` と `content` の明示projectionとして認可済み状態GETから返す。repository例外は生のmessage・stackをログや応答へ渡さず固定503へ閉じる。
+streamは1回のpullにつき1イベントだけ進め、読み手のbackpressureに従う。client abortやreader cancelは通信資源の解放だけを行い、Run取消・新Run作成・Provider再実行・精算を発火しない。1イベントは4 KiB、1接続の再送は1,000件、確定結果本文はJSON組立前に8,192 UTF-16 code unit、確定結果JSONは64 KiBを上限とする。古すぎるcursorで1,000件を超える再送は409とする。GETとSSEのJSONエラーは `code`（UPPER_SNAKE）、`message`、`request_id` だけを返す。SSE payloadはRun ID、sequence、イベント種別、状態のallowlistだけで、入力本文・生成本文・Token・Provider情報・例外詳細を含めない。確定本文は `succeeded` かつ `settled` で成果物参照が一致する場合だけ、`reference` と `content` の明示projectionとして認可済み状態GETから返す。repository例外は生のmessage・stackをログや応答へ渡さず固定503へ閉じる。
 
 ## 単体検証
 
@@ -120,7 +132,7 @@ streamは1回のpullにつき1イベントだけ進め、読み手のbackpressur
 - cursor観測が実行や取消を作らないこと
 - ログ投影に本文、Token、Provider request ID、例外詳細を含めないこと
 
-`tests/ai-run-transport.test.mjs` は実通信・実Providerを使わない決定的なfixture repositoryで次を検証する。
+`tests/ai-run-transport.test.mjs` と `apps/api/tests/ai-run-completion.test.mjs` は実通信・実Providerを使わない決定的なfixture repository／local D1で次を検証する。
 
 - domain実行を一度だけ行ったRunの切断、cursor再接続、確定結果GETでProvider再実行・新Runが0件であること
 - 別園、別人、退園後、truthy文字列、認可例外、repositoryのRun取り違えをfail-closedで拒否すること
@@ -134,4 +146,4 @@ streamは1回のpullにつき1イベントだけ進め、読み手のbackpressur
 - 欠落・非object・Arrayの結果shapeを固定エラーへ閉じ、例外詳細を出さないこと
 - repositoryのbounded読取引数とsequence連続性
 
-この単体検証と第6〜7波のlocal D1／実Cookie結合検証は対象domain・永続受付・認可snapshot guard・入力本文の耐久保存・安全な再claimの証拠であり、実ProviderのCapability・保持条件・料金、公開環境での認証と配置、SSE復旧率95%の実環境計測、remote D1／Queueでの202後耐久性、Provider受付後のexactly-once、Usage精算、Dify通信0件を合格とするものではない。これらは後続統合とPhase 0試験に残す。
+第6〜8波のlocal D1／実Cookie結合検証は対象domain・永続受付・認可snapshot guard・入力本文／結果本文の耐久保存・安全な再claim・終端精算とread projectionの証拠であり、実ProviderのCapability・保持条件・料金、公開環境での認証と配置、SSE復旧率95%の実環境計測、remote D1／Queueでの202後耐久性、Provider受付後のexactly-once、Provider照会job、Dify通信0件を合格とするものではない。これらは後続統合とPhase 0試験に残す。

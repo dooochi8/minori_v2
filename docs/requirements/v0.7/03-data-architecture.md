@@ -1,0 +1,136 @@
+# 03 データ設計・状態管理
+
+状態：論理設計。P0の所属・招待・AI入力／結果は実装済みMigrationの名前と制約に合わせた。P0で必要ないテーブルは先行投入しない。関連要件：11のDATA／ORG／COST／API群。
+
+## 共通不変条件
+
+すべての業務リソースにorganization_idを持つ。ユーザーID、所属、ロールはサーバーで確認する。参照元・参照先の園一致を複合外部キーまたは同等のDB制約でも検証する。organization_idは作成後に変えない。Providerの外部IDを主キーにしない。
+
+現在の権限の正本は一つとし、Better Auth Organizationの現在Membershipと、履歴イベントを二つの独立した認可元にしない。現在状態のPlugin互換拡張またはProjectionを採用版で検証する。退園時に現在Membershipを解除しても、参加履歴は失わない。
+
+時間はUTCで保存・日本時間で表示し、月次Quotaの期間境界もAsia/Tokyoで決める。金額は整数のmicros等を使い、通貨・料金版・換算版を一緒に記録する。型の単位を項目名へ明示する。
+
+## 必要な論理エンティティ
+
+| エンティティ | 主な項目・制約 | 導入 |
+|---|---|---|
+| Auth User／Session／Account／Verification | Better Auth生成Schema。通常Sessionは確認済み本人のみ | P0 |
+| Organization／Current Membership | Better Authのorganization・member行＋organization_states・membership_states（active／suspended）・user_account_states。園×本人で有効所属は一つ | P0 |
+| membership_events | joined／role_changed／left／rejoined、actor、対象、時刻、操作ID UNIQUE | P0 |
+| organization_applications | 申請4項目、状態、決定者、理由。園承認の履歴 | P1 |
+| tenant_invitations | 園、宛先、role（admin／member）、7日期限、状態（pending／accepted／expired／revoked）、Token hash／version、招待者。Better Authのinvitation表は使わない | P0 |
+| tenant_invitation_deliveries | 招待、送信版、要求ID UNIQUE、queued／sent／failed／unknown、Provider ID | P0 |
+| user_preferences | ユーザー設定、最終選択園。認可を代替しない | P0 |
+| organization_settings | データ種別別保持、機能設定、変更日・発効日 | P1 |
+| conversations | 園、owner user、feature、title、保持期限、削除状態 | P0 |
+| turns | 会話、user message、client operation、Idempotency hash、作成日時 | P0 |
+| messages | 会話、turn、role、content parts、completion state、run | P0 |
+| ai_runs | 園、本人、feature、turn任意、parent run任意、6状態、各version、結果参照、outcome（終端時）、settlement_status | P0 |
+| ai_run_inputs | Run（1:1）、園、本人、入力本文（canonical JSON）、保持期限。event・監査・ログ・RunReceiptへ複製しない | P0 |
+| ai_run_results | Run（1:1）、園、本人、result reference、確定本文（64KiB以下）、保持期限。取得ごとにRun・園・本人・期限を再検査 | P0 |
+| ai_attempts | run、attempt number、Provider・model、Provider request ID、status、usage status | P0 |
+| run_events／checkpoints | run、seq、event type、状態・必要なCheckpoint、保持期限 | P0 |
+| dispatch_outbox | run、dispatch key UNIQUE、状態、attempt count、lease | P0・実行方式選定 |
+| idempotency_records | 園×本人×operation×key UNIQUE、payload hash、result ID | P0 |
+| quota_reservations | run、期間、unit、上限予約量、pending／settled／released／reconcile | P0 |
+| usage_ledger | 不変の利用・原価・予約関連イベント。正本は下記 | P0 |
+| quota_balances | 台帳／予約から更新する同時実行制御Projection、再構築可能 | P0 |
+| files | 園、所有者、R2 key、用途、bytes、MIME、hash、状態、expiry | P0 |
+| artifacts | AI生成物の型・内容／file、原Run、園、所有者。テキスト結果の本文はai_run_resultsを正本として参照し、複製しない（D-2-1 仮決定A、2026-10-09）。フォーム型のRunだけが持ち、unlimitedの回答は作らない（D-9-2） | P1 |
+| drafts | 元AI Artifact、現在編集版、revision、version check | P1 |
+| artifact_versions | draft×version UNIQUE、本文、保存者、保存日時、最大20版 | P1 |
+| shared_artifacts | 独立snapshot、園、作成者参照nullable、visibility、共有日起点のretention、解除状態。作成者の退園後も残す（D-8-1） | P1 |
+| shared_artifact_files | snapshotとR2保持参照。元の個人履歴削除と独立 | P1 |
+| consent_records | purpose、actor、resource scope、文面版、時刻、withdrawal | P0基盤／P1 |
+| support_access_grants | 誰に何をいつまで許可するか、承認者、同意ID、reason、失効 | P1 |
+| feedback_submissions | ratingと任意の提供snapshotを分離、同意ID、撤回状態 | P1 |
+| export_jobs | 所有範囲、承認状態、job status、file、expiry | P1 |
+| deletion_jobs／deletion_tombstones | 対象、起因（利用者削除／保持期限満了／保持短縮／退園・退会）、要求日、取消期限、purge期限、媒体別完了、Backup失効予定。復元時は全起因のtombstoneを再適用する | P1 |
+| audit_logs | 操作者、操作種別、対象ID、時刻、結果。本文なし | P0 |
+| push_devices／notifications | 本人・端末・通知許可、完了Run、配信状態、event UNIQUE | P1画像通知 |
+| plans／entitlements／subscriptions | 園プラン、人数、機能別枠。初期は無料枠・決済未接続 | P1 |
+| manual_documents／versions／chunks／citations | 園、文書ACL、版、有効状態、本文／検索参照 | P3 |
+| legacy_id_maps | 旧ID→新ID。実データ移行が生じたときだけ | 将来必要時 |
+
+P0で必要ないテーブルは、論理設計があるだけでMigrationへ先行投入しない。
+
+## 所属・役割
+
+現在状態はactive／suspendedを扱う。leftは現在所属行の物理削除とmembership_eventsのleftで表す（D-3-5 仮決定A、2026-10-09）。joined／left／rejoined／role_changedイベントを追記し、認可が失効してから履歴アクセス復元を判断する。退会削除後の同メール別アカウントへ旧履歴を付与しない。
+
+最後のowner保護と移譲は同時操作で破れない制約にする。最後のownerのアカウント削除は受け付けない（D-8-2 仮決定A、2026-10-10）。先にownerを移すか、園を削除する。アカウント削除から園の削除へは連鎖させない。役割変更・退園時はSessionのアクティブ園表示だけでなく、API、SSE、ファイル、Export、共有、検索にも失効を反映する。
+
+所属の書込みはアプリの原子的service（ロール変更・退園・招待受諾）だけが行い、Better Auth Organization pluginの書込みルートは閉じる。owner移譲は「別メンバーをownerへ昇格→自分を降格」の2操作で行い、ownerは複数でもよい（D-3-2 仮決定A、2026-10-09）。各操作は操作ID UNIQUEのmembership_eventsで冪等化する。最後のowner保護は、owner数を条件にした更新とCHECK guardを同じD1 batchへ入れて実現する。退園時は現在所属行を物理削除し、membership_eventsのleftと本文なし監査は同じbatchで残す（D-3-5 仮決定A、2026-10-09）。Phase 0の最初のownerは、監査行つきの運営CLIで作る（D-3-10 仮決定A、2026-10-10）。`scripts/` にそのスクリプトはまだない。利用者による園作成は許可しない。
+
+園間コピー・移動の機能は設けない。データのorganization_idは作成時に固定し、変更しない。
+
+## 招待の状態
+
+招待の業務状態はpending → accepted／expired／revoked。opened、確認メールを送った等はイベントであり、権限付与状態ではない。メール未確認からのacceptは拒否するが、期限内の招待を継続するための必要な情報を安全に保持する。
+
+再送は招待先・役割・園が変わらないことを確認し、新しいToken版を発行して旧Tokenを失効させる。新しい標準期限は再送から7日。これはQ70の再送を安全に具体化した実装ルール。再送も操作IDで冪等化し、Rate limit・送信間隔制限を実装する。期限切れ招待の再発行は、同じレコードをexpiredからpendingへ戻し、Token版を進め、再発行から7日の期限にする（D-3-8 仮決定A、2026-10-10）。revokedとacceptedはこの方法で再発行しない。取消済み招待を暗黙復活させない。2026-10-10時点の `resendInvitation` は、revokedとacceptedを拒否して409にし、pendingとexpiredを同じ更新でpendingへ戻す。期限切れからの再送は現行コードが受け付ける。この確認のためにコードは変更していない。
+
+送信失敗と招待取消を混同しない。配信結果不明の再送で二重の有効招待を作らない。すでにメンバーなら再参加・Role変更を自動実行せず安全に案内する。別メールで開いた場合は、招待先の情報を必要以上に露出せず正しいアカウントでの再認証を案内する。
+
+招待URL・確認URLのGETだけで参加・確認を不可逆に消費しない方式を採用版で検証する。メールのリンクスキャナによる誤消費も試験対象にする。
+
+## AI原文・編集・共有
+
+Phase 0のテキストAI（メール返信のフォーム実行）は、確定結果をai_run_resultsへ保存し、これを不変のAI原文とする。Runがsucceededの場合は、settlement_statusがsettledまたはreconciliation_pendingでも認可済みGETで本文を返す（D-4-3 仮決定B、2026-10-09）。保持期限の到達後は本文を返さない。入力本文はai_run_inputsへ分離して保存する。Phase 0ではdrafts／artifact_versions／shared_artifactsを作らず、編集下書き・版・共有はP1（REQ-CONTENT-02／03）で導入する。
+
+AI原文は生成結果として不変にする。下書きは楽観的排他制御のrevisionを持ち、複数端末更新で黙って上書きしない。明示保存時に新しい版を作り、直近20版へ整理する。自動下書き保存は現在版更新とし、入力ごとの無制限履歴を作らない。saveDraftのcreate_versionがfalseのときはこの更新であり、20版を消費しない。trueのときだけ版を作る。保存した版は現在の下書きへ戻せる。戻す操作は版を消費しない。
+
+unlimitedの回答はartifactsにしない。共有と編集の対象はフォーム型（mail、seisaku、nurie、illust、youroku）だけである（D-9-2 仮決定A、2026-10-10）。
+
+共有は本文・画像参照・見える範囲をsnapshotへ固定する。共有元は今の下書きで、未保存の内容を含む。保存済みの版だけには限らない。draft_revisionが現在の下書きと食い違えば共有せず409を返す。共有はsnapshotのコピーであり、版を消費しない（D-9-1 仮決定A、2026-10-10）。画像は独立R2 keyにコピーするか参照カウントで寿命を分離し、元の個人会話削除だけで共有画像が壊れない。実装方式はPoC後に決める。
+
+shared_artifactsのsource参照から元会話を返さない。作成者が退園しても共有物は残す。author_display.kindがleftのとき、表示は「退園済み」とする。管理はownerとadminが行う。再入園しても、退園前に作った共有物の管理権は戻さない（D-8-1 仮決定A、2026-10-10）。保持の起点は共有した日である。期限は園の会話保持期間（既定365日）である。解除したら閲覧を止め、30日の取消期間のあと削除する（D-8-4 仮決定A、2026-10-10）。アカウント削除時はauthor_user_idをnullにできる。その表示は「退会済み」とする。これはQ67であり、Apple削除要件との整合は未解決である。D-8-1はQ67を閉じない。原本の個人情報が消えるわけではない点は06を参照する。
+
+## AI Runの状態機械
+
+```
+queued → running → streaming → succeeded
+             └──────────────→ succeeded（フォーム／画像）
+queued／running／streaming → failed
+queued／running／streaming → cancelled
+```
+
+終端を後からrunningへ戻さない。失敗後のユーザー再生成はparent_run_id付き新Run。内部Fallbackは同一Runのattempt_no=2で処理し、最大1回の昇格とする。Providerの受付結果不明の間はRunを終端にせず、settlement_status=reconciliation_pendingを持てる。業務状態がsucceededになったあとも精算がreconciliation_pendingのままであり得る。その場合も結果本文は返す（D-4-3 仮決定B、2026-10-09）。Runのsettlement_statusはnot_started／settled／reconciliation_pendingであり、reservedとreleasedは台帳イベントで表す。
+
+安全上の拒否は「システム故障」ではなく、Runのstatus=failedかつoutcome.kind=refused（code：unsafe_input／policy_refusal／provider_refusal）として識別する。危険内容を高品質モデルで再試行しない（Attempt 2を作らない）。空の回答はoutcome.kind=emptyとし、成功ステータスだけを返さない。partial（途中までの結果）はPhase 0・Core 6ベータでは保存・表示せず、失敗時の途中deltaは確定結果にしない（D-4-2 仮決定A、2026-10-09）。
+
+## Usage台帳と予約・精算
+
+usage_ledgerは履歴追記式とし、既存行の金額を上書きして整合を合わせない。
+
+| 項目群 | 内容 |
+|---|---|
+| 帰属 | organization_id、user_id（削除対応）、feature_id、run_id、attempt_id |
+| 一意性 | entry_id、source_event_key UNIQUE、Provider request ID、補正対象entry ID |
+| 種別 | provider_cost／user_credit／adjustment。予約そのものは予約テーブルと区別 |
+| 使用量 | unit_type、quantity、入力／出力／cache token、画像数、音声秒、検索回数 |
+| 金額 | native_cost_micros、currency、pricing_version、FX version、JPY換算micros |
+| 確定性 | estimated／confirmed／unknown、請求照合日 |
+| 時刻 | occurred_at、reserved_period、recorded_at |
+
+ai_runsの費用表示は台帳からのProjection。UsageイベントやDashboardの集計から再び原価加算しない。Provider費用と利用者クレジットは同じ通貨・単位で合算しない。
+
+実行前にToken上限・検索上限・画像数等から保守的上限を予約する。成功時に実使用量で精算し差額解放。失敗・取消時は利用者枠を返してもProviderの実費は計上する。Provider Usage不明は0円とせず、推定予約を残して照合する。高品質Fallbackにも原価枠を追加予約する。
+
+| 事象 | 利用者クレジット | 内部Provider原価 |
+|---|---|---|
+| システム・Provider・通信障害で成果物なし | 消費しない／返す | 発生分を記録、不明なら要照合 |
+| Schema修復／内部Fallback | 追加消費なし | すべてのAttemptを記録 |
+| ユーザー再生成 | 新Run分を予約。画像成功は1クレジット | 新しいAttemptの原価 |
+| 同一操作の二重タップ | 同一Run、二重消費なし | 外部再送を抑制 |
+| 実行前取消 | 返す | 原則0、実績は照合 |
+| Provider実行後取消 | ベータは返す | 発生済み原価は残す |
+| 安全上の拒否（refused） | ベータは返す | 発生分を記録 |
+
+月次予算は従来回答どおり、1,000円でowner・運営へ警告、3,000円で画像・検索・高品質モデル等を停止する。1,000円と3,000円は園ごとに適用する（D-7-2、仮決定 2026-10-10）。これは**総原価3,000円の絶対上限ではない**。軽量テキストを継続する仕様のため、別のRate limitと同時実行制限が必要である。Providerアカウント全体の緊急上限は園ごとの線とは別に置く。金額は月15,000円（※提案値。最終額ではない）。運用設定値は実測後に記録し、未設定で無制限にAPIを呼ばない。
+
+安全な同時予約はPhase 0（T-COST-02）で実証し、外部ベータ前にremote環境の並行試験で再確認する。月境界、タイムアウト、二重callback、部分保存失敗、キャンセル競合、原価調整を試験する。
+
+## 非同期ジョブの削除整合
+
+Export／生成／通知／RAG取り込みは、受付時だけでなく確定・配信時にも対象の削除状態と所属を検証する。削除・保持満了が並行したら、成果物の公開やPushを停止する。R2とD1をまたぐ原子性を装わず、状態・Outbox・清掃Jobで補償する。

@@ -44,6 +44,14 @@ Provider Usage不明ではProvider原価の予約を保持し、後日の同一A
 
 `getBalance` の数値型契約は `number` のままとし、上限・予約中・消費済みは非負の安全整数だけを返す。D1内の正確な整数がJavaScriptの安全整数範囲を超えるなど、不正または安全に表現できないProjectionは丸めて返さず、`CORRUPT_STATE` でfail closedにする。台帳への実原価保存と精算は継続し、読み取り都合で拒否・切り捨てしない。
 
+## AI Run完了との原子接続
+
+`D1UsageRepository.applyEventWithAtomicStatements` は通常の`applyEvent`と同じ状態機械・receipt・version guard・台帳追記を維持しながら、AI完了側の追加D1 statementsを同一batchへ積む境界である。第8波では、dispatch leaseの有効性、Run／Attemptの主体、結果private row、outbox完了、Run終端eventをUsageのsettle／releaseと同じbatchで確定する。途中の結果保存、Attempt、Run、台帳のどれかが失敗した場合は全体をrollbackし、Usageだけを先に確定させない。
+
+成功時の既知UsageはRunを`succeeded／settled`へ進める。成果物が確定してProvider Usageが不明なときは、Runを`succeeded／reconciliation_pending`にして結果を返し、予約原価は`reconcile`へ残す。既知の失敗Usageと安全上の拒否は利用者枠を返して`failed`へ進める。後日の`reconcileRun`は元のAttemptとProvider request IDに限定し、同じUsage event receiptを二重適用せず、再dispatchや二重消費を発火しない。未知Usageを0へ置換する補償処理、期限切れleaseからの無条件再実行、実Provider／課金連携はこの実装に含めない。
+
+dispatch結果不明・lease期限切れも、AI行だけでなくUsageを同じbatchで`reconcile`へ移す。未保存の結果を成功としてクレジット精算せず、利用者枠を戻した上で未知原価holdを維持する。結果本文の保持期限はUsage照合の期限ではなく、本文が取得期限を過ぎても実費の照合とhold解放を行える。Provider照会job・本文purge jobは未実装であり、ここでは保存済みmetadataを使うlocalの精算境界だけを検証する。
+
 ## 合成データでの検証
 
 `tests/usage-domain.test.mjs` は実料金、実利用者、外部APIを使わず、次を検証する。
@@ -62,13 +70,13 @@ Provider Usage不明ではProvider原価の予約を保持し、後日の同一A
 
 ## 未接続・未実施のGate
 
-この実装だけでは、REQ-COST-01／REQ-COST-03またはPhase 0受入の完了を意味しない。AIのローカル永続受付と安全なdispatch claimを追加したが、次は後続統合と実環境試験が必要である。
+この実装だけでは、REQ-COST-01／REQ-COST-03またはPhase 0受入の完了を意味しない。AIのローカル永続受付、dispatch claim、終端結果、Usage精算、照合、GET／SSE read projectionを追加したが、次は後続統合と実環境試験が必要である。
 
 - remote D1と複数Worker／複数リージョンでの同時予約、精算・取消競合、クラッシュ復旧
 - 台帳からのProjection再構築Jobと、remote D1 backup／recovery手順
-- Worker/API、Run・Attempt、Provider Request ID、認可、監査、実Provider Usage・請求照合との接続
+- Worker/API公開mount、Provider Request ID照会job、認可・監査の本番接続、実Provider Usage・請求照合との接続
 - 実Provider／Queue／課金は未接続。HTTP transportはserver側でfingerprintを生成し、実Session Cookie・現在membershipのpreflightとD1内のatomic guardへ接続済みだが、標準アプリはserver config未設定の503のままであり、remote D1の受入を代替しない
 - 実料金表の承認、運用上限、課金プラン、決済
 - T-COST-01の実Provider請求・実台帳照合と、T-COST-02のremote D1並行実行試験
 
-local D1の検証はremote D1や実Providerの受入を代替しない。第6〜7波はAI Run・枠予約・dispatch outbox・private inputの原子保存と認可guardを検証し、`service-auth-integration.test.mjs`でローカルHTTP mountと実Cookieも確認するが、実Providerのexactly-once、remote D1のクラッシュ復旧を合格扱いにしてはならない。
+local D1の検証はremote D1や実Providerの受入を代替しない。第6〜8波はAI Run・枠予約・dispatch outbox・private input／resultの原子保存と認可guardを検証し、`service-auth-integration.test.mjs`でローカルHTTP mountと実Cookieも確認するが、実Providerのexactly-once、remote D1のクラッシュ復旧を合格扱いにしてはならない。

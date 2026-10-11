@@ -11,6 +11,11 @@ import {
   type ProviderResult,
   type RepairableFailureReason,
 } from "./provider.js";
+import {
+  outcomeFromProviderResult,
+  type DispatchRunOutcome,
+  type RunOutcome,
+} from "./outcome.js";
 import { transitionRun, type AiRun, type RunStatus } from "./run.js";
 
 export interface AiAttempt {
@@ -156,10 +161,12 @@ function failedResult(
   events: readonly RunEvent[],
   failureCode: string,
   settlementStatus: AiRun["settlementStatus"],
+  outcome: DispatchRunOutcome | null,
 ): AiExecutionResult {
   const failed = {
     ...transitionRun(run, "failed"),
     settlementStatus,
+    outcome,
   };
   return {
     run: failed,
@@ -177,7 +184,7 @@ function pendingResult(
   failureCode: string,
 ): AiExecutionResult {
   return {
-    run: { ...run, settlementStatus: "reconciliation_pending" },
+    run: { ...run, settlementStatus: "reconciliation_pending", outcome: null },
     attempts,
     events,
     output: null,
@@ -246,6 +253,7 @@ export async function executeAiRun(input: ExecuteAiRunInput): Promise<AiExecutio
         events,
         `unsupported_capability:${missing.join(",")}`,
         settlementStatus,
+        null,
       );
     }
 
@@ -307,6 +315,7 @@ export async function executeAiRun(input: ExecuteAiRunInput): Promise<AiExecutio
           events,
           "result_not_committed",
           await confirmSettlement(input, attempts),
+          null,
         );
       }
       const resultReference = commit.resultReference;
@@ -319,17 +328,11 @@ export async function executeAiRun(input: ExecuteAiRunInput): Promise<AiExecutio
 
       const committedRun = { ...run, resultReference };
       const settlementStatus = await confirmSettlement(input, attempts);
-      if (settlementStatus !== "settled") {
-        return pendingResult(
-          committedRun,
-          attempts,
-          events,
-          "settlement_not_confirmed",
-        );
-      }
+      const completed: RunOutcome = { kind: "completed", code: null };
       const succeeded = {
         ...transitionRun(committedRun, "succeeded"),
         settlementStatus,
+        outcome: completed,
       };
       return {
         run: succeeded,
@@ -354,6 +357,7 @@ export async function executeAiRun(input: ExecuteAiRunInput): Promise<AiExecutio
         events,
         `refused:${result.refusalCode}`,
         settlementStatus,
+        outcomeFromProviderResult(result),
       );
     }
     if (result.kind === "permanent_failure") {
@@ -364,6 +368,7 @@ export async function executeAiRun(input: ExecuteAiRunInput): Promise<AiExecutio
         events,
         result.errorCode,
         settlementStatus,
+        outcomeFromProviderResult(result),
       );
     }
 
@@ -378,6 +383,7 @@ export async function executeAiRun(input: ExecuteAiRunInput): Promise<AiExecutio
         events,
         result.reason,
         await confirmSettlement(input, attempts),
+        outcomeFromProviderResult(result),
       );
     }
     let fallbackAuthorized = false;
@@ -390,6 +396,7 @@ export async function executeAiRun(input: ExecuteAiRunInput): Promise<AiExecutio
         events,
         "fallback_authorization_unknown",
         "reconciliation_pending",
+        { kind: "failed", code: "fallback_authorization_unknown" },
       );
     }
     if (fallbackAuthorized !== true) {
@@ -399,9 +406,10 @@ export async function executeAiRun(input: ExecuteAiRunInput): Promise<AiExecutio
         events,
         "fallback_not_authorized",
         await confirmSettlement(input, attempts),
+        null,
       );
     }
   }
 
-  return failedResult(run, attempts, events, "provider_unavailable", "not_started");
+  return failedResult(run, attempts, events, "provider_unavailable", "not_started", null);
 }

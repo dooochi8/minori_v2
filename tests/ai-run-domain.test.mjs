@@ -104,6 +104,7 @@ test("正常実行は明示上限をProviderへ渡し、永続確定後だけ成
 
   assert.equal(result.run.status, "succeeded");
   assert.equal(result.run.resultReference, "artifact-1");
+  assert.deepEqual(result.run.outcome, { kind: "completed", code: null });
   assert.equal(result.output, "draft");
   assert.equal(result.attempts.length, 1);
   assert.equal(calls.length, 1);
@@ -319,18 +320,21 @@ for (const scenario of [
     providerResult: { kind: "refused", refusalCode: "unsafe_input" },
     expectedFailure: "refused:unsafe_input",
     settlement: "settled",
+    expectedOutcome: { kind: "refused", code: "unsafe_input" },
   },
   {
     name: "恒久エラー",
     providerResult: { kind: "permanent_failure", errorCode: "forbidden" },
     expectedFailure: "forbidden",
     settlement: "settled",
+    expectedOutcome: { kind: "failed", code: "forbidden" },
   },
   {
     name: "受付結果不明",
     providerResult: { kind: "acceptance_unknown", errorCode: "provider_timeout" },
     expectedFailure: "provider_timeout",
     settlement: "reconciliation_pending",
+    expectedOutcome: null,
   },
 ]) {
   test(`${scenario.name}はfallbackへ無条件再送しない`, async () => {
@@ -356,7 +360,13 @@ for (const scenario of [
     );
 
     assert.equal(result.failureCode, scenario.expectedFailure);
+    assert.deepEqual(result.run.outcome, scenario.expectedOutcome);
     assert.equal(result.run.settlementStatus, scenario.settlement);
+    if (scenario.expectedOutcome?.kind === "refused") {
+      assert.equal(result.run.status, "failed");
+      assert.equal(result.output, null);
+      assert.equal(result.events.at(-1).type, "failed");
+    }
     assert.equal(result.attempts.length, 1);
     assert.equal(fallbackCalls.length, 0);
     assert.equal(authorizations, 0);
@@ -452,6 +462,27 @@ test("空出力は成功にせず、機械的失敗として最大1回だけ修�
     ["repairable_failure", "succeeded"],
   );
   assert.equal(result.output, "valid");
+  assert.deepEqual(result.run.outcome, { kind: "completed", code: null });
+});
+
+test("修復できない空出力は成功にせずemptyとして終端する", async () => {
+  const result = await ai.executeAiRun(
+    executionInput({
+      limits: { maxAttempts: 1, maxOutputTokens: 256 },
+      primary: fakeProvider({
+        id: "primary",
+        results: [{ kind: "succeeded", output: "   ", delivery: "complete" }],
+        calls: [],
+      }),
+    }),
+  );
+
+  assert.equal(result.run.status, "failed");
+  assert.equal(result.output, null);
+  assert.deepEqual(result.run.outcome, { kind: "empty", code: "empty_output" });
+  assert.equal(result.events.at(-1).type, "failed");
+  assert.equal(result.events.some((event) => event.type === "completed"), false);
+  assert.equal(result.attempts.length, 1);
 });
 
 test("永続確定できない結果はcompletedにしない", async () => {
@@ -501,22 +532,27 @@ test("不正shapeやtruthy文字列の成果物確定は照合待ちにする", 
   }
 });
 
-test("成果物確定後も精算未確定ならcompletedにしない", async () => {
+test("成果物確定後の精算未確定でも結果とcompletedを返す", async () => {
   const result = await ai.executeAiRun(
     executionInput({ confirmSettlement: async () => false }),
   );
 
-  assert.equal(result.failureCode, "settlement_not_confirmed");
-  assert.equal(result.run.status, "running");
+  assert.equal(result.failureCode, null);
+  assert.equal(result.run.status, "succeeded");
   assert.equal(result.run.settlementStatus, "reconciliation_pending");
   assert.equal(result.run.resultReference, "artifact-1");
-  assert.equal(result.events.some((event) => event.type === "completed"), false);
+  assert.equal(result.output, "draft");
+  assert.deepEqual(result.run.outcome, { kind: "completed", code: null });
+  assert.equal(result.events.at(-1).type, "completed");
+  assert.equal(result.events.at(-1).status, "succeeded");
 });
 
-test("照合待ちRunは外部確定証跡でだけ終端化する", async () => {
+test("精算未確定の成功Runは結果を持ったまま照合でsettledになる", async () => {
   const pending = await ai.executeAiRun(
     executionInput({ confirmSettlement: async () => false }),
   );
+  assert.equal(pending.run.status, "succeeded");
+  assert.equal(pending.output, "draft");
   const succeeded = ai.resolveRunReconciliation(pending.run, {
     status: "succeeded",
     resultReference: "artifact-1",
@@ -524,6 +560,7 @@ test("照合待ちRunは外部確定証跡でだけ終端化する", async () =>
 
   assert.equal(succeeded.status, "succeeded");
   assert.equal(succeeded.settlementStatus, "settled");
+  assert.deepEqual(succeeded.outcome, { kind: "completed", code: null });
   assert.throws(
     () => ai.resolveRunReconciliation(succeeded, { status: "failed" }),
     /not pending reconciliation/u,
@@ -577,7 +614,19 @@ test("照合resolutionはallowlist・終端状態・成果物参照を破らな�
     /does not match/u,
   );
 
-  const cancelled = ai.cancelRun(pending.run);
+  const unknown = await ai.executeAiRun(
+    executionInput({
+      primary: fakeProvider({
+        id: "primary",
+        results: [{ kind: "acceptance_unknown", errorCode: "provider_timeout" }],
+        calls: [],
+      }),
+    }),
+  );
+  assert.equal(unknown.run.status, "running");
+  assert.equal(unknown.run.outcome, null);
+  const cancelled = ai.cancelRun(unknown.run);
+  assert.equal(cancelled.outcome.kind, "cancelled");
   assert.throws(
     () =>
       ai.resolveRunReconciliation(cancelled, {
@@ -597,14 +646,16 @@ test("照合resolutionはallowlist・終端状態・成果物参照を破らな�
   assert.equal(cancelledSettled.settlementStatus, "settled");
 });
 
-test("文字列のtruthyな精算確定を拒否する", async () => {
+test("文字列のtruthyな精算確定はsettledにしない", async () => {
   const result = await ai.executeAiRun(
     executionInput({ confirmSettlement: async () => "true" }),
   );
 
-  assert.equal(result.failureCode, "settlement_not_confirmed");
+  assert.equal(result.failureCode, null);
+  assert.equal(result.run.status, "succeeded");
   assert.equal(result.run.settlementStatus, "reconciliation_pending");
-  assert.equal(result.events.some((event) => event.type === "completed"), false);
+  assert.equal(result.output, "draft");
+  assert.equal(result.events.at(-1).type, "completed");
 });
 
 test("精算確認例外は詳細を漏らさず要照合にする", async () => {
@@ -616,8 +667,10 @@ test("精算確認例外は詳細を漏らさず要照合にする", async () =>
     }),
   );
 
-  assert.equal(result.failureCode, "settlement_not_confirmed");
+  assert.equal(result.failureCode, null);
+  assert.equal(result.run.status, "succeeded");
   assert.equal(result.run.settlementStatus, "reconciliation_pending");
+  assert.equal(result.output, "draft");
   assert.doesNotMatch(JSON.stringify(result), /secret settlement detail/u);
 });
 

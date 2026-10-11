@@ -48,6 +48,8 @@ export interface FileInitializeResponse {
 
 export interface FileInitializeIdempotencyClaim {
   readonly kind: "new";
+  /** Server-reserved file ID reused when a claim is recovered after a crash. */
+  readonly fileId?: string;
   /** Opaque per-attempt token; the port scopes all state transitions to it. */
   readonly claimToken: string;
   /**
@@ -61,6 +63,12 @@ export interface FileInitializeIdempotencyClaim {
    * a worker crash cannot permanently reserve an idempotency key.
    */
   rollback(): Promise<void>;
+  /**
+   * Optional durable cleanup for a pending file. Implementations must delete
+   * the pending row and release this claim in one token/revision-scoped
+   * transaction. Legacy in-memory ports may omit this seam.
+   */
+  rollbackAndRemovePending?(): Promise<void>;
 }
 
 export interface FileInitializeIdempotencyReplay {
@@ -113,6 +121,10 @@ export interface FilesRouterOptions {
   ) => FileStorageService;
   /** Durable test/production port; absent means initialization is unavailable. */
   readonly initializeIdempotency?: FileInitializeIdempotencyPort;
+  /** Request-binding factory for a durable D1 port owned by the parent app. */
+  readonly createInitializeIdempotency?: (
+    bindings: CloudflareBindings,
+  ) => FileInitializeIdempotencyPort;
 }
 
 interface InitializeInput {
@@ -340,6 +352,7 @@ function isUsableClaim(value: unknown): value is FileInitializeIdempotencyClaim 
   return (
     isRecord(value) &&
     value.kind === "new" &&
+    (value.fileId === undefined || isIdentifier(value.fileId)) &&
     typeof value.claimToken === "string" &&
     value.claimToken.length > 0 &&
     value.claimToken.length <= 512 &&
@@ -383,13 +396,48 @@ function emptyPostBody(request: Request): boolean {
   return Number.isSafeInteger(length) && length === 0;
 }
 
-async function rollbackClaim(claim: FileInitializeIdempotencyClaim): Promise<void> {
+async function rollbackClaim(claim: FileInitializeIdempotencyClaim): Promise<boolean> {
   try {
     await claim.rollback();
+    return true;
   } catch {
     // A broken port contract must remain fail-closed. The port owns lease
     // expiry/reconciliation if this abort itself cannot be acknowledged.
+    return false;
   }
+}
+
+async function rollbackClaimAndRemovePending(
+  claim: FileInitializeIdempotencyClaim,
+  bindings: CloudflareBindings,
+  initializedFileId: string,
+  organizationId: string,
+  userId: string,
+): Promise<void> {
+  if (typeof claim.rollbackAndRemovePending === "function") {
+    try {
+      await claim.rollbackAndRemovePending();
+    } catch {
+      // The durable batch has an unknown outcome. Do not issue a second
+      // rollback or an unscoped DELETE; the claim/lease owns reconciliation.
+    }
+    return;
+  }
+  // Legacy in-memory ports have no cross-worker durable takeover. Keep their
+  // existing behavior, but only delete after their rollback was acknowledged.
+  if (await rollbackClaim(claim)) {
+    await removePendingRow(bindings, initializedFileId, organizationId, userId);
+  }
+}
+
+function preserveClaimAfterInitializeFailure(error: unknown): boolean {
+  if (!(error instanceof FileStorageError)) return true;
+  return (
+    error.outcome === "unknown" ||
+    error.code === "storage_unavailable" ||
+    error.code === "upload_expired" ||
+    error.code === "retention_expired"
+  );
 }
 
 async function removePendingRow(
@@ -481,7 +529,17 @@ export function createFilesRouter(options: FilesRouterOptions): Hono<AppEnvironm
     if (options.presignedUploadIssuer === undefined || options.uploadOrigin === undefined) {
       return unavailable("FILE_UPLOAD_UNAVAILABLE");
     }
-    if (options.authorizeFeature === undefined || options.initializeIdempotency === undefined) {
+    if (options.authorizeFeature === undefined) {
+      return unavailable("FILE_INITIALIZE_UNAVAILABLE");
+    }
+    let initializeIdempotency: FileInitializeIdempotencyPort | undefined;
+    try {
+      initializeIdempotency =
+        options.initializeIdempotency ?? options.createInitializeIdempotency?.(bindings);
+    } catch {
+      return unavailable("FILE_IDEMPOTENCY_UNAVAILABLE");
+    }
+    if (initializeIdempotency === undefined) {
       return unavailable("FILE_INITIALIZE_UNAVAILABLE");
     }
 
@@ -514,7 +572,7 @@ export function createFilesRouter(options: FilesRouterOptions): Hono<AppEnvironm
 
     let rawClaim: unknown;
     try {
-      rawClaim = await options.initializeIdempotency.begin({
+      rawClaim = await initializeIdempotency.begin({
         organizationId,
         userId: sessionResult.session.userId,
         nowEpochMs: now,
@@ -578,6 +636,12 @@ export function createFilesRouter(options: FilesRouterOptions): Hono<AppEnvironm
     }
     if (claim.kind !== "new") return unavailable("FILE_IDEMPOTENCY_UNAVAILABLE");
 
+    const reservedFileId = claim.fileId;
+    if (reservedFileId !== undefined && !isIdentifier(reservedFileId)) {
+      await rollbackClaim(claim);
+      return unavailable("FILE_IDEMPOTENCY_UNAVAILABLE");
+    }
+
     const uploadExpiresAtMs = now + MAX_UPLOAD_WINDOW_MS;
     if (!Number.isSafeInteger(uploadExpiresAtMs)) {
       await rollbackClaim(claim);
@@ -594,9 +658,12 @@ export function createFilesRouter(options: FilesRouterOptions): Hono<AppEnvironm
         maxBytes: input.sizeBytes,
         uploadExpiresAtMs,
         nowEpochMs: now,
+        ...(reservedFileId === undefined ? {} : { fileId: reservedFileId }),
       });
     } catch (error) {
-      await rollbackClaim(claim);
+      if (!preserveClaimAfterInitializeFailure(error)) {
+        await rollbackClaim(claim);
+      }
       return mapStorageError(error);
     }
 
@@ -608,8 +675,13 @@ export function createFilesRouter(options: FilesRouterOptions): Hono<AppEnvironm
         options.uploadOrigin,
       );
     } catch (error) {
-      await removePendingRow(bindings, initialized.fileId, organizationId, sessionResult.session.userId);
-      await rollbackClaim(claim);
+      await rollbackClaimAndRemovePending(
+        claim,
+        bindings,
+        initialized.fileId,
+        organizationId,
+        sessionResult.session.userId,
+      );
       return mapStorageError(error);
     }
     let response: FileInitializeResponse;
@@ -624,8 +696,13 @@ export function createFilesRouter(options: FilesRouterOptions): Hono<AppEnvironm
         expires_at: expiresAt,
       };
     } catch (error) {
-      await removePendingRow(bindings, initialized.fileId, organizationId, sessionResult.session.userId);
-      await rollbackClaim(claim);
+      await rollbackClaimAndRemovePending(
+        claim,
+        bindings,
+        initialized.fileId,
+        organizationId,
+        sessionResult.session.userId,
+      );
       if (error instanceof FileStorageError) return mapStorageError(error);
       return unavailable("FILE_IDEMPOTENCY_UNAVAILABLE");
     }

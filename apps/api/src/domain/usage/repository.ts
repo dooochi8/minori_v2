@@ -51,6 +51,26 @@ export type AtomicReservationStatementFactory = (
   context: AtomicReservationStatementContext,
 ) => readonly D1PreparedStatement[];
 
+/**
+ * Statements that must commit together with a Usage event transition.
+ *
+ * Callers use the resulting reservation in their statements; the previous
+ * reservation is exposed so a caller can add an optimistic guard without
+ * re-reading the database in a second transaction.
+ */
+export interface AtomicUsageEventStatementContext {
+  readonly previousReservation: UsageReservation;
+  readonly reservation: UsageReservation;
+  readonly transition: UsageTransitionResult;
+  readonly event: UsageEvent;
+  readonly receipt: ProcessedSourceEvent;
+  readonly recordedAt: string;
+}
+
+export type AtomicUsageEventStatementFactory = (
+  context: AtomicUsageEventStatementContext,
+) => readonly D1PreparedStatement[];
+
 export interface QuotaBalanceKey {
   readonly organizationId: string;
   readonly userId: string | null;
@@ -245,6 +265,14 @@ export class D1UsageRepository {
     reservationId: string,
     event: UsageEvent,
   ): Promise<UsageTransitionResult> {
+    return this.applyEventWithAtomicStatements(reservationId, event, () => []);
+  }
+
+  async applyEventWithAtomicStatements(
+    reservationId: string,
+    event: UsageEvent,
+    statementFactory: AtomicUsageEventStatementFactory,
+  ): Promise<UsageTransitionResult> {
     const stored = await this.#findReservationById(reservationId);
     if (stored === null) {
       throw new UsageRepositoryError("RESERVATION_NOT_FOUND", "reservation was not found");
@@ -266,6 +294,29 @@ export class D1UsageRepository {
       transition.reservation.heldProviderCostJpyMicros;
     const userConsumedDelta = sumLedger(transition.ledgerEntries, "user_credit");
     const providerConsumedDelta = sumLedger(transition.ledgerEntries, "provider_cost");
+    let additionalStatements: readonly D1PreparedStatement[];
+    try {
+      additionalStatements = statementFactory({
+        previousReservation: current,
+        reservation: transition.reservation,
+        transition,
+        event,
+        receipt,
+        recordedAt: event.occurredAt,
+      });
+      if (!Array.isArray(additionalStatements)) {
+        throw new UsageRepositoryError(
+          "INVALID_INPUT",
+          "atomic Usage event statement factory must return an array",
+        );
+      }
+    } catch (error) {
+      if (error instanceof UsageRepositoryError) throw error;
+      throw new UsageRepositoryError(
+        "INVALID_INPUT",
+        "atomic Usage event statement factory failed",
+      );
+    }
     const statements: D1PreparedStatement[] = [
       this.#database
         .prepare(
@@ -310,6 +361,7 @@ export class D1UsageRepository {
       ...transition.ledgerEntries.flatMap((entry) =>
         ledgerStatements(this.#database, reservationId, entry, event.occurredAt),
       ),
+      ...additionalStatements,
       this.#database
         .prepare("DELETE FROM usage_transaction_guards WHERE id = ?1")
         .bind(guardId),

@@ -24,7 +24,7 @@ test("Phase 0対象を重複なく網羅し、参照と証跡境界が有効で�
   assert.equal(result.errors.length, 0, result.errors.join("\n"));
   assert.equal(result.summary.decision, "未判定");
   assert.equal(result.summary.phase0RequirementCount, 26);
-  assert.equal(result.summary.phase0AcceptanceTestCount, 8);
+  assert.equal(result.summary.phase0AcceptanceTestCount, 26);
 });
 
 test("重複、参照切れ、ローカル試験による数値基準代替を拒否する", async () => {
@@ -59,7 +59,7 @@ test("未取得の実費・重大欠陥・実Provider呼出数を0として補�
 test("基点より後のPRを証跡へ混入できない", async () => {
   const original = JSON.parse(await readFile(evidencePath, "utf8"));
   const broken = structuredClone(original);
-  broken.records[0].evidence[0].prUrl = "https://github.com/dooochi8/minori_v2/pull/37";
+  broken.records[0].evidence[0].prUrl = "https://github.com/dooochi8/minori_v2/pull/38";
 
   const errors = await validateEvidenceData(repositoryRoot, broken);
 

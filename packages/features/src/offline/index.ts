@@ -1,5 +1,6 @@
 export {
   OFFLINE_DRAFT_SCHEMA_VERSION,
+  OFFLINE_DRAFT_TTL_MS,
   OfflineDraftValidationError,
   clearDraftsForAccountSwitch,
   clearDraftsForLogout,

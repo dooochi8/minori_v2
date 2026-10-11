@@ -39,6 +39,9 @@ const migrationNames = [
   "0009_magenta_adam_destine.sql",
   "0010_classy_shiva.sql",
   "0011_goofy_wrecker.sql",
+  "0012_grey_exiles.sql",
+  "0013_motionless_gladiator.sql",
+  "0014_easy_ted_forrester.sql",
 ];
 
 function run(command, args, options = {}) {
