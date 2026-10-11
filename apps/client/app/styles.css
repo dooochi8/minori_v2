@@ -43,12 +43,21 @@
   --app-focus: var(--accent-brown);
   --app-link: var(--accent-brown);
   --app-warm: var(--accent-coral);
+  --app-danger: var(--accent-coral);
+  --app-danger-ink: var(--app-on-accent);
   --app-success-ink: #315731;
   --app-success-bg: #ECF4EC;
   --app-error-ink: #8D3F35;
   --app-error-bg: var(--accent-peach);
+  --app-status-pending: #7B4F22;
+  --app-status-success: var(--app-success-ink);
+  --app-status-error: var(--app-error-ink);
+  --app-error-surface: var(--app-error-bg);
+  --app-error-border: var(--status-error);
   --app-danger-hover: #E89185;
   --app-danger-active: #D47163;
+  --app-card-shadow: 0 0.7rem 2.5rem rgb(93 78 71 / 5%);
+  --app-list-shadow: 0 0.55rem 2rem rgb(93 78 71 / 5%);
   --app-shadow: 0 1.4rem 4rem rgb(93 78 71 / 9%);
   color: var(--app-ink);
   background: var(--app-bg);
@@ -75,6 +84,15 @@ html[data-theme="dark"] {
   --app-success-bg: #29392B;
   --app-error-ink: #F7B4A9;
   --app-error-bg: #452E29;
+  --app-danger: #E07B6D;
+  --app-danger-ink: #2C211D;
+  --app-status-pending: #F5C26B;
+  --app-status-success: var(--app-success-ink);
+  --app-status-error: var(--app-error-ink);
+  --app-error-surface: var(--app-error-bg);
+  --app-error-border: #F7B4A9;
+  --app-card-shadow: 0 0.7rem 2.5rem rgb(0 0 0 / 16%);
+  --app-list-shadow: 0 0.55rem 2rem rgb(0 0 0 / 16%);
   --app-shadow: 0 1.4rem 4rem rgb(0 0 0 / 20%);
   color-scheme: dark;
 }
@@ -98,6 +116,15 @@ html[data-theme="dark"] {
     --app-success-bg: #29392B;
     --app-error-ink: #F7B4A9;
     --app-error-bg: #452E29;
+    --app-danger: #E07B6D;
+    --app-danger-ink: #2C211D;
+    --app-status-pending: #F5C26B;
+    --app-status-success: var(--app-success-ink);
+    --app-status-error: var(--app-error-ink);
+    --app-error-surface: var(--app-error-bg);
+    --app-error-border: #F7B4A9;
+    --app-card-shadow: 0 0.7rem 2.5rem rgb(0 0 0 / 16%);
+    --app-list-shadow: 0 0.55rem 2rem rgb(0 0 0 / 16%);
     --app-shadow: 0 1.4rem 4rem rgb(0 0 0 / 20%);
     color-scheme: dark;
   }

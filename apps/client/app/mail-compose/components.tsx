@@ -1,0 +1,328 @@
+import { useEffect, useRef, useState } from "react";
+
+import { useAiRunDetail, type AiRunPageError } from "../ai-results/hooks";
+import { GardenSelector } from "../garden-selector";
+import type { GardenState } from "../garden-model";
+import { createMailCopyController } from "./model";
+import { MailLeaveDialog, useMailNavigationGuard } from "./navigation-guard";
+
+export const MAIL_TONE_OPTIONS = [
+  { value: "", label: "選択してください（任意）" },
+  { value: "ビジネス（敬語）", label: "ビジネス（敬語）" },
+  { value: "カジュアル", label: "カジュアル" },
+  { value: "フレンドリー", label: "フレンドリー" },
+  { value: "謝罪", label: "謝罪" },
+  { value: "お礼", label: "お礼" },
+  { value: "最高敬語", label: "最高敬語" },
+] as const;
+
+export const MAIL_LANGUAGE_OPTIONS = [
+  { value: "", label: "選択してください（任意）" },
+  { value: "日本語", label: "日本語" },
+  { value: "英語", label: "英語" },
+  { value: "中国語（簡体字）", label: "中国語（簡体字）" },
+  { value: "中国語（繁体字）", label: "中国語（繁体字）" },
+] as const;
+
+type CopyField = "subject" | "body";
+type CopyState =
+  | Readonly<{ field: CopyField; kind: "success" }>
+  | Readonly<{ field: CopyField; kind: "empty" | "unsupported" | "failed" }>
+  | Readonly<{ field: "body"; kind: "source_attached" }>;
+
+function copyStateMessage(state: CopyState | null): string | null {
+  if (state === null) return null;
+  if (state.kind === "success") return `${state.field === "subject" ? "件名" : "本文"}をコピーしました。`;
+  if (state.kind === "empty") return `${state.field === "subject" ? "件名" : "本文"}にコピーする内容がありません。`;
+  if (state.kind === "unsupported") return "このブラウザではコピー機能を利用できません。内容を選択してコピーしてください。";
+  if (state.kind === "failed") return "コピーできませんでした。ブラウザの権限を確認してください。";
+  return "確認済みの元出力を本文欄へ入れました。件名と本文の境界は推測していません。";
+}
+
+function sourceErrorMessage(reason: AiRunPageError): string {
+  switch (reason) {
+    case "unauthorized":
+      return "Sessionの有効期限が切れたため、元の結果を確認できません。";
+    case "forbidden":
+    case "identity_mismatch":
+      return "現在の本人・園の範囲では元の結果を確認できません。";
+    case "not_found":
+      return "元のAI結果が見つかりません。履歴から選び直してください。";
+    default:
+      return "元のAI結果を確認できません。接続を確認して、もう一度お試しください。";
+  }
+}
+
+function MailSourcePanel({
+  enabled,
+  runId,
+  organizationId,
+  userId,
+  onUnauthorized,
+  canUseSource,
+  onUseSource,
+}: {
+  readonly enabled: boolean;
+  readonly runId: string;
+  readonly organizationId: string;
+  readonly userId: string;
+  readonly onUnauthorized?: () => void;
+  readonly canUseSource: boolean;
+  readonly onUseSource: (content: string) => void;
+}) {
+  const detail = useAiRunDetail({
+    enabled,
+    runId,
+    organizationId,
+    userId,
+    ...(onUnauthorized ? { onUnauthorized } : {}),
+  });
+
+  if (!enabled) {
+    return (
+      <section className="mail-compose-source mail-compose-source--notice" aria-live="polite">
+        <p className="step-label">SOURCE RESULT</p>
+        <h2>元の結果は現在の園では表示しません</h2>
+        <p>元の園を上の「所属する園」から選ぶと、本人の確認済み結果だけを再取得します。園を切り替えた本文はこの画面へ持ち込みません。</p>
+      </section>
+    );
+  }
+
+  if (detail.state.kind === "loading") {
+    return (
+      <section className="mail-compose-source mail-compose-source--notice" role="status" aria-live="polite">
+        <p className="step-label">SOURCE RESULT</p>
+        <h2>元のAI結果を確認しています…</h2>
+      </section>
+    );
+  }
+
+  if (detail.state.kind === "error") {
+    return (
+      <section className="mail-compose-source mail-compose-source--notice mail-compose-source--error" role="alert">
+        <p className="step-label">SOURCE RESULT</p>
+        <h2>元のAI結果を表示できません</h2>
+        <p>{sourceErrorMessage(detail.state.reason)}</p>
+        {detail.state.reason !== "not_found" ? (
+          <button className="mail-compose-secondary" type="button" onClick={detail.refresh}>
+            元の結果を再取得する
+          </button>
+        ) : null}
+      </section>
+    );
+  }
+
+  const run = detail.state.run;
+  const source = run.result;
+  if (run.featureId !== "mail" || run.status !== "succeeded" || run.settlementStatus !== "settled" || source === null) {
+    return (
+      <section className="mail-compose-source mail-compose-source--notice mail-compose-source--error" role="alert">
+        <p className="step-label">SOURCE RESULT</p>
+        <h2>編集できる確定メール結果ではありません</h2>
+        <p>本人・現在の園に紐づく、精算済みのメール結果だけを編集元として扱います。</p>
+      </section>
+    );
+  }
+
+  return (
+    <section className="mail-compose-source" aria-labelledby="mail-source-title">
+      <div className="mail-compose-source__heading">
+        <div>
+          <p className="step-label">CONFIRMED SOURCE</p>
+          <h2 id="mail-source-title">確認済みの元出力</h2>
+        </div>
+        <span>{source.reference}</span>
+      </div>
+      <p className="mail-compose-source__note">元出力は変更せず、本文全体を明示操作で編集欄へ入れられます。件名と本文の分割は行いません。</p>
+      <pre>{source.content}</pre>
+      {!canUseSource ? <p className="mail-compose-source__warning" role="status">本文に編集内容があるため、元出力で上書きしません。本文を空にすると入れられます。</p> : null}
+      <button className="mail-compose-secondary" type="button" disabled={!canUseSource} onClick={() => onUseSource(source.content)}>
+        元出力を本文欄へ入れる
+      </button>
+    </section>
+  );
+}
+
+export function MailComposeForm({
+  sourceRunId,
+  sourceOrganizationId,
+  sourceScopeReady,
+  userId,
+  onUnauthorized,
+  gardenState,
+  onSelectGarden,
+  onRefreshGardens,
+}: {
+  readonly sourceRunId: string;
+  readonly sourceOrganizationId: string;
+  readonly sourceScopeReady: boolean;
+  readonly userId: string;
+  readonly onUnauthorized?: () => void;
+  readonly gardenState: Extract<GardenState, { readonly kind: "ready" }>;
+  readonly onSelectGarden: (gardenId: string) => void;
+  readonly onRefreshGardens: () => void;
+}) {
+  const [originalEmail, setOriginalEmail] = useState("");
+  const [replyPoints, setReplyPoints] = useState("");
+  const [tone, setTone] = useState("");
+  const [language, setLanguage] = useState("");
+  const [subject, setSubject] = useState("");
+  const [body, setBody] = useState("");
+  const [copyState, setCopyState] = useState<CopyState | null>(null);
+  const copyControllerRef = useRef<ReturnType<typeof createMailCopyController> | null>(null);
+  const hasSource = sourceRunId.length > 0 && sourceOrganizationId.length > 0;
+  const navigation = useMailNavigationGuard({
+    hasInput: [originalEmail, replyPoints, tone, language, subject, body].some((value) => value.length > 0),
+    selectedGardenId: gardenState.selectedGardenId,
+    onSelectGarden,
+  });
+
+  useEffect(() => {
+    return () => {
+      copyControllerRef.current?.invalidate();
+    };
+  }, []);
+
+  async function copyField(field: CopyField, value: string) {
+    setCopyState(null);
+    const copyController = copyControllerRef.current ?? (copyControllerRef.current = createMailCopyController());
+    const writer = typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function"
+      ? (text: string) => navigator.clipboard.writeText(text)
+      : undefined;
+    const request = copyController.copy(value, writer);
+    const outcome = await request.promise;
+    if (!copyController.isCurrent(request.attempt)) return;
+    setCopyState({ field, kind: outcome.kind });
+  }
+
+  const form = (
+    <form className="mail-compose-form" onSubmit={(event) => event.preventDefault()} noValidate>
+      <section className="mail-compose-card mail-compose-card--inputs" aria-labelledby="mail-input-title">
+        <div className="mail-compose-card__heading">
+          <div>
+            <p className="step-label">MAIL REPLY</p>
+            <h2 id="mail-input-title">返信の材料を入力</h2>
+          </div>
+          <span className="mail-compose-badge">下書き</span>
+        </div>
+
+        <label className="mail-compose-field" htmlFor="mail-original-email">
+          <span>受信したメール <small>必須</small></span>
+          <em>相手から届いたメール本文を貼り付けます。</em>
+          <textarea
+            id="mail-original-email"
+            value={originalEmail}
+            onChange={(event) => setOriginalEmail(event.currentTarget.value)}
+            placeholder="例：来週の遠足について、持ち物と集合時間を確認したいです。"
+            required
+            spellCheck="false"
+          />
+        </label>
+
+        <label className="mail-compose-field" htmlFor="mail-reply-points">
+          <span>返信で伝える要点 <small>必須</small></span>
+          <em>「日程OK」「資料は明日送る」など、伝えたい内容を入力します。</em>
+          <textarea
+            id="mail-reply-points"
+            value={replyPoints}
+            onChange={(event) => setReplyPoints(event.currentTarget.value)}
+            placeholder="例：\n・アレルギー対応のおやつは持参OK\n・集合時間は9時"
+            required
+            spellCheck="false"
+          />
+        </label>
+
+        <div className="mail-compose-options">
+          <label className="mail-compose-field" htmlFor="mail-tone">
+            <span>文体・トーン</span>
+            <em>相手との関係や状況に合わせます。</em>
+            <select id="mail-tone" value={tone} onChange={(event) => setTone(event.currentTarget.value)}>
+              {MAIL_TONE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </select>
+          </label>
+          <label className="mail-compose-field" htmlFor="mail-language">
+            <span>言語</span>
+            <em>作成したい言語を選択します。</em>
+            <select id="mail-language" value={language} onChange={(event) => setLanguage(event.currentTarget.value)}>
+              {MAIL_LANGUAGE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </select>
+          </label>
+        </div>
+
+        <p className="mail-compose-privacy" id="mail-privacy-note">
+          入力内容と編集内容はこの画面内のメモリだけで扱います。外部送信や永続保存は行わず、ページ・園・Sessionを切り替えると失われます。入力がある間の画面移動・園切替は、破棄前に確認します。Session失効時は安全のため確認せず破棄します。個人情報は必要最小限にしてください。
+        </p>
+      </section>
+
+      {hasSource ? (
+        <MailSourcePanel
+          enabled={sourceScopeReady}
+          runId={sourceRunId}
+          organizationId={sourceOrganizationId}
+          userId={userId}
+          canUseSource={body.length === 0}
+          {...(onUnauthorized ? { onUnauthorized } : {})}
+          onUseSource={(content) => {
+            const copyController = copyControllerRef.current ?? (copyControllerRef.current = createMailCopyController());
+            copyController.invalidate();
+            setBody(content);
+            setCopyState({ field: "body", kind: "source_attached" });
+          }}
+        />
+      ) : null}
+
+      <section className="mail-compose-card" aria-labelledby="mail-edit-title">
+        <div className="mail-compose-card__heading">
+          <div>
+            <p className="step-label">MANUAL EDIT</p>
+            <h2 id="mail-edit-title">件名と本文を編集</h2>
+          </div>
+          <span className="mail-compose-badge">手動</span>
+        </div>
+
+        <div className="mail-compose-edit-field">
+          <div className="mail-compose-field__label">
+            <label htmlFor="mail-subject">件名</label>
+            <button className="mail-compose-copy" type="button" onClick={() => void copyField("subject", subject)}>
+              件名をコピー
+            </button>
+          </div>
+          <input id="mail-subject" type="text" value={subject} onChange={(event) => { const copyController = copyControllerRef.current ?? (copyControllerRef.current = createMailCopyController()); copyController.invalidate(); setCopyState(null); setSubject(event.currentTarget.value); }} placeholder="件名を入力" />
+        </div>
+
+        <div className="mail-compose-edit-field">
+          <div className="mail-compose-field__label">
+            <label htmlFor="mail-body">本文</label>
+            <button className="mail-compose-copy" type="button" onClick={() => void copyField("body", body)}>
+              本文をコピー
+            </button>
+          </div>
+          <textarea id="mail-body" value={body} onChange={(event) => { const copyController = copyControllerRef.current ?? (copyControllerRef.current = createMailCopyController()); copyController.invalidate(); setCopyState(null); setBody(event.currentTarget.value); }} placeholder="本文を入力、または確認済みの元出力を明示操作で入れます。" spellCheck="false" />
+        </div>
+
+        {copyState ? <p className="mail-compose-copy-status" role="status" aria-live="polite">{copyStateMessage(copyState)}</p> : null}
+      </section>
+
+      <section className="mail-compose-submit-card" aria-labelledby="mail-generate-title">
+        <div>
+          <p className="step-label">GENERATION</p>
+          <h2 id="mail-generate-title">返信文面の生成</h2>
+          <p id="mail-generation-note">実AI接続と生成経路は準備中です。入力内容を送信したり、架空の結果を表示したりしません。</p>
+        </div>
+        <button className="mail-compose-generate" type="submit" disabled aria-disabled="true" aria-describedby="mail-generation-note">
+          返信文面を生成（準備中）
+        </button>
+      </section>
+    </form>
+  );
+
+  return (
+    <>
+      <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />
+      {form}
+      {navigation.pending !== null ? (
+        <MailLeaveDialog destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} />
+      ) : null}
+    </>
+  );
+}

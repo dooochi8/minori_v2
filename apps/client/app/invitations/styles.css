@@ -11,7 +11,7 @@
 .management-heading h1 {
   margin: 0;
   color: var(--app-ink);
-  font-family: "Hiragino Mincho ProN", "Yu Mincho", serif;
+  font-family: var(--font-primary);
   font-size: clamp(2rem, 4vw, 3.7rem);
   letter-spacing: -0.04em;
 }
@@ -30,7 +30,7 @@
   border: 1px solid var(--app-line);
   border-radius: 1.2rem;
   background: var(--app-surface);
-  box-shadow: 0 0.7rem 2.5rem rgb(24 53 45 / 5%);
+  box-shadow: var(--app-card-shadow);
 }
 
 .management-status {
@@ -40,7 +40,9 @@
 }
 
 .management-status--error {
-  border-color: color-mix(in srgb, var(--app-warm) 60%, var(--app-line));
+  border-color: var(--app-error-border);
+  color: var(--app-error-ink);
+  background: var(--app-error-surface);
 }
 
 .management-status p {
@@ -50,7 +52,7 @@
 .management-status button,
 .management-card button,
 .management-invite-form button {
-  min-height: 2.7rem;
+  min-height: 2.75rem;
   padding: 0.65rem 0.95rem;
   border: 1px solid var(--app-accent-strong);
   border-radius: 0.7rem;
@@ -65,14 +67,15 @@
 .management-status button:active,
 .management-card button:active,
 .management-invite-form button:active {
+  background: var(--primary-dark);
   transform: scale(0.97);
 }
 
 .management-status button:disabled,
 .management-card button:disabled,
 .management-invite-form button:disabled {
-  cursor: wait;
-  opacity: 0.55;
+  cursor: not-allowed;
+  opacity: 0.58;
 }
 
 .management-grid {
@@ -102,7 +105,7 @@
 .management-list__heading h2 {
   margin: 0;
   color: var(--app-ink);
-  font-family: "Hiragino Mincho ProN", "Yu Mincho", serif;
+  font-family: var(--font-primary);
   font-size: 1.3rem;
 }
 
@@ -110,13 +113,13 @@
 .management-list__heading p {
   margin: 0.25rem 0 0;
   color: var(--app-muted);
-  font-size: 0.73rem;
+  font-size: 0.8125rem;
 }
 
 .management-count {
   flex: 0 0 auto;
   color: var(--app-muted);
-  font-size: 0.72rem;
+  font-size: 0.8125rem;
 }
 
 .management-invite-form {
@@ -127,7 +130,7 @@
 .management-invite-form h2 {
   margin: 0;
   color: var(--app-ink);
-  font-family: "Hiragino Mincho ProN", "Yu Mincho", serif;
+  font-family: var(--font-primary);
   font-size: 1.3rem;
 }
 
@@ -135,7 +138,7 @@
   display: grid;
   gap: 0.35rem;
   color: var(--app-label);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 700;
 }
 
@@ -144,12 +147,12 @@
 .management-row select {
   min-height: 2.75rem;
   padding: 0.65rem 0.75rem;
-  border: 1px solid var(--app-line);
+  border: 1px solid var(--app-control-line);
   border-radius: 0.7rem;
   color: var(--app-ink);
-  background: var(--app-bg);
+  background: var(--app-surface);
   font: inherit;
-  font-size: 0.82rem;
+  font-size: 1rem;
 }
 
 .management-field input:focus-visible,
@@ -158,26 +161,26 @@
 .management-card button:focus-visible,
 .management-invite-form button:focus-visible,
 .management-status button:focus-visible {
-  outline: 0.2rem solid var(--app-warm);
+  outline: 0.2rem solid var(--app-focus);
   outline-offset: 0.16rem;
 }
 
 .management-form-note {
   margin: 0;
   color: var(--app-muted);
-  font-size: 0.7rem;
+  font-size: 0.8125rem;
   line-height: 1.55;
 }
 
 .management-form-message {
   margin: 0;
-  color: var(--app-accent-strong);
-  font-size: 0.74rem;
+  color: var(--app-status-success);
+  font-size: 0.8125rem;
   line-height: 1.55;
 }
 
 .management-form-message--error {
-  color: var(--app-warm);
+  color: var(--app-status-error);
 }
 
 .management-list {
@@ -226,7 +229,7 @@
 .management-row__identity span {
   margin-top: 0.2rem;
   color: var(--app-muted);
-  font-size: 0.7rem;
+  font-size: 0.8125rem;
 }
 
 .management-row__actions {
@@ -237,19 +240,19 @@
 }
 
 .management-row__actions button {
-  min-height: 2.3rem;
-  padding: 0.45rem 0.7rem;
-  border: 1px solid var(--app-line);
+  min-height: 2.75rem;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--app-control-line);
   border-radius: 0.6rem;
   color: var(--app-ink);
   background: var(--app-surface);
-  font-size: 0.7rem;
+  font-size: 0.8125rem;
 }
 
 .management-row__actions button[data-danger="true"] {
-  color: #fff8f4;
-  border-color: #9b4435;
-  background: #9b4435;
+  color: var(--app-danger-ink);
+  border-color: var(--app-danger);
+  background: var(--app-danger);
 }
 
 .management-row__actions button:active {
@@ -266,16 +269,16 @@
   min-height: 1.6rem;
   padding: 0.25rem 0.55rem;
   border-radius: 999px;
-  color: var(--app-muted);
-  background: var(--app-surface-soft);
-  font-size: 0.65rem;
+  color: var(--app-status-pending);
+  background: var(--app-highlight);
+  font-size: 0.8125rem;
   font-weight: 800;
   white-space: nowrap;
 }
 
 .management-badge--failed {
-  color: #fff8f4;
-  background: #9b4435;
+  color: var(--app-danger-ink);
+  background: var(--app-danger);
 }
 
 .management-list__empty {
@@ -284,20 +287,35 @@
   border: 1px dashed var(--app-line);
   border-radius: 0.8rem;
   color: var(--app-muted);
-  font-size: 0.76rem;
+  font-size: 0.8125rem;
   line-height: 1.6;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .management-status button:hover:not(:disabled),
-  .management-card button:hover:not(:disabled),
   .management-invite-form button:hover:not(:disabled) {
-    background: var(--app-accent);
+    background: var(--primary-light);
   }
 
   .management-row__actions button:hover:not(:disabled) {
     border-color: var(--app-accent);
+    background: var(--app-surface-soft);
   }
+
+  .management-row__actions button[data-danger="true"]:hover:not(:disabled) {
+    border-color: var(--app-danger-hover);
+    background: var(--app-danger-hover);
+  }
+}
+
+.management-row__actions button:active:not(:disabled) {
+  background: var(--app-surface-soft);
+  transform: scale(0.97);
+}
+
+.management-row__actions button[data-danger="true"]:active:not(:disabled) {
+  border-color: var(--app-danger-active);
+  background: var(--app-danger-active);
 }
 
 @media (max-width: 52rem) {

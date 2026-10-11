@@ -1,0 +1,99 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+
+const [routes, home, mailRoute, components, model, styles, aiComponents] = await Promise.all([
+  readFile(new URL("../apps/client/app/routes.ts", import.meta.url), "utf8"),
+  readFile(new URL("../apps/client/app/routes/home.tsx", import.meta.url), "utf8"),
+  readFile(new URL("../apps/client/app/routes/mail.tsx", import.meta.url), "utf8"),
+  readFile(new URL("../apps/client/app/mail-compose/components.tsx", import.meta.url), "utf8"),
+  readFile(new URL("../apps/client/app/mail-compose/model.ts", import.meta.url), "utf8"),
+  readFile(new URL("../apps/client/app/mail-compose/styles.css", import.meta.url), "utf8"),
+  readFile(new URL("../apps/client/app/ai-results/components.tsx", import.meta.url), "utf8"),
+]);
+
+test("メール返信の独立routeとホーム導線を持つ", () => {
+  assert.match(routes, /route\("ai\/mail", "routes\/mail\.tsx"\)/u);
+  assert.match(home, /to="\/ai\/mail"/u);
+  assert.match(home, /入力画面を開く/u);
+  assert.match(mailRoute, /AppFrame/u);
+  assert.match(mailRoute, /GardenSelector/u);
+});
+
+test("メール入力は既存仕様の要点・トーン・言語を継承し、生成を外部へ送らない", () => {
+  for (const value of [
+    "mail-original-email",
+    "mail-reply-points",
+    "mail-tone",
+    "mail-language",
+    "mail-subject",
+    "mail-body",
+    "ビジネス（敬語）",
+    "カジュアル",
+    "フレンドリー",
+    "謝罪",
+    "お礼",
+    "最高敬語",
+    "日本語",
+    "英語",
+    "中国語（簡体字）",
+    "中国語（繁体字）",
+  ]) {
+    assert.match(components, new RegExp(value, "u"));
+  }
+  assert.match(components, /返信文面を生成（準備中）/u);
+  assert.match(components, /disabled aria-disabled="true"/u);
+  assert.doesNotMatch(components, /fetch\(/u);
+  assert.doesNotMatch(components, /localStorage|sessionStorage|indexedDB/u);
+});
+
+test("件名・本文の明示コピーは実状態を表示し、元出力を推測分割しない", () => {
+  assert.match(components, /navigator\.clipboard\.writeText/u);
+  assert.match(model, /kind: "success"/u);
+  assert.match(model, /kind: "unsupported"/u);
+  assert.match(model, /kind: "failed"/u);
+  assert.match(components, /元出力を本文欄へ入れる/u);
+  assert.match(components, /disabled=\{!canUseSource\}/u);
+  assert.match(components, /本文に編集内容があるため、元出力で上書きしません/u);
+  assert.match(components, /件名と本文の境界は推測していません/u);
+  assert.match(components, /run\.featureId !== "mail"/u);
+  assert.match(components, /run\.status !== "succeeded"/u);
+  assert.match(components, /run\.settlementStatus !== "settled"/u);
+  assert.match(aiComponents, /この結果を編集する/u);
+  assert.match(aiComponents, /sourceRunId=/u);
+});
+
+test("コピー境界は成功・空・非対応・拒否を区別し、非同期結果を捏造しない", async () => {
+  const compiled = new URL("../apps/client/dist/types/app/mail-compose/model.js", import.meta.url);
+  const { copyMailText, createMailCopyController } = await import(compiled);
+  const written = [];
+  assert.deepEqual(await copyMailText("本文", async (value) => { written.push(value); }), { kind: "success" });
+  assert.deepEqual(await copyMailText("", async () => { throw new Error("must not write"); }), { kind: "empty" });
+  assert.deepEqual(await copyMailText("   ", async () => { throw new Error("must not write"); }), { kind: "empty" });
+  assert.deepEqual(await copyMailText("本文", undefined), { kind: "unsupported" });
+  assert.deepEqual(await copyMailText("本文", async () => { throw new Error("permission denied"); }), { kind: "failed" });
+  assert.deepEqual(written, ["本文"]);
+
+  let resolveFirst;
+  const controller = createMailCopyController();
+  const first = controller.copy("古い本文", () => new Promise((resolve) => { resolveFirst = resolve; }));
+  const second = controller.copy("新しい本文", async () => undefined);
+  assert.deepEqual(await second.promise, { kind: "success" });
+  assert.equal(controller.isCurrent(second.attempt), true);
+  resolveFirst();
+  assert.deepEqual(await first.promise, { kind: "success" });
+  assert.equal(controller.isCurrent(first.attempt), false);
+});
+
+test("個人情報注意、狭幅、操作域、reduced-motionを持つ", () => {
+  assert.match(components, /外部送信や永続保存は行わず/u);
+  assert.match(components, /ページ・園・Sessionを切り替えると失われます/u);
+  assert.match(components, /createMailCopyController/u);
+  assert.match(model, /copyMailText/u);
+  assert.match(styles, /min-height: 2\.75rem/u);
+  assert.match(styles, /font-size: 1rem/u);
+  assert.match(styles, /@media \(max-width: 32rem\)/u);
+  assert.match(styles, /@media \(prefers-reduced-motion: reduce\)/u);
+  assert.match(styles, /@media \(hover: hover\) and \(pointer: fine\)/u);
+  assert.doesNotMatch(styles, /transition:\s*all/u);
+});
