@@ -1860,7 +1860,7 @@ function finalizeDispatchStatements(
       ),
     database
       .prepare(
-        "UPDATE ai_runs SET status = CASE WHEN ?7 = 1 THEN 'cancelled' WHEN ?1 = 'completed' AND ?2 = 'settled' THEN 'succeeded' WHEN ?1 <> 'completed' THEN 'failed' ELSE status END, settlement_status = ?2, outcome_kind = CASE WHEN ?7 = 1 THEN 'cancelled' ELSE ?1 END, outcome_code = CASE WHEN ?7 = 1 THEN NULL ELSE ?3 END, result_reference = COALESCE(?4, result_reference), updated_at = ?5, version = version + 1 WHERE id = ?6 AND (status IN ('running', 'streaming') OR (?7 = 1 AND status = 'cancelled')) AND settlement_status = 'not_started'",
+        "UPDATE ai_runs SET status = CASE WHEN ?7 = 1 THEN 'cancelled' WHEN ?1 = 'completed' THEN 'succeeded' ELSE 'failed' END, settlement_status = ?2, outcome_kind = CASE WHEN ?7 = 1 THEN 'cancelled' ELSE ?1 END, outcome_code = CASE WHEN ?7 = 1 THEN NULL ELSE ?3 END, result_reference = COALESCE(?4, result_reference), updated_at = ?5, version = version + 1 WHERE id = ?6 AND (status IN ('running', 'streaming') OR (?7 = 1 AND status = 'cancelled')) AND settlement_status = 'not_started'",
       )
       .bind(
         input.outcome.kind,
@@ -1872,25 +1872,23 @@ function finalizeDispatchStatements(
         input.preserveCancelled ? 1 : 0,
       ),
   );
-  if (input.preserveCancelled || input.outcome.kind !== "completed" || input.settlementStatus === "settled") {
-    const eventType = input.preserveCancelled
-      ? "cancelled"
-      : input.outcome.kind === "completed"
-        ? "completed"
-        : "failed";
-    const eventStatus = input.preserveCancelled
-      ? "cancelled"
-      : input.outcome.kind === "completed"
-        ? "succeeded"
-        : "failed";
-    statements.push(
-      database
-        .prepare(
-          "INSERT INTO ai_run_events (id, run_id, sequence, type, status, payload_json, created_at) SELECT ?1, ?2, COALESCE(MAX(sequence), 0) + 1, ?3, ?4, '{}', ?5 FROM ai_run_events WHERE run_id = ?2",
-        )
-        .bind(`${input.run.id}:event:${crypto.randomUUID()}`, input.run.id, eventType, eventStatus, input.now),
-    );
-  }
+  const eventType = input.preserveCancelled
+    ? "cancelled"
+    : input.outcome.kind === "completed"
+      ? "completed"
+      : "failed";
+  const eventStatus = input.preserveCancelled
+    ? "cancelled"
+    : input.outcome.kind === "completed"
+      ? "succeeded"
+      : "failed";
+  statements.push(
+    database
+      .prepare(
+        "INSERT INTO ai_run_events (id, run_id, sequence, type, status, payload_json, created_at) SELECT ?1, ?2, COALESCE(MAX(sequence), 0) + 1, ?3, ?4, '{}', ?5 FROM ai_run_events WHERE run_id = ?2",
+      )
+      .bind(`${input.run.id}:event:${crypto.randomUUID()}`, input.run.id, eventType, eventStatus, input.now),
+  );
   statements.push(
     database
       .prepare("DELETE FROM ai_dispatch_transaction_guards WHERE id = ?1")
@@ -1927,28 +1925,23 @@ function reconcileRunStatements(
         )
         .bind(guardId, input.run.id);
   const statements: D1PreparedStatement[] = [guard];
+  const targetStatus = isSettled
+    ? "succeeded"
+    : input.run.status === "cancelled"
+      ? "cancelled"
+      : "failed";
   statements.push(
     database
       .prepare(
         "UPDATE ai_runs SET status = ?1, settlement_status = 'settled', updated_at = ?2, version = version + 1 WHERE id = ?3 AND settlement_status = 'reconciliation_pending'",
       )
-      .bind(
-        isSettled ? "succeeded" : input.run.status === "cancelled" ? "cancelled" : "failed",
-        input.now,
-        input.run.id,
-      ),
+      .bind(targetStatus, input.now, input.run.id),
   );
-  if (isSettled || input.run.status !== "failed") {
-    const eventType = isSettled
+  if (input.run.status !== targetStatus) {
+    const eventType = targetStatus === "succeeded"
       ? "completed"
-      : input.run.status === "cancelled"
-        ? "cancelled"
-        : "failed";
-    const eventStatus = isSettled
-      ? "succeeded"
-      : input.run.status === "cancelled"
-        ? "cancelled"
-        : "failed";
+      : targetStatus;
+    const eventStatus = targetStatus;
     statements.push(
       database
         .prepare(
