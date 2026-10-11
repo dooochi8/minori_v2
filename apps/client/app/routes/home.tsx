@@ -49,7 +49,7 @@ export default function Home() {
       <section className="home-hero" aria-labelledby="home-title">
         <div>
           <p className="eyebrow">MINORI WORKSPACE</p>
-          <h1 id="home-title">おかえりなさい、{session.state.session.user.name}。</h1>
+          <h1 id="home-title">おかえりなさい。<span className="home-hero__name">{session.state.session.user.name}</span></h1>
           <p>保育のことばとアイデアを、ひとつずつ育てる場所です。</p>
         </div>
         <div className="home-hero__note">
