@@ -8,13 +8,20 @@
 
 .invitation-card__heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: end;
   justify-content: space-between;
   gap: 1rem;
 }
 
+.invitation-card__heading > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .invitation-card h1 {
   max-width: none;
+  overflow-wrap: anywhere;
   color: var(--app-ink);
   font-size: clamp(1.6rem, 4vw, 2.4rem);
   line-height: 1.25;
