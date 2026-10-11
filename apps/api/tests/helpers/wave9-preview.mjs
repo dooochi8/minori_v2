@@ -98,7 +98,7 @@ async function seedRun(label, { complete = true, expired = false } = {}) {
   const attempt = await database.prepare("SELECT id FROM ai_attempts WHERE run_id=?").bind(runId).first();
   const requestId = `synthetic-preview-${label}`;
   assert.equal(await repository.finalizeDispatch({
-    dispatchKey, claimToken: claim.claimToken, now, outcome: "succeeded", providerRequestId: requestId,
+    dispatchKey, claimToken: claim.claimToken, now, outcome: { kind: "completed", code: null }, providerRequestId: requestId,
     result: { reference: `result-${runId}`, content: "保護者の皆さまへ\n\n本日もご協力いただきありがとうございます。明日の持ち物をご確認ください。\n\n※これは画面確認用の合成データです。", retentionExpiresAt: new Date(Date.now() + 86_400_000).toISOString() },
     usageEvent: { type: "settle", organizationId: "preview-garden", userId: owner.id, featureId: "mail", runId,
       attemptId: attempt.id, providerRequestId: requestId, sourceEventKey: `preview-settle:${runId}`,
