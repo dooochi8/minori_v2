@@ -1,0 +1,19 @@
+.file-upload-page { display: grid; gap: 1.5rem; min-width: 0; }
+.file-upload-card { min-width: 0; padding: clamp(1rem, 3vw, 2rem); border: 1px solid var(--app-line); border-radius: 1.25rem; background: var(--app-surface); overflow-wrap: anywhere; }
+.file-upload-card h2 { margin-top: 0; color: var(--app-heading); }
+.file-upload-card p { line-height: 1.65; }
+.file-upload-label { display: block; margin: 1rem 0 0.5rem; font-weight: 700; }
+.file-upload-card input[type="file"] { box-sizing: border-box; width: 100%; min-width: 0; min-height: 2.75rem; font-size: 1rem; }
+.file-upload-card input::file-selector-button { min-height: 2.75rem; margin-right: 0.5rem; border: 1px solid var(--app-line); border-radius: 0.5rem; color: var(--app-heading); background: var(--app-surface-soft); font: inherit; cursor: pointer; }
+.file-upload-note { color: var(--app-muted); font-size: 0.875rem; }
+.file-upload-selection { display: grid; gap: 0.75rem; padding: 1rem; border-radius: 0.75rem; background: var(--app-surface-soft); }
+.file-upload-selection dt { color: var(--app-muted); font-size: 0.875rem; }
+.file-upload-selection dd { margin: 0.25rem 0 0; font-weight: 600; }
+.file-upload-status { min-height: 1.5rem; margin: 1rem 0; line-height: 1.6; }
+.file-upload-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.file-upload-actions button { min-height: 2.75rem; max-width: 100%; padding: 0.75rem 1rem; white-space: normal; font-size: 1rem; overflow-wrap: anywhere; }
+.file-upload-card :is(input, button):focus-visible { outline: 3px solid var(--app-focus); outline-offset: 3px; }
+.file-upload-home-link { display: grid; place-items: center; min-height: 2.75rem; margin-top: auto; padding: 0.65rem 0.8rem; border: 1px solid var(--app-line); border-radius: 0.75rem; color: var(--app-heading); background: var(--app-surface-soft); font-weight: 700; text-decoration: none; }
+@media (hover: hover) and (pointer: fine) { .file-upload-home-link:hover { border-color: var(--app-focus); } }
+@media (max-width: 32rem) { .file-upload-actions { flex-direction: column; } }
+@media (prefers-reduced-motion: reduce) { .file-upload-card *, .file-upload-home-link { transition: none; animation: none; } }
