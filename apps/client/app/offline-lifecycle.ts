@@ -24,6 +24,17 @@ export type OfflineDraftLifecycleTicketResult =
   | { readonly ok: true; readonly ticket: OfflineDraftLifecycleTicket }
   | { readonly ok: false; readonly code: OfflineDraftLifecycleFailureCode };
 
+export type DeviceDraftCleanupPresentation = "continue" | "sign_in" | "local_cleanup";
+
+/** `stale_ticket` means a newer activate or clear owns the drafts. */
+export function deviceDraftCleanupPresentation(
+  result: { readonly ok: boolean; readonly code?: string },
+): DeviceDraftCleanupPresentation {
+  if (result.ok) return "continue";
+  if (result.code === "stale_ticket") return "sign_in";
+  return "local_cleanup";
+}
+
 export type OfflineDraftLifecycleResult =
   | { readonly ok: true; readonly userId: string | null }
   | { readonly ok: false; readonly code: OfflineDraftLifecycleFailureCode };

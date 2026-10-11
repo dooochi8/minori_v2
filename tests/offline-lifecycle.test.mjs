@@ -8,7 +8,10 @@ import {
   createOfflineDraft,
   OFFLINE_DRAFT_TTL_MS,
 } from "../packages/features/dist/offline/index.js";
-import { createOfflineDraftLifecycle } from "../apps/client/app/offline-lifecycle.ts";
+import {
+  createOfflineDraftLifecycle,
+  deviceDraftCleanupPresentation,
+} from "../apps/client/app/offline-lifecycle.ts";
 
 const formContract = Object.freeze({ allowedFields: Object.freeze(["topic"]) });
 
@@ -278,6 +281,21 @@ test("generationが0でないmarkerでもticketを読んで下書きを消し、
     ticket: { userId: null, markerGeneration: 3 },
   });
   reloaded.close();
+});
+
+test("stale_ticketはログイン欄を塞がず、他の失敗はLOCAL CLEANUPのままにする", () => {
+  assert.equal(
+    deviceDraftCleanupPresentation({ ok: false, code: "stale_ticket" }),
+    "sign_in",
+  );
+  assert.equal(
+    deviceDraftCleanupPresentation({ ok: false, code: "corrupt_row" }),
+    "local_cleanup",
+  );
+  assert.equal(
+    deviceDraftCleanupPresentation({ ok: true, userId: "user-1" }),
+    "continue",
+  );
 });
 
 test("重なったactivateは先行をstaleにし、後続だけが前の利用者の下書きを消す", async () => {

@@ -223,7 +223,12 @@ function activeUserMarkerFrom(value: unknown): ActiveUserMarker {
   if (
     isRecord(value) &&
     value.userId === ACTIVE_USER_METADATA_KEY &&
-    value.generation === 0 &&
+    // Writers store 0. A non-zero safe integer is still this marker:
+    // markerGeneration is the CAS counter, and rejecting the row blocks
+    // cleanup before any delete.
+    typeof value.generation === "number" &&
+    Number.isSafeInteger(value.generation) &&
+    value.generation >= 0 &&
     (value.activeUserId === null ||
       (typeof value.activeUserId === "string" && value.activeUserId.length > 0)) &&
     (value.markerGeneration === undefined ||

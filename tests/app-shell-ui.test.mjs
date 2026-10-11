@@ -33,10 +33,10 @@ test("園の管理とAI結果へdesktop/mobile両方から移動できる", () =
 });
 
 test("先行activateのstale_ticketはログイン欄を塞ぐLOCAL CLEANUPにしない", () => {
-  assert.match(login, /stale_ticket/u);
-  assert.match(hooks, /stale_ticket/u);
   assert.match(login, /deviceDraftCleanupPresentation/u);
   assert.match(hooks, /deviceDraftCleanupPresentation/u);
+  assert.match(login, /showSignInForm/u);
+  assert.match(hooks, /kind: "signed_out"/u);
 });
 
 test("ログインrouteも認証lifecycleで下書きの切替と失効清掃を先に完了する", () => {
