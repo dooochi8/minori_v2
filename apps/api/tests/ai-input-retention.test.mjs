@@ -394,6 +394,60 @@ test("保持期限・owner競合のDELETE CASは本文を保護する", async (t
   });
 });
 
+test("保持期限の短縮がページ途中でも同一sweepで本文を消す", async (t) => {
+  const fixture = await createFixture(t);
+  const earlier = "2026-09-27T00:00:00.001Z";
+  for (const [runId, retentionExpiresAt] of [
+    ["run-page-a", "2026-09-28T00:09:59.997Z"],
+    ["run-page-b", "2026-09-28T00:09:59.998Z"],
+    ["run-page-c", "2026-09-28T00:09:59.999Z"],
+  ]) {
+    await insertRunAndInput(fixture.database, { runId, retentionExpiresAt });
+  }
+
+  let deleteBatches = 0;
+  let shortened = false;
+  const database = new Proxy(fixture.database, {
+    get(target, property, receiver) {
+      if (property === "batch") {
+        const batch = Reflect.get(target, property, target);
+        return async (statements) => {
+          deleteBatches += 1;
+          if (deleteBatches === 2) {
+            const update = await target.prepare(
+              "UPDATE ai_run_inputs SET retention_expires_at = ? WHERE run_id = ?",
+            ).bind(earlier, "run-page-b").run();
+            shortened = update.meta?.changes === 1;
+          }
+          return batch.call(target, statements);
+        };
+      }
+      if (property !== "prepare") return Reflect.get(target, property, receiver);
+      return (sql) => target.prepare(sql);
+    },
+  });
+
+  const service = createAiInputRetentionService({ database });
+  let cursor = null;
+  let pages = 0;
+  do {
+    const page = await service.run({
+      organizationId: "garden-a",
+      now: NOW,
+      limit: 2,
+      cursor,
+    });
+    cursor = page.nextCursor;
+    pages += 1;
+  } while (cursor !== null && pages < 6);
+
+  assert.equal(shortened, true);
+  assert.equal(cursor, null);
+  assert.equal(await inputRow(fixture.database, "run-page-a"), null);
+  assert.equal(await inputRow(fixture.database, "run-page-b"), null);
+  assert.equal(await inputRow(fixture.database, "run-page-c"), null);
+});
+
 test("D1失敗と応答喪失を成功完了にせず、安全に再試行できる", async (t) => {
   await t.test("DELETE前のD1失敗", async (t) => {
     const fixture = await createFixture(t);
