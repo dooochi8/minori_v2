@@ -1,0 +1,21 @@
+.usage-page { min-width: 0; }
+.usage-back { min-height: 2.75rem; display: inline-flex; align-items: center; color: var(--app-link); }
+.usage-toolbar { margin: 2rem 0; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem; }
+.usage-toolbar .secondary-button { width: auto; margin: 0; padding: 0.65rem 1rem; }
+.usage-toolbar h2, .usage-card h3 { margin: 0; }
+.usage-note, .usage-scope { color: var(--app-muted); line-height: 1.7; overflow-wrap: anywhere; }
+.usage-note { font-size: 0.875rem; }
+.usage-grid { margin: 1rem 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 1rem; }
+.usage-card, .usage-message { min-width: 0; padding: 1.25rem; border: 1px solid var(--app-line); border-radius: 1.1rem; background: var(--app-surface); overflow-wrap: anywhere; }
+.usage-message { margin: 1.5rem 0; line-height: 1.7; }
+.usage-card h3 { color: var(--app-heading); }
+.usage-amounts { margin: 1rem 0 0; display: grid; gap: 0.75rem; }
+.usage-amounts > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 1rem; }
+.usage-amounts dt { color: var(--app-muted); }
+.usage-amounts dd, .usage-totals dd { margin: 0; font-family: var(--font-number); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.usage-amounts > div:last-child { padding-top: 0.75rem; border-top: 1px solid var(--app-line); font-weight: 700; }
+.usage-costs { margin-top: 2.5rem; }
+.usage-totals { display: flex; flex-wrap: wrap; gap: 1rem 3rem; padding: 1rem; border-radius: 0.9rem; background: var(--app-surface-soft); }
+.usage-totals > div { min-width: 0; }
+.usage-totals dt { margin-bottom: 0.5rem; }
+.usage-totals dd { font-size: 1.25rem; font-weight: 700; }

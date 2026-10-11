@@ -5,6 +5,7 @@ export default [
   route("login", "routes/login.tsx"),
   route("register", "routes/register.tsx"),
   route("settings", "routes/settings.tsx"),
+  route("usage", "routes/usage.tsx"),
   route("members", "routes/members.tsx"),
   route("invitation/:invitationId", "routes/invitation.tsx"),
   route("ai/mail", "routes/mail.tsx"),
