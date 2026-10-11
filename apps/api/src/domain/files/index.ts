@@ -4,6 +4,25 @@ import {
 } from "../tenancy/policy.js";
 
 export {
+  createFileLifecycleService,
+  FileLifecycleError,
+  FILE_PURGE_CLAIM_LEASE_MS,
+  MAX_FILE_PURGE_BATCH,
+  USER_FILE_DELETION_GRACE_MS,
+} from "./lifecycle.js";
+export type {
+  FileDeletionCancelRequest,
+  FileDeletionReceipt,
+  FileDeletionRequest,
+  FileLifecycleErrorCode,
+  FileLifecycleOptions,
+  FileLifecycleService,
+  FilePurgeCursor,
+  FilePurgeRunRequest,
+  FilePurgeRunResult,
+} from "./lifecycle.js";
+
+export {
   createD1FileInitializeIdempotency,
   FileInitializeIdempotencyError,
 } from "./idempotency.js";
@@ -404,6 +423,21 @@ async function loadFile(database: D1Database, fileId: string): Promise<FileRow> 
   }
 }
 
+async function assertNoDeletionReceipt(database: D1Database, fileId: string): Promise<void> {
+  try {
+    const receipt = await database
+      .prepare(
+        "SELECT status FROM private_file_deletion_receipts WHERE file_id = ?",
+      )
+      .bind(fileId)
+      .first<{ readonly status: string }>();
+    if (receipt !== null) throw new FileStorageError("storage_unavailable");
+  } catch (error) {
+    if (error instanceof FileStorageError) throw error;
+    throw new FileStorageError("storage_unavailable");
+  }
+}
+
 async function loadAuthorizedFile(
   database: D1Database,
   request: FileOperationRequest,
@@ -761,6 +795,7 @@ export function createFileStorageService(dependencies: {
             }),
           });
         }
+        await assertNoDeletionReceipt(database, requestedFileId);
       }
       const fileId = requestedFileId ?? crypto.randomUUID();
       const retentionExpiresAtMs = request.nowEpochMs + USER_UPLOAD_RETENTION_MS;
