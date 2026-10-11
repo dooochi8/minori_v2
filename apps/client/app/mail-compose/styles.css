@@ -41,14 +41,14 @@
 .mail-compose-policy__text {
   margin: 0.45rem 0 0;
   color: var(--app-muted);
-  font-size: 0.76rem;
+  font-size: 0.8125rem;
   line-height: 1.65;
 }
 
 .mail-compose-back {
   display: inline-block;
   margin-bottom: 1.7rem;
-  color: var(--app-accent-strong);
+  color: var(--app-link);
   font-size: 0.82rem;
   font-weight: 750;
   text-decoration: none;
@@ -85,7 +85,7 @@
 .mail-compose-submit-card h2 {
   margin: 0;
   color: var(--app-ink);
-  font-family: "Hiragino Mincho ProN", "Yu Mincho", serif;
+  font-family: var(--font-primary);
   font-size: 1.3rem;
 }
 
@@ -93,9 +93,9 @@
   flex: 0 0 auto;
   padding: 0.3rem 0.5rem;
   border-radius: 999px;
-  color: var(--app-accent-strong);
+  color: var(--app-link);
   background: var(--app-surface-soft);
-  font-size: 0.64rem;
+  font-size: 0.8125rem;
   font-weight: 800;
 }
 
@@ -115,14 +115,14 @@
 
 .mail-compose-field > span small {
   margin-left: 0.35rem;
-  color: var(--app-accent-strong);
-  font-size: 0.68rem;
+  color: var(--app-link);
+  font-size: 0.8125rem;
   font-weight: 700;
 }
 
 .mail-compose-field em {
   color: var(--app-muted);
-  font-size: 0.72rem;
+  font-size: 0.8125rem;
   font-style: normal;
   line-height: 1.55;
 }
@@ -137,7 +137,7 @@
   box-sizing: border-box;
   min-height: 2.9rem;
   padding: 0.7rem 0.8rem;
-  border: 1px solid var(--app-line);
+  border: 1px solid var(--app-control-line);
   border-radius: 0.75rem;
   color: var(--app-ink);
   background: var(--app-bg);
@@ -157,7 +157,7 @@
 .mail-compose-edit-field input:focus,
 .mail-compose-edit-field textarea:focus {
   border-color: var(--app-accent);
-  outline: 0.2rem solid color-mix(in srgb, var(--app-accent) 18%, transparent);
+  outline: 0.2rem solid var(--app-focus);
   outline-offset: 0;
 }
 
@@ -176,7 +176,7 @@
 .mail-compose-submit-card p:last-child {
   margin: 1.15rem 0 0;
   color: var(--app-muted);
-  font-size: 0.72rem;
+  font-size: 0.8125rem;
   line-height: 1.7;
 }
 
@@ -188,7 +188,7 @@
   max-width: 45%;
   overflow-wrap: anywhere;
   color: var(--app-muted);
-  font-size: 0.68rem;
+  font-size: 0.8125rem;
   text-align: right;
 }
 
@@ -215,21 +215,21 @@
 .mail-compose-source--notice h2 {
   margin: 0;
   color: var(--app-ink);
-  font-family: "Hiragino Mincho ProN", "Yu Mincho", serif;
+  font-family: var(--font-primary);
   font-size: 1.15rem;
 }
 
 .mail-compose-source--notice p:last-child {
   margin: 0.65rem 0 0;
   color: var(--app-muted);
-  font-size: 0.78rem;
+  font-size: 0.8125rem;
   line-height: 1.65;
 }
 
 .mail-compose-source__warning {
   margin: 0.8rem 0 0;
-  color: var(--app-warm);
-  font-size: 0.74rem;
+  color: var(--app-error-ink);
+  font-size: 0.8125rem;
   font-weight: 700;
   line-height: 1.6;
 }
@@ -266,7 +266,7 @@
   color: var(--app-ink);
   background: var(--app-surface-soft);
   box-shadow: none;
-  font-size: 0.74rem;
+  font-size: 0.8125rem;
   font-weight: 750;
   transition: transform 160ms ease-out, border-color 140ms ease, background-color 140ms ease;
 }
@@ -291,8 +291,8 @@
 
 .mail-compose-copy-status {
   margin: 0.9rem 0 0;
-  color: var(--app-accent-strong);
-  font-size: 0.76rem;
+  color: var(--app-link);
+  font-size: 0.8125rem;
   font-weight: 700;
   line-height: 1.55;
 }
@@ -314,7 +314,7 @@
   border-radius: 0.8rem;
   color: var(--app-on-accent);
   background: var(--app-accent-strong);
-  font-size: 0.78rem;
+  font-size: 0.8125rem;
   transition: transform 160ms ease-out, background-color 140ms ease;
 }
 
