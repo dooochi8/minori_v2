@@ -87,7 +87,7 @@ function hasSameOrigin(
   }
 }
 
-async function readBoundedJson(request: Request): Promise<unknown> {
+export async function readBoundedJson(request: Request): Promise<unknown> {
   const declaredLength = Number(request.headers.get("content-length"));
   if (Number.isFinite(declaredLength) && declaredLength > MAX_AUTH_BODY_BYTES) {
     throw new Error("AUTH_BODY_TOO_LARGE");

@@ -4,6 +4,7 @@ import test from "node:test";
 
 import { Miniflare } from "miniflare";
 
+import { readBoundedJson } from "../dist/index.js";
 import { createInvitationRouter } from "../dist/transport/tenancy/invitation-router.js";
 
 const ORIGIN = "http://minori.test";
@@ -73,14 +74,15 @@ async function createFixture(t, options = {}) {
   };
 }
 
-function request(path, { method = "POST", body, operationId = "operation-invitation-0001", origin = ORIGIN, contentLength } = {}) {
+function request(path, { method = "POST", body, bodyText, operationId = "operation-invitation-0001", origin = ORIGIN, contentLength, emptyBody = false } = {}) {
   const headers = new Headers({ origin, "idempotency-key": operationId });
-  if (body !== undefined) headers.set("content-type", "application/json");
+  if (body !== undefined || bodyText !== undefined) headers.set("content-type", "application/json");
   if (contentLength !== undefined) headers.set("content-length", String(contentLength));
+  const rawBody = emptyBody ? "" : bodyText !== undefined ? bodyText : body === undefined ? undefined : JSON.stringify(body);
   return new Request(`${ORIGIN}${path}`, {
     method,
     headers,
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    ...(rawBody === undefined ? {} : { body: rawBody }),
   });
 }
 
@@ -306,6 +308,38 @@ test("配送adapter未設定ではcreate/resendをDB操作前に503で停止し�
   });
   assert.equal(accept.status, 200);
   assert.equal((await accept.json()).status, "accepted");
+});
+
+test("bodyのない再送POSTと取消DELETEは空ストリームでも成功し、不正JSONは400のまま", async (t) => {
+  const fixture = await createFixture(t, { readJson: readBoundedJson });
+  const created = await call(fixture, "/organizations/garden-a/invitations", {
+    body: { email: "empty-body@example.test", role: "member" },
+    operationId: "operation-empty-body-create-01",
+  });
+  assert.equal(created.status, 201);
+  const invitationId = (await created.json()).id;
+  fixture.now += RESEND_INTERVAL_MS + 1;
+
+  const malformed = await call(fixture, `/invitations/${invitationId}/resend`, {
+    bodyText: "{",
+    operationId: "operation-empty-body-malformed-01",
+  });
+  assert.equal(malformed.status, 400);
+
+  const resent = await call(fixture, `/invitations/${invitationId}/resend`, {
+    emptyBody: true,
+    operationId: "operation-empty-body-resend-01",
+  });
+  assert.equal(resent.status, 202);
+  assert.equal((await resent.json()).status, "pending");
+
+  const revoked = await call(fixture, `/invitations/${invitationId}`, {
+    method: "DELETE",
+    emptyBody: true,
+    operationId: "operation-empty-body-revoke-01",
+  });
+  assert.equal(revoked.status, 200);
+  assert.equal((await revoked.json()).status, "revoked");
 });
 
 test("resend/revokeはbody実体をbounded readerへ通し、偽装Content-Lengthやreader失敗を無視しない", async (t) => {
