@@ -150,6 +150,17 @@ export interface DispatchClaim {
   readonly claimToken: string;
 }
 
+export interface DispatchCandidate {
+  readonly dispatch: DispatchState;
+  readonly run: AiRun;
+  readonly attempt: DurableAttempt;
+}
+
+export interface DispatchCandidateQuery {
+  readonly now: string;
+  readonly limit: number;
+}
+
 export interface DispatchLeaseInput {
   readonly dispatchKey: string;
   readonly claimToken: string;
@@ -177,6 +188,13 @@ export interface ExpiredDispatchInput {
   readonly usageEvent: DispatchUnknownUsageEvent;
 }
 
+export interface CancelledDispatchInput {
+  readonly dispatchKey: string;
+  readonly now: string;
+  /** Known zero Provider usage because the Provider was never invoked. */
+  readonly usageEvent: ReleaseUsageEvent;
+}
+
 export interface CompleteDispatchInput extends DispatchLeaseInput {
   readonly outcome: "succeeded" | "failed";
   readonly providerRequestId?: string;
@@ -193,6 +211,8 @@ export interface FinalizeDispatchInput extends DispatchLeaseInput {
   readonly providerRequestId?: string;
   readonly result?: AiRunResultInput;
   readonly usageEvent: UsageEvent;
+  /** Worker finalization must keep the durable private input in scope. */
+  readonly requireInputRetention?: boolean;
 }
 
 export interface ReconcileRunInput {
@@ -244,6 +264,35 @@ interface StoredDispatchRow {
   readonly lease_expires_at: string | null;
   readonly last_error_code: string | null;
 }
+
+interface StoredDispatchCandidateRow {
+  readonly dispatch_id: string;
+  readonly dispatch_run_id: string;
+  readonly dispatch_attempt_id: string;
+  readonly dispatch_key: string;
+  readonly dispatch_status: string;
+  readonly attempt_count: number;
+  readonly lease_token: string | null;
+  readonly lease_expires_at: string | null;
+  readonly last_error_code: string | null;
+  readonly run_id: string;
+  readonly organization_id: string;
+  readonly user_id: string;
+  readonly feature_id: string;
+  readonly parent_run_id: string | null;
+  readonly run_status: string;
+  readonly settlement_status: string;
+  readonly result_reference: string | null;
+  readonly attempt_id: string;
+  readonly attempt_run_id: string;
+  readonly attempt_number: number;
+  readonly provider_id: string;
+  readonly model_id: string;
+  readonly attempt_status: string;
+  readonly provider_request_id: string | null;
+}
+
+const MAX_DISPATCH_CANDIDATES = 100;
 
 interface StoredRunInputRow {
   readonly run_id: string;
@@ -425,6 +474,77 @@ export class DurableAiRepository {
     return row === null ? null : decodeDispatch(row);
   }
 
+  /**
+   * Lists a bounded snapshot of locally runnable outbox rows.
+   *
+   * Pending rows are claimable only while their Run and Attempt are still
+   * active. A queued cancelled Run is also returned so the worker can release
+   * its reservation without invoking the Provider. An expired lease is
+   * returned as a recovery candidate so a new worker can mark the Provider
+   * outcome unknown instead of redelivering it.
+   * This is intentionally an explicit local-worker seam; it does not publish
+   * a Queue or change the HTTP acceptance route.
+   */
+  async listDispatchCandidates(
+    input: DispatchCandidateQuery,
+  ): Promise<readonly DispatchCandidate[]> {
+    assertUtcTimestamp(input.now, "now");
+    if (
+      !Number.isSafeInteger(input.limit) ||
+      input.limit < 1 ||
+      input.limit > MAX_DISPATCH_CANDIDATES
+    ) {
+      throw new DurableAiRepositoryError(
+        "INVALID_INPUT",
+        `limit must be between 1 and ${MAX_DISPATCH_CANDIDATES}`,
+      );
+    }
+    const result = await this.#database
+      .prepare(
+        "SELECT o.id AS dispatch_id, o.run_id AS dispatch_run_id, o.attempt_id AS dispatch_attempt_id, o.dispatch_key, o.status AS dispatch_status, o.attempt_count, o.lease_token, o.lease_expires_at, o.last_error_code, r.id AS run_id, r.organization_id, r.user_id, r.feature_id, r.parent_run_id, r.status AS run_status, r.settlement_status, r.result_reference, a.id AS attempt_id, a.run_id AS attempt_run_id, a.attempt_number, a.provider_id, a.model_id, a.status AS attempt_status, a.provider_request_id FROM ai_dispatch_outbox AS o INNER JOIN ai_runs AS r ON r.id = o.run_id INNER JOIN ai_attempts AS a ON a.id = o.attempt_id WHERE (o.status = 'pending' AND a.status = 'queued' AND r.status IN ('queued', 'running', 'streaming', 'cancelled')) OR (o.status = 'leased' AND o.lease_expires_at IS NOT NULL AND o.lease_expires_at <= ?1 AND a.status = 'running' AND r.status IN ('running', 'streaming', 'cancelled')) ORDER BY o.updated_at ASC, o.dispatch_key ASC LIMIT ?2",
+      )
+      .bind(input.now, input.limit)
+      .all<StoredDispatchCandidateRow>();
+    if (!result.success) {
+      throw new DurableAiRepositoryError(
+        "CORRUPT_STATE",
+        "dispatch candidate query failed",
+      );
+    }
+    return result.results.map((row) => ({
+      dispatch: decodeDispatch({
+        id: row.dispatch_id,
+        run_id: row.dispatch_run_id,
+        attempt_id: row.dispatch_attempt_id,
+        dispatch_key: row.dispatch_key,
+        status: row.dispatch_status,
+        attempt_count: row.attempt_count,
+        lease_token: row.lease_token,
+        lease_expires_at: row.lease_expires_at,
+        last_error_code: row.last_error_code,
+      }),
+      run: decodeRun({
+        id: row.run_id,
+        organization_id: row.organization_id,
+        user_id: row.user_id,
+        feature_id: row.feature_id,
+        parent_run_id: row.parent_run_id,
+        status: row.run_status,
+        settlement_status: row.settlement_status,
+        result_reference: row.result_reference,
+      }),
+      attempt: decodeAttempt({
+        id: row.attempt_id,
+        run_id: row.attempt_run_id,
+        attempt_number: row.attempt_number,
+        provider_id: row.provider_id,
+        model_id: row.model_id,
+        status: row.attempt_status,
+        provider_request_id: row.provider_request_id,
+      }),
+    }));
+  }
+
   async getRunInput(
     runId: string,
     scope: DurableRunInputReadScope,
@@ -565,6 +685,58 @@ export class DurableAiRepository {
   }
 
   /**
+   * Closes a queued dispatch whose Run was cancelled before claim. This keeps
+   * the low-level claim contract terminal-safe while giving the local worker a
+   * single atomic path to release the reservation without invoking a Provider.
+   */
+  async releaseCancelledDispatch(input: CancelledDispatchInput): Promise<boolean> {
+    assertIdentifier(input.dispatchKey, "dispatchKey");
+    assertUtcTimestamp(input.now, "now");
+    validateCancelledReleaseUsageEvent(input.usageEvent);
+    const current = await this.#findDispatch(input.dispatchKey);
+    if (current === null) {
+      throw new DurableAiRepositoryError("DISPATCH_NOT_FOUND", "dispatch was not found");
+    }
+    if (current.status !== "pending") return false;
+    const [run, attempt] = await Promise.all([
+      this.getRun(current.run_id),
+      this.#findAttempt(current.attempt_id),
+    ]);
+    if (run === null || attempt === null) {
+      throw new DurableAiRepositoryError(
+        "CORRUPT_STATE",
+        "cancelled dispatch rows are incomplete",
+      );
+    }
+    if (
+      run.status !== "cancelled" ||
+      run.settlementStatus !== "not_started" ||
+      attempt.status !== "queued"
+    ) {
+      return false;
+    }
+    validateCancelledReleaseScope(input.usageEvent, run, attempt);
+    await this.#principalStateTablesPresent();
+    try {
+      const transition = await this.#usage.applyEventWithAtomicStatements(
+        `reservation:${run.id}`,
+        input.usageEvent,
+        () =>
+          releaseCancelledDispatchStatements(this.#database, {
+            dispatchKey: input.dispatchKey,
+            now: input.now,
+            run,
+            attemptId: attempt.id,
+            providerRequestId: input.usageEvent.providerRequestId,
+          }),
+      );
+      return !transition.duplicate;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
    * The old completion API had no Usage event and could leave a Run and
    * reservation unfinished. Keep the symbol for source compatibility, but
    * fail closed so callers must use finalizeDispatch instead.
@@ -609,7 +781,8 @@ export class DurableAiRepository {
     }
     if (
       run.status !== "running" &&
-      run.status !== "streaming"
+      run.status !== "streaming" &&
+      run.status !== "cancelled"
     ) {
       return false;
     }
@@ -673,8 +846,10 @@ export class DurableAiRepository {
         "dispatch completion rows are incomplete",
       );
     }
+    const preserveCancelled = isCancelledRelease(input, run);
     if (
-      (run.status !== "running" && run.status !== "streaming") ||
+      (!preserveCancelled && run.status !== "running" && run.status !== "streaming") ||
+      (preserveCancelled && run.status !== "cancelled") ||
       run.settlementStatus !== "not_started" ||
       attempt.status !== "running"
     ) {
@@ -689,6 +864,7 @@ export class DurableAiRepository {
         : "reconciliation_pending";
     const resultReference = input.result?.reference ?? null;
     const result = input.result;
+    const enforcePrincipalState = await this.#principalStateTablesPresent();
 
     const transition = await this.#usage.applyEventWithAtomicStatements(
       `reservation:${run.id}`,
@@ -705,6 +881,9 @@ export class DurableAiRepository {
           result,
           resultReference,
           settlementStatus,
+          enforcePrincipalState: enforcePrincipalState && !preserveCancelled,
+          preserveCancelled,
+          requireInputRetention: input.requireInputRetention ?? result !== undefined,
         }),
     );
     return !transition.duplicate;
@@ -765,7 +944,7 @@ export class DurableAiRepository {
         );
       }
     } else if (reservation.intendedDisposition === "released") {
-      if (run.status === "succeeded" || run.status === "cancelled") {
+      if (run.status === "succeeded") {
         throw new DurableAiRepositoryError(
           "CORRUPT_STATE",
           "failed reconciliation has a terminal incompatible Run",
@@ -913,6 +1092,29 @@ export class DurableAiRepository {
       .bind(dispatchKey)
       .first<{ claimable: number }>();
     return row?.claimable === 1;
+  }
+
+  /** Production finalization requires the complete tenant lifecycle schema. */
+  async #principalStateTablesPresent(): Promise<boolean> {
+    const result = await this.#database
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('user_account_states', 'organization_states', 'membership_states')",
+      )
+      .all<{ name: string }>();
+    if (!result.success) {
+      throw new DurableAiRepositoryError(
+        "CORRUPT_STATE",
+        "principal lifecycle schema probe failed",
+      );
+    }
+    const tableCount = new Set(result.results.map((row) => row.name)).size;
+    if (tableCount !== 3) {
+      throw new DurableAiRepositoryError(
+        "CORRUPT_STATE",
+        "principal lifecycle schema is incomplete",
+      );
+    }
+    return true;
   }
 }
 
@@ -1197,6 +1399,17 @@ function validateFinalizeDispatchInput(input: FinalizeDispatchInput): void {
   }
 }
 
+function isCancelledRelease(input: FinalizeDispatchInput, run: AiRun): boolean {
+  return (
+    run.status === "cancelled" &&
+    input.outcome === "failed" &&
+    input.result === undefined &&
+    input.usageEvent.type === "release" &&
+    input.usageEvent.reason === "cancelled" &&
+    input.usageEvent.providerUsage.status === "known"
+  );
+}
+
 function validateResultInput(result: AiRunResultInput, now: string): void {
   if (
     typeof result.reference !== "string" ||
@@ -1328,6 +1541,50 @@ function validateUnknownUsageScope(
   }
 }
 
+function validateCancelledReleaseUsageEvent(event: ReleaseUsageEvent): void {
+  if (event.type !== "release" || event.reason !== "cancelled" || event.providerUsage.status !== "known") {
+    throw new DurableAiRepositoryError(
+      "INVALID_INPUT",
+      "cancelled dispatch release requires a known Usage event",
+    );
+  }
+  assertIdentifier(event.sourceEventKey, "usageEvent.sourceEventKey");
+  assertIdentifier(event.runId, "usageEvent.runId");
+  assertIdentifier(event.organizationId, "usageEvent.organizationId");
+  assertIdentifier(event.featureId, "usageEvent.featureId");
+  assertIdentifier(event.attemptId, "usageEvent.attemptId");
+  if (event.providerRequestId !== null) {
+    throw new DurableAiRepositoryError(
+      "INVALID_INPUT",
+      "cancelled dispatch cannot have a Provider request ID",
+    );
+  }
+  assertUtcTimestamp(event.occurredAt, "usageEvent.occurredAt");
+}
+
+function validateCancelledReleaseScope(
+  event: ReleaseUsageEvent,
+  run: AiRun,
+  attempt: StoredAttemptRow,
+): void {
+  if (
+    attempt.run_id !== run.id ||
+    event.runId !== run.id ||
+    event.organizationId !== run.organizationId ||
+    event.userId !== run.userId ||
+    event.featureId !== run.featureId ||
+    event.attemptId !== attempt.id ||
+    event.providerUsage.status !== "known" ||
+    event.providerUsage.cost.providerId !== attempt.provider_id ||
+    event.providerUsage.cost.modelId !== attempt.model_id
+  ) {
+    throw new DurableAiRepositoryError(
+      "INVALID_INPUT",
+      "cancelled dispatch Usage scope does not match the Run and Attempt",
+    );
+  }
+}
+
 interface MarkDispatchUnknownStatementInput {
   readonly dispatchKey: string;
   readonly claimToken: string | null;
@@ -1336,6 +1593,49 @@ interface MarkDispatchUnknownStatementInput {
   readonly attemptId: string;
   readonly providerRequestId: string | null;
   readonly expired: boolean;
+}
+
+function releaseCancelledDispatchStatements(
+  database: D1Database,
+  input: {
+    readonly dispatchKey: string;
+    readonly now: string;
+    readonly run: AiRun;
+    readonly attemptId: string;
+    readonly providerRequestId: string | null;
+  },
+): D1PreparedStatement[] {
+  const guardId = crypto.randomUUID();
+  return [
+    database
+      .prepare(
+        "INSERT INTO ai_dispatch_transaction_guards (id, assertion) SELECT ?1, CASE WHEN EXISTS (SELECT 1 FROM ai_dispatch_outbox o INNER JOIN ai_attempts a ON a.id = o.attempt_id INNER JOIN ai_runs r ON r.id = o.run_id WHERE o.dispatch_key = ?2 AND o.status = 'pending' AND o.attempt_id = ?3 AND a.status = 'queued' AND a.run_id = o.run_id AND r.id = o.run_id AND r.organization_id = ?4 AND r.user_id = ?5 AND r.status = 'cancelled' AND r.settlement_status = 'not_started') THEN 1 ELSE 0 END",
+      )
+      .bind(guardId, input.dispatchKey, input.attemptId, input.run.organizationId, input.run.userId),
+    database
+      .prepare(
+        "UPDATE ai_dispatch_outbox SET status = 'completed', lease_token = NULL, lease_expires_at = NULL, last_error_code = NULL, updated_at = ?1 WHERE dispatch_key = ?2 AND status = 'pending'",
+      )
+      .bind(input.now, input.dispatchKey),
+    database
+      .prepare(
+        "UPDATE ai_attempts SET status = 'failed', provider_request_id = COALESCE(?1, provider_request_id), updated_at = ?2 WHERE id = ?3 AND run_id = ?4 AND status = 'queued'",
+      )
+      .bind(input.providerRequestId, input.now, input.attemptId, input.run.id),
+    database
+      .prepare(
+        "UPDATE ai_runs SET status = 'cancelled', settlement_status = 'settled', updated_at = ?1, version = version + 1 WHERE id = ?2 AND status = 'cancelled' AND settlement_status = 'not_started'",
+      )
+      .bind(input.now, input.run.id),
+    database
+      .prepare(
+        "INSERT INTO ai_run_events (id, run_id, sequence, type, status, payload_json, created_at) SELECT ?1, ?2, COALESCE(MAX(sequence), 0) + 1, 'cancelled', 'cancelled', '{}', ?3 FROM ai_run_events WHERE run_id = ?2",
+      )
+      .bind(`${input.run.id}:event:${crypto.randomUUID()}`, input.run.id, input.now),
+    database
+      .prepare("DELETE FROM ai_dispatch_transaction_guards WHERE id = ?1")
+      .bind(guardId),
+  ];
 }
 
 function markDispatchUnknownStatements(
@@ -1347,7 +1647,7 @@ function markDispatchUnknownStatements(
   return [
     database
       .prepare(
-        `INSERT INTO ai_dispatch_transaction_guards (id, assertion) SELECT ?1, CASE WHEN EXISTS (SELECT 1 FROM ai_dispatch_outbox o INNER JOIN ai_attempts a ON a.id = o.attempt_id INNER JOIN ai_runs r ON r.id = o.run_id WHERE o.dispatch_key = ?2 AND o.attempt_id = ?3 AND o.status = 'leased' AND (?4 IS NULL OR o.lease_token = ?4) AND ${leasePredicate} AND a.status = 'running' AND a.run_id = o.run_id AND r.id = o.run_id AND r.organization_id = ?6 AND r.user_id = ?7 AND r.status IN ('running', 'streaming') AND r.settlement_status = 'not_started') THEN 1 ELSE 0 END`,
+        `INSERT INTO ai_dispatch_transaction_guards (id, assertion) SELECT ?1, CASE WHEN EXISTS (SELECT 1 FROM ai_dispatch_outbox o INNER JOIN ai_attempts a ON a.id = o.attempt_id INNER JOIN ai_runs r ON r.id = o.run_id WHERE o.dispatch_key = ?2 AND o.attempt_id = ?3 AND o.status = 'leased' AND (?4 IS NULL OR o.lease_token = ?4) AND ${leasePredicate} AND a.status = 'running' AND a.run_id = o.run_id AND r.id = o.run_id AND r.organization_id = ?6 AND r.user_id = ?7 AND r.status IN ('running', 'streaming', 'cancelled') AND r.settlement_status = 'not_started') THEN 1 ELSE 0 END`,
       )
       .bind(
         guardId,
@@ -1370,7 +1670,7 @@ function markDispatchUnknownStatements(
       .bind(input.providerRequestId, input.now, input.attemptId, input.run.id),
     database
       .prepare(
-        "UPDATE ai_runs SET settlement_status = 'reconciliation_pending', updated_at = ?1, version = version + 1 WHERE id = ?2 AND status IN ('running', 'streaming') AND settlement_status = 'not_started'",
+        "UPDATE ai_runs SET settlement_status = 'reconciliation_pending', updated_at = ?1, version = version + 1 WHERE id = ?2 AND status IN ('running', 'streaming', 'cancelled') AND settlement_status = 'not_started'",
       )
       .bind(input.now, input.run.id),
     database
@@ -1390,6 +1690,9 @@ interface FinalizeDispatchStatementInput {
   readonly result: AiRunResultInput | undefined;
   readonly resultReference: string | null;
   readonly settlementStatus: "settled" | "reconciliation_pending";
+  readonly enforcePrincipalState: boolean;
+  readonly preserveCancelled: boolean;
+  readonly requireInputRetention: boolean;
 }
 
 function finalizeDispatchStatements(
@@ -1397,10 +1700,70 @@ function finalizeDispatchStatements(
   input: FinalizeDispatchStatementInput,
 ): D1PreparedStatement[] {
   const guardId = crypto.randomUUID();
+  const principalStatePredicate = input.enforcePrincipalState
+    ? `
+              AND EXISTS (
+                SELECT 1
+                  FROM user_account_states AS user_state
+                  JOIN organization_states AS organization_state
+                    ON organization_state.organization_id = r.organization_id
+                  JOIN member AS member_state
+                    ON member_state.organization_id = r.organization_id
+                   AND member_state.user_id = r.user_id
+                  JOIN membership_states AS membership_state
+                    ON membership_state.member_id = member_state.id
+                 WHERE user_state.user_id = r.user_id
+                   AND user_state.status = 'active'
+                   AND organization_state.status = 'active'
+                   AND member_state.role IN ('owner', 'admin', 'member')
+                   AND membership_state.organization_id = r.organization_id
+                   AND membership_state.user_id = r.user_id
+                   AND membership_state.status = 'active'
+                   AND (SELECT COUNT(*)
+                          FROM member AS duplicate_member
+                         WHERE duplicate_member.organization_id = r.organization_id
+                           AND duplicate_member.user_id = r.user_id) = 1
+                   AND (SELECT COUNT(*)
+                          FROM membership_states AS duplicate_state
+                         WHERE duplicate_state.member_id = member_state.id) = 1
+              )`
+    : "";
+  const inputRetentionPredicate = input.requireInputRetention
+    ? `
+              AND EXISTS (
+                SELECT 1
+                  FROM ai_run_inputs AS input_state
+                 WHERE input_state.run_id = r.id
+                   AND input_state.organization_id = r.organization_id
+                   AND input_state.user_id = r.user_id
+                   AND input_state.retention_expires_at > ?5
+              )`
+    : "";
+  const runStatusPredicate = input.preserveCancelled
+    ? "r.status IN ('running', 'streaming', 'cancelled')"
+    : "r.status IN ('running', 'streaming')";
   const statements: D1PreparedStatement[] = [
     database
       .prepare(
-        "INSERT INTO ai_dispatch_transaction_guards (id, assertion) SELECT ?1, CASE WHEN EXISTS (SELECT 1 FROM ai_dispatch_outbox o INNER JOIN ai_attempts a ON a.id = o.attempt_id INNER JOIN ai_runs r ON r.id = o.run_id WHERE o.dispatch_key = ?2 AND o.attempt_id = ?3 AND o.status = 'leased' AND o.lease_token = ?4 AND o.lease_expires_at > ?5 AND a.status = 'running' AND a.run_id = o.run_id AND r.id = o.run_id AND r.organization_id = ?6 AND r.user_id = ?7 AND r.status IN ('running', 'streaming') AND r.settlement_status = 'not_started') THEN 1 ELSE 0 END",
+        `INSERT INTO ai_dispatch_transaction_guards (id, assertion)
+         SELECT ?1, CASE WHEN EXISTS (
+           SELECT 1
+             FROM ai_dispatch_outbox o
+             INNER JOIN ai_attempts a ON a.id = o.attempt_id
+             INNER JOIN ai_runs r ON r.id = o.run_id
+            WHERE o.dispatch_key = ?2
+              AND o.attempt_id = ?3
+              AND o.status = 'leased'
+              AND o.lease_token = ?4
+              AND o.lease_expires_at > ?5
+              AND a.status = 'running'
+              AND a.run_id = o.run_id
+              AND r.id = o.run_id
+              AND r.organization_id = ?6
+              AND r.user_id = ?7
+              AND ${runStatusPredicate}
+              AND r.settlement_status = 'not_started'${principalStatePredicate}${inputRetentionPredicate}
+         ) THEN 1 ELSE 0 END`,
       )
       .bind(
         guardId,
@@ -1447,7 +1810,7 @@ function finalizeDispatchStatements(
       ),
     database
       .prepare(
-        "UPDATE ai_runs SET status = CASE WHEN ?1 = 'completed' THEN 'succeeded' ELSE 'failed' END, settlement_status = ?2, outcome_kind = ?1, outcome_code = ?3, result_reference = COALESCE(?4, result_reference), updated_at = ?5, version = version + 1 WHERE id = ?6 AND status IN ('running', 'streaming') AND settlement_status = 'not_started'",
+        "UPDATE ai_runs SET status = CASE WHEN ?7 = 1 THEN 'cancelled' WHEN ?1 = 'completed' AND ?2 = 'settled' THEN 'succeeded' WHEN ?1 <> 'completed' THEN 'failed' ELSE status END, settlement_status = ?2, outcome_kind = ?1, outcome_code = ?3, result_reference = COALESCE(?4, result_reference), updated_at = ?5, version = version + 1 WHERE id = ?6 AND (status IN ('running', 'streaming') OR (?7 = 1 AND status = 'cancelled')) AND settlement_status = 'not_started'",
       )
       .bind(
         input.outcome.kind,
@@ -1456,17 +1819,28 @@ function finalizeDispatchStatements(
         input.resultReference,
         input.now,
         input.run.id,
+        input.preserveCancelled ? 1 : 0,
       ),
   );
-  const eventType = input.outcome.kind === "completed" ? "completed" : "failed";
-  const eventStatus = input.outcome.kind === "completed" ? "succeeded" : "failed";
-  statements.push(
-    database
-      .prepare(
-        "INSERT INTO ai_run_events (id, run_id, sequence, type, status, payload_json, created_at) SELECT ?1, ?2, COALESCE(MAX(sequence), 0) + 1, ?3, ?4, '{}', ?5 FROM ai_run_events WHERE run_id = ?2",
-      )
-      .bind(`${input.run.id}:event:${crypto.randomUUID()}`, input.run.id, eventType, eventStatus, input.now),
-  );
+  if (input.preserveCancelled || input.outcome.kind !== "completed" || input.settlementStatus === "settled") {
+    const eventType = input.preserveCancelled
+      ? "cancelled"
+      : input.outcome.kind === "completed"
+        ? "completed"
+        : "failed";
+    const eventStatus = input.preserveCancelled
+      ? "cancelled"
+      : input.outcome.kind === "completed"
+        ? "succeeded"
+        : "failed";
+    statements.push(
+      database
+        .prepare(
+          "INSERT INTO ai_run_events (id, run_id, sequence, type, status, payload_json, created_at) SELECT ?1, ?2, COALESCE(MAX(sequence), 0) + 1, ?3, ?4, '{}', ?5 FROM ai_run_events WHERE run_id = ?2",
+        )
+        .bind(`${input.run.id}:event:${crypto.randomUUID()}`, input.run.id, eventType, eventStatus, input.now),
+    );
+  }
   statements.push(
     database
       .prepare("DELETE FROM ai_dispatch_transaction_guards WHERE id = ?1")
@@ -1499,7 +1873,7 @@ function reconcileRunStatements(
         .bind(guardId, input.run.id)
     : database
         .prepare(
-          "INSERT INTO ai_dispatch_transaction_guards (id, assertion) SELECT ?1, CASE WHEN EXISTS (SELECT 1 FROM ai_runs r WHERE r.id = ?2 AND r.settlement_status = 'reconciliation_pending' AND r.status IN ('running', 'streaming', 'failed')) THEN 1 ELSE 0 END",
+          "INSERT INTO ai_dispatch_transaction_guards (id, assertion) SELECT ?1, CASE WHEN EXISTS (SELECT 1 FROM ai_runs r WHERE r.id = ?2 AND r.settlement_status = 'reconciliation_pending' AND r.status IN ('running', 'streaming', 'failed', 'cancelled')) THEN 1 ELSE 0 END",
         )
         .bind(guardId, input.run.id);
   const statements: D1PreparedStatement[] = [guard];
@@ -1508,14 +1882,23 @@ function reconcileRunStatements(
       .prepare(
         "UPDATE ai_runs SET status = ?1, settlement_status = 'settled', updated_at = ?2, version = version + 1 WHERE id = ?3 AND settlement_status = 'reconciliation_pending'",
       )
-      .bind(isSettled ? "succeeded" : "failed", input.now, input.run.id),
+      .bind(
+        isSettled ? "succeeded" : input.run.status === "cancelled" ? "cancelled" : "failed",
+        input.now,
+        input.run.id,
+      ),
   );
-  const alreadyTerminal = isSettled
-    ? input.run.status === "succeeded"
-    : input.run.status === "failed";
-  if (!alreadyTerminal) {
-    const eventType = isSettled ? "completed" : "failed";
-    const eventStatus = isSettled ? "succeeded" : "failed";
+  if (isSettled || input.run.status !== "failed") {
+    const eventType = isSettled
+      ? "completed"
+      : input.run.status === "cancelled"
+        ? "cancelled"
+        : "failed";
+    const eventStatus = isSettled
+      ? "succeeded"
+      : input.run.status === "cancelled"
+        ? "cancelled"
+        : "failed";
     statements.push(
       database
         .prepare(
