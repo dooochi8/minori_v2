@@ -6,6 +6,8 @@
 
 対応テスト: T-COST-01、T-COST-02
 
+当月のowner/admin向け閲覧API・Web画面と未実施の受入項目は[利用状況表示](usage-view.md)を参照。
+
 ## 実装した契約
 
 `apps/api/src/domain/usage/index.ts` は外部SDKや永続化へ依存しない純粋なドメイン実装である。

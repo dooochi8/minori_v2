@@ -31,6 +31,7 @@ import {
 import { createTenancyRouter } from "./transport/tenancy/router.js";
 import { createMembershipRouter } from "./transport/tenancy/membership-router.js";
 import { createManagementReadRouter } from "./transport/tenancy/management-router.js";
+import { createUsageRouter } from "./transport/usage/router.js";
 import { createInvitationRouter, type InvitationRouterOptions } from "./transport/tenancy/invitation-router.js";
 import { createFilesRouter, type FilesRouterOptions } from "./transport/files/router.js";
 import { createD1FileInitializeIdempotency } from "./domain/files/idempotency.js";
@@ -846,6 +847,7 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
   };
   app.route("/api/v1", createMembershipRouter(serviceBoundary));
   app.route("/api/v1", createManagementReadRouter(serviceBoundary));
+  app.route("/api/v1", createUsageRouter(serviceBoundary));
   app.route("/api/v1", createInvitationRouter({
     ...services.invitations,
     ...serviceBoundary,
