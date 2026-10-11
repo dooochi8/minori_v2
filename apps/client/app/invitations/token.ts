@@ -26,3 +26,24 @@ export function readInvitationTokenFromFragment(hash: string): string | null {
     return null;
   }
 }
+export function invitationNavigationStamp(
+  pathname: string,
+  search: string,
+  historyKey: unknown,
+): string {
+  return JSON.stringify([pathname, search, historyKey]);
+}
+
+/**
+ * replaceState drops the fragment and keeps the Router history key.
+ * That same navigation is not a second, token-less link.
+ */
+export function shouldReadInvitationFragment(
+  force: boolean,
+  capturedStamp: string | null,
+  stamp: string,
+  hash: string,
+): boolean {
+  if (!force && capturedStamp === stamp && hash.length === 0) return false;
+  return true;
+}

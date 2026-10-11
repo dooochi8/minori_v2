@@ -1,13 +1,17 @@
 import "../invitations/styles.css";
 
-import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router";
+import { useLayoutEffect, useRef, useState } from "react";
+import { Link, useLocation, useParams } from "react-router";
 import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
 import type { GardenState } from "../garden-model";
 import { useInvitationAcceptance } from "../invitations/hooks";
-import { readInvitationTokenFromFragment } from "../invitations/token";
+import {
+  invitationNavigationStamp,
+  readInvitationTokenFromFragment,
+  shouldReadInvitationFragment,
+} from "../invitations/token";
 
 export { readInvitationTokenFromFragment } from "../invitations/token";
 
@@ -44,13 +48,17 @@ function InvitationCard({
   const acceptance = useInvitationAcceptance(invitationId, token, userId, onUnauthorized);
   const state = acceptance.state;
   return (
-    <section className="management-status" aria-labelledby="invitation-title">
-      <p className="step-label">INVITATION</p>
-      <h1 id="invitation-title">園への招待を確認</h1>
+    <section className="invitation-card" aria-labelledby="invitation-title">
+      <div className="invitation-card__heading">
+        <div>
+          <p className="step-label">INVITATION</p>
+          <h1 id="invitation-title">園への招待を確認</h1>
+        </div>
+      </div>
       {state.kind === "accepted" ? (
         <>
-          <p role="status">招待を受け入れました。園の所属を更新しています。</p>
-          <p><Link className="text-link" to="/members">園の管理を開く</Link></p>
+          <p className="form-message form-message--accepted" role="status">招待を受け入れました。園の所属を更新しています。</p>
+          <p><Link className="text-link" to="/">ホームを開く</Link></p>
         </>
       ) : null}
       {state.kind === "idle" ? (
@@ -60,8 +68,8 @@ function InvitationCard({
         </>
       ) : null}
       {state.kind === "submitting" ? <p role="status" aria-live="polite">招待を確認しています…</p> : null}
-      {state.kind === "unauthorized" ? <p className="management-form-message--error" role="alert">Sessionの有効期限が切れました。ログインし直してください。</p> : null}
-      {state.kind === "forbidden" || state.kind === "expired" || state.kind === "wrong_email" || state.kind === "invalid_or_wrong_account" || state.kind === "already_member" || state.kind === "revoked" || state.kind === "failed" ? <p className="management-form-message--error" role="alert">{state.message}</p> : null}
+      {state.kind === "unauthorized" ? <p className="form-message form-message--error" role="alert">Sessionの有効期限が切れました。ログインし直してください。</p> : null}
+      {state.kind === "forbidden" || state.kind === "expired" || state.kind === "wrong_email" || state.kind === "invalid_or_wrong_account" || state.kind === "already_member" || state.kind === "revoked" || state.kind === "failed" ? <p className="form-message form-message--error" role="alert">{state.message}</p> : null}
       {state.kind !== "accepted" && state.kind !== "idle" && state.kind !== "submitting" ? <button type="button" onClick={() => void acceptance.accept()}>もう一度確認する</button> : null}
     </section>
   );
@@ -95,9 +103,13 @@ function SignedOutInvitation({ hasToken }: { hasToken: boolean }) {
 
 export default function Invitation() {
   const params = useParams();
+  const location = useLocation();
   const invitationId = validIdentifier(params.invitationId) ? params.invitationId : "";
-  const [token, setToken] = useState<string | null>(null);
-  const [fragmentRead, setFragmentRead] = useState(false);
+  const [fragment, setFragment] = useState<{ token: string | null; revision: number; pathname: string } | null>(null);
+  const capturedNavigation = useRef<string | null>(null);
+  const revision = useRef(0);
+  const fragmentRead = fragment !== null && fragment.pathname === location.pathname;
+  const token = fragmentRead ? fragment.token : null;
   const session = useSession();
   const user = session.state.kind === "authenticated" ? session.state.session.user : null;
   const authenticated = user !== null;
@@ -107,15 +119,35 @@ export default function Invitation() {
     onUnauthorized: session.refresh,
   });
 
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const nextToken = readInvitationTokenFromFragment(window.location.hash);
-    setToken(nextToken);
-    setFragmentRead(true);
-    // Remove the fragment from the visible URL. The captured value remains
-    // only in React memory until the explicit accept request completes.
-    if (window.location.hash) window.history.replaceState(null, "", window.location.pathname);
-  }, []);
+  useLayoutEffect(() => {
+    function capture(force = false) {
+      if (window.location.pathname !== location.pathname) return;
+      const stamp = invitationNavigationStamp(
+        window.location.pathname,
+        window.location.search,
+        window.history.state?.key,
+      );
+      if (!shouldReadInvitationFragment(force, capturedNavigation.current, stamp, window.location.hash)) return;
+      capturedNavigation.current = stamp;
+      revision.current += 1;
+      setFragment({
+        token: readInvitationTokenFromFragment(window.location.hash),
+        revision: revision.current,
+        pathname: window.location.pathname,
+      });
+      // Keep Router's history metadata. The token lives only in React memory.
+      if (window.location.hash) {
+        window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+      }
+    }
+    function onHashChange(event: HashChangeEvent) {
+      // Ignore queued events for a link already consumed or superseded.
+      if (event.newURL === window.location.href) capture(true);
+    }
+    capture();
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, [location]);
 
   if (session.state.kind === "restoring") return <SessionEntry state={session.state} refresh={session.refresh} />;
   if (!authenticated || user === null) {
@@ -127,22 +159,36 @@ export default function Invitation() {
 
   return (
     <AppFrame
-      active="members"
+      active="invitation"
       user={user}
       gardenStatus={shellGardenStatus(gardens.state)}
       onUserAction={session.recordActivity}
     >
-      <div className="management-page">
-        {token === null || invitationId.length === 0 ? (
-          <section className="management-status management-status--error" role="alert" aria-labelledby="invitation-title">
-            <p className="step-label">INVITATION</p>
-            <h1 id="invitation-title">招待Tokenを確認できません</h1>
-            <p>リンクを開き直してください。TokenはURLのqueryや保存領域から読み取りません。</p>
-          </section>
-        ) : (
-          <InvitationCard invitationId={invitationId} token={token} userId={user.id} onUnauthorized={session.refresh} />
-        )}
-      </div>
+      {token === null || invitationId.length === 0 ? (
+        <section className="invitation-card" role="alert" aria-labelledby="invitation-title">
+          <div className="invitation-card__heading">
+            <div>
+              <p className="step-label">INVITATION</p>
+              <h1 id="invitation-title">招待Tokenを確認できません</h1>
+            </div>
+          </div>
+          <p>リンクを開き直してください。TokenはURLのqueryや保存領域から読み取りません。</p>
+        </section>
+      ) : (
+        <InvitationCard
+          key={JSON.stringify([invitationId, user.id, fragment?.revision])}
+          invitationId={invitationId}
+          token={token}
+          userId={user.id}
+          onUnauthorized={() => {
+            if (
+              revision.current === fragment?.revision &&
+              !window.location.hash &&
+              window.location.pathname === location.pathname
+            ) session.refresh();
+          }}
+        />
+      )}
     </AppFrame>
   );
 }

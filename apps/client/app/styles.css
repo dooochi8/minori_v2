@@ -539,10 +539,10 @@ input:disabled {
 .app-main { width: min(100%, 76rem); margin: 0 auto; padding: clamp(2rem, 5vw, 4.75rem); }
 
 .home-hero { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(14rem, 0.75fr); gap: 1.25rem; align-items: center; }
-.home-hero h1 { max-width: none; font-size: clamp(1.5rem, 3vw, 2.25rem); font-weight: 700; line-height: 1.4; letter-spacing: -0.025em; }
+.home-hero h1 { max-width: none; overflow-wrap: anywhere; font-size: clamp(1.5rem, 3vw, 2.25rem); font-weight: 700; line-height: 1.4; letter-spacing: -0.025em; }
 .home-hero__name { margin-top: 0.25rem; font-size: 1rem; font-weight: 500; line-height: 1.5; letter-spacing: 0; overflow-wrap: anywhere; }
 .settings-heading h1,
-.session-entry h1 { max-width: none; color: var(--app-heading); font-size: clamp(2rem, 4.5vw, 4.2rem); line-height: 1.16; letter-spacing: -0.045em; }
+.session-entry h1 { max-width: none; overflow-wrap: anywhere; color: var(--app-heading); font-size: clamp(2rem, 4.5vw, 4.2rem); line-height: 1.16; letter-spacing: -0.045em; }
 .settings-heading > p:last-child { max-width: 38rem; margin: 1rem 0 0; color: var(--app-muted); line-height: 1.75; }
 .home-hero > div > p:last-child { max-width: 38rem; margin: 0.5rem 0 0; color: var(--app-muted); font-size: 0.875rem; line-height: 1.6; }
 .home-hero .eyebrow { margin-bottom: 0.5rem; }
@@ -553,8 +553,9 @@ input:disabled {
 
 .app-section { margin-top: clamp(1.75rem, 3vw, 2.5rem); }
 .section-heading { margin-bottom: 1.25rem; display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 0.5rem 1rem; }
-.section-heading h2 { margin: 0; font-family: var(--font-primary); font-size: clamp(1.45rem, 2.6vw, 2.15rem); }
-.section-count { color: var(--app-muted); font-family: var(--font-number); font-variant-numeric: tabular-nums; font-size: 0.8125rem; }
+.section-heading > div { min-width: 0; overflow-wrap: anywhere; }
+.section-heading h2 { margin: 0; overflow-wrap: anywhere; font-family: var(--font-primary); font-size: clamp(1.45rem, 2.6vw, 2.15rem); }
+.section-count { max-width: 100%; overflow-wrap: anywhere; color: var(--app-muted); font-family: var(--font-number); font-variant-numeric: tabular-nums; font-size: 0.8125rem; }
 .ai-app-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
 .ai-app-card { min-width: 0; min-height: 15rem; padding: 1.25rem; display: flex; flex-direction: column; border: 1px solid var(--app-line); border-radius: 1.35rem; background: var(--app-surface); box-shadow: 0 0.7rem 2.5rem rgb(93 78 71 / 5%); }
 .ai-app-card__topline { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 0.5rem; }
@@ -563,8 +564,8 @@ input:disabled {
 .ai-app-card--illust .ai-app-card__mark { background: var(--accent-peach); }
 .ai-app-card--nurie .ai-app-card__mark,
 .ai-app-card--youroku .ai-app-card__mark { background: var(--primary-light); }
-.coming-soon { padding: 0.28rem 0.48rem; border-radius: 999px; color: var(--app-muted); background: var(--app-surface-soft); font-size: 0.8125rem; font-weight: 800; }
-.ai-app-card h3 { margin: 1.15rem 0 0.45rem; font-family: var(--font-primary); font-size: 1.1rem; }
+.coming-soon { max-width: 100%; padding: 0.28rem 0.48rem; overflow-wrap: anywhere; border-radius: 999px; color: var(--app-muted); background: var(--app-surface-soft); font-size: 0.8125rem; font-weight: 800; }
+.ai-app-card h3 { margin: 1.15rem 0 0.45rem; overflow-wrap: anywhere; font-family: var(--font-primary); font-size: 1.1rem; }
 .ai-app-card p { margin: 0; color: var(--app-muted); font-size: 0.875rem; line-height: 1.65; }
 .ai-app-card button { min-height: 2.6rem; margin-top: auto; border: 1px solid var(--app-line); color: var(--app-muted); background: var(--app-surface-soft); box-shadow: none; font-size: 0.75rem; cursor: not-allowed; }
 
@@ -573,7 +574,7 @@ input:disabled {
 .settings-grid { display: grid; gap: 1rem; }
 .settings-card { min-width: 0; padding: clamp(1.2rem, 3vw, 2rem); display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1rem; border: 1px solid var(--app-line); border-radius: 1.35rem; background: var(--app-surface); overflow-wrap: anywhere; }
 .settings-card__icon { width: 2.75rem; height: 2.75rem; margin: 0; display: grid; place-items: center; border-radius: 0.95rem; color: var(--app-heading); background: var(--app-surface-soft); font-size: 0.82rem; font-weight: 800; }
-.settings-card h2 { margin: 0; font-family: var(--font-primary); font-size: 1.35rem; }
+.settings-card h2 { margin: 0; overflow-wrap: anywhere; font-family: var(--font-primary); font-size: 1.35rem; }
 .settings-card > div > p:not(.step-label):not(.settings-note) { color: var(--app-muted); line-height: 1.65; }
 .profile-list { margin: 1.2rem 0 0; }
 .profile-list div { padding: 0.75rem 0; display: grid; grid-template-columns: minmax(6rem, 0.35fr) minmax(0, 1fr); gap: 1rem; border-bottom: 1px solid var(--app-line); }
@@ -627,15 +628,19 @@ button:active:not(:disabled),
 .danger-button:active { transform: scale(0.97); }
 
 @media (max-width: 62rem) {
-  .app-shell { display: block; padding-bottom: calc(4.6rem + env(safe-area-inset-bottom)); }
+  .app-shell { --bottom-navigation-size: 5rem; display: block; padding-bottom: calc(var(--bottom-navigation-size) + 0.35rem + env(safe-area-inset-bottom)); }
   .app-sidebar { display: none; }
   .app-topbar { min-height: 3.8rem; padding: max(0.5rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) 0.5rem max(1rem, env(safe-area-inset-left)); display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 0.5rem; border-bottom: 1px solid var(--app-line); background: var(--app-header); }
-  .app-topbar p { margin: 0; font-size: 0.8rem; font-weight: 800; }
+  .app-topbar p { margin: 0; min-width: 0; overflow-wrap: anywhere; font-size: 0.8rem; font-weight: 800; }
   .app-brand--mobile { font-size: 1.25rem; }
   .topbar-settings { min-width: 2.75rem; min-height: 2.75rem; display: grid; place-items: center; justify-self: end; border-radius: 0.7rem; color: var(--app-ink); font-size: 1.25rem; text-decoration: none; }
-  .bottom-navigation { position: fixed; z-index: 20; right: 0; bottom: 0; left: 0; min-height: calc(4.25rem + env(safe-area-inset-bottom)); padding: 0.45rem max(1rem, env(safe-area-inset-right)) max(0.45rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left)); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--app-line); background: color-mix(in srgb, var(--app-surface) 94%, transparent); backdrop-filter: blur(14px); }
-  .bottom-navigation a { min-width: 2.75rem; min-height: 2.75rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.15rem; border-radius: 0.7rem; color: var(--app-muted); font-size: 0.8125rem; font-weight: 700; text-decoration: none; }
-  .bottom-navigation a span { font-size: 1.15rem; }
+  .bottom-navigation { position: fixed; z-index: 20; right: 0; bottom: 0; left: 0; min-height: calc(var(--bottom-navigation-size) + env(safe-area-inset-bottom)); padding: 0.45rem max(1rem, env(safe-area-inset-right)) max(0.45rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left)); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--app-line); background: color-mix(in srgb, var(--app-surface) 94%, transparent); backdrop-filter: blur(14px); }
+  /* 44px is the touch floor. Cap rem growth at the column so enlarged labels wrap inside it.
+     Two label lines use the same rem height under the page content. */
+  .bottom-navigation a { min-width: max(44px, min(2.75rem, 100%)); min-height: 2.75rem; padding-inline: 0.125rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.15rem; border-radius: 0.7rem; color: var(--app-muted); font-size: 0.8125rem; line-height: 1.5; font-weight: 700; text-align: center; text-decoration: none; }
+  .bottom-navigation a:focus-visible { outline-width: 2px; outline-offset: -2px; }
+  .bottom-navigation a span[aria-hidden] { font-size: 1.15rem; line-height: 1.2; }
+  .bottom-navigation__label { width: 100%; min-width: 0; min-height: 2.4375rem; overflow-wrap: anywhere; }
   .bottom-navigation a[aria-current="page"] { color: var(--app-on-accent); background: var(--primary-main); }
   .app-main { padding: clamp(1.4rem, 5vw, 3rem); }
 }
