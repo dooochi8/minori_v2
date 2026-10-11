@@ -69,19 +69,24 @@ export default function Mail() {
           </section>
         </header>
 
-        <GardenSelector state={gardens.state} onSelect={gardens.choose} onRetry={gardens.refresh} />
-        <MailGardenMessage state={gardens.state} />
-
         {gardens.state.kind === "ready" ? (
           <MailComposeForm
             key={scopeKey}
+            gardenState={gardens.state}
+            onSelectGarden={gardens.choose}
+            onRefreshGardens={gardens.refresh}
             sourceRunId={sourceRunId}
             sourceOrganizationId={sourceOrganizationId}
             sourceScopeReady={sourceScopeReady}
             userId={user.id}
             onUnauthorized={session.refresh}
           />
-        ) : null}
+        ) : (
+          <>
+            <GardenSelector state={gardens.state} onSelect={gardens.choose} onRetry={gardens.refresh} />
+            <MailGardenMessage state={gardens.state} />
+          </>
+        )}
       </div>
     </AppFrame>
   );
