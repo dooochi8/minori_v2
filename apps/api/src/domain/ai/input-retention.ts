@@ -185,6 +185,10 @@ function assertRunRequest(
   };
 }
 
+function isStoredCreatedAt(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0;
+}
+
 function parseCandidate(value: unknown): CandidateRow | null {
   if (
     !isRecord(value) ||
@@ -192,8 +196,7 @@ function parseCandidate(value: unknown): CandidateRow | null {
     !isIdentifier(value.organization_id) ||
     !isIdentifier(value.user_id) ||
     !isCanonicalUtcTimestamp(value.retention_expires_at) ||
-    !isCanonicalUtcTimestamp(value.created_at) ||
-    Date.parse(value.retention_expires_at) <= Date.parse(value.created_at)
+    !isStoredCreatedAt(value.created_at)
   ) {
     return null;
   }
