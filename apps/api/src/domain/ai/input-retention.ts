@@ -18,9 +18,9 @@ export type AiInputRetentionErrorCode = "invalid_input" | "storage_unavailable";
 export type AiInputRetentionErrorOutcome = "known" | "unknown";
 
 export interface AiInputRetentionCursor {
-  /** The candidate ordering key from the previous bounded page. */
   readonly retentionExpiresAt: string;
   readonly runId: string;
+  readonly inclusive?: true;
 }
 
 export interface AiInputRetentionRunRequest {
@@ -144,13 +144,15 @@ function parseCursor(value: unknown): AiInputRetentionCursor | null {
   if (
     !isRecord(value) ||
     !isCanonicalUtcTimestamp(value.retentionExpiresAt) ||
-    !isIdentifier(value.runId)
+    !isIdentifier(value.runId) ||
+    (value.inclusive !== undefined && value.inclusive !== true)
   ) {
     throw new AiInputRetentionError("invalid_input");
   }
   return Object.freeze({
     retentionExpiresAt: value.retentionExpiresAt,
     runId: value.runId,
+    ...(value.inclusive === true ? { inclusive: true as const } : {}),
   });
 }
 
@@ -247,10 +249,8 @@ async function findCandidates(
     values.push(userId);
   }
   if (cursor !== null) {
-    where.push(
-      "(input.retention_expires_at > ? OR (input.retention_expires_at = ? AND input.run_id > ?))",
-    );
-    values.push(cursor.retentionExpiresAt, cursor.retentionExpiresAt, cursor.runId);
+    where.push(cursor.inclusive === true ? "input.run_id >= ?" : "input.run_id > ?");
+    values.push(cursor.runId);
   }
   values.push(limit);
 
@@ -265,7 +265,7 @@ async function findCandidates(
           "FROM ai_run_inputs AS input WHERE " +
           where.join(" AND ") +
           ACTIVE_EXECUTION_EXCLUSION +
-          " ORDER BY input.retention_expires_at ASC, input.run_id ASC LIMIT ?",
+          " ORDER BY input.run_id ASC LIMIT ?",
       )
       .bind(...values)
       .all();
@@ -373,6 +373,41 @@ async function deleteCandidate(
   return readChanges(results[1]);
 }
 
+async function readInputMetadata(
+  database: D1Database,
+  runId: string,
+): Promise<CandidateRow | null> {
+  let row: unknown;
+  try {
+    row = await database
+      .prepare(
+        "SELECT run_id, organization_id, user_id, retention_expires_at, created_at " +
+          "FROM ai_run_inputs WHERE run_id = ?",
+      )
+      .bind(runId)
+      .first();
+  } catch {
+    throw new AiInputRetentionError("storage_unavailable");
+  }
+  if (row === null || row === undefined) return null;
+  return parseCandidate(row);
+}
+
+function isStillDueRetentionMove(
+  snapshot: CandidateRow,
+  fresh: CandidateRow | null,
+  now: string,
+): fresh is CandidateRow {
+  return (
+    fresh !== null &&
+    fresh.organization_id === snapshot.organization_id &&
+    fresh.user_id === snapshot.user_id &&
+    fresh.created_at === snapshot.created_at &&
+    fresh.retention_expires_at !== snapshot.retention_expires_at &&
+    Date.parse(fresh.retention_expires_at) <= Date.parse(now)
+  );
+}
+
 function progress(
   rawRows: readonly unknown[],
   purged: number,
@@ -406,6 +441,7 @@ export function createAiInputRetentionService(
       );
       let purged = 0;
       let skipped = 0;
+      let unresolved: AiInputRetentionCursor | null = null;
       for (const rawRow of rawRows) {
         const row = parseCandidate(rawRow);
         if (
@@ -420,10 +456,18 @@ export function createAiInputRetentionService(
         try {
           if ((await deleteCandidate(dependencies.database, row, now)) === 1) {
             purged += 1;
-          } else {
-            // Another actor changed ownership/expiry or already deleted it.
-            skipped += 1;
+            continue;
           }
+          const fresh = await readInputMetadata(dependencies.database, row.run_id);
+          if (isStillDueRetentionMove(row, fresh, now)) {
+            unresolved = Object.freeze({
+              retentionExpiresAt: fresh.retention_expires_at,
+              runId: fresh.run_id,
+              inclusive: true,
+            });
+            break;
+          }
+          skipped += 1;
         } catch (error) {
           if (error instanceof AiInputRetentionError) {
             throw new AiInputRetentionError(
@@ -440,10 +484,10 @@ export function createAiInputRetentionService(
         }
       }
       let nextCursor: AiInputRetentionCursor | null = null;
-      if (rawRows.length === limit) {
+      if (unresolved !== null) {
+        nextCursor = unresolved;
+      } else if (rawRows.length === limit) {
         try {
-          // Only the ordering key is needed to resume. Other malformed
-          // metadata remains skipped without making the safe cursor unusable.
           nextCursor = cursorFromRawRow(rawRows[rawRows.length - 1]);
         } catch (error) {
           if (error instanceof AiInputRetentionError) {
