@@ -85,12 +85,18 @@ export function SessionEntry({ state, refresh }: SessionControls) {
 }
 
 type AppFrameProps = {
-  active: "home" | "settings";
+  active: "home" | "settings" | "invitation";
   user: { name: string; email: string };
   children: ReactNode;
   gardenStatus?: GardenStatus;
   onUserAction?: () => Promise<SessionActivityResult>;
 };
+
+const SHELL_TITLE = {
+  home: "ホーム",
+  settings: "設定",
+  invitation: "招待",
+} as const;
 
 type SessionActivityLinkProps = {
   to: string;
@@ -160,7 +166,7 @@ export function AppFrame({
       <div className="app-workspace">
         <header className="app-topbar">
           <SessionActivityLink className="app-brand app-brand--mobile" to="/" onUserAction={onUserAction}>minori</SessionActivityLink>
-          <p>{active === "home" ? "ホーム" : "設定"}</p>
+          <p>{SHELL_TITLE[active]}</p>
           <SessionActivityLink className="topbar-settings" to="/settings" aria-label="設定を開く" onUserAction={onUserAction}>⚙</SessionActivityLink>
         </header>
         <main id="main-content" className="app-main">{children}</main>

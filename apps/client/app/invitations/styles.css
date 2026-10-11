@@ -1,0 +1,33 @@
+.invitation-card {
+  width: min(100%, 38rem);
+  padding: clamp(1.2rem, 3vw, 2rem);
+  border: 1px solid var(--app-line);
+  border-radius: 1.35rem;
+  background: var(--app-surface);
+}
+
+.invitation-card__heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.invitation-card h1 {
+  max-width: none;
+  color: var(--app-ink);
+  font-size: clamp(1.6rem, 4vw, 2.4rem);
+  line-height: 1.25;
+  letter-spacing: -0.03em;
+}
+
+.invitation-card p,
+.invitation-card li {
+  color: var(--app-muted);
+  line-height: 1.7;
+}
+
+.invitation-card .text-link {
+  color: var(--app-accent-strong);
+  font-weight: 700;
+}
