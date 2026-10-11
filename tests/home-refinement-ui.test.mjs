@@ -7,11 +7,11 @@ const garden = await readFile(new URL("../apps/client/app/garden.css", import.me
 const home = await readFile(new URL("../apps/client/app/routes/home.tsx", import.meta.url), "utf8");
 
 test("設定と下部ナビは文字拡大に追従する44px相当の最小操作領域を持つ", () => {
-  for (const selector of ["\\.topbar-settings", "\\.bottom-navigation a"]) {
-    const block = [...styles.matchAll(new RegExp(`${selector}\\s*\\{([^}]+)\\}`, "gu"))].map(match => match[1]).join(" ");
-    assert.match(block, /min-width:\s*2\.75rem/u);
-    assert.match(block, /min-height:\s*2\.75rem/u);
-  }
+  const block = (selector) => [...styles.matchAll(new RegExp(`${selector}\\s*\\{([^}]+)\\}`, "gu"))].map(match => match[1]).join(" ");
+  assert.match(block("\\.topbar-settings"), /min-width:\s*2\.75rem/u);
+  assert.match(block("\\.topbar-settings"), /min-height:\s*2\.75rem/u);
+  assert.match(block("\\.bottom-navigation a"), /min-width:\s*max\(44px, min\(2\.75rem, 100%\)\)/u);
+  assert.match(block("\\.bottom-navigation a"), /min-height:\s*2\.75rem/u);
 });
 
 test("ホームは挨拶と名前の階層を分け、準備中の案内と機能の見出しを維持する", () => {
