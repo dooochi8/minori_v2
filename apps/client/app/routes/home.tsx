@@ -87,7 +87,7 @@ export default function Home() {
                   to="/ai/mail"
                   className="ai-app-card__mail-link"
                   style={{
-                    minHeight: "2.6rem",
+                    minHeight: "2.75rem",
                     marginTop: "auto",
                     padding: "0.65rem 0.8rem",
                     display: "grid",
@@ -96,7 +96,7 @@ export default function Home() {
                     borderRadius: "0.75rem",
                     color: "var(--app-on-accent)",
                     background: "var(--app-accent-strong)",
-                    fontSize: "0.75rem",
+                    fontSize: "0.8125rem",
                     fontWeight: 750,
                     textDecoration: "none",
                   }}
