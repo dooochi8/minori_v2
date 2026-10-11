@@ -116,6 +116,6 @@ Capacitor 8のiOS buildにはXcode 26.0以上が必要。このshellはCocoaPods
 
 ## Continuous integration
 
-Pull Requestの作成・更新時に `.github/workflows/ci.yml` がNode.js 24／pnpm 11で同じ検査を実行する。各検査は独立したstepとして失敗時にjobを停止し、`continue-on-error` は使わない。
+Pull Requestの作成・更新時に `.github/workflows/ci.yml` がNode.js 24／pnpm 11で同じ検査を実行する。各検査は独立したstepとして失敗時にjobを停止し、`continue-on-error` は使わない。job上限は15分。第9波のhosted runnerではAPI約378秒・DB約187秒に準備等が加わり、旧10分上限でbuild前に停止したため延長した（CI run `36429204245`）。必須検査の省略や失敗無視は行わない。
 
 GitHub Actionsの権限は `contents: read` のみに限定する。依存関係は `pnpm install --frozen-lockfile` で固定し、pnpm storeをlockfile基準でcacheする。workflowからSecretを参照せず、ログやartifactへSecretを渡さない。将来Secretが必要な検査を追加する場合は、値ではなく必要な名前・権限・マスク方法を先に文書化する。

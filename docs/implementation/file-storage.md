@@ -34,6 +34,16 @@ R2とD1には共通transactionがない。したがって原子性を主張せ�
 
 `upload_expires_at_ms`はPUTと初回完了検証を受け付ける短い期限（最大15分）である。`retention_expires_at_ms`はユーザー添付画像をアクセス可能にする保持期限（初期化時から標準30日）であり、両者を流用しない。物理清掃の自動化は別Gateだが、保持期限到達時点から通常取得はできない。
 
+### 期限切れpendingの保守境界
+
+`apps/api/src/domain/files/maintenance.ts` の `createFileMaintenanceService` は、公開HTTPやcronへ自動登録しない、呼び出し元が明示的に起動するbounded batchである。1回の候補取得は最大100行で、`pending`はupload期限到達後、`rejected`は再清掃対象として扱う。`ready`、`deleted`、未期限切れの`pending`、canonicalなR2 keyでない破損行は対象外にする。
+
+候補は`(created_at_ms ASC, id ASC)`のkeyset cursorでページングする。呼び出し元は`run({ nowEpochMs, limit, cursor })`の`nextCursor`を次回の`cursor`へ渡し、`nextCursor: null`になるまで一巡する。その後はcursorなしで新しい一巡を開始する。cursorは保守状態やreceiptではなく、R2削除成功済みの`rejected`も再清掃対象から永久除外しない。これにより、古いrejected行やcanonical不正行が1ページを占有しても、後続の期限切れpendingを恒久的に飢餓させず、次の一巡でR2遅延書込や失敗を再確認できる。cursorの形式不正はD1へ触れずfail closedにする。
+
+候補のD1行について、状態、園、所有者、PNG契約、期限、revision、検証済み値、canonical keyを読み取り、`file_initialize_idempotency_records` に有効なclaimがないことを同じD1 CASで再確認する。CAS成功後にだけ`pending→rejected`を確定し、その後でR2のcanonical keyを削除する。CAS敗北、D1読み書き失敗、row不整合ではR2へ触れない。
+
+D1とR2には共通transactionがないため、R2削除失敗や適用後の応答喪失では`rejected`を戻さず、次回のbounded batchで同じkeyを再試行する。保守処理はclaim/receiptを削除せず、同一冪等keyから新しいfile IDを発行する復旧手段にもならない。lease takeover、初期化、完了、利用者削除、ready retention purge、30日取消、実R2の運用削除は別Gateであり、このserviceはそれらを実行しない。
+
 返却直前の再検査後から呼び出し元がbytesを受け取るまでをD1/R2 transactionにすることはできない。したがって、同時刻の失効と返却について完全な直列化は主張しない。現在の境界は「R2全体検証後に最新D1認可とrevisionを再確認し、その検査で観測できた失効は返さない」である。
 
 利用者削除は要件上「即時アクセス停止→30日取消→物理purge」であり、通常owner Sessionによる即時R2削除とは別である。そのため`FileStorageService`はdelete/purge callableを公開しない。現migrationの`deleted`は取消復帰をまだ許可しない防御状態であり、削除機能として公開接続してはならない。取消フロー、本人確認、論理削除への遷移、既存retentionを延長しないpurge時刻、物理清掃は将来migrationとmaintenance Gateで実装・検証する。

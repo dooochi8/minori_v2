@@ -22,6 +22,16 @@ test("既存認証routeを維持してホームと設定を分離する", () => 
   assert.match(settings, /SignOutButton/u);
 });
 
+test("園の管理とAI結果へdesktop/mobile両方から移動できる", () => {
+  for (const path of ["members", "runs"]) {
+    assert.equal((shell.match(new RegExp(`to="/${path}"`, "gu")) ?? []).length, 2);
+    assert.match(shell, new RegExp(`active === "${path}"`, "u"));
+  }
+  assert.match(shell, /members: "園の管理"/u);
+  assert.match(shell, /runs: "AI結果"/u);
+  assert.match(styles, /\.bottom-navigation\s*\{[^}]*grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)/u);
+});
+
 test("ログインrouteも認証lifecycleで下書きの切替と失効清掃を先に完了する", () => {
   assert.match(login, /getSharedOfflineDraftLifecycle/u);
   assert.match(login, /activate\(session\.user\.id,\s*ticket\)/u);

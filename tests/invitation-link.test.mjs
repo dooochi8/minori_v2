@@ -89,7 +89,7 @@ test("同一タブの再送リンクはメモリへ取り込み、保存や自�
     readFile(new URL("../apps/client/app/routes.ts", import.meta.url), "utf8"),
   ]);
   assert.match(routes, /route\("invitation\/:invitationId"/u);
-  assert.doesNotMatch(routes, /route\("members"/u);
+  assert.match(routes, /route\("members"/u);
   assert.doesNotMatch(route, /localStorage|sessionStorage|returnTo|searchParams/u);
   assert.match(route, /history\.replaceState/u);
   assert.match(route, /hashchange/u);

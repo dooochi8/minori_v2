@@ -26,7 +26,6 @@ export function readInvitationTokenFromFragment(hash: string): string | null {
     return null;
   }
 }
-
 export function invitationNavigationStamp(
   pathname: string,
   search: string,

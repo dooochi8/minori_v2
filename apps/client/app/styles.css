@@ -634,8 +634,8 @@ button:active:not(:disabled),
   .app-topbar p { margin: 0; min-width: 0; overflow-wrap: anywhere; font-size: 0.8rem; font-weight: 800; }
   .app-brand--mobile { font-size: 1.25rem; }
   .topbar-settings { min-width: 2.75rem; min-height: 2.75rem; display: grid; place-items: center; justify-self: end; border-radius: 0.7rem; color: var(--app-ink); font-size: 1.25rem; text-decoration: none; }
-  .bottom-navigation { position: fixed; z-index: 20; right: 0; bottom: 0; left: 0; min-height: calc(var(--bottom-navigation-size) + env(safe-area-inset-bottom)); padding: 0.45rem max(1rem, env(safe-area-inset-right)) max(0.45rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left)); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-top: 1px solid var(--app-line); background: color-mix(in srgb, var(--app-surface) 94%, transparent); backdrop-filter: blur(14px); }
-  /* 44px is the touch floor. Cap rem growth at the column so 200% text still fits at 320px.
+  .bottom-navigation { position: fixed; z-index: 20; right: 0; bottom: 0; left: 0; min-height: calc(var(--bottom-navigation-size) + env(safe-area-inset-bottom)); padding: 0.45rem max(1rem, env(safe-area-inset-right)) max(0.45rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left)); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--app-line); background: color-mix(in srgb, var(--app-surface) 94%, transparent); backdrop-filter: blur(14px); }
+  /* 44px is the touch floor. Cap rem growth at the column so enlarged labels wrap inside it.
      Two label lines use the same rem height under the page content. */
   .bottom-navigation a { min-width: max(44px, min(2.75rem, 100%)); min-height: 2.75rem; padding-inline: 0.125rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.15rem; border-radius: 0.7rem; color: var(--app-muted); font-size: 0.8125rem; line-height: 1.5; font-weight: 700; text-align: center; text-decoration: none; }
   .bottom-navigation a:focus-visible { outline-width: 2px; outline-offset: -2px; }

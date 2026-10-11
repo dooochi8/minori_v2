@@ -85,7 +85,7 @@ export function SessionEntry({ state, refresh }: SessionControls) {
 }
 
 type AppFrameProps = {
-  active: "home" | "settings" | "invitation";
+  active: "home" | "members" | "runs" | "settings" | "invitation";
   user: { name: string; email: string };
   children: ReactNode;
   gardenStatus?: GardenStatus;
@@ -94,6 +94,8 @@ type AppFrameProps = {
 
 const SHELL_TITLE = {
   home: "ホーム",
+  members: "園の管理",
+  runs: "AI結果",
   settings: "設定",
   invitation: "招待",
 } as const;
@@ -154,6 +156,12 @@ export function AppFrame({
           <SessionActivityLink to="/" aria-current={active === "home" ? "page" : undefined} onUserAction={onUserAction}>
             <span aria-hidden="true">⌂</span>ホーム
           </SessionActivityLink>
+          <SessionActivityLink to="/members" aria-current={active === "members" ? "page" : undefined} onUserAction={onUserAction}>
+            <span aria-hidden="true">♧</span>園の管理
+          </SessionActivityLink>
+          <SessionActivityLink to="/runs" aria-current={active === "runs" ? "page" : undefined} onUserAction={onUserAction}>
+            <span aria-hidden="true">▤</span>AI結果
+          </SessionActivityLink>
           <SessionActivityLink to="/settings" aria-current={active === "settings" ? "page" : undefined} onUserAction={onUserAction}>
             <span aria-hidden="true">⚙</span>設定
           </SessionActivityLink>
@@ -172,6 +180,8 @@ export function AppFrame({
         <main id="main-content" className="app-main">{children}</main>
         <nav className="bottom-navigation" aria-label="モバイルナビゲーション">
           <SessionActivityLink to="/" aria-current={active === "home" ? "page" : undefined} onUserAction={onUserAction}><span aria-hidden="true">⌂</span><span className="bottom-navigation__label">ホーム</span></SessionActivityLink>
+          <SessionActivityLink to="/members" aria-current={active === "members" ? "page" : undefined} onUserAction={onUserAction}><span aria-hidden="true">♧</span><span className="bottom-navigation__label">園の管理</span></SessionActivityLink>
+          <SessionActivityLink to="/runs" aria-current={active === "runs" ? "page" : undefined} onUserAction={onUserAction}><span aria-hidden="true">▤</span><span className="bottom-navigation__label">AI結果</span></SessionActivityLink>
           <SessionActivityLink to="/settings" aria-current={active === "settings" ? "page" : undefined} onUserAction={onUserAction}><span aria-hidden="true">⚙</span><span className="bottom-navigation__label">設定</span></SessionActivityLink>
         </nav>
       </div>

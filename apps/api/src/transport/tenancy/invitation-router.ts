@@ -212,16 +212,39 @@ function mapFailure(
     case "invitation_not_found":
       return jsonResponse(context, errorBody("INVITATION_NOT_FOUND", "招待を確認できません。"), 404);
     case "invitation_forbidden":
+      return jsonResponse(context, {
+        ...errorBody("INVITATION_FORBIDDEN", "招待リンクが無効か、招待先と異なるアカウントです。最新の招待メールと宛先を確認してください。"),
+        state: "invalid_or_wrong_account",
+      }, 403);
     case "organization_inactive":
     case "membership_inactive":
     case "role_insufficient":
       return jsonResponse(context, errorBody("INVITATION_FORBIDDEN", "この招待操作は許可されていません。"), 403);
     case "invitation_expired":
+      return jsonResponse(context, {
+        ...errorBody("INVITATION_CONFLICT", "招待の状態が変わったため処理できません。"),
+        state: "expired",
+      }, 409);
     case "invitation_revoked":
+      return jsonResponse(context, {
+        ...errorBody("INVITATION_CONFLICT", "招待の状態が変わったため処理できません。"),
+        state: "revoked",
+      }, 409);
     case "invitation_accepted":
+      return jsonResponse(context, {
+        ...errorBody("INVITATION_CONFLICT", "招待の状態が変わったため処理できません。"),
+        state: "accepted",
+      }, 409);
     case "already_member":
+      return jsonResponse(context, {
+        ...errorBody("INVITATION_CONFLICT", "招待の状態が変わったため処理できません。"),
+        state: "already_member",
+      }, 409);
     case "operation_conflict":
-      return jsonResponse(context, errorBody("INVITATION_CONFLICT", "招待の状態が変わったため処理できません。"), 409);
+      return jsonResponse(context, {
+        ...errorBody("INVITATION_CONFLICT", "招待の状態が変わったため処理できません。"),
+        state: "unknown",
+      }, 409);
     case "rate_limited":
       return jsonResponse(context, errorBody("INVITATION_RATE_LIMITED", "しばらく待ってから再送してください。"), 429);
     case "state_invalid":

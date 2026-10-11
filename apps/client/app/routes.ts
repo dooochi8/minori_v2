@@ -5,6 +5,9 @@ export default [
   route("login", "routes/login.tsx"),
   route("register", "routes/register.tsx"),
   route("settings", "routes/settings.tsx"),
+  route("members", "routes/members.tsx"),
   route("invitation/:invitationId", "routes/invitation.tsx"),
+  route("runs", "routes/runs.tsx"),
+  route("runs/:runId", "routes/run.tsx"),
   route("verify-email", "routes/verify-email.tsx"),
 ] satisfies RouteConfig;

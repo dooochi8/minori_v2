@@ -134,8 +134,8 @@ router factoryには、`getVerifiedSession(request, bindings)`、`isTrustedOrigi
 今回未接続・未実施の項目は次のとおり。
 
 - 未接続のExport、検索等へのポリシー接続（園一覧、Role変更・退園、招待、AI受付・結果GET/SSE、ファイル確定・取得のローカルmountは接続済み）
-- Role変更・退園のClient/iOS UI、cross-originブラウザ、公開環境での結合検証
-- 招待、再入園、共有snapshot実装。再入園では新member IDとstateを同一transactionで作り、旧Roleを自動復元しない
+- Role変更・退園のiOS UI、cross-originブラウザ、公開環境での結合検証。Webの管理画面・read projection・親Appへのmountは実装済みで、ローカル画面の確認範囲は `docs/verification/wave9-local-ui.md` を参照する
+- 招待の実メール／実Provider受入、再入園の実環境検証、共有snapshot実装。再入園では新member IDとstateを同一transactionで作り、旧Roleを自動復元しない
 - 新規Organization／Membership作成時にstateを同一transactionで生成するworkflow
 - 実園データ、実環境、同時切替によるT-TENANT-01等の受入試験
 
@@ -163,3 +163,22 @@ factoryへ`getVerifiedSession(request, bindings)`、`isTrustedOrigin(request, bi
 `createApp`は招待routerを`/api/v1`に接続し、既存Better Auth Cookie・Origin判定・4KiB readerを使う。配送adapterはserver-ownedの`services.invitations.deliverInvitation`からのみ注入する。未設定時の作成・再送は503となり、招待や配送receiptを作成しない。受諾・取消は配送adapterを必要としない。
 
 `apps/api/tests/invitation-router.test.mjs`は合成user／園とfake deliveryで検証する。`service-auth-integration.test.mjs`では実発行したローカルCookieを使い、本人メール一致、GETで消費しないこと、再送receipt、受諾後の退園・再招待・新しいmember IDでの再入園・古いRoleを戻さないこと、所属停止後の拒否を確認する。実メール、実Provider、remote D1、ブラウザ／iOSの招待復帰は未実施で、T-INVITE-01の実環境受入Gateとして残る。
+
+## 園管理のread projectionと招待画面（HIRANO-374）
+
+`createManagementReadRouter`は親Appの`/api/v1`へmountし、次のread-only endpointだけを公開する。
+
+- `GET /organizations/:organizationId/management/members`
+- `GET /organizations/:organizationId/invitations`
+
+`GET /organizations/:organizationId/members` は main の `listMembers`（HIRANO-445）が先に公開している。管理画面の一覧はメールと所属状態を含む別projectionなので、そのパスを奪わない。
+
+両endpointとも、親から受け取ったVerified SessionをD1上で再検査し、Session期限、確認済みUser、User／Organization state、現在園のMembership／Membership state、owner／admin Roleを一覧取得の前後で確認する。途中の失効・降格は取得済み一覧を返さず拒否する。応答にはserver-derivedの`userId`と`organizationId`を含め、clientの選択園を認可根拠にしない。projectionはmemberの`membershipId`・`userId`・表示名・メール・Role・状態、招待のID・宛先・Role・状態・期限・配送状態に限定し、raw Token、Token hash、操作秘密値は返さない。
+
+一覧はD1側で`MAX+1`（現行128件）を取得し、超過、重複、state欠損・未知値、長さ不整合はpartial successにせず503へ閉じる。表示名・メールはSQLiteのUnicode code point長と照合するため、補助漢字・絵文字を含む正当な値を拒否しない。client側でもidentity、配列件数、識別子、日付、Token関連の余分なfield、応答byte数（128KiB）を再検証する。
+
+`apps/client/app/routes/members.tsx`は園選択→管理一覧→招待作成・再送・取消→Role変更・退園の画面縦切りを担う。操作IDは同一要求の再送で保持し、連打を同一Promiseへ束ねる。園／Session変更時はfetchとmutationの世代を無効化し、遅い旧応答・401・pending解除を現在状態へ適用しない。退園・取消は明示確認を必要とする。`routes/invitation.tsx`はURL fragmentのTokenだけをメモリへ読み、表示URLから直ちに除去する。query、`returnTo`、localStorageへTokenを複製せず、GET previewでは状態を消費せず、明示した`POST .../accept`だけを実行する。
+
+未ログイン時は、招待先メールでログインまたは登録してメール確認を完了し、最新の元招待メールを再度開き、画面で明示受諾する3段階を案内する。ログイン画面へのToken引継ぎ・自動復帰は行わない。再送後の旧Tokenと宛先の異なるアカウントは、判別を漏らさない共通エラーにし、最新リンクと宛先の確認を案内する。招待作成中はフォーム全体を固定し、遅い応答が後続入力を消さない。期限表示はJSTを使う。
+
+専用local試験は`apps/api/tests/management-read-router.test.mjs`と`tests/invitation-ui.test.mjs`で、owner/admin境界、member・他園・未認証・Origin、state欠損、期限、一覧上限、Unicode表示名、identity不一致、bounded response、DELETE取消、配送未設定503、fragment Token境界を確認する。`routes.ts`と親Appのmount、実Cookie結合は接続・検証済みで、management routerへ既存service boundaryを注入する。ブラウザ確認済み／未確認の操作は `docs/verification/wave9-local-ui.md` に分離して記録する。cross-origin、remote D1、実メール／provider、招待復帰20回の数値受入は未実施で、T-INVITE-01、T-LINK-01の残Gateとして扱う。
