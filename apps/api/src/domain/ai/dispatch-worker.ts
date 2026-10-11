@@ -3,6 +3,7 @@ import {
   type ProviderCostQuote,
   type ProviderUsageResult,
 } from "../usage/index.js";
+import { outcomeFromProviderResult } from "./outcome.js";
 import {
   createDurableAiRepository,
   type DispatchCandidate,
@@ -520,7 +521,7 @@ async function processCandidate(
       dispatchKey: claim.dispatch.dispatchKey,
       claimToken: claim.claimToken,
       now: finalizationNow,
-      outcome: "failed",
+      outcome: outcomeFromProviderResult(normalized),
       requireInputRetention: true,
       ...(providerRequestId === null ? {} : { providerRequestId }),
       usageEvent: releaseUsageEvent(
@@ -560,7 +561,7 @@ async function finalizeResult(
     dispatchKey: claim.dispatch.dispatchKey,
     claimToken: claim.claimToken,
     now,
-    outcome: "succeeded",
+    outcome: { kind: "completed", code: null },
     requireInputRetention: true,
     ...(providerRequestId === null ? {} : { providerRequestId }),
     result: {
@@ -637,7 +638,7 @@ async function releaseCancelledBeforeProvider(
       dispatchKey: claim.dispatch.dispatchKey,
       claimToken: claim.claimToken,
       now,
-      outcome: "failed",
+      outcome: { kind: "failed", code: "provider_permanent_failure" },
       usageEvent: releaseUsageEvent(
         run,
         claim.attempt,

@@ -288,6 +288,8 @@ interface StoredDispatchCandidateRow {
   readonly run_status: string;
   readonly settlement_status: string;
   readonly result_reference: string | null;
+  readonly outcome_kind: string | null;
+  readonly outcome_code: string | null;
   readonly attempt_id: string;
   readonly attempt_run_id: string;
   readonly attempt_number: number;
@@ -508,7 +510,7 @@ export class DurableAiRepository {
     }
     const result = await this.#database
       .prepare(
-        "SELECT o.id AS dispatch_id, o.run_id AS dispatch_run_id, o.attempt_id AS dispatch_attempt_id, o.dispatch_key, o.status AS dispatch_status, o.attempt_count, o.lease_token, o.lease_expires_at, o.last_error_code, r.id AS run_id, r.organization_id, r.user_id, r.feature_id, r.parent_run_id, r.status AS run_status, r.settlement_status, r.result_reference, a.id AS attempt_id, a.run_id AS attempt_run_id, a.attempt_number, a.provider_id, a.model_id, a.status AS attempt_status, a.provider_request_id FROM ai_dispatch_outbox AS o INNER JOIN ai_runs AS r ON r.id = o.run_id INNER JOIN ai_attempts AS a ON a.id = o.attempt_id WHERE (o.status = 'pending' AND a.status = 'queued' AND r.status IN ('queued', 'running', 'streaming', 'cancelled')) OR (o.status = 'leased' AND o.lease_expires_at IS NOT NULL AND o.lease_expires_at <= ?1 AND a.status = 'running' AND r.status IN ('running', 'streaming', 'cancelled')) ORDER BY o.updated_at ASC, o.dispatch_key ASC LIMIT ?2",
+        "SELECT o.id AS dispatch_id, o.run_id AS dispatch_run_id, o.attempt_id AS dispatch_attempt_id, o.dispatch_key, o.status AS dispatch_status, o.attempt_count, o.lease_token, o.lease_expires_at, o.last_error_code, r.id AS run_id, r.organization_id, r.user_id, r.feature_id, r.parent_run_id, r.status AS run_status, r.settlement_status, r.result_reference, r.outcome_kind, r.outcome_code, a.id AS attempt_id, a.run_id AS attempt_run_id, a.attempt_number, a.provider_id, a.model_id, a.status AS attempt_status, a.provider_request_id FROM ai_dispatch_outbox AS o INNER JOIN ai_runs AS r ON r.id = o.run_id INNER JOIN ai_attempts AS a ON a.id = o.attempt_id WHERE (o.status = 'pending' AND a.status = 'queued' AND r.status IN ('queued', 'running', 'streaming', 'cancelled')) OR (o.status = 'leased' AND o.lease_expires_at IS NOT NULL AND o.lease_expires_at <= ?1 AND a.status = 'running' AND r.status IN ('running', 'streaming', 'cancelled')) ORDER BY o.updated_at ASC, o.dispatch_key ASC LIMIT ?2",
       )
       .bind(input.now, input.limit)
       .all<StoredDispatchCandidateRow>();
@@ -539,6 +541,8 @@ export class DurableAiRepository {
         status: row.run_status,
         settlement_status: row.settlement_status,
         result_reference: row.result_reference,
+        outcome_kind: row.outcome_kind,
+        outcome_code: row.outcome_code,
       }),
       attempt: decodeAttempt({
         id: row.attempt_id,
@@ -1444,7 +1448,7 @@ function validateFinalizeDispatchInput(input: FinalizeDispatchInput): void {
 function isCancelledRelease(input: FinalizeDispatchInput, run: AiRun): boolean {
   return (
     run.status === "cancelled" &&
-    input.outcome === "failed" &&
+    input.outcome.kind === "failed" &&
     input.result === undefined &&
     input.usageEvent.type === "release" &&
     input.usageEvent.reason === "cancelled" &&
@@ -1856,7 +1860,7 @@ function finalizeDispatchStatements(
       ),
     database
       .prepare(
-        "UPDATE ai_runs SET status = CASE WHEN ?7 = 1 THEN 'cancelled' WHEN ?1 = 'completed' AND ?2 = 'settled' THEN 'succeeded' WHEN ?1 <> 'completed' THEN 'failed' ELSE status END, settlement_status = ?2, outcome_kind = ?1, outcome_code = ?3, result_reference = COALESCE(?4, result_reference), updated_at = ?5, version = version + 1 WHERE id = ?6 AND (status IN ('running', 'streaming') OR (?7 = 1 AND status = 'cancelled')) AND settlement_status = 'not_started'",
+        "UPDATE ai_runs SET status = CASE WHEN ?7 = 1 THEN 'cancelled' WHEN ?1 = 'completed' AND ?2 = 'settled' THEN 'succeeded' WHEN ?1 <> 'completed' THEN 'failed' ELSE status END, settlement_status = ?2, outcome_kind = CASE WHEN ?7 = 1 THEN 'cancelled' ELSE ?1 END, outcome_code = CASE WHEN ?7 = 1 THEN NULL ELSE ?3 END, result_reference = COALESCE(?4, result_reference), updated_at = ?5, version = version + 1 WHERE id = ?6 AND (status IN ('running', 'streaming') OR (?7 = 1 AND status = 'cancelled')) AND settlement_status = 'not_started'",
       )
       .bind(
         input.outcome.kind,
