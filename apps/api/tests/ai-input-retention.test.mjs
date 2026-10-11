@@ -448,6 +448,45 @@ test("保持期限の短縮がページ途中でも同一sweepで本文を消す
   assert.equal(await inputRow(fixture.database, "run-page-c"), null);
 });
 
+test("未選択行の保持期限が成功cursorより前へ動いても同じsweepで消す", async (t) => {
+  const fixture = await createFixture(t);
+  for (const [runId, retentionExpiresAt] of [
+    ["run-order-a", "2026-09-28T00:09:59.997Z"],
+    ["run-order-b", "2026-09-28T00:09:59.998Z"],
+    ["run-order-c", "2026-09-28T00:09:59.999Z"],
+  ]) {
+    await insertRunAndInput(fixture.database, { runId, retentionExpiresAt });
+  }
+
+  const first = await fixture.retention.run({
+    organizationId: "garden-a",
+    now: NOW,
+    limit: 1,
+  });
+  assert.equal(await inputRow(fixture.database, "run-order-a"), null);
+  assert.equal(first.nextCursor?.runId, "run-order-a");
+  await fixture.database.prepare(
+    "UPDATE ai_run_inputs SET retention_expires_at = ? WHERE run_id = ?",
+  ).bind("2026-09-27T00:00:00.001Z", "run-order-b").run();
+
+  let cursor = first.nextCursor;
+  let pages = 0;
+  do {
+    const page = await fixture.retention.run({
+      organizationId: "garden-a",
+      now: NOW,
+      limit: 1,
+      cursor,
+    });
+    cursor = page.nextCursor;
+    pages += 1;
+  } while (cursor !== null && pages < 6);
+
+  assert.equal(cursor, null);
+  assert.equal(await inputRow(fixture.database, "run-order-b"), null);
+  assert.equal(await inputRow(fixture.database, "run-order-c"), null);
+});
+
 test("D1失敗と応答喪失を成功完了にせず、安全に再試行できる", async (t) => {
   await t.test("DELETE前のD1失敗", async (t) => {
     const fixture = await createFixture(t);
