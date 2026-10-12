@@ -4,7 +4,7 @@ import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
-import type { GardenState } from "../garden-model";
+import { shellGardenStatus } from "../garden-model";
 import { AiResultMessage } from "../ai-results/components";
 import { FilteredHistory } from "../ai-results/history-filters";
 import { useAiRunHistory } from "../ai-results/hooks";
@@ -14,13 +14,6 @@ export function meta() {
     { title: "AI結果 | minori" },
     { name: "description", content: "本人が実行したAI Appの結果履歴" },
   ];
-}
-
-function shellGardenStatus(state: GardenState): "unconnected" | "empty" | "failed" | "ready" {
-  if (state.kind === "loading" || state.kind === "unconnected") return "unconnected";
-  if (state.kind === "empty") return "empty";
-  if (state.kind === "failed") return "failed";
-  return "ready";
 }
 
 function historyErrorTitle(reason: string): string {

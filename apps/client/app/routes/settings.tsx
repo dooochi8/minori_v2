@@ -3,6 +3,7 @@ import { AppFrame, SessionEntry, SignOutButton } from "../app-shell";
 import { useSession, useThemePreference } from "../app-shell-hooks";
 import type { ThemePreference } from "../app-shell-model";
 import { useGardens } from "../garden-hooks";
+import { shellGardenStatus } from "../garden-model";
 
 export function meta() {
   return [
@@ -33,7 +34,7 @@ export default function Settings() {
     <AppFrame
       active="settings"
       user={session.state.session.user}
-      gardenStatus={gardens.state.kind === "loading" ? "unconnected" : gardens.state.kind}
+      gardenStatus={shellGardenStatus(gardens.state)}
       onUserAction={session.recordActivity}
     >
       <header className="settings-heading">
