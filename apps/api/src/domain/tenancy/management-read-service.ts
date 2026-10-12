@@ -1,7 +1,6 @@
+import { SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from "../session-deadlines.js";
 import { type TenantRole, TENANT_ROLES } from "./policy.js";
 
-const SESSION_IDLE_MS = 14 * 24 * 60 * 60 * 1_000;
-const SESSION_ABSOLUTE_MS = 30 * 24 * 60 * 60 * 1_000;
 const LIFECYCLE_STATUS_MAX_LENGTH = 16;
 const DELIVERY_STATUS_MAX_LENGTH = 16;
 
@@ -587,6 +586,3 @@ export async function listManagementInvitations(
   if (typeof currentAuth === "string") return { ok: false, reason: currentAuth };
   return { ok: true, userId: session.userId, organizationId, invitations };
 }
-
-export const MANAGEMENT_SESSION_IDLE_MS = SESSION_IDLE_MS;
-export const MANAGEMENT_SESSION_ABSOLUTE_MS = SESSION_ABSOLUTE_MS;
