@@ -1,7 +1,4 @@
-import {
-  ORGANIZATION_SESSION_ABSOLUTE_MS,
-  ORGANIZATION_SESSION_IDLE_MS,
-} from "../tenancy/organization-service.js";
+import { SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from "../session-deadlines.js";
 
 const IDENTIFIER_MAX_LENGTH = 128;
 const TENANT_ROLES = new Set(["owner", "admin", "member"]);
@@ -133,8 +130,8 @@ function validSessionRow(
     validEpochMs(row.session_updated_at) &&
     row.session_expires_at > request.nowEpochMs &&
     row.session_created_at >
-      request.nowEpochMs - ORGANIZATION_SESSION_ABSOLUTE_MS &&
-    row.session_updated_at > request.nowEpochMs - ORGANIZATION_SESSION_IDLE_MS
+      request.nowEpochMs - SESSION_ABSOLUTE_MS &&
+    row.session_updated_at > request.nowEpochMs - SESSION_IDLE_MS
   );
 }
 
@@ -363,6 +360,3 @@ export async function readCurrentAiDispatchPrincipalState(
     membershipStateVersion: row.membership_state_version,
   };
 }
-
-export const AI_SESSION_IDLE_MS = ORGANIZATION_SESSION_IDLE_MS;
-export const AI_SESSION_ABSOLUTE_MS = ORGANIZATION_SESSION_ABSOLUTE_MS;

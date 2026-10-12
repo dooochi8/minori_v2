@@ -29,6 +29,8 @@ export function isHealthResponse(value: unknown): value is HealthResponse {
   );
 }
 
+export const MAX_PNG_BYTES = 5 * 1024 * 1024;
+
 export const REGISTRATION_LIMITS = {
   nameMaxLength: 80,
   emailMaxLength: 254,

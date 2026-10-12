@@ -16,11 +16,8 @@ import type {
   UsageEvent,
   UsageReservation,
 } from "../usage/index.js";
-import {
-  AI_SESSION_ABSOLUTE_MS,
-  AI_SESSION_IDLE_MS,
-  type AiAuthorizationSnapshot,
-} from "./authorization.js";
+import { SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from "../session-deadlines.js";
+import { type AiAuthorizationSnapshot } from "./authorization.js";
 
 const MAX_DURABLE_INPUT_BYTES = 16 * 1024;
 const MAX_RESULT_CONTENT_BYTES = 64 * 1024;
@@ -1245,8 +1242,8 @@ function validateAuthorizationSnapshot(snapshot: AiAuthorizationSnapshot): void 
     snapshot.organizationStateVersion < 1 ||
     snapshot.membershipStateVersion < 1 ||
     snapshot.sessionExpiresAt <= snapshot.nowEpochMs ||
-    snapshot.sessionCreatedAt <= snapshot.nowEpochMs - AI_SESSION_ABSOLUTE_MS ||
-    snapshot.sessionUpdatedAt <= snapshot.nowEpochMs - AI_SESSION_IDLE_MS
+    snapshot.sessionCreatedAt <= snapshot.nowEpochMs - SESSION_ABSOLUTE_MS ||
+    snapshot.sessionUpdatedAt <= snapshot.nowEpochMs - SESSION_IDLE_MS
   ) {
     throw new DurableAiRepositoryError(
       "INVALID_INPUT",
@@ -1314,8 +1311,8 @@ function authorizationGuardStatement(
       snapshot.sessionCreatedAt,
       snapshot.sessionUpdatedAt,
       snapshot.nowEpochMs,
-      snapshot.nowEpochMs - AI_SESSION_ABSOLUTE_MS,
-      snapshot.nowEpochMs - AI_SESSION_IDLE_MS,
+      snapshot.nowEpochMs - SESSION_ABSOLUTE_MS,
+      snapshot.nowEpochMs - SESSION_IDLE_MS,
       snapshot.userStateVersion,
       snapshot.organizationId,
       snapshot.organizationStateVersion,
