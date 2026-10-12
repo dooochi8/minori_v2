@@ -76,7 +76,9 @@ export interface RunAccessInput {
 }
 
 export interface AiRunRouterDependencies {
-  readonly repository: AiRunRepository;
+  readonly repository:
+    | AiRunRepository
+    | ((bindings: CloudflareBindings) => AiRunRepository);
   readonly authorizeRunAccess: (input: RunAccessInput) => Promise<boolean>;
 }
 
@@ -116,7 +118,9 @@ export interface AiRunHistoryAuthorizationInput {
 }
 
 export interface AiRunHistoryRouterDependencies {
-  readonly repository: AiRunHistoryRepository;
+  readonly repository:
+    | AiRunHistoryRepository
+    | ((bindings: CloudflareBindings) => AiRunHistoryRepository);
   readonly getVerifiedSession: (
     request: Request,
     bindings: CloudflareBindings,
@@ -320,13 +324,21 @@ type RunReadResult =
   | { readonly kind: "not_found" }
   | { readonly kind: "unavailable" };
 
-async function readRun(
+function openAiRunRepository(
   dependencies: AiRunRouterDependencies,
+  bindings: CloudflareBindings,
+): AiRunRepository {
+  const { repository } = dependencies;
+  return typeof repository === "function" ? repository(bindings) : repository;
+}
+
+async function readRun(
+  repository: AiRunRepository,
   runId: string,
   options: AiRunReadOptions,
 ): Promise<RunReadResult> {
   try {
-    const record = await dependencies.repository.getRun(runId, options);
+    const record = await repository.getRun(runId, options);
     return record === null ? { kind: "not_found" } : { kind: "found", record };
   } catch {
     return { kind: "unavailable" };
@@ -465,6 +477,7 @@ export function createAiRunRouter(dependencies: AiRunRouterDependencies): Hono<A
   const app = new Hono<AppEnvironment>();
 
   app.get("/:runId/events", async (context) => {
+    const repository = openAiRunRepository(dependencies, context.env);
     const runId = context.req.param("runId");
     if (!isValidRunId(runId)) {
       return errorResponse("INVALID_RUN_ID", 400);
@@ -474,7 +487,7 @@ export function createAiRunRouter(dependencies: AiRunRouterDependencies): Hono<A
       return errorResponse("INVALID_CURSOR", 400);
     }
 
-    const read = await readRun(dependencies, runId, {
+    const read = await readRun(repository, runId, {
       afterSequence: cursor,
       eventLimit: MAX_SSE_REPLAY_EVENTS + 1,
     });
@@ -540,7 +553,7 @@ export function createAiRunRouter(dependencies: AiRunRouterDependencies): Hono<A
             return;
           }
 
-          const currentRead = await readRun(dependencies, runId, {
+          const currentRead = await readRun(repository, runId, {
             afterSequence: 0,
             eventLimit: 0,
           });
@@ -587,12 +600,13 @@ export function createAiRunRouter(dependencies: AiRunRouterDependencies): Hono<A
   });
 
   app.get("/:runId", async (context) => {
+    const repository = openAiRunRepository(dependencies, context.env);
     const runId = context.req.param("runId");
     if (!isValidRunId(runId)) {
       return errorResponse("INVALID_RUN_ID", 400);
     }
 
-    const read = await readRun(dependencies, runId, {
+    const read = await readRun(repository, runId, {
       afterSequence: 0,
       eventLimit: 0,
     });
@@ -623,6 +637,14 @@ export function createAiRunRouter(dependencies: AiRunRouterDependencies): Hono<A
   });
 
   return app;
+}
+
+function openAiRunHistoryRepository(
+  dependencies: AiRunHistoryRouterDependencies,
+  bindings: CloudflareBindings,
+): AiRunHistoryRepository {
+  const { repository } = dependencies;
+  return typeof repository === "function" ? repository(bindings) : repository;
 }
 
 export function createAiRunHistoryRouter(
@@ -666,9 +688,10 @@ export function createAiRunHistoryRouter(
       return jsonResponse({ code: "history_access_denied" }, 403);
     }
 
+    const history = openAiRunHistoryRepository(dependencies, context.env);
     let page: AiRunHistoryPage;
     try {
-      page = await dependencies.repository.listRuns({
+      page = await history.listRuns({
         organizationId,
         userId: verified.userId,
         limit: query.limit,
