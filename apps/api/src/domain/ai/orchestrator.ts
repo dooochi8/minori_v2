@@ -1,15 +1,11 @@
 import type { RunEvent, RunEventType } from "./events.js";
 import {
   missingCapabilities,
-  PROVIDER_ACCEPTANCE_UNKNOWN_CODES,
+  normalizeProviderResult,
   PROVIDER_CAPABILITIES,
-  PROVIDER_PERMANENT_ERROR_CODES,
-  PROVIDER_REFUSAL_CODES,
-  REPAIRABLE_FAILURE_REASONS,
   type ProviderAdapter,
   type ProviderCapability,
   type ProviderResult,
-  type RepairableFailureReason,
 } from "./provider.js";
 import {
   outcomeFromProviderResult,
@@ -64,73 +60,6 @@ function providerRequestId(result: ProviderResult): string | null {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
-}
-
-function optionalProviderRequestId(
-  value: unknown,
-): { readonly providerRequestId?: string } {
-  return typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u.test(value)
-    ? { providerRequestId: value }
-    : {};
-}
-
-function normalizeProviderResult(value: unknown): ProviderResult {
-  if (!isRecord(value) || typeof value.kind !== "string") {
-    return { kind: "acceptance_unknown", errorCode: "provider_result_invalid" };
-  }
-  const requestId = optionalProviderRequestId(value.providerRequestId);
-  if (
-    value.kind === "succeeded" &&
-    typeof value.output === "string" &&
-    (value.delivery === "complete" || value.delivery === "streamed")
-  ) {
-    return { kind: "succeeded", output: value.output, delivery: value.delivery, ...requestId };
-  }
-  if (
-    value.kind === "repairable_failure" &&
-    typeof value.reason === "string" &&
-    REPAIRABLE_FAILURE_REASONS.includes(value.reason as RepairableFailureReason)
-  ) {
-    return {
-      kind: "repairable_failure",
-      reason: value.reason as RepairableFailureReason,
-      ...requestId,
-    };
-  }
-  if (value.kind === "refused") {
-    const refusalCode =
-      typeof value.refusalCode === "string" &&
-      PROVIDER_REFUSAL_CODES.includes(
-        value.refusalCode as (typeof PROVIDER_REFUSAL_CODES)[number],
-      )
-        ? (value.refusalCode as (typeof PROVIDER_REFUSAL_CODES)[number])
-        : "provider_refusal";
-    return { kind: "refused", refusalCode, ...requestId };
-  }
-  if (value.kind === "permanent_failure") {
-    const errorCode =
-      typeof value.errorCode === "string" &&
-      PROVIDER_PERMANENT_ERROR_CODES.includes(
-        value.errorCode as (typeof PROVIDER_PERMANENT_ERROR_CODES)[number],
-      )
-        ? (value.errorCode as (typeof PROVIDER_PERMANENT_ERROR_CODES)[number])
-        : "provider_permanent_failure";
-    return { kind: "permanent_failure", errorCode, ...requestId };
-  }
-  if (
-    value.kind === "acceptance_unknown" &&
-    typeof value.errorCode === "string" &&
-    PROVIDER_ACCEPTANCE_UNKNOWN_CODES.includes(
-      value.errorCode as (typeof PROVIDER_ACCEPTANCE_UNKNOWN_CODES)[number],
-    )
-  ) {
-    return {
-      kind: "acceptance_unknown",
-      errorCode: value.errorCode as (typeof PROVIDER_ACCEPTANCE_UNKNOWN_CODES)[number],
-      ...requestId,
-    };
-  }
-  return { kind: "acceptance_unknown", errorCode: "provider_result_invalid" };
 }
 
 async function confirmSettlement(
