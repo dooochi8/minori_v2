@@ -3,7 +3,7 @@ import { useSession } from "../app-shell-hooks";
 import { AI_APPS } from "../app-shell-model";
 import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
-import type { GardenState } from "../garden-model";
+import { shellGardenStatus } from "../garden-model";
 import { Link } from "react-router";
 import "../file-upload/styles.css";
 
@@ -22,13 +22,6 @@ const appMarks: Record<string, string> = {
   unlimited: "✦",
   youroku: "▤",
 };
-
-function shellGardenStatus(state: GardenState): "unconnected" | "empty" | "failed" | "ready" {
-  if (state.kind === "loading" || state.kind === "unconnected") return "unconnected";
-  if (state.kind === "empty") return "empty";
-  if (state.kind === "failed") return "failed";
-  return "ready";
-}
 
 export default function Home() {
   const session = useSession();

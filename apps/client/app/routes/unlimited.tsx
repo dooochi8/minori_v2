@@ -2,6 +2,7 @@ import { Link } from "react-router";
 import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
+import { shellGardenStatus } from "../garden-model";
 import { GardenSelector } from "../garden-selector";
 import { ImageUploadPanel } from "../file-upload/components";
 import "../file-upload/styles.css";
@@ -16,7 +17,7 @@ export default function Unlimited() {
   const gardens = useGardens({ enabled: session.state.kind === "authenticated", identityKey: userId, onUnauthorized: session.refresh });
   if (session.state.kind !== "authenticated") return <SessionEntry state={session.state} refresh={session.refresh} />;
   return <AppFrame active="home" user={session.state.session.user}
-    gardenStatus={gardens.state.kind === "loading" ? "unconnected" : gardens.state.kind} onUserAction={session.recordActivity}>
+    gardenStatus={shellGardenStatus(gardens.state)} onUserAction={session.recordActivity}>
     <div className="file-upload-page">
       <header className="settings-heading">
         <Link to="/">← ホームへ戻る</Link>
