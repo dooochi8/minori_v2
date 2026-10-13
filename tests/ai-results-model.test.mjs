@@ -9,7 +9,7 @@ import {
   observeAiRunEvents,
   parseAiRunHistoryResponse,
   parseAiRunResponse,
-} from "../apps/client/app/ai-results/model.ts";
+} from "../apps/client/dist/types/app/ai-results/model.js";
 
 const updatedAt = "2026-09-28T00:00:00.000Z";
 

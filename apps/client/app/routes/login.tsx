@@ -8,27 +8,12 @@ import {
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { resetSharedSessionActivityTracker } from "../app-shell-model";
 import {
+  OFFLINE_CLEANUP_ERROR_MESSAGE,
+  cleanupSucceeded,
   getSharedOfflineDraftLifecycle,
-  type OfflineDraftLifecycleResult,
+  ticketSucceeded,
   type OfflineDraftLifecycleTicket,
-  type OfflineDraftLifecycleTicketResult,
 } from "../offline-lifecycle";
-
-const OFFLINE_CLEANUP_ERROR_MESSAGE =
-  "端末の下書きを安全に消去できませんでした。保存領域を確認して、もう一度お試しください。";
-
-function cleanupSucceeded(result: OfflineDraftLifecycleResult): result is Extract<
-  OfflineDraftLifecycleResult,
-  { readonly ok: true }
-> {
-  return result.ok;
-}
-
-function ticketSucceeded(
-  result: OfflineDraftLifecycleTicketResult,
-): result is Extract<OfflineDraftLifecycleTicketResult, { readonly ok: true }> {
-  return result.ok;
-}
 
 type AuthState =
   | { kind: "restoring" }

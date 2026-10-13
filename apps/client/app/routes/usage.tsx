@@ -7,6 +7,7 @@ import { USAGE_PROVIDER_COST_UNIT, type UsageBalance } from "@minori/contracts";
 import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
+import { shellGardenStatus } from "../garden-model";
 import { GardenSelector } from "../garden-selector";
 import { fetchOrganizationUsage, formatUsageYen, type UsageFetchResult } from "../usage/model";
 
@@ -128,7 +129,7 @@ export default function Usage() {
     : undefined;
   return (
     <AppFrame active="settings" user={session.state.session.user}
-      gardenStatus={gardens.state.kind === "loading" ? "unconnected" : gardens.state.kind}
+      gardenStatus={shellGardenStatus(gardens.state)}
       onUserAction={session.recordActivity}>
       <div className="usage-page">
         <header className="settings-heading">

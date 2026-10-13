@@ -28,6 +28,22 @@ export type OfflineDraftLifecycleResult =
   | { readonly ok: true; readonly userId: string | null }
   | { readonly ok: false; readonly code: OfflineDraftLifecycleFailureCode };
 
+export const OFFLINE_CLEANUP_ERROR_MESSAGE =
+  "端末の下書きを安全に消去できませんでした。保存領域を確認して、もう一度お試しください。";
+
+export function cleanupSucceeded(result: OfflineDraftLifecycleResult): result is Extract<
+  OfflineDraftLifecycleResult,
+  { readonly ok: true }
+> {
+  return result.ok;
+}
+
+export function ticketSucceeded(
+  result: OfflineDraftLifecycleTicketResult,
+): result is Extract<OfflineDraftLifecycleTicketResult, { readonly ok: true }> {
+  return result.ok;
+}
+
 export interface OfflineDraftLifecycle {
   /** Capture the shared marker before starting a session network request. */
   captureTicket(): Promise<OfflineDraftLifecycleTicketResult>;

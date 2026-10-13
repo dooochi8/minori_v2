@@ -1,11 +1,10 @@
+import { MAX_PNG_BYTES } from "@minori/contracts";
+
+import { SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from "../session-deadlines.js";
 import {
   authorizeTenantAccess,
   type AuthorizationContext,
 } from "../tenancy/policy.js";
-
-const SESSION_IDLE_MS = 14 * 24 * 60 * 60 * 1_000;
-const SESSION_ABSOLUTE_MS = 30 * 24 * 60 * 60 * 1_000;
-const MAX_FILE_BYTES = 5 * 1024 * 1024;
 
 export const USER_FILE_DELETION_GRACE_MS = 30 * 24 * 60 * 60 * 1_000;
 export const FILE_PURGE_CLAIM_LEASE_MS = 5 * 60 * 1_000;
@@ -279,7 +278,7 @@ function fileRowFromUnknown(value: unknown): FileRow | null {
     value.content_type !== "image/png" ||
     !Number.isSafeInteger(value.max_bytes) ||
     (value.max_bytes as number) <= 0 ||
-    (value.max_bytes as number) > MAX_FILE_BYTES ||
+    (value.max_bytes as number) > MAX_PNG_BYTES ||
     !isEpoch(value.upload_expires_at_ms) ||
     !isEpoch(value.retention_expires_at_ms) ||
     !isEpoch(value.revision) ||

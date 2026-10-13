@@ -1,3 +1,4 @@
+import { SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from "../session-deadlines.js";
 import {
   authorizeMembershipExit,
   authorizeRoleChange,
@@ -8,8 +9,6 @@ import {
 
 const encoder = new TextEncoder();
 const roles = new Set<TenantRole>(["owner", "admin", "member"]);
-const sessionIdleMs = 14 * 24 * 60 * 60 * 1_000;
-const sessionAbsoluteMs = 30 * 24 * 60 * 60 * 1_000;
 const memberListLimit = 128;
 const displayNameMaxLength = 256;
 const listIdentifierMaxLength = 128;
@@ -221,8 +220,8 @@ async function readAuthSnapshot(
     !validNow(snapshot.session_created_at) ||
     !validNow(snapshot.session_updated_at) ||
     snapshot.session_expires_at <= nowEpochMs ||
-    snapshot.session_created_at <= nowEpochMs - sessionAbsoluteMs ||
-    snapshot.session_updated_at <= nowEpochMs - sessionIdleMs
+    snapshot.session_created_at <= nowEpochMs - SESSION_ABSOLUTE_MS ||
+    snapshot.session_updated_at <= nowEpochMs - SESSION_IDLE_MS
   ) {
     return { ok: false, reason: "session_expired" };
   }
@@ -453,8 +452,8 @@ function commonBindings(
     auth.session_created_at,
     auth.session_updated_at,
     nowEpochMs,
-    nowEpochMs - sessionAbsoluteMs,
-    nowEpochMs - sessionIdleMs,
+    nowEpochMs - SESSION_ABSOLUTE_MS,
+    nowEpochMs - SESSION_IDLE_MS,
     auth.user_state_version,
     request.organizationId,
     auth.organization_state_version,
@@ -498,8 +497,8 @@ function sessionGuardStatement(
       auth.session_created_at,
       auth.session_updated_at,
       nowEpochMs,
-      nowEpochMs - sessionAbsoluteMs,
-      nowEpochMs - sessionIdleMs,
+      nowEpochMs - SESSION_ABSOLUTE_MS,
+      nowEpochMs - SESSION_IDLE_MS,
       auth.user_state_version,
       guardId,
     );
@@ -895,8 +894,8 @@ async function readListedSession(
     !validNow(snapshot.session_created_at) ||
     !validNow(snapshot.session_updated_at) ||
     snapshot.session_expires_at <= nowEpochMs ||
-    snapshot.session_created_at <= nowEpochMs - sessionAbsoluteMs ||
-    snapshot.session_updated_at <= nowEpochMs - sessionIdleMs
+    snapshot.session_created_at <= nowEpochMs - SESSION_ABSOLUTE_MS ||
+    snapshot.session_updated_at <= nowEpochMs - SESSION_IDLE_MS
   ) {
     return listFailure("session_expired");
   }

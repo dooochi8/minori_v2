@@ -1,3 +1,6 @@
+import { MAX_PNG_BYTES } from "@minori/contracts";
+
+import { SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from "../session-deadlines.js";
 import {
   authorizeTenantAccess,
   type AuthorizationContext,
@@ -33,11 +36,8 @@ export type {
   FileInitializeIdempotencyReconciliation,
 } from "./idempotency.js";
 
-const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const MAX_UPLOAD_WINDOW_MS = 15 * 60 * 1_000;
 export const USER_UPLOAD_RETENTION_MS = 30 * 24 * 60 * 60 * 1_000;
-const SESSION_IDLE_MS = 14 * 24 * 60 * 60 * 1_000;
-const SESSION_ABSOLUTE_MS = 30 * 24 * 60 * 60 * 1_000;
 const PNG_SIGNATURE = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
 const textDecoder = new TextDecoder("ascii", { fatal: true });
 
@@ -98,7 +98,7 @@ export async function issueBoundPresignedUpload(
       request.contentType !== "image/png" ||
       !Number.isSafeInteger(request.maxBytes) ||
       request.maxBytes <= 0 ||
-      request.maxBytes > MAX_FILE_BYTES ||
+      request.maxBytes > MAX_PNG_BYTES ||
       !validEpoch(request.expiresAtMs)
     ) {
       throw new FileStorageError("presigned_upload_unavailable");
@@ -405,7 +405,7 @@ async function loadFile(database: D1Database, fileId: string): Promise<FileRow> 
       row.content_type !== "image/png" ||
       !Number.isSafeInteger(row.max_bytes) ||
       row.max_bytes <= 0 ||
-      row.max_bytes > MAX_FILE_BYTES ||
+      row.max_bytes > MAX_PNG_BYTES ||
       !validEpoch(row.upload_expires_at_ms) ||
       !validEpoch(row.retention_expires_at_ms) ||
       !validEpoch(row.created_at_ms) ||
@@ -598,7 +598,7 @@ async function validatePng(bytes: Uint8Array): Promise<void> {
   if (!sawEnd || offset !== bytes.byteLength) throw new FileStorageError("file_rejected");
   const rowBytes = width * 4 + 1;
   const decodedSize = rowBytes * height;
-  if (!Number.isSafeInteger(decodedSize) || decodedSize <= 0 || decodedSize > MAX_FILE_BYTES * 8) {
+  if (!Number.isSafeInteger(decodedSize) || decodedSize <= 0 || decodedSize > MAX_PNG_BYTES * 8) {
     throw new FileStorageError("file_rejected");
   }
   const compressed = new Uint8Array(compressedSize);
@@ -748,7 +748,7 @@ export function createFileStorageService(dependencies: {
         request.contentType !== "image/png" ||
         !Number.isSafeInteger(request.maxBytes) ||
         request.maxBytes <= 0 ||
-        request.maxBytes > MAX_FILE_BYTES ||
+        request.maxBytes > MAX_PNG_BYTES ||
         !validEpoch(request.uploadExpiresAtMs) ||
         request.uploadExpiresAtMs <= request.nowEpochMs ||
         request.uploadExpiresAtMs > request.nowEpochMs + MAX_UPLOAD_WINDOW_MS

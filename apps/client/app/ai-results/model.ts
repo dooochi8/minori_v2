@@ -1,5 +1,14 @@
+import { readBoundedJson } from "../bounded-json.js";
+
 export const AI_RUN_HISTORY_LIMIT = 20;
 export const AI_RUN_RESPONSE_MAX_BYTES = 64 * 1024;
+
+const aiRunResponseLimits = {
+  maxBytes: AI_RUN_RESPONSE_MAX_BYTES,
+  tooLargeError: "AI_RUN_RESPONSE_TOO_LARGE",
+  missingBodyError: "AI_RUN_RESPONSE_BODY_MISSING",
+};
+
 export const AI_RUN_RESULT_MAX_CODE_UNITS = 8 * 1024;
 export const AI_RUN_RESULT_MAX_BYTES = 64 * 1024;
 export const AI_RUN_SSE_MAX_RECONNECTS = 3;
@@ -199,39 +208,6 @@ function isSettlementStatus(value: unknown): value is AiRunSettlementStatus {
   );
 }
 
-async function readBoundedJson(response: Response): Promise<unknown> {
-  const declaredLength = Number(response.headers.get("content-length"));
-  if (Number.isFinite(declaredLength) && declaredLength > AI_RUN_RESPONSE_MAX_BYTES) {
-    throw new Error("AI_RUN_RESPONSE_TOO_LARGE");
-  }
-  if (!response.body) throw new Error("AI_RUN_RESPONSE_BODY_MISSING");
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let receivedBytes = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      receivedBytes += value.byteLength;
-      if (receivedBytes > AI_RUN_RESPONSE_MAX_BYTES) {
-        await reader.cancel("AI_RUN_RESPONSE_TOO_LARGE").catch(() => undefined);
-        throw new Error("AI_RUN_RESPONSE_TOO_LARGE");
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  const bytes = new Uint8Array(receivedBytes);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  return JSON.parse(text) as unknown;
-}
-
 function responseResult(response: Response): Exclude<
   AiRunHistoryFetchResult,
   { readonly kind: "ready" }
@@ -409,7 +385,7 @@ export async function fetchAiRunHistory(
     const status = responseResult(response);
     if (status !== null) return status;
     const page = parseAiRunHistoryResponse(
-      await readBoundedJson(response),
+      await readBoundedJson(response, aiRunResponseLimits),
       organizationId,
       userId,
     );
@@ -441,7 +417,7 @@ export async function fetchAiRun(
     const status = responseResult(response);
     if (status !== null) return status;
     const run = parseAiRunResponse(
-      await readBoundedJson(response),
+      await readBoundedJson(response, aiRunResponseLimits),
       runId,
       organizationId,
       userId,
