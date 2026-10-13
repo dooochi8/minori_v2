@@ -867,27 +867,26 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
     ...serviceBoundary,
   }));
 
-  app.get("/api/v1/organizations/:organizationId/ai-runs", async (context) => {
+  app.on("GET", "/api/v1/organizations/:organizationId/ai-runs", async (context, next) => {
     context.header("cache-control", "no-store");
     if (context.req.raw.headers.has("origin") && !serviceBoundary.isTrustedOrigin(context.req.raw, context.env)) {
       return context.json(errorBody("UNTRUSTED_ORIGIN", "この送信元からは実行履歴を取得できません。"), 403);
     }
-    const history = new Hono<AppEnvironment>();
-    history.route("/api/v1", createAiRunHistoryRouter({
-      repository: createDurableAiRunHistoryRepository({ database: context.env.DB }),
-      getVerifiedSession,
-      authorizeOrganizationAccess: async ({ sessionId, userId, organizationId, bindings }) => {
-        const access = await readAiAuthorizationSnapshot(bindings.DB, {
-          sessionId, userId, organizationId, nowEpochMs: Date.now(),
-        });
-        if (!access.ok && access.reason === "state_invalid") throw new Error("AI_HISTORY_STATE_UNAVAILABLE");
-        return access.ok;
-      },
-    }));
-    return history.fetch(context.req.raw, context.env);
+    await next();
   });
+  app.route("/api/v1", createAiRunHistoryRouter({
+    repository: (bindings) => createDurableAiRunHistoryRepository({ database: bindings.DB }),
+    getVerifiedSession,
+    authorizeOrganizationAccess: async ({ sessionId, userId, organizationId, bindings }) => {
+      const access = await readAiAuthorizationSnapshot(bindings.DB, {
+        sessionId, userId, organizationId, nowEpochMs: Date.now(),
+      });
+      if (!access.ok && access.reason === "state_invalid") throw new Error("AI_HISTORY_STATE_UNAVAILABLE");
+      return access.ok;
+    },
+  }));
 
-  app.on("GET", ["/api/v1/ai-runs/:runId", "/api/v1/ai-runs/:runId/events"], async (context) => {
+  app.on("GET", ["/api/v1/ai-runs/:runId", "/api/v1/ai-runs/:runId/events"], async (context, next) => {
     context.header("cache-control", "no-store");
     try {
       if (!(await getVerifiedSession(context.req.raw, context.env))) {
@@ -902,23 +901,22 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
         503,
       );
     }
-    const reader = new Hono<AppEnvironment>();
-    reader.route("/api/v1/ai-runs", createAiRunRouter({
-      repository: createDurableAiRunReadRepository({ database: context.env.DB }),
-      authorizeRunAccess: async ({ request, run }) => {
-        const verified = await getVerifiedSession(request, context.env);
-        if (verified === null || verified.userId !== run.userId) return false;
-        const access = await readAiAuthorizationSnapshot(context.env.DB, {
-          sessionId: verified.sessionId,
-          userId: verified.userId,
-          organizationId: run.organizationId,
-          nowEpochMs: Date.now(),
-        });
-        return access.ok;
-      },
-    }));
-    return reader.fetch(context.req.raw, context.env);
+    await next();
   });
+  app.route("/api/v1/ai-runs", createAiRunRouter({
+    repository: (bindings) => createDurableAiRunReadRepository({ database: bindings.DB }),
+    authorizeRunAccess: async ({ request, run, bindings }) => {
+      const verified = await getVerifiedSession(request, bindings);
+      if (verified === null || verified.userId !== run.userId) return false;
+      const access = await readAiAuthorizationSnapshot(bindings.DB, {
+        sessionId: verified.sessionId,
+        userId: verified.userId,
+        organizationId: run.organizationId,
+        nowEpochMs: Date.now(),
+      });
+      return access.ok;
+    },
+  }));
 
   app.all("/api/auth/organization/*", async (context) => {
     const verified = await getVerifiedSession(context.req.raw, context.env);

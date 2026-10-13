@@ -442,20 +442,3 @@ export function exitMembership(
     signal,
   );
 }
-
-export function acceptInvitation(
-  request: ManagementRequest,
-  invitationId: string,
-  token: string,
-  operationId: string,
-  signal?: AbortSignal,
-): Promise<MutationResult> {
-  return postMutation(
-    request,
-    `/api/v1/invitations/${encodeURIComponent(invitationId)}/accept`,
-    "POST",
-    operationId,
-    { token },
-    signal,
-  );
-}

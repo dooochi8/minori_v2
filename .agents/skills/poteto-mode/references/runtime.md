@@ -51,6 +51,7 @@ CodexのCode Modeでは、同じ段階の独立したfunctions.exec内ツール�
 
 - 開発の目的・状態・完了条件はLinear Team `hirano` / Project `minori_v2`。操作は `linear-workflow` と `./scripts/linear` を使い、スコープ確認を迂回して直接APIへ書かない。仕様と設計判断はdocs、差分とレビューはGit/GitHub。GitHub Issuesへ二重起票しない。原文の「tracked issue」はこのLinear運用へ読み替える。読み取りだけでは起票しない。実装は同成果の既存Issueを確認し、なければ着手前に起票する。終了時は結果を記録して同じIssueを再取得する。Issueの自動削除は禁止。
 - 原文のOpening a PRは、コード・スキル等を変更して成果を提示する時に使う。読み取りの調査・説明・レビューだけでは起票・コミット・PR作成を行わない。既存の未コミット変更を消したり、自分の変更と混ぜてコミットしたりしない。原文のreset・強制push・自動マージ例を許可と解釈しない。
+- 画面を変えるPRは、操作動画を本文かコメントに付ける。画面を変えないPRには付けない。動画ファイルはGitに入れない。
 - 実装に必要なら `search-first`、認証・認可・外部入力・秘密情報・決済の境界には `security-review`。要件が未確定なら `grill-me` / `grilling` / `write-a-prd`、必要な実装前レビューには `plan-eng-review` / `plan-design-review` を使う。
 - 完了ゲートは既存の `verify`。pstackの実行面に合った検証と併用し、失敗・未実施・対象外を区別する。`create-verification-skill` は正本 `.agents/skills/verify/` のプロジェクト固有参照へ追加する。入口・既存の必須検査を消さず、Claude側の相対リンクを別のコピーで置き換えない。合格した不変の検査を繰り返さない。アプリE2Eを実装後にまとめる既存の方針は維持し、必要なローカル検査やCIまで省略したことにしない。
 - UIの実装と仕上げにはEmilスキル群。`prototype` 等の明示呼び出し条件は、移植を理由に解除しない。pstackの試作工程で必要なら利用可能な通常の実装方法で比較する。

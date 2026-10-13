@@ -87,10 +87,6 @@ async function readPayload(response: Response): Promise<Record<string, unknown> 
   }
 }
 
-export function createOperationId(): string {
-  return crypto.randomUUID();
-}
-
 export async function acceptInvitation(
   request: InvitationRequest,
   invitationId: string,

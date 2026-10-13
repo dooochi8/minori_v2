@@ -3,7 +3,7 @@ import "../ai-results/results.css";
 import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
-import type { GardenState } from "../garden-model";
+import { shellGardenStatus } from "../garden-model";
 import { AiResultMessage, RunDetailView } from "../ai-results/components";
 import { useAiRunDetail } from "../ai-results/hooks";
 import { useParams, useSearchParams } from "react-router";
@@ -13,13 +13,6 @@ export function meta() {
     { title: "AI結果の詳細 | minori" },
     { name: "description", content: "本人が実行したAI App結果の詳細" },
   ];
-}
-
-function shellGardenStatus(state: GardenState): "unconnected" | "empty" | "failed" | "ready" {
-  if (state.kind === "loading" || state.kind === "unconnected") return "unconnected";
-  if (state.kind === "empty") return "empty";
-  if (state.kind === "failed") return "failed";
-  return "ready";
 }
 
 function detailErrorTitle(reason: string): string {

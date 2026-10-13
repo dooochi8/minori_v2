@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-import { ACCEPT_RESPONSE_MAX_BYTES, acceptInvitation, createOperationId } from "../apps/client/app/invitations/accept.ts";
+import { ACCEPT_RESPONSE_MAX_BYTES, acceptInvitation } from "../apps/client/app/invitations/accept.ts";
+import { createOperationId } from "../apps/client/app/invitations/model.ts";
 import {
   invitationNavigationStamp,
   readInvitationTokenFromFragment,

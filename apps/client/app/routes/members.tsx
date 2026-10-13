@@ -5,7 +5,7 @@ import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
-import type { GardenState } from "../garden-model";
+import { shellGardenStatus } from "../garden-model";
 import {
   type InvitationRole,
   type ManagementMember,
@@ -21,13 +21,6 @@ export function meta() {
 }
 
 const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/u;
-
-function shellGardenStatus(state: GardenState): "unconnected" | "empty" | "failed" | "ready" {
-  if (state.kind === "loading" || state.kind === "unconnected") return "unconnected";
-  if (state.kind === "empty") return "empty";
-  if (state.kind === "failed") return "failed";
-  return "ready";
-}
 
 function mutationMessage(result: MutationResult): { kind: "ok" | "error"; text: string } {
   switch (result.kind) {
