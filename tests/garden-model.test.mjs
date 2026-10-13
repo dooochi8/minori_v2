@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import {
@@ -12,8 +13,9 @@ import {
   fetchGardens,
   parseGardenResponse,
   selectGarden,
+  shellGardenStatus,
   toGardenState,
-} from "../apps/client/app/garden-model.ts";
+} from "../apps/client/dist/types/app/garden-model.js";
 
 const gardens = [
   { id: "garden-a", name: "ひかり園", slug: "hikari", role: "owner" },
@@ -111,4 +113,41 @@ test("古い園API応答を現在の試行へ適用しない", () => {
   assert.equal(guard.isCurrent(second), true);
   guard.invalidate();
   assert.equal(guard.isCurrent(second), false);
+});
+
+test("シェルの園状態はloadingだけを未接続にし、他のkindは保つ", () => {
+  assert.equal(shellGardenStatus({ kind: "loading" }), "unconnected");
+  assert.equal(shellGardenStatus({ kind: "unconnected" }), "unconnected");
+  assert.equal(shellGardenStatus({ kind: "empty" }), "empty");
+  assert.equal(shellGardenStatus({ kind: "failed", message: "取得できません" }), "failed");
+  assert.equal(shellGardenStatus({
+    kind: "ready",
+    gardens: [],
+    selectedGardenId: "garden-a",
+  }), "ready");
+});
+
+test("園状態の変換はgarden-modelに一つあり、画面はそれを呼ぶ", async () => {
+  const routes = [
+    "home.tsx",
+    "mail.tsx",
+    "runs.tsx",
+    "run.tsx",
+    "members.tsx",
+    "invitation.tsx",
+    "unlimited.tsx",
+    "usage.tsx",
+    "settings.tsx",
+  ];
+  const sources = await Promise.all(routes.map((name) =>
+    readFile(new URL(`../apps/client/app/routes/${name}`, import.meta.url), "utf8"),
+  ));
+  const model = await readFile(new URL("../apps/client/app/garden-model.ts", import.meta.url), "utf8");
+  assert.match(model, /export function shellGardenStatus/u);
+  assert.equal((model.match(/function shellGardenStatus/gu) ?? []).length, 1);
+  for (const source of sources) {
+    assert.match(source, /shellGardenStatus\(gardens\.state\)/u);
+    assert.doesNotMatch(source, /function shellGardenStatus/u);
+    assert.doesNotMatch(source, /kind === "loading" \? "unconnected"/u);
+  }
 });

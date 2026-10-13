@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import { IDBFactory } from "fake-indexeddb";
@@ -9,8 +10,11 @@ import {
   OFFLINE_DRAFT_TTL_MS,
 } from "../packages/features/dist/offline/index.js";
 import {
+  OFFLINE_CLEANUP_ERROR_MESSAGE,
+  cleanupSucceeded,
   createOfflineDraftLifecycle,
   deviceDraftCleanupPresentation,
+  ticketSucceeded,
 } from "../apps/client/app/offline-lifecycle.ts";
 
 const formContract = Object.freeze({ allowedFields: Object.freeze(["topic"]) });
@@ -380,6 +384,30 @@ test("obsoleteなlifecycle queue操作はstore呼び出し前に破棄する", a
   assert.deepEqual(await first, { ok: false, code: "stale_ticket" });
   assert.deepEqual(await second, { ok: true, userId: "user-b" });
   assert.deepEqual(switches, ["user-b"]);
+});
+
+test("下書き消去の成否はokだけで決まり、失敗文言は一箇所にある", async () => {
+  assert.equal(
+    OFFLINE_CLEANUP_ERROR_MESSAGE,
+    "端末の下書きを安全に消去できませんでした。保存領域を確認して、もう一度お試しください。",
+  );
+  assert.equal(cleanupSucceeded({ ok: true, userId: "user-a" }), true);
+  assert.equal(cleanupSucceeded({ ok: false, code: "storage_failure" }), false);
+  assert.equal(ticketSucceeded({ ok: true, ticket: { userId: "user-a" } }), true);
+  assert.equal(ticketSucceeded({ ok: false, code: "storage_failure" }), false);
+  const [login, hooks, lifecycle] = await Promise.all([
+    readFile(new URL("../apps/client/app/routes/login.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../apps/client/app/app-shell-hooks.ts", import.meta.url), "utf8"),
+    readFile(new URL("../apps/client/app/offline-lifecycle.ts", import.meta.url), "utf8"),
+  ]);
+  assert.equal(
+    [login, hooks, lifecycle].filter((source) => source.includes(OFFLINE_CLEANUP_ERROR_MESSAGE)).length,
+    1,
+  );
+  assert.match(login, /cleanupSucceeded/u);
+  assert.match(hooks, /ticketSucceeded/u);
+  assert.doesNotMatch(login, /function cleanupSucceeded/u);
+  assert.doesNotMatch(hooks, /function ticketSucceeded/u);
 });
 
 test("IndexedDBが利用できない場合は認証主体の復元を許可しない", async () => {

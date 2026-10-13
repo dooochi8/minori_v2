@@ -5,7 +5,7 @@ import { Link, useLocation, useParams } from "react-router";
 import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
-import type { GardenState } from "../garden-model";
+import { shellGardenStatus } from "../garden-model";
 import { useInvitationAcceptance } from "../invitations/hooks";
 import {
   invitationNavigationStamp,
@@ -25,13 +25,6 @@ export function meta() {
 const IDENTIFIER_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/u;
 function validIdentifier(value: unknown): value is string {
   return typeof value === "string" && value.length > 0 && value.length <= 128 && value.trim() === value && IDENTIFIER_PATTERN.test(value);
-}
-
-function shellGardenStatus(state: GardenState): "unconnected" | "empty" | "failed" | "ready" {
-  if (state.kind === "loading" || state.kind === "unconnected") return "unconnected";
-  if (state.kind === "empty") return "empty";
-  if (state.kind === "failed") return "failed";
-  return "ready";
 }
 
 function InvitationCard({

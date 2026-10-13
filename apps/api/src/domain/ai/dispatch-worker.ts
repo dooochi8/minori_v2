@@ -11,11 +11,8 @@ import {
   type DispatchClaim,
 } from "./persistence.js";
 import {
-  PROVIDER_ACCEPTANCE_UNKNOWN_CODES,
+  normalizeProviderResult,
   PROVIDER_CAPABILITIES,
-  PROVIDER_PERMANENT_ERROR_CODES,
-  PROVIDER_REFUSAL_CODES,
-  REPAIRABLE_FAILURE_REASONS,
   type ProviderAdapter,
   type ProviderCapability,
   type ProviderRequest,
@@ -820,78 +817,6 @@ function resolveProvider(
   } catch {
     return null;
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
-function normalizeProviderResult(value: unknown): ProviderResult {
-  if (!isRecord(value) || typeof value.kind !== "string") {
-    return { kind: "acceptance_unknown", errorCode: "provider_result_invalid" };
-  }
-  const providerRequestId = normalizeProviderRequestId(value.providerRequestId);
-  if (
-    value.kind === "succeeded" &&
-    typeof value.output === "string" &&
-    (value.delivery === "complete" || value.delivery === "streamed")
-  ) {
-    return {
-      kind: "succeeded",
-      output: value.output,
-      delivery: value.delivery,
-      ...(providerRequestId === null ? {} : { providerRequestId }),
-    };
-  }
-  if (
-    value.kind === "repairable_failure" &&
-    typeof value.reason === "string" &&
-    REPAIRABLE_FAILURE_REASONS.includes(value.reason as (typeof REPAIRABLE_FAILURE_REASONS)[number])
-  ) {
-    return {
-      kind: "repairable_failure",
-      reason: value.reason as (typeof REPAIRABLE_FAILURE_REASONS)[number],
-      ...(providerRequestId === null ? {} : { providerRequestId }),
-    };
-  }
-  if (value.kind === "refused") {
-    const refusalCode =
-      typeof value.refusalCode === "string" &&
-      PROVIDER_REFUSAL_CODES.includes(value.refusalCode as (typeof PROVIDER_REFUSAL_CODES)[number])
-        ? (value.refusalCode as (typeof PROVIDER_REFUSAL_CODES)[number])
-        : "provider_refusal";
-    return {
-      kind: "refused",
-      refusalCode,
-      ...(providerRequestId === null ? {} : { providerRequestId }),
-    };
-  }
-  if (value.kind === "permanent_failure") {
-    const errorCode =
-      typeof value.errorCode === "string" &&
-      PROVIDER_PERMANENT_ERROR_CODES.includes(value.errorCode as (typeof PROVIDER_PERMANENT_ERROR_CODES)[number])
-        ? (value.errorCode as (typeof PROVIDER_PERMANENT_ERROR_CODES)[number])
-        : "provider_permanent_failure";
-    return {
-      kind: "permanent_failure",
-      errorCode,
-      ...(providerRequestId === null ? {} : { providerRequestId }),
-    };
-  }
-  if (
-    value.kind === "acceptance_unknown" &&
-    typeof value.errorCode === "string" &&
-    PROVIDER_ACCEPTANCE_UNKNOWN_CODES.includes(
-      value.errorCode as (typeof PROVIDER_ACCEPTANCE_UNKNOWN_CODES)[number],
-    )
-  ) {
-    return {
-      kind: "acceptance_unknown",
-      errorCode: value.errorCode as (typeof PROVIDER_ACCEPTANCE_UNKNOWN_CODES)[number],
-      ...(providerRequestId === null ? {} : { providerRequestId }),
-    };
-  }
-  return { kind: "acceptance_unknown", errorCode: "provider_result_invalid" };
 }
 
 function normalizeProviderRequestId(value: unknown): string | null {

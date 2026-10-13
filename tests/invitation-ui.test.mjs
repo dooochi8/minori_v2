@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
+import { acceptInvitation } from "../apps/client/app/invitations/accept.ts";
 import {
   MANAGEMENT_LIST_MAX_ITEMS,
   MANAGEMENT_RESPONSE_MAX_BYTES,
-  acceptInvitation,
   createInvitation,
   fetchManagement,
   parseManagementInvitationsResponse,

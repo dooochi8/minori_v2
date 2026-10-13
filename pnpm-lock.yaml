@@ -123,11 +123,7 @@ importers:
         specifier: 4.135.0
         version: 4.135.0(@cloudflare/workers-types@5.20260920.1)
 
-  packages/features:
-    dependencies:
-      '@minori/contracts':
-        specifier: workspace:*
-        version: link:../contracts
+  packages/features: {}
 
 packages:
 

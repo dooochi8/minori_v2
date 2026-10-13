@@ -1,3 +1,5 @@
+import { readBoundedJson } from "./bounded-json.js";
+
 export const GARDENS_PATH = "/api/v1/organizations";
 
 export const GARDEN_ROLES = ["owner", "admin", "member"] as const;
@@ -43,6 +45,22 @@ export type GardenState =
       gardens: readonly GardenSummary[];
       selectedGardenId: string;
     }>;
+
+export function shellGardenStatus(
+  state: GardenState,
+): "unconnected" | "empty" | "failed" | "ready" {
+  switch (state.kind) {
+    case "loading":
+    case "unconnected":
+      return "unconnected";
+    case "empty":
+      return "empty";
+    case "failed":
+      return "failed";
+    case "ready":
+      return "ready";
+  }
+}
 
 export const GARDEN_FETCH_ERROR_MESSAGE =
   "園情報を取得できませんでした。時間をおいて再度お試しください。";
@@ -102,41 +120,6 @@ export type GardenRequest = (
   init?: RequestInit,
 ) => Promise<Response>;
 
-async function readBoundedJson(response: Response): Promise<unknown> {
-  const declaredLength = Number(response.headers.get("content-length"));
-  if (Number.isFinite(declaredLength) && declaredLength > GARDEN_RESPONSE_MAX_BYTES) {
-    throw new Error("GARDEN_RESPONSE_TOO_LARGE");
-  }
-  if (!response.body) throw new Error("GARDEN_RESPONSE_BODY_MISSING");
-
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let receivedBytes = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      receivedBytes += value.byteLength;
-      if (receivedBytes > GARDEN_RESPONSE_MAX_BYTES) {
-        await reader.cancel("GARDEN_RESPONSE_TOO_LARGE").catch(() => undefined);
-        throw new Error("GARDEN_RESPONSE_TOO_LARGE");
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-
-  const bytes = new Uint8Array(receivedBytes);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  return JSON.parse(text) as unknown;
-}
-
 export async function fetchGardens(
   request: GardenRequest = fetch,
   signal?: AbortSignal,
@@ -154,7 +137,11 @@ export async function fetchGardens(
     if (response.status === 401) return { kind: "unauthorized" };
     if (!response.ok) return { kind: "failed", message: GARDEN_FETCH_ERROR_MESSAGE };
 
-    const body = await readBoundedJson(response);
+    const body = await readBoundedJson(response, {
+      maxBytes: GARDEN_RESPONSE_MAX_BYTES,
+      tooLargeError: "GARDEN_RESPONSE_TOO_LARGE",
+      missingBodyError: "GARDEN_RESPONSE_BODY_MISSING",
+    });
     const parsed = parseGardenResponse(body);
     if (parsed === null) return { kind: "failed", message: GARDEN_FETCH_ERROR_MESSAGE };
     if (parsed.userId !== expectedUserId) return { kind: "identity_mismatch" };

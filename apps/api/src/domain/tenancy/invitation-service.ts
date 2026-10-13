@@ -1,8 +1,7 @@
+import { SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from "../session-deadlines.js";
 import type { TenantRole } from "./policy.js";
 
 const encoder = new TextEncoder();
-const sessionIdleMs = 14 * 24 * 60 * 60 * 1_000;
-const sessionAbsoluteMs = 30 * 24 * 60 * 60 * 1_000;
 
 export const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1_000;
 export const INVITATION_RESEND_INTERVAL_MS = 60 * 1_000;
@@ -254,8 +253,8 @@ async function readIdentity(
     !validTimestamp(row.session_created_at) ||
     !validTimestamp(row.session_updated_at) ||
     row.session_expires_at <= nowEpochMs ||
-    row.session_created_at <= nowEpochMs - sessionAbsoluteMs ||
-    row.session_updated_at <= nowEpochMs - sessionIdleMs
+    row.session_created_at <= nowEpochMs - SESSION_ABSOLUTE_MS ||
+    row.session_updated_at <= nowEpochMs - SESSION_IDLE_MS
   ) return { ok: false, reason: "session_expired" };
   if (
     row.user_state_user_id !== request.actorUserId ||
@@ -468,8 +467,8 @@ function managerGuardStatement(
     request.sessionId,
     request.actorUserId,
     nowEpochMs,
-    nowEpochMs - sessionAbsoluteMs,
-    nowEpochMs - sessionIdleMs,
+    nowEpochMs - SESSION_ABSOLUTE_MS,
+    nowEpochMs - SESSION_IDLE_MS,
     organizationId,
     organizationId,
     request.actorUserId,
@@ -579,8 +578,8 @@ function acceptGuardStatement(
       request.actorUserId,
       email,
       nowEpochMs,
-      nowEpochMs - sessionAbsoluteMs,
-      nowEpochMs - sessionIdleMs,
+      nowEpochMs - SESSION_ABSOLUTE_MS,
+      nowEpochMs - SESSION_IDLE_MS,
       organizationId,
       request.invitationId,
       organizationId,

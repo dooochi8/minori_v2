@@ -1,6 +1,7 @@
+import { MAX_PNG_BYTES } from "@minori/contracts";
+
 import { fetchGardens } from "../garden-model.js";
 
-export const MAX_PNG_BYTES = 5 * 1024 * 1024;
 export type UploadPhase = "checking" | "initializing" | "uploading" | "verifying";
 export type UploadFailure = "invalid" | "unauthorized" | "forbidden" | "unavailable" | "expired" | "rejected" | "failed" | "aborted" | "busy";
 export type UploadResult = { readonly kind: "ready"; readonly fileId: string } | { readonly kind: UploadFailure };

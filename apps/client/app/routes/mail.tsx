@@ -4,7 +4,7 @@ import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
-import type { GardenState } from "../garden-model";
+import { shellGardenStatus, type GardenState } from "../garden-model";
 import { MailComposeForm } from "../mail-compose/components";
 import { useSearchParams, Link } from "react-router";
 
@@ -13,13 +13,6 @@ export function meta() {
     { title: "メール返信 | minori" },
     { name: "description", content: "メール返信の材料入力と手動編集" },
   ];
-}
-
-function shellGardenStatus(state: GardenState): "unconnected" | "empty" | "failed" | "ready" {
-  if (state.kind === "loading" || state.kind === "unconnected") return "unconnected";
-  if (state.kind === "empty") return "empty";
-  if (state.kind === "failed") return "failed";
-  return "ready";
 }
 
 function MailGardenMessage({ state }: { readonly state: GardenState }) {

@@ -1,7 +1,6 @@
+import { SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from "../session-deadlines.js";
 import { type TenantRole, TENANT_ROLES } from "./policy.js";
 
-const SESSION_IDLE_MS = 14 * 24 * 60 * 60 * 1_000;
-const SESSION_ABSOLUTE_MS = 30 * 24 * 60 * 60 * 1_000;
 export const ORGANIZATION_LIST_MAX_ITEMS = 128;
 export const ORGANIZATION_IDENTIFIER_MAX_LENGTH = 128;
 export const ORGANIZATION_NAME_MAX_LENGTH = 256;
@@ -294,6 +293,3 @@ export async function listUserOrganizations(
 
   return { ok: true, userId: verifiedSession.session_user_id, organizations };
 }
-
-export const ORGANIZATION_SESSION_IDLE_MS = SESSION_IDLE_MS;
-export const ORGANIZATION_SESSION_ABSOLUTE_MS = SESSION_ABSOLUTE_MS;
