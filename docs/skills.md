@@ -63,4 +63,6 @@ UI・アニメーション向け12本を追加しました。[Emil全13本の一
 
 追加54本の名前・用途は [固定manifestのskills](pstack-manifest.json)、採用範囲・依存・更新・既知失敗は [pstack採用記録](pstack-adoption.md) にあります。`how` / `why` は根拠調査、`architect` / `arena` は設計比較、`interrogate` は独立レビュー、`swarm` は分担、`setup-pstack` は依頼された個別設定に使います。専用plugin agent/hooksは導入していません。
 
+画面を変えるPRは、操作動画をPR本文かコメントに付ける。画面を変えないPRには付けない。動画ファイルはGitに入れない。同じ規則は [実行対応](../.agents/skills/poteto-mode/references/runtime.md) の Opening a PR にも書いてある。
+
 `bash scripts/sync-skills.sh --check` と配置試験に加え、`python3 scripts/check_pstack.py`、`node --test tests/pstack.test.mjs` で原文・参照・ライセンス・リンクを検査します。限定シナリオの結果は採用記録へ分けて記載し、全スキルの実行評価と呼びません。
