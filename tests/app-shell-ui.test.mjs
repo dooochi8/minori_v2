@@ -58,11 +58,18 @@ test("revoke-allは401だけ下書きを清掃し、503では認証状態を維�
   assert.match(revokeSource.slice(unauthorized, unavailable), /clearLocalDrafts/u);
 });
 
-test("メールAIは入力画面へ進み、未着手のAI Appはdisabled buttonとして描画する", () => {
-  assert.match(home, /to="\/ai\/mail"/u);
+test("ホームのAI Appカードはカタログのhrefだけを描き、準備中はdisabled buttonのままにする", () => {
+  assert.match(home, /to=\{app\.href\}/u);
   assert.match(home, /入力画面を開く/u);
   assert.match(home, /<button type="button" disabled aria-disabled="true">準備中<\/button>/u);
-  assert.doesNotMatch(home, /href=\{app\.href\}/u);
+  assert.match(home, /to="\/image-prep"/u);
+  assert.doesNotMatch(home, /app\.id ===/u);
+  assert.doesNotMatch(home, /\/ai\/unlimited/u);
+  assert.match(routes, /route\("image-prep", "routes\/image-prep\.tsx"\)/u);
+  assert.match(routes, /route\("ai\/mail", "routes\/mail\.tsx"\)/u);
+  for (const path of ["ai/unlimited", "ai/seisaku", "ai/nurie", "ai/illust", "ai/youroku"]) {
+    assert.doesNotMatch(routes, new RegExp(`route\\("${path}"`, "u"));
+  }
 });
 
 test("ブラウザ永続化はテーマ設定だけに限定する", () => {

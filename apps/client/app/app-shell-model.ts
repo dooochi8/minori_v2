@@ -278,16 +278,15 @@ export const GARDEN_STATUS_COPY: Record<
 };
 
 export const AI_APPS = [
-  { id: "mail", name: "メール作成", description: "保護者向けメールの下書きを整えます。" },
-  { id: "seisaku", name: "製作アイデア", description: "年齢や素材に合わせた製作案を考えます。" },
-  { id: "nurie", name: "ぬりえ", description: "年齢に合った線画のぬりえを作ります。" },
-  { id: "illust", name: "イラスト", description: "保育で使えるオリジナル画像を作ります。" },
-  { id: "unlimited", name: "minori AI", description: "日々の相談や調べものを支えます。" },
-  { id: "youroku", name: "指導要録", description: "記録をもとに文案と校正結果を作ります。" },
+  { id: "mail", name: "メール作成", description: "保護者向けメールの下書きを整えます。", mark: "✉", href: "/ai/mail" },
+  { id: "seisaku", name: "製作アイデア", description: "年齢や素材に合わせた製作案を考えます。", mark: "✂", href: null },
+  { id: "nurie", name: "ぬりえ", description: "年齢に合った線画のぬりえを作ります。", mark: "◌", href: null },
+  { id: "illust", name: "イラスト", description: "保育で使えるオリジナル画像を作ります。", mark: "◇", href: null },
+  { id: "unlimited", name: "minori AI", description: "日々の相談や調べものを支えます。", mark: "✦", href: null },
+  { id: "youroku", name: "指導要録", description: "記録をもとに文案と校正結果を作ります。", mark: "▤", href: null },
 ].map((app) => ({
   ...app,
   availability: "coming_soon" as const,
-  href: null,
 }));
 
 export type ThemePreference = "light" | "dark" | "system";

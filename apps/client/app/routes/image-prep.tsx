@@ -8,10 +8,10 @@ import { ImageUploadPanel } from "../file-upload/components";
 import "../file-upload/styles.css";
 
 export function meta() {
-  return [{ title: "画像を準備 | minori AI" }, { name: "description", content: "minori AIの画像アップロード準備" }];
+  return [{ title: "画像を準備 | minori" }, { name: "description", content: "画像ファイルの選択とアップロード準備" }];
 }
 
-export default function Unlimited() {
+export default function ImagePrep() {
   const session = useSession();
   const userId = session.state.kind === "authenticated" ? session.state.session.user.id : "";
   const gardens = useGardens({ enabled: session.state.kind === "authenticated", identityKey: userId, onUnauthorized: session.refresh });
@@ -21,7 +21,7 @@ export default function Unlimited() {
     <div className="file-upload-page">
       <header className="settings-heading">
         <Link to="/">← ホームへ戻る</Link>
-        <p className="eyebrow">MINORI AI</p><h1>画像を準備する</h1>
+        <p className="eyebrow">画像</p><h1>画像を準備する</h1>
         <p>画像の選択とアップロードの準備画面です。AI相談・生成・検索・課金はまだ行いません。サーバー未設定時はアップロードできません。</p>
       </header>
       {gardens.state.kind === "ready" ? <ImageUploadPanel
