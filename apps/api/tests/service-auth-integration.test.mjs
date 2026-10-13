@@ -601,7 +601,14 @@ test("実Cookieで接続したAI受付と署名アップロードは未設定時
   assert.equal((await fixture.database.prepare("SELECT COUNT(*) AS count FROM private_files").first()).count, 0);
   const features = await fixture.call("/api/v1/features", { cookie: alice.cookie });
   assert.equal(features.status, 200);
-  assert.ok((await features.json()).every((feature) => feature.available === false));
+  assert.deepEqual(await features.json(), [
+    { id: "mail", name: "メール返信", available: false, ui_type: "form" },
+    { id: "seisaku", name: "製作レシピ", available: false, ui_type: "form" },
+    { id: "nurie", name: "ぬりえ", available: false, ui_type: "form" },
+    { id: "illust", name: "イラスト", available: false, ui_type: "form" },
+    { id: "unlimited", name: "minori AI", available: false, ui_type: "chat" },
+    { id: "youroku", name: "指導要録", available: false, ui_type: "form" },
+  ]);
   await fixture.database.prepare("DELETE FROM user_account_states WHERE user_id = ?").bind(alice.userId).run();
   for (const [path, body] of requests) {
     assert.equal((await fixture.call(path, {
