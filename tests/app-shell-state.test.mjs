@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
+
+import { CORE6_FEATURES } from "../packages/contracts/src/features.ts";
 
 import {
   AI_APPS,
@@ -297,6 +300,36 @@ test("AI Appの入口はカタログのhrefだけで、mail以外は遷移でき
       ["youroku", "coming_soon", null],
     ],
   );
+});
+
+const appShellModel = await readFile(
+  new URL("../apps/client/app/app-shell-model.ts", import.meta.url),
+  "utf8",
+);
+const homeRoute = await readFile(
+  new URL("../apps/client/app/routes/home.tsx", import.meta.url),
+  "utf8",
+);
+
+test("ホームの機能名は機能カタログの6名と一致し、説明文は古い機能名を含まない限り残す", () => {
+  assert.deepEqual(
+    AI_APPS.map((app) => [app.id, app.name]),
+    CORE6_FEATURES.map((feature) => [feature.id, feature.name]),
+  );
+  assert.deepEqual(
+    AI_APPS.map((app) => [app.id, app.name, app.description]),
+    [
+      ["mail", "メール返信", "保護者向けメールの下書きを整えます。"],
+      ["seisaku", "製作レシピ", "年齢や素材に合わせた製作案を考えます。"],
+      ["nurie", "ぬりえ", "年齢に合った線画のぬりえを作ります。"],
+      ["illust", "イラスト", "保育で使えるオリジナル画像を作ります。"],
+      ["unlimited", "minori AI", "日々の相談や調べものを支えます。"],
+      ["youroku", "指導要録", "記録をもとに文案と校正結果を作ります。"],
+    ],
+  );
+  assert.match(homeRoute, /<h3>\{app\.name\}<\/h3>/u);
+  assert.doesNotMatch(appShellModel, /メール作成|製作アイデア|メール返信|製作レシピ|指導要録|minori AI/u);
+  assert.doesNotMatch(homeRoute, /メール作成|製作アイデア/u);
 });
 
 test("テーマ保存は許可値だけを受け入れる", () => {

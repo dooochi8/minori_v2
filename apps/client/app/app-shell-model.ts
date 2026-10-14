@@ -1,4 +1,8 @@
-import type { AuthenticatedSessionResponse } from "@minori/contracts";
+import {
+  CORE6_FEATURES,
+  type AuthenticatedSessionResponse,
+  type Core6FeatureId,
+} from "@minori/contracts";
 
 export type SessionState =
   | { kind: "restoring" }
@@ -277,17 +281,57 @@ export const GARDEN_STATUS_COPY: Record<
   },
 };
 
-export const AI_APPS = [
-  { id: "mail", name: "メール作成", description: "保護者向けメールの下書きを整えます。", mark: "✉", href: "/ai/mail" },
-  { id: "seisaku", name: "製作アイデア", description: "年齢や素材に合わせた製作案を考えます。", mark: "✂", href: null },
-  { id: "nurie", name: "ぬりえ", description: "年齢に合った線画のぬりえを作ります。", mark: "◌", href: null },
-  { id: "illust", name: "イラスト", description: "保育で使えるオリジナル画像を作ります。", mark: "◇", href: null },
-  { id: "unlimited", name: "minori AI", description: "日々の相談や調べものを支えます。", mark: "✦", href: null },
-  { id: "youroku", name: "指導要録", description: "記録をもとに文案と校正結果を作ります。", mark: "▤", href: null },
-].map((app) => ({
-  ...app,
-  availability: "coming_soon" as const,
-}));
+const AI_APP_PRESENTATION = {
+  mail: {
+    description: "保護者向けメールの下書きを整えます。",
+    mark: "✉",
+    href: "/ai/mail",
+  },
+  seisaku: {
+    description: "年齢や素材に合わせた製作案を考えます。",
+    mark: "✂",
+    href: null,
+  },
+  nurie: {
+    description: "年齢に合った線画のぬりえを作ります。",
+    mark: "◌",
+    href: null,
+  },
+  illust: {
+    description: "保育で使えるオリジナル画像を作ります。",
+    mark: "◇",
+    href: null,
+  },
+  unlimited: {
+    description: "日々の相談や調べものを支えます。",
+    mark: "✦",
+    href: null,
+  },
+  youroku: {
+    description: "記録をもとに文案と校正結果を作ります。",
+    mark: "▤",
+    href: null,
+  },
+} as const satisfies Record<
+  Core6FeatureId,
+  {
+    readonly description: string;
+    readonly mark: string;
+    readonly href: string | null;
+  }
+>;
+
+export const AI_APPS = CORE6_FEATURES.map((feature) => {
+  const presentation = AI_APP_PRESENTATION[feature.id];
+  return {
+    id: feature.id,
+    name: feature.name,
+    description: presentation.description,
+    mark: presentation.mark,
+    href: presentation.href,
+    availability: "coming_soon" as const,
+  };
+});
 
 export type ThemePreference = "light" | "dark" | "system";
 

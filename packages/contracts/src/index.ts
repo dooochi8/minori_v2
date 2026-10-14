@@ -1,3 +1,4 @@
+export * from "./features.js";
 export * from "./usage.js";
 
 export const HEALTH_CONTRACT_VERSION = 1 as const;
