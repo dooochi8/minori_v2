@@ -351,11 +351,17 @@ async function clearSessionCookie(
   return copySetCookie(upstream, new Headers({ "content-type": "application/json" }));
 }
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 function publishedAcceptance(
   config: AiAcceptanceServerConfig | undefined,
   manifest: readonly FeatureManifest[],
 ): AiAcceptanceServerConfig | undefined {
-  if (config === undefined) return undefined;
+  if (config === undefined || !isPlainRecord(config) || !isPlainRecord(config.features)) {
+    return config;
+  }
   const features: AiAcceptanceServerConfig["features"] = {};
   for (const featureId of Object.keys(config.features) as Array<keyof typeof config.features>) {
     const feature = config.features[featureId];

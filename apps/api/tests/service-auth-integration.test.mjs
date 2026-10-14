@@ -706,6 +706,19 @@ test("実Cookieのファイル確定・取得は本人だけに許可し、退�
   assert.equal((await fixture.call(`${path}/content`, { cookie: alice.cookie })).status, 409);
 });
 
+test("壊れた受付設定でもアプリは起動し、実行は保存せず503になる", async (t) => {
+  const fixture = await createFixture(t, { aiAcceptance: { features: null } });
+  const alice = await fixture.signIn("manifest-malformed@example.test");
+  await fixture.join(alice.userId, "garden-a", "owner");
+  const response = await fixture.call("/api/v1/organizations/garden-a/ai-runs", {
+    cookie: alice.cookie,
+    body: { feature_id: "mail", input: { message: "合成" } },
+    headers: { "idempotency-key": "manifest-malformed-01" },
+  });
+  assert.equal(response.status, 503);
+  assert.equal((await fixture.database.prepare("SELECT COUNT(*) AS count FROM ai_runs").first()).count, 0);
+});
+
 test("Manifestで未公開の機能は受付設定があっても実行せず保存しない", async (t) => {
   const fixture = await createFixture(t, {
     aiAcceptance: {
