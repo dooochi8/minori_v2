@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   createSharedFormState,
@@ -16,13 +16,16 @@ export function SharedForm({
   readonly onRun: (input: string) => Promise<SharedFormOutcome>;
 }) {
   const [state, setState] = useState(createSharedFormState);
+  const onRunRef = useRef(onRun);
+  onRunRef.current = onRun;
   const dispatch = (action: SharedFormAction) => {
     setState((current) => reduceSharedForm(current, action, privacyNoticeRequired));
   };
   useEffect(() => {
     if (state.phase !== "running") return undefined;
     let active = true;
-    void onRun(state.input).then(
+    const run = onRunRef.current;
+    void run(state.input).then(
       (outcome) => {
         if (active) dispatch({ type: "finish", outcome });
       },
@@ -33,7 +36,8 @@ export function SharedForm({
     return () => {
       active = false;
     };
-  }, [onRun, state.input, state.phase]);
+    // onRun is read once per running phase so a later identity change cannot start a second run.
+  }, [state.input, state.phase]);
 
   const view = state.phase === "result" ? presentSharedForm(state.outcome) : null;
   return (

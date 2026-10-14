@@ -47,5 +47,7 @@ test("共通画面は合成結果だけを示し、通信とホームカタロ�
   assert.match(components, /確認して続ける/u);
   assert.match(components, /実行中です/u);
   assert.doesNotMatch(`${route}\n${components}`, /fetch\(|localStorage|indexedDB/u);
+  assert.match(components, /onRunRef/);
+  assert.doesNotMatch(components, /\[onRun,/u);
   assert.doesNotMatch(route, /AI_APPS/u);
 });
