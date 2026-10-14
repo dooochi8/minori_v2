@@ -3,6 +3,7 @@ import { Link } from "react-router";
 
 import { SharedForm } from "../shared-form/components";
 import { presentWithheldPartial, type SharedFormOutcome } from "../shared-form/model";
+import { nextCompletedDraft, type SampleRunMode } from "../shared-form/sample-run";
 import "../shared-form/styles.css";
 
 const SAMPLES = [
@@ -14,8 +15,7 @@ const SAMPLES = [
 
 type SampleId = (typeof SAMPLES)[number]["id"];
 
-function sampleOutcome(sample: SampleId): SharedFormOutcome {
-  if (sample === "completed") return { kind: "completed", draft: "合成の下書きです。送信はしません。" };
+function sampleOutcome(sample: Exclude<SampleId, "completed">): SharedFormOutcome {
   if (sample === "empty") return { kind: "empty" };
   if (sample === "refused") return { kind: "refused", code: "policy_refusal" };
   return { kind: "failed" };
@@ -33,19 +33,14 @@ export default function SharedFormRoute() {
   const [showWithheld, setShowWithheld] = useState(false);
   const generation = useRef(0);
   const withheld = presentWithheldPartial();
-  const onRun = useCallback(async () => {
+  const onRun = useCallback(async (_input: string, mode: SampleRunMode) => {
     await new Promise((resolve) => {
       window.setTimeout(resolve, 280);
     });
     if (sample !== "completed") return sampleOutcome(sample);
-    generation.current += 1;
-    const turn = generation.current;
-    return {
-      kind: "completed" as const,
-      draft: turn === 1
-        ? "合成の下書きです。送信はしません。"
-        : `再生成の原文です。${turn}回目。送信はしません。`,
-    };
+    const next = nextCompletedDraft(generation.current, mode);
+    generation.current = next.turn;
+    return { kind: "completed" as const, draft: next.draft };
   }, [sample]);
 
   return (

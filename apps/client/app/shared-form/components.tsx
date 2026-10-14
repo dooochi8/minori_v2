@@ -8,6 +8,7 @@ import {
   type SharedFormOutcome,
 } from "./model";
 import { VersionSharePanel } from "./version-panel";
+import { type SampleRunMode } from "./sample-run";
 import {
   autosaveFormDocument,
   beginFormDocument,
@@ -25,14 +26,16 @@ export function SharedForm({
   onRun,
 }: {
   readonly privacyNoticeRequired: boolean;
-  readonly onRun: (input: string) => Promise<SharedFormOutcome>;
+  readonly onRun: (input: string, mode: SampleRunMode) => Promise<SharedFormOutcome>;
 }) {
   const [state, setState] = useState(createSharedFormState);
   const [formDocument, setFormDocument] = useState<FormDocument | null>(null);
   const [snapshot, setSnapshot] = useState<ShareSnapshot | null>(null);
   const [shareError, setShareError] = useState<string | null>(null);
   const onRunRef = useRef(onRun);
+  const documentRef = useRef(formDocument);
   onRunRef.current = onRun;
+  documentRef.current = formDocument;
   const dispatch = (action: SharedFormAction) => {
     setState((current) => reduceSharedForm(current, action, privacyNoticeRequired));
   };
@@ -45,7 +48,8 @@ export function SharedForm({
     if (state.phase !== "running") return undefined;
     let active = true;
     const run = onRunRef.current;
-    void run(state.input).then(
+    const mode = documentRef.current === null ? "initial" : "regenerate";
+    void run(state.input, mode).then(
       (outcome) => {
         if (!active) return;
         if (outcome.kind === "completed") {

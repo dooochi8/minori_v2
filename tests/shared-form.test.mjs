@@ -3,10 +3,11 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 const model = await import("../apps/client/dist/types/app/shared-form/model.js");
-const [route, components, panel, routes] = await Promise.all([
+const [route, components, panel, sampleRun, routes] = await Promise.all([
   readFile(new URL("../apps/client/app/routes/shared-form.tsx", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/shared-form/components.tsx", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/shared-form/version-panel.tsx", import.meta.url), "utf8"),
+  readFile(new URL("../apps/client/app/shared-form/sample-run.ts", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/routes.ts", import.meta.url), "utf8"),
 ]);
 
@@ -56,7 +57,9 @@ test("共通画面は合成結果だけを示し、通信とホームカタロ�
   assert.match(routes, /route\("ai\/shared-form", "routes\/shared-form\.tsx"\)/u);
   assert.match(route, /privacyNoticeRequired/u);
   assert.match(route, /途中結果は表示しない/u);
-  assert.match(route, /再生成の原文です/u);
+  assert.match(sampleRun, /mode === "initial"/u);
+  assert.match(sampleRun, /再生成の原文です/u);
+  assert.match(components, /documentRef/u);
   assert.match(components, /確認して続ける/u);
   assert.match(components, /実行中です/u);
   assert.match(components, /regenerateFormDocument/u);

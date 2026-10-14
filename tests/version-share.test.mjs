@@ -2,6 +2,17 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 const versions = await import("../apps/client/dist/types/app/shared-form/version-share.js");
+const samples = await import("../apps/client/dist/types/app/shared-form/sample-run.js");
+
+test("新しい入力は生成回数を1に戻す", () => {
+  const again = samples.nextCompletedDraft(4, "initial");
+  assert.equal(again.turn, 1);
+  assert.match(again.draft, /合成の下書き/u);
+  assert.doesNotMatch(again.draft, /再生成/u);
+  const regenerated = samples.nextCompletedDraft(again.turn, "regenerate");
+  assert.equal(regenerated.turn, 2);
+  assert.match(regenerated.draft, /2回目/u);
+});
 
 test("自動保存は版を作らず、明示保存は直近20版だけ残す", () => {
   const original = versions.beginFormDocument("原文");
