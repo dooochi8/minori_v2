@@ -22,6 +22,7 @@ export type SharedFormAction =
   | { readonly type: "continue" }
   | { readonly type: "back" }
   | { readonly type: "confirm" }
+  | { readonly type: "rerun" }
   | { readonly type: "finish"; readonly outcome: SharedFormOutcome };
 
 export function createSharedFormState(): SharedFormState {
@@ -53,6 +54,10 @@ export function reduceSharedForm(
   if (action.type === "confirm") {
     if (state.phase !== "privacy") return state;
     return { ...state, phase: "running", error: null };
+  }
+  if (action.type === "rerun") {
+    if (state.phase !== "result") return state;
+    return { ...state, phase: "running", outcome: null, error: null };
   }
   if (state.phase !== "running") return state;
   return { ...state, phase: "result", outcome: action.outcome, error: null };

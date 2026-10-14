@@ -1,0 +1,118 @@
+import { useState } from "react";
+
+import {
+  textToCopy,
+  type DraftVisibility,
+  type FormDocument,
+  type ShareSnapshot,
+} from "./version-share";
+
+export function VersionSharePanel({
+  document,
+  disabled,
+  snapshot,
+  shareError,
+  onEdit,
+  onSave,
+  onRestore,
+  onShare,
+  onRegenerate,
+}: {
+  readonly document: FormDocument;
+  readonly disabled: boolean;
+  readonly snapshot: ShareSnapshot | null;
+  readonly shareError: string | null;
+  readonly onEdit: (value: string) => void;
+  readonly onSave: () => void;
+  readonly onRestore: (id: number) => void;
+  readonly onShare: (visibility: DraftVisibility) => void;
+  readonly onRegenerate: () => void;
+}) {
+  const [visibility, setVisibility] = useState<DraftVisibility>("organization");
+  const [copyNotice, setCopyNotice] = useState<string | null>(null);
+  const copy = () => {
+    const text = textToCopy(document);
+    const write = navigator.clipboard?.writeText(text);
+    if (write === undefined) {
+      setCopyNotice("コピーできませんでした。下書きの文を選んでコピーしてください。");
+      return;
+    }
+    void write.then(
+      () => setCopyNotice("コピーしました"),
+      () => setCopyNotice("コピーできませんでした。下書きの文を選んでコピーしてください。"),
+    );
+  };
+
+  return (
+    <section className="shared-form-panel" aria-labelledby="shared-form-versions-title">
+      <h2 id="shared-form-versions-title">編集と版</h2>
+      <ul className="shared-form-originals">
+        {document.originals.map((text, index) => (
+          <li key={`${index}:${text}`}>AI原文 {index + 1}：{text}</li>
+        ))}
+      </ul>
+      <label className="shared-form__field" htmlFor="shared-form-draft">
+        <span>いまの下書き</span>
+        <textarea
+          id="shared-form-draft"
+          value={document.current}
+          disabled={disabled}
+          onChange={(event) => onEdit(event.target.value)}
+        />
+      </label>
+      <p>改訂 {document.revision}。自動保存は版を作りません。</p>
+      <div className="shared-form-actions">
+        <button type="button" disabled={disabled} onClick={onSave}>版として保存</button>
+        <button type="button" className="secondary-button" disabled={disabled} onClick={copy}>コピー</button>
+        <button type="button" className="secondary-button" disabled={disabled} onClick={onRegenerate}>再生成</button>
+      </div>
+      {copyNotice !== null ? <p role="status">{copyNotice}</p> : null}
+      <p>保存した版 {document.versions.length}/20</p>
+      {document.versions.length > 0 ? (
+        <ul className="shared-form-versions">
+          {document.versions.map((version) => (
+            <li key={version.id}>
+              <p className="shared-form-draft">{version.text}</p>
+              <button type="button" className="secondary-button" disabled={disabled} onClick={() => onRestore(version.id)}>
+                この版に戻す
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <fieldset className="shared-form-share" disabled={disabled}>
+        <legend>共有する範囲</legend>
+        <label>
+          <input
+            type="radio"
+            name="shared-form-visibility"
+            value="organization"
+            checked={visibility === "organization"}
+            onChange={() => setVisibility("organization")}
+          />
+          園の全員
+        </label>
+        <label>
+          <input
+            type="radio"
+            name="shared-form-visibility"
+            value="managers"
+            checked={visibility === "managers"}
+            onChange={() => setVisibility("managers")}
+          />
+          ownerとadmin
+        </label>
+        <button type="button" disabled={disabled} onClick={() => onShare(visibility)}>共有する</button>
+      </fieldset>
+      {shareError !== null ? <p className="form-message form-message--error" role="alert">{shareError}</p> : null}
+      {snapshot !== null ? (
+        <section aria-labelledby="shared-form-snapshot">
+          <h3 id="shared-form-snapshot">共有した内容</h3>
+          <p>{snapshot.visibility === "organization" ? "園の全員" : "ownerとadmin"}</p>
+          <p className="shared-form-draft">{snapshot.text}</p>
+          <p>共有した内容はここで固定します。会話、入力、プロンプトは含めていません。</p>
+        </section>
+      ) : null}
+    </section>
+  );
+}

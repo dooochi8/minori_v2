@@ -7,6 +7,18 @@ import {
   type SharedFormAction,
   type SharedFormOutcome,
 } from "./model";
+import { VersionSharePanel } from "./version-panel";
+import {
+  autosaveFormDocument,
+  beginFormDocument,
+  regenerateFormDocument,
+  restoreFormVersion,
+  saveFormVersion,
+  shareFormDocument,
+  type DraftVisibility,
+  type FormDocument,
+  type ShareSnapshot,
+} from "./version-share";
 
 export function SharedForm({
   privacyNoticeRequired,
@@ -16,10 +28,18 @@ export function SharedForm({
   readonly onRun: (input: string) => Promise<SharedFormOutcome>;
 }) {
   const [state, setState] = useState(createSharedFormState);
+  const [formDocument, setFormDocument] = useState<FormDocument | null>(null);
+  const [snapshot, setSnapshot] = useState<ShareSnapshot | null>(null);
+  const [shareError, setShareError] = useState<string | null>(null);
   const onRunRef = useRef(onRun);
   onRunRef.current = onRun;
   const dispatch = (action: SharedFormAction) => {
     setState((current) => reduceSharedForm(current, action, privacyNoticeRequired));
+  };
+  const clearDocument = () => {
+    setFormDocument(null);
+    setSnapshot(null);
+    setShareError(null);
   };
   useEffect(() => {
     if (state.phase !== "running") return undefined;
@@ -27,7 +47,13 @@ export function SharedForm({
     const run = onRunRef.current;
     void run(state.input).then(
       (outcome) => {
-        if (active) dispatch({ type: "finish", outcome });
+        if (!active) return;
+        if (outcome.kind === "completed") {
+          setFormDocument((current) =>
+            current === null ? beginFormDocument(outcome.draft) : regenerateFormDocument(current, outcome.draft),
+          );
+        }
+        dispatch({ type: "finish", outcome });
       },
       () => {
         if (active) dispatch({ type: "finish", outcome: { kind: "failed" } });
@@ -40,6 +66,17 @@ export function SharedForm({
   }, [state.input, state.phase]);
 
   const view = state.phase === "result" ? presentSharedForm(state.outcome) : null;
+  const share = (visibility: DraftVisibility) => {
+    if (formDocument === null) return;
+    const result = shareFormDocument(formDocument, formDocument.revision, visibility);
+    if (result.status === 409) {
+      setShareError("版が食い違ったため、共有しませんでした。");
+      return;
+    }
+    setSnapshot(result.snapshot);
+    setShareError(null);
+  };
+
   return (
     <form
       className="shared-form"
@@ -55,7 +92,10 @@ export function SharedForm({
           id="shared-form-input"
           value={state.input}
           disabled={state.phase === "running"}
-          onChange={(event) => dispatch({ type: "edit", value: event.target.value })}
+          onChange={(event) => {
+            clearDocument();
+            dispatch({ type: "edit", value: event.target.value });
+          }}
         />
       </label>
       {state.error !== null ? <p className="form-message form-message--error" role="alert">{state.error}</p> : null}
@@ -68,14 +108,42 @@ export function SharedForm({
           <button className="secondary-button" type="button" onClick={() => dispatch({ type: "back" })}>入力に戻る</button>
         </section>
       ) : null}
-      {state.phase === "running" ? <p className="shared-form-panel" role="status">実行中です。下書きができるまで待ってください。</p> : null}
+      {state.phase === "running" ? (
+        <p className="shared-form-panel" role="status">
+          {formDocument === null
+            ? "実行中です。下書きができるまで待ってください。"
+            : "再生成しています。いまの下書きはそのままです。"}
+        </p>
+      ) : null}
       {view !== null ? (
         <section className={`shared-form-panel shared-form-panel--${view.tone}`} role="status" aria-labelledby="shared-form-result">
           <h2 id="shared-form-result">{view.title}</h2>
           <p>{view.detail}</p>
-          {view.tone === "draft" ? <p className="shared-form-draft">{view.draft}</p> : null}
-          <button className="secondary-button" type="button" onClick={() => dispatch({ type: "back" })}>入力に戻る</button>
+          {view.tone === "draft" && formDocument === null ? <p className="shared-form-draft">{view.draft}</p> : null}
+          <button
+            className="secondary-button"
+            type="button"
+            onClick={() => {
+              clearDocument();
+              dispatch({ type: "back" });
+            }}
+          >
+            入力に戻る
+          </button>
         </section>
+      ) : null}
+      {formDocument !== null ? (
+        <VersionSharePanel
+          document={formDocument}
+          disabled={state.phase === "running"}
+          snapshot={snapshot}
+          shareError={shareError}
+          onEdit={(value) => setFormDocument((current) => current === null ? current : autosaveFormDocument(current, value))}
+          onSave={() => setFormDocument((current) => current === null ? current : saveFormVersion(current))}
+          onRestore={(id) => setFormDocument((current) => current === null ? current : restoreFormVersion(current, id))}
+          onShare={share}
+          onRegenerate={() => dispatch({ type: "rerun" })}
+        />
       ) : null}
     </form>
   );
