@@ -120,23 +120,26 @@ test("招待mutationは既存HTTP契約と配送未設定状態を保持する",
   assert.deepEqual(await acceptInvitation(deliveryUnavailable, "invitation-a", "raw-token", "operation-accept"), { kind: "unavailable" });
 });
 
-test("受諾済みの招待を再度受け入れると、すでに参加している案内を出す", async () => {
-  const response = async () => new Response(JSON.stringify({
+test("所属を確認できた再受け入れだけが、すでに参加している案内を出す", async () => {
+  const alreadyMember = async () => new Response(JSON.stringify({
+    code: "INVITATION_CONFLICT",
+    state: "already_member",
+  }), { status: 409, headers: { "content-type": "application/json" } });
+  const memberResult = await acceptInvitation(alreadyMember, "invitation-a", "raw-token", "operation-accept-member");
+  assert.equal(memberResult.kind, "conflict");
+  assert.deepEqual(acceptanceViewForConflict(memberResult.state), {
+    kind: "already_member",
+    message: "この園にはすでに参加しています。",
+  });
+
+  const accepted = async () => new Response(JSON.stringify({
     code: "INVITATION_CONFLICT",
     state: "accepted",
   }), { status: 409, headers: { "content-type": "application/json" } });
-  const result = await acceptInvitation(response, "invitation-a", "raw-token", "operation-accept-again");
-  assert.equal(result.kind, "conflict");
-  assert.equal(result.state, "accepted");
-  assert.deepEqual(acceptanceViewForConflict(result.state), {
-    kind: "already_member",
-    message: "この園にはすでに参加しています。",
-  });
-  assert.deepEqual(acceptanceViewForConflict("already_member"), {
-    kind: "already_member",
-    message: "この園にはすでに参加しています。",
-  });
-  assert.deepEqual(acceptanceViewForConflict("unknown"), {
+  const unconfirmed = await acceptInvitation(accepted, "invitation-a", "raw-token", "operation-accept-unconfirmed");
+  assert.equal(unconfirmed.kind, "conflict");
+  assert.equal(unconfirmed.state, "accepted");
+  assert.deepEqual(acceptanceViewForConflict("accepted"), {
     kind: "failed",
     message: "招待の状態を確認できませんでした。",
   });

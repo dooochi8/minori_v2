@@ -944,7 +944,15 @@ export async function acceptInvitation(
   if (organization === null || organization.status !== "active" || !validVersion(organization.version)) return { ok: false, reason: "state_invalid" };
   if (invitationValue.status === "expired") return { ok: false, reason: "invitation_expired" };
   if (invitationValue.status === "revoked") return { ok: false, reason: "invitation_revoked" };
-  if (invitationValue.status === "accepted") return { ok: false, reason: "invitation_accepted" };
+  if (invitationValue.status === "accepted") {
+    if (invitationValue.token_hash !== tokenHash || normalizeEmail(invitationValue.recipient_email) !== identity.email) {
+      return { ok: false, reason: "invitation_forbidden" };
+    }
+    const acceptedMember = await readExistingMember(database, organizationId, identity.email);
+    if (acceptedMember === "invalid") return { ok: false, reason: "state_invalid" };
+    if (acceptedMember === "member") return { ok: false, reason: "already_member" };
+    return { ok: false, reason: "invitation_accepted" };
+  }
   if (invitationValue.token_hash !== tokenHash || invitationValue.expires_at_ms <= nowEpochMs) return { ok: false, reason: "invitation_forbidden" };
   if (normalizeEmail(invitationValue.recipient_email) !== identity.email) return { ok: false, reason: "invitation_forbidden" };
   const existingMember = await readExistingMember(database, organizationId, identity.email);
