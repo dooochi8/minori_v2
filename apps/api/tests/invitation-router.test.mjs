@@ -182,6 +182,29 @@ test("Idempotency-Key、再送CAS、旧token失効、email一致、二重accept�
     operationId: "operation-accept-race-02",
   });
   assert.equal(duplicate.status, 409);
+  assert.deepEqual(await duplicate.json(), {
+    code: "INVITATION_CONFLICT",
+    message: "招待の状態が変わったため処理できません。",
+    state: "already_member",
+  });
+  fixture.session = { sessionId: "session-wrong-a", userId: "wrong-a" };
+  const wrongAfterAccept = await call(fixture, `/invitations/${invitationId}/accept`, {
+    body: { token: secondToken },
+    operationId: "operation-accept-wrong-after-02",
+  });
+  assert.equal(wrongAfterAccept.status, 403);
+  assert.deepEqual(await wrongAfterAccept.json(), {
+    code: "INVITATION_FORBIDDEN",
+    message: "招待リンクが無効か、招待先と異なるアカウントです。最新の招待メールと宛先を確認してください。",
+    state: "invalid_or_wrong_account",
+  });
+  fixture.session = { sessionId: "session-recipient-a", userId: "recipient-a" };
+  const badTokenAfterAccept = await call(fixture, `/invitations/${invitationId}/accept`, {
+    body: { token: "not-the-accepted-token" },
+    operationId: "operation-accept-bad-token-after-02",
+  });
+  assert.equal(badTokenAfterAccept.status, 403);
+  assert.equal((await badTokenAfterAccept.json()).state, "invalid_or_wrong_account");
   assert.equal((await fixture.database.prepare("SELECT COUNT(*) AS count FROM member WHERE organization_id='garden-a' AND user_id='recipient-a'").first()).count, 1);
   assert.equal((await fixture.database.prepare("SELECT event_type FROM membership_events WHERE subject_user_id='recipient-a'").first()).event_type, "joined");
 });

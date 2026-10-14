@@ -2,10 +2,10 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 
 import {
   acceptInvitation,
-  type InvitationConflictState,
   type InvitationMutationResult,
   type InvitationRequest,
 } from "./accept";
+import { acceptanceViewForConflict } from "./acceptance-view";
 import {
   changeMembershipRole,
   createInvitation,
@@ -216,16 +216,6 @@ export type InvitationAcceptanceState =
   | Readonly<{ kind: "unauthorized" }>
   | Readonly<{ kind: "forbidden" | "expired" | "wrong_email" | "invalid_or_wrong_account" | "already_member" | "revoked" | "failed"; message: string }>;
 
-function acceptanceMessage(kind: Exclude<InvitationConflictState, "accepted" | "unknown"> | "failed"): string {
-  if (kind === "expired") return "この招待の期限が切れています。";
-  if (kind === "wrong_email" || kind === "invalid_or_wrong_account") {
-    return "招待リンクが無効か、招待先と異なるアカウントです。最新の招待メールと宛先を確認してください。";
-  }
-  if (kind === "already_member") return "この園にはすでに参加しています。";
-  if (kind === "revoked") return "この招待は取り消されています。";
-  return "招待の状態を確認できませんでした。";
-}
-
 export function useInvitationAcceptance(
   invitationId: string,
   token: string,
@@ -265,10 +255,7 @@ export function useInvitationAcceptance(
         setState({ kind: "unauthorized" });
         onUnauthorized?.();
       } else if (result.kind === "conflict") {
-        const kind = result.state === "expired" || result.state === "wrong_email" || result.state === "invalid_or_wrong_account" || result.state === "already_member" || result.state === "revoked"
-          ? result.state
-          : "failed";
-        setState({ kind, message: acceptanceMessage(kind) });
+        setState(acceptanceViewForConflict(result.state));
       } else if (result.kind === "forbidden") {
         setState({ kind: "forbidden", message: "この招待を受け取る権限がありません。" });
       } else {
