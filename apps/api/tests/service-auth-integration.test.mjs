@@ -4,6 +4,7 @@ import test from "node:test";
 
 import { Miniflare } from "miniflare";
 
+import { publishFeatures } from "@minori/contracts";
 import { createApp } from "../dist/index.js";
 import { createFileStorageService } from "../dist/domain/files/index.js";
 import { createD1FileInitializeIdempotency } from "../dist/domain/files/idempotency.js";
@@ -356,7 +357,7 @@ test("招待配送未設定時は認証後503となり招待・receiptを作成�
 });
 
 test("実CookieのAI結果GET/SSEは切断後も永続結果を返し、別本人と所属失効を拒否する", async (t) => {
-  const fixture = await createFixture(t, { aiAcceptance: { features: { mail: {
+  const fixture = await createFixture(t, { featureManifest: publishFeatures(["mail"]), aiAcceptance: { features: { mail: {
     providerId: "synthetic-provider", modelId: "synthetic-model", userCreditUnit: "generation_credit",
     reservedUserCredits: 2, reservedProviderCostJpyMicros: 10,
     userCreditLimit: 10, providerCostJpyMicrosLimit: 100,
@@ -455,7 +456,7 @@ test("実CookieのAI結果GET/SSEは切断後も永続結果を返し、別本�
 });
 
 test("AI履歴の実Cookie一覧は本人と選択園に限定されページ送りでも実行しない", async (t) => {
-  const fixture = await createFixture(t, { aiAcceptance: { features: { mail: {
+  const fixture = await createFixture(t, { featureManifest: publishFeatures(["mail"]), aiAcceptance: { features: { mail: {
     providerId: "synthetic-provider", modelId: "synthetic-model", userCreditUnit: "generation_credit",
     reservedUserCredits: 1, reservedProviderCostJpyMicros: 1,
     userCreditLimit: 100, providerCostJpyMicrosLimit: 100,
@@ -705,8 +706,37 @@ test("実Cookieのファイル確定・取得は本人だけに許可し、退�
   assert.equal((await fixture.call(`${path}/content`, { cookie: alice.cookie })).status, 409);
 });
 
+test("Manifestで未公開の機能は受付設定があっても実行せず保存しない", async (t) => {
+  const fixture = await createFixture(t, {
+    aiAcceptance: {
+      features: {
+        mail: {
+          providerId: "synthetic-provider", modelId: "synthetic-model", userCreditUnit: "generation_credit",
+          reservedUserCredits: 1, reservedProviderCostJpyMicros: 1,
+          userCreditLimit: 10, providerCostJpyMicrosLimit: 10,
+          validateInput: () => true,
+        },
+      },
+    },
+  });
+  const alice = await fixture.signIn("manifest-closed@example.test");
+  await fixture.join(alice.userId, "garden-a", "owner");
+  const response = await fixture.call("/api/v1/organizations/garden-a/ai-runs", {
+    cookie: alice.cookie,
+    body: { feature_id: "mail", input: { message: "合成" } },
+    headers: { "idempotency-key": "manifest-closed-0001" },
+  });
+  assert.equal(response.status, 503);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.equal((await fixture.database.prepare("SELECT COUNT(*) AS count FROM ai_runs").first()).count, 0);
+  const features = await fixture.call("/api/v1/features", { cookie: alice.cookie });
+  assert.equal(features.status, 200);
+  assert.equal((await features.json()).every((feature) => feature.available === false), true);
+});
+
 test("実CookieのAI受付は本文と予約を永続化し、再送・上限・所属失効を検査する", async (t) => {
   const fixture = await createFixture(t, {
+    featureManifest: publishFeatures(["mail"]),
     aiAcceptance: {
       features: {
         mail: {

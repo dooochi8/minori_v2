@@ -1,7 +1,10 @@
 import {
-  CORE6_FEATURES,
+  CORE6_MANIFEST,
   createHealthResponse,
+  featureAccess,
+  publicFeatures,
   type EmailVerificationResponse,
+  type FeatureManifest,
   type PublicApiError,
   type RegistrationAcceptedResponse,
   type AuthenticatedSessionResponse,
@@ -50,6 +53,7 @@ type AppEnvironment = { Bindings: CloudflareBindings };
 /** Server-only dependencies. The default app does not enable unsigned uploads. */
 export interface AppServiceOptions {
   readonly aiAcceptance?: AiAcceptanceServerConfig;
+  readonly featureManifest?: readonly FeatureManifest[];
   readonly invitations?: Pick<InvitationRouterOptions, "deliverInvitation">;
   readonly files?: Pick<
     FilesRouterOptions,
@@ -347,7 +351,25 @@ async function clearSessionCookie(
   return copySetCookie(upstream, new Headers({ "content-type": "application/json" }));
 }
 
+function publishedAcceptance(
+  config: AiAcceptanceServerConfig | undefined,
+  manifest: readonly FeatureManifest[],
+): AiAcceptanceServerConfig | undefined {
+  if (config === undefined) return undefined;
+  const features: AiAcceptanceServerConfig["features"] = {};
+  for (const featureId of Object.keys(config.features) as Array<keyof typeof config.features>) {
+    const feature = config.features[featureId];
+    if (feature !== undefined && featureAccess(featureId, manifest).allowed) {
+      features[featureId] = feature;
+    }
+  }
+  if (Object.keys(features).length === 0) return undefined;
+  return { ...config, features };
+}
+
 export function createApp(options: AuthRuntimeOptions = {}, services: AppServiceOptions = {}) {
+  const featureManifest = services.featureManifest ?? CORE6_MANIFEST;
+  const acceptance = publishedAcceptance(services.aiAcceptance, featureManifest);
   const app = new Hono<AppEnvironment>();
 
   app.onError((error, context) => {
@@ -864,7 +886,7 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
       ((bindings) => createD1FileInitializeIdempotency(bindings.DB)),
   }));
   app.route("/api/v1", createAiAcceptanceRouter({
-    ...(services.aiAcceptance === undefined ? {} : { serverConfig: services.aiAcceptance }),
+    ...(acceptance === undefined ? {} : { serverConfig: acceptance }),
     ...serviceBoundary,
   }));
 
@@ -950,7 +972,7 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
         401,
       );
     }
-    return context.json(CORE6_FEATURES);
+    return context.json(publicFeatures(featureManifest));
   });
 
   app.all("/api/auth/*", unavailableAuthResponse);
