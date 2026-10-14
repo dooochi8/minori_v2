@@ -665,6 +665,10 @@ export const aiRunInputs = sqliteTable(
       table.organizationId,
       table.retentionExpiresAt,
     ),
+    index("ai_run_inputs_organization_run_idx").on(
+      table.organizationId,
+      table.runId,
+    ),
     check(
       "ai_run_inputs_identifiers_nonempty",
       sql`length(trim(${table.runId})) > 0 AND length(trim(${table.organizationId})) > 0 AND length(trim(${table.userId})) > 0 AND length(trim(${table.inputJson})) > 0 AND length(trim(${table.retentionExpiresAt})) > 0 AND length(trim(${table.createdAt})) > 0`,

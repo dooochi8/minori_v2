@@ -294,7 +294,32 @@ test("園・本人scopeを限定し、scope不整合のRunは削除しない", a
   assert.notEqual(await inputRow(fixture.database, "run-user-scope"), null);
 });
 
-test("100件上限とretention/run_id keyset cursorで後続を処理する", async (t) => {
+test("run_idページは園×run_id索引を使い、ORDER BYの一時ソートをしない", async (t) => {
+  const fixture = await createFixture(t);
+  const sql = [];
+  const database = new Proxy(fixture.database, {
+    get(target, property, receiver) {
+      if (property !== "prepare") return Reflect.get(target, property, receiver);
+      return (statement) => {
+        sql.push(statement);
+        return target.prepare(statement);
+      };
+    },
+  });
+  await createAiInputRetentionService({ database }).run({
+    organizationId: "garden-a",
+    now: NOW,
+    limit: 1,
+  });
+  const candidateQuery = sql.find((statement) => statement.includes("ORDER BY input.run_id"));
+  assert.ok(candidateQuery);
+  const plan = await fixture.database.prepare(`EXPLAIN QUERY PLAN ${candidateQuery}`).bind("garden-a", NOW, 1).all();
+  const details = plan.results.map((row) => row.detail).join("\n");
+  assert.match(details, /ai_run_inputs_organization_run_idx/u);
+  assert.doesNotMatch(details, /USE TEMP B-TREE FOR ORDER BY/u);
+});
+
+test("100件上限とrun_id keyset cursorで後続を処理する", async (t) => {
   const fixture = await createFixture(t);
   for (let index = 0; index < 3; index += 1) {
     await insertRunAndInput(fixture.database, {
@@ -318,22 +343,22 @@ test("満杯page末尾の破損候補でも先行件数と再開境界を失わ�
   await t.test("scope/created_at破損はordering keyでcursor継続", async (t) => {
     const fixture = await createFixture(t);
     await insertRunAndInput(fixture.database, {
-      runId: "run-valid-before-malformed",
+      runId: "run-a-valid-before-malformed",
       retentionExpiresAt: "2026-09-28T00:09:59.998Z",
     });
     await insertRunAndInput(fixture.database, {
-      runId: "run-malformed-tail",
+      runId: "run-z-malformed-tail",
       retentionExpiresAt: EXPIRED,
     });
     await fixture.database.prepare(
       "UPDATE ai_run_inputs SET created_at = 'not-a-timestamp' WHERE run_id = ?",
-    ).bind("run-malformed-tail").run();
+    ).bind("run-z-malformed-tail").run();
     const first = await fixture.retention.run({ organizationId: "garden-a", now: NOW, limit: 2 });
     assert.deepEqual(first, {
       scanned: 2,
       purged: 2,
       skipped: 0,
-      nextCursor: { retentionExpiresAt: EXPIRED, runId: "run-malformed-tail" },
+      nextCursor: { retentionExpiresAt: EXPIRED, runId: "run-z-malformed-tail" },
     });
     const second = await fixture.retention.run({
       organizationId: "garden-a",
@@ -342,22 +367,22 @@ test("満杯page末尾の破損候補でも先行件数と再開境界を失わ�
       cursor: first.nextCursor,
     });
     assert.deepEqual(second, { scanned: 0, purged: 0, skipped: 0, nextCursor: null });
-    assert.equal(await inputRow(fixture.database, "run-malformed-tail"), null);
+    assert.equal(await inputRow(fixture.database, "run-z-malformed-tail"), null);
   });
 
   await t.test("ordering key破損は先行purgeをprogress付きで通知", async (t) => {
     const fixture = await createFixture(t);
     await insertRunAndInput(fixture.database, {
-      runId: "run-valid-before-invalid-key",
+      runId: "run-a-valid-before-invalid-key",
       retentionExpiresAt: "2026-09-28T00:09:58.999Z",
     });
     await insertRunAndInput(fixture.database, {
-      runId: "run-invalid-key-tail",
+      runId: "run-z-invalid-key",
       retentionExpiresAt: EXPIRED,
     });
     await fixture.database.prepare(
       "UPDATE ai_run_inputs SET retention_expires_at = '2026-09-28T00:09:59' WHERE run_id = ?",
-    ).bind("run-invalid-key-tail").run();
+    ).bind("run-z-invalid-key").run();
     await assert.rejects(
       fixture.retention.run({ organizationId: "garden-a", now: NOW, limit: 2 }),
       (error) => (
@@ -369,8 +394,8 @@ test("満杯page末尾の破損候補でも先行件数と再開境界を失わ�
         error.progress?.resumeCursor === null
       ),
     );
-    assert.equal(await inputRow(fixture.database, "run-valid-before-invalid-key"), null);
-    assert.notEqual(await inputRow(fixture.database, "run-invalid-key-tail"), null);
+    assert.equal(await inputRow(fixture.database, "run-a-valid-before-invalid-key"), null);
+    assert.notEqual(await inputRow(fixture.database, "run-z-invalid-key"), null);
   });
 });
 
@@ -434,6 +459,99 @@ test("保持期限・owner競合のDELETE CASは本文を保護する", async (t
     assert.deepEqual(result, { scanned: 1, purged: 0, skipped: 1, nextCursor: null });
     assert.notEqual(await inputRow(fixture.database, "run-owner-race"), null);
   });
+});
+
+test("保持期限の短縮がページ途中でも同一sweepで本文を消す", async (t) => {
+  const fixture = await createFixture(t);
+  const earlier = "2026-09-27T00:00:00.001Z";
+  for (const [runId, retentionExpiresAt] of [
+    ["run-page-a", "2026-09-28T00:09:59.997Z"],
+    ["run-page-b", "2026-09-28T00:09:59.998Z"],
+    ["run-page-c", "2026-09-28T00:09:59.999Z"],
+  ]) {
+    await insertRunAndInput(fixture.database, { runId, retentionExpiresAt });
+  }
+
+  let deleteBatches = 0;
+  let shortened = false;
+  const database = new Proxy(fixture.database, {
+    get(target, property, receiver) {
+      if (property === "batch") {
+        const batch = Reflect.get(target, property, target);
+        return async (statements) => {
+          deleteBatches += 1;
+          if (deleteBatches === 2) {
+            const update = await target.prepare(
+              "UPDATE ai_run_inputs SET retention_expires_at = ? WHERE run_id = ?",
+            ).bind(earlier, "run-page-b").run();
+            shortened = update.meta?.changes === 1;
+          }
+          return batch.call(target, statements);
+        };
+      }
+      if (property !== "prepare") return Reflect.get(target, property, receiver);
+      return (sql) => target.prepare(sql);
+    },
+  });
+
+  const service = createAiInputRetentionService({ database });
+  let cursor = null;
+  let pages = 0;
+  do {
+    const page = await service.run({
+      organizationId: "garden-a",
+      now: NOW,
+      limit: 2,
+      cursor,
+    });
+    cursor = page.nextCursor;
+    pages += 1;
+  } while (cursor !== null && pages < 6);
+
+  assert.equal(shortened, true);
+  assert.equal(cursor, null);
+  assert.equal(await inputRow(fixture.database, "run-page-a"), null);
+  assert.equal(await inputRow(fixture.database, "run-page-b"), null);
+  assert.equal(await inputRow(fixture.database, "run-page-c"), null);
+});
+
+test("未選択行の保持期限が成功cursorより前へ動いても同じsweepで消す", async (t) => {
+  const fixture = await createFixture(t);
+  for (const [runId, retentionExpiresAt] of [
+    ["run-order-a", "2026-09-28T00:09:59.997Z"],
+    ["run-order-b", "2026-09-28T00:09:59.998Z"],
+    ["run-order-c", "2026-09-28T00:09:59.999Z"],
+  ]) {
+    await insertRunAndInput(fixture.database, { runId, retentionExpiresAt });
+  }
+
+  const first = await fixture.retention.run({
+    organizationId: "garden-a",
+    now: NOW,
+    limit: 1,
+  });
+  assert.equal(await inputRow(fixture.database, "run-order-a"), null);
+  assert.equal(first.nextCursor?.runId, "run-order-a");
+  await fixture.database.prepare(
+    "UPDATE ai_run_inputs SET retention_expires_at = ? WHERE run_id = ?",
+  ).bind("2026-09-27T00:00:00.001Z", "run-order-b").run();
+
+  let cursor = first.nextCursor;
+  let pages = 0;
+  do {
+    const page = await fixture.retention.run({
+      organizationId: "garden-a",
+      now: NOW,
+      limit: 1,
+      cursor,
+    });
+    cursor = page.nextCursor;
+    pages += 1;
+  } while (cursor !== null && pages < 6);
+
+  assert.equal(cursor, null);
+  assert.equal(await inputRow(fixture.database, "run-order-b"), null);
+  assert.equal(await inputRow(fixture.database, "run-order-c"), null);
 });
 
 test("D1失敗と応答喪失を成功完了にせず、安全に再試行できる", async (t) => {
@@ -570,6 +688,7 @@ test("requestのUTC時刻・scope・limit・cursorをruntime validateする", as
     { organizationId: "garden-a", now: "2026-09-28T00:10:00Z" },
     { organizationId: "garden-a", now: NOW, limit: 101 },
     { organizationId: "garden-a", now: NOW, cursor: { retentionExpiresAt: NOW, runId: "" } },
+    { organizationId: "garden-a", now: NOW, cursor: { retentionExpiresAt: NOW, runId: "run-a", inclusive: false } },
   ];
   for (const request of invalid) {
     await assert.rejects(fixture.retention.run(request), (error) => isRetentionError(error, "invalid_input"));
