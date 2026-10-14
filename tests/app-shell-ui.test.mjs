@@ -32,6 +32,13 @@ test("園の管理とAI結果へdesktop/mobile両方から移動できる", () =
   assert.match(styles, /\.bottom-navigation\s*\{[^}]*grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)/u);
 });
 
+test("先行activateのstale_ticketはログイン欄を塞ぐLOCAL CLEANUPにしない", () => {
+  assert.match(login, /deviceDraftCleanupPresentation/u);
+  assert.match(hooks, /deviceDraftCleanupPresentation/u);
+  assert.match(login, /showSignInForm/u);
+  assert.match(hooks, /kind: "signed_out"/u);
+});
+
 test("ログインrouteも認証lifecycleで下書きの切替と失効清掃を先に完了する", () => {
   assert.match(login, /getSharedOfflineDraftLifecycle/u);
   assert.match(login, /activate\(session\.user\.id,\s*ticket\)/u);

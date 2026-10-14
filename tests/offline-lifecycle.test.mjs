@@ -13,6 +13,7 @@ import {
   OFFLINE_CLEANUP_ERROR_MESSAGE,
   cleanupSucceeded,
   createOfflineDraftLifecycle,
+  deviceDraftCleanupPresentation,
   ticketSucceeded,
 } from "../apps/client/app/offline-lifecycle.ts";
 
@@ -213,7 +214,7 @@ test("遅延した401は開始時にowner不明なら新しいuserの下書き�
   currentTab.close();
 });
 
-test("同一userの再ログインで古いclear ticketを再利用しない", async () => {
+test("同一userの再activate後のlogoutはticketを読み直して下書きを0件にする", async () => {
   const indexedDB = new IDBFactory();
   const store = createIndexedDbOfflineDraftStore({
     indexedDB,
@@ -223,19 +224,126 @@ test("同一userの再ログインで古いclear ticketを再利用しない", a
   const initialTicket = await store.getActiveUserTicket();
   await store.switchActiveUser("user-a", initialTicket);
   const oldTicket = await store.getActiveUserTicket();
-  const currentDraft = draft("user-a", "user-a-draft");
-  await save(store, currentDraft);
+  await save(store, draft("user-a", "user-a-draft"));
 
   await store.switchActiveUser("user-a", oldTicket);
-  assert.deepEqual(
-    await lifecycle.clearForLogout("user-a", oldTicket),
-    { ok: false, code: "stale_ticket" },
-  );
-  assert.deepEqual(await store.getActiveUserTicket(), {
+  assert.deepEqual(await lifecycle.clearForLogout("user-a", oldTicket), {
+    ok: true,
     userId: "user-a",
+  });
+  assert.deepEqual(await store.getActiveUserTicket(), {
+    userId: null,
+    markerGeneration: 3,
+  });
+  assert.deepEqual(await list(store, "user-a"), []);
+  store.close();
+});
+
+test("別userのactivateで古くなったclearは相手の下書きを消さない", async () => {
+  const indexedDB = new IDBFactory();
+  const store = createIndexedDbOfflineDraftStore({
+    indexedDB,
+    databaseName: "offline-lifecycle-other-user-clear",
+  });
+  const lifecycle = createOfflineDraftLifecycle({ store });
+  const initialTicket = await store.getActiveUserTicket();
+  await store.switchActiveUser("user-a", initialTicket);
+  const oldTicket = await store.getActiveUserTicket();
+  const otherDraft = draft("user-b", "user-b-draft");
+  await save(store, otherDraft);
+  await store.switchActiveUser("user-b", oldTicket);
+
+  const cleanup = await lifecycle.clearForLogout("user-a", oldTicket);
+  assert.deepEqual(cleanup, { ok: false, code: "stale_ticket" });
+  assert.equal(cleanup.sameUser, undefined);
+  assert.deepEqual(await list(store, "user-b"), [otherDraft]);
+  assert.equal(await store.getActiveUserId(), "user-b");
+  store.close();
+});
+
+test("generationが0でないmarkerでもticketを読んで下書きを消し、再読取できる", async () => {
+  const indexedDB = new IDBFactory();
+  const name = "offline-lifecycle-nonzero-generation";
+  const store = createIndexedDbOfflineDraftStore({ indexedDB, databaseName: name });
+  await save(store, draft("user-1", "owned"));
+  await save(store, draft("user-2", "other"));
+  store.close();
+
+  const database = await new Promise((resolve, reject) => {
+    const request = indexedDB.open(name, 1);
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => resolve(request.result);
+  });
+  const transaction = database.transaction(["user-generations"], "readwrite");
+  transaction.objectStore("user-generations").put({
+    userId: "__minori_active_user__",
+    generation: 1,
+    activeUserId: "user-1",
     markerGeneration: 2,
   });
-  assert.deepEqual(await list(store, "user-a"), [currentDraft]);
+  await new Promise((resolve, reject) => {
+    transaction.oncomplete = resolve;
+    transaction.onabort = () => reject(transaction.error);
+  });
+  database.close();
+
+  const reloaded = createIndexedDbOfflineDraftStore({ indexedDB, databaseName: name });
+  const lifecycle = createOfflineDraftLifecycle({ store: reloaded });
+  const ticket = await lifecycle.captureTicket();
+  assert.deepEqual(ticket, {
+    ok: true,
+    ticket: { userId: "user-1", markerGeneration: 2 },
+  });
+  if (!ticket.ok) return;
+  assert.deepEqual(await lifecycle.clearForLogout("user-1", ticket.ticket), {
+    ok: true,
+    userId: "user-1",
+  });
+  assert.deepEqual(await list(reloaded, "user-1"), []);
+  assert.deepEqual((await list(reloaded, "user-2")).map(({ draftId }) => draftId), ["other"]);
+  assert.deepEqual(await lifecycle.captureTicket(), {
+    ok: true,
+    ticket: { userId: null, markerGeneration: 3 },
+  });
+  reloaded.close();
+});
+
+test("stale_ticketはログイン欄を塞がず、他の失敗はLOCAL CLEANUPのままにする", () => {
+  assert.equal(
+    deviceDraftCleanupPresentation({ ok: false, code: "stale_ticket" }),
+    "sign_in",
+  );
+  assert.equal(
+    deviceDraftCleanupPresentation({ ok: false, code: "stale_ticket", sameUser: true }),
+    "local_cleanup",
+  );
+  assert.equal(
+    deviceDraftCleanupPresentation({ ok: false, code: "corrupt_row" }),
+    "local_cleanup",
+  );
+  assert.equal(
+    deviceDraftCleanupPresentation({ ok: true, userId: "user-1" }),
+    "continue",
+  );
+});
+
+test("重なったactivateは先行をstaleにし、後続だけが前の利用者の下書きを消す", async () => {
+  const indexedDB = new IDBFactory();
+  const name = "offline-lifecycle-overlap-activate";
+  const store = createIndexedDbOfflineDraftStore({ indexedDB, databaseName: name });
+  await save(store, draft("user-a", "user-a-draft"));
+  await save(store, draft("user-b", "user-b-draft"));
+  await store.switchActiveUser("user-a");
+  const lifecycle = createOfflineDraftLifecycle({ store });
+
+  const first = lifecycle.activate("user-c");
+  const second = lifecycle.activate("user-d");
+
+  assert.deepEqual(await first, { ok: false, code: "stale_ticket" });
+  assert.deepEqual(await second, { ok: true, userId: "user-d" });
+  assert.deepEqual(await list(store, "user-a"), []);
+  assert.deepEqual((await list(store, "user-b")).map(({ draftId }) => draftId), ["user-b-draft"]);
+  assert.equal(await store.getActiveUserId(), "user-d");
   store.close();
 });
 

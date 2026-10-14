@@ -15,6 +15,7 @@ import {
 import {
   OFFLINE_CLEANUP_ERROR_MESSAGE,
   cleanupSucceeded,
+  deviceDraftCleanupPresentation,
   getSharedOfflineDraftLifecycle,
   ticketSucceeded,
   type OfflineDraftLifecycleTicket,
@@ -29,6 +30,22 @@ export function useSession() {
   const lifecycleRef = useRef(getSharedOfflineDraftLifecycle());
   const currentUserIdRef = useRef<string | null>(null);
 
+  const presentCleanup = useCallback((
+    result: { readonly ok: boolean; readonly code?: string },
+  ): boolean => {
+    const presentation = deviceDraftCleanupPresentation(result);
+    if (presentation === "continue") return false;
+    if (presentation === "sign_in") {
+      currentUserIdRef.current = null;
+      activityTrackerRef.current = null;
+      resetSharedSessionActivityTracker();
+      setState({ kind: "signed_out" });
+      return true;
+    }
+    setState({ kind: "cleanup_failed", message: OFFLINE_CLEANUP_ERROR_MESSAGE });
+    return true;
+  }, []);
+
   const applySignedOut = useCallback(async (
     message: string,
     attempt: number,
@@ -38,10 +55,7 @@ export function useSession() {
     if (ticket === undefined) {
       const captured = await lifecycleRef.current.captureTicket();
       if (!attemptGuardRef.current.isCurrent(attempt)) return false;
-      if (!ticketSucceeded(captured)) {
-        setState({ kind: "cleanup_failed", message: OFFLINE_CLEANUP_ERROR_MESSAGE });
-        return false;
-      }
+      if (presentCleanup(captured) || !ticketSucceeded(captured)) return false;
       ticket = captured.ticket;
     }
     const cleanup = await lifecycleRef.current.clearForLogout(
@@ -49,16 +63,13 @@ export function useSession() {
       ticket,
     );
     if (!attemptGuardRef.current.isCurrent(attempt)) return false;
-    if (!cleanupSucceeded(cleanup)) {
-      setState({ kind: "cleanup_failed", message: OFFLINE_CLEANUP_ERROR_MESSAGE });
-      return false;
-    }
+    if (presentCleanup(cleanup) || !cleanupSucceeded(cleanup)) return false;
     currentUserIdRef.current = null;
     activityTrackerRef.current = null;
     resetSharedSessionActivityTracker();
     setState({ kind: "signed_out", message });
     return true;
-  }, []);
+  }, [presentCleanup]);
 
   const refresh = useCallback(() => {
     const attempt = attemptGuardRef.current.begin();
@@ -71,10 +82,7 @@ export function useSession() {
     void (async () => {
       const captured = await lifecycleRef.current.captureTicket();
       if (!attemptGuardRef.current.isCurrent(attempt) || controller.signal.aborted) return;
-      if (!ticketSucceeded(captured)) {
-        setState({ kind: "cleanup_failed", message: OFFLINE_CLEANUP_ERROR_MESSAGE });
-        return;
-      }
+      if (presentCleanup(captured) || !ticketSucceeded(captured)) return;
       const nextState = await restoreSession(fetch, controller.signal);
       if (!attemptGuardRef.current.isCurrent(attempt) || controller.signal.aborted) return;
       if (nextState.kind === "authenticated") {
@@ -83,10 +91,7 @@ export function useSession() {
           captured.ticket,
         );
         if (!attemptGuardRef.current.isCurrent(attempt) || controller.signal.aborted) return;
-        if (!cleanupSucceeded(activation)) {
-          setState({ kind: "cleanup_failed", message: OFFLINE_CLEANUP_ERROR_MESSAGE });
-          return;
-        }
+        if (presentCleanup(activation) || !cleanupSucceeded(activation)) return;
         currentUserIdRef.current = nextState.session.user.id;
         activityTrackerRef.current = getSharedSessionActivityTracker(
           nextState.session.user.id,
@@ -111,7 +116,7 @@ export function useSession() {
         });
       }
     });
-  }, [applySignedOut]);
+  }, [applySignedOut, presentCleanup]);
 
   const markSignedOut = useCallback((
     message: string,
@@ -137,7 +142,7 @@ export function useSession() {
         activityGuardRef.current.isCurrent(attempt) &&
         activityTrackerRef.current === tracker
       ) {
-        setState({ kind: "cleanup_failed", message: OFFLINE_CLEANUP_ERROR_MESSAGE });
+        presentCleanup(captured);
       }
       return "failed";
     }
@@ -154,7 +159,7 @@ export function useSession() {
       );
     }
     return result;
-  }, [markSignedOut]);
+  }, [markSignedOut, presentCleanup]);
 
   useEffect(() => {
     refresh();

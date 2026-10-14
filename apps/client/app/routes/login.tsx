@@ -10,6 +10,7 @@ import { resetSharedSessionActivityTracker } from "../app-shell-model";
 import {
   OFFLINE_CLEANUP_ERROR_MESSAGE,
   cleanupSucceeded,
+  deviceDraftCleanupPresentation,
   getSharedOfflineDraftLifecycle,
   ticketSucceeded,
   type OfflineDraftLifecycleTicket,
@@ -55,15 +56,34 @@ export default function Login() {
     return operationRef.current === operation;
   }
 
+  function showSignInForm(): void {
+    currentUserIdRef.current = null;
+    resetSharedSessionActivityTracker();
+    pendingSignedOutMessageRef.current = undefined;
+    setReauthPassword("");
+    setAuthState({ kind: "signed_out" });
+  }
+
+  function blockOnCleanupFailure(result: {
+    readonly ok: boolean;
+    readonly code?: string;
+  }): boolean {
+    const presentation = deviceDraftCleanupPresentation(result);
+    if (presentation === "continue") return false;
+    if (presentation === "sign_in") {
+      showSignInForm();
+      return true;
+    }
+    setAuthState({ kind: "cleanup_failed", message: OFFLINE_CLEANUP_ERROR_MESSAGE });
+    return true;
+  }
+
   async function captureRequestTicket(
     operation: number,
   ): Promise<OfflineDraftLifecycleTicket | null> {
     const captured = await lifecycleRef.current.captureTicket();
     if (!isCurrentOperation(operation)) return null;
-    if (!ticketSucceeded(captured)) {
-      setAuthState({ kind: "cleanup_failed", message: OFFLINE_CLEANUP_ERROR_MESSAGE });
-      return null;
-    }
+    if (blockOnCleanupFailure(captured) || !ticketSucceeded(captured)) return null;
     return captured.ticket;
   }
 
@@ -74,10 +94,7 @@ export default function Login() {
   ): Promise<boolean> {
     const activation = await lifecycleRef.current.activate(session.user.id, ticket);
     if (!isCurrentOperation(operation)) return false;
-    if (!cleanupSucceeded(activation)) {
-      setAuthState({ kind: "cleanup_failed", message: OFFLINE_CLEANUP_ERROR_MESSAGE });
-      return false;
-    }
+    if (blockOnCleanupFailure(activation) || !cleanupSucceeded(activation)) return false;
     currentUserIdRef.current = session.user.id;
     resetSharedSessionActivityTracker();
     setAuthState({ kind: "authenticated", session });
@@ -96,10 +113,7 @@ export default function Login() {
       ticket,
     );
     if (!isCurrentOperation(operation)) return false;
-    if (!cleanupSucceeded(cleanup)) {
-      setAuthState({ kind: "cleanup_failed", message: OFFLINE_CLEANUP_ERROR_MESSAGE });
-      return false;
-    }
+    if (blockOnCleanupFailure(cleanup) || !cleanupSucceeded(cleanup)) return false;
     currentUserIdRef.current = null;
     resetSharedSessionActivityTracker();
     setReauthPassword("");
