@@ -1,0 +1,121 @@
+.shared-form-back {
+  display: inline-block;
+  margin-bottom: 1rem;
+  color: var(--app-link);
+  font-size: 0.82rem;
+  font-weight: 750;
+  text-decoration: none;
+}
+
+.shared-form-page {
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 2rem 1.25rem 3rem;
+}
+
+.shared-form-page > p { color: var(--app-muted); line-height: 1.7; }
+
+.shared-form-samples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+  margin: 0 0 1rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--app-line);
+  border-radius: 0.9rem;
+}
+
+.shared-form-samples label { display: inline-flex; align-items: center; gap: 0.35rem; }
+
+.shared-form {
+  max-width: 40rem;
+  display: grid;
+  gap: 0.8rem;
+}
+
+.shared-form__field {
+  display: grid;
+  gap: 0.4rem;
+  color: var(--app-ink);
+  font-weight: 700;
+}
+
+.shared-form textarea {
+  min-height: 8rem;
+  padding: 0.8rem 0.9rem;
+  border: 1px solid var(--app-line);
+  border-radius: 0.9rem;
+  color: var(--app-ink);
+  background: var(--app-surface);
+  font: inherit;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.shared-form button {
+  width: fit-content;
+  min-width: 8rem;
+  min-height: 2.8rem;
+  margin-top: 0;
+  padding: 0.55rem 1rem;
+  transition: transform 120ms cubic-bezier(0.23, 1, 0.32, 1), background-color 140ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .shared-form button:active { transform: scale(0.97); }
+}
+
+.shared-form-panel {
+  margin: 0;
+  padding: 1rem 1.05rem;
+  border: 1px solid var(--app-line);
+  border-radius: 0.95rem;
+  background: var(--app-surface);
+  opacity: 1;
+  transition: opacity 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.shared-form-panel h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.shared-form-panel p { margin: 0.45rem 0 0; line-height: 1.65; }
+
+.shared-form-panel--privacy { border-left: 0.3rem solid var(--app-warm); }
+
+.shared-form-panel--draft {
+  color: var(--app-success-ink, var(--app-ink));
+  background: var(--app-success-bg, var(--app-surface-soft));
+  border-left: 0.3rem solid var(--status-success);
+}
+
+.shared-form-panel--empty {
+  color: var(--app-ink);
+  background: var(--app-surface-soft);
+  border-left: 0.3rem solid var(--app-muted);
+}
+
+.shared-form-panel--refused {
+  color: var(--app-ink);
+  background: var(--app-surface-soft);
+  border-left: 0.3rem solid var(--status-warning);
+}
+
+.shared-form-panel--failed,
+.shared-form-panel--withheld {
+  color: var(--app-error-ink);
+  background: var(--app-error-bg);
+  border-left: 0.3rem solid var(--status-error);
+}
+
+.shared-form-draft {
+  white-space: pre-wrap;
+  font-weight: 650;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shared-form button,
+  .shared-form-panel { transition: none; }
+  .shared-form button:active { transform: none; }
+}
