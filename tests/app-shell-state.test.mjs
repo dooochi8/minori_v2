@@ -285,12 +285,18 @@ test("園状態は未接続、空、失敗、取得済みを別の案内にす�
   assert.match(GARDEN_STATUS_COPY.ready.description, /選択/u);
 });
 
-test("未実装AI Appは遷移先を持たず実行できない", () => {
-  assert.ok(AI_APPS.length >= 6);
-  for (const app of AI_APPS) {
-    assert.equal(app.availability, "coming_soon");
-    assert.equal(app.href, null);
-  }
+test("AI Appの入口はカタログのhrefだけで、mail以外は遷移できない", () => {
+  assert.deepEqual(
+    AI_APPS.map((app) => [app.id, app.availability, app.href]),
+    [
+      ["mail", "coming_soon", "/ai/mail"],
+      ["seisaku", "coming_soon", null],
+      ["nurie", "coming_soon", null],
+      ["illust", "coming_soon", null],
+      ["unlimited", "coming_soon", null],
+      ["youroku", "coming_soon", null],
+    ],
+  );
 });
 
 test("テーマ保存は許可値だけを受け入れる", () => {

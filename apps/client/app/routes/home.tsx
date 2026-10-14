@@ -14,15 +14,6 @@ export function meta() {
   ];
 }
 
-const appMarks: Record<string, string> = {
-  mail: "✉",
-  seisaku: "✂",
-  nurie: "◌",
-  illust: "◇",
-  unlimited: "✦",
-  youroku: "▤",
-};
-
 export default function Home() {
   const session = useSession();
   const gardens = useGardens({
@@ -71,41 +62,21 @@ export default function Home() {
           {AI_APPS.map((app) => (
             <article className={`ai-app-card ai-app-card--${app.id}`} key={app.id}>
               <div className="ai-app-card__topline">
-                <span className="ai-app-card__mark" aria-hidden="true">{appMarks[app.id]}</span>
-                <span className="coming-soon">{app.id === "mail" ? "入力可能" : app.id === "unlimited" ? "画像の準備" : "準備中"}</span>
+                <span className="ai-app-card__mark" aria-hidden="true">{app.mark}</span>
+                <span className="coming-soon">{app.href === null ? "準備中" : "入力可能"}</span>
               </div>
               <h3>{app.name}</h3>
               <p>{app.description}</p>
-              {app.id === "mail" ? (
-                <Link
-                  to="/ai/mail"
-                  className="ai-app-card__mail-link"
-                  style={{
-                    minHeight: "2.75rem",
-                    marginTop: "auto",
-                    padding: "0.65rem 0.8rem",
-                    display: "grid",
-                    placeItems: "center",
-                    border: "1px solid var(--app-accent-strong)",
-                    borderRadius: "0.75rem",
-                    color: "var(--app-on-accent)",
-                    background: "var(--app-accent-strong)",
-                    fontSize: "0.8125rem",
-                    fontWeight: 750,
-                    textDecoration: "none",
-                  }}
-                >
-                  入力画面を開く
-                </Link>
-              ) : app.id === "unlimited" ? (
-                <Link className="file-upload-home-link" to="/ai/unlimited">画像を準備する</Link>
-              ) : (
+              {app.href === null ? (
                 <button type="button" disabled aria-disabled="true">準備中</button>
+              ) : (
+                <Link className="ai-app-card__action" to={app.href}>入力画面を開く</Link>
               )}
             </article>
           ))}
         </div>
       </section>
+      <Link className="file-upload-home-link" to="/image-prep">画像を準備する</Link>
     </AppFrame>
   );
 }

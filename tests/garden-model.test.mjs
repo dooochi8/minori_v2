@@ -135,7 +135,7 @@ test("園状態の変換はgarden-modelに一つあり、画面はそれを呼�
     "run.tsx",
     "members.tsx",
     "invitation.tsx",
-    "unlimited.tsx",
+    "image-prep.tsx",
     "usage.tsx",
     "settings.tsx",
   ];

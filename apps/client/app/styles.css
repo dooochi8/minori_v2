@@ -595,6 +595,7 @@ input:disabled {
 .ai-app-card h3 { margin: 1.15rem 0 0.45rem; overflow-wrap: anywhere; font-family: var(--font-primary); font-size: 1.1rem; }
 .ai-app-card p { margin: 0; color: var(--app-muted); font-size: 0.875rem; line-height: 1.65; }
 .ai-app-card button { min-height: 2.6rem; margin-top: auto; border: 1px solid var(--app-line); color: var(--app-muted); background: var(--app-surface-soft); box-shadow: none; font-size: 0.75rem; cursor: not-allowed; }
+.ai-app-card__action { min-height: 2.75rem; margin-top: auto; padding: 0.65rem 0.8rem; display: grid; place-items: center; border: 1px solid var(--app-accent-strong); border-radius: 0.75rem; color: var(--app-on-accent); background: var(--app-accent-strong); font-size: 0.8125rem; font-weight: 750; text-decoration: none; }
 
 .settings-heading { margin-bottom: 2rem; }
 .settings-heading h1 { font-size: clamp(2.4rem, 5vw, 4.5rem); }
