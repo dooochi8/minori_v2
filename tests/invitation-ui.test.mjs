@@ -10,6 +10,7 @@ import {
   fetchManagement,
   parseManagementInvitationsResponse,
   parseManagementMembersResponse,
+  resendInvitation,
   revokeInvitation,
 } from "../apps/client/app/invitations/model.ts";
 import { readInvitationTokenFromFragment } from "../apps/client/app/invitations/token.ts";
@@ -72,6 +73,35 @@ test("管理readは401/503と応答byte上限をreadyへ混ぜない", async () 
     ? { userId: "user-b", organizationId: identity.organizationId, members: [member] }
     : { userId: "user-b", organizationId: identity.organizationId, invitations: [invitation] }), { status: 200 });
   assert.deepEqual(await fetchManagement(switchedIdentityResponse, identity.userId, identity.organizationId), { kind: "identity_mismatch" });
+});
+
+test("再送と取消はbodyなしで送り、400は失敗メッセージ、202と200は成功になる", async () => {
+  const calls = [];
+  const ok = async (input, init) => {
+    calls.push({ input, init });
+    return new Response(JSON.stringify({ status: input.endsWith("/resend") ? "pending" : "revoked" }), {
+      status: input.endsWith("/resend") ? 202 : 200,
+      headers: { "content-type": "application/json" },
+    });
+  };
+  assert.deepEqual(await resendInvitation(ok, "invitation-a", "operation-resend-0001"), { kind: "ok" });
+  assert.deepEqual(await revokeInvitation(ok, "invitation-a", "operation-revoke-0001"), { kind: "ok" });
+  assert.equal(calls[0].init.method, "POST");
+  assert.equal(calls[1].init.method, "DELETE");
+  assert.equal("body" in calls[0].init, false);
+  assert.equal("body" in calls[1].init, false);
+  assert.equal(calls[0].init.headers["Idempotency-Key"], "operation-resend-0001");
+  assert.equal(calls[1].init.headers["Idempotency-Key"], "operation-revoke-0001");
+
+  const failed = async () => new Response(JSON.stringify({ code: "INVALID_REQUEST" }), {
+    status: 400,
+    headers: { "content-type": "application/json" },
+  });
+  assert.deepEqual(await revokeInvitation(failed, "invitation-a", "operation-revoke-0002"), {
+    kind: "failed",
+    message: "操作を完了できませんでした。",
+  });
+  assert.deepEqual(await revokeInvitation(ok, "invitation-a", "operation-revoke-0003"), { kind: "ok" });
 });
 
 test("招待mutationは既存HTTP契約と配送未設定状態を保持する", async () => {

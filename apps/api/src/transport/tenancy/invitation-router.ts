@@ -173,8 +173,14 @@ async function readEmptyBodyIfPresent(
   options: InvitationRouterOptions,
 ): Promise<Response | null> {
   if (context.req.raw.body === null) return null;
-  const body = await readJson(context, options);
-  if (body instanceof Response) return body;
+  let body: unknown;
+  try {
+    body = await options.readJson(context.req.raw);
+  } catch (error) {
+    // Workerd and the dev proxy present a body-less POST or DELETE as a zero-length stream.
+    if (error instanceof Error && error.message === "AUTH_BODY_EMPTY") return null;
+    return jsonResponse(context, errorBody("INVALID_REQUEST", "入力内容を確認してください。"), 400);
+  }
   if (!isRecord(body) || Object.keys(body).length !== 0) {
     return jsonResponse(
       context,
