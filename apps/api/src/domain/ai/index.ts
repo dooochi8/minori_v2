@@ -36,6 +36,16 @@ export type {
   RepairableFailureReason,
 } from "./provider.js";
 export {
+  createCiMockAdapter,
+  createProviderAdapter,
+  PRODUCT_PROVIDER_FAMILIES,
+} from "./provider-adapter.js";
+export type {
+  CiMockAdapterOptions,
+  ProductProviderFamily,
+  ProviderAdapterFamily,
+} from "./provider-adapter.js";
+export {
   cancelRun,
   createRegeneration,
   createRun,
