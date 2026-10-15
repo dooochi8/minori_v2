@@ -86,6 +86,7 @@ test("評価は全Fixtureをモックだけで通し、runnableはfalseのまま
     }));
     assert.equal(calls.length, 0, fixture.id);
     assert.equal(watched.calls.length, 1, fixture.id);
+    assert.equal(watched.calls[0].input, prompt, fixture.id);
     assert.equal(watched.calls[0].maxOutputTokens, ai.MAIL_REPLY_MAX_OUTPUT_TOKENS, fixture.id);
     assert.deepEqual(result, { kind: "completed", draft: fixture.draft });
   }
