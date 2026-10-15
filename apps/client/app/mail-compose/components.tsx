@@ -5,6 +5,7 @@ import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
 import { createMailCopyController } from "./model";
 import { MailLeaveDialog, useMailNavigationGuard } from "./navigation-guard";
+import { createMailCheckState, reduceMailCheck } from "./phases";
 
 export const MAIL_TONE_OPTIONS = [
   { value: "", label: "選択してください（任意）" },
@@ -169,6 +170,7 @@ export function MailComposeForm({
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
   const [copyState, setCopyState] = useState<CopyState | null>(null);
+  const [check, setCheck] = useState(createMailCheckState);
   const copyControllerRef = useRef<ReturnType<typeof createMailCopyController> | null>(null);
   const hasSource = sourceRunId.length > 0 && sourceOrganizationId.length > 0;
   const navigation = useMailNavigationGuard({
@@ -212,7 +214,10 @@ export function MailComposeForm({
           <textarea
             id="mail-original-email"
             value={originalEmail}
-            onChange={(event) => setOriginalEmail(event.currentTarget.value)}
+            onChange={(event) => {
+              setOriginalEmail(event.currentTarget.value);
+              setCheck((current) => reduceMailCheck(current, { type: "edit" }));
+            }}
             placeholder="例：来週の遠足について、持ち物と集合時間を確認したいです。"
             required
             spellCheck="false"
@@ -225,7 +230,10 @@ export function MailComposeForm({
           <textarea
             id="mail-reply-points"
             value={replyPoints}
-            onChange={(event) => setReplyPoints(event.currentTarget.value)}
+            onChange={(event) => {
+              setReplyPoints(event.currentTarget.value);
+              setCheck((current) => reduceMailCheck(current, { type: "edit" }));
+            }}
             placeholder="例：\n・アレルギー対応のおやつは持参OK\n・集合時間は9時"
             required
             spellCheck="false"
@@ -236,14 +244,20 @@ export function MailComposeForm({
           <label className="mail-compose-field" htmlFor="mail-tone">
             <span>文体・トーン</span>
             <em>相手との関係や状況に合わせます。</em>
-            <select id="mail-tone" value={tone} onChange={(event) => setTone(event.currentTarget.value)}>
+            <select id="mail-tone" value={tone} onChange={(event) => {
+              setTone(event.currentTarget.value);
+              setCheck((current) => reduceMailCheck(current, { type: "edit" }));
+            }}>
               {MAIL_TONE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
             </select>
           </label>
           <label className="mail-compose-field" htmlFor="mail-language">
             <span>言語</span>
             <em>作成したい言語を選択します。</em>
-            <select id="mail-language" value={language} onChange={(event) => setLanguage(event.currentTarget.value)}>
+            <select id="mail-language" value={language} onChange={(event) => {
+              setLanguage(event.currentTarget.value);
+              setCheck((current) => reduceMailCheck(current, { type: "edit" }));
+            }}>
               {MAIL_LANGUAGE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
             </select>
           </label>
@@ -252,7 +266,59 @@ export function MailComposeForm({
         <p className="mail-compose-privacy" id="mail-privacy-note">
           入力内容と編集内容はこの画面内のメモリだけで扱います。外部送信や永続保存は行わず、ページ・園・Sessionを切り替えると失われます。入力がある間の画面移動・園切替は、破棄前に確認します。Session失効時は安全のため確認せず破棄します。個人情報は必要最小限にしてください。
         </p>
+        {check.error !== null ? <p className="form-message form-message--error" role="alert">{check.error}</p> : null}
+        {check.phase === "input" ? (
+          <div className="mail-compose-check-actions">
+            <button
+              className="mail-compose-secondary"
+              type="button"
+              onClick={() => setCheck((current) => reduceMailCheck(current, {
+                type: "continue",
+                draft: { originalEmail, replyPoints, tone, language },
+              }))}
+            >
+              確認へ進む
+            </button>
+          </div>
+        ) : null}
       </section>
+
+      {check.phase === "privacy" ? (
+        <section className="mail-compose-card" aria-labelledby="mail-privacy-title">
+          <div className="mail-compose-card__heading">
+            <div>
+              <p className="step-label">PRIVACY</p>
+              <h2 id="mail-privacy-title">個人情報の確認</h2>
+            </div>
+          </div>
+          <p className="mail-compose-privacy">入力に個人情報が含まれるときは、実行前に確認します。この画面は外部へ送信しません。</p>
+          <div className="mail-compose-check-actions">
+            <button className="mail-compose-secondary" type="button" onClick={() => setCheck((current) => reduceMailCheck(current, { type: "confirm" }))}>
+              確認して続ける
+            </button>
+            <button className="mail-compose-copy" type="button" onClick={() => setCheck((current) => reduceMailCheck(current, { type: "back" }))}>
+              入力に戻る
+            </button>
+          </div>
+        </section>
+      ) : null}
+
+      {check.phase === "unpublished" ? (
+        <section className="mail-compose-card" role="status" aria-labelledby="mail-unpublished-title">
+          <div className="mail-compose-card__heading">
+            <div>
+              <p className="step-label">UNPUBLISHED</p>
+              <h2 id="mail-unpublished-title">この機能はまだ公開されていません</h2>
+            </div>
+          </div>
+          <p className="mail-compose-privacy">生成は始まりません。件名と本文は手動のままです。メールは送信しません。</p>
+          <div className="mail-compose-check-actions">
+            <button className="mail-compose-copy" type="button" onClick={() => setCheck((current) => reduceMailCheck(current, { type: "back" }))}>
+              入力に戻る
+            </button>
+          </div>
+        </section>
+      ) : null}
 
       {hasSource ? (
         <MailSourcePanel
