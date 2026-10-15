@@ -1,8 +1,9 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Link } from "react-router";
 
 import { SharedForm } from "../shared-form/components";
 import { presentWithheldPartial, type SharedFormOutcome } from "../shared-form/model";
+import { nextCompletedDraft, type SampleRunMode } from "../shared-form/sample-run";
 import "../shared-form/styles.css";
 
 const SAMPLES = [
@@ -14,8 +15,7 @@ const SAMPLES = [
 
 type SampleId = (typeof SAMPLES)[number]["id"];
 
-function sampleOutcome(sample: SampleId): SharedFormOutcome {
-  if (sample === "completed") return { kind: "completed", draft: "合成の下書きです。送信はしません。" };
+function sampleOutcome(sample: Exclude<SampleId, "completed">): SharedFormOutcome {
   if (sample === "empty") return { kind: "empty" };
   if (sample === "refused") return { kind: "refused", code: "policy_refusal" };
   return { kind: "failed" };
@@ -31,12 +31,16 @@ export function meta() {
 export default function SharedFormRoute() {
   const [sample, setSample] = useState<SampleId>("completed");
   const [showWithheld, setShowWithheld] = useState(false);
+  const generation = useRef(0);
   const withheld = presentWithheldPartial();
-  const onRun = useCallback(async () => {
+  const onRun = useCallback(async (_input: string, mode: SampleRunMode) => {
     await new Promise((resolve) => {
       window.setTimeout(resolve, 280);
     });
-    return sampleOutcome(sample);
+    if (sample !== "completed") return sampleOutcome(sample);
+    const next = nextCompletedDraft(generation.current, mode);
+    generation.current = next.turn;
+    return { kind: "completed" as const, draft: next.draft };
   }, [sample]);
 
   return (
@@ -44,7 +48,7 @@ export default function SharedFormRoute() {
       <Link className="shared-form-back" to="/">ホームへ</Link>
       <p className="eyebrow">SHARED FORM</p>
       <h1>フォームの共通画面</h1>
-      <p>入力、個人情報の確認、実行中、下書きを同じ部品で示します。AIの実行、送信、保存はしません。</p>
+      <p>入力、個人情報の確認、実行中、下書きを同じ部品で示します。版と共有はこの画面の中だけに残し、サーバへは保存しません。送信はしません。</p>
       <fieldset className="shared-form-samples">
         <legend>画面確認用の合成結果</legend>
         {SAMPLES.map((item) => (
