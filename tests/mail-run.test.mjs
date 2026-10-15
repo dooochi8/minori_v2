@@ -1,0 +1,125 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { MAIL_REPLY_FIXTURES, featureAccess, mailInputToWire } from "../packages/contracts/dist/index.js";
+
+const ai = await import("../apps/api/dist/domain/ai/index.js");
+
+const fixture = MAIL_REPLY_FIXTURES.find((item) => item.id === "ja-business");
+
+function spy(provider) {
+  const calls = [];
+  return {
+    calls,
+    provider: {
+      id: provider.id,
+      modelId: provider.modelId,
+      capabilities: provider.capabilities,
+      execute(request) {
+        calls.push(request);
+        return provider.execute(request);
+      },
+    },
+  };
+}
+
+async function withoutNetwork(run) {
+  const calls = [];
+  const previous = globalThis.fetch;
+  globalThis.fetch = async (...args) => {
+    calls.push(args);
+    throw new Error("network must stay unused");
+  };
+  try {
+    return { result: await run(), calls };
+  } finally {
+    globalThis.fetch = previous;
+  }
+}
+
+test("メールRunはモックのJSONを件名と本文にし、通信も送信もしない", async () => {
+  assert.ok(fixture);
+  assert.deepEqual(featureAccess("mail"), { registered: true, runnable: false, allowed: false });
+  const mock = ai.createCiMockAdapter({
+    results: [{
+      kind: "succeeded",
+      output: JSON.stringify(fixture.draft),
+      delivery: "complete",
+    }],
+  });
+  const watched = spy(mock);
+  const { result, calls } = await withoutNetwork(() => ai.executeMailReply({
+    runId: "run-mail-1",
+    body: mailInputToWire(fixture.input),
+    provider: watched.provider,
+  }));
+  assert.equal(calls.length, 0);
+  assert.deepEqual(result, { kind: "completed", draft: fixture.draft });
+  assert.equal(watched.calls.length, 1);
+  assert.equal(watched.calls[0].runId, "run-mail-1");
+  assert.equal(watched.calls[0].attemptNumber, 1);
+  assert.equal(watched.calls[0].maxOutputTokens, ai.MAIL_REPLY_MAX_OUTPUT_TOKENS);
+  assert.equal(watched.calls[0].input.includes("入力にない日程、約束、場所、金額、人数を作らない。"), true);
+  assert.equal(watched.calls[0].input.includes("メールは送信しません。"), true);
+  assert.equal(watched.calls[0].input.includes(fixture.input.originalEmail), true);
+  assert.equal(watched.calls[0].input.includes("言語: 日本語"), true);
+  assert.equal(watched.calls[0].input.includes("トーン: ビジネス（敬語）"), true);
+});
+
+test("空の出力、拒否、壊れたJSON、不正な入力を完成と区別する", async () => {
+  const cases = [
+    {
+      body: mailInputToWire(fixture.input),
+      results: [{ kind: "succeeded", output: '{"subject":" ","body":" "}', delivery: "complete" }],
+      expected: { kind: "empty" },
+      called: 1,
+    },
+    {
+      body: mailInputToWire(fixture.input),
+      results: [{ kind: "succeeded", output: '{"subject":"件名"}', delivery: "complete" }],
+      expected: { kind: "failed", code: "schema_invalid" },
+      called: 1,
+    },
+    {
+      body: mailInputToWire(fixture.input),
+      results: [{ kind: "refused", refusalCode: "policy_refusal" }],
+      expected: { kind: "refused", code: "policy_refusal" },
+      called: 1,
+    },
+    {
+      body: mailInputToWire(fixture.input),
+      results: [{ kind: "repairable_failure", reason: "empty_output" }],
+      expected: { kind: "empty" },
+      called: 1,
+    },
+    {
+      body: { original_email: "" },
+      results: [{ kind: "succeeded", output: '{"subject":"件名","body":"本文"}', delivery: "complete" }],
+      expected: { kind: "failed", code: "invalid_request" },
+      called: 0,
+    },
+  ];
+  for (const item of cases) {
+    const watched = spy(ai.createCiMockAdapter({ results: item.results }));
+    const result = await ai.executeMailReply({
+      runId: "run-mail-case",
+      body: item.body,
+      provider: watched.provider,
+    });
+    assert.deepEqual(result, item.expected);
+    assert.equal(watched.calls.length, item.called);
+  }
+});
+
+test("GeminiとClaudeの差込口では下書きを作らず通信しない", async () => {
+  for (const family of ai.PRODUCT_PROVIDER_FAMILIES) {
+    const provider = ai.createProviderAdapter(family);
+    const { result, calls } = await withoutNetwork(() => ai.executeMailReply({
+      runId: "run-mail-closed",
+      body: mailInputToWire(fixture.input),
+      provider,
+    }));
+    assert.equal(calls.length, 0);
+    assert.deepEqual(result, { kind: "failed", code: "provider_permanent_failure" });
+  }
+});
