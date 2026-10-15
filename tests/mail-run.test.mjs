@@ -111,15 +111,61 @@ test("空の出力、拒否、壊れたJSON、不正な入力を完成と区別�
   }
 });
 
-test("GeminiとClaudeの差込口では下書きを作らず通信しない", async () => {
+test("テキストCapabilityが無い差込口は呼ばず、受付不明は失敗に潰さない", async () => {
   for (const family of ai.PRODUCT_PROVIDER_FAMILIES) {
-    const provider = ai.createProviderAdapter(family);
+    const watched = spy(ai.createProviderAdapter(family));
     const { result, calls } = await withoutNetwork(() => ai.executeMailReply({
       runId: "run-mail-closed",
       body: mailInputToWire(fixture.input),
-      provider,
+      provider: watched.provider,
     }));
     assert.equal(calls.length, 0);
-    assert.deepEqual(result, { kind: "failed", code: "provider_permanent_failure" });
+    assert.equal(watched.calls.length, 0);
+    assert.deepEqual(result, { kind: "failed", code: "unsupported_model" });
   }
+
+  const secret = "synthetic-provider-secret";
+  const leaking = spy({
+    id: "ci-mock",
+    modelId: "ci-mock",
+    capabilities: new Set(["text"]),
+    async execute() {
+      return { kind: "permanent_failure", errorCode: secret };
+    },
+  });
+  const leaked = await ai.executeMailReply({
+    runId: "run-mail-secret",
+    body: mailInputToWire(fixture.input),
+    provider: leaking.provider,
+  });
+  assert.deepEqual(leaked, { kind: "failed", code: "provider_permanent_failure" });
+  assert.equal(JSON.stringify(leaked).includes(secret), false);
+
+  const exploding = spy({
+    id: "ci-mock",
+    modelId: "ci-mock",
+    capabilities: new Set(["text"]),
+    async execute() {
+      throw new Error(secret);
+    },
+  });
+  const exploded = await ai.executeMailReply({
+    runId: "run-mail-throw",
+    body: mailInputToWire(fixture.input),
+    provider: exploding.provider,
+  });
+  assert.deepEqual(exploded, {
+    kind: "acceptance_unknown",
+    code: "provider_execution_state_unknown",
+  });
+  assert.equal(JSON.stringify(exploded).includes(secret), false);
+
+  const pending = await ai.executeMailReply({
+    runId: "run-mail-pending",
+    body: mailInputToWire(fixture.input),
+    provider: ai.createCiMockAdapter({
+      results: [{ kind: "acceptance_unknown", errorCode: "provider_timeout" }],
+    }),
+  });
+  assert.deepEqual(pending, { kind: "acceptance_unknown", code: "provider_timeout" });
 });

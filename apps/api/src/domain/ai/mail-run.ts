@@ -6,10 +6,12 @@ import {
 } from "@minori/contracts";
 
 import type { FailedOutcomeCode } from "./outcome.js";
-import type {
-  ProviderAcceptanceUnknownCode,
-  ProviderAdapter,
-  ProviderRefusalCode,
+import {
+  missingCapabilities,
+  normalizeProviderResult,
+  type ProviderAcceptanceUnknownCode,
+  type ProviderAdapter,
+  type ProviderRefusalCode,
 } from "./provider.js";
 
 export const MAIL_REPLY_MAX_OUTPUT_TOKENS = 1024;
@@ -18,10 +20,8 @@ export type MailReplyRun =
   | { readonly kind: "completed"; readonly draft: MailReplyDraft }
   | { readonly kind: "empty" }
   | { readonly kind: "refused"; readonly code: ProviderRefusalCode }
-  | {
-      readonly kind: "failed";
-      readonly code: FailedOutcomeCode | ProviderAcceptanceUnknownCode;
-    };
+  | { readonly kind: "failed"; readonly code: FailedOutcomeCode }
+  | { readonly kind: "acceptance_unknown"; readonly code: ProviderAcceptanceUnknownCode };
 
 export async function executeMailReply(input: {
   readonly runId: string;
@@ -30,12 +30,21 @@ export async function executeMailReply(input: {
 }): Promise<MailReplyRun> {
   const parsed = parseMailInput(input.body);
   if (parsed.kind === "rejected") return { kind: "failed", code: "invalid_request" };
-  const result = await input.provider.execute({
-    runId: input.runId,
-    attemptNumber: 1,
-    input: renderMailPrompt(parsed.value),
-    maxOutputTokens: MAIL_REPLY_MAX_OUTPUT_TOKENS,
-  });
+  if (missingCapabilities(input.provider, new Set(["text"])).length > 0) {
+    return { kind: "failed", code: "unsupported_model" };
+  }
+  let raw: unknown;
+  try {
+    raw = await input.provider.execute({
+      runId: input.runId,
+      attemptNumber: 1,
+      input: renderMailPrompt(parsed.value),
+      maxOutputTokens: MAIL_REPLY_MAX_OUTPUT_TOKENS,
+    });
+  } catch {
+    return { kind: "acceptance_unknown", code: "provider_execution_state_unknown" };
+  }
+  const result = normalizeProviderResult(raw);
   switch (result.kind) {
     case "succeeded": {
       const output = parseMailOutput(result.output);
@@ -52,7 +61,7 @@ export async function executeMailReply(input: {
     case "permanent_failure":
       return { kind: "failed", code: result.errorCode };
     case "acceptance_unknown":
-      return { kind: "failed", code: result.errorCode };
+      return { kind: "acceptance_unknown", code: result.errorCode };
     default: {
       const unreachable: never = result;
       return unreachable;
