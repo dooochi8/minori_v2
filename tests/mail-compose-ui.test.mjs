@@ -43,6 +43,12 @@ test("メール入力は既存仕様の要点・トーン・言語を継承し�
   }
   assert.match(components, /返信文面を生成（準備中）/u);
   assert.match(components, /disabled aria-disabled="true"/u);
+  assert.match(components, /確認へ進む/u);
+  assert.match(components, /個人情報の確認/u);
+  assert.match(components, /確認して続ける/u);
+  assert.match(components, /この機能はまだ公開されていません/u);
+  assert.match(components, /生成は始まりません/u);
+  assert.doesNotMatch(components, /VersionSharePanel/u);
   assert.doesNotMatch(components, /fetch\(/u);
   assert.doesNotMatch(components, /localStorage|sessionStorage|indexedDB/u);
 });
@@ -56,6 +62,10 @@ test("件名・本文の明示コピーは実状態を表示し、元出力を�
   assert.match(components, /disabled=\{!canUseSource\}/u);
   assert.match(components, /本文に編集内容があるため、元出力で上書きしません/u);
   assert.match(components, /件名と本文の境界は推測していません/u);
+  const subject = components.slice(components.indexOf('id="mail-subject"'), components.indexOf('id="mail-body"'));
+  const body = components.slice(components.indexOf('id="mail-body"'), components.indexOf("mail-generate-title"));
+  assert.doesNotMatch(subject, /reduceMailCheck/u);
+  assert.doesNotMatch(body, /reduceMailCheck/u);
   assert.match(components, /run\.featureId !== "mail"/u);
   assert.match(components, /run\.status !== "succeeded"/u);
   assert.match(components, /run\.settlementStatus !== "settled"/u);

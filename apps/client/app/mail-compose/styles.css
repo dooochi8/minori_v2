@@ -283,6 +283,18 @@
   background: var(--app-accent-strong);
 }
 
+.mail-compose-check-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.mail-compose-check-actions .mail-compose-secondary,
+.mail-compose-check-actions .mail-compose-copy {
+  margin-top: 0;
+}
+
 .mail-compose-copy:active,
 .mail-compose-secondary:active,
 .mail-compose-generate:active {
