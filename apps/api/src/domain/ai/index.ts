@@ -35,6 +35,8 @@ export type {
   ProviderResult,
   RepairableFailureReason,
 } from "./provider.js";
+export { executeMailReply, MAIL_REPLY_MAX_OUTPUT_TOKENS } from "./mail-run.js";
+export type { MailReplyRun } from "./mail-run.js";
 export {
   createCiMockAdapter,
   createProviderAdapter,
