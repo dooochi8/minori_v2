@@ -1,4 +1,5 @@
 import {
+  CORE6_FEATURES,
   createHealthResponse,
   type EmailVerificationResponse,
   type PublicApiError,
@@ -345,15 +346,6 @@ async function clearSessionCookie(
   );
   return copySetCookie(upstream, new Headers({ "content-type": "application/json" }));
 }
-
-const CORE6_FEATURES = [
-  { id: "mail", name: "メール返信", available: false, ui_type: "form" },
-  { id: "seisaku", name: "製作レシピ", available: false, ui_type: "form" },
-  { id: "nurie", name: "ぬりえ", available: false, ui_type: "form" },
-  { id: "illust", name: "イラスト", available: false, ui_type: "form" },
-  { id: "unlimited", name: "minori AI", available: false, ui_type: "chat" },
-  { id: "youroku", name: "指導要録", available: false, ui_type: "form" },
-] as const;
 
 export function createApp(options: AuthRuntimeOptions = {}, services: AppServiceOptions = {}) {
   const app = new Hono<AppEnvironment>();
