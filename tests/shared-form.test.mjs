@@ -1,0 +1,53 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+
+const model = await import("../apps/client/dist/types/app/shared-form/model.js");
+const [route, components, routes] = await Promise.all([
+  readFile(new URL("../apps/client/app/routes/shared-form.tsx", import.meta.url), "utf8"),
+  readFile(new URL("../apps/client/app/shared-form/components.tsx", import.meta.url), "utf8"),
+  readFile(new URL("../apps/client/app/routes.ts", import.meta.url), "utf8"),
+]);
+
+test("確認が必要な入力は実行中の前に止まり、空入力では進まない", () => {
+  let state = model.createSharedFormState();
+  state = model.reduceSharedForm(state, { type: "continue" }, true);
+  assert.equal(state.phase, "input");
+  assert.match(state.error, /入力/);
+  state = model.reduceSharedForm(state, { type: "edit", value: "園だよりの下書き" }, true);
+  state = model.reduceSharedForm(state, { type: "continue" }, true);
+  assert.equal(state.phase, "privacy");
+  state = model.reduceSharedForm(state, { type: "confirm" }, true);
+  assert.equal(state.phase, "running");
+  state = model.reduceSharedForm(state, { type: "finish", outcome: { kind: "completed", draft: "合成の下書き" } }, true);
+  assert.equal(state.phase, "result");
+  assert.equal(model.presentSharedForm(state.outcome).tone, "draft");
+});
+
+test("empty refused failed は完成下書きと区別し、partialの本文は持たない", () => {
+  const empty = model.presentSharedForm({ kind: "empty" });
+  const refused = model.presentSharedForm({ kind: "refused", code: "policy_refusal" });
+  const failed = model.presentSharedForm({ kind: "failed" });
+  const withheld = model.presentWithheldPartial();
+  assert.equal(empty.tone, "empty");
+  assert.equal(refused.tone, "refused");
+  assert.equal(failed.tone, "failed");
+  assert.equal(withheld.tone, "withheld");
+  for (const view of [empty, refused, failed, withheld]) {
+    assert.equal("draft" in view, false);
+    assert.notEqual(view.title, "下書き");
+  }
+  assert.doesNotMatch(JSON.stringify(withheld), /途中文|partial/u);
+});
+
+test("共通画面は合成結果だけを示し、通信とホームカタログを足さない", () => {
+  assert.match(routes, /route\("ai\/shared-form", "routes\/shared-form\.tsx"\)/u);
+  assert.match(route, /privacyNoticeRequired/u);
+  assert.match(route, /途中結果は表示しない/u);
+  assert.match(components, /確認して続ける/u);
+  assert.match(components, /実行中です/u);
+  assert.doesNotMatch(`${route}\n${components}`, /fetch\(|localStorage|indexedDB/u);
+  assert.match(components, /onRunRef/);
+  assert.doesNotMatch(components, /\[onRun,/u);
+  assert.doesNotMatch(route, /AI_APPS/u);
+});
