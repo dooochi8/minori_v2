@@ -7,6 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { once } from "node:events";
 import { Miniflare } from "miniflare";
+import { publishFeatures } from "@minori/contracts";
 import { createApp } from "../../dist/index.js";
 import { createDurableAiRepository } from "../../dist/domain/ai/persistence.js";
 
@@ -40,6 +41,7 @@ const aiConfig = { features: { mail: {
 } } };
 const app = createApp({ sendVerificationEmail: async (delivery) => { verificationDeliveries.push(delivery); } }, {
   invitations: { deliverInvitation: async (delivery) => { invitations.push(delivery); } },
+  featureManifest: publishFeatures(["mail"]),
   aiAcceptance: aiConfig,
 });
 const bindings = {
