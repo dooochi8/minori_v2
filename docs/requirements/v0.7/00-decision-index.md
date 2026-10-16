@@ -168,6 +168,10 @@
 |---|---|---|---|
 | D-11-1 | A | T-STREAM-01は08のSSE切断9パターンを各10回行う。回数は※提案値。合格は全体で最終結果を95%以上復元すること。断片の完全再現はT-STREAM-02（P1）に分け、Phase 0の26件には入れない | [08-phase0-test-plan.md](08-phase0-test-plan.md) |
 
+## HIRANO-477（2026-10-16）
+
+unlimited（chat、minori AI）は将来の候補。直近はやらない。Issueは Canceled のまま。表の行は残す。Q51の「外部ベータCore 6一斉提供」のうち、このチャットは直近の一斉提供に入れない。Q51の行は残す。直近かどうかの正本は [core6](05-ai-feature-specs/core6.md)、[01](01-product-requirements.md) の REQ-APP-02、[07](07-release-migration.md)、[11](11-requirements-traceability.md)。
+
 ## 優先順位
 
 ユーザーの最新明示回答 ＞ 以前の回答 ＞ 旧文書の推奨。外部サービス規約・技術制約と衝突する場合は、黙ってどちらかへ変更せずリスク台帳へ記載する。

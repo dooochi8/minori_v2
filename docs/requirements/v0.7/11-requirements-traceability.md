@@ -58,6 +58,8 @@ Mustは記載Phaseの完了条件。Shouldは不足時の影響と受容を記�
 
 REQ-API-02の副Test IDはT-STREAM-02（P1、D-11-1）。上表のTest IDはPhase 0の照合に使うT-STREAM-01のままとする。
 
+REQ-APP-02の直近の完了に unlimited（chat）は数えない。表の「6機能」は履歴の文言で、直近は mail、seisaku、nurie、illust、youroku の5機能（HIRANO-477、2026-10-16）。
+
 ## 個別AI App試験
 
 | 機能 | テストID | 正本 |
@@ -68,3 +70,5 @@ REQ-API-02の副Test IDはT-STREAM-02（P1、D-11-1）。上表のTest IDはPhas
 | illust | T-FEAT-04 | [Core 6](05-ai-feature-specs/core6.md) |
 | unlimited | T-FEAT-05 | [Core 6](05-ai-feature-specs/core6.md) |
 | youroku | T-FEAT-06 | [Core 6](05-ai-feature-specs/core6.md) |
+
+unlimited（T-FEAT-05）は将来の候補。直近はやらない（HIRANO-477、2026-10-16）。行は残す。
