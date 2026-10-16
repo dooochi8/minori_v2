@@ -6,7 +6,7 @@ minori v2の現行要件基準点は [`v0.7/`](./v0.7/README.md) です。`v0.6/
 
 - Source chat: `2026/09/14_minori_v2_要件定義`
 - v0.6 imported: 2026-09-21 JST
-- v0.7 revised: 2026-10-09 JST（CR-001〜CR-004。判断17件は仮決定）。2026-10-10 JSTに判断3件を追加
+- v0.7 revised: 2026-10-09 JST（CR-001〜CR-004。判断17件は仮決定）。2026-10-10 JSTに判断3件を追加。2026-10-16 JSTに unlimited（chat）を直近対象から外した（HIRANO-477）
 - Source ZIP SHA-256: `6896380ef8e3cb597591756948f360adbcea75b0ae4d14127d8409b711b86a89`
 - v0.6 validation: 81 decisions, 51 requirements, 158 local links, 27 OpenAPI operations
 - v0.7 validation: 81 decisions, 33 provisional decisions, 51 requirements, 193 local links, 43 OpenAPI operations, 13 JSON Schema components, 360 local OpenAPI refs

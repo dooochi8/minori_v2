@@ -5,7 +5,7 @@ Mustは記載Phaseの完了条件。Shouldは不足時の影響と受容を記�
 | ID | 優先度 | Phase | 内容 | 受入条件 | Test ID | 正本 |
 |---|---|---|---|---|---|---|
 | REQ-APP-01 | Must | P1 | 独立AI App | カードから専用画面へ遷移し別Appの入力・履歴が混在しない | T-APP-01 | [01-product-requirements.md](01-product-requirements.md) |
-| REQ-APP-02 | Must | P1 | Core 6段階公開 | 外部ベータは6機能、準備中Appは実行不可 | T-APP-02 | [01-product-requirements.md](01-product-requirements.md) |
+| REQ-APP-02 | Must | P1 | Core 6段階公開 | 外部ベータの直近は mail、seisaku、nurie、illust、youroku。unlimited（chat）は将来の候補。直近はやらない（HIRANO-477、2026-10-16）。準備中Appは実行不可 | T-APP-02 | [01-product-requirements.md](01-product-requirements.md) |
 | REQ-APP-03 | Must | P1 | 画面基準・操作性 | Safe Area・拡大文字・入力・結果の操作を対象端末で確認 | T-UI-01 | [01-product-requirements.md](01-product-requirements.md) |
 | REQ-APP-04 | Must | P1 | 下書き／人の確認 | 外部へ自動送信・提出する経路がない | T-SAFE-01 | [01-product-requirements.md](01-product-requirements.md) |
 | REQ-PLAT-01 | Must | P0→P1 | Web／iOS共通 | 同じ契約で対象WebとiPhone・iPadが操作可能 | T-PLAT-01 | [01-product-requirements.md](01-product-requirements.md) |
@@ -58,7 +58,7 @@ Mustは記載Phaseの完了条件。Shouldは不足時の影響と受容を記�
 
 REQ-API-02の副Test IDはT-STREAM-02（P1、D-11-1）。上表のTest IDはPhase 0の照合に使うT-STREAM-01のままとする。
 
-REQ-APP-02の直近の完了に unlimited（chat）は数えない。表の「6機能」は履歴の文言で、直近は mail、seisaku、nurie、illust、youroku の5機能（HIRANO-477、2026-10-16）。
+REQ-APP-02の以前の受入は「外部ベータは6機能、準備中Appは実行不可」。直近はその6機能から unlimited（chat）を外した5機能（HIRANO-477、2026-10-16）。
 
 ## 個別AI App試験
 
