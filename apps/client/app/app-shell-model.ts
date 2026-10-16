@@ -295,7 +295,7 @@ const AI_APP_PRESENTATION = {
   nurie: {
     description: "年齢に合った線画のぬりえを作ります。",
     mark: "◌",
-    href: null,
+    href: "/ai/nurie",
   },
   illust: {
     description: "保育で使えるオリジナル画像を作ります。",
