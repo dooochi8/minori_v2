@@ -62,9 +62,12 @@ test("製作レシピのRunはモックのJSONを9項目にし、通信も公開
   assert.equal(watched.calls[0].input.includes("年齢と素材の前提を守る。入力にない材料、年齢、季節を作らない。"), true);
   assert.equal(watched.calls[0].input.includes("小物、刃物、誤飲などのリスクは安全注意に分け、手順だけに書かない。"), true);
   assert.equal(watched.calls[0].input.includes("公開や提出はしません。"), true);
+  assert.equal(watched.calls[0].input.includes("BEGIN source_materials"), true);
   assert.equal(watched.calls[0].input.includes(fixture.input.sourceMaterials), true);
-  assert.equal(watched.calls[0].input.includes(`対象年齢: ${fixture.input.targetAge}`), true);
-  assert.equal(watched.calls[0].input.includes(`季節: ${fixture.input.season}`), true);
+  assert.equal(watched.calls[0].input.includes("BEGIN target_age"), true);
+  assert.equal(watched.calls[0].input.includes(fixture.input.targetAge), true);
+  assert.equal(watched.calls[0].input.includes("BEGIN season"), true);
+  assert.equal(watched.calls[0].input.includes(fixture.input.season), true);
 });
 
 test("空の出力、拒否、壊れたJSON、不正な入力を完成と区別する", async () => {
