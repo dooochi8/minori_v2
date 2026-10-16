@@ -52,6 +52,7 @@ async function withoutNetwork(run) {
 
 test("評価は全Fixtureをモックだけで通し、runnableはfalseのままにする", async () => {
   assert.deepEqual(featureAccess("seisaku"), { registered: true, runnable: false, allowed: false });
+  assert.equal(SEISAKU_FIXTURES.length > 0, true);
 
   for (const fixture of SEISAKU_FIXTURES) {
     const prompt = renderSeisakuPrompt(fixture.input);
