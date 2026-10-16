@@ -288,13 +288,13 @@ test("園状態は未接続、空、失敗、取得済みを別の案内にす�
   assert.match(GARDEN_STATUS_COPY.ready.description, /選択/u);
 });
 
-test("AI Appの入口はカタログのhrefだけで、mail以外は遷移できない", () => {
+test("AI Appの入口はカタログのhrefだけで、未接続の機能はhrefを持たない", () => {
   assert.deepEqual(
     AI_APPS.map((app) => [app.id, app.availability, app.href]),
     [
       ["mail", "coming_soon", "/ai/mail"],
       ["seisaku", "coming_soon", "/ai/seisaku"],
-      ["nurie", "coming_soon", null],
+      ["nurie", "coming_soon", "/ai/nurie"],
       ["illust", "coming_soon", null],
       ["unlimited", "coming_soon", null],
       ["youroku", "coming_soon", null],

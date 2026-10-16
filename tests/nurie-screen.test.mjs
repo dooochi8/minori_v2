@@ -1,0 +1,74 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { NURIE_TEXT_MAX_LENGTH } from "../packages/contracts/dist/index.js";
+
+const phases = await import("../apps/client/dist/types/app/nurie-compose/phases.js");
+
+const ready = {
+  theme: "ぞう",
+  targetAge: "1〜2歳",
+};
+
+test("空の題材では個人情報の確認へ進まず、項目ごとの案内を出す", () => {
+  let state = phases.createNurieCheckState();
+  state = phases.reduceNurieCheck(state, {
+    type: "continue",
+    draft: { ...ready, theme: "  " },
+  });
+  assert.equal(state.phase, "input");
+  assert.equal(state.error, "テーマを入力してください。");
+
+  state = phases.reduceNurieCheck(state, {
+    type: "continue",
+    draft: { ...ready, targetAge: "" },
+  });
+  assert.equal(state.error, "対象年齢を選んでください。");
+
+  state = phases.reduceNurieCheck(state, {
+    type: "continue",
+    draft: { ...ready, targetAge: "年長" },
+  });
+  assert.equal(state.error, "対象年齢を選んでください。");
+
+  state = phases.reduceNurieCheck(state, {
+    type: "continue",
+    draft: { ...ready, theme: "あ".repeat(NURIE_TEXT_MAX_LENGTH + 1) },
+  });
+  assert.equal(state.phase, "input");
+  assert.equal(state.error, "テーマを入力してください。");
+});
+
+test("確認は個人情報の確認で止まり、未公開を表示して生成へ進まない", () => {
+  let state = phases.createNurieCheckState();
+  state = phases.reduceNurieCheck(state, { type: "confirm" });
+  assert.deepEqual(state, { phase: "input", error: null });
+
+  state = phases.reduceNurieCheck(state, {
+    type: "continue",
+    draft: { ...ready, theme: "👍".repeat(NURIE_TEXT_MAX_LENGTH) },
+  });
+  assert.equal(state.phase, "privacy");
+
+  state = phases.reduceNurieCheck(state, { type: "continue", draft: ready });
+  assert.equal(state.phase, "privacy");
+
+  state = phases.reduceNurieCheck(state, { type: "confirm" });
+  assert.deepEqual(state, { phase: "unpublished", error: null });
+
+  state = phases.reduceNurieCheck(state, { type: "confirm" });
+  assert.equal(state.phase, "unpublished");
+});
+
+test("題材の編集と戻りは入力へ戻り、入力中の案内は戻りでは消えない", () => {
+  let state = phases.reduceNurieCheck(phases.createNurieCheckState(), { type: "continue", draft: ready });
+  state = phases.reduceNurieCheck(state, { type: "confirm" });
+  state = phases.reduceNurieCheck(state, { type: "edit" });
+  assert.deepEqual(state, { phase: "input", error: null });
+
+  state = phases.reduceNurieCheck(state, { type: "continue", draft: ready });
+  state = phases.reduceNurieCheck(state, { type: "back" });
+  assert.equal(state.phase, "input");
+  state = phases.reduceNurieCheck({ phase: "input", error: "テーマを入力してください。" }, { type: "back" });
+  assert.equal(state.error, "テーマを入力してください。");
+});

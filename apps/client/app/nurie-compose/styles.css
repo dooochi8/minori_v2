@@ -1,0 +1,465 @@
+.nurie-compose-page {
+  min-width: 0;
+}
+
+.nurie-compose-heading {
+  max-width: 56rem;
+}
+
+.nurie-compose-heading h1 {
+  max-width: none;
+}
+
+.nurie-compose-heading > p:last-child {
+  max-width: 42rem;
+  margin: 1rem 0 0;
+  color: var(--app-muted);
+  line-height: 1.75;
+}
+
+.nurie-compose-policy {
+  max-width: 56rem;
+  margin-top: 1.25rem;
+  padding: 1rem 1.15rem;
+  border: 1px solid color-mix(in srgb, var(--app-warm) 34%, var(--app-line));
+  border-left: 0.3rem solid var(--app-warm);
+  border-radius: 0.95rem;
+  background: var(--app-surface-soft);
+}
+
+.nurie-compose-policy .step-label {
+  margin-bottom: 0.45rem;
+}
+
+.nurie-compose-policy h2 {
+  margin: 0;
+  color: var(--app-ink);
+  font-size: 1rem;
+  line-height: 1.45;
+}
+
+.nurie-compose-policy__text {
+  margin: 0.45rem 0 0;
+  color: var(--app-muted);
+  font-size: 0.8125rem;
+  line-height: 1.65;
+}
+
+.nurie-compose-back {
+  display: inline-block;
+  margin-bottom: 1.7rem;
+  color: var(--app-link);
+  font-size: 0.82rem;
+  font-weight: 750;
+  text-decoration: none;
+}
+
+.nurie-compose-form {
+  max-width: 56rem;
+  margin-top: 1.8rem;
+  display: grid;
+  gap: 1rem;
+}
+
+.nurie-compose-card,
+.nurie-compose-source,
+.nurie-compose-submit-card {
+  min-width: 0;
+  padding: clamp(1.1rem, 3vw, 1.65rem);
+  border: 1px solid var(--app-line);
+  border-radius: 1.25rem;
+  background: var(--app-surface);
+  box-shadow: var(--app-shadow);
+}
+
+.nurie-compose-card__heading,
+.nurie-compose-source__heading {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.nurie-compose-card__heading h2,
+.nurie-compose-source__heading h2,
+.nurie-compose-submit-card h2 {
+  margin: 0;
+  color: var(--app-ink);
+  font-family: var(--font-primary);
+  font-size: 1.3rem;
+}
+
+.nurie-compose-badge {
+  flex: 0 0 auto;
+  padding: 0.3rem 0.5rem;
+  border-radius: 999px;
+  color: var(--app-link);
+  background: var(--app-surface-soft);
+  font-size: 0.8125rem;
+  font-weight: 800;
+}
+
+.nurie-compose-field {
+  min-width: 0;
+  margin-top: 1.25rem;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.nurie-compose-field > span,
+.nurie-compose-field__label label {
+  color: var(--app-ink);
+  font-size: 0.86rem;
+  font-weight: 750;
+}
+
+.nurie-compose-field > span small {
+  margin-left: 0.35rem;
+  color: var(--app-link);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.nurie-compose-field em {
+  color: var(--app-muted);
+  font-size: 0.8125rem;
+  font-style: normal;
+  line-height: 1.55;
+}
+
+.nurie-compose-field input,
+.nurie-compose-field textarea,
+.nurie-compose-field select,
+.nurie-compose-edit-field input,
+.nurie-compose-edit-field textarea {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  min-height: 2.9rem;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--app-control-line);
+  border-radius: 0.75rem;
+  color: var(--app-ink);
+  background: var(--app-bg);
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1.55;
+}
+
+.nurie-compose-field textarea {
+  min-height: 8rem;
+  resize: vertical;
+}
+
+.nurie-compose-field input:focus,
+.nurie-compose-field textarea:focus,
+.nurie-compose-field select:focus,
+.nurie-compose-edit-field input:focus,
+.nurie-compose-edit-field textarea:focus {
+  border-color: var(--app-accent);
+  outline: 0.2rem solid var(--app-focus);
+  outline-offset: 0;
+}
+
+.nurie-compose-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.nurie-compose-options .nurie-compose-field {
+  min-width: 0;
+}
+
+.nurie-compose-privacy,
+.nurie-compose-source__note,
+.nurie-compose-submit-card p:last-child {
+  margin: 1.15rem 0 0;
+  color: var(--app-muted);
+  font-size: 0.8125rem;
+  line-height: 1.7;
+}
+
+.nurie-compose-source {
+  overflow: hidden;
+}
+
+.nurie-compose-source__heading > span {
+  max-width: 45%;
+  overflow-wrap: anywhere;
+  color: var(--app-muted);
+  font-size: 0.8125rem;
+  text-align: right;
+}
+
+.nurie-compose-source pre {
+  max-width: 100%;
+  margin: 1rem 0 0;
+  padding: 1rem;
+  overflow: auto;
+  border: 1px solid var(--app-line);
+  border-radius: 0.85rem;
+  color: var(--app-ink);
+  background: var(--app-bg);
+  font: inherit;
+  font-size: 0.9rem;
+  line-height: 1.75;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.nurie-compose-source--notice {
+  box-shadow: none;
+}
+
+.nurie-compose-source--notice h2 {
+  margin: 0;
+  color: var(--app-ink);
+  font-family: var(--font-primary);
+  font-size: 1.15rem;
+}
+
+.nurie-compose-source--notice p:last-child {
+  margin: 0.65rem 0 0;
+  color: var(--app-muted);
+  font-size: 0.8125rem;
+  line-height: 1.65;
+}
+
+.nurie-compose-source__warning {
+  margin: 0.8rem 0 0;
+  color: var(--app-error-ink);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1.6;
+}
+
+.nurie-compose-source--error {
+  border-color: color-mix(in srgb, var(--app-warm) 40%, var(--app-line));
+}
+
+.nurie-compose-field__label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.nurie-compose-edit-field {
+  min-width: 0;
+  margin-top: 1.25rem;
+}
+
+.nurie-compose-edit-field textarea {
+  min-height: 13rem;
+  margin-top: 0.45rem;
+  resize: vertical;
+}
+
+.nurie-compose-copy,
+.nurie-compose-secondary {
+  min-height: 2.75rem;
+  margin: 0;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--app-line);
+  border-radius: 0.7rem;
+  color: var(--app-ink);
+  background: var(--app-surface-soft);
+  box-shadow: none;
+  font-size: 0.8125rem;
+  font-weight: 750;
+  transition: transform 160ms ease-out, border-color 140ms ease, background-color 140ms ease;
+}
+
+.nurie-compose-copy:disabled,
+.nurie-compose-secondary:disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
+}
+
+.nurie-compose-secondary {
+  margin-top: 1rem;
+  color: var(--app-on-accent);
+  background: var(--app-accent-strong);
+}
+
+.nurie-compose-check-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.nurie-compose-check-actions .nurie-compose-secondary,
+.nurie-compose-check-actions .nurie-compose-copy {
+  margin-top: 0;
+}
+
+.nurie-compose-copy:active,
+.nurie-compose-secondary:active,
+.nurie-compose-generate:active {
+  transform: scale(0.97);
+}
+
+.nurie-compose-copy-status {
+  margin: 0.9rem 0 0;
+  color: var(--app-link);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1.55;
+}
+
+.nurie-compose-submit-card {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 1.25rem;
+  box-shadow: none;
+  background: var(--app-surface-soft);
+}
+
+.nurie-compose-generate {
+  min-width: min(100%, 13rem);
+  min-height: 2.9rem;
+  margin: 0;
+  padding: 0.65rem 0.85rem;
+  border-radius: 0.8rem;
+  color: var(--app-on-accent);
+  background: var(--app-accent-strong);
+  font-size: 0.8125rem;
+  transition: transform 160ms ease-out, background-color 140ms ease;
+}
+
+.nurie-compose-generate:disabled {
+  cursor: not-allowed;
+  opacity: 0.56;
+}
+
+.nurie-leave-dialog {
+  width: min(30rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  box-sizing: border-box;
+  overflow: auto;
+  padding: clamp(1rem, 4vw, 1.5rem);
+  border: 1px solid var(--app-line);
+  border-radius: 1.1rem;
+  color: var(--app-ink);
+  background: var(--app-surface);
+  box-shadow: var(--app-shadow);
+  overflow-wrap: anywhere;
+}
+
+.nurie-leave-dialog::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+
+.nurie-leave-dialog h2 {
+  margin: 0;
+  font-size: 1.2rem;
+  line-height: 1.5;
+}
+
+.nurie-leave-dialog p {
+  margin: 0.8rem 0 1.25rem;
+  color: var(--app-muted);
+  font-size: 1rem;
+  line-height: 1.7;
+}
+
+.nurie-leave-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.nurie-leave-dialog__actions button {
+  flex: 1 1 11rem;
+  min-width: 0;
+  min-height: 2.75rem;
+  margin: 0;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--app-control-line);
+  border-radius: 0.7rem;
+  font: inherit;
+  font-weight: 700;
+  line-height: 1.5;
+  box-shadow: none;
+  transform: none;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.nurie-leave-dialog__stay {
+  color: var(--app-on-accent);
+  background: var(--app-accent-strong);
+}
+
+.nurie-leave-dialog__discard {
+  color: var(--app-ink);
+  background: var(--app-surface-soft);
+}
+
+.nurie-leave-dialog__actions button:focus-visible {
+  outline: 0.2rem solid var(--app-focus);
+  outline-offset: 0.2rem;
+}
+
+.nurie-leave-dialog__actions button:active {
+  color: var(--app-on-accent);
+  background: var(--primary-dark);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .nurie-leave-dialog__actions button:hover:not(:active) {
+    border-color: var(--app-accent);
+    color: var(--app-on-accent);
+    background: var(--primary-light);
+  }
+
+  .nurie-compose-copy:hover:not(:disabled) {
+    border-color: var(--app-accent);
+    color: var(--app-ink);
+  }
+
+  .nurie-compose-secondary:hover:not(:disabled) {
+    background: var(--app-accent);
+  }
+}
+
+@media (max-width: 32rem) {
+  .nurie-compose-options {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+
+  .nurie-compose-submit-card {
+    display: grid;
+  }
+
+  .nurie-compose-generate {
+    width: 100%;
+  }
+
+  .nurie-compose-source__heading {
+    display: grid;
+  }
+
+  .nurie-compose-source__heading > span {
+    max-width: 100%;
+    text-align: left;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nurie-leave-dialog__actions button,
+  .nurie-compose-copy,
+  .nurie-compose-secondary,
+  .nurie-compose-generate {
+    transition-duration: 0.01ms;
+  }
+
+  .nurie-compose-copy:active,
+  .nurie-compose-secondary:active,
+  .nurie-compose-generate:active {
+    transform: none;
+  }
+}
