@@ -1,0 +1,465 @@
+.illust-compose-page {
+  min-width: 0;
+}
+
+.illust-compose-heading {
+  max-width: 56rem;
+}
+
+.illust-compose-heading h1 {
+  max-width: none;
+}
+
+.illust-compose-heading > p:last-child {
+  max-width: 42rem;
+  margin: 1rem 0 0;
+  color: var(--app-muted);
+  line-height: 1.75;
+}
+
+.illust-compose-policy {
+  max-width: 56rem;
+  margin-top: 1.25rem;
+  padding: 1rem 1.15rem;
+  border: 1px solid color-mix(in srgb, var(--app-warm) 34%, var(--app-line));
+  border-left: 0.3rem solid var(--app-warm);
+  border-radius: 0.95rem;
+  background: var(--app-surface-soft);
+}
+
+.illust-compose-policy .step-label {
+  margin-bottom: 0.45rem;
+}
+
+.illust-compose-policy h2 {
+  margin: 0;
+  color: var(--app-ink);
+  font-size: 1rem;
+  line-height: 1.45;
+}
+
+.illust-compose-policy__text {
+  margin: 0.45rem 0 0;
+  color: var(--app-muted);
+  font-size: 0.8125rem;
+  line-height: 1.65;
+}
+
+.illust-compose-back {
+  display: inline-block;
+  margin-bottom: 1.7rem;
+  color: var(--app-link);
+  font-size: 0.82rem;
+  font-weight: 750;
+  text-decoration: none;
+}
+
+.illust-compose-form {
+  max-width: 56rem;
+  margin-top: 1.8rem;
+  display: grid;
+  gap: 1rem;
+}
+
+.illust-compose-card,
+.illust-compose-source,
+.illust-compose-submit-card {
+  min-width: 0;
+  padding: clamp(1.1rem, 3vw, 1.65rem);
+  border: 1px solid var(--app-line);
+  border-radius: 1.25rem;
+  background: var(--app-surface);
+  box-shadow: var(--app-shadow);
+}
+
+.illust-compose-card__heading,
+.illust-compose-source__heading {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.illust-compose-card__heading h2,
+.illust-compose-source__heading h2,
+.illust-compose-submit-card h2 {
+  margin: 0;
+  color: var(--app-ink);
+  font-family: var(--font-primary);
+  font-size: 1.3rem;
+}
+
+.illust-compose-badge {
+  flex: 0 0 auto;
+  padding: 0.3rem 0.5rem;
+  border-radius: 999px;
+  color: var(--app-link);
+  background: var(--app-surface-soft);
+  font-size: 0.8125rem;
+  font-weight: 800;
+}
+
+.illust-compose-field {
+  min-width: 0;
+  margin-top: 1.25rem;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.illust-compose-field > span,
+.illust-compose-field__label label {
+  color: var(--app-ink);
+  font-size: 0.86rem;
+  font-weight: 750;
+}
+
+.illust-compose-field > span small {
+  margin-left: 0.35rem;
+  color: var(--app-link);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.illust-compose-field em {
+  color: var(--app-muted);
+  font-size: 0.8125rem;
+  font-style: normal;
+  line-height: 1.55;
+}
+
+.illust-compose-field input,
+.illust-compose-field textarea,
+.illust-compose-field select,
+.illust-compose-edit-field input,
+.illust-compose-edit-field textarea {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  min-height: 2.9rem;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--app-control-line);
+  border-radius: 0.75rem;
+  color: var(--app-ink);
+  background: var(--app-bg);
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1.55;
+}
+
+.illust-compose-field textarea {
+  min-height: 8rem;
+  resize: vertical;
+}
+
+.illust-compose-field input:focus,
+.illust-compose-field textarea:focus,
+.illust-compose-field select:focus,
+.illust-compose-edit-field input:focus,
+.illust-compose-edit-field textarea:focus {
+  border-color: var(--app-accent);
+  outline: 0.2rem solid var(--app-focus);
+  outline-offset: 0;
+}
+
+.illust-compose-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.illust-compose-options .illust-compose-field {
+  min-width: 0;
+}
+
+.illust-compose-privacy,
+.illust-compose-source__note,
+.illust-compose-submit-card p:last-child {
+  margin: 1.15rem 0 0;
+  color: var(--app-muted);
+  font-size: 0.8125rem;
+  line-height: 1.7;
+}
+
+.illust-compose-source {
+  overflow: hidden;
+}
+
+.illust-compose-source__heading > span {
+  max-width: 45%;
+  overflow-wrap: anywhere;
+  color: var(--app-muted);
+  font-size: 0.8125rem;
+  text-align: right;
+}
+
+.illust-compose-source pre {
+  max-width: 100%;
+  margin: 1rem 0 0;
+  padding: 1rem;
+  overflow: auto;
+  border: 1px solid var(--app-line);
+  border-radius: 0.85rem;
+  color: var(--app-ink);
+  background: var(--app-bg);
+  font: inherit;
+  font-size: 0.9rem;
+  line-height: 1.75;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.illust-compose-source--notice {
+  box-shadow: none;
+}
+
+.illust-compose-source--notice h2 {
+  margin: 0;
+  color: var(--app-ink);
+  font-family: var(--font-primary);
+  font-size: 1.15rem;
+}
+
+.illust-compose-source--notice p:last-child {
+  margin: 0.65rem 0 0;
+  color: var(--app-muted);
+  font-size: 0.8125rem;
+  line-height: 1.65;
+}
+
+.illust-compose-source__warning {
+  margin: 0.8rem 0 0;
+  color: var(--app-error-ink);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1.6;
+}
+
+.illust-compose-source--error {
+  border-color: color-mix(in srgb, var(--app-warm) 40%, var(--app-line));
+}
+
+.illust-compose-field__label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.illust-compose-edit-field {
+  min-width: 0;
+  margin-top: 1.25rem;
+}
+
+.illust-compose-edit-field textarea {
+  min-height: 13rem;
+  margin-top: 0.45rem;
+  resize: vertical;
+}
+
+.illust-compose-copy,
+.illust-compose-secondary {
+  min-height: 2.75rem;
+  margin: 0;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--app-line);
+  border-radius: 0.7rem;
+  color: var(--app-ink);
+  background: var(--app-surface-soft);
+  box-shadow: none;
+  font-size: 0.8125rem;
+  font-weight: 750;
+  transition: transform 160ms ease-out, border-color 140ms ease, background-color 140ms ease;
+}
+
+.illust-compose-copy:disabled,
+.illust-compose-secondary:disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
+}
+
+.illust-compose-secondary {
+  margin-top: 1rem;
+  color: var(--app-on-accent);
+  background: var(--app-accent-strong);
+}
+
+.illust-compose-check-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.illust-compose-check-actions .illust-compose-secondary,
+.illust-compose-check-actions .illust-compose-copy {
+  margin-top: 0;
+}
+
+.illust-compose-copy:active,
+.illust-compose-secondary:active,
+.illust-compose-generate:active {
+  transform: scale(0.97);
+}
+
+.illust-compose-copy-status {
+  margin: 0.9rem 0 0;
+  color: var(--app-link);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1.55;
+}
+
+.illust-compose-submit-card {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 1.25rem;
+  box-shadow: none;
+  background: var(--app-surface-soft);
+}
+
+.illust-compose-generate {
+  min-width: min(100%, 13rem);
+  min-height: 2.9rem;
+  margin: 0;
+  padding: 0.65rem 0.85rem;
+  border-radius: 0.8rem;
+  color: var(--app-on-accent);
+  background: var(--app-accent-strong);
+  font-size: 0.8125rem;
+  transition: transform 160ms ease-out, background-color 140ms ease;
+}
+
+.illust-compose-generate:disabled {
+  cursor: not-allowed;
+  opacity: 0.56;
+}
+
+.illust-leave-dialog {
+  width: min(30rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  box-sizing: border-box;
+  overflow: auto;
+  padding: clamp(1rem, 4vw, 1.5rem);
+  border: 1px solid var(--app-line);
+  border-radius: 1.1rem;
+  color: var(--app-ink);
+  background: var(--app-surface);
+  box-shadow: var(--app-shadow);
+  overflow-wrap: anywhere;
+}
+
+.illust-leave-dialog::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+
+.illust-leave-dialog h2 {
+  margin: 0;
+  font-size: 1.2rem;
+  line-height: 1.5;
+}
+
+.illust-leave-dialog p {
+  margin: 0.8rem 0 1.25rem;
+  color: var(--app-muted);
+  font-size: 1rem;
+  line-height: 1.7;
+}
+
+.illust-leave-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.illust-leave-dialog__actions button {
+  flex: 1 1 11rem;
+  min-width: 0;
+  min-height: 2.75rem;
+  margin: 0;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--app-control-line);
+  border-radius: 0.7rem;
+  font: inherit;
+  font-weight: 700;
+  line-height: 1.5;
+  box-shadow: none;
+  transform: none;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.illust-leave-dialog__stay {
+  color: var(--app-on-accent);
+  background: var(--app-accent-strong);
+}
+
+.illust-leave-dialog__discard {
+  color: var(--app-ink);
+  background: var(--app-surface-soft);
+}
+
+.illust-leave-dialog__actions button:focus-visible {
+  outline: 0.2rem solid var(--app-focus);
+  outline-offset: 0.2rem;
+}
+
+.illust-leave-dialog__actions button:active {
+  color: var(--app-on-accent);
+  background: var(--primary-dark);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .illust-leave-dialog__actions button:hover:not(:active) {
+    border-color: var(--app-accent);
+    color: var(--app-on-accent);
+    background: var(--primary-light);
+  }
+
+  .illust-compose-copy:hover:not(:disabled) {
+    border-color: var(--app-accent);
+    color: var(--app-ink);
+  }
+
+  .illust-compose-secondary:hover:not(:disabled) {
+    background: var(--app-accent);
+  }
+}
+
+@media (max-width: 32rem) {
+  .illust-compose-options {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+
+  .illust-compose-submit-card {
+    display: grid;
+  }
+
+  .illust-compose-generate {
+    width: 100%;
+  }
+
+  .illust-compose-source__heading {
+    display: grid;
+  }
+
+  .illust-compose-source__heading > span {
+    max-width: 100%;
+    text-align: left;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .illust-leave-dialog__actions button,
+  .illust-compose-copy,
+  .illust-compose-secondary,
+  .illust-compose-generate {
+    transition-duration: 0.01ms;
+  }
+
+  .illust-compose-copy:active,
+  .illust-compose-secondary:active,
+  .illust-compose-generate:active {
+    transform: none;
+  }
+}

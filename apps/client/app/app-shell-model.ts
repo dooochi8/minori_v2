@@ -300,7 +300,7 @@ const AI_APP_PRESENTATION = {
   illust: {
     description: "保育で使えるオリジナル画像を作ります。",
     mark: "◇",
-    href: null,
+    href: "/ai/illust",
   },
   unlimited: {
     description: "日々の相談や調べものを支えます。",
