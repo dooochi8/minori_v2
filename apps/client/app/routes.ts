@@ -9,6 +9,7 @@ export default [
   route("members", "routes/members.tsx"),
   route("invitation/:invitationId", "routes/invitation.tsx"),
   route("ai/mail", "routes/mail.tsx"),
+  route("ai/seisaku", "routes/seisaku.tsx"),
   route("ai/shared-form", "routes/shared-form.tsx"),
   route("image-prep", "routes/image-prep.tsx"),
   route("runs", "routes/runs.tsx"),

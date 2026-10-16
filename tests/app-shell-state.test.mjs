@@ -293,7 +293,7 @@ test("AI Appの入口はカタログのhrefだけで、mail以外は遷移でき
     AI_APPS.map((app) => [app.id, app.availability, app.href]),
     [
       ["mail", "coming_soon", "/ai/mail"],
-      ["seisaku", "coming_soon", null],
+      ["seisaku", "coming_soon", "/ai/seisaku"],
       ["nurie", "coming_soon", null],
       ["illust", "coming_soon", null],
       ["unlimited", "coming_soon", null],

@@ -290,7 +290,7 @@ const AI_APP_PRESENTATION = {
   seisaku: {
     description: "年齢や素材に合わせた製作案を考えます。",
     mark: "✂",
-    href: null,
+    href: "/ai/seisaku",
   },
   nurie: {
     description: "年齢に合った線画のぬりえを作ります。",
