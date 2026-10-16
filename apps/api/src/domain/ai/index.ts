@@ -41,6 +41,8 @@ export { executeSeisaku, SEISAKU_MAX_OUTPUT_TOKENS } from "./seisaku-run.js";
 export type { SeisakuRun } from "./seisaku-run.js";
 export { executeNurie, NURIE_MAX_OUTPUT_TOKENS } from "./nurie-run.js";
 export type { NurieRun } from "./nurie-run.js";
+export { executeIllust, ILLUST_MAX_OUTPUT_TOKENS } from "./illust-run.js";
+export type { IllustRun } from "./illust-run.js";
 export {
   createCiMockAdapter,
   createProviderAdapter,
