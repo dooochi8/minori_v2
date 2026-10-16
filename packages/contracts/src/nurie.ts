@@ -155,6 +155,7 @@ function pngSize(bytes: Uint8Array): { readonly width: number; readonly height: 
   let width = 0;
   let height = 0;
   let images = 0;
+  let imageBytes = 0;
   let ended = false;
   while (offset < bytes.byteLength) {
     if (ended || offset + 12 > bytes.byteLength) return null;
@@ -178,8 +179,9 @@ function pngSize(bytes: Uint8Array): { readonly width: number; readonly height: 
       if (width === 0 || height === 0) return null;
       images += 1;
     }
+    if (type === "IDAT") imageBytes += length;
     if (type === "IEND") {
-      if (length !== 0 || images !== 1) return null;
+      if (length !== 0 || images !== 1 || imageBytes === 0) return null;
       ended = true;
     }
     offset = crcStart + 4;

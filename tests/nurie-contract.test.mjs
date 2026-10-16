@@ -136,4 +136,54 @@ test("空とPNG以外を線画と区別する", () => {
   assert.deepEqual(parseNurieOutput(image.slice(0, -4) + "AAAA"), { kind: "schema_invalid" });
   const twice = image + image;
   assert.equal(parseNurieOutput(twice).kind, "schema_invalid");
+  assert.deepEqual(parseNurieOutput(pngWithoutImageData()), { kind: "schema_invalid" });
+  assert.deepEqual(parseNurieOutput(pngWithEmptyImageData()), { kind: "schema_invalid" });
 });
+
+const crcTable = (() => {
+  const table = new Uint32Array(256);
+  for (let index = 0; index < 256; index += 1) {
+    let value = index;
+    for (let bit = 0; bit < 8; bit += 1) {
+      value = (value & 1) === 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1;
+    }
+    table[index] = value >>> 0;
+  }
+  return table;
+})();
+
+function crc32(bytes) {
+  let crc = 0xffffffff;
+  for (const byte of bytes) crc = crcTable[(crc ^ byte) & 0xff] ^ (crc >>> 8);
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function chunk(type, data) {
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(data.length);
+  const body = Buffer.concat([Buffer.from(type), data]);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(body));
+  return Buffer.concat([length, body, crc]);
+}
+
+function pngFrame(idat) {
+  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(1, 0);
+  ihdr.writeUInt32BE(1, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 2;
+  const parts = [signature, chunk("IHDR", ihdr)];
+  if (idat !== null) parts.push(chunk("IDAT", idat));
+  parts.push(chunk("IEND", Buffer.alloc(0)));
+  return Buffer.concat(parts).toString("base64");
+}
+
+function pngWithoutImageData() {
+  return pngFrame(null);
+}
+
+function pngWithEmptyImageData() {
+  return pngFrame(Buffer.alloc(0));
+}
