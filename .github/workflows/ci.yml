@@ -14,8 +14,10 @@ jobs:
   quality:
     name: Lint, typecheck, test, and build
     runs-on: ubuntu-latest
-    # Local D1/API and migration suites together exceed 10 minutes on hosted runners.
-    timeout-minutes: 15
+    # API suite measured 530s and 659s. The DB suite then stays silent for about 173s
+    # before its summary. A 15 minute job limit cancels that silent DB phase when
+    # the API suite is slow. 20 minutes covers the slow API run, the DB suite, and the build.
+    timeout-minutes: 20
     steps:
       - name: Check out repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
