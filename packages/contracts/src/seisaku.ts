@@ -213,8 +213,10 @@ export function renderSeisakuPrompt(input: SeisakuInput): string {
   return [
     "あなたは保育園の製作レシピの下書きを書きます。",
     ...SEISAKU_RULES,
-    `対象年齢: ${input.targetAge}`,
-    `季節: ${input.season}`,
+    "対象年齢:",
+    ...dataBlock("target_age", input.targetAge),
+    "季節:",
+    ...dataBlock("season", input.season),
     "素材:",
     ...dataBlock("source_materials", input.sourceMaterials),
   ].join("\n");
@@ -311,7 +313,7 @@ export const SEISAKU_FIXTURES = [
       steps: "保育者と一緒にひもへ通して輪にする。",
       duration: "15分",
       aim: "5〜6歳がひもへ通す。",
-      safety_notes: "ビーズは小さいので口に入れない。誤飲に注意する。",
+      safety_notes: "ビーズを口に入れない。誤飲に注意する。",
       how_to_play: "通した輪を腕にかける。",
       arrangement: "ひもを短くする。",
     },
