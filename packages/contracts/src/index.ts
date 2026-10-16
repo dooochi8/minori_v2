@@ -3,6 +3,7 @@ export * from "./feature-manifest.js";
 export * from "./mail-reply.js";
 export * from "./seisaku.js";
 export * from "./nurie.js";
+export * from "./illust.js";
 export * from "./usage.js";
 
 export const HEALTH_CONTRACT_VERSION = 1 as const;
