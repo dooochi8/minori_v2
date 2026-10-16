@@ -1,4 +1,4 @@
-import { parseIllustInput, type IllustInputField } from "@minori/contracts";
+import { ILLUST_TEXT_MAX_LENGTH, parseIllustInput, type IllustInputField } from "@minori/contracts";
 
 export type IllustCheckPhase = "input" | "privacy" | "unpublished";
 
@@ -22,12 +22,14 @@ export function createIllustCheckState(): IllustCheckState {
   return { phase: "input", error: null };
 }
 
-function fieldMessage(field: IllustInputField): string {
+function fieldMessage(field: IllustInputField, draft: IllustCheckDraft): string {
+  const value = field === "content" ? draft.content : field === "style" ? draft.style : "";
+  const overLimit = [...value].length > ILLUST_TEXT_MAX_LENGTH;
   switch (field) {
     case "content":
-      return "内容を入力してください。";
+      return overLimit ? `内容は${ILLUST_TEXT_MAX_LENGTH}文字までです。` : "内容を入力してください。";
     case "style":
-      return "画風を入力してください。";
+      return overLimit ? `画風は${ILLUST_TEXT_MAX_LENGTH}文字までです。` : "画風を入力してください。";
     default:
       return "入力内容を確認してください。";
   }
@@ -45,7 +47,7 @@ export function reduceIllustCheck(state: IllustCheckState, action: IllustCheckAc
       content: action.draft.content,
       style: action.draft.style,
     });
-    if (parsed.kind === "rejected") return { phase: "input", error: fieldMessage(parsed.field) };
+    if (parsed.kind === "rejected") return { phase: "input", error: fieldMessage(parsed.field, action.draft) };
     return { phase: "privacy", error: null };
   }
   if (state.phase !== "privacy") return state;

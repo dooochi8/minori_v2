@@ -36,7 +36,19 @@ test("空の題材では個人情報の確認へ進まず、項目ごとの案�
     draft: { ...ready, content: "あ".repeat(ILLUST_TEXT_MAX_LENGTH + 1) },
   });
   assert.equal(state.phase, "input");
-  assert.equal(state.error, "内容を入力してください。");
+  assert.equal(state.error, `内容は${ILLUST_TEXT_MAX_LENGTH}文字までです。`);
+
+  state = phases.reduceIllustCheck(state, {
+    type: "continue",
+    draft: { ...ready, style: "あ".repeat(ILLUST_TEXT_MAX_LENGTH + 1) },
+  });
+  assert.equal(state.error, `画風は${ILLUST_TEXT_MAX_LENGTH}文字までです。`);
+
+  state = phases.reduceIllustCheck(state, {
+    type: "continue",
+    draft: { ...ready, content: "👍".repeat(ILLUST_TEXT_MAX_LENGTH + 1) },
+  });
+  assert.equal(state.error, `内容は${ILLUST_TEXT_MAX_LENGTH}文字までです。`);
 });
 
 test("確認は個人情報の確認で止まり、未公開を表示して生成へ進まない", () => {
