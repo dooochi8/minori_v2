@@ -11,6 +11,7 @@ export default [
   route("ai/mail", "routes/mail.tsx"),
   route("ai/seisaku", "routes/seisaku.tsx"),
   route("ai/nurie", "routes/nurie.tsx"),
+  route("ai/illust", "routes/illust.tsx"),
   route("ai/shared-form", "routes/shared-form.tsx"),
   route("image-prep", "routes/image-prep.tsx"),
   route("runs", "routes/runs.tsx"),

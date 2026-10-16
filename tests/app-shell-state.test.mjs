@@ -295,7 +295,7 @@ test("AI Appの入口はカタログのhrefだけで、未接続の機能はhref
       ["mail", "coming_soon", "/ai/mail"],
       ["seisaku", "coming_soon", "/ai/seisaku"],
       ["nurie", "coming_soon", "/ai/nurie"],
-      ["illust", "coming_soon", null],
+      ["illust", "coming_soon", "/ai/illust"],
       ["unlimited", "coming_soon", null],
       ["youroku", "coming_soon", null],
     ],
