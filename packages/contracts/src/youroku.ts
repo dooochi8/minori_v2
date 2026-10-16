@@ -115,8 +115,7 @@ function boundedText(value: unknown): string | null {
 
 function parseGrade(value: unknown): YourokuGrade | null {
   if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  return YOUROKU_GRADES.find((grade) => grade === trimmed) ?? null;
+  return YOUROKU_GRADES.find((grade) => grade === value) ?? null;
 }
 
 function dataBlock(label: string, value: string): readonly [string, string, string] {

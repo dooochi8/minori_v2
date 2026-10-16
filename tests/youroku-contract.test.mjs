@@ -125,13 +125,17 @@ test("空、未知の学年、未知のキー、長すぎる入力は拒否し�
     kind: "rejected",
     field: "grade",
   });
+  assert.deepEqual(parseYourokuInput({ grade: " 年長 ", episode: "積み木で遊んだ。" }), {
+    kind: "rejected",
+    field: "grade",
+  });
   assert.deepEqual(parseYourokuInput({ grade: "年長", episode: "  " }), { kind: "rejected", field: "episode" });
   assert.equal(parseYourokuInput({
     grade: "年長",
     episode: "あ".repeat(YOUROKU_TEXT_MAX_LENGTH + 1),
   }).field, "episode");
   assert.equal(parseYourokuInput({
-    grade: " 年長 ",
+    grade: "年長",
     episode: "👍".repeat(YOUROKU_TEXT_MAX_LENGTH),
   }).kind, "accepted");
   assert.equal(parseYourokuInput({
