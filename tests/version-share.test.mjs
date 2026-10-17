@@ -92,3 +92,33 @@ test("AI原文へ手動で戻した本文も利用者の編集として保持す
   assert.equal(document.current, "A");
   assert.equal(document.versions.length, 0);
 });
+
+test("文書の由来は実編集と有効版の復元で切り替わり、同文の復元は改訂を増やさない", () => {
+  const generated = versions.beginFormDocument("A");
+  assert.equal(generated.currentSource, "generated");
+  assert.equal(versions.autosaveFormDocument(generated, "A"), generated);
+  const edited = versions.autosaveFormDocument(generated, "B");
+  assert.equal(edited.currentSource, "edited");
+  assert.equal(versions.restoreFormVersion(edited, -1), edited);
+  const saved = versions.saveFormVersion(generated);
+  const restored = versions.restoreFormVersion(saved, saved.versions[0].id);
+  assert.equal(restored.currentSource, "restored");
+  assert.equal(restored.revision, saved.revision);
+  assert.equal(restored.versions, saved.versions);
+  const regenerated = versions.regenerateFormDocument(restored, "B");
+  assert.equal(regenerated.currentSource, "restored");
+  assert.equal(regenerated.revision, restored.revision);
+  assert.equal(regenerated.current, "A");
+});
+
+test("未編集の本文だけがAI原文に追従し、同文の再生成は改訂を増やさない", () => {
+  const document = versions.beginFormDocument("A");
+  const same = versions.regenerateFormDocument(document, "A");
+  assert.equal(same.revision, document.revision);
+  assert.equal(same.currentSource, "generated");
+  assert.deepEqual(same.originals, ["A", "A"]);
+  const next = versions.regenerateFormDocument(same, "B");
+  assert.equal(next.current, "B");
+  assert.equal(next.currentSource, "generated");
+  assert.equal(next.revision, same.revision + 1);
+});

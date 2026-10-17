@@ -10,6 +10,7 @@ import {
 export function VersionSharePanel({
   document,
   disabled,
+  canRegenerate,
   snapshot,
   shareError,
   onEdit,
@@ -20,6 +21,7 @@ export function VersionSharePanel({
 }: {
   readonly document: FormDocument;
   readonly disabled: boolean;
+  readonly canRegenerate: boolean;
   readonly snapshot: ShareSnapshot | null;
   readonly shareError: string | null;
   readonly onEdit: (value: string) => void;
@@ -64,7 +66,7 @@ export function VersionSharePanel({
       <div className="shared-form-actions">
         <button type="button" disabled={disabled} onClick={onSave}>版として保存</button>
         <button type="button" className="secondary-button" disabled={disabled} onClick={copy}>コピー</button>
-        <button type="button" className="secondary-button" disabled={disabled} onClick={onRegenerate}>再生成</button>
+        <button type="button" className="secondary-button" disabled={disabled || !canRegenerate} onClick={onRegenerate}>再生成</button>
       </div>
       {copyNotice !== null ? <p role="status">{copyNotice}</p> : null}
       <p>保存した版 {document.versions.length}/20</p>

@@ -39,7 +39,9 @@ export function SharedForm({
   const dispatch = (action: SharedFormAction) => {
     setState((current) => reduceSharedForm(current, action, privacyNoticeRequired));
   };
-  const clearDocument = () => {
+  const startNewDocument = () => {
+    if (!window.confirm("入力、下書き、AI原文、保存した版、共有した内容を破棄して、新しく作成しますか？")) return;
+    setState(createSharedFormState());
     setFormDocument(null);
     setSnapshot(null);
     setShareError(null);
@@ -96,12 +98,14 @@ export function SharedForm({
           id="shared-form-input"
           value={state.input}
           disabled={state.phase === "running"}
-          onChange={(event) => {
-            clearDocument();
-            dispatch({ type: "edit", value: event.target.value });
-          }}
+          onChange={(event) => dispatch({ type: "edit", value: event.target.value })}
         />
       </label>
+      {state.input.length > 0 || formDocument !== null ? (
+        <button className="secondary-button" type="button" disabled={state.phase === "running"} onClick={startNewDocument}>
+          新しく作成
+        </button>
+      ) : null}
       {state.error !== null ? <p className="form-message form-message--error" role="alert">{state.error}</p> : null}
       {state.phase === "input" ? <button type="submit">確認へ進む</button> : null}
       {state.phase === "privacy" ? (
@@ -127,10 +131,7 @@ export function SharedForm({
           <button
             className="secondary-button"
             type="button"
-            onClick={() => {
-              clearDocument();
-              dispatch({ type: "back" });
-            }}
+            onClick={() => dispatch({ type: "back" })}
           >
             入力に戻る
           </button>
@@ -140,6 +141,7 @@ export function SharedForm({
         <VersionSharePanel
           document={formDocument}
           disabled={state.phase === "running"}
+          canRegenerate={state.phase === "result"}
           snapshot={snapshot}
           shareError={shareError}
           onEdit={(value) => setFormDocument((current) => current === null ? current : autosaveFormDocument(current, value))}

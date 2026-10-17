@@ -8,6 +8,7 @@ export interface FormVersion {
 export interface FormDocument {
   readonly originals: readonly string[];
   readonly current: string;
+  readonly currentSource: "generated" | "edited" | "restored";
   readonly revision: number;
   readonly versions: readonly FormVersion[];
   readonly nextVersionId: number;
@@ -29,6 +30,7 @@ export function beginFormDocument(original: string): FormDocument {
   return {
     originals: [original],
     current: original,
+    currentSource: "generated",
     revision: 1,
     versions: [],
     nextVersionId: 1,
@@ -37,7 +39,7 @@ export function beginFormDocument(original: string): FormDocument {
 
 export function autosaveFormDocument(document: FormDocument, text: string): FormDocument {
   if (text === document.current) return document;
-  return { ...document, current: text, revision: document.revision + 1 };
+  return { ...document, current: text, currentSource: "edited", revision: document.revision + 1 };
 }
 
 export function saveFormVersion(document: FormDocument): FormDocument {
@@ -51,14 +53,18 @@ export function saveFormVersion(document: FormDocument): FormDocument {
 
 export function restoreFormVersion(document: FormDocument, id: number): FormDocument {
   const version = document.versions.find((item) => item.id === id);
-  if (version === undefined || version.text === document.current) return document;
-  return { ...document, current: version.text, revision: document.revision + 1 };
+  if (version === undefined) return document;
+  return {
+    ...document,
+    current: version.text,
+    currentSource: "restored",
+    revision: document.revision + (version.text === document.current ? 0 : 1),
+  };
 }
 
 export function regenerateFormDocument(document: FormDocument, nextOriginal: string): FormDocument {
-  const previous = document.originals[document.originals.length - 1];
   const originals = [...document.originals, nextOriginal];
-  if (previous !== undefined && document.current !== previous) return { ...document, originals };
+  if (document.currentSource !== "generated") return { ...document, originals };
   if (document.current === nextOriginal) return { ...document, originals };
   return { ...document, originals, current: nextOriginal, revision: document.revision + 1 };
 }
