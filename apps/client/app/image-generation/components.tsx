@@ -1,0 +1,68 @@
+import { useEffect, useRef, useState } from "react";
+import type { AiRunImageResult } from "../ai-results/model";
+import { imageFileUrl } from "./model";
+import "./styles.css";
+
+export function SavedImageResult({ result, label = "生成した画像" }: {
+  readonly result: AiRunImageResult;
+  readonly label?: string;
+}) {
+  const [imageFailed, setImageFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [download, setDownload] = useState<"idle" | "downloading" | "done" | "failed">("idle");
+  const downloadGateRef = useRef(false);
+  const controllerRef = useRef<AbortController | null>(null);
+  useEffect(() => () => controllerRef.current?.abort(), [result.fileId]);
+
+  async function downloadImage() {
+    if (downloadGateRef.current) return;
+    downloadGateRef.current = true;
+    const controller = new AbortController();
+    controllerRef.current = controller;
+    setDownload("downloading");
+    try {
+      const response = await fetch(imageFileUrl(result.fileId, true), { credentials: "same-origin", signal: controller.signal });
+      if (!response.ok || response.headers.get("content-type")?.split(";")[0] !== "image/png" || !response.body) throw new Error("IMAGE_DOWNLOAD_UNAVAILABLE");
+      const reader = response.body.getReader();
+      const chunks: Uint8Array<ArrayBuffer>[] = [];
+      let bytes = 0;
+      while (true) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        bytes += chunk.value.byteLength;
+        if (bytes > 5 * 1024 * 1024) { await reader.cancel(); throw new Error("IMAGE_DOWNLOAD_TOO_LARGE"); }
+        chunks.push(new Uint8Array(chunk.value));
+      }
+      if (bytes !== result.byteLength || controller.signal.aborted) throw new Error("IMAGE_DOWNLOAD_INCOMPLETE");
+      const url = URL.createObjectURL(new Blob(chunks, { type: "image/png" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "minori-image.png";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 0);
+      setDownload("done");
+    } catch {
+      if (!controller.signal.aborted) setDownload("failed");
+    } finally { downloadGateRef.current = false; }
+  }
+
+  return (
+    <section className="image-generation-result" aria-label={label}>
+      {imageFailed ? (
+        <div className="image-generation-result__unavailable" role="status">
+          <p>保存画像を読み込めませんでした。接続や表示期限を確認してください。</p>
+          <button type="button" onClick={() => { setImageFailed(false); setAttempt((value) => value + 1); }}>画像を再読込</button>
+        </div>
+      ) : <img key={`${result.fileId}-${attempt}`} src={imageFileUrl(result.fileId)} width={result.width} height={result.height} alt={label} onError={() => setImageFailed(true)} />}
+      <div className="image-generation-result__actions">
+        <button type="button" onClick={() => void downloadImage()} disabled={download === "downloading"}>
+          {download === "downloading" ? "ダウンロード中…" : "PNGをダウンロード"}
+        </button>
+        <span>PNG · 1024 × 1024 px</span>
+      </div>
+      <p className="image-generation-result__status" role="status">
+        {download === "failed" ? "ダウンロードできませんでした。接続や表示期限を確認して、もう一度お試しください。" : download === "done" ? "ダウンロードを開始しました。" : download === "downloading" ? "保存画像を取得しています。" : "生成した画像は下書きです。利用前に内容を確認してください。"}
+      </p>
+    </section>
+  );
+}

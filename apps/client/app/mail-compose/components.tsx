@@ -115,7 +115,7 @@ function MailSourcePanel({
 
   const run = detail.state.run;
   const source = run.result;
-  if (run.featureId !== "mail" || run.status !== "succeeded" || run.settlementStatus !== "settled" || source === null) {
+  if (run.featureId !== "mail" || run.status !== "succeeded" || run.settlementStatus !== "settled" || source === null || source.kind === "image") {
     return (
       <section className="mail-compose-source mail-compose-source--notice mail-compose-source--error" role="alert">
         <p className="step-label">SOURCE RESULT</p>
