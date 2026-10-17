@@ -7,7 +7,7 @@ import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
 import { createSeisakuCopyController } from "./model";
 import { useTextGeneration, type TextRunReceipt } from "../text-generation/hooks";
-import { PersistentTextEditor, useTextEditorTarget, type TextEditorState } from "../shared-form/persistent-editor";
+import { PersistentTextEditor, useTextEditorTarget, type TextEditorState, type TextEditorTarget } from "../shared-form/persistent-editor";
 import { createSeisakuEditor, editSeisakuField, seisakuDraftError, seisakuAccessDenied, seisakuRunView, reduceSeisakuHandoff, seisakuHandoffSeed, seisakuPlannedRunPush, type SeisakuHandoff, type SeisakuHandoffEvent } from "./generation-model";
 import { SeisakuLeaveDialog, useSeisakuNavigationGuard } from "./navigation-guard";
 import { createSeisakuCheckState, reduceSeisakuCheck } from "./phases";
@@ -79,15 +79,18 @@ export function SeisakuComposeForm({
   const activeTarget = useRef(target); activeTarget.current = target;
   const currentEditor = useRef<TextEditorState<"seisaku"> | null>(null);
   const [savedEditor, setSavedEditor] = useState<TextEditorState<"seisaku"> | null>(null);
+  const [unsavedEditorTarget, setUnsavedEditorTarget] = useState<TextEditorTarget<"seisaku"> | null>(null);
   const initialDraft = useMemo(() => seisakuHandoffSeed(handoff, generation.state, target), [handoff, generation.state, target]);
   const editorReady = savedEditor?.target === target && savedEditor?.kind === "ready";
   const editorIdle = editorReady && savedEditor.operation === null;
   const editorOperating = editorReady && savedEditor.operation !== null;
-  const editorDirty = savedEditor?.target === target && savedEditor?.kind === "ready" && savedEditor.dirty;
+  const editorDirty = target !== null && unsavedEditorTarget === target;
   function editorChanged(state: TextEditorState<"seisaku">) {
     if (state.target !== activeTarget.current) return;
     currentEditor.current = state;
     setSavedEditor(state);
+    if (state.kind === "ready") setUnsavedEditorTarget(state.dirty ? state.target : null);
+    else if (state.kind === "loading") setUnsavedEditorTarget(null);
   }
   const [copyState, setCopyState] = useState<CopyState | null>(null);
   const [check, setCheck] = useState(createSeisakuCheckState);
@@ -110,6 +113,7 @@ export function SeisakuComposeForm({
     setSubmissionError(null);
     currentEditor.current = null;
     setSavedEditor(null);
+    setUnsavedEditorTarget(null);
     setEditorArtifact(null);
     setDraftError(null);
     setCopyState(null);
@@ -147,6 +151,7 @@ export function SeisakuComposeForm({
       setSubmissionError(null);
       currentEditor.current = null;
       setSavedEditor(null);
+      setUnsavedEditorTarget(null);
       setEditorArtifact(null);
       setCopyState(null);
       setCheck(createSeisakuCheckState());
