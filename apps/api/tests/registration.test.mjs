@@ -794,6 +794,8 @@ test("concurrent resends keep only the newest pending generation active", async 
 });
 
 test("email and trusted source rate limits reject without revealing state or sending", async (t) => {
+  const nowMs = Date.now();
+  t.mock.method(Date, "now", () => nowMs);
   const fixture = await createFixture();
   t.after(() => fixture.miniflare.dispose());
   const email = "RateLimit387@example.test";
