@@ -1,8 +1,8 @@
 # HIRANO-474 製作レシピ接続・検証計画
 
-更新: 2026-10-17 JST。Stage Aの独立準備。接続完了の報告ではない。
+更新: 2026-10-18 JST。最新結果は末尾のStage I。共有固定5b7dd69の受領・固有接続・通常画面と同D1の実証を完了した。実Provider・本番公開・runnable化は残る。Stage Aの計画とStage Hまでの結果は当時の履歴として保持する。
 
-## 担当と固定入力
+## 担当と固定入力（Stage A当初）
 
 - Issue: HIRANO-474（Team hirano / Project minori_v2）。2026-10-17に `./scripts/linear get --id HIRANO-474` で再取得し、In Progressへ更新・読戻し済み。
 - base: `f1cd4a7e20744ae11987ff207c2eeee55da2e3b9`。リモートmainも同じSHA。
@@ -228,3 +228,37 @@ Stage Hの通常route通しも成功。非先頭園empty-garden、生成前seed�
 新連続動画は83.44秒/1280x800、currentTime1.016161/errorなしを実playerで確認。絶対pathは `/Users/norihitohirano/.codex/worktrees/hirano-474-seisaku-flow/minori_v2/tmp/hirano474-evidence/browser-stage-h-persistence-1/continuous-persistence.webm`、SHA-256 `efa2311a0c193394f93fd2105fb5c514d08b1dfb95434dd668ec2c7e845acb87`。録画はGitへ追加せず、親の配信添付枠待ち。原本stage-h-ui-green-manifest.json、stage-h-fixture-1-d1.json、stage-h-fixture-1-stop.json。browserの開始時head2d38696/dirty:trueは検証helperだけの変更であり、製品apps/packagesは2712237から不変をgit diffで確認した。fixtureは2712237/clean。最初の16成功＋取り直し1成功の合計17を保持するが、最初のsuite exit1を全件exit0へ書き換えない。
 
 最終checkpointでは製品2712237の独立レビュー・実画面証拠を、製品不変の範囲で再利用する。新しいdocs/helper checkpointの全体pnpm verify/CIは別途実行し、結果と固定headを担当Issue/PRへ記録する。共有回復P1と実Provider等の元Issue残条件があるため、全体検査成功だけではDone/In Reviewにしない。
+
+
+## Stage I — 共有固定A/B/Cの受領と通常製作画面の実証
+
+2026-10-17〜18 JST。PR120の検証済み固定`5b7dd69f64b0f734231998a70fd46c68173aedfa`を正式受領し、通常merge `0e8487d15f16c519fb446020cb8a5937ade0cd55`で統合した。共有10pathのblobは上流と一致し、共有sourceは編集していない。moving headは取り込まず、base mainと製作固有差分を維持した。旧Stage Hの「契約未受領」はこの受領により解消している。
+
+A: editorの同target通知内で最新state/refを同期保持し、ボタンとhandlerの両方でreadyかつoperation:nullを要求する。autosave/save/restore/copy/share/revoke中は再生成と旧Run移動を拒否する。共通editor内のcopy/autosave中の追加入力は維持する。
+
+B: 手動9項目は同期onAcceptedのreceipt.target参照へ束縛する。ready.targetの参照とartifact referenceが一致する有効製作結果だけを新Draftのseedへ渡し、既存Draftを優先する。observation_failedでは引継ぎを保持し、共有retryObservationだけで現在targetのGETを再開する。独自GET/poll、URL本文、本文Storageは追加していない。予定PUSHの例外は送信元URL・client・園・宛先Runを厳密照合する。保存ready・dirty:false・operation:nullと同receipt/artifactを確認したらhandoffを解放する。
+
+C: 正規quota_rejectedの初回/再生成で本文を保持し、explicitだけ明示再試行できる。storage_blockedは閉鎖を維持する。POST前storage_unavailableは固定案内・POST0・入力保持とし、保存設定復旧後に明示再試行できる。未知429・異常本文・後段認可失敗は受付不明として閉じる。
+
+独立設計2候補とcross-judgeで局所reducer案を採用し、参照束縛と予定URL遷移の制限を組み合わせた。主担当が小さい固有変更を一貫して実装し、独立2設計・judge・独立2レビュー・実画面/D1で品質保証を維持した。実装レビューで、実409後の未保存消失と、保存済handoffが取得失敗後に未保存へ戻る経路を検出し、それぞれ通常画面のredを保持して修正した（9b5fc49 / a239706）。未保存状態は操作可能性と別に同editor targetへ保持し、破棄・保存成功・対象変更・認可失効で解除する。最終固定snapshotのレビューは読取ログ・実モデル・要求effortも監査し、結果をPR/Issueへ記録する。OS強制read-onlyや内部推論深度は保証しない。
+
+製品固定`a239706569f267e26fb644891affc9bef8d1ff1f`、検証helper固定`2f8283c133647dfaa5fc0c504883866b85710573`。両者間のapps/packagesは不変。Node24.11.0、専有headless Chromium151、通常`build/client`を使い、共通合成UIで代替していない。通常23境界の全件exit0、transportFailures0。同じD1で非先頭園・手動seed・9欄編集・明示版・reload・復元・全体/9欄copy・共有時flush/固定・21回保存で20版・解除・再生成/reload・390pxを通し、生成POSTは2回だった。
+
+| 受入条件 | 通常画面とデータの証拠 |
+|---|---|
+| 初回/再生成の実202後、新Run最初のGETだけ失敗 | 明示GET再確認で同園/Runへ9項目保存・reload一致、追加POST0 |
+| 6操作中の制御 | 実200/201を保留し、再生成/強制form submit/履歴/強制破棄を拒否。復元完了後の最新値だけを引継ぎ |
+| 利用枠1、成功1回後の実429 | quota4条件全件exit0。拒否前後の同D1全10表・全行が完全一致、Provider1→1、Run/予約/credit増加0 |
+| 未知429/異常本文/後段Session401 | 受付キー保持、Run URL/editorなし、追加POST0。異常応答は実429の配送境界だけへ注入 |
+| 認可・遅延応答・競合 | 別園/本人/Session401後の実200を適用せず、実409でlocal/server両値を保持。Clipboard拒否後の編集保存も継続 |
+| 破棄と保持 | 拒否/失敗後の取消は保持、確定破棄は本文/条件/通知を消去。条件空の未保存handoffは確認し、保存ready後は余分確認なし |
+
+同fixtureはstdin stopで全10表をローカルファイルへ直接採取し、disposed:true/exit0を確認した。Run32/result28/Draft27/版23/共有2/予約32/balance4/receipt64/ledger60/quantity32、合成Provider32。成功28件だけ各1credit、拒否/失敗4件は0。通しの主Draftは20版（2〜21）で、版の9欄と保存者、Run/Draft/共有の本人・園、受付後回復/復元/6操作後の9欄、原AI不変、snapshot固定・解除を照合した。全DB件数と通しPOST2を区別する。
+
+通しRun `ec0913f8-4513-4786-a389-3db0c23e7062` / Draft `444becf5-ea12-473a-be7e-eda6b55a359e`、再生成Run `35a758ab-d74a-42ba-ae7b-1939e7b47eb6` / Draft `faa3f05e-130c-413d-b21c-b531eeac059b`、snapshot `9382e8cd-02a0-4a57-8a61-814a984326e1`。原本は専用worktreeの `tmp/hirano474-evidence/browser-stage-i-captured-boundaries/result.json`、`browser-stage-i-captured-persistence/result.json`、`stage-i-final-normal-capture.log`、`stage-i-final-normal-d1.json`、`stage-i-captured-d1-checks.json`。quota別D1は `stage-i-final-quota-baseline-d1.json` / `stage-i-final-quota-final-d1.json` / `stage-i-final-quota-compare.json`。
+
+最終連続動画は80.68秒/1280x800、終盤currentTime78.68を専有playerで実再生しerror:null。絶対path `/Users/norihitohirano/.codex/worktrees/hirano-474-seisaku-flow/minori_v2/tmp/hirano474-evidence/browser-stage-i-captured-persistence/continuous-persistence.webm`、SHA-256 `c1316c40bb98f00140b95777e71f13ad050a8339a315375dd529d446b2edc558`。`stage-i-captured-video-ready.json`に同D1・Run/Draft/共有IDと再生値を記録した。動画はGitへ追加していない。PR配信添付は親のGUI枠での確認が必要。
+
+旧red・脚本のlocator/応答取得/園再選択の失敗、stdin終了失敗、取得上限で欠けたD1出力は原本を保持した。欠けた出力はJSON parse可能でも完全なD1証拠へ使わず、全量保存方式で通常23境界と通しを再取得した。復元し忘れた旧破棄4条件はhelperへ戻し、全23件へ含めた。HTTP52項目だけは、5ef814b以降のAPI製品・packages・専用HTTP脚本が不変である実差分と同入力/環境を確認し、その限定範囲で再利用する。新UI/quotaの証拠へ代用しない。
+
+この文書を固定した最終headでpnpm verify・CIと独立2レビューを実施し、結果・原本hash・未解決事項をPR121とHIRANO-474へ記録・再取得する。production runnable:false、実Provider/実費/公開/本番/実機の確認は未実施であり、元IssueのDone条件は残る。PRはDraft、IssueはIn Progressを維持する。
