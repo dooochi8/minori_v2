@@ -39,7 +39,7 @@ test("空の題材では個人情報の確認へ進まず、項目ごとの案�
   assert.equal(state.error, "テーマを入力してください。");
 });
 
-test("確認は個人情報の確認で止まり、未公開を表示して生成へ進まない", () => {
+test("個人情報の確認は明示操作でのみ生成準備へ進む", () => {
   let state = phases.createNurieCheckState();
   state = phases.reduceNurieCheck(state, { type: "confirm" });
   assert.deepEqual(state, { phase: "input", error: null });
@@ -54,10 +54,10 @@ test("確認は個人情報の確認で止まり、未公開を表示して生�
   assert.equal(state.phase, "privacy");
 
   state = phases.reduceNurieCheck(state, { type: "confirm" });
-  assert.deepEqual(state, { phase: "unpublished", error: null });
+  assert.deepEqual(state, { phase: "ready", error: null });
 
   state = phases.reduceNurieCheck(state, { type: "confirm" });
-  assert.equal(state.phase, "unpublished");
+  assert.equal(state.phase, "ready");
 });
 
 test("題材の編集と戻りは入力へ戻り、入力中の案内は戻りでは消えない", () => {

@@ -3,10 +3,16 @@ import type { AiRunImageResult } from "../ai-results/model";
 import { imageFileUrl } from "./model";
 import "./styles.css";
 
-export function SavedImageResult({ result, label = "生成した画像" }: {
+interface SavedImageProps {
   readonly result: AiRunImageResult;
   readonly label?: string;
-}) {
+}
+
+export function SavedImageResult({ result, label = "生成した画像" }: SavedImageProps) {
+  return <SavedImageView key={result.fileId} result={result} label={label} />;
+}
+
+function SavedImageView({ result, label }: SavedImageProps) {
   const [imageFailed, setImageFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [download, setDownload] = useState<"idle" | "downloading" | "done" | "failed">("idle");

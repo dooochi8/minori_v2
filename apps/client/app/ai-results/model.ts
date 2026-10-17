@@ -364,7 +364,7 @@ export function parseAiRunResponse(
     } else if (!isIdentifier(candidate.code)) return null;
     outcome = { kind: candidate.kind as AiRunOutcome["kind"], code: candidate.code as string | null };
   }
-  const artifactIds = body.artifact_ids ?? [];
+  const artifactIds = body.artifact_ids === undefined ? [] : body.artifact_ids;
   if (!Array.isArray(artifactIds) || artifactIds.length > 20 ||
       !artifactIds.every((id) => isIdentifier(id, 256)) || new Set(artifactIds).size !== artifactIds.length) return null;
   let result: AiRunResult | null = null;

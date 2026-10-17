@@ -24,6 +24,11 @@ export function isTerminalImageRun(run: AiRunRecord): boolean {
   return run.status === "succeeded" || run.status === "failed" || run.status === "cancelled";
 }
 
+export function canRegenerateImageRun(run: AiRunRecord): boolean {
+  return isTerminalImageRun(run) && run.outcome !== null &&
+    (run.status === "succeeded" || run.settlementStatus !== "reconciliation_pending");
+}
+
 export async function fetchImageAvailability(
   request: AiRunRequest, featureId: ImageFeatureId, signal?: AbortSignal,
 ): Promise<ImageAvailability | "unauthorized"> {
