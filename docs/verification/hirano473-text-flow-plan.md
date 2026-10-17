@@ -180,3 +180,14 @@ f50接続後の型検査・メール/園関連51件・lintは成功（`stage-e-c
 0fのCI39030351184は成功（GitHub再取得）。local失敗原本とは区別する。0f通常画面の通し試行は、保存版1を作成してreload後、件名/本文へ一時変更した際に復元ボタンがbusyのまま30秒で検査が終了した。D1は件名だけのautosave revision3まで、本文の後続saveは未確認。製品欠陥と脚本待機時間のどちらかはまだ確定していない。検査補助の既定待機を120秒へ揃え、HTTP開始/応答時刻を記録して同じ手順を再現する。製品コード/共通保存処理には変更しない。
 
 0f fixtureは正式stdin stopで6表dump、fixtureStopped/disposed、exit0確認済み。1 Run/immutable result/Draft/Version/quota、0 share、Mock Provider1回。ブラウザはexit1で原本 `browser-2026-10-17T11-56-05.922Z` にpartial.webm/result.jsonを保全した。正常操作の録画として使わない。
+
+
+### 検証側の待機・本文取得の訂正と狭幅の実不具合
+
+前段の「最初のclipboard読取が期待値一致」は誤りだった。使用中Playwright1.62.1の実装 `playwright-core/lib/coreBundle.js:23886` は `const success = predicate()` のPromise自体をtruthyとして終了する。非同期predicateの解決値がfalseでも待機が終わり、検査側が一致したと解釈していた。期待値を実際に観測した証拠ではない。実clipboardを逐次page.evaluateで読み終えてから比較する手順へ訂正した。コピー前に異なるsentinelを実writeし、同じ読取値を保存して比較する。navigator API置換なし。過去の誤説明はこの訂正で更新し、元の失敗ログは保持する。
+
+HTTP本文取得は実エラー `Network.getResponseBody: No data found for resource` を捕捉した。UIで保存版を表示できても補助のresponse.jsonが失敗するケースがあった。HTTPstatus/本文取得失敗を原本へ残し、画面が使用したDraft ID・artifact pathから、同じ本人/園の実GETで保存値・復元値・snapshotを再取得して照合する。元の捕捉イベントに成功した架空bodyを埋めない。本文捕捉自体も15秒で区切る。
+
+9f固定の診断補助（hashはresultへ記録）は、生成→編集→明示版1→同園同Run reload/追加POST0→版1復元→件名/本文の実コピー完全一致→現在Draftの園内snapshot GET一致まで成功した。その後390px幅で横overflowを実検出し全体はexit1。原本 `browser-2026-10-17T12-19-09.787Z`。Run85ef3d4d-a550-4d8c-bbd3-e508b54afde4、Draft0949d5e5-5b7e-4a4c-8dc7-32ca02d5cdd7、Snapshot10908c47-2093-4e1b-882b-eb226f698a69。これは全フロー合格ではない。
+
+横overflowは共有snapshotのpreが一行のJSONを保持し、gridの最小幅を広げていた。メール固有wrapperとpanelだけmin-width:0/overflow-wrap:anywhere、内側preだけpre-wrapを指定する最小修正を行う。共有CSSは変更しない。mobile-nativeは狭幅・改行の観点で適用し、実機のタップ/キーボード/safe areaは未検証。zoom制限や依頼外の共通挙動は追加しない。新固定版の通常画面で再検証する。

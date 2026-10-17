@@ -464,4 +464,12 @@
   }
 }
 
-.mail-compose-persistent[hidden] { display: none; }
+.mail-compose-persistent,
+.mail-compose-persistent .shared-form-panel {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.mail-compose-persistent pre {
+  white-space: pre-wrap;
+}

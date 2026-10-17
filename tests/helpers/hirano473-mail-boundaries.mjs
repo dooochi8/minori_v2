@@ -25,7 +25,7 @@ page.on("dialog", (dialog) => dialog.type() === "beforeunload" ? dialog.accept()
 const responses = [];
 page.on("response", (response) => {
   const url = new URL(response.url()); if (!url.pathname.startsWith("/api/v1/")) return;
-  responses.push((async () => { const body = await response.json().catch(() => null); result.http.push({ path: url.pathname, method: response.request().method(), status: response.status(), body }); })());
+  responses.push((async () => { let captureError; const body = await response.json().catch((error) => { captureError = error.message; return null; }); if (captureError) { result.bodyCaptureErrors ??= []; result.bodyCaptureErrors.push({ path: url.pathname, error: captureError }); } result.http.push({ path: url.pathname, method: response.request().method(), status: response.status(), body }); })());
 });
 const heading = (name) => page.getByRole("heading", { name, exact: true }).waitFor({ timeout: 120000 });
 const editor = () => page.locator(".mail-compose-persistent").getByRole("region", { name: "下書きの編集と保存", exact: true });
@@ -34,11 +34,26 @@ const values = async (expected) => {
   await page.waitForFunction((value) => { const fields = document.querySelectorAll(".mail-compose-persistent textarea"); return fields[0]?.value === value.subject && fields[1]?.value === value.body; }, expected, { timeout: 120000 });
 };
 const clipboard = async (expected) => {
-  const read = await page.waitForFunction(async (value) => {
-    const text = await navigator.clipboard.readText(); return text === value ? { text } : false;
-  }, expected);
-  const observed = await read.jsonValue(); assert.equal(observed.text, expected);
-  result.clipboardReads ??= []; result.clipboardReads.push(observed.text);
+  let text; const deadline = Date.now() + 120000;
+  do { text = await page.evaluate(() => navigator.clipboard.readText());
+    if (text === expected) break;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  } while (Date.now() < deadline);
+  assert.equal(text, expected); result.clipboardReads ??= []; result.clipboardReads.push(text);
+};
+const readActual = async (pathname) => {
+  const response = await context.request.get(prior.origin + pathname, { headers: { origin: prior.origin, "x-minori-organization-id": prior.gardenId } });
+  assert.equal(response.status(), 200); const body = await response.json();
+  result.supplementalHttp ??= []; result.supplementalHttp.push({ path: pathname, status: response.status(), body }); return body;
+};
+const savedValue = async (expected) => {
+  let actual; const deadline = Date.now() + 120000;
+  do {
+    actual = await readActual(`/api/v1/drafts/${prior.draftId}`);
+    if (JSON.parse(actual.text).subject === expected.subject && JSON.parse(actual.text).body === expected.body) break;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  } while (Date.now() < deadline);
+  assert.deepEqual(JSON.parse(actual.text), expected); await saved();
 };
 const settle = () => Promise.allSettled(responses);
 const saved = () => editor().getByText("下書きを保存しました。", { exact: true }).waitFor({ timeout: 120000 });
@@ -82,15 +97,20 @@ try {
   note("real-200-delayed-copy-uses-latest-input", { httpStatus: same.status(), copied: latest });
   await field("件名").fill(prior.edited.subject); await editor().getByRole("button", { name: "版を保存", exact: true }).click(); await saved();
   const inherited = { subject: "", body: " \n引継ぎ内容🌱\n " };
-  await field("件名").fill(inherited.subject); await field("本文").fill(inherited.body); await saved();
+  await field("件名").fill(inherited.subject); await field("本文").fill(inherited.body); await savedValue(inherited);
+  note("autosave-acknowledged-exact-value-before-regeneration", { value: inherited });
   await confirm("了解した。振替日が決まってから案内する。");
   await page.getByRole("button", { name: "返信文面を再生成", exact: true }).click(); await heading("編集内容を引き継ぎますか？");
   await page.getByRole("button", { name: "編集を引き継いで生成", exact: true }).click();
   await page.waitForFunction((old) => { const id = new URL(location.href).searchParams.get("runId"); return id && id !== old; }, prior.runId);
   await values(inherited); await settle();
   result.regeneratedRunId = new URL(page.url()).searchParams.get("runId");
-  const created = result.http.findLast((event) => event.method === "POST" && event.path.endsWith("/drafts")); assert.equal(created.status, 201); result.regeneratedDraftId = created.body.id;
-  assert.deepEqual(JSON.parse(created.body.text), inherited); note("explicit-regeneration-seed-preserves-blank-whitespace-newlines", { runId: result.regeneratedRunId, draftId: result.regeneratedDraftId, value: inherited });
+  const created = result.http.findLast((event) => event.method === "POST" && event.path.endsWith("/drafts")); assert.equal(created.status, 201);
+  const versionRequest = result.http.findLast((event) => event.method === "GET" && /^\/api\/v1\/drafts\/[^/]+\/versions$/.test(event.path));
+  assert.ok(versionRequest); result.regeneratedDraftId = versionRequest.path.split("/")[4];
+  const actualDraft = await readActual(`/api/v1/drafts/${result.regeneratedDraftId}`);
+  assert.equal(actualDraft.artifact_id, decodeURIComponent(created.path.split("/")[4]));
+  assert.deepEqual(JSON.parse(actualDraft.text), inherited); note("explicit-regeneration-seed-preserves-blank-whitespace-newlines", { runId: result.regeneratedRunId, draftId: result.regeneratedDraftId, value: inherited });
   await page.evaluate(() => navigator.clipboard.writeText("対象変更ではコピーしない"));
   const old = await holdDraft(result.regeneratedDraftId); await editor().getByRole("button", { name: "本文をコピー", exact: true }).click(); await old.reached();
   await page.getByRole("link", { name: `以前の結果の編集へ戻る（${prior.runId}）`, exact: true }).click();

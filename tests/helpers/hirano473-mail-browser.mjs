@@ -22,9 +22,12 @@ const sourceVersion = {
 };
 assert.equal(sourceVersion.dirty, false, "Record a fixed clean source version");
 const intermediate = process.argv.includes("--until-reload");
+assert.equal(process.argv.includes("--initial-keep") && process.argv.includes("--initial-discard"), false);
+const initialManualChoice = process.argv.includes("--initial-keep") ? "keep" : process.argv.includes("--initial-discard") ? "discard" : null;
+const initialManual = { subject: "  生成前の手動件名🌱  ", body: "\n生成前の手動本文を保持します。\n" };
 const original = { subject: "園庭開放の中止について", body: "園庭開放の中止を了解しました。振替日は未定のため、決まってから案内します。" };
 const edited = { subject: "【確認済み】園庭開放の中止について", body: `${original.body}（内容を確認しました。）` };
-const result = { coverage: intermediate ? "input-confirm-generate-edit-save-reload-only" : "input-confirm-generate-edit-save-reload-restore-separate-copy-share", notice: "ローカル検証・合成データ・server-owned Mock・実Provider未使用", sourceVersion, origin, output, recording: { method: "Playwright BrowserContext recordVideo", continuous: true, montage: false, audio: false, viewport: { width: 1280, height: 800 } }, steps: [], http: [], errors: [] };
+const result = { coverage: intermediate ? "input-confirm-generate-edit-save-reload-only" : "input-confirm-generate-edit-save-reload-restore-separate-copy-share", notice: "ローカル検証・合成データ・server-owned Mock・実Provider未使用", initialManualChoice, sourceVersion, origin, output, recording: { method: "Playwright BrowserContext recordVideo", continuous: true, montage: false, audio: false, viewport: { width: 1280, height: 800 } }, steps: [], http: [], errors: [] };
 const note = (name, values = {}) => { result.steps.push({ name, at: new Date().toISOString(), ...values }); console.log(name); };
 let browser, context, page, video;
 const pendingResponses = [];
@@ -51,12 +54,21 @@ try {
     if (!url.pathname.startsWith("/api/v1/")) return;
     const request = response.request();
     const task = (async () => {
-      const body = await response.json().catch(() => null);
+      let timer, captureError;
+      const body = await Promise.race([
+        response.json(), new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("Response capture exceeded 15 seconds")), 15000); }),
+      ]).catch((error) => { captureError = error.message; return null; }).finally(() => clearTimeout(timer));
+      if (captureError) { result.bodyCaptureErrors ??= []; result.bodyCaptureErrors.push({ path: url.pathname, method: request.method(), error: captureError }); }
       result.http.push({ path: url.pathname, method: request.method(), status: response.status(), startedAtMs: request.timing().startTime, receivedAt: new Date().toISOString(), ...(request.method() === "GET" ? {} : { request: request.postDataJSON() }), body });
     })(); pendingResponses.push(task);
   });
   const visible = (role, name) => page.getByRole(role, { name, exact: true }).waitFor({ state: "visible", timeout: 120000 });
   const editor = () => page.locator('.mail-compose-persistent:not([hidden])').getByRole("region", { name: "下書きの編集と保存", exact: true });
+  const readActual = async (pathname, garden) => {
+    const response = await context.request.get(origin + pathname, { headers: { origin, "x-minori-organization-id": garden } });
+    assert.equal(response.status(), 200); const body = await response.json();
+    result.supplementalHttp ??= []; result.supplementalHttp.push({ path: pathname, status: response.status(), body }); return body;
+  };
   const generatedPosts = () => result.http.filter((event) => event.method === "POST" && /\/(ai-runs|regenerations)$/.test(event.path));
   const settleNetwork = async () => { await Promise.allSettled(pendingResponses); };
   await page.goto(`${origin}/login`); await visible("textbox", "メールアドレス");
@@ -80,13 +92,22 @@ try {
   await page.getByRole("button", { name: "確認して続ける", exact: true }).click();
   await visible("heading", "入力内容を確認しました"); await settleNetwork();
   assert.equal(generatedPosts().length, 0); note("privacy-confirmation-post-count-zero");
+  if (initialManualChoice) {
+    await page.locator("#mail-subject").fill(initialManual.subject); await page.locator("#mail-body").fill(initialManual.body);
+  }
   await page.getByRole("button", { name: "返信文面を生成", exact: true }).click();
+  if (initialManualChoice) {
+    await visible("heading", "編集内容を引き継ぎますか？");
+    await page.getByRole("button", { name: initialManualChoice === "keep" ? "編集を引き継いで生成" : "新しい生成結果を使う", exact: true }).click();
+  }
   await visible("heading", "生成した返信文面");
   await editor().getByLabel("件名", { exact: false }).waitFor({ state: "visible", timeout: 120000 });
   result.runId = new URL(page.url()).searchParams.get("runId");
   assert.ok(result.runId); assert.equal(new URL(page.url()).searchParams.get("organizationId"), gardenId);
-  assert.equal(await editor().getByLabel("件名", { exact: false }).inputValue(), original.subject);
-  assert.equal(await editor().getByLabel("本文", { exact: false }).inputValue(), original.body);
+  const initialExpected = initialManualChoice === "keep" ? initialManual : original;
+  assert.equal(await editor().getByLabel("件名", { exact: false }).inputValue(), initialExpected.subject);
+  assert.equal(await editor().getByLabel("本文", { exact: false }).inputValue(), initialExpected.body);
+  if (initialManualChoice) note(`initial-manual-${initialManualChoice}-is-explicit-and-exact`, { initialManual, initialExpected });
   await editor().getByLabel("件名", { exact: false }).fill(edited.subject);
   await editor().getByLabel("本文", { exact: false }).fill(edited.body);
   await editor().getByRole("button", { name: "版を保存", exact: true }).waitFor({ state: "visible" });
@@ -97,8 +118,14 @@ try {
   assert.equal(await page.locator("#mail-generated-subject").textContent(), original.subject);
   assert.equal(await page.locator("#mail-generated-body").textContent(), original.body);
   await settleNetwork();
-  const created = result.http.find((event) => event.method === "POST" && event.path.endsWith("/drafts") && event.body?.feature_id === "mail");
-  assert.ok(created); result.draftId = created.body.id; result.artifactId = created.body.artifact_id;
+  const created = result.http.find((event) => event.method === "POST" && event.path.endsWith("/drafts"));
+  assert.equal(created?.status, 201);
+  const versionRequest = result.http.find((event) => event.method === "GET" && /^\/api\/v1\/drafts\/[^/]+\/versions$/.test(event.path));
+  assert.ok(versionRequest); result.draftId = versionRequest.path.split("/")[4];
+  const actualDraft = await readActual(`/api/v1/drafts/${result.draftId}`, gardenId);
+  assert.equal(actualDraft.id, result.draftId); assert.equal(actualDraft.feature_id, "mail");
+  assert.equal(actualDraft.artifact_id, decodeURIComponent(created.path.split("/")[4]));
+  assert.deepEqual(JSON.parse(actualDraft.text), edited); result.artifactId = actualDraft.artifact_id;
   note("edited-and-saved-with-original-unchanged", { runId: result.runId, draftId: result.draftId, original, edited });
   const postCount = generatedPosts().length; const runUrl = page.url();
   await page.reload(); await visible("heading", "生成した返信文面");
@@ -120,26 +147,32 @@ try {
   }, edited);
   await settleNetwork();
   const restored = result.http.findLast((event) => event.method === "POST" && event.path.endsWith("/versions/1/restore"));
-  assert.equal(restored.status, 200); result.restoredVersion = 1; result.restoredRevision = restored.body.revision;
+  assert.equal(restored.status, 200); result.restoredVersion = 1;
+  const restoredDraft = await readActual(`/api/v1/drafts/${result.draftId}`, gardenId);
+  assert.deepEqual(JSON.parse(restoredDraft.text), edited); result.restoredRevision = restoredDraft.revision;
   note("saved-version-restored-without-new-explicit-version", { version: 1, draftRevision: result.restoredRevision });
   for (const field of ["subject", "body"]) {
+    await page.evaluate((value) => navigator.clipboard.writeText(value), `コピー前:${field}`);
     await editor().getByRole("button", { name: field === "subject" ? "件名をコピー" : "本文をコピー", exact: true }).click();
-    const read = await page.waitForFunction(async (expected) => {
-      const text = await navigator.clipboard.readText();
-      return text === expected ? { text } : false;
-    }, edited[field]);
-    const observed = await read.jsonValue(); assert.equal(observed.text, edited[field]);
-    result.clipboard ??= {}; result.clipboard[field] = observed.text;
+    let text; const deadline = Date.now() + 120000;
+    do {
+      text = await page.evaluate(() => navigator.clipboard.readText());
+      if (text === edited[field]) break;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    } while (Date.now() < deadline);
+    assert.equal(text, edited[field]); result.clipboard ??= {}; result.clipboard[field] = text;
   }
   note("subject-and-body-copied-separately-exactly");
   await editor().getByRole("button", { name: "園内に共有", exact: true }).click();
   await editor().getByRole("region", { name: "共有snapshot", exact: true }).waitFor({ state: "visible", timeout: 120000 });
   await settleNetwork();
   const shared = result.http.findLast((event) => event.method === "POST" && event.path.endsWith("/shares"));
-  assert.equal(shared.status, 201); assert.deepEqual(JSON.parse(shared.body.content), edited);
-  result.snapshotId = shared.body.id; result.sharedRevision = shared.request.draft_revision;
-  assert.equal(shared.body.visibility, "organization");
-  assert.equal(shared.body.content.includes("返信で伝える要点"), false);
+  assert.equal(shared.status, 201);
+  const snapshotLabel = await editor().getByRole("region", { name: "共有snapshot", exact: true }).getByText(/^共有ID /).textContent();
+  result.snapshotId = snapshotLabel.slice("共有ID ".length); result.sharedRevision = shared.request.draft_revision;
+  const actualSnapshot = await readActual(`/api/v1/shared-artifacts/${result.snapshotId}`, gardenId);
+  assert.deepEqual(JSON.parse(actualSnapshot.content), edited); assert.equal(actualSnapshot.visibility, "organization");
+  assert.equal(actualSnapshot.content.includes("返信で伝える要点"), false);
   note("current-draft-shared-as-immutable-snapshot", { snapshotId: result.snapshotId, draftRevision: result.sharedRevision });
   await page.screenshot({ path: path.join(output, "saved-shared.png"), fullPage: true });
   }
@@ -171,8 +204,8 @@ try {
   await fs.writeFile(path.join(output, "failure-immediate.json"), JSON.stringify(result, null, 2) + "\n");
   if (page) await page.screenshot({ path: path.join(output, "failure.png"), fullPage: true }).catch(() => undefined);
 } finally {
-  if (context) { await context.close().catch(() => undefined); if (video) { result.partialVideo = path.join(output, "partial.webm"); await video.saveAs(result.partialVideo).catch(() => undefined); } }
-  if (browser) await browser.close(); await Promise.allSettled(pendingResponses);
+  if (context) { console.log("cleanup-context-start"); await context.close().catch(() => undefined); console.log("cleanup-context-closed"); if (video) { result.partialVideo = path.join(output, "partial.webm"); await video.saveAs(result.partialVideo).catch(() => undefined); } }
+  if (browser) { console.log("cleanup-browser-start"); await browser.close(); console.log("cleanup-browser-closed"); } await Promise.allSettled(pendingResponses);
   await fs.writeFile(path.join(output, "result.json"), `${JSON.stringify(result, null, 2)}\n`);
   console.log(JSON.stringify({ ok: result.ok, coverage: result.coverage, sourceVersion, output, video: result.video ?? result.partialVideo, error: result.error }));
 }
