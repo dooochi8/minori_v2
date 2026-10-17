@@ -1,3 +1,5 @@
+import { runGeneratedImageCleanup, type GeneratedImageCleanupRequest, type GeneratedImageCleanupResult } from "../ai/image-staging.js";
+
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 export const MAX_FILE_MAINTENANCE_BATCH = 100;
 
@@ -150,6 +152,7 @@ export interface FileMaintenanceRunResult {
 }
 
 export interface FileMaintenanceService {
+  cleanupGeneratedImages(request?: GeneratedImageCleanupRequest): Promise<GeneratedImageCleanupResult>;
   run(request?: FileMaintenanceRunRequest): Promise<FileMaintenanceRunResult>;
 }
 
@@ -347,6 +350,7 @@ export function createFileMaintenanceService(
 ): FileMaintenanceService {
   const clock = options.now ?? (() => Date.now());
   return Object.freeze({
+    cleanupGeneratedImages: (request: GeneratedImageCleanupRequest = {}) => runGeneratedImageCleanup(dependencies, { now: new Date(clock()).toISOString(), ...request }),
     async run(request: FileMaintenanceRunRequest = {}): Promise<FileMaintenanceRunResult> {
       const { nowEpochMs, limit, cursor } = assertRunRequest(request, clock);
       const rawRows = await findCandidates(
