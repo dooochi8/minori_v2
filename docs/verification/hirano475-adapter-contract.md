@@ -33,7 +33,7 @@ const result = await provider.execute(request, cancellationSignal);
 
 必須設定はキー、modelId、通信、期限。環境変数やglobal fetchを自動取得しない。modelIdの許可集合は`gemini-3.1-flash-image`と`gemini-3-pro-image`であり、どちらも本番の既定には選択しない。期限は1〜300000ms。生成時の無効設定は値を含まない固定エラーで拒否する。
 
-`ProviderRequest`と`ProviderResult`は変更しない。既存の`executeNurie`と`executeIllust`へProviderAdapterとして注入できる。直接呼出しでは第2引数にRun単位のAbortSignalを渡せる。既存の実行関数はまだ中断signalを渡さない。
+`executeNurie`と`executeIllust`へProviderAdapterとして注入できる。両実行関数はRun単位のAbortSignalを第2引数へ渡し、試行回数と形式検査済みのproviderRequestIdもRun境界で保持する。JSON本文から受領済みのIDはPNG検査の例外・期限切れ・中断でも受理不明の結果へ残し、本文や不正なIDは複製しない。
 
 `request.input`を改変せず単一text partへ送り、呼出元の`maxOutputTokens`をそのまま使う。runId、attemptNumberはProviderへ送信しない。安全設定の緩和、拒否後の言い換え、再試行、fallback、検索、参照画像、児童本人再現の経路は追加しない。
 
@@ -54,7 +54,7 @@ const result = await provider.execute(request, cancellationSignal);
 | 通信例外、本文接続断、外部中断、その他HTTP状態 | `acceptance_unknown / provider_execution_state_unknown` |
 | 不正JSON・UTF-8・形状、未知finish reason、複数画像、非PNG、サイズ不一致、応答上限超過 | `acceptance_unknown / provider_result_invalid` |
 
-形状不明をemptyや既知不受理にしない。MAX_TOKENSやCONTINUATIONは完了と見なさない。画像dataとtextを同一partに含む矛盾も拒否する。Providerの説明文、エラー本文、思考、キー、元入力、responseId等は結果へ複製しない。ログ出力はない。
+形状不明をemptyや既知不受理にしない。MAX_TOKENSやCONTINUATIONは完了と見なさない。画像dataとtextを同一partに含む矛盾も拒否する。Providerの説明文、エラー本文、思考、キー、元入力は結果へ複製しない。PR118の統合版では形式を検査したresponseIdだけをproviderRequestIdとして保存経路へ渡し、Provider応答の本文は複製しない。ログ出力はない。
 
 送信先は固定originで、リダイレクトを拒否する。入力はUTF-8で64KiB、応答は本文読取中にも8MiBを上限とする。画像は既存parserの5MiB上限を使用する。期限はfetch、本文読取、非同期PNG検査まで覆い、中断時には本文読取をキャンセルする。`performance.now()`で読取中と結果確定時にも期限を照合する。Nodeの検証では、タイマーが未実行でも時計が期限を超えた成功を返さない。遅れて届いた応答は破棄する。
 
@@ -66,10 +66,14 @@ Adapterは公開済みの`parseNurieOutput`の完了を待ってPNGを検査し�
 
 main `f851e77d6b608f4ae1b0fba8ee57699a88e19489`を通常mergeし、PR114の共通PNG検査を取り込んだ。Adapterは共通検査へ委譲し、CRCが正しくても壊れた圧縮データを成功にしない。安全なArtifact保存と公開は後続の接続対象である。
 
-## 次のPRが満たす接続条件
+## PR117から後続へ残した接続条件
 
 1. Run受付・実行経路でnurie/illustを明示的に選び、承認済みのmodel・鍵・通信・期限を注入する。既定factoryは閉じたまま維持する。
 2. 現行Nurie/Illustの1024トークン上限は、公式の1K画像1120トークンを下回る。modelの思考・text出力も含む上限と費用を見積もり、実行関数・予約予算・精算の同じ契約へ反映する。このAdapterは上限を黙って増やさない。モック互換性は現行上限で実API生成できる証拠ではない。
 3. 取り込み済みの共通PNG検査を通過したPNGをR2へ保存する。`acceptance_unknown`は再送・解放せず照合対象に保つ。成功時だけ1画像クレジットを確定する。
 4. 保存・表示・ダウンロード・再生成を別Runとして画面から通す。中断signalを既存実行関数から引き渡す接続も必要。
 5. Manifestの`imageOutput`はPNG1枚、1:1、1K、1024×1024を記録した。本番model policyとrunnableの判断は未実施。費用承認後の実API評価、画質、保育用途の安全性、実モデル提供状況を確認してから公開判断する。
+
+## PR118のmain統合版
+
+main `a826d53c964a8c76710c1c7b4935caab57a1dd08`（PR117の固定head `f2adacb47a018732065f99e899f23bf43e6d9944`と同一tree）を通常mergeした。非同期PNG検査・検査例外の正規化・期限/中断回帰を保持し、PR118のrequest ID・試行回数・AbortSignalと共有画像policyを維持する。出力上限は共有policyの4096であるが、実モデルの思考/画像を含む費用と生成可否を実APIで確認した証拠ではない。現在の保存・受付契約は[共通画像Run・保存契約](hirano475-image-integration-contract.md)を参照する。

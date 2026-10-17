@@ -89,7 +89,7 @@ export interface ProviderAdapter {
   readonly id: string;
   readonly modelId: string;
   readonly capabilities: ReadonlySet<ProviderCapability>;
-  execute(request: ProviderRequest): Promise<ProviderResult>;
+  execute(request: ProviderRequest, signal?: AbortSignal): Promise<ProviderResult>;
 }
 
 export function missingCapabilities(

@@ -1,3 +1,5 @@
+import { IMAGE_GENERATION_POLICY } from "@minori/contracts";
+
 import {
   isDispatchRunOutcome,
   parseStoredRunOutcome,
@@ -67,6 +69,7 @@ export interface StoredIdempotencyRow {
   readonly operation: string;
   readonly idempotency_key: string;
   readonly payload_fingerprint: string;
+  readonly regeneration_request_fingerprint: string | null;
   readonly run_id: string;
 }
 
@@ -122,6 +125,7 @@ export interface StoredDispatchCandidateRow {
 }
 
 export interface StoredRunInputRow {
+  readonly feature_id: string;
   readonly run_id: string;
   readonly organization_id: string;
   readonly user_id: string;
@@ -146,6 +150,8 @@ export function validateAcceptanceInput(input: DurableRunAcceptanceInput): void 
   })) {
     assertIdentifier(value, key);
   }
+  if (input.parentRunId !== undefined) assertIdentifier(input.parentRunId, "parentRunId");
+  if (input.regenerationRequestFingerprint !== undefined && (input.parentRunId === undefined || !/^[a-f0-9]{64}$/u.test(input.regenerationRequestFingerprint))) throw new DurableAiRepositoryError("INVALID_INPUT", "regeneration request fingerprint is invalid");
   assertUtcTimestamp(input.acceptedAt, "acceptedAt");
   const hasInputJson = input.inputJson !== undefined;
   const hasInputRetention = input.inputRetentionExpiresAt !== undefined;
@@ -156,7 +162,7 @@ export function validateAcceptanceInput(input: DurableRunAcceptanceInput): void 
     );
   }
   if (hasInputJson && hasInputRetention) {
-    assertDurableInputJson(input.inputJson);
+    assertDurableInputJson(input.inputJson, input.featureId === "nurie" || input.featureId === "illust" ? IMAGE_GENERATION_POLICY.maxPromptBytes : MAX_DURABLE_INPUT_BYTES);
     assertUtcTimestamp(input.inputRetentionExpiresAt, "inputRetentionExpiresAt");
     if (Date.parse(input.inputRetentionExpiresAt) <= Date.parse(input.acceptedAt)) {
       throw new DurableAiRepositoryError(
@@ -187,11 +193,11 @@ export function validateAcceptanceInput(input: DurableRunAcceptanceInput): void 
   }
 }
 
-function assertDurableInputJson(value: unknown): asserts value is string {
+function assertDurableInputJson(value: unknown, maxBytes = MAX_DURABLE_INPUT_BYTES): asserts value is string {
   if (typeof value !== "string") {
     throw new DurableAiRepositoryError("INVALID_INPUT", "inputJson must be a string");
   }
-  if (new TextEncoder().encode(value).byteLength > MAX_DURABLE_INPUT_BYTES) {
+  if (new TextEncoder().encode(value).byteLength > maxBytes) {
     throw new DurableAiRepositoryError("INVALID_INPUT", "inputJson is too large");
   }
   let parsed: unknown;
@@ -322,7 +328,7 @@ export function decodeRunInput(row: StoredRunInputRow): DurableRunInput {
   assertIdentifier(row.run_id, "runInput.run_id");
   assertIdentifier(row.organization_id, "runInput.organization_id");
   assertIdentifier(row.user_id, "runInput.user_id");
-  assertDurableInputJson(row.input_json);
+  assertDurableInputJson(row.input_json, row.feature_id === "nurie" || row.feature_id === "illust" ? IMAGE_GENERATION_POLICY.maxPromptBytes : MAX_DURABLE_INPUT_BYTES);
   assertUtcTimestamp(row.retention_expires_at, "runInput.retention_expires_at");
   assertUtcTimestamp(row.created_at, "runInput.created_at");
   if (Date.parse(row.retention_expires_at) <= Date.parse(row.created_at)) {
@@ -454,7 +460,10 @@ function validateResultInput(result: AiRunResultInput, now: string): void {
   ) {
     throw new DurableAiRepositoryError("INVALID_INPUT", "result reference is invalid");
   }
-  if (
+  if ("kind" in result && result.kind === "image") {
+    for (const key of ["fileId", "objectKey", "objectVersion", "objectEtag"]) assertIdentifier(result[key as "fileId"], key);
+    if (!/^[a-f0-9]{64}$/u.test(result.sha256) || !Number.isSafeInteger(result.byteLength) || result.byteLength < 1 || result.byteLength > 5242880 || result.width !== 1024 || result.height !== 1024) throw new DurableAiRepositoryError("INVALID_INPUT", "image result is invalid");
+  } else if (
     typeof result.content !== "string" ||
     result.content.trim().length === 0 ||
     result.content.length > MAX_RESULT_CONTENT_CODE_UNITS ||
@@ -476,6 +485,7 @@ export function validateFinalizeScope(
   run: AiRun,
   attempt: StoredAttemptRow,
 ): void {
+  if (input.result?.kind === "image" && (input.result.fileId !== `generated:${run.id}` || input.result.reference !== `artifact:${run.id}` || input.result.objectKey !== `private/${encodeURIComponent(run.organizationId)}/${encodeURIComponent(run.userId)}/${input.result.fileId}.png` || input.usageEvent.type !== "settle" || input.usageEvent.consumedUserCredits !== 1)) throw new DurableAiRepositoryError("INVALID_INPUT", "image result scope is invalid");
   if (
     attempt.run_id !== run.id ||
     input.usageEvent.runId !== run.id ||
@@ -815,7 +825,16 @@ export function finalizeDispatchStatements(
   const statements: D1PreparedStatement[] = [
     guard.bind(...guardParameters),
   ];
-  if (input.result !== undefined) {
+  if (input.result !== undefined && "kind" in input.result && input.result.kind === "image") {
+    const image = input.result;
+    const stagingGuardId = `staging:${guardId}`;
+    statements.push(database.prepare("INSERT INTO ai_dispatch_transaction_guards (id, assertion) SELECT ?1, CASE WHEN EXISTS (SELECT 1 FROM ai_generated_image_staging WHERE run_id = ?2 AND organization_id = ?3 AND user_id = ?4 AND object_key = ?5 AND sha256 = ?6 AND byte_length = ?7 AND retention_expires_at = ?8 AND status = 'staging') THEN 1 ELSE 0 END").bind(stagingGuardId, input.run.id, input.run.organizationId, input.run.userId, image.objectKey, image.sha256, image.byteLength, image.retentionExpiresAt));
+    statements.push(database.prepare("UPDATE ai_generated_image_staging SET status = 'published', updated_at = ?2 WHERE run_id = ?1 AND status = 'staging'").bind(input.run.id, input.now));
+    statements.push(database.prepare("DELETE FROM ai_dispatch_transaction_guards WHERE id = ?1").bind(stagingGuardId));
+    const createdAtMs = Date.parse(input.now);
+    statements.push(database.prepare("INSERT INTO private_files (id, object_key, organization_id, owner_user_id, status, extension, content_type, max_bytes, upload_expires_at_ms, retention_expires_at_ms, object_version, object_etag, size_bytes, sha256, revision, created_at_ms, updated_at_ms) VALUES (?1, ?2, ?3, ?4, 'ready', 'png', 'image/png', ?5, ?6, ?7, ?8, ?9, ?5, ?10, 1, ?6, ?6)").bind(image.fileId, image.objectKey, input.run.organizationId, input.run.userId, image.byteLength, createdAtMs, Date.parse(image.retentionExpiresAt), image.objectVersion, image.objectEtag, image.sha256));
+    statements.push(database.prepare("INSERT INTO artifacts (id, run_id, organization_id, user_id, kind, file_id, content_type, width, height, byte_length, retention_expires_at, created_at) VALUES (?1, ?2, ?3, ?4, 'image', ?5, 'image/png', ?6, ?7, ?8, ?9, ?10)").bind(image.reference, input.run.id, input.run.organizationId, input.run.userId, image.fileId, image.width, image.height, image.byteLength, image.retentionExpiresAt, input.now));
+  } else if (input.result !== undefined) {
     statements.push(
       database
         .prepare(
@@ -906,7 +925,7 @@ export function reconcileRunStatements(
   const guard = isSettled
     ? database
         .prepare(
-          "INSERT INTO ai_dispatch_transaction_guards (id, assertion) SELECT ?1, CASE WHEN EXISTS (SELECT 1 FROM ai_runs r WHERE r.id = ?2 AND r.settlement_status = 'reconciliation_pending' AND r.status IN ('running', 'streaming', 'succeeded') AND r.result_reference IS NOT NULL AND EXISTS (SELECT 1 FROM ai_run_results rr WHERE rr.run_id = r.id AND rr.organization_id = r.organization_id AND rr.user_id = r.user_id AND rr.result_reference = r.result_reference)) THEN 1 ELSE 0 END",
+          "INSERT INTO ai_dispatch_transaction_guards (id, assertion) SELECT ?1, CASE WHEN EXISTS (SELECT 1 FROM ai_runs r WHERE r.id = ?2 AND r.settlement_status = 'reconciliation_pending' AND r.status IN ('running', 'streaming', 'succeeded') AND r.result_reference IS NOT NULL AND (EXISTS (SELECT 1 FROM ai_run_results rr WHERE rr.run_id = r.id AND rr.organization_id = r.organization_id AND rr.user_id = r.user_id AND rr.result_reference = r.result_reference) OR EXISTS (SELECT 1 FROM artifacts ar WHERE ar.run_id = r.id AND ar.organization_id = r.organization_id AND ar.user_id = r.user_id AND ar.id = r.result_reference))) THEN 1 ELSE 0 END",
         )
         .bind(guardId, input.run.id)
     : database

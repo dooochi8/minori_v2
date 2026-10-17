@@ -1,4 +1,4 @@
-import { CORE6_IMAGE_OUTPUT, NURIE_PNG_BASE64_MAX_LENGTH, parseNurieOutput } from "@minori/contracts";
+import { IMAGE_GENERATION_POLICY, CORE6_IMAGE_OUTPUT, NURIE_PNG_BASE64_MAX_LENGTH, parseNurieOutput } from "@minori/contracts";
 
 import type { ProviderAdapter, ProviderRequest, ProviderResult } from "./provider.js";
 
@@ -14,7 +14,7 @@ export interface GeminiImageAdapter extends ProviderAdapter {
 }
 
 const MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
-const MAX_INPUT_BYTES = 64 * 1024;
+const MAX_INPUT_BYTES = IMAGE_GENERATION_POLICY.maxPromptBytes;
 const SUPPORTED_MODELS = new Set(["gemini-3.1-flash-image", "gemini-3-pro-image"]);
 const REFUSAL_REASONS = new Set([
   "SAFETY", "RECITATION", "LANGUAGE", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII",
@@ -106,7 +106,12 @@ function httpFailure(status: number): ProviderResult {
   }
 }
 
-async function readResponse(response: Response, signal: AbortSignal, deadline: number): Promise<ProviderResult> {
+async function readResponse(
+  response: Response,
+  signal: AbortSignal,
+  deadline: number,
+  onRequestId: (id: string) => void,
+): Promise<ProviderResult> {
   if (response.redirected) {
     void response.body?.cancel().catch(() => {});
     return unknownResult("provider_execution_state_unknown");
@@ -154,7 +159,14 @@ async function readResponse(response: Response, signal: AbortSignal, deadline: n
     reader.releaseLock();
   }
   try {
-    return await decodeResponse(JSON.parse(body));
+    const value: unknown = JSON.parse(body);
+    if (isRecord(value) && typeof value.responseId === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u.test(value.responseId)) {
+      onRequestId(value.responseId);
+    }
+    if (signal.aborted || performance.now() >= deadline) return unknownResult("provider_timeout");
+    const result = await decodeResponse(value);
+    if (signal.aborted || performance.now() >= deadline) return unknownResult("provider_timeout");
+    return result;
   } catch {
     return unknownResult("provider_result_invalid");
   }
@@ -182,6 +194,7 @@ export function createGeminiImageAdapter(options: GeminiImageAdapterOptions): Ge
       if (signal?.aborted) return unknownResult("provider_execution_state_unknown");
       const deadline = performance.now() + timeoutMs;
       const controller = new AbortController();
+      let providerRequestId: string | undefined;
       let timer: ReturnType<typeof setTimeout> | undefined;
       let onAbort: (() => void) | undefined;
       const cancelled = new Promise<ProviderResult>((resolve) => {
@@ -216,14 +229,15 @@ export function createGeminiImageAdapter(options: GeminiImageAdapterOptions): Ge
             void response.body?.cancel().catch(() => {});
             return unknownResult("provider_execution_state_unknown");
           }
-          return await readResponse(response, controller.signal, deadline);
+          return await readResponse(response, controller.signal, deadline, (id) => { providerRequestId = id; });
         } catch {
           return unknownResult("provider_execution_state_unknown");
         }
       };
       try {
         const result = await Promise.race([operation(), cancelled]);
-        return performance.now() >= deadline ? unknownResult("provider_timeout") : result;
+        const outcome = performance.now() >= deadline ? unknownResult("provider_timeout") : result;
+        return providerRequestId === undefined ? outcome : { ...outcome, providerRequestId };
       } finally {
         clearTimeout(timer);
         if (onAbort !== undefined) signal?.removeEventListener("abort", onAbort);

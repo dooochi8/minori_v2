@@ -46,9 +46,12 @@ async function createFixture(t) {
     "0003_better-auth-organization.sql",
     "0005_quick_wallflower.sql",
     "0006_rich_nehzno.sql",
+    "0007_rich_sharon_carter.sql",
     "0009_magenta_adam_destine.sql",
     "0011_goofy_wrecker.sql",
     "0014_easy_ted_forrester.sql",
+    "0017_image_artifacts.sql",
+    "0018_fair_dexter_bennett.sql",
   ]) {
     const migration = await readFile(
       new URL(`../../../packages/db/drizzle/${file}`, import.meta.url),
@@ -299,6 +302,7 @@ test("durable completion commits provider result, Usage settlement, and GET/SSE 
     settlement_status: "settled",
     outcome: { kind: "completed", code: null },
     result: { reference: `result-${accepted.run.id}`, content: "生成結果" },
+    artifact_ids: [],
   });
   const sse = await router.request(new Request(`https://minori.test/${accepted.run.id}/events`), undefined, env);
   assert.equal(sse.status, 200);

@@ -1,0 +1,135 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { parseAiRunResponse } from "../apps/client/dist/types/app/ai-results/model.js";
+import { canRegenerateImageRun, fetchImageAvailability, imageFileUrl, imageGenerationAction, submitImageRun, selectImageRunGarden } from "../apps/client/dist/types/app/image-generation/model.js";
+
+const image = { reference: "artifact-1", kind: "image", file_id: "file-1", content_type: "image/png", width: 1024, height: 1024, byte_length: 512 };
+const wire = { run_id: "run-1", organization_id: "garden-a", feature_id: "nurie", status: "succeeded", settlement_status: "settled", outcome: { kind: "completed", code: null }, artifact_ids: ["artifact-1"], result: image };
+const parse = (value) => parseAiRunResponse(value, "run-1", "garden-a", "user-a");
+
+test("保存画像はPNG metadataだけを読み、精算確認待ちでも保持する", () => {
+  const result = parse({ ...wire, settlement_status: "reconciliation_pending" });
+  assert.equal(result.result.fileId, "file-1");
+  assert.equal(result.result.byteLength, 512);
+  assert.deepEqual(result.outcome, { kind: "completed", code: null });
+  assert.deepEqual(result.artifactIds, ["artifact-1"]);
+  assert.equal("content" in result.result, false);
+  assert.equal(imageFileUrl(result.result.fileId), "/api/v1/files/file-1/content");
+  assert.equal(imageFileUrl(result.result.fileId, true), "/api/v1/files/file-1/content?download=1");
+  assert.throws(() => imageFileUrl("https://other.invalid/image.png"));
+});
+
+test("公開URL・Base64・不正なPNG metadataは画像結果として受理しない", () => {
+  for (const patch of [{ file_id: "../private" }, { content_type: "image/jpeg" }, { width: 1 }, { height: 2048 }, { byte_length: 0 }, { byte_length: 5 * 1024 * 1024 + 1 }, { byte_length: 1.5 }, { url: "https://other.invalid/image.png" }, { pngBase64: "AAAA" }, { content: "<script>" }]) {
+    assert.equal(parse({ ...wire, result: { ...image, ...patch } }), null, JSON.stringify(patch));
+  }
+  assert.equal(parse({ ...wire, feature_id: "mail" }), null);
+  assert.equal(parse({ ...wire, outcome: null }), null);
+  assert.equal(parse({ ...wire, status: "running" }), null);
+  assert.equal(parse({ ...wire, artifact_ids: ["artifact-1", "artifact-1"] }), null);
+  assert.equal(parse({ ...wire, artifact_ids: null }), null);
+});
+
+test("拒否・空・失敗と成否不明をoutcomeで区別し、結果を捏造しない", () => {
+  for (const outcome of [{ kind: "refused", code: "safety" }, { kind: "empty", code: "empty_output" }, { kind: "failed", code: "temporary_failure" }, null]) {
+    const result = parse({ ...wire, status: "failed", result: null, outcome });
+    assert.deepEqual(result.outcome, outcome);
+    assert.equal(result.result, null);
+  }
+  assert.equal(parse({ ...wire, outcome: { kind: "unknown", code: null } }), null);
+});
+
+test("availabilityはサーバーの明示trueだけを許可し、未取得と不正値を閉じる", async () => {
+  for (const [body, expected] of [[[ { id: "nurie", available: true } ], "available"], [[{ id: "nurie", available: false }], "unavailable"], [[{ id: "nurie", available: "true" }], "error"], [[{ id: "nurie", available: true }, { id: "nurie", available: false }], "error"], [[], "unavailable"], [{ features: [] }, "error"]]) {
+    assert.equal(await fetchImageAvailability(async (url, init) => { assert.equal(url, "/api/v1/features"); assert.equal(init.credentials, "same-origin"); return Response.json(body); }, "nurie"), expected);
+  }
+  assert.equal(await fetchImageAvailability(async () => { throw new Error("offline"); }, "nurie"), "error");
+});
+
+test("POSTはrequestを関数として呼び、same-origin・固定key・再生成の親Runを渡す", async () => {
+  const calls = [];
+  const request = async function (url, init) {
+    assert.equal(this, undefined, "browser fetch cannot receive the options object as this");
+    calls.push({ url, init });
+    const body = JSON.parse(init.body);
+    return Response.json({ run_id: "run-new", status: "queued", parent_run_id: body.parent_run_id ?? null }, { status: 202 });
+  };
+  const base = { request, featureId: "nurie", organizationId: "garden-a", input: { theme: "ぞう", target_age: "1〜2歳" }, idempotencyKey: "key-1" };
+  assert.deepEqual(await submitImageRun(base), { kind: "accepted", runId: "run-new" });
+  assert.deepEqual(await submitImageRun(base), { kind: "accepted", runId: "run-new" });
+  assert.equal(calls[0].init.headers["Idempotency-Key"], calls[1].init.headers["Idempotency-Key"]);
+  assert.equal(calls[0].url, "/api/v1/organizations/garden-a/ai-runs");
+  assert.equal(calls[0].init.credentials, "same-origin");
+  assert.deepEqual(JSON.parse(calls[0].init.body), { feature_id: "nurie", input: base.input, file_ids: [] });
+  await submitImageRun({ ...base, idempotencyKey: "key-2", parentRunId: "run-1" });
+  assert.equal(JSON.parse(calls[2].init.body).parent_run_id, "run-1");
+  assert.equal(calls[2].init.headers["Idempotency-Key"], "key-2");
+});
+
+test("送信後の通信不明・不正receiptはunknown、確定拒否はrejectedとして返す", async () => {
+  const base = { featureId: "nurie", organizationId: "garden-a", input: { theme: "ぞう", target_age: "1〜2歳" }, idempotencyKey: "key-1" };
+  for (const request of [async () => { throw new Error("offline"); }, async () => new Response("", { status: 503 }), async () => Response.json({ run_id: "run-1" }, { status: 202 }), async () => Response.json({ run_id: "run-1", parent_run_id: "other", status: "queued" }, { status: 202 })]) {
+    assert.deepEqual(await submitImageRun({ ...base, request }), { kind: "unknown" });
+  }
+  assert.equal((await submitImageRun({ ...base, request: async () => new Response("", { status: 403 }) })).kind, "rejected");
+  assert.equal((await submitImageRun({ ...base, request: async () => new Response("", { status: 401 }) })).kind, "unauthorized");
+});
+
+
+test("成否不明Runから再生成せず、画像成功の精算確認待ちは再生成できる", () => {
+  const run = parse(wire);
+  assert.equal(canRegenerateImageRun(run), true);
+  assert.equal(canRegenerateImageRun({ ...run, settlementStatus: "reconciliation_pending" }), true);
+  assert.equal(canRegenerateImageRun({ ...run, result: null, outcome: null, status: "failed" }), false);
+  assert.equal(canRegenerateImageRun({ ...run, result: null, outcome: { kind: "failed", code: "temporary_failure" }, status: "failed", settlementStatus: "reconciliation_pending" }), false);
+  assert.equal(canRegenerateImageRun({ ...run, result: null, outcome: null, status: "running" }), false);
+});
+
+
+test("再生成の400/403/429受付拒否後は送信を無効にし、親Run再確認後だけ再生成へ戻る", async () => {
+  const parent = parse(wire);
+  const parentState = { kind: "ready", run: parent, observing: false };
+  const input = { theme: "ぞう", target_age: "1〜2歳" };
+  for (const status of [400, 403, 429]) {
+    assert.equal(imageGenerationAction(parentState, parent.runId), "regenerate");
+    let requests = 0;
+    const result = await submitImageRun({
+      request: async (_url, init) => {
+        requests += 1;
+        assert.equal(JSON.parse(init.body).parent_run_id, parent.runId);
+        return new Response("", { status });
+      }, featureId: "nurie", organizationId: "garden-a", input,
+      idempotencyKey: `rejected-${status}`, parentRunId: parent.runId,
+    });
+    assert.equal(result.kind, "rejected");
+    const failed = { kind: "failed", message: result.message };
+    assert.equal(imageGenerationAction(failed, parent.runId), null);
+    assert.equal(imageGenerationAction({ kind: "loading", runId: parent.runId }, parent.runId), null);
+    assert.equal(requests, 1);
+    assert.deepEqual(input, { theme: "ぞう", target_age: "1〜2歳" });
+    assert.equal(imageGenerationAction(parentState, parent.runId), "regenerate");
+  }
+});
+
+test("新規受付の確定拒否は再試行でき、受付不明は親Runの有無によらず再送しない", () => {
+  assert.equal(imageGenerationAction({ kind: "failed", message: "受付拒否" }, null), "submit");
+  for (const runId of [null, "run-1"]) {
+    assert.equal(imageGenerationAction({ kind: "unknown", runId: null }, runId), null);
+    assert.equal(imageGenerationAction({ kind: "submitting" }, runId), null);
+  }
+});
+
+test("保存Runの園は現在本人の取得済み所属にある場合だけ復元する", () => {
+  const gardens = [
+    { id: "garden-a", name: "ひかり園", slug: "hikari", role: "owner" },
+    { id: "garden-b", name: "こもれび園", slug: "komorebi", role: "member" },
+  ];
+  const state = { kind: "ready", gardens, selectedGardenId: "garden-a" };
+  assert.equal(selectImageRunGarden(state, new URLSearchParams("runId=run1&organizationId=garden-b")).selectedGardenId, "garden-b");
+  for (const query of ["runId=run1&organizationId=deleted-garden", "runId=run1&organizationId=other-garden", "runId=run1", "organizationId=garden-b"]) {
+    assert.deepEqual(selectImageRunGarden(state, new URLSearchParams(query)), state);
+  }
+  for (const kind of ["loading", "empty", "unconnected"]) {
+    assert.deepEqual(selectImageRunGarden({ kind }, new URLSearchParams("runId=run1&organizationId=garden-b")), { kind });
+  }
+});

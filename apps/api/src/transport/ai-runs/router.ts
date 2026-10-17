@@ -48,14 +48,25 @@ type RunErrorCode = keyof typeof RUN_ERROR_MESSAGES;
 
 type AppEnvironment = { Bindings: CloudflareBindings };
 
+export interface PublicImageResult {
+  readonly reference: string;
+  readonly kind: "image";
+  readonly file_id: string;
+  readonly content_type: "image/png";
+  readonly width: number;
+  readonly height: number;
+  readonly byte_length: number;
+}
+
 export interface StoredAiRun {
   readonly run: AiRun;
   readonly events: readonly RunEvent[];
   readonly latestSequence: number;
   readonly result: {
     readonly reference: string;
+    readonly kind?: never;
     readonly content: string;
-  } | null;
+  } | PublicImageResult | null;
   /** Only the repository may attest that an existing scoped result expired. */
   readonly resultExpired?: true;
 }
@@ -229,7 +240,7 @@ function isStoredAiRun(value: unknown, runId: string): value is StoredAiRun {
     (typeof result === "object" &&
       !Array.isArray(result) &&
       typeof result.reference === "string" &&
-      typeof result.content === "string");
+      (("kind" in result && result.kind === "image" && isPublicImageResult(result)) || ("content" in result && typeof result.content === "string")));
   const resultSettlement =
     run.settlementStatus === "settled" || run.settlementStatus === "reconciliation_pending";
   const hasValidExpiry = record.resultExpired === undefined || (
@@ -305,6 +316,7 @@ interface PublicRun {
   readonly settlement_status: AiRun["settlementStatus"];
   readonly outcome: AiRun["outcome"];
   readonly result: StoredAiRun["result"];
+  readonly artifact_ids: readonly string[];
 }
 
 function publicRun(record: StoredAiRun, result: StoredAiRun["result"]): PublicRun {
@@ -316,6 +328,7 @@ function publicRun(record: StoredAiRun, result: StoredAiRun["result"]): PublicRu
     settlement_status: record.run.settlementStatus,
     outcome: record.run.outcome,
     result,
+    artifact_ids: result !== null && "kind" in result && result.kind === "image" ? [result.reference] : [],
   };
 }
 
@@ -403,8 +416,12 @@ function canonicalEvents(
   return events;
 }
 
+function isPublicImageResult(result: PublicImageResult): boolean {
+  return isValidRunId(result.file_id) && result.content_type === "image/png" && result.width === 1024 && result.height === 1024 && Number.isSafeInteger(result.byte_length) && result.byte_length > 0 && result.byte_length <= 5242880;
+}
+
 function projectResult(record: StoredAiRun):
-  | { readonly kind: "ready"; readonly result: { reference: string; content: string } }
+  | { readonly kind: "ready"; readonly result: NonNullable<StoredAiRun["result"]> }
   | { readonly kind: "absent" }
   | { readonly kind: "too_large" }
   | { readonly kind: "invalid" } {
@@ -422,12 +439,16 @@ function projectResult(record: StoredAiRun):
     !resultVisible ||
     record.result === null ||
     typeof record.result.reference !== "string" ||
-    typeof record.result.content !== "string" ||
     record.result.reference.length === 0 ||
     record.result.reference.length > MAX_RESULT_REFERENCE_LENGTH ||
     record.result.reference !== record.run.resultReference
   ) {
     return { kind: "invalid" };
+  }
+  if ("kind" in record.result && record.result.kind === "image") {
+    if (!isPublicImageResult(record.result)) return { kind: "invalid" };
+    const { reference, kind, file_id, content_type, width, height, byte_length } = record.result;
+    return { kind: "ready", result: { reference, kind, file_id, content_type, width, height, byte_length } };
   }
   if (record.result.content.length > MAX_RESULT_CONTENT_CODE_UNITS) {
     return { kind: "too_large" };

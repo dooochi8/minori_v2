@@ -62,6 +62,8 @@ export interface AppServiceOptions {
 }
 
 const MAX_AUTH_BODY_BYTES = 4_096;
+// Two Illust fields of 4096 code points can occupy 98,304 bytes as escaped surrogate pairs.
+const MAX_AI_REQUEST_BODY_BYTES = 128 * 1024;
 
 function errorBody(code: string, message: string): PublicApiError {
   return { code, message };
@@ -92,9 +94,9 @@ function hasSameOrigin(
   }
 }
 
-export async function readBoundedJson(request: Request): Promise<unknown> {
+export async function readBoundedJson(request: Request, maxBytes = MAX_AUTH_BODY_BYTES): Promise<unknown> {
   const declaredLength = Number(request.headers.get("content-length"));
-  if (Number.isFinite(declaredLength) && declaredLength > MAX_AUTH_BODY_BYTES) {
+  if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
     throw new Error("AUTH_BODY_TOO_LARGE");
   }
 
@@ -108,7 +110,7 @@ export async function readBoundedJson(request: Request): Promise<unknown> {
       const { done, value } = await reader.read();
       if (done) break;
       receivedBytes += value.byteLength;
-      if (receivedBytes > MAX_AUTH_BODY_BYTES) {
+      if (receivedBytes > maxBytes) {
         void reader.cancel("AUTH_BODY_TOO_LARGE").catch(() => undefined);
         throw new Error("AUTH_BODY_TOO_LARGE");
       }
@@ -894,6 +896,7 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
   app.route("/api/v1", createAiAcceptanceRouter({
     ...(acceptance === undefined ? {} : { serverConfig: acceptance }),
     ...serviceBoundary,
+    readJson: (request) => readBoundedJson(request, MAX_AI_REQUEST_BODY_BYTES),
   }));
 
   app.on("GET", "/api/v1/organizations/:organizationId/ai-runs", async (context, next) => {

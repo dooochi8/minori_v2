@@ -1,6 +1,8 @@
 import { Link } from "react-router";
 import type { ReactNode } from "react";
 
+import { SavedImageResult } from "../image-generation/components";
+
 import { AI_APPS } from "../app-shell-model";
 
 import type {
@@ -112,8 +114,20 @@ export function HistoryList({
 }
 
 export function RunStateSummary({ run }: { readonly run: AiRunRecord }) {
+  if (run.status === "succeeded" && run.result?.kind === "image") {
+    return <>
+      {run.settlementStatus === "reconciliation_pending" ? <AiResultMessage title="精算確認待ち">保存済みの画像を表示しています。利用状況の精算を確認中です。</AiResultMessage> : null}
+      <SavedImageResult key={run.result.fileId} result={run.result} label={`${featureLabel(run.featureId)}の生成結果`} />
+    </>;
+  }
+  if (run.outcome?.kind === "refused") {
+    return <AiResultMessage title="この内容では生成できませんでした" tone="error">安全上の理由により生成を見送りました。入力内容を見直してください。</AiResultMessage>;
+  }
+  if (run.outcome?.kind === "empty") {
+    return <AiResultMessage title="生成結果が空でした">保存できる結果がありませんでした。テーマや内容を具体的にして、新しい実行を始めてください。</AiResultMessage>;
+  }
   if (run.settlementStatus === "reconciliation_pending") {
-    return <AiResultMessage title="精算確認待ち">利用状況の確認が終わるまで、結果の成功・失敗を確定しません。</AiResultMessage>;
+    return <AiResultMessage title="精算確認待ち">実行の成否が確認できていません。同じ入力を再送せず、状態を再確認してください。</AiResultMessage>;
   }
   if (run.status === "succeeded" && run.settlementStatus !== "settled") {
     return <AiResultMessage title="結果を精算しています…">精算が確認できるまで、結果本文は表示しません。</AiResultMessage>;
@@ -136,7 +150,7 @@ export function RunStateSummary({ run }: { readonly run: AiRunRecord }) {
   if (run.status === "streaming") {
     return <AiResultMessage title="結果を生成しています">生成途中の本文は表示せず、確定した結果だけを表示します。</AiResultMessage>;
   }
-  if (run.result === null) {
+  if (run.result === null || run.result.kind === "image") {
     return <AiResultMessage title="結果を確認できません">確定した結果本文が見つかりませんでした。</AiResultMessage>;
   }
   return (

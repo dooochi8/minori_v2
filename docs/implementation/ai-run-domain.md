@@ -175,3 +175,11 @@ streamは1回のpullにつき1イベントだけ進め、読み手のbackpressur
 `parseNurieOutput` と `parseIllustOutput` は共有の内部PNGパーサーを待つ `Promise` を返す。両Runは検査完了後に画像を完成として扱い、破損は `failed/schema_invalid` にする。既存のbase64文字数上限とPNG本体の5MiB上限を維持し、IHDR・CRC・critical chunk順序・indexed PLTEを検査する。合法なcolor/depth、Adam7の空pass、分割IDAT、ancillary chunkを受理する。
 
 IDATを単一zlibとして `DecompressionStream("deflate")` で展開し、IHDRから求めた正確な行長とfilter 0〜4に照合する。期待展開長は安全な整数かつ40MiB以下とし、不足・余剰・切断・checksum不一致を拒否する。圧縮入力はbackpressureに従って1024byteずつ投入し、展開結果は蓄積せず、異常時は読み書きを中止してlockを解放する。40MiBは期待展開長の制限であり、ランタイムのピークメモリ保証ではない。画素のunfilterや画像の意味・品質評価はこの検査の対象外である。実Provider・依存は追加せず、両機能の `runnable: false` を維持する。アップロード用validatorは別の境界として維持する。
+
+## 共通画像Run・Artifact保存（HIRANO-475）
+
+画像の現在契約は[共通画像Run・保存契約](../verification/hirano475-image-integration-contract.md)を正本とする。画像結果はtext本文と別のtyped Artifactで表し、R2をcreate-onlyで保存した後、ready file・Artifact・Run/Attempt/outbox・画像1クレジットを同じD1 batchで確定する。画像成功と原価照合待ちは両立する。画像の表示・downloadは既存の本人・園・所属・期限検査を通す。
+
+R2保存前に専用staging receiptを耐久保存し、D1公開前の失敗でもkey・hash・期限の追跡を失わない。期限後の明示maintenanceはArtifactを照合して公開確定と排他を取り、同一objectだけを回収する。公開済み画像の保持・削除は既存file lifecycleへ委ねる。本番の自動回収起動は追加していない。
+
+AI受付のHTTP本文上限は128KiBへ分離し、認証JSONの4KiB上限を維持する。画像入力のcanonical保存・読取は64KiB、既存textは16KiB。画像の再生成aliasは入力を持たないリクエスト指紋で冪等receiptを解決するため、親本文の期限後・物理削除後も同じリクエストの202を回復する。新規受付で親本文を取得できなければ410、同じkeyで異なるリクエスト形なら409とする。第7波の本文欠損503は、既存の通常受付・text経路の契約として残る。

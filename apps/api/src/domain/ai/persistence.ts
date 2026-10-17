@@ -66,6 +66,8 @@ export interface DurableRunAcceptanceInput {
   readonly userId: string;
   readonly featureId: string;
   readonly operation: string;
+  readonly parentRunId?: string;
+  readonly regenerationRequestFingerprint?: string;
   readonly idempotencyKey: string;
   /** The API boundary must derive this fingerprint from the authenticated request payload. */
   readonly payloadFingerprint: string;
@@ -203,11 +205,28 @@ export interface CompleteDispatchInput extends DispatchLeaseInput {
   readonly providerRequestId?: string;
 }
 
-export interface AiRunResultInput {
+export interface AiRunImageResultInput {
+  readonly kind: "image";
+  readonly reference: string;
+  readonly retentionExpiresAt: string;
+  readonly fileId: string;
+  readonly objectKey: string;
+  readonly objectVersion: string;
+  readonly objectEtag: string;
+  readonly sha256: string;
+  readonly byteLength: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface AiRunTextResultInput {
+  readonly kind?: never;
   readonly reference: string;
   readonly content: string;
   readonly retentionExpiresAt: string;
 }
+
+export type AiRunResultInput = AiRunTextResultInput | AiRunImageResultInput;
 
 export interface FinalizeDispatchInput extends DispatchLeaseInput {
   readonly outcome: DispatchRunOutcome;
@@ -246,6 +265,12 @@ export class DurableAiRepository {
     const existing = await this.#findIdempotency(input);
     if (existing !== null) return this.#resolveExisting(input, existing);
 
+    if (input.parentRunId !== undefined) {
+      const parent = await this.getRun(input.parentRunId);
+      if (parent === null || parent.organizationId !== input.organizationId || parent.userId !== input.userId || parent.featureId !== input.featureId || !["succeeded", "failed", "cancelled"].includes(parent.status) || parent.outcome === null || (parent.status !== "succeeded" && parent.settlementStatus === "reconciliation_pending")) {
+        throw new DurableAiRepositoryError("INVALID_INPUT", "parent Run is unavailable");
+      }
+    }
     const runId = crypto.randomUUID();
     const attemptId = crypto.randomUUID();
     const dispatchId = crypto.randomUUID();
@@ -289,10 +314,15 @@ export class DurableAiRepository {
               ),
             );
           }
+          if (input.parentRunId !== undefined) {
+            const parentGuardId = `parent:${run.id}`;
+            statements.push(this.#database.prepare("INSERT INTO ai_dispatch_transaction_guards (id, assertion) SELECT ?1, CASE WHEN EXISTS (SELECT 1 FROM ai_runs WHERE id = ?2 AND organization_id = ?3 AND user_id = ?4 AND feature_id = ?5 AND status IN ('succeeded', 'failed', 'cancelled') AND outcome_kind IS NOT NULL AND (status = 'succeeded' OR settlement_status != 'reconciliation_pending')) THEN 1 ELSE 0 END").bind(parentGuardId, input.parentRunId, input.organizationId, input.userId, input.featureId));
+            statements.push(this.#database.prepare("DELETE FROM ai_dispatch_transaction_guards WHERE id = ?1").bind(parentGuardId));
+          }
           statements.push(
             this.#database
             .prepare(
-              "INSERT INTO ai_runs (id, organization_id, user_id, feature_id, parent_run_id, operation, idempotency_key, payload_fingerprint, status, settlement_status, result_reference, created_at, updated_at, version) VALUES (?1, ?2, ?3, ?4, NULL, ?5, ?6, ?7, 'queued', 'not_started', NULL, ?8, ?8, 1)",
+              "INSERT INTO ai_runs (id, organization_id, user_id, feature_id, parent_run_id, operation, idempotency_key, payload_fingerprint, status, settlement_status, result_reference, created_at, updated_at, version) VALUES (?1, ?2, ?3, ?4, ?9, ?5, ?6, ?7, 'queued', 'not_started', NULL, ?8, ?8, 1)",
             )
             .bind(
               run.id,
@@ -303,6 +333,7 @@ export class DurableAiRepository {
               input.idempotencyKey,
               input.payloadFingerprint,
               input.acceptedAt,
+              input.parentRunId ?? null,
             ),
           );
           if (input.inputJson !== undefined && input.inputRetentionExpiresAt !== undefined) {
@@ -324,7 +355,7 @@ export class DurableAiRepository {
           statements.push(
             this.#database
             .prepare(
-              "INSERT INTO ai_idempotency_records (organization_id, user_id, operation, idempotency_key, payload_fingerprint, run_id, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+              "INSERT INTO ai_idempotency_records (organization_id, user_id, operation, idempotency_key, payload_fingerprint, run_id, created_at, regeneration_request_fingerprint) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             )
             .bind(
               input.organizationId,
@@ -334,6 +365,7 @@ export class DurableAiRepository {
               input.payloadFingerprint,
               run.id,
               input.acceptedAt,
+              input.regenerationRequestFingerprint ?? null,
             ),
           );
           statements.push(
@@ -486,7 +518,7 @@ export class DurableAiRepository {
     assertUtcTimestamp(scope.now, "runInput.now");
     const row = await this.#database
       .prepare(
-        "SELECT input.run_id, input.organization_id, input.user_id, input.input_json, input.retention_expires_at, input.created_at FROM ai_run_inputs AS input INNER JOIN ai_runs AS run ON run.id = input.run_id WHERE input.run_id = ?1 AND input.organization_id = ?2 AND input.user_id = ?3 AND run.organization_id = ?2 AND run.user_id = ?3 AND input.retention_expires_at > ?4",
+        "SELECT run.feature_id, input.run_id, input.organization_id, input.user_id, input.input_json, input.retention_expires_at, input.created_at FROM ai_run_inputs AS input INNER JOIN ai_runs AS run ON run.id = input.run_id WHERE input.run_id = ?1 AND input.organization_id = ?2 AND input.user_id = ?3 AND run.organization_id = ?2 AND run.user_id = ?3 AND input.retention_expires_at > ?4",
       )
       .bind(runId, scope.organizationId, scope.userId, scope.now)
       .first<StoredRunInputRow>();
@@ -821,7 +853,18 @@ export class DurableAiRepository {
           requireInputRetention: input.requireInputRetention ?? result !== undefined,
         }),
     );
-    return !transition.duplicate;
+    if (!transition.duplicate) return true;
+    // Usage re-reads its source-event receipt after an ambiguous batch response.
+    const [committedRun, committedDispatch] = await Promise.all([
+      this.getRun(run.id),
+      this.getDispatch(input.dispatchKey),
+    ]);
+    return committedDispatch?.status === "completed" &&
+      committedRun?.organizationId === run.organizationId &&
+      committedRun.userId === run.userId &&
+      committedRun.resultReference === resultReference &&
+      committedRun.outcome?.kind === input.outcome.kind &&
+      committedRun.outcome.code === input.outcome.code;
   }
 
   /**
@@ -905,6 +948,26 @@ export class DurableAiRepository {
     return !transition.duplicate;
   }
 
+  async findRegenerationReceipt(input: {
+    readonly organizationId: string;
+    readonly userId: string;
+    readonly featureId: string;
+    readonly parentRunId: string;
+    readonly idempotencyKey: string;
+    readonly requestFingerprint: string;
+    readonly authorization: AiAuthorizationSnapshot;
+  }): Promise<AiRun | null> {
+    if (input.authorization.organizationId !== input.organizationId || input.authorization.userId !== input.userId) throw new DurableAiRepositoryError("AUTHORIZATION_CONFLICT", "regeneration authorization scope is invalid");
+    const existing = await this.#findIdempotency({ ...input, operation: `form-run:${input.featureId}` });
+    if (existing === null) return null;
+    await this.#assertAuthorization(input.authorization);
+    const { run: child } = await this.#loadAcceptance(existing.run_id);
+    if (existing.regeneration_request_fingerprint !== input.requestFingerprint || child?.parentRunId !== input.parentRunId || child.organizationId !== input.organizationId || child.userId !== input.userId || child.featureId !== input.featureId) {
+      throw new DurableAiRepositoryError("IDEMPOTENCY_PAYLOAD_CONFLICT", "regeneration request does not match the original request");
+    }
+    return child;
+  }
+
   async #findIdempotency(
     input: Pick<
       DurableRunAcceptanceInput,
@@ -913,7 +976,7 @@ export class DurableAiRepository {
   ): Promise<StoredIdempotencyRow | null> {
     return this.#database
       .prepare(
-        "SELECT organization_id, user_id, operation, idempotency_key, payload_fingerprint, run_id FROM ai_idempotency_records WHERE organization_id = ?1 AND user_id = ?2 AND operation = ?3 AND idempotency_key = ?4",
+        "SELECT organization_id, user_id, operation, idempotency_key, payload_fingerprint, regeneration_request_fingerprint, run_id FROM ai_idempotency_records WHERE organization_id = ?1 AND user_id = ?2 AND operation = ?3 AND idempotency_key = ?4",
       )
       .bind(input.organizationId, input.userId, input.operation, input.idempotencyKey)
       .first<StoredIdempotencyRow>();
@@ -929,7 +992,7 @@ export class DurableAiRepository {
     if (existing.user_id !== input.userId) {
       throw new DurableAiRepositoryError("CORRUPT_STATE", "idempotency principal is invalid");
     }
-    if (existing.payload_fingerprint !== input.payloadFingerprint) {
+    if (existing.payload_fingerprint !== input.payloadFingerprint || existing.regeneration_request_fingerprint !== (input.regenerationRequestFingerprint ?? null)) {
       throw new DurableAiRepositoryError(
         "IDEMPOTENCY_PAYLOAD_CONFLICT",
         "idempotency key was reused with a different payload",
