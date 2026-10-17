@@ -61,6 +61,7 @@ export function SeisakuComposeForm({
   const [handoff, setHandoff] = useState<{ runId: string; value: SeisakuDraft } | null>(null);
   const [launching, setLaunching] = useState(false);
   const operation = useRef<symbol | null>(null);
+  const [pendingGeneration, setPendingGeneration] = useState<{ activation: symbol; fromRunId: string | null; value: Readonly<SeisakuDraft> | null } | null>(null);
   const mounted = useRef(true);
   const artifactId = !hideContent && !launching && view.kind === "draft" && generation.state.kind === "ready"
     ? generation.state.run.result?.reference ?? null : null;
@@ -92,6 +93,7 @@ export function SeisakuComposeForm({
       operation.current = null;
       setLaunching(false);
       setHandoff(null);
+      setPendingGeneration(null);
       currentEditor.current = null;
     }
     window.addEventListener("popstate", cancelHandoff);
@@ -111,6 +113,7 @@ export function SeisakuComposeForm({
       setSeason("");
       setEditor(createSeisakuEditor());
       setHandoff(null);
+      setPendingGeneration(null);
       currentEditor.current = null;
       setSavedEditor(null);
       setCopyState(null);
@@ -121,6 +124,24 @@ export function SeisakuComposeForm({
   useEffect(() => {
     if (hideContent) copyControllerRef.current?.invalidate();
   }, [hideContent]);
+
+  useEffect(() => {
+    if (operation.current === null) setHandoff(null);
+  }, [generation.runId]);
+
+  useEffect(() => {
+    if (pendingGeneration === null || operation.current !== pendingGeneration.activation) return;
+    const changedRun = generation.runId !== null && generation.runId !== pendingGeneration.fromRunId;
+    if (changedRun && generation.state.kind === "ready") {
+      setHandoff(pendingGeneration.value === null ? null : { runId: generation.state.run.runId, value: { ...pendingGeneration.value } });
+      setEditor(createSeisakuEditor());
+    } else if (generation.state.kind !== "error" && generation.state.kind !== "acceptance_unknown") {
+      return;
+    }
+    operation.current = null;
+    setPendingGeneration(null);
+    setLaunching(false);
+  }, [pendingGeneration, generation.runId, generation.state]);
 
   const canGenerate = generation.available && check.phase === "confirmed" && !generation.busy && !launching && view.kind !== "unknown" && (
     generation.runId === null || (generation.state.kind === "ready" && ["succeeded", "failed", "cancelled"].includes(generation.state.run.status) && generation.state.run.outcome !== null)
@@ -146,14 +167,8 @@ export function SeisakuComposeForm({
       if (previousRunId === null) await generation.submit(input);
       else await generation.regenerate(input);
       if (!mounted.current || operation.current !== activation) return;
-      const accepted = new URL(window.location.href);
-      const nextRunId = accepted.searchParams.get("runId");
-      if (accepted.pathname === "/ai/seisaku" && accepted.searchParams.get("organizationId") === gardenState.selectedGardenId
-        && nextRunId !== null && nextRunId !== previousRunId) {
-        setHandoff(inherited === null ? null : { runId: nextRunId, value: { ...inherited } });
-        setEditor(createSeisakuEditor());
-      }
-    } finally {
+      setPendingGeneration({ activation, fromRunId: previousRunId, value: inherited });
+    } catch {
       if (mounted.current && operation.current === activation) {
         operation.current = null;
         setLaunching(false);
