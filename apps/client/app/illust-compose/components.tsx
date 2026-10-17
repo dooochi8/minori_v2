@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
@@ -17,6 +17,21 @@ export function IllustComposeForm({
   const [content, setContent] = useState("");
   const [style, setStyle] = useState("");
   const [check, setCheck] = useState(createIllustCheckState);
+  const contentRef = useRef<HTMLTextAreaElement>(null);
+  const styleRef = useRef<HTMLTextAreaElement>(null);
+  const privacyTitleRef = useRef<HTMLHeadingElement>(null);
+  const unpublishedTitleRef = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    if (check.error !== null) {
+      const field = check.error.field === "style" ? styleRef.current : contentRef.current;
+      field?.focus();
+    } else if (check.phase === "privacy") {
+      privacyTitleRef.current?.focus();
+    } else if (check.phase === "unpublished") {
+      unpublishedTitleRef.current?.focus();
+    }
+  }, [check]);
   const navigation = useIllustNavigationGuard({
     hasInput: content.length > 0 || style.length > 0,
     selectedGardenId: gardenState.selectedGardenId,
@@ -26,6 +41,11 @@ export function IllustComposeForm({
   function editInput(apply: () => void) {
     apply();
     setCheck((current) => reduceIllustCheck(current, { type: "edit" }));
+  }
+
+  function backToInput() {
+    setCheck((current) => reduceIllustCheck(current, { type: "back" }));
+    contentRef.current?.focus();
   }
 
   return (
@@ -45,7 +65,10 @@ export function IllustComposeForm({
             <span>内容 <small>必須</small></span>
             <em>描く場面だけを書きます。</em>
             <textarea
+              ref={contentRef}
               id="illust-content"
+              aria-invalid={check.error?.field === "content"}
+              aria-describedby={check.error?.field === "content" ? "illust-privacy-note illust-input-error" : "illust-privacy-note"}
               value={content}
               onChange={(event) => editInput(() => setContent(event.currentTarget.value))}
               placeholder="例：園庭の大きな木"
@@ -58,7 +81,10 @@ export function IllustComposeForm({
             <span>画風 <small>必須</small></span>
             <em>色や線の雰囲気だけを書きます。</em>
             <textarea
+              ref={styleRef}
               id="illust-style"
+              aria-invalid={check.error?.field === "style"}
+              aria-describedby={check.error?.field === "style" ? "illust-privacy-note illust-input-error" : "illust-privacy-note"}
               value={style}
               onChange={(event) => editInput(() => setStyle(event.currentTarget.value))}
               placeholder="例：やわらかい水彩"
@@ -70,7 +96,7 @@ export function IllustComposeForm({
           <p className="illust-compose-privacy" id="illust-privacy-note">
             入力内容はこの画面内のメモリだけで扱います。外部送信や永続保存は行わず、ページ・園・Sessionを切り替えると失われます。入力がある間の画面移動・園切替は、破棄前に確認します。Session失効時は安全のため確認せず破棄します。個人情報は必要最小限にしてください。
           </p>
-          {check.error !== null ? <p className="form-message form-message--error" role="alert">{check.error}</p> : null}
+          {check.error !== null ? <p id="illust-input-error" className="form-message form-message--error" role="alert">{check.error.message}</p> : null}
           {check.phase === "input" ? (
             <div className="illust-compose-check-actions">
               <button
@@ -92,15 +118,15 @@ export function IllustComposeForm({
             <div className="illust-compose-card__heading">
               <div>
                 <p className="step-label">PRIVACY</p>
-                <h2 id="illust-privacy-title">個人情報の確認</h2>
+                <h2 ref={privacyTitleRef} tabIndex={-1} id="illust-privacy-title">個人情報の確認</h2>
               </div>
             </div>
-            <p className="illust-compose-privacy">入力に個人情報が含まれるときは、実行前に確認します。この画面は外部へ送信しません。</p>
+            <p className="illust-compose-privacy">児童本人を再現する依頼には対応できません。作家名やキャラクター名は、色・線・質感・構図の一般的な表現に置き換えます。この画面は外部へ送信しません。</p>
             <div className="illust-compose-check-actions">
               <button className="illust-compose-secondary" type="button" onClick={() => setCheck((current) => reduceIllustCheck(current, { type: "confirm" }))}>
                 確認して続ける
               </button>
-              <button className="illust-compose-copy" type="button" onClick={() => setCheck((current) => reduceIllustCheck(current, { type: "back" }))}>
+              <button className="illust-compose-copy" type="button" onClick={backToInput}>
                 入力に戻る
               </button>
             </div>
@@ -112,12 +138,12 @@ export function IllustComposeForm({
             <div className="illust-compose-card__heading">
               <div>
                 <p className="step-label">UNPUBLISHED</p>
-                <h2 id="illust-unpublished-title">この機能はまだ公開されていません</h2>
+                <h2 ref={unpublishedTitleRef} tabIndex={-1} id="illust-unpublished-title">この機能はまだ公開されていません</h2>
               </div>
             </div>
             <p className="illust-compose-privacy">生成は始まりません。画像の表示やダウンロードはしません。公開や提出はしません。</p>
             <div className="illust-compose-check-actions">
-              <button className="illust-compose-copy" type="button" onClick={() => setCheck((current) => reduceIllustCheck(current, { type: "back" }))}>
+              <button className="illust-compose-copy" type="button" onClick={backToInput}>
                 入力に戻る
               </button>
             </div>

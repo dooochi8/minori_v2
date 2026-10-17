@@ -1,4 +1,4 @@
-import { ILLUST_TEXT_MAX_LENGTH, parseIllustInput, type IllustInputField } from "@minori/contracts";
+import { ILLUST_TEXT_MAX_LENGTH, parseIllustInput, type IllustInput, type IllustInputField } from "@minori/contracts";
 
 export type IllustCheckPhase = "input" | "privacy" | "unpublished";
 
@@ -7,10 +7,10 @@ export interface IllustCheckDraft {
   readonly style: string;
 }
 
-export interface IllustCheckState {
-  readonly phase: IllustCheckPhase;
-  readonly error: string | null;
-}
+export type IllustCheckState =
+  | { readonly phase: "input"; readonly error: { readonly field: IllustInputField; readonly message: string } | null }
+  | { readonly phase: "privacy"; readonly input: IllustInput; readonly error: null }
+  | { readonly phase: "unpublished"; readonly error: null };
 
 export type IllustCheckAction =
   | { readonly type: "edit" }
@@ -47,8 +47,8 @@ export function reduceIllustCheck(state: IllustCheckState, action: IllustCheckAc
       content: action.draft.content,
       style: action.draft.style,
     });
-    if (parsed.kind === "rejected") return { phase: "input", error: fieldMessage(parsed.field, action.draft) };
-    return { phase: "privacy", error: null };
+    if (parsed.kind === "rejected") return { phase: "input", error: { field: parsed.field, message: fieldMessage(parsed.field, action.draft) } };
+    return { phase: "privacy", input: parsed.value, error: null };
   }
   if (state.phase !== "privacy") return state;
   return { phase: "unpublished", error: null };
