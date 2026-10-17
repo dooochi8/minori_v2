@@ -8,7 +8,7 @@ const errorMessages: Readonly<Record<string, string>> = {
   invalid: "件名と本文を確認できるメール結果ではありません。",
 };
 
-export function MailGenerationResult({ observation }: { readonly observation: MailRunObservation }) {
+export function MailGenerationResult({ observation, onRetryObservation }: { readonly observation: MailRunObservation; readonly onRetryObservation: () => void }) {
   if (observation.kind === "manual") return null;
   if (observation.kind === "completed") {
     return (
@@ -25,6 +25,11 @@ export function MailGenerationResult({ observation }: { readonly observation: Ma
       </section>
     );
   }
+  if (observation.kind === "observation_failed") return <section className="mail-compose-source mail-compose-source--notice" role="alert">
+    <h2>受付済みの返信文面を確認できません</h2>
+    <p>生成は受け付けられています。同じ結果の取得だけを再確認し、新しい生成は行いません。</p>
+    <button className="mail-compose-secondary" type="button" onClick={onRetryObservation}>実行結果を再確認</button>
+  </section>;
   const title = observation.kind === "waiting" ? "返信文面の結果を確認しています…"
     : observation.kind === "acceptance_unknown" ? "受付・処理結果を確認できません"
       : observation.kind === "empty" ? "返信文面は空の結果でした"

@@ -10,7 +10,7 @@ assert.equal(execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).tr
 assert.equal(execFileSync("git", ["status", "--porcelain"], { encoding: "utf8" }).trim(), "");
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE_PATH);
 const output = path.join(prior.output, "recovery"); await fs.mkdir(output, { recursive: true });
-const result = { validationHelper: process.env.HIRANO473_VALIDATION_SHA, sourceVersion: prior.sourceVersion, output, steps: [], http: [], notice: "ローカル合成データ。受付前の認可通信切断と、認可成功後のClipboard NotAllowedErrorを注入する。OS権限UI自体の試験ではない。" };
+const result = { validationHelper: process.env.HIRANO473_VALIDATION_SHA, sourceVersion: prior.sourceVersion, output, steps: [], http: [], notice: "ローカル合成データ。受付前の端末保存失敗と、認可成功後のClipboard NotAllowedErrorを注入する。OS権限UI自体の試験ではない。" };
 const browser = await chromium.launch({ headless: true });
 const context = await browser.newContext({ recordVideo: { dir: output, size: { width: 1280, height: 800 } } }); context.setDefaultTimeout(120000);
 await context.route("**/*", (route) => new URL(route.request().url()).origin === prior.origin ? route.continue() : route.abort());
@@ -34,14 +34,14 @@ try {
   await page.locator("#mail-original-email").fill("園庭開放は中止です。振替日は未定です。"); await page.locator("#mail-reply-points").fill("了解した。振替日が決まってから案内する。");
   await page.getByRole("button", { name: "確認へ進む", exact: true }).click(); await page.getByRole("button", { name: "確認して続ける", exact: true }).click();
   await page.getByRole("heading", { name: "入力内容を確認しました", exact: true }).waitFor();
-  let failed = false; const fail = async (route) => { if (failed) return route.continue(); failed = true; await route.abort("failed"); };
-  await context.route("**/api/auth/get-session", fail);
+  await page.evaluate(() => { window.__mailSetItem = Storage.prototype.setItem; Storage.prototype.setItem = function (key, value) { if (key.includes("text-pending")) throw new DOMException("Synthetic storage denial", "QuotaExceededError"); return window.__mailSetItem.call(this, key, value); }; });
   await page.getByRole("button", { name: "返信文面を生成", exact: true }).click(); await page.getByRole("button", { name: "編集を引き継いで生成", exact: true }).click();
-  await page.getByRole("heading", { name: "メール結果を表示できません", exact: true }).waitFor(); await context.unroute("**/api/auth/get-session", fail);
+  await page.getByText("端末に受付情報を保存できなかったため、生成していません。端末の保存領域を確認してから、もう一度生成してください。", { exact: true }).waitFor();
+  await page.evaluate(() => { Storage.prototype.setItem = window.__mailSetItem; });
   assert.equal(new URL(page.url()).searchParams.get("runId"), null); assert.equal(posts, 0);
   assert.equal(await page.locator("#mail-subject").inputValue(), manual.subject); assert.equal(await page.locator("#mail-body").inputValue(), manual.body);
   const retry = { ...manual, body: manual.body + "再試行前の追記\n" }; await page.locator("#mail-body").fill(retry.body);
-  note("pre-acceptance-error-retains-editable-manual-with-zero-run-posts", { manual, retry });
+  note("pre-acceptance-storage-failure-retains-editable-manual-with-zero-run-posts", { manual, retry });
   await page.getByRole("button", { name: "返信文面を生成", exact: true }).click(); await page.getByRole("heading", { name: "編集内容を引き継ぎますか？", exact: true }).waitFor();
   await page.getByRole("button", { name: "編集を引き継いで生成", exact: true }).click(); await fields(retry);
   result.runId = new URL(page.url()).searchParams.get("runId"); assert.ok(result.runId); assert.equal(posts, 1);

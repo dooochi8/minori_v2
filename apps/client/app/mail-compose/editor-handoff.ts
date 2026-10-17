@@ -1,36 +1,26 @@
 import type { MailReplyDraft } from "@minori/contracts";
+import type { TextRunReceipt, TextRunState } from "../text-generation/hooks";
 import type { TextEditorSeed, TextEditorState, TextEditorTarget } from "../shared-form/persistent-editor";
 
 export interface MailGenerationAttempt {
-  readonly fromRunId: string | null;
-  readonly value: Readonly<MailReplyDraft> | null;
-  acceptedRunId: string | null;
-}
-
-export function mailAcceptedRunNavigation(
-  current: { readonly pathname: string; readonly search: string },
-  next: { readonly pathname: string; readonly search: string },
-  action: string,
-  fromRunId: string | null,
-  organizationId: string,
-): string | null {
-  if (action !== "PUSH" || current.pathname !== next.pathname) return null;
-  const before = new URLSearchParams(current.search);
-  const after = new URLSearchParams(next.search);
-  const runId = after.get("runId");
-  if ((fromRunId !== null || before.has("organizationId")) && before.get("organizationId") !== organizationId) return null;
-  if (before.get("runId") !== fromRunId || !runId || runId === fromRunId || after.get("organizationId") !== organizationId) return null;
-  for (const params of [before, after]) { params.delete("runId"); params.delete("organizationId"); }
-  return before.toString() === after.toString() ? runId : null;
+  receipt: TextRunReceipt<"mail"> | null;
+  value: Readonly<MailReplyDraft> | null;
 }
 
 export function mailEditorSeed(
   attempt: MailGenerationAttempt | null,
-  runId: string,
+  state: TextRunState<"mail">,
   target: TextEditorTarget<"mail">,
 ): TextEditorSeed<"mail"> | undefined {
-  return attempt?.acceptedRunId === runId && attempt.value !== null
+  return state.kind === "ready" && state.run.status === "succeeded" &&
+    state.run.outcome?.kind === "completed" && state.run.result?.kind === "text" &&
+    attempt?.receipt?.target === state.target && state.target.client === target.client &&
+    state.run.result.reference === target.artifactId && attempt.value !== null
     ? { target, value: attempt.value } : undefined;
+}
+
+export function mailEditorCanSwitch(state: TextEditorState<"mail"> | null, target: TextEditorTarget<"mail"> | null, needsSave: boolean): boolean {
+  return state?.kind === "ready" && state.target === target && state.operation === null && !state.dirty && !needsSave;
 }
 
 export function mailEditorNeedsSave(

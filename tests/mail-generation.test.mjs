@@ -124,3 +124,11 @@ test("園切替で承認したquery解除だけを一回の確認対象とし、
     { pathname: "/ai/mail", search: "?sourceRunId=other&keep=1" },
   ]) assert.equal(mailNavigationClearsResult(current, next), false);
 });
+
+
+test("受付済み結果の一時取得失敗は受付不明と分け、手動生成へ戻さない", () => {
+  const target = { runId: "accepted-run", activation: Symbol("run") };
+  const state = { kind: "observation_failed", target, reason: "unavailable" };
+  assert.deepEqual(observeMailRun(state, "accepted-run"), { kind: "observation_failed", runId: "accepted-run" });
+  assert.deepEqual(rememberMailArtifact([], observeMailRun(state, "accepted-run")), []);
+});

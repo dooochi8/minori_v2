@@ -219,3 +219,14 @@ Stage H/IのUI401待機timeoutは、実Draft401を返しても元のブラウザ
 実HTTP補助も統合後の版で全成功。全試行を含む実行前期待と同じD1採取がProvider16/Run16=success8,failed6,pending2、AI結果8、Draft7、Version22、Share3=active2/revoked1、quota16で一致した。元AI/最終Draft/Snapshot、Run→artifact→Draft→Versionの関連、clipboard拒否後Draft revision2/Version0、成功credit各1/失敗release/unknownreconcileを照合。受付後認可失敗のUIはrunId:nullでもDB側に成功結果があり、両者を混同しない。stdin stop、fixtureStopped/disposed、exit0を確認済み。追加1Runは最初の境界補助の再生成分として期待へ明記し、未実行ケースを0や成功で埋めない。原本 `stage-i-expectations.json` / `stage-i-d1-audit.json`。
 
 ここまでの共有blobは379のまま。復元/明示保存busyの公開不足は未解決で、最終In Review/Doneではない。補助・文書だけの次commitでは製品treeのbf一致を照合し、実操作証拠の版対応を明示する。正規の全verifyと最終head CIは継続する。
+
+
+### Stage L: 固定A/B/C回復契約の接続
+
+親が正式中継したPR120固定5b7dd69f64b0f734231998a70fd46c68173aedfaだけを通常mergeし、270b2c72fbc8267fb640c98d36cb9912dd65d033を作成。両親はa70e6c6/5b7dd69。変更10パスの上流blob一致、メール固有9パス保持、競合0、cleanをstage-l-merge-audit.jsonへ記録した。main未mergeの依存である。
+
+AはonChangeのtarget/ready/operationを同期refと表示stateへ保存し、全操作中を再生成・履歴・確認後離脱のhandlerでも閉じる。BはURLのPUSHからRun IDを推定する旧handoffを廃止し、同期onAcceptedで最新の明示保持値をreceiptへ結ぶ。ready.target参照一致・client一致・成功result.referenceとeditor artifact一致だけをseedへ渡す。保存済みDraft優先は共有Editorが守る。観察失敗はreceiptを残し、現在targetのGETだけ再確認する。別activationや認可/unknown/不正結果では引継ぎを使わない。Cは正規quota noticeを表示し、手動入力・親Run/Editorを保持したままexplicitだけ通常ボタンの再試行を許可する。storage_blockedは共有lockを維持し、POST前storage_unavailableは未送信の案内を表示する。
+
+Blocking first steps: 専用head/clean・上流remote固定・Issue・両親/blobを先に照合済み。Independent workstreams: 状態接続とhook/Editor寿命が結合するためmail実装は単独owner。Shared mutable state: 共有single owner472のソース/fixture/試験は独自変更しない。Smallest safe decomposition: 固定公開契約へ固有consumerだけを最小追従し、実装後の独立2レビューを分離する。既存の設計比較・how/security/UI判断は再利用し、契約が既に固定されたため別の設計パネルや新依存探索は行わない。rebase/force/PR retargetは行わない。
+
+ここから新型/関連検査、通常route build、initial/regenの202後GET喪失→GET-only再確認→手動seed保存/reload、restore pending中の切替禁止、quota1の実429・前後全10表不増、認可/unknown/遅延遮断、同D1・新連続録画、全verify/最終CI/独立2レビューを取得する。a70のCI915成功と旧local失敗原本は歴史として保持し、新版の全体成功へ読み替えない。

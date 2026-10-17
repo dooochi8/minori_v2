@@ -1,24 +1,33 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mailAcceptedRunNavigation, mailEditorSeed, mailEditorNeedsSave } from "../apps/client/dist/types/app/mail-compose/editor-handoff.js";
-const location = (search, pathname = "/ai/mail") => ({ pathname, search });
-test("メール生成自身の同園PUSHだけを引継ぎ先へ束縛する", () => {
-  assert.equal(mailAcceptedRunNavigation(location("?keep=a"), location("?keep=a&runId=new&organizationId=garden"), "PUSH", null, "garden"), "new");
-  const before = location("?runId=old&organizationId=garden&keep=a");
-  const after = location("?runId=new&organizationId=garden&keep=a");
-  assert.equal(mailAcceptedRunNavigation(before, after, "PUSH", "old", "garden"), "new");
-  for (const action of ["POP", "REPLACE"]) assert.equal(mailAcceptedRunNavigation(before, after, action, "old", "garden"), null);
-  for (const next of [location("?runId=new&organizationId=other&keep=a"), location("?runId=old&organizationId=garden&keep=a"), location("?runId=new&organizationId=garden&keep=b"), location(after.search, "/runs")]) assert.equal(mailAcceptedRunNavigation(before, next, "PUSH", "old", "garden"), null);
-  assert.equal(mailAcceptedRunNavigation(before, after, "PUSH", "another-source", "garden"), null);
-});
-test("引継ぎは確認済みの対応Runとtargetへ結び、空欄と空白を保持する", () => {
-  const target = { artifactId: "artifact", activation: Symbol("mail") };
+import { mailEditorCanSwitch, mailEditorSeed, mailEditorNeedsSave } from "../apps/client/dist/types/app/mail-compose/editor-handoff.js";
+test("引継ぎは同期receiptのactivationと成功artifactへ束縛し、空欄と空白を保持する", () => {
+  const client = {};
+  const target = { client, artifactId: "artifact", activation: Symbol("editor") };
+  const runTarget = { client, runId: "new", activation: Symbol("run") };
   const value = { subject: "", body: " \n🌱\n " };
-  const attempt = { fromRunId: "old", acceptedRunId: "new", value };
-  assert.deepEqual(mailEditorSeed(attempt, "new", target), { target, value });
-  assert.equal(mailEditorSeed(attempt, "other", target), undefined);
-  assert.equal(mailEditorSeed({ ...attempt, value: null }, "new", target), undefined);
-  assert.equal(mailEditorSeed(null, "new", target), undefined);
+  const attempt = { receipt: { target: runTarget, parentRunId: "old" }, value };
+  const state = { kind: "ready", target: runTarget, run: { status: "succeeded", outcome: { kind: "completed" }, result: { kind: "text", reference: "artifact" } } };
+  assert.deepEqual(mailEditorSeed(attempt, state, target), { target, value });
+  assert.equal(mailEditorSeed(attempt, { ...state, target: { ...runTarget, activation: Symbol("returned-A") } }, target), undefined);
+  assert.equal(mailEditorSeed(attempt, state, { ...target, artifactId: "other" }), undefined);
+  assert.equal(mailEditorSeed(attempt, state, { ...target, client: {} }), undefined);
+  for (const kind of ["idle", "loading", "observation_failed", "error", "acceptance_unknown"]) assert.equal(mailEditorSeed(attempt, { ...state, kind }, target), undefined);
+  assert.equal(mailEditorSeed({ ...attempt, receipt: null }, state, target), undefined);
+  assert.equal(mailEditorSeed({ ...attempt, value: null }, state, target), undefined);
+  assert.equal(mailEditorSeed(null, state, target), undefined);
+});
+
+test("dirty:falseでも全editor操作が終了するまで切替を許可しない", () => {
+  const target = { activation: Symbol("editor") };
+  const ready = { kind: "ready", target, value: { subject: "", body: "\n" }, revision: 2, dirty: false, operation: null };
+  assert.equal(mailEditorCanSwitch(ready, target, false), true);
+  for (const operation of ["autosave", "save", "restore", "share", "copy", "revoke"]) assert.equal(mailEditorCanSwitch({ ...ready, operation }, target, false), false);
+  assert.equal(mailEditorCanSwitch({ ...ready, dirty: true }, target, false), false);
+  assert.equal(mailEditorCanSwitch(ready, target, true), false);
+  assert.equal(mailEditorCanSwitch(ready, { ...target }, false), false);
+  for (const kind of ["loading", "unavailable"]) assert.equal(mailEditorCanSwitch({ kind, target }, target, false), false);
+  assert.equal(mailEditorCanSwitch(null, target, false), false);
 });
 
 test("自動保存中に値を戻しても、改訂の保存確認まで結果切替を待つ", () => {
