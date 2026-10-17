@@ -45,12 +45,14 @@ try{
  await visible('heading','保存したイラスト');await page.getByRole('heading',{name:'保存したイラスト',exact:true}).scrollIntoViewIfNeeded();await page.locator('img[src*="/api/v1/files/"]').waitFor({state:'visible',timeout:120000});await settle();
  result.first={runId:new URL(page.url()).searchParams.get('runId'),imageSource:await page.locator('img[src*="/api/v1/files/"]').getAttribute('src')};
  if(!result.first.runId)throw new Error('no runId after browser generation');
+ if(new URL(page.url()).searchParams.get('organizationId')!==result.selectedGardenId)throw new Error('accepted URL omitted generating garden');
  await page.screenshot({path:path.join(runDir,'saved-image.png'),fullPage:true});note('browser-generated-and-saved',result.first);
  const beforeReloadPosts=result.accepted.length;
  await page.reload();
  try {await page.waitForFunction(expected=>document.querySelector('select')?.value===expected&&[...document.querySelectorAll('h2')].some(h=>h.textContent==='保存したイラスト'),result.selectedGardenId,{timeout:20000});}
  catch {result.afterReload=await page.evaluate(()=>({selectedGardenId:document.querySelector('select')?.value??null,runId:new URL(location.href).searchParams.get('runId'),imageCount:document.querySelectorAll('img[src*="/api/v1/files/"]').length,headings:[...document.querySelectorAll('h1,h2')].map(h=>h.textContent)}));throw new Error('Reload did not restore non-first garden: expected '+result.selectedGardenId+', actual '+result.afterReload.selectedGardenId+', saved image count '+result.afterReload.imageCount);}
  result.afterReload={selectedGardenId:await page.locator('select').inputValue(),runId:new URL(page.url()).searchParams.get('runId'),organizationId:new URL(page.url()).searchParams.get('organizationId'),imageCount:await page.locator('img[src*="/api/v1/files/"]').count(),headings:await page.locator('h1,h2').allTextContents()};
+ if(result.afterReload.organizationId!==result.selectedGardenId)throw new Error('Reload lost generating garden URL');
  if(result.afterReload.selectedGardenId!==result.selectedGardenId)throw new Error('Reload changed garden: expected '+result.selectedGardenId+', actual '+result.afterReload.selectedGardenId);
  await visible('heading','保存したイラスト');await page.getByRole('heading',{name:'保存したイラスト',exact:true}).scrollIntoViewIfNeeded();await settle();
  if(new URL(page.url()).searchParams.get('runId')!==result.first.runId)throw new Error('reload changed run');
