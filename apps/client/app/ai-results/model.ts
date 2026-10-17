@@ -75,9 +75,27 @@ export interface AiRunHistoryPage {
   readonly nextCursor: string | null;
 }
 
-export interface AiRunResult {
+export interface AiRunTextResult {
+  readonly kind?: "text";
   readonly reference: string;
   readonly content: string;
+}
+
+export interface AiRunImageResult {
+  readonly kind: "image";
+  readonly reference: string;
+  readonly fileId: string;
+  readonly contentType: "image/png";
+  readonly width: 1024;
+  readonly height: 1024;
+  readonly byteLength: number;
+}
+
+export type AiRunResult = AiRunTextResult | AiRunImageResult;
+
+export interface AiRunOutcome {
+  readonly kind: "completed" | "refused" | "empty" | "failed" | "cancelled";
+  readonly code: string | null;
 }
 
 export interface AiRunRecord {
@@ -88,6 +106,8 @@ export interface AiRunRecord {
   readonly status: AiRunStatus;
   readonly settlementStatus: AiRunSettlementStatus;
   readonly result: AiRunResult | null;
+  readonly outcome: AiRunOutcome | null;
+  readonly artifactIds: readonly string[];
 }
 
 export type AiRunIdentityMismatch = Readonly<{ kind: "identity_mismatch" }>;
@@ -334,20 +354,46 @@ export function parseAiRunResponse(
   if (body.organization_id !== expectedOrganizationId) {
     return { kind: "identity_mismatch" };
   }
+  let outcome: AiRunOutcome | null = null;
+  if (body.outcome !== null && body.outcome !== undefined) {
+    if (typeof body.outcome !== "object" || Array.isArray(body.outcome)) return null;
+    const candidate = body.outcome as Record<string, unknown>;
+    if (!["completed", "refused", "empty", "failed", "cancelled"].includes(String(candidate.kind))) return null;
+    if (candidate.kind === "completed" || candidate.kind === "cancelled") {
+      if (candidate.code !== null) return null;
+    } else if (!isIdentifier(candidate.code)) return null;
+    outcome = { kind: candidate.kind as AiRunOutcome["kind"], code: candidate.code as string | null };
+  }
+  const artifactIds = body.artifact_ids ?? [];
+  if (!Array.isArray(artifactIds) || artifactIds.length > 20 ||
+      !artifactIds.every((id) => isIdentifier(id, 256)) || new Set(artifactIds).size !== artifactIds.length) return null;
   let result: AiRunResult | null = null;
   if (body.result !== null) {
-    if (typeof body.result !== "object" || body.result === null || Array.isArray(body.result)) return null;
-    const candidate = body.result as Partial<AiRunResult>;
+    if (typeof body.result !== "object" || Array.isArray(body.result)) return null;
+    const candidate = body.result as Record<string, unknown>;
     const resultVisible = status === "succeeded" &&
       (settlementStatus === "settled" || settlementStatus === "reconciliation_pending");
-    if (
-      !isIdentifier(candidate.reference, 256) ||
-      typeof candidate.content !== "string" ||
-      candidate.content.length > AI_RUN_RESULT_MAX_CODE_UNITS ||
-      new TextEncoder().encode(candidate.content).byteLength > AI_RUN_RESULT_MAX_BYTES ||
-      !resultVisible
-    ) return null;
-    result = { reference: candidate.reference, content: candidate.content };
+    if (!isIdentifier(candidate.reference, 256) || !resultVisible) return null;
+    if (candidate.kind === "image") {
+      const keys = ["reference", "kind", "file_id", "content_type", "width", "height", "byte_length"];
+      if ((featureId !== "nurie" && featureId !== "illust") ||
+          !Object.keys(candidate).every((key) => keys.includes(key)) ||
+          !isIdentifier(candidate.file_id) || candidate.content_type !== "image/png" ||
+          candidate.width !== 1024 || candidate.height !== 1024 ||
+          typeof candidate.byte_length !== "number" || !Number.isSafeInteger(candidate.byte_length) ||
+          candidate.byte_length <= 0 || candidate.byte_length > 5 * 1024 * 1024 ||
+          outcome?.kind !== "completed") return null;
+      result = {
+        kind: "image", reference: candidate.reference, fileId: candidate.file_id,
+        contentType: "image/png", width: 1024, height: 1024, byteLength: candidate.byte_length,
+      };
+    } else {
+      if ((candidate.kind !== undefined && candidate.kind !== "text") ||
+          typeof candidate.content !== "string" ||
+          candidate.content.length > AI_RUN_RESULT_MAX_CODE_UNITS ||
+          new TextEncoder().encode(candidate.content).byteLength > AI_RUN_RESULT_MAX_BYTES) return null;
+      result = { reference: candidate.reference, content: candidate.content };
+    }
   }
   return {
     runId: expectedRunId,
@@ -357,6 +403,8 @@ export function parseAiRunResponse(
     status,
     settlementStatus,
     result,
+    outcome,
+    artifactIds,
   };
 }
 
