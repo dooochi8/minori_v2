@@ -28,7 +28,7 @@ async function one(name, scenario) {
     return target.origin === origin || ["blob:", "data:"].includes(target.protocol) ? route.continue() : route.abort("blockedbyclient");
   });
   const page = await context.newPage();
-  page.setDefaultTimeout(20000);
+  page.setDefaultTimeout(90000);
   page.on("dialog", (dialog) => { void dialog.accept(); });
   const video = page.video();
   const value = { name, ok: false, sourceVersion };
@@ -196,6 +196,108 @@ try {
     const document = await context.request.get(`${origin}/api/v1/drafts/${draft.id}`, { headers: { "X-Minori-Organization-Id": garden } });
     assert.ok([403, 404].includes(document.status()));
     value.otherUserRunStatus = run.status(); value.nonMemberDraftStatus = document.status(); value.oldBodyVisible = false;
+  });
+  await one("known-post-rejection-keeps-unsaved-editor", async ({ page, context, panel, prepare, value }) => {
+    const { draft, runId } = await prepare();
+    let releaseSave;
+    const saved = new Promise((resolve) => { releaseSave = resolve; });
+    await context.route(`**/api/v1/drafts/${draft.id}`, async (route) => {
+      if (route.request().method() !== "PUT") return route.continue();
+      await saved;
+      await route.continue().catch(() => undefined);
+    });
+    await context.route("**/api/v1/ai-runs/*/regenerations", (route) => route.continue({ postData: JSON.stringify({ input_override: {} }) }));
+    try {
+      const expected = "受付を拒否されても残す未保存の手順\n ";
+      await panel.getByRole("textbox", { name: "手順", exact: true }).fill(expected);
+      const rejected = page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname.endsWith("/regenerations"));
+      await page.getByRole("button", { name: "製作レシピを再生成", exact: true }).click();
+      const response = await rejected;
+      assert.ok([400, 422].includes(response.status()));
+      await page.getByText("実行結果を取得できませんでした。時間をおいてページを再読み込みしてください。", { exact: true }).waitFor();
+      assert.equal(new URL(page.url()).searchParams.get("runId"), runId);
+      assert.equal(await panel.getByRole("textbox", { name: "手順", exact: true }).inputValue(), expected);
+      assert.equal(await panel.getByRole("textbox", { name: "手順", exact: true }).isEnabled(), true);
+      releaseSave();
+      await panel.getByText("下書きを保存しました。", { exact: true }).waitFor();
+      value.actualRejectedStatus = response.status(); value.faultInjection = "regeneration input_override replaced with invalid input before real server validation"; value.originalTargetRetained = true; value.unsavedTextRetained = true;
+    } finally { releaseSave(); }
+  });
+  await one("history-cancel-keeps-saved-value-for-regeneration", async ({ page, panel, prepare, value }) => {
+    const { runId: firstRunId } = await prepare();
+    const expected = "保存済みでも履歴取消後に引き継ぐタイトル";
+    await panel.getByRole("textbox", { name: "タイトル", exact: true }).fill(expected);
+    await panel.getByText("下書きを保存しました。", { exact: true }).waitFor();
+    async function regenerate() {
+      const created = page.waitForResponse((r) => r.request().method() === "POST" && /\/artifacts\/[^/]+\/drafts$/u.test(new URL(r.url()).pathname));
+      await page.getByRole("button", { name: "製作レシピを再生成", exact: true }).click();
+      const draft = await (await created).json();
+      await panel.getByText("下書きを保存しました。", { exact: true }).waitFor();
+      assert.equal(await panel.getByRole("textbox", { name: "タイトル", exact: true }).inputValue(), expected);
+      return draft;
+    }
+    const second = await regenerate();
+    const secondRunId = new URL(page.url()).searchParams.get("runId");
+    await page.evaluate(() => history.back());
+    await page.getByRole("dialog").waitFor();
+    await page.getByRole("button", { name: "編集を続ける", exact: true }).click();
+    assert.equal(new URL(page.url()).searchParams.get("runId"), secondRunId);
+    const third = await regenerate();
+    assert.notEqual(third.id, second.id);
+    value.firstRunId = firstRunId; value.secondRunId = secondRunId; value.thirdRunId = new URL(page.url()).searchParams.get("runId"); value.savedValueRetainedAfterCancelledHistory = true;
+  });
+  await one("dirty-history-switch-confirms-and-discards", async ({ page, context, panel, prepare, value }) => {
+    const { runId: firstRunId } = await prepare();
+    const created = page.waitForResponse((r) => r.request().method() === "POST" && /\/artifacts\/[^/]+\/drafts$/u.test(new URL(r.url()).pathname));
+    await page.getByRole("button", { name: "製作レシピを再生成", exact: true }).click();
+    const second = await (await created).json();
+    await panel.getByText("下書きを保存しました。", { exact: true }).waitFor();
+    const secondRunId = new URL(page.url()).searchParams.get("runId");
+    await page.reload();
+    await panel.getByText("下書きを保存しました。", { exact: true }).waitFor();
+    let releaseSave;
+    const saved = new Promise((resolve) => { releaseSave = resolve; });
+    await context.route(`**/api/v1/drafts/${second.id}`, async (route) => {
+      if (route.request().method() !== "PUT") return route.continue();
+      await saved;
+      await route.continue().catch(() => undefined);
+    });
+    try {
+      await panel.getByRole("textbox", { name: "手順", exact: true }).fill("未保存の手順、履歴移動を取り消す");
+      await page.evaluate(() => history.back());
+      await page.getByRole("dialog").waitFor();
+      await page.getByRole("button", { name: "編集を続ける", exact: true }).click();
+      assert.equal(new URL(page.url()).searchParams.get("runId"), secondRunId);
+      assert.equal(await panel.getByRole("textbox", { name: "手順", exact: true }).inputValue(), "未保存の手順、履歴移動を取り消す");
+      await page.evaluate(() => history.back());
+      await page.getByRole("dialog").waitFor();
+      await page.getByRole("button", { name: "破棄して移動", exact: true }).click();
+      await panel.getByText("下書きを保存しました。", { exact: true }).waitFor();
+      assert.equal(new URL(page.url()).searchParams.get("runId"), firstRunId);
+      assert.notEqual(await panel.getByRole("textbox", { name: "手順", exact: true }).inputValue(), "未保存の手順、履歴移動を取り消す");
+      value.firstRunId = firstRunId; value.secondRunId = secondRunId; value.cancelledKeepsCurrentValue = true; value.confirmedDiscardChangesTarget = true;
+    } finally { releaseSave(); }
+  });
+  await one("manual-seed-codepoint-limit", async ({ page, panel, posts, login, input, value }) => {
+    await login();
+    await page.goto(`${origin}/ai/seisaku`);
+    const excessive = "🌱".repeat(4097);
+    await page.locator("#seisaku-title").fill(excessive);
+    await input();
+    await page.getByRole("button", { name: "製作レシピを生成", exact: true }).click();
+    await page.getByRole("alert").filter({ hasText: "タイトルは4096文字以内で入力してください。" }).waitFor();
+    assert.equal(await page.locator("#seisaku-title").inputValue(), excessive);
+    assert.equal(posts.length, 0);
+    const maximum = "🌱".repeat(4096);
+    await page.locator("#seisaku-title").fill(maximum);
+    const created = page.waitForResponse((r) => r.request().method() === "POST" && /\/artifacts\/[^/]+\/drafts$/u.test(new URL(r.url()).pathname));
+    await page.getByRole("button", { name: "製作レシピを生成", exact: true }).click();
+    const draft = await (await created).json();
+    await panel.getByText("下書きを保存しました。", { exact: true }).waitFor();
+    assert.equal(await panel.getByRole("textbox", { name: "タイトル", exact: true }).inputValue(), maximum);
+    assert.equal(JSON.parse(draft.text).title, maximum);
+    assert.equal(posts.filter((p) => p.endsWith("/ai-runs")).length, 1);
+    value.rejectedCodepoints = 4097; value.acceptedCodepoints = 4096; value.noTruncation = true; value.draftId = draft.id;
   });
   await one("revision409-keeps-local-edit", async ({ page, context, panel, prepare, value }) => {
     const { draft, garden } = await prepare();

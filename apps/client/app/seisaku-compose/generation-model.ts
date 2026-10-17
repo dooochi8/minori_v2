@@ -1,4 +1,4 @@
-import { decodeTextDraft, SEISAKU_OUTPUT_FIELDS, type SeisakuDraft, type SeisakuOutputField } from "@minori/contracts";
+import { decodeTextDraft, SEISAKU_OUTPUT_FIELDS, SEISAKU_TEXT_MAX_LENGTH, type SeisakuDraft, type SeisakuOutputField } from "@minori/contracts";
 import type { TextRunState } from "../text-generation/hooks.js";
 
 export interface SeisakuEditor {
@@ -15,6 +15,10 @@ export function createSeisakuEditor(): SeisakuEditor {
 
 export function editSeisakuField(state: SeisakuEditor, field: SeisakuOutputField, value: string): SeisakuEditor {
   return { ...state, draft: { ...state.draft, [field]: value }, edited: true };
+}
+
+export function seisakuDraftError(draft: Readonly<SeisakuDraft>): SeisakuOutputField | null {
+  return SEISAKU_OUTPUT_FIELDS.find((field) => [...draft[field]].length > SEISAKU_TEXT_MAX_LENGTH) ?? null;
 }
 
 export type SeisakuRunView =

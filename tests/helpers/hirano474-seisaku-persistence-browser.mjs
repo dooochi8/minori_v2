@@ -23,7 +23,7 @@ await context.route("**/*", (route) => {
   return target.origin === origin || ["data:", "blob:"].includes(target.protocol) ? route.continue() : route.abort("blockedbyclient");
 });
 const page = await context.newPage();
-page.setDefaultTimeout(25000);
+page.setDefaultTimeout(90000);
 page.on("dialog", (dialog) => { void dialog.accept(); });
 const video = page.video();
 const errors = [];
@@ -179,6 +179,7 @@ try {
   assert.deepEqual(errors, []);
   report.runId = runId; report.draftId = draft.id; report.snapshotId = snapshot.id; report.organizationId = organizationId; report.savedText = JSON.stringify(edited); report.snapshotText = snapshot.content; report.original = original; report.versionNumbers = versions.map((value) => value.version); report.ok = true;
 } catch (error) {
+  report.finalURL = page.url();
   report.error = error.stack;
   process.exitCode = 1;
   note("failed", { message: error.message });

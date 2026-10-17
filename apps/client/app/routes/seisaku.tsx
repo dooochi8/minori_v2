@@ -1,5 +1,5 @@
-import "../seisaku-compose/styles.css";
 import "../shared-form/styles.css";
+import "../seisaku-compose/styles.css";
 
 import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";

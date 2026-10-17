@@ -7,15 +7,20 @@ export function useSeisakuNavigationGuard({
   hasInput,
   selectedGardenId,
   onSelectGarden,
+  isGenerating,
+  onDiscard,
 }: {
   readonly hasInput: boolean;
   readonly selectedGardenId: string;
   readonly onSelectGarden: (gardenId: string) => void;
+  readonly isGenerating: () => boolean;
+  readonly onDiscard: () => void;
 }) {
   const [pendingGardenId, setPendingGardenId] = useState<string | null>(null);
-  const shouldBlock = useCallback<BlockerFunction>(({ currentLocation, nextLocation }) => (
-    hasInput && seisakuNavigationDiscardsInput(currentLocation, nextLocation)
-  ), [hasInput]);
+  const leavingGarden = useRef(false);
+  const shouldBlock = useCallback<BlockerFunction>(({ currentLocation, nextLocation, historyAction }) => (
+    !leavingGarden.current && hasInput && seisakuNavigationDiscardsInput(currentLocation, nextLocation, historyAction === "PUSH" && isGenerating())
+  ), [hasInput, isGenerating]);
   const blocker = useBlocker(shouldBlock);
 
   useEffect(() => {
@@ -45,9 +50,12 @@ export function useSeisakuNavigationGuard({
   function leave() {
     if (blocker.state === "blocked") {
       setPendingGardenId(null);
+      onDiscard();
       blocker.proceed();
     } else if (pendingGardenId !== null) {
       setPendingGardenId(null);
+      leavingGarden.current = true;
+      onDiscard();
       onSelectGarden(pendingGardenId);
     }
   }

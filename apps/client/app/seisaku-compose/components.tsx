@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { parseSeisakuInput, seisakuInputToWire, SEISAKU_OUTPUT_FIELDS, type SeisakuDraft, type SeisakuOutputField } from "@minori/contracts";
 
@@ -7,7 +7,7 @@ import type { GardenState } from "../garden-model";
 import { createSeisakuCopyController } from "./model";
 import { useTextGeneration } from "../text-generation/hooks";
 import { PersistentTextEditor, useTextEditorTarget, type TextEditorState } from "../shared-form/persistent-editor";
-import { createSeisakuEditor, editSeisakuField, seisakuAccessDenied, seisakuRunView } from "./generation-model";
+import { createSeisakuEditor, editSeisakuField, seisakuDraftError, seisakuAccessDenied, seisakuRunView } from "./generation-model";
 import { SeisakuLeaveDialog, useSeisakuNavigationGuard } from "./navigation-guard";
 import { createSeisakuCheckState, reduceSeisakuCheck } from "./phases";
 
@@ -63,8 +63,9 @@ export function SeisakuComposeForm({
   const operation = useRef<symbol | null>(null);
   const [pendingGeneration, setPendingGeneration] = useState<{ activation: symbol; fromRunId: string | null; value: Readonly<SeisakuDraft> | null } | null>(null);
   const mounted = useRef(true);
-  const artifactId = !hideContent && !launching && view.kind === "draft" && generation.state.kind === "ready"
-    ? generation.state.run.result?.reference ?? null : null;
+  const [editorArtifact, setEditorArtifact] = useState<{ runId: string; artifactId: string } | null>(null);
+  const [draftError, setDraftError] = useState<SeisakuOutputField | null>(null);
+  const artifactId = !hideContent && editorArtifact?.runId === generation.runId ? editorArtifact.artifactId : null;
   const target = useTextEditorTarget(generation.client, artifactId);
   const activeTarget = useRef(target); activeTarget.current = target;
   const currentEditor = useRef<TextEditorState<"seisaku"> | null>(null);
@@ -80,27 +81,22 @@ export function SeisakuComposeForm({
   const [copyState, setCopyState] = useState<CopyState | null>(null);
   const [check, setCheck] = useState(createSeisakuCheckState);
   const copyControllerRef = useRef<ReturnType<typeof createSeisakuCopyController> | null>(null);
+  const isGenerating = useCallback(() => operation.current !== null, []);
+  const discardGeneration = useCallback(() => { operation.current = null; }, []);
   const navigation = useSeisakuNavigationGuard({
     hasInput: !hideContent && (editorDirty || launching || [sourceMaterials, targetAge, season].some((value) => value.length > 0)
       || (generation.runId === null && editor.edited)),
     selectedGardenId: gardenState.selectedGardenId,
     onSelectGarden,
+    isGenerating,
+    onDiscard: discardGeneration,
   });
 
   useEffect(() => {
     mounted.current = true;
-    function cancelHandoff() {
-      operation.current = null;
-      setLaunching(false);
-      setHandoff(null);
-      setPendingGeneration(null);
-      currentEditor.current = null;
-    }
-    window.addEventListener("popstate", cancelHandoff);
     return () => {
       mounted.current = false;
       operation.current = null;
-      window.removeEventListener("popstate", cancelHandoff);
       copyControllerRef.current?.invalidate();
     };
   }, []);
@@ -116,6 +112,7 @@ export function SeisakuComposeForm({
       setPendingGeneration(null);
       currentEditor.current = null;
       setSavedEditor(null);
+      setEditorArtifact(null);
       setCopyState(null);
       setCheck(createSeisakuCheckState());
     }
@@ -126,22 +123,35 @@ export function SeisakuComposeForm({
   }, [hideContent]);
 
   useEffect(() => {
-    if (operation.current === null) setHandoff(null);
+    if (operation.current === null) {
+      setHandoff(null);
+      setPendingGeneration(null);
+      setLaunching(false);
+    }
   }, [generation.runId]);
+
+  useEffect(() => {
+    if (view.kind !== "draft" || operation.current !== null || generation.state.kind !== "ready") return;
+    const reference = generation.state.run.result?.reference;
+    if (reference) setEditorArtifact((current) => current?.runId === view.runId ? current : { runId: view.runId, artifactId: reference });
+  }, [view, generation.state]);
 
   useEffect(() => {
     if (pendingGeneration === null || operation.current !== pendingGeneration.activation) return;
     const changedRun = generation.runId !== null && generation.runId !== pendingGeneration.fromRunId;
     if (changedRun && generation.state.kind === "ready") {
       setHandoff(pendingGeneration.value === null ? null : { runId: generation.state.run.runId, value: { ...pendingGeneration.value } });
-      setEditor(createSeisakuEditor());
+      if (view.kind === "draft" && generation.state.run.result !== null) {
+        setEditorArtifact({ runId: view.runId, artifactId: generation.state.run.result.reference });
+        setEditor(createSeisakuEditor());
+      }
     } else if (generation.state.kind !== "error" && generation.state.kind !== "acceptance_unknown") {
       return;
     }
     operation.current = null;
     setPendingGeneration(null);
     setLaunching(false);
-  }, [pendingGeneration, generation.runId, generation.state]);
+  }, [pendingGeneration, generation.runId, generation.state, view]);
 
   const canGenerate = generation.available && check.phase === "confirmed" && !generation.busy && !launching && view.kind !== "unknown" && (
     generation.runId === null || (generation.state.kind === "ready" && ["succeeded", "failed", "cancelled"].includes(generation.state.run.status) && generation.state.run.outcome !== null)
@@ -159,6 +169,13 @@ export function SeisakuComposeForm({
     const inherited = current?.target === target && current?.kind === "ready" ? current.value
       : handoff?.runId === generation.runId ? handoff.value
       : generation.runId === null && editor.edited ? draft : null;
+    const invalidField = inherited === null ? null : seisakuDraftError(inherited);
+    if (invalidField !== null) {
+      setDraftError(invalidField);
+      document.getElementById(`seisaku-${invalidField}`)?.focus();
+      return;
+    }
+    setDraftError(null);
     const previousRunId = generation.runId;
     const activation = Symbol("seisaku-generation");
     operation.current = activation;
@@ -197,6 +214,7 @@ export function SeisakuComposeForm({
     const copyController = copyControllerRef.current ?? (copyControllerRef.current = createSeisakuCopyController());
     copyController.invalidate();
     setCopyState(null);
+    setDraftError(null);
     setEditor((current) => editSeisakuField(current, field, value));
   }
 
@@ -340,11 +358,11 @@ export function SeisakuComposeForm({
         ) : null}
 
         {target !== null ? (
-          <div className="shared-form seisaku-persistent-editor">
+          <fieldset className="shared-form seisaku-persistent-editor" disabled={generation.busy || launching}>
             <PersistentTextEditor target={target} {...(initialDraft === undefined ? {} : { initialDraft })} onChange={editorChanged}
               fieldLabels={OUTPUT_LABELS} copyFields={SEISAKU_OUTPUT_FIELDS} onUnauthorized={onUnauthorized} />
-          </div>
-        ) : generation.runId === null && !generation.busy && !launching ? (
+          </fieldset>
+        ) : generation.runId === null ? (
         <section className="seisaku-compose-card" aria-labelledby="seisaku-edit-title">
           <div className="seisaku-compose-card__heading">
             <div>
@@ -367,6 +385,8 @@ export function SeisakuComposeForm({
                   id={`seisaku-${field}`}
                   type="text"
                   value={draft[field]}
+                  disabled={generation.busy || launching}
+                  aria-invalid={draftError === field}
                   onChange={(event) => updateDraft(field, event.currentTarget.value)}
                   placeholder={`${OUTPUT_LABELS[field]}を入力`}
                 />
@@ -374,6 +394,8 @@ export function SeisakuComposeForm({
                 <textarea
                   id={`seisaku-${field}`}
                   value={draft[field]}
+                  disabled={generation.busy || launching}
+                  aria-invalid={draftError === field}
                   onChange={(event) => updateDraft(field, event.currentTarget.value)}
                   placeholder={`${OUTPUT_LABELS[field]}を入力`}
                   spellCheck="false"
@@ -382,11 +404,13 @@ export function SeisakuComposeForm({
             </div>
           ))}
 
+          {draftError !== null ? <p className="form-message form-message--error" role="alert">{OUTPUT_LABELS[draftError]}は4096文字以内で入力してください。編集内容は保持しています。</p> : null}
           <p className="seisaku-compose-privacy">生成前の編集は、生成した下書きへ引き継ぎます。まだ自動保存されていません。</p>
           {copyState ? <p className="seisaku-compose-copy-status" role="status" aria-live="polite">{copyStateMessage(copyState)}</p> : null}
         </section>
         ) : null}
 
+        {target === null && generation.runId !== null && handoff?.runId === generation.runId ? <p className="seisaku-compose-privacy" role="status">編集内容はこの画面で保持しています。次の生成に引き継ぎます。未保存の内容は、再読み込みすると失われます。</p> : null}
         <section className="seisaku-compose-submit-card" aria-labelledby="seisaku-generate-title">
           <div>
             <p className="step-label">GENERATION</p>

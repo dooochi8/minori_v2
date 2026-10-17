@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { SEISAKU_FIXTURES } from "../packages/contracts/dist/index.js";
-import { createSeisakuEditor, editSeisakuField, seisakuRunView } from "../apps/client/dist/types/app/seisaku-compose/generation-model.js";
+import { createSeisakuEditor, editSeisakuField, seisakuDraftError, seisakuRunView } from "../apps/client/dist/types/app/seisaku-compose/generation-model.js";
 
 const original = SEISAKU_FIXTURES[0].draft;
 function run(overrides = {}) {
@@ -41,4 +41,24 @@ test("別機能・自由文・欠けた項目・空の生成結果を9項目へ�
     assert.equal(seisakuRunView({ kind: "ready", run: run({ result: { reference: "artifact-1", content } }) }).kind, "error");
   }
   assert.equal(seisakuRunView({ kind: "error", reason: "forbidden" }).kind, "error");
+});
+
+test("生成前編集の4096 codepoint上限を検査し、空欄や改行を切り捨てない", () => {
+  const value = { ...original, title: "🌱".repeat(4096), arrangement: "", steps: " \n手順\n " };
+  assert.equal(seisakuDraftError(value), null);
+  assert.equal(seisakuDraftError({ ...value, title: value.title + "🌱" }), "title");
+  assert.equal(seisakuDraftError({ ...value, safety_notes: "注".repeat(4097) }), "safety_notes");
+  assert.equal(value.steps, " \n手順\n ");
+});
+
+test("履歴のRun・園変更は確認対象、認可済み生成PUSHだけを除く", async () => {
+  const { seisakuNavigationDiscardsInput: discards } = await import("../apps/client/dist/types/app/seisaku-compose/model.js");
+  const a = { pathname: "/ai/seisaku", search: "?runId=a&organizationId=garden-1" };
+  const b = { pathname: "/ai/seisaku", search: "?runId=b&organizationId=garden-1" };
+  assert.equal(discards(a, b), true);
+  assert.equal(discards(b, a), true);
+  assert.equal(discards(a, b, true), false);
+  assert.equal(discards(a, { ...b, search: "?runId=b&organizationId=garden-2" }, true), true);
+  assert.equal(discards(a, { ...a, search: a.search + "&display=large" }), false);
+  assert.equal(discards(a, { ...a, pathname: "/runs" }, true), true);
 });
