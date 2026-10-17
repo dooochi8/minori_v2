@@ -169,3 +169,54 @@ test("テキストCapabilityが無い差込口は呼ばず、受付不明は失�
   });
   assert.deepEqual(pending, { kind: "acceptance_unknown", code: "provider_timeout" });
 });
+
+
+test("全言語・全トーンの既存FixtureをPromptと構造化結果まで一度だけ通す", async (t) => {
+  for (const item of MAIL_REPLY_FIXTURES) {
+    await t.test(item.id, async () => {
+      const watched = spy(ai.createCiMockAdapter({
+        results: [{ kind: "succeeded", output: JSON.stringify(item.draft), delivery: "complete" }],
+      }));
+      const { result, calls } = await withoutNetwork(() => ai.executeMailReply({
+        runId: `mail-fixture-${item.id}`,
+        body: mailInputToWire(item.input),
+        provider: watched.provider,
+      }));
+      assert.deepEqual(result, { kind: "completed", draft: item.draft });
+      assert.equal(calls.length, 0);
+      assert.equal(watched.calls.length, 1);
+      const prompt = watched.calls[0].input;
+      assert.equal(prompt.includes(item.input.originalEmail), true);
+      assert.equal(prompt.includes(item.input.replyPoints), true);
+      assert.equal(prompt.includes(`言語: ${item.input.language ?? "日本語（指定なし）"}`), true);
+      assert.equal(prompt.includes(`トーン: ${item.input.tone ?? "ビジネス（敬語）（指定なし）"}`), true);
+    });
+  }
+});
+
+test("不完全なProvider応答や受付不明を成功へ変えず、二度目を呼ばない", async (t) => {
+  const cases = [
+    { name: "deliveryなし", response: { kind: "succeeded", output: JSON.stringify(fixture.draft) }, code: "provider_result_invalid" },
+    { name: "partial", response: { kind: "succeeded", output: JSON.stringify(fixture.draft), delivery: "partial" }, code: "provider_result_invalid" },
+    { name: "未知の応答", response: { kind: "new_provider_state" }, code: "provider_result_invalid" },
+    { name: "timeout", response: { kind: "acceptance_unknown", errorCode: "provider_timeout" }, code: "provider_timeout" },
+  ];
+  for (const item of cases) {
+    await t.test(item.name, async () => {
+      const watched = spy({
+        id: "ci-mock",
+        modelId: "ci-mock",
+        capabilities: new Set(["text"]),
+        async execute() { return item.response; },
+      });
+      const { result, calls } = await withoutNetwork(() => ai.executeMailReply({
+        runId: "mail-unconfirmed",
+        body: mailInputToWire(fixture.input),
+        provider: watched.provider,
+      }));
+      assert.deepEqual(result, { kind: "acceptance_unknown", code: item.code });
+      assert.equal(watched.calls.length, 1);
+      assert.equal(calls.length, 0);
+    });
+  }
+});
