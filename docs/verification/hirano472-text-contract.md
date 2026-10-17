@@ -109,3 +109,8 @@ Run IDは順に `45b2f8a3-a11f-4094-9a01-14e44fa8eefa`、`4be2c188-1e3b-4460-81e
 受付済みmutationの後段認可確認が失敗した場合は、本文を返さず `mutationMayHaveCommitted` を返し、hookは受付キーを保持する。コピーは原JSONプロパティ順によらずTEXT_FIELDSの画面順を使う。fixtureは原出力のキー順を反転し、原文不変と画面順コピーを実動作で確認する。
 
 修正前の回帰原本は `/tmp/hirano472-review-regression-red-client.log`（503後unauthorizedで未確定情報なし）、`/tmp/hirano472-review-regression-red-http.log`（選択別園なのに201、期待404）。721fa81全体verifyは修正前版として途中停止、結果を全体成功にしない。721fa81実HTTPは全照合通過後にcleanupの初期化順でexit 1、0e912bcで修正した。最終版で再実行する。
+
+
+## PR自動レビューの追加指摘
+
+成功mutationの不正/途中切断JSONはunknown、Providerのrepairable理由は元コード保持として修正済み。別のP2でSessionの通信障害/5xx/壊れた応答を未認証へ潰す点を確認した。TDDでSessionと所属園取得の一時障害をunavailableへ区別し、後段確認ならmutationMayHaveCommittedとpendingキーを維持する。401/本人不一致/実際の所属拒否では引き続き本文を返さない。修正前のログは `/tmp/hirano472-session-transient-red.log` と `/tmp/hirano472-garden-transient-red.log`。2ee全体verifyは追加修正前版として途中停止し、成功と報告しない。

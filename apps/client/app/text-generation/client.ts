@@ -23,8 +23,10 @@ export function createTextClient(scope: TextScope, request: AiRunRequest = fetch
   async function authorize(signal?: AbortSignal) {
     if (!identifier(scope.userId) || !identifier(scope.organizationId)) throw new TextClientError("unauthorized");
     const session = await restoreSession(request, signal);
+    if (session.kind === "error") throw new TextClientError("unavailable");
     if (session.kind !== "authenticated" || session.session.user.id !== scope.userId) throw new TextClientError("unauthorized");
     const gardens = await fetchGardens(request, signal, scope.userId);
+    if (gardens.kind === "failed" || gardens.kind === "unconnected" || gardens.kind === "identity_unavailable") throw new TextClientError("unavailable");
     if (gardens.kind !== "ready" || !gardens.gardens.some((garden) => garden.id === scope.organizationId)) throw new TextClientError(gardens.kind === "unauthorized" || gardens.kind === "identity_mismatch" ? "unauthorized" : "forbidden");
     if (signal?.aborted) throw new TextClientError("unauthorized");
   }
