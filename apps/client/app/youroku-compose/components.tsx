@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
-import { YOUROKU_GRADES, YOUROKU_OUTPUT_FIELDS, type YourokuOutputField } from "@minori/contracts";
+import { YOUROKU_GRADES, YOUROKU_OUTPUT_FIELDS, parseYourokuInput, yourokuInputToWire, type YourokuOutputField } from "@minori/contracts";
 
 import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
-import { createYourokuCopyController } from "./model";
+import { createYourokuCopyController, createYourokuEditorState, presentYourokuRun, reduceYourokuEditor, yourokuEditingDraft } from "./model";
+import { useTextGeneration } from "../text-generation/hooks";
 import { YourokuLeaveDialog, useYourokuNavigationGuard } from "./navigation-guard";
 import { createYourokuCheckState, reduceYourokuCheck } from "./phases";
 
@@ -12,12 +13,6 @@ const OUTPUT_LABELS = {
   draft: "文案",
   cautions: "注意点",
   revision_candidates: "修正候補",
-} as const satisfies Record<YourokuOutputField, string>;
-
-const EMPTY_DRAFT = {
-  draft: "",
-  cautions: "",
-  revision_candidates: "",
 } as const satisfies Record<YourokuOutputField, string>;
 
 type CopyState =
@@ -35,20 +30,40 @@ function copyStateMessage(state: CopyState | null): string | null {
 
 export function YourokuComposeForm({
   gardenState,
+  userId,
+  onUnauthorized,
   onSelectGarden,
   onRefreshGardens,
 }: {
   readonly gardenState: Extract<GardenState, { readonly kind: "ready" }>;
+  readonly userId: string;
+  readonly onUnauthorized: () => void;
   readonly onSelectGarden: (gardenId: string) => void;
   readonly onRefreshGardens: () => void;
 }) {
   const [grade, setGrade] = useState("");
   const [episode, setEpisode] = useState("");
   const [priorRecord, setPriorRecord] = useState("");
-  const [draft, setDraft] = useState<Record<YourokuOutputField, string>>(EMPTY_DRAFT);
+  const [editor, setEditor] = useState(createYourokuEditorState);
+  const [accessLost, setAccessLost] = useState(false);
+  const draft = yourokuEditingDraft(editor);
   const [copyState, setCopyState] = useState<CopyState | null>(null);
   const [check, setCheck] = useState(createYourokuCheckState);
   const copyControllerRef = useRef<ReturnType<typeof createYourokuCopyController> | null>(null);
+  const generation = useTextGeneration({
+    featureId: "youroku",
+    organizationId: gardenState.selectedGardenId,
+    userId,
+    onUnauthorized: () => {
+      copyControllerRef.current?.invalidate();
+      setAccessLost(true);
+      onUnauthorized();
+    },
+  });
+  const result = useMemo(() => presentYourokuRun(generation.state), [generation.state]);
+  const accessDenied = accessLost || (generation.state.kind === "error" && ["unauthorized", "forbidden", "not_found", "invalid"].includes(generation.state.reason));
+  const terminal = generation.state.kind === "ready" && ["succeeded", "failed", "cancelled"].includes(generation.state.run.status) && generation.state.run.outcome !== null;
+  const canGenerate = generation.available && !generation.busy && result.kind !== "acceptance_unknown" && (generation.runId === null || terminal);
   const navigation = useYourokuNavigationGuard({
     hasInput: [grade, episode, priorRecord, ...YOUROKU_OUTPUT_FIELDS.map((field) => draft[field])].some((value) => value.length > 0),
     selectedGardenId: gardenState.selectedGardenId,
@@ -61,12 +76,40 @@ export function YourokuComposeForm({
     };
   }, []);
 
+  useEffect(() => {
+    if (result.kind !== "completed") return;
+    copyControllerRef.current?.invalidate();
+    setCopyState(null);
+    setEditor((current) => reduceYourokuEditor(current, { type: "receive", source: result.source }));
+  }, [result]);
+
+  useEffect(() => {
+    if (accessDenied) copyControllerRef.current?.invalidate();
+  }, [accessDenied]);
+
+  async function generate() {
+    if (check.phase !== "confirmed" || !canGenerate || accessDenied) return;
+    const parsed = parseYourokuInput({ grade, episode, prior_record: priorRecord });
+    if (parsed.kind === "rejected") return;
+    const input = { ...yourokuInputToWire(parsed.value) };
+    if (generation.runId === null) await generation.submit(input);
+    else await generation.regenerate(input);
+  }
+
+  function useSource() {
+    if (Object.keys(editor.edits).length > 0 && !window.confirm("編集した文案と校正を最新のAI原文で置き換えますか？")) return;
+    copyControllerRef.current?.invalidate();
+    setCopyState(null);
+    setEditor((current) => reduceYourokuEditor(current, { type: "use_source" }));
+  }
+
   function editInput(apply: () => void) {
     apply();
     setCheck((current) => reduceYourokuCheck(current, { type: "edit" }));
   }
 
   async function copyField(field: YourokuOutputField) {
+    if (accessDenied) return;
     setCopyState(null);
     const copyController = copyControllerRef.current ?? (copyControllerRef.current = createYourokuCopyController());
     const writer = typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function"
@@ -82,7 +125,14 @@ export function YourokuComposeForm({
     const copyController = copyControllerRef.current ?? (copyControllerRef.current = createYourokuCopyController());
     copyController.invalidate();
     setCopyState(null);
-    setDraft((current) => ({ ...current, [field]: value }));
+    setEditor((current) => reduceYourokuEditor(current, { type: "edit", field, value }));
+  }
+
+  if (accessDenied) {
+    return <>
+      <GardenSelector state={gardenState} onSelect={onSelectGarden} onRetry={onRefreshGardens} />
+      <p className="form-message form-message--error" role="alert">この実行結果を表示できません。園とログイン状態を確認して開き直してください。</p>
+    </>;
   }
 
   return (
@@ -104,6 +154,7 @@ export function YourokuComposeForm({
             <select
               id="youroku-grade"
               value={grade}
+              disabled={generation.busy}
               onChange={(event) => editInput(() => setGrade(event.currentTarget.value))}
               required
             >
@@ -120,6 +171,7 @@ export function YourokuComposeForm({
             <textarea
               id="youroku-episode"
               value={episode}
+              disabled={generation.busy}
               onChange={(event) => editInput(() => setEpisode(event.currentTarget.value))}
               placeholder="例：積み木で長い道を作り、隣の友達に通してよいと声をかけた。"
               required
@@ -133,6 +185,7 @@ export function YourokuComposeForm({
             <textarea
               id="youroku-prior-record"
               value={priorRecord}
+              disabled={generation.busy}
               onChange={(event) => editInput(() => setPriorRecord(event.currentTarget.value))}
               placeholder="例：去年は積み木を一人で積んで崩していた。"
               spellCheck="false"
@@ -140,7 +193,7 @@ export function YourokuComposeForm({
           </label>
 
           <p className="youroku-compose-privacy" id="youroku-privacy-note">
-            入力内容と編集内容はこの画面内のメモリだけで扱います。外部送信や永続保存は行わず、ページ・園・Sessionを切り替えると失われます。入力がある間の画面移動・園切替は、破棄前に確認します。Session失効時は安全のため確認せず破棄します。個人情報は必要最小限にしてください。人の確認前は下書きです。完成や提出済みにはしません。
+            生成前に個人情報と事実を確認してください。編集内容の保存と共有は準備中です。ページ・園を切り替える前に、必要な編集内容をコピーしてください。Session失効時は安全のため表示を閉じます。個人情報は必要最小限にしてください。人の確認前は下書きです。完成や提出済みにはしません。
           </p>
           {check.error !== null ? <p className="form-message form-message--error" role="alert">{check.error}</p> : null}
           {check.phase === "input" ? (
@@ -167,7 +220,7 @@ export function YourokuComposeForm({
                 <h2 id="youroku-privacy-title">個人情報の確認</h2>
               </div>
             </div>
-            <p className="youroku-compose-privacy">入力に個人情報が含まれるときは、実行前に確認します。この画面は外部へ送信しません。</p>
+            <p className="youroku-compose-privacy">入力に個人情報が含まれるときは、必要な範囲か確認してください。確認後に生成ボタンを押すと、選択した園の実行として材料を送信します。</p>
             <div className="youroku-compose-check-actions">
               <button className="youroku-compose-secondary" type="button" onClick={() => setCheck((current) => reduceYourokuCheck(current, { type: "confirm" }))}>
                 確認して続ける
@@ -179,7 +232,7 @@ export function YourokuComposeForm({
           </section>
         ) : null}
 
-        {check.phase === "unpublished" ? (
+        {check.phase === "confirmed" && !generation.available && !generation.busy ? (
           <section className="youroku-compose-card" role="status" aria-labelledby="youroku-unpublished-title">
             <div className="youroku-compose-card__heading">
               <div>
@@ -187,12 +240,29 @@ export function YourokuComposeForm({
                 <h2 id="youroku-unpublished-title">この機能はまだ公開されていません</h2>
               </div>
             </div>
-            <p className="youroku-compose-privacy">生成は始まりません。文案、注意点、修正候補は手動のままです。人の確認前は下書きです。完成や提出済みにはしません。</p>
+            <p className="youroku-compose-privacy">現在は生成を開始できません。入力と手動編集を保持しています。人の確認前は下書きです。完成や提出済みにはしません。</p>
             <div className="youroku-compose-check-actions">
               <button className="youroku-compose-copy" type="button" onClick={() => setCheck((current) => reduceYourokuCheck(current, { type: "back" }))}>
                 入力に戻る
               </button>
             </div>
+          </section>
+        ) : null}
+
+        {result.kind !== "idle" && result.kind !== "completed" ? (
+          <p className={result.kind === "failed" || result.kind === "error" ? "form-message form-message--error" : "form-message"} role={result.kind === "failed" || result.kind === "error" ? "alert" : "status"} data-outcome={result.kind}>{result.message}</p>
+        ) : null}
+
+        {editor.source !== null ? (
+          <section className="youroku-compose-source" aria-labelledby="youroku-source-title" data-run-id={editor.source.runId}>
+            <div className="youroku-compose-source__heading">
+              <h2 id="youroku-source-title">元AI出力</h2>
+              <span>下書き・未確認</span>
+            </div>
+            <p className="youroku-compose-source__note">入力にない成長や診断がないか確認してください。手動で編集した欄は、再生成してもそのまま保持します。</p>
+            {result.kind === "completed" && result.settlementPending ? <p className="form-message" role="status">利用量を確認中です。結果は下書きとして確認できます。</p> : null}
+            {YOUROKU_OUTPUT_FIELDS.map((field) => <div key={field}><h3>{OUTPUT_LABELS[field]}</h3><pre>{editor.source?.draft[field]}</pre></div>)}
+            <button className="youroku-compose-copy" type="button" onClick={useSource}>AI原文で編集欄を置き換える</button>
           </section>
         ) : null}
 
@@ -230,10 +300,11 @@ export function YourokuComposeForm({
           <div>
             <p className="step-label">GENERATION</p>
             <h2 id="youroku-generate-title">指導要録の生成</h2>
-            <p id="youroku-generation-note">実AI接続と生成経路は準備中です。入力内容を送信したり、架空の結果を表示したりしません。</p>
+            <p id="youroku-generation-note">文案・注意点・修正候補を一度に生成します。人の確認前は下書きです。編集した欄は再生成で消しません。</p>
+            {check.phase !== "input" ? <button className="youroku-compose-copy" type="button" onClick={() => setCheck((current) => reduceYourokuCheck(current, { type: "back" }))}>入力に戻る</button> : null}
           </div>
-          <button className="youroku-compose-generate" type="submit" disabled aria-disabled="true" aria-describedby="youroku-generation-note">
-            指導要録を生成（準備中）
+          <button className="youroku-compose-generate" type="button" onClick={() => void generate()} disabled={check.phase !== "confirmed" || !canGenerate} aria-describedby="youroku-generation-note">
+            {generation.busy ? "実行結果を確認中…" : generation.runId === null ? "指導要録を生成" : "指導要録を再生成"}
           </button>
         </section>
       </form>

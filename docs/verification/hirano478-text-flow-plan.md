@@ -56,12 +56,12 @@
 poteto-modeのFeature playbookを適用する。
 
 - [x] `how`で既存経路、型、固有試験を確認する。独立読取調査も実施する。
-- [ ] `architect`の設計比較を確定する。上流契約未受領のため、接続形状の決定は保留する。
+- [x] `architect`の設計比較を実施し、Stage B前半の接続形状を確定する。保存側は次の固定契約受領後に決める。
 - [x] 最初のゲートはIssue再取得、専用worktree、入力SHA、所有境界、モデル記録の照合とする。
 - [x] 独立作業は固有要件・試験・録画手順の準備とする。接続コードは上流契約受領後に進める。
 - [x] 共通の可変状態は472だけが所有する。担当固有の変更は本worktreeへ隔離する。
 - [x] 最小分担は固有consumerの一担当と読取調査。既存の四担当へ分かれているため、固有実装を再委譲しない。
-- [ ] 親が許可した上流版を通常mergeし、固有consumerだけを接続する。rebaseは今回の明示禁止に従い行わない。
+- [x] 親が許可した固定2b版を通常mergeし、固有consumerの生成経路だけを接続する。保存経路は未接続。rebaseは行わない。
 - [ ] 対応する実HTTP、ローカルD1、実ブラウザを検証する。
 - [ ] 同一の固定headと受入条件を、別contextの独立2レビューへ渡す。相互の回答は渡さない。
 - [ ] 指摘修正、最終 `pnpm verify`、通常push、PR作成、attach、最終head CIを確認する。
@@ -106,3 +106,29 @@ Node24の `pnpm verify` はlint、workspace境界、型検査まで成功し、�
 同じ版・環境で `node --test tests/offline-draft-indexeddb.test.mjs` を単独再実行すると20件成功・失敗0・skip0となった。単独成功を全体成功に置き換えない。接続後の最終headでも必須の全体検査を実施する。
 
 未加工ログは専用worktreeの `tmp/hirano478/stage-a-verify.log` と `tmp/hirano478/stage-a-indexeddb-rerun.log` に保持する。Gitへ追加しない。2026-10-17 19:10 JSTのremote mainも開始SHA `f1cd4a7e20744ae11987ff207c2eeee55da2e3b9` と一致していた。
+
+## Stage B前半の固定版と設計
+
+親からPR [#120](https://github.com/dooochi8/minori_v2/pull/120)、branch `codex/HIRANO-472-text-persistence`、base `f1cd4a7e20744ae11987ff207c2eeee55da2e3b9`、head `2b0387147c1f9a438e044662137e9f4877d71124` を受領した。移動するbranch先端を使わず、この固定SHAだけを通常mergeした。merge commitは `6521dda102dbad467ee5d7f90511f886a9a5a76c`、両親は `9b7285deea0d8e7026da416a91af05820120bdef` と固定2b。上流差分19ファイルは共通担当の変更として保持し、自担当では編集していない。
+
+固定2bで利用できる `useTextGeneration` と `selectTextRunGarden` を再利用する。Draft、Version、ShareSnapshot、PersistentTextEditorはこの固定版の実装対象外であり、文書内の将来例を実APIとしてimportしない。`executeYouroku({runId,body,provider})` の署名と一度だけのProvider実行は変更しない。
+
+独立した読取設計2案を比較した。Aは原文と欄別の明示編集を分離するreducer、BはRun表示を派生値にして原文の取り込みを明示操作にする案。原文と編集のreducer、およびRunの派生表示を採用した。共通hookが受付・冪等性・polling・認可を所有し、固有側は3項目と確認段階だけを所有する。編集を空欄やAI原文と同じ値にした事実も保持するため、差分比較ではなく欄別の明示編集を記録する。再生成で未編集欄は新原文へ更新し、編集済み欄は保持する。全欄の原文への置換だけ確認付きの明示操作とする。
+
+両設計担当は専用worktreeの固定 `6521dda` を読取限定で調査した。runtime `rollout-2026-10-17T19-26-00-01a14965-a517-7ab3-9d6c-15d2ddc25b06.jsonl` と `rollout-2026-10-17T19-26-09-01a14965-c8b3-7bc3-a0b8-8b7f182d0960.jsonl` のsource親IDとturn_contextを照合し、両者ともmodel `gpt-6.1-sol`、effort `xhigh` を確認した。最終差分の独立2レビューとは別の設計比較である。
+
+## Stage B前半の検証経過
+
+- 固定merge版のinstall、型検査は成功。固有接続後の型検査、lint、クライアントbuildも成功。既存の非推奨・将来flag警告は残る。
+- 固有試験は23件成功・失敗0・skip0。新しい入力へ戻るボタンを既存の静的検査が誤って編集欄の一部として拾った失敗原本は保持し、検査対象をtextarea markupに限定して再実行した。
+- 最初の固有型検査はunion型の絞り込み不足で失敗した。分岐を明示し修正後の型検査は成功。
+- 固定2bの実HTTP／使い捨てD1確認はport 5478で成功。実行時版は `6521dda102dbad467ee5d7f90511f886a9a5a76c`、上流固定版は2b。3機能のsucceeded／settled、各1credit、HTTP本文とDB本文の一致、同一keyの追加受付なし、別本人403をfixture内で検査した。追加のrefused、empty、acceptance_unknown、failed、最大長の5状態probeも成功し、Provider呼出数は合計8。受付不明はoutcome未確定、reconciliation_pending、消費0として区別した。
+- 指導要録Runは `2255e5a4-736d-49c4-8b04-c0cceb6dc282`、原文referenceは `local-result:2255e5a4-736d-49c4-8b04-c0cceb6dc282:e3b96c8b-0697-44aa-be62-8661cf7906de`。fixture check終了時にこのD1は破棄した。
+
+未加工ログは `tmp/hirano478/stage-b-fixed2b-http.log`、`stage-b-baseline-typecheck.log`、`stage-b-code-typecheck.log`（失敗）、`stage-b-typecheck.log`、`stage-b-youroku-tests.log`（失敗）、`stage-b-youroku-tests-rerun.log`、`stage-b-client-build.log` に保持する。固定2bの既知CI失敗は上流担当が修正中であり、最終CIの合格とは扱わない。
+
+専用IABタブとport 5478で合成アカウントへログインした。親からGUI枠の開始連絡を受領後、非先頭のさくら保育園で入力→個人情報確認→生成→構造化3項目表示→手動編集→入力へ戻る→再確認→再生成を操作した。初回Run `85b054db-b927-4f08-9b7d-00f194acb9db`、再生成Run `f8e145ef-43f9-45ce-bb37-72c039d3b68d`。文案 `保育者が確認した文案\n末尾を保持  `、注意点空欄、修正候補 `次回確認する事項\n  ` が再生成後も完全に保持され、新Runの原文へ切り替わった。DOMのvalueで改行と末尾空白も照合した。共有Chrome/nativeは操作していない。GUI解放可能を自チャットへ報告済み。静止画は `/private/tmp/hirano478-stage-b-generation.png`。これは中間証拠であり、保存以降の通し動画は未実施。
+
+追加の固有HTTP補助 `tests/helpers/hirano478-youroku-http-probe.mjs --port=5478` でも指導要録を非先頭園 `empty-garden` で確認した。7Run（初回生成、再生成、refused、empty、failed、受付不明、最大長3欄各4096）と、それぞれ同一keyの再POSTが同じRunを返すこと、別本人／未所属園の403を検査した。初回 `c931bec2-a158-4685-8bcd-6636a747145b`、再生成 `4b4ea0d2-3009-48c1-8f4f-cb65de5e1bb5`。原本 `tmp/hirano478/stage-b-youroku-http.log` に固定版、fixtureとビルドのSHA256、レスポンス、exitCode=0を保持する。結果待ちとプロセス終了待ちを混同して停止を試みたが、その時点ですでに正常終了しておりkill対象は存在しなかった。失敗とは扱わない。この補助はHTTPだけを観測し、DB直接照合とProvider実呼出数は共通fixture checkの証拠範囲だけで扱う。
+
+親から、472の新しい保存版について選択園の束縛、受付後の認可確認失敗時の未確定キー維持、コピー順を修正中と受領した。旧2bの境界確認を修正版の最終受入へ読み替えない。保存契約の次の固定SHAを親から受領するまで0eや移動中branch先端を取り込まない。

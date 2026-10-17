@@ -6,12 +6,13 @@ import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
 import { shellGardenStatus, type GardenState } from "../garden-model";
 import { YourokuComposeForm } from "../youroku-compose/components";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
+import { selectTextRunGarden } from "../text-generation/hooks";
 
 export function meta() {
   return [
     { title: "指導要録 | minori" },
-    { name: "description", content: "指導要録の文案と校正を手動で整える" },
+    { name: "description", content: "指導要録の文案と校正を下書きとして整える" },
   ];
 }
 
@@ -25,13 +26,25 @@ function YourokuGardenMessage({ state }: { readonly state: GardenState }) {
 
 export default function Youroku() {
   const session = useSession();
+  const [params, setParams] = useSearchParams();
   const user = session.state.kind === "authenticated" ? session.state.session.user : null;
   const gardens = useGardens({
     enabled: user !== null,
     identityKey: user?.id ?? "",
     onUnauthorized: session.refresh,
   });
-  const selectedGardenId = gardens.state.kind === "ready" ? gardens.state.selectedGardenId : "";
+  const gardenState = selectTextRunGarden(gardens.state, params);
+  const selectedGardenId = gardenState.kind === "ready" ? gardenState.selectedGardenId : "";
+  const mismatchedGarden = params.has("runId") && params.get("organizationId") !== selectedGardenId;
+  function chooseGarden(gardenId: string) {
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      next.delete("runId");
+      next.delete("organizationId");
+      return next;
+    });
+    gardens.choose(gardenId);
+  }
   const scopeKey = JSON.stringify([user?.id ?? "", selectedGardenId]);
 
   if (session.state.kind !== "authenticated" || user === null) {
@@ -42,7 +55,7 @@ export default function Youroku() {
     <AppFrame
       active="runs"
       user={user}
-      gardenStatus={shellGardenStatus(gardens.state)}
+      gardenStatus={shellGardenStatus(gardenState)}
       onUserAction={session.recordActivity}
     >
       <div className="youroku-compose-page">
@@ -50,25 +63,27 @@ export default function Youroku() {
           <Link className="youroku-compose-back" to="/runs">← AI結果へ戻る</Link>
           <p className="eyebrow">YOUROKU</p>
           <h1>指導要録を整える</h1>
-          <p>学年と今年のエピソード、任意の前年度記録を入力し、文案と校正を手動で整えます。生成・提出はまだ行いません。人の確認前は下書きです。</p>
+          <p>学年と今年のエピソード、任意の前年度記録を入力し、文案と校正を整えます。入力にない成長や診断は加えず、人の確認前は下書きとして扱います。</p>
           <section className="youroku-compose-policy" aria-labelledby="youroku-policy-title">
             <p className="step-label">CURRENT LIMITS</p>
-            <h2 id="youroku-policy-title">生成・提出・課金・永続保存は無効です</h2>
-            <p className="youroku-compose-policy__text">この画面は入力と手動編集だけを提供します。入力本文はURL・ログ・ブラウザストレージへ保存しません。完成や提出済みにはしません。</p>
+            <h2 id="youroku-policy-title">生成前に内容を確認します</h2>
+            <p className="youroku-compose-policy__text">公開状態を確認してから生成します。結果と編集内容は人が確認してください。完成や提出済みにはしません。保存と共有は準備中です。</p>
           </section>
         </header>
 
-        {gardens.state.kind === "ready" ? (
+        {gardenState.kind === "ready" && !mismatchedGarden ? (
           <YourokuComposeForm
             key={scopeKey}
-            gardenState={gardens.state}
-            onSelectGarden={gardens.choose}
+            gardenState={gardenState}
+            userId={user.id}
+            onUnauthorized={session.refresh}
+            onSelectGarden={chooseGarden}
             onRefreshGardens={gardens.refresh}
           />
         ) : (
           <>
-            <GardenSelector state={gardens.state} onSelect={gardens.choose} onRetry={gardens.refresh} />
-            <YourokuGardenMessage state={gardens.state} />
+            <GardenSelector state={gardenState} onSelect={chooseGarden} onRetry={gardens.refresh} />
+            {mismatchedGarden && gardenState.kind === "ready" ? <p className="form-message form-message--error" role="alert">園と実行結果が一致しません。所属する園を選び直してください。</p> : <YourokuGardenMessage state={gardenState} />}
           </>
         )}
       </div>

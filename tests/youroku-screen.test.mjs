@@ -52,7 +52,7 @@ test("空の学年とエピソードでは個人情報の確認へ進まず、�
   assert.equal(state.error, `今年のエピソードは${YOUROKU_TEXT_MAX_LENGTH}文字までです。`);
 });
 
-test("空の前年度記録は確認へ進み、未公開で止まり生成へ進まない", () => {
+test("空の前年度記録は確認へ進み、確認済みになるまで実行可能にしない", () => {
   let state = phases.createYourokuCheckState();
   state = phases.reduceYourokuCheck(state, { type: "confirm" });
   assert.deepEqual(state, { phase: "input", error: null });
@@ -67,10 +67,10 @@ test("空の前年度記録は確認へ進み、未公開で止まり生成へ�
   assert.equal(state.phase, "privacy");
 
   state = phases.reduceYourokuCheck(state, { type: "confirm" });
-  assert.deepEqual(state, { phase: "unpublished", error: null });
+  assert.deepEqual(state, { phase: "confirmed", error: null });
 
   state = phases.reduceYourokuCheck(state, { type: "confirm" });
-  assert.equal(state.phase, "unpublished");
+  assert.equal(state.phase, "confirmed");
 });
 
 test("材料の編集と戻りは入力へ戻り、入力中の案内は戻りでは消えない", () => {
