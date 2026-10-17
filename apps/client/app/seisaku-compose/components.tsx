@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
-import { SEISAKU_OUTPUT_FIELDS, type SeisakuOutputField } from "@minori/contracts";
+import { parseSeisakuInput, seisakuInputToWire, SEISAKU_OUTPUT_FIELDS, type SeisakuOutputField } from "@minori/contracts";
 
 import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
 import { createSeisakuCopyController } from "./model";
+import { useTextGeneration } from "../text-generation/hooks";
+import { createSeisakuEditor, editSeisakuField, receiveSeisakuDraft, seisakuAccessDenied, seisakuRunView } from "./generation-model";
 import { SeisakuLeaveDialog, useSeisakuNavigationGuard } from "./navigation-guard";
 import { createSeisakuCheckState, reduceSeisakuCheck } from "./phases";
 
@@ -18,18 +20,6 @@ const OUTPUT_LABELS = {
   safety_notes: "安全注意",
   how_to_play: "遊び方",
   arrangement: "アレンジ",
-} as const satisfies Record<SeisakuOutputField, string>;
-
-const EMPTY_DRAFT = {
-  title: "",
-  materials: "",
-  preparation: "",
-  steps: "",
-  duration: "",
-  aim: "",
-  safety_notes: "",
-  how_to_play: "",
-  arrangement: "",
 } as const satisfies Record<SeisakuOutputField, string>;
 
 type CopyState =
@@ -47,17 +37,25 @@ function copyStateMessage(state: CopyState | null): string | null {
 
 export function SeisakuComposeForm({
   gardenState,
+  userId,
+  onUnauthorized,
   onSelectGarden,
   onRefreshGardens,
 }: {
   readonly gardenState: Extract<GardenState, { readonly kind: "ready" }>;
+  readonly userId: string;
+  readonly onUnauthorized: () => void;
   readonly onSelectGarden: (gardenId: string) => void;
   readonly onRefreshGardens: () => void;
 }) {
   const [sourceMaterials, setSourceMaterials] = useState("");
   const [targetAge, setTargetAge] = useState("");
   const [season, setSeason] = useState("");
-  const [draft, setDraft] = useState<Record<SeisakuOutputField, string>>(EMPTY_DRAFT);
+  const [editor, setEditor] = useState(createSeisakuEditor);
+  const draft = editor.draft;
+  const generation = useTextGeneration({ featureId: "seisaku", organizationId: gardenState.selectedGardenId, userId, onUnauthorized });
+  const view = useMemo(() => seisakuRunView(generation.state), [generation.state]);
+  const accessDenied = seisakuAccessDenied(generation.state);
   const [copyState, setCopyState] = useState<CopyState | null>(null);
   const [check, setCheck] = useState(createSeisakuCheckState);
   const copyControllerRef = useRef<ReturnType<typeof createSeisakuCopyController> | null>(null);
@@ -72,6 +70,36 @@ export function SeisakuComposeForm({
       copyControllerRef.current?.invalidate();
     };
   }, []);
+
+  useEffect(() => {
+    if (accessDenied) {
+      copyControllerRef.current?.invalidate();
+      setSourceMaterials("");
+      setTargetAge("");
+      setSeason("");
+      setEditor(createSeisakuEditor());
+      setCopyState(null);
+      setCheck(createSeisakuCheckState());
+    } else if (view.kind === "draft") {
+      setEditor((current) => receiveSeisakuDraft(current, view.runId, view.draft));
+    }
+  }, [accessDenied, view]);
+
+  const canGenerate = generation.available && check.phase === "confirmed" && !generation.busy && view.kind !== "unknown" && (
+    generation.runId === null || (generation.state.kind === "ready" && ["succeeded", "failed", "cancelled"].includes(generation.state.run.status) && generation.state.run.outcome !== null)
+  );
+
+  function generate() {
+    if (!canGenerate) return;
+    const parsed = parseSeisakuInput({ source_materials: sourceMaterials, target_age: targetAge, season });
+    if (parsed.kind !== "accepted") {
+      setCheck((current) => reduceSeisakuCheck(reduceSeisakuCheck(current, { type: "edit" }), { type: "continue", draft: { sourceMaterials, targetAge, season } }));
+      return;
+    }
+    const input = { ...seisakuInputToWire(parsed.value) };
+    if (generation.runId === null) void generation.submit(input);
+    else void generation.regenerate(input);
+  }
 
   function editInput(apply: () => void) {
     apply();
@@ -94,13 +122,22 @@ export function SeisakuComposeForm({
     const copyController = copyControllerRef.current ?? (copyControllerRef.current = createSeisakuCopyController());
     copyController.invalidate();
     setCopyState(null);
-    setDraft((current) => ({ ...current, [field]: value }));
+    setEditor((current) => editSeisakuField(current, field, value));
+  }
+
+  if (accessDenied) {
+    return (
+      <>
+        <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />
+        <p className="form-message form-message--error" role="alert">{view.message}</p>
+      </>
+    );
   }
 
   return (
     <>
       <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />
-      <form className="seisaku-compose-form" onSubmit={(event) => event.preventDefault()} noValidate>
+      <form className="seisaku-compose-form" onSubmit={(event) => { event.preventDefault(); generate(); }} noValidate>
         <section className="seisaku-compose-card seisaku-compose-card--inputs" aria-labelledby="seisaku-input-title">
           <div className="seisaku-compose-card__heading">
             <div>
@@ -115,6 +152,7 @@ export function SeisakuComposeForm({
             <em>園にある材料だけを書きます。</em>
             <textarea
               id="seisaku-source-materials"
+              disabled={generation.busy}
               value={sourceMaterials}
               onChange={(event) => editInput(() => setSourceMaterials(event.currentTarget.value))}
               placeholder="例：落ち葉、画用紙、のり"
@@ -130,6 +168,7 @@ export function SeisakuComposeForm({
               <input
                 id="seisaku-target-age"
                 type="text"
+                disabled={generation.busy}
                 value={targetAge}
                 onChange={(event) => editInput(() => setTargetAge(event.currentTarget.value))}
                 placeholder="例：3〜4歳"
@@ -143,6 +182,7 @@ export function SeisakuComposeForm({
               <input
                 id="seisaku-season"
                 type="text"
+                disabled={generation.busy}
                 value={season}
                 onChange={(event) => editInput(() => setSeason(event.currentTarget.value))}
                 placeholder="例：秋"
@@ -153,7 +193,7 @@ export function SeisakuComposeForm({
           </div>
 
           <p className="seisaku-compose-privacy" id="seisaku-privacy-note">
-            入力内容と編集内容はこの画面内のメモリだけで扱います。外部送信や永続保存は行わず、ページ・園・Sessionを切り替えると失われます。入力がある間の画面移動・園切替は、破棄前に確認します。Session失効時は安全のため確認せず破棄します。個人情報は必要最小限にしてください。
+            生成ボタンを押すと入力内容を送信します。手動の編集内容は保存されません。画面移動・園切替は破棄前に確認し、Session失効時は安全のため破棄します。個人情報は必要最小限にしてください。
           </p>
           {check.error !== null ? <p className="form-message form-message--error" role="alert">{check.error}</p> : null}
           {check.phase === "input" ? (
@@ -180,7 +220,7 @@ export function SeisakuComposeForm({
                 <h2 id="seisaku-privacy-title">個人情報の確認</h2>
               </div>
             </div>
-            <p className="seisaku-compose-privacy">入力に個人情報が含まれるときは、実行前に確認します。この画面は外部へ送信しません。</p>
+            <p className="seisaku-compose-privacy">入力に不要な個人情報が含まれていないか確認してください。確認後、生成ボタンを押すと入力した素材・対象年齢・季節を送信します。</p>
             <div className="seisaku-compose-check-actions">
               <button className="seisaku-compose-secondary" type="button" onClick={() => setCheck((current) => reduceSeisakuCheck(current, { type: "confirm" }))}>
                 確認して続ける
@@ -192,30 +232,45 @@ export function SeisakuComposeForm({
           </section>
         ) : null}
 
-        {check.phase === "unpublished" ? (
-          <section className="seisaku-compose-card" role="status" aria-labelledby="seisaku-unpublished-title">
-            <div className="seisaku-compose-card__heading">
-              <div>
-                <p className="step-label">UNPUBLISHED</p>
-                <h2 id="seisaku-unpublished-title">この機能はまだ公開されていません</h2>
-              </div>
-            </div>
-            <p className="seisaku-compose-privacy">生成は始まりません。タイトルからアレンジまでは手動のままです。公開や提出はしません。</p>
-            <div className="seisaku-compose-check-actions">
-              <button className="seisaku-compose-copy" type="button" onClick={() => setCheck((current) => reduceSeisakuCheck(current, { type: "back" }))}>
-                入力に戻る
-              </button>
-            </div>
+        {check.phase === "confirmed" ? (
+          <section className="seisaku-compose-card" role="status" aria-labelledby="seisaku-confirmed-title">
+            <h2 id="seisaku-confirmed-title">入力を確認しました</h2>
+            <p className="seisaku-compose-privacy">{generation.available ? "生成ボタンから下書きを作れます。内容の確認や修正は人が行います。" : "この機能はまだ公開されていません。生成は始まりません。"}</p>
+            <button className="seisaku-compose-copy" type="button" disabled={generation.busy} onClick={() => setCheck((current) => reduceSeisakuCheck(current, { type: "back" }))}>
+              入力に戻る
+            </button>
+          </section>
+        ) : null}
+
+        {view.kind !== "idle" ? (
+          <section className={`seisaku-compose-source seisaku-compose-source--notice${view.kind === "error" || view.kind === "failed" ? " seisaku-compose-source--error" : ""}`} aria-labelledby="seisaku-result-title" aria-busy={generation.busy}>
+            <h2 id="seisaku-result-title">生成結果</h2>
+            <p role={view.kind === "error" || view.kind === "failed" ? "alert" : "status"}>{view.message}</p>
+            {view.kind === "draft" ? (
+              <>
+                {view.settlementPending ? <p className="seisaku-compose-source__warning">生成結果は取得済みです。利用分の精算は確認中です。</p> : null}
+                {editor.edited ? <p className="seisaku-compose-source__note">手動の編集内容を保持しています。新しいAI出力は編集欄へ上書きしていません。</p> : null}
+                <details open={editor.edited}>
+                  <summary>AIが生成した原文（9項目）</summary>
+                  {SEISAKU_OUTPUT_FIELDS.map((field) => (
+                    <div key={field}>
+                      <h3>{OUTPUT_LABELS[field]}</h3>
+                      <pre>{view.draft[field]}</pre>
+                    </div>
+                  ))}
+                </details>
+              </>
+            ) : null}
           </section>
         ) : null}
 
         <section className="seisaku-compose-card" aria-labelledby="seisaku-edit-title">
           <div className="seisaku-compose-card__heading">
             <div>
-              <p className="step-label">MANUAL EDIT</p>
+              <p className="step-label">DRAFT</p>
               <h2 id="seisaku-edit-title">レシピを編集</h2>
             </div>
-            <span className="seisaku-compose-badge">手動</span>
+            <span className="seisaku-compose-badge">下書き</span>
           </div>
 
           {SEISAKU_OUTPUT_FIELDS.map((field) => (
@@ -253,10 +308,10 @@ export function SeisakuComposeForm({
           <div>
             <p className="step-label">GENERATION</p>
             <h2 id="seisaku-generate-title">製作レシピの生成</h2>
-            <p id="seisaku-generation-note">実AI接続と生成経路は準備中です。入力内容を送信したり、架空の結果を表示したりしません。</p>
+            <p id="seisaku-generation-note">確認した素材・対象年齢・季節を送信します。再生成しても、手動の編集内容を保持します。保存・共有は準備中です。</p>
           </div>
-          <button className="seisaku-compose-generate" type="submit" disabled aria-disabled="true" aria-describedby="seisaku-generation-note">
-            製作レシピを生成（準備中）
+          <button className="seisaku-compose-generate" type="submit" disabled={!canGenerate} aria-disabled={!canGenerate} aria-describedby="seisaku-generation-note">
+            {generation.busy ? "生成状況を確認中…" : generation.runId === null ? "製作レシピを生成" : "製作レシピを再生成"}
           </button>
         </section>
       </form>

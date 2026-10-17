@@ -19,7 +19,7 @@ test("製作レシピの独立routeとホーム導線を持つ", () => {
   assert.match(seisakuRoute, /GardenSelector/u);
 });
 
-test("製作入力は素材・年齢・季節を受け、生成を外部へ送らない", () => {
+test("製作入力は素材・年齢・季節を受け、公開状態と確認に従い共通Runを利用する", () => {
   for (const value of [
     "seisaku-source-materials",
     "seisaku-target-age",
@@ -34,11 +34,13 @@ test("製作入力は素材・年齢・季節を受け、生成を外部へ送�
     "安全注意",
     "遊び方",
     "アレンジ",
-    "製作レシピを生成（準備中）",
+    "製作レシピを生成",
   ]) {
     assert.equal(components.includes(value), true, value);
   }
-  assert.match(components, /disabled aria-disabled="true"/u);
+  assert.match(components, /disabled=\{!canGenerate\}/u);
+  assert.match(components, /useTextGeneration\(\{ featureId: "seisaku"/u);
+  assert.match(seisakuRoute, /selectTextRunGarden\(gardens.state, params\)/u);
   assert.match(components, /確認へ進む/u);
   assert.match(components, /個人情報の確認/u);
   assert.match(components, /確認して続ける/u);
@@ -57,8 +59,8 @@ test("9項目の明示コピーは実状態を表示し、元出力を項目へ�
   assert.match(model, /kind: "success"/u);
   assert.match(model, /kind: "unsupported"/u);
   assert.match(model, /kind: "failed"/u);
-  assert.doesNotMatch(components, /元出力/u);
-  assert.doesNotMatch(components, /sourceRunId/u);
+  assert.match(components, /AIが生成した原文（9項目）/u);
+  assert.doesNotMatch(components, /PersistentTextEditor|createDraft\(|\.save\(|\.share\(/u);
   const editAt = components.indexOf("id={`seisaku-${field}`}");
   assert.equal(editAt > components.indexOf("確認へ進む"), true);
   assert.doesNotMatch(components.slice(editAt), /reduceSeisakuCheck/u);

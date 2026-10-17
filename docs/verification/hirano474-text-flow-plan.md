@@ -98,3 +98,18 @@ Stage Bは親から472の検証済みcheckpointを受領後に進む。現時点
 - 既存Fixtureの `haru-paper.how_to_play` が入力外のかごを要求し、`aki-beads.preparation` が入力外の盆を要求していた。どちらも追加道具を使わない内容へ修正する。
 - 固有contract試験に既知の付帯道具の検査を追加。修正前は7件中6件成功、1件が `haru-paper adds tool かご` で失敗した。これはFixture内の限られた語彙の検査であり、実AIの材料準拠を保証しない。
 - 現行Run GETには `MAX_RESULT_CONTENT_CODE_UNITS = 8 * 1024` があり、各項目4096 code pointの製作9項目の上限とは異なる。472の確定契約で9項目を切捨てず扱える結果/Draftサイズ境界と超過時エラーを確認する。共有ファイルは改修しない。
+
+## Stage B前半の固定入力とconsumer設計
+
+2026-10-17 JST。上流PR #120（`codex/HIRANO-472-text-persistence`）の固定head `2b0387147c1f9a438e044662137e9f4877d71124`を通常mergeした。merge commitは`65088ed7addcca34489acfda40e2d224e9dd0687`、両親は本担当`dd80568c8ab1965a07e63158b0176bd6b9f0ad80`と固定2b。conflictなし。取り込み差分は共通Run/client/contract/DB等19ファイルであり、本担当は共有ファイルを編集しない。
+
+今回は入力→個人情報確認→Run受付/観察→構造化結果表示だけを接続する。Draft/Version/ShareSnapshotのserverおよびPersistentTextEditorは2b未実装なので、clientの将来メソッドや文書の例は呼び出さない。保存・共有は次の固定checkpoint受領後に統合する。上流CI 39024241897には旧8193文字上限期待の既知失敗があり、共通ownerが修正中。本担当が共通試験を変更して隠さない。
+
+- 入力は既存parseSeisakuInput/seisakuInputToWire、受付・認可・観察はuseTextGenerationを利用する。
+- URLのorganizationId/runIdはselectTextRunGardenで所属園に解決する。本人/園keyでフォームを破棄する。園の明示変更時は両URLパラメータを除去する。
+- 9項目はdecodeTextDraftでロスレス復号する。原文と編集本文を別管理し、手動編集が一度でもあれば受信した再生成結果で上書きしない。入力に戻っても編集を保持する。
+- 成功、空、拒否、失敗、受付不明、精算待ちを表示で区別する。受付不明は追加POST・再生成を無効化する。401/403/404等の取得拒否では旧本文とコピー操作を即時隠し、保持stateも破棄する。
+- 通常manifestのrunnable:falseは維持する。ローカルのserver-owned synthetic Providerだけで実HTTP/使い捨てD1を検証する。
+- UIの既存focus/押下/reduced-motionを維持し、不要なアニメーションは追加しない（emil-design-eng）。
+
+Stage A固定版の検査: lint/boundaries/typecheck、root496件、API360件は通過。DB検査中に旧版の全検査を停止（exit143）したため、DB/buildを成功扱いしない。最終統合headでpnpm verifyが必要。Stage A独立2レビューはdd80568の3ファイルのみ、指摘なし。Stage B最終差分のレビューとは別。
