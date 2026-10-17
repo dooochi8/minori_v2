@@ -19,7 +19,7 @@ interface PngData {
   readonly height: number;
   readonly passes: readonly Scanlines[];
   readonly inflatedBytes: number;
-  readonly idat: readonly Uint8Array<ArrayBuffer>[];
+  readonly idat: Uint8Array<ArrayBuffer>;
 }
 
 interface PngImage {
@@ -63,7 +63,9 @@ function decodeBase64(value: string): Uint8Array<ArrayBuffer> | null {
   try {
     const binary = atob(value);
     if (binary.length === 0 || binary.length > PNG_MAX_BYTES) return null;
-    return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+    return bytes;
   } catch {
     return null;
   }
@@ -112,8 +114,9 @@ function pngData(bytes: Uint8Array<ArrayBuffer>): PngData | null {
   let inflatedBytes = 0;
   let palette = false;
   let imageBytes = 0;
+  let sawIdat = false;
   let idatEnded = false;
-  const idat: Uint8Array<ArrayBuffer>[] = [];
+  const idat = new Uint8Array(bytes.length);
   while (offset < bytes.length) {
     if (offset + 12 > bytes.length) return null;
     const length = uint32(bytes, offset);
@@ -124,7 +127,7 @@ function pngData(bytes: Uint8Array<ArrayBuffer>): PngData | null {
     if (!/^[A-Za-z]{2}[A-Z][A-Za-z]$/u.test(type)) return null;
     if (crc32(bytes.subarray(offset + 4, crcStart)) !== uint32(bytes, crcStart)) return null;
     if (offset === SIGNATURE.length && type !== "IHDR") return null;
-    if (type !== "IDAT" && idat.length > 0) idatEnded = true;
+    if (type !== "IDAT" && sawIdat) idatEnded = true;
     switch (type) {
       case "IHDR": {
         if (length !== 13 || offset !== SIGNATURE.length) return null;
@@ -143,19 +146,20 @@ function pngData(bytes: Uint8Array<ArrayBuffer>): PngData | null {
         break;
       }
       case "PLTE":
-        if (palette || idat.length > 0 || color === 0 || color === 4) return null;
+        if (palette || sawIdat || color === 0 || color === 4) return null;
         if (length === 0 || length % 3 !== 0 || length > 768) return null;
         if (color === 3 && length / 3 > 2 ** depth) return null;
         palette = true;
         break;
       case "IDAT":
         if (idatEnded || (color === 3 && !palette)) return null;
+        sawIdat = true;
+        idat.set(bytes.subarray(dataStart, crcStart), imageBytes);
         imageBytes += length;
-        idat.push(bytes.subarray(dataStart, crcStart));
         break;
       case "IEND":
         if (length !== 0 || imageBytes === 0 || crcStart + 4 !== bytes.length) return null;
-        return { width, height, passes, inflatedBytes, idat };
+        return { width, height, passes, inflatedBytes, idat: idat.subarray(0, imageBytes) };
       default:
         if (type[0] === type[0]!.toUpperCase()) return null;
     }
@@ -170,11 +174,9 @@ async function validImageData(data: PngData): Promise<boolean> {
   const reader = stream.readable.getReader();
   const producer = (async () => {
     try {
-      for (const part of data.idat) {
-        for (let offset = 0; offset < part.length; offset += INPUT_SLICE_BYTES) {
-          await writer.ready;
-          await writer.write(part.subarray(offset, offset + INPUT_SLICE_BYTES));
-        }
+      for (let offset = 0; offset < data.idat.length; offset += INPUT_SLICE_BYTES) {
+        await writer.ready;
+        await writer.write(data.idat.subarray(offset, offset + INPUT_SLICE_BYTES));
       }
       await writer.close();
       return true;

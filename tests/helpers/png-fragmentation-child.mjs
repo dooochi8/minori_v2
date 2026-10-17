@@ -21,7 +21,6 @@ Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(bytes);
 let offset = 8;
 header.copy(bytes, offset);
 offset += header.length;
-// 固定256種類だけ保持し、fixture側にIDAT数に比例するobject配列を作らない。
 const byteChunks = empty ? [] : Array.from({ length: 256 }, (_, byte) => pngChunk("IDAT", Buffer.from([byte])));
 for (let index = 0; index < count; index += 1) {
   const chunk = empty ? emptyIdat : byteChunks[compressed[index]];
