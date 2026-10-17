@@ -297,7 +297,7 @@ test("AI Appの入口はカタログのhrefだけで、未接続の機能はhref
       ["nurie", "coming_soon", "/ai/nurie"],
       ["illust", "coming_soon", "/ai/illust"],
       ["unlimited", "coming_soon", null],
-      ["youroku", "coming_soon", null],
+      ["youroku", "coming_soon", "/ai/youroku"],
     ],
   );
 });

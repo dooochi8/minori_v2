@@ -310,7 +310,7 @@ const AI_APP_PRESENTATION = {
   youroku: {
     description: "記録をもとに文案と校正結果を作ります。",
     mark: "▤",
-    href: null,
+    href: "/ai/youroku",
   },
 } as const satisfies Record<
   Core6FeatureId,

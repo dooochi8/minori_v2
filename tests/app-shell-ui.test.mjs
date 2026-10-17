@@ -77,7 +77,8 @@ test("ホームのAI Appカードはカタログのhrefだけを描き、準備�
   assert.match(routes, /route\("ai\/seisaku", "routes\/seisaku\.tsx"\)/u);
   assert.match(routes, /route\("ai\/nurie", "routes\/nurie\.tsx"\)/u);
   assert.match(routes, /route\("ai\/illust", "routes\/illust\.tsx"\)/u);
-  for (const path of ["ai/unlimited", "ai/youroku"]) {
+  assert.match(routes, /route\("ai\/youroku", "routes\/youroku\.tsx"\)/u);
+  for (const path of ["ai/unlimited"]) {
     assert.doesNotMatch(routes, new RegExp(`route\\("${path}"`, "u"));
   }
 });
