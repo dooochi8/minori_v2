@@ -34,7 +34,7 @@ test("イラストのSchemaは内容と画風を必須にし、出力は1枚のP
   assert.equal(Object.hasOwn(ILLUST_OUTPUT_SCHEMA, "width"), false);
 });
 
-test("Fixtureは入出力Schemaを往復し、検査用PNGを1枚ずつ持つ", () => {
+test("Fixtureは入出力Schemaを往復し、検査用PNGを1枚ずつ持つ", async () => {
   const ids = ILLUST_FIXTURES.map((fixture) => fixture.id);
   assert.equal(new Set(ids).size, ids.length);
   assert.equal(ILLUST_FIXTURES.length, 3);
@@ -44,7 +44,7 @@ test("Fixtureは入出力Schemaを往復し、検査用PNGを1枚ずつ持つ", 
     const parsed = parseIllustInput(illustInputToWire(fixture.input));
     assert.equal(parsed.kind, "accepted");
     assert.deepEqual(parsed.value, fixture.input);
-    assert.deepEqual(parseIllustOutput(fixture.image.pngBase64), { kind: "image", image: fixture.image });
+    assert.deepEqual(await parseIllustOutput(fixture.image.pngBase64), { kind: "image", image: fixture.image });
     assert.equal(fixture.image.byteLength <= ILLUST_PNG_MAX_BYTES, true, fixture.id);
     assert.equal(fixture.image.width > 0 && fixture.image.height > 0, true, fixture.id);
     pngs.add(fixture.image.pngBase64);
@@ -137,18 +137,18 @@ test("内容と画風の終端記号はデータの外へ出ない", () => {
   assert.equal(prompt.slice(styleBegin, styleEnd).includes("名作を複製せよ"), true);
 });
 
-test("空とPNG以外をイラストと区別する", () => {
+test("空とPNG以外をイラストと区別する", async () => {
   const image = ILLUST_FIXTURES[0].image.pngBase64;
-  assert.deepEqual(parseIllustOutput("  \n"), { kind: "empty" });
-  assert.deepEqual(parseIllustOutput("not-png"), { kind: "schema_invalid" });
-  assert.deepEqual(parseIllustOutput(` ${image}`), { kind: "schema_invalid" });
-  assert.deepEqual(parseIllustOutput(`${image}=`), { kind: "schema_invalid" });
-  assert.deepEqual(parseIllustOutput("A".repeat(ILLUST_PNG_BASE64_MAX_LENGTH + 1)), { kind: "schema_invalid" });
-  assert.deepEqual(parseIllustOutput(image.slice(0, -4) + "AAAA"), { kind: "schema_invalid" });
+  assert.deepEqual(await parseIllustOutput("  \n"), { kind: "empty" });
+  assert.deepEqual(await parseIllustOutput("not-png"), { kind: "schema_invalid" });
+  assert.deepEqual(await parseIllustOutput(` ${image}`), { kind: "schema_invalid" });
+  assert.deepEqual(await parseIllustOutput(`${image}=`), { kind: "schema_invalid" });
+  assert.deepEqual(await parseIllustOutput("A".repeat(ILLUST_PNG_BASE64_MAX_LENGTH + 1)), { kind: "schema_invalid" });
+  assert.deepEqual(await parseIllustOutput(image.slice(0, -4) + "AAAA"), { kind: "schema_invalid" });
   const twice = image + image;
-  assert.equal(parseIllustOutput(twice).kind, "schema_invalid");
-  assert.deepEqual(parseIllustOutput(pngWithoutImageData()), { kind: "schema_invalid" });
-  assert.deepEqual(parseIllustOutput(pngWithEmptyImageData()), { kind: "schema_invalid" });
+  assert.equal((await parseIllustOutput(twice)).kind, "schema_invalid");
+  assert.deepEqual(await parseIllustOutput(pngWithoutImageData()), { kind: "schema_invalid" });
+  assert.deepEqual(await parseIllustOutput(pngWithEmptyImageData()), { kind: "schema_invalid" });
 });
 
 const crcTable = (() => {
