@@ -183,7 +183,7 @@ function parseBody(value: unknown): ParsedBody | null {
     return null;
   }
   const featureId = parseFeatureId(value.feature_id);
-  if (featureId === null || !isRecord(value.input) || !isJsonValue(value.input, 0, featureId === "nurie" || featureId === "illust")) {
+  if (featureId === null || !isRecord(value.input) || !isJsonValue(value.input, 0, true)) {
     return null;
   }
 
@@ -567,7 +567,7 @@ export function createAiAcceptanceRouter(
       const featureId = parseFeatureId(parent.featureId);
       if (featureId === null || !isRecord(options.serverConfig) || !isRecord(options.serverConfig.features) || !configIsValid(options.serverConfig.features[featureId])) return response(context, errorBody("AI_UNAVAILABLE", "このAI機能は現在利用できません。"), 503);
       const body: unknown = await options.readJson(context.req.raw);
-      if (!isRecord(body) || Object.keys(body).some((key) => key !== "input_override") || (body.input_override !== undefined && (!isRecord(body.input_override) || !isJsonValue(body.input_override, 0, parent.featureId === "nurie" || parent.featureId === "illust")))) return response(context, errorBody("INVALID_REQUEST", "入力内容を確認してください。"), 400);
+      if (!isRecord(body) || Object.keys(body).some((key) => key !== "input_override") || (body.input_override !== undefined && (!isRecord(body.input_override) || !isJsonValue(body.input_override, 0, true)))) return response(context, errorBody("INVALID_REQUEST", "入力内容を確認してください。"), 400);
       const idempotencyKey = context.req.header("idempotency-key") ?? null;
       if (!validIdempotencyKey(idempotencyKey)) return response(context, errorBody("INVALID_REQUEST", "Idempotency-Keyを確認してください。"), 400);
       const requestFingerprint = await sha256Hex(canonicalJson({ parent_run_id: parent.id, ...body }));

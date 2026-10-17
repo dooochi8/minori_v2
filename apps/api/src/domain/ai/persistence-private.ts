@@ -25,9 +25,9 @@ import type {
   FinalizeDispatchInput,
 } from "./persistence.js";
 
-const MAX_DURABLE_INPUT_BYTES = 16 * 1024;
-const MAX_RESULT_CONTENT_BYTES = 64 * 1024;
-const MAX_RESULT_CONTENT_CODE_UNITS = 8 * 1024;
+const MAX_DURABLE_INPUT_BYTES = 128 * 1024;
+const MAX_RESULT_CONTENT_BYTES = 256 * 1024;
+const MAX_RESULT_CONTENT_CODE_UNITS = 256 * 1024;
 const MAX_RESULT_REFERENCE_LENGTH = 256;
 
 export type DurableAiRepositoryErrorCode =

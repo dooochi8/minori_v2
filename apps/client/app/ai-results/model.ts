@@ -1,7 +1,7 @@
 import { readBoundedJson } from "../bounded-json.js";
 
 export const AI_RUN_HISTORY_LIMIT = 20;
-export const AI_RUN_RESPONSE_MAX_BYTES = 64 * 1024;
+export const AI_RUN_RESPONSE_MAX_BYTES = 512 * 1024;
 
 const aiRunResponseLimits = {
   maxBytes: AI_RUN_RESPONSE_MAX_BYTES,
@@ -9,8 +9,8 @@ const aiRunResponseLimits = {
   missingBodyError: "AI_RUN_RESPONSE_BODY_MISSING",
 };
 
-export const AI_RUN_RESULT_MAX_CODE_UNITS = 8 * 1024;
-export const AI_RUN_RESULT_MAX_BYTES = 64 * 1024;
+export const AI_RUN_RESULT_MAX_CODE_UNITS = 256 * 1024;
+export const AI_RUN_RESULT_MAX_BYTES = 256 * 1024;
 export const AI_RUN_SSE_MAX_RECONNECTS = 3;
 export const AI_RUN_SSE_BACKOFF_MS = [200, 400, 800] as const;
 

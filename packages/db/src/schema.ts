@@ -693,7 +693,7 @@ export const aiRunResults = sqliteTable(
       "ai_run_results_identifiers",
       sql`length(trim(${table.runId})) > 0 AND length(trim(${table.organizationId})) > 0 AND length(trim(${table.userId})) > 0 AND length(${table.resultReference}) BETWEEN 1 AND 256`,
     ),
-    check("ai_run_results_content_size", sql`length(CAST(${table.content} AS BLOB)) <= 65536`),
+    check("ai_run_results_content_size", sql`length(CAST(${table.content} AS BLOB)) <= 262144`),
     check(
       "ai_run_results_retention",
       sql`length(${table.createdAt}) = 24 AND length(${table.retentionExpiresAt}) = 24 AND ${table.retentionExpiresAt} > ${table.createdAt}`,

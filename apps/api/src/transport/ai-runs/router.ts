@@ -12,8 +12,8 @@ const MAX_RUN_ID_LENGTH = 128;
 const DEFAULT_HISTORY_LIMIT = 20;
 const MAX_HISTORY_CURSOR_LENGTH = 512;
 const MAX_RESULT_REFERENCE_LENGTH = 256;
-const MAX_RESULT_RESPONSE_BYTES = 64 * 1024;
-const MAX_RESULT_CONTENT_CODE_UNITS = 8 * 1024;
+const MAX_RESULT_RESPONSE_BYTES = 512 * 1024;
+const MAX_RESULT_CONTENT_CODE_UNITS = 256 * 1024;
 const MAX_SSE_EVENT_BYTES = 4 * 1024;
 const MAX_SSE_REPLAY_EVENTS = 1_000;
 const RUN_EVENT_TYPES = [
@@ -450,7 +450,7 @@ function projectResult(record: StoredAiRun):
     const { reference, kind, file_id, content_type, width, height, byte_length } = record.result;
     return { kind: "ready", result: { reference, kind, file_id, content_type, width, height, byte_length } };
   }
-  if (record.result.content.length > MAX_RESULT_CONTENT_CODE_UNITS) {
+  if (record.result.content.length > MAX_RESULT_CONTENT_CODE_UNITS || new TextEncoder().encode(record.result.content).byteLength > 256 * 1024) {
     return { kind: "too_large" };
   }
   return {
