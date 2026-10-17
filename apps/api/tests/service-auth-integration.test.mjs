@@ -769,7 +769,7 @@ test("実CookieのAI受付は本文と予約を永続化し、再送・上限・
   const send = (overrides = {}) => fixture.call(path, { body, headers, cookie: alice.cookie, ...overrides });
   assert.equal((await send({ body: { ...body, actorUserId: "forged-user" } })).status, 400);
   assert.equal((await send({ body: { ...body, input: { ...body.input, provider_id: "forged-provider" } } })).status, 400);
-  assert.equal((await send({ rawBody: JSON.stringify({ ...body, input: { message: "x".repeat(4_096) } }) })).status, 400);
+  assert.equal((await send({ rawBody: " ".repeat(128 * 1024) + JSON.stringify(body) })).status, 400);
   assert.equal((await fixture.call("/api/v1/organizations/garden-other/ai-runs", { body, headers, cookie: alice.cookie })).status, 403);
   const accepted = await send();
   assert.equal(accepted.status, 202);
