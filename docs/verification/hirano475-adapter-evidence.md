@@ -1,5 +1,19 @@
 # HIRANO-475 Adapterの検証証跡
 
+## main取り込み後のasync追従
+
+2026-10-17 JST。PR117のhead `a70a820d73908ac367cc09b3500ab555f34d4c0c`から、固定main `f851e77d6b608f4ae1b0fba8ee57699a88e19489`を通常mergeした。merge commitは`d3a53ee7267a1efa0ef3464db309dad8a245a066`。作業場所は専用worktree `hirano475-adapter-main-sync/minori_v2`である。
+
+共通PNG parserの非同期化へ合わせ、`decodeResponse`を非同期にし、PNG検査と応答decodeの完了を待つ3行を修正した。これによりPNG検査の例外は既存のcatch内で`provider_result_invalid`へ正規化され、期限と中断の競合処理も検査完了まで適用される。既定factoryの非通信契約を維持する。
+
+修正前は`pnpm typecheck`がPromiseの同期参照3エラーで終了2、Adapter試験は19件中15成功・4失敗で終了1だった。PNG検査例外の未処理rejectionも記録した。修正後のTypeScriptビルドと、Adapter・PNG契約・断片化・NurieとIllust両Runの関連試験59件は終了0、失敗・中断・skipは0件である。実Providerは呼ばず、注入mockだけを使用した。
+
+全出力と終了コードは専用worktree内のGit管理外`tmp/hirano475-main-sync/`に保持する。再現は`repro-typecheck.log`と`repro-adapter-deterministic.log`、追従後の関連試験は`focused-typecheck.log`と`focused.log`である。追従後の`pnpm verify`全体の終了結果、独立レビュー、CIの対象headと結果はPR本文と担当Issueへ記録する。
+
+## 初回検証の記録
+
+以下は旧mainを基準にした初回検証の記録であり、今回の全体検証の成功を示すものではない。
+
 2026-10-17 JST。基準mainは`30e886e719f2253e6b7b55176031fda7f1c91fac`。実装対象は`8ebc93ac1e026f3d7476ccdf5db4c0583a3af39a`で、以後の差分は検証文書のみ。
 
 作業場所は専用worktree `hirano-475-gemini-image-adapter/minori_v2`、ブランチは`codex/HIRANO-475-gemini-image-adapter`。共有checkoutは読み取りだけに使用した。
@@ -44,3 +58,7 @@ Node `v24.11.0`、pnpm `11.19.0`。既存lockfileで依存をインストール�
 送信先固定、リダイレクト拒否、鍵のヘッダー格納、必須通信注入、無効設定の拒否、入力・応答の上限、rawエラーの非返却、内部再送なしを確認した。search-firstで標準fetchと公式SDKを比較し、薄いREST変換に追加依存は不要と判断した。
 
 実API、実費、本番Worker、モデル提供状況、画像品質、厳密PNG検査の完成、R2保存、精算、UI操作、公開は未確認または対象外。[接続契約](./hirano475-adapter-contract.md)に次のPRが必要とする設定・トークン予算・PR114依存を記録した。HIRANO-475全体をDoneにはしない。
+
+## PR118への引継ぎ
+
+PR117の最終head `f2adacb47a018732065f99e899f23bf43e6d9944`はローカル/CIとも818件・必須検査が成功し、main `a826d53c964a8c76710c1c7b4935caab57a1dd08`へsquash mergeされた。PR118はこのmainを通常mergeして再検証する。上記の59件・818件はPR117の証拠であり、PR118統合後の全体検証・実画面・保存経路の証拠へ読み替えない。
