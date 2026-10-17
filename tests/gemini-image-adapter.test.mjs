@@ -6,6 +6,7 @@ import { createGeminiImageAdapter, createProviderAdapter } from "../apps/api/dis
 import { executeNurie } from "../apps/api/dist/domain/ai/nurie-run.js";
 import { executeIllust } from "../apps/api/dist/domain/ai/illust-run.js";
 import { geminiImageResponse, syntheticPng } from "./fixtures/gemini-image.mjs";
+import { imagePng } from "./helpers/png.mjs";
 
 const network = mock.method(globalThis, "fetch", async () => { throw new Error("real network forbidden"); });
 after(() => { assert.equal(network.mock.callCount(), 0); });
@@ -132,6 +133,7 @@ test("不正な応答、複数画像、未完了、非PNG、サイズ違反を�
     geminiImageResponse([{ inlineData: { mimeType: "image/jpeg", data: png } }]),
     geminiImageResponse([{ inlineData: { mimeType: "image/png", data: "" } }]),
     geminiImageResponse([{ inlineData: { mimeType: "image/png", data: "not-a-png" } }]),
+    geminiImageResponse([{ inlineData: { mimeType: "image/png", data: imagePng({ width: 1024, height: 1024, compressed: Buffer.from([1, 2, 3]) }) } }]),
     geminiImageResponse([{ inlineData: { mimeType: "image/png", data: syntheticPng(1, 1) } }]),
     geminiImageResponse([{ inlineData: { mimeType: "image/png", data: "A".repeat(NURIE_PNG_BASE64_MAX_LENGTH + 4) } }]),
     geminiImageResponse([{ fileData: { fileUri: "https://example.invalid/image.png" } }]),
@@ -140,6 +142,42 @@ test("不正な応答、複数画像、未完了、非PNG、サイズ違反を�
     geminiImageResponse([{ ...image, thought: "false" }]),
     geminiImageResponse([{}]),
   ]) assert.deepEqual(await adapter(payload).provider.execute(request), invalid);
+});
+
+test("PNGの非同期検査の例外は不正応答に正規化し、秘密を返さない", async (t) => {
+  t.mock.method(globalThis, "DecompressionStream", function () { throw new Error(options.apiKey); });
+  const result = await adapter(geminiImageResponse([image])).provider.execute(request);
+  assert.deepEqual(result, invalid);
+  assert.equal(JSON.stringify(result).includes(options.apiKey), false);
+});
+
+test("PNGの非同期検査中も期限と中断で終了し、遅い検査を成功にしない", async (t) => {
+  for (const mode of ["deadline", "abort"]) {
+    await t.test(mode, async (t) => {
+      if (mode === "deadline") t.mock.timers.enable({ apis: ["setTimeout"] });
+      let started;
+      let finish;
+      const decoding = new Promise((resolve) => { started = resolve; });
+      t.mock.method(globalThis, "DecompressionStream", function () {
+        const readable = new ReadableStream({ start(controller) { finish = () => controller.close(); } });
+        started();
+        return { readable, writable: new WritableStream() };
+      });
+      const setup = adapter(geminiImageResponse([image]));
+      const controller = new AbortController();
+      const running = setup.provider.execute(request, controller.signal);
+      await decoding;
+      if (mode === "deadline") t.mock.timers.tick(options.timeoutMs);
+      else controller.abort();
+      try {
+        assert.deepEqual(await running, mode === "deadline" ? timeout : unknown);
+        assert.equal(setup.calls[0][1].signal.aborted, true);
+      } finally {
+        finish();
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+    });
+  }
 });
 
 test("HTTP失敗を分類し、5xxや受理不明を既知不受理へ推定しない", async () => {
