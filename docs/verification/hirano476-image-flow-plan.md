@@ -1,5 +1,7 @@
 # HIRANO-476 イラスト画面の接続計画
 
+最新版は末尾の「main統合後の最終確認」。以下の基準点は準備時点の履歴として保持する。
+
 2026-10-17 JST。基準は PR117 `a70a820d73908ac367cc09b3500ab555f34d4c0c`。main は `30e886e719f2253e6b7b55176031fda7f1c91fac` であり、PR117/114 は未マージ依存として扱う。
 
 ## 範囲と工程
@@ -88,3 +90,14 @@ Aを暫定採用する。現段階で画面全体の新unionを追加するよ�
 ## P2追加対応
 
 非先頭園のreload失敗を先に再現し、共通51ce4b9の契約へ固有routeをfc470dcで追従した。同じ回帰はgreen、影響する園/本人scopeと独立2レビューは通過。新主動画は非先頭園の27.64秒。Session境界も再確認済み。全体検査・最終CIの結果はPR/Linearへ記録する。初期の基準点・旧版の証拠は履歴として保持し、新版の検証へ読み替えない。
+
+
+## main統合後の最終確認
+
+2026-10-17 18:28 JST。main `74c4c6f1632b498ec2dec4095ac3added6de218f` を通常mergeし、製品固定版048edf1で新版の受入を取り直した。基本495/API360/DB15の計870件、lint・境界・型・Web/Worker buildが成功。固定main…headを独立2本がレビューしP1/P2なし。
+
+非先頭園で入力→確認→生成→D1/R2保存→reload→PNG downloadが成功。連続主動画は13.2秒・330framesで、原本WebMとMP4を実再生した。別Run再生成と各1画像クレジット、園/本人scope、実200遅延、非成功5種、通信失敗、実202応答喪失、実D1 Session失効と401後のlogin導線も同版で確認した。正本は[統合検証記録](./hirano476-image-integration.md)の末尾。旧動画・旧検査・補助のred attemptは新版成功へ含めない。
+
+今回の工程は既存Illust接続の通常統合と検証で、新設計・新依存・新外部連携はないためarchitect/arena/search-firstの新規実行は対象外。読み取り調査をバッチ化し、書込ownerを固有UI/文書の1名に固定。独立2レビュー、専用出力の境界補助、主要UIと保存の実照合で品質保証を維持した。全境界は同一5479で順番に実施し、共有API/client/fixtureの独自修正はない。
+
+以後は検証文書2件だけのcommit、製品tree同一の照合、通常push、最終head CI、PR/Linear記録と読戻しを行う。auto merge、retarget、force、main pushは担当範囲に含めない。実Provider・費用・公開・runnable化・実機は未達として、IssueはIn Reviewを維持しDoneにはしない。

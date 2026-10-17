@@ -2,6 +2,8 @@
 
 2026-10-17 JST。**ローカル検証・モック画像、実API未使用**。
 
+最新版は末尾の「main 74c4c6f 統合後の再検証」。それ以前の節は各固定版の履歴であり、最新mainの成功証拠へ読み替えない。
+
 ## P2対応前の対象と依存
 
 P2対応前の実画面・録画の対象は `b48b59ceb44f4d460a9e0fdd77e10d86d6fca464`。専用branchは `codex/HIRANO-476-image-flow`、worktreeは `/Users/norihitohirano/.codex/worktrees/hirano-476-image-flow/minori_v2`。
@@ -126,3 +128,56 @@ PLAYWRIGHT_MODULE_PATH=<既存ローカルPlaywrightの絶対パス> \
 HIRANO476_UPSTREAM_SHA=51ce4b9a70e5e7dc3b14ad8a24a8d7075d0e42b8 \
 node tests/helpers/hirano476-illust-scope-regression.mjs
 ```
+
+
+## main 74c4c6f 統合後の再検証
+
+2026-10-17 18:28 JST時点。PR118のsquash着地 `74c4c6f1632b498ec2dec4095ac3added6de218f` を通常mergeした製品固定版は `048edf156996a9fc31b0fa29dd7a77edf762394b`。mergeの両親は旧PR head `fb78605267ece721d3673199916be977ed834ad9` とmain74。main74の全treeが上流 `cb10c68371d9af3bbc3285d2edf5ee46f93c1780` と一致することを取得して確認した。
+
+squash由来のadd/add 5件は、親の権限指定に沿ってmain74/cb10の正本blobをそのまま採用した。新しい共有修正はない。mainとの差分はIllust固有9pathだけで、全9件のblobはfb78605と一致した。共通API、image-generation、ai-results、園scope hooks/model、packagesのtree一致も照合した。最初の競合attemptと過去時点のowner gateは成功扱いせず、解消後のmerge-checkpointを別に保持する。
+
+### 新版の検査とレビュー
+
+固定048edf1で `pnpm verify` はexit 0。基本495・API360・DB15、計870件が全件成功し、skip/cancel/failは0。lint、workspace境界、型、Web/Worker buildも通過した。Node 24.11.0 / pnpm 11.19.0で実行し、build出力31件のhashを保存した。DB移行が出力待ちになる間も中断・skip・検査緩和は行っていない。deployはdry-runのみで、本番配備はしていない。
+
+main74…048edf1の固定9pathと同一rubricを、別コンテキストの読取担当2本が独立レビューした。両方no findings、P1/P2なし。各実turn_contextで要求したgpt-6.1-sol/xhighと一致を確認した。相互の回答は共有せず、同一モデルであること、内部推論深度とOS強制read-onlyを観測していないことを保持する。旧版のレビューを流用していない。以後の更新は検証文書2本だけとし、製品コード・テスト・回帰helperが048edf1と一致することを最終headで照合する。最終head CIはPR119とHIRANO-476へ別途記録する。
+
+### 新版の主要操作と保存
+
+専用origin `http://127.0.0.1:5479`、Chromium 151.0.7922.34で、非先頭園 `empty-garden` の入力→個人情報確認→明示生成→自動保存→reload→PNG downloadを連続操作した。確認だけではPOSTはなく、ダブルクリックでも受付POSTは1件。reload後は同じ園・Run・fileの画像1枚へ戻り、入力2欄は空、追加POSTは0だった。
+
+| 項目 | 新版実測 |
+| --- | --- |
+| Run | `4e4923a6-e0da-426e-b5fa-80bed1aeb05a` |
+| file / Artifact | 同Runの `generated:` / `artifact:` |
+| 状態 | succeeded / settled / completed |
+| PNG | 1024×1024、5,331 bytes |
+| D1 / R2実bytes / download | SHA-256 `14b6aface443f0a41907ba4fb64a06ec593c0c7792f614333613ddfe0173423b` で一致 |
+| 成功消費 | 1画像クレジット |
+
+正本のPNG SHA-256は `14b6aface443f0a41907ba4fb64a06ec593c0c7792f614333613ddfe0173423b`。D1メタデータ・R2再取得・画面downloadの3者がこの同じ値だった。白い合成PNG・合成Provider・使い捨てMiniflare D1/R2を使っており、実Providerや実AI品質の証拠ではない。同一fixture process内のreload保持である。
+
+主動画 `illust-main-flow.webm` / `illust-main-flow.mp4` は13.2秒、330frames、1280×800。単一ページの実操作を連続収録し、静止画連結・編集・音声追加はしていない。MP4はH264、554,582 bytes、SHA-256 `191f0e58e50e1c38bb3693de8056c825c79fb013408d9baf50538fafe2f9d3e0`。原本とMP4の長さ・全フレーム数が一致し、両方実ブラウザで再生した。原本currentTime=1.508503、MP4=1.521247、いずれもreadyState=4/error=null。旧27.64秒・38.84秒動画は旧版のまま保持する。
+
+### 新版の境界
+
+専用補助を新しい出力へ機械的に適応し、実HEAD・上流SHA・5479・fresh run token・repo cleanを起動時に検査した。正本previewとmain74のsource一致、複製前後のhash/diffを記録した。fixture以外の外部通信は遮断し、製品や共有helperを編集していない。
+
+| 対象 | 新版で得た結果 |
+| --- | --- |
+| 入力・再生成 | 空入力focus、確認だけではPOSTなし。親 `54f14b10-4ff8-4b49-9d8b-a4b35be82e56` から子 `a9996c66-ccc3-442a-8b25-471649417b9b` を生成。実202のRun ID・parent IDを照合し、親子ともD1/R2へ保存・各1画像クレジット。元Runも再取得できた |
+| 非先頭園・scope | 別Run `d540df46-51d0-4fa4-8679-4a842f15b448` でもreload/downloadをD1/R2と照合。手動園切替で両URLキーと画像を除去。不一致・未所属・存在しない削除模擬園・園IDなし旧URLは画像/download操作0 |
+| 別本人・遅延 | 別本人のRunとfileは実403。旧本人の実200を保持し、園切替後やlogout後、さらに別本人login後に解放しても旧画像・入力・downloadは復活しない |
+| 非成功5種 | refused / empty / unknown / failed / cancelledを実保存Runから表示。画像・保存見出し・download操作0、自動POST0。unknownは新規実行を無効にする |
+| 通信 | 詳細GET失敗から再確認GETで既存画像へ復帰。画像GET・download失敗を明示。実202後の応答喪失ではダブルクリックでもPOST1、runId捏造なし、入力保持・自動再送なし |
+| Session | 使い捨てowner Sessionを実D1で2件失効。loopback実401の後にだけdone markerを生成し、UI再確認GETも実401。画像/download除去と次のlogin導線を確認 |
+
+通信abort/遅延はtransportへの注入で、遅延応答は実200、応答喪失は実202を取得してから注入した。cancelledはqueuedで永続化・再読取してから実dispatcherで精算し、利用者向け取消操作とは区別する。Sessionは再確認時の検知であり、無操作中の自発検知ではない。追加動画は再生成27.28秒、scope11.04秒、別本人遅延4.4秒、通信/Session32.68秒で、それぞれ実再生を確認した。
+
+最初の境界補助は受付応答observerがnullを記録し、最終assertionで失敗した。画面操作だけをもって全体成功とはせず、red result・動画を保持した。補助だけを実 `route.fetch()` の202 body検査と同じ応答のfulfillへ変更し、新しいfixture/runで全体成功を取得した。製品修正や期待条件の緩和ではない。通信/Session補助の初回起動は自動承認レビュー期限切れで未実行、環境が許す1回の再試行で起動し成功した。単独Session補助は、同じ版/条件の通信補助と別本人遅延補助で責任が全て満たされ、追加の未解決懸念がないため重複実行しなかった。
+
+### 成果物と残条件
+
+新版一式はCodex成果物 `illust-flow/main-74c4c6f-integration/`。`media-evidence-manifest.json` が役割・成功/失敗・bytes/hashを列挙し、`acceptance-summary.json`、`persistence-match.json`、`reviews.json`、`verify-build-proof.json`、各run resultとfixture manifest、動画を関連付ける。過去のmanifestは上書きしない。自分のfixtureだけを停止し、5479 LISTENなしを確認した。
+
+通常Manifestの `runnable:false` を維持する。実Provider/実画像品質/費用承認、本番配備・公開、VoiceOver/iOS実機は未達。動画GUI添付と手動mergeは親担当で、担当からは通常branch pushとPR/レビュー記録までとする。HIRANO-476はIn Reviewへ戻し、Doneにはしない。
