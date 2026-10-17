@@ -13,7 +13,7 @@
     "priority": "Must",
     "phase": "P1",
     "title": "Core 6段階公開",
-    "acceptance": "外部ベータは6機能、準備中Appは実行不可",
+    "acceptance": "外部ベータの直近は mail、seisaku、nurie、illust、youroku。unlimited（chat）は将来の候補。直近はやらない（HIRANO-477、2026-10-16）。準備中Appは実行不可",
     "test_id": "T-APP-02",
     "source": "01-product-requirements.md"
   },
