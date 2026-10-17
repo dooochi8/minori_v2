@@ -137,3 +137,75 @@ test("新規下書きの明示引継ぎ値を送るが、既存Draftの保存値
   assert.deepEqual(JSON.parse(body),{initial_text:seed});
   assert.equal(draft.text,text,'初期値よりserverが返した保存済みDraftを正本とする');
 });
+
+test("受付202以外の成功ステータスからRunの受付を確定しない", async () => {
+  for (const status of [200,201,203]) {
+    const f=fixture(); let posts=0;
+    const client=createTextClient(scope,(path,init)=>{
+      if(path.endsWith('/ai-runs')) { posts++; return Response.json({run_id:'accepted-run',parent_run_id:null},{status}); }
+      return f.request(path,init);
+    });
+    await assert.rejects(client.submit({},'unexpected-status-0001'),{code:'unknown'});
+    assert.equal(posts,1);
+  }
+});
+
+const quotaBody = { code: "QUOTA_EXCEEDED", message: "利用枠を超えています。" };
+test("正規quota拒否だけを受付専用型で返し、初回と再生成の前後認可を確認する", async () => {
+  for (const parent of [undefined, "parent-run"]) {
+    const f = fixture(); let posts = 0;
+    const client = createTextClient(scope, (path, init) => {
+      if (init?.method === "POST") { posts++; return Response.json(quotaBody, { status: 429 }); }
+      return f.request(path, init);
+    });
+    await assert.rejects(client.submit({}, "quota-confirmed-0001", parent), error => error.reason === "quota_exceeded" && !(error instanceof TextClientError));
+    assert.equal(posts, 1);
+    assert.deepEqual(f.paths.map(entry => entry.path), ["/api/auth/get-session", "/api/v1/organizations", "/api/auth/get-session", "/api/v1/organizations"]);
+  }
+});
+
+test("429だけ・不正本文・上限超過を確定拒否へ変えず受付不明に閉じる", async () => {
+  const responses = [
+    () => Response.json({ ...quotaBody, code: "OTHER" }, { status: 429 }),
+    () => Response.json({ code: quotaBody.code }, { status: 429 }),
+    () => Response.json({ ...quotaBody, message: "other" }, { status: 429 }),
+    () => Response.json({ ...quotaBody, extra: true }, { status: 429 }),
+    () => Response.json([quotaBody], { status: 429 }),
+    () => new Response('{"code":', { status: 429 }),
+    () => new Response(null, { status: 429 }),
+    () => Response.json({ ...quotaBody, message: "x".repeat(300_000) }, { status: 429 }),
+  ];
+  for (const response of responses) {
+    const f = fixture(); let posts = 0;
+    const client = createTextClient(scope, (path, init) => {
+      if (init?.method === "POST") { posts++; return response(); }
+      return f.request(path, init);
+    });
+    await assert.rejects(client.submit({}, "quota-unknown-0001"), { code: "unknown" });
+    assert.equal(posts, 1);
+  }
+});
+
+test("正規quota本文が別statusやDraft操作にあっても受付拒否型を発行しない", async () => {
+  for (const status of [400, 401, 403, 409, 503]) {
+    const f = fixture();
+    const client = createTextClient(scope, (path, init) => init?.method === "POST" ? Response.json(quotaBody, { status }) : f.request(path, init));
+    await assert.rejects(client.submit({}, "quota-wrong-status-01"), error => error instanceof TextClientError && error.reason === undefined);
+  }
+  const f = fixture();
+  const client = createTextClient(scope, (path, init) => init?.method === "POST" ? Response.json(quotaBody, { status: 429 }) : f.request(path, init));
+  await assert.rejects(client.createDraft("result-1", "quota-draft-0001"), { code: "invalid" });
+});
+
+test("quota応答後の本人・園・通信・abort変化は確定拒否へ復帰しない", async () => {
+  for (const changed of ["user", "garden", "network", "abort"]) {
+    const f = fixture(); let posted = false; const controller = new AbortController();
+    const client = createTextClient(scope, (path, init) => {
+      if (init?.method === "POST") { posted = true; if (changed === "user") f.changeUser("other-user"); if (changed === "abort") controller.abort(); return Response.json(quotaBody, { status: 429 }); }
+      if (posted && changed === "garden" && path === "/api/v1/organizations") return Response.json({ userId: scope.userId, organizations: [] });
+      if (posted && changed === "network" && path === "/api/auth/get-session") return new Response(null, { status: 503 });
+      return f.request(path, init);
+    });
+    await assert.rejects(client.submit({}, "quota-post-auth-0001", undefined, controller.signal), error => error instanceof TextClientError && error.mutationMayHaveCommitted === true && error.reason === undefined);
+  }
+});

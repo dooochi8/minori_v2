@@ -36,3 +36,12 @@ test('件名/本文の個別コピーは空欄と空白を保持し、全体は�
   assert.equal(textEditorCopy('mail',text),'\n\n'+value.body);
   assert.throws(()=>textEditorCopy('mail',text,'draft'),{code:'invalid'});
 });
+
+test('操作中と安定状態を現在値/dirtyと同じsnapshotで区別する',()=>{
+  const target=createTextEditorTarget(client,'artifact-a');
+  assert.equal(textEditorState(target,document,document.text).operation,null);
+  for(const operation of ['autosave','save','restore','share','copy','revoke']) {
+    const state=textEditorState(target,document,document.text,operation);
+    assert.equal(state.operation,operation);assert.deepEqual(state.value,value);assert.equal(state.dirty,false);
+  }
+});

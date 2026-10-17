@@ -170,3 +170,11 @@ Clipboardの非対応・書込拒否は、対象付きのコピー通知とし�
 固定94f5製品の実ブラウザで、認可GET成功後のwriteTextへNotAllowedErrorを注入し、編集・保存disabled/dirty:trueを再現した。reloadすると未保存値が失われることも確認した（`/private/tmp/hirano472-recording/clipboard-browser-red-settled.log`）。OSの権限UIを実際に拒否した試験ではない。修正版の実動作・独立レビュー・最終検査は別の固定版証拠へ記録する。
 
 IndexedDB pending-open試験は50msの独自raceを除き、5秒の試験全体期限内で元Promiseの専用error/codeを直接待つ。setImmediateのみ100ms遅延した制御実験で、旧raceの型失敗後も元Promiseがstorage_unavailableへ正しく拒否され、新しい待機が成功することを確認した。製品のclose契約や拒否条件は変更しない。元の断続失敗時のError本文は未取得のため、その実行原因を確定したとは扱わない。
+
+## 操作状態と受付済みRunの回復
+
+ready通知に`operation: TextEditorOperation | null`を追加する。consumerは通知を同期refに保持し、同じtargetのreadyかつoperation:nullの場合だけ再生成・履歴切替を確定する。dirtyは安定性の代用にしない。
+
+`submit/regenerate(input, {onAccepted})`は認可確認済み受付の`TextRunReceipt`をURL更新前に同期通知し、明示的な`TextSubmissionResult`も返す。ready/observation_failedの`target === receipt.target`だけを、その受付への引継ぎ条件にする。`retryObservation()`は現在のobservation_failedだけをGET再観察し、新POSTやProvider/消費を増やさない。
+
+通知順序、選択activation、失敗/取消/古い応答、端末掃除とunknownの区別、利用例と設計判断は[共通回復契約](hirano472-contract-recovery.md)を参照する。固有画面の接続は各ownerが担当する。

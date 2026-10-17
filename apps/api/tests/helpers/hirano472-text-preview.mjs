@@ -13,11 +13,15 @@ import { createApp } from "../../dist/index.js";
 import { runLocalAiDispatchWorker } from "../../dist/domain/ai/dispatch-worker.js";
 const port = Number(process.argv.find((value) => value.startsWith("--port="))?.slice(7) ?? 5472);
 assert.ok(Number.isSafeInteger(port) && port >= 1024 && port <= 65535, "preview port must be 1024..65535");
+const quotaLimitArgument = process.argv.find((value) => value.startsWith("--quota-limit="))?.slice(14) ?? "1000";
+assert.match(quotaLimitArgument, /^\d+$/u, "preview quota limit must be an integer 0..1000");
+const quotaLimit = Number(quotaLimitArgument);
+assert.ok(Number.isSafeInteger(quotaLimit) && quotaLimit >= 0 && quotaLimit <= 1000, "preview quota limit must be an integer 0..1000");
 const origin = `http://127.0.0.1:${port}`;
 const password = "local-only-preview-password";
 const repositoryRoot = fileURLToPath(new URL("../../../../", import.meta.url));
 const buildDirectory = path.join(repositoryRoot, process.argv.includes("--common-ui") ? "apps/client/build/text-fixture" : "apps/client/build/client");
-const sourceVersion = { head: execFileSync("git", ["rev-parse", "HEAD"], { cwd: repositoryRoot, encoding: "utf8" }).trim(), dirty: execFileSync("git", ["status", "--porcelain"], { cwd: repositoryRoot, encoding: "utf8" }).trim() !== "", node: process.version };
+const sourceVersion = { head: execFileSync("git", ["rev-parse", "HEAD"], { cwd: repositoryRoot, encoding: "utf8" }).trim(), dirty: execFileSync("git", ["status", "--porcelain"], { cwd: repositoryRoot, encoding: "utf8" }).trim() !== "", node: process.version, quotaLimit };
 console.log(JSON.stringify({ sourceVersion }));
 const name = `hirano472-text-preview-${crypto.randomUUID()}`;
 const miniflare = new Miniflare({ workers: [{ config: {
@@ -36,7 +40,7 @@ for (const file of (await readdir(migrations)).filter((entry) => entry.endsWith(
   }
 }
 const verificationDeliveries = [];
-const featureConfig = (parse) => ({ providerId: "local-text", modelId: "synthetic-text", userCreditUnit: "generation_credit", reservedUserCredits: 1, reservedProviderCostJpyMicros: 100, userCreditLimit: 1000, providerCostJpyMicrosLimit: 100000, validateInput: (input) => parse(input).kind === "accepted" });
+const featureConfig = (parse) => ({ providerId: "local-text", modelId: "synthetic-text", userCreditUnit: "generation_credit", reservedUserCredits: 1, reservedProviderCostJpyMicros: 100, userCreditLimit: quotaLimit, providerCostJpyMicrosLimit: 100000, validateInput: (input) => parse(input).kind === "accepted" });
 const app = createApp({ sendVerificationEmail: async (delivery) => { verificationDeliveries.push(delivery); } }, {
   featureManifest: publishFeatures(["mail", "seisaku", "youroku"]),
   aiAcceptance: { features: { mail: featureConfig(parseMailInput), seisaku: featureConfig(parseSeisakuInput), youroku: featureConfig(parseYourokuInput) } },
@@ -253,15 +257,19 @@ if (process.argv.includes("--check")) {
     console.log(JSON.stringify({ fixture: "HIRANO-472", http: true, localD1: true, providerCalls, results }));
   } finally { await stop(); }
 }
+async function dumpEvidence() {
+  if (dispatching) await dispatching;
+  const values = {};
+  for (const table of ["ai_runs", "ai_run_results", "drafts", "artifact_versions", "shared_artifacts", "quota_reservations", "quota_balances", "usage_event_receipts", "usage_ledger", "usage_ledger_quantities"]) values[table] = (await database.prepare(`SELECT * FROM ${table}`).all()).results;
+  await new Promise((resolve, reject) => process.stdout.write(JSON.stringify({ browserD1Evidence: { sourceVersion, providerCalls, quotaLimit, values } }) + "\n", (error) => error ? reject(error) : resolve()));
+}
 async function stop() {
   if (stopping) return stopping;
   stopping = (async () => {
     server.closeAllConnections(); server.close();
     if (dispatching) await dispatching;
-    if (process.argv.includes("--common-ui") || process.argv.includes("--dump-evidence")) {
-      const values = {};
-      for (const table of ["ai_runs", "ai_run_results", "drafts", "artifact_versions", "shared_artifacts", "quota_reservations"]) values[table] = (await database.prepare(`SELECT * FROM ${table}`).all()).results;
-      await new Promise((resolve, reject) => process.stdout.write(JSON.stringify({ browserD1Evidence: { sourceVersion, providerCalls, values } }) + "\n", (error) => error ? reject(error) : resolve()));
+    if (process.argv.includes("--common-ui") || process.argv.includes("--dump-evidence") || process.argv.includes("--control-stdin")) {
+      await dumpEvidence();
     }
     await miniflare.dispose();
   })();
@@ -273,13 +281,20 @@ process.once("SIGTERM", () => { void stop().then(() => process.exit(0)); });
 // Miniflareを含む同一processのsignal終了とは別に、証拠採取とdisposeをawaitするローカルstdin制御。
 if (process.argv.includes("--control-stdin")) {
   const input = createInterface({ input: process.stdin });
+  let control = Promise.resolve();
   input.on("line", (line) => {
-    if (line.trim() !== "stop") return;
-    input.close();
-    void stop().then(async () => {
+    const command = line.trim();
+    if (command !== "stop" && command !== "evidence") return;
+    if (command === "stop") input.close();
+    control = control.then(async () => {
+      if (command === "evidence") {
+        if (!stopping) await dumpEvidence();
+        return;
+      }
+      await stop();
       await new Promise((resolve, reject) => process.stdout.write(JSON.stringify({ fixtureStopped: true, disposed: true, sourceVersion }) + "\n", (error) => error ? reject(error) : resolve()));
       process.exit(0);
-    }).catch(() => { console.error("Local fixture shutdown failed; evidence/dispose is not confirmed."); process.exit(1); });
+    }).catch(() => { console.error("Local fixture evidence/shutdown failed; evidence/dispose is not confirmed."); process.exit(1); });
   });
-  console.log("Local control ready: type stop and Enter to dump evidence, dispose, and exit 0.");
+  console.log("Local control ready: type evidence for a read-only D1 dump, or stop to dump evidence, dispose, and exit 0.");
 }
