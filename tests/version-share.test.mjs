@@ -64,3 +64,62 @@ test("共有は今の下書きを固定し、改訂が違えば409で版を消�
   assert.equal(Object.hasOwn(conflict, "snapshot"), false);
   assert.equal(conflict.document, document);
 });
+
+test("手動編集と同じAI原文が返っても次の再生成で編集本文を失わない", () => {
+  let document = versions.autosaveFormDocument(versions.beginFormDocument("A"), "B");
+  document = versions.saveFormVersion(document);
+  const shared = versions.shareFormDocument(document, document.revision, "organization");
+  document = versions.regenerateFormDocument(document, "B");
+  document = versions.regenerateFormDocument(document, "C");
+  assert.equal(document.current, "B");
+  assert.deepEqual(document.originals, ["A", "B", "C"]);
+  assert.deepEqual(document.versions.map((version) => version.text), ["B"]);
+  assert.equal(shared.snapshot.text, "B");
+});
+
+test("AI原文と同じ保存版を復元しても再生成で置換しない", () => {
+  let document = versions.saveFormVersion(versions.beginFormDocument("A"));
+  document = versions.restoreFormVersion(document, document.versions[0].id);
+  document = versions.regenerateFormDocument(document, "B");
+  assert.equal(document.current, "A");
+  assert.equal(document.versions.length, 1);
+});
+
+test("AI原文へ手動で戻した本文も利用者の編集として保持する", () => {
+  let document = versions.autosaveFormDocument(versions.beginFormDocument("A"), "B");
+  document = versions.autosaveFormDocument(document, "A");
+  document = versions.regenerateFormDocument(document, "C");
+  assert.equal(document.current, "A");
+  assert.equal(document.versions.length, 0);
+});
+
+test("文書の由来は実編集と有効版の復元で切り替わり、同文でも復元は改訂を進める", () => {
+  const generated = versions.beginFormDocument("A");
+  assert.equal(generated.currentSource, "generated");
+  assert.equal(versions.autosaveFormDocument(generated, "A"), generated);
+  const edited = versions.autosaveFormDocument(generated, "B");
+  assert.equal(edited.currentSource, "edited");
+  assert.equal(versions.restoreFormVersion(edited, -1), edited);
+  const saved = versions.saveFormVersion(generated);
+  const restored = versions.restoreFormVersion(saved, saved.versions[0].id);
+  assert.equal(restored.currentSource, "restored");
+  assert.equal(restored.revision, saved.revision + 1);
+  assert.equal(versions.shareFormDocument(restored, saved.revision, "organization").status, 409);
+  assert.equal(restored.versions, saved.versions);
+  const regenerated = versions.regenerateFormDocument(restored, "B");
+  assert.equal(regenerated.currentSource, "restored");
+  assert.equal(regenerated.revision, restored.revision);
+  assert.equal(regenerated.current, "A");
+});
+
+test("未編集の本文だけがAI原文に追従し、同文の再生成は改訂を増やさない", () => {
+  const document = versions.beginFormDocument("A");
+  const same = versions.regenerateFormDocument(document, "A");
+  assert.equal(same.revision, document.revision);
+  assert.equal(same.currentSource, "generated");
+  assert.deepEqual(same.originals, ["A", "A"]);
+  const next = versions.regenerateFormDocument(same, "B");
+  assert.equal(next.current, "B");
+  assert.equal(next.currentSource, "generated");
+  assert.equal(next.revision, same.revision + 1);
+});
