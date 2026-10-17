@@ -115,10 +115,13 @@ try {
   const old = await holdDraft(result.regeneratedDraftId); await editor().getByRole("button", { name: "本文をコピー", exact: true }).click(); await old.reached();
   await page.getByRole("link", { name: `以前の結果の編集へ戻る（${prior.runId}）`, exact: true }).click();
   await page.waitForFunction((id) => new URL(location.href).searchParams.get("runId") === id, prior.runId); old.release(); await values(inherited); await old.close();
+  const returnedDraft = await readActual(`/api/v1/drafts/${prior.draftId}`);
+  await editor().getByText(new RegExp(`下書き revision ${returnedDraft.revision}・保存した版`)).waitFor();
+  await saved();
   await new Promise((resolve) => setTimeout(resolve, 1000)); await clipboard("対象変更ではコピーしない"); note("real-old-200-after-target-change-never-writes-clipboard", { httpStatus: old.status() });
   await page.evaluate(() => navigator.clipboard.writeText("401ではコピーしない"));
   const pattern = `**/api/v1/drafts/${prior.draftId}`; let denied = false;
-  const deny = async (route) => { if (denied || route.request().method() !== "GET") return route.continue(); denied = true; const response = await route.fetch({ headers: { ...route.request().headers(), cookie: "" } }); assert.equal(response.status(), 401); await route.fulfill({ response }); };
+  const deny = async (route) => { if (denied || route.request().method() !== "GET") return route.continue(); denied = true; const response = await fetch(route.request().url(), { headers: { origin: prior.origin, "x-minori-organization-id": prior.gardenId } }); assert.equal(response.status, 401); result.actualDeniedHttp = { path: new URL(route.request().url()).pathname, status: response.status }; await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: await response.text() }); };
   await context.route(pattern, deny); await editor().getByRole("button", { name: "本文をコピー", exact: true }).click(); await heading("利用権限を確認できません");
   assert.equal(await page.locator(".mail-compose-persistent").count(), 0); await clipboard("401ではコピーしない"); await context.unroute(pattern, deny); note("actual-local-401-clears-editor-and-never-copies");
   const titles = { empty: "返信文面は空の結果でした", refused: "返信文面の作成が拒否されました", failed: "返信文面を作成できませんでした", unknown: "受付・処理結果を確認できません", "after-auth-failure": "受付・処理結果を確認できません" };

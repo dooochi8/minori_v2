@@ -17,7 +17,7 @@ await fs.mkdir(path.join(output, "raw"), { recursive: true });
 const sourceVersion = {
   head: execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(),
   dirty: execFileSync("git", ["status", "--porcelain"], { encoding: "utf8" }).trim() !== "",
-  upstream: process.env.HIRANO473_UPSTREAM_SHA ?? "f50aaf8fd5466d91229ec7865f2702e952b06fe8",
+  upstream: process.env.HIRANO473_UPSTREAM_SHA ?? "379cac68e27dad4760963c0b9e1de3287628086a",
   node: process.version,
 };
 assert.equal(sourceVersion.dirty, false, "Record a fixed clean source version");

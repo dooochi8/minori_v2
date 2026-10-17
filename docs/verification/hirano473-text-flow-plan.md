@@ -191,3 +191,18 @@ HTTP本文取得は実エラー `Network.getResponseBody: No data found for reso
 9f固定の診断補助（hashはresultへ記録）は、生成→編集→明示版1→同園同Run reload/追加POST0→版1復元→件名/本文の実コピー完全一致→現在Draftの園内snapshot GET一致まで成功した。その後390px幅で横overflowを実検出し全体はexit1。原本 `browser-2026-10-17T12-19-09.787Z`。Run85ef3d4d-a550-4d8c-bbd3-e508b54afde4、Draft0949d5e5-5b7e-4a4c-8dc7-32ca02d5cdd7、Snapshot10908c47-2093-4e1b-882b-eb226f698a69。これは全フロー合格ではない。
 
 横overflowは共有snapshotのpreが一行のJSONを保持し、gridの最小幅を広げていた。メール固有wrapperとpanelだけmin-width:0/overflow-wrap:anywhere、内側preだけpre-wrapを指定する最小修正を行う。共有CSSは変更しない。mobile-nativeは狭幅・改行の観点で適用し、実機のタップ/キーボード/safe areaは未検証。zoom制限や依頼外の共通挙動は追加しない。新固定版の通常画面で再検証する。
+
+
+### Stage H: 通常mailの完走と独立レビュー
+
+69e55b4/f50固定の通常routeで、非先頭園→確認時POST0→生成→編集→版保存→reload追加POST0→版1復元→件名/本文実clipboard一致→immutable共有→390px幅overflowなし/keyboard focusを連続実操作した。45.08秒動画はreadyState4/currentTime1.518/errorなし、1280x800で実再生済み。原本 `browser-2026-10-17T12-25-02.531Z`。Run ec25e1a8-c410-4725-95c5-eeeac49f8ccc、Draft f9312e75-f231-40fc-b61d-76b3e18beeb8、Snapshot 9d265c69-3a60-47af-8a9d-6ba69536b570。初回manualの明示保持/破棄はそれぞれ別Runで保存/reloadまで成功（12-33-25.414Z / 12-33-53.624Z）。
+
+同じD1のHTTP補助は直近20版、版を増やさない復元、stale409、元AI原文不変、空件名と実改行の保存、別園/本人/未認証拒否、園内/管理者共有とrevoke、Run/Draftの冪等再送、empty/refused/failed/unknownを確認した。境界browserは認可待ちの最新入力copy、空欄/改行seed、対象変更後の旧copy抑止まで成功し、401画面待機でtimeout。切替先と切替元の本文が同じ場合、値一致だけでは新Editor準備完了を保証しないため、対象Draft revision表示と保存完了を待つよう補助を修正する。全境界合格とはしない。
+
+Sol6.1/highの独立2レビューは69e/f50を同入力で読み取り、両者ともdirty:falseからの版保存/復元busy通知不足を指摘。2本目は初回受付前error後のmanual復帰漏れも指摘した。実turn_context L8を親が照合（review1 01a149d1-5110-7672-ae52-a76539fab8c9 / review2 01a149d1-8a97-7ef0-a8fd-9bce0cb15138）。実ブラウザの最小再現で、restore実200保留中に再生成dialogが開くこと、初回認可通信失敗ではRun=null/POST0なのにmanual欄が戻らないことを確認した。前者は共有ownerへ進行状態公開の契約要件をIssue473に記録し、独自共有修正はしない。後者は既知errorかつRun=null・認可拒否以外でもmanual編集を有効にし、再試行の保持確認へ戻す。
+
+Stage Hはstdin stop/同D1 dump/fixtureStopped:true/disposed:true/exit0を確認。実行前期待（UI401以降5ケース未実行を除外）とProvider9/Run9=success5,failed3,pending1、immutable結果5、Draft5、Version22、Snapshot3=active2/revoked1が一致した。成功5はuser credit1ずつ、失敗3はrelease、unknown1はreconcileで未確定。合成原価quoteを実原価や0円としない。実Provider/実機/本番は未検証。旧69eの全verifyは新版取込により未開始で、最終統合版で実行する。
+
+### Stage I: 固定379の通常取り込み
+
+親が許可したPR120の固定379cac68e27dad4760963c0b9e1de3287628086aだけを通常mergeし、fc796a574970a5db99064433b8ca88ccde1f4cf3を作成した。両親は69e55b4と379cac6。共有4パス（session test/persistent editor/契約文書/IndexedDB test）は379のblobと全一致、メール固有19パスは69eとの差分0、競合0。`stage-i-merge-audit.json`にblob/両親/保持パスを保存。Clipboard拒否を保存エラーに波及させない上流修正が目的で、busy公開契約はまだ含まれない。通常画面の新build・copy拒否後の保存継続・固有回帰・全verify・最終2レビュー/CIはこれから実施する。

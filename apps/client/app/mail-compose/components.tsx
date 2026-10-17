@@ -222,7 +222,8 @@ export function MailComposeForm({
   const readyEditor = editorState?.kind === "ready" && editorState.target === editorTarget ? editorState : null;
   const seed = useMemo(() => editorTarget && observation.kind === "completed"
     ? mailEditorSeed(generationAttempt.current, observation.runId, editorTarget) : undefined, [editorTarget, observation]);
-  const manualActive = observation.kind === "manual";
+  const manualActive = observation.kind === "manual" || (generation.runId === null && observation.kind === "error" &&
+    !["unauthorized", "forbidden", "identity_mismatch"].includes(observation.reason));
   const { subject, body } = manualEdit.draft;
   const visibleArtifacts = rememberMailArtifact(artifacts, observation);
   const copyScope = JSON.stringify([generation.runId, observation.kind, manualEdit.revision]);
