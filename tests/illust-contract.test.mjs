@@ -198,3 +198,9 @@ function pngWithoutImageData() {
 function pngWithEmptyImageData() {
   return pngFrame(Buffer.alloc(0));
 }
+
+
+test("壊れたIDATはCRCが一致しても画像として受理しない", async () => {
+  const corruptPng = pngFrame(Buffer.from([1, 2, 3]));
+  assert.deepEqual(await parseIllustOutput(corruptPng), { kind: "schema_invalid" });
+});
