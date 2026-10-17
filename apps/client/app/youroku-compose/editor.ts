@@ -56,7 +56,7 @@ export function useYourokuPersistentDraft(client: TextClient<"youroku">, runId: 
   }
   function canNavigate() {
     const now = latest.current;
-    return target === null || (now?.target === target && (now.kind === "unavailable" || (now.kind === "ready" && now.operation === null)));
+    return target === null || now?.target !== target || now.kind !== "ready" || now.operation === null;
   }
   function prepare(keepEditing: boolean) {
     if (!idle()) return false;
@@ -83,7 +83,7 @@ export function useYourokuPersistentDraft(client: TextClient<"youroku">, runId: 
   }
   const currentState = state?.target === target ? state : null;
   return { source, target, initialDraft, onChange, prepare, onAccepted, allowRunChange, idle, canNavigate,
-    navigationReady: target === null || currentState?.kind === "unavailable" || (currentState?.kind === "ready" && currentState.operation === null),
+    navigationReady: target === null || currentState?.kind !== "ready" || currentState.operation === null,
     discard: () => { inheritance.current = null; },
     ready: target === null || (currentState?.kind === "ready" && currentState.operation === null),
     dirty: currentState?.kind === "ready" && currentState.dirty };
