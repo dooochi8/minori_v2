@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useBlocker, type BlockerFunction } from "react-router";
 
-import { mailNavigationDiscardsInput } from "./model";
+import { mailNavigationClearsResult, mailNavigationDiscardsInput } from "./model";
 
 /** Mounted inside the identity/garden/source keyed editor, never above SessionEntry. */
 export function useMailNavigationGuard({
@@ -14,9 +14,14 @@ export function useMailNavigationGuard({
   readonly onSelectGarden: (gardenId: string) => void;
 }) {
   const [pendingGardenId, setPendingGardenId] = useState<string | null>(null);
-  const shouldBlock = useCallback<BlockerFunction>(({ currentLocation, nextLocation }) => (
-    hasInput && mailNavigationDiscardsInput(currentLocation, nextLocation, selectedGardenId)
-  ), [hasInput, selectedGardenId]);
+  const approvedGardenReset = useRef(false);
+  const shouldBlock = useCallback<BlockerFunction>(({ currentLocation, nextLocation }) => {
+    if (approvedGardenReset.current && mailNavigationClearsResult(currentLocation, nextLocation)) {
+      approvedGardenReset.current = false;
+      return false;
+    }
+    return hasInput && mailNavigationDiscardsInput(currentLocation, nextLocation, selectedGardenId);
+  }, [hasInput, selectedGardenId]);
   const blocker = useBlocker(shouldBlock);
 
   useEffect(() => {
@@ -50,7 +55,9 @@ export function useMailNavigationGuard({
       blocker.proceed();
     } else if (pendingGardenId !== null) {
       setPendingGardenId(null);
-      onSelectGarden(pendingGardenId);
+      approvedGardenReset.current = true;
+      try { onSelectGarden(pendingGardenId); }
+      finally { approvedGardenReset.current = false; }
     }
   }
 

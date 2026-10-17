@@ -130,3 +130,13 @@ Stage C独立中間レビューは7a73dfd固定版で、legacy source URLの非�
 上記修正後の型検査は成功したが、最初のmail回帰実行はruntime importの拡張子不足で1ファイル失敗した。原本stage-c-revision-check.logを保持し、.js明示へ修正後stage-c-revision-check-fixed.logでは型検査、mail41件、lintが成功。最初のfixtureはSIGTERM後exit143でD1 dump未取得のため、D1証拠として使わない。
 
 cross-judgeのランタイムはrollout-2026-10-17T19-34-25-01a1496d-597c-7ba0-ac89-5634074f5b4b.jsonl:8、turn_contextのgpt-6.1-sol/xhighを照合した。内部推論深度は観測していない。
+
+
+caea4a9の全検査は基本試験525件中1件（garden-modelのshellGardenStatus呼出元の静的期待）で停止した。原本stage-c-verify.logを保持する。Shellの表示状態はURL復元前後でkindが変わらないため、mail routeは既存のgardens.stateを渡す形へ戻す。共通試験は編集しない。
+
+同じ版の独立2レビューで、source付き画面からの園切替がquery解除時に再度ガードされ二重確認になる点を確認した。確認済み園切替の同期callback内に限り、同じpathnameでrunId/sourceRunId/organizationIdだけを除く一回の遷移を許可する。別pathname・別source・他queryの変更には使えず、callback終了で許可は消える。取消時には園とqueryを変えない。実ブラウザの追加確認は未実施。
+
+caea4a9のfixture再起動は初期化が完了せず、ブラウザ実行前に中止した。全検査は完了して失敗結果を確定済み。新しい固定版と通常entryによる起動に切り替える。PR #122はdraft、base main、依存#120、作成後attach済み。
+
+
+Stage Dの型検査とmail＋garden-model関連48件は成功（stage-d-check.log）。起動切り分けは通常entryでreadyを確認したがdirty=trueのため受入証拠には使わない。OS signal終了は130/143でdumpが残らなかったため、最終検証用は専用TTYの標準入力からfixture登録済み終了callbackだけを呼び、使い捨てD1のdump完了を確認する。製品・共通fixtureソースへの変更はない。

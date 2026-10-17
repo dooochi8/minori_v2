@@ -62,7 +62,7 @@ export default function Mail() {
     <AppFrame
       active="runs"
       user={user}
-      gardenStatus={shellGardenStatus(gardenState)}
+      gardenStatus={shellGardenStatus(gardens.state)}
       onUserAction={session.recordActivity}
     >
       <div className="mail-compose-page">

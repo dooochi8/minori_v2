@@ -15,6 +15,17 @@ export function mailNavigationDiscardsInput(
   ));
 }
 
+export function mailNavigationClearsResult(
+  current: Readonly<{ pathname: string; search: string }>,
+  next: Readonly<{ pathname: string; search: string }>,
+): boolean {
+  if (current.pathname !== next.pathname) return false;
+  const expected = new URLSearchParams(current.search);
+  if (!["runId", "sourceRunId", "organizationId"].some((key) => expected.has(key))) return false;
+  for (const key of ["runId", "sourceRunId", "organizationId"]) expected.delete(key);
+  return expected.toString() === new URLSearchParams(next.search).toString();
+}
+
 export type MailCopyOutcome =
   | Readonly<{ kind: "success" }>
   | Readonly<{ kind: "empty" }>

@@ -6,7 +6,7 @@ import {
   attachMailSource, createMailManualEdit, editMailManualField,
   mailRunLocation, mailSourceLocation, observeMailRun, rememberMailArtifact, selectMailGarden, mailResultScopeInvalid,
 } from "../apps/client/dist/types/app/mail-compose/generation-model.js";
-import { mailNavigationDiscardsInput } from "../apps/client/dist/types/app/mail-compose/model.js";
+import { mailNavigationClearsResult, mailNavigationDiscardsInput } from "../apps/client/dist/types/app/mail-compose/model.js";
 
 const original = MAIL_REPLY_FIXTURES[0].draft;
 function run(id = "mail-one", overrides = {}) {
@@ -112,4 +112,15 @@ test("履歴source URLも非先頭の所属園へ復元し、園欠落・非所�
   }
   assert.equal(selectMailGarden(state, new URLSearchParams()), state);
   assert.equal(mailResultScopeInvalid(state, new URLSearchParams()), false);
+});
+
+test("園切替で承認したquery解除だけを一回の確認対象とし、別の移動を許可しない", () => {
+  const current = { pathname: "/ai/mail", search: "?sourceRunId=old&organizationId=garden-two&keep=1" };
+  assert.equal(mailNavigationClearsResult(current, { pathname: "/ai/mail", search: "?keep=1" }), true);
+  for (const next of [
+    { pathname: "/runs", search: "?keep=1" },
+    { pathname: "/ai/mail", search: "?keep=changed" },
+    { pathname: "/ai/mail", search: "?runId=new&organizationId=garden-one&keep=1" },
+    { pathname: "/ai/mail", search: "?sourceRunId=other&keep=1" },
+  ]) assert.equal(mailNavigationClearsResult(current, next), false);
 });
