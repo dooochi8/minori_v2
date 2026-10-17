@@ -145,3 +145,19 @@ seedは同一targetオブジェクトだけを受理する。別園/本人/機�
 両設計agentのturn_context L8はSol6.1/xhigh（editor_design_a 01a14978-66b2-7261-b763-1679b93dfbbc、editor_design_b 01a14978-897d-7102-aba0-7b1a0a857465）。同じモデルの独立案であり、多モデル比較ではない。2/9/3欄のseed/既存Draft保護は実D1でred→green、client/model関連16件成功。新しいUI契約のブラウザ・独立レビュー・最終head verify/CIは次checkpointで結果を固定する。生成受付からDraft初期保存完了までにreloadした場合の未保存引継ぎ本文はメモリだけであり、耐久化完了と表示しない。
 
 独立レビュー2本が一致した整形差による自動保存の再予約は、dirty・起動条件・保存状態表示を同じ項目比較に揃えて修正した。修正前d183c34の実ブラウザでは、整形付きDraftを開いて追加文字を500ms以内に戻すとdirty:falseでも「保存します」が残ることを再現した。修正版での再確認結果は後続証拠に記録する。
+
+
+## 通常routeでの同一DB証拠と正常終了
+
+機能固有routeを含むclient buildの後、`node apps/api/tests/helpers/hirano472-text-preview.mjs --port=5473 --dump-evidence --control-stdin > /private/tmp/hirano472-normal-browser.log 2>&1`をstdinが接続した専用端末で起動する。Codexでは`exec_command`の`tty:true`を付け、返ったsessionに`write_stdin`で`stop\n`を送る。共通画面なら同じコマンドに`--common-ui`を追加する。
+
+ブラウザ操作後、同じ端末へ`stop`+Enterを送る。serverは接続を閉じ、実行中dispatchを待ち、同じ使い捨てD1の`ai_runs / ai_run_results / drafts / artifact_versions / shared_artifacts / quota_reservations`と`providerCalls / sourceVersion`を`browserD1Evidence`のJSON行としてstdoutへflushする。Miniflare dispose完了後に`fixtureStopped:true,disposed:true`をflushし、exit 0にする。通常routeでも`--dump-evidence`で同じ採取が可能。ログのJSON行から動画のRun/Draft/Version/ShareSnapshot/本文と精算を突合する。
+
+SIGTERMのexit 143はこの正常終了と同じ証拠にしない。`browserD1Evidence`行・`fixtureStopped`行・exit 0の全てを確認する。ローカルstdinだけの制御であり、HTTP endpoint/本番bypassは追加しない。
+
+
+## 共通CI回帰2件の修正根拠
+
+a52a2b3で後続CI失敗をローカルにも再現した（`/tmp/hirano472-shared-ci-red.log`、2件とも失敗）。完了後purge試験だけはfeature_id=mailなのに旧汎用input `{subject,body}` とplain text出力を使っており、今回の固有Prompt/Schema検査に拒否されていた。正規のmail fixture/wire入力とsubject/body JSON出力に直し、completed・原文一致・同じProvider1回・purge前後の全正本同一・再送503を引き続き検証する。製品側の出力検査や成功条件は緩めない。
+
+wave8 schema試験の旧65,537文字拒否は、移行0019の256KiB byte上限と不一致だった。共通定数TEXT_CONTENT_MAX_BYTESのちょうど上限を受理し、+1 byteをCHECK拒否する試験へ合わせた。ASCIIに加え日本語でもBLOB byte長を検証し、文字数へ緩めない。共有ownerでこの2試験だけを修正し、各consumerは独自に変更しない。

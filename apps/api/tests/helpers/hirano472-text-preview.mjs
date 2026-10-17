@@ -4,6 +4,7 @@ import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { once } from "node:events";
+import { createInterface } from "node:readline";
 import { execFileSync } from "node:child_process";
 
 import { Miniflare } from "miniflare";
@@ -257,10 +258,10 @@ async function stop() {
   stopping = (async () => {
     server.closeAllConnections(); server.close();
     if (dispatching) await dispatching;
-    if (process.argv.includes("--common-ui")) {
+    if (process.argv.includes("--common-ui") || process.argv.includes("--dump-evidence")) {
       const values = {};
       for (const table of ["ai_runs", "ai_run_results", "drafts", "artifact_versions", "shared_artifacts", "quota_reservations"]) values[table] = (await database.prepare(`SELECT * FROM ${table}`).all()).results;
-      console.log(JSON.stringify({ browserD1Evidence: { sourceVersion, providerCalls, values } }));
+      await new Promise((resolve, reject) => process.stdout.write(JSON.stringify({ browserD1Evidence: { sourceVersion, providerCalls, values } }) + "\n", (error) => error ? reject(error) : resolve()));
     }
     await miniflare.dispose();
   })();
@@ -268,3 +269,17 @@ async function stop() {
 }
 process.once("SIGINT", () => { void stop().then(() => process.exit(0)); });
 process.once("SIGTERM", () => { void stop().then(() => process.exit(0)); });
+
+// Miniflareを含む同一processのsignal終了とは別に、証拠採取とdisposeをawaitするローカルstdin制御。
+if (process.argv.includes("--control-stdin")) {
+  const input = createInterface({ input: process.stdin });
+  input.on("line", (line) => {
+    if (line.trim() !== "stop") return;
+    input.close();
+    void stop().then(async () => {
+      await new Promise((resolve, reject) => process.stdout.write(JSON.stringify({ fixtureStopped: true, disposed: true, sourceVersion }) + "\n", (error) => error ? reject(error) : resolve()));
+      process.exit(0);
+    }).catch(() => { console.error("Local fixture shutdown failed; evidence/dispose is not confirmed."); process.exit(1); });
+  });
+  console.log("Local control ready: type stop and Enter to dump evidence, dispose, and exit 0.");
+}
