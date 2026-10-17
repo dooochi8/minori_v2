@@ -125,3 +125,17 @@ Stage A固定版の検査: lint/boundaries/typecheck、root496件、API360件は
 録画原本は専用WTの`tmp/hirano474-evidence/browser-stage-b-1/continuous-run.webm`。1ページの連続recordVideo、1280x800、90.84秒、再生時間進行/映像サイズ/errorなしを確認。結果JSONは同ディレクトリ`result.json`。これはRun接続前半だけで、保存/復元/共有を通した最終動画ではない。再実行補助は`tests/helpers/hirano474-seisaku-run-browser.mjs`（loopbackだけ許可）。動画はGitへ追加しない。
 
 親から共有clientの選択園束縛・受付後認可確認失敗時の未確定キー維持・コピー順の既知指摘を受領。472が修正中。新固定版の明示受領前に移動先端はmergeしない。旧2bの結果を新修正版や最終境界の合格へ流用しない。最終verify/独立2レビュー/最終head CI/保存までの連続録画は未達。IssueはIn Progress。
+
+## Stage B後半の固定統合と不足
+
+上流PR120の新固定`2ee17759bfd3067d7985f94784edc38deedd91b1`を通常merge。merge `0af7564e56c76cb4a35fb186c5284d7c9ab5c677`、両親`f3dab83ea49ad4ce6276e59b9a0ed07b89a1374a`/固定2ee。21ファイルの共通保存・版・共有API/部品/DB等を取り込み、固有の共有ファイル編集はなし。旧previewを停止してからmergeした。
+
+2ee取り込みheadの型検査成功。`--check --port=5474`はexit0、sourceVersion.head=0af7564/dirty=false/Node24。自担当環境で3機能の原文不変、空欄/空白/改行の保存・明示版・復元・snapshot固定・解除・409・各1creditと5状態を確認。原本は`tmp/hirano474-evidence/stage-b-persistence-http-0af7564.log`。製作Run `4eb893bd-d526-4fba-aa77-099bc54b97b8`、Draft `945cbe12-8e48-40ec-b8fa-3172139e14fc`、revision5、version1、snapshot `1e6e0ebd-4b24-409c-b8d9-b8c76bcf03fd`。
+
+既存9項目の生成前手動編集を共通editorへ渡す初期値契約、未保存変更を離脱確認へ通知する契約が不足していたため、HIRANO-474へ具体的要件をコメントし読戻した。親が472へ集約済み。本文を二重保存する独自editorや、推測のpropsは作らない。親から次の固定契約を受領してから接続する。Session一時通信障害を未認証とする共通clientの追加修正も472が対応中。
+
+通常固有route fixtureで同じRun/Draft/SnapshotをD1へ直接照合するには、--common-uiと独立したローカル証拠dumpが必要（現2eeは終了時dumpが--common-ui内）。公開debug APIは不要。これもIssueへ記録・読戻し済み。
+
+Draft PRは https://github.com/dooochi8/minori_v2/pull/121 （main向け、attach済み）。旧head f3dab83のCI39025901530はai-results-modelの旧上限期待で失敗し、原本を`tmp/hirano474-evidence/ci-f3dab83-failed.log`へ保持。2eeでその修正は取り込んだが、旧CIを成功へ読み替えない。
+
+追加の製作専用HTTPシナリオは`tests/helpers/hirano474-seisaku-content-http.mjs`。実行結果は別途記録する。20版、復元/自動保存/共有の版非消費、snapshot固定、409、別園/本人/未所属/Sessionなしを対象にする。
