@@ -94,3 +94,11 @@ PRのbaseは `codex/HIRANO-475-image-run-artifacts`。共通PR118の `64af9042ed
 ## 残条件
 
 実Provider通信・実画像品質・実費・本番配備・公開判断・画像共有は未実施。VoiceOver・iOS実機、PRへのGUI動画添付は残る。現行版の失敗・通信・Session境界は上記ローカル条件で確認済み。Issueは完了扱いにせず、人の確認待ちを維持する。
+
+## P2: 非先頭園のreload復元（修正中）
+
+PR119の指摘を製品SHA `ff9ee91e3f06b276c017eef66c2a1a53673bdd5c` で再現した。2園目 `empty-garden` でRun `5ecd3cbf-10bc-4ab6-be08-540f54d6ab37` を生成・保存した後、reloadで `preview-garden` へ戻り画像0になった。回帰チェックは `Reload did not restore non-first garden: expected empty-garden, actual preview-garden, saved image count 0` で失敗した。先頭園の既存動画と旧版846件/CI合格を、このケースの成功証拠へ広げない。
+
+再利用する実行可能な確認は `tests/helpers/hirano476-illust-scope-regression.mjs`。既存の使い捨てfixtureを5475で起動し、既存Playwrightのモジュールパスを `PLAYWRIGHT_MODULE_PATH` へ渡してNode 24で実行する。新規依存は追加せず、標準の単体テストとは分けた実ブラウザ回帰確認として扱う。2園目の入力→確認→生成→保存→reload後の同じ園/Run/file→PNG downloadを連続録画し、成功時はPNG寸法・bytesも検査する。
+
+修正前のJSON・原本部分動画・失敗ログはpersistent成果の `second-garden-red-*` に保存した。診断用catchの変数scopeの修正はテスト出力だけで、復元の期待条件を変えていない。共通のURL/初期園scope契約は475が所有し、476で二重実装しない。固定版受領後に固有routeへ接続し、回帰のgreen・影響する境界・新しい操作動画・独立2レビュー・全体検査・最終CIを記録する。
