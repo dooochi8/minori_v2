@@ -18,6 +18,8 @@ import {
 import {
   normalizeProviderResult,
   PROVIDER_CAPABILITIES,
+  PROVIDER_PERMANENT_ERROR_CODES,
+  REPAIRABLE_FAILURE_REASONS,
   type ProviderAdapter,
   type ProviderCapability,
   type ProviderRequest,
@@ -336,10 +338,21 @@ async function processCandidate(
       }
       const metadata = imageResult.providerRequestId === undefined ? {} : { providerRequestId: imageResult.providerRequestId };
       switch (imageResult.kind) {
-        case "completed": result = { kind: "succeeded", delivery: "complete", output: imageResult.image.pngBase64, ...metadata }; break;
+        case "completed":
+          result = imageResult.image.width === 1024 && imageResult.image.height === 1024
+            ? { kind: "succeeded", delivery: "complete", output: imageResult.image.pngBase64, ...metadata }
+            : { kind: "repairable_failure", reason: "schema_invalid", ...metadata };
+          break;
         case "empty": result = { kind: "repairable_failure", reason: "empty_output", ...metadata }; break;
         case "refused": result = { kind: "refused", refusalCode: imageResult.code, ...metadata }; break;
-        case "failed": result = { kind: "repairable_failure", reason: "schema_invalid", ...metadata }; break;
+        case "failed": {
+          const permanent = PROVIDER_PERMANENT_ERROR_CODES.find((code) => code === imageResult.code);
+          const repairable = REPAIRABLE_FAILURE_REASONS.find((code) => code === imageResult.code);
+          result = permanent !== undefined
+            ? { kind: "permanent_failure", errorCode: permanent, ...metadata }
+            : { kind: "repairable_failure", reason: repairable ?? "schema_invalid", ...metadata };
+          break;
+        }
         case "acceptance_unknown": result = { kind: "acceptance_unknown", errorCode: imageResult.code, ...metadata }; break;
       }
     } else {

@@ -851,7 +851,19 @@ export class DurableAiRepository {
           requireInputRetention: input.requireInputRetention ?? result !== undefined,
         }),
     );
-    return !transition.duplicate;
+    if (!transition.duplicate) return true;
+    // Usage re-reads its source-event receipt after an ambiguous batch response.
+    // Confirm that the same atomic result and dispatch were committed as well.
+    const [committedRun, committedDispatch] = await Promise.all([
+      this.getRun(run.id),
+      this.getDispatch(input.dispatchKey),
+    ]);
+    return committedDispatch?.status === "completed" &&
+      committedRun?.organizationId === run.organizationId &&
+      committedRun.userId === run.userId &&
+      committedRun.resultReference === resultReference &&
+      committedRun.outcome?.kind === input.outcome.kind &&
+      committedRun.outcome.code === input.outcome.code;
   }
 
   /**
