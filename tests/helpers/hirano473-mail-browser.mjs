@@ -65,6 +65,7 @@ try {
   await visible("heading", "プレビュー園長さん"); note("signed-in-synthetic-owner");
   await page.goto(`${origin}/ai/mail`); await visible("heading", "返信の材料を入力");
   const gardenSelect = page.getByLabel("利用する園を選択", { exact: true });
+  await gardenSelect.waitFor({ state: "visible", timeout: 120000 });
   result.gardens = await gardenSelect.locator("option").evaluateAll((options) => options.map((option) => ({ id: option.value, label: option.textContent })));
   assert.ok(result.gardens.length >= 2);
   const gardenId = result.gardens[1].id; result.gardenId = gardenId;

@@ -4,7 +4,7 @@ import test from "node:test";
 import { MAIL_REPLY_FIXTURES } from "../packages/contracts/dist/index.js";
 import {
   attachMailSource, createMailManualEdit, editMailManualField,
-  mailRunLocation, mailSourceLocation, observeMailRun, rememberMailArtifact,
+  mailRunLocation, mailSourceLocation, observeMailRun, rememberMailArtifact, selectMailGarden, mailResultScopeInvalid,
 } from "../apps/client/dist/types/app/mail-compose/generation-model.js";
 import { mailNavigationDiscardsInput } from "../apps/client/dist/types/app/mail-compose/model.js";
 
@@ -97,4 +97,19 @@ test("構造化された履歴結果はsourceを外して同じ本人・園の�
   assert.equal(next.get("runId"), "mail-one");
   assert.equal(next.get("organizationId"), "garden-two");
   assert.equal(next.get("keep"), "1");
+});
+
+test("履歴source URLも非先頭の所属園へ復元し、園欠落・非所属は拒否する", () => {
+  const state = { kind: "ready", gardens: [{ id: "garden-one", name: "園1", slug: "one", role: "owner" }, { id: "garden-two", name: "園2", slug: "two", role: "owner" }], selectedGardenId: "garden-one" };
+  for (const key of ["sourceRunId", "runId"]) {
+    const params = new URLSearchParams({ [key]: "mail-one", organizationId: "garden-two" });
+    assert.equal(selectMailGarden(state, params).selectedGardenId, "garden-two");
+    assert.equal(mailResultScopeInvalid(state, params), false);
+    params.set("organizationId", "not-a-member");
+    assert.equal(mailResultScopeInvalid(state, params), true);
+    params.delete("organizationId");
+    assert.equal(mailResultScopeInvalid(state, params), true);
+  }
+  assert.equal(selectMailGarden(state, new URLSearchParams()), state);
+  assert.equal(mailResultScopeInvalid(state, new URLSearchParams()), false);
 });

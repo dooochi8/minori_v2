@@ -7,7 +7,7 @@ import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
 import { shellGardenStatus, type GardenState } from "../garden-model";
 import { MailComposeForm } from "../mail-compose/components";
-import { selectTextRunGarden } from "../text-generation/hooks";
+import { mailResultScopeInvalid, selectMailGarden } from "../mail-compose/generation-model";
 import { useSearchParams, Link } from "react-router";
 
 export function meta() {
@@ -36,10 +36,9 @@ export default function Mail() {
     identityKey: user?.id ?? "",
     onUnauthorized: session.refresh,
   });
-  const gardenState = selectTextRunGarden(gardens.state, searchParams);
+  const gardenState = selectMailGarden(gardens.state, searchParams);
   const selectedGardenId = gardenState.kind === "ready" ? gardenState.selectedGardenId : "";
-  const runScopeInvalid = searchParams.has("runId") && gardenState.kind === "ready" &&
-    (!sourceOrganizationId || !gardenState.gardens.some((garden) => garden.id === sourceOrganizationId));
+  const runScopeInvalid = mailResultScopeInvalid(gardenState, searchParams);
   const sourceScopeReady = sourceRunId.length > 0 && sourceOrganizationId.length > 0 && selectedGardenId === sourceOrganizationId;
   const scopeKey = JSON.stringify([user?.id ?? "", selectedGardenId, sourceRunId, sourceRunId ? sourceOrganizationId : ""]);
 
@@ -48,7 +47,8 @@ export default function Mail() {
     setSearchParams((previous) => {
       const next = new URLSearchParams(previous);
       next.delete("runId");
-      if (!sourceRunId) next.delete("organizationId");
+      next.delete("sourceRunId");
+      next.delete("organizationId");
       return next;
     });
     gardens.choose(gardenId);

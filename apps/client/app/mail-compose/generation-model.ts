@@ -1,5 +1,6 @@
 import { decodeTextDraft, type MailReplyDraft } from "@minori/contracts";
 
+import { selectGarden, type GardenState } from "../garden-model.js";
 import type { TextRunState } from "../text-generation/hooks";
 
 export type MailRunObservation =
@@ -70,4 +71,15 @@ export function mailRunLocation(search: string, runId: string | null): string {
   if (runId === null) next.delete("runId");
   else next.set("runId", runId);
   return `?${next.toString()}`;
+}
+
+export function selectMailGarden(state: GardenState, params: URLSearchParams): GardenState {
+  const organizationId = params.get("organizationId");
+  return (params.get("runId") || params.get("sourceRunId")) && organizationId ? selectGarden(state, organizationId) : state;
+}
+
+export function mailResultScopeInvalid(state: GardenState, params: URLSearchParams): boolean {
+  if ((!params.has("runId") && !params.has("sourceRunId")) || state.kind !== "ready") return false;
+  const organizationId = params.get("organizationId");
+  return !organizationId || !state.gardens.some((garden) => garden.id === organizationId);
 }

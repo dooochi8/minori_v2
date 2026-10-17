@@ -88,6 +88,10 @@ function MailSourcePanel({
     ...(onUnauthorized ? { onUnauthorized } : {}),
   });
 
+  useEffect(() => {
+    if (detail.state.kind === "error" && ["unauthorized", "forbidden", "identity_mismatch"].includes(detail.state.reason)) onUnauthorized?.();
+  }, [detail.state, onUnauthorized]);
+
   if (!enabled) {
     return (
       <section className="mail-compose-source mail-compose-source--notice" aria-live="polite">

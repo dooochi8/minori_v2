@@ -120,3 +120,13 @@ Implementation reconciliation: 既存Formの公開propsを維持し、必要な�
 現契約にはdirty/型付き編集値/次artifactへの明示引継ぎと別コピーの公開口がない。472が追加中の固定契約を待って最終接続する。2ee上の中間接続や静的検査を最終合格にしない。共通コピーは認可GET中の編集に対するrevision照合がないため、旧値コピーの可能性をownerへ記録した。実ブラウザ再現は未取得。共通Editorの4096文字超編集は現在イベントを受理しないため、従来メールの超過入力保持との差も未解決として残す。
 
 構造化されたsourceはcodecで確認したうえで、明示LinkからsourceRunIdを外しrunId/organizationIdへ移動する。既存plain textの本文全体取込とは分け、件名・本文を推測分割しない。保存文言と離脱確認は、生成前の手動編集・未保存変更と保存済みDraftを区別する。
+
+
+Stage C独立中間レビューは7a73dfd固定版で、legacy source URLの非先頭園復元漏れと、source GETの403/本人不一致が画面全体へ伝わらない点を指摘した。メール側の所属確認・園復元、確認後の園切替時source解除、source認可エラー通知を修正した。共通Editorのhidden化だけでは進行中コピーを失効できない不足は、472 ownerへIssueコメントで記録した。
+
+8ae63adの中間ブラウザ検証は園一覧の待機条件不足で生成前に失敗した。失敗原本はtmp/hirano473-evidence/browser-2026-10-17T10-56-28.606Z、fixtureのログはstage-c-browser-server.log。成功へ読み替えない。検証手順へ園selectorの表示待機を追加した。
+
+
+上記修正後の型検査は成功したが、最初のmail回帰実行はruntime importの拡張子不足で1ファイル失敗した。原本stage-c-revision-check.logを保持し、.js明示へ修正後stage-c-revision-check-fixed.logでは型検査、mail41件、lintが成功。最初のfixtureはSIGTERM後exit143でD1 dump未取得のため、D1証拠として使わない。
+
+cross-judgeのランタイムはrollout-2026-10-17T19-34-25-01a1496d-597c-7ba0-ac89-5634074f5b4b.jsonl:8、turn_contextのgpt-6.1-sol/xhighを照合した。内部推論深度は観測していない。
