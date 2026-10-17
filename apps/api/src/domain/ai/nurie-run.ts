@@ -47,7 +47,7 @@ export async function executeNurie(input: {
   const result = normalizeProviderResult(raw);
   switch (result.kind) {
     case "succeeded": {
-      const output = parseNurieOutput(result.output);
+      const output = await parseNurieOutput(result.output);
       if (output.kind === "image") return { kind: "completed", image: output.image };
       if (output.kind === "empty") return { kind: "empty" };
       return { kind: "failed", code: "schema_invalid" };
