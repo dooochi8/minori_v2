@@ -123,6 +123,7 @@ test("同機能の異なる版・modelを混ぜて合格候補にしない", () 
   const data = fixture();
   const row = structuredClone(data.cases[0]);
   row.case_id += "-new-model";
+  row.outputs.v2.run_id += "-new-model";
   row.outputs.v2.model = "another-model";
   data.cases.push(row);
   assert.equal(summarize(data).features[0].proposal_decision, "not_evaluated");
@@ -234,4 +235,25 @@ test("結合キーで欠測の必須採点軸を代用できない", () => {
   assert.throws(() => applyScores(data, packet), /score axes/);
   data.cases[0].outputs.v2.assessment.scores = { age_fit: 5, completeness: 5, "factuality|purpose": 5, readability: 5 };
   assert.throws(() => validateDataset(data), /score axes/);
+});
+
+
+test("同じv2 Runを別caseや別機能として二重集計しない", async () => {
+  const data = fixture();
+  const duplicated = structuredClone(data.cases[0]);
+  duplicated.case_id = "duplicate-case-with-same-run";
+  data.cases.push(duplicated);
+  assert.throws(() => validateDataset(data), /unique v2 Run ID/);
+  assert.throws(() => summarize(data), /unique v2 Run ID/);
+  const acrossFeatures = fixture();
+  acrossFeatures.cases[1].outputs.v2.run_id = acrossFeatures.cases[0].outputs.v2.run_id;
+  assert.throws(() => validateDataset(acrossFeatures), /unique v2 Run ID/);
+  const temporary = await mkdtemp(path.join(tmpdir(), "core6-eval-duplicate-"));
+  try {
+    const input = path.join(temporary, "duplicate.json");
+    await writeFile(input, JSON.stringify(data));
+    const result = run(["inspect", input, "--out", path.join(temporary, "out")]);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /unique v2 Run ID/);
+  } finally { await rm(temporary, { recursive: true, force: true }); }
 });

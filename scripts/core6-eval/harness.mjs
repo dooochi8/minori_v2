@@ -76,6 +76,7 @@ export function validateDataset(data) {
   requireValue(data.rubric_status === "draft" && data.evaluator === "hirano", "Rubricは原案・平野氏単独");
   requireValue(Array.isArray(data.cases) && data.cases.length > 0 && data.cases.length <= 10_000, "cases 1..10000");
   const ids = new Set();
+  const runIds = new Set();
   for (const item of data.cases) {
     exactKeys(item, ["case_id", "feature_id", "input", "input_hash", "data_ref", "required_sources", "attachments", "evaluation_date", "reevaluate_on", "outputs"], "case keys");
     requireValue(text(item.case_id) && !ids.has(item.case_id), "unique case_id");
@@ -96,6 +97,10 @@ export function validateDataset(data) {
       requireValue(Object.values(output.versions).every(text), "versions values");
       requireValue(text(output.provider) && text(output.model) && text(output.output_ref), "output metadata");
       requireValue(side === "v2" ? text(output.run_id) : output.run_id === null, "v2 Run ID / Dify null");
+      if (side === "v2") {
+        requireValue(!runIds.has(output.run_id), "unique v2 Run ID");
+        runIds.add(output.run_id);
+      }
       requireValue(OUTCOMES.includes(output.outcome), "outcome");
       requireValue(Array.isArray(output.attempts) && output.attempts.length > 0 && output.attempts.length <= 100, "attempts");
       for (const attempt of output.attempts) {

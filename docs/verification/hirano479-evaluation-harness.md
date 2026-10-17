@@ -37,7 +37,7 @@ node scripts/core6-eval/cli.mjs score tmp/core6-eval/example/audit.json tmp/core
 
 `synthetic.json`は5機能各1件、両側10出力を持つ完全な合成データである。実際の園・児童・Dify/Provider応答を含まない。画像は処理確認用の1px PNG。4点・Gate passは分岐確認用の合成値であり、平野氏による採点や画像品質の証拠ではない。実際のDifyデータがないcaseは`outputs.dify: null`で保持する。
 
-`input_hash`は入力JSONをキー順で正規化したSHA-256。`data_ref`は匿名化データの監査参照。`required_sources`、`attachments`、`evaluation_date`、`reevaluate_on`を記録する。取得済み出力には版、出力参照、v2 Run ID、終了状態、Attempt配列、採点を必須とする。原価はUSD、処理時間はms。未取得値はnull、0は記録者が確認した値だけに使う。
+`input_hash`は入力JSONをキー順で正規化したSHA-256。`data_ref`は匿名化データの監査参照。`required_sources`、`attachments`、`evaluation_date`、`reevaluate_on`を記録する。取得済み出力には版、出力参照、v2 Run ID、終了状態、Attempt配列、採点を必須とする。v2 Run IDはデータセット全体で一意とし、別case・別機能へ複製しても重複は拒否する。原価はUSD、処理時間はms。未取得値はnull、0は記録者が確認した値だけに使う。
 
 Attemptの`kind`は`mock/replay/fault_injection/real_api`。`real_api`も過去記録を集計するための区分で、実行モードではない。合成データに`real_api`実績を混ぜることは拒否する。`actual_api_calls_by_harness: 0`はこのプログラムがAPIを呼ばない意味であり、入力記録に実API実績がないと推測する値ではない。入力された実績の真正性はこの道具では証明できない。
 
