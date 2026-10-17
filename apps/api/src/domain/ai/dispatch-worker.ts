@@ -5,6 +5,7 @@ import {
 } from "../usage/index.js";
 import { IMAGE_GENERATION_POLICY } from "@minori/contracts";
 
+import { executeTextFeature, isTextFeatureId } from "./text-executor.js";
 import { executeNurie } from "./nurie-run.js";
 import { executeIllust } from "./illust-run.js";
 import { storeGeneratedImage } from "./image-artifact.js";
@@ -354,6 +355,30 @@ async function processCandidate(
           break;
         }
         case "acceptance_unknown": result = { kind: "acceptance_unknown", errorCode: imageResult.code, ...metadata }; break;
+      }
+    } else if (isTextFeatureId(invocationRun.featureId)) {
+      const body: unknown = JSON.parse(durableInput.inputJson);
+      const featureInput = typeof body === "object" && body !== null && "input" in body ? body.input : null;
+      const controller = new AbortController();
+      const abort = () => controller.abort();
+      options.signal?.addEventListener("abort", abort, { once: true });
+      if (options.signal?.aborted) controller.abort();
+      const timer = setTimeout(abort, Math.max(1, Date.parse(claim.dispatch.leaseExpiresAt!) - Date.parse(options.now())));
+      let cancel: (() => void) | undefined;
+      const cancelled = new Promise<ProviderResult>((resolve) => {
+        cancel = () => resolve({ kind: "acceptance_unknown", errorCode: "provider_execution_state_unknown" });
+        controller.signal.addEventListener("abort", cancel, { once: true });
+        if (controller.signal.aborted) cancel();
+      });
+      try {
+        result = await Promise.race([
+          executeTextFeature({ featureId: invocationRun.featureId, runId: invocationRun.id, body: featureInput, provider, attemptNumber: claim.attempt.attemptNumber, signal: controller.signal }),
+          cancelled,
+        ]);
+      } finally {
+        clearTimeout(timer);
+        options.signal?.removeEventListener("abort", abort);
+        if (cancel !== undefined) controller.signal.removeEventListener("abort", cancel);
       }
     } else {
       result = await provider.execute({ runId: invocationRun.id, attemptNumber: claim.attempt.attemptNumber, input: durableInput.inputJson, maxOutputTokens: options.maxOutputTokens }, options.signal);
