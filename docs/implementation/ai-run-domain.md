@@ -169,3 +169,9 @@ streamは1回のpullにつき1イベントだけ進め、読み手のbackpressur
 - repositoryのbounded読取引数とsequence連続性
 
 第6〜8波のlocal D1／実Cookie結合検証は対象domain・永続受付・認可snapshot guard・入力本文／結果本文の耐久保存・安全な再claim・終端精算とread projectionの証拠であり、実ProviderのCapability・保持条件・料金、公開環境での認証と配置、SSE復旧率95%の実環境計測、remote D1／Queueでの202後耐久性、Provider受付後のexactly-once、Provider照会job、Dify通信0件を合格とするものではない。これらは後続統合とPhase 0試験に残す。
+
+## 画像出力のPNG検査（HIRANO-482）
+
+`parseNurieOutput` と `parseIllustOutput` は共有の内部PNGパーサーを待つ `Promise` を返す。両Runは検査完了後に画像を完成として扱い、破損は `failed/schema_invalid` にする。既存のbase64文字数上限とPNG本体の5MiB上限を維持し、IHDR・CRC・critical chunk順序・indexed PLTEを検査する。合法なcolor/depth、Adam7の空pass、分割IDAT、ancillary chunkを受理する。
+
+IDATを単一zlibとして `DecompressionStream("deflate")` で展開し、IHDRから求めた正確な行長とfilter 0〜4に照合する。期待展開長は安全な整数かつ40MiB以下とし、不足・余剰・切断・checksum不一致を拒否する。圧縮入力はbackpressureに従って1024byteずつ投入し、展開結果は蓄積せず、異常時は読み書きを中止してlockを解放する。40MiBは期待展開長の制限であり、ランタイムのピークメモリ保証ではない。画素のunfilterや画像の意味・品質評価はこの検査の対象外である。実Provider・依存は追加せず、両機能の `runnable: false` を維持する。アップロード用validatorは別の境界として維持する。

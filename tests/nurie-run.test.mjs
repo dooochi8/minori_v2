@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { imagePng } from "./helpers/png.mjs";
 
 import { NURIE_FIXTURES, featureAccess, nurieInputToWire } from "../packages/contracts/dist/index.js";
 
@@ -185,4 +186,15 @@ test("画像Capabilityが無い差込口は呼ばず、受付不明は失敗に�
     provider: imageMock([{ kind: "acceptance_unknown", errorCode: "provider_timeout" }]),
   });
   assert.deepEqual(pending, { kind: "acceptance_unknown", code: "provider_timeout" });
+});
+
+test("壊れたIDATはfailed/schema_invalidにし、通信も公開もしない", async () => {
+  const { result, calls } = await withoutNetwork(() => ai.executeNurie({
+    runId: "run-nurie-corrupt-idat",
+    body: nurieInputToWire(fixture.input),
+    provider: imageMock([{ kind: "succeeded", output: imagePng({ compressed: Buffer.from([1, 2, 3]) }), delivery: "complete" }]),
+  }));
+  assert.deepEqual(result, { kind: "failed", code: "schema_invalid" });
+  assert.equal(calls.length, 0);
+  assert.deepEqual(featureAccess("nurie"), { registered: true, runnable: false, allowed: false });
 });
