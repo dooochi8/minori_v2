@@ -64,3 +64,31 @@ test("共有は今の下書きを固定し、改訂が違えば409で版を消�
   assert.equal(Object.hasOwn(conflict, "snapshot"), false);
   assert.equal(conflict.document, document);
 });
+
+test("手動編集と同じAI原文が返っても次の再生成で編集本文を失わない", () => {
+  let document = versions.autosaveFormDocument(versions.beginFormDocument("A"), "B");
+  document = versions.saveFormVersion(document);
+  const shared = versions.shareFormDocument(document, document.revision, "organization");
+  document = versions.regenerateFormDocument(document, "B");
+  document = versions.regenerateFormDocument(document, "C");
+  assert.equal(document.current, "B");
+  assert.deepEqual(document.originals, ["A", "B", "C"]);
+  assert.deepEqual(document.versions.map((version) => version.text), ["B"]);
+  assert.equal(shared.snapshot.text, "B");
+});
+
+test("AI原文と同じ保存版を復元しても再生成で置換しない", () => {
+  let document = versions.saveFormVersion(versions.beginFormDocument("A"));
+  document = versions.restoreFormVersion(document, document.versions[0].id);
+  document = versions.regenerateFormDocument(document, "B");
+  assert.equal(document.current, "A");
+  assert.equal(document.versions.length, 1);
+});
+
+test("AI原文へ手動で戻した本文も利用者の編集として保持する", () => {
+  let document = versions.autosaveFormDocument(versions.beginFormDocument("A"), "B");
+  document = versions.autosaveFormDocument(document, "A");
+  document = versions.regenerateFormDocument(document, "C");
+  assert.equal(document.current, "A");
+  assert.equal(document.versions.length, 0);
+});
