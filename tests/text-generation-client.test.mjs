@@ -137,3 +137,15 @@ test("新規下書きの明示引継ぎ値を送るが、既存Draftの保存値
   assert.deepEqual(JSON.parse(body),{initial_text:seed});
   assert.equal(draft.text,text,'初期値よりserverが返した保存済みDraftを正本とする');
 });
+
+test("受付202以外の成功ステータスからRunの受付を確定しない", async () => {
+  for (const status of [200,201,203]) {
+    const f=fixture(); let posts=0;
+    const client=createTextClient(scope,(path,init)=>{
+      if(path.endsWith('/ai-runs')) { posts++; return Response.json({run_id:'accepted-run',parent_run_id:null},{status}); }
+      return f.request(path,init);
+    });
+    await assert.rejects(client.submit({},'unexpected-status-0001'),{code:'unknown'});
+    assert.equal(posts,1);
+  }
+});

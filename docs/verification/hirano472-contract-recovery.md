@@ -96,4 +96,4 @@ consumerに同期ref、明示保持判断、receiptと成功Runの照合を残�
 
 初回・再生成それぞれで、受付receipt→最初のGET失敗→GETのみ再観察→同Runの成功結果→Draft seed→reload保存値一致を実ブラウザと同じD1で照合する。再観察前後のPOST/Provider/予約/creditを比較する。unknown、別本人・園、A→B→A、旧遅延200、不正応答、端末掃除失敗の拒否境界も検査する。
 
-実装は共通editor/model/hooksに閉じ、API/DB/Providerおよびconsumer固有sourceは変更しない。必要な逸脱はこの設計と共通契約へ反映してからconsumer用の固定checkpointを発行する。結果原本、固定head、実動作ID、検査・CI・独立レビュー・連続動画は担当IssueとPRへ記録し、未取得を成功扱いしない。
+実装は共通editor/model/hooksと既存clientの受付境界に閉じ、API/DB/Providerおよびconsumer固有sourceは変更しない。受付clientは202以外の成功ステータスもunknownとして閉じる。POST前のpending key保存失敗は未送信のロックを解除し、容量等の回復後に明示操作で再試行できる。必要な逸脱はこの設計と共通契約へ反映してからconsumer用の固定checkpointを発行する。結果原本、固定head、実動作ID、検査・CI・独立レビュー・連続動画は担当IssueとPRへ記録し、未取得を成功扱いしない。

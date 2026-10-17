@@ -152,6 +152,7 @@ export function useTextGeneration<F extends TextFeatureId>(options: TextScope<F>
     session.request = { selection, controller };
     const key = crypto.randomUUID(); session.pendingKey = key;
     try { sessionStorage.setItem(receiptKey, key); } catch {
+      session.pendingKey = null; session.sending = false; session.request = null;
       apply(selection, { kind: "error", reason: "受付状態を端末に保存できません。" });
       return { kind: "rejected", reason: "storage_unavailable" };
     }
