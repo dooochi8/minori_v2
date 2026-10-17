@@ -1,5 +1,7 @@
 import { decodeTextDraft, SEISAKU_OUTPUT_FIELDS, SEISAKU_TEXT_MAX_LENGTH, type SeisakuDraft, type SeisakuOutputField } from "@minori/contracts";
-import type { TextRunState } from "../text-generation/hooks.js";
+import type { TextRunReceipt, TextRunState } from "../text-generation/hooks.js";
+import type { TextClient } from "../text-generation/client.js";
+import type { TextEditorTarget } from "../shared-form/persistent-editor-model.js";
 
 export interface SeisakuEditor {
   readonly draft: SeisakuDraft;
@@ -23,7 +25,7 @@ export function seisakuDraftError(draft: Readonly<SeisakuDraft>): SeisakuOutputF
 
 export type SeisakuRunView =
   | { readonly kind: "draft"; readonly runId: string; readonly draft: SeisakuDraft; readonly settlementPending: boolean; readonly message: string }
-  | { readonly kind: "idle" | "pending" | "unknown" | "empty" | "refused" | "failed" | "cancelled" | "error"; readonly message: string };
+  | { readonly kind: "idle" | "pending" | "observation_failed" | "unknown" | "empty" | "refused" | "failed" | "cancelled" | "error"; readonly message: string };
 
 export function seisakuAccessDenied(state: TextRunState): boolean {
   return state.kind === "error" && ["unauthorized", "forbidden", "not_found", "園と実行結果が一致しません。"].includes(state.reason);
@@ -31,6 +33,7 @@ export function seisakuAccessDenied(state: TextRunState): boolean {
 
 export function seisakuRunView(state: TextRunState): SeisakuRunView {
   if (state.kind === "idle") return { kind: "idle", message: "入力内容を確認してから生成してください。" };
+  if (state.kind === "observation_failed") return { kind: "observation_failed", message: "受付済みの実行状況を取得できませんでした。編集内容はこの画面で保持しています。実行状況を再確認してください。" };
   if (state.kind === "acceptance_unknown") return { kind: "unknown", message: "受付の結果を確認できません。重複を避けるため、もう一度生成する操作を止めています。" };
   if (state.kind === "error") {
     return { kind: "error", message: seisakuAccessDenied(state)
@@ -58,4 +61,53 @@ export function seisakuRunView(state: TextRunState): SeisakuRunView {
   }
   if (["succeeded", "failed", "cancelled"].includes(run.status)) return { kind: "error", message: "レシピの結果を確認できませんでした。" };
   return { kind: "pending", message: "製作レシピを生成しています…" };
+}
+
+export interface SeisakuSubmissionOrigin {
+  readonly client: TextClient<"seisaku">;
+  readonly runId: string | null;
+  readonly pathname: string;
+  readonly search: string;
+}
+interface AcceptedSeisakuHandoff {
+  readonly kind: "accepted";
+  readonly attempt: symbol;
+  readonly source: SeisakuSubmissionOrigin;
+  readonly value: Readonly<SeisakuDraft> | null;
+  readonly receipt: TextRunReceipt<"seisaku">;
+}
+export type SeisakuHandoff =
+  | { readonly kind: "idle" }
+  | AcceptedSeisakuHandoff
+  | { readonly kind: "submitting"; readonly attempt: symbol; readonly source: SeisakuSubmissionOrigin; readonly value: Readonly<SeisakuDraft> | null; readonly previous: AcceptedSeisakuHandoff | null };
+export type SeisakuHandoffEvent =
+  | { readonly type: "begin"; readonly attempt: symbol; readonly source: SeisakuSubmissionOrigin; readonly value: Readonly<SeisakuDraft> | null }
+  | { readonly type: "accepted"; readonly attempt: symbol; readonly receipt: TextRunReceipt<"seisaku"> }
+  | { readonly type: "settled"; readonly attempt: symbol }
+  | { readonly type: "reset" };
+
+export function reduceSeisakuHandoff(state: SeisakuHandoff, event: SeisakuHandoffEvent): SeisakuHandoff {
+  if (event.type === "reset") return { kind: "idle" };
+  if (event.type === "begin") {
+    if (state.kind === "submitting") return state;
+    return { kind: "submitting", attempt: event.attempt, source: event.source, value: event.value === null ? null : { ...event.value }, previous: state.kind === "accepted" ? state : null };
+  }
+  if (state.kind !== "submitting" || state.attempt !== event.attempt) return state;
+  if (event.type === "settled") return state.previous ?? { kind: "idle" };
+  return { kind: "accepted", attempt: state.attempt, source: state.source, value: state.value, receipt: event.receipt };
+}
+
+export function seisakuPlannedRunPush(handoff: SeisakuHandoff, client: TextClient<"seisaku">, current: Readonly<{ pathname: string; search: string }>, next: Readonly<{ pathname: string; search: string }>): boolean {
+  if (handoff.kind !== "accepted" || handoff.source.client !== client || handoff.receipt.target.client !== client
+    || current.pathname !== handoff.source.pathname || current.search !== handoff.source.search || next.pathname !== current.pathname) return false;
+  const expected = new URLSearchParams(handoff.source.search);
+  expected.set("runId", handoff.receipt.target.runId);
+  expected.set("organizationId", client.scope.organizationId);
+  return new URLSearchParams(next.search).toString() === expected.toString();
+}
+
+export function seisakuHandoffSeed(handoff: SeisakuHandoff, state: TextRunState<"seisaku">, target: TextEditorTarget<"seisaku"> | null) {
+  return target !== null && handoff.kind === "accepted" && handoff.value !== null && state.kind === "ready"
+    && state.target === handoff.receipt.target && state.run.result?.reference === target.artifactId
+    && seisakuRunView(state).kind === "draft" ? { target, value: handoff.value } : undefined;
 }

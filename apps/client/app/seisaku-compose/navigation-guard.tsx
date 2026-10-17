@@ -7,20 +7,23 @@ export function useSeisakuNavigationGuard({
   hasInput,
   selectedGardenId,
   onSelectGarden,
-  isGenerating,
+  isNavigationLocked,
+  isPlannedRunPush,
   onDiscard,
 }: {
   readonly hasInput: boolean;
   readonly selectedGardenId: string;
   readonly onSelectGarden: (gardenId: string) => void;
-  readonly isGenerating: () => boolean;
+  readonly isNavigationLocked: () => boolean;
+  readonly isPlannedRunPush: (current: { pathname: string; search: string }, next: { pathname: string; search: string }) => boolean;
   readonly onDiscard: () => void;
 }) {
   const [pendingGardenId, setPendingGardenId] = useState<string | null>(null);
   const leavingGarden = useRef(false);
   const shouldBlock = useCallback<BlockerFunction>(({ currentLocation, nextLocation, historyAction }) => (
-    !leavingGarden.current && hasInput && seisakuNavigationDiscardsInput(currentLocation, nextLocation, historyAction === "PUSH" && isGenerating())
-  ), [hasInput, isGenerating]);
+    !leavingGarden.current && !(historyAction === "PUSH" && isPlannedRunPush(currentLocation, nextLocation))
+      && (hasInput || isNavigationLocked()) && seisakuNavigationDiscardsInput(currentLocation, nextLocation)
+  ), [hasInput, isNavigationLocked, isPlannedRunPush]);
   const blocker = useBlocker(shouldBlock);
 
   useEffect(() => {
@@ -49,6 +52,7 @@ export function useSeisakuNavigationGuard({
 
   function leave() {
     if (blocker.state === "blocked") {
+      if (isNavigationLocked()) return;
       setPendingGardenId(null);
       onDiscard();
       blocker.proceed();
@@ -73,10 +77,12 @@ export function SeisakuLeaveDialog({
   destination,
   onStay,
   onLeave,
+  locked = false,
 }: {
   readonly destination: "navigation" | "garden";
   readonly onStay: () => void;
   readonly onLeave: () => void;
+  readonly locked?: boolean;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const stayRef = useRef<HTMLButtonElement>(null);
@@ -110,11 +116,12 @@ export function SeisakuLeaveDialog({
       <p id="seisaku-leave-description">
         {destination === "garden" ? "園を切り替えると" : "この編集画面から移動すると"}、入力した素材・年齢・季節と未保存の編集が失われます。生成後の下書きは、保存済みと表示された内容まで残ります。必要な変更が保存されたことを確認してください。
       </p>
+      {locked ? <p role="status">保存・復元などの操作が終わってから移動できます。</p> : null}
       <div className="seisaku-leave-dialog__actions">
         <button ref={stayRef} className="seisaku-leave-dialog__stay" type="button" onClick={onStay}>
           編集を続ける
         </button>
-        <button className="seisaku-leave-dialog__discard" type="button" onClick={onLeave}>
+        <button className="seisaku-leave-dialog__discard" type="button" disabled={locked} onClick={onLeave}>
           {destination === "garden" ? "破棄して園を切り替える" : "破棄して移動"}
         </button>
       </div>

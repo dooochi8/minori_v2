@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLocation } from "react-router";
 
-import { parseSeisakuInput, seisakuInputToWire, SEISAKU_OUTPUT_FIELDS, type SeisakuDraft, type SeisakuOutputField } from "@minori/contracts";
+import { parseSeisakuInput, seisakuInputToWire, SEISAKU_OUTPUT_FIELDS, type SeisakuOutputField } from "@minori/contracts";
 
 import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
 import { createSeisakuCopyController } from "./model";
-import { useTextGeneration } from "../text-generation/hooks";
+import { useTextGeneration, type TextRunReceipt } from "../text-generation/hooks";
 import { PersistentTextEditor, useTextEditorTarget, type TextEditorState } from "../shared-form/persistent-editor";
-import { createSeisakuEditor, editSeisakuField, seisakuDraftError, seisakuAccessDenied, seisakuRunView } from "./generation-model";
+import { createSeisakuEditor, editSeisakuField, seisakuDraftError, seisakuAccessDenied, seisakuRunView, reduceSeisakuHandoff, seisakuHandoffSeed, seisakuPlannedRunPush, type SeisakuHandoff, type SeisakuHandoffEvent } from "./generation-model";
 import { SeisakuLeaveDialog, useSeisakuNavigationGuard } from "./navigation-guard";
 import { createSeisakuCheckState, reduceSeisakuCheck } from "./phases";
 
@@ -58,10 +59,18 @@ export function SeisakuComposeForm({
   const view = useMemo(() => seisakuRunView(generation.state), [generation.state]);
   const accessDenied = seisakuAccessDenied(generation.state);
   const hideContent = accessDenied || generation.state.kind === "acceptance_unknown";
-  const [handoff, setHandoff] = useState<{ runId: string; value: SeisakuDraft } | null>(null);
-  const [launching, setLaunching] = useState(false);
-  const operation = useRef<symbol | null>(null);
-  const [pendingGeneration, setPendingGeneration] = useState<{ activation: symbol; fromRunId: string | null; value: Readonly<SeisakuDraft> | null } | null>(null);
+  const location = useLocation();
+  const [handoff, setHandoff] = useState<SeisakuHandoff>({ kind: "idle" });
+  const handoffRef = useRef(handoff);
+  const plannedPush = useRef<SeisakuHandoff | null>(null);
+  const [submissionError, setSubmissionError] = useState<string | null>(null);
+  const publishHandoff = useCallback((event: SeisakuHandoffEvent) => {
+    const next = reduceSeisakuHandoff(handoffRef.current, event);
+    handoffRef.current = next;
+    setHandoff(next);
+    return next;
+  }, []);
+  const launching = handoff.kind === "submitting";
   const mounted = useRef(true);
   const [editorArtifact, setEditorArtifact] = useState<{ runId: string; artifactId: string } | null>(null);
   const [draftError, setDraftError] = useState<SeisakuOutputField | null>(null);
@@ -70,9 +79,10 @@ export function SeisakuComposeForm({
   const activeTarget = useRef(target); activeTarget.current = target;
   const currentEditor = useRef<TextEditorState<"seisaku"> | null>(null);
   const [savedEditor, setSavedEditor] = useState<TextEditorState<"seisaku"> | null>(null);
-  const initialDraft = useMemo(() => target !== null && view.kind === "draft" && handoff?.runId === view.runId
-    ? { target, value: handoff.value } : undefined, [target, view, handoff]);
+  const initialDraft = useMemo(() => seisakuHandoffSeed(handoff, generation.state, target), [handoff, generation.state, target]);
   const editorReady = savedEditor?.target === target && savedEditor?.kind === "ready";
+  const editorIdle = editorReady && savedEditor.operation === null;
+  const editorOperating = editorReady && savedEditor.operation !== null;
   const editorDirty = savedEditor?.target === target && savedEditor?.kind === "ready" && savedEditor.dirty;
   function editorChanged(state: TextEditorState<"seisaku">) {
     if (state.target !== activeTarget.current) return;
@@ -82,30 +92,36 @@ export function SeisakuComposeForm({
   const [copyState, setCopyState] = useState<CopyState | null>(null);
   const [check, setCheck] = useState(createSeisakuCheckState);
   const copyControllerRef = useRef<ReturnType<typeof createSeisakuCopyController> | null>(null);
-  const isGenerating = useCallback(() => operation.current !== null, []);
+  const isNavigationLocked = useCallback(() => {
+    const current = currentEditor.current;
+    return current?.target === activeTarget.current && current?.kind === "ready" && current.operation !== null;
+  }, []);
+  const isPlannedRunPush = useCallback((current: { pathname: string; search: string }, next: { pathname: string; search: string }) => (
+    plannedPush.current !== null && seisakuPlannedRunPush(plannedPush.current, generation.client, current, next)
+  ), [generation.client]);
   const discardGeneration = useCallback(() => {
-    operation.current = null;
+    publishHandoff({ type: "reset" });
+    plannedPush.current = null;
     copyControllerRef.current?.invalidate();
     setSourceMaterials("");
     setTargetAge("");
     setSeason("");
     setEditor(createSeisakuEditor());
-    setHandoff(null);
-    setPendingGeneration(null);
-    setLaunching(false);
+    setSubmissionError(null);
     currentEditor.current = null;
     setSavedEditor(null);
     setEditorArtifact(null);
     setDraftError(null);
     setCopyState(null);
     setCheck(createSeisakuCheckState());
-  }, []);
+  }, [publishHandoff]);
   const navigation = useSeisakuNavigationGuard({
     hasInput: !hideContent && (editorDirty || launching || [sourceMaterials, targetAge, season].some((value) => value.length > 0)
-      || (generation.runId === null && editor.edited) || (!editorReady && handoff?.runId === generation.runId)),
+      || (generation.runId === null && editor.edited) || (!editorReady && handoff.kind === "accepted" && handoff.value !== null && handoff.receipt.target.runId === generation.runId)),
     selectedGardenId: gardenState.selectedGardenId,
     onSelectGarden,
-    isGenerating,
+    isNavigationLocked,
+    isPlannedRunPush,
     onDiscard: discardGeneration,
   });
 
@@ -113,10 +129,11 @@ export function SeisakuComposeForm({
     mounted.current = true;
     return () => {
       mounted.current = false;
-      operation.current = null;
+      publishHandoff({ type: "reset" });
+      plannedPush.current = null;
       copyControllerRef.current?.invalidate();
     };
-  }, []);
+  }, [publishHandoff]);
 
   useEffect(() => {
     if (accessDenied) {
@@ -125,66 +142,59 @@ export function SeisakuComposeForm({
       setTargetAge("");
       setSeason("");
       setEditor(createSeisakuEditor());
-      setHandoff(null);
-      setPendingGeneration(null);
+      publishHandoff({ type: "reset" });
+      plannedPush.current = null;
+      setSubmissionError(null);
       currentEditor.current = null;
       setSavedEditor(null);
       setEditorArtifact(null);
       setCopyState(null);
       setCheck(createSeisakuCheckState());
     }
-  }, [accessDenied]);
+  }, [accessDenied, publishHandoff]);
 
   useEffect(() => {
     if (hideContent) copyControllerRef.current?.invalidate();
   }, [hideContent]);
 
   useEffect(() => {
-    if (operation.current === null) {
-      setHandoff(null);
-      setPendingGeneration(null);
-      setLaunching(false);
+    const kept = handoffRef.current;
+    if (kept.kind !== "accepted") return;
+    const observed = "target" in generation.state ? generation.state.target : null;
+    if (observed === kept.receipt.target) {
+      plannedPush.current = null;
+      return;
     }
-  }, [generation.runId]);
+    if (plannedPush.current === kept && generation.client === kept.source.client
+      && location.pathname === kept.source.pathname && location.search === kept.source.search) return;
+    plannedPush.current = null;
+    publishHandoff({ type: "reset" });
+  }, [generation.client, generation.state, location.pathname, location.search, publishHandoff]);
 
   useEffect(() => {
-    if (view.kind !== "draft" || operation.current !== null || generation.state.kind !== "ready") return;
+    if (view.kind !== "draft" || generation.state.kind !== "ready") return;
     const reference = generation.state.run.result?.reference;
     if (reference) setEditorArtifact((current) => current?.runId === view.runId ? current : { runId: view.runId, artifactId: reference });
   }, [view, generation.state]);
 
-  useEffect(() => {
-    if (pendingGeneration === null || operation.current !== pendingGeneration.activation) return;
-    const changedRun = generation.runId !== null && generation.runId !== pendingGeneration.fromRunId;
-    if (changedRun && generation.state.kind === "ready") {
-      setHandoff(pendingGeneration.value === null ? null : { runId: generation.state.run.runId, value: { ...pendingGeneration.value } });
-      if (view.kind === "draft" && generation.state.run.result !== null) {
-        setEditorArtifact({ runId: view.runId, artifactId: generation.state.run.result.reference });
-        setEditor(createSeisakuEditor());
-      }
-    } else if (generation.state.kind !== "error" && generation.state.kind !== "acceptance_unknown") {
-      return;
-    }
-    operation.current = null;
-    setPendingGeneration(null);
-    setLaunching(false);
-  }, [pendingGeneration, generation.runId, generation.state, view]);
-
-  const canGenerate = generation.available && check.phase === "confirmed" && !generation.busy && !launching && view.kind !== "unknown" && (view.kind !== "draft" || editorReady) && (
-    generation.runId === null || (generation.state.kind === "ready" && ["succeeded", "failed", "cancelled"].includes(generation.state.run.status) && generation.state.run.outcome !== null)
-  );
+  const canGenerate = generation.available && check.phase === "confirmed" && !generation.busy && !launching
+    && (generation.state.kind === "idle" || (generation.state.kind === "ready" && view.kind !== "error" && view.kind !== "unknown"
+      && ["succeeded", "failed", "cancelled"].includes(generation.state.run.status) && generation.state.run.outcome !== null))
+    && (view.kind !== "draft" || editorIdle);
 
   async function generate() {
     const current = currentEditor.current;
-    if (!canGenerate || operation.current !== null || (view.kind === "draft" && (current?.target !== target || current?.kind !== "ready"))) return;
+    if (!canGenerate || handoffRef.current.kind === "submitting" || (view.kind === "draft"
+      && (current?.target !== target || current?.kind !== "ready" || current.operation !== null))) return;
     const parsed = parseSeisakuInput({ source_materials: sourceMaterials, target_age: targetAge, season });
     if (parsed.kind !== "accepted") {
       setCheck((current) => reduceSeisakuCheck(reduceSeisakuCheck(current, { type: "edit" }), { type: "continue", draft: { sourceMaterials, targetAge, season } }));
       return;
     }
     const input = { ...seisakuInputToWire(parsed.value) };
-    const inherited = current?.target === target && current?.kind === "ready" ? current.value
-      : handoff?.runId === generation.runId ? handoff.value
+    const kept = handoffRef.current;
+    const inherited = current?.target === target && current?.kind === "ready" && current.operation === null ? current.value
+      : kept.kind === "accepted" && generation.state.kind === "ready" && generation.state.target === kept.receipt.target ? kept.value
       : generation.runId === null && editor.edited ? draft : null;
     const invalidField = inherited === null ? null : seisakuDraftError(inherited);
     if (invalidField !== null) {
@@ -193,22 +203,27 @@ export function SeisakuComposeForm({
       return;
     }
     setDraftError(null);
-    const previousRunId = generation.runId;
-    const activation = Symbol("seisaku-generation");
-    operation.current = activation;
-    setLaunching(true);
+    setSubmissionError(null);
+    const attempt = Symbol("seisaku-generation");
+    publishHandoff({ type: "begin", attempt, value: inherited,
+      source: { client: generation.client, runId: generation.runId, pathname: location.pathname, search: location.search } });
+    const options = { onAccepted: (receipt: TextRunReceipt<"seisaku">) => {
+      if (!mounted.current) return;
+      const next = publishHandoff({ type: "accepted", attempt, receipt });
+      if (next.kind === "accepted" && next.attempt === attempt) plannedPush.current = next;
+    } };
     try {
-      if (previousRunId === null) await generation.submit(input);
-      else await generation.regenerate(input);
-      if (!mounted.current || operation.current !== activation) return;
-      setPendingGeneration({ activation, fromRunId: previousRunId, value: inherited });
-    } catch {
-      if (mounted.current && operation.current === activation) {
-        operation.current = null;
-        setLaunching(false);
+      const result = generation.runId === null ? await generation.submit(input, options) : await generation.regenerate(input, options);
+      if (!mounted.current) return;
+      if (result.kind === "rejected" && result.reason === "storage_unavailable") {
+        setSubmissionError("送信の準備を保存できませんでした。ブラウザの保存設定を確認してから、生成ボタンを押してください。編集内容は保持しています。");
       }
+    } finally {
+      if (mounted.current) publishHandoff({ type: "settled", attempt });
     }
   }
+
+  const submission = generation.state.kind === "idle" || generation.state.kind === "ready" ? generation.state.submission : undefined;
 
   function editInput(apply: () => void) {
     apply();
@@ -356,6 +371,7 @@ export function SeisakuComposeForm({
           <section className={`seisaku-compose-source seisaku-compose-source--notice${view.kind === "error" || view.kind === "failed" ? " seisaku-compose-source--error" : ""}`} aria-labelledby="seisaku-result-title" aria-busy={generation.busy}>
             <h2 id="seisaku-result-title">生成結果</h2>
             <p role={view.kind === "error" || view.kind === "failed" ? "alert" : "status"}>{view.message}</p>
+            {view.kind === "observation_failed" ? <button className="seisaku-compose-secondary" type="button" onClick={generation.retryObservation}>実行状況を再確認</button> : null}
             {view.kind === "draft" ? (
               <>
                 {view.settlementPending ? <p className="seisaku-compose-source__warning">生成結果は取得済みです。利用分の精算は確認中です。</p> : null}
@@ -427,21 +443,25 @@ export function SeisakuComposeForm({
         </section>
         ) : null}
 
-        {target === null && generation.runId !== null && handoff?.runId === generation.runId ? <p className="seisaku-compose-privacy" role="status">編集内容はこの画面で保持しています。次の生成に引き継ぎます。未保存の内容は、再読み込みすると失われます。</p> : null}
+        {target === null && generation.runId !== null && handoff.kind === "accepted" && handoff.value !== null && handoff.receipt.target.runId === generation.runId ? <p className="seisaku-compose-privacy" role="status">編集内容はこの画面で保持しています。次の生成に引き継ぎます。未保存の内容は、再読み込みすると失われます。</p> : null}
         <section className="seisaku-compose-submit-card" aria-labelledby="seisaku-generate-title">
           <div>
             <p className="step-label">GENERATION</p>
             <h2 id="seisaku-generate-title">製作レシピの生成</h2>
             <p id="seisaku-generation-note">確認した素材・対象年齢・季節を送信します。再生成時は現在の編集内容を新しい下書きへ引き継ぎます。AIの原文は別に確認できます。</p>
-            {view.kind === "draft" && !editorReady ? <p role="status">保存済みの編集を確認してから再生成できます。下書きを取得できない場合は「保存内容を再読込」を押してください。</p> : null}
+            {view.kind === "draft" && !editorIdle ? <p role="status">保存済みの編集を確認してから再生成できます。下書きを取得できない場合は「保存内容を再読込」を押してください。</p> : null}
           </div>
+          {submission?.kind === "quota_rejected" ? <p className="form-message form-message--error" role="alert">{submission.retry === "explicit"
+            ? "利用枠を超えています。入力と編集内容は保持しています。利用枠を確認してから、生成ボタンで再試行してください。"
+            : "利用枠を超えています。送信情報を消去できないため、再送を止めています。入力と編集内容は保持しています。"}</p> : null}
+          {submissionError !== null ? <p className="form-message form-message--error" role="alert">{submissionError}</p> : null}
           <button className="seisaku-compose-generate" type="submit" disabled={!canGenerate} aria-disabled={!canGenerate} aria-describedby="seisaku-generation-note">
             {generation.busy ? "生成状況を確認中…" : generation.runId === null ? "製作レシピを生成" : "製作レシピを再生成"}
           </button>
         </section>
       </form>
       {navigation.pending !== null ? (
-        <SeisakuLeaveDialog destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} />
+        <SeisakuLeaveDialog destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} locked={navigation.pending === "navigation" && editorOperating} />
       ) : null}
     </>
   );
