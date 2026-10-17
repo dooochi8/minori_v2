@@ -238,7 +238,7 @@ test("R2応答不明はunknownを保持して再送しない", async (t) => {
 
 test("保存中の退園は原子guardで公開/精算を拒否、再dispatchもしない", async (t) => {
   const f = await imageFixture(t); await accepted(f);
-  const w = worker(f, undefined, { bucket: { async put(...args) { const value = await f.bucket.put(...args); await f.database.prepare("UPDATE membership_states SET status = 'left', version = version + 1 WHERE member_id = 'membership-a'").run(); return value; } } });
+  const w = worker(f, undefined, { bucket: { async put(...args) { const value = await f.bucket.put(...args); await f.database.prepare("DELETE FROM member WHERE id = 'membership-a'").run(); return value; } } });
   const report = await runLocalAiDispatchWorker(w.options); assert.equal(report.counts.unknown, 1, JSON.stringify(report)); assert.equal((await snapshot(f)).artifacts, 0); assert.equal((await snapshot(f)).credits, 0); assert.equal((await runLocalAiDispatchWorker(w.options)).candidates, 0);
 });
 
@@ -251,8 +251,119 @@ test("D1最終保存失敗で画像も精算も公開せず、他本人/園/退�
   const second = await accepted(f, imageBody, { key: "second-run-key-01" }); assert.equal((await runLocalAiDispatchWorker(w.options)).counts.completed, 1);
   const run = await readPublic(f, second.run_id); const url = `http://minori.test/files/${run.result.file_id}/content`;
   assert.equal((await filesRouter(f, { sessionId: "session-a", userId: "another-user" }).request(new Request(url), undefined, f.bindings)).status, 403);
-  await f.database.prepare("UPDATE membership_states SET status = 'left', version = version + 1 WHERE member_id = 'membership-a'").run();
+  await f.database.prepare("UPDATE session SET created_at = ?1, updated_at = ?1, expires_at = ?2 WHERE id = 'session-a'").bind(NOW + 86400_001, NOW + 86460_001).run();
+  assert.equal((await filesRouter(f, undefined, NOW + 86400_001).request(new Request(url), undefined, f.bindings)).status, 409);
+  await f.database.prepare("UPDATE session SET created_at = ?1, updated_at = ?1, expires_at = ?2 WHERE id = 'session-a'").bind(NOW, NOW + 60000).run();
+  await f.database.prepare("DELETE FROM member WHERE id = 'membership-a'").run();
   assert.equal((await filesRouter(f).request(new Request(url), undefined, f.bindings)).status, 403);
-  await f.database.prepare("UPDATE membership_states SET status = 'active', version = version + 1 WHERE member_id = 'membership-a'").run();
-  assert.equal((await filesRouter(f, undefined, NOW + 86400_001).request(new Request(url), undefined, f.bindings)).status, 403);
+
+});
+
+
+import { createHmac } from "node:crypto";
+import { createApp } from "../dist/index.js";
+import { createDurableAiRepository } from "../dist/domain/ai/persistence.js";
+import { createFileLifecycleService } from "../dist/domain/files/lifecycle.js";
+
+function interceptPublication(database, hook) {
+  let publicationPrepared = false;
+  return {
+    prepare(sql) { if (sql.includes("INSERT INTO artifacts")) publicationPrepared = true; return database.prepare(sql); },
+    async batch(statements) {
+      if (publicationPrepared) { publicationPrepared = false; return hook(statements); }
+      return database.batch(statements);
+    },
+  };
+}
+function syntheticQuote() {
+  return { providerId: "image-test", modelId: "image-test", currency: "JPY", pricingVersion: "synthetic-v1", fxVersion: "synthetic-fx-v1", fxNumeratorJpyMicros: 1, fxDenominatorNativeMicros: 1,
+    usageLines: [{ unitType: "output_token", quantity: 1, rateNumeratorNativeMicros: 1, rateDenominatorUnits: 1 }], nativeCostMicros: 1, jpyCostMicros: 1 };
+}
+async function reconcile(f, runId, now = ACCEPTED_AT) {
+  const attempt = await f.database.prepare("SELECT id FROM ai_attempts WHERE run_id = ?1").bind(runId).first();
+  return createDurableAiRepository(f.database).reconcileRun({ runId, now, event: { type: "reconcile", organizationId: "garden-a", userId: "user-a", featureId: "nurie", runId, attemptId: attempt.id, providerRequestId: "image-request", sourceEventKey: `reservation:${runId}:reconcile:${attempt.id}`, occurredAt: now, providerCost: syntheticQuote() } });
+}
+
+test("追加境界: R2適用後の応答喪失は同一PNGを読み戻し、既存別画像は上書きしない", async (t) => {
+  const f = await imageFixture(t); const receipt = await accepted(f);
+  let puts = 0; const w = worker(f, undefined, { bucket: { async put(...args) { puts++; await f.bucket.put(...args); throw new Error("lost_r2_acknowledgement"); }, get: (...args) => f.bucket.get(...args) } });
+  const report = await runLocalAiDispatchWorker(w.options); assert.equal(report.counts.completed, 1, JSON.stringify(report)); assert.equal(puts, 1); assert.equal(w.calls, 1); assert.equal((await snapshot(f)).credits, 1); assert.equal((await readPublic(f, receipt.run_id)).result.kind, "image");
+  assert.equal((await runLocalAiDispatchWorker(w.options)).candidates, 0);
+  const second = await accepted(f, imageBody, { key: "different-object-0001" });
+  const key = `private/garden-a/user-a/generated:${second.run_id}.png`;
+  const other = syntheticPng(1, 1);
+  await f.bucket.put(key, Buffer.from(other, "base64"), { httpMetadata: { contentType: "image/png" } });
+  const mismatch = await runLocalAiDispatchWorker(worker(f).options); assert.equal(mismatch.counts.unknown, 1, JSON.stringify(mismatch));
+  assert.equal(Buffer.from(await (await f.bucket.get(key)).arrayBuffer()).toString("base64"), other); assert.equal((await snapshot(f)).credits, 1);
+});
+
+test("追加境界: D1保存前失敗はunknown、commit後応答喪失はreceiptとRun結果で成功を再確認", async (t) => {
+  const f = await imageFixture(t); await accepted(f);
+  const before = worker(f, undefined, { database: interceptPublication(f.database, async () => { throw new Error("before_commit"); }) });
+  const failed = await runLocalAiDispatchWorker(before.options); assert.equal(failed.counts.unknown, 1, JSON.stringify(failed)); assert.equal((await snapshot(f)).credits, 0); assert.equal((await snapshot(f)).artifacts, 0); assert.equal(before.calls, 1); assert.equal((await runLocalAiDispatchWorker(before.options)).candidates, 0);
+  const receipt = await accepted(f, imageBody, { key: "lost-d1-response-001" }); let committed = 0;
+  const after = worker(f, undefined, { database: interceptPublication(f.database, async (statements) => { await f.database.batch(statements); committed++; throw new Error("after_commit_lost_response"); }) });
+  const success = await runLocalAiDispatchWorker(after.options); assert.equal(success.counts.completed, 1, JSON.stringify(success)); assert.equal(committed, 1); assert.equal((await snapshot(f)).credits, 1); assert.equal((await readPublic(f, receipt.run_id)).result.kind, "image"); assert.equal((await runLocalAiDispatchWorker(after.options)).candidates, 0); assert.equal(after.calls, 1);
+});
+
+test("追加境界: 同時dispatchはProvider1回・不変object1個・消費1に収束", async (t) => {
+  const f = await imageFixture(t); await accepted(f); const w = worker(f);
+  const reports = await Promise.all([runLocalAiDispatchWorker(w.options), runLocalAiDispatchWorker(w.options)]);
+  assert.equal(reports.reduce((sum, report) => sum + report.counts.completed, 0), 1, JSON.stringify(reports)); assert.equal(w.calls, 1); assert.equal((await snapshot(f)).credits, 1); assert.equal((await f.bucket.list()).objects.length, 1);
+});
+
+test("追加境界: result TTL後とfile物理DELETE後も原価を照合でき、画像再表示も再消費もしない", async (t) => {
+  const f = await imageFixture(t); const receipt = await accepted(f); await runLocalAiDispatchWorker(worker(f).options);
+  const expiredNow = new Date(NOW + 86400_001).toISOString();
+  const repository = createDurableAiRunReadRepository({ database: f.database, now: () => expiredNow });
+  const expired = await repository.getRun(receipt.run_id, { afterSequence: 0, eventLimit: 0 }); assert.equal(expired.result, null); assert.equal(expired.resultExpired, true);
+  assert.equal(await reconcile(f, receipt.run_id, expiredNow), true); assert.equal((await snapshot(f)).credits, 1);
+  const second = await accepted(f, imageBody, { key: "purge-image-key-0001" }); await runLocalAiDispatchWorker(worker(f).options);
+  const fileId = `generated:${second.run_id}`;
+  const lifecycle = createFileLifecycleService({ database: f.database, bucket: f.bucket });
+  const deletion = await lifecycle.requestDeletion({ sessionId: "session-a", actorUserId: "user-a", organizationId: "garden-a", fileId, nowEpochMs: NOW });
+  const purge = await lifecycle.purge({ nowEpochMs: deletion.purgeAtMs + 1, limit: 10 }); assert.equal(purge.purged, 1, JSON.stringify(purge));
+  const artifact = await f.database.prepare("SELECT file_id FROM artifacts WHERE run_id = ?1").bind(second.run_id).first(); assert.deepEqual(artifact, { file_id: null });
+  const removed = await createDurableAiRunReadRepository({ database: f.database, now: () => ACCEPTED_AT }).getRun(second.run_id, { afterSequence: 0, eventLimit: 0 }); assert.equal(removed.result, null); assert.equal(removed.resultExpired, true);
+  assert.equal(await reconcile(f, second.run_id, new Date(deletion.purgeAtMs + 1).toISOString()), true); assert.equal((await snapshot(f)).credits, 2); assert.equal((await runLocalAiDispatchWorker(worker(f).options)).candidates, 0);
+});
+
+async function insertForeignParent(f, id, userId, organizationId) {
+  await f.database.prepare("INSERT INTO ai_runs (id, organization_id, user_id, feature_id, operation, idempotency_key, payload_fingerprint, status, settlement_status, outcome_kind, outcome_code, created_at, updated_at, version) VALUES (?1, ?2, ?3, 'nurie', 'foreign-parent-fixture', ?1, 'fixture', 'failed', 'settled', 'failed', 'provider_permanent_failure', ?4, ?4, 1)").bind(id, organizationId, userId, ACCEPTED_AT).run();
+}
+
+test("追加境界: 親Run別本人/別園と退園を拒否、通常createAppは画像受付503を維持", async (t) => {
+  const f = await imageFixture(t);
+  await insertForeignParent(f, "foreign-user-parent", "user-b", "garden-a"); await insertForeignParent(f, "foreign-garden-parent", "user-a", "garden-b");
+  for (const parent of ["foreign-user-parent", "foreign-garden-parent"]) {
+    assert.equal((await call(f, { ...imageBody, parent_run_id: parent }, { key: `scope-${parent}-0001` })).status, 400);
+    const alias = await f.router.request(new Request(`${ORIGIN}/ai-runs/${parent}/regenerations`, { method: "POST", headers: { origin: ORIGIN, "content-type": "application/json", "idempotency-key": `alias-${parent}-0001` }, body: JSON.stringify({ input_override: imageBody.input }) }), undefined, f.bindings);
+    assert.equal(alias.status, parent === "foreign-user-parent" ? 404 : 403);
+  }
+  const now = Date.now(); const secret = "local-image-test-secret-over-thirty-two-characters";
+  await f.database.prepare("UPDATE session SET created_at = ?1, updated_at = ?1, expires_at = ?2 WHERE id = 'session-a'").bind(now, now + 60000).run();
+  const token = "secret-session-token"; const signed = encodeURIComponent(`${token}.${createHmac("sha256", secret).update(token).digest("base64")}`);
+  const app = createApp(); const bindings = { ...f.bindings, APP_ENV: "development", AUTH_EMAIL_DELIVERY: "unavailable", AUTH_SECRET: secret, AUTH_TRUSTED_ORIGIN: ORIGIN };
+  const response = await app.request(new Request(`${ORIGIN}/api/v1/organizations/garden-a/ai-runs`, { method: "POST", headers: { origin: ORIGIN, "content-type": "application/json", "idempotency-key": "default-app-image-0001", cookie: `better-auth.session_token=${signed}` }, body: JSON.stringify(imageBody) }), undefined, bindings);
+  assert.equal(response.status, 503, await response.clone().text()); assert.equal((await response.json()).code, "AI_UNAVAILABLE");
+  assert.equal((await f.database.prepare("SELECT COUNT(*) AS count FROM ai_dispatch_outbox").first()).count, 0);
+});
+
+
+test("追加境界: 親Runのterminal状態が受付batch直前に変わると予約・Runを原子rollback", async (t) => {
+  const f = await imageFixture(t); const parent = await accepted(f); await runLocalAiDispatchWorker(worker(f).options);
+  let acceptancePrepared = false; let changed = false;
+  const database = {
+    prepare(sql) { if (sql.includes("INSERT INTO ai_runs")) acceptancePrepared = true; return f.database.prepare(sql); },
+    async batch(statements) {
+      if (acceptancePrepared && !changed) {
+        changed = true; acceptancePrepared = false;
+        await f.database.prepare("UPDATE ai_runs SET status = 'running', settlement_status = 'not_started', outcome_kind = NULL, outcome_code = NULL, version = version + 1 WHERE id = ?1").bind(parent.run_id).run();
+      }
+      return f.database.batch(statements);
+    },
+  };
+  const response = await call({ ...f, bindings: { ...f.bindings, DB: database } }, { ...imageBody, parent_run_id: parent.run_id }, { key: "parent-race-key-0001" });
+  assert.equal(changed, true); assert.equal(response.status, 503, await response.clone().text());
+  assert.deepEqual(await f.database.prepare("SELECT (SELECT COUNT(*) FROM ai_runs) AS runs, (SELECT COUNT(*) FROM quota_reservations) AS reservations").first(), { runs: 1, reservations: 1 });
 });
