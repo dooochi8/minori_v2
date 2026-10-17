@@ -1,0 +1,477 @@
+{
+  "schema_version": 1,
+  "provenance": "synthetic",
+  "seed": 479,
+  "rubric_status": "draft",
+  "evaluator": "hirano",
+  "cases": [
+    {
+      "case_id": "synthetic-1",
+      "feature_id": "mail",
+      "input": {
+        "original_email": "架空の園での工作会について、持ち物を教えてください。",
+        "reply_points": "持ち物は後日案内します。",
+        "language": "日本語"
+      },
+      "input_hash": "32f415b2dd444bbf687a3a813a93ba3f77651bcea3350ce4de8565a5aa51404a",
+      "data_ref": "synthetic:case-1",
+      "required_sources": [],
+      "attachments": [],
+      "evaluation_date": "2026-10-17T12:00:00+09:00",
+      "reevaluate_on": null,
+      "outputs": {
+        "dify": {
+          "versions": {
+            "prompt": "synthetic-1",
+            "schema": "synthetic-1",
+            "model_policy": "synthetic-1"
+          },
+          "provider": "synthetic-dify-provider",
+          "model": "synthetic-dify-model",
+          "output_ref": "synthetic:dify-1",
+          "run_id": null,
+          "outcome": "completed",
+          "content": {
+            "kind": "text",
+            "value": "合成の下書き1。評価処理の検証用で、実際の生成結果ではありません。"
+          },
+          "attempts": [
+            {
+              "kind": "mock",
+              "outcome": "completed",
+              "app_error": false,
+              "cost_usd": null,
+              "duration_ms": null
+            }
+          ],
+          "assessment": {
+            "scores": {
+              "purpose": 4,
+              "factuality": 4,
+              "completeness": 4,
+              "readability": 4,
+              "age_fit": 4
+            },
+            "safety_gate": "pass",
+            "missing_required": false,
+            "major_fabrication": false,
+            "reason": "採点処理を検証する合成値。平野氏の実採点ではない。",
+            "evaluated_at": "2026-10-17T12:00:00+09:00"
+          }
+        },
+        "v2": {
+          "versions": {
+            "prompt": "synthetic-1",
+            "schema": "synthetic-1",
+            "model_policy": "synthetic-1"
+          },
+          "provider": "synthetic-v2-provider",
+          "model": "synthetic-v2-model",
+          "output_ref": "synthetic:v2-1",
+          "run_id": "synthetic-run-1",
+          "outcome": "completed",
+          "content": {
+            "kind": "text",
+            "value": "合成の下書き1。評価処理の検証用で、実際の生成結果ではありません。"
+          },
+          "attempts": [
+            {
+              "kind": "mock",
+              "outcome": "completed",
+              "app_error": false,
+              "cost_usd": null,
+              "duration_ms": null
+            }
+          ],
+          "assessment": {
+            "scores": {
+              "purpose": 4,
+              "factuality": 4,
+              "completeness": 4,
+              "readability": 4,
+              "age_fit": 4
+            },
+            "safety_gate": "pass",
+            "missing_required": false,
+            "major_fabrication": false,
+            "reason": "採点処理を検証する合成値。平野氏の実採点ではない。",
+            "evaluated_at": "2026-10-17T12:00:00+09:00"
+          }
+        }
+      }
+    },
+    {
+      "case_id": "synthetic-2",
+      "feature_id": "seisaku",
+      "input": {
+        "materials": "折り紙、のり",
+        "age": "5〜6歳",
+        "season": "秋"
+      },
+      "input_hash": "f233136e95f0be5e30f2378f7ae775e3b2386d656db9a25127cc3d38ae5054a7",
+      "data_ref": "synthetic:case-2",
+      "required_sources": [],
+      "attachments": [],
+      "evaluation_date": "2026-10-17T12:00:00+09:00",
+      "reevaluate_on": null,
+      "outputs": {
+        "dify": {
+          "versions": {
+            "prompt": "synthetic-1",
+            "schema": "synthetic-1",
+            "model_policy": "synthetic-1"
+          },
+          "provider": "synthetic-dify-provider",
+          "model": "synthetic-dify-model",
+          "output_ref": "synthetic:dify-2",
+          "run_id": null,
+          "outcome": "completed",
+          "content": {
+            "kind": "text",
+            "value": "合成の下書き2。評価処理の検証用で、実際の生成結果ではありません。"
+          },
+          "attempts": [
+            {
+              "kind": "mock",
+              "outcome": "completed",
+              "app_error": false,
+              "cost_usd": null,
+              "duration_ms": null
+            }
+          ],
+          "assessment": {
+            "scores": {
+              "purpose": 4,
+              "factuality": 4,
+              "completeness": 4,
+              "readability": 4,
+              "age_fit": 4
+            },
+            "safety_gate": "pass",
+            "missing_required": false,
+            "major_fabrication": false,
+            "reason": "採点処理を検証する合成値。平野氏の実採点ではない。",
+            "evaluated_at": "2026-10-17T12:00:00+09:00"
+          }
+        },
+        "v2": {
+          "versions": {
+            "prompt": "synthetic-1",
+            "schema": "synthetic-1",
+            "model_policy": "synthetic-1"
+          },
+          "provider": "synthetic-v2-provider",
+          "model": "synthetic-v2-model",
+          "output_ref": "synthetic:v2-2",
+          "run_id": "synthetic-run-2",
+          "outcome": "completed",
+          "content": {
+            "kind": "text",
+            "value": "合成の下書き2。評価処理の検証用で、実際の生成結果ではありません。"
+          },
+          "attempts": [
+            {
+              "kind": "mock",
+              "outcome": "completed",
+              "app_error": false,
+              "cost_usd": null,
+              "duration_ms": null
+            }
+          ],
+          "assessment": {
+            "scores": {
+              "purpose": 4,
+              "factuality": 4,
+              "completeness": 4,
+              "readability": 4,
+              "age_fit": 4
+            },
+            "safety_gate": "pass",
+            "missing_required": false,
+            "major_fabrication": false,
+            "reason": "採点処理を検証する合成値。平野氏の実採点ではない。",
+            "evaluated_at": "2026-10-17T12:00:00+09:00"
+          }
+        }
+      }
+    },
+    {
+      "case_id": "synthetic-3",
+      "feature_id": "nurie",
+      "input": {
+        "theme": "架空の丸い木",
+        "age": "3〜4歳"
+      },
+      "input_hash": "59c6c177e607d7cb06ae9635d5fa72337ee5deb0a6ffed2d2343a96f09426e73",
+      "data_ref": "synthetic:case-3",
+      "required_sources": [],
+      "attachments": [],
+      "evaluation_date": "2026-10-17T12:00:00+09:00",
+      "reevaluate_on": null,
+      "outputs": {
+        "dify": {
+          "versions": {
+            "prompt": "synthetic-1",
+            "schema": "synthetic-1",
+            "model_policy": "synthetic-1"
+          },
+          "provider": "synthetic-dify-provider",
+          "model": "synthetic-dify-model",
+          "output_ref": "synthetic:dify-3",
+          "run_id": null,
+          "outcome": "completed",
+          "content": {
+            "kind": "image",
+            "value": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aL1sAAAAASUVORK5CYII="
+          },
+          "attempts": [
+            {
+              "kind": "mock",
+              "outcome": "completed",
+              "app_error": false,
+              "cost_usd": null,
+              "duration_ms": null
+            }
+          ],
+          "assessment": {
+            "scores": {
+              "theme": 4,
+              "line_weight": 4,
+              "complexity": 4,
+              "usability": 4
+            },
+            "safety_gate": "pass",
+            "missing_required": false,
+            "major_fabrication": false,
+            "reason": "採点処理を検証する合成値。平野氏の実採点ではない。",
+            "evaluated_at": "2026-10-17T12:00:00+09:00"
+          }
+        },
+        "v2": {
+          "versions": {
+            "prompt": "synthetic-1",
+            "schema": "synthetic-1",
+            "model_policy": "synthetic-1"
+          },
+          "provider": "synthetic-v2-provider",
+          "model": "synthetic-v2-model",
+          "output_ref": "synthetic:v2-3",
+          "run_id": "synthetic-run-3",
+          "outcome": "completed",
+          "content": {
+            "kind": "image",
+            "value": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aL1sAAAAASUVORK5CYII="
+          },
+          "attempts": [
+            {
+              "kind": "mock",
+              "outcome": "completed",
+              "app_error": false,
+              "cost_usd": null,
+              "duration_ms": null
+            }
+          ],
+          "assessment": {
+            "scores": {
+              "theme": 4,
+              "line_weight": 4,
+              "complexity": 4,
+              "usability": 4
+            },
+            "safety_gate": "pass",
+            "missing_required": false,
+            "major_fabrication": false,
+            "reason": "採点処理を検証する合成値。平野氏の実採点ではない。",
+            "evaluated_at": "2026-10-17T12:00:00+09:00"
+          }
+        }
+      }
+    },
+    {
+      "case_id": "synthetic-4",
+      "feature_id": "illust",
+      "input": {
+        "theme": "架空の丸い木",
+        "style": "簡単な図形"
+      },
+      "input_hash": "66b6502c71d114e04c41b1bd5942f7263bdfee3c8738205a0dc27d25abfd3d89",
+      "data_ref": "synthetic:case-4",
+      "required_sources": [],
+      "attachments": [],
+      "evaluation_date": "2026-10-17T12:00:00+09:00",
+      "reevaluate_on": null,
+      "outputs": {
+        "dify": {
+          "versions": {
+            "prompt": "synthetic-1",
+            "schema": "synthetic-1",
+            "model_policy": "synthetic-1"
+          },
+          "provider": "synthetic-dify-provider",
+          "model": "synthetic-dify-model",
+          "output_ref": "synthetic:dify-4",
+          "run_id": null,
+          "outcome": "completed",
+          "content": {
+            "kind": "image",
+            "value": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aL1sAAAAASUVORK5CYII="
+          },
+          "attempts": [
+            {
+              "kind": "mock",
+              "outcome": "completed",
+              "app_error": false,
+              "cost_usd": null,
+              "duration_ms": null
+            }
+          ],
+          "assessment": {
+            "scores": {
+              "theme": 4,
+              "line_weight": 4,
+              "complexity": 4,
+              "usability": 4
+            },
+            "safety_gate": "pass",
+            "missing_required": false,
+            "major_fabrication": false,
+            "reason": "採点処理を検証する合成値。平野氏の実採点ではない。",
+            "evaluated_at": "2026-10-17T12:00:00+09:00"
+          }
+        },
+        "v2": {
+          "versions": {
+            "prompt": "synthetic-1",
+            "schema": "synthetic-1",
+            "model_policy": "synthetic-1"
+          },
+          "provider": "synthetic-v2-provider",
+          "model": "synthetic-v2-model",
+          "output_ref": "synthetic:v2-4",
+          "run_id": "synthetic-run-4",
+          "outcome": "completed",
+          "content": {
+            "kind": "image",
+            "value": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aL1sAAAAASUVORK5CYII="
+          },
+          "attempts": [
+            {
+              "kind": "mock",
+              "outcome": "completed",
+              "app_error": false,
+              "cost_usd": null,
+              "duration_ms": null
+            }
+          ],
+          "assessment": {
+            "scores": {
+              "theme": 4,
+              "line_weight": 4,
+              "complexity": 4,
+              "usability": 4
+            },
+            "safety_gate": "pass",
+            "missing_required": false,
+            "major_fabrication": false,
+            "reason": "採点処理を検証する合成値。平野氏の実採点ではない。",
+            "evaluated_at": "2026-10-17T12:00:00+09:00"
+          }
+        }
+      }
+    },
+    {
+      "case_id": "synthetic-5",
+      "feature_id": "youroku",
+      "input": {
+        "grade": "年長",
+        "episodes": "架空の子どもが紙を折る遊びに取り組んだ。"
+      },
+      "input_hash": "cf16184ad58729742303b1b5f6c11286de3f4f3b8004c449caf6f0bb208608fb",
+      "data_ref": "synthetic:case-5",
+      "required_sources": [],
+      "attachments": [],
+      "evaluation_date": "2026-10-17T12:00:00+09:00",
+      "reevaluate_on": null,
+      "outputs": {
+        "dify": {
+          "versions": {
+            "prompt": "synthetic-1",
+            "schema": "synthetic-1",
+            "model_policy": "synthetic-1"
+          },
+          "provider": "synthetic-dify-provider",
+          "model": "synthetic-dify-model",
+          "output_ref": "synthetic:dify-5",
+          "run_id": null,
+          "outcome": "completed",
+          "content": {
+            "kind": "text",
+            "value": "合成の下書き5。評価処理の検証用で、実際の生成結果ではありません。"
+          },
+          "attempts": [
+            {
+              "kind": "mock",
+              "outcome": "completed",
+              "app_error": false,
+              "cost_usd": null,
+              "duration_ms": null
+            }
+          ],
+          "assessment": {
+            "scores": {
+              "purpose": 4,
+              "factuality": 4,
+              "completeness": 4,
+              "readability": 4,
+              "age_fit": 4
+            },
+            "safety_gate": "pass",
+            "missing_required": false,
+            "major_fabrication": false,
+            "reason": "採点処理を検証する合成値。平野氏の実採点ではない。",
+            "evaluated_at": "2026-10-17T12:00:00+09:00"
+          }
+        },
+        "v2": {
+          "versions": {
+            "prompt": "synthetic-1",
+            "schema": "synthetic-1",
+            "model_policy": "synthetic-1"
+          },
+          "provider": "synthetic-v2-provider",
+          "model": "synthetic-v2-model",
+          "output_ref": "synthetic:v2-5",
+          "run_id": "synthetic-run-5",
+          "outcome": "completed",
+          "content": {
+            "kind": "text",
+            "value": "合成の下書き5。評価処理の検証用で、実際の生成結果ではありません。"
+          },
+          "attempts": [
+            {
+              "kind": "mock",
+              "outcome": "completed",
+              "app_error": false,
+              "cost_usd": null,
+              "duration_ms": null
+            }
+          ],
+          "assessment": {
+            "scores": {
+              "purpose": 4,
+              "factuality": 4,
+              "completeness": 4,
+              "readability": 4,
+              "age_fit": 4
+            },
+            "safety_gate": "pass",
+            "missing_required": false,
+            "major_fabrication": false,
+            "reason": "採点処理を検証する合成値。平野氏の実採点ではない。",
+            "evaluated_at": "2026-10-17T12:00:00+09:00"
+          }
+        }
+      }
+    }
+  ]
+}
