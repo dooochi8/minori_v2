@@ -142,3 +142,11 @@ Node24の `pnpm verify` はlint、workspace境界、型検査まで成功し、�
 固有統合で必要な不足を自チャットへ報告した。2eeのPersistentTextEditorは内部の編集値を通知せず、次のartifactへの明示的な編集引継ぎも受け付けない。固有欄を二重の保存元にせず、再生成と移動確認を成立させるには、現在の型付き編集値の通知と、次artifactへの引継ぎ契約が必要。共通部品の代用品・独自修正は作らない。
 
 独立workerへ、HTTPだけで指導要録3欄の保存・20版上限・復元・snapshot・競合・認可を検査する補助の制作を分割した。入力は固定ae2be01、repo読取限定、書込先は `/private/tmp/hirano478-content-http-probe/` のみ。サーバー起動・GUI・外部システムは担当させない。自分の固有画面実装と共通側の変更は委譲していない。
+
+固定2ee統合版の `pnpm install --frozen-lockfile` と `pnpm typecheck` は成功。通常fixtureの `--check --port=5478` はsourceVersion head `11f46f4544cc42b28af901d55e7a3feafa78259f`、dirty=false、Node v24.11.0、終了コード0で完了。3機能の原文不変、編集保存、1版の明示保存、版復元の非消費、固定snapshotと解除、revision409、別本人拒否、3成功＋5状態probeを実HTTP／ローカルD1で確認した。指導要録Run `a1c289b8-0e9e-4d26-9ae9-5b7445556b59`、Draft `b6dc9f22-8b2f-4dd6-a15a-a3e958b8150d`、revision5、Version1、snapshot `ef89a76e-4289-4671-a924-00dbd0800f52`。編集値は文案空欄、注意点と修正候補に前後空白・改行を含む。Provider合計8回、成功各1credit。原本 `tmp/hirano478/stage-b2-fixed2ee-http.log`、型検査は `stage-b2-baseline-typecheck.log`。fixture終了時にこのD1も破棄した。
+
+親から、Session一時通信障害を未認証扱いする共通clientの修正と、編集値/dirty通知・次artifact引継ぎの契約追加を472が対応中と受領した。2eeの中間結果を次の固定版の成功へ読み替えない。共有GUI枠は解放済み、専用IABも停止中。通し録画scenarioを `/private/tmp/minori-image-recording-method/hirano478/scenario-youroku.mjs` へ用意し、Nodeの構文検査のみ成功。まだ録画実行・製品動作成功ではない。
+
+独立workerの成果を主担当が全文確認し、`tests/helpers/hirano478-content-http-probe.mjs` へ統合した。制作入力のae2/2eeと、実行時checkoutのhead/dirtyを別の項目に記録し、HTTPからサーバーSHAを観測できたとは扱わない。主担当がruntime `rollout-2026-10-17T19-44-15-01a14976-56cd-7f10-96b9-7ad9b08d8dcd.jsonl` のsource親IDとturn_contextを照合し、制作担当のmodel `gpt-6.1-sol`、effort `xhigh` を確認した。受入の実行・最終レビューは主担当に残る。これまでの構文検査を、20版上限や認可の実動作成功とは報告しない。
+
+統合後のHTTP補助はNode24の `node --check` と `pnpm lint` が成功。lint原本は `tmp/hirano478/stage-b2-content-probe-lint.log`。実行は新しい固定共通契約を統合後に行う。
