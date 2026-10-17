@@ -138,7 +138,7 @@ await join(owner, "empty-garden", "さくら保育園（テスト）", "owner");
 const escape = (value) => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
 const server = createServer(async (request, response) => {
   try {
-    if (request.headers.host !== "127.0.0.1:5475") { response.writeHead(403).end(); return; }
+    if (request.headers.host !== `127.0.0.1:${port}`) { response.writeHead(403).end(); return; }
     const url = new URL(request.url, origin);
     if (url.pathname === "/_preview") {
       response.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer" });
@@ -189,7 +189,7 @@ const server = createServer(async (request, response) => {
 });
 server.listen(port, "127.0.0.1");
 await once(server, "listening");
-console.log("Synthetic local image fixture ready: http://127.0.0.1:5475/_preview");
+console.log(`Synthetic local image fixture ready: ${origin}/_preview`);
 if (process.argv.includes("--check")) {
   try {
     const http = (pathname, { body, cookie = owner.cookie, headers = {} } = {}) => fetch(origin + pathname, {
