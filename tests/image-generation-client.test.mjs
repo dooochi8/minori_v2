@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseAiRunResponse } from "../apps/client/dist/types/app/ai-results/model.js";
-import { fetchImageAvailability, imageFileUrl, submitImageRun } from "../apps/client/dist/types/app/image-generation/model.js";
+import { canRegenerateImageRun, fetchImageAvailability, imageFileUrl, submitImageRun } from "../apps/client/dist/types/app/image-generation/model.js";
 
 const image = { reference: "artifact-1", kind: "image", file_id: "file-1", content_type: "image/png", width: 1024, height: 1024, byte_length: 512 };
 const wire = { run_id: "run-1", organization_id: "garden-a", feature_id: "nurie", status: "succeeded", settlement_status: "settled", outcome: { kind: "completed", code: null }, artifact_ids: ["artifact-1"], result: image };
@@ -27,6 +27,7 @@ test("公開URL・Base64・不正なPNG metadataは画像結果として受理�
   assert.equal(parse({ ...wire, outcome: null }), null);
   assert.equal(parse({ ...wire, status: "running" }), null);
   assert.equal(parse({ ...wire, artifact_ids: ["artifact-1", "artifact-1"] }), null);
+  assert.equal(parse({ ...wire, artifact_ids: null }), null);
 });
 
 test("拒否・空・失敗と成否不明をoutcomeで区別し、結果を捏造しない", () => {
@@ -71,4 +72,14 @@ test("送信後の通信不明・不正receiptはunknown、確定拒否はreject
   }
   assert.equal((await submitImageRun({ ...base, request: async () => new Response("", { status: 403 }) })).kind, "rejected");
   assert.equal((await submitImageRun({ ...base, request: async () => new Response("", { status: 401 }) })).kind, "unauthorized");
+});
+
+
+test("成否不明Runから再生成せず、画像成功の精算確認待ちは再生成できる", () => {
+  const run = parse(wire);
+  assert.equal(canRegenerateImageRun(run), true);
+  assert.equal(canRegenerateImageRun({ ...run, settlementStatus: "reconciliation_pending" }), true);
+  assert.equal(canRegenerateImageRun({ ...run, result: null, outcome: null, status: "failed" }), false);
+  assert.equal(canRegenerateImageRun({ ...run, result: null, outcome: { kind: "failed", code: "temporary_failure" }, status: "failed", settlementStatus: "reconciliation_pending" }), false);
+  assert.equal(canRegenerateImageRun({ ...run, result: null, outcome: null, status: "running" }), false);
 });

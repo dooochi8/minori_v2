@@ -1,6 +1,6 @@
 import { parseNurieInput, type NurieInputField } from "@minori/contracts";
 
-export type NurieCheckPhase = "input" | "privacy" | "unpublished";
+export type NurieCheckPhase = "input" | "privacy" | "ready";
 
 export interface NurieCheckDraft {
   readonly theme: string;
@@ -49,5 +49,5 @@ export function reduceNurieCheck(state: NurieCheckState, action: NurieCheckActio
     return { phase: "privacy", error: null };
   }
   if (state.phase !== "privacy") return state;
-  return { phase: "unpublished", error: null };
+  return { phase: "ready", error: null };
 }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useAiRunDetail } from "../ai-results/hooks";
-import { fetchImageAvailability, isTerminalImageRun, submitImageRun,
+import { canRegenerateImageRun, fetchImageAvailability, isTerminalImageRun, submitImageRun,
   type ImageAvailability, type ImageFeatureId, type ImageGenerationInput, type ImageGenerationState } from "./model";
 
 export function useImageGeneration(options: {
@@ -65,12 +65,16 @@ export function useImageGeneration(options: {
     (state.kind === "ready" && !isTerminalImageRun(state.run));
 
   useEffect(() => {
+    if (submitted.kind === "loading" && runId === submitted.runId &&
+        ((detail.state.kind === "ready" && detail.state.run.runId === submitted.runId) || detail.state.kind === "error")) {
+      setSubmission({ scope, state: { kind: "idle" } });
+    }
     if (state.kind === "ready" && isTerminalImageRun(state.run)) gateRef.current = false;
-  }, [state]);
+  }, [state, submitted, runId, detail.state, scope]);
 
   const send = useCallback(async (input: ImageGenerationInput, regenerate: boolean) => {
     const current = stateRef.current;
-    const parentRunId = regenerate && current.kind === "ready" && isTerminalImageRun(current.run) ? current.run.runId : undefined;
+    const parentRunId = regenerate && current.kind === "ready" && canRegenerateImageRun(current.run) ? current.run.runId : undefined;
     if (availability !== "available" || !options.organizationId || !options.userId || gateRef.current ||
         (regenerate ? parentRunId === undefined : (runId !== null || (current.kind !== "idle" && current.kind !== "failed")))) return;
     gateRef.current = true;
@@ -84,7 +88,7 @@ export function useImageGeneration(options: {
     if (controller.signal.aborted || currentScopeRef.current !== scope) return;
     if (result.kind === "accepted") {
       setParams((previous) => { const next = new URLSearchParams(previous); next.set("runId", result.runId); return next; }, { replace: true });
-      setSubmission({ scope, state: { kind: "idle" } });
+      setSubmission({ scope, state: { kind: "loading", runId: result.runId } });
     } else if (result.kind === "unknown") setSubmission({ scope, state: { kind: "unknown", runId: null } });
     else {
       gateRef.current = false;
@@ -93,7 +97,7 @@ export function useImageGeneration(options: {
     }
   }, [availability, options.organizationId, options.userId, options.featureId, options.onUnauthorized, runId, scope, setParams]);
 
-  return { availability, state, busy,
+  return { runId, availability, state, busy,
     submit: (input: ImageGenerationInput) => send(input, false),
     regenerate: (input: ImageGenerationInput) => send(input, true),
     refresh: () => { if (runId && !(submitted.kind === "unknown" && submitted.runId === null)) { setSubmission({ scope, state: { kind: "idle" } }); detail.refresh(); } },

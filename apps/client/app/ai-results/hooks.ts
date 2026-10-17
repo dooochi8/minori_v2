@@ -227,6 +227,7 @@ export function useAiRunDetail(options: DetailOptions) {
       let latestRun = result.run;
       const updateFromEvent = (event: AiRunEvent) => {
         if (attemptRef.current !== attempt || observationController.signal.aborted) return;
+        if (event.status === "succeeded" || event.status === "failed" || event.status === "cancelled") return;
         latestRun = { ...latestRun, status: event.status };
         publish({ kind: "ready", run: latestRun, observing: true });
       };
