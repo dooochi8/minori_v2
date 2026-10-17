@@ -267,7 +267,7 @@ export class DurableAiRepository {
 
     if (input.parentRunId !== undefined) {
       const parent = await this.getRun(input.parentRunId);
-      if (parent === null || parent.organizationId !== input.organizationId || parent.userId !== input.userId || parent.featureId !== input.featureId || !["succeeded", "failed", "cancelled"].includes(parent.status)) {
+      if (parent === null || parent.organizationId !== input.organizationId || parent.userId !== input.userId || parent.featureId !== input.featureId || !["succeeded", "failed", "cancelled"].includes(parent.status) || parent.outcome === null || (parent.status !== "succeeded" && parent.settlementStatus === "reconciliation_pending")) {
         throw new DurableAiRepositoryError("INVALID_INPUT", "parent Run is unavailable");
       }
     }
@@ -316,7 +316,7 @@ export class DurableAiRepository {
           }
           if (input.parentRunId !== undefined) {
             const parentGuardId = `parent:${run.id}`;
-            statements.push(this.#database.prepare("INSERT INTO ai_dispatch_transaction_guards (id, assertion) SELECT ?1, CASE WHEN EXISTS (SELECT 1 FROM ai_runs WHERE id = ?2 AND organization_id = ?3 AND user_id = ?4 AND feature_id = ?5 AND status IN ('succeeded', 'failed', 'cancelled')) THEN 1 ELSE 0 END").bind(parentGuardId, input.parentRunId, input.organizationId, input.userId, input.featureId));
+            statements.push(this.#database.prepare("INSERT INTO ai_dispatch_transaction_guards (id, assertion) SELECT ?1, CASE WHEN EXISTS (SELECT 1 FROM ai_runs WHERE id = ?2 AND organization_id = ?3 AND user_id = ?4 AND feature_id = ?5 AND status IN ('succeeded', 'failed', 'cancelled') AND outcome_kind IS NOT NULL AND (status = 'succeeded' OR settlement_status != 'reconciliation_pending')) THEN 1 ELSE 0 END").bind(parentGuardId, input.parentRunId, input.organizationId, input.userId, input.featureId));
             statements.push(this.#database.prepare("DELETE FROM ai_dispatch_transaction_guards WHERE id = ?1").bind(parentGuardId));
           }
           statements.push(

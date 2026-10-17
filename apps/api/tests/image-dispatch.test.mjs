@@ -349,22 +349,47 @@ test("追加境界: 親Run別本人/別園と退園を拒否、通常createApp�
 });
 
 
-test("追加境界: 親Runのterminal状態が受付batch直前に変わると予約・Runを原子rollback", async (t) => {
+test("未確定親は通常POSTとaliasで拒否", async (t) => {
+  const f = await imageFixture(t); const parent = await accepted(f);
+  for (const [status, settlement, outcome, code] of [
+    ["cancelled", "reconciliation_pending", "cancelled", null],
+    ["failed", "reconciliation_pending", "failed", "provider_permanent_failure"],
+    ["cancelled", "not_started", null, null],
+    ["failed", "settled", null, null],
+    ["succeeded", "reconciliation_pending", null, null],
+  ]) await t.test(`${status}/${settlement}/${outcome}`, async () => {
+    await f.database.prepare("UPDATE ai_runs SET status = ?2, settlement_status = ?3, outcome_kind = ?4, outcome_code = ?5 WHERE id = ?1").bind(parent.run_id, status, settlement, outcome, code).run();
+    const before = await f.database.prepare("SELECT (SELECT COUNT(*) FROM ai_runs) AS runs, (SELECT COUNT(*) FROM quota_reservations) AS reservations, (SELECT COUNT(*) FROM ai_dispatch_outbox) AS outbox").first();
+    const direct = await call(f, { ...imageBody, parent_run_id: parent.run_id }, { key: "unsettled-direct-0001" });
+    const alias = await f.router.request(new Request(`${ORIGIN}/ai-runs/${parent.run_id}/regenerations`, { method: "POST", headers: { origin: ORIGIN, "content-type": "application/json", "idempotency-key": "unsettled-alias-0001" }, body: JSON.stringify({ input_override: imageBody.input }) }), undefined, f.bindings);
+    assert.deepEqual([direct.status, alias.status], [400, 400]);
+    assert.deepEqual(await f.database.prepare("SELECT (SELECT COUNT(*) FROM ai_runs) AS runs, (SELECT COUNT(*) FROM quota_reservations) AS reservations, (SELECT COUNT(*) FROM ai_dispatch_outbox) AS outbox").first(), before);
+  });
+});
+
+test("追加境界: 親Runが受付batch直前に未確定へ変わると予約・Run・outboxを原子rollback", async (t) => {
   const f = await imageFixture(t); const parent = await accepted(f); await runLocalAiDispatchWorker(worker(f).options);
-  let acceptancePrepared = false; let changed = false;
-  const database = {
-    prepare(sql) { if (sql.includes("INSERT INTO ai_runs")) acceptancePrepared = true; return f.database.prepare(sql); },
-    async batch(statements) {
-      if (acceptancePrepared && !changed) {
-        changed = true; acceptancePrepared = false;
-        await f.database.prepare("UPDATE ai_runs SET status = 'running', settlement_status = 'not_started', outcome_kind = NULL, outcome_code = NULL, version = version + 1 WHERE id = ?1").bind(parent.run_id).run();
-      }
-      return f.database.batch(statements);
-    },
-  };
-  const response = await call({ ...f, bindings: { ...f.bindings, DB: database } }, { ...imageBody, parent_run_id: parent.run_id }, { key: "parent-race-key-0001" });
-  assert.equal(changed, true); assert.equal(response.status, 503, await response.clone().text());
-  assert.deepEqual(await f.database.prepare("SELECT (SELECT COUNT(*) FROM ai_runs) AS runs, (SELECT COUNT(*) FROM quota_reservations) AS reservations").first(), { runs: 1, reservations: 1 });
+  for (const [status, settlement, outcome, code] of [
+    ["running", "not_started", null, null],
+    ["cancelled", "reconciliation_pending", "cancelled", null],
+    ["failed", "settled", null, null],
+  ]) await t.test(`${status}/${settlement}/${outcome}`, async () => {
+    await f.database.prepare("UPDATE ai_runs SET status = 'succeeded', settlement_status = 'reconciliation_pending', outcome_kind = 'completed', outcome_code = NULL WHERE id = ?1").bind(parent.run_id).run();
+    let acceptancePrepared = false; let changed = false;
+    const database = {
+      prepare(sql) { if (sql.includes("INSERT INTO ai_runs")) acceptancePrepared = true; return f.database.prepare(sql); },
+      async batch(statements) {
+        if (acceptancePrepared && !changed) {
+          changed = true; acceptancePrepared = false;
+          await f.database.prepare("UPDATE ai_runs SET status = ?2, settlement_status = ?3, outcome_kind = ?4, outcome_code = ?5, version = version + 1 WHERE id = ?1").bind(parent.run_id, status, settlement, outcome, code).run();
+        }
+        return f.database.batch(statements);
+      },
+    };
+    const response = await call({ ...f, bindings: { ...f.bindings, DB: database } }, { ...imageBody, parent_run_id: parent.run_id }, { key: "parent-race-key-0001" });
+    assert.equal(changed, true); assert.equal(response.status, 503, await response.clone().text());
+    assert.deepEqual(await f.database.prepare("SELECT (SELECT COUNT(*) FROM ai_runs) AS runs, (SELECT COUNT(*) FROM quota_reservations) AS reservations, (SELECT COUNT(*) FROM ai_dispatch_outbox) AS outbox").first(), { runs: 1, reservations: 1, outbox: 1 });
+  });
 });
 
 import { createServer } from "node:http";
