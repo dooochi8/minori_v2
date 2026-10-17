@@ -81,7 +81,7 @@ node apps/api/tests/helpers/hirano475-image-preview.mjs --check
 node apps/api/tests/helpers/hirano475-image-preview.mjs
 ```
 
-`http://127.0.0.1:5475/_preview`。使い捨てMiniflare D1/R2・実ローカル認証・注入した合成Gemini通信だけを使う。owner@example.test / local-only-preview-password。合成パスワード・架空の園/利用者のみで、実メールや実費は発生しない。終了時にDB/R2を破棄する。ブラウザ再読込は同一プロセス内の保存結果を再取得する。
+`http://127.0.0.1:5475/_preview`。他担当と競合する場合は `--port=5476` のようにloopbackポートを分離する。使い捨てMiniflare D1/R2・実ローカル認証・注入した合成Gemini通信だけを使う。owner@example.test / local-only-preview-password。合成パスワード・架空の園/利用者のみで、実メールや実費は発生しない。終了時にDB/R2を破棄する。ブラウザ再読込は同一プロセス内の保存結果を再取得する。
 
 失敗確認テーマは `fixture-refused` / `fixture-empty` / `fixture-unknown`。合成PNGの画質・生成品質は確認対象外。実Providerの品質・費用・本番配備・人の公開判断は未達として残す。
 

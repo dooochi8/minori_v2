@@ -12,7 +12,9 @@ import { runLocalAiDispatchWorker } from "../../dist/domain/ai/dispatch-worker.j
 import { createGeminiImageAdapter } from "../../dist/domain/ai/gemini-image-adapter.js";
 import { syntheticPng, geminiImageResponse } from "../../../../tests/fixtures/gemini-image.mjs";
 
-const origin = "http://127.0.0.1:5475";
+const port = Number(process.argv.find((value) => value.startsWith("--port="))?.slice(7) ?? 5475);
+assert.ok(Number.isSafeInteger(port) && port >= 1024 && port <= 65535, "preview port must be 1024..65535");
+const origin = `http://127.0.0.1:${port}`;
 const password = "local-only-preview-password";
 const repositoryRoot = fileURLToPath(new URL("../../../../", import.meta.url));
 const buildDirectory = path.join(repositoryRoot, "apps/client/build/client");
@@ -185,7 +187,7 @@ const server = createServer(async (request, response) => {
     response.end("local preview failed");
   }
 });
-server.listen(5475, "127.0.0.1");
+server.listen(port, "127.0.0.1");
 await once(server, "listening");
 console.log("Synthetic local image fixture ready: http://127.0.0.1:5475/_preview");
 if (process.argv.includes("--check")) {
