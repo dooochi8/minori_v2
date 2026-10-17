@@ -1,5 +1,3 @@
-// Local-only, disposable browser fixture. Never imported by a Worker entrypoint.
-// Run after pnpm build: node apps/api/tests/helpers/hirano475-image-preview.mjs
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { readFile, readdir } from "node:fs/promises";
@@ -36,11 +34,12 @@ for (const file of (await readdir(migrations)).filter((entry) => entry.endsWith(
 }
 const verificationDeliveries = [];
 const reservedProviderCostJpyMicros = imageGenerationReservationUsdMicros() * 150;
+const userCreditLimit = process.argv.includes("--two-image-limit") ? 2 : 100;
 const featureConfig = (parse) => ({
   providerId: IMAGE_GENERATION_POLICY.providerId,
   modelId: IMAGE_GENERATION_POLICY.modelId,
   userCreditUnit: "image_credit", reservedUserCredits: 1,
-  reservedProviderCostJpyMicros, userCreditLimit: 100,
+  reservedProviderCostJpyMicros, userCreditLimit,
   providerCostJpyMicrosLimit: reservedProviderCostJpyMicros * 100,
   validateInput: (input) => parse(input).kind === "accepted",
 });
@@ -147,7 +146,7 @@ const server = createServer(async (request, response) => {
     if (url.pathname.startsWith("/api/")) {
       const chunks = [];
       let size = 0;
-      for await (const chunk of request) { size += chunk.length; if (size > 16_384) throw new Error("body too large"); chunks.push(chunk); }
+      for await (const chunk of request) { size += chunk.length; if (size > 262_144) throw new Error("body too large"); chunks.push(chunk); }
       const abort = new AbortController();
       response.on("close", () => abort.abort());
       const result = await app.request(new Request(url, {
