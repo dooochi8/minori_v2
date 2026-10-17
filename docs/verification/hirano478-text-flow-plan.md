@@ -93,6 +93,16 @@ Nodeは `/Users/norihitohirano/.nvm/versions/node/v24.11.0/bin` をPATH先頭へ
 
 この17件は現行単体・静的UI検査であり、実HTTP、D1、通しの実ブラウザ成功を示さない。`pnpm verify`、接続後の独立2レビュー、CI、連続録画はまだ実施していない。
 
-独立読取担当は既存の入力→Prompt→Provider1回→3項目の出力型と、未接続のUI状態を確認した。担当の実モデル・effortは自己申告で未取得だったため、検証済みランタイム記録として数えない。
+独立読取担当は既存の入力→Prompt→Provider1回→3項目の出力型と、未接続のUI状態を確認した。担当の自己申告ではランタイム記録未取得だったが、主担当が `rollout-2026-10-17T19-05-10-01a14952-9158-75e2-b4bb-b987fd89ae76.jsonl` のsource親IDとturn_contextを照合し、model `gpt-6.1-sol`、effort `xhigh` を確認した。これは最終差分の独立レビューではない。
 
 親へ渡す具体的な依存は、472の検証済み固定SHA、PRとbase、型付き入力と構造化結果のclient、DraftとVersionとShareSnapshotのHTTP契約、本人・非先頭園を保つ復元方法、ローカル専用fixture起動方法。これらを受領後、通常mergeと固有consumer接続へ進む。
+
+## 全体検査の基準結果
+
+Node24の `pnpm verify` はlint、workspace境界、型検査まで成功し、基本試験495件中494件成功・1件失敗で終了コード1となった。API試験、DB試験、buildへは進んでいない。
+
+失敗は `tests/offline-draft-indexeddb.test.mjs:228` の `closing during a pending open settles the caller with storage_unavailable`。50msの期限を設けたPromise.raceで、期待する `OfflineDraftStoreError` の型検査が `false !== true` となり、試験全体は65.1msだった。タイミング依存の可能性はあるが、原因は未確定。共通の試験・実装は担当範囲外のため変更しない。
+
+同じ版・環境で `node --test tests/offline-draft-indexeddb.test.mjs` を単独再実行すると20件成功・失敗0・skip0となった。単独成功を全体成功に置き換えない。接続後の最終headでも必須の全体検査を実施する。
+
+未加工ログは専用worktreeの `tmp/hirano478/stage-a-verify.log` と `tmp/hirano478/stage-a-indexeddb-rerun.log` に保持する。Gitへ追加しない。2026-10-17 19:10 JSTのremote mainも開始SHA `f1cd4a7e20744ae11987ff207c2eeee55da2e3b9` と一致していた。
