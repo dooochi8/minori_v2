@@ -66,6 +66,7 @@ export interface DurableRunAcceptanceInput {
   readonly userId: string;
   readonly featureId: string;
   readonly operation: string;
+  readonly parentRunId?: string;
   readonly idempotencyKey: string;
   /** The API boundary must derive this fingerprint from the authenticated request payload. */
   readonly payloadFingerprint: string;
@@ -203,11 +204,28 @@ export interface CompleteDispatchInput extends DispatchLeaseInput {
   readonly providerRequestId?: string;
 }
 
-export interface AiRunResultInput {
+export interface AiRunImageResultInput {
+  readonly kind: "image";
+  readonly reference: string;
+  readonly retentionExpiresAt: string;
+  readonly fileId: string;
+  readonly objectKey: string;
+  readonly objectVersion: string;
+  readonly objectEtag: string;
+  readonly sha256: string;
+  readonly byteLength: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface AiRunTextResultInput {
+  readonly kind?: never;
   readonly reference: string;
   readonly content: string;
   readonly retentionExpiresAt: string;
 }
+
+export type AiRunResultInput = AiRunTextResultInput | AiRunImageResultInput;
 
 export interface FinalizeDispatchInput extends DispatchLeaseInput {
   readonly outcome: DispatchRunOutcome;
@@ -246,6 +264,12 @@ export class DurableAiRepository {
     const existing = await this.#findIdempotency(input);
     if (existing !== null) return this.#resolveExisting(input, existing);
 
+    if (input.parentRunId !== undefined) {
+      const parent = await this.getRun(input.parentRunId);
+      if (parent === null || parent.organizationId !== input.organizationId || parent.userId !== input.userId || parent.featureId !== input.featureId || !["succeeded", "failed", "cancelled"].includes(parent.status)) {
+        throw new DurableAiRepositoryError("INVALID_INPUT", "parent Run is unavailable");
+      }
+    }
     const runId = crypto.randomUUID();
     const attemptId = crypto.randomUUID();
     const dispatchId = crypto.randomUUID();
@@ -289,10 +313,15 @@ export class DurableAiRepository {
               ),
             );
           }
+          if (input.parentRunId !== undefined) {
+            const parentGuardId = `parent:${run.id}`;
+            statements.push(this.#database.prepare("INSERT INTO ai_dispatch_transaction_guards (id, assertion) SELECT ?1, CASE WHEN EXISTS (SELECT 1 FROM ai_runs WHERE id = ?2 AND organization_id = ?3 AND user_id = ?4 AND feature_id = ?5 AND status IN ('succeeded', 'failed', 'cancelled')) THEN 1 ELSE 0 END").bind(parentGuardId, input.parentRunId, input.organizationId, input.userId, input.featureId));
+            statements.push(this.#database.prepare("DELETE FROM ai_dispatch_transaction_guards WHERE id = ?1").bind(parentGuardId));
+          }
           statements.push(
             this.#database
             .prepare(
-              "INSERT INTO ai_runs (id, organization_id, user_id, feature_id, parent_run_id, operation, idempotency_key, payload_fingerprint, status, settlement_status, result_reference, created_at, updated_at, version) VALUES (?1, ?2, ?3, ?4, NULL, ?5, ?6, ?7, 'queued', 'not_started', NULL, ?8, ?8, 1)",
+              "INSERT INTO ai_runs (id, organization_id, user_id, feature_id, parent_run_id, operation, idempotency_key, payload_fingerprint, status, settlement_status, result_reference, created_at, updated_at, version) VALUES (?1, ?2, ?3, ?4, ?9, ?5, ?6, ?7, 'queued', 'not_started', NULL, ?8, ?8, 1)",
             )
             .bind(
               run.id,
@@ -303,6 +332,7 @@ export class DurableAiRepository {
               input.idempotencyKey,
               input.payloadFingerprint,
               input.acceptedAt,
+              input.parentRunId ?? null,
             ),
           );
           if (input.inputJson !== undefined && input.inputRetentionExpiresAt !== undefined) {
@@ -821,7 +851,19 @@ export class DurableAiRepository {
           requireInputRetention: input.requireInputRetention ?? result !== undefined,
         }),
     );
-    return !transition.duplicate;
+    if (!transition.duplicate) return true;
+    // Usage re-reads its source-event receipt after an ambiguous batch response.
+    // Confirm that the same atomic result and dispatch were committed as well.
+    const [committedRun, committedDispatch] = await Promise.all([
+      this.getRun(run.id),
+      this.getDispatch(input.dispatchKey),
+    ]);
+    return committedDispatch?.status === "completed" &&
+      committedRun?.organizationId === run.organizationId &&
+      committedRun.userId === run.userId &&
+      committedRun.resultReference === resultReference &&
+      committedRun.outcome?.kind === input.outcome.kind &&
+      committedRun.outcome.code === input.outcome.code;
   }
 
   /**

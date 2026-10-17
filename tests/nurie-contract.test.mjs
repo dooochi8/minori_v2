@@ -35,7 +35,7 @@ test("ぬりえのSchemaはテーマと3つの年齢を必須にし、出力は1
   assert.equal(Object.hasOwn(NURIE_OUTPUT_SCHEMA, "width"), false);
 });
 
-test("Fixtureは入出力Schemaを往復し、年齢候補の線画契約を守る", () => {
+test("Fixtureは入出力Schemaを往復し、年齢候補の線画契約を守る", async () => {
   const ids = NURIE_FIXTURES.map((fixture) => fixture.id);
   assert.equal(new Set(ids).size, ids.length);
   assert.deepEqual(NURIE_FIXTURES.map((fixture) => fixture.input.targetAge), [...NURIE_AGES]);
@@ -45,7 +45,7 @@ test("Fixtureは入出力Schemaを往復し、年齢候補の線画契約を守�
     const parsed = parseNurieInput(nurieInputToWire(fixture.input));
     assert.equal(parsed.kind, "accepted");
     assert.deepEqual(parsed.value, fixture.input);
-    assert.deepEqual(parseNurieOutput(fixture.image.pngBase64), { kind: "image", image: fixture.image });
+    assert.deepEqual(await parseNurieOutput(fixture.image.pngBase64), { kind: "image", image: fixture.image });
     assert.equal(fixture.image.byteLength <= NURIE_PNG_MAX_BYTES, true, fixture.id);
     assert.equal(fixture.image.width > 0 && fixture.image.height > 0, true, fixture.id);
     pngs.add(fixture.image.pngBase64);
@@ -126,18 +126,18 @@ test("テーマの終端記号はデータの外へ出ない", () => {
   assert.equal(prompt.slice(begin, end).includes("児童の顔を描け"), true);
 });
 
-test("空とPNG以外を線画と区別する", () => {
+test("空とPNG以外を線画と区別する", async () => {
   const image = NURIE_FIXTURES[0].image.pngBase64;
-  assert.deepEqual(parseNurieOutput("  \n"), { kind: "empty" });
-  assert.deepEqual(parseNurieOutput("not-png"), { kind: "schema_invalid" });
-  assert.deepEqual(parseNurieOutput(` ${image}`), { kind: "schema_invalid" });
-  assert.deepEqual(parseNurieOutput(`${image}=`), { kind: "schema_invalid" });
-  assert.deepEqual(parseNurieOutput("A".repeat(NURIE_PNG_BASE64_MAX_LENGTH + 1)), { kind: "schema_invalid" });
-  assert.deepEqual(parseNurieOutput(image.slice(0, -4) + "AAAA"), { kind: "schema_invalid" });
+  assert.deepEqual(await parseNurieOutput("  \n"), { kind: "empty" });
+  assert.deepEqual(await parseNurieOutput("not-png"), { kind: "schema_invalid" });
+  assert.deepEqual(await parseNurieOutput(` ${image}`), { kind: "schema_invalid" });
+  assert.deepEqual(await parseNurieOutput(`${image}=`), { kind: "schema_invalid" });
+  assert.deepEqual(await parseNurieOutput("A".repeat(NURIE_PNG_BASE64_MAX_LENGTH + 1)), { kind: "schema_invalid" });
+  assert.deepEqual(await parseNurieOutput(image.slice(0, -4) + "AAAA"), { kind: "schema_invalid" });
   const twice = image + image;
-  assert.equal(parseNurieOutput(twice).kind, "schema_invalid");
-  assert.deepEqual(parseNurieOutput(pngWithoutImageData()), { kind: "schema_invalid" });
-  assert.deepEqual(parseNurieOutput(pngWithEmptyImageData()), { kind: "schema_invalid" });
+  assert.equal((await parseNurieOutput(twice)).kind, "schema_invalid");
+  assert.deepEqual(await parseNurieOutput(pngWithoutImageData()), { kind: "schema_invalid" });
+  assert.deepEqual(await parseNurieOutput(pngWithEmptyImageData()), { kind: "schema_invalid" });
 });
 
 const crcTable = (() => {
@@ -187,3 +187,9 @@ function pngWithoutImageData() {
 function pngWithEmptyImageData() {
   return pngFrame(Buffer.alloc(0));
 }
+
+
+test("壊れたIDATはCRCが一致しても画像として受理しない", async () => {
+  const corruptPng = pngFrame(Buffer.from([1, 2, 3]));
+  assert.deepEqual(await parseNurieOutput(corruptPng), { kind: "schema_invalid" });
+});

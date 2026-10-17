@@ -1,5 +1,6 @@
 export * from "./features.js";
 export * from "./feature-manifest.js";
+export * from "./image-generation.js";
 export * from "./mail-reply.js";
 export * from "./seisaku.js";
 export * from "./nurie.js";

@@ -78,6 +78,8 @@ test("詳細projectionはGET Runのsnake_caseを読み、結果はsucceededか�
     status: "succeeded",
     settlementStatus: "settled",
     result: { reference: "artifact-1", content: "安全な結果" },
+    outcome: { kind: "completed", code: null },
+    artifactIds: [],
   };
   assert.deepEqual(parseAiRunResponse(wire, "run-1", "garden-a", "user-a"), record);
   assert.deepEqual(

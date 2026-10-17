@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { imagePng } from "./helpers/png.mjs";
 
 import { NURIE_FIXTURES, featureAccess, nurieInputToWire } from "../packages/contracts/dist/index.js";
 
@@ -185,4 +186,30 @@ test("画像Capabilityが無い差込口は呼ばず、受付不明は失敗に�
     provider: imageMock([{ kind: "acceptance_unknown", errorCode: "provider_timeout" }]),
   });
   assert.deepEqual(pending, { kind: "acceptance_unknown", code: "provider_timeout" });
+});
+
+test("壊れたIDATはfailed/schema_invalidにし、通信も公開もしない", async () => {
+  const { result, calls } = await withoutNetwork(() => ai.executeNurie({
+    runId: "run-nurie-corrupt-idat",
+    body: nurieInputToWire(fixture.input),
+    provider: imageMock([{ kind: "succeeded", output: imagePng({ compressed: Buffer.from([1, 2, 3]) }), delivery: "complete" }]),
+  }));
+  assert.deepEqual(result, { kind: "failed", code: "schema_invalid" });
+  assert.equal(calls.length, 0);
+  assert.deepEqual(featureAccess("nurie"), { registered: true, runnable: false, allowed: false });
+});
+
+
+test("Provider request ID・attempt番号・AbortSignalを画像Run境界で維持する", async () => {
+  const controller = new AbortController();
+  let calls = 0;
+  const provider = { id: "image-test", modelId: "image-test", capabilities: new Set(["image"]), async execute(request, signal) {
+    calls++; assert.equal(request.attemptNumber, 2); assert.equal(signal, controller.signal); assert.equal(request.maxOutputTokens, 4096);
+    return { kind: "refused", refusalCode: "provider_refusal", providerRequestId: "preserved-request-id" };
+  } };
+  const result = await ai.executeNurie({ runId: "image-preserve", body: nurieInputToWire(fixture.input), provider, attemptNumber: 2, signal: controller.signal });
+  assert.deepEqual(result, { kind: "refused", code: "provider_refusal", providerRequestId: "preserved-request-id" });
+  controller.abort();
+  assert.deepEqual(await ai.executeNurie({ runId: "image-aborted", body: nurieInputToWire(fixture.input), provider, signal: controller.signal }), { kind: "acceptance_unknown", code: "provider_execution_state_unknown" });
+  assert.equal(calls, 1);
 });
