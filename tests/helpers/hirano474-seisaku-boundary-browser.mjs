@@ -26,6 +26,7 @@ async function one(name, scenario) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, permissions: ["clipboard-read", "clipboard-write"], recordVideo: { dir: directory, size: { width: 1280, height: 800 } } });
   let closing = false;
   const transportFailures = [];
+  const responseBodies = new WeakMap();
   await context.route("**/*", async (route) => {
     const request = route.request();
     const target = new URL(request.url());
@@ -34,6 +35,7 @@ async function one(name, scenario) {
       if (target.origin === origin && target.pathname.startsWith("/api/")) {
         const response = await route.fetch({ timeout: 180000, maxRedirects: 0 });
         const body = await response.body();
+        responseBodies.set(request, body);
         console.log(JSON.stringify({ realBufferedResponse: true, method: request.method(), status: response.status(), path: target.pathname, bytes: body.length }));
         return await route.fulfill({ response, body });
       }
@@ -67,6 +69,11 @@ async function one(name, scenario) {
     await page.getByRole("button", { name: "確認へ進む", exact: true }).click();
     await page.getByRole("button", { name: "確認して続ける", exact: true }).click();
   }
+  function bufferedJson(response) {
+    const body = responseBodies.get(response.request());
+    assert.ok(body, "real response body must be collected before browser navigation");
+    return JSON.parse(body.toString("utf8"));
+  }
   async function prepare(nonFirstGarden = false) {
     await login();
     await page.goto(`${origin}/ai/seisaku`);
@@ -77,7 +84,7 @@ async function one(name, scenario) {
       await gardens.selectOption(options[1]);
     }
     await input();
-    const response = page.waitForResponse((item) => item.request().method() === "POST" && /\/artifacts\/[^/]+\/drafts$/u.test(new URL(item.url()).pathname)).then((item) => item.json());
+    const response = page.waitForResponse((item) => item.request().method() === "POST" && /\/artifacts\/[^/]+\/drafts$/u.test(new URL(item.url()).pathname)).then(bufferedJson);
     await page.getByRole("button", { name: "製作レシピを生成", exact: true }).click();
     const draft = await response;
     await panel.getByText("下書きを保存しました。", { exact: true }).waitFor();
@@ -412,7 +419,7 @@ try {
     await panel.getByRole("textbox", { name: "タイトル", exact: true }).fill(expected);
     await panel.getByText("下書きを保存しました。", { exact: true }).waitFor();
     async function regenerate() {
-      const created = page.waitForResponse((r) => r.request().method() === "POST" && /\/artifacts\/[^/]+\/drafts$/u.test(new URL(r.url()).pathname)).then((r) => r.json());
+      const created = page.waitForResponse((r) => r.request().method() === "POST" && /\/artifacts\/[^/]+\/drafts$/u.test(new URL(r.url()).pathname)).then(bufferedJson);
       await page.getByRole("button", { name: "製作レシピを再生成", exact: true }).click();
       const draft = await created;
       await panel.getByText("下書きを保存しました。", { exact: true }).waitFor();
@@ -431,7 +438,7 @@ try {
   });
   await one("dirty-history-switch-confirms-and-discards", async ({ page, context, panel, prepare, value }) => {
     const { runId: firstRunId } = await prepare();
-    const created = page.waitForResponse((r) => r.request().method() === "POST" && /\/artifacts\/[^/]+\/drafts$/u.test(new URL(r.url()).pathname)).then((r) => r.json());
+    const created = page.waitForResponse((r) => r.request().method() === "POST" && /\/artifacts\/[^/]+\/drafts$/u.test(new URL(r.url()).pathname)).then(bufferedJson);
     await page.getByRole("button", { name: "製作レシピを再生成", exact: true }).click();
     const second = await created;
     await panel.getByText("下書きを保存しました。", { exact: true }).waitFor();
@@ -473,7 +480,7 @@ try {
     assert.equal(posts.length, 0);
     const maximum = "🌱".repeat(4096);
     await page.locator("#seisaku-title").fill(maximum);
-    const created = page.waitForResponse((r) => r.request().method() === "POST" && /\/artifacts\/[^/]+\/drafts$/u.test(new URL(r.url()).pathname)).then((r) => r.json());
+    const created = page.waitForResponse((r) => r.request().method() === "POST" && /\/artifacts\/[^/]+\/drafts$/u.test(new URL(r.url()).pathname)).then(bufferedJson);
     await page.getByRole("button", { name: "製作レシピを生成", exact: true }).click();
     const draft = await created;
     await panel.getByText("下書きを保存しました。", { exact: true }).waitFor();
