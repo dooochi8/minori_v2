@@ -201,3 +201,8 @@ Stage F head71edd79/cleanで型・lint・製作/共有editor/IndexedDB関連48�
 13境界は受付後認可503のpending維持、園/Session401遅延200排除、現在入力copyまで4件を完了した後、context終了で実応答bodyがdisposedとなる検証側の未捕捉例外で中断。suite成功にしない。stage-f-boundary-harness-failure.jsonと全logを保持。終了フラグ後の破棄だけを吸収し、通常実行中のtransport失敗は記録してcaseを不合格にする。製品source/判定値は変えず、境界のみ取り直す。保存通しは同じ製品/設定/入力/受入条件で、変更はhelper終了処理だけのため再利用する。
 
 HTTP52の5ef証拠も、5ef..現headでAPI製品/packages/HTTP脚本が不変であることを確認してAPI範囲に限り再利用。新shared editorのコピー拒否回帰や受付GET回復の代替にはしない。
+
+
+Stage F head775321e/clean/Node24の通常route13境界は全件成功、transport失敗0。受付後認可503でpendingキーreload維持/POST1、遅延した実200の園/Session/別本人排除、現在入力copy、未所属拒否、Draft loading/unavailable時再生成禁止、Clipboard NotAllowedError後も編集/autosave/reload、POST400時未保存保持、履歴取消後の保存済み再生成、dirty履歴破棄、4096codepoint、revision409の両値保持を確認。
+
+同fixture stop改行→6表D1 dump→正常dispose/exit0。コピー拒否Runb35dcfd5-670d-407b-bcce-e78da1256551/Drafte9ea557c-b8f8-426c-8d7f-553e668496b3はrevision2/Version0/末尾空白込みtitle一致。Draft読込回復・履歴取消後再生成・emoji4096の保存値も一致。Provider16/各1credit。原本stage-f-boundaries-green-manifest.json、stage-f-fixture-2-d1.json。受付後Run GET unavailableの回復は13件へ含まれず、依然共有retry/receipt契約待ち。prepared脚本stage-f-accepted-recovery-scenarios.mjsは未実行。
