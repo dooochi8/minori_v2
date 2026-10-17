@@ -175,6 +175,7 @@ const server = createServer(async (request, response) => {
 server.listen(port, "127.0.0.1");
 await once(server, "listening");
 console.log(`Synthetic local text fixture ready: ${origin}/_preview`);
+let stopping;
 if (process.argv.includes("--check")) {
   try {
     const http = (pathname, { body, cookie = owner.cookie, headers = {}, method } = {}) => fetch(origin + pathname, { method: method ?? (body ? "POST" : "GET"), headers: { origin, cookie, ...(body ? { "content-type": "application/json" } : {}), ...headers }, ...(body ? { body: JSON.stringify(body) } : {}) });
@@ -243,7 +244,6 @@ if (process.argv.includes("--check")) {
     console.log(JSON.stringify({ fixture: "HIRANO-472", http: true, localD1: true, providerCalls, results }));
   } finally { await stop(); }
 }
-let stopping;
 async function stop() {
   if (stopping) return stopping;
   stopping = (async () => {
