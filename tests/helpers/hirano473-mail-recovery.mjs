@@ -10,7 +10,7 @@ assert.equal(execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).tr
 assert.equal(execFileSync("git", ["status", "--porcelain"], { encoding: "utf8" }).trim(), "");
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE_PATH);
 const output = path.join(prior.output, "recovery"); await fs.mkdir(output, { recursive: true });
-const result = { sourceVersion: prior.sourceVersion, output, steps: [], http: [], notice: "ローカル合成データ。受付前の認可通信切断と、認可成功後のClipboard NotAllowedErrorを注入する。OS権限UI自体の試験ではない。" };
+const result = { validationHelper: process.env.HIRANO473_VALIDATION_SHA, sourceVersion: prior.sourceVersion, output, steps: [], http: [], notice: "ローカル合成データ。受付前の認可通信切断と、認可成功後のClipboard NotAllowedErrorを注入する。OS権限UI自体の試験ではない。" };
 const browser = await chromium.launch({ headless: true });
 const context = await browser.newContext({ recordVideo: { dir: output, size: { width: 1280, height: 800 } } }); context.setDefaultTimeout(120000);
 await context.route("**/*", (route) => new URL(route.request().url()).origin === prior.origin ? route.continue() : route.abort());
@@ -33,6 +33,7 @@ try {
   await page.locator("#mail-subject").fill(manual.subject); await page.locator("#mail-body").fill(manual.body);
   await page.locator("#mail-original-email").fill("園庭開放は中止です。振替日は未定です。"); await page.locator("#mail-reply-points").fill("了解した。振替日が決まってから案内する。");
   await page.getByRole("button", { name: "確認へ進む", exact: true }).click(); await page.getByRole("button", { name: "確認して続ける", exact: true }).click();
+  await page.getByRole("heading", { name: "入力内容を確認しました", exact: true }).waitFor();
   let failed = false; const fail = async (route) => { if (failed) return route.continue(); failed = true; await route.abort("failed"); };
   await context.route("**/api/auth/get-session", fail);
   await page.getByRole("button", { name: "返信文面を生成", exact: true }).click(); await page.getByRole("button", { name: "編集を引き継いで生成", exact: true }).click();

@@ -206,3 +206,16 @@ Stage Hはstdin stop/同D1 dump/fixtureStopped:true/disposed:true/exit0を確認
 ### Stage I: 固定379の通常取り込み
 
 親が許可したPR120の固定379cac68e27dad4760963c0b9e1de3287628086aだけを通常mergeし、fc796a574970a5db99064433b8ca88ccde1f4cf3を作成した。両親は69e55b4と379cac6。共有4パス（session test/persistent editor/契約文書/IndexedDB test）は379のblobと全一致、メール固有19パスは69eとの差分0、競合0。`stage-i-merge-audit.json`にblob/両親/保持パスを保存。Clipboard拒否を保存エラーに波及させない上流修正が目的で、busy公開契約はまだ含まれない。通常画面の新build・copy拒否後の保存継続・固有回帰・全verify・最終2レビュー/CIはこれから実施する。
+
+
+### Stage Iの実動作結果と補助の訂正
+
+bf68229/379固定の通常mailは全通し操作と11.24秒動画の実再生（readyState4/currentTime1.521/errorなし）まで成功。原本 `browser-2026-10-17T12-39-10.688Z`、Run fa406421-893e-4dba-95a0-de37bb30bd0f、Draft 6fe63902-8bfa-4a2e-9395-228d9391f98c、Snapshot 0dbcd344-a992-4720-8aee-e4b22d0e83b4。初回manual保持と破棄の保存/reload/追加POST0も同じ固定版で成功（12-46-48.849Z / 12-51-47.736Z）。
+
+最初のrecovery補助はfeature.available確定前に認可通信を切断し、availableの確認自体を失敗させて生成前にtimeoutした。原本を保全し、利用可の見出し確定後に注入するprivate補助（SHA256 fcdfd49680818e1faea48802bb00601543e3bd5dbab223e6e07825c017e4f921）で再実行した。受付前error/Run=null/POST0でもmanual2欄の原文を表示・編集でき、再試行の保持確認を経て新Draftへ正確に初期保存できた。さらに認可後のClipboard NotAllowedErrorを注入し、編集/版保存が有効、自動保存revision2、reload本文一致、追加生成POST0を実証。OSの権限UI拒否そのものは未検証。この補正をtracked helperへ反映する。
+
+Stage H/IのUI401待機timeoutは、実Draft401を返しても元のブラウザSessionは有効なままで、親shellの再認可により正当にEditorが再表示されたのに、一時的なmail固有見出しを固定で待っていた補助の期待が原因だった。実401がHTTPに記録されている。Editor準備待機の追加だけでは解消しなかったことも保持する。補正したprivate境界（SHA256 82f5b8cf54a8ba75acf4059aa2e9cde1185b62357ab3071b9c2cdb816e207022）は、同じAPIへCookieなしで取得した実401を返す前にcontext Cookieも破棄し、Session再確認でも未認証となる整合した失効条件へ揃えた。Editor消去/clipboard不変、その後の実ログインを確認し、empty/refused/failed/unknown/受付後認可失敗のUI分類とunknown reload時のPOST不増までcore assertionsが成功。旧失敗原本は削除しない。修正をtracked helperへ反映する。
+
+実HTTP補助も統合後の版で全成功。全試行を含む実行前期待と同じD1採取がProvider16/Run16=success8,failed6,pending2、AI結果8、Draft7、Version22、Share3=active2/revoked1、quota16で一致した。元AI/最終Draft/Snapshot、Run→artifact→Draft→Versionの関連、clipboard拒否後Draft revision2/Version0、成功credit各1/失敗release/unknownreconcileを照合。受付後認可失敗のUIはrunId:nullでもDB側に成功結果があり、両者を混同しない。stdin stop、fixtureStopped/disposed、exit0を確認済み。追加1Runは最初の境界補助の再生成分として期待へ明記し、未実行ケースを0や成功で埋めない。原本 `stage-i-expectations.json` / `stage-i-d1-audit.json`。
+
+ここまでの共有blobは379のまま。復元/明示保存busyの公開不足は未解決で、最終In Review/Doneではない。補助・文書だけの次commitでは製品treeのbf一致を照合し、実操作証拠の版対応を明示する。正規の全verifyと最終head CIは継続する。

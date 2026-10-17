@@ -12,7 +12,7 @@ assert.equal(execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).tr
 assert.equal(execFileSync("git", ["status", "--porcelain"], { encoding: "utf8" }).trim(), "");
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE_PATH);
 const output = path.join(prior.output, "boundaries"); await fs.mkdir(output, { recursive: true });
-const result = { sourceVersion: prior.sourceVersion, origin: prior.origin, output, notice: "ローカル検証・合成データ・実Provider未使用。遅延応答は同じ実HTTP200を保持して返す。401は同じローカルAPIへCookieなしで要求した実応答。", steps: [], http: [], errors: [] };
+const result = { validationHelper: process.env.HIRANO473_VALIDATION_SHA, sourceVersion: prior.sourceVersion, origin: prior.origin, output, notice: "ローカル検証・合成データ・実Provider未使用。遅延応答は同じ実HTTP200を保持して返す。401は同じローカルAPIへCookieなしで要求した実応答。返す前にこのcontextのCookieも破棄し、Session再確認を実未認証に揃える。", steps: [], http: [], errors: [] };
 const note = (name, values = {}) => { result.steps.push({ name, ...values }); console.log(name); };
 const browser = await chromium.launch({ headless: true, slowMo: 50 });
 const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, recordVideo: { dir: output, size: { width: 1280, height: 800 } } });
@@ -121,9 +121,10 @@ try {
   await new Promise((resolve) => setTimeout(resolve, 1000)); await clipboard("対象変更ではコピーしない"); note("real-old-200-after-target-change-never-writes-clipboard", { httpStatus: old.status() });
   await page.evaluate(() => navigator.clipboard.writeText("401ではコピーしない"));
   const pattern = `**/api/v1/drafts/${prior.draftId}`; let denied = false;
-  const deny = async (route) => { if (denied || route.request().method() !== "GET") return route.continue(); denied = true; const response = await fetch(route.request().url(), { headers: { origin: prior.origin, "x-minori-organization-id": prior.gardenId } }); assert.equal(response.status, 401); result.actualDeniedHttp = { path: new URL(route.request().url()).pathname, status: response.status }; await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: await response.text() }); };
-  await context.route(pattern, deny); await editor().getByRole("button", { name: "本文をコピー", exact: true }).click(); await heading("利用権限を確認できません");
+  const deny = async (route) => { if (denied || route.request().method() !== "GET") return route.continue(); denied = true; const response = await fetch(route.request().url(), { headers: { origin: prior.origin, "x-minori-organization-id": prior.gardenId } }); assert.equal(response.status, 401); result.actualDeniedHttp = { path: new URL(route.request().url()).pathname, status: response.status }; await context.clearCookies(); await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: await response.text() }); };
+  await context.route(pattern, deny); await editor().getByRole("button", { name: "本文をコピー", exact: true }).click(); await page.waitForFunction(() => document.querySelectorAll(".mail-compose-persistent").length === 0);
   assert.equal(await page.locator(".mail-compose-persistent").count(), 0); await clipboard("401ではコピーしない"); await context.unroute(pattern, deny); note("actual-local-401-clears-editor-and-never-copies");
+  await page.goto(prior.origin + "/login"); await page.getByLabel("メールアドレス", { exact: true }).fill("owner@example.test"); await page.getByLabel("パスワード", { exact: true }).fill("local-only-preview-password"); await page.getByRole("button", { name: "ログイン", exact: true }).click(); await heading("プレビュー園長さん");
   const titles = { empty: "返信文面は空の結果でした", refused: "返信文面の作成が拒否されました", failed: "返信文面を作成できませんでした", unknown: "受付・処理結果を確認できません", "after-auth-failure": "受付・処理結果を確認できません" };
   for (const [kind, title] of Object.entries(titles)) {
     await page.goto(prior.origin + "/ai/mail"); await heading("返信の材料を入力"); await confirm(`fixture-${kind}`);
