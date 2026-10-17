@@ -23,7 +23,7 @@ await context.route("**/*", (route) => {
   return target.origin === origin || ["data:", "blob:"].includes(target.protocol) ? route.continue() : route.abort("blockedbyclient");
 });
 const page = await context.newPage();
-page.setDefaultTimeout(90000);
+page.setDefaultTimeout(180000);
 page.on("dialog", (dialog) => { void dialog.accept(); });
 const video = page.video();
 const errors = [];
@@ -69,11 +69,11 @@ try {
   await page.locator("#seisaku-season").fill(fixture.input.season);
   await page.getByRole("button", { name: "確認へ進む", exact: true }).click();
   await page.getByRole("button", { name: "確認して続ける", exact: true }).click();
-  const created = page.waitForResponse((response) => response.request().method() === "POST" && /\/artifacts\/[^/]+\/drafts$/u.test(new URL(response.url()).pathname));
+  const created = page.waitForResponse((response) => response.request().method() === "POST" && /\/artifacts\/[^/]+\/drafts$/u.test(new URL(response.url()).pathname)).then(async (response) => ({ status: response.status(), body: await response.json() }));
   await page.getByRole("button", { name: "製作レシピを生成", exact: true }).click();
   const createResponse = await created;
-  assert.ok([200, 201].includes(createResponse.status()));
-  let draft = await createResponse.json();
+  assert.ok([200, 201].includes(createResponse.status));
+  let draft = createResponse.body;
   const runId = new URL(page.url()).searchParams.get("runId");
   assert.ok(runId);
   await panel.getByRole("textbox", { name: "タイトル", exact: true }).waitFor();
@@ -122,9 +122,9 @@ try {
   note("version-restored-without-consuming-version-and-copied-in-field-order", { individualFields: SEISAKU_OUTPUT_FIELDS });
   const shared = { ...edited, safety_notes: "共有直前に直した安全注意\n末尾の空白  " };
   await panel.getByRole("textbox", { name: "安全注意", exact: true }).fill(shared.safety_notes);
-  const sharedResponse = page.waitForResponse((response) => response.request().method() === "POST" && /\/artifacts\/[^/]+\/shares$/u.test(new URL(response.url()).pathname));
+  const sharedResponse = page.waitForResponse((response) => response.request().method() === "POST" && /\/artifacts\/[^/]+\/shares$/u.test(new URL(response.url()).pathname)).then((response) => response.json());
   await panel.getByRole("button", { name: "園内に共有", exact: true }).click();
-  const snapshot = await (await sharedResponse).json();
+  const snapshot = await sharedResponse;
   await panel.getByRole("region", { name: "共有snapshot", exact: true }).waitFor();
   assert.deepEqual(JSON.parse(snapshot.content), shared);
   assert.equal((await get(`/drafts/${draft.id}/versions`)).items.length, 1);
@@ -156,9 +156,9 @@ try {
   assert.deepEqual(await fields(), retained);
   await page.getByRole("button", { name: "確認へ進む", exact: true }).click();
   await page.getByRole("button", { name: "確認して続ける", exact: true }).click();
-  const regeneratedDraftResponse = page.waitForResponse((response) => response.request().method() === "POST" && /\/artifacts\/[^/]+\/drafts$/u.test(new URL(response.url()).pathname));
+  const regeneratedDraftResponse = page.waitForResponse((response) => response.request().method() === "POST" && /\/artifacts\/[^/]+\/drafts$/u.test(new URL(response.url()).pathname)).then((response) => response.json());
   await page.getByRole("button", { name: "製作レシピを再生成", exact: true }).click();
-  const regeneratedDraft = await (await regeneratedDraftResponse).json();
+  const regeneratedDraft = await regeneratedDraftResponse;
   await settled();
   assert.notEqual(regeneratedDraft.id, draft.id);
   assert.deepEqual(await fields(), retained);

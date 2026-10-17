@@ -72,6 +72,7 @@ export function SeisakuComposeForm({
   const [savedEditor, setSavedEditor] = useState<TextEditorState<"seisaku"> | null>(null);
   const initialDraft = useMemo(() => target !== null && view.kind === "draft" && handoff?.runId === view.runId
     ? { target, value: handoff.value } : undefined, [target, view, handoff]);
+  const editorReady = savedEditor?.target === target && savedEditor?.kind === "ready";
   const editorDirty = savedEditor?.target === target && savedEditor?.kind === "ready" && savedEditor.dirty;
   function editorChanged(state: TextEditorState<"seisaku">) {
     if (state.target !== activeTarget.current) return;
@@ -153,19 +154,19 @@ export function SeisakuComposeForm({
     setLaunching(false);
   }, [pendingGeneration, generation.runId, generation.state, view]);
 
-  const canGenerate = generation.available && check.phase === "confirmed" && !generation.busy && !launching && view.kind !== "unknown" && (
+  const canGenerate = generation.available && check.phase === "confirmed" && !generation.busy && !launching && view.kind !== "unknown" && (view.kind !== "draft" || editorReady) && (
     generation.runId === null || (generation.state.kind === "ready" && ["succeeded", "failed", "cancelled"].includes(generation.state.run.status) && generation.state.run.outcome !== null)
   );
 
   async function generate() {
-    if (!canGenerate || operation.current !== null) return;
+    const current = currentEditor.current;
+    if (!canGenerate || operation.current !== null || (view.kind === "draft" && (current?.target !== target || current?.kind !== "ready"))) return;
     const parsed = parseSeisakuInput({ source_materials: sourceMaterials, target_age: targetAge, season });
     if (parsed.kind !== "accepted") {
       setCheck((current) => reduceSeisakuCheck(reduceSeisakuCheck(current, { type: "edit" }), { type: "continue", draft: { sourceMaterials, targetAge, season } }));
       return;
     }
     const input = { ...seisakuInputToWire(parsed.value) };
-    const current = currentEditor.current;
     const inherited = current?.target === target && current?.kind === "ready" ? current.value
       : handoff?.runId === generation.runId ? handoff.value
       : generation.runId === null && editor.edited ? draft : null;
@@ -416,6 +417,7 @@ export function SeisakuComposeForm({
             <p className="step-label">GENERATION</p>
             <h2 id="seisaku-generate-title">製作レシピの生成</h2>
             <p id="seisaku-generation-note">確認した素材・対象年齢・季節を送信します。再生成時は現在の編集内容を新しい下書きへ引き継ぎます。AIの原文は別に確認できます。</p>
+            {view.kind === "draft" && !editorReady ? <p role="status">保存済みの編集を確認してから再生成できます。下書きを取得できない場合は「保存内容を再読込」を押してください。</p> : null}
           </div>
           <button className="seisaku-compose-generate" type="submit" disabled={!canGenerate} aria-disabled={!canGenerate} aria-describedby="seisaku-generation-note">
             {generation.busy ? "生成状況を確認中…" : generation.runId === null ? "製作レシピを生成" : "製作レシピを再生成"}

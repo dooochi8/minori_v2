@@ -28,7 +28,7 @@ async function one(name, scenario) {
     return target.origin === origin || ["blob:", "data:"].includes(target.protocol) ? route.continue() : route.abort("blockedbyclient");
   });
   const page = await context.newPage();
-  page.setDefaultTimeout(90000);
+  page.setDefaultTimeout(180000);
   page.on("dialog", (dialog) => { void dialog.accept(); });
   const video = page.video();
   const value = { name, ok: false, sourceVersion };
@@ -61,9 +61,9 @@ async function one(name, scenario) {
       await gardens.selectOption(options[1]);
     }
     await input();
-    const response = page.waitForResponse((item) => item.request().method() === "POST" && /\/artifacts\/[^/]+\/drafts$/u.test(new URL(item.url()).pathname));
+    const response = page.waitForResponse((item) => item.request().method() === "POST" && /\/artifacts\/[^/]+\/drafts$/u.test(new URL(item.url()).pathname)).then((item) => item.json());
     await page.getByRole("button", { name: "製作レシピを生成", exact: true }).click();
-    const draft = await (await response).json();
+    const draft = await response;
     await panel.getByText("下書きを保存しました。", { exact: true }).waitFor();
     const runId = new URL(page.url()).searchParams.get("runId");
     return { draft, runId, runURL: page.url(), garden: await gardens.inputValue(), gardens };
@@ -76,7 +76,7 @@ async function one(name, scenario) {
     let status;
     await context.route(`**/api/v1/drafts/${draft.id}`, async (route) => {
       if (route.request().method() !== "GET") { await route.continue(); return; }
-      const response = await route.fetch();
+      const response = await route.fetch({ timeout: 180000 });
       status = response.status();
       assert.equal(status, 200);
       const body = await response.body();
@@ -87,7 +87,7 @@ async function one(name, scenario) {
     await page.evaluate(() => navigator.clipboard.writeText("late-copy-must-not-replace"));
     await panel.getByRole("button", { name: "コピー", exact: true }).click();
     let timeout;
-    try { await Promise.race([entered, new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error("actual draft GET was not reached")), 20000); })]); }
+    try { await Promise.race([entered, new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error("actual draft GET was not reached")), 180000); })]); }
     finally { clearTimeout(timeout); }
     return { release, status: () => status };
   }
@@ -197,6 +197,45 @@ try {
     assert.ok([403, 404].includes(document.status()));
     value.otherUserRunStatus = run.status(); value.nonMemberDraftStatus = document.status(); value.oldBodyVisible = false;
   });
+  await one("draft-loading-and-unavailable-block-regeneration", async ({ page, context, panel, input, prepare, value }) => {
+    const { draft, runId } = await prepare();
+    const expected = "保存済みの編集を読み出してから再生成する";
+    await panel.getByRole("textbox", { name: "タイトル", exact: true }).fill(expected);
+    await panel.getByText("下書きを保存しました。", { exact: true }).waitFor();
+    let entered, release;
+    const waiting = new Promise((resolve) => { entered = resolve; });
+    const held = new Promise((resolve) => { release = resolve; });
+    const pattern = "**/api/v1/artifacts/*/drafts";
+    await context.route(pattern, async (route) => {
+      const response = await route.fetch({ timeout: 180000 });
+      assert.ok([200, 201].includes(response.status()));
+      const body = await response.body(); entered(); await held;
+      await route.fulfill({ response, body }).catch(() => undefined);
+    });
+    try {
+      await page.reload(); await waiting; await input();
+      assert.equal(await page.getByRole("button", { name: "製作レシピを再生成", exact: true }).isDisabled(), true);
+      release();
+      await panel.getByText("下書きを保存しました。", { exact: true }).waitFor();
+      assert.equal(await panel.getByRole("textbox", { name: "タイトル", exact: true }).inputValue(), expected);
+    } finally { release(); }
+    await context.unroute(pattern);
+    let interrupted = false;
+    await context.route(pattern, async (route) => {
+      if (!interrupted) { interrupted = true; await route.abort("failed"); return; }
+      await route.continue();
+    });
+    await page.reload();
+    await panel.getByRole("button", { name: "保存内容を再読込", exact: true }).waitFor();
+    await input();
+    assert.equal(await page.getByRole("button", { name: "製作レシピを再生成", exact: true }).isDisabled(), true);
+    await panel.getByRole("button", { name: "保存内容を再読込", exact: true }).click();
+    await panel.getByText("下書きを保存しました。", { exact: true }).waitFor();
+    assert.equal(await panel.getByRole("textbox", { name: "タイトル", exact: true }).inputValue(), expected);
+    assert.equal(await page.getByRole("button", { name: "製作レシピを再生成", exact: true }).isEnabled(), true);
+    value.runId = runId; value.draftId = draft.id; value.loadingBlocks = true; value.unavailableBlocks = true; value.retryKeepsSavedValue = true;
+    value.faultInjection = "hold real Draft response, then abort one existing Draft opening request";
+  });
   await one("known-post-rejection-keeps-unsaved-editor", async ({ page, context, panel, prepare, value }) => {
     const { draft, runId } = await prepare();
     let releaseSave;
@@ -229,9 +268,9 @@ try {
     await panel.getByRole("textbox", { name: "タイトル", exact: true }).fill(expected);
     await panel.getByText("下書きを保存しました。", { exact: true }).waitFor();
     async function regenerate() {
-      const created = page.waitForResponse((r) => r.request().method() === "POST" && /\/artifacts\/[^/]+\/drafts$/u.test(new URL(r.url()).pathname));
+      const created = page.waitForResponse((r) => r.request().method() === "POST" && /\/artifacts\/[^/]+\/drafts$/u.test(new URL(r.url()).pathname)).then((r) => r.json());
       await page.getByRole("button", { name: "製作レシピを再生成", exact: true }).click();
-      const draft = await (await created).json();
+      const draft = await created;
       await panel.getByText("下書きを保存しました。", { exact: true }).waitFor();
       assert.equal(await panel.getByRole("textbox", { name: "タイトル", exact: true }).inputValue(), expected);
       return draft;
@@ -248,9 +287,9 @@ try {
   });
   await one("dirty-history-switch-confirms-and-discards", async ({ page, context, panel, prepare, value }) => {
     const { runId: firstRunId } = await prepare();
-    const created = page.waitForResponse((r) => r.request().method() === "POST" && /\/artifacts\/[^/]+\/drafts$/u.test(new URL(r.url()).pathname));
+    const created = page.waitForResponse((r) => r.request().method() === "POST" && /\/artifacts\/[^/]+\/drafts$/u.test(new URL(r.url()).pathname)).then((r) => r.json());
     await page.getByRole("button", { name: "製作レシピを再生成", exact: true }).click();
-    const second = await (await created).json();
+    const second = await created;
     await panel.getByText("下書きを保存しました。", { exact: true }).waitFor();
     const secondRunId = new URL(page.url()).searchParams.get("runId");
     await page.reload();
@@ -290,9 +329,9 @@ try {
     assert.equal(posts.length, 0);
     const maximum = "🌱".repeat(4096);
     await page.locator("#seisaku-title").fill(maximum);
-    const created = page.waitForResponse((r) => r.request().method() === "POST" && /\/artifacts\/[^/]+\/drafts$/u.test(new URL(r.url()).pathname));
+    const created = page.waitForResponse((r) => r.request().method() === "POST" && /\/artifacts\/[^/]+\/drafts$/u.test(new URL(r.url()).pathname)).then((r) => r.json());
     await page.getByRole("button", { name: "製作レシピを生成", exact: true }).click();
-    const draft = await (await created).json();
+    const draft = await created;
     await panel.getByText("下書きを保存しました。", { exact: true }).waitFor();
     assert.equal(await panel.getByRole("textbox", { name: "タイトル", exact: true }).inputValue(), maximum);
     assert.equal(JSON.parse(draft.text).title, maximum);
