@@ -123,8 +123,12 @@ try {
   note("saved-version-restored-without-new-explicit-version", { version: 1, draftRevision: result.restoredRevision });
   for (const field of ["subject", "body"]) {
     await editor().getByRole("button", { name: field === "subject" ? "件名をコピー" : "本文をコピー", exact: true }).click();
-    await page.waitForFunction(async (expected) => await navigator.clipboard.readText() === expected, edited[field]);
-    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), edited[field]);
+    const read = await page.waitForFunction(async (expected) => {
+      const text = await navigator.clipboard.readText();
+      return text === expected ? { text } : false;
+    }, edited[field]);
+    const observed = await read.jsonValue(); assert.equal(observed.text, edited[field]);
+    result.clipboard ??= {}; result.clipboard[field] = observed.text;
   }
   note("subject-and-body-copied-separately-exactly");
   await editor().getByRole("button", { name: "園内に共有", exact: true }).click();
@@ -163,6 +167,7 @@ try {
   await playback.close(); result.ok = true;
 } catch (error) {
   result.ok = false; result.error = error.stack; process.exitCode = 1;
+  await fs.writeFile(path.join(output, "failure-immediate.json"), JSON.stringify(result, null, 2) + "\n");
   if (page) await page.screenshot({ path: path.join(output, "failure.png"), fullPage: true }).catch(() => undefined);
 } finally {
   if (context) { await context.close().catch(() => undefined); if (video) { result.partialVideo = path.join(output, "partial.webm"); await video.saveAs(result.partialVideo).catch(() => undefined); } }

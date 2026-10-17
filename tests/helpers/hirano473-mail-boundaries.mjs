@@ -32,7 +32,13 @@ const field = (name) => editor().getByLabel(name, { exact: false });
 const values = async (expected) => {
   await page.waitForFunction((value) => { const fields = document.querySelectorAll(".mail-compose-persistent textarea"); return fields[0]?.value === value.subject && fields[1]?.value === value.body; }, expected, { timeout: 120000 });
 };
-const clipboard = async (expected) => { await page.waitForFunction(async (value) => await navigator.clipboard.readText() === value, expected); assert.equal(await page.evaluate(() => navigator.clipboard.readText()), expected); };
+const clipboard = async (expected) => {
+  const read = await page.waitForFunction(async (value) => {
+    const text = await navigator.clipboard.readText(); return text === value ? { text } : false;
+  }, expected);
+  const observed = await read.jsonValue(); assert.equal(observed.text, expected);
+  result.clipboardReads ??= []; result.clipboardReads.push(observed.text);
+};
 const settle = () => Promise.allSettled(responses);
 const saved = () => editor().getByText("下書きを保存しました。", { exact: true }).waitFor({ timeout: 120000 });
 const confirm = async (points) => {
@@ -50,7 +56,10 @@ async function holdDraft(id) {
     await route.fulfill({ response }).catch(() => undefined);
   };
   await context.route(pattern, handler);
-  return { reached, release, status: () => rawStatus, close: () => context.unroute(pattern, handler) };
+  return { reached: () => new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("Draft authorization was not reached")), 120000);
+    reached.then(() => { clearTimeout(timer); resolve(); });
+  }), release, status: () => rawStatus, close: () => context.unroute(pattern, handler) };
 }
 try {
   await page.goto(prior.origin + "/login"); await page.getByLabel("メールアドレス", { exact: true }).fill("owner@example.test"); await page.getByLabel("パスワード", { exact: true }).fill("local-only-preview-password");
@@ -67,7 +76,7 @@ try {
   note("source-garden-cancel-preserves-and-single-confirm-switches");
   await page.goto(prior.runUrl); await values(prior.edited);
   await page.evaluate(() => navigator.clipboard.writeText("コピー待機前"));
-  const same = await holdDraft(prior.draftId); await editor().getByRole("button", { name: "件名をコピー", exact: true }).click(); await same.reached;
+  const same = await holdDraft(prior.draftId); await editor().getByRole("button", { name: "件名をコピー", exact: true }).click(); await same.reached();
   const latest = "  認可待ちの最新件名🌱  "; await field("件名").fill(latest); same.release(); await clipboard(latest); await same.close();
   note("real-200-delayed-copy-uses-latest-input", { httpStatus: same.status(), copied: latest });
   await field("件名").fill(prior.edited.subject); await editor().getByRole("button", { name: "版を保存", exact: true }).click(); await saved();
@@ -82,7 +91,7 @@ try {
   const created = result.http.findLast((event) => event.method === "POST" && event.path.endsWith("/drafts")); assert.equal(created.status, 201); result.regeneratedDraftId = created.body.id;
   assert.deepEqual(JSON.parse(created.body.text), inherited); note("explicit-regeneration-seed-preserves-blank-whitespace-newlines", { runId: result.regeneratedRunId, draftId: result.regeneratedDraftId, value: inherited });
   await page.evaluate(() => navigator.clipboard.writeText("対象変更ではコピーしない"));
-  const old = await holdDraft(result.regeneratedDraftId); await editor().getByRole("button", { name: "本文をコピー", exact: true }).click(); await old.reached;
+  const old = await holdDraft(result.regeneratedDraftId); await editor().getByRole("button", { name: "本文をコピー", exact: true }).click(); await old.reached();
   await page.getByRole("link", { name: `以前の結果の編集へ戻る（${prior.runId}）`, exact: true }).click();
   await page.waitForFunction((id) => new URL(location.href).searchParams.get("runId") === id, prior.runId); old.release(); await values(inherited); await old.close();
   await new Promise((resolve) => setTimeout(resolve, 1000)); await clipboard("対象変更ではコピーしない"); note("real-old-200-after-target-change-never-writes-clipboard", { httpStatus: old.status() });

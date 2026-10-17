@@ -160,3 +160,14 @@ Stage Dの型検査とmail＋garden-model関連48件は成功（stage-d-check.lo
 
 
 f50接続後の型検査・メール/園関連51件・lintは成功（`stage-e-check.log`）。これだけで全体受入を完了しない。読み取り調査agentのruntimeもturn_context line231でSol6.1/xhighを照合。generatedのreadonly snapshotは保持判断だけに使う。入力→元に戻すの間に旧値autosaveが進んでいる場合、dirty:falseだけで安全とは判断できないため、同targetの値変更後は保存確認revisionの増加とdirty:falseまで結果切替を待つ。autosaveが始まる前に元へ戻した場合は明示「版を保存」で確定できる。通常履歴移動の破棄確認もこの未確定状態を対象にする。
+
+
+### 固定bc2の確認と検査補助の修正
+
+`bc2b3b15b15be0b0bc9dd9301fdf88d744c91ca1` は715のメール製品コードと同一で、型/関連51件/lint/buildの対象コードに差はない。独立2レビューは同bc2固定版で指摘なし。runtimeはreview_1 line274 / review_2 line312のturn_contextを親自身が読み、gpt-6.1-sol/xhighを照合した。実動作の代替にはしない。
+
+初回生成前の件名 `  生成前の手動件名🌱  ` と本文 `\n生成前の手動本文を保持します。\n` は明示保持で初回Draftへ一致した。編集/明示保存/同園同Run reload/追加生成POST0も成功。中間coverageの59.84秒連続録画はreadyState4、再生位置1.526秒、errorなしで再生確認済み。原本 `tmp/hirano473-evidence/browser-2026-10-17T11-42-53.943Z/`。通しのコピー/共有を含む合格ではない。
+
+別の通し試行は保存版1の復元まで成功後、コピー検査で停止した。1回目の実clipboard読取は期待値一致、直後の2回目は空だった。原因は未確定。headlessで実write/read能力は別途成功した。検査補助は期待値を観測した一回の実read値をその場で保存する形へ修正する。navigator APIの置換や偽のコピー成功は使わない。原本 `browser-2026-10-17T11-39-52.760Z`。
+
+全verifyは基本536件中534pass/1fail/1cancelledで停止し、API/DB/build未到達。既存IndexedDB pending-open試験は50ms内に目的の例外を得られず、単独再検査20件は成功。既存PNG40MiB境界は10秒timeoutで、単独でも14件中12pass/2cancelled。共通ソース/試験は変更しない。ログ `stage-e-verify.log` / `stage-e-indexeddb-recheck.log` / `stage-e-png-recheck.log`。全体成功として扱わない。
