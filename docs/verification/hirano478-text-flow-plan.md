@@ -150,3 +150,11 @@ Node24の `pnpm verify` はlint、workspace境界、型検査まで成功し、�
 独立workerの成果を主担当が全文確認し、`tests/helpers/hirano478-content-http-probe.mjs` へ統合した。制作入力のae2/2eeと、実行時checkoutのhead/dirtyを別の項目に記録し、HTTPからサーバーSHAを観測できたとは扱わない。主担当がruntime `rollout-2026-10-17T19-44-15-01a14976-56cd-7f10-96b9-7ad9b08d8dcd.jsonl` のsource親IDとturn_contextを照合し、制作担当のmodel `gpt-6.1-sol`、effort `xhigh` を確認した。受入の実行・最終レビューは主担当に残る。これまでの構文検査を、20版上限や認可の実動作成功とは報告しない。
 
 統合後のHTTP補助はNode24の `node --check` と `pnpm lint` が成功。lint原本は `tmp/hirano478/stage-b2-content-probe-lint.log`。実行は新しい固定共通契約を統合後に行う。
+
+### 固定2eeに対する追加HTTP検証（2026-10-17 19:55 JST）
+
+cleanな `c5848d77df0e80da163282381d57761db1d61f45` で通常ローカルfixtureを起動し、固有content HTTP補助は137応答の検査を完了、exitCode=0・`outcome: passed`。非先頭園のRun `49d303ed-01fc-4b9a-82b7-9557bfcb1727`、Draft `b37f191b-b0f7-449a-8041-f5829eb7a64f`、最終revision26、21回の明示保存後にVersion21〜2の20件を保持した。自動保存、復元、共有では版数が増えないこと、3欄の空欄・改行・空白、snapshot `6e5a97c8-754d-4f76-85d1-7f368f2bf46d` の固定と解除、revision不一致3操作の409、別選択園・非所属・未ログイン・同園別本人のcontent8操作の拒否を確認した。同園別本人の別Run `776d729e-2533-472b-8037-01f9824adc45` は403。最後のRun GETの原文とreferenceは生成時と完全一致した。
+
+この補助はHTTPのみで、DB直接照合・Provider呼出数・UI成功の証拠ではない。fixtureは明示SIGTERM後に終了コード143、port5478のlistenerは消えた。正常なdisposeやDB出力取得を主張しない。原本は `tmp/hirano478/stage-b2-content-http-result.json`、`stage-b2-content-http-manifest.json`、`stage-b2-content-http-fixture.log`。manifestにhead/dirty、fixture・API build・補助のSHA256を記録した。次の共通固定版の最終合格へ読み替えない。
+
+競合409・園変更後に保留していた実HTTP応答を返す旧200・Session cookie削除・同園別本人403の実画面scenarioも `/private/tmp/minori-image-recording-method/hirano478/scenario-youroku-boundaries.mjs` へ準備した。Node構文検査だけ成功し、まだブラウザ実行・録画は行っていない。通常画面で録画するfixtureは現在DB出力がcommon-uiモード限定であり、録画と同一D1の直接照合は未取得のまま残る。GUI枠は解放を維持している。
