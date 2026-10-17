@@ -12,7 +12,7 @@
 - 共通API、client、shared-form、DB、index、manifest、依存、lockfileはHIRANO-472の所有範囲。変更しない。
 - 上流のPR、branch、base、head、契約、fixtureと通常mergeの指示を親から受領してから接続する。未受領の契約は推測しない。
 
-## 確認できた現行経路
+## 着手時に確認した経路
 
 `routes/youroku.tsx` はSessionと園情報を確認する。本人IDと選択園IDをkeyにして `YourokuComposeForm` を分離する。現状の園選択はreloadを越える復元経路に接続していない。
 
@@ -132,3 +132,13 @@ Node24の `pnpm verify` はlint、workspace境界、型検査まで成功し、�
 追加の固有HTTP補助 `tests/helpers/hirano478-youroku-http-probe.mjs --port=5478` でも指導要録を非先頭園 `empty-garden` で確認した。7Run（初回生成、再生成、refused、empty、failed、受付不明、最大長3欄各4096）と、それぞれ同一keyの再POSTが同じRunを返すこと、別本人／未所属園の403を検査した。初回 `c931bec2-a158-4685-8bcd-6636a747145b`、再生成 `4b4ea0d2-3009-48c1-8f4f-cb65de5e1bb5`。原本 `tmp/hirano478/stage-b-youroku-http.log` に固定版、fixtureとビルドのSHA256、レスポンス、exitCode=0を保持する。結果待ちとプロセス終了待ちを混同して停止を試みたが、その時点ですでに正常終了しておりkill対象は存在しなかった。失敗とは扱わない。この補助はHTTPだけを観測し、DB直接照合とProvider実呼出数は共通fixture checkの証拠範囲だけで扱う。
 
 親から、472の新しい保存版について選択園の束縛、受付後の認可確認失敗時の未確定キー維持、コピー順を修正中と受領した。旧2bの境界確認を修正版の最終受入へ読み替えない。保存契約の次の固定SHAを親から受領するまで0eや移動中branch先端を取り込まない。
+
+## Stage B後半への統合
+
+生成部分を `af6e269ff4ad50f04c9a1a4ba17e5520dbec5776` へ固定し、旧port5478のプレビューを正常停止した。親からPR120の保存契約固定head `2ee17759bfd3067d7985f94784edc38deedd91b1`、base f1cd、branch `codex/HIRANO-472-text-persistence` と通常mergeの許可を受領した。この固定版だけを取り込んだmergeは `ae2be01aaf9bdf6fc018a410b97032a656bd58f9`。両親はaf6e269と2ee1775。上流差分21ファイル・6062追加/31削除を保持し、共通部品を自分では編集していない。上流はまだmain未merge。
+
+契約正本 `docs/verification/hirano472-text-contract.md` と実装を照合した。全content APIの選択園header、本人/園/featureのDraft応答照合、mutation後の認可失敗でも未確定キーを残す制御は共通側の所有。修正前のHTTPログを2eeの最終証拠へ転用しない。
+
+固有統合で必要な不足を自チャットへ報告した。2eeのPersistentTextEditorは内部の編集値を通知せず、次のartifactへの明示的な編集引継ぎも受け付けない。固有欄を二重の保存元にせず、再生成と移動確認を成立させるには、現在の型付き編集値の通知と、次artifactへの引継ぎ契約が必要。共通部品の代用品・独自修正は作らない。
+
+独立workerへ、HTTPだけで指導要録3欄の保存・20版上限・復元・snapshot・競合・認可を検査する補助の制作を分割した。入力は固定ae2be01、repo読取限定、書込先は `/private/tmp/hirano478-content-http-probe/` のみ。サーバー起動・GUI・外部システムは担当させない。自分の固有画面実装と共通側の変更は委譲していない。
