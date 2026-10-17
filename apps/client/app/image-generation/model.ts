@@ -78,7 +78,8 @@ export async function submitImageRun(options: {
     return { kind: "rejected", message: "園と実行情報を確認してください。" };
   }
   try {
-    const response = await options.request(`/api/v1/organizations/${encodeURIComponent(options.organizationId)}/ai-runs`, {
+    const { request } = options;
+    const response = await request(`/api/v1/organizations/${encodeURIComponent(options.organizationId)}/ai-runs`, {
       method: "POST", credentials: "same-origin",
       headers: { "Content-Type": "application/json", "Idempotency-Key": options.idempotencyKey },
       body: JSON.stringify({ feature_id: options.featureId, input: options.input, file_ids: [],

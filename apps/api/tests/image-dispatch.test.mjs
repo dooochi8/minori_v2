@@ -244,7 +244,6 @@ test("保存中の退園は原子guardで公開/精算を拒否、再dispatchも
 
 test("D1最終保存失敗で画像も精算も公開せず、他本人/園/退園/期限後配信を拒否", async (t) => {
   const f = await imageFixture(t); await accepted(f); const w = worker(f);
-  // Fail the publication transaction with a real D1 constraint and verify rollback.
   await f.database.prepare("CREATE TRIGGER fail_artifact BEFORE INSERT ON artifacts BEGIN SELECT RAISE(ABORT, 'test_d1_failure'); END").run();
   const report = await runLocalAiDispatchWorker(w.options); assert.equal(report.counts.unknown, 1, JSON.stringify(report)); assert.equal((await snapshot(f)).files, 0); assert.equal((await snapshot(f)).credits, 0); assert.equal(w.calls, 1);
   await f.database.prepare("DROP TRIGGER fail_artifact").run();
@@ -366,4 +365,157 @@ test("追加境界: 親Runのterminal状態が受付batch直前に変わると�
   const response = await call({ ...f, bindings: { ...f.bindings, DB: database } }, { ...imageBody, parent_run_id: parent.run_id }, { key: "parent-race-key-0001" });
   assert.equal(changed, true); assert.equal(response.status, 503, await response.clone().text());
   assert.deepEqual(await f.database.prepare("SELECT (SELECT COUNT(*) FROM ai_runs) AS runs, (SELECT COUNT(*) FROM quota_reservations) AS reservations").first(), { runs: 1, reservations: 1 });
+});
+
+import { createServer } from "node:http";
+
+import { createFileMaintenanceService } from "../dist/domain/files/maintenance.js";
+import { CORE6_MANIFEST, parseNurieInput, parseIllustInput } from "@minori/contracts";
+
+const cleanupNow = new Date(NOW + 86400_001).toISOString();
+function maintenance(f, overrides = {}) { return createFileMaintenanceService({ database: f.database, bucket: f.bucket, ...overrides }); }
+async function staging(f, runId) { return f.database.prepare("SELECT * FROM ai_generated_image_staging WHERE run_id = ?1").bind(runId).first(); }
+
+test("staging: 公開D1 rollback後もkey/hash/期限が残り、期限後の明示maintenanceだけが回収する", async (t) => {
+  const f = await imageFixture(t); const receipt = await accepted(f);
+  await f.database.prepare("CREATE TRIGGER fail_artifact BEFORE INSERT ON artifacts BEGIN SELECT RAISE(ABORT, 'test_d1_failure'); END").run();
+  assert.equal((await runLocalAiDispatchWorker(worker(f).options)).counts.unknown, 1);
+  const row = await staging(f, receipt.run_id); assert.equal(row.status, "staging"); assert.match(row.sha256, /^[a-f0-9]{64}$/u); assert.equal(row.retention_expires_at, retention);
+  assert.notEqual(await f.bucket.head(row.object_key), null); assert.equal((await snapshot(f)).files, 0);
+  const completed = await filesRouter(f).request(new Request(`${ORIGIN}/files/generated:${receipt.run_id}/complete`, { method: "POST", headers: { origin: ORIGIN, "idempotency-key": "no-publish-staging-01" } }), undefined, f.bindings);
+  assert.equal(completed.status, 403); assert.equal((await snapshot(f)).files, 0);
+  assert.equal((await maintenance(f).cleanupGeneratedImages({ now: ACCEPTED_AT })).scanned, 0);
+  const cleaned = await maintenance(f).cleanupGeneratedImages({ now: cleanupNow, limit: 1 }); assert.equal(cleaned.cleaned, 1, JSON.stringify(cleaned)); assert.notEqual(cleaned.nextCursor, null);
+  assert.equal(await f.bucket.head(row.object_key), null); assert.equal((await staging(f, receipt.run_id)).status, "purged"); assert.equal((await snapshot(f)).credits, 0);
+  assert.equal((await maintenance(f).cleanupGeneratedImages({ now: cleanupNow, cursor: cleaned.nextCursor })).scanned, 0);
+});
+
+test("staging: 退園guard失敗後の生成物を回収し、公開済ArtifactとR2不一致objectは消さない", async (t) => {
+  const f = await imageFixture(t); const published = await accepted(f); await runLocalAiDispatchWorker(worker(f).options);
+  const publishedRow = await staging(f, published.run_id); assert.equal(publishedRow.status, "published");
+  await f.database.prepare("UPDATE ai_generated_image_staging SET status = 'staging' WHERE run_id = ?1").bind(published.run_id).run();
+  const preserved = await maintenance(f).cleanupGeneratedImages({ now: cleanupNow }); assert.equal(preserved.published, 1); assert.notEqual(await f.bucket.head(publishedRow.object_key), null);
+  const orphan = await accepted(f, imageBody, { key: "staging-retirement-01" });
+  const w = worker(f, undefined, { bucket: { async put(...args) { const stored = await f.bucket.put(...args); await f.database.prepare("DELETE FROM member WHERE id = 'membership-a'").run(); return stored; } } });
+  assert.equal((await runLocalAiDispatchWorker(w.options)).counts.unknown, 1);
+  const orphanRow = await staging(f, orphan.run_id);
+  await f.bucket.delete(orphanRow.object_key); await f.bucket.put(orphanRow.object_key, Buffer.from(syntheticPng(1, 1), "base64"), { httpMetadata: { contentType: "image/png" } });
+  const mismatch = await maintenance(f).cleanupGeneratedImages({ now: cleanupNow }); assert.equal(mismatch.cleaned, 0); assert.equal(mismatch.skipped, 1); assert.notEqual(await f.bucket.head(orphanRow.object_key), null);
+  await f.bucket.delete(orphanRow.object_key); await f.bucket.put(orphanRow.object_key, Buffer.from(png, "base64"), { httpMetadata: { contentType: "image/png" } });
+  assert.equal((await maintenance(f).cleanupGeneratedImages({ now: new Date(Date.parse(cleanupNow) + 60001).toISOString() })).cleaned, 1);
+  assert.notEqual(await f.bucket.head(publishedRow.object_key), null);
+});
+
+test("staging: R2削除適用後/D1完了記録後の応答喪失と遅いobject再出現をreceiptで再試行する", async (t) => {
+  const f = await imageFixture(t); const receipt = await accepted(f);
+  await f.database.prepare("CREATE TRIGGER fail_artifact BEFORE INSERT ON artifacts BEGIN SELECT RAISE(ABORT, 'test_d1_failure'); END").run();
+  await runLocalAiDispatchWorker(worker(f).options); const row = await staging(f, receipt.run_id);
+  const lostDelete = maintenance(f, { bucket: { get: (...args) => f.bucket.get(...args), async delete(...args) { await f.bucket.delete(...args); throw new Error("lost_delete_ack"); } } });
+  assert.equal((await lostDelete.cleanupGeneratedImages({ now: cleanupNow })).failed, 1); assert.equal((await staging(f, receipt.run_id)).status, "purging");
+  const later = new Date(Date.parse(cleanupNow) + 60001).toISOString();
+  const database = { prepare(sql) { const statement = f.database.prepare(sql); if (!sql.includes("SET status = 'purged'")) return statement; return { bind(...args) { const bound = statement.bind(...args); return { async run() { await bound.run(); throw new Error("lost_cleanup_d1_ack"); } }; } }; } };
+  assert.equal((await maintenance(f, { database }).cleanupGeneratedImages({ now: later })).failed, 1); assert.equal((await staging(f, receipt.run_id)).status, "purged");
+  await f.bucket.put(row.object_key, Buffer.from(png, "base64"), { httpMetadata: { contentType: "image/png" } });
+  assert.equal((await maintenance(f).cleanupGeneratedImages({ now: new Date(Date.parse(later) + 1).toISOString() })).cleaned, 1); assert.equal(await f.bucket.head(row.object_key), null);
+});
+
+test("staging: maintenanceの回収claimが公開より先に確定したら公開batchは全rollbackする", async (t) => {
+  const f = await imageFixture(t); const receipt = await accepted(f); let cleanup;
+  const bucket = { async put(...args) {
+    const object = await f.bucket.put(...args);
+    cleanup = await maintenance(f).cleanupGeneratedImages({ now: cleanupNow });
+    return object;
+  } };
+  assert.equal((await runLocalAiDispatchWorker(worker(f, undefined, { bucket }).options)).counts.unknown, 1);
+  assert.equal(cleanup.cleaned, 1, JSON.stringify(cleanup));
+  assert.equal((await staging(f, receipt.run_id)).status, "purged");
+  assert.equal((await snapshot(f)).artifacts, 0); assert.equal((await snapshot(f)).files, 0); assert.equal((await snapshot(f)).credits, 0);
+});
+
+test("再生成: 親入力TTL後も{}+同keyの202receiptを回復し、新keyだけ410、別payloadは409", async (t) => {
+  const f = await imageFixture(t); const parent = await accepted(f); await runLocalAiDispatchWorker(worker(f).options);
+  let now = NOW; const router = createAiAcceptanceRouter({ ...f.routeOptions, now: () => now });
+  const regenerate = (key, body = {}) => router.request(new Request(`${ORIGIN}/ai-runs/${parent.run_id}/regenerations`, { method: "POST", headers: { origin: ORIGIN, "content-type": "application/json", "idempotency-key": key }, body: JSON.stringify(body) }), undefined, f.bindings);
+  const first = await regenerate("regen-ttl-receipt-01"); assert.equal(first.status, 202, await first.clone().text()); const firstBody = await first.json(); assert.equal(firstBody.parent_run_id, parent.run_id);
+  await f.database.prepare("UPDATE ai_run_inputs SET retention_expires_at = ?2 WHERE run_id = ?1").bind(parent.run_id, new Date(NOW + 1).toISOString()).run(); now += 2;
+  const repeated = await regenerate("regen-ttl-receipt-01"); assert.equal(repeated.status, 202); assert.deepEqual(await repeated.json(), firstBody);
+  await f.database.prepare("DELETE FROM ai_run_inputs WHERE run_id = ?1").bind(parent.run_id).run();
+  assert.equal((await regenerate("regen-ttl-receipt-01")).status, 202);
+  const expired = await regenerate("regen-ttl-newkey-01"); assert.equal(expired.status, 410); assert.equal((await expired.json()).code, "RUN_INPUT_EXPIRED");
+  assert.equal((await regenerate("regen-ttl-receipt-01", { input_override: imageBody.input })).status, 409);
+  assert.equal((await regenerate("regen-ttl-override-01", { input_override: imageBody.input })).status, 202);
+  assert.equal((await regenerate("regen-ttl-override-01")).status, 409);
+  const disabled = createAiAcceptanceRouter({ ...f.routeOptions, serverConfig: { features: {} }, now: () => now });
+  const unavailable = await disabled.request(new Request(`${ORIGIN}/ai-runs/${parent.run_id}/regenerations`, { method: "POST", headers: { origin: ORIGIN, "content-type": "application/json", "idempotency-key": "regen-ttl-receipt-01" }, body: "{}" }), undefined, f.bindings); assert.equal(unavailable.status, 503);
+  await f.database.prepare("DELETE FROM member WHERE id = 'membership-a'").run(); assert.equal((await regenerate("regen-ttl-receipt-01")).status, 403);
+});
+
+test("実HTTP: Nurie4096コードポイントの日本語/emojiを受け、文字超過・wire超過を拒否、認証4KiBを維持", async (t) => {
+  const f = await imageFixture(t); const now = Date.now(); const secret = "local-image-http-secret-over-thirty-two-characters";
+  await f.database.prepare("UPDATE session SET created_at = ?1, updated_at = ?1, expires_at = ?2 WHERE id = 'session-a'").bind(now, now + 60000).run();
+  const token = "secret-session-token"; const signed = encodeURIComponent(`${token}.${createHmac("sha256", secret).update(token).digest("base64")}`);
+  const app = createApp({}, { aiAcceptance: { ...config, features: { nurie: { ...config.features.nurie, validateInput: (input) => parseNurieInput(input).kind === "accepted" }, illust: { ...config.features.illust, validateInput: (input) => parseIllustInput(input).kind === "accepted" } } }, featureManifest: CORE6_MANIFEST.map((entry) => ["nurie", "illust"].includes(entry.featureId) ? { ...entry, runnable: true } : entry) });
+  const bindings = { ...f.bindings, APP_ENV: "development", AUTH_EMAIL_DELIVERY: "unavailable", AUTH_SECRET: secret, AUTH_TRUSTED_ORIGIN: ORIGIN };
+  const headers = { origin: ORIGIN, "content-type": "application/json", cookie: `better-auth.session_token=${signed}` };
+  const server = createServer(async (incoming, outgoing) => {
+    const chunks = []; for await (const chunk of incoming) chunks.push(chunk);
+    const result = await app.fetch(new Request(`${ORIGIN}${incoming.url}`, { method: incoming.method, headers: incoming.headers, body: Buffer.concat(chunks) }), bindings);
+    outgoing.writeHead(result.status, Object.fromEntries(result.headers)); outgoing.end(Buffer.from(await result.arrayBuffer()));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(async () => { server.closeAllConnections(); await new Promise((resolve) => server.close(resolve)); });
+  const address = `http://127.0.0.1:${server.address().port}`;
+  const send = (path, body, key) => fetch(`${address}${path}`, { method: "POST", headers: { ...headers, ...(key ? { "idempotency-key": key } : {}) }, body });
+  for (const [i, theme] of ["あ".repeat(4096), "😀".repeat(4096), "あ".repeat(4097), "😀".repeat(4097)].entries()) {
+    const response = await send("/api/v1/organizations/garden-a/ai-runs", JSON.stringify({ ...imageBody, input: { ...imageBody.input, theme } }), `http-codepoint-key-${i}`);
+    assert.equal(response.status, i < 2 ? 202 : 400, await response.clone().text());
+  }
+  const escaped = JSON.stringify({ feature_id: "illust", input: { content: "😀".repeat(4096), style: "😀".repeat(4096) } }).replace(/[\u007f-\uffff]/g, (unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`);
+  assert.ok(Buffer.byteLength(escaped) > 98_304);
+  const escapedResponse = await send("/api/v1/organizations/garden-a/ai-runs", escaped, "http-escaped-illust-01"); assert.equal(escapedResponse.status, 202, await escapedResponse.clone().text());
+  const escapedReceipt = await escapedResponse.json(); const durableInput = await createDurableAiRepository(f.database).getRunInput(escapedReceipt.run_id, { organizationId: "garden-a", userId: "user-a", now: new Date().toISOString() }); assert.ok(Buffer.byteLength(durableInput.inputJson) > 32_768);
+  const oversized = await send("/api/v1/organizations/garden-a/ai-runs", " ".repeat(128 * 1024 + 1) + JSON.stringify(imageBody), "http-wire-oversize-01"); assert.equal(oversized.status, 400);
+  const exactBody = JSON.stringify(imageBody);
+  const exact = await send("/api/v1/organizations/garden-a/ai-runs", " ".repeat(128 * 1024 - Buffer.byteLength(exactBody)) + exactBody, "http-wire-exact-0001"); assert.equal(exact.status, 202, await exact.clone().text());
+  const chunked = await fetch(`${address}/api/v1/organizations/garden-a/ai-runs`, { method: "POST", headers: { ...headers, "idempotency-key": "http-chunked-large-01" }, body: new ReadableStream({ start(controller) { controller.enqueue(new TextEncoder().encode(" ".repeat(128 * 1024 + 1) + exactBody)); controller.close(); } }), duplex: "half" }); assert.equal(chunked.status, 400);
+  const auth = await send("/api/auth/sign-in/email", " ".repeat(4097) + JSON.stringify({ email: "a@example.test", password: "Valid-password1" })); assert.equal(auth.status, 400);
+  assert.equal((await f.database.prepare("SELECT COUNT(*) AS count FROM ai_dispatch_outbox").first()).count, 4);
+});
+
+function interceptD1Run(database, matches, run) {
+  return {
+    prepare(sql) {
+      const statement = database.prepare(sql);
+      if (!matches(sql)) return statement;
+      return { bind(...args) { const bound = statement.bind(...args); return { run: () => run(bound) }; } };
+    },
+    batch: (...args) => database.batch(...args),
+  };
+}
+
+test("staging: receipt保存前失敗ならR2を呼ばず、receipt適用後の応答喪失は読み戻して継続する", async (t) => {
+  const f = await imageFixture(t); const first = await accepted(f); let puts = 0;
+  const bucket = { async put(...args) { puts++; return f.bucket.put(...args); } };
+  const before = interceptD1Run(f.database, (sql) => sql.includes("INSERT INTO ai_generated_image_staging"), async () => { throw new Error("stage_before_commit"); });
+  assert.equal((await runLocalAiDispatchWorker(worker(f, undefined, { database: before, bucket }).options)).counts.unknown, 1);
+  assert.equal(puts, 0); assert.equal(await staging(f, first.run_id), null);
+  const second = await accepted(f, imageBody, { key: "stage-lost-receipt-01" });
+  const after = interceptD1Run(f.database, (sql) => sql.includes("INSERT INTO ai_generated_image_staging"), async (statement) => { await statement.run(); throw new Error("stage_after_commit_lost_ack"); });
+  assert.equal((await runLocalAiDispatchWorker(worker(f, undefined, { database: after, bucket }).options)).counts.completed, 1);
+  assert.equal(puts, 1); assert.equal((await staging(f, second.run_id)).status, "published"); assert.equal((await snapshot(f)).credits, 1);
+});
+
+test("staging: active leaseと回収claimの応答喪失は削除せず、期限後の再実行で同じreceiptを回収する", async (t) => {
+  const f = await imageFixture(t); const receipt = await accepted(f);
+  await f.database.prepare("CREATE TRIGGER fail_artifact BEFORE INSERT ON artifacts BEGIN SELECT RAISE(ABORT, 'test_d1_failure'); END").run();
+  await runLocalAiDispatchWorker(worker(f).options); const row = await staging(f, receipt.run_id);
+  await f.database.prepare("UPDATE ai_dispatch_outbox SET status = 'leased', lease_token = 'protected-lease', lease_expires_at = ?2 WHERE run_id = ?1").bind(receipt.run_id, new Date(Date.parse(cleanupNow) + 60000).toISOString()).run();
+  assert.equal((await maintenance(f).cleanupGeneratedImages({ now: cleanupNow })).skipped, 1); assert.notEqual(await f.bucket.head(row.object_key), null);
+  await f.database.prepare("UPDATE ai_dispatch_outbox SET status = 'unknown', lease_token = NULL, lease_expires_at = NULL WHERE run_id = ?1").bind(receipt.run_id).run();
+  let deletes = 0;
+  const bucket = { get: (...args) => f.bucket.get(...args), async delete(...args) { deletes++; await f.bucket.delete(...args); } };
+  const database = interceptD1Run(f.database, (sql) => sql.includes("SET status = 'purging'"), async (statement) => { await statement.run(); throw new Error("cleanup_claim_ack_lost"); });
+  assert.equal((await maintenance(f, { database, bucket }).cleanupGeneratedImages({ now: cleanupNow })).failed, 1); assert.equal(deletes, 0); assert.equal((await staging(f, receipt.run_id)).status, "purging");
+  assert.equal((await maintenance(f, { bucket }).cleanupGeneratedImages({ now: cleanupNow })).skipped, 1); assert.equal(deletes, 0);
+  assert.equal((await maintenance(f, { bucket }).cleanupGeneratedImages({ now: new Date(Date.parse(cleanupNow) + 60001).toISOString() })).cleaned, 1); assert.equal(deletes, 1); assert.equal((await staging(f, receipt.run_id)).status, "purged");
 });

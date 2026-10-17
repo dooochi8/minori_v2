@@ -610,7 +610,7 @@ async function finalizeResult(
 ): Promise<boolean> {
   const imageFeature = run.featureId === "nurie" || run.featureId === "illust";
   const result = imageFeature
-    ? await storeGeneratedImage({ bucket: options.bucket!, run, output, retentionExpiresAt })
+    ? await storeGeneratedImage({ database: options.database, bucket: options.bucket!, run, output, retentionExpiresAt, now })
     : { reference: `local-result:${run.id}:${claim.attempt.id}`, content: output, retentionExpiresAt };
   // R2 writes can race lease/authorization changes; finalization guards use a fresh clock.
   const commitNow = options.now();

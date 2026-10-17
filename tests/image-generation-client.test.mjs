@@ -46,9 +46,10 @@ test("availabilityはサーバーの明示trueだけを許可し、未取得と�
   assert.equal(await fetchImageAvailability(async () => { throw new Error("offline"); }, "nurie"), "error");
 });
 
-test("POSTはsame-origin・固定key・空file_idsを使い、再生成だけ親Runを渡す", async () => {
+test("POSTはrequestを関数として呼び、same-origin・固定key・再生成の親Runを渡す", async () => {
   const calls = [];
-  const request = async (url, init) => {
+  const request = async function (url, init) {
+    assert.equal(this, undefined, "browser fetch cannot receive the options object as this");
     calls.push({ url, init });
     const body = JSON.parse(init.body);
     return Response.json({ run_id: "run-new", status: "queued", parent_run_id: body.parent_run_id ?? null }, { status: 202 });

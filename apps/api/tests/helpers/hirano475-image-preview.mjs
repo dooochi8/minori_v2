@@ -1,5 +1,3 @@
-// Local-only, disposable browser fixture. Never imported by a Worker entrypoint.
-// Run after pnpm build: node apps/api/tests/helpers/hirano475-image-preview.mjs
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { readFile, readdir } from "node:fs/promises";
@@ -14,7 +12,9 @@ import { runLocalAiDispatchWorker } from "../../dist/domain/ai/dispatch-worker.j
 import { createGeminiImageAdapter } from "../../dist/domain/ai/gemini-image-adapter.js";
 import { syntheticPng, geminiImageResponse } from "../../../../tests/fixtures/gemini-image.mjs";
 
-const origin = "http://127.0.0.1:5475";
+const port = Number(process.argv.find((value) => value.startsWith("--port="))?.slice(7) ?? 5475);
+assert.ok(Number.isSafeInteger(port) && port >= 1024 && port <= 65535, "preview port must be 1024..65535");
+const origin = `http://127.0.0.1:${port}`;
 const password = "local-only-preview-password";
 const repositoryRoot = fileURLToPath(new URL("../../../../", import.meta.url));
 const buildDirectory = path.join(repositoryRoot, "apps/client/build/client");
@@ -36,11 +36,12 @@ for (const file of (await readdir(migrations)).filter((entry) => entry.endsWith(
 }
 const verificationDeliveries = [];
 const reservedProviderCostJpyMicros = imageGenerationReservationUsdMicros() * 150;
+const userCreditLimit = process.argv.includes("--two-image-limit") ? 2 : 100;
 const featureConfig = (parse) => ({
   providerId: IMAGE_GENERATION_POLICY.providerId,
   modelId: IMAGE_GENERATION_POLICY.modelId,
   userCreditUnit: "image_credit", reservedUserCredits: 1,
-  reservedProviderCostJpyMicros, userCreditLimit: 100,
+  reservedProviderCostJpyMicros, userCreditLimit,
   providerCostJpyMicrosLimit: reservedProviderCostJpyMicros * 100,
   validateInput: (input) => parse(input).kind === "accepted",
 });
@@ -137,7 +138,7 @@ await join(owner, "empty-garden", "さくら保育園（テスト）", "owner");
 const escape = (value) => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
 const server = createServer(async (request, response) => {
   try {
-    if (request.headers.host !== "127.0.0.1:5475") { response.writeHead(403).end(); return; }
+    if (request.headers.host !== `127.0.0.1:${port}`) { response.writeHead(403).end(); return; }
     const url = new URL(request.url, origin);
     if (url.pathname === "/_preview") {
       response.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer" });
@@ -147,7 +148,7 @@ const server = createServer(async (request, response) => {
     if (url.pathname.startsWith("/api/")) {
       const chunks = [];
       let size = 0;
-      for await (const chunk of request) { size += chunk.length; if (size > 16_384) throw new Error("body too large"); chunks.push(chunk); }
+      for await (const chunk of request) { size += chunk.length; if (size > 262_144) throw new Error("body too large"); chunks.push(chunk); }
       const abort = new AbortController();
       response.on("close", () => abort.abort());
       const result = await app.request(new Request(url, {
@@ -186,9 +187,9 @@ const server = createServer(async (request, response) => {
     response.end("local preview failed");
   }
 });
-server.listen(5475, "127.0.0.1");
+server.listen(port, "127.0.0.1");
 await once(server, "listening");
-console.log("Synthetic local image fixture ready: http://127.0.0.1:5475/_preview");
+console.log(`Synthetic local image fixture ready: ${origin}/_preview`);
 if (process.argv.includes("--check")) {
   try {
     const http = (pathname, { body, cookie = owner.cookie, headers = {} } = {}) => fetch(origin + pathname, {

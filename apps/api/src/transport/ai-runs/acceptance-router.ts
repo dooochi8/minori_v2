@@ -96,7 +96,7 @@ function errorBody(code: string, message: string) {
 function response(
   context: Context<AppEnvironment>,
   body: unknown,
-  status: 202 | 400 | 401 | 403 | 404 | 409 | 429 | 503,
+  status: 202 | 400 | 401 | 403 | 404 | 409 | 410 | 429 | 503,
 ) {
   return context.json(body, status, {
     "cache-control": "no-store",
@@ -126,17 +126,17 @@ function isReservedInputKey(value: string): boolean {
   return RESERVED_INPUT_KEYS.has(normalizedKey(value));
 }
 
-function isJsonValue(value: unknown, depth = 0): boolean {
+function isJsonValue(value: unknown, depth = 0, codePointStrings = false): boolean {
   if (depth > MAX_INPUT_DEPTH) return false;
   if (value === null || typeof value === "boolean") return true;
-  if (typeof value === "string") return value.length <= MAX_INPUT_STRING_LENGTH;
+  if (typeof value === "string") return (codePointStrings ? [...value].length : value.length) <= MAX_INPUT_STRING_LENGTH;
   if (typeof value === "number") {
     return Number.isFinite(value) && (!Number.isInteger(value) || Number.isSafeInteger(value));
   }
   if (Array.isArray(value)) {
     return (
       value.length <= MAX_INPUT_ARRAY_ITEMS &&
-      value.every((item) => isJsonValue(item, depth + 1))
+      value.every((item) => isJsonValue(item, depth + 1, codePointStrings))
     );
   }
   if (!isRecord(value)) return false;
@@ -148,7 +148,7 @@ function isJsonValue(value: unknown, depth = 0): boolean {
         key.length > 0 &&
         key.length <= MAX_IDENTIFIER_LENGTH &&
         !isReservedInputKey(key) &&
-        isJsonValue(value[key], depth + 1),
+        isJsonValue(value[key], depth + 1, codePointStrings),
     )
   );
 }
@@ -183,7 +183,7 @@ function parseBody(value: unknown): ParsedBody | null {
     return null;
   }
   const featureId = parseFeatureId(value.feature_id);
-  if (featureId === null || !isRecord(value.input) || !isJsonValue(value.input)) {
+  if (featureId === null || !isRecord(value.input) || !isJsonValue(value.input, 0, featureId === "nurie" || featureId === "illust")) {
     return null;
   }
 
@@ -310,9 +310,7 @@ export function createAiAcceptanceRouter(
 ): Hono<AppEnvironment> {
   const router = new Hono<AppEnvironment>();
 
-  router.post("/organizations/:organizationId/ai-runs", async (context) => {
-    const request = context.req.raw;
-    const organizationId = context.req.param("organizationId");
+  const acceptRun = async (context: Context<AppEnvironment>, organizationId: string, request: Request, regenerationRequestFingerprint?: string) => {
     if (!isIdentifier(organizationId)) {
       return response(
         context,
@@ -478,6 +476,7 @@ export function createAiAcceptanceRouter(
         organizationId,
         userId: verifiedSession.userId,
         featureId: parsedBody.featureId,
+        ...(regenerationRequestFingerprint === undefined ? {} : { regenerationRequestFingerprint }),
         ...(parsedBody.parentRunId === undefined ? {} : { parentRunId: parsedBody.parentRunId }),
         operation: `form-run:${parsedBody.featureId}`,
         idempotencyKey,
@@ -548,7 +547,9 @@ export function createAiAcceptanceRouter(
         503,
       );
     }
-  });
+  };
+
+  router.post("/organizations/:organizationId/ai-runs", (context) => acceptRun(context, context.req.param("organizationId"), context.req.raw));
 
   router.post("/ai-runs/:runId/regenerations", async (context) => {
     const runId = context.req.param("runId");
@@ -563,16 +564,28 @@ export function createAiAcceptanceRouter(
       const nowEpochMs = options.now?.() ?? Date.now();
       const authorization = await readAiAuthorizationSnapshot(context.env.DB, { sessionId: session.sessionId, userId: session.userId, organizationId: parent.organizationId, nowEpochMs });
       if (!authorization.ok) return authorizationResponse(context, authorization.reason);
+      const featureId = parseFeatureId(parent.featureId);
+      if (featureId === null || !isRecord(options.serverConfig) || !isRecord(options.serverConfig.features) || !configIsValid(options.serverConfig.features[featureId])) return response(context, errorBody("AI_UNAVAILABLE", "このAI機能は現在利用できません。"), 503);
       const body: unknown = await options.readJson(context.req.raw);
-      if (!isRecord(body) || Object.keys(body).some((key) => key !== "input_override") || (body.input_override !== undefined && !isRecord(body.input_override))) return response(context, errorBody("INVALID_REQUEST", "入力内容を確認してください。"), 400);
+      if (!isRecord(body) || Object.keys(body).some((key) => key !== "input_override") || (body.input_override !== undefined && (!isRecord(body.input_override) || !isJsonValue(body.input_override, 0, parent.featureId === "nurie" || parent.featureId === "illust")))) return response(context, errorBody("INVALID_REQUEST", "入力内容を確認してください。"), 400);
+      const idempotencyKey = context.req.header("idempotency-key") ?? null;
+      if (!validIdempotencyKey(idempotencyKey)) return response(context, errorBody("INVALID_REQUEST", "Idempotency-Keyを確認してください。"), 400);
+      const requestFingerprint = await sha256Hex(canonicalJson({ parent_run_id: parent.id, ...body }));
+      try {
+        const existing = await repository.findRegenerationReceipt({ organizationId: parent.organizationId, userId: session.userId, featureId: parent.featureId, parentRunId: parent.id, idempotencyKey, requestFingerprint, authorization: authorization.snapshot });
+        if (existing !== null) return response(context, { run_id: existing.id, conversation_id: null, turn_id: null, parent_run_id: existing.parentRunId, status: existing.status }, 202);
+      } catch (error) {
+        if (error instanceof DurableAiRepositoryError && error.code === "IDEMPOTENCY_PAYLOAD_CONFLICT") return response(context, errorBody("IDEMPOTENCY_CONFLICT", "同じキーで別の入力は受付できません。"), 409);
+        throw error;
+      }
       const previous = body.input_override === undefined ? await repository.getRunInput(runId, { organizationId: parent.organizationId, userId: session.userId, now: new Date(nowEpochMs).toISOString() }) : null;
       const previousBody: unknown = previous === null ? null : JSON.parse(previous.inputJson);
       const input = body.input_override ?? (isRecord(previousBody) ? previousBody.input : undefined);
-      if (input === undefined) return response(context, errorBody("INVALID_REQUEST", "再生成の入力内容を確認してください。"), 400);
+      if (input === undefined) return response(context, errorBody("RUN_INPUT_EXPIRED", "元の入力の保存期限が過ぎています。入力を指定して再生成してください。"), 410);
       const url = new URL(context.req.url);
       url.pathname = `/organizations/${encodeURIComponent(parent.organizationId)}/ai-runs`;
       const forwarded = new Request(url, { method: "POST", headers: context.req.raw.headers, body: JSON.stringify({ feature_id: parent.featureId, input, parent_run_id: parent.id }) });
-      return router.request(forwarded, undefined, context.env);
+      return acceptRun(context, parent.organizationId, forwarded, requestFingerprint);
     } catch {
       return response(context, errorBody("AI_UNAVAILABLE", "AI受付を現在利用できません。"), 503);
     }

@@ -67,6 +67,7 @@ export interface DurableRunAcceptanceInput {
   readonly featureId: string;
   readonly operation: string;
   readonly parentRunId?: string;
+  readonly regenerationRequestFingerprint?: string;
   readonly idempotencyKey: string;
   /** The API boundary must derive this fingerprint from the authenticated request payload. */
   readonly payloadFingerprint: string;
@@ -354,7 +355,7 @@ export class DurableAiRepository {
           statements.push(
             this.#database
             .prepare(
-              "INSERT INTO ai_idempotency_records (organization_id, user_id, operation, idempotency_key, payload_fingerprint, run_id, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+              "INSERT INTO ai_idempotency_records (organization_id, user_id, operation, idempotency_key, payload_fingerprint, run_id, created_at, regeneration_request_fingerprint) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             )
             .bind(
               input.organizationId,
@@ -364,6 +365,7 @@ export class DurableAiRepository {
               input.payloadFingerprint,
               run.id,
               input.acceptedAt,
+              input.regenerationRequestFingerprint ?? null,
             ),
           );
           statements.push(
@@ -516,7 +518,7 @@ export class DurableAiRepository {
     assertUtcTimestamp(scope.now, "runInput.now");
     const row = await this.#database
       .prepare(
-        "SELECT input.run_id, input.organization_id, input.user_id, input.input_json, input.retention_expires_at, input.created_at FROM ai_run_inputs AS input INNER JOIN ai_runs AS run ON run.id = input.run_id WHERE input.run_id = ?1 AND input.organization_id = ?2 AND input.user_id = ?3 AND run.organization_id = ?2 AND run.user_id = ?3 AND input.retention_expires_at > ?4",
+        "SELECT run.feature_id, input.run_id, input.organization_id, input.user_id, input.input_json, input.retention_expires_at, input.created_at FROM ai_run_inputs AS input INNER JOIN ai_runs AS run ON run.id = input.run_id WHERE input.run_id = ?1 AND input.organization_id = ?2 AND input.user_id = ?3 AND run.organization_id = ?2 AND run.user_id = ?3 AND input.retention_expires_at > ?4",
       )
       .bind(runId, scope.organizationId, scope.userId, scope.now)
       .first<StoredRunInputRow>();
@@ -853,7 +855,6 @@ export class DurableAiRepository {
     );
     if (!transition.duplicate) return true;
     // Usage re-reads its source-event receipt after an ambiguous batch response.
-    // Confirm that the same atomic result and dispatch were committed as well.
     const [committedRun, committedDispatch] = await Promise.all([
       this.getRun(run.id),
       this.getDispatch(input.dispatchKey),
@@ -947,6 +948,26 @@ export class DurableAiRepository {
     return !transition.duplicate;
   }
 
+  async findRegenerationReceipt(input: {
+    readonly organizationId: string;
+    readonly userId: string;
+    readonly featureId: string;
+    readonly parentRunId: string;
+    readonly idempotencyKey: string;
+    readonly requestFingerprint: string;
+    readonly authorization: AiAuthorizationSnapshot;
+  }): Promise<AiRun | null> {
+    if (input.authorization.organizationId !== input.organizationId || input.authorization.userId !== input.userId) throw new DurableAiRepositoryError("AUTHORIZATION_CONFLICT", "regeneration authorization scope is invalid");
+    const existing = await this.#findIdempotency({ ...input, operation: `form-run:${input.featureId}` });
+    if (existing === null) return null;
+    await this.#assertAuthorization(input.authorization);
+    const { run: child } = await this.#loadAcceptance(existing.run_id);
+    if (existing.regeneration_request_fingerprint !== input.requestFingerprint || child?.parentRunId !== input.parentRunId || child.organizationId !== input.organizationId || child.userId !== input.userId || child.featureId !== input.featureId) {
+      throw new DurableAiRepositoryError("IDEMPOTENCY_PAYLOAD_CONFLICT", "regeneration request does not match the original request");
+    }
+    return child;
+  }
+
   async #findIdempotency(
     input: Pick<
       DurableRunAcceptanceInput,
@@ -955,7 +976,7 @@ export class DurableAiRepository {
   ): Promise<StoredIdempotencyRow | null> {
     return this.#database
       .prepare(
-        "SELECT organization_id, user_id, operation, idempotency_key, payload_fingerprint, run_id FROM ai_idempotency_records WHERE organization_id = ?1 AND user_id = ?2 AND operation = ?3 AND idempotency_key = ?4",
+        "SELECT organization_id, user_id, operation, idempotency_key, payload_fingerprint, regeneration_request_fingerprint, run_id FROM ai_idempotency_records WHERE organization_id = ?1 AND user_id = ?2 AND operation = ?3 AND idempotency_key = ?4",
       )
       .bind(input.organizationId, input.userId, input.operation, input.idempotencyKey)
       .first<StoredIdempotencyRow>();
@@ -971,7 +992,7 @@ export class DurableAiRepository {
     if (existing.user_id !== input.userId) {
       throw new DurableAiRepositoryError("CORRUPT_STATE", "idempotency principal is invalid");
     }
-    if (existing.payload_fingerprint !== input.payloadFingerprint) {
+    if (existing.payload_fingerprint !== input.payloadFingerprint || existing.regeneration_request_fingerprint !== (input.regenerationRequestFingerprint ?? null)) {
       throw new DurableAiRepositoryError(
         "IDEMPOTENCY_PAYLOAD_CONFLICT",
         "idempotency key was reused with a different payload",
