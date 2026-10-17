@@ -213,7 +213,7 @@ export function useAiRunDetail(options: DetailOptions) {
       );
       if (attemptRef.current !== attempt || controller.signal.aborted) return;
       if (result.kind !== "ready") {
-        if (result.kind === "unauthorized" || result.kind === "identity_mismatch") {
+        if (result.kind === "unauthorized") {
           options.onUnauthorized?.();
         }
         publish({ kind: "error", reason: detailError(result) });
@@ -257,14 +257,14 @@ export function useAiRunDetail(options: DetailOptions) {
       if (attemptRef.current !== attempt || observationController.signal.aborted) return;
       if (observed.kind === "terminal") {
         const synced = await reSync();
-        if (synced === "unauthorized" || synced === "identity_mismatch") {
+        if (synced === "unauthorized") {
           options.onUnauthorized?.();
         }
         return;
       }
       const failure = observationFailure(observed);
       if (failure !== null) {
-        if (failure === "unauthorized" || failure === "identity_mismatch") {
+        if (failure === "unauthorized") {
           options.onUnauthorized?.();
         }
         publish({ kind: "error", reason: failure });

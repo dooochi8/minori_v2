@@ -12,6 +12,7 @@ export function useImageGeneration(options: {
 }) {
   const [params, setParams] = useSearchParams();
   const runId = params.get("runId");
+  const matchesRunGarden = params.get("organizationId") === options.organizationId;
   const scope = JSON.stringify([options.featureId, options.organizationId, options.userId]);
   const currentScopeRef = useRef(scope);
   currentScopeRef.current = scope;
@@ -22,7 +23,7 @@ export function useImageGeneration(options: {
   const gateRef = useRef(false);
   const keyRef = useRef<string | null>(null);
   const controllerRef = useRef<AbortController | null>(null);
-  const detail = useAiRunDetail({ enabled: Boolean(runId && options.organizationId && options.userId),
+  const detail = useAiRunDetail({ enabled: Boolean(runId && matchesRunGarden && options.organizationId && options.userId),
     runId: runId ?? "", organizationId: options.organizationId, userId: options.userId,
     ...(options.onUnauthorized ? { onUnauthorized: options.onUnauthorized } : {}) });
   const detailScopeRef = useRef(scope);
@@ -51,7 +52,8 @@ export function useImageGeneration(options: {
   const submitted = submission.scope === scope ? submission.state : { kind: "idle" } as const;
   let state: ImageGenerationState = submitted;
   if (submitted.kind === "idle" && runId) {
-    if (detailScopeRef.current !== scope || detail.state.kind === "loading") state = { kind: "loading", runId };
+    if (!matchesRunGarden) state = { kind: "unknown", runId };
+    else if (detailScopeRef.current !== scope || detail.state.kind === "loading") state = { kind: "loading", runId };
     else if (detail.state.kind === "ready" && detail.state.run.runId === runId &&
       detail.state.run.organizationId === options.organizationId && detail.state.run.userId === options.userId &&
       detail.state.run.featureId === options.featureId) {
@@ -89,7 +91,7 @@ export function useImageGeneration(options: {
       input, idempotencyKey: keyRef.current, signal: controller.signal, ...(parentRunId ? { parentRunId } : {}) });
     if (controller.signal.aborted || currentScopeRef.current !== scope) return;
     if (result.kind === "accepted") {
-      setParams((previous) => { const next = new URLSearchParams(previous); next.set("runId", result.runId); return next; }, { replace: true });
+      setParams((previous) => { const next = new URLSearchParams(previous); next.set("runId", result.runId); next.set("organizationId", options.organizationId); return next; }, { replace: true });
       setSubmission({ scope, state: { kind: "loading", runId: result.runId } });
     } else if (result.kind === "unknown") setSubmission({ scope, state: { kind: "unknown", runId: null } });
     else {

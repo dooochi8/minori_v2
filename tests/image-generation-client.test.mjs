@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseAiRunResponse } from "../apps/client/dist/types/app/ai-results/model.js";
-import { canRegenerateImageRun, fetchImageAvailability, imageFileUrl, imageGenerationAction, submitImageRun } from "../apps/client/dist/types/app/image-generation/model.js";
+import { canRegenerateImageRun, fetchImageAvailability, imageFileUrl, imageGenerationAction, submitImageRun, selectImageRunGarden } from "../apps/client/dist/types/app/image-generation/model.js";
 
 const image = { reference: "artifact-1", kind: "image", file_id: "file-1", content_type: "image/png", width: 1024, height: 1024, byte_length: 512 };
 const wire = { run_id: "run-1", organization_id: "garden-a", feature_id: "nurie", status: "succeeded", settlement_status: "settled", outcome: { kind: "completed", code: null }, artifact_ids: ["artifact-1"], result: image };
@@ -116,5 +116,20 @@ test("新規受付の確定拒否は再試行でき、受付不明は親Runの�
   for (const runId of [null, "run-1"]) {
     assert.equal(imageGenerationAction({ kind: "unknown", runId: null }, runId), null);
     assert.equal(imageGenerationAction({ kind: "submitting" }, runId), null);
+  }
+});
+
+test("保存Runの園は現在本人の取得済み所属にある場合だけ復元する", () => {
+  const gardens = [
+    { id: "garden-a", name: "ひかり園", slug: "hikari", role: "owner" },
+    { id: "garden-b", name: "こもれび園", slug: "komorebi", role: "member" },
+  ];
+  const state = { kind: "ready", gardens, selectedGardenId: "garden-a" };
+  assert.equal(selectImageRunGarden(state, new URLSearchParams("runId=run1&organizationId=garden-b")).selectedGardenId, "garden-b");
+  for (const query of ["runId=run1&organizationId=deleted-garden", "runId=run1&organizationId=other-garden", "runId=run1", "organizationId=garden-b"]) {
+    assert.deepEqual(selectImageRunGarden(state, new URLSearchParams(query)), state);
+  }
+  for (const kind of ["loading", "empty", "unconnected"]) {
+    assert.deepEqual(selectImageRunGarden({ kind }, new URLSearchParams("runId=run1&organizationId=garden-b")), { kind });
   }
 });
