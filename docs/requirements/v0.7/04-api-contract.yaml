@@ -1192,6 +1192,20 @@ paths:
           type: integer
           minimum: 1
       - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        description: 現在の下書きとの競合を防ぐ（HIRANO-472）。
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - expected_revision
+              properties:
+                expected_revision:
+                  type: integer
+                  minimum: 1
       responses:
         '200':
           description: 成功

@@ -1,0 +1,134 @@
+import assert from 'node:assert/strict';
+import { readFile, readdir } from 'node:fs/promises';
+import test from 'node:test';
+import { Miniflare } from 'miniflare';
+import { createTextDocumentsRouter } from '../dist/transport/content/router.js';
+
+const NOW = 1_800_000_000_000;
+const ORIGIN = 'http://minori.test';
+const text = (n) => JSON.stringify({subject:` 件名 ${n} `,body:`本文\n ${n} `});
+
+async function fixture(t) {
+  const name = `content-${crypto.randomUUID()}`;
+  const runtime = new Miniflare({workers:[{config:{name,type:'worker',compatibilityDate:'2026-09-22',manifest:{mainModule:'index.js',modulesRoot:process.cwd(),modules:{'index.js':{type:'esm',contents:"export default {fetch(){return new Response('ok')}}"}}},env:{DB:{type:'d1',name}}}}]});
+  t.after(()=>runtime.dispose());
+  const db = await runtime.getD1Database('DB');
+  const directory = new URL('../../../packages/db/drizzle/',import.meta.url);
+  for (const name of (await readdir(directory)).filter(n=>n.endsWith('.sql')).sort()) {
+    const sql=await readFile(new URL(name,directory),'utf8');
+    for(const statement of sql.split('--> statement-breakpoint'))if(statement.trim())await db.prepare(statement).run();
+  }
+  await db.prepare("INSERT INTO organization (id,name,slug,created_at) VALUES ('garden-a','園','garden-a',?)").bind(NOW).run();
+  await db.prepare("INSERT INTO organization_states (organization_id,status,version,created_at_ms,updated_at_ms) VALUES ('garden-a','active',1,?,?)").bind(NOW,NOW).run();
+  for (const [id,role] of [['author','member'],['viewer','member'],['manager','owner']]) {
+    await db.prepare('INSERT INTO user (id,name,email,email_verified,created_at,updated_at) VALUES (?,?,?,1,?,?)').bind(id,id,`${id}@example.test`,NOW,NOW).run();
+    await db.prepare("INSERT OR IGNORE INTO user_account_states (user_id,status,version,created_at_ms,updated_at_ms) VALUES (?,'active',1,?,?)").bind(id,NOW,NOW).run();
+    await db.prepare('INSERT INTO member (id,organization_id,user_id,role,created_at) VALUES (?,\'garden-a\',?,?,?)').bind(`member-${id}`,id,role,NOW).run();
+    await db.prepare("INSERT INTO membership_states (member_id,organization_id,user_id,status,version,created_at_ms,updated_at_ms) VALUES (?,'garden-a',?,'active',1,?,?)").bind(`member-${id}`,id,NOW,NOW).run();
+    await db.prepare('INSERT INTO session (id,expires_at,token,created_at,updated_at,user_id) VALUES (?,?,?,?,?,?)').bind(`session-${id}`,NOW+60000,`token-${id}`,NOW,NOW,id).run();
+  }
+  await db.prepare("INSERT INTO ai_runs (id,organization_id,user_id,feature_id,operation,idempotency_key,payload_fingerprint,status,settlement_status,result_reference,created_at,updated_at) VALUES ('run-a','garden-a','author','mail','run','run-key','fingerprint','succeeded','settled','result-a',?,?)").bind(new Date(NOW).toISOString(),new Date(NOW).toISOString()).run();
+  await db.prepare("INSERT INTO ai_run_results (run_id,organization_id,user_id,result_reference,content,retention_expires_at,created_at) VALUES ('run-a','garden-a','author','result-a',?,?,?)").bind(text(0),new Date(NOW+86400000).toISOString(),new Date(NOW).toISOString()).run();
+  let actor='author';
+  let interceptAt=0;
+  let batchCount=0;
+  const database={prepare:(sql)=>db.prepare(sql),async batch(statements){batchCount++;if(batchCount===interceptAt)await db.prepare("UPDATE membership_states SET version=version+1 WHERE member_id='member-author'").run();return db.batch(statements);}};
+  const router=createTextDocumentsRouter({getVerifiedSession:async()=>({sessionId:`session-${actor}`,userId:actor}),isTrustedOrigin:r=>r.headers.get('origin')===ORIGIN,readJson:r=>r.json(),now:()=>NOW});
+  async function call(path,{method='GET',body,key,origin=ORIGIN}={}){
+    const headers={origin,'content-type':'application/json'};if(key)headers['idempotency-key']=key;
+    const response=await router.request(new Request(`${ORIGIN}${path}`,{method,headers,...(body===undefined?{}:{body:JSON.stringify(body)})}),undefined,{DB:database});
+    assert.equal(response.headers.get('cache-control'),'no-store');
+    return {status:response.status,body:await response.json()};
+  }
+  return {db,call,setActor:id=>{actor=id},interceptNextMutation:()=>{interceptAt=batchCount+2}};
+}
+
+test('D1: 下書きCAS・明示20版・復元・snapshot・所属epoch・管理解除を通す',async(t)=>{
+  const f=await fixture(t);const {db,call}=f;
+  assert.equal((await call('/artifacts/result-a/drafts',{method:'POST'})).status,400);
+  assert.equal((await call('/artifacts/result-a/drafts',{method:'POST',key:'create-draft-key-0001',origin:'http://other.test'})).status,403);
+  const created=await call('/artifacts/result-a/drafts',{method:'POST',key:'create-draft-key-0001'});
+  assert.equal(created.status,201);const draft=created.body;const path=`/drafts/${draft.id}`;
+  assert.deepEqual(await call('/artifacts/result-a/drafts',{method:'POST',key:'create-draft-key-0001'}),created);
+  assert.equal(draft.text,text(0));
+  f.setActor('viewer');assert.equal((await call(path)).status,404);f.setActor('author');
+  const saved=await call(path,{method:'PUT',key:'auto-save-draft-0001',body:{expected_revision:1,text:text(1)}});
+  assert.equal(saved.status,200);assert.equal(saved.body.revision,2);
+  assert.deepEqual(await call(path,{method:'PUT',key:'auto-save-draft-0001',body:{expected_revision:1,text:text(1)}}),saved);
+  assert.equal((await call(path,{method:'PUT',key:'auto-save-draft-0001',body:{expected_revision:1,text:text(2)}})).status,409);
+  assert.equal((await call(`${path}/versions`)).body.items.length,0);
+  assert.equal((await call(path,{method:'PUT',key:'bad-output-draft-001',body:{expected_revision:2,text:'{}'}})).status,400);
+  let revision=2;
+  for(let n=1;n<=22;n++){
+    const saved=await call(path,{method:'PUT',key:`explicit-save-key-${String(n).padStart(4,'0')}`,body:{expected_revision:revision,text:text(n),create_version:true}});
+    assert.equal(saved.status,200,JSON.stringify(saved));revision=saved.body.revision;
+  }
+  const versions=(await call(`${path}/versions`)).body.items;
+  assert.equal(versions.length,20);assert.equal(versions[0].version,22);assert.equal(versions.at(-1).version,3);
+  assert.equal((await call(`${path}/versions/3/restore`,{method:'POST',key:'restore-draft-key-0001',body:{}})).status,400);
+  const restored=await call(`${path}/versions/3/restore`,{method:'POST',key:'restore-draft-key-0002',body:{expected_revision:revision}});
+  assert.equal(restored.status,200);revision=restored.body.revision;assert.equal(restored.body.text,text(3));
+  assert.equal((await call(`${path}/versions`)).body.items.length,20);
+  assert.deepEqual(await call(path,{method:'PUT',key:'auto-save-draft-0001',body:{expected_revision:1,text:text(1)}}),saved,'古い自動保存も再送bodyから同じ応答を再構成する');
+  const stale=await call(path,{method:'PUT',key:'stale-draft-key-0001',body:{expected_revision:1,text:text(99)}});assert.equal(stale.status,409);
+  const concurrent=await Promise.all([1,2].map(n=>call(path,{method:'PUT',key:`concurrent-save-key-${n}`,body:{expected_revision:revision,text:text(n+30)}})));
+  assert.deepEqual(concurrent.map(r=>r.status).sort(),[200,409]);revision++;
+  const current=(await call(path)).body;
+  const shared=await call('/artifacts/result-a/shares',{method:'POST',key:'share-draft-key-0001',body:{visibility:'organization',draft_revision:revision,draft_id:draft.id}});
+  assert.equal(shared.status,201,JSON.stringify(shared));assert.equal(shared.body.content,current.text);
+  const sharePath=`/shared-artifacts/${shared.body.id}`;
+  assert.ok(!('run_id' in shared.body));assert.ok(!('draft_id' in shared.body));assert.ok(!('artifact_id' in shared.body));
+  const changed=await call(path,{method:'PUT',key:'after-share-save-001',body:{expected_revision:revision,text:text(90)}});assert.equal(changed.status,200);revision++;
+  assert.equal((await call(sharePath)).body.content,current.text);
+  assert.equal((await call(`${path}/versions`)).body.items.length,20);
+  const restricted=await call('/artifacts/result-a/shares',{method:'POST',key:'share-draft-key-0002',body:{visibility:'administrators',draft_revision:revision}});assert.equal(restricted.status,201);
+  const restrictedPath=`/shared-artifacts/${restricted.body.id}`;
+  const explicit23=await call(path,{method:'PUT',key:'explicit-save-key-0023',body:{expected_revision:revision,text:text(23),create_version:true}});
+  assert.equal(explicit23.status,200);revision++;
+  assert.equal((await call(`${path}/versions/3/restore`,{method:'POST',key:'restore-draft-key-0002',body:{expected_revision:restored.body.revision-1}})).status,409,'20版から消えた参照のreceiptは本文を複製せず閉じる');
+  const receipts=await db.prepare('SELECT response_json, retention_expires_at FROM content_idempotency_records').all();
+  assert.ok(receipts.results.every(r=>!('text' in JSON.parse(r.response_json))&&!('content' in JSON.parse(r.response_json))&&r.retention_expires_at>new Date(NOW).toISOString()));
+  f.setActor('viewer');assert.equal((await call(sharePath)).status,200);assert.equal((await call(restrictedPath)).status,404);
+  assert.equal((await call('/organizations/garden-a/shared-artifacts')).body.items.length,1);
+  f.setActor('manager');assert.equal((await call(restrictedPath)).status,200);
+  f.setActor('author');
+  f.interceptNextMutation();
+  assert.equal((await call(path,{method:'PUT',key:'race-authorization-001',body:{expected_revision:revision,text:text(100)}})).status,409);
+  assert.equal((await call(path)).body.revision,revision);
+  assert.equal((await db.prepare("SELECT content FROM ai_run_results WHERE run_id='run-a'").first()).content,text(0));
+  await db.prepare("DELETE FROM member WHERE id='member-author'").run();
+  f.setActor('viewer');assert.equal((await call(sharePath)).body.author_display.kind,'left');
+  await db.prepare("INSERT INTO member (id,organization_id,user_id,role,created_at) VALUES ('member-author-new','garden-a','author','member',?)").bind(NOW).run();
+  await db.prepare("INSERT INTO membership_states (member_id,organization_id,user_id,status,version,created_at_ms,updated_at_ms) VALUES ('member-author-new','garden-a','author','active',1,?,?)").bind(NOW,NOW).run();
+  f.setActor('author');assert.equal((await call(restrictedPath)).status,404);
+  assert.equal((await call(sharePath,{method:'DELETE',key:'rejoined-remove-0001',body:{}})).status,404);
+  f.setActor('manager');assert.equal((await call(sharePath,{method:'DELETE',key:'manager-remove-0001',body:{}})).status,400);
+  const removal=await call(sharePath,{method:'DELETE',key:'manager-remove-0002',body:{reason:'個人情報のため'}});assert.equal(removal.status,200);assert.equal(removal.body.content,null);
+  assert.deepEqual(await call(sharePath,{method:'DELETE',key:'manager-remove-0002',body:{reason:'個人情報のため'}}),removal);
+  assert.equal((await call(sharePath)).status,404);
+  const audit=await db.prepare("SELECT result FROM audit_logs WHERE target_id=? AND action='shared_artifact.revoked'").bind(shared.body.id).first();
+  assert.equal(JSON.parse(audit.result).reason,'個人情報のため');
+  await db.prepare("DELETE FROM ai_runs WHERE id='run-a'").run();
+  assert.equal((await call(restrictedPath)).status,200,'元run削除後もsnapshotは独立');
+  await db.prepare("UPDATE shared_artifacts SET created_at=?,retention_expires_at=? WHERE id=?").bind(new Date(NOW-86400000*2).toISOString(),new Date(NOW-1).toISOString(),restricted.body.id).run();
+  assert.equal((await call(restrictedPath)).status,404);
+});
+
+test('D1: bodyなし・snapshot元ID・画像拒否・キー競合と期限境界を閉じる',async(t)=>{
+  const f=await fixture(t);const {db,call}=f;
+  assert.equal((await call('/artifacts/result-a/drafts',{method:'POST',key:'create-body-denied-001',body:{text:'ignored'}})).status,400);
+  const created=await call('/artifacts/result-a/drafts',{method:'POST',key:'create-security-0001'});assert.equal(created.status,201);
+  const draft=created.body;
+  assert.equal((await call('/artifacts/result-a/shares',{method:'POST',key:'share-security-0001',body:{visibility:'organization',draft_revision:1,draft_id:'other-draft'}})).status,404);
+  assert.equal((await call('/artifacts/result-a/shares',{method:'POST',key:'share-security-0002',body:{visibility:'organization',draft_revision:2}})).status,409);
+  assert.equal((await call('/artifacts/result-a/shares',{method:'POST',key:'create-security-0001',body:{visibility:'organization',draft_revision:1}})).status,409);
+  await db.prepare("INSERT INTO ai_runs (id,organization_id,user_id,feature_id,operation,idempotency_key,payload_fingerprint,status,settlement_status,result_reference,created_at,updated_at) VALUES ('run-image','garden-a','author','illust','image-run','image-key','image-fingerprint','succeeded','settled','image-artifact',?,?)").bind(new Date(NOW).toISOString(),new Date(NOW).toISOString()).run();
+  await db.prepare("INSERT INTO artifacts (id,run_id,organization_id,user_id,kind,file_id,content_type,width,height,byte_length,retention_expires_at,created_at) VALUES ('image-artifact','run-image','garden-a','author','image',NULL,'image/png',1024,1024,1,?,?)").bind(new Date(NOW+86400000).toISOString(),new Date(NOW).toISOString()).run();
+  for(const endpoint of ['drafts','shares'])assert.equal((await call(`/artifacts/image-artifact/${endpoint}`,{method:'POST',key:`image-rejected-key-${endpoint}`,...(endpoint==='shares'?{body:{visibility:'organization',draft_revision:1}}:{})})).status,400);
+  assert.equal((await call('/organizations/garden-missing/shared-artifacts')).status,404);
+  await db.prepare("UPDATE content_idempotency_records SET created_at=?,retention_expires_at=? WHERE idempotency_key='create-security-0001'").bind(new Date(NOW-86400000).toISOString(),new Date(NOW-1).toISOString()).run();
+  const expired=await call('/artifacts/result-a/drafts',{method:'POST',key:'create-security-0001'});assert.equal(expired.status,409);assert.equal(expired.body.code,'IDEMPOTENCY_RESULT_EXPIRED');
+  assert.equal((await call(`/drafts/${draft.id}`,{origin:'http://untrusted.test'})).status,403);
+  await db.prepare("UPDATE session SET expires_at=? WHERE id='session-author'").bind(NOW).run();
+  assert.equal((await call(`/drafts/${draft.id}`)).status,401);
+});

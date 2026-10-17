@@ -66,3 +66,23 @@ test("revision409を競合として返し、勝手に再送しない", async () 
   await assert.rejects(client.save({ id: "draft-1", artifact_id: "result-1", revision: 3, text }, text, true, "save-draft-key-0001"), { code: "conflict" });
   assert.equal(paths.filter((path) => path === "/api/v1/drafts/draft-1").length, 1);
 });
+
+
+test("20保存版の最大9項目を応答上限で失わず読む", async () => {
+  const f = fixture();
+  const text = JSON.stringify(Object.fromEntries(TEXT_FIELDS.seisaku.map((field) => [field, "\u0001".repeat(4096)])));
+  const items = Array.from({ length: 20 }, (_, index) => ({ version: 20 - index, text, saved_at: "2026-10-17T00:00:00.000Z" }));
+  const client = createTextClient({ ...scope, featureId: "seisaku" }, (path, init) => path.endsWith("/versions") ? Response.json({ items }) : f.request(path, init));
+  assert.deepEqual(await client.versions("draft-1"), items);
+});
+
+test("成功応答のJSONが欠けてもmutationを再実行可能としない", async () => {
+  const f = fixture();
+  let mutations = 0;
+  const client = createTextClient(scope, (path, init) => {
+    if (path === "/api/v1/artifacts/result-1/drafts") { mutations++; return new Response('{"id":'); }
+    return f.request(path, init);
+  });
+  await assert.rejects(client.createDraft("result-1", "lost-response-key-001"), { code: "unknown" });
+  assert.equal(mutations, 1);
+});

@@ -2,7 +2,7 @@
 
 入力基準 `f1cd4a7e20744ae11987ff207c2eeee55da2e3b9`。branch `codex/HIRANO-472-text-persistence`。
 専用worktree `/Users/norihitohirano/.codex/worktrees/hirano-472-text-persistence/minori_v2`。
-PR/headは検証checkpoint時に追記する。未検証の契約を後続が完成扱いしない。
+PR https://github.com/dooochi8/minori_v2/pull/120。最初の検証済みRun checkpointは `2b0387147c1f9a438e044662137e9f4877d71124`。以降の保存API統合は本PRの追加差分。未検証の契約を後続が完成扱いしない。
 
 ## 工程と判断
 
@@ -33,7 +33,7 @@ POST `/api/v1/organizations/:organizationId/ai-runs`。body `{feature_id,input,f
 再生成POST `/api/v1/ai-runs/:runId/regenerations`、body `{input_override}`。parentの本人/園/featureはserverが検査。
 GET `/api/v1/ai-runs/:runId`は既存契約。succeededは精算settled/reconciliation_pendingでも本文を返し、empty/refused/failedはoutcomeで区別。acceptance_unknownはoutcomeなし/reconciliation_pendingで再送・再生成しない。
 text result.contentは固有出力のロスレスJSON文字列。mail2欄、seisaku9欄、youroku3欄を `decodeTextDraft`/`encodeTextDraft`で扱う。plain textへ潰さない。AI原文はai_run_results、編集とは別。
-clientは401/403/404/410/409を区別し、5xx/送信不明はunknownにする。unknownで自動再実行しない。
+clientは401/403/404/410/409を区別し、5xx/送信不明はunknownにする。unknownで自動再実行しない。受付中のキーだけをsessionStorageへ保存し、reload後も未確定をロックする。本文は保存しない。
 
 ## feature関数契約
 
@@ -60,7 +60,8 @@ export PATH=/Users/norihitohirano/.nvm/versions/node/v24.11.0/bin:$PATH
 pnpm install --frozen-lockfile
 pnpm typecheck
 node apps/api/tests/helpers/hirano472-text-preview.mjs --check
-node apps/api/tests/helpers/hirano472-text-preview.mjs --port=5472
+pnpm --filter @minori/client exec vite build --config fixtures/hirano472-text/vite.config.ts
+node apps/api/tests/helpers/hirano472-text-preview.mjs --common-ui --port=5472
 ```
 
 loopbackのみ、使い捨てMiniflare D1、server-owned synthetic Provider。終了時破棄。通常manifestはrunnable:falseを維持し、本番入口や公開テストAPIを増やさない。
@@ -77,3 +78,23 @@ REQ-APP-01/T-APP-01、REQ-APP-02/T-APP-02、REQ-APP-03/T-UI-01、REQ-APP-04/T-SA
 Run IDは順に `45b2f8a3-a11f-4094-9a01-14e44fa8eefa`、`4be2c188-1e3b-4460-81e4-dcf04b508af8`、`d1eb0f03-d483-4bc9-9fd3-942999cb4bbe`。
 親セッションのrollout turn_contextでモデルgpt-6.1-sol、要求effort xhighを確認。内部推論深度の観測ではない。
 保存UI/persistence HTTPはこのcheckpointでは未完了。
+
+
+## 保存APIの統合と限界
+
+`PersistentTextEditor`は `apps/client/app/shared-form/persistent-editor.tsx`。既存のデモ用shared-formと固有composeを上書きせず、HTTP/D1につながる共通部品として提供する。client/部品の公開署名は本書の例を使う。利用者・園・成果物が変わると即時に古い本文を隠し、遅延応答を捨てる。初回Draft取得のPOSTはbodyなし。個別機能は型付きinputをwireへ変換して渡す。
+
+- mailはsubject/body、seisakuは9欄、yourokuはdraft/cautions/revision_candidatesの3欄。空欄、前後空白、改行をJSON内で保持する。
+- 自動保存500msは明示版を消費せず、版を保存した時だけ最大20版。版一覧は最大20件の本文を返すため、単体512KiBの20倍を限定上限として読む。
+- 明示保存・復元・共有はrevision CAS。共有前に変更を自動保存し、現在revisionから独立snapshotを作る。copyは直前に本人と所属・Draftを再確認する。
+- 同じキー別payloadは409。receiptは本文を含まず保持期限を持つ。整理済み保存版のrestore再送、後でrevisionが変わった既存Draftのcreate再送は、当時本文を再構成できなければ409で閉じる。保存操作を再実行しない。
+- snapshotの作成者権はmember.idへ固定。退園・再入園で旧共有の作成者権は戻らない。管理者解除は理由を要求し、auditへ同batchで保存する。
+- 共有保持は仕様既定の共有日から365日。園別30/90/180/730日の設定連携は未実装。期限/解除時の閲覧拒否は実装し、解除時に30日後のdelete_afterを記録するが、期限後の物理purge jobは未接続。Q67/REL-BLOCK-01の解決を意味しない。
+
+ローカル画面は http://127.0.0.1:5472/ 。owner@example.test、member@example.testはfixture専用合成アカウント。入力→個人情報確認→Mock生成→編集→明示保存→reload→版復元→コピー/共有を操作する。通常製品routeの固有接続は473/474/478が担当する。
+
+## 検証の途中経過
+
+既存dispatch/image境界49/49成功（`/tmp/hirano472-dispatch-tests.log`）。新content routerの分離コピーD1試験2/2成功は子の証拠であり、統合後の全体検査の代わりにしない。統合後typecheck/lint・実HTTP・ブラウザ・独立2レビュー・全体verify・最終head CIは結果を追記する。
+
+最初のCIで8KiB前提の既存試験が失敗した。原本 `/tmp/hirano472-ci-checkpoint1-failed.log` を保持し、仕様上限256KiBへ揃えた。IndexedDB pending-open試験は別担当の基準版全体検査で失敗/単独成功の報告があり、未確定の既存失敗として最終版でも確認する。

@@ -95,7 +95,7 @@ test("詳細projectionはGET Runのsnake_caseを読み、結果はsucceededか�
     "reconciliation_pending",
   );
   assert.equal(parseAiRunResponse({ ...wire, settlement_status: "not_started" }, "run-1", "garden-a", "user-a"), null);
-  assert.equal(parseAiRunResponse({ ...wire, result: { reference: "artifact-1", content: "x".repeat(8_193) } }, "run-1", "garden-a", "user-a"), null);
+  assert.equal(parseAiRunResponse({ ...wire, result: { reference: "artifact-1", content: "x".repeat(256 * 1024 + 1) } }, "run-1", "garden-a", "user-a"), null);
   assert.equal(parseAiRunResponse({ ...wire, result: { reference: "artifact-1", content: "<script>alert(1)</script>" } }, "run-1", "garden-a", "user-a").result.content, "<script>alert(1)</script>");
   assert.equal("user_id" in parseAiRunResponse(wire, "run-1", "garden-a", "user-a"), false);
 });

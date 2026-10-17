@@ -8,7 +8,7 @@ export interface TextScope { readonly featureId: TextFeatureId; readonly organiz
 export class TextClientError extends Error {
   constructor(readonly code: "unauthorized" | "forbidden" | "conflict" | "not_found" | "unknown" | "invalid" | "unavailable") { super(code); }
 }
-const identifier = (value: unknown): value is string => typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u.test(value);
+const identifier = (value: unknown): value is string => typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/u.test(value);
 const part = (value: string) => { if (!identifier(value)) throw new TextClientError("invalid"); return encodeURIComponent(value); };
 const limits = { maxBytes: TEXT_HTTP_MAX_BYTES, tooLargeError: "TEXT_RESPONSE_TOO_LARGE", missingBodyError: "TEXT_RESPONSE_MISSING" };
 export interface TextSnapshot {
@@ -28,7 +28,7 @@ export function createTextClient(scope: TextScope, request: AiRunRequest = fetch
     if (gardens.kind !== "ready" || !gardens.gardens.some((garden) => garden.id === scope.organizationId)) throw new TextClientError(gardens.kind === "unauthorized" || gardens.kind === "identity_mismatch" ? "unauthorized" : "forbidden");
     if (signal?.aborted) throw new TextClientError("unauthorized");
   }
-  async function http(path: string, method: string, body?: unknown, key?: string, signal?: AbortSignal): Promise<unknown> {
+  async function http(path: string, method: string, body?: unknown, key?: string, signal?: AbortSignal, maxBytes = TEXT_HTTP_MAX_BYTES): Promise<unknown> {
     await authorize(signal);
     let response: Response;
     try {
@@ -37,7 +37,9 @@ export function createTextClient(scope: TextScope, request: AiRunRequest = fetch
         ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     } catch { throw new TextClientError(method === "GET" ? "unavailable" : "unknown"); }
     if (!response.ok) throw new TextClientError(response.status === 401 ? "unauthorized" : response.status === 403 ? "forbidden" : response.status === 404 || response.status === 410 ? "not_found" : response.status === 409 ? "conflict" : method === "GET" ? "unavailable" : response.status >= 500 ? "unknown" : "invalid");
-    const result = await readBoundedJson(response, limits);
+    let result: unknown;
+    try { result = await readBoundedJson(response, { ...limits, maxBytes }); }
+    catch { throw new TextClientError(method === "GET" ? "invalid" : "unknown"); }
     await authorize(signal);
     return result;
   }
@@ -74,7 +76,7 @@ export function createTextClient(scope: TextScope, request: AiRunRequest = fetch
       return document(await http(`/drafts/${part(draft.id)}`, "PUT", { expected_revision: draft.revision, text, create_version: createVersion }, key, signal), draft.artifact_id);
     },
     async versions(draftId: string, signal?: AbortSignal): Promise<readonly TextVersion[]> {
-      const value = await http(`/drafts/${part(draftId)}/versions`, "GET", undefined, undefined, signal);
+      const value = await http(`/drafts/${part(draftId)}/versions`, "GET", undefined, undefined, signal, TEXT_HTTP_MAX_BYTES * 20);
       if (typeof value !== "object" || value === null || !("items" in value) || !Array.isArray(value.items) || value.items.length > 20 || !value.items.every((item: unknown) => typeof item === "object" && item !== null && "version" in item && Number.isSafeInteger(item.version) && "text" in item && typeof item.text === "string" && decodeTextDraft(scope.featureId, item.text) !== null && "saved_at" in item && typeof item.saved_at === "string")) throw new TextClientError("invalid");
       return value.items as TextVersion[];
     },
@@ -89,7 +91,7 @@ export function createTextClient(scope: TextScope, request: AiRunRequest = fetch
   function snapshot(value: unknown): TextSnapshot {
     if (typeof value !== "object" || value === null) throw new TextClientError("invalid");
     const s = value as Partial<TextSnapshot>;
-    if (!identifier(s.id) || s.organization_id !== scope.organizationId || !["organization", "administrators"].includes(String(s.visibility)) || !["active", "revoked", "deleted"].includes(String(s.status)) || (s.content !== null && (typeof s.content !== "string" || decodeTextDraft(scope.featureId, s.content) === null)) || !Array.isArray(s.file_ids) || s.file_ids.length !== 0 || typeof s.created_at !== "string" || typeof s.retention_expires_at !== "string" || typeof s.author_display !== "object" || s.author_display === null) throw new TextClientError("invalid");
+    if (!identifier(s.id) || s.organization_id !== scope.organizationId || !["organization", "administrators"].includes(String(s.visibility)) || !["active", "revoked", "deleted"].includes(String(s.status)) || (s.content !== null && (typeof s.content !== "string" || decodeTextDraft(scope.featureId, s.content) === null)) || !Array.isArray(s.file_ids) || s.file_ids.length !== 0 || typeof s.created_at !== "string" || typeof s.retention_expires_at !== "string" || typeof s.author_display !== "object" || s.author_display === null || !["active", "left", "deleted"].includes(String(s.author_display.kind)) || (s.author_display.name !== null && typeof s.author_display.name !== "string") || (s.status === "active" ? s.content === null : s.content !== null)) throw new TextClientError("invalid");
     return s as TextSnapshot;
   }
 }
