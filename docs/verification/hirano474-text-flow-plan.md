@@ -113,3 +113,15 @@ Stage Bは親から472の検証済みcheckpointを受領後に進む。現時点
 - UIの既存focus/押下/reduced-motionを維持し、不要なアニメーションは追加しない（emil-design-eng）。
 
 Stage A固定版の検査: lint/boundaries/typecheck、root496件、API360件は通過。DB検査中に旧版の全検査を停止（exit143）したため、DB/buildを成功扱いしない。最終統合headでpnpm verifyが必要。Stage A独立2レビューはdd80568の3ファイルのみ、指摘なし。Stage B最終差分のレビューとは別。
+
+## Stage B前半の実測結果
+
+製品ソース固定head `a50a4d4df69475135c39dac4a2563727b721533e`。生成接続後の型検査、製作専用22件、lint、workspace境界、web buildは成功。HTTP検査時のソースとこのcommitの9ファイルをbyte比較し、同一であることを`tmp/hirano474-evidence/stage-b-run-metadata.json`へ記録した。
+
+実HTTP/使い捨てD1は`stage-b-run-http.log`。製作Run `86d78467-0663-456d-8bd3-41167dc6721d`がsucceeded/settled/1credit、9項目とai_run_resultsが一致。同受付キーで追加Provider呼出なし、別本人403。3機能の成功に加え、mail入力のrefused/empty/failed/unknown/maxの5probeも実行した。前3件0credit、unknownはoutcomeなし/reconciliation_pending/0credit、max1credit。5probeのHTTP値を製作固有の実測へ読み替えない。
+
+専用headless Chromium（新規起動・専用context、151.0.7922.34、他タブへ接続せず）の実画面では、2番目園empty-gardenで生成→9項目→編集（改行/前後空白/空欄）→入力へ戻る→再確認→再生成→編集保持→タイトルコピー→reload→同園Run復元→園切替破棄を確認。未保存の編集はreload後に原AI値へ戻ることも確認した。初回Run `84f89554-ec14-4cbb-bfc2-bf6b02dbceaa`、再生成Run `61fbd507-3957-46ec-9689-b0f8cf37ce1d`。製作入力によるrefused/empty/failed/unknown/maxの5件も実操作し、unknownはボタン無効・追加POSTなし、maxは全9項目4096文字。狭幅390pxで横あふれなし。ブラウザ全体のRun関連POSTは初回/再生成/5probeの計7件、Draft/Share呼出なし。
+
+録画原本は専用WTの`tmp/hirano474-evidence/browser-stage-b-1/continuous-run.webm`。1ページの連続recordVideo、1280x800、90.84秒、再生時間進行/映像サイズ/errorなしを確認。結果JSONは同ディレクトリ`result.json`。これはRun接続前半だけで、保存/復元/共有を通した最終動画ではない。再実行補助は`tests/helpers/hirano474-seisaku-run-browser.mjs`（loopbackだけ許可）。動画はGitへ追加しない。
+
+親から共有clientの選択園束縛・受付後認可確認失敗時の未確定キー維持・コピー順の既知指摘を受領。472が修正中。新固定版の明示受領前に移動先端はmergeしない。旧2bの結果を新修正版や最終境界の合格へ流用しない。最終verify/独立2レビュー/最終head CI/保存までの連続録画は未達。IssueはIn Progress。
