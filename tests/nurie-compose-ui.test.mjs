@@ -51,3 +51,12 @@ test("ぬりえ入力はテーマと3つの年齢を受け、サーバーavailab
   assert.match(nurieManifest, /runnable: false/u);
   assert.doesNotMatch(nurieManifest, /runnable: true/u);
 });
+
+
+test("確認後の園切替だけ旧Run IDを除き、Formのscopeを更新する", () => {
+  assert.match(nurieRoute, /function chooseGarden\(gardenId: string\)/u);
+  assert.match(nurieRoute, /gardenId === selectedGardenId/u);
+  assert.match(nurieRoute, /next\.delete\("runId"\)/u);
+  assert.match(nurieRoute, /onSelectGarden=\{chooseGarden\}/u);
+  assert.match(nurieRoute, /key=\{scopeKey\}/u);
+});

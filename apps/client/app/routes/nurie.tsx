@@ -7,7 +7,7 @@ import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
 import { shellGardenStatus, type GardenState } from "../garden-model";
 import { NurieComposeForm } from "../nurie-compose/components";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 
 export function meta() {
   return [
@@ -26,6 +26,7 @@ function NurieGardenMessage({ state }: { readonly state: GardenState }) {
 
 export default function Nurie() {
   const session = useSession();
+  const [, setSearchParams] = useSearchParams();
   const user = session.state.kind === "authenticated" ? session.state.session.user : null;
   const gardens = useGardens({
     enabled: user !== null,
@@ -34,6 +35,17 @@ export default function Nurie() {
   });
   const selectedGardenId = gardens.state.kind === "ready" ? gardens.state.selectedGardenId : "";
   const scopeKey = JSON.stringify([user?.id ?? "", selectedGardenId]);
+
+  function chooseGarden(gardenId: string) {
+    if (gardens.state.kind !== "ready" || gardenId === selectedGardenId ||
+        !gardens.state.gardens.some((garden) => garden.id === gardenId)) return;
+    setSearchParams((previous) => {
+      const next = new URLSearchParams(previous);
+      next.delete("runId");
+      return next;
+    }, { replace: true });
+    gardens.choose(gardenId);
+  }
 
   if (session.state.kind !== "authenticated" || user === null) {
     return <SessionEntry state={session.state} refresh={session.refresh} />;
@@ -61,12 +73,12 @@ export default function Nurie() {
             gardenState={gardens.state}
             userId={user.id}
             onUnauthorized={session.refresh}
-            onSelectGarden={gardens.choose}
+            onSelectGarden={chooseGarden}
             onRefreshGardens={gardens.refresh}
           />
         ) : (
           <>
-            <GardenSelector state={gardens.state} onSelect={gardens.choose} onRetry={gardens.refresh} />
+            <GardenSelector state={gardens.state} onSelect={chooseGarden} onRetry={gardens.refresh} />
             <NurieGardenMessage state={gardens.state} />
           </>
         )}

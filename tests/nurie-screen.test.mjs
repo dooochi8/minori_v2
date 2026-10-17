@@ -72,3 +72,12 @@ test("題材の編集と戻りは入力へ戻り、入力中の案内は戻り�
   state = phases.reduceNurieCheck({ phase: "input", error: "テーマを入力してください。" }, { type: "back" });
   assert.equal(state.error, "テーマを入力してください。");
 });
+
+
+test("Run IDのquery変更は入力破棄確認を重ねず、再読込でも同じ画面として扱う", async () => {
+  const { nurieNavigationDiscardsInput } = await import("../apps/client/dist/types/app/nurie-compose/model.js");
+  const current = { pathname: "/ai/nurie", search: "?runId=run-old" };
+  assert.equal(nurieNavigationDiscardsInput(current, { pathname: "/ai/nurie", search: "" }), false);
+  assert.equal(nurieNavigationDiscardsInput(current, current), false);
+  assert.equal(nurieNavigationDiscardsInput(current, { pathname: "/runs", search: "" }), true);
+});
