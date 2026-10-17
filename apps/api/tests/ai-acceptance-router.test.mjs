@@ -31,6 +31,7 @@ const MIGRATIONS = [
   "0010_classy_shiva.sql",
   "0011_goofy_wrecker.sql",
   "0014_easy_ted_forrester.sql",
+  "0018_fair_dexter_bennett.sql",
 ];
 
 async function applyMigrations(database) {

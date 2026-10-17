@@ -709,6 +709,7 @@ export const aiIdempotencyRecords = sqliteTable(
     operation: text("operation").notNull(),
     idempotencyKey: text("idempotency_key").notNull(),
     payloadFingerprint: text("payload_fingerprint").notNull(),
+    regenerationRequestFingerprint: text("regeneration_request_fingerprint"),
     runId: text("run_id")
       .notNull()
       .references(() => aiRuns.id, { onDelete: "cascade" }),
@@ -1057,4 +1058,23 @@ export const artifacts = sqliteTable("artifacts", {
   uniqueIndex("artifacts_file_unique").on(table.fileId),
   check("artifacts_image_contract", sql`${table.kind} = 'image' AND ${table.contentType} = 'image/png' AND ${table.width} = 1024 AND ${table.height} = 1024 AND ${table.byteLength} > 0 AND ${table.byteLength} <= 5242880`),
   check("artifacts_retention", sql`${table.retentionExpiresAt} > ${table.createdAt}`),
+]);
+
+
+export const aiGeneratedImageStaging = sqliteTable("ai_generated_image_staging", {
+  runId: text("run_id").primaryKey(),
+  organizationId: text("organization_id").notNull(),
+  userId: text("user_id").notNull(),
+  objectKey: text("object_key").notNull(),
+  sha256: text("sha256").notNull(),
+  byteLength: integer("byte_length").notNull(),
+  retentionExpiresAt: text("retention_expires_at").notNull(),
+  status: text("status").notNull(),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+}, (table) => [
+  uniqueIndex("ai_generated_image_staging_key_unique").on(table.objectKey),
+  index("ai_generated_image_staging_cleanup_idx").on(table.retentionExpiresAt, table.runId),
+  check("ai_generated_image_staging_status", sql`${table.status} IN ('staging', 'published', 'purging', 'purged')`),
+  check("ai_generated_image_staging_metadata", sql`length(trim(${table.runId})) > 0 AND length(trim(${table.organizationId})) > 0 AND length(trim(${table.userId})) > 0 AND length(trim(${table.objectKey})) > 0 AND length(${table.sha256}) = 64 AND ${table.sha256} NOT GLOB '*[^0-9a-f]*' AND typeof(${table.byteLength}) = 'integer' AND ${table.byteLength} BETWEEN 1 AND 5242880 AND ${table.retentionExpiresAt} > ${table.createdAt}`),
 ]);
