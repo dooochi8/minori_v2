@@ -3,6 +3,11 @@ import {
   type ProviderCostQuote,
   type ProviderUsageResult,
 } from "../usage/index.js";
+import { IMAGE_GENERATION_POLICY } from "@minori/contracts";
+
+import { executeNurie } from "./nurie-run.js";
+import { executeIllust } from "./illust-run.js";
+import { storeGeneratedImage } from "./image-artifact.js";
 import { outcomeFromProviderResult } from "./outcome.js";
 import {
   createDurableAiRepository,
@@ -47,6 +52,9 @@ export interface LocalDispatchContext extends LocalSyntheticProviderContext {
 export interface LocalAiDispatchWorkerOptions {
   /** The local D1 binding. No Queue, remote binding, or HTTP route is added. */
   readonly database: D1Database;
+  /** Required only for explicitly configured image features. */
+  readonly bucket?: R2Bucket;
+  readonly signal?: AbortSignal;
   /** Explicit UTC clock; tests and local harnesses must provide this seam. */
   readonly now: () => string;
   /** Maximum number of candidates read and processed by one explicit run. */
@@ -274,6 +282,8 @@ async function processCandidate(
     return releaseBeforeProvider(repository, claim, options, "run_scope_changed");
   }
 
+  const imageFeature = executionRun.featureId === "nurie" || executionRun.featureId === "illust";
+  if (imageFeature && options.bucket === undefined) return releaseBeforeProvider(repository, claim, options, "image_storage_not_configured");
   const provider = resolveProvider(options.provider, {
     runId: executionRun.id,
     attempt: claim.attempt,
@@ -282,7 +292,7 @@ async function processCandidate(
     provider === null ||
     provider.id !== claim.attempt.providerId ||
     provider.modelId !== claim.attempt.modelId ||
-    missingCapabilities(provider.capabilities, options.requiredCapabilities ?? new Set(["text"]))
+    missingCapabilities(provider.capabilities, imageFeature ? new Set(["image"]) : (options.requiredCapabilities ?? new Set(["text"])))
       .length > 0
   ) {
     return releaseBeforeProvider(repository, claim, options, "provider_not_configured");
@@ -298,12 +308,43 @@ async function processCandidate(
 
   let result: ProviderResult;
   try {
-    result = await provider.execute({
-      runId: invocationRun.id,
-      attemptNumber: claim.attempt.attemptNumber,
-      input: durableInput.inputJson,
-      maxOutputTokens: options.maxOutputTokens,
-    });
+    if (imageFeature) {
+      const body: unknown = JSON.parse(durableInput.inputJson);
+      const featureInput = typeof body === "object" && body !== null && "input" in body ? body.input : null;
+      const execute = invocationRun.featureId === "nurie" ? executeNurie : executeIllust;
+      const controller = new AbortController();
+      const abort = () => controller.abort();
+      options.signal?.addEventListener("abort", abort, { once: true });
+      if (options.signal?.aborted) controller.abort();
+      const timer = setTimeout(abort, Math.max(1, Date.parse(claim.dispatch.leaseExpiresAt!) - Date.parse(options.now())));
+      let imageResult: Awaited<ReturnType<typeof execute>>;
+      let cancelExecution: (() => void) | undefined;
+      const cancelled = new Promise<Awaited<ReturnType<typeof execute>>>((resolve) => {
+        cancelExecution = () => resolve({ kind: "acceptance_unknown", code: "provider_execution_state_unknown" });
+        controller.signal.addEventListener("abort", cancelExecution, { once: true });
+        if (controller.signal.aborted) cancelExecution();
+      });
+      try {
+        imageResult = await Promise.race([
+          execute({ runId: invocationRun.id, body: featureInput, provider, attemptNumber: claim.attempt.attemptNumber, signal: controller.signal }),
+          cancelled,
+        ]);
+      } finally {
+        clearTimeout(timer);
+        options.signal?.removeEventListener("abort", abort);
+        if (cancelExecution !== undefined) controller.signal.removeEventListener("abort", cancelExecution);
+      }
+      const metadata = imageResult.providerRequestId === undefined ? {} : { providerRequestId: imageResult.providerRequestId };
+      switch (imageResult.kind) {
+        case "completed": result = { kind: "succeeded", delivery: "complete", output: imageResult.image.pngBase64, ...metadata }; break;
+        case "empty": result = { kind: "repairable_failure", reason: "empty_output", ...metadata }; break;
+        case "refused": result = { kind: "refused", refusalCode: imageResult.code, ...metadata }; break;
+        case "failed": result = { kind: "repairable_failure", reason: "schema_invalid", ...metadata }; break;
+        case "acceptance_unknown": result = { kind: "acceptance_unknown", errorCode: imageResult.code, ...metadata }; break;
+      }
+    } else {
+      result = await provider.execute({ runId: invocationRun.id, attemptNumber: claim.attempt.attemptNumber, input: durableInput.inputJson, maxOutputTokens: options.maxOutputTokens }, options.signal);
+    }
   } catch {
     return markUnknownAfterProvider(repository, claim, options, null, "provider_execution_state_unknown");
   }
@@ -554,25 +595,27 @@ async function finalizeResult(
   retentionExpiresAt: string,
   providerUsage: ProviderUsageResult,
 ): Promise<boolean> {
+  const imageFeature = run.featureId === "nurie" || run.featureId === "illust";
+  const result = imageFeature
+    ? await storeGeneratedImage({ bucket: options.bucket!, run, output, retentionExpiresAt })
+    : { reference: `local-result:${run.id}:${claim.attempt.id}`, content: output, retentionExpiresAt };
+  // R2 writes can race lease/authorization changes; finalization guards use a fresh clock.
+  const commitNow = options.now();
   return repository.finalizeDispatch({
     dispatchKey: claim.dispatch.dispatchKey,
     claimToken: claim.claimToken,
-    now,
+    now: commitNow,
     outcome: { kind: "completed", code: null },
     requireInputRetention: true,
     ...(providerRequestId === null ? {} : { providerRequestId }),
-    result: {
-      reference: `local-result:${run.id}:${claim.attempt.id}`,
-      content: output,
-      retentionExpiresAt,
-    },
+    result,
     usageEvent: settleUsageEvent(
       run,
       claim.attempt,
       now,
       providerRequestId,
       providerUsage,
-      options.consumedUserCredits,
+      imageFeature ? IMAGE_GENERATION_POLICY.successImageCredits : options.consumedUserCredits,
     ),
   });
 }
@@ -980,7 +1023,7 @@ function validateOptions(options: LocalAiDispatchWorkerOptions): void {
   if (!Number.isSafeInteger(options.consumedUserCredits) || options.consumedUserCredits < 0) {
     throw new Error("consumedUserCredits must be a non-negative safe integer");
   }
-  const required = options.requiredCapabilities ?? new Set(["text"]);
+  const required = options.requiredCapabilities ?? new Set<ProviderCapability>(["text"]);
   for (const capability of required) {
     if (!PROVIDER_CAPABILITIES.includes(capability)) throw new Error("requiredCapabilities is invalid");
   }

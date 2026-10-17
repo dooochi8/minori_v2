@@ -146,6 +146,7 @@ export function validateAcceptanceInput(input: DurableRunAcceptanceInput): void 
   })) {
     assertIdentifier(value, key);
   }
+  if (input.parentRunId !== undefined) assertIdentifier(input.parentRunId, "parentRunId");
   assertUtcTimestamp(input.acceptedAt, "acceptedAt");
   const hasInputJson = input.inputJson !== undefined;
   const hasInputRetention = input.inputRetentionExpiresAt !== undefined;
@@ -454,7 +455,10 @@ function validateResultInput(result: AiRunResultInput, now: string): void {
   ) {
     throw new DurableAiRepositoryError("INVALID_INPUT", "result reference is invalid");
   }
-  if (
+  if ("kind" in result && result.kind === "image") {
+    for (const key of ["fileId", "objectKey", "objectVersion", "objectEtag"]) assertIdentifier(result[key as "fileId"], key);
+    if (!/^[a-f0-9]{64}$/u.test(result.sha256) || !Number.isSafeInteger(result.byteLength) || result.byteLength < 1 || result.byteLength > 5242880 || result.width !== 1024 || result.height !== 1024) throw new DurableAiRepositoryError("INVALID_INPUT", "image result is invalid");
+  } else if (
     typeof result.content !== "string" ||
     result.content.trim().length === 0 ||
     result.content.length > MAX_RESULT_CONTENT_CODE_UNITS ||
@@ -476,6 +480,7 @@ export function validateFinalizeScope(
   run: AiRun,
   attempt: StoredAttemptRow,
 ): void {
+  if (input.result?.kind === "image" && (input.result.fileId !== `generated:${run.id}` || input.result.reference !== `artifact:${run.id}` || input.result.objectKey !== `private/${encodeURIComponent(run.organizationId)}/${encodeURIComponent(run.userId)}/${input.result.fileId}.png` || input.usageEvent.type !== "settle" || input.usageEvent.consumedUserCredits !== 1)) throw new DurableAiRepositoryError("INVALID_INPUT", "image result scope is invalid");
   if (
     attempt.run_id !== run.id ||
     input.usageEvent.runId !== run.id ||
@@ -815,7 +820,12 @@ export function finalizeDispatchStatements(
   const statements: D1PreparedStatement[] = [
     guard.bind(...guardParameters),
   ];
-  if (input.result !== undefined) {
+  if (input.result !== undefined && "kind" in input.result && input.result.kind === "image") {
+    const image = input.result;
+    const createdAtMs = Date.parse(input.now);
+    statements.push(database.prepare("INSERT INTO private_files (id, object_key, organization_id, owner_user_id, status, extension, content_type, max_bytes, upload_expires_at_ms, retention_expires_at_ms, object_version, object_etag, size_bytes, sha256, revision, created_at_ms, updated_at_ms) VALUES (?1, ?2, ?3, ?4, 'ready', 'png', 'image/png', ?5, ?6, ?7, ?8, ?9, ?5, ?10, 1, ?6, ?6)").bind(image.fileId, image.objectKey, input.run.organizationId, input.run.userId, image.byteLength, createdAtMs, Date.parse(image.retentionExpiresAt), image.objectVersion, image.objectEtag, image.sha256));
+    statements.push(database.prepare("INSERT INTO artifacts (id, run_id, organization_id, user_id, kind, file_id, content_type, width, height, byte_length, retention_expires_at, created_at) VALUES (?1, ?2, ?3, ?4, 'image', ?5, 'image/png', ?6, ?7, ?8, ?9, ?10)").bind(image.reference, input.run.id, input.run.organizationId, input.run.userId, image.fileId, image.width, image.height, image.byteLength, image.retentionExpiresAt, input.now));
+  } else if (input.result !== undefined) {
     statements.push(
       database
         .prepare(
@@ -906,7 +916,7 @@ export function reconcileRunStatements(
   const guard = isSettled
     ? database
         .prepare(
-          "INSERT INTO ai_dispatch_transaction_guards (id, assertion) SELECT ?1, CASE WHEN EXISTS (SELECT 1 FROM ai_runs r WHERE r.id = ?2 AND r.settlement_status = 'reconciliation_pending' AND r.status IN ('running', 'streaming', 'succeeded') AND r.result_reference IS NOT NULL AND EXISTS (SELECT 1 FROM ai_run_results rr WHERE rr.run_id = r.id AND rr.organization_id = r.organization_id AND rr.user_id = r.user_id AND rr.result_reference = r.result_reference)) THEN 1 ELSE 0 END",
+          "INSERT INTO ai_dispatch_transaction_guards (id, assertion) SELECT ?1, CASE WHEN EXISTS (SELECT 1 FROM ai_runs r WHERE r.id = ?2 AND r.settlement_status = 'reconciliation_pending' AND r.status IN ('running', 'streaming', 'succeeded') AND r.result_reference IS NOT NULL AND (EXISTS (SELECT 1 FROM ai_run_results rr WHERE rr.run_id = r.id AND rr.organization_id = r.organization_id AND rr.user_id = r.user_id AND rr.result_reference = r.result_reference) OR EXISTS (SELECT 1 FROM artifacts ar WHERE ar.run_id = r.id AND ar.organization_id = r.organization_id AND ar.user_id = r.user_id AND ar.id = r.result_reference))) THEN 1 ELSE 0 END",
         )
         .bind(guardId, input.run.id)
     : database

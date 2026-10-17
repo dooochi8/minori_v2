@@ -1,4 +1,4 @@
-import { CORE6_IMAGE_OUTPUT, NURIE_PNG_BASE64_MAX_LENGTH, parseNurieOutput } from "@minori/contracts";
+import { IMAGE_GENERATION_POLICY, CORE6_IMAGE_OUTPUT, NURIE_PNG_BASE64_MAX_LENGTH, parseNurieOutput } from "@minori/contracts";
 
 import type { ProviderAdapter, ProviderRequest, ProviderResult } from "./provider.js";
 
@@ -14,7 +14,7 @@ export interface GeminiImageAdapter extends ProviderAdapter {
 }
 
 const MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
-const MAX_INPUT_BYTES = 64 * 1024;
+const MAX_INPUT_BYTES = IMAGE_GENERATION_POLICY.maxPromptBytes;
 const SUPPORTED_MODELS = new Set(["gemini-3.1-flash-image", "gemini-3-pro-image"]);
 const REFUSAL_REASONS = new Set([
   "SAFETY", "RECITATION", "LANGUAGE", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII",
@@ -31,7 +31,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function decodeResponse(value: unknown): ProviderResult {
+async function decodeCandidate(value: unknown): Promise<ProviderResult> {
   if (!isRecord(value) || value.error !== undefined) return unknownResult("provider_result_invalid");
   if (value.promptFeedback !== undefined) {
     if (!isRecord(value.promptFeedback)) return unknownResult("provider_result_invalid");
@@ -85,12 +85,18 @@ function decodeResponse(value: unknown): ProviderResult {
   }
   if (output === undefined) return { kind: "repairable_failure", reason: "empty_output" };
   if (candidate.finishReason !== "STOP") return unknownResult("provider_result_invalid");
-  const parsed = parseNurieOutput(output);
+  const parsed = await parseNurieOutput(output);
   if (
     parsed.kind !== "image" || parsed.image.width !== CORE6_IMAGE_OUTPUT.width ||
     parsed.image.height !== CORE6_IMAGE_OUTPUT.height
   ) return unknownResult("provider_result_invalid");
   return { kind: "succeeded", output, delivery: "complete" };
+}
+
+async function decodeResponse(value: unknown): Promise<ProviderResult> {
+  const result = await decodeCandidate(value);
+  return isRecord(value) && typeof value.responseId === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u.test(value.responseId)
+    ? { ...result, providerRequestId: value.responseId } : result;
 }
 
 function httpFailure(status: number): ProviderResult {
@@ -154,7 +160,10 @@ async function readResponse(response: Response, signal: AbortSignal, deadline: n
     reader.releaseLock();
   }
   try {
-    return decodeResponse(JSON.parse(body));
+    if (signal.aborted || performance.now() >= deadline) return unknownResult("provider_timeout");
+    const result = await decodeResponse(JSON.parse(body));
+    if (signal.aborted || performance.now() >= deadline) return unknownResult("provider_timeout");
+    return result;
   } catch {
     return unknownResult("provider_result_invalid");
   }
