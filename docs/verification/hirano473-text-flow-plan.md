@@ -171,3 +171,12 @@ f50接続後の型検査・メール/園関連51件・lintは成功（`stage-e-c
 別の通し試行は保存版1の復元まで成功後、コピー検査で停止した。1回目の実clipboard読取は期待値一致、直後の2回目は空だった。原因は未確定。headlessで実write/read能力は別途成功した。検査補助は期待値を観測した一回の実read値をその場で保存する形へ修正する。navigator APIの置換や偽のコピー成功は使わない。原本 `browser-2026-10-17T11-39-52.760Z`。
 
 全verifyは基本536件中534pass/1fail/1cancelledで停止し、API/DB/build未到達。既存IndexedDB pending-open試験は50ms内に目的の例外を得られず、単独再検査20件は成功。既存PNG40MiB境界は10秒timeoutで、単独でも14件中12pass/2cancelled。共通ソース/試験は変更しない。ログ `stage-e-verify.log` / `stage-e-indexeddb-recheck.log` / `stage-e-png-recheck.log`。全体成功として扱わない。
+
+
+### high再開と保存待機の切り分け
+
+2026-10-17 21:09 JST再開。own runtime `rollout-2026-10-17T19-02-55-01a14950-81d1-7401-b3a6-0ad70f6af2d0.jsonl:2525`、turn `01a149c3-ddbe-7f33-9a70-a4e4c838d9f4` のmodel gpt-6.1-sol/effort highを実照合した。過去のxhighレビュー証拠は変更せず、新規子を起動していない。引き続きpoteto-modeの機能playbook、debug、verifyの入口を適用し、共通owner境界を維持する。
+
+0fのCI39030351184は成功（GitHub再取得）。local失敗原本とは区別する。0f通常画面の通し試行は、保存版1を作成してreload後、件名/本文へ一時変更した際に復元ボタンがbusyのまま30秒で検査が終了した。D1は件名だけのautosave revision3まで、本文の後続saveは未確認。製品欠陥と脚本待機時間のどちらかはまだ確定していない。検査補助の既定待機を120秒へ揃え、HTTP開始/応答時刻を記録して同じ手順を再現する。製品コード/共通保存処理には変更しない。
+
+0f fixtureは正式stdin stopで6表dump、fixtureStopped/disposed、exit0確認済み。1 Run/immutable result/Draft/Version/quota、0 share、Mock Provider1回。ブラウザはexit1で原本 `browser-2026-10-17T11-56-05.922Z` にpartial.webm/result.jsonを保全した。正常操作の録画として使わない。

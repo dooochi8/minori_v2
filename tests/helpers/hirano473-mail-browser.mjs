@@ -32,6 +32,7 @@ try {
   browser = await chromium.launch({ headless: true, slowMo: 80, artifactsDir: output });
   result.browserVersion = browser.version();
   context = await browser.newContext({ viewport: result.recording.viewport, recordVideo: { dir: path.join(output, "raw"), size: result.recording.viewport } });
+  context.setDefaultTimeout(120000);
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
   await context.route("**/*", (route) => {
     const url = new URL(route.request().url());
@@ -51,7 +52,7 @@ try {
     const request = response.request();
     const task = (async () => {
       const body = await response.json().catch(() => null);
-      result.http.push({ path: url.pathname, method: request.method(), status: response.status(), ...(request.method() === "GET" ? {} : { request: request.postDataJSON() }), body });
+      result.http.push({ path: url.pathname, method: request.method(), status: response.status(), startedAtMs: request.timing().startTime, receivedAt: new Date().toISOString(), ...(request.method() === "GET" ? {} : { request: request.postDataJSON() }), body });
     })(); pendingResponses.push(task);
   });
   const visible = (role, name) => page.getByRole(role, { name, exact: true }).waitFor({ state: "visible", timeout: 120000 });

@@ -16,6 +16,7 @@ const result = { sourceVersion: prior.sourceVersion, origin: prior.origin, outpu
 const note = (name, values = {}) => { result.steps.push({ name, ...values }); console.log(name); };
 const browser = await chromium.launch({ headless: true, slowMo: 50 });
 const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, recordVideo: { dir: output, size: { width: 1280, height: 800 } } });
+context.setDefaultTimeout(120000);
 await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: prior.origin });
 await context.route("**/*", (route) => new URL(route.request().url()).origin === prior.origin ? route.continue() : route.abort());
 const page = await context.newPage(), video = page.video();
