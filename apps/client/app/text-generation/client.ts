@@ -4,7 +4,7 @@ import { fetchGardens } from "../garden-model.js";
 import { readBoundedJson } from "../bounded-json.js";
 import { parseAiRunResponse, type AiRunRecord, type AiRunRequest } from "../ai-results/model.js";
 
-export interface TextScope { readonly featureId: TextFeatureId; readonly organizationId: string; readonly userId: string }
+export interface TextScope<F extends TextFeatureId = TextFeatureId> { readonly featureId: F; readonly organizationId: string; readonly userId: string }
 export class TextClientError extends Error {
   constructor(readonly code: "unauthorized" | "forbidden" | "conflict" | "not_found" | "unknown" | "invalid" | "unavailable", readonly mutationMayHaveCommitted = false) { super(code); }
 }
@@ -19,12 +19,14 @@ export interface TextSnapshot {
   readonly created_at: string; readonly retention_expires_at: string;
 }
 
-export function createTextClient(scope: TextScope, request: AiRunRequest = fetch) {
+export function createTextClient<F extends TextFeatureId>(scope: TextScope<F>, request: AiRunRequest = fetch) {
   async function authorize(signal?: AbortSignal) {
     if (!identifier(scope.userId) || !identifier(scope.organizationId)) throw new TextClientError("unauthorized");
     const session = await restoreSession(request, signal);
+    if (session.kind === "error") throw new TextClientError("unavailable");
     if (session.kind !== "authenticated" || session.session.user.id !== scope.userId) throw new TextClientError("unauthorized");
     const gardens = await fetchGardens(request, signal, scope.userId);
+    if (gardens.kind === "failed" || gardens.kind === "unconnected" || gardens.kind === "identity_unavailable") throw new TextClientError("unavailable");
     if (gardens.kind !== "ready" || !gardens.gardens.some((garden) => garden.id === scope.organizationId)) throw new TextClientError(gardens.kind === "unauthorized" || gardens.kind === "identity_mismatch" ? "unauthorized" : "forbidden");
     if (signal?.aborted) throw new TextClientError("unauthorized");
   }
@@ -70,7 +72,10 @@ export function createTextClient(scope: TextScope, request: AiRunRequest = fetch
       if (run === null || "kind" in run || run.featureId !== scope.featureId || run.result?.kind === "image" || (run.result !== null && decodeTextDraft(scope.featureId, run.result.content) === null)) throw new TextClientError("invalid");
       return run;
     },
-    async createDraft(artifactId: string, key: string, signal?: AbortSignal) { return document(await http(`/artifacts/${part(artifactId)}/drafts`, "POST", undefined, key, signal), artifactId); },
+    async createDraft(artifactId: string, key: string, signal?: AbortSignal, initialText?: string) {
+      if (initialText !== undefined && decodeTextDraft(scope.featureId, initialText) === null) throw new TextClientError("invalid");
+      return document(await http(`/artifacts/${part(artifactId)}/drafts`, "POST", initialText === undefined ? undefined : { initial_text: initialText }, key, signal), artifactId);
+    },
     async draft(draftId: string, signal?: AbortSignal) { return document(await http(`/drafts/${part(draftId)}`, "GET", undefined, undefined, signal)); },
     async save(draft: TextDocument, text: string, createVersion: boolean, key: string, signal?: AbortSignal) {
       if (decodeTextDraft(scope.featureId, text) === null) throw new TextClientError("invalid");
@@ -96,4 +101,4 @@ export function createTextClient(scope: TextScope, request: AiRunRequest = fetch
     return s as TextSnapshot;
   }
 }
-export type TextClient = ReturnType<typeof createTextClient>;
+export type TextClient<F extends TextFeatureId = TextFeatureId> = ReturnType<typeof createTextClient<F>>;

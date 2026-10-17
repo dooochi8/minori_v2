@@ -4,6 +4,7 @@ import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { once } from "node:events";
+import { createInterface } from "node:readline";
 import { execFileSync } from "node:child_process";
 
 import { Miniflare } from "miniflare";
@@ -202,7 +203,10 @@ if (process.argv.includes("--check")) {
         assert.ok(response.ok, `${response.status}: ${await response.clone().text()}`);
         return response.json();
       };
-      let draft = await mutate(`/api/v1/artifacts/${run.result.reference}/drafts`, "POST", undefined, "create");
+      const initialSeed = JSON.stringify(Object.fromEntries(Object.keys(fixture.draft).map((field, index) => [field, index === 0 ? "" : ` 生成前からの編集 ${field}\n\n末尾  `])));
+      let draft = await mutate(`/api/v1/artifacts/${run.result.reference}/drafts`, "POST", { initial_text: initialSeed }, "create");
+      assert.equal(draft.text, initialSeed);
+      assert.equal(draft.revision, 1);
       const draftPath = `/api/v1/drafts/${draft.id}`;
       const edited = Object.fromEntries(Object.keys(fixture.draft).map((field, index) => [field, index === 0 ? "" : ` 手で編集 ${field}\n\n末尾の空白  `]));
       const text = JSON.stringify(edited);
@@ -224,7 +228,9 @@ if (process.argv.includes("--check")) {
       assert.equal((await (await http(`${draftPath}/versions`)).json()).items.length, 1);
       const after = await database.prepare("SELECT content FROM ai_run_results WHERE run_id=?").bind(runId).first(); assert.equal(after.content, raw.content);
       const quotaAfter = await database.prepare("SELECT consumed_user_credits FROM quota_reservations WHERE run_id=?").bind(runId).first(); assert.equal(quotaAfter.consumed_user_credits, 1);
-      console.log(JSON.stringify({ featureId, draftId: draft.id, revision: draft.revision, version: 1, snapshotId: snapshot.id, savedText: draft.text, snapshotText: snapshot.content, originalUnchanged: true, credits: quotaAfter.consumed_user_credits }));
+      const reopened = await mutate(`/api/v1/artifacts/${run.result.reference}/drafts`, "POST", { initial_text: initialSeed }, "reload-with-old-seed");
+      assert.equal(reopened.text, draft.text);
+      console.log(JSON.stringify({ featureId, initialSeed, draftId: draft.id, revision: draft.revision, version: 1, snapshotId: snapshot.id, savedText: draft.text, snapshotText: snapshot.content, originalUnchanged: true, credits: quotaAfter.consumed_user_credits }));
       await mutate(sharePath, "DELETE", {}, "revoke"); assert.equal((await http(sharePath)).status, 404);
       results.push({ featureId, runId, reference: run.result.reference, text: run.result.content, status: run.status, settlement: run.settlement_status, credits: usage.consumed_user_credits });
     }
@@ -252,10 +258,10 @@ async function stop() {
   stopping = (async () => {
     server.closeAllConnections(); server.close();
     if (dispatching) await dispatching;
-    if (process.argv.includes("--common-ui")) {
+    if (process.argv.includes("--common-ui") || process.argv.includes("--dump-evidence")) {
       const values = {};
       for (const table of ["ai_runs", "ai_run_results", "drafts", "artifact_versions", "shared_artifacts", "quota_reservations"]) values[table] = (await database.prepare(`SELECT * FROM ${table}`).all()).results;
-      console.log(JSON.stringify({ browserD1Evidence: { sourceVersion, providerCalls, values } }));
+      await new Promise((resolve, reject) => process.stdout.write(JSON.stringify({ browserD1Evidence: { sourceVersion, providerCalls, values } }) + "\n", (error) => error ? reject(error) : resolve()));
     }
     await miniflare.dispose();
   })();
@@ -263,3 +269,17 @@ async function stop() {
 }
 process.once("SIGINT", () => { void stop().then(() => process.exit(0)); });
 process.once("SIGTERM", () => { void stop().then(() => process.exit(0)); });
+
+// Miniflareを含む同一processのsignal終了とは別に、証拠採取とdisposeをawaitするローカルstdin制御。
+if (process.argv.includes("--control-stdin")) {
+  const input = createInterface({ input: process.stdin });
+  input.on("line", (line) => {
+    if (line.trim() !== "stop") return;
+    input.close();
+    void stop().then(async () => {
+      await new Promise((resolve, reject) => process.stdout.write(JSON.stringify({ fixtureStopped: true, disposed: true, sourceVersion }) + "\n", (error) => error ? reject(error) : resolve()));
+      process.exit(0);
+    }).catch(() => { console.error("Local fixture shutdown failed; evidence/dispose is not confirmed."); process.exit(1); });
+  });
+  console.log("Local control ready: type stop and Enter to dump evidence, dispose, and exit 0.");
+}

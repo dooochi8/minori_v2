@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import test from 'node:test';
 import { Miniflare } from 'miniflare';
+import { TEXT_FIELDS } from '@minori/contracts';
 import { createTextDocumentsRouter } from '../dist/transport/content/router.js';
 
 const NOW = 1_800_000_000_000;
@@ -153,4 +154,31 @@ test('選択園が別園なら両園所属でも本文操作を副作用前に�
   assert.equal((await f.db.prepare('SELECT count(*) AS n FROM shared_artifacts').first()).n,0);
   assert.equal((await f.db.prepare('SELECT revision FROM drafts WHERE id=?').bind(draft.id).first()).revision,1);
 
+});
+
+
+test('D1: 明示引継ぎは新規Draftだけに適用し、reloadの古いseedで保存済み本文を上書きしない', async(t)=>{
+  const {db,call}=await fixture(t);
+  for(const feature of ['mail','seisaku','youroku']) {
+    const runId=`seed-run-${feature}`, artifactId=`seed-result-${feature}`;
+    const original=JSON.stringify(Object.fromEntries(TEXT_FIELDS[feature].map(field=>[field,`AI原文 ${field}`])));
+    const seed=JSON.stringify(Object.fromEntries(TEXT_FIELDS[feature].map((field,index)=>[field,index===0?'':` 保持した編集 ${field}\n\n末尾  `])));
+    await db.prepare("INSERT INTO ai_runs (id,organization_id,user_id,feature_id,operation,idempotency_key,payload_fingerprint,status,settlement_status,result_reference,created_at,updated_at) VALUES (?,'garden-a','author',?,'run',?,?,'succeeded','settled',?,?,?)").bind(runId,feature,runId,runId,artifactId,new Date(NOW).toISOString(),new Date(NOW).toISOString()).run();
+    await db.prepare("INSERT INTO ai_run_results (run_id,organization_id,user_id,result_reference,content,retention_expires_at,created_at) VALUES (?,'garden-a','author',?,?,?,?)").bind(runId,artifactId,original,new Date(NOW+86400000).toISOString(),new Date(NOW).toISOString()).run();
+    const endpoint=`/artifacts/${artifactId}/drafts`, key=`seed-create-${feature}-0001`;
+    const created=await call(endpoint,{method:'POST',key,body:{initial_text:seed}});
+    assert.equal(created.status,201,JSON.stringify(created));
+    assert.equal(created.body.text,seed); assert.equal(created.body.revision,1);
+    assert.deepEqual(await call(endpoint,{method:'POST',key,body:{initial_text:seed}}),created);
+    assert.equal((await call(endpoint,{method:'POST',key,body:{initial_text:original}})).status,409);
+    const draftPath=`/drafts/${created.body.id}`;
+    assert.equal((await call(`${draftPath}/versions`)).body.items.length,0);
+    const edited=JSON.stringify(Object.fromEntries(TEXT_FIELDS[feature].map(field=>[field,` サーバー保存済み ${field}\n `])));
+    const saved=await call(draftPath,{method:'PUT',key:`seed-save-${feature}-0001`,body:{expected_revision:1,text:edited}});
+    assert.equal(saved.status,200);
+    const reloaded=await call(endpoint,{method:'POST',key:`seed-reload-${feature}-0001`,body:{initial_text:seed}});
+    assert.equal(reloaded.status,201); assert.equal(reloaded.body.text,edited); assert.equal(reloaded.body.revision,2);
+    assert.equal((await call(endpoint,{method:'POST',key,body:{initial_text:seed}})).status,409,'更新後に当時本文を再構成できないreceiptは再実行せず閉じる');
+    assert.equal((await db.prepare('SELECT content FROM ai_run_results WHERE run_id=?').bind(runId).first()).content,original);
+  }
 });

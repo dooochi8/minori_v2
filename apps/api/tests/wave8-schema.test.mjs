@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import test from "node:test";
 import { Miniflare } from "miniflare";
+import { TEXT_CONTENT_MAX_BYTES } from "@minori/contracts";
 
 async function createDatabase(t) {
   const name = `wave8-schema-${crypto.randomUUID()}`;
@@ -82,7 +83,13 @@ test("AI results have one retained artifact per Run and enforce payload/expiry b
   await db.prepare(`INSERT INTO ai_run_results
     (run_id,organization_id,user_id,result_reference,content,retention_expires_at,created_at)
     VALUES ('run-1','schema-org','schema-user','artifact-1','合成結果','2026-10-28T08:00:00.000Z','2026-09-28T08:00:00.000Z')`).run();
-  await assert.rejects(db.prepare("UPDATE ai_run_results SET content=?").bind("x".repeat(65_537)).run(), /CHECK/u);
+  const update = (content) => db.prepare("UPDATE ai_run_results SET content=?").bind(content).run();
+  await update("x".repeat(TEXT_CONTENT_MAX_BYTES));
+  await assert.rejects(update("x".repeat(TEXT_CONTENT_MAX_BYTES + 1)), /CHECK/u);
+  const unicodeBoundary = "あ".repeat(Math.floor(TEXT_CONTENT_MAX_BYTES / 3)) + "x".repeat(TEXT_CONTENT_MAX_BYTES % 3);
+  await update(unicodeBoundary);
+  assert.equal((await db.prepare("SELECT length(CAST(content AS BLOB)) AS bytes FROM ai_run_results").first()).bytes, TEXT_CONTENT_MAX_BYTES);
+  await assert.rejects(update(unicodeBoundary + "x"), /CHECK/u);
   await assert.rejects(db.prepare("UPDATE ai_run_results SET retention_expires_at=created_at").run(), /CHECK/u);
   await assert.rejects(db.prepare("UPDATE ai_run_results SET run_id='missing-run'").run(), /FOREIGN KEY/u);
   await db.prepare("DELETE FROM ai_runs WHERE id='run-1'").run();
