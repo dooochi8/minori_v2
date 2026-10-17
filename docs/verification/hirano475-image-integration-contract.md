@@ -22,7 +22,7 @@ Content-Type: application/json
 {"feature_id":"nurie","input":{"theme":"はな","target_age":"3〜4歳"},"file_ids":[]}
 ```
 
-Illust入力は `{"content":"内容","style":"画風"}`。再生成は同じ受付へ `parent_run_id` を加え、別Idempotency-Keyを使う。同一親・同一payload・同一keyの再送は同じ新Runへ戻す。親は同じ本人・園・featureの確定済みRunに限る。
+Illust入力は `{"content":"内容","style":"画風"}`。再生成は同じ受付へ `parent_run_id` を加え、別Idempotency-Keyを使う。同一親・同一payload・同一keyの再送は同じ新Runへ戻す。親は同じ本人・園・featureの終端Runで、outcomeが確定しているものに限る。非成功の照合待ちは拒否し、成功画像の原価照合待ちは許可する。事前判定とD1内guardで同じ条件を検査する。
 
 `POST /api/v1/ai-runs/:runId/regenerations` も同じ受付へ接続する。bodyは `{}` または `{"input_override":{...}}`。新規keyでoverride省略時は保持期限内の親入力を使い、入力消失は410。同一key・同一alias本文は親入力の期限切れ・物理削除後も既存receiptを返す。親IDとalias本文のSHA-256を保存し、同じkeyの別本文は409。親の認可・園・feature・確定状態を再検査し、202の `parent_run_id` に親Runを返す。
 

@@ -63,7 +63,7 @@ export interface AppServiceOptions {
 
 const MAX_AUTH_BODY_BYTES = 4_096;
 // Two Illust fields of 4096 code points can occupy 98,304 bytes as escaped surrogate pairs.
-export const MAX_AI_REQUEST_BODY_BYTES = 128 * 1024;
+const MAX_AI_REQUEST_BODY_BYTES = 128 * 1024;
 
 function errorBody(code: string, message: string): PublicApiError {
   return { code, message };
