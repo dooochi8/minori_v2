@@ -17,6 +17,7 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
   type EditorRecord = { target: TextEditorTarget<F>; document: TextDocument; text: string; versions: readonly TextVersion[]; snapshot: TextSnapshot | null };
   const [record, setRecord] = useState<EditorRecord | null>(null);
   const [error, setError] = useState<{ target: TextEditorTarget<F>; message: string } | null>(null);
+  const [copyError, setCopyError] = useState<{ target: TextEditorTarget<F>; message: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const openKey = useMemo(() => crypto.randomUUID(), [target, attempt]);
@@ -44,7 +45,7 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
   }
   useEffect(() => {
     const abort = new AbortController(); controller.current = abort; active.current = target;
-    lock.current = false; setBusy(false); setError(null); latest.current = null; setRecord(null);
+    lock.current = false; setBusy(false); setError(null); setCopyError(null); latest.current = null; setRecord(null);
     callbacks.current.onChange?.({ kind: "loading", target });
     const load = async () => {
       try {
@@ -63,6 +64,7 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
     const signal = controller.current?.signal;
     if (lock.current || initial?.target !== target || signal?.aborted) return;
     lock.current = true; setBusy(true); setError(null);
+    if (kind === "copy") setCopyError(null);
     try {
       let document = initial.document;
       let versions = initial.versions;
@@ -79,7 +81,13 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
         const now = latest.current;
         if (active.current !== target || now?.target !== target || signal?.aborted) return;
         // 認可待ち中の追加入力も、同じ対象の現在値からコピーする。
-        await navigator.clipboard.writeText(textEditorCopy(client.scope.featureId, now.text, typeof argument === "string" ? argument as TextField<F> : undefined));
+        const text = textEditorCopy(client.scope.featureId, now.text, typeof argument === "string" ? argument as TextField<F> : undefined);
+        try {
+          await navigator.clipboard.writeText(text);
+        } catch {
+          if (active.current === target && !signal?.aborted) setCopyError({ target, message: "コピーできませんでした。本文を選択してコピーしてください。" });
+          return;
+        }
       }
       const now = latest.current;
       if (active.current !== target || now?.target !== target || signal?.aborted) return;
@@ -95,7 +103,7 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
   const failed = error?.target === target;
   return <section className="shared-form-panel" aria-label="下書きの編集と保存">
     <h2>下書き</h2><p>人が内容を確認してから使ってください。</p>
-    {failed ? <p role="alert">{error.message}</p> : null}
+    {failed ? <p role="alert">{error.message}</p> : copyError?.target === target ? <p role="alert">{copyError.message}</p> : null}
     {value !== null && fields !== null ? <>
       <p>下書き revision {value.document.revision}・保存した版 {value.versions.length}/20</p>
       {TEXT_FIELDS[client.scope.featureId].map((field) => <div key={field}><label className="shared-form__field"><span>{fieldLabels?.[field as TextField<F>] ?? field}</span>

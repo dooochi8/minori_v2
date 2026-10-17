@@ -225,21 +225,13 @@ test("rejects same-tick content updates instead of silently overwriting", async 
   firstTab.close();
 });
 
-test("closing during a pending open settles the caller with storage_unavailable", async () => {
+test("closing during a pending open settles the caller with storage_unavailable", { timeout: 5000 }, async () => {
   const indexedDB = new IDBFactory();
   const store = createIndexedDbOfflineDraftStore({ indexedDB, databaseName: "close-pending-open" });
   const pending = store.captureWriteGuard("user-1");
   store.close();
 
-  await assert.rejects(
-    Promise.race([
-      pending,
-      new Promise((_, reject) =>
-        setTimeout(() => reject(new Error("pending open did not settle")), 50),
-      ),
-    ]),
-    assertStoreCode("storage_unavailable"),
-  );
+  await assert.rejects(pending, assertStoreCode("storage_unavailable"));
 });
 
 test("logout and account switch invalidate delayed writes while preserving other users", async () => {

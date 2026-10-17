@@ -161,3 +161,12 @@ SIGTERMのexit 143はこの正常終了と同じ証拠にしない。`browserD1E
 a52a2b3で後続CI失敗をローカルにも再現した（`/tmp/hirano472-shared-ci-red.log`、2件とも失敗）。完了後purge試験だけはfeature_id=mailなのに旧汎用input `{subject,body}` とplain text出力を使っており、今回の固有Prompt/Schema検査に拒否されていた。正規のmail fixture/wire入力とsubject/body JSON出力に直し、completed・原文一致・同じProvider1回・purge前後の全正本同一・再送503を引き続き検証する。製品側の出力検査や成功条件は緩めない。
 
 wave8 schema試験の旧65,537文字拒否は、移行0019の256KiB byte上限と不一致だった。共通定数TEXT_CONTENT_MAX_BYTESのちょうど上限を受理し、+1 byteをCHECK拒否する試験へ合わせた。ASCIIに加え日本語でもBLOB byte長を検証し、文字数へ緩めない。共有ownerでこの2試験だけを修正し、各consumerは独自に変更しない。
+
+
+## Clipboard失敗と保存の独立
+
+Clipboardの非対応・書込拒否は、対象付きのコピー通知として表示する。編集中の値・dirty・保存済みdocumentは変えず、処理の終了後に自動保存と明示保存を継続できる。認可GETと本文検査はこの通知へ潰さない。Session・本人・園・対象の変更、abort、401/403/404では引き続きコピーを拒否し、古い対象の遅延結果も捨てる。公開propsとHTTP契約は変更しない。
+
+固定94f5製品の実ブラウザで、認可GET成功後のwriteTextへNotAllowedErrorを注入し、編集・保存disabled/dirty:trueを再現した。reloadすると未保存値が失われることも確認した（`/private/tmp/hirano472-recording/clipboard-browser-red-settled.log`）。OSの権限UIを実際に拒否した試験ではない。修正版の実動作・独立レビュー・最終検査は別の固定版証拠へ記録する。
+
+IndexedDB pending-open試験は50msの独自raceを除き、5秒の試験全体期限内で元Promiseの専用error/codeを直接待つ。setImmediateのみ100ms遅延した制御実験で、旧raceの型失敗後も元Promiseがstorage_unavailableへ正しく拒否され、新しい待機が成功することを確認した。製品のclose契約や拒否条件は変更しない。元の断続失敗時のError本文は未取得のため、その実行原因を確定したとは扱わない。
