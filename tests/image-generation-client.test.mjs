@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseAiRunResponse } from "../apps/client/dist/types/app/ai-results/model.js";
-import { canRegenerateImageRun, fetchImageAvailability, imageFileUrl, submitImageRun } from "../apps/client/dist/types/app/image-generation/model.js";
+import { canRegenerateImageRun, fetchImageAvailability, imageFileUrl, imageGenerationAction, submitImageRun } from "../apps/client/dist/types/app/image-generation/model.js";
 
 const image = { reference: "artifact-1", kind: "image", file_id: "file-1", content_type: "image/png", width: 1024, height: 1024, byte_length: 512 };
 const wire = { run_id: "run-1", organization_id: "garden-a", feature_id: "nurie", status: "succeeded", settlement_status: "settled", outcome: { kind: "completed", code: null }, artifact_ids: ["artifact-1"], result: image };
@@ -82,4 +82,38 @@ test("成否不明Runから再生成せず、画像成功の精算確認待ち�
   assert.equal(canRegenerateImageRun({ ...run, result: null, outcome: null, status: "failed" }), false);
   assert.equal(canRegenerateImageRun({ ...run, result: null, outcome: { kind: "failed", code: "temporary_failure" }, status: "failed", settlementStatus: "reconciliation_pending" }), false);
   assert.equal(canRegenerateImageRun({ ...run, result: null, outcome: null, status: "running" }), false);
+});
+
+
+test("再生成の400/403/429受付拒否後は送信を無効にし、親Run再確認後だけ再生成へ戻る", async () => {
+  const parent = parse(wire);
+  const parentState = { kind: "ready", run: parent, observing: false };
+  const input = { theme: "ぞう", target_age: "1〜2歳" };
+  for (const status of [400, 403, 429]) {
+    assert.equal(imageGenerationAction(parentState, parent.runId), "regenerate");
+    let requests = 0;
+    const result = await submitImageRun({
+      request: async (_url, init) => {
+        requests += 1;
+        assert.equal(JSON.parse(init.body).parent_run_id, parent.runId);
+        return new Response("", { status });
+      }, featureId: "nurie", organizationId: "garden-a", input,
+      idempotencyKey: `rejected-${status}`, parentRunId: parent.runId,
+    });
+    assert.equal(result.kind, "rejected");
+    const failed = { kind: "failed", message: result.message };
+    assert.equal(imageGenerationAction(failed, parent.runId), null);
+    assert.equal(imageGenerationAction({ kind: "loading", runId: parent.runId }, parent.runId), null);
+    assert.equal(requests, 1);
+    assert.deepEqual(input, { theme: "ぞう", target_age: "1〜2歳" });
+    assert.equal(imageGenerationAction(parentState, parent.runId), "regenerate");
+  }
+});
+
+test("新規受付の確定拒否は再試行でき、受付不明は親Runの有無によらず再送しない", () => {
+  assert.equal(imageGenerationAction({ kind: "failed", message: "受付拒否" }, null), "submit");
+  for (const runId of [null, "run-1"]) {
+    assert.equal(imageGenerationAction({ kind: "unknown", runId: null }, runId), null);
+    assert.equal(imageGenerationAction({ kind: "submitting" }, runId), null);
+  }
 });

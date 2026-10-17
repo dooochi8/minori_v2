@@ -29,6 +29,14 @@ export function canRegenerateImageRun(run: AiRunRecord): boolean {
     (run.status === "succeeded" || run.settlementStatus !== "reconciliation_pending");
 }
 
+export type ImageGenerationAction = "submit" | "regenerate" | null;
+
+export function imageGenerationAction(state: ImageGenerationState, runId: string | null): ImageGenerationAction {
+  if (state.kind === "ready") return canRegenerateImageRun(state.run) ? "regenerate" : null;
+  if ((state.kind === "idle" || state.kind === "failed") && runId === null) return "submit";
+  return null;
+}
+
 export async function fetchImageAvailability(
   request: AiRunRequest, featureId: ImageFeatureId, signal?: AbortSignal,
 ): Promise<ImageAvailability | "unauthorized"> {

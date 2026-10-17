@@ -60,3 +60,12 @@ test("確認後の園切替だけ旧Run IDを除き、Formのscopeを更新す�
   assert.match(nurieRoute, /onSelectGarden=\{chooseGarden\}/u);
   assert.match(nurieRoute, /key=\{scopeKey\}/u);
 });
+
+
+test("再生成受付エラーでは共通の実行可否に従い、無反応な生成ボタンを残さない", () => {
+  assert.match(components, /generation\.action !== null/u);
+  assert.match(components, /generation\.action === "regenerate"/u);
+  assert.match(components, /generation\.state\.kind === "failed" && generation\.runId !== null/u);
+  assert.match(components, /状態の再確認が必要です/u);
+  assert.match(components, /入力内容は保持しています/u);
+});
