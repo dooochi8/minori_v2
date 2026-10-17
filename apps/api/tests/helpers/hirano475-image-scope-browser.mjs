@@ -90,10 +90,55 @@ try {
   await page.screenshot({ path: path.join(output, "restored.png") });
   await page.waitForTimeout(700);
   await garden.selectOption(first.id);
+  await image.waitFor({ state: "detached" });
   assert.equal(await image.count(), 0);
   assert.equal(new URL(page.url()).searchParams.has("runId"), false);
   assert.equal(new URL(page.url()).searchParams.has("organizationId"), false);
   note("manual-switch-clears-old-run-and-image");
+  const rejectedViews = [];
+  for (const organizationId of [first.id, "unjoined-garden", "deleted-garden", null]) {
+    const rejectedUrl = new URL(url);
+    if (organizationId === null) rejectedUrl.searchParams.delete("organizationId");
+    else rejectedUrl.searchParams.set("organizationId", organizationId);
+    await page.goto(rejectedUrl.href);
+    await page.getByRole("heading", { name: "実行の成否を確認できません", exact: true }).waitFor();
+    assert.equal(await image.count(), 0);
+    assert.equal(await page.getByRole("button", { name: "PNGをダウンロード", exact: true }).count(), 0);
+    rejectedViews.push({ organizationId, displayedImages: await image.count() });
+  }
+  note("mismatched-unjoined-deleted-and-legacy-scopes-blocked", { cases: rejectedViews });
+  const memberContext = await browser.newContext();
+  try {
+    assert.equal((await memberContext.request.post(origin + "/api/auth/sign-in/email", { headers: { origin }, data: { email: "member@example.test", password: "local-only-preview-password" } })).status(), 200);
+    assert.equal((await memberContext.request.get(origin + "/api/v1/ai-runs/" + runId)).status(), 403);
+    assert.equal((await memberContext.request.get(origin + "/api/v1/files/" + encodeURIComponent(receipt.result.file_id) + "/content")).status(), 403);
+    const memberPage = await memberContext.newPage();
+    await memberPage.goto(url);
+    await memberPage.getByRole("heading", { name: "実行の成否を確認できません", exact: true }).waitFor();
+    assert.equal(await memberPage.getByRole("img", { name: "ぬりえの生成結果", exact: true }).count(), 0);
+    note("other-identity-run-and-file-forbidden", { runStatus: 403, fileStatus: 403, displayedImages: 0 });
+  } finally { await memberContext.close(); }
+  let release;
+  let captured;
+  const capturedResponse = new Promise((resolve) => { captured = resolve; });
+  const responseGate = new Promise((resolve) => { release = resolve; });
+  await page.route(origin + "/api/v1/ai-runs/" + runId, async (route) => {
+    const response = await route.fetch();
+    assert.equal(response.status(), 200);
+    captured();
+    await responseGate;
+    await route.fulfill({ response }).catch(() => {});
+  });
+  await page.goto(url);
+  await capturedResponse;
+  await garden.selectOption(first.id);
+  release();
+  await page.waitForTimeout(1000);
+  assert.equal(await garden.inputValue(), first.id);
+  assert.equal(await image.count(), 0);
+  assert.equal(new URL(page.url()).searchParams.has("runId"), false);
+  note("delayed-real-response-cannot-restore-old-scope");
+  assert.equal(posts, 1);
   evidence.ok = true;
 } catch (error) {
   evidence.ok = false;

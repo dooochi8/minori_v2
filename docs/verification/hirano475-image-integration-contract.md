@@ -49,7 +49,7 @@ useImageGeneration({ featureId: 'nurie' | 'illust', organizationId, userId, onUn
 SavedImageResult({ result, label? })
 ```
 
-場所は `apps/client/app/image-generation/{model,hooks,components}`。画像結果のclient型は `AiRunImageResult` (`fileId/contentType/byteLength`のcamelCase)。`action` は `submit | regenerate | null` で、ボタンと送信の可否を揃える。親Runがある受付エラーでは入力を保持して状態再確認へ案内し、確認後に再生成を再開する。URLへ保持するのはrunIdだけ。入力・画像・CookieをlocalStorageやURLへ保存しない。二重タップと受付不明は同期gateで重複実行を防ぐ。
+場所は `apps/client/app/image-generation/{model,hooks,components}`。画像結果のclient型は `AiRunImageResult` (`fileId/contentType/byteLength`のcamelCase)。`action` は `submit | regenerate | null` で、ボタンと送信の可否を揃える。親Runがある受付エラーでは入力を保持して状態再確認へ案内し、確認後に再生成を再開する。URLへ保持するのは`runId`と`organizationId`のペアだけ。画像routeは`selectImageRunGarden(gardens.state, searchParams)`（`image-generation/model`）で、取得済みの本人所属一覧にある園だけを選択する。手動園切替では両パラメータを削除し、本人/園のkey変更で旧入力・Run・画像を除去する。園IDは認可の代わりにせず、共通hookはURLの園と現在園が一致する時だけRun詳細を取得する。園IDの無い旧URLは復元せず、AI結果履歴へ案内する。入力・画像・CookieをlocalStorageやURLへ保存しない。二重タップと受付不明は同期gateで重複実行を防ぐ。
 
 ## 保存の判断
 

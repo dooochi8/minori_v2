@@ -1,3 +1,4 @@
+import { selectGarden, type GardenState } from "../garden-model.js";
 import { readBoundedJson } from "../bounded-json.js";
 import type { AiRunRecord, AiRunRequest } from "../ai-results/model.js";
 
@@ -104,4 +105,9 @@ export async function submitImageRun(options: {
   } catch {
     return { kind: "unknown" };
   }
+}
+
+export function selectImageRunGarden(state: GardenState, params: URLSearchParams): GardenState {
+  const organizationId = params.get("organizationId");
+  return params.get("runId") && organizationId ? selectGarden(state, organizationId) : state;
 }
