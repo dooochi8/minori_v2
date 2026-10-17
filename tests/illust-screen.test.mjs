@@ -17,41 +17,41 @@ test("空の題材では個人情報の確認へ進まず、項目ごとの案�
     draft: { ...ready, content: "  " },
   });
   assert.equal(state.phase, "input");
-  assert.equal(state.error, "内容を入力してください。");
+  assert.deepEqual(state.error, { field: "content", message: "内容を入力してください。" });
 
   state = phases.reduceIllustCheck(state, {
     type: "continue",
     draft: { ...ready, style: "" },
   });
-  assert.equal(state.error, "画風を入力してください。");
+  assert.deepEqual(state.error, { field: "style", message: "画風を入力してください。" });
 
   state = phases.reduceIllustCheck(state, {
     type: "continue",
     draft: { ...ready, style: "  " },
   });
-  assert.equal(state.error, "画風を入力してください。");
+  assert.deepEqual(state.error, { field: "style", message: "画風を入力してください。" });
 
   state = phases.reduceIllustCheck(state, {
     type: "continue",
     draft: { ...ready, content: "あ".repeat(ILLUST_TEXT_MAX_LENGTH + 1) },
   });
   assert.equal(state.phase, "input");
-  assert.equal(state.error, `内容は${ILLUST_TEXT_MAX_LENGTH}文字までです。`);
+  assert.deepEqual(state.error, { field: "content", message: `内容は${ILLUST_TEXT_MAX_LENGTH}文字までです。` });
 
   state = phases.reduceIllustCheck(state, {
     type: "continue",
     draft: { ...ready, style: "あ".repeat(ILLUST_TEXT_MAX_LENGTH + 1) },
   });
-  assert.equal(state.error, `画風は${ILLUST_TEXT_MAX_LENGTH}文字までです。`);
+  assert.deepEqual(state.error, { field: "style", message: `画風は${ILLUST_TEXT_MAX_LENGTH}文字までです。` });
 
   state = phases.reduceIllustCheck(state, {
     type: "continue",
     draft: { ...ready, content: "👍".repeat(ILLUST_TEXT_MAX_LENGTH + 1) },
   });
-  assert.equal(state.error, `内容は${ILLUST_TEXT_MAX_LENGTH}文字までです。`);
+  assert.deepEqual(state.error, { field: "content", message: `内容は${ILLUST_TEXT_MAX_LENGTH}文字までです。` });
 });
 
-test("確認は個人情報の確認で止まり、未公開を表示して生成へ進まない", () => {
+test("確認前は送信対象を持たず、個人情報の確認後に同じ入力を送信対象にする", () => {
   let state = phases.createIllustCheckState();
   state = phases.reduceIllustCheck(state, { type: "confirm" });
   assert.deepEqual(state, { phase: "input", error: null });
@@ -66,10 +66,10 @@ test("確認は個人情報の確認で止まり、未公開を表示して生�
   assert.equal(state.phase, "privacy");
 
   state = phases.reduceIllustCheck(state, { type: "confirm" });
-  assert.deepEqual(state, { phase: "unpublished", error: null });
+  assert.deepEqual(state, { phase: "ready", input: { ...ready, content: "👍".repeat(ILLUST_TEXT_MAX_LENGTH) }, error: null });
 
   state = phases.reduceIllustCheck(state, { type: "confirm" });
-  assert.equal(state.phase, "unpublished");
+  assert.equal(state.phase, "ready");
 });
 
 test("題材の編集と戻りは入力へ戻り、入力中の案内は戻りでは消えない", () => {
@@ -81,6 +81,32 @@ test("題材の編集と戻りは入力へ戻り、入力中の案内は戻り�
   state = phases.reduceIllustCheck(state, { type: "continue", draft: ready });
   state = phases.reduceIllustCheck(state, { type: "back" });
   assert.equal(state.phase, "input");
-  state = phases.reduceIllustCheck({ phase: "input", error: "内容を入力してください。" }, { type: "back" });
-  assert.equal(state.error, "内容を入力してください。");
+  state = phases.reduceIllustCheck({ phase: "input", error: { field: "content", message: "内容を入力してください。" } }, { type: "back" });
+  assert.deepEqual(state.error, { field: "content", message: "内容を入力してください。" });
+});
+
+
+test("入力編集は以前の確認を取り消し、修正後は個人情報の再確認が必要になる", () => {
+  let state = phases.reduceIllustCheck(phases.createIllustCheckState(), { type: "continue", draft: ready });
+  state = phases.reduceIllustCheck(state, { type: "confirm" });
+  state = phases.reduceIllustCheck(state, { type: "edit" });
+  state = phases.reduceIllustCheck(state, { type: "confirm" });
+  assert.deepEqual(state, { phase: "input", error: null });
+  state = phases.reduceIllustCheck(state, { type: "continue", draft: { ...ready, style: "" } });
+  assert.deepEqual(state.error, { field: "style", message: "画風を入力してください。" });
+  state = phases.reduceIllustCheck(state, { type: "edit" });
+  assert.deepEqual(state, { phase: "input", error: null });
+  state = phases.reduceIllustCheck(state, { type: "continue", draft: ready });
+  assert.equal(state.phase, "privacy");
+});
+
+
+test("個人情報の確認対象は正規化済みの入力を固定し、元の下書きの書換えに追従しない", () => {
+  const draft = { content: "  園庭の大きな木  ", style: "  やわらかい水彩  " };
+  const state = phases.reduceIllustCheck(phases.createIllustCheckState(), { type: "continue", draft });
+  draft.content = "後から書き換えた内容";
+  assert.deepEqual(state, { phase: "privacy", input: ready, error: null });
+  const confirmed = phases.reduceIllustCheck(state, { type: "confirm" });
+  assert.deepEqual(confirmed, { phase: "ready", input: ready, error: null });
+  assert.deepEqual(phases.reduceIllustCheck(confirmed, { type: "edit" }), { phase: "input", error: null });
 });

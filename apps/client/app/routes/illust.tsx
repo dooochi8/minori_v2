@@ -1,12 +1,14 @@
 import "../illust-compose/styles.css";
+import "../ai-results/results.css";
 
 import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
 import { shellGardenStatus, type GardenState } from "../garden-model";
+import { selectImageRunGarden } from "../image-generation/model";
 import { IllustComposeForm } from "../illust-compose/components";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 
 export function meta() {
   return [
@@ -25,14 +27,28 @@ function IllustGardenMessage({ state }: { readonly state: GardenState }) {
 
 export default function Illust() {
   const session = useSession();
+  const [searchParams, setSearchParams] = useSearchParams();
   const user = session.state.kind === "authenticated" ? session.state.session.user : null;
   const gardens = useGardens({
     enabled: user !== null,
     identityKey: user?.id ?? "",
     onUnauthorized: session.refresh,
   });
-  const selectedGardenId = gardens.state.kind === "ready" ? gardens.state.selectedGardenId : "";
+  const gardenState = selectImageRunGarden(gardens.state, searchParams);
+  const selectedGardenId = gardenState.kind === "ready" ? gardenState.selectedGardenId : "";
   const scopeKey = JSON.stringify([user?.id ?? "", selectedGardenId]);
+
+  function chooseGarden(gardenId: string) {
+    if (gardenState.kind !== "ready" || gardenId === selectedGardenId ||
+        !gardenState.gardens.some((garden) => garden.id === gardenId)) return;
+    setSearchParams((previous) => {
+      const next = new URLSearchParams(previous);
+      next.delete("runId");
+      next.delete("organizationId");
+      return next;
+    }, { replace: true });
+    gardens.choose(gardenId);
+  }
 
   if (session.state.kind !== "authenticated" || user === null) {
     return <SessionEntry state={session.state} refresh={session.refresh} />;
@@ -42,7 +58,7 @@ export default function Illust() {
     <AppFrame
       active="runs"
       user={user}
-      gardenStatus={shellGardenStatus(gardens.state)}
+      gardenStatus={shellGardenStatus(gardenState)}
       onUserAction={session.recordActivity}
     >
       <div className="illust-compose-page">
@@ -50,25 +66,22 @@ export default function Illust() {
           <Link className="illust-compose-back" to="/runs">← AI結果へ戻る</Link>
           <p className="eyebrow">ILLUST</p>
           <h1>イラストを整える</h1>
-          <p>内容と画風を入力します。生成・公開はまだ行いません。</p>
-          <section className="illust-compose-policy" aria-labelledby="illust-policy-title">
-            <p className="step-label">CURRENT LIMITS</p>
-            <h2 id="illust-policy-title">生成・公開・課金・永続保存は無効です</h2>
-            <p className="illust-compose-policy__text">この画面は入力と確認だけを提供します。入力本文はURL・ログ・ブラウザストレージへ保存しません。</p>
-          </section>
+          <p>内容と画風を入力して、イラストの下書きを整えます。利用可能な状態を確認してから生成できます。</p>
         </header>
 
-        {gardens.state.kind === "ready" ? (
+        {gardenState.kind === "ready" ? (
           <IllustComposeForm
             key={scopeKey}
-            gardenState={gardens.state}
-            onSelectGarden={gardens.choose}
+            gardenState={gardenState}
+            userId={user.id}
+            onUnauthorized={session.refresh}
+            onSelectGarden={chooseGarden}
             onRefreshGardens={gardens.refresh}
           />
         ) : (
           <>
-            <GardenSelector state={gardens.state} onSelect={gardens.choose} onRetry={gardens.refresh} />
-            <IllustGardenMessage state={gardens.state} />
+            <GardenSelector state={gardenState} onSelect={chooseGarden} onRetry={gardens.refresh} />
+            <IllustGardenMessage state={gardenState} />
           </>
         )}
       </div>
