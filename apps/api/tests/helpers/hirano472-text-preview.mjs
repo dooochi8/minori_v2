@@ -4,6 +4,7 @@ import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { once } from "node:events";
+import { execFileSync } from "node:child_process";
 
 import { Miniflare } from "miniflare";
 import { MAIL_REPLY_FIXTURES, SEISAKU_FIXTURES, YOUROKU_FIXTURES, parseMailInput, parseSeisakuInput, parseYourokuInput, mailInputToWire, seisakuInputToWire, yourokuInputToWire, publishFeatures } from "@minori/contracts";
@@ -14,7 +15,9 @@ assert.ok(Number.isSafeInteger(port) && port >= 1024 && port <= 65535, "preview 
 const origin = `http://127.0.0.1:${port}`;
 const password = "local-only-preview-password";
 const repositoryRoot = fileURLToPath(new URL("../../../../", import.meta.url));
-const buildDirectory = path.join(repositoryRoot, "apps/client/build/client");
+const buildDirectory = path.join(repositoryRoot, process.argv.includes("--common-ui") ? "apps/client/build/text-fixture" : "apps/client/build/client");
+const sourceVersion = { head: execFileSync("git", ["rev-parse", "HEAD"], { cwd: repositoryRoot, encoding: "utf8" }).trim(), dirty: execFileSync("git", ["status", "--porcelain"], { cwd: repositoryRoot, encoding: "utf8" }).trim() !== "", node: process.version };
+console.log(JSON.stringify({ sourceVersion }));
 const name = `hirano472-text-preview-${crypto.randomUUID()}`;
 const miniflare = new Miniflare({ workers: [{ config: {
   name, type: "worker", compatibilityDate: "2026-09-22",
@@ -49,7 +52,7 @@ const provider = { id: "local-text", modelId: "synthetic-text", capabilities: ne
     if (request.input.includes("fixture-failed")) return { kind: "permanent_failure", errorCode: "forbidden", providerRequestId: `text-${providerCalls}` };
     const draft = request.input.includes("製作レシピ") ? SEISAKU_FIXTURES[0].draft : request.input.includes("指導要録") ? YOUROKU_FIXTURES[0].draft : MAIL_REPLY_FIXTURES[0].draft;
     const output = request.input.includes("fixture-max") ? Object.fromEntries(Object.keys(draft).map((field) => [field, "\u0001".repeat(4096)])) : draft;
-    return { kind: "succeeded", delivery: "complete", output: JSON.stringify(output), providerRequestId: `text-${providerCalls}` };
+    return { kind: "succeeded", delivery: "complete", output: JSON.stringify(Object.fromEntries(Object.entries(output).reverse())), providerRequestId: `text-${providerCalls}` };
   }
 };
 let dispatching = null;
@@ -118,6 +121,7 @@ await join(member, "preview-garden", "あおば保育園（テスト）", "membe
 await join(owner, "empty-garden", "さくら保育園（テスト）", "owner");
 
 const escape = (value) => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
+let failNextSessionRead = false;
 const server = createServer(async (request, response) => {
   try {
     if (request.headers.host !== `127.0.0.1:${port}`) { response.writeHead(403).end(); return; }
@@ -127,10 +131,11 @@ const server = createServer(async (request, response) => {
       response.end(`<!doctype html><html lang="ja"><title>テキストローカル検証</title><h1>使い捨てテキストローカル検証</h1><p>実メール・実Provider・課金なし。データは終了時に破棄。</p><p>owner@example.test / member@example.test</p><p>合成パスワード: ${escape(password)}</p><a href="/login">ログイン</a><p>失敗確認のテーマ: fixture-refused / fixture-empty / fixture-unknown</p>`);
       return;
     }
+    if (failNextSessionRead && url.pathname === "/api/auth/get-session") { failNextSessionRead = false; response.writeHead(503).end(); return; }
     if (url.pathname.startsWith("/api/")) {
       const chunks = [];
       let size = 0;
-      for await (const chunk of request) { size += chunk.length; if (size > 262_144) throw new Error("body too large"); chunks.push(chunk); }
+      for await (const chunk of request) { size += chunk.length; if (size > 524_288) throw new Error("body too large"); chunks.push(chunk); }
       const abort = new AbortController();
       response.on("close", () => abort.abort());
       const result = await app.request(new Request(url, {
@@ -138,6 +143,7 @@ const server = createServer(async (request, response) => {
         ...(["GET", "HEAD"].includes(request.method) || size === 0 ? {} : { body: Buffer.concat(chunks) }),
       }), undefined, bindings);
       if (result.status === 202 && (url.pathname.endsWith("/ai-runs") || url.pathname.endsWith("/regenerations"))) {
+        if (Buffer.concat(chunks).toString("utf8").includes("fixture-after-auth-failure")) failNextSessionRead = true;
         void dispatch().catch(() => console.error("Synthetic local dispatch failed; inspect persisted Run."));
       }
       const headers = Object.fromEntries(result.headers);
@@ -172,9 +178,10 @@ const server = createServer(async (request, response) => {
 server.listen(port, "127.0.0.1");
 await once(server, "listening");
 console.log(`Synthetic local text fixture ready: ${origin}/_preview`);
+let stopping;
 if (process.argv.includes("--check")) {
   try {
-    const http = (pathname, { body, cookie = owner.cookie, headers = {}, method } = {}) => fetch(origin + pathname, { method: method ?? (body ? "POST" : "GET"), headers: { origin, cookie, ...(body ? { "content-type": "application/json" } : {}), ...headers }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    const http = (pathname, { body, cookie = owner.cookie, headers = {}, method } = {}) => fetch(origin + pathname, { method: method ?? (body ? "POST" : "GET"), headers: { origin, cookie, "x-minori-organization-id": "preview-garden", ...(body ? { "content-type": "application/json" } : {}), ...headers }, ...(body ? { body: JSON.stringify(body) } : {}) });
     const results = [];
     for (const [featureId, fixture, wire] of [["mail", MAIL_REPLY_FIXTURES[0], mailInputToWire], ["seisaku", SEISAKU_FIXTURES[0], seisakuInputToWire], ["youroku", YOUROKU_FIXTURES[0], yourokuInputToWire]]) {
       const body = { feature_id: featureId, input: wire(fixture.input), file_ids: [] };
@@ -190,6 +197,35 @@ if (process.argv.includes("--check")) {
       const raw = await database.prepare("SELECT content FROM ai_run_results WHERE run_id=?").bind(runId).first();
       assert.equal(raw.content, run.result.content);
       const usage = await database.prepare("SELECT consumed_user_credits FROM quota_reservations WHERE run_id=?").bind(runId).first(); assert.equal(usage.consumed_user_credits, 1);
+      const mutate = async (pathname, method, value, suffix) => {
+        const response = await http(pathname, { method, ...(value === undefined ? {} : { body: value }), headers: { "idempotency-key": `text-${featureId}-${suffix}-0001` } });
+        assert.ok(response.ok, `${response.status}: ${await response.clone().text()}`);
+        return response.json();
+      };
+      let draft = await mutate(`/api/v1/artifacts/${run.result.reference}/drafts`, "POST", undefined, "create");
+      const draftPath = `/api/v1/drafts/${draft.id}`;
+      const edited = Object.fromEntries(Object.keys(fixture.draft).map((field, index) => [field, index === 0 ? "" : ` 手で編集 ${field}\n\n末尾の空白  `]));
+      const text = JSON.stringify(edited);
+      draft = await mutate(draftPath, "PUT", { expected_revision: draft.revision, text }, "autosave");
+      assert.equal((await (await http(`${draftPath}/versions`)).json()).items.length, 0);
+      draft = await mutate(draftPath, "PUT", { expected_revision: draft.revision, text, create_version: true }, "version");
+      assert.equal((await (await http(`${draftPath}/versions`)).json()).items.length, 1);
+      assert.equal((await http(draftPath, { cookie: member.cookie })).status, 404);
+      const saved = await (await http(draftPath)).json(); assert.equal(saved.text, text);
+      const snapshot = await mutate(`/api/v1/artifacts/${run.result.reference}/shares`, "POST", { draft_id: draft.id, draft_revision: draft.revision, visibility: "organization" }, "share");
+      assert.equal(snapshot.content, text);
+      const sharePath = `/api/v1/shared-artifacts/${snapshot.id}`;
+      assert.equal((await (await http(sharePath, { cookie: member.cookie })).json()).content, text);
+      const stale = await http(draftPath, { method: "PUT", body: { expected_revision: 1, text }, headers: { "idempotency-key": `text-${featureId}-conflict-0001` } }); assert.equal(stale.status, 409);
+      draft = await mutate(draftPath, "PUT", { expected_revision: draft.revision, text: run.result.content }, "secondedit");
+      assert.equal((await (await http(sharePath)).json()).content, text);
+      draft = await mutate(`${draftPath}/versions/1/restore`, "POST", { expected_revision: draft.revision }, "restore");
+      assert.equal(draft.text, text);
+      assert.equal((await (await http(`${draftPath}/versions`)).json()).items.length, 1);
+      const after = await database.prepare("SELECT content FROM ai_run_results WHERE run_id=?").bind(runId).first(); assert.equal(after.content, raw.content);
+      const quotaAfter = await database.prepare("SELECT consumed_user_credits FROM quota_reservations WHERE run_id=?").bind(runId).first(); assert.equal(quotaAfter.consumed_user_credits, 1);
+      console.log(JSON.stringify({ featureId, draftId: draft.id, revision: draft.revision, version: 1, snapshotId: snapshot.id, savedText: draft.text, snapshotText: snapshot.content, originalUnchanged: true, credits: quotaAfter.consumed_user_credits }));
+      await mutate(sharePath, "DELETE", {}, "revoke"); assert.equal((await http(sharePath)).status, 404);
       results.push({ featureId, runId, reference: run.result.reference, text: run.result.content, status: run.status, settlement: run.settlement_status, credits: usage.consumed_user_credits });
     }
     assert.equal(providerCalls, 3);
@@ -211,6 +247,19 @@ if (process.argv.includes("--check")) {
     console.log(JSON.stringify({ fixture: "HIRANO-472", http: true, localD1: true, providerCalls, results }));
   } finally { await stop(); }
 }
-async function stop() { server.closeAllConnections(); server.close(); await miniflare.dispose(); }
+async function stop() {
+  if (stopping) return stopping;
+  stopping = (async () => {
+    server.closeAllConnections(); server.close();
+    if (dispatching) await dispatching;
+    if (process.argv.includes("--common-ui")) {
+      const values = {};
+      for (const table of ["ai_runs", "ai_run_results", "drafts", "artifact_versions", "shared_artifacts", "quota_reservations"]) values[table] = (await database.prepare(`SELECT * FROM ${table}`).all()).results;
+      console.log(JSON.stringify({ browserD1Evidence: { sourceVersion, providerCalls, values } }));
+    }
+    await miniflare.dispose();
+  })();
+  return stopping;
+}
 process.once("SIGINT", () => { void stop().then(() => process.exit(0)); });
 process.once("SIGTERM", () => { void stop().then(() => process.exit(0)); });
