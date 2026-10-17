@@ -34,8 +34,8 @@ async function fixture(t) {
   let batchCount=0;
   const database={prepare:(sql)=>db.prepare(sql),async batch(statements){batchCount++;if(batchCount===interceptAt)await db.prepare("UPDATE membership_states SET version=version+1 WHERE member_id='member-author'").run();return db.batch(statements);}};
   const router=createTextDocumentsRouter({getVerifiedSession:async()=>({sessionId:`session-${actor}`,userId:actor}),isTrustedOrigin:r=>r.headers.get('origin')===ORIGIN,readJson:r=>r.json(),now:()=>NOW});
-  async function call(path,{method='GET',body,key,origin=ORIGIN}={}){
-    const headers={origin,'content-type':'application/json'};if(key)headers['idempotency-key']=key;
+  async function call(path,{method='GET',body,key,origin=ORIGIN,organizationId='garden-a'}={}){
+    const headers={origin,'content-type':'application/json','x-minori-organization-id':organizationId};if(key)headers['idempotency-key']=key;
     const response=await router.request(new Request(`${ORIGIN}${path}`,{method,headers,...(body===undefined?{}:{body:JSON.stringify(body)})}),undefined,{DB:database});
     assert.equal(response.headers.get('cache-control'),'no-store');
     return {status:response.status,body:await response.json()};
@@ -131,4 +131,26 @@ test('D1: bodyなし・snapshot元ID・画像拒否・キー競合と期限境�
   assert.equal((await call(`/drafts/${draft.id}`,{origin:'http://untrusted.test'})).status,403);
   await db.prepare("UPDATE session SET expires_at=? WHERE id='session-author'").bind(NOW).run();
   assert.equal((await call(`/drafts/${draft.id}`)).status,401);
+});
+
+
+test('選択園が別園なら両園所属でも本文操作を副作用前に拒否する', async(t)=>{
+  const f=await fixture(t);
+  await f.db.batch([
+    f.db.prepare("INSERT INTO organization (id,name,slug,created_at) VALUES ('garden-b','園B','garden-b',?)").bind(NOW),
+    f.db.prepare("INSERT INTO organization_states (organization_id,status,version,created_at_ms,updated_at_ms) VALUES ('garden-b','active',1,?,?)").bind(NOW,NOW),
+    f.db.prepare("INSERT INTO member (id,organization_id,user_id,role,created_at) VALUES ('member-b','garden-b','author','member',?)").bind(NOW),
+    f.db.prepare("INSERT INTO membership_states (member_id,organization_id,user_id,status,version,created_at_ms,updated_at_ms) VALUES ('member-b','garden-b','author','active',1,?,?)").bind(NOW,NOW)
+  ]);
+  const response=await f.call('/artifacts/result-a/drafts',{method:'POST',key:'cross-garden-key-001',organizationId:'garden-b'});
+  assert.equal(response.status,404);
+  assert.equal((await f.db.prepare('SELECT count(*) AS n FROM drafts').first()).n,0);
+  const created=await f.call('/artifacts/result-a/drafts',{method:'POST',key:'correct-garden-key-001'});
+  assert.equal(created.status,201); const draft=created.body; const path=`/drafts/${draft.id}`;
+  for(const endpoint of [path,`${path}/versions`]) assert.equal((await f.call(endpoint,{organizationId:'garden-b'})).status,404);
+  assert.equal((await f.call(path,{method:'PUT',key:'cross-save-draft-0001',organizationId:'garden-b',body:{expected_revision:1,text:text(55),create_version:true}})).status,404);
+  assert.equal((await f.call('/artifacts/result-a/shares',{method:'POST',key:'cross-share-draft-001',organizationId:'garden-b',body:{draft_revision:1,visibility:'organization'}})).status,404);
+  assert.equal((await f.db.prepare('SELECT count(*) AS n FROM shared_artifacts').first()).n,0);
+  assert.equal((await f.db.prepare('SELECT revision FROM drafts WHERE id=?').bind(draft.id).first()).revision,1);
+
 });

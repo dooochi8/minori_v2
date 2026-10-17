@@ -57,7 +57,7 @@ function fail(status: TextDocumentsError["status"], code: string): never {
 }
 function document(row: DraftRow): TextDocument {
   if (!isTextFeatureId(row.feature_id) || decodeTextDraft(row.feature_id, row.text) === null) fail(503, "CONTENT_UNAVAILABLE");
-  return { id: row.id, artifact_id: row.artifact_id, revision: row.revision, text: row.text };
+  return { id: row.id, artifact_id: row.artifact_id, organization_id: row.organization_id, user_id: row.user_id, feature_id: row.feature_id, revision: row.revision, text: row.text };
 }
 function share(row: ShareRow): TextShare {
   if (!isTextFeatureId(row.feature_id) || decodeTextDraft(row.feature_id, row.text) === null) fail(503, "CONTENT_UNAVAILABLE");
@@ -82,12 +82,13 @@ const SHARE_SELECT = `SELECT s.*, author.name AS author_name,
 /** Text originals stay in ai_run_results. Drafts, explicit versions and shared copies have separate lifetimes. */
 export class TextDocumentsRepository {
   private readonly now: string;
-  constructor(private readonly database: D1Database, private readonly principal: TextPrincipal, private readonly nowEpochMs: number) {
+  constructor(private readonly database: D1Database, private readonly principal: TextPrincipal, private readonly nowEpochMs: number, private readonly selectedOrganizationId: string) {
     if (!Number.isSafeInteger(nowEpochMs) || nowEpochMs < 0) fail(503, "CONTENT_UNAVAILABLE");
     this.now = new Date(nowEpochMs).toISOString();
   }
 
   private async authorization(organizationId: string): Promise<AiAuthorizationSnapshot> {
+    if (organizationId !== this.selectedOrganizationId) fail(404, "CONTENT_NOT_FOUND");
     const result = await readAiAuthorizationSnapshot(this.database, { ...this.principal, organizationId, nowEpochMs: this.nowEpochMs });
     if (!result.ok) {
       if (result.reason === "session_invalid") fail(401, "VERIFIED_SESSION_REQUIRED");
@@ -142,7 +143,7 @@ export class TextDocumentsRepository {
       const { statements, reply } = await build();
       const response = reply.body as Record<string, unknown>;
       const metadata = typeof response.artifact_id === "string"
-        ? { id: response.id, artifact_id: response.artifact_id, revision: response.revision }
+        ? { id: response.id, artifact_id: response.artifact_id, organization_id: response.organization_id, user_id: response.user_id, feature_id: response.feature_id, revision: response.revision }
         : { id: response.id, organization_id: response.organization_id };
       await this.protectedBatch(auth, [...statements, this.database.prepare(
         `INSERT INTO content_idempotency_records

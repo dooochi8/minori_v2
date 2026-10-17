@@ -44,7 +44,7 @@ clientは401/403/404/410/409を区別し、5xx/送信不明はunknownにする�
 ## Draft/Version/ShareSnapshot
 
 text artifactIdは `ai_run_results.result_reference`。画像Artifactへ本文を偽装しない。
-POST `/artifacts/:artifactId/drafts` → `{id,artifact_id,revision,text}`。
+POST `/artifacts/:artifactId/drafts` → `{id,artifact_id,organization_id,user_id,feature_id,revision,text}`。
 GET/PUT `/drafts/:id`。PUT `{expected_revision,text,create_version:false}`。trueだけ明示版を作る。409では上書きしない。
 GET `/drafts/:id/versions` → `{items:[{version,text,saved_at}]}`、直近20件。
 POST `/drafts/:id/versions/:version/restore` は追加のbody `{expected_revision}`を必須として競合を拒否する。復元は版消費なし。
@@ -98,3 +98,14 @@ Run IDは順に `45b2f8a3-a11f-4094-9a01-14e44fa8eefa`、`4be2c188-1e3b-4460-81e
 既存dispatch/image境界49/49成功（`/tmp/hirano472-dispatch-tests.log`）。新content routerの分離コピーD1試験2/2成功は子の証拠であり、統合後の全体検査の代わりにしない。統合後typecheck/lint・実HTTP・ブラウザ・独立2レビュー・全体verify・最終head CIは結果を追記する。
 
 最初のCIで8KiB前提の既存試験が失敗した。原本 `/tmp/hirano472-ci-checkpoint1-failed.log` を保持し、仕様上限256KiBへ揃えた。IndexedDB pending-open試験は別担当の基準版全体検査で失敗/単独成功の報告があり、未確定の既存失敗として最終版でも確認する。
+
+
+## 独立レビュー1回目と修正
+
+同一入力721fa811、同一受入条件で別コンテキストのSol 6.1/xhigh 2名が読取レビュー。2名とも選択園の束縛不足と、受付後認可失敗時のキー削除を指摘。1名がコピーのJSONキー順依存を追加指摘。3点とも採用した。モデル/要求effortは各rolloutのturn_context line 8で確認（review_a 01a14967-6c74-7e21-9549-cdb3e5eae9e6、review_b 01a14967-99b2-7822-adee-d378c9f6ada0）。内部推論深度やOS強制は観測していない。
+
+新text document endpointは全て必須header `X-Minori-Organization-Id` を受け、対象の園との一致を認可前に検査する。利用者指定の選択園であり、actorの認可根拠にしない。Draft応答にも園/本人/機能を返してclientで再照合する。保存・共有・版一覧・復元・解除も同じ選択園へ束縛する。通常Runの園は既存path/Run検査を継続する。
+
+受付済みmutationの後段認可確認が失敗した場合は、本文を返さず `mutationMayHaveCommitted` を返し、hookは受付キーを保持する。コピーは原JSONプロパティ順によらずTEXT_FIELDSの画面順を使う。fixtureは原出力のキー順を反転し、原文不変と画面順コピーを実動作で確認する。
+
+修正前の回帰原本は `/tmp/hirano472-review-regression-red-client.log`（503後unauthorizedで未確定情報なし）、`/tmp/hirano472-review-regression-red-http.log`（選択別園なのに201、期待404）。721fa81全体verifyは修正前版として途中停止、結果を全体成功にしない。721fa81実HTTPは全照合通過後にcleanupの初期化順でexit 1、0e912bcで修正した。最終版で再実行する。

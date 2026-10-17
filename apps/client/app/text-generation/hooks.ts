@@ -84,7 +84,7 @@ export function useTextGeneration(options: TextScope & { readonly onUnauthorized
     } catch (error) {
       if (current.current !== scope || controller.signal.aborted) return;
       if (error instanceof TextClientError && error.code === "unauthorized") unauthorized.current?.();
-      const unknown = error instanceof TextClientError && error.code === "unknown";
+      const unknown = error instanceof TextClientError && (error.code === "unknown" || error.mutationMayHaveCommitted);
       setRecord({ scope, value: unknown ? { kind: "acceptance_unknown" } : { kind: "error", reason: error instanceof TextClientError ? error.code : "unavailable" } });
       if (!unknown) { pendingKey.current = null; sending.current = false; sessionStorage.removeItem(receiptKey); }
     }

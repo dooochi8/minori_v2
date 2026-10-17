@@ -6,7 +6,7 @@ import { parseAiRunResponse, type AiRunRecord, type AiRunRequest } from "../ai-r
 
 export interface TextScope { readonly featureId: TextFeatureId; readonly organizationId: string; readonly userId: string }
 export class TextClientError extends Error {
-  constructor(readonly code: "unauthorized" | "forbidden" | "conflict" | "not_found" | "unknown" | "invalid" | "unavailable") { super(code); }
+  constructor(readonly code: "unauthorized" | "forbidden" | "conflict" | "not_found" | "unknown" | "invalid" | "unavailable", readonly mutationMayHaveCommitted = false) { super(code); }
 }
 const identifier = (value: unknown): value is string => typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/u.test(value);
 const part = (value: string) => { if (!identifier(value)) throw new TextClientError("invalid"); return encodeURIComponent(value); };
@@ -33,20 +33,21 @@ export function createTextClient(scope: TextScope, request: AiRunRequest = fetch
     let response: Response;
     try {
       response = await request(`/api/v1${path}`, { method, credentials: "same-origin", ...(signal ? { signal } : {}),
-        headers: { ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...(key ? { "Idempotency-Key": key } : {}) },
+        headers: { "X-Minori-Organization-Id": scope.organizationId, ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...(key ? { "Idempotency-Key": key } : {}) },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     } catch { throw new TextClientError(method === "GET" ? "unavailable" : "unknown"); }
     if (!response.ok) throw new TextClientError(response.status === 401 ? "unauthorized" : response.status === 403 ? "forbidden" : response.status === 404 || response.status === 410 ? "not_found" : response.status === 409 ? "conflict" : method === "GET" ? "unavailable" : response.status >= 500 ? "unknown" : "invalid");
     let result: unknown;
     try { result = await readBoundedJson(response, { ...limits, maxBytes }); }
     catch { throw new TextClientError(method === "GET" ? "invalid" : "unknown"); }
-    await authorize(signal);
+    try { await authorize(signal); }
+    catch (reason) { throw new TextClientError(reason instanceof TextClientError ? reason.code : "unavailable", method !== "GET"); }
     return result;
   }
   function document(value: unknown, expectedArtifact?: string): TextDocument {
     if (typeof value !== "object" || value === null) throw new TextClientError("invalid");
     const d = value as Partial<TextDocument>;
-    if (!identifier(d.id) || typeof d.artifact_id !== "string" || (expectedArtifact !== undefined && d.artifact_id !== expectedArtifact) || !Number.isSafeInteger(d.revision) || d.revision! < 1 || typeof d.text !== "string" || decodeTextDraft(scope.featureId, d.text) === null) throw new TextClientError("invalid");
+    if (!identifier(d.id) || d.organization_id !== scope.organizationId || d.user_id !== scope.userId || d.feature_id !== scope.featureId || typeof d.artifact_id !== "string" || (expectedArtifact !== undefined && d.artifact_id !== expectedArtifact) || !Number.isSafeInteger(d.revision) || d.revision! < 1 || typeof d.text !== "string" || decodeTextDraft(scope.featureId, d.text) === null) throw new TextClientError("invalid");
     return d as TextDocument;
   }
   return {

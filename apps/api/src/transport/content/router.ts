@@ -70,7 +70,9 @@ export function createTextDocumentsRouter(options: TextDocumentsRouterOptions) {
       if (!session || !identifier(session.sessionId) || !identifier(session.userId)) {
         return context.json({ code: "VERIFIED_SESSION_REQUIRED", message: "メール確認済みのログインが必要です。" }, 401);
       }
-      const repository = new TextDocumentsRepository(context.env.DB, session, options.now?.() ?? Date.now());
+      const organizationId = context.req.header("x-minori-organization-id");
+      if (!identifier(organizationId)) invalid();
+      const repository = new TextDocumentsRepository(context.env.DB, session, options.now?.() ?? Date.now(), organizationId);
       const result = await operation(repository);
       return context.json(result.body, result.status);
     } catch (error) {

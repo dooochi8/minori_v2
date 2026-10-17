@@ -12,7 +12,7 @@ function fixture() {
     paths.push({ path, init });
     if (path === "/api/auth/get-session") return Response.json({ status: "authenticated", user: { id: userId, name: "合成", email: "text@example.test" } });
     if (path === "/api/v1/organizations") return Response.json({ userId, organizations: [{ id: "garden-first", name: "先頭園", slug: "first", role: "member" }, { id: "garden-second", name: "二番目園", slug: "second", role: "member" }] });
-    return Response.json({ id: "draft-1", artifact_id: "result-1", revision: 1, text });
+    return Response.json({ id: "draft-1", artifact_id: "result-1", organization_id: scope.organizationId, user_id: scope.userId, feature_id: scope.featureId, revision: 1, text });
   };
   return { request, paths, changeUser: (next) => { userId = next; } };
 }
@@ -35,6 +35,7 @@ test("非先頭園のSessionと所属を前後確認し、actorを送らずdraft
   assert.equal(draft.text, text);
   assert.deepEqual(f.paths.map((entry) => entry.path), ["/api/auth/get-session", "/api/v1/organizations", "/api/v1/artifacts/result-1/drafts", "/api/auth/get-session", "/api/v1/organizations"]);
   assert.equal(f.paths[2].init.body, undefined);
+  assert.equal(f.paths[2].init.headers["X-Minori-Organization-Id"], scope.organizationId);
   assert.equal(f.paths[2].init.headers["Idempotency-Key"], "create-draft-key-0001");
 });
 
@@ -63,7 +64,7 @@ test("revision409を競合として返し、勝手に再送しない", async () 
     if (path === "/api/v1/drafts/draft-1") return new Response(null, { status: 409 });
     return f.request(path, init);
   });
-  await assert.rejects(client.save({ id: "draft-1", artifact_id: "result-1", revision: 3, text }, text, true, "save-draft-key-0001"), { code: "conflict" });
+  await assert.rejects(client.save({ id: "draft-1", artifact_id: "result-1", organization_id: scope.organizationId, user_id: scope.userId, feature_id: scope.featureId, revision: 3, text }, text, true, "save-draft-key-0001"), { code: "conflict" });
   assert.equal(paths.filter((path) => path === "/api/v1/drafts/draft-1").length, 1);
 });
 
@@ -85,4 +86,24 @@ test("成功応答のJSONが欠けてもmutationを再実行可能としない",
   });
   await assert.rejects(client.createDraft("result-1", "lost-response-key-001"), { code: "unknown" });
   assert.equal(mutations, 1);
+});
+
+test("受付後のSession確認失敗はmutationの未確定情報を維持する", async () => {
+  const f = fixture();
+  let accepted = false;
+  const client = createTextClient(scope, (path, init) => {
+    if (path.endsWith("/ai-runs")) { accepted = true; return Response.json({run_id:"accepted-run",parent_run_id:null},{status:202}); }
+    if (accepted && path === "/api/auth/get-session") return new Response(null,{status:503});
+    return f.request(path,init);
+  });
+  await assert.rejects(client.submit({},"accepted-but-lost-0001"), error => error instanceof TextClientError && error.mutationMayHaveCommitted === true);
+});
+
+
+test("応答の園/本人/機能が違えば本文を返さない", async () => {
+  for (const mismatch of [{ organization_id: "garden-first" }, { user_id: "other-user" }, { feature_id: "seisaku" }]) {
+    const f=fixture();
+    const client=createTextClient(scope, (path, init) => path.endsWith("/drafts/draft-1") ? Response.json({id:"draft-1",artifact_id:"result-1",revision:1,text,organization_id:scope.organizationId,user_id:scope.userId,feature_id:scope.featureId,...mismatch}) : f.request(path,init));
+    await assert.rejects(client.draft("draft-1"), {code:"invalid"});
+  }
 });

@@ -59,7 +59,7 @@ export function PersistentTextEditor({ client, artifactId, fieldLabels = {}, onU
         if (current.current !== scope || signal?.aborted) return;
         const parsed = decodeTextDraft(client.scope.featureId, initial.text);
         if (parsed === null) throw new TextClientError("invalid");
-        await navigator.clipboard.writeText(Object.values(parsed).join("\n\n"));
+        await navigator.clipboard.writeText(TEXT_FIELDS[client.scope.featureId].map((field) => (parsed as unknown as Record<string, string>)[field]).join("\n\n"));
       }
       if (current.current !== scope || signal?.aborted) return;
       setRecord((now) => now?.scope !== scope ? now : { ...now, document, versions, snapshot, text: kind === "restore" && now.text === initial.text ? document.text : now.text });

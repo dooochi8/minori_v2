@@ -52,7 +52,7 @@ const provider = { id: "local-text", modelId: "synthetic-text", capabilities: ne
     if (request.input.includes("fixture-failed")) return { kind: "permanent_failure", errorCode: "forbidden", providerRequestId: `text-${providerCalls}` };
     const draft = request.input.includes("製作レシピ") ? SEISAKU_FIXTURES[0].draft : request.input.includes("指導要録") ? YOUROKU_FIXTURES[0].draft : MAIL_REPLY_FIXTURES[0].draft;
     const output = request.input.includes("fixture-max") ? Object.fromEntries(Object.keys(draft).map((field) => [field, "\u0001".repeat(4096)])) : draft;
-    return { kind: "succeeded", delivery: "complete", output: JSON.stringify(output), providerRequestId: `text-${providerCalls}` };
+    return { kind: "succeeded", delivery: "complete", output: JSON.stringify(Object.fromEntries(Object.entries(output).reverse())), providerRequestId: `text-${providerCalls}` };
   }
 };
 let dispatching = null;
@@ -121,6 +121,7 @@ await join(member, "preview-garden", "あおば保育園（テスト）", "membe
 await join(owner, "empty-garden", "さくら保育園（テスト）", "owner");
 
 const escape = (value) => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
+let failNextSessionRead = false;
 const server = createServer(async (request, response) => {
   try {
     if (request.headers.host !== `127.0.0.1:${port}`) { response.writeHead(403).end(); return; }
@@ -130,6 +131,7 @@ const server = createServer(async (request, response) => {
       response.end(`<!doctype html><html lang="ja"><title>テキストローカル検証</title><h1>使い捨てテキストローカル検証</h1><p>実メール・実Provider・課金なし。データは終了時に破棄。</p><p>owner@example.test / member@example.test</p><p>合成パスワード: ${escape(password)}</p><a href="/login">ログイン</a><p>失敗確認のテーマ: fixture-refused / fixture-empty / fixture-unknown</p>`);
       return;
     }
+    if (failNextSessionRead && url.pathname === "/api/auth/get-session") { failNextSessionRead = false; response.writeHead(503).end(); return; }
     if (url.pathname.startsWith("/api/")) {
       const chunks = [];
       let size = 0;
@@ -141,6 +143,7 @@ const server = createServer(async (request, response) => {
         ...(["GET", "HEAD"].includes(request.method) || size === 0 ? {} : { body: Buffer.concat(chunks) }),
       }), undefined, bindings);
       if (result.status === 202 && (url.pathname.endsWith("/ai-runs") || url.pathname.endsWith("/regenerations"))) {
+        if (Buffer.concat(chunks).toString("utf8").includes("fixture-after-auth-failure")) failNextSessionRead = true;
         void dispatch().catch(() => console.error("Synthetic local dispatch failed; inspect persisted Run."));
       }
       const headers = Object.fromEntries(result.headers);
@@ -178,7 +181,7 @@ console.log(`Synthetic local text fixture ready: ${origin}/_preview`);
 let stopping;
 if (process.argv.includes("--check")) {
   try {
-    const http = (pathname, { body, cookie = owner.cookie, headers = {}, method } = {}) => fetch(origin + pathname, { method: method ?? (body ? "POST" : "GET"), headers: { origin, cookie, ...(body ? { "content-type": "application/json" } : {}), ...headers }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    const http = (pathname, { body, cookie = owner.cookie, headers = {}, method } = {}) => fetch(origin + pathname, { method: method ?? (body ? "POST" : "GET"), headers: { origin, cookie, "x-minori-organization-id": "preview-garden", ...(body ? { "content-type": "application/json" } : {}), ...headers }, ...(body ? { body: JSON.stringify(body) } : {}) });
     const results = [];
     for (const [featureId, fixture, wire] of [["mail", MAIL_REPLY_FIXTURES[0], mailInputToWire], ["seisaku", SEISAKU_FIXTURES[0], seisakuInputToWire], ["youroku", YOUROKU_FIXTURES[0], yourokuInputToWire]]) {
       const body = { feature_id: featureId, input: wire(fixture.input), file_ids: [] };
