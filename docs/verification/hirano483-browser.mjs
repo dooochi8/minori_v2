@@ -83,7 +83,8 @@ export async function verifyPreservation(tab) {
     await confirmed.accept();
     await confirmClick;
     await tab.getAXState({ emit: false });
-    assert.deepEqual(await readContent(), { input: "", draft: null, originals: null, versions: null, snapshot: null });
+    const cleared = await readContent();
+    for (const key of Object.keys(before)) assert.equal(cleared[key], key === "input" ? "" : null);
     await input().fill("新規入力");
     await button("確認へ進む").click();
     await button("確認して続ける").click();
