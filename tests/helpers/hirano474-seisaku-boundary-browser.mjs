@@ -23,9 +23,16 @@ async function one(name, scenario) {
   const directory = path.join(outputDirectory, name);
   await mkdir(directory, { recursive: true });
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, permissions: ["clipboard-read", "clipboard-write"], recordVideo: { dir: directory, size: { width: 1280, height: 800 } } });
-  await context.route("**/*", (route) => {
+  await context.route("**/*", async (route) => {
     const target = new URL(route.request().url());
-    return target.origin === origin || ["blob:", "data:"].includes(target.protocol) ? route.continue() : route.abort("blockedbyclient");
+    if (target.origin !== origin && !["data:", "blob:"].includes(target.protocol)) return route.abort("blockedbyclient");
+    if (target.origin === origin && target.pathname.startsWith("/api/")) {
+      const response = await route.fetch({ timeout: 180000, maxRedirects: 0 });
+      const body = await response.body();
+      console.log(JSON.stringify({ realBufferedResponse: true, method: route.request().method(), status: response.status(), path: target.pathname, bytes: body.length }));
+      return route.fulfill({ response, body });
+    }
+    return route.continue();
   });
   const page = await context.newPage();
   page.setDefaultTimeout(180000);
@@ -168,7 +175,7 @@ try {
     await panel.getByRole("textbox", { name: "タイトル", exact: true }).fill(latest);
     held.release();
     await panel.getByRole("button", { name: "コピー", exact: true }).waitFor({ state: "visible" });
-    await page.waitForFunction((expected) => navigator.clipboard.readText().then((text) => text.startsWith(expected)), latest);
+    await panel.getByText("下書きを保存しました。", { exact: true }).waitFor();
     assert.equal((await page.evaluate(() => navigator.clipboard.readText())).split("\n\n")[0], latest);
     value.actualHeldStatus = held.status(); value.copiedLatestInput = true;
   });
@@ -235,6 +242,34 @@ try {
     assert.equal(await page.getByRole("button", { name: "製作レシピを再生成", exact: true }).isEnabled(), true);
     value.runId = runId; value.draftId = draft.id; value.loadingBlocks = true; value.unavailableBlocks = true; value.retryKeepsSavedValue = true;
     value.faultInjection = "hold real Draft response, then abort one existing Draft opening request";
+  });
+  await one("clipboard-rejection-keeps-editing-and-autosave", async ({ page, context, panel, prepare, holdCopy, posts, value }) => {
+    const { draft, runId, garden } = await prepare();
+    const held = await holdCopy(draft);
+    const expected = "コピー拒否後も保存する製作タイトル  ";
+    await panel.getByRole("textbox", { name: "タイトル", exact: true }).fill(expected);
+    await page.evaluate(() => {
+      navigator.clipboard.writeText = async () => { throw new DOMException("synthetic clipboard denial", "NotAllowedError"); };
+    });
+    held.release();
+    await panel.getByText("コピーできませんでした。本文を選択してコピーしてください。", { exact: true }).waitFor();
+    assert.equal(await panel.getByRole("textbox", { name: "タイトル", exact: true }).isEnabled(), true);
+    await panel.getByText("下書きを保存しました。", { exact: true }).waitFor();
+    assert.equal(await panel.getByRole("button", { name: "版を保存", exact: true }).isEnabled(), true);
+    const response = await context.request.get(`${origin}/api/v1/drafts/${draft.id}`, { headers: { "X-Minori-Organization-Id": garden } });
+    assert.equal(response.status(), 200);
+    const saved = await response.json();
+    assert.equal(JSON.parse(saved.text).title, expected);
+    assert.ok(saved.revision > draft.revision);
+    const versions = await context.request.get(`${origin}/api/v1/drafts/${draft.id}/versions`, { headers: { "X-Minori-Organization-Id": garden } });
+    assert.equal(versions.status(), 200); assert.equal((await versions.json()).items.length, 0);
+    await page.reload();
+    await panel.getByText("下書きを保存しました。", { exact: true }).waitFor();
+    assert.equal(await panel.getByRole("textbox", { name: "タイトル", exact: true }).inputValue(), expected);
+    assert.equal(posts.filter((item) => item.endsWith("/ai-runs")).length, 1);
+    value.runId = runId; value.draftId = draft.id; value.savedRevision = saved.revision; value.savedTitle = expected;
+    value.actualHeldStatus = held.status(); value.editingAndAutosaveContinue = true; value.reloadKeepsValue = true; value.versionCount = 0;
+    value.faultInjection = "NotAllowedError from writeText after real authorized Draft GET; no OS permission UI";
   });
   await one("known-post-rejection-keeps-unsaved-editor", async ({ page, context, panel, prepare, value }) => {
     const { draft, runId } = await prepare();

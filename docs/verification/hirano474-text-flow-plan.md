@@ -179,3 +179,18 @@ ccd65cdの録画2回目はfixture起動前接続拒否、3回目は25秒の待�
 脚本のresponse.jsonが遷移後に本文を取得できないエラーも別途観測した。応答到着時に本文を収集するpromiseへ変更し、再現を取り直した。使い捨てD1の複数認可を含む待機は180秒まで許容するが、製品の上限・検証する値・認可条件は変えない。
 
 受付後の初回Run GETだけを通信abortすると、reload後に手動タイトルがAI原文へ戻る別欠陥を実画面で再現（Run101e3b6a-7866-4152-b851-29e68f67a224）。これは未修正。共通hookに既知Runの再観察APIと、認可済み受付runIdを戻す契約が必要とHIRANO-474へ記録・再取得した。472の単独ownerを維持し、consumerへの観察複製やURLトークンの迂回は作らない。親が検証済み固定契約を中継してから接続する。
+
+
+## Stage E 通し実測とStage F固定379統合
+
+head5ef814b/clean/Node24の未収集方式では境界8/12成功、3件CDP本文取得失敗、1件はコピー処理完了前の画面でclipboard不一致。失敗原本はstage-e-unbuffered-run-manifest.jsonへSHA付きで保全する。成功へ読み替えない。
+
+検証脚本だけで実HTTP応答をroute.fetch一度→body収集→同status/bodyでfulfillし、CDP本文取得競合を回避した。偽応答・認可迂回・追加POSTはない。追加診断のwriteText wrapperは実APIへ委譲し入力/完了を観測しただけで、製品や共有sourceへ入れていない。コピーの検証は認可後の操作完了と保存状態の確定後に実clipboardを読む。
+
+同5efの通常routeで非先頭園empty-garden、入力→確認→生成前手動seed→9欄編集→明示版→reload→版復元→全体と9欄個別copy→共有flush/snapshot固定→21回明示保存/20版上限→共有解除→再生成/再読込保持を通過。初回Runf06a4c8b-6932-4216-b9f3-0985c20d4a89/Draft61ecdae0-d148-4780-8a6d-0251e2b2b20b、再生成Runf1854a06-bdfa-4949-aa92-e2897ddb4e72/Draft2b40fdea-dae0-42c3-b0e6-6800e6e398b6、snapshot54073879-7236-4180-a2b8-fc205d792fa8、POST2回。連続録画98.4秒/1280x800/currentTime1.010046/errorなし。390px overflowなし。
+
+同fixtureのstop改行→6表dump→disposed:true/exit0後、Run/parent/園/Draft/最終9欄/原AI/snapshot/revoke/版20/HTTP52のrevision/Provider18/各1creditを照合。原本stage-e-fixture-2-d1.json、結果stage-e-buffered-green-manifest.json、動画browser-stage-e-buffered-persistence-1/continuous-persistence.webm。コピー追加入力も実writeTextへ渡った値とclipboard一致。これらは旧5efの有効範囲であり、新版や受付後Run読取失敗の回復を証明しない。
+
+親が許可したPR120固定379cac68e27dad4760963c0b9e1de3287628086aだけを通常merge。commitbc087c77b208963408535f21035a39ad29e390d5、両親5ef814be9b758e00e3179490d21494c595284935/379。共有4パスのblob完全一致、固有17パスblob保持、競合なし。stage-f-379-merge-before/after.jsonと全diffに固定。上流のClipboard失敗と保存の独立契約を採用し、通常製作routeで取り直す。受付後Run GETの再観察とreceipt契約は依然未受領であり、共有single ownerを維持する。
+
+固定379の通常製作routeへClipboard NotAllowedError回帰を追加。実認可Draft GET後のwriteTextだけを拒否注入し、入力継続/自動保存/版非消費/reload保持/余分なRun POSTなしを確認する。OS権限UI拒否とは区別する。実測結果は次固定版へ記録する。

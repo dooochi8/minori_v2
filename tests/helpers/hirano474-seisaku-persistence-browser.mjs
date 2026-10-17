@@ -18,9 +18,16 @@ const { chromium } = require("/Users/norihitohirano/.cache/codex-runtimes/codex-
 const executablePath = "/Users/norihitohirano/Library/Caches/ms-playwright/chromium_headless_shell-1234/chrome-headless-shell-mac-arm64/chrome-headless-shell";
 const browser = await chromium.launch({ headless: true, executablePath, slowMo: 65 });
 const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, permissions: ["clipboard-read", "clipboard-write"], recordVideo: { dir: path.join(outputDirectory, "videos"), size: { width: 1280, height: 800 } } });
-await context.route("**/*", (route) => {
+await context.route("**/*", async (route) => {
   const target = new URL(route.request().url());
-  return target.origin === origin || ["data:", "blob:"].includes(target.protocol) ? route.continue() : route.abort("blockedbyclient");
+  if (target.origin !== origin && !["data:", "blob:"].includes(target.protocol)) return route.abort("blockedbyclient");
+  if (target.origin === origin && target.pathname.startsWith("/api/")) {
+    const response = await route.fetch({ timeout: 180000, maxRedirects: 0 });
+    const body = await response.body();
+    console.log(JSON.stringify({ realBufferedResponse: true, method: route.request().method(), status: response.status(), path: target.pathname, bytes: body.length }));
+    return route.fulfill({ response, body });
+  }
+  return route.continue();
 });
 const page = await context.newPage();
 page.setDefaultTimeout(180000);
