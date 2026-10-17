@@ -30,43 +30,39 @@ export function observeMailRun(state: TextRunState, runId: string | null): MailR
   return { kind: "error", reason: "invalid" };
 }
 
-export interface MailEditBuffer {
+export interface MailManualEdit {
   readonly draft: MailReplyDraft;
   readonly revision: number;
 }
-export type MailEditBuffers = ReadonlyMap<string, MailEditBuffer>;
-export const MAIL_MANUAL_SLOT = "";
 
-export function createMailEditBuffers(): MailEditBuffers {
-  return new Map([[MAIL_MANUAL_SLOT, { draft: { subject: "", body: "" }, revision: 0 }]]);
+export function createMailManualEdit(): MailManualEdit {
+  return { draft: { subject: "", body: "" }, revision: 0 };
 }
 
-export function activeMailEdit(buffers: MailEditBuffers, observation: MailRunObservation): MailEditBuffer | null {
-  if (observation.kind === "manual") return buffers.get(MAIL_MANUAL_SLOT) ?? null;
-  if (observation.kind !== "completed") return null;
-  return buffers.get(observation.runId) ?? { draft: { ...observation.original }, revision: 0 };
+export function editMailManualField(edit: MailManualEdit, field: keyof MailReplyDraft, value: string): MailManualEdit {
+  return { draft: { ...edit.draft, [field]: value }, revision: edit.revision + 1 };
 }
 
-export function rememberMailResult(buffers: MailEditBuffers, observation: MailRunObservation): MailEditBuffers {
-  if (observation.kind !== "completed" || buffers.has(observation.runId)) return buffers;
-  return new Map(buffers).set(observation.runId, { draft: { ...observation.original }, revision: 0 });
+export function attachMailSource(edit: MailManualEdit, content: string): MailManualEdit {
+  return edit.draft.body.length === 0 ? editMailManualField(edit, "body", content) : edit;
 }
 
-export function editMailBuffer(buffers: MailEditBuffers, observation: MailRunObservation, field: keyof MailReplyDraft, value: string): MailEditBuffers {
-  const entry = activeMailEdit(buffers, observation);
-  if (entry === null) return buffers;
-  const key = observation.kind === "completed" ? observation.runId : MAIL_MANUAL_SLOT;
-  return new Map(buffers).set(key, { draft: { ...entry.draft, [field]: value }, revision: entry.revision + 1 });
+export interface MailArtifact {
+  readonly runId: string;
+  readonly artifactId: string;
 }
 
-export function attachMailSource(buffers: MailEditBuffers, observation: MailRunObservation, content: string): MailEditBuffers {
-  const entry = activeMailEdit(buffers, observation);
-  if (entry === null || entry.draft.body.length > 0) return buffers;
-  return editMailBuffer(buffers, observation, "body", content);
+export function rememberMailArtifact(artifacts: readonly MailArtifact[], observation: MailRunObservation): readonly MailArtifact[] {
+  if (observation.kind !== "completed" || artifacts.some((entry) => entry.runId === observation.runId)) return artifacts;
+  return [...artifacts, { runId: observation.runId, artifactId: observation.reference }];
 }
 
-export function mailBuffersHaveContent(buffers: MailEditBuffers): boolean {
-  return [...buffers.values()].some(({ draft }) => draft.subject.length > 0 || draft.body.length > 0);
+export function mailSourceLocation(search: string, runId: string, organizationId: string): string {
+  const next = new URLSearchParams(search);
+  next.delete("sourceRunId");
+  next.set("runId", runId);
+  next.set("organizationId", organizationId);
+  return `?${next.toString()}`;
 }
 
 export function mailRunLocation(search: string, runId: string | null): string {

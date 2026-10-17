@@ -102,7 +102,7 @@ export function MailLeaveDialog({
     >
       <h2 id="mail-leave-title">入力内容を破棄しますか？</h2>
       <p id="mail-leave-description">
-        {destination === "garden" ? "園を切り替えると" : "この編集画面から移動すると"}、入力した材料・件名・本文が失われます。自動保存はされません。必要な内容は、編集画面に戻ってコピーしてください。
+        {destination === "garden" ? "園を切り替えると" : "この編集画面から移動すると"}、入力材料と生成前の手動編集、保存が完了していない変更が失われます。生成後の下書きは、保存完了を確認してから移動してください。
       </p>
       <div className="mail-leave-dialog__actions">
         <button ref={stayRef} className="mail-leave-dialog__stay" type="button" onClick={onStay}>

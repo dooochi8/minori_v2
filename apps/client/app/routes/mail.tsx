@@ -1,4 +1,5 @@
 import "../mail-compose/styles.css";
+import "../shared-form/styles.css";
 
 import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
@@ -73,7 +74,7 @@ export default function Mail() {
           <section className="mail-compose-policy" aria-labelledby="mail-policy-title">
             <p className="step-label">CURRENT LIMITS</p>
             <h2 id="mail-policy-title">作成した文面は送信前に確認してください</h2>
-            <p className="mail-compose-policy__text">生成できる環境でのみ下書きを作成できます。入力材料と手動編集は再読み込みで失われます。編集の保存・共有は準備中です。</p>
+            <p className="mail-compose-policy__text">生成できる環境でのみ下書きを作成できます。入力材料と生成前の手動編集は再読み込みで失われます。生成後の下書きは自動保存され、同じ結果から再開できます。</p>
           </section>
         </header>
 

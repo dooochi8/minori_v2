@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { mailInputToWire, parseMailInput } from "@minori/contracts";
+import { decodeTextDraft, mailInputToWire, parseMailInput } from "@minori/contracts";
 
 import { useTextGeneration } from "../text-generation/hooks";
 import { TextClientError } from "../text-generation/client";
-import { activeMailEdit, attachMailSource, createMailEditBuffers, editMailBuffer, mailBuffersHaveContent, mailRunLocation, observeMailRun, rememberMailResult } from "./generation-model";
+import { attachMailSource, createMailManualEdit, editMailManualField, mailRunLocation, mailSourceLocation, observeMailRun, rememberMailArtifact, type MailArtifact } from "./generation-model";
+import { PersistentTextEditor } from "../shared-form/persistent-editor";
 import { MailGenerationResult } from "./generation-result";
 
 import { useAiRunDetail, type AiRunPageError } from "../ai-results/hooks";
@@ -78,6 +79,7 @@ function MailSourcePanel({
   readonly canUseSource: boolean;
   readonly onUseSource: (content: string) => void;
 }) {
+  const [sourceParams] = useSearchParams();
   const detail = useAiRunDetail({
     enabled,
     runId,
@@ -122,12 +124,14 @@ function MailSourcePanel({
 
   const run = detail.state.run;
   const source = run.result;
-  if (run.featureId !== "mail" || run.status !== "succeeded" || run.settlementStatus !== "settled" || source === null || source.kind === "image") {
+  const structured = source?.kind === "text" ? decodeTextDraft("mail", source.content) : null;
+  const confirmed = structured !== null ? run.outcome?.kind === "completed" && ["settled", "reconciliation_pending"].includes(run.settlementStatus) : run.settlementStatus === "settled";
+  if (run.featureId !== "mail" || run.status !== "succeeded" || !confirmed || source === null || source.kind === "image") {
     return (
       <section className="mail-compose-source mail-compose-source--notice mail-compose-source--error" role="alert">
         <p className="step-label">SOURCE RESULT</p>
         <h2>編集できる確定メール結果ではありません</h2>
-        <p>本人・現在の園に紐づく、精算済みのメール結果だけを編集元として扱います。</p>
+        <p>本人・現在の園に紐づく、確定したメール結果だけを編集元として扱います。</p>
       </section>
     );
   }
@@ -141,12 +145,16 @@ function MailSourcePanel({
         </div>
         <span>{source.reference}</span>
       </div>
-      <p className="mail-compose-source__note">元出力は変更せず、本文全体を明示操作で編集欄へ入れられます。件名と本文の分割は行いません。</p>
-      <pre>{source.content}</pre>
-      {!canUseSource ? <p className="mail-compose-source__warning" role="status">本文に編集内容があるため、元出力で上書きしません。本文を空にすると入れられます。</p> : null}
-      <button className="mail-compose-secondary" type="button" disabled={!canUseSource} onClick={() => onUseSource(source.content)}>
-        元出力を本文欄へ入れる
-      </button>
+      {structured !== null ? <>
+        <p className="mail-compose-source__note">件名と本文が分かれた結果です。本人と園を再確認して、保存した下書きを開きます。</p>
+        <h3>件名</h3><pre>{structured.subject}</pre><h3>本文</h3><pre>{structured.body}</pre>
+        <Link className="mail-compose-secondary" to={mailSourceLocation(sourceParams.toString(), runId, organizationId)}>件名と本文の下書きを開く</Link>
+      </> : <>
+        <p className="mail-compose-source__note">元出力は変更せず、本文全体を明示操作で編集欄へ入れられます。件名と本文の分割は行いません。</p>
+        <pre>{source.content}</pre>
+        {!canUseSource ? <p className="mail-compose-source__warning" role="status">本文に編集内容があるため、元出力で上書きしません。本文を空にすると入れられます。</p> : null}
+        <button className="mail-compose-secondary" type="button" disabled={!canUseSource} onClick={() => onUseSource(source.content)}>元出力を本文欄へ入れる</button>
+      </>}
     </section>
   );
 }
@@ -174,7 +182,8 @@ export function MailComposeForm({
   const [replyPoints, setReplyPoints] = useState("");
   const [tone, setTone] = useState("");
   const [language, setLanguage] = useState("");
-  const [buffers, setBuffers] = useState(createMailEditBuffers);
+  const [manualEdit, setManualEdit] = useState(createMailManualEdit);
+  const [artifacts, setArtifacts] = useState<readonly MailArtifact[]>([]);
   const [copyState, setCopyState] = useState<{ scope: string; value: CopyState } | null>(null);
   const [accessRevoked, setAccessRevoked] = useState(false);
   const [searchParams] = useSearchParams();
@@ -187,30 +196,32 @@ export function MailComposeForm({
     copyAbortRef.current?.abort();
     copyControllerRef.current?.invalidate();
     setAccessRevoked(true);
-    setBuffers(createMailEditBuffers());
+    setManualEdit(createMailManualEdit()); setArtifacts([]);
     setOriginalEmail(""); setReplyPoints(""); setTone(""); setLanguage("");
     setCheck(createMailCheckState()); setCopyState(null);
     onUnauthorized?.();
   }, [onUnauthorized]);
   const generation = useTextGeneration({ featureId: "mail", organizationId: gardenState.selectedGardenId, userId, onUnauthorized: revoke });
   const observation = useMemo(() => observeMailRun(generation.state, generation.runId), [generation.state, generation.runId]);
-  const entry = activeMailEdit(buffers, observation);
-  const subject = entry?.draft.subject ?? "";
-  const body = entry?.draft.body ?? "";
-  const copyScope = JSON.stringify([generation.runId, observation.kind, entry?.revision ?? -1]);
+  const manualActive = observation.kind === "manual";
+  const { subject, body } = manualEdit.draft;
+  const visibleArtifacts = rememberMailArtifact(artifacts, observation);
+  const copyScope = JSON.stringify([generation.runId, observation.kind, manualEdit.revision]);
   copyScopeRef.current = accessRevoked ? "" : copyScope;
   const hasSource = sourceRunId.length > 0 && sourceOrganizationId.length > 0;
   const terminalRun = generation.state.kind === "ready" && ["succeeded", "failed", "cancelled"].includes(generation.state.run.status) && generation.state.run.outcome !== null;
   const canGenerate = !accessRevoked && generation.available && !generation.busy && check.phase === "confirmed" &&
     observation.kind !== "acceptance_unknown" && (!hasSource || sourceScopeReady) &&
     (generation.runId === null || terminalRun);
-  const otherEdits = [...buffers].filter(([id, buffer]) => id !== (generation.runId ?? "") && (buffer.draft.subject.length > 0 || buffer.draft.body.length > 0));
+  const otherArtifacts = visibleArtifacts.filter((entry) => entry.runId !== generation.runId);
+  const manualHasContent = subject.length > 0 || body.length > 0;
 
   useEffect(() => {
-    setBuffers((current) => rememberMailResult(current, observation));
-  }, [observation]);
+    if (observation.kind === "error" && ["unauthorized", "forbidden", "identity_mismatch"].includes(observation.reason)) revoke();
+    else setArtifacts((current) => rememberMailArtifact(current, observation));
+  }, [observation, revoke]);
   const navigation = useMailNavigationGuard({
-    hasInput: [originalEmail, replyPoints, tone, language, subject, body].some((value) => value.length > 0) || mailBuffersHaveContent(buffers),
+    hasInput: [originalEmail, replyPoints, tone, language, subject, body].some((value) => value.length > 0) || visibleArtifacts.length > 0,
     selectedGardenId: gardenState.selectedGardenId,
     onSelectGarden,
   });
@@ -231,7 +242,7 @@ export function MailComposeForm({
 
   function editField(field: CopyField, value: string) {
     invalidateCopy();
-    setBuffers((current) => editMailBuffer(current, observation, field, value));
+    setManualEdit((current) => editMailManualField(current, field, value));
   }
 
   async function generate() {
@@ -335,7 +346,7 @@ export function MailComposeForm({
         </div>
 
         <p className="mail-compose-privacy" id="mail-privacy-note">
-          生成を実行すると、入力した材料を処理に送信します。入力材料と手動編集は再読み込みで失われます。画面移動・園切替は破棄前に確認し、Session失効時は安全のため破棄します。生成結果は本人・園の権限を確認して再取得します。個人情報は必要最小限にしてください。
+          生成を実行すると、入力した材料を処理に送信します。入力材料と生成前の手動編集は再読み込みで失われます。生成後の下書きは自動保存し、同じ結果から再取得できます。画面移動・園切替は確認し、Session失効時は安全のため画面の内容を破棄します。個人情報は必要最小限にしてください。
         </p>
         {check.error !== null ? <p className="form-message form-message--error" role="alert">{check.error}</p> : null}
         {check.phase === "input" ? (
@@ -393,9 +404,13 @@ export function MailComposeForm({
 
       <MailGenerationResult observation={observation} />
 
-      {otherEdits.length > 0 ? <nav className="mail-compose-source" aria-label="この画面で保持している編集"><p>以前の編集を確認できます。結果を切り替えても、編集はこの画面を開いている間保持します。</p>{otherEdits.map(([id]) => <p key={id}><Link to={mailRunLocation(searchParams.toString(), id || null)}>{id ? `以前の結果の編集へ戻る（${id}）` : "生成前の手動編集へ戻る"}</Link></p>)}</nav> : null}
+      {otherArtifacts.length > 0 || (!manualActive && manualHasContent) ? <nav className="mail-compose-source" aria-label="この画面で保持している編集"><p>以前の結果の下書きと生成前の手動編集へ戻れます。</p>{otherArtifacts.map(({ runId }) => <p key={runId}><Link to={mailRunLocation(searchParams.toString(), runId)}>以前の結果の編集へ戻る（{runId}）</Link></p>)}{!manualActive && manualHasContent ? <p><Link to={mailRunLocation(searchParams.toString(), null)}>生成前の手動編集へ戻る</Link></p> : null}</nav> : null}
 
-      {hasSource && entry !== null ? (
+      {visibleArtifacts.map(({ runId, artifactId }) => <div className="shared-form mail-compose-persistent" key={artifactId} hidden={observation.kind !== "completed" || observation.runId !== runId}>
+        <PersistentTextEditor client={generation.client} artifactId={artifactId} fieldLabels={{ subject: "件名", body: "本文" }} onUnauthorized={revoke} />
+      </div>)}
+
+      {hasSource && manualActive ? (
         <MailSourcePanel
           enabled={sourceScopeReady}
           runId={sourceRunId}
@@ -405,12 +420,12 @@ export function MailComposeForm({
           onUnauthorized={revoke}
           onUseSource={(content) => {
             invalidateCopy();
-            setBuffers((current) => attachMailSource(current, observation, content));
+            setManualEdit((current) => attachMailSource(current, content));
           }}
         />
       ) : null}
 
-      {entry !== null ? <section className="mail-compose-card" aria-labelledby="mail-edit-title">
+      {manualActive ? <section className="mail-compose-card" aria-labelledby="mail-edit-title">
         <div className="mail-compose-card__heading">
           <div>
             <p className="step-label">MANUAL EDIT</p>
@@ -447,7 +462,7 @@ export function MailComposeForm({
         <div>
           <p className="step-label">GENERATION</p>
           <h2 id="mail-generate-title">返信文面の生成</h2>
-          <p id="mail-generation-note">{generation.available ? "確認後に下書きを作成します。再生成しても前の結果の編集は残ります。保存・共有は準備中です。" : "この環境では生成できません。生成の受付は行いません。"}</p>
+          <p id="mail-generation-note">{generation.available ? "確認後に下書きを作成します。再生成しても前の結果の下書きは残ります。生成後の下書きでは、版の保存・復元と共有ができます。" : "この環境では生成できません。生成の受付は行いません。"}</p>
         </div>
         <button className="mail-compose-generate" type="submit" disabled={!canGenerate} aria-disabled={!canGenerate} aria-describedby="mail-generation-note">
           {!generation.available ? "返信文面を生成（準備中）" : generation.runId ? "返信文面を再生成" : "返信文面を生成"}

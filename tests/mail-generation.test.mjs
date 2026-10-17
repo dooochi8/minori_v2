@@ -3,8 +3,8 @@ import test from "node:test";
 
 import { MAIL_REPLY_FIXTURES } from "../packages/contracts/dist/index.js";
 import {
-  activeMailEdit, attachMailSource, createMailEditBuffers, editMailBuffer,
-  mailBuffersHaveContent, mailRunLocation, observeMailRun, rememberMailResult,
+  attachMailSource, createMailManualEdit, editMailManualField,
+  mailRunLocation, mailSourceLocation, observeMailRun, rememberMailArtifact,
 } from "../apps/client/dist/types/app/mail-compose/generation-model.js";
 import { mailNavigationDiscardsInput } from "../apps/client/dist/types/app/mail-compose/model.js";
 
@@ -34,7 +34,7 @@ test("empty・refused・failed・cancelled・受付不明を完成と区別す�
   for (const kind of ["empty", "refused", "failed", "cancelled"]) {
     const result = observe(run("mail-one", { status: kind === "cancelled" ? "cancelled" : "failed", result: null, outcome: { kind, code: null } }));
     assert.equal(result.kind, kind);
-    assert.equal(activeMailEdit(createMailEditBuffers(), result), null);
+    assert.deepEqual(rememberMailArtifact([], result), []);
   }
   const unknown = observe(run("mail-one", { status: "running", result: null, outcome: null, settlementStatus: "reconciliation_pending" }));
   assert.equal(unknown.kind, "acceptance_unknown");
@@ -42,57 +42,39 @@ test("empty・refused・failed・cancelled・受付不明を完成と区別す�
   assert.equal(observe(run("mail-one", { status: "queued", result: null, outcome: null, settlementStatus: "not_started" })).kind, "waiting");
 });
 
-test("生成前の手動編集と各Runの編集を独立に保ち、再取得で上書きしない", () => {
-  const manual = { kind: "manual" };
-  let buffers = createMailEditBuffers();
-  buffers = editMailBuffer(buffers, manual, "subject", "手入力の件名");
-  buffers = editMailBuffer(buffers, manual, "body", "手入力の本文");
+test("生成後の編集値は共通Editorへ任せ、メール側にはRunとartifactだけを残す", () => {
   const first = observe(run());
-  buffers = rememberMailResult(buffers, first);
-  buffers = editMailBuffer(buffers, first, "body", "  編集した本文🌱\n");
-  const firstEdit = activeMailEdit(buffers, first);
-  assert.equal(firstEdit.revision, 1);
+  let artifacts = rememberMailArtifact([], first);
+  assert.deepEqual(artifacts, [{ runId: "mail-one", artifactId: "artifact-mail-one" }]);
+  assert.equal(rememberMailArtifact(artifacts, first), artifacts);
+  artifacts = rememberMailArtifact(artifacts, observe(run("mail-two")));
+  assert.equal(artifacts.length, 2);
+  assert.equal(Object.hasOwn(artifacts[0], "text"), false);
+  assert.equal(Object.hasOwn(artifacts[0], "draft"), false);
   assert.deepEqual(first.original, original);
-  assert.equal(rememberMailResult(buffers, first), buffers);
-  assert.deepEqual(activeMailEdit(buffers, manual).draft, { subject: "手入力の件名", body: "手入力の本文" });
-  const second = observe(run("mail-two"));
-  buffers = rememberMailResult(buffers, second);
-  buffers = editMailBuffer(buffers, second, "subject", "新しい件名");
-  assert.deepEqual(activeMailEdit(buffers, first), firstEdit);
-  assert.equal(activeMailEdit(buffers, second).draft.subject, "新しい件名");
-  assert.equal(first.original.subject, original.subject);
-  buffers = editMailBuffer(buffers, second, "body", "");
-  const blank = activeMailEdit(buffers, second);
-  assert.equal(blank.revision, 2);
-  assert.equal(blank.draft.body, "");
-  assert.equal(activeMailEdit(rememberMailResult(buffers, second), second).draft.body, "");
-  assert.equal(mailBuffersHaveContent(buffers), true);
 });
 
-test("未認可・読込中・旧Runの遅延結果では保持中の本文と操作を返さない", () => {
-  const completed = observe(run());
-  let buffers = rememberMailResult(createMailEditBuffers(), completed);
-  buffers = editMailBuffer(buffers, completed, "body", "非公開の編集");
+test("未認可・読込中・旧Runの遅延結果を新しい編集対象として登録しない", () => {
+  const artifacts = rememberMailArtifact([], observe(run()));
   for (const observation of [
     observeMailRun({ kind: "loading" }, "mail-one"),
     observeMailRun({ kind: "ready", run: run() }, "mail-two"),
     observeMailRun({ kind: "error", reason: "unauthorized" }, "mail-one"),
     observeMailRun({ kind: "error", reason: "forbidden" }, "mail-one"),
-  ]) {
-    assert.equal(activeMailEdit(buffers, observation), null);
-    assert.equal(editMailBuffer(buffers, observation, "body", "上書き不可"), buffers);
-  }
-  assert.equal(activeMailEdit(buffers, completed).draft.body, "非公開の編集");
+  ]) assert.equal(rememberMailArtifact(artifacts, observation), artifacts);
 });
 
-test("legacy元出力は本文が厳密に空のときだけ全体取込し、件名を推測しない", () => {
-  const manual = { kind: "manual" };
-  let buffers = editMailBuffer(createMailEditBuffers(), manual, "subject", "既存件名");
-  buffers = attachMailSource(buffers, manual, "件名のような行\n本文のような行");
-  assert.deepEqual(activeMailEdit(buffers, manual).draft, { subject: "既存件名", body: "件名のような行\n本文のような行" });
-  assert.equal(attachMailSource(buffers, manual, "別の出力"), buffers);
-  buffers = editMailBuffer(buffers, manual, "body", " ");
-  assert.equal(attachMailSource(buffers, manual, "別の出力"), buffers);
+test("生成前の手動編集は保持し、legacyの全体取込は本文が厳密に空の場合に限る", () => {
+  let edit = editMailManualField(createMailManualEdit(), "subject", "既存件名");
+  edit = attachMailSource(edit, "件名のような行\n本文のような行");
+  assert.deepEqual(edit.draft, { subject: "既存件名", body: "件名のような行\n本文のような行" });
+  assert.equal(attachMailSource(edit, "別の出力"), edit);
+  edit = editMailManualField(edit, "body", " ");
+  assert.equal(attachMailSource(edit, "別の出力"), edit);
+  edit = editMailManualField(edit, "body", "");
+  assert.equal(edit.revision, 4);
+  assert.equal(edit.draft.body, "");
+  assert.equal(edit.draft.subject, "既存件名");
 });
 
 test("結果の往復URLは園と他queryを保ち、初回の同園追加で入力破棄としない", () => {
@@ -107,4 +89,12 @@ test("結果の往復URLは園と他queryを保ち、初回の同園追加で入
   assert.equal(returned.get("runId"), "mail-two");
   assert.equal(returned.get("unrelated"), "1");
   assert.equal(new URLSearchParams(mailRunLocation(accepted.search, null).slice(1)).has("runId"), false);
+});
+
+test("構造化された履歴結果はsourceを外して同じ本人・園の保存下書きを開く", () => {
+  const next = new URLSearchParams(mailSourceLocation("?sourceRunId=mail-one&organizationId=garden-two&keep=1", "mail-one", "garden-two").slice(1));
+  assert.equal(next.has("sourceRunId"), false);
+  assert.equal(next.get("runId"), "mail-one");
+  assert.equal(next.get("organizationId"), "garden-two");
+  assert.equal(next.get("keep"), "1");
 });

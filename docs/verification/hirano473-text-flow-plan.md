@@ -109,3 +109,14 @@ Implementation reconciliation: 既存Formの公開propsを維持し、必要な�
 取り込み前6aeのpnpm verifyはexit 0。基本508、API360、DB15件、fail/cancel/skip 0、lint/境界/型/build成功。検査開始時ea45と6aeで製品/試験コードは同一、文書1行だけ異なる。ログは専用worktreeの `tmp/hirano473-evidence/stage-a-verify.log`。
 
 取り込み後f989はfrozen install、typecheck成功。空きport5493で固定2bのfixture --checkがexit 0。生ログ `tmp/hirano473-evidence/checkpoint-2b-http.log`。原文ログに入力SHAを付けておらず、親記録の実行順と固定headで版を対応付ける。メールconsumer実装後の実ブラウザや保存経路の合格ではない。
+
+
+## Stage C: 固定保存契約の接続
+
+固定2ee17759bfd3067d7985f94784edc38deedd91b1を通常mergeした。mergeは8cf529bd41c60651507c168913da2b7b824486ca、両親はメール固有版7ad84636296130560ca2bf4ae6d08a7b61f4be96と固定2ee。7adはtypecheckとmail固有39件が成功した中間版であり、保存・共有の受入完了ではない。
+
+2eeではPersistentTextEditorが編集text、revision、Version、Snapshotを所有する。Stage Bの生成後ローカル編集bufferを廃止し、メール側にはRun/artifactのmetadataだけを保持する。生成前の手動編集だけはローカルstateに残す。旧artifactのEditorをhiddenでmount保持し、同じ本人・園でのRun変更では500ms自動保存を中断しない。本人・園・source変更または権限喪失ではFormまたは全Editorを破棄する。別Runの原文・操作は現在の認可GETがcompletedになるまで表示しない。
+
+現契約にはdirty/型付き編集値/次artifactへの明示引継ぎと別コピーの公開口がない。472が追加中の固定契約を待って最終接続する。2ee上の中間接続や静的検査を最終合格にしない。共通コピーは認可GET中の編集に対するrevision照合がないため、旧値コピーの可能性をownerへ記録した。実ブラウザ再現は未取得。共通Editorの4096文字超編集は現在イベントを受理しないため、従来メールの超過入力保持との差も未解決として残す。
+
+構造化されたsourceはcodecで確認したうえで、明示LinkからsourceRunIdを外しrunId/organizationIdへ移動する。既存plain textの本文全体取込とは分け、件名・本文を推測分割しない。保存文言と離脱確認は、生成前の手動編集・未保存変更と保存済みDraftを区別する。

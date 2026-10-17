@@ -68,7 +68,7 @@ test("件名・本文の明示コピーは実状態を表示し、元出力を�
   assert.doesNotMatch(body, /reduceMailCheck/u);
   assert.match(components, /run\.featureId !== "mail"/u);
   assert.match(components, /run\.status !== "succeeded"/u);
-  assert.match(components, /run\.settlementStatus !== "settled"/u);
+  assert.match(components, /run\.settlementStatus === "settled"/u);
   assert.match(aiComponents, /この結果を編集する/u);
   assert.match(aiComponents, /sourceRunId=/u);
 });
@@ -97,7 +97,7 @@ test("コピー境界は成功・空・非対応・拒否を区別し、非同�
 
 test("個人情報注意、狭幅、操作域、reduced-motionを持つ", () => {
   assert.match(components, /生成を実行すると、入力した材料を処理に送信します/u);
-  assert.match(components, /入力材料と手動編集は再読み込みで失われます/u);
+  assert.match(components, /入力材料と生成前の手動編集は再読み込みで失われます/u);
   assert.match(components, /createMailCopyController/u);
   assert.match(model, /copyMailText/u);
   assert.match(styles, /min-height: 2\.75rem/u);
