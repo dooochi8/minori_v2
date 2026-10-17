@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router";
 import { selectGarden, type GardenState } from "../garden-model.js";
 import type { TextFeatureId } from "@minori/contracts";
 import type { AiRunRecord } from "../ai-results/model.js";
-import { createTextClient, TextClientError, type TextClient, type TextScope } from "./client.js";
+import { createTextClient, TextAcceptanceRejectedError, TextClientError, type TextClient, type TextScope } from "./client.js";
 
 const textRunTargetBrand: unique symbol = Symbol("text-run-target");
 export interface TextRunTarget<F extends TextFeatureId = TextFeatureId> {
@@ -16,9 +16,16 @@ export interface TextRunReceipt<F extends TextFeatureId = TextFeatureId> {
   readonly target: TextRunTarget<F>;
   readonly parentRunId: string | null;
 }
-export type TextSubmissionRejection = TextClientError["code"] | "busy" | "feature_unavailable" | "invalid_parent" | "run_selected" | "storage_unavailable";
+export type TextSubmissionRejection = TextClientError["code"] | "busy" | "feature_unavailable" | "invalid_parent" | "run_selected" | "storage_unavailable" | "not_ready";
+export type TextQuotaRejection = {
+  readonly kind: "quota_rejected";
+  readonly reason: "quota_exceeded";
+  readonly retry: "explicit" | "storage_blocked";
+};
+export type TextSubmissionNotice = { readonly kind: "submitting" } | TextQuotaRejection;
 export type TextSubmissionResult<F extends TextFeatureId = TextFeatureId> =
   | { readonly kind: "accepted"; readonly receipt: TextRunReceipt<F> }
+  | TextQuotaRejection
   | { readonly kind: "acceptance_unknown" }
   | { readonly kind: "rejected"; readonly reason: TextSubmissionRejection }
   | { readonly kind: "superseded" };
@@ -26,9 +33,10 @@ export interface TextSubmissionOptions<F extends TextFeatureId = TextFeatureId> 
   readonly onAccepted?: (receipt: TextRunReceipt<F>) => void;
 }
 export type TextRunState<F extends TextFeatureId = TextFeatureId> =
-  | { readonly kind: "idle" | "submitting" }
+  | { readonly kind: "idle"; readonly submission?: TextQuotaRejection }
+  | { readonly kind: "submitting" }
   | { readonly kind: "loading"; readonly target?: TextRunTarget<F> }
-  | { readonly kind: "ready"; readonly target: TextRunTarget<F>; readonly run: AiRunRecord }
+  | { readonly kind: "ready"; readonly target: TextRunTarget<F>; readonly run: AiRunRecord; readonly submission?: TextSubmissionNotice }
   | { readonly kind: "observation_failed"; readonly target: TextRunTarget<F>; readonly reason: "unavailable" }
   | { readonly kind: "error"; readonly reason: string }
   | { readonly kind: "acceptance_unknown" };
@@ -144,25 +152,37 @@ export function useTextGeneration<F extends TextFeatureId>(options: TextScope<F>
     if (!session.initialized || session.sending || session.pendingKey !== null) return { kind: "rejected", reason: "busy" };
     if (availability.session !== session || !availability.available) return { kind: "rejected", reason: "feature_unavailable" };
     const snapshot = latest.current;
-    const run = snapshot.selection === selection && snapshot.value.kind === "ready" ? snapshot.value.run : null;
+    const originalReady = snapshot.selection === selection && snapshot.value.kind === "ready" ? snapshot.value : null;
+    const run = originalReady?.run ?? null;
     if (regenerate && (run === null || !["succeeded", "failed", "cancelled"].includes(run.status) || run.outcome === null)) return { kind: "rejected", reason: "invalid_parent" };
     if (!regenerate && runId !== null) return { kind: "rejected", reason: "run_selected" };
+    if (!regenerate && (snapshot.selection !== selection || snapshot.value.kind !== "idle")) return { kind: "rejected", reason: "not_ready" };
     session.sending = true;
     const controller = new AbortController();
     session.request = { selection, controller };
     const key = crypto.randomUUID(); session.pendingKey = key;
     try { sessionStorage.setItem(receiptKey, key); } catch {
       session.pendingKey = null; session.sending = false; session.request = null;
-      if (run === null) apply(selection, { kind: "error", reason: "受付状態を端末に保存できません。" });
       return { kind: "rejected", reason: "storage_unavailable" };
     }
-    apply(selection, { kind: "submitting" });
+    apply(selection, originalReady === null ? { kind: "submitting" } : { ...originalReady, submission: { kind: "submitting" } });
     const parentRunId = regenerate ? run!.runId : null;
     let id: string;
     try {
       id = await client.submit(input, key, parentRunId ?? undefined, controller.signal);
     } catch (error) {
       if (!isCurrent() || controller.signal.aborted) return { kind: "superseded" };
+      if (error instanceof TextAcceptanceRejectedError) {
+        let retry: TextQuotaRejection["retry"] = "storage_blocked";
+        try {
+          sessionStorage.removeItem(receiptKey);
+          session.pendingKey = null; session.sending = false; retry = "explicit";
+        } catch { /* 残存キーがある間は次のPOSTを閉じる。 */ }
+        session.request = null;
+        const rejection: TextQuotaRejection = { kind: "quota_rejected", reason: error.reason, retry };
+        apply(selection, originalReady === null ? { kind: "idle", submission: rejection } : { ...originalReady, submission: rejection });
+        return rejection;
+      }
       const reason = error instanceof TextClientError ? error.code : "unavailable";
       const unknown = error instanceof TextClientError && (error.code === "unknown" || error.mutationMayHaveCommitted);
       apply(selection, unknown ? { kind: "acceptance_unknown" } : { kind: "error", reason });
@@ -187,7 +207,7 @@ export function useTextGeneration<F extends TextFeatureId>(options: TextScope<F>
     return { kind: "accepted", receipt };
   }, [availability, selection, session, runId, client, options.organizationId, setParams, receiptKey, apply]);
   return { client, state, runId, available: availability.session === session && availability.available,
-    busy: state.kind === "acceptance_unknown" || state.kind === "loading" || state.kind === "submitting" || (state.kind === "ready" && !["succeeded", "failed", "cancelled"].includes(state.run.status)),
+    busy: session.sending || session.pendingKey !== null || state.kind === "acceptance_unknown" || state.kind === "loading" || state.kind === "submitting" || (state.kind === "ready" && (state.submission?.kind === "submitting" || !["succeeded", "failed", "cancelled"].includes(state.run.status))),
     submit: (input: Readonly<Record<string, unknown>>, sendOptions?: TextSubmissionOptions<F>) => send(input, false, sendOptions),
     regenerate: (input: Readonly<Record<string, unknown>>, sendOptions?: TextSubmissionOptions<F>) => send(input, true, sendOptions), retryObservation };
 }

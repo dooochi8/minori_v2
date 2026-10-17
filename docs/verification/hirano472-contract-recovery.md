@@ -97,3 +97,38 @@ consumerに同期ref、明示保持判断、receiptと成功Runの照合を残�
 初回・再生成それぞれで、受付receipt→最初のGET失敗→GETのみ再観察→同Runの成功結果→Draft seed→reload保存値一致を実ブラウザと同じD1で照合する。再観察前後のPOST/Provider/予約/creditを比較する。unknown、別本人・園、A→B→A、旧遅延200、不正応答、端末掃除失敗の拒否境界も検査する。
 
 実装は共通editor/model/hooksと既存clientの受付境界に閉じ、API/DB/Providerおよびconsumer固有sourceは変更しない。受付clientは202以外の成功ステータスもunknownとして閉じる。POST前のpending key保存失敗は未送信のロックを解除し、容量等の回復後に明示操作で再試行できる。必要な逸脱はこの設計と共通契約へ反映してからconsumer用の固定checkpointを発行する。結果原本、固定head、実動作ID、検査・CI・独立レビュー・連続動画は担当IssueとPRへ記録し、未取得を成功扱いしない。
+
+## 利用枠超過による確定未受付（追加C）
+
+受付POSTだけに `TextAcceptanceRejectedError.reason = "quota_exceeded"` を追加する。一般の `TextClientError.code` は変更しない。正本の受付routerが返すHTTP429と、二キーだけの `{code:"QUOTA_EXCEEDED",message:"利用枠を超えています。"}` の完全一致、bounded読取、後段認可がすべて成功した場合に限る。未知429・不正/過大本文はunknownとし、pending keyを残す。401/403、本人・園の変化、取消済みsignal、無関係なPOSTは確定quota拒否にならない。
+
+```ts
+type TextQuotaRejection = {
+  readonly kind: "quota_rejected";
+  readonly reason: "quota_exceeded";
+  readonly retry: "explicit" | "storage_blocked";
+};
+type TextSubmissionNotice = {readonly kind:"submitting"} | TextQuotaRejection;
+```
+
+`TextSubmissionResult` に `TextQuotaRejection` を追加する。idleは `submission?:TextQuotaRejection`、readyは `submission?:TextSubmissionNotice` を持つ。再生成の受付中から同じready target/runを保持するため、既存Draftとeditorを取り外さない。送信中はbusy=trueとなり、同期sending lockでも二重POSTを止める。
+
+初回sendは現行selectionのidle、再生成は現行selectionの終端readyかつoutcome確認済みに限定する。通常error/invalid/認可失敗から公開メソッドを直接呼んでも受付を再開しない。正規quota拒否だけはキー削除成功後にidle/同じreadyへ戻り、`retry:explicit` とする。人が通常submit/regenerateを再度操作した場合だけ、新しい受付キーでPOSTする。削除失敗は値・Runを保持したまま `retry:storage_blocked` とし、pending/sending lockとbusyを維持する。自動POSTは行わない。
+
+```tsx
+const result = await generation.regenerate(input, {onAccepted});
+if (result.kind === "quota_rejected") {
+  // 固定のローカル案内を表示し、手動値と現在のDraftを保持する。
+  // result.retry === "explicit" のときだけ通常の明示再送を許可する。
+}
+const quota = generation.state.kind === "idle" || generation.state.kind === "ready"
+  ? generation.state.submission : undefined;
+```
+
+quotaには新Runがないため、receipt生成・onAccepted・plannedTransition・URL更新・新しい観察を行わない。`retryObservation()` は既存RunのGET再観察専用のまま。未知の受付や認可失敗をquotaとして復帰させない。
+
+POST前のsetItem失敗は別に扱う。POST未実行のままメモリのpending/sending/requestを解除し、idle/同じreadyを保持して `rejected/storage_unavailable` を返す。consumerは戻り値で保存失敗を案内し、端末保存の復旧後に通常の明示retryを許可する。
+
+独立2設計とcross-judgeでBの結果/状態共用型を採用した。汎用error codeへ追加する案はDraft系へ受付固有の意味が漏れるため不採用。Runと受付を独立storeへ分ける案は移行が広いため不採用とした。正本文言まで厳密照合するため、APIの文言変更時はこの判定と検査を同時更新する。
+
+使い捨てhelperは `--quota-limit=1` でfeatureごとの実利用枠を使い切れる。これはサーバー起動時のローカル設定であり、HTTPによるquota解除やDB書換の制御は追加しない。stdin `evidence` は進行中dispatchを待ってD1をSELECTする。`stop` は同じ証拠取得後にサーバー/Miniflareを破棄してexit0となる。実API429の前後でRun/result/Provider/予約/credit/usage行を比較する。単なるブラウザ注入429と実APIの枯渇を区別して記録する。

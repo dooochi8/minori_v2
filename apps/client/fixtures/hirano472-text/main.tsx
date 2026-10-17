@@ -36,6 +36,8 @@ function Fixture() {
   const liveTarget = useRef(target); liveTarget.current = target;
   const handoff: TextEditorSeed | undefined = useMemo(() => target && result?.reference === target.artifactId && generation.state.kind === "ready" && carry?.receipt.target === generation.state.target ? {target,value:carry.value} : undefined, [target,result,carry,generation.state]);
   const editorIdle = () => target === null || (editorCurrent.current?.kind === "ready" && editorCurrent.current.target === target && editorCurrent.current.operation === null);
+  const generationClosed = generation.state.kind === "error" || generation.state.kind === "observation_failed";
+  const quota = generation.state.kind === "idle" || generation.state.kind === "ready" ? generation.state.submission : undefined;
   const editorBlocked = target !== null && (editorState?.kind !== "ready" || editorState.target !== target || editorState.operation !== null);
   const observeEditor = (next: TextEditorState) => { if (next.target !== liveTarget.current) return; editorCurrent.current = next; setEditorState(next); };
   useEffect(() => {
@@ -56,7 +58,7 @@ function Fixture() {
       <p>状態 {generation.state.kind} ／ {generation.available ? "ローカルMockで実行可能" : "現在実行できません"}</p>
       <label className="shared-form__field"><span>入力（共通契約のJSON）</span><textarea rows={7} value={input} disabled={generation.busy} onChange={(e) => setInput(e.target.value)} /></label>
       <label><input type="checkbox" checked={useManual} onChange={e=>setUseManual(e.target.checked)} />生成前の手動編集を引き継ぐ</label><label className="shared-form__field"><span>生成前の編集（JSON）</span><textarea value={manualText} onChange={e=>setManualText(e.target.value)} /></label>
-      {phase === "input" ? <button disabled={!generation.available || generation.busy || generation.state.kind === "observation_failed" || editorBlocked} onClick={() => { if (editorIdle()) setPhase("privacy"); }}>確認へ進む</button> : <section><h2>個人情報の確認</h2><p>入力は合成データです。人が内容を確認してください。</p><button disabled={!generation.available || generation.busy || generation.state.kind === "observation_failed" || editorBlocked} onClick={() => {
+      {phase === "input" ? <button disabled={!generation.available || generation.busy || generationClosed || editorBlocked} onClick={() => { if (editorIdle()) setPhase("privacy"); }}>確認へ進む</button> : <section><h2>個人情報の確認</h2><p>入力は合成データです。人が内容を確認してください。</p><button disabled={!generation.available || generation.busy || generationClosed || editorBlocked} onClick={() => {
         if (!editorIdle()) return;
         try {
           const body = JSON.parse(input);
@@ -71,7 +73,10 @@ function Fixture() {
       }}>確認してMock生成</button><button onClick={() => setPhase("input")}>入力に戻る</button></section>}
       {run ? <p>Run {run.runId} ／ {run.status} ／ {run.settlementStatus} ／ {run.outcome?.kind ?? "結果未確定"}</p> : null}
       {generation.state.kind === "observation_failed" ? <section><p role="alert">実行結果を取得できませんでした。受付済みの実行を再確認できます。</p><button onClick={() => generation.retryObservation()}>実行結果を再確認</button></section> : null}
-      <output aria-label="受付の観測">{JSON.stringify({kind:submission?.kind,reason:submission?.kind === "rejected" ? submission.reason : undefined,runId:accepted?.target.runId,parentRunId:accepted?.parentRunId,targetMatches:accepted !== null && (generation.state.kind === "ready" || generation.state.kind === "observation_failed") && generation.state.target === accepted.target})}</output>
+      {quota?.kind === "quota_rejected" ? <p role="alert">{quota.retry === "explicit" ? "利用枠を超えています。入力内容を保持しています。利用枠を確認してから、もう一度操作してください。" : "利用枠を超えています。受付情報を端末から削除できないため再送を停止しています。入力内容は保持しています。"}</p> : null}
+      {submission?.kind === "rejected" && submission.reason === "storage_unavailable" ? <p role="alert">受付状態を端末に保存できません。入力内容を保持しています。端末保存の復旧後にもう一度操作してください。</p> : null}
+      <output aria-label="実行状態の観測">{JSON.stringify({kind:generation.state.kind,busy:generation.busy,...(generation.state.kind === "ready" ? {runId:generation.state.run.runId,submission:generation.state.submission} : {})})}</output>
+      <output aria-label="受付の観測">{JSON.stringify({kind:submission?.kind,reason:submission?.kind === "rejected" || submission?.kind === "quota_rejected" ? submission.reason : undefined,retry:submission?.kind === "quota_rejected" ? submission.retry : undefined,runId:accepted?.target.runId,parentRunId:accepted?.parentRunId,targetMatches:accepted !== null && (generation.state.kind === "ready" || generation.state.kind === "observation_failed") && generation.state.target === accepted.target})}</output>
       {generation.state.kind === "error" ? <p role="alert">{generation.state.reason}</p> : null}
       {generation.state.kind === "acceptance_unknown" ? <p role="alert">受付結果が未確定です。再実行せず履歴を確認してください。</p> : null}
       {result ? <details><summary>不変のAI原文</summary><pre style={{ whiteSpace: "pre-wrap" }}>{result.content}</pre></details> : null}

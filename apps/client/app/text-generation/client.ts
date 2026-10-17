@@ -8,6 +8,9 @@ export interface TextScope<F extends TextFeatureId = TextFeatureId> { readonly f
 export class TextClientError extends Error {
   constructor(readonly code: "unauthorized" | "forbidden" | "conflict" | "not_found" | "unknown" | "invalid" | "unavailable", readonly mutationMayHaveCommitted = false) { super(code); }
 }
+export class TextAcceptanceRejectedError extends Error {
+  readonly reason = "quota_exceeded" as const;
+}
 const identifier = (value: unknown): value is string => typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/u.test(value);
 const part = (value: string) => { if (!identifier(value)) throw new TextClientError("invalid"); return encodeURIComponent(value); };
 const limits = { maxBytes: TEXT_HTTP_MAX_BYTES, tooLargeError: "TEXT_RESPONSE_TOO_LARGE", missingBodyError: "TEXT_RESPONSE_MISSING" };
@@ -38,6 +41,15 @@ export function createTextClient<F extends TextFeatureId>(scope: TextScope<F>, r
         headers: { "X-Minori-Organization-Id": scope.organizationId, ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...(key ? { "Idempotency-Key": key } : {}) },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     } catch { throw new TextClientError(method === "GET" ? "unavailable" : "unknown"); }
+    if (expectedStatus === 202 && response.status === 429) {
+      let rejection: unknown;
+      try { rejection = await readBoundedJson(response, { ...limits, maxBytes }); }
+      catch { throw new TextClientError("unknown"); }
+      if (typeof rejection !== "object" || rejection === null || Array.isArray(rejection) || Object.keys(rejection).sort().join(",") !== "code,message" || !("code" in rejection) || rejection.code !== "QUOTA_EXCEEDED" || !("message" in rejection) || rejection.message !== "利用枠を超えています。") throw new TextClientError("unknown");
+      try { await authorize(signal); }
+      catch (reason) { throw new TextClientError(reason instanceof TextClientError ? reason.code : "unavailable", true); }
+      throw new TextAcceptanceRejectedError();
+    }
     if (!response.ok) throw new TextClientError(response.status === 401 ? "unauthorized" : response.status === 403 ? "forbidden" : response.status === 404 || response.status === 410 ? "not_found" : response.status === 409 ? "conflict" : method === "GET" ? "unavailable" : response.status >= 500 ? "unknown" : "invalid");
     if (expectedStatus !== undefined && response.status !== expectedStatus) throw new TextClientError(method === "GET" ? "invalid" : "unknown");
     let result: unknown;
