@@ -125,3 +125,15 @@ test("所属園取得の一時エラーは所属拒否と区別する", async ()
   await assert.rejects(client.draft("draft-1"), {code:"unavailable",mutationMayHaveCommitted:false});
   assert.equal(f.paths.some(item => item.path.includes("/drafts/")), false);
 });
+
+test("新規下書きの明示引継ぎ値を送るが、既存Draftの保存値を採用する", async () => {
+  const f=fixture(); const seed=JSON.stringify({subject:"",body:" 引継ぎ\n\n末尾  "});
+  let body;
+  const client=createTextClient(scope,async(path,init)=>{
+    if(path==="/api/v1/artifacts/result-1/drafts") body=init.body;
+    return f.request(path,init);
+  });
+  const draft=await client.createDraft("result-1","seed-draft-key-0001",undefined,seed);
+  assert.deepEqual(JSON.parse(body),{initial_text:seed});
+  assert.equal(draft.text,text,'初期値よりserverが返した保存済みDraftを正本とする');
+});

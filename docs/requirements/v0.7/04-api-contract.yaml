@@ -1008,8 +1008,20 @@ paths:
     - $ref: '#/components/parameters/TextOrganizationScope'
     post:
       operationId: createDraft
-      summary: 原文から編集下書きを作成
-      description: 原AI Artifactは不変。
+      summary: 原文または明示引継ぎ値から編集下書きを作成
+      description: 原AI Artifactは不変。initial_textは新規作成時だけ適用し、既存Draftを上書きしない。
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [initial_text]
+              properties:
+                initial_text:
+                  type: string
+                  description: 機能ごとの全編集欄を保持するJSON文字列。空欄・空白・改行を保持する。
       responses:
         '201':
           description: 成功
