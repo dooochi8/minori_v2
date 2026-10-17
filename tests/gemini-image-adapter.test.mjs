@@ -146,8 +146,8 @@ test("不正な応答、複数画像、未完了、非PNG、サイズ違反を�
 
 test("PNGの非同期検査の例外は不正応答に正規化し、秘密を返さない", async (t) => {
   t.mock.method(globalThis, "DecompressionStream", function () { throw new Error(options.apiKey); });
-  const result = await adapter(geminiImageResponse([image])).provider.execute(request);
-  assert.deepEqual(result, invalid);
+  const result = await adapter({ ...geminiImageResponse([image]), responseId: "request-1" }).provider.execute(request);
+  assert.deepEqual(result, { ...invalid, providerRequestId: "request-1" });
   assert.equal(JSON.stringify(result).includes(options.apiKey), false);
 });
 
@@ -163,14 +163,14 @@ test("PNGの非同期検査中も期限と中断で終了し、遅い検査を�
         started();
         return { readable, writable: new WritableStream() };
       });
-      const setup = adapter(geminiImageResponse([image]));
+      const setup = adapter({ ...geminiImageResponse([image]), responseId: "request-1" });
       const controller = new AbortController();
       const running = setup.provider.execute(request, controller.signal);
       await decoding;
       if (mode === "deadline") t.mock.timers.tick(options.timeoutMs);
       else controller.abort();
       try {
-        assert.deepEqual(await running, mode === "deadline" ? timeout : unknown);
+        assert.deepEqual(await running, { ...(mode === "deadline" ? timeout : unknown), providerRequestId: "request-1" });
         assert.equal(setup.calls[0][1].signal.aborted, true);
       } finally {
         finish();
@@ -178,6 +178,16 @@ test("PNGの非同期検査中も期限と中断で終了し、遅い検査を�
       }
     });
   }
+});
+
+test("受領したrequest IDは形式を検査し、並行した別実行へ混ぜない", async () => {
+  for (const responseId of ["", "bad\nidentifier", "a".repeat(129), 123, {}]) {
+    assert.deepEqual(await adapter({ ...geminiImageResponse([image]), responseId }).provider.execute(request), { kind: "succeeded", output: png, delivery: "complete" });
+  }
+  let sequence = 0;
+  const setup = adapter(() => Response.json({ ...geminiImageResponse([image]), responseId: `request-${++sequence}` }));
+  const results = await Promise.all([setup.provider.execute(request), setup.provider.execute({ ...request, runId: "other-run" })]);
+  assert.deepEqual(results.map((result) => result.providerRequestId), ["request-1", "request-2"]);
 });
 
 test("HTTP失敗を分類し、5xxや受理不明を既知不受理へ推定しない", async () => {

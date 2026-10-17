@@ -4,8 +4,8 @@
 
 ## 依存と所有
 
-- PR117 Adapter: `a70a820d73908ac367cc09b3500ab555f34d4c0c`。
-- 未マージPR114 PNG厳密検査: `cab3d56e29569e0dc89fccadc75a7b9187ab7b9d`。通常merge `5f066569f24ff7e0b49fda9bc5fc43e1e37efc1e`。
+- 現在のmain基準: `a826d53c964a8c76710c1c7b4935caab57a1dd08`。PR117最終Adapter `f2adacb47a018732065f99e899f23bf43e6d9944`と同一treeで、PR114の非同期PNG厳密検査もmainへ取り込み済み。
+- PR118の通常main merge: `03f9ebf53c88eb4d3ba243c625ff14e24286d66e`（parents: 旧118 `7acc112302d316a75944f0bcdd64e12afe3e1a3d` / main `a826d53`）。旧依存a70a820とPR114 cab3d56eのbranch内merge 5f066569は履歴上の境界として保持する。
 - PR115のテキスト編集経路は依存しない。
 - 本担当: API/domain/DB/画像契約、`image-generation/`、`ai-results/`、Nurie。
 - HIRANO-476: `illust-compose/`、`routes/illust.tsx`。本担当は編集しない。

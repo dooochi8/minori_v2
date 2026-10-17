@@ -33,7 +33,7 @@ const result = await provider.execute(request, cancellationSignal);
 
 必須設定はキー、modelId、通信、期限。環境変数やglobal fetchを自動取得しない。modelIdの許可集合は`gemini-3.1-flash-image`と`gemini-3-pro-image`であり、どちらも本番の既定には選択しない。期限は1〜300000ms。生成時の無効設定は値を含まない固定エラーで拒否する。
 
-`ProviderRequest`と`ProviderResult`は変更しない。既存の`executeNurie`と`executeIllust`へProviderAdapterとして注入できる。直接呼出しでは第2引数にRun単位のAbortSignalを渡せる。既存の実行関数はまだ中断signalを渡さない。
+`executeNurie`と`executeIllust`へProviderAdapterとして注入できる。両実行関数はRun単位のAbortSignalを第2引数へ渡し、試行回数と形式検査済みのproviderRequestIdもRun境界で保持する。JSON本文から受領済みのIDはPNG検査の例外・期限切れ・中断でも受理不明の結果へ残し、本文や不正なIDは複製しない。
 
 `request.input`を改変せず単一text partへ送り、呼出元の`maxOutputTokens`をそのまま使う。runId、attemptNumberはProviderへ送信しない。安全設定の緩和、拒否後の言い換え、再試行、fallback、検索、参照画像、児童本人再現の経路は追加しない。
 
