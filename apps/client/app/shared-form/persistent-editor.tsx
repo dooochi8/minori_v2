@@ -1,89 +1,115 @@
-import { useEffect, useRef, useState } from "react";
-import { decodeTextDraft, TEXT_FIELDS, type TextDocument, type TextVersion, type TextShareVisibility } from "@minori/contracts";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { decodeTextDraft, TEXT_FIELDS, type TextDocument, type TextVersion, type TextShareVisibility, type TextFeatureId } from "@minori/contracts";
 import { TextClientError, type TextClient, type TextSnapshot } from "../text-generation/client.js";
+import { createTextEditorTarget, textEditorSeed, textEditorState, textEditorCopy, type TextEditorTarget, type TextEditorSeed, type TextEditorState, type TextField } from "./persistent-editor-model.js";
+export type { TextEditorTarget, TextEditorSeed, TextEditorState, TextField } from "./persistent-editor-model.js";
 
+export function useTextEditorTarget<F extends TextFeatureId>(client: TextClient<F>, artifactId: string | null): TextEditorTarget<F> | null {
+  return useMemo(() => artifactId === null ? null : createTextEditorTarget(client, artifactId), [client, artifactId]);
+}
 const messages = { conflict: "別の端末で下書きが更新されました。内容を確認してから再読込してください。", unauthorized: "ログインを確認してください。", forbidden: "この園の下書きを表示できません。", not_found: "下書きが見つからないか保存期限が過ぎています。", invalid: "下書きの内容を確認してください。", unknown: "保存結果を確認できません。再読込して確認してください。", unavailable: "下書きを取得できませんでした。" };
-export function PersistentTextEditor({ client, artifactId, fieldLabels = {}, onUnauthorized }: {
-  readonly client: TextClient; readonly artifactId: string; readonly fieldLabels?: Readonly<Record<string, string>>; readonly onUnauthorized?: () => void;
+export function PersistentTextEditor<F extends TextFeatureId>({ target, initialDraft, onChange, fieldLabels, copyFields = [], onUnauthorized }: {
+  readonly target: TextEditorTarget<F>; readonly initialDraft?: TextEditorSeed<NoInfer<F>>; readonly onChange?: (state: TextEditorState<NoInfer<F>>) => void;
+  readonly fieldLabels?: Readonly<Partial<Record<TextField<NoInfer<F>>, string>>>; readonly copyFields?: readonly TextField<NoInfer<F>>[]; readonly onUnauthorized?: () => void;
 }) {
-  const scope = JSON.stringify([client.scope, artifactId]);
-  const current = useRef(scope); current.current = scope;
-  const [record, setRecord] = useState<{ scope: string; document: TextDocument; text: string; versions: readonly TextVersion[]; snapshot: TextSnapshot | null } | null>(null);
-  const [error, setError] = useState<{ scope: string; message: string } | null>(null);
+  const { client, artifactId } = target;
+  const active = useRef<TextEditorTarget<F> | null>(target); active.current = target;
+  type EditorRecord = { target: TextEditorTarget<F>; document: TextDocument; text: string; versions: readonly TextVersion[]; snapshot: TextSnapshot | null };
+  const [record, setRecord] = useState<EditorRecord | null>(null);
+  const [error, setError] = useState<{ target: TextEditorTarget<F>; message: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const openKey = useMemo(() => crypto.randomUUID(), [target, attempt]);
   const lock = useRef(false);
   const latest = useRef(record); latest.current = record;
   const controller = useRef<AbortController | null>(null);
-  const unauthorized = useRef(onUnauthorized); unauthorized.current = onUnauthorized;
-  const value = record?.scope === scope ? record : null;
+  const callbacks = useRef({ onChange, onUnauthorized }); callbacks.current = { onChange, onUnauthorized };
+  const seed = useRef(initialDraft); seed.current = initialDraft;
+  const value = record?.target === target ? record : null;
   const fields = value === null ? null : decodeTextDraft(client.scope.featureId, value.text);
-  const report = (reason: unknown) => {
-    if (current.current !== scope) return;
+  const dirty = value !== null && textEditorState(target, value.document, value.text).dirty;
+  function publish(next: EditorRecord) {
+    if (active.current !== target || controller.current?.signal.aborted) return;
+    latest.current = next; setRecord(next);
+    callbacks.current.onChange?.(textEditorState(target, next.document, next.text));
+  }
+  function report(reason: unknown) {
+    if (active.current !== target) return;
     const code = reason instanceof TextClientError ? reason.code : "unavailable";
-    setError({ scope, message: messages[code] });
-    if (code === "unauthorized" || code === "forbidden" || code === "not_found") { setRecord(null); unauthorized.current?.(); }
-  };
+    setError({ target, message: messages[code] });
+    if (latest.current?.target !== target) callbacks.current.onChange?.({ kind: "unavailable", target });
+    if (code === "unauthorized" || code === "forbidden" || code === "not_found") {
+      latest.current = null; setRecord(null); callbacks.current.onChange?.({ kind: "unavailable", target }); callbacks.current.onUnauthorized?.();
+    }
+  }
   useEffect(() => {
-    const abort = new AbortController(); controller.current = abort;
-    lock.current = false; setBusy(false); setError(null); setRecord(null);
+    const abort = new AbortController(); controller.current = abort; active.current = target;
+    lock.current = false; setBusy(false); setError(null); latest.current = null; setRecord(null);
+    callbacks.current.onChange?.({ kind: "loading", target });
     const load = async () => {
       try {
-        const document = await client.createDraft(artifactId, crypto.randomUUID(), abort.signal);
+        const initialText = textEditorSeed(target, seed.current);
+        const document = await client.createDraft(artifactId, openKey, abort.signal, initialText);
         const versions = await client.versions(document.id, abort.signal);
-        if (current.current === scope && !abort.signal.aborted) setRecord({ scope, document, text: document.text, versions, snapshot: null });
-      } catch (reason) { if (!abort.signal.aborted && current.current === scope) report(reason); }
+        if (active.current === target && !abort.signal.aborted) publish({ target, document, text: document.text, versions, snapshot: null });
+      } catch (reason) { if (!abort.signal.aborted && active.current === target) report(reason); }
     };
     void load();
-    return () => abort.abort();
-  }, [scope, client, artifactId, attempt]);
+    return () => { abort.abort(); if (active.current === target) active.current = null; };
+  }, [target, attempt, openKey]);
 
-  async function act(kind: "autosave" | "save" | "restore" | "share" | "copy" | "revoke", argument?: number | TextShareVisibility) {
+  async function act(kind: "autosave" | "save" | "restore" | "share" | "copy" | "revoke", argument?: number | TextShareVisibility | TextField<F>) {
     const initial = latest.current;
     const signal = controller.current?.signal;
-    if (lock.current || initial?.scope !== scope || signal?.aborted) return;
+    if (lock.current || initial?.target !== target || signal?.aborted) return;
     lock.current = true; setBusy(true); setError(null);
     try {
       let document = initial.document;
       let versions = initial.versions;
       let snapshot = initial.snapshot;
       if (kind === "autosave" || kind === "save" || kind === "share") {
-        if (initial.text !== document.text || kind === "save") document = await client.save(document, initial.text, kind === "save", crypto.randomUUID(), signal);
+        if (textEditorState(target, document, initial.text).dirty || kind === "save") document = await client.save(document, initial.text, kind === "save", crypto.randomUUID(), signal);
       }
       if (kind === "restore" && typeof argument === "number") document = await client.restore(document, argument, crypto.randomUUID(), signal);
-      if (kind === "share" && typeof argument === "string") snapshot = await client.share(document, argument, crypto.randomUUID(), signal);
+      if (kind === "share" && (argument === "organization" || argument === "administrators")) snapshot = await client.share(document, argument, crypto.randomUUID(), signal);
       if (kind === "revoke" && snapshot !== null) snapshot = await client.revoke(snapshot.id, crypto.randomUUID(), undefined, signal);
       if (kind === "save") versions = await client.versions(document.id, signal);
       if (kind === "copy") {
         await client.draft(document.id, signal);
-        if (current.current !== scope || signal?.aborted) return;
-        const parsed = decodeTextDraft(client.scope.featureId, initial.text);
-        if (parsed === null) throw new TextClientError("invalid");
-        await navigator.clipboard.writeText(TEXT_FIELDS[client.scope.featureId].map((field) => (parsed as unknown as Record<string, string>)[field]).join("\n\n"));
+        const now = latest.current;
+        if (active.current !== target || now?.target !== target || signal?.aborted) return;
+        // 認可待ち中の追加入力も、同じ対象の現在値からコピーする。
+        await navigator.clipboard.writeText(textEditorCopy(client.scope.featureId, now.text, typeof argument === "string" ? argument as TextField<F> : undefined));
       }
-      if (current.current !== scope || signal?.aborted) return;
-      setRecord((now) => now?.scope !== scope ? now : { ...now, document, versions, snapshot, text: kind === "restore" && now.text === initial.text ? document.text : now.text });
-    } catch (reason) { if (!signal?.aborted && current.current === scope) report(reason); }
-    finally { if (current.current === scope && !signal?.aborted) { lock.current = false; setBusy(false); } }
+      const now = latest.current;
+      if (active.current !== target || now?.target !== target || signal?.aborted) return;
+      publish({ ...now, document, versions, snapshot, text: kind === "restore" && now.text === initial.text ? document.text : now.text });
+    } catch (reason) { if (!signal?.aborted && active.current === target) report(reason); }
+    finally { if (active.current === target && !signal?.aborted) { lock.current = false; setBusy(false); } }
   }
   useEffect(() => {
-    if (value === null || value.text === value.document.text || busy || error?.scope === scope) return;
+    if (value === null || !dirty || busy || error?.target === target) return;
     const timer = setTimeout(() => { void act("autosave"); }, 500);
     return () => clearTimeout(timer);
-  }, [value, busy, error, scope]);
-  const failed = error?.scope === scope;
+  }, [value, dirty, busy, error, target]);
+  const failed = error?.target === target;
   return <section className="shared-form-panel" aria-label="下書きの編集と保存">
     <h2>下書き</h2><p>人が内容を確認してから使ってください。</p>
     {failed ? <p role="alert">{error.message}</p> : null}
     {value !== null && fields !== null ? <>
       <p>下書き revision {value.document.revision}・保存した版 {value.versions.length}/20</p>
-      {TEXT_FIELDS[client.scope.featureId].map((field) => <label className="shared-form__field" key={field}><span>{fieldLabels[field] ?? field}</span>
+      {TEXT_FIELDS[client.scope.featureId].map((field) => <div key={field}><label className="shared-form__field"><span>{fieldLabels?.[field as TextField<F>] ?? field}</span>
         <textarea value={(fields as unknown as Record<string, string>)[field]} disabled={Boolean(failed)} onChange={(event) => {
-          const next = JSON.stringify({ ...fields, [field]: event.target.value });
-          if (decodeTextDraft(client.scope.featureId, next) === null) return;
-          setRecord((now) => now?.scope === scope ? { ...now, text: next } : now);
-        }} /></label>)}
-      <p role="status">{busy ? "保存内容を確認しています…" : value.text === value.document.text ? "下書きを保存しました。" : "下書きを保存します…"}</p>
+          const now = latest.current;
+          if (now?.target !== target || active.current !== target) return;
+          const currentFields = decodeTextDraft(client.scope.featureId, now.text);
+          if (currentFields === null) return;
+          const text = JSON.stringify({ ...currentFields, [field]: event.target.value });
+          if (decodeTextDraft(client.scope.featureId, text) !== null) publish({ ...now, text });
+        }} /></label>
+        {(copyFields as readonly string[]).includes(field) ? <button type="button" disabled={busy || Boolean(failed)} onClick={() => { void act("copy", field as TextField<F>); }}>{fieldLabels?.[field as TextField<F>] ?? field}をコピー</button> : null}
+      </div>)}
+      <p role="status">{busy ? "保存内容を確認しています…" : dirty ? "下書きを保存します…" : "下書きを保存しました。"}</p>
       <button type="button" disabled={busy || Boolean(failed)} onClick={() => { void act("save"); }}>版を保存</button>
       <button type="button" disabled={busy || Boolean(failed)} onClick={() => { void act("copy"); }}>コピー</button>
       <button type="button" disabled={busy || Boolean(failed)} onClick={() => { void act("share", "organization"); }}>園内に共有</button>

@@ -94,8 +94,9 @@ export function createTextDocumentsRouter(options: TextDocumentsRouterOptions) {
 
   router.post("/artifacts/:artifactId/drafts", (context) => handle(context, true, async (repository) => {
     noQuery(context);
-    if (context.req.raw.body !== null) invalid();
-    return repository.createDraft(parameter(context, "artifactId"), key(context));
+    const input = context.req.raw.body === null ? undefined : await body(context);
+    if (input !== undefined && (!keys(input, ["initial_text"]) || typeof input.initial_text !== "string")) invalid();
+    return repository.createDraft(parameter(context, "artifactId"), key(context), input?.initial_text as string | undefined);
   }));
   router.get("/drafts/:draftId", (context) => handle(context, false, async (repository) => {
     noQuery(context);
