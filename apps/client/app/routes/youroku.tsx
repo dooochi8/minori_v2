@@ -1,4 +1,5 @@
 import "../youroku-compose/styles.css";
+import "../shared-form/styles.css";
 
 import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
@@ -67,7 +68,7 @@ export default function Youroku() {
           <section className="youroku-compose-policy" aria-labelledby="youroku-policy-title">
             <p className="step-label">CURRENT LIMITS</p>
             <h2 id="youroku-policy-title">生成前に内容を確認します</h2>
-            <p className="youroku-compose-policy__text">公開状態を確認してから生成します。結果と編集内容は人が確認してください。完成や提出済みにはしません。保存と共有は準備中です。</p>
+            <p className="youroku-compose-policy__text">公開状態を確認してから生成します。結果と編集内容は人が確認してください。完成や提出済みにはしません。生成後の文案と校正は自動保存されます。版の保存・コピー・園内共有の前にも内容を確認してください。</p>
           </section>
         </header>
 

@@ -9,32 +9,23 @@ export interface YourokuSource {
 }
 
 export interface YourokuEditorState {
-  readonly source: YourokuSource | null;
   readonly edits: Partial<Record<YourokuOutputField, string>>;
 }
 
-export type YourokuEditorAction =
-  | { readonly type: "receive"; readonly source: YourokuSource }
-  | { readonly type: "edit"; readonly field: YourokuOutputField; readonly value: string }
-  | { readonly type: "use_source" };
-
 export function createYourokuEditorState(): YourokuEditorState {
-  return { source: null, edits: {} };
+  return { edits: {} };
 }
 
-export function reduceYourokuEditor(state: YourokuEditorState, action: YourokuEditorAction): YourokuEditorState {
-  if (action.type === "edit") return { ...state, edits: { ...state.edits, [action.field]: action.value } };
-  if (action.type === "use_source") return state.source === null ? state : { ...state, edits: {} };
-  if (state.source?.runId === action.source.runId) return state;
-  return { ...state, source: action.source };
+export function reduceYourokuEditor(state: YourokuEditorState, action: { readonly type: "edit"; readonly field: YourokuOutputField; readonly value: string }): YourokuEditorState {
+  return { edits: { ...state.edits, [action.field]: action.value } };
+}
+
+export function yourokuInheritedDraft(source: YourokuDraft, edits: Partial<YourokuDraft>): YourokuDraft {
+  return { draft: edits.draft ?? source.draft, cautions: edits.cautions ?? source.cautions, revision_candidates: edits.revision_candidates ?? source.revision_candidates };
 }
 
 export function yourokuEditingDraft(state: YourokuEditorState): YourokuDraft {
-  return {
-    draft: state.edits.draft ?? state.source?.draft.draft ?? "",
-    cautions: state.edits.cautions ?? state.source?.draft.cautions ?? "",
-    revision_candidates: state.edits.revision_candidates ?? state.source?.draft.revision_candidates ?? "",
-  };
+  return yourokuInheritedDraft({ draft: "", cautions: "", revision_candidates: "" }, state.edits);
 }
 
 export type YourokuResultView =
@@ -71,7 +62,10 @@ export function yourokuNavigationDiscardsInput(
   current: Readonly<{ pathname: string; search: string }>,
   next: Readonly<{ pathname: string; search: string }>,
 ): boolean {
-  return current.pathname !== next.pathname;
+  if (current.pathname !== next.pathname) return true;
+  const before = new URLSearchParams(current.search);
+  const after = new URLSearchParams(next.search);
+  return ["runId", "organizationId"].some((key) => before.get(key) !== after.get(key));
 }
 
 export type YourokuCopyOutcome =

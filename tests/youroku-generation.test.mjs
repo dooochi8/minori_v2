@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { YOUROKU_FIXTURES, encodeTextDraft, decodeTextDraft } from "../packages/contracts/dist/index.js";
-import { createYourokuEditorState, reduceYourokuEditor, yourokuEditingDraft, presentYourokuRun } from "../apps/client/dist/types/app/youroku-compose/model.js";
+import { createYourokuEditorState, reduceYourokuEditor, yourokuEditingDraft, yourokuInheritedDraft, presentYourokuRun } from "../apps/client/dist/types/app/youroku-compose/model.js";
 import { selectTextRunGarden } from "../apps/client/dist/types/app/text-generation/hooks.js";
 
 const source = { runId: "youroku-first", artifactId: "result-first", draft: YOUROKU_FIXTURES[0].draft };
@@ -14,31 +14,21 @@ function ready(overrides = {}) {
   } };
 }
 
-test("初回生成前の編集・空欄・空白を3項目の結果受信で消さない", () => {
+test("初回生成前の編集・空欄・空白を3項目の初期引継ぎで消さない", () => {
   let state = createYourokuEditorState();
   state = reduceYourokuEditor(state, { type: "edit", field: "draft", value: "手動の文案\n末尾も保持  " });
   state = reduceYourokuEditor(state, { type: "edit", field: "cautions", value: "" });
-  state = reduceYourokuEditor(state, { type: "receive", source });
-  assert.deepEqual(yourokuEditingDraft(state), { draft: "手動の文案\n末尾も保持  ", cautions: "", revision_candidates: source.draft.revision_candidates });
-  assert.deepEqual(state.source.draft, YOUROKU_FIXTURES[0].draft);
-  assert.deepEqual(decodeTextDraft("youroku", encodeTextDraft("youroku", yourokuEditingDraft(state))), yourokuEditingDraft(state));
+  const inherited = yourokuInheritedDraft(source.draft, state.edits);
+  assert.deepEqual(inherited, { draft: "手動の文案\n末尾も保持  ", cautions: "", revision_candidates: source.draft.revision_candidates });
+  assert.deepEqual(yourokuEditingDraft(state), { draft: "手動の文案\n末尾も保持  ", cautions: "", revision_candidates: "" });
+  assert.deepEqual(source.draft, YOUROKU_FIXTURES[0].draft);
+  assert.deepEqual(decodeTextDraft("youroku", encodeTextDraft("youroku", inherited)), inherited);
 });
 
-test("再生成では編集済み欄を保持し、未編集欄とAI原文だけが新結果になる", () => {
-  let state = reduceYourokuEditor(createYourokuEditorState(), { type: "receive", source });
-  state = reduceYourokuEditor(state, { type: "edit", field: "draft", value: source.draft.draft });
-  state = reduceYourokuEditor(state, { type: "edit", field: "cautions", value: "  保育者が確認\n" });
-  const next = { runId: "youroku-next", artifactId: "result-next", draft: YOUROKU_FIXTURES[1].draft };
-  const previous = state;
-  state = reduceYourokuEditor(state, { type: "receive", source: next });
-  assert.equal(yourokuEditingDraft(state).draft, source.draft.draft);
-  assert.equal(yourokuEditingDraft(state).cautions, "  保育者が確認\n");
-  assert.equal(yourokuEditingDraft(state).revision_candidates, next.draft.revision_candidates);
-  assert.deepEqual(state.source, next);
-  assert.deepEqual(previous.source, source);
-  assert.equal(reduceYourokuEditor(state, { type: "receive", source: next }), state);
-  state = reduceYourokuEditor(state, { type: "use_source" });
-  assert.deepEqual(yourokuEditingDraft(state), next.draft);
+test("保存済みの3欄を明示的に引き継ぐ時は、新原文と同値の編集や空欄も保持する", () => {
+  const saved = { ...source.draft, cautions: "", revision_candidates: "  保育者の追記\n" };
+  assert.deepEqual(yourokuInheritedDraft(YOUROKU_FIXTURES[1].draft, saved), saved);
+  assert.deepEqual(yourokuInheritedDraft(YOUROKU_FIXTURES[1].draft, {}), YOUROKU_FIXTURES[1].draft);
 });
 
 test("成功と精算確認中の成功は3項目の下書きとして読み取る", () => {
@@ -73,4 +63,24 @@ test("Run URLは所属する非先頭園を選び、非所属園へは切り替�
   ] };
   assert.equal(selectTextRunGarden(state, new URLSearchParams("runId=youroku-first&organizationId=garden-second")).selectedGardenId, "garden-second");
   assert.equal(selectTextRunGarden(state, new URLSearchParams("runId=youroku-first&organizationId=not-member")).selectedGardenId, "garden-first");
+});
+
+
+test("共通下書きへの初期引継ぎは明示した空欄と空白を保持し、未編集欄だけ原文を使う", async () => {
+  const { yourokuInheritedDraft } = await import("../apps/client/dist/types/app/youroku-compose/model.js");
+  const edits = { draft: "", cautions: "  保育者の確認\n  " };
+  const inherited = yourokuInheritedDraft(source.draft, edits);
+  assert.deepEqual(inherited, { ...source.draft, ...edits });
+  assert.deepEqual(source.draft, YOUROKU_FIXTURES[0].draft);
+  assert.deepEqual(decodeTextDraft("youroku", encodeTextDraft("youroku", inherited)), inherited);
+});
+
+
+test("園・Runの切替では移動確認を行い、表示用query変更は破棄としない", async () => {
+  const { yourokuNavigationDiscardsInput } = await import("../apps/client/dist/types/app/youroku-compose/model.js");
+  const current = { pathname: "/ai/youroku", search: "?runId=first&organizationId=garden" };
+  assert.equal(yourokuNavigationDiscardsInput(current, { ...current, search: "?runId=second&organizationId=garden" }), true);
+  assert.equal(yourokuNavigationDiscardsInput(current, { ...current, search: "?runId=first&organizationId=other" }), true);
+  assert.equal(yourokuNavigationDiscardsInput(current, { ...current, search: current.search + "&view=detail" }), false);
+  assert.equal(yourokuNavigationDiscardsInput(current, { pathname: "/runs", search: "" }), true);
 });

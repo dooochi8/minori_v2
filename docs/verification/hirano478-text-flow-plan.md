@@ -158,3 +158,13 @@ cleanな `c5848d77df0e80da163282381d57761db1d61f45` で通常ローカルfixture
 この補助はHTTPのみで、DB直接照合・Provider呼出数・UI成功の証拠ではない。fixtureは明示SIGTERM後に終了コード143、port5478のlistenerは消えた。正常なdisposeやDB出力取得を主張しない。原本は `tmp/hirano478/stage-b2-content-http-result.json`、`stage-b2-content-http-manifest.json`、`stage-b2-content-http-fixture.log`。manifestにhead/dirty、fixture・API build・補助のSHA256を記録した。次の共通固定版の最終合格へ読み替えない。
 
 競合409・園変更後に保留していた実HTTP応答を返す旧200・Session cookie削除・同園別本人403の実画面scenarioも `/private/tmp/minori-image-recording-method/hirano478/scenario-youroku-boundaries.mjs` へ準備した。Node構文検査だけ成功し、まだブラウザ実行・録画は行っていない。通常画面で録画するfixtureは現在DB出力がcommon-uiモード限定であり、録画と同一D1の直接照合は未取得のまま残る。GUI枠は解放を維持している。
+
+## 固定f50での保存共有UI接続
+
+親からPR120、branch `codex/HIRANO-472-text-persistence`、base main f1cd、固定head `f50aaf8fd5466d91229ec7865f2702e952b06fe8` と限定checkpointを受領し、通常merge `2825ef6914aca80b34cc7a7712d160201fe65789` で統合した。両親は `b1ffac7587d2e6a2c4728e0b5716f5d8eeb9913f` とf50。差分15ファイル353追加77削除に競合はなく、共有ownerの差分をそのまま保持した。上流の最終全体verify/CI/録画は継続中であり、Shipping PASSやmain着地とは扱わない。
+
+公開target/initialDraft/onChange/copyFields契約と実型を照合した。生成前だけ固有の3欄を編集でき、生成後はPersistentTextEditorが唯一の編集元となる。現在値の読取snapshotは保存元へ戻さず、再生成の明示引継ぎと移動確認にだけ利用する。dirty:falseでも引継ぐ判断を維持し、再生成中に追加編集した値も次artifactの新規Draftへseedする。引継ぎを解除した次の生成では新AI原文を使い、既存Draftを上書きしない。旧来の即時AI原文置換操作は、この明示的な次生成の選択へ統合した。別園/本人はform key、別Runの戻る操作はPOPとtarget activationで旧seedを破棄する。
+
+基準版の型検査は成功したが、固有接続後の最終検査は別途実施する。通常routeの録画fixtureは新しい `--dump-evidence --control-stdin` を用い、同sessionへ改行付きstopを送り、6表の出力・disposed・exit0を照合する。旧143終了や別DBの記録をこの証拠へ転用しない。
+
+固有接続の型検査は最初にexactOptionalPropertyTypesの省略props指定で失敗し、undefinedの直接指定を省略spreadへ修正した。修正後の型検査・lintは成功。固有25試験のうち1件はhookからUIモジュールを直接読み込む試験経路でERR_MODULE_NOT_FOUNDとなったため、引継ぎの純粋な値変換を既存modelへ移し、旧source/editの二重状態を削除した。失敗原本 `stage-c-consumer-typecheck.log` と `stage-c-youroku-tests.log` を保持。これらの後続修正を含む最終全体検査はこの固定consumer版で実行する。

@@ -65,7 +65,11 @@ test("文案と校正の明示コピーは実状態を表示し、型付き原�
   assert.match(model, /kind: "unsupported"/u);
   assert.match(model, /kind: "failed"/u);
   assert.match(components, /元AI出力/u);
-  assert.match(components, /AI原文で編集欄を置き換える/u);
+  assert.match(components, /現在の3欄を次の生成に引き継ぐ/u);
+  assert.match(components, /PersistentTextEditor target=\{persistent.target\}/u);
+  assert.match(components, /initialDraft: persistent.initialDraft/u);
+  assert.match(components, /onChange=\{persistent.onChange\}/u);
+  assert.match(components, /copyFields=\{YOUROKU_OUTPUT_FIELDS\}/u);
   assert.match(model, /decodeTextDraft\("youroku"/u);
   assert.match(yourokuRoute, /selectTextRunGarden/u);
   assert.match(yourokuRoute, /userId=\{user\.id\}/u);
