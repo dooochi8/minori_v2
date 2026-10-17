@@ -96,3 +96,10 @@ test("生成前の手動欄は空欄・4096 codepointまで引き継ぎ、4097 c
     assert.equal(yourokuOversizedField({ ...blank, [field]: "👍".repeat(4097) }), field);
   }
 });
+
+
+test("観察失敗は受付不明と区別し、同じRunのGET再確認を案内する", () => {
+  const view = presentYourokuRun({ kind: "observation_failed", target: {}, reason: "unavailable" });
+  assert.equal(view.kind, "observation_failed");
+  assert.match(view.message, /同じ実行結果/);
+});

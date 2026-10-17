@@ -37,8 +37,8 @@ test("指導要録の入力は3項目を受け、公開状態と確認を経て�
   }
   assert.match(components, /disabled=\{check\.phase !== "confirmed" \|\| !canGenerate\}/u);
   assert.match(components, /useTextGeneration/u);
-  assert.match(components, /generation\.submit\(input\)/u);
-  assert.match(components, /generation\.regenerate\(input\)/u);
+  assert.match(components, /generation\.submit\(input, options\)/u);
+  assert.match(components, /generation\.regenerate\(input, options\)/u);
   assert.match(components, /確認へ進む/u);
   assert.match(components, /個人情報の確認/u);
   assert.match(components, /確認して続ける/u);

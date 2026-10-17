@@ -184,3 +184,16 @@ cleanな `c5848d77df0e80da163282381d57761db1d61f45` で通常ローカルfixture
 3769の `pnpm verify` はlint・境界・型検査が成功し、基本519件中518成功・1失敗で停止した。固有25件は成功。失敗は `offline-draft-indexeddb.test.mjs:228` のpending openをcloseする検査で、50ms raceの期待エラー型がfalse、実測115.3285ms。Stage Aと同じ失敗だが原因未確定。未加工ログは `tmp/hirano478/stage-c-3769-verify.log`。client buildは成功し、API検査・DB検査・全build・通常routeの連続録画と同一D1突合・最終head CIは未完。旧版の成功は修正版の最終証拠へ読み替えない。
 
 Issueを再取得してDoneになっていたことを確認したが、原因は未確認。受入未達のためIn Progressへ戻し、同じIssueのTeam・Project・状態・最新checkpointコメント一致を読戻し確認した。実Provider品質、費用承認、本番runnable化、実機は残条件。productionのrunnable:falseを維持している。
+
+
+## 共有A/B/C追従（2026-10-17 23時台 JST）
+
+共有固定版5b7dd69f64b0f734231998a70fd46c68173aedfaを通常mergeしたheadは7cf3409f600a82242205ddbd9481b18cce50965d。両親はf3c49507392e46d2c9b0a9bee3ed23a55f867a80と5b固定版。379→5bの全10共有blob一致と要録固有コード保持をtmp/hirano478/5b-integration-checkpoint.jsonへ記録し、HIRANO-478へコメント・再取得した。
+
+要録consumerでは同期refのtarget/ready/operationを再生成handlerとprepareで確認する。操作中の旧Runへの履歴移動は確認dialogの確定も閉じる。致命的unavailableでは本文操作を再開せず、画面の移動は可能とする。受付中は既存editorの新操作も閉じる。
+
+onAcceptedの認可済みreceiptだけで引継ぎ先を束縛し、ready.targetの参照とresult.reference/editor artifactIdが一致した時だけinitialDraftを渡す。初回の手動3欄と再生成前editorの現在値は、観察失敗からGET再確認する直前の編集も保持する。既存Draftの保存値を優先する。POP/別activationでは古いreceiptを復活させない。
+
+observation_failedでは明示GET再確認だけを公開する。正規quota拒否はsubmissionを表示し、初回manualまたは既存Run/Draftを保持する。explicitだけ明示再送可能であり、storage_blocked/unknown/auth/invalidから新受付を開かない。POST前storage_unavailableは未送信の案内を表示する。
+
+f3の実quota初回/再生成と復元保留中競合は赤として原本保持する。この版での型・関連試験・通常画面GET喪失回復・復元保留/履歴・実quota/同D1・全体verify/独立2レビュー/CI/連続動画は取得中であり、未取得を成功扱いしない。実Provider・費用・公開・本番runnable・実機は未実行。
