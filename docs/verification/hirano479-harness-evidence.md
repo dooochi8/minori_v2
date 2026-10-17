@@ -1,12 +1,12 @@
 # HIRANO-479 ハーネスの実行証拠
 
-実施日 2026-10-17 JST。コード対象は`6926838f75281e7439def40324a2eb6058fd5df0`。基準mainは`30e886e719f2253e6b7b55176031fda7f1c91fac`で、着手時のremote mainも同一だった。後続の本書追加は評価コードを変更しない。
+実施日 2026-10-17 JST。コード対象は`eb770612cf2ea868a39052a34f8967a489055dbe`。基準mainは`30e886e719f2253e6b7b55176031fda7f1c91fac`で、着手時のremote mainも同一だった。後続の本書追加は評価コードを変更しない。
 
 専用worktreeは`hirano-479-evaluation-harness/minori_v2`、ブランチは`codex/HIRANO-479-evaluation-harness`。共有checkoutと他担当のコードは変更していない。
 
 ## 確認済みの振る舞い
 
-Node v24.11.0で`node --test tests/core6-eval.test.mjs`を実行し、12件成功、失敗・スキップ0件。CLI統合テストは実プロセスを起動し、出力JSONと終了コードを照合した。実Provider、Dify、実際の児童・園データは使っていない。
+Node v24.11.0で`node --test tests/core6-eval.test.mjs`を実行し、13件成功、失敗・スキップ0件。CLI統合テストは実プロセスを起動し、出力JSONと終了コードを照合した。実Provider、Dify、実際の児童・園データは使っていない。
 
 | 振る舞い | 観測した結果 |
 |---|---|
@@ -21,6 +21,7 @@ Node v24.11.0で`node --test tests/core6-eval.test.mjs`を実行し、12件成�
 | 採点票の改変 | 入力・seed・出力の異なる票は拒否。未取得出力への採点も拒否 |
 | 不正入力 | hash不一致、欠落欄、範囲外/文字列得点、不明kind、未承認Rubric変更、延期機能、URL画像を拒否 |
 | 壊れたJSON | 非0終了。JSON内の試験用secret文字列をエラーへ表示しない |
+| Runの二重計上 | 同じv2 Run IDを別case・別機能へ複製した入力を、検証・集計・CLIの入口で拒否 |
 | 出力保護 | 同じ出力先への再実行は非0終了。既存の証拠を上書きしない |
 | 実API経路 | `live`コマンドを拒否。ライブラリ/CLIにProvider呼出・Adapter・network importなし |
 | 価格計画 | 11要件とT-FEAT-01〜06を対応。延期と費用null・予算nullを保持 |
@@ -40,6 +41,8 @@ node --test tests/core6-eval.test.mjs
 2名が同じ対象・受入条件を、相互回答を渡さず読み取りレビューした。双方が`exactKeys`でキーを`|`連結して比較すると、結合キーが複数の未採点軸を代用できる問題を再現した。実害のあるwarningとして採用し、キー配列の長さと各要素を比較する形に修正。2種類の結合キーを拒否する回帰テストを追加した。
 
 修正後、両名とも`validateDataset/applyScores`の拒否と正常Fixtureの維持を再確認し、未解決の実害ある指摘なしと回答した。構造・no-comments・deslopの追加指摘はなかった。レビュー担当はファイル変更・外部接続・全体検査を行っていない。
+
+PRの[自動レビュー](https://github.com/dooochi8/minori_v2/pull/116#discussion_r4301296800)では、異なるcase IDに同じv2 Run IDを複製すると二重集計できる指摘があった。採用し、データセット全体のRun ID一意性を検査する修正とCLI回帰テストを追加した。独立レビュー2名が追加差分を再確認し、正常採点と別Runの受理を維持しつつ重複を拒否すると確認した。
 
 実起動`turn_context`は両方`model: gpt-6.1-sol`、`effort: high`で、要求と一致。Aは`01a14805-fa56-7702-8828-b73bbe39f759`、Bは`01a14806-3a9b-7a90-b34c-cc0f63952363`。親が記録を照合した。同一モデルなのでモデルの多様性はない。実装を担当した既存チャットは`gpt-6-astra / xhigh`。内部で適用された推論深度は未観測。読み取り限定は役指示とログによるもので、OS sandboxによる強制は保証していない。
 
