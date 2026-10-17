@@ -48,10 +48,10 @@ const confirm = async () => {
   await page.getByRole("button", { name: "確認へ進む", exact: true }).click(); await page.getByRole("button", { name: "確認して続ける", exact: true }).click(); await heading("入力内容を確認しました");
 };
 const capture = () => page.evaluate(() => ({ url: location.href, inputs: ["mail-original-email", "mail-reply-points", "mail-tone", "mail-language", "mail-subject", "mail-body"].map(id => ({ id, value: document.getElementById(id)?.value ?? null })), draft: [...document.querySelectorAll(".mail-compose-persistent textarea")].map(e => e.value) }));
-const start = async () => { await generate().click(); if (await page.getByRole("dialog", { name: "編集内容を引き継ぎますか？", exact: true }).count()) await page.getByRole("button", { name: "編集を引き継いで生成", exact: true }).click(); };
-const hold = async (pattern, method, expectedStatus) => {
+const start = async () => { await generate().click(); await heading("編集内容を引き継ぎますか？"); await page.getByRole("button", { name: "編集を引き継いで生成", exact: true }).click(); };
+const hold = async (pattern, method, expectedStatus, beforeFetch = false) => {
   let release, reached; const waiting = new Promise(resolve => { release = resolve; }); const ready = new Promise(resolve => { reached = resolve; }); let used = false; const observed = {};
-  const handler = async route => { if (used || route.request().method() !== method) return route.continue(); used = true; const response = await route.fetch(); observed.status = response.status(); assert.equal(observed.status, expectedStatus); observed.body = await response.json(); reached(); await waiting; await route.fulfill({ response }).catch(() => undefined); };
+  const handler = async route => { if (used || route.request().method() !== method) return route.continue(); used = true; if (beforeFetch) { reached(); await waiting; } const response = await route.fetch(); observed.status = response.status(); assert.equal(observed.status, expectedStatus); observed.body = await response.json(); if (!beforeFetch) { reached(); await waiting; } await route.fulfill({ response }).catch(() => undefined); };
   await context.route(pattern, handler);
   return { release, observed, ready: async () => { let timer; try { await Promise.race([ready, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("Held real HTTP was not reached")), 120000); })]); } finally { clearTimeout(timer); } }, close: () => context.unroute(pattern, handler) };
 };
@@ -61,6 +61,7 @@ try {
   await page.goto(origin + "/ai/mail"); await heading("返信の材料を入力"); const gardens = page.getByLabel("利用する園を選択", { exact: false }); await gardens.waitFor(); const options = await gardens.locator("option").evaluateAll(entries => entries.map(e => e.value)); result.gardenId = options[1]; assert.ok(result.gardenId); await gardens.selectOption(result.gardenId);
   await confirm();
   const initial = { subject: "", body: " \n受付後も保持する合成本文🌱\n  " }; await page.locator("#mail-subject").fill(initial.subject); await page.locator("#mail-body").fill(initial.body);
+  note("initial-manual-values-confirmed", { value: initial });
   if (quota) {
     await start(); await values(initial); await saved(); result.initialRunId = new URL(page.url()).searchParams.get("runId"); const parent = await document(result.initialRunId); result.parentDraftId = parent.id;
     note("quota-baseline-ready", { runId: result.initialRunId, draftId: parent.id, value: initial });
@@ -84,12 +85,17 @@ try {
     }
     const after = await get(`/api/v1/drafts/${parent.id}`); assert.equal(after.text, parent.text); assert.equal(after.revision, parent.revision); result.parentDocumentAfter = after;
   } else {
-    const fail = new Set(); const accepted = [];
-    const accept = async route => { if (route.request().method() !== "POST") return route.continue(); const response = await route.fetch(); assert.equal(response.status(), 202); const receipt = await response.json(); accepted.push(receipt); fail.add(receipt.run_id); await route.fulfill({ response }); };
+    const fail = new Set(); const accepted = []; let acceptanceHold = null;
+    const accept = async route => { if (route.request().method() !== "POST") return route.continue(); const response = await route.fetch(); assert.equal(response.status(), 202); const receipt = await response.json(); accepted.push(receipt); fail.add(receipt.run_id); if (acceptanceHold) { acceptanceHold.reached(); await acceptanceHold.waiting; } await route.fulfill({ response }); };
     const getRun = async route => { const id = new URL(route.request().url()).pathname.split("/").pop(); if (route.request().method() === "GET" && fail.delete(id)) return route.abort("failed"); return route.continue(); };
     await context.route("**/api/v1/organizations/*/ai-runs", accept); await context.route("**/api/v1/ai-runs/*/regenerations", accept); await context.route("**/api/v1/ai-runs/*", getRun);
     await start(); await heading("受付済みの返信文面を確認できません"); const first = accepted[0].run_id; assert.equal(new URL(page.url()).searchParams.get("runId"), first); assert.equal(await generate().isDisabled(), true); assert.equal(await editor().count(), 0); const count = posts().length;
-    await page.getByRole("button", { name: "実行結果を再確認", exact: true }).click(); await values(initial); await saved(); assert.equal(posts().length, count); const parent = await document(first); assert.deepEqual(JSON.parse(parent.text), initial); result.initialRunId = first;
+    openHold = await hold("**/api/v1/artifacts/*/drafts", "POST", 201, true);
+    await page.getByRole("button", { name: "実行結果を再確認", exact: true }).click(); await openHold.ready();
+    assert.equal(await page.getByRole("navigation", { name: "この画面で保持している編集" }).count(), 0);
+    await page.evaluate(() => history.back()); await page.getByRole("dialog").waitFor(); assert.equal(await page.getByRole("button", { name: "破棄して移動", exact: true }).isDisabled(), true); await page.getByRole("button", { name: "編集を続ける", exact: true }).click(); assert.equal(new URL(page.url()).searchParams.get("runId"), first);
+    openHold.release(); await openHold.close(); openHold = null;
+    await values(initial); await saved(); assert.equal(posts().length, count); const parent = await document(first); assert.deepEqual(JSON.parse(parent.text), initial); result.initialRunId = first;
     await page.reload(); await values(initial); assert.equal(posts().length, count); await confirm(); note("initial-202-get-loss-retries-get-only-and-reloads-exact-seed", { runId: first, draftId: parent.id, value: initial });
     await editor().getByRole("button", { name: "版を保存", exact: true }).click(); await saved();
     const changed = { subject: "復元前の合成件名", body: "復元前の合成本文" }; await field("件名").fill(changed.subject); await field("本文").fill(changed.body); await saveValue(parent.id, changed);
@@ -97,7 +103,19 @@ try {
     const restoreCount = posts().length; assert.equal(await generate().isDisabled(), true); await page.locator(".mail-compose-form").evaluate(form => form.requestSubmit()); assert.equal(posts().length, restoreCount); assert.equal(await page.getByRole("heading", { name: "編集内容を引き継ぎますか？", exact: true }).count(), 0);
     await page.evaluate(() => history.back()); await page.getByRole("dialog").waitFor(); assert.equal(await page.getByRole("button", { name: "破棄して移動", exact: true }).isDisabled(), true); await page.getByRole("button", { name: "編集を続ける", exact: true }).click(); assert.equal(new URL(page.url()).searchParams.get("runId"), first);
     openHold.release(); await openHold.close(); openHold = null; await values(initial); await saved(); assert.equal(await generate().isEnabled(), true); note("real-restore-200-pending-blocks-button-handler-and-history-until-latest-value", { runId: first, value: initial, posts: restoreCount });
-    await start(); await heading("受付済みの返信文面を確認できません"); const next = accepted[1].run_id; assert.notEqual(next, first); assert.equal(new URL(page.url()).searchParams.get("runId"), next); const regenCount = posts().length;
+    const draftPattern = `**/api/v1/drafts/${parent.id}`;
+    const rejectSave = route => route.request().method() === "PUT" ? route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ code: "SERVICE_UNAVAILABLE", message: "合成保存失敗" }) }) : route.continue();
+    await context.route(draftPattern, rejectSave); const unsaved = { ...initial, body: "保存失敗でも消してはいけない合成本文" }; await field("本文").fill(unsaved.body); await editor().getByText("下書きを取得できませんでした。", { exact: true }).waitFor(); await values(unsaved);
+    assert.equal(await page.getByRole("navigation", { name: "この画面で保持している編集" }).count(), 0);
+    await page.evaluate(() => history.back()); await page.getByRole("dialog").waitFor(); assert.equal(await page.getByRole("button", { name: "破棄して移動", exact: true }).isEnabled(), true); await page.getByRole("button", { name: "編集を続ける", exact: true }).click(); await values(unsaved); assert.equal(new URL(page.url()).searchParams.get("runId"), first);
+    await context.unroute(draftPattern, rejectSave); await editor().getByRole("button", { name: "保存内容を再読込", exact: true }).click(); await values(initial); await saved();
+    note("autosave-503-keeps-unsaved-value-and-requires-explicit-discard-before-history");
+    let releaseAcceptance, reachedAcceptance; const waiting = new Promise(resolve => { releaseAcceptance = resolve; }); const reached = new Promise(resolve => { reachedAcceptance = resolve; }); acceptanceHold = { waiting, reached: reachedAcceptance };
+    const restores = result.http.filter(r => r.method === "POST" && r.path.endsWith("/restore")).length;
+    await start(); await reached; assert.equal(await editor().getByRole("button", { name: "この版に戻す", exact: true }).isDisabled(), true); assert.equal(await field("本文").isDisabled(), true);
+    await editor().getByRole("button", { name: "この版に戻す", exact: true }).evaluate(button => button.click()); assert.equal(result.http.filter(r => r.method === "POST" && r.path.endsWith("/restore")).length, restores); await values(initial);
+    releaseAcceptance(); acceptanceHold = null;
+    await heading("受付済みの返信文面を確認できません"); const next = accepted[1].run_id; assert.notEqual(next, first); assert.equal(new URL(page.url()).searchParams.get("runId"), next); const regenCount = posts().length;
     await page.getByRole("button", { name: "実行結果を再確認", exact: true }).click(); await values(initial); await saved(); assert.equal(posts().length, regenCount); const child = await document(next); assert.deepEqual(JSON.parse(child.text), initial); result.regeneratedRunId = next;
     await page.reload(); await values(initial); assert.equal(posts().length, regenCount); note("regen-202-get-loss-retries-get-only-and-reloads-restored-current-seed", { runId: next, draftId: child.id, value: initial });
     result.accepted = accepted;

@@ -473,3 +473,9 @@
 .mail-compose-persistent pre {
   white-space: pre-wrap;
 }
+
+.mail-compose-persistent {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}

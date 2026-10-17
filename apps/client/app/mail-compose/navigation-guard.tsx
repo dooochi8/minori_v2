@@ -9,14 +9,14 @@ export function useMailNavigationGuard({
   selectedGardenId,
   onSelectGarden,
   onNavigation,
-  hasUnsavedDraft = false,
+  hasUnsavedDraft,
   operationPending,
 }: {
   readonly hasInput: boolean;
   readonly selectedGardenId: string;
   readonly onSelectGarden: (gardenId: string) => void;
   readonly onNavigation?: BlockerFunction;
-  readonly hasUnsavedDraft?: boolean;
+  readonly hasUnsavedDraft?: () => boolean;
   readonly operationPending?: () => boolean;
 }) {
   const [pendingGardenId, setPendingGardenId] = useState<string | null>(null);
@@ -27,7 +27,7 @@ export function useMailNavigationGuard({
       approvedGardenReset.current = false;
       return false;
     }
-    return ((operationPending?.() || hasUnsavedDraft) && (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search)) ||
+    return ((operationPending?.() || hasUnsavedDraft?.()) && (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search)) ||
       (hasInput && mailNavigationDiscardsInput(currentLocation, nextLocation, selectedGardenId));
   }, [hasInput, selectedGardenId, onNavigation, hasUnsavedDraft, operationPending]);
   const blocker = useBlocker(shouldBlock);

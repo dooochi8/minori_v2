@@ -13,7 +13,7 @@ export function mailEditorSeed(
   target: TextEditorTarget<"mail">,
 ): TextEditorSeed<"mail"> | undefined {
   return state.kind === "ready" && state.run.status === "succeeded" &&
-    state.run.outcome?.kind === "completed" && state.run.result?.kind === "text" &&
+    state.run.outcome?.kind === "completed" && state.run.result != null && state.run.result.kind !== "image" &&
     attempt?.receipt?.target === state.target && state.target.client === target.client &&
     state.run.result.reference === target.artifactId && attempt.value !== null
     ? { target, value: attempt.value } : undefined;
@@ -28,7 +28,7 @@ export function mailEditorNeedsSave(
   next: TextEditorState<"mail">,
   needed: boolean,
 ): boolean {
-  if (next.kind !== "ready") return false;
+  if (next.kind !== "ready") return previous?.target === next.target && (needed || (previous.kind === "ready" && previous.dirty));
   if (previous?.kind !== "ready" || previous.target !== next.target) return next.dirty;
   if (next.revision > previous.revision && !next.dirty) return false;
   return needed || next.dirty || next.value.subject !== previous.value.subject || next.value.body !== previous.value.body;

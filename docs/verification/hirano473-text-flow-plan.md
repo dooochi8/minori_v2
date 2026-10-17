@@ -230,3 +230,12 @@ AはonChangeのtarget/ready/operationを同期refと表示stateへ保存し、�
 Blocking first steps: 専用head/clean・上流remote固定・Issue・両親/blobを先に照合済み。Independent workstreams: 状態接続とhook/Editor寿命が結合するためmail実装は単独owner。Shared mutable state: 共有single owner472のソース/fixture/試験は独自変更しない。Smallest safe decomposition: 固定公開契約へ固有consumerだけを最小追従し、実装後の独立2レビューを分離する。既存の設計比較・how/security/UI判断は再利用し、契約が既に固定されたため別の設計パネルや新依存探索は行わない。rebase/force/PR retargetは行わない。
 
 ここから新型/関連検査、通常route build、initial/regenの202後GET喪失→GET-only再確認→手動seed保存/reload、restore pending中の切替禁止、quota1の実429・前後全10表不増、認可/unknown/遅延遮断、同D1・新連続録画、全verify/最終CI/独立2レビューを取得する。a70のCI915成功と旧local失敗原本は歴史として保持し、新版の全体成功へ読み替えない。
+
+
+### 2026-10-17 23:34 JST 0cc境界失敗と修正
+
+0cc固定の通常通しは成功したが、明示保持した空件名・空白改行本文のseed比較はGET-only回復用とquota用の両方で失敗。429は未到達。失敗原本stage-m、独立2レビューの未ready移動/保存失敗/再生成POST待ち復元競合を成功へ読み替えない。fixture2本はstopで10表dump/dispose/exit0。
+
+一時診断build（dirty:true、stage-n-diag-*）で、onAcceptedのpreserve:true、receipt.target参照一致、最新保持値を確認したのにseedがundefinedとなることを再現。AiRunTextResult.kindは任意で、共通parserはreference/contentへ正規化するため、mail側のkind===text判定が原因。共有parserは変更せず、メール側で非imageの確定textを受ける。診断consoleは削除。通常source panelの同判定も合わせた。
+
+非readyの切替リンクを閉鎖し、同期refでloading/操作中の移動を停止、unavailableでは未保存保留を維持し明示破棄確認を要求する。再生成受付待ちは同じEditorを保持したままdisabled fieldsetで後発編集/復元操作を閉じる。既存同期onAcceptedでの最新値読取と正式receipt束縛は維持。コードを単独ownerで順次修正し、独立2レビューと同じ通常画面/D1で再実証する。

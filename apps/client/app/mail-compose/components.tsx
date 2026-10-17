@@ -129,7 +129,7 @@ function MailSourcePanel({
 
   const run = detail.state.run;
   const source = run.result;
-  const structured = source?.kind === "text" ? decodeTextDraft("mail", source.content) : null;
+  const structured = source != null && source.kind !== "image" ? decodeTextDraft("mail", source.content) : null;
   const confirmed = structured !== null ? run.outcome?.kind === "completed" && ["settled", "reconciliation_pending"].includes(run.settlementStatus) : run.settlementStatus === "settled";
   if (run.featureId !== "mail" || run.status !== "succeeded" || !confirmed || source === null || source.kind === "image") {
     return (
@@ -224,7 +224,8 @@ export function MailComposeForm({
   const readyEditor = editorState?.kind === "ready" && editorState.target === editorTarget ? editorState : null;
   const seed = useMemo(() => editorTarget && observation.kind === "completed"
     ? mailEditorSeed(generationAttempt.current, generation.state, editorTarget) : undefined, [editorTarget, observation, generation.state]);
-  const editorOperationPending = readyEditor?.operation != null;
+  const editorOperationPending = editorTarget !== null && (editorState?.target !== editorTarget || editorState.kind === "loading" || (editorState.kind === "ready" && editorState.operation !== null));
+  const editorCanSwitch = editorTarget === null || mailEditorCanSwitch(editorState, editorTarget, editorNeedsSave);
   const submission = generation.state.kind === "idle" || generation.state.kind === "ready" ? generation.state.submission : undefined;
   const manualActive = observation.kind === "manual" || (generation.runId === null && observation.kind === "error" &&
     !["unauthorized", "forbidden", "identity_mismatch"].includes(observation.reason));
@@ -251,11 +252,12 @@ export function MailComposeForm({
   const navigation = useMailNavigationGuard({
     hasInput: [originalEmail, replyPoints, tone, language, subject, body].some((value) => value.length > 0) || visibleArtifacts.length > 0,
     selectedGardenId: gardenState.selectedGardenId,
-    hasUnsavedDraft: editorNeedsSave || (readyEditor?.dirty ?? false) || editorOperationPending,
+    hasUnsavedDraft: () => activeTarget.current !== null && !mailEditorCanSwitch(editorStateRef.current, activeTarget.current, editorNeedsSaveRef.current),
     onSelectGarden,
     operationPending: () => {
       const current = editorStateRef.current;
-      return current?.kind === "ready" && current.target === activeTarget.current && current.operation !== null;
+      const target = activeTarget.current;
+      return target !== null && (current?.target !== target || current.kind === "loading" || (current.kind === "ready" && current.operation !== null));
     },
   });
 
@@ -467,17 +469,17 @@ export function MailComposeForm({
       {submission?.kind === "quota_rejected" ? <p role="alert">利用枠を超えています。入力と現在の下書きは保持しています。{submission.retry === "explicit" ? "利用枠を確認した後、生成ボタンから明示的に再試行できます。" : "受付情報を消去できないため、再試行を停止しています。"}</p> : null}
       {submissionMessage ? <p role="alert">{submissionMessage}</p> : null}
 
-      {!generation.busy && !editorOperationPending && !editorNeedsSave && !readyEditor?.dirty && (otherArtifacts.length > 0 || (!manualActive && manualHasContent)) ? <nav className="mail-compose-source" aria-label="この画面で保持している編集"><p>以前の結果の下書きと生成前の手動編集へ戻れます。</p>{otherArtifacts.map(({ runId }) => <p key={runId}><Link to={mailRunLocation(searchParams.toString(), runId)}>以前の結果の編集へ戻る（{runId}）</Link></p>)}{!manualActive && manualHasContent ? <p><Link to={mailRunLocation(searchParams.toString(), null)}>生成前の手動編集へ戻る</Link></p> : null}</nav> : null}
+      {!generation.busy && editorCanSwitch && (otherArtifacts.length > 0 || (!manualActive && manualHasContent)) ? <nav className="mail-compose-source" aria-label="この画面で保持している編集"><p>以前の結果の下書きと生成前の手動編集へ戻れます。</p>{otherArtifacts.map(({ runId }) => <p key={runId}><Link to={mailRunLocation(searchParams.toString(), runId)}>以前の結果の編集へ戻る（{runId}）</Link></p>)}{!manualActive && manualHasContent ? <p><Link to={mailRunLocation(searchParams.toString(), null)}>生成前の手動編集へ戻る</Link></p> : null}</nav> : null}
 
       {editorNeedsSave && readyEditor !== null && !readyEditor.dirty ? <p role="status">編集を元に戻した場合は「版を保存」で確定してから、別の結果へ移動・再生成してください。</p> : null}
-      {editorTarget !== null ? <div className="shared-form mail-compose-persistent">
+      {editorTarget !== null ? <fieldset className="shared-form mail-compose-persistent" disabled={generation.busy}>
         <PersistentTextEditor target={editorTarget} {...(seed ? { initialDraft: seed } : {})} fieldLabels={{ subject: "件名", body: "本文" }} copyFields={["subject", "body"]} onUnauthorized={revoke} onChange={(state) => {
           if (state.target !== activeTarget.current) return;
           const needsSave = mailEditorNeedsSave(editorStateRef.current, state, editorNeedsSaveRef.current);
           editorNeedsSaveRef.current = needsSave; setEditorNeedsSave(needsSave);
           editorStateRef.current = state; setEditorState(state);
         }} />
-      </div> : null}
+      </fieldset> : null}
 
       {hasSource && manualActive ? (
         <MailSourcePanel

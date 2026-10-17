@@ -9,6 +9,10 @@ test("引継ぎは同期receiptのactivationと成功artifactへ束縛し、空�
   const attempt = { receipt: { target: runTarget, parentRunId: "old" }, value };
   const state = { kind: "ready", target: runTarget, run: { status: "succeeded", outcome: { kind: "completed" }, result: { kind: "text", reference: "artifact" } } };
   assert.deepEqual(mailEditorSeed(attempt, state, target), { target, value });
+  const { kind: _kind, ...parsedTextResult } = state.run.result;
+  assert.deepEqual(mailEditorSeed(attempt, { ...state, run: { ...state.run, result: parsedTextResult } }, target), { target, value });
+  assert.equal(mailEditorSeed(attempt, { ...state, run: { ...state.run, result: null } }, target), undefined);
+  assert.equal(mailEditorSeed(attempt, { ...state, run: { ...state.run, result: { ...parsedTextResult, kind: "image" } } }, target), undefined);
   assert.equal(mailEditorSeed(attempt, { ...state, target: { ...runTarget, activation: Symbol("returned-A") } }, target), undefined);
   assert.equal(mailEditorSeed(attempt, state, { ...target, artifactId: "other" }), undefined);
   assert.equal(mailEditorSeed(attempt, state, { ...target, client: {} }), undefined);
@@ -42,5 +46,7 @@ test("自動保存中に値を戻しても、改訂の保存確認まで結果�
   const stillDirty = ready(original.value, 2, true);
   assert.equal(mailEditorNeedsSave(original, stillDirty, true), true);
   assert.equal(mailEditorNeedsSave(stillDirty, ready(original.value, 3), true), false);
-  assert.equal(mailEditorNeedsSave(edited, { kind: "unavailable", target }, true), false);
+  assert.equal(mailEditorNeedsSave(edited, { kind: "unavailable", target }, true), true);
+  assert.equal(mailEditorNeedsSave(edited, { kind: "loading", target }, true), true);
+  assert.equal(mailEditorNeedsSave(edited, { kind: "unavailable", target: {} }, true), false);
 });
