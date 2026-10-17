@@ -3,25 +3,18 @@ import type { TextRunState } from "../text-generation/hooks.js";
 
 export interface SeisakuEditor {
   readonly draft: SeisakuDraft;
-  readonly original: { readonly runId: string; readonly draft: SeisakuDraft } | null;
   readonly edited: boolean;
 }
 
 export function createSeisakuEditor(): SeisakuEditor {
   return {
     draft: { title: "", materials: "", preparation: "", steps: "", duration: "", aim: "", safety_notes: "", how_to_play: "", arrangement: "" },
-    original: null,
     edited: false,
   };
 }
 
 export function editSeisakuField(state: SeisakuEditor, field: SeisakuOutputField, value: string): SeisakuEditor {
   return { ...state, draft: { ...state.draft, [field]: value }, edited: true };
-}
-
-export function receiveSeisakuDraft(state: SeisakuEditor, runId: string, draft: SeisakuDraft): SeisakuEditor {
-  if (state.original?.runId === runId) return state;
-  return { ...state, original: { runId, draft }, draft: state.edited ? state.draft : draft };
 }
 
 export type SeisakuRunView =

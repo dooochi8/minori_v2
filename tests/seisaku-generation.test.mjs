@@ -1,36 +1,26 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { SEISAKU_FIXTURES } from "../packages/contracts/dist/index.js";
-import { createSeisakuEditor, editSeisakuField, receiveSeisakuDraft, seisakuRunView } from "../apps/client/dist/types/app/seisaku-compose/generation-model.js";
+import { createSeisakuEditor, editSeisakuField, seisakuRunView } from "../apps/client/dist/types/app/seisaku-compose/generation-model.js";
 
 const original = SEISAKU_FIXTURES[0].draft;
-const next = { ...original, title: "次のレシピ" };
 function run(overrides = {}) {
   return { runId: "run-1", organizationId: "garden-1", userId: "user-1", featureId: "seisaku", status: "succeeded", settlementStatus: "settled", outcome: { kind: "completed", code: null }, result: { reference: "artifact-1", content: JSON.stringify(original) }, artifactIds: [], ...overrides };
 }
 
-test("初回の構造化結果を9項目へ復号し、再観察は編集を消さない", () => {
+test("認可済みの構造化結果を9項目へロスレス復号する", () => {
   const view = seisakuRunView({ kind: "ready", run: run() });
   assert.equal(view.kind, "draft");
   assert.deepEqual(view.draft, original);
-  let state = receiveSeisakuDraft(createSeisakuEditor(), "run-1", view.draft);
-  assert.deepEqual(state.draft, original);
-  state = editSeisakuField(state, "steps", " \n手で直した手順\n ");
-  state = editSeisakuField(state, "arrangement", "");
-  const observed = receiveSeisakuDraft(state, "run-1", original);
-  assert.equal(observed, state);
-  const regenerated = receiveSeisakuDraft(state, "run-2", next);
-  assert.equal(regenerated.draft.steps, " \n手で直した手順\n ");
-  assert.equal(regenerated.draft.arrangement, "");
-  assert.deepEqual(regenerated.original, { runId: "run-2", draft: next });
-  assert.equal(original.title, SEISAKU_FIXTURES[0].draft.title);
 });
 
-test("生成前に入力した編集も保持し、編集していなければ次の結果へ進む", () => {
-  const manual = editSeisakuField(createSeisakuEditor(), "safety_notes", "先生が確認する");
-  assert.equal(receiveSeisakuDraft(manual, "run-1", original).draft.safety_notes, "先生が確認する");
-  const first = receiveSeisakuDraft(createSeisakuEditor(), "run-1", original);
-  assert.deepEqual(receiveSeisakuDraft(first, "run-2", next).draft, next);
+test("生成前の手動入力は空欄・空白・改行を保持する", () => {
+  let state = editSeisakuField(createSeisakuEditor(), "steps", " \n手で直した手順\n ");
+  state = editSeisakuField(state, "arrangement", "");
+  assert.equal(state.draft.steps, " \n手で直した手順\n ");
+  assert.equal(state.draft.arrangement, "");
+  assert.equal(state.edited, true);
+  assert.equal(original.title, SEISAKU_FIXTURES[0].draft.title);
 });
 
 test("空・拒否・失敗・取消・受付不明を成功本文と区別する", () => {

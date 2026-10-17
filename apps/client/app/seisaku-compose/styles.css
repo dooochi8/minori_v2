@@ -480,3 +480,33 @@
   margin: 1.25rem 0 0;
   font-size: 0.95rem;
 }
+
+.seisaku-persistent-editor {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+}
+
+.seisaku-persistent-editor .shared-form-panel {
+  min-width: 0;
+  display: grid;
+  gap: 0.9rem;
+}
+
+.seisaku-persistent-editor textarea {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  font-size: 1rem;
+}
+
+.seisaku-persistent-editor pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.seisaku-persistent-editor textarea:focus-visible,
+.seisaku-persistent-editor button:focus-visible {
+  outline: 0.2rem solid var(--app-focus);
+  outline-offset: 0.2rem;
+}

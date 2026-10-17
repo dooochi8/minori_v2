@@ -54,13 +54,16 @@ test("製作入力は素材・年齢・季節を受け、公開状態と確認�
   assert.doesNotMatch(seisakuManifest, /runnable: true/u);
 });
 
-test("9項目の明示コピーは実状態を表示し、元出力を項目へ分割しない", () => {
+test("生成前の手動入力と生成後の認可済み保存部品を分け、原文を保持する", () => {
   assert.match(components, /navigator\.clipboard\.writeText/u);
   assert.match(model, /kind: "success"/u);
   assert.match(model, /kind: "unsupported"/u);
   assert.match(model, /kind: "failed"/u);
   assert.match(components, /AIが生成した原文（9項目）/u);
-  assert.doesNotMatch(components, /PersistentTextEditor|createDraft\(|\.save\(|\.share\(/u);
+  assert.match(components, /PersistentTextEditor target=\{target\}/u);
+  assert.match(components, /copyFields=\{SEISAKU_OUTPUT_FIELDS\}/u);
+  assert.match(components, /state.target !== activeTarget.current/u);
+  assert.doesNotMatch(components, /createDraft\(|\.save\(|\.share\(/u);
   const editAt = components.indexOf("id={`seisaku-${field}`}");
   assert.equal(editAt > components.indexOf("確認へ進む"), true);
   assert.doesNotMatch(components.slice(editAt), /reduceSeisakuCheck/u);

@@ -161,6 +161,28 @@ try {
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "late-copy-must-not-replace");
     value.actualHeldStatus = held.status(); value.afterClearSessionStatus = response.status(); value.oldBodyApplied = false; value.oldCopyApplied = false;
   });
+  await one("actual-200-copy-current-input", async ({ page, panel, prepare, holdCopy, value }) => {
+    const { draft } = await prepare();
+    const held = await holdCopy(draft);
+    const latest = "認可待ち中に入力したタイトル  ";
+    await panel.getByRole("textbox", { name: "タイトル", exact: true }).fill(latest);
+    held.release();
+    await panel.getByRole("button", { name: "コピー", exact: true }).waitFor({ state: "visible" });
+    await page.waitForFunction((expected) => navigator.clipboard.readText().then((text) => text.startsWith(expected)), latest);
+    assert.equal((await page.evaluate(() => navigator.clipboard.readText())).split("\n\n")[0], latest);
+    value.actualHeldStatus = held.status(); value.copiedLatestInput = true;
+  });
+  await one("actual-200-delayed-across-other-user", async ({ page, context, panel, prepare, holdCopy, value }) => {
+    const { draft } = await prepare();
+    const held = await holdCopy(draft);
+    const response = await context.request.post(`${origin}/api/auth/sign-in/email`, { headers: { origin }, data: { email: "member@example.test", password: "local-only-preview-password" } });
+    assert.equal(response.status(), 200);
+    held.release();
+    await page.waitForFunction(() => document.querySelector('[aria-label="下書きの編集と保存"]') === null);
+    assert.equal(await panel.count(), 0);
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "late-copy-must-not-replace");
+    value.actualHeldStatus = held.status(); value.otherUserSignInStatus = response.status(); value.oldCopyApplied = false;
+  });
   await one("other-user-and-non-member", async ({ page, context, panel, prepare, value }) => {
     const { draft, garden, runId, runURL } = await prepare(true);
     const signIn = await context.request.post(`${origin}/api/auth/sign-in/email`, { headers: { origin }, data: { email: "member@example.test", password: "local-only-preview-password" } });

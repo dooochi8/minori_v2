@@ -154,3 +154,12 @@ head`fea947b9713247a867f05ed979841055fa0a0844`、dirty=false、Node24。`hirano4
 呼出側ではstate.kind=acceptance_unknownのとき旧本文と操作を即時に隠し、コピー成功の古い表示も無効化する修正を追加。型検査と製作22件は成功。
 
 保存通し録画補助`hirano474-seisaku-persistence-browser.mjs`と境界補助`hirano474-seisaku-boundary-browser.mjs`を準備（構文のみ確認、未実行）。後者は実200を取得して遅延させ、園変更/Session401後に旧コピーと本文が復活しないことを確認する。受付202後のfixtureの実503、pendingキーのreload維持、別本人/非所属、409時の両編集保持も対象。未受領propsは呼んでいない。
+
+
+## Stage C 固定契約の統合
+
+親が中継した上流PR120の固定head `f50aaf8fd5466d91229ec7865f2702e952b06fe8` だけを通常mergeした。merge `e1eb754765d26fa047a15ad7c5fc7ba971f7a39a`、両親 `111e869a9f6f7c6a7f3e049143f3f93a86b545df` / 固定f50。15共通ファイル、競合なし。実差分と両親は専用証拠manifestへ保持する。上流は未merge、親の限定checkpointであり総合Shipping PASSではない。
+
+保存部品のtarget/initialDraft/onChange/copyFields/fieldLabels契約を実型で照合。生成前だけローカル9欄を持ち、成功後の編集/自動保存/明示版/復元/コピー/共有はPersistentTextEditorを唯一の正本にする。通知の読取snapshotは同一targetのみ採用し、未保存の離脱確認と再生成時の明示引継ぎに使う。保存済みdirty:falseも再生成の保持対象。初期seedは送信操作後の受領Run IDへ束縛し、別targetへ流用しない。reloadは認可Runのresult.referenceで既存Draftを開き、既存値をseedで上書きしない。
+
+旧head111のCI39026736683の共通試験2件失敗は原本保全済み。f50の共有owner修正を取り込み、474で共有試験を改修しない。旧CI失敗を成功へ読み替えず、最終headでverify/CI/独立2レビュー/同一DB連続録画を取得する。

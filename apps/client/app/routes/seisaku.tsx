@@ -1,4 +1,5 @@
 import "../seisaku-compose/styles.css";
+import "../shared-form/styles.css";
 
 import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
@@ -67,7 +68,7 @@ export default function Seisaku() {
           <section className="seisaku-compose-policy" aria-labelledby="seisaku-policy-title">
             <p className="step-label">CURRENT LIMITS</p>
             <h2 id="seisaku-policy-title">AIの出力は下書きです</h2>
-            <p className="seisaku-compose-policy__text">材料と年齢の前提、安全注意は人が確認してください。保存・共有は準備中です。入力本文はURL・ブラウザストレージへ保存しません。</p>
+            <p className="seisaku-compose-policy__text">材料と年齢の前提、安全注意は人が確認してください。生成後の下書きは自動保存され、版の保存・コピー・園内共有ができます。入力本文はURL・ブラウザストレージへ保存しません。</p>
           </section>
         </header>
 

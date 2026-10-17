@@ -29,6 +29,11 @@ const video = page.video();
 const errors = [];
 page.on("pageerror", (error) => errors.push(error.message));
 const steps = [];
+const runPosts = [];
+page.on("request", (request) => {
+  const pathname = new URL(request.url()).pathname;
+  if (request.method() === "POST" && (/\/organizations\/[^/]+\/ai-runs$/u.test(pathname) || /\/ai-runs\/[^/]+\/regenerations$/u.test(pathname))) runPosts.push(pathname);
+});
 const note = (name, data = {}) => { const step = { name, at: new Date().toISOString(), ...data }; steps.push(step); console.log(JSON.stringify(step)); };
 const report = { ok: false, sourceVersion, origin, ownerNodePid: process.pid, browserVersion: browser.version(), recording: { continuous: true, montage: false, width: 1280, height: 800 }, steps };
 const labels = { title: "タイトル", materials: "材料", preparation: "準備", steps: "手順", duration: "時間", aim: "ねらい", safety_notes: "安全注意", how_to_play: "遊び方", arrangement: "アレンジ" };
@@ -109,7 +114,12 @@ try {
   await panel.getByRole("button", { name: "コピー", exact: true }).click();
   await settled();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), SEISAKU_OUTPUT_FIELDS.map((field) => edited[field]).join("\n\n"));
-  note("version-restored-without-consuming-version-and-copied-in-field-order");
+  for (const field of SEISAKU_OUTPUT_FIELDS) {
+    await panel.getByRole("button", { name: `${labels[field]}をコピー`, exact: true }).click();
+    await settled();
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), edited[field]);
+  }
+  note("version-restored-without-consuming-version-and-copied-in-field-order", { individualFields: SEISAKU_OUTPUT_FIELDS });
   const shared = { ...edited, safety_notes: "共有直前に直した安全注意\n末尾の空白  " };
   await panel.getByRole("textbox", { name: "安全注意", exact: true }).fill(shared.safety_notes);
   const sharedResponse = page.waitForResponse((response) => response.request().method() === "POST" && /\/artifacts\/[^/]+\/shares$/u.test(new URL(response.url()).pathname));
@@ -139,6 +149,33 @@ try {
   assert.equal((await context.request.get(`${origin}/api/v1/shared-artifacts/${snapshot.id}`, { headers: { "X-Minori-Organization-Id": organizationId } })).status(), 404);
   assert.equal((await get(`/drafts/${draft.id}/versions`)).items.length, 20);
   note("twenty-version-ui-bound-and-share-revoked", { versions: versions.map((value) => value.version) });
+  const retained = await fields();
+  await page.locator("#seisaku-source-materials").fill(fixture.input.sourceMaterials);
+  await page.locator("#seisaku-target-age").fill(fixture.input.targetAge);
+  await page.locator("#seisaku-season").fill(fixture.input.season);
+  assert.deepEqual(await fields(), retained);
+  await page.getByRole("button", { name: "確認へ進む", exact: true }).click();
+  await page.getByRole("button", { name: "確認して続ける", exact: true }).click();
+  const regeneratedDraftResponse = page.waitForResponse((response) => response.request().method() === "POST" && /\/artifacts\/[^/]+\/drafts$/u.test(new URL(response.url()).pathname));
+  await page.getByRole("button", { name: "製作レシピを再生成", exact: true }).click();
+  const regeneratedDraft = await (await regeneratedDraftResponse).json();
+  await settled();
+  assert.notEqual(regeneratedDraft.id, draft.id);
+  assert.deepEqual(await fields(), retained);
+  assert.deepEqual(JSON.parse(regeneratedDraft.text), retained);
+  const regeneratedRunId = new URL(page.url()).searchParams.get("runId");
+  assert.notEqual(regeneratedRunId, runId);
+  assert.equal((await get(`/ai-runs/${runId}`)).result.content, original);
+  await page.reload();
+  await settled();
+  assert.deepEqual(await fields(), retained);
+  assert.equal((await get(`/drafts/${regeneratedDraft.id}`)).id, regeneratedDraft.id);
+  assert.equal(runPosts.length, 2);
+  note("saved-edits-survive-input-back-regeneration-and-reload", { regeneratedRunId, regeneratedDraftId: regeneratedDraft.id, retained, runPosts });
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  await page.screenshot({ path: path.join(outputDirectory, "narrow.png"), fullPage: true });
+  report.regeneratedRunId = regeneratedRunId; report.regeneratedDraftId = regeneratedDraft.id; report.regeneratedText = regeneratedDraft.text; report.runPostCount = runPosts.length;
   assert.deepEqual(errors, []);
   report.runId = runId; report.draftId = draft.id; report.snapshotId = snapshot.id; report.organizationId = organizationId; report.savedText = JSON.stringify(edited); report.snapshotText = snapshot.content; report.original = original; report.versionNumbers = versions.map((value) => value.version); report.ok = true;
 } catch (error) {

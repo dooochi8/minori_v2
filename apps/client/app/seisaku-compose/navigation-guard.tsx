@@ -100,7 +100,7 @@ export function SeisakuLeaveDialog({
     >
       <h2 id="seisaku-leave-title">入力内容を破棄しますか？</h2>
       <p id="seisaku-leave-description">
-        {destination === "garden" ? "園を切り替えると" : "この編集画面から移動すると"}、入力した素材・年齢・季節・レシピが失われます。自動保存はされません。必要な内容は、編集画面に戻ってコピーしてください。
+        {destination === "garden" ? "園を切り替えると" : "この編集画面から移動すると"}、入力した素材・年齢・季節と未保存の編集が失われます。生成後の下書きは、保存済みと表示された内容まで残ります。必要な変更が保存されたことを確認してください。
       </p>
       <div className="seisaku-leave-dialog__actions">
         <button ref={stayRef} className="seisaku-leave-dialog__stay" type="button" onClick={onStay}>
