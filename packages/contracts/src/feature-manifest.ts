@@ -8,6 +8,15 @@ export type ProviderFamily = (typeof PROVIDER_FAMILIES)[number];
 
 export type FeatureUiType = "form" | "chat";
 
+export const CORE6_IMAGE_OUTPUT = {
+  mimeType: "image/png",
+  imageCount: 1,
+  aspectRatio: "1:1",
+  imageSize: "1K",
+  width: 1024,
+  height: 1024,
+} as const;
+
 export interface ManifestSchema {
   readonly document: "pending";
   readonly fields: readonly string[];
@@ -25,6 +34,7 @@ export interface FeatureManifest {
   readonly inputSchema: ManifestSchema;
   readonly outputSchema: ManifestSchema;
   readonly providerPolicy: ProviderPolicy;
+  readonly imageOutput?: typeof CORE6_IMAGE_OUTPUT;
   readonly runnable: boolean;
 }
 
@@ -75,6 +85,7 @@ export const CORE6_MANIFEST: readonly FeatureManifest[] = [
     uiType: "form",
     inputSchema: schema(["テーマ", "対象年齢"]),
     outputSchema: schema(["R2画像Artifact1件"]),
+    imageOutput: CORE6_IMAGE_OUTPUT,
     providerPolicy: pendingPolicy,
     runnable: false,
   },
@@ -85,6 +96,7 @@ export const CORE6_MANIFEST: readonly FeatureManifest[] = [
     uiType: "form",
     inputSchema: schema(["内容", "画風"]),
     outputSchema: schema(["R2画像Artifact1件"]),
+    imageOutput: CORE6_IMAGE_OUTPUT,
     providerPolicy: pendingPolicy,
     runnable: false,
   },

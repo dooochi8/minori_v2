@@ -6,6 +6,9 @@ import {
   type ProviderResult,
 } from "./provider.js";
 
+export { createGeminiImageAdapter } from "./gemini-image-adapter.js";
+export type { GeminiImageAdapter, GeminiImageAdapterOptions } from "./gemini-image-adapter.js";
+
 export const PRODUCT_PROVIDER_FAMILIES = ["gemini", "claude"] as const;
 
 export type ProductProviderFamily = (typeof PRODUCT_PROVIDER_FAMILIES)[number];
@@ -38,7 +41,6 @@ export function createCiMockAdapter(options: CiMockAdapterOptions = {}): Provide
   };
 }
 
-// Gemini and Claude stay unwired. This factory must not open a network connection.
 export function createProviderAdapter(
   family: ProviderAdapterFamily,
   options: CiMockAdapterOptions = {},
