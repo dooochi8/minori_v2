@@ -32,7 +32,7 @@ try {
   evidence.gardens = organizations.map(({ id, name }) => ({ id, name }));
   page = await context.newPage();
   let posts = 0;
-  page.on("request", (request) => { if (request.method() === "POST" && /\/ai-runs$/u.test(new URL(request.url()).pathname)) posts++; });
+  page.on("request", (request) => { if (request.method() === "POST" && new URL(request.url()).pathname.endsWith("/ai-runs")) posts++; });
   page.setDefaultTimeout(20000);
   await page.goto(origin + "/_preview");
   await page.waitForTimeout(600);
