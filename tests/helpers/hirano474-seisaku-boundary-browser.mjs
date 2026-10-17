@@ -1,0 +1,199 @@
+import assert from "node:assert/strict";
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { createRequire } from "node:module";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { SEISAKU_FIXTURES } from "../../packages/contracts/dist/index.js";
+
+const [url, outputDirectory] = process.argv.slice(2);
+const origin = new URL(url).origin;
+assert.equal(new URL(url).hostname, "127.0.0.1");
+assert.equal(new URL(url).protocol, "http:");
+assert.ok(path.isAbsolute(outputDirectory));
+await mkdir(outputDirectory, { recursive: true });
+const sourceVersion = { head: execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(), dirty: execFileSync("git", ["status", "--porcelain"], { encoding: "utf8" }).trim() !== "", node: process.version };
+const require = createRequire(import.meta.url);
+const { chromium } = require("/Users/norihitohirano/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright");
+const executablePath = "/Users/norihitohirano/Library/Caches/ms-playwright/chromium_headless_shell-1234/chrome-headless-shell-mac-arm64/chrome-headless-shell";
+const browser = await chromium.launch({ headless: true, executablePath, slowMo: 50 });
+const report = { ok: false, sourceVersion, origin, ownerNodePid: process.pid, browserVersion: browser.version(), cases: [] };
+const fixture = SEISAKU_FIXTURES[0];
+async function one(name, scenario) {
+  const directory = path.join(outputDirectory, name);
+  await mkdir(directory, { recursive: true });
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, permissions: ["clipboard-read", "clipboard-write"], recordVideo: { dir: directory, size: { width: 1280, height: 800 } } });
+  await context.route("**/*", (route) => {
+    const target = new URL(route.request().url());
+    return target.origin === origin || ["blob:", "data:"].includes(target.protocol) ? route.continue() : route.abort("blockedbyclient");
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(20000);
+  page.on("dialog", (dialog) => { void dialog.accept(); });
+  const video = page.video();
+  const value = { name, ok: false, sourceVersion };
+  const panel = page.getByRole("region", { name: "下書きの編集と保存", exact: true });
+  const posts = [];
+  const releases = [];
+  page.on("request", (request) => { const pathname = new URL(request.url()).pathname; if (request.method() === "POST" && pathname.startsWith("/api/v1/")) posts.push(pathname); });
+  async function login(email = "owner@example.test") {
+    await page.goto(`${origin}/login`);
+    await page.locator("#email").fill(email);
+    await page.locator("#password").fill("local-only-preview-password");
+    const response = page.waitForResponse((item) => new URL(item.url()).pathname === "/api/auth/sign-in/email");
+    await page.getByRole("button", { name: "ログイン", exact: true }).click();
+    assert.equal((await response).status(), 200);
+  }
+  async function input(source = fixture.input.sourceMaterials) {
+    await page.locator("#seisaku-source-materials").fill(source);
+    await page.locator("#seisaku-target-age").fill(fixture.input.targetAge);
+    await page.locator("#seisaku-season").fill(fixture.input.season);
+    await page.getByRole("button", { name: "確認へ進む", exact: true }).click();
+    await page.getByRole("button", { name: "確認して続ける", exact: true }).click();
+  }
+  async function prepare(nonFirstGarden = false) {
+    await login();
+    await page.goto(`${origin}/ai/seisaku`);
+    const gardens = page.getByLabel("利用する園を選択");
+    await gardens.waitFor();
+    if (nonFirstGarden) {
+      const options = await gardens.locator("option").evaluateAll((items) => items.map((item) => item.value));
+      await gardens.selectOption(options[1]);
+    }
+    await input();
+    const response = page.waitForResponse((item) => item.request().method() === "POST" && /\/artifacts\/[^/]+\/drafts$/u.test(new URL(item.url()).pathname));
+    await page.getByRole("button", { name: "製作レシピを生成", exact: true }).click();
+    const draft = await (await response).json();
+    await panel.getByText("下書きを保存しました。", { exact: true }).waitFor();
+    const runId = new URL(page.url()).searchParams.get("runId");
+    return { draft, runId, runURL: page.url(), garden: await gardens.inputValue(), gardens };
+  }
+  async function holdCopy(draft) {
+    let enter, release;
+    const entered = new Promise((resolve) => { enter = resolve; });
+    const released = new Promise((resolve) => { release = resolve; });
+    releases.push(release);
+    let status;
+    await context.route(`**/api/v1/drafts/${draft.id}`, async (route) => {
+      if (route.request().method() !== "GET") { await route.continue(); return; }
+      const response = await route.fetch();
+      status = response.status();
+      assert.equal(status, 200);
+      const body = await response.body();
+      enter();
+      await released;
+      await route.fulfill({ response, body }).catch(() => undefined);
+    });
+    await page.evaluate(() => navigator.clipboard.writeText("late-copy-must-not-replace"));
+    await panel.getByRole("button", { name: "コピー", exact: true }).click();
+    let timeout;
+    try { await Promise.race([entered, new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error("actual draft GET was not reached")), 20000); })]); }
+    finally { clearTimeout(timeout); }
+    return { release, status: () => status };
+  }
+  try {
+    await scenario({ page, context, panel, posts, login, input, prepare, holdCopy, value });
+    value.ok = true;
+  } catch (error) {
+    value.error = error.stack;
+    report.ok = false;
+    process.exitCode = 1;
+    await page.screenshot({ path: path.join(directory, "failure.png"), fullPage: true }).catch(() => undefined);
+  } finally {
+    for (const release of releases) release();
+    await context.close();
+    value.video = path.join(directory, "continuous.webm");
+    await video.saveAs(value.video);
+    report.cases.push(value);
+    await writeFile(path.join(directory, "result.json"), JSON.stringify(value, null, 2) + "\n");
+    console.log(JSON.stringify(value));
+  }
+}
+try {
+  await one("accepted-post-auth-failure", async ({ page, posts, login, input, value }) => {
+    await login();
+    await page.goto(`${origin}/ai/seisaku`);
+    await input(`${fixture.input.sourceMaterials} fixture-after-auth-failure`);
+    const accepted = page.waitForResponse((response) => response.request().method() === "POST" && /\/organizations\/[^/]+\/ai-runs$/u.test(new URL(response.url()).pathname));
+    await page.getByRole("button", { name: "製作レシピを生成", exact: true }).click();
+    const response = await accepted;
+    assert.equal(response.status(), 202);
+    const receipt = await response.json();
+    await page.getByText("受付の結果を確認できません。重複を避けるため、もう一度生成する操作を止めています。", { exact: true }).waitFor();
+    const receiptEntries = () => page.evaluate(() => Object.entries(sessionStorage).filter(([key]) => key.includes("text-pending")));
+    const before = await receiptEntries();
+    assert.equal(before.length, 1);
+    assert.ok(before[0][1]);
+    assert.equal(await page.getByRole("region", { name: "下書きの編集と保存", exact: true }).count(), 0);
+    assert.equal(await page.locator("#seisaku-title").count(), 0);
+    assert.equal(posts.length, 1);
+    await page.reload();
+    await page.getByText("受付の結果を確認できません。重複を避けるため、もう一度生成する操作を止めています。", { exact: true }).waitFor();
+    await page.waitForTimeout(1200);
+    assert.deepEqual(await receiptEntries(), before);
+    assert.equal(posts.length, 1);
+    value.acceptedRunId = receipt.run_id; value.postCount = 1; value.pendingKeySha256 = createHash("sha256").update(before[0][1]).digest("hex"); value.pendingKeySurvivesReload = true;
+  });
+  await one("actual-200-delayed-across-garden", async ({ page, panel, prepare, holdCopy, value }) => {
+    const { draft, gardens, garden } = await prepare();
+    const held = await holdCopy(draft);
+    const options = await gardens.locator("option").evaluateAll((items) => items.map((item) => item.value));
+    await gardens.selectOption(options.find((item) => item !== garden));
+    const leave = page.getByRole("button", { name: "破棄して園を切り替える", exact: true });
+    if (await leave.count()) await leave.click();
+    held.release();
+    await page.waitForTimeout(700);
+    await page.locator("#seisaku-title").waitFor();
+    assert.equal(await page.locator("#seisaku-title").inputValue(), "");
+    assert.equal(await panel.count(), 0);
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "late-copy-must-not-replace");
+    value.actualHeldStatus = held.status(); value.oldBodyApplied = false; value.oldCopyApplied = false;
+  });
+  await one("actual-200-delayed-across-session401", async ({ page, context, panel, prepare, holdCopy, value }) => {
+    const { draft, garden } = await prepare();
+    const held = await holdCopy(draft);
+    await context.clearCookies();
+    const response = await context.request.get(`${origin}/api/v1/drafts/${draft.id}`, { headers: { "X-Minori-Organization-Id": garden } });
+    assert.equal(response.status(), 401);
+    held.release();
+    await page.waitForFunction(() => document.querySelector('[aria-label="下書きの編集と保存"]') === null);
+    assert.equal(await panel.count(), 0);
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "late-copy-must-not-replace");
+    value.actualHeldStatus = held.status(); value.afterClearSessionStatus = response.status(); value.oldBodyApplied = false; value.oldCopyApplied = false;
+  });
+  await one("other-user-and-non-member", async ({ page, context, panel, prepare, value }) => {
+    const { draft, garden, runId, runURL } = await prepare(true);
+    const signIn = await context.request.post(`${origin}/api/auth/sign-in/email`, { headers: { origin }, data: { email: "member@example.test", password: "local-only-preview-password" } });
+    assert.equal(signIn.status(), 200);
+    const run = await context.request.get(`${origin}/api/v1/ai-runs/${runId}`);
+    assert.equal(run.status(), 403);
+    await page.goto(runURL);
+    await page.getByText("この園・本人で実行結果を確認できません。入力と編集内容を破棄しました。", { exact: true }).waitFor();
+    assert.equal(await panel.count(), 0);
+    assert.equal(await page.locator("#seisaku-title").count(), 0);
+    const document = await context.request.get(`${origin}/api/v1/drafts/${draft.id}`, { headers: { "X-Minori-Organization-Id": garden } });
+    assert.ok([403, 404].includes(document.status()));
+    value.otherUserRunStatus = run.status(); value.nonMemberDraftStatus = document.status(); value.oldBodyVisible = false;
+  });
+  await one("revision409-keeps-local-edit", async ({ page, context, panel, prepare, value }) => {
+    const { draft, garden } = await prepare();
+    const external = { ...JSON.parse(draft.text), title: "別端末で保存したタイトル" };
+    const saved = await context.request.put(`${origin}/api/v1/drafts/${draft.id}`, { headers: { origin, "X-Minori-Organization-Id": garden, "Idempotency-Key": `external-${crypto.randomUUID()}` }, data: { expected_revision: draft.revision, text: JSON.stringify(external), create_version: false } });
+    assert.equal(saved.status(), 200);
+    await panel.getByRole("textbox", { name: "手順", exact: true }).fill("競合でも保持する手順");
+    const conflict = page.waitForResponse((response) => response.request().method() === "PUT" && new URL(response.url()).pathname === `/api/v1/drafts/${draft.id}` && response.status() === 409);
+    await panel.getByRole("button", { name: "版を保存", exact: true }).click();
+    await conflict;
+    await panel.getByText("別の端末で下書きが更新されました。内容を確認してから再読込してください。", { exact: true }).waitFor();
+    assert.equal(await panel.getByRole("textbox", { name: "手順", exact: true }).inputValue(), "競合でも保持する手順");
+    assert.equal(await panel.getByRole("button", { name: "園内に共有", exact: true }).isDisabled(), true);
+    const current = await context.request.get(`${origin}/api/v1/drafts/${draft.id}`, { headers: { "X-Minori-Organization-Id": garden } });
+    assert.deepEqual(JSON.parse((await current.json()).text), external);
+    value.status = 409; value.localEditPreserved = true; value.serverEditPreserved = true; value.shareDisabled = true;
+  });
+  report.ok = report.cases.every((value) => value.ok);
+} finally {
+  await browser.close();
+  await writeFile(path.join(outputDirectory, "result.json"), JSON.stringify(report, null, 2) + "\n");
+  console.log(JSON.stringify({ ok: report.ok, sourceVersion, cases: report.cases.map(({ name, ok }) => ({ name, ok })) }));
+}

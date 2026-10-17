@@ -139,3 +139,18 @@ Stage A固定版の検査: lint/boundaries/typecheck、root496件、API360件は
 Draft PRは https://github.com/dooochi8/minori_v2/pull/121 （main向け、attach済み）。旧head f3dab83のCI39025901530はai-results-modelの旧上限期待で失敗し、原本を`tmp/hirano474-evidence/ci-f3dab83-failed.log`へ保持。2eeでその修正は取り込んだが、旧CIを成功へ読み替えない。
 
 追加の製作専用HTTPシナリオは`tests/helpers/hirano474-seisaku-content-http.mjs`。実行結果は別途記録する。20版、復元/自動保存/共有の版非消費、snapshot固定、409、別園/本人/未所属/Sessionなしを対象にする。
+
+## 製作専用HTTPの中間検証
+
+head`fea947b9713247a867f05ed979841055fa0a0844`、dirty=false、Node24。`hirano474-seisaku-content-http.mjs`はexit0、52リクエスト。原本`tmp/hirano474-evidence/stage-b-content-http.log`、JSON`content-http-fea947b/result.json`。
+
+- Run`090d85a6-97ca-4a96-9fd3-3c4b3ca0c82b`、Draft`b6c9adce-a274-47d3-b1d0-82e78d5505db`。21回明示保存後の版は21〜2の20件。
+- 版2復元でrevision24、版1は期限整理後404。自動保存/復元/共有で版数が増えない。
+- snapshot`b6786f30-cb06-4546-9f4f-ba0df73b431f`は後のDraft編集で変わらない。stale保存/stale共有は409、現在値を上書きしない。
+- 別園404、別本人Draft404/Run403、Sessionなし401、園headerなし400、未所属園の共有404、管理者限定のmember閲覧404、共有解除後404。拒否応答に本文なし。最後のRun取得で原AI文字列がbyte同値。
+
+この試験は実HTTPであり、同じRunのD1直接取得や実ブラウザの代用ではない。共通clientのSession一時障害修正は次固定版待ち。
+
+呼出側ではstate.kind=acceptance_unknownのとき旧本文と操作を即時に隠し、コピー成功の古い表示も無効化する修正を追加。型検査と製作22件は成功。
+
+保存通し録画補助`hirano474-seisaku-persistence-browser.mjs`と境界補助`hirano474-seisaku-boundary-browser.mjs`を準備（構文のみ確認、未実行）。後者は実200を取得して遅延させ、園変更/Session401後に旧コピーと本文が復活しないことを確認する。受付202後のfixtureの実503、pendingキーのreload維持、別本人/非所属、409時の両編集保持も対象。未受領propsは呼んでいない。

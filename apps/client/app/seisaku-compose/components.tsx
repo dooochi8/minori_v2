@@ -56,6 +56,7 @@ export function SeisakuComposeForm({
   const generation = useTextGeneration({ featureId: "seisaku", organizationId: gardenState.selectedGardenId, userId, onUnauthorized });
   const view = useMemo(() => seisakuRunView(generation.state), [generation.state]);
   const accessDenied = seisakuAccessDenied(generation.state);
+  const hideContent = accessDenied || generation.state.kind === "acceptance_unknown";
   const [copyState, setCopyState] = useState<CopyState | null>(null);
   const [check, setCheck] = useState(createSeisakuCheckState);
   const copyControllerRef = useRef<ReturnType<typeof createSeisakuCopyController> | null>(null);
@@ -84,6 +85,10 @@ export function SeisakuComposeForm({
       setEditor((current) => receiveSeisakuDraft(current, view.runId, view.draft));
     }
   }, [accessDenied, view]);
+
+  useEffect(() => {
+    if (hideContent) copyControllerRef.current?.invalidate();
+  }, [hideContent]);
 
   const canGenerate = generation.available && check.phase === "confirmed" && !generation.busy && view.kind !== "unknown" && (
     generation.runId === null || (generation.state.kind === "ready" && ["succeeded", "failed", "cancelled"].includes(generation.state.run.status) && generation.state.run.outcome !== null)
@@ -125,11 +130,11 @@ export function SeisakuComposeForm({
     setEditor((current) => editSeisakuField(current, field, value));
   }
 
-  if (accessDenied) {
+  if (hideContent) {
     return (
       <>
         <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />
-        <p className="form-message form-message--error" role="alert">{view.message}</p>
+        <p className="form-message form-message--error" role={accessDenied ? "alert" : "status"}>{view.message}</p>
       </>
     );
   }
