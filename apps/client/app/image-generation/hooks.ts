@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useAiRunDetail } from "../ai-results/hooks";
-import { canRegenerateImageRun, fetchImageAvailability, isTerminalImageRun, submitImageRun,
+import { fetchImageAvailability, imageGenerationAction, isTerminalImageRun, submitImageRun,
   type ImageAvailability, type ImageFeatureId, type ImageGenerationInput, type ImageGenerationState } from "./model";
 
 export function useImageGeneration(options: {
@@ -59,6 +59,7 @@ export function useImageGeneration(options: {
     } else if (detail.state.kind === "ready" && detail.state.run.runId !== runId) state = { kind: "loading", runId };
     else state = { kind: "unknown", runId };
   }
+  const action = imageGenerationAction(state, runId);
   const stateRef = useRef(state);
   stateRef.current = state;
   const busy = state.kind === "submitting" || state.kind === "loading" ||
@@ -74,9 +75,10 @@ export function useImageGeneration(options: {
 
   const send = useCallback(async (input: ImageGenerationInput, regenerate: boolean) => {
     const current = stateRef.current;
-    const parentRunId = regenerate && current.kind === "ready" && canRegenerateImageRun(current.run) ? current.run.runId : undefined;
+    const currentAction = imageGenerationAction(current, runId);
     if (availability !== "available" || !options.organizationId || !options.userId || gateRef.current ||
-        (regenerate ? parentRunId === undefined : (runId !== null || (current.kind !== "idle" && current.kind !== "failed")))) return;
+        currentAction !== (regenerate ? "regenerate" : "submit")) return;
+    const parentRunId = regenerate && current.kind === "ready" ? current.run.runId : undefined;
     gateRef.current = true;
     keyRef.current = crypto.randomUUID();
     controllerRef.current?.abort();
@@ -97,7 +99,7 @@ export function useImageGeneration(options: {
     }
   }, [availability, options.organizationId, options.userId, options.featureId, options.onUnauthorized, runId, scope, setParams]);
 
-  return { runId, availability, state, busy,
+  return { runId, availability, state, busy, action,
     submit: (input: ImageGenerationInput) => send(input, false),
     regenerate: (input: ImageGenerationInput) => send(input, true),
     refresh: () => { if (runId && !(submitted.kind === "unknown" && submitted.runId === null)) { setSubmission({ scope, state: { kind: "idle" } }); detail.refresh(); } },

@@ -4,7 +4,6 @@ import { Link } from "react-router";
 
 import { AiResultMessage, RunStateSummary } from "../ai-results/components";
 import { useImageGeneration } from "../image-generation/hooks";
-import { canRegenerateImageRun } from "../image-generation/model";
 
 import { NURIE_AGES, NURIE_TEXT_MAX_LENGTH } from "@minori/contracts";
 
@@ -31,11 +30,10 @@ export function NurieComposeForm({
   const [check, setCheck] = useState(createNurieCheckState);
   const generation = useImageGeneration({ featureId: "nurie", organizationId: gardenState.selectedGardenId, userId,
     ...(onUnauthorized ? { onUnauthorized } : {}) });
-  const run = generation.state.kind === "ready" ? generation.state.run : null;
-  const canRegenerate = run !== null && canRegenerateImageRun(run);
-  const blockedByUnknown = generation.state.kind === "unknown" || (run !== null && !canRegenerate && !generation.busy);
+  const canRegenerate = generation.action === "regenerate";
+  const needsRefresh = generation.state.kind === "failed" && generation.runId !== null;
   const canGenerate = generation.availability === "available" && check.phase === "ready" &&
-    !generation.busy && !blockedByUnknown;
+    !generation.busy && generation.action !== null;
   const navigation = useNurieNavigationGuard({
     hasInput: theme.length > 0 || targetAge.length > 0,
     selectedGardenId: gardenState.selectedGardenId,
@@ -50,7 +48,7 @@ export function NurieComposeForm({
   function generate() {
     if (!canGenerate) return;
     const input = { theme, target_age: targetAge };
-    if (run !== null) void generation.regenerate(input);
+    if (canRegenerate) void generation.regenerate(input);
     else void generation.submit(input);
   }
 
@@ -155,10 +153,10 @@ export function NurieComposeForm({
           <div>
             <p className="step-label">GENERATION</p>
             <h2 id="nurie-generate-title">ぬりえの生成</h2>
-            <p id="nurie-generation-note">{generation.busy ? "生成結果を確認しています。重複して送信しないで、このままお待ちください。" : canRegenerate ? "同じテーマや変更した内容で、別の画像を生成できます。再生成は新しい実行として記録されます。" : "入力と個人情報の確認後に実行できます。生成した画像の内容を必ず確認してください。"}</p>
+            <p id="nurie-generation-note">{generation.busy ? "生成結果を確認しています。重複して送信しないで、このままお待ちください。" : needsRefresh ? "下の「状態を再確認」で元の実行を確認してから、再生成してください。入力内容は保持しています。" : canRegenerate ? "同じテーマや変更した内容で、別の画像を生成できます。再生成は新しい実行として記録されます。" : "入力と個人情報の確認後に実行できます。生成した画像の内容を必ず確認してください。"}</p>
           </div>
           <button className="nurie-compose-generate" type="submit" disabled={!canGenerate} aria-disabled={!canGenerate} aria-describedby="nurie-generation-note">
-            {generation.busy ? "生成しています…" : generation.availability !== "available" ? "ぬりえを生成（準備中）" : canRegenerate ? "別のぬりえを生成" : "ぬりえを生成"}
+            {generation.busy ? "生成しています…" : needsRefresh ? "状態の再確認が必要です" : generation.availability !== "available" ? "ぬりえを生成（準備中）" : canRegenerate ? "別のぬりえを生成" : "ぬりえを生成"}
           </button>
         </section>
       </form>
@@ -174,7 +172,7 @@ export function NurieComposeForm({
           <Link className="nurie-compose-back" to="/runs">AI結果の履歴を開く</Link>
         </AiResultMessage> : null}
         {generation.state.kind === "failed" ? <AiResultMessage title="生成を開始できませんでした" tone="error">{generation.state.message}
-          {generation.runId === null ? null : <button className="nurie-compose-copy" type="button" onClick={generation.refresh}>状態を再確認</button>}
+          {generation.runId === null ? null : <><p>元の実行状態を再確認してから、再生成してください。入力内容は保持しています。</p><button className="nurie-compose-copy" type="button" onClick={generation.refresh}>状態を再確認</button></>}
         </AiResultMessage> : null}
       </div>
       {navigation.pending !== null ? (
