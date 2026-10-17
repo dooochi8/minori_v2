@@ -18,16 +18,24 @@ const { chromium } = require("/Users/norihitohirano/.cache/codex-runtimes/codex-
 const executablePath = "/Users/norihitohirano/Library/Caches/ms-playwright/chromium_headless_shell-1234/chrome-headless-shell-mac-arm64/chrome-headless-shell";
 const browser = await chromium.launch({ headless: true, executablePath, slowMo: 65 });
 const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, permissions: ["clipboard-read", "clipboard-write"], recordVideo: { dir: path.join(outputDirectory, "videos"), size: { width: 1280, height: 800 } } });
+let closing = false;
+const transportFailures = [];
 await context.route("**/*", async (route) => {
-  const target = new URL(route.request().url());
-  if (target.origin !== origin && !["data:", "blob:"].includes(target.protocol)) return route.abort("blockedbyclient");
-  if (target.origin === origin && target.pathname.startsWith("/api/")) {
-    const response = await route.fetch({ timeout: 180000, maxRedirects: 0 });
-    const body = await response.body();
-    console.log(JSON.stringify({ realBufferedResponse: true, method: route.request().method(), status: response.status(), path: target.pathname, bytes: body.length }));
-    return route.fulfill({ response, body });
+  const request = route.request();
+  const target = new URL(request.url());
+  try {
+    if (target.origin !== origin && !["data:", "blob:"].includes(target.protocol)) return await route.abort("blockedbyclient");
+    if (target.origin === origin && target.pathname.startsWith("/api/")) {
+      const response = await route.fetch({ timeout: 180000, maxRedirects: 0 });
+      const body = await response.body();
+      console.log(JSON.stringify({ realBufferedResponse: true, method: request.method(), status: response.status(), path: target.pathname, bytes: body.length }));
+      return await route.fulfill({ response, body });
+    }
+    return await route.continue();
+  } catch (error) {
+    if (!closing) transportFailures.push({ method: request.method(), path: target.pathname, error: String(error) });
+    await route.abort("failed").catch(() => undefined);
   }
-  return route.continue();
 });
 const page = await context.newPage();
 page.setDefaultTimeout(180000);
@@ -184,6 +192,7 @@ try {
   await page.screenshot({ path: path.join(outputDirectory, "narrow.png"), fullPage: true });
   report.regeneratedRunId = regeneratedRunId; report.regeneratedDraftId = regeneratedDraft.id; report.regeneratedText = regeneratedDraft.text; report.runPostCount = runPosts.length;
   assert.deepEqual(errors, []);
+  assert.deepEqual(transportFailures, []);
   report.runId = runId; report.draftId = draft.id; report.snapshotId = snapshot.id; report.organizationId = organizationId; report.savedText = JSON.stringify(edited); report.snapshotText = snapshot.content; report.original = original; report.versionNumbers = versions.map((value) => value.version); report.ok = true;
 } catch (error) {
   report.finalURL = page.url();
@@ -192,6 +201,8 @@ try {
   note("failed", { message: error.message });
   await page.screenshot({ path: path.join(outputDirectory, "failure.png"), fullPage: true }).catch(() => undefined);
 } finally {
+  closing = true;
+  report.transportFailures = transportFailures;
   await context.close();
   report.video = path.join(outputDirectory, "continuous-persistence.webm");
   await video.saveAs(report.video);

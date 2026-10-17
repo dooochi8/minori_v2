@@ -194,3 +194,10 @@ head5ef814b/clean/Node24の未収集方式では境界8/12成功、3件CDP本文
 親が許可したPR120固定379cac68e27dad4760963c0b9e1de3287628086aだけを通常merge。commitbc087c77b208963408535f21035a39ad29e390d5、両親5ef814be9b758e00e3179490d21494c595284935/379。共有4パスのblob完全一致、固有17パスblob保持、競合なし。stage-f-379-merge-before/after.jsonと全diffに固定。上流のClipboard失敗と保存の独立契約を採用し、通常製作routeで取り直す。受付後Run GETの再観察とreceipt契約は依然未受領であり、共有single ownerを維持する。
 
 固定379の通常製作routeへClipboard NotAllowedError回帰を追加。実認可Draft GET後のwriteTextだけを拒否注入し、入力継続/自動保存/版非消費/reload保持/余分なRun POSTなしを確認する。OS権限UI拒否とは区別する。実測結果は次固定版へ記録する。
+
+
+Stage F head71edd79/cleanで型・lint・製作/共有editor/IndexedDB関連48件・通常client build成功。通常製作routeの保存通しは新版でも成功し、80.84秒/1280x800/currentTime1.021755/errorなし。Run3c8da521-4474-4a1d-8a4a-f73ebf238782、再生成Run4997667e-ae01-480f-b642-cd3ab9d3c06b。stop改行→同D1で9欄/Run親子/Draft/原文/共有/20版/Provider7/credit7一致→正常dispose/exit0。原本stage-f-persistence-green-manifest.json。
+
+13境界は受付後認可503のpending維持、園/Session401遅延200排除、現在入力copyまで4件を完了した後、context終了で実応答bodyがdisposedとなる検証側の未捕捉例外で中断。suite成功にしない。stage-f-boundary-harness-failure.jsonと全logを保持。終了フラグ後の破棄だけを吸収し、通常実行中のtransport失敗は記録してcaseを不合格にする。製品source/判定値は変えず、境界のみ取り直す。保存通しは同じ製品/設定/入力/受入条件で、変更はhelper終了処理だけのため再利用する。
+
+HTTP52の5ef証拠も、5ef..現headでAPI製品/packages/HTTP脚本が不変であることを確認してAPI範囲に限り再利用。新shared editorのコピー拒否回帰や受付GET回復の代替にはしない。
