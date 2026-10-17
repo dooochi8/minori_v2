@@ -13,7 +13,7 @@
 - [x] Issueを再取得し、Team hirano / Project minori_v2を確認する。
 - [x] 専用managed worktreeと担当branchを確保し、IssueをIn Progressにする。
 - [x] howで現行のメール入力・元出力・編集境界を追う。
-- [ ] architectのGround、Sketch、Implementを実施する。Sketchは472契約受領後に、メールconsumerの構造だけを比較する。共通契約を代替設計しない。
+- [x] architectのGroundとSketchを実施する。独立2案とcross-judgeからRun別編集bufferを採用した。Implement照合は以下に記録する。
 - [ ] メール固有差分を実装する。担当チャット自身が単一の実装ownerとして書き、独立レビューで担当を分ける。
 - [ ] 受入条件を実HTTP、local D1、実ブラウザで検証する。
 - [ ] 同じ固定headと受入条件に対する独立した2レビューを完了する。
@@ -74,11 +74,38 @@ HTTP受付と結果GETを通し、empty、refused、failed、acceptance_unknown�
 
 poteto-mode、how、verify、security-review、search-first、model-the-domain、technical-writing、unslopを適用する。architectのSketchと実装照合は472契約受領後に実施する。共通依存は既存472成果を利用し、追加依存は導入しない。UIの設計・実装確認はplan-design-reviewとemil-design-engを対象の導線だけに適用する。rebase、force、PRのマージ、deploy、本番runnable化は明示の禁止に従い行わない。親が具体的に許可した472依存版だけを担当branchへ通常mergeできる。実Provider品質・本番・iOSは今回のローカル合格から推定しない。
 
-## 未受領の依存
+## 受領済みのRun依存と未受領の保存依存
 
-472の検証済みPR、branch、base/head SHA、契約文書、fixture起動方法、run結果とdraftの構造化形式、scope復元方法、失敗コード、ローカルserver-owned注入方法は親から未受領。Stage Bの接続は未着手。
+親が明示したPR #120の固定head `2b0387147c1f9a438e044662137e9f4877d71124`、base `f1cd4a7e20744ae11987ff207c2eeee55da2e3b9`を通常mergeした。mergeは `f9894864a7571ec318f27434afeb35bdaa3a114d`、両親は `6ae416e630f76ba3aa362342923b08f6120cd8f7` と固定2b。19ファイルを競合なく取り込んだ。未merge上流であり、mainに取り込まれたとは扱わない。
+
+固定2bはRun/client/codec/loopback fixtureを実装している。Draft/Version/ShareSnapshot endpointとPersistentTextEditorは未実装のため利用しない。次の親指定checkpointを待つ。2bの既知CI失敗（旧8193文字上限期待）を473から共通試験の変更で隠さない。
 
 
 読み取り調査は `mail_source_grounding` が担当した。ランタイム記録 `/Users/norihitohirano/.codex/sessions/2026/10/17/rollout-2026-10-17T19-04-37-01a14952-0fbb-7161-833b-c161454e4a81.jsonl` のturn_contextは `gpt-6.1-sol/xhigh`。同担当のno-comments監査では、Stage Aの試験追加にコメント・抑制追加なし、削除候補0件、MUST KILLなしだった。独立した最終2レビューの代わりにはしない。
 
-`executeMailReply` は現在attemptNumberを1に固定し、AbortSignalとproviderRequestIdの受渡しを公開していない。既存ProviderAdapterと画像実行関数にはそれらの契約がある。472のworker接続で必要な場合は、このメール固有ファイルで受渡しを追加する。472の未受領契約を想定した署名変更はまだ行わない。
+固定2bの契約では共通executeTextFeature wrapperがattemptNumber、AbortSignal、providerRequestIdを扱う。executeMailReplyの既存署名を維持し、二重Provider呼出を追加しない。Stage Aでの署名不足という懸念はこの照合により解消した。
+
+
+## Stage Bの設計判断
+
+Ground: 共通useTextGenerationが受付キー、POST、URLrunId/organizationId更新、認可GET、scope/abort判定を所有する。consumerは受付を再実装しない。現routeはsourceなしでもraw organizationIdをkeyに含むため、初回生成後のURL追加だけで入力が消える。このkeyを本人・実選択園・legacy sourceへ限定する。
+
+Sketch: Aは単一メール状態機械＋内部遷移ticket、Bは安定した入力Form＋Run別編集buffer。親の採点はA 19/25、B 21/25（確認/保全、認可/URL、共通契約、interface、検証/移行の5軸）。独立cross-judgeもA19/B21でBを推奨した。Aのticketは共通submitが受理Run IDを返さず外部PUSHと厳密に照合できないため不採用。Bをbaseとし、Aのcompleted outcome確認、同一Run再取得で編集不変、空文字編集でもrevisionを増やす条件を採用する。
+
+Usage: FormはuseTextGenerationに確認済みmailInputToWireを渡す。確認と生成を別操作に保つ。共通stateをobserveMailRunで分類し、現在の認可済みRunの原文とそのRunの編集だけを表示する。Run別bufferはForm寿命のメモリに限り、永続store・保存版の代替ではない。生成前の手動slotと旧Runに戻る明示リンクを表示し、再生成前に旧編集が残ることを伝える。
+
+Shape: pureなメール結果分類・buffer遷移をmail-compose内に置き、既存Formが入力、共通hook、表示、コピー認可を統合する。新しい汎用controllerやHTTP層は作らない。結果の原文はロスレスcodecで復号し、parseMailOutputで再trimしない。コピーは空白のみを内容なしとする既存案内を維持し、非空内容の前後空白・改行はそのまま渡す。
+
+認可とnavigation: 非所属URL園は先頭園へ代替せず操作を出さない。初回URLの園追加は実選択園と同じならsemantic scope不変。Run変更時は旧本文/コピーを隠し、新Runの認可GET後だけ該当bufferを表示する。本人/園/source/401でbufferとコピー試行を破棄する。コピーはclient.authorize後にもscope/Run/編集revision/attemptを照合してから実Clipboardへ渡す。園変更は確認後に生成URLを解除し、旧URL園へ再固定されるのを防ぐ。
+
+Tradeoff: Run別bufferのメモリ使用と画面寿命だけの復元を受け入れ、URL遷移ticketと原文/編集の取り違えを減らす。保存後reload復元は次の共通保存checkpointの受入であり、今回のメモリbufferで達成したとは扱わない。
+
+独立案は `/tmp/hirano473-design/a/design.md` と `/tmp/hirano473-design/b/design.md`。explorerの読取専用制約により子は本文を返し、親が独立出力先へ保存した。2候補のruntimeは順に `rollout-2026-10-17T19-28-14-01a14967-b046-74a2-b5e6-2e02bc123fc6.jsonl`、`rollout-2026-10-17T19-28-28-01a14967-e56a-7693-9f07-482f9c0ff633.jsonl`。turn_contextでgpt-6.1-sol/xhighを照合した。同モデルでありモデル多様性の保証ではない。
+
+Implementation reconciliation: 既存Formの公開propsを維持し、必要な状態知識をpure modelへ集める。独立workspace UIへの全面分割は、次の共通保存Editorに置き換える際の転送層を増やすため行わない。BのRun別保全・認可境界は変えない。実装後にHTTP/DB/ブラウザの観測と照合する。
+
+## 検査checkpoint
+
+取り込み前6aeのpnpm verifyはexit 0。基本508、API360、DB15件、fail/cancel/skip 0、lint/境界/型/build成功。検査開始時ea45と6aeで製品/試験コードは同一、文書1行だけ異なる。ログは専用worktreeの `tmp/hirano473-evidence/stage-a-verify.log`。
+
+取り込み後f989はfrozen install、typecheck成功。空きport5493で固定2bのfixture --checkがexit 0。生ログ `tmp/hirano473-evidence/checkpoint-2b-http.log`。原文ログに入力SHAを付けておらず、親記録の実行順と固定headで版を対応付ける。メールconsumer実装後の実ブラウザや保存経路の合格ではない。

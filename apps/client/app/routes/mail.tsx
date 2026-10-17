@@ -6,6 +6,7 @@ import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
 import { shellGardenStatus, type GardenState } from "../garden-model";
 import { MailComposeForm } from "../mail-compose/components";
+import { selectTextRunGarden } from "../text-generation/hooks";
 import { useSearchParams, Link } from "react-router";
 
 export function meta() {
@@ -25,7 +26,7 @@ function MailGardenMessage({ state }: { readonly state: GardenState }) {
 
 export default function Mail() {
   const session = useSession();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const sourceRunId = searchParams.get("sourceRunId") ?? "";
   const sourceOrganizationId = searchParams.get("organizationId") ?? "";
   const user = session.state.kind === "authenticated" ? session.state.session.user : null;
@@ -34,9 +35,23 @@ export default function Mail() {
     identityKey: user?.id ?? "",
     onUnauthorized: session.refresh,
   });
-  const selectedGardenId = gardens.state.kind === "ready" ? gardens.state.selectedGardenId : "";
+  const gardenState = selectTextRunGarden(gardens.state, searchParams);
+  const selectedGardenId = gardenState.kind === "ready" ? gardenState.selectedGardenId : "";
+  const runScopeInvalid = searchParams.has("runId") && gardenState.kind === "ready" &&
+    (!sourceOrganizationId || !gardenState.gardens.some((garden) => garden.id === sourceOrganizationId));
   const sourceScopeReady = sourceRunId.length > 0 && sourceOrganizationId.length > 0 && selectedGardenId === sourceOrganizationId;
-  const scopeKey = JSON.stringify([user?.id ?? "", selectedGardenId, sourceRunId, sourceOrganizationId]);
+  const scopeKey = JSON.stringify([user?.id ?? "", selectedGardenId, sourceRunId, sourceRunId ? sourceOrganizationId : ""]);
+
+  function chooseGarden(gardenId: string) {
+    if (gardenId === selectedGardenId) return;
+    setSearchParams((previous) => {
+      const next = new URLSearchParams(previous);
+      next.delete("runId");
+      if (!sourceRunId) next.delete("organizationId");
+      return next;
+    });
+    gardens.choose(gardenId);
+  }
 
   if (session.state.kind !== "authenticated" || user === null) {
     return <SessionEntry state={session.state} refresh={session.refresh} />;
@@ -46,7 +61,7 @@ export default function Mail() {
     <AppFrame
       active="runs"
       user={user}
-      gardenStatus={shellGardenStatus(gardens.state)}
+      gardenStatus={shellGardenStatus(gardenState)}
       onUserAction={session.recordActivity}
     >
       <div className="mail-compose-page">
@@ -54,19 +69,21 @@ export default function Mail() {
           <Link className="mail-compose-back" to="/runs">← AI結果へ戻る</Link>
           <p className="eyebrow">MAIL REPLY</p>
           <h1>メール返信を整える</h1>
-          <p>受信メールと返信の要点を入力し、件名と本文を手動で整えます。生成・送信はまだ行いません。</p>
+          <p>受信メールと返信の要点を確認し、件名と本文の下書きを整えます。メールは送信しません。</p>
           <section className="mail-compose-policy" aria-labelledby="mail-policy-title">
             <p className="step-label">CURRENT LIMITS</p>
-            <h2 id="mail-policy-title">生成・送信・課金・永続保存は無効です</h2>
-            <p className="mail-compose-policy__text">この画面は入力と手動編集だけを提供します。入力本文はURL・ログ・ブラウザストレージへ保存しません。</p>
+            <h2 id="mail-policy-title">作成した文面は送信前に確認してください</h2>
+            <p className="mail-compose-policy__text">生成できる環境でのみ下書きを作成できます。入力材料と手動編集は再読み込みで失われます。編集の保存・共有は準備中です。</p>
           </section>
         </header>
 
-        {gardens.state.kind === "ready" ? (
+        {runScopeInvalid ? (
+          <p className="form-message form-message--error" role="alert">この結果の園を確認できません。所属する園のメール画面から開き直してください。<Link to="/ai/mail">メール入力を開く</Link></p>
+        ) : gardenState.kind === "ready" ? (
           <MailComposeForm
             key={scopeKey}
-            gardenState={gardens.state}
-            onSelectGarden={gardens.choose}
+            gardenState={gardenState}
+            onSelectGarden={chooseGarden}
             onRefreshGardens={gardens.refresh}
             sourceRunId={sourceRunId}
             sourceOrganizationId={sourceOrganizationId}
@@ -76,8 +93,8 @@ export default function Mail() {
           />
         ) : (
           <>
-            <GardenSelector state={gardens.state} onSelect={gardens.choose} onRetry={gardens.refresh} />
-            <MailGardenMessage state={gardens.state} />
+            <GardenSelector state={gardenState} onSelect={chooseGarden} onRetry={gardens.refresh} />
+            <MailGardenMessage state={gardenState} />
           </>
         )}
       </div>

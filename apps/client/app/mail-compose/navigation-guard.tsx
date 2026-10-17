@@ -15,8 +15,8 @@ export function useMailNavigationGuard({
 }) {
   const [pendingGardenId, setPendingGardenId] = useState<string | null>(null);
   const shouldBlock = useCallback<BlockerFunction>(({ currentLocation, nextLocation }) => (
-    hasInput && mailNavigationDiscardsInput(currentLocation, nextLocation)
-  ), [hasInput]);
+    hasInput && mailNavigationDiscardsInput(currentLocation, nextLocation, selectedGardenId)
+  ), [hasInput, selectedGardenId]);
   const blocker = useBlocker(shouldBlock);
 
   useEffect(() => {

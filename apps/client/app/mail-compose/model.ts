@@ -4,12 +4,14 @@ export type MailClipboardWriter = (value: string) => Promise<void>;
 export function mailNavigationDiscardsInput(
   current: Readonly<{ pathname: string; search: string }>,
   next: Readonly<{ pathname: string; search: string }>,
+  selectedGardenId = "",
 ): boolean {
   if (current.pathname !== next.pathname) return true;
   const currentSearch = new URLSearchParams(current.search);
   const nextSearch = new URLSearchParams(next.search);
   return ["sourceRunId", "organizationId"].some((name) => (
-    (currentSearch.get(name) ?? "") !== (nextSearch.get(name) ?? "")
+    (currentSearch.get(name) ?? (name === "organizationId" ? selectedGardenId : "")) !==
+    (nextSearch.get(name) ?? (name === "organizationId" ? selectedGardenId : ""))
   ));
 }
 

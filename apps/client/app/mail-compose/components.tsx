@@ -1,11 +1,18 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router";
+import { mailInputToWire, parseMailInput } from "@minori/contracts";
+
+import { useTextGeneration } from "../text-generation/hooks";
+import { TextClientError } from "../text-generation/client";
+import { activeMailEdit, attachMailSource, createMailEditBuffers, editMailBuffer, mailBuffersHaveContent, mailRunLocation, observeMailRun, rememberMailResult } from "./generation-model";
+import { MailGenerationResult } from "./generation-result";
 
 import { useAiRunDetail, type AiRunPageError } from "../ai-results/hooks";
 import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
 import { createMailCopyController } from "./model";
 import { MailLeaveDialog, useMailNavigationGuard } from "./navigation-guard";
-import { createMailCheckState, reduceMailCheck } from "./phases";
+import { createMailCheckState, mailWire, reduceMailCheck } from "./phases";
 
 export const MAIL_TONE_OPTIONS = [
   { value: "", label: "選択してください（任意）" },
@@ -167,38 +174,102 @@ export function MailComposeForm({
   const [replyPoints, setReplyPoints] = useState("");
   const [tone, setTone] = useState("");
   const [language, setLanguage] = useState("");
-  const [subject, setSubject] = useState("");
-  const [body, setBody] = useState("");
-  const [copyState, setCopyState] = useState<CopyState | null>(null);
+  const [buffers, setBuffers] = useState(createMailEditBuffers);
+  const [copyState, setCopyState] = useState<{ scope: string; value: CopyState } | null>(null);
+  const [accessRevoked, setAccessRevoked] = useState(false);
+  const [searchParams] = useSearchParams();
   const [check, setCheck] = useState(createMailCheckState);
   const copyControllerRef = useRef<ReturnType<typeof createMailCopyController> | null>(null);
+  const copyAbortRef = useRef<AbortController | null>(null);
+  const copyScopeRef = useRef("");
+  const revoke = useCallback(() => {
+    copyScopeRef.current = "";
+    copyAbortRef.current?.abort();
+    copyControllerRef.current?.invalidate();
+    setAccessRevoked(true);
+    setBuffers(createMailEditBuffers());
+    setOriginalEmail(""); setReplyPoints(""); setTone(""); setLanguage("");
+    setCheck(createMailCheckState()); setCopyState(null);
+    onUnauthorized?.();
+  }, [onUnauthorized]);
+  const generation = useTextGeneration({ featureId: "mail", organizationId: gardenState.selectedGardenId, userId, onUnauthorized: revoke });
+  const observation = useMemo(() => observeMailRun(generation.state, generation.runId), [generation.state, generation.runId]);
+  const entry = activeMailEdit(buffers, observation);
+  const subject = entry?.draft.subject ?? "";
+  const body = entry?.draft.body ?? "";
+  const copyScope = JSON.stringify([generation.runId, observation.kind, entry?.revision ?? -1]);
+  copyScopeRef.current = accessRevoked ? "" : copyScope;
   const hasSource = sourceRunId.length > 0 && sourceOrganizationId.length > 0;
+  const terminalRun = generation.state.kind === "ready" && ["succeeded", "failed", "cancelled"].includes(generation.state.run.status) && generation.state.run.outcome !== null;
+  const canGenerate = !accessRevoked && generation.available && !generation.busy && check.phase === "confirmed" &&
+    observation.kind !== "acceptance_unknown" && (!hasSource || sourceScopeReady) &&
+    (generation.runId === null || terminalRun);
+  const otherEdits = [...buffers].filter(([id, buffer]) => id !== (generation.runId ?? "") && (buffer.draft.subject.length > 0 || buffer.draft.body.length > 0));
+
+  useEffect(() => {
+    setBuffers((current) => rememberMailResult(current, observation));
+  }, [observation]);
   const navigation = useMailNavigationGuard({
-    hasInput: [originalEmail, replyPoints, tone, language, subject, body].some((value) => value.length > 0),
+    hasInput: [originalEmail, replyPoints, tone, language, subject, body].some((value) => value.length > 0) || mailBuffersHaveContent(buffers),
     selectedGardenId: gardenState.selectedGardenId,
     onSelectGarden,
   });
 
   useEffect(() => {
     return () => {
+      copyScopeRef.current = "";
+      copyAbortRef.current?.abort();
       copyControllerRef.current?.invalidate();
     };
   }, []);
 
-  async function copyField(field: CopyField, value: string) {
+  function invalidateCopy() {
+    copyAbortRef.current?.abort();
+    copyControllerRef.current?.invalidate();
     setCopyState(null);
-    const copyController = copyControllerRef.current ?? (copyControllerRef.current = createMailCopyController());
-    const writer = typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function"
-      ? (text: string) => navigator.clipboard.writeText(text)
-      : undefined;
-    const request = copyController.copy(value, writer);
-    const outcome = await request.promise;
-    if (!copyController.isCurrent(request.attempt)) return;
-    setCopyState({ field, kind: outcome.kind });
   }
 
+  function editField(field: CopyField, value: string) {
+    invalidateCopy();
+    setBuffers((current) => editMailBuffer(current, observation, field, value));
+  }
+
+  async function generate() {
+    if (!canGenerate) return;
+    const parsed = parseMailInput(mailWire({ originalEmail, replyPoints, tone, language }));
+    if (parsed.kind !== "accepted") return;
+    const input = { ...mailInputToWire(parsed.value) };
+    if (generation.runId === null) await generation.submit(input);
+    else await generation.regenerate(input);
+  }
+
+  async function copyField(field: CopyField, value: string) {
+    invalidateCopy();
+    const expectedScope = copyScope;
+    const controller = new AbortController(); copyAbortRef.current = controller;
+    const current = () => !controller.signal.aborted && copyScopeRef.current === expectedScope;
+    try {
+      await generation.client.authorize(controller.signal);
+      if (!current()) return;
+      const copyController = copyControllerRef.current ?? (copyControllerRef.current = createMailCopyController());
+      const writer = typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function"
+        ? (text: string) => navigator.clipboard.writeText(text) : undefined;
+      const request = copyController.copy(value, writer);
+      const outcome = await request.promise;
+      await generation.client.authorize(controller.signal);
+      if (!current() || !copyController.isCurrent(request.attempt)) return;
+      setCopyState({ scope: expectedScope, value: { field, kind: outcome.kind } });
+    } catch (error) {
+      if (!current()) return;
+      if (error instanceof TextClientError && (error.code === "unauthorized" || error.code === "forbidden")) revoke();
+      else setCopyState({ scope: expectedScope, value: { field, kind: "failed" } });
+    }
+  }
+
+  if (accessRevoked) return <section role="alert"><h2>利用権限を確認できません</h2><p>入力と編集を破棄しました。園情報を再確認してください。</p><button type="button" onClick={onRefreshGardens}>園情報を再確認する</button></section>;
+
   const form = (
-    <form className="mail-compose-form" onSubmit={(event) => event.preventDefault()} noValidate>
+    <form className="mail-compose-form" onSubmit={(event) => { event.preventDefault(); void generate(); }} noValidate>
       <section className="mail-compose-card mail-compose-card--inputs" aria-labelledby="mail-input-title">
         <div className="mail-compose-card__heading">
           <div>
@@ -264,7 +335,7 @@ export function MailComposeForm({
         </div>
 
         <p className="mail-compose-privacy" id="mail-privacy-note">
-          入力内容と編集内容はこの画面内のメモリだけで扱います。外部送信や永続保存は行わず、ページ・園・Sessionを切り替えると失われます。入力がある間の画面移動・園切替は、破棄前に確認します。Session失効時は安全のため確認せず破棄します。個人情報は必要最小限にしてください。
+          生成を実行すると、入力した材料を処理に送信します。入力材料と手動編集は再読み込みで失われます。画面移動・園切替は破棄前に確認し、Session失効時は安全のため破棄します。生成結果は本人・園の権限を確認して再取得します。個人情報は必要最小限にしてください。
         </p>
         {check.error !== null ? <p className="form-message form-message--error" role="alert">{check.error}</p> : null}
         {check.phase === "input" ? (
@@ -291,7 +362,7 @@ export function MailComposeForm({
               <h2 id="mail-privacy-title">個人情報の確認</h2>
             </div>
           </div>
-          <p className="mail-compose-privacy">入力に個人情報が含まれるときは、実行前に確認します。この画面は外部へ送信しません。</p>
+          <p className="mail-compose-privacy">入力に個人情報が含まれるときは、実行前に確認します。ここで確認するだけでは生成を開始しません。</p>
           <div className="mail-compose-check-actions">
             <button className="mail-compose-secondary" type="button" onClick={() => setCheck((current) => reduceMailCheck(current, { type: "confirm" }))}>
               確認して続ける
@@ -303,15 +374,15 @@ export function MailComposeForm({
         </section>
       ) : null}
 
-      {check.phase === "unpublished" ? (
+      {check.phase === "confirmed" ? (
         <section className="mail-compose-card" role="status" aria-labelledby="mail-unpublished-title">
           <div className="mail-compose-card__heading">
             <div>
               <p className="step-label">UNPUBLISHED</p>
-              <h2 id="mail-unpublished-title">この機能はまだ公開されていません</h2>
+              <h2 id="mail-unpublished-title">{generation.available ? "入力内容を確認しました" : "この機能はまだ公開されていません"}</h2>
             </div>
           </div>
-          <p className="mail-compose-privacy">生成は始まりません。件名と本文は手動のままです。メールは送信しません。</p>
+          <p className="mail-compose-privacy">{generation.available ? "下の生成ボタンで返信文面の下書きを作成します。メールは送信しません。" : "生成は始まりません。件名と本文は手動のままです。メールは送信しません。"}</p>
           <div className="mail-compose-check-actions">
             <button className="mail-compose-copy" type="button" onClick={() => setCheck((current) => reduceMailCheck(current, { type: "back" }))}>
               入力に戻る
@@ -320,24 +391,26 @@ export function MailComposeForm({
         </section>
       ) : null}
 
-      {hasSource ? (
+      <MailGenerationResult observation={observation} />
+
+      {otherEdits.length > 0 ? <nav className="mail-compose-source" aria-label="この画面で保持している編集"><p>以前の編集を確認できます。結果を切り替えても、編集はこの画面を開いている間保持します。</p>{otherEdits.map(([id]) => <p key={id}><Link to={mailRunLocation(searchParams.toString(), id || null)}>{id ? `以前の結果の編集へ戻る（${id}）` : "生成前の手動編集へ戻る"}</Link></p>)}</nav> : null}
+
+      {hasSource && entry !== null ? (
         <MailSourcePanel
           enabled={sourceScopeReady}
           runId={sourceRunId}
           organizationId={sourceOrganizationId}
           userId={userId}
           canUseSource={body.length === 0}
-          {...(onUnauthorized ? { onUnauthorized } : {})}
+          onUnauthorized={revoke}
           onUseSource={(content) => {
-            const copyController = copyControllerRef.current ?? (copyControllerRef.current = createMailCopyController());
-            copyController.invalidate();
-            setBody(content);
-            setCopyState({ field: "body", kind: "source_attached" });
+            invalidateCopy();
+            setBuffers((current) => attachMailSource(current, observation, content));
           }}
         />
       ) : null}
 
-      <section className="mail-compose-card" aria-labelledby="mail-edit-title">
+      {entry !== null ? <section className="mail-compose-card" aria-labelledby="mail-edit-title">
         <div className="mail-compose-card__heading">
           <div>
             <p className="step-label">MANUAL EDIT</p>
@@ -353,7 +426,7 @@ export function MailComposeForm({
               件名をコピー
             </button>
           </div>
-          <input id="mail-subject" type="text" value={subject} onChange={(event) => { const copyController = copyControllerRef.current ?? (copyControllerRef.current = createMailCopyController()); copyController.invalidate(); setCopyState(null); setSubject(event.currentTarget.value); }} placeholder="件名を入力" />
+          <input id="mail-subject" type="text" value={subject} onChange={(event) => editField("subject", event.currentTarget.value)} placeholder="件名を入力" />
         </div>
 
         <div className="mail-compose-edit-field">
@@ -363,20 +436,21 @@ export function MailComposeForm({
               本文をコピー
             </button>
           </div>
-          <textarea id="mail-body" value={body} onChange={(event) => { const copyController = copyControllerRef.current ?? (copyControllerRef.current = createMailCopyController()); copyController.invalidate(); setCopyState(null); setBody(event.currentTarget.value); }} placeholder="本文を入力、または確認済みの元出力を明示操作で入れます。" spellCheck="false" />
+          <textarea id="mail-body" value={body} onChange={(event) => editField("body", event.currentTarget.value)} placeholder="本文を入力、または確認済みの元出力を明示操作で入れます。" spellCheck="false" />
         </div>
 
-        {copyState ? <p className="mail-compose-copy-status" role="status" aria-live="polite">{copyStateMessage(copyState)}</p> : null}
-      </section>
+        {[...subject].length > 4096 || [...body].length > 4096 ? <p role="alert">件名と本文はそれぞれ4096文字以内にしてください。内容は切り詰めていません。</p> : null}
+        {copyState?.scope === copyScope ? <p className="mail-compose-copy-status" role="status" aria-live="polite">{copyStateMessage(copyState.value)}</p> : null}
+      </section> : null}
 
       <section className="mail-compose-submit-card" aria-labelledby="mail-generate-title">
         <div>
           <p className="step-label">GENERATION</p>
           <h2 id="mail-generate-title">返信文面の生成</h2>
-          <p id="mail-generation-note">実AI接続と生成経路は準備中です。入力内容を送信したり、架空の結果を表示したりしません。</p>
+          <p id="mail-generation-note">{generation.available ? "確認後に下書きを作成します。再生成しても前の結果の編集は残ります。保存・共有は準備中です。" : "この環境では生成できません。生成の受付は行いません。"}</p>
         </div>
-        <button className="mail-compose-generate" type="submit" disabled aria-disabled="true" aria-describedby="mail-generation-note">
-          返信文面を生成（準備中）
+        <button className="mail-compose-generate" type="submit" disabled={!canGenerate} aria-disabled={!canGenerate} aria-describedby="mail-generation-note">
+          {!generation.available ? "返信文面を生成（準備中）" : generation.runId ? "返信文面を再生成" : "返信文面を生成"}
         </button>
       </section>
     </form>
