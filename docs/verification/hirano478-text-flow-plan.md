@@ -197,3 +197,6 @@ onAcceptedの認可済みreceiptだけで引継ぎ先を束縛し、ready.target
 observation_failedでは明示GET再確認だけを公開する。正規quota拒否はsubmissionを表示し、初回manualまたは既存Run/Draftを保持する。explicitだけ明示再送可能であり、storage_blocked/unknown/auth/invalidから新受付を開かない。POST前storage_unavailableは未送信の案内を表示する。
 
 f3の実quota初回/再生成と復元保留中競合は赤として原本保持する。この版での型・関連試験・通常画面GET喪失回復・復元保留/履歴・実quota/同D1・全体verify/独立2レビュー/CI/連続動画は取得中であり、未取得を成功扱いしない。実Provider・費用・公開・本番runnable・実機は未実行。
+
+
+独立2レビューの83388版で、GET再確認が保持中editorの復元を追い越す、受付時と再確認時の引継ぎ選択がずれて4097 codepoint seedを通す、失敗Runからの再生成がquota/端末保存拒否された時に前のsourceを破棄する、の3経路を指摘として取得した。再確認も同期idle/disabledでガードし、受付済みの引継ぎ判断で上限検査する。観察失敗中の引継ぎチェックは変更せず、未受付の試行は準備前のinheritanceへ戻して既存editorを保持する。これらの修正について新しい固定版で再検査する。

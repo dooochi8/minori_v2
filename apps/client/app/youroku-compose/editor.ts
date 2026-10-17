@@ -8,6 +8,7 @@ import type { TextRunReceipt, TextRunState } from "../text-generation/hooks";
 import { yourokuInheritedDraft, type YourokuResultView, type YourokuSource } from "./model";
 
 interface Inheritance {
+  previous: Inheritance | null;
   readonly keepEditing: boolean;
   readonly fromRunId: string | null;
   readonly source: YourokuSource | null;
@@ -62,7 +63,7 @@ export function useYourokuPersistentDraft(client: TextClient<"youroku">, runId: 
     if (!idle()) return false;
     const now = latest.current;
     inheritance.current = {
-      keepEditing, fromRunId: runId, source, fromTarget: target, receipt: null, manualEdits: {},
+      previous: inheritance.current, keepEditing, fromRunId: runId, source, fromTarget: target, receipt: null, manualEdits: {},
       value: keepEditing && now?.kind === "ready" && now.target === target ? now.value : null,
     };
     return true;
@@ -70,6 +71,7 @@ export function useYourokuPersistentDraft(client: TextClient<"youroku">, runId: 
   function onAccepted(receipt: TextRunReceipt<"youroku">) {
     const carry = inheritance.current;
     if (!carry || receipt.target.client !== client || receipt.parentRunId !== carry.fromRunId) return;
+    carry.previous = null;
     carry.receipt = receipt;
     carry.manualEdits = carry.keepEditing ? manual.current : {};
     const now = latest.current;
@@ -83,6 +85,8 @@ export function useYourokuPersistentDraft(client: TextClient<"youroku">, runId: 
   }
   const currentState = state?.target === target ? state : null;
   return { source, target, initialDraft, onChange, prepare, onAccepted, allowRunChange, idle, canNavigate,
+    cancelPreparation: () => { const carry = inheritance.current; if (carry?.receipt === null) inheritance.current = carry.previous; },
+    inheritsManual: pending?.keepEditing === true && pending.fromTarget === null && isAcceptedRun,
     navigationReady: target === null || currentState?.kind !== "ready" || currentState.operation === null,
     discard: () => { inheritance.current = null; },
     ready: target === null || (currentState?.kind === "ready" && currentState.operation === null),

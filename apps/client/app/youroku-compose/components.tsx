@@ -102,12 +102,13 @@ export function YourokuComposeForm({
     setStorageUnavailable(false);
     const options = { onAccepted: persistent.onAccepted };
     const submitted = generation.runId === null ? await generation.submit(input, options) : await generation.regenerate(input, options);
-    if (submitted.kind !== "accepted") persistent.discard();
+    if (submitted.kind !== "accepted") persistent.cancelPreparation();
     if (submitted.kind === "rejected" && submitted.reason === "storage_unavailable") setStorageUnavailable(true);
   }
 
   function retryObservation() {
-    const oversized = keepEditing && persistent.target === null ? yourokuOversizedField(draft) : null;
+    if (!persistent.idle()) return;
+    const oversized = persistent.inheritsManual && persistent.target === null ? yourokuOversizedField(draft) : null;
     setOversizedField(oversized);
     if (oversized === null) generation.retryObservation();
   }
@@ -277,7 +278,7 @@ export function YourokuComposeForm({
           <p className={result.kind === "failed" || result.kind === "error" ? "form-message form-message--error" : "form-message"} role={result.kind === "failed" || result.kind === "error" ? "alert" : "status"} data-outcome={result.kind}>{result.message}</p>
         ) : null}
 
-        {generation.state.kind === "observation_failed" ? <button className="youroku-compose-secondary" type="button" onClick={retryObservation}>実行結果を再確認</button> : null}
+        {generation.state.kind === "observation_failed" ? <button className="youroku-compose-secondary" type="button" disabled={!persistent.ready} onClick={retryObservation}>実行結果を再確認</button> : null}
         {submission?.kind === "quota_rejected" ? <p className="form-message" role="status">利用枠を超えています。現在の3欄を保持しています。{submission.retry === "explicit" ? "利用枠を確認してから、生成ボタンで再試行してください。" : "端末の受付情報を解除できません。編集内容を回収し、端末の保存状態を確認してください。"}</p> : null}
         {storageUnavailable ? <p className="form-message" role="alert">端末に受付情報を保存できず、生成を開始していません。端末の保存状態を確認してから、生成ボタンで再試行してください。</p> : null}
 
@@ -340,7 +341,7 @@ export function YourokuComposeForm({
             <p className="step-label">GENERATION</p>
             <h2 id="youroku-generate-title">指導要録の生成</h2>
             <p id="youroku-generation-note">文案・注意点・修正候補を一度に生成します。人の確認前は下書きです。現在の3欄を引き継ぐと、保存済みの編集内容も次の下書きに保持します。</p>
-            <label className="youroku-inherit-choice"><input type="checkbox" checked={keepEditing} disabled={generation.busy} onChange={(event) => { setKeepEditing(event.target.checked); setOversizedField(null); }} />現在の3欄を次の生成に引き継ぐ</label>
+            <label className="youroku-inherit-choice"><input type="checkbox" checked={keepEditing} disabled={generation.busy || generation.state.kind === "observation_failed"} onChange={(event) => { setKeepEditing(event.target.checked); setOversizedField(null); }} />現在の3欄を次の生成に引き継ぐ</label>
             {check.phase !== "input" ? <button className="youroku-compose-copy" type="button" onClick={() => setCheck((current) => reduceYourokuCheck(current, { type: "back" }))}>入力に戻る</button> : null}
           </div>
           <button className="youroku-compose-generate" type="button" onClick={() => void generate()} disabled={check.phase !== "confirmed" || !canGenerate} aria-describedby="youroku-generation-note">
