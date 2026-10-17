@@ -18,7 +18,7 @@ test("イラストの独立routeとホーム導線を持つ", () => {
   assert.match(illustRoute, /GardenSelector/u);
 });
 
-test("イラスト入力は内容と画風を受け、生成を外部へ送らない", () => {
+test("イラスト入力は内容と画風を受け、共通clientの利用可否と個人情報確認に従う", () => {
   for (const value of [
     "illust-content",
     "illust-style",
@@ -26,17 +26,18 @@ test("イラスト入力は内容と画風を受け、生成を外部へ送ら�
   ]) {
     assert.equal(components.includes(value), true, value);
   }
-  assert.match(components, /disabled aria-disabled="true"/u);
+  assert.match(components, /disabled=\{!canGenerate\}/u);
   assert.match(components, /確認へ進む/u);
   assert.match(components, /個人情報の確認/u);
   assert.match(components, /確認して続ける/u);
   assert.match(components, /この機能はまだ公開されていません/u);
   assert.match(components, /生成は始まりません/u);
-  assert.match(components, /架空の画像を表示したりしません/u);
+  assert.match(components, /useImageGeneration/u);
+  assert.match(components, /RunStateSummary/u);
+  assert.match(components, /generation\.action !== null/u);
   assert.doesNotMatch(components, /fetch\(/u);
   assert.doesNotMatch(components, /localStorage|sessionStorage|indexedDB/u);
   assert.doesNotMatch(components, /<img/u);
-  assert.doesNotMatch(components, /download/u);
   assert.doesNotMatch(components, /<canvas/u);
   assert.doesNotMatch(components, /<select/u);
   const illustManifest = manifest.slice(manifest.indexOf('featureId: "illust"'), manifest.indexOf('featureId: "unlimited"'));

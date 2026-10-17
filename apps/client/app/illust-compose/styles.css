@@ -463,3 +463,14 @@
     transform: none;
   }
 }
+
+.illust-compose-result {
+  max-width: 56rem;
+  margin-top: 1.25rem;
+}
+
+.illust-compose-result > h2 {
+  font-family: var(--font-primary);
+  font-size: 1.3rem;
+  line-height: 1.5;
+}
