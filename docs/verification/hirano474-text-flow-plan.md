@@ -206,3 +206,25 @@ HTTP52の5ef証拠も、5ef..現headでAPI製品/packages/HTTP脚本が不変で
 Stage F head775321e/clean/Node24の通常route13境界は全件成功、transport失敗0。受付後認可503でpendingキーreload維持/POST1、遅延した実200の園/Session/別本人排除、現在入力copy、未所属拒否、Draft loading/unavailable時再生成禁止、Clipboard NotAllowedError後も編集/autosave/reload、POST400時未保存保持、履歴取消後の保存済み再生成、dirty履歴破棄、4096codepoint、revision409の両値保持を確認。
 
 同fixture stop改行→6表D1 dump→正常dispose/exit0。コピー拒否Runb35dcfd5-670d-407b-bcce-e78da1256551/Drafte9ea557c-b8f8-426c-8d7f-553e668496b3はrevision2/Version0/末尾空白込みtitle一致。Draft読込回復・履歴取消後再生成・emoji4096の保存値も一致。Provider16/各1credit。原本stage-f-boundaries-green-manifest.json、stage-f-fixture-2-d1.json。受付後Run GET unavailableの回復は13件へ含まれず、依然共有retry/receipt契約待ち。prepared脚本stage-f-accepted-recovery-scenarios.mjsは未実行。
+
+
+## Stage G/H 固有の破棄・離脱修正
+
+Stage G head43aba1b3138d824a7b52a3cc3c7629ce602e719eでpnpm verifyはexit0。基本518/API364/DB15、全897件、fail/cancel/skip 0、lint・境界・型・通常web/worker build成功。同headのCI39035906061もcompleted/successを再取得した（https://github.com/dooochi8/minori_v2/actions/runs/39035906061）。原本stage-g-verify.log、stage-g-verify-result.json、stage-g-ci-success.log、stage-g-ci-success-manifest.json。旧失敗は保存したまま、新版の成功へ読み替えない。
+
+独立レビューで採用した固有P2を2件修正した。1件目はrefused/failed後に履歴移動の破棄を確定しても旧手動本文が戻る問題。回帰2e2049eで両方red、43aba1bで本文・条件・確認・copy・handoffを破棄時だけ消去し、15境界green。同fixtureのstop改行→6表採取→dispose/exit0、Provider20/Run20/result16/Draft15/版0/共有0/quota20を照合。最初のred fixtureはstdin閉鎖で正常stopできず、所有PIDを確認したSIGTERMのexit143であり、D1/dispose未確認を成功扱いしない。
+
+2件目はrefused/failed後に生成条件をすべて空にすると、未保存handoffの離脱確認が出ず失う問題。固定43で両方redを実画面・同D1で再現。回帰cc44935を先行し、2712237e2adad1c7c84ae7cad76cb35a2c626718で同Runのhandoffを共通editorの同target ready通知まで離脱確認へ含めた。ready後は既存editorDirtyへ委ね、保存済みseedを永続的な未保存扱いにしない。小さいconsumer内条件変更なので親が実装し、別worker/architect比較パネルへの分割は行わず、固定入力の独立2レビューと実ブラウザで品質保証を維持する（stage-h-handoff-guard-plan.md）。共有source変更なし。
+
+修正後の型・lint・関連48件・通常client build成功。通常routeの17境界は、最初の16件成功と履歴取消1件の取り直し成功を合わせて確認した。追加2件では、条件空→園切替取消→同Runのseedを再生成へ引継ぎ保存、条件空→破棄→本文消去、保存ready後は余分な離脱確認が出ないことを確認。最初の履歴取消は製品判定前にCDPの応答本文取得が遷移で失敗したためsuite全体はexit1のまま保持する。検証脚本が実route.fetchで収集した同一status/bodyをWeakMapに保持し、ブラウザ遷移後もその実本文を読むよう修正。診断途中の関数scope誤りも原本へ残し、修正後の履歴取消は成功した。製品・認可・受入値・POST数の条件は変更せず、偽本文を作らない。原本stage-h-boundary-first-failure.json、stage-h-boundaries-1.log、stage-h-boundary-retry-1/2/3.log。取り直しはhelperだけdirty、製品271と同一。各成功caseのtransportFailuresは0。
+
+2712237の同一固定snapshot386files/diffSHA8d133d5216650789208267c2c9a407e0758adc75e9d8c01492d1661f2f508275をgpt-6.1-sol/highのexplorer2本へ独立提示。両方完了後に統合し、追加consumer指摘0、両者とも既知P1の受付後GET回復未達だけを指摘した。実turn_contextのモデル/要求effortをrootが照合（stage-h-review-model-receipts.json）。相互回答は共有していない。同モデルのためプロバイダー多様性はなく、内部推論深度やOS強制read-onlyは保証しない。読み取り限定の全tool logを監査した。原文stage-h-review-1/2-raw.json、統合stage-h-review-decision.json。
+
+受付成功後の新Run初回GET unavailableで手動seedが失われるP1は未解決。固定379には既知RunのGET観察だけを再開するretryObservation等と、認可済み受付runId receiptの契約がない。共有owner472から親経由の検証済み固定契約を待つ。consumer独自GET/poll・URL本文・本文Storageによる迂回を作らない。初回/再生成で実202→初回GET通信abort→同Run再観察→seed保存/reload保持→余分POST0のシナリオは準備済み・未実行。Draft PR121/In Progress、production runnable:false、実Provider/実費/公開なしを維持する。
+
+
+Stage Hの通常route通しも成功。非先頭園empty-garden、生成前seed→9欄編集→明示版→reload→復元→全体/9欄copy→共有直前flush/snapshot固定→21回保存/20版→共有解除→再生成/reload保持、390px overflowなし、生成POST2回。Run90cba8db-46b4-4612-a134-04e6bda9d125 / Draftcc0558e0-1773-49d2-bace-e71dc12db8fe、再生成Runc9618dc4-8916-4926-b580-5b6905e5d19c / Draft0fa5d2a2-6beb-4bd5-b073-4c584d413501、snapshot8fb74ecc-c239-4cc7-8eb3-04f614298d5f。同fixtureのstop改行で6表採取、disposed:true/exit0。Run26/result22/Draft21/版20/共有1/quota26、Provider26。通しの親子Run・園・9欄・原AI・snapshot本文/解除・20版と、境界の拒否/失敗・取消後再生成seed・コピー拒否後末尾空白・4096emojiをD1で照合した。検証script診断の余分なRunも同DBに含め、通しのPOST2とDB全26を混同しない。
+
+新連続動画は83.44秒/1280x800、currentTime1.016161/errorなしを実playerで確認。絶対pathは `/Users/norihitohirano/.codex/worktrees/hirano-474-seisaku-flow/minori_v2/tmp/hirano474-evidence/browser-stage-h-persistence-1/continuous-persistence.webm`、SHA-256 `efa2311a0c193394f93fd2105fb5c514d08b1dfb95434dd668ec2c7e845acb87`。録画はGitへ追加せず、親の配信添付枠待ち。原本stage-h-ui-green-manifest.json、stage-h-fixture-1-d1.json、stage-h-fixture-1-stop.json。browserの開始時head2d38696/dirty:trueは検証helperだけの変更であり、製品apps/packagesは2712237から不変をgit diffで確認した。fixtureは2712237/clean。最初の16成功＋取り直し1成功の合計17を保持するが、最初のsuite exit1を全件exit0へ書き換えない。
+
+最終checkpointでは製品2712237の独立レビュー・実画面証拠を、製品不変の範囲で再利用する。新しいdocs/helper checkpointの全体pnpm verify/CIは別途実行し、結果と固定headを担当Issue/PRへ記録する。共有回復P1と実Provider等の元Issue残条件があるため、全体検査成功だけではDone/In Reviewにしない。
