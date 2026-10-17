@@ -1,16 +1,40 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { selectGarden, type GardenState } from "../garden-model.js";
 import type { TextFeatureId } from "@minori/contracts";
 import type { AiRunRecord } from "../ai-results/model.js";
-import { createTextClient, TextClientError, type TextScope } from "./client.js";
+import { createTextClient, TextClientError, type TextClient, type TextScope } from "./client.js";
 
-export type TextRunState =
-  | { readonly kind: "idle" }
-  | { readonly kind: "loading" | "submitting" }
-  | { readonly kind: "ready"; readonly run: AiRunRecord }
+const textRunTargetBrand: unique symbol = Symbol("text-run-target");
+export interface TextRunTarget<F extends TextFeatureId = TextFeatureId> {
+  readonly client: TextClient<F>;
+  readonly runId: string;
+  readonly activation: symbol;
+  readonly [textRunTargetBrand]: true;
+}
+export interface TextRunReceipt<F extends TextFeatureId = TextFeatureId> {
+  readonly target: TextRunTarget<F>;
+  readonly parentRunId: string | null;
+}
+export type TextSubmissionRejection = TextClientError["code"] | "busy" | "feature_unavailable" | "invalid_parent" | "run_selected" | "storage_unavailable";
+export type TextSubmissionResult<F extends TextFeatureId = TextFeatureId> =
+  | { readonly kind: "accepted"; readonly receipt: TextRunReceipt<F> }
+  | { readonly kind: "acceptance_unknown" }
+  | { readonly kind: "rejected"; readonly reason: TextSubmissionRejection }
+  | { readonly kind: "superseded" };
+export interface TextSubmissionOptions<F extends TextFeatureId = TextFeatureId> {
+  readonly onAccepted?: (receipt: TextRunReceipt<F>) => void;
+}
+export type TextRunState<F extends TextFeatureId = TextFeatureId> =
+  | { readonly kind: "idle" | "submitting" }
+  | { readonly kind: "loading"; readonly target?: TextRunTarget<F> }
+  | { readonly kind: "ready"; readonly target: TextRunTarget<F>; readonly run: AiRunRecord }
+  | { readonly kind: "observation_failed"; readonly target: TextRunTarget<F>; readonly reason: "unavailable" }
   | { readonly kind: "error"; readonly reason: string }
   | { readonly kind: "acceptance_unknown" };
+function createRunTarget<F extends TextFeatureId>(client: TextClient<F>, runId: string): TextRunTarget<F> {
+  return Object.freeze({ client, runId, activation: Symbol("text-run"), [textRunTargetBrand]: true as const });
+}
 export function selectTextRunGarden(state: GardenState, params: URLSearchParams): GardenState {
   const id = params.get("organizationId");
   return params.get("runId") && id ? selectGarden(state, id) : state;
@@ -18,79 +42,151 @@ export function selectTextRunGarden(state: GardenState, params: URLSearchParams)
 export function useTextGeneration<F extends TextFeatureId>(options: TextScope<F> & { readonly onUnauthorized?: () => void }) {
   const [params, setParams] = useSearchParams();
   const runId = params.get("runId");
-  const scope = JSON.stringify([options.featureId, options.organizationId, options.userId, runId]);
-  const current = useRef(scope); current.current = scope;
+  const runOrganizationId = params.get("organizationId");
   const client = useMemo(() => createTextClient(options), [options.featureId, options.organizationId, options.userId]);
-  const [record, setRecord] = useState<{ scope: string; value: TextRunState }>({ scope, value: { kind: "idle" } });
-  const [availability, setAvailability] = useState({ scope, available: false });
-  const sending = useRef(false);
-  const request = useRef<AbortController | null>(null);
-  const pendingKey = useRef<string | null>(null);
+  type Selection = { client: TextClient<F>; runId: string | null; organizationId: string | null; target: TextRunTarget<F> | null; confirmed: boolean };
+  type SubmissionSession = { initialized: boolean; pendingKey: string | null; sending: boolean; request: { selection: Selection; controller: AbortController } | null };
+  type Observation = { selection: Selection; target: TextRunTarget<F>; controller: AbortController; timer?: ReturnType<typeof setTimeout>; phase: "loading" | "ready" | "failed" | "closed" };
+  const current = useRef<Selection | null>(null);
+  const plannedTransition = useRef<{ from: Selection; target: TextRunTarget<F> } | null>(null);
+  const selection = useMemo<Selection>(() => {
+    const planned = plannedTransition.current;
+    const confirmed = planned !== null && planned.from === current.current && planned.target.client === client && planned.target.runId === runId && runOrganizationId === client.scope.organizationId;
+    return { client, runId, organizationId: runOrganizationId, target: runId === null ? null : confirmed ? planned.target : createRunTarget(client, runId), confirmed };
+  }, [client, runId, runOrganizationId]);
+  current.current = selection;
+  const session = useMemo<SubmissionSession>(() => ({ initialized: false, pendingKey: null, sending: false, request: null }), [client]);
+  const activeSession = useRef(session); activeSession.current = session;
+  const observation = useRef<Observation | null>(null);
+  const initialRecord = { selection, value: { kind: "idle" } as TextRunState<F> };
+  const [record, setRecord] = useState(initialRecord);
+  const latest = useRef(record);
+  const [availability, setAvailability] = useState({ session, available: false });
   const receiptKey = JSON.stringify(["text-pending", options.featureId, options.organizationId, options.userId]);
   const unauthorized = useRef(options.onUnauthorized); unauthorized.current = options.onUnauthorized;
-  const state = record.scope === scope ? record.value : { kind: "loading" } as const;
+  const state: TextRunState<F> = record.selection === selection ? record.value : { kind: "loading", ...(selection.target === null ? {} : { target: selection.target }) };
 
-  useEffect(() => {
+  const apply = useCallback((selected: Selection, value: TextRunState<F>) => {
+    if (current.current !== selected) return;
+    const next = { selection: selected, value };
+    latest.current = next; setRecord(next);
+  }, []);
+  const stopObservation = useCallback(() => {
+    const previous = observation.current;
+    if (previous !== null) {
+      observation.current = null; previous.controller.abort(); clearTimeout(previous.timer);
+    }
+  }, []);
+  const observe = useCallback((selected: Selection) => {
+    if (current.current !== selected || selected.target === null) return;
+    stopObservation();
+    const owner: Observation = { selection: selected, target: selected.target, controller: new AbortController(), phase: "loading" };
+    observation.current = owner;
+    const isCurrent = () => current.current === selected && observation.current === owner && !owner.controller.signal.aborted;
+    apply(selected, { kind: "loading", target: owner.target });
+    const load = async () => {
+      try {
+        const run = await owner.target.client.run(owner.target.runId, owner.controller.signal);
+        if (!isCurrent()) return;
+        owner.phase = "ready";
+        apply(selected, { kind: "ready", target: owner.target, run });
+        if (!["succeeded", "failed", "cancelled"].includes(run.status) && run.settlementStatus !== "reconciliation_pending") owner.timer = setTimeout(() => { void load(); }, 500);
+      } catch (error) {
+        if (!isCurrent()) return;
+        const reason = error instanceof TextClientError ? error.code : "unavailable";
+        owner.phase = reason === "unavailable" ? "failed" : "closed";
+        apply(selected, reason === "unavailable" ? { kind: "observation_failed", target: owner.target, reason } : { kind: "error", reason });
+        if (reason === "unauthorized") unauthorized.current?.();
+      }
+    };
+    void load();
+  }, [apply, stopObservation]);
+
+  useLayoutEffect(() => {
     const controller = new AbortController();
-    sending.current = false; pendingKey.current = null;
-    try { pendingKey.current = sessionStorage.getItem(receiptKey); } catch { pendingKey.current = "storage-unavailable"; }
-    if (pendingKey.current) sending.current = true;
-    request.current?.abort();
-    const apply = (value: TextRunState) => { if (current.current === scope && !controller.signal.aborted) setRecord({ scope, value }); };
-    setAvailability({ scope, available: false });
+    session.initialized = true;
+    try { session.pendingKey = sessionStorage.getItem(receiptKey); } catch { session.pendingKey = "storage-unavailable"; }
+    session.sending = session.pendingKey !== null;
+    setAvailability({ session, available: false });
     void client.available(controller.signal).then((available) => {
-      if (current.current === scope && !controller.signal.aborted) setAvailability({ scope, available });
-    }).catch((error: unknown) => { if (error instanceof TextClientError && error.code === "unauthorized" && current.current === scope && !controller.signal.aborted) unauthorized.current?.(); });
-    if (pendingKey.current) apply({ kind: "acceptance_unknown" });
-    else if (!runId) apply({ kind: "idle" });
-    else if (params.get("organizationId") !== options.organizationId) apply({ kind: "error", reason: "園と実行結果が一致しません。" });
-    else {
-      apply({ kind: "loading" });
-      const load = async () => {
-        try {
-          const run = await client.run(runId, controller.signal);
-          apply({ kind: "ready", run });
-          if (current.current === scope && !controller.signal.aborted && !["succeeded", "failed", "cancelled"].includes(run.status) && run.settlementStatus !== "reconciliation_pending") timer = setTimeout(() => { void load(); }, 500);
-        } catch (error) {
-          if (controller.signal.aborted || current.current !== scope) return;
-          if (error instanceof TextClientError && error.code === "unauthorized") unauthorized.current?.();
-          apply({ kind: "error", reason: error instanceof TextClientError ? error.code : "unavailable" });
-        }
-      };
-      void load();
-    }
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    return () => { controller.abort(); clearTimeout(timer); request.current?.abort(); };
-  }, [scope, client, runId, options.organizationId, params, receiptKey]);
+      if (activeSession.current === session && !controller.signal.aborted) setAvailability({ session, available });
+    }).catch((error: unknown) => {
+      if (error instanceof TextClientError && error.code === "unauthorized" && activeSession.current === session && !controller.signal.aborted) unauthorized.current?.();
+    });
+    return () => { controller.abort(); session.initialized = false; session.request?.controller.abort(); };
+  }, [client, session, receiptKey]);
 
-  const send = useCallback(async (input: Readonly<Record<string, unknown>>, regenerate = false) => {
-    if (sending.current || availability.scope !== scope || !availability.available) return;
-    const run = state.kind === "ready" ? state.run : null;
-    if (regenerate && (run === null || !["succeeded", "failed", "cancelled"].includes(run.status) || run.outcome === null)) return;
-    if (!regenerate && runId !== null) return;
-    sending.current = true;
-    const controller = new AbortController(); request.current = controller;
-    const key = pendingKey.current ?? crypto.randomUUID(); pendingKey.current = key;
+  useLayoutEffect(() => {
+    stopObservation();
+    if (plannedTransition.current?.from !== selection) plannedTransition.current = null;
+    if (session.request !== null && session.request.selection !== selection) session.request.controller.abort();
+    session.sending = session.pendingKey !== null;
+    if (session.pendingKey !== null && !selection.confirmed) apply(selection, { kind: "acceptance_unknown" });
+    else if (runId === null) apply(selection, { kind: "idle" });
+    else if (runOrganizationId !== options.organizationId) apply(selection, { kind: "error", reason: "園と実行結果が一致しません。" });
+    else observe(selection);
+    return () => {
+      if (observation.current?.selection === selection) stopObservation();
+      if (session.request?.selection === selection) session.request.controller.abort();
+    };
+  }, [selection, session, runId, runOrganizationId, options.organizationId, apply, observe, stopObservation]);
+
+  const retryObservation = useCallback(() => {
+    const owner = observation.current;
+    const snapshot = latest.current;
+    if (current.current !== selection || owner?.selection !== selection || owner.phase !== "failed" || snapshot.selection !== selection || snapshot.value.kind !== "observation_failed" || snapshot.value.target !== owner.target) return;
+    observe(selection);
+  }, [selection, observe]);
+
+  const send = useCallback(async (input: Readonly<Record<string, unknown>>, regenerate: boolean, sendOptions?: TextSubmissionOptions<F>): Promise<TextSubmissionResult<F>> => {
+    const isCurrent = () => current.current === selection && activeSession.current === session;
+    if (!isCurrent()) return { kind: "superseded" };
+    if (!session.initialized || session.sending || session.pendingKey !== null) return { kind: "rejected", reason: "busy" };
+    if (availability.session !== session || !availability.available) return { kind: "rejected", reason: "feature_unavailable" };
+    const snapshot = latest.current;
+    const run = snapshot.selection === selection && snapshot.value.kind === "ready" ? snapshot.value.run : null;
+    if (regenerate && (run === null || !["succeeded", "failed", "cancelled"].includes(run.status) || run.outcome === null)) return { kind: "rejected", reason: "invalid_parent" };
+    if (!regenerate && runId !== null) return { kind: "rejected", reason: "run_selected" };
+    session.sending = true;
+    const controller = new AbortController();
+    session.request = { selection, controller };
+    const key = crypto.randomUUID(); session.pendingKey = key;
     try { sessionStorage.setItem(receiptKey, key); } catch {
-      setRecord({ scope, value: { kind: "error", reason: "受付状態を端末に保存できません。" } });
-      sending.current = false; return;
+      apply(selection, { kind: "error", reason: "受付状態を端末に保存できません。" });
+      return { kind: "rejected", reason: "storage_unavailable" };
     }
-    setRecord({ scope, value: { kind: "submitting" } });
+    apply(selection, { kind: "submitting" });
+    const parentRunId = regenerate ? run!.runId : null;
+    let id: string;
     try {
-      const id = await client.submit(input, key, regenerate ? run!.runId : undefined, controller.signal);
-      if (current.current !== scope || controller.signal.aborted) return;
-      pendingKey.current = null;
-      sessionStorage.removeItem(receiptKey);
-      setParams((previous) => { const next = new URLSearchParams(previous); next.set("runId", id); next.set("organizationId", options.organizationId); return next; });
+      id = await client.submit(input, key, parentRunId ?? undefined, controller.signal);
     } catch (error) {
-      if (current.current !== scope || controller.signal.aborted) return;
-      if (error instanceof TextClientError && error.code === "unauthorized") unauthorized.current?.();
+      if (!isCurrent() || controller.signal.aborted) return { kind: "superseded" };
+      const reason = error instanceof TextClientError ? error.code : "unavailable";
       const unknown = error instanceof TextClientError && (error.code === "unknown" || error.mutationMayHaveCommitted);
-      setRecord({ scope, value: unknown ? { kind: "acceptance_unknown" } : { kind: "error", reason: error instanceof TextClientError ? error.code : "unavailable" } });
-      if (!unknown) { pendingKey.current = null; sending.current = false; sessionStorage.removeItem(receiptKey); }
+      apply(selection, unknown ? { kind: "acceptance_unknown" } : { kind: "error", reason });
+      if (reason === "unauthorized") unauthorized.current?.();
+      if (unknown) return { kind: "acceptance_unknown" };
+      try { sessionStorage.removeItem(receiptKey); session.pendingKey = null; session.sending = false; } catch { /* 残存キーがある間は次のPOSTを閉じる。 */ }
+      return { kind: "rejected", reason };
     }
-  }, [availability, scope, state, runId, client, options.organizationId, setParams, receiptKey]);
-  return { client, state, runId, available: availability.scope === scope && availability.available,
+    if (!isCurrent() || controller.signal.aborted) return { kind: "superseded" };
+    session.request = null;
+    const target = createRunTarget(client, id);
+    const receipt: TextRunReceipt<F> = Object.freeze({ target, parentRunId });
+    plannedTransition.current = { from: selection, target };
+    try { sessionStorage.removeItem(receiptKey); session.pendingKey = null; } catch { /* 確認済み受付は維持し、残存キーで新しいPOSTだけを閉じる。 */ }
+    try { sendOptions?.onAccepted?.(receipt); } catch { /* consumerの例外で確認済み受付をunknownへ変えない。 */ }
+    if (!isCurrent()) return { kind: "superseded" };
+    try {
+      setParams((previous) => { const next = new URLSearchParams(previous); next.set("runId", id); next.set("organizationId", options.organizationId); return next; });
+    } catch {
+      apply(selection, { kind: "error", reason: "受付済みの結果を表示できませんでした。" });
+    }
+    return { kind: "accepted", receipt };
+  }, [availability, selection, session, runId, client, options.organizationId, setParams, receiptKey, apply]);
+  return { client, state, runId, available: availability.session === session && availability.available,
     busy: state.kind === "acceptance_unknown" || state.kind === "loading" || state.kind === "submitting" || (state.kind === "ready" && !["succeeded", "failed", "cancelled"].includes(state.run.status)),
-    submit: (input: Readonly<Record<string, unknown>>) => send(input), regenerate: (input: Readonly<Record<string, unknown>>) => send(input, true) };
+    submit: (input: Readonly<Record<string, unknown>>, sendOptions?: TextSubmissionOptions<F>) => send(input, false, sendOptions),
+    regenerate: (input: Readonly<Record<string, unknown>>, sendOptions?: TextSubmissionOptions<F>) => send(input, true, sendOptions), retryObservation };
 }
