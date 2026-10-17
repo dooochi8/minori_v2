@@ -1,54 +1,69 @@
 # HIRANO-476 イラスト画像接続の検証
 
-2026-10-17 JST。作業中のcheckpoint。**ローカル検証・モック画像、実API未使用**。
+2026-10-17 JST。**ローカル検証・モック画像、実API未使用**。
 
-## 対象版と境界
+## 対象と依存
 
-- 入力準備: `17d4039f6bf1205ebdf8a381cd5e777f9ed6e918`。
-- 共通入力: PR118 `a785cdfd030b97187c72daaa381b6a97414207c2`。通常merge `68dff6592d0a65eff421e141fcd47cf3d73bca17`。
-- PR117 `a70a820d73908ac367cc09b3500ab555f34d4c0c` と未マージPR114 `cab3d56e29569e0dc89fccadc75a7b9187ab7b9d` を含む。PR115非依存、mainへ入った扱いにしない。
-- イラストUI接続: `d79a830fe274f32f9ee529f60b0997a5bb91dd1c`。
-- 専用worktree: `/Users/norihitohirano/.codex/worktrees/hirano-476-image-flow/minori_v2`。
-- branch: `codex/HIRANO-476-image-flow`。PR予定base: `codex/HIRANO-475-image-run-artifacts`。
+実画面・録画の対象は `b48b59ceb44f4d460a9e0fdd77e10d86d6fca464`。専用branchは `codex/HIRANO-476-image-flow`、worktreeは `/Users/norihitohirano/.codex/worktrees/hirano-476-image-flow/minori_v2`。
 
-変更はイラスト固有UI、route、対応テスト、証跡だけ。共通Run stateと画像表示/downloadは475のclientを使用する。確認前の入力変更は確認を取り消し、生成時には確認済みの正規化snapshotを渡す。園切替の確定時はrunIdを除いてscopeを更新する。
+PRのbaseは `codex/HIRANO-475-image-run-artifacts`。共通PR118の `64af9042edfd17b7050fa7b1c5dc5d4e8ed86515` を通常mergeした。未マージのPR117 `a70a820d73908ac367cc09b3500ab555f34d4c0c` とPR114 `cab3d56e29569e0dc89fccadc75a7b9187ab7b9d` を含む。PR115非依存。mainへ入った扱いにしない。
 
-本番Manifestのrunnable:falseを維持。実Provider、実費、公開、deploy、画像共有は未実施。API側の回収receipt・長い入力の受付上限・期限後の冪等再送は475の修正版待ちであり、本版を最終API合格版とは扱わない。
+共通版 `9c155e6` はブラウザfetchのreceiverを修正し、`d48bd71` は未確定の親Runからの再生成を拒否する。`64af904` の変更はローカルfixtureのdrainだけで、製品コードはd48版と同じ。共通API/client/DB/Manifestの所有者は475であり、476では編集していない。通常Manifestの `runnable:false` を維持する。
 
-## 検査と起動
+## 変更した動作
 
-型検査、lint、関連16件は合格。保存結果見出しの追加後はbuildが合格。最終統合版のpnpm verify・独立レビュー2本・最終SHA CIは未実施。
+イラスト固有の入力・確認・routeを共通 `useImageGeneration` へ接続した。入力を編集すると確認を取り消し、生成ボタンは確認済みの正規化snapshotだけを送る。availability、busy、共通actionで実行を制御し、Run状態の複製や独自endpointを追加しない。
 
-`pnpm build` 後、共通helper `apps/api/tests/helpers/hirano475-image-preview.mjs` を自分の統合worktreeで起動した。起動前に5475が空いていることを確認。他担当のprocessは停止していない。使い捨てローカルD1/R2と合成Providerを使い、終了時に破棄される。同一process内の再読込だけを保存復元の証拠とする。
+成功時は共通画像表示と認証付きPNGダウンロードを使用する。園・本人scopeで再mountし、園切替確定時はURLのrunIdを除く。URLとブラウザストレージに入力や画像を保存しない。成否不明は同じ入力を自動再送せず、再確認・履歴へ案内する。
 
-- buildログ: `/tmp/hirano476-build-integration-d79a830.log`
-- 共通HTTP検査: `/tmp/hirano476-http-check.log`、終了コード0。通常・他本人403・別Run再生成・拒否/空/不明を確認。ただしこの検査のfeatureはnurie。
-- ブラウザfixtureログ: `/tmp/hirano476-browser-fixture.log`
-- イラスト結果別の診断Run: `/tmp/hirano476-outcome-runs.json`
+## 実画面の正常経路
 
-## 実画面の確認範囲
+専用Chromium 151.0.7922.34、1280×800px、架空owner/園、自分が起動した5475 fixtureを使用。実ループバックHTTP、使い捨てMiniflare D1/R2、合成Providerを通した。ページAPIの差し替えはせず、専用ブラウザの外部通信を遮断した。
 
-IAB・架空のowner/園を使用。空欄で内容欄へfocus、個人情報確認見出しへfocus、Tab/Enterで確認済み見出しへfocusを確認。確認だけではURLにrunIdがなく、画像も表示しない。
-
-最初の生成ボタン操作は直ちにunknownとなり、再送を停止した。fixtureにこの操作の新Run記録がない。同じイラスト入力を診断HTTPから送ると202で受け付けられる。共通clientのsubmitImageRunがnative fetchをoptions.request(...)のreceiverで呼ぶことが原因候補。475側の確認・修正事項としてLinearへ記録済みで、476は二重実装しない。ブラウザからの生成を成功として報告しない。
-
-診断HTTPから作った保存済みRun `b42adc7b-f3e6-40a0-8c63-50ba7183ca46` をイラスト画面のrunIdで開き、画像1枚の表示とPNGダウンロードを確認した。ブラウザ再読込で同じrunId/fileへ復元し、入力2欄は空に戻った。園切替後はrunIdと旧画像が消えた。
+1. 空欄では内容欄へfocus。内容・画風を入力し、個人情報確認と確認済み表示へ進んだ。確認だけではPOSTもrunIdも発生しない。
+2. 生成をダブルクリックし、受付POSTは1件、新Runは1件だった。保存済み画像1枚を表示した。
+3. 再読み込みで同じrunIdと画像を復元し、入力2欄は空になった。追加POSTは0件。
+4. 画面のPNGダウンロードを完了し、PNG signature・寸法・bytes・SHA-256をD1メタデータとR2再取得結果へ照合した。
 
 | 項目 | 実測 |
 | --- | --- |
-| Artifact | `artifact:b42adc7b-f3e6-40a0-8c63-50ba7183ca46` |
-| file | `generated:b42adc7b-f3e6-40a0-8c63-50ba7183ca46` |
-| PNG | 1024 × 1024、5,331 bytes |
+| Run | `a5146af0-bbba-40ea-b2f3-303c140b1f8f` |
+| Artifact | `artifact:a5146af0-bbba-40ea-b2f3-303c140b1f8f` |
+| file | `generated:a5146af0-bbba-40ea-b2f3-303c140b1f8f` |
+| 状態 | succeeded / settled / completed |
+| PNG | 1024×1024、5,331 bytes |
 | SHA-256 | `14b6aface443f0a41907ba4fb64a06ec593c0c7792f614333613ddfe0173423b` |
-| 照合 | helperのD1 SHA、R2再取得SHAと、画面downloadのSHA/bytesが一致 |
-| 消費画像枠 | helper記録で1 |
+| 照合 | D1、R2再取得、画面downloadが一致 |
+| 消費画像枠 | D1記録で1 |
 
-ダウンロード原本 `/Users/norihitohirano/Downloads/minori-image.png`、照合用 `/tmp/hirano476-downloaded-image.png`、検査結果 `/tmp/hirano476-download-evidence.json`。画面 `/tmp/hirano476-download-screen-d79a830.png`。白い合成PNGであり、実生成品質の証拠ではない。
+同じfixture process内の再読込による保持の証拠であり、fixture終了後の復元や本番運用の証拠ではない。白い合成PNGで、AI画像品質を評価しない。
 
-拒否Run `bef5b3b9-49fb-41ce-b72e-d62579e04e65` は「この内容では生成できませんでした」と表示し、画像0枚・新入力確認前の再生成不可を確認。空Run `b7f1c72c-1c69-4b18-bd63-3aecadf8d71e` は「生成結果が空でした」、成否不明Run `a171e7bc-b54c-4eba-9011-b71e905be503` は「精算確認待ち」と表示し、いずれも画像0枚だった。成否不明では生成・入力・確認を無効にし、状態再確認は読取り表示へ進んだ。320×740pxでclientWidth/scrollWidthはいずれも305px、画像の表示幅は260.21875pxだった。viewportは検査後にresetした。本人切替・Session失効は確認中。
+## 操作動画
 
-## 操作動画と残条件
+専用ブラウザの単一ページを `BrowserContext.recordVideo` で連続収録し、`context.close()` をawaitしてflush後、`video.saveAs()` で保存した。静止画連結・擬似画面・擬似保存は使用していない。保存ボタンは追加せず、既存の自動保存と再読込で保持を示した。
 
-入力からダウンロードまでの実操作の連続録画は未取得。静止画連結で代替しない。IABの公開capabilityに録画はなく、本担当はQuickTimeの録画パネルを取得できていない。権限設定の変更や他業務画面の収録へ拡大しない。
+- 原本: `/private/tmp/hirano476-video/illust-2026-10-17T06-02-40.502Z/illust-continuous.webm`
+- 長さ・寸法: 38.84秒、1280×800。
+- 実ブラウザ再生: currentTime=1.523711、readyState=4、error=null。
+- 操作と再生の結果: 同フォルダの `result.json`。
+- 保存照合: 同フォルダの `persistence-match.json`、downloadは `minori-image.png`。
+- 画面: 同フォルダの `saved-image.png`。
+- 起動・D1/R2照合ログ: `/tmp/hirano476-browser-fixture-64af904.log`。
 
-ブラウザからの生成・別Run再生成、失敗状態の残確認、本人切替、共通API修正版の固定統合、最終pnpm verify/独立レビュー2本/CI/PR/動画が残る。IssueはDoneにしない。
+動画はGitへ入れない。GitHubのIABは未認証でprivate repoを表示できず、ChromeのCUA接続も利用不可だったため、PRへのGUI添付は未達。PRとLinearに原本の絶対pathを関連付け、Codex上でローカル再生できる形で提示する。
+
+## 別Runと境界の部分証拠
+
+最初の録画試行では、画面からRun `062646bb-f29a-4179-a870-cd796750a567` を作り、保存・reload・downloadが通った。続けた再生成は別Run `ada46dbe-c0f5-460f-b2f3-50f93d4c3277` を保存したが、30秒以内の画面成功表示待ちでtimeoutとなった。後続のIABから同じ再生成Runを再取得すると保存画像を表示した。自動的な成功表示の確認と混同しない。失敗試行の `partial.webm` は正常経路動画として扱わない。
+
+旧checkpoint `a785cdf…d79a830` ではrefused/empty/unknownの画像0枚表示、unknown再送停止、園切替時のrunId/旧画像除去、320×740pxで横overflowなしを確認した。これらの旧版部分証拠を最新版の全受入達成へ読み替えない。ログと診断は `/tmp/hirano476-outcome-runs.json`、`/tmp/hirano476-browser-fixture.log` に保持する。
+
+## 検査と独立レビュー
+
+型検査・lint・関連16件とbuildは接続段階で合格。最終の `pnpm verify` は製品コード固定版 `ab9e1fe54cded44b4955fc2ab4a6c0ca428566ad` から実行し、ログは `/tmp/hirano476-verify-ab9e1fe.log`。fixtureだけの64af更新で検査を中断せず、製品コードが同じ範囲の結果だけを再利用する。途中で終了130にした旧版検査2本は合格に数えない。最終結果と最終headのCIはPR・Linearへ記録する。
+
+独立した2本が `9c155e6…1b6e2f0` と `d48bd71…ab9e1fe` のdeltaを読取レビューし、両方P1/P2なし。64af統合後も固有コード差分は同一で、diff SHA-256は `c5ee879e93b5ea72a46e81e7d2b368217129a3e4bce9649c84cae8452c8128a2`。根拠は `/tmp/hirano476-review-evidence.json`。両者の最新turn_contextで `gpt-6.1-sol` / `xhigh` を照合した。同一モデルの独立レビューであり、モデル多様性・内部推論深度・OS強制read-onlyを主張しない。
+
+## 残条件
+
+実Provider通信・実画像品質・実費・本番配備・公開判断・画像共有は未実施。VoiceOver・iOS実機、最新版のSession失効/遅延応答と全失敗UI、再生成の自動成功表示、PRへの動画添付は残る。Issueは完了扱いにせず、人の確認待ちを維持する。
