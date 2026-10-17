@@ -91,6 +91,13 @@ export function SeisakuComposeForm({
     setSavedEditor(state);
     if (state.kind === "ready") setUnsavedEditorTarget(state.dirty ? state.target : null);
     else if (state.kind === "loading") setUnsavedEditorTarget(null);
+    const kept = handoffRef.current;
+    if (state.kind === "ready" && !state.dirty && state.operation === null && kept.kind === "accepted"
+      && generation.state.kind === "ready" && generation.state.target === kept.receipt.target
+      && generation.state.run.result?.reference === state.target.artifactId) {
+      publishHandoff({ type: "reset" });
+      plannedPush.current = null;
+    }
   }
   const [copyState, setCopyState] = useState<CopyState | null>(null);
   const [check, setCheck] = useState(createSeisakuCheckState);

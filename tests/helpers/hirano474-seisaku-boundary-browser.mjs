@@ -52,7 +52,7 @@ async function one(name, scenario) {
     }
   });
   const page = await context.newPage();
-  page.setDefaultTimeout(selectedCase && /^(?:receipt-|operation-|quota-|unsaved-)/u.test(selectedCase) ? 15000 : 180000);
+  page.setDefaultTimeout(selectedCase && /^(?:receipt-|operation-|quota-|unsaved-|saved-)/u.test(selectedCase) ? 15000 : 180000);
   page.on("dialog", (dialog) => { void dialog.accept(); });
   const video = page.video();
   const value = { name, ok: false, sourceVersion };
@@ -357,6 +357,7 @@ try {
       assert.equal(await page.getByRole("region", { name: "下書きの編集と保存", exact: true }).count(), 0);
       if (fault !== "after-auth401") { await page.reload(); const restoredGardens = page.getByLabel("利用する園を選択"); await restoredGardens.waitFor(); await restoredGardens.selectOption(options[1]); await page.getByText("受付の結果を確認できません。重複を避けるため、もう一度生成する操作を止めています。", { exact: true }).waitFor(); }
       await page.waitForTimeout(250); assert.equal(posts.length, 1);
+      assert.equal((await page.evaluate(() => Object.entries(sessionStorage).filter(([key]) => key.includes("text-pending")))).length, 1);
       value.realRejectedStatus = realStatus; value.faultInjection = fault; value.extraRunPosts = 0; value.pendingReceiptKeyRetained = true;
     });
   }
@@ -381,6 +382,24 @@ try {
     await page.waitForURL(`${origin}/runs`); await page.goto(`${origin}/ai/seisaku`);
     assert.equal(await page.locator("#seisaku-steps").inputValue(), "");
     value.leaveCancelledPreservesValue = true; value.explicitDiscardClearsValue = true;
+  });
+  await one("saved-handoff-read-failure-does-not-create-unsaved-confirmation", async ({ page, context, panel, login, input, value }) => {
+    await login(); await page.goto(`${origin}/ai/seisaku`); await page.locator("#seisaku-title").fill("保存済みとして解放する手動題"); await input();
+    const created = page.waitForResponse((response) => response.request().method() === "POST" && /\/artifacts\/[^/]+\/drafts$/u.test(new URL(response.url()).pathname)).then(bufferedJson); void created.catch(() => undefined);
+    await page.locator(".seisaku-compose-generate").click(); const draft = await created; await panel.getByText("下書きを保存しました。", { exact: true }).waitFor();
+    assert.equal(await panel.getByRole("textbox", { name: "タイトル", exact: true }).inputValue(), "保存済みとして解放する手動題");
+    for (const id of ["source-materials", "target-age", "season"]) await page.locator(`#seisaku-${id}`).fill("");
+    let actualGetStatus;
+    await context.route(`**/api/v1/drafts/${draft.id}`, async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      const response = await route.fetch({ timeout: 180000 }); actualGetStatus = response.status(); assert.equal(actualGetStatus, 200); await response.body(); await route.abort("failed");
+    });
+    await panel.getByRole("button", { name: "コピー", exact: true }).click();
+    await panel.getByText("下書きを取得できませんでした。", { exact: true }).waitFor();
+    value.actualGetStatus = actualGetStatus; value.draftId = draft.id; value.runId = new URL(page.url()).searchParams.get("runId"); value.faultInjection = "drop authorized actual200 Draft GET before delivery; no synthetic503";
+    await page.getByRole("link", { name: "← AI結果へ戻る", exact: true }).click();
+    assert.equal(await page.getByRole("dialog").count(), 0, "saved handoff must not become unsaved after read failure");
+    await page.waitForURL(`${origin}/runs`); value.noExtraConfirmationAfterSavedHandoff = true;
   });
   await one("accepted-post-auth-failure", async ({ page, posts, login, input, value }) => {
     await login();
