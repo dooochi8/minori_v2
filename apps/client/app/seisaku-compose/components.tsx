@@ -102,7 +102,7 @@ export function SeisakuComposeForm({
   }, []);
   const navigation = useSeisakuNavigationGuard({
     hasInput: !hideContent && (editorDirty || launching || [sourceMaterials, targetAge, season].some((value) => value.length > 0)
-      || (generation.runId === null && editor.edited)),
+      || (generation.runId === null && editor.edited) || (!editorReady && handoff?.runId === generation.runId)),
     selectedGardenId: gardenState.selectedGardenId,
     onSelectGarden,
     isGenerating,
