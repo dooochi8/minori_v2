@@ -83,7 +83,23 @@ export function SeisakuComposeForm({
   const [check, setCheck] = useState(createSeisakuCheckState);
   const copyControllerRef = useRef<ReturnType<typeof createSeisakuCopyController> | null>(null);
   const isGenerating = useCallback(() => operation.current !== null, []);
-  const discardGeneration = useCallback(() => { operation.current = null; }, []);
+  const discardGeneration = useCallback(() => {
+    operation.current = null;
+    copyControllerRef.current?.invalidate();
+    setSourceMaterials("");
+    setTargetAge("");
+    setSeason("");
+    setEditor(createSeisakuEditor());
+    setHandoff(null);
+    setPendingGeneration(null);
+    setLaunching(false);
+    currentEditor.current = null;
+    setSavedEditor(null);
+    setEditorArtifact(null);
+    setDraftError(null);
+    setCopyState(null);
+    setCheck(createSeisakuCheckState());
+  }, []);
   const navigation = useSeisakuNavigationGuard({
     hasInput: !hideContent && (editorDirty || launching || [sourceMaterials, targetAge, season].some((value) => value.length > 0)
       || (generation.runId === null && editor.edited)),
