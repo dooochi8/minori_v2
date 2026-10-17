@@ -25,19 +25,23 @@ export function useTextGeneration(options: TextScope & { readonly onUnauthorized
   const sending = useRef(false);
   const request = useRef<AbortController | null>(null);
   const pendingKey = useRef<string | null>(null);
+  const receiptKey = JSON.stringify(["text-pending", options.featureId, options.organizationId, options.userId]);
   const unauthorized = useRef(options.onUnauthorized); unauthorized.current = options.onUnauthorized;
   const state = record.scope === scope ? record.value : { kind: "loading" } as const;
 
   useEffect(() => {
     const controller = new AbortController();
     sending.current = false; pendingKey.current = null;
+    try { pendingKey.current = sessionStorage.getItem(receiptKey); } catch { pendingKey.current = "storage-unavailable"; }
+    if (pendingKey.current) sending.current = true;
     request.current?.abort();
     const apply = (value: TextRunState) => { if (current.current === scope && !controller.signal.aborted) setRecord({ scope, value }); };
     setAvailability({ scope, available: false });
     void client.available(controller.signal).then((available) => {
       if (current.current === scope && !controller.signal.aborted) setAvailability({ scope, available });
     }).catch((error: unknown) => { if (error instanceof TextClientError && error.code === "unauthorized" && current.current === scope && !controller.signal.aborted) unauthorized.current?.(); });
-    if (!runId) apply({ kind: "idle" });
+    if (pendingKey.current) apply({ kind: "acceptance_unknown" });
+    else if (!runId) apply({ kind: "idle" });
     else if (params.get("organizationId") !== options.organizationId) apply({ kind: "error", reason: "園と実行結果が一致しません。" });
     else {
       apply({ kind: "loading" });
@@ -56,7 +60,7 @@ export function useTextGeneration(options: TextScope & { readonly onUnauthorized
     }
     let timer: ReturnType<typeof setTimeout> | undefined;
     return () => { controller.abort(); clearTimeout(timer); request.current?.abort(); };
-  }, [scope, client, runId, options.organizationId, params]);
+  }, [scope, client, runId, options.organizationId, params, receiptKey]);
 
   const send = useCallback(async (input: Readonly<Record<string, unknown>>, regenerate = false) => {
     if (sending.current || availability.scope !== scope || !availability.available) return;
@@ -66,21 +70,26 @@ export function useTextGeneration(options: TextScope & { readonly onUnauthorized
     sending.current = true;
     const controller = new AbortController(); request.current = controller;
     const key = pendingKey.current ?? crypto.randomUUID(); pendingKey.current = key;
+    try { sessionStorage.setItem(receiptKey, key); } catch {
+      setRecord({ scope, value: { kind: "error", reason: "受付状態を端末に保存できません。" } });
+      sending.current = false; return;
+    }
     setRecord({ scope, value: { kind: "submitting" } });
     try {
       const id = await client.submit(input, key, regenerate ? run!.runId : undefined, controller.signal);
       if (current.current !== scope || controller.signal.aborted) return;
       pendingKey.current = null;
+      sessionStorage.removeItem(receiptKey);
       setParams((previous) => { const next = new URLSearchParams(previous); next.set("runId", id); next.set("organizationId", options.organizationId); return next; });
     } catch (error) {
       if (current.current !== scope || controller.signal.aborted) return;
       if (error instanceof TextClientError && error.code === "unauthorized") unauthorized.current?.();
-      const unknown = error instanceof TextClientError && error.code === "unknown";
+      const unknown = error instanceof TextClientError && (error.code === "unknown" || error.mutationMayHaveCommitted);
       setRecord({ scope, value: unknown ? { kind: "acceptance_unknown" } : { kind: "error", reason: error instanceof TextClientError ? error.code : "unavailable" } });
-      if (!unknown) { pendingKey.current = null; sending.current = false; }
+      if (!unknown) { pendingKey.current = null; sending.current = false; sessionStorage.removeItem(receiptKey); }
     }
-  }, [availability, scope, state, runId, client, options.organizationId, setParams]);
+  }, [availability, scope, state, runId, client, options.organizationId, setParams, receiptKey]);
   return { client, state, runId, available: availability.scope === scope && availability.available,
-    busy: state.kind === "loading" || state.kind === "submitting" || (state.kind === "ready" && !["succeeded", "failed", "cancelled"].includes(state.run.status)),
+    busy: state.kind === "acceptance_unknown" || state.kind === "loading" || state.kind === "submitting" || (state.kind === "ready" && !["succeeded", "failed", "cancelled"].includes(state.run.status)),
     submit: (input: Readonly<Record<string, unknown>>) => send(input), regenerate: (input: Readonly<Record<string, unknown>>) => send(input, true) };
 }

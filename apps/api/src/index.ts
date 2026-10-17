@@ -1,5 +1,6 @@
 import {
   CORE6_MANIFEST,
+  TEXT_HTTP_MAX_BYTES,
   createHealthResponse,
   featureAccess,
   publicFeatures,
@@ -32,6 +33,7 @@ import {
   consumeEmailVerificationChallenge,
   normalizeReturnTo,
 } from "./email-verification.js";
+import { createTextDocumentsRouter } from "./transport/content/router.js";
 import { createTenancyRouter } from "./transport/tenancy/router.js";
 import { createMembershipRouter } from "./transport/tenancy/membership-router.js";
 import { createManagementReadRouter } from "./transport/tenancy/management-router.js";
@@ -879,6 +881,10 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
       ),
     readJson: readBoundedJson,
   };
+  app.route("/api/v1", createTextDocumentsRouter({
+    ...serviceBoundary,
+    readJson: (request) => readBoundedJson(request, TEXT_HTTP_MAX_BYTES),
+  }));
   app.route("/api/v1", createMembershipRouter(serviceBoundary));
   app.route("/api/v1", createManagementReadRouter(serviceBoundary));
   app.route("/api/v1", createUsageRouter(serviceBoundary));

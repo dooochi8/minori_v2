@@ -33,6 +33,6 @@ export function encodeTextDraft<F extends TextFeatureId>(featureId: F, draft: Te
   if (decodeTextDraft(featureId, text) === null) throw new Error("INVALID_TEXT_DRAFT");
   return text;
 }
-export interface TextDocument { readonly id: string; readonly artifact_id: string; readonly revision: number; readonly text: string }
+export interface TextDocument { readonly id: string; readonly artifact_id: string; readonly organization_id: string; readonly user_id: string; readonly feature_id: TextFeatureId; readonly revision: number; readonly text: string }
 export interface TextVersion { readonly version: number; readonly text: string; readonly saved_at: string }
 export type TextShareVisibility = "organization" | "administrators";

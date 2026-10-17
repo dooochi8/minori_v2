@@ -1004,6 +1004,8 @@ paths:
         '503':
           $ref: '#/components/responses/Unavailable'
   /artifacts/{artifactId}/drafts:
+    parameters:
+    - $ref: '#/components/parameters/TextOrganizationScope'
     post:
       operationId: createDraft
       summary: 原文から編集下書きを作成
@@ -1037,6 +1039,8 @@ paths:
           type: string
       - $ref: '#/components/parameters/IdempotencyKey'
   /drafts/{draftId}:
+    parameters:
+    - $ref: '#/components/parameters/TextOrganizationScope'
     put:
       operationId: saveDraft
       summary: 自動保存（版なし）と明示保存（版作成）
@@ -1121,6 +1125,8 @@ paths:
         '503':
           $ref: '#/components/responses/Unavailable'
   /drafts/{draftId}/versions:
+    parameters:
+    - $ref: '#/components/parameters/TextOrganizationScope'
     get:
       operationId: listDraftVersions
       summary: 保存済みの版一覧
@@ -1175,6 +1181,8 @@ paths:
         '503':
           $ref: '#/components/responses/Unavailable'
   /drafts/{draftId}/versions/{version}/restore:
+    parameters:
+    - $ref: '#/components/parameters/TextOrganizationScope'
     post:
       operationId: restoreDraftVersion
       summary: 保存版を現在の下書きへ戻す
@@ -1192,6 +1200,20 @@ paths:
           type: integer
           minimum: 1
       - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        description: 現在の下書きとの競合を防ぐ（HIRANO-472）。
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - expected_revision
+              properties:
+                expected_revision:
+                  type: integer
+                  minimum: 1
       responses:
         '200':
           description: 成功
@@ -1214,6 +1236,8 @@ paths:
         '503':
           $ref: '#/components/responses/Unavailable'
   /artifacts/{artifactId}/shares:
+    parameters:
+    - $ref: '#/components/parameters/TextOrganizationScope'
     post:
       operationId: shareArtifact
       summary: 園へ成果物snapshot共有
@@ -1268,6 +1292,8 @@ paths:
               - visibility
               - draft_revision
   /shared-artifacts/{shareId}:
+    parameters:
+    - $ref: '#/components/parameters/TextOrganizationScope'
     get:
       operationId: getShare
       summary: 共有snapshot取得
@@ -1342,6 +1368,8 @@ paths:
                   type: string
               additionalProperties: false
   /organizations/{organizationId}/shared-artifacts:
+    parameters:
+    - $ref: '#/components/parameters/TextOrganizationScope'
     get:
       operationId: listSharedArtifacts
       summary: 園の共有一覧
@@ -2238,11 +2266,20 @@ components:
       type: object
       required:
       - id
+      - organization_id
+      - user_id
+      - feature_id
       - revision
       - text
       properties:
         id:
           type: string
+        organization_id:
+          type: string
+        user_id:
+          type: string
+        feature_id:
+          enum: [mail, seisaku, youroku]
         revision:
           type: integer
           minimum: 1
@@ -2386,6 +2423,13 @@ components:
           - 'null'
           format: date-time
   parameters:
+    TextOrganizationScope:
+      name: X-Minori-Organization-Id
+      in: header
+      required: true
+      schema:
+        type: string
+      description: 現在選択している園。対象の園と一致しなければ副作用前に404。本人・所属はSessionから別途検査する。HIRANO-472のテキスト保存APIで必須。
     IdempotencyKey:
       name: Idempotency-Key
       in: header
