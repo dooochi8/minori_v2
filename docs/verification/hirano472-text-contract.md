@@ -26,7 +26,9 @@ const generation = useTextGeneration({ featureId: "mail", organizationId, userId
 await generation.submit(mailInputToWire(input));
 await generation.regenerate(mailInputToWire(input));
 // completed/succeededのresult.referenceを渡す。現在の編集を保持する判断は呼出元で行う。
-<PersistentTextEditor client={generation.client} artifactId={run.result.reference} onUnauthorized={onUnauthorized} />
+const target = useTextEditorTarget(generation.client, run.result.reference);
+// hookは常に同じ順序で呼ぶ。targetがある時だけeditorを表示する。
+<PersistentTextEditor target={target!} onUnauthorized={onUnauthorized} />
 ```
 
 POST `/api/v1/organizations/:organizationId/ai-runs`。body `{feature_id,input,file_ids:[]}`、Idempotency-Key必須。
@@ -44,7 +46,7 @@ clientは401/403/404/410/409を区別し、5xx/送信不明はunknownにする�
 ## Draft/Version/ShareSnapshot
 
 text artifactIdは `ai_run_results.result_reference`。画像Artifactへ本文を偽装しない。
-POST `/artifacts/:artifactId/drafts` → `{id,artifact_id,organization_id,user_id,feature_id,revision,text}`。
+POST `/artifacts/:artifactId/drafts`（bodyなし、または任意の`{initial_text}`） → `{id,artifact_id,organization_id,user_id,feature_id,revision,text}`。
 GET/PUT `/drafts/:id`。PUT `{expected_revision,text,create_version:false}`。trueだけ明示版を作る。409では上書きしない。
 GET `/drafts/:id/versions` → `{items:[{version,text,saved_at}]}`、直近20件。
 POST `/drafts/:id/versions/:version/restore` は追加のbody `{expected_revision}`を必須として競合を拒否する。復元は版消費なし。
@@ -82,7 +84,7 @@ Run IDは順に `45b2f8a3-a11f-4094-9a01-14e44fa8eefa`、`4be2c188-1e3b-4460-81e
 
 ## 保存APIの統合と限界
 
-`PersistentTextEditor`は `apps/client/app/shared-form/persistent-editor.tsx`。既存のデモ用shared-formと固有composeを上書きせず、HTTP/D1につながる共通部品として提供する。client/部品の公開署名は本書の例を使う。利用者・園・成果物が変わると即時に古い本文を隠し、遅延応答を捨てる。初回Draft取得のPOSTはbodyなし。個別機能は型付きinputをwireへ変換して渡す。
+`PersistentTextEditor`は `apps/client/app/shared-form/persistent-editor.tsx`。既存のデモ用shared-formと固有composeを上書きせず、HTTP/D1につながる共通部品として提供する。client/部品の公開署名は本書の例を使う。利用者・園・成果物が変わると即時に古い本文を隠し、遅延応答を捨てる。seedなしの初回Draft取得POSTはbodyなし。明示引継ぎは後述のinitial_textを使う。個別機能は型付きinputをwireへ変換して渡す。
 
 - mailはsubject/body、seisakuは9欄、yourokuはdraft/cautions/revision_candidatesの3欄。空欄、前後空白、改行をJSON内で保持する。
 - 自動保存500msは明示版を消費せず、版を保存した時だけ最大20版。版一覧は最大20件の本文を返すため、単体512KiBの20倍を限定上限として読む。
@@ -109,3 +111,53 @@ Run IDは順に `45b2f8a3-a11f-4094-9a01-14e44fa8eefa`、`4be2c188-1e3b-4460-81e
 受付済みmutationの後段認可確認が失敗した場合は、本文を返さず `mutationMayHaveCommitted` を返し、hookは受付キーを保持する。コピーは原JSONプロパティ順によらずTEXT_FIELDSの画面順を使う。fixtureは原出力のキー順を反転し、原文不変と画面順コピーを実動作で確認する。
 
 修正前の回帰原本は `/tmp/hirano472-review-regression-red-client.log`（503後unauthorizedで未確定情報なし）、`/tmp/hirano472-review-regression-red-http.log`（選択別園なのに201、期待404）。721fa81全体verifyは修正前版として途中停止、結果を全体成功にしない。721fa81実HTTPは全照合通過後にcleanupの初期化順でexit 1、0e912bcで修正した。最終版で再実行する。
+
+
+## PR自動レビューの追加指摘
+
+成功mutationの不正/途中切断JSONはunknown、Providerのrepairable理由は元コード保持として修正済み。別のP2でSessionの通信障害/5xx/壊れた応答を未認証へ潰す点を確認した。TDDでSessionと所属園取得の一時障害をunavailableへ区別し、後段確認ならmutationMayHaveCommittedとpendingキーを維持する。401/本人不一致/実際の所属拒否では引き続き本文を返さない。修正前のログは `/tmp/hirano472-session-transient-red.log` と `/tmp/hirano472-garden-transient-red.log`。2ee全体verifyは追加修正前版として途中停止し、成功と報告しない。
+
+
+## 編集引継ぎ・現在値・項目別コピーの確定契約
+
+`useTextEditorTarget(client, artifactId: string | null)`はclientとartifactの組に専用activationを発行する。A→B→Aでも別targetとなる。`PersistentTextEditor`の新しいpropsは`target`、任意の`initialDraft:{target,value}`、`onChange(state)`、`copyFields`、`fieldLabels`、`onUnauthorized`。旧client/artifactId propsは使わない。TextScope/TextClient/useTextGenerationはfeature型を保持するgenericになった。
+
+```tsx
+const generation = useTextGeneration({featureId: "mail", organizationId, userId, onUnauthorized});
+const target = useTextEditorTarget(generation.client, artifactId);
+const initialDraft = useMemo(() => target && explicitInheritedValue
+  ? {target, value: explicitInheritedValue} : undefined, [target, explicitInheritedValue]);
+// 初回手動編集または生成開始時に保持を選んだ値だけを、成功した次artifactへ明示する。
+// 園/本人/機能の切替時は呼出元の引継ぎ判断も破棄する。
+return target ? <PersistentTextEditor target={target} initialDraft={initialDraft}
+  onChange={state => { current.current = state; }}
+  fieldLabels={{subject: "件名", body: "本文"}} copyFields={["subject", "body"]} /> : null;
+```
+
+`TextEditorState<F>`は`{kind:"loading"|"unavailable",target}`または`{kind:"ready",target,draftId,revision,value:Readonly<TextDraftByFeature[F]>,dirty}`。通知値はeditorが所有する単一のtextから導く読取snapshotで、textareaのcontrolled値として戻さない。入力イベントと同じ更新で通知し、直前入力を次のクリックが取得できる。dirtyは直近の保存確認値との各欄比較であり、JSONキー順に依存しない。autosave後にfalseでも編集本文は保持対象になり得るので、保持をdirtyだけで推測しない。
+
+seedは同一targetオブジェクトだけを受理する。別園/本人/機能/artifact/activationのseedと遅延結果/通知は破棄する。seedありPOSTだけ`{initial_text:string}`を送り、sourceのfeatureで全2/9/3欄を検査して、新規INSERTの時だけ採用する。既存Draftはseedを無視して現在値を返す。取得後PUTを追加しない。create receiptは現在Draftの同revisionを再確認して再構成し、後で改訂済みなら409で閉じる。本文をreceiptへ複製しない。
+
+`copyFields={["subject","body"]}`で件名/本文の個別コピーを追加する。コピーは同じ正本から指定欄だけを加工せず選び、全体コピーはTEXT_FIELDS順。認可待ち中の入力を許可し、認可完了後かつclipboard呼出直前の同target現在値をコピーする。対象切替/abort/401では書き込まない。clipboard呼出を既に発行した後のOS操作取消までは保証しない。
+
+設計は独立2案を比較し、API一回seed＋editor内部正本を採用。controlled headless案は保存/復元/共有を呼出元へ移す差分が広く、bodyless APIだけでは新規/既存判定も不足するため不採用。候補Aの生成hook全体拡張は、固有ownerが持つ明示的な保持判断/成功Run対応へ責務を維持し、editor対象helperとseedへ縮小した。APIの原子的初期化、単一正本、即時通知、activationで同じ品質境界を保つ。
+
+両設計agentのturn_context L8はSol6.1/xhigh（editor_design_a 01a14978-66b2-7261-b763-1679b93dfbbc、editor_design_b 01a14978-897d-7102-aba0-7b1a0a857465）。同じモデルの独立案であり、多モデル比較ではない。2/9/3欄のseed/既存Draft保護は実D1でred→green、client/model関連16件成功。新しいUI契約のブラウザ・独立レビュー・最終head verify/CIは次checkpointで結果を固定する。生成受付からDraft初期保存完了までにreloadした場合の未保存引継ぎ本文はメモリだけであり、耐久化完了と表示しない。
+
+独立レビュー2本が一致した整形差による自動保存の再予約は、dirty・起動条件・保存状態表示を同じ項目比較に揃えて修正した。修正前d183c34の実ブラウザでは、整形付きDraftを開いて追加文字を500ms以内に戻すとdirty:falseでも「保存します」が残ることを再現した。修正版での再確認結果は後続証拠に記録する。
+
+
+## 通常routeでの同一DB証拠と正常終了
+
+機能固有routeを含むclient buildの後、`node apps/api/tests/helpers/hirano472-text-preview.mjs --port=5473 --dump-evidence --control-stdin > /private/tmp/hirano472-normal-browser.log 2>&1`をstdinが接続した専用端末で起動する。Codexでは`exec_command`の`tty:true`を付け、返ったsessionに`write_stdin`で`stop\n`を送る。共通画面なら同じコマンドに`--common-ui`を追加する。
+
+ブラウザ操作後、同じ端末へ`stop`+Enterを送る。serverは接続を閉じ、実行中dispatchを待ち、同じ使い捨てD1の`ai_runs / ai_run_results / drafts / artifact_versions / shared_artifacts / quota_reservations`と`providerCalls / sourceVersion`を`browserD1Evidence`のJSON行としてstdoutへflushする。Miniflare dispose完了後に`fixtureStopped:true,disposed:true`をflushし、exit 0にする。通常routeでも`--dump-evidence`で同じ採取が可能。ログのJSON行から動画のRun/Draft/Version/ShareSnapshot/本文と精算を突合する。
+
+SIGTERMのexit 143はこの正常終了と同じ証拠にしない。`browserD1Evidence`行・`fixtureStopped`行・exit 0の全てを確認する。ローカルstdinだけの制御であり、HTTP endpoint/本番bypassは追加しない。
+
+
+## 共通CI回帰2件の修正根拠
+
+a52a2b3で後続CI失敗をローカルにも再現した（`/tmp/hirano472-shared-ci-red.log`、2件とも失敗）。完了後purge試験だけはfeature_id=mailなのに旧汎用input `{subject,body}` とplain text出力を使っており、今回の固有Prompt/Schema検査に拒否されていた。正規のmail fixture/wire入力とsubject/body JSON出力に直し、completed・原文一致・同じProvider1回・purge前後の全正本同一・再送503を引き続き検証する。製品側の出力検査や成功条件は緩めない。
+
+wave8 schema試験の旧65,537文字拒否は、移行0019の256KiB byte上限と不一致だった。共通定数TEXT_CONTENT_MAX_BYTESのちょうど上限を受理し、+1 byteをCHECK拒否する試験へ合わせた。ASCIIに加え日本語でもBLOB byte長を検証し、文字数へ緩めない。共有ownerでこの2試験だけを修正し、各consumerは独自に変更しない。

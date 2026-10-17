@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { selectGarden, type GardenState } from "../garden-model.js";
+import type { TextFeatureId } from "@minori/contracts";
 import type { AiRunRecord } from "../ai-results/model.js";
 import { createTextClient, TextClientError, type TextScope } from "./client.js";
 
@@ -14,7 +15,7 @@ export function selectTextRunGarden(state: GardenState, params: URLSearchParams)
   const id = params.get("organizationId");
   return params.get("runId") && id ? selectGarden(state, id) : state;
 }
-export function useTextGeneration(options: TextScope & { readonly onUnauthorized?: () => void }) {
+export function useTextGeneration<F extends TextFeatureId>(options: TextScope<F> & { readonly onUnauthorized?: () => void }) {
   const [params, setParams] = useSearchParams();
   const runId = params.get("runId");
   const scope = JSON.stringify([options.featureId, options.organizationId, options.userId, runId]);

@@ -188,11 +188,11 @@ export class TextDocumentsRepository {
     return row;
   }
 
-  async createDraft(artifactId: string, key: string): Promise<TextMutationReply> {
+  async createDraft(artifactId: string, key: string, initialText?: string): Promise<TextMutationReply> {
     const source = await this.source(artifactId);
     const auth = await this.authorization(source.organization_id);
-    return this.mutation(auth, key, ["create_draft", artifactId], source.retention_expires_at, async (metadata) => {
-      if (metadata.revision === 1) return { ...metadata, text: source.text };
+    if (initialText !== undefined && decodeTextDraft(source.feature_id as TextFeatureId, initialText) === null) fail(400, "INVALID_TEXT_DRAFT");
+    return this.mutation(auth, key, ["create_draft", artifactId, initialText ?? null], source.retention_expires_at, async (metadata) => {
       const current = await this.getDraft(String(metadata.id));
       if (current.revision !== metadata.revision) fail(409, "IDEMPOTENCY_RESULT_EXPIRED");
       return current;
@@ -207,7 +207,7 @@ export class TextDocumentsRepository {
         const stable = this.assertion("EXISTS (SELECT 1 FROM drafts WHERE id = ? AND revision = ? AND retention_expires_at > ?)", [existing.id, existing.revision, this.now]);
         return { statements: [...sourceGuard, ...stable], reply: { status: 201, body: document(existing) } };
       }
-      const row: DraftRow = { ...source, feature_id: source.feature_id as TextFeatureId, id: crypto.randomUUID(), revision: 1, last_version: 0, created_at: this.now, updated_at: this.now };
+      const row: DraftRow = { ...source, text: initialText ?? source.text, feature_id: source.feature_id as TextFeatureId, id: crypto.randomUUID(), revision: 1, last_version: 0, created_at: this.now, updated_at: this.now };
       const insert = this.database.prepare(`INSERT INTO drafts
         (id, run_id, organization_id, user_id, artifact_id, feature_id, revision, last_version, text, retention_expires_at, created_at, updated_at)
         VALUES (?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?)`)
