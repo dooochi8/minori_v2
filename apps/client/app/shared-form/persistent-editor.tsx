@@ -27,6 +27,7 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
   const seed = useRef(initialDraft); seed.current = initialDraft;
   const value = record?.target === target ? record : null;
   const fields = value === null ? null : decodeTextDraft(client.scope.featureId, value.text);
+  const dirty = value !== null && textEditorState(target, value.document, value.text).dirty;
   function publish(next: EditorRecord) {
     if (active.current !== target || controller.current?.signal.aborted) return;
     latest.current = next; setRecord(next);
@@ -87,10 +88,10 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
     finally { if (active.current === target && !signal?.aborted) { lock.current = false; setBusy(false); } }
   }
   useEffect(() => {
-    if (value === null || value.text === value.document.text || busy || error?.target === target) return;
+    if (value === null || !dirty || busy || error?.target === target) return;
     const timer = setTimeout(() => { void act("autosave"); }, 500);
     return () => clearTimeout(timer);
-  }, [value, busy, error, target]);
+  }, [value, dirty, busy, error, target]);
   const failed = error?.target === target;
   return <section className="shared-form-panel" aria-label="下書きの編集と保存">
     <h2>下書き</h2><p>人が内容を確認してから使ってください。</p>
@@ -108,7 +109,7 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
         }} /></label>
         {(copyFields as readonly string[]).includes(field) ? <button type="button" disabled={busy || Boolean(failed)} onClick={() => { void act("copy", field as TextField<F>); }}>{fieldLabels?.[field as TextField<F>] ?? field}をコピー</button> : null}
       </div>)}
-      <p role="status">{busy ? "保存内容を確認しています…" : value.text === value.document.text ? "下書きを保存しました。" : "下書きを保存します…"}</p>
+      <p role="status">{busy ? "保存内容を確認しています…" : dirty ? "下書きを保存します…" : "下書きを保存しました。"}</p>
       <button type="button" disabled={busy || Boolean(failed)} onClick={() => { void act("save"); }}>版を保存</button>
       <button type="button" disabled={busy || Boolean(failed)} onClick={() => { void act("copy"); }}>コピー</button>
       <button type="button" disabled={busy || Boolean(failed)} onClick={() => { void act("share", "organization"); }}>園内に共有</button>

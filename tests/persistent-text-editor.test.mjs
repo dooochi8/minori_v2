@@ -14,13 +14,13 @@ test('引継ぎは同じactivationだけに適用し、A→B→Aでも旧seedを
   assert.equal(textEditorSeed(a,seed),JSON.stringify(value));
   for(const changed of [createTextEditorTarget(client,'artifact-b'),createTextEditorTarget(client,'artifact-a'),createTextEditorTarget(createTextClient({...scope,userId:'other'}),'artifact-a'),createTextEditorTarget(createTextClient({...scope,organizationId:'other'}),'artifact-a'),createTextEditorTarget(createTextClient({...scope,featureId:'youroku'}),'artifact-a')]) assert.equal(textEditorSeed(changed,seed),undefined);
 });
-test('2/9/3欄の現在値をロスレスに通知し、dirtyはJSONキー順に依存しない',()=>{
+test('2/9/3欄の現在値をロスレスに通知し、dirtyはJSONキー順・整形に依存しない',()=>{
   for(const featureId of ['mail','seisaku','youroku']) {
     const fields=TEXT_FIELDS[featureId];
     const value=Object.fromEntries(fields.map((field,index)=>[field,index===0?'':` 編集 ${field}\n\n末尾  `]));
     const text=JSON.stringify(value);
     const target=createTextEditorTarget(createTextClient({...scope,featureId}),'artifact-a');
-    const state=textEditorState(target,{...document,feature_id:featureId,text:JSON.stringify(Object.fromEntries(Object.entries(value).reverse()))},text);
+    const state=textEditorState(target,{...document,feature_id:featureId,text:JSON.stringify(Object.fromEntries(Object.entries(value).reverse()),null,2)},text);
     assert.equal(state.kind,'ready'); assert.deepEqual(state.value,value); assert.equal(state.dirty,false); assert.equal(Object.isFrozen(state.value),true);
     assert.equal(textEditorState(target,{...document,feature_id:featureId,text},JSON.stringify({...value,[fields[0]]:'変更'})).dirty,true);
   }

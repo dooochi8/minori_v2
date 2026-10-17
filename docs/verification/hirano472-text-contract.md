@@ -143,3 +143,5 @@ seedは同一targetオブジェクトだけを受理する。別園/本人/機�
 設計は独立2案を比較し、API一回seed＋editor内部正本を採用。controlled headless案は保存/復元/共有を呼出元へ移す差分が広く、bodyless APIだけでは新規/既存判定も不足するため不採用。候補Aの生成hook全体拡張は、固有ownerが持つ明示的な保持判断/成功Run対応へ責務を維持し、editor対象helperとseedへ縮小した。APIの原子的初期化、単一正本、即時通知、activationで同じ品質境界を保つ。
 
 両設計agentのturn_context L8はSol6.1/xhigh（editor_design_a 01a14978-66b2-7261-b763-1679b93dfbbc、editor_design_b 01a14978-897d-7102-aba0-7b1a0a857465）。同じモデルの独立案であり、多モデル比較ではない。2/9/3欄のseed/既存Draft保護は実D1でred→green、client/model関連16件成功。新しいUI契約のブラウザ・独立レビュー・最終head verify/CIは次checkpointで結果を固定する。生成受付からDraft初期保存完了までにreloadした場合の未保存引継ぎ本文はメモリだけであり、耐久化完了と表示しない。
+
+独立レビュー2本が一致した整形差による自動保存の再予約は、dirty・起動条件・保存状態表示を同じ項目比較に揃えて修正した。修正前d183c34の実ブラウザでは、整形付きDraftを開いて追加文字を500ms以内に戻すとdirty:falseでも「保存します」が残ることを再現した。修正版での再確認結果は後続証拠に記録する。
