@@ -12,7 +12,7 @@ const sourceVersion = { head: execFileSync("git", ["rev-parse", "HEAD"], { encod
 assert.equal(sourceVersion.dirty, false);
 const output = path.resolve(`tmp/hirano473-evidence/checkpoint-${quota ? "quota" : "recovery"}-${new Date().toISOString().replaceAll(":", "-")}`);
 await fs.mkdir(output, { recursive: true });
-const result = { sourceVersion, origin, output, mode: quota ? "quota" : "recovery", expected: quota ? { acceptedRuns: 1, rejectedPosts: 4, providerCalls: 1, rejectedSideEffects: 0 } : { acceptedRuns: 2, observationRetries: 2, extraGenerationPostsOnRetry: 0 }, steps: [], http: [], notice: "合成データ・server-owned local Mock。実Provider未使用。202後GET通信切断と実HTTP応答の保留を注入する。quotaは実APIの枯渇。" };
+const result = { sourceVersion, origin, output, mode: quota ? "quota" : "recovery", expected: quota ? { acceptedRuns: 1, rejectedPosts: 4, providerCalls: 1, rejectedSideEffects: 0 } : { acceptedRuns: 2, observationRetries: 2, extraGenerationPostsOnRetry: 0 }, steps: [], http: [], validationHelper: process.env.HIRANO473_VALIDATION_SHA, notice: "合成データ・server-owned local Mock。実Provider未使用。202後GET通信切断と実HTTP応答の保留を注入する。quotaは実APIの枯渇。" };
 const browser = await chromium.launch({ headless: true });
 const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, recordVideo: { dir: output, size: { width: 1280, height: 800 } } });
 context.setDefaultTimeout(120000);
@@ -74,7 +74,7 @@ try {
       if (phase === "initial") { await page.goto(origin + "/ai/mail"); await heading("返信の材料を入力"); await page.getByLabel("利用する園を選択", { exact: false }).selectOption(result.gardenId); await confirm(); await page.locator("#mail-body").fill(initial.body); }
       const before = await capture(); const count = posts().length; const pattern = phase === "regenerate" ? "**/api/v1/ai-runs/*/regenerations" : "**/api/v1/organizations/*/ai-runs";
       openHold = await hold(pattern, "POST", 429); await start(); await openHold.ready();
-      assert.deepEqual(await capture(), before); assert.equal(await generate().isDisabled(), true); if (phase === "regenerate") { await values(initial); assert.equal(await editor().count(), 1); }
+      if (phase === "regenerate") assert.deepEqual(await capture(), before); else { const pending = await capture(); assert.equal(pending.url, before.url); assert.deepEqual(pending.inputs.slice(0, 4), before.inputs.slice(0, 4)); } assert.equal(await generate().isDisabled(), true); if (phase === "regenerate") { await values(initial); assert.equal(await editor().count(), 1); }
       openHold.release(); await openHold.close(); openHold = null;
       await page.getByText(/^利用枠を超えています。入力と現在の下書きは保持しています。/).waitFor(); assert.deepEqual(await capture(), before); assert.equal(await generate().isEnabled(), true); assert.equal(posts().length, count + 1);
       assert.equal(await page.getByRole("button", { name: "実行結果を再確認", exact: true }).count(), 0);
@@ -105,7 +105,7 @@ try {
     openHold.release(); await openHold.close(); openHold = null; await values(initial); await saved(); assert.equal(await generate().isEnabled(), true); note("real-restore-200-pending-blocks-button-handler-and-history-until-latest-value", { runId: first, value: initial, posts: restoreCount });
     const draftPattern = `**/api/v1/drafts/${parent.id}`;
     const rejectSave = route => route.request().method() === "PUT" ? route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ code: "SERVICE_UNAVAILABLE", message: "合成保存失敗" }) }) : route.continue();
-    await context.route(draftPattern, rejectSave); const unsaved = { ...initial, body: "保存失敗でも消してはいけない合成本文" }; await field("本文").fill(unsaved.body); await editor().getByText("下書きを取得できませんでした。", { exact: true }).waitFor(); await values(unsaved);
+    await context.route(draftPattern, rejectSave); const unsaved = { ...initial, body: "保存失敗でも消してはいけない合成本文" }; await field("本文").fill(unsaved.body); await editor().getByText("保存結果を確認できません。再読込して確認してください。", { exact: true }).waitFor(); await values(unsaved);
     assert.equal(await page.getByRole("navigation", { name: "この画面で保持している編集" }).count(), 0);
     await page.evaluate(() => history.back()); await page.getByRole("dialog").waitFor(); assert.equal(await page.getByRole("button", { name: "破棄して移動", exact: true }).isEnabled(), true); await page.getByRole("button", { name: "編集を続ける", exact: true }).click(); await values(unsaved); assert.equal(new URL(page.url()).searchParams.get("runId"), first);
     await context.unroute(draftPattern, rejectSave); await editor().getByRole("button", { name: "保存内容を再読込", exact: true }).click(); await values(initial); await saved();

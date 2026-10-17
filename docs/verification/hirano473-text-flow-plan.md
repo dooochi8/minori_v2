@@ -239,3 +239,17 @@ Blocking first steps: 専用head/clean・上流remote固定・Issue・両親/blo
 一時診断build（dirty:true、stage-n-diag-*）で、onAcceptedのpreserve:true、receipt.target参照一致、最新保持値を確認したのにseedがundefinedとなることを再現。AiRunTextResult.kindは任意で、共通parserはreference/contentへ正規化するため、mail側のkind===text判定が原因。共有parserは変更せず、メール側で非imageの確定textを受ける。診断consoleは削除。通常source panelの同判定も合わせた。
 
 非readyの切替リンクを閉鎖し、同期refでloading/操作中の移動を停止、unavailableでは未保存保留を維持し明示破棄確認を要求する。再生成受付待ちは同じEditorを保持したままdisabled fieldsetで後発編集/復元操作を閉じる。既存同期onAcceptedでの最新値読取と正式receipt束縛は維持。コードを単独ownerで順次修正し、独立2レビューと同じ通常画面/D1で再実証する。
+
+### 2026-10-17 23:41 JST 4a15c8b動作証拠
+
+製品固定版4a15c8b589faddb561e777bf620de376e11cfef4、上流5b7dd69、Node24.11.0、通常build（共通診断画面ではない）で以下を確認。型/lint/mail46件/build成功。独立Sol6.1/high 2レビューはcritical/warning/nit各0、開始終了head/clean一致。runtimeはreview1 turn01a14a47-de11-7bc2-bc6d-94076c4a9ba3のturn_context175、review2 turn01a14a48-075b-7722-a82a-d1aba4e3d58cの230を親が実読照合。静的レビューと動作証拠は区別する。
+
+- 通常入力→確認POST0→生成→編集→版保存→同園/同Run再読込/追加POST0→版復元→件名/本文の実Clipboard完全一致→immutable共有→390px/focusが連続成功。原本browser-2026-10-17T14-34-55.679Z。初回の新AI結果を使う明示選択もbrowser-2026-10-17T14-38-03.903Zで成功。
+- 端末setItem失敗でPOST0と編集可能な手動値を維持、復旧後の明示保持再試行、認可成功後Clipboard NotAllowedErrorから編集/自動保存/再読込が成功。通常sourceの園切替取消/単一確認、実200遅延コピーの最新値、明示regenで空欄/実改行保持、対象変更後の旧コピー中断、実401とCookie破棄→Editor消去、empty/refused/failed/unknown/後段認可失敗が非完了表示。main原本のrecovery/boundaries。
+- checkpoint-recovery-2026-10-17T14-37-30.225Zで初回/regenの202後GET喪失→GET-only再観察、追加POST0、空件名/改行seedの同Draft再読込、Draft作成POST前loading時の履歴移動停止、実復元200保留中のbutton/同期handler/history閉鎖、autosave503後も現在値を保持して明示破棄確認、regen202応答保留中のfieldset無効・復元button.clickでも復元POST0を確認。
+- quota1の別D1でcheckpoint-quota-2026-10-17T14-38-16.628Zが成功。初回/regenの実429各2回、全入力・同Draft/URL保持、明示retryだけ、二重clickでも1POST。成功受付1件/拒否POST4件。429前後の全10表が完全一致、Provider1→1、予約/credit不変。stage-o-quota-audit.json。stop/dispose/exit0。
+- 同じ通常D1の実HTTPで直近20版、復元で版増加なし、409、別本人/別園/非所属/401、共有visibility/失効、Run/Draft冪等性、非完了結果を確認。stage-o-d1-audit.jsonの実件数はProvider17/Run17、succeeded9/failed6/running2、settled15/reconciliation_pending2、AIresult9/Draft8/Version23/Snapshot3(active2/revoked1)。後段認可失敗はUIで未確認だがサーバー成功した1件を含むため、全非完了表示をサーバー未完了と同一視しない。原AIとsnapshot不変、版2〜21の20件、本人/園と利用量の予約合計を照合。正常stop/dispose/exit0。
+
+検査補助の初回試行2件は失敗のまま保持。初回submitting中はmanual欄が一時非表示になるため、待機中の全DOM一致という補助期待を訂正し、拒否後の全値完全一致は維持。PUT503は共有client契約でunknownなので、表示期待を「保存結果を確認できません。再読込して確認してください。」へ訂正。製品は変更せず独立出力の訂正helper SHA256 d40cccd2f990c61b7c6845df94b551fbbb2b148e473ca60f9cb300dcf56c8e55で再実行し、同じ内容をtracked helperへ反映した。旧失敗は成功へ読み替えない。
+
+通常録画は23.24秒、SHA256 0d070fc8a0c6d3da58588a84071ef8e10fa603b576c7e7229aaabef812252697。main Run9fbe42e1-cf2f-4254-a3f3-4ed4c3ab6ffa、Draft51f81526-36ba-44ae-b783-edb0aa2e9d87、Snapshote3a118d4-e8eb-4a27-bcae-3f125c532c41。stage-o-playback.jsonとstage-o-extra-playback.jsonで全6本を実再生し、currentTime>1.2/readyState4/errornull/1280x800を確認。GUI添付は親担当で未確認。全verify/新CIは次段階。production runnable:false/実Provider未使用を維持する。
