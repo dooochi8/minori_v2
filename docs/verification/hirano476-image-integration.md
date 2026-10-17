@@ -2,9 +2,9 @@
 
 2026-10-17 JST。**ローカル検証・モック画像、実API未使用**。
 
-## 対象と依存
+## P2対応前の対象と依存
 
-実画面・録画の対象は `b48b59ceb44f4d460a9e0fdd77e10d86d6fca464`。専用branchは `codex/HIRANO-476-image-flow`、worktreeは `/Users/norihitohirano/.codex/worktrees/hirano-476-image-flow/minori_v2`。
+P2対応前の実画面・録画の対象は `b48b59ceb44f4d460a9e0fdd77e10d86d6fca464`。専用branchは `codex/HIRANO-476-image-flow`、worktreeは `/Users/norihitohirano/.codex/worktrees/hirano-476-image-flow/minori_v2`。
 
 PRのbaseは `codex/HIRANO-475-image-run-artifacts`。共通PR118の `64af9042edfd17b7050fa7b1c5dc5d4e8ed86515` を通常mergeした。未マージのPR117 `a70a820d73908ac367cc09b3500ab555f34d4c0c` とPR114 `cab3d56e29569e0dc89fccadc75a7b9187ab7b9d` を含む。PR115非依存。mainへ入った扱いにしない。
 
@@ -14,7 +14,7 @@ PRのbaseは `codex/HIRANO-475-image-run-artifacts`。共通PR118の `64af9042ed
 
 イラスト固有の入力・確認・routeを共通 `useImageGeneration` へ接続した。入力を編集すると確認を取り消し、生成ボタンは確認済みの正規化snapshotだけを送る。availability、busy、共通actionで実行を制御し、Run状態の複製や独自endpointを追加しない。
 
-成功時は共通画像表示と認証付きPNGダウンロードを使用する。園・本人scopeで再mountし、園切替確定時はURLのrunIdを除く。URLとブラウザストレージに入力や画像を保存しない。成否不明は同じ入力を自動再送せず、再確認・履歴へ案内する。
+成功時は共通画像表示と認証付きPNGダウンロードを使用する。園・本人scopeで再mountし、園切替確定時はURLのrunIdを除く（P2対応後はorganizationIdも除く）。URLとブラウザストレージに入力や画像を保存しない。成否不明は同じ入力を自動再送せず、再確認・履歴へ案内する。
 
 ## 実画面の正常経路
 
@@ -65,7 +65,7 @@ PRのbaseは `codex/HIRANO-475-image-run-artifacts`。共通PR118の `64af9042ed
 
 旧checkpoint `a785cdf…d79a830` ではrefused/empty/unknownの画像0枚表示、unknown再送停止、園切替時のrunId/旧画像除去、320×740pxで横overflowなしを確認した。これらの旧版部分証拠を最新版の全受入達成へ読み替えない。ログと診断は `/tmp/hirano476-outcome-runs.json`、`/tmp/hirano476-browser-fixture.log` に保持する。
 
-## 現行版の失敗・通信・Session境界
+## P2対応前の失敗・通信・Session境界
 
 製品コードが同一の `2c8ea0f41929e20ea05c128ba9879c361d5f2bf6` で追加確認した。既存64afの専用fixtureを一時出力先へ複製し、合成ProviderのHTTP400と取消済みRun、架空Session失効のstdin操作を加えた。共通ファイルや製品コードは編集せず、公開test APIも追加していない。fixture原本・複製のSHA-256と差分目的は `failure-fixture-manifest.json` に記録した。
 
@@ -85,7 +85,7 @@ PRのbaseは `codex/HIRANO-475-image-run-artifacts`。共通PR118の `64af9042ed
 
 証跡は `/Users/norihitohirano/.codex/visualizations/2026/10/17/01a14834-8b3d-7e70-a02e-ef4ed22ec037/illust-flow/failure-session-evidence.json` と同フォルダの各result/追加動画。正常経路の38.84秒MP4とは分けて保持する。
 
-## 検査と独立レビュー
+## P2対応前の検査と独立レビュー
 
 型検査・lint・関連16件とbuildは接続段階で合格。全体検査ではroot471件・API360件・DB15件の計846件、lint・境界・型・Web/Worker buildが合格。最終の `pnpm verify` は製品コード固定版 `ab9e1fe54cded44b4955fc2ab4a6c0ca428566ad` から実行し、ログは `/tmp/hirano476-verify-ab9e1fe.log`。fixtureだけの64af更新で検査を中断せず、製品コードが同じ範囲の結果だけを再利用する。途中で終了130にした旧版検査2本は合格に数えない。最終結果と最終headのCIはPR・Linearへ記録する。
 
@@ -93,12 +93,36 @@ PRのbaseは `codex/HIRANO-475-image-run-artifacts`。共通PR118の `64af9042ed
 
 ## 残条件
 
-実Provider通信・実画像品質・実費・本番配備・公開判断・画像共有は未実施。VoiceOver・iOS実機、PRへのGUI動画添付は残る。現行版の失敗・通信・Session境界は上記ローカル条件で確認済み。Issueは完了扱いにせず、人の確認待ちを維持する。
+実Provider通信・実画像品質・実費・本番配備・公開判断・画像共有は未実施。VoiceOver・iOS実機、PRへのGUI動画添付は残る。P2対応前の失敗・通信・Session境界と、修正後に再確認した境界は対象版を分けて記録する。Issueは完了扱いにせず、人の確認待ちを維持する。
 
-## P2: 非先頭園のreload復元（修正中）
+## P2: 非先頭園のreload復元
 
 PR119の指摘を製品SHA `ff9ee91e3f06b276c017eef66c2a1a53673bdd5c` で再現した。2園目 `empty-garden` でRun `5ecd3cbf-10bc-4ab6-be08-540f54d6ab37` を生成・保存した後、reloadで `preview-garden` へ戻り画像0になった。回帰チェックは `Reload did not restore non-first garden: expected empty-garden, actual preview-garden, saved image count 0` で失敗した。先頭園の既存動画と旧版846件/CI合格を、このケースの成功証拠へ広げない。
 
 再利用する実行可能な確認は `tests/helpers/hirano476-illust-scope-regression.mjs`。既存の使い捨てfixtureを5475で起動し、既存Playwrightのモジュールパスを `PLAYWRIGHT_MODULE_PATH` へ渡してNode 24で実行する。新規依存は追加せず、標準の単体テストとは分けた実ブラウザ回帰確認として扱う。2園目の入力→確認→生成→保存→reload後の同じ園/Run/file→PNG downloadを連続録画し、成功時はPNG寸法・bytesも検査する。
 
-修正前のJSON・原本部分動画・失敗ログはpersistent成果の `second-garden-red-*` に保存した。診断用catchの変数scopeの修正はテスト出力だけで、復元の期待条件を変えていない。共通のURL/初期園scope契約は475が所有し、476で二重実装しない。固定版受領後に固有routeへ接続し、回帰のgreen・影響する境界・新しい操作動画・独立2レビュー・全体検査・最終CIを記録する。
+修正前のJSON・原本部分動画・失敗ログはpersistent成果の `second-garden-red-*` に保存した。診断用catchの変数scopeの修正はテスト出力だけで、復元の期待条件を変えていない。共通のURL/初期園scope契約は475が所有し、476で二重実装しない。共通固定版51ce4b9を通常mergeし、固有routeだけで所属園の復元と手動園切替時の両URLキー除去を消費した。共通ownerファイルは編集していない。
+
+### 修正後の実測
+
+製品固定版は `fc470dcbba783db6f30c6d2921335f572e7a459f`、共通checkpointは `51ce4b9a70e5e7dc3b14ad8a24a8d7075d0e42b8`。共通の全受入完了を意味するcheckpointではない。
+
+同じ回帰チェックはgreenになった。2園目 `empty-garden` でRun `a60a9a5f-5dc6-4057-afe8-5e41ca0ef7fd` を生成し、reload後も同じ園・Run・fileを表示した。ダブルクリックの202受付は1件、reloadの追加POSTは0。入力2欄は空。fileは `generated:a60a9a5f-5dc6-4057-afe8-5e41ca0ef7fd`、Artifactは同Runの `artifact:`。PNGは1024×1024・5,331 bytesで、D1/R2/downloadのSHA-256は `14b6aface443f0a41907ba4fb64a06ec593c0c7792f614333613ddfe0173423b` で一致した。
+
+新しい主動画はpersistent成果フォルダの `second-garden-flow.webm` と `second-garden-flow.mp4`。単一ページの連続録画27.64秒・691framesを編集せずMP4へ変換した。MP4は1280×800・669,856 bytes、SHA-256 `659a42f21a0eb932fc7c262dd95643699526b012a737f6eb51c623315e82bdec`。原本とMP4を実ブラウザで再生し、readyState=4/error=null。旧38.84秒の先頭園動画は別の証拠として残した。同じfixture process内でのreload保持であり、本番・fixture終了後・実AI品質の証拠ではない。
+
+追加境界のRun `61562f7a-1a5d-41d4-acff-d3f626ed9ee4` でも非先頭園から復元・download照合が通った。手動切替でrunId/organizationId/旧画像を除去。不一致・未所属・削除済み園・園IDなし旧URLはいずれも画像0・download操作0。別本人はRunとfile取得が403・画像0。fixtureの実200応答を遅延させても、園切替後に旧画像は復活しなかった。追加境界動画は36.2秒で実再生readyState=4/error=null。遅延以外の応答差替えは行っていない。
+
+固定base/head `51ce4b9…fc470dc` を独立した2本が読み取りレビューし、両方P1/P2なし。固有コードと回帰helperのdiff SHA-256は `60bb443398cb6c597c356bf886fbc8690df16a458548e98d8ee863071f549146`。各turn_contextでgpt-6.1-sol/xhighを照合した。相互の回答を渡していない。同一モデルで、OS強制read-onlyや内部推論深度を観測したとは扱わない。レビュー担当はブラウザ・試験を実行していない。
+
+Session境界も修正後に再実行した。旧ownerの実200応答をログアウト後、さらにmemberログイン後まで保持して解放しても画像0・入力空。後者の連続動画は13.04秒。架空ownerのD1 Sessionを2件失効させ、保存画像の再確認GETが401になると画像/download操作を除去し、ログイン画面へ進んだ。無操作中の自発検知ではない。Session動画は65.96秒、両方とも実ブラウザ再生readyState=4/error=nullで、新規POST0。制御入力口を閉じて起動した最初の試行は未完了として停止し、成功結果に含めない。既存fixtureの一時複製・合成成功Run・stdinによる失効だけを用い、製品/sharedファイルと公開APIは変更していない。原本/複製のSHA-256と変更目的は `scope-session-fixture-manifest.json`、操作と結果は `scope-session-result.json` / `scope-late-identity-result.json`。
+
+修正後の型検査・lint・関連23件・Web buildは合格。全体 `pnpm verify` と最終head CIの結果はPR119・HIRANO-476へ記録する。旧版846件と旧ff9のCIを修正後の成功へ読み替えない。
+
+回帰を再実行する際は、専用worktreeでWeb build後に既存fixtureを5475へ起動し、次の環境変数を明示する。標準単体テストとは別の実ブラウザ確認で、結果JSONには実行時のHEADを保存する。
+
+```sh
+PLAYWRIGHT_MODULE_PATH=<既存ローカルPlaywrightの絶対パス> \
+HIRANO476_UPSTREAM_SHA=51ce4b9a70e5e7dc3b14ad8a24a8d7075d0e42b8 \
+node tests/helpers/hirano476-illust-scope-regression.mjs
+```
