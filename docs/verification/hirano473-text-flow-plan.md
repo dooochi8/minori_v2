@@ -140,3 +140,23 @@ caea4a9のfixture再起動は初期化が完了せず、ブラウザ実行前に
 
 
 Stage Dの型検査とmail＋garden-model関連48件は成功（stage-d-check.log）。起動切り分けは通常entryでreadyを確認したがdirty=trueのため受入証拠には使わない。OS signal終了は130/143でdumpが残らなかったため、最終検証用は専用TTYの標準入力からfixture登録済み終了callbackだけを呼び、使い捨てD1のdump完了を確認する。製品・共通fixtureソースへの変更はない。
+
+
+### 固定契約f50の取り込みと旧版証拠の終了
+
+親から2026-10-17 20:24頃JSTに固定 `f50aaf8fd5466d91229ec7865f2702e952b06fe8` の通常mergeだけが具体許可された。mergeは `29cf1ed26c28f2bf40d40dcb403b6e90aa3fa6fd`、両親は `6d5531c5c0aba9d9f4a7968aff18a65b51b4f9d3` / `f50aaf8fd5466d91229ec7865f2702e952b06fe8`。15ファイル353追加77削除。競合なし。共有ファイルの独自編集なし。
+
+6dの全verifyは基礎526/526成功、API検査中に新入力への移行のため専用cwdを照合して中止した（exit143）。全体成功ではない。ログ `tmp/hirano473-evidence/stage-d-verify.log` と中止記録 `stage-d-superseded.json` を保持。6d独立2レビューは指摘なし。実ランタイムはreview_1のturn_context line203、review_2 line247でSol6.1/xhighを照合した。
+
+6dブラウザ1回目は園ラベルの完全一致指定で失敗。実DOMのlabelには園名も入りexact指定が不適切だった。2回目は無視対象の補助に変更内容とSHA256を記録して再試行し、確認だけPOST0・Run succeeded/settled・初回Draft作成まで到達したが、共通編集欄のlabel完全一致指定でも停止した。成功した保存・reloadの録画として扱わない。失敗原本は `browser-2026-10-17T11-15-57.165Z` と `browser-2026-10-17T11-20-02.425Z`。終了処理の待ち時間を停止の失敗と推測したが、最初のPIDは照合時点で既に自然終了しておりkillは実行していない。
+
+同じ6d fixtureのstdin終了callbackからD1 dumpとexit0を取得。`stage-d-server.log` に1 Run / 1 immutable result / 1 Draft / 0 Version / 0 Share / 1 quota、Mock Provider1回を記録。Run `6c569712-e648-403c-844d-fc8d3ae86055`。旧fixtureにはfixtureStopped行がないため、新契約の終了証拠と同一視しない。
+
+新consumerは単一の表示targetに絞り、Run切替時に旧targetをUnmountして遅延copyを失効させる。旧Runの編集は永続Draftから戻し、dirty中はRunリンク・再生成を待機させる。履歴の移動を選ぶ場合は既存の破棄確認へ接続する。readonlyのonChange snapshotを引継ぎ判断に使い、controlled値としてEditorへ戻さない。
+
+共通hookはRun IDを返さない。メール側は自分の生成操作中、同pathname・同園・元Run一致・他query不変のPUSHだけを受付後のURL遷移として対応付ける。POP/REPLACE/別園/他query変更では未適用seedを破棄する。生成中の旧Runリンクは表示しない。対応Runが認可GETでcompletedになってから、利用者が保持を選んだ値だけをそのtargetの初回seedへ渡す。受付不明・失敗・外部遷移・本人/園/source失効では適用しない。空欄・空白を加工しない。
+
+これはf50への接続実装中の記録であり、最終型検査・全体verify・実HTTP/D1・ブラウザ全通し・最終独立2レビュー・CIは未達。
+
+
+f50接続後の型検査・メール/園関連51件・lintは成功（`stage-e-check.log`）。これだけで全体受入を完了しない。読み取り調査agentのruntimeもturn_context line231でSol6.1/xhighを照合。generatedのreadonly snapshotは保持判断だけに使う。入力→元に戻すの間に旧値autosaveが進んでいる場合、dirty:falseだけで安全とは判断できないため、同targetの値変更後は保存確認revisionの増加とdirty:falseまで結果切替を待つ。autosaveが始まる前に元へ戻した場合は明示「版を保存」で確定できる。通常履歴移動の破棄確認もこの未確定状態を対象にする。

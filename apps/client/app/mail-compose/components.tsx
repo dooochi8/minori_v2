@@ -5,7 +5,8 @@ import { decodeTextDraft, mailInputToWire, parseMailInput } from "@minori/contra
 import { useTextGeneration } from "../text-generation/hooks";
 import { TextClientError } from "../text-generation/client";
 import { attachMailSource, createMailManualEdit, editMailManualField, mailRunLocation, mailSourceLocation, observeMailRun, rememberMailArtifact, type MailArtifact } from "./generation-model";
-import { PersistentTextEditor } from "../shared-form/persistent-editor";
+import { PersistentTextEditor, useTextEditorTarget, type TextEditorState } from "../shared-form/persistent-editor";
+import { mailAcceptedRunNavigation, mailEditorSeed, mailEditorNeedsSave, type MailGenerationAttempt } from "./editor-handoff";
 import { MailGenerationResult } from "./generation-result";
 
 import { useAiRunDetail, type AiRunPageError } from "../ai-results/hooks";
@@ -190,6 +191,12 @@ export function MailComposeForm({
   const [artifacts, setArtifacts] = useState<readonly MailArtifact[]>([]);
   const [copyState, setCopyState] = useState<{ scope: string; value: CopyState } | null>(null);
   const [accessRevoked, setAccessRevoked] = useState(false);
+  const [chooseInheritance, setChooseInheritance] = useState(false);
+  const [editorState, setEditorState] = useState<TextEditorState<"mail"> | null>(null);
+  const editorStateRef = useRef<TextEditorState<"mail"> | null>(null);
+  const [editorNeedsSave, setEditorNeedsSave] = useState(false);
+  const editorNeedsSaveRef = useRef(false);
+  const generationAttempt = useRef<MailGenerationAttempt | null>(null);
   const [searchParams] = useSearchParams();
   const [check, setCheck] = useState(createMailCheckState);
   const copyControllerRef = useRef<ReturnType<typeof createMailCopyController> | null>(null);
@@ -199,6 +206,9 @@ export function MailComposeForm({
     copyScopeRef.current = "";
     copyAbortRef.current?.abort();
     copyControllerRef.current?.invalidate();
+    generationAttempt.current = null; editorStateRef.current = null; activeTarget.current = null;
+    setEditorState(null); setChooseInheritance(false);
+    editorNeedsSaveRef.current = false; setEditorNeedsSave(false);
     setAccessRevoked(true);
     setManualEdit(createMailManualEdit()); setArtifacts([]);
     setOriginalEmail(""); setReplyPoints(""); setTone(""); setLanguage("");
@@ -207,6 +217,11 @@ export function MailComposeForm({
   }, [onUnauthorized]);
   const generation = useTextGeneration({ featureId: "mail", organizationId: gardenState.selectedGardenId, userId, onUnauthorized: revoke });
   const observation = useMemo(() => observeMailRun(generation.state, generation.runId), [generation.state, generation.runId]);
+  const editorTarget = useTextEditorTarget(generation.client, !accessRevoked && observation.kind === "completed" ? observation.reference : null);
+  const activeTarget = useRef(editorTarget); activeTarget.current = editorTarget;
+  const readyEditor = editorState?.kind === "ready" && editorState.target === editorTarget ? editorState : null;
+  const seed = useMemo(() => editorTarget && observation.kind === "completed"
+    ? mailEditorSeed(generationAttempt.current, observation.runId, editorTarget) : undefined, [editorTarget, observation]);
   const manualActive = observation.kind === "manual";
   const { subject, body } = manualEdit.draft;
   const visibleArtifacts = rememberMailArtifact(artifacts, observation);
@@ -216,22 +231,34 @@ export function MailComposeForm({
   const terminalRun = generation.state.kind === "ready" && ["succeeded", "failed", "cancelled"].includes(generation.state.run.status) && generation.state.run.outcome !== null;
   const canGenerate = !accessRevoked && generation.available && !generation.busy && check.phase === "confirmed" &&
     observation.kind !== "acceptance_unknown" && (!hasSource || sourceScopeReady) &&
-    (generation.runId === null || terminalRun);
+    (generation.runId === null || terminalRun) &&
+    (observation.kind !== "completed" || (readyEditor !== null && !readyEditor.dirty && !editorNeedsSave));
   const otherArtifacts = visibleArtifacts.filter((entry) => entry.runId !== generation.runId);
   const manualHasContent = subject.length > 0 || body.length > 0;
 
   useEffect(() => {
+    if (["error", "acceptance_unknown", "empty", "refused", "failed", "cancelled"].includes(observation.kind)) generationAttempt.current = null;
     if (observation.kind === "error" && ["unauthorized", "forbidden", "identity_mismatch"].includes(observation.reason)) revoke();
     else setArtifacts((current) => rememberMailArtifact(current, observation));
   }, [observation, revoke]);
   const navigation = useMailNavigationGuard({
     hasInput: [originalEmail, replyPoints, tone, language, subject, body].some((value) => value.length > 0) || visibleArtifacts.length > 0,
     selectedGardenId: gardenState.selectedGardenId,
+    hasUnsavedDraft: editorNeedsSave || (readyEditor?.dirty ?? false),
     onSelectGarden,
+    onNavigation: ({ currentLocation, nextLocation, historyAction }) => {
+      const pending = generationAttempt.current;
+      if (pending === null) return false;
+      const acceptedRunId = mailAcceptedRunNavigation(currentLocation, nextLocation, historyAction, pending.fromRunId, gardenState.selectedGardenId);
+      if (pending.acceptedRunId === null && acceptedRunId !== null) pending.acceptedRunId = acceptedRunId;
+      else generationAttempt.current = null;
+      return false;
+    },
   });
 
   useEffect(() => {
     return () => {
+      activeTarget.current = null; generationAttempt.current = null; editorStateRef.current = null;
       copyScopeRef.current = "";
       copyAbortRef.current?.abort();
       copyControllerRef.current?.invalidate();
@@ -249,13 +276,30 @@ export function MailComposeForm({
     setManualEdit((current) => editMailManualField(current, field, value));
   }
 
-  async function generate() {
+  async function generate(preserve = false) {
     if (!canGenerate) return;
     const parsed = parseMailInput(mailWire({ originalEmail, replyPoints, tone, language }));
     if (parsed.kind !== "accepted") return;
     const input = { ...mailInputToWire(parsed.value) };
+    const currentEditor = editorStateRef.current;
+    const value = manualActive ? manualEdit.draft
+      : currentEditor?.kind === "ready" && currentEditor.target === editorTarget ? currentEditor.value : null;
+    if (preserve && (value === null || decodeTextDraft("mail", JSON.stringify(value)) === null)) return;
+    const attempt: MailGenerationAttempt = { fromRunId: generation.runId, value: preserve ? value : null, acceptedRunId: null };
+    generationAttempt.current = attempt;
+    setChooseInheritance(false);
     if (generation.runId === null) await generation.submit(input);
     else await generation.regenerate(input);
+    if (generationAttempt.current === attempt && attempt.acceptedRunId === null) generationAttempt.current = null;
+  }
+
+  function requestGeneration() {
+    if (!canGenerate) return;
+    const changed = manualActive ? manualEdit.revision > 0
+      : observation.kind === "completed" && readyEditor !== null &&
+        (readyEditor.value.subject !== observation.original.subject || readyEditor.value.body !== observation.original.body);
+    if (changed) setChooseInheritance(true);
+    else void generate();
   }
 
   async function copyField(field: CopyField, value: string) {
@@ -284,7 +328,7 @@ export function MailComposeForm({
   if (accessRevoked) return <section role="alert"><h2>利用権限を確認できません</h2><p>入力と編集を破棄しました。園情報を再確認してください。</p><button type="button" onClick={onRefreshGardens}>園情報を再確認する</button></section>;
 
   const form = (
-    <form className="mail-compose-form" onSubmit={(event) => { event.preventDefault(); void generate(); }} noValidate>
+    <form className="mail-compose-form" onSubmit={(event) => { event.preventDefault(); requestGeneration(); }} noValidate>
       <section className="mail-compose-card mail-compose-card--inputs" aria-labelledby="mail-input-title">
         <div className="mail-compose-card__heading">
           <div>
@@ -408,11 +452,17 @@ export function MailComposeForm({
 
       <MailGenerationResult observation={observation} />
 
-      {otherArtifacts.length > 0 || (!manualActive && manualHasContent) ? <nav className="mail-compose-source" aria-label="この画面で保持している編集"><p>以前の結果の下書きと生成前の手動編集へ戻れます。</p>{otherArtifacts.map(({ runId }) => <p key={runId}><Link to={mailRunLocation(searchParams.toString(), runId)}>以前の結果の編集へ戻る（{runId}）</Link></p>)}{!manualActive && manualHasContent ? <p><Link to={mailRunLocation(searchParams.toString(), null)}>生成前の手動編集へ戻る</Link></p> : null}</nav> : null}
+      {!generation.busy && !editorNeedsSave && !readyEditor?.dirty && (otherArtifacts.length > 0 || (!manualActive && manualHasContent)) ? <nav className="mail-compose-source" aria-label="この画面で保持している編集"><p>以前の結果の下書きと生成前の手動編集へ戻れます。</p>{otherArtifacts.map(({ runId }) => <p key={runId}><Link to={mailRunLocation(searchParams.toString(), runId)}>以前の結果の編集へ戻る（{runId}）</Link></p>)}{!manualActive && manualHasContent ? <p><Link to={mailRunLocation(searchParams.toString(), null)}>生成前の手動編集へ戻る</Link></p> : null}</nav> : null}
 
-      {visibleArtifacts.map(({ runId, artifactId }) => <div className="shared-form mail-compose-persistent" key={artifactId} hidden={observation.kind !== "completed" || observation.runId !== runId}>
-        <PersistentTextEditor client={generation.client} artifactId={artifactId} fieldLabels={{ subject: "件名", body: "本文" }} onUnauthorized={revoke} />
-      </div>)}
+      {editorNeedsSave && readyEditor !== null && !readyEditor.dirty ? <p role="status">編集を元に戻した場合は「版を保存」で確定してから、別の結果へ移動・再生成してください。</p> : null}
+      {editorTarget !== null ? <div className="shared-form mail-compose-persistent">
+        <PersistentTextEditor target={editorTarget} {...(seed ? { initialDraft: seed } : {})} fieldLabels={{ subject: "件名", body: "本文" }} copyFields={["subject", "body"]} onUnauthorized={revoke} onChange={(state) => {
+          if (state.target !== activeTarget.current) return;
+          const needsSave = mailEditorNeedsSave(editorStateRef.current, state, editorNeedsSaveRef.current);
+          editorNeedsSaveRef.current = needsSave; setEditorNeedsSave(needsSave);
+          editorStateRef.current = state; setEditorState(state);
+        }} />
+      </div> : null}
 
       {hasSource && manualActive ? (
         <MailSourcePanel
@@ -479,9 +529,32 @@ export function MailComposeForm({
     <>
       <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />
       {form}
+      {chooseInheritance ? <MailInheritanceDialog onCancel={() => setChooseInheritance(false)} canInherit={decodeTextDraft("mail", JSON.stringify(manualActive ? manualEdit.draft : readyEditor?.value)) !== null} onChoose={(preserve) => { void generate(preserve); }} /> : null}
       {navigation.pending !== null ? (
         <MailLeaveDialog destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} />
       ) : null}
     </>
   );
+}
+
+function MailInheritanceDialog({ onCancel, onChoose, canInherit }: { readonly onCancel: () => void; readonly onChoose: (preserve: boolean) => void; readonly canInherit: boolean }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    const previous = document.activeElement;
+    dialog.showModal(); cancel.current?.focus();
+    return () => { if (dialog.open) dialog.close(); if (previous instanceof HTMLElement && previous.isConnected) previous.focus(); };
+  }, []);
+  return <dialog ref={ref} className="mail-leave-dialog" aria-labelledby="mail-inherit-title" onCancel={(event) => { event.preventDefault(); onCancel(); }}>
+    <h2 id="mail-inherit-title">編集内容を引き継ぎますか？</h2>
+    <p>引き継ぐ場合、新しく生成する文面の下書きには現在の件名と本文を使います。AIの元出力は別に残ります。</p>
+    {!canInherit ? <p role="status">編集内容が引継ぎ上限を超えています。戻って短くするか、新しい生成結果を使ってください。</p> : null}
+    <div className="mail-leave-dialog__actions">
+      <button ref={cancel} type="button" onClick={onCancel}>戻る</button>
+      <button type="button" onClick={() => onChoose(false)}>新しい生成結果を使う</button>
+      <button type="button" disabled={!canInherit} onClick={() => onChoose(true)}>編集を引き継いで生成</button>
+    </div>
+  </dialog>;
 }

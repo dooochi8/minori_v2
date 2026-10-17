@@ -17,14 +17,14 @@ await fs.mkdir(path.join(output, "raw"), { recursive: true });
 const sourceVersion = {
   head: execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(),
   dirty: execFileSync("git", ["status", "--porcelain"], { encoding: "utf8" }).trim() !== "",
-  upstream: process.env.HIRANO473_UPSTREAM_SHA ?? "2ee17759bfd3067d7985f94784edc38deedd91b1",
+  upstream: process.env.HIRANO473_UPSTREAM_SHA ?? "f50aaf8fd5466d91229ec7865f2702e952b06fe8",
   node: process.version,
 };
 assert.equal(sourceVersion.dirty, false, "Record a fixed clean source version");
 const intermediate = process.argv.includes("--until-reload");
 const original = { subject: "園庭開放の中止について", body: "園庭開放の中止を了解しました。振替日は未定のため、決まってから案内します。" };
 const edited = { subject: "【確認済み】園庭開放の中止について", body: `${original.body}（内容を確認しました。）` };
-const result = { coverage: intermediate ? "input-confirm-generate-edit-save-reload-only" : "input-confirm-generate-edit-save-reload-separate-copy-share", notice: "ローカル検証・合成データ・server-owned Mock・実Provider未使用", sourceVersion, origin, output, recording: { method: "Playwright BrowserContext recordVideo", continuous: true, montage: false, audio: false, viewport: { width: 1280, height: 800 } }, steps: [], http: [], errors: [] };
+const result = { coverage: intermediate ? "input-confirm-generate-edit-save-reload-only" : "input-confirm-generate-edit-save-reload-restore-separate-copy-share", notice: "ローカル検証・合成データ・server-owned Mock・実Provider未使用", sourceVersion, origin, output, recording: { method: "Playwright BrowserContext recordVideo", continuous: true, montage: false, audio: false, viewport: { width: 1280, height: 800 } }, steps: [], http: [], errors: [] };
 const note = (name, values = {}) => { result.steps.push({ name, at: new Date().toISOString(), ...values }); console.log(name); };
 let browser, context, page, video;
 const pendingResponses = [];
@@ -64,7 +64,7 @@ try {
   await page.getByRole("button", { name: "ログイン", exact: true }).click();
   await visible("heading", "プレビュー園長さん"); note("signed-in-synthetic-owner");
   await page.goto(`${origin}/ai/mail`); await visible("heading", "返信の材料を入力");
-  const gardenSelect = page.getByLabel("利用する園を選択", { exact: true });
+  const gardenSelect = page.getByLabel("利用する園を選択", { exact: false });
   await gardenSelect.waitFor({ state: "visible", timeout: 120000 });
   result.gardens = await gardenSelect.locator("option").evaluateAll((options) => options.map((option) => ({ id: option.value, label: option.textContent })));
   assert.ok(result.gardens.length >= 2);
@@ -81,13 +81,13 @@ try {
   assert.equal(generatedPosts().length, 0); note("privacy-confirmation-post-count-zero");
   await page.getByRole("button", { name: "返信文面を生成", exact: true }).click();
   await visible("heading", "生成した返信文面");
-  await editor().getByLabel("件名", { exact: true }).waitFor({ state: "visible", timeout: 120000 });
+  await editor().getByLabel("件名", { exact: false }).waitFor({ state: "visible", timeout: 120000 });
   result.runId = new URL(page.url()).searchParams.get("runId");
   assert.ok(result.runId); assert.equal(new URL(page.url()).searchParams.get("organizationId"), gardenId);
-  assert.equal(await editor().getByLabel("件名", { exact: true }).inputValue(), original.subject);
-  assert.equal(await editor().getByLabel("本文", { exact: true }).inputValue(), original.body);
-  await editor().getByLabel("件名", { exact: true }).fill(edited.subject);
-  await editor().getByLabel("本文", { exact: true }).fill(edited.body);
+  assert.equal(await editor().getByLabel("件名", { exact: false }).inputValue(), original.subject);
+  assert.equal(await editor().getByLabel("本文", { exact: false }).inputValue(), original.body);
+  await editor().getByLabel("件名", { exact: false }).fill(edited.subject);
+  await editor().getByLabel("本文", { exact: false }).fill(edited.body);
   await editor().getByRole("button", { name: "版を保存", exact: true }).waitFor({ state: "visible" });
   await page.waitForFunction(() => [...document.querySelectorAll('.mail-compose-persistent:not([hidden]) button')].some((button) => button.textContent === "版を保存" && !button.disabled));
   await editor().getByRole("button", { name: "版を保存", exact: true }).click();
@@ -101,17 +101,29 @@ try {
   note("edited-and-saved-with-original-unchanged", { runId: result.runId, draftId: result.draftId, original, edited });
   const postCount = generatedPosts().length; const runUrl = page.url();
   await page.reload(); await visible("heading", "生成した返信文面");
-  await editor().getByLabel("件名", { exact: true }).waitFor({ state: "visible", timeout: 120000 });
-  assert.equal(await page.getByLabel("利用する園を選択", { exact: true }).inputValue(), gardenId);
+  await editor().getByLabel("件名", { exact: false }).waitFor({ state: "visible", timeout: 120000 });
+  assert.equal(await page.getByLabel("利用する園を選択", { exact: false }).inputValue(), gardenId);
   assert.equal(new URL(page.url()).searchParams.get("runId"), result.runId);
-  assert.equal(await editor().getByLabel("件名", { exact: true }).inputValue(), edited.subject);
-  assert.equal(await editor().getByLabel("本文", { exact: true }).inputValue(), edited.body);
+  assert.equal(await editor().getByLabel("件名", { exact: false }).inputValue(), edited.subject);
+  assert.equal(await editor().getByLabel("本文", { exact: false }).inputValue(), edited.body);
   assert.equal(await page.locator("#mail-original-email").inputValue(), "");
   await settleNetwork(); assert.equal(generatedPosts().length, postCount);
   note("reload-restored-same-garden-run-and-draft-without-resubmission");
   if (!intermediate) {
+  await editor().getByLabel("件名", { exact: false }).fill("復元前の一時変更");
+  await editor().getByLabel("本文", { exact: false }).fill("この編集は保存版から戻します。");
+  await editor().getByRole("button", { name: "この版に戻す", exact: true }).click();
+  await page.waitForFunction((expected) => {
+    const fields = document.querySelectorAll('.mail-compose-persistent textarea');
+    return fields[0]?.value === expected.subject && fields[1]?.value === expected.body;
+  }, edited);
+  await settleNetwork();
+  const restored = result.http.findLast((event) => event.method === "POST" && event.path.endsWith("/versions/1/restore"));
+  assert.equal(restored.status, 200); result.restoredVersion = 1; result.restoredRevision = restored.body.revision;
+  note("saved-version-restored-without-new-explicit-version", { version: 1, draftRevision: result.restoredRevision });
   for (const field of ["subject", "body"]) {
     await editor().getByRole("button", { name: field === "subject" ? "件名をコピー" : "本文をコピー", exact: true }).click();
+    await page.waitForFunction(async (expected) => await navigator.clipboard.readText() === expected, edited[field]);
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), edited[field]);
   }
   note("subject-and-body-copied-separately-exactly");
