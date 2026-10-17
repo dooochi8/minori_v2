@@ -401,7 +401,7 @@ test("本文はSSEへ載せず、確定結果responseのpayload上限を超え�
   const oversizedApp = transport.createAiRunRouter({
     repository: repository({
       ...record,
-      result: { ...record.result, content: `private-${"x".repeat(70 * 1024)}` },
+      result: { ...record.result, content: `private-${"x".repeat(270 * 1024)}` },
     }),
     authorizeRunAccess: async () => true,
   });

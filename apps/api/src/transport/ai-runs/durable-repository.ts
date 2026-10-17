@@ -17,8 +17,8 @@ import {
 
 const MAX_EVENT_LIMIT = 1_001;
 const MAX_HISTORY_LIMIT = 20;
-const MAX_RESULT_CONTENT_BYTES = 64 * 1024;
-const MAX_RESULT_CONTENT_CODE_UNITS = 8 * 1024;
+const MAX_RESULT_CONTENT_BYTES = 256 * 1024;
+const MAX_RESULT_CONTENT_CODE_UNITS = 256 * 1024;
 const MAX_RESULT_REFERENCE_LENGTH = 256;
 
 export interface DurableAiRunReadRepositoryOptions {
