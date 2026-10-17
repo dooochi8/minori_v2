@@ -232,6 +232,7 @@ test("session polling does not count as activity and idle and absolute boundarie
     .first();
   assert.equal(afterPoll.updated_at, initial.updated_at);
 
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const fourteenDaysMs = 14 * 24 * 60 * 60 * 1_000;
   const beforeIdleBoundary = Date.now();
   await fixture.database
