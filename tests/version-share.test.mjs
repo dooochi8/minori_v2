@@ -93,7 +93,7 @@ test("AI原文へ手動で戻した本文も利用者の編集として保持す
   assert.equal(document.versions.length, 0);
 });
 
-test("文書の由来は実編集と有効版の復元で切り替わり、同文の復元は改訂を増やさない", () => {
+test("文書の由来は実編集と有効版の復元で切り替わり、同文でも復元は改訂を進める", () => {
   const generated = versions.beginFormDocument("A");
   assert.equal(generated.currentSource, "generated");
   assert.equal(versions.autosaveFormDocument(generated, "A"), generated);
@@ -103,7 +103,8 @@ test("文書の由来は実編集と有効版の復元で切り替わり、同�
   const saved = versions.saveFormVersion(generated);
   const restored = versions.restoreFormVersion(saved, saved.versions[0].id);
   assert.equal(restored.currentSource, "restored");
-  assert.equal(restored.revision, saved.revision);
+  assert.equal(restored.revision, saved.revision + 1);
+  assert.equal(versions.shareFormDocument(restored, saved.revision, "organization").status, 409);
   assert.equal(restored.versions, saved.versions);
   const regenerated = versions.regenerateFormDocument(restored, "B");
   assert.equal(regenerated.currentSource, "restored");

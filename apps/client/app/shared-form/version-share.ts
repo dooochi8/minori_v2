@@ -58,7 +58,7 @@ export function restoreFormVersion(document: FormDocument, id: number): FormDocu
     ...document,
     current: version.text,
     currentSource: "restored",
-    revision: document.revision + (version.text === document.current ? 0 : 1),
+    revision: document.revision + 1,
   };
 }
 
