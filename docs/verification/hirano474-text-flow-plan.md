@@ -1,0 +1,100 @@
+# HIRANO-474 製作レシピ接続・検証計画
+
+更新: 2026-10-17 JST。Stage Aの独立準備。接続完了の報告ではない。
+
+## 担当と固定入力
+
+- Issue: HIRANO-474（Team hirano / Project minori_v2）。2026-10-17に `./scripts/linear get --id HIRANO-474` で再取得し、In Progressへ更新・読戻し済み。
+- base: `f1cd4a7e20744ae11987ff207c2eeee55da2e3b9`。リモートmainも同じSHA。
+- branch: `codex/HIRANO-474-seisaku-flow`。
+- worktree: `/Users/norihitohirano/.codex/worktrees/hirano-474-seisaku-flow/minori_v2`。
+- 共有checkoutはHEAD `30e886e719f2253e6b7b55176031fda7f1c91fac` のまま読取専用。調整ストアには書かない。
+- 上流依存: HIRANO-472の固定API/client checkpointを未受領。架空API、自前永続store、未承認の共通exportは作らない。
+- 実行記録の `turn_context` は model=`gpt-6.1-sol`、effort=`xhigh`。要求と一致。これはランタイム記録の値であり、内部推論深度の観測ではない。
+
+## 使用手順と分担
+
+日本語poteto-mode入口、実行対応、feature playbook、how、architect、plan-eng-review、plan-design-review、verify、security-review、search-firstを確認。installed pstackのprovider-dispatchも確認。
+
+- [x] Blocking first steps: Issue、main、所有境界、専用worktree、既存経路の確認。
+- [x] Independent workstreams: 472が共通基盤、474は製作固有の画面・契約・Fixture・試験・証拠。共有ファイルへ書き込まない。
+- [x] Shared mutable state: Git作業先、依存install、実行出力を専用worktreeへ隔離。GUIは使用前に自チャットで申告し、親が調整する。
+- [x] Smallest safe decomposition: 製作固有の実装は本担当が一貫して所有。共通基盤の設計を再探索するarchitect panelは対象外。472が決めた契約受領後にconsumer設計を照合し、最終の独立2レビューを別contextで実施する。
+- [ ] 既存contractに対するFixture修正と関連検査。
+- [ ] 472契約/固定SHA/fixture起動方法を親経由で受領し、許可された通常mergeで統合。
+- [ ] 製作固有consumer、画面接続、例外/競合/権限切替の実装。
+- [ ] 実HTTP・local D1・実ブラウザ連続録画・保存値照合。
+- [ ] pnpm verify、同入力の独立2レビュー、通常push/PR/最終head CI、Linear記録と読戻し。
+
+原文のrebase/force/自動mergeは担当契約により適用しない。新しい依存や外部連携の追加予定はなく、search-firstは既存実装の再利用調査まで。親が設計した共有責務は本担当で置換しない。副作用・認可・失効・古い応答はsecurity-reviewの境界として検証する。
+
+## 正本と関連Test ID
+
+| 要件 | Test ID | 本担当で確認する振る舞い |
+|---|---|---|
+| REQ-APP-01 | T-APP-01 | /ai/seisaku独立画面。兄弟Appの入力・履歴と混在しない |
+| REQ-APP-02 | T-APP-02 | production runnable:false。通常受付は拒否。server-ownedローカルMockのみ |
+| REQ-APP-03 | T-UI-01 | 9項目の可読性、入力/結果/コピー、エラー、キーボード、狭い画面 |
+| REQ-APP-04 | T-SAFE-01 | AI出力は下書き。送信/提出/公開済みと表示しない |
+| REQ-CONTENT-02 | T-DRAFT-01 | 原文不変、編集を別管理、明示保存だけ20版、409を隠さない |
+| REQ-CONTENT-03 | T-SHARE-01 | 現Draftのsnapshot、園/本人の認可、共有後の変更と分離 |
+| seisaku固有 | T-FEAT-02 | 素材/年齢/季節、9項目、安全注意の分離 |
+
+出典は `docs/requirements/v0.7/01-product-requirements.md`、`03-data-architecture.md`、`04-api-contract.yaml`、`05-ai-feature-specs/core6.md`、`09-change-log.md`、`11-requirements-traceability.md`。API文書にある経路は実装済みの証拠にしない。
+
+## 現行経路の追跡
+
+1. `routes/seisaku.tsx` がSessionと所属園を取得。本人/園scopeのkeyでフォームを再マウントする。
+2. `seisaku-compose/components.tsx` が素材・年齢・季節、9項目の編集、コピーをメモリ内で保持。確認後は未公開表示で止まり、生成ボタンは無効。
+3. `phases.ts` が入力→個人情報確認→未公開を管理。入力を戻しても別stateの手動編集は消えない。コピーはattemptを無効化して古い成功表示を捨てる。
+4. `navigation-guard.tsx` が移動/園切替時の破棄確認とbeforeunloadを持つ。Session失効時のunmountは確認しない。
+5. `executeSeisaku` は既存入力parse→データブロック付きPrompt→ProviderAdapter1回→normalize→既存9項目parseを通す単体関数。completed/empty/refused/failed/acceptance_unknownを区別する。
+6. `shared-form` の現行保存/共有は合成画面のメモリ内モデル。製作画面の永続経路として扱えない。`apps/api/src/transport` とAPI入口にDraft/Version/ShareSnapshotのHTTP実装は見つからない。
+
+既存の元出力の恣意的な9項目分割・取り込みUIはない。今後は認可済みRunのtyped JSONだけを9項目へ写し、自由文を推測分割しない。原AI出力と手動編集は別で持ち、再生成・入力へ戻る操作で編集値を上書きしない。
+
+## 472から必要な確定契約
+
+- 上流PR、branch、base/head SHA、通常mergeの指示、契約文書、fixture起動コマンド。
+- Run受付/認可済みGETの関数名、export元、request/response型。seisakuのwire入力は `source_materials/target_age/season`、結果は既存 `SeisakuDraft`。
+- draftの原Run/本人/園への関連、復元locator、非先頭園でのreload復元と園選択の解決順。
+- 9項目JSONの表現。既存API文書はDraft.text文字列だが、共有基盤の実装表現を未受領のため推測しない。構造とUnicode/改行/手動空欄を往復できることが必要。
+- 作成/保存/GET/版一覧/復元/共有snapshotの既存clientと実HTTPの対応。revision/expected_revision/create_version/draft_revisionの確定名称と409の型。
+- empty/refused/failed/受付不明/精算待ちの型と表示。受付不明を自動再POSTしない。succeededかつreconciliation_pendingでも仕様どおり認可済み本文を扱う。
+- Session401/403/404・園/本人切替で旧本文と操作を同期的に無効化し、遅い旧200で復活させない責任の所在。
+- server-owned Mock注入。production manifest/通常経路を開けず、provider呼出/クレジット/余分なPOSTを観測できるfixture。
+
+## 固有実装の設計判断
+
+候補A: 共通text consumerへ製作固有の入力/9項目editorだけを差し込む。候補B: 製作独自にHTTPと保存状態を持つ。
+
+採用予定はA。HTTP/認可/競合/永続化の所有者を472へ保ち、BによるMock永続storeや共有処理の重複を避ける。consumerの具体的な型・関数は472の契約受領後に確定する。
+
+UX判定はMissing states（生成・永続保存・共有が未接続）。技術判定はUnder-specified（472契約受領前のconsumer接続）。製作固有Fixtureと境界試験は独立して進められる。
+
+## 検証マトリクス
+
+| 条件 | 観測する証拠 |
+|---|---|
+| 入力→確認→Run受付→GET→9項目 | HTTP status、Run ID、各項目、typed parse、provider呼出1回 |
+| 手動編集→入力へ戻る/再生成 | 元AI値と編集値の双方。編集を黙って置換しない |
+| 明示保存→reload | Draft ID、revision、Version ID、9項目の完全一致 |
+| 20版、復元、自動保存、共有 | 明示保存だけ版数増。21回で直近20、復元/共有/自動保存は増えない |
+| 409 | 最新データを黙って上書きせず競合表示。共有snapshotを作らない |
+| 非先頭園 | 同一本人が複数園所属、2番目園で生成/編集/保存/reload後に同園/Run/本文 |
+| 別園/別本人/非所属/401/遅い旧200 | 旧本文とcopy/save/share操作が残らない。権限外HTTP拒否 |
+| empty/refused/failed/受付不明 | 下書き成功と区別。受付不明は二重POSTしない |
+| 通常受付 | production runnable:falseで拒否、Provider呼出0回 |
+| コピー/共有後の編集 | 9項目のコピー内容、snapshot固定値、共有で版数が増えない |
+
+ブラウザ録画は入力→確認→ローカルMock生成→編集→明示保存→reload→復元→コピー→共有を1本の連続動画とする。静止画連結にしない。動画はGitに追加せず、対象SHAとRun/Draft/revision/Version/Snapshot/保存値、絶対pathを証拠へ記録する。GUI利用前に親が読める自チャットへ申告する。pnpm verify、独立2レビュー、最終head CIも別途必要。
+
+## 現在の未達と次の一手
+
+Stage Bは親から472の検証済みcheckpointを受領後に進む。現時点では実HTTP/local D1/画面接続/録画/独立レビュー/CI/PRは未実施。実Provider・実AI品質・費用・公開・本番・iOS実機は今回の許可外または元Issueの残条件であり、ローカルMockの成功で置換しない。
+
+## Stage Aで確認した差分
+
+- 既存Fixtureの `haru-paper.how_to_play` が入力外のかごを要求し、`aki-beads.preparation` が入力外の盆を要求していた。どちらも追加道具を使わない内容へ修正する。
+- 固有contract試験に既知の付帯道具の検査を追加。修正前は7件中6件成功、1件が `haru-paper adds tool かご` で失敗した。これはFixture内の限られた語彙の検査であり、実AIの材料準拠を保証しない。
+- 現行Run GETには `MAX_RESULT_CONTENT_CODE_UNITS = 8 * 1024` があり、各項目4096 code pointの製作9項目の上限とは異なる。472の確定契約で9項目を切捨てず扱える結果/Draftサイズ境界と超過時エラーを確認する。共有ファイルは改修しない。
