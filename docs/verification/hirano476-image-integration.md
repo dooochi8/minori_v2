@@ -43,8 +43,9 @@ PRのbaseは `codex/HIRANO-475-image-run-artifacts`。共通PR118の `64af9042ed
 専用ブラウザの単一ページを `BrowserContext.recordVideo` で連続収録し、`context.close()` をawaitしてflush後、`video.saveAs()` で保存した。静止画連結・擬似画面・擬似保存は使用していない。保存ボタンは追加せず、既存の自動保存と再読込で保持を示した。
 
 - 原本: `/private/tmp/hirano476-video/illust-2026-10-17T06-02-40.502Z/illust-continuous.webm`
-- 長さ・寸法: 38.84秒、1280×800。
-- 実ブラウザ再生: currentTime=1.523711、readyState=4、error=null。
+- 再生用MP4: 同フォルダの `illust-continuous.mp4`。H264、719,009 bytes、SHA-256 `979284ca24c029bedf23ab801ef3b91dd98896975a68026c962e450355651a7f`。
+- 長さ・寸法: WebM/MP4とも38.84秒、1280×800、25fps、971フレーム。編集せず再エンコードし、長さと全フレーム数が一致した。
+- 実ブラウザ再生: WebMはcurrentTime=1.523711、MP4は1.531063。両方readyState=4、error=null。MP4は `mp4-playback.json` に記録。
 - 操作と再生の結果: 同フォルダの `result.json`。
 - 保存照合: 同フォルダの `persistence-match.json`、downloadは `minori-image.png`。
 - 画面: 同フォルダの `saved-image.png`。
@@ -52,18 +53,24 @@ PRのbaseは `codex/HIRANO-475-image-run-artifacts`。共通PR118の `64af9042ed
 
 動画はGitへ入れない。GitHubのIABは未認証でprivate repoを表示できず、ChromeのCUA接続も利用不可だったため、PRへのGUI添付は未達。PRとLinearに原本の絶対pathを関連付け、Codex上でローカル再生できる形で提示する。
 
-## 別Runと境界の部分証拠
+## 別Runと主体境界
 
 最初の録画試行では、画面からRun `062646bb-f29a-4179-a870-cd796750a567` を作り、保存・reload・downloadが通った。続けた再生成は別Run `ada46dbe-c0f5-460f-b2f3-50f93d4c3277` を保存したが、30秒以内の画面成功表示待ちでtimeoutとなった。後続のIABから同じ再生成Runを再取得すると保存画像を表示した。自動的な成功表示の確認と混同しない。失敗試行の `partial.webm` は正常経路動画として扱わない。
+
+その後、製品コードが同一の `72fc5fcf7f19ddc42ea19331b54bb57de62aaaf3` で追加試行を実施。観測上限を120秒にして、親Run `d7991e36-2023-4450-94bd-2195ca04875e` から子Run `d5f3d9f8-b4d0-4693-b07c-1295a277eff5` への再生成を確認した。送信parent_run_idと202 receiptの親IDが一致し、子の保存画像は自動表示された。親子は各1画像枠を消費し、元Runも再取得できた。再生成クリックから保存画像確認までは約8秒。最初のtimeoutの原因を特定したとは主張しない。
+
+入力がある園切替で破棄確認を経ると、runId・旧画像・入力が消えた。ownerからログアウトしてmemberへ切り替え、同じ園のowner Runは403・画像0枚・入力空だった。別の認証HTTP読取でも、正常動画のRunと画像配信はmemberに403を返した。
+
+追加試行の `result.json` と `boundary-match.json` は `/private/tmp/hirano476-video/illust-2026-10-17T06-07-58.494Z/`。49.2秒の追加連続原本も同フォルダの `illust-continuous.webm` に保持した。これは正常経路の38.84秒動画とは別成果物。HTTPの読取証拠は `/tmp/hirano476-current-http-boundary.json`。IABでも園切替後のURLからrunIdが消え、画像0・入力2欄空を確認し、`/tmp/hirano476-garden-reset-72fc.json` とPNGを保存した。
 
 旧checkpoint `a785cdf…d79a830` ではrefused/empty/unknownの画像0枚表示、unknown再送停止、園切替時のrunId/旧画像除去、320×740pxで横overflowなしを確認した。これらの旧版部分証拠を最新版の全受入達成へ読み替えない。ログと診断は `/tmp/hirano476-outcome-runs.json`、`/tmp/hirano476-browser-fixture.log` に保持する。
 
 ## 検査と独立レビュー
 
-型検査・lint・関連16件とbuildは接続段階で合格。最終の `pnpm verify` は製品コード固定版 `ab9e1fe54cded44b4955fc2ab4a6c0ca428566ad` から実行し、ログは `/tmp/hirano476-verify-ab9e1fe.log`。fixtureだけの64af更新で検査を中断せず、製品コードが同じ範囲の結果だけを再利用する。途中で終了130にした旧版検査2本は合格に数えない。最終結果と最終headのCIはPR・Linearへ記録する。
+型検査・lint・関連16件とbuildは接続段階で合格。全体検査ではroot471件とAPI360件が合格。最終の `pnpm verify` は製品コード固定版 `ab9e1fe54cded44b4955fc2ab4a6c0ca428566ad` から実行し、ログは `/tmp/hirano476-verify-ab9e1fe.log`。fixtureだけの64af更新で検査を中断せず、製品コードが同じ範囲の結果だけを再利用する。途中で終了130にした旧版検査2本は合格に数えない。最終結果と最終headのCIはPR・Linearへ記録する。
 
 独立した2本が `9c155e6…1b6e2f0` と `d48bd71…ab9e1fe` のdeltaを読取レビューし、両方P1/P2なし。64af統合後も固有コード差分は同一で、diff SHA-256は `c5ee879e93b5ea72a46e81e7d2b368217129a3e4bce9649c84cae8452c8128a2`。根拠は `/tmp/hirano476-review-evidence.json`。両者の最新turn_contextで `gpt-6.1-sol` / `xhigh` を照合した。同一モデルの独立レビューであり、モデル多様性・内部推論深度・OS強制read-onlyを主張しない。
 
 ## 残条件
 
-実Provider通信・実画像品質・実費・本番配備・公開判断・画像共有は未実施。VoiceOver・iOS実機、最新版のSession失効/遅延応答と全失敗UI、再生成の自動成功表示、PRへの動画添付は残る。Issueは完了扱いにせず、人の確認待ちを維持する。
+実Provider通信・実画像品質・実費・本番配備・公開判断・画像共有は未実施。VoiceOver・iOS実機、最新版のSession失効/遅延応答と全失敗UI、PRへの動画添付は残る。Issueは完了扱いにせず、人の確認待ちを維持する。
