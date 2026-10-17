@@ -8,7 +8,7 @@
 
 PRのbaseは `codex/HIRANO-475-image-run-artifacts`。共通PR118の `64af9042edfd17b7050fa7b1c5dc5d4e8ed86515` を通常mergeした。未マージのPR117 `a70a820d73908ac367cc09b3500ab555f34d4c0c` とPR114 `cab3d56e29569e0dc89fccadc75a7b9187ab7b9d` を含む。PR115非依存。mainへ入った扱いにしない。
 
-共通版 `9c155e6` はブラウザfetchのreceiverを修正し、`d48bd71` は未確定の親Runからの再生成を拒否する。`64af904` の変更はローカルfixtureのdrainだけで、製品コードはd48版と同じ。共通API/client/DB/Manifestの所有者は475であり、476では編集していない。通常Manifestの `runnable:false` を維持する。
+共通版 `9c155e6` はブラウザfetchのreceiverを修正し、`d48bd71` は未確定の親Runからの再生成を拒否する。`64af904` の変更はローカルfixtureのdrainだけで、製品コードはd48版と同じ。共通API/client/DB/Manifestの所有者は475であり、476では編集していない。通常Manifestの `runnable:false` を維持する。上流PR118の記録のみ最終head `ea545f56adf0b22436779c7f4eb78f0b010ac395` は未mergeで、取込済み64afとの変更は475の検証文書1本だけとGitHub compareで確認した。
 
 ## 変更した動作
 
@@ -65,12 +65,32 @@ PRのbaseは `codex/HIRANO-475-image-run-artifacts`。共通PR118の `64af9042ed
 
 旧checkpoint `a785cdf…d79a830` ではrefused/empty/unknownの画像0枚表示、unknown再送停止、園切替時のrunId/旧画像除去、320×740pxで横overflowなしを確認した。これらの旧版部分証拠を最新版の全受入達成へ読み替えない。ログと診断は `/tmp/hirano476-outcome-runs.json`、`/tmp/hirano476-browser-fixture.log` に保持する。
 
+## 現行版の失敗・通信・Session境界
+
+製品コードが同一の `2c8ea0f41929e20ea05c128ba9879c361d5f2bf6` で追加確認した。既存64afの専用fixtureを一時出力先へ複製し、合成ProviderのHTTP400と取消済みRun、架空Session失効のstdin操作を加えた。共通ファイルや製品コードは編集せず、公開test APIも追加していない。fixture原本・複製のSHA-256と差分目的は `failure-fixture-manifest.json` に記録した。
+
+| 対象 | 実画面で確認した結果 |
+| --- | --- |
+| refused / empty / failed / unknown / cancelled | それぞれの説明を表示し、画像・「保存したイラスト」見出しは0。自動POSTは0 |
+| 結果GET通信失敗 | 成否不明と再確認を表示。再確認のGETで既存画像へ戻り、新規POSTは0 |
+| 画像GET・download通信失敗 | 画像読込失敗と再読込、download失敗を明示。download成功として扱わない |
+| 受付202後の応答喪失 | ダブルクリックでもPOST1。runIdを捏造せず、入力保持・新規送信無効・履歴案内となり、自動再送しない |
+| 遅れた結果200と園切替 | 園切替後に応答を解放してもrunId・旧画像・入力は復活しない |
+| 遅れた結果200とログアウト・別本人 | ログアウト後、さらにmemberログイン後まで保持した旧owner応答を解放しても画像0・入力空 |
+| D1 Session失効 | 保存画像の再確認GETが401となり、画像・download操作を除去。次のログイン操作でメール入力画面へ進む |
+
+通信のabortと遅延はブラウザtransportへ意図的に注入した。遅延にはfixtureの実際の200応答を保持して使用した。取消は受付直後・worker claim前の使い捨てD1状態を作り、実workerで精算したもので、利用者向け取消操作の検証ではない。Session失効は再確認時の検知を確認し、無操作中の自発的な失効検知を主張しない。
+
+最初の追加runnerは設定リンクの表示条件を誤り、14ステップ後に終了した。全体成功とはせず、完了した独立assertionだけを再利用した。続くSession境界runnerは全体成功・30.12秒、別本人まで遅らせるrunnerも全体成功・7.2秒で、いずれも実ブラウザ再生readyState=4/error=null。待ち条件と一時script変数の修正は検証手順だけの変更で、製品修正とは扱わない。
+
+証跡は `/Users/norihitohirano/.codex/visualizations/2026/10/17/01a14834-8b3d-7e70-a02e-ef4ed22ec037/illust-flow/failure-session-evidence.json` と同フォルダの各result/追加動画。正常経路の38.84秒MP4とは分けて保持する。
+
 ## 検査と独立レビュー
 
-型検査・lint・関連16件とbuildは接続段階で合格。全体検査ではroot471件とAPI360件が合格。最終の `pnpm verify` は製品コード固定版 `ab9e1fe54cded44b4955fc2ab4a6c0ca428566ad` から実行し、ログは `/tmp/hirano476-verify-ab9e1fe.log`。fixtureだけの64af更新で検査を中断せず、製品コードが同じ範囲の結果だけを再利用する。途中で終了130にした旧版検査2本は合格に数えない。最終結果と最終headのCIはPR・Linearへ記録する。
+型検査・lint・関連16件とbuildは接続段階で合格。全体検査ではroot471件・API360件・DB15件の計846件、lint・境界・型・Web/Worker buildが合格。最終の `pnpm verify` は製品コード固定版 `ab9e1fe54cded44b4955fc2ab4a6c0ca428566ad` から実行し、ログは `/tmp/hirano476-verify-ab9e1fe.log`。fixtureだけの64af更新で検査を中断せず、製品コードが同じ範囲の結果だけを再利用する。途中で終了130にした旧版検査2本は合格に数えない。最終結果と最終headのCIはPR・Linearへ記録する。
 
 独立した2本が `9c155e6…1b6e2f0` と `d48bd71…ab9e1fe` のdeltaを読取レビューし、両方P1/P2なし。64af統合後も固有コード差分は同一で、diff SHA-256は `c5ee879e93b5ea72a46e81e7d2b368217129a3e4bce9649c84cae8452c8128a2`。根拠は `/tmp/hirano476-review-evidence.json`。両者の最新turn_contextで `gpt-6.1-sol` / `xhigh` を照合した。同一モデルの独立レビューであり、モデル多様性・内部推論深度・OS強制read-onlyを主張しない。
 
 ## 残条件
 
-実Provider通信・実画像品質・実費・本番配備・公開判断・画像共有は未実施。VoiceOver・iOS実機、最新版のSession失効/遅延応答と全失敗UI、PRへの動画添付は残る。Issueは完了扱いにせず、人の確認待ちを維持する。
+実Provider通信・実画像品質・実費・本番配備・公開判断・画像共有は未実施。VoiceOver・iOS実機、PRへのGUI動画添付は残る。現行版の失敗・通信・Session境界は上記ローカル条件で確認済み。Issueは完了扱いにせず、人の確認待ちを維持する。
