@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { SEISAKU_FIXTURES } from "../../packages/contracts/dist/index.js";
 
-const [url, outputDirectory] = process.argv.slice(2);
+const [url, outputDirectory, selectedCase] = process.argv.slice(2);
 const origin = new URL(url).origin;
 assert.equal(new URL(url).hostname, "127.0.0.1");
 assert.equal(new URL(url).protocol, "http:");
@@ -20,6 +20,7 @@ const browser = await chromium.launch({ headless: true, executablePath, slowMo: 
 const report = { ok: false, sourceVersion, origin, ownerNodePid: process.pid, browserVersion: browser.version(), cases: [] };
 const fixture = SEISAKU_FIXTURES[0];
 async function one(name, scenario) {
+  if (selectedCase && !name.startsWith(selectedCase)) return;
   const directory = path.join(outputDirectory, name);
   await mkdir(directory, { recursive: true });
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, permissions: ["clipboard-read", "clipboard-write"], recordVideo: { dir: directory, size: { width: 1280, height: 800 } } });
@@ -308,6 +309,49 @@ try {
       value.actualRejectedStatus = response.status(); value.faultInjection = "regeneration input_override replaced with invalid input before real server validation"; value.originalTargetRetained = true; value.unsavedTextRetained = true;
     } finally { releaseSave(); }
   });
+  for (const outcome of ["refused", "failed"]) {
+    await one(`discard-manual-after-${outcome}`, async ({ page, posts, login, input, value }) => {
+      await login();
+      await page.goto(`${origin}/ai/seisaku`);
+      const expected = `破棄されるべき${outcome}前のタイトル`;
+      await page.locator("#seisaku-title").fill(expected);
+      await page.getByRole("button", { name: "タイトルをコピー", exact: true }).click();
+      await page.getByText("タイトルをコピーしました。", { exact: true }).waitFor();
+      assert.equal(await page.evaluate(() => navigator.clipboard.readText()), expected);
+      const source = `${fixture.input.sourceMaterials} fixture-${outcome}`;
+      await input(source);
+      const accepted = page.waitForResponse((response) => response.request().method() === "POST" && /\/organizations\/[^/]+\/ai-runs$/u.test(new URL(response.url()).pathname));
+      await page.getByRole("button", { name: "製作レシピを生成", exact: true }).click();
+      assert.equal((await accepted).status(), 202);
+      const message = outcome === "refused" ? "この入力ではレシピを生成できませんでした。素材や条件を見直してください。" : "レシピの生成に失敗しました。時間をおいて再生成してください。";
+      await page.getByText(message, { exact: true }).waitFor();
+      const runId = new URL(page.url()).searchParams.get("runId");
+      assert.ok(runId);
+      await page.evaluate(() => history.back());
+      await page.getByRole("dialog").waitFor();
+      await page.getByRole("button", { name: "編集を続ける", exact: true }).click();
+      assert.equal(new URL(page.url()).searchParams.get("runId"), runId);
+      assert.equal(await page.locator("#seisaku-source-materials").inputValue(), source);
+      await page.getByText("入力を確認しました", { exact: true }).waitFor();
+      await page.evaluate(() => history.back());
+      await page.getByRole("dialog").waitFor();
+      await page.getByRole("button", { name: "破棄して移動", exact: true }).click();
+      await page.locator("#seisaku-title").waitFor();
+      assert.equal(new URL(page.url()).searchParams.get("runId"), null);
+      const actual = await page.locator("#seisaku-title").inputValue();
+      value.runId = runId; value.outcome = outcome; value.cancelKeepsInputs = true; value.expectedDiscardedTitle = ""; value.actualTitleAfterDiscard = actual;
+      assert.equal(actual, "", "confirmed history discard must remove manual recipe text");
+      for (const field of ["materials", "preparation", "steps", "duration", "aim", "safety_notes", "how_to_play", "arrangement"]) assert.equal(await page.locator(`#seisaku-${field}`).inputValue(), "");
+      for (const id of ["source-materials", "target-age", "season"]) assert.equal(await page.locator(`#seisaku-${id}`).inputValue(), "");
+      assert.equal(await page.getByText("タイトルをコピーしました。", { exact: true }).count(), 0);
+      assert.equal(await page.getByText("入力を確認しました", { exact: true }).count(), 0);
+      assert.equal(await page.getByRole("button", { name: "製作レシピを生成", exact: true }).isDisabled(), true);
+      await page.getByRole("button", { name: "タイトルをコピー", exact: true }).click();
+      await page.getByText("タイトルにコピーする内容がありません。", { exact: true }).waitFor();
+      assert.equal(posts.filter((item) => item.endsWith("/ai-runs")).length, 1);
+      value.confirmedDiscardClearsTextInputsCheckAndCopy = true;
+    });
+  }
   await one("history-cancel-keeps-saved-value-for-regeneration", async ({ page, panel, prepare, value }) => {
     const { runId: firstRunId } = await prepare();
     const expected = "保存済みでも履歴取消後に引き継ぐタイトル";
