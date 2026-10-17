@@ -56,7 +56,9 @@ const result = await provider.execute(request, cancellationSignal);
 
 形状不明をemptyや既知不受理にしない。MAX_TOKENSやCONTINUATIONは完了と見なさない。画像dataとtextを同一partに含む矛盾も拒否する。Providerの説明文、エラー本文、思考、キー、元入力、responseId等は結果へ複製しない。ログ出力はない。
 
-送信先は固定originで、リダイレクトを拒否する。入力はUTF-8で64KiB、応答は本文読取中にも8MiBを上限とする。画像は既存parserの5MiB上限を使用する。期限はfetchだけでなく本文読取まで覆い、中断時には読取をキャンセルする。単調時計で読取中と結果確定時にも期限を照合し、同期解析でタイマーが遅れても期限後の成功を返さない。遅れて届いた応答は破棄する。
+送信先は固定originで、リダイレクトを拒否する。入力はUTF-8で64KiB、応答は本文読取中にも8MiBを上限とする。画像は既存parserの5MiB上限を使用する。期限はfetchだけでなく本文読取まで覆い、中断時には読取をキャンセルする。`performance.now()`で読取中と結果確定時にも期限を照合する。Nodeの検証では、タイマーが未実行でも時計が期限を超えた成功を返さない。遅れて届いた応答は破棄する。
+
+[Cloudflareの時計仕様](https://developers.cloudflare.com/workers/runtime-apis/performance/)では、デプロイされたWorkersの時計はI/O後にしか進まない。このAdapterは同期CPU処理を強制停止する仕組みではなく、本番Workerでの厳密な実時間上限は未検証。本文と画像のサイズ上限を維持し、実接続PRでWorkerのCPU制限と中断経路を確認する。
 
 ## PNG検査とPR114の境界
 
