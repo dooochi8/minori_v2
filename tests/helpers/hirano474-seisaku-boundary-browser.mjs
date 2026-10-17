@@ -19,6 +19,12 @@ const executablePath = "/Users/norihitohirano/Library/Caches/ms-playwright/chrom
 const browser = await chromium.launch({ headless: true, executablePath, slowMo: 50 });
 const report = { ok: false, sourceVersion, origin, ownerNodePid: process.pid, browserVersion: browser.version(), cases: [] };
 const fixture = SEISAKU_FIXTURES[0];
+const responseBodies = new WeakMap();
+function bufferedJson(response) {
+  const body = responseBodies.get(response.request());
+  assert.ok(body, "real response body must be collected before browser navigation");
+  return JSON.parse(body.toString("utf8"));
+}
 async function one(name, scenario) {
   if (selectedCase && !name.startsWith(selectedCase)) return;
   const directory = path.join(outputDirectory, name);
@@ -26,7 +32,6 @@ async function one(name, scenario) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, permissions: ["clipboard-read", "clipboard-write"], recordVideo: { dir: directory, size: { width: 1280, height: 800 } } });
   let closing = false;
   const transportFailures = [];
-  const responseBodies = new WeakMap();
   await context.route("**/*", async (route) => {
     const request = route.request();
     const target = new URL(request.url());
@@ -68,11 +73,6 @@ async function one(name, scenario) {
     await page.locator("#seisaku-season").fill(fixture.input.season);
     await page.getByRole("button", { name: "確認へ進む", exact: true }).click();
     await page.getByRole("button", { name: "確認して続ける", exact: true }).click();
-  }
-  function bufferedJson(response) {
-    const body = responseBodies.get(response.request());
-    assert.ok(body, "real response body must be collected before browser navigation");
-    return JSON.parse(body.toString("utf8"));
   }
   async function prepare(nonFirstGarden = false) {
     await login();
@@ -120,6 +120,7 @@ async function one(name, scenario) {
     value.ok = true;
   } catch (error) {
     value.error = error.stack;
+    console.error(JSON.stringify({ name, failure: value.error }));
     report.ok = false;
     process.exitCode = 1;
     await page.screenshot({ path: path.join(directory, "failure.png"), fullPage: true }).catch(() => undefined);
@@ -420,6 +421,7 @@ try {
     await panel.getByText("下書きを保存しました。", { exact: true }).waitFor();
     async function regenerate() {
       const created = page.waitForResponse((r) => r.request().method() === "POST" && /\/artifacts\/[^/]+\/drafts$/u.test(new URL(r.url()).pathname)).then(bufferedJson);
+      void created.catch(() => undefined);
       await page.getByRole("button", { name: "製作レシピを再生成", exact: true }).click();
       const draft = await created;
       await panel.getByText("下書きを保存しました。", { exact: true }).waitFor();
