@@ -65,9 +65,26 @@ const provider = createGeminiImageAdapter({
   },
 });
 let dispatching = null;
+let dispatchRequested = false;
 function dispatch() {
+  dispatchRequested = true;
   if (dispatching) return dispatching;
-  dispatching = runLocalAiDispatchWorker({
+  dispatching = (async () => {
+    try {
+      let report;
+      do {
+        dispatchRequested = false;
+        report = await dispatchBatch();
+      } while (dispatchRequested || report.candidates === 10);
+      return report;
+    } finally {
+      dispatching = null;
+    }
+  })();
+  return dispatching;
+}
+function dispatchBatch() {
+  return runLocalAiDispatchWorker({
     database, bucket, provider, now: () => new Date().toISOString(),
     maxCandidates: 10, leaseDurationMs: 120_000,
     maxOutputTokens: IMAGE_GENERATION_POLICY.maxOutputTokens, consumedUserCredits: 1,
@@ -91,8 +108,7 @@ function dispatch() {
       console.log(JSON.stringify({ evidence: "local-synthetic-saved-image", runId: row.run_id, artifactId: row.artifact_id, fileId: row.file_id, byteLength: row.byte_length, databaseSha256: row.sha256, savedR2Sha256: savedSha256, consumedImageCredits: row.consumed_user_credits }));
     }
     return report;
-  }).finally(() => { dispatching = null; });
-  return dispatching;
+  });
 }
 const bindings = {
   APP_ENV: "development", AUTH_EMAIL_DELIVERY: "unavailable",
