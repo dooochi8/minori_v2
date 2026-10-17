@@ -8,8 +8,10 @@ export function useYourokuNavigationGuard({
   selectedGardenId,
   onSelectGarden,
   allowRunChange,
+  onDiscard,
 }: {
   readonly hasInput: boolean;
+  readonly onDiscard: () => void;
   readonly allowRunChange: (currentSearch: string, nextSearch: string, action: string) => boolean;
   readonly selectedGardenId: string;
   readonly onSelectGarden: (gardenId: string) => void;
@@ -50,10 +52,12 @@ export function useYourokuNavigationGuard({
   function leave() {
     if (blocker.state === "blocked") {
       setPendingGardenId(null);
+      onDiscard();
       blocker.proceed();
     } else if (pendingGardenId !== null) {
       setPendingGardenId(null);
       committingGarden.current = true;
+      onDiscard();
       onSelectGarden(pendingGardenId);
     }
   }

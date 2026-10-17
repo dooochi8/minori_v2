@@ -65,6 +65,7 @@ export function useYourokuPersistentDraft(client: TextClient<"youroku">, runId: 
   }
   const currentState = state?.target === target ? state : null;
   return { source, target, initialDraft, onChange, prepare, allowRunChange,
+    discard: () => { inheritance.current = null; },
     ready: target === null || currentState?.kind === "ready",
     dirty: currentState?.kind === "ready" && currentState.dirty };
 }

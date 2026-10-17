@@ -168,3 +168,19 @@ cleanな `c5848d77df0e80da163282381d57761db1d61f45` で通常ローカルfixture
 基準版の型検査は成功したが、固有接続後の最終検査は別途実施する。通常routeの録画fixtureは新しい `--dump-evidence --control-stdin` を用い、同sessionへ改行付きstopを送り、6表の出力・disposed・exit0を照合する。旧143終了や別DBの記録をこの証拠へ転用しない。
 
 固有接続の型検査は最初にexactOptionalPropertyTypesの省略props指定で失敗し、undefinedの直接指定を省略spreadへ修正した。修正後の型検査・lintは成功。固有25試験のうち1件はhookからUIモジュールを直接読み込む試験経路でERR_MODULE_NOT_FOUNDとなったため、引継ぎの純粋な値変換を既存modelへ移し、旧source/editの二重状態を削除した。失敗原本 `stage-c-consumer-typecheck.log` と `stage-c-youroku-tests.log` を保持。これらの後続修正を含む最終全体検査はこの固定consumer版で実行する。
+
+## Stage C 保存共有接続と独立レビュー（2026-10-17 JST）
+
+親が許可した共通PR120の固定 `f50aaf8fd5466d91229ec7865f2702e952b06fe8` を通常merge `2825ef6914aca80b34cc7a7712d160201fe65789` で統合した。共通15ファイルの変更を保持し、担当固有の保存共有接続を `3769dfe078fa2713e825ec628a916df6e8ce9faf` へ固定した。Draft PRは [#123](https://github.com/dooochi8/minori_v2/pull/123)、baseはmain、開始基準は引き続き `f1cd4a7e20744ae11987ff207c2eeee55da2e3b9`。上流はmain取込済みとして扱わない。
+
+編集の正本を共通 `PersistentTextEditor` に統一し、`target`・`initialDraft`・`onChange` の確定契約を使用した。再生成へ引き継ぐ3欄は、変更中だけでなく自動保存済みの現在値も含む。旧成果物は内部の再生成中だけ保持し、POPや園・本人の切替に持ち越さない。AI原文は別表示で不変。初回生成前だけはメモリ内で手動編集できる。
+
+同じ3769を独立2名が別contextで読み取りレビューした。sourceの親IDと実turn_contextで両者 `gpt-6.1-sol / xhigh` を照合した。Aは `rollout-2026-10-17T20-32-05-01a149a2-23bb-7e33-8f22-a608b4dac9c1.jsonl`、Bは `rollout-2026-10-17T20-32-19-01a149a2-5a72-7d23-bed5-e0bb1954266c.jsonl`。互いの回答は共有していない。内部推論深度やOS強制のread-onlyは観測していない。
+
+固有3件の指摘を採用した。初回生成がempty/refused/failed/受付不明で成果物を得られない場合も、当該画面の手動3欄を表示してコピーで回収できる。4096 codepointを超える手動欄は引継ぎONの生成前に項目別で拒否し、元値を短縮せず修正可能にする。利用者が破棄を承認した遷移では材料、手動欄、確認段階、コピーattempt、次Runへの引継ぎを初期化し、自身の受付成功によるURL更新と区別する。4096/4097 emojiと空欄の単体検査、および通常画面の回帰scenarioを追加した。修正後の実行検査と独立再レビューはこの時点で継続中。
+
+共通部品にも重要指摘が残る。コピーの認可GET後にClipboard APIが拒否されると、`persistent-editor.tsx` の共通 `report()` が文書エラーとして保存・編集を止める。自動保存前の編集は、唯一の回復操作で保存内容を再読込すると失われる経路がある。文書認可エラーとクリップボードの非対応・権限拒否を分け、現在値と自動保存を維持する必要がある。これは静的経路の確認で、実ブラウザ再現はまだ取得していない。472単独所有のため478では共通コードを変更せず、担当Issueと自チャットへ具体的に記録した。
+
+3769の `pnpm verify` はlint・境界・型検査が成功し、基本519件中518成功・1失敗で停止した。固有25件は成功。失敗は `offline-draft-indexeddb.test.mjs:228` のpending openをcloseする検査で、50ms raceの期待エラー型がfalse、実測115.3285ms。Stage Aと同じ失敗だが原因未確定。未加工ログは `tmp/hirano478/stage-c-3769-verify.log`。client buildは成功し、API検査・DB検査・全build・通常routeの連続録画と同一D1突合・最終head CIは未完。旧版の成功は修正版の最終証拠へ読み替えない。
+
+Issueを再取得してDoneになっていたことを確認したが、原因は未確認。受入未達のためIn Progressへ戻し、同じIssueのTeam・Project・状態・最新checkpointコメント一致を読戻し確認した。実Provider品質、費用承認、本番runnable化、実機は残条件。productionのrunnable:falseを維持している。

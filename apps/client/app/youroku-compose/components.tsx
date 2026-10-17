@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { YOUROKU_GRADES, YOUROKU_OUTPUT_FIELDS, parseYourokuInput, yourokuInputToWire, type YourokuOutputField } from "@minori/contracts";
+import { YOUROKU_GRADES, YOUROKU_OUTPUT_FIELDS, parseYourokuInput, yourokuInputToWire, YOUROKU_TEXT_MAX_LENGTH, type YourokuOutputField } from "@minori/contracts";
 
 import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
-import { createYourokuCopyController, createYourokuEditorState, presentYourokuRun, reduceYourokuEditor, yourokuEditingDraft } from "./model";
+import { createYourokuCopyController, createYourokuEditorState, presentYourokuRun, reduceYourokuEditor, yourokuEditingDraft, yourokuOversizedField } from "./model";
 import { PersistentTextEditor } from "../shared-form/persistent-editor";
 import { useYourokuPersistentDraft } from "./editor";
 import { useTextGeneration } from "../text-generation/hooks";
@@ -50,6 +50,7 @@ export function YourokuComposeForm({
   const [accessLost, setAccessLost] = useState(false);
   const [keepEditing, setKeepEditing] = useState(true);
   const draft = yourokuEditingDraft(editor);
+  const [oversizedField, setOversizedField] = useState<YourokuOutputField | null>(null);
   const [copyState, setCopyState] = useState<CopyState | null>(null);
   const [check, setCheck] = useState(createYourokuCheckState);
   const copyControllerRef = useRef<ReturnType<typeof createYourokuCopyController> | null>(null);
@@ -73,6 +74,7 @@ export function YourokuComposeForm({
     selectedGardenId: gardenState.selectedGardenId,
     allowRunChange: persistent.allowRunChange,
     onSelectGarden,
+    onDiscard: discardInputs,
   });
 
   useEffect(() => {
@@ -89,10 +91,25 @@ export function YourokuComposeForm({
     if (check.phase !== "confirmed" || !canGenerate || accessDenied) return;
     const parsed = parseYourokuInput({ grade, episode, prior_record: priorRecord });
     if (parsed.kind === "rejected") return;
-    if (!persistent.prepare(keepEditing, editor.edits)) return;
+    const oversized = keepEditing && persistent.target === null ? yourokuOversizedField(draft) : null;
+    setOversizedField(oversized);
+    if (oversized !== null || !persistent.prepare(keepEditing, editor.edits)) return;
     const input = { ...yourokuInputToWire(parsed.value) };
     if (generation.runId === null) await generation.submit(input);
     else await generation.regenerate(input);
+  }
+
+  function discardInputs() {
+    copyControllerRef.current?.invalidate();
+    persistent.discard();
+    setGrade("");
+    setEpisode("");
+    setPriorRecord("");
+    setEditor(createYourokuEditorState());
+    setCheck(createYourokuCheckState());
+    setCopyState(null);
+    setOversizedField(null);
+    setKeepEditing(true);
   }
 
   function editInput(apply: () => void) {
@@ -117,6 +134,7 @@ export function YourokuComposeForm({
     const copyController = copyControllerRef.current ?? (copyControllerRef.current = createYourokuCopyController());
     copyController.invalidate();
     setCopyState(null);
+    setOversizedField(null);
     setEditor((current) => reduceYourokuEditor(current, { type: "edit", field, value }));
   }
 
@@ -263,7 +281,7 @@ export function YourokuComposeForm({
               fieldLabels={OUTPUT_LABELS} copyFields={YOUROKU_OUTPUT_FIELDS}
               onUnauthorized={() => { setAccessLost(true); copyControllerRef.current?.invalidate(); onUnauthorized(); }} />
           </div>
-        ) : generation.runId === null ? <section className="youroku-compose-card" aria-labelledby="youroku-edit-title">
+        ) : <section className="youroku-compose-card" aria-labelledby="youroku-edit-title">
           <div className="youroku-compose-card__heading">
             <div>
               <p className="step-label">MANUAL EDIT</p>
@@ -283,23 +301,26 @@ export function YourokuComposeForm({
               <textarea
                 id={`youroku-${field}`}
                 value={draft[field]}
+                aria-invalid={oversizedField === field}
+                aria-describedby={oversizedField === field ? `youroku-${field}-error` : undefined}
                 disabled={generation.busy}
                 onChange={(event) => updateDraft(field, event.currentTarget.value)}
                 placeholder={`${OUTPUT_LABELS[field]}を入力`}
                 spellCheck="false"
               />
+              {oversizedField === field ? <p id={`youroku-${field}-error`} className="form-message form-message--error" role="alert">{OUTPUT_LABELS[field]}は{YOUROKU_TEXT_MAX_LENGTH}文字までです。引き継ぐ内容を短くしてください。</p> : null}
             </div>
           ))}
 
           {copyState ? <p className="youroku-compose-copy-status" role="status" aria-live="polite">{copyStateMessage(copyState)}</p> : null}
-        </section> : null}
+        </section>}
 
         <section className="youroku-compose-submit-card" aria-labelledby="youroku-generate-title">
           <div>
             <p className="step-label">GENERATION</p>
             <h2 id="youroku-generate-title">指導要録の生成</h2>
             <p id="youroku-generation-note">文案・注意点・修正候補を一度に生成します。人の確認前は下書きです。現在の3欄を引き継ぐと、保存済みの編集内容も次の下書きに保持します。</p>
-            <label className="youroku-inherit-choice"><input type="checkbox" checked={keepEditing} disabled={generation.busy} onChange={(event) => setKeepEditing(event.target.checked)} />現在の3欄を次の生成に引き継ぐ</label>
+            <label className="youroku-inherit-choice"><input type="checkbox" checked={keepEditing} disabled={generation.busy} onChange={(event) => { setKeepEditing(event.target.checked); setOversizedField(null); }} />現在の3欄を次の生成に引き継ぐ</label>
             {check.phase !== "input" ? <button className="youroku-compose-copy" type="button" onClick={() => setCheck((current) => reduceYourokuCheck(current, { type: "back" }))}>入力に戻る</button> : null}
           </div>
           <button className="youroku-compose-generate" type="button" onClick={() => void generate()} disabled={check.phase !== "confirmed" || !canGenerate} aria-describedby="youroku-generation-note">

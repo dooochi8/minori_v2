@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { YOUROKU_FIXTURES, encodeTextDraft, decodeTextDraft } from "../packages/contracts/dist/index.js";
-import { createYourokuEditorState, reduceYourokuEditor, yourokuEditingDraft, yourokuInheritedDraft, presentYourokuRun } from "../apps/client/dist/types/app/youroku-compose/model.js";
+import { createYourokuEditorState, reduceYourokuEditor, yourokuEditingDraft, yourokuInheritedDraft, presentYourokuRun, yourokuOversizedField } from "../apps/client/dist/types/app/youroku-compose/model.js";
 import { selectTextRunGarden } from "../apps/client/dist/types/app/text-generation/hooks.js";
 
 const source = { runId: "youroku-first", artifactId: "result-first", draft: YOUROKU_FIXTURES[0].draft };
@@ -83,4 +83,16 @@ test("園・Runの切替では移動確認を行い、表示用query変更は破
   assert.equal(yourokuNavigationDiscardsInput(current, { ...current, search: "?runId=first&organizationId=other" }), true);
   assert.equal(yourokuNavigationDiscardsInput(current, { ...current, search: current.search + "&view=detail" }), false);
   assert.equal(yourokuNavigationDiscardsInput(current, { pathname: "/runs", search: "" }), true);
+});
+
+
+test("生成前の手動欄は空欄・4096 codepointまで引き継ぎ、4097 codepointを項目別に拒否する", () => {
+  const blank = { draft: "", cautions: "", revision_candidates: "" };
+  assert.equal(yourokuOversizedField(blank), null);
+  for (const field of Object.keys(blank)) {
+    const limit = { ...blank, [field]: "👍".repeat(4096) };
+    assert.equal(yourokuOversizedField(limit), null);
+    assert.deepEqual(decodeTextDraft("youroku", encodeTextDraft("youroku", limit)), limit);
+    assert.equal(yourokuOversizedField({ ...blank, [field]: "👍".repeat(4097) }), field);
+  }
 });
