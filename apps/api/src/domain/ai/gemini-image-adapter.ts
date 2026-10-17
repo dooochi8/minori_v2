@@ -31,7 +31,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function decodeResponse(value: unknown): ProviderResult {
+async function decodeResponse(value: unknown): Promise<ProviderResult> {
   if (!isRecord(value) || value.error !== undefined) return unknownResult("provider_result_invalid");
   if (value.promptFeedback !== undefined) {
     if (!isRecord(value.promptFeedback)) return unknownResult("provider_result_invalid");
@@ -85,7 +85,7 @@ function decodeResponse(value: unknown): ProviderResult {
   }
   if (output === undefined) return { kind: "repairable_failure", reason: "empty_output" };
   if (candidate.finishReason !== "STOP") return unknownResult("provider_result_invalid");
-  const parsed = parseNurieOutput(output);
+  const parsed = await parseNurieOutput(output);
   if (
     parsed.kind !== "image" || parsed.image.width !== CORE6_IMAGE_OUTPUT.width ||
     parsed.image.height !== CORE6_IMAGE_OUTPUT.height
@@ -154,7 +154,7 @@ async function readResponse(response: Response, signal: AbortSignal, deadline: n
     reader.releaseLock();
   }
   try {
-    return decodeResponse(JSON.parse(body));
+    return await decodeResponse(JSON.parse(body));
   } catch {
     return unknownResult("provider_result_invalid");
   }
