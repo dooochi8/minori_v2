@@ -1038,3 +1038,23 @@ export const fileInitializeIdempotencyRecords = sqliteTable(
     ),
   ],
 );
+
+export const artifacts = sqliteTable("artifacts", {
+  id: text("id").primaryKey(),
+  runId: text("run_id").notNull().references(() => aiRuns.id, { onDelete: "cascade" }),
+  organizationId: text("organization_id").notNull().references(() => organization.id, { onDelete: "restrict" }),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "restrict" }),
+  kind: text("kind").notNull(),
+  fileId: text("file_id").references(() => privateFiles.id, { onDelete: "set null" }),
+  contentType: text("content_type").notNull(),
+  width: integer("width").notNull(),
+  height: integer("height").notNull(),
+  byteLength: integer("byte_length").notNull(),
+  retentionExpiresAt: text("retention_expires_at").notNull(),
+  createdAt: text("created_at").notNull(),
+}, (table) => [
+  uniqueIndex("artifacts_run_unique").on(table.runId),
+  uniqueIndex("artifacts_file_unique").on(table.fileId),
+  check("artifacts_image_contract", sql`${table.kind} = 'image' AND ${table.contentType} = 'image/png' AND ${table.width} = 1024 AND ${table.height} = 1024 AND ${table.byteLength} > 0 AND ${table.byteLength} <= 5242880`),
+  check("artifacts_retention", sql`${table.retentionExpiresAt} > ${table.createdAt}`),
+]);

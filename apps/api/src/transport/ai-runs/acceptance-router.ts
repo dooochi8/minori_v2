@@ -85,6 +85,7 @@ interface ParsedBody {
   readonly featureId: AiFeatureId;
   readonly input: Readonly<Record<string, unknown>>;
   readonly fileIds: readonly string[];
+  readonly parentRunId?: string;
   readonly canonicalJson: string;
 }
 
@@ -175,7 +176,7 @@ function parseBody(value: unknown): ParsedBody | null {
   if (!isRecord(value)) return null;
   const keys = Object.keys(value).sort();
   if (
-    keys.some((key) => !["feature_id", "file_ids", "input"].includes(key)) ||
+    keys.some((key) => !["feature_id", "file_ids", "input", "parent_run_id"].includes(key)) ||
     value.feature_id === undefined ||
     value.input === undefined
   ) {
@@ -197,7 +198,10 @@ function parseBody(value: unknown): ParsedBody | null {
     }
     fileIds = value.file_ids;
   }
+  if (value.parent_run_id !== undefined && !isIdentifier(value.parent_run_id)) return null;
+  const parent = value.parent_run_id === undefined ? {} : { parent_run_id: value.parent_run_id };
   const normalized = {
+    ...parent,
     feature_id: featureId,
     input: value.input,
     file_ids: fileIds,
@@ -207,6 +211,7 @@ function parseBody(value: unknown): ParsedBody | null {
     input: value.input,
     fileIds,
     canonicalJson: canonicalJson(normalized),
+    ...(value.parent_run_id === undefined ? {} : { parentRunId: value.parent_run_id as string }),
   };
 }
 
@@ -473,6 +478,7 @@ export function createAiAcceptanceRouter(
         organizationId,
         userId: verifiedSession.userId,
         featureId: parsedBody.featureId,
+        ...(parsedBody.parentRunId === undefined ? {} : { parentRunId: parsedBody.parentRunId }),
         operation: `form-run:${parsedBody.featureId}`,
         idempotencyKey,
         payloadFingerprint,
@@ -541,6 +547,34 @@ export function createAiAcceptanceRouter(
         errorBody("AI_UNAVAILABLE", "AI受付を現在利用できません。"),
         503,
       );
+    }
+  });
+
+  router.post("/ai-runs/:runId/regenerations", async (context) => {
+    const runId = context.req.param("runId");
+    if (!isIdentifier(runId)) return response(context, errorBody("INVALID_REQUEST", "入力内容を確認してください。"), 400);
+    try {
+      if (!options.isTrustedOrigin(context.req.raw, context.env)) return response(context, errorBody("UNTRUSTED_ORIGIN", "この送信元からはAIを実行できません。"), 403);
+      const session = await options.getVerifiedSession(context.req.raw, context.env);
+      if (session === null) return response(context, errorBody("VERIFIED_SESSION_REQUIRED", "ログインが必要です。"), 401);
+      const repository = createDurableAiRepository(context.env.DB);
+      const parent = await repository.getRun(runId);
+      if (parent === null || parent.userId !== session.userId) return response(context, errorBody("RUN_NOT_FOUND", "実行結果が見つかりません。"), 404);
+      const nowEpochMs = options.now?.() ?? Date.now();
+      const authorization = await readAiAuthorizationSnapshot(context.env.DB, { sessionId: session.sessionId, userId: session.userId, organizationId: parent.organizationId, nowEpochMs });
+      if (!authorization.ok) return authorizationResponse(context, authorization.reason);
+      const body: unknown = await options.readJson(context.req.raw);
+      if (!isRecord(body) || Object.keys(body).some((key) => key !== "input_override") || (body.input_override !== undefined && !isRecord(body.input_override))) return response(context, errorBody("INVALID_REQUEST", "入力内容を確認してください。"), 400);
+      const previous = body.input_override === undefined ? await repository.getRunInput(runId, { organizationId: parent.organizationId, userId: session.userId, now: new Date(nowEpochMs).toISOString() }) : null;
+      const previousBody: unknown = previous === null ? null : JSON.parse(previous.inputJson);
+      const input = body.input_override ?? (isRecord(previousBody) ? previousBody.input : undefined);
+      if (input === undefined) return response(context, errorBody("INVALID_REQUEST", "再生成の入力内容を確認してください。"), 400);
+      const url = new URL(context.req.url);
+      url.pathname = `/organizations/${encodeURIComponent(parent.organizationId)}/ai-runs`;
+      const forwarded = new Request(url, { method: "POST", headers: context.req.raw.headers, body: JSON.stringify({ feature_id: parent.featureId, input, parent_run_id: parent.id }) });
+      return router.request(forwarded, undefined, context.env);
+    } catch {
+      return response(context, errorBody("AI_UNAVAILABLE", "AI受付を現在利用できません。"), 503);
     }
   });
 

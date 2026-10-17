@@ -833,6 +833,8 @@ export function createFilesRouter(options: FilesRouterOptions): Hono<AppEnvironm
           pragma: "no-cache",
           "content-type": file.contentType,
           "content-length": String(file.bytes.byteLength),
+          "x-content-type-options": "nosniff",
+          ...(new URL(request.url).searchParams.get("download") === "1" ? { "content-disposition": `attachment; filename="${fileId}.png"` } : {}),
         },
       });
     } catch (error) {

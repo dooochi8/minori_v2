@@ -112,6 +112,7 @@ function publicRunBody(run, result) {
     settlement_status: run.settlementStatus,
     outcome: run.outcome,
     result,
+    artifact_ids: [],
   };
 }
 
@@ -161,6 +162,7 @@ test("GET Runの本文はsnake_caseで、エラーはUPPER_SNAKEのcodeとreques
 
   const ok = await (await app.request("/run-1")).json();
   assert.deepEqual(Object.keys(ok).sort(), [
+    "artifact_ids",
     "feature_id",
     "organization_id",
     "outcome",

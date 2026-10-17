@@ -256,6 +256,8 @@ export function createDurableAiRunReadRepository(
           .bind(runId, retentionNow, MAX_RESULT_CONTENT_BYTES),
       );
 
+      const imageStatementIndex = statements.length;
+      statements.push(options.database.prepare("SELECT ar.id, ar.file_id, ar.width, ar.height, ar.byte_length, ar.retention_expires_at, pf.status AS file_status, pf.retention_expires_at_ms FROM artifacts ar JOIN ai_runs r ON r.id = ar.run_id LEFT JOIN private_files pf ON pf.id = ar.file_id WHERE r.id = ?1 AND r.status = 'succeeded' AND r.settlement_status IN ('settled', 'reconciliation_pending') AND r.result_reference = ar.id AND ar.organization_id = r.organization_id AND ar.user_id = r.user_id AND (pf.id IS NULL OR (pf.organization_id = r.organization_id AND pf.owner_user_id = r.user_id)) AND ar.kind = 'image' AND ar.content_type = 'image/png' LIMIT 1").bind(runId));
       const results = await options.database.batch(statements);
       const row = firstBatchRow<StoredRunRow>(results[0], "Run");
       if (row === null) return null;
@@ -314,6 +316,12 @@ export function createDurableAiRunReadRepository(
             };
           }
         }
+      }
+      const image = firstBatchRow<{ id: string; file_id: string; width: number; height: number; byte_length: number; retention_expires_at: string; file_status: string; retention_expires_at_ms: number }>(results[imageStatementIndex], "image");
+      if (image !== null) {
+        assertCanonicalUtc(image.retention_expires_at);
+        if (image.retention_expires_at <= retentionNow || image.retention_expires_at_ms <= Date.parse(retentionNow) || image.file_status !== "ready") { resultExpired = true; result = null; }
+        else result = { reference: image.id, kind: "image", file_id: image.file_id, content_type: "image/png", width: image.width, height: image.height, byte_length: image.byte_length };
       }
       const stored: StoredAiRun = {
         run,
