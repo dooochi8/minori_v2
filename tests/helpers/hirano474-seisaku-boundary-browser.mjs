@@ -592,6 +592,103 @@ try {
       value.actualRejectedStatus = response.status(); value.oldRunId = runId; value.draftId = draft.id; value.autosaveBlockedPosts = 0; value.originalTargetRetained = true; value.invalidSubmissionClosed = true;
     } finally { releaseSave(); }
   });
+  for (const [outcome, action] of [["refused", "cancel-regenerate"], ["failed", "discard"]]) {
+    await one(`handoff-guard-${outcome}-${action}`, async ({ page, panel, posts, login, input, value }) => {
+      await login();
+      await page.goto(`${origin}/ai/seisaku`);
+      const expected = `入力条件を消しても保持する${outcome}の手動タイトル`;
+      await page.locator("#seisaku-title").fill(expected);
+      await input(`${fixture.input.sourceMaterials} fixture-${outcome}`);
+      const accepted = page.waitForResponse((response) => response.request().method() === "POST" && /\/organizations\/[^/]+\/ai-runs$/u.test(new URL(response.url()).pathname));
+      await page.getByRole("button", { name: "製作レシピを生成", exact: true }).click();
+      assert.equal((await accepted).status(), 202);
+      const message = outcome === "refused" ? "この入力ではレシピを生成できませんでした。素材や条件を見直してください。" : "レシピの生成に失敗しました。時間をおいて再生成してください。";
+      await page.getByText(message, { exact: true }).waitFor();
+      const runId = new URL(page.url()).searchParams.get("runId");
+      value.runId = runId; value.outcome = outcome; value.action = action;
+      await page.getByText("編集内容はこの画面で保持しています。次の生成に引き継ぎます。未保存の内容は、再読み込みすると失われます。", { exact: true }).waitFor();
+      for (const id of ["source-materials", "target-age", "season"]) await page.locator(`#seisaku-${id}`).fill("");
+      const gardens = page.getByLabel("利用する園を選択");
+      const oldGarden = await gardens.inputValue();
+      const options = await gardens.locator("option").evaluateAll((items) => items.map((item) => item.value));
+      await gardens.selectOption(options.find((item) => item !== oldGarden));
+      const guarded = await page.getByRole("dialog").count();
+      value.emptyInputs = true; value.guarded = guarded === 1;
+      assert.equal(guarded, 1, "unsaved handoff must guard leaving after all generation inputs are cleared");
+      if (action === "cancel-regenerate") {
+        await page.getByRole("button", { name: "編集を続ける", exact: true }).click();
+        assert.equal(await gardens.inputValue(), oldGarden);
+        assert.equal(new URL(page.url()).searchParams.get("runId"), runId);
+        await input();
+        const created = page.waitForResponse((response) => response.request().method() === "POST" && /\/artifacts\/[^/]+\/drafts$/u.test(new URL(response.url()).pathname)).then(bufferedJson);
+        await page.getByRole("button", { name: "製作レシピを再生成", exact: true }).click();
+        const draft = await created;
+        await panel.getByText("下書きを保存しました。", { exact: true }).waitFor();
+        assert.equal(await panel.getByRole("textbox", { name: "タイトル", exact: true }).inputValue(), expected);
+        assert.equal(JSON.parse(draft.text).title, expected);
+        value.regeneratedRunId = new URL(page.url()).searchParams.get("runId"); value.draftId = draft.id; value.cancelKeepsHandoffForRegeneration = true;
+        for (const id of ["source-materials", "target-age", "season"]) await page.locator(`#seisaku-${id}`).fill("");
+        await gardens.selectOption(options.find((item) => item !== oldGarden));
+        assert.equal(await page.getByRole("dialog").count(), 0, "saved same-target handoff must not stay dirty forever");
+        await page.locator("#seisaku-title").waitFor();
+        assert.equal(await page.locator("#seisaku-title").inputValue(), "");
+        value.savedReadyHandoffDoesNotKeepLeaveGuard = true;
+      } else {
+        await page.getByRole("button", { name: "破棄して園を切り替える", exact: true }).click();
+        await page.locator("#seisaku-title").waitFor();
+        assert.notEqual(await gardens.inputValue(), oldGarden);
+        assert.equal(new URL(page.url()).searchParams.get("runId"), null);
+        assert.equal(await page.locator("#seisaku-title").inputValue(), "");
+        assert.equal(await page.getByText("入力を確認しました", { exact: true }).count(), 0);
+        value.confirmedDiscardClearsHandoff = true;
+      }
+      value.generationPostCount = posts.filter((item) => item.endsWith("/ai-runs") || item.endsWith("/regenerations")).length;
+      assert.equal(value.generationPostCount, action === "cancel-regenerate" ? 2 : 1);
+    });
+  }
+  for (const outcome of ["refused", "failed"]) {
+    await one(`discard-manual-after-${outcome}`, async ({ page, posts, login, input, value }) => {
+      await login();
+      await page.goto(`${origin}/ai/seisaku`);
+      const expected = `破棄されるべき${outcome}前のタイトル`;
+      await page.locator("#seisaku-title").fill(expected);
+      await page.getByRole("button", { name: "タイトルをコピー", exact: true }).click();
+      await page.getByText("タイトルをコピーしました。", { exact: true }).waitFor();
+      assert.equal(await page.evaluate(() => navigator.clipboard.readText()), expected);
+      const source = `${fixture.input.sourceMaterials} fixture-${outcome}`;
+      await input(source);
+      const accepted = page.waitForResponse((response) => response.request().method() === "POST" && /\/organizations\/[^/]+\/ai-runs$/u.test(new URL(response.url()).pathname));
+      await page.getByRole("button", { name: "製作レシピを生成", exact: true }).click();
+      assert.equal((await accepted).status(), 202);
+      const message = outcome === "refused" ? "この入力ではレシピを生成できませんでした。素材や条件を見直してください。" : "レシピの生成に失敗しました。時間をおいて再生成してください。";
+      await page.getByText(message, { exact: true }).waitFor();
+      const runId = new URL(page.url()).searchParams.get("runId");
+      assert.ok(runId);
+      await page.evaluate(() => history.back());
+      await page.getByRole("dialog").waitFor();
+      await page.getByRole("button", { name: "編集を続ける", exact: true }).click();
+      assert.equal(new URL(page.url()).searchParams.get("runId"), runId);
+      assert.equal(await page.locator("#seisaku-source-materials").inputValue(), source);
+      await page.getByText("入力を確認しました", { exact: true }).waitFor();
+      await page.evaluate(() => history.back());
+      await page.getByRole("dialog").waitFor();
+      await page.getByRole("button", { name: "破棄して移動", exact: true }).click();
+      await page.locator("#seisaku-title").waitFor();
+      assert.equal(new URL(page.url()).searchParams.get("runId"), null);
+      const actual = await page.locator("#seisaku-title").inputValue();
+      value.runId = runId; value.outcome = outcome; value.cancelKeepsInputs = true; value.expectedDiscardedTitle = ""; value.actualTitleAfterDiscard = actual;
+      assert.equal(actual, "", "confirmed history discard must remove manual recipe text");
+      for (const field of ["materials", "preparation", "steps", "duration", "aim", "safety_notes", "how_to_play", "arrangement"]) assert.equal(await page.locator(`#seisaku-${field}`).inputValue(), "");
+      for (const id of ["source-materials", "target-age", "season"]) assert.equal(await page.locator(`#seisaku-${id}`).inputValue(), "");
+      assert.equal(await page.getByText("タイトルをコピーしました。", { exact: true }).count(), 0);
+      assert.equal(await page.getByText("入力を確認しました", { exact: true }).count(), 0);
+      assert.equal(await page.getByRole("button", { name: "製作レシピを生成", exact: true }).isDisabled(), true);
+      await page.getByRole("button", { name: "タイトルをコピー", exact: true }).click();
+      await page.getByText("タイトルにコピーする内容がありません。", { exact: true }).waitFor();
+      assert.equal(posts.filter((item) => item.endsWith("/ai-runs")).length, 1);
+      value.confirmedDiscardClearsTextInputsCheckAndCopy = true;
+    });
+  }
   await one("history-cancel-keeps-saved-value-for-regeneration", async ({ page, panel, prepare, value }) => {
     const { runId: firstRunId } = await prepare();
     const expected = "保存済みでも履歴取消後に引き継ぐタイトル";
