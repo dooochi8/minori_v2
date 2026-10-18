@@ -49,6 +49,8 @@ export function selectTextRunGarden(state: GardenState, params: URLSearchParams)
 }
 export function useTextGeneration<F extends TextFeatureId>(options: TextScope<F> & { readonly onUnauthorized?: () => void }) {
   const [params, setParams] = useSearchParams();
+  const latestSetParams = useRef(setParams);
+  useLayoutEffect(() => { latestSetParams.current = setParams; }, [setParams]);
   const runId = params.get("runId");
   const runOrganizationId = params.get("organizationId");
   const client = useMemo(() => createTextClient(options), [options.featureId, options.organizationId, options.userId]);
@@ -227,7 +229,7 @@ export function useTextGeneration<F extends TextFeatureId>(options: TextScope<F>
       try { (sendOptions?.onAccepted ?? pending.originalOnAccepted)?.(receipt); } catch { /* consumerの例外で確認済み受付をunknownへ変えない。 */ }
       if (!isCurrent()) return { kind: "superseded" };
       try {
-        setParams((previous) => { const next = new URLSearchParams(previous); next.set("runId", id); next.set("organizationId", options.organizationId); return next; });
+        latestSetParams.current((previous) => { const next = new URLSearchParams(previous); next.set("runId", id); next.set("organizationId", options.organizationId); return next; });
       } catch {
         apply(selection, { kind: "error", reason: "受付済みの結果を表示できませんでした。" });
       }
