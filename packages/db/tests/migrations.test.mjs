@@ -46,6 +46,9 @@ const migrationNames = [
   "0016_classy_shotgun.sql",
   "0017_image_artifacts.sql",
   "0018_fair_dexter_bennett.sql",
+  "0019_easy_phantom_reporter.sql",
+  "0020_omniscient_misty_knight.sql",
+  "0021_furry_giant_girl.sql",
 ];
 
 function run(command, args, options = {}) {
@@ -232,6 +235,20 @@ test("all migrations apply to an empty database and reapply is a no-op", (t) => 
   assert.match(`${reapplied.stdout}\n${reapplied.stderr}`, /No migrations to apply/u);
   const history = query(scenario, "SELECT COUNT(*) AS count FROM d1_migrations;");
   assert.equal(history[0].results[0].count, migrationNames.length);
+});
+
+test("text draft and share lookups by result reference use an index", (t) => {
+  const scenario = createScenario(t);
+  applyMigrations(scenario);
+  const plan = query(
+    scenario,
+    "EXPLAIN QUERY PLAN SELECT rr.content FROM ai_run_results rr JOIN ai_runs r ON r.id = rr.run_id WHERE rr.result_reference = 'artifact-1' AND rr.user_id = 'user-1' AND r.user_id = rr.user_id;",
+  );
+  const details = plan[0].results.map(({ detail }) => detail);
+  assert.ok(
+    details.some((detail) => /SEARCH rr USING INDEX ai_run_results_result_reference_idx/u.test(detail)),
+    details.join("\n"),
+  );
 });
 
 for (const [label, existingMigrationNames] of [
