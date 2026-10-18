@@ -47,7 +47,7 @@ test("空の材料では個人情報の確認へ進まず、項目ごとの案�
   assert.equal(state.error, "受信したメールを入力してください。");
 });
 
-test("確認は個人情報の確認で止まり、未公開を表示して生成へ進まない", () => {
+test("確認は生成可能な段階へ進むが、それ自体で生成しない", () => {
   let state = phases.createMailCheckState();
   state = phases.reduceMailCheck(state, { type: "confirm" });
   assert.deepEqual(state, { phase: "input", error: null });
@@ -69,10 +69,10 @@ test("確認は個人情報の確認で止まり、未公開を表示して生�
   assert.equal(state.phase, "privacy");
 
   state = phases.reduceMailCheck(state, { type: "confirm" });
-  assert.deepEqual(state, { phase: "unpublished", error: null });
+  assert.deepEqual(state, { phase: "confirmed", error: null });
 
   state = phases.reduceMailCheck(state, { type: "confirm" });
-  assert.equal(state.phase, "unpublished");
+  assert.equal(state.phase, "confirmed");
 });
 
 test("材料の編集と戻りは入力へ戻り、入力中の案内は戻りでは消えない", () => {

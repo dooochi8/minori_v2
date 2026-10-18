@@ -1,0 +1,108 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { SEISAKU_FIXTURES } from "../packages/contracts/dist/index.js";
+import { createSeisakuEditor, editSeisakuField, seisakuDraftError, seisakuRunView, reduceSeisakuHandoff, seisakuHandoffSeed, seisakuPlannedRunPush } from "../apps/client/dist/types/app/seisaku-compose/generation-model.js";
+
+const original = SEISAKU_FIXTURES[0].draft;
+function run(overrides = {}) {
+  return { runId: "run-1", organizationId: "garden-1", userId: "user-1", featureId: "seisaku", status: "succeeded", settlementStatus: "settled", outcome: { kind: "completed", code: null }, result: { reference: "artifact-1", content: JSON.stringify(original) }, artifactIds: [], ...overrides };
+}
+
+test("認可済みの構造化結果を9項目へロスレス復号する", () => {
+  const view = seisakuRunView({ kind: "ready", run: run() });
+  assert.equal(view.kind, "draft");
+  assert.deepEqual(view.draft, original);
+});
+
+test("生成前の手動入力は空欄・空白・改行を保持する", () => {
+  let state = editSeisakuField(createSeisakuEditor(), "steps", " \n手で直した手順\n ");
+  state = editSeisakuField(state, "arrangement", "");
+  assert.equal(state.draft.steps, " \n手で直した手順\n ");
+  assert.equal(state.draft.arrangement, "");
+  assert.equal(state.edited, true);
+  assert.equal(original.title, SEISAKU_FIXTURES[0].draft.title);
+});
+
+test("空・拒否・失敗・取消・受付不明を成功本文と区別する", () => {
+  for (const kind of ["empty", "refused", "failed", "cancelled"]) {
+    assert.equal(seisakuRunView({ kind: "ready", run: run({ status: "failed", outcome: { kind, code: kind === "cancelled" ? null : "test" }, result: null }) }).kind, kind);
+  }
+  assert.equal(seisakuRunView({ kind: "acceptance_unknown" }).kind, "unknown");
+  assert.equal(seisakuRunView({ kind: "ready", run: run({ status: "running", outcome: null, result: null, settlementStatus: "reconciliation_pending" }) }).kind, "unknown");
+  assert.equal(seisakuRunView({ kind: "ready", run: run({ status: "queued", outcome: null, result: null }) }).kind, "pending");
+  const pendingSettlement = seisakuRunView({ kind: "ready", run: run({ settlementStatus: "reconciliation_pending" }) });
+  assert.equal(pendingSettlement.kind, "draft");
+  assert.equal(pendingSettlement.settlementPending, true);
+});
+
+test("別機能・自由文・欠けた項目・空の生成結果を9項目へ推測分割しない", () => {
+  assert.equal(seisakuRunView({ kind: "ready", run: run({ featureId: "mail" }) }).kind, "error");
+  for (const content of ["自由な本文", '{"title":"ひとつだけ"}', JSON.stringify({ ...original, safety_notes: " " })]) {
+    assert.equal(seisakuRunView({ kind: "ready", run: run({ result: { reference: "artifact-1", content } }) }).kind, "error");
+  }
+  assert.equal(seisakuRunView({ kind: "error", reason: "forbidden" }).kind, "error");
+});
+
+test("生成前編集の4096 codepoint上限を検査し、空欄や改行を切り捨てない", () => {
+  const value = { ...original, title: "🌱".repeat(4096), arrangement: "", steps: " \n手順\n " };
+  assert.equal(seisakuDraftError(value), null);
+  assert.equal(seisakuDraftError({ ...value, title: value.title + "🌱" }), "title");
+  assert.equal(seisakuDraftError({ ...value, safety_notes: "注".repeat(4097) }), "safety_notes");
+  assert.equal(value.steps, " \n手順\n ");
+});
+
+test("履歴のRun・園変更を検出し、無関係な表示パラメータ変更を除く", async () => {
+  const { seisakuNavigationDiscardsInput: discards } = await import("../apps/client/dist/types/app/seisaku-compose/model.js");
+  const a = { pathname: "/ai/seisaku", search: "?runId=a&organizationId=garden-1" };
+  const b = { pathname: "/ai/seisaku", search: "?runId=b&organizationId=garden-1" };
+  assert.equal(discards(a, b), true);
+  assert.equal(discards(b, a), true);
+  assert.equal(discards(a, { ...b, search: "?runId=b&organizationId=garden-2" }), true);
+  assert.equal(discards(a, { ...a, search: a.search + "&display=large" }), false);
+  assert.equal(discards(a, { ...a, pathname: "/runs" }), true);
+});
+
+
+test("受付直後の9値はGET取得失敗で失わず、同じactivationの結果だけに渡す", () => {
+  const client = { scope: { featureId: "seisaku", organizationId: "garden-1", userId: "user-1" } };
+  const source = { client, runId: null, pathname: "/ai/seisaku", search: "" };
+  const attempt = Symbol("send");
+  const value = { ...original, title: "  手動題  ", steps: "手順\n\n  ", arrangement: "" };
+  const receipt = { target: { client, runId: "run-1", activation: Symbol("run") }, parentRunId: null };
+  let handoff = reduceSeisakuHandoff({ kind: "idle" }, { type: "begin", attempt, source, value });
+  handoff = reduceSeisakuHandoff(handoff, { type: "accepted", attempt, receipt });
+  assert.equal(reduceSeisakuHandoff(handoff, { type: "settled", attempt }), handoff, "late Promise does not roll back accepted values");
+  const editorTarget = { client, artifactId: "artifact-1", activation: Symbol("editor") };
+  const failed = { kind: "observation_failed", target: receipt.target, reason: "unavailable" };
+  assert.equal(seisakuRunView(failed).kind, "observation_failed");
+  assert.equal(seisakuHandoffSeed(handoff, failed, editorTarget), undefined);
+  const ready = { kind: "ready", target: receipt.target, run: run() };
+  assert.deepEqual(seisakuHandoffSeed(handoff, ready, editorTarget), { target: editorTarget, value });
+  assert.equal(seisakuHandoffSeed(handoff, { ...ready, target: { ...receipt.target, activation: Symbol("A-to-B-to-A") } }, editorTarget), undefined);
+  assert.equal(seisakuHandoffSeed(handoff, ready, { ...editorTarget, artifactId: "artifact-other" }), undefined);
+  assert.equal(seisakuHandoffSeed(handoff, { kind: "error", reason: "invalid" }, editorTarget), undefined);
+});
+
+test("拒否された次試行と破棄後の遅延完了は受付済み本文を復活・置換しない", () => {
+  const client = { scope: { organizationId: "garden-1" } };
+  const source = { client, runId: null, pathname: "/ai/seisaku", search: "" };
+  const first = Symbol("first"), second = Symbol("second");
+  const receipt = { target: { client, runId: "run-1", activation: Symbol("run") }, parentRunId: null };
+  const accepted = reduceSeisakuHandoff(reduceSeisakuHandoff({ kind: "idle" }, { type: "begin", attempt: first, source, value: original }), { type: "accepted", attempt: first, receipt });
+  const submitting = reduceSeisakuHandoff(accepted, { type: "begin", attempt: second, source, value: { ...original, title: "次" } });
+  assert.equal(reduceSeisakuHandoff(submitting, { type: "settled", attempt: first }), submitting);
+  assert.equal(reduceSeisakuHandoff(submitting, { type: "settled", attempt: second }), accepted, "quota/storage rejection keeps prior receipt");
+  const discarded = reduceSeisakuHandoff(submitting, { type: "reset" });
+  assert.equal(reduceSeisakuHandoff(discarded, { type: "accepted", attempt: second, receipt }), discarded);
+});
+
+test("予定Run遷移の例外は受付receiptの送信元・宛先・園・clientに限定する", () => {
+  const client = { scope: { organizationId: "garden-1" } };
+  const source = { client, runId: "old", pathname: "/ai/seisaku", search: "?runId=old&organizationId=garden-1" };
+  const handoff = { kind: "accepted", source, receipt: { target: { client, runId: "new" } } };
+  const next = { pathname: source.pathname, search: "?runId=new&organizationId=garden-1" };
+  assert.equal(seisakuPlannedRunPush(handoff, client, source, next), true);
+  for (const destination of [ { ...next, search: "?runId=other&organizationId=garden-1" }, { ...next, search: "?runId=new&organizationId=garden-2" }, { ...next, pathname: "/runs" } ]) assert.equal(seisakuPlannedRunPush(handoff, client, source, destination), false);
+  assert.equal(seisakuPlannedRunPush(handoff, client, { ...source, search: "?runId=other&organizationId=garden-1" }, next), false);
+  assert.equal(seisakuPlannedRunPush(handoff, { scope: client.scope }, source, next), false);
+});

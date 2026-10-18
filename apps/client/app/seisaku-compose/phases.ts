@@ -1,6 +1,6 @@
 import { parseSeisakuInput, type SeisakuInputField } from "@minori/contracts";
 
-export type SeisakuCheckPhase = "input" | "privacy" | "unpublished";
+export type SeisakuCheckPhase = "input" | "privacy" | "confirmed";
 
 export interface SeisakuCheckDraft {
   readonly sourceMaterials: string;
@@ -53,5 +53,5 @@ export function reduceSeisakuCheck(state: SeisakuCheckState, action: SeisakuChec
     return { phase: "privacy", error: null };
   }
   if (state.phase !== "privacy") return state;
-  return { phase: "unpublished", error: null };
+  return { phase: "confirmed", error: null };
 }
