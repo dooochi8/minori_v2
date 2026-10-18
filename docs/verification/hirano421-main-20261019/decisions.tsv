@@ -4,3 +4,6 @@ ts	phase	decision	why	evidence	result
 2026-10-19T04:16:07+09:00	restore	421限定検証へ対象を復元する	ContextCompaction後に2026-10-03T13:33:53.709Zのpstack相談を最新依頼と取り違えた	own rollout ordinal29810/30676・親の対象復元brief	pstack設定・Linearの変更なし。点検結果は421受入へ算入しない
 2026-10-19T04:23:36+09:00	fixture	inline Node起動の停滞を失敗保存し.mjs起動へ切り替えた	製品の失敗と環境起動の失敗を分離する	startup-01/02・binding-probe-01・startup-03 raw log/receipt	初期3試行を終了、startup-03は4ユーザー/2園/4member/Run0・実Session4人一致・停止成功。内部原因未確定
 2026-10-19T04:23:36+09:00	probe	初回園selectorの完全一致誤りを再検査で是正する	labelにoption文字列が含まれ単純完全一致では要素を取得できなかった	integration-01 garden-home screenshotとtimeout	初回のknown分類は暫定で製品欠陥根拠に使わない。期待B保持は弱めない
+2026-10-19T04:45:41+09:00	checkpoint	固定b798118のintegration-04を原本照合する	履歴のpstack相談へ再度逸脱したため親の04:41復旧指示を再開正本に固定する	integration-04 results/receipt・RESULTS.md	39pass/11fail・exit1・同D1/動画hash/cleanupを確認。無関係な点検結果を受入へ算入しない
+2026-10-19T04:49:44+09:00	review	独立2レビューの3種warningを全て採用する	build対応・home園到達性・logout失効直後判定の偽陽性余地を補う	REVIEW.md・reviews-initial raw/context	Sol6.1/high両context一致。相互回答なし全員終了後統合。専有run/casesだけ補強し旧04は保全
+2026-10-19T04:49:44+09:00	verify	実行中の製品verifyと専有検査の補強を分離する	既存testから専有dirへの参照なしを検索確認し製品ファイルを変えず検査資産だけ補強する	final-verify-01 log・対象rg・node --check/oxlint	元verifyのlint結果を変更後runの検査へ転用せず変更後のsyntax/oxlintを別途成功確認。最終版の必須verifyは後で記録する

@@ -1,6 +1,6 @@
 # HIRANO-421 現mainの入口・園Session統合検証
 
-2026-10-19 JST開始。進行中のcheckpointであり、検証成功の報告ではない。
+2026-10-19 JST。限定E2Eは50件中39成功・11失敗、exit1。製品の受入成功ではない。固定版、実行原本、未達、fixture訂正、提出checkpointは[RESULTS.md](RESULTS.md)。
 
 ## 固定入力と責任範囲
 
@@ -48,7 +48,7 @@ poteto-mode、figure-it-out、verify、linear-workflow、how、show-me-your-work
 
 ContextCompaction後に10/3のpstack相談を現在依頼と取り違えた。原文timestampと最新委譲を照合し421へ復元した。pstack点検で製品・設定・Linearの変更はなく、その検査結果を421の受入へ算入しない。
 
-有限ケースは[cases.md](cases.md)。`integration-01`は初回実測であり、園selectorの完全一致誤りを含む。園の失敗分類は再検査で訂正し、初回の分類を製品欠陥の根拠にしない。2レビュー・最終verify・新PR/CIはまだ未実施。
+有限ケースは[cases.md](cases.md)。`integration-01`は初回実測であり、園selectorの完全一致誤りを含む。園の失敗分類は再検査で訂正し、初回の分類を製品欠陥の根拠にしない。`integration-04`はcode b798118に固定して終了した。2レビュー・最終verify・新PR/CIの状態はRESULTSの提出checkpointを参照する。
 
 ## 再実行
 
@@ -56,6 +56,7 @@ Node 24.11.0と既存のfrozen dependencies、同sourceのtypecheck/buildが必�
 
 ```sh
 HIRANO421_PLAYWRIGHT_MODULE=/absolute/existing/playwright/index.mjs \
+  HIRANO421_BUILD_RECEIPT=/absolute/completed/build-or-verify-receipt.json \
   WRANGLER_SEND_METRICS=false node docs/verification/hirano421-main-20261019/record-command.mjs \
   integration-new node docs/verification/hirano421-main-20261019/run.mjs integration-new
 ```

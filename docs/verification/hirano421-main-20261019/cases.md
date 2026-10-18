@@ -10,10 +10,10 @@
 | guard | 5フォーム各1件 | 合成1項目入力、離脱dialog、初期focus、Escape閉鎖・入力とfocus保持、明示破棄でホーム | REQ-APP-03 / T-UI-01 |
 | garden | home/5フォーム/image各1件 | 園A→非先頭園B→reload後もB。期待をAへ弱めない。既知保持問題はfailed/known-product-gap | REQ-ORG-02 / T-TENANT-01の入口部分 |
 | keyboard | 5フォーム/image各1件 | ホームからTabだけでlinkへ到達しfocus-visible、Enterで遷移。disabledはtab sequence対象外 | REQ-APP-03 / T-UI-01 |
-| layout | home/5フォーム/image × 375通常・320文字200% | 横溢れなし、入口/園/戻るの中心がviewport内で他要素に隠れず到達可能。CSS倍率はOS Dynamic Typeではない | REQ-APP-03 / T-UI-01 |
+| layout | home/5フォーム/image × 375通常・320文字200% | 横溢れなし。homeは6入口・園select・home nav、他は入力・上部戻り・園select・home navの実DOM fragment中心がviewport内で他要素に隠れず到達可能。全文字の非遮蔽ではない。CSS倍率はOS Dynamic Typeではない | REQ-APP-03 / T-UI-01 |
 | role-http | owner/admin/member/outsider/未認証各1件 | 実HTTPで管理APIが200/200/403/403/401。拒否bodyにメンバー一覧なし | REQ-ORG-03 / T-ROLE-01の限定範囲 |
 | role-ui | member1件 | 通常5フォームと画像入口は利用可能。管理画面に権限alert、招待フォームなし | REQ-ORG-03 / T-ROLE-01の限定範囲 |
-| session | 復元/logout/失効401各1件 | 実Cookie本人照合、reload復元。logout/同D1失効後の401で旧本人・園・フォーム不復活 | REQ-AUTH-01 / T-AUTH-01の限定範囲 |
+| session | 復元/logout/失効401各1件 | 実Cookie本人照合、reload復元。logout/同D1失効後の401直後のdocumentで旧本人・園・フォーム不在、その後の再訪でも不復活 | REQ-AUTH-01 / T-AUTH-01の限定範囲 |
 | boundary | 終了時1件 | AI Run0、外部fetch/browser試行0、Provider無注入、port停止、D1匿名instanceと動画・source対応 | 今回の安全境界 |
 
 外部Provider・課金・公開・実メール・生成/編集/保存の全面受入、遅延した旧実200の競合配送、実機/Safari/Edge/VoiceOverは未実施。園のloading/empty/failed全分岐や全Role×全操作を網羅したとは扱わない。HIRANO-460/481の本人ゲートは維持する。

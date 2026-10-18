@@ -3,9 +3,9 @@
 - [x] poteto-modeのPrinciples節と適用元・上位安全境界を読む。
 - [x] Phase A: Frame。固定main・専用worktree・限定範囲と成功条件を記録する。
 - [x] Phase B: Design the workflow。既存fixtureから独立した有限ケース表と起動停止を決める。
-- [ ] Phase C: Run the loop。前提を実行し、失敗原本を残して最小変更・再検査する。
-- [ ] Core 6入口、画像準備、園A/B/reload、Session、logout/401、member、狭幅・文字倍率・キーボードを実測する。
-- [ ] 専用headless動画とD1匿名ID・SHAを対応させ、起動した自プロセスを終了する。
+- [x] Phase C: Run the loop。前提を実行し、失敗原本を残して最小変更・再検査する。integration-04は39成功/11失敗、製品赤は残す。
+- [x] Core 6入口、画像準備、園A/B/reload、Session、logout/401、member、狭幅・文字倍率・キーボードを実測する。範囲と未実施はRESULTS.md。
+- [x] 専用headless動画とD1匿名ID・SHAを対応させ、起動した自プロセスを終了する。port閉鎖・Miniflare dispose・cleanupErrors空を確認。
 - [ ] 同じ固定検査commitをSol 6.1/highの独立explorer2本へ渡し、全員終了後に統合する。
 - [ ] Phase D: Keep the audit trail。判断・失敗・変更・証拠をdecisions.tsvへ追記する。
 - [ ] Phase E: Verify and hand back。pnpm verifyを1回実行し、PR/最終CI/Linearを読み戻し、manifestと未達を提出する。

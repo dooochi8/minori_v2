@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, readFile, writeFile, stat } from "node:fs/promises";
+import { mkdir, readFile, readdir, writeFile, stat } from "node:fs/promises";
 import net from "node:net";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const directory = fileURLToPath(new URL("./", import.meta.url));
+const root = fileURLToPath(new URL("../../../", import.meta.url));
 const source = "17e8a17a021d08a527d5086ec4854253194e68f7";
 const label = process.argv[2];
 assert.match(label ?? "", /^[a-z0-9-]+$/u);
@@ -102,6 +103,24 @@ async function open(page, definition) {
   await page.locator(".garden-panel__selected strong").waitFor();
 }
 function homeLink(page) { return page.locator('.bottom-navigation a[href="/"]'); }
+async function buildManifest() {
+  const files = [];
+  async function visit(relative) {
+    for (const entry of (await readdir(path.join(root, relative), { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name, "en"))) {
+      const name = path.join(relative, entry.name);
+      if (entry.isDirectory()) await visit(name);
+      else {
+        assert.equal(entry.isFile(), true, `build artifact must be a regular file: ${name}`);
+        const bytes = await readFile(path.join(root, name));
+        files.push({ path: name, size: bytes.length, sha256: hash(bytes) });
+      }
+    }
+  }
+  for (const name of ["apps/api/dist", "apps/client/build/client"]) await visit(name);
+  assert.ok(files.some((file) => file.path === "apps/api/dist/index.js"));
+  assert.ok(files.some((file) => file.path === "apps/client/build/client/index.html"));
+  return files;
+}
 async function layout(page, definition, width, percent) {
   await page.setViewportSize({ width, height: 900 });
   await open(page, definition);
@@ -115,7 +134,7 @@ async function layout(page, definition, width, percent) {
     }).filter((box) => box.right > document.documentElement.clientWidth + 1 && box.width > 0).slice(0, 25),
   }));
   const targets = definition.id === "home"
-    ? await page.locator('.ai-app-card a, a[href="/image-prep"]').all()
+    ? [...await page.locator('.ai-app-card a, a[href="/image-prep"]').all(), page.getByLabel(/利用する園を選択/u), homeLink(page)]
     : [page.locator(definition.target).first(), page.getByRole("link", { name: definition.id === "image" ? "← ホームへ戻る" : "← AI結果へ戻る", exact: true }), page.getByLabel(/利用する園を選択/u), homeLink(page)];
   const reachability = [];
   for (const target of targets) {
@@ -142,9 +161,7 @@ async function layout(page, definition, width, percent) {
   if (percent === 200) assert.equal(dimensions.fontSize, "32px");
   return { dimensions, reachability };
 }
-async function assertSignedOut(page, pathname) {
-  await page.goto(fixture.origin + pathname);
-  await page.getByRole("link", { name: "ログイン", exact: true }).waitFor();
+async function assertSignedOut(page) {
   const text = await page.locator("body").innerText();
   assert.ok(!text.includes(fixture.owner.name));
   assert.ok(!text.includes("あおば園A（合成）") && !text.includes("さくら園B（合成）"));
@@ -153,6 +170,18 @@ async function assertSignedOut(page, pathname) {
   return { oldIdentityAbsent: true, oldGardensAbsent: true, formsAbsent: true };
 }
 try {
+  const receiptPath = process.env.HIRANO421_BUILD_RECEIPT;
+  assert.ok(receiptPath && path.isAbsolute(receiptPath), "provide the completed fixed-source build or verify receipt");
+  const receiptBytes = await readFile(receiptPath);
+  const receipt = JSON.parse(receiptBytes);
+  assert.equal(receipt.exitCode, 0);
+  assert.equal(receipt.cwd, root.replace(/\/$/u, ""));
+  assert.deepEqual(receipt.command, ["pnpm", receipt.command[1]]);
+  assert.ok(["build", "verify"].includes(receipt.command[1]));
+  assert.ok(Date.parse(receipt.finishedAt) <= Date.parse(report.startedAt));
+  assert.equal(git("diff", source, receipt.head, "--", ".", ":(exclude)docs/verification/hirano421-main-20261019"), "", "build receipt must use the same product source");
+  const buildLog = await readFile(receipt.logPath);
+  report.buildArtifacts = { receiptPath, receiptSha256: hash(receiptBytes), receipt, logSha256: hash(buildLog), before: await buildManifest() };
   fixture = await import("./fixture.mjs");
   report.origin = fixture.origin;
   report.d1Before = await fixture.correlation();
@@ -295,7 +324,10 @@ try {
     await ownerPage.goto(fixture.origin + "/login");
     await ownerPage.getByRole("button", { name: "この端末からログアウト", exact: true }).click();
     await ownerPage.locator("#email").waitFor();
-    return assertSignedOut(ownerPage, "/ai/mail");
+    const immediate = await assertSignedOut(ownerPage);
+    await ownerPage.goto(fixture.origin + "/ai/mail");
+    await ownerPage.getByRole("link", { name: "ログイン", exact: true }).waitFor();
+    return { immediate, revisited: await assertSignedOut(ownerPage) };
   });
   await check("session-expired-401", "session", "同D1でSession失効後、実401→旧本人/園/フォームが復活しない", async () => {
     await login(ownerPage, fixture.owner);
@@ -305,10 +337,15 @@ try {
     await ownerPage.getByRole("link", { name: "ログイン", exact: true }).waitFor();
     const status = await ownerPage.evaluate(async () => (await fetch("/api/auth/get-session")).status);
     assert.equal(status, 401);
-    return { status, ...await assertSignedOut(ownerPage, "/image-prep") };
+    const immediate = await assertSignedOut(ownerPage);
+    await ownerPage.goto(fixture.origin + "/image-prep");
+    await ownerPage.getByRole("link", { name: "ログイン", exact: true }).waitFor();
+    return { status, immediate, revisited: await assertSignedOut(ownerPage) };
   });
   report.d1After = await fixture.correlation();
   await check("safety-boundary", "boundary", "同D1、AI Run0、Provider無注入、観測した外部通信試行0", async () => {
+    report.buildArtifacts.after = await buildManifest();
+    assert.deepEqual(report.buildArtifacts.after, report.buildArtifacts.before, "executed and served build artifacts must remain unchanged");
     assert.equal(report.d1After.instanceId, report.d1Before.instanceId);
     assert.equal(report.d1After.aiRuns, 0);
     assert.equal(fixture.audit.providerConfigured, false);
