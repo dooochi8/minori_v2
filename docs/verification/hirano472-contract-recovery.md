@@ -146,3 +146,14 @@ pendingはメモリ内に、受付キー、JSON化した本文、親Run、元sel
 
 
 保存後の認可確認が通信喪失して `TextClientError("unavailable", true)` となった場合も、editorは保存結果不明の案内と既存stashへ接続し、待機中の追加入力を再読込後に比較・明示適用できるよう保持する。401/403/404やinvalidへは広げず、API clientの認可・CASは変更しない。stashは同じeditor targetのメモリ内だけであり、ページ自体のreload・終了やtarget変更を越える耐久性、離脱時の最善努力保存の完了を保証しない。`tests/helpers/hirano472-recovery-postauth.mjs` は実PUT200の後段get-session実200応答だけを失わせ、保存済みBと追加入力Cを区別して再読込・stash適用を確認する。
+
+
+## 受付確認中の無関係なquery更新（追加E）
+
+修正前 `bc5fd97745de4dfa7afae22b5a9227b2c8eb5502` の共通fixtureで、受付不明の確認前または確認POST待機中に無関係なqueryを更新すると、受付後の遷移でqueryが失われた。3機能の初回生成・再生成と2つの更新時点を組み合わせた12ケースで再現した。同じキー・本文・親Run、元callbackによる空欄・空白の引継ぎ、GETのみの再観察は同じ試験で維持されていた。
+
+無関係なquery更新ではselectionとpendingを維持する。React Router 7.18.4のsearch params setterは生成時のqueryを保持するため、古いsetterへの関数型更新だけでは最新queryを使えない。共有hookはprivateな `latestSetParams` refを `useLayoutEffect([setParams])` で更新し、受付確定後の遷移直前に読む。元callback、既存の選択・session検査、callbackからURL遷移、Promise完了への順序は維持する。公開APIとclient、consumerは変更しない。
+
+`tests/helpers/hirano472-recovery-query.mjs` は既存runnerから `{page, note}` を渡して呼ぶ。共通fixtureの **表示queryをRouterで更新** は実際の `setParams` を呼び、本人・園・機能・runId・artifactIdを変更せず、表示用queryだけを更新する。各ケースでqueryの追加・変更・削除と同じキーの複数値を照合する。確認中ケースは実APIの202と本文を取得して応答を保留し、Routerの更新が描画へ反映された後に応答を解放する。二重確認でも確認POSTは1回で、同じキー・本文・Run・親Runを使うこと、元callbackのtarget参照一致と手動値の引継ぎ、受付後のGET喪失から追加POSTなしで復旧することも確認する。query差分は全12ケースを記録してからまとめて失敗させる。
+
+保証するqueryは遷移時点で最新のコミット済みqueryまでとする。未コミットの描画やhook全体の並行描画安全性は保証しない。callbackが同期的にunmountする条件は現行consumerで未観測であり、この修正の保証へ追加しない。通常画面のquery操作UIは未観測で、共通fixtureの12ケースを通常3画面の検証完了とは扱わない。通常consumerの条件付きquery再現、修正後のブラウザ結果、全verify、独立レビュー、CIは各実行証拠で確認する。
