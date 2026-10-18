@@ -32,5 +32,10 @@ try{
   await ready();const state=await value();assert.equal(state.selectedGardenId,f.gardenA);
   await page.evaluate(id=>{window.oldChoose(id);window.oldRefresh();},f.gardenB);assert.deepEqual(await value(),state);return state;
  });
+ await check("G378-06: 同hookでB→現在所属0→再所属しても破棄済Bを復活させない",async()=>{
+  await page.evaluate(id=>window.gardenProbe.choose(id),f.gardenB);await page.waitForFunction(id=>window.gardenProbe.state.selectedGardenId===id,f.gardenB);
+  try{await f.database.prepare("UPDATE membership_states SET status='suspended' WHERE user_id=?").bind(f.admin.id).run();await page.evaluate(()=>window.gardenProbe.refresh());await page.waitForFunction(()=>window.gardenProbe.state.kind==="empty");assert.equal(await page.evaluate(()=>sessionStorage.getItem("minori.garden-selection.v1")),null);
+  await f.database.prepare("UPDATE membership_states SET status='active' WHERE user_id=?").bind(f.admin.id).run();await page.evaluate(()=>window.gardenProbe.refresh());await ready();assert.equal((await value()).selectedGardenId,f.gardenA);return {afterRestoration:await value(),storage:await page.evaluate(()=>sessionStorage.getItem("minori.garden-selection.v1"))};}finally{await f.database.prepare("UPDATE membership_states SET status='active' WHERE user_id=?").bind(f.admin.id).run();}
+ });
 }catch(e){report.error=e.stack;}
 finally{if(page)report.video=await page.video().path();if(context)await context.close();if(browser)await browser.close();if(f){await f.stop();report.audit=f.audit;}if(report.video)report.videoSha256=createHash("sha256").update(await readFile(report.video)).digest("hex");await writeFile(out+"/results.json",JSON.stringify(report,null,2));process.exitCode=report.error||report.cases.some(x=>x.status!=="pass")?1:0;console.log(JSON.stringify({path:out+"/results.json",error:report.error}));}

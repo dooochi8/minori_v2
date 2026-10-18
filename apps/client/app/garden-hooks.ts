@@ -59,7 +59,10 @@ export function useGardens(options: UseGardensOptions = {}) {
         const selected = selectionRef.current;
         const previousId = selected !== null && selected.identity === identity && selected.epoch === epoch
           ? selected.gardenId : identity ? gardenSelection.read(identity) : undefined;
-        if (result.kind === "ready" && identity && previousId && !result.gardens.some((garden) => garden.id === previousId)) gardenSelection.forget(identity);
+        if (result.kind === "ready" && previousId && !result.gardens.some((garden) => garden.id === previousId)) {
+          selectionRef.current = null;
+          if (identity) gardenSelection.forget(identity);
+        }
         publish(toGardenState(result, previousId));
       })
       .catch((error: unknown) => {

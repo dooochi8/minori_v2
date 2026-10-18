@@ -1,12 +1,14 @@
 {
-  "generatedAt": "2026-10-18T21:12:47.733Z",
+  "generatedAt": "2026-10-18T21:34:33.290Z",
   "base": "17e8a17a021d08a527d5086ec4854253194e68f7",
-  "head": "ab72b1d8a886d8f4d9462a09f59c8468c405e72d",
+  "head": "450a7dbd46aeadb20919a8f6bf0ce300ed1eec18",
+  "worktreeStatus": " M apps/client/app/garden-hooks.ts\n M apps/client/app/garden-selection.ts\n M docs/implementation/garden-selection.md\n M docs/verification/hirano378-garden-retention-20261019/README.md\n M docs/verification/hirano378-garden-retention-20261019/boundary.mjs\n M docs/verification/hirano378-garden-retention-20261019/hook.mjs\n M tests/garden-selection.test.mjs\n?? docs/verification/hirano378-garden-retention-20261019/review-round3.md\n",
+  "sourceBinding": "Content hashes are authoritative. A runtime head may predate uncommitted corrections; final handoff compares the product hashes with committed Git blobs and retained build assets. Do not relabel the runtime head.",
   "sourceHashes": {
-    "apps/client/app/garden-hooks.ts": "054261d3201a6510777884b353d659b6091a91e1d3e020f1248674e902989572",
-    "apps/client/app/garden-selection.ts": "4989880efb40cba27c236cf0d00805f8f5885f7418f2d32f5bdb0a211a929540",
+    "apps/client/app/garden-hooks.ts": "b8f4666ffaede99e01c67cab2034e6fdb63a55fcfff7eb26ede307d64ca34a4d",
+    "apps/client/app/garden-selection.ts": "e7f71a59144f99354eb7ff91813cbf64c3b7426966ad407a91da3462f2b5dbfc",
     "apps/client/app/offline-lifecycle.ts": "744d57222e139f202a46dd08631e37895de15dfa2f3bae0cb3eb28e9526d055e",
-    "tests/garden-selection.test.mjs": "0d1c5bff4180609c7c934fe72d03f49c3cc3d301d57dc61375e53bba42e6783d",
+    "tests/garden-selection.test.mjs": "07487cf61e3a733e64fcf2e67af211906c3d6975a5947945d63af138408d4664",
     "tests/offline-lifecycle.test.mjs": "00b25c72b5143ef0f2147f7e25d75605d61df5c75866ed109ab14d4f97411455"
   },
   "runs": [
@@ -251,6 +253,88 @@
       },
       "cleanup": {
         "instanceId": "a1d5ed6f-fdac-4d1f-98d7-6492be8d2c7d",
+        "miniflareDisposed": true,
+        "listeningAfterStop": false,
+        "providerConfigured": false,
+        "mockCalls": 0
+      }
+    },
+    {
+      "label": "green-review3",
+      "path": "/private/tmp/hirano378-garden-retention-20261019/green-review3/results.json",
+      "sha256": "de5405278fbae16bff325827e3e6860399c08f421883043085b3b4a339af3031",
+      "head": "450a7dbd46aeadb20919a8f6bf0ce300ed1eec18",
+      "sourceHashes": null,
+      "surface": "ordinary built SPA",
+      "cases": [
+        {
+          "path": "/",
+          "status": "pass",
+          "before": "audit378-garden-b",
+          "after": "audit378-garden-b"
+        },
+        {
+          "path": "/ai/mail",
+          "status": "pass",
+          "before": "audit378-garden-b",
+          "after": "audit378-garden-b"
+        },
+        {
+          "path": "/ai/seisaku",
+          "status": "pass",
+          "before": "audit378-garden-b",
+          "after": "audit378-garden-b"
+        },
+        {
+          "path": "/ai/nurie",
+          "status": "pass",
+          "before": "audit378-garden-b",
+          "after": "audit378-garden-b"
+        },
+        {
+          "path": "/ai/illust",
+          "status": "pass",
+          "before": "audit378-garden-b",
+          "after": "audit378-garden-b"
+        },
+        {
+          "path": "/ai/youroku",
+          "status": "pass",
+          "before": "audit378-garden-b",
+          "after": "audit378-garden-b"
+        },
+        {
+          "path": "/image-prep",
+          "status": "pass",
+          "before": "audit378-garden-b",
+          "after": "audit378-garden-b"
+        }
+      ],
+      "error": null,
+      "pageErrors": [],
+      "external": [],
+      "before": {
+        "instanceId": "4eee2b25-3c71-4b27-a771-55a34179c04f",
+        "users": 4,
+        "organizations": 2,
+        "members": 4,
+        "sessions": 4,
+        "aiRuns": 0,
+        "mockCalls": 0,
+        "userIdsSha256": "d955c6a1f7a9af60eecda5a50ccdc238ffa730ef0b00a3d36db6d90869c8b04d"
+      },
+      "after": {
+        "instanceId": "4eee2b25-3c71-4b27-a771-55a34179c04f",
+        "users": 4,
+        "organizations": 2,
+        "members": 4,
+        "sessions": 5,
+        "aiRuns": 0,
+        "mockCalls": 0,
+        "userIdsSha256": "d955c6a1f7a9af60eecda5a50ccdc238ffa730ef0b00a3d36db6d90869c8b04d"
+      },
+      "cleanup": {
+        "instanceId": "4eee2b25-3c71-4b27-a771-55a34179c04f",
         "miniflareDisposed": true,
         "listeningAfterStop": false,
         "providerConfigured": false,
@@ -1412,6 +1496,467 @@
       }
     },
     {
+      "label": "boundary-review3",
+      "path": "/private/tmp/hirano378-garden-retention-20261019/boundary-review3/results.json",
+      "sha256": "0f2c21808377c2c8e2cc1afbd50763bc8809976df3d6dac07906799e324b1b2d",
+      "head": "450a7dbd46aeadb20919a8f6bf0ce300ed1eec18",
+      "sourceHashes": {
+        "apps/client/app/garden-hooks.ts": "b8f4666ffaede99e01c67cab2034e6fdb63a55fcfff7eb26ede307d64ca34a4d",
+        "apps/client/app/garden-selection.ts": "e7f71a59144f99354eb7ff91813cbf64c3b7426966ad407a91da3462f2b5dbfc",
+        "apps/client/app/offline-lifecycle.ts": "744d57222e139f202a46dd08631e37895de15dfa2f3bae0cb3eb28e9526d055e",
+        "docs/verification/hirano378-garden-retention-20261019/fixture.mjs": "142d0931836bc5de30cbd3e284b1b8ef03dd7025df2a495d06109cff2f6b9fe4"
+      },
+      "surface": "ordinary built SPA",
+      "cases": [
+        {
+          "id": "G378-02",
+          "title": "通常SPA遷移・settings/usage/members/runs/imageとreload",
+          "status": "pass",
+          "value": {
+            "paths": [
+              "/",
+              "/",
+              "/",
+              "/",
+              "/",
+              "/members",
+              "/runs",
+              "/settings",
+              "/usage",
+              "/image-prep"
+            ],
+            "storage": "{\"version\":1,\"userId\":\"yy70Qf5I9D9g1KBoclmKAJWureSKWirb\",\"gardenId\":\"audit378-garden-b\"}"
+          }
+        },
+        {
+          "id": "G378-03",
+          "title": "通信失敗→再試行・現在一覧並び替え後も明示B",
+          "status": "pass",
+          "value": {
+            "afterRetry": "audit378-garden-b",
+            "afterReorder": "audit378-garden-b",
+            "orderBefore": [
+              "audit378-garden-a",
+              "audit378-garden-b"
+            ],
+            "orderAfter": [
+              "audit378-garden-b",
+              "audit378-garden-a"
+            ]
+          }
+        },
+        {
+          "id": "G378-04",
+          "title": "不正・別本人・非所属候補を画面で採用しない",
+          "status": "pass",
+          "value": [
+            {
+              "raw": "{",
+              "selected": "audit378-garden-a"
+            },
+            {
+              "raw": "{\"version\":2,\"userId\":\"yy70Qf5I9D9g1KBoclmKAJWureSKWirb\",\"gardenId\":\"audit378-garden-b\"}",
+              "selected": "audit378-garden-a"
+            },
+            {
+              "raw": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "selected": "audit378-garden-a"
+            },
+            {
+              "raw": "{\"version\":1,\"userId\":\"yy70Qf5I9D9g1KBoclmKAJWureSKWirb\",\"gardenId\":\" outside \"}",
+              "selected": "audit378-garden-a"
+            },
+            {
+              "raw": "{\"version\":1,\"userId\":\"yy70Qf5I9D9g1KBoclmKAJWureSKWirb\",\"gardenId\":\"outside\"}",
+              "selected": "audit378-garden-a"
+            },
+            {
+              "raw": "{\"version\":1,\"userId\":\"XkSqympWOExpPf4KxbtSsZAvJI89z9V9\",\"gardenId\":\"audit378-garden-b\"}",
+              "selected": "audit378-garden-a"
+            }
+          ]
+        },
+        {
+          "id": "G378-09",
+          "title": "mail: dialog中止/Escape/確定・同園",
+          "status": "pass",
+          "value": {
+            "before": null,
+            "after": "{\"version\":1,\"userId\":\"yy70Qf5I9D9g1KBoclmKAJWureSKWirb\",\"gardenId\":\"audit378-garden-b\"}",
+            "inputClearedOnlyOnConfirm": true,
+            "hashAfter": ""
+          }
+        },
+        {
+          "id": "G378-12",
+          "title": "mail: 園切替後のhash保持（既存consumer境界）",
+          "status": "fail",
+          "error": "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n\n'' !== '#scope'\n\n    at file:///Users/norihitohirano/.codex/worktrees/hirano378-garden-retention/minori_v2/docs/verification/hirano378-garden-retention-20261019/boundary.mjs:69:120\n    at check (file:///Users/norihitohirano/.codex/worktrees/hirano378-garden-retention/minori_v2/docs/verification/hirano378-garden-retention-20261019/boundary.mjs:22:235)\n    at file:///Users/norihitohirano/.codex/worktrees/hirano378-garden-retention/minori_v2/docs/verification/hirano378-garden-retention-20261019/boundary.mjs:69:9"
+        },
+        {
+          "id": "G378-09",
+          "title": "seisaku: dialog中止/Escape/確定・同園",
+          "status": "pass",
+          "value": {
+            "before": "{\"version\":1,\"userId\":\"yy70Qf5I9D9g1KBoclmKAJWureSKWirb\",\"gardenId\":\"audit378-garden-a\"}",
+            "after": "{\"version\":1,\"userId\":\"yy70Qf5I9D9g1KBoclmKAJWureSKWirb\",\"gardenId\":\"audit378-garden-b\"}",
+            "inputClearedOnlyOnConfirm": true,
+            "hashAfter": ""
+          }
+        },
+        {
+          "id": "G378-12",
+          "title": "seisaku: 園切替後のhash保持（既存consumer境界）",
+          "status": "fail",
+          "error": "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n\n'' !== '#scope'\n\n    at file:///Users/norihitohirano/.codex/worktrees/hirano378-garden-retention/minori_v2/docs/verification/hirano378-garden-retention-20261019/boundary.mjs:69:120\n    at check (file:///Users/norihitohirano/.codex/worktrees/hirano378-garden-retention/minori_v2/docs/verification/hirano378-garden-retention-20261019/boundary.mjs:22:235)\n    at file:///Users/norihitohirano/.codex/worktrees/hirano378-garden-retention/minori_v2/docs/verification/hirano378-garden-retention-20261019/boundary.mjs:69:9"
+        },
+        {
+          "id": "G378-09",
+          "title": "youroku: dialog中止/Escape/確定・同園",
+          "status": "pass",
+          "value": {
+            "before": "{\"version\":1,\"userId\":\"yy70Qf5I9D9g1KBoclmKAJWureSKWirb\",\"gardenId\":\"audit378-garden-a\"}",
+            "after": "{\"version\":1,\"userId\":\"yy70Qf5I9D9g1KBoclmKAJWureSKWirb\",\"gardenId\":\"audit378-garden-b\"}",
+            "inputClearedOnlyOnConfirm": true,
+            "hashAfter": ""
+          }
+        },
+        {
+          "id": "G378-12",
+          "title": "youroku: 園切替後のhash保持（既存consumer境界）",
+          "status": "fail",
+          "error": "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n\n'' !== '#scope'\n\n    at file:///Users/norihitohirano/.codex/worktrees/hirano378-garden-retention/minori_v2/docs/verification/hirano378-garden-retention-20261019/boundary.mjs:69:120\n    at check (file:///Users/norihitohirano/.codex/worktrees/hirano378-garden-retention/minori_v2/docs/verification/hirano378-garden-retention-20261019/boundary.mjs:22:235)\n    at file:///Users/norihitohirano/.codex/worktrees/hirano378-garden-retention/minori_v2/docs/verification/hirano378-garden-retention-20261019/boundary.mjs:69:9"
+        },
+        {
+          "id": "G378-09",
+          "title": "nurie: dialog中止/Escape/確定・同園",
+          "status": "pass",
+          "value": {
+            "before": "{\"version\":1,\"userId\":\"yy70Qf5I9D9g1KBoclmKAJWureSKWirb\",\"gardenId\":\"audit378-garden-a\"}",
+            "after": "{\"version\":1,\"userId\":\"yy70Qf5I9D9g1KBoclmKAJWureSKWirb\",\"gardenId\":\"audit378-garden-b\"}",
+            "inputClearedOnlyOnConfirm": true,
+            "hashAfter": ""
+          }
+        },
+        {
+          "id": "G378-12",
+          "title": "nurie: 園切替後のhash保持（既存consumer境界）",
+          "status": "fail",
+          "error": "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n\n'' !== '#scope'\n\n    at file:///Users/norihitohirano/.codex/worktrees/hirano378-garden-retention/minori_v2/docs/verification/hirano378-garden-retention-20261019/boundary.mjs:69:120\n    at check (file:///Users/norihitohirano/.codex/worktrees/hirano378-garden-retention/minori_v2/docs/verification/hirano378-garden-retention-20261019/boundary.mjs:22:235)\n    at file:///Users/norihitohirano/.codex/worktrees/hirano378-garden-retention/minori_v2/docs/verification/hirano378-garden-retention-20261019/boundary.mjs:69:9"
+        },
+        {
+          "id": "G378-09",
+          "title": "illust: dialog中止/Escape/確定・同園",
+          "status": "pass",
+          "value": {
+            "before": "{\"version\":1,\"userId\":\"yy70Qf5I9D9g1KBoclmKAJWureSKWirb\",\"gardenId\":\"audit378-garden-a\"}",
+            "after": "{\"version\":1,\"userId\":\"yy70Qf5I9D9g1KBoclmKAJWureSKWirb\",\"gardenId\":\"audit378-garden-b\"}",
+            "inputClearedOnlyOnConfirm": true,
+            "hashAfter": ""
+          }
+        },
+        {
+          "id": "G378-12",
+          "title": "illust: 園切替後のhash保持（既存consumer境界）",
+          "status": "fail",
+          "error": "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n\n'' !== '#scope'\n\n    at file:///Users/norihitohirano/.codex/worktrees/hirano378-garden-retention/minori_v2/docs/verification/hirano378-garden-retention-20261019/boundary.mjs:69:120\n    at check (file:///Users/norihitohirano/.codex/worktrees/hirano378-garden-retention/minori_v2/docs/verification/hirano378-garden-retention-20261019/boundary.mjs:22:235)\n    at file:///Users/norihitohirano/.codex/worktrees/hirano378-garden-retention/minori_v2/docs/verification/hirano378-garden-retention-20261019/boundary.mjs:69:9"
+        },
+        {
+          "id": "G378-10",
+          "title": "dialog中Back/Forward・連続履歴で旧園選択を実行しない",
+          "status": "fail",
+          "error": "locator.waitFor: Timeout 12000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('#mail-original-email') to be visible\u001b[22m\n\n    at /Users/norihitohirano/.codex/worktrees/hirano378-garden-retention/minori_v2/docs/verification/hirano378-garden-retention-20261019/boundary.mjs:74:188\n    at async check (/Users/norihitohirano/.codex/worktrees/hirano378-garden-retention/minori_v2/docs/verification/hirano378-garden-retention-20261019/boundary.mjs:22:229)\n    at async file:///Users/norihitohirano/.codex/worktrees/hirano378-garden-retention/minori_v2/docs/verification/hirano378-garden-retention-20261019/boundary.mjs:71:2"
+        },
+        {
+          "id": "G378-06",
+          "title": "退園/所属停止/園停止/削除/Role更新/所属0を再照合",
+          "status": "pass",
+          "value": [
+            {
+              "table": "membership_states",
+              "status": "suspended",
+              "selected": "あおば園A（合成）"
+            },
+            {
+              "table": "organization_states",
+              "status": "suspended",
+              "selected": "あおば園A（合成）"
+            },
+            {
+              "table": "organization_states",
+              "status": "deleted",
+              "selected": "あおば園A（合成）"
+            },
+            {
+              "left": true
+            },
+            {
+              "role": "member",
+              "management": 403
+            }
+          ]
+        },
+        {
+          "id": "G378-07",
+          "title": "login画面hook未mountの実logout・初回実401で候補削除",
+          "status": "pass",
+          "value": {
+            "logoutCache": null,
+            "initial401Cache": null
+          }
+        },
+        {
+          "id": "G378-05/08",
+          "title": "旧実HTTP200を新本人B・新選択後に配送",
+          "status": "pass",
+          "value": {
+            "actualHttp": 200,
+            "capturedUser": "yy70Qf5I9D9g1KBoclmKAJWureSKWirb",
+            "currentUser": "XkSqympWOExpPf4KxbtSsZAvJI89z9V9",
+            "storageBefore": "{\"version\":1,\"userId\":\"XkSqympWOExpPf4KxbtSsZAvJI89z9V9\",\"gardenId\":\"audit378-garden-b\"}",
+            "oldDeliveryApplied": false,
+            "returnedAWithoutBCandidate": true
+          }
+        },
+        {
+          "id": "G378-05/08",
+          "title": "旧実HTTP401を新本人B・新選択後に配送",
+          "status": "pass",
+          "value": {
+            "actualHttp": 401,
+            "capturedUser": null,
+            "currentUser": "XkSqympWOExpPf4KxbtSsZAvJI89z9V9",
+            "storageBefore": "{\"version\":1,\"userId\":\"XkSqympWOExpPf4KxbtSsZAvJI89z9V9\",\"gardenId\":\"audit378-garden-b\"}",
+            "oldDeliveryApplied": false,
+            "returnedAWithoutBCandidate": true
+          }
+        },
+        {
+          "id": "G378-13",
+          "title": "Storage getter/get/set/remove拒否で通常画面を落とさない",
+          "status": "pass",
+          "value": [
+            {
+              "method": "getter",
+              "whiteScreen": false,
+              "persistence": "not_claimed"
+            },
+            {
+              "method": "getItem",
+              "whiteScreen": false,
+              "persistence": "not_claimed"
+            },
+            {
+              "method": "setItem",
+              "whiteScreen": false,
+              "persistence": "not_claimed"
+            },
+            {
+              "method": "removeItem",
+              "whiteScreen": false,
+              "persistence": "not_claimed"
+            }
+          ]
+        },
+        {
+          "id": "G378-14/15",
+          "title": "端末値は認可を迂回せず園切替だけのRun/credit追加0",
+          "status": "pass",
+          "value": {
+            "before": {
+              "ai_runs": {
+                "count": 0,
+                "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+              },
+              "ai_run_results": {
+                "count": 0,
+                "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+              },
+              "artifacts": {
+                "count": 0,
+                "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+              },
+              "drafts": {
+                "count": 0,
+                "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+              },
+              "artifact_versions": {
+                "count": 0,
+                "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+              },
+              "shared_artifacts": {
+                "count": 0,
+                "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+              },
+              "usage_ledger": {
+                "count": 0,
+                "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+              },
+              "quota_balances": {
+                "count": 0,
+                "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+              },
+              "mockCalls": 0
+            },
+            "after": {
+              "ai_runs": {
+                "count": 0,
+                "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+              },
+              "ai_run_results": {
+                "count": 0,
+                "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+              },
+              "artifacts": {
+                "count": 0,
+                "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+              },
+              "drafts": {
+                "count": 0,
+                "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+              },
+              "artifact_versions": {
+                "count": 0,
+                "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+              },
+              "shared_artifacts": {
+                "count": 0,
+                "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+              },
+              "usage_ledger": {
+                "count": 0,
+                "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+              },
+              "quota_balances": {
+                "count": 0,
+                "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+              },
+              "mockCalls": 0
+            }
+          }
+        },
+        {
+          "id": "G378-07/13",
+          "title": "永続候補だけの新documentでlogout時だけgetItem拒否しても削除する",
+          "status": "pass",
+          "value": {
+            "physicalCandidateRemoved": true,
+            "reloginSelected": "audit378-garden-a"
+          }
+        },
+        {
+          "id": "G378-07/13",
+          "title": "adapter未activateの初回実401と一時getter拒否後の同document再login",
+          "status": "pass",
+          "value": {
+            "method": "getter",
+            "initialSession401": true,
+            "physicalCandidateBeforeRelogin": "{\"version\":1,\"userId\":\"yy70Qf5I9D9g1KBoclmKAJWureSKWirb\",\"gardenId\":\"audit378-garden-b\"}",
+            "physicalCandidateAfterRelogin": null,
+            "reloadSelected": "audit378-garden-a"
+          }
+        },
+        {
+          "id": "G378-07/13",
+          "title": "adapter未activateの初回実401と一時getItem拒否後の同document再login",
+          "status": "pass",
+          "value": {
+            "method": "getItem",
+            "initialSession401": true,
+            "physicalCandidateBeforeRelogin": "{\"version\":1,\"userId\":\"yy70Qf5I9D9g1KBoclmKAJWureSKWirb\",\"gardenId\":\"audit378-garden-b\"}",
+            "physicalCandidateAfterRelogin": null,
+            "reloadSelected": "audit378-garden-a"
+          }
+        }
+      ],
+      "error": null,
+      "pageErrors": [],
+      "external": [],
+      "before": {
+        "instanceId": "6c9bf4b3-586a-44c6-b30e-6c752988133a",
+        "users": 4,
+        "organizations": 2,
+        "members": 5,
+        "sessions": 5,
+        "aiRuns": 0,
+        "mockCalls": 0,
+        "userIdsSha256": "bf5f2dc7f6a3d0acfcb8932a2633b4979a596307b18e1925c872584bb7afa33b"
+      },
+      "after": {
+        "instanceId": "6c9bf4b3-586a-44c6-b30e-6c752988133a",
+        "users": 4,
+        "organizations": 2,
+        "members": 5,
+        "sessions": 6,
+        "aiRuns": 0,
+        "mockCalls": 0,
+        "userIdsSha256": "bf5f2dc7f6a3d0acfcb8932a2633b4979a596307b18e1925c872584bb7afa33b"
+      },
+      "cleanup": {
+        "instanceId": "6c9bf4b3-586a-44c6-b30e-6c752988133a",
+        "miniflareDisposed": true,
+        "listeningAfterStop": false,
+        "providerConfigured": false,
+        "mockCalls": 0
+      }
+    },
+    {
+      "label": "history-review3",
+      "path": "/private/tmp/hirano378-garden-retention-20261019/history-review3/results.json",
+      "sha256": "b05fd935a79a316a15e01cbb81ddaca8c4ef13cfb4c0ea1652ff6501acd1596a",
+      "head": "450a7dbd46aeadb20919a8f6bf0ce300ed1eec18",
+      "sourceHashes": {
+        "apps/client/app/garden-hooks.ts": "b8f4666ffaede99e01c67cab2034e6fdb63a55fcfff7eb26ede307d64ca34a4d",
+        "apps/client/app/garden-selection.ts": "e7f71a59144f99354eb7ff91813cbf64c3b7426966ad407a91da3462f2b5dbfc",
+        "apps/client/app/offline-lifecycle.ts": "744d57222e139f202a46dd08631e37895de15dfa2f3bae0cb3eb28e9526d055e",
+        "docs/verification/hirano378-garden-retention-20261019/fixture.mjs": "142d0931836bc5de30cbd3e284b1b8ef03dd7025df2a495d06109cff2f6b9fe4",
+        "docs/verification/hirano378-garden-retention-20261019/boundary.mjs": "3a17e187f2206059bcbb520cbd2b4fb8982a2fd4d87d15e49c56adfe8957d054"
+      },
+      "surface": "ordinary built SPA",
+      "cases": [
+        {
+          "id": "G378-10",
+          "title": "dialog中Back/Forward・連続履歴で旧園選択を実行しない",
+          "status": "pass",
+          "value": {
+            "garden": "audit378-garden-b",
+            "staleSelectionApplied": false,
+            "finalUrl": "http://127.0.0.1:6005/"
+          }
+        }
+      ],
+      "error": null,
+      "pageErrors": [],
+      "external": [],
+      "before": {
+        "instanceId": "6242cd08-8a71-43ed-a98c-58537de1cb43",
+        "users": 4,
+        "organizations": 2,
+        "members": 5,
+        "sessions": 5,
+        "aiRuns": 0,
+        "mockCalls": 0,
+        "userIdsSha256": "36e213928cb0606d2e8bb76468554895658363c2c222fb016706eb9553d1821a"
+      },
+      "after": {
+        "instanceId": "6242cd08-8a71-43ed-a98c-58537de1cb43",
+        "users": 4,
+        "organizations": 2,
+        "members": 5,
+        "sessions": 5,
+        "aiRuns": 0,
+        "mockCalls": 0,
+        "userIdsSha256": "36e213928cb0606d2e8bb76468554895658363c2c222fb016706eb9553d1821a"
+      },
+      "cleanup": {
+        "instanceId": "6242cd08-8a71-43ed-a98c-58537de1cb43",
+        "miniflareDisposed": true,
+        "listeningAfterStop": false,
+        "providerConfigured": false,
+        "mockCalls": 0
+      }
+    },
+    {
       "label": "reorder-final",
       "path": "/private/tmp/hirano378-garden-retention-20261019/reorder-final/results.json",
       "sha256": "3aba15fa77f36a9a9e8d1948eff4be893668463ead86fda6375881478a9a98a8",
@@ -1621,6 +2166,200 @@
       "external": [],
       "cleanup": {
         "instanceId": "c9b2bada-8cc8-4282-93c0-f39a09988a19",
+        "miniflareDisposed": true,
+        "listeningAfterStop": false,
+        "providerConfigured": false,
+        "mockCalls": 0
+      }
+    },
+    {
+      "label": "hook-red-empty",
+      "path": "/private/tmp/hirano378-garden-retention-20261019/hook-red-empty/results.json",
+      "sha256": "5c98b74a2878d50096b3cb808dae6a5a09fe9291ad21ad4ef5841b4334212f2c",
+      "head": null,
+      "sourceHashes": null,
+      "surface": "real React hook supplemental probe with real Session and HTTP; not ordinary SPA acceptance",
+      "cases": [
+        {
+          "name": "G378-03: 同scope refresh/並び替え/失敗→retryは確認済memoryを優先",
+          "status": "pass",
+          "value": {
+            "state": {
+              "kind": "ready",
+              "gardens": [
+                {
+                  "id": "audit378-garden-b",
+                  "name": "さくら園B（合成）",
+                  "slug": "audit378-garden-b",
+                  "role": "owner"
+                },
+                {
+                  "id": "audit378-garden-a",
+                  "name": "あおば園A（合成）",
+                  "slug": "audit378-garden-a",
+                  "role": "owner"
+                }
+              ],
+              "selectedGardenId": "audit378-garden-b"
+            },
+            "orderBefore": [
+              "audit378-garden-a",
+              "audit378-garden-b"
+            ],
+            "orderAfter": [
+              "audit378-garden-b",
+              "audit378-garden-a"
+            ]
+          }
+        },
+        {
+          "name": "G378-09: 同園/不正ID/旧choose callbackは保存しない",
+          "status": "pass",
+          "value": {
+            "before": null,
+            "after": "{\"version\":1,\"userId\":\"tH4XNdox9bHAYZRSxoeqz4IlK2qGSWh4\",\"gardenId\":\"audit378-garden-a\"}"
+          }
+        },
+        {
+          "name": "G378-05/08: 同hookの本人変更renderから旧readyと旧callbackを遮断",
+          "status": "pass",
+          "value": {
+            "kind": "ready",
+            "gardens": [
+              {
+                "id": "audit378-garden-a",
+                "name": "あおば園A（合成）",
+                "slug": "audit378-garden-a",
+                "role": "admin"
+              },
+              {
+                "id": "audit378-garden-b",
+                "name": "さくら園B（合成）",
+                "slug": "audit378-garden-b",
+                "role": "admin"
+              }
+            ],
+            "selectedGardenId": "audit378-garden-a"
+          }
+        },
+        {
+          "name": "G378-06: 同hookでB→現在所属0→再所属しても破棄済Bを復活させない",
+          "status": "fail",
+          "error": "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n+ actual - expected\n\n+ 'audit378-garden-b'\n- 'audit378-garden-a'\n                   ^\n\n    at file:///Users/norihitohirano/.codex/worktrees/hirano378-garden-retention/minori_v2/docs/verification/hirano378-garden-retention-20261019/hook.mjs:38:190\n    at async check (file:///Users/norihitohirano/.codex/worktrees/hirano378-garden-retention/minori_v2/docs/verification/hirano378-garden-retention-20261019/hook.mjs:10:79)\n    at async file:///Users/norihitohirano/.codex/worktrees/hirano378-garden-retention/minori_v2/docs/verification/hirano378-garden-retention-20261019/hook.mjs:35:2"
+        }
+      ],
+      "error": null,
+      "pageErrors": null,
+      "external": [],
+      "cleanup": {
+        "instanceId": "5cc396ae-28e1-4980-922b-fc1081c50f78",
+        "miniflareDisposed": true,
+        "listeningAfterStop": false,
+        "providerConfigured": false,
+        "mockCalls": 0
+      }
+    },
+    {
+      "label": "hook-review3",
+      "path": "/private/tmp/hirano378-garden-retention-20261019/hook-review3/results.json",
+      "sha256": "47ca8923204b960e1bba2f43171ffa6549cfd6cd2f3c710bbe296b5d3e137fdb",
+      "head": null,
+      "sourceHashes": null,
+      "surface": "real React hook supplemental probe with real Session and HTTP; not ordinary SPA acceptance",
+      "cases": [
+        {
+          "name": "G378-03: 同scope refresh/並び替え/失敗→retryは確認済memoryを優先",
+          "status": "pass",
+          "value": {
+            "state": {
+              "kind": "ready",
+              "gardens": [
+                {
+                  "id": "audit378-garden-b",
+                  "name": "さくら園B（合成）",
+                  "slug": "audit378-garden-b",
+                  "role": "owner"
+                },
+                {
+                  "id": "audit378-garden-a",
+                  "name": "あおば園A（合成）",
+                  "slug": "audit378-garden-a",
+                  "role": "owner"
+                }
+              ],
+              "selectedGardenId": "audit378-garden-b"
+            },
+            "orderBefore": [
+              "audit378-garden-a",
+              "audit378-garden-b"
+            ],
+            "orderAfter": [
+              "audit378-garden-b",
+              "audit378-garden-a"
+            ]
+          }
+        },
+        {
+          "name": "G378-09: 同園/不正ID/旧choose callbackは保存しない",
+          "status": "pass",
+          "value": {
+            "before": null,
+            "after": "{\"version\":1,\"userId\":\"eYHLs5UNxR24WUKiIQUSY79QVREFLJWE\",\"gardenId\":\"audit378-garden-a\"}"
+          }
+        },
+        {
+          "name": "G378-05/08: 同hookの本人変更renderから旧readyと旧callbackを遮断",
+          "status": "pass",
+          "value": {
+            "kind": "ready",
+            "gardens": [
+              {
+                "id": "audit378-garden-a",
+                "name": "あおば園A（合成）",
+                "slug": "audit378-garden-a",
+                "role": "admin"
+              },
+              {
+                "id": "audit378-garden-b",
+                "name": "さくら園B（合成）",
+                "slug": "audit378-garden-b",
+                "role": "admin"
+              }
+            ],
+            "selectedGardenId": "audit378-garden-a"
+          }
+        },
+        {
+          "name": "G378-06: 同hookでB→現在所属0→再所属しても破棄済Bを復活させない",
+          "status": "pass",
+          "value": {
+            "afterRestoration": {
+              "kind": "ready",
+              "gardens": [
+                {
+                  "id": "audit378-garden-a",
+                  "name": "あおば園A（合成）",
+                  "slug": "audit378-garden-a",
+                  "role": "admin"
+                },
+                {
+                  "id": "audit378-garden-b",
+                  "name": "さくら園B（合成）",
+                  "slug": "audit378-garden-b",
+                  "role": "admin"
+                }
+              ],
+              "selectedGardenId": "audit378-garden-a"
+            },
+            "storage": null
+          }
+        }
+      ],
+      "error": null,
+      "pageErrors": null,
+      "external": [],
+      "cleanup": {
+        "instanceId": "710103c9-4a80-4293-89b0-dc580324696e",
         "miniflareDisposed": true,
         "listeningAfterStop": false,
         "providerConfigured": false,
@@ -2373,6 +3112,608 @@
         "providerConfigured": false,
         "mockCalls": 3
       }
+    },
+    {
+      "label": "flows-review3",
+      "path": "/private/tmp/hirano378-garden-retention-20261019/flows-review3/results.json",
+      "sha256": "e18d739ea1b33e4466692b322936b39449fe70ddbafac2b94718cbbe16166eed",
+      "head": "450a7dbd46aeadb20919a8f6bf0ce300ed1eec18",
+      "sourceHashes": {
+        "apps/client/app/garden-hooks.ts": "b8f4666ffaede99e01c67cab2034e6fdb63a55fcfff7eb26ede307d64ca34a4d",
+        "apps/client/app/garden-selection.ts": "e7f71a59144f99354eb7ff91813cbf64c3b7426966ad407a91da3462f2b5dbfc",
+        "apps/client/app/offline-lifecycle.ts": "744d57222e139f202a46dd08631e37895de15dfa2f3bae0cb3eb28e9526d055e"
+      },
+      "surface": "three ordinary built SPA screens, real Session, disposable D1/R2, server-owned synthetic Mock only",
+      "cases": [
+        {
+          "name": "mail: input→confirm→Mock→edit→save→reload→copy/share",
+          "status": "pass",
+          "value": {
+            "feature": "mail",
+            "runId": "a0a7a025-c646-471c-8584-20f94e20d4ce",
+            "draftId": "5ae4bdb4-e780-4417-8ca7-ed6f2f64c68c",
+            "snapshotId": "f0b6ce6c-054d-4276-ad8e-cdcc301f08b5",
+            "url": "http://127.0.0.1:6004/ai/mail?keep=378&runId=a0a7a025-c646-471c-8584-20f94e20d4ce&organizationId=audit378-garden-b",
+            "originalSha": "cea754c4feb0d9b94df4c5639a7710e318646ae52f821b6777b51657917f46b7",
+            "savedSha": "af1089dcfb41e3d12099b8b0f383bac58175d75332b107bf98f0c161ba09159d",
+            "edited": [
+              "mail先生の編集 0\n二行目",
+              ""
+            ],
+            "copySha": "1915eb0ef513a6097999efd1dc716da34106ddd349eb23344bfb5da1a431e9d0",
+            "copyReceipt": {
+              "text": "mail先生の編集 0\n二行目\n\n",
+              "status": "fulfilled"
+            },
+            "clipboardReadback": "mail先生の編集 0\n二行目\n\n",
+            "clipboardReadbackMatches": true,
+            "versionCount": 1
+          }
+        },
+        {
+          "name": "seisaku: input→confirm→Mock→edit→save→reload→copy/share",
+          "status": "pass",
+          "value": {
+            "feature": "seisaku",
+            "runId": "de18b07f-91ba-44d1-9fe3-abb0800c8000",
+            "draftId": "e0818411-3491-4ce2-8a06-48d55fdadcec",
+            "snapshotId": "8559d04a-cfa5-4ad9-b1ab-7e66523d57f4",
+            "url": "http://127.0.0.1:6004/ai/seisaku?keep=378&runId=de18b07f-91ba-44d1-9fe3-abb0800c8000&organizationId=audit378-garden-b",
+            "originalSha": "9c35683e40db5bf7a9030c8bbeda0f56f955a7b568b9d41f138d3db4f76be320",
+            "savedSha": "9261d1599dd431fc0a7f5bd751033f646d121de85fdeed4f4961a27cfa09f903",
+            "edited": [
+              "seisaku先生の編集 0\n二行目",
+              "seisaku先生の編集 1\n二行目",
+              "seisaku先生の編集 2\n二行目",
+              "seisaku先生の編集 3\n二行目",
+              "seisaku先生の編集 4\n二行目",
+              "seisaku先生の編集 5\n二行目",
+              "seisaku先生の編集 6\n二行目",
+              "seisaku先生の編集 7\n二行目",
+              ""
+            ],
+            "copySha": "94c867eedc730e1a3cc379cbd35cb8a0cd219f84429f9be9363b07f6ed187790",
+            "copyReceipt": {
+              "text": "seisaku先生の編集 0\n二行目\n\nseisaku先生の編集 1\n二行目\n\nseisaku先生の編集 2\n二行目\n\nseisaku先生の編集 3\n二行目\n\nseisaku先生の編集 4\n二行目\n\nseisaku先生の編集 5\n二行目\n\nseisaku先生の編集 6\n二行目\n\nseisaku先生の編集 7\n二行目\n\n",
+              "status": "fulfilled"
+            },
+            "clipboardReadback": "seisaku先生の編集 0\n二行目\n\nseisaku先生の編集 1\n二行目\n\nseisaku先生の編集 2\n二行目\n\nseisaku先生の編集 3\n二行目\n\nseisaku先生の編集 4\n二行目\n\nseisaku先生の編集 5\n二行目\n\nseisaku先生の編集 6\n二行目\n\nseisaku先生の編集 7\n二行目\n\n",
+            "clipboardReadbackMatches": true,
+            "versionCount": 1
+          }
+        },
+        {
+          "name": "youroku: input→confirm→Mock→edit→save→reload→copy/share",
+          "status": "pass",
+          "value": {
+            "feature": "youroku",
+            "runId": "6ccadeda-a633-41e7-98ae-cbd0bedbf0ba",
+            "draftId": "e7a5c2d2-eb71-49eb-9e64-0e6f4845e2d5",
+            "snapshotId": "b724ab23-cf2f-4f4e-b6b7-2fe797894949",
+            "url": "http://127.0.0.1:6004/ai/youroku?keep=378&runId=6ccadeda-a633-41e7-98ae-cbd0bedbf0ba&organizationId=audit378-garden-b",
+            "originalSha": "018122b39c438af10dbf9c5eca05fff6837192f4a1683f05c5a464808a59520b",
+            "savedSha": "68c4a23cd0f2d51d7c1d88585b944909aba2869c8afd7b6dc61ac975646bd8c2",
+            "edited": [
+              "youroku先生の編集 0\n二行目",
+              "youroku先生の編集 1\n二行目",
+              ""
+            ],
+            "copySha": "500db50a9f4bda49dafb0ec1b60eb7f639c8ac0995d2ef7026442caf5f8446cf",
+            "copyReceipt": {
+              "text": "youroku先生の編集 0\n二行目\n\nyouroku先生の編集 1\n二行目\n\n",
+              "status": "fulfilled"
+            },
+            "clipboardReadback": "youroku先生の編集 0\n二行目\n\nyouroku先生の編集 1\n二行目\n\n",
+            "clipboardReadbackMatches": true,
+            "versionCount": 1
+          }
+        },
+        {
+          "name": "G378-11: Run/sourceRun URLは候補AよりBを優先、閲覧だけで保存値を変えない",
+          "status": "fail",
+          "error": "locator.waitFor: Timeout 18000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('region', { name: '下書きの編集と保存', exact: true }).getByRole('textbox').first() to be visible\u001b[22m\n\n    at /Users/norihitohirano/.codex/worktrees/hirano378-garden-retention/minori_v2/docs/verification/hirano378-garden-retention-20261019/flows.mjs:48:263\n    at async check (/Users/norihitohirano/.codex/worktrees/hirano378-garden-retention/minori_v2/docs/verification/hirano378-garden-retention-20261019/flows.mjs:16:85)\n    at async file:///Users/norihitohirano/.codex/worktrees/hirano378-garden-retention/minori_v2/docs/verification/hirano378-garden-retention-20261019/flows.mjs:46:2"
+        },
+        {
+          "name": "G378-12/15: query/filterと既存Run/Draft/Version/Snapshot/credit不変",
+          "status": "pass",
+          "value": {
+            "before": {
+              "ai_runs": {
+                "count": 3,
+                "sha256": "975e190ed8cb83120c8a38ee0a31dc11b15ac9d3078f89349a9571d7784371b1"
+              },
+              "ai_run_results": {
+                "count": 3,
+                "sha256": "321f78642b22aca73875b063f43c8f9440911d90b189ffa3ebd33384dba5eaf3"
+              },
+              "artifacts": {
+                "count": 0,
+                "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+              },
+              "drafts": {
+                "count": 3,
+                "sha256": "0272c82ee46032a54466b8326278568c311b4b78398aaa148a813cba3093a96e"
+              },
+              "artifact_versions": {
+                "count": 3,
+                "sha256": "8d4f383c94a68c6c94cd4d8c936a7461d96da6fb1135e14c0fe33dc6e8274cb2"
+              },
+              "shared_artifacts": {
+                "count": 3,
+                "sha256": "858e7a47ee48195556d5827aba520426c0494c074caa0309f36d075b25c64a98"
+              },
+              "quota_balances": {
+                "count": 6,
+                "sha256": "d6196818e5ef6ad7192901f71078e08cbfa888d520acfb427ab55ee78bc21fbd"
+              },
+              "usage_ledger": {
+                "count": 6,
+                "sha256": "8c88b14cbd76dd8c6a858b82e54b2f3a644de71aab39be92c982c62390f81e69"
+              },
+              "mockCalls": 3
+            },
+            "after": {
+              "ai_runs": {
+                "count": 3,
+                "sha256": "975e190ed8cb83120c8a38ee0a31dc11b15ac9d3078f89349a9571d7784371b1"
+              },
+              "ai_run_results": {
+                "count": 3,
+                "sha256": "321f78642b22aca73875b063f43c8f9440911d90b189ffa3ebd33384dba5eaf3"
+              },
+              "artifacts": {
+                "count": 0,
+                "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+              },
+              "drafts": {
+                "count": 3,
+                "sha256": "0272c82ee46032a54466b8326278568c311b4b78398aaa148a813cba3093a96e"
+              },
+              "artifact_versions": {
+                "count": 3,
+                "sha256": "8d4f383c94a68c6c94cd4d8c936a7461d96da6fb1135e14c0fe33dc6e8274cb2"
+              },
+              "shared_artifacts": {
+                "count": 3,
+                "sha256": "858e7a47ee48195556d5827aba520426c0494c074caa0309f36d075b25c64a98"
+              },
+              "quota_balances": {
+                "count": 6,
+                "sha256": "d6196818e5ef6ad7192901f71078e08cbfa888d520acfb427ab55ee78bc21fbd"
+              },
+              "usage_ledger": {
+                "count": 6,
+                "sha256": "8c88b14cbd76dd8c6a858b82e54b2f3a644de71aab39be92c982c62390f81e69"
+              },
+              "mockCalls": 3
+            },
+            "additionalBusinessPosts": 0
+          }
+        },
+        {
+          "name": "G378-11-extension: URL表示Bからhook既定Aへの明示切替を保存する",
+          "status": "fail",
+          "error": "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n+ actual - expected\n\n+ null\n- 'audit378-garden-a'\n\n    at file:///Users/norihitohirano/.codex/worktrees/hirano378-garden-retention/minori_v2/docs/verification/hirano378-garden-retention-20261019/flows.mjs:61:428\n    at async check (file:///Users/norihitohirano/.codex/worktrees/hirano378-garden-retention/minori_v2/docs/verification/hirano378-garden-retention-20261019/flows.mjs:16:85)\n    at async file:///Users/norihitohirano/.codex/worktrees/hirano378-garden-retention/minori_v2/docs/verification/hirano378-garden-retention-20261019/flows.mjs:59:2"
+        }
+      ],
+      "error": null,
+      "pageErrors": [],
+      "external": [],
+      "before": {
+        "instanceId": "1626f87e-8859-4667-8f0b-d3f703713aed",
+        "users": 4,
+        "organizations": 2,
+        "members": 4,
+        "sessions": 5,
+        "aiRuns": 0,
+        "mockCalls": 0,
+        "userIdsSha256": "a60cf20a871b638c05a36314e7fbfe108053ce9435cb36c284ab427a53c2ea05"
+      },
+      "after": {
+        "instanceId": "1626f87e-8859-4667-8f0b-d3f703713aed",
+        "users": 4,
+        "organizations": 2,
+        "members": 4,
+        "sessions": 5,
+        "aiRuns": 3,
+        "mockCalls": 3,
+        "userIdsSha256": "a60cf20a871b638c05a36314e7fbfe108053ce9435cb36c284ab427a53c2ea05"
+      },
+      "completed": [
+        {
+          "feature": "mail",
+          "runId": "a0a7a025-c646-471c-8584-20f94e20d4ce",
+          "draftId": "5ae4bdb4-e780-4417-8ca7-ed6f2f64c68c",
+          "snapshotId": "f0b6ce6c-054d-4276-ad8e-cdcc301f08b5",
+          "url": "http://127.0.0.1:6004/ai/mail?keep=378&runId=a0a7a025-c646-471c-8584-20f94e20d4ce&organizationId=audit378-garden-b",
+          "originalSha": "cea754c4feb0d9b94df4c5639a7710e318646ae52f821b6777b51657917f46b7",
+          "savedSha": "af1089dcfb41e3d12099b8b0f383bac58175d75332b107bf98f0c161ba09159d",
+          "edited": [
+            "mail先生の編集 0\n二行目",
+            ""
+          ],
+          "copySha": "1915eb0ef513a6097999efd1dc716da34106ddd349eb23344bfb5da1a431e9d0",
+          "copyReceipt": {
+            "text": "mail先生の編集 0\n二行目\n\n",
+            "status": "fulfilled"
+          },
+          "clipboardReadback": "mail先生の編集 0\n二行目\n\n",
+          "clipboardReadbackMatches": true,
+          "versionCount": 1
+        },
+        {
+          "feature": "seisaku",
+          "runId": "de18b07f-91ba-44d1-9fe3-abb0800c8000",
+          "draftId": "e0818411-3491-4ce2-8a06-48d55fdadcec",
+          "snapshotId": "8559d04a-cfa5-4ad9-b1ab-7e66523d57f4",
+          "url": "http://127.0.0.1:6004/ai/seisaku?keep=378&runId=de18b07f-91ba-44d1-9fe3-abb0800c8000&organizationId=audit378-garden-b",
+          "originalSha": "9c35683e40db5bf7a9030c8bbeda0f56f955a7b568b9d41f138d3db4f76be320",
+          "savedSha": "9261d1599dd431fc0a7f5bd751033f646d121de85fdeed4f4961a27cfa09f903",
+          "edited": [
+            "seisaku先生の編集 0\n二行目",
+            "seisaku先生の編集 1\n二行目",
+            "seisaku先生の編集 2\n二行目",
+            "seisaku先生の編集 3\n二行目",
+            "seisaku先生の編集 4\n二行目",
+            "seisaku先生の編集 5\n二行目",
+            "seisaku先生の編集 6\n二行目",
+            "seisaku先生の編集 7\n二行目",
+            ""
+          ],
+          "copySha": "94c867eedc730e1a3cc379cbd35cb8a0cd219f84429f9be9363b07f6ed187790",
+          "copyReceipt": {
+            "text": "seisaku先生の編集 0\n二行目\n\nseisaku先生の編集 1\n二行目\n\nseisaku先生の編集 2\n二行目\n\nseisaku先生の編集 3\n二行目\n\nseisaku先生の編集 4\n二行目\n\nseisaku先生の編集 5\n二行目\n\nseisaku先生の編集 6\n二行目\n\nseisaku先生の編集 7\n二行目\n\n",
+            "status": "fulfilled"
+          },
+          "clipboardReadback": "seisaku先生の編集 0\n二行目\n\nseisaku先生の編集 1\n二行目\n\nseisaku先生の編集 2\n二行目\n\nseisaku先生の編集 3\n二行目\n\nseisaku先生の編集 4\n二行目\n\nseisaku先生の編集 5\n二行目\n\nseisaku先生の編集 6\n二行目\n\nseisaku先生の編集 7\n二行目\n\n",
+          "clipboardReadbackMatches": true,
+          "versionCount": 1
+        },
+        {
+          "feature": "youroku",
+          "runId": "6ccadeda-a633-41e7-98ae-cbd0bedbf0ba",
+          "draftId": "e7a5c2d2-eb71-49eb-9e64-0e6f4845e2d5",
+          "snapshotId": "b724ab23-cf2f-4f4e-b6b7-2fe797894949",
+          "url": "http://127.0.0.1:6004/ai/youroku?keep=378&runId=6ccadeda-a633-41e7-98ae-cbd0bedbf0ba&organizationId=audit378-garden-b",
+          "originalSha": "018122b39c438af10dbf9c5eca05fff6837192f4a1683f05c5a464808a59520b",
+          "savedSha": "68c4a23cd0f2d51d7c1d88585b944909aba2869c8afd7b6dc61ac975646bd8c2",
+          "edited": [
+            "youroku先生の編集 0\n二行目",
+            "youroku先生の編集 1\n二行目",
+            ""
+          ],
+          "copySha": "500db50a9f4bda49dafb0ec1b60eb7f639c8ac0995d2ef7026442caf5f8446cf",
+          "copyReceipt": {
+            "text": "youroku先生の編集 0\n二行目\n\nyouroku先生の編集 1\n二行目\n\n",
+            "status": "fulfilled"
+          },
+          "clipboardReadback": "youroku先生の編集 0\n二行目\n\nyouroku先生の編集 1\n二行目\n\n",
+          "clipboardReadbackMatches": true,
+          "versionCount": 1
+        }
+      ],
+      "urlExplicitSelection": {
+        "from": "audit378-garden-b",
+        "to": "audit378-garden-a",
+        "storage": null,
+        "url": "http://127.0.0.1:6004/ai/mail?keep=378"
+      },
+      "cleanup": {
+        "instanceId": "1626f87e-8859-4667-8f0b-d3f703713aed",
+        "miniflareDisposed": true,
+        "listeningAfterStop": false,
+        "providerConfigured": false,
+        "mockCalls": 3
+      }
+    },
+    {
+      "label": "flows-review3-retry",
+      "path": "/private/tmp/hirano378-garden-retention-20261019/flows-review3-retry/results.json",
+      "sha256": "7b3d3f13fe72849c7c6d0e2c76383b80daa6e4c5027af5d1d9dfccf630cc515a",
+      "head": "450a7dbd46aeadb20919a8f6bf0ce300ed1eec18",
+      "sourceHashes": {
+        "apps/client/app/garden-hooks.ts": "b8f4666ffaede99e01c67cab2034e6fdb63a55fcfff7eb26ede307d64ca34a4d",
+        "apps/client/app/garden-selection.ts": "e7f71a59144f99354eb7ff91813cbf64c3b7426966ad407a91da3462f2b5dbfc",
+        "apps/client/app/offline-lifecycle.ts": "744d57222e139f202a46dd08631e37895de15dfa2f3bae0cb3eb28e9526d055e"
+      },
+      "surface": "three ordinary built SPA screens, real Session, disposable D1/R2, server-owned synthetic Mock only",
+      "cases": [
+        {
+          "name": "mail: input→confirm→Mock→edit→save→reload→copy/share",
+          "status": "pass",
+          "value": {
+            "feature": "mail",
+            "runId": "4a3489b7-72a1-4555-ae49-caf83805b70a",
+            "draftId": "feaab544-333d-4b6c-ae35-91664cb05f21",
+            "snapshotId": "648f262c-2374-4e5a-a013-9371f7bf4cec",
+            "url": "http://127.0.0.1:6004/ai/mail?keep=378&runId=4a3489b7-72a1-4555-ae49-caf83805b70a&organizationId=audit378-garden-b",
+            "originalSha": "cea754c4feb0d9b94df4c5639a7710e318646ae52f821b6777b51657917f46b7",
+            "savedSha": "af1089dcfb41e3d12099b8b0f383bac58175d75332b107bf98f0c161ba09159d",
+            "edited": [
+              "mail先生の編集 0\n二行目",
+              ""
+            ],
+            "copySha": "1915eb0ef513a6097999efd1dc716da34106ddd349eb23344bfb5da1a431e9d0",
+            "copyReceipt": {
+              "text": "mail先生の編集 0\n二行目\n\n",
+              "status": "fulfilled"
+            },
+            "clipboardReadback": "mail先生の編集 0\n二行目\n\n",
+            "clipboardReadbackMatches": true,
+            "versionCount": 1
+          }
+        },
+        {
+          "name": "seisaku: input→confirm→Mock→edit→save→reload→copy/share",
+          "status": "pass",
+          "value": {
+            "feature": "seisaku",
+            "runId": "0f7be461-b9cb-4ade-98b1-58e68a4b1768",
+            "draftId": "bc524ff6-ee54-454e-8655-aff52bb83658",
+            "snapshotId": "159a0c8f-af75-4993-9f74-564f05400194",
+            "url": "http://127.0.0.1:6004/ai/seisaku?keep=378&runId=0f7be461-b9cb-4ade-98b1-58e68a4b1768&organizationId=audit378-garden-b",
+            "originalSha": "9c35683e40db5bf7a9030c8bbeda0f56f955a7b568b9d41f138d3db4f76be320",
+            "savedSha": "9261d1599dd431fc0a7f5bd751033f646d121de85fdeed4f4961a27cfa09f903",
+            "edited": [
+              "seisaku先生の編集 0\n二行目",
+              "seisaku先生の編集 1\n二行目",
+              "seisaku先生の編集 2\n二行目",
+              "seisaku先生の編集 3\n二行目",
+              "seisaku先生の編集 4\n二行目",
+              "seisaku先生の編集 5\n二行目",
+              "seisaku先生の編集 6\n二行目",
+              "seisaku先生の編集 7\n二行目",
+              ""
+            ],
+            "copySha": "94c867eedc730e1a3cc379cbd35cb8a0cd219f84429f9be9363b07f6ed187790",
+            "copyReceipt": {
+              "text": "seisaku先生の編集 0\n二行目\n\nseisaku先生の編集 1\n二行目\n\nseisaku先生の編集 2\n二行目\n\nseisaku先生の編集 3\n二行目\n\nseisaku先生の編集 4\n二行目\n\nseisaku先生の編集 5\n二行目\n\nseisaku先生の編集 6\n二行目\n\nseisaku先生の編集 7\n二行目\n\n",
+              "status": "fulfilled"
+            },
+            "clipboardReadback": "seisaku先生の編集 0\n二行目\n\nseisaku先生の編集 1\n二行目\n\nseisaku先生の編集 2\n二行目\n\nseisaku先生の編集 3\n二行目\n\nseisaku先生の編集 4\n二行目\n\nseisaku先生の編集 5\n二行目\n\nseisaku先生の編集 6\n二行目\n\nseisaku先生の編集 7\n二行目\n\n",
+            "clipboardReadbackMatches": true,
+            "versionCount": 1
+          }
+        },
+        {
+          "name": "youroku: input→confirm→Mock→edit→save→reload→copy/share",
+          "status": "pass",
+          "value": {
+            "feature": "youroku",
+            "runId": "86167cdf-e924-47e7-bbdc-3233a3ab99ef",
+            "draftId": "e5016773-3793-4367-9a08-da0f35150a93",
+            "snapshotId": "3c6c271c-0b6e-43d5-87ee-820fb48d094a",
+            "url": "http://127.0.0.1:6004/ai/youroku?keep=378&runId=86167cdf-e924-47e7-bbdc-3233a3ab99ef&organizationId=audit378-garden-b",
+            "originalSha": "018122b39c438af10dbf9c5eca05fff6837192f4a1683f05c5a464808a59520b",
+            "savedSha": "68c4a23cd0f2d51d7c1d88585b944909aba2869c8afd7b6dc61ac975646bd8c2",
+            "edited": [
+              "youroku先生の編集 0\n二行目",
+              "youroku先生の編集 1\n二行目",
+              ""
+            ],
+            "copySha": "500db50a9f4bda49dafb0ec1b60eb7f639c8ac0995d2ef7026442caf5f8446cf",
+            "copyReceipt": {
+              "text": "youroku先生の編集 0\n二行目\n\nyouroku先生の編集 1\n二行目\n\n",
+              "status": "fulfilled"
+            },
+            "clipboardReadback": "youroku先生の編集 0\n二行目\n\nyouroku先生の編集 1\n二行目\n\n",
+            "clipboardReadbackMatches": true,
+            "versionCount": 1
+          }
+        },
+        {
+          "name": "G378-11: Run/sourceRun URLは候補AよりBを優先、閲覧だけで保存値を変えない",
+          "status": "pass",
+          "value": [
+            {
+              "feature": "mail",
+              "displayed": "audit378-garden-b",
+              "stored": "audit378-garden-a"
+            },
+            {
+              "feature": "seisaku",
+              "displayed": "audit378-garden-b",
+              "stored": "audit378-garden-a"
+            },
+            {
+              "feature": "youroku",
+              "displayed": "audit378-garden-b",
+              "stored": "audit378-garden-a"
+            }
+          ]
+        },
+        {
+          "name": "G378-12/15: query/filterと既存Run/Draft/Version/Snapshot/credit不変",
+          "status": "pass",
+          "value": {
+            "before": {
+              "ai_runs": {
+                "count": 3,
+                "sha256": "559c22455f0d3b4c877bc4634389aec51a37e96d0f9fba004307be02605cdb5b"
+              },
+              "ai_run_results": {
+                "count": 3,
+                "sha256": "cf2ba78bd05315dfb4c5a4f36a46c257611dbaa294938b07ba58564f008aeb04"
+              },
+              "artifacts": {
+                "count": 0,
+                "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+              },
+              "drafts": {
+                "count": 3,
+                "sha256": "25530c43540178d2ada902c3866362c16dd2a00481ae5e7baa17bc19105f0686"
+              },
+              "artifact_versions": {
+                "count": 3,
+                "sha256": "b61264ad5e752fb5a84bdb62f1d2eb50c86649aca604d89ee2002ce913ef2309"
+              },
+              "shared_artifacts": {
+                "count": 3,
+                "sha256": "112cf26ba5d78525fdbfc8c57b9e7bbff34e53543a136cc6c46373efa7e08e0c"
+              },
+              "quota_balances": {
+                "count": 6,
+                "sha256": "ae569b3bd28377a95f2e32b530e2f9165f1c986d365bca0d890e8438bcaf9a8e"
+              },
+              "usage_ledger": {
+                "count": 6,
+                "sha256": "c9dca10283ed304d0c1474610583da240fccb138d17cbc5ac0209dbae0228d41"
+              },
+              "mockCalls": 3
+            },
+            "after": {
+              "ai_runs": {
+                "count": 3,
+                "sha256": "559c22455f0d3b4c877bc4634389aec51a37e96d0f9fba004307be02605cdb5b"
+              },
+              "ai_run_results": {
+                "count": 3,
+                "sha256": "cf2ba78bd05315dfb4c5a4f36a46c257611dbaa294938b07ba58564f008aeb04"
+              },
+              "artifacts": {
+                "count": 0,
+                "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+              },
+              "drafts": {
+                "count": 3,
+                "sha256": "25530c43540178d2ada902c3866362c16dd2a00481ae5e7baa17bc19105f0686"
+              },
+              "artifact_versions": {
+                "count": 3,
+                "sha256": "b61264ad5e752fb5a84bdb62f1d2eb50c86649aca604d89ee2002ce913ef2309"
+              },
+              "shared_artifacts": {
+                "count": 3,
+                "sha256": "112cf26ba5d78525fdbfc8c57b9e7bbff34e53543a136cc6c46373efa7e08e0c"
+              },
+              "quota_balances": {
+                "count": 6,
+                "sha256": "ae569b3bd28377a95f2e32b530e2f9165f1c986d365bca0d890e8438bcaf9a8e"
+              },
+              "usage_ledger": {
+                "count": 6,
+                "sha256": "c9dca10283ed304d0c1474610583da240fccb138d17cbc5ac0209dbae0228d41"
+              },
+              "mockCalls": 3
+            },
+            "additionalBusinessPosts": 0
+          }
+        },
+        {
+          "name": "G378-11-extension: URL表示Bからhook既定Aへの明示切替を保存する",
+          "status": "fail",
+          "error": "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n+ actual - expected\n\n+ null\n- 'audit378-garden-a'\n\n    at file:///Users/norihitohirano/.codex/worktrees/hirano378-garden-retention/minori_v2/docs/verification/hirano378-garden-retention-20261019/flows.mjs:61:428\n    at async check (file:///Users/norihitohirano/.codex/worktrees/hirano378-garden-retention/minori_v2/docs/verification/hirano378-garden-retention-20261019/flows.mjs:16:85)\n    at async file:///Users/norihitohirano/.codex/worktrees/hirano378-garden-retention/minori_v2/docs/verification/hirano378-garden-retention-20261019/flows.mjs:59:2"
+        }
+      ],
+      "error": null,
+      "pageErrors": [],
+      "external": [],
+      "before": {
+        "instanceId": "2d007893-c6c1-4636-807d-d242949d54e5",
+        "users": 4,
+        "organizations": 2,
+        "members": 4,
+        "sessions": 5,
+        "aiRuns": 0,
+        "mockCalls": 0,
+        "userIdsSha256": "2610fe77aee88a2dc302a888741c925da2d3efbcd348bbf476237807b12154d6"
+      },
+      "after": {
+        "instanceId": "2d007893-c6c1-4636-807d-d242949d54e5",
+        "users": 4,
+        "organizations": 2,
+        "members": 4,
+        "sessions": 5,
+        "aiRuns": 3,
+        "mockCalls": 3,
+        "userIdsSha256": "2610fe77aee88a2dc302a888741c925da2d3efbcd348bbf476237807b12154d6"
+      },
+      "completed": [
+        {
+          "feature": "mail",
+          "runId": "4a3489b7-72a1-4555-ae49-caf83805b70a",
+          "draftId": "feaab544-333d-4b6c-ae35-91664cb05f21",
+          "snapshotId": "648f262c-2374-4e5a-a013-9371f7bf4cec",
+          "url": "http://127.0.0.1:6004/ai/mail?keep=378&runId=4a3489b7-72a1-4555-ae49-caf83805b70a&organizationId=audit378-garden-b",
+          "originalSha": "cea754c4feb0d9b94df4c5639a7710e318646ae52f821b6777b51657917f46b7",
+          "savedSha": "af1089dcfb41e3d12099b8b0f383bac58175d75332b107bf98f0c161ba09159d",
+          "edited": [
+            "mail先生の編集 0\n二行目",
+            ""
+          ],
+          "copySha": "1915eb0ef513a6097999efd1dc716da34106ddd349eb23344bfb5da1a431e9d0",
+          "copyReceipt": {
+            "text": "mail先生の編集 0\n二行目\n\n",
+            "status": "fulfilled"
+          },
+          "clipboardReadback": "mail先生の編集 0\n二行目\n\n",
+          "clipboardReadbackMatches": true,
+          "versionCount": 1
+        },
+        {
+          "feature": "seisaku",
+          "runId": "0f7be461-b9cb-4ade-98b1-58e68a4b1768",
+          "draftId": "bc524ff6-ee54-454e-8655-aff52bb83658",
+          "snapshotId": "159a0c8f-af75-4993-9f74-564f05400194",
+          "url": "http://127.0.0.1:6004/ai/seisaku?keep=378&runId=0f7be461-b9cb-4ade-98b1-58e68a4b1768&organizationId=audit378-garden-b",
+          "originalSha": "9c35683e40db5bf7a9030c8bbeda0f56f955a7b568b9d41f138d3db4f76be320",
+          "savedSha": "9261d1599dd431fc0a7f5bd751033f646d121de85fdeed4f4961a27cfa09f903",
+          "edited": [
+            "seisaku先生の編集 0\n二行目",
+            "seisaku先生の編集 1\n二行目",
+            "seisaku先生の編集 2\n二行目",
+            "seisaku先生の編集 3\n二行目",
+            "seisaku先生の編集 4\n二行目",
+            "seisaku先生の編集 5\n二行目",
+            "seisaku先生の編集 6\n二行目",
+            "seisaku先生の編集 7\n二行目",
+            ""
+          ],
+          "copySha": "94c867eedc730e1a3cc379cbd35cb8a0cd219f84429f9be9363b07f6ed187790",
+          "copyReceipt": {
+            "text": "seisaku先生の編集 0\n二行目\n\nseisaku先生の編集 1\n二行目\n\nseisaku先生の編集 2\n二行目\n\nseisaku先生の編集 3\n二行目\n\nseisaku先生の編集 4\n二行目\n\nseisaku先生の編集 5\n二行目\n\nseisaku先生の編集 6\n二行目\n\nseisaku先生の編集 7\n二行目\n\n",
+            "status": "fulfilled"
+          },
+          "clipboardReadback": "seisaku先生の編集 0\n二行目\n\nseisaku先生の編集 1\n二行目\n\nseisaku先生の編集 2\n二行目\n\nseisaku先生の編集 3\n二行目\n\nseisaku先生の編集 4\n二行目\n\nseisaku先生の編集 5\n二行目\n\nseisaku先生の編集 6\n二行目\n\nseisaku先生の編集 7\n二行目\n\n",
+          "clipboardReadbackMatches": true,
+          "versionCount": 1
+        },
+        {
+          "feature": "youroku",
+          "runId": "86167cdf-e924-47e7-bbdc-3233a3ab99ef",
+          "draftId": "e5016773-3793-4367-9a08-da0f35150a93",
+          "snapshotId": "3c6c271c-0b6e-43d5-87ee-820fb48d094a",
+          "url": "http://127.0.0.1:6004/ai/youroku?keep=378&runId=86167cdf-e924-47e7-bbdc-3233a3ab99ef&organizationId=audit378-garden-b",
+          "originalSha": "018122b39c438af10dbf9c5eca05fff6837192f4a1683f05c5a464808a59520b",
+          "savedSha": "68c4a23cd0f2d51d7c1d88585b944909aba2869c8afd7b6dc61ac975646bd8c2",
+          "edited": [
+            "youroku先生の編集 0\n二行目",
+            "youroku先生の編集 1\n二行目",
+            ""
+          ],
+          "copySha": "500db50a9f4bda49dafb0ec1b60eb7f639c8ac0995d2ef7026442caf5f8446cf",
+          "copyReceipt": {
+            "text": "youroku先生の編集 0\n二行目\n\nyouroku先生の編集 1\n二行目\n\n",
+            "status": "fulfilled"
+          },
+          "clipboardReadback": "youroku先生の編集 0\n二行目\n\nyouroku先生の編集 1\n二行目\n\n",
+          "clipboardReadbackMatches": true,
+          "versionCount": 1
+        }
+      ],
+      "urlExplicitSelection": {
+        "from": "audit378-garden-b",
+        "to": "audit378-garden-a",
+        "storage": null,
+        "url": "http://127.0.0.1:6004/ai/mail?keep=378"
+      },
+      "cleanup": {
+        "instanceId": "2d007893-c6c1-4636-807d-d242949d54e5",
+        "miniflareDisposed": true,
+        "listeningAfterStop": false,
+        "providerConfigured": false,
+        "mockCalls": 3
+      }
     }
   ],
   "commands": [
@@ -2628,6 +3969,305 @@
       "receiptMissing": false
     },
     {
+      "label": "review3-red-adapter",
+      "receiptPath": "/private/tmp/hirano378-garden-retention-20261019/review3-red-adapter.json",
+      "receipt": {
+        "cwd": "/Users/norihitohirano/.codex/worktrees/hirano378-garden-retention/minori_v2",
+        "command": [
+          "node",
+          "--test",
+          "tests/garden-selection.test.mjs"
+        ],
+        "startedAt": "2026-10-18T21:22:05.782Z",
+        "head": "450a7dbd46aeadb20919a8f6bf0ce300ed1eec18",
+        "logPath": "/private/tmp/hirano378-garden-retention-20261019/review3-red-adapter.log",
+        "finishedAt": "2026-10-18T21:22:06.116Z",
+        "exitCode": 1
+      },
+      "logPath": "/private/tmp/hirano378-garden-retention-20261019/review3-red-adapter.log",
+      "logSha256": "83085852ab68910c622578ce1b36b53e6bcbbc4d17efb38cbedbdf6f2a32737a",
+      "logBytes": 3044,
+      "receiptMissing": false
+    },
+    {
+      "label": "review3-red-resurrection",
+      "receiptPath": "/private/tmp/hirano378-garden-retention-20261019/review3-red-resurrection.json",
+      "receipt": {
+        "cwd": "/Users/norihitohirano/.codex/worktrees/hirano378-garden-retention/minori_v2",
+        "command": [
+          "node",
+          "--test",
+          "tests/garden-selection.test.mjs"
+        ],
+        "startedAt": "2026-10-18T21:22:20.738Z",
+        "head": "450a7dbd46aeadb20919a8f6bf0ce300ed1eec18",
+        "logPath": "/private/tmp/hirano378-garden-retention-20261019/review3-red-resurrection.log",
+        "finishedAt": "2026-10-18T21:22:21.083Z",
+        "exitCode": 1
+      },
+      "logPath": "/private/tmp/hirano378-garden-retention-20261019/review3-red-resurrection.log",
+      "logSha256": "3417bda46ef85dc6cfd910e199f427286e6ea1ef4cf1a9b98135c74acd615dd9",
+      "logBytes": 3033,
+      "receiptMissing": false
+    },
+    {
+      "label": "review3-red-hook",
+      "receiptPath": "/private/tmp/hirano378-garden-retention-20261019/review3-red-hook.json",
+      "receipt": {
+        "cwd": "/Users/norihitohirano/.codex/worktrees/hirano378-garden-retention/minori_v2",
+        "command": [
+          "node",
+          "docs/verification/hirano378-garden-retention-20261019/hook.mjs",
+          "hook-red-empty"
+        ],
+        "startedAt": "2026-10-18T21:22:20.738Z",
+        "head": "450a7dbd46aeadb20919a8f6bf0ce300ed1eec18",
+        "logPath": "/private/tmp/hirano378-garden-retention-20261019/review3-red-hook.log",
+        "finishedAt": "2026-10-18T21:22:32.590Z",
+        "exitCode": 1
+      },
+      "logPath": "/private/tmp/hirano378-garden-retention-20261019/review3-red-hook.log",
+      "logSha256": "edf198a91664e8070c327956efcb498109b14876fef9120dde924d43f5d0c955",
+      "logBytes": 2939,
+      "receiptMissing": false
+    },
+    {
+      "label": "review3-green-adapter",
+      "receiptPath": "/private/tmp/hirano378-garden-retention-20261019/review3-green-adapter.json",
+      "receipt": {
+        "cwd": "/Users/norihitohirano/.codex/worktrees/hirano378-garden-retention/minori_v2",
+        "command": [
+          "pnpm",
+          "exec",
+          "tsc",
+          "-b",
+          "--pretty",
+          "false"
+        ],
+        "startedAt": "2026-10-18T21:22:43.265Z",
+        "head": "450a7dbd46aeadb20919a8f6bf0ce300ed1eec18",
+        "logPath": "/private/tmp/hirano378-garden-retention-20261019/review3-green-adapter.log",
+        "finishedAt": "2026-10-18T21:22:46.553Z",
+        "exitCode": 0
+      },
+      "logPath": "/private/tmp/hirano378-garden-retention-20261019/review3-green-adapter.log",
+      "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "logBytes": 0,
+      "receiptMissing": false
+    },
+    {
+      "label": "review3-green-focused",
+      "receiptPath": "/private/tmp/hirano378-garden-retention-20261019/review3-green-focused.json",
+      "receipt": {
+        "cwd": "/Users/norihitohirano/.codex/worktrees/hirano378-garden-retention/minori_v2",
+        "command": [
+          "node",
+          "--test",
+          "tests/garden-selection.test.mjs",
+          "tests/offline-lifecycle.test.mjs",
+          "tests/garden-ui.test.mjs"
+        ],
+        "startedAt": "2026-10-18T21:22:59.715Z",
+        "head": "450a7dbd46aeadb20919a8f6bf0ce300ed1eec18",
+        "logPath": "/private/tmp/hirano378-garden-retention-20261019/review3-green-focused.log",
+        "finishedAt": "2026-10-18T21:23:00.207Z",
+        "exitCode": 0
+      },
+      "logPath": "/private/tmp/hirano378-garden-retention-20261019/review3-green-focused.log",
+      "logSha256": "abf2b6893c2c0ba5b02b86159883b2d81042519e5a4805f352fa7ccb80e4f6e4",
+      "logBytes": 3129,
+      "receiptMissing": false
+    },
+    {
+      "label": "review3-green-focused-02",
+      "receiptPath": "/private/tmp/hirano378-garden-retention-20261019/review3-green-focused-02.json",
+      "receipt": {
+        "cwd": "/Users/norihitohirano/.codex/worktrees/hirano378-garden-retention/minori_v2",
+        "command": [
+          "node",
+          "--test",
+          "tests/garden-selection.test.mjs",
+          "tests/offline-lifecycle.test.mjs",
+          "tests/garden-ui.test.mjs"
+        ],
+        "startedAt": "2026-10-18T21:24:13.602Z",
+        "head": "450a7dbd46aeadb20919a8f6bf0ce300ed1eec18",
+        "logPath": "/private/tmp/hirano378-garden-retention-20261019/review3-green-focused-02.log",
+        "finishedAt": "2026-10-18T21:24:14.181Z",
+        "exitCode": 0
+      },
+      "logPath": "/private/tmp/hirano378-garden-retention-20261019/review3-green-focused-02.log",
+      "logSha256": "9d7deff5d388d701722aff29b18a8c881b6c8bbbdb5f5517ffe6f2896c901619",
+      "logBytes": 3133,
+      "receiptMissing": false
+    },
+    {
+      "label": "review3-build",
+      "receiptPath": "/private/tmp/hirano378-garden-retention-20261019/review3-build.json",
+      "receipt": {
+        "cwd": "/Users/norihitohirano/.codex/worktrees/hirano378-garden-retention/minori_v2",
+        "command": [
+          "pnpm",
+          "build"
+        ],
+        "startedAt": "2026-10-18T21:23:55.509Z",
+        "head": "450a7dbd46aeadb20919a8f6bf0ce300ed1eec18",
+        "logPath": "/private/tmp/hirano378-garden-retention-20261019/review3-build.log",
+        "finishedAt": "2026-10-18T21:24:06.999Z",
+        "exitCode": 0
+      },
+      "logPath": "/private/tmp/hirano378-garden-retention-20261019/review3-build.log",
+      "logSha256": "9536477ab62e1b6b06a60e47de224f51d7ddb552e6dc190177d17356abe0f8c6",
+      "logBytes": 7480,
+      "receiptMissing": false
+    },
+    {
+      "label": "review3-probe-build",
+      "receiptPath": "/private/tmp/hirano378-garden-retention-20261019/review3-probe-build.json",
+      "receipt": {
+        "cwd": "/Users/norihitohirano/.codex/worktrees/hirano378-garden-retention/minori_v2",
+        "command": [
+          "node",
+          "docs/verification/hirano378-garden-retention-20261019/build-probe.mjs"
+        ],
+        "startedAt": "2026-10-18T21:24:13.594Z",
+        "head": "450a7dbd46aeadb20919a8f6bf0ce300ed1eec18",
+        "logPath": "/private/tmp/hirano378-garden-retention-20261019/review3-probe-build.log",
+        "finishedAt": "2026-10-18T21:24:14.286Z",
+        "exitCode": 0
+      },
+      "logPath": "/private/tmp/hirano378-garden-retention-20261019/review3-probe-build.log",
+      "logSha256": "931ac694d9b8edc9dcee08fe9d4a8bd9d5f89373fc98804edf328f387aa0aea6",
+      "logBytes": 441,
+      "receiptMissing": false
+    },
+    {
+      "label": "review3-boundary",
+      "receiptPath": "/private/tmp/hirano378-garden-retention-20261019/review3-boundary.json",
+      "receipt": {
+        "cwd": "/Users/norihitohirano/.codex/worktrees/hirano378-garden-retention/minori_v2",
+        "command": [
+          "node",
+          "docs/verification/hirano378-garden-retention-20261019/boundary.mjs",
+          "boundary-review3"
+        ],
+        "startedAt": "2026-10-18T21:24:26.714Z",
+        "head": "450a7dbd46aeadb20919a8f6bf0ce300ed1eec18",
+        "logPath": "/private/tmp/hirano378-garden-retention-20261019/review3-boundary.log",
+        "finishedAt": "2026-10-18T21:28:36.100Z",
+        "exitCode": 1
+      },
+      "logPath": "/private/tmp/hirano378-garden-retention-20261019/review3-boundary.log",
+      "logSha256": "a48d211eaa043dc3b9e784c1b9df5cb6a3224b24751e1f13fe288627e8da3191",
+      "logBytes": 13162,
+      "receiptMissing": false
+    },
+    {
+      "label": "review3-hook",
+      "receiptPath": "/private/tmp/hirano378-garden-retention-20261019/review3-hook.json",
+      "receipt": {
+        "cwd": "/Users/norihitohirano/.codex/worktrees/hirano378-garden-retention/minori_v2",
+        "command": [
+          "node",
+          "docs/verification/hirano378-garden-retention-20261019/hook.mjs",
+          "hook-review3"
+        ],
+        "startedAt": "2026-10-18T21:24:26.727Z",
+        "head": "450a7dbd46aeadb20919a8f6bf0ce300ed1eec18",
+        "logPath": "/private/tmp/hirano378-garden-retention-20261019/review3-hook.log",
+        "finishedAt": "2026-10-18T21:24:50.653Z",
+        "exitCode": 0
+      },
+      "logPath": "/private/tmp/hirano378-garden-retention-20261019/review3-hook.log",
+      "logSha256": "d2b7821265bf66b3d25052913750604a49f6c0e80d703893eaa554de60f3dc5b",
+      "logBytes": 2584,
+      "receiptMissing": false
+    },
+    {
+      "label": "review3-reload",
+      "receiptPath": "/private/tmp/hirano378-garden-retention-20261019/review3-reload.json",
+      "receipt": {
+        "cwd": "/Users/norihitohirano/.codex/worktrees/hirano378-garden-retention/minori_v2",
+        "command": [
+          "node",
+          "docs/verification/hirano378-garden-retention-20261019/reload.mjs",
+          "green-review3"
+        ],
+        "startedAt": "2026-10-18T21:24:26.704Z",
+        "head": "450a7dbd46aeadb20919a8f6bf0ce300ed1eec18",
+        "logPath": "/private/tmp/hirano378-garden-retention-20261019/review3-reload.log",
+        "finishedAt": "2026-10-18T21:25:02.766Z",
+        "exitCode": 0
+      },
+      "logPath": "/private/tmp/hirano378-garden-retention-20261019/review3-reload.log",
+      "logSha256": "332479078567291e1f81ea1582b1f724bbe7c27f36d7053881a3ce6abcaa3612",
+      "logBytes": 16087,
+      "receiptMissing": false
+    },
+    {
+      "label": "review3-flows",
+      "receiptPath": "/private/tmp/hirano378-garden-retention-20261019/review3-flows.json",
+      "receipt": {
+        "cwd": "/Users/norihitohirano/.codex/worktrees/hirano378-garden-retention/minori_v2",
+        "command": [
+          "node",
+          "docs/verification/hirano378-garden-retention-20261019/flows.mjs",
+          "flows-review3"
+        ],
+        "startedAt": "2026-10-18T21:25:33.945Z",
+        "head": "450a7dbd46aeadb20919a8f6bf0ce300ed1eec18",
+        "logPath": "/private/tmp/hirano378-garden-retention-20261019/review3-flows.log",
+        "finishedAt": "2026-10-18T21:28:53.328Z",
+        "exitCode": 1
+      },
+      "logPath": "/private/tmp/hirano378-garden-retention-20261019/review3-flows.log",
+      "logSha256": "6d17fe18b06c53a396dec27cabe9d539d2eae44219f853a382ab274653c75ce6",
+      "logBytes": 2983,
+      "receiptMissing": false
+    },
+    {
+      "label": "review3-history",
+      "receiptPath": "/private/tmp/hirano378-garden-retention-20261019/review3-history.json",
+      "receipt": {
+        "cwd": "/Users/norihitohirano/.codex/worktrees/hirano378-garden-retention/minori_v2",
+        "command": [
+          "node",
+          "docs/verification/hirano378-garden-retention-20261019/boundary.mjs",
+          "history-review3"
+        ],
+        "startedAt": "2026-10-18T21:26:46.919Z",
+        "head": "450a7dbd46aeadb20919a8f6bf0ce300ed1eec18",
+        "logPath": "/private/tmp/hirano378-garden-retention-20261019/review3-history.log",
+        "finishedAt": "2026-10-18T21:28:51.093Z",
+        "exitCode": 0
+      },
+      "logPath": "/private/tmp/hirano378-garden-retention-20261019/review3-history.log",
+      "logSha256": "f9c51d5e05c0a113dafbb623ed8accf23c1f40114aabe10e0dfe98218197be45",
+      "logBytes": 1263,
+      "receiptMissing": false
+    },
+    {
+      "label": "review3-flows-retry",
+      "receiptPath": "/private/tmp/hirano378-garden-retention-20261019/review3-flows-retry.json",
+      "receipt": {
+        "cwd": "/Users/norihitohirano/.codex/worktrees/hirano378-garden-retention/minori_v2",
+        "command": [
+          "node",
+          "docs/verification/hirano378-garden-retention-20261019/flows.mjs",
+          "flows-review3-retry"
+        ],
+        "startedAt": "2026-10-18T21:29:13.645Z",
+        "head": "450a7dbd46aeadb20919a8f6bf0ce300ed1eec18",
+        "logPath": "/private/tmp/hirano378-garden-retention-20261019/review3-flows-retry.log",
+        "finishedAt": "2026-10-18T21:32:02.533Z",
+        "exitCode": 1
+      },
+      "logPath": "/private/tmp/hirano378-garden-retention-20261019/review3-flows-retry.log",
+      "logSha256": "2d4b7dd65114f69707f66a94eb3736f627522492051c837ee6068e0d820fba55",
+      "logBytes": 2281,
+      "receiptMissing": false
+    },
+    {
       "label": "verify-01",
       "receiptPath": "/private/tmp/hirano378-garden-retention-20261019/verify-01.json",
       "receipt": {
@@ -2655,6 +4295,31 @@
       "logSha256": "6b6c144195972888e532956e36940b37c757d4af734da5dfc61a813a98c32a49",
       "logBytes": 71760,
       "receiptMissing": true
+    },
+    {
+      "label": "verify-450a-interrupted",
+      "receiptPath": "/private/tmp/hirano378-garden-retention-20261019/verify-450a-interrupted.json",
+      "receipt": {
+        "head": "450a7dbd46aeadb20919a8f6bf0ce300ed1eec18",
+        "command": [
+          "pnpm",
+          "verify"
+        ],
+        "status": "interrupted",
+        "exitCode": 130,
+        "interruptedAt": "2026-10-18T21:22:00Z",
+        "interruptedAtPrecision": "approximate milestone; tool call exact time in root session log",
+        "reason": "Independent clean reviews exposed two in-scope correctness bugs requiring product changes; root575 passed, API partial, no overall pass",
+        "ownedProcessGroup": 61785,
+        "observedProcessesGone": true,
+        "logPath": "/private/tmp/hirano378-garden-retention-20261019/verify-450a-interrupted.log",
+        "logSha256": "b29cd53630a8f46ccb8592aaf743a4562717155dcb7877bedf1297e160f0360a",
+        "receiptRecoveredAfterParentSIGINT": true
+      },
+      "logPath": "/private/tmp/hirano378-garden-retention-20261019/verify-450a-interrupted.log",
+      "logSha256": "b29cd53630a8f46ccb8592aaf743a4562717155dcb7877bedf1297e160f0360a",
+      "logBytes": 72659,
+      "receiptMissing": false
     }
   ],
   "videos": [
@@ -2676,6 +4341,13 @@
       "label": "green-final",
       "path": "/private/tmp/hirano378-garden-retention-20261019/green-final/page@9971e81b6046e829ab059ff54546a692.webm",
       "sha256": "dfb76ab38d546438f3fab8d77d4c319a9417bdcf521fec9f550801655fb12be0",
+      "uploaded": false,
+      "playbackConfirmed": false
+    },
+    {
+      "label": "green-review3",
+      "path": "/private/tmp/hirano378-garden-retention-20261019/green-review3/page@686b31f3a92383b88a4014e61cfef8fe.webm",
+      "sha256": "f0158f131fdab530ca42b04364a78370c9a54cd0703bf6d5a827d4c1d84f8a7c",
       "uploaded": false,
       "playbackConfirmed": false
     },
@@ -2813,6 +4485,69 @@
       "playbackConfirmed": false
     },
     {
+      "label": "boundary-review3",
+      "path": "/private/tmp/hirano378-garden-retention-20261019/boundary-review3/page@78370ff9aff58f09004cd9beaafe4b3f.webm",
+      "sha256": "ec281efb22fd051095a596926d33886d49b83fd769f9463081d54a93d41855eb",
+      "uploaded": false,
+      "playbackConfirmed": false
+    },
+    {
+      "label": "boundary-review3",
+      "path": "/private/tmp/hirano378-garden-retention-20261019/boundary-review3/page@6a8e05634f823fc51d21c3212154a6ec.webm",
+      "sha256": "fc5c29e5c277ec70e07f15376887c1cd5436c7f08cb9f5647f5b95afcbe91030",
+      "uploaded": false,
+      "playbackConfirmed": false
+    },
+    {
+      "label": "boundary-review3",
+      "path": "/private/tmp/hirano378-garden-retention-20261019/boundary-review3/page@eff5507e74617d7d9b5c628dc3c01dd1.webm",
+      "sha256": "55fa9921e8662fb2abaa342717a7d0521b6d0980545bc07d68c4fc806d1bb85a",
+      "uploaded": false,
+      "playbackConfirmed": false
+    },
+    {
+      "label": "boundary-review3",
+      "path": "/private/tmp/hirano378-garden-retention-20261019/boundary-review3/page@572e1ea9047de721eedebfe55acab834.webm",
+      "sha256": "3cdbc732a317cde5048241a50a371d5a41f83147031dc541927b765ae685fd87",
+      "uploaded": false,
+      "playbackConfirmed": false
+    },
+    {
+      "label": "boundary-review3",
+      "path": "/private/tmp/hirano378-garden-retention-20261019/boundary-review3/page@fe2d36ce3dfc172c023baf1f84158016.webm",
+      "sha256": "da96af5a7e3f695855e6a32c3b2c0b740ec254c588075ef6bb046de1ca016ae4",
+      "uploaded": false,
+      "playbackConfirmed": false
+    },
+    {
+      "label": "boundary-review3",
+      "path": "/private/tmp/hirano378-garden-retention-20261019/boundary-review3/page@98db115e2bf33169e58048fdc0ff206b.webm",
+      "sha256": "f424bdb8eb7872afffab334a477baff34123dd44220871bc094cd7d7d78acb23",
+      "uploaded": false,
+      "playbackConfirmed": false
+    },
+    {
+      "label": "boundary-review3",
+      "path": "/private/tmp/hirano378-garden-retention-20261019/boundary-review3/page@5899c1af47452b77c1cb9309a6895903.webm",
+      "sha256": "934339170296c17b7f8e3dc8030b638040afc4d2c687ba85c251a71693890e7c",
+      "uploaded": false,
+      "playbackConfirmed": false
+    },
+    {
+      "label": "boundary-review3",
+      "path": "/private/tmp/hirano378-garden-retention-20261019/boundary-review3/page@42e95f534df94fee573ac11eea13d32b.webm",
+      "sha256": "21eba30af78fd88a139d35323491c316457e1f8e24225a6d0f7e477c612988b5",
+      "uploaded": false,
+      "playbackConfirmed": false
+    },
+    {
+      "label": "history-review3",
+      "path": "/private/tmp/hirano378-garden-retention-20261019/history-review3/page@f2b2ff96486ad352c018fb4670cea055.webm",
+      "sha256": "f5558035e307e6287ea067e1398f47af60ea66041b53d70d89126b5d77df6654",
+      "uploaded": false,
+      "playbackConfirmed": false
+    },
+    {
       "label": "reorder-final",
       "path": "/private/tmp/hirano378-garden-retention-20261019/reorder-final/page@6eea31e4055824494b717587d5ff6cc5.webm",
       "sha256": "99b3a58a53ef575951948e8b98c7e754cebd4d8fab53f52b7108de73daf15e09",
@@ -2830,6 +4565,20 @@
       "label": "hook-final",
       "path": "/private/tmp/hirano378-garden-retention-20261019/hook-final/page@07297d25293604852d11f6867ce40aac.webm",
       "sha256": "183fa564fc21d25abad9687aef19e0dcdd70eebad1004f85bd472994ccf5393c",
+      "uploaded": false,
+      "playbackConfirmed": false
+    },
+    {
+      "label": "hook-red-empty",
+      "path": "/private/tmp/hirano378-garden-retention-20261019/hook-red-empty/page@4fcf05104f99e78e501484c884db9b43.webm",
+      "sha256": "d69df49e344ecfb2c6d20c98cbe16f8f3e74073191f0d9cd64cffc9594875c46",
+      "uploaded": false,
+      "playbackConfirmed": false
+    },
+    {
+      "label": "hook-review3",
+      "path": "/private/tmp/hirano378-garden-retention-20261019/hook-review3/page@49789e587f9ef449d31f7fbe158b1040.webm",
+      "sha256": "2234b8ceef460ffb205d429a7a6e28d7c0525334ee9893347156295631e76f31",
       "uploaded": false,
       "playbackConfirmed": false
     },
@@ -2860,6 +4609,20 @@
       "sha256": "3f7d67458fa3bf81e51dd3b0e6c18ac1e70175f0f51bc1736f2be455182b6edf",
       "uploaded": false,
       "playbackConfirmed": false
+    },
+    {
+      "label": "flows-review3",
+      "path": "/private/tmp/hirano378-garden-retention-20261019/flows-review3/page@565db139083dbef748cd1b8fb08f5659.webm",
+      "sha256": "c522eaf8a3d704347cf439942354807ca4cc67a64be03f3318298a62578f421f",
+      "uploaded": false,
+      "playbackConfirmed": false
+    },
+    {
+      "label": "flows-review3-retry",
+      "path": "/private/tmp/hirano378-garden-retention-20261019/flows-review3-retry/page@d28a8789fc084a229e1c8358b27c24c4.webm",
+      "sha256": "84fcd45c1a1be44fe2b02b92476fc831f8858abd3b207849648d8d55ca37512b",
+      "uploaded": false,
+      "playbackConfirmed": false
     }
   ],
   "missing": [],
@@ -2870,8 +4633,8 @@
       "bytes": 7563
     },
     {
-      "path": "apps/client/build/client/assets/components-hagV1tcS.js",
-      "sha256": "f639de85d4e040c27304581c4223af803e0bda8ee8e0fa61348ab02887b41b69",
+      "path": "apps/client/build/client/assets/components-BFRL38zY.js",
+      "sha256": "82149c28331a5d08dfdb06cf0f25ed4dcdab95e1a66d65bfe80ff15ca35b4e39",
       "bytes": 11338
     },
     {
@@ -2885,9 +4648,9 @@
       "bytes": 214877
     },
     {
-      "path": "apps/client/build/client/assets/garden-hooks-CQ5H8fM5.js",
-      "sha256": "6acca186db029d5916819fe443b2889a2ad6d9836ba47871b994eb4c252424ad",
-      "bytes": 15029
+      "path": "apps/client/build/client/assets/garden-hooks-BCKjbS3k.js",
+      "sha256": "9f1e6af09b7583647ae23cfac46443b346bb6e77b65940ded1638759d93a461f",
+      "bytes": 15046
     },
     {
       "path": "apps/client/build/client/assets/garden-selector-DeUklkNV.js",
@@ -2900,9 +4663,14 @@
       "bytes": 2493
     },
     {
-      "path": "apps/client/build/client/assets/home-C6fLPEzv.js",
-      "sha256": "7d6a15c6dc00a72f25ad22de9aa70a0ea1548618da93e1bc615b410940deba86",
+      "path": "apps/client/build/client/assets/home-BLsKGt6O.js",
+      "sha256": "21287c34b94da3527727aad0cf350d0bb340989a5b4fd35a6821613e61b668da",
       "bytes": 2707
+    },
+    {
+      "path": "apps/client/build/client/assets/hooks-B6YtHba-.js",
+      "sha256": "aa9e334539f80ea6cf495a65a9fc763b07b6f94ad66c93dfc00effd10cc14c63",
+      "bytes": 3978
     },
     {
       "path": "apps/client/build/client/assets/hooks-CIL67O10.js",
@@ -2910,24 +4678,14 @@
       "bytes": 12489
     },
     {
-      "path": "apps/client/build/client/assets/hooks-D_Uv8iGC.js",
-      "sha256": "a85a7873724388fc839149c6d5862158cc19621397f0fd80a81f2f3773e3d324",
-      "bytes": 3978
-    },
-    {
       "path": "apps/client/build/client/assets/hooks-UKu6ymq_.css",
       "sha256": "b4c1bd793b1397795058a28911f481032451a0afe95e21471ba02c9e7a7c1d65",
       "bytes": 6635
     },
     {
-      "path": "apps/client/build/client/assets/hooks-rdLJzU4f.js",
-      "sha256": "b6de30d69dfc90a6d162dd56298ce13ed103e0696fd3213deb8ca31f043f9e13",
+      "path": "apps/client/build/client/assets/hooks-mcLN3Ed7.js",
+      "sha256": "9d36768b818987739199220812eea79a26612ef98db8c0132f5611570e67267b",
       "bytes": 3410
-    },
-    {
-      "path": "apps/client/build/client/assets/illust-BNaDYWhw.js",
-      "sha256": "5d0c793201ab97f2b583b58e93990abfb8c3032167df3f71606aa2c8650591a2",
-      "bytes": 15222
     },
     {
       "path": "apps/client/build/client/assets/illust-DAxoTVXC.css",
@@ -2935,13 +4693,18 @@
       "bytes": 8082
     },
     {
-      "path": "apps/client/build/client/assets/image-prep-fv797_NG.js",
-      "sha256": "4cdc33075c47dbe7f928c6bb5cd488be2a638039b42378ef957ae5453bbae531",
+      "path": "apps/client/build/client/assets/illust-DOh1l87c.js",
+      "sha256": "492b7f3dc5fcc15ae07efcda6a6c3c710b2be55982e8fc447414cc86cf737479",
+      "bytes": 15222
+    },
+    {
+      "path": "apps/client/build/client/assets/image-prep-Dc57DQCz.js",
+      "sha256": "4d0627b0b89ea4a5d6c379c330b7b9777b09821c818e98611eaa53b9e40aeba6",
       "bytes": 10846
     },
     {
-      "path": "apps/client/build/client/assets/invitation-BvzHxH3k.js",
-      "sha256": "6b8416e8b3428da925dd68ec5e5b01d2a3995bf006b2cc722a3aef2eaf223910",
+      "path": "apps/client/build/client/assets/invitation-D98XKejt.js",
+      "sha256": "428c3ce54aa992e9d724df6be48fb560316d1604ca31d0ee09705e6b843c9eee",
       "bytes": 6211
     },
     {
@@ -2950,13 +4713,13 @@
       "bytes": 131618
     },
     {
-      "path": "apps/client/build/client/assets/login-QYRbhx3h.js",
-      "sha256": "095d3ce4dc7214cf0b29309dc7d5fb0b537074572b5b17251f4c3c2e660f78e2",
+      "path": "apps/client/build/client/assets/login-ykxF5P81.js",
+      "sha256": "9e8178ac3c0a64bc60cd73415879e9e5f93f7fce6855049af15eba374de5129c",
       "bytes": 8736
     },
     {
-      "path": "apps/client/build/client/assets/mail-B-mTTNE_.js",
-      "sha256": "70a2896c7ddaec7dbb57a07f21ffefb24697c032afeda99154a392e8615f4573",
+      "path": "apps/client/build/client/assets/mail-BtP4AwiY.js",
+      "sha256": "9c271fd719d169e3593534b52c33bd1ab41a85dfb05fe1411af360e3350040b5",
       "bytes": 36698
     },
     {
@@ -2965,23 +4728,23 @@
       "bytes": 7952
     },
     {
-      "path": "apps/client/build/client/assets/manifest-c37b6b28.js",
-      "sha256": "80134ef0211e85cf730d07f0d2113ebbe71cc26a149eb2250db311034c08015d",
+      "path": "apps/client/build/client/assets/manifest-df609d7d.js",
+      "sha256": "c9fe173012dc3da3eed31a7a55d78af9ba8cb8baafc9ffe818c37c7203665851",
       "bytes": 9657
     },
     {
-      "path": "apps/client/build/client/assets/members-DH9fshqY.js",
-      "sha256": "e40135621adcf749b77ac3ca5f71c9de29c3d56cc88b0045b809695edf957910",
+      "path": "apps/client/build/client/assets/members-B0kPICMr.js",
+      "sha256": "e5bf8adf877958c44c4145e14bcb80d932d23ca8709c0bf1ec241e2126bb66b1",
       "bytes": 10485
     },
     {
-      "path": "apps/client/build/client/assets/model-CM2-kgB3.js",
-      "sha256": "84bec85325d4446e0d0a790c4663210660c8d8fb278e3863d7417e6284d5a542",
+      "path": "apps/client/build/client/assets/model-CQIGQraF.js",
+      "sha256": "24fd72a8b5f8f1967abac43b9c6ed9e68b1ad63b12474ddfd883cc5551631412",
       "bytes": 8773
     },
     {
-      "path": "apps/client/build/client/assets/nurie-DL3Tg-wa.js",
-      "sha256": "49bff0b36244c3f73fa880fad515679ea83fecc90dd8cc4e74503f400cef2f3d",
+      "path": "apps/client/build/client/assets/nurie-CtZET9mv.js",
+      "sha256": "03e9d18b71a4510817a4cdb89d9bd164ffebcc5acff5995876ac0044fb65012a",
       "bytes": 13650
     },
     {
@@ -2990,13 +4753,13 @@
       "bytes": 8176
     },
     {
-      "path": "apps/client/build/client/assets/offline-lifecycle-CSxcfE-a.js",
-      "sha256": "758f847d7c3a3876f51a9738d052fb4f70fadca59edea02c9d2a05b19d123dbf",
-      "bytes": 22648
+      "path": "apps/client/build/client/assets/offline-lifecycle-DwUnBCKU.js",
+      "sha256": "93a4c3e8e30818de24669a822fcf5ad2a9e80333dd158fb98fdf1da0241e81b4",
+      "bytes": 22730
     },
     {
-      "path": "apps/client/build/client/assets/persistent-editor-BruDThp1.js",
-      "sha256": "7448ad8fa85a2b91740b4e5bafb8b8eaca1d27be01bacf8ef51e6856fe6cd258",
+      "path": "apps/client/build/client/assets/persistent-editor-C1yKoPmj.js",
+      "sha256": "01af4d6b6995032e337f3e624cec696b169421937fc3c3a4e7b22fe4cd133e50",
       "bytes": 19788
     },
     {
@@ -3015,13 +4778,13 @@
       "bytes": 24067
     },
     {
-      "path": "apps/client/build/client/assets/run-BDFf2ibY.js",
-      "sha256": "92da61b81f2a5d8a1d1f1602a8bd979419628524488aa297f737b4b0406dff10",
+      "path": "apps/client/build/client/assets/run-BrO-oQtz.js",
+      "sha256": "0c5b796e1396a1b9f206ab159d586ca87d664b3cafa74149fd68449c089e39a7",
       "bytes": 3479
     },
     {
-      "path": "apps/client/build/client/assets/runs-CTCuddbV.js",
-      "sha256": "29e8582e437632c32ca6930a99aa5e352b0b4f357218f1ca052228c87db563c7",
+      "path": "apps/client/build/client/assets/runs-4HofSQ0U.js",
+      "sha256": "ad5ba1f8c19da8d39461e4e074b2b760f90bac01e4529a9e55feb2f33a87eae4",
       "bytes": 5844
     },
     {
@@ -3035,13 +4798,13 @@
       "bytes": 8798
     },
     {
-      "path": "apps/client/build/client/assets/seisaku-KIXsP6Kk.js",
-      "sha256": "12f90da176cb3ae738bd027250f6db72fc6069dcb927dfc5bcaaa69d1e6d058a",
+      "path": "apps/client/build/client/assets/seisaku-_iB8PtaD.js",
+      "sha256": "daeb115dd71e283a169566344380cbe927eb660f0504db0a74fa53a7de200960",
       "bytes": 26994
     },
     {
-      "path": "apps/client/build/client/assets/settings-5lOPxti0.js",
-      "sha256": "4ea6625d12426d636e904e4d9e334fda059778b30c3fa39f81cdfbafb06a24a2",
+      "path": "apps/client/build/client/assets/settings-DhYV5ECR.js",
+      "sha256": "d7d5f1e03562015f772920c57be08583b122b38858549080ce316dbfa6663ac8",
       "bytes": 4196
     },
     {
@@ -3060,8 +4823,8 @@
       "bytes": 2640
     },
     {
-      "path": "apps/client/build/client/assets/usage-BX_gVjX7.js",
-      "sha256": "d7a0cc2cf3ce4f4a2872a07c562ed0551db457c5b3bdc2e660b94e310a933844",
+      "path": "apps/client/build/client/assets/usage-DQ38qydw.js",
+      "sha256": "d591bd8a6f6dd7344f05f5f86d11c7fc24c61f7a0347dea7e3c6f57dbcdd58fd",
       "bytes": 9446
     },
     {
@@ -3075,14 +4838,14 @@
       "bytes": 2678
     },
     {
+      "path": "apps/client/build/client/assets/youroku-Bc1Xsf72.js",
+      "sha256": "2debaf91c67cf3aa15211b6297455906c00d034f0cc5aeaaa26d947632887e07",
+      "bytes": 26729
+    },
+    {
       "path": "apps/client/build/client/assets/youroku-CQpl_qq7.css",
       "sha256": "a077a7aee0ef1feb591862a198b4a3ef3a9d6973bd461dada54c796cc155515c",
       "bytes": 8296
-    },
-    {
-      "path": "apps/client/build/client/assets/youroku-WqLDzQos.js",
-      "sha256": "6d0f41b2c32057835b1479bb240de0e5910e32ab21161c2a402fdc5c9aa0d5cb",
-      "bytes": 26729
     },
     {
       "path": "apps/client/build/client/favicon.svg",
@@ -3091,7 +4854,7 @@
     },
     {
       "path": "apps/client/build/client/index.html",
-      "sha256": "b56e181f8e5f35251f3469d9c8698b4b62a3cdd4babce7ec18c39fae6558b31c",
+      "sha256": "fde2276e689552384a090f20369d4a5a0c3e4776942c8e894d365fe4f4bf9266",
       "bytes": 1956
     }
   ]

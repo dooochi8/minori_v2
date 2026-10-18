@@ -10,7 +10,7 @@ const out=`/private/tmp/hirano378-garden-retention-20261019/${label}`;await mkdi
 process.env.HIRANO378_TEXT_MOCK="1";
 const report={startedAt:new Date().toISOString(),filter:process.env.HIRANO378_CASE_FILTER??null,head:execFileSync("git",["rev-parse","HEAD"],{cwd:root,encoding:"utf8"}).trim(),sourceHashes:{},cases:[],pageErrors:[],videos:[],exchanges:[],external:[]};
 const hash=x=>createHash("sha256").update(x).digest("hex");
-for(const path of ["apps/client/app/garden-hooks.ts","apps/client/app/garden-selection.ts","apps/client/app/offline-lifecycle.ts","docs/verification/hirano378-garden-retention-20261019/fixture.mjs"]){report.sourceHashes[path]=hash(await readFile(root+path));}
+for(const path of ["apps/client/app/garden-hooks.ts","apps/client/app/garden-selection.ts","apps/client/app/offline-lifecycle.ts","docs/verification/hirano378-garden-retention-20261019/fixture.mjs","docs/verification/hirano378-garden-retention-20261019/boundary.mjs"]){report.sourceHashes[path]=hash(await readFile(root+path));}
 let f,browser;const contexts=[];const KEY="minori.garden-selection.v1";
 let page,context;
 async function newPage(init,arg){
@@ -71,7 +71,7 @@ try{
  await check("G378-10","dialog中Back/Forward・連続履歴で旧園選択を実行しない",async()=>{
   await open();await select(page).selectOption(f.gardenB);await page.locator(".ai-app-card--mail a").click();await page.locator("#mail-original-email").fill("履歴で残す合成本文");await select(page).selectOption(f.gardenA);
   const dialog=page.getByRole("dialog",{name:"入力内容を破棄しますか？",exact:true});await dialog.waitFor();await page.goBack();await dialog.waitFor();await page.keyboard.press("Escape");await dialog.waitFor({state:"hidden"});assert.equal(await page.locator("#mail-original-email").inputValue(),"履歴で残す合成本文");assert.equal(JSON.parse(await saved(page)).gardenId,f.gardenB);
-  await home(page).click();await dialog.getByRole("button",{name:"破棄して移動",exact:true}).click();await select(page).waitFor();await page.goBack();await page.locator("#mail-original-email").waitFor();await page.goForward();await select(page).waitFor();assert.equal(await select(page).inputValue(),f.gardenB);return {garden:f.gardenB,staleSelectionApplied:false};
+  await home(page).click();await dialog.getByRole("button",{name:"破棄して移動",exact:true}).click();await page.waitForURL(url=>url.pathname==="/");await select(page).waitFor();await page.goBack();await page.waitForURL(url=>url.pathname==="/ai/mail");await page.locator("#mail-original-email").waitFor();await page.goForward();await page.waitForURL(url=>url.pathname==="/");await select(page).waitFor();assert.equal(await select(page).inputValue(),f.gardenB);return {garden:f.gardenB,staleSelectionApplied:false,finalUrl:page.url()};
  });
  await check("G378-06","退園/所属停止/園停止/削除/Role更新/所属0を再照合",async()=>{
   const rows=[];
@@ -111,6 +111,13 @@ try{
   const pair=await newPage(()=>{const native=Storage.prototype.getItem;window.__denyGardenRead=false;Storage.prototype.getItem=function(key){if(window.__denyGardenRead&&key==="minori.garden-selection.v1")throw new DOMException("temporary denial","SecurityError");return native.call(this,key);};});
   await login(pair.page);await pair.page.goto(f.origin+"/");await select(pair.page).waitFor();await select(pair.page).selectOption(f.gardenB);await pair.page.goto(f.origin+"/login");await pair.page.getByRole("button",{name:"この端末からログアウト",exact:true}).waitFor();assert.equal(JSON.parse(await saved(pair.page)).gardenId,f.gardenB);await pair.page.evaluate(()=>window.__denyGardenRead=true);await pair.page.getByRole("button",{name:"この端末からログアウト",exact:true}).click();await pair.page.locator("#email").waitFor();await pair.page.evaluate(()=>window.__denyGardenRead=false);assert.equal(await saved(pair.page),null);await login(pair.page);await pair.page.goto(f.origin+"/");await select(pair.page).waitFor();assert.equal(await select(pair.page).inputValue(),f.gardenA);return {physicalCandidateRemoved:true,reloginSelected:f.gardenA};
  });
+ for(const method of ["getter","getItem"]){await check("G378-07/13",`adapter未activateの初回実401と一時${method}拒否後の同document再login`,async()=>{
+  const pair=await newPage();await login(pair.page);await pair.page.goto(f.origin+"/");await select(pair.page).waitFor();await select(pair.page).selectOption(f.gardenB);await f.expireUser(f.owner);
+  await pair.page.addInitScript(({method})=>{window.__denyGardenRead=location.pathname==="/login";const backing=window.sessionStorage;if(method==="getter")Object.defineProperty(window,"sessionStorage",{get(){if(window.__denyGardenRead)throw new DOMException("temporary denial","SecurityError");return backing;}});else{const native=Storage.prototype.getItem;Storage.prototype.getItem=function(key){if(window.__denyGardenRead&&key==="minori.garden-selection.v1")throw new DOMException("temporary denial","SecurityError");return native.call(this,key);};}},{method});
+  await pair.page.goto(f.origin+"/login");await pair.page.locator("#email").waitFor();await pair.page.evaluate(()=>window.__denyGardenRead=false);const beforeRelogin=await saved(pair.page);assert.equal(JSON.parse(beforeRelogin).gardenId,f.gardenB);
+  await pair.page.locator("#email").fill(f.owner.email);await pair.page.locator("#password").fill(f.password);await pair.page.getByRole("button",{name:"ログイン",exact:true}).click();await pair.page.getByRole("button",{name:"この端末からログアウト",exact:true}).waitFor();assert.equal(await saved(pair.page),null);
+  await pair.page.locator("a.brand").click();await select(pair.page).waitFor();assert.equal(await select(pair.page).inputValue(),f.gardenA);return {method,initialSession401:true,physicalCandidateBeforeRelogin:beforeRelogin,physicalCandidateAfterRelogin:null,reloadSelected:f.gardenA};
+ });}
  report.after=await f.correlation();
 }catch(e){report.error=e.stack;}
 finally{

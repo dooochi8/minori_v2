@@ -86,3 +86,46 @@ test("永続候補だけを復元した後の一時的な読取拒否でも確�
     assert.equal(store.read("user-a"), "garden-c");
   }
 });
+
+test("adapter未activateの初回401と読取拒否でも同documentの本人候補を失効する", () => {
+  for (const method of ["getter", "getItem"]) {
+    const backing = storage(record());
+    let denied = true;
+    const originalGet = backing.getItem;
+    backing.getItem = key => {
+      if (denied && method === "getItem") throw new Error("temporary read denial");
+      return originalGet(key);
+    };
+    const store = createGardenSelectionStore(() => {
+      if (denied && method === "getter") throw new Error("temporary getter denial");
+      return backing;
+    });
+    const epoch = store.generation();
+    const result = store.clear("user-a");
+    denied = false;
+    store.activate("user-a");
+    assert.equal(store.read("user-a"), undefined);
+    assert.equal(result, "unavailable");
+    assert.equal(backing.values.has(GARDEN_SELECTION_KEY), false);
+    assert.ok(store.generation() > epoch);
+    store.write("user-a", "garden-c");
+    assert.equal(store.read("user-a"), "garden-c");
+  }
+});
+
+test("未activateの読取不能clearでも未知の別本人候補と現在の新本人候補を消さない", () => {
+  const backing = storage(record("user-b", "garden-c"));
+  let denied = true;
+  const store = createGardenSelectionStore(() => {
+    if (denied) throw new Error("temporary getter denial");
+    return backing;
+  });
+  assert.equal(store.clear("user-a"), "unavailable");
+  denied = false;
+  store.activate("user-b");
+  assert.equal(store.read("user-b"), "garden-c");
+  const epoch = store.generation();
+  store.clear("user-a");
+  assert.equal(store.generation(), epoch);
+  assert.equal(store.read("user-b"), "garden-c");
+});
