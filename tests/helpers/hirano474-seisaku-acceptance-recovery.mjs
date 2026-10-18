@@ -6,7 +6,7 @@ import {execFileSync} from 'node:child_process';
 import {SEISAKU_FIXTURES,SEISAKU_OUTPUT_FIELDS} from '../../packages/contracts/dist/index.js';
 const [command, target, directory, ...options] = process.argv.slice(2);
 // Full recovery checks use real buffered local HTTP; only delivery is faulted.
-if (['recover', 'quota', 'verify-recovery-d1'].includes(command)) {
+if (['recover', 'query', 'quota', 'verify-recovery-d1'].includes(command)) {
   await recoveryMain();
   process.exit(process.exitCode ?? 0);
 }
@@ -48,7 +48,7 @@ async function recoveryMain() {
     const dir=file(name);await mkdir(dir,{recursive:true});const value={name,steps:[],requests:[],gets:[],draftCreates:[],errors:[]};report.cases.push(value);
     const context=await browser.newContext({viewport:{width:1280,height:800},permissions:['clipboard-read','clipboard-write'],recordVideo:{dir,size:{width:1280,height:800}}});
     const page=await context.newPage();page.setDefaultTimeout(45000);page.on('pageerror',e=>value.errors.push(e.message));page.on('dialog',d=>void d.accept());
-    let drop=0,beforeDrop=0,dropGet=0,closing=false;
+    let drop=0,beforeDrop=0,dropGet=0,closing=false,holdAccepted=null;
     await context.route('**/*',async route=>{const request=route.request(),u=new URL(request.url());
       if(u.origin!==origin&&!['blob:','data:'].includes(u.protocol))return route.abort('blockedbyclient');
       if(u.origin!==origin||!u.pathname.startsWith('/api/'))return route.continue();
@@ -56,11 +56,11 @@ async function recoveryMain() {
       const entry={path:u.pathname,method:request.method(),key:request.headers()['idempotency-key'],body:request.postData(),bodySha256:hash(request.postData()??'')};
       try{if(runPost&&beforeDrop>0){beforeDrop--;entry.delivery='aborted-before-server';value.requests.push(entry);return route.abort('failed');}
         const response=await route.fetch({timeout:60000,maxRedirects:0}),body=await response.body();entry.status=response.status();try{entry.response=JSON.parse(body.toString());}catch{entry.response=null;}
-        if(runPost){value.requests.push(entry);if(drop>0){drop--;entry.delivery='lost-after-real-response';assert.equal(response.status(),202);return route.abort('failed');}}
+        if(runPost){value.requests.push(entry);if(drop>0){drop--;entry.delivery='lost-after-real-response';assert.equal(response.status(),202);return route.abort('failed');}if(holdAccepted!==null){const held=holdAccepted;holdAccepted=null;assert.equal(response.status(),202);entry.delivery='held-real-202';held.ready.resolve(entry);await held.release.promise;entry.delivery='released-after-committed-query';}}
         if(request.method()==='GET'&&/\/ai-runs\/[^/]+$/.test(u.pathname)){value.gets.push(entry);if(dropGet>0){dropGet--;entry.delivery='lost-after-real-response';assert.equal(response.status(),200);return route.abort('failed');}}
         if(request.method()==='POST'&&/\/artifacts\/[^/]+\/drafts$/.test(u.pathname))value.draftCreates.push(entry);
         await route.fulfill({response,body});
-      }catch(e){if(!closing)value.errors.push(String(e));await route.abort('failed').catch(()=>{});}
+      }catch(e){holdAccepted?.ready.reject(e);if(!closing)value.errors.push(String(e));await route.abort('failed').catch(()=>{});}
     });
     const panel=page.getByRole('region',{name:'下書きの編集と保存',exact:true});const gardens=page.getByLabel('利用する園を選択');
     const unknown=page.getByText('受付の結果を確認できません。重複を避けるため、もう一度生成する操作を止めています。',{exact:true});
@@ -72,7 +72,7 @@ async function recoveryMain() {
     const get=async path=>{const r=await context.request.get(origin+'/api/v1'+path,{headers:{'X-Minori-Organization-Id':value.gardenId}});assert.equal(r.status(),200,path);return r.json();};
     const login=async()=>{await page.goto(origin+'/login');await page.locator('#email').fill('owner@example.test');await page.locator('#password').fill('local-only-preview-password');const wait=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/auth/sign-in/email');await page.getByRole('button',{name:'ログイン',exact:true}).click();assert.equal((await wait).status(),200);await page.goto(origin+'/ai/seisaku');await gardens.waitFor();const ids=await gardens.locator('option').evaluateAll(xs=>xs.map(x=>x.value));value.gardenId=ids[1];await gardens.selectOption(ids[1]);};
     const double=async name=>page.getByRole('button',{name,exact:true}).evaluate(b=>{b.click();b.click();});
-    try{await login();await scenario({page,context,value,panel,gardens,unknown,pending,readFields,fillFields,saved,input,get,double,dropPosts:n=>{drop=n;},dropBefore:n=>{beforeDrop=n;},dropRunGet:n=>{dropGet=n;},note:(n,d)=>note(value,n,d)});assert.deepEqual(value.errors,[]);value.ok=true;await page.screenshot({path:dir+'/final.png',fullPage:true});}
+    try{await login();await scenario({page,context,value,panel,gardens,unknown,pending,readFields,fillFields,saved,input,get,double,dropPosts:n=>{drop=n;},dropBefore:n=>{beforeDrop=n;},dropRunGet:n=>{dropGet=n;},holdNextAccepted:()=>{const ready=Promise.withResolvers(),release=Promise.withResolvers();holdAccepted={ready,release};return{ready:ready.promise,release:release.resolve};},note:(n,d)=>note(value,n,d)});assert.deepEqual(value.errors,[]);value.ok=true;await page.screenshot({path:dir+'/final.png',fullPage:true});}
     catch(e){value.error=e.stack;await page.screenshot({path:dir+'/failure.png',fullPage:true}).catch(()=>{});throw e;}
     finally{closing=true;await context.close();value.video=await page.video().path();await write('recovery-result.json',report);}
   }
@@ -90,7 +90,31 @@ async function recoveryMain() {
     value.finalDraft=await get('/drafts/'+draft.id);value.runId=runId;value.versionNumbers=versions.map(x=>x.version);value.original=original;note('twenty-versions-and-fixed-original',{versions:value.versionNumbers});
   }
   try{
-    if(command==='recover'){
+    if(command==='query'){
+      const protectedKeys=['feature','organizationId','runId','artifactId'];
+      const displayQuery=search=>[...new URLSearchParams(search)].filter(([key])=>!protectedKeys.includes(key));
+      const updateQuery=async(page,query)=>{
+        const before=new URL(page.url());
+        await page.evaluate(async query=>{const router=window.__reactRouterDataRouter;if(!router)throw new Error('React Router test entry is unavailable');const u=new URL(location.href);for(const key of new Set(u.searchParams.keys()))if(!['feature','organizationId','runId','artifactId'].includes(key))u.searchParams.delete(key);for(const [key,value]of new URLSearchParams(query))u.searchParams.append(key,value);await router.navigate(u.pathname+u.search,{flushSync:true});},query);
+        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+        const after=new URL(page.url());for(const key of protectedKeys)assert.equal(after.searchParams.get(key),before.searchParams.get(key),key);assert.deepEqual(displayQuery(after.search),[...new URLSearchParams(query)]);return displayQuery(after.search);
+      };
+      for(const regen of [false,true])for(const timing of ['before-confirm','during-confirm'])await one(`query-${regen?'regeneration':'initial'}-${timing}`,async s=>{
+        const {page,value,fillFields,input,saved,unknown,pending,double,get,note}=s;
+        if(regen){await input();await page.locator('.seisaku-compose-generate').click();await saved();value.parentRunId=new URL(page.url()).searchParams.get('runId');await fillFields(seed);await page.waitForTimeout(900);await saved();}else{await fillFields(seed,true);await input();}
+        await updateQuery(page,'display=small&remove=obsolete&tag=old-one&tag=old-two&untouched=%20keep%20');
+        const start=value.requests.length;s.dropPosts(1);await page.locator('.seisaku-compose-generate').click();await unknown.waitFor();const storage=await pending();assert.equal(storage.length,1);assert.equal(storage[0][1],value.requests[start].key);
+        const nextQuery='display=large&added=panel&tag=new-one&tag=new-two&untouched=%20keep%20';let expected;
+        const held=s.holdNextAccepted();s.dropRunGet(1);
+        try{if(timing==='before-confirm')expected=await updateQuery(page,nextQuery);assert.deepEqual(await pending(),storage);await double('受付状況を確認');const response=await Promise.race([held.ready,new Promise((_,reject)=>{setTimeout(()=>reject(new Error('real confirmation202 not observed')),45000).unref();})]);assert.equal(response.status,202);assert.equal(value.requests.length,start+2);if(timing==='during-confirm')expected=await updateQuery(page,nextQuery);}finally{held.release();}
+        await page.getByRole('button',{name:'実行状況を再確認',exact:true}).waitFor();assert.equal(await page.getByRole('dialog').count(),0,'accepted navigation must not open leave dialog');assert.deepEqual(displayQuery(new URL(page.url()).search),expected);
+        const accepted=value.requests.slice(start);assert.equal(accepted.length,2);assert.equal(new Set(accepted.map(x=>x.key)).size,1);assert.equal(new Set(accepted.map(x=>x.bodySha256)).size,1);assert.equal(new Set(accepted.map(x=>x.response.run_id)).size,1);assert.equal(accepted[0].response.parent_run_id??null,value.parentRunId??null);
+        const runId=accepted[0].response.run_id;assert.equal(new URL(page.url()).searchParams.get('runId'),runId);const posts=value.requests.length,gets=value.gets.length;await page.getByRole('button',{name:'実行状況を再確認',exact:true}).click();await saved();assert.equal(value.requests.length,posts);assert.ok(value.gets.length>gets);assert.ok(value.gets.slice(gets).every(x=>x.path.endsWith('/'+runId)));assert.deepEqual(await s.readFields(),seed);assert.deepEqual(await pending(),[]);assert.deepEqual(displayQuery(new URL(page.url()).search),expected);
+        const run=await get('/ai-runs/'+runId);assert.deepEqual(JSON.parse(run.result.content),SEISAKU_FIXTURES[0].draft);value.runId=runId;value.finalDraft=await get('/drafts/'+value.draftCreates.at(-1).response.id);assert.deepEqual(JSON.parse(value.finalDraft.text),seed);value.query={timing,expected,actual:displayQuery(new URL(page.url()).search),normalUIControlObserved:false,injection:'existing React Router navigate with flushSync, then two animation frames; no product query UI'};
+        note('query-preserved-same-attempt-confirm-and-get-only',{runId,parentRunId:value.parentRunId??null,query:value.query,posts:2,getOnlyAdditionalPOST:0});
+        if(!regen&&timing==='before-confirm')await lifecycle(s);else{await page.reload();await saved();assert.equal(await s.gardens.inputValue(),value.gardenId);assert.deepEqual(await s.readFields(),seed);assert.deepEqual(displayQuery(new URL(page.url()).search),expected);value.finalDraft=await get('/drafts/'+value.finalDraft.id);}
+      });
+    }else if(command==='recover'){
       for(const regen of [false,true])for(const losses of [1,2])await one(`${regen?'regeneration':'initial'}-loss-${losses}`,async s=>{const {page,value,fillFields,input,saved,unknown,pending,double,get,note}=s;
         if(regen){await input();await page.locator('.seisaku-compose-generate').click();await saved();value.parentRunId=new URL(page.url()).searchParams.get('runId');await fillFields(seed);await page.waitForTimeout(900);await saved();}else{await fillFields(seed,true);await input();}
         const start=value.requests.length;s.dropPosts(losses);await page.locator('.seisaku-compose-generate').click();await unknown.waitFor();const storage=await pending();assert.equal(storage.length,1);assert.equal(storage[0][1],value.requests[start].key);
