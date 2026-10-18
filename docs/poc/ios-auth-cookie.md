@@ -39,11 +39,14 @@ Node HTTPS試験はブラウザjarとは別で、手動Cookieを送る。`sessio
 
 追加した[実行手順](../../poc/ios-auth/cookie/README.md)とrunnerはrootの`pnpm test`対象外なので専用実行が必要である。
 ローカル原本は専用WTの`tmp/hirano390-cookie-runtime-20261019/`へ保存し、動画、鍵、profileをGitへ追加しない。
-`report.json`はinput SHA、実行した2ファイルと製品distのSHA-256、日時、実status、maskしたD1行、Cookie属性、各動画のhashとbytes、browser/server/Miniflareの停止を対応付ける。ブラウザ再起動前後と新規pageの動画は分割し、途切れのない1本とは報告しない。
+`report.json`はinput SHA、実行したrunner・fixture・判定moduleと製品distのSHA-256、日時、実status、maskしたD1行、Cookie属性、各動画のhashとbytes、browser/server/Miniflareの停止を対応付ける。ブラウザ再起動前後と新規pageの動画は分割し、途切れのない1本とは報告しない。
 
 初回`run-01`はSecure属性が付くという試験側の想定が誤って失敗した。設定を変更せず、属性を観測する形へ訂正した。`run-02`はPlaywrightのrequest routing下で期待したOPTIONSが観測されず失敗した。ネットワーク介入を除いた`run-03`でOPTIONS 404とPOST未送信を観測し、Cookie本体、再起動、logout、期限、Origin負例が通った。旧失敗と動画を残し、新成功へ書き換えていない。
 初期の直接`tsc -b`は生成済みCloudflare型がなく失敗した。標準`pnpm verify`のtypegenを使い、製品コードは変更しない。
-最終専用実行`run-04/report.json`は新規pageとmaskしたD1行の記録も含めて成功した。実行コードのSHA-256はrunner `102648e104c4cafd771504ebe4ca1c1b4ee56ed8d47d49dccf9d3e5ae5c9e836`、fixture `618c88d39f82ebd53c6e94e81782590d6f3e5c85085035b01c864149dde8ed9a`である。旧Node専用harnessは9/9成功したが、これは今回のbrowser成功とは別の試験である。
+`run-04/report.json`は新規pageとmaskしたD1行の記録も含めて成功した。その版の独立2レビューで、GET200の観測を成功条件へ入れることと、動画終了失敗時にもfixtureを停止することの2点を指摘された。原本は保持し、両方を修正した。
+修正後の`run-05/report.json`も全実動作が成功した。実行コードのSHA-256はrunner `b1f47402b2ac32f73c7083ba1e325465f05f3dd5f1519daa2a2c803b1d58a676`、fixture `8e6364ca83261711c93bc152befab6d7da8a34de6b0aeba66bf347a39b18554b`、判定module `506d40b86436e8893758a14ecd03d00b674d273e22eb406c9f292a4a57361ac5`である。
+新しい判定・cleanup単体試験4/4はGET401、403、500、欠落、Cookie欠落、Origin相違の誤合格と、終了処理の失敗を検出した。これは故障注入の単体試験であり、実ブラウザ動作の代替ではない。旧Node専用harnessは9/9成功したが、これも今回のbrowser成功とは別の試験である。
+`fault-video-01`は実ブラウザを終了した後の動画path取得失敗を注入し、意図したexit 1、`ok:false`、記録終了失敗を保存した。fixture停止は継続し、HTTPS server停止・Miniflare disposeと5990/5991の解放を確認した。これは注入した失敗を成功扱いせず保存できることの検査であり、自然障害の再現ではない。
 
 ### 元受入に残るもの
 

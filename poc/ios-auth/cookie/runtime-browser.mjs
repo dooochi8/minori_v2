@@ -7,6 +7,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { origin, otherOrigin, startFixture } from "./runtime-fixture.mjs";
+import { assertBrowserCrossOrigin, stopRuntime } from "./runtime-checks.mjs";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const [output] = process.argv.slice(2);
@@ -25,10 +26,11 @@ const report = {
   ok: false, inputSHA, trackedDiffHash, startedAt: new Date().toISOString(), productionrunnable: false,
   environment: { node: process.version, nodeEnv: process.env.NODE_ENV ?? "<unset>", origin, otherOrigin, scheme: "https", trustedOrigins: [origin], appEnv: "development", tls: "ephemeral self-signed; ignoreHTTPSErrors only in dedicated persistent context and loopback Node request", browserProfile: "private/profile", osTrustChanged: false },
   steps: [], databaseEvidence: [], nodeNegative: [], browserNegative: [], videos: [],
+  testInjection: process.env.POC_INJECT_VIDEO_FINALIZE_FAILURE === "1" ? "final-video-path-failure-after-browser-close" : null,
   remaining: ["iOS/WKWebView", "device/app restart", "Cloudflare fixed development host", "production TLS trust", "real provider/cost/release", "real authorized stream"],
 };
 report.sourceHashes = {};
-for (const file of ["poc/ios-auth/cookie/runtime-browser.mjs", "poc/ios-auth/cookie/runtime-fixture.mjs", "apps/api/dist/index.js", "apps/api/dist/auth.js"]) {
+for (const file of ["poc/ios-auth/cookie/runtime-browser.mjs", "poc/ios-auth/cookie/runtime-fixture.mjs", "poc/ios-auth/cookie/runtime-checks.mjs", "apps/api/dist/index.js", "apps/api/dist/auth.js"]) {
   report.sourceHashes[file] = createHash("sha256").update(await readFile(path.join(root, file))).digest("hex");
 }
 report.environment.packageVersions = {};
@@ -120,6 +122,7 @@ async function closeBrowser(label) {
   const recordings = pages.map((item) => item.video());
   await context.close();
   context = undefined;
+  if (label === "after-browser-restart" && report.testInjection) throw new Error("injected local recording finalization failure");
   for (const video of recordings) {
     if (video) report.videos.push({ label, path: await video.path(), continuousWithinBrowserLifetime: true });
   }
@@ -234,11 +237,7 @@ try {
   const crossRequests = fixture.requests.slice(startIndex);
   report.browserNegative.push({ source: otherOrigin, siteRelation: "same-site cross-origin, not third-party WKWebView", outcomes, requests: crossRequests, databaseUnchanged: JSON.stringify(beforeBrowser) === JSON.stringify(await sessions()) });
   assert.deepEqual(await sessions(), beforeBrowser);
-  assert.ok(crossRequests.some((row) => row.method === "POST" && row.cookiePresent && row.status === 403));
-  assert.ok(crossRequests.some((row) => row.method === "OPTIONS" && !row.cookiePresent && row.status === 404));
-  assert.equal(crossRequests.filter((row) => row.method === "POST").length, 1, "preflight拒否後にJSON POSTは送信されない");
-  assert.equal(outcomes.preflight, "fetch-rejected");
-  assert.equal(outcomes.get, "fetch-rejected");
+  assertBrowserCrossOrigin({ requests: crossRequests, outcomes }, otherOrigin);
   note("browser-cross-origin-negative", { simpleRequestCookieSent: true, postRejected: 403, preflightBlockedPost: true, getReadBlocked: true, databaseUnchanged: true });
   await page.goto(origin);
   await click("logout", 200);
@@ -267,11 +266,15 @@ try {
   console.error(JSON.stringify(report.failure));
   process.exitCode = 1;
 } finally {
-  if (context) await closeBrowser("after-browser-restart");
-  if (fixture) {
-    report.requests = fixture.requests;
-    await fixture.stop();
-    report.cleanup = { serversClosed: true, miniflareDisposed: true, browserClosed: true, privateProfileRetainedLocally: true };
+  report.requests = fixture?.requests ?? [];
+  const cleanup = await stopRuntime(
+    async () => { if (context) await closeBrowser("after-browser-restart"); },
+    async () => { if (fixture) await fixture.stop(); },
+  );
+  report.cleanup = { ...cleanup, browserClosed: !context, fixtureStarted: Boolean(fixture), serversClosed: fixture ? cleanup.fixtureDisposed : null, miniflareDisposed: fixture ? cleanup.fixtureDisposed : null, privateProfileRetainedLocally: true };
+  if (cleanup.errors.length) {
+    report.ok = false;
+    process.exitCode = 1;
   }
   for (const video of report.videos) {
     const bytes = await readFile(video.path);

@@ -43,11 +43,14 @@ export async function startFixture({ key, cert }) {
   const requests = [];
   const deliveries = [];
   async function stop() {
-    for (const server of servers) {
-      server.closeAllConnections();
-      await new Promise((resolve) => server.close(resolve));
+    try {
+      for (const server of servers) {
+        server.closeAllConnections();
+        await new Promise((resolve) => server.close(resolve));
+      }
+    } finally {
+      await miniflare.dispose();
     }
-    await miniflare.dispose();
   }
   try {
     const database = await miniflare.getD1Database("DB");
