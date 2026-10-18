@@ -122,10 +122,13 @@ async function layout(page, definition, width, percent) {
   await target.scrollIntoViewIfNeeded();
   const measureTarget = (element) => {
     const box = element.getBoundingClientRect();
-    const x = box.x + box.width / 2;
-    const y = box.y + box.height / 2;
-    const top = document.elementFromPoint(x, y);
-    return { element: { tag: element.tagName, id: element.id, href: element.getAttribute("href") }, box: { x: box.x, y: box.y, width: box.width, height: box.height }, hitElement: top ? { tag: top.tagName, className: String(top.className) } : null, reachable: x >= 0 && x <= innerWidth && y >= 0 && y <= innerHeight && !!top && (element === top || element.contains(top)), viewport: { width: innerWidth, height: innerHeight } };
+    const fragments = [...element.getClientRects()].filter((rect) => rect.width > 0 && rect.height > 0).map((rect) => {
+      const x = rect.x + rect.width / 2;
+      const y = rect.y + rect.height / 2;
+      const top = document.elementFromPoint(x, y);
+      return { x, y, width: rect.width, height: rect.height, hitElement: top ? { tag: top.tagName, className: String(top.className) } : null, reachable: x >= 0 && x <= innerWidth && y >= 0 && y <= innerHeight && !!top && (element === top || element.contains(top)) };
+    });
+    return { element: { tag: element.tagName, id: element.id, href: element.getAttribute("href") }, box: { x: box.x, y: box.y, width: box.width, height: box.height }, fragments, reachable: fragments.some((fragment) => fragment.reachable), viewport: { width: innerWidth, height: innerHeight } };
   };
   const nearestScroll = await target.evaluate(measureTarget);
   await target.evaluate((element) => element.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" }));
@@ -311,24 +314,29 @@ try {
     assert.equal(fixture.audit.providerConfigured, false);
     assert.deepEqual(fixture.audit.externalFetchAttempts, []);
     assert.deepEqual(report.browserExternalAttempts, []);
+    const unexpectedPageErrors = report.pageErrors.filter((error) => !(new URL(error.url).pathname === "/ai/unlimited" && error.message.includes("React error #418")));
+    assert.deepEqual(unexpectedPageErrors, [], "unexpected browser errors must not be silently accepted");
     return { sameD1: true, aiRuns: 0, providerConfigured: false, nodeFetchExternalAttempts: 0, browserExternalAttempts: 0, boundary: "instrumented Node global fetch and dedicated browser route only; not an OS-wide packet audit" };
   });
 } catch (error) {
   report.fatal = { name: error.name, message: error.message, stack: error.stack };
   console.error(error);
 } finally {
+  report.cleanupErrors = [];
   for (const { context, page } of contexts) {
     const video = page.video();
-    await context.close().catch((error) => { report.browserCleanupError = String(error); });
+    await context.close().catch((error) => { report.cleanupErrors.push({ phase: "context-close", error: String(error) }); });
     if (video) {
+      try {
       const videoPath = await video.path();
       const bytes = await readFile(videoPath);
       report.videos.push({ path: videoPath, sha256: hash(bytes), size: (await stat(videoPath)).size, d1Instance: report.d1Before?.instanceId, source });
+      } catch (error) { report.cleanupErrors.push({ phase: "video-evidence", error: String(error) }); }
     }
   }
-  if (browser) await browser.close();
+  if (browser) await browser.close().catch((error) => { report.cleanupErrors.push({ phase: "browser-close", error: String(error) }); });
   if (fixture) {
-    await fixture.stop();
+    await fixture.stop().catch((error) => { report.cleanupErrors.push({ phase: "fixture-stop", error: String(error) }); });
     report.fixtureAudit = fixture.audit;
     report.cleanup = { stoppedAt: fixture.audit.stoppedAt, serverListening: fixture.server.listening };
     report.cleanup.portClosed = await new Promise((resolve) => {
@@ -340,7 +348,7 @@ try {
   report.observations = observations;
   report.finishedAt = new Date().toISOString();
   report.counts = { passed: report.cases.filter((row) => row.status === "passed").length, failed: report.cases.filter((row) => row.status === "failed").length };
-  report.ok = !report.fatal && report.counts.failed === 0 && report.cleanup?.portClosed === true;
+  report.ok = !report.fatal && report.counts.failed === 0 && report.cleanup?.portClosed === true && report.cleanupErrors.length === 0;
   await writeFile(path.join(rawDirectory, "results.json"), JSON.stringify(report, null, 2), { flag: "wx" });
   console.log(JSON.stringify({ counts: report.counts, fatal: report.fatal, cleanup: report.cleanup, results: path.join(rawDirectory, "results.json") }));
   process.exitCode = report.ok ? 0 : 1;

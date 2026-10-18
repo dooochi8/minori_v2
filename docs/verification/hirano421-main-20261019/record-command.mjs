@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn, execFileSync } from "node:child_process";
-import { createWriteStream } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, open, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
@@ -16,15 +15,19 @@ const receipt = {
   head: execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(),
   node: process.version, logPath,
 };
-const log = createWriteStream(logPath, { flags: "wx" });
+const file = await open(logPath, "wx");
+const log = file.createWriteStream();
+const logErrors = [];
+log.on("error", (error) => logErrors.push(String(error)));
 const child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"], env: process.env });
+await writeFile(path.join(directory, `${label}.started.json`), JSON.stringify({ ...receipt, childPid: child.pid }, null, 2), { flag: "wx" });
 child.stdout.pipe(log, { end: false });
 child.stderr.pipe(log, { end: false });
 let spawnError;
 child.once("error", (error) => { spawnError = String(error); });
 const [exitCode, signal] = await new Promise((resolve) => child.once("close", (...values) => resolve(values)));
-await new Promise((resolve, reject) => { log.once("error", reject); log.end(resolve); });
-Object.assign(receipt, { finishedAt: new Date().toISOString(), exitCode, signal, spawnError });
+await new Promise((resolve) => log.end(resolve));
+Object.assign(receipt, { finishedAt: new Date().toISOString(), exitCode, signal, spawnError, logErrors });
 await writeFile(path.join(directory, `${label}.json`), JSON.stringify(receipt, null, 2), { flag: "wx" });
 console.log(JSON.stringify(receipt));
-process.exitCode = exitCode ?? 1;
+process.exitCode = logErrors.length ? 1 : exitCode ?? 1;

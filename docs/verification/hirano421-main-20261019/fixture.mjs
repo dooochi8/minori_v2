@@ -40,8 +40,8 @@ const miniflare = new Miniflare({ workers: [{ config: {
   env: { DB: { type: "d1", name }, FILES: { type: "r2", name } },
 } }] });
 async function failStartup(error) {
-  await miniflare.dispose();
-  globalThis.fetch = originalFetch;
+  try { await miniflare.dispose(); }
+  finally { globalThis.fetch = originalFetch; }
   throw error;
 }
 export const database = await miniflare.getD1Database("DB").catch(failStartup);
@@ -173,11 +173,18 @@ export async function correlation() {
 let stopPromise;
 export function stop() {
   return stopPromise ??= (async () => {
+  try {
   server.closeAllConnections();
   await new Promise((resolve) => server.close(resolve));
+  } finally {
+  try {
   await miniflare.dispose();
+  audit.miniflareDisposed = true;
+  } finally {
   globalThis.fetch = originalFetch;
   audit.stoppedAt = new Date().toISOString();
   audit.listeningAfterStop = server.listening;
+  }
+  }
   })();
 }
