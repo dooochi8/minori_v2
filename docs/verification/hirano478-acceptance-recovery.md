@@ -110,3 +110,27 @@ HIRANO-478の通常画面 `/ai/youroku` を対象とする。基準mainは `17e8
 連続動画は69.16秒、1280×900、5,760,669 bytes。SHA-256は `71e81ae6fdf28fd5f27d1dd8fc767761d5c22f64235a78b4cf3ee6d42005abe6`。復旧確認・GET-only再確認と、入力から編集・保存・reload・復元・コピー・共有までを含み、全体decodeと代表フレームを確認した。動画はGit管理外に保存し、PRへの添付は親調整役のGUI操作と読戻しが済むまで未完とする。
 
 実動作の製品コードは上記SHAに固定した。以後の文書のみの更新は製品blob一致で適用範囲を照合し、必須検査・最終head CI・D1監査・PR添付の確定結果は担当IssueとPRへ記録する。未統合依存と未添付動画を解消前にマージ可能とは扱わない。
+
+## 2026-10-19 JST: 共有query修正版98の通常画面再受入
+
+固定PR125 `98d9879641e3957b7be4ba949423514732985239`（base main `17e8a17a021d08a527d5086ec4854253194e68f7`）を、旧要録head `7be755931a333aff34c2ce94d6baaf22cb77350e` へ通常mergeした。統合headは `7513e7296d97798a6dca612ba83cb451f4b09db9`、両親は旧要録headと固定98、競合0。旧headからの4パスは上流blobと一致し、要録・メール・製作consumer、API/client/contracts/DB/shared-formは旧treeと一致する。今回の要録固有追加はこの文書だけで、共通製品ソースを独自修正していない。
+
+契約追加Eを通常 `/ai/youroku` へ適用した。通常画面のquery操作UIは未観測であり、検証補助が `window.__reactRouterDataRouter.navigate` を呼ぶ条件を分けている。試験専用overlayを表示し、現在のReact rootのLocationContextに更新queryがcommitされたことを観測してから進む。製品query UIの追加、consumerから旧queryへの書戻し、bundleの差替えはない。
+
+- 初回／再生成 × 確認前／実202応答保留中の4条件が合格。queryの追加・変更・削除・同一key複数値と空白を保持し、本人・園・機能・Run・attemptを維持した。同key・完全同body・同pathの明示確認で同じRunへ戻り、元callbackによる空欄・改行・末尾空白の3欄引継ぎ、同じ親RunとDraft型を確認。既知202後のGET応答喪失はGETだけで回復し、余分なPOSTは0。
+- 実202保留中の別Run・別機能・別園への移動を抑止。別Run／別機能は試験用Router遷移の試行で、guardを削除して強制遷移させていない。未知の未commit描画やhook全体の並行描画安全性へ保証を拡大しない。
+- 保存中の追加入力とquery更新、409・PUT応答喪失・保存後auth応答喪失のstash回収、Session401、本人切替後の旧実200および旧実202、園・機能切替、本文なし明示解除、非先頭園reloadを検査した。通常11シナリオと独立quota DBの1シナリオがexit0。quota429後は親Runと3欄を保持し、次の明示retryは別keyになる。
+- 新統合版 `pnpm verify` は1本でexit0（基本563／API364／DB16、計943件）。lint・型・境界・通常Web/API buildも成功。Node24、両fixtureのsourceVersionは統合head・clean。通常buildの276ファイルhashはブラウザ検査前後で一致した。
+- 同D1監査は通常Run20／Mock Provider20／消費credit20／hold0、独立quotaは1／1／1／0。Run/parent/key/user/garden/feature、元AI、3欄Draft、明示Version1、固定ShareSnapshotと保存値hashを照合した。本人切替後の旧202の子Runはserverで成立しても、旧本人の子Draftを作成せず親の保存値を保持した。費用は合成値のみ。
+- 既存HTTP137応答・最新20版の証拠は、API/contracts/DB/shared-formのtree一致と元ファイルhashを固定し、その不変範囲だけ再利用した。新query動作、新動画、最終headのreview/CIへ旧証拠を流用しない。通常3機能全体の新統合版合格をこの要録検査から主張しない。
+
+連続操作動画は新しい2本。入力→確認→受付喪失→同内容確認とquery保持→Mock結果→編集→明示保存→非先頭園reload→復元→コピー／固定共有を収録した。両方1280×900、全体decode exit0、代表フレームを目視確認。共有GUI・API upload・Git動画追加は実施していない。全体のGUI再生とPR添付・読戻しは親の作業待ちである。
+
+| 条件 | 長さ・容量 | SHA-256 |
+| --- | --- | --- |
+| 確認前query更新 | 63.92秒・5,425,289 bytes | `eda6d06149bbd0d57a3687071c5dc165570b841c106dbde1d084cdf9bc211410` |
+| 実202保留中query更新 | 37.08秒・3,343,196 bytes | `f579a6792952ba9c26833ad6ab5241a19554715601db5b3d7b2e8b10acea38b3` |
+
+今回の原本は `tmp/hirano478/query98-20261019/`。`integration.json`、`verify-exit.json`、`browser-suite.json`、`d1-audit.json`、`prior-evidence-applicability.json`、`video-entities.json` に対象版、絶対動画path、Run/Draft/Version/Snapshot、保存値hashを保持する。最初の非TTY起動ではstdin閉鎖とSIGTERM exit143でD1採取・disposeを確認できず、原本を `attempt1-stdin-closed/` へ保全した。TTY再起動後は事前のstdin evidenceで空DBを確認し、最終stopでD1採取・dispose・exit0を確認した。別の初回query補助も生成POST前にcommit観測が早く停止したため、2フレーム固定判定から実commitの待機へ修正し、失敗原本を残して製品変更なしで再検査した。
+
+この文書追記後の固定head・独立2レビュー・PR126/自然CI・Linearの最終読戻しは、PR本文と同Issueの終了記録に保存する。共有PR125は未merge依存であり、main統合・CI実行・動画添付・実Provider品質/実費/公開/runnable化/iOS実機/保持方針の元受入は別に残る。今回の限定受入をShippingやDoneにしない。
