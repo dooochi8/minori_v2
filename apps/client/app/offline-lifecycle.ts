@@ -5,6 +5,7 @@ import {
   type IndexedDbOfflineDraftStore,
   type OfflineDraftStoreErrorCode,
 } from "@minori/features/offline";
+import { gardenSelection } from "./garden-selection.js";
 
 type OfflineDraftLifecycleStore = Pick<
   IndexedDbOfflineDraftStore,
@@ -233,6 +234,7 @@ export function createOfflineDraftLifecycle(
       try {
         await getStore().switchActiveUser(userId, ticketResult.ticket);
         activeUserId = userId;
+        if (operationId === mutationSequence) gardenSelection.activate(userId);
         return { ok: true, userId } as const;
       } catch (error) {
         await syncCachedActiveUserId();
@@ -243,6 +245,7 @@ export function createOfflineDraftLifecycle(
 
   async function finishSameUserLogout(
     userId: string,
+    operationId: number,
   ): Promise<OfflineDraftLifecycleResult | null> {
     const current = requireTicket(await getStore().getActiveUserTicket());
     if (current.userId !== userId) return null;
@@ -255,6 +258,7 @@ export function createOfflineDraftLifecycle(
       return { ok: false, code: "stale_ticket", sameUser: true };
     }
     activeUserId = null;
+    if (operationId === mutationSequence) gardenSelection.clear(userId);
     return { ok: true, userId };
   }
 
@@ -282,11 +286,12 @@ export function createOfflineDraftLifecycle(
           userId !== null && ticketResult.ticket.userId === userId
             ? null
             : ticketResult.ticket.userId;
+        if (operationId === mutationSequence) gardenSelection.clear(userId);
         return { ok: true, userId } as const;
       } catch (error) {
         if (errorCode(error) === "stale_ticket" && typeof userId === "string") {
           try {
-            const recovered = await finishSameUserLogout(userId);
+            const recovered = await finishSameUserLogout(userId, operationId);
             if (recovered !== null) return recovered;
           } catch (retryError) {
             await syncCachedActiveUserId();
