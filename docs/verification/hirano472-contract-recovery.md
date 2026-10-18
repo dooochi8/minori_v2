@@ -143,3 +143,6 @@ pendingはメモリ内に、受付キー、JSON化した本文、親Run、元sel
 再生成の確認中も元readyのtarget/runを保持し、正規HTTP429では同じtargetのreadyへquota通知を付けて戻す。キー削除失敗時は `storage_blocked` を維持する。本人・園・機能・Run選択の変更では旧pendingの本文・callback・readyを破棄し、残存キーだけでdiscard操作へ閉じる。旧requestをabortし、旧応答からcallbackを適用しない。認可・応答scope・CAS・GETのみの再観察に関する既存client契約は変更しない。
 
 採用sketchからの契約上の逸脱はない。新しいwire APIは作らず、privateな固定JSONを既存submitへ戻す。単純な擬似Reactモデルのunit追加は行わず、修正前d389f188の実HTTP/browserで確認した「manual値がAI原文へ置換」「quota確認後readyではなくidle」を測るhelperを `tests/helpers/hirano472-recovery-carry.mjs` と `tests/helpers/hirano472-recovery-quota.mjs` に置く。両方とも親のrunnerから `{page, note}` を渡して呼ぶ。carryは通常枠、quotaは実APIの `--quota-limit=1` の独立した使い捨てfixtureを使う。ブラウザ・実Provider・全verify・CIの合否はこの文書だけでは確定せず、実行証拠を担当Issue/PRへ記録する。
+
+
+保存後の認可確認が通信喪失して `TextClientError("unavailable", true)` となった場合も、editorは保存結果不明の案内と既存stashへ接続し、待機中の追加入力を再読込後に比較・明示適用できるよう保持する。401/403/404やinvalidへは広げず、API clientの認可・CASは変更しない。stashは同じeditor targetのメモリ内だけであり、ページ自体のreload・終了やtarget変更を越える耐久性、離脱時の最善努力保存の完了を保証しない。`tests/helpers/hirano472-recovery-postauth.mjs` は実PUT200の後段get-session実200応答だけを失わせ、保存済みBと追加入力Cを区別して再読込・stash適用を確認する。

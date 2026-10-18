@@ -43,7 +43,9 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
   function report(owner: EditorSession, reason: unknown) {
     if (!isCurrent(owner)) return;
     owner.failed = true;
-    const code = reason instanceof TextClientError ? reason.code : "unavailable";
+    const code = reason instanceof TextClientError
+      ? reason.code === "unavailable" && reason.mutationMayHaveCommitted ? "unknown" : reason.code
+      : "unavailable";
     setError({ target: owner.target, message: messages[code] });
     const unsaved = latest.current;
     if ((code === "conflict" || code === "unknown") && unsaved?.target === owner.target && textEditorState(owner.target, unsaved.document, unsaved.text).dirty) setStash({ target: owner.target, text: unsaved.text });
