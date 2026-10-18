@@ -1,3 +1,4 @@
+import "../shared-form/styles.css";
 import "../seisaku-compose/styles.css";
 
 import { AppFrame, SessionEntry } from "../app-shell";
@@ -6,12 +7,13 @@ import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
 import { shellGardenStatus, type GardenState } from "../garden-model";
 import { SeisakuComposeForm } from "../seisaku-compose/components";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
+import { selectTextRunGarden } from "../text-generation/hooks";
 
 export function meta() {
   return [
     { title: "製作レシピ | minori" },
-    { name: "description", content: "製作レシピの材料入力と手動編集" },
+    { name: "description", content: "製作レシピの材料入力と下書き編集" },
   ];
 }
 
@@ -31,7 +33,19 @@ export default function Seisaku() {
     identityKey: user?.id ?? "",
     onUnauthorized: session.refresh,
   });
-  const selectedGardenId = gardens.state.kind === "ready" ? gardens.state.selectedGardenId : "";
+  const [params, setParams] = useSearchParams();
+  const gardenState = selectTextRunGarden(gardens.state, params);
+  const selectedGardenId = gardenState.kind === "ready" ? gardenState.selectedGardenId : "";
+
+  function chooseGarden(gardenId: string) {
+    setParams((previous) => {
+      const next = new URLSearchParams(previous);
+      next.delete("runId");
+      next.delete("organizationId");
+      return next;
+    });
+    gardens.choose(gardenId);
+  }
   const scopeKey = JSON.stringify([user?.id ?? "", selectedGardenId]);
 
   if (session.state.kind !== "authenticated" || user === null) {
@@ -42,7 +56,7 @@ export default function Seisaku() {
     <AppFrame
       active="runs"
       user={user}
-      gardenStatus={shellGardenStatus(gardens.state)}
+      gardenStatus={shellGardenStatus(gardenState)}
       onUserAction={session.recordActivity}
     >
       <div className="seisaku-compose-page">
@@ -50,25 +64,27 @@ export default function Seisaku() {
           <Link className="seisaku-compose-back" to="/runs">← AI結果へ戻る</Link>
           <p className="eyebrow">SEISAKU</p>
           <h1>製作レシピを整える</h1>
-          <p>素材、対象年齢、季節を入力し、レシピの各項目を手動で整えます。生成・公開はまだ行いません。</p>
+          <p>素材、対象年齢、季節をもとに、レシピの下書きを整えます。</p>
           <section className="seisaku-compose-policy" aria-labelledby="seisaku-policy-title">
             <p className="step-label">CURRENT LIMITS</p>
-            <h2 id="seisaku-policy-title">生成・公開・課金・永続保存は無効です</h2>
-            <p className="seisaku-compose-policy__text">この画面は入力と手動編集だけを提供します。入力本文はURL・ログ・ブラウザストレージへ保存しません。</p>
+            <h2 id="seisaku-policy-title">AIの出力は下書きです</h2>
+            <p className="seisaku-compose-policy__text">材料と年齢の前提、安全注意は人が確認してください。生成後の下書きは自動保存され、版の保存・コピー・園内共有ができます。入力本文はURL・ブラウザストレージへ保存しません。</p>
           </section>
         </header>
 
-        {gardens.state.kind === "ready" ? (
+        {gardenState.kind === "ready" ? (
           <SeisakuComposeForm
             key={scopeKey}
-            gardenState={gardens.state}
-            onSelectGarden={gardens.choose}
+            gardenState={gardenState}
+            userId={user.id}
+            onUnauthorized={session.refresh}
+            onSelectGarden={chooseGarden}
             onRefreshGardens={gardens.refresh}
           />
         ) : (
           <>
-            <GardenSelector state={gardens.state} onSelect={gardens.choose} onRetry={gardens.refresh} />
-            <SeisakuGardenMessage state={gardens.state} />
+            <GardenSelector state={gardenState} onSelect={chooseGarden} onRetry={gardens.refresh} />
+            <SeisakuGardenMessage state={gardenState} />
           </>
         )}
       </div>
