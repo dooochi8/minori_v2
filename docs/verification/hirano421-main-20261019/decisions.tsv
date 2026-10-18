@@ -1,0 +1,6 @@
+ts	phase	decision	why	evidence	result
+2026-10-19T04:02:37+09:00	frame	現main17e8a17の限定検証を新専用worktreeへ分離する	旧版の成功を現実装へ読み替えず他担当の製品コードを変更しない	README.md	open
+2026-10-19T04:05:36+09:00	audit	前行の時刻は依頼turn開始時刻であり実際の作業時刻ではない	実turn_context時刻を判断記録時刻と混同しない	README.md#モデル確認	前行の時刻を作業所要時間の根拠にしない
+2026-10-19T04:16:07+09:00	restore	421限定検証へ対象を復元する	ContextCompaction後に2026-10-03T13:33:53.709Zのpstack相談を最新依頼と取り違えた	own rollout ordinal29810/30676・親の対象復元brief	pstack設定・Linearの変更なし。点検結果は421受入へ算入しない
+2026-10-19T04:23:36+09:00	fixture	inline Node起動の停滞を失敗保存し.mjs起動へ切り替えた	製品の失敗と環境起動の失敗を分離する	startup-01/02・binding-probe-01・startup-03 raw log/receipt	初期3試行を終了、startup-03は4ユーザー/2園/4member/Run0・実Session4人一致・停止成功。内部原因未確定
+2026-10-19T04:23:36+09:00	probe	初回園selectorの完全一致誤りを再検査で是正する	labelにoption文字列が含まれ単純完全一致では要素を取得できなかった	integration-01 garden-home screenshotとtimeout	初回のknown分類は暫定で製品欠陥根拠に使わない。期待B保持は弱めない
