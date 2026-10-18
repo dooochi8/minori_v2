@@ -417,3 +417,24 @@ test("IndexedDBが利用できない場合は認証主体の復元を許可し�
     code: "storage_unavailable",
   });
 });
+
+test("garden hookなしの確定logoutでも同本人の園候補を消去する", async () => {
+  const previousWindow = globalThis.window;
+  const values = new Map([["minori.garden-selection.v1", JSON.stringify({ version: 1, userId: "user-a", gardenId: "garden-b" })]]);
+  globalThis.window = { sessionStorage: {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: (key) => values.delete(key),
+  } };
+  const store = createIndexedDbOfflineDraftStore({ indexedDB: new IDBFactory(), databaseName: "garden-logout-no-hook" });
+  try {
+    const lifecycle = createOfflineDraftLifecycle({ store });
+    await lifecycle.activate("user-a");
+    assert.equal(values.has("minori.garden-selection.v1"), true, "同本人activateは候補を維持");
+    assert.deepEqual(await lifecycle.clearForLogout("user-a"), { ok: true, userId: "user-a" });
+    assert.equal(values.has("minori.garden-selection.v1"), false, "確定logout後は園候補なし");
+  } finally {
+    store.close();
+    if (previousWindow === undefined) delete globalThis.window; else globalThis.window = previousWindow;
+  }
+});
