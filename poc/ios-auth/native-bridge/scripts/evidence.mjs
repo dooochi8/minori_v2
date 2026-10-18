@@ -41,7 +41,7 @@ if (mode === 'source') {
   };
   await writeFile(path.join(output, 'source.json'), JSON.stringify(receipt, null, 2));
 } else if (mode === 'manifest') {
-  const items = (await files(output)).filter(file => path.basename(file) !== 'manifest.json');
+  const items = (await files(output)).filter(file => file !== path.join(output, 'manifest.json'));
   const manifest = { recordedAt: new Date().toISOString(), productionRunnable: false, files: await Promise.all(items.map(describe)) };
   await writeFile(path.join(output, 'manifest.json'), JSON.stringify(manifest, null, 2));
   const info = await stat(path.join(output, 'manifest.json'));
