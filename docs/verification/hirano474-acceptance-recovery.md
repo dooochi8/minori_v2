@@ -1,16 +1,44 @@
 # HIRANO-474 製作レシピの受付不明復旧
 
-2026-10-19 JST（着手は10月18日）。consumer実装と通常画面の復旧受入を実施。無関係query変更を挟む条件付き共有依存が1件残るため、復旧全体の完了とはしない。
+2026-10-19 JST（着手は10月18日）。共有query修正版98d9879を通常mergeし、通常製作画面の追加Eを再受入した。実Provider・公開・実機・CIの条件は別に残す。
 
 ## 対象と依存
 
 - 関連要件: CORE6-SEISAKU、HIRANO-474。共有text flowのownerはHIRANO-472。
 - 基点main: `17e8a17a021d08a527d5086ec4854253194e68f7`。
-- 共有固定版: PR125 `bc5fd97745de4dfa7afae22b5a9227b2c8eb5502`。親の明示許可により通常mergeした。main着地は前提にしない。
+- 共有固定版: PR125 `98d9879641e3957b7be4ba949423514732985239`。通常merge `37323c6e853eaee10ae600acf82027166d94428e` の両親は旧製作 `27f227ae036914d2649f983ce43efb7dc776f746` と固定98。main着地は前提にしない。旧bc5の検査は下記の履歴として保全する。
 - 旧PR124 `73e7b734bc14f5e687b077253b54dbeb0919301a`は保全し、直接取り込んでいない。
 - 専用branch: `codex/HIRANO-474-seisaku-acceptance-recovery`。専用WT: `/Users/norihitohirano/.codex/worktrees/hirano-474-seisaku-flow/minori_v2`。
 - 変更は `apps/client/app/seisaku-compose/{components.tsx,generation-model.ts,navigation-guard.tsx}`、固有generation/UIテスト、固有recovery helper、この文書の7pathだけ。親が訂正した`app/`を正本とする。
-- 共有hooks/client/editor/API/schema/migration/fixture/router/root依存、他consumerは変更しない。新PRはPR125のbranchをbaseとし、未main依存と旧PR124の保全を記載する。既存PRのretarget、main mergeは行わない。
+- 共有正本4pathは明示された98版の通常mergeだけで取り込み、直接修正していない。merge時に専有7pathは旧27fと一致、専有外1119blobは98と一致し、他consumer不変を照合した。既存PR128を同branchの通常pushで更新する。PR125依存・旧PR124保全を維持し、retarget・main mergeは行わない。
+
+## 共有98版の追加E受入（現在）
+
+ブラウザ入力版は `aa325077ec3b0536999be3c1dd8e1b3ce1172c5d`、Node v24.11.0、通常`/ai/seisaku`、非先頭園、合成入力、実HTTP/local D1、Mock Provider。通常fixtureに`--common-ui`を付けず、5982/query・5986/quota・5995/追加境界のDBを分離した。各fixtureはstdinのstopで同D1 dump・dispose・exit0を確認した。
+
+| Test ID | 条件 | 実測 |
+|---|---|---|
+| H474-Q01 | 初回、受付確認前のquery更新 | 同key/body/Run、元callbackの9値、最新query、GET-only追加POST0 |
+| H474-Q02 | 初回、実確認202/body保留中のquery更新 | 描画commit後に配送を解放。同じ結果、離脱dialogなし |
+| H474-Q03 | 再生成、受付確認前のquery更新 | 同parent/Run/key/body、元callbackの9値、GET-only追加POST0 |
+| H474-Q04 | 再生成、実確認202/body保留中のquery更新 | 描画commit後に配送を解放。同じ結果、離脱dialogなし |
+| H474-Q05 | 別quota DB、実429→次の明示retry | 親Run/Draft/9値保持、確認は同key/body、次retryだけ新keyで実429 |
+| H474-Q06 | 実確認202保留→同documentのRouterで別Run→配送 | 選択URL維持、旧RunのDraft作成0、追加生成POST0 |
+| H474-Q07 | 実PUT200確定待ちの追加入力→後段認可実200配送喪失 | 保存済みBと未保存Cを区別。再読込・明示適用でC保持、revision2→3、版0 |
+| H474-Q08 | 実確認202保留→全ページの別園/別機能/実Session401→配送 | 旧seed/Run/Draftを適用しない。3ケース |
+| H474-Q09 | 旧実GET200保留→実Session401/別本人/待機中入力→配送 | 旧本文・clipboardを適用しない。現在入力のコピーは最新値。3ケース |
+
+Q01–04のqueryは追加・変更・削除・同keyの複数値・空白を全組で照合した。本人/園/機能/Run/attemptを維持して、既存React Routerの`navigate(..., {flushSync:true})`へ試験注入し、2 animation frames後をcommit済みとして観測した。**通常製品UIのquery操作は未観測**で、query操作UIを製品へ追加していない。保証は遷移時の最新committed queryまでで、未commit描画やcallback同期unmountへ広げない。
+
+Q01は入力→確認→初回実202配送喪失→query更新→受付確認→Mock成功→編集→明示保存→reload→復元→コピー/共有を同じ連続録画に含む。明示保存21回で最新版21..2の20版、原AI不変、共有後Draft変更でもsnapshot固定。Q01–04の同D1はRun6/合成Provider6回/消費6credit、quotaはRun1/1回/1credit、追加Q06–09はRun10/10回/10credit・Draft6・版0・snapshot0。全群でheld user/provider0、原AI、key/parent、対象Draft text/revisionを照合した。ローカルMock値を実Provider品質や費用の証拠にしない。
+
+ブラウザ原本・同D1・動画・hashの根は`tmp/hirano474-acceptance-recovery/query-98/`。`query-browser/`、`quota-browser/`、`extra-ready-browser/`、`actual-200-*/`、`extra-d1.json`、`video-index.json`に対象SHAと絶対path/Run/Draft/Version/Snapshotを対応付ける。query4本・quota1本・追加境界5本は全decodeとChromium8倍の終端再生、error null/ended trueを確認し、復旧後の通常画面を静止画で目視した。等速全編の目視とは区別する。
+
+`evidence-reuse-plan.json`で旧27f→新aa325の11path群（API/DB/contracts/client/model/shared editor/製作consumer/既存HTTP・boundary helper/fixture/lockfile）の一致と旧結果hashを照合した。旧HTTP認可/CAS/409、20版/snapshot、全6editor操作lock、375px/Escape/フォーカス証拠は関連コード・設定・入力が同じ条件だけで再利用する。attempt guardの固有unitも同一で、今回のfull verify対象へ含める。旧full verify・レビュー・CIを新結果へ読み替えない。
+
+Run A→B→Aと新attempt Dを重ねる追加probeは、受付不明中のready-editorを待つ誤った前提で失敗したため合格に含めない。原本を保全し、Q06の実Run変更で旧応答の非適用を直接確認した。fixture ready前の接続失敗と、D1照合で園scope付きAPI pathを誤認した初回失敗も別に残し、訂正後と区別する。製品コードの追加修正はない。
+
+この文書を含む固定最終HEADのfull `pnpm verify`1本と、同入力・同固定HEADを使う独立Sol6.1/high 2本のレビュー、自然発火CI、PR/Linear読戻しは`query-98/handoff-checkpoint.json`へ最終結果を記録する。レビュー中にtracked版を変更しない。同モデル独立でprovider多様性はなく、内部推論深度やOS強制readonlyは観測したと主張しない。既知のbilling OR spending-limitでCIが未開始なら成功・コード失敗にせず、設定変更・無益rerunをしない。
 
 ## 故障と修正
 
@@ -24,7 +52,7 @@ unknownでも元のPersistentTextEditorを表示・mountedのまま保ち、操�
 
 reloadで本文を失った場合は確認を出さず、「受付不明を解除」から重複の可能性を警告するdialogを出す。取消とcleanup失敗はキーを保ち、成功した明示解除だけがキーを消す。解除はサーバー上の生成取消ではなく、解除自体も次の生成も自動POSTしない。園切替もeditor操作中は同期lockで閉じる。
 
-## 受入結果
+## 初回受入結果（bc5時点の履歴）
 
 通常`/ai/seisaku`、非先頭の所属園、合成入力、実HTTP/D1、Mock Providerで検査した。外部originへの通信は拒否し、故障注入は実レスポンス取得後の配送abortまたはローカルStorage失敗に限定した。quotaのサーバー未到達abortは、確認時の実429を得るため別途記録した。
 
@@ -50,13 +78,13 @@ helperを強化したHEAD `45e16d46731ca568a9d1d57742362137f0033bb9`でも実quo
 
 主要動画6本とquota動画1本は、全フレームdecodeとChromiumで終端まで8倍速再生を完了し、error null/ended trueを記録した。入力→確認→Mock生成→復旧→編集→明示版保存→reload→復元→コピー/園内共有を同じ連続動画に含む。復旧後画面、狭幅の解除dialog、条件付きURL問題のdialogを静止画で目視確認した。全編を等速で目視したとは主張しない。
 
-## 独立レビューと残る共有依存
+## 初回独立レビューと共有依存の履歴（bc5修正前）
 
 固定HEAD45e、共通入力SHA-256 `979110e0dad07697a11af11b637c660d2917e357dec294927e1d8777dea324bc`を、独立したSol/highの読み取り専用explorer 2本でレビューした。Aはcritical0/warning1/nit0、Bは0/0/0。相互回答を共有せず、両方の完了後に統合した。同モデルのためprovider多様性はない。
 
 両レビューはdiffと共有呼出経路を読み、deslop/no-comments/認可境界も同じ入力へ統合した。追加の専門agentを省いた理由は、同じ差分・同じ責任と判定軸を独立2レビューで維持できるため。実turn_contextは2本と実装workerすべてgpt-6.1-sol/highに一致。実行ログでレビュー中の書込/build/test/browserなしを監査した。OS強制read-onlyと内部推論深度は観測・保証していない。
 
-Aのwarningは**採用・未解決**。受付不明中、同じ本人/園/RunでRouter経由の`display=large`追加を挟み、明示確認すると実202を受けても結果への遷移が離脱dialogで止まる。「編集を続ける」で元URLに残り、確認buttonが消える。共有`text-generation/hooks.ts`の`confirmUnknown`が古い`deliver/setParams`を保持し、追加queryを落とした遷移がconsumerの予定遷移判定と衝突する。通常画面にquery追加操作は未確認だが、Router経路で実証したため棄却しない。共有ownerによる正本修正と固定版の再受入が必要。consumer独自のURL復帰やRun cacheでは隠さない。
+当時のAのwarningは**採用**し、共有ownerへ戻した。以下は修正前の再現記録であり、現98版の未解決指摘ではない。受付不明中、同じ本人/園/RunでRouter経由の`display=large`追加を挟み、明示確認すると実202を受けても結果への遷移が離脱dialogで止まる。「編集を続ける」で元URLに残り、確認buttonが消える。共有`text-generation/hooks.ts`の`confirmUnknown`が古い`deliver/setParams`を保持し、追加queryを落とした遷移がconsumerの予定遷移判定と衝突する。通常画面にquery追加操作は未確認だが、Router経路で実証したため棄却しない。共有ownerによる正本修正と固定版の再受入が必要。consumer独自のURL復帰やRun cacheでは隠さない。
 
 再現診断の`ok:true`は**バグを再現できた**という意味で、復旧機能合格ではない。指摘はHIRANO-474へ記録し本文一致を読戻した。共有領域の修正、親・兄弟chatへの直接送信はしていない。
 
@@ -86,8 +114,8 @@ node tests/helpers/hirano474-seisaku-acceptance-recovery.mjs verify-recovery-d1 
 
 初回のport衝突、fixture準備前の接続失敗、診断URLの誤結合、D1 snapshot列名の誤認、異なるquota単位の合算による検査失敗は原本を残し、訂正後の別結果と区別した。依存の自動installはAlready up to dateで終了し、lockfileは不変。未実行・失敗を成功へ読み替えない。
 
-## 全体検査と未達
+## 初回全体検査の履歴と残条件
 
 固有unit/UIは18件pass、指定lint/typecheck/buildはexit0。現consumer版のfull `pnpm verify`はexit0。基本568/API364/DB16、計948件pass、fail/cancel/skip0。lint・境界・型・Web/Worker dry-run buildも成功した。最初の集計で旧DB15を使った947件は誤りとして訂正済み。最終head CIとPR読戻しは後続の外部記録へ残す。準備版mainの942件passは現実装の全体検査と混同しない。
 
-共有warning、実Provider・実AI品質/費用評価・本番公開/runnable化・iOS実機は未達。production `runnable:false`を維持し、Linearは人の確認が必要なIn Reviewへ移す。mainへmergeせず、Doneにしない。
+旧共有warningの現98版受入は追加Eの記録を参照する。実Provider・実AI品質/費用評価・本番公開/runnable化・iOS実機は未達。production `runnable:false`を維持し、Linearは人の確認が必要なIn Reviewへ移す。mainへmergeせず、Doneにしない。
