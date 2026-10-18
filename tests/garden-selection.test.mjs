@@ -146,3 +146,18 @@ test("削除拒否中に別本人がlogoutしても元本人の失効記録を�
     assert.equal(backing.values.get(GARDEN_SELECTION_KEY), record());
   }
 });
+
+test("古い物理候補の削除再試行は新しいmemory_only選択を消さない", () => {
+  const backing = storage(record("user-a", "removed-garden"));
+  backing.removeItem = () => { throw new Error("remove denied"); };
+  backing.setItem = () => { throw new Error("set denied"); };
+  const store = createGardenSelectionStore(() => backing);
+  store.activate("user-a");
+  store.forget("user-a");
+  assert.equal(store.write("user-a", "garden-c"), "memory_only");
+  store.activate("user-a");
+  assert.equal(store.read("user-a"), "garden-c");
+  store.clear("user-a");
+  store.activate("user-a");
+  assert.equal(store.read("user-a"), undefined);
+});

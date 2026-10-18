@@ -132,6 +132,14 @@ try{
   assert.equal(await saved(pair.page),retained);assert.ok((await pair.page.locator(".session-email").innerText()).includes(f.owner.email));
   return {sameDocument:true,physicalCandidateRetained:true,currentAuthenticatedUser:f.owner.id,logicalCandidateNotInspected:"login has no garden hook; adapter/lifecycle tests inspect the same-document invalidation, not a new-document navigation"};
  });
+ await check("G378-02/13","無効候補のremove拒否後も新しいmemory_only Bを通常SPA移動で維持する",async()=>{
+  const pair=await newPage(()=>{window.__denyGardenMutation=sessionStorage.getItem("minori.garden-selection.v1")?.includes('"gardenId":"removed-garden"')??false;for(const method of ["setItem","removeItem"]){const native=Storage.prototype[method];Storage.prototype[method]=function(key,...args){if(window.__denyGardenMutation&&key==="minori.garden-selection.v1")throw new DOMException("mutation denied","SecurityError");return native.call(this,key,...args);};}});
+  await login(pair.page);await pair.page.goto(f.origin+"/");await select(pair.page).waitFor();await pair.page.evaluate(({KEY,userId})=>sessionStorage.setItem(KEY,JSON.stringify({version:1,userId,gardenId:"removed-garden"})),{KEY,userId:f.owner.id});
+  await pair.page.reload();await select(pair.page).waitFor();assert.equal(await select(pair.page).inputValue(),f.gardenA);const retained=await saved(pair.page);assert.equal(JSON.parse(retained).gardenId,"removed-garden");
+  await select(pair.page).selectOption(f.gardenB);const documentToken=await pair.page.evaluate(()=>window.__documentToken=crypto.randomUUID());
+  await pair.page.locator('.bottom-navigation a[href="/runs"]').click();await select(pair.page).waitFor();assert.equal(await select(pair.page).inputValue(),f.gardenB);await home(pair.page).click();await select(pair.page).waitFor();assert.equal(await select(pair.page).inputValue(),f.gardenB);assert.equal(await saved(pair.page),retained);assert.equal(await pair.page.evaluate(()=>window.__documentToken),documentToken);
+  return {sameDocument:true,physicalCandidate:"removed-garden",memoryOnlyGarden:f.gardenB,afterRunsAndHome:f.gardenB};
+ });
  report.after=await f.correlation();
 }catch(e){report.error=e.stack;}
 finally{

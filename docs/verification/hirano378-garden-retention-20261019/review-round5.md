@@ -1,0 +1,11 @@
+# 3bfda04への同2context再レビュー
+
+対象3bfda04122cb77d05ad58e08c4f9d813e69dc52b、v3 55source。manifest SHA256 `caed591f0bf6505f821f4cfa1656f2a005a8894ca728883cd40fcd164001ac12`、prompt SHA256 `df6019b4208c245cb0b62ed5a6bb2e99c9fd5d8154a0db56b9e964611a0e3358`。回答・結果を入力から除外し、両者終了後に統合した。原本はlocal `clean-review-{a,b}-3.md`。モデル/要求推論量と全tool入力はlocal runtime auditで照合する。
+
+両者の2 warningは、未解決のURL表示scope連携と、新しいmemory_only選択を同本人activateの削除再試行が消す経路だった。両方Act on。URL問題は専有外で未修正のまま返す。
+
+後者は古い物理保存値の清掃と現在memoryの失効を同じforgetへ混在させたことが原因。adapter試験でundefined≠garden-cを観測し、通常built SPAでも無効候補Xのremove拒否→B選択set拒否→runs移動でA≠Bとなる赤を観測した。元結果は `review5-red.{json,log}` と `boundary-red-memory/results.json`。Storageを消して症状を隠さず、物理候補の本人確認・削除だけを行うremoveStoredと、明示失効のforgetを分けた。同本人activateの削除再試行は新しいmemoryを消さない。既存の別本人候補保護・初回401失効・A→B logout→A・所属0後memory失効を維持し、関連32試験は通過した。
+
+3bfda04の通常画面再確認は7reload成功、boundary19成功/5hash失敗、hook4成功。flows初回はmailのPOST response本文がnavigation後に読めない検査取得エラーから後続前提も失敗した。単独再実行は3テキストフロー・URL優先・DB不変の5件成功、URL確定選択の1件失敗。負荷の因果は確定せず両原本を保持する。
+
+最終の修正後commitで通常画面、固定入力の同2contextレビュー、pnpm verify、自然CIを確認し、結果はlocal final handoffへ記録する。この文書で修正後合格を先取りしない。新childは追加しない。

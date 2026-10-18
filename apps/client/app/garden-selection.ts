@@ -33,22 +33,18 @@ export function createGardenSelectionStore(access: StorageAccessor = () =>
   const discardedUserIds = new Set<string>();
   let discardAll = false;
 
-  function stored(): Selection | null | undefined {
+  function stored(includeDiscarded = false): Selection | null | undefined {
     try {
       const storage = access();
       if (!storage) return undefined;
       const candidate = parse(storage.getItem(GARDEN_SELECTION_KEY));
-      return discardAll || (candidate && discardedUserIds.has(candidate.userId)) ? null : candidate;
+      return !includeDiscarded && (discardAll || (candidate && discardedUserIds.has(candidate.userId))) ? null : candidate;
     } catch { return undefined; }
   }
 
-  function forget(userId: string | null): "removed" | "unavailable" {
-    const candidate = memory ?? stored();
-    if (userId !== null && candidate?.userId !== userId && activeUserId !== undefined && activeUserId !== userId) return "removed";
+  function removeStored(userId: string | null): "removed" | "unavailable" {
+    const candidate = stored(true);
     if (candidate && userId !== null && candidate.userId !== userId) return "removed";
-    memory = null;
-    if (userId === null) discardAll = true;
-    else discardedUserIds.add(userId);
     if (candidate === undefined && userId !== null && activeUserId !== userId) return "unavailable";
     try {
       const storage = access();
@@ -58,6 +54,16 @@ export function createGardenSelectionStore(access: StorageAccessor = () =>
       discardAll = false;
       return "removed";
     } catch { return "unavailable"; }
+  }
+
+  function forget(userId: string | null): "removed" | "unavailable" {
+    const candidate = memory ?? stored();
+    if (userId !== null && candidate?.userId !== userId && activeUserId !== undefined && activeUserId !== userId) return "removed";
+    if (candidate && userId !== null && candidate.userId !== userId) return "removed";
+    memory = null;
+    if (userId === null) discardAll = true;
+    else discardedUserIds.add(userId);
+    return removeStored(userId);
   }
 
   function clear(userId: string | null): "removed" | "unavailable" {
@@ -91,7 +97,7 @@ export function createGardenSelectionStore(access: StorageAccessor = () =>
     activate(userId: string): void {
       if (!identifier(userId)) return;
       const candidate = memory ?? stored();
-      if (discardAll || discardedUserIds.has(userId)) forget(userId);
+      if (discardAll || discardedUserIds.has(userId)) removeStored(userId);
       if (activeUserId !== undefined && activeUserId !== userId) clear(activeUserId);
       if (candidate && candidate.userId !== userId) clear(candidate.userId);
       activeUserId = userId;
