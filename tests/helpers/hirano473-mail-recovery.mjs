@@ -1,0 +1,64 @@
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { createRequire } from "node:module";
+import { execFileSync } from "node:child_process";
+const require = createRequire(import.meta.url);
+assert.ok(process.env.HIRANO473_BROWSER_RESULT); assert.ok(process.env.PLAYWRIGHT_MODULE_PATH);
+const prior = JSON.parse(await fs.readFile(process.env.HIRANO473_BROWSER_RESULT, "utf8")); assert.equal(prior.ok, true);
+assert.equal(execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(), prior.sourceVersion.head);
+assert.equal(execFileSync("git", ["status", "--porcelain"], { encoding: "utf8" }).trim(), "");
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE_PATH);
+const output = path.join(prior.output, "recovery"); await fs.mkdir(output, { recursive: true });
+const result = { validationHelper: process.env.HIRANO473_VALIDATION_SHA, sourceVersion: prior.sourceVersion, output, steps: [], http: [], notice: "ローカル合成データ。受付前の端末保存失敗と、認可成功後のClipboard NotAllowedErrorを注入する。OS権限UI自体の試験ではない。" };
+const browser = await chromium.launch({ headless: true });
+const context = await browser.newContext({ recordVideo: { dir: output, size: { width: 1280, height: 800 } } }); context.setDefaultTimeout(120000);
+await context.route("**/*", (route) => new URL(route.request().url()).origin === prior.origin ? route.continue() : route.abort());
+const page = await context.newPage(), video = page.video(); page.on("dialog", (dialog) => dialog.accept());
+let posts = 0; page.on("request", (request) => { if (request.method() === "POST" && /\/(ai-runs|regenerations)$/.test(new URL(request.url()).pathname)) posts++; });
+const note = (name, values = {}) => { result.steps.push({ name, ...values }); console.log(name); };
+const editor = () => page.locator(".mail-compose-persistent");
+const fields = async (value) => {
+  await page.waitForFunction((expected) => { const entries = document.querySelectorAll(".mail-compose-persistent textarea"); return entries[0]?.value === expected.subject && entries[1]?.value === expected.body; }, value);
+};
+const actualDraft = async (id) => {
+  const response = await context.request.get(`${prior.origin}/api/v1/drafts/${id}`, { headers: { origin: prior.origin, "x-minori-organization-id": prior.gardenId } });
+  assert.equal(response.status(), 200); const body = await response.json(); result.http.push({ method: "GET", draftId: id, status: response.status(), body }); return body;
+};
+try {
+  await page.goto(prior.origin + "/login"); await page.getByLabel("メールアドレス", { exact: true }).fill("owner@example.test"); await page.getByLabel("パスワード", { exact: true }).fill("local-only-preview-password");
+  await page.getByRole("button", { name: "ログイン", exact: true }).click(); await page.getByRole("heading", { name: "プレビュー園長さん", exact: true }).waitFor();
+  await page.goto(`${prior.origin}/ai/mail?organizationId=${prior.gardenId}`); await page.getByLabel("利用する園を選択", { exact: false }).selectOption(prior.gardenId);
+  const manual = { subject: "  受付前失敗後も保持🌱  ", body: "\n受付前失敗後の手動本文\n" }; assert.ok(manual.body.includes("\n"));
+  await page.locator("#mail-subject").fill(manual.subject); await page.locator("#mail-body").fill(manual.body);
+  await page.locator("#mail-original-email").fill("園庭開放は中止です。振替日は未定です。"); await page.locator("#mail-reply-points").fill("了解した。振替日が決まってから案内する。");
+  await page.getByRole("button", { name: "確認へ進む", exact: true }).click(); await page.getByRole("button", { name: "確認して続ける", exact: true }).click();
+  await page.getByRole("heading", { name: "入力内容を確認しました", exact: true }).waitFor();
+  await page.evaluate(() => { window.__mailSetItem = Storage.prototype.setItem; Storage.prototype.setItem = function (key, value) { if (key.includes("text-pending")) throw new DOMException("Synthetic storage denial", "QuotaExceededError"); return window.__mailSetItem.call(this, key, value); }; });
+  await page.getByRole("button", { name: "返信文面を生成", exact: true }).click(); await page.getByRole("button", { name: "編集を引き継いで生成", exact: true }).click();
+  await page.getByText("端末に受付情報を保存できなかったため、生成していません。端末の保存領域を確認してから、もう一度生成してください。", { exact: true }).waitFor();
+  await page.evaluate(() => { Storage.prototype.setItem = window.__mailSetItem; });
+  assert.equal(new URL(page.url()).searchParams.get("runId"), null); assert.equal(posts, 0);
+  assert.equal(await page.locator("#mail-subject").inputValue(), manual.subject); assert.equal(await page.locator("#mail-body").inputValue(), manual.body);
+  const retry = { ...manual, body: manual.body + "再試行前の追記\n" }; await page.locator("#mail-body").fill(retry.body);
+  note("pre-acceptance-storage-failure-retains-editable-manual-with-zero-run-posts", { manual, retry });
+  await page.getByRole("button", { name: "返信文面を生成", exact: true }).click(); await page.getByRole("heading", { name: "編集内容を引き継ぎますか？", exact: true }).waitFor();
+  await page.getByRole("button", { name: "編集を引き継いで生成", exact: true }).click(); await fields(retry);
+  result.runId = new URL(page.url()).searchParams.get("runId"); assert.ok(result.runId); assert.equal(posts, 1);
+  const ready = await editor().getByText(/下書き revision/).textContent(); assert.ok(ready);
+  const draftResponse = await context.request.get(`${prior.origin}/api/v1/ai-runs/${result.runId}`, { headers: { origin: prior.origin, "x-minori-organization-id": prior.gardenId } }); assert.equal(draftResponse.status(), 200);
+  const run = await draftResponse.json(); result.artifactId = run.result.reference;
+  const open = await context.request.post(`${prior.origin}/api/v1/artifacts/${encodeURIComponent(result.artifactId)}/drafts`, { headers: { origin: prior.origin, "x-minori-organization-id": prior.gardenId, "idempotency-key": crypto.randomUUID() } }); assert.equal(open.status(), 201); result.draftId = (await open.json()).id;
+  assert.deepEqual(JSON.parse((await actualDraft(result.draftId)).text), retry); note("retry-requires-explicit-inheritance-and-initializes-exact-draft", { runId: result.runId, draftId: result.draftId });
+  await page.evaluate(() => { window.__mailClipboardRejects = 0; Object.defineProperty(navigator.clipboard, "writeText", { configurable: true, value: async () => { window.__mailClipboardRejects++; throw new DOMException("Synthetic denial", "NotAllowedError"); } }); });
+  await editor().getByRole("button", { name: "件名をコピー", exact: true }).click(); await page.waitForFunction(() => window.__mailClipboardRejects === 1);
+  await editor().getByText("コピーできませんでした。本文を選択してコピーしてください。", { exact: true }).waitFor();
+  assert.equal(await editor().getByLabel("本文", { exact: false }).isEnabled(), true); assert.equal(await editor().getByRole("button", { name: "版を保存", exact: true }).isEnabled(), true);
+  const after = { ...retry, body: retry.body + "コピー拒否後も保存\n" }; await editor().getByLabel("本文", { exact: false }).fill(after.body);
+  let document; const deadline = Date.now() + 120000;
+  do { document = await actualDraft(result.draftId); if (JSON.parse(document.text).body === after.body) break; await new Promise((resolve) => setTimeout(resolve, 100)); } while (Date.now() < deadline);
+  assert.deepEqual(JSON.parse(document.text), after); result.finalRevision = document.revision;
+  await page.reload(); await fields(after); assert.equal(posts, 1); note("clipboard-denial-preserves-editing-autosave-and-reload", { value: after, revision: document.revision });
+  await page.screenshot({ path: path.join(output, "final.png"), fullPage: true }); result.ok = true;
+} catch (error) { result.ok = false; result.error = error.stack; process.exitCode = 1; await page.screenshot({ path: path.join(output, "failure.png"), fullPage: true }).catch(() => undefined); }
+finally { await fs.writeFile(path.join(output, "result.json"), JSON.stringify(result, null, 2)); await context.close(); result.video = path.join(output, "recovery-continuous.webm"); await video.saveAs(result.video); await browser.close(); await fs.writeFile(path.join(output, "result.json"), JSON.stringify(result, null, 2)); console.log(JSON.stringify({ ok: result.ok, output, error: result.error })); }
