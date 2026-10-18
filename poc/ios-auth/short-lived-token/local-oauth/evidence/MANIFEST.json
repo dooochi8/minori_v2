@@ -1,0 +1,298 @@
+{
+  "schema": 1,
+  "base": "17e8a17a021d08a527d5086ec4854253194e68f7",
+  "branch": "codex/HIRANO-392-local-oauth-compat",
+  "reviewedExecutableCommit": "58b5aa5fed609649eb4327d8529332f01bb34e1b",
+  "excluded": [
+    "this manifest itself",
+    "node_modules",
+    ".runtime including post-publication delivery receipts"
+  ],
+  "files": [
+    {
+      "path": "docs/poc/ios-auth-short-lived-token.md",
+      "bytes": 19214,
+      "sha256": "c639dded4102ef8babeb2b3315447fa33c476f5cd15972074bc7f4cda8561bdc"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/README.md",
+      "bytes": 643,
+      "sha256": "f4650a7065210ceb0561c07d3847e5ffbbf1f858fa82e7a0262bb36d562e05d0"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/fixtures/cases.json",
+      "bytes": 8042,
+      "sha256": "59aafdc0842ad769fff18147092cf60bab1529fd39b4b884fce02e39e66e91a8"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/fixtures/storage-contract.json",
+      "bytes": 647,
+      "sha256": "d18726ba363917f1af55f0c9a53d89e7283c875d573d41e4a4ef68249061b6e9"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/.gitignore",
+      "bytes": 10,
+      "sha256": "c740db8c5771bc53deca3faf16465ffd78a57c5bc6df70143f0a8f422fb469ab"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/PLAN.md",
+      "bytes": 2933,
+      "sha256": "1e82d0ea3984201e0eb5696f8bf7d9c5600346edc6782da7e48ec6d48e34c86d"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/RECEIPT.md",
+      "bytes": 4429,
+      "sha256": "05ebef5b0bc5c7a53efb1c20b631bfbe109c473e9363df1cb989cc5eed906a07"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/REVIEW-FOLLOWUP.md",
+      "bytes": 1256,
+      "sha256": "9ad2457cf6853281064b6a6f545c23804c05eea267372a948e999900cdd9f3a6"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/REVIEW-REQUEST.md",
+      "bytes": 3339,
+      "sha256": "5a8b44082974b75195d644ee7d1e9042e75dc9807207392fad015891bf0de9c0"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/decisions.tsv",
+      "bytes": 1695,
+      "sha256": "1767b6e7213a0f2e1a142446cb89d8dfb8373e29787fed217844d0e362565db3"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/evidence/2026-10-18T18-25-19-861Z--s-xZj.json",
+      "bytes": 2174,
+      "sha256": "42d9b77296ff9d74c63e7093cf62acef273a139f1c215b9a45bbdc26da1c0b0e"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/evidence/2026-10-18T18-25-40-429Z-zTnN09.json",
+      "bytes": 2835,
+      "sha256": "18e7f92f91f731f4fcf07dc02f67834f0de3e85edc96ec7dae5020216e11bfbe"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/evidence/2026-10-18T18-25-50-624Z-TRUZX2.json",
+      "bytes": 5550,
+      "sha256": "0fc252ccf1e51f0582db19862507990d1b5470f12f0d8d71652505707a8b2965"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/evidence/2026-10-18T18-26-02-660Z-yDGUNv.json",
+      "bytes": 7200,
+      "sha256": "9cf22c07c69ef2ccad6ce7182e85d535359d64c0584ec1c138a98b3f8da24055"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/evidence/2026-10-18T18-26-13-747Z-RdbJvv.json",
+      "bytes": 7434,
+      "sha256": "b07d89316e07d9317350de58f6a482a7feccda4d57cf4deb5c8fd1cda0e0c813"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/evidence/2026-10-18T18-26-34-942Z-9UB55E.json",
+      "bytes": 8667,
+      "sha256": "fe7a35ffc14b474f1af31cadfbd7fa4fa6569e7fddc9a2ef4d63259dcc2ce98a"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/evidence/2026-10-18T18-26-43-272Z-aA78ZU.json",
+      "bytes": 22333,
+      "sha256": "3d5cfe895b84692a510718ebe16e065ccf1f17587d684fc6ff0bd3cb01cf87a2"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/evidence/2026-10-18T18-27-07-558Z-yyvSFo.json",
+      "bytes": 30418,
+      "sha256": "335efb1bd81d99e444880147a077b1885b2b3b7600d89bf0d915cc008e7ecf69"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/evidence/2026-10-18T18-27-50-496Z-R5qkp6.json",
+      "bytes": 44537,
+      "sha256": "d574b9893a45ee68e249f8235314a7b983ed7a10345b2fa6cfad0a441a93268d"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/evidence/2026-10-18T18-29-06-562Z-dolReJ.json",
+      "bytes": 44738,
+      "sha256": "c75c8aa13e9a89b98c7206e2fec79dd055af584a7e40829517084ec83ac44a19"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/evidence/2026-10-18T18-29-19-286Z-SXacoz.json",
+      "bytes": 44738,
+      "sha256": "14f35a2b8b6622f9db79ef6770da4697b410ca08f096f0e62cda6440eadc3c0d"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/evidence/2026-10-18T18-35-40-084Z-Jp1-Xq.json",
+      "bytes": 44830,
+      "sha256": "492afd99431f972ffb646833dbe882d0642c0052c71b00c5e0b2c86fc0eda8ca"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/evidence/2026-10-18T18-37-31-101Z-pRPYm3.json",
+      "bytes": 44830,
+      "sha256": "a630c45c02425bc26b91fa24b0b08fa8ccd117d74a612de276d5707d060f3c4f"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/evidence/REVIEW-SYNTHESIS.md",
+      "bytes": 2856,
+      "sha256": "9b1b9104b4f246a36b404fa7b0ed2335e2d509b393458a5856133f88d1ce41f4"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/evidence/dependency-provenance.json",
+      "bytes": 3680,
+      "sha256": "14faab991037e24d0dbecf20483a277f9d985b34759e96a5a4b6fe2f40525686"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/evidence/review-audit.json",
+      "bytes": 2341,
+      "sha256": "7025fb04c37b523a4e87bfb95ecedb5589674a458fda84c79943f4c40a046b87"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/evidence/review-round1-a-calls.json",
+      "bytes": 11379,
+      "sha256": "3c52980f0480db0bc15a5c2dcc4e33e1bb58f80e6d0db07fdfccaf91bd928021"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/evidence/review-round1-a.md",
+      "bytes": 2768,
+      "sha256": "62484817f95b3270a8980d73e88b0e7e8fc22c9ed116b466975197f888bea980"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/evidence/review-round1-b-calls.json",
+      "bytes": 14774,
+      "sha256": "8ad45cd24aa58123f06975c86f254a45adf9c95d75266d4c605c293d5c2bfb6e"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/evidence/review-round1-b.md",
+      "bytes": 2857,
+      "sha256": "4837d265733ef640bb225219210df2965694a92ea8856432830cb2b59756f6a0"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/evidence/review-round2-a-calls.json",
+      "bytes": 5445,
+      "sha256": "c5b71c3a976a5c6aaf68f69c978a491374b39d6596cc62f4ab68d84205cf2c35"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/evidence/review-round2-a-runtime.json",
+      "bytes": 686,
+      "sha256": "891fdab6a3cb001b9184504ca13236050f508a29c095bf466b263e3b6adde50e"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/evidence/review-round2-a.md",
+      "bytes": 1849,
+      "sha256": "d5fe1f3c2e81e5c1c9e093335bf38d475282bc9a803e1c9801d2258eb05c5b81"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/evidence/review-round2-b-calls.json",
+      "bytes": 3700,
+      "sha256": "df1d12dd236b55ae9b6cfb51d6768e7f783cb3672cd59d19eca64fd22cf362b9"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/evidence/review-round2-b-runtime.json",
+      "bytes": 686,
+      "sha256": "1c376de3bcc790801af3f87244167f7886ebba556957a4bfd540d4b7a9982279"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/evidence/review-round2-b.md",
+      "bytes": 2021,
+      "sha256": "167a2947a99e5f12a8bf9f5d6e13007dc71ca27fe818cd746605f230067f98f0"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/evidence/runtime-dispatch.json",
+      "bytes": 2226,
+      "sha256": "f45b8e8c88a9bd6682db544b8ee87b46fa16e8e89f6d070f920e551322c4b01a"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/evidence/startup-01.txt",
+      "bytes": 547,
+      "sha256": "11fc88f764d3faa94be9b395d869413380660ae6bad88738fcdcafed263d6053"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/evidence/verify-2026-10-18T18-29-18-743Z/dedicated.log",
+      "bytes": 1719,
+      "sha256": "8becb97dc9024bfa688a742ca1b39729ca86801de025866db39ec6f706e85064"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/evidence/verify-2026-10-18T18-29-18-743Z/policy-oracle.log",
+      "bytes": 2006,
+      "sha256": "6044d4f77687df1669dc16bc4bcd1513f42d4dc309a2365b07a5ee03bd2aa567"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/evidence/verify-2026-10-18T18-29-18-743Z/results.json",
+      "bytes": 213,
+      "sha256": "370c03c299828dd2c131da9ce7921423a4244eb9aace7f5738118429fd9e158d"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/evidence/verify-2026-10-18T18-29-18-743Z/root-verify.log",
+      "bytes": 97721,
+      "sha256": "3a7be238e2cb005fefa423f4050548b46758d6039c2872d748ad41f271955470"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/evidence/verify-2026-10-18T18-37-30-464Z/dedicated.log",
+      "bytes": 1719,
+      "sha256": "4db878bf0e38440f8f86562614dbda4e097c39349f6e2bc0df37ed2391d1d95f"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/evidence/verify-2026-10-18T18-37-30-464Z/observation-guards.log",
+      "bytes": 576,
+      "sha256": "63b2b776210ac1c3c20d02bf3400d3a29c5be6ffbdc04511c0f5245bddcf7a69"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/evidence/verify-2026-10-18T18-37-30-464Z/policy-oracle.log",
+      "bytes": 2016,
+      "sha256": "acc76dba79859cc0fab73e7f3bb076a7289d339db476d30508be15c8cdcc9cfa"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/evidence/verify-2026-10-18T18-37-30-464Z/results.json",
+      "bytes": 290,
+      "sha256": "67c7f6e1f88c9899f6b13bd51067cc6db512347f369eb43603fdfa977aea9bfa"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/evidence/verify-2026-10-18T18-37-30-464Z/root-verify.log",
+      "bytes": 97786,
+      "sha256": "d4a6013934cb8a96f1c6823037bc917995475ac4580f51b0eacac1db2faf2950"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/fixture.mjs",
+      "bytes": 6496,
+      "sha256": "c26b6af221de4355ca0a185fcd9d3e77a491d9a59403e85629a9997e299c78f0"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/observations.mjs",
+      "bytes": 865,
+      "sha256": "62ff1246b841dbea74f0ab6ad81347caec53e5db24901372fb6ea4ad8b1d166f"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/observations.test.mjs",
+      "bytes": 1436,
+      "sha256": "d3919dab1053ba0ac16076e4278b422f151cd4547d3c87fae5cb2e8a02959682"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/package.json",
+      "bytes": 487,
+      "sha256": "bf262f6f4caec9c348da5c34704412f6a4b1b3a71e7e584a23fda0985e86f365"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/pnpm-lock.yaml",
+      "bytes": 14428,
+      "sha256": "adf4bc1631aaeaad738b6f9193994f90cfc0f5e7fd44376807a994f4420d0b54"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/pnpm-workspace.yaml",
+      "bytes": 66,
+      "sha256": "c05d623d6413867503b79b0071fb0c81ffc5b4f3b7bb182738d58fe0df3e6a99"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/run.mjs",
+      "bytes": 18857,
+      "sha256": "6cec5185c1908a024446f88230d39fbbbbdbb0cb2fccf8331a537141b66a3872"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/local-oauth/verify.mjs",
+      "bytes": 2004,
+      "sha256": "d4dfc0999a37a5a27707b131a38406dc6e85b9eb36cdb57f38702595b11a8b22"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/policy.mjs",
+      "bytes": 5205,
+      "sha256": "6d13e1d4e96df8e24da2c226e88a17c3382f984fe6dec13c815972842546daa5"
+    },
+    {
+      "path": "poc/ios-auth/short-lived-token/policy.test.mjs",
+      "bytes": 2054,
+      "sha256": "eb6e3494325b7ec0f8d3f3f89f76e3e4ef5efaf6f73e13494d1a9a2d8082c442"
+    }
+  ]
+}

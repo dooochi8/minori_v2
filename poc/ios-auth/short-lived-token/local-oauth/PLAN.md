@@ -7,13 +7,15 @@
 ## 工程
 
 - [x] 現行Issue、固定main、専有パス、PR124の非重複、公式依存の版／peer／MIT licenseを確認する。
-- [ ] 公式libraryのstartup、migration、実HTTP signup/login、public client登録を観測する。
-- [ ] Authorization Code＋S256 PKCE正常交換を観測しcheckpointを親へ返す。
-- [ ] 欠落／誤verifier／plain／code再使用／redirect不一致／audience／scope／expiry／refresh／revokeを実HTTPとDB相関で検証する。
-- [ ] HTTP本文を安全なshapeと相関hashへ投影し、stop/disposeとport解放を確認する。
-- [ ] 文書、依存lock、sourceと証拠manifest、専用試験とpnpm verifyを揃える。
-- [ ] 同入力のSol6.1/high独立explorerレビュー2本を別contextで実行し、全文とactual turn_contextを保存する。
+- [x] 公式libraryのstartup、migration、実HTTP signup/login、public client登録を観測する。
+- [x] Authorization Code＋S256 PKCE正常交換を観測しcheckpointを親へ返す。
+- [x] 欠落／誤verifier／plain／code再使用／redirect不一致／audience／scope／expiry／refresh／revokeを実HTTPとDB相関で検証する。
+- [x] HTTP本文を安全なshapeと相関hashへ投影し、stop/disposeとport解放を確認する。
+- [x] 文書、依存lock、sourceと証拠manifest、専用試験とpnpm verifyを揃える。
+- [x] 同入力のSol6.1/high独立explorerレビュー2本を別contextで実行し、全文とactual turn_contextを保存する。
 - [ ] PR作成／添付、exact-head CIの読戻し、Linear成果記録と再取得を行う。
+
+上記は証拠commit時点の状態。公開後の最終headを自己参照するcommitは作らず、外部PR／CI／Linear読戻しと最終commit・manifestの照合は、Git対象外の`.runtime/delivery/`へ保存して親へ納品する。
 
 ## 工程置換
 

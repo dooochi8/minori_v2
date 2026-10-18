@@ -1,0 +1,36 @@
+✔ active member can read with a narrowly scoped token (2.085958ms)
+✔ future authentication time claim is rejected (0.316958ms)
+✔ unapproved signing algorithm is rejected (0.1415ms)
+✔ ID token substitution is rejected by explicit type (0.146916ms)
+✔ multiple audiences are rejected by the single resource policy (0.146334ms)
+✔ wrong audience is rejected (0.1305ms)
+✔ missing endpoint scope is rejected (0.890333ms)
+✔ expired access token is rejected at the exact boundary (0.114458ms)
+✔ access token longer than fifteen minutes is rejected (0.14ms)
+✔ logout all cutoff rejects an otherwise valid JWT (0.2525ms)
+✔ ended server session rejects an otherwise valid JWT (0.123541ms)
+✔ server user record must match the token subject (0.115709ms)
+✔ server session owner must match the token subject (0.086041ms)
+✔ leaving an organization revokes access immediately (0.113209ms)
+✔ another user's membership cannot authorize the subject (0.069917ms)
+✔ current role wins over a stale privileged token (0.104667ms)
+✔ absolute thirty day session boundary is rejected (0.101417ms)
+✔ fourteen days without eligible user activity is rejected (0.080541ms)
+✔ background traffic does not extend inactivity (0.070375ms)
+✔ important operation accepts recent matching server evidence (0.076375ms)
+✔ important operation rejects missing server evidence (0.0785ms)
+✔ important operation rejects incomplete server evidence (0.061625ms)
+✔ important operation rejects evidence for another user (0.058167ms)
+✔ important operation rejects evidence for another session (0.057084ms)
+✔ important operation rejects future server evidence (0.057333ms)
+✔ important operation requires recent server evidence (0.055959ms)
+✔ unverified email never receives normal authorization (0.053708ms)
+✔ storage contract keeps long-lived credentials out of JavaScript (11.096292ms)
+ℹ tests 28
+ℹ suites 0
+ℹ pass 28
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 102.848167

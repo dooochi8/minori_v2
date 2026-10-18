@@ -1,0 +1,129 @@
+{
+  "observedAt": "2026-10-18T18:32:44.427Z",
+  "packages": [
+    {
+      "name": "better-auth",
+      "version": "1.7.5",
+      "license": "MIT",
+      "peerDependencies": {
+        "@lynx-js/react": "*",
+        "@prisma/client": "^5.0.0 || ^6.0.0 || ^7.0.0",
+        "@sveltejs/kit": "^2.0.0",
+        "@tanstack/react-start": "^1.0.0",
+        "@tanstack/solid-start": "^1.0.0",
+        "drizzle-kit": ">=0.31.4 || >=1.0.0-beta.1",
+        "drizzle-orm": "^0.45.2 || >=1.0.0-rc.1 <2.0.0",
+        "mongodb": "^6.0.0 || ^7.0.0",
+        "mysql2": "^3.0.0",
+        "next": "^14.0.0 || ^15.0.0 || ^16.0.0",
+        "pg": "^8.0.0",
+        "prisma": "^5.0.0 || ^6.0.0 || ^7.0.0",
+        "react": "^18.0.0 || ^19.0.0",
+        "react-dom": "^18.0.0 || ^19.0.0",
+        "solid-js": "^1.0.0",
+        "svelte": "^4.0.0 || ^5.0.0",
+        "vitest": "^2.0.0 || ^3.0.0 || ^4.0.0 || ^5.0.0",
+        "vue": "^3.0.0"
+      },
+      "source": [
+        {
+          "path": "dist/db/get-migration.mjs",
+          "bytes": 28690,
+          "sha256": "ec0340d6cbd0164a4cad0668632ee16a61e09302f4758e9198198a140ffb87de"
+        },
+        {
+          "path": "dist/plugins/jwt/index.mjs",
+          "bytes": 8179,
+          "sha256": "11cf6549faaff0b806cd7984cb37a6901b6a8c8dc4f1f6cddecf0e1781905d36"
+        },
+        {
+          "path": "dist/integrations/node.mjs",
+          "bytes": 565,
+          "sha256": "1279d2dd999a522c4e2178e42c4062f76d4df883aa53de0e95f2faa4c0ce1544"
+        }
+      ]
+    },
+    {
+      "name": "@better-auth/core",
+      "version": "1.7.5",
+      "license": "MIT",
+      "peerDependencies": {
+        "@better-auth/utils": "0.4.2",
+        "@better-fetch/fetch": "1.3.2",
+        "@opentelemetry/api": "^1.9.0",
+        "better-call": "1.4.0",
+        "jose": "^6.1.0",
+        "kysely": "^0.28.5 || ^0.29.0",
+        "nanostores": "^1.0.1"
+      },
+      "source": [
+        {
+          "path": "dist/oauth2/verify.mjs",
+          "bytes": 13432,
+          "sha256": "6697f5e49911392bac2190e2e1d111030eb4dfc51c2a90bfbc105873e64e45bf"
+        }
+      ]
+    },
+    {
+      "name": "@better-auth/oauth-provider",
+      "version": "1.7.5",
+      "license": "MIT",
+      "peerDependencies": {
+        "@better-auth/utils": "0.4.2",
+        "@better-fetch/fetch": "1.3.2",
+        "better-call": "1.4.0",
+        "@better-auth/core": "^1.7.5",
+        "better-auth": "^1.7.5"
+      },
+      "source": [
+        {
+          "path": "dist/authorize-riRRCSbC.mjs",
+          "bytes": 219212,
+          "sha256": "bf187353cdc2702f663054c72c2c15e2fdfc96840c80c433eba00aec4857b003"
+        },
+        {
+          "path": "dist/introspect-njKASm3q.mjs",
+          "bytes": 103773,
+          "sha256": "3f083ce504d52e712faa5cf905c59e7ad1159285f44a08c617885fb9d111ae47"
+        },
+        {
+          "path": "dist/client-resource.mjs",
+          "bytes": 6143,
+          "sha256": "30095d25fec4828f4b503bf32a1f1da5d12bb3a9c8287f628835001bc20273de"
+        },
+        {
+          "path": "dist/utils-CWjOhEQb.mjs",
+          "bytes": 36275,
+          "sha256": "505c88cd72dee05d4e0cd53696dfc35ade410ca2a7c2a3519f9dced07c1cd3dc"
+        }
+      ]
+    },
+    {
+      "name": "@better-auth/utils",
+      "version": "0.4.2",
+      "license": "MIT",
+      "source": []
+    },
+    {
+      "name": "@better-fetch/fetch",
+      "version": "1.3.2",
+      "license": "MIT",
+      "source": []
+    },
+    {
+      "name": "better-call",
+      "version": "1.4.0",
+      "license": "MIT",
+      "peerDependencies": {
+        "zod": "^4.0.0"
+      },
+      "source": []
+    },
+    {
+      "name": "jose",
+      "version": "6.2.12",
+      "license": "MIT",
+      "source": []
+    }
+  ]
+}
