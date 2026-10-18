@@ -38,7 +38,7 @@ export function useSeisakuNavigationGuard({
 
   function chooseGarden(gardenId: string) {
     if (gardenId === selectedGardenId) return;
-    if (hasInput) {
+    if (hasInput || isNavigationLocked()) {
       setPendingGardenId(gardenId);
       return;
     }
@@ -57,6 +57,7 @@ export function useSeisakuNavigationGuard({
       onDiscard();
       blocker.proceed();
     } else if (pendingGardenId !== null) {
+      if (isNavigationLocked()) return;
       setPendingGardenId(null);
       leavingGarden.current = true;
       onDiscard();
@@ -127,4 +128,33 @@ export function SeisakuLeaveDialog({
       </div>
     </dialog>
   );
+}
+
+export function SeisakuRecoveryDialog({ onStay, onDiscard, locked, error }: {
+  readonly onStay: () => void;
+  readonly onDiscard: () => void;
+  readonly locked: boolean;
+  readonly error: string | null;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const stayRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const previousFocus = document.activeElement;
+    const dialog = dialogRef.current;
+    dialog?.showModal();
+    stayRef.current?.focus();
+    return () => {
+      if (dialog?.open) dialog.close();
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus({ preventScroll: true });
+    };
+  }, []);
+  return <dialog ref={dialogRef} className="seisaku-leave-dialog" aria-labelledby="seisaku-recovery-title" aria-describedby="seisaku-recovery-description" onCancel={(event) => { event.preventDefault(); onStay(); }}>
+    <h2 id="seisaku-recovery-title">受付不明を解除しますか？</h2>
+    <p id="seisaku-recovery-description">前回の生成が受付済みだった場合、次の生成で重複して実行されることがあります。解除は前回の生成の取消ではありません。受付不明の情報だけを解除し、次の生成は生成ボタンを押したときに始めます。</p>
+    {error !== null ? <p role="alert">{error}</p> : null}
+    <div className="seisaku-leave-dialog__actions">
+      <button ref={stayRef} className="seisaku-leave-dialog__stay" type="button" onClick={onStay}>解除せず戻る</button>
+      <button className="seisaku-leave-dialog__discard" type="button" disabled={locked} onClick={onDiscard}>解除する</button>
+    </div>
+  </dialog>;
 }
