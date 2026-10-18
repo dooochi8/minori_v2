@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mailEditorCanSwitch, mailEditorSeed, mailEditorNeedsSave, mailAttemptOwnsSelection, mailAcceptanceNavigation } from "../apps/client/dist/types/app/mail-compose/editor-handoff.js";
+import { mailEditorCanSwitch, mailEditorSeed, mailEditorNeedsSave, mailAttemptOwnsSelection, mailAcceptanceNavigation, mailNavigationChangesTarget } from "../apps/client/dist/types/app/mail-compose/editor-handoff.js";
 test("引継ぎは同期receiptのactivationと成功artifactへ束縛し、空欄と空白を保持する", () => {
   const client = {};
   const target = { client, artifactId: "artifact", activation: Symbol("editor") };
@@ -90,6 +90,8 @@ test("受付確認は最新committedの無関係queryを保持し、元Runとsco
     const accepted = new URLSearchParams(latest); accepted.set("runId", "child"); accepted.set("organizationId", "garden");
     const next = { pathname: "/ai/mail", search: "?" + accepted, hash: "" };
     assert.equal(mailAcceptanceNavigation(attempt, owner, current, next), true, "開始時ではなく現在のqueryを保つ予定遷移");
+    const stale = new URLSearchParams(source); stale.set("runId", "child"); stale.set("organizationId", "garden");
+    assert.equal(mailAcceptanceNavigation(attempt, owner, current, { ...next, search: "?" + stale }), false, "古い表示queryへ巻き戻さない");
     for (const [key, value] of [["runId", "different"], ["organizationId", "other-garden"], ["sourceRunId", "other-source"]]) {
       const changed = new URLSearchParams(latest); changed.set(key, value);
       assert.equal(mailAcceptanceNavigation(attempt, owner, { ...current, search: "?" + changed }, next), false, "別targetを旧receiptで許可しない");
@@ -98,4 +100,22 @@ test("受付確認は最新committedの無関係queryを保持し、元Runとsco
     assert.equal(mailAcceptanceNavigation(attempt, {}, current, next), false);
     assert.equal(mailAcceptanceNavigation(attempt, owner, current, { ...next, search: next.search + "&extra=uncommitted" }), false);
   }
+});
+
+
+test("処理中のtarget判定は表示queryとhashを許し、保護キーの値列変更を拒む", () => {
+  const current = { pathname: "/ai/mail", search: "?runId=parent&organizationId=garden&sourceRunId=source&tag=old&tag=two", hash: "#old" };
+  assert.equal(mailNavigationChangesTarget(current, { ...current, search: "?runId=parent&organizationId=garden&sourceRunId=source&display=large&tag=new&tag=two", hash: "#new" }), false);
+  assert.equal(mailNavigationChangesTarget(current, { ...current, pathname: "/runs" }), true);
+  for (const key of ["runId", "organizationId", "sourceRunId"]) {
+    for (const change of [p => p.delete(key), p => p.set(key, ""), p => p.set(key, "other"), p => p.append(key, p.get(key))]) {
+      const changed = new URLSearchParams(current.search); change(changed);
+      assert.equal(mailNavigationChangesTarget(current, { ...current, search: "?" + changed }), true, key);
+    }
+    const duplicate = new URLSearchParams(current.search); duplicate.append(key, "other");
+    const reversed = new URLSearchParams(duplicate); reversed.delete(key); reversed.append(key, "other"); reversed.append(key, new URLSearchParams(current.search).get(key));
+    assert.equal(mailNavigationChangesTarget({ ...current, search: "?" + duplicate }, { ...current, search: "?" + reversed }), true);
+  }
+  const absent = { pathname: "/ai/mail", search: "?tag=old" };
+  for (const key of ["runId", "organizationId", "sourceRunId"]) assert.equal(mailNavigationChangesTarget(absent, { ...absent, search: "?tag=old&" + key + "=" }), true);
 });

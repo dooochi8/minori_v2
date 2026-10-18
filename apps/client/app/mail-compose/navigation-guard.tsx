@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useBlocker, type BlockerFunction } from "react-router";
 
+import { mailNavigationChangesTarget } from "./editor-handoff";
 import { mailNavigationClearsResult, mailNavigationDiscardsInput } from "./model";
 
 /** Mounted inside the identity/garden/source keyed editor, never above SessionEntry. */
@@ -30,7 +31,7 @@ export function useMailNavigationGuard({
       approvedGardenReset.current = false;
       return false;
     }
-    return ((operationPending?.() || hasUnsavedDraft?.()) && (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search)) ||
+    return ((operationPending?.() || hasUnsavedDraft?.()) && mailNavigationChangesTarget(currentLocation, nextLocation)) ||
       (hasInput && mailNavigationDiscardsInput(currentLocation, nextLocation, selectedGardenId));
   }, [hasInput, selectedGardenId, onNavigation, hasUnsavedDraft, operationPending, allowNavigation]);
   const blocker = useBlocker(shouldBlock);
