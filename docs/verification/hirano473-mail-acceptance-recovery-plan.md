@@ -81,3 +81,9 @@ Node24でbuild後、共有の既存previewを`--common-ui`なし・専用loopbac
 SSR補助は`--head <固定HEAD> --output <専用出力>`。ブラウザ応答喪失は`--browser-loss --origin <loopback-origin> --playwright <既存module> --executable <既存headless-shell>`。補助のloss/D1 modeは初回喪失記録だけであり、確認後の成功は別の通常画面シナリオで検証する。全HTTP/key/body/Run/Draft/revision/Version/snapshotと同D1/Provider/creditを照合する。
 
 動画・実行ログはGitへ入れない。最終headの全verify、独立2レビュー、CI、PR/Linear読戻しを揃える。新PRのmain mergeは許可されていない。
+
+## 独立レビュー修正
+
+固定c227f02を同一入力の独立Sol/high 2本で読み取りレビューし、mediumを各1件検出した。URL queryの正規化差・Routerのhash解除による予定遷移拒否と、生成成功後に元手動画面/親Runへ戻ると旧attemptが次生成を止める問題。現行判定を切り出した振舞いテストで2件ともREDを確認し、queryの同方式正規化と結果target到達後のattempt寿命を修正した。handoff5件GREEN。通常ブラウザの再確認と最終版の再レビューは別途行う。
+
+c227f02の通常画面再生では初回2回の実202喪失から同key/bodyの3POSTで復旧し、手動値引継ぎと非先頭園reloadまで観測した。コピーの非同期完了を待たない検査器のassertで停止したため、全経路合格とはしない。検査器を操作完了待ちへ修正し、最終固定版で再実行する。

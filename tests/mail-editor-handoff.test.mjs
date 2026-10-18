@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mailEditorCanSwitch, mailEditorSeed, mailEditorNeedsSave } from "../apps/client/dist/types/app/mail-compose/editor-handoff.js";
+import { mailEditorCanSwitch, mailEditorSeed, mailEditorNeedsSave, mailAttemptOwnsSelection, mailAcceptanceNavigation } from "../apps/client/dist/types/app/mail-compose/editor-handoff.js";
 test("引継ぎは同期receiptのactivationと成功artifactへ束縛し、空欄と空白を保持する", () => {
   const client = {};
   const target = { client, artifactId: "artifact", activation: Symbol("editor") };
@@ -49,4 +49,31 @@ test("自動保存中に値を戻しても、改訂の保存確認まで結果�
   assert.equal(mailEditorNeedsSave(edited, { kind: "unavailable", target }, true), true);
   assert.equal(mailEditorNeedsSave(edited, { kind: "loading", target }, true), true);
   assert.equal(mailEditorNeedsSave(edited, { kind: "unavailable", target: {} }, true), false);
+});
+
+test("受付後に元の手動画面や親Runへ戻ったら次の生成を妨げるattemptを失効する", () => {
+  const owner = { scope: { organizationId: "garden" } };
+  for (const parentRunId of [null, "parent"]) {
+    const attempt = { owner, parentRunId, receipt: null, enteredResult: false };
+    assert.equal(mailAttemptOwnsSelection(attempt, owner, parentRunId), true);
+    attempt.receipt = { target: { client: owner, runId: "child" }, parentRunId };
+    assert.equal(mailAttemptOwnsSelection(attempt, owner, parentRunId), true, "予定遷移の前は元選択を保持");
+    assert.equal(mailAttemptOwnsSelection(attempt, owner, "child"), true);
+    attempt.enteredResult = true;
+    assert.equal(mailAttemptOwnsSelection(attempt, owner, parentRunId), false, "結果到達後の戻り操作では旧attemptを採用しない");
+    assert.equal(mailAttemptOwnsSelection(attempt, owner, "other"), false);
+    assert.equal(mailAttemptOwnsSelection(attempt, {}, "child"), false);
+  }
+});
+
+test("受付の予定遷移はqueryを同じ方法で正規化し、Routerのhash解除を許す", () => {
+  const owner = { scope: { organizationId: "garden" } };
+  const attempt = { owner, sourceSearch: "note=a+b&tag=1&tag=2", receipt: { target: { client: owner, runId: "child" } } };
+  const current = { pathname: "/ai/mail", search: "?note=a%20b&tag=1&tag=2", hash: "#mail-input-title" };
+  const next = { pathname: "/ai/mail", search: "?note=a+b&tag=1&tag=2&runId=child&organizationId=garden", hash: "" };
+  assert.equal(mailAcceptanceNavigation(attempt, owner, current, next), true);
+  for (const changed of [{ ...next, pathname: "/runs" }, { ...next, search: next.search + "&extra=1" }, { ...next, search: next.search.replace("runId=child", "runId=other") }, { ...next, search: next.search.replace("organizationId=garden", "organizationId=other") }, { ...next, hash: "#other" }])
+    assert.equal(mailAcceptanceNavigation(attempt, owner, current, changed), false);
+  assert.equal(mailAcceptanceNavigation(attempt, {}, current, next), false);
+  assert.equal(mailAcceptanceNavigation({ ...attempt, receipt: null }, owner, current, next), false);
 });

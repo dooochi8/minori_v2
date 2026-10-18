@@ -6,7 +6,7 @@ import { useTextGeneration } from "../text-generation/hooks";
 import { TextClientError } from "../text-generation/client";
 import { attachMailSource, createMailManualEdit, editMailManualField, mailRunLocation, mailSourceLocation, observeMailRun, rememberMailArtifact, type MailArtifact } from "./generation-model";
 import { PersistentTextEditor, useTextEditorTarget, type TextEditorState } from "../shared-form/persistent-editor";
-import { mailEditorCanSwitch, mailEditorSeed, mailEditorNeedsSave, type MailGenerationAttempt } from "./editor-handoff";
+import { mailEditorCanSwitch, mailEditorSeed, mailEditorNeedsSave, mailAttemptOwnsSelection, mailAcceptanceNavigation, type MailGenerationAttempt } from "./editor-handoff";
 import { MailGenerationResult } from "./generation-result";
 
 import { useAiRunDetail, type AiRunPageError } from "../ai-results/hooks";
@@ -222,9 +222,8 @@ export function MailComposeForm({
   const generation = useTextGeneration({ featureId: "mail", organizationId: gardenState.selectedGardenId, userId, onUnauthorized: revoke });
   const observation = useMemo(() => observeMailRun(generation.state, generation.runId), [generation.state, generation.runId]);
   const attempt = generationAttempt.current;
-  const attemptOwnsSelection = attempt?.owner === generation.client &&
-    (generation.runId === attempt.parentRunId || generation.runId === attempt.receipt?.target.runId);
-  const pinnedSource = attemptOwnsSelection ? attempt.source : null;
+  const attemptOwnsSelection = mailAttemptOwnsSelection(attempt, generation.client, generation.runId);
+  const pinnedSource = attemptOwnsSelection ? attempt?.source : null;
   const editorTarget = useTextEditorTarget(generation.client, !accessRevoked
     ? observation.kind === "completed" ? observation.reference : pinnedSource?.artifactId ?? null : null);
   const activeTarget = useRef(editorTarget); activeTarget.current = editorTarget;
@@ -234,7 +233,7 @@ export function MailComposeForm({
   const editorOperationPending = editorTarget !== null && (editorState?.target !== editorTarget || editorState.kind === "loading" || (editorState.kind === "ready" && editorState.operation !== null));
   const editorCanSwitch = editorTarget === null || mailEditorCanSwitch(editorState, editorTarget, editorNeedsSave);
   const submission = generation.state.kind === "idle" || generation.state.kind === "ready" ? generation.state.submission : undefined;
-  const manualActive = (attemptOwnsSelection && attempt.source === null && observation.kind !== "completed") || observation.kind === "manual" || (generation.runId === null && observation.kind === "error" &&
+  const manualActive = (attemptOwnsSelection && attempt?.source === null && observation.kind !== "completed") || observation.kind === "manual" || (generation.runId === null && observation.kind === "error" &&
     !["unauthorized", "forbidden", "identity_mismatch"].includes(observation.reason));
   const { subject, body } = manualEdit.draft;
   const visibleArtifacts = rememberMailArtifact(artifacts, observation);
@@ -251,8 +250,8 @@ export function MailComposeForm({
 
   useEffect(() => {
     const attempt = generationAttempt.current;
-    if (attempt && (attempt.owner !== generation.client ||
-      (generation.runId !== attempt.parentRunId && generation.runId !== attempt.receipt?.target.runId))) generationAttempt.current = null;
+    if (attempt && !mailAttemptOwnsSelection(attempt, generation.client, generation.runId)) generationAttempt.current = null;
+    else if (attempt?.receipt && "target" in generation.state && generation.state.target === attempt.receipt.target) attempt.enteredResult = true;
     if (["error", "empty", "refused", "failed", "cancelled"].includes(observation.kind)) generationAttempt.current = null;
     if (observation.kind === "error" && ["unauthorized", "forbidden", "identity_mismatch"].includes(observation.reason)) revoke();
     else setArtifacts((current) => rememberMailArtifact(current, observation));
@@ -263,13 +262,7 @@ export function MailComposeForm({
     hasUnsavedDraft: () => activeTarget.current !== null && !mailEditorCanSwitch(editorStateRef.current, activeTarget.current, editorNeedsSaveRef.current),
     onSelectGarden,
     allowNavigation: ({ currentLocation, nextLocation }) => {
-      const pending = generationAttempt.current;
-      if (!requestPending.current || !pending?.receipt || pending.owner !== generation.client || currentLocation.pathname !== nextLocation.pathname) return false;
-      const expected = new URLSearchParams(pending.sourceSearch);
-      expected.set("runId", pending.receipt.target.runId);
-      expected.set("organizationId", generation.client.scope.organizationId);
-      return currentLocation.search.replace(/^\?/u, "") === pending.sourceSearch &&
-        nextLocation.search.replace(/^\?/u, "") === expected.toString() && currentLocation.hash === nextLocation.hash;
+      return requestPending.current && mailAcceptanceNavigation(generationAttempt.current, generation.client, currentLocation, nextLocation);
     },
     operationPending: () => {
       if (requestPending.current) return true;
@@ -311,7 +304,7 @@ export function MailComposeForm({
     if (parsed.kind !== "accepted") return;
     const input = { ...mailInputToWire(parsed.value) };
     const attempt: MailGenerationAttempt = { owner: generation.client, source: manualActive ? null : editorTarget,
-      parentRunId: generation.runId, sourceSearch: searchParams.toString(), preserve, value: null, receipt: null };
+      parentRunId: generation.runId, sourceSearch: searchParams.toString(), preserve, enteredResult: false, value: null, receipt: null };
     requestPending.current = true; setRecoveryPending(true);
     generationAttempt.current = attempt;
     setChooseInheritance(false); setSubmissionMessage(null);

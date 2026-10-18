@@ -71,7 +71,7 @@ async function inspectSSR() {
   const result = {
     head, sourceSha256: createHash("sha256").update(source).digest("hex"),
     node: process.version, react: React.version, typescript: ts.version,
-    mode: values["require-recovery-action"] ? "require-recovery-action" : "inspect-current-gap",
+    mode: values["require-recovery-action"] ? "require-recovery-action" : "contract-recovery-controls",
     unknown: { runId: null, actionCount: unknown.actions.length, actions: unknown.actions.map(text) },
     acceptedUnknown: { runId: "synthetic-accepted-run", actionCount: acceptedUnknown.actions.length },
     observationFailed: { actionCount: observed.actions.length, actions: observed.actions.map(text), callbackCountAfterExplicitClick: retries },
