@@ -45,9 +45,11 @@ try{
   await home(page).click();await page.getByRole("link",{name:"画像を準備する",exact:true}).click();await select(page).waitFor();assert.equal(await select(page).inputValue(),f.gardenB);paths.push("/image-prep");return {paths,storage:await saved(page)};
  });
  await check("G378-03","通信失敗→再試行・現在一覧並び替え後も明示B",async()=>{
+  await open();await select(page).selectOption(f.gardenB);
   await page.route("**/api/v1/organizations",r=>r.abort("failed"));await page.reload();await page.locator(".garden-panel").getByText("園情報を取得できませんでした。時間をおいて再度お試しください。",{exact:true}).waitFor();assert.equal(await selected(page).count(),0);
   await page.unroute("**/api/v1/organizations");await page.getByRole("button",{name:"もう一度確認する",exact:true}).click();await select(page).waitFor();assert.equal(await select(page).inputValue(),f.gardenB);
-  await f.database.prepare("UPDATE organization SET name='ああ園B' WHERE id=?").bind(f.gardenB).run();await page.reload();await select(page).waitFor();assert.equal(await select(page).inputValue(),f.gardenB);await f.database.prepare("UPDATE organization SET name='さくら園B（合成）' WHERE id=?").bind(f.gardenB).run();return {afterRetry:f.gardenB,afterReorder:f.gardenB};
+  const orderBefore=await select(page).locator("option").evaluateAll(nodes=>nodes.map(node=>node.value));const member=await f.database.prepare("SELECT created_at FROM member WHERE user_id=? AND organization_id=?").bind(f.owner.id,f.gardenB).first();let orderAfter;
+  try{await f.database.prepare("UPDATE member SET created_at=? WHERE user_id=? AND organization_id=?").bind(member.created_at-10000,f.owner.id,f.gardenB).run();await page.reload();await select(page).waitFor();orderAfter=await select(page).locator("option").evaluateAll(nodes=>nodes.map(node=>node.value));assert.notDeepEqual(orderAfter,orderBefore);assert.equal(await select(page).inputValue(),f.gardenB);}finally{await f.database.prepare("UPDATE member SET created_at=? WHERE user_id=? AND organization_id=?").bind(member.created_at,f.owner.id,f.gardenB).run();}return {afterRetry:f.gardenB,afterReorder:f.gardenB,orderBefore,orderAfter};
  });
  await check("G378-04","不正・別本人・非所属候補を画面で採用しない",async()=>{
   const observations=[];for(const raw of ["{",JSON.stringify({version:2,userId:f.owner.id,gardenId:f.gardenB}),"x".repeat(2049),JSON.stringify({version:1,userId:f.owner.id,gardenId:" outside "}),JSON.stringify({version:1,userId:f.owner.id,gardenId:"outside"}),JSON.stringify({version:1,userId:f.admin.id,gardenId:f.gardenB})]){

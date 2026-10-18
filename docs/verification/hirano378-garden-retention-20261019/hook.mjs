@@ -15,8 +15,9 @@ try{
  await check("G378-03: 同scope refresh/並び替え/失敗→retryは確認済memoryを優先",async()=>{
   await page.evaluate(id=>window.gardenProbe.choose(id),f.gardenB);await page.waitForFunction(id=>window.gardenProbe.state.selectedGardenId===id,f.gardenB);
   await page.evaluate(()=>sessionStorage.removeItem("minori.garden-selection.v1"));
-  await f.database.prepare("UPDATE organization SET name='ああ園B' WHERE id=?").bind(f.gardenB).run();await page.evaluate(()=>window.gardenProbe.refresh());await ready();assert.equal((await value()).selectedGardenId,f.gardenB);
-  await page.route("**/api/v1/organizations",r=>r.fulfill({status:503,body:"unavailable"}),{times:1});await page.evaluate(()=>window.gardenProbe.refresh());await page.waitForFunction(()=>window.gardenProbe.state.kind==="failed");await page.evaluate(()=>window.gardenProbe.refresh());await ready();assert.equal((await value()).selectedGardenId,f.gardenB);return await value();
+  const orderBefore=(await value()).gardens.map(g=>g.id);const member=await f.database.prepare("SELECT created_at FROM member WHERE user_id=? AND organization_id=?").bind(f.owner.id,f.gardenB).first();let orderAfter;
+  try{await f.database.prepare("UPDATE member SET created_at=? WHERE user_id=? AND organization_id=?").bind(member.created_at-10000,f.owner.id,f.gardenB).run();await page.evaluate(()=>window.gardenProbe.refresh());await ready();orderAfter=(await value()).gardens.map(g=>g.id);assert.notDeepEqual(orderAfter,orderBefore);assert.equal((await value()).selectedGardenId,f.gardenB);
+  await page.route("**/api/v1/organizations",r=>r.fulfill({status:503,body:"unavailable"}),{times:1});await page.evaluate(()=>window.gardenProbe.refresh());await page.waitForFunction(()=>window.gardenProbe.state.kind==="failed");await page.evaluate(()=>window.gardenProbe.refresh());await ready();assert.equal((await value()).selectedGardenId,f.gardenB);return {state:await value(),orderBefore,orderAfter};}finally{await f.database.prepare("UPDATE member SET created_at=? WHERE user_id=? AND organization_id=?").bind(member.created_at,f.owner.id,f.gardenB).run();}
  });
  await check("G378-09: 同園/不正ID/旧choose callbackは保存しない",async()=>{
   const before=await page.evaluate(()=>sessionStorage.getItem("minori.garden-selection.v1"));
