@@ -54,7 +54,8 @@ public struct NativeTransportResponse: Equatable, Sendable {
 
 public struct BridgeSecurityPolicy: Sendable {
   private let allowedHosts: Set<String>
-  private let maximumResponseBytes: Int
+  let maximumResponseBytes: Int
+  private let loopbackPort: Int?
 
   private static let allowedMethods: Set<String> = ["GET", "POST", "PUT", "PATCH", "DELETE"]
   private static let credentialRequestHeaders: Set<String> = [
@@ -74,20 +75,37 @@ public struct BridgeSecurityPolicy: Sendable {
   public init(allowedHosts: Set<String>, maximumResponseBytes: Int = 2 * 1_024 * 1_024) {
     self.allowedHosts = Set(allowedHosts.map { $0.lowercased() })
     self.maximumResponseBytes = maximumResponseBytes
+    self.loopbackPort = nil
   }
+
+  #if DEBUG
+    init(loopbackPort: Int, maximumResponseBytes: Int) {
+      precondition([5995, 5996].contains(loopbackPort))
+      self.allowedHosts = ["127.0.0.1"]
+      self.maximumResponseBytes = maximumResponseBytes
+      self.loopbackPort = loopbackPort
+    }
+  #endif
 
   public func validateDestination(_ url: URL) throws {
     guard
       let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
-      components.scheme?.lowercased() == "https",
       let host = components.host?.lowercased(),
       allowedHosts.contains(host),
       components.user == nil,
       components.password == nil,
-      components.fragment == nil,
-      components.port == nil || components.port == 443
+      components.fragment == nil
     else {
       throw BridgePolicyError.destinationNotAllowed
+    }
+    if let loopbackPort {
+      guard components.scheme == "http", host == "127.0.0.1", components.port == loopbackPort else {
+        throw BridgePolicyError.destinationNotAllowed
+      }
+    } else {
+      guard components.scheme?.lowercased() == "https",
+        components.port == nil || components.port == 443
+      else { throw BridgePolicyError.destinationNotAllowed }
     }
   }
 
