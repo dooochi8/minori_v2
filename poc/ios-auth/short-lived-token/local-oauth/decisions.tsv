@@ -1,0 +1,7 @@
+ts	phase	decision	why	evidence	result
+2026-10-19T03:28:00+09:00	start	既存準備PoCからローカル互換実験を追加する	固定mainと専有範囲が親から許可された	PLAN.md	実装着手
+2026-10-19T03:28:00+09:00	dependencies	coreとOAuth Providerを1.7.5へ固定する	製品版とpeer条件が一致しMITである	package.json	registry照合済み
+2026-10-18T18:23:18Z	correction	前2行の時刻は手入力の誤った推定値であり実測時刻ではない	現在時刻の取得で未来時刻と判明した	date UTC出力	前2行の内容は維持し時刻の証拠性を撤回
+2026-10-18T18:29:06.562Z	protocol	公式resource linkを明示しnative public clientと実同意を使う	未設定ではinvalid_target、web loopbackはinvalid_redirect_uriで拒否された	evidence/2026-10-18T18-29-06-562Z-dolReJ.json	23caseと53HTTP応答を観測
+2026-10-18T18:29:06.562Z	interpretation	refresh試験には独立した正規grantを使う	code再使用拒否はcode由来refreshも削除するため、同じgrantの後続成功は期待できない	code-reuse-rejectedとrefreshケース	旧red保全、別grantでrotationとreplayを確認
+2026-10-18T18:29:06.562Z	boundary	native loopback port可変とJWT即時失効の限界を明記する	公式のport例外とrevoke後JWT200を製品受入成功に読み替えない	RECEIPT.mdとdocs	製品統合、iOS、採用を未実施のまま維持

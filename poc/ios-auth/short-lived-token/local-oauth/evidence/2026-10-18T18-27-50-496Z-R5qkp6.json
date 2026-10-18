@@ -1,0 +1,1835 @@
+{
+  "startedAt": "2026-10-18T18:27:50.496Z",
+  "node": "v24.11.0",
+  "base": "17e8a17a021d08a527d5086ec4854253194e68f7",
+  "boundary": "standalone loopback OAuth; synthetic users; no product/iOS/Keychain acceptance",
+  "cases": [
+    {
+      "name": "real-signup-verification-login",
+      "result": "pass"
+    },
+    {
+      "name": "session-backed-public-client-no-secret",
+      "result": "pass"
+    },
+    {
+      "name": "authorization-code-S256-PKCE-exchange",
+      "result": "pass"
+    },
+    {
+      "name": "code-reuse-rejected",
+      "result": "pass"
+    },
+    {
+      "name": "missing-challenge",
+      "result": "pass"
+    },
+    {
+      "name": "plain-challenge",
+      "result": "pass"
+    },
+    {
+      "name": "redirect-path-mismatch",
+      "result": "pass"
+    },
+    {
+      "name": "redirect-trailing-slash",
+      "result": "pass"
+    },
+    {
+      "name": "unregistered-resource",
+      "result": "pass"
+    },
+    {
+      "name": "unsupported-scope",
+      "result": "pass"
+    },
+    {
+      "name": "missing-verifier",
+      "result": "pass"
+    },
+    {
+      "name": "wrong-verifier",
+      "result": "pass"
+    },
+    {
+      "name": "exchange-redirect-mismatch",
+      "result": "pass"
+    },
+    {
+      "name": "wrong-audience",
+      "result": "pass"
+    },
+    {
+      "name": "wrong-issuer",
+      "result": "pass"
+    },
+    {
+      "name": "insufficient-scope",
+      "result": "pass"
+    },
+    {
+      "name": "expiry-boundary-official-verifier-clock",
+      "result": "pass"
+    },
+    {
+      "name": "tampered-signature-rejected",
+      "result": "pass"
+    },
+    {
+      "name": "CSRF-untrusted-origin-rejected-by-library",
+      "result": "pass"
+    },
+    {
+      "name": "refresh-rotation-and-replay-family-observation",
+      "result": "pass"
+    },
+    {
+      "name": "concurrent-refresh-single-winner-local-SQLite",
+      "result": "pass"
+    },
+    {
+      "name": "refresh-revoke-and-offline-JWT-limit",
+      "result": "pass"
+    },
+    {
+      "name": "official-JWT-plugin-session-token-route-disabled",
+      "result": "pass"
+    }
+  ],
+  "http": [
+    {
+      "name": "signup",
+      "method": "POST",
+      "pathname": "/api/auth/sign-up/email",
+      "requestQueryKeys": [],
+      "requestBody": {
+        "email": "string",
+        "password": "string",
+        "name": "string"
+      },
+      "cookiePresent": false,
+      "clientSecretPresent": false,
+      "status": 200,
+      "responseHeaderNames": [
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "token": "null",
+        "user": {
+          "name": "string",
+          "email": "string",
+          "emailVerified": "boolean",
+          "image": "null",
+          "createdAt": "string",
+          "updatedAt": "string",
+          "id": "string"
+        }
+      },
+      "location": null
+    },
+    {
+      "name": "verify-email",
+      "method": "GET",
+      "pathname": "/api/auth/verify-email",
+      "requestQueryKeys": [
+        "callbackURL",
+        "token"
+      ],
+      "requestBody": "null",
+      "cookiePresent": false,
+      "clientSecretPresent": false,
+      "status": 302,
+      "responseHeaderNames": [
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "location",
+        "transfer-encoding"
+      ],
+      "responseShape": "null",
+      "location": {
+        "origin": "http://127.0.0.1:5997",
+        "pathname": "/",
+        "queryKeys": [],
+        "error": null
+      }
+    },
+    {
+      "name": "login",
+      "method": "POST",
+      "pathname": "/api/auth/sign-in/email",
+      "requestQueryKeys": [],
+      "requestBody": {
+        "email": "string",
+        "password": "string"
+      },
+      "cookiePresent": false,
+      "clientSecretPresent": false,
+      "status": 200,
+      "responseHeaderNames": [
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "set-cookie",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "redirect": "boolean",
+        "token": "string",
+        "user": {
+          "name": "string",
+          "email": "string",
+          "emailVerified": "boolean",
+          "image": "null",
+          "createdAt": "string",
+          "updatedAt": "string",
+          "id": "string"
+        }
+      },
+      "location": null
+    },
+    {
+      "name": "create-client",
+      "method": "POST",
+      "pathname": "/api/auth/oauth2/create-client",
+      "requestQueryKeys": [],
+      "requestBody": {
+        "client_name": "string",
+        "redirect_uris": [
+          "string"
+        ],
+        "token_endpoint_auth_method": "string",
+        "grant_types": [
+          "string",
+          "string"
+        ],
+        "response_types": [
+          "string"
+        ],
+        "scope": "string",
+        "application_type": "string"
+      },
+      "cookiePresent": true,
+      "clientSecretPresent": false,
+      "status": 201,
+      "responseHeaderNames": [
+        "cache-control",
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "pragma",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "client_id": "string",
+        "scope": "string",
+        "user_id": "string",
+        "client_id_issued_at": "number",
+        "client_name": "string",
+        "redirect_uris": [
+          "string"
+        ],
+        "token_endpoint_auth_method": "string",
+        "grant_types": [
+          "string",
+          "string"
+        ],
+        "response_types": [
+          "string"
+        ],
+        "application_type": "string",
+        "disabled": "boolean",
+        "dpop_bound_access_tokens": "boolean",
+        "resources": [
+          "string"
+        ]
+      },
+      "location": null
+    },
+    {
+      "name": "authorize-positive",
+      "method": "GET",
+      "pathname": "/api/auth/oauth2/authorize",
+      "requestQueryKeys": [
+        "client_id",
+        "code_challenge",
+        "code_challenge_method",
+        "redirect_uri",
+        "resource",
+        "response_type",
+        "scope",
+        "state"
+      ],
+      "requestBody": "null",
+      "cookiePresent": true,
+      "clientSecretPresent": false,
+      "status": 200,
+      "responseHeaderNames": [
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "redirect": "boolean",
+        "url": "string"
+      },
+      "location": {
+        "origin": "http://127.0.0.1:5997",
+        "pathname": "/consent",
+        "queryKeys": [
+          "ba_iat",
+          "ba_param",
+          "ba_param",
+          "ba_param",
+          "ba_param",
+          "ba_param",
+          "ba_param",
+          "ba_param",
+          "ba_param",
+          "ba_param",
+          "ba_param",
+          "ba_param",
+          "client_id",
+          "code_challenge",
+          "code_challenge_method",
+          "exp",
+          "redirect_uri",
+          "resource",
+          "response_type",
+          "scope",
+          "sig",
+          "state"
+        ],
+        "error": null
+      }
+    },
+    {
+      "name": "authorize-positive-consent",
+      "method": "POST",
+      "pathname": "/api/auth/oauth2/consent",
+      "requestQueryKeys": [],
+      "requestBody": {
+        "accept": "boolean",
+        "oauth_query": "string"
+      },
+      "cookiePresent": true,
+      "clientSecretPresent": false,
+      "status": 200,
+      "responseHeaderNames": [
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "redirect": "boolean",
+        "url": "string"
+      },
+      "location": {
+        "origin": "http://127.0.0.1:5998",
+        "pathname": "/callback",
+        "queryKeys": [
+          "code",
+          "iss",
+          "state"
+        ],
+        "error": null
+      }
+    },
+    {
+      "name": "authorize-positive-callback",
+      "method": "GET",
+      "pathname": "/callback",
+      "requestQueryKeys": [
+        "code",
+        "iss",
+        "state"
+      ],
+      "requestBody": "null",
+      "cookiePresent": false,
+      "clientSecretPresent": false,
+      "status": 200,
+      "responseHeaderNames": [
+        "connection",
+        "date",
+        "keep-alive",
+        "transfer-encoding"
+      ],
+      "responseShape": "null",
+      "location": null
+    },
+    {
+      "name": "exchange-positive",
+      "method": "POST",
+      "pathname": "/api/auth/oauth2/token",
+      "requestQueryKeys": [],
+      "requestBody": {
+        "grant_type": "string",
+        "client_id": "string",
+        "code": "string",
+        "redirect_uri": "string",
+        "code_verifier": "string"
+      },
+      "cookiePresent": false,
+      "clientSecretPresent": false,
+      "status": 200,
+      "responseHeaderNames": [
+        "cache-control",
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "pragma",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "access_token": "string",
+        "expires_in": "number",
+        "expires_at": "number",
+        "token_type": "string",
+        "refresh_token": "string",
+        "scope": "string"
+      },
+      "location": null
+    },
+    {
+      "name": "resource-read",
+      "method": "GET",
+      "pathname": "/resource/read",
+      "requestQueryKeys": [],
+      "requestBody": "null",
+      "cookiePresent": false,
+      "clientSecretPresent": false,
+      "status": 200,
+      "responseHeaderNames": [
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "accepted": "boolean",
+        "subjectHash": "string"
+      },
+      "location": null
+    },
+    {
+      "name": "code-reuse",
+      "method": "POST",
+      "pathname": "/api/auth/oauth2/token",
+      "requestQueryKeys": [],
+      "requestBody": {
+        "grant_type": "string",
+        "client_id": "string",
+        "code": "string",
+        "redirect_uri": "string",
+        "code_verifier": "string"
+      },
+      "cookiePresent": false,
+      "clientSecretPresent": false,
+      "status": 400,
+      "responseHeaderNames": [
+        "cache-control",
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "pragma",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "error_description": "string",
+        "error": "string"
+      },
+      "error": "invalid_grant",
+      "location": null
+    },
+    {
+      "name": "missing-challenge",
+      "method": "GET",
+      "pathname": "/api/auth/oauth2/authorize",
+      "requestQueryKeys": [
+        "client_id",
+        "redirect_uri",
+        "resource",
+        "response_type",
+        "scope",
+        "state"
+      ],
+      "requestBody": "null",
+      "cookiePresent": true,
+      "clientSecretPresent": false,
+      "status": 200,
+      "responseHeaderNames": [
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "redirect": "boolean",
+        "url": "string"
+      },
+      "location": {
+        "origin": "http://127.0.0.1:5998",
+        "pathname": "/callback",
+        "queryKeys": [
+          "error",
+          "error_description",
+          "iss",
+          "state"
+        ],
+        "error": "invalid_request"
+      }
+    },
+    {
+      "name": "plain-challenge",
+      "method": "GET",
+      "pathname": "/api/auth/oauth2/authorize",
+      "requestQueryKeys": [
+        "client_id",
+        "code_challenge",
+        "code_challenge_method",
+        "redirect_uri",
+        "resource",
+        "response_type",
+        "scope",
+        "state"
+      ],
+      "requestBody": "null",
+      "cookiePresent": true,
+      "clientSecretPresent": false,
+      "status": 200,
+      "responseHeaderNames": [
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "redirect": "boolean",
+        "url": "string"
+      },
+      "location": {
+        "origin": "http://127.0.0.1:5998",
+        "pathname": "/callback",
+        "queryKeys": [
+          "error",
+          "error_description",
+          "iss",
+          "state"
+        ],
+        "error": "invalid_request"
+      }
+    },
+    {
+      "name": "redirect-path-mismatch",
+      "method": "GET",
+      "pathname": "/api/auth/oauth2/authorize",
+      "requestQueryKeys": [
+        "client_id",
+        "code_challenge",
+        "code_challenge_method",
+        "redirect_uri",
+        "resource",
+        "response_type",
+        "scope",
+        "state"
+      ],
+      "requestBody": "null",
+      "cookiePresent": true,
+      "clientSecretPresent": false,
+      "status": 200,
+      "responseHeaderNames": [
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "redirect": "boolean",
+        "url": "string"
+      },
+      "location": {
+        "origin": "http://127.0.0.1:5997",
+        "pathname": "/api/auth/error",
+        "queryKeys": [
+          "error",
+          "error_description"
+        ],
+        "error": "invalid_redirect"
+      }
+    },
+    {
+      "name": "redirect-trailing-slash",
+      "method": "GET",
+      "pathname": "/api/auth/oauth2/authorize",
+      "requestQueryKeys": [
+        "client_id",
+        "code_challenge",
+        "code_challenge_method",
+        "redirect_uri",
+        "resource",
+        "response_type",
+        "scope",
+        "state"
+      ],
+      "requestBody": "null",
+      "cookiePresent": true,
+      "clientSecretPresent": false,
+      "status": 200,
+      "responseHeaderNames": [
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "redirect": "boolean",
+        "url": "string"
+      },
+      "location": {
+        "origin": "http://127.0.0.1:5997",
+        "pathname": "/api/auth/error",
+        "queryKeys": [
+          "error",
+          "error_description"
+        ],
+        "error": "invalid_redirect"
+      }
+    },
+    {
+      "name": "unregistered-resource",
+      "method": "GET",
+      "pathname": "/api/auth/oauth2/authorize",
+      "requestQueryKeys": [
+        "client_id",
+        "code_challenge",
+        "code_challenge_method",
+        "redirect_uri",
+        "resource",
+        "response_type",
+        "scope",
+        "state"
+      ],
+      "requestBody": "null",
+      "cookiePresent": true,
+      "clientSecretPresent": false,
+      "status": 200,
+      "responseHeaderNames": [
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "redirect": "boolean",
+        "url": "string"
+      },
+      "location": {
+        "origin": "http://127.0.0.1:5998",
+        "pathname": "/callback",
+        "queryKeys": [
+          "error",
+          "error_description",
+          "iss",
+          "state"
+        ],
+        "error": "invalid_target"
+      }
+    },
+    {
+      "name": "unsupported-scope",
+      "method": "GET",
+      "pathname": "/api/auth/oauth2/authorize",
+      "requestQueryKeys": [
+        "client_id",
+        "code_challenge",
+        "code_challenge_method",
+        "redirect_uri",
+        "resource",
+        "response_type",
+        "scope",
+        "state"
+      ],
+      "requestBody": "null",
+      "cookiePresent": true,
+      "clientSecretPresent": false,
+      "status": 200,
+      "responseHeaderNames": [
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "redirect": "boolean",
+        "url": "string"
+      },
+      "location": {
+        "origin": "http://127.0.0.1:5998",
+        "pathname": "/callback",
+        "queryKeys": [
+          "error",
+          "error_description",
+          "iss",
+          "state"
+        ],
+        "error": "invalid_scope"
+      }
+    },
+    {
+      "name": "missing-verifier-authorize",
+      "method": "GET",
+      "pathname": "/api/auth/oauth2/authorize",
+      "requestQueryKeys": [
+        "client_id",
+        "code_challenge",
+        "code_challenge_method",
+        "redirect_uri",
+        "resource",
+        "response_type",
+        "scope",
+        "state"
+      ],
+      "requestBody": "null",
+      "cookiePresent": true,
+      "clientSecretPresent": false,
+      "status": 200,
+      "responseHeaderNames": [
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "redirect": "boolean",
+        "url": "string"
+      },
+      "location": {
+        "origin": "http://127.0.0.1:5998",
+        "pathname": "/callback",
+        "queryKeys": [
+          "code",
+          "iss",
+          "state"
+        ],
+        "error": null
+      }
+    },
+    {
+      "name": "missing-verifier-authorize-callback",
+      "method": "GET",
+      "pathname": "/callback",
+      "requestQueryKeys": [
+        "code",
+        "iss",
+        "state"
+      ],
+      "requestBody": "null",
+      "cookiePresent": false,
+      "clientSecretPresent": false,
+      "status": 200,
+      "responseHeaderNames": [
+        "connection",
+        "date",
+        "keep-alive",
+        "transfer-encoding"
+      ],
+      "responseShape": "null",
+      "location": null
+    },
+    {
+      "name": "missing-verifier",
+      "method": "POST",
+      "pathname": "/api/auth/oauth2/token",
+      "requestQueryKeys": [],
+      "requestBody": {
+        "grant_type": "string",
+        "client_id": "string",
+        "code": "string",
+        "redirect_uri": "string",
+        "code_verifier": "string"
+      },
+      "cookiePresent": false,
+      "clientSecretPresent": false,
+      "status": 400,
+      "responseHeaderNames": [
+        "cache-control",
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "pragma",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "error_description": "string",
+        "error": "string"
+      },
+      "error": "invalid_request",
+      "location": null
+    },
+    {
+      "name": "wrong-verifier-authorize",
+      "method": "GET",
+      "pathname": "/api/auth/oauth2/authorize",
+      "requestQueryKeys": [
+        "client_id",
+        "code_challenge",
+        "code_challenge_method",
+        "redirect_uri",
+        "resource",
+        "response_type",
+        "scope",
+        "state"
+      ],
+      "requestBody": "null",
+      "cookiePresent": true,
+      "clientSecretPresent": false,
+      "status": 200,
+      "responseHeaderNames": [
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "redirect": "boolean",
+        "url": "string"
+      },
+      "location": {
+        "origin": "http://127.0.0.1:5998",
+        "pathname": "/callback",
+        "queryKeys": [
+          "code",
+          "iss",
+          "state"
+        ],
+        "error": null
+      }
+    },
+    {
+      "name": "wrong-verifier-authorize-callback",
+      "method": "GET",
+      "pathname": "/callback",
+      "requestQueryKeys": [
+        "code",
+        "iss",
+        "state"
+      ],
+      "requestBody": "null",
+      "cookiePresent": false,
+      "clientSecretPresent": false,
+      "status": 200,
+      "responseHeaderNames": [
+        "connection",
+        "date",
+        "keep-alive",
+        "transfer-encoding"
+      ],
+      "responseShape": "null",
+      "location": null
+    },
+    {
+      "name": "wrong-verifier",
+      "method": "POST",
+      "pathname": "/api/auth/oauth2/token",
+      "requestQueryKeys": [],
+      "requestBody": {
+        "grant_type": "string",
+        "client_id": "string",
+        "code": "string",
+        "redirect_uri": "string",
+        "code_verifier": "string"
+      },
+      "cookiePresent": false,
+      "clientSecretPresent": false,
+      "status": 401,
+      "responseHeaderNames": [
+        "cache-control",
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "pragma",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "error_description": "string",
+        "error": "string"
+      },
+      "error": "invalid_request",
+      "location": null
+    },
+    {
+      "name": "exchange-redirect-mismatch-authorize",
+      "method": "GET",
+      "pathname": "/api/auth/oauth2/authorize",
+      "requestQueryKeys": [
+        "client_id",
+        "code_challenge",
+        "code_challenge_method",
+        "redirect_uri",
+        "resource",
+        "response_type",
+        "scope",
+        "state"
+      ],
+      "requestBody": "null",
+      "cookiePresent": true,
+      "clientSecretPresent": false,
+      "status": 200,
+      "responseHeaderNames": [
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "redirect": "boolean",
+        "url": "string"
+      },
+      "location": {
+        "origin": "http://127.0.0.1:5998",
+        "pathname": "/callback",
+        "queryKeys": [
+          "code",
+          "iss",
+          "state"
+        ],
+        "error": null
+      }
+    },
+    {
+      "name": "exchange-redirect-mismatch-authorize-callback",
+      "method": "GET",
+      "pathname": "/callback",
+      "requestQueryKeys": [
+        "code",
+        "iss",
+        "state"
+      ],
+      "requestBody": "null",
+      "cookiePresent": false,
+      "clientSecretPresent": false,
+      "status": 200,
+      "responseHeaderNames": [
+        "connection",
+        "date",
+        "keep-alive",
+        "transfer-encoding"
+      ],
+      "responseShape": "null",
+      "location": null
+    },
+    {
+      "name": "exchange-redirect-mismatch",
+      "method": "POST",
+      "pathname": "/api/auth/oauth2/token",
+      "requestQueryKeys": [],
+      "requestBody": {
+        "grant_type": "string",
+        "client_id": "string",
+        "code": "string",
+        "redirect_uri": "string",
+        "code_verifier": "string"
+      },
+      "cookiePresent": false,
+      "clientSecretPresent": false,
+      "status": 400,
+      "responseHeaderNames": [
+        "cache-control",
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "pragma",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "error_description": "string",
+        "error": "string"
+      },
+      "error": "invalid_grant",
+      "location": null
+    },
+    {
+      "name": "wrong-audience",
+      "method": "GET",
+      "pathname": "/resource/wrong-aud",
+      "requestQueryKeys": [],
+      "requestBody": "null",
+      "cookiePresent": false,
+      "clientSecretPresent": false,
+      "status": 401,
+      "responseHeaderNames": [
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "accepted": "boolean",
+        "error": "string"
+      },
+      "error": "invalid_token",
+      "location": null
+    },
+    {
+      "name": "wrong-issuer",
+      "method": "GET",
+      "pathname": "/resource/wrong-issuer",
+      "requestQueryKeys": [],
+      "requestBody": "null",
+      "cookiePresent": false,
+      "clientSecretPresent": false,
+      "status": 401,
+      "responseHeaderNames": [
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "accepted": "boolean",
+        "error": "string"
+      },
+      "error": "invalid_token",
+      "location": null
+    },
+    {
+      "name": "insufficient-scope",
+      "method": "GET",
+      "pathname": "/resource/write",
+      "requestQueryKeys": [],
+      "requestBody": "null",
+      "cookiePresent": false,
+      "clientSecretPresent": false,
+      "status": 403,
+      "responseHeaderNames": [
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "accepted": "boolean",
+        "error": "string"
+      },
+      "error": "insufficient_scope",
+      "location": null
+    },
+    {
+      "name": "before-exp",
+      "method": "GET",
+      "pathname": "/resource/before-exp",
+      "requestQueryKeys": [],
+      "requestBody": "null",
+      "cookiePresent": false,
+      "clientSecretPresent": false,
+      "status": 200,
+      "responseHeaderNames": [
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "accepted": "boolean",
+        "subjectHash": "string"
+      },
+      "location": null
+    },
+    {
+      "name": "at-exp",
+      "method": "GET",
+      "pathname": "/resource/at-exp",
+      "requestQueryKeys": [],
+      "requestBody": "null",
+      "cookiePresent": false,
+      "clientSecretPresent": false,
+      "status": 401,
+      "responseHeaderNames": [
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "accepted": "boolean",
+        "error": "string"
+      },
+      "error": "invalid_token",
+      "location": null
+    },
+    {
+      "name": "after-exp",
+      "method": "GET",
+      "pathname": "/resource/after-exp",
+      "requestQueryKeys": [],
+      "requestBody": "null",
+      "cookiePresent": false,
+      "clientSecretPresent": false,
+      "status": 401,
+      "responseHeaderNames": [
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "accepted": "boolean",
+        "error": "string"
+      },
+      "error": "invalid_token",
+      "location": null
+    },
+    {
+      "name": "tampered-signature",
+      "method": "GET",
+      "pathname": "/resource/read",
+      "requestQueryKeys": [],
+      "requestBody": "null",
+      "cookiePresent": false,
+      "clientSecretPresent": false,
+      "status": 401,
+      "responseHeaderNames": [
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "accepted": "boolean",
+        "error": "string"
+      },
+      "error": "invalid_token",
+      "location": null
+    },
+    {
+      "name": "csrf-create-client",
+      "method": "POST",
+      "pathname": "/api/auth/oauth2/create-client",
+      "requestQueryKeys": [],
+      "requestBody": {
+        "client_name": "string",
+        "redirect_uris": [
+          "string"
+        ],
+        "token_endpoint_auth_method": "string"
+      },
+      "cookiePresent": true,
+      "clientSecretPresent": false,
+      "status": 403,
+      "responseHeaderNames": [
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "message": "string",
+        "code": "string"
+      },
+      "location": null
+    },
+    {
+      "name": "refresh-authorize",
+      "method": "GET",
+      "pathname": "/api/auth/oauth2/authorize",
+      "requestQueryKeys": [
+        "client_id",
+        "code_challenge",
+        "code_challenge_method",
+        "redirect_uri",
+        "resource",
+        "response_type",
+        "scope",
+        "state"
+      ],
+      "requestBody": "null",
+      "cookiePresent": true,
+      "clientSecretPresent": false,
+      "status": 200,
+      "responseHeaderNames": [
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "redirect": "boolean",
+        "url": "string"
+      },
+      "location": {
+        "origin": "http://127.0.0.1:5998",
+        "pathname": "/callback",
+        "queryKeys": [
+          "code",
+          "iss",
+          "state"
+        ],
+        "error": null
+      }
+    },
+    {
+      "name": "refresh-authorize-callback",
+      "method": "GET",
+      "pathname": "/callback",
+      "requestQueryKeys": [
+        "code",
+        "iss",
+        "state"
+      ],
+      "requestBody": "null",
+      "cookiePresent": false,
+      "clientSecretPresent": false,
+      "status": 200,
+      "responseHeaderNames": [
+        "connection",
+        "date",
+        "keep-alive",
+        "transfer-encoding"
+      ],
+      "responseShape": "null",
+      "location": null
+    },
+    {
+      "name": "refresh-exchange",
+      "method": "POST",
+      "pathname": "/api/auth/oauth2/token",
+      "requestQueryKeys": [],
+      "requestBody": {
+        "grant_type": "string",
+        "client_id": "string",
+        "code": "string",
+        "redirect_uri": "string",
+        "code_verifier": "string"
+      },
+      "cookiePresent": false,
+      "clientSecretPresent": false,
+      "status": 200,
+      "responseHeaderNames": [
+        "cache-control",
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "pragma",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "access_token": "string",
+        "expires_in": "number",
+        "expires_at": "number",
+        "token_type": "string",
+        "refresh_token": "string",
+        "scope": "string"
+      },
+      "location": null
+    },
+    {
+      "name": "refresh-scope-escalation",
+      "method": "POST",
+      "pathname": "/api/auth/oauth2/token",
+      "requestQueryKeys": [],
+      "requestBody": {
+        "grant_type": "string",
+        "client_id": "string",
+        "refresh_token": "string",
+        "scope": "string"
+      },
+      "cookiePresent": false,
+      "clientSecretPresent": false,
+      "status": 400,
+      "responseHeaderNames": [
+        "cache-control",
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "pragma",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "error_description": "string",
+        "error": "string"
+      },
+      "error": "invalid_scope",
+      "location": null
+    },
+    {
+      "name": "refresh-rotate",
+      "method": "POST",
+      "pathname": "/api/auth/oauth2/token",
+      "requestQueryKeys": [],
+      "requestBody": {
+        "grant_type": "string",
+        "client_id": "string",
+        "refresh_token": "string",
+        "scope": "string"
+      },
+      "cookiePresent": false,
+      "clientSecretPresent": false,
+      "status": 200,
+      "responseHeaderNames": [
+        "cache-control",
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "pragma",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "access_token": "string",
+        "expires_in": "number",
+        "expires_at": "number",
+        "token_type": "string",
+        "refresh_token": "string",
+        "scope": "string"
+      },
+      "location": null
+    },
+    {
+      "name": "refreshed-resource",
+      "method": "GET",
+      "pathname": "/resource/read",
+      "requestQueryKeys": [],
+      "requestBody": "null",
+      "cookiePresent": false,
+      "clientSecretPresent": false,
+      "status": 200,
+      "responseHeaderNames": [
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "accepted": "boolean",
+        "subjectHash": "string"
+      },
+      "location": null
+    },
+    {
+      "name": "refresh-old-replay",
+      "method": "POST",
+      "pathname": "/api/auth/oauth2/token",
+      "requestQueryKeys": [],
+      "requestBody": {
+        "grant_type": "string",
+        "client_id": "string",
+        "refresh_token": "string"
+      },
+      "cookiePresent": false,
+      "clientSecretPresent": false,
+      "status": 400,
+      "responseHeaderNames": [
+        "cache-control",
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "pragma",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "error_description": "string",
+        "error": "string"
+      },
+      "error": "invalid_grant",
+      "location": null
+    },
+    {
+      "name": "refresh-successor-after-replay",
+      "method": "POST",
+      "pathname": "/api/auth/oauth2/token",
+      "requestQueryKeys": [],
+      "requestBody": {
+        "grant_type": "string",
+        "client_id": "string",
+        "refresh_token": "string"
+      },
+      "cookiePresent": false,
+      "clientSecretPresent": false,
+      "status": 400,
+      "responseHeaderNames": [
+        "cache-control",
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "pragma",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "error_description": "string",
+        "error": "string"
+      },
+      "error": "invalid_grant",
+      "location": null
+    },
+    {
+      "name": "concurrent-authorize",
+      "method": "GET",
+      "pathname": "/api/auth/oauth2/authorize",
+      "requestQueryKeys": [
+        "client_id",
+        "code_challenge",
+        "code_challenge_method",
+        "redirect_uri",
+        "resource",
+        "response_type",
+        "scope",
+        "state"
+      ],
+      "requestBody": "null",
+      "cookiePresent": true,
+      "clientSecretPresent": false,
+      "status": 200,
+      "responseHeaderNames": [
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "redirect": "boolean",
+        "url": "string"
+      },
+      "location": {
+        "origin": "http://127.0.0.1:5998",
+        "pathname": "/callback",
+        "queryKeys": [
+          "code",
+          "iss",
+          "state"
+        ],
+        "error": null
+      }
+    },
+    {
+      "name": "concurrent-authorize-callback",
+      "method": "GET",
+      "pathname": "/callback",
+      "requestQueryKeys": [
+        "code",
+        "iss",
+        "state"
+      ],
+      "requestBody": "null",
+      "cookiePresent": false,
+      "clientSecretPresent": false,
+      "status": 200,
+      "responseHeaderNames": [
+        "connection",
+        "date",
+        "keep-alive",
+        "transfer-encoding"
+      ],
+      "responseShape": "null",
+      "location": null
+    },
+    {
+      "name": "concurrent-exchange",
+      "method": "POST",
+      "pathname": "/api/auth/oauth2/token",
+      "requestQueryKeys": [],
+      "requestBody": {
+        "grant_type": "string",
+        "client_id": "string",
+        "code": "string",
+        "redirect_uri": "string",
+        "code_verifier": "string"
+      },
+      "cookiePresent": false,
+      "clientSecretPresent": false,
+      "status": 200,
+      "responseHeaderNames": [
+        "cache-control",
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "pragma",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "access_token": "string",
+        "expires_in": "number",
+        "expires_at": "number",
+        "token_type": "string",
+        "refresh_token": "string",
+        "scope": "string"
+      },
+      "location": null
+    },
+    {
+      "name": "concurrent-b",
+      "method": "POST",
+      "pathname": "/api/auth/oauth2/token",
+      "requestQueryKeys": [],
+      "requestBody": {
+        "grant_type": "string",
+        "client_id": "string",
+        "refresh_token": "string"
+      },
+      "cookiePresent": false,
+      "clientSecretPresent": false,
+      "status": 400,
+      "responseHeaderNames": [
+        "cache-control",
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "pragma",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "error_description": "string",
+        "error": "string"
+      },
+      "error": "invalid_grant",
+      "location": null
+    },
+    {
+      "name": "concurrent-a",
+      "method": "POST",
+      "pathname": "/api/auth/oauth2/token",
+      "requestQueryKeys": [],
+      "requestBody": {
+        "grant_type": "string",
+        "client_id": "string",
+        "refresh_token": "string"
+      },
+      "cookiePresent": false,
+      "clientSecretPresent": false,
+      "status": 200,
+      "responseHeaderNames": [
+        "cache-control",
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "pragma",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "access_token": "string",
+        "expires_in": "number",
+        "expires_at": "number",
+        "token_type": "string",
+        "refresh_token": "string",
+        "scope": "string"
+      },
+      "location": null
+    },
+    {
+      "name": "revoke-authorize",
+      "method": "GET",
+      "pathname": "/api/auth/oauth2/authorize",
+      "requestQueryKeys": [
+        "client_id",
+        "code_challenge",
+        "code_challenge_method",
+        "redirect_uri",
+        "resource",
+        "response_type",
+        "scope",
+        "state"
+      ],
+      "requestBody": "null",
+      "cookiePresent": true,
+      "clientSecretPresent": false,
+      "status": 200,
+      "responseHeaderNames": [
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "redirect": "boolean",
+        "url": "string"
+      },
+      "location": {
+        "origin": "http://127.0.0.1:5998",
+        "pathname": "/callback",
+        "queryKeys": [
+          "code",
+          "iss",
+          "state"
+        ],
+        "error": null
+      }
+    },
+    {
+      "name": "revoke-authorize-callback",
+      "method": "GET",
+      "pathname": "/callback",
+      "requestQueryKeys": [
+        "code",
+        "iss",
+        "state"
+      ],
+      "requestBody": "null",
+      "cookiePresent": false,
+      "clientSecretPresent": false,
+      "status": 200,
+      "responseHeaderNames": [
+        "connection",
+        "date",
+        "keep-alive",
+        "transfer-encoding"
+      ],
+      "responseShape": "null",
+      "location": null
+    },
+    {
+      "name": "revoke-exchange",
+      "method": "POST",
+      "pathname": "/api/auth/oauth2/token",
+      "requestQueryKeys": [],
+      "requestBody": {
+        "grant_type": "string",
+        "client_id": "string",
+        "code": "string",
+        "redirect_uri": "string",
+        "code_verifier": "string"
+      },
+      "cookiePresent": false,
+      "clientSecretPresent": false,
+      "status": 200,
+      "responseHeaderNames": [
+        "cache-control",
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "pragma",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "access_token": "string",
+        "expires_in": "number",
+        "expires_at": "number",
+        "token_type": "string",
+        "refresh_token": "string",
+        "scope": "string"
+      },
+      "location": null
+    },
+    {
+      "name": "refresh-revoke",
+      "method": "POST",
+      "pathname": "/api/auth/oauth2/revoke",
+      "requestQueryKeys": [],
+      "requestBody": {
+        "client_id": "string",
+        "token": "string",
+        "token_type_hint": "string"
+      },
+      "cookiePresent": false,
+      "clientSecretPresent": false,
+      "status": 200,
+      "responseHeaderNames": [
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "transfer-encoding"
+      ],
+      "responseShape": "null",
+      "location": null
+    },
+    {
+      "name": "revoked-refresh",
+      "method": "POST",
+      "pathname": "/api/auth/oauth2/token",
+      "requestQueryKeys": [],
+      "requestBody": {
+        "grant_type": "string",
+        "client_id": "string",
+        "refresh_token": "string"
+      },
+      "cookiePresent": false,
+      "clientSecretPresent": false,
+      "status": 400,
+      "responseHeaderNames": [
+        "cache-control",
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "pragma",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "error_description": "string",
+        "error": "string"
+      },
+      "error": "invalid_grant",
+      "location": null
+    },
+    {
+      "name": "JWT-after-refresh-revoke",
+      "method": "GET",
+      "pathname": "/resource/read",
+      "requestQueryKeys": [],
+      "requestBody": "null",
+      "cookiePresent": false,
+      "clientSecretPresent": false,
+      "status": 200,
+      "responseHeaderNames": [
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "accepted": "boolean",
+        "subjectHash": "string"
+      },
+      "location": null
+    },
+    {
+      "name": "disabled-token",
+      "method": "GET",
+      "pathname": "/api/auth/token",
+      "requestQueryKeys": [],
+      "requestBody": "null",
+      "cookiePresent": true,
+      "clientSecretPresent": false,
+      "status": 404,
+      "responseHeaderNames": [
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "transfer-encoding"
+      ],
+      "responseShape": "null",
+      "location": null
+    }
+  ],
+  "correlation": {
+    "userHash": "d32d7bb38ef448d10e5b207981d1ddd4531ee6af2462ebf9fa5cd6e3dbf0b8ea",
+    "sessionHash": "52b14e83d033a8b10fffebf1e7d17172a0ebcca3d915ba2f75eb7007d93e253e",
+    "sessionTokenHash": "5cdd49a02c02b658857031043069c3a95f8a1aef15c41adf00753cb7542c69e0",
+    "clientHash": "44a8fd9836aeda275530f842249ee50f31cab0b7e056fa3da7b64ba22326b07c",
+    "refreshRow": {
+      "idHash": "2534742ebda2bf2d06daf1ba95091b2343c97a20428b74fd669843483b087db7",
+      "userHash": "d32d7bb38ef448d10e5b207981d1ddd4531ee6af2462ebf9fa5cd6e3dbf0b8ea",
+      "sessionHash": "52b14e83d033a8b10fffebf1e7d17172a0ebcca3d915ba2f75eb7007d93e253e",
+      "clientHash": "44a8fd9836aeda275530f842249ee50f31cab0b7e056fa3da7b64ba22326b07c",
+      "authorizationCodeHash": "b9149a42ddb63bd9f153c6b6771e70d6001192b2aa39384531f5f941e81a330a",
+      "storedTokenHash": "fe953f2f5f66c203e671049334f3b6934fb9a1808ee43ce8ed92426a17fc07cb"
+    }
+  },
+  "sources": {
+    "fixture.mjs": "41be5d568754923ee8ba5e320ee8e57fe37604f3ad85e4a61268c44ce1e21820",
+    "run.mjs": "a6dc74ad8bbfb47cd4a227208ca7b5c4bbd1fb35198dfcabcd7d4eb2c65a02b2",
+    "package.json": "7386c73d52ac7f2ade3d27f2e39ae447c4361e09c5fa391e63a6dcd28875f9ab",
+    "pnpm-lock.yaml": "adf4bc1631aaeaad738b6f9193994f90cfc0f5e7fd44376807a994f4420d0b54"
+  },
+  "migration": {
+    "schemaHash": "a7a8d78918b9249b1b8c5aaa42891af9f8e5ba7dba5608334ffee00067fc2873",
+    "tables": [
+      "account",
+      "jwks",
+      "oauthAccessToken",
+      "oauthClient",
+      "oauthClientAssertion",
+      "oauthClientResource",
+      "oauthConsent",
+      "oauthRefreshToken",
+      "oauthResource",
+      "session",
+      "user",
+      "verification"
+    ]
+  },
+  "client": {
+    "authMethod": "none",
+    "secretPresent": false,
+    "applicationType": "native",
+    "redirectUris": [
+      "http://127.0.0.1:5998/callback"
+    ]
+  },
+  "token": {
+    "issuer": "http://127.0.0.1:5997/api/auth",
+    "audience": "https://minori-poc.invalid/api",
+    "scope": "read:probe offline_access",
+    "ttl": 300,
+    "typ": "at+jwt",
+    "alg": "EdDSA",
+    "codeHash": "fac22e7ed5ee39c981deb47a68592b4507815d6ea9f4dd85c26884ca633123a1",
+    "accessHash": "4aadfa4e9fb1fd78ddc8db5d0790cc9c80763005d55242f9c115e164b2717cb5",
+    "refreshHash": "0635b45f7e36d89f69567edb319abfa49e2a1218728f3cdd7c171ec4b8a92198",
+    "subjectHash": "d32d7bb38ef448d10e5b207981d1ddd4531ee6af2462ebf9fa5cd6e3dbf0b8ea"
+  },
+  "refresh": {
+    "oldHash": "f10f495520747085723811bd9420e95a1072321414e9595e1cca4ea769bac0c7",
+    "nextHash": "a2b5503ad18edd96df3f5f863860932e7ae6758823dd5e399d32e1c252ba452f",
+    "replayStatus": 400,
+    "successorAfterReplayStatus": 400
+  },
+  "concurrentRefresh": [
+    200,
+    400
+  ],
+  "offlineJwtAfterRevoke": "still accepted; not live session/membership authorization",
+  "db": {
+    "user": 1,
+    "session": 1,
+    "oauthClient": 1,
+    "oauthConsent": 1,
+    "oauthRefreshToken": 0,
+    "jwks": 1
+  },
+  "cleanup": {
+    "authPortClosed": true,
+    "callbackPortClosed": true,
+    "fixtureDisposed": true
+  },
+  "finishedAt": "2026-10-18T18:27:51.052Z",
+  "result": "pass"
+}
