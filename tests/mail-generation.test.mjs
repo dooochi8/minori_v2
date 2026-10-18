@@ -1,0 +1,134 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { MAIL_REPLY_FIXTURES } from "../packages/contracts/dist/index.js";
+import {
+  attachMailSource, createMailManualEdit, editMailManualField,
+  mailRunLocation, mailSourceLocation, observeMailRun, rememberMailArtifact, selectMailGarden, mailResultScopeInvalid,
+} from "../apps/client/dist/types/app/mail-compose/generation-model.js";
+import { mailNavigationClearsResult, mailNavigationDiscardsInput } from "../apps/client/dist/types/app/mail-compose/model.js";
+
+const original = MAIL_REPLY_FIXTURES[0].draft;
+function run(id = "mail-one", overrides = {}) {
+  return { runId: id, organizationId: "garden-two", userId: "owner", featureId: "mail", status: "succeeded", settlementStatus: "settled", outcome: { kind: "completed", code: null }, result: { kind: "text", reference: `artifact-${id}`, content: JSON.stringify(original) }, artifactIds: [], ...overrides };
+}
+const observe = (record) => observeMailRun({ kind: "ready", run: record }, record.runId);
+
+test("構造化メールはcompletedと本文・精算状態を確認し、原文の空白を消さない", () => {
+  const draft = { subject: "  件名  ", body: "\n 本文🌱 \n" };
+  for (const settlementStatus of ["settled", "reconciliation_pending"]) {
+    const result = observe(run("mail-one", { settlementStatus, result: { kind: "text", reference: "a", content: JSON.stringify(draft) } }));
+    assert.equal(result.kind, "completed");
+    assert.deepEqual(result.original, draft);
+    assert.equal(result.settlementPending, settlementStatus === "reconciliation_pending");
+  }
+  for (const overrides of [
+    { outcome: null }, { outcome: { kind: "failed", code: null } }, { featureId: "seisaku" },
+    { settlementStatus: "not_started" }, { result: null },
+    { result: { kind: "text", reference: "a", content: "plain legacy text" } },
+    { result: { kind: "text", reference: "a", content: '{"subject":"","body":""}' } },
+  ]) assert.equal(observe(run("mail-one", overrides)).kind, "error");
+});
+
+test("empty・refused・failed・cancelled・受付不明を完成と区別する", () => {
+  for (const kind of ["empty", "refused", "failed", "cancelled"]) {
+    const result = observe(run("mail-one", { status: kind === "cancelled" ? "cancelled" : "failed", result: null, outcome: { kind, code: null } }));
+    assert.equal(result.kind, kind);
+    assert.deepEqual(rememberMailArtifact([], result), []);
+  }
+  const unknown = observe(run("mail-one", { status: "running", result: null, outcome: null, settlementStatus: "reconciliation_pending" }));
+  assert.equal(unknown.kind, "acceptance_unknown");
+  assert.equal(observeMailRun({ kind: "acceptance_unknown" }, null).kind, "acceptance_unknown");
+  assert.equal(observe(run("mail-one", { status: "queued", result: null, outcome: null, settlementStatus: "not_started" })).kind, "waiting");
+});
+
+test("生成後の編集値は共通Editorへ任せ、メール側にはRunとartifactだけを残す", () => {
+  const first = observe(run());
+  let artifacts = rememberMailArtifact([], first);
+  assert.deepEqual(artifacts, [{ runId: "mail-one", artifactId: "artifact-mail-one" }]);
+  assert.equal(rememberMailArtifact(artifacts, first), artifacts);
+  artifacts = rememberMailArtifact(artifacts, observe(run("mail-two")));
+  assert.equal(artifacts.length, 2);
+  assert.equal(Object.hasOwn(artifacts[0], "text"), false);
+  assert.equal(Object.hasOwn(artifacts[0], "draft"), false);
+  assert.deepEqual(first.original, original);
+});
+
+test("未認可・読込中・旧Runの遅延結果を新しい編集対象として登録しない", () => {
+  const artifacts = rememberMailArtifact([], observe(run()));
+  for (const observation of [
+    observeMailRun({ kind: "loading" }, "mail-one"),
+    observeMailRun({ kind: "ready", run: run() }, "mail-two"),
+    observeMailRun({ kind: "error", reason: "unauthorized" }, "mail-one"),
+    observeMailRun({ kind: "error", reason: "forbidden" }, "mail-one"),
+  ]) assert.equal(rememberMailArtifact(artifacts, observation), artifacts);
+});
+
+test("生成前の手動編集は保持し、legacyの全体取込は本文が厳密に空の場合に限る", () => {
+  let edit = editMailManualField(createMailManualEdit(), "subject", "既存件名");
+  edit = attachMailSource(edit, "件名のような行\n本文のような行");
+  assert.deepEqual(edit.draft, { subject: "既存件名", body: "件名のような行\n本文のような行" });
+  assert.equal(attachMailSource(edit, "別の出力"), edit);
+  edit = editMailManualField(edit, "body", " ");
+  assert.equal(attachMailSource(edit, "別の出力"), edit);
+  edit = editMailManualField(edit, "body", "");
+  assert.equal(edit.revision, 4);
+  assert.equal(edit.draft.body, "");
+  assert.equal(edit.draft.subject, "既存件名");
+});
+
+test("結果の往復URLは園と他queryを保ち、初回の同園追加で入力破棄としない", () => {
+  const current = { pathname: "/ai/mail", search: "?unrelated=1" };
+  const accepted = { pathname: "/ai/mail", search: "?unrelated=1&runId=mail-one&organizationId=garden-two" };
+  assert.equal(mailNavigationDiscardsInput(current, accepted, "garden-two"), false);
+  assert.equal(mailNavigationDiscardsInput(accepted, { ...accepted, search: "?runId=mail-two&organizationId=garden-two" }, "garden-two"), false);
+  assert.equal(mailNavigationDiscardsInput(accepted, { ...accepted, search: "?runId=mail-two&organizationId=other" }, "garden-two"), true);
+  assert.equal(mailNavigationDiscardsInput(accepted, { ...accepted, pathname: "/runs" }, "garden-two"), true);
+  const returned = new URLSearchParams(mailRunLocation(accepted.search, "mail-two").slice(1));
+  assert.equal(returned.get("organizationId"), "garden-two");
+  assert.equal(returned.get("runId"), "mail-two");
+  assert.equal(returned.get("unrelated"), "1");
+  assert.equal(new URLSearchParams(mailRunLocation(accepted.search, null).slice(1)).has("runId"), false);
+});
+
+test("構造化された履歴結果はsourceを外して同じ本人・園の保存下書きを開く", () => {
+  const next = new URLSearchParams(mailSourceLocation("?sourceRunId=mail-one&organizationId=garden-two&keep=1", "mail-one", "garden-two").slice(1));
+  assert.equal(next.has("sourceRunId"), false);
+  assert.equal(next.get("runId"), "mail-one");
+  assert.equal(next.get("organizationId"), "garden-two");
+  assert.equal(next.get("keep"), "1");
+});
+
+test("履歴source URLも非先頭の所属園へ復元し、園欠落・非所属は拒否する", () => {
+  const state = { kind: "ready", gardens: [{ id: "garden-one", name: "園1", slug: "one", role: "owner" }, { id: "garden-two", name: "園2", slug: "two", role: "owner" }], selectedGardenId: "garden-one" };
+  for (const key of ["sourceRunId", "runId"]) {
+    const params = new URLSearchParams({ [key]: "mail-one", organizationId: "garden-two" });
+    assert.equal(selectMailGarden(state, params).selectedGardenId, "garden-two");
+    assert.equal(mailResultScopeInvalid(state, params), false);
+    params.set("organizationId", "not-a-member");
+    assert.equal(mailResultScopeInvalid(state, params), true);
+    params.delete("organizationId");
+    assert.equal(mailResultScopeInvalid(state, params), true);
+  }
+  assert.equal(selectMailGarden(state, new URLSearchParams()), state);
+  assert.equal(mailResultScopeInvalid(state, new URLSearchParams()), false);
+});
+
+test("園切替で承認したquery解除だけを一回の確認対象とし、別の移動を許可しない", () => {
+  const current = { pathname: "/ai/mail", search: "?sourceRunId=old&organizationId=garden-two&keep=1" };
+  assert.equal(mailNavigationClearsResult(current, { pathname: "/ai/mail", search: "?keep=1" }), true);
+  for (const next of [
+    { pathname: "/runs", search: "?keep=1" },
+    { pathname: "/ai/mail", search: "?keep=changed" },
+    { pathname: "/ai/mail", search: "?runId=new&organizationId=garden-one&keep=1" },
+    { pathname: "/ai/mail", search: "?sourceRunId=other&keep=1" },
+  ]) assert.equal(mailNavigationClearsResult(current, next), false);
+});
+
+
+test("受付済み結果の一時取得失敗は受付不明と分け、手動生成へ戻さない", () => {
+  const target = { runId: "accepted-run", activation: Symbol("run") };
+  const state = { kind: "observation_failed", target, reason: "unavailable" };
+  assert.deepEqual(observeMailRun(state, "accepted-run"), { kind: "observation_failed", runId: "accepted-run" });
+  assert.deepEqual(rememberMailArtifact([], observeMailRun(state, "accepted-run")), []);
+});

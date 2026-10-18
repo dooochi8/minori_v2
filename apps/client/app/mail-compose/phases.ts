@@ -1,6 +1,6 @@
 import { parseMailInput, type MailInputField } from "@minori/contracts";
 
-export type MailCheckPhase = "input" | "privacy" | "unpublished";
+export type MailCheckPhase = "input" | "privacy" | "confirmed";
 
 export interface MailCheckDraft {
   readonly originalEmail: string;
@@ -39,7 +39,7 @@ function fieldMessage(field: MailInputField): string {
   }
 }
 
-function mailWire(draft: MailCheckDraft): {
+export function mailWire(draft: MailCheckDraft): {
   readonly original_email: string;
   readonly reply_points: string;
   readonly tone?: string;
@@ -66,5 +66,5 @@ export function reduceMailCheck(state: MailCheckState, action: MailCheckAction):
     return { phase: "privacy", error: null };
   }
   if (state.phase !== "privacy") return state;
-  return { phase: "unpublished", error: null };
+  return { phase: "confirmed", error: null };
 }

@@ -1,6 +1,6 @@
 import { YOUROKU_TEXT_MAX_LENGTH, parseYourokuInput, type YourokuInputField } from "@minori/contracts";
 
-export type YourokuCheckPhase = "input" | "privacy" | "unpublished";
+export type YourokuCheckPhase = "input" | "privacy" | "confirmed";
 
 export interface YourokuCheckDraft {
   readonly grade: string;
@@ -55,5 +55,5 @@ export function reduceYourokuCheck(state: YourokuCheckState, action: YourokuChec
     return { phase: "privacy", error: null };
   }
   if (state.phase !== "privacy") return state;
-  return { phase: "unpublished", error: null };
+  return { phase: "confirmed", error: null };
 }

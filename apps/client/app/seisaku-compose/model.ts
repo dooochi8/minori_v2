@@ -4,7 +4,10 @@ export function seisakuNavigationDiscardsInput(
   current: Readonly<{ pathname: string; search: string }>,
   next: Readonly<{ pathname: string; search: string }>,
 ): boolean {
-  return current.pathname !== next.pathname;
+  if (current.pathname !== next.pathname) return true;
+  const before = new URLSearchParams(current.search);
+  const after = new URLSearchParams(next.search);
+  return before.get("runId") !== after.get("runId") || before.get("organizationId") !== after.get("organizationId");
 }
 
 export type SeisakuCopyOutcome =

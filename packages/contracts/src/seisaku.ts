@@ -295,7 +295,7 @@ export const SEISAKU_FIXTURES = [
       duration: "10分",
       aim: "年長が新聞紙を丸める。",
       safety_notes: "丸めた新聞紙を顔にぶつけない。",
-      how_to_play: "かごに新聞紙の玉を入れる。",
+      how_to_play: "新聞紙の玉を手のひらで転がす。",
       arrangement: "玉を一つにする。",
     },
   },
@@ -309,7 +309,7 @@ export const SEISAKU_FIXTURES = [
     draft: {
       title: "秋のひも通し",
       materials: "大きいビーズ、ひも",
-      preparation: "大きいビーズとひもを盆に出す。",
+      preparation: "大きいビーズとひもを用意する。",
       steps: "保育者と一緒にひもへ通して輪にする。",
       duration: "15分",
       aim: "5〜6歳がひもへ通す。",

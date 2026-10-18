@@ -189,3 +189,15 @@ test("出力の空と壊れたJSONを下書きと区別する", () => {
     draft: { ...draft, title: "秋の落ち葉の貼り絵" },
   });
 });
+
+
+test("Fixture本文の付帯道具も入力素材の前提を守る", () => {
+  const tools = ["かご", "盆", "はさみ", "のり", "テープ", "ビーズ", "ひも", "布", "画用紙", "新聞紙", "落ち葉"];
+  for (const fixture of SEISAKU_FIXTURES) {
+    const text = draftText(fixture.draft);
+    for (const tool of tools) {
+      if (!text.includes(tool)) continue;
+      assert.equal(fixture.input.sourceMaterials.includes(tool), true, `${fixture.id} adds tool ${tool}`);
+    }
+  }
+});

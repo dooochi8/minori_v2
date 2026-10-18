@@ -5,17 +5,27 @@ import { yourokuNavigationDiscardsInput } from "./model";
 
 export function useYourokuNavigationGuard({
   hasInput,
+  locked,
+  canLeave,
   selectedGardenId,
   onSelectGarden,
+  allowRunChange,
+  onDiscard,
 }: {
   readonly hasInput: boolean;
+  readonly locked: boolean;
+  readonly canLeave: () => boolean;
+  readonly onDiscard: () => void;
+  readonly allowRunChange: (currentSearch: string, nextSearch: string, action: string) => boolean;
   readonly selectedGardenId: string;
   readonly onSelectGarden: (gardenId: string) => void;
 }) {
   const [pendingGardenId, setPendingGardenId] = useState<string | null>(null);
-  const shouldBlock = useCallback<BlockerFunction>(({ currentLocation, nextLocation }) => (
-    hasInput && yourokuNavigationDiscardsInput(currentLocation, nextLocation)
-  ), [hasInput]);
+  const committingGarden = useRef(false);
+  const shouldBlock = useCallback<BlockerFunction>(({ currentLocation, nextLocation, historyAction }) => (
+    (hasInput || locked) && !committingGarden.current && yourokuNavigationDiscardsInput(currentLocation, nextLocation)
+      && !(currentLocation.pathname === nextLocation.pathname && allowRunChange(currentLocation.search, nextLocation.search, historyAction))
+  ), [hasInput, locked, allowRunChange]);
   const blocker = useBlocker(shouldBlock);
 
   useEffect(() => {
@@ -30,10 +40,11 @@ export function useYourokuNavigationGuard({
 
   function chooseGarden(gardenId: string) {
     if (gardenId === selectedGardenId) return;
-    if (hasInput) {
+    if (hasInput || !canLeave()) {
       setPendingGardenId(gardenId);
       return;
     }
+    committingGarden.current = true;
     onSelectGarden(gardenId);
   }
 
@@ -43,11 +54,15 @@ export function useYourokuNavigationGuard({
   }
 
   function leave() {
+    if (!canLeave()) return;
     if (blocker.state === "blocked") {
       setPendingGardenId(null);
+      onDiscard();
       blocker.proceed();
     } else if (pendingGardenId !== null) {
       setPendingGardenId(null);
+      committingGarden.current = true;
+      onDiscard();
       onSelectGarden(pendingGardenId);
     }
   }
@@ -63,10 +78,12 @@ export function useYourokuNavigationGuard({
 
 export function YourokuLeaveDialog({
   destination,
+  locked,
   onStay,
   onLeave,
 }: {
   readonly destination: "navigation" | "garden";
+  readonly locked: boolean;
   readonly onStay: () => void;
   readonly onLeave: () => void;
 }) {
@@ -100,13 +117,14 @@ export function YourokuLeaveDialog({
     >
       <h2 id="youroku-leave-title">入力内容を破棄しますか？</h2>
       <p id="youroku-leave-description">
-        {destination === "garden" ? "園を切り替えると" : "この編集画面から移動すると"}、入力した学年・今年のエピソード・前年度記録・文案・校正が失われます。自動保存はされません。必要な内容は、編集画面に戻ってコピーしてください。
+        {destination === "garden" ? "園を切り替えると" : "この編集画面から移動すると"}、入力した学年・今年のエピソード・前年度記録と、保存前の編集が失われます。生成後の保存済み下書きは実行結果から開き直せます。保存が終わっているか確認してください。
       </p>
+      {locked ? <p role="status">保存などの操作が終わるまで移動をお待ちください。</p> : null}
       <div className="youroku-leave-dialog__actions">
         <button ref={stayRef} className="youroku-leave-dialog__stay" type="button" onClick={onStay}>
           編集を続ける
         </button>
-        <button className="youroku-leave-dialog__discard" type="button" onClick={onLeave}>
+        <button className="youroku-leave-dialog__discard" disabled={locked} type="button" onClick={onLeave}>
           {destination === "garden" ? "破棄して園を切り替える" : "破棄して移動"}
         </button>
       </div>
