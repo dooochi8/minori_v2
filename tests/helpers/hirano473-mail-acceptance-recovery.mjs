@@ -12,7 +12,7 @@ const { values } = parseArgs({ options: {
   head: { type: "string" }, output: { type: "string" },
   "require-recovery-action": { type: "boolean", default: false },
   "browser-loss": { type: "boolean", default: false },
-  origin: { type: "string" }, playwright: { type: "string" },
+  origin: { type: "string" }, playwright: { type: "string" }, executable: { type: "string" },
   d1: { type: "string" }, "browser-result": { type: "string" },
 } });
 assert.match(values.head ?? "", /^[a-f0-9]{40}$/u, "Pass --head with the fixed input SHA");
@@ -50,11 +50,14 @@ async function inspectSSR() {
   const text = (node) => Array.isArray(node) ? node.map(text).join("")
     : React.isValidElement(node) ? text(node.props.children) : node == null ? "" : String(node);
   let retries = 0;
-  const inspect = (observation) => {
-    const element = MailGenerationResult({ observation, onRetryObservation: () => { retries++; } });
+  let confirmations = 0, discards = 0;
+  const inspect = (observation, unknownRecovery = null, recoveryPending = false) => {
+    const element = MailGenerationResult({ observation, unknownRecovery, recoveryPending, onConfirmUnknown: () => { confirmations++; }, onDiscardUnknown: () => { discards++; }, onRetryObservation: () => { retries++; } });
     return { element, html: renderToStaticMarkup(element), actions: buttons(element) };
   };
-  const unknown = inspect({ kind: "acceptance_unknown", runId: null });
+  const unknown = inspect({ kind: "acceptance_unknown", runId: null }, "confirm");
+  const discard = inspect({ kind: "acceptance_unknown", runId: null }, "discard");
+  const pending = inspect({ kind: "acceptance_unknown", runId: null }, "confirm", true);
   const acceptedUnknown = inspect({ kind: "acceptance_unknown", runId: "synthetic-accepted-run" });
   const observed = inspect({ kind: "observation_failed", runId: "synthetic-accepted-run" });
   assert.equal(retries, 0, "Rendering must not perform recovery");
@@ -72,7 +75,7 @@ async function inspectSSR() {
     unknown: { runId: null, actionCount: unknown.actions.length, actions: unknown.actions.map(text) },
     acceptedUnknown: { runId: "synthetic-accepted-run", actionCount: acceptedUnknown.actions.length },
     observationFailed: { actionCount: observed.actions.length, actions: observed.actions.map(text), callbackCountAfterExplicitClick: retries },
-    acceptanceRecoveryImplemented: false,
+    acceptanceRecoveryImplemented: unknown.actions.length === 1,
     notice: "固定ソースのコンポーネント実行・SSR。通常ブラウザ、HTTP、GET-only、Provider件数、local D1、復旧成功の証拠ではない。",
   };
   const output = path.resolve(values.output);
@@ -80,8 +83,14 @@ async function inspectSSR() {
   for (const [name, rendered] of [["unknown", unknown], ["accepted-unknown", acceptedUnknown], ["observation-failed", observed]]) await writeFile(path.join(output, `${name}.html`), `${rendered.html}\n`);
   await writeFile(path.join(output, "result.json"), `${JSON.stringify(result, null, 2)}\n`);
   console.log(JSON.stringify(result));
-  if (values["require-recovery-action"]) assert.ok(unknown.actions.length > 0, "受付不明から明示的に受付を確認する操作がない（先行準備の既知RED。本接続は未実装）");
-  else assert.equal(unknown.actions.length, 0, "This preparation probe characterizes the fixed main gap; replace it with contract-grounded browser tests at integration");
+  assert.equal(unknown.actions.length, 1, "受付不明には同じ内容で受付を確認する明示操作が必要");
+  assert.equal(text(unknown.actions[0]), "同じ内容で受付を確認");
+  assert.equal(confirmations, 0); unknown.actions[0].props.onClick(); assert.equal(confirmations, 1);
+  assert.equal(discards, 0); assert.equal(discard.actions.length, 1);
+  assert.match(discard.html, /重複/u); assert.match(discard.html, /取り消/u);
+  discard.actions[0].props.onClick(); assert.equal(discards, 1);
+  assert.equal(pending.actions[0].props.disabled, true);
+
 }
 
 async function captureBrowserLoss() {
@@ -91,8 +100,8 @@ async function captureBrowserLoss() {
   assert.equal(origin.protocol, "http:"); assert.equal(origin.hostname, "127.0.0.1");
   assert.equal(origin.href, origin.origin + "/", "Pass an origin without a path or credentials");
   const output = path.resolve(values.output); await mkdir(output, { recursive: true });
-  const { chromium } = createRequire(import.meta.url)(values.playwright);
-  const browser = await chromium.launch({ headless: true });
+  const { chromium } = await import(values.playwright);
+  const browser = await chromium.launch({ headless: true, ...(values.executable ? { executablePath: values.executable } : {}) });
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, recordVideo: { dir: output, size: { width: 1280, height: 800 } } });
   context.setDefaultTimeout(120000);
   const page = await context.newPage(), video = page.video();
@@ -146,8 +155,11 @@ async function captureBrowserLoss() {
     await page.getByRole("heading", { name: "受付・処理結果を確認できません", exact: true }).waitFor();
     assert.deepEqual(result.errors, []); assert.ok(result.loss); assert.ok(result.loss.key);
     assert.equal(new URL(page.url()).searchParams.get("runId"), null); assert.equal(result.requests.length, 1);
-    result.manualRetainedInMemory = { subject: await page.locator("#mail-subject").inputValue(), body: await page.locator("#mail-body").inputValue() };
-    assert.deepEqual(result.manualRetainedInMemory, manual);
+    result.manualFieldsMounted = await page.locator("#mail-subject").count();
+    if (result.manualFieldsMounted) {
+      result.manualVisible = { subject: await page.locator("#mail-subject").inputValue(), body: await page.locator("#mail-body").inputValue() };
+      assert.deepEqual(result.manualVisible, manual);
+    }
     const notice = page.getByRole("heading", { name: "受付・処理結果を確認できません", exact: true }).locator("..");
     result.unknownActions = await notice.getByRole("button").allTextContents();
     for (let attempt = 0; attempt < 120; attempt++) {

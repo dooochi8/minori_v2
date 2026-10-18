@@ -11,6 +11,7 @@ export function useMailNavigationGuard({
   onNavigation,
   hasUnsavedDraft,
   operationPending,
+  allowNavigation,
 }: {
   readonly hasInput: boolean;
   readonly selectedGardenId: string;
@@ -18,10 +19,12 @@ export function useMailNavigationGuard({
   readonly onNavigation?: BlockerFunction;
   readonly hasUnsavedDraft?: () => boolean;
   readonly operationPending?: () => boolean;
+  readonly allowNavigation?: BlockerFunction;
 }) {
   const [pendingGardenId, setPendingGardenId] = useState<string | null>(null);
   const approvedGardenReset = useRef(false);
   const shouldBlock = useCallback<BlockerFunction>(({ currentLocation, nextLocation, historyAction }) => {
+    if (allowNavigation?.({ currentLocation, nextLocation, historyAction })) return false;
     onNavigation?.({ currentLocation, nextLocation, historyAction });
     if (approvedGardenReset.current && mailNavigationClearsResult(currentLocation, nextLocation)) {
       approvedGardenReset.current = false;
@@ -29,7 +32,7 @@ export function useMailNavigationGuard({
     }
     return ((operationPending?.() || hasUnsavedDraft?.()) && (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search)) ||
       (hasInput && mailNavigationDiscardsInput(currentLocation, nextLocation, selectedGardenId));
-  }, [hasInput, selectedGardenId, onNavigation, hasUnsavedDraft, operationPending]);
+  }, [hasInput, selectedGardenId, onNavigation, hasUnsavedDraft, operationPending, allowNavigation]);
   const blocker = useBlocker(shouldBlock);
 
   useEffect(() => {

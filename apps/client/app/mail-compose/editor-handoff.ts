@@ -1,8 +1,14 @@
 import type { MailReplyDraft } from "@minori/contracts";
+import type { TextClient } from "../text-generation/client";
 import type { TextRunReceipt, TextRunState } from "../text-generation/hooks";
 import type { TextEditorSeed, TextEditorState, TextEditorTarget } from "../shared-form/persistent-editor";
 
 export interface MailGenerationAttempt {
+  readonly owner: TextClient<"mail">;
+  readonly source: TextEditorTarget<"mail"> | null;
+  readonly parentRunId: string | null;
+  readonly sourceSearch: string;
+  readonly preserve: boolean;
   receipt: TextRunReceipt<"mail"> | null;
   value: Readonly<MailReplyDraft> | null;
 }
