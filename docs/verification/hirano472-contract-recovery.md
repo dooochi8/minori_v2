@@ -132,3 +132,17 @@ POST前のsetItem失敗は別に扱う。POST未実行のままメモリのpendi
 独立2設計とcross-judgeでBの結果/状態共用型を採用した。汎用error codeへ追加する案はDraft系へ受付固有の意味が漏れるため不採用。Runと受付を独立storeへ分ける案は移行が広いため不採用とした。正本文言まで厳密照合するため、APIの文言変更時はこの判定と検査を同時更新する。
 
 使い捨てhelperは `--quota-limit=1` でfeatureごとの実利用枠を使い切れる。これはサーバー起動時のローカル設定であり、HTTPによるquota解除やDB書換の制御は追加しない。stdin `evidence` は進行中dispatchを待ってD1をSELECTする。`stop` は同じ証拠取得後にサーバー/Miniflareを破棄してexit0となる。実API429の前後でRun/result/Provider/予約/credit/usage行を比較する。単なるブラウザ注入429と実APIの枯渇を区別して記録する。
+
+
+## 受付不明の再確認と元の引継ぎ（追加D）
+
+`submit/regenerate(input, {onAccepted})` の受付が不明になった場合、同じタブの `confirmUnknown()` は元の `onAccepted` を使う。明示的に渡した確認用callbackはその試行だけ元callbackを置き換え、両方を呼ばない。確認が再びunknownになっても元callbackは上書きせず、次の引数なし確認では元callbackへ戻る。202確定時だけ一度呼び、消費したpendingを再利用しない。consumerはunknown中も引継ぎ判断とAttemptを保持し、callback内で現在の対象との一致を確認する責務を持つ。共有fixtureの修正だけで各本番consumerの接続完了とはしない。
+
+pendingはメモリ内に、受付キー、JSON化した本文、親Run、元selection、元ready、元callbackを持つ。本文はキー保存・POST前にJSON化と復元後のobject検査を行い、失敗は `rejected/invalid` として未送信にする。初回と確認はこの固定JSONから毎回復元した値を既存client.submitへ渡す。元inputの後続変更やtoJSONの再評価で同一キーの本文を変えない。sessionStorageへ置くのは従来どおりscope別のキーだけで、本文やcallbackを保存しない。
+
+再生成の確認中も元readyのtarget/runを保持し、正規HTTP429では同じtargetのreadyへquota通知を付けて戻す。キー削除失敗時は `storage_blocked` を維持する。本人・園・機能・Run選択の変更では旧pendingの本文・callback・readyを破棄し、残存キーだけでdiscard操作へ閉じる。旧requestをabortし、旧応答からcallbackを適用しない。認可・応答scope・CAS・GETのみの再観察に関する既存client契約は変更しない。
+
+採用sketchからの契約上の逸脱はない。新しいwire APIは作らず、privateな固定JSONを既存submitへ戻す。単純な擬似Reactモデルのunit追加は行わず、修正前d389f188の実HTTP/browserで確認した「manual値がAI原文へ置換」「quota確認後readyではなくidle」を測るhelperを `tests/helpers/hirano472-recovery-carry.mjs` と `tests/helpers/hirano472-recovery-quota.mjs` に置く。両方とも親のrunnerから `{page, note}` を渡して呼ぶ。carryは通常枠、quotaは実APIの `--quota-limit=1` の独立した使い捨てfixtureを使う。ブラウザ・実Provider・全verify・CIの合否はこの文書だけでは確定せず、実行証拠を担当Issue/PRへ記録する。
+
+
+保存後の認可確認が通信喪失して `TextClientError("unavailable", true)` となった場合も、editorは保存結果不明の案内と既存stashへ接続し、待機中の追加入力を再読込後に比較・明示適用できるよう保持する。401/403/404やinvalidへは広げず、API clientの認可・CASは変更しない。stashは同じeditor targetのメモリ内だけであり、ページ自体のreload・終了やtarget変更を越える耐久性、離脱時の最善努力保存の完了を保証しない。`tests/helpers/hirano472-recovery-postauth.mjs` は実PUT200の後段get-session実200応答だけを失わせ、保存済みBと追加入力Cを区別して再読込・stash適用を確認する。
