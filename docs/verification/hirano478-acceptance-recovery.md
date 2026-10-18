@@ -75,7 +75,7 @@ HIRANO-478の通常画面 `/ai/youroku` を対象とする。基準mainは `17e8
 
 親の具体的許可により、Draft PR125の固定 `bc5fd97745de4dfa7afae22b5a9227b2c8eb5502` を準備branchへ通常mergeした。旧PR124観測版や中間版を直接取り込んでいない。PR125はmain未着地の依存であり、consumerのPRだけで独立にmainへ取り込めるとは扱わない。
 
-既存Inheritanceを同じ生成試行のtokenとして使い、元callbackをそのtokenへ束縛する。`accepted` と `acceptance_unknown` では準備を残し、確定拒否では該当試行だけを戻す。受付確認は元callbackを保持する共通 `confirmUnknown()` を引数なしで呼ぶ。現在client・親Run・editor target・試行が一致しないcallbackは適用しない。無関係なRunへの移動と履歴POPで古い引継ぎを破棄する。
+既存Inheritanceを同じ生成試行のtokenとして使い、元callbackをそのtokenへ束縛する。`accepted` と `acceptance_unknown` では準備を残し、確定拒否では該当試行だけを戻す。受付確認は元callbackを保持する共通 `confirmUnknown()` を引数なしで呼ぶ。現在client・親Run・editor target・試行が一致しないcallbackは適用しない。無関係なRunへの移動では古い引継ぎを破棄し、同じ本人・園・機能・Run内の表示queryだけの履歴POPでは保持する。
 
 本文が残らない場合だけ、重複し得る警告と確認checkboxを伴う明示解除を示す。解除は共通 `discardUnknown()` だけで行い、成功前に準備を捨てない。操作直前のrefで連打を止め、確認中の園・画面移動は操作完了まで止める。確定202の観察失敗は従来のGET-only再確認を使う。
 
@@ -113,7 +113,7 @@ HIRANO-478の通常画面 `/ai/youroku` を対象とする。基準mainは `17e8
 
 ## 2026-10-19 JST: 共有query修正版98の通常画面再受入
 
-固定PR125 `98d9879641e3957b7be4ba949423514732985239`（base main `17e8a17a021d08a527d5086ec4854253194e68f7`）を、旧要録head `7be755931a333aff34c2ce94d6baaf22cb77350e` へ通常mergeした。統合headは `7513e7296d97798a6dca612ba83cb451f4b09db9`、両親は旧要録headと固定98、競合0。旧headからの4パスは上流blobと一致し、要録・メール・製作consumer、API/client/contracts/DB/shared-formは旧treeと一致する。今回の要録固有追加はこの文書だけで、共通製品ソースを独自修正していない。
+固定PR125 `98d9879641e3957b7be4ba949423514732985239`（base main `17e8a17a021d08a527d5086ec4854253194e68f7`）を、旧要録head `7be755931a333aff34c2ce94d6baaf22cb77350e` へ通常mergeした。統合headは `7513e7296d97798a6dca612ba83cb451f4b09db9`、両親は旧要録headと固定98、競合0。旧headからの4パスは上流blobと一致し、要録・メール・製作consumer、API/client/contracts/DB/shared-formは旧treeと一致する。この統合時点の要録固有追加は文書だけであり、後述のPOP修正前の状態である。共通製品ソースを独自修正していない。
 
 契約追加Eを通常 `/ai/youroku` へ適用した。通常画面のquery操作UIは未観測であり、検証補助が `window.__reactRouterDataRouter.navigate` を呼ぶ条件を分けている。試験専用overlayを表示し、現在のReact rootのLocationContextに更新queryがcommitされたことを観測してから進む。製品query UIの追加、consumerから旧queryへの書戻し、bundleの差替えはない。
 
@@ -134,3 +134,29 @@ HIRANO-478の通常画面 `/ai/youroku` を対象とする。基準mainは `17e8
 今回の原本は `tmp/hirano478/query98-20261019/`。`integration.json`、`verify-exit.json`、`browser-suite.json`、`d1-audit.json`、`prior-evidence-applicability.json`、`video-entities.json` に対象版、絶対動画path、Run/Draft/Version/Snapshot、保存値hashを保持する。最初の非TTY起動ではstdin閉鎖とSIGTERM exit143でD1採取・disposeを確認できず、原本を `attempt1-stdin-closed/` へ保全した。TTY再起動後は事前のstdin evidenceで空DBを確認し、最終stopでD1採取・dispose・exit0を確認した。別の初回query補助も生成POST前にcommit観測が早く停止したため、2フレーム固定判定から実commitの待機へ修正し、失敗原本を残して製品変更なしで再検査した。
 
 この文書追記後の固定head・独立2レビュー・PR126/自然CI・Linearの最終読戻しは、PR本文と同Issueの終了記録に保存する。共有PR125は未merge依存であり、main統合・CI実行・動画添付・実Provider品質/実費/公開/runnable化/iOS実機/保持方針の元受入は別に残る。今回の限定受入をShippingやDoneにしない。
+
+
+## 2026-10-19 JST: query履歴POPの追加修正と再検証
+
+固定 `599000fbf71ff1d9efe0f584a05e22c766a93221` の同入力Sol6.1/high独立2レビューが、ともに同scopeのquery POPでInheritanceが消える経路を指摘した。両方の完了後に統合し、相互の回答は共有していない。以前の4query条件は `replace:true` だけであり、履歴POPの証拠として扱わない。
+
+未修正版の通常要録で、同じ本人・園・機能・Runの表示queryをPUSHしてから、受付不明中に実際のRouter POPで戻した。commitされたLocationContextとhistoryAction=POPを観測し、同じkey/body/pathの確認が実202で同じRunを返しても、画面は移動確認で止まり「実行結果を再確認」が現れなかった。D1はRun1・Mock1・成功精算済み・Draft0。このRED原本と失敗動画を保持した。
+
+製品修正 `30da74633eff266de798f69a200bd4df5034be51` は要録editorだけ。履歴actionだけを理由にInheritanceを捨てる条件と不要importを削除し、既存のRun変更・明示破棄・scope再mount・client/target/attempt照合を維持した。共有hook/API/client/DB/contractsや他consumerへの直接編集はない。React hookの新規mock試験は追加せず、既存の通常画面補助で実POPと保存値を検査する回帰手順を残した。
+
+- 修正版の通常要録で、初回／再生成 × 確認前／実202保留中のPOP4条件が成功。PUSHで作った表示query履歴を実POPで戻し、本人・園・機能・Runを変えず、最新commit queryの追加・変更・削除・複数値・空白を保持した。同key/body/path→同Run/parent、元callbackによる手動3欄の空欄・改行・末尾空白、GET-only再確認と追加POST0を照合した。
+- 同じ修正版で従来のREPLACE4条件も再検査した。通常13シナリオと独立quota1がexit0。保存409・PUT喪失・保存後auth喪失のstash回収、旧本人の実200/202拒否、Session401、園・機能切替、本文なし解除、非先頭園reload、quota429後の親保持・別key明示retryも再確認した。
+- `pnpm verify` は修正版・cleanで実プロセスexit0。基本563/API364/DB16、計943件。lint・型・境界・通常Web/API buildも成功。両fresh fixtureは同SHA・clean・Node24、事前stdin evidenceでRun0、最終stdin stopでD1採取・dispose・exit0を確認。通常build276ファイルは検査前後でhash一致、5983/5984の残存待受なし。
+- 同D1の通常24Run/Mock24/消費credit24/hold0、18Draft/明示版8/固定snapshot4。独立quotaは1/1/1/0。Run/parent/key/本人/園/機能、元AI、3欄Draft、V1、固定snapshot、保存値hashを照合した。本人切替後の旧202の子Draftは作成されない。費用は合成値のみ。
+- API/contracts/DB/shared-form/clientの不変treeと元証拠hashを再照合し、HTTP137応答・最新20版の既存証拠をその範囲だけ再利用した。新POP・query動画・review・CIには旧証拠を流用しない。
+
+修正版の連続動画はPOP2本とREPLACE2本、全て1280×900・全体decode exit0。入力から確認、応答喪失と同内容確認、query保持、結果、編集、明示保存、reload、復元、コピー、固定共有まで収録した。代表フレームを確認し、GUIでの全体再生・PR添付・添付読戻しは親の作業として未達を残す。
+
+| 条件 | 長さ・容量 | SHA-256 |
+| --- | --- | --- |
+| 確認前POP | 24.04秒・2,194,989 bytes | `f01a3896782d16eecf2fadd7b572607725a85cf46e737b2ccce7e75f2c9f777a` |
+| 実202保留中POP | 23.76秒・2,192,109 bytes | `203a5183aa6847d1469baadc11acdf2e5181582abbf7faef1046af51b623cf4d` |
+| 確認前REPLACE | 24.20秒・2,278,427 bytes | `f822343e806f46f5d02feed5a453507f11bac4d85b6548ab5688522c1ccb9941` |
+| 実202保留中REPLACE | 24.80秒・2,400,265 bytes | `7b4678149ce31ee938382fddcd8a829d31837a7261ea59e59113a8a51141b2a8` |
+
+原本は `tmp/hirano478/query98-pop-20261019/`。`red-evidence.json`、`verify-exit.json`、`browser-suite.json`、`d1-audit.json`、`video-entities.json` に対象版と絶対動画path・Run/Draft/Version/Snapshot・保存値を記録する。この文書だけの更新後に製品blob一致を照合し、最終固定headの独立2レビュー・通常push・自然CI・PR126・同じLinear IssueのIn Review読戻しを終了記録へ残す。PR125の未統合依存、CIの課金または利用上限gate、動画添付、実Provider/実費/本番/公開/runnable/iOS実機/保持方針等の元受入は残り、Done/Shipping/merge可能とは扱わない。
