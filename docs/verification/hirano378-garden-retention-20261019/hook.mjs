@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { chromium } from "/Users/norihitohirano/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs";
 process.env.HIRANO378_PORT="6004";process.env.HIRANO378_HOOK_PROBE="1";
 const label=process.argv[2]??"hook-01";assert.match(label,/^[a-z0-9-]+$/u);const out=`/private/tmp/hirano378-garden-retention-20261019/${label}`;await mkdir(out,{recursive:true});
 const report={surface:"real React hook supplemental probe with real Session and HTTP; not ordinary SPA acceptance",cases:[]};let f,browser,context,page;
+const root=fileURLToPath(new URL("../../../",import.meta.url));report.head=execFileSync("git",["rev-parse","HEAD"],{cwd:root,encoding:"utf8"}).trim();report.sourceHashes={};for(const path of ["apps/client/app/garden-hooks.ts","apps/client/app/garden-selection.ts","apps/client/app/offline-lifecycle.ts"]){report.sourceHashes[path]=createHash("sha256").update(await readFile(root+path)).digest("hex");}
 const value=()=>page.evaluate(()=>window.gardenProbe.state);
 const ready=()=>page.waitForFunction(()=>window.gardenProbe?.state.kind==="ready");
 async function check(name,fn){const r={name};report.cases.push(r);try{r.value=await fn();r.status="pass";}catch(e){r.status="fail";r.error=e.stack;}console.log(JSON.stringify(r));}

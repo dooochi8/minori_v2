@@ -1,0 +1,11 @@
+# c641598への同2context再レビュー
+
+回答・結果を除外したv2固定入力を、同じ新2contextへ同一promptで再配布した。対象c6415980e368a495cf7b33baee505c4e0da8072c、55source。manifest SHA256 `a137fdd2309312aabadaeba4a2a1c7743aa183a833ad8fd2cc8aeaf9979a1dfc`、prompt SHA256 `83eb1c763cd584001e5bc168215c6eb0fcc4de30a4453c2e0469fe8c7a1843c8`。両者終了後に統合した。
+
+両者が同じ2 warningを返した。URL表示B→内部既定Aの保存は専有外連携として未解決を維持。新しい所見は、remove拒否中のA logout→B login/logout→A loginで、単一の失効本人がBに置き換わりAが復活する経路だった。adapterと既存lifecycle試験の追加assertで実際にgarden-b≠undefinedの赤2件を観測した。
+
+本人別のdocument内失効集合へ変更し、物理removeまたはset成功時だけ集合をリセットした。Bのsetも拒否されmemory_onlyとなる派生を追加。関連31試験は通過した。既存lifecycle 13試験は維持した。通常画面の同document A→B→Aケースもharnessへ追加し、修正後commitでの結果をlocal final handoffへ残す。
+
+Aの2回目turn_contextはline107/SHA256 `eac4b66d17ebb3e283c3e721a21f6e347d4b4b093dfd5fa88acacfbd45cbce56`、Bはline116/SHA256 `18bcf24f8beb282b93607a32736ce62929204949a91f024bab35cc5e8e1cfee8`。両者ともgpt-6.1-sol/high。新しいtool inputもpackage内のread/search/hashのみで、OS強制read-onlyや内部推論深度は保証しない。原本は `clean-review-{a,b}-2.md`、`clean-review-runtime-audit.json`。修正後の同2context再レビューは別の回答なし固定入力で実施し、結果をlocal final handoffへ記録する。
+
+c641598のNode24 pnpm verifyは本所見修正のためexit130。root577成功・API途中であり全体合格ではない。起動直前のNode22実行も別に中断記録を残す。最終固定版の検査へ読み替えない。

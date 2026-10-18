@@ -129,3 +129,20 @@ test("未activateの読取不能clearでも未知の別本人候補と現在の�
   assert.equal(store.generation(), epoch);
   assert.equal(store.read("user-b"), "garden-c");
 });
+
+test("削除拒否中に別本人がlogoutしても元本人の失効記録を上書きしない", () => {
+  for (const writeDenied of [false, true]) {
+    const backing = storage(record());
+    backing.removeItem = () => { throw new Error("remove denied"); };
+    if (writeDenied) backing.setItem = () => { throw new Error("set denied"); };
+    const store = createGardenSelectionStore(() => backing);
+    store.activate("user-a");
+    store.clear("user-a");
+    store.activate("user-b");
+    if (writeDenied) assert.equal(store.write("user-b", "garden-c"), "memory_only");
+    store.clear("user-b");
+    store.activate("user-a");
+    assert.equal(store.read("user-a"), undefined);
+    assert.equal(backing.values.get(GARDEN_SELECTION_KEY), record());
+  }
+});

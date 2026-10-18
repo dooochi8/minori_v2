@@ -502,4 +502,6 @@ test("候補remove拒否はSession cleanup結果を変えず同document再login�
   assert.equal(values.has(GARDEN_SELECTION_KEY),true,"永続値削除は失敗のまま");
   await lifecycle.activate("user-a");assert.equal(gardenSelection.read("user-a"),undefined);
   await lifecycle.activate("user-b");assert.equal(gardenSelection.read("user-b"),undefined);
+  assert.deepEqual(await lifecycle.clearForLogout("user-b"),{ok:true,userId:"user-b"});
+  await lifecycle.activate("user-a");assert.equal(gardenSelection.read("user-a"),undefined);
 },true));

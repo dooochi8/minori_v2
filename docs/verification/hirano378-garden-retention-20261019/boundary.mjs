@@ -118,6 +118,20 @@ try{
   await pair.page.locator("#email").fill(f.owner.email);await pair.page.locator("#password").fill(f.password);await pair.page.getByRole("button",{name:"ログイン",exact:true}).click();await pair.page.getByRole("button",{name:"この端末からログアウト",exact:true}).waitFor();assert.equal(await saved(pair.page),null);
   await pair.page.locator("a.brand").click();await select(pair.page).waitFor();assert.equal(await select(pair.page).inputValue(),f.gardenA);return {method,initialSession401:true,physicalCandidateBeforeRelogin:beforeRelogin,physicalCandidateAfterRelogin:null,reloadSelected:f.gardenA};
  });}
+ await check("G378-07/13","remove拒否中の同document A logout→B login/logout→A loginを通常認証画面で実行",async()=>{
+  const pair=await newPage(()=>{Storage.prototype.removeItem=()=>{throw new DOMException("remove denied","SecurityError");};});
+  await login(pair.page);await pair.page.goto(f.origin+"/");await select(pair.page).waitFor();await select(pair.page).selectOption(f.gardenB);await pair.page.goto(f.origin+"/login");
+  const documentToken=await pair.page.evaluate(()=>window.__documentToken=crypto.randomUUID());
+  const logout=pair.page.getByRole("button",{name:"この端末からログアウト",exact:true});
+  await logout.click();await pair.page.locator("#email").waitFor();const retained=await saved(pair.page);assert.equal(JSON.parse(retained).gardenId,f.gardenB);
+  for(const user of [f.admin,f.owner]){
+   await pair.page.locator("#email").fill(user.email);await pair.page.locator("#password").fill(f.password);await pair.page.getByRole("button",{name:"ログイン",exact:true}).click();await logout.waitFor();
+   assert.equal(await pair.page.evaluate(()=>window.__documentToken),documentToken);
+   if(user===f.admin){await logout.click();await pair.page.locator("#email").waitFor();}
+  }
+  assert.equal(await saved(pair.page),retained);assert.ok((await pair.page.locator(".session-email").innerText()).includes(f.owner.email));
+  return {sameDocument:true,physicalCandidateRetained:true,currentAuthenticatedUser:f.owner.id,logicalCandidateNotInspected:"login has no garden hook; adapter/lifecycle tests inspect the same-document invalidation, not a new-document navigation"};
+ });
  report.after=await f.correlation();
 }catch(e){report.error=e.stack;}
 finally{
