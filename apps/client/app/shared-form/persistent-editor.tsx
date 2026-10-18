@@ -18,6 +18,8 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
   const [record, setRecord] = useState<EditorRecord | null>(null);
   const [error, setError] = useState<{ target: TextEditorTarget<F>; message: string } | null>(null);
   const [copyError, setCopyError] = useState<{ target: TextEditorTarget<F>; message: string } | null>(null);
+  // 競合・保存結果不明で再読込が必要になった時点の未保存の編集。再読込でサーバーの値に置き換わっても失わない。
+  const [stash, setStash] = useState<{ target: TextEditorTarget<F>; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const openKey = useMemo(() => crypto.randomUUID(), [target, attempt]);
@@ -43,6 +45,8 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
     owner.failed = true;
     const code = reason instanceof TextClientError ? reason.code : "unavailable";
     setError({ target: owner.target, message: messages[code] });
+    const unsaved = latest.current;
+    if ((code === "conflict" || code === "unknown") && unsaved?.target === owner.target && textEditorState(owner.target, unsaved.document, unsaved.text).dirty) setStash({ target: owner.target, text: unsaved.text });
     callbacks.current.onChange?.({ kind: "unavailable", target: owner.target });
     if (code === "unauthorized" || code === "forbidden" || code === "not_found") {
       latest.current = null; setRecord(null); callbacks.current.onUnauthorized?.();
@@ -66,6 +70,11 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
     return () => {
       owner.controller.abort();
       if (session.current === owner) session.current = null;
+      // 画面離脱・対象切替の直前の入力は自動保存の待ち時間内でも保存する。結果は表示できないため最善努力に留める。
+      const unsaved = latest.current;
+      if (!owner.failed && unsaved?.target === owner.target && textEditorState(owner.target, unsaved.document, unsaved.text).dirty) {
+        void client.save(unsaved.document, unsaved.text, false, crypto.randomUUID()).catch(() => undefined);
+      }
     };
   }, [target, attempt, openKey]);
 
@@ -135,6 +144,14 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
     return () => clearTimeout(timer);
   }, [value, dirty, busy, error, target]);
   const failed = error?.target === target;
+  const stashed = stash?.target === target && !failed && value !== null && stash.text !== value.text ? stash.text : null;
+  function applyStash() {
+    const now = latest.current;
+    const owner = session.current;
+    if (stashed === null || now?.target !== target || owner === null || !isCurrent(owner) || owner.failed || owner.operation !== null) return;
+    setStash(null);
+    publish(owner, { ...now, text: stashed });
+  }
   return <section className="shared-form-panel" aria-label="下書きの編集と保存">
     <h2>下書き</h2><p>人が内容を確認してから使ってください。</p>
     {failed ? <p role="alert">{error.message}</p> : copyError?.target === target ? <p role="alert">{copyError.message}</p> : null}
@@ -152,6 +169,9 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
         }} /></label>
         {(copyFields as readonly string[]).includes(field) ? <button type="button" disabled={busy || Boolean(failed)} onClick={() => { void act("copy", field as TextField<F>); }}>{fieldLabels?.[field as TextField<F>] ?? field}をコピー</button> : null}
       </div>)}
+      {stashed !== null ? <section aria-label="再読込前の未保存の編集"><p role="alert">再読込前の未保存の編集を残しています。最新の下書きと比べて、反映するか破棄してください。</p>
+        <pre style={{ whiteSpace: "pre-wrap" }}>{textEditorCopy(client.scope.featureId, stashed)}</pre>
+        <button type="button" disabled={busy} onClick={applyStash}>この編集で上書き</button><button type="button" disabled={busy} onClick={() => setStash(null)}>破棄</button></section> : null}
       <p role="status">{busy ? "保存内容を確認しています…" : dirty ? "下書きを保存します…" : "下書きを保存しました。"}</p>
       <button type="button" disabled={busy || Boolean(failed)} onClick={() => { void act("save"); }}>版を保存</button>
       <button type="button" disabled={busy || Boolean(failed)} onClick={() => { void act("copy"); }}>コピー</button>
