@@ -70,3 +70,15 @@ HIRANO-478の通常画面 `/ai/youroku` を対象とする。基準mainは `17e8
 通常画面の入力→確認→Mock生成→編集→明示保存→非先頭園reload→復元→コピー→共有と、変更した復旧操作を連続録画する。最終head、Run、Draft、revision、Version、Snapshot、保存値hash、動画path・hash・bytes・再生を突合する。録画対応補助の構文検査だけで、録画完了や復旧成功とは扱わない。
 
 先行準備では要録27テストが成功しているが、最終差分の `pnpm verify`、同入力Sol/high独立2レビュー、最終head CI、新しい連続動画、新PRは未実施。実装後に揃える。実Provider品質、費用、本番公開、runnable化、iOS実機、保持方針の元受入も未達のまま残す。
+
+## 共通修正版の取込と固有接続
+
+親の具体的許可により、Draft PR125の固定 `bc5fd97745de4dfa7afae22b5a9227b2c8eb5502` を準備branchへ通常mergeした。旧PR124観測版や中間版を直接取り込んでいない。PR125はmain未着地の依存であり、consumerのPRだけで独立にmainへ取り込めるとは扱わない。
+
+既存Inheritanceを同じ生成試行のtokenとして使い、元callbackをそのtokenへ束縛する。`accepted` と `acceptance_unknown` では準備を残し、確定拒否では該当試行だけを戻す。受付確認は元callbackを保持する共通 `confirmUnknown()` を引数なしで呼ぶ。現在client・親Run・editor target・試行が一致しないcallbackは適用しない。無関係なRunへの移動と履歴POPで古い引継ぎを破棄する。
+
+本文が残らない場合だけ、重複し得る警告と確認checkboxを伴う明示解除を示す。解除は共通 `discardUnknown()` だけで行い、成功前に準備を捨てない。操作直前のrefで連打を止め、確認中の園・画面移動は操作完了まで止める。確定202の観察失敗は従来のGET-only再確認を使う。
+
+受付不明中も親の保存editorを保持する。保存競合や保存結果不明があれば、共有editorの再読込と未保存値の回収を先に行える。共有editorの操作中に受付確認を開始しない。要録側に本文保存や独自pollを追加していない。
+
+この節は実装の意図であり、最終固定版の検査結果は担当IssueとPRの証拠へ記録する。前節のREDと旧証拠はそのまま保持する。

@@ -40,7 +40,7 @@ export type YourokuResultView =
 export function presentYourokuRun(state: TextRunState): YourokuResultView {
   if (state.kind !== "ready") {
     if (state.kind === "idle") return { kind: "idle" };
-    if (state.kind === "acceptance_unknown") return { kind: "acceptance_unknown", message: "受付結果を確認中です。二重実行を避けるため、再送・再生成せずお待ちください。" };
+    if (state.kind === "acceptance_unknown") return { kind: "acceptance_unknown", message: "受付結果が不明です。新しく生成せず、受付の確認または解除の案内を確認してください。" };
     if (state.kind === "observation_failed") return { kind: "observation_failed", message: "実行結果を取得できませんでした。再確認すると、同じ実行結果を読み直します。" };
     if (state.kind === "error") return { kind: "error", message: "実行結果を取得できませんでした。園とログイン状態を確認してください。" };
     return { kind: "running", message: "実行結果を確認しています…" };
