@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { useLocation, useNavigationType } from "react-router";
+import { useLocation } from "react-router";
 import type { YourokuDraft } from "@minori/contracts";
 
 import { useTextEditorTarget, type TextEditorSeed, type TextEditorState, type TextEditorTarget } from "../shared-form/persistent-editor";
@@ -20,7 +20,6 @@ interface Inheritance {
 
 export function useYourokuPersistentDraft(client: TextClient<"youroku">, runId: string | null, runState: TextRunState<"youroku">, result: YourokuResultView, manualEdits: Partial<YourokuDraft>) {
   const location = useLocation();
-  const navigationType = useNavigationType();
   const previousLocation = useRef(location.key);
   const currentRun = useRef({ client, runId }); currentRun.current = { client, runId };
   const inheritance = useRef<Inheritance | null>(null);
@@ -30,7 +29,7 @@ export function useYourokuPersistentDraft(client: TextClient<"youroku">, runId: 
     const carry = inheritance.current;
     const accepted = carry?.receipt?.target;
     const planned = accepted?.client === client && accepted.runId === runId && "target" in runState && accepted === runState.target;
-    if (navigationType === "POP" || (carry && runId !== carry.fromRunId && !planned)) inheritance.current = null;
+    if (carry && runId !== carry.fromRunId && !planned) inheritance.current = null;
   }
   const pending = inheritance.current;
   const observedTarget = "target" in runState ? runState.target : null;
