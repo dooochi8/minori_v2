@@ -53,7 +53,9 @@ export function useTextGeneration<F extends TextFeatureId>(options: TextScope<F>
   const runOrganizationId = params.get("organizationId");
   const client = useMemo(() => createTextClient(options), [options.featureId, options.organizationId, options.userId]);
   type Selection = { client: TextClient<F>; runId: string | null; organizationId: string | null; target: TextRunTarget<F> | null; confirmed: boolean };
-  type SubmissionSession = { initialized: boolean; pendingKey: string | null; sending: boolean; request: { selection: Selection; controller: AbortController } | null };
+  // 受付不明の再確認には同じキーと同じ本文が必要。本文は個人情報を含み得るため端末へ保存せず、このタブのメモリだけに置く。
+  type PendingRequest = { readonly key: string; readonly inputJson: string; readonly parentRunId: string | null; readonly ownerSelection: Selection; readonly originalReady: Extract<TextRunState<F>, { kind: "ready" }> | null; readonly originalOnAccepted: TextSubmissionOptions<F>["onAccepted"] };
+  type SubmissionSession = { initialized: boolean; pendingKey: string | null; pendingRequest: PendingRequest | null; sending: boolean; request: { selection: Selection; controller: AbortController } | null };
   type Observation = { selection: Selection; target: TextRunTarget<F>; controller: AbortController; timer?: ReturnType<typeof setTimeout>; phase: "loading" | "ready" | "failed" | "closed" };
   const current = useRef<Selection | null>(null);
   const plannedTransition = useRef<{ from: Selection; target: TextRunTarget<F> } | null>(null);
@@ -63,7 +65,7 @@ export function useTextGeneration<F extends TextFeatureId>(options: TextScope<F>
     return { client, runId, organizationId: runOrganizationId, target: runId === null ? null : confirmed ? planned.target : createRunTarget(client, runId), confirmed };
   }, [client, runId, runOrganizationId]);
   current.current = selection;
-  const session = useMemo<SubmissionSession>(() => ({ initialized: false, pendingKey: null, sending: false, request: null }), [client]);
+  const session = useMemo<SubmissionSession>(() => ({ initialized: false, pendingKey: null, pendingRequest: null, sending: false, request: null }), [client]);
   const activeSession = useRef(session); activeSession.current = session;
   const observation = useRef<Observation | null>(null);
   const initialRecord = { selection, value: { kind: "idle" } as TextRunState<F> };
@@ -121,23 +123,30 @@ export function useTextGeneration<F extends TextFeatureId>(options: TextScope<F>
     }).catch((error: unknown) => {
       if (error instanceof TextClientError && error.code === "unauthorized" && activeSession.current === session && !controller.signal.aborted) unauthorized.current?.();
     });
-    return () => { controller.abort(); session.initialized = false; session.request?.controller.abort(); };
+    return () => { controller.abort(); session.initialized = false; session.pendingRequest = null; session.request?.controller.abort(); };
   }, [client, session, receiptKey]);
 
   useLayoutEffect(() => {
     stopObservation();
     if (plannedTransition.current?.from !== selection) plannedTransition.current = null;
-    if (session.request !== null && session.request.selection !== selection) session.request.controller.abort();
+    if (session.pendingRequest?.ownerSelection !== selection) session.pendingRequest = null;
+    if (session.request !== null && session.request.selection !== selection) {
+      const previous = session.request; session.request = null; previous.controller.abort();
+    }
     session.sending = session.pendingKey !== null;
-    if (session.pendingKey !== null && !selection.confirmed) apply(selection, { kind: "acceptance_unknown" });
-    else if (runId === null) apply(selection, { kind: "idle" });
-    else if (runOrganizationId !== options.organizationId) apply(selection, { kind: "error", reason: "園と実行結果が一致しません。" });
-    else observe(selection);
+    settle(selection);
     return () => {
       if (observation.current?.selection === selection) stopObservation();
       if (session.request?.selection === selection) session.request.controller.abort();
     };
   }, [selection, session, runId, runOrganizationId, options.organizationId, apply, observe, stopObservation]);
+
+  function settle(selected: Selection) {
+    if (session.pendingKey !== null && !selected.confirmed) apply(selected, { kind: "acceptance_unknown" });
+    else if (selected.runId === null) apply(selected, { kind: "idle" });
+    else if (selected.organizationId !== options.organizationId) apply(selected, { kind: "error", reason: "園と実行結果が一致しません。" });
+    else observe(selected);
+  }
 
   const retryObservation = useCallback(() => {
     const owner = observation.current;
@@ -158,56 +167,96 @@ export function useTextGeneration<F extends TextFeatureId>(options: TextScope<F>
     if (!regenerate && runId !== null) return { kind: "rejected", reason: "run_selected" };
     if (!regenerate && (snapshot.selection !== selection || snapshot.value.kind !== "idle")) return { kind: "rejected", reason: "not_ready" };
     session.sending = true;
-    const controller = new AbortController();
-    session.request = { selection, controller };
+    let inputJson: string;
+    try {
+      inputJson = JSON.stringify(input);
+      const restored: unknown = JSON.parse(inputJson);
+      if (typeof restored !== "object" || restored === null || Array.isArray(restored)) throw new TextClientError("invalid");
+    } catch { session.sending = false; return { kind: "rejected", reason: "invalid" }; }
     const key = crypto.randomUUID(); session.pendingKey = key;
     try { sessionStorage.setItem(receiptKey, key); } catch {
-      session.pendingKey = null; session.sending = false; session.request = null;
+      session.pendingKey = null; session.sending = false;
       return { kind: "rejected", reason: "storage_unavailable" };
     }
     apply(selection, originalReady === null ? { kind: "submitting" } : { ...originalReady, submission: { kind: "submitting" } });
-    const parentRunId = regenerate ? run!.runId : null;
-    let id: string;
-    try {
-      id = await client.submit(input, key, parentRunId ?? undefined, controller.signal);
-    } catch (error) {
-      if (!isCurrent() || controller.signal.aborted) return { kind: "superseded" };
-      if (error instanceof TextAcceptanceRejectedError) {
-        let retry: TextQuotaRejection["retry"] = "storage_blocked";
-        try {
-          sessionStorage.removeItem(receiptKey);
-          session.pendingKey = null; session.sending = false; retry = "explicit";
-        } catch { /* 残存キーがある間は次のPOSTを閉じる。 */ }
-        session.request = null;
-        const rejection: TextQuotaRejection = { kind: "quota_rejected", reason: error.reason, retry };
-        apply(selection, originalReady === null ? { kind: "idle", submission: rejection } : { ...originalReady, submission: rejection });
-        return rejection;
-      }
-      const reason = error instanceof TextClientError ? error.code : "unavailable";
-      const unknown = error instanceof TextClientError && (error.code === "unknown" || error.mutationMayHaveCommitted);
-      apply(selection, unknown ? { kind: "acceptance_unknown" } : { kind: "error", reason });
-      if (reason === "unauthorized") unauthorized.current?.();
-      if (unknown) return { kind: "acceptance_unknown" };
-      try { sessionStorage.removeItem(receiptKey); session.pendingKey = null; session.sending = false; } catch { /* 残存キーがある間は次のPOSTを閉じる。 */ }
-      return { kind: "rejected", reason };
-    }
-    if (!isCurrent() || controller.signal.aborted) return { kind: "superseded" };
-    session.request = null;
-    const target = createRunTarget(client, id);
-    const receipt: TextRunReceipt<F> = Object.freeze({ target, parentRunId });
-    plannedTransition.current = { from: selection, target };
-    try { sessionStorage.removeItem(receiptKey); session.pendingKey = null; } catch { /* 確認済み受付は維持し、残存キーで新しいPOSTだけを閉じる。 */ }
-    try { sendOptions?.onAccepted?.(receipt); } catch { /* consumerの例外で確認済み受付をunknownへ変えない。 */ }
-    if (!isCurrent()) return { kind: "superseded" };
-    try {
-      setParams((previous) => { const next = new URLSearchParams(previous); next.set("runId", id); next.set("organizationId", options.organizationId); return next; });
-    } catch {
-      apply(selection, { kind: "error", reason: "受付済みの結果を表示できませんでした。" });
-    }
-    return { kind: "accepted", receipt };
+    return deliver({ key, inputJson, parentRunId: regenerate ? run!.runId : null, ownerSelection: selection, originalReady, originalOnAccepted: sendOptions?.onAccepted });
   }, [availability, selection, session, runId, client, options.organizationId, setParams, receiptKey, apply]);
+
+  // 新規送信と受付不明の再確認で共通の受付処理。同じキー・同じ本文の再送はサーバーが同じRunを返す。
+  async function deliver(pending: PendingRequest, sendOptions?: TextSubmissionOptions<F>): Promise<TextSubmissionResult<F>> {
+    const isCurrent = () => current.current === selection && activeSession.current === session && pending.ownerSelection === selection;
+    const { key, inputJson, parentRunId, originalReady } = pending;
+    const controller = new AbortController();
+    const request = { selection, controller };
+    // POST前から保持し、同じ選択で通信断になっても同じ本文で再確認できるようにする。
+    session.request = request; session.pendingRequest = pending;
+    try { return await receive(); }
+    finally { if (session.request === request) session.request = null; }
+    async function receive(): Promise<TextSubmissionResult<F>> {
+      let id: string;
+      try {
+        id = await client.submit(JSON.parse(inputJson) as Record<string, unknown>, key, parentRunId ?? undefined, controller.signal);
+      } catch (error) {
+        if (!isCurrent() || controller.signal.aborted) return { kind: "superseded" };
+        if (error instanceof TextAcceptanceRejectedError) {
+          let retry: TextQuotaRejection["retry"] = "storage_blocked";
+          try {
+            sessionStorage.removeItem(receiptKey);
+            session.pendingKey = null; session.pendingRequest = null; session.sending = false; retry = "explicit";
+          } catch { /* 残存キーがある間は次のPOSTを閉じる。 */ }
+          session.request = null;
+          const rejection: TextQuotaRejection = { kind: "quota_rejected", reason: error.reason, retry };
+          apply(selection, originalReady === null ? { kind: "idle", submission: rejection } : { ...originalReady, submission: rejection });
+          return rejection;
+        }
+        const reason = error instanceof TextClientError ? error.code : "unavailable";
+        const unknown = error instanceof TextClientError && (error.code === "unknown" || error.mutationMayHaveCommitted);
+        apply(selection, unknown ? { kind: "acceptance_unknown" } : { kind: "error", reason });
+        if (reason === "unauthorized") unauthorized.current?.();
+        if (unknown) return { kind: "acceptance_unknown" };
+        try { sessionStorage.removeItem(receiptKey); session.pendingKey = null; session.pendingRequest = null; session.sending = false; } catch { /* 残存キーがある間は次のPOSTを閉じる。 */ }
+        return { kind: "rejected", reason };
+      }
+      if (!isCurrent() || controller.signal.aborted) return { kind: "superseded" };
+      session.request = null;
+      const target = createRunTarget(client, id);
+      const receipt: TextRunReceipt<F> = Object.freeze({ target, parentRunId });
+      plannedTransition.current = { from: selection, target };
+      session.pendingRequest = null;
+      try { sessionStorage.removeItem(receiptKey); session.pendingKey = null; } catch { /* 確認済み受付は維持し、残存キーで新しいPOSTだけを閉じる。 */ }
+      try { (sendOptions?.onAccepted ?? pending.originalOnAccepted)?.(receipt); } catch { /* consumerの例外で確認済み受付をunknownへ変えない。 */ }
+      if (!isCurrent()) return { kind: "superseded" };
+      try {
+        setParams((previous) => { const next = new URLSearchParams(previous); next.set("runId", id); next.set("organizationId", options.organizationId); return next; });
+      } catch {
+        apply(selection, { kind: "error", reason: "受付済みの結果を表示できませんでした。" });
+      }
+      return { kind: "accepted", receipt };
+    }
+  }
+
+  // 受付不明を同じキー・同じ本文で再確認する。本文がこのタブに残っている場合だけ使える。
+  const confirmUnknown = useCallback(async (sendOptions?: TextSubmissionOptions<F>): Promise<TextSubmissionResult<F>> => {
+    if (current.current !== selection || activeSession.current !== session) return { kind: "superseded" };
+    const pending = session.pendingRequest;
+    if (!session.initialized || session.request !== null || pending === null || pending.ownerSelection !== selection || session.pendingKey !== pending.key) return { kind: "rejected", reason: "busy" };
+    session.sending = true;
+    apply(selection, pending.originalReady === null ? { kind: "submitting" } : { ...pending.originalReady, submission: { kind: "submitting" } });
+    return deliver(pending, sendOptions);
+  }, [selection, session, apply]);
+
+  // 本文が失われ再確認できない受付不明を、利用者の明示操作で解除する。前回の実行が受付済みだった場合は二重に実行され得る。
+  const discardUnknown = useCallback((): boolean => {
+    if (current.current !== selection || activeSession.current !== session || session.request !== null || session.pendingKey === null) return false;
+    try { sessionStorage.removeItem(receiptKey); } catch { return false; }
+    session.pendingKey = null; session.pendingRequest = null; session.sending = false;
+    settle(selection);
+    return true;
+  }, [selection, session, receiptKey]);
   return { client, state, runId, available: availability.session === session && availability.available,
     busy: session.sending || session.pendingKey !== null || state.kind === "acceptance_unknown" || state.kind === "loading" || state.kind === "submitting" || (state.kind === "ready" && (state.submission?.kind === "submitting" || !["succeeded", "failed", "cancelled"].includes(state.run.status))),
     submit: (input: Readonly<Record<string, unknown>>, sendOptions?: TextSubmissionOptions<F>) => send(input, false, sendOptions),
-    regenerate: (input: Readonly<Record<string, unknown>>, sendOptions?: TextSubmissionOptions<F>) => send(input, true, sendOptions), retryObservation };
+    regenerate: (input: Readonly<Record<string, unknown>>, sendOptions?: TextSubmissionOptions<F>) => send(input, true, sendOptions), retryObservation,
+    unknownRecovery: state.kind !== "acceptance_unknown" || session.request !== null ? null : session.pendingRequest !== null && session.pendingRequest.ownerSelection === selection && session.pendingRequest.key === session.pendingKey ? "confirm" as const : "discard" as const,
+    confirmUnknown, discardUnknown };
 }
