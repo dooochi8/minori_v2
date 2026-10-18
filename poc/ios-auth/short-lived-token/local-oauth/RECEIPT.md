@@ -8,6 +8,10 @@
 
 `2026-10-18T18-27-50-496Z-R5qkp6.json`は初回23/23、53応答。ただし後で終了証拠と予期しないverifier障害の区別を強化したため最終sourceの証拠にはしない。`2026-10-18T18-29-06-562Z-dolReJ.json`は強化後の23/23、53応答。
 
+2独立レビューが初版`5d0baf4`のauthorize負例について、500や無関係なerrorもpassにできる偽陽性を同じく指摘した。保存観測は期待errorだったが、再実行時の判定を修正した。`observations.mjs`は応答形・status・期待OAuth error・転送先・state・issuerを照合する。`observations.test.mjs`の3件は500／404、誤error／転送先／state／issuer、未登録callbackへのerror転送を拒否する計測器自身の故障注入試験であり、OAuth protocol成功件数に足さない。
+
+修正後`2026-10-18T18-35-40-084Z-Jp1-Xq.json`は実HTTP23/23／53応答。codeとRefresh Tokenの公式保存hashもDB値と直接assertする。旧観測の判定精度の不足をなかったことにせず、修正後sourceへ旧成功証拠を読み替えない。
+
 `verify-*`は専用試験／合成policy／全体verifyの全文と終了codeである。結果0はそのコマンドの成功であり、CI／本番／実機や認証方式採用を意味しない。最終レビュー入力、レビュー全文、ランタイム照合、manifest、公開PR／CI／Linear読戻しは後続の監査資料に記録する。
 
 OS強制read-onlyや内部の実推論深度は観測できない。主担当のactual turn_contextで要求モデルgpt-6.1-sol／effort highを照合する。現在の作業cwdと専用実行workdirは区別する。

@@ -4,7 +4,7 @@
   "type": "module",
   "packageManager": "pnpm@11.19.0",
   "engines": { "node": "24.11.0" },
-  "scripts": { "test": "node run.mjs" },
+  "scripts": { "test": "node --test observations.test.mjs && node run.mjs" },
   "dependencies": {
     "@better-auth/core": "1.7.5",
     "@better-auth/oauth-provider": "1.7.5",

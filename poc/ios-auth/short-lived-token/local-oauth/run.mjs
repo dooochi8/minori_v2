@@ -3,6 +3,7 @@ import { readFile, mkdir, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { decodeJwt, decodeProtectedHeader } from 'jose'
 import { startFixture, portClosed, ORIGIN, ISSUER, CALLBACK, RESOURCE, random, digest } from './fixture.mjs'
+import { assertAuthorizationError } from './observations.mjs'
 
 const evidence = {
   startedAt: new Date().toISOString(), node: process.version,
@@ -12,7 +13,7 @@ const evidence = {
 }
 const secrets = new Set()
 const remember = value => { if (typeof value === 'string' && value.length) secrets.add(value); return value }
-const sourceFiles = ['fixture.mjs', 'run.mjs', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml']
+const sourceFiles = ['fixture.mjs', 'run.mjs', 'observations.mjs', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml']
 evidence.sources = Object.fromEntries(await Promise.all(sourceFiles.map(async path => [path, digest(await readFile(new URL(path, import.meta.url)))])))
 
 function shape(value) {
@@ -116,8 +117,7 @@ try {
     Object.keys(query).forEach(key => query[key] === undefined && delete query[key])
     const result = await http(name, `/api/auth/oauth2/authorize?${new URLSearchParams(query)}`, { cookie })
     if (expectedError) {
-      assert.ok(result.status >= 400 || result.location?.searchParams.has('error'))
-      assert.ok(!result.location?.searchParams.has('code'))
+      assertAuthorizationError(result, expectedError, state)
       return
     }
     assert.ok(result.status === 302 || result.status === 200 && result.data?.redirect === true)
@@ -138,6 +138,7 @@ try {
     const stored = fixture.database.prepare('SELECT identifier, value FROM verification').all()
       .map(row => ({ ...row, parsed: JSON.parse(row.value) })).find(row => row.parsed.type === 'authorization_code' && row.parsed.query.state === state)
     assert.ok(stored)
+    assert.equal(stored.identifier, (await import('node:crypto')).createHash('sha256').update(code).digest('base64url'))
     assert.equal(digest(stored.parsed.userId), evidence.correlation.userHash)
     assert.equal(digest(stored.parsed.sessionId), evidence.correlation.sessionHash)
     assert.equal(digest(stored.parsed.query.client_id), evidence.correlation.clientHash)
@@ -173,6 +174,7 @@ try {
     assert.equal(payload.exp - payload.iat, 300)
     assert.equal(digest(payload.sub), evidence.correlation.userHash)
     const refreshRow = fixture.database.prepare('SELECT * FROM oauthRefreshToken').get()
+    assert.equal(refreshRow.token, (await import('node:crypto')).createHash('sha256').update(tokens.refresh_token).digest('base64url'))
     assert.equal(digest(refreshRow.userId), evidence.correlation.userHash)
     assert.equal(digest(refreshRow.sessionId), evidence.correlation.sessionHash)
     assert.equal(digest(refreshRow.clientId), evidence.correlation.clientHash)
@@ -187,14 +189,14 @@ try {
     assert.equal(fixture.database.prepare('SELECT authorizationCodeId FROM oauthRefreshToken').all()
       .filter(row => digest(row.authorizationCodeId) === grant.storedCodeHash).length, 0)
   })
-  for (const [name, overrides] of [
-    ['missing-challenge', { code_challenge: undefined, code_challenge_method: undefined }],
-    ['plain-challenge', { code_challenge_method: 'plain' }],
-    ['redirect-path-mismatch', { redirect_uri: `${CALLBACK}/other` }],
-    ['redirect-trailing-slash', { redirect_uri: `${CALLBACK}/` }],
-    ['unregistered-resource', { resource: `${RESOURCE}/other` }],
-    ['unsupported-scope', { scope: 'admin:all' }],
-  ]) await check(name, () => authorize(name, overrides, true))
+  for (const [name, overrides, error] of [
+    ['missing-challenge', { code_challenge: undefined, code_challenge_method: undefined }, 'invalid_request'],
+    ['plain-challenge', { code_challenge_method: 'plain' }, 'invalid_request'],
+    ['redirect-path-mismatch', { redirect_uri: `${CALLBACK}/other` }, 'invalid_redirect'],
+    ['redirect-trailing-slash', { redirect_uri: `${CALLBACK}/` }, 'invalid_redirect'],
+    ['unregistered-resource', { resource: `${RESOURCE}/other` }, 'invalid_target'],
+    ['unsupported-scope', { scope: 'admin:all' }, 'invalid_scope'],
+  ]) await check(name, () => authorize(name, overrides, error))
   for (const [name, override, status] of [['missing-verifier', { code_verifier: '' }, 400], ['wrong-verifier', { code_verifier: random() }, 401], ['exchange-redirect-mismatch', { redirect_uri: `${CALLBACK}/other` }, 400]]) {
     await check(name, async () => {
       const invalidGrant = await authorize(`${name}-authorize`)

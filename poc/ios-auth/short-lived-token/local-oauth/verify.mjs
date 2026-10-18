@@ -8,6 +8,7 @@ await mkdir(output, { recursive: false })
 const checks = [
   { name: 'dedicated', command: process.execPath, args: ['run.mjs'], cwd: fileURLToPath(new URL('.', import.meta.url)) },
   { name: 'policy-oracle', command: process.execPath, args: ['--test', 'poc/ios-auth/short-lived-token/policy.test.mjs'], cwd: root },
+  { name: 'observation-guards', command: process.execPath, args: ['--test', 'observations.test.mjs'], cwd: fileURLToPath(new URL('.', import.meta.url)) },
   { name: 'root-verify', command: 'pnpm', args: ['verify'], cwd: root },
 ]
 const results = await Promise.allSettled(checks.map(check => new Promise((resolve, reject) => {
