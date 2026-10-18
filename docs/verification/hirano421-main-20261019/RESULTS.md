@@ -1,6 +1,25 @@
 # HIRANO-421 限定E2Eの結果
 
-## 判定
+## 補強後の最終実測 integration-05
+
+検査code `adc6f9967f6abb616927e9cebef6519adf2aaf13`、製品source `17e8a17a021d08a527d5086ec4854253194e68f7`。2026-10-19 04:51:13〜04:52:12 JST、50件中39成功・11失敗、exit1。失敗集合は04と同じ7園保持＋4横溢れで、期待を弱めていない。原本 `evidence/raw/integration-05/results.json` は374381 bytes、SHA256 `4d83d7228430b225366bd31f19a72cfa8c3b6ccb5974b03e6e9f9b48cf34e58c`。
+
+- 同sourceの `prepare-build.json` はHEAD17e8、`pnpm build` exit0。receipt SHA256 `6d5490f21a1a9e79f20a08e7ed5c1089c7d31368322885b5fd23f3261dab8721`、build log SHA256 `239ceb3c097700d8dccd6c3408f76620941b1185aeb3d267ea518eaeb250ff5f`。原本へreceipt本体とhashを保存し、API distと配信Web全276ファイルのpath/bytes/hashを実行前後に取得、一致をassertした。ビルドがsourceから生成された手続きの証拠と実行bundleの実測hashを対応させたもので、再現ビルドの独立検証ではない。
+- homeは両viewportで6入口link＋園select＋home navの8対象を測定し、到達性を確認した。他ページの測定は従来どおり。
+- logout直後、実401による失効確認直後の現在documentで旧本人/園/全入力が不在。その後の別URL再訪でも不在をassertし、両ケース成功。遅延旧200の競合配送は依然未実施。
+- D1 instance `241820d4-7bf4-4ee9-95e9-bb9c0d455e8f`。前後ともuser4/org2/member4/session4/aiRun0、user ID列hash `89e053e3167ed25cd72a52be2171d05835c66c5d66ae2a9536f67eb585cae26c`。正式migration21本、Node fetch/browser routeの外部試行0。Miniflare dispose=true、server listening=false、portClosed=true、cleanupErrors空。
+- API既存検査と並行したが、その入力は本専有dirを参照しないことを検索で確認。integration-05の前後build manifestも一致した。並行負荷下の所要時間を単独性能評価には使わない。
+
+最終実測の動画は専用WTの `docs/verification/hirano421-main-20261019/evidence/video/integration-05/` 配下。2本とも同D1/sourceに対応し、最終manifestでファイルhashを再照合する。全時間再生・PR動画添付は未実施。
+
+| ファイル | bytes | SHA256 |
+|---|---:|---|
+| `page@16fe698c05ff47f0dd02b3a171c7feb4.webm` | 5406620 | `ac08e923ad7650de503a8bcdc07fedc580a8bdfd7cf23415b8d688e795ae000c` |
+| `page@b66151a945842906b43ddd8babba6e3c.webm` | 625195 | `03d098cfa80157dec5c20a2f7dcbb3ca8d63148b50e0de086bf6342c7a27b5d3` |
+
+以下は補強前の原本04と試行履歴の記録。05の結果と混同しない。
+
+## 補強前の判定 integration-04
 
 2026-10-19 JST。製品source `17e8a17a021d08a527d5086ec4854253194e68f7`、検査code `b7981181a1785dd84a2f4fe617f751acef346de2` の `integration-04` は **50件中39成功・11失敗、exit 1、ok=false**。製品全体の合格ではない。独立レビュー、必須検査、PR/CI/Linearの提出状態は末尾へ追記する。
 
@@ -51,6 +70,7 @@
 | integration-02 | 37／13 | labelをregexに訂正しB→reloadAを初めて実測。homeのnearest scrollによるnav遮蔽、imageのinline bbox中央空白をfixture由来と切り分け |
 | integration-03 | 38／12 | 手動相当のcenter scroll後にもhitを測定しhomeへの到達を確認。imageのinline中央空白はまだ失敗 |
 | integration-04 | 39／11 | `getClientRects()` の各実fragment中心でhitを測り、画像戻りlinkの文字fragmentへの到達を確認。四角形の空白中心の誤判定を訂正 |
+| integration-05 | 39／11 | 独立レビューを受けbuild対応・home園select/nav・現在documentの消去判定を補強し同じ失敗集合を再実測 |
 
 最終版もelementFromPointの実hitと包含関係を必要とし、viewport内にあるだけで合格にしていない。操作可能なfragmentが1つあるかを測る限定判定であり、全文字の非遮蔽ではない。center scroll前のnearest計測も原本に残す。製品の7園保持・4横溢れは訂正前後とも失敗のまま。
 
@@ -76,7 +96,7 @@ integration-04のD1 instanceは `3c74c503-0f53-4b37-8b84-07dce1296e25`。前後�
 - 実機、Safari、Edge、VoiceOver、OS文字倍率、公開・deploy、Phase0総合受入は未実施。production runnable=false、HIRANO-460/481本人ゲートを維持する。
 - 検査資産のレビューやpnpm verifyが通っても、上記11失敗と未達は解消しない。Issue全体をDoneにしない。
 
-## 提出checkpoint
+## 旧checkpoint 04:45 JST
 
 2026-10-19 04:45 JST。独立Sol 6.1/high 2担当が同じ `review-prompt.md`、code b798118、integration-04を読み取りレビュー中。相互回答なし。検査sourceは固定し、結果文書のみ主担当が編集する。必須verify・新PR・自然CI・Linear最終読戻しは未完。
 

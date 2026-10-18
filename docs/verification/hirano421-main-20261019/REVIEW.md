@@ -25,3 +25,13 @@ no-comments原文の専用Comment Sickoはこのskills-only環境に登録され
 ## 未確認と再検証
 
 レビューは読み取りで、サービス・ブラウザ再起動や動画の全時間再生はしていない。旧04の39/11は変更しない。採用修正後のcodeと結果を同じ2名へ同じ再レビュー入力で渡し、変更箇所と残る受入の正確性を確認する。最終判定は追記する。
+
+## 修正後の最終判定
+
+code `adc6f9967f6abb616927e9cebef6519adf2aaf13` と完成したintegration-05原本を、同じ `review-final-prompt.md`／同じmessageで再レビューした。2名の完了後に統合し、A/Bともcritical0/warning0/nit0。3種の指摘をコードと原本の両方で解消確認した。初回の指摘を削除せず上表へ保持する。未解消の検査指摘なし。
+
+両者は276 build成果物、検査3ファイル、正式migration21本、動画2本のhash/sizeを照合。生logの全50caseと結果配列、39pass/11fail、exit1、現在documentのimmediateと再訪結果、home8対象を確認した。指摘なしは製品11失敗の解消ではない。
+
+再レビューの実turn_contextはA `2026-10-18T19:53:12.079Z`、B `2026-10-18T19:53:16.410Z`、ともにmodel gpt-6.1-sol／effort highと主担当が原本照合した。原文2回分と実contextは `evidence/raw/reviews-final/{a,b}.rollout.jsonl`／抽出JSONへ保存した。rawはGit外、最終manifestへhash/sizeを含める。実行ログの抽出形式に依存せずrawを正本とする。
+
+同一codeと実行原本に対する有効な2レビューは、後のRESULTS/PR説明だけの更新で再起動しない。実Provider・実費・本番・実機・OS文字倍率・旧実200遅延競合、動画全時間再生は未実施のまま維持する。

@@ -6,7 +6,7 @@
 - [x] Phase C: Run the loop。前提を実行し、失敗原本を残して最小変更・再検査する。integration-04は39成功/11失敗、製品赤は残す。
 - [x] Core 6入口、画像準備、園A/B/reload、Session、logout/401、member、狭幅・文字倍率・キーボードを実測する。範囲と未実施はRESULTS.md。
 - [x] 専用headless動画とD1匿名ID・SHAを対応させ、起動した自プロセスを終了する。port閉鎖・Miniflare dispose・cleanupErrors空を確認。
-- [ ] 同じ固定検査commitをSol 6.1/highの独立explorer2本へ渡し、全員終了後に統合する。
+- [x] 同じ固定検査commitをSol 6.1/highの独立explorer2本へ渡し、全員終了後に統合する。初回3種warningを補強し、adc6f99とintegration-05の再レビューは両者指摘0。
 - [ ] Phase D: Keep the audit trail。判断・失敗・変更・証拠をdecisions.tsvへ追記する。
 - [ ] Phase E: Verify and hand back。pnpm verifyを1回実行し、PR/最終CI/Linearを読み戻し、manifestと未達を提出する。
 
