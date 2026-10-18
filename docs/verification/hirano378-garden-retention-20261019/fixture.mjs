@@ -6,6 +6,8 @@ import { readFile, readdir } from "node:fs/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
 import { createApp } from "../../../apps/api/dist/index.js";
+import { runLocalAiDispatchWorker } from "../../../apps/api/dist/domain/ai/dispatch-worker.js";
+import { publishFeatures, parseMailInput, parseSeisakuInput, parseYourokuInput, MAIL_REPLY_FIXTURES, SEISAKU_FIXTURES, YOUROKU_FIXTURES } from "../../../packages/contracts/dist/index.js";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const stage = (name) => console.log(JSON.stringify({ fixtureStage: name, at: new Date().toISOString() }));
@@ -60,10 +62,30 @@ for (const file of (await readdir(migrationDirectory)).filter((entry) => entry.e
 } catch (error) { await failStartup(error); }
 stage("migrations-applied");
 const deliveries = [];
+const mockEnabled = process.env.HIRANO378_TEXT_MOCK === "1";
+const featureConfig = (parse) => ({ providerId: "local-text", modelId: "synthetic-text", userCreditUnit: "generation_credit", reservedUserCredits: 1, reservedProviderCostJpyMicros: 100, userCreditLimit: 1000, providerCostJpyMicrosLimit: 100000, validateInput: (input) => parse(input).kind === "accepted" });
 const app = createApp({ sendVerificationEmail: async (delivery) => {
   deliveries.push(delivery);
   audit.verificationDeliveries += 1;
-} });
+} }, mockEnabled ? {
+  featureManifest: publishFeatures(["mail", "seisaku", "youroku"]),
+  aiAcceptance: { features: { mail: featureConfig(parseMailInput), seisaku: featureConfig(parseSeisakuInput), youroku: featureConfig(parseYourokuInput) } },
+} : {});
+audit.mockEnabled = mockEnabled;
+audit.mockCalls = 0;
+const provider = { id: "local-text", modelId: "synthetic-text", capabilities: new Set(["text"]), async execute(request) {
+  audit.mockCalls += 1;
+  const draft = request.input.includes("製作レシピ") ? SEISAKU_FIXTURES[0].draft : request.input.includes("指導要録") ? YOUROKU_FIXTURES[0].draft : MAIL_REPLY_FIXTURES[0].draft;
+  return { kind: "succeeded", delivery: "complete", output: JSON.stringify(draft), providerRequestId: `synthetic-${audit.mockCalls}` };
+} };
+let dispatching;
+function dispatch() {
+  if (dispatching) return dispatching;
+  dispatching = runLocalAiDispatchWorker({ database, provider, now: () => new Date().toISOString(), maxCandidates: 10, leaseDurationMs: 120000, maxOutputTokens: 1024, consumedUserCredits: 1, resultRetentionExpiresAt: () => new Date(Date.now() + 86400000).toISOString(),
+    providerCost: { providerId: "local-text", modelId: "synthetic-text", currency: "JPY", pricingVersion: "synthetic-not-real-cost", fxVersion: "synthetic-1", fxNumeratorJpyMicros: 1, fxDenominatorNativeMicros: 1, usageLines: [{ unitType: "synthetic", quantity: 1, rateNumeratorNativeMicros: 1, rateDenominatorUnits: 1 }], nativeCostMicros: 1, jpyCostMicros: 1 },
+  }).finally(() => { dispatching = null; });
+  return dispatching;
+}
 const bindings = {
   APP_ENV: "development", AUTH_EMAIL_DELIVERY: "unavailable",
   AUTH_SECRET: randomUUID() + randomUUID(), AUTH_TRUSTED_ORIGIN: origin,
@@ -91,7 +113,7 @@ async function addUser(label, displayName) {
   const user = await database.prepare("SELECT id FROM user WHERE email=?").bind(email).first();
   return { id: user.id, email, name: displayName, cookie: response.headers.get("set-cookie").split(";")[0] };
 }
-async function join(user, organizationId, organizationName, role) {
+export async function join(user, organizationId, organizationName, role) {
   const now = Date.now();
   const memberId = `${organizationId}-${user.id}`;
   await database.batch([
@@ -118,6 +140,14 @@ export const server = createServer(async (request, response) => {
   try {
     if (request.headers.host !== `127.0.0.1:${port}`) { response.writeHead(403).end(); return; }
     const url = new URL(request.url, origin);
+    if (process.env.HIRANO378_HOOK_PROBE === "1" && url.pathname.startsWith("/_garden-probe/")) {
+      const directory = "/private/tmp/hirano378-garden-retention-20261019/probe-build";
+      const relative = url.pathname.slice("/_garden-probe/".length) || "hook-probe.html";
+      const file = path.resolve(directory, relative);
+      if (!file.startsWith(directory + path.sep)) { response.writeHead(404).end(); return; }
+      response.writeHead(200, { "content-type": file.endsWith(".js") ? "text/javascript" : "text/html", "cache-control": "no-store" });
+      response.end(await readFile(file));return;
+    }
     if (url.pathname.startsWith("/api/")) {
       const chunks = [];
       let size = 0;
@@ -130,6 +160,7 @@ export const server = createServer(async (request, response) => {
         method: request.method, headers: request.headers,
         ...(["GET", "HEAD"].includes(request.method) || size === 0 ? {} : { body: Buffer.concat(chunks) }),
       }), undefined, bindings);
+      if (mockEnabled && result.status === 202 && /\/(ai-runs|regenerations)$/u.test(url.pathname)) void dispatch().catch((error) => { audit.dispatchError = String(error); });
       audit.http.push({ method: request.method, pathname: url.pathname, status: result.status });
       const headers = Object.fromEntries(result.headers);
       const cookies = result.headers.getSetCookie();
@@ -167,6 +198,7 @@ export async function correlation() {
     members: (await database.prepare("SELECT COUNT(*) AS count FROM member").first()).count,
     sessions: (await database.prepare("SELECT COUNT(*) AS count FROM session").first()).count,
     aiRuns: (await database.prepare("SELECT COUNT(*) AS count FROM ai_runs").first()).count,
+    mockCalls: audit.mockCalls,
     userIdsSha256: createHash("sha256").update([owner.id, admin.id, member.id, outsider.id].join("|")).digest("hex"),
   };
 }
@@ -174,6 +206,7 @@ let stopPromise;
 export function stop() {
   return stopPromise ??= (async () => {
   try {
+  if (dispatching) await dispatching;
   server.closeAllConnections();
   await new Promise((resolve) => server.close(resolve));
   } finally {

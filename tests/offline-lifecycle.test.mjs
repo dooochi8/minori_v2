@@ -421,12 +421,14 @@ test("IndexedDBが利用できない場合は認証主体の復元を許可し�
 
 test("garden hookなしの確定logoutでも同本人の園候補を消去する", async () => {
   const previousWindow = globalThis.window;
+  gardenSelection.clear(null);
   const values = new Map([["minori.garden-selection.v1", JSON.stringify({ version: 1, userId: "user-a", gardenId: "garden-b" })]]);
   globalThis.window = { sessionStorage: {
     getItem: (key) => values.get(key) ?? null,
     setItem: (key, value) => values.set(key, value),
     removeItem: (key) => values.delete(key),
   } };
+  gardenSelection.write("user-a", "garden-b");
   const store = createIndexedDbOfflineDraftStore({ indexedDB: new IDBFactory(), databaseName: "garden-logout-no-hook" });
   try {
     const lifecycle = createOfflineDraftLifecycle({ store });

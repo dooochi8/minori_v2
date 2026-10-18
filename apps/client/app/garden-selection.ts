@@ -53,11 +53,12 @@ export function createGardenSelectionStore(access: StorageAccessor = () =>
   }
 
   function clear(userId: string | null): "removed" | "unavailable" {
+    const result = forget(userId);
     if (userId === null || activeUserId === userId) {
       generation += 1;
       activeUserId = undefined;
     }
-    return forget(userId);
+    return result;
   }
 
   return {

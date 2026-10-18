@@ -60,3 +60,29 @@ test("削除不能でも同document再loginに旧候補を復活させず、新�
   assert.equal(store.write("user-b","garden-c"),"stored");store.clear("user-a");
   assert.equal(store.read("user-b"),"garden-c");
 });
+
+test("永続候補だけを復元した後の一時的な読取拒否でも確定logoutの失効を残す", () => {
+  for (const method of ["getter", "getItem"]) {
+    const backing = storage(record());
+    let denied = false;
+    const originalGet = backing.getItem;
+    backing.getItem = key => {
+      if (denied && method === "getItem") throw new Error("temporary read denial");
+      return originalGet(key);
+    };
+    const store = createGardenSelectionStore(() => {
+      if (denied && method === "getter") throw new Error("temporary getter denial");
+      return backing;
+    });
+    store.activate("user-a");
+    assert.equal(store.read("user-a"), "garden-b");
+    denied = true;
+    const result = store.clear("user-a");
+    denied = false;
+    store.activate("user-a");
+    assert.equal(store.read("user-a"), undefined);
+    assert.equal(result, method === "getter" ? "unavailable" : "removed");
+    store.write("user-a", "garden-c");
+    assert.equal(store.read("user-a"), "garden-c");
+  }
+});
