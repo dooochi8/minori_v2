@@ -1,0 +1,165 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { decodeTextDraft, TEXT_FIELDS, type TextDocument, type TextVersion, type TextShareVisibility, type TextFeatureId } from "@minori/contracts";
+import { TextClientError, type TextClient, type TextSnapshot } from "../text-generation/client.js";
+import { createTextEditorTarget, textEditorSeed, textEditorState, textEditorCopy, type TextEditorTarget, type TextEditorSeed, type TextEditorState, type TextEditorOperation, type TextField } from "./persistent-editor-model.js";
+export type { TextEditorTarget, TextEditorSeed, TextEditorState, TextEditorOperation, TextField } from "./persistent-editor-model.js";
+
+export function useTextEditorTarget<F extends TextFeatureId>(client: TextClient<F>, artifactId: string | null): TextEditorTarget<F> | null {
+  return useMemo(() => artifactId === null ? null : createTextEditorTarget(client, artifactId), [client, artifactId]);
+}
+const messages = { conflict: "別の端末で下書きが更新されました。内容を確認してから再読込してください。", unauthorized: "ログインを確認してください。", forbidden: "この園の下書きを表示できません。", not_found: "下書きが見つからないか保存期限が過ぎています。", invalid: "下書きの内容を確認してください。", unknown: "保存結果を確認できません。再読込して確認してください。", unavailable: "下書きを取得できませんでした。" };
+export function PersistentTextEditor<F extends TextFeatureId>({ target, initialDraft, onChange, fieldLabels, copyFields = [], onUnauthorized }: {
+  readonly target: TextEditorTarget<F>; readonly initialDraft?: TextEditorSeed<NoInfer<F>>; readonly onChange?: (state: TextEditorState<NoInfer<F>>) => void;
+  readonly fieldLabels?: Readonly<Partial<Record<TextField<NoInfer<F>>, string>>>; readonly copyFields?: readonly TextField<NoInfer<F>>[]; readonly onUnauthorized?: () => void;
+}) {
+  const { client, artifactId } = target;
+  const active = useRef<TextEditorTarget<F> | null>(target); active.current = target;
+  type EditorRecord = { target: TextEditorTarget<F>; document: TextDocument; text: string; versions: readonly TextVersion[]; snapshot: TextSnapshot | null };
+  const [record, setRecord] = useState<EditorRecord | null>(null);
+  const [error, setError] = useState<{ target: TextEditorTarget<F>; message: string } | null>(null);
+  const [copyError, setCopyError] = useState<{ target: TextEditorTarget<F>; message: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const openKey = useMemo(() => crypto.randomUUID(), [target, attempt]);
+  const latest = useRef(record); latest.current = record;
+  type EditorSession = { target: TextEditorTarget<F>; openKey: string; controller: AbortController; operation: { kind: TextEditorOperation } | null; failed: boolean };
+  const session = useRef<EditorSession | null>(null);
+  const currentOpenKey = useRef(openKey); currentOpenKey.current = openKey;
+  const callbacks = useRef({ onChange, onUnauthorized }); callbacks.current = { onChange, onUnauthorized };
+  const seed = useRef(initialDraft); seed.current = initialDraft;
+  const value = record?.target === target ? record : null;
+  const fields = value === null ? null : decodeTextDraft(client.scope.featureId, value.text);
+  const dirty = value !== null && textEditorState(target, value.document, value.text).dirty;
+  function isCurrent(owner: EditorSession) {
+    return session.current === owner && active.current === owner.target && currentOpenKey.current === owner.openKey && !owner.controller.signal.aborted;
+  }
+  function publish(owner: EditorSession, next: EditorRecord) {
+    if (!isCurrent(owner) || owner.failed) return;
+    latest.current = next; setRecord(next);
+    callbacks.current.onChange?.(textEditorState(owner.target, next.document, next.text, owner.operation?.kind ?? null));
+  }
+  function report(owner: EditorSession, reason: unknown) {
+    if (!isCurrent(owner)) return;
+    owner.failed = true;
+    const code = reason instanceof TextClientError ? reason.code : "unavailable";
+    setError({ target: owner.target, message: messages[code] });
+    callbacks.current.onChange?.({ kind: "unavailable", target: owner.target });
+    if (code === "unauthorized" || code === "forbidden" || code === "not_found") {
+      latest.current = null; setRecord(null); callbacks.current.onUnauthorized?.();
+    }
+  }
+  useLayoutEffect(() => {
+    const owner: EditorSession = { target, openKey, controller: new AbortController(), operation: null, failed: false };
+    session.current = owner; active.current = target;
+    setBusy(false); setError(null); setCopyError(null); latest.current = null; setRecord(null);
+    callbacks.current.onChange?.({ kind: "loading", target });
+    const load = async () => {
+      try {
+        const initialText = textEditorSeed(target, seed.current);
+        const document = await client.createDraft(artifactId, openKey, owner.controller.signal, initialText);
+        if (!isCurrent(owner)) return;
+        const versions = await client.versions(document.id, owner.controller.signal);
+        publish(owner, { target, document, text: document.text, versions, snapshot: null });
+      } catch (reason) { report(owner, reason); }
+    };
+    void load();
+    return () => {
+      owner.controller.abort();
+      if (session.current === owner) session.current = null;
+    };
+  }, [target, attempt, openKey]);
+
+  async function act(kind: TextEditorOperation, argument?: number | TextShareVisibility | TextField<F>) {
+    const owner = session.current;
+    const initial = latest.current;
+    if (owner === null || !isCurrent(owner) || owner.failed || owner.operation !== null || initial?.target !== target) return;
+    const operation = { kind };
+    const signal = owner.controller.signal;
+    owner.operation = operation; setBusy(true); setError(null);
+    if (kind === "copy") setCopyError(null);
+    publish(owner, initial);
+    const currentOperation = () => isCurrent(owner) && owner.operation === operation;
+    try {
+      if (!currentOperation()) return;
+      let document = initial.document;
+      let versions = initial.versions;
+      let snapshot = initial.snapshot;
+      if (kind === "autosave" || kind === "save" || kind === "share") {
+        if (textEditorState(target, document, initial.text).dirty || kind === "save") document = await client.save(document, initial.text, kind === "save", crypto.randomUUID(), signal);
+      }
+      if (!currentOperation()) return;
+      if (kind === "restore" && typeof argument === "number") document = await client.restore(document, argument, crypto.randomUUID(), signal);
+      if (!currentOperation()) return;
+      if (kind === "share" && (argument === "organization" || argument === "administrators")) snapshot = await client.share(document, argument, crypto.randomUUID(), signal);
+      if (!currentOperation()) return;
+      if (kind === "revoke" && snapshot !== null) snapshot = await client.revoke(snapshot.id, crypto.randomUUID(), undefined, signal);
+      if (!currentOperation()) return;
+      if (kind === "save") versions = await client.versions(document.id, signal);
+      if (!currentOperation()) return;
+      if (kind === "copy") {
+        await client.draft(document.id, signal);
+        const now = latest.current;
+        if (!currentOperation() || now?.target !== target) return;
+        // 認可待ち中の追加入力も、同じ対象の現在値からコピーする。
+        const text = textEditorCopy(client.scope.featureId, now.text, typeof argument === "string" ? argument as TextField<F> : undefined);
+        try {
+          await navigator.clipboard.writeText(text);
+        } catch {
+          if (currentOperation()) setCopyError({ target, message: "コピーできませんでした。本文を選択してコピーしてください。" });
+          return;
+        }
+      }
+      const now = latest.current;
+      if (!currentOperation() || now?.target !== target) return;
+      latest.current = { ...now, document, versions, snapshot, text: kind === "restore" && now.text === initial.text ? document.text : now.text };
+    } catch (reason) { if (currentOperation()) report(owner, reason); }
+    finally {
+      if (currentOperation()) {
+        owner.operation = null; setBusy(false);
+        const now = latest.current;
+        if (!owner.failed && now?.target === target) publish(owner, now);
+      }
+    }
+  }
+  function reload() {
+    const owner = session.current;
+    if (owner !== null && isCurrent(owner)) {
+      owner.controller.abort(); session.current = null;
+      callbacks.current.onChange?.({ kind: "unavailable", target });
+    }
+    setAttempt((n) => n + 1);
+  }
+  useEffect(() => {
+    if (value === null || !dirty || busy || error?.target === target) return;
+    const timer = setTimeout(() => { void act("autosave"); }, 500);
+    return () => clearTimeout(timer);
+  }, [value, dirty, busy, error, target]);
+  const failed = error?.target === target;
+  return <section className="shared-form-panel" aria-label="下書きの編集と保存">
+    <h2>下書き</h2><p>人が内容を確認してから使ってください。</p>
+    {failed ? <p role="alert">{error.message}</p> : copyError?.target === target ? <p role="alert">{copyError.message}</p> : null}
+    {value !== null && fields !== null ? <>
+      <p>下書き revision {value.document.revision}・保存した版 {value.versions.length}/20</p>
+      {TEXT_FIELDS[client.scope.featureId].map((field) => <div key={field}><label className="shared-form__field"><span>{fieldLabels?.[field as TextField<F>] ?? field}</span>
+        <textarea value={(fields as unknown as Record<string, string>)[field]} disabled={Boolean(failed)} onChange={(event) => {
+          const now = latest.current;
+          const owner = session.current;
+          if (now?.target !== target || owner === null || !isCurrent(owner) || owner.failed) return;
+          const currentFields = decodeTextDraft(client.scope.featureId, now.text);
+          if (currentFields === null) return;
+          const text = JSON.stringify({ ...currentFields, [field]: event.target.value });
+          if (decodeTextDraft(client.scope.featureId, text) !== null) publish(owner, { ...now, text });
+        }} /></label>
+        {(copyFields as readonly string[]).includes(field) ? <button type="button" disabled={busy || Boolean(failed)} onClick={() => { void act("copy", field as TextField<F>); }}>{fieldLabels?.[field as TextField<F>] ?? field}をコピー</button> : null}
+      </div>)}
+      <p role="status">{busy ? "保存内容を確認しています…" : dirty ? "下書きを保存します…" : "下書きを保存しました。"}</p>
+      <button type="button" disabled={busy || Boolean(failed)} onClick={() => { void act("save"); }}>版を保存</button>
+      <button type="button" disabled={busy || Boolean(failed)} onClick={() => { void act("copy"); }}>コピー</button>
+      <button type="button" disabled={busy || Boolean(failed)} onClick={() => { void act("share", "organization"); }}>園内に共有</button>
+      <button type="button" disabled={busy || Boolean(failed)} onClick={() => { void act("share", "administrators"); }}>管理者に共有</button>
+      <ul>{value.versions.map((version) => <li key={version.version}>保存版 {version.version} <button type="button" disabled={busy || Boolean(failed)} onClick={() => { void act("restore", version.version); }}>この版に戻す</button></li>)}</ul>
+      {value.snapshot?.status === "active" ? <section aria-label="共有snapshot"><p>共有しました。下書きを変更しても共有した内容は変わりません。</p><p>共有ID {value.snapshot.id}</p><pre>{value.snapshot.content}</pre><button type="button" disabled={busy || Boolean(failed)} onClick={() => { void act("revoke"); }}>共有を解除</button></section> : null}
+    </> : !failed ? <p role="status">下書きを取得しています…</p> : null}
+    {failed ? <button type="button" onClick={reload}>保存内容を再読込</button> : null}
+  </section>;
+}

@@ -693,7 +693,7 @@ export const aiRunResults = sqliteTable(
       "ai_run_results_identifiers",
       sql`length(trim(${table.runId})) > 0 AND length(trim(${table.organizationId})) > 0 AND length(trim(${table.userId})) > 0 AND length(${table.resultReference}) BETWEEN 1 AND 256`,
     ),
-    check("ai_run_results_content_size", sql`length(CAST(${table.content} AS BLOB)) <= 65536`),
+    check("ai_run_results_content_size", sql`length(CAST(${table.content} AS BLOB)) <= 262144`),
     check(
       "ai_run_results_retention",
       sql`length(${table.createdAt}) = 24 AND length(${table.retentionExpiresAt}) = 24 AND ${table.retentionExpiresAt} > ${table.createdAt}`,
@@ -1078,3 +1078,83 @@ export const aiGeneratedImageStaging = sqliteTable("ai_generated_image_staging",
   check("ai_generated_image_staging_status", sql`${table.status} IN ('staging', 'published', 'purging', 'purged')`),
   check("ai_generated_image_staging_metadata", sql`length(trim(${table.runId})) > 0 AND length(trim(${table.organizationId})) > 0 AND length(trim(${table.userId})) > 0 AND length(trim(${table.objectKey})) > 0 AND length(${table.sha256}) = 64 AND ${table.sha256} NOT GLOB '*[^0-9a-f]*' AND typeof(${table.byteLength}) = 'integer' AND ${table.byteLength} BETWEEN 1 AND 5242880 AND ${table.retentionExpiresAt} > ${table.createdAt}`),
 ]);
+
+export const drafts = sqliteTable("drafts", {
+  id: text("id").primaryKey(),
+  runId: text("run_id").notNull().references(() => aiRuns.id, { onDelete: "cascade" }),
+  organizationId: text("organization_id").notNull(),
+  userId: text("user_id").notNull(),
+  artifactId: text("artifact_id").notNull(),
+  featureId: text("feature_id").notNull(),
+  revision: integer("revision").notNull().default(1),
+  lastVersion: integer("last_version").notNull().default(0),
+  text: text("text").notNull(),
+  retentionExpiresAt: text("retention_expires_at").notNull(),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+}, (table) => [
+  uniqueIndex("drafts_run_unique").on(table.runId),
+  uniqueIndex("drafts_owner_artifact_unique").on(table.organizationId, table.userId, table.artifactId),
+  check("drafts_feature", sql`${table.featureId} IN ('mail', 'seisaku', 'youroku')`),
+  check("drafts_revision", sql`typeof(${table.revision}) = 'integer' AND ${table.revision} >= 1 AND typeof(${table.lastVersion}) = 'integer' AND ${table.lastVersion} >= 0`),
+  check("drafts_text_size", sql`length(CAST(${table.text} AS BLOB)) <= 262144`),
+  check("drafts_retention", sql`${table.retentionExpiresAt} > ${table.createdAt} AND ${table.updatedAt} >= ${table.createdAt}`),
+]);
+
+export const artifactVersions = sqliteTable("artifact_versions", {
+  draftId: text("draft_id").notNull().references(() => drafts.id, { onDelete: "cascade" }),
+  version: integer("version").notNull(),
+  text: text("text").notNull(),
+  savedBy: text("saved_by").notNull(),
+  savedAt: text("saved_at").notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.draftId, table.version] }),
+  check("artifact_versions_version", sql`typeof(${table.version}) = 'integer' AND ${table.version} >= 1`),
+  check("artifact_versions_text_size", sql`length(CAST(${table.text} AS BLOB)) <= 262144`),
+]);
+
+export const sharedArtifacts = sqliteTable("shared_artifacts", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id").notNull(),
+  authorUserId: text("author_user_id").references(() => user.id, { onDelete: "set null" }),
+  authorMemberId: text("author_member_id").notNull(),
+  featureId: text("feature_id").notNull(),
+  visibility: text("visibility").notNull(),
+  status: text("status").notNull().default("active"),
+  text: text("text").notNull(),
+  createdAt: text("created_at").notNull(),
+  retentionExpiresAt: text("retention_expires_at").notNull(),
+  revokedAt: text("revoked_at"),
+  deleteAfter: text("delete_after"),
+}, (table) => [
+  index("shared_artifacts_organization_created_idx").on(table.organizationId, table.createdAt, table.id),
+  index("shared_artifacts_retention_idx").on(table.retentionExpiresAt, table.id),
+  check("shared_artifacts_feature", sql`${table.featureId} IN ('mail', 'seisaku', 'youroku')`),
+  check("shared_artifacts_visibility", sql`${table.visibility} IN ('organization', 'administrators')`),
+  check("shared_artifacts_status", sql`${table.status} IN ('active', 'revoked', 'deleted')`),
+  check("shared_artifacts_text_size", sql`length(CAST(${table.text} AS BLOB)) <= 262144`),
+  check("shared_artifacts_retention", sql`${table.retentionExpiresAt} > ${table.createdAt}`),
+  check("shared_artifacts_revocation", sql`(${table.status} = 'active' AND ${table.revokedAt} IS NULL AND ${table.deleteAfter} IS NULL) OR (${table.status} IN ('revoked', 'deleted') AND ${table.revokedAt} IS NOT NULL AND ${table.deleteAfter} > ${table.revokedAt})`),
+]);
+
+export const contentIdempotencyRecords = sqliteTable("content_idempotency_records", {
+  organizationId: text("organization_id").notNull(),
+  userId: text("user_id").notNull(),
+  idempotencyKey: text("idempotency_key").notNull(),
+  payloadFingerprint: text("payload_fingerprint").notNull(),
+  responseJson: text("response_json").notNull(),
+  responseStatus: integer("response_status").notNull(),
+  createdAt: text("created_at").notNull(),
+  retentionExpiresAt: text("retention_expires_at").notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.organizationId, table.userId, table.idempotencyKey] }),
+  check("content_idempotency_key", sql`length(${table.idempotencyKey}) BETWEEN 16 AND 128`),
+  check("content_idempotency_fingerprint", sql`length(${table.payloadFingerprint}) = 64`),
+  check("content_idempotency_response", sql`${table.responseStatus} IN (200, 201) AND json_valid(${table.responseJson}) AND json_type(${table.responseJson}, '$.text') IS NULL AND json_type(${table.responseJson}, '$.content') IS NULL`),
+  check("content_idempotency_retention", sql`${table.retentionExpiresAt} > ${table.createdAt}`),
+]);
+
+export const contentTransactionGuards = sqliteTable("content_transaction_guards", {
+  id: text("id").primaryKey(),
+  assertion: integer("assertion").notNull(),
+}, (table) => [check("content_transaction_guards_assertion", sql`${table.assertion} = 1`)]);

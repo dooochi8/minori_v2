@@ -270,3 +270,5 @@ export function isEmailVerificationResponse(
   const candidate = value as Partial<EmailVerificationResponse>;
   return candidate.status === "verified" && typeof candidate.continueTo === "string";
 }
+
+export * from "./text-generation.js";

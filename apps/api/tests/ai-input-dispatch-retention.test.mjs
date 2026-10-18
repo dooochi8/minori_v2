@@ -3,6 +3,7 @@ import { readFile, readdir } from "node:fs/promises";
 import test from "node:test";
 
 import { Miniflare } from "miniflare";
+import { MAIL_REPLY_FIXTURES, mailInputToWire, parseMailInput } from "@minori/contracts";
 
 import { createAiAcceptanceRouter } from "../dist/transport/ai-runs/acceptance-router.js";
 import { createAiInputRetentionService } from "../dist/domain/ai/input-retention.js";
@@ -305,7 +306,7 @@ function acceptanceRouter(database) {
           reservedProviderCostJpyMicros: 100,
           userCreditLimit: 5,
           providerCostJpyMicrosLimit: 1_000,
-          validateInput: (input) => typeof input.subject === "string",
+          validateInput: (input) => parseMailInput(input).kind === "accepted",
         },
       },
     },
@@ -326,7 +327,7 @@ function acceptanceRequest(key) {
       },
       body: JSON.stringify({
         feature_id: "mail",
-        input: { subject: "お知らせ", body: "本文" },
+        input: mailInputToWire(MAIL_REPLY_FIXTURES[0].input),
       }),
     },
   );
@@ -590,12 +591,15 @@ test("完了後purgeはRun等の正本を変えず、結果保持・getRunInput 
   );
   assert.equal(first.status, 202);
   const receipt = await first.json();
+  const rawOutput = JSON.stringify({ subject: "保持される件名", body: "保持される結果" });
+  let providerCalls = 0;
   const provider = {
     id: "provider-mail",
     modelId: "model-mail",
     capabilities: new Set(["text"]),
     async execute() {
-      return { kind: "succeeded", delivery: "complete", output: "保持される結果", providerRequestId: "provider-retention-complete" };
+      providerCalls += 1;
+      return { kind: "succeeded", delivery: "complete", output: rawOutput, providerRequestId: "provider-retention-complete" };
     },
   };
   const report = await runLocalAiDispatchWorker(workerOptions(database, {
@@ -618,7 +622,8 @@ test("完了後purgeはRun等の正本を変えず、結果保持・getRunInput 
     null,
   );
   assert.equal(after.results.length, 1);
-  assert.equal(after.results[0].content, "保持される結果");
+  assert.equal(after.results[0].content, rawOutput);
+  assert.equal(providerCalls, 1);
   assert.equal((await repository.getRun(receipt.run_id)).status, "succeeded");
 
   const retry = await router.request(
