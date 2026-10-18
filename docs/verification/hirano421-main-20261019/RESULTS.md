@@ -17,6 +17,20 @@
 | `page@16fe698c05ff47f0dd02b3a171c7feb4.webm` | 5406620 | `ac08e923ad7650de503a8bcdc07fedc580a8bdfd7cf23415b8d688e795ae000c` |
 | `page@b66151a945842906b43ddd8babba6e3c.webm` | 625195 | `03d098cfa80157dec5c20a2f7dcbb3ca8d63148b50e0de086bf6342c7a27b5d3` |
 
+ffprobeは両方exit0でVP8 640×960、owner 51.36秒／member 9.72秒を読み取った。原本は `video-owner-metadata`／`video-member-metadata` のlog/receipt。全時間を目視再生した証拠ではない。
+
+`proof-audit-01` はexit0。実測原本hash、50caseと生logの完全一致、検査3ファイル、正式migration21本、動画2本、同D1、276 build前後manifest、旧04保全、2reviewの実contextと保存raw hashを一括照合した。E2E判定はfalse・39/11のまま検査しており、この監査成功を製品合格へ読み替えない。
+
+## 必須検査と提出単位
+
+`final-verify-02` は `f3102b0b97ab2c8b6c0d99c574f88e17a157d96a`、Node 24.11.0、2026-10-19 04:55:10〜05:02:44 JSTで `pnpm verify` exit0。lint、workspace境界、型チェック、root563/API364/DB15の計942試験、Web build、Worker dry-runが成功した。logは97749 bytes、SHA256 `903c232d9a1de76b261f6f329156e5465702380202451c8a7fe708524698fce5`。receiptと生logをGit外に保存した。
+
+先行 `final-verify-01` もexit0だが、その開始HEADはb798118で検査補強前。最終版の代用にせず補強後に02を実行した。以後の変更は結果・説明・判断文書だけで、実測code adc6f99と必須検査時の検査codeは同じ。必須検査の成功は39/11の限定E2Eを合格へ変えない。
+
+PRはbase mainの新規Draftとして検査資産だけを提出し、mergeしない。公開後のPR head/base・自然CI・Linear同Issue読戻しは `evidence/raw/` に保存し、最終 `evidence/raw/manifest-final.json` へhash/sizeを含める。manifest自身は自己hash循環を避けて一覧から除外し、そのhashを最終返答に示す。ローカルの生証拠はGitへ入れず、このWTを保全する。
+
+Linear HIRANO-421はIn Progress/partialを維持する。既知の園保持・4横溢れと元の実機/Provider/費用/本番等の受入は未達。PR作成と検査資産の提出はIssue全体の完了ではない。
+
 以下は補強前の原本04と試行履歴の記録。05の結果と混同しない。
 
 ## 補強前の判定 integration-04

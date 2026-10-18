@@ -44,7 +44,9 @@ poteto-mode、figure-it-out、verify、linear-workflow、how、show-me-your-work
 
 ## 現在の判定
 
-進行中。`startup-03`は実migration・4人の実Session照合と停止に成功した。原本は`evidence/raw/startup-03.log`と同receipt。inline Node起動の`startup-01/02`と最小`binding-probe-01`はD1取得から進まず、専用プロセスを終了してSIGKILL receiptを保存した。同じfixtureを`.mjs`として起動すると成功したが、内部の停滞原因までは確定していない。失敗は後の成功で消さない。
+最終実測integration-05は39成功/11失敗。独立Sol6.1/high 2レビューは補強後の同code/同原本で両者指摘0。最終必須pnpm verifyは942試験を含めexit0。製品コードの変更なし、Issue全体はpartial。PR/自然CI/LinearとmanifestはRESULTSの提出単位に従う。
+
+`startup-03`は実migration・4人の実Session照合と停止に成功した。原本は`evidence/raw/startup-03.log`と同receipt。inline Node起動の`startup-01/02`と最小`binding-probe-01`はD1取得から進まず、専用プロセスを終了してSIGKILL receiptを保存した。同じfixtureを`.mjs`として起動すると成功したが、内部の停滞原因までは確定していない。失敗は後の成功で消さない。
 
 ContextCompaction後に10/3のpstack相談を現在依頼と取り違えた。原文timestampと最新委譲を照合し421へ復元した。pstack点検で製品・設定・Linearの変更はなく、その検査結果を421の受入へ算入しない。
 

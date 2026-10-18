@@ -35,3 +35,5 @@ code `adc6f9967f6abb616927e9cebef6519adf2aaf13` と完成したintegration-05原
 再レビューの実turn_contextはA `2026-10-18T19:53:12.079Z`、B `2026-10-18T19:53:16.410Z`、ともにmodel gpt-6.1-sol／effort highと主担当が原本照合した。原文2回分と実contextは `evidence/raw/reviews-final/{a,b}.rollout.jsonl`／抽出JSONへ保存した。rawはGit外、最終manifestへhash/sizeを含める。実行ログの抽出形式に依存せずrawを正本とする。
 
 同一codeと実行原本に対する有効な2レビューは、後のRESULTS/PR説明だけの更新で再起動しない。実Provider・実費・本番・実機・OS文字倍率・旧実200遅延競合、動画全時間再生は未実施のまま維持する。
+
+子のtool記録は `custom_tool_call` 形式だった。抽出JSONの初版 `calls:[]` は `function_call` だけを選んだ抽出不足であり、操作ゼロの意味ではない。rawからA10件・B13件を改めて抽出した `.tool-audit.json` を監査正本とし、すべてexec経由の読取・照合で、書込/サービス/追加agent等の呼出しは観測しなかった。OS強制の証明にはしない。親のnative dispatch原本はmessage文字列が暗号化されているため復号せず、発行した共通の平文指示は `review-dispatch-contract.json` に親作成記録として別保存した。

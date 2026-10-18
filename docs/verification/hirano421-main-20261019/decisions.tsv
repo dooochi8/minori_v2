@@ -7,3 +7,6 @@ ts	phase	decision	why	evidence	result
 2026-10-19T04:45:41+09:00	checkpoint	固定b798118のintegration-04を原本照合する	履歴のpstack相談へ再度逸脱したため親の04:41復旧指示を再開正本に固定する	integration-04 results/receipt・RESULTS.md	39pass/11fail・exit1・同D1/動画hash/cleanupを確認。無関係な点検結果を受入へ算入しない
 2026-10-19T04:49:44+09:00	review	独立2レビューの3種warningを全て採用する	build対応・home園到達性・logout失効直後判定の偽陽性余地を補う	REVIEW.md・reviews-initial raw/context	Sol6.1/high両context一致。相互回答なし全員終了後統合。専有run/casesだけ補強し旧04は保全
 2026-10-19T04:49:44+09:00	verify	実行中の製品verifyと専有検査の補強を分離する	既存testから専有dirへの参照なしを検索確認し製品ファイルを変えず検査資産だけ補強する	final-verify-01 log・対象rg・node --check/oxlint	元verifyのlint結果を変更後runの検査へ転用せず変更後のsyntax/oxlintを別途成功確認。最終版の必須verifyは後で記録する
+2026-10-19T04:54:42+09:00	review	補強後adc6f99とintegration-05の独立2レビューを受領し統合する	同入力・同受入・相互回答なしの独立性を維持して全員終了後に判定する	REVIEW.md・reviews-final・dispatch-contract	両者critical0/warning0/nit0。実contextは両者Sol6.1/high。OS強制や内部深度の保証なし
+2026-10-19T05:02:44+09:00	verify	補強後の固定版f3102b0で必須検査を再実行した	初回verify開始後に検査codeが変わったため旧検査だけを最終版の成功へ転用しない	final-verify-02 receipt/log	exit0。root563/API364/DB15の942試験・lint/境界/型/build/dry-run成功。E2E39/11と未達は維持
+2026-10-19T05:02:44+09:00	delivery	製品差分ゼロの検査資産と未達をDraft PRで提出する	製品赤や実環境ゲートを検査成功・レビュー指摘なしで解除しない	RESULTS.md・PR.md・最終raw manifest	通常push/PR/attach/自然CI/同421コメント読戻しのみを行いmergeしない
