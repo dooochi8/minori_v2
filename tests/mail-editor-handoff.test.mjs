@@ -77,3 +77,25 @@ test("受付の予定遷移はqueryを同じ方法で正規化し、Routerのhas
   assert.equal(mailAcceptanceNavigation(attempt, {}, current, next), false);
   assert.equal(mailAcceptanceNavigation({ ...attempt, receipt: null }, owner, current, next), false);
 });
+
+test("受付確認は最新committedの無関係queryを保持し、元Runとscopeの境界を維持する", () => {
+  const owner = { scope: { organizationId: "garden" } };
+  for (const parentRunId of [null, "parent"]) {
+    const source = new URLSearchParams("display=small&remove=obsolete&tag=old-one&tag=old-two&untouched=%20keep%20");
+    if (parentRunId) { source.set("runId", parentRunId); source.set("organizationId", "garden"); }
+    const attempt = { owner, parentRunId, sourceSearch: source.toString(), receipt: { target: { client: owner, runId: "child" }, parentRunId } };
+    const latest = new URLSearchParams(source);
+    latest.set("display", "large"); latest.delete("remove"); latest.set("added", "panel"); latest.delete("tag"); latest.append("tag", "new-one"); latest.append("tag", "new-two");
+    const current = { pathname: "/ai/mail", search: "?" + latest, hash: "#mail-input-title" };
+    const accepted = new URLSearchParams(latest); accepted.set("runId", "child"); accepted.set("organizationId", "garden");
+    const next = { pathname: "/ai/mail", search: "?" + accepted, hash: "" };
+    assert.equal(mailAcceptanceNavigation(attempt, owner, current, next), true, "開始時ではなく現在のqueryを保つ予定遷移");
+    for (const [key, value] of [["runId", "different"], ["organizationId", "other-garden"], ["sourceRunId", "other-source"]]) {
+      const changed = new URLSearchParams(latest); changed.set(key, value);
+      assert.equal(mailAcceptanceNavigation(attempt, owner, { ...current, search: "?" + changed }, next), false, "別targetを旧receiptで許可しない");
+    }
+    assert.equal(mailAcceptanceNavigation({ ...attempt, receipt: null }, owner, current, next), false);
+    assert.equal(mailAcceptanceNavigation(attempt, {}, current, next), false);
+    assert.equal(mailAcceptanceNavigation(attempt, owner, current, { ...next, search: next.search + "&extra=uncommitted" }), false);
+  }
+});
