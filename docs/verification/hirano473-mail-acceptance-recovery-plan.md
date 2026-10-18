@@ -125,3 +125,43 @@ c227f02の通常画面再生では初回2回の実202喪失から同key/bodyの3
 詳細なbrowser HTTP/操作/動画/スクリーンショット、fixture JSONL、D1照合結果、verifyログ、独立レビューとランタイム照合、再実行script、SHA-256 manifestは専用worktreeの無視対象 `tmp/hirano473-evidence/acceptance-recovery-final/` に保全する。PR125依存の共有12パスは許可bc5と同blob、その他consumerは基準mainと同一であることを再照合する。自前の差分はメール専有7パス。base mainのPR全体は未merge依存12パスを含む19パスであり、mail7パスだけとは扱わない。
 
 実Provider、実費、実業務データ、公開、runnable/deploy、メール送信、main mergeは未実施。合成Provider費用記録は実費の証拠にしない。PRとCIの最終headを読戻し、担当IssueはIn Reviewへ記録する。これらの外部操作結果は最終handoff証拠へ保存し、Doneへ進めない。
+
+## 共有query修正版の統合と再受入（2026-10-19 JST）
+
+上記の旧製品版の結果と区別し、共有契約追加Eを通常メールで再検証した。固定上流は `98d9879641e3957b7be4ba949423514732985239`。通常mergeのcheckpointは `023ff9f0cd4220a5c58cbdfc8adb2f5c34f26988`、両親は `b0946782041024d8fb280c0c31af1a86791274c4` と固定上流。mergeの4パス差分は上流差分とbytes一致し、共有13blobは固定上流と一致。他consumerは変更していない。PR全体は共有13パスとメール専有7パスの計20パスとなる。
+
+固定checkpointでは、通常メールの初回/再生成 × 確認前/実202確認POST保留中の4条件すべてが失敗した。確認前は開始時queryとの完全一致が受付後の予定遷移を拒み、確認中は無関係query更新自体をガードが止めた。REDの6 Run・10 POSTと正常DB停止も保全し、失敗を成功へ読み替えない。
+
+最終製品版は `b352e1a8462d9d56b46a92fe40101ea36bc90d77`。新しい製品修正はメール専有のeditor-handoffとnavigation-guardの2ファイルだけ。開始queryはRun/園/sourceRunIdの値列照合に使い、予定URLは現在のcommitted queryから導出する。確認中・未保存中はpathnameまたは保護キー値列の変更だけを止め、表示queryを許す。元attempt/client/parentのreceipt検査と元callback/manual seedは変更していない。
+
+architectの独立2案と比較レビューで、現在locationから導出する案を採用した。attemptにcommitted queryを複製する案は、Routerとの同期と失効責務を増やすため不採用。新state/ref/effectは追加していない。回帰はRED→GREEN、handoff7件。保護キーの欠落・空値・重複・順序変更、別path、旧query巻戻し、同時query改変、非空hash、旧owner、receiptなしを拒否する。
+
+### 追加受入AR13と通常画面の結果
+
+AR13は、本人・園・mail機能・Run選択・attemptを維持したまま、無関係queryを追加・変更・削除・複数値更新する条件とする。製品のquery操作UIは未観測。標準Routerへの試験用注入でcommitし、動画にも「試験用Router注入（製品のquery操作UIではありません）」を表示した。新query UIを製品へ追加した証拠や、製品UIからのquery操作成功とは扱わない。
+
+| 検査 | 最終製品版の観測 |
+| --- | --- |
+| AR13の4条件 | 初回/再生成それぞれで確認前・実202確認POST保留中にqueryをcommit。受付後も最新query・元手動値・同Run/親Runを保持。表示値の追加/変更/削除/tag複数値を完全照合 |
+| 明示確認とGET-only | 確認の連打で同key/bodyのPOST増加1。confirmed202後の実GET200応答を失い、再確認はGETのみ。query専用DBは親2件込み6 Run/Provider6/credit6/Draft6、10 POST。原AIの明示GETとDB本文hashが一致 |
+| 確認中・保存中のガード | Run/園/sourceRunIdの追加・空値・変更を止め、離脱破棄はdisabled。表示queryはcommit。実PUT200を保留した間に続けた入力と同editor/sessionを保持し、解放後に最新値を保存 |
+| 所有権・旧応答 | 実成功HTTP200をholdして園A→B→A、別の合成本人へのsign-in、Cookie喪失後の実protected API401を再検証。旧200を解放しても旧値/seedを採用しない。機能切替は園切替後に実施した範囲であり、機能切替そのものの間に旧200をholdした証拠ではない |
+| 保存と戻り | 実409でstash→再読込→明示反映、実PUT200応答喪失をGET照合しPUT再送0、明示保存21回で直近20版。空欄/空白/実改行/Unicode、manual/親Runへの戻り後の次生成を再検証。一般7シナリオは11 Run/Provider11/credit11、全key/bodyが同DBと一致 |
+| quota | quota1の別DBで実429応答喪失→同key確認。次の明示retryだけ新key・同parent。親editor/sessionを保持し、追加Runなし。Run1/Provider1/credit1/Draft1、held0 |
+| 新しい連続動画 | 入力確認→受付応答喪失→同内容確認/query更新→GET-only→Mock結果→編集→明示保存→reload→復元→個別コピー/固定共有→復旧再生成を完走。同DBで2 Run/Provider2/credit2・Draft2・Version3・snapshot1。390px幅の横はみ出しなし |
+
+4つのGREEN用DB、計20 Runの要求を受付routerと同じ方式で正規化し、SHA-256をDBのpayload_fingerprintへ照合した。全件一致。合成Provider件数とcreditは各DBでRun数と一致し、user creditと合成Provider費用の保留は0。これは実Providerや実費の証拠ではない。
+
+新動画はVP8・1280×900・65.52秒。全フレームdecodeはexit0、間引きcontact sheetを目視した。動画SHA-256は `451ff3393c0c83c4c8430680233e320dc9c114f1cc5815223e71969460779e0a`。GUIで全時間再生したとは扱わず、PR添付はこの担当では実施しない。原AIの明示GETと同D1の本文SHA-256は各対象Runで `d8e0798a7556207b7abff3214fd88ab567d584bb9d08b35e6667508913b27003`。snapshotは件名/本文だけで固定し、後のDraft更新を反映しない。
+
+### 最終検査・証拠再利用・残る境界
+
+固定製品版b352e1aの `pnpm verify` はexit0。lint・workspace境界・型検査・通常567/API364/DB16の計947テスト・web/workerのdry-run buildが合格した。通常画面受入を並行して進めるため、API検査とは出力先の異なるweb buildを先に実行した。全verifyは新統合製品版で1本だけ。以後は本節の文書更新のみで、製品/テスト/設定のblobが同じことを照合し、同条件の証拠を再利用する。公開は行っていない。
+
+独立Sol/high 2本を同じ固定製品版・同じ入力・別contextで実施し、両者完了後に統合した。critical/high/mediumの追加指摘なし。設計2本・比較1本・レビュー2本の全turn_contextで指定モデル/要求推論量が一致。内部の推論深度やOS強制read-onlyを観測したとは扱わない。
+
+旧AR04のreload後解除、AR06の既知Run精算不明、AR12の別園職員による共有GET拒否は旧固定版の証拠を再利用する。今回の上流差分は最新setterと共有fixture/契約/検証補助、メール差分は遷移判定に限定され、当該受付情報保存・結果分類・共有認可の実装とDBは旧版から不変。新snapshot自体への別園GETは今回再実行していない。確認/保存中ガード・最新query・旧応答失効など今回変わる経路は上記の新実動作で確認した。
+
+ブラウザ終了時の本文採取は完了待ちを行った。遷移により一部の付随HTTP本文が取得できなかった記録も保全し、欠測を成功へ補完しない。原AIは明示GETとD1照合、主要な受付確認は実202/GET200注入記録と要求key/body/DB fingerprintで裏付ける。
+
+詳細は無視対象 `tmp/hirano473-evidence/query98-final/` に、RED/全GREENのHTTP・DB・動画・再実行script・独立レビュー・runtime・全検査・外部読戻しとhash manifestを保存する。旧証拠は `acceptance-recovery-final/` で区別する。実Provider・実費・実業務データ・公開・runnable/deploy・メール送信・main mergeは未実施。CIは最終PR headで別途読戻し、課金または支出上限ゲートはコード失敗やCI成功へ読み替えず、不要rerunをしない。担当IssueはIn ReviewとしDoneへ進めない。
