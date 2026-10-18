@@ -1,6 +1,6 @@
 # HIRANO-473 通常メール画面の受付不明復旧
 
-2026-10-18 JST。通常 `/ai/mail` のconsumer接続。実Provider・実費・公開・deploy・実業務データ・メール送信は対象外。
+2026-10-18〜19 JST。通常 `/ai/mail` のconsumer接続。実Provider・実費・公開・deploy・実業務データ・メール送信は対象外。
 
 ## 固定契約と所有境界
 
@@ -33,7 +33,7 @@ attemptはowner client、元editor target（manualはnull）、親Run、元query
 
 共有契約を与えたSSRでも、同内容確認の操作1を期待し実0でREDを確認した。SSRは通常ブラウザ・HTTP・D1の代替にしない。変更前fixtureはstdin非保持の起動だったため正常D1停止の証拠を取得できず、baselineのD1一致は未確認。後段はttyと専用ログで採取する。
 
-検証結果は最終版で追記する。現時点は型検査/通常画面の本接続後受入/全verify/独立2レビュー/CI未完了。旧PR122の動画・932件verifyは新復旧の合格根拠にしない。
+最終製品版の結果は下記「最終確認」に記す。旧PR122の動画・932件verifyは新復旧の合格根拠にしない。CIはPRの最終headで別途取得し、ローカル実動作と区別する。
 
 ## 要件とTest ID
 
@@ -84,6 +84,44 @@ SSR補助は`--head <固定HEAD> --output <専用出力>`。ブラウザ応答�
 
 ## 独立レビュー修正
 
-固定c227f02を同一入力の独立Sol/high 2本で読み取りレビューし、mediumを各1件検出した。URL queryの正規化差・Routerのhash解除による予定遷移拒否と、生成成功後に元手動画面/親Runへ戻ると旧attemptが次生成を止める問題。現行判定を切り出した振舞いテストで2件ともREDを確認し、queryの同方式正規化と結果target到達後のattempt寿命を修正した。handoff5件GREEN。通常ブラウザの再確認と最終版の再レビューは別途行う。
+固定c227f02を同一入力の独立Sol/high 2本で読み取りレビューし、mediumを各1件検出した。URL queryの正規化差・Routerのhash解除による予定遷移拒否と、生成成功後に元手動画面/親Runへ戻ると旧attemptが次生成を止める問題。現行判定を切り出した振舞いテストで2件ともREDを確認し、queryの同方式正規化と結果target到達後のattempt寿命を修正した。handoff5件GREEN。修正版76f8995を両者が独立に再レビューし、追加指摘なし。通常ブラウザの結果は下記に記す。
 
 c227f02の通常画面再生では初回2回の実202喪失から同key/bodyの3POSTで復旧し、手動値引継ぎと非先頭園reloadまで観測した。コピーの非同期完了を待たない検査器のassertで停止したため、全経路合格とはしない。検査器を操作完了待ちへ修正し、最終固定版で再実行する。
+
+
+## 最終確認（2026-10-19 JST）
+
+実製品の固定版は `76f8995d6137d0c608d05fc0bc2791e42fe7b92a`。この後の文書更新は製品・検査コードを変えない。初期のc227f02全verifyは修正に伴い中断し、成功に数えない。
+
+- `pnpm verify` exit 0。lint・workspace境界・型検査・通常565/API364/DB16の計945テストとweb/workerのdry-run buildが合格。公開は実行していない。
+- SSR補助を固定76f8995で再実行しexit 0。同タブunknownの明示確認1、本文喪失後の警告付き解除1、既知Run精算不明の受付操作0、観測失敗のGET再確認1、処理中disabledを照合。
+- 独立Sol/high 2本が修正前mediumを各1件検出し、2件の振舞いテストでRED→GREEN。修正後全差分の再レビューで追加指摘なし。モデル・要求推論量は全設計/review turnのランタイム記録と一致。内部の推論深度やOS強制read-onlyを観測したとは扱わない。
+
+| 受入 | 通常画面で確認した結果 |
+| --- | --- |
+| AR01〜02 | 初回生成・再生成それぞれ実202応答を2回失い、各3POSTが同key/body/pathで同Runへ復旧。手動件名/本文を完全引継ぎ。再生成中の親DOM/sessionを保持 |
+| AR03 | 確認連打でPOST増加は1。確認中の生成・コピー・manual編集・園切替・離脱破棄を禁止。stay後に同seedで復旧 |
+| AR04 | reload後は元園を選び直し、同内容確認を出さず警告付き解除だけ。解除の新規POSTは0。runIdなしreloadで既定園へ戻る既存仕様を受付復旧と混同しない |
+| AR05 | 実GET200を受領後に応答だけ失い、同Runの再確認がGETのみ。POST増加0 |
+| AR06 | fixture-unknownの既知Runは精算不明のまま。受付確認/解除を出さない。合成Provider費用の保留を完成や精算成功へ読み替えない |
+| AR07〜08 | 実成功HTTP200をholdし園A→B→A、別の合成本人へのsign-in、Cookie喪失後の実protected API401で失効を検証。旧200解放後も旧編集値/seedを採用しない。園切替後の機能切替でも旧本文なし。失効後はログイン入口を表示 |
+| AR09 | 実並行PUTが先に保存される409で編集をstash保持し、再読込後の明示反映で復旧。実PUT200後の応答喪失はGETで保存値を照合、UI再読込後も同値、PUT再送0 |
+| AR10〜11 | 空欄・全角/末尾空白・実改行・Unicodeを保存/reloadで完全一致。明示保存21回で直近20版、復元でも版数不変。原AI表示とHTTP/D1の内容は不変 |
+| AR12 | snapshotは件名/本文だけで固定、後のDraft変更を反映しない。原メール/返信要点/Promptなし。別園の合成職員からのGETは園指定2通りとも404 |
+| 追加回帰 | 成功後manual/親Runに戻って次の生成が可能。queryの空白、hash、両方の3ケースで初回/復旧再生成が予定URLへ遷移。390px幅で横はみ出しなし |
+
+最終の専用D1記録は初回と再生成の計2Run、合成Provider2回、credit2、held user credit 0。Draft2・Version3・snapshot1で一致。各Runを明示GETして原AI本文のbytesを同D1と照合し、両方のSHA-256は `d8e0798a7556207b7abff3214fd88ab567d584bb9d08b35e6667508913b27003`。fixtureは正常dump/dispose/exit 0。失敗attemptも含む総合D1は29Run/合成Provider29回で全key/bodyを照合し、completed28・credit28。意図した精算不明1件はuser credit保留0・合成Provider費用100 micros保留のままであり、全件精算済みとはしない。quota1の別D1では実429の応答喪失→同key確認→次の明示retryだけ新keyとなり、親editor/sessionを維持。Run1/Provider1/credit1/held0、追加生成なしを照合。
+
+最終連続動画はVP8・1280×900・56.56秒。全フレームdecodeと間引きcontact sheetの目視を実施した。GUIでの全時間再生やPRへの動画添付はこの担当では実施していない。動画はGitへ追加しない。
+
+### 検証器の失敗と欠測
+
+検証の失敗を破棄せず、失敗したattemptもD1のkey照合対象へ残す。scope切替は旧DOMが残る瞬間を読んだため、園valueと空欄のremount完了待ちへ修正。ログイン/本人表示の待機は画面に存在するリンク/本人欄へ修正。URL材料入力は同値fillで確認phaseを変えなかったため、一度空にして実際の入力変更を発生させた。負荷下のDraft読込timeoutは検査待機を延長して再実行した。
+
+先の動画候補では全画面操作は成功したがHTTP本文採取が終了と競合し再生成GET本文が欠測した。完全照合の根拠にはせず、本文採取完了待ちと明示GET読戻しを加えた別D1の最終記録で置き換えた。D1のsnapshot列はtext、HTTP DTOはcontentであるため、照合器の列参照を修正した。製品コードの追加修正はない。
+
+### 証拠と残る境界
+
+詳細なbrowser HTTP/操作/動画/スクリーンショット、fixture JSONL、D1照合結果、verifyログ、独立レビューとランタイム照合、再実行script、SHA-256 manifestは専用worktreeの無視対象 `tmp/hirano473-evidence/acceptance-recovery-final/` に保全する。PR125依存の共有12パスは許可bc5と同blob、その他consumerは基準mainと同一であることを再照合する。自前の差分はメール専有7パス。base mainのPR全体は未merge依存12パスを含む19パスであり、mail7パスだけとは扱わない。
+
+実Provider、実費、実業務データ、公開、runnable/deploy、メール送信、main mergeは未実施。合成Provider費用記録は実費の証拠にしない。PRとCIの最終headを読戻し、担当IssueはIn Reviewへ記録する。これらの外部操作結果は最終handoff証拠へ保存し、Doneへ進めない。
