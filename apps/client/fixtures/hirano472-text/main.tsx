@@ -21,6 +21,7 @@ function Fixture() {
   const [accepted, setAccepted] = useState<TextRunReceipt<TextFeatureId> | null>(null);
   const [submission, setSubmission] = useState<TextSubmissionResult<TextFeatureId> | null>(null);
   const editorCurrent = useRef<TextEditorState | null>(null);
+  const [queryText, setQueryText] = useState("");
   const [manualText, setManualText] = useState('{}');
   const [useManual, setUseManual] = useState(false);
   const [artifact, setArtifact] = useState<string | null>(null);
@@ -55,6 +56,12 @@ function Fixture() {
     {!userId ? <form onSubmit={login}><label>テストユーザー<input value={email} onChange={(e) => setEmail(e.target.value)} /></label><button type="submit">テスト用にログイン</button><p role="alert">{loginError}</p></form> : <>
       <p>本人 {userId}</p><label>園<select value={organizationId} onChange={(e) => { setCarry(null); setUseManual(false); setParams({ feature: featureId, organizationId: e.target.value }); }}><option value="empty-garden">さくら保育園（先頭園）</option><option value="preview-garden">あおば保育園（2番目園）</option></select></label>
       <label>機能<select value={featureId} onChange={(e) => { setCarry(null); setUseManual(false); setParams({ feature: e.target.value, organizationId }); }}><option value="mail">メール返信</option><option value="seisaku">製作レシピ</option><option value="youroku">指導要録</option></select></label>
+      <label>検証用の表示query<input value={queryText} onChange={(e) => setQueryText(e.target.value)} /></label><button onClick={() => setParams((previous) => {
+        const protectedKeys = new Set(["feature", "organizationId", "runId", "artifactId"]);
+        const next = new URLSearchParams([...previous].filter(([key]) => protectedKeys.has(key)));
+        for (const [key, value] of new URLSearchParams(queryText)) if (!protectedKeys.has(key)) next.append(key, value);
+        return next;
+      })}>表示queryをRouterで更新</button><output aria-label="Router queryの観測">{params.toString()}</output>
       <p>状態 {generation.state.kind} ／ {generation.available ? "ローカルMockで実行可能" : "現在実行できません"}</p>
       <label className="shared-form__field"><span>入力（共通契約のJSON）</span><textarea rows={7} value={input} disabled={generation.busy} onChange={(e) => setInput(e.target.value)} /></label>
       <label><input type="checkbox" checked={useManual} onChange={e=>setUseManual(e.target.checked)} />生成前の手動編集を引き継ぐ</label><label className="shared-form__field"><span>生成前の編集（JSON）</span><textarea value={manualText} onChange={e=>setManualText(e.target.value)} /></label>
