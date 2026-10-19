@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import {
   createGardenAttemptGuard,
@@ -14,6 +14,23 @@ export interface UseGardensOptions {
   /** Server response identity must match the current authenticated Session. */
   readonly identityKey?: string;
   readonly onUnauthorized?: () => void;
+}
+
+export interface GardenChoice {
+  readonly fromGardenId: string;
+  readonly toGardenId: string;
+  isCurrent(): boolean;
+  /** Accepts the choice in memory; true does not guarantee physical storage. */
+  commit(): boolean;
+}
+
+export type PrepareGardenChoice = (toGardenId: string) => GardenChoice | null;
+
+export interface GardenChoiceLocation {
+  readonly key: string;
+  readonly pathname: string;
+  readonly search: string;
+  readonly hash: string;
 }
 
 export function useGardens(options: UseGardensOptions = {}) {
@@ -78,16 +95,31 @@ export function useGardens(options: UseGardensOptions = {}) {
       });
   }, [options.enabled, options.identityKey, options.onUnauthorized, publish, identity, epoch]);
 
-  const choose = useCallback((gardenId: string) => {
-    if (!mountedRef.current || scopeRef.current.enabled === false || scopeRef.current.identityKey !== identity ||
-      !identity || gardenSelection.generation() !== epoch || stateRef.current !== record ||
-      record.identity !== identity || record.epoch !== epoch || record.state.kind !== "ready" ||
-      record.state.selectedGardenId === gardenId) return;
-    const next = selectGarden(record.state, gardenId);
-    if (next === record.state) return;
-    gardenSelection.write(identity, gardenId);
-    publish(next);
+  const prepareChoice = useCallback((fromGardenId: string, toGardenId: string): GardenChoice | null => {
+    let consumed = false;
+    const isCurrent = () => !consumed && mountedRef.current && scopeRef.current.enabled !== false &&
+      scopeRef.current.identityKey === identity && !!identity && gardenSelection.generation() === epoch &&
+      stateRef.current === record && record.identity === identity && record.epoch === epoch &&
+      record.state.kind === "ready" && fromGardenId !== toGardenId &&
+      record.state.gardens.some((garden) => garden.id === fromGardenId) &&
+      record.state.gardens.some((garden) => garden.id === toGardenId);
+    if (!isCurrent()) return null;
+    return {
+      fromGardenId, toGardenId, isCurrent,
+      commit() {
+        if (!isCurrent() || !identity) return false;
+        consumed = true;
+        const next = selectGarden(record.state, toGardenId);
+        if (gardenSelection.write(identity, toGardenId) === "invalid") return false;
+        publish(next);
+        return true;
+      },
+    };
   }, [record, identity, epoch, publish]);
+
+  const choose = useCallback((gardenId: string) => {
+    if (record.state.kind === "ready") prepareChoice(record.state.selectedGardenId, gardenId)?.commit();
+  }, [prepareChoice, record]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -107,5 +139,34 @@ export function useGardens(options: UseGardensOptions = {}) {
 
   const state: GardenState = options.enabled === false ? { kind: "unconnected" }
     : record.identity === identity && record.epoch === epoch ? record.state : { kind: "loading" };
-  return { state, refresh, choose };
+  return { state, refresh, choose, prepareChoice };
+}
+
+export function useDisplayedGardenChoice(
+  gardens: ReturnType<typeof useGardens>,
+  displayedState: GardenState,
+  location: GardenChoiceLocation,
+): PrepareGardenChoice {
+  const fromGardenId = displayedState.kind === "ready" ? displayedState.selectedGardenId : null;
+  const prepare = gardens.prepareChoice;
+  const token = useMemo(() => ({}), [prepare, fromGardenId, location.key, location.pathname, location.search, location.hash]);
+  const committedRef = useRef<{ token: object } | null>(null);
+
+  useLayoutEffect(() => {
+    const committed = { token };
+    committedRef.current = committed;
+    return () => { if (committedRef.current === committed) committedRef.current = null; };
+  }, [token]);
+
+  return useCallback((toGardenId) => {
+    const committed = committedRef.current;
+    if (!committed || committed.token !== token || fromGardenId === null) return null;
+    const choice = prepare(fromGardenId, toGardenId);
+    if (!choice) return null;
+    const isCurrent = () => committedRef.current === committed && choice.isCurrent();
+    return {
+      fromGardenId, toGardenId, isCurrent,
+      commit: () => isCurrent() && choice.commit(),
+    };
+  }, [token, fromGardenId, prepare]);
 }

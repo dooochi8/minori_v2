@@ -20,7 +20,44 @@ document内の本人失効記録は別本人のcleanupで上書きしない。�
 
 方式は親05:26JST briefで固定、Session接続は05:45JSTに限定追加された。新規設計runnerは許可されず、architectの型・責務・代替案確認を主担当の単一passへ置換する。品質保証は固定版の独立2レビューと実Session/D1/画面検証で維持する。代替の各routeへのSession状態追加は13consumerの専有境界を広げるため不採用。独自Session取得・DOM監視・fetch横取りによるlogout検出は正本を重複させるため不採用。server preferencesはAPI/schema所有と要件判断を広げるため今回不採用。search-firstで既存model/lifecycle/依存を確認し、新依存は追加しない。
 
-## 検証計画
+## 表示園に束縛した選択要求（G1）
+
+URLのRun表示園と内部fallback園は一致するとは限らない。`choose(to)`は従来の非override利用向けに残し、内部同園の非保存を維持する。表示園を持つconsumerは次の公開契約を使う。
+
+```ts
+interface GardenChoice {
+  readonly fromGardenId: string;
+  readonly toGardenId: string;
+  isCurrent(): boolean;
+  commit(): boolean;
+}
+type PrepareGardenChoice = (toGardenId: string) => GardenChoice | null;
+// useGardensの戻り値に追加。作成とisCurrentは副作用なし。
+prepareChoice(fromGardenId: string, toGardenId: string): GardenChoice | null;
+// 同じgarden-hooks.tsからexport。React RouterやSessionを独自に読まない。
+useDisplayedGardenChoice(gardens, displayedState, committedLocation): PrepareGardenChoice;
+// committedLocationはreadonly {key, pathname, search, hash}。
+```
+
+`prepareChoice`は実GETで照合済みのready record・現在本人・世代・mountと両園Membershipを毎回検査する。from≠toだけを許可し、内部AでもfromB/toAは明示変更として受理する。commitは同期で、write前に要求を消費する。publishでrecordが変わるため、並行して作った他の要求も失効する。commit trueは既存storeがmemoryへ受理した意味で、物理保存完了やサーバー認可の証明ではない。set拒否ならmemory_onlyのまま続行し、耐久性はStorage再取得で別判定する。
+
+接続hookは表示園・recordに束縛したprepare関数・locationの全4要素をtoken化し、layout effectでだけ最新のcommitted scopeを公開する。effect setupごとの別leaseにより、同じURLへのPOPや再mountでも旧要求は復活しない。中断renderのtokenは公開しない。要求を保持している間に表示・location・本人・一覧が変われば拒否する。
+
+consumerの利用例（このstageでconsumerへ実装していない）:
+
+```ts
+const prepareGardenChoice = useDisplayedGardenChoice(gardens, displayedState, location);
+const pending = prepareGardenChoice(nextGardenId); // selector操作時に一度だけ作る
+// dirty dialog中はpendingそのものを保持する。最新callbackで作り直さない。
+if (pending?.isCurrent() && canLeave()) {
+  // 必要な既存discard処理もこの検査後、awaitなしで行う。
+  if (pending.commit()) navigate(nextLocation); // routeが現在path/query/hashを保持して作る
+}
+```
+
+この契約はG1共通hookだけ。各consumerのguard/dialog/URLへの接続、hash保持は後続ownerの責任であり、G1のprobe成功を通常5画面の完了と呼ばない。署名は472の診断案を採用し、新依存・独自navigation層・別storeは追加していない。
+
+## 従来範囲の検証計画
 
 - adapter境界: malformed/未知版/過大/ID/別本人/SSR/Storage getter・get・set・remove拒否。
 - lifecycle: 初期capture/同本人復元/本人切替/確定logout/初期401/stale logout/ABA/sameUser回復/Storage拒否。既存offline testを維持する。
