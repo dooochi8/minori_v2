@@ -39,11 +39,16 @@ export function useGardens(options: UseGardensOptions = {}) {
   const [record, setRecord] = useState<{ identity: string | undefined; epoch: number; state: GardenState }>({ identity, epoch, state: { kind: "loading" } });
   const stateRef = useRef(record);
   const scopeRef = useRef(options);
-  scopeRef.current = options;
   const mountedRef = useRef(false);
   const selectionRef = useRef<{ identity: string | undefined; epoch: number; gardenId: string } | null>(null);
   const guardRef = useRef(createGardenAttemptGuard());
   const controllerRef = useRef<AbortController | null>(null);
+
+  useLayoutEffect(() => {
+    scopeRef.current = options;
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, [options]);
 
   const publish = useCallback((nextState: GardenState) => {
     const next = { identity, epoch: gardenSelection.generation(), state: nextState };
@@ -122,7 +127,6 @@ export function useGardens(options: UseGardensOptions = {}) {
   }, [prepareChoice, record]);
 
   useEffect(() => {
-    mountedRef.current = true;
     if (options.enabled === false) {
       guardRef.current.invalidate();
       controllerRef.current?.abort();
@@ -131,7 +135,6 @@ export function useGardens(options: UseGardensOptions = {}) {
     }
     refresh();
     return () => {
-      mountedRef.current = false;
       guardRef.current.invalidate();
       controllerRef.current?.abort();
     };

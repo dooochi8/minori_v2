@@ -43,6 +43,8 @@ useDisplayedGardenChoice(gardens, displayedState, committedLocation): PrepareGar
 
 接続hookは表示園・recordに束縛したprepare関数・locationの全4要素をtoken化し、layout effectでだけ最新のcommitted scopeを公開する。effect setupごとの別leaseにより、同じURLへのPOPや再mountでも旧要求は復活しない。中断renderのtokenは公開しない。要求を保持している間に表示・location・本人・一覧が変われば拒否する。
 
+useGardens自身の現在optionsとmountの公開もlayout effectへ移す。render中のref書換えでは、破棄される本人変更renderが現在の要求を誤って失効させることを実hookのredで観測した。commitされた本人変更・unmountはlayout段階で拒否し、破棄renderでは現在Session/recordを維持する。Sessionの別正本や保存層の変更は追加しない。
+
 consumerの利用例（このstageでconsumerへ実装していない）:
 
 ```ts

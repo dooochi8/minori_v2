@@ -18,7 +18,7 @@ async function fresh(){
   page.on("pageerror",e=>report.pageErrors.push(String(e)));
   await page.goto(f.origin+"/_garden-probe/?userId="+f.owner.id);await ready();
 }
-async function check(id,fn){const row={id};report.cases.push(row);try{row.value=await fn();row.status="pass";}catch(e){row.status="fail";row.error=e.stack;}console.log(JSON.stringify(row));}
+async function check(id,fn){if(process.argv[3]&&!id.includes(process.argv[3]))return;const row={id};report.cases.push(row);try{row.value=await fn();row.status="pass";}catch(e){row.status="fail";row.error=e.stack;}console.log(JSON.stringify(row));}
 async function selectIdentity(user){const response=await context.request.post(f.origin+"/api/auth/sign-in/email",{headers:{origin:f.origin},data:{email:user.email,password:f.password}});assert.equal(response.status(),200);await page.evaluate(id=>window.choiceProbe.setIdentity(id),user.id);await ready();}
 async function hold(){assert.equal(await page.evaluate(()=>{window.heldChoice=window.choiceProbe.prepare("audit378-garden-a");return window.heldChoice?.isCurrent();}),true);}
 async function rejectHeld(){assert.deepEqual(await page.evaluate(()=>[window.heldChoice.isCurrent(),window.heldChoice.commit()]),[false,false]);}
@@ -83,6 +83,13 @@ try{
     try{await f.database.prepare("UPDATE membership_states SET status='suspended' WHERE user_id=?").bind(f.owner.id).run();await page.evaluate(()=>window.choiceProbe.gardens.refresh());await page.waitForFunction(()=>window.choiceProbe.gardens.state.kind==="empty");await rejectHeld();assert.equal(await page.evaluate(()=>window.choiceProbe.prepare("audit378-garden-a")),null);}
     finally{await f.database.prepare("UPDATE membership_states SET status='active' WHERE user_id=?").bind(f.owner.id).run();}
     await page.evaluate(()=>window.choiceProbe.gardens.refresh());await ready();await hold();await page.evaluate(()=>window.choiceProbe.setEnabled(false));await page.waitForFunction(()=>window.choiceProbe.gardens.state.kind==="unconnected");await rejectHeld();assert.equal(await page.evaluate(()=>window.choiceProbe.prepare("audit378-garden-a")),null);assert.equal((await snapshot()).writes,0);return snapshot();
+  });
+  await check("GCH-03 破棄された本人renderを現在の認証scopeとして公開しない",async()=>{
+    await fresh();await hold();const before=await snapshot();const httpBefore=report.http.length;
+    await page.evaluate(id=>window.choiceProbe.suspendIdentity(id),f.admin.id);await page.waitForFunction(()=>window.renderScope.suspended);
+    const pending=await page.evaluate(()=>({oldCurrent:window.heldChoice.isCurrent(),newChoice:window.renderFactory("audit378-garden-a"),committed:window.choiceProbe.gardens.state}));
+    assert.equal(pending.oldCurrent,true);assert.equal(pending.newChoice,null);assert.deepEqual(pending.committed,before.internal);
+    await page.evaluate(()=>window.choiceProbe.abortIdentity());await page.waitForFunction(()=>!window.renderScope.suspended);assert.equal(report.http.length,httpBefore);assert.deepEqual(await snapshot(),before);assert.equal(await page.evaluate(()=>window.heldChoice.commit()),true);return {before,pending,after:await snapshot()};
   });
   await check("GCH-03 現在MembershipからBを削除した後は旧要求とB発要求を拒否",async()=>{
     await fresh();await hold();try{await f.database.prepare("UPDATE membership_states SET status='suspended' WHERE user_id=? AND organization_id=?").bind(f.owner.id,f.gardenB).run();await page.evaluate(()=>window.choiceProbe.gardens.refresh());await ready();await rejectHeld();assert.equal(await page.evaluate(()=>window.choiceProbe.prepare("audit378-garden-a")),null);assert.equal((await snapshot()).writes,0);return snapshot();}

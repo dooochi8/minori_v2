@@ -24,6 +24,8 @@ function Probe() {
       invalidate:()=>gardenSelection.clear(identity),activate:()=>gardenSelection.activate(identity),
       suspendLocation(next){startTransition(()=>{setLocation(next);setSuspended(true);});},
       abortLocation(){flushSync(()=>{setLocation(committedLocation);setSuspended(false);});},
+      suspendIdentity(next){startTransition(()=>{setIdentity(next);setSuspended(true);});},
+      abortIdentity(){flushSync(()=>{setIdentity(identity);setSuspended(false);});},
       commitLegacy:()=>gardens.choose("audit378-garden-a")};
     window.afterLayout = { oldCurrent:window.heldChoice?.isCurrent() ?? null };
   });
