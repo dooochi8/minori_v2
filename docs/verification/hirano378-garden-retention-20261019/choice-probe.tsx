@@ -1,4 +1,4 @@
-import React, { Suspense, startTransition, useLayoutEffect, useState } from "../../../apps/client/node_modules/react/index.js";
+import React, { Suspense, startTransition, useEffect, useLayoutEffect, useState } from "../../../apps/client/node_modules/react/index.js";
 import { createRoot } from "../../../apps/client/node_modules/react-dom/client.js";
 import { flushSync } from "../../../apps/client/node_modules/react-dom/index.js";
 import { useDisplayedGardenChoice, useGardens } from "../../../apps/client/app/garden-hooks";
@@ -19,6 +19,11 @@ function Probe() {
   const gardens = useGardens({ enabled, identityKey: identity });
   const displayed = gardens.state.kind === "ready" ? {...gardens.state,selectedGardenId:displayedId} : gardens.state;
   const prepare = useDisplayedGardenChoice(gardens, displayed, committedLocation);
+  useEffect(() => {
+    const onPop = () => setLocation({key:history.state?.key ?? "probe-pop",pathname:location.pathname,search:location.search,hash:location.hash});
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
   useLayoutEffect(() => {
     window.choiceProbe = {gardens,displayed,prepare,setIdentity,setEnabled,setDisplayedId,setLocation,committedLocation,
       invalidate:()=>gardenSelection.clear(identity),activate:()=>gardenSelection.activate(identity),

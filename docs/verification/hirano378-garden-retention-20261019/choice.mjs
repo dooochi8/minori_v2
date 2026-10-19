@@ -63,6 +63,13 @@ try{
     await fresh();await hold();await page.evaluate(()=>window.choiceProbe.setDisplayedId("audit378-garden-a"));await page.waitForFunction(()=>window.choiceProbe.displayed.selectedGardenId==="audit378-garden-a");await rejectHeld();
     await page.evaluate(()=>window.choiceProbe.setDisplayedId("audit378-garden-b"));await page.waitForFunction(()=>window.choiceProbe.displayed.selectedGardenId==="audit378-garden-b");await rejectHeld();assert.equal((await snapshot()).writes,0);return snapshot();
   });
+  await check("GCH-03 実ブラウザBackのPOPで元URLへ戻っても要求は復活しない",async()=>{
+    await fresh();await page.evaluate(()=>{const original=window.choiceProbe.committedLocation;history.replaceState({key:original.key},"",original.pathname+original.search+original.hash);});
+    await hold();const before=await snapshot();
+    await page.evaluate(()=>{const next={...window.choiceProbe.committedLocation,key:"real-push",search:"?keep=378&tag=next"};history.pushState({key:next.key},"",next.pathname+next.search+next.hash);window.choiceProbe.setLocation(next);});
+    await page.waitForFunction(()=>window.choiceProbe.committedLocation.key==="real-push");await rejectHeld();await page.goBack();
+    await page.waitForFunction(()=>window.choiceProbe.committedLocation.key==="initial");await rejectHeld();const after=await snapshot();assert.deepEqual(after,before);return {before,after,actualBrowserBack:true};
+  });
   await check("GCH-03 並行要求の一方commit後・新選択ABA後に古い要求は保存しない",async()=>{
     await fresh();const result=await page.evaluate(()=>{const p=window.choiceProbe;window.heldChoice=p.prepare("audit378-garden-a");const other=p.prepare("audit378-garden-a");return [window.heldChoice.commit(),other.isCurrent(),other.commit(),window.heldChoice.commit()];});assert.deepEqual(result,[true,false,false,false]);
     await page.waitForFunction(()=>window.choiceProbe.gardens.state.selectedGardenId==="audit378-garden-a");await page.evaluate(()=>window.choiceProbe.gardens.choose("audit378-garden-b"));await page.waitForFunction(()=>window.choiceProbe.gardens.state.selectedGardenId==="audit378-garden-b");await page.evaluate(()=>window.choiceProbe.gardens.choose("audit378-garden-a"));await page.waitForFunction(()=>window.choiceProbe.gardens.state.selectedGardenId==="audit378-garden-a");await rejectHeld();assert.equal((await snapshot()).writes,3);return {result,after:await snapshot()};
@@ -77,7 +84,7 @@ try{
     await page.evaluate(()=>window.choiceProbe.abortLocation());await page.waitForFunction(()=>!window.renderScope.suspended);assert.equal(await page.evaluate(()=>window.heldChoice.isCurrent()),true);assert.deepEqual(await snapshot(),before);assert.equal(await page.evaluate(()=>window.heldChoice.commit()),true);return {before,pending,after:await snapshot()};
   });
   await check("GCH-02/03 refresh record/loading/failed/empty/disabledは作成とcommitを拒否",async()=>{
-    await fresh();await hold();await page.evaluate(()=>window.choiceProbe.gardens.refresh());await rejectHeld();await ready();
+    await fresh();await hold();assert.deepEqual(await page.evaluate(()=>{const p=window.choiceProbe;p.gardens.refresh();return [p.prepare("audit378-garden-a"),p.gardens.prepareChoice("audit378-garden-b","audit378-garden-a")];}),[null,null]);await rejectHeld();await ready();
     await hold();await page.route("**/api/v1/organizations",r=>r.fulfill({status:503,body:"explicit synthetic transport fault"}),{times:1});await page.evaluate(()=>window.choiceProbe.gardens.refresh());await page.waitForFunction(()=>window.choiceProbe.gardens.state.kind==="failed");await rejectHeld();assert.equal(await page.evaluate(()=>window.choiceProbe.prepare("audit378-garden-a")),null);
     await page.evaluate(()=>window.choiceProbe.gardens.refresh());await ready();await hold();
     try{await f.database.prepare("UPDATE membership_states SET status='suspended' WHERE user_id=?").bind(f.owner.id).run();await page.evaluate(()=>window.choiceProbe.gardens.refresh());await page.waitForFunction(()=>window.choiceProbe.gardens.state.kind==="empty");await rejectHeld();assert.equal(await page.evaluate(()=>window.choiceProbe.prepare("audit378-garden-a")),null);}

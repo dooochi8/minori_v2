@@ -18,7 +18,7 @@ Node24/pnpm11、既存依存だけを使う。build-choice-probe.mjsで隔離pro
 
 - GCH-01。内部A/表示B/候補null、要求作成のwrite0、確定後bounded本人A、所属順[B,A]reloadでA。
 - GCH-02。同表示園/同園/無効boundedID、loading/failed/empty/disabled、別本人GET、旧実200/401と現在401の拒否。
-- GCH-03。各location要素、元URLへの復帰、表示ABA、record/本人/世代/Membership、unmount、並行要求/二重commit、破棄location/本人renderとlayout前後。
+- GCH-03。各location要素、制御値の復帰と実ブラウザBack/POPによる元URLへの復帰、表示ABA、record/本人/世代/Membership、unmount、並行要求/二重commit、破棄location/本人renderとlayout前後。
 - GCH-04。getter/get/set/remove拒否の非throwとmemory_only/実Storageの区別。SSRはchoice-ssr.mjsで実renderする。既存adapter/lifecycleのtombstone・removeとmemory分離・SSR/不正ID試験も維持する。
 - 従来7通常画面のB→reload Bはchoice-reload.mjsで、通常built SPA/実Session/同D1を録画する。probe録画とは別判定。
 
