@@ -63,7 +63,7 @@ HTTP200かつ厳密な`application/json`だけをstatus-only DTOへ投影し、�
 | 故障注入 | 巨大Content-Length、未完chunk、trickle絶対timeout、送信中/送信前cancel、server切断 | `fault.json`、受信count、session invalidation |
 | 停止 | 自分のfixtureを停止、接続close、port解放。占有portは奪わず失敗 | lifecycle記録とport読取 |
 
-`scripts/run-transport.mjs`はfixtureの開始・終了を所有し、random synthetic credentialはmemory内だけに置く。raw credential/bodyはtraceへ書かずSHA-256/サイズ/countだけを保存する。normal/negative/faultは別原本、実行log・source hash・基点/head/dirty状態も保存する。通常の`swift test`ではfixture統合試験を明示skipし、専用runner経由でだけ実行する。実行手順はpackage README参照。GUI変更なしのため画面録画を実通信証拠の代用にしない。
+`scripts/run-transport.mjs`はfixtureの開始・終了を所有し、random synthetic credentialはmemory内だけに置く。raw credential/bodyはtraceへ書かずSHA-256/サイズ/countだけを保存する。normal/negative/faultは別原本、実行log・source hash・基点/head/dirty状態も保存する。それらを書き終えたあと`evidence.mjs manifest`で`manifest.json`（各ファイルのSHA-256とsize。自身は一覧に含めない）を作り、生成失敗はrunnerの非0終了にする。通常の`swift test`ではfixture統合試験を明示skipし、専用runner経由でだけ実行する。実行手順はpackage README参照。GUI変更なしのため画面録画を実通信証拠の代用にしない。
 
 このlaneが通っても実Keychain移行、Native plugin、製品auth契約、固定開発host/DNS/TLS、Session失効、Web Inspector/OSLog/Crash経路、iPhone/iPad、T-AUTH-02、T-STREAM-01は未受入。Issue全体をDoneにしない。
 

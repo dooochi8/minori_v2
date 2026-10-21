@@ -169,4 +169,18 @@ try {
   await cleanup();
   const trace = JSON.parse(await readFile(path.join(output, 'server-trace.json'), 'utf8'));
   console.log(JSON.stringify({ requests: trace.requests.length, fixtureStopped: !trace.lifecycle.at(-1).listening, output }));
+  try {
+    const manifestCode = await new Promise((resolve, reject) => {
+      const manifest = spawn('node', [path.join(packageRoot, 'scripts/evidence.mjs'), 'manifest', output], { cwd: root, stdio: 'inherit' });
+      manifest.once('error', reject);
+      manifest.once('exit', code => resolve(code ?? 1));
+    });
+    if (manifestCode !== 0) {
+      process.exitCode = 1;
+      console.error('Manifest generation failed');
+    }
+  } catch (error) {
+    process.exitCode = 1;
+    console.error(error instanceof Error ? error.message : error);
+  }
 }

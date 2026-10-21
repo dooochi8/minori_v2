@@ -46,6 +46,9 @@ ports without killing anything, creates a random memory-only synthetic credentia
 runs Swift tests, closes its servers/connections, then saves separate normal,
 negative and fault evidence plus hash/counter-only server trace and source hashes
 under `tmp/hirano391-native-transport-20261019/transport` at the repository root.
+After those files are written, it runs `evidence.mjs manifest` and exits non-zero
+if that step fails. `manifest.json` stores SHA-256 and size for each evidence file
+and is omitted from its own list.
 Use a new output subdirectory as the first argument to preserve prior runs.
 It uses **HTTP**, not HTTPS; there is no trust-store change or TLS bypass.
 The loopback policy constructor/fixture operations only exist in DEBUG builds;
