@@ -20,7 +20,7 @@ test("指導要録の独立routeとホーム導線を持つ", () => {
   assert.match(yourokuRoute, /GardenSelector/u);
 });
 
-test("指導要録の入力は学年・エピソード・任意の前年度記録を受け、生成を外部へ送らない", () => {
+test("指導要録の入力は3項目を受け、公開状態と確認を経て共通Runへ接続する", () => {
   for (const value of [
     "youroku-grade",
     "youroku-episode",
@@ -31,16 +31,19 @@ test("指導要録の入力は学年・エピソード・任意の前年度記�
     "注意点",
     "修正候補",
     "未確認",
-    "指導要録を生成（準備中）",
+    "指導要録を生成",
   ]) {
     assert.equal(components.includes(value), true, value);
   }
-  assert.match(components, /disabled aria-disabled="true"/u);
+  assert.match(components, /disabled=\{check\.phase !== "confirmed" \|\| !canGenerate\}/u);
+  assert.match(components, /useTextGeneration/u);
+  assert.match(components, /generation\.submit\(input, options\)/u);
+  assert.match(components, /generation\.regenerate\(input, options\)/u);
   assert.match(components, /確認へ進む/u);
   assert.match(components, /個人情報の確認/u);
   assert.match(components, /確認して続ける/u);
   assert.match(components, /この機能はまだ公開されていません/u);
-  assert.match(components, /生成は始まりません/u);
+  assert.match(components, /現在は生成を開始できません/u);
   assert.match(components, /人の確認前は下書きです/u);
   assert.match(components, /完成や提出済みにはしません/u);
   assert.doesNotMatch(components, /VersionSharePanel/u);
@@ -56,16 +59,27 @@ test("指導要録の入力は学年・エピソード・任意の前年度記�
   assert.doesNotMatch(yourokuManifest, /runnable: true/u);
 });
 
-test("文案と校正の明示コピーは実状態を表示し、元出力を項目へ分割しない", () => {
+test("文案と校正の明示コピーは実状態を表示し、型付き原文を編集と分ける", () => {
   assert.match(components, /navigator\.clipboard\.writeText/u);
   assert.match(model, /kind: "success"/u);
   assert.match(model, /kind: "unsupported"/u);
   assert.match(model, /kind: "failed"/u);
-  assert.doesNotMatch(components, /元出力/u);
-  assert.doesNotMatch(components, /sourceRunId/u);
+  assert.match(components, /元AI出力/u);
+  assert.match(components, /現在の3欄を次の生成に引き継ぐ/u);
+  assert.match(components, /PersistentTextEditor target=\{persistent.target\}/u);
+  assert.match(components, /initialDraft: persistent.initialDraft/u);
+  assert.match(components, /onChange=\{persistent.onChange\}/u);
+  assert.match(components, /copyFields=\{YOUROKU_OUTPUT_FIELDS\}/u);
+  assert.match(model, /decodeTextDraft\("youroku"/u);
+  assert.match(yourokuRoute, /selectTextRunGarden/u);
+  assert.match(yourokuRoute, /userId=\{user\.id\}/u);
+  assert.match(yourokuRoute, /next\.delete\("runId"\)/u);
+  assert.match(yourokuRoute, /next\.delete\("organizationId"\)/u);
   const editAt = components.indexOf("id={`youroku-${field}`}");
   assert.equal(editAt > components.indexOf("確認へ進む"), true);
-  assert.doesNotMatch(components.slice(editAt), /reduceYourokuCheck/u);
+  const editField = components.slice(editAt, components.indexOf("/>", editAt));
+  assert.match(editField, /updateDraft/u);
+  assert.doesNotMatch(editField, /reduceYourokuCheck/u);
 });
 
 test("コピー境界は成功・空・非対応・拒否を区別し、非同期結果を捏造しない", async () => {

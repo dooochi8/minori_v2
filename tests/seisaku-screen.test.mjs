@@ -40,7 +40,7 @@ test("空の材料では個人情報の確認へ進まず、項目ごとの案�
   assert.equal(state.error, "素材を入力してください。");
 });
 
-test("確認は個人情報の確認で止まり、未公開を表示して生成へ進まない", () => {
+test("個人情報の確認後だけ生成可能な確認済み状態へ進む", () => {
   let state = phases.createSeisakuCheckState();
   state = phases.reduceSeisakuCheck(state, { type: "confirm" });
   assert.deepEqual(state, { phase: "input", error: null });
@@ -55,10 +55,10 @@ test("確認は個人情報の確認で止まり、未公開を表示して生�
   assert.equal(state.phase, "privacy");
 
   state = phases.reduceSeisakuCheck(state, { type: "confirm" });
-  assert.deepEqual(state, { phase: "unpublished", error: null });
+  assert.deepEqual(state, { phase: "confirmed", error: null });
 
   state = phases.reduceSeisakuCheck(state, { type: "confirm" });
-  assert.equal(state.phase, "unpublished");
+  assert.equal(state.phase, "confirmed");
 });
 
 test("材料の編集と戻りは入力へ戻り、入力中の案内は戻りでは消えない", () => {

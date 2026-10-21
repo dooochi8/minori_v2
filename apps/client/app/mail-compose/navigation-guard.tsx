@@ -1,22 +1,35 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useBlocker, type BlockerFunction } from "react-router";
 
-import { mailNavigationDiscardsInput } from "./model";
+import { mailNavigationClearsResult, mailNavigationDiscardsInput } from "./model";
 
 /** Mounted inside the identity/garden/source keyed editor, never above SessionEntry. */
 export function useMailNavigationGuard({
   hasInput,
   selectedGardenId,
   onSelectGarden,
+  onNavigation,
+  hasUnsavedDraft,
+  operationPending,
 }: {
   readonly hasInput: boolean;
   readonly selectedGardenId: string;
   readonly onSelectGarden: (gardenId: string) => void;
+  readonly onNavigation?: BlockerFunction;
+  readonly hasUnsavedDraft?: () => boolean;
+  readonly operationPending?: () => boolean;
 }) {
   const [pendingGardenId, setPendingGardenId] = useState<string | null>(null);
-  const shouldBlock = useCallback<BlockerFunction>(({ currentLocation, nextLocation }) => (
-    hasInput && mailNavigationDiscardsInput(currentLocation, nextLocation)
-  ), [hasInput]);
+  const approvedGardenReset = useRef(false);
+  const shouldBlock = useCallback<BlockerFunction>(({ currentLocation, nextLocation, historyAction }) => {
+    onNavigation?.({ currentLocation, nextLocation, historyAction });
+    if (approvedGardenReset.current && mailNavigationClearsResult(currentLocation, nextLocation)) {
+      approvedGardenReset.current = false;
+      return false;
+    }
+    return ((operationPending?.() || hasUnsavedDraft?.()) && (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search)) ||
+      (hasInput && mailNavigationDiscardsInput(currentLocation, nextLocation, selectedGardenId));
+  }, [hasInput, selectedGardenId, onNavigation, hasUnsavedDraft, operationPending]);
   const blocker = useBlocker(shouldBlock);
 
   useEffect(() => {
@@ -30,6 +43,7 @@ export function useMailNavigationGuard({
   }, [hasInput]);
 
   function chooseGarden(gardenId: string) {
+    if (operationPending?.()) return;
     if (gardenId === selectedGardenId) return;
     if (hasInput) {
       setPendingGardenId(gardenId);
@@ -44,13 +58,16 @@ export function useMailNavigationGuard({
   }
 
   function leave() {
+    if (operationPending?.()) return;
     // A browser history action can supersede a pending garden selection.
     if (blocker.state === "blocked") {
       setPendingGardenId(null);
       blocker.proceed();
     } else if (pendingGardenId !== null) {
       setPendingGardenId(null);
-      onSelectGarden(pendingGardenId);
+      approvedGardenReset.current = true;
+      try { onSelectGarden(pendingGardenId); }
+      finally { approvedGardenReset.current = false; }
     }
   }
 
@@ -67,10 +84,12 @@ export function MailLeaveDialog({
   destination,
   onStay,
   onLeave,
+  operationPending = false,
 }: {
   readonly destination: "navigation" | "garden";
   readonly onStay: () => void;
   readonly onLeave: () => void;
+  readonly operationPending?: boolean;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const stayRef = useRef<HTMLButtonElement>(null);
@@ -102,13 +121,14 @@ export function MailLeaveDialog({
     >
       <h2 id="mail-leave-title">入力内容を破棄しますか？</h2>
       <p id="mail-leave-description">
-        {destination === "garden" ? "園を切り替えると" : "この編集画面から移動すると"}、入力した材料・件名・本文が失われます。自動保存はされません。必要な内容は、編集画面に戻ってコピーしてください。
+        {destination === "garden" ? "園を切り替えると" : "この編集画面から移動すると"}、入力材料と生成前の手動編集、保存が完了していない変更が失われます。生成後の下書きは、保存完了を確認してから移動してください。
       </p>
+      {operationPending ? <p role="status">下書きの処理が完了してから移動できます。</p> : null}
       <div className="mail-leave-dialog__actions">
         <button ref={stayRef} className="mail-leave-dialog__stay" type="button" onClick={onStay}>
           編集を続ける
         </button>
-        <button className="mail-leave-dialog__discard" type="button" onClick={onLeave}>
+        <button className="mail-leave-dialog__discard" type="button" disabled={operationPending} onClick={onLeave}>
           {destination === "garden" ? "破棄して園を切り替える" : "破棄して移動"}
         </button>
       </div>

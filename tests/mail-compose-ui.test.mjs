@@ -20,7 +20,7 @@ test("メール返信の独立routeとホーム導線を持つ", () => {
   assert.match(mailRoute, /GardenSelector/u);
 });
 
-test("メール入力は既存仕様の要点・トーン・言語を継承し、生成を外部へ送らない", () => {
+test("メール入力は既存仕様を継承し、公開状態と確認後の明示生成だけを共通処理へ渡す", () => {
   for (const value of [
     "mail-original-email",
     "mail-reply-points",
@@ -42,7 +42,7 @@ test("メール入力は既存仕様の要点・トーン・言語を継承し�
     assert.match(components, new RegExp(value, "u"));
   }
   assert.match(components, /返信文面を生成（準備中）/u);
-  assert.match(components, /disabled aria-disabled="true"/u);
+  assert.match(components, /disabled=\{!canGenerate\}/u);
   assert.match(components, /確認へ進む/u);
   assert.match(components, /個人情報の確認/u);
   assert.match(components, /確認して続ける/u);
@@ -68,7 +68,7 @@ test("件名・本文の明示コピーは実状態を表示し、元出力を�
   assert.doesNotMatch(body, /reduceMailCheck/u);
   assert.match(components, /run\.featureId !== "mail"/u);
   assert.match(components, /run\.status !== "succeeded"/u);
-  assert.match(components, /run\.settlementStatus !== "settled"/u);
+  assert.match(components, /run\.settlementStatus === "settled"/u);
   assert.match(aiComponents, /この結果を編集する/u);
   assert.match(aiComponents, /sourceRunId=/u);
 });
@@ -96,8 +96,8 @@ test("コピー境界は成功・空・非対応・拒否を区別し、非同�
 });
 
 test("個人情報注意、狭幅、操作域、reduced-motionを持つ", () => {
-  assert.match(components, /外部送信や永続保存は行わず/u);
-  assert.match(components, /ページ・園・Sessionを切り替えると失われます/u);
+  assert.match(components, /生成を実行すると、入力した材料を処理に送信します/u);
+  assert.match(components, /入力材料と生成前の手動編集は再読み込みで失われます/u);
   assert.match(components, /createMailCopyController/u);
   assert.match(model, /copyMailText/u);
   assert.match(styles, /min-height: 2\.75rem/u);
