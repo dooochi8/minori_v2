@@ -1,6 +1,7 @@
-## Linear
+## GitHub Issue
 
-- Issue: HIRANO-
+- Refs #N（dooochi8/minori_v2。受入完了まで自動closeキーワードを使わない）
+- 共有Project #3のStatusと受入未達事項：
 
 ## Purpose
 

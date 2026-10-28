@@ -1,6 +1,6 @@
 # ECCの採用範囲
 
-minori_v2には、dev-baseで日本語化・整理した [ECC](https://github.com/affaan-m/ECC) の開発手法を取り込んでいる。既存の要件・Phase 0判定・Linear運用を優先し、開発用エージェントの設定とスキルだけを対象にする。
+minori_v2には、dev-baseで日本語化・整理した [ECC](https://github.com/affaan-m/ECC) の開発手法を取り込んでいる。既存の要件・Phase 0判定・GitHub運用を優先し、開発用エージェントの設定とスキルだけを対象にする。
 
 - 確認日: 2026-09-27 JST / Issue: HIRANO-413
 - 導入元: `dooochi8/dev-base` commit `5d48e37aa86181ea0014724be152441e4937a823`（[PR #3](https://github.com/dooochi8/dev-base/pull/3)）
@@ -16,7 +16,7 @@ minori_v2には、dev-baseで日本語化・整理した [ECC](https://github.co
 | `.codex/config.toml` | [プロジェクト設定](../.codex/config.toml) | 開発用GPT-6 Astraの5段階（low / medium / high / xhigh / max）、既定はxhigh。製品アプリのLLM設定とは別 |
 | `rules/common/testing.md` | 既存の `tdd` / `debug` を継続 | 振る舞い中心の検証を維持。一律80%・全変更でのE2E・強制委譲は追加しない |
 
-既存19スキルに2スキルを追加した計21本。正本は `.agents/skills/`、Claude側は相対リンクとし、dev-baseのトップレベル配置や同期スクリプトで上書きしない。`linear-workflow` はminori_v2の固定Team/Projectと既存CLIを維持する。
+既存19スキルに2スキルを追加した計21本。正本は `.agents/skills/`、Claude側は相対リンクとし、dev-baseのトップレベル配置や同期スクリプトで上書きしない。現在は `github-workflow` がminori_v2のrepo指定と共有Projectの確認を管理する。導入当時のLinear接続は退役した。
 
 ## 導入していないもの
 

@@ -1,45 +1,32 @@
-#!/bin/bash
+#!/usr/bin/env bash
 set -euo pipefail
-
-ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-CLI="$ROOT_DIR/scripts/linear"
-unset LINEAR_API_KEY || true
-
-assert_contains() {
-    local haystack="$1"
-    local needle="$2"
-    printf '%s' "$haystack" | grep -F -- "$needle" >/dev/null || {
-        printf 'missing: %s\n' "$needle" >&2
-        exit 1
-    }
-}
-
-list_output=$(MINORI_LINEAR_DRY_RUN=1 "$CLI" list --state Todo --limit 10)
-assert_contains "$list_output" 'linear-list.sh'
-assert_contains "$list_output" 'arg=<--team>'
-assert_contains "$list_output" 'arg=<hirano>'
-assert_contains "$list_output" 'arg=<--project>'
-assert_contains "$list_output" 'arg=<minori_v2>'
-
-create_output=$(MINORI_LINEAR_DRY_RUN=1 "$CLI" create --title Test --state Todo)
-assert_contains "$create_output" 'linear-create.sh'
-assert_contains "$create_output" 'arg=<--team>'
-assert_contains "$create_output" 'arg=<hirano>'
-assert_contains "$create_output" 'arg=<--project>'
-assert_contains "$create_output" 'arg=<minori_v2>'
-
-update_output=$(MINORI_LINEAR_DRY_RUN=1 "$CLI" update --id HIRANO-394 --state 'In Progress')
-assert_contains "$update_output" 'linear-update.sh'
-assert_contains "$update_output" 'arg=<HIRANO-394>'
-
-if MINORI_LINEAR_DRY_RUN=1 "$CLI" list --project another >/dev/null 2>&1; then
-    printf 'scope override was not rejected\n' >&2
-    exit 1
-fi
-
-if MINORI_LINEAR_DRY_RUN=1 "$CLI" delete --id HIRANO-394 >/dev/null 2>&1; then
-    printf 'delete command was not rejected\n' >&2
-    exit 1
-fi
-
-printf 'linear cli tests: OK\n'
+cd "$(dirname "$0")/.."
+test_root=$(mktemp -d "${TMPDIR:-/tmp}/minori-linear-retired.XXXXXX")
+trap 'rm -rf -- "$test_root"' EXIT
+mkdir "$test_root/bin" "$test_root/legacy"
+for command in curl gh jq security python3; do
+  cat >"$test_root/bin/$command" <<'STUB'
+#!/usr/bin/env bash
+printf 'unexpected call\n' >>"$REFUSAL_TRACE"
+exit 99
+STUB
+  chmod +x "$test_root/bin/$command"
+done
+for command in list get create update comment cancel; do
+  cp "$test_root/bin/curl" "$test_root/legacy/linear-$command.sh"
+done
+export REFUSAL_TRACE="$test_root/trace"
+export PATH="$test_root/bin:$PATH"
+export MINORI_LINEAR_TOOLS="$test_root/legacy"
+for key in '' 'lin_api_test-retired-key'; do
+  export LINEAR_API_KEY="$key"
+  for command in '' --help doctor list get create update comment cancel delete remove purge; do
+    status=0
+    bash scripts/linear "$command" --id HIRANO-447 --body 'retired' >"$test_root/out" 2>"$test_root/err" || status=$?
+    [[ "$status" -eq 64 ]] || { echo "expected refusal for $command, got $status" >&2; exit 1; }
+    [[ ! -s "$test_root/out" ]] || { echo 'unexpected stdout' >&2; exit 1; }
+    case "$(<"$test_root/err")" in *docs/github.md*) ;; *) echo 'missing migration guidance' >&2; exit 1;; esac
+    [[ ! -e "$REFUSAL_TRACE" ]] || { echo 'authentication/network/legacy helper called' >&2; exit 1; }
+  done
+done
+printf 'linear retirement tests: OK (24 invocations, no authentication/network/helper calls)\n'

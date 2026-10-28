@@ -1,6 +1,6 @@
 # Phase 0 backlog
 
-要件定義 v0.6 を Linear Project `minori_v2` へ移した時点の対応表です。進捗・担当・優先度の正本は Linear とし、この文書はIssue IDの対応表として使います。要件IDとの対応は各Issueの「関連要件ID」と11を参照。
+要件定義 v0.6 を旧Linear Projectへ移した時点の履歴対応表です。現在の正本はGitHub Issuesと共有Project #3で、旧IDは [移行対応表](github-issue-map.json) からGitHubへ解決します。以下の状態は移行当時の保存値であり、現在の進捗を表しません。要件IDとの対応は各Issueの「関連要件ID」と11を参照。
 
 - Project: [minori_v2](https://linear.app/dooochi/project/minori-v2-30a272d6c662)
 - Project Milestone: `Phase 0 - Technical Validation`

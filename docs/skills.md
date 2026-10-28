@@ -14,7 +14,7 @@
 | `grilling` | 独立した質問をラウンドで確認する |
 | `write-a-prd` | 問題・範囲・受け入れ条件をPRDへ整理 |
 | `prd-to-issues` | PRDを成果単位のIssue案へ分解 |
-| `linear-workflow` | 既存minori_v2 CLIでIssueと実装・検証を結ぶ |
+| `github-workflow` | native ghと共有ProjectでIssueと実装・検証を結ぶ |
 | `plan-handoff` | 別担当へ作業を渡す場合の実行指示書 |
 | `plan-eng-review` | 実装前の技術設計・データ・エラー処理のレビュー |
 | `plan-design-review` | 画面導線・空・エラー・読み込み中の状態をレビュー |
@@ -39,7 +39,7 @@ Codexでは `$plan-eng-review`、Claudeでは `/plan-eng-review` のように指
 - 正本: `.agents/skills/<name>/`。参照文書・補助スクリプト・ライセンスも同梱。
 - Claude: `.claude/skills/<name>` から正本への相対リンク。
 - 説明: [組み合わせ方](workflows.md)、[導入元と調整点](skill-sources.md)。
-- Issue本文: [共通テンプレート](../templates/linear-issue.md)。実操作は [Linear手順](linear.md) を使用。
+- Issue本文: [共通テンプレート](../templates/github-issue.md)。実操作は [GitHub手順](github.md) を使用。
 
 ```bash
 bash scripts/sync-skills.sh
@@ -49,7 +49,7 @@ node --test tests/skills.test.mjs
 
 同期は欠けたリンクだけを作ります。不正なリンク、既存の実ディレクトリ、正本のない項目は検出して停止し、自動削除・上書きしません。既存の `pnpm test` / CIでもスキルの配置テストが実行されます。
 
-これは取り込み時点のコピーです。dev-baseとの自動同期は行いません。更新時は差分・出典・参照先を確認し、minori_v2専用のLinearコマンドを汎用版で上書きしないでください。
+これは取り込み時点のコピーです。dev-baseとの自動同期は行いません。更新時は差分・出典・参照先を確認し、minori_v2のrepo明示とGitHub運用を汎用版で上書きしないでください。
 
 ECC由来の2スキルと検証観点を既存19スキルへ統合しています。[採用範囲](ecc-adoption.md)に出典と調整点を記録しています。新規プロジェクト用の `project-start` はこの既存アプリへ導入していません。
 
