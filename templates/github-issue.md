@@ -12,13 +12,14 @@
 
 - [ ] 観察・検証できる成果を記載する
 - [ ] 必要な試験・実環境確認を行う
+- [ ] UIで共有Project #3へ追加し、同じIssue URL・Statusを確認する
 - [ ] 対象を再取得してID・内容・状態を確認する
 
 ## 参照・依存
 
 仕様・PRD：
 関連要件ID / Test ID（ある場合）：
-親Issue・先行Issue・Milestone：
+親Issue・先行IssueのGitHub URL・Milestone：
 
 ## 結果
 

@@ -47,9 +47,10 @@ CodexのCode Modeでは、同じ段階の独立したfunctions.exec内ツール�
 
 ## 既存運用との接続
 
-適用元は [リポジトリ規約](../../../../AGENTS.md)、[Linear運用](../../linear-workflow/SKILL.md)、[完了検証](../../verify/SKILL.md)、[Codex設定と再開](../../../../docs/codex.md)。各資料は必要な工程で読み、この対応表だけで上書きしない。
+適用元は [リポジトリ規約](../../../../AGENTS.md)、[GitHub運用](../../github-workflow/SKILL.md)、[完了検証](../../verify/SKILL.md)、[Codex設定と再開](../../../../docs/codex.md)。各資料は必要な工程で読み、この対応表だけで上書きしない。
 
-- 開発の目的・状態・完了条件はLinear Team `hirano` / Project `minori_v2`。操作は `linear-workflow` と `./scripts/linear` を使い、スコープ確認を迂回して直接APIへ書かない。仕様と設計判断はdocs、差分とレビューはGit/GitHub。GitHub Issuesへ二重起票しない。原文の「tracked issue」はこのLinear運用へ読み替える。読み取りだけでは起票しない。実装は同成果の既存Issueを確認し、なければ着手前に起票する。終了時は結果を記録して同じIssueを再取得する。Issueの自動削除は禁止。
+- 開発の目的・完了条件はGitHub Issues `dooochi8/minori_v2`、進捗は共有Project #3のStatus。操作は `github-workflow` のnative ghで必ず `--repo dooochi8/minori_v2` を指定し、本文は `--body-file`。読取→書込→再取得を守り、結果不明時は現在値を確認して盲目的に再試行しない。新規Issueは3repoともUIでProjectに追加してIssue URL・Statusを確認する。project scope/token追加・Actions・有料アプリは要求しない。読み取りだけでは起票しない。実装は同成果の既存Issueを確認し、なければ着手前に起票する。PRは受入完了まで `Refs #N`、マージだけでDone/closeにしない。Issueの自動削除は禁止。
+- whyの `references/sources/linear.md`、`references/source-playbook.md` 等の上流Linear MCP/API例はGitHub Issue調査へ読み替える。旧HIRANO番号は [移行対応表](../../../../docs/github-issue-map.json) でGitHub URLを解決し、移行先をnative ghで読む。vendor原文はpinを保ち、Linear MCP・直接API・旧CLIへ接続しない。
 - 原文のOpening a PRは、コード・スキル等を変更して成果を提示する時に使う。読み取りの調査・説明・レビューだけでは起票・コミット・PR作成を行わない。既存の未コミット変更を消したり、自分の変更と混ぜてコミットしたりしない。原文のreset・強制push・自動マージ例を許可と解釈しない。
 - 画面を変えるPRは、操作動画を本文かコメントに付ける。画面を変えないPRには付けない。動画ファイルはGitに入れない。
 - 実装に必要なら `search-first`、認証・認可・外部入力・秘密情報・決済の境界には `security-review`。要件が未確定なら `grill-me` / `grilling` / `write-a-prd`、必要な実装前レビューには `plan-eng-review` / `plan-design-review` を使う。

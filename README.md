@@ -4,32 +4,33 @@
 
 ## Management
 
-- Development tracking: [Linear Project `minori_v2`](https://linear.app/dooochi/project/minori-v2-30a272d6c662)
+- Development tracking: [GitHub Issues](https://github.com/dooochi8/minori_v2/issues) / [共有Project #3](https://github.com/users/dooochi8/projects/3)
 - Source and review: [GitHub `dooochi8/minori_v2`](https://github.com/dooochi8/minori_v2)
 - Specifications and decisions: [`docs/`](./docs/)
 
-開発・システム改善はLinear Issueを入口にし、コード変更はGitHubのブランチとPRへ紐付けます。日常タスクは既存のNotion運用を維持します。
+開発・システム改善はGitHub Issueを入口にし、コード変更はGitHubのブランチとPRへ紐付けます。日常タスクは既存のNotion運用を維持します。
 
 ## Current status
+
+以下のHIRANO番号は履歴です。現在の状態は移行先Issueを確認してください。
 
 - Repository bootstrap: completed by `HIRANO-370`
 - Product decision baseline: [`minori v2 要件定義書 v0.7`](./docs/requirements/v0.7/README.md)
 - Phase 0 backlog migration: tracked by [`HIRANO-371`](https://linear.app/dooochi/issue/HIRANO-371/要件定義v06をリポジトリとlinearへ移行する)
 - Technology stack: candidate only; adoption depends on Phase 0 PoC
 
-次はLinearの `Phase 0 - Technical Validation` を進めます。Core 6全体や残り15機能の実装は、Phase 0の合否判定前には開始しません。
+Phase 0の現状は [GitHub移行対応表](docs/github-issue-map.json) から対象Issueを読み、共有Projectで確認します。Core 6全体や残り15機能の実装は、Phase 0の合否判定前には開始しません。
 
-## Linear command
+## GitHub command
 
-リポジトリ直下から `./scripts/linear` を使います。接続先はTeam `hirano` / Project `minori_v2` に固定され、Issue削除コマンドはありません。
+既存認証のnative `gh` を使い、repoを毎回明示します。新規IssueはGitHub UIで共有Project #3へ追加し、同じIssue URLとStatusを読み戻します。旧 `scripts/linear` は通信前に拒否します。
 
 ```bash
-./scripts/linear doctor
-./scripts/linear list --state Todo --limit 50
-./scripts/linear get --id HIRANO-394
+gh issue list --repo dooochi8/minori_v2 --state all --limit 1000
+gh issue view 207 --repo dooochi8/minori_v2 --comments
 ```
 
-詳細は [Linear workflow](./docs/linear.md) を参照してください。
+詳細は [GitHub workflow](./docs/github.md) を参照してください。
 
 ## Workspace
 
@@ -66,7 +67,7 @@ workspaceは `apps/client`、`apps/api`、`apps/ios`、`packages/contracts`、`p
 - [スキルの組み合わせ](./docs/workflows.md)
 - [Development workflow](./docs/development.md)
 - [Database migration](./docs/database.md)
-- [Linear workflow](./docs/linear.md)
+- [GitHub workflow](./docs/github.md)
 - [Phase 0 backlog mapping](./docs/phase0-backlog.md)
 - [Requirements baseline](./docs/requirements/README.md)
 - [Repository rules](./AGENTS.md)
