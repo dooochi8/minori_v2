@@ -13,7 +13,7 @@
 - 開発の目的、優先順位、完了条件は GitHub Issues `dooochi8/minori_v2`。進捗は private の共有Project `https://github.com/users/dooochi8/projects/3` の Status。
 - コード、差分、レビュー、リリース履歴は Git / GitHub `dooochi8/minori_v2`。
 - 仕様、設計判断、検証手順はこのリポジトリの `docs/`。現行の要件基準点は `docs/requirements/v0.7/`。`v0.6/` は不変の過去基準点。
-- 新しい個人の日常タスクは Apple Reminders に追加する。個人の日常タスクの正本は Apple Reminders とする。
+- 新しい個人の日常タスクは Notion に追加する。個人の日常タスクの正本は Notion とする。
 - 開発タスクは各リポジトリの GitHub Issues で管理する。
 - 個人の日記と個人の調査メモは Obsidian の life vault に置く。
 - 既存のタスクは今の場所に残す。移行と削除はしない。ほかの場所へ写さない。置き場の変更を理由にcloseしない。
