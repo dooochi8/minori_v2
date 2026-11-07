@@ -13,7 +13,7 @@
 - 開発の目的、優先順位、完了条件は GitHub Issues `dooochi8/minori_v2`。進捗は private の共有Project `https://github.com/users/dooochi8/projects/3` の Status。
 - コード、差分、レビュー、リリース履歴は Git / GitHub `dooochi8/minori_v2`。
 - 仕様、設計判断、検証手順はこのリポジトリの `docs/`。現行の要件基準点は `docs/requirements/v0.7/`。`v0.6/` は不変の過去基準点。
-- 日常タスクや定常業務はこのリポジトリへ混在させず、既存の Notion 運用を維持する。
+- 個人の日常タスクは [dooochi8/life Issues](https://github.com/dooochi8/life/issues) で管理する。旧 Notion タスクDBは履歴参照用とする。
 
 ## GitHub Issue workflow
 

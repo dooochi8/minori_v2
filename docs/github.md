@@ -1,6 +1,6 @@
 # GitHub Issueと共有Project
 
-2026-10-28 JSTに開発運用をGitHubへ移行。移行管理は [#207](https://github.com/dooochi8/minori_v2/issues/207)。開発の目的・優先順位・完了条件は [minori_v2 Issues](https://github.com/dooochi8/minori_v2/issues)、進捗は private の [共有Project #3](https://github.com/users/dooochi8/projects/3)、仕様・設計・検証手順はdocs、差分・レビューはPRで管理する。日常業務のNotion運用は維持する。
+2026-10-28 JSTに開発運用をGitHubへ移行。移行管理は [#207](https://github.com/dooochi8/minori_v2/issues/207)。開発の目的・優先順位・完了条件は [minori_v2 Issues](https://github.com/dooochi8/minori_v2/issues)、進捗は private の [共有Project #3](https://github.com/users/dooochi8/projects/3)、仕様・設計・検証手順はdocs、差分・レビューはPRで管理する。個人の日常タスクの登録先と旧 Notion タスクDBの扱いは [リポジトリルール](../AGENTS.md#sources-of-truth) を参照する。
 
 実行の正本は [github-workflow](../.agents/skills/github-workflow/SKILL.md)。既存認証のnative `gh` を使い、すべてのIssue/PR操作で `--repo dooochi8/minori_v2` を明示する。wrapperや新APIは追加しない。本文はUTF-8ファイルへ書き `--body-file` で渡す。
 
