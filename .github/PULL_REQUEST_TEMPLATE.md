@@ -1,7 +1,7 @@
-## GitHub Issue
+## 追跡
 
-- Refs #N（dooochi8/minori_v2。受入完了まで自動closeキーワードを使わない）
-- 共有Project #3のStatusと受入未達事項：
+- Linear イシュー ID（例: HIRANO-123）
+- 既存 GitHub Issue に触れるとき: Refs #N（dooochi8/minori_v2。受入完了まで自動closeキーワードを使わない）
 
 ## Purpose
 
@@ -25,5 +25,4 @@
 - [ ] 画面を変更した。操作動画をPR本文またはコメントに付けた。動画はGitに入れない
 
 ## Risks and follow-ups
-
 

@@ -14,7 +14,7 @@
 | `grilling` | 独立した質問をラウンドで確認する |
 | `write-a-prd` | 問題・範囲・受け入れ条件をPRDへ整理 |
 | `prd-to-issues` | PRDを成果単位のIssue案へ分解 |
-| `github-workflow` | native ghと共有ProjectでIssueと実装・検証を結ぶ |
+| `github-workflow` | PR・CI・レビュー・マージを GitHub で扱う。実装イシューは `docs/linear.md` |
 | `plan-handoff` | 別担当へ作業を渡す場合の実行指示書 |
 | `plan-eng-review` | 実装前の技術設計・データ・エラー処理のレビュー |
 | `plan-design-review` | 画面導線・空・エラー・読み込み中の状態をレビュー |

@@ -18,7 +18,7 @@ HIRANO-427。通常の開発は `poteto-mode` が依頼に合うplaybookを選�
 | 正本とClaude | `.agents/skills/<name>/` 正本、`.claude/skills/<name>` は相対リンク。dev-baseのトップレベル正本・生成コピー方式は移植しない |
 | 開発の入口 | [poteto-mode](../.agents/skills/poteto-mode/SKILL.md)。AGENTS.mdとCLAUDE.mdから接続。全工程を毎回強制しない |
 | 既存スキル | 33本のうち `tdd` だけpstack入口へ切替。旧minori入口は `tdd/references/legacy-minori-v2.md` に履歴として保持。合計86本 |
-| GitHub | `dooochi8/minori_v2` をnative ghの `--repo` で指定。共有Project #3のStatusはUIで更新・確認。読み取りだけでは起票せず、自動削除しない |
+| 追跡 | 実装イシューは Linear プロジェクト minori_v2。PR・CI・レビュー・マージは GitHub で、native gh に `--repo dooochi8/minori_v2` を付ける。共有 GitHub Project #3 は実装進捗の正本にしない。読み取りだけでは起票せず、既存 Issue を自動削除しない |
 | 検証・設計・UI | 既存verify・ECC・Emil・要件v0.6を保持。明示呼び出し専用スキルの条件も維持 |
 | モデルと担当 | セッションのモデル・推論量とユーザーの指定を優先。専用plugin agentは未登録。許可された通常担当へ所有範囲を渡す |
 | 個人設定 | `.pstack-models.md` はGit管理外。依頼がある場合だけ対象プロジェクトへ設定し、dev-baseの個人設定・認証情報・履歴をコピーしない |
