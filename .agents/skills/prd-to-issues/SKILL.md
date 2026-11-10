@@ -43,7 +43,7 @@ PRDのパスまたはURL
 
 ## Blocked by
 
-- GitHubのrepo付きIssue番号とURL
+- LinearイシューのID（例 `HIRANO-123`）とURL
 
 依存がなければ "なし"
 
