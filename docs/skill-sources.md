@@ -1,7 +1,7 @@
 # スキルの導入元
 
 2026-09-22 JSTにローカルdev-baseの19スキルを取り込みました。
-以下の取り込み記録は履歴です。現在の開発Issue運用は [GitHub手順](github.md) と `github-workflow` に移行し、旧Linear CLIは通信前に停止します。原文・取り込み当時の記録は保持します。
+以下の取り込み記録は履歴です。現在の実装イシューは [Linear手順](linear.md)、PR・CI・レビュー・マージは [GitHub手順](github.md) と `github-workflow` です。旧 `scripts/linear` は通信前に停止したままです。原文・取り込み当時の記録は保持します。
 
 元リポジトリは `dooochi8/dev-base`、関連IssueはHIRANO-395、取り込み先はHIRANO-396です。
 

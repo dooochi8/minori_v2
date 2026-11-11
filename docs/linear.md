@@ -1,5 +1,41 @@
-# Linear運用の退役
+# Linearで実装イシューを扱う
 
-2026-10-28 JSTから開発Issueの正本はGitHubへ移行した。[現行GitHub手順](github.md) と [github-workflow](../.agents/skills/github-workflow/SKILL.md) を使う。移行管理は [#207](https://github.com/dooochi8/minori_v2/issues/207)。旧IDの移行先は [対応表](github-issue-map.json) を参照する。
+実装イシュー（目的・優先順位・進捗・完了条件）の正本は Linear です。ワークスペース `dooochi`、チーム `hirano`、プロジェクト [minori_v2](https://linear.app/dooochi/project/minori-v2-30a272d6c662)。読み書きは Linear MCP または Linear 公式の手順を使います。方針の全体は [リポジトリルール](../AGENTS.md#sources-of-truth) です。
 
-`./scripts/linear` は認証・通信前に終了64で拒否する。APIキーの登録・旧ツールの実行・直接Linear API/MCPへの迂回は行わない。過去の要件・検証証跡・vendor原文のLinear表記は履歴として残す。
+PR、CI、レビュー（Thermos を含む）、マージは [GitHub手順](github.md) です。ブログ記事制作の Issue はこのリポジトリの対象外です。
+
+## 旧ラッパ
+
+`./scripts/linear` は退役した入口です。APIキーの有無や引数によらず、認証・通信の前に終了64で止まります。ラッパは復活させません。独自の API ラッパも新設しません。実装イシューの読み書きは、このスクリプトではなく Linear MCP または Linear 公式の手順で行います。
+
+過去の要件、検証証跡、vendor原文の Linear 表記は履歴として残します。2026-10-28 の移行管理は [#207](https://github.com/dooochi8/minori_v2/issues/207) です。その記録は履歴です。
+
+## 確認してから起票する
+
+1. 同じ成果の既存 Linear イシューを、チーム `hirano` とプロジェクト `minori_v2` から探します。取得の上限や失敗を「なし」にしません。
+2. 2026-10-28 時点の旧IDは [移行対応表](github-issue-map.json) が GitHub Issue の URL を示します。対応表は当時の移行先であり、現在の状態を保証しません。残っている GitHub Issue は読みます。移しません。消しません。追跡先の変更を理由に close しません。新規の実装 GitHub Issue は作りません。
+3. 説明、相談、読み取りだけのレビュー、変更を伴わない診断では起票しません。
+4. 実装・修正で同じ成果がなければ、作業開始前に機能・成果単位で Linear に起票します。本文に目的、範囲、完了条件、関連要件ID、Test ID、依存を書きます。Phase 0 は親イシュー、子イシュー、依存リンクで計画を表します。
+5. 作成したイシューの ID、URL、本文を読み戻します。書込の結果が不明なら、現在のイシューを先に読み、反映済みかを確かめます。盲目的に再試行しません。
+
+## 状態
+
+チーム `hirano` の状態は、2026-11-11 JST の確認では次のとおりです。名前が変わっていたら Linear 上の現行の状態を使い、共有 GitHub Project #3 の Status へ写しません。Project #3 は実装進捗の正本ではありません。
+
+| 状態 | 意味 |
+|---|---|
+| Inbox | 未整理 |
+| Todo | 未着手 |
+| In Progress | 着手済み |
+| In Review | 人の受入確認待ち、または必要な検証が未達 |
+| Done | 完了条件と必要な実環境確認を満たした |
+| Canceled | 取りやめ |
+| Duplicate | 重複 |
+
+着手したら In Progress にします。受入未達は Done にしません。PRのマージだけで Done にしません。
+
+終了時は、変更内容、検証結果、未解決事項、成果物を同じイシューに記録し、IDと本文を読み戻します。完了条件と必要な実環境確認を満たしてから Done にし、もう一度読みます。
+
+取りやめは理由を、重複は重複先の URL をコメントして読み戻し、Canceled または Duplicate にします。イシューを API・CLI・MCP 等の自動化で削除しません。完全削除はユーザー本人が行います。
+
+既存の GitHub Issue を、この状態更新の代わりに close しません。

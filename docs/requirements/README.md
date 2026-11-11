@@ -13,16 +13,16 @@ minori v2の現行要件基準点は [`v0.7/`](./v0.7/README.md) です。`v0.6/
 - `v0.6/SHA256SUMS.txt` の22ファイル（ディレクトリは自身を含め23ファイル）は取り込み前に一致確認済み
 - `v0.7/SHA256SUMS.txt` はv0.6と同じ形式で、自身を除く22ファイルを再計算した（ディレクトリは23ファイル）
 
-`v0.6/` は過去時点の記述を直接書き換えません。`v0.7/` が現行の要件基準点です。要件を変更する場合はGitHub Issue、ADR、受入試験、変更理由を同時に更新し、次の版として保存します。
+`v0.6/` は過去時点の記述を直接書き換えません。`v0.7/` が現行の要件基準点です。要件を変更する場合は Linear イシュー、ADR、受入試験、変更理由を同時に更新し、次の版として保存します。
 
 ## Current interpretation
 
 v0.6作成時にはリポジトリとIssueが未作成だったため、一部に「GitHub Issue」「repo未作成」と記載されています。現在は次を正とします。
 
 - リポジトリ: `dooochi8/minori_v2`
-- 開発管理: GitHub Issues `dooochi8/minori_v2` と [共有Project #3](https://github.com/users/dooochi8/projects/3)
-- GitHub Issue操作: [現行手順](../github.md) と `github-workflow` に従う
-- 旧HIRANO番号: [移行対応表](../github-issue-map.json) からGitHub Issueへ解決する
+- 開発管理: Linear プロジェクト [minori_v2](https://linear.app/dooochi/project/minori-v2-30a272d6c662)（手順は [linear.md](../linear.md)）
+- PR・CI・レビュー・マージ: [GitHub手順](../github.md) と `github-workflow`
+- 旧HIRANO番号: [移行対応表](../github-issue-map.json) は2026-10-28時点の GitHub Issue への対応。現在の実装イシューの正本ではない
 
 ## Open items
 

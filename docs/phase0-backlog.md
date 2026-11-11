@@ -1,6 +1,6 @@
 # Phase 0 backlog
 
-要件定義 v0.6 を旧Linear Projectへ移した時点の履歴対応表です。現在の正本はGitHub Issuesと共有Project #3で、旧IDは [移行対応表](github-issue-map.json) からGitHubへ解決します。以下の状態は移行当時の保存値であり、現在の進捗を表しません。要件IDとの対応は各Issueの「関連要件ID」と11を参照。
+要件定義 v0.6 を旧Linear Projectへ移した時点の履歴対応表です。現在の実装イシューの正本は [Linear の minori_v2](https://linear.app/dooochi/project/minori-v2-30a272d6c662) で、手順は [linear.md](linear.md) です。以下の状態は移行当時の保存値であり、現在の進捗を表しません。2026-10-28時点の GitHub 移行先は [移行対応表](github-issue-map.json)。要件IDとの対応は各Issueの「関連要件ID」と11を参照。
 
 - Project: [minori_v2](https://linear.app/dooochi/project/minori-v2-30a272d6c662)
 - Project Milestone: `Phase 0 - Technical Validation`

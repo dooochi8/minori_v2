@@ -1,6 +1,6 @@
 # ワークフロー: スキルの連鎖パターン
 
-minori_v2では `AGENTS.md`、`docs/development.md`、`docs/github.md` と既存の要件基準点を優先します。以下は選択肢であり、既存要件の作り直しや不要な分業を強制しません。実装・修正の入口と終了時には `github-workflow` で既存Issueと結果を確認します。
+minori_v2では `AGENTS.md`、`docs/development.md`、`docs/linear.md`、`docs/github.md` と既存の要件基準点を優先します。以下は選択肢であり、既存要件の作り直しや不要な分業を強制しません。実装・修正の入口と終了時には、実装イシューを `docs/linear.md`、PR・CI・レビュー・マージを `docs/github.md` と `github-workflow` で確認します。
 
 標準入口は `poteto-mode`。依頼に合うpstackのplaybookを選び、以下の既存スキルは必要な工程の補助として使います。`dev-base` も同じ入口へ接続するため、旧手順と二重実行しません。[移植範囲・実行対応・検証の制限](pstack-adoption.md) を参照してください。モデルはセッション/ユーザー指定を優先します。
 
@@ -106,7 +106,7 @@ review-diff → (必要なら) plan-handoff で修正指示を再度渡す
 ## 共通の開発管理と補助スキル
 
 - PRDや計画の草案を確認する時は、技術的な実現性・データ・エラー処理に `plan-eng-review`、画面・導線・表示状態に `plan-design-review` を選ぶ。必要な観点だけ確認し、レビュー依頼では実装・仕様変更を始めない。
-- Issueと実装の対応は `github-workflow` を使う。変更の入口と終了時の読み戻しを管理し、仕様はdocs、差分はGitHub PRへ結ぶ。
+- 実装イシューは `docs/linear.md`、PR・CI・レビュー・マージは `github-workflow` を使う。仕様はdocs、差分はGitHub PRへ結ぶ。
 - `grill-me` は一問ずつ、`grilling` は独立した質問をラウンドで扱う。同じ確認を両方で繰り返さない。
 - 処理順・責任・UIの比較が文章だけでは分かりにくい時に `show-me` を使う。単純な説明に図を強制しない。
 - コードを根拠に構成・主要フロー・開発ガイドを文書として保存する時は `smart-docs` を使う。素早い把握は `orient`、一つの関係の図解は `show-me` に留め、文書化で実装変更まで行わない。
