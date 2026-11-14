@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { TEXT_FIELDS } from '../packages/contracts/dist/text-generation.js';
 import { createTextClient } from '../apps/client/dist/types/app/text-generation/client.js';
@@ -35,6 +36,21 @@ test('件名/本文の個別コピーは空欄と空白を保持し、全体は�
   assert.equal(textEditorCopy('mail',text,'body'),value.body);
   assert.equal(textEditorCopy('mail',text),'\n\n'+value.body);
   assert.throws(()=>textEditorCopy('mail',text,'draft'),{code:'invalid'});
+});
+
+test('離脱時の保存失敗はcatchで印を付け、開くときに一度だけ案内する', async () => {
+  const source = await readFile(new URL('../apps/client/app/shared-form/persistent-editor.tsx', import.meta.url), 'utf8');
+  const cleanupStart = source.indexOf('return () => {');
+  const cleanupEnd = source.indexOf('}, [target, attempt, openKey]');
+  const cleanup = source.slice(cleanupStart, cleanupEnd);
+  assert.match(cleanup, /\.catch\(\(\) => \{\s*markLeaveSaveFailed\(client\.scope, owner\.target\.artifactId\);\s*\}\)/);
+  const effectStart = source.indexOf('useLayoutEffect(() => {');
+  const loadCall = source.indexOf('void load();', effectStart);
+  assert.match(source.slice(effectStart, loadCall), /takeLeaveSaveFailed\(client\.scope, artifactId\)/);
+  const notice = '前回、画面を離れる直前の編集を保存できなかった可能性があります。内容を確認してください。';
+  const noticeAt = source.indexOf(`role="status">${notice}`);
+  assert.equal(noticeAt > 0 && noticeAt < source.indexOf('<textarea'), true);
+  assert.equal(source.indexOf(notice, noticeAt + notice.length), -1);
 });
 
 test('操作中と安定状態を現在値/dirtyと同じsnapshotで区別する',()=>{

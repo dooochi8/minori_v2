@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { decodeTextDraft, TEXT_FIELDS, type TextDocument, type TextVersion, type TextShareVisibility, type TextFeatureId } from "@minori/contracts";
 import { TextClientError, type TextClient, type TextSnapshot } from "../text-generation/client.js";
+import { markLeaveSaveFailed, takeLeaveSaveFailed } from "./leave-save-notice.js";
 import { createTextEditorTarget, textEditorSeed, textEditorState, textEditorCopy, type TextEditorTarget, type TextEditorSeed, type TextEditorState, type TextEditorOperation, type TextField } from "./persistent-editor-model.js";
 export type { TextEditorTarget, TextEditorSeed, TextEditorState, TextEditorOperation, TextField } from "./persistent-editor-model.js";
 
@@ -21,6 +22,7 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
   // 競合・保存結果不明で再読込が必要になった時点の未保存の編集。再読込でサーバーの値に置き換わっても失わない。
   const [stash, setStash] = useState<{ target: TextEditorTarget<F>; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [leaveSaveNotice, setLeaveSaveNotice] = useState<{ target: TextEditorTarget<F> } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const openKey = useMemo(() => crypto.randomUUID(), [target, attempt]);
   const latest = useRef(record); latest.current = record;
@@ -58,6 +60,7 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
     const owner: EditorSession = { target, openKey, controller: new AbortController(), operation: null, failed: false };
     session.current = owner; active.current = target;
     setBusy(false); setError(null); setCopyError(null); latest.current = null; setRecord(null);
+    setLeaveSaveNotice(takeLeaveSaveFailed(client.scope, artifactId) ? { target } : null);
     callbacks.current.onChange?.({ kind: "loading", target });
     const load = async () => {
       try {
@@ -75,7 +78,9 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
       // 画面離脱・対象切替の直前の入力は自動保存の待ち時間内でも保存する。結果は表示できないため最善努力に留める。
       const unsaved = latest.current;
       if (!owner.failed && unsaved?.target === owner.target && textEditorState(owner.target, unsaved.document, unsaved.text).dirty) {
-        void client.save(unsaved.document, unsaved.text, false, crypto.randomUUID()).catch(() => undefined);
+        void client.save(unsaved.document, unsaved.text, false, crypto.randomUUID()).catch(() => {
+          markLeaveSaveFailed(client.scope, owner.target.artifactId);
+        });
       }
     };
   }, [target, attempt, openKey]);
@@ -157,6 +162,7 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
   return <section className="shared-form-panel" aria-label="下書きの編集と保存">
     <h2>下書き</h2><p>人が内容を確認してから使ってください。</p>
     {failed ? <p role="alert">{error.message}</p> : copyError?.target === target ? <p role="alert">{copyError.message}</p> : null}
+    {leaveSaveNotice?.target === target ? <p role="status">前回、画面を離れる直前の編集を保存できなかった可能性があります。内容を確認してください。</p> : null}
     {value !== null && fields !== null ? <>
       <p>下書き revision {value.document.revision}・保存した版 {value.versions.length}/20</p>
       {TEXT_FIELDS[client.scope.featureId].map((field) => <div key={field}><label className="shared-form__field"><span>{fieldLabels?.[field as TextField<F>] ?? field}</span>
