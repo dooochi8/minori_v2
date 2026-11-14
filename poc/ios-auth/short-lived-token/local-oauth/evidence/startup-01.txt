@@ -1,0 +1,5 @@
+Initial command: pnpm test (Node v24.11.0, pnpm 11.19.0), exit 1.
+Module evaluation failed before the runner could generate JSON evidence.
+Error [ERR_PACKAGE_PATH_NOT_EXPORTED]: Package subpath './client-resource' is not defined by "exports" in @better-auth/oauth-provider/package.json imported from fixture.mjs.
+No server, DB or token was created. Installed package exports ./resource-client; the import was corrected without changing library behavior.
+Full original command output remains in the calling chat rollout (write_stdin chunk b7e7fa).

@@ -1,10 +1,41 @@
-# iOS Keychain＋短命Token方式：成立性調査と試験準備
+# iOS Keychain＋短命Token方式：調査とローカルOAuth互換実験
 
 Issue: HIRANO-392 / REQ-AUTH-02, REQ-AUTH-04 / T-AUTH-02, T-AUTH-03
 
-調査日: 2026-09-22 JST
+調査日: 2026-09-22 JST / ローカル互換実験追加: 2026-10-19 JST
 
 状態: **条件付き成立候補。方式採用、実アプリ統合、実機受入は未完了**
+
+## 2026-10-19 ローカル互換実験
+
+固定main `17e8a17a021d08a527d5086ec4854253194e68f7`の製品Better Authは1.7.5、D1＋Drizzle、core＋Organization、Cookie Sessionである。製品の`createAuthRuntime`は変更せず、[隔離パッケージ](../../poc/ios-auth/short-lived-token/local-oauth/)だけで公式OAuth Provider 1.7.5とJWT pluginを接続した。依存の版、peer条件、MIT licenseを確認し、専用lockと24時間の公開経過制限を持つ別workspaceにした。root依存は変更していない。これは方式比較のための使い捨て計測器であり、製品用の認証サーバーではない。
+
+Node 24.11.0の`node:sqlite`（experimental）に公式`getMigrations`の生成Schemaを適用する。専用一時directoryは0700、DBは0600。毎回合成userと資格情報を生成し、認証5997／callback5998を`127.0.0.1`のみにbindする。認証は公式HTTP handlerによるsignup→メール確認→login→session付きclient登録→同意→callback→code交換で、独自JWT発行器、手製CSRF、fake Token、製品DBは使わない。メール確認URLだけをメモリ内で受け取り実HTTP確認するため、メールの実配送は未検証である。
+
+初回の全通し観測は23ケース／53 HTTP応答。以後の固定入力と最終観測は隔離パッケージの`RECEIPT.md`および`evidence/`を正本とする。
+
+| 観測 | 結果 | 境界 |
+|---|---|---|
+| native public client＋S256 PKCE | code交換200、client secretなし、実同意・callbackのstate／issuer一致 | external user-agentやiOS callbackではない |
+| PKCE／code／redirect | challenge欠落・plain・verifier欠落・誤verifier・code再使用・別path・末尾slashを拒否 | native HTTP loopbackの**portだけは公式仕様で可変**。全URI文字列完全一致と主張しない |
+| JWT＋resource verifier | `EdDSA`／`at+jwt`、単一audience、read scope、TTL300秒、実JWKS署名検証 | 製品API、Session／Membership／Roleへの接続なし |
+| audience／issuer／scope／署名 | 不一致／不足／改変を拒否 | Tokenを作り直した試験ではなく公式発行Tokenを使用 |
+| expiry | verifier clockをexp−1秒／exp／exp＋1秒に設定して200／401／401 | サーバー全体の30日／14日試験ではない |
+| refresh | scope増加拒否、縮小・rotation成功、旧Token再利用後に後継も拒否、並行2要求は200／400 | 単一process＋SQLiteの観測。D1や複数Workerの原子性は未確認 |
+| revoke | 公式revoke後のrefreshを拒否 | 既発行JWTはローカル検証200のまま。即時失効を満たさない |
+| Origin／CSRF | 不許可Originでclient作成403、DB件数不変 | HTTP直呼びの一経路。ブラウザー／WKWebView全般の証明ではない |
+| 同一DB相関 | user／Session／client／authorization code／Refresh Token行をhashで照合 | DB／秘密鍵／Token値は公開証拠へ保存しない |
+| 終了 | server停止、SQLite close、一時DB削除、両port ECONNREFUSED | hard kill／OS crash時の残留は未検証 |
+
+実行器の初期失敗（誤ったexport名、空応答の観測処理、web種別のloopback登録、JSON redirect応答、resource link未設定、consent応答形、誤verifierの期待status、code再使用後に失効済みrefreshを使った試験順序）を`evidence/`に保全する。誤verifierの実拒否は401／`invalid_request`であり、400という当初の想定を公式実装に合わせた。code再使用時にそのcode由来のRefresh Tokenが消えるため、refresh試験は別の正規grantで行う。これらを製品の障害や初回成功に読み替えない。
+
+### 再実行
+
+隔離package directoryで`pnpm install --ignore-workspace --frozen-lockfile`、`pnpm test`を実行する。Node24.11.0が必要。空いていない5997／5998を流用・停止せず失敗する。`node verify.mjs`は専用実HTTP試験、既存28件の合成policy oracle、root `pnpm verify`を独立実行し、終了codeと全文logを新しい証拠directoryへ残す。再実行は新しい観測であり、過去の失敗証拠を上書きしない。
+
+### 採用判断へ残すこと
+
+公式libraryでローカルOAuthの往復が成立することは観測できた。Cookie／Native Bridgeとの製品比較や採用はまだ決めない。実Keychain、Capacitor／WKWebView、外部user-agent、iPhone／iPad、固定公開host、実stream、製品Session／membership／role、logout-all、重要操作再認証、絶対30日、未使用14日、共有DPoP replay store、横断認可、実配送は未実施。Issueの元受入チェックを完了にせず、ADR-050と製品authは変更しない。以下の2026-09-22調査とST試験matrixはこの未達条件を示す履歴である。ST-01〜04の一部ローカル観測を全体合格にしない。
 
 ## 結論
 
@@ -16,7 +47,7 @@ JWTをローカル検証するだけでは、全端末ログアウト、退園�
 
 さらに`offline_access`のRefresh Tokenは、通常のSession終了だけで必ず消えるとは扱わない。Better Auth公式資料ではback-channel logout時にも`offline_access`付きRefresh Tokenを保持する挙動が説明されている。minoriの「logout-all」は、端末一覧に紐づくOAuth grant／Refresh Tokenを明示的に失効し、user cutoffを進める独立操作として検証する。
 
-## 調査対象とversion境界
+## 2026-09-22調査対象とversion境界（当時の値）
 
 | 対象 | 調査値 | 判定 |
 |---|---:|---|
@@ -107,7 +138,7 @@ HIRANO-385はcore＋OrganizationのSchema統合であり、次の開始条件で
 
 HIRANO-389はCapacitorアプリの起動・署名前提を確認するIssueであり、認証実装や20回試験の準備全体を完了させない。後続でKeychain、native broker、bridge、serverを統合してから、T-AUTH-02としてiPhoneで20回、iPad実機または明示したSimulator範囲で再起動復元とlogoutを記録する。各回でBuild、OS、network、Token漏えい走査、Keychain accessibility、background／強制終了を記録する。現時点では全件未実施である。
 
-## 実行結果
+## 2026-09-22の実行結果（履歴）
 
 本Issueで実行したのは合成fixtureのpolicy整合試験だけである。Node.js 24.11.0で28件中28件成功、失敗0件。実Provider呼出0件、実ユーザーcredential使用0件、費用0円。ST-01〜09とT-AUTH-02は後続PoC／認証統合が必要で未実施であり、合格数に含めない。
 

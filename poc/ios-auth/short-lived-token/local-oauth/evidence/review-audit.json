@@ -1,0 +1,88 @@
+{
+  "reviewedCommit": "58b5aa5fed609649eb4327d8529332f01bb34e1b",
+  "reports": [
+    {
+      "reviewer": "a",
+      "source": "/Users/norihitohirano/.codex/sessions/2026/10/19/rollout-2026-10-19T03-31-55-01a15048-e0a2-76e1-9374-93720aa068c0.jsonl",
+      "fullFinalMatches": [
+        {
+          "round": 1,
+          "match": true,
+          "sha256": "c5fa6dd3ba18f0532fef82deea2f5f8fce7b756ba5bab52872d5e89b80fdba92"
+        },
+        {
+          "round": 2,
+          "match": true,
+          "sha256": "20052e88dbe9be8331b007601fbf6ea1e49b303912381adbba9e867f578e9c6b"
+        }
+      ],
+      "runtimeMatches": [
+        {
+          "line": 10,
+          "lineHashMatch": true,
+          "model": "gpt-6.1-sol",
+          "effort": "high"
+        },
+        {
+          "line": 134,
+          "lineHashMatch": true,
+          "model": "gpt-6.1-sol",
+          "effort": "high"
+        }
+      ],
+      "toolCalls": [
+        {
+          "round": 1,
+          "count": 10
+        },
+        {
+          "round": 2,
+          "count": 5
+        }
+      ]
+    },
+    {
+      "reviewer": "b",
+      "source": "/Users/norihitohirano/.codex/sessions/2026/10/19/rollout-2026-10-19T03-32-01-01a15048-f660-7a03-a464-74039120a3c5.jsonl",
+      "fullFinalMatches": [
+        {
+          "round": 1,
+          "match": true,
+          "sha256": "edd6c8f113b5c800f8bade3e46a055bd5d3decbc52d8c63f4712353701255358"
+        },
+        {
+          "round": 2,
+          "match": true,
+          "sha256": "fe5c262dba853e95265b72bab7fcf32178508a19d5391fe8ee696c0e579eff0f"
+        }
+      ],
+      "runtimeMatches": [
+        {
+          "line": 10,
+          "lineHashMatch": true,
+          "model": "gpt-6.1-sol",
+          "effort": "high"
+        },
+        {
+          "line": 114,
+          "lineHashMatch": true,
+          "model": "gpt-6.1-sol",
+          "effort": "high"
+        }
+      ],
+      "toolCalls": [
+        {
+          "round": 1,
+          "count": 10
+        },
+        {
+          "round": 2,
+          "count": 3
+        }
+      ]
+    }
+  ],
+  "dispatchMessageByteEquality": "not_observable: stored dispatch message fields are independently encrypted; common request files and fixed Git inputs are recorded, plaintext byte equality is not claimed",
+  "osEnforcedReadOnly": false,
+  "internalReasoningDepthObserved": false
+}
