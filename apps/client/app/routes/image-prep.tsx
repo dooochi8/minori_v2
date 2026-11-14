@@ -1,4 +1,5 @@
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
+import { usePlainGardenChoice } from "../plain-garden-choice";
 import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
@@ -15,6 +16,8 @@ export default function ImagePrep() {
   const session = useSession();
   const userId = session.state.kind === "authenticated" ? session.state.session.user.id : "";
   const gardens = useGardens({ enabled: session.state.kind === "authenticated", identityKey: userId, onUnauthorized: session.refresh });
+  const location = useLocation();
+  const plainGarden = usePlainGardenChoice(gardens, location);
   if (session.state.kind !== "authenticated") return <SessionEntry state={session.state} refresh={session.refresh} />;
   return <AppFrame active="home" user={session.state.session.user}
     gardenStatus={shellGardenStatus(gardens.state)} onUserAction={session.recordActivity}>
@@ -26,9 +29,9 @@ export default function ImagePrep() {
       </header>
       {gardens.state.kind === "ready" ? <ImageUploadPanel
         key={JSON.stringify([userId, gardens.state.selectedGardenId])}
-        userId={userId} gardenState={gardens.state} onSelectGarden={gardens.choose}
+        userId={userId} gardenState={gardens.state} onSelectGarden={plainGarden.chooseGarden}
         onRefreshGardens={gardens.refresh} onUnauthorized={session.refresh} /> :
-        <GardenSelector state={gardens.state} onSelect={gardens.choose} onRetry={gardens.refresh} />}
+        <GardenSelector state={gardens.state} onSelect={plainGarden.chooseGarden} onRetry={gardens.refresh} />}
     </div>
   </AppFrame>;
 }
