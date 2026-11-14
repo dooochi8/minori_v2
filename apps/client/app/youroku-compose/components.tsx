@@ -7,7 +7,7 @@ import type { GardenState } from "../garden-model";
 import { createYourokuCopyController, createYourokuEditorState, presentYourokuRun, reduceYourokuEditor, yourokuEditingDraft, yourokuOversizedField } from "./model";
 import { PersistentTextEditor } from "../shared-form/persistent-editor";
 import { useYourokuPersistentDraft } from "./editor";
-import { useTextGeneration } from "../text-generation/hooks";
+import { useTextGeneration, type TextRunReceipt } from "../text-generation/hooks";
 import { YourokuLeaveDialog, useYourokuNavigationGuard } from "./navigation-guard";
 import { createYourokuCheckState, reduceYourokuCheck } from "./phases";
 
@@ -53,6 +53,10 @@ export function YourokuComposeForm({
   const [oversizedField, setOversizedField] = useState<YourokuOutputField | null>(null);
   const [copyState, setCopyState] = useState<CopyState | null>(null);
   const [storageUnavailable, setStorageUnavailable] = useState(false);
+  const recoveryBusy = useRef(false);
+  const [recovering, setRecovering] = useState(false);
+  const [discardAcknowledged, setDiscardAcknowledged] = useState(false);
+  const [discardFailed, setDiscardFailed] = useState(false);
   const [check, setCheck] = useState(createYourokuCheckState);
   const copyControllerRef = useRef<ReturnType<typeof createYourokuCopyController> | null>(null);
   const generation = useTextGeneration({
@@ -72,8 +76,8 @@ export function YourokuComposeForm({
   const canGenerate = persistent.ready && generation.available && !generation.busy && (generation.state.kind === "idle" || terminal);
   const submission = generation.state.kind === "idle" || generation.state.kind === "ready" ? generation.state.submission : undefined;
   const navigation = useYourokuNavigationGuard({
-    locked: !persistent.navigationReady,
-    canLeave: persistent.canNavigate,
+    locked: !persistent.navigationReady || recovering,
+    canLeave: () => !recoveryBusy.current && persistent.canNavigate(),
     hasInput: persistent.dirty || [grade, episode, priorRecord, ...YOUROKU_OUTPUT_FIELDS.map((field) => draft[field])].some((value) => value.length > 0),
     selectedGardenId: gardenState.selectedGardenId,
     allowRunChange: persistent.allowRunChange,
@@ -97,13 +101,35 @@ export function YourokuComposeForm({
     if (parsed.kind === "rejected") return;
     const oversized = keepEditing && persistent.target === null ? yourokuOversizedField(draft) : null;
     setOversizedField(oversized);
-    if (oversized !== null || !persistent.prepare(keepEditing)) return;
+    if (oversized !== null) return;
+    const attempt = persistent.prepare(keepEditing);
+    if (attempt === null) return;
     const input = { ...yourokuInputToWire(parsed.value) };
     setStorageUnavailable(false);
-    const options = { onAccepted: persistent.onAccepted };
+    const options = { onAccepted: (receipt: TextRunReceipt<"youroku">) => persistent.onAccepted(attempt, receipt) };
     const submitted = generation.runId === null ? await generation.submit(input, options) : await generation.regenerate(input, options);
-    if (submitted.kind !== "accepted") persistent.cancelPreparation();
+    persistent.settle(attempt, submitted);
     if (submitted.kind === "rejected" && submitted.reason === "storage_unavailable") setStorageUnavailable(true);
+  }
+
+  async function confirmUnknown() {
+    if (recoveryBusy.current || accessDenied || generation.unknownRecovery !== "confirm" || !persistent.idle()) return;
+    recoveryBusy.current = true; setRecovering(true);
+    const attempt = persistent.pendingAttempt;
+    try {
+      const submitted = await generation.confirmUnknown();
+      if (attempt !== null) persistent.settle(attempt, submitted);
+    } finally { recoveryBusy.current = false; setRecovering(false); }
+  }
+
+  function discardUnknown() {
+    if (recoveryBusy.current || accessDenied || generation.unknownRecovery !== "discard" || !discardAcknowledged || !persistent.idle()) return;
+    recoveryBusy.current = true;
+    try {
+      if (!generation.discardUnknown()) { setDiscardFailed(true); return; }
+      if (persistent.pendingAttempt !== null) persistent.cancelPreparation(persistent.pendingAttempt);
+      setDiscardAcknowledged(false); setDiscardFailed(false);
+    } finally { recoveryBusy.current = false; }
   }
 
   function retryObservation() {
@@ -125,6 +151,7 @@ export function YourokuComposeForm({
     setOversizedField(null);
     setKeepEditing(true);
     setStorageUnavailable(false);
+    setDiscardAcknowledged(false); setDiscardFailed(false);
   }
 
   function editInput(apply: () => void) {
@@ -278,6 +305,16 @@ export function YourokuComposeForm({
           <p className={result.kind === "failed" || result.kind === "error" ? "form-message form-message--error" : "form-message"} role={result.kind === "failed" || result.kind === "error" ? "alert" : "status"} data-outcome={result.kind}>{result.message}</p>
         ) : null}
 
+        {generation.unknownRecovery === "confirm" ? <section className="youroku-compose-card" aria-label="受付不明の確認">
+          <p>同じ内容で受付を確認します。新しい生成は開始せず、元の入力と編集内容を保持します。</p>
+          <button className="youroku-compose-secondary" type="button" disabled={recovering || !persistent.ready} onClick={() => void confirmUnknown()}>同じ内容で受付を確認</button>
+        </section> : null}
+        {generation.unknownRecovery === "discard" ? <section className="youroku-compose-card" aria-label="受付情報の解除">
+          <p role="alert">送信した本文がこの画面に残っていないため、受付を確認できません。解除はサーバーの実行を取り消しません。前回が受付済みの場合、もう一度生成すると重複実行になる可能性があります。</p>
+          <label><input type="checkbox" checked={discardAcknowledged} disabled={recovering} onChange={(event) => setDiscardAcknowledged(event.target.checked)} />重複実行の可能性を理解しました</label>
+          <button className="youroku-compose-secondary" type="button" disabled={recovering || !discardAcknowledged || !persistent.ready} onClick={discardUnknown}>受付情報を解除</button>
+          {discardFailed ? <p role="alert">端末の受付情報を解除できません。端末の保存状態を確認してください。</p> : null}
+        </section> : null}
         {generation.state.kind === "observation_failed" ? <button className="youroku-compose-secondary" type="button" disabled={!persistent.ready} onClick={retryObservation}>実行結果を再確認</button> : null}
         {submission?.kind === "quota_rejected" ? <p className="form-message" role="status">利用枠を超えています。現在の3欄を保持しています。{submission.retry === "explicit" ? "利用枠を確認してから、生成ボタンで再試行してください。" : "端末の受付情報を解除できません。編集内容を回収し、端末の保存状態を確認してください。"}</p> : null}
         {storageUnavailable ? <p className="form-message" role="alert">端末に受付情報を保存できず、生成を開始していません。端末の保存状態を確認してから、生成ボタンで再試行してください。</p> : null}
@@ -296,7 +333,7 @@ export function YourokuComposeForm({
 
         {persistent.target ? (
           <div className="shared-form youroku-persistent-editor">
-            <fieldset disabled={generation.busy && submission?.kind !== "quota_rejected"} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+            <fieldset disabled={generation.busy && generation.state.kind !== "acceptance_unknown" && submission?.kind !== "quota_rejected"} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
             <PersistentTextEditor target={persistent.target} {...(persistent.initialDraft ? { initialDraft: persistent.initialDraft } : {})} onChange={persistent.onChange}
               fieldLabels={OUTPUT_LABELS} copyFields={YOUROKU_OUTPUT_FIELDS}
               onUnauthorized={() => { setAccessLost(true); copyControllerRef.current?.invalidate(); onUnauthorized(); }} />
@@ -350,7 +387,7 @@ export function YourokuComposeForm({
         </section>
       </form>
       {navigation.pending !== null ? (
-        <YourokuLeaveDialog locked={!persistent.navigationReady} destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} />
+        <YourokuLeaveDialog locked={!persistent.navigationReady || recovering} destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} />
       ) : null}
     </>
   );
