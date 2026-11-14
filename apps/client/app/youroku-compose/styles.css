@@ -75,6 +75,7 @@
 .youroku-compose-card__heading,
 .youroku-compose-source__heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: start;
   justify-content: space-between;
   gap: 1rem;

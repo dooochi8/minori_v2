@@ -75,6 +75,7 @@
 .seisaku-compose-card__heading,
 .seisaku-compose-source__heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: start;
   justify-content: space-between;
   gap: 1rem;

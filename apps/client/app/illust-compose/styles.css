@@ -75,6 +75,7 @@
 .illust-compose-card__heading,
 .illust-compose-source__heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: start;
   justify-content: space-between;
   gap: 1rem;
