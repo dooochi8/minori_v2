@@ -1,0 +1,6 @@
+runtime/
+evidence/raw/
+evidence/video/
+evidence/screenshots/
+*.webm
+*.mp4
