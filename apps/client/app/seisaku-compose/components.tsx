@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router";
 
 import { parseSeisakuInput, seisakuInputToWire, SEISAKU_OUTPUT_FIELDS, type SeisakuOutputField } from "@minori/contracts";
@@ -6,10 +6,10 @@ import { parseSeisakuInput, seisakuInputToWire, SEISAKU_OUTPUT_FIELDS, type Seis
 import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
 import { createSeisakuCopyController } from "./model";
-import { useTextGeneration, type TextRunReceipt } from "../text-generation/hooks";
+import { useTextGeneration, type TextRunReceipt, type TextSubmissionResult } from "../text-generation/hooks";
 import { PersistentTextEditor, useTextEditorTarget, type TextEditorState, type TextEditorTarget } from "../shared-form/persistent-editor";
 import { createSeisakuEditor, editSeisakuField, seisakuDraftError, seisakuAccessDenied, seisakuRunView, reduceSeisakuHandoff, seisakuHandoffSeed, seisakuPlannedRunPush, type SeisakuHandoff, type SeisakuHandoffEvent } from "./generation-model";
-import { SeisakuLeaveDialog, useSeisakuNavigationGuard } from "./navigation-guard";
+import { SeisakuLeaveDialog, SeisakuRecoveryDialog, useSeisakuNavigationGuard } from "./navigation-guard";
 import { createSeisakuCheckState, reduceSeisakuCheck } from "./phases";
 
 const OUTPUT_LABELS = {
@@ -58,7 +58,7 @@ export function SeisakuComposeForm({
   const generation = useTextGeneration({ featureId: "seisaku", organizationId: gardenState.selectedGardenId, userId, onUnauthorized });
   const view = useMemo(() => seisakuRunView(generation.state), [generation.state]);
   const accessDenied = seisakuAccessDenied(generation.state);
-  const hideContent = accessDenied || generation.state.kind === "acceptance_unknown";
+  const hideContent = accessDenied;
   const location = useLocation();
   const [handoff, setHandoff] = useState<SeisakuHandoff>({ kind: "idle" });
   const handoffRef = useRef(handoff);
@@ -70,7 +70,11 @@ export function SeisakuComposeForm({
     setHandoff(next);
     return next;
   }, []);
-  const launching = handoff.kind === "submitting";
+  const launching = handoff.kind === "pending";
+  const [discardRecoveryOpen, setDiscardRecoveryOpen] = useState(false);
+  const recoveryLock = useRef(false);
+  const liveSelection = useRef({ client: generation.client, runId: generation.runId, pathname: location.pathname });
+  liveSelection.current = { client: generation.client, runId: generation.runId, pathname: location.pathname };
   const mounted = useRef(true);
   const [editorArtifact, setEditorArtifact] = useState<{ runId: string; artifactId: string } | null>(null);
   const [draftError, setDraftError] = useState<SeisakuOutputField | null>(null);
@@ -118,6 +122,8 @@ export function SeisakuComposeForm({
     setSeason("");
     setEditor(createSeisakuEditor());
     setSubmissionError(null);
+    setDiscardRecoveryOpen(false);
+    recoveryLock.current = false;
     currentEditor.current = null;
     setSavedEditor(null);
     setUnsavedEditorTarget(null);
@@ -169,8 +175,16 @@ export function SeisakuComposeForm({
     if (hideContent) copyControllerRef.current?.invalidate();
   }, [hideContent]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const kept = handoffRef.current;
+    if (kept.kind === "pending") {
+      if (kept.source.client !== generation.client || kept.source.runId !== generation.runId || kept.source.pathname !== location.pathname) {
+        publishHandoff({ type: "reset" });
+        setDiscardRecoveryOpen(false);
+        setSubmissionError(null);
+      }
+      return;
+    }
     if (kept.kind !== "accepted") return;
     const observed = "target" in generation.state ? generation.state.target : null;
     if (observed === kept.receipt.target) {
@@ -178,10 +192,10 @@ export function SeisakuComposeForm({
       return;
     }
     if (plannedPush.current === kept && generation.client === kept.source.client
-      && location.pathname === kept.source.pathname && location.search === kept.source.search) return;
+      && location.pathname === kept.source.pathname && generation.runId === kept.source.runId) return;
     plannedPush.current = null;
     publishHandoff({ type: "reset" });
-  }, [generation.client, generation.state, location.pathname, location.search, publishHandoff]);
+  }, [generation.client, generation.runId, generation.state, location.pathname, location.search, publishHandoff]);
 
   useEffect(() => {
     if (view.kind !== "draft" || generation.state.kind !== "ready") return;
@@ -196,7 +210,7 @@ export function SeisakuComposeForm({
 
   async function generate() {
     const current = currentEditor.current;
-    if (!canGenerate || handoffRef.current.kind === "submitting" || (view.kind === "draft"
+    if (!canGenerate || handoffRef.current.kind === "pending" || (view.kind === "draft"
       && (current?.target !== target || current?.kind !== "ready" || current.operation !== null))) return;
     const parsed = parseSeisakuInput({ source_materials: sourceMaterials, target_age: targetAge, season });
     if (parsed.kind !== "accepted") {
@@ -217,22 +231,61 @@ export function SeisakuComposeForm({
     setDraftError(null);
     setSubmissionError(null);
     const attempt = Symbol("seisaku-generation");
-    publishHandoff({ type: "begin", attempt, value: inherited,
+    const begun = publishHandoff({ type: "begin", attempt, value: inherited,
       source: { client: generation.client, runId: generation.runId, pathname: location.pathname, search: location.search } });
+    if (begun.kind !== "pending" || begun.attempt !== attempt) return;
     const options = { onAccepted: (receipt: TextRunReceipt<"seisaku">) => {
-      if (!mounted.current) return;
+      const live = liveSelection.current;
+      if (!mounted.current || live.client !== begun.source.client || live.runId !== begun.source.runId || live.pathname !== begun.source.pathname) return;
       const next = publishHandoff({ type: "accepted", attempt, receipt });
       if (next.kind === "accepted" && next.attempt === attempt) plannedPush.current = next;
     } };
-    try {
-      const result = generation.runId === null ? await generation.submit(input, options) : await generation.regenerate(input, options);
-      if (!mounted.current) return;
-      if (result.kind === "rejected" && result.reason === "storage_unavailable") {
-        setSubmissionError("送信の準備を保存できませんでした。ブラウザの保存設定を確認してから、生成ボタンを押してください。編集内容は保持しています。");
-      }
-    } finally {
-      if (mounted.current) publishHandoff({ type: "settled", attempt });
+    const result = generation.runId === null ? await generation.submit(input, options) : await generation.regenerate(input, options);
+    finishSubmission(attempt, result);
+  }
+
+  function finishSubmission(attempt: symbol, result: TextSubmissionResult<"seisaku">) {
+    if (!mounted.current || handoffRef.current.kind !== "pending" || handoffRef.current.attempt !== attempt) return;
+    const pending = handoffRef.current;
+    const live = liveSelection.current;
+    if (live.client !== pending.source.client || live.runId !== pending.source.runId || live.pathname !== pending.source.pathname) {
+      publishHandoff({ type: "reset" });
+      return;
     }
+    publishHandoff({ type: "finished", attempt, result });
+    if (result.kind === "rejected" && result.reason === "storage_unavailable") {
+      setSubmissionError("送信の準備を保存できませんでした。ブラウザの保存設定を確認してから、生成ボタンを押してください。編集内容は保持しています。");
+    }
+  }
+
+  async function confirmUnknown() {
+    const pending = handoffRef.current;
+    if (recoveryLock.current || generation.unknownRecovery !== "confirm" || pending.kind !== "pending" || pending.activity !== "unknown" || isNavigationLocked()) return;
+    recoveryLock.current = true;
+    const confirming = publishHandoff({ type: "confirm", attempt: pending.attempt });
+    if (confirming.kind !== "pending" || confirming.activity !== "confirming") {
+      recoveryLock.current = false;
+      return;
+    }
+    setSubmissionError(null);
+    try {
+      finishSubmission(pending.attempt, await generation.confirmUnknown());
+    } finally {
+      recoveryLock.current = false;
+    }
+  }
+
+  function discardUnknown() {
+    if (recoveryLock.current || generation.unknownRecovery !== "discard" || isNavigationLocked()) return;
+    recoveryLock.current = true;
+    if (generation.discardUnknown()) {
+      publishHandoff({ type: "reset" });
+      setDiscardRecoveryOpen(false);
+      setSubmissionError(null);
+    } else {
+      setSubmissionError("受付不明の情報を解除できませんでした。ブラウザの保存設定を確認してください。解除前の状態を保持しています。");
+    }
+    recoveryLock.current = false;
   }
 
   const submission = generation.state.kind === "idle" || generation.state.kind === "ready" ? generation.state.submission : undefined;
@@ -383,6 +436,10 @@ export function SeisakuComposeForm({
           <section className={`seisaku-compose-source seisaku-compose-source--notice${view.kind === "error" || view.kind === "failed" ? " seisaku-compose-source--error" : ""}`} aria-labelledby="seisaku-result-title" aria-busy={generation.busy}>
             <h2 id="seisaku-result-title">生成結果</h2>
             <p role={view.kind === "error" || view.kind === "failed" ? "alert" : "status"}>{view.message}</p>
+            {generation.state.kind === "acceptance_unknown" ? <>
+              {generation.unknownRecovery === "confirm" ? <button className="seisaku-compose-secondary" type="button" disabled={handoff.kind !== "pending" || handoff.activity !== "unknown" || editorOperating} onClick={() => { void confirmUnknown(); }}>受付状況を確認</button> : null}
+              {generation.unknownRecovery === "discard" ? <><p>前回の送信本文がこの画面に残っていないため、受付状況を確認できません。</p><button className="seisaku-compose-secondary" type="button" disabled={editorOperating} onClick={() => { if (!recoveryLock.current && !isNavigationLocked()) setDiscardRecoveryOpen(true); }}>受付不明を解除</button></> : null}
+            </> : null}
             {view.kind === "observation_failed" ? <button className="seisaku-compose-secondary" type="button" onClick={generation.retryObservation}>実行状況を再確認</button> : null}
             {view.kind === "draft" ? (
               <>
@@ -472,8 +529,9 @@ export function SeisakuComposeForm({
           </button>
         </section>
       </form>
+      {discardRecoveryOpen && generation.unknownRecovery === "discard" ? <SeisakuRecoveryDialog onStay={() => setDiscardRecoveryOpen(false)} onDiscard={discardUnknown} locked={editorOperating} error={submissionError} /> : null}
       {navigation.pending !== null ? (
-        <SeisakuLeaveDialog destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} locked={navigation.pending === "navigation" && editorOperating} />
+        <SeisakuLeaveDialog destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} locked={editorOperating} />
       ) : null}
     </>
   );
