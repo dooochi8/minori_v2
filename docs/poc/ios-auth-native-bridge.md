@@ -2,6 +2,7 @@
 
 - Issue: HIRANO-391
 - 調査日: 2026-09-22 JST
+- ローカル実通信追記: 2026-10-19 JST（下記。候補version等の9月調査は再調査していない）
 - 基準: Capacitor 8.5.2、Better Auth 1.7.5（HIRANO-385担当の版選定checkpoint。HIRANO-385はcore＋Organization Schema生成統合であり、runtime認証・失効・Bearer契約の完了Issueではない）
 - 判定: **方式は成立し得るが、現時点では採用・受入合格にしない**
 
@@ -38,7 +39,33 @@ Bearer plugin 1.7.5の一次ソースでは、受信`Authorization: Bearer ...`�
 6. 通常APIではKeychainから読んだTokenをNative内部で`Authorization`へ付与する。
 7. logout・全端末失効・退園・Role変更・絶対30日／未使用14日の正本はサーバーとし、端末削除だけを失効と呼ばない。
 
-ただし、Token取得endpoint、更新タイミング、失効応答、cookieとの併用、再認証契約は未確定である。HIRANO-385はSchemaと版の前提、HIRANO-389はiOS起動の前提であり、どちらもこのruntime契約を完了しない。本PoCは独自Token protocolを追加せず、この接続を実装していない。固定Cloudflare開発hostはHIRANO-383の成果を待ち、Native broker、API失効、streamingには別の後続PoC実装が必要である。
+ただし、Token取得endpoint、更新タイミング、失効応答、cookieとの併用、再認証契約は未確定である。HIRANO-385はSchemaと版の前提、HIRANO-389はiOS起動の前提であり、どちらもこのruntime契約を完了しない。本PoCは独自Token protocolを追加せず、この接続を実装していない。10月追記ではローカル専用transportだけを追加した。固定Cloudflare開発host、実API失効、製品streamingは引き続き対象外であり、依存Issueの現時点の完了状態をこの文書から推定しない。
+
+## 2026-10-19: URLSessionローカル実通信lane
+
+準備harnessを専用`URLSessionDataDelegate`へ結線した。これは本物のloopback socket通信だが、認証protocolとcredentialは合成であり、実Better Auth・Keychain・Capacitorには接続していない。`productionRunnable: false`。HTTPのみでTLSは未検証。OS trust、Keychain設定、Simulator、製品コードを変更しない。
+
+`NativeHTTPTransport`はinternalで、操作enumから固定POST/path/statusを作る。任意URL/methodを受ける公開brokerではない。callerの資格情報headerは既存policyで大小文字を問わず拒否し、それ以外のcaller headerも拒否する。Native定義originはrootのみ、query/fragment/userinfoを許可しない。合成credentialはmemory-only storeで保持する。既存public policyのHTTPS完全一致host/443は維持し、HTTP127.0.0.1:5995/5996を許すconstructorとfixture操作はDEBUG限定・internalとした。
+
+completion-handler方式は全bodyの事後検査になるため採らず、専用data delegateでchunkバイト数を数え、bodyを保持せず破棄する。Content-Length超過はheader時、未知長bodyは受信中のcap超過時にcancelする。URLSession内部のchunkサイズ・OSメモリは測定していないため、受信countの一chunk分超過を「全プロセスmemory上限」と呼ばない。絶対deadlineはtrickleによる無限延長も止める。cancel/timeout/cap/切断/正常終了は同一lock下でterminalを一度だけ決め、session無効化callback後に結果を返す。
+
+ephemeral sessionはcookie/cache/credential storageを持たず、一般の認証challengeは拒否、server trustはOS既定検証のままとする。redirectは同originも全拒否する。Appleの[redirect delegate仕様](https://developer.apple.com/documentation/foundation/urlsessiontaskdelegate/urlsession(_:task:willperformhttpredirection:newrequest:completionhandler:))ではnilによる拒否が可能だが、background sessionは対象外なので利用しない。[data delegate仕様](https://developer.apple.com/documentation/foundation/urlsessiondatadelegate/urlsession(_:datatask:didreceive:))に対応して各chunkを数える。
+
+HTTP200かつ厳密な`application/json`だけをstatus-only DTOへ投影し、未知status/MIMEはfail-closed。未知JSON・token入りbodyも解釈せず破棄するため、業務body contract成功とはしない。既存policyにはmetadata header allowlistがあるが、実transportでは許可headerの値にもcredential反射があり得るため、remote header値はすべて落とし、Native定数のcontent-typeのみ返す。Set-Cookie、Location、body、Foundation errorの生文字列はDTO/logへ渡さない。
+
+### 実通信matrix
+
+| 分類 | 実socketで確かめる条件 | 証拠 |
+|---|---|---|
+| 正常 | 固定POST/path、合成credential一致、token入りbody/反射headerを非公開 | `normal.json` と `server-trace.json` |
+| 負例 | 資格情報なし/誤り、送信先・caller headerの送信前拒否、未知status/MIME | `negative.json`、server到達count |
+| redirect | 同/別originの301/302/303/307/308、到達先0、Cookie転送0 | `negative.json` とserverのoperation/credential hash |
+| 故障注入 | 巨大Content-Length、未完chunk、trickle絶対timeout、送信中/送信前cancel、server切断 | `fault.json`、受信count、session invalidation |
+| 停止 | 自分のfixtureを停止、接続close、port解放。占有portは奪わず失敗 | lifecycle記録とport読取 |
+
+`scripts/run-transport.mjs`はfixtureの開始・終了を所有し、random synthetic credentialはmemory内だけに置く。raw credential/bodyはtraceへ書かずSHA-256/サイズ/countだけを保存する。normal/negative/faultは別原本、実行log・source hash・基点/head/dirty状態も保存する。それらを書き終えたあと`evidence.mjs manifest`で`manifest.json`（各ファイルのSHA-256とsize。自身は一覧に含めない）を作り、生成失敗はrunnerの非0終了にする。通常の`swift test`ではfixture統合試験を明示skipし、専用runner経由でだけ実行する。実行手順はpackage README参照。GUI変更なしのため画面録画を実通信証拠の代用にしない。
+
+このlaneが通っても実Keychain移行、Native plugin、製品auth契約、固定開発host/DNS/TLS、Session失効、Web Inspector/OSLog/Crash経路、iPhone/iPad、T-AUTH-02、T-STREAM-01は未受入。Issue全体をDoneにしない。
 
 ## 準備したNative境界
 
@@ -57,7 +84,7 @@ Bearer plugin 1.7.5の一次ソースでは、受信`Authorization: Bearer ...`�
 
 Keychain harnessはmacOS test buildとiOS 16 Simulator target向けcompileの対象だが、testは実Keychainを読み書きしない。すべて合成Tokenを使う。Simulator runtimeは起動していない。
 
-## 脅威と試験matrix
+## 2026-09-22時点の脅威と試験matrix（10月の実通信追加は上記）
 
 | 脅威 / 要件 | 期待する防御 | preparation test | 現在の結果 | 実機・統合で必要な試験 |
 |---|---|---|---|---|
@@ -94,14 +121,14 @@ Keychain harnessはmacOS test buildとiOS 16 Simulator target向けcompileの対
 3. HIRANO-389のCapacitor iOS appへ、JS getterを持たない専用pluginを統合する。
 4. JS公開method/pathを実API contractに合わせてallowlist化する。任意URL APIを最終形にしない。
 5. sign-in、get-session、list-session等を監査し、必要な公開値だけのendpoint別DTOを定義する。汎用JSON/text透過responseは追加しない。
-6. redirect delegate、response sanitizer、Keychain storeを実transportへ結線し、Web Inspector・Console・Crash・OSLogを検査する。
+6. ローカル専用redirect delegate・status projectionの次に、Keychain storeを実アプリtransportへ結線し、Web Inspector・Console・Crash・OSLogを検査する。
 7. logout、全端末失効、期限、退園、Role変更、重要操作再認証をserverと端末の両方で確認する。
 8. T-AUTH-02を20/20、TokenのJS永続storage 0件で実機記録する。
 9. T-STREAM-01は95%以上だけでなく、漏えい・認可迂回・新規Provider二重呼出0件を確認する。
 
 これらが完了するまで、方式採用、実アプリ統合完了、iOS実機合格、streaming合格とは記録しない。
 
-## 再現手順
+## 2026-09-22の再現記録
 
 環境確認済み: Xcode 26.2（Build 17C52）、Apple Swift 6.2.3。macOS testは8件全件成功。iOS 16 Simulator target向けcompileは成功したが、SwiftPMは`using sysroot for 'MacOSX' but targeting 'iPhone'` warningを出した。実行・Simulator起動・実アプリtarget build・実機試験ではないため、HIRANO-389統合時にXcode app targetで再検証する。
 
