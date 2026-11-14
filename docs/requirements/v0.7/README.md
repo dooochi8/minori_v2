@@ -36,7 +36,7 @@ Phase 0の完了は、この全体完了ではない。まず認証・園分離�
 | [10 一次資料](10-source-register.md) | 技術・配布条件の外部根拠 |
 | [11 要件追跡表](11-requirements-traceability.md) | 要件ID、優先度、Phase、受入条件、テストID |
 
-本書は索引であり、数値や個別ルールの複製を正本としない。ファイルごとの所管に従う。変更時はLinear Issue、ADR、受入試験、変更理由を同時に更新する。開発管理の正本はLinear Project `minori_v2` であり、GitHub Issuesは使わない。
+本書は索引であり、数値や個別ルールの複製を正本としない。ファイルごとの所管に従う。要件を変えるときは Linear イシュー、ADR、受入試験、変更理由を同時に更新する。開発管理の正本は Linear のプロジェクト [minori_v2](https://linear.app/dooochi/project/minori-v2-30a272d6c662)（ワークスペース `dooochi`、チーム `hirano`）。PR・CI・レビュー・マージは [GitHub手順](../../github.md)。2026-10-28の移行記録は履歴であり、旧HIRANO番号の当時の GitHub 移行先は [対応表](../../github-issue-map.json)。
 
 ## v0.5からの主な補完
 

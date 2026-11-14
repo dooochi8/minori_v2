@@ -28,7 +28,7 @@ ADAPTERS = {
 RUNTIME_DIRS = {"node_modules", "__pycache__", ".venv"}
 RUNTIME_LINKS = {
     "../../../../AGENTS.md",
-    "../../linear-workflow/SKILL.md",
+    "../../github-workflow/SKILL.md",
     "../../verify/SKILL.md",
     "../../../../docs/codex.md",
 }

@@ -18,7 +18,7 @@ HIRANO-427。通常の開発は `poteto-mode` が依頼に合うplaybookを選�
 | 正本とClaude | `.agents/skills/<name>/` 正本、`.claude/skills/<name>` は相対リンク。dev-baseのトップレベル正本・生成コピー方式は移植しない |
 | 開発の入口 | [poteto-mode](../.agents/skills/poteto-mode/SKILL.md)。AGENTS.mdとCLAUDE.mdから接続。全工程を毎回強制しない |
 | 既存スキル | 33本のうち `tdd` だけpstack入口へ切替。旧minori入口は `tdd/references/legacy-minori-v2.md` に履歴として保持。合計86本 |
-| Linear | Team `hirano` / Project `minori_v2`、既存 `./scripts/linear`。読み取りだけでは起票せず、削除は自動化しない |
+| 追跡 | 実装イシューは Linear プロジェクト minori_v2。PR・CI・レビュー・マージは GitHub で、native gh に `--repo dooochi8/minori_v2` を付ける。共有 GitHub Project #3 は実装進捗の正本にしない。読み取りだけでは起票せず、既存 Issue を自動削除しない |
 | 検証・設計・UI | 既存verify・ECC・Emil・要件v0.6を保持。明示呼び出し専用スキルの条件も維持 |
 | モデルと担当 | セッションのモデル・推論量とユーザーの指定を優先。専用plugin agentは未登録。許可された通常担当へ所有範囲を渡す |
 | 個人設定 | `.pstack-models.md` はGit管理外。依頼がある場合だけ対象プロジェクトへ設定し、dev-baseの個人設定・認証情報・履歴をコピーしない |
@@ -50,7 +50,7 @@ node .agents/skills/poteto-mode/scripts/check-playbooks.mjs
 pnpm verify
 ```
 
-同期は不足リンクだけを作り、衝突を上書きしない。Pythonの完全性検査は原文・ライセンスの改変、参照切れ、範囲外のmanifest、Claudeリンクの欠落・不正を検出する。固定元のmanifestを別のハッシュ付きアンカーとして保持し、原文と移植先manifestの同時変更、未登録ファイル、実行権限の変更も拒否する。入口の原文/runtime参照と、runtimeのAGENTS/Linear/verify/Codex参照は必須。
+同期は不足リンクだけを作り、衝突を上書きしない。Pythonの完全性検査は原文・ライセンスの改変、参照切れ、範囲外のmanifest、Claudeリンクの欠落・不正を検出する。固定元のmanifestを別のハッシュ付きアンカーとして保持し、原文と移植先manifestの同時変更、未登録ファイル、実行権限の変更も拒否する。入口の原文/runtime参照と、runtimeのAGENTS/GitHub/verify/Codex参照は必須。
 
 これはファイルと参照構造の検査であり、指示の意味や実際の挙動を保証するものではない。アンカーや検査コード自体の更新にも差分レビューが必要。固定原文のpoteto-mode補助スクリプトだけを `.eslintignore` でアプリlintから分離し、原文ハッシュで検査する。アプリのlintと既存必須検査は維持する。依存物・認証情報をskillsへコピーしない。
 
@@ -90,5 +90,5 @@ dev-base PR #5の記録では上流bun試験は166件中165件成功。`watch-pr
 1. PR #29の既存基盤と、このIssueのDraft PR差分・検証結果を確認する。既存基盤に依存した積み上げPRのため、取り込み順も確認する。
 2. 採用時はPRを取り込み、採用ブランチのminori_v2で新しいCodex/Claudeセッションを開始する。元の作業コピーへのコピーやリセットは不要。
 3. そのセッションで `poteto-mode` が一覧にあることを確認する。見えない場合は `.agents/skills/poteto-mode/SKILL.md` を明示して読む。
-4. 読み取り相談と小さな実装の通常タスクで、不要な起票・外部操作がなく、既存Linear/verifyに従うことを確認する。個別モデル設定は必要な場合にだけ別途指定する。
+4. 読み取り相談と小さな実装の通常タスクで、不要な起票・外部操作がなく、現行GitHub/verifyに従うことを確認する。個別モデル設定は必要な場合にだけ別途指定する。
 5. 未解決の上流中断試験は別の修正・受入が必要。今回のPRマージだけで全機能受入やIssue Doneへ読み替えない。

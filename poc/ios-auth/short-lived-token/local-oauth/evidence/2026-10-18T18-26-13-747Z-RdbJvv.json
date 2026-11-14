@@ -1,0 +1,272 @@
+{
+  "startedAt": "2026-10-18T18:26:13.747Z",
+  "node": "v24.11.0",
+  "base": "17e8a17a021d08a527d5086ec4854253194e68f7",
+  "boundary": "standalone loopback OAuth; synthetic users; no product/iOS/Keychain acceptance",
+  "cases": [
+    {
+      "name": "real-signup-verification-login",
+      "result": "pass"
+    },
+    {
+      "name": "session-backed-public-client-no-secret",
+      "result": "pass"
+    },
+    {
+      "name": "authorization-code-S256-PKCE-exchange",
+      "result": "fail",
+      "errorType": "AssertionError",
+      "errorCode": "ERR_ASSERTION"
+    }
+  ],
+  "http": [
+    {
+      "name": "signup",
+      "method": "POST",
+      "pathname": "/api/auth/sign-up/email",
+      "requestQueryKeys": [],
+      "requestBody": {
+        "email": "string",
+        "password": "string",
+        "name": "string"
+      },
+      "cookiePresent": false,
+      "clientSecretPresent": false,
+      "status": 200,
+      "responseHeaderNames": [
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "token": "null",
+        "user": {
+          "name": "string",
+          "email": "string",
+          "emailVerified": "boolean",
+          "image": "null",
+          "createdAt": "string",
+          "updatedAt": "string",
+          "id": "string"
+        }
+      },
+      "location": null
+    },
+    {
+      "name": "verify-email",
+      "method": "GET",
+      "pathname": "/api/auth/verify-email",
+      "requestQueryKeys": [
+        "callbackURL",
+        "token"
+      ],
+      "requestBody": "null",
+      "cookiePresent": false,
+      "clientSecretPresent": false,
+      "status": 302,
+      "responseHeaderNames": [
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "location",
+        "transfer-encoding"
+      ],
+      "responseShape": "null",
+      "location": {
+        "origin": "http://127.0.0.1:5997",
+        "pathname": "/",
+        "queryKeys": [],
+        "error": null
+      }
+    },
+    {
+      "name": "login",
+      "method": "POST",
+      "pathname": "/api/auth/sign-in/email",
+      "requestQueryKeys": [],
+      "requestBody": {
+        "email": "string",
+        "password": "string"
+      },
+      "cookiePresent": false,
+      "clientSecretPresent": false,
+      "status": 200,
+      "responseHeaderNames": [
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "set-cookie",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "redirect": "boolean",
+        "token": "string",
+        "user": {
+          "name": "string",
+          "email": "string",
+          "emailVerified": "boolean",
+          "image": "null",
+          "createdAt": "string",
+          "updatedAt": "string",
+          "id": "string"
+        }
+      },
+      "location": null
+    },
+    {
+      "name": "create-client",
+      "method": "POST",
+      "pathname": "/api/auth/oauth2/create-client",
+      "requestQueryKeys": [],
+      "requestBody": {
+        "client_name": "string",
+        "redirect_uris": [
+          "string"
+        ],
+        "token_endpoint_auth_method": "string",
+        "grant_types": [
+          "string",
+          "string"
+        ],
+        "response_types": [
+          "string"
+        ],
+        "scope": "string",
+        "application_type": "string"
+      },
+      "cookiePresent": true,
+      "clientSecretPresent": false,
+      "status": 201,
+      "responseHeaderNames": [
+        "cache-control",
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "pragma",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "client_id": "string",
+        "scope": "string",
+        "user_id": "string",
+        "client_id_issued_at": "number",
+        "client_name": "string",
+        "redirect_uris": [
+          "string"
+        ],
+        "token_endpoint_auth_method": "string",
+        "grant_types": [
+          "string",
+          "string"
+        ],
+        "response_types": [
+          "string"
+        ],
+        "application_type": "string",
+        "disabled": "boolean",
+        "dpop_bound_access_tokens": "boolean"
+      },
+      "location": null
+    },
+    {
+      "name": "authorize-positive",
+      "method": "GET",
+      "pathname": "/api/auth/oauth2/authorize",
+      "requestQueryKeys": [
+        "client_id",
+        "code_challenge",
+        "code_challenge_method",
+        "redirect_uri",
+        "resource",
+        "response_type",
+        "scope",
+        "state"
+      ],
+      "requestBody": "null",
+      "cookiePresent": true,
+      "clientSecretPresent": false,
+      "status": 200,
+      "responseHeaderNames": [
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "redirect": "boolean",
+        "url": "string"
+      },
+      "location": {
+        "origin": "http://127.0.0.1:5998",
+        "pathname": "/callback",
+        "queryKeys": [
+          "error",
+          "error_description",
+          "iss",
+          "state"
+        ],
+        "error": "invalid_target"
+      }
+    }
+  ],
+  "correlation": {
+    "userHash": "56e45bb1b8d53b1bd87e2dd3e29e5856347761462b08b876545be5e92b333f3b",
+    "sessionHash": "b175823a6611fc09a8e18fef4df9019093eaf13d80b316b5873950306a78c2fa",
+    "sessionTokenHash": "da45356fd1ff3b0bb6e936cbe515a6ea2d1860eea41edcf460990791f97eae5f",
+    "clientHash": "1fd6324f0d8fe68d544e351ae0aba3f00015df9304c1b76b9ac33f4271b963ca"
+  },
+  "sources": {
+    "fixture.mjs": "356c49d2c4a31af2c7ed15f586a3197b578a8670b2dab6683c7347a538d25718",
+    "run.mjs": "1e8f1aea973093eebeef6386de06f5a9ee8ee82a9337c4204021cb3e5fe0a75c",
+    "package.json": "7386c73d52ac7f2ade3d27f2e39ae447c4361e09c5fa391e63a6dcd28875f9ab",
+    "pnpm-lock.yaml": "adf4bc1631aaeaad738b6f9193994f90cfc0f5e7fd44376807a994f4420d0b54"
+  },
+  "migration": {
+    "schemaHash": "a7a8d78918b9249b1b8c5aaa42891af9f8e5ba7dba5608334ffee00067fc2873",
+    "tables": [
+      "account",
+      "jwks",
+      "oauthAccessToken",
+      "oauthClient",
+      "oauthClientAssertion",
+      "oauthClientResource",
+      "oauthConsent",
+      "oauthRefreshToken",
+      "oauthResource",
+      "session",
+      "user",
+      "verification"
+    ]
+  },
+  "client": {
+    "authMethod": "none",
+    "secretPresent": false,
+    "applicationType": "native",
+    "redirectUris": [
+      "http://127.0.0.1:5998/callback"
+    ]
+  },
+  "failure": {
+    "type": "AssertionError",
+    "code": "ERR_ASSERTION",
+    "frames": [
+      "    at authorize (file:///Users/norihitohirano/.codex/worktrees/hirano392-oauth-compat/minori_v2/poc/ios-auth/short-lived-token/local-oauth/run.mjs:137:12)",
+      "    at async file:///Users/norihitohirano/.codex/worktrees/hirano392-oauth-compat/minori_v2/poc/ios-auth/short-lived-token/local-oauth/run.mjs:154:13",
+      "    at async check (file:///Users/norihitohirano/.codex/worktrees/hirano392-oauth-compat/minori_v2/poc/ios-auth/short-lived-token/local-oauth/run.mjs:58:5)",
+      "    at async file:///Users/norihitohirano/.codex/worktrees/hirano392-oauth-compat/minori_v2/poc/ios-auth/short-lived-token/local-oauth/run.mjs:153:3"
+    ]
+  },
+  "cleanup": {
+    "authPortClosed": true,
+    "callbackPortClosed": true,
+    "fixtureDisposed": true
+  },
+  "finishedAt": "2026-10-18T18:26:14.138Z",
+  "result": "fail"
+}

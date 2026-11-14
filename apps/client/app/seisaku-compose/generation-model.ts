@@ -1,5 +1,5 @@
 import { decodeTextDraft, SEISAKU_OUTPUT_FIELDS, SEISAKU_TEXT_MAX_LENGTH, type SeisakuDraft, type SeisakuOutputField } from "@minori/contracts";
-import type { TextRunReceipt, TextRunState } from "../text-generation/hooks.js";
+import type { TextRunReceipt, TextRunState, TextSubmissionResult } from "../text-generation/hooks.js";
 import type { TextClient } from "../text-generation/client.js";
 import type { TextEditorTarget } from "../shared-form/persistent-editor-model.js";
 
@@ -79,28 +79,39 @@ interface AcceptedSeisakuHandoff {
 export type SeisakuHandoff =
   | { readonly kind: "idle" }
   | AcceptedSeisakuHandoff
-  | { readonly kind: "submitting"; readonly attempt: symbol; readonly source: SeisakuSubmissionOrigin; readonly value: Readonly<SeisakuDraft> | null; readonly previous: AcceptedSeisakuHandoff | null };
+  | { readonly kind: "pending"; readonly activity: "sending" | "unknown" | "confirming" | "blocked"; readonly attempt: symbol; readonly source: SeisakuSubmissionOrigin; readonly value: Readonly<SeisakuDraft> | null; readonly previous: AcceptedSeisakuHandoff | null };
 export type SeisakuHandoffEvent =
   | { readonly type: "begin"; readonly attempt: symbol; readonly source: SeisakuSubmissionOrigin; readonly value: Readonly<SeisakuDraft> | null }
   | { readonly type: "accepted"; readonly attempt: symbol; readonly receipt: TextRunReceipt<"seisaku"> }
-  | { readonly type: "settled"; readonly attempt: symbol }
+  | { readonly type: "confirm"; readonly attempt: symbol }
+  | { readonly type: "finished"; readonly attempt: symbol; readonly result: TextSubmissionResult<"seisaku"> }
   | { readonly type: "reset" };
 
 export function reduceSeisakuHandoff(state: SeisakuHandoff, event: SeisakuHandoffEvent): SeisakuHandoff {
   if (event.type === "reset") return { kind: "idle" };
   if (event.type === "begin") {
-    if (state.kind === "submitting") return state;
-    return { kind: "submitting", attempt: event.attempt, source: event.source, value: event.value === null ? null : { ...event.value }, previous: state.kind === "accepted" ? state : null };
+    if (state.kind === "pending") return state;
+    return { kind: "pending", activity: "sending", attempt: event.attempt, source: event.source, value: event.value === null ? null : { ...event.value }, previous: state.kind === "accepted" ? state : null };
   }
-  if (state.kind !== "submitting" || state.attempt !== event.attempt) return state;
-  if (event.type === "settled") return state.previous ?? { kind: "idle" };
+  if (state.kind !== "pending" || state.attempt !== event.attempt) return state;
+  if (event.type === "confirm") return state.activity === "unknown" ? { ...state, activity: "confirming" } : state;
+  if (event.type === "finished") {
+    if (event.result.kind === "acceptance_unknown" || (event.result.kind === "rejected" && event.result.reason === "busy" && state.activity === "confirming")) return { ...state, activity: "unknown" };
+    if (event.result.kind === "quota_rejected" && event.result.retry === "storage_blocked") return { ...state, activity: "blocked" };
+    if (event.result.kind === "accepted") return state;
+    return event.result.kind === "superseded" ? { kind: "idle" } : state.previous ?? { kind: "idle" };
+  }
+  if (event.receipt.target.client !== state.source.client || event.receipt.parentRunId !== state.source.runId) return state;
   return { kind: "accepted", attempt: state.attempt, source: state.source, value: state.value, receipt: event.receipt };
 }
 
 export function seisakuPlannedRunPush(handoff: SeisakuHandoff, client: TextClient<"seisaku">, current: Readonly<{ pathname: string; search: string }>, next: Readonly<{ pathname: string; search: string }>): boolean {
   if (handoff.kind !== "accepted" || handoff.source.client !== client || handoff.receipt.target.client !== client
-    || current.pathname !== handoff.source.pathname || current.search !== handoff.source.search || next.pathname !== current.pathname) return false;
-  const expected = new URLSearchParams(handoff.source.search);
+    || current.pathname !== handoff.source.pathname || next.pathname !== current.pathname) return false;
+  const origin = new URLSearchParams(handoff.source.search);
+  const present = new URLSearchParams(current.search);
+  if (present.get("runId") !== origin.get("runId") || present.get("organizationId") !== origin.get("organizationId")) return false;
+  const expected = new URLSearchParams(current.search);
   expected.set("runId", handoff.receipt.target.runId);
   expected.set("organizationId", client.scope.organizationId);
   return new URLSearchParams(next.search).toString() === expected.toString();
@@ -108,6 +119,6 @@ export function seisakuPlannedRunPush(handoff: SeisakuHandoff, client: TextClien
 
 export function seisakuHandoffSeed(handoff: SeisakuHandoff, state: TextRunState<"seisaku">, target: TextEditorTarget<"seisaku"> | null) {
   return target !== null && handoff.kind === "accepted" && handoff.value !== null && state.kind === "ready"
-    && state.target === handoff.receipt.target && state.run.result?.reference === target.artifactId
+    && state.target === handoff.receipt.target && target.client === handoff.receipt.target.client && state.run.result?.reference === target.artifactId
     && seisakuRunView(state).kind === "draft" ? { target, value: handoff.value } : undefined;
 }

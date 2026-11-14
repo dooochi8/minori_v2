@@ -71,7 +71,7 @@ test("受付直後の9値はGET取得失敗で失わず、同じactivationの結
   const receipt = { target: { client, runId: "run-1", activation: Symbol("run") }, parentRunId: null };
   let handoff = reduceSeisakuHandoff({ kind: "idle" }, { type: "begin", attempt, source, value });
   handoff = reduceSeisakuHandoff(handoff, { type: "accepted", attempt, receipt });
-  assert.equal(reduceSeisakuHandoff(handoff, { type: "settled", attempt }), handoff, "late Promise does not roll back accepted values");
+  assert.equal(reduceSeisakuHandoff(handoff, { type: "finished", attempt, result: { kind: "accepted", receipt } }), handoff, "late Promise does not roll back accepted values");
   const editorTarget = { client, artifactId: "artifact-1", activation: Symbol("editor") };
   const failed = { kind: "observation_failed", target: receipt.target, reason: "unavailable" };
   assert.equal(seisakuRunView(failed).kind, "observation_failed");
@@ -90,8 +90,8 @@ test("拒否された次試行と破棄後の遅延完了は受付済み本文�
   const receipt = { target: { client, runId: "run-1", activation: Symbol("run") }, parentRunId: null };
   const accepted = reduceSeisakuHandoff(reduceSeisakuHandoff({ kind: "idle" }, { type: "begin", attempt: first, source, value: original }), { type: "accepted", attempt: first, receipt });
   const submitting = reduceSeisakuHandoff(accepted, { type: "begin", attempt: second, source, value: { ...original, title: "次" } });
-  assert.equal(reduceSeisakuHandoff(submitting, { type: "settled", attempt: first }), submitting);
-  assert.equal(reduceSeisakuHandoff(submitting, { type: "settled", attempt: second }), accepted, "quota/storage rejection keeps prior receipt");
+  assert.equal(reduceSeisakuHandoff(submitting, { type: "finished", attempt: first, result: { kind: "rejected", reason: "storage_unavailable" } }), submitting);
+  assert.equal(reduceSeisakuHandoff(submitting, { type: "finished", attempt: second, result: { kind: "quota_rejected", reason: "quota_exceeded", retry: "explicit" } }), accepted, "quota/storage rejection keeps prior receipt");
   const discarded = reduceSeisakuHandoff(submitting, { type: "reset" });
   assert.equal(reduceSeisakuHandoff(discarded, { type: "accepted", attempt: second, receipt }), discarded);
 });
@@ -105,4 +105,77 @@ test("予定Run遷移の例外は受付receiptの送信元・宛先・園・clie
   for (const destination of [ { ...next, search: "?runId=other&organizationId=garden-1" }, { ...next, search: "?runId=new&organizationId=garden-2" }, { ...next, pathname: "/runs" } ]) assert.equal(seisakuPlannedRunPush(handoff, client, source, destination), false);
   assert.equal(seisakuPlannedRunPush(handoff, client, { ...source, search: "?runId=other&organizationId=garden-1" }, next), false);
   assert.equal(seisakuPlannedRunPush(handoff, { scope: client.scope }, source, next), false);
+  assert.equal(seisakuPlannedRunPush(handoff, client, { ...source, search: source.search + "&display=large" }, { ...next, search: next.search + "&display=large" }), true);
+});
+
+
+test("初回と再生成のunknownを同じattempt・9欄snapshotで再確認し、元の受付だけへ引き継ぐ", () => {
+  const client = { scope: { organizationId: "garden-1" } };
+  for (const runId of [null, "parent-run"]) {
+    const attempt = Symbol("original");
+    const source = { client, runId, pathname: "/ai/seisaku", search: runId === null ? "" : "?runId=parent-run" };
+    const value = { ...original, title: " ", steps: "\n手動\n ", arrangement: "" };
+    const expected = { ...value };
+    let state = reduceSeisakuHandoff({ kind: "idle" }, { type: "begin", attempt, source, value });
+    value.steps = "送信後に変えた元object";
+    for (let retry = 0; retry < 2; retry++) {
+      state = reduceSeisakuHandoff(state, { type: "finished", attempt, result: { kind: "acceptance_unknown" } });
+      assert.equal(state.kind, "pending");
+      assert.equal(state.activity, "unknown");
+      assert.equal(state.attempt, attempt);
+      assert.deepEqual(state.value, expected);
+      assert.equal(reduceSeisakuHandoff(state, { type: "begin", attempt: Symbol("double-click"), source, value: original }), state);
+      state = reduceSeisakuHandoff(state, { type: "confirm", attempt });
+      assert.equal(state.activity, "confirming");
+      assert.equal(reduceSeisakuHandoff(state, { type: "confirm", attempt }), state);
+    }
+    const receipt = { target: { client, runId: "accepted", activation: Symbol("run") }, parentRunId: runId };
+    state = reduceSeisakuHandoff(state, { type: "accepted", attempt, receipt });
+    assert.equal(state.kind, "accepted");
+    assert.equal(state.attempt, attempt);
+    assert.deepEqual(state.value, expected);
+    assert.equal(reduceSeisakuHandoff(state, { type: "finished", attempt, result: { kind: "accepted", receipt } }), state);
+    assert.equal(reduceSeisakuHandoff(state, { type: "accepted", attempt, receipt }), state);
+    const target = { client, artifactId: "artifact-1", activation: Symbol("editor") };
+    const ready = { kind: "ready", target: receipt.target, run: run({ runId: "accepted" }) };
+    assert.deepEqual(seisakuHandoffSeed(state, ready, target), { target, value: expected });
+    assert.equal(seisakuHandoffSeed(state, ready, { ...target, client: { scope: client.scope } }), undefined);
+  }
+  assert.deepEqual(original, SEISAKU_FIXTURES[0].draft);
+});
+
+test("受付不明の再確認で確定拒否・storage閉鎖・旧応答を区別する", () => {
+  const client = { scope: { organizationId: "garden-1" } };
+  const source = { client, runId: null, pathname: "/ai/seisaku", search: "" };
+  const attempt = Symbol("pending");
+  const pending = reduceSeisakuHandoff({ kind: "idle" }, { type: "begin", attempt, source, value: original });
+  const unknown = reduceSeisakuHandoff(pending, { type: "finished", attempt, result: { kind: "acceptance_unknown" } });
+  const confirming = reduceSeisakuHandoff(unknown, { type: "confirm", attempt });
+  assert.equal(reduceSeisakuHandoff(confirming, { type: "finished", attempt, result: { kind: "rejected", reason: "busy" } }).activity, "unknown");
+  const blocked = reduceSeisakuHandoff(confirming, { type: "finished", attempt, result: { kind: "quota_rejected", reason: "quota_exceeded", retry: "storage_blocked" } });
+  assert.equal(blocked.kind, "pending");
+  assert.equal(blocked.activity, "blocked");
+  assert.deepEqual(blocked.value, original);
+  assert.equal(reduceSeisakuHandoff(blocked, { type: "begin", attempt: Symbol(), source, value: null }), blocked);
+  for (const result of [{ kind: "quota_rejected", reason: "quota_exceeded", retry: "explicit" }, { kind: "rejected", reason: "storage_unavailable" }]) {
+    assert.deepEqual(reduceSeisakuHandoff(confirming, { type: "finished", attempt, result }), { kind: "idle" });
+  }
+  const reset = reduceSeisakuHandoff(unknown, { type: "reset" });
+  const receipt = { target: { client, runId: "old", activation: Symbol() }, parentRunId: null };
+  assert.equal(reduceSeisakuHandoff(reset, { type: "accepted", attempt, receipt }), reset);
+  assert.equal(reduceSeisakuHandoff(reset, { type: "finished", attempt, result: { kind: "acceptance_unknown" } }), reset);
+  assert.equal(reduceSeisakuHandoff(confirming, { type: "accepted", attempt, receipt: { ...receipt, parentRunId: "wrong-parent" } }), confirming);
+  assert.equal(reduceSeisakuHandoff(confirming, { type: "accepted", attempt, receipt: { ...receipt, target: { ...receipt.target, client: {} } } }), confirming);
+  assert.deepEqual(reduceSeisakuHandoff(confirming, { type: "finished", attempt, result: { kind: "superseded" } }), { kind: "idle" });
+});
+
+test("手動未編集nullと9欄すべて空文字を受付不明中も区別する", () => {
+  const client = { scope: { organizationId: "garden-1" } };
+  const source = { client, runId: null, pathname: "/ai/seisaku", search: "" };
+  for (const value of [null, createSeisakuEditor().draft]) {
+    const attempt = Symbol();
+    const pending = reduceSeisakuHandoff({ kind: "idle" }, { type: "begin", attempt, source, value });
+    const unknown = reduceSeisakuHandoff(pending, { type: "finished", attempt, result: { kind: "acceptance_unknown" } });
+    assert.deepEqual(unknown.value, value);
+  }
 });

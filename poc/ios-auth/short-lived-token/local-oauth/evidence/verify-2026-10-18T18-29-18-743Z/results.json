@@ -1,0 +1,17 @@
+[
+  {
+    "name": "dedicated",
+    "code": 0,
+    "signal": null
+  },
+  {
+    "name": "policy-oracle",
+    "code": 0,
+    "signal": null
+  },
+  {
+    "name": "root-verify",
+    "code": 0,
+    "signal": null
+  }
+]

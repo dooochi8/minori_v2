@@ -47,9 +47,10 @@ CodexのCode Modeでは、同じ段階の独立したfunctions.exec内ツール�
 
 ## 既存運用との接続
 
-適用元は [リポジトリ規約](../../../../AGENTS.md)、[Linear運用](../../linear-workflow/SKILL.md)、[完了検証](../../verify/SKILL.md)、[Codex設定と再開](../../../../docs/codex.md)。各資料は必要な工程で読み、この対応表だけで上書きしない。
+適用元は [リポジトリ規約](../../../../AGENTS.md)、[GitHub運用](../../github-workflow/SKILL.md)、[完了検証](../../verify/SKILL.md)、[Codex設定と再開](../../../../docs/codex.md)。各資料は必要な工程で読み、この対応表だけで上書きしない。
 
-- 開発の目的・状態・完了条件はLinear Team `hirano` / Project `minori_v2`。操作は `linear-workflow` と `./scripts/linear` を使い、スコープ確認を迂回して直接APIへ書かない。仕様と設計判断はdocs、差分とレビューはGit/GitHub。GitHub Issuesへ二重起票しない。原文の「tracked issue」はこのLinear運用へ読み替える。読み取りだけでは起票しない。実装は同成果の既存Issueを確認し、なければ着手前に起票する。終了時は結果を記録して同じIssueを再取得する。Issueの自動削除は禁止。
+- 実装イシューの目的・優先順位・進捗・完了条件は Linear。ワークスペース `dooochi`、チーム `hirano`、プロジェクト [minori_v2](https://linear.app/dooochi/project/minori-v2-30a272d6c662)。手順は [Linear](../../../../docs/linear.md)。読み書きは Linear MCP または Linear 公式の手順。旧 `scripts/linear` は退役したままで、復活させない。共有 GitHub Project #3 は実装進捗の正本にしない。新規の実装 GitHub Issue は作らない。既存の GitHub Issue は移さず、消さず、追跡先の変更を理由に close しない。PR・CI・レビュー（Thermos を含む）・マージは [GitHub運用](../../github-workflow/SKILL.md) の native gh で必ず `--repo dooochi8/minori_v2` を指定し、本文は `--body-file`。PR本文に Linear イシュー ID（例 `HIRANO-123`）を書く。既存 GitHub Issue に触れるときは受入完了まで `Refs #N`。マージだけで Done や close にしない。読取→書込→再取得を守り、結果不明時は現在値を確認して盲目的に再試行しない。読み取りだけでは起票しない。Issueの自動削除は禁止。project scope/token追加・Actions・有料アプリは要求しない。
+- whyの `references/sources/linear.md`、`references/source-playbook.md` 等の上流 Linear MCP 例は、実装イシューの調査に使う。GitHub Issue へ読み替えない。旧HIRANO番号の2026-10-28時点の GitHub URL は [移行対応表](../../../../docs/github-issue-map.json)。vendor原文はpinを保ち、旧CLIは使わない。
 - 原文のOpening a PRは、コード・スキル等を変更して成果を提示する時に使う。読み取りの調査・説明・レビューだけでは起票・コミット・PR作成を行わない。既存の未コミット変更を消したり、自分の変更と混ぜてコミットしたりしない。原文のreset・強制push・自動マージ例を許可と解釈しない。
 - 画面を変えるPRは、操作動画を本文かコメントに付ける。画面を変えないPRには付けない。動画ファイルはGitに入れない。
 - 実装に必要なら `search-first`、認証・認可・外部入力・秘密情報・決済の境界には `security-review`。要件が未確定なら `grill-me` / `grilling` / `write-a-prd`、必要な実装前レビューには `plan-eng-review` / `plan-design-review` を使う。

@@ -87,3 +87,32 @@ test("コピー境界は成功・空・非対応・拒否を区別し、非同�
   await pending.promise;
   assert.equal(controller.isCurrent(pending.attempt), false);
 });
+
+
+test("受付不明は元callbackで確認し、初回manualと親editorを表示したまま同期lockする", () => {
+  assert.match(components, /const hideContent = accessDenied;/u);
+  assert.match(components, /const launching = handoff.kind === "pending"/u);
+  assert.match(components, /受付状況を確認/u);
+  assert.match(components, /await generation\.confirmUnknown\(\)/u);
+  assert.doesNotMatch(components, /confirmUnknown\(\{/u);
+  assert.match(components, /recoveryLock\.current = true/u);
+  assert.match(components, /pending.activity !== "unknown" \|\| isNavigationLocked\(\)/u);
+  assert.match(components, /begun.kind !== "pending" \|\| begun.attempt !== attempt/u);
+  assert.match(components, /live.client !== begun.source.client/u);
+  assert.match(components, /live.runId !== begun.source.runId/u);
+  assert.match(components, /publishHandoff\(\{ type: "finished", attempt, result \}\)/u);
+  assert.doesNotMatch(components, /type: "settled"/u);
+  assert.match(components, /disabled=\{generation.busy \|\| launching\}/u);
+});
+
+test("本文のない受付不明は重複警告と取消可能なdialogで明示解除する", async () => {
+  const navigation = await readFile(new URL("../apps/client/app/seisaku-compose/navigation-guard.tsx", import.meta.url), "utf8");
+  assert.match(components, /generation.unknownRecovery === "discard"/u);
+  assert.match(components, /if \(generation.discardUnknown\(\)\)/u);
+  assert.match(components, /解除前の状態を保持しています/u);
+  assert.match(navigation, /前回の生成が受付済みだった場合、次の生成で重複して実行されることがあります/u);
+  assert.match(navigation, /解除せず戻る/u);
+  assert.match(navigation, /解除する/u);
+  assert.match(navigation, /if \(hasInput \|\| isNavigationLocked\(\)\)/u);
+  assert.match(navigation, /else if \(pendingGardenId !== null\) \{\s+if \(isNavigationLocked\(\)\) return/u);
+});

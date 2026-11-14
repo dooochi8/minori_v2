@@ -10,25 +10,27 @@
 
 ## Sources of truth
 
-- 開発の目的、優先順位、状態、完了条件は Linear Project `minori_v2`。
+- 実装イシュー（目的・優先順位・進捗・完了条件）の正本は Linear。ワークスペース `dooochi`、チーム `hirano`、プロジェクト [minori_v2](https://linear.app/dooochi/project/minori-v2-30a272d6c662)。手順は `docs/linear.md`。
+- Linear の読み書きは Linear MCP または Linear 公式の手順を使う。旧 `scripts/linear` は退役したままで、復活させない。独自の API ラッパも新設しない。
+- PR、CI、レビュー（Thermos を含む）、マージは GitHub `dooochi8/minori_v2`。PR本文には対応する Linear イシュー ID（例 `HIRANO-123`）を書く。手順は `docs/github.md` と `.agents/skills/github-workflow/SKILL.md`。
+- 共有 GitHub Project #3（`https://github.com/users/dooochi8/projects/3`）は実装進捗の正本にしない。新規の実装イシューを Project #3 に追加しない。
 - コード、差分、レビュー、リリース履歴は Git / GitHub `dooochi8/minori_v2`。
 - 仕様、設計判断、検証手順はこのリポジトリの `docs/`。現行の要件基準点は `docs/requirements/v0.7/`。`v0.6/` は不変の過去基準点。
-- 日常タスクや定常業務はこのリポジトリへ混在させず、既存の Notion 運用を維持する。
+- ブログ記事制作の Issue はこのリポジトリの対象外。記事は `dooochi8/dooochi-blog` の GitHub Issues（1記事1Issue）。
+- 新しい個人の日常タスクは Notion に追加する。個人の日常タスクの正本は Notion とする。
+- 個人の日記と個人の調査メモは Obsidian の life vault に置く。`life` リポジトリは対象外。
+- 既存のタスクは今の場所に残す。移行と削除はしない。ほかの場所へ写さない。置き場の変更を理由にcloseしない。既存の GitHub Issue は自動で移さない。消さない。追跡先の変更を理由にcloseしない。新規の実装 GitHub Issue は作らない。
+- 仕事のタスクも Notion を正本とし、会社のアカウントで管理する。個人の GitHub へは写さない。
 
-## Linear workflow
+## 実装イシュー
 
-- Team は `hirano`、Project は `minori_v2` を使う。
-- 実装・修正を伴う依頼は、同じ成果の既存Issueを確認する。なければ作業開始前に機能・成果単位で起票する。
-- Phase 0ではProject Milestone、親Issue、Sub-issue、`blocks`関係で計画を表す。各Issueに関連要件IDとTest IDを記載する。
+- 実装・修正を伴う依頼は、同じ成果の既存 Linear イシューを確認する。なければ作業開始前に機能・成果単位で起票する。手順は `docs/linear.md`。
 - 説明、相談、読み取りだけのレビュー、変更を伴わない診断では自動起票しない。
-- 着手時は `In Progress`、人の確認が必要なら `In Review`、完了条件と検証を満たしたら `Done` にする。
-- 不要になったIssueは理由をコメントして `Canceled`、重複は重複先を示して `Duplicate` にする。
-- Linear Issueは API・CLI・スクリプト・MCP等の自動化経由で削除しない。完全削除はユーザー本人がLinear UIで行う。
-- 終了時に変更内容、検証結果、未解決事項、成果物をIssueへ記録し、同じIssueを再取得して確認する。
-- 取り込み済み要件書にある「GitHub Issue」は履歴上の表現であり、現在はLinear Issueとして扱う。GitHub Issuesを再有効化しない。
-- リポジトリ内からのLinear操作は `./scripts/linear` を使う。Team `hirano` とProject `minori_v2` のスコープ確認を迂回して直接APIを操作しない。
+- Phase 0は親イシュー、子イシュー、依存で計画を表し、関連要件IDとTest IDを記載する。2026-10-28時点の旧HIRANO番号の GitHub 移行先は `docs/github-issue-map.json`。対応表は履歴であり、新規の実装 GitHub Issue の作成先ではない。
+- 終了時に変更内容、検証結果、未解決事項、成果物を同じ Linear イシューへ記録し、読み戻す。
+- 2026-10-28の移行管理は GitHub Issue #207。その記録は履歴として残す。2026-11-10の決定で、実装イシューの正本は Linear に戻した。
 
-詳細は `docs/linear.md` を参照する。
+PR、CI、レビュー（Thermos を含む）、マージの手順は `docs/github.md` と `.agents/skills/github-workflow/SKILL.md`。
 
 ## Repository skills
 
@@ -38,7 +40,7 @@
 - 一覧と使い分けは `docs/skills.md`、組み合わせ方は `docs/workflows.md` を参照し、必要なスキルだけ読む。
 - 技術設計は `plan-eng-review`、画面・導線は `plan-design-review`、UIの実装品質は `emil-design-eng`、コードの文書化は `smart-docs` を使い分ける。
 - 依存・連携・共通機能の導入前は `search-first`。認証・認可・外部入力・秘密情報・決済の変更は `security-review` で該当する境界を確認する。
-- スキルの汎用例より、このファイルと既存の要件・開発ルールを優先する。Linear操作は既存の `./scripts/linear` を使う。
+- スキルの汎用例より、このファイルと既存の要件・開発ルールを優先する。実装イシューは `docs/linear.md`、PR・CI・レビュー・マージは `github-workflow` に従う。
 - スキル追加・変更後は `bash scripts/sync-skills.sh --check` と `node --test tests/skills.test.mjs` で配置・参照を検査する。新規追加時は先に `bash scripts/sync-skills.sh` でリンクを作る。
 - pstack資産の変更後は `python3 scripts/check_pstack.py` と `node --test tests/pstack.test.mjs` で固定原文・参照・ライセンスを検査する。上流更新の代わりにハッシュだけを変更しない。
 - スキルの導入は、そのスキルの対話・評価・UI変更を開始する指示ではない。既存セッションで一覧が更新されない場合は、このリポジトリで新しいセッションを開始する。
@@ -54,20 +56,20 @@
 ## Git and GitHub workflow
 
 - `main` は常に動作確認済みの状態を保つ。
-- 通常の開発は `codex/HIRANO-123-short-slug` 形式のブランチまたは独立worktreeで行う。
+- 通常の開発は `codex/issue-123-short-slug` 形式のブランチまたは独立worktreeで行う。
 - 独立していない変更を並列化せず、同じファイルや同じ外部システムを複数担当で同時更新しない。
-- コミットは Conventional Commits を基本にし、関連Issue IDを含める。例: `feat: add onboarding flow (HIRANO-123)`。
-- PRタイトルか本文にIssue IDを含め、目的、変更内容、検証結果、画面変更、残課題を記載する。
-- PRマージだけでLinearを自動的にDoneにしない。完了条件と必要な実環境確認を満たしてからDoneにする。
-- 初期セットアップ以外で `main` へ直接pushしない。
+- コミットは Conventional Commits を基本にし、関連する Linear イシュー IDを含める。例: `feat: add onboarding flow (HIRANO-123)`。
+- PRタイトルか本文に対応する Linear イシュー ID（例 `HIRANO-123`）を含め、目的、変更内容、検証結果、画面変更、残課題を記載する。
+- 既存の GitHub Issue に触れる PR は、受入完了まで `Refs #N` を使い、自動closeキーワードを使わない。マージだけで Linear の Done や既存 GitHub Issue の close にしない。完了条件と必要な実環境確認のあと、Linear の状態を Done にして同じイシューを読み戻す。
+- 初期セットアップ以外で `main` へ直接pushしない。GitHub Free・追加予算0を維持し、既存のmerge・deploy・実費利用の承認条件は変更しない。
 
 ## Implementation and verification
 
 - アプリの技術スタックは未確定。決定後に `README.md` と `docs/development.md` のコマンドを更新する。
 - 既存コード、設定、テストを先に読み、依頼範囲外の整理を追加しない。
 - 秘密情報をコミットしない。`.env` は無視し、共有が必要なキー名だけ `.env.example` に置く。
-- Linear API Tokenは環境変数またはユーザー領域だけで管理し、リポジトリへ保存しない。
-- 変更に応じたテスト、lint、build、手動確認を実施する。使える検証が未整備なら、その事実と手動確認内容をPR・Linearへ残す。
+- 認証は既存のGitHub認証を使い、token等の秘密情報をリポジトリへ保存しない。
+- 変更に応じたテスト、lint、build、手動確認を実施する。使える検証が未整備なら、その事実と手動確認内容をPRと対応する Linear イシューへ残す。
 - GUIや外部サービスを変更した場合は、対象URL・ID・範囲を確認し、操作後に同じ対象を再取得して照合する。
 
 ## Emilスキルの使い分け

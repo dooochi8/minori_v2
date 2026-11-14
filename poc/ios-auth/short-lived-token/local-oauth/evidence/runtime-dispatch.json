@@ -1,0 +1,64 @@
+[
+  {
+    "source": "/Users/norihitohirano/.codex/sessions/2026/09/22/rollout-2026-09-22T08-02-11-01a0c634-9b6d-7982-85e9-50112f00ee8f.jsonl",
+    "session": "01a0c634-9b6d-7982-85e9-50112f00ee8f",
+    "originator": "codex_work_desktop",
+    "sourceKind": "vscode",
+    "turnContext": {
+      "line": 562,
+      "timestamp": "2026-10-18T18:22:21.697Z",
+      "turnId": "01a1503d-0e53-7ae3-89c5-890c7dcb0d6a",
+      "model": "gpt-6.1-sol",
+      "effort": "high",
+      "cwd": "/Users/norihitohirano/Documents/Codex/2026-09-22/minori-v2-hirano-392"
+    }
+  },
+  {
+    "source": "/Users/norihitohirano/.codex/sessions/2026/10/19/rollout-2026-10-19T03-31-55-01a15048-e0a2-76e1-9374-93720aa068c0.jsonl",
+    "session": "01a15048-e0a2-76e1-9374-93720aa068c0",
+    "originator": "codex_work_desktop",
+    "sourceKind": {
+      "subagent": {
+        "thread_spawn": {
+          "parent_thread_id": "01a0c634-9b6d-7982-85e9-50112f00ee8f",
+          "depth": 1,
+          "agent_path": "/root/oauth_review_a",
+          "agent_nickname": "Hubble",
+          "agent_role": "explorer"
+        }
+      }
+    },
+    "turnContext": {
+      "line": 10,
+      "timestamp": "2026-10-18T18:32:01.478Z",
+      "turnId": "01a15048-e25a-7ba1-b5ab-c4500f92ccc5",
+      "model": "gpt-6.1-sol",
+      "effort": "high",
+      "cwd": "/Users/norihitohirano/Documents/Codex/2026-09-22/minori-v2-hirano-392"
+    }
+  },
+  {
+    "source": "/Users/norihitohirano/.codex/sessions/2026/10/19/rollout-2026-10-19T03-32-01-01a15048-f660-7a03-a464-74039120a3c5.jsonl",
+    "session": "01a15048-f660-7a03-a464-74039120a3c5",
+    "originator": "codex_work_desktop",
+    "sourceKind": {
+      "subagent": {
+        "thread_spawn": {
+          "parent_thread_id": "01a0c634-9b6d-7982-85e9-50112f00ee8f",
+          "depth": 1,
+          "agent_path": "/root/oauth_review_b",
+          "agent_nickname": "Lagrange",
+          "agent_role": "explorer"
+        }
+      }
+    },
+    "turnContext": {
+      "line": 10,
+      "timestamp": "2026-10-18T18:32:06.561Z",
+      "turnId": "01a15048-f7fa-7e92-a812-7d42f4c1a5c7",
+      "model": "gpt-6.1-sol",
+      "effort": "high",
+      "cwd": "/Users/norihitohirano/Documents/Codex/2026-09-22/minori-v2-hirano-392"
+    }
+  }
+]

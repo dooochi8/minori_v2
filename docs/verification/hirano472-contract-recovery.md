@@ -132,3 +132,28 @@ POST前のsetItem失敗は別に扱う。POST未実行のままメモリのpendi
 独立2設計とcross-judgeでBの結果/状態共用型を採用した。汎用error codeへ追加する案はDraft系へ受付固有の意味が漏れるため不採用。Runと受付を独立storeへ分ける案は移行が広いため不採用とした。正本文言まで厳密照合するため、APIの文言変更時はこの判定と検査を同時更新する。
 
 使い捨てhelperは `--quota-limit=1` でfeatureごとの実利用枠を使い切れる。これはサーバー起動時のローカル設定であり、HTTPによるquota解除やDB書換の制御は追加しない。stdin `evidence` は進行中dispatchを待ってD1をSELECTする。`stop` は同じ証拠取得後にサーバー/Miniflareを破棄してexit0となる。実API429の前後でRun/result/Provider/予約/credit/usage行を比較する。単なるブラウザ注入429と実APIの枯渇を区別して記録する。
+
+
+## 受付不明の再確認と元の引継ぎ（追加D）
+
+`submit/regenerate(input, {onAccepted})` の受付が不明になった場合、同じタブの `confirmUnknown()` は元の `onAccepted` を使う。明示的に渡した確認用callbackはその試行だけ元callbackを置き換え、両方を呼ばない。確認が再びunknownになっても元callbackは上書きせず、次の引数なし確認では元callbackへ戻る。202確定時だけ一度呼び、消費したpendingを再利用しない。consumerはunknown中も引継ぎ判断とAttemptを保持し、callback内で現在の対象との一致を確認する責務を持つ。共有fixtureの修正だけで各本番consumerの接続完了とはしない。
+
+pendingはメモリ内に、受付キー、JSON化した本文、親Run、元selection、元ready、元callbackを持つ。本文はキー保存・POST前にJSON化と復元後のobject検査を行い、失敗は `rejected/invalid` として未送信にする。初回と確認はこの固定JSONから毎回復元した値を既存client.submitへ渡す。元inputの後続変更やtoJSONの再評価で同一キーの本文を変えない。sessionStorageへ置くのは従来どおりscope別のキーだけで、本文やcallbackを保存しない。
+
+再生成の確認中も元readyのtarget/runを保持し、正規HTTP429では同じtargetのreadyへquota通知を付けて戻す。キー削除失敗時は `storage_blocked` を維持する。本人・園・機能・Run選択の変更では旧pendingの本文・callback・readyを破棄し、残存キーだけでdiscard操作へ閉じる。旧requestをabortし、旧応答からcallbackを適用しない。認可・応答scope・CAS・GETのみの再観察に関する既存client契約は変更しない。
+
+採用sketchからの契約上の逸脱はない。新しいwire APIは作らず、privateな固定JSONを既存submitへ戻す。単純な擬似Reactモデルのunit追加は行わず、修正前d389f188の実HTTP/browserで確認した「manual値がAI原文へ置換」「quota確認後readyではなくidle」を測るhelperを `tests/helpers/hirano472-recovery-carry.mjs` と `tests/helpers/hirano472-recovery-quota.mjs` に置く。両方とも親のrunnerから `{page, note}` を渡して呼ぶ。carryは通常枠、quotaは実APIの `--quota-limit=1` の独立した使い捨てfixtureを使う。ブラウザ・実Provider・全verify・CIの合否はこの文書だけでは確定せず、実行証拠を担当Issue/PRへ記録する。
+
+
+保存後の認可確認が通信喪失して `TextClientError("unavailable", true)` となった場合も、editorは保存結果不明の案内と既存stashへ接続し、待機中の追加入力を再読込後に比較・明示適用できるよう保持する。401/403/404やinvalidへは広げず、API clientの認可・CASは変更しない。stashは同じeditor targetのメモリ内だけであり、ページ自体のreload・終了やtarget変更を越える耐久性、離脱時の最善努力保存の完了を保証しない。`tests/helpers/hirano472-recovery-postauth.mjs` は実PUT200の後段get-session実200応答だけを失わせ、保存済みBと追加入力Cを区別して再読込・stash適用を確認する。
+
+
+## 受付確認中の無関係なquery更新（追加E）
+
+修正前 `bc5fd97745de4dfa7afae22b5a9227b2c8eb5502` の共通fixtureで、受付不明の確認前または確認POST待機中に無関係なqueryを更新すると、受付後の遷移でqueryが失われた。3機能の初回生成・再生成と2つの更新時点を組み合わせた12ケースで再現した。同じキー・本文・親Run、元callbackによる空欄・空白の引継ぎ、GETのみの再観察は同じ試験で維持されていた。
+
+無関係なquery更新ではselectionとpendingを維持する。React Router 7.18.4のsearch params setterは生成時のqueryを保持するため、古いsetterへの関数型更新だけでは最新queryを使えない。共有hookはprivateな `latestSetParams` refを `useLayoutEffect([setParams])` で更新し、受付確定後の遷移直前に読む。元callback、既存の選択・session検査、callbackからURL遷移、Promise完了への順序は維持する。公開APIとclient、consumerは変更しない。
+
+`tests/helpers/hirano472-recovery-query.mjs` は既存runnerから `{page, note}` を渡して呼ぶ。共通fixtureの **表示queryをRouterで更新** は実際の `setParams` を呼び、本人・園・機能・runId・artifactIdを変更せず、表示用queryだけを更新する。各ケースでqueryの追加・変更・削除と同じキーの複数値を照合する。確認中ケースは実APIの202と本文を取得して応答を保留し、Routerの更新が描画へ反映された後に応答を解放する。二重確認でも確認POSTは1回で、同じキー・本文・Run・親Runを使うこと、元callbackのtarget参照一致と手動値の引継ぎ、受付後のGET喪失から追加POSTなしで復旧することも確認する。query差分は全12ケースを記録してからまとめて失敗させる。
+
+保証するqueryは遷移時点で最新のコミット済みqueryまでとする。未コミットの描画やhook全体の並行描画安全性は保証しない。callbackが同期的にunmountする条件は現行consumerで未観測であり、この修正の保証へ追加しない。通常画面のquery操作UIは未観測で、共通fixtureの12ケースを通常3画面の検証完了とは扱わない。通常consumerの条件付きquery再現、修正後のブラウザ結果、全verify、独立レビュー、CIは各実行証拠で確認する。

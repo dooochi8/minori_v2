@@ -22,7 +22,7 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const existingSkillNames = [
   "animate", "animate-expo", "animation-vocabulary", "apple-design", "ask-sonner", "find-animation-opportunities", "improve-animations", "mobile-native", "pick-ui-library", "prototype", "review-animations", "write-swift",
   "debug", "dev-base", "emil-design-eng", "empirical-prompt-tuning",
-  "grill-me", "grilling", "improve-codebase-architecture", "linear-workflow",
+  "grill-me", "grilling", "improve-codebase-architecture", "github-workflow",
   "orient", "plan-design-review", "plan-eng-review", "plan-handoff",
   "prd-to-issues", "review-diff", "search-first", "security-review", "show-me", "smart-docs", "tdd", "verify",
   "write-a-prd",
@@ -91,7 +91,7 @@ test("supporting references, scripts, licenses and repository guides are include
     ".agents/skills/search-first/UPSTREAM.md", ".agents/skills/search-first/LICENSE",
     ".agents/skills/security-review/UPSTREAM.md", ".agents/skills/security-review/LICENSE",
     ".agents/skills/verify/UPSTREAM.md", ".agents/skills/verify/LICENSE",
-    "templates/linear-issue.md", "CLAUDE.md",
+    "templates/github-issue.md", "CLAUDE.md",
   ];
   for (const relative of required) {
     assert.ok((await readFile(path.join(root, relative))).length > 0, relative);
@@ -172,11 +172,12 @@ test("unexpected arguments fail without mutation", async (t) => {
   await assert.rejects(lstat(path.join(directory, ".claude")), { code: "ENOENT" });
 });
 
-test("Linear skill uses minori command contracts and retains no-delete rules", async () => {
-  const content = await readFile(path.join(root, ".agents/skills/linear-workflow/SKILL.md"), "utf8");
-  assert.match(content, /Team `hirano` \/ Project `minori_v2`/u);
-  assert.match(content, /comment --issue-id ID --body/u);
-  assert.match(content, /create --title .+ --description/u);
+test("GitHub skill uses explicit repository, body files and no-delete rules", async () => {
+  const content = await readFile(path.join(root, ".agents/skills/github-workflow/SKILL.md"), "utf8");
+  assert.match(content, /--repo dooochi8\/minori_v2/u);
+  assert.match(content, /--body-file/u);
   assert.match(content, /自動化経由で削除しない/u);
-  assert.doesNotMatch(content, /--description-file|--body-file|--parent|`discover`/u);
+  assert.match(content, /Refs #N/u);
+  assert.match(content, /not planned/u);
+  assert.match(content, /盲目的に再試行しない/u);
 });

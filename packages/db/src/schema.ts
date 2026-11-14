@@ -689,6 +689,8 @@ export const aiRunResults = sqliteTable(
   },
   (table) => [
     index("ai_run_results_organization_retention_idx").on(table.organizationId, table.retentionExpiresAt),
+    // 下書き・共有の作成は成果物ID（result_reference）から本文を引くため、全件走査にしない。
+    index("ai_run_results_result_reference_idx").on(table.resultReference),
     check(
       "ai_run_results_identifiers",
       sql`length(trim(${table.runId})) > 0 AND length(trim(${table.organizationId})) > 0 AND length(trim(${table.userId})) > 0 AND length(${table.resultReference}) BETWEEN 1 AND 256`,

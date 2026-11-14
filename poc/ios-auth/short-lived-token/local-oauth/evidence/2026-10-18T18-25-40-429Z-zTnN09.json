@@ -1,0 +1,89 @@
+{
+  "startedAt": "2026-10-18T18:25:40.429Z",
+  "node": "v24.11.0",
+  "base": "17e8a17a021d08a527d5086ec4854253194e68f7",
+  "boundary": "standalone loopback OAuth; synthetic users; no product/iOS/Keychain acceptance",
+  "cases": [
+    {
+      "name": "real-signup-verification-login",
+      "result": "fail",
+      "errorType": "TypeError"
+    }
+  ],
+  "http": [
+    {
+      "name": "signup",
+      "method": "POST",
+      "pathname": "/api/auth/sign-up/email",
+      "requestQueryKeys": [],
+      "requestBody": {
+        "email": "string",
+        "password": "string",
+        "name": "string"
+      },
+      "cookiePresent": false,
+      "clientSecretPresent": false,
+      "status": 200,
+      "responseHeaderNames": [
+        "connection",
+        "content-type",
+        "date",
+        "keep-alive",
+        "transfer-encoding"
+      ],
+      "responseShape": {
+        "token": "null",
+        "user": {
+          "name": "string",
+          "email": "string",
+          "emailVerified": "boolean",
+          "image": "null",
+          "createdAt": "string",
+          "updatedAt": "string",
+          "id": "string"
+        }
+      },
+      "location": null
+    }
+  ],
+  "correlation": {},
+  "sources": {
+    "fixture.mjs": "356c49d2c4a31af2c7ed15f586a3197b578a8670b2dab6683c7347a538d25718",
+    "run.mjs": "cf0bea23ff74cbfd1886dbea92761057edfd2c057d696c86fa0bf7c040a49499",
+    "package.json": "7386c73d52ac7f2ade3d27f2e39ae447c4361e09c5fa391e63a6dcd28875f9ab",
+    "pnpm-lock.yaml": "adf4bc1631aaeaad738b6f9193994f90cfc0f5e7fd44376807a994f4420d0b54"
+  },
+  "migration": {
+    "schemaHash": "a7a8d78918b9249b1b8c5aaa42891af9f8e5ba7dba5608334ffee00067fc2873",
+    "tables": [
+      "account",
+      "jwks",
+      "oauthAccessToken",
+      "oauthClient",
+      "oauthClientAssertion",
+      "oauthClientResource",
+      "oauthConsent",
+      "oauthRefreshToken",
+      "oauthResource",
+      "session",
+      "user",
+      "verification"
+    ]
+  },
+  "failure": {
+    "type": "TypeError",
+    "frames": [
+      "    at http (file:///Users/norihitohirano/.codex/worktrees/hirano392-oauth-compat/minori_v2/poc/ios-auth/short-lived-token/local-oauth/run.mjs:48:49)",
+      "    at async file:///Users/norihitohirano/.codex/worktrees/hirano392-oauth-compat/minori_v2/poc/ios-auth/short-lived-token/local-oauth/run.mjs:82:36",
+      "    at async check (file:///Users/norihitohirano/.codex/worktrees/hirano392-oauth-compat/minori_v2/poc/ios-auth/short-lived-token/local-oauth/run.mjs:58:5)",
+      "    at async file:///Users/norihitohirano/.codex/worktrees/hirano392-oauth-compat/minori_v2/poc/ios-auth/short-lived-token/local-oauth/run.mjs:76:3"
+    ]
+  },
+  "cleanup": {
+    "authPortClosed": true,
+    "callbackPortClosed": true,
+    "fixtureDisposed": true
+  },
+  "finishedAt": "2026-10-18T18:25:40.671Z",
+  "result": "fail"
+}

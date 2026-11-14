@@ -3,16 +3,16 @@
 ## Repository settings
 
 - GitHub repositoryはprivate。
-- GitHub Issuesは無効化し、開発タスクはLinearへ集約する。
+- 実装イシューは [Linear](linear.md)、PR・CI・レビュー・マージは [GitHub](github.md)。GitHub Free・追加予算0を維持する。共有 GitHub Project #3 は実装進捗の正本にしない。
 - merge commitは無効、squash mergeとrebase mergeは有効。
 - マージ後の作業ブランチは自動削除する。
 - 現在のGitHubプランではprivate repositoryのbranch protectionを設定できない。プラン変更までは `AGENTS.md` の「初期セットアップ以外はPR経由」を運用ルールとして守る。
 
 ## Before implementation
 
-1. Linear Project `minori_v2` で同じ成果のIssueを確認する。
-2. 既存Issueがなければ、目的、対象範囲、完了条件、参照・依存を記載して起票する。
-3. Issueを `In Progress` にし、`codex/HIRANO-123-short-slug` 形式のブランチを作る。
+1. 同じ成果の既存 Linear イシューを [Linear手順](linear.md) で確認する。2026-10-28時点の旧IDは `github-issue-map.json` が GitHub Issue を示す。取得できないことを不存在にしない。
+2. 既存がなければ、着手前に Linear へ機能・成果単位で起票し、返った ID・URL・本文を読み戻す。新規の実装 GitHub Issue は作らない。共有 GitHub Project #3 には追加しない。
+3. Linear の状態を In Progress にして読み戻し、`codex/issue-123-short-slug` 形式のブランチを作る。
 4. `docs/requirements/v0.7/11-requirements-traceability.md` から関連要件IDとTest IDを確認する。
 5. 仕様や設計判断が必要なら、コードより先に `docs/` へ記録する。
 
@@ -52,7 +52,7 @@ Phase 0合格前にCore 6全体、全21 AI App、園マニュアルRAG、Push通
 
 ## Pull request
 
-- PRタイトルまたは本文にLinear Issue IDを含める。
+- PR本文に対応する Linear イシュー ID（例 `HIRANO-123`）を書く。既存 GitHub Issue に触れるときは、受入完了まで `Refs #N` とし、自動closeキーワードを使わない。
 - 目的、変更内容、対象外、検証結果、画面変更、リスク、残課題を記載する。
 - 画面を変えるPRは、操作動画を本文かコメントに付ける。画面を変えないPRには付けない。動画ファイルはGitに入れない。
 - 検証未実施項目を成功として扱わない。
@@ -60,10 +60,10 @@ Phase 0合格前にCore 6全体、全21 AI App、園マニュアルRAG、Push通
 ## Completion
 
 1. 必要なテスト、lint、build、手動確認を行う。
-2. PRをマージし、必要なら実環境を再取得して確認する。
-3. Linearへ変更内容、検証結果、未解決事項、成果物を記録する。
-4. 人の確認待ちは `In Review`、完了条件を満たしたら `Done` にする。
-5. Linear IssueとGitHub PRの両方を再取得し、ID・状態・内容を確認する。
+2. merge・deploy・実費利用の既存承認条件を維持し、必要な実環境確認を行う。PRマージ単独で完了扱いしない。
+3. 変更内容、検証結果、未解決事項、成果物を Linear イシューに記録し、同じイシューを読み戻す。
+4. 人の確認待ち・必要な検証未達は Linear の In Review。完了条件と必要な実環境確認を満たしたら Done にして読み戻す。受入未達のまま Done にしない。既存 GitHub Issue は追跡先の変更を理由に close しない。
+5. Linear イシューと PR の ID・状態・内容を再取得して確認する。書込結果が不明なら現在値を読み、盲目的に再試行しない。
 
 ## Commands
 

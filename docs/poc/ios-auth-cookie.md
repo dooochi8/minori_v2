@@ -1,10 +1,58 @@
 # iOS Cookie Session 事前調査・試験準備（HIRANO-390）
 
-更新日: 2026-09-22（JST）
+更新日: 2026-10-19（JST）。2026-09-22の事前調査は下部に保持する。
 
 対象: REQ-AUTH-02、REQ-API-02、T-AUTH-02、T-STREAM-01
 
 状態: **方式未選定・iOS実機未検証**
+
+## 2026-10-19の隔離local runtime観測
+
+固定main `17e8a17a021d08a527d5086ec4854253194e68f7`の実`createApp`、Better Auth `1.7.5`、Miniflare `5.20260918.0-alpha`とローカルD1を使った。製品の認証設定、Origin検査、CSRF検査は変更していない。
+HTTPS `https://127.0.0.1:5990`と別Origin `https://127.0.0.1:5991`を専用headless Chromium `151.0.7922.34`で操作した。Nodeは`v24.11.0`、`NODE_ENV`は未設定、`APP_ENV=development`、`AUTH_TRUSTED_ORIGIN=https://127.0.0.1:5990`である。
+TLSは1日有効の一時自己署名証明書で、検証緩和は専用browser contextとloopbackのNode要求に限定した。OS truststoreと共有ブラウザを変更していない。通常の信頼済み証明書やCloudflare固定hostの検証ではない。
+
+### CookieとSession
+
+発行されたCookieは1個で、`better-auth.session_token=<masked>; Max-Age=2592000; Path=/; HttpOnly; SameSite=Lax`だった。Domain指定はない。ブラウザjarではdomain `127.0.0.1`、`httpOnly=true`、`secure=false`、`sameSite=Lax`を観測した。
+**HTTPSであっても、この開発設定ではSecure属性が付かない。** Better Authの実装は`advanced.useSecureCookies`、`baseURL`、production判定から属性を選ぶが、製品`auth.ts`は前二者を指定していない。本PoCは設定を変更せずこの結果を記録する。Secureや第三者Cookieの成立、本番安全性を合格にしない。
+
+| 操作 | 実観測と証拠の範囲 |
+|---|---|
+| 未認証Session GET | 401 |
+| 登録と確認 | ブラウザ登録202、配送1件をlocal memoryで捕捉、実確認APIへNode HTTPSで送信して200。外部メール送信なし、確認Tokenをpage JavaScriptへ渡さない |
+| ログインとSession GET | 200。jar内の署名CookieとD1 tokenの対応をメモリ内で照合。reportは値maskとSession ID hashのみ |
+| reload、新規page、同profileブラウザ再起動 | Cookie注入なしで200、同一D1 Session ID。端末やアプリ再起動ではない |
+| ログアウト | 200の後、ブラウザGETと旧CookieのNode再送は401。D1 Sessionは0件 |
+| 期限失効 | local D1の`expires_at`を過去へ試験注入し、旧contextと旧Cookie再送が401。自然な30日経過の観測ではない |
+| JS非露出 | 試験ページの`document.cookie`は空。localStorage、sessionStorage、IndexedDB内に既知のCookie・Session token・確認Token・passwordを検出しない。製品画面、native bridge、profile disk、crash logの監査ではない |
+
+### OriginとCSRFの負例
+
+Node HTTPS試験はブラウザjarとは別で、手動Cookieを送る。`session/activity`、`sign-in/email`、`sign-out`の各POSTに未許可、欠落、`null` Originを送る9件は403で、前後のD1 Session行は不変だった。許可OriginとCookieでactivity POSTは200となり同一Sessionの`updated_at`だけが進む。許可OriginでもCookieなしは401、Session行は不変だった。
+有効Cookie付きGETは別Originを付けても200だが、`Access-Control-Allow-Origin`はない。GETを一律403とする仕様とは解釈しない。
+
+実ブラウザの別portはsame-siteかつcross-originであり、WKWebViewのthird-party条件ではない。`credentials:include`のsimple POSTではCookieが実送信され、サーバー403、JS応答はopaqueのstatus0だった。JSON POSTのpreflightはCookieなしOPTIONS 404で、POST本体は送信されない。GETはCookie付きでサーバー200だが、JSでの読取りはCORSにより拒否された。全体の前後でD1 Session行は不変だった。
+これらの観測はCookie、Origin検査、CORSの役割を区別するものであり、CORSだけを認可境界として扱わない。
+
+### 再現と証拠
+
+追加した[実行手順](../../poc/ios-auth/cookie/README.md)とrunnerはrootの`pnpm test`対象外なので専用実行が必要である。
+ローカル原本は専用WTの`tmp/hirano390-cookie-runtime-20261019/`へ保存し、動画、鍵、profileをGitへ追加しない。
+`report.json`はinput SHA、実行したrunner・fixture・判定moduleと製品distのSHA-256、日時、実status、maskしたD1行、Cookie属性、各動画のhashとbytes、browser/server/Miniflareの停止を対応付ける。ブラウザ再起動前後と新規pageの動画は分割し、途切れのない1本とは報告しない。
+
+初回`run-01`はSecure属性が付くという試験側の想定が誤って失敗した。設定を変更せず、属性を観測する形へ訂正した。`run-02`はPlaywrightのrequest routing下で期待したOPTIONSが観測されず失敗した。ネットワーク介入を除いた`run-03`でOPTIONS 404とPOST未送信を観測し、Cookie本体、再起動、logout、期限、Origin負例が通った。旧失敗と動画を残し、新成功へ書き換えていない。
+初期の直接`tsc -b`は生成済みCloudflare型がなく失敗した。標準`pnpm verify`のtypegenを使い、製品コードは変更しない。
+`run-04/report.json`は新規pageとmaskしたD1行の記録も含めて成功した。その版の独立2レビューで、GET200の観測を成功条件へ入れることと、動画終了失敗時にもfixtureを停止することの2点を指摘された。原本は保持し、両方を修正した。
+修正後の`run-05/report.json`も全実動作が成功した。実行コードのSHA-256はrunner `b1f47402b2ac32f73c7083ba1e325465f05f3dd5f1519daa2a2c803b1d58a676`、fixture `8e6364ca83261711c93bc152befab6d7da8a34de6b0aeba66bf347a39b18554b`、判定module `506d40b86436e8893758a14ecd03d00b674d273e22eb406c9f292a4a57361ac5`である。
+新しい判定・cleanup単体試験4/4はGET401、403、500、欠落、Cookie欠落、Origin相違の誤合格と、終了処理の失敗を検出した。これは故障注入の単体試験であり、実ブラウザ動作の代替ではない。旧Node専用harnessは9/9成功したが、これも今回のbrowser成功とは別の試験である。
+`fault-video-01`は実ブラウザを終了した後の動画path取得失敗を注入し、意図したexit 1、`ok:false`、記録終了失敗を保存した。fixture停止は継続し、HTTPS server停止・Miniflare disposeと5990/5991の解放を確認した。これは注入した失敗を成功扱いせず保存できることの検査であり、自然障害の再現ではない。
+
+### 元受入に残るもの
+
+実iOS、WKWebsiteDataStore、アプリ強制終了と端末再起動、固定HTTPS開発host、第三者Cookie、自然期限、全端末失効と退園・Role変更、native bridgeと製品storage、実streamは未実施である。
+実streamには本人園seedとAI acceptance/dispatchの安全なlocalMock fixtureが別途必要なため、本追加では実行しない。旧合成stream試験9件の成功を実stream成功へ読み替えない。
+`productionrunnable:false`を維持する。HIRANO-383、389、393とADR-050の方式採用gateを解除せず、HIRANO-390はIn Progressを維持する。実Provider、実費、本番、公開、deploy、実メールは未実施である。
 
 ## 結論
 
