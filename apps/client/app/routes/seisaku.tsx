@@ -7,8 +7,8 @@ import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
 import { shellGardenStatus, type GardenState } from "../garden-model";
 import { SeisakuComposeForm } from "../seisaku-compose/components";
-import { Link, useSearchParams } from "react-router";
-import { selectTextRunGarden } from "../text-generation/hooks";
+import { Link, useLocation, useSearchParams } from "react-router";
+import { useTextRunGardenChoice } from "../text-generation/garden-choice";
 
 export function meta() {
   return [
@@ -34,7 +34,9 @@ export default function Seisaku() {
     onUnauthorized: session.refresh,
   });
   const [params, setParams] = useSearchParams();
-  const gardenState = selectTextRunGarden(gardens.state, params);
+  const location = useLocation();
+  const textGarden = useTextRunGardenChoice(gardens, params, location);
+  const gardenState = textGarden.gardenState;
   const selectedGardenId = gardenState.kind === "ready" ? gardenState.selectedGardenId : "";
 
   function chooseGarden(gardenId: string) {
@@ -44,7 +46,7 @@ export default function Seisaku() {
       next.delete("organizationId");
       return next;
     });
-    gardens.choose(gardenId);
+    textGarden.chooseGarden(gardenId);
   }
   const scopeKey = JSON.stringify([user?.id ?? "", selectedGardenId]);
 
