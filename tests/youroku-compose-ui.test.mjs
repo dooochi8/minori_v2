@@ -71,7 +71,7 @@ test("文案と校正の明示コピーは実状態を表示し、型付き原�
   assert.match(components, /onChange=\{persistent.onChange\}/u);
   assert.match(components, /copyFields=\{YOUROKU_OUTPUT_FIELDS\}/u);
   assert.match(model, /decodeTextDraft\("youroku"/u);
-  assert.match(yourokuRoute, /selectTextRunGarden/u);
+  assert.match(yourokuRoute, /useTextRunGardenChoice\(gardens, params, location\)/u);
   assert.match(yourokuRoute, /userId=\{user\.id\}/u);
   assert.match(yourokuRoute, /next\.delete\("runId"\)/u);
   assert.match(yourokuRoute, /next\.delete\("organizationId"\)/u);
