@@ -8,7 +8,14 @@ const errorMessages: Readonly<Record<string, string>> = {
   invalid: "件名と本文を確認できるメール結果ではありません。",
 };
 
-export function MailGenerationResult({ observation, onRetryObservation }: { readonly observation: MailRunObservation; readonly onRetryObservation: () => void }) {
+export function MailGenerationResult({ observation, onRetryObservation, unknownRecovery, recoveryPending, onConfirmUnknown, onDiscardUnknown }: {
+  readonly observation: MailRunObservation;
+  readonly onRetryObservation: () => void;
+  readonly unknownRecovery: "confirm" | "discard" | null;
+  readonly recoveryPending: boolean;
+  readonly onConfirmUnknown: () => void;
+  readonly onDiscardUnknown: () => void;
+}) {
   if (observation.kind === "manual") return null;
   if (observation.kind === "completed") {
     return (
@@ -43,6 +50,14 @@ export function MailGenerationResult({ observation, onRetryObservation }: { read
   return (
     <section className="mail-compose-source mail-compose-source--notice" role={observation.kind === "waiting" ? "status" : "alert"} aria-live="polite">
       <h2>{title}</h2><p>{message}</p>
+      {observation.kind === "acceptance_unknown" && unknownRecovery === "confirm" ? <>
+        <p>このタブに残っている同じ内容で受付を確認します。入力や引継ぎの選択は変えません。</p>
+        <button className="mail-compose-secondary" type="button" disabled={recoveryPending} onClick={onConfirmUnknown}>同じ内容で受付を確認</button>
+      </> : null}
+      {observation.kind === "acceptance_unknown" && unknownRecovery === "discard" ? <>
+        <p>再読み込みなどで送信内容が失われたため、この画面から受付を確認できません。履歴を確認してください。解除しても前の実行は取り消されません。再度生成すると重複する可能性があります。</p>
+        <button className="mail-compose-secondary" type="button" disabled={recoveryPending} onClick={onDiscardUnknown}>重複の可能性を確認して受付不明を解除</button>
+      </> : null}
     </section>
   );
 }
