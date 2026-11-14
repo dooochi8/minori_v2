@@ -1,0 +1,1 @@
+CREATE INDEX `ai_run_results_result_reference_idx` ON `ai_run_results` (`result_reference`);
