@@ -6,9 +6,9 @@ import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
 import { shellGardenStatus, type GardenState } from "../garden-model";
-import { selectImageRunGarden } from "../image-generation/model";
+import { useImageRunGardenChoice } from "../image-generation/garden-choice";
 import { NurieComposeForm } from "../nurie-compose/components";
-import { Link, useSearchParams } from "react-router";
+import { Link, useLocation, useSearchParams } from "react-router";
 
 export function meta() {
   return [
@@ -34,7 +34,9 @@ export default function Nurie() {
     identityKey: user?.id ?? "",
     onUnauthorized: session.refresh,
   });
-  const gardenState = selectImageRunGarden(gardens.state, searchParams);
+  const location = useLocation();
+  const imageGarden = useImageRunGardenChoice(gardens, searchParams, location);
+  const gardenState = imageGarden.gardenState;
   const selectedGardenId = gardenState.kind === "ready" ? gardenState.selectedGardenId : "";
   const scopeKey = JSON.stringify([user?.id ?? "", selectedGardenId]);
 
@@ -47,7 +49,7 @@ export default function Nurie() {
       next.delete("organizationId");
       return next;
     }, { replace: true });
-    gardens.choose(gardenId);
+    imageGarden.chooseGarden(gardenId);
   }
 
   if (session.state.kind !== "authenticated" || user === null) {
