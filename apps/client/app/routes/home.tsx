@@ -4,7 +4,8 @@ import { AI_APPS } from "../app-shell-model";
 import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
 import { shellGardenStatus } from "../garden-model";
-import { Link } from "react-router";
+import { usePlainGardenChoice } from "../plain-garden-choice";
+import { Link, useLocation } from "react-router";
 import "../file-upload/styles.css";
 
 export function meta() {
@@ -21,6 +22,8 @@ export default function Home() {
     identityKey: session.state.kind === "authenticated" ? session.state.session.user.id : "",
     onUnauthorized: session.refresh,
   });
+  const location = useLocation();
+  const plainGarden = usePlainGardenChoice(gardens, location);
   if (session.state.kind !== "authenticated") {
     return <SessionEntry state={session.state} refresh={session.refresh} />;
   }
@@ -46,7 +49,7 @@ export default function Home() {
 
       <GardenSelector
         state={gardens.state}
-        onSelect={gardens.choose}
+        onSelect={plainGarden.chooseGarden}
         onRetry={gardens.refresh}
       />
 

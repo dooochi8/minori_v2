@@ -15,7 +15,8 @@ import {
   createOfflineDraftLifecycle,
   deviceDraftCleanupPresentation,
   ticketSucceeded,
-} from "../apps/client/app/offline-lifecycle.ts";
+} from "../apps/client/dist/types/app/offline-lifecycle.js";
+import { gardenSelection, GARDEN_SELECTION_KEY } from "../apps/client/dist/types/app/garden-selection.js";
 
 const formContract = Object.freeze({ allowedFields: Object.freeze(["topic"]) });
 
@@ -417,3 +418,90 @@ test("IndexedDBが利用できない場合は認証主体の復元を許可し�
     code: "storage_unavailable",
   });
 });
+
+test("garden hookなしの確定logoutでも同本人の園候補を消去する", async () => {
+  const previousWindow = globalThis.window;
+  gardenSelection.clear(null);
+  const values = new Map([["minori.garden-selection.v1", JSON.stringify({ version: 1, userId: "user-a", gardenId: "garden-b" })]]);
+  globalThis.window = { sessionStorage: {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: (key) => values.delete(key),
+  } };
+  gardenSelection.write("user-a", "garden-b");
+  const store = createIndexedDbOfflineDraftStore({ indexedDB: new IDBFactory(), databaseName: "garden-logout-no-hook" });
+  try {
+    const lifecycle = createOfflineDraftLifecycle({ store });
+    await lifecycle.activate("user-a");
+    assert.equal(values.has("minori.garden-selection.v1"), true, "同本人activateは候補を維持");
+    assert.deepEqual(await lifecycle.clearForLogout("user-a"), { ok: true, userId: "user-a" });
+    assert.equal(values.has("minori.garden-selection.v1"), false, "確定logout後は園候補なし");
+  } finally {
+    store.close();
+    if (previousWindow === undefined) delete globalThis.window; else globalThis.window = previousWindow;
+  }
+});
+
+async function gardenLifecycleTest(name, action, removeFails = false) {
+  const previousWindow = globalThis.window;
+  gardenSelection.clear(null);
+  const values = new Map();
+  globalThis.window = { sessionStorage: {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: (key) => { if (removeFails) throw new Error("denied"); values.delete(key); },
+  } };
+  const indexedDB = new IDBFactory();
+  const store = createIndexedDbOfflineDraftStore({ indexedDB, databaseName: name });
+  const other = createIndexedDbOfflineDraftStore({ indexedDB, databaseName: name });
+  try { await action({ store, other, lifecycle: createOfflineDraftLifecycle({ store }), values }); }
+  finally {
+    gardenSelection.clear(null); store.close(); other.close();
+    if (previousWindow === undefined) delete globalThis.window; else globalThis.window = previousWindow;
+  }
+}
+
+test("初期captureは候補を残し、本人不明の確定401 cleanupは除去する", () => gardenLifecycleTest("garden-initial-401", async ({lifecycle,values}) => {
+  gardenSelection.write("user-a", "garden-b");
+  const captured = await lifecycle.captureTicket();assert.equal(captured.ok,true);
+  assert.equal(values.has(GARDEN_SELECTION_KEY),true);
+  assert.deepEqual(await lifecycle.clearForLogout(undefined,captured.ticket),{ok:true,userId:null});
+  assert.equal(values.has(GARDEN_SELECTION_KEY),false);
+  assert.equal(gardenSelection.read("user-a"),undefined);
+}));
+
+test("本人切替はA候補を外し、A→B→AでもB候補を移さない", () => gardenLifecycleTest("garden-user-aba", async ({lifecycle,values}) => {
+  await lifecycle.activate("user-a");gardenSelection.write("user-a","garden-b");
+  await lifecycle.activate("user-b");assert.equal(values.has(GARDEN_SELECTION_KEY),false);
+  gardenSelection.write("user-b","garden-b");
+  await lifecycle.activate("user-a");assert.equal(gardenSelection.read("user-a"),undefined);
+  assert.equal(values.has(GARDEN_SELECTION_KEY),false);
+}));
+
+test("旧tabのactivate/401/logoutは新本人Bの園候補と下書きを消さない", () => gardenLifecycleTest("garden-stale-ticket", async ({store,other,lifecycle,values}) => {
+  await lifecycle.activate("user-a");const old=await store.getActiveUserTicket();
+  await other.switchActiveUser("user-b",old);await save(other,draft("user-b","current-b"));
+  gardenSelection.activate("user-b");gardenSelection.write("user-b","garden-b");const before=values.get(GARDEN_SELECTION_KEY);
+  assert.equal((await lifecycle.activate("user-a",old)).ok,false);
+  assert.equal((await lifecycle.clearForLogout("user-a",old)).ok,false);
+  assert.equal((await lifecycle.clearForLogout(undefined,{userId:null,markerGeneration:0})).ok,false);
+  assert.equal(values.get(GARDEN_SELECTION_KEY),before);
+  assert.deepEqual((await list(other,"user-b")).map(x=>x.draftId),["current-b"]);
+}));
+
+test("同本人stale ticketの既存復旧logoutでも園候補を消す", () => gardenLifecycleTest("garden-same-user-recovery", async ({store,other,lifecycle,values}) => {
+  await lifecycle.activate("user-a");const old=await store.getActiveUserTicket();
+  await other.switchActiveUser("user-a",old);gardenSelection.write("user-a","garden-b");
+  assert.deepEqual(await lifecycle.clearForLogout("user-a",old),{ok:true,userId:"user-a"});
+  assert.equal(values.has(GARDEN_SELECTION_KEY),false);
+}));
+
+test("候補remove拒否はSession cleanup結果を変えず同document再loginにも復活しない", () => gardenLifecycleTest("garden-remove-denied", async ({lifecycle,values}) => {
+  await lifecycle.activate("user-a");gardenSelection.write("user-a","garden-b");
+  assert.deepEqual(await lifecycle.clearForLogout("user-a"),{ok:true,userId:"user-a"});
+  assert.equal(values.has(GARDEN_SELECTION_KEY),true,"永続値削除は失敗のまま");
+  await lifecycle.activate("user-a");assert.equal(gardenSelection.read("user-a"),undefined);
+  await lifecycle.activate("user-b");assert.equal(gardenSelection.read("user-b"),undefined);
+  assert.deepEqual(await lifecycle.clearForLogout("user-b"),{ok:true,userId:"user-b"});
+  await lifecycle.activate("user-a");assert.equal(gardenSelection.read("user-a"),undefined);
+},true));

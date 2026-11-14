@@ -1,0 +1,87 @@
+import assert from "node:assert/strict";
+import { register } from "node:module";
+import { readFile } from "node:fs/promises";
+import { Worker } from "node:worker_threads";
+import test from "node:test";
+
+import { installMinDom } from "./helpers/min-dom.mjs";
+
+register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
+const window = installMinDom();
+const { act, createElement } = await import("../apps/client/node_modules/react/index.js");
+const { createRoot } = await import("../apps/client/node_modules/react-dom/client.js");
+const { useGardens } = await import("../apps/client/dist/types/app/garden-hooks.js");
+const { usePlainGardenChoice } = await import("../apps/client/dist/types/app/plain-garden-choice.js");
+const { GARDEN_SELECTION_KEY, gardenSelection } = await import("../apps/client/dist/types/app/garden-selection.js");
+
+const USER = "user-1";
+const screens = [
+  { name: "home", pathname: "/", file: "home.tsx" },
+  { name: "image-prep", pathname: "/image-prep", file: "image-prep.tsx" },
+];
+
+function organizations(ids) {
+  return { userId: USER, organizations: ids.map((id) => ({ id, name: id, slug: id, role: "member" })) };
+}
+function installFetch(body) {
+  globalThis.fetch = async (input) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (!url.includes("/api/v1/organizations")) return new Response("missing", { status: 404 });
+    return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+  };
+}
+function storedGardenId() {
+  const raw = window.sessionStorage.getItem(GARDEN_SELECTION_KEY);
+  return raw === null ? null : JSON.parse(raw).gardenId;
+}
+async function mountChoice(location) {
+  const rootEl = document.createElement("div");
+  document.body.appendChild(rootEl);
+  const root = createRoot(rootEl);
+  const current = { gardens: null, choice: null };
+  function Harness() {
+    const gardens = useGardens({ enabled: true, identityKey: USER });
+    current.gardens = gardens;
+    current.choice = usePlainGardenChoice(gardens, location);
+    return null;
+  }
+  await act(async () => {
+    root.render(createElement(Harness));
+    for (let attempt = 0; attempt < 20 && current.gardens?.state.kind !== "ready"; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+  });
+  return { current, unmount() { act(() => { root.unmount(); }); rootEl.remove(); } };
+}
+function reloadSelected(storage, ids) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL("./helpers/garden-reload-worker.mjs", import.meta.url), {
+      workerData: { storage, key: GARDEN_SELECTION_KEY, body: organizations(ids), userId: USER },
+    });
+    worker.once("message", resolve);
+    worker.once("error", reject);
+  });
+}
+
+for (const screen of screens) {
+  test(`${screen.name}のrouteは表示園の選択要求で確定する`, async () => {
+    const route = await readFile(new URL(`../apps/client/app/routes/${screen.file}`, import.meta.url), "utf8");
+    assert.match(route, /usePlainGardenChoice\(gardens, location\)/u);
+    assert.doesNotMatch(route, /gardens\.choose/u);
+  });
+
+  test(`${screen.name}で園Bを選んでreloadするとBのまま`, async () => {
+    gardenSelection.clear(USER);
+    window.sessionStorage.clear();
+    installFetch(organizations(["garden-a", "garden-b"]));
+    const mounted = await mountChoice({ key: screen.name, pathname: screen.pathname, search: "", hash: "" });
+    try {
+      assert.equal(mounted.current.gardens.state.selectedGardenId, "garden-a");
+      await act(async () => { mounted.current.choice.chooseGarden("garden-b"); });
+      assert.equal(storedGardenId(), "garden-b");
+    } finally {
+      mounted.unmount();
+    }
+    assert.equal((await reloadSelected(window.sessionStorage.getItem(GARDEN_SELECTION_KEY), ["garden-a", "garden-b"])).selectedGardenId, "garden-b");
+  });
+}
