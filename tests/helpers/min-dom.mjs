@@ -1,0 +1,209 @@
+class NodeBase {
+  constructor(nodeType, nodeName) {
+    this.nodeType = nodeType;
+    this.nodeName = nodeName;
+    this.childNodes = [];
+    this.parentNode = null;
+    this.ownerDocument = null;
+    this.nodeValue = null;
+    this.listeners = new Map();
+  }
+
+  addEventListener(type, listener) {
+    const list = this.listeners.get(type) ?? [];
+    list.push(listener);
+    this.listeners.set(type, list);
+  }
+
+  removeEventListener(type, listener) {
+    const list = this.listeners.get(type) ?? [];
+    this.listeners.set(type, list.filter((item) => item !== listener));
+  }
+
+  get firstChild() {
+    return this.childNodes[0] ?? null;
+  }
+
+  get lastChild() {
+    return this.childNodes[this.childNodes.length - 1] ?? null;
+  }
+
+  get nextSibling() {
+    const siblings = this.parentNode?.childNodes ?? [];
+    const index = siblings.indexOf(this);
+    return index >= 0 ? siblings[index + 1] ?? null : null;
+  }
+
+  get previousSibling() {
+    const siblings = this.parentNode?.childNodes ?? [];
+    const index = siblings.indexOf(this);
+    return index > 0 ? siblings[index - 1] : null;
+  }
+
+  get textContent() {
+    if (this.nodeType === 3 || this.nodeType === 8) return this.nodeValue ?? "";
+    return this.childNodes.map((child) => child.textContent).join("");
+  }
+
+  set textContent(value) {
+    this.childNodes = [];
+    if (value) this.appendChild(this.ownerDocument.createTextNode(String(value)));
+  }
+
+  appendChild(child) {
+    if (child.parentNode) child.parentNode.removeChild(child);
+    child.parentNode = this;
+    this.childNodes.push(child);
+    return child;
+  }
+
+  insertBefore(child, reference) {
+    if (child.parentNode) child.parentNode.removeChild(child);
+    child.parentNode = this;
+    const index = reference ? this.childNodes.indexOf(reference) : -1;
+    if (index < 0) this.childNodes.push(child);
+    else this.childNodes.splice(index, 0, child);
+    return child;
+  }
+
+  removeChild(child) {
+    const index = this.childNodes.indexOf(child);
+    if (index < 0) throw new Error("not a child");
+    this.childNodes.splice(index, 1);
+    child.parentNode = null;
+    return child;
+  }
+
+  contains(node) {
+    let current = node;
+    while (current) {
+      if (current === this) return true;
+      current = current.parentNode;
+    }
+    return false;
+  }
+}
+
+class Element extends NodeBase {
+  constructor(tag, ownerDocument) {
+    super(1, tag.toUpperCase());
+    this.ownerDocument = ownerDocument;
+    this.tagName = this.nodeName;
+    this.namespaceURI = "http://www.w3.org/1999/xhtml";
+    this.attributes = new Map();
+    this.style = { setProperty() {}, removeProperty() {} };
+  }
+
+  setAttribute(name, value) {
+    this.attributes.set(name, String(value));
+  }
+
+  getAttribute(name) {
+    return this.attributes.get(name) ?? null;
+  }
+
+  removeAttribute(name) {
+    this.attributes.delete(name);
+  }
+
+  hasAttribute(name) {
+    return this.attributes.has(name);
+  }
+
+  focus() {}
+
+  remove() {
+    this.parentNode?.removeChild(this);
+  }
+}
+
+class Text extends NodeBase {
+  constructor(value, ownerDocument) {
+    super(3, "#text");
+    this.ownerDocument = ownerDocument;
+    this.nodeValue = value;
+  }
+}
+
+class Comment extends NodeBase {
+  constructor(value, ownerDocument) {
+    super(8, "#comment");
+    this.ownerDocument = ownerDocument;
+    this.nodeValue = value;
+  }
+}
+
+class DocumentNode extends NodeBase {
+  constructor() {
+    super(9, "#document");
+    this.ownerDocument = this;
+    this.documentElement = new Element("html", this);
+    this.head = new Element("head", this);
+    this.body = new Element("body", this);
+    this.activeElement = this.body;
+    this.appendChild(this.documentElement);
+    this.documentElement.appendChild(this.head);
+    this.documentElement.appendChild(this.body);
+  }
+
+  createElement(tag) {
+    return new Element(tag, this);
+  }
+
+  createElementNS(_namespace, tag) {
+    return new Element(tag, this);
+  }
+
+  createTextNode(value) {
+    return new Text(value, this);
+  }
+
+  createComment(value) {
+    return new Comment(value, this);
+  }
+
+  createDocumentFragment() {
+    const fragment = new NodeBase(11, "#document-fragment");
+    fragment.ownerDocument = this;
+    return fragment;
+  }
+}
+
+export function installMinDom() {
+  const document = new DocumentNode();
+  const window = {
+    document,
+    sessionStorage: memoryStorage(),
+    addEventListener() {},
+    removeEventListener() {},
+    getComputedStyle() {
+      return { getPropertyValue() { return ""; } };
+    },
+    HTMLElement: Element,
+    HTMLIFrameElement: class HTMLIFrameElement extends Element {},
+    Element,
+    Node: NodeBase,
+    navigator: { userAgent: "min-dom" },
+    location: { href: "http://localhost/", pathname: "/", search: "", hash: "" },
+  };
+  document.defaultView = window;
+  globalThis.window = window;
+  globalThis.document = document;
+  globalThis.HTMLElement = Element;
+  globalThis.Element = Element;
+  globalThis.Node = NodeBase;
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  return window;
+}
+
+function memoryStorage() {
+  const values = new Map();
+  return {
+    getItem(key) { return values.has(key) ? values.get(key) : null; },
+    setItem(key, value) { values.set(key, String(value)); },
+    removeItem(key) { values.delete(key); },
+    clear() { values.clear(); },
+    key(index) { return [...values.keys()][index] ?? null; },
+    get length() { return values.size; },
+  };
+}
