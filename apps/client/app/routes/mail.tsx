@@ -7,8 +7,9 @@ import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
 import { shellGardenStatus, type GardenState } from "../garden-model";
 import { MailComposeForm } from "../mail-compose/components";
-import { mailResultScopeInvalid, selectMailGarden } from "../mail-compose/generation-model";
-import { useSearchParams, Link } from "react-router";
+import { mailResultScopeInvalid } from "../mail-compose/generation-model";
+import { useMailGardenChoice } from "../mail-compose/garden-choice";
+import { useLocation, useSearchParams, Link } from "react-router";
 
 export function meta() {
   return [
@@ -36,7 +37,9 @@ export default function Mail() {
     identityKey: user?.id ?? "",
     onUnauthorized: session.refresh,
   });
-  const gardenState = selectMailGarden(gardens.state, searchParams);
+  const location = useLocation();
+  const mailGarden = useMailGardenChoice(gardens, searchParams, location);
+  const gardenState = mailGarden.gardenState;
   const selectedGardenId = gardenState.kind === "ready" ? gardenState.selectedGardenId : "";
   const runScopeInvalid = mailResultScopeInvalid(gardenState, searchParams);
   const sourceScopeReady = sourceRunId.length > 0 && sourceOrganizationId.length > 0 && selectedGardenId === sourceOrganizationId;
@@ -51,7 +54,7 @@ export default function Mail() {
       next.delete("organizationId");
       return next;
     });
-    gardens.choose(gardenId);
+    mailGarden.chooseGarden(gardenId);
   }
 
   if (session.state.kind !== "authenticated" || user === null) {
