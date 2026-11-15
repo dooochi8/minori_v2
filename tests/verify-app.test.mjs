@@ -147,3 +147,15 @@ test("スモークはパラメータ付きの画面を開かない", async () =>
   assert.equal(targets.some((screen) => screen.path.includes(":")), false);
   assert.equal(targets.length, map.screens.filter((screen) => !screen.path.includes(":")).length);
 });
+
+test("launch は run.json を書いてから設定と秘密値を作り、その後の失敗はすべて cleanup で片付ける", async () => {
+  const source = await readFile(path.join(repositoryRoot, "scripts/verify-app.mjs"), "utf8");
+  const launch = source.slice(source.indexOf("async function launch("), source.indexOf("async function check("));
+  const runWritten = launch.indexOf("await writeRun(run);");
+  const guard = launch.indexOf("try {");
+  assert.ok(runWritten > 0 && guard > runWritten, "run.json を書く前に try が始まっている、または run.json を書いていない");
+  for (const setup of ["loadDevelopmentConfig(", ".dev.vars.development", "startProcesses("]) {
+    assert.ok(launch.indexOf(setup) > guard, `${setup} が cleanup の対象外`);
+  }
+  assert.match(launch.slice(guard), /catch \(error\) \{\s*await cleanup\(\{ "run-id": runId \}\);\s*throw error;/u);
+});
