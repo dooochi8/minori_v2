@@ -77,6 +77,16 @@ description: 変更後に実際に動かして確認したいときに使う完�
 - 合格・失敗・未実施・対象外を区別する。全項目の実行や一律のカバレッジ率を要求せず、プロジェクト固有の必須チェックは維持する。
 - 修正した経路は再検証する。合格後、新しい変更・失敗・懸念がなければ同じ検査を繰り返さない。
 
+## minori_v2 のアプリを実際に動かす
+
+画面・API・利用者の操作に関わる変更は、`pnpm verify` に加えて実アプリで確かめる。
+
+1. [ランタイム検証の手順](references/runtime.md)で client と api を起動し、`doctor` が OK になるまで直す。
+2. [検証レシピ](features/README.md)から変更した機能を選び、そのレシピの入口をすべて操作する。画面とUI要素は[機能マップ](../../../docs/harness/feature-map.md)の語彙で指す。
+3. 証跡（`summary.md`、スクリーンショット、アクセシビリティツリー）を報告とPRに使い、最後に cleanup する。
+
+画面やルートを追加・削除したら `node scripts/feature-map.mjs --write` で機能マップを更新し、担当する検証レシピの `screens` に加える。
+
 ECCのverification-loopを既存の完了ゲートへ統合した。出典は [UPSTREAM.md](UPSTREAM.md)、利用条件は [LICENSE](LICENSE) を参照。
 
 ## 完了条件

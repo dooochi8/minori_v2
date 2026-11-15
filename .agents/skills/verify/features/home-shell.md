@@ -1,0 +1,39 @@
+---
+feature: home-shell
+screens: home
+---
+
+# ホームとアプリの枠
+
+ログイン後のホームは、挨拶、所属する園の選択、6つのAI Appのカードを表示する。全画面共通の枠（サイドバー、上部バー、モバイルの下部ナビ）から「ホーム」「園の管理」「AI結果」「設定」へ移動する。
+
+## Sub-features
+
+- `home-greeting` 見出し「おかえりなさい。」と利用者名を表示する。
+- `home-garden` 「所属する園」に園名と役割を表示し、選んだ園を「表示中の園」にする。園の取得に失敗すると「もう一度確認する」を出す。
+- `home-apps` 見出し「使いたいサポートを選ぶ」の下に6つのカードを並べ、入力可能なAppは「入力画面を開く」、準備中は「準備中」を表示する。
+- `shell-navigation` 「メインナビゲーション」（幅が広いとき）と「モバイルナビゲーション」（狭いとき）で4つの画面へ移動し、現在地に `aria-current=page` を付ける。
+- `shell-skip-link` 「本文へ移動」で `#main-content` へ飛ぶ。
+
+## How to get to it (user POV)
+
+- ログイン後にリンク「minori」（`aria-label="minori ホーム"`）を選ぶ。
+- 任意の画面でナビの「ホーム」を選ぶ。
+- 未ログインで `/` を開くと、ホームの代わりにログイン・登録への入口が出る。
+
+## Driving it with verify-app
+
+Preconditions:
+
+- `node scripts/verify-app.mjs seed-user --verified --garden 検証ひまわり園 --role owner` 済み。
+
+- **ホームと園。** `node scripts/verify-app.mjs run home-signed-in`。見出し「おかえりなさい。」と園名「検証ひまわり園」が見え、ナビ「設定」で `/settings` の見出し「設定」に移る。
+- **狭い画面のナビ。** `node scripts/verify-app.mjs run home-signed-in --viewport 320x640`。「モバイルナビゲーション」が表示される側として使われる。
+- **全画面の到達。** `node scripts/verify-app.mjs run screens-smoke`。機能マップのパラメータなしの全画面を直接開き、`document.title` が機能マップのタイトルと一致することを確かめ、画面ごとにスクリーンショットを残す。
+
+## Gotchas
+
+- 園を seed しないと「所属している園がありません」になる。園の seed には `organization`・`member` に加えて `organization_states`・`membership_states` が必要で、`seed-user --garden` が全部入れる。
+- 2つのナビは幅で出し分ける。`getByRole("navigation")` は表示中のものに絞る（`filter({ visible: true })`）。
+- 全ページのスクリーンショットでは、サイドバーの背景が最初の画面の高さで切れ、モバイルの固定ナビが画像の途中に写る。固定要素の見た目は `step(名前, { fullPage: false })` で画面内だけを撮って確かめる。
+- ログイン前の画面ではSession確認の401がコンソールに1件出る。想定どおりの応答で、失敗ではない。

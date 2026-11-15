@@ -1,0 +1,52 @@
+# minori_v2 検証レシピ
+
+利用者から見た機能ごとに、実アプリでの到達方法・操作・成功の観測点をまとめる。アプリを動かす前に、この一覧と[起動・後片付けの手順](../references/runtime.md)を読む。
+
+画面とUI要素の語彙は[機能マップ](../../../../docs/harness/feature-map.md)を正本とする。機能マップは `node scripts/feature-map.mjs --write` がコードから生成し、各レシピの front matter（`feature`、`screens`）も読み込む。全画面がいずれかのレシピに属することと、レシピが存在しない画面を参照しないことは `tests/feature-map.test.mjs` が検査する。
+
+## 前提
+
+- `node scripts/verify-app.mjs launch` で起動し、`doctor` がすべて OK。ほかの人や別runのインスタンスは操作しない。
+- ローカルD1/R2はrun専用の使い捨て。メール配送は `unavailable`、実Provider・実費・remote環境には接続しない。
+- 確認済みの利用者と園は `seed-user --verified --garden <園名> --role <owner|admin|member>` で作る。これは前提データで、登録やメール確認の証跡にしない。
+
+## 操作の約束
+
+- 要素はロールとアクセシブルな名前で指す（`getByRole`、`getByLabel`）。CSSや座標、DOMの位置に頼らない。
+- 画面・要素を報告するときは `画面ID › 種類「名前」`（例 `login › ボタン「ログイン」`）で書く。
+- 1つの操作ごとに `step()` で画面・URL・アクセシビリティツリーを残す。最終画面だけで成功としない。
+- API の副作用（状態コード、Cookie）は画面と一緒に確かめる。
+
+## 証跡と未対応の報告
+
+- 証跡は `.artifacts/verify-app/<run>/evidence/<時刻>-<シナリオ>/` の `summary.md`、`result.json`、`NN.png`、`NN.aria.yml`。Git には入れない。
+- 機能IDと使った入口を一緒に書く。到達できない入口は、試したコマンドと満たせない前提を書いて未対応と報告する。
+- ある入口が未対応のとき、別の入口での成功をその入口の成功として報告しない。
+
+## レシピの形
+
+各ファイルは front matter（`feature`、`screens`）、H1、1段落の説明のあと、次の4つのH2をこの順に持つ。
+
+1. `Sub-features` 機能IDと1行の説明。
+2. `How to get to it (user POV)` 利用者の入口をすべて。
+3. `Driving it with verify-app` `Preconditions:` から始め、操作・コマンド・観測できる結果を組にする。
+4. `Gotchas` 検証を無駄にしたり無効にしたりする罠。
+
+## 機能
+
+- [認証](./auth.md) 登録、未確認の拒否、ログイン、ログアウト、メール確認。
+- [ホームとアプリの枠](./home-shell.md) ホーム、園の選択、AI Appカード、ナビゲーション。
+- [園の管理と招待](./garden-admin.md) メンバー、招待の送信・再送・取消・受け入れ。
+- [AI App の入力画面](./ai-compose.md) Core 6 の入力・確認・編集。
+- [AI結果](./ai-results.md) 履歴、絞り込み、詳細。
+- [設定と利用状況](./settings-usage.md) プロフィール、テーマ、ログアウト、当月の利用状況。
+
+## シナリオ
+
+`node scripts/verify-app.mjs run <名前>` で実行する。本体は `../scenarios/<名前>.mjs`。
+
+| 名前 | 機能 | 前提 | 確かめること |
+|---|---|---|---|
+| `auth-register-unverified` | auth | なし | 登録202、未確認ログイン403、Session Cookie 0件 |
+| `home-signed-in` | home-shell | 確認済み・園あり | ログイン200、ホームの園名、ナビで設定へ |
+| `screens-smoke` | 全画面 | 確認済み・園あり | パラメータなしの全画面のタイトルが機能マップと一致 |

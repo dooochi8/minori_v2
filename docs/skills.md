@@ -21,7 +21,7 @@
 | `emil-design-eng` | UI・操作感・アニメーション・アクセシビリティを改善 |
 | `tdd` | 失敗テストから最小の修正へ進める |
 | `debug` | 再現・仮説・切り分けで原因を特定 |
-| `verify` | テスト・型・lint・手動確認の証拠を残す |
+| `verify` | テスト・型・lint・手動確認の証拠を残す。client・api を起動して操作・撮影する手順と機能ごとの検証レシピ（`references/runtime.md`、`features/`）を持つ |
 | `review-diff` | 差分の不具合・単純化余地をレビュー |
 | `security-review` | 認証・認可・外部入力・秘密情報・決済の変更を確認 |
 | `improve-codebase-architecture` | 設計上の摩擦と改善案を整理 |

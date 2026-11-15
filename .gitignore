@@ -39,3 +39,6 @@ venv/
 *.log
 tmp/
 temp/
+
+# Verification evidence (kept out of Git)
+.artifacts/

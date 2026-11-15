@@ -102,6 +102,17 @@ pnpm dev:web
 curl http://127.0.0.1:8787/api/health
 ```
 
+実アプリを操作して証跡を残すときは、run専用のローカルD1/R2とポートで client と api を起動するドライバを使う。手順は [ランタイム検証](../.agents/skills/verify/references/runtime.md)、全体像は [検証パイプライン](harness/README.md)。
+
+```bash
+pnpm drive launch
+pnpm drive doctor
+pnpm drive seed-user --verified --garden 検証ひまわり園 --role owner
+pnpm drive run screens-smoke
+pnpm drive cleanup
+pnpm feature-map --write
+```
+
 iOS shellは別のReact UIを持たず、`apps/client/build/client` をローカルbundleとして使用する。Web buildとnative依存の同期は次でまとめて行う。
 
 ```bash

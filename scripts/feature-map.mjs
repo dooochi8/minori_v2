@@ -1,0 +1,463 @@
+import { readFile, readdir, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+export const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+export const clientAppDirectory = "apps/client/app";
+export const routesFile = `${clientAppDirectory}/routes.ts`;
+export const shellFile = `${clientAppDirectory}/app-shell.tsx`;
+export const recipesDirectory = ".agents/skills/verify/features";
+export const outputJson = "docs/harness/feature-map.json";
+export const outputMarkdown = "docs/harness/feature-map.md";
+
+const TEXT_TAGS = {
+  headings: ["h1", "h2", "h3"],
+  buttons: ["button"],
+  labels: ["label", "legend"],
+};
+
+export function parseRoutes(source) {
+  const routes = [];
+  const pattern = /\b(index|route)\(\s*(?:"([^"]*)"\s*,\s*)?"([^"]+)"\s*\)/gu;
+  for (const match of source.matchAll(pattern)) {
+    const [, kind, routePath, modulePath] = match;
+    if (kind === "route" && routePath === undefined) continue;
+    const pathname = kind === "index" ? "/" : `/${routePath}`;
+    routes.push({ path: pathname, module: modulePath, id: path.basename(modulePath).replace(/\.[jt]sx?$/u, "") });
+  }
+  return routes;
+}
+
+function collapse(text) {
+  return text.replace(/\s+/gu, " ").trim();
+}
+
+function unique(values) {
+  return [...new Set(values)].sort((left, right) => left.localeCompare(right, "ja"));
+}
+
+function openingTagEnd(source, start) {
+  let depth = 0;
+  let quote = null;
+  for (let index = start; index < source.length; index += 1) {
+    const character = source[index];
+    if (quote) {
+      if (character === quote) quote = null;
+      continue;
+    }
+    if (character === "\"" || character === "'" || character === "`") quote = character;
+    else if (character === "{") depth += 1;
+    else if (character === "}") depth -= 1;
+    else if (character === ">" && depth === 0) return index;
+  }
+  return -1;
+}
+
+function expressionEnd(source, start) {
+  let depth = 0;
+  let quote = null;
+  for (let index = start; index < source.length; index += 1) {
+    const character = source[index];
+    if (quote) {
+      if (character === "\\") index += 1;
+      else if (character === quote) quote = null;
+      continue;
+    }
+    if (character === "\"" || character === "'" || character === "`") quote = character;
+    else if (character === "{") depth += 1;
+    else if (character === "}") {
+      depth -= 1;
+      if (depth === 0) return index;
+    }
+  }
+  return -1;
+}
+
+const CONTROL_TAGS = ["select", "textarea", "option"];
+
+function skipControl(source, index) {
+  const name = CONTROL_TAGS.find((control) => source.startsWith(`<${control}`, index) && /[\s>/]/u.test(source[index + control.length + 1] ?? ""));
+  if (!name) return null;
+  const openEnd = openingTagEnd(source, index + 1);
+  if (openEnd < 0) return null;
+  if (source[openEnd - 1] === "/") return openEnd;
+  const close = source.indexOf(`</${name}>`, openEnd);
+  return close < 0 ? null : close + name.length + 2;
+}
+
+function elementText(source, tag, start) {
+  const segments = [];
+  let buffer = "";
+  let depth = 1;
+  const flush = () => {
+    segments.push(buffer);
+    buffer = "";
+  };
+  for (let index = start; index < source.length; index += 1) {
+    const character = source[index];
+    if (character === "{") {
+      flush();
+      const end = expressionEnd(source, index);
+      if (end < 0) break;
+      index = end;
+      continue;
+    }
+    if (character !== "<") {
+      buffer += character;
+      continue;
+    }
+    flush();
+    const skipped = skipControl(source, index);
+    if (skipped !== null) {
+      index = skipped;
+      continue;
+    }
+    if (source.startsWith(`</${tag}`, index) && /[\s>]/u.test(source[index + tag.length + 2] ?? "")) {
+      depth -= 1;
+      if (depth === 0) break;
+    } else if (source.startsWith(`<${tag}`, index) && /[\s>]/u.test(source[index + tag.length + 1] ?? "")) {
+      depth += 1;
+    }
+    const end = openingTagEnd(source, index + 1);
+    if (end < 0) break;
+    if (source[end - 1] === "/" && source.startsWith(`<${tag}`, index)) depth -= 1;
+    index = end;
+  }
+  flush();
+  return segments.map(collapse).filter(Boolean).join(" ");
+}
+
+export function staticTexts(source, tag) {
+  const texts = [];
+  const pattern = new RegExp(`<${tag}(?=[\\s>])`, "gu");
+  for (const match of source.matchAll(pattern)) {
+    const end = openingTagEnd(source, match.index + tag.length + 1);
+    if (end < 0 || source[end - 1] === "/") continue;
+    const text = elementText(source, tag, end + 1);
+    if (text) texts.push(text);
+  }
+  return texts;
+}
+
+export function extractUi(source) {
+  const ui = {};
+  for (const [key, tags] of Object.entries(TEXT_TAGS)) {
+    ui[key] = unique(tags.flatMap((tag) => staticTexts(source, tag)));
+  }
+  ui.ariaLabels = unique([...source.matchAll(/aria-label="([^"]+)"/gu)].map((match) => match[1]));
+  ui.links = unique([...source.matchAll(/\b(?:to|href)="(\/[^"#?]*)/gu)].map((match) => match[1]));
+  return ui;
+}
+
+export function extractMeta(source) {
+  return {
+    title: source.match(/\{\s*title:\s*"([^"]+)"/u)?.[1] ?? null,
+    description: source.match(/name:\s*"description",\s*content:\s*"([^"]+)"/u)?.[1] ?? null,
+  };
+}
+
+export function relativeImports(source) {
+  return [...source.matchAll(/^\s*import\s+(?:[^"']*?\s+from\s+)?["'](\.{1,2}\/[^"']+)["']/gmu)]
+    .map((match) => match[1])
+    .filter((specifier) => !specifier.endsWith(".css"));
+}
+
+async function resolveModule(root, fromFile, specifier) {
+  const base = path.join(path.dirname(fromFile), specifier);
+  for (const candidate of [base, `${base}.tsx`, `${base}.ts`, path.join(base, "index.tsx"), path.join(base, "index.ts")]) {
+    try {
+      const text = await readFile(path.join(root, candidate), "utf8");
+      return { file: candidate.split(path.sep).join("/"), text };
+    } catch (error) {
+      if (error.code !== "ENOENT" && error.code !== "EISDIR") throw error;
+    }
+  }
+  return null;
+}
+
+async function uiModulesOf(root, entryFile, entryText) {
+  const visited = new Map([[entryFile, entryText]]);
+  const queue = [[entryFile, entryText]];
+  while (queue.length > 0) {
+    const [file, text] = queue.shift();
+    for (const specifier of relativeImports(text)) {
+      const resolved = await resolveModule(root, file, specifier);
+      if (!resolved || !resolved.file.endsWith(".tsx") || visited.has(resolved.file)) continue;
+      visited.set(resolved.file, resolved.text);
+      queue.push([resolved.file, resolved.text]);
+    }
+  }
+  return visited;
+}
+
+export function mergeUi(parts) {
+  const merged = { headings: [], buttons: [], labels: [], ariaLabels: [], links: [] };
+  for (const part of parts) {
+    for (const key of Object.keys(merged)) merged[key].push(...part[key]);
+  }
+  for (const key of Object.keys(merged)) merged[key] = unique(merged[key]);
+  return merged;
+}
+
+export function parseNavigation(source) {
+  const navigations = [];
+  const pattern = /<nav\b[^>]*aria-label="([^"]+)"[^>]*>([\s\S]*?)<\/nav>/gu;
+  for (const [, name, body] of source.matchAll(pattern)) {
+    const items = [];
+    for (const link of body.matchAll(/to="([^"]+)"[\s\S]*?>([\s\S]*?)<\/SessionActivityLink>/gu)) {
+      const label = collapse(link[2].replace(/<span aria-hidden="true">[^<]*<\/span>/gu, "").replace(/<[^>]+>/gu, ""));
+      items.push({ label, to: link[1] });
+    }
+    navigations.push({ name, items });
+  }
+  return navigations;
+}
+
+export function parseRecipe(file, text) {
+  const frontMatter = text.match(/^---\n([\s\S]*?)\n---\n/u);
+  const fields = {};
+  for (const line of frontMatter?.[1].split("\n") ?? []) {
+    const separator = line.indexOf(":");
+    if (separator > 0) fields[line.slice(0, separator).trim()] = line.slice(separator + 1).trim();
+  }
+  return {
+    file,
+    feature: fields.feature ?? null,
+    title: text.match(/^# (.+)$/mu)?.[1] ?? null,
+    screens: (fields.screens ?? "").split(",").map((value) => value.trim()).filter(Boolean),
+  };
+}
+
+export function coverageProblems(screens, recipes) {
+  const problems = [];
+  const screenIds = new Set(screens.map((screen) => screen.id));
+  const features = new Map();
+  for (const recipe of recipes) {
+    if (!recipe.feature) problems.push(`${recipe.file}: front matter に feature がない`);
+    if (!recipe.title) problems.push(`${recipe.file}: H1 の見出しがない`);
+    if (recipe.screens.length === 0) problems.push(`${recipe.file}: screens が空`);
+    if (recipe.feature && features.has(recipe.feature)) {
+      problems.push(`${recipe.file}: feature ${recipe.feature} が ${features.get(recipe.feature)} と重複`);
+    }
+    if (recipe.feature) features.set(recipe.feature, recipe.file);
+    for (const id of recipe.screens) {
+      if (!screenIds.has(id)) problems.push(`${recipe.file}: 存在しない画面 ${id} を参照している`);
+    }
+  }
+  const covered = new Set(recipes.flatMap((recipe) => recipe.screens));
+  for (const screen of screens) {
+    if (!covered.has(screen.id)) problems.push(`画面 ${screen.id}（${screen.path}）を担当する検証レシピがない`);
+  }
+  return problems;
+}
+
+async function loadManifest(root) {
+  const distEntry = path.join(root, "packages/contracts/dist/index.js");
+  try {
+    const contracts = await import(pathToFileURL(distEntry).href);
+    return contracts.CORE6_MANIFEST;
+  } catch (error) {
+    if (error.code === "ERR_MODULE_NOT_FOUND") {
+      throw new Error("packages/contracts/dist がない。先に `pnpm exec tsc -b` を実行する。");
+    }
+    throw error;
+  }
+}
+
+async function loadRecipes(root) {
+  const directory = path.join(root, recipesDirectory);
+  const names = (await readdir(directory)).filter((name) => name.endsWith(".md") && name !== "README.md").sort();
+  return Promise.all(names.map(async (name) => parseRecipe(
+    `${recipesDirectory}/${name}`,
+    await readFile(path.join(directory, name), "utf8"),
+  )));
+}
+
+export async function buildFeatureMap(root = repositoryRoot) {
+  const routes = parseRoutes(await readFile(path.join(root, routesFile), "utf8"));
+  const shellSource = await readFile(path.join(root, shellFile), "utf8");
+  const manifest = await loadManifest(root);
+  const recipes = await loadRecipes(root);
+
+  const modulesByRoute = new Map();
+  const usage = new Map();
+  for (const route of routes) {
+    const file = `${clientAppDirectory}/${route.module}`;
+    const modules = await uiModulesOf(root, file, await readFile(path.join(root, file), "utf8"));
+    modulesByRoute.set(route.id, modules);
+    for (const moduleFile of modules.keys()) {
+      if (moduleFile === file) continue;
+      usage.set(moduleFile, [...(usage.get(moduleFile) ?? []), route.id]);
+    }
+  }
+
+  const sharedFiles = [...usage.entries()].filter(([, users]) => users.length > 1).map(([file]) => file);
+  const moduleText = new Map([...modulesByRoute.values()].flatMap((modules) => [...modules.entries()]));
+
+  const screens = routes.map((route) => {
+    const modules = modulesByRoute.get(route.id);
+    const entryFile = `${clientAppDirectory}/${route.module}`;
+    const owned = [...modules.keys()].filter((file) => !sharedFiles.includes(file));
+    return {
+      id: route.id,
+      path: route.path,
+      module: entryFile,
+      ...extractMeta(modules.get(entryFile)),
+      features: manifest.filter((entry) => entry.route === route.path).map((entry) => entry.featureId),
+      recipes: recipes.filter((recipe) => recipe.screens.includes(route.id)).map((recipe) => recipe.file),
+      components: owned.filter((file) => file !== entryFile).sort(),
+      sharedComponents: [...modules.keys()].filter((file) => sharedFiles.includes(file)).sort(),
+      ui: mergeUi(owned.map((file) => extractUi(modules.get(file)))),
+    };
+  });
+
+  const shared = sharedFiles.sort().map((file) => ({
+    module: file,
+    usedBy: [...usage.get(file)].sort(),
+    ui: extractUi(moduleText.get(file)),
+  }));
+
+  const screenPaths = new Set(screens.map((screen) => screen.path));
+  const manifestEntries = manifest.map((entry) => ({
+    featureId: entry.featureId,
+    name: entry.name,
+    route: entry.route,
+    uiType: entry.uiType,
+    runnable: entry.runnable,
+    screen: screens.find((screen) => screen.path === entry.route)?.id ?? null,
+  }));
+
+  const findings = manifestEntries
+    .filter((entry) => !screenPaths.has(entry.route))
+    .map((entry) => `Feature Manifest の ${entry.featureId}（${entry.route}）に対応する画面がない`);
+
+  return {
+    sources: [routesFile, shellFile, "packages/contracts/src/feature-manifest.ts", `${recipesDirectory}/*.md`],
+    screens,
+    navigation: parseNavigation(shellSource),
+    shared,
+    manifest: manifestEntries,
+    recipes: recipes.map(({ file, feature, title, screens: covered }) => ({ file, feature, title, screens: covered })),
+    findings,
+    problems: coverageProblems(screens, recipes),
+  };
+}
+
+function cell(value) {
+  return String(value).replaceAll("|", "\\|");
+}
+
+function list(values) {
+  return values.length === 0 ? "—" : values.map((value) => `\`${value}\``).join("、");
+}
+
+function relativeLink(fromFile, toFile) {
+  return path.posix.relative(path.posix.dirname(fromFile), toFile);
+}
+
+export function renderMarkdown(map) {
+  const lines = [
+    "# 機能マップ",
+    "",
+    "利用者から見た画面・UI要素の一覧。エージェントと人間は、画面を `画面ID`（例 `mail`）、要素を `画面ID › 種類「名前」`（例 `login › ボタン「ログイン」`）で指す。",
+    "",
+    `このファイルは \`node scripts/feature-map.mjs --write\` が生成する。手で編集しない。元データは ${map.sources.map((source) => `\`${source}\``).join("、")}。ずれは \`tests/feature-map.test.mjs\` が検出する。各画面の操作手順は検証レシピ（[一覧](${relativeLink(outputMarkdown, `${recipesDirectory}/README.md`)})）を参照する。`,
+    "",
+    "抽出するのはソースに直書きされた文字列だけ。状態や変数で変わる文言は含まない。実画面の名前は検証時にアクセシビリティツリーで確かめる。",
+    "",
+    "## 画面一覧",
+    "",
+    "| 画面ID | パス | タイトル | Manifest | 検証レシピ |",
+    "|---|---|---|---|---|",
+    ...map.screens.map((screen) => `| \`${screen.id}\` | \`${screen.path}\` | ${cell(screen.title ?? "—")} | ${list(screen.features)} | ${screen.recipes.map((file) => `[${path.posix.basename(file, ".md")}](${relativeLink(outputMarkdown, file)})`).join("、") || "—"} |`),
+    "",
+    "## ナビゲーション",
+    "",
+    ...map.navigation.flatMap((navigation) => [
+      `- ${navigation.name}: ${navigation.items.map((item) => `「${item.label}」→ \`${item.to}\``).join("、")}`,
+    ]),
+    "",
+    "## Feature Manifest",
+    "",
+    "| featureId | 名前 | ルート | UI | runnable | 画面 |",
+    "|---|---|---|---|---|---|",
+    ...map.manifest.map((entry) => `| \`${entry.featureId}\` | ${entry.name} | \`${entry.route}\` | ${entry.uiType} | ${entry.runnable} | ${entry.screen ? `\`${entry.screen}\`` : "なし"} |`),
+    "",
+    "## 検出事項",
+    "",
+    ...(map.findings.length === 0 ? ["なし"] : map.findings.map((finding) => `- ${finding}`)),
+    "",
+    "## 画面ごとのUI要素",
+    "",
+  ];
+  for (const screen of map.screens) {
+    lines.push(
+      `### \`${screen.id}\` — ${screen.title ?? screen.path}`,
+      "",
+      `- パス: \`${screen.path}\``,
+      `- 説明: ${screen.description ?? "—"}`,
+      `- モジュール: \`${screen.module}\``,
+      `- 専用部品: ${list(screen.components)}`,
+      `- 共通部品: ${list(screen.sharedComponents)}`,
+      `- 見出し: ${list(screen.ui.headings)}`,
+      `- ボタン: ${list(screen.ui.buttons)}`,
+      `- ラベル: ${list(screen.ui.labels)}`,
+      `- aria-label: ${list(screen.ui.ariaLabels)}`,
+      `- リンク先: ${list(screen.ui.links)}`,
+      "",
+    );
+  }
+  lines.push("## 共通部品", "");
+  for (const entry of map.shared) {
+    lines.push(
+      `### \`${entry.module}\``,
+      "",
+      `- 使う画面: ${list(entry.usedBy)}`,
+      `- 見出し: ${list(entry.ui.headings)}`,
+      `- ボタン: ${list(entry.ui.buttons)}`,
+      `- ラベル: ${list(entry.ui.labels)}`,
+      `- aria-label: ${list(entry.ui.ariaLabels)}`,
+      `- リンク先: ${list(entry.ui.links)}`,
+      "",
+    );
+  }
+  return `${lines.join("\n").replace(/\n+$/u, "")}\n`;
+}
+
+export function renderJson(map) {
+  return `${JSON.stringify({ ...map, problems: undefined }, null, 2)}\n`;
+}
+
+async function main(argv) {
+  const mode = argv.includes("--write") ? "write" : "check";
+  const map = await buildFeatureMap();
+  if (map.problems.length > 0) {
+    console.error(["検証レシピと画面の対応にずれがある:", ...map.problems.map((problem) => `- ${problem}`)].join("\n"));
+    process.exitCode = 1;
+    return;
+  }
+  const outputs = [[outputJson, renderJson(map)], [outputMarkdown, renderMarkdown(map)]];
+  if (mode === "write") {
+    for (const [file, content] of outputs) await writeFile(path.join(repositoryRoot, file), content);
+    console.log(`更新: ${outputs.map(([file]) => file).join(", ")}（画面 ${map.screens.length}、レシピ ${map.recipes.length}）`);
+    return;
+  }
+  const stale = [];
+  for (const [file, content] of outputs) {
+    const current = await readFile(path.join(repositoryRoot, file), "utf8").catch(() => null);
+    if (current !== content) stale.push(file);
+  }
+  if (stale.length > 0) {
+    console.error(`機能マップが古い: ${stale.join(", ")}。\`node scripts/feature-map.mjs --write\` で再生成する。`);
+    process.exitCode = 1;
+    return;
+  }
+  console.log(`機能マップは最新（画面 ${map.screens.length}、レシピ ${map.recipes.length}）`);
+}
+
+if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
+  main(process.argv.slice(2)).catch((error) => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
+}
