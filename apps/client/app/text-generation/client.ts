@@ -62,7 +62,7 @@ export function createTextClient<F extends TextFeatureId>(scope: TextScope<F>, r
   function document(value: unknown, expectedArtifact?: string): TextDocument {
     if (typeof value !== "object" || value === null) throw new TextClientError("invalid");
     const d = value as Partial<TextDocument>;
-    if (!identifier(d.id) || d.organization_id !== scope.organizationId || d.user_id !== scope.userId || d.feature_id !== scope.featureId || typeof d.artifact_id !== "string" || (expectedArtifact !== undefined && d.artifact_id !== expectedArtifact) || !Number.isSafeInteger(d.revision) || d.revision! < 1 || typeof d.text !== "string" || decodeTextDraft(scope.featureId, d.text) === null) throw new TextClientError("invalid");
+    if (!identifier(d.id) || d.organization_id !== scope.organizationId || d.user_id !== scope.userId || d.feature_id !== scope.featureId || typeof d.artifact_id !== "string" || (expectedArtifact !== undefined && d.artifact_id !== expectedArtifact) || typeof d.revision !== "number" || !Number.isSafeInteger(d.revision) || d.revision < 1 || typeof d.text !== "string" || decodeTextDraft(scope.featureId, d.text) === null) throw new TextClientError("invalid");
     return d as TextDocument;
   }
   return {

@@ -408,11 +408,12 @@ export function createD1FileInitializeIdempotency(
           // exception. Do not issue a second unscoped cleanup operation.
           throw new FileInitializeIdempotencyError("claim cleanup uncertain");
         }
-        if (!Array.isArray(results) || results.length !== 2) {
+        const [pendingResult, claimResult] = Array.isArray(results) && results.length === 2 ? results : [];
+        if (pendingResult === undefined || claimResult === undefined) {
           throw new FileInitializeIdempotencyError("claim cleanup uncertain");
         }
-        const pendingDeleted = changes(results[0]!);
-        const claimDeleted = changes(results[1]!);
+        const pendingDeleted = changes(pendingResult);
+        const claimDeleted = changes(claimResult);
         if (claimDeleted === 0 && pendingDeleted !== 0) {
           throw new FileInitializeIdempotencyError("claim cleanup uncertain");
         }
