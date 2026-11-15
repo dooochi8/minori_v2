@@ -36,6 +36,17 @@ test("overlapping directories are rejected even when the files do not exist yet"
   assert.ok(problems.length > 0);
 });
 
+test("a wildcard and a not-yet-tracked file that it could match are rejected", () => {
+  for (const [first, second] of [
+    ["scripts/generated-*", "scripts/generated-report.mjs"],
+    ["scripts/generated-report.mjs", "scripts/generated-*"],
+    ["scripts/gen*", "scripts/generated-*.mjs"],
+  ]) {
+    assert.ok(checkParallel({ first: [first], second: [second], files }).length > 0, `${first} / ${second}`);
+  }
+  assert.deepEqual(checkParallel({ first: ["scripts/a.mjs"], second: ["scripts/ab.mjs"], files }), []);
+});
+
 test("serial paths are rejected by name and by glob", () => {
   for (const glob of ["harness-baseline.json", ".github/**", "packages/db/drizzle/0005_new.sql", "AGENTS.md", "package.json"]) {
     const problems = checkParallel({ first: [glob], second: ["scripts/stack-sync.mjs"], files });

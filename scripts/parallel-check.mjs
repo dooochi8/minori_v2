@@ -25,10 +25,15 @@ function literalPrefix(glob) {
   return (wildcard === -1 ? glob : glob.slice(0, wildcard)).replace(/\/+$/u, "");
 }
 
+function hasWildcard(glob) {
+  return /[*?]/u.test(glob);
+}
+
 function prefixesOverlap(left, right) {
   const a = literalPrefix(left);
   const b = literalPrefix(right);
   if (a === "" || b === "") return true;
+  if (hasWildcard(left) || hasWildcard(right)) return a.startsWith(b) || b.startsWith(a);
   return a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
 }
 
