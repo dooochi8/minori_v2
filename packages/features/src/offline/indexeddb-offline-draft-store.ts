@@ -151,13 +151,16 @@ async function readStoredRows(
     requestResult(objectStore.getAll() as IDBRequest<unknown[]>),
     requestResult(objectStore.getAllKeys()),
   ]);
-  if (values.length !== keys.length) {
-    throw new OfflineDraftStoreError(
-      "storage_failure",
-      "offline draft keys and rows are inconsistent",
-    );
-  }
-  return values.map((value, index) => ({ key: keys[index]!, value }));
+  const inconsistent = () => new OfflineDraftStoreError(
+    "storage_failure",
+    "offline draft keys and rows are inconsistent",
+  );
+  if (values.length !== keys.length) throw inconsistent();
+  return values.map((value, index) => {
+    const key = keys[index];
+    if (key === undefined) throw inconsistent();
+    return { key, value };
+  });
 }
 
 function mapStorageError(error: unknown): Error {

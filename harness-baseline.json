@@ -70,15 +70,8 @@
     "apps/client/app/youroku-compose/components.tsx": 2
   },
   "raw-timer": {
-    "apps/api/src/domain/ai/dispatch-worker.ts": 2,
-    "apps/api/src/domain/ai/gemini-image-adapter.ts": 1,
     "apps/client/app/ai-results/model.ts": 1,
     "apps/client/app/app-shell-model.ts": 1,
     "apps/client/app/text-generation/hooks.ts": 1
-  },
-  "type-escape": {
-    "apps/api/src/domain/content/text-documents.ts": 2,
-    "apps/api/src/domain/files/lifecycle.ts": 2,
-    "apps/api/src/domain/usage/index.ts": 1
   }
 }
