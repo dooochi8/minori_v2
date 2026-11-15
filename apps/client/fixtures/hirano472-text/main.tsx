@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useKeyedLayoutSubscription, useKeyedSubscription } from "../../app/platform/use-keyed-subscription.js";
+import { useLatest } from "../../app/platform/use-latest.js";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, useSearchParams } from "react-router";
 import { MAIL_REPLY_FIXTURES, SEISAKU_FIXTURES, YOUROKU_FIXTURES, mailInputToWire, seisakuInputToWire, yourokuInputToWire, isTextFeatureId, decodeTextDraft, TEXT_FIELDS, type TextDraft, type TextFeatureId } from "@minori/contracts";
@@ -6,6 +8,10 @@ import { restoreSession } from "../../app/app-shell-model";
 import { useTextGeneration, type TextRunReceipt, type TextSubmissionResult } from "../../app/text-generation/hooks";
 import { PersistentTextEditor, useTextEditorTarget, type TextEditorState, type TextEditorSeed } from "../../app/shared-form/persistent-editor";
 import "../../app/shared-form/styles.css";
+
+function manualTemplate(featureId: TextFeatureId): string {
+  return JSON.stringify(Object.fromEntries(TEXT_FIELDS[featureId].map((field,index)=>[field,index===0?"":` 生成前の編集 ${field}\n\n末尾  `])));
+}
 
 function Fixture() {
   const [params, setParams] = useSearchParams();
@@ -22,19 +28,22 @@ function Fixture() {
   const [submission, setSubmission] = useState<TextSubmissionResult<TextFeatureId> | null>(null);
   const editorCurrent = useRef<TextEditorState | null>(null);
   const [queryText, setQueryText] = useState("");
-  const [manualText, setManualText] = useState('{}');
+  const [manualText, setManualText] = useState(() => manualTemplate(featureId));
   const [useManual, setUseManual] = useState(false);
   const [artifact, setArtifact] = useState<string | null>(null);
   const fixtureInput = featureId === "mail" ? mailInputToWire(MAIL_REPLY_FIXTURES[0].input) : featureId === "seisaku" ? seisakuInputToWire(SEISAKU_FIXTURES[0].input) : yourokuInputToWire(YOUROKU_FIXTURES[0].input);
   const [input, setInput] = useState(JSON.stringify(fixtureInput, null, 2));
   const generation = useTextGeneration({ featureId, organizationId, userId, onUnauthorized: () => setUserId("") });
-  useEffect(() => { void restoreSession().then((s) => { if (s.kind === "authenticated") setUserId(s.session.user.id); }); }, []);
-  useEffect(() => { setInput(JSON.stringify(fixtureInput, null, 2)); setArtifact(null); setPhase("input"); setCarry(null); setUseManual(false); setEditorState(null); editorCurrent.current = null; setAccepted(null); setSubmission(null); setManualText(JSON.stringify(Object.fromEntries(TEXT_FIELDS[featureId].map((field,index)=>[field,index===0?"":` 生成前の編集 ${field}\n\n末尾  `])))); }, [featureId, organizationId, userId]);
+  useKeyedSubscription("restore-session", () => { void restoreSession().then((s) => { if (s.kind === "authenticated") setUserId(s.session.user.id); }); });
+  const scopeKey = JSON.stringify([featureId, organizationId, userId]);
+  const [trackedScope, setTrackedScope] = useState(scopeKey);
+  if (trackedScope !== scopeKey) { setTrackedScope(scopeKey); setInput(JSON.stringify(fixtureInput, null, 2)); setArtifact(null); setPhase("input"); setCarry(null); setUseManual(false); setEditorState(null); setAccepted(null); setSubmission(null); setManualText(manualTemplate(featureId)); }
+  useKeyedLayoutSubscription(scopeKey, () => { editorCurrent.current = null; });
   const run = generation.state.kind === "ready" ? generation.state.run : null;
   const result = run?.status === "succeeded" && run.result?.kind !== "image" ? run.result : null;
   const editableArtifact = params.get("artifactId") ?? artifact ?? result?.reference ?? null;
   const target = useTextEditorTarget(generation.client, editableArtifact);
-  const liveTarget = useRef(target); liveTarget.current = target;
+  const liveTarget = useLatest(target);
   const handoff: TextEditorSeed | undefined = useMemo(() => target && result?.reference === target.artifactId && generation.state.kind === "ready" && carry?.receipt.target === generation.state.target ? {target,value:carry.value} : undefined, [target,result,carry,generation.state]);
   const editorIdle = () => target === null || (editorCurrent.current?.kind === "ready" && editorCurrent.current.target === target && editorCurrent.current.operation === null);
   const generationClosed = generation.state.kind === "error" || generation.state.kind === "observation_failed";

@@ -1,4 +1,5 @@
 import { readBoundedJson } from "../bounded-json.js";
+import { waitFor } from "../platform/scheduler.js";
 
 export const AI_RUN_HISTORY_LIMIT = 20;
 export const AI_RUN_RESPONSE_MAX_BYTES = 512 * 1024;
@@ -563,21 +564,6 @@ async function consumeSse(
   }
 }
 
-function waitForRetry(delayMs: number, signal: AbortSignal | undefined): Promise<boolean> {
-  if (signal?.aborted) return Promise.resolve(false);
-  return new Promise((resolve) => {
-    const timer = setTimeout(() => {
-      signal?.removeEventListener("abort", onAbort);
-      resolve(true);
-    }, delayMs);
-    function onAbort() {
-      clearTimeout(timer);
-      resolve(false);
-    }
-    signal?.addEventListener("abort", onAbort, { once: true });
-  });
-}
-
 export async function observeAiRunEvents(
   options: ObserveAiRunEventsOptions,
 ): Promise<AiRunObservationResult> {
@@ -651,7 +637,7 @@ export async function observeAiRunEvents(
       reconnects += 1;
     }
     if (reconnects > maxReconnects) return { kind: "exhausted", lastSequence: cursor };
-    const waited = await waitForRetry(
+    const waited = await waitFor(
       AI_RUN_SSE_BACKOFF_MS[Math.min(reconnects - 1, AI_RUN_SSE_BACKOFF_MS.length - 1)] ?? 800,
       options.signal,
     );
