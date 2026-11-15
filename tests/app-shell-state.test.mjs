@@ -19,6 +19,23 @@ import {
   writeThemePreference,
 } from "../apps/client/app/app-shell-model.ts";
 
+const realSchedule = (delayMs, task) => {
+  const id = setTimeout(task, delayMs);
+  return () => clearTimeout(id);
+};
+
+function manualSchedule() {
+  const pending = [];
+  const schedule = (delayMs, task) => {
+    const entry = { delayMs, task, cancelled: false };
+    pending.push(entry);
+    return () => {
+      entry.cancelled = true;
+    };
+  };
+  return { schedule, pending };
+}
+
 const authenticatedSession = {
   status: "authenticated",
   user: { id: "user-1", name: "みのり先生", email: "teacher@example.test" },
@@ -108,7 +125,7 @@ test("明示操作のactivityは間隔内の連打を抑え、通信失敗は次
     calls.push({ input, init });
     return responses.shift();
   };
-  const tracker = createSessionActivityTracker({ intervalMs: 5_000, now: () => now });
+  const tracker = createSessionActivityTracker({ schedule: realSchedule, intervalMs: 5_000, now: () => now });
 
   assert.equal(await tracker.record(request), "failed");
   assert.equal(await tracker.record(request), "recorded");
@@ -131,7 +148,7 @@ test("activityの同時実行を1回にまとめ、401をSession失効として�
     release = resolve;
   });
   let callCount = 0;
-  const tracker = createSessionActivityTracker({ intervalMs: 1_000 });
+  const tracker = createSessionActivityTracker({ schedule: realSchedule, intervalMs: 1_000 });
   const request = async () => {
     callCount += 1;
     await pending;
@@ -157,7 +174,7 @@ test("古いactivity応答は現在のSession trackerが変わったら失効さ
 
 test("応答がハングしてもactivityのin-flightを解放し、次の操作を再試行できる", async () => {
   let callCount = 0;
-  const tracker = createSessionActivityTracker({ timeoutMs: 5 });
+  const tracker = createSessionActivityTracker({ schedule: realSchedule, timeoutMs: 5 });
   const request = async () => {
     callCount += 1;
     if (callCount === 1) return new Promise(() => {});
@@ -188,7 +205,7 @@ test("レスポンス本文のstallもactivity timeoutで中断し、次の操�
     if (callCount === 1) return new Response(stalledBody, { status: 200 });
     return new Response("{}", { status: 200 });
   };
-  const tracker = createSessionActivityTracker({ timeoutMs: 20 });
+  const tracker = createSessionActivityTracker({ schedule: realSchedule, timeoutMs: 20 });
 
   assert.equal(await tracker.record(request), "failed");
   assert.equal(cancelled, true);
@@ -211,12 +228,12 @@ test("同一emailのrestore世代を跨ぐ旧401は新しいrecord購読者へ�
     }
     return new Response("{}", { status: 200 });
   };
-  const oldTracker = getSharedSessionActivityTracker("same@example.test");
+  const oldTracker = getSharedSessionActivityTracker("same@example.test", realSchedule);
   const oldGeneration = oldTracker.getGeneration();
   const oldResult = oldTracker.record(request, oldGeneration);
   await Promise.resolve();
 
-  const currentTracker = getSharedSessionActivityTracker("same@example.test");
+  const currentTracker = getSharedSessionActivityTracker("same@example.test", realSchedule);
   const currentGeneration = currentTracker.getGeneration();
   const currentResult = currentTracker.record(request, currentGeneration);
   assert.equal(currentTracker, oldTracker);
@@ -241,6 +258,7 @@ test("restore世代を進めても既存activityの間隔抑制を維持する",
   let now = 1_000;
   let callCount = 0;
   const tracker = createSessionActivityTracker({
+    schedule: realSchedule,
     intervalMs: 5_000,
     now: () => now,
   });
@@ -269,7 +287,7 @@ test("reset後に旧activityの成功応答で間隔抑制を復活させない"
     }
     return new Response("{}", { status: 200 });
   };
-  const tracker = createSessionActivityTracker({ intervalMs: 5_000 });
+  const tracker = createSessionActivityTracker({ schedule: realSchedule, intervalMs: 5_000 });
   const oldResult = tracker.record(request);
   await Promise.resolve();
   tracker.reset();
@@ -355,4 +373,32 @@ test("Storage getter自体が失敗してもテーマ読取と保存を画面へ
   assert.equal(readThemePreference(blockedStorage), "system");
   assert.equal(writeThemePreference(blockedStorage, "dark"), false);
   assert.equal(getterCalls, 2);
+});
+
+test("activityの要求期限は注入したschedulerで既定5秒に設定し、応答が先なら取り消す", async () => {
+  const { schedule, pending } = manualSchedule();
+  const tracker = createSessionActivityTracker({ schedule });
+
+  assert.equal(await tracker.record(async () => new Response("{}", { status: 200 })), "recorded");
+  assert.equal(pending.length, 1);
+  assert.equal(pending[0].delayMs, 5_000);
+  assert.equal(pending[0].cancelled, true);
+});
+
+test("注入したschedulerの期限が先に来ると要求を中断してfailedを返す", async () => {
+  const { schedule, pending } = manualSchedule();
+  const tracker = createSessionActivityTracker({ schedule, timeoutMs: 1_000 });
+  let aborted = false;
+  const result = tracker.record((_path, init) => {
+    init.signal.addEventListener("abort", () => {
+      aborted = true;
+    });
+    return new Promise(() => {});
+  });
+
+  await Promise.resolve();
+  assert.equal(pending[0].delayMs, 1_000);
+  pending[0].task();
+  assert.equal(await result, "failed");
+  assert.equal(aborted, true);
 });
