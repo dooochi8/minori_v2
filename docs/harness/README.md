@@ -1,0 +1,46 @@
+# 検証パイプライン（ハーネス段階2）
+
+レビューの中心を「コードを1行ずつ読む」から「エージェントが実際に動かして作った検証成果物を見る」へ移すための仕組み。段階1（決定論的制約: `harness-check`、oxlint、境界チェック）の上に積む。段階の定義は dev-base の `docs/harness.md`「段階的な発展」、規範は [AGENTS.md](../../AGENTS.md#エージェント行動規範ハーネス)。
+
+追跡は Linear の HIRANO-502（子: HIRANO-503〜506）。段階3の設計は HIRANO-507。
+
+## 構成
+
+| 部品 | 置き場所 | 役割 | ずれの検出 |
+|---|---|---|---|
+| 機能マップ | [feature-map.md](feature-map.md)、`feature-map.json` | 画面・UI要素・ナビ・Feature Manifest の共通語彙 | `tests/feature-map.test.mjs` |
+| 機能マップ生成 | `scripts/feature-map.mjs` | ルート定義・画面のソース・Manifest・検証レシピから生成 | 同上 |
+| 検証レシピ | `.agents/skills/verify/features/` | 機能ごとの入口・操作・観測点 | 全画面のレシピ所属を検査 |
+| ドライバ | `scripts/verify-app.mjs`（`pnpm drive`） | client・api の起動、doctor、前提データ、シナリオ実行、cleanup | `tests/verify-app.test.mjs` |
+| シナリオ | `.agents/skills/verify/scenarios/` | Playwright で利用者の経路を操作し証跡を残す | シナリオとマップ・レシピの対応を検査 |
+| 手順 | `.agents/skills/verify/references/runtime.md` | エージェントが初見で読む起動・証跡・後片付け | — |
+
+## 流れ
+
+```mermaid
+flowchart LR
+  code[routes.ts・画面・Manifest] --> gen[feature-map.mjs]
+  recipes[検証レシピ] --> gen
+  gen --> map[機能マップ]
+  map --> agent[エージェント]
+  agent --> drive[pnpm drive launch / run]
+  drive --> evidence[summary.md・PNG・aria.yml]
+  evidence --> pr[PRの検証成果物]
+  pr --> human[人間のレビュー]
+```
+
+1. 画面やルートを変えたら `pnpm feature-map --write` で機能マップを更新し、担当レシピの `screens` を直す。忘れると `pnpm verify` のテストが落ちる。
+2. 変更した機能のレシピを開き、`pnpm drive` で起動して全入口を操作する。
+3. `summary.md` とスクリーンショットをPRに貼る。人間はまず成果物を見て、気になった箇所だけコードを読む。
+
+## 証跡の原則
+
+- 実際の利用者経路を通す。前提データの seed は前提づくりとして分けて書く。
+- 操作と結果の両方を残し、画面と一緒に API の状態コードや Cookie を確かめる。
+- 失敗・未対応・未実施を成功として報告しない。証跡と動画は Git に入れない（`.artifacts/` は無視設定済み）。
+
+## 既知の制約
+
+- メール配送はローカルで `unavailable`。メール確認と招待の受け入れは画面だけでは完了できず、seed や HIRANO-421 の手順に頼る。
+- AI App は Feature Manifest の `runnable` がすべて false。実行の成功は画面から確かめられない。
+- Safari・実機・VoiceOver は対象外（HIRANO-421 と iOS の各イシュー）。

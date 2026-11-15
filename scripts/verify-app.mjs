@@ -1,0 +1,543 @@
+import { spawn, spawnSync } from "node:child_process";
+import { randomBytes, randomUUID } from "node:crypto";
+import { closeSync, openSync } from "node:fs";
+import { access, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import net from "node:net";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { loadDevelopmentConfig, repositoryRoot, validateDevelopmentConfig } from "./cloudflare-dev.mjs";
+
+export { repositoryRoot };
+
+export const runsDirectory = ".artifacts/verify-app";
+export const scenariosDirectory = ".agents/skills/verify/scenarios";
+export const DEFAULT_PORTS = Object.freeze({ api: 18787, web: 15173 });
+export const DATABASE_NAME = "minori-v2-dev";
+export const ROLES = Object.freeze(["owner", "admin", "member"]);
+
+const READY_TIMEOUT_MS = 120_000;
+
+export function parseArgs(argv) {
+  const positional = [];
+  const options = {};
+  for (let index = 0; index < argv.length; index += 1) {
+    const token = argv[index];
+    if (!token.startsWith("--")) {
+      positional.push(token);
+      continue;
+    }
+    const [key, inline] = token.slice(2).split("=", 2);
+    if (inline !== undefined) options[key] = inline;
+    else if (argv[index + 1] !== undefined && !argv[index + 1].startsWith("--")) options[key] = argv[++index];
+    else options[key] = true;
+  }
+  return { command: positional[0] ?? "help", positional: positional.slice(1), options };
+}
+
+export function newRunId(now = new Date(), random = randomBytes(3).toString("hex")) {
+  const stamp = now.toISOString().replace(/[-:]/gu, "").replace(/\.\d+Z$/u, "Z");
+  return `${stamp}-${random}`;
+}
+
+export function parseViewport(value) {
+  if (value === undefined || value === true) return { width: 1280, height: 800 };
+  const match = /^(\d{3,4})x(\d{3,4})$/u.exec(String(value));
+  if (!match) throw new Error(`--viewport は 幅x高さ（例 320x640）で指定する: ${value}`);
+  return { width: Number(match[1]), height: Number(match[2]) };
+}
+
+export function runPaths(runId, root = repositoryRoot) {
+  const runDirectory = path.join(root, runsDirectory, runId);
+  return {
+    runDirectory,
+    runFile: path.join(runDirectory, "run.json"),
+    stateDirectory: path.join(runDirectory, "state"),
+    logsDirectory: path.join(runDirectory, "logs"),
+    evidenceDirectory: path.join(runDirectory, "evidence"),
+  };
+}
+
+export function localApiConfig(config, { webOrigin, assetsDirectory, root = repositoryRoot }) {
+  validateDevelopmentConfig(config);
+  const local = structuredClone(config);
+  local.$schema = path.join(root, "apps/api/node_modules/wrangler/config-schema.json");
+  local.account_id = "00000000000000000000000000000001";
+  local.main = path.join(root, "apps/api/src/index.ts");
+  local.assets.directory = assetsDirectory;
+  local.observability.enabled = false;
+  local.env.development.vars.AUTH_TRUSTED_ORIGIN = webOrigin;
+  local.env.development.vars.AUTH_EMAIL_DELIVERY = "unavailable";
+  const database = local.env.development.d1_databases[0];
+  database.database_id = "00000000-0000-4000-8000-000000000001";
+  database.migrations_dir = path.join(root, "packages/db/drizzle");
+  for (const bucket of local.env.development.r2_buckets) bucket.remote = false;
+  database.remote = false;
+  return local;
+}
+
+function sqlString(value) {
+  return `'${String(value).replaceAll("'", "''")}'`;
+}
+
+export function seedStatements({ email, verified, garden, role, organizationId, memberId, slug, now }) {
+  const statements = [];
+  if (verified) statements.push(`UPDATE user SET email_verified = 1 WHERE email = ${sqlString(email)};`);
+  if (garden) {
+    if (!ROLES.includes(role)) throw new Error(`--role は ${ROLES.join(" / ")} のいずれか: ${role}`);
+    statements.push(
+      `INSERT INTO organization (id, name, slug, created_at) VALUES (${sqlString(organizationId)}, ${sqlString(garden)}, ${sqlString(slug)}, ${now});`,
+      `INSERT INTO organization_states (organization_id, status, created_at_ms, updated_at_ms) VALUES (${sqlString(organizationId)}, 'active', ${now}, ${now});`,
+      `INSERT INTO member (id, organization_id, user_id, role, created_at) SELECT ${sqlString(memberId)}, ${sqlString(organizationId)}, id, ${sqlString(role)}, ${now} FROM user WHERE email = ${sqlString(email)};`,
+      `INSERT INTO membership_states (member_id, organization_id, user_id, status, created_at_ms, updated_at_ms) SELECT ${sqlString(memberId)}, ${sqlString(organizationId)}, id, 'active', ${now}, ${now} FROM user WHERE email = ${sqlString(email)};`,
+    );
+  }
+  return statements;
+}
+
+function isAlive(pid) {
+  if (!pid) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function portIsFree(port) {
+  return new Promise((resolve) => {
+    const server = net.createServer();
+    server.once("error", () => resolve(false));
+    server.listen({ port, host: "127.0.0.1" }, () => server.close(() => resolve(true)));
+  });
+}
+
+async function exists(file) {
+  try {
+    await access(file);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function gitState() {
+  const head = spawnSync("git", ["rev-parse", "HEAD"], { cwd: repositoryRoot, encoding: "utf8" }).stdout.trim();
+  const status = spawnSync("git", ["status", "--porcelain", "--untracked-files=no"], { cwd: repositoryRoot, encoding: "utf8" }).stdout.trim();
+  return { head, dirty: status.length > 0 };
+}
+
+async function readRun(runId) {
+  const id = runId ?? await latestRunId();
+  if (!id) throw new Error("記録された run がない。先に `node scripts/verify-app.mjs launch` を実行する。");
+  const { runFile } = runPaths(id);
+  return JSON.parse(await readFile(runFile, "utf8"));
+}
+
+async function writeRun(run) {
+  await writeFile(runPaths(run.runId).runFile, `${JSON.stringify(run, null, 2)}\n`);
+}
+
+async function latestRunId() {
+  const directory = path.join(repositoryRoot, runsDirectory);
+  if (!await exists(directory)) return null;
+  const ids = (await readdir(directory)).filter((name) => !name.startsWith(".")).sort();
+  return ids.at(-1) ?? null;
+}
+
+function spawnLogged(command, args, { logFile, env, detached }) {
+  const out = openSync(logFile, "a");
+  const child = spawn(command, args, {
+    cwd: repositoryRoot,
+    detached,
+    stdio: ["ignore", out, out],
+    env: { ...process.env, CI: "true", WRANGLER_SEND_METRICS: "false", ...env },
+  });
+  closeSync(out);
+  return child;
+}
+
+function waitForExit(child) {
+  return new Promise((resolve, reject) => {
+    child.once("error", reject);
+    child.once("exit", (code) => resolve(code ?? 1));
+  });
+}
+
+async function waitForUrl(url, { timeoutMs = READY_TIMEOUT_MS, alive = () => true } = {}) {
+  const deadline = Date.now() + timeoutMs;
+  let lastError = "no response";
+  while (Date.now() < deadline) {
+    if (!alive()) throw new Error(`${url} の起動前にプロセスが終了した`);
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(5_000) });
+      if (response.ok) return response;
+      lastError = `HTTP ${response.status}`;
+    } catch (error) {
+      lastError = error.message;
+    }
+    await new Promise((resolve) => { setTimeout(resolve, 500); });
+  }
+  throw new Error(`${url} が ${timeoutMs}ms 以内に応答しない（${lastError}）`);
+}
+
+function wrangler(args) {
+  return ["--filter", "@minori/api", "exec", "wrangler", ...args];
+}
+
+function localOptions(run) {
+  return ["--config", run.apiConfig, "--env", "development", "--local", "--persist-to", run.stateDirectory];
+}
+
+async function launch(options) {
+  const runId = options["run-id"] ?? newRunId();
+  const ports = { api: Number(options["api-port"] ?? DEFAULT_PORTS.api), web: Number(options["web-port"] ?? DEFAULT_PORTS.web) };
+  for (const [name, port] of Object.entries(ports)) {
+    if (!await portIsFree(port)) {
+      throw new Error(`${name} のポート ${port} は使用中。ほかのインスタンスを操作しないため停止する。別ポートは --${name}-port で指定する。`);
+    }
+  }
+  const paths = runPaths(runId);
+  if (await exists(paths.runFile)) throw new Error(`run ${runId} は既にある`);
+  await Promise.all([paths.stateDirectory, paths.logsDirectory, paths.evidenceDirectory].map((directory) => mkdir(directory, { recursive: true })));
+
+  const webOrigin = `http://localhost:${ports.web}`;
+  const apiOrigin = `http://127.0.0.1:${ports.api}`;
+  const apiConfig = path.join(paths.stateDirectory, "wrangler.dev.jsonc");
+  const assetsDirectory = path.join(paths.stateDirectory, "unused-assets");
+  await mkdir(assetsDirectory);
+  await writeFile(apiConfig, `${JSON.stringify(localApiConfig(await loadDevelopmentConfig(), { webOrigin, assetsDirectory }), null, 2)}\n`);
+  await writeFile(path.join(paths.stateDirectory, ".dev.vars.development"), `AUTH_SECRET=${randomBytes(32).toString("hex")}\n`, { mode: 0o600 });
+
+  const run = {
+    runId,
+    startedAt: new Date().toISOString(),
+    git: gitState(),
+    ports,
+    webOrigin,
+    apiOrigin,
+    apiConfig,
+    stateDirectory: paths.stateDirectory,
+    logsDirectory: paths.logsDirectory,
+    evidenceDirectory: paths.evidenceDirectory,
+    processes: {},
+    seeded: [],
+    cleanedAt: null,
+  };
+  await writeRun(run);
+
+  const migrate = spawnLogged("pnpm", wrangler(["d1", "migrations", "apply", DATABASE_NAME, ...localOptions(run)]), {
+    logFile: path.join(paths.logsDirectory, "migrate.log"), detached: false,
+  });
+  const migrated = await waitForExit(migrate);
+  if (migrated !== 0) throw new Error(`ローカルD1のmigrationが失敗した（exit ${migrated}）。${paths.logsDirectory}/migrate.log を見る。`);
+
+  const api = spawnLogged("pnpm", wrangler(["dev", ...localOptions(run), "--ip", "127.0.0.1", "--port", String(ports.api), "--log-level", "warn"]), {
+    logFile: path.join(paths.logsDirectory, "api.log"), detached: true,
+  });
+  run.processes.api = api.pid;
+  const web = spawnLogged("pnpm", ["--filter", "@minori/client", "exec", "react-router", "dev", "--host", "127.0.0.1", "--port", String(ports.web), "--strictPort"], {
+    logFile: path.join(paths.logsDirectory, "web.log"), detached: true, env: { MINORI_API_ORIGIN: apiOrigin },
+  });
+  run.processes.web = web.pid;
+  api.unref();
+  web.unref();
+  await writeRun(run);
+
+  try {
+    await waitForUrl(`${apiOrigin}/api/health`, { alive: () => isAlive(api.pid) });
+    await waitForUrl(`${webOrigin}/`, { alive: () => isAlive(web.pid) });
+  } catch (error) {
+    await cleanup({ "run-id": runId });
+    throw error;
+  }
+  run.readyAt = new Date().toISOString();
+  await writeRun(run);
+  console.log(JSON.stringify({ runId, webOrigin, apiOrigin, evidenceDirectory: paths.evidenceDirectory }, null, 2));
+}
+
+async function check(name, action) {
+  try {
+    const detail = await action();
+    return { name, ok: true, detail };
+  } catch (error) {
+    return { name, ok: false, detail: error.message };
+  }
+}
+
+export async function doctorChecks(run, current = gitState()) {
+  return Promise.all([
+    check("run は後片付け前", async () => {
+      if (run.cleanedAt) throw new Error(`cleanup 済み（${run.cleanedAt}）`);
+      return run.runId;
+    }),
+    check("API プロセスが生きている", async () => {
+      if (!isAlive(run.processes.api)) throw new Error(`pid ${run.processes.api} がない`);
+      return `pid ${run.processes.api}`;
+    }),
+    check("Web プロセスが生きている", async () => {
+      if (!isAlive(run.processes.web)) throw new Error(`pid ${run.processes.web} がない`);
+      return `pid ${run.processes.web}`;
+    }),
+    check("API /api/health", async () => {
+      const response = await fetch(`${run.apiOrigin}/api/health`, { signal: AbortSignal.timeout(5_000) });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return JSON.stringify(await response.json());
+    }),
+    check("Web から API への proxy", async () => {
+      const response = await fetch(`${run.webOrigin}/api/health`, { signal: AbortSignal.timeout(5_000) });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return `HTTP ${response.status}`;
+    }),
+    check("Web の画面", async () => {
+      const response = await fetch(`${run.webOrigin}/`, { signal: AbortSignal.timeout(10_000) });
+      const body = await response.text();
+      if (!response.ok || !body.includes("<html lang=\"ja\"")) throw new Error(`HTTP ${response.status}、minori の HTML ではない`);
+      return `HTTP ${response.status}`;
+    }),
+    check("起動時と同じコミット", async () => {
+      if (current.head !== run.git.head) throw new Error(`起動時 ${run.git.head} / 現在 ${current.head}。launch し直す。`);
+      return `${current.head}${current.dirty ? "（未コミットの変更あり）" : ""}`;
+    }),
+  ]);
+}
+
+async function doctor(options) {
+  const run = await readRun(options["run-id"]);
+  const results = await doctorChecks(run);
+  for (const result of results) console.log(`${result.ok ? "OK " : "NG "} ${result.name}: ${result.detail}`);
+  if (results.some((result) => !result.ok)) process.exitCode = 1;
+}
+
+async function seedUser(options) {
+  const run = await readRun(options["run-id"]);
+  const email = options.email ?? `verify-${randomUUID()}@example.invalid`;
+  const password = options.password ?? `verify-only-${randomBytes(6).toString("hex")}`;
+  const name = options.name ?? "検証ユーザー";
+  const response = await fetch(`${run.apiOrigin}/api/auth/sign-up/email`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: run.webOrigin },
+    body: JSON.stringify({ name, email, password }),
+  });
+  if (response.status !== 202 && response.status !== 200) {
+    throw new Error(`登録APIが ${response.status} を返した: ${await response.text()}`);
+  }
+  const organizationId = randomUUID();
+  const statements = seedStatements({
+    email,
+    verified: options.verified === true,
+    garden: typeof options.garden === "string" ? options.garden : null,
+    role: options.role ?? "owner",
+    organizationId,
+    memberId: randomUUID(),
+    slug: `verify-${organizationId.slice(0, 8)}`,
+    now: Date.now(),
+  });
+  if (statements.length > 0) {
+    const result = spawnSync("pnpm", wrangler(["d1", "execute", DATABASE_NAME, ...localOptions(run), "--command", statements.join(" ")]), {
+      cwd: repositoryRoot, encoding: "utf8", env: { ...process.env, CI: "true", WRANGLER_SEND_METRICS: "false" },
+    });
+    if (result.status !== 0) throw new Error(`ローカルD1への前提データ投入が失敗した:\n${result.stderr || result.stdout}`);
+  }
+  const record = {
+    email,
+    password,
+    name,
+    verified: options.verified === true,
+    garden: typeof options.garden === "string" ? { organizationId, name: options.garden, role: options.role ?? "owner" } : null,
+  };
+  run.seeded.push(record);
+  await writeRun(run);
+  console.log(JSON.stringify(record, null, 2));
+}
+
+export function loadPlaywright(requireFrom = createRequire(import.meta.url)) {
+  const specifier = process.env.MINORI_PLAYWRIGHT_MODULE ?? "playwright";
+  try {
+    return requireFrom(specifier);
+  } catch (error) {
+    throw new Error(`Playwright（${specifier}）を読み込めない。クラウド環境は導入済み。ローカルでは \`npm i -g playwright && npx playwright install chromium\` 後に NODE_PATH を通すか、MINORI_PLAYWRIGHT_MODULE で場所を指定する。（${error.message}）`);
+  }
+}
+
+async function resolveScenario(name) {
+  const candidates = [path.resolve(name), path.join(repositoryRoot, scenariosDirectory, `${name}.mjs`)];
+  for (const candidate of candidates) {
+    if (candidate.endsWith(".mjs") && await exists(candidate)) return candidate;
+  }
+  throw new Error(`シナリオ ${name} がない。${scenariosDirectory}/ を見る。`);
+}
+
+export function renderSummary(result) {
+  const lines = [
+    `# 検証結果: ${result.scenario}`,
+    "",
+    `- 結果: ${result.status === "passed" ? "成功" : "失敗"}`,
+    `- run: \`${result.runId}\` / コミット \`${result.git.head}\`${result.git.dirty ? "（未コミットの変更あり）" : ""}`,
+    `- 画面サイズ: ${result.viewport.width}x${result.viewport.height}`,
+    `- 開始: ${result.startedAt} / 終了: ${result.finishedAt}`,
+    `- コンソールエラー: ${result.consoleErrors.length} 件 / 5xx 応答: ${result.serverErrors.length} 件`,
+    "",
+    "## 操作と結果",
+    "",
+    "| # | 操作 | 画面 | URL | スクリーンショット |",
+    "|---|---|---|---|---|",
+    ...result.steps.map((step, index) => `| ${index + 1} | ${step.name} | ${step.screen ?? "—"} | \`${step.url}\` | [${step.screenshot}](${step.screenshot}) |`),
+  ];
+  if (result.consoleErrors.length > 0 || result.serverErrors.length > 0) {
+    lines.push("", "## コンソールエラーと5xx応答", "", ...[...result.consoleErrors, ...result.serverErrors].map((entry) => `- \`${entry}\``));
+  }
+  if (result.error) lines.push("", "## 失敗", "", "```text", result.error, "```");
+  return `${lines.join("\n")}\n`;
+}
+
+async function runScenario(name, options) {
+  const run = await readRun(options["run-id"]);
+  if (run.cleanedAt) throw new Error(`run ${run.runId} は cleanup 済み`);
+  const scenarioFile = await resolveScenario(name);
+  const scenario = await import(pathToFileURL(scenarioFile).href);
+  const viewport = parseViewport(options.viewport);
+  const scenarioName = path.basename(scenarioFile, ".mjs");
+  const directory = path.join(run.evidenceDirectory, `${newRunId()}-${scenarioName}`);
+  await mkdir(directory, { recursive: true });
+
+  const { chromium } = loadPlaywright();
+  const browser = await chromium.launch();
+  const context = await browser.newContext({ baseURL: run.webOrigin, viewport, locale: "ja-JP", timezoneId: "Asia/Tokyo" });
+  const page = await context.newPage();
+  const result = {
+    scenario: scenarioName,
+    runId: run.runId,
+    git: gitState(),
+    viewport,
+    startedAt: new Date().toISOString(),
+    steps: [],
+    consoleErrors: [],
+    serverErrors: [],
+    status: "passed",
+    error: null,
+  };
+  page.on("console", (message) => { if (message.type() === "error") result.consoleErrors.push(message.text()); });
+  page.on("response", (response) => { if (response.status() >= 500) result.serverErrors.push(`${response.status()} ${response.url()}`); });
+
+  const step = async (stepName, { screen = null, fullPage = true } = {}) => {
+    const index = String(result.steps.length + 1).padStart(2, "0");
+    const screenshot = `${index}.png`;
+    await page.screenshot({ path: path.join(directory, screenshot), fullPage });
+    const aria = await page.locator("body").ariaSnapshot();
+    await writeFile(path.join(directory, `${index}.aria.yml`), `${aria}\n`);
+    result.steps.push({ name: stepName, screen, url: new URL(page.url()).pathname + new URL(page.url()).search, screenshot, aria: `${index}.aria.yml` });
+  };
+  const login = async (account) => {
+    await page.goto("/login");
+    await page.getByLabel("メールアドレス", { exact: true }).fill(account.email);
+    await page.getByLabel("パスワード", { exact: true }).fill(account.password);
+    const response = page.waitForResponse((candidate) => candidate.url().endsWith("/api/auth/sign-in/email"));
+    await page.getByRole("button", { name: "ログイン", exact: true }).click();
+    return (await response).status();
+  };
+  const account = (selector) => {
+    const found = run.seeded.filter((record) => selector === undefined || selector === true || record.email === selector);
+    if (found.length === 0) throw new Error("seed-user で作った利用者がいない");
+    return found.at(-1);
+  };
+
+  try {
+    await scenario.default({ page, context, run, step, login, account, options, expect: assertion });
+  } catch (error) {
+    result.status = "failed";
+    result.error = error.stack ?? String(error);
+    await page.screenshot({ path: path.join(directory, "failure.png"), fullPage: true }).catch(() => undefined);
+  } finally {
+    result.finishedAt = new Date().toISOString();
+    await browser.close();
+    await writeFile(path.join(directory, "result.json"), `${JSON.stringify(result, null, 2)}\n`);
+    await writeFile(path.join(directory, "summary.md"), renderSummary(result));
+  }
+  console.log(`${result.status === "passed" ? "成功" : "失敗"}: ${path.relative(repositoryRoot, directory)}/summary.md`);
+  if (result.status !== "passed") {
+    console.error(result.error);
+    process.exitCode = 1;
+  }
+}
+
+export function assertion(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+async function killGroup(pid) {
+  if (!isAlive(pid)) return "既に終了";
+  try {
+    process.kill(-pid, "SIGTERM");
+  } catch {
+    process.kill(pid, "SIGTERM");
+  }
+  const deadline = Date.now() + 10_000;
+  while (Date.now() < deadline && isAlive(pid)) await new Promise((resolve) => { setTimeout(resolve, 200); });
+  if (isAlive(pid)) {
+    try {
+      process.kill(-pid, "SIGKILL");
+    } catch {
+      process.kill(pid, "SIGKILL");
+    }
+    return "SIGKILL";
+  }
+  return "SIGTERM";
+}
+
+async function cleanup(options) {
+  const run = await readRun(options["run-id"]);
+  const stopped = {};
+  for (const [name, pid] of Object.entries(run.processes)) stopped[name] = await killGroup(pid);
+  await rm(run.stateDirectory, { recursive: true, force: true });
+  run.cleanedAt = new Date().toISOString();
+  run.stopped = stopped;
+  await writeRun(run);
+  console.log(JSON.stringify({ runId: run.runId, stopped, evidenceDirectory: run.evidenceDirectory, logsDirectory: run.logsDirectory }, null, 2));
+}
+
+async function listRuns() {
+  const directory = path.join(repositoryRoot, runsDirectory);
+  if (!await exists(directory)) {
+    console.log("run はない");
+    return;
+  }
+  for (const id of (await readdir(directory)).sort()) {
+    const run = JSON.parse(await readFile(runPaths(id).runFile, "utf8").catch(() => "null"));
+    if (run) console.log(`${id}\t${run.cleanedAt ? "cleanup済み" : "起動中"}\t${run.webOrigin}\t${run.git.head.slice(0, 12)}`);
+  }
+}
+
+const HELP = `使い方: node scripts/verify-app.mjs <command> [options]
+
+  launch     [--run-id ID] [--api-port 18787] [--web-port 15173]
+  doctor     [--run-id ID]
+  seed-user  [--run-id ID] [--email E] [--password P] [--name N] [--verified] [--garden 園名] [--role owner|admin|member]
+  run        <scenario> [--run-id ID] [--viewport 320x640] [--as EMAIL]
+  cleanup    [--run-id ID]
+  list
+
+--run-id を省略すると最新の run を使う。証跡は ${runsDirectory}/<run>/evidence/ に残り、cleanup では消さない。`;
+
+async function main(argv) {
+  const { command, positional, options } = parseArgs(argv);
+  if (command === "launch") return launch(options);
+  if (command === "doctor") return doctor(options);
+  if (command === "seed-user") return seedUser(options);
+  if (command === "run") {
+    if (!positional[0]) throw new Error("シナリオ名を指定する");
+    return runScenario(positional[0], options);
+  }
+  if (command === "cleanup") return cleanup(options);
+  if (command === "list") return listRuns();
+  console.log(HELP);
+  if (command !== "help") process.exitCode = 64;
+}
+
+if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
+  main(process.argv.slice(2)).catch((error) => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
+}

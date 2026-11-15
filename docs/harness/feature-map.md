@@ -1,0 +1,319 @@
+# 機能マップ
+
+利用者から見た画面・UI要素の一覧。エージェントと人間は、画面を `画面ID`（例 `mail`）、要素を `画面ID › 種類「名前」`（例 `login › ボタン「ログイン」`）で指す。
+
+このファイルは `node scripts/feature-map.mjs --write` が生成する。手で編集しない。元データは `apps/client/app/routes.ts`、`apps/client/app/app-shell.tsx`、`packages/contracts/src/feature-manifest.ts`、`.agents/skills/verify/features/*.md`。ずれは `tests/feature-map.test.mjs` が検出する。各画面の操作手順は検証レシピ（[一覧](../../.agents/skills/verify/features/README.md)）を参照する。
+
+抽出するのはソースに直書きされた文字列だけ。状態や変数で変わる文言は含まない。実画面の名前は検証時にアクセシビリティツリーで確かめる。
+
+## 画面一覧
+
+| 画面ID | パス | タイトル | Manifest | 検証レシピ |
+|---|---|---|---|---|
+| `home` | `/` | ホーム \| minori | — | [home-shell](../../.agents/skills/verify/features/home-shell.md) |
+| `login` | `/login` | ログイン \| minori | — | [auth](../../.agents/skills/verify/features/auth.md) |
+| `register` | `/register` | アカウント登録 \| minori | — | [auth](../../.agents/skills/verify/features/auth.md) |
+| `settings` | `/settings` | 設定 \| minori | — | [settings-usage](../../.agents/skills/verify/features/settings-usage.md) |
+| `usage` | `/usage` | 利用状況 \| minori | — | [settings-usage](../../.agents/skills/verify/features/settings-usage.md) |
+| `members` | `/members` | 園の管理 \| minori | — | [garden-admin](../../.agents/skills/verify/features/garden-admin.md) |
+| `invitation` | `/invitation/:invitationId` | 園への招待 \| minori | — | [garden-admin](../../.agents/skills/verify/features/garden-admin.md) |
+| `mail` | `/ai/mail` | メール返信 \| minori | `mail` | [ai-compose](../../.agents/skills/verify/features/ai-compose.md) |
+| `seisaku` | `/ai/seisaku` | 製作レシピ \| minori | `seisaku` | [ai-compose](../../.agents/skills/verify/features/ai-compose.md) |
+| `nurie` | `/ai/nurie` | ぬりえ \| minori | `nurie` | [ai-compose](../../.agents/skills/verify/features/ai-compose.md) |
+| `illust` | `/ai/illust` | イラスト \| minori | `illust` | [ai-compose](../../.agents/skills/verify/features/ai-compose.md) |
+| `youroku` | `/ai/youroku` | 指導要録 \| minori | `youroku` | [ai-compose](../../.agents/skills/verify/features/ai-compose.md) |
+| `shared-form` | `/ai/shared-form` | 共通フォーム \| minori | — | [ai-compose](../../.agents/skills/verify/features/ai-compose.md) |
+| `image-prep` | `/image-prep` | 画像を準備 \| minori | — | [ai-compose](../../.agents/skills/verify/features/ai-compose.md) |
+| `runs` | `/runs` | AI結果 \| minori | — | [ai-results](../../.agents/skills/verify/features/ai-results.md) |
+| `run` | `/runs/:runId` | AI結果の詳細 \| minori | — | [ai-results](../../.agents/skills/verify/features/ai-results.md) |
+| `verify-email` | `/verify-email` | メールアドレスの確認 \| minori | — | [auth](../../.agents/skills/verify/features/auth.md) |
+
+## ナビゲーション
+
+- メインナビゲーション: 「ホーム」→ `/`、「園の管理」→ `/members`、「AI結果」→ `/runs`、「設定」→ `/settings`
+- モバイルナビゲーション: 「ホーム」→ `/`、「園の管理」→ `/members`、「AI結果」→ `/runs`、「設定」→ `/settings`
+
+## Feature Manifest
+
+| featureId | 名前 | ルート | UI | runnable | 画面 |
+|---|---|---|---|---|---|
+| `mail` | メール返信 | `/ai/mail` | form | false | `mail` |
+| `seisaku` | 製作レシピ | `/ai/seisaku` | form | false | `seisaku` |
+| `nurie` | ぬりえ | `/ai/nurie` | form | false | `nurie` |
+| `illust` | イラスト | `/ai/illust` | form | false | `illust` |
+| `unlimited` | minori AI | `/ai/unlimited` | chat | false | なし |
+| `youroku` | 指導要録 | `/ai/youroku` | form | false | `youroku` |
+
+## 検出事項
+
+- Feature Manifest の unlimited（/ai/unlimited）に対応する画面がない
+
+## 画面ごとのUI要素
+
+### `home` — ホーム | minori
+
+- パス: `/`
+- 説明: minoriのAI Appホーム
+- モジュール: `apps/client/app/routes/home.tsx`
+- 専用部品: —
+- 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/garden-selector.tsx`
+- 見出し: `おかえりなさい。`、`使いたいサポートを選ぶ`
+- ボタン: `準備中`
+- ラベル: —
+- aria-label: —
+- リンク先: `/image-prep`
+
+### `login` — ログイン | minori
+
+- パス: `/login`
+- 説明: minoriへ安全にログインします
+- モジュール: `apps/client/app/routes/login.tsx`
+- 専用部品: —
+- 共通部品: —
+- 見出し: `ことばを育てる場所へ、`、`ログイン`、`ログイン状態を確認しています…`、`端末の下書きを確認できません`
+- ボタン: `この端末からログアウト`、`すべてのSessionを失効`、`もう一度確認する`
+- ラベル: `すべての端末からログアウト`、`パスワード`、`メールアドレス`
+- aria-label: —
+- リンク先: `/`、`/login`、`/register`
+
+### `register` — アカウント登録 | minori
+
+- パス: `/register`
+- 説明: minoriのメールアドレスとパスワードによるアカウント登録
+- モジュール: `apps/client/app/routes/register.tsx`
+- 専用部品: —
+- 共通部品: —
+- 見出し: `アカウントを作成`、`毎日のことばを、`
+- ボタン: `確認メールを再送`
+- ラベル: `お名前`、`パスワード`、`メールアドレス`
+- aria-label: —
+- リンク先: `/`、`/login`
+
+### `settings` — 設定 | minori
+
+- パス: `/settings`
+- 説明: minoriの表示とSessionの設定
+- モジュール: `apps/client/app/routes/settings.tsx`
+- 専用部品: —
+- 共通部品: `apps/client/app/app-shell.tsx`
+- 見出し: `プロフィール`、`ログアウト`、`園の利用状況`、`設定`、`表示テーマ`
+- ボタン: —
+- ラベル: `表示テーマを選択`
+- aria-label: —
+- リンク先: `/usage`
+
+### `usage` — 利用状況 | minori
+
+- パス: `/usage`
+- 説明: 園の当月の利用枠と原価の記録
+- モジュール: `apps/client/app/routes/usage.tsx`
+- 専用部品: —
+- 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/garden-selector.tsx`
+- 見出し: `この月の利用枠の記録はまだありません`、`原価・予約予算`、`利用者クレジット`、`利用状況`
+- ボタン: `もう一度取得する`、`最新の記録を取得`
+- ラベル: —
+- aria-label: —
+- リンク先: `/settings`
+
+### `members` — 園の管理 | minori
+
+- パス: `/members`
+- 説明: minoriの園メンバーと招待の管理
+- モジュール: `apps/client/app/routes/members.tsx`
+- 専用部品: —
+- 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/garden-selector.tsx`
+- 見出し: `メンバー`、`メンバーを招待`、`園の管理`、`招待履歴`
+- ボタン: `もう一度確認する`
+- ラベル: —
+- aria-label: —
+- リンク先: —
+
+### `invitation` — 園への招待 | minori
+
+- パス: `/invitation/:invitationId`
+- 説明: minoriの園への招待を確認
+- モジュール: `apps/client/app/routes/invitation.tsx`
+- 専用部品: —
+- 共通部品: `apps/client/app/app-shell.tsx`
+- 見出し: `園への招待があります`、`園への招待を確認`、`招待Tokenを確認できません`
+- ボタン: `もう一度確認する`、`招待を受け入れる`
+- ラベル: —
+- aria-label: —
+- リンク先: `/`、`/login`、`/register`
+
+### `mail` — メール返信 | minori
+
+- パス: `/ai/mail`
+- 説明: メール返信の材料入力と手動編集
+- モジュール: `apps/client/app/routes/mail.tsx`
+- 専用部品: `apps/client/app/mail-compose/components.tsx`、`apps/client/app/mail-compose/generation-result.tsx`、`apps/client/app/mail-compose/navigation-guard.tsx`
+- 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/shared-form/persistent-editor.tsx`
+- 見出し: `メール返信を整える`、`確認済みの元出力`、`件名`、`件名と本文を編集`、`元のAI結果を確認しています…`、`元のAI結果を表示できません`、`元の結果は現在の園では表示しません`、`個人情報の確認`、`作成した文面は送信前に確認してください`、`受付済みの返信文面を確認できません`、`生成した返信文面`、`入力内容を破棄しますか？`、`編集できる確定メール結果ではありません`、`編集内容を引き継ぎますか？`、`返信の材料を入力`、`返信文面の生成`、`本文`、`利用権限を確認できません`
+- ボタン: `園情報を再確認する`、`確認して続ける`、`確認へ進む`、`件名をコピー`、`元の結果を再取得する`、`元出力を本文欄へ入れる`、`実行結果を再確認`、`重複の可能性を確認して受付不明を解除`、`新しい生成結果を使う`、`同じ内容で受付を確認`、`入力に戻る`、`編集を引き継いで生成`、`編集を続ける`、`本文をコピー`、`戻る`
+- ラベル: `件名`、`本文`
+- aria-label: `この画面で保持している編集`
+- リンク先: `/ai/mail`、`/runs`
+
+### `seisaku` — 製作レシピ | minori
+
+- パス: `/ai/seisaku`
+- 説明: 製作レシピの材料入力と下書き編集
+- モジュール: `apps/client/app/routes/seisaku.tsx`
+- 専用部品: `apps/client/app/seisaku-compose/components.tsx`、`apps/client/app/seisaku-compose/navigation-guard.tsx`
+- 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/shared-form/persistent-editor.tsx`
+- 見出し: `AIの出力は下書きです`、`レシピを編集`、`個人情報の確認`、`受付不明を解除しますか？`、`生成結果`、`製作の材料を入力`、`製作レシピの生成`、`製作レシピを整える`、`入力を確認しました`、`入力内容を破棄しますか？`
+- ボタン: `解除する`、`解除せず戻る`、`確認して続ける`、`確認へ進む`、`実行状況を再確認`、`受付状況を確認`、`受付不明を解除`、`入力に戻る`、`編集を続ける`
+- ラベル: —
+- aria-label: —
+- リンク先: `/runs`
+
+### `nurie` — ぬりえ | minori
+
+- パス: `/ai/nurie`
+- 説明: ぬりえのテーマ入力と確認
+- モジュール: `apps/client/app/routes/nurie.tsx`
+- 専用部品: `apps/client/app/nurie-compose/components.tsx`、`apps/client/app/nurie-compose/navigation-guard.tsx`
+- 共通部品: `apps/client/app/ai-results/components.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/image-generation/components.tsx`
+- 見出し: `ぬりえの生成`、`ぬりえの題材を入力`、`ぬりえを整える`、`個人情報の確認`、`入力内容を確認しました`、`入力内容を破棄しますか？`
+- ボタン: `確認して続ける`、`確認へ進む`、`状態を再確認`、`入力に戻る`、`編集を続ける`、`利用状態を再確認`
+- ラベル: —
+- aria-label: —
+- リンク先: `/runs`
+
+### `illust` — イラスト | minori
+
+- パス: `/ai/illust`
+- 説明: イラストの内容と画風の入力と確認
+- モジュール: `apps/client/app/routes/illust.tsx`
+- 専用部品: `apps/client/app/illust-compose/components.tsx`、`apps/client/app/illust-compose/navigation-guard.tsx`
+- 共通部品: `apps/client/app/ai-results/components.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/image-generation/components.tsx`
+- 見出し: `イラストの生成`、`イラストの題材を入力`、`イラストを整える`、`個人情報の確認`、`入力内容を確認しました`、`入力内容を破棄しますか？`、`保存したイラスト`
+- ボタン: `確認して続ける`、`確認へ進む`、`状態を再確認`、`入力に戻る`、`編集を続ける`、`利用状態を再確認`
+- ラベル: —
+- aria-label: —
+- リンク先: `/runs`
+
+### `youroku` — 指導要録 | minori
+
+- パス: `/ai/youroku`
+- 説明: 指導要録の文案と校正を下書きとして整える
+- モジュール: `apps/client/app/routes/youroku.tsx`
+- 専用部品: `apps/client/app/youroku-compose/components.tsx`、`apps/client/app/youroku-compose/navigation-guard.tsx`
+- 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/shared-form/persistent-editor.tsx`
+- 見出し: `この機能はまだ公開されていません`、`元AI出力`、`個人情報の確認`、`指導要録の材料を入力`、`指導要録の生成`、`指導要録を整える`、`生成前に内容を確認します`、`入力内容を破棄しますか？`、`文案と校正を編集`
+- ボタン: `確認して続ける`、`確認へ進む`、`実行結果を再確認`、`受付情報を解除`、`同じ内容で受付を確認`、`入力に戻る`、`編集を続ける`
+- ラベル: —
+- aria-label: `受付情報の解除`、`受付不明の確認`
+- リンク先: `/runs`
+
+### `shared-form` — 共通フォーム | minori
+
+- パス: `/ai/shared-form`
+- 説明: フォーム型AIの共通画面。実行と送信はしません。
+- モジュール: `apps/client/app/routes/shared-form.tsx`
+- 専用部品: `apps/client/app/shared-form/components.tsx`、`apps/client/app/shared-form/version-panel.tsx`
+- 共通部品: —
+- 見出し: `フォームの共通画面`、`共有した内容`、`個人情報の確認`、`編集と版`
+- ボタン: `この版に戻す`、`コピー`、`確認して続ける`、`確認へ進む`、`共有する`、`再生成`、`新しく作成`、`途中結果は表示しない`、`入力に戻る`、`版として保存`
+- ラベル: `画面確認用の合成結果`、`共有する範囲`
+- aria-label: —
+- リンク先: `/`
+
+### `image-prep` — 画像を準備 | minori
+
+- パス: `/image-prep`
+- 説明: 画像ファイルの選択とアップロード準備
+- モジュール: `apps/client/app/routes/image-prep.tsx`
+- 専用部品: `apps/client/app/file-upload/components.tsx`
+- 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/garden-selector.tsx`
+- 見出し: `1枚の画像を準備する`、`画像を準備する`
+- ボタン: —
+- ラベル: `PNG画像を選ぶ`
+- aria-label: —
+- リンク先: `/`
+
+### `runs` — AI結果 | minori
+
+- パス: `/runs`
+- 説明: 本人が実行したAI Appの結果履歴
+- モジュール: `apps/client/app/routes/runs.tsx`
+- 専用部品: `apps/client/app/ai-results/history-filters.tsx`
+- 共通部品: `apps/client/app/ai-results/components.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/image-generation/components.tsx`
+- 見出し: `AI結果`、`最近の実行`
+- ボタン: `もう一度取得する`、`絞り込みを解除`、`最新の履歴を取得`
+- ラベル: `AI App`、`処理状態`、`履歴を絞り込む`
+- aria-label: —
+- リンク先: —
+
+### `run` — AI結果の詳細 | minori
+
+- パス: `/runs/:runId`
+- 説明: 本人が実行したAI App結果の詳細
+- モジュール: `apps/client/app/routes/run.tsx`
+- 専用部品: —
+- 共通部品: `apps/client/app/ai-results/components.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/image-generation/components.tsx`
+- 見出し: —
+- ボタン: `もう一度取得する`、`園情報を再取得する`
+- ラベル: —
+- aria-label: `対象の園`
+- リンク先: —
+
+### `verify-email` — メールアドレスの確認 | minori
+
+- パス: `/verify-email`
+- 説明: minoriの登録メールアドレスを確認します
+- モジュール: `apps/client/app/routes/verify-email.tsx`
+- 専用部品: —
+- 共通部品: —
+- 見出し: `メールアドレスを確認`、`確認が完了しました`
+- ボタン: —
+- ラベル: —
+- aria-label: —
+- リンク先: `/`
+
+## 共通部品
+
+### `apps/client/app/ai-results/components.tsx`
+
+- 使う画面: `illust`、`nurie`、`run`、`runs`
+- 見出し: `結果本文`
+- ボタン: —
+- ラベル: —
+- aria-label: `AI実行履歴`
+- リンク先: `/runs`
+
+### `apps/client/app/app-shell.tsx`
+
+- 使う画面: `home`、`illust`、`image-prep`、`invitation`、`mail`、`members`、`nurie`、`run`、`runs`、`seisaku`、`settings`、`usage`、`youroku`
+- 見出し: `ログイン状態を確認しています`、`ログイン状態を確認できません`、`端末の下書きを確認できません`、`毎日のことばを、安心して育てる。`
+- ボタン: `もう一度確認する`
+- ラベル: —
+- aria-label: `minori ホーム`、`メインナビゲーション`、`モバイルナビゲーション`、`設定を開く`
+- リンク先: `/`、`/login`、`/members`、`/register`、`/runs`、`/settings`
+
+### `apps/client/app/garden-selector.tsx`
+
+- 使う画面: `home`、`illust`、`image-prep`、`mail`、`members`、`nurie`、`runs`、`seisaku`、`usage`、`youroku`
+- 見出し: `所属する園`
+- ボタン: `もう一度確認する`
+- ラベル: —
+- aria-label: —
+- リンク先: —
+
+### `apps/client/app/image-generation/components.tsx`
+
+- 使う画面: `illust`、`nurie`、`run`、`runs`
+- 見出し: —
+- ボタン: `画像を再読込`
+- ラベル: —
+- aria-label: —
+- リンク先: —
+
+### `apps/client/app/shared-form/persistent-editor.tsx`
+
+- 使う画面: `mail`、`seisaku`、`youroku`
+- 見出し: `下書き`
+- ボタン: `この版に戻す`、`この編集で上書き`、`コピー`、`園内に共有`、`管理者に共有`、`共有を解除`、`破棄`、`版を保存`、`保存内容を再読込`
+- ラベル: —
+- aria-label: `下書きの編集と保存`、`共有snapshot`、`再読込前の未保存の編集`
+- リンク先: —

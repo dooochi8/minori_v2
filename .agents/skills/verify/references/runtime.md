@@ -1,0 +1,88 @@
+# minori_v2 のランタイム検証
+
+client（React Router SPA）と api（Cloudflare Worker / Hono）をローカルで起動し、Playwright で利用者と同じ経路を操作して証跡を残す手順。入口は `scripts/verify-app.mjs`（`pnpm drive <command>` と同じ）。機能ごとの操作は[検証レシピ](../features/README.md)、画面とUI要素の語彙は[機能マップ](../../../../docs/harness/feature-map.md)を使う。
+
+## 前提
+
+- Node.js 24 と pnpm 11、`pnpm install --frozen-lockfile` 済み。クラウド環境で Node 22 が既定なら `export PATH=/opt/node24/bin:$PATH` を先に実行する。
+- Playwright は依存に入れていない。クラウド環境は導入済みのものを `createRequire` で読む。ローカルでは導入済みの `playwright` を `NODE_PATH` に通すか、`MINORI_PLAYWRIGHT_MODULE=/path/to/playwright` で場所を指定する。
+- 起動は Web build を必要としない。API にはrun専用の空ディレクトリをアセットとして渡す（検証用の足場で、cleanup で消える）。
+
+## Launch
+
+```bash
+node scripts/verify-app.mjs launch            # 既定: API 127.0.0.1:18787、Web localhost:15173
+node scripts/verify-app.mjs launch --api-port 18788 --web-port 15174
+```
+
+- run ごとに `.artifacts/verify-app/<runId>/` を作る。`state/` に wrangler 設定、run専用の `AUTH_SECRET`、ローカルD1/R2を置き、migration を適用してから `wrangler dev --local` と `react-router dev` を別プロセスグループで起動する。
+- 既存の `.dev.vars.development`、開発用D1、remote の D1/R2 は使わない。メール配送は `unavailable`。
+- 準備完了の判定は `GET /api/health` が 200 かつ Web の `/` が 200。120秒で応答がなければ自分で cleanup して失敗する。
+- ポートが使用中なら起動しない。他人やほかの run のインスタンスを操作しないため。
+
+## Doctor
+
+```bash
+node scripts/verify-app.mjs doctor [--run-id <runId>]
+```
+
+読み取りだけの確認。run が cleanup 前か、記録した pid が生きているか、API の health、Web から API への proxy、Web が minori の HTML を返すか、起動時と同じコミットかを `OK` / `NG` で出す。1つでも `NG` なら終了コード1。何かおかしいと感じたら最初にこれを実行する。コミットが変わっていたら launch し直す。
+
+## 前提データ
+
+```bash
+node scripts/verify-app.mjs seed-user --verified --garden 検証ひまわり園 --role owner
+```
+
+- 登録は実際の `POST /api/auth/sign-up/email` を通す。メール確認と園の所属は、配送や管理APIがローカルにないため、ローカルD1を直接更新する（`user.email_verified`、`organization`、`organization_states`、`member`、`membership_states`）。
+- 作った利用者のメール・パスワード・園は `run.json` の `seeded` に残り、シナリオの `account()` が最後の利用者を返す。`--as <email>` で選べる。
+- seed は前提づくりであり、登録・メール確認・招待の証跡にしない。
+
+## Drive
+
+```bash
+node scripts/verify-app.mjs run <シナリオ名|ファイル.mjs> [--viewport 320x640] [--as <email>]
+```
+
+シナリオは `.agents/skills/verify/scenarios/` の ES module。既定の export は次を受け取る非同期関数で、`feature` と `screens` を名前付きで export する。
+
+| 引数 | 内容 |
+|---|---|
+| `page`、`context` | Playwright の Page と BrowserContext（`baseURL` は run の Web、`ja-JP`、`Asia/Tokyo`） |
+| `step(名前, { screen, fullPage })` | スクリーンショット、アクセシビリティツリー（`NN.aria.yml`）、URL を記録する |
+| `login(account)` | `/login` でログインし、`/api/auth/sign-in/email` の状態コードを返す |
+| `account(email?)` | seed した利用者 |
+| `expect(条件, 文言)` | 条件が偽なら失敗にする |
+| `run`、`options` | `run.json` の内容とコマンドの引数 |
+
+操作は `getByRole` と `getByLabel` で行い、名前は機能マップの「画面ごとのUI要素」から取る。新しいシナリオを書いたら、[検証レシピ](../features/README.md)のシナリオ表と該当レシピの `Driving it with verify-app` に追記する。
+
+## Evidence
+
+- 出力先は `.artifacts/verify-app/<runId>/evidence/<時刻>-<シナリオ>/`。`summary.md`（操作と結果の表、コンソールエラー、5xx 応答、失敗内容）、`result.json`、`NN.png`、`NN.aria.yml`、失敗時の `failure.png`。
+- 実際の利用者経路を通す。内部の setter やテスト専用エンドポイントで状態を作らない（前提データの seed は除く）。
+- 操作とその結果の両方を残す。最終画面だけを成功の根拠にしない。画面の表示と一緒に API の状態コードや Cookie などの副作用を確かめる。
+- PR には `summary.md` の内容とスクリーンショットを貼る。PRへの載せ方は [GitHub手順](../../../../docs/github.md) に従う。動画や証跡ファイルを Git に入れない（`.artifacts/` は無視設定済み）。
+- 失敗・未対応・未実施を成功として報告しない。
+
+## Cleanup
+
+```bash
+node scripts/verify-app.mjs cleanup [--run-id <runId>]
+node scripts/verify-app.mjs list
+```
+
+- 記録した pid のプロセスグループだけに SIGTERM、10秒で終わらなければ SIGKILL を送る。プロセス名で kill しない。
+- `state/`（ローカルD1/R2、設定、秘密値）を消し、`run.json` に `cleanedAt` を書く。`evidence/` と `logs/` は残す。
+- 失敗した試行のあとも必ず cleanup する。`launch` が準備完了前に失敗した場合は自動で cleanup 済み。
+
+## 失敗したとき
+
+- `logs/migrate.log`、`logs/api.log`、`logs/web.log` を読む。
+- API が起動直後に終了する: `api.log` の wrangler のエラー（設定、ポート、workerd）を見る。
+- 園が「園情報を表示できません」: seed の5表が揃っているか、`seed-user` の出力を確かめる。
+- `ERR_MODULE_NOT_FOUND` / Playwright が読めない: 前提の Playwright の場所を確かめる。
+
+## 既存の検査との関係
+
+`pnpm verify`（lint、境界、harness、型、テスト、build）は必須のまま。ランタイム検証はその代わりではなく、画面や挙動を変えたときに追加する。ドライバ自体の単体テストは `tests/verify-app.test.mjs`、機能マップのずれは `tests/feature-map.test.mjs` で、どちらも `pnpm test` に含まれる。
