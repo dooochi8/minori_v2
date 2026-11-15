@@ -1,12 +1,12 @@
 # HIRANO-501 残したコードコメントの一覧
 
-2026-11-15 JST。harness の code-comment ルールで baseline に残るコメントを、判断用に分類した。名前・型・関数分割で置き換えられるものは削除済み（407→393 行）。残りは、型や lint で表せない契約・セキュリティ上の理由・外部仕様の記述が中心で、削除すると失われる情報がある。
+2026-11-15 JST。harness の code-comment ルールで baseline に残るコメントを、判断用に分類した。件数は #222 の数え方（出現ごと）による。#222 の上限 415 件から、名前・型・関数分割で置き換えられるものを除いて 397 件になった。残りは、型や lint で表せない契約・セキュリティ上の理由・外部仕様の記述が中心で、削除すると失われる情報がある。
 
 各コメントを (a) 残す（例外として許可）、(b) 型・試験・ADR へ移して消す、(c) 不要として消す、のどれにするかを人間が判断する。
 
-## ポート・永続化の契約（原子性・冪等性・期限・再試行）（252 行）
+## ポート・永続化の契約（原子性・冪等性・期限・再試行）（252 件）
 
-### apps/api/src/domain/ai/dispatch-worker.ts（32 行）
+### apps/api/src/domain/ai/dispatch-worker.ts（32 件）
 
 - L57: `/** The local D1 binding. No Queue, remote binding, or HTTP route is added. */`
 - L59: `/** Required only for explicitly configured image features. */`
@@ -41,18 +41,18 @@
 - L499: `// precondition after it returns; the earlier clock/input/lease snapshot is`
 - L500: `// no longer authoritative.`
 
-### apps/api/src/domain/ai/image-artifact.ts（2 行）
+### apps/api/src/domain/ai/image-artifact.ts（2 件）
 
 - L35: `// D1 may have committed even when its acknowledgement was lost.`
 - L49: `// A lost acknowledgement is not a reason to overwrite or generate again.`
 
-### apps/api/src/domain/ai/image-staging.ts（3 行）
+### apps/api/src/domain/ai/image-staging.ts（3 件）
 
 - L14: `/** Receipts confirmed as purged, including an already absent R2 object. */`
 - L60: `/** Explicit maintenance; published images remain under the normal file lifecycle. */`
 - L92: `// Keep the tombstone: a delayed R2 write/acknowledgement can be found by a later sweep.`
 
-### apps/api/src/domain/ai/input-retention.ts（31 行）
+### apps/api/src/domain/ai/input-retention.ts（31 件）
 
 - L1: `/**`
 - L2: `* Explicit, bounded maintenance for private AI request bodies.`
@@ -86,7 +86,7 @@
 - L372: `// may already have removed the body, so the caller must not treat it as`
 - L373: `// a clean zero and must retry from the same cursor.`
 
-### apps/api/src/domain/ai/persistence-private.ts（6 行）
+### apps/api/src/domain/ai/persistence-private.ts（6 件）
 
 - L382: `/**`
 - L383: `* Defers the trusted finalization clock until Usage has completed its own`
@@ -95,7 +95,7 @@
 - L386: `* either pre-read aborts the whole D1 batch.`
 - L387: `*/`
 
-### apps/api/src/domain/ai/persistence.ts（55 行）
+### apps/api/src/domain/ai/persistence.ts（55 件）
 
 - L72: `/** The API boundary must derive this fingerprint from the authenticated request payload. */`
 - L77: `/** Canonical, bounded request payload kept in the private input table. */`
@@ -153,7 +153,7 @@
 - L874: `*/`
 - L1095: `/** Production finalization requires the complete tenant lifecycle schema. */`
 
-### apps/api/src/domain/files/idempotency.ts（11 行）
+### apps/api/src/domain/files/idempotency.ts（11 件）
 
 - L10: `// Keep the durable claim lease shorter than the 15-minute upload window. A`
 - L11: `// worker that dies after creating pending metadata can then be taken over`
@@ -167,7 +167,7 @@
 - L542: `// A unique-key race is resolved by the next read. Other D1 errors`
 - L543: `// also remain fail-closed after the bounded retry loop.`
 
-### apps/api/src/domain/files/index.ts（7 行）
+### apps/api/src/domain/files/index.ts（7 件）
 
 - L153: `/** Trusted server reservation used to recover a durable idempotency claim. */`
 - L163: `/** Complete/get derive the organization from the persisted file metadata. */`
@@ -177,7 +177,7 @@
 - L837: `// exception. The caller must retain its durable claim and reconcile`
 - L838: `// the reserved file ID instead of rolling back to a new ID.`
 
-### apps/api/src/domain/files/lifecycle.ts（6 行）
+### apps/api/src/domain/files/lifecycle.ts（6 件）
 
 - L48: `/** Receipt identity returned by the matching deletion request. */`
 - L50: `/** File revision captured when that deletion generation entered deleted. */`
@@ -186,7 +186,7 @@
 - L725: `// Leave the row in purging. The stale-claim lease makes a later sweep`
 - L726: `// retry it without claiming that R2 and D1 were atomic.`
 
-### apps/api/src/domain/files/maintenance.ts（18 行）
+### apps/api/src/domain/files/maintenance.ts（18 件）
 
 - L128: `/** A testable, request-scoped clock. Defaults to the service clock. */`
 - L130: `/** Maximum rows touched by one invocation. The hard upper bound is 100. */`
@@ -207,7 +207,7 @@
 - L393: `// D1 is already fail-closed. Keep the rejected row and retry R2 on a`
 - L394: `// later bounded invocation; no rollback is possible across D1/R2.`
 
-### apps/api/src/domain/files/presigned-upload.ts（6 行）
+### apps/api/src/domain/files/presigned-upload.ts（6 件）
 
 - L40: `/** Signing is local crypto only. Never calls AwsClient.fetch or the S3 endpoint. */`
 - L66: `// SigV4 has second precision. Never round expiry past the D1 deadline.`
@@ -216,7 +216,7 @@
 - L85: `// aws4fetch excludes Content-Type/Length unless explicitly enabled.`
 - L95: `// Never expose credentials, request URLs, or the SDK's error text.`
 
-### apps/api/src/domain/usage/reconciliation.ts（11 行）
+### apps/api/src/domain/usage/reconciliation.ts（11 件）
 
 - L20: `/** Maximum number of rows read from each immutable/projection source. */`
 - L101: `/** 'not_recorded' is distinct from a recorded zero; 'partial' is never a success. */`
@@ -230,7 +230,7 @@
 - L256: `/** Alias that makes the diagnostic intent explicit for trusted callers. */`
 - L266: `/** Narrow adapter boundary for callers that are already trusted to inspect D1. */`
 
-### apps/api/src/domain/usage/repository.ts（7 行）
+### apps/api/src/domain/usage/repository.ts（7 件）
 
 - L54: `/**`
 - L55: `* Statements that must commit together with a Usage event transition.`
@@ -240,21 +240,21 @@
 - L59: `* re-reading the database in a second transaction.`
 - L60: `*/`
 
-### apps/api/src/transport/ai-runs/acceptance-router.ts（2 行）
+### apps/api/src/transport/ai-runs/acceptance-router.ts（2 件）
 
 - L60: `/** Feature-specific server-owned schema gate. Must return the literal true. */`
 - L79: `/** Missing configuration intentionally makes this route unavailable (503). */`
 
-### apps/api/src/transport/ai-runs/durable-repository.ts（1 行）
+### apps/api/src/transport/ai-runs/durable-repository.ts（1 件）
 
 - L26: `/** Server clock used for result retention; it must return canonical UTC. */`
 
-### apps/api/src/transport/ai-runs/router.ts（2 行）
+### apps/api/src/transport/ai-runs/router.ts（2 件）
 
 - L70: `/** Only the repository may attest that an existing scoped result expired. */`
 - L139: `/** Must re-read the current Session and membership snapshot server-side. */`
 
-### apps/api/src/transport/files/router.ts（43 行）
+### apps/api/src/transport/files/router.ts（43 件）
 
 - L57: `/** Server-reserved file ID reused when a claim is recovered after a crash. */`
 - L59: `/** Opaque per-attempt token; the port scopes all state transitions to it. */`
@@ -300,13 +300,13 @@
 - L766: `// A committed receipt must survive a late failure; retry still rechecks`
 - L767: `// current authorization and never creates a second file under this key.`
 
-### apps/api/src/transport/files/upload-dependencies.ts（3 行）
+### apps/api/src/transport/files/upload-dependencies.ts（3 件）
 
 - L5: `/** Optional server-only settings; no default credentials or enabled Feature. */`
 - L23: `// Core 6 specifies image input only for unlimited. Do not silently enable`
 - L24: `// text forms or infer upload permission from an arbitrary feature_id.`
 
-### packages/db/src/schema.ts（6 行）
+### packages/db/src/schema.ts（6 件）
 
 - L281: `// Kept separate from generated Better Auth tables: this is the atomic`
 - L282: `// application workflow, and the raw Organization invitation API stays closed.`
@@ -315,9 +315,9 @@
 - L978: `/** Short-lived D1 assertion visible to the deleted -> ready cancel trigger. */`
 - L1003: `/** Reserves a file identity before the pending object row is created. */`
 
-## 認可・セキュリティ・個人情報（81 行）
+## 認可・セキュリティ・個人情報（81 件）
 
-### apps/api/src/auth-rate-limit.ts（11 行）
+### apps/api/src/auth-rate-limit.ts（11 件）
 
 - L98: `/**`
 - L99: `* Atomically consumes one email and one source quota in the same D1 batch.`
@@ -331,7 +331,7 @@
 - L236: `* intentionally ignored because they are client-controlled at the app edge.`
 - L237: `*/`
 
-### apps/api/src/domain/ai/authorization.ts（11 行）
+### apps/api/src/domain/ai/authorization.ts（11 件）
 
 - L165: `/**`
 - L166: `* Read the current auth and membership snapshot. The returned versions and`
@@ -345,16 +345,16 @@
 - L269: `* authorization snapshot.`
 - L270: `*/`
 
-### apps/api/src/domain/tenancy/invitation-service.ts（1 行）
+### apps/api/src/domain/tenancy/invitation-service.ts（1 件）
 
 - L30: `/** The raw token is only available to the injected delivery adapter. */`
 
-### apps/api/src/domain/tenancy/management-read-service.ts（2 行）
+### apps/api/src/domain/tenancy/management-read-service.ts（2 件）
 
 - L7: `/** Transport safety limits, not business membership or invitation quotas. */`
 - L542: `/** Reuse the current-session/manager boundary without reading member PII. */`
 
-### apps/api/src/domain/tenancy/organization-service.ts（7 行）
+### apps/api/src/domain/tenancy/organization-service.ts（7 件）
 
 - L213: `/**`
 - L214: `* Read the caller's current organization memberships.`
@@ -364,7 +364,7 @@
 - L218: `* ambiguous lifecycle row therefore never becomes an empty successful list.`
 - L219: `*/`
 
-### apps/api/src/transport/tenancy/invitation-router.ts（6 行）
+### apps/api/src/transport/tenancy/invitation-router.ts（6 件）
 
 - L26: `/** Resolve and verify the Better Auth session at the parent boundary. */`
 - L31: `/** Same-origin policy for all state-changing invitation operations. */`
@@ -373,7 +373,7 @@
 - L40: `/** Injectable server clock for deterministic tests. */`
 - L180: `// Workerd and the dev proxy present a body-less POST or DELETE as a zero-length stream.`
 
-### apps/api/src/transport/tenancy/management-router.ts（6 行）
+### apps/api/src/transport/tenancy/management-router.ts（6 件）
 
 - L18: `/** Resolve the current Better Auth session at the parent app boundary. */`
 - L23: `/** Optional same-origin policy. Read-only requests may omit Origin. */`
@@ -382,14 +382,14 @@
 - L63: `// membership, and manager role remain mandatory; an explicit Origin is`
 - L64: `// still checked by the parent policy to avoid cross-origin disclosure.`
 
-### apps/api/src/transport/tenancy/membership-router.ts（4 行）
+### apps/api/src/transport/tenancy/membership-router.ts（4 件）
 
 - L21: `/** Resolve the current Better Auth session at the parent application boundary. */`
 - L26: `/** Return true only for a request accepted by the parent same-origin policy. */`
 - L31: `/** The parent owns the bounded (4 KiB) request-body reader. */`
 - L33: `/** Injectable server clock for deterministic local tests. */`
 
-### apps/api/src/transport/tenancy/router.ts（9 行）
+### apps/api/src/transport/tenancy/router.ts（9 件）
 
 - L11: `/**`
 - L12: `* Resolve the Better Auth session at the parent app boundary. The router`
@@ -401,11 +401,11 @@
 - L22: `* itself; a parent may still enforce its shared Origin policy here.`
 - L23: `*/`
 
-### apps/client/app/garden-selection.ts（1 行）
+### apps/client/app/garden-selection.ts（1 件）
 
 - L32: `// A failed remove must not resurrect the candidate during this document's login.`
 
-### apps/client/app/invitations/token.ts（5 行）
+### apps/client/app/invitations/token.ts（5 件）
 
 - L18: `/** Fragment only: token is never read from query, storage, or a returnTo value. */`
 - L37: `/**`
@@ -413,7 +413,7 @@
 - L39: `* That same navigation is not a second, token-less link.`
 - L40: `*/`
 
-### apps/client/app/offline-lifecycle.ts（17 行）
+### apps/client/app/offline-lifecycle.ts（17 件）
 
 - L30: `/**`
 - L31: `* A different user's activate owns that user's drafts, so sign-in must not`
@@ -433,17 +433,17 @@
 - L83: `*/`
 - L188: `// Preserve the last safe cache when storage cannot be read.`
 
-### packages/contracts/src/index.ts（1 行）
+### packages/contracts/src/index.ts（1 件）
 
 - L86: `/** Stable database user identifier. Never a token or session secret. */`
 
-## ブラウザ保存・端末内下書き（IndexedDB・sessionStorage）（26 行）
+## ブラウザ保存・端末内下書き（IndexedDB・sessionStorage）（26 件）
 
-### apps/client/app/shared-form/leave-save-notice.ts（1 行）
+### apps/client/app/shared-form/leave-save-notice.ts（1 件）
 
 - L31: `// 書けた印をメモリにも残すと、次の読み失敗で案内が二度出る。`
 
-### packages/features/src/offline/indexeddb-offline-draft-store.ts（12 行）
+### packages/features/src/offline/indexeddb-offline-draft-store.ts（12 件）
 
 - L55: `/** null means create-only; a number is the revision observed by the caller. */`
 - L57: `/** Capture before asynchronous preparation when logout/account switch can race. */`
@@ -458,7 +458,7 @@
 - L245: `// legacy ticket. The first successful mutation upgrades the row.`
 - L415: `// It may already have aborted or completed.`
 
-### packages/features/src/offline/offline-draft.ts（13 行）
+### packages/features/src/offline/offline-draft.ts（13 件）
 
 - L48: `/** 信頼されたfeature設定。永続化する下書き自身には含めない。 */`
 - L58: `/**`
@@ -474,36 +474,36 @@
 - L718: `* allowedでも呼出側は同じrequest内で確認したserverCheckに基づいて送信する。`
 - L719: `*/`
 
-## 画面・その他の理由・境界値の説明（34 行）
+## 画面・その他の理由・境界値の説明（38 件）
 
-### apps/api/src/domain/content/text-documents.ts（1 行）
+### apps/api/src/domain/content/text-documents.ts（1 件）
 
 - L88: `/** Text originals stay in ai_run_results. Drafts, explicit versions and shared copies have separate lifetimes. */`
 
-### apps/api/src/domain/usage/read-service.ts（2 行）
+### apps/api/src/domain/usage/read-service.ts（2 件）
 
 - L30: `/** Read-only projection. Missing rows are not evidence of zero cost or an approved plan. */`
 - L85: `// A revocation while fetching must discard the data rather than publish it.`
 
-### apps/api/src/index.ts（3 行）
+### apps/api/src/index.ts（3 件）
 
 - L55: `/** Server-only dependencies. The default app does not enable unsigned uploads. */`
 - L67: `// Two Illust fields of 4096 code points can occupy 98,304 bytes as escaped surrogate pairs.`
 - L856: `// Projection corruption is retryable; do not revoke a valid session.`
 
-### apps/api/src/transport/content/router.ts（1 行）
+### apps/api/src/transport/content/router.ts（1 件）
 
 - L16: `/** The parent supplies the bounded TEXT_HTTP_MAX_BYTES JSON reader. */`
 
-### apps/api/src/transport/usage/router.ts（1 行）
+### apps/api/src/transport/usage/router.ts（1 件）
 
 - L21: `// This first slice supports only the current JST month, never silently ignores a period filter.`
 
-### apps/client/app/ai-results/model.ts（1 行）
+### apps/client/app/ai-results/model.ts（1 件）
 
 - L185: `/** Re-fetch current GET state before resetting a stale cursor. */`
 
-### apps/client/app/app-shell-model.ts（10 行）
+### apps/client/app/app-shell-model.ts（10 件）
 
 - L59: `/**`
 - L60: `* Explicit user actions may refresh a session, but polling and restore must`
@@ -516,20 +516,20 @@
 - L177: `* of activity writes.`
 - L178: `*/`
 
-### apps/client/app/file-upload/model.ts（1 行）
+### apps/client/app/file-upload/model.ts（1 件）
 
 - L76: `/** One in-memory selection/operation. Retrying never silently creates a new file. */`
 
-### apps/client/app/garden-hooks.ts（2 行）
+### apps/client/app/garden-hooks.ts（2 件）
 
 - L18: `/** Server response identity must match the current authenticated Session. */`
 - L27: `/** Accepts the choice in memory; true does not guarantee physical storage. */`
 
-### apps/client/app/garden-model.ts（1 行）
+### apps/client/app/garden-model.ts（1 件）
 
 - L7: `// These are transport safety limits, not a product-level membership quota.`
 
-### apps/client/app/mail-compose/model.ts（5 行）
+### apps/client/app/mail-compose/model.ts（5 件）
 
 - L3: `/** Hash-only and unrelated query changes keep the same editor instance. */`
 - L40: `/**`
@@ -537,23 +537,27 @@
 - L42: `* an empty value, an unavailable API, a rejected permission, and success.`
 - L43: `*/`
 
-### apps/client/app/mail-compose/navigation-guard.tsx（1 行）
+### apps/client/app/mail-compose/navigation-guard.tsx（1 件）
 
 - L10: `/** Mounted inside the identity/garden/source keyed editor, never above SessionEntry. */`
 
-### apps/client/app/shared-form/persistent-editor.tsx（2 行）
+### apps/client/app/shared-form/persistent-editor.tsx（2 件）
 
 - L83: `// 画面離脱・対象切替の直前の入力は自動保存の待ち時間内でも保存する。結果は表示できないため最善努力に留める。`
 - L124: `// 認可待ち中の追加入力も、同じ対象の現在値からコピーする。`
 
-### apps/client/app/text-generation/hooks.ts（1 行）
+### apps/client/app/text-generation/hooks.ts（5 件）
 
 - L65: `// 受付不明の再確認には同じキーと同じ本文が必要。本文は個人情報を含み得るため端末へ保存せず、このタブのメモリだけに置く。`
+- L214: `} catch { /* 残存キーがある間は次のPOSTを閉じる。 */ }`
+- L225: `try { sessionStorage.removeItem(receiptKey); session.pendingKey = null; session.pendingRequest = null; session.sending = false; } catch { /* 残存キーがある間は次のPOSTを閉じる。 */ }`
+- L234: `try { sessionStorage.removeItem(receiptKey); session.pendingKey = null; } catch { /* 確認済み受付は維持し、残存キーで新しいPOSTだけを閉じる。 */ }`
+- L235: `try { (sendOptions?.onAccepted ?? pending.originalOnAccepted)?.(receipt); } catch { /* consumerの例外で確認済み受付をunknownへ変えない。 */ }`
 
-### apps/client/app/usage/model.ts（1 行）
+### apps/client/app/usage/model.ts（1 件）
 
 - L61: `/** Keep micro-yen precision, including nonzero amounts smaller than one yen. */`
 
-### packages/contracts/src/usage.ts（1 行）
+### packages/contracts/src/usage.ts（1 件）
 
 - L1: `/** Transport bounds, not product quotas or approved prices. */`
