@@ -36,6 +36,8 @@ jobs:
         run: pnpm lint
       - name: Check workspace boundaries
         run: pnpm check:boundaries
+      - name: Check agent guardrails
+        run: pnpm check:harness
       - name: Typecheck
         run: pnpm typecheck
       - name: Test

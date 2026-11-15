@@ -12,6 +12,7 @@ test("CI runs every required gate for pull requests", () => {
     "pnpm install --frozen-lockfile",
     "pnpm lint",
     "pnpm check:boundaries",
+    "pnpm check:harness",
     "pnpm typecheck",
     "pnpm test",
     "pnpm build",

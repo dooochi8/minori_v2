@@ -33,11 +33,12 @@ pnpm install --frozen-lockfile
 pnpm verify
 ```
 
-`pnpm verify` はlint、workspace境界検査、typecheck、test、buildを順に実行します。個別に確認する場合は次の実コマンドを使います。
+`pnpm verify` はlint、workspace境界検査、ハーネス検査、typecheck、test、buildを順に実行します。個別に確認する場合は次の実コマンドを使います。
 
 ```bash
 pnpm lint
 pnpm check:boundaries
+pnpm check:harness
 pnpm typecheck
 pnpm test
 pnpm build
