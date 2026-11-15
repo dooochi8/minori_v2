@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { useAbortScope } from "../platform/use-abort-scope";
+import { useAbortScope } from "../platform/use-abort-scope.js";
 
 import {
   createSharedFormState,

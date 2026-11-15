@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
-import { useAbortScope } from "../platform/use-abort-scope";
+import { useAbortScope } from "../platform/use-abort-scope.js";
 import { createPngUpload, pngSelectionError, type UploadFailure, type UploadPhase } from "./model";
 
 const phases: Record<UploadPhase, string> = {

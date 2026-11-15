@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import { Link } from "react-router";
 
-import { waitFor } from "../platform/scheduler";
+import { waitFor } from "../platform/scheduler.js";
 import { SharedForm } from "../shared-form/components";
 import { presentWithheldPartial, type SharedFormOutcome } from "../shared-form/model";
 import { nextCompletedDraft, type SampleRunMode } from "../shared-form/sample-run";

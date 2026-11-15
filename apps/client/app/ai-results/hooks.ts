@@ -1,8 +1,8 @@
 import { useCallback, useRef, useState } from "react";
 
-import { useKeyedAbortScope } from "../platform/use-abort-scope";
-import { useKeyedSubscription } from "../platform/use-keyed-subscription";
-import { useLatest } from "../platform/use-latest";
+import { useKeyedAbortScope } from "../platform/use-abort-scope.js";
+import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
+import { useLatest } from "../platform/use-latest.js";
 
 import {
   fetchAiRun,
