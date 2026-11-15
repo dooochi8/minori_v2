@@ -39,14 +39,17 @@ async function mountChoice(params, location) {
   document.body.appendChild(rootEl);
   const root = createRoot(rootEl);
   const current = { gardens: null, choice: null };
-  function Harness() {
-    const gardens = useGardens({ enabled: true, identityKey: USER });
+  const report = (gardens, choice) => {
     current.gardens = gardens;
-    current.choice = useImageRunGardenChoice(gardens, params, location);
+    current.choice = choice;
+  };
+  function Harness({ onRender }) {
+    const gardens = useGardens({ enabled: true, identityKey: USER });
+    onRender(gardens, useImageRunGardenChoice(gardens, params, location));
     return null;
   }
   await act(async () => {
-    root.render(createElement(Harness));
+    root.render(createElement(Harness, { onRender: report }));
     for (let attempt = 0; attempt < 20 && current.gardens?.state.kind !== "ready"; attempt += 1) {
       await new Promise((resolve) => setTimeout(resolve, 0));
     }

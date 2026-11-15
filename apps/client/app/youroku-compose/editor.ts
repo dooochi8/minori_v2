@@ -45,7 +45,7 @@ export function useYourokuPersistentDraft(client: TextClient<"youroku">, runId: 
     const carry = inheritance.current;
     if (!target || !source || !carry?.keepEditing || runState.kind !== "ready" || carry.receipt?.target !== runState.target || runState.run.result?.reference !== target.artifactId) return undefined;
     return { target, value: carry.value ?? yourokuInheritedDraft(source.draft, carry.manualEdits) };
-  }, [target, runState]);
+  }, [target, runState, source]);
 
   function onChange(next: TextEditorState<"youroku">) {
     if (next.target !== currentTarget.current) return;

@@ -24,12 +24,13 @@ const rootEl = document.createElement("div");
 document.body.appendChild(rootEl);
 const root = createRoot(rootEl);
 const current = { state: null };
-function Harness() {
-  current.state = useGardens({ enabled: true, identityKey: workerData.userId }).state;
+const report = (state) => { current.state = state; };
+function Harness({ onRender }) {
+  onRender(useGardens({ enabled: true, identityKey: workerData.userId }).state);
   return null;
 }
 await act(async () => {
-  root.render(createElement(Harness));
+  root.render(createElement(Harness, { onRender: report }));
   for (let attempt = 0; attempt < 20 && current.state?.kind !== "ready"; attempt += 1) {
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
