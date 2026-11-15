@@ -40,6 +40,29 @@ PR本文の「検証成果物」に、エージェントや作成者が実際に
 - GitHub の画像添付はブラウザ操作が必要。添付できない環境のエージェントは、`summary.md` の表とアクセシビリティツリー（`NN.aria.yml`）の該当箇所を本文に貼り、画像は同じ Linear イシューへ添付してリンクする。添付していない画像を「添付済み」と書かない。
 - 外部の保存先（S3/R2 等の証跡用バケット、有料の録画サービス）は使わない。導入は追加予算と公開範囲の判断が要るため、人間が決める。
 
+## 積み重ねた PR の追従
+
+積み重ねた PR（base が前の PR のブランチ）を下からマージしたら、次の PR のブランチを `scripts/stack-sync.mjs` で main に追従させる。中身を変えずに、通常の merge と通常の push だけで済ませる。rebase、amend、force push はしない。
+
+```bash
+git fetch origin
+node scripts/stack-sync.mjs --branch codex/issue-225-next --merged <前の PR の最終 head の SHA> --push
+```
+
+| 状況 | 動作 | 1行の結果 | 終了コード |
+|---|---|---|---|
+| ブランチがすでに main を含む | 何もしない | `変更なし` | 0 |
+| main との試し merge（`git merge-tree`）が競合しない | 通常の `git merge origin/main` | `取り込んだ (通常の merge, …)` | 0 |
+| 競合するが、前の PR が squash でマージされ、main の tree が前の PR の最終版の tree と同じで、その最終版をブランチが含む | `git merge -s ours origin/main`。前後で tree が同じことを検査し、違えば push せずに失敗する | `取り込んだ (squash 済みのため -s ours、tree 不変, …)` | 0 |
+| それ以外の競合 | ブランチを動かさずに止まる | `競合あり … : <競合したファイル>` | 1 |
+| 未コミットの変更がある、ref が見つからない等 | 何もせずに止まる | `失敗 …` | 2 |
+
+- `--merged` には、前の PR がマージされた時点の head の SHA を渡す。GitHub の PR 画面の最後のコミットか、`gh pr view <番号> --repo dooochi8/minori_v2 --json headRefOid` で分かる。省くと squash の判定をせず、競合はすべて `競合あり` になる。
+- `--push` を付けたときだけ、`git push origin HEAD:<ブランチ>` で通常の push をする。付けなければ、ローカルのブランチだけが進む。
+- `--base`（既定 `origin/main`）、`--remote`（既定 `origin`）、`--no-fetch` も使える。
+- `競合あり` なら、内容を見て手で解消する。手順は [fix-merge-conflicts](../.agents/skills/fix-merge-conflicts/SKILL.md)。解消も merge で行う。
+- 2026-11-15 に #223 を squash でマージしたあと、#225 のブランチへ手で `git merge -s ours origin/main` を入れた（c7748f7）。このスクリプトはその手順を自動にしたもの（HIRANO-512）。
+
 ## 履歴と安全境界
 
 - 2026-10-28 JST に、実装イシューの追跡を GitHub Issues と共有 GitHub Project #3 に移した。移行管理は [#207](https://github.com/dooochi8/minori_v2/issues/207)。2026-11-10 の決定で、実装イシューの正本は Linear に戻した。#207 の記録は履歴として残す。
