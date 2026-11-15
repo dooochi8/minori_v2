@@ -1,4 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
+
+import { useKeyedAbortScope } from "../platform/use-abort-scope.js";
+import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
+import { useLatest } from "../platform/use-latest.js";
 
 import {
   fetchAiRun,
@@ -40,6 +44,25 @@ interface HistoryOptions {
   readonly onUnauthorized?: () => void;
 }
 
+interface KeyedState<T> {
+  readonly key: string;
+  readonly state: T;
+}
+
+function useKeyedState<T>(key: string, initial: T) {
+  const [record, setRecord] = useState<KeyedState<T> | null>(null);
+  const recordRef = useRef<KeyedState<T> | null>(null);
+  const publish = useCallback((recordKey: string, state: T) => {
+    const next = { key: recordKey, state };
+    recordRef.current = next;
+    setRecord(next);
+  }, []);
+  const read = useCallback((recordKey: string): T | null => (
+    recordRef.current?.key === recordKey ? recordRef.current.state : null
+  ), []);
+  return { state: record?.key === key ? record.state : initial, publish, read };
+}
+
 function isAbortError(error: unknown): boolean {
   return error instanceof DOMException && error.name === "AbortError";
 }
@@ -53,58 +76,54 @@ function detailError(result: Exclude<AiRunDetailFetchResult, { kind: "ready" }>)
 }
 
 export function useAiRunHistory(options: HistoryOptions) {
-  const [state, setState] = useState<AiRunHistoryState>({ kind: "loading" });
-  const stateRef = useRef(state);
-  const attemptRef = useRef(0);
-  const controllerRef = useRef<AbortController | null>(null);
+  const key = JSON.stringify([options.enabled, options.organizationId, options.userId]);
+  const { state, publish, read } = useKeyedState<AiRunHistoryState>(key, { kind: "loading" });
+  const requests = useKeyedAbortScope(key);
+  const onUnauthorized = useLatest(options.onUnauthorized);
   const loadingMoreRef = useRef(false);
 
-  const publish = useCallback((next: AiRunHistoryState) => {
-    stateRef.current = next;
-    setState(next);
-  }, []);
-
-  const refresh = useCallback(() => {
-    attemptRef.current += 1;
-    const attempt = attemptRef.current;
-    controllerRef.current?.abort();
-    if (!options.enabled) {
-      publish({ kind: "loading" });
-      return;
-    }
-    const controller = new AbortController();
-    controllerRef.current = controller;
-    publish({ kind: "loading" });
+  const load = useCallback((controller: AbortController) => {
     void fetchAiRunHistory(fetch, options.organizationId, options.userId, null, controller.signal)
       .then((result) => {
-        if (attemptRef.current !== attempt || controller.signal.aborted) return;
+        if (controller.signal.aborted) return;
         if (result.kind === "ready") {
-          publish({ kind: "ready", page: result.page, loadingMore: false });
+          publish(key, { kind: "ready", page: result.page, loadingMore: false });
           return;
         }
         if (result.kind === "unauthorized" || result.kind === "identity_mismatch") {
-          options.onUnauthorized?.();
+          onUnauthorized.current?.();
         }
-        publish({ kind: "error", reason: historyError(result) });
+        publish(key, { kind: "error", reason: historyError(result) });
       })
       .catch((error: unknown) => {
-        if (attemptRef.current !== attempt || controller.signal.aborted || isAbortError(error)) return;
-        publish({ kind: "error", reason: "invalid" });
+        if (controller.signal.aborted || isAbortError(error)) return;
+        publish(key, { kind: "error", reason: "invalid" });
       });
-  }, [options.enabled, options.organizationId, options.userId, options.onUnauthorized, publish]);
+  }, [key, options.organizationId, options.userId, onUnauthorized, publish]);
+
+  useKeyedSubscription(key, () => {
+    if (read(key) !== null) publish(key, { kind: "loading" });
+    if (options.enabled) load(requests.renew());
+  });
+
+  const refresh = useCallback(() => {
+    requests.abort();
+    publish(key, { kind: "loading" });
+    if (options.enabled) load(requests.renew());
+  }, [key, options.enabled, requests, load, publish]);
 
   const loadMore = useCallback(() => {
-    const current = stateRef.current;
+    const current = read(key);
+    const controller = requests.current();
     if (
       !options.enabled ||
-      current.kind !== "ready" ||
+      current?.kind !== "ready" ||
       current.page.nextCursor === null ||
+      controller === null ||
       loadingMoreRef.current
     ) return;
     loadingMoreRef.current = true;
-    publish({ ...current, loadingMore: true });
-    const attempt = attemptRef.current;
-    const controller = controllerRef.current ?? new AbortController();
+    publish(key, { ...current, loadingMore: true });
     void fetchAiRunHistory(
       fetch,
       options.organizationId,
@@ -113,11 +132,11 @@ export function useAiRunHistory(options: HistoryOptions) {
       controller.signal,
     )
       .then((result) => {
-        if (attemptRef.current !== attempt || controller.signal.aborted) return;
+        if (controller.signal.aborted) return;
         if (result.kind === "ready") {
           const existingIds = new Set(current.page.items.map((item) => item.runId));
           const appended = result.page.items.filter((item) => !existingIds.has(item.runId));
-          publish({
+          publish(key, {
             kind: "ready",
             loadingMore: false,
             page: {
@@ -127,27 +146,19 @@ export function useAiRunHistory(options: HistoryOptions) {
           });
         } else {
           if (result.kind === "unauthorized" || result.kind === "identity_mismatch") {
-            options.onUnauthorized?.();
+            onUnauthorized.current?.();
           }
-          publish({ kind: "error", reason: historyError(result) });
+          publish(key, { kind: "error", reason: historyError(result) });
         }
       })
       .catch((error: unknown) => {
-        if (attemptRef.current !== attempt || controller.signal.aborted || isAbortError(error)) return;
-        publish({ kind: "error", reason: "invalid" });
+        if (controller.signal.aborted || isAbortError(error)) return;
+        publish(key, { kind: "error", reason: "invalid" });
       })
       .finally(() => {
         loadingMoreRef.current = false;
       });
-  }, [options.enabled, options.organizationId, options.userId, options.onUnauthorized, publish]);
-
-  useEffect(() => {
-    refresh();
-    return () => {
-      attemptRef.current += 1;
-      controllerRef.current?.abort();
-    };
-  }, [refresh]);
+  }, [key, options.enabled, options.organizationId, options.userId, onUnauthorized, requests, publish, read]);
 
   return { state, refresh, loadMore };
 }
@@ -179,114 +190,85 @@ function observationFailure(result: AiRunObservationResult): AiRunPageError | nu
 }
 
 export function useAiRunDetail(options: DetailOptions) {
-  const [state, setState] = useState<AiRunDetailState>({ kind: "loading" });
-  const stateRef = useRef(state);
-  const attemptRef = useRef(0);
-  const detailControllerRef = useRef<AbortController | null>(null);
-  const observationControllerRef = useRef<AbortController | null>(null);
+  const key = JSON.stringify([options.enabled, options.runId, options.organizationId, options.userId]);
+  const { state, publish, read } = useKeyedState<AiRunDetailState>(key, { kind: "loading" });
+  const requests = useKeyedAbortScope(key);
+  const onUnauthorized = useLatest(options.onUnauthorized);
 
-  const publish = useCallback((next: AiRunDetailState) => {
-    stateRef.current = next;
-    setState(next);
-  }, []);
-
-  const refresh = useCallback(() => {
-    attemptRef.current += 1;
-    const attempt = attemptRef.current;
-    detailControllerRef.current?.abort();
-    observationControllerRef.current?.abort();
-    if (!options.enabled) {
-      publish({ kind: "loading" });
-      return;
-    }
-    const controller = new AbortController();
-    detailControllerRef.current = controller;
-    publish({ kind: "loading" });
-
+  const load = useCallback((controller: AbortController) => {
+    const signal = controller.signal;
     void (async () => {
-      let result = await fetchAiRun(
-        fetch,
-        options.runId,
-        options.organizationId,
-        options.userId,
-        controller.signal,
-      );
-      if (attemptRef.current !== attempt || controller.signal.aborted) return;
+      const result = await fetchAiRun(fetch, options.runId, options.organizationId, options.userId, signal);
+      if (signal.aborted) return;
       if (result.kind !== "ready") {
         if (result.kind === "unauthorized") {
-          options.onUnauthorized?.();
+          onUnauthorized.current?.();
         }
-        publish({ kind: "error", reason: detailError(result) });
+        publish(key, { kind: "error", reason: detailError(result) });
         return;
       }
-      publish({ kind: "ready", run: result.run, observing: !isTerminal(result.run) });
+      publish(key, { kind: "ready", run: result.run, observing: !isTerminal(result.run) });
       if (isTerminal(result.run)) return;
 
-      const observationController = new AbortController();
-      observationControllerRef.current = observationController;
       let latestRun = result.run;
       const updateFromEvent = (event: AiRunEvent) => {
-        if (attemptRef.current !== attempt || observationController.signal.aborted) return;
+        if (signal.aborted) return;
         if (event.status === "succeeded" || event.status === "failed" || event.status === "cancelled") return;
         latestRun = { ...latestRun, status: event.status };
-        publish({ kind: "ready", run: latestRun, observing: true });
+        publish(key, { kind: "ready", run: latestRun, observing: true });
       };
       const reSync = async (): Promise<AiRunCursorResetResult> => {
-        const synced = await fetchAiRun(
-          fetch,
-          options.runId,
-          options.organizationId,
-          options.userId,
-          observationController.signal,
-        );
-        if (attemptRef.current !== attempt || observationController.signal.aborted) return false;
+        const synced = await fetchAiRun(fetch, options.runId, options.organizationId, options.userId, signal);
+        if (signal.aborted) return false;
         if (synced.kind !== "ready") {
-          publish({ kind: "error", reason: detailError(synced) });
+          publish(key, { kind: "error", reason: detailError(synced) });
           return synced.kind === "identity_unavailable" ? "invalid" : synced.kind;
         }
         latestRun = synced.run;
-        publish({ kind: "ready", run: latestRun, observing: !isTerminal(latestRun) });
+        publish(key, { kind: "ready", run: latestRun, observing: !isTerminal(latestRun) });
         return true;
       };
       const observed = await observeAiRunEvents({
         runId: options.runId,
-        signal: observationController.signal,
+        signal,
         onEvent: updateFromEvent,
         onCursorReset: reSync,
       });
-      if (attemptRef.current !== attempt || observationController.signal.aborted) return;
+      if (signal.aborted) return;
       if (observed.kind === "terminal") {
         const synced = await reSync();
         if (synced === "unauthorized") {
-          options.onUnauthorized?.();
+          onUnauthorized.current?.();
         }
         return;
       }
       const failure = observationFailure(observed);
       if (failure !== null) {
         if (failure === "unauthorized") {
-          options.onUnauthorized?.();
+          onUnauthorized.current?.();
         }
-        publish({ kind: "error", reason: failure });
+        publish(key, { kind: "error", reason: failure });
         return;
       }
-      if (stateRef.current.kind === "ready") {
-        publish({ kind: "ready", run: latestRun, observing: false });
+      if (read(key)?.kind === "ready") {
+        publish(key, { kind: "ready", run: latestRun, observing: false });
       }
     })().catch((error: unknown) => {
-      if (attemptRef.current !== attempt || controller.signal.aborted || isAbortError(error)) return;
-      publish({ kind: "error", reason: "invalid" });
+      if (signal.aborted || isAbortError(error)) return;
+      publish(key, { kind: "error", reason: "invalid" });
     });
-  }, [options.enabled, options.runId, options.organizationId, options.userId, options.onUnauthorized, publish]);
+  }, [key, options.runId, options.organizationId, options.userId, onUnauthorized, publish, read]);
 
-  useEffect(() => {
-    refresh();
-    return () => {
-      attemptRef.current += 1;
-      detailControllerRef.current?.abort();
-      observationControllerRef.current?.abort();
-    };
-  }, [refresh]);
+  useKeyedSubscription(key, () => {
+    if (read(key) !== null) publish(key, { kind: "loading" });
+    if (options.enabled) load(requests.renew());
+  });
+
+  const refresh = useCallback(() => {
+    requests.abort();
+    publish(key, { kind: "loading" });
+    if (options.enabled) load(requests.renew());
+  }, [key, options.enabled, requests, load, publish]);
 
   return { state, refresh };
 }

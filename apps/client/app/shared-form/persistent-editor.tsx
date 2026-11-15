@@ -1,6 +1,9 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { decodeTextDraft, TEXT_FIELDS, type TextDocument, type TextVersion, type TextShareVisibility, type TextFeatureId } from "@minori/contracts";
+import { useMemo, useRef, useState } from "react";
+import { decodeTextDraftFields, TEXT_FIELDS, type TextDocument, type TextVersion, type TextShareVisibility, type TextFeatureId } from "@minori/contracts";
 import { TextClientError, type TextClient, type TextSnapshot } from "../text-generation/client.js";
+import { useKeyedLayoutSubscription } from "../platform/use-keyed-subscription.js";
+import { useLatest } from "../platform/use-latest.js";
+import { useScheduledTask } from "../platform/use-scheduled-task.js";
 import { markLeaveSaveFailed, takeLeaveSaveFailed } from "./leave-save-notice.js";
 import { createTextEditorTarget, textEditorSeed, textEditorState, textEditorCopy, type TextEditorTarget, type TextEditorSeed, type TextEditorState, type TextEditorOperation, type TextField } from "./persistent-editor-model.js";
 export type { TextEditorTarget, TextEditorSeed, TextEditorState, TextEditorOperation, TextField } from "./persistent-editor-model.js";
@@ -14,7 +17,6 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
   readonly fieldLabels?: Readonly<Partial<Record<TextField<NoInfer<F>>, string>>>; readonly copyFields?: readonly TextField<NoInfer<F>>[]; readonly onUnauthorized?: () => void;
 }) {
   const { client, artifactId } = target;
-  const active = useRef<TextEditorTarget<F> | null>(target); active.current = target;
   type EditorRecord = { target: TextEditorTarget<F>; document: TextDocument; text: string; versions: readonly TextVersion[]; snapshot: TextSnapshot | null };
   const [record, setRecord] = useState<EditorRecord | null>(null);
   const [error, setError] = useState<{ target: TextEditorTarget<F>; message: string } | null>(null);
@@ -24,18 +26,21 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
   const [busy, setBusy] = useState(false);
   const [leaveSaveNotice, setLeaveSaveNotice] = useState<{ target: TextEditorTarget<F> } | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const openKey = useMemo(() => crypto.randomUUID(), [target, attempt]);
-  const latest = useRef(record); latest.current = record;
-  type EditorSession = { target: TextEditorTarget<F>; openKey: string; controller: AbortController; operation: { kind: TextEditorOperation } | null; failed: boolean };
+  const [opened, setOpened] = useState(() => ({ target, attempt, sessionKey: crypto.randomUUID() }));
+  if (opened.target !== target || opened.attempt !== attempt) {
+    setOpened({ target, attempt, sessionKey: crypto.randomUUID() });
+    setBusy(false); setError(null); setCopyError(null); setRecord(null); setLeaveSaveNotice(null);
+  }
+  const latest = useRef<EditorRecord | null>(null);
+  type EditorSession = { target: TextEditorTarget<F>; controller: AbortController; operation: { kind: TextEditorOperation } | null; failed: boolean };
   const session = useRef<EditorSession | null>(null);
-  const currentOpenKey = useRef(openKey); currentOpenKey.current = openKey;
-  const callbacks = useRef({ onChange, onUnauthorized }); callbacks.current = { onChange, onUnauthorized };
-  const seed = useRef(initialDraft); seed.current = initialDraft;
+  const callbacks = useLatest({ onChange, onUnauthorized });
+  const seed = useLatest(initialDraft);
   const value = record?.target === target ? record : null;
-  const fields = value === null ? null : decodeTextDraft(client.scope.featureId, value.text);
+  const fields = value === null ? null : decodeTextDraftFields(client.scope.featureId, value.text);
   const dirty = value !== null && textEditorState(target, value.document, value.text).dirty;
   function isCurrent(owner: EditorSession) {
-    return session.current === owner && active.current === owner.target && currentOpenKey.current === owner.openKey && !owner.controller.signal.aborted;
+    return session.current === owner && !owner.controller.signal.aborted;
   }
   function publish(owner: EditorSession, next: EditorRecord) {
     if (!isCurrent(owner) || owner.failed) return;
@@ -56,11 +61,12 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
       latest.current = null; setRecord(null); callbacks.current.onUnauthorized?.();
     }
   }
-  useLayoutEffect(() => {
-    const owner: EditorSession = { target, openKey, controller: new AbortController(), operation: null, failed: false };
-    session.current = owner; active.current = target;
-    setBusy(false); setError(null); setCopyError(null); latest.current = null; setRecord(null);
-    setLeaveSaveNotice(takeLeaveSaveFailed(client.scope, artifactId) ? { target } : null);
+  const { sessionKey } = opened;
+  useKeyedLayoutSubscription(sessionKey, (signal) => {
+    const openKey = sessionKey;
+    const owner: EditorSession = { target, controller: new AbortController(), operation: null, failed: false };
+    session.current = owner; latest.current = null;
+    if (takeLeaveSaveFailed(client.scope, artifactId)) setLeaveSaveNotice({ target });
     callbacks.current.onChange?.({ kind: "loading", target });
     const load = async () => {
       try {
@@ -72,7 +78,7 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
       } catch (reason) { report(owner, reason); }
     };
     void load();
-    return () => {
+    signal.addEventListener("abort", () => {
       owner.controller.abort();
       if (session.current === owner) session.current = null;
       // 画面離脱・対象切替の直前の入力は自動保存の待ち時間内でも保存する。結果は表示できないため最善努力に留める。
@@ -82,8 +88,8 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
           markLeaveSaveFailed(client.scope, owner.target.artifactId);
         });
       }
-    };
-  }, [target, attempt, openKey]);
+    }, { once: true });
+  });
 
   async function act(kind: TextEditorOperation, argument?: number | TextShareVisibility | TextField<F>) {
     const owner = session.current;
@@ -145,12 +151,8 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
     }
     setAttempt((n) => n + 1);
   }
-  useEffect(() => {
-    if (value === null || !dirty || busy || error?.target === target) return;
-    const timer = setTimeout(() => { void act("autosave"); }, 500);
-    return () => clearTimeout(timer);
-  }, [value, dirty, busy, error, target]);
   const failed = error?.target === target;
+  useScheduledTask(value === null || !dirty || busy || failed ? null : value, 500, () => { void act("autosave"); });
   const stashed = stash?.target === target && !failed && value !== null && stash.text !== value.text ? stash.text : null;
   function applyStash() {
     const now = latest.current;
@@ -166,14 +168,14 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
     {value !== null && fields !== null ? <>
       <p>下書き revision {value.document.revision}・保存した版 {value.versions.length}/20</p>
       {TEXT_FIELDS[client.scope.featureId].map((field) => <div key={field}><label className="shared-form__field"><span>{fieldLabels?.[field as TextField<F>] ?? field}</span>
-        <textarea value={(fields as unknown as Record<string, string>)[field]} disabled={Boolean(failed)} onChange={(event) => {
+        <textarea value={fields[field]} disabled={Boolean(failed)} onChange={(event) => {
           const now = latest.current;
           const owner = session.current;
           if (now?.target !== target || owner === null || !isCurrent(owner) || owner.failed) return;
-          const currentFields = decodeTextDraft(client.scope.featureId, now.text);
+          const currentFields = decodeTextDraftFields(client.scope.featureId, now.text);
           if (currentFields === null) return;
           const text = JSON.stringify({ ...currentFields, [field]: event.target.value });
-          if (decodeTextDraft(client.scope.featureId, text) !== null) publish(owner, { ...now, text });
+          if (decodeTextDraftFields(client.scope.featureId, text) !== null) publish(owner, { ...now, text });
         }} /></label>
         {(copyFields as readonly string[]).includes(field) ? <button type="button" disabled={busy || Boolean(failed)} onClick={() => { void act("copy", field as TextField<F>); }}>{fieldLabels?.[field as TextField<F>] ?? field}をコピー</button> : null}
       </div>)}

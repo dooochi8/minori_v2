@@ -95,4 +95,6 @@ function Fixture() {
     </>}
   </main>;
 }
-createRoot(document.getElementById("root")!).render(<BrowserRouter><Fixture /></BrowserRouter>);
+const rootElement = document.getElementById("root");
+if (rootElement === null) throw new Error("FIXTURE_ROOT_MISSING");
+createRoot(rootElement).render(<BrowserRouter><Fixture /></BrowserRouter>);

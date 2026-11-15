@@ -59,7 +59,7 @@ test("共通画面は合成結果だけを示し、通信とホームカタロ�
   assert.match(route, /途中結果は表示しない/u);
   assert.match(sampleRun, /mode === "initial"/u);
   assert.match(sampleRun, /再生成の原文です/u);
-  assert.match(components, /documentRef/u);
+  assert.match(components, /formDocument === null \? "initial" : "regenerate"/u);
   assert.match(components, /確認して続ける/u);
   assert.match(components, /実行中です/u);
   assert.match(components, /regenerateFormDocument/u);
@@ -69,7 +69,25 @@ test("共通画面は合成結果だけを示し、通信とホームカタロ�
   assert.match(panel, /共有する/u);
   assert.match(panel, /textToCopy/u);
   assert.doesNotMatch(`${route}\n${components}\n${panel}`, /fetch\(|localStorage|indexedDB|ダウンロード/u);
-  assert.match(components, /onRunRef/);
-  assert.doesNotMatch(components, /\[onRun,/u);
+  assert.match(components, /sharedFormRunStarts\(state, next, runs\.current\(\) !== null\)/u);
+  assert.doesNotMatch(components, /useEffect|\[onRun,/u);
   assert.doesNotMatch(route, /AI_APPS/u);
+});
+
+test("実行はrunningへ入った遷移で一度だけ始まり、実行中の再送信やonRunの差し替えでは始まらない", () => {
+  let state = model.createSharedFormState();
+  state = model.reduceSharedForm(state, { type: "edit", value: "園だより" }, false);
+  const running = model.reduceSharedForm(state, { type: "continue" }, false);
+  assert.equal(model.sharedFormRunStarts(state, running, false), true);
+  assert.equal(model.sharedFormRunStarts(state, running, true), false);
+  const resubmitted = model.reduceSharedForm(running, { type: "continue" }, false);
+  assert.equal(model.sharedFormRunStarts(running, resubmitted, false), false);
+  assert.equal(model.sharedFormRunStarts(running, running, false), false);
+  const privacy = model.reduceSharedForm(state, { type: "continue" }, true);
+  assert.equal(model.sharedFormRunStarts(state, privacy, false), false);
+  const confirmed = model.reduceSharedForm(privacy, { type: "confirm" }, true);
+  assert.equal(model.sharedFormRunStarts(privacy, confirmed, false), true);
+  const result = model.reduceSharedForm(running, { type: "finish", outcome: { kind: "failed" } }, false);
+  const rerun = model.reduceSharedForm(result, { type: "rerun" }, false);
+  assert.equal(model.sharedFormRunStarts(result, rerun, false), true);
 });
