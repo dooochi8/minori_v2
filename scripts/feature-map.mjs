@@ -53,15 +53,87 @@ function openingTagEnd(source, start) {
   return -1;
 }
 
+function expressionEnd(source, start) {
+  let depth = 0;
+  let quote = null;
+  for (let index = start; index < source.length; index += 1) {
+    const character = source[index];
+    if (quote) {
+      if (character === "\\") index += 1;
+      else if (character === quote) quote = null;
+      continue;
+    }
+    if (character === "\"" || character === "'" || character === "`") quote = character;
+    else if (character === "{") depth += 1;
+    else if (character === "}") {
+      depth -= 1;
+      if (depth === 0) return index;
+    }
+  }
+  return -1;
+}
+
+const CONTROL_TAGS = ["select", "textarea", "option"];
+
+function skipControl(source, index) {
+  const name = CONTROL_TAGS.find((control) => source.startsWith(`<${control}`, index) && /[\s>/]/u.test(source[index + control.length + 1] ?? ""));
+  if (!name) return null;
+  const openEnd = openingTagEnd(source, index + 1);
+  if (openEnd < 0) return null;
+  if (source[openEnd - 1] === "/") return openEnd;
+  const close = source.indexOf(`</${name}>`, openEnd);
+  return close < 0 ? null : close + name.length + 2;
+}
+
+function elementText(source, tag, start) {
+  const segments = [];
+  let buffer = "";
+  let depth = 1;
+  const flush = () => {
+    segments.push(buffer);
+    buffer = "";
+  };
+  for (let index = start; index < source.length; index += 1) {
+    const character = source[index];
+    if (character === "{") {
+      flush();
+      const end = expressionEnd(source, index);
+      if (end < 0) break;
+      index = end;
+      continue;
+    }
+    if (character !== "<") {
+      buffer += character;
+      continue;
+    }
+    flush();
+    const skipped = skipControl(source, index);
+    if (skipped !== null) {
+      index = skipped;
+      continue;
+    }
+    if (source.startsWith(`</${tag}`, index) && /[\s>]/u.test(source[index + tag.length + 2] ?? "")) {
+      depth -= 1;
+      if (depth === 0) break;
+    } else if (source.startsWith(`<${tag}`, index) && /[\s>]/u.test(source[index + tag.length + 1] ?? "")) {
+      depth += 1;
+    }
+    const end = openingTagEnd(source, index + 1);
+    if (end < 0) break;
+    if (source[end - 1] === "/" && source.startsWith(`<${tag}`, index)) depth -= 1;
+    index = end;
+  }
+  flush();
+  return segments.map(collapse).filter(Boolean).join(" ");
+}
+
 export function staticTexts(source, tag) {
   const texts = [];
   const pattern = new RegExp(`<${tag}(?=[\\s>])`, "gu");
   for (const match of source.matchAll(pattern)) {
     const end = openingTagEnd(source, match.index + tag.length + 1);
     if (end < 0 || source[end - 1] === "/") continue;
-    const rest = source.slice(end + 1);
-    const stop = rest.search(/[<{]/u);
-    const text = collapse(stop < 0 ? rest : rest.slice(0, stop));
+    const text = elementText(source, tag, end + 1);
     if (text) texts.push(text);
   }
   return texts;

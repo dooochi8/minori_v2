@@ -227,11 +227,6 @@ async function launch(options) {
   const webOrigin = `http://localhost:${ports.web}`;
   const apiOrigin = `http://127.0.0.1:${ports.api}`;
   const apiConfig = path.join(paths.stateDirectory, "wrangler.dev.jsonc");
-  const assetsDirectory = path.join(paths.stateDirectory, "unused-assets");
-  await mkdir(assetsDirectory);
-  await writeFile(apiConfig, `${JSON.stringify(localApiConfig(await loadDevelopmentConfig(), { webOrigin, assetsDirectory }), null, 2)}\n`);
-  await writeFile(path.join(paths.stateDirectory, ".dev.vars.development"), `AUTH_SECRET=${randomBytes(32).toString("hex")}\n`, { mode: 0o600 });
-
   const run = {
     runId,
     startedAt: new Date().toISOString(),
@@ -250,6 +245,10 @@ async function launch(options) {
   await writeRun(run);
 
   try {
+    const assetsDirectory = path.join(paths.stateDirectory, "unused-assets");
+    await mkdir(assetsDirectory);
+    await writeFile(apiConfig, `${JSON.stringify(localApiConfig(await loadDevelopmentConfig(), { webOrigin, assetsDirectory }), null, 2)}\n`);
+    await writeFile(path.join(paths.stateDirectory, ".dev.vars.development"), `AUTH_SECRET=${randomBytes(32).toString("hex")}\n`, { mode: 0o600 });
     await startProcesses(run, paths);
   } catch (error) {
     await cleanup({ "run-id": runId });
