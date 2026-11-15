@@ -49,6 +49,11 @@ export function useGardens(options: UseGardensOptions = {}) {
   const [guard] = useState(createGardenAttemptGuard);
   const controllerRef = useRef<AbortController | null>(null);
   const enabled = options.enabled !== false;
+  const [trackedEnabled, setTrackedEnabled] = useState(enabled);
+  if (trackedEnabled !== enabled) {
+    setTrackedEnabled(enabled);
+    if (!enabled) setRecord({ identity, epoch, state: { kind: "unconnected" } });
+  }
 
   const publish = useCallback((nextState: GardenState) => {
     const next = { identity, epoch: gardenSelection.generation(), state: nextState };
