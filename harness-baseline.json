@@ -47,7 +47,6 @@
     "apps/client/app/garden-hooks.ts": 2,
     "apps/client/app/garden-model.ts": 1,
     "apps/client/app/garden-selection.ts": 1,
-    "apps/client/app/invitations/hooks.ts": 2,
     "apps/client/app/invitations/token.ts": 5,
     "apps/client/app/mail-compose/model.ts": 5,
     "apps/client/app/mail-compose/navigation-guard.tsx": 2,
@@ -65,13 +64,7 @@
     "packages/features/src/offline/offline-draft.ts": 13
   },
   "raw-effect": {
-    "apps/client/app/app-shell-hooks.ts": 2,
-    "apps/client/app/garden-hooks.ts": 3,
-    "apps/client/app/invitations/hooks.ts": 2,
     "apps/client/app/mail-compose/components.tsx": 4,
-    "apps/client/app/routes/invitation.tsx": 1,
-    "apps/client/app/routes/login.tsx": 1,
-    "apps/client/app/routes/usage.tsx": 1,
     "apps/client/app/seisaku-compose/components.tsx": 5,
     "apps/client/app/text-generation/hooks.ts": 3,
     "apps/client/app/youroku-compose/components.tsx": 2

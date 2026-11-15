@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 
-import { scheduleAfter } from "./scheduler";
-import { useLatest } from "./use-latest";
+import { scheduleAfter } from "./scheduler.js";
+import { useLatest } from "./use-latest.js";
 
 export function useScheduledTask(trigger: unknown, delayMs: number, task: () => void): void {
   const latest = useLatest(task);

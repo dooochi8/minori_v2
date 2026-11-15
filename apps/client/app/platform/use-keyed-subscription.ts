@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect } from "react";
 
-import { useLatest } from "./use-latest";
+import { useLatest } from "./use-latest.js";
 
 export type Subscribe = (signal: AbortSignal) => void;
 

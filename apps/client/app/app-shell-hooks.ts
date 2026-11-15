@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import {
   createSessionAttemptGuard,
@@ -20,6 +20,8 @@ import {
   ticketSucceeded,
   type OfflineDraftLifecycleTicket,
 } from "./offline-lifecycle";
+import { useDocumentDataset } from "./platform/use-document-dataset.js";
+import { useKeyedSubscription } from "./platform/use-keyed-subscription.js";
 
 export function useSession() {
   const [state, setState] = useState<SessionState>({ kind: "restoring" });
@@ -71,13 +73,12 @@ export function useSession() {
     return true;
   }, [presentCleanup]);
 
-  const refresh = useCallback(() => {
+  const restore = useCallback(() => {
     const attempt = attemptGuardRef.current.begin();
     activityGuardRef.current.invalidate();
     controllerRef.current?.abort();
     const controller = new AbortController();
     controllerRef.current = controller;
-    setState({ kind: "restoring" });
 
     void (async () => {
       const captured = await lifecycleRef.current.captureTicket();
@@ -117,6 +118,11 @@ export function useSession() {
       }
     });
   }, [applySignedOut, presentCleanup]);
+
+  const refresh = useCallback(() => {
+    setState({ kind: "restoring" });
+    restore();
+  }, [restore]);
 
   const markSignedOut = useCallback((
     message: string,
@@ -161,14 +167,14 @@ export function useSession() {
     return result;
   }, [markSignedOut, presentCleanup]);
 
-  useEffect(() => {
-    refresh();
-    return () => {
+  useKeyedSubscription("session", (signal) => {
+    signal.addEventListener("abort", () => {
       attemptGuardRef.current.invalidate();
       activityGuardRef.current.invalidate();
       controllerRef.current?.abort();
-    };
-  }, [refresh]);
+    }, { once: true });
+    restore();
+  });
 
   return { state, refresh, markSignedOut, recordActivity };
 }
@@ -180,10 +186,12 @@ export function useThemePreference() {
       : readThemePreference(() => window.localStorage),
   );
 
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    writeThemePreference(() => window.localStorage, theme);
-  }, [theme]);
+  useDocumentDataset("theme", theme);
 
-  return { theme, setTheme: setThemeState };
+  const setTheme = useCallback((next: ThemePreference) => {
+    setThemeState(next);
+    writeThemePreference(() => window.localStorage, next);
+  }, []);
+
+  return { theme, setTheme };
 }

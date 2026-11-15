@@ -1,6 +1,8 @@
 import "../usage/styles.css";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
+import { useLatest } from "../platform/use-latest.js";
 import { Link } from "react-router";
 import { USAGE_PROVIDER_COST_UNIT, type UsageBalance } from "@minori/contracts";
 
@@ -50,17 +52,16 @@ function UsagePanel({ organizationId, userId, onUnauthorized }: {
 }) {
   const [state, setState] = useState<UsageFetchResult | { kind: "loading" }>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    const controller = new AbortController();
-    void fetchOrganizationUsage(organizationId, userId, controller.signal).then((result) => {
-      if (controller.signal.aborted) return;
-      if (result.kind === "unauthorized" || result.kind === "identity_mismatch") onUnauthorized();
+  const unauthorized = useLatest(onUnauthorized);
+  useKeyedSubscription(JSON.stringify([organizationId, userId, attempt]), (signal) => {
+    void fetchOrganizationUsage(organizationId, userId, signal).then((result) => {
+      if (signal.aborted) return;
+      if (result.kind === "unauthorized" || result.kind === "identity_mismatch") unauthorized.current();
       setState(result);
     }).catch(() => {
-      if (!controller.signal.aborted) setState({ kind: "unavailable" });
+      if (!signal.aborted) setState({ kind: "unavailable" });
     });
-    return () => controller.abort();
-  }, [organizationId, userId, onUnauthorized, attempt]);
+  });
 
   const refresh = () => {
     setState({ kind: "loading" });

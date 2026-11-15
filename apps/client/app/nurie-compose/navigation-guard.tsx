@@ -1,8 +1,8 @@
 import { useCallback, useState } from "react";
 import { useBlocker, type BlockerFunction } from "react-router";
 
-import { useBeforeUnloadPrompt } from "../platform/use-before-unload-prompt";
-import { useModalDialog } from "../platform/use-modal-dialog";
+import { useBeforeUnloadPrompt } from "../platform/use-before-unload-prompt.js";
+import { useModalDialog } from "../platform/use-modal-dialog.js";
 
 import { nurieNavigationDiscardsInput } from "./model";
 

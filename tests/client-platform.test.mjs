@@ -18,6 +18,9 @@ const { useKeyedSubscription, useKeyedLayoutSubscription } = await import(`${pla
 const { useFocusOnChange } = await import(`${platform}/use-focus-on-change.js`);
 const { useScheduledTask } = await import(`${platform}/use-scheduled-task.js`);
 const { createObjectUrlRegistry, useObjectUrls } = await import(`${platform}/use-object-urls.js`);
+const { useIsMounted } = await import(`${platform}/use-is-mounted.js`);
+const { useCommittedValue } = await import(`${platform}/use-committed-value.js`);
+const { useDocumentDataset } = await import(`${platform}/use-document-dataset.js`);
 
 function mount(render) {
   const container = document.createElement("div");
@@ -270,4 +273,48 @@ test("object URLは次のURL作成とunmountで解放する", async () => {
     URL.createObjectURL = original.create;
     URL.revokeObjectURL = original.revoke;
   }
+});
+
+test("useIsMountedはcommit後にtrue、unmount後にfalseを返し、同じ関数を返す", async () => {
+  const seen = [];
+  const view = mount(() => {
+    const isMounted = useIsMounted();
+    seen.push({ isMounted, during: isMounted() });
+    return null;
+  });
+  await view.update({});
+  await view.update({});
+  const isMounted = seen[0].isMounted;
+  assert.equal(seen[0].during, false);
+  assert.equal(isMounted(), true);
+  assert.equal(seen[1].isMounted, isMounted);
+  await view.unmount();
+  assert.equal(isMounted(), false);
+});
+
+test("useCommittedValueはcommitされた値だけを示し、unmountでnullにする", async () => {
+  let committed = null;
+  const view = mount(({ value }) => {
+    committed = useCommittedValue(value);
+    return null;
+  });
+  await view.update({ value: "a" });
+  assert.equal(committed.current, "a");
+  await view.update({ value: "b" });
+  assert.equal(committed.current, "b");
+  await view.unmount();
+  assert.equal(committed.current, null);
+});
+
+test("useDocumentDatasetはhtml要素のdata属性へ値を反映する", async () => {
+  document.documentElement.dataset = {};
+  const view = mount(({ value }) => {
+    useDocumentDataset("theme", value);
+    return null;
+  });
+  await view.update({ value: "dark" });
+  assert.equal(document.documentElement.dataset.theme, "dark");
+  await view.update({ value: "light" });
+  assert.equal(document.documentElement.dataset.theme, "light");
+  await view.unmount();
 });

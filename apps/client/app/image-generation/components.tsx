@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import type { AiRunImageResult } from "../ai-results/model";
-import { useAbortScope } from "../platform/use-abort-scope";
-import { useObjectUrls } from "../platform/use-object-urls";
+import { useAbortScope } from "../platform/use-abort-scope.js";
+import { useObjectUrls } from "../platform/use-object-urls.js";
 import { imageFileUrl } from "./model";
 import "./styles.css";
 

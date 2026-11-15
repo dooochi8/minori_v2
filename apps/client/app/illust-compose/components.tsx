@@ -6,7 +6,7 @@ import { AiResultMessage, RunStateSummary } from "../ai-results/components";
 import { useImageGeneration } from "../image-generation/hooks";
 
 import { GardenSelector } from "../garden-selector";
-import { useFocusOnChange } from "../platform/use-focus-on-change";
+import { useFocusOnChange } from "../platform/use-focus-on-change.js";
 import type { GardenState } from "../garden-model";
 import { IllustLeaveDialog, useIllustNavigationGuard } from "./navigation-guard";
 import { createIllustCheckState, reduceIllustCheck } from "./phases";

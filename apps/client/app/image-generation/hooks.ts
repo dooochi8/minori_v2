@@ -1,9 +1,9 @@
 import { useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useAiRunDetail } from "../ai-results/hooks";
-import { useKeyedAbortScope } from "../platform/use-abort-scope";
-import { useKeyedSubscription } from "../platform/use-keyed-subscription";
-import { useLatest } from "../platform/use-latest";
+import { useKeyedAbortScope } from "../platform/use-abort-scope.js";
+import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
+import { useLatest } from "../platform/use-latest.js";
 import { fetchImageAvailability, imageGenerationAction, isTerminalImageRun, submitImageRun,
   type ImageAvailability, type ImageFeatureId, type ImageGenerationInput, type ImageGenerationState } from "./model";
 
