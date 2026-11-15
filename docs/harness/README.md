@@ -14,6 +14,9 @@
 | ドライバ | `scripts/verify-app.mjs`（`pnpm drive`） | client・api の起動、doctor、前提データ、シナリオ実行、cleanup | `tests/verify-app.test.mjs` |
 | シナリオ | `.agents/skills/verify/scenarios/` | Playwright で利用者の経路を操作し証跡を残す | シナリオとマップ・レシピの対応を検査 |
 | 手順 | `.agents/skills/verify/references/runtime.md` | エージェントが初見で読む起動・証跡・後片付け | — |
+| プロパティテスト | `tests/*-property.test.mjs`、`apps/api/tests/invitation-property.test.mjs` | 重要フローの不変条件をランダムな操作列で検査（[説明](property-testing.md)） | 反例を最小化して表示 |
+| 状態遷移図 | [state-charts/](state-charts/) | 利用者から見たAI実行・オフライン下書き・招待の状態 | 図の状態・辺をコードと照合 |
+| モデル検査の提案 | [model-checking.md](model-checking.md) | TLA+ 等の費用対効果と段階（未実装） | — |
 
 ## 流れ
 
