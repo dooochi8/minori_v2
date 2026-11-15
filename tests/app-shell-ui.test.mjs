@@ -85,7 +85,8 @@ test("ホームのAI Appカードはカタログのhrefだけを描き、準備�
 
 test("ブラウザ永続化はテーマ設定だけに限定する", () => {
   assert.match(hooks, /readThemePreference\(\(\) => window\.localStorage\)/u);
-  assert.match(hooks, /writeThemePreference\(\(\) => window\.localStorage, theme\)/u);
+  assert.match(hooks, /writeThemePreference\(\(\) => window\.localStorage, next\)/u);
+  assert.match(hooks, /const setTheme = useCallback\(\(next: ThemePreference\) => \{\s*setThemeState\(next\);/u);
   assert.doesNotMatch(hooks, /localStorage\.setItem\([^,]+,\s*(?:state|session|user|garden)/u);
 });
 

@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import { Link } from "react-router";
 
+import { waitFor } from "../platform/scheduler.js";
 import { SharedForm } from "../shared-form/components";
 import { presentWithheldPartial, type SharedFormOutcome } from "../shared-form/model";
 import { nextCompletedDraft, type SampleRunMode } from "../shared-form/sample-run";
@@ -34,9 +35,7 @@ export default function SharedFormRoute() {
   const generation = useRef(0);
   const withheld = presentWithheldPartial();
   const onRun = useCallback(async (_input: string, mode: SampleRunMode) => {
-    await new Promise((resolve) => {
-      window.setTimeout(resolve, 280);
-    });
+    await waitFor(280);
     if (sample !== "completed") return sampleOutcome(sample);
     const next = nextCompletedDraft(generation.current, mode);
     generation.current = next.turn;

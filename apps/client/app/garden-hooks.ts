@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 import {
   createGardenAttemptGuard,
@@ -8,6 +8,10 @@ import {
   type GardenState,
 } from "./garden-model";
 import { gardenSelection } from "./garden-selection";
+import { useCommittedValue } from "./platform/use-committed-value.js";
+import { useIsMounted } from "./platform/use-is-mounted.js";
+import { useKeyedSubscription } from "./platform/use-keyed-subscription.js";
+import { useLatest } from "./platform/use-latest.js";
 
 export interface UseGardensOptions {
   readonly enabled?: boolean;
@@ -38,17 +42,18 @@ export function useGardens(options: UseGardensOptions = {}) {
   const epoch = gardenSelection.generation();
   const [record, setRecord] = useState<{ identity: string | undefined; epoch: number; state: GardenState }>({ identity, epoch, state: { kind: "loading" } });
   const stateRef = useRef(record);
-  const scopeRef = useRef(options);
-  const mountedRef = useRef(false);
+  const scopeRef = useLatest(options);
+  const onUnauthorized = useLatest(options.onUnauthorized);
+  const isMounted = useIsMounted();
   const selectionRef = useRef<{ identity: string | undefined; epoch: number; gardenId: string } | null>(null);
-  const guardRef = useRef(createGardenAttemptGuard());
+  const [guard] = useState(createGardenAttemptGuard);
   const controllerRef = useRef<AbortController | null>(null);
-
-  useLayoutEffect(() => {
-    scopeRef.current = options;
-    mountedRef.current = true;
-    return () => { mountedRef.current = false; };
-  }, [options]);
+  const enabled = options.enabled !== false;
+  const [trackedEnabled, setTrackedEnabled] = useState(enabled);
+  if (trackedEnabled !== enabled) {
+    setTrackedEnabled(enabled);
+    if (!enabled) setRecord({ identity, epoch, state: { kind: "unconnected" } });
+  }
 
   const publish = useCallback((nextState: GardenState) => {
     const next = { identity, epoch: gardenSelection.generation(), state: nextState };
@@ -58,24 +63,24 @@ export function useGardens(options: UseGardensOptions = {}) {
   }, [identity]);
 
   const refresh = useCallback(() => {
-    if (options.enabled === false) return;
+    if (!enabled) return;
     if (scopeRef.current.identityKey !== identity || gardenSelection.generation() !== epoch) return;
-    const attempt = guardRef.current.begin();
+    const attempt = guard.begin();
     controllerRef.current?.abort();
     const controller = new AbortController();
     controllerRef.current = controller;
     publish({ kind: "loading" });
 
-    void fetchGardens(fetch, controller.signal, options.identityKey)
+    void fetchGardens(fetch, controller.signal, identity)
       .then((result) => {
-        if (!guardRef.current.isCurrent(attempt) || controller.signal.aborted ||
+        if (!guard.isCurrent(attempt) || controller.signal.aborted ||
           scopeRef.current.enabled === false || scopeRef.current.identityKey !== identity ||
           gardenSelection.generation() !== epoch) return;
         if (result.kind === "unauthorized" || result.kind === "identity_mismatch") {
           if (identity) gardenSelection.clear(identity);
           selectionRef.current = null;
           publish(toGardenState(result));
-          options.onUnauthorized?.();
+          onUnauthorized.current?.();
           return;
         }
         const selected = selectionRef.current;
@@ -89,7 +94,7 @@ export function useGardens(options: UseGardensOptions = {}) {
       })
       .catch((error: unknown) => {
         if (
-          guardRef.current.isCurrent(attempt) &&
+          guard.isCurrent(attempt) &&
           !controller.signal.aborted &&
           scopeRef.current.enabled !== false && scopeRef.current.identityKey === identity &&
           gardenSelection.generation() === epoch &&
@@ -98,11 +103,11 @@ export function useGardens(options: UseGardensOptions = {}) {
           publish(toGardenState({ kind: "failed", message: "園情報を取得できませんでした。時間をおいて再度お試しください。" }));
         }
       });
-  }, [options.enabled, options.identityKey, options.onUnauthorized, publish, identity, epoch]);
+  }, [enabled, scopeRef, guard, onUnauthorized, publish, identity, epoch]);
 
   const prepareChoice = useCallback((fromGardenId: string, toGardenId: string): GardenChoice | null => {
     let consumed = false;
-    const isCurrent = () => !consumed && mountedRef.current && scopeRef.current.enabled !== false &&
+    const isCurrent = () => !consumed && isMounted() && scopeRef.current.enabled !== false &&
       scopeRef.current.identityKey === identity && !!identity && gardenSelection.generation() === epoch &&
       stateRef.current === record && record.identity === identity && record.epoch === epoch &&
       record.state.kind === "ready" && fromGardenId !== toGardenId &&
@@ -120,25 +125,19 @@ export function useGardens(options: UseGardensOptions = {}) {
         return true;
       },
     };
-  }, [record, identity, epoch, publish]);
+  }, [record, identity, epoch, publish, isMounted, scopeRef]);
 
   const choose = useCallback((gardenId: string) => {
     if (record.state.kind === "ready") prepareChoice(record.state.selectedGardenId, gardenId)?.commit();
   }, [prepareChoice, record]);
 
-  useEffect(() => {
-    if (options.enabled === false) {
-      guardRef.current.invalidate();
+  useKeyedSubscription(JSON.stringify([enabled, identity, epoch]), (signal) => {
+    signal.addEventListener("abort", () => {
+      guard.invalidate();
       controllerRef.current?.abort();
-      publish({ kind: "unconnected" });
-      return;
-    }
-    refresh();
-    return () => {
-      guardRef.current.invalidate();
-      controllerRef.current?.abort();
-    };
-  }, [options.enabled, options.identityKey, publish, refresh]);
+    }, { once: true });
+    if (enabled) refresh();
+  });
 
   const state: GardenState = options.enabled === false ? { kind: "unconnected" }
     : record.identity === identity && record.epoch === epoch ? record.state : { kind: "loading" };
@@ -152,18 +151,15 @@ export function useDisplayedGardenChoice(
 ): PrepareGardenChoice {
   const fromGardenId = displayedState.kind === "ready" ? displayedState.selectedGardenId : null;
   const prepare = gardens.prepareChoice;
-  const token = useMemo(() => ({}), [prepare, fromGardenId, location.key, location.pathname, location.search, location.hash]);
-  const committedRef = useRef<{ token: object } | null>(null);
-
-  useLayoutEffect(() => {
-    const committed = { token };
-    committedRef.current = committed;
-    return () => { if (committedRef.current === committed) committedRef.current = null; };
-  }, [token]);
+  const context = useMemo(
+    () => ({ prepare, fromGardenId, key: location.key, pathname: location.pathname, search: location.search, hash: location.hash }),
+    [prepare, fromGardenId, location.key, location.pathname, location.search, location.hash],
+  );
+  const committedRef = useCommittedValue(context);
 
   return useCallback((toGardenId) => {
     const committed = committedRef.current;
-    if (!committed || committed.token !== token || fromGardenId === null) return null;
+    if (!committed || committed !== context || fromGardenId === null) return null;
     const choice = prepare(fromGardenId, toGardenId);
     if (!choice) return null;
     const isCurrent = () => committedRef.current === committed && choice.isCurrent();
@@ -171,5 +167,5 @@ export function useDisplayedGardenChoice(
       fromGardenId, toGardenId, isCurrent,
       commit: () => isCurrent() && choice.commit(),
     };
-  }, [token, fromGardenId, prepare]);
+  }, [committedRef, context, fromGardenId, prepare]);
 }

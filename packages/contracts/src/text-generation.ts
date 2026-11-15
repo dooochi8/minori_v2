@@ -17,16 +17,33 @@ export function isTextFeatureId(value: unknown): value is TextFeatureId {
   return typeof value === "string" && TEXT_FEATURE_IDS.some((id) => id === value);
 }
 
-// 編集中の空欄と空白も保持する。生成時の必須欄検査は各機能のexecutorが行う。
-export function decodeTextDraft<F extends TextFeatureId>(featureId: F, text: string): TextDraftByFeature[F] | null {
+export type TextDraftFields = Readonly<Record<string, string>>;
+const TEXT_DRAFT_FIELD_MAX_CHARACTERS = 4096;
+function parseTextDraftJson(text: string): unknown {
   if (new TextEncoder().encode(text).byteLength > TEXT_CONTENT_MAX_BYTES) return null;
-  let value: unknown;
-  try { value = JSON.parse(text); } catch { return null; }
+  try { return JSON.parse(text); } catch { return null; }
+}
+function textDraftFieldsOf(featureId: TextFeatureId, value: unknown): TextDraftFields | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
-  const record = value as Record<string, unknown>;
   const fields = TEXT_FIELDS[featureId];
-  if (Object.keys(record).length !== fields.length || !fields.every((field) => Object.hasOwn(record, field) && typeof record[field] === "string" && [...record[field]].length <= 4096)) return null;
-  return record as unknown as TextDraftByFeature[F];
+  if (Object.keys(value).length !== fields.length) return null;
+  const parsed: Record<string, string> = {};
+  for (const field of fields) {
+    const fieldValue: unknown = Object.hasOwn(value, field) ? Reflect.get(value, field) : undefined;
+    if (typeof fieldValue !== "string" || [...fieldValue].length > TEXT_DRAFT_FIELD_MAX_CHARACTERS) return null;
+    parsed[field] = fieldValue;
+  }
+  return parsed;
+}
+function isTextDraft<F extends TextFeatureId>(featureId: F, value: unknown): value is TextDraftByFeature[F] {
+  return textDraftFieldsOf(featureId, value) !== null;
+}
+export function decodeTextDraft<F extends TextFeatureId>(featureId: F, text: string): TextDraftByFeature[F] | null {
+  const value = parseTextDraftJson(text);
+  return isTextDraft(featureId, value) ? value : null;
+}
+export function decodeTextDraftFields(featureId: TextFeatureId, text: string): TextDraftFields | null {
+  return textDraftFieldsOf(featureId, parseTextDraftJson(text));
 }
 export function encodeTextDraft<F extends TextFeatureId>(featureId: F, draft: TextDraftByFeature[F]): string {
   const text = JSON.stringify(draft);

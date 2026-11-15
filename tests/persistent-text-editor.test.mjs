@@ -40,11 +40,13 @@ test('件名/本文の個別コピーは空欄と空白を保持し、全体は�
 
 test('離脱時の保存失敗はcatchで印を付け、開くときに一度だけ案内する', async () => {
   const source = await readFile(new URL('../apps/client/app/shared-form/persistent-editor.tsx', import.meta.url), 'utf8');
-  const cleanupStart = source.indexOf('return () => {');
-  const cleanupEnd = source.indexOf('}, [target, attempt, openKey]');
+  const cleanupStart = source.indexOf('signal.addEventListener("abort", () => {');
+  const cleanupEnd = source.indexOf('}, { once: true });', cleanupStart);
+  assert.equal(cleanupStart > 0 && cleanupEnd > cleanupStart, true);
   const cleanup = source.slice(cleanupStart, cleanupEnd);
   assert.match(cleanup, /\.catch\(\(\) => \{\s*markLeaveSaveFailed\(client\.scope, owner\.target\.artifactId\);\s*\}\)/);
-  const effectStart = source.indexOf('useLayoutEffect(() => {');
+  const effectStart = source.indexOf('useKeyedLayoutSubscription(sessionKey, (signal) => {');
+  assert.equal(effectStart > 0, true);
   const loadCall = source.indexOf('void load();', effectStart);
   assert.match(source.slice(effectStart, loadCall), /takeLeaveSaveFailed\(client\.scope, artifactId\)/);
   const notice = '前回、画面を離れる直前の編集を保存できなかった可能性があります。内容を確認してください。';

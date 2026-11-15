@@ -101,3 +101,11 @@ export function presentWithheldPartial(): SharedFormView {
     detail: "完了前の内容は下書きにしません。",
   };
 }
+
+export function sharedFormRunStarts(
+  previous: SharedFormState,
+  next: SharedFormState,
+  runInFlight: boolean,
+): boolean {
+  return next.phase === "running" && previous.phase !== "running" && !runInFlight;
+}

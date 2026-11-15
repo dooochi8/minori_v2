@@ -5,7 +5,8 @@ import {
   validateSignInInput,
   type AuthenticatedSessionResponse,
 } from "@minori/contracts";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
+import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import { resetSharedSessionActivityTracker } from "../app-shell-model";
 import {
   OFFLINE_CLEANUP_ERROR_MESSAGE,
@@ -168,16 +169,16 @@ export default function Login() {
     void restoreAuth(operation, controller.signal);
   }
 
-  useEffect(() => {
+  useKeyedSubscription("restore-session", (signal) => {
     const controller = new AbortController();
     const operation = beginOperation();
     restoreControllerRef.current = controller;
     void restoreAuth(operation, controller.signal);
-    return () => {
+    signal.addEventListener("abort", () => {
       controller.abort();
       operationRef.current += 1;
-    };
-  }, []);
+    }, { once: true });
+  });
 
   async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
