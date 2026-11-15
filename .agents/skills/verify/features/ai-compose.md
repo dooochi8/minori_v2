@@ -32,10 +32,12 @@ Preconditions:
 - `seed-user --verified --garden 検証ひまわり園 --role owner` 済み。
 
 - **全入力画面の到達。** `node scripts/verify-app.mjs run screens-smoke`。7画面それぞれのタイトルとスクリーンショットを残す。
-- **入力と確認。** シナリオは未作成。各画面の見出しとボタン名は[機能マップ](../../../../docs/harness/feature-map.md)の「画面ごとのUI要素」を使う。
+- **実行の成功。** `launch --synthetic` と `seed-user --verified --garden 検証ひまわり園 --role owner` のあと `node scripts/verify-app.mjs run ai-mail-generate`。`mail › ボタン「確認へ進む」`「確認して続ける」で「入力内容を確認しました」、`mail › ボタン「返信文面を生成」`で受付202、合成Providerの件名「園庭開放の中止について」が「生成した返信文面」に出る。続けて `runs` の一覧と `run` の「結果本文」を確かめる。
+- **入力と確認（mail 以外）。** シナリオは未作成。各画面の見出しとボタン名は[機能マップ](../../../../docs/harness/feature-map.md)の「画面ごとのUI要素」を使う。
 
 ## Gotchas
 
-- `runnable` が false のため、実行の成功は画面から確かめられない。実行の受付や結果の証跡は、API のテスト（`apps/api/tests`）と分けて報告する。
+- 通常の `launch` では `runnable` が false のため、実行の成功は画面から確かめられない。`--synthetic` のrunだけ `mail` が実行でき、出力は固定の合成文面。品質や実Providerの挙動の証跡にしない。ほかのAppの実行は未対応。
+- 合成モードの生成後、下書きエディタの作成（`POST /api/v1/artifacts/:artifactId/drafts`、本文なし）が400になり、「下書きの内容を確認してください。」が出る（2026-11-16、HIRANO-516 で観測）。生成と結果表示の成功とは分けて報告する。
 - 実Provider・実費の呼び出しはしない。ローカルの API には Provider の鍵を設定しない。
 - 離脱確認はブラウザの `beforeunload` とアプリ内ダイアログの2種類がある。`page.goto` での移動は前者を起こす。

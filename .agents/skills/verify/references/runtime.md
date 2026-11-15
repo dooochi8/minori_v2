@@ -17,6 +17,7 @@ node scripts/verify-app.mjs launch --api-port 18788 --web-port 15174
 
 - run ごとに `.artifacts/verify-app/<runId>/` を作る。`state/` に wrangler 設定、run専用の `AUTH_SECRET`、ローカルD1/R2を置き、migration を適用してから `wrangler dev --local` と `react-router dev` を別プロセスグループで起動する。
 - 既存の `.dev.vars.development`、開発用D1、remote の D1/R2 は使わない。メール配送は `unavailable`。
+- `--synthetic` を付けると、run専用のWorker入口（`state/synthetic-entry.mjs`）を生成して起動する。入口は `apps/api` の `createApp` に、確認メールと招待の配送先としてローカルD1の受信箱 `verify_app_outbox` を、`mail` の実行に合成Providerとローカルのdispatch workerを差し込む。`apps/api` のコード、本番の入口、本番の設定、秘密情報は変えない。生成した入口は cleanup で消える。
 - 準備完了の判定は `GET /api/health` が 200 かつ Web の `/` が 200。120秒で応答がなければ自分で cleanup して失敗する。
 - ポートが使用中なら起動しない。他人やほかの run のインスタンスを操作しないため。
 
@@ -53,6 +54,7 @@ node scripts/verify-app.mjs run <シナリオ名|ファイル.mjs> [--viewport 3
 | `login(account)` | `/login` でログインし、`/api/auth/sign-in/email` の状態コードを返す |
 | `account(email?)` | seed した利用者 |
 | `expect(条件, 文言)` | 条件が偽なら失敗にする |
+| `outbox(種類, 宛先)` | `--synthetic` のrunで、受信箱の最新のリンク（`verification` または `invitation`）を相対URLで返す |
 | `run`、`options` | `run.json` の内容とコマンドの引数 |
 
 操作は `getByRole` と `getByLabel` で行い、名前は機能マップの「画面ごとのUI要素」から取る。新しいシナリオを書いたら、[検証レシピ](../features/README.md)のシナリオ表と該当レシピの `Driving it with verify-app` に追記する。
@@ -60,7 +62,8 @@ node scripts/verify-app.mjs run <シナリオ名|ファイル.mjs> [--viewport 3
 ## Evidence
 
 - 出力先は `.artifacts/verify-app/<runId>/evidence/<時刻>-<シナリオ>/`。`summary.md`（操作と結果の表、コンソールエラー、5xx 応答、失敗内容）、`result.json`、`NN.png`、`NN.aria.yml`、失敗時の `failure.png`。
-- 実際の利用者経路を通す。内部の setter やテスト専用エンドポイントで状態を作らない（前提データの seed は除く）。
+- 実際の利用者経路を通す。内部の setter やテスト専用エンドポイントで状態を作らない（前提データの seed と、`--synthetic` の受信箱の読み取りは除く）。
+- 証跡のURLに含まれる `token` は `redacted` に置き換える。
 - 操作とその結果の両方を残す。最終画面だけを成功の根拠にしない。画面の表示と一緒に API の状態コードや Cookie などの副作用を確かめる。
 - PR には `summary.md` の内容とスクリーンショットを貼る。PRへの載せ方は [GitHub手順の「検証成果物」](../../../../docs/github.md#検証成果物) に従う。動画や証跡ファイルを Git に入れない（`.artifacts/` は無視設定済み）。
 - 失敗・未対応・未実施を成功として報告しない。

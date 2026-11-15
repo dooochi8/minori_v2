@@ -18,7 +18,7 @@ owner と admin は「園の管理」でメンバーと招待履歴を見て、�
 ## How to get to it (user POV)
 
 - ナビ「園の管理」を選ぶ。
-- 招待メールのリンク（`/invitation/<id>#token=...`）を開く。ローカルはメール配送が `unavailable` のため、リンクは API の応答や D1 からは得られない。
+- 招待メールのリンク（`/invitation/<id>#token=...`）を開く。ローカルでは `launch --synthetic` の受信箱から得る。API の応答には Token を含まない。
 
 ## Driving it with verify-app
 
@@ -28,10 +28,13 @@ Preconditions:
 - member の拒否を見るときは別の利用者を `--role member` で seed する（`--garden` は新しい園を作るため、同じ園に入れる操作は未対応）。
 
 - **管理画面。** シナリオは未作成。owner でログインし、ナビ「園の管理」で見出し「園の管理」「メンバー」「招待履歴」が見えることを `step` で残す。
+- **招待の送信と受け入れ。** `launch --synthetic` と owner の seed のあと `node scripts/verify-app.mjs run garden-invitation-accept`。`members › ボタン「招待を送信」`で201、招待履歴の行に「配送済み」。`login › ボタン「この端末からログアウト」`で owner を終え、招待先を画面から登録・メール確認・ログインする。受信箱の招待リンクを開くと URL の fragment は消え、`invitation › ボタン「招待を受け入れる」`で `role=status`「招待を受け入れました」。リンク「ホームを開く」でホームに招待元の園名が出る。
 - **member の拒否。** member でログインして `/members` を開き、`role=alert` の文言を確かめる。
 
 ## Gotchas
 
-- 招待の受け入れには招待Tokenが必要で、ローカルの画面操作だけでは手に入らない。招待E2EはHIRANO-421の手順（ローカル受信先）に従い、ここでは未対応と報告する。
+- 招待の受け入れには招待Tokenが必要。通常の `launch` では配送が未接続で、送信は「配送設定が未接続のため、招待を送信できません。」になる。`--synthetic` のrunを使う。
+- 招待を送信しても、フォームには成功の `role=status` が残らない。結果は招待履歴の行（宛先と「配送済み」）で確かめる。同じrunでは前の招待も並ぶため、宛先の行に絞る。
+- `付与するRole` は `getByLabel` では選べない（ラベルに選択肢の文字が含まれる）。`getByRole("combobox", { name: "付与するRole" })` を使う。
 - `seed-user --garden` は呼ぶたびに新しい園を作る。同じ園に複数人を入れる前提データは未対応。
 - 取消の確認はネイティブの `confirm`。Playwright では `page.once("dialog", ...)` で受ける。

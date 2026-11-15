@@ -58,22 +58,115 @@ export function runPaths(runId, root = repositoryRoot) {
   };
 }
 
-export function localApiConfig(config, { webOrigin, assetsDirectory, root = repositoryRoot }) {
+export function localApiConfig(config, { webOrigin, assetsDirectory, syntheticEntry = null, root = repositoryRoot }) {
   validateDevelopmentConfig(config);
   const local = structuredClone(config);
   local.$schema = path.join(root, "apps/api/node_modules/wrangler/config-schema.json");
   local.account_id = "00000000000000000000000000000001";
-  local.main = path.join(root, "apps/api/src/index.ts");
+  local.main = syntheticEntry ?? path.join(root, "apps/api/src/index.ts");
   local.assets.directory = assetsDirectory;
   local.observability.enabled = false;
   local.env.development.vars.AUTH_TRUSTED_ORIGIN = webOrigin;
-  local.env.development.vars.AUTH_EMAIL_DELIVERY = "unavailable";
+  local.env.development.vars.AUTH_EMAIL_DELIVERY = syntheticEntry ? "test-only" : "unavailable";
   const database = local.env.development.d1_databases[0];
   database.database_id = "00000000-0000-4000-8000-000000000001";
   database.migrations_dir = path.join(root, "packages/db/drizzle");
   for (const bucket of local.env.development.r2_buckets) bucket.remote = false;
   database.remote = false;
   return local;
+}
+
+export const SYNTHETIC_PROVIDER = Object.freeze({ providerId: "verify-app-synthetic", modelId: "synthetic-text" });
+export const SYNTHETIC_FEATURES = Object.freeze(["mail"]);
+export const OUTBOX_KINDS = Object.freeze(["verification", "invitation"]);
+
+export function syntheticEntrySource({ root = repositoryRoot } = {}) {
+  const module = (relative) => JSON.stringify(path.join(root, relative));
+  return `import { createApp } from ${module("apps/api/src/index.ts")};
+import { runLocalAiDispatchWorker } from ${module("apps/api/src/domain/ai/dispatch-worker.ts")};
+import { MAIL_REPLY_FIXTURES, parseMailInput, publishFeatures } from ${module("packages/contracts/dist/index.js")};
+
+const PROVIDER_ID = ${JSON.stringify(SYNTHETIC_PROVIDER.providerId)};
+const MODEL_ID = ${JSON.stringify(SYNTHETIC_PROVIDER.modelId)};
+const DISPATCH_BATCH = 10;
+const DISPATCH_SUFFIXES = ["/ai-runs", "/regenerations"];
+
+async function deliver(database, kind, recipient, url) {
+  await database.prepare("CREATE TABLE IF NOT EXISTS verify_app_outbox (kind TEXT NOT NULL, recipient TEXT NOT NULL, url TEXT NOT NULL, created_at_ms INTEGER NOT NULL)").run();
+  await database.prepare("INSERT INTO verify_app_outbox (kind, recipient, url, created_at_ms) VALUES (?, ?, ?, ?)").bind(kind, recipient, url, Date.now()).run();
+}
+
+function relativeUrl(value) {
+  const url = new URL(value);
+  return url.pathname + url.search;
+}
+
+const provider = {
+  id: PROVIDER_ID,
+  modelId: MODEL_ID,
+  capabilities: new Set(["text"]),
+  async execute(request) {
+    return { kind: "succeeded", delivery: "complete", output: JSON.stringify(MAIL_REPLY_FIXTURES[0].draft), providerRequestId: \`verify-app:\${request.runId}:\${request.attemptNumber}\` };
+  },
+};
+
+const providerCost = {
+  providerId: PROVIDER_ID, modelId: MODEL_ID, currency: "JPY", pricingVersion: "synthetic-not-real-cost", fxVersion: "synthetic-1",
+  fxNumeratorJpyMicros: 1, fxDenominatorNativeMicros: 1,
+  usageLines: [{ unitType: "synthetic", quantity: 1, rateNumeratorNativeMicros: 1, rateDenominatorUnits: 1 }],
+  nativeCostMicros: 1, jpyCostMicros: 1,
+};
+
+async function dispatch(database) {
+  let report;
+  do {
+    report = await runLocalAiDispatchWorker({
+      database, provider, providerCost, now: () => new Date().toISOString(), maxCandidates: DISPATCH_BATCH, leaseDurationMs: 120000,
+      maxOutputTokens: 1024, consumedUserCredits: 1, resultRetentionExpiresAt: () => new Date(Date.now() + 86400000).toISOString(),
+    });
+  } while (report.candidates === DISPATCH_BATCH);
+}
+
+const aiAcceptance = {
+  features: {
+    mail: {
+      providerId: PROVIDER_ID, modelId: MODEL_ID, userCreditUnit: "generation_credit", reservedUserCredits: 1, reservedProviderCostJpyMicros: 100,
+      userCreditLimit: 1000, providerCostJpyMicrosLimit: 100000, validateInput: (input) => parseMailInput(input).kind === "accepted",
+    },
+  },
+};
+
+export default {
+  async fetch(request, env, context) {
+    const app = createApp(
+      { sendVerificationEmail: (delivery, { database }) => deliver(database, "verification", delivery.to, relativeUrl(delivery.verificationUrl)) },
+      {
+        featureManifest: publishFeatures(${JSON.stringify(SYNTHETIC_FEATURES)}),
+        aiAcceptance,
+        invitations: {
+          deliverInvitation: (delivery) => deliver(env.DB, "invitation", delivery.email, \`/invitation/\${encodeURIComponent(delivery.invitationId)}#token=\${encodeURIComponent(delivery.token)}\`),
+        },
+      },
+    );
+    const response = await app.fetch(request, env, context);
+    if (request.method === "POST" && response.status === 202 && DISPATCH_SUFFIXES.some((suffix) => new URL(request.url).pathname.endsWith(suffix))) {
+      context.waitUntil(dispatch(env.DB));
+    }
+    return response;
+  },
+};
+`;
+}
+
+export function outboxQuery(kind, recipient) {
+  if (!OUTBOX_KINDS.includes(kind)) throw new Error(`受信箱の種類は ${OUTBOX_KINDS.join(" / ")} のいずれか: ${kind}`);
+  return `SELECT url FROM verify_app_outbox WHERE kind = ${sqlString(kind)} AND recipient = ${sqlString(recipient)} ORDER BY created_at_ms DESC, rowid DESC LIMIT 1;`;
+}
+
+export function parseD1Json(stdout) {
+  const parsed = JSON.parse(stdout);
+  const batches = Array.isArray(parsed) ? parsed : [parsed];
+  return batches.flatMap((batch) => batch.results ?? []);
 }
 
 function sqlString(value) {
@@ -190,6 +283,21 @@ function localOptions(run) {
   return ["--config", run.apiConfig, "--env", "development", "--local", "--persist-to", run.stateDirectory];
 }
 
+function executeD1(run, sql, { json = false } = {}) {
+  const result = spawnSync("pnpm", wrangler(["d1", "execute", DATABASE_NAME, ...localOptions(run), ...(json ? ["--json"] : []), "--command", sql]), {
+    cwd: repositoryRoot, encoding: "utf8", env: { ...process.env, CI: "true", WRANGLER_SEND_METRICS: "false" },
+  });
+  if (result.status !== 0) throw new Error(`ローカルD1の操作が失敗した:\n${result.stderr || result.stdout}`);
+  return result.stdout;
+}
+
+async function latestOutboxUrl(run, kind, recipient) {
+  if (!run.synthetic) throw new Error("受信箱は `launch --synthetic` で起動した run だけにある");
+  const [row] = parseD1Json(executeD1(run, outboxQuery(kind, recipient), { json: true }));
+  if (!row) throw new Error(`${recipient} 宛ての ${kind} が受信箱にない`);
+  return row.url;
+}
+
 async function startProcesses(run, paths) {
   const migrate = spawnLogged("pnpm", wrangler(["d1", "migrations", "apply", DATABASE_NAME, ...localOptions(run)]), {
     logFile: path.join(paths.logsDirectory, "migrate.log"), detached: false,
@@ -227,8 +335,10 @@ async function launch(options) {
   const webOrigin = `http://localhost:${ports.web}`;
   const apiOrigin = `http://127.0.0.1:${ports.api}`;
   const apiConfig = path.join(paths.stateDirectory, "wrangler.dev.jsonc");
+  const synthetic = options.synthetic === true;
   const run = {
     runId,
+    synthetic,
     startedAt: new Date().toISOString(),
     git: gitState(),
     ports,
@@ -247,7 +357,9 @@ async function launch(options) {
   try {
     const assetsDirectory = path.join(paths.stateDirectory, "unused-assets");
     await mkdir(assetsDirectory);
-    await writeFile(apiConfig, `${JSON.stringify(localApiConfig(await loadDevelopmentConfig(), { webOrigin, assetsDirectory }), null, 2)}\n`);
+    const syntheticEntry = synthetic ? path.join(paths.stateDirectory, "synthetic-entry.mjs") : null;
+    if (syntheticEntry) await writeFile(syntheticEntry, syntheticEntrySource());
+    await writeFile(apiConfig, `${JSON.stringify(localApiConfig(await loadDevelopmentConfig(), { webOrigin, assetsDirectory, syntheticEntry }), null, 2)}\n`);
     await writeFile(path.join(paths.stateDirectory, ".dev.vars.development"), `AUTH_SECRET=${randomBytes(32).toString("hex")}\n`, { mode: 0o600 });
     await startProcesses(run, paths);
   } catch (error) {
@@ -256,7 +368,7 @@ async function launch(options) {
   }
   run.readyAt = new Date().toISOString();
   await writeRun(run);
-  console.log(JSON.stringify({ runId, webOrigin, apiOrigin, evidenceDirectory: paths.evidenceDirectory }, null, 2));
+  console.log(JSON.stringify({ runId, synthetic, webOrigin, apiOrigin, evidenceDirectory: paths.evidenceDirectory }, null, 2));
 }
 
 async function check(name, action) {
@@ -336,12 +448,7 @@ async function seedUser(options) {
     slug: `verify-${organizationId.slice(0, 8)}`,
     now: Date.now(),
   });
-  if (statements.length > 0) {
-    const result = spawnSync("pnpm", wrangler(["d1", "execute", DATABASE_NAME, ...localOptions(run), "--command", statements.join(" ")]), {
-      cwd: repositoryRoot, encoding: "utf8", env: { ...process.env, CI: "true", WRANGLER_SEND_METRICS: "false" },
-    });
-    if (result.status !== 0) throw new Error(`ローカルD1への前提データ投入が失敗した:\n${result.stderr || result.stdout}`);
-  }
+  if (statements.length > 0) executeD1(run, statements.join(" "));
   const record = {
     email,
     password,
@@ -369,6 +476,12 @@ async function resolveScenario(name) {
     if (candidate.endsWith(".mjs") && await exists(candidate)) return candidate;
   }
   throw new Error(`シナリオ ${name} がない。${scenariosDirectory}/ を見る。`);
+}
+
+export function evidenceUrl(href) {
+  const url = new URL(href);
+  if (url.searchParams.has("token")) url.searchParams.set("token", "redacted");
+  return url.pathname + url.search;
 }
 
 export function renderSummary(result) {
@@ -429,7 +542,7 @@ async function runScenario(name, options) {
     await page.screenshot({ path: path.join(directory, screenshot), fullPage });
     const aria = await page.locator("body").ariaSnapshot();
     await writeFile(path.join(directory, `${index}.aria.yml`), `${aria}\n`);
-    result.steps.push({ name: stepName, screen, url: new URL(page.url()).pathname + new URL(page.url()).search, screenshot, aria: `${index}.aria.yml` });
+    result.steps.push({ name: stepName, screen, url: evidenceUrl(page.url()), screenshot, aria: `${index}.aria.yml` });
   };
   const login = async (account) => {
     await page.goto("/login");
@@ -446,7 +559,8 @@ async function runScenario(name, options) {
   };
 
   try {
-    await scenario.default({ page, context, run, step, login, account, options, expect: assertion });
+    const outbox = (kind, recipient) => latestOutboxUrl(run, kind, recipient);
+    await scenario.default({ page, context, run, step, login, account, outbox, options, expect: assertion });
   } catch (error) {
     result.status = "failed";
     result.error = error.stack ?? String(error);
@@ -513,13 +627,14 @@ async function listRuns() {
 
 const HELP = `使い方: node scripts/verify-app.mjs <command> [options]
 
-  launch     [--run-id ID] [--api-port 18787] [--web-port 15173]
+  launch     [--run-id ID] [--api-port 18787] [--web-port 15173] [--synthetic]
   doctor     [--run-id ID]
   seed-user  [--run-id ID] [--email E] [--password P] [--name N] [--verified] [--garden 園名] [--role owner|admin|member]
   run        <scenario> [--run-id ID] [--viewport 320x640] [--as EMAIL]
   cleanup    [--run-id ID]
   list
 
+--synthetic は確認メールと招待をrun専用のローカル受信箱へ書き、${SYNTHETIC_FEATURES.join("・")} を合成Providerで実行できるようにする。
 --run-id を省略すると最新の run を使う。証跡は ${runsDirectory}/<run>/evidence/ に残り、cleanup では消さない。`;
 
 async function main(argv) {

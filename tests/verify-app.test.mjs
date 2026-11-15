@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { readFile, readdir } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
@@ -7,18 +9,24 @@ import { pathToFileURL } from "node:url";
 import { loadDevelopmentConfig } from "../scripts/cloudflare-dev.mjs";
 import {
   DEFAULT_PORTS,
+  OUTBOX_KINDS,
   ROLES,
+  SYNTHETIC_FEATURES,
   doctorChecks,
+  evidenceUrl,
   loadPlaywright,
   localApiConfig,
   newRunId,
+  outboxQuery,
   parseArgs,
+  parseD1Json,
   parseViewport,
   renderSummary,
   repositoryRoot,
   runPaths,
   scenariosDirectory,
   seedStatements,
+  syntheticEntrySource,
 } from "../scripts/verify-app.mjs";
 import { smokeTargets } from "../.agents/skills/verify/scenarios/screens-smoke.mjs";
 
@@ -158,4 +166,63 @@ test("launch は run.json を書いてから設定と秘密値を作り、その
     assert.ok(launch.indexOf(setup) > guard, `${setup} が cleanup の対象外`);
   }
   assert.match(launch.slice(guard), /catch \(error\) \{\s*await cleanup\(\{ "run-id": runId \}\);\s*throw error;/u);
+});
+
+test("合成モードのAPI設定は生成した入口を使い、本番の入口とremoteには触れない", async () => {
+  const original = await loadDevelopmentConfig();
+  const plain = localApiConfig(original, { webOrigin: "http://localhost:15173", assetsDirectory: "/tmp/assets", root: "/repo" });
+  const synthetic = localApiConfig(original, { webOrigin: "http://localhost:15173", assetsDirectory: "/tmp/assets", syntheticEntry: "/repo/.artifacts/verify-app/r1/state/synthetic-entry.mjs", root: "/repo" });
+  assert.equal(plain.main, "/repo/apps/api/src/index.ts");
+  assert.equal(synthetic.main, "/repo/.artifacts/verify-app/r1/state/synthetic-entry.mjs");
+  assert.equal(synthetic.env.development.vars.AUTH_EMAIL_DELIVERY, "test-only");
+  assert.equal(synthetic.env.development.d1_databases.every((database) => database.remote === false), true);
+  assert.equal(synthetic.env.development.r2_buckets.every((bucket) => bucket.remote === false), true);
+});
+
+test("合成モードの入口は構文が正しく、外部へ送らず、受信箱と合成Providerだけを差し込む", async () => {
+  const source = syntheticEntrySource({ root: "/repo" });
+  const directory = await mkdtemp(path.join(tmpdir(), "verify-app-entry-"));
+  try {
+    const file = path.join(directory, "synthetic-entry.mjs");
+    await writeFile(file, source);
+    const checked = spawnSync(process.execPath, ["--check", file], { encoding: "utf8" });
+    assert.equal(checked.status, 0, checked.stderr);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+  assert.match(source, /from "\/repo\/apps\/api\/src\/index\.ts"/u);
+  assert.match(source, /sendVerificationEmail/u);
+  assert.match(source, /deliverInvitation/u);
+  assert.match(source, /verify_app_outbox/u);
+  assert.match(source, /verify-app-synthetic/u);
+  assert.doesNotMatch(source, /\bfetch\(\s*["'`]http/u);
+  assert.doesNotMatch(source, /API_KEY|SECRET|process\.env/u);
+  assert.deepEqual(SYNTHETIC_FEATURES, ["mail"]);
+});
+
+test("受信箱の読み取りは種類を限定し、宛先をエスケープして最新の1件だけを返す", () => {
+  assert.deepEqual(OUTBOX_KINDS, ["verification", "invitation"]);
+  const query = outboxQuery("invitation", "o'neil@example.invalid");
+  assert.match(query, /kind = 'invitation'/u);
+  assert.match(query, /recipient = 'o''neil@example\.invalid'/u);
+  assert.match(query, /LIMIT 1;$/u);
+  assert.throws(() => outboxQuery("sms", "a@example.invalid"), /verification \/ invitation/u);
+  assert.deepEqual(parseD1Json(JSON.stringify([{ results: [{ url: "/verify-email?token=a" }], success: true }])), [{ url: "/verify-email?token=a" }]);
+  assert.deepEqual(parseD1Json(JSON.stringify([{ results: [], success: true }])), []);
+});
+
+test("証跡のURLは確認Tokenを残さない", () => {
+  assert.equal(evidenceUrl("http://localhost:15173/verify-email?token=abc&returnTo=%2F"), "/verify-email?token=redacted&returnTo=%2F");
+  assert.equal(evidenceUrl("http://localhost:15173/runs?x=1"), "/runs?x=1");
+});
+
+test("合成モードが必要なシナリオは、通常の run では理由を示して止まる", async () => {
+  for (const name of ["auth-verify-email", "garden-invitation-accept", "ai-mail-generate"]) {
+    const scenario = await import(pathToFileURL(path.join(repositoryRoot, scenariosDirectory, `${name}.mjs`)).href);
+    await assert.rejects(
+      scenario.default({ run: { synthetic: false, seeded: [] }, expect: (condition, message) => { if (!condition) throw new Error(message); } }),
+      /launch --synthetic/u,
+      name,
+    );
+  }
 });
