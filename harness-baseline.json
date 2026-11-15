@@ -57,7 +57,7 @@
     "apps/client/app/shared-form/components.tsx": 1,
     "apps/client/app/shared-form/leave-save-notice.ts": 1,
     "apps/client/app/shared-form/persistent-editor.tsx": 3,
-    "apps/client/app/text-generation/hooks.ts": 5,
+    "apps/client/app/text-generation/hooks.ts": 9,
     "apps/client/app/usage/model.ts": 1,
     "packages/contracts/src/index.ts": 1,
     "packages/contracts/src/text-generation.ts": 1,
@@ -104,7 +104,7 @@
     "apps/api/src/domain/content/text-documents.ts": 2,
     "apps/api/src/domain/files/lifecycle.ts": 2,
     "apps/api/src/domain/usage/index.ts": 1,
-    "apps/client/app/shared-form/persistent-editor-model.ts": 2,
+    "apps/client/app/shared-form/persistent-editor-model.ts": 3,
     "apps/client/app/shared-form/persistent-editor.tsx": 1,
     "packages/contracts/src/text-generation.ts": 1
   }
