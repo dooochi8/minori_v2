@@ -1,4 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
+
+import { useKeyedLayoutSubscription, useKeyedSubscription } from "../platform/use-keyed-subscription.js";
+import { useLatest } from "../platform/use-latest.js";
 
 import {
   acceptInvitation,
@@ -68,7 +71,7 @@ export function useManagement(options: UseManagementOptions) {
   const request = options.request ?? fetch;
   const [state, setState] = useState<ManagementState>({ kind: "unconnected" });
   const [pendingKeys, setPendingKeys] = useState<readonly string[]>([]);
-  const stateRef = useRef<ManagementState>(state);
+  const onUnauthorized = useLatest(options.onUnauthorized);
   const guardRef = useRef(0);
   const controllerRef = useRef<AbortController | null>(null);
   const operationEpochRef = useRef(0);
@@ -77,7 +80,6 @@ export function useManagement(options: UseManagementOptions) {
   const pendingTokensRef = useRef(new Map<string, symbol>());
 
   const publish = useCallback((next: ManagementState) => {
-    stateRef.current = next;
     setState(next);
   }, []);
 
@@ -102,7 +104,7 @@ export function useManagement(options: UseManagementOptions) {
     ).then((result) => {
       if (guardRef.current !== attempt || controller.signal.aborted) return;
       if (result.kind === "unauthorized" || result.kind === "identity_mismatch") {
-        options.onUnauthorized?.();
+        onUnauthorized.current?.();
       }
       publish(toState(result));
     }).catch((error: unknown) => {
@@ -114,23 +116,23 @@ export function useManagement(options: UseManagementOptions) {
         publish({ kind: "failed", message: MANAGEMENT_UNAVAILABLE_MESSAGE });
       }
     });
-  }, [enabled, options.organizationId, options.onUnauthorized, options.userId, publish, request]);
+  }, [enabled, options.organizationId, onUnauthorized, options.userId, publish, request]);
 
-  useEffect(() => {
+  useKeyedSubscription(JSON.stringify([enabled, options.identityKey, options.userId, options.organizationId]), (signal) => {
     operationEpochRef.current += 1;
     operationIdsRef.current.clear();
     pendingRef.current.clear();
     pendingTokensRef.current.clear();
     setPendingKeys([]);
     refresh();
-    return () => {
+    signal.addEventListener("abort", () => {
       operationEpochRef.current += 1;
       guardRef.current += 1;
       controllerRef.current?.abort();
       pendingRef.current.clear();
       pendingTokensRef.current.clear();
-    };
-  }, [options.identityKey, refresh]);
+    }, { once: true });
+  });
 
   const runMutation = useCallback((
     key: string,
@@ -151,7 +153,7 @@ export function useManagement(options: UseManagementOptions) {
         operationIdsRef.current.delete(key);
         void refresh();
       }
-      if (result.kind === "unauthorized") options.onUnauthorized?.();
+      if (result.kind === "unauthorized") onUnauthorized.current?.();
       return result;
     })().finally(() => {
       if (
@@ -165,7 +167,7 @@ export function useManagement(options: UseManagementOptions) {
     });
     pendingRef.current.set(key, promise);
     return promise;
-  }, [options.onUnauthorized, refresh]);
+  }, [onUnauthorized, refresh]);
 
   const create = useCallback((email: string, role: InvitationRole) => {
     const normalized = email.trim().toLowerCase();
@@ -205,7 +207,6 @@ export function useManagement(options: UseManagementOptions) {
     changeRole,
     exit,
     isPending: (key: string) => pendingKeys.includes(key),
-    currentState: stateRef.current,
   };
 }
 
@@ -224,22 +225,25 @@ export function useInvitationAcceptance(
   request: InvitationRequest = fetch,
 ) {
   const [state, setState] = useState<InvitationAcceptanceState>({ kind: "idle" });
+  const linkKey = JSON.stringify([identityKey, invitationId, token]);
+  const [trackedLinkKey, setTrackedLinkKey] = useState(linkKey);
+  if (trackedLinkKey !== linkKey) {
+    setTrackedLinkKey(linkKey);
+    setState({ kind: "idle" });
+  }
   const operationIdRef = useRef(createOperationId());
   const inFlightRef = useRef<Promise<InvitationMutationResult> | null>(null);
   const attemptRef = useRef(0);
 
-  useLayoutEffect(() => {
+  useKeyedLayoutSubscription(linkKey, (signal) => {
     attemptRef.current += 1;
     operationIdRef.current = createOperationId();
     inFlightRef.current = null;
-    setState({ kind: "idle" });
-    return () => {
-      // A replaced link or unmounted card must not process an older response,
-      // including a late 401 that would otherwise refresh the new session UI.
+    signal.addEventListener("abort", function ignoreResponsesForReplacedLink() {
       attemptRef.current += 1;
       inFlightRef.current = null;
-    };
-  }, [identityKey, invitationId, token]);
+    }, { once: true });
+  });
 
   const accept = useCallback(() => {
     if (inFlightRef.current !== null) return inFlightRef.current;

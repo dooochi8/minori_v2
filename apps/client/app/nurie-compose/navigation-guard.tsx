@@ -1,5 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { useBlocker, type BlockerFunction } from "react-router";
+
+import { useBeforeUnloadPrompt } from "../platform/use-before-unload-prompt.js";
+import { useModalDialog } from "../platform/use-modal-dialog.js";
 
 import { nurieNavigationDiscardsInput } from "./model";
 
@@ -18,15 +21,7 @@ export function useNurieNavigationGuard({
   ), [hasInput]);
   const blocker = useBlocker(shouldBlock);
 
-  useEffect(() => {
-    if (!hasInput) return;
-    function beforeUnload(event: BeforeUnloadEvent) {
-      event.preventDefault();
-      event.returnValue = "";
-    }
-    window.addEventListener("beforeunload", beforeUnload);
-    return () => window.removeEventListener("beforeunload", beforeUnload);
-  }, [hasInput]);
+  useBeforeUnloadPrompt(hasInput);
 
   function chooseGarden(gardenId: string) {
     if (gardenId === selectedGardenId) return;
@@ -70,22 +65,7 @@ export function NurieLeaveDialog({
   readonly onStay: () => void;
   readonly onLeave: () => void;
 }) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const stayRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    const previousFocus = document.activeElement;
-    dialog.showModal();
-    stayRef.current?.focus();
-    return () => {
-      if (dialog.open) dialog.close();
-      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
-        previousFocus.focus({ preventScroll: true });
-      }
-    };
-  }, []);
+  const { dialogRef, initialFocusRef: stayRef } = useModalDialog();
 
   return (
     <dialog

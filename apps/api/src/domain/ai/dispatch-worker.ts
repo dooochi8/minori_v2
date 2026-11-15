@@ -1,3 +1,4 @@
+import { scheduleAfter } from "../../platform/scheduler.js";
 import {
   calculateProviderCost,
   type ProviderCostQuote,
@@ -319,7 +320,7 @@ async function processCandidate(
       const abort = () => controller.abort();
       options.signal?.addEventListener("abort", abort, { once: true });
       if (options.signal?.aborted) controller.abort();
-      const timer = setTimeout(abort, Math.max(1, Date.parse(claim.dispatch.leaseExpiresAt!) - Date.parse(options.now())));
+      const cancelLeaseDeadline = scheduleAfter(leaseRemainingMs(claim.dispatch.leaseExpiresAt, options.now()), abort);
       let imageResult: Awaited<ReturnType<typeof execute>>;
       let cancelExecution: (() => void) | undefined;
       const cancelled = new Promise<Awaited<ReturnType<typeof execute>>>((resolve) => {
@@ -333,7 +334,7 @@ async function processCandidate(
           cancelled,
         ]);
       } finally {
-        clearTimeout(timer);
+        cancelLeaseDeadline();
         options.signal?.removeEventListener("abort", abort);
         if (cancelExecution !== undefined) controller.signal.removeEventListener("abort", cancelExecution);
       }
@@ -363,7 +364,7 @@ async function processCandidate(
       const abort = () => controller.abort();
       options.signal?.addEventListener("abort", abort, { once: true });
       if (options.signal?.aborted) controller.abort();
-      const timer = setTimeout(abort, Math.max(1, Date.parse(claim.dispatch.leaseExpiresAt!) - Date.parse(options.now())));
+      const cancelLeaseDeadline = scheduleAfter(leaseRemainingMs(claim.dispatch.leaseExpiresAt, options.now()), abort);
       let cancel: (() => void) | undefined;
       const cancelled = new Promise<ProviderResult>((resolve) => {
         cancel = () => resolve({ kind: "acceptance_unknown", errorCode: "provider_execution_state_unknown" });
@@ -376,7 +377,7 @@ async function processCandidate(
           cancelled,
         ]);
       } finally {
-        clearTimeout(timer);
+        cancelLeaseDeadline();
         options.signal?.removeEventListener("abort", abort);
         if (cancel !== undefined) controller.signal.removeEventListener("abort", cancel);
       }
@@ -635,7 +636,7 @@ async function finalizeResult(
 ): Promise<boolean> {
   const imageFeature = run.featureId === "nurie" || run.featureId === "illust";
   const result = imageFeature
-    ? await storeGeneratedImage({ database: options.database, bucket: options.bucket!, run, output, retentionExpiresAt, now })
+    ? await storeGeneratedImage({ database: options.database, bucket: requireImageBucket(options.bucket), run, output, retentionExpiresAt, now })
     : { reference: `local-result:${run.id}:${claim.attempt.id}`, content: output, retentionExpiresAt };
   // R2 writes can race lease/authorization changes; finalization guards use a fresh clock.
   const commitNow = options.now();
@@ -861,6 +862,16 @@ function sameRunScope(
 
 function isActiveRunStatus(status: AiRun["status"] | undefined): boolean {
   return status === "running" || status === "streaming";
+}
+
+function requireImageBucket(bucket: R2Bucket | undefined): R2Bucket {
+  if (bucket === undefined) throw new Error("IMAGE_STORAGE_NOT_CONFIGURED");
+  return bucket;
+}
+
+function leaseRemainingMs(leaseExpiresAt: string | null, now: string): number {
+  const remaining = leaseExpiresAt === null ? Number.NaN : Date.parse(leaseExpiresAt) - Date.parse(now);
+  return Number.isNaN(remaining) ? 1 : Math.max(1, remaining);
 }
 
 function isLeaseActive(leaseExpiresAt: string | null, now: string): boolean {

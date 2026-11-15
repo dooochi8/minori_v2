@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
+import { useAbortScope } from "../platform/use-abort-scope.js";
 import { createPngUpload, pngSelectionError, type UploadFailure, type UploadPhase } from "./model";
 
 const phases: Record<UploadPhase, string> = {
@@ -32,20 +33,12 @@ export function ImageUploadPanel({ userId, gardenState, onSelectGarden, onRefres
   const [state, setState] = useState<"idle" | "ready" | UploadPhase>("idle");
   const [failure, setFailure] = useState<UploadFailure | null>(null);
   const [selectionError, setSelectionError] = useState("");
-  const controllerRef = useRef<AbortController | null>(null);
-  const attemptRef = useRef(0);
+  const uploads = useAbortScope();
   const busy = state !== "idle" && state !== "ready";
   const retryAllowed = failure === "failed" || failure === "unavailable";
 
-  useEffect(() => () => {
-    attemptRef.current += 1;
-    controllerRef.current?.abort();
-  }, []);
-
   function clear() {
-    attemptRef.current += 1;
-    controllerRef.current?.abort();
-    controllerRef.current = null;
+    uploads.abort();
     setSelection(null);
     setState("idle");
     setFailure(null);
@@ -53,16 +46,14 @@ export function ImageUploadPanel({ userId, gardenState, onSelectGarden, onRefres
   }
 
   async function submit() {
-    if (!selection || controllerRef.current || state === "ready" || (failure !== null && !retryAllowed)) return;
-    const controller = new AbortController();
-    controllerRef.current = controller;
-    const attempt = ++attemptRef.current;
-    const current = () => attemptRef.current === attempt && !controller.signal.aborted;
+    if (!selection || uploads.current() || state === "ready" || (failure !== null && !retryAllowed)) return;
+    const controller = uploads.renew();
+    const current = () => uploads.current() === controller && !controller.signal.aborted;
     setFailure(null);
     setState("checking");
     const result = await selection.upload.run(controller.signal, (phase) => { if (current()) setState(phase); });
     if (!current()) return;
-    controllerRef.current = null;
+    uploads.release(controller);
     if (result.kind === "ready") {
       setState("ready");
     } else {

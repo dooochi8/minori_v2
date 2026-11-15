@@ -1,6 +1,7 @@
 import "../invitations/styles.css";
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { useKeyedLayoutSubscription } from "../platform/use-keyed-subscription.js";
 import { Link, useLocation, useParams } from "react-router";
 import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
@@ -112,7 +113,7 @@ export default function Invitation() {
     onUnauthorized: session.refresh,
   });
 
-  useLayoutEffect(() => {
+  useKeyedLayoutSubscription(JSON.stringify([location.key, location.pathname, location.search, location.hash]), (signal) => {
     function capture(force = false) {
       if (window.location.pathname !== location.pathname) return;
       const stamp = invitationNavigationStamp(
@@ -138,9 +139,8 @@ export default function Invitation() {
       if (event.newURL === window.location.href) capture(true);
     }
     capture();
-    window.addEventListener("hashchange", onHashChange);
-    return () => window.removeEventListener("hashchange", onHashChange);
-  }, [location]);
+    window.addEventListener("hashchange", onHashChange, { signal });
+  });
 
   if (session.state.kind === "restoring") return <SessionEntry state={session.state} refresh={session.refresh} />;
   if (!authenticated || user === null) {
