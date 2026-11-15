@@ -54,8 +54,6 @@ jobs:
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      - name: Generate types
-        run: pnpm typegen
       - name: Root tests
         run: pnpm test:root
 
@@ -75,8 +73,6 @@ jobs:
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      - name: Generate types
-        run: pnpm typegen
       - name: API tests
         run: pnpm test:api
 
@@ -96,8 +92,6 @@ jobs:
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      - name: Generate types
-        run: pnpm typegen
       - name: DB tests
         run: pnpm test:db
 
