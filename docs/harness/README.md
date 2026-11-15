@@ -2,7 +2,7 @@
 
 レビューの中心を「コードを1行ずつ読む」から「エージェントが実際に動かして作った検証成果物を見る」へ移すための仕組み。段階1（決定論的制約: `harness-check`、oxlint、境界チェック）の上に積む。段階の定義は dev-base の `docs/harness.md`「段階的な発展」、規範は [AGENTS.md](../../AGENTS.md#エージェント行動規範ハーネス)。
 
-追跡は Linear の HIRANO-502（子: HIRANO-503〜506）。段階3の設計は HIRANO-507 で、[factory.md](factory.md) に提案としてまとめた（何も有効化していない）。
+追跡は Linear の HIRANO-502（子: HIRANO-503〜506）。段階3の設計は HIRANO-507 で、[factory.md](factory.md) に提案としてまとめた（何も有効化していない）。段階3の B（2並列のクラウドセッション運用）の手順は [parallel-sessions.md](parallel-sessions.md)。
 
 ## 構成
 
