@@ -1,3 +1,4 @@
+import { scheduleAfter, type CancelScheduled } from "../../platform/scheduler.js";
 import { IMAGE_GENERATION_POLICY, CORE6_IMAGE_OUTPUT, NURIE_PNG_BASE64_MAX_LENGTH, parseNurieOutput } from "@minori/contracts";
 
 import type { ProviderAdapter, ProviderRequest, ProviderResult } from "./provider.js";
@@ -195,7 +196,7 @@ export function createGeminiImageAdapter(options: GeminiImageAdapterOptions): Ge
       const deadline = performance.now() + timeoutMs;
       const controller = new AbortController();
       let providerRequestId: string | undefined;
-      let timer: ReturnType<typeof setTimeout> | undefined;
+      let cancelTimeout: CancelScheduled | undefined;
       let onAbort: (() => void) | undefined;
       const cancelled = new Promise<ProviderResult>((resolve) => {
         onAbort = () => {
@@ -203,10 +204,10 @@ export function createGeminiImageAdapter(options: GeminiImageAdapterOptions): Ge
           controller.abort();
         };
         signal?.addEventListener("abort", onAbort, { once: true });
-        timer = setTimeout(() => {
+        cancelTimeout = scheduleAfter(timeoutMs, () => {
           resolve(unknownResult("provider_timeout"));
           controller.abort();
-        }, timeoutMs);
+        });
       });
       const operation = async (): Promise<ProviderResult> => {
         try {
@@ -239,7 +240,7 @@ export function createGeminiImageAdapter(options: GeminiImageAdapterOptions): Ge
         const outcome = performance.now() >= deadline ? unknownResult("provider_timeout") : result;
         return providerRequestId === undefined ? outcome : { ...outcome, providerRequestId };
       } finally {
-        clearTimeout(timer);
+        cancelTimeout?.();
         if (onAbort !== undefined) signal?.removeEventListener("abort", onAbort);
         controller.abort();
       }

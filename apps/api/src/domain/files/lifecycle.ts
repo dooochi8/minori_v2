@@ -180,6 +180,10 @@ function isIdentifier(value: unknown): value is string {
   return typeof value === "string" && value.length > 0 && value.trim() === value;
 }
 
+function isSafeInteger(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value);
+}
+
 function isEpoch(value: unknown): value is number {
   return Number.isSafeInteger(value) && (value as number) >= 0;
 }
@@ -276,7 +280,7 @@ function fileRowFromUnknown(value: unknown): FileRow | null {
     !isIdentifier(value.owner_user_id) ||
     value.extension !== "png" ||
     value.content_type !== "image/png" ||
-    !Number.isSafeInteger(value.max_bytes) ||
+    !isSafeInteger(value.max_bytes) ||
     (value.max_bytes as number) <= 0 ||
     (value.max_bytes as number) > MAX_PNG_BYTES ||
     !isEpoch(value.upload_expires_at_ms) ||
@@ -294,7 +298,26 @@ function fileRowFromUnknown(value: unknown): FileRow | null {
   ) {
     return null;
   }
-  return value as unknown as FileRow;
+  return {
+    id: value.id,
+    object_key: value.object_key,
+    organization_id: value.organization_id,
+    owner_user_id: value.owner_user_id,
+    status: value.status,
+    extension: value.extension,
+    content_type: value.content_type,
+    max_bytes: value.max_bytes,
+    upload_expires_at_ms: value.upload_expires_at_ms,
+    retention_expires_at_ms: value.retention_expires_at_ms,
+    object_version: isIdentifier(value.object_version) ? value.object_version : null,
+    object_etag: isIdentifier(value.object_etag) ? value.object_etag : null,
+    size_bytes: isSafeInteger(value.size_bytes) ? value.size_bytes : null,
+    sha256: typeof value.sha256 === "string" ? value.sha256 : null,
+    revision: value.revision,
+    created_at_ms: value.created_at_ms,
+    updated_at_ms: value.updated_at_ms,
+    deleted_at_ms: isEpoch(value.deleted_at_ms) ? value.deleted_at_ms : null,
+  };
 }
 
 function deletionRowFromUnknown(value: unknown): DeletionRow | null {
@@ -329,7 +352,22 @@ function deletionRowFromUnknown(value: unknown): DeletionRow | null {
   ) {
     return null;
   }
-  return value as unknown as DeletionRow;
+  return {
+    id: value.id,
+    file_id: value.file_id,
+    organization_id: value.organization_id,
+    owner_user_id: value.owner_user_id,
+    object_key: value.object_key,
+    retention_expires_at_ms: value.retention_expires_at_ms,
+    file_revision: value.file_revision,
+    status: value.status,
+    requested_at_ms: value.requested_at_ms,
+    purge_at_ms: value.purge_at_ms,
+    cancelled_at_ms: isEpoch(value.cancelled_at_ms) ? value.cancelled_at_ms : null,
+    purged_at_ms: isEpoch(value.purged_at_ms) ? value.purged_at_ms : null,
+    revision: value.revision,
+    updated_at_ms: value.updated_at_ms,
+  };
 }
 
 async function loadFile(database: D1Database, fileId: string): Promise<FileRow> {
