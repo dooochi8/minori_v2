@@ -190,6 +190,28 @@ function localOptions(run) {
   return ["--config", run.apiConfig, "--env", "development", "--local", "--persist-to", run.stateDirectory];
 }
 
+async function startProcesses(run, paths) {
+  const migrate = spawnLogged("pnpm", wrangler(["d1", "migrations", "apply", DATABASE_NAME, ...localOptions(run)]), {
+    logFile: path.join(paths.logsDirectory, "migrate.log"), detached: false,
+  });
+  const migrated = await waitForExit(migrate);
+  if (migrated !== 0) throw new Error(`ローカルD1のmigrationが失敗した（exit ${migrated}）。${paths.logsDirectory}/migrate.log を見る。`);
+
+  const api = spawnLogged("pnpm", wrangler(["dev", ...localOptions(run), "--ip", "127.0.0.1", "--port", String(run.ports.api), "--log-level", "warn"]), {
+    logFile: path.join(paths.logsDirectory, "api.log"), detached: true,
+  });
+  run.processes.api = api.pid;
+  const web = spawnLogged("pnpm", ["--filter", "@minori/client", "exec", "react-router", "dev", "--host", "127.0.0.1", "--port", String(run.ports.web), "--strictPort"], {
+    logFile: path.join(paths.logsDirectory, "web.log"), detached: true, env: { MINORI_API_ORIGIN: run.apiOrigin },
+  });
+  run.processes.web = web.pid;
+  api.unref();
+  web.unref();
+  await writeRun(run);
+  await waitForUrl(`${run.apiOrigin}/api/health`, { alive: () => isAlive(api.pid) });
+  await waitForUrl(`${run.webOrigin}/`, { alive: () => isAlive(web.pid) });
+}
+
 async function launch(options) {
   const runId = options["run-id"] ?? newRunId();
   const ports = { api: Number(options["api-port"] ?? DEFAULT_PORTS.api), web: Number(options["web-port"] ?? DEFAULT_PORTS.web) };
@@ -227,27 +249,8 @@ async function launch(options) {
   };
   await writeRun(run);
 
-  const migrate = spawnLogged("pnpm", wrangler(["d1", "migrations", "apply", DATABASE_NAME, ...localOptions(run)]), {
-    logFile: path.join(paths.logsDirectory, "migrate.log"), detached: false,
-  });
-  const migrated = await waitForExit(migrate);
-  if (migrated !== 0) throw new Error(`ローカルD1のmigrationが失敗した（exit ${migrated}）。${paths.logsDirectory}/migrate.log を見る。`);
-
-  const api = spawnLogged("pnpm", wrangler(["dev", ...localOptions(run), "--ip", "127.0.0.1", "--port", String(ports.api), "--log-level", "warn"]), {
-    logFile: path.join(paths.logsDirectory, "api.log"), detached: true,
-  });
-  run.processes.api = api.pid;
-  const web = spawnLogged("pnpm", ["--filter", "@minori/client", "exec", "react-router", "dev", "--host", "127.0.0.1", "--port", String(ports.web), "--strictPort"], {
-    logFile: path.join(paths.logsDirectory, "web.log"), detached: true, env: { MINORI_API_ORIGIN: apiOrigin },
-  });
-  run.processes.web = web.pid;
-  api.unref();
-  web.unref();
-  await writeRun(run);
-
   try {
-    await waitForUrl(`${apiOrigin}/api/health`, { alive: () => isAlive(api.pid) });
-    await waitForUrl(`${webOrigin}/`, { alive: () => isAlive(web.pid) });
+    await startProcesses(run, paths);
   } catch (error) {
     await cleanup({ "run-id": runId });
     throw error;
