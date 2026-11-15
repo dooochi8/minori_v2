@@ -62,7 +62,7 @@ node scripts/verify-app.mjs run <シナリオ名|ファイル.mjs> [--viewport 3
 - 出力先は `.artifacts/verify-app/<runId>/evidence/<時刻>-<シナリオ>/`。`summary.md`（操作と結果の表、コンソールエラー、5xx 応答、失敗内容）、`result.json`、`NN.png`、`NN.aria.yml`、失敗時の `failure.png`。
 - 実際の利用者経路を通す。内部の setter やテスト専用エンドポイントで状態を作らない（前提データの seed は除く）。
 - 操作とその結果の両方を残す。最終画面だけを成功の根拠にしない。画面の表示と一緒に API の状態コードや Cookie などの副作用を確かめる。
-- PR には `summary.md` の内容とスクリーンショットを貼る。PRへの載せ方は [GitHub手順](../../../../docs/github.md) に従う。動画や証跡ファイルを Git に入れない（`.artifacts/` は無視設定済み）。
+- PR には `summary.md` の内容とスクリーンショットを貼る。PRへの載せ方は [GitHub手順の「検証成果物」](../../../../docs/github.md#検証成果物) に従う。動画や証跡ファイルを Git に入れない（`.artifacts/` は無視設定済み）。
 - 失敗・未対応・未実施を成功として報告しない。
 
 ## Cleanup
