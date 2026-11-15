@@ -638,12 +638,11 @@ async function finalizeResult(
   const result = imageFeature
     ? await storeGeneratedImage({ database: options.database, bucket: requireImageBucket(options.bucket), run, output, retentionExpiresAt, now })
     : { reference: `local-result:${run.id}:${claim.attempt.id}`, content: output, retentionExpiresAt };
-  // R2 writes can race lease/authorization changes; finalization guards use a fresh clock.
-  const commitNow = options.now();
+  const clockReadAfterStorageRace = options.now();
   return repository.finalizeDispatch({
     dispatchKey: claim.dispatch.dispatchKey,
     claimToken: claim.claimToken,
-    now: commitNow,
+    now: clockReadAfterStorageRace,
     outcome: { kind: "completed", code: null },
     requireInputRetention: true,
     ...(providerRequestId === null ? {} : { providerRequestId }),

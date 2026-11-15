@@ -58,8 +58,8 @@ export function useMailNavigationGuard({
 
   function leave() {
     if (operationPending?.()) return;
-    // A browser history action can supersede a pending garden selection.
-    if (blocker.state === "blocked") {
+    const historyNavigationSupersedesGardenChoice = blocker.state === "blocked";
+    if (historyNavigationSupersedesGardenChoice) {
       setPendingGardenId(null);
       blocker.proceed();
     } else if (pendingGardenId !== null) {

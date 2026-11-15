@@ -186,19 +186,20 @@ export function useTextGeneration<F extends TextFeatureId>(options: TextScope<F>
       return { kind: "rejected", reason: "storage_unavailable" };
     }
     apply(selection, originalReady === null ? { kind: "submitting" } : { ...originalReady, submission: { kind: "submitting" } });
-    return deliver({ key, inputJson, parentRunId: regenerate ? run?.runId ?? null : null, ownerSelection: selection, originalReady, originalOnAccepted: sendOptions?.onAccepted });
+    return deliverIdempotently({ key, inputJson, parentRunId: regenerate ? run?.runId ?? null : null, ownerSelection: selection, originalReady, originalOnAccepted: sendOptions?.onAccepted });
   }
 
-  // 新規送信と受付不明の再確認で共通の受付処理。同じキー・同じ本文の再送はサーバーが同じRunを返す。
-  async function deliver(pending: PendingRequest, sendOptions?: TextSubmissionOptions<F>): Promise<TextSubmissionResult<F>> {
+  async function deliverIdempotently(pending: PendingRequest, sendOptions?: TextSubmissionOptions<F>): Promise<TextSubmissionResult<F>> {
     const isCurrent = () => current.current === selection && activeSession.current === session && pending.ownerSelection === selection;
     const { key, inputJson, parentRunId, originalReady } = pending;
     const controller = new AbortController();
     const request = { selection, controller };
-    // POST前から保持し、同じ選択で通信断になっても同じ本文で再確認できるようにする。
-    session.request = request; session.pendingRequest = pending;
+    retainForReconfirmationBeforePost();
     try { return await receive(); }
     finally { if (session.request === request) session.request = null; }
+    function retainForReconfirmationBeforePost() {
+      session.request = request; session.pendingRequest = pending;
+    }
     async function receive(): Promise<TextSubmissionResult<F>> {
       let id: string;
       try {
@@ -242,17 +243,15 @@ export function useTextGeneration<F extends TextFeatureId>(options: TextScope<F>
     }
   }
 
-  // 受付不明を同じキー・同じ本文で再確認する。本文がこのタブに残っている場合だけ使える。
   async function confirmUnknown(sendOptions?: TextSubmissionOptions<F>): Promise<TextSubmissionResult<F>> {
     if (current.current !== selection || activeSession.current !== session) return { kind: "superseded" };
     const pending = session.pendingRequest;
     if (!session.initialized || session.request !== null || pending === null || pending.ownerSelection !== selection || session.pendingKey !== pending.key) return { kind: "rejected", reason: "busy" };
     session.sending = true;
     apply(selection, pending.originalReady === null ? { kind: "submitting" } : { ...pending.originalReady, submission: { kind: "submitting" } });
-    return deliver(pending, sendOptions);
+    return deliverIdempotently(pending, sendOptions);
   }
 
-  // 本文が失われ再確認できない受付不明を、利用者の明示操作で解除する。前回の実行が受付済みだった場合は二重に実行され得る。
   function discardUnknown(): boolean {
     if (current.current !== selection || activeSession.current !== session || session.request !== null || session.pendingKey === null) return false;
     try { sessionStorage.removeItem(receiptKey); } catch { return false; }
