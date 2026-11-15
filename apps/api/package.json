@@ -21,6 +21,7 @@
   },
   "devDependencies": {
     "@types/node": "24.13.6",
+    "fast-check": "4.10.2",
     "miniflare": "5.20260918.0-alpha",
     "wrangler": "4.135.0"
   }
