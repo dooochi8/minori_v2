@@ -21,8 +21,7 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
   const [record, setRecord] = useState<EditorRecord | null>(null);
   const [error, setError] = useState<{ target: TextEditorTarget<F>; message: string } | null>(null);
   const [copyError, setCopyError] = useState<{ target: TextEditorTarget<F>; message: string } | null>(null);
-  // 競合・保存結果不明で再読込が必要になった時点の未保存の編集。再読込でサーバーの値に置き換わっても失わない。
-  const [stash, setStash] = useState<{ target: TextEditorTarget<F>; text: string } | null>(null);
+  const [unsavedBeforeReload, setUnsavedBeforeReload] = useState<{ target: TextEditorTarget<F>; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [leaveSaveNotice, setLeaveSaveNotice] = useState<{ target: TextEditorTarget<F> } | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -55,7 +54,7 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
       : "unavailable";
     setError({ target: owner.target, message: messages[code] });
     const unsaved = latest.current;
-    if ((code === "conflict" || code === "unknown") && unsaved?.target === owner.target && textEditorState(owner.target, unsaved.document, unsaved.text).dirty) setStash({ target: owner.target, text: unsaved.text });
+    if ((code === "conflict" || code === "unknown") && unsaved?.target === owner.target && textEditorState(owner.target, unsaved.document, unsaved.text).dirty) setUnsavedBeforeReload({ target: owner.target, text: unsaved.text });
     callbacks.current.onChange?.({ kind: "unavailable", target: owner.target });
     if (code === "unauthorized" || code === "forbidden" || code === "not_found") {
       latest.current = null; setRecord(null); callbacks.current.onUnauthorized?.();
@@ -153,12 +152,12 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
   }
   const failed = error?.target === target;
   useScheduledTask(value === null || !dirty || busy || failed ? null : value, 500, () => { void act("autosave"); });
-  const stashed = stash?.target === target && !failed && value !== null && stash.text !== value.text ? stash.text : null;
+  const stashed = unsavedBeforeReload?.target === target && !failed && value !== null && unsavedBeforeReload.text !== value.text ? unsavedBeforeReload.text : null;
   function applyStash() {
     const now = latest.current;
     const owner = session.current;
     if (stashed === null || now?.target !== target || owner === null || !isCurrent(owner) || owner.failed || owner.operation !== null) return;
-    setStash(null);
+    setUnsavedBeforeReload(null);
     publish(owner, { ...now, text: stashed });
   }
   return <section className="shared-form-panel" aria-label="下書きの編集と保存">
@@ -181,7 +180,7 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
       </div>)}
       {stashed !== null ? <section aria-label="再読込前の未保存の編集"><p role="alert">再読込前の未保存の編集を残しています。最新の下書きと比べて、反映するか破棄してください。</p>
         <pre style={{ whiteSpace: "pre-wrap" }}>{textEditorCopy(client.scope.featureId, stashed)}</pre>
-        <button type="button" disabled={busy} onClick={applyStash}>この編集で上書き</button><button type="button" disabled={busy} onClick={() => setStash(null)}>破棄</button></section> : null}
+        <button type="button" disabled={busy} onClick={applyStash}>この編集で上書き</button><button type="button" disabled={busy} onClick={() => setUnsavedBeforeReload(null)}>破棄</button></section> : null}
       <p role="status">{busy ? "保存内容を確認しています…" : dirty ? "下書きを保存します…" : "下書きを保存しました。"}</p>
       <button type="button" disabled={busy || Boolean(failed)} onClick={() => { void act("save"); }}>版を保存</button>
       <button type="button" disabled={busy || Boolean(failed)} onClick={() => { void act("copy"); }}>コピー</button>

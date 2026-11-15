@@ -106,11 +106,9 @@ export function createPngUpload(options: {
       try {
         signal.throwIfAborted();
         if (!identifier(userId) || !identifier(organizationId) || pngSelectionError(file)) return { kind: "invalid" };
-        // Early format hint only. CRC/chunks/decompression are verified by complete.
         const header = new Uint8Array(await file.slice(0, 33).arrayBuffer());
         signal.throwIfAborted();
-        if (header.length < 33 || [137, 80, 78, 71, 13, 10, 26, 10].some((b, i) => header[i] !== b) ||
-          header[24] !== 8 || header[25] !== 6 || header[28] !== 0) return { kind: "rejected" };
+        if (!passesPngHeaderHintBeforeServerVerification(header)) return { kind: "rejected" };
         onPhase?.("checking");
         const identity = await checkIdentity(signal);
         if (identity) return { kind: identity };
@@ -162,4 +160,9 @@ export function createPngUpload(options: {
       } finally { running = false; }
     },
   };
+}
+
+function passesPngHeaderHintBeforeServerVerification(header: Uint8Array): boolean {
+  return header.length >= 33 && [137, 80, 78, 71, 13, 10, 26, 10].every((b, i) => header[i] === b) &&
+    header[24] === 8 && header[25] === 6 && header[28] === 0;
 }

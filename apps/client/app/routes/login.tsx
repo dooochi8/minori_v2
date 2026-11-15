@@ -37,6 +37,14 @@ export function meta() {
   ];
 }
 
+async function readOptionalErrorBody(response: Response): Promise<unknown> {
+  try {
+    return await response.json();
+  } catch {
+    return null;
+  }
+}
+
 export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -237,13 +245,7 @@ export default function Login() {
         return;
       }
       if (!response.ok) {
-        let body: unknown = null;
-        try {
-          body = await response.json();
-        } catch {
-          // Keep the authenticated state when the server reports a failure
-          // without a readable public error body.
-        }
+        const body = await readOptionalErrorBody(response);
         if (!isCurrentOperation(operation)) return;
         setAuthState({
           ...current,
@@ -287,13 +289,7 @@ export default function Login() {
         return;
       }
       if (!response.ok) {
-        let body: unknown = null;
-        try {
-          body = await response.json();
-        } catch {
-          // Keep the authenticated state when the server reports a failure
-          // without a readable public error body.
-        }
+        const body = await readOptionalErrorBody(response);
         if (!isCurrentOperation(operation)) return;
         setAuthState({
           ...current,

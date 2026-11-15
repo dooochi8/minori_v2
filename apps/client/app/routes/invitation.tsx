@@ -95,6 +95,10 @@ function SignedOutInvitation({ hasToken }: { hasToken: boolean }) {
   );
 }
 
+function removeTokenFragmentKeepingRouterHistoryState() {
+  window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+}
+
 export default function Invitation() {
   const params = useParams();
   const location = useLocation();
@@ -129,17 +133,14 @@ export default function Invitation() {
         revision: revision.current,
         pathname: window.location.pathname,
       });
-      // Keep Router's history metadata. The token lives only in React memory.
-      if (window.location.hash) {
-        window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
-      }
+      if (window.location.hash) removeTokenFragmentKeepingRouterHistoryState();
     }
-    function onHashChange(event: HashChangeEvent) {
-      // Ignore queued events for a link already consumed or superseded.
-      if (event.newURL === window.location.href) capture(true);
+    function captureOnlyLatestLink(event: HashChangeEvent) {
+      const consumedOrSuperseded = event.newURL !== window.location.href;
+      if (!consumedOrSuperseded) capture(true);
     }
     capture();
-    window.addEventListener("hashchange", onHashChange, { signal });
+    window.addEventListener("hashchange", captureOnlyLatestLink, { signal });
   });
 
   if (session.state.kind === "restoring") return <SessionEntry state={session.state} refresh={session.refresh} />;
