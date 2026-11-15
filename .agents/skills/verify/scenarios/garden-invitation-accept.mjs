@@ -17,7 +17,7 @@ export default async function gardenInvitationAccept({ page, run, step, login, o
 
   await page.getByLabel("招待先メールアドレス", { exact: true }).fill(invitee.email);
   await page.getByRole("combobox", { name: "付与するRole", exact: true }).selectOption("member");
-  const invitation = page.waitForResponse((response) => /\/invitations$/u.test(new URL(response.url()).pathname) && response.request().method() === "POST");
+  const invitation = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/invitations") && response.request().method() === "POST");
   await page.getByRole("button", { name: "招待を送信", exact: true }).click();
   const invitationStatus = (await invitation).status();
   expect(invitationStatus === 201, `招待APIは201を返すはず: ${invitationStatus}`);

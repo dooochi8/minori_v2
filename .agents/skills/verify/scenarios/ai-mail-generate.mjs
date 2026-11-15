@@ -24,7 +24,7 @@ export default async function aiMailGenerate({ page, run, step, login, account, 
   await page.getByRole("heading", { name: "入力内容を確認しました", exact: true }).waitFor();
   await step("mail › ボタン「確認して続ける」→ 生成できる状態", { screen: "mail" });
 
-  const acceptance = page.waitForResponse((response) => /\/ai-runs$/u.test(new URL(response.url()).pathname) && response.request().method() === "POST");
+  const acceptance = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/ai-runs") && response.request().method() === "POST");
   await page.getByRole("button", { name: "返信文面を生成", exact: true }).click();
   const acceptanceStatus = (await acceptance).status();
   expect(acceptanceStatus === 202, `実行の受付は202のはず: ${acceptanceStatus}`);
