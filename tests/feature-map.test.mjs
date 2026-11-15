@@ -119,3 +119,25 @@ test("検証レシピは決められた4つのH2をこの順に持つ", async ()
     assert.match(text, /\nPreconditions:\n/u, name);
   }
 });
+
+test("子要素の中の静的テキストも名前として抽出し、式は除く", () => {
+  const ui = extractUi(`
+    <label className="field" htmlFor="mail-original-email">
+      <span>受信したメール <small>必須</small></span>
+      <em>相手から届いたメール本文を貼り付けます。</em>
+      <textarea id="mail-original-email" onChange={(event) => set(event.target.value)} />
+      {error ? <p role="alert">{error}</p> : null}
+    </label>
+    <label htmlFor="role">付与するRole<select id="role" value={role}><option value="member">member</option><option value="admin">admin</option></select></label>
+    <h1 id="page-title">ことばを育てる場所へ、<br />おかえりなさい。<span>{user.name}</span></h1>
+    <button type="button" onClick={() => open(a > b)}><span aria-hidden="true">⌂</span>ホーム</button>
+  `);
+  assert.deepEqual(ui.labels, ["受信したメール 必須 相手から届いたメール本文を貼り付けます。", "付与するRole"]);
+  assert.deepEqual(ui.headings, ["ことばを育てる場所へ、 おかえりなさい。"]);
+  assert.deepEqual(ui.buttons, ["⌂ ホーム"]);
+});
+
+test("機能マップは mail 画面の入力ラベル「受信したメール」を載せる", () => {
+  const mail = map.screens.find((screen) => screen.id === "mail");
+  assert.ok(mail.ui.labels.some((label) => label.startsWith("受信したメール")), JSON.stringify(mail.ui.labels));
+});
