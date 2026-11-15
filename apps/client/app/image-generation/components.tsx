@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import type { AiRunImageResult } from "../ai-results/model";
+import { useAbortScope } from "../platform/use-abort-scope";
+import { useObjectUrls } from "../platform/use-object-urls";
 import { imageFileUrl } from "./model";
 import "./styles.css";
 
@@ -17,14 +19,13 @@ function SavedImageView({ result, label }: SavedImageProps) {
   const [attempt, setAttempt] = useState(0);
   const [download, setDownload] = useState<"idle" | "downloading" | "done" | "failed">("idle");
   const downloadGateRef = useRef(false);
-  const controllerRef = useRef<AbortController | null>(null);
-  useEffect(() => () => controllerRef.current?.abort(), [result.fileId]);
+  const downloads = useAbortScope();
+  const objectUrls = useObjectUrls();
 
   async function downloadImage() {
     if (downloadGateRef.current) return;
     downloadGateRef.current = true;
-    const controller = new AbortController();
-    controllerRef.current = controller;
+    const controller = downloads.renew();
     setDownload("downloading");
     try {
       const response = await fetch(imageFileUrl(result.fileId, true), { credentials: "same-origin", signal: controller.signal });
@@ -40,12 +41,11 @@ function SavedImageView({ result, label }: SavedImageProps) {
         chunks.push(new Uint8Array(chunk.value));
       }
       if (bytes !== result.byteLength || controller.signal.aborted) throw new Error("IMAGE_DOWNLOAD_INCOMPLETE");
-      const url = URL.createObjectURL(new Blob(chunks, { type: "image/png" }));
+      const url = objectUrls.replace(new Blob(chunks, { type: "image/png" }));
       const link = document.createElement("a");
       link.href = url;
       link.download = "minori-image.png";
       link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 0);
       setDownload("done");
     } catch {
       if (!controller.signal.aborted) setDownload("failed");

@@ -1,0 +1,273 @@
+import assert from "node:assert/strict";
+import { register } from "node:module";
+import test from "node:test";
+
+import { installMinDom } from "./helpers/min-dom.mjs";
+
+register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
+const window = installMinDom();
+const { act, createElement } = await import("../apps/client/node_modules/react/index.js");
+const { createRoot } = await import("../apps/client/node_modules/react-dom/client.js");
+const platform = "../apps/client/dist/types/app/platform";
+const { scheduleAfter, waitFor } = await import(`${platform}/scheduler.js`);
+const { useLatest } = await import(`${platform}/use-latest.js`);
+const { useBeforeUnloadPrompt } = await import(`${platform}/use-before-unload-prompt.js`);
+const { useModalDialog } = await import(`${platform}/use-modal-dialog.js`);
+const { createAbortScope, useAbortScope } = await import(`${platform}/use-abort-scope.js`);
+const { useKeyedSubscription, useKeyedLayoutSubscription } = await import(`${platform}/use-keyed-subscription.js`);
+const { useFocusOnChange } = await import(`${platform}/use-focus-on-change.js`);
+const { useScheduledTask } = await import(`${platform}/use-scheduled-task.js`);
+const { createObjectUrlRegistry, useObjectUrls } = await import(`${platform}/use-object-urls.js`);
+
+function mount(render) {
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  return {
+    async update(props) {
+      await act(async () => { root.render(createElement(render, props)); });
+    },
+    async unmount() {
+      await act(async () => { root.unmount(); });
+      container.remove();
+    },
+  };
+}
+
+function recordWindowListeners() {
+  const listeners = new Map();
+  window.addEventListener = (type, listener) => {
+    listeners.set(type, [...(listeners.get(type) ?? []), listener]);
+  };
+  window.removeEventListener = (type, listener) => {
+    listeners.set(type, (listeners.get(type) ?? []).filter((item) => item !== listener));
+  };
+  return listeners;
+}
+
+test("scheduleAfterは指定時間後に一度だけ実行し、取消後は実行しない", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const calls = [];
+  scheduleAfter(500, () => calls.push("ran"));
+  const cancel = scheduleAfter(500, () => calls.push("cancelled"));
+  cancel();
+  t.mock.timers.tick(499);
+  assert.deepEqual(calls, []);
+  t.mock.timers.tick(1);
+  assert.deepEqual(calls, ["ran"]);
+  t.mock.timers.tick(1000);
+  assert.deepEqual(calls, ["ran"]);
+});
+
+test("waitForは時間経過でtrue、中断でfalseを返し、中断済みなら待たない", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const elapsed = waitFor(200);
+  t.mock.timers.tick(200);
+  assert.equal(await elapsed, true);
+
+  const controller = new AbortController();
+  const aborted = waitFor(200, controller.signal);
+  controller.abort();
+  assert.equal(await aborted, false);
+
+  assert.equal(await waitFor(200, AbortSignal.abort()), false);
+});
+
+test("useLatestはcommit後のコールバックから最新値を読む", async () => {
+  const seen = [];
+  let ref = null;
+  const view = mount(({ value }) => {
+    ref = useLatest(value);
+    return null;
+  });
+  await view.update({ value: "a" });
+  seen.push(ref.current);
+  await view.update({ value: "b" });
+  seen.push(ref.current);
+  await view.unmount();
+  assert.deepEqual(seen, ["a", "b"]);
+});
+
+test("useBeforeUnloadPromptは有効な間だけ離脱確認を登録する", async () => {
+  const listeners = recordWindowListeners();
+  const view = mount(({ active }) => {
+    useBeforeUnloadPrompt(active);
+    return null;
+  });
+  await view.update({ active: false });
+  assert.equal((listeners.get("beforeunload") ?? []).length, 0);
+  await view.update({ active: true });
+  const [listener] = listeners.get("beforeunload");
+  const event = { defaultPrevented: false, returnValue: undefined, preventDefault() { this.defaultPrevented = true; } };
+  listener(event);
+  assert.equal(event.defaultPrevented, true);
+  assert.equal(event.returnValue, "");
+  await view.update({ active: false });
+  assert.equal(listeners.get("beforeunload").length, 0);
+  await view.update({ active: true });
+  await view.unmount();
+  assert.equal(listeners.get("beforeunload").length, 0);
+});
+
+test("useModalDialogは開いた時に初期focusへ移し、閉じた時にdialogを閉じて元のfocusへ戻す", async () => {
+  const events = [];
+  const Element = globalThis.HTMLElement;
+  Element.prototype.showModal = function showModal() { this.open = true; events.push(`show:${this.tagName}`); };
+  Element.prototype.close = function close() { this.open = false; events.push(`close:${this.tagName}`); };
+  Element.prototype.focus = function focus(options) {
+    document.activeElement = this;
+    events.push(`focus:${this.tagName}:${options?.preventScroll === true}`);
+  };
+  Object.defineProperty(Element.prototype, "isConnected", {
+    configurable: true,
+    get() {
+      let node = this;
+      while (node.parentNode) node = node.parentNode;
+      return node === document;
+    },
+  });
+  try {
+    const trigger = document.createElement("a");
+    document.body.appendChild(trigger);
+    document.activeElement = trigger;
+    const view = mount(() => {
+      const { dialogRef, initialFocusRef } = useModalDialog();
+      return createElement("dialog", { ref: dialogRef }, createElement("button", { ref: initialFocusRef }));
+    });
+    await view.update({});
+    assert.deepEqual(events, ["show:DIALOG", "focus:BUTTON:false"]);
+    await view.unmount();
+    assert.deepEqual(events, ["show:DIALOG", "focus:BUTTON:false", "close:DIALOG", "focus:A:true"]);
+    trigger.remove();
+  } finally {
+    delete Element.prototype.showModal;
+    delete Element.prototype.close;
+    Element.prototype.focus = function focus() {};
+    delete Element.prototype.isConnected;
+  }
+});
+
+test("createAbortScopeはrenewで前の処理を中断し、abortで現在の処理を中断する", () => {
+  const scope = createAbortScope();
+  assert.equal(scope.current(), null);
+  const first = scope.renew();
+  const second = scope.renew();
+  assert.equal(first.signal.aborted, true);
+  assert.equal(second.signal.aborted, false);
+  assert.equal(scope.current(), second);
+  scope.abort();
+  assert.equal(second.signal.aborted, true);
+  assert.equal(scope.current(), null);
+  const third = scope.renew();
+  scope.release(first);
+  assert.equal(scope.current(), third);
+  scope.release(third);
+  assert.equal(scope.current(), null);
+  assert.equal(third.signal.aborted, false);
+});
+
+test("useAbortScopeは再描画で同じscopeを返し、unmountで実行中の処理を中断する", async () => {
+  const scopes = [];
+  const view = mount(() => {
+    scopes.push(useAbortScope());
+    return null;
+  });
+  await view.update({});
+  await view.update({});
+  const controller = scopes[0].renew();
+  await view.unmount();
+  assert.equal(scopes[0], scopes.at(-1));
+  assert.equal(controller.signal.aborted, true);
+});
+
+for (const [name, hook] of [["useKeyedSubscription", useKeyedSubscription], ["useKeyedLayoutSubscription", useKeyedLayoutSubscription]]) {
+  test(`${name}はkeyが変わった時だけ開始し、前の購読を中断して最新の関数を使う`, async () => {
+    const started = [];
+    const view = mount(({ subscriptionKey, label }) => {
+      hook(subscriptionKey, (signal) => started.push({ label, signal }));
+      return null;
+    });
+    await view.update({ subscriptionKey: "a", label: "a1" });
+    await view.update({ subscriptionKey: "a", label: "a2" });
+    assert.deepEqual(started.map((item) => item.label), ["a1"]);
+    await view.update({ subscriptionKey: "b", label: "b1" });
+    assert.deepEqual(started.map((item) => item.label), ["a1", "b1"]);
+    assert.equal(started[0].signal.aborted, true);
+    assert.equal(started[1].signal.aborted, false);
+    await view.unmount();
+    assert.equal(started[1].signal.aborted, true);
+  });
+}
+
+test("useFocusOnChangeはkeyが変わった時に解決した要素へfocusする", async () => {
+  const focused = [];
+  const targets = { a: { focus: () => focused.push("a") }, b: { focus: () => focused.push("b") } };
+  const view = mount(({ target }) => {
+    useFocusOnChange(target, () => targets[target] ?? null);
+    return null;
+  });
+  await view.update({ target: "a" });
+  await view.update({ target: "a" });
+  await view.update({ target: "b" });
+  await view.update({ target: "none" });
+  await view.unmount();
+  assert.deepEqual(focused, ["a", "b"]);
+});
+
+test("useScheduledTaskはtriggerが同じ間は一度だけ実行し、変更・nullで予約を取り消す", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const ran = [];
+  const view = mount(({ trigger, label }) => {
+    useScheduledTask(trigger, 500, () => ran.push(label));
+    return null;
+  });
+  await view.update({ trigger: "a", label: "a1" });
+  t.mock.timers.tick(300);
+  await view.update({ trigger: "a", label: "a2" });
+  t.mock.timers.tick(200);
+  assert.deepEqual(ran, ["a2"]);
+  await view.update({ trigger: "b", label: "b" });
+  t.mock.timers.tick(300);
+  await view.update({ trigger: "c", label: "c" });
+  t.mock.timers.tick(300);
+  assert.deepEqual(ran, ["a2"]);
+  t.mock.timers.tick(200);
+  assert.deepEqual(ran, ["a2", "c"]);
+  await view.update({ trigger: "d", label: "d" });
+  await view.update({ trigger: null, label: "none" });
+  t.mock.timers.tick(1000);
+  await view.update({ trigger: "e", label: "e" });
+  await view.unmount();
+  t.mock.timers.tick(1000);
+  assert.deepEqual(ran, ["a2", "c"]);
+});
+
+test("object URLは次のURL作成とunmountで解放する", async () => {
+  const created = [];
+  const revoked = [];
+  const original = { create: URL.createObjectURL, revoke: URL.revokeObjectURL };
+  URL.createObjectURL = () => { const url = `blob:${created.length}`; created.push(url); return url; };
+  URL.revokeObjectURL = (url) => { revoked.push(url); };
+  try {
+    const registry = createObjectUrlRegistry();
+    assert.equal(registry.replace(new Blob(["a"])), "blob:0");
+    assert.deepEqual(revoked, []);
+    assert.equal(registry.replace(new Blob(["b"])), "blob:1");
+    assert.deepEqual(revoked, ["blob:0"]);
+    registry.revokeAll();
+    assert.deepEqual(revoked, ["blob:0", "blob:1"]);
+
+    let urls = null;
+    const view = mount(() => {
+      urls = useObjectUrls();
+      return null;
+    });
+    await view.update({});
+    urls.replace(new Blob(["c"]));
+    await view.unmount();
+    assert.deepEqual(revoked, ["blob:0", "blob:1", "blob:2"]);
+  } finally {
+    URL.createObjectURL = original.create;
+    URL.revokeObjectURL = original.revoke;
+  }
+});

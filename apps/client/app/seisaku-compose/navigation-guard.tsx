@@ -1,5 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useBlocker, type BlockerFunction } from "react-router";
+
+import { useBeforeUnloadPrompt } from "../platform/use-before-unload-prompt";
+import { useModalDialog } from "../platform/use-modal-dialog";
 
 import { seisakuNavigationDiscardsInput } from "./model";
 
@@ -26,15 +29,7 @@ export function useSeisakuNavigationGuard({
   ), [hasInput, isNavigationLocked, isPlannedRunPush]);
   const blocker = useBlocker(shouldBlock);
 
-  useEffect(() => {
-    if (!hasInput) return;
-    function beforeUnload(event: BeforeUnloadEvent) {
-      event.preventDefault();
-      event.returnValue = "";
-    }
-    window.addEventListener("beforeunload", beforeUnload);
-    return () => window.removeEventListener("beforeunload", beforeUnload);
-  }, [hasInput]);
+  useBeforeUnloadPrompt(hasInput);
 
   function chooseGarden(gardenId: string) {
     if (gardenId === selectedGardenId) return;
@@ -85,22 +80,7 @@ export function SeisakuLeaveDialog({
   readonly onLeave: () => void;
   readonly locked?: boolean;
 }) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const stayRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    const previousFocus = document.activeElement;
-    dialog.showModal();
-    stayRef.current?.focus();
-    return () => {
-      if (dialog.open) dialog.close();
-      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
-        previousFocus.focus({ preventScroll: true });
-      }
-    };
-  }, []);
+  const { dialogRef, initialFocusRef: stayRef } = useModalDialog();
 
   return (
     <dialog
@@ -136,18 +116,7 @@ export function SeisakuRecoveryDialog({ onStay, onDiscard, locked, error }: {
   readonly locked: boolean;
   readonly error: string | null;
 }) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const stayRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    const previousFocus = document.activeElement;
-    const dialog = dialogRef.current;
-    dialog?.showModal();
-    stayRef.current?.focus();
-    return () => {
-      if (dialog?.open) dialog.close();
-      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus({ preventScroll: true });
-    };
-  }, []);
+  const { dialogRef, initialFocusRef: stayRef } = useModalDialog();
   return <dialog ref={dialogRef} className="seisaku-leave-dialog" aria-labelledby="seisaku-recovery-title" aria-describedby="seisaku-recovery-description" onCancel={(event) => { event.preventDefault(); onStay(); }}>
     <h2 id="seisaku-recovery-title">受付不明を解除しますか？</h2>
     <p id="seisaku-recovery-description">前回の生成が受付済みだった場合、次の生成で重複して実行されることがあります。解除は前回の生成の取消ではありません。受付不明の情報だけを解除し、次の生成は生成ボタンを押したときに始めます。</p>

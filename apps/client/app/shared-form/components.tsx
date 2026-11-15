@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
+
+import { useAbortScope } from "../platform/use-abort-scope";
 
 import {
   createSharedFormState,
   presentSharedForm,
   reduceSharedForm,
+  sharedFormRunStarts,
   type SharedFormAction,
   type SharedFormOutcome,
 } from "./model";
@@ -32,12 +35,38 @@ export function SharedForm({
   const [formDocument, setFormDocument] = useState<FormDocument | null>(null);
   const [snapshot, setSnapshot] = useState<ShareSnapshot | null>(null);
   const [shareError, setShareError] = useState<string | null>(null);
-  const onRunRef = useRef(onRun);
-  const documentRef = useRef(formDocument);
-  onRunRef.current = onRun;
-  documentRef.current = formDocument;
+  const runs = useAbortScope();
+  const finish = (outcome: SharedFormOutcome) => {
+    setState((current) => reduceSharedForm(current, { type: "finish", outcome }, privacyNoticeRequired));
+  };
+  const startRun = (input: string, mode: SampleRunMode) => {
+    const controller = runs.renew();
+    const settled = () => {
+      const current = !controller.signal.aborted;
+      runs.release(controller);
+      return current;
+    };
+    void onRun(input, mode).then(
+      (outcome) => {
+        if (!settled()) return;
+        if (outcome.kind === "completed") {
+          setFormDocument((current) =>
+            current === null ? beginFormDocument(outcome.draft) : regenerateFormDocument(current, outcome.draft),
+          );
+        }
+        finish(outcome);
+      },
+      () => {
+        if (settled()) finish({ kind: "failed" });
+      },
+    );
+  };
   const dispatch = (action: SharedFormAction) => {
-    setState((current) => reduceSharedForm(current, action, privacyNoticeRequired));
+    const next = reduceSharedForm(state, action, privacyNoticeRequired);
+    setState(next);
+    if (sharedFormRunStarts(state, next, runs.current() !== null)) {
+      startRun(next.input, formDocument === null ? "initial" : "regenerate");
+    }
   };
   const startNewDocument = () => {
     if (!window.confirm("入力、下書き、AI原文、保存した版、共有した内容を破棄して、新しく作成しますか？")) return;
@@ -46,30 +75,6 @@ export function SharedForm({
     setSnapshot(null);
     setShareError(null);
   };
-  useEffect(() => {
-    if (state.phase !== "running") return undefined;
-    let active = true;
-    const run = onRunRef.current;
-    const mode = documentRef.current === null ? "initial" : "regenerate";
-    void run(state.input, mode).then(
-      (outcome) => {
-        if (!active) return;
-        if (outcome.kind === "completed") {
-          setFormDocument((current) =>
-            current === null ? beginFormDocument(outcome.draft) : regenerateFormDocument(current, outcome.draft),
-          );
-        }
-        dispatch({ type: "finish", outcome });
-      },
-      () => {
-        if (active) dispatch({ type: "finish", outcome: { kind: "failed" } });
-      },
-    );
-    return () => {
-      active = false;
-    };
-    // onRun is read once per running phase so a later identity change cannot start a second run.
-  }, [state.input, state.phase]);
 
   const view = state.phase === "result" ? presentSharedForm(state.outcome) : null;
   const share = (visibility: DraftVisibility) => {
