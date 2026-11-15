@@ -50,7 +50,10 @@ export function shouldApplySessionActivityResult(
   );
 }
 
+export type ScheduleAfter = (delayMs: number, task: () => void) => () => void;
+
 type SessionActivityTrackerOptions = {
+  schedule: ScheduleAfter;
   intervalMs?: number;
   now?: () => number;
   timeoutMs?: number;
@@ -62,8 +65,9 @@ type SessionActivityTrackerOptions = {
  * testable without coupling it to a React component.
  */
 export function createSessionActivityTracker(
-  options: SessionActivityTrackerOptions = {},
+  options: SessionActivityTrackerOptions,
 ): SessionActivityTracker {
+  const schedule = options.schedule;
   const intervalMs = options.intervalMs ?? SESSION_ACTIVITY_INTERVAL_MS;
   const now = options.now ?? Date.now;
   const timeoutMs = options.timeoutMs ?? 5_000;
@@ -96,7 +100,7 @@ export function createSessionActivityTracker(
       const requestResetEpoch = resetEpoch;
       const controller = new AbortController();
       let settled = false;
-      let timeoutId: ReturnType<typeof setTimeout> | undefined;
+      let cancelTimeout: (() => void) | undefined;
       let responseBodyReader: ReadableStreamDefaultReader<Uint8Array> | null = null;
       async function consumeResponseBody(response: Response): Promise<void> {
         if (!response.body) return;
@@ -131,18 +135,18 @@ export function createSessionActivityTracker(
         })
         .catch(() => "failed" as const);
       const timeoutPromise = new Promise<SessionActivityResult>((resolve) => {
-        timeoutId = setTimeout(() => {
+        cancelTimeout = schedule(timeoutMs, () => {
           settled = true;
           controller.abort();
           if (responseBodyReader) {
             void responseBodyReader.cancel().catch(() => undefined);
           }
           resolve("failed");
-        }, timeoutMs);
+        });
       });
       const pending = Promise.race([responsePromise, timeoutPromise]).finally(() => {
         settled = true;
-        if (timeoutId !== undefined) clearTimeout(timeoutId);
+        cancelTimeout?.();
       });
       const tracked = pending.finally(() => {
         if (inFlight?.promise === tracked) inFlight = null;
@@ -178,12 +182,13 @@ let sharedSessionActivityKey: string | null = null;
  */
 export function getSharedSessionActivityTracker(
   sessionKey: string,
+  schedule: ScheduleAfter,
 ): SessionActivityTracker {
   if (
     sharedSessionActivityTracker === null ||
     sharedSessionActivityKey !== sessionKey
   ) {
-    sharedSessionActivityTracker = createSessionActivityTracker();
+    sharedSessionActivityTracker = createSessionActivityTracker({ schedule });
     sharedSessionActivityKey = sessionKey;
   } else {
     sharedSessionActivityTracker.beginSessionRestore();

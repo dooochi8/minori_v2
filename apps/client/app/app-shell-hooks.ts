@@ -20,6 +20,7 @@ import {
   ticketSucceeded,
   type OfflineDraftLifecycleTicket,
 } from "./offline-lifecycle";
+import { scheduleAfter } from "./platform/scheduler.js";
 import { useDocumentDataset } from "./platform/use-document-dataset.js";
 import { useKeyedSubscription } from "./platform/use-keyed-subscription.js";
 
@@ -96,6 +97,7 @@ export function useSession() {
         currentUserIdRef.current = nextState.session.user.id;
         activityTrackerRef.current = getSharedSessionActivityTracker(
           nextState.session.user.id,
+          scheduleAfter,
         );
         setState(nextState);
         return;

@@ -65,8 +65,5 @@
     "apps/client/app/mail-compose/components.tsx": 4,
     "apps/client/app/seisaku-compose/components.tsx": 5,
     "apps/client/app/youroku-compose/components.tsx": 2
-  },
-  "raw-timer": {
-    "apps/client/app/app-shell-model.ts": 1
   }
 }
