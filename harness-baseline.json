@@ -54,58 +54,38 @@
     "apps/client/app/offline-lifecycle.ts": 17,
     "apps/client/app/routes/invitation.tsx": 2,
     "apps/client/app/routes/login.tsx": 4,
-    "apps/client/app/shared-form/components.tsx": 1,
     "apps/client/app/shared-form/leave-save-notice.ts": 1,
     "apps/client/app/shared-form/persistent-editor.tsx": 3,
     "apps/client/app/text-generation/hooks.ts": 5,
     "apps/client/app/usage/model.ts": 1,
     "packages/contracts/src/index.ts": 1,
-    "packages/contracts/src/text-generation.ts": 1,
     "packages/contracts/src/usage.ts": 1,
     "packages/db/src/schema.ts": 6,
     "packages/features/src/offline/indexeddb-offline-draft-store.ts": 12,
     "packages/features/src/offline/offline-draft.ts": 13
   },
   "raw-effect": {
-    "apps/client/app/ai-results/hooks.ts": 2,
     "apps/client/app/app-shell-hooks.ts": 2,
-    "apps/client/app/file-upload/components.tsx": 1,
     "apps/client/app/garden-hooks.ts": 3,
-    "apps/client/app/illust-compose/components.tsx": 1,
-    "apps/client/app/illust-compose/navigation-guard.tsx": 2,
-    "apps/client/app/image-generation/components.tsx": 1,
-    "apps/client/app/image-generation/hooks.ts": 3,
     "apps/client/app/invitations/hooks.ts": 2,
     "apps/client/app/mail-compose/components.tsx": 4,
-    "apps/client/app/mail-compose/navigation-guard.tsx": 2,
-    "apps/client/app/nurie-compose/navigation-guard.tsx": 2,
     "apps/client/app/routes/invitation.tsx": 1,
     "apps/client/app/routes/login.tsx": 1,
     "apps/client/app/routes/usage.tsx": 1,
     "apps/client/app/seisaku-compose/components.tsx": 5,
-    "apps/client/app/seisaku-compose/navigation-guard.tsx": 3,
-    "apps/client/app/shared-form/components.tsx": 1,
-    "apps/client/app/shared-form/persistent-editor.tsx": 2,
     "apps/client/app/text-generation/hooks.ts": 3,
-    "apps/client/app/youroku-compose/components.tsx": 2,
-    "apps/client/app/youroku-compose/navigation-guard.tsx": 2
+    "apps/client/app/youroku-compose/components.tsx": 2
   },
   "raw-timer": {
     "apps/api/src/domain/ai/dispatch-worker.ts": 2,
     "apps/api/src/domain/ai/gemini-image-adapter.ts": 1,
     "apps/client/app/ai-results/model.ts": 1,
     "apps/client/app/app-shell-model.ts": 1,
-    "apps/client/app/image-generation/components.tsx": 1,
-    "apps/client/app/routes/shared-form.tsx": 1,
-    "apps/client/app/shared-form/persistent-editor.tsx": 1,
     "apps/client/app/text-generation/hooks.ts": 1
   },
   "type-escape": {
     "apps/api/src/domain/content/text-documents.ts": 2,
     "apps/api/src/domain/files/lifecycle.ts": 2,
-    "apps/api/src/domain/usage/index.ts": 1,
-    "apps/client/app/shared-form/persistent-editor-model.ts": 2,
-    "apps/client/app/shared-form/persistent-editor.tsx": 1,
-    "packages/contracts/src/text-generation.ts": 1
+    "apps/api/src/domain/usage/index.ts": 1
   }
 }
