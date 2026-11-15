@@ -46,14 +46,18 @@ const crcTable = (() => {
   return table;
 })();
 
+function byteAt(bytes: Uint8Array, offset: number): number {
+  return bytes[offset] ?? Number.NaN;
+}
+
 function uint32(bytes: Uint8Array, offset: number): number {
-  return bytes[offset]! * 0x1000000 + bytes[offset + 1]! * 0x10000
-    + bytes[offset + 2]! * 0x100 + bytes[offset + 3]!;
+  return byteAt(bytes, offset) * 0x1000000 + byteAt(bytes, offset + 1) * 0x10000
+    + byteAt(bytes, offset + 2) * 0x100 + byteAt(bytes, offset + 3);
 }
 
 function crc32(bytes: Uint8Array): number {
   let crc = 0xffffffff;
-  for (const byte of bytes) crc = crcTable[(crc ^ byte) & 0xff]! ^ (crc >>> 8);
+  for (const byte of bytes) crc = (crcTable[(crc ^ byte) & 0xff] ?? 0) ^ (crc >>> 8);
   return (crc ^ 0xffffffff) >>> 0;
 }
 
@@ -133,9 +137,9 @@ function pngData(bytes: Uint8Array<ArrayBuffer>): PngData | null {
         if (length !== 13 || offset !== SIGNATURE.length) return null;
         width = uint32(bytes, dataStart);
         height = uint32(bytes, dataStart + 4);
-        depth = bytes[dataStart + 8]!;
-        color = bytes[dataStart + 9]!;
-        const interlace = bytes[dataStart + 12]!;
+        depth = byteAt(bytes, dataStart + 8);
+        color = byteAt(bytes, dataStart + 9);
+        const interlace = byteAt(bytes, dataStart + 12);
         if (width === 0 || height === 0 || width > 0x7fffffff || height > 0x7fffffff) return null;
         if (bytes[dataStart + 10] !== 0 || bytes[dataStart + 11] !== 0 || interlace > 1) return null;
         const layout = scanlines(width, height, depth, color, interlace);
@@ -161,7 +165,7 @@ function pngData(bytes: Uint8Array<ArrayBuffer>): PngData | null {
         if (length !== 0 || imageBytes === 0 || crcStart + 4 !== bytes.length) return null;
         return { width, height, passes, inflatedBytes, idat: idat.subarray(0, imageBytes) };
       default:
-        if (type[0] === type[0]!.toUpperCase()) return null;
+        if (type.charAt(0) === type.charAt(0).toUpperCase()) return null;
     }
     offset = crcStart + 4;
   }
@@ -197,8 +201,9 @@ async function validImageData(data: PngData): Promise<boolean> {
       if (total > data.inflatedBytes) return false;
       let offset = 0;
       while (offset < result.value.length) {
-        const pass = data.passes[passIndex]!;
-        if (rowOffset === 0 && result.value[offset]! > 4) return false;
+        const pass = data.passes[passIndex];
+        if (pass === undefined) return false;
+        if (rowOffset === 0 && byteAt(result.value, offset) > 4) return false;
         const length = Math.min(pass.rowBytes - rowOffset, result.value.length - offset);
         rowOffset += length;
         offset += length;

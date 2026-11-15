@@ -197,19 +197,20 @@ export function calculateProviderCost(input: ProviderCostInput): ProviderCostQuo
   let nativeCost = 0n;
   const usageLines = input.usageLines.map((rawLine, index): ProviderUsageLine => {
     if (!isRecord(rawLine)) invalid(`usageLines[${index}] must be an object`);
-    const line = rawLine as unknown as ProviderUsageLine;
-    assertNonEmpty(`usageLines[${index}].unitType`, line.unitType);
-    assertSafeInteger(`usageLines[${index}].quantity`, line.quantity, 0);
+    const { unitType, quantity, rateNumeratorNativeMicros, rateDenominatorUnits } = rawLine;
+    assertNonEmpty(`usageLines[${index}].unitType`, unitType);
+    assertSafeInteger(`usageLines[${index}].quantity`, quantity, 0);
     assertSafeInteger(
       `usageLines[${index}].rateNumeratorNativeMicros`,
-      line.rateNumeratorNativeMicros,
+      rateNumeratorNativeMicros,
       0,
     );
     assertSafeInteger(
       `usageLines[${index}].rateDenominatorUnits`,
-      line.rateDenominatorUnits,
+      rateDenominatorUnits,
       1,
     );
+    const line: ProviderUsageLine = { unitType, quantity, rateNumeratorNativeMicros, rateDenominatorUnits };
     nativeCost += divideRoundUp(
       BigInt(line.quantity) * BigInt(line.rateNumeratorNativeMicros),
       BigInt(line.rateDenominatorUnits),
@@ -623,14 +624,14 @@ function assertProviderUsageResult(usage: ProviderUsageResult): void {
   if (usage.status !== "unknown") invalid("providerUsage.status is invalid");
 }
 
-function assertNonEmpty(name: string, value: string): void {
+function assertNonEmpty(name: string, value: unknown): asserts value is string {
   if (typeof value !== "string" || value.trim().length === 0) {
     invalid(`${name} must be a non-empty string`);
   }
 }
 
-function assertSafeInteger(name: string, value: number, minimum: number): void {
-  if (!Number.isSafeInteger(value) || value < minimum) {
+function assertSafeInteger(name: string, value: unknown, minimum: number): asserts value is number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < minimum) {
     invalid(`${name} must be a safe integer greater than or equal to ${minimum}`);
   }
 }

@@ -59,6 +59,12 @@ function document(row: DraftRow): TextDocument {
   if (!isTextFeatureId(row.feature_id) || decodeTextDraft(row.feature_id, row.text) === null) fail(503, "CONTENT_UNAVAILABLE");
   return { id: row.id, artifact_id: row.artifact_id, organization_id: row.organization_id, user_id: row.user_id, feature_id: row.feature_id, revision: row.revision, text: row.text };
 }
+function textVersionFromRow(row: unknown): TextVersion | null {
+  if (typeof row !== "object" || row === null || !("version" in row) || !("text" in row) || !("saved_at" in row)) return null;
+  const { version, text, saved_at: savedAt } = row;
+  if (typeof version !== "number" || typeof text !== "string" || typeof savedAt !== "string") return null;
+  return { version, text, saved_at: savedAt };
+}
 function share(row: ShareRow): TextShare {
   if (!isTextFeatureId(row.feature_id) || decodeTextDraft(row.feature_id, row.text) === null) fail(503, "CONTENT_UNAVAILABLE");
   const kind = row.author_user_id === null ? "deleted" : row.author_current_member_id === row.author_member_id ? "active" : "left";
@@ -168,13 +174,13 @@ export class TextDocumentsRepository {
         AND r.organization_id = rr.organization_id AND r.result_reference = rr.result_reference
         AND r.status = 'succeeded' AND r.settlement_status IN ('settled', 'reconciliation_pending')
         AND rr.retention_expires_at > ? LIMIT 2`).bind(artifactId, this.principal.userId, this.now).all<SourceRow>();
-    if (rows.results.length !== 1) {
+    const [row] = rows.results;
+    if (rows.results.length !== 1 || row === undefined) {
       const image = await this.database.prepare("SELECT organization_id FROM artifacts WHERE id = ? AND user_id = ? AND retention_expires_at > ?")
         .bind(artifactId, this.principal.userId, this.now).first<{ organization_id: string }>();
       if (image) { await this.authorization(image.organization_id); fail(400, "TEXT_FEATURE_REQUIRED"); }
       fail(404, "CONTENT_NOT_FOUND");
     }
-    const row = rows.results[0]!;
     if (!isTextFeatureId(row.feature_id)) fail(400, "TEXT_FEATURE_REQUIRED");
     if (decodeTextDraft(row.feature_id, row.text) === null) fail(503, "CONTENT_UNAVAILABLE");
     return row;
@@ -255,8 +261,9 @@ export class TextDocumentsRepository {
     const results = await this.protectedBatch(auth, [this.database.prepare(`SELECT v.version, v.text, v.saved_at FROM artifact_versions v
       JOIN drafts d ON d.id = v.draft_id WHERE d.id = ? AND d.user_id = ? AND d.retention_expires_at > ? ORDER BY v.version DESC LIMIT 20`)
       .bind(draftId, auth.userId, this.now)]);
-    const items = results[0]?.results as unknown as TextVersion[];
-    if (!items || items.some((item) => decodeTextDraft(draft.feature_id, item.text) === null)) fail(503, "CONTENT_UNAVAILABLE");
+    const rows = results[0]?.results;
+    const items = rows?.map(textVersionFromRow);
+    if (!items || !items.every((item): item is TextVersion => item !== null && decodeTextDraft(draft.feature_id, item.text) !== null)) fail(503, "CONTENT_UNAVAILABLE");
     return { items };
   }
 
@@ -337,7 +344,7 @@ export class TextDocumentsRepository {
       AND (? IS NULL OR s.created_at < ? OR (s.created_at = ? AND s.id < ?)) ORDER BY s.created_at DESC, s.id DESC LIMIT 21`)
       .bind(organizationId, this.now, auth.memberId, auth.userId, auth.memberId, visibility ?? null, visibility ?? null,
         cursor?.createdAt ?? null, cursor?.createdAt ?? null, cursor?.createdAt ?? null, cursor?.id ?? null)]);
-    const rows = results[0]?.results as unknown as ShareRow[];
+    const rows = results[0]?.results as ShareRow[] | undefined;
     if (!rows) fail(503, "CONTENT_UNAVAILABLE");
     const page = rows.slice(0, 20);
     const last = page.at(-1);

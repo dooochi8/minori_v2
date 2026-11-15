@@ -475,12 +475,16 @@ async function loadAuthorizedFile(
   return row;
 }
 
+function byteAt(bytes: Uint8Array, offset: number): number {
+  return bytes[offset] ?? Number.NaN;
+}
+
 function readUint32(bytes: Uint8Array, offset: number): number {
   return (
-    bytes[offset]! * 0x1000000 +
-    bytes[offset + 1]! * 0x10000 +
-    bytes[offset + 2]! * 0x100 +
-    bytes[offset + 3]!
+    byteAt(bytes, offset) * 0x1000000 +
+    byteAt(bytes, offset + 1) * 0x10000 +
+    byteAt(bytes, offset + 2) * 0x100 +
+    byteAt(bytes, offset + 3)
   );
 }
 
@@ -498,7 +502,7 @@ const crcTable = (() => {
 
 function crc32(bytes: Uint8Array): number {
   let crc = 0xffffffff;
-  for (const byte of bytes) crc = crcTable[(crc ^ byte) & 0xff]! ^ (crc >>> 8);
+  for (const byte of bytes) crc = (crcTable[(crc ^ byte) & 0xff] ?? 0) ^ (crc >>> 8);
   return (crc ^ 0xffffffff) >>> 0;
 }
 
@@ -619,7 +623,7 @@ async function validatePng(bytes: Uint8Array): Promise<void> {
   }
   if (decoded.byteLength !== decodedSize) throw new FileStorageError("file_rejected");
   for (let row = 0; row < height; row += 1) {
-    if (decoded[row * rowBytes]! > 4) throw new FileStorageError("file_rejected");
+    if (byteAt(decoded, row * rowBytes) > 4) throw new FileStorageError("file_rejected");
   }
 }
 
