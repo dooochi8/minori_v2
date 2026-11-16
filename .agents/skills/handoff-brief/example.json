@@ -1,0 +1,17 @@
+{
+  "repo": "dooochi8/minori_v2",
+  "issue": "HIRANO-512",
+  "slug": "stack-sync",
+  "title": "積み重ねた PR の追従を自動にする",
+  "goal": "積み重ねた PR の下がマージされるたびに、次の PR を中身を変えずに main へ追従させる作業を自動にする。",
+  "paths": ["scripts/stack-sync.mjs", "tests/stack-sync.test.mjs", "docs/github.md"],
+  "parallelWith": {
+    "issue": "HIRANO-516",
+    "paths": ["scripts/verify-app.mjs", "tests/verify-app.test.mjs", ".agents/skills/verify/**"]
+  },
+  "pr": { "strategy": "single" },
+  "completion": "complete",
+  "runtimeEvidence": "画面の変更はない。一時ディレクトリの試験用 git リポジトリで、squash マージ後と merge commit マージ後の両方を CLI で再現して示す。",
+  "undraft": true,
+  "approvedAt": "2026-11-16"
+}
