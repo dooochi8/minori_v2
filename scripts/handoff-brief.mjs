@@ -12,6 +12,10 @@ export const KNOWN_KEYS = Object.freeze([
 
 const REQUIRED = Object.freeze(["repo", "issue", "slug", "title", "goal", "paths", "pr", "completion", "runtimeEvidence", "undraft", "approvedAt"]);
 
+function isStringList(value) {
+  return Array.isArray(value) && value.every((item) => typeof item === "string" && item !== "");
+}
+
 function isSerialPath(glob) {
   return SERIAL_PATHS.some((serial) => globToRegExp(serial).test(glob) || globToRegExp(glob).test(serial));
 }
@@ -40,12 +44,14 @@ export function validate(spec, files = []) {
   if (spec.completion === "partial" && !spec.remaining) problems.push("remaining: partial のときは、PR の外に残る完了条件を書く。");
   if (spec.undraft !== undefined && typeof spec.undraft !== "boolean") problems.push("undraft: true か false。");
   if (spec.approvedAt !== undefined && !/^\d{4}-\d{2}-\d{2}$/u.test(spec.approvedAt)) problems.push("approvedAt: 所有者が許可した日を YYYY-MM-DD で書く。");
-  const serialHits = (spec.paths ?? []).filter(isSerialPath);
+  if (spec.paths !== undefined && !isStringList(spec.paths)) problems.push("paths: 文字列の配列で書く（例 [\"scripts/foo.mjs\"]）。");
+  const paths = isStringList(spec.paths) ? spec.paths : [];
+  const serialHits = paths.filter(isSerialPath);
   if (serialHits.length > 0 && spec.serial !== true) problems.push(`serial: ${serialHits.join(", ")} は直列にするパス。単独で進めるなら serial: true を書く。`);
   if (spec.parallelWith !== undefined) {
     if (spec.serial === true) problems.push("parallelWith: 直列のイシューは並列にしない。");
-    else if (!spec.parallelWith.issue || !Array.isArray(spec.parallelWith.paths)) problems.push("parallelWith: issue と paths を書く。");
-    else for (const problem of checkParallel({ first: spec.paths ?? [], second: spec.parallelWith.paths, files })) problems.push(`parallelWith: ${problem}`);
+    else if (!spec.parallelWith.issue || !isStringList(spec.parallelWith.paths)) problems.push("parallelWith: issue と paths（文字列の配列）を書く。");
+    else for (const problem of checkParallel({ first: paths, second: spec.parallelWith.paths, files })) problems.push(`parallelWith: ${problem}`);
   }
   return problems;
 }
@@ -58,7 +64,7 @@ export function render(spec) {
   const branch = branchOf(spec);
   const linking = spec.completion === "complete"
     ? `この PR でイシューの完了条件をすべて満たすので、PR タイトルの末尾に \`(${spec.issue})\` を書く。マージで Linear が自動的に Done になる。`
-    : `PR の外に完了条件が残る（${spec.remaining}）。PR タイトルとブランチ名に ID を入れず、本文に \`Part of ${spec.issue}\` と書く。`;
+    : `PR の外に完了条件が残る（${spec.remaining}）。PR タイトルに ID を入れず、本文に \`Part of ${spec.issue}\` と書く。ブランチ名は上の \`${branch}\` のままでよい。Linear が結び付ける \`${spec.issue.toLowerCase()}\` の形はブランチ名に入れない。`;
   const pr = spec.pr.strategy === "stacked"
     ? `積み重ねる。base は \`${spec.pr.base}\`。下の PR がマージされたら \`node scripts/stack-sync.mjs\` で追従する。`
     : "1イシュー1PR。base は main。";

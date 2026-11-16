@@ -87,3 +87,19 @@ test("引数がなければ使い方を出して 2 を返す", () => {
   assert.equal(run([], { error: (line) => err.push(line), files }), 2);
   assert.match(err[0], /使い方/u);
 });
+
+test("paths が文字列の配列でなければ、落ちずに ✖ で指摘する", () => {
+  const { code, err } = runWith({ ...example, paths: "scripts/foo.mjs" });
+  assert.equal(code, 1);
+  assert.ok(err.some((line) => line.startsWith("✖ paths: 文字列の配列で書く")), err.join("\n"));
+  const nested = validate({ ...example, parallelWith: { issue: "HIRANO-516", paths: "docs/github.md" } }, files);
+  assert.ok(nested.some((problem) => problem.startsWith("parallelWith: issue と paths")));
+});
+
+test("partial の依頼は、Linear に結び付くブランチ名の形だけを禁じ、codex/issue- の形と矛盾しない", () => {
+  const text = render({ ...example, completion: "partial", remaining: "統合 E2E で使う" });
+  assert.match(text, /ブランチ：`codex\/issue-512-stack-sync`/u);
+  assert.match(text, /PR タイトルに ID を入れず、本文に `Part of HIRANO-512` と書く/u);
+  assert.match(text, /`hirano-512` の形/u);
+  assert.doesNotMatch(text, /タイトルとブランチ名に ID を入れず/u);
+});
