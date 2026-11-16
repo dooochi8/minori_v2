@@ -43,7 +43,10 @@ function fakeGit(hooksPath, { inside = true, setStatus = 0 } = {}) {
   const writes = [];
   const git = (args) => {
     if (args[0] === "rev-parse") return { status: inside ? 0 : 128, stdout: inside ? "true" : "" };
-    if (args.includes("--get")) return { status: hooksPath ? 0 : 1, stdout: hooksPath };
+    if (args.includes("--get")) {
+      assert.equal(args.includes("--local"), false, "既存の設定はグローバルも含めて読む");
+      return { status: hooksPath ? 0 : 1, stdout: hooksPath };
+    }
     writes.push(args);
     return { status: setStatus, stdout: "" };
   };
@@ -64,6 +67,10 @@ test("install は core.hooksPath が未設定のときだけ .githooks にする
   assert.equal(installHooks({ env: {}, git: custom.git, log: (line) => lines.push(line) }), "kept-custom");
   assert.deepEqual(custom.writes, []);
   assert.match(lines[0], /\.husky のまま/u);
+
+  const global = fakeGit("/home/me/.config/git/hooks");
+  assert.equal(installHooks({ env: {}, git: global.git, log: () => {} }), "kept-custom");
+  assert.deepEqual(global.writes, []);
 });
 
 test("install は CI と git の外では何もしない。設定に失敗したら止まる", () => {

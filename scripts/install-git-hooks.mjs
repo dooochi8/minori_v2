@@ -12,7 +12,7 @@ function gitCommand(args) {
 export function installHooks({ env = process.env, git = gitCommand, log = console.log } = {}) {
   if (env.CI) return "skipped-ci";
   if (git(["rev-parse", "--is-inside-work-tree"]).stdout !== "true") return "skipped-no-git";
-  const current = git(["config", "--local", "--get", "core.hooksPath"]).stdout;
+  const current = git(["config", "--get", "core.hooksPath"]).stdout;
   if (current === HOOKS_PATH) return "unchanged";
   if (current !== "") {
     log(`git hooks: core.hooksPath は ${current} のまま。${HOOKS_PATH} の push 前検査を使うなら git config core.hooksPath ${HOOKS_PATH}`);
