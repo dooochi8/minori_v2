@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
+import { useUnmount } from "../platform/use-unmount.js";
 
 import { YOUROKU_GRADES, YOUROKU_OUTPUT_FIELDS, parseYourokuInput, yourokuInputToWire, YOUROKU_TEXT_MAX_LENGTH, type YourokuOutputField } from "@minori/contracts";
 
@@ -85,15 +87,11 @@ export function YourokuComposeForm({
     onDiscard: discardInputs,
   });
 
-  useEffect(() => {
-    return () => {
-      copyControllerRef.current?.invalidate();
-    };
-  }, []);
+  useUnmount(() => copyControllerRef.current?.invalidate());
 
-  useEffect(() => {
+  useKeyedSubscription(accessDenied ? "denied" : "allowed", () => {
     if (accessDenied) copyControllerRef.current?.invalidate();
-  }, [accessDenied]);
+  });
 
   async function generate() {
     if (check.phase !== "confirmed" || !canGenerate || accessDenied) return;

@@ -62,8 +62,7 @@
     "packages/features/src/offline/offline-draft.ts": 13
   },
   "raw-effect": {
-    "apps/client/app/mail-compose/components.tsx": 4,
-    "apps/client/app/seisaku-compose/components.tsx": 5,
-    "apps/client/app/youroku-compose/components.tsx": 2
+    "apps/client/app/mail-compose/components.tsx": 1,
+    "apps/client/app/seisaku-compose/components.tsx": 3
   }
 }

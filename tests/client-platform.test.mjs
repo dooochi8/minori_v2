@@ -21,6 +21,7 @@ const { createObjectUrlRegistry, useObjectUrls } = await import(`${platform}/use
 const { useIsMounted } = await import(`${platform}/use-is-mounted.js`);
 const { useCommittedValue } = await import(`${platform}/use-committed-value.js`);
 const { useDocumentDataset } = await import(`${platform}/use-document-dataset.js`);
+const { useUnmount } = await import(`${platform}/use-unmount.js`);
 
 function mount(render) {
   const container = document.createElement("div");
@@ -317,4 +318,18 @@ test("useDocumentDatasetはhtml要素のdata属性へ値を反映する", async 
   await view.update({ value: "light" });
   assert.equal(document.documentElement.dataset.theme, "light");
   await view.unmount();
+});
+
+test("useUnmountは再描画では呼ばず、unmountで最新の後片付けを一度だけ呼ぶ", async () => {
+  const calls = [];
+  function Probe({ label }) {
+    useUnmount(() => calls.push(label));
+    return null;
+  }
+  const view = mount(Probe);
+  await view.update({ label: "first" });
+  await view.update({ label: "second" });
+  assert.deepEqual(calls, []);
+  await view.unmount();
+  assert.deepEqual(calls, ["second"]);
 });
