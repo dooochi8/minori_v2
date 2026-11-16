@@ -15,7 +15,6 @@ type ManagementHttpStatus = 200 | 400 | 401 | 403 | 503;
 const MAX_IDENTIFIER_LENGTH = 128;
 
 export interface ManagementReadRouterOptions {
-  /** Resolve the current Better Auth session at the parent app boundary. */
   readonly getVerifiedSession: (
     request: Request,
     bindings: CloudflareBindings,
@@ -25,7 +24,6 @@ export interface ManagementReadRouterOptions {
     request: Request,
     bindings: CloudflareBindings,
   ) => boolean;
-  /** Injectable server clock for deterministic local tests. */
   readonly now?: () => number;
 }
 
