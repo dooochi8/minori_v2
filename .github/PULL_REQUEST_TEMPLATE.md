@@ -1,6 +1,6 @@
 ## 追跡
 
-- Linear イシュー ID（例: HIRANO-123）
+- Linear イシュー ID（例: HIRANO-123）。この PR で完了条件をすべて満たすならタイトルに `(HIRANO-123)` を書く（マージで自動的に Done になる）。完了条件が残るならタイトルに ID を入れず、ここに `Part of HIRANO-123` と書く
 - 既存 GitHub Issue に触れるとき: Refs #N（dooochi8/minori_v2。受入完了まで自動closeキーワードを使わない）
 
 ## Purpose
