@@ -18,7 +18,7 @@ gh issue view 207 --repo dooochi8/minori_v2 --comments
 
 上の一覧にある issue view は、2026-10-28 の移行管理記録（#207）を読む例です。新規の実装 GitHub Issue は作らない。issue create は使わない。
 
-PR本文には対応する Linear イシュー ID（例 `HIRANO-123`）を書きます。既存の GitHub Issue に触れるときは、受入完了まで `Refs #N` とし、`Closes` / `Fixes` / `Resolves` を使いません。マージだけで Linear の Done や既存 GitHub Issue の close にしません。
+PR本文には対応する Linear イシュー ID（例 `HIRANO-123`）を書きます。既存の GitHub Issue に触れるときは、受入完了まで `Refs #N` とし、`Closes` / `Fixes` / `Resolves` を使いません。PR のマージで既存 GitHub Issue を close しません。Linear は、タイトルにイシュー ID がある PR のマージで自動的に Done になります。PR の外に完了条件が残るときは、タイトルに ID を入れず、本文に `Part of HIRANO-123` と書きます。詳しくは [Linear手順](linear.md)。
 
 書込の前に対象を読み、書いたあと同じ対象を読み戻します。結果が不明なら現在値を調べ、反映済みの操作を盲目的に再試行しない。上限や権限エラーで取得できない情報を「なし」にしません。
 

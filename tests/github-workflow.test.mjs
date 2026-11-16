@@ -140,3 +140,26 @@ test("live instructions do not keep the retired GitHub Project or Linear connect
     }
   }
 });
+
+test("PR と Linear の結び方は、マージで自動的に Done になる連携に合わせる", async () => {
+  const documents = [
+    "AGENTS.md",
+    "docs/linear.md",
+    "docs/github.md",
+    "docs/development.md",
+    ".agents/skills/github-workflow/SKILL.md",
+    ".agents/skills/poteto-mode/references/runtime.md",
+    ".github/PULL_REQUEST_TEMPLATE.md",
+  ];
+  for (const relative of documents) {
+    const content = await read(relative);
+    assert.match(content, /Part of HIRANO-123/u, relative);
+    assert.doesNotMatch(content, /マージだけで(?: Linear の)? Done/u, relative);
+    assert.doesNotMatch(content, /マージだけで Done/u, relative);
+    assert.doesNotMatch(content, /PRのマージだけで Done/u, relative);
+    assert.doesNotMatch(content, /PRマージ単独で完了扱いしない/u, relative);
+  }
+  const agents = await read("AGENTS.md");
+  assert.match(agents, /自動的に Done/u);
+  assert.match(agents, /タイトルに `\(HIRANO-123\)`/u);
+});
