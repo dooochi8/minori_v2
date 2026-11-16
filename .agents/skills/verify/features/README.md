@@ -8,6 +8,7 @@
 
 - `node scripts/verify-app.mjs launch` で起動し、`doctor` がすべて OK。ほかの人や別runのインスタンスは操作しない。
 - ローカルD1/R2はrun専用の使い捨て。メール配送は `unavailable`、実Provider・実費・remote環境には接続しない。
+- メール確認・招待の受け入れ・AI実行の成功は `launch --synthetic` で起動したrunで確かめる。確認メールと招待はrun専用のローカル受信箱（D1の `verify_app_outbox`）に書かれ、シナリオの `outbox(種類, 宛先)` で読む。`mail` だけが合成Providerで実行できる。外部への送信・実費は発生しない。
 - 確認済みの利用者と園は `seed-user --verified --garden <園名> --role <owner|admin|member>` で作る。これは前提データで、登録やメール確認の証跡にしない。
 
 ## 操作の約束
@@ -50,3 +51,6 @@
 | `auth-register-unverified` | auth | なし | 登録202、未確認ログイン403、Session Cookie 0件 |
 | `home-signed-in` | home-shell | 確認済み・園あり | ログイン200、ホームの園名、ナビで設定へ |
 | `screens-smoke` | 全画面 | 確認済み・園あり | パラメータなしの全画面のタイトルが機能マップと一致 |
+| `auth-verify-email` | auth | `--synthetic` | 登録202、受信箱の確認リンクで確認200、確認だけでは Cookie なし、再利用は拒否、確認後ログイン200 |
+| `garden-invitation-accept` | garden-admin | `--synthetic`、確認済み owner・園あり | 招待201と「配送済み」、owner のログアウト、招待先の登録と確認、招待リンクで受け入れ、ホームに招待元の園 |
+| `ai-mail-generate` | ai-compose | `--synthetic`、確認済み・園あり | 確認して生成、受付202、合成Providerの件名を表示、AI結果の一覧と詳細の結果本文 |
