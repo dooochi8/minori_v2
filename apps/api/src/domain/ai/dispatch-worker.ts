@@ -121,11 +121,6 @@ export function createDeterministicSyntheticProvider(
   };
 }
 
-/**
- * Explicitly runs a bounded local outbox slice. The HTTP acceptance endpoint
- * does not call this function; a later Queue or scheduled integration must
- * choose its own deployment boundary after the local contract is accepted.
- */
 export async function runLocalAiDispatchWorker(
   options: LocalAiDispatchWorkerOptions,
 ): Promise<LocalAiDispatchWorkerReport> {

@@ -136,6 +136,43 @@
           "const total = sum(items);"
         ]
       }
+    },
+    {
+      "id": "unmounted-maintenance",
+      "pattern": "\\b(createAiInputRetentionService|runLocalAiDispatchWorker|readUsageReconciliation|diagnoseUsageReconciliation|createUsageReconciliationReader)\\b|domain/ai/input-retention|domain/usage/reconciliation",
+      "include": [
+        "apps/api/src/transport/**",
+        "apps/api/src/index.ts"
+      ],
+      "message": "入力本文の保持期限の掃除、ローカルの dispatch worker、Usage の照合は、HTTP には載せない保守用の入口。信頼された内部の呼び出し元（定期実行・運用スクリプト・試験）からだけ呼ぶ。HTTP に出す必要があるなら、認可・対象範囲・件数の上限を設計して人間の判断を受ける。",
+      "examples": {
+        "bad": [
+          "import { createAiInputRetentionService } from \"../../domain/ai/input-retention.js\";",
+          "await runLocalAiDispatchWorker(options);",
+          "const report = await readUsageReconciliation(database, scope);"
+        ],
+        "good": [
+          "import { createAiRunAcceptanceRouter } from \"./acceptance-router.js\";",
+          "const usage = await readOrganizationUsage(database, scope);"
+        ]
+      }
+    },
+    {
+      "id": "presigned-sign-only",
+      "pattern": "\\bfetch\\s*\\(",
+      "include": [
+        "apps/api/src/domain/files/presigned-upload.ts"
+      ],
+      "message": "署名付き URL の発行はローカルの署名だけで行う。AwsClient.fetch や S3 のエンドポイントへ通信しない。アップロードはブラウザが署名付き URL へ直接行う。",
+      "examples": {
+        "bad": [
+          "const response = await client.fetch(url, init);",
+          "await fetch(endpoint);"
+        ],
+        "good": [
+          "const signed = await client.sign(url, init);"
+        ]
+      }
     }
   ]
 }

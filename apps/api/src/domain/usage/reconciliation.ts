@@ -225,9 +225,8 @@ interface MutableLifecycle {
 /**
  * Read-only reconciliation of immutable usage sources against quota_balances.
  *
- * This is intentionally not mounted to HTTP and never writes to D1. A result
- * with `status: partial` or `status: needs_reconciliation` must not be treated
- * as a successful accounting reconciliation.
+ * A result with `status: partial` or `status: needs_reconciliation` must not be
+ * treated as a successful accounting reconciliation.
  */
 export async function readUsageReconciliation(
   database: D1Database,

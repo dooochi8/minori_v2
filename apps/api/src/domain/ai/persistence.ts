@@ -443,8 +443,6 @@ export class DurableAiRepository {
    * its reservation without invoking the Provider. An expired lease is
    * returned as a recovery candidate so a new worker can mark the Provider
    * outcome unknown instead of redelivering it.
-   * This is intentionally an explicit local-worker seam; it does not publish
-   * a Queue or change the HTTP acceptance route.
    */
   async listDispatchCandidates(
     input: DispatchCandidateQuery,
