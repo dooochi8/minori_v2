@@ -1,11 +1,48 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["typescript", "unicorn", "oxc", "import"],
+  "plugins": [
+    "typescript",
+    "unicorn",
+    "oxc",
+    "import",
+    "react"
+  ],
   "rules": {
     "typescript/no-explicit-any": "error",
     "typescript/ban-ts-comment": "error",
     "typescript/no-non-null-assertion": "error",
     "react/rules-of-hooks": "error",
     "import/no-cycle": "error"
-  }
+  },
+  "overrides": [
+    {
+      "files": [
+        "apps/client/app/youroku-compose/editor.ts",
+        "apps/client/app/mail-compose/components.tsx",
+        "apps/client/app/seisaku-compose/components.tsx"
+      ],
+      "rules": {
+        "react/refs": "off",
+        "react/immutability": "off"
+      }
+    },
+    {
+      "files": [
+        "apps/client/app/mail-compose/components.tsx",
+        "apps/client/app/seisaku-compose/components.tsx"
+      ],
+      "rules": {
+        "react/set-state-in-effect": "off"
+      }
+    },
+    {
+      "files": [
+        "docs/verification/**"
+      ],
+      "rules": {
+        "react/immutability": "off",
+        "react/exhaustive-deps": "off"
+      }
+    }
+  ]
 }
