@@ -148,3 +148,18 @@ test("the template rules catch any in every type position and inline block comme
     assert.ok(!commentRule.test(line), line);
   }
 });
+
+test("このリポジトリの全ルールは悪例で失敗し、良例を通す（--self-test）", () => {
+  const output = [];
+  const code = run(["--root", path.join(import.meta.dirname, ".."), "--self-test"], (line) => output.push(line));
+  assert.equal(code, 0, output.join("\n"));
+  assert.match(output.join("\n"), /rules caught their bad examples and spared their good ones/u);
+});
+
+test("--self-test は examples のないルールを失敗にする", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "harness-self-"));
+  writeFileSync(path.join(root, "harness.config.json"), JSON.stringify({ include: ["src/**"], rules: [{ id: "raw-timer", pattern: "\\bsetTimeout\\s*\\(", message: "use the scheduler" }] }));
+  const output = [];
+  assert.equal(run(["--root", root, "--self-test"], (line) => output.push(line)), 1);
+  assert.match(output.join("\n"), /\[raw-timer\] needs examples\.bad and examples\.good/u);
+});

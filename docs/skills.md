@@ -16,6 +16,7 @@
 | `prd-to-issues` | PRDを成果単位のIssue案へ分解 |
 | `github-workflow` | PR・CI・レビュー・マージを GitHub で扱う。実装イシューは `docs/linear.md` |
 | `handoff-brief` | 別のクラウドセッションへイシューを渡す最初の依頼文を、`scripts/handoff-brief.mjs` で検査して作る |
+| `mistake-to-rule` | 同じレビュー指摘・繰り返すミスを、型・lint・`harness.config.json` のルールと試験へ変え、悪例で失敗することを示す |
 | `plan-handoff` | 別担当へ作業を渡す場合の実行指示書 |
 | `plan-eng-review` | 実装前の技術設計・データ・エラー処理のレビュー |
 | `plan-design-review` | 画面導線・空・エラー・読み込み中の状態をレビュー |

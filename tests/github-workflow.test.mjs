@@ -158,8 +158,12 @@ test("PR と Linear の結び方は、マージで自動的に Done になる連
     assert.doesNotMatch(content, /マージだけで Done/u, relative);
     assert.doesNotMatch(content, /PRのマージだけで Done/u, relative);
     assert.doesNotMatch(content, /PRマージ単独で完了扱いしない/u, relative);
+    assert.doesNotMatch(content, /タイトルとブランチ名に ID を入れず/u, relative);
   }
   const agents = await read("AGENTS.md");
   assert.match(agents, /自動的に Done/u);
   assert.match(agents, /タイトルに `\(HIRANO-123\)`/u);
+  assert.match(agents, /`hirano-123` の形はブランチ名に入れない/u);
+  assert.match(agents, /同じレビュー指摘が2回目になったら、`mistake-to-rule`/u);
+  assert.match(await read(".agents/skills/github-workflow/SKILL.md"), /同じ指摘が2回目.*`mistake-to-rule`/u);
 });
