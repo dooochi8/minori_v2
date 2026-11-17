@@ -36,7 +36,6 @@ export interface D1FileInitializeIdempotencyPort
 }
 
 export interface D1FileInitializeIdempotencyOptions {
-  /** Test-only clock seam; production defaults to Date.now. */
   readonly now?: () => number;
 }
 

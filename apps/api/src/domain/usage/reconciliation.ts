@@ -17,7 +17,6 @@ export interface UsageReconciliationScope {
 }
 
 export interface UsageReconciliationOptions {
-  /** Maximum number of rows read from each immutable/projection source. */
   readonly maxRecords?: number;
 }
 
@@ -252,7 +251,6 @@ export async function readUsageReconciliation(
   };
 }
 
-/** Alias that makes the diagnostic intent explicit for trusted callers. */
 export const diagnoseUsageReconciliation = readUsageReconciliation;
 
 export interface UsageReconciliationReader {
