@@ -37,7 +37,6 @@ function canonicalPrivateKey(key: string): boolean {
   }
 }
 
-/** Signing is local crypto only. Never calls AwsClient.fetch or the S3 endpoint. */
 export function createR2PresignedUploadIssuer(
   configuration: R2UploadConfiguration,
   options: { readonly now?: () => number } = {},
