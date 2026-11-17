@@ -172,11 +172,6 @@ export interface DispatchLeaseInput {
   readonly now: string;
 }
 
-/**
- * A dispatch whose Provider outcome is unknown can only release its
- * reservation. Settling requires a durable result and therefore belongs to
- * finalizeDispatch, not the unknown-outcome path.
- */
 export type DispatchUnknownUsageEvent = ReleaseUsageEvent;
 
 export interface DispatchUnknownInput extends DispatchLeaseInput {
@@ -435,17 +430,6 @@ export class DurableAiRepository {
     return row === null ? null : decodeDispatch(row);
   }
 
-  /**
-   * Lists a bounded snapshot of locally runnable outbox rows.
-   *
-   * Pending rows are claimable only while their Run and Attempt are still
-   * active. A queued cancelled Run is also returned so the worker can release
-   * its reservation without invoking the Provider. An expired lease is
-   * returned as a recovery candidate so a new worker can mark the Provider
-   * outcome unknown instead of redelivering it.
-   * This is intentionally an explicit local-worker seam; it does not publish
-   * a Queue or change the HTTP acceptance route.
-   */
   async listDispatchCandidates(
     input: DispatchCandidateQuery,
   ): Promise<readonly DispatchCandidate[]> {
@@ -647,11 +631,6 @@ export class DurableAiRepository {
     return this.#markDispatchUnknown(input, true);
   }
 
-  /**
-   * Closes a queued dispatch whose Run was cancelled before claim. This keeps
-   * the low-level claim contract terminal-safe while giving the local worker a
-   * single atomic path to release the reservation without invoking a Provider.
-   */
   async releaseCancelledDispatch(input: CancelledDispatchInput): Promise<boolean> {
     assertIdentifier(input.dispatchKey, "dispatchKey");
     assertUtcTimestamp(input.now, "now");
@@ -699,11 +678,6 @@ export class DurableAiRepository {
     }
   }
 
-  /**
-   * The old completion API had no Usage event and could leave a Run and
-   * reservation unfinished. Keep the symbol for source compatibility, but
-   * fail closed so callers must use finalizeDispatch instead.
-   */
   async completeDispatch(_input: CompleteDispatchInput): Promise<boolean> {
     throw new DurableAiRepositoryError(
       "INVALID_INPUT",
@@ -775,15 +749,6 @@ export class DurableAiRepository {
     }
   }
 
-  /**
-   * Atomically closes a claimed dispatch with its terminal Usage event.
-   *
-   * A committed result becomes succeeded even when Provider Usage is unknown.
-   * Settlement stays reconciliation_pending until reconcileRun confirms the
-   * cost, and the result remains readable (D-4-3). Refusal, empty output, and
-   * other terminal failures release the user credit. The lease must still be
-   * active, so an expired worker cannot finalize or duplicate a Provider call.
-   */
   async finalizeDispatch(input: FinalizeDispatchInput): Promise<boolean> {
     assertLeaseInput(input);
     validateFinalizeDispatchInput(input);
@@ -867,11 +832,6 @@ export class DurableAiRepository {
       committedRun.outcome.code === input.outcome.code;
   }
 
-  /**
-   * Applies a previously unknown Provider cost without dispatching again.
-   * Usage's reservation version and source-event receipt are the idempotency
-   * gate; the Run is moved to a terminal settled state in the same D1 batch.
-   */
   async reconcileRun(input: ReconcileRunInput): Promise<boolean> {
     assertIdentifier(input.runId, "runId");
     assertUtcTimestamp(input.now, "now");

@@ -1,9 +1,7 @@
 /**
  * Explicit, bounded maintenance for private AI request bodies.
  *
- * This module is intentionally not mounted by the HTTP transport. Its factory
- * is for a trusted internal caller that already owns the tenant scope. The
- * service never reads or reports `input_json`; it only deletes a row after a
+ * The service never reads or reports `input_json`; it only deletes a row after a
  * retention and ownership compare-and-delete succeeds.
  */
 

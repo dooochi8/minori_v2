@@ -128,10 +128,6 @@ export interface FileMaintenanceRunRequest {
   readonly nowEpochMs?: number;
   /** Maximum rows touched by one invocation. The hard upper bound is 100. */
   readonly limit?: number;
-  /**
-   * Keyset position from a previous page. Pass the returned nextCursor until
-   * it becomes null, then start a new sweep without a cursor.
-   */
   readonly cursor?: FileMaintenanceCursor | null;
 }
 
