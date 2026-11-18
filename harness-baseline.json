@@ -11,57 +11,398 @@
     "unmounted-maintenance"
   ],
   "code-comment": {
-    "apps/api/src/auth-rate-limit.ts": 11,
-    "apps/api/src/domain/ai/authorization.ts": 11,
-    "apps/api/src/domain/ai/dispatch-worker.ts": 23,
-    "apps/api/src/domain/ai/image-artifact.ts": 2,
-    "apps/api/src/domain/ai/image-staging.ts": 3,
-    "apps/api/src/domain/ai/input-retention.ts": 24,
-    "apps/api/src/domain/ai/persistence-private.ts": 6,
-    "apps/api/src/domain/ai/persistence.ts": 15,
-    "apps/api/src/domain/content/text-documents.ts": 1,
-    "apps/api/src/domain/files/idempotency.ts": 10,
-    "apps/api/src/domain/files/index.ts": 7,
-    "apps/api/src/domain/files/lifecycle.ts": 5,
-    "apps/api/src/domain/files/maintenance.ts": 8,
-    "apps/api/src/domain/files/presigned-upload.ts": 5,
-    "apps/api/src/domain/tenancy/invitation-service.ts": 1,
-    "apps/api/src/domain/tenancy/management-read-service.ts": 2,
-    "apps/api/src/domain/tenancy/organization-service.ts": 7,
-    "apps/api/src/domain/usage/read-service.ts": 2,
-    "apps/api/src/domain/usage/reconciliation.ts": 8,
-    "apps/api/src/domain/usage/repository.ts": 7,
-    "apps/api/src/index.ts": 3,
-    "apps/api/src/transport/ai-runs/acceptance-router.ts": 2,
-    "apps/api/src/transport/ai-runs/durable-repository.ts": 1,
-    "apps/api/src/transport/ai-runs/router.ts": 2,
-    "apps/api/src/transport/content/router.ts": 1,
-    "apps/api/src/transport/files/router.ts": 41,
-    "apps/api/src/transport/files/upload-dependencies.ts": 3,
-    "apps/api/src/transport/tenancy/invitation-router.ts": 3,
-    "apps/api/src/transport/tenancy/management-router.ts": 4,
-    "apps/api/src/transport/tenancy/membership-router.ts": 1,
-    "apps/api/src/transport/tenancy/router.ts": 9,
-    "apps/api/src/transport/usage/router.ts": 1,
-    "apps/client/app/ai-results/model.ts": 1,
-    "apps/client/app/app-shell-model.ts": 10,
-    "apps/client/app/file-upload/model.ts": 1,
-    "apps/client/app/garden-hooks.ts": 2,
-    "apps/client/app/garden-model.ts": 1,
-    "apps/client/app/garden-selection.ts": 1,
-    "apps/client/app/invitations/token.ts": 5,
-    "apps/client/app/mail-compose/model.ts": 5,
-    "apps/client/app/mail-compose/navigation-guard.tsx": 1,
-    "apps/client/app/offline-lifecycle.ts": 17,
-    "apps/client/app/shared-form/leave-save-notice.ts": 1,
-    "apps/client/app/shared-form/persistent-editor.tsx": 2,
-    "apps/client/app/text-generation/hooks.ts": 5,
-    "apps/client/app/usage/model.ts": 1,
-    "packages/contracts/src/index.ts": 1,
-    "packages/contracts/src/usage.ts": 1,
-    "packages/db/src/schema.ts": 6,
-    "packages/features/src/offline/indexeddb-offline-draft-store.ts": 12,
-    "packages/features/src/offline/offline-draft.ts": 13
+    "apps/api/src/auth-rate-limit.ts": {
+      "*": 1,
+      "* Atomically consumes one email and one source quota in the same D1 batch.": 1,
+      "* Cloudflare supplies this header at the edge. Forwarded headers are": 1,
+      "* The table stores only HMACs, not the email address or client address. Once a": 1,
+      "* dimension reaches its limit, its count is held at limit + 1 so every later": 1,
+      "* intentionally ignored because they are client-controlled at the app edge.": 1,
+      "* request in the same window remains rejected without unbounded growth.": 1,
+      "*/": 2,
+      "/**": 2
+    },
+    "apps/api/src/domain/ai/authorization.ts": {
+      "* A queued dispatch may outlive the session that accepted it, so this must be": 1,
+      "* Read the current auth and membership snapshot. The returned versions and": 1,
+      "* Reads only the current lifecycle state needed by a durable AI dispatcher.": 1,
+      "* authorization snapshot.": 1,
+      "* called at each provider/finalization boundary instead of reusing a session": 1,
+      "* only a preflight for a useful 401/403/503 response.": 1,
+      "* timestamps are later repeated by the atomic acceptance guard; this read is": 1,
+      "*/": 2,
+      "/**": 2
+    },
+    "apps/api/src/domain/ai/dispatch-worker.ts": {
+      "* A deterministic, offline-only ProviderAdapter for local worker verification.": 1,
+      "* It does not call a network, inspect secrets, or claim production quality.": 1,
+      "*/": 1,
+      "/**": 1,
+      "/** A server-selected result retention expiry; never inferred by the worker. */": 1,
+      "/** Explicit UTC clock; tests and local harnesses must provide this seam. */": 1,
+      "/** Optional local adapter factory. The default is deterministic and offline. */": 1,
+      "/** Optional versioned synthetic Usage quote. Missing or invalid means unknown. */": 1,
+      "/** Required only for explicitly configured image features. */": 1,
+      "/** The local D1 binding. No Queue, remote binding, or HTTP route is added. */": 1,
+      "// Provider completion is not enough to publish. Re-read the Run, input": 1,
+      "// Re-read before resolving the Provider, then again after the factory below;": 1,
+      "// Re-read the owner-bound Run, input retention, and current lifecycle state": 1,
+      "// The retention policy may be asynchronous. Re-read every execution": 1,
+      "// a local factory is an execution boundary and may observe or trigger state": 1,
+      "// an execution authorization for a queued dispatch.": 1,
+      "// changes before the adapter is invoked.": 1,
+      "// deletion, suspension, leave, or retention expiry raced the call, retain": 1,
+      "// immediately before invoking the Provider. The acceptance snapshot is not": 1,
+      "// no longer authoritative.": 1,
+      "// precondition after it returns; the earlier clock/input/lease snapshot is": 1,
+      "// retention, and current principal state after the Provider returns. If a": 1,
+      "// the outcome as unknown instead of publishing or releasing it as free.": 1
+    },
+    "apps/api/src/domain/ai/image-artifact.ts": {
+      "// A lost acknowledgement is not a reason to overwrite or generate again.": 1,
+      "// D1 may have committed even when its acknowledgement was lost.": 1
+    },
+    "apps/api/src/domain/ai/image-staging.ts": {
+      "/** Explicit maintenance; published images remain under the normal file lifecycle. */": 1,
+      "/** Receipts confirmed as purged, including an already absent R2 object. */": 1,
+      "// Keep the tombstone: a delayed R2 write/acknowledgement can be found by a later sweep.": 1
+    },
+    "apps/api/src/domain/ai/input-retention.ts": {
+      "*": 1,
+      "* A dispatch that can still be claimed, or a Run that has not reached a": 1,
+      "* Explicit, bounded maintenance for private AI request bodies.": 1,
+      "* The service never reads or reports `input_json`; it only deletes a row after a": 1,
+      "* cannot commit a body removal on its own.": 1,
+      "* predicate is repeated on the DELETE so a claim that lands after the read": 1,
+      "* retention and ownership compare-and-delete succeeds.": 1,
+      "* terminal status with settlement, is not a deletion candidate. The same": 1,
+      "*/": 2,
+      "/**": 2,
+      "/** Canonical UTC clock value; defaults to the service clock. */": 1,
+      "/** Counts known before the failed candidate mutation was resolved. */": 1,
+      "/** Malformed rows, scope conflicts, expiry races, or already deleted rows. */": 1,
+      "/** Maximum candidates returned from D1. The hard upper bound is 100. */": 1,
+      "/** Optional narrower owner scope for a trusted internal caller. */": 1,
+      "/** Required tenant scope. A sweep never runs without an organization. */": 1,
+      "/** Retry from this cursor; replay is safe because DELETE is CAS guarded. */": 1,
+      "// Deliberately project metadata only. The private body is never a": 1,
+      "// The tombstone insert and the DELETE commit together. A lost response": 1,
+      "// a clean zero and must retry from the same cursor.": 1,
+      "// candidate-query, report, or log field.": 1,
+      "// may already have removed the body, so the caller must not treat it as": 1
+    },
+    "apps/api/src/domain/ai/persistence-private.ts": {
+      "* Defers the trusted finalization clock until Usage has completed its own": 1,
+      "* asynchronous reservation read. The same cached timestamp is then used by": 1,
+      "* either pre-read aborts the whole D1 batch.": 1,
+      "* the Usage event and the AI transaction guard, so an expiry observed during": 1,
+      "*/": 1,
+      "/**": 1
+    },
+    "apps/api/src/domain/ai/persistence.ts": {
+      "/** Canonical, bounded request payload kept in the private input table. */": 1,
+      "/** Current server time. Expiry is exclusive: retention_expires_at <= now is unreadable. */": 1,
+      "/** Known zero Provider usage because the Provider was never invoked. */": 1,
+      "/** Optional stale-lease identity; the sweeper may close by dispatch key after expiry. */": 1,
+      "/** Production finalization requires the complete tenant lifecycle schema. */": 1,
+      "/** Server-resolved current organization scope; never take this from the Run body. */": 1,
+      "/** Server-resolved current user scope; never take this from the Run body. */": 1,
+      "/** Server-selected retention expiry for the private request payload. */": 1,
+      "/** Snapshot repeated by the atomic D1 authorization guard. */": 1,
+      "/** The API boundary must derive this fingerprint from the authenticated request payload. */": 1,
+      "/** Trusted server clock sampled at the final atomic Usage statement boundary. */": 1,
+      "/** Unknown Provider acceptance must be recorded in Usage in the same batch. */": 2,
+      "/** Worker finalization must keep the durable private input in scope. */": 1,
+      "// Usage re-reads its source-event receipt after an ambiguous batch response.": 1
+    },
+    "apps/api/src/domain/content/text-documents.ts": {
+      "/** Text originals stay in ai_run_results. Drafts, explicit versions and shared copies have separate lifetimes. */": 1
+    },
+    "apps/api/src/domain/files/idempotency.ts": {
+      "// A unique-key race is resolved by the next read. Other D1 errors": 1,
+      "// D1 batches run on one SQLite connection. The second DELETE uses": 1,
+      "// Keep the durable claim lease shorter than the 15-minute upload window. A": 1,
+      "// The batch may have committed before the worker observed the": 1,
+      "// also remain fail-closed after the bounded retry loop.": 1,
+      "// changes() so a zero-row pending DELETE cannot release the claim.": 1,
+      "// exception. Do not issue a second unscoped cleanup operation.": 1,
+      "// the same file ID instead of creating a new receipt.": 1,
+      "// while the reserved upload is still reusable; later expiry remains closed on": 1,
+      "// worker that dies after creating pending metadata can then be taken over": 1
+    },
+    "apps/api/src/domain/files/index.ts": {
+      "/** Complete/get derive the organization from the persisted file metadata. */": 1,
+      "/** Recheck an initialization replay without reading R2 or changing state. */": 1,
+      "/** Trusted server reservation used to recover a durable idempotency claim. */": 1,
+      "// D1 may have applied the INSERT before the worker observed an": 1,
+      "// The rejected metadata remains fail-closed; orphan cleanup is a separate retryable gate.": 1,
+      "// exception. The caller must retain its durable claim and reconcile": 1,
+      "// the reserved file ID instead of rolling back to a new ID.": 1
+    },
+    "apps/api/src/domain/files/lifecycle.ts": {
+      "/** Candidates left in a retryable state after R2 or D1 failure. */": 1,
+      "/** Candidates lost to a concurrent worker or invalid row. */": 1,
+      "/** File revision captured when that deletion generation entered deleted. */": 1,
+      "// Leave the row in purging. The stale-claim lease makes a later sweep": 1,
+      "// retry it without claiming that R2 and D1 were atomic.": 1
+    },
+    "apps/api/src/domain/files/maintenance.ts": {
+      "/** Invalid rows or CAS losses that were left untouched. */": 1,
+      "/** Maximum rows touched by one invocation. The hard upper bound is 100. */": 1,
+      "/** R2 deletes that failed after D1 rejection was durably recorded. */": 1,
+      "// A competing initializer/completer/maintenance worker won the CAS.": 1,
+      "// D1 is already fail-closed. Keep the rejected row and retry R2 on a": 1,
+      "// The object is deliberately left alone because its current owner is": 1,
+      "// later bounded invocation; no rollback is possible across D1/R2.": 1,
+      "// no longer known to this invocation.": 1
+    },
+    "apps/api/src/domain/files/presigned-upload.ts": {
+      "// Never expose credentials, request URLs, or the SDK's error text.": 1,
+      "// SigV4 has second precision. Never round expiry past the D1 deadline.": 1,
+      "// The key already contains encoded tenant segments; encode percent signs": 1,
+      "// again so S3 addresses that exact stored key, not a decoded alternative.": 1,
+      "// aws4fetch excludes Content-Type/Length unless explicitly enabled.": 1
+    },
+    "apps/api/src/domain/tenancy/invitation-service.ts": {
+      "/** The raw token is only available to the injected delivery adapter. */": 1
+    },
+    "apps/api/src/domain/tenancy/management-read-service.ts": {
+      "/** Reuse the current-session/manager boundary without reading member PII. */": 1,
+      "/** Transport safety limits, not business membership or invitation quotas. */": 1
+    },
+    "apps/api/src/domain/tenancy/organization-service.ts": {
+      "*": 1,
+      "* Read the caller's current organization memberships.": 1,
+      "* The caller-provided session is only a lookup hint. Every lifecycle row is": 1,
+      "* ambiguous lifecycle row therefore never becomes an empty successful list.": 1,
+      "* read again from D1 before any organization is returned. A missing or": 1,
+      "*/": 1,
+      "/**": 1
+    },
+    "apps/api/src/domain/usage/read-service.ts": {
+      "/** Read-only projection. Missing rows are not evidence of zero cost or an approved plan. */": 1,
+      "// A revocation while fetching must discard the data rather than publish it.": 1
+    },
+    "apps/api/src/domain/usage/reconciliation.ts": {
+      "*": 1,
+      "* A result with `status: partial` or `status: needs_reconciliation` must not be": 1,
+      "* Read-only reconciliation of immutable usage sources against quota_balances.": 1,
+      "* treated as a successful accounting reconciliation.": 1,
+      "*/": 1,
+      "/**": 1,
+      "/** Narrow adapter boundary for callers that are already trusted to inspect D1. */": 1,
+      "/** `not_recorded` is distinct from a recorded zero; `partial` is never a success. */": 1
+    },
+    "apps/api/src/domain/usage/repository.ts": {
+      "*": 1,
+      "* Callers use the resulting reservation in their statements; the previous": 1,
+      "* Statements that must commit together with a Usage event transition.": 1,
+      "* re-reading the database in a second transaction.": 1,
+      "* reservation is exposed so a caller can add an optimistic guard without": 1,
+      "*/": 1,
+      "/**": 1
+    },
+    "apps/api/src/index.ts": {
+      "/** Server-only dependencies. The default app does not enable unsigned uploads. */": 1,
+      "// Projection corruption is retryable; do not revoke a valid session.": 1,
+      "// Two Illust fields of 4096 code points can occupy 98,304 bytes as escaped surrogate pairs.": 1
+    },
+    "apps/api/src/transport/ai-runs/acceptance-router.ts": {
+      "/** Feature-specific server-owned schema gate. Must return the literal true. */": 1,
+      "/** Missing configuration intentionally makes this route unavailable (503). */": 1
+    },
+    "apps/api/src/transport/ai-runs/durable-repository.ts": {
+      "/** Server clock used for result retention; it must return canonical UTC. */": 1
+    },
+    "apps/api/src/transport/ai-runs/router.ts": {
+      "/** Must re-read the current Session and membership snapshot server-side. */": 1,
+      "/** Only the repository may attest that an existing scoped result expired. */": 1
+    },
+    "apps/api/src/transport/content/router.ts": {
+      "/** The parent supplies the bounded TEXT_HTTP_MAX_BYTES JSON reader. */": 1
+    },
+    "apps/api/src/transport/files/router.ts": {
+      "* Atomically aborts this claim and releases its key for retry. This is": 1,
+      "* Atomically commits this claim. The port must reject a token from another": 1,
+      "* Initialization cannot safely use a process-local map. The parent app may": 1,
+      "* Optional durable cleanup for a pending file. Implementations must delete": 1,
+      "* a worker crash cannot permanently reserve an idempotency key.": 1,
+      "* inject a durable implementation once the file idempotency schema is ready;": 1,
+      "* mandatory: the port must back it with a scoped abort and a lease/expiry so": 1,
+      "* organization/user/key and must make commit idempotent for this token.": 1,
+      "* the pending row and release this claim in one token/revision-scoped": 1,
+      "* transaction. Legacy in-memory ports may omit this seam.": 1,
+      "* without it this route refuses to create a pending row.": 1,
+      "*/": 4,
+      "/**": 4,
+      "/** Durable test/production port; absent means initialization is unavailable. */": 1,
+      "/** HTTPS origin allowed for the injected signer result. */": 1,
+      "/** Opaque per-attempt token; the port scopes all state transitions to it. */": 1,
+      "/** Request-binding factory for a durable D1 port owned by the parent app. */": 1,
+      "/** Required for initialization; an absent authorizer is fail-closed. */": 1,
+      "/** Resolve server-only signer configuration per request, never from its body. */": 1,
+      "/** Server-reserved file ID reused when a claim is recovered after a crash. */": 1,
+      "// A broken port contract must remain fail-closed. The port owns lease": 1,
+      "// A committed receipt must survive a late failure; retry still rechecks": 1,
+      "// Commit rejection is an unknown outcome: the durable port may have": 1,
+      "// Explicit dependency injection remains a server/test-only override.": 1,
+      "// Legacy in-memory ports have no cross-worker durable takeover. Keep their": 1,
+      "// The durable batch has an unknown outcome. Do not issue a second": 1,
+      "// The pending row remains inaccessible; cleanup is a separate maintenance": 1,
+      "// applied the response before the error reached this worker. Keep both": 1,
+      "// concern and must never turn a failed signer into a success response.": 1,
+      "// current authorization and never creates a second file under this key.": 1,
+      "// delete or rollback a possibly committed operation.": 1,
+      "// existing behavior, but only delete after their rollback was acknowledged.": 1,
+      "// expiry/reconciliation if this abort itself cannot be acknowledged.": 1,
+      "// pending metadata and the claim for replay/reconciliation; never": 1,
+      "// rollback or an unscoped DELETE; the claim/lease owns reconciliation.": 1
+    },
+    "apps/api/src/transport/files/upload-dependencies.ts": {
+      "/** Optional server-only settings; no default credentials or enabled Feature. */": 1,
+      "// Core 6 specifies image input only for unlimited. Do not silently enable": 1,
+      "// text forms or infer upload permission from an arbitrary feature_id.": 1
+    },
+    "apps/api/src/transport/tenancy/invitation-router.ts": {
+      "/** Fake/local delivery in tests; production wiring must provide the adapter explicitly. */": 1,
+      "/** Parent-owned bounded JSON reader (the default app caps it at 4 KiB). */": 1,
+      "// Workerd and the dev proxy present a body-less POST or DELETE as a zero-length stream.": 1
+    },
+    "apps/api/src/transport/tenancy/management-router.ts": {
+      "/** Optional same-origin policy. Read-only requests may omit Origin. */": 1,
+      "// Same-origin browser GETs may omit Origin. Authentication, current": 1,
+      "// membership, and manager role remain mandatory; an explicit Origin is": 1,
+      "// still checked by the parent policy to avoid cross-origin disclosure.": 1
+    },
+    "apps/api/src/transport/tenancy/membership-router.ts": {
+      "/** The parent owns the bounded (4 KiB) request-body reader. */": 1
+    },
+    "apps/api/src/transport/tenancy/router.ts": {
+      "* Optional same-origin policy supplied by the parent app. The only route in": 1,
+      "* Resolve the Better Auth session at the parent app boundary. The router": 1,
+      "* itself; a parent may still enforce its shared Origin policy here.": 1,
+      "* still rechecks this projection against D1 before returning memberships.": 1,
+      "* this router is a read-only GET, so CSRF protection is not required by": 1,
+      "*/": 2,
+      "/**": 2
+    },
+    "apps/api/src/transport/usage/router.ts": {
+      "// This first slice supports only the current JST month, never silently ignores a period filter.": 1
+    },
+    "apps/client/app/ai-results/model.ts": {
+      "/** Re-fetch current GET state before resetting a stale cursor. */": 1
+    },
+    "apps/client/app/app-shell-model.ts": {
+      "* (never a token or session payload) so a navigation does not become a burst": 1,
+      "* Explicit user actions may refresh a session, but polling and restore must": 1,
+      "* Routes mount independently in the SPA. Share only the in-memory throttle": 1,
+      "* never do so. Keeping this as a small stateful boundary makes that contract": 1,
+      "* of activity writes.": 1,
+      "* testable without coupling it to a React component.": 1,
+      "*/": 2,
+      "/**": 2
+    },
+    "apps/client/app/file-upload/model.ts": {
+      "/** One in-memory selection/operation. Retrying never silently creates a new file. */": 1
+    },
+    "apps/client/app/garden-hooks.ts": {
+      "/** Accepts the choice in memory; true does not guarantee physical storage. */": 1,
+      "/** Server response identity must match the current authenticated Session. */": 1
+    },
+    "apps/client/app/garden-model.ts": {
+      "// These are transport safety limits, not a product-level membership quota.": 1
+    },
+    "apps/client/app/garden-selection.ts": {
+      "// A failed remove must not resurrect the candidate during this document's login.": 1
+    },
+    "apps/client/app/invitations/token.ts": {
+      "* That same navigation is not a second, token-less link.": 1,
+      "* replaceState drops the fragment and keeps the Router history key.": 1,
+      "*/": 1,
+      "/**": 1,
+      "/** Fragment only: token is never read from query, storage, or a returnTo value. */": 1
+    },
+    "apps/client/app/mail-compose/model.ts": {
+      "* Clipboard access is kept behind a small boundary so the UI can distinguish": 1,
+      "* an empty value, an unavailable API, a rejected permission, and success.": 1,
+      "*/": 1,
+      "/**": 1,
+      "/** Hash-only and unrelated query changes keep the same editor instance. */": 1
+    },
+    "apps/client/app/mail-compose/navigation-guard.tsx": {
+      "/** Mounted inside the identity/garden/source keyed editor, never above SessionEntry. */": 1
+    },
+    "apps/client/app/offline-lifecycle.ts": {
+      "* A different user's activate owns that user's drafts, so sign-in must not": 1,
+      "* Mark a successfully restored user as active. If another user was left in": 1,
+      "* Remove the old user's drafts and marker. The marker is intentionally kept": 1,
+      "* clear them. The same user's activate only bumps the marker; logout still": 1,
+      "* has to finish cleanup or ask for local_cleanup.": 1,
+      "* on failure so a later refresh can retry cleanup before another user is": 1,
+      "* restored.": 1,
+      "* the local marker, clear that user's drafts before exposing this user.": 1,
+      "*/": 3,
+      "/**": 3,
+      "/** Capture the shared marker before starting a session network request. */": 1,
+      "/** The marker still names the user this logout was clearing. */": 1,
+      "// Preserve the last safe cache when storage cannot be read.": 1
+    },
+    "apps/client/app/shared-form/leave-save-notice.ts": {
+      "// 書けた印をメモリにも残すと、次の読み失敗で案内が二度出る。": 1
+    },
+    "apps/client/app/shared-form/persistent-editor.tsx": {
+      "// 画面離脱・対象切替の直前の入力は自動保存の待ち時間内でも保存する。結果は表示できないため最善努力に留める。": 1,
+      "// 認可待ち中の追加入力も、同じ対象の現在値からコピーする。": 1
+    },
+    "apps/client/app/text-generation/hooks.ts": {
+      "// 受付不明の再確認には同じキーと同じ本文が必要。本文は個人情報を含み得るため端末へ保存せず、このタブのメモリだけに置く。": 1,
+      "try { (sendOptions?.onAccepted ?? pending.originalOnAccepted)?.(receipt); } catch { /* consumerの例外で確認済み受付をunknownへ変えない。 */ }": 1,
+      "try { sessionStorage.removeItem(receiptKey); session.pendingKey = null; session.pendingRequest = null; session.sending = false; } catch { /* 残存キーがある間は次のPOSTを閉じる。 */ }": 1,
+      "try { sessionStorage.removeItem(receiptKey); session.pendingKey = null; } catch { /* 確認済み受付は維持し、残存キーで新しいPOSTだけを閉じる。 */ }": 1,
+      "} catch { /* 残存キーがある間は次のPOSTを閉じる。 */ }": 1
+    },
+    "apps/client/app/usage/model.ts": {
+      "/** Keep micro-yen precision, including nonzero amounts smaller than one yen. */": 1
+    },
+    "packages/contracts/src/index.ts": {
+      "/** Stable database user identifier. Never a token or session secret. */": 1
+    },
+    "packages/contracts/src/usage.ts": {
+      "/** Transport bounds, not product quotas or approved prices. */": 1
+    },
+    "packages/db/src/schema.ts": {
+      "/** Durable receipt for the user deletion grace window and physical purge. */": 1,
+      "/** Reserves a file identity before the pending object row is created. */": 1,
+      "/** Short-lived D1 assertion visible to the deleted -> ready cancel trigger. */": 1,
+      "// Kept separate from generated Better Auth tables: this is the atomic": 1,
+      "// application workflow, and the raw Organization invitation API stays closed.": 1,
+      "// 下書き・共有の作成は成果物ID（result_reference）から本文を引くため、全件走査にしない。": 1
+    },
+    "packages/features/src/offline/indexeddb-offline-draft-store.ts": {
+      "/** Atomically clear a previous marker owner and publish the next user marker. */": 1,
+      "/** Capture before asynchronous preparation when logout/account switch can race. */": 1,
+      "/** Read the last authenticated user marker without storing a token or session payload. */": 1,
+      "/** Read the marker identity and its monotonic generation for a CAS ticket. */": 1,
+      "/** null means create-only; a number is the revision observed by the caller. */": 1,
+      "// It may already have aborted or completed.": 1,
+      "// Marker rows written before CAS support are a safe generation-zero": 1,
+      "// Writers store 0. A non-zero safe integer is still this marker:": 1,
+      "// `abort` is the terminal event; keep this handler to prevent silent failures.": 1,
+      "// cleanup before any delete.": 1,
+      "// legacy ticket. The first successful mutation upgrades the row.": 1,
+      "// markerGeneration is the CAS counter, and rejecting the row blocks": 1
+    },
+    "packages/features/src/offline/offline-draft.ts": {
+      "* Session と所属を確認し、その結果だけをこのsnapshotへ渡す。": 1,
+      "* `nowMs` と同じ時計読み取りを使う。呼出側は送信直前にサーバーから": 1,
+      "* allowedでも呼出側は同じrequest内で確認したserverCheckに基づいて送信する。": 1,
+      "* 任意の追加propertyは復元後のmodelへコピーされない。": 1,
+      "* 再送してよいかのdomain判定であり、Session・所属の照会自体は行わない。": 1,
+      "* 永続化adapterから戻ったunknownを検証する。期限切れは復元しない。": 1,
+      "*/": 3,
+      "/**": 3,
+      "/** 信頼されたfeature設定。永続化する下書き自身には含めない。 */": 1
+    }
   },
   "raw-effect": {
     "apps/client/app/mail-compose/components.tsx": 4,
