@@ -578,6 +578,189 @@ async function runScenario(name, options) {
   }
 }
 
+const ANSI_PATTERN = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "gu");
+const TOKEN_PATTERN = /([?&#]token=)[^&#\s)`]+/gu;
+const NODE_TEST_COUNTERS = Object.freeze(["tests", "pass", "fail", "cancelled", "skipped", "todo"]);
+
+export function redactTokens(text) {
+  return String(text).replace(TOKEN_PATTERN, "$1redacted");
+}
+
+export function verifySteps(scripts) {
+  const verify = scripts.verify ?? "";
+  return verify.split("&&").map((part) => part.trim()).filter((part) => part.startsWith("pnpm ")).map((part) => part.slice("pnpm ".length).trim());
+}
+
+function stepStatus(name, { started, failedStep, exitCode }) {
+  if (!started.includes(name)) return "未実行";
+  if (name === failedStep) return "失敗";
+  return exitCode === null ? "実行（結果未確認）" : "成功";
+}
+
+export function summarizeVerifyLog(text, { scripts, exitCode = null }) {
+  const commandToScript = new Map(Object.entries(scripts).map(([name, command]) => [command, name]));
+  const steps = verifySteps(scripts);
+  const started = [];
+  const testRuns = [];
+  const failedTests = [];
+  const pnpmErrors = [];
+  let currentScript = null;
+  let currentRun = null;
+  for (const rawLine of text.replace(ANSI_PATTERN, "").split(/\r?\n/u)) {
+    const line = rawLine.trimEnd();
+    const echoed = /^[$>] (.+)$/u.exec(line.trim());
+    const script = echoed ? commandToScript.get(echoed[1]) : undefined;
+    if (script) {
+      if (/^test(:|$)/u.test(script)) currentScript = script;
+      if (steps.includes(script) && !started.includes(script)) started.push(script);
+      continue;
+    }
+    const counter = /^ℹ (\w+) (\d+)$/u.exec(line.trim());
+    if (counter && NODE_TEST_COUNTERS.includes(counter[1])) {
+      if (counter[1] === "tests") {
+        currentRun = { script: currentScript, tests: 0, pass: 0, fail: 0, cancelled: 0, skipped: 0, todo: 0 };
+        testRuns.push(currentRun);
+      }
+      if (currentRun) currentRun[counter[1]] = Number(counter[2]);
+      continue;
+    }
+    const failed = /^\s*✖ (.+?)(?: \([\d.]+m?s\))?$/u.exec(line);
+    if (failed && failed[1] !== "failing tests:" && !failedTests.includes(failed[1])) failedTests.push(failed[1]);
+    if (/ELIFECYCLE|ERR_PNPM_/u.test(line)) pnpmErrors.push(line.trim());
+  }
+  const totals = Object.fromEntries(NODE_TEST_COUNTERS.map((key) => [key, testRuns.reduce((sum, run) => sum + run[key], 0)]));
+  const failedStep = exitCode !== null && exitCode !== 0 ? started.at(-1) ?? null : null;
+  return {
+    exitCode,
+    steps: steps.map((name) => ({ name, status: stepStatus(name, { started, failedStep, exitCode }) })),
+    testRuns,
+    totals,
+    failedTests: failedTests.map(redactTokens),
+    pnpmErrors: pnpmErrors.map(redactTokens),
+  };
+}
+
+function verifyOutcome(verify) {
+  if (verify.exitCode === null) return "終了コード未指定（`--verify-exit` で渡す。成功として扱わない）";
+  return verify.exitCode === 0 ? "終了コード 0（成功）" : `終了コード ${verify.exitCode}（失敗）`;
+}
+
+function renderTestResults(verify, verifyLog) {
+  if (!verify) return ["- [ ] `pnpm verify` のログを渡していない（`--verify-log` で渡す。未実行として扱う）"];
+  const checked = verify.exitCode === 0 ? "x" : " ";
+  const lines = [
+    `- [${checked}] \`pnpm verify\`: ${verifyOutcome(verify)}。ログ \`${verifyLog}\``,
+    `- 検査: ${verify.steps.map((step) => `${step.name} ${step.status}`).join("、")}`,
+  ];
+  if (verify.testRuns.length === 0) lines.push("- テスト件数: ログに node --test の集計がない");
+  else {
+    const runs = verify.testRuns.map((run) => `${run.script ?? "不明"} ${run.tests}`).join("、");
+    lines.push(`- テスト件数: ${verify.totals.tests} 件（成功 ${verify.totals.pass} / 失敗 ${verify.totals.fail} / スキップ ${verify.totals.skipped}）。内訳 ${runs}`);
+  }
+  if (verify.failedTests.length > 0 || verify.pnpmErrors.length > 0) {
+    lines.push("- 失敗した検査:", ...[...verify.failedTests, ...verify.pnpmErrors].map((entry) => `  - \`${entry}\``));
+  } else lines.push("- 失敗した検査: なし");
+  lines.push("- 追加・変更したテスト:");
+  return lines;
+}
+
+function tableCell(value) {
+  return String(value).replaceAll("|", "\\|").replaceAll("\n", " ");
+}
+
+function renderScenario(entry, root) {
+  const { result, directory } = entry;
+  const relative = path.relative(root, directory);
+  const lines = [
+    `#### ${result.scenario}（${result.status === "passed" ? "成功" : "失敗"}、${result.viewport.width}x${result.viewport.height}）`,
+    "",
+    `- 証跡: \`${relative}/summary.md\``,
+    `- コンソールエラー: ${result.consoleErrors.length} 件 / 5xx 応答: ${result.serverErrors.length} 件`,
+    "",
+    "| # | 操作 | 画面 | URL | スクリーンショット |",
+    "|---|---|---|---|---|",
+    ...result.steps.map((step, index) => `| ${index + 1} | ${tableCell(step.name)} | ${tableCell(step.screen ?? "—")} | \`${tableCell(redactTokens(step.url))}\` | \`${step.screenshot}\` |`),
+  ];
+  if (result.consoleErrors.length > 0 || result.serverErrors.length > 0) {
+    lines.push("", ...[...result.consoleErrors, ...result.serverErrors].map((item) => `- \`${redactTokens(item)}\``));
+  }
+  if (result.error) lines.push("", `- 失敗: \`${redactTokens(String(result.error).split("\n")[0])}\``);
+  return lines;
+}
+
+export function renderReport({ run, scenarios, verify, verifyLog = null, root = repositoryRoot }) {
+  const commit = `\`${run.git.head}\`${run.git.dirty ? "（起動時に未コミットの変更あり）" : ""}`;
+  const screenshots = scenarios.flatMap(({ result, directory }) => [
+    ...result.steps.map((step) => `${path.relative(root, directory)}/${step.screenshot}`),
+    ...(result.status === "passed" ? [] : [`${path.relative(root, directory)}/failure.png`]),
+  ]);
+  const lines = [
+    "## 検証成果物",
+    "",
+    `\`pnpm drive report\` で生成した。run \`${run.runId}\` / コミット ${commit}。`,
+    "",
+    "### テスト結果",
+    "",
+    ...renderTestResults(verify, verifyLog),
+    "",
+    "### 操作手順と結果",
+    "",
+  ];
+  if (scenarios.length === 0) lines.push("- この run にシナリオの証跡がない（`pnpm drive run <シナリオ>` で作る）");
+  else lines.push(...scenarios.flatMap((entry) => [...renderScenario(entry, root), ""]));
+  lines.push(
+    `- run / コミット: \`${run.runId}\` / ${commit}`,
+    "- 未対応の入口と理由:",
+    "",
+    "### スクリーンショット",
+    "",
+    "- [ ] 画面の変更はない",
+    "- [ ] 変更した画面のスクリーンショットを付けた（変更前と後、幅 1280 と 320）",
+    "",
+    "画像は Git に入れない。添付は docs/github.md の「検証成果物」に従う。この run で撮ったもの:",
+    "",
+    ...(screenshots.length > 0 ? screenshots.map((file) => `- \`${file}\``) : ["- なし"]),
+    "",
+    "### 状態遷移図",
+    "",
+    "- [ ] 状態や画面遷移の変更はない",
+    "- [ ] 変更した状態遷移を Mermaid で示した（図の正本が docs/ にあればリンクする）",
+  );
+  return `${lines.join("\n")}\n`;
+}
+
+async function readScenarioResults(run) {
+  if (!await exists(run.evidenceDirectory)) return [];
+  const names = (await readdir(run.evidenceDirectory)).sort();
+  const entries = [];
+  for (const name of names) {
+    const directory = path.join(run.evidenceDirectory, name);
+    const file = path.join(directory, "result.json");
+    if (await exists(file)) entries.push({ directory, result: JSON.parse(await readFile(file, "utf8")) });
+  }
+  return entries;
+}
+
+export function parseExitCode(value) {
+  if (value === undefined) return null;
+  if (!/^\d{1,3}$/u.test(String(value))) throw new Error(`--verify-exit は 0〜255 の整数で指定する: ${value}`);
+  return Number(value);
+}
+
+async function report(options) {
+  const run = await readRun(options["run-id"]);
+  const exitCode = parseExitCode(options["verify-exit"]);
+  let verify = null;
+  let verifyLog = null;
+  if (typeof options["verify-log"] === "string") {
+    const logFile = path.resolve(options["verify-log"]);
+    const { scripts } = JSON.parse(await readFile(path.join(repositoryRoot, "package.json"), "utf8"));
+    verify = summarizeVerifyLog(await readFile(logFile, "utf8"), { scripts, exitCode });
+    verifyLog = path.relative(repositoryRoot, logFile);
+  }
+  process.stdout.write(renderReport({ run, scenarios: await readScenarioResults(run), verify, verifyLog }));
+}
+
 export function assertion(condition, message) {
   if (!condition) throw new Error(message);
 }
@@ -631,10 +814,12 @@ const HELP = `使い方: node scripts/verify-app.mjs <command> [options]
   doctor     [--run-id ID]
   seed-user  [--run-id ID] [--email E] [--password P] [--name N] [--verified] [--garden 園名] [--role owner|admin|member]
   run        <scenario> [--run-id ID] [--viewport 320x640] [--as EMAIL]
+  report     [--run-id ID] [--verify-log FILE] [--verify-exit N]
   cleanup    [--run-id ID]
   list
 
 --synthetic は確認メールと招待をrun専用のローカル受信箱へ書き、${SYNTHETIC_FEATURES.join("・")} を合成Providerで実行できるようにする。
+report は run の証跡と pnpm verify のログから PR 本文の「検証成果物」を Markdown で標準出力へ出す。verify は実行しない。
 --run-id を省略すると最新の run を使う。証跡は ${runsDirectory}/<run>/evidence/ に残り、cleanup では消さない。`;
 
 async function main(argv) {
@@ -646,6 +831,7 @@ async function main(argv) {
     if (!positional[0]) throw new Error("シナリオ名を指定する");
     return runScenario(positional[0], options);
   }
+  if (command === "report") return report(options);
   if (command === "cleanup") return cleanup(options);
   if (command === "list") return listRuns();
   console.log(HELP);
