@@ -17,20 +17,11 @@
   "overrides": [
     {
       "files": [
-        "apps/client/app/youroku-compose/editor.ts",
-        "apps/client/app/seisaku-compose/components.tsx"
+        "apps/client/app/youroku-compose/editor.ts"
       ],
       "rules": {
         "react/refs": "off",
         "react/immutability": "off"
-      }
-    },
-    {
-      "files": [
-        "apps/client/app/seisaku-compose/components.tsx"
-      ],
-      "rules": {
-        "react/set-state-in-effect": "off"
       }
     },
     {

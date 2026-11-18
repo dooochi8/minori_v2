@@ -62,7 +62,7 @@ test("生成前の手動入力と生成後の認可済み保存部品を分け�
   assert.match(components, /AIが生成した原文（9項目）/u);
   assert.match(components, /PersistentTextEditor target=\{target\}/u);
   assert.match(components, /copyFields=\{SEISAKU_OUTPUT_FIELDS\}/u);
-  assert.match(components, /state.target !== activeTarget.current/u);
+  assert.match(components, /if \(state.target !== target\) return;/u);
   assert.doesNotMatch(components, /createDraft\(|\.save\(|\.share\(/u);
   const editAt = components.indexOf("id={`seisaku-${field}`}");
   assert.equal(editAt > components.indexOf("確認へ進む"), true);
