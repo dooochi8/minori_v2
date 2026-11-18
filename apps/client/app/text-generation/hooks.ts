@@ -53,7 +53,7 @@ export function selectTextRunGarden(state: GardenState, params: URLSearchParams)
   const id = params.get("organizationId");
   return params.get("runId") && id ? selectGarden(state, id) : state;
 }
-export function useTextGeneration<F extends TextFeatureId>(options: TextScope<F> & { readonly onUnauthorized?: () => void }) {
+export function useTextGeneration<F extends TextFeatureId>(options: TextScope<F> & { readonly onUnauthorized?: () => void; readonly onRunError?: (reason: string) => void }) {
   const [params, setParams] = useSearchParams();
   const latestSetParams = useLatest(setParams);
   const runId = params.get("runId");
@@ -83,13 +83,15 @@ export function useTextGeneration<F extends TextFeatureId>(options: TextScope<F>
   const [availability, setAvailability] = useState({ session, available: false });
   const receiptKey = JSON.stringify(["text-pending", options.featureId, options.organizationId, options.userId]);
   const unauthorized = useLatest(options.onUnauthorized);
+  const runError = useLatest(options.onRunError);
   const state: TextRunState<F> = record.selection === selection ? record.value : { kind: "loading", ...(selection.target === null ? {} : { target: selection.target }) };
 
   const apply = useCallback((selected: Selection, value: TextRunState<F>) => {
     if (current.current !== selected) return;
     const next = { selection: selected, value };
     latest.current = next; setRecord(next);
-  }, []);
+    if (value.kind === "error") runError.current?.(value.reason);
+  }, [runError]);
   const stopObservation = useCallback(() => {
     const previous = observation.current;
     if (previous !== null) {

@@ -33,6 +33,7 @@ Preconditions:
 
 - **全入力画面の到達。** `node scripts/verify-app.mjs run screens-smoke`。7画面それぞれのタイトルとスクリーンショットを残す。
 - **実行の成功。** `launch --synthetic` と `seed-user --verified --garden 検証ひまわり園 --role owner` のあと `node scripts/verify-app.mjs run ai-mail-generate`。`mail › ボタン「確認へ進む」`「確認して続ける」で「入力内容を確認しました」、`mail › ボタン「返信文面を生成」`で受付202、合成Providerの件名「園庭開放の中止について」が「生成した返信文面」に出る。下書きエディタ（「下書きの編集と保存」）がエラーなしで開き、「下書きを保存しました。」になる。続けて `runs` の一覧と `run` の「結果本文」を確かめる。
+- **再生成と編集の引き継ぎ。** 同じ前提で `node scripts/verify-app.mjs run ai-mail-regenerate`。下書きの件名を編集して自動保存したあと、`mail › ボタン「返信文面を再生成」`の「編集内容を引き継ぎますか？」で「編集を引き継いで生成」を選ぶと、新しい run の下書き（revision 1）が編集した件名になる。「以前の結果の編集へ戻る」で最初の run の保存済み下書き（revision 2）に戻り、「新しい生成結果を使う」では生成した件名になる。再生成の直後、新しい run の結果が出るまでエディタは前の run の下書きを表示しているので、revision で切り替わりを待つ。
 - **入力と確認（mail 以外）。** シナリオは未作成。各画面の見出しとボタン名は[機能マップ](../../../../docs/harness/feature-map.md)の「画面ごとのUI要素」を使う。
 
 ## Gotchas
