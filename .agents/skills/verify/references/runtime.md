@@ -68,6 +68,19 @@ node scripts/verify-app.mjs run <シナリオ名|ファイル.mjs> [--viewport 3
 - PR には `summary.md` の内容とスクリーンショットを貼る。PRへの載せ方は [GitHub手順の「検証成果物」](../../../../docs/github.md#検証成果物) に従う。動画や証跡ファイルを Git に入れない（`.artifacts/` は無視設定済み）。
 - 失敗・未対応・未実施を成功として報告しない。
 
+## Report
+
+```bash
+pnpm verify > .artifacts/verify.log 2>&1; pnpm drive report --verify-log .artifacts/verify.log --verify-exit $? > .artifacts/report.md
+```
+
+- 直近の run（`--run-id` で選べる）の `evidence/` にある全シナリオの `result.json` と、渡した `pnpm verify` のログから、PR本文の「検証成果物」を Markdown で標準出力へ出す。見出しは [PRテンプレート](../../../../.github/PULL_REQUEST_TEMPLATE.md) と同じ順。
+- report は `pnpm verify` を実行しない。ログはファイルのパスで渡す。終了コードはログに残らないため `--verify-exit` で渡す。渡さなければ成功として書かない。`--verify-log` がなければ未実行と書く。
+- テスト結果は、`package.json` の `verify` スクリプトの検査ごとの成功・失敗・未実行、`node --test` の件数と内訳、失敗したテスト名と pnpm のエラー行。
+- 操作手順と結果は、シナリオごとの結果・画面サイズ・コンソールエラーと5xxの件数・操作の表。スクリーンショットはファイルのパスの一覧だけを出し、画像を埋め込まない。
+- seed した利用者のメール・パスワード、`AUTH_SECRET` は出さない。URL とエラー文の `token` は `redacted` に置き換える。
+- 「追加・変更したテスト」「未対応の入口と理由」とスクリーンショット・状態遷移図のチェックは、作成者が埋める。cleanup の前でも後でも使える。
+
 ## Cleanup
 
 ```bash
