@@ -18,19 +18,16 @@ const TRUSTED_ROLES = new Set(["owner", "admin", "member"]);
 type MembershipHttpStatus = 200 | 400 | 401 | 403 | 404 | 409 | 503;
 
 export interface MembershipRouterOptions {
-  /** Resolve the current Better Auth session at the parent application boundary. */
   readonly getVerifiedSession: (
     request: Request,
     bindings: CloudflareBindings,
   ) => Promise<MembershipVerifiedSession | null>;
-  /** Return true only for a request accepted by the parent same-origin policy. */
   readonly isTrustedOrigin: (
     request: Request,
     bindings: CloudflareBindings,
   ) => boolean;
   /** The parent owns the bounded (4 KiB) request-body reader. */
   readonly readJson: (request: Request) => Promise<unknown>;
-  /** Injectable server clock for deterministic local tests. */
   readonly now?: () => number;
 }
 

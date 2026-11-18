@@ -23,12 +23,10 @@ export interface InvitationVerifiedSession {
 }
 
 export interface InvitationRouterOptions {
-  /** Resolve and verify the Better Auth session at the parent boundary. */
   readonly getVerifiedSession: (
     request: Request,
     bindings: CloudflareBindings,
   ) => Promise<InvitationVerifiedSession | null>;
-  /** Same-origin policy for all state-changing invitation operations. */
   readonly isTrustedOrigin: (
     request: Request,
     bindings: CloudflareBindings,
@@ -37,7 +35,6 @@ export interface InvitationRouterOptions {
   readonly readJson: (request: Request) => Promise<unknown>;
   /** Fake/local delivery in tests; production wiring must provide the adapter explicitly. */
   readonly deliverInvitation?: InvitationDeliverySender;
-  /** Injectable server clock for deterministic tests. */
   readonly now?: () => number;
 }
 

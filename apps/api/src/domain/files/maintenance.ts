@@ -125,29 +125,20 @@ export interface FileMaintenanceCursor {
 }
 
 export interface FileMaintenanceRunRequest {
-  /** A testable, request-scoped clock. Defaults to the service clock. */
   readonly nowEpochMs?: number;
   /** Maximum rows touched by one invocation. The hard upper bound is 100. */
   readonly limit?: number;
-  /**
-   * Keyset position from a previous page. Pass the returned nextCursor until
-   * it becomes null, then start a new sweep without a cursor.
-   */
   readonly cursor?: FileMaintenanceCursor | null;
 }
 
 export interface FileMaintenanceRunResult {
-  /** Number of rows returned by the bounded D1 candidate query. */
   readonly scanned: number;
-  /** Number of rows whose current D1 state was confirmed as rejected. */
   readonly rejected: number;
-  /** Number of R2 delete calls that completed successfully. */
   readonly cleaned: number;
   /** Invalid rows or CAS losses that were left untouched. */
   readonly skipped: number;
   /** R2 deletes that failed after D1 rejection was durably recorded. */
   readonly failed: number;
-  /** The next keyset position, or null when this sweep reached its end. */
   readonly nextCursor: FileMaintenanceCursor | null;
 }
 
@@ -162,7 +153,6 @@ interface FileMaintenanceDependencies {
 }
 
 export interface FileMaintenanceOptions {
-  /** Test-only clock seam; production defaults to Date.now. */
   readonly now?: () => number;
 }
 

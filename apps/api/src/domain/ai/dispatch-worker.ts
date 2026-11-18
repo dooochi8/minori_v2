@@ -61,13 +61,9 @@ export interface LocalAiDispatchWorkerOptions {
   readonly signal?: AbortSignal;
   /** Explicit UTC clock; tests and local harnesses must provide this seam. */
   readonly now: () => string;
-  /** Maximum number of candidates read and processed by one explicit run. */
   readonly maxCandidates: number;
-  /** Active lease duration for one local claim. */
   readonly leaseDurationMs: number;
-  /** Provider output ceiling passed to the synthetic or injected adapter. */
   readonly maxOutputTokens: number;
-  /** The user-credit quantity to settle for an explicit successful result. */
   readonly consumedUserCredits: number;
   /** A server-selected result retention expiry; never inferred by the worker. */
   readonly resultRetentionExpiresAt: (
@@ -121,11 +117,6 @@ export function createDeterministicSyntheticProvider(
   };
 }
 
-/**
- * Explicitly runs a bounded local outbox slice. The HTTP acceptance endpoint
- * does not call this function; a later Queue or scheduled integration must
- * choose its own deployment boundary after the local contract is accepted.
- */
 export async function runLocalAiDispatchWorker(
   options: LocalAiDispatchWorkerOptions,
 ): Promise<LocalAiDispatchWorkerReport> {

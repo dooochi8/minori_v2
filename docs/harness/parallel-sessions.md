@@ -8,6 +8,7 @@
 
 - CI の並列化（HIRANO-510）が main に入っている。CI 1回の待ち時間は約11〜14分。
 - 依頼文は `handoff-brief` スキル（`node scripts/handoff-brief.mjs <JSON>`）で作る。下の「依頼に必ず書くこと」はスクリプトが必ず出力し、欠けた項目は `✖` で止まる。
+- 各セッションは最初の `pnpm install` で push 前の検査（`.githooks/pre-push`）が有効になる。lint・境界・ハーネス・型の失敗は push の時点で止まる。
 - 並列数は2から始める。増やすかどうかは、試行の記録を見て人が決める。
 
 ## イシューの選び方

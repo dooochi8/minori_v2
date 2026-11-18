@@ -116,7 +116,6 @@ export interface FilesRouterOptions {
     bindings: CloudflareBindings,
   ) => boolean;
   readonly readJson: (request: Request) => Promise<unknown>;
-  /** Current time in epoch milliseconds; injected for deterministic tests. */
   readonly now?: () => number;
   /** HTTPS origin allowed for the injected signer result. */
   readonly uploadOrigin?: string;
@@ -125,7 +124,6 @@ export interface FilesRouterOptions {
   readonly authorizeFeature?: (
     input: FileFeatureAuthorizationInput,
   ) => Promise<boolean>;
-  /** Optional test seam and future trusted service factory. */
   readonly createStorageService?: (
     bindings: CloudflareBindings,
   ) => FileStorageService;

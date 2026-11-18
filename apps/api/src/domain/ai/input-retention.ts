@@ -1,9 +1,7 @@
 /**
  * Explicit, bounded maintenance for private AI request bodies.
  *
- * This module is intentionally not mounted by the HTTP transport. Its factory
- * is for a trusted internal caller that already owns the tenant scope. The
- * service never reads or reports `input_json`; it only deletes a row after a
+ * The service never reads or reports `input_json`; it only deletes a row after a
  * retention and ownership compare-and-delete succeeds.
  */
 
@@ -32,18 +30,14 @@ export interface AiInputRetentionRunRequest {
   readonly now?: string;
   /** Maximum candidates returned from D1. The hard upper bound is 100. */
   readonly limit?: number;
-  /** Keyset cursor returned by a preceding completed page. */
   readonly cursor?: AiInputRetentionCursor | null;
 }
 
 export interface AiInputRetentionRunResult {
-  /** Number of rows returned by the bounded D1 candidate query. */
   readonly scanned: number;
-  /** Number of rows whose body was deleted by a successful CAS. */
   readonly purged: number;
   /** Malformed rows, scope conflicts, expiry races, or already deleted rows. */
   readonly skipped: number;
-  /** The next keyset position, or null when the page reached its end. */
   readonly nextCursor: AiInputRetentionCursor | null;
 }
 
@@ -76,7 +70,6 @@ export interface AiInputRetentionDependencies {
 }
 
 export interface AiInputRetentionOptions {
-  /** Test-only clock seam; production defaults to a canonical UTC clock. */
   readonly now?: () => string;
 }
 
