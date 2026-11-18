@@ -17,15 +17,6 @@
   "overrides": [
     {
       "files": [
-        "apps/client/app/youroku-compose/editor.ts"
-      ],
-      "rules": {
-        "react/refs": "off",
-        "react/immutability": "off"
-      }
-    },
-    {
-      "files": [
         "docs/verification/**"
       ],
       "rules": {
