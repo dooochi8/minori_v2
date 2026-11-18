@@ -112,10 +112,11 @@ function jsonRequest(path, body, { idempotencyKey = "router-test-key-0001", orig
   });
 }
 
-function emptyPostRequest(path, { idempotencyKey = "router-test-key-0001", origin = ORIGIN } = {}) {
+function emptyPostRequest(path, { idempotencyKey = "router-test-key-0001", origin = ORIGIN, zeroLengthStream = false } = {}) {
   return new Request(`${ORIGIN}${path}`, {
     method: "POST",
     headers: new Headers({ origin, "Idempotency-Key": idempotencyKey }),
+    ...(zeroLengthStream ? { body: "" } : {}),
   });
 }
 
@@ -628,6 +629,31 @@ test("complete/getはfile metadataから園を導出し、毎回認可してno-s
   assert.equal(content.headers.get("pragma"), "no-cache");
   assert.equal(content.headers.get("content-type"), "image/png");
   assert.deepEqual(new Uint8Array(await content.arrayBuffer()), bytes);
+});
+
+test("completeは、Workerが本文なしPOSTを長さ0のストリームとして渡しても確定できる", async (t) => {
+  const fixture = await createFixture(t);
+  const initialized = await fixture.service.initialize({
+    sessionId: "session-owner-a",
+    actorUserId: "owner-a",
+    organizationId: "garden-a",
+    extension: "png",
+    contentType: "image/png",
+    maxBytes: 1_048_576,
+    uploadExpiresAtMs: NOW + 30_000,
+    nowEpochMs: NOW,
+  });
+  await fixture.bucket.put(initialized.objectKey, validPng(), {
+    httpMetadata: { contentType: "image/png" },
+  });
+
+  const complete = await call(
+    routerFor(fixture),
+    fixture,
+    emptyPostRequest(`/files/${initialized.fileId}/complete`, { zeroLengthStream: true }),
+  );
+  assert.equal(complete.status, 200);
+  assert.deepEqual(await complete.json(), { file_id: initialized.fileId, status: "ready" });
 });
 
 test("Content-Length: 0でも実bodyを空POSTとして扱わずserviceへ渡さない", async (t) => {

@@ -32,7 +32,10 @@ export default async function aiMailGenerate({ page, run, step, login, account, 
   await page.getByText("元の件名・本文を確認する", { exact: true }).click();
   const generated = await page.getByRole("region", { name: "生成した返信文面" }).textContent();
   expect(generated.includes(fixture.draft.subject), `合成Providerの件名が表示されるはず: ${generated}`);
-  await step("mail › ボタン「返信文面を生成」→ 生成した返信文面", { screen: "mail" });
+  const editor = page.getByRole("region", { name: "下書きの編集と保存" });
+  await editor.getByText("下書きを保存しました。", { exact: true }).waitFor({ timeout: 30_000 });
+  expect(await editor.getByRole("alert").count() === 0, `下書きエディタにエラーが出ている: ${await editor.textContent()}`);
+  await step("mail › ボタン「返信文面を生成」→ 生成した返信文面と下書きエディタ", { screen: "mail" });
 
   await page.goto("/runs");
   const item = page.getByRole("list", { name: "AI実行履歴" }).getByRole("link").first();

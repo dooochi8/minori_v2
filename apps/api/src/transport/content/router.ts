@@ -6,6 +6,7 @@ import {
   type ShareCursor,
   type TextPrincipal,
 } from "../../domain/content/text-documents.js";
+import type { RequestBody } from "../request-body.js";
 
 type Environment = { Bindings: CloudflareBindings };
 type HttpStatus = 200 | 201 | 400 | 401 | 403 | 404 | 409 | 503;
@@ -14,7 +15,7 @@ export interface TextDocumentsRouterOptions {
   readonly getVerifiedSession: (request: Request, bindings: CloudflareBindings) => Promise<TextPrincipal | null>;
   readonly isTrustedOrigin: (request: Request, bindings: CloudflareBindings) => boolean;
   /** The parent supplies the bounded TEXT_HTTP_MAX_BYTES JSON reader. */
-  readonly readJson: (request: Request) => Promise<unknown>;
+  readonly readBody: (request: Request) => Promise<RequestBody>;
   readonly now?: () => number;
 }
 
@@ -82,11 +83,15 @@ export function createTextDocumentsRouter(options: TextDocumentsRouterOptions) {
       return context.json({ code: "CONTENT_UNAVAILABLE", message: "文書を現在利用できません。" }, 503);
     }
   }
+  async function optionalBody(context: Context<Environment>): Promise<Record<string, unknown> | undefined> {
+    let received: RequestBody;
+    try { received = await options.readBody(context.req.raw); } catch { invalid(); }
+    if (received.kind === "absent") return undefined;
+    if (!record(received.value)) invalid();
+    return received.value;
+  }
   async function body(context: Context<Environment>): Promise<Record<string, unknown>> {
-    let value: unknown;
-    try { value = await options.readJson(context.req.raw); } catch { invalid(); }
-    if (!record(value)) invalid();
-    return value;
+    return await optionalBody(context) ?? invalid();
   }
   function noQuery(context: Context<Environment>): void {
     if (new URL(context.req.url).search !== "") invalid();
@@ -94,7 +99,7 @@ export function createTextDocumentsRouter(options: TextDocumentsRouterOptions) {
 
   router.post("/artifacts/:artifactId/drafts", (context) => handle(context, true, async (repository) => {
     noQuery(context);
-    const input = context.req.raw.body === null ? undefined : await body(context);
+    const input = await optionalBody(context);
     if (input !== undefined && (!keys(input, ["initial_text"]) || typeof input.initial_text !== "string")) invalid();
     return repository.createDraft(parameter(context, "artifactId"), key(context), input?.initial_text as string | undefined);
   }));
