@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
+import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
+import { useModalDialog } from "../platform/use-modal-dialog.js";
+import { useUnmount } from "../platform/use-unmount.js";
 import { decodeTextDraft, mailInputToWire, parseMailInput } from "@minori/contracts";
 
 import { useTextGeneration } from "../text-generation/hooks";
@@ -89,9 +92,10 @@ function MailSourcePanel({
     ...(onUnauthorized ? { onUnauthorized } : {}),
   });
 
-  useEffect(() => {
-    if (detail.state.kind === "error" && ["unauthorized", "forbidden", "identity_mismatch"].includes(detail.state.reason)) onUnauthorized?.();
-  }, [detail.state, onUnauthorized]);
+  const revokedReason = detail.state.kind === "error" && ["unauthorized", "forbidden", "identity_mismatch"].includes(detail.state.reason) ? detail.state.reason : "";
+  useKeyedSubscription(revokedReason, () => {
+    if (revokedReason !== "") onUnauthorized?.();
+  });
 
   if (!enabled) {
     return (
@@ -272,14 +276,12 @@ export function MailComposeForm({
     },
   });
 
-  useEffect(() => {
-    return () => {
-      activeTarget.current = null; generationAttempt.current = null; requestPending.current = false; editorStateRef.current = null;
-      copyScopeRef.current = "";
-      copyAbortRef.current?.abort();
-      copyControllerRef.current?.invalidate();
-    };
-  }, []);
+  useUnmount(() => {
+    activeTarget.current = null; generationAttempt.current = null; requestPending.current = false; editorStateRef.current = null;
+    copyScopeRef.current = "";
+    copyAbortRef.current?.abort();
+    copyControllerRef.current?.invalidate();
+  });
 
   function invalidateCopy() {
     copyAbortRef.current?.abort();
@@ -592,15 +594,7 @@ export function MailComposeForm({
 }
 
 function MailInheritanceDialog({ onCancel, onChoose, canInherit }: { readonly onCancel: () => void; readonly onChoose: (preserve: boolean) => void; readonly canInherit: boolean }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const cancel = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    const dialog = ref.current;
-    if (!dialog) return;
-    const previous = document.activeElement;
-    dialog.showModal(); cancel.current?.focus();
-    return () => { if (dialog.open) dialog.close(); if (previous instanceof HTMLElement && previous.isConnected) previous.focus(); };
-  }, []);
+  const { dialogRef: ref, initialFocusRef: cancel } = useModalDialog();
   return <dialog ref={ref} className="mail-leave-dialog" aria-labelledby="mail-inherit-title" onCancel={(event) => { event.preventDefault(); onCancel(); }}>
     <h2 id="mail-inherit-title">編集内容を引き継ぎますか？</h2>
     <p>引き継ぐ場合、新しく生成する文面の下書きには現在の件名と本文を使います。AIの元出力は別に残ります。</p>

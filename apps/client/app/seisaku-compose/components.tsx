@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useIsMounted } from "../platform/use-is-mounted.js";
+import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
+import { useUnmount } from "../platform/use-unmount.js";
 import { useLocation } from "react-router";
 
 import { parseSeisakuInput, seisakuInputToWire, SEISAKU_OUTPUT_FIELDS, type SeisakuOutputField } from "@minori/contracts";
@@ -75,7 +78,7 @@ export function SeisakuComposeForm({
   const recoveryLock = useRef(false);
   const liveSelection = useRef({ client: generation.client, runId: generation.runId, pathname: location.pathname });
   liveSelection.current = { client: generation.client, runId: generation.runId, pathname: location.pathname };
-  const mounted = useRef(true);
+  const isMounted = useIsMounted();
   const [editorArtifact, setEditorArtifact] = useState<{ runId: string; artifactId: string } | null>(null);
   const [draftError, setDraftError] = useState<SeisakuOutputField | null>(null);
   const artifactId = !hideContent && editorArtifact?.runId === generation.runId ? editorArtifact.artifactId : null;
@@ -142,15 +145,11 @@ export function SeisakuComposeForm({
     onDiscard: discardGeneration,
   });
 
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-      publishHandoff({ type: "reset" });
-      plannedPush.current = null;
-      copyControllerRef.current?.invalidate();
-    };
-  }, [publishHandoff]);
+  useUnmount(() => {
+    publishHandoff({ type: "reset" });
+    plannedPush.current = null;
+    copyControllerRef.current?.invalidate();
+  });
 
   useEffect(() => {
     if (accessDenied) {
@@ -171,9 +170,9 @@ export function SeisakuComposeForm({
     }
   }, [accessDenied, publishHandoff]);
 
-  useEffect(() => {
+  useKeyedSubscription(hideContent ? "hidden" : "shown", () => {
     if (hideContent) copyControllerRef.current?.invalidate();
-  }, [hideContent]);
+  });
 
   useLayoutEffect(() => {
     const kept = handoffRef.current;
@@ -236,7 +235,7 @@ export function SeisakuComposeForm({
     if (begun.kind !== "pending" || begun.attempt !== attempt) return;
     const options = { onAccepted: (receipt: TextRunReceipt<"seisaku">) => {
       const live = liveSelection.current;
-      if (!mounted.current || live.client !== begun.source.client || live.runId !== begun.source.runId || live.pathname !== begun.source.pathname) return;
+      if (!isMounted() || live.client !== begun.source.client || live.runId !== begun.source.runId || live.pathname !== begun.source.pathname) return;
       const next = publishHandoff({ type: "accepted", attempt, receipt });
       if (next.kind === "accepted" && next.attempt === attempt) plannedPush.current = next;
     } };
@@ -245,7 +244,7 @@ export function SeisakuComposeForm({
   }
 
   function finishSubmission(attempt: symbol, result: TextSubmissionResult<"seisaku">) {
-    if (!mounted.current || handoffRef.current.kind !== "pending" || handoffRef.current.attempt !== attempt) return;
+    if (!isMounted() || handoffRef.current.kind !== "pending" || handoffRef.current.attempt !== attempt) return;
     const pending = handoffRef.current;
     const live = liveSelection.current;
     if (live.client !== pending.source.client || live.runId !== pending.source.runId || live.pathname !== pending.source.pathname) {
