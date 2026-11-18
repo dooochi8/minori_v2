@@ -82,6 +82,14 @@ pnpm build
 pnpm verify
 ```
 
+### push 前の検査
+
+`pnpm install` は `prepare` で `git config core.hooksPath .githooks` を設定し、`.githooks/pre-push` を有効にする。すでに `core.hooksPath` を別の場所に設定している clone は変えない。pnpm 11 は依存が最新のとき `prepare` を走らせないので、既存の clone では一度だけ `pnpm run prepare` を実行する。CI（`CI` が設定された環境）では設定しない。
+
+push のたびに `pnpm lint`、`pnpm check:boundaries`、`pnpm check:harness`、`pnpm typecheck` を順に走らせ、最初の失敗で push を止める。全体の試験と build は CI に任せる。2026-11-16 の計測では、4件が通るまで26.7秒、`any` を含む変更は lint で4秒で止まった（HIRANO-513）。手で走らせるときは `pnpm check:pre-push`。
+
+`git push --no-verify` はフックを飛ばすが、同じ検査は CI でも走るため、失敗を遅らせるだけになる。人が緊急時に使う場合も、CI の結果を待ってからマージする。
+
 D1 Schemaを変更するときはDrizzle Migrationを生成し、ローカルD1で空DB・upgrade・失敗復旧・SQLite制約を検証する。remote databaseへは接続しない。
 
 ```bash
