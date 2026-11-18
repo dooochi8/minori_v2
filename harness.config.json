@@ -24,7 +24,17 @@
       "message": "生の useEffect / useLayoutEffect は使わない。派生値はレンダー中に計算し、操作の結果はイベントハンドラで処理する。外部システムとの同期が本当に必要なら、apps/client/app/platform/ に名前付きフック（例: useInterval）を作り、そのフックをテストしてから使う。",
       "include": [
         "apps/client/**"
-      ]
+      ],
+      "examples": {
+        "bad": [
+          "useEffect(() => { setTotal(sum(items)); }, [items]);",
+          "useLayoutEffect(() => measure(ref), []);"
+        ],
+        "good": [
+          "const total = sum(items);",
+          "useInterval(tick, restSeconds * 1000);"
+        ]
+      }
     },
     {
       "id": "raw-timer",
@@ -33,32 +43,140 @@
         "apps/client/app/platform/**",
         "apps/api/src/platform/**"
       ],
-      "message": "タイマーでタイミングを合わせない。順序の問題はデータフローと状態遷移を直して解消する。時間そのものが仕様（自動保存、ポーリング、リース期限等）なら apps/client/app/platform/ または apps/api/src/platform/ の抽象を使い、その抽象をテストする。"
+      "message": "タイマーでタイミングを合わせない。順序の問題はデータフローと状態遷移を直して解消する。時間そのものが仕様（自動保存、ポーリング、リース期限等）なら apps/client/app/platform/ または apps/api/src/platform/ の抽象を使い、その抽象をテストする。",
+      "examples": {
+        "bad": [
+          "setTimeout(() => setOpen(true), 100);",
+          "requestAnimationFrame(update);"
+        ],
+        "good": [
+          "clearTimeout(handle);",
+          "scheduler.after(restDuration, notify);"
+        ]
+      }
     },
     {
       "id": "explicit-any",
       "pattern": "(:\\s*any\\b|\\bas\\s+any\\b|<\\s*any\\b|\\bany\\s*\\[\\]|[|&,=]\\s*any\\b(?!\\s*[:=(]))",
-      "message": "any で型を消さない。外部入力は境界で unknown として受け、パース関数で型を確定させる。lint（typescript/no-explicit-any）が使えるプロジェクトでは、構文木で検出するそちらも有効にする。"
+      "message": "any で型を消さない。外部入力は境界で unknown として受け、パース関数で型を確定させる。lint（typescript/no-explicit-any）が使えるプロジェクトでは、構文木で検出するそちらも有効にする。",
+      "examples": {
+        "bad": [
+          "function parse(input: any) {",
+          "const value = data as any;",
+          "const rows: any[] = [];",
+          "const list: Array<any> = [];",
+          "type Input = string | any;"
+        ],
+        "good": [
+          "function parse(input: unknown): Workout {",
+          "const options = { many: anything };",
+          "const map = new Map<string, unknown>();"
+        ]
+      }
     },
     {
       "id": "type-escape",
       "pattern": "(@ts-ignore|@ts-expect-error|@ts-nocheck|\\bas\\s+unknown\\s+as\\b)",
-      "message": "型エラーを抑制・二重キャストで黙らせない。型定義かデータの形を直す。"
+      "message": "型エラーを抑制・二重キャストで黙らせない。型定義かデータの形を直す。",
+      "examples": {
+        "bad": [
+          "// @ts-ignore",
+          "const user = value as unknown as User;"
+        ],
+        "good": [
+          "const user = parseUser(value);"
+        ]
+      }
     },
     {
       "id": "lint-suppression",
       "pattern": "(eslint-disable|oxlint-disable|biome-ignore)",
-      "message": "lint を無効化しない。ルールが誤っているなら設定の変更を人間に提案し、正しいならコードを直す。"
+      "message": "lint を無効化しない。ルールが誤っているなら設定の変更を人間に提案し、正しいならコードを直す。",
+      "examples": {
+        "bad": [
+          "// eslint-disable-next-line no-console",
+          "/* oxlint-disable */"
+        ],
+        "good": [
+          "logger.info(\"started\");"
+        ]
+      }
     },
     {
       "id": "excuse-comment",
       "pattern": "(//|/\\*|^\\s*\\*).*(TODO|FIXME|HACK|XXX|[Ww]orkaround|暫定|とりあえず|後で直|あとで直|一時的|回避)",
-      "message": "その場しのぎを説明するコメントを書かない。根本原因を直すか、直せない理由と影響を Issue に記録して人間に判断を求める。"
+      "message": "その場しのぎを説明するコメントを書かない。根本原因を直すか、直せない理由と影響を Issue に記録して人間に判断を求める。",
+      "examples": {
+        "bad": [
+          "// TODO: 後で直す",
+          "// workaround for the race",
+          "/* 暫定対応 */"
+        ],
+        "good": [
+          "// 税率は請求日の法令に従う。再発行でも変えない。",
+          "const todoList = loadTodos();"
+        ]
+      }
     },
     {
       "id": "code-comment",
       "pattern": "^(?!\\s*(///\\s*<reference|//\\s*@vitest-environment|/\\*\\*?\\s*@jsxImportSource))\\s*(//|/\\*|\\*(\\s|/|$))|\\s//\\s|[\\s(,=]/\\*",
-      "message": "コードにコメントを書かない。名前・型・関数の分割で意図を表し、守らせたい制約は lint・型・テストで表す。コメントは古くなり、強制できず、その場しのぎの言い訳の置き場になる。どうしても必要な例外は人間が判断する。"
+      "message": "コードにコメントを書かない。名前・型・関数の分割で意図を表し、守らせたい制約は lint・型・テストで表す。コメントは古くなり、強制できず、その場しのぎの言い訳の置き場になる。どうしても必要な例外は人間が判断する。",
+      "examples": {
+        "bad": [
+          "// 合計を計算する",
+          "/* 古い実装 */",
+          " * @param value 入力値",
+          "const total = sum(items); // 合計",
+          "render(/* inline */ value);"
+        ],
+        "good": [
+          "/// <reference types=\"vite/client\" />",
+          "const url = \"https://example.com/api\";",
+          "const total = sum(items);"
+        ]
+      },
+      "baseline": "text"
+    },
+    {
+      "id": "unmounted-maintenance",
+      "pattern": "\\b(createAiInputRetentionService|runLocalAiDispatchWorker|readUsageReconciliation|diagnoseUsageReconciliation|createUsageReconciliationReader)\\b|domain/ai/input-retention|domain/usage/reconciliation",
+      "include": [
+        "apps/api/src/transport/**",
+        "apps/api/src/index.ts"
+      ],
+      "message": "入力本文の保持期限の掃除、ローカルの dispatch worker、Usage の照合は、HTTP には載せない保守用の入口。信頼された内部の呼び出し元（定期実行・運用スクリプト・試験）からだけ呼ぶ。HTTP に出す必要があるなら、認可・対象範囲・件数の上限を設計して人間の判断を受ける。",
+      "examples": {
+        "bad": [
+          "import { createAiInputRetentionService } from \"../../domain/ai/input-retention.js\";",
+          "await runLocalAiDispatchWorker(options);",
+          "const report = await readUsageReconciliation(database, scope);"
+        ],
+        "good": [
+          "import { createAiRunAcceptanceRouter } from \"./acceptance-router.js\";",
+          "const usage = await readOrganizationUsage(database, scope);"
+        ]
+      }
+    },
+    {
+      "id": "presigned-sign-only",
+      "pattern": "\\bfetch\\b",
+      "include": [
+        "apps/api/src/domain/files/presigned-upload.ts"
+      ],
+      "message": "署名付き URL の発行はローカルの署名だけで行う。AwsClient.fetch や S3 のエンドポイントへ通信しない。アップロードはブラウザが署名付き URL へ直接行う。",
+      "examples": {
+        "bad": [
+          "const response = await client.fetch(url, init);",
+          "await fetch(endpoint);",
+          "await client.fetch?.(url);",
+          "const send = client[\"fetch\"];"
+        ],
+        "good": [
+          "const signed = await client.sign(url, init);",
+          "import { AwsClient } from \"aws4fetch\";"
+        ]
+      }
     }
   ]
 }

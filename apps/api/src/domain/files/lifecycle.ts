@@ -45,7 +45,6 @@ export interface FileDeletionRequest {
 }
 
 export interface FileDeletionCancelRequest extends FileDeletionRequest {
-  /** Receipt identity returned by the matching deletion request. */
   readonly deletionId: string;
   /** File revision captured when that deletion generation entered deleted. */
   readonly deletionRevision: number;

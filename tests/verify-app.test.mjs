@@ -20,13 +20,18 @@ import {
   outboxQuery,
   parseArgs,
   parseD1Json,
+  parseExitCode,
   parseViewport,
+  redactTokens,
+  renderReport,
   renderSummary,
   repositoryRoot,
   runPaths,
   scenariosDirectory,
   seedStatements,
+  summarizeVerifyLog,
   syntheticEntrySource,
+  verifySteps,
 } from "../scripts/verify-app.mjs";
 import { smokeTargets } from "../.agents/skills/verify/scenarios/screens-smoke.mjs";
 
@@ -225,4 +230,178 @@ test("合成モードが必要なシナリオは、通常の run では理由を
       name,
     );
   }
+});
+
+const VERIFY_SCRIPTS = Object.freeze({
+  verify: "pnpm lint && pnpm typecheck && pnpm test && pnpm build",
+  lint: "oxlint --deny-warnings .",
+  typegen: "react-router typegen",
+  typecheck: "pnpm typegen && tsc -b --pretty false",
+  test: "pnpm test:root && pnpm test:db",
+  "test:root": "pnpm typegen && node --test tests/*.test.mjs",
+  "test:db": "node --test tests/*.test.mjs",
+  build: "tsc -b",
+});
+
+const ESC = String.fromCharCode(27);
+
+function nodeTestTotals(tests, pass, fail) {
+  return [`ℹ tests ${tests}`, "ℹ suites 0", `ℹ pass ${pass}`, `ℹ fail ${fail}`, "ℹ cancelled 0", "ℹ skipped 0", "ℹ todo 0"];
+}
+
+const PASSING_LOG = [
+  `$ ${VERIFY_SCRIPTS.verify}`,
+  `${ESC}[33m$ ${VERIFY_SCRIPTS.lint}${ESC}[0m`,
+  `$ ${VERIFY_SCRIPTS.typecheck}`,
+  `$ ${VERIFY_SCRIPTS.typegen}`,
+  `$ ${VERIFY_SCRIPTS.test}`,
+  `$ ${VERIFY_SCRIPTS["test:root"]}`,
+  `$ ${VERIFY_SCRIPTS.typegen}`,
+  "✔ a (1ms)",
+  ...nodeTestTotals(3, 3, 0),
+  `$ ${VERIFY_SCRIPTS["test:db"]}`,
+  ...nodeTestTotals(2, 2, 0),
+  `$ ${VERIFY_SCRIPTS.build}`,
+].join("\n");
+
+const FAILING_LOG = [
+  `$ ${VERIFY_SCRIPTS.verify}`,
+  `$ ${VERIFY_SCRIPTS.lint}`,
+  `$ ${VERIFY_SCRIPTS.typecheck}`,
+  `> ${VERIFY_SCRIPTS.test}`,
+  `> ${VERIFY_SCRIPTS["test:root"]}`,
+  "✔ a (1ms)",
+  "✖ opens /verify-email?token=abc123 (2.5ms)",
+  ...nodeTestTotals(2, 1, 1),
+  "✖ failing tests:",
+  "test at tests/a.test.mjs:1:1",
+  "✖ opens /verify-email?token=abc123 (2.5ms)",
+  " ELIFECYCLE  Test failed. See above for more details.",
+].join("\r\n");
+
+test("verify の検査は package.json の verify スクリプトから順に取り出す", () => {
+  assert.deepEqual(verifySteps(VERIFY_SCRIPTS), ["lint", "typecheck", "test", "build"]);
+  assert.deepEqual(verifySteps({}), []);
+});
+
+test("成功した verify のログから検査・テスト件数・内訳を要約する", () => {
+  const summary = summarizeVerifyLog(PASSING_LOG, { scripts: VERIFY_SCRIPTS, exitCode: 0 });
+  assert.deepEqual(summary.steps.map((step) => `${step.name}:${step.status}`), ["lint:成功", "typecheck:成功", "test:成功", "build:成功"]);
+  assert.deepEqual(summary.testRuns.map((run) => `${run.script}:${run.tests}`), ["test:root:3", "test:db:2"]);
+  assert.equal(summary.totals.tests, 5);
+  assert.equal(summary.totals.fail, 0);
+  assert.deepEqual(summary.failedTests, []);
+  assert.deepEqual(summary.pnpmErrors, []);
+});
+
+test("失敗した verify は最後に始まった検査を失敗、以降を未実行とし、失敗したテスト名の Token を伏せる", () => {
+  const summary = summarizeVerifyLog(FAILING_LOG, { scripts: VERIFY_SCRIPTS, exitCode: 1 });
+  assert.deepEqual(summary.steps.map((step) => `${step.name}:${step.status}`), ["lint:成功", "typecheck:成功", "test:失敗", "build:未実行"]);
+  assert.deepEqual(summary.failedTests, ["opens /verify-email?token=redacted"]);
+  assert.deepEqual(summary.pnpmErrors, ["ELIFECYCLE  Test failed. See above for more details."]);
+  assert.equal(summary.totals.fail, 1);
+});
+
+test("終了コードがない verify のログは成功として扱わない", () => {
+  const summary = summarizeVerifyLog(PASSING_LOG, { scripts: VERIFY_SCRIPTS });
+  assert.equal(summary.steps.every((step) => step.status === "実行（結果未確認）"), true);
+  const report = renderReport({ run: reportRun(), scenarios: [], verify: summary, verifyLog: ".artifacts/verify.log", root: "/repo" });
+  assert.match(report, /- \[ \] `pnpm verify`: 終了コード未指定（`--verify-exit` で渡す。成功として扱わない）/u);
+});
+
+test("verify の終了コードは 0〜255 の整数だけを受け付ける", () => {
+  assert.equal(parseExitCode(undefined), null);
+  assert.equal(parseExitCode("0"), 0);
+  assert.equal(parseExitCode("1"), 1);
+  assert.throws(() => parseExitCode(true), /0〜255/u);
+  assert.throws(() => parseExitCode("-1"), /0〜255/u);
+  assert.throws(() => parseExitCode("1000"), /0〜255/u);
+});
+
+test("Token はクエリとフラグメントのどちらでも伏せる", () => {
+  assert.equal(redactTokens("/a?token=x&b=1 /invitation/i#token=y"), "/a?token=redacted&b=1 /invitation/i#token=redacted");
+});
+
+function reportRun() {
+  return {
+    runId: "20261116T000000Z-abc123",
+    git: { head: "0123abc", dirty: false },
+    evidenceDirectory: "/repo/.artifacts/verify-app/20261116T000000Z-abc123/evidence",
+    seeded: [{ email: "verify-secret@example.invalid", password: "verify-only-supersecret", name: "検証ユーザー" }],
+  };
+}
+
+function reportScenarios() {
+  const base = "/repo/.artifacts/verify-app/20261116T000000Z-abc123/evidence";
+  return [
+    {
+      directory: `${base}/20261116T000001Z-aaaaaa-screens-smoke`,
+      result: {
+        scenario: "screens-smoke",
+        status: "passed",
+        viewport: { width: 1280, height: 800 },
+        steps: [
+          { name: "ログイン画面", screen: "login", url: "/login", screenshot: "01.png" },
+          { name: "確認 | 再送", screen: "verify-email", url: "/verify-email?token=leak", screenshot: "02.png" },
+        ],
+        consoleErrors: [],
+        serverErrors: [],
+        error: null,
+      },
+    },
+    {
+      directory: `${base}/20261116T000002Z-bbbbbb-home-signed-in`,
+      result: {
+        scenario: "home-signed-in",
+        status: "failed",
+        viewport: { width: 320, height: 640 },
+        steps: [{ name: "ホーム", screen: "home", url: "/", screenshot: "01.png" }],
+        consoleErrors: ["GET /invitation/x#token=leak2 failed"],
+        serverErrors: ["500 http://localhost:15173/api/x"],
+        error: "Error: 見出しがない\n    at scenario.mjs:1:1",
+      },
+    },
+  ];
+}
+
+test("report は PR テンプレートの「検証成果物」と同じ見出しを同じ順に出す", async () => {
+  const template = await readFile(path.join(repositoryRoot, ".github/PULL_REQUEST_TEMPLATE.md"), "utf8");
+  const section = template.slice(template.indexOf("## 検証成果物"), template.indexOf("\n## ", template.indexOf("## 検証成果物") + 1));
+  const expected = section.split("\n").filter((line) => /^#{2,3} /u.test(line));
+  const verify = summarizeVerifyLog(PASSING_LOG, { scripts: VERIFY_SCRIPTS, exitCode: 0 });
+  const report = renderReport({ run: reportRun(), scenarios: reportScenarios(), verify, verifyLog: ".artifacts/verify.log", root: "/repo" });
+  assert.deepEqual(report.split("\n").filter((line) => /^#{2,3} /u.test(line)), expected);
+  assert.deepEqual(expected, ["## 検証成果物", "### テスト結果", "### 操作手順と結果", "### スクリーンショット", "### 状態遷移図"]);
+});
+
+test("report はテスト結果・シナリオごとの操作表・スクリーンショットのパスを出し、秘密値と画像を含めない", () => {
+  const verify = summarizeVerifyLog(PASSING_LOG, { scripts: VERIFY_SCRIPTS, exitCode: 0 });
+  const report = renderReport({ run: reportRun(), scenarios: reportScenarios(), verify, verifyLog: ".artifacts/verify.log", root: "/repo" });
+  const lines = report.split("\n");
+  assert.ok(lines.includes("- [x] `pnpm verify`: 終了コード 0（成功）。ログ `.artifacts/verify.log`"));
+  assert.ok(lines.includes("- 検査: lint 成功、typecheck 成功、test 成功、build 成功"));
+  assert.ok(lines.includes("- テスト件数: 5 件（成功 5 / 失敗 0 / スキップ 0）。内訳 test:root 3、test:db 2"));
+  assert.ok(lines.includes("- 失敗した検査: なし"));
+  assert.ok(lines.includes("#### screens-smoke（成功、1280x800）"));
+  assert.ok(lines.includes("#### home-signed-in（失敗、320x640）"));
+  assert.ok(lines.includes("| # | 操作 | 画面 | URL | スクリーンショット |"));
+  assert.ok(lines.includes("| 1 | ログイン画面 | login | `/login` | `01.png` |"));
+  assert.ok(lines.includes("| 2 | 確認 \\| 再送 | verify-email | `/verify-email?token=redacted` | `02.png` |"));
+  assert.ok(lines.includes("- 証跡: `.artifacts/verify-app/20261116T000000Z-abc123/evidence/20261116T000001Z-aaaaaa-screens-smoke/summary.md`"));
+  assert.ok(lines.includes("- コンソールエラー: 1 件 / 5xx 応答: 1 件"));
+  assert.ok(lines.includes("- `GET /invitation/x#token=redacted failed`"));
+  assert.ok(lines.includes("- 失敗: `Error: 見出しがない`"));
+  assert.ok(lines.includes("- run / コミット: `20261116T000000Z-abc123` / `0123abc`"));
+  assert.ok(lines.includes("- `.artifacts/verify-app/20261116T000000Z-abc123/evidence/20261116T000001Z-aaaaaa-screens-smoke/02.png`"));
+  assert.ok(lines.includes("- `.artifacts/verify-app/20261116T000000Z-abc123/evidence/20261116T000002Z-bbbbbb-home-signed-in/failure.png`"));
+  assert.doesNotMatch(report, /leak|supersecret|verify-secret@|AUTH_SECRET|password/u);
+  assert.doesNotMatch(report, /!\[/u);
+  assert.doesNotMatch(report, /\/repo\//u);
+});
+
+test("report は verify のログもシナリオもないときに未実行と明示する", () => {
+  const report = renderReport({ run: reportRun(), scenarios: [], verify: null, root: "/repo" });
+  assert.match(report, /- \[ \] `pnpm verify` のログを渡していない（`--verify-log` で渡す。未実行として扱う）/u);
+  assert.match(report, /この run にシナリオの証跡がない/u);
+  assert.match(report, /この run で撮ったもの:\n\n- なし/u);
 });
