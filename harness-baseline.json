@@ -355,11 +355,10 @@
       "// 認可待ち中の追加入力も、同じ対象の現在値からコピーする。": 1
     },
     "apps/client/app/text-generation/hooks.ts": {
-      "// 受付不明の再確認には同じキーと同じ本文が必要。本文は個人情報を含み得るため端末へ保存せず、このタブのメモリだけに置く。": 1,
-      "try { (sendOptions?.onAccepted ?? pending.originalOnAccepted)?.(receipt); } catch { /* consumerの例外で確認済み受付をunknownへ変えない。 */ }": 1,
-      "try { sessionStorage.removeItem(receiptKey); session.pendingKey = null; session.pendingRequest = null; session.sending = false; } catch { /* 残存キーがある間は次のPOSTを閉じる。 */ }": 1,
-      "try { sessionStorage.removeItem(receiptKey); session.pendingKey = null; } catch { /* 確認済み受付は維持し、残存キーで新しいPOSTだけを閉じる。 */ }": 1,
-      "} catch { /* 残存キーがある間は次のPOSTを閉じる。 */ }": 1
+      "/* consumerの例外で確認済み受付をunknownへ変えない。 */": 1,
+      "/* 残存キーがある間は次のPOSTを閉じる。 */": 2,
+      "/* 確認済み受付は維持し、残存キーで新しいPOSTだけを閉じる。 */": 1,
+      "// 受付不明の再確認には同じキーと同じ本文が必要。本文は個人情報を含み得るため端末へ保存せず、このタブのメモリだけに置く。": 1
     },
     "apps/client/app/usage/model.ts": {
       "/** Keep micro-yen precision, including nonzero amounts smaller than one yen. */": 1
