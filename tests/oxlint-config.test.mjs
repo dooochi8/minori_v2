@@ -64,3 +64,8 @@ test("react のルールを切る overrides は、名前を挙げたファイル
     }
   }
 });
+
+test("アプリのファイルは react のルールを overrides で切らない", () => {
+  const appOverrides = (config.overrides ?? []).flatMap((override) => override.files.filter((file) => file.startsWith("apps/")));
+  assert.deepEqual(appOverrides, []);
+});
