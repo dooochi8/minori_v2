@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mailEditorCanSwitch, mailEditorSeed, mailEditorNeedsSave, mailAttemptOwnsSelection, mailAcceptanceNavigation, mailNavigationChangesTarget } from "../apps/client/dist/types/app/mail-compose/editor-handoff.js";
+import { mailEditorCanSwitch, mailEditorSeed, mailEditorNeedsSave, mailAttemptOwnsSelection, reconcileMailAttempt, mailAcceptanceNavigation, mailNavigationChangesTarget } from "../apps/client/dist/types/app/mail-compose/editor-handoff.js";
 test("引継ぎは同期receiptのactivationと成功artifactへ束縛し、空欄と空白を保持する", () => {
   const client = {};
   const target = { client, artifactId: "artifact", activation: Symbol("editor") };
@@ -64,6 +64,27 @@ test("受付後に元の手動画面や親Runへ戻ったら次の生成を妨�
     assert.equal(mailAttemptOwnsSelection(attempt, owner, "other"), false);
     assert.equal(mailAttemptOwnsSelection(attempt, {}, "child"), false);
   }
+});
+
+test("attemptの照合は結果到達を一度だけ記録し、選択外・終了した観測では失効させ、変化がなければ同じ値を返す", () => {
+  const owner = { scope: { organizationId: "garden" } };
+  const target = { client: owner, runId: "child" };
+  const accepted = { id: Symbol("attempt"), owner, parentRunId: "parent", receipt: { target, parentRunId: "parent" }, enteredResult: false, value: null };
+  const waiting = { kind: "loading", target: { client: owner, runId: "parent" } };
+  assert.equal(reconcileMailAttempt(null, owner, "parent", waiting, "waiting"), null);
+  assert.equal(reconcileMailAttempt(accepted, owner, "parent", waiting, "waiting"), accepted, "予定遷移の前は同じattemptを保つ");
+  const entered = reconcileMailAttempt(accepted, owner, "child", { kind: "loading", target }, "waiting");
+  assert.notEqual(entered, accepted);
+  assert.deepEqual({ ...entered }, { ...accepted, enteredResult: true });
+  assert.equal(accepted.enteredResult, false, "元のattemptは書き換えない");
+  assert.equal(reconcileMailAttempt(entered, owner, "child", { kind: "loading", target }, "completed"), entered);
+  assert.equal(reconcileMailAttempt(entered, owner, "parent", waiting, "completed"), null, "結果到達後に親Runへ戻ったら失効");
+  assert.equal(reconcileMailAttempt(accepted, owner, "other", waiting, "waiting"), null);
+  assert.equal(reconcileMailAttempt(accepted, {}, "parent", waiting, "waiting"), null);
+  for (const kind of ["error", "empty", "refused", "failed", "cancelled"])
+    assert.equal(reconcileMailAttempt(accepted, owner, "parent", waiting, kind), null, kind);
+  const manual = { ...accepted, parentRunId: null, receipt: null };
+  assert.equal(reconcileMailAttempt(manual, owner, null, { kind: "idle" }, "manual"), manual);
 });
 
 test("受付の予定遷移はqueryを同じ方法で正規化し、Routerのhash解除を許す", () => {

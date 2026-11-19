@@ -4,14 +4,29 @@ import type { TextRunReceipt, TextRunState } from "../text-generation/hooks";
 import type { TextEditorSeed, TextEditorState, TextEditorTarget } from "../shared-form/persistent-editor";
 
 export interface MailGenerationAttempt {
+  readonly id: symbol;
   readonly owner: TextClient<"mail">;
   readonly source: TextEditorTarget<"mail"> | null;
   readonly parentRunId: string | null;
   readonly sourceSearch: string;
   readonly preserve: boolean;
-  enteredResult: boolean;
-  receipt: TextRunReceipt<"mail"> | null;
-  value: Readonly<MailReplyDraft> | null;
+  readonly enteredResult: boolean;
+  readonly receipt: TextRunReceipt<"mail"> | null;
+  readonly value: Readonly<MailReplyDraft> | null;
+}
+
+const SETTLED_OBSERVATIONS: readonly string[] = ["error", "empty", "refused", "failed", "cancelled"];
+
+export function reconcileMailAttempt(
+  attempt: MailGenerationAttempt | null,
+  client: TextClient<"mail">,
+  runId: string | null,
+  state: TextRunState<"mail">,
+  observationKind: string,
+): MailGenerationAttempt | null {
+  if (attempt === null || !mailAttemptOwnsSelection(attempt, client, runId) || SETTLED_OBSERVATIONS.includes(observationKind)) return null;
+  if (!attempt.enteredResult && attempt.receipt !== null && "target" in state && state.target === attempt.receipt.target) return { ...attempt, enteredResult: true };
+  return attempt;
 }
 
 export function mailEditorSeed(

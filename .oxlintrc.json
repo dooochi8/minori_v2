@@ -18,7 +18,6 @@
     {
       "files": [
         "apps/client/app/youroku-compose/editor.ts",
-        "apps/client/app/mail-compose/components.tsx",
         "apps/client/app/seisaku-compose/components.tsx"
       ],
       "rules": {
@@ -28,7 +27,6 @@
     },
     {
       "files": [
-        "apps/client/app/mail-compose/components.tsx",
         "apps/client/app/seisaku-compose/components.tsx"
       ],
       "rules": {

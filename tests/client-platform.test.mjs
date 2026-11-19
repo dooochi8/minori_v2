@@ -22,6 +22,7 @@ const { useIsMounted } = await import(`${platform}/use-is-mounted.js`);
 const { useCommittedValue } = await import(`${platform}/use-committed-value.js`);
 const { useDocumentDataset } = await import(`${platform}/use-document-dataset.js`);
 const { useUnmount } = await import(`${platform}/use-unmount.js`);
+const { useHandlerState } = await import(`${platform}/use-handler-state.js`);
 
 function mount(render) {
   const container = document.createElement("div");
@@ -90,6 +91,30 @@ test("useLatestはcommit後のコールバックから最新値を読む", async
   seen.push(ref.current);
   await view.unmount();
   assert.deepEqual(seen, ["a", "b"]);
+});
+
+test("useHandlerStateはsetの直後からhandlerへ新しい値を見せ、描画中の調整はcommit後に見せる", async () => {
+  let state = null;
+  const rendered = [];
+  const view = mount(({ limit }) => {
+    state = useHandlerState(0);
+    if (state.value > limit) state.adjustDuringRender(limit);
+    rendered.push(state.value);
+    return null;
+  });
+  await view.update({ limit: 10 });
+  let seenInHandler = null;
+  await act(async () => {
+    state.set(5);
+    seenInHandler = state.latest.current;
+  });
+  assert.equal(seenInHandler, 5);
+  assert.equal(state.value, 5);
+  await act(async () => { state.set(20); });
+  assert.equal(state.value, 10);
+  assert.equal(state.latest.current, 10);
+  assert.equal(rendered.at(-1), 10);
+  await view.unmount();
 });
 
 test("useBeforeUnloadPromptは有効な間だけ離脱確認を登録する", async () => {
