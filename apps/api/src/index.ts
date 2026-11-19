@@ -34,6 +34,7 @@ import {
   normalizeReturnTo,
 } from "./email-verification.js";
 import { createTextDocumentsRouter } from "./transport/content/router.js";
+import { readBoundedBody, readBoundedJson as readBoundedJsonBody } from "./transport/request-body.js";
 import { createTenancyRouter } from "./transport/tenancy/router.js";
 import { createMembershipRouter } from "./transport/tenancy/membership-router.js";
 import { createManagementReadRouter } from "./transport/tenancy/management-router.js";
@@ -97,46 +98,7 @@ function hasSameOrigin(
 }
 
 export async function readBoundedJson(request: Request, maxBytes = MAX_AUTH_BODY_BYTES): Promise<unknown> {
-  const declaredLength = Number(request.headers.get("content-length"));
-  if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
-    throw new Error("AUTH_BODY_TOO_LARGE");
-  }
-
-  if (!request.body) throw new Error("AUTH_BODY_INVALID");
-
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let receivedBytes = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      receivedBytes += value.byteLength;
-      if (receivedBytes > maxBytes) {
-        void reader.cancel("AUTH_BODY_TOO_LARGE").catch(() => undefined);
-        throw new Error("AUTH_BODY_TOO_LARGE");
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-
-  if (receivedBytes === 0) throw new Error("AUTH_BODY_EMPTY");
-
-  const bytes = new Uint8Array(receivedBytes);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    throw new Error("AUTH_BODY_INVALID");
-  }
+  return readBoundedJsonBody(request, maxBytes);
 }
 
 function authRequestFrom(
@@ -883,7 +845,7 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
   };
   app.route("/api/v1", createTextDocumentsRouter({
     ...serviceBoundary,
-    readJson: (request) => readBoundedJson(request, TEXT_HTTP_MAX_BYTES),
+    readBody: (request) => readBoundedBody(request, TEXT_HTTP_MAX_BYTES),
   }));
   app.route("/api/v1", createMembershipRouter(serviceBoundary));
   app.route("/api/v1", createManagementReadRouter(serviceBoundary));

@@ -3,6 +3,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import test from 'node:test';
 import { Miniflare } from 'miniflare';
 import { TEXT_FIELDS } from '@minori/contracts';
+import { readBoundedBody } from '../dist/transport/request-body.js';
 import { createTextDocumentsRouter } from '../dist/transport/content/router.js';
 
 const NOW = 1_800_000_000_000;
@@ -34,10 +35,10 @@ async function fixture(t) {
   let interceptAt=0;
   let batchCount=0;
   const database={prepare:(sql)=>db.prepare(sql),async batch(statements){batchCount++;if(batchCount===interceptAt)await db.prepare("UPDATE membership_states SET version=version+1 WHERE member_id='member-author'").run();return db.batch(statements);}};
-  const router=createTextDocumentsRouter({getVerifiedSession:async()=>({sessionId:`session-${actor}`,userId:actor}),isTrustedOrigin:r=>r.headers.get('origin')===ORIGIN,readJson:r=>r.json(),now:()=>NOW});
-  async function call(path,{method='GET',body,key,origin=ORIGIN,organizationId='garden-a'}={}){
+  const router=createTextDocumentsRouter({getVerifiedSession:async()=>({sessionId:`session-${actor}`,userId:actor}),isTrustedOrigin:r=>r.headers.get('origin')===ORIGIN,readBody:r=>readBoundedBody(r,65536),now:()=>NOW});
+  async function call(path,{method='GET',body,emptyBody=false,key,origin=ORIGIN,organizationId='garden-a'}={}){
     const headers={origin,'content-type':'application/json','x-minori-organization-id':organizationId};if(key)headers['idempotency-key']=key;
-    const response=await router.request(new Request(`${ORIGIN}${path}`,{method,headers,...(body===undefined?{}:{body:JSON.stringify(body)})}),undefined,{DB:database});
+    const response=await router.request(new Request(`${ORIGIN}${path}`,{method,headers,...(emptyBody?{body:''}:body===undefined?{}:{body:JSON.stringify(body)})}),undefined,{DB:database});
     assert.equal(response.headers.get('cache-control'),'no-store');
     return {status:response.status,body:await response.json()};
   }
@@ -181,4 +182,12 @@ test('D1: 明示引継ぎは新規Draftだけに適用し、reloadの古いseed�
     assert.equal((await call(endpoint,{method:'POST',key,body:{initial_text:seed}})).status,409,'更新後に当時本文を再構成できないreceiptは再実行せず閉じる');
     assert.equal((await db.prepare('SELECT content FROM ai_run_results WHERE run_id=?').bind(runId).first()).content,original);
   }
+});
+
+test('本文なしの下書き作成は、Workerが長さ0のストリームとして渡しても201になる',async(t)=>{
+  const {call}=await fixture(t);
+  const created=await call('/artifacts/result-a/drafts',{method:'POST',emptyBody:true,key:'create-empty-stream-01'});
+  assert.equal(created.status,201);
+  assert.equal(created.body.artifact_id,'result-a');
+  assert.equal((await call('/artifacts/result-a/drafts',{method:'POST',body:{},key:'create-empty-object-01'})).status,400);
 });

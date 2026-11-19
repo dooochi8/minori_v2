@@ -7,6 +7,7 @@ import {
   type FileStorageService,
   type PresignedUploadIssuer,
 } from "../../domain/files/index.js";
+import { readBoundedBody } from "../request-body.js";
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const MAX_UPLOAD_WINDOW_MS = 15 * 60 * 1_000;
@@ -396,12 +397,12 @@ function parseIdempotencyResult(
   return null;
 }
 
-function emptyPostBody(request: Request): boolean {
-  if (request.body !== null) return false;
-  const declaredLength = request.headers.get("content-length");
-  if (declaredLength === null) return true;
-  const length = Number(declaredLength);
-  return Number.isSafeInteger(length) && length === 0;
+async function emptyPostBody(request: Request): Promise<boolean> {
+  try {
+    return (await readBoundedBody(request, 0)).kind === "absent";
+  } catch {
+    return false;
+  }
 }
 
 async function rollbackClaim(claim: FileInitializeIdempotencyClaim): Promise<boolean> {
@@ -772,7 +773,7 @@ export function createFilesRouter(options: FilesRouterOptions): Hono<AppEnvironm
     const request = context.req.raw;
     const bindings = context.env;
     const fileId = context.req.param("fileId");
-    if (!isIdentifier(fileId) || !emptyPostBody(request)) return invalidRequest();
+    if (!isIdentifier(fileId) || !(await emptyPostBody(request))) return invalidRequest();
     if (!trustedOrigin(options, request, bindings)) {
       return errorResponse("UNTRUSTED_ORIGIN", "この送信元からはファイルを確定できません。", 403);
     }
