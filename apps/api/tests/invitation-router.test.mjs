@@ -4,7 +4,7 @@ import test from "node:test";
 
 import { Miniflare } from "miniflare";
 
-import { readBoundedJson } from "../dist/index.js";
+import { readBoundedBody } from "../dist/transport/request-body.js";
 import { createInvitationRouter } from "../dist/transport/tenancy/invitation-router.js";
 
 const ORIGIN = "http://minori.test";
@@ -61,6 +61,7 @@ async function createFixture(t, options = {}) {
     getVerifiedSession: async () => options.session === undefined ? session : options.session,
     isTrustedOrigin: options.isTrustedOrigin ?? ((request) => request.headers.get("origin") === ORIGIN),
     readJson: options.readJson ?? (async (request) => JSON.parse(await request.text())),
+    readBody: options.readBody ?? ((request) => readBoundedBody(request, 65536)),
     ...deliveryOption,
     now: () => nowEpochMs,
   });
@@ -334,7 +335,7 @@ test("配送adapter未設定ではcreate/resendをDB操作前に503で停止し�
 });
 
 test("bodyのない再送POSTと取消DELETEは空ストリームでも成功し、不正JSONは400のまま", async (t) => {
-  const fixture = await createFixture(t, { readJson: readBoundedJson });
+  const fixture = await createFixture(t);
   const created = await call(fixture, "/organizations/garden-a/invitations", {
     body: { email: "empty-body@example.test", role: "member" },
     operationId: "operation-empty-body-create-01",
@@ -394,7 +395,7 @@ test("resend/revokeはbody実体をbounded readerへ通し、偽装Content-Lengt
   assert.deepEqual(await fixture.database.prepare("SELECT token_version,status FROM tenant_invitations WHERE id=?").bind(invitationId).first(), before);
   assert.equal((await fixture.database.prepare("SELECT COUNT(*) AS count FROM tenant_invitation_deliveries").first()).count, beforeReceipts);
 
-  const readerFailure = await createFixture(t, { readJson: async () => { throw new Error("AUTH_BODY_TOO_LARGE"); } });
+  const readerFailure = await createFixture(t, { readBody: async () => { throw new Error("AUTH_BODY_TOO_LARGE"); } });
   await readerFailure.database.prepare(`INSERT INTO tenant_invitations
     (id,organization_id,recipient_email,role,status,token_hash,token_version,expires_at_ms,created_at_ms,updated_at_ms,inviter_id)
     VALUES ('reader-failure-invitation','garden-a','other@example.test','member','pending',?,1,?,?,?,'owner-a')`).bind("b".repeat(64), readerFailure.now + 604_800_000, readerFailure.now, readerFailure.now).run();

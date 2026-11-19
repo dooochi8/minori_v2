@@ -177,6 +177,32 @@
           "import { AwsClient } from \"aws4fetch\";"
         ]
       }
+    },
+    {
+      "id": "request-body-presence",
+      "pattern": "\\.body\\s*[!=]==?\\s*null\\b|\\bnull\\s*[!=]==?\\s*[\\w.]*\\.body\\b|![\\w.]*\\.body\\b(?![\\w.(])",
+      "include": [
+        "apps/api/src/transport/**",
+        "apps/api/src/index.ts"
+      ],
+      "allow": [
+        "apps/api/src/transport/request-body.ts"
+      ],
+      "message": "本文の有無を request.body の null 判定で決めない。Worker は本文なしの POST を長さ0のストリームとして渡す。transport/request-body.ts の readBoundedBody を使い、受信したバイト数で absent を判定する。",
+      "examples": {
+        "bad": [
+          "const input = context.req.raw.body === null ? undefined : await body(context);",
+          "if (request.body !== null) return false;",
+          "if (null == request.body) return null;",
+          "if (!request.body) throw new Error(\"AUTH_BODY_INVALID\");"
+        ],
+        "good": [
+          "const received = await options.readBody(context.req.raw);",
+          "if (received.kind === \"absent\") return null;",
+          "return (await readBoundedBody(request, 0)).kind === \"absent\";",
+          "if (response.body.locked) return;"
+        ]
+      }
     }
   ]
 }

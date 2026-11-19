@@ -842,6 +842,7 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
         bindings.APP_ENV === "development" ? bindings.AUTH_TRUSTED_ORIGIN : undefined,
       ),
     readJson: readBoundedJson,
+    readBody: (request: Request) => readBoundedBody(request, MAX_AUTH_BODY_BYTES),
   };
   app.route("/api/v1", createTextDocumentsRouter({
     ...serviceBoundary,
