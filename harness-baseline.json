@@ -402,8 +402,5 @@
       "/**": 3,
       "/** 信頼されたfeature設定。永続化する下書き自身には含めない。 */": 1
     }
-  },
-  "raw-effect": {
-    "apps/client/app/seisaku-compose/components.tsx": 3
   }
 }

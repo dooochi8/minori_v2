@@ -27,8 +27,14 @@ export type SeisakuRunView =
   | { readonly kind: "draft"; readonly runId: string; readonly draft: SeisakuDraft; readonly settlementPending: boolean; readonly message: string }
   | { readonly kind: "idle" | "pending" | "observation_failed" | "unknown" | "empty" | "refused" | "failed" | "cancelled" | "error"; readonly message: string };
 
+const SEISAKU_ACCESS_DENIED_REASONS: readonly string[] = ["unauthorized", "forbidden", "not_found", "園と実行結果が一致しません。"];
+
+export function seisakuAccessDeniedReason(reason: string): boolean {
+  return SEISAKU_ACCESS_DENIED_REASONS.includes(reason);
+}
+
 export function seisakuAccessDenied(state: TextRunState): boolean {
-  return state.kind === "error" && ["unauthorized", "forbidden", "not_found", "園と実行結果が一致しません。"].includes(state.reason);
+  return state.kind === "error" && seisakuAccessDeniedReason(state.reason);
 }
 
 export function seisakuRunView(state: TextRunState): SeisakuRunView {
@@ -75,6 +81,7 @@ interface AcceptedSeisakuHandoff {
   readonly source: SeisakuSubmissionOrigin;
   readonly value: Readonly<SeisakuDraft> | null;
   readonly receipt: TextRunReceipt<"seisaku">;
+  readonly arrived: boolean;
 }
 export type SeisakuHandoff =
   | { readonly kind: "idle" }
@@ -102,7 +109,30 @@ export function reduceSeisakuHandoff(state: SeisakuHandoff, event: SeisakuHandof
     return event.result.kind === "superseded" ? { kind: "idle" } : state.previous ?? { kind: "idle" };
   }
   if (event.receipt.target.client !== state.source.client || event.receipt.parentRunId !== state.source.runId) return state;
-  return { kind: "accepted", attempt: state.attempt, source: state.source, value: state.value, receipt: event.receipt };
+  return { kind: "accepted", attempt: state.attempt, source: state.source, value: state.value, receipt: event.receipt, arrived: false };
+}
+
+export interface SeisakuSelection {
+  readonly client: TextClient<"seisaku">;
+  readonly runId: string | null;
+  readonly pathname: string;
+  readonly state: TextRunState<"seisaku">;
+}
+
+function atSource(source: SeisakuSubmissionOrigin, selection: SeisakuSelection): boolean {
+  return source.client === selection.client && source.runId === selection.runId && source.pathname === selection.pathname;
+}
+
+export function reconcileSeisakuHandoff(handoff: SeisakuHandoff, selection: SeisakuSelection): SeisakuHandoff {
+  if (handoff.kind === "pending") return atSource(handoff.source, selection) ? handoff : { kind: "idle" };
+  if (handoff.kind !== "accepted") return handoff;
+  const observed = "target" in selection.state ? selection.state.target : null;
+  if (observed === handoff.receipt.target) return handoff.arrived ? handoff : { ...handoff, arrived: true };
+  return !handoff.arrived && atSource(handoff.source, selection) ? handoff : { kind: "idle" };
+}
+
+export function seisakuAwaitsPlannedPush(handoff: SeisakuHandoff): handoff is AcceptedSeisakuHandoff {
+  return handoff.kind === "accepted" && !handoff.arrived;
 }
 
 export function seisakuPlannedRunPush(handoff: SeisakuHandoff, client: TextClient<"seisaku">, current: Readonly<{ pathname: string; search: string }>, next: Readonly<{ pathname: string; search: string }>): boolean {

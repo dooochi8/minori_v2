@@ -76,18 +76,24 @@ export function localApiConfig(config, { webOrigin, assetsDirectory, syntheticEn
   return local;
 }
 
-export const SYNTHETIC_PROVIDER = Object.freeze({ providerId: "verify-app-synthetic", modelId: "synthetic-text" });
-export const SYNTHETIC_FEATURES = Object.freeze(["mail"]);
+export const SYNTHETIC_PROVIDER = Object.freeze({ providerId: "verify-app-synthetic", modelIdPrefix: "synthetic-" });
+export const SYNTHETIC_FEATURES = Object.freeze(["mail", "seisaku", "youroku"]);
 export const OUTBOX_KINDS = Object.freeze(["verification", "invitation"]);
 
 export function syntheticEntrySource({ root = repositoryRoot } = {}) {
   const module = (relative) => JSON.stringify(path.join(root, relative));
   return `import { createApp } from ${module("apps/api/src/index.ts")};
 import { runLocalAiDispatchWorker } from ${module("apps/api/src/domain/ai/dispatch-worker.ts")};
-import { MAIL_REPLY_FIXTURES, parseMailInput, publishFeatures } from ${module("packages/contracts/dist/index.js")};
+import { MAIL_REPLY_FIXTURES, SEISAKU_FIXTURES, YOUROKU_FIXTURES, parseMailInput, parseSeisakuInput, parseYourokuInput, publishFeatures } from ${module("packages/contracts/dist/index.js")};
 
 const PROVIDER_ID = ${JSON.stringify(SYNTHETIC_PROVIDER.providerId)};
-const MODEL_ID = ${JSON.stringify(SYNTHETIC_PROVIDER.modelId)};
+const MODEL_ID_PREFIX = ${JSON.stringify(SYNTHETIC_PROVIDER.modelIdPrefix)};
+const FEATURES = {
+  mail: { output: MAIL_REPLY_FIXTURES[0].draft, validateInput: (input) => parseMailInput(input).kind === "accepted" },
+  seisaku: { output: SEISAKU_FIXTURES[0].draft, validateInput: (input) => parseSeisakuInput(input).kind === "accepted" },
+  youroku: { output: YOUROKU_FIXTURES[0].draft, validateInput: (input) => parseYourokuInput(input).kind === "accepted" },
+};
+const featureOf = (modelId) => FEATURES[modelId.slice(MODEL_ID_PREFIX.length)];
 const DISPATCH_BATCH = 10;
 const DISPATCH_SUFFIXES = ["/ai-runs", "/regenerations"];
 
@@ -101,21 +107,21 @@ function relativeUrl(value) {
   return url.pathname + url.search;
 }
 
-const provider = {
+const provider = ({ attempt }) => ({
   id: PROVIDER_ID,
-  modelId: MODEL_ID,
+  modelId: attempt.modelId,
   capabilities: new Set(["text"]),
   async execute(request) {
-    return { kind: "succeeded", delivery: "complete", output: JSON.stringify(MAIL_REPLY_FIXTURES[0].draft), providerRequestId: \`verify-app:\${request.runId}:\${request.attemptNumber}\` };
+    return { kind: "succeeded", delivery: "complete", output: JSON.stringify(featureOf(attempt.modelId).output), providerRequestId: \`verify-app:\${request.runId}:\${request.attemptNumber}\` };
   },
-};
+});
 
-const providerCost = {
-  providerId: PROVIDER_ID, modelId: MODEL_ID, currency: "JPY", pricingVersion: "synthetic-not-real-cost", fxVersion: "synthetic-1",
+const providerCost = ({ attempt }) => ({
+  providerId: PROVIDER_ID, modelId: attempt.modelId, currency: "JPY", pricingVersion: "synthetic-not-real-cost", fxVersion: "synthetic-1",
   fxNumeratorJpyMicros: 1, fxDenominatorNativeMicros: 1,
   usageLines: [{ unitType: "synthetic", quantity: 1, rateNumeratorNativeMicros: 1, rateDenominatorUnits: 1 }],
   nativeCostMicros: 1, jpyCostMicros: 1,
-};
+});
 
 async function dispatch(database) {
   let report;
@@ -128,12 +134,10 @@ async function dispatch(database) {
 }
 
 const aiAcceptance = {
-  features: {
-    mail: {
-      providerId: PROVIDER_ID, modelId: MODEL_ID, userCreditUnit: "generation_credit", reservedUserCredits: 1, reservedProviderCostJpyMicros: 100,
-      userCreditLimit: 1000, providerCostJpyMicrosLimit: 100000, validateInput: (input) => parseMailInput(input).kind === "accepted",
-    },
-  },
+  features: Object.fromEntries(Object.entries(FEATURES).map(([featureId, feature]) => [featureId, {
+    providerId: PROVIDER_ID, modelId: MODEL_ID_PREFIX + featureId, userCreditUnit: "generation_credit", reservedUserCredits: 1, reservedProviderCostJpyMicros: 100,
+    userCreditLimit: 1000, providerCostJpyMicrosLimit: 100000, validateInput: feature.validateInput,
+  }])),
 };
 
 export default {
@@ -141,7 +145,7 @@ export default {
     const app = createApp(
       { sendVerificationEmail: (delivery, { database }) => deliver(database, "verification", delivery.to, relativeUrl(delivery.verificationUrl)) },
       {
-        featureManifest: publishFeatures(${JSON.stringify(SYNTHETIC_FEATURES)}),
+        featureManifest: publishFeatures(Object.keys(FEATURES)),
         aiAcceptance,
         invitations: {
           deliverInvitation: (delivery) => deliver(env.DB, "invitation", delivery.email, \`/invitation/\${encodeURIComponent(delivery.invitationId)}#token=\${encodeURIComponent(delivery.token)}\`),

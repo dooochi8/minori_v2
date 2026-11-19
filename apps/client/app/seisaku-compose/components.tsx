@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { useHandlerState } from "../platform/use-handler-state.js";
 import { useIsMounted } from "../platform/use-is-mounted.js";
+import { useLatest } from "../platform/use-latest.js";
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import { useUnmount } from "../platform/use-unmount.js";
 import { useLocation } from "react-router";
@@ -11,7 +13,7 @@ import type { GardenState } from "../garden-model";
 import { createSeisakuCopyController } from "./model";
 import { useTextGeneration, type TextRunReceipt, type TextSubmissionResult } from "../text-generation/hooks";
 import { PersistentTextEditor, useTextEditorTarget, type TextEditorState, type TextEditorTarget } from "../shared-form/persistent-editor";
-import { createSeisakuEditor, editSeisakuField, seisakuDraftError, seisakuAccessDenied, seisakuRunView, reduceSeisakuHandoff, seisakuHandoffSeed, seisakuPlannedRunPush, type SeisakuHandoff, type SeisakuHandoffEvent } from "./generation-model";
+import { createSeisakuEditor, editSeisakuField, seisakuDraftError, seisakuAccessDenied, seisakuAccessDeniedReason, seisakuAwaitsPlannedPush, seisakuRunView, reconcileSeisakuHandoff, reduceSeisakuHandoff, seisakuHandoffSeed, seisakuPlannedRunPush, type SeisakuHandoff, type SeisakuHandoffEvent } from "./generation-model";
 import { SeisakuLeaveDialog, SeisakuRecoveryDialog, useSeisakuNavigationGuard } from "./navigation-guard";
 import { createSeisakuCheckState, reduceSeisakuCheck } from "./phases";
 
@@ -58,32 +60,42 @@ export function SeisakuComposeForm({
   const [season, setSeason] = useState("");
   const [editor, setEditor] = useState(createSeisakuEditor);
   const draft = editor.draft;
-  const generation = useTextGeneration({ featureId: "seisaku", organizationId: gardenState.selectedGardenId, userId, onUnauthorized });
+  const generation = useTextGeneration({ featureId: "seisaku", organizationId: gardenState.selectedGardenId, userId, onUnauthorized,
+    onRunError: (reason) => { if (seisakuAccessDeniedReason(reason)) discardForAccessDenied(); } });
   const view = useMemo(() => seisakuRunView(generation.state), [generation.state]);
   const accessDenied = seisakuAccessDenied(generation.state);
   const hideContent = accessDenied;
   const location = useLocation();
-  const [handoff, setHandoff] = useState<SeisakuHandoff>({ kind: "idle" });
-  const handoffRef = useRef(handoff);
-  const plannedPush = useRef<SeisakuHandoff | null>(null);
+  const handoffState = useHandlerState<SeisakuHandoff>({ kind: "idle" });
+  const { latest: handoffRef, set: setHandoff } = handoffState;
   const [submissionError, setSubmissionError] = useState<string | null>(null);
+  const [discardRecoveryOpen, setDiscardRecoveryOpen] = useState(false);
   const publishHandoff = useCallback((event: SeisakuHandoffEvent) => {
     const next = reduceSeisakuHandoff(handoffRef.current, event);
-    handoffRef.current = next;
     setHandoff(next);
     return next;
-  }, []);
+  }, [handoffRef, setHandoff]);
+  const handoff = reconcileSeisakuHandoff(handoffState.value, { client: generation.client, runId: generation.runId, pathname: location.pathname, state: generation.state });
+  if (handoff !== handoffState.value) {
+    handoffState.adjustDuringRender(handoff);
+    if (handoffState.value.kind === "pending") {
+      setDiscardRecoveryOpen(false);
+      setSubmissionError(null);
+    }
+  }
   const launching = handoff.kind === "pending";
-  const [discardRecoveryOpen, setDiscardRecoveryOpen] = useState(false);
   const recoveryLock = useRef(false);
-  const liveSelection = useRef({ client: generation.client, runId: generation.runId, pathname: location.pathname });
-  liveSelection.current = { client: generation.client, runId: generation.runId, pathname: location.pathname };
+  const liveSelection = useLatest({ client: generation.client, runId: generation.runId, pathname: location.pathname });
   const isMounted = useIsMounted();
   const [editorArtifact, setEditorArtifact] = useState<{ runId: string; artifactId: string } | null>(null);
   const [draftError, setDraftError] = useState<SeisakuOutputField | null>(null);
-  const artifactId = !hideContent && editorArtifact?.runId === generation.runId ? editorArtifact.artifactId : null;
+  const observedReference = view.kind === "draft" && generation.state.kind === "ready" ? generation.state.run.result?.reference : undefined;
+  const rememberedArtifact = view.kind === "draft" && observedReference && editorArtifact?.runId !== view.runId
+    ? { runId: view.runId, artifactId: observedReference } : editorArtifact;
+  if (rememberedArtifact !== editorArtifact) setEditorArtifact(rememberedArtifact);
+  const artifactId = !hideContent && rememberedArtifact?.runId === generation.runId ? rememberedArtifact.artifactId : null;
   const target = useTextEditorTarget(generation.client, artifactId);
-  const activeTarget = useRef(target); activeTarget.current = target;
+  const activeTarget = useLatest(target);
   const currentEditor = useRef<TextEditorState<"seisaku"> | null>(null);
   const [savedEditor, setSavedEditor] = useState<TextEditorState<"seisaku"> | null>(null);
   const [unsavedEditorTarget, setUnsavedEditorTarget] = useState<TextEditorTarget<"seisaku"> | null>(null);
@@ -93,7 +105,7 @@ export function SeisakuComposeForm({
   const editorOperating = editorReady && savedEditor.operation !== null;
   const editorDirty = target !== null && unsavedEditorTarget === target;
   function editorChanged(state: TextEditorState<"seisaku">) {
-    if (state.target !== activeTarget.current) return;
+    if (state.target !== target) return;
     currentEditor.current = state;
     setSavedEditor(state);
     if (state.kind === "ready") setUnsavedEditorTarget(state.dirty ? state.target : null);
@@ -103,22 +115,20 @@ export function SeisakuComposeForm({
       && generation.state.kind === "ready" && generation.state.target === kept.receipt.target
       && generation.state.run.result?.reference === state.target.artifactId) {
       publishHandoff({ type: "reset" });
-      plannedPush.current = null;
     }
   }
   const [copyState, setCopyState] = useState<CopyState | null>(null);
   const [check, setCheck] = useState(createSeisakuCheckState);
   const copyControllerRef = useRef<ReturnType<typeof createSeisakuCopyController> | null>(null);
-  const isNavigationLocked = useCallback(() => {
+  function isNavigationLocked() {
     const current = currentEditor.current;
     return current?.target === activeTarget.current && current?.kind === "ready" && current.operation !== null;
-  }, []);
+  }
   const isPlannedRunPush = useCallback((current: { pathname: string; search: string }, next: { pathname: string; search: string }) => (
-    plannedPush.current !== null && seisakuPlannedRunPush(plannedPush.current, generation.client, current, next)
-  ), [generation.client]);
-  const discardGeneration = useCallback(() => {
+    seisakuAwaitsPlannedPush(handoffRef.current) && seisakuPlannedRunPush(handoffRef.current, generation.client, current, next)
+  ), [generation.client, handoffRef]);
+  function discardGeneration() {
     publishHandoff({ type: "reset" });
-    plannedPush.current = null;
     copyControllerRef.current?.invalidate();
     setSourceMaterials("");
     setTargetAge("");
@@ -134,7 +144,7 @@ export function SeisakuComposeForm({
     setDraftError(null);
     setCopyState(null);
     setCheck(createSeisakuCheckState());
-  }, [publishHandoff]);
+  }
   const navigation = useSeisakuNavigationGuard({
     hasInput: !hideContent && (editorDirty || launching || [sourceMaterials, targetAge, season].some((value) => value.length > 0)
       || (generation.runId === null && editor.edited) || (!editorReady && handoff.kind === "accepted" && handoff.value !== null && handoff.receipt.target.runId === generation.runId)),
@@ -147,60 +157,28 @@ export function SeisakuComposeForm({
 
   useUnmount(() => {
     publishHandoff({ type: "reset" });
-    plannedPush.current = null;
     copyControllerRef.current?.invalidate();
   });
 
-  useEffect(() => {
-    if (accessDenied) {
-      copyControllerRef.current?.invalidate();
-      setSourceMaterials("");
-      setTargetAge("");
-      setSeason("");
-      setEditor(createSeisakuEditor());
-      publishHandoff({ type: "reset" });
-      plannedPush.current = null;
-      setSubmissionError(null);
-      currentEditor.current = null;
-      setSavedEditor(null);
-      setUnsavedEditorTarget(null);
-      setEditorArtifact(null);
-      setCopyState(null);
-      setCheck(createSeisakuCheckState());
-    }
-  }, [accessDenied, publishHandoff]);
+  function discardForAccessDenied() {
+    copyControllerRef.current?.invalidate();
+    setSourceMaterials("");
+    setTargetAge("");
+    setSeason("");
+    setEditor(createSeisakuEditor());
+    publishHandoff({ type: "reset" });
+    setSubmissionError(null);
+    currentEditor.current = null;
+    setSavedEditor(null);
+    setUnsavedEditorTarget(null);
+    setEditorArtifact(null);
+    setCopyState(null);
+    setCheck(createSeisakuCheckState());
+  }
 
   useKeyedSubscription(hideContent ? "hidden" : "shown", () => {
     if (hideContent) copyControllerRef.current?.invalidate();
   });
-
-  useLayoutEffect(() => {
-    const kept = handoffRef.current;
-    if (kept.kind === "pending") {
-      if (kept.source.client !== generation.client || kept.source.runId !== generation.runId || kept.source.pathname !== location.pathname) {
-        publishHandoff({ type: "reset" });
-        setDiscardRecoveryOpen(false);
-        setSubmissionError(null);
-      }
-      return;
-    }
-    if (kept.kind !== "accepted") return;
-    const observed = "target" in generation.state ? generation.state.target : null;
-    if (observed === kept.receipt.target) {
-      plannedPush.current = null;
-      return;
-    }
-    if (plannedPush.current === kept && generation.client === kept.source.client
-      && location.pathname === kept.source.pathname && generation.runId === kept.source.runId) return;
-    plannedPush.current = null;
-    publishHandoff({ type: "reset" });
-  }, [generation.client, generation.runId, generation.state, location.pathname, location.search, publishHandoff]);
-
-  useEffect(() => {
-    if (view.kind !== "draft" || generation.state.kind !== "ready") return;
-    const reference = generation.state.run.result?.reference;
-    if (reference) setEditorArtifact((current) => current?.runId === view.runId ? current : { runId: view.runId, artifactId: reference });
-  }, [view, generation.state]);
 
   const canGenerate = generation.available && check.phase === "confirmed" && !generation.busy && !launching
     && (generation.state.kind === "idle" || (generation.state.kind === "ready" && view.kind !== "error" && view.kind !== "unknown"
@@ -236,8 +214,7 @@ export function SeisakuComposeForm({
     const options = { onAccepted: (receipt: TextRunReceipt<"seisaku">) => {
       const live = liveSelection.current;
       if (!isMounted() || live.client !== begun.source.client || live.runId !== begun.source.runId || live.pathname !== begun.source.pathname) return;
-      const next = publishHandoff({ type: "accepted", attempt, receipt });
-      if (next.kind === "accepted" && next.attempt === attempt) plannedPush.current = next;
+      publishHandoff({ type: "accepted", attempt, receipt });
     } };
     const result = generation.runId === null ? await generation.submit(input, options) : await generation.regenerate(input, options);
     finishSubmission(attempt, result);

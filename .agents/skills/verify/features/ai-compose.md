@@ -34,10 +34,12 @@ Preconditions:
 - **全入力画面の到達。** `node scripts/verify-app.mjs run screens-smoke`。7画面それぞれのタイトルとスクリーンショットを残す。
 - **実行の成功。** `launch --synthetic` と `seed-user --verified --garden 検証ひまわり園 --role owner` のあと `node scripts/verify-app.mjs run ai-mail-generate`。`mail › ボタン「確認へ進む」`「確認して続ける」で「入力内容を確認しました」、`mail › ボタン「返信文面を生成」`で受付202、合成Providerの件名「園庭開放の中止について」が「生成した返信文面」に出る。下書きエディタ（「下書きの編集と保存」）がエラーなしで開き、「下書きを保存しました。」になる。続けて `runs` の一覧と `run` の「結果本文」を確かめる。
 - **再生成と編集の引き継ぎ。** 同じ前提で `node scripts/verify-app.mjs run ai-mail-regenerate`。下書きの件名を編集して自動保存したあと、`mail › ボタン「返信文面を再生成」`の「編集内容を引き継ぎますか？」で「編集を引き継いで生成」を選ぶと、新しい run の下書き（revision 1）が編集した件名になる。「以前の結果の編集へ戻る」で最初の run の保存済み下書き（revision 2）に戻り、「新しい生成結果を使う」では生成した件名になる。再生成の直後、新しい run の結果が出るまでエディタは前の run の下書きを表示しているので、revision で切り替わりを待つ。
+- **製作レシピの再生成。** 同じ前提で `node scripts/verify-app.mjs run ai-seisaku-regenerate`。生成前に「タイトル」を入力して `seisaku › ボタン「製作レシピを生成」`を押すと、下書き（revision 1）が入力したタイトルを引き継ぎ、「生成結果」の原文には合成Providerのタイトル「秋の落ち葉の貼り絵」が出る。下書きのタイトルを編集して自動保存（revision 2）し、「製作レシピを再生成」を押すと、新しい run の下書き（revision 1）が編集したタイトルを引き継ぐ。
+- **指導要録の再生成。** 同じ前提で `node scripts/verify-app.mjs run ai-youroku-regenerate`。生成前に「文案」を入力し、「現在の3欄を次の生成に引き継ぐ」を選んで `youroku › ボタン「指導要録を生成」`を押すと、下書き（revision 1）が入力した文案を引き継ぐ。「元AI出力」には合成Providerの文案が出る。下書きを編集して自動保存し、引き継いで「指導要録を再生成」を押すと編集を引き継ぐ。引き継ぎを外して再生成すると、生成した文案の下書きになる。新しい run の下書きに切り替わったことは、「元AI出力」の `data-run-id` で待つ（直前の下書きも revision 1 のため）。
 - **入力と確認（mail 以外）。** シナリオは未作成。各画面の見出しとボタン名は[機能マップ](../../../../docs/harness/feature-map.md)の「画面ごとのUI要素」を使う。
 
 ## Gotchas
 
-- 通常の `launch` では `runnable` が false のため、実行の成功は画面から確かめられない。`--synthetic` のrunだけ `mail` が実行でき、出力は固定の合成文面。品質や実Providerの挙動の証跡にしない。ほかのAppの実行は未対応。
+- 通常の `launch` では `runnable` が false のため、実行の成功は画面から確かめられない。`--synthetic` のrunだけ `mail`・`seisaku`・`youroku` が実行でき、出力は機能ごとの固定の合成文面（contracts の各 FIXTURES の1件目）。品質や実Providerの挙動の証跡にしない。画像の App（nurie、illust）と renraku の実行は未対応。
 - 実Provider・実費の呼び出しはしない。ローカルの API には Provider の鍵を設定しない。
 - 離脱確認はブラウザの `beforeunload` とアプリ内ダイアログの2種類がある。`page.goto` での移動は前者を起こす。

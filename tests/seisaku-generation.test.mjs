@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { SEISAKU_FIXTURES } from "../packages/contracts/dist/index.js";
-import { createSeisakuEditor, editSeisakuField, seisakuDraftError, seisakuRunView, reduceSeisakuHandoff, seisakuHandoffSeed, seisakuPlannedRunPush } from "../apps/client/dist/types/app/seisaku-compose/generation-model.js";
+import { createSeisakuEditor, editSeisakuField, seisakuDraftError, seisakuRunView, reduceSeisakuHandoff, reconcileSeisakuHandoff, seisakuAwaitsPlannedPush, seisakuAccessDenied, seisakuAccessDeniedReason, seisakuHandoffSeed, seisakuPlannedRunPush } from "../apps/client/dist/types/app/seisaku-compose/generation-model.js";
 
 const original = SEISAKU_FIXTURES[0].draft;
 function run(overrides = {}) {
@@ -94,6 +94,41 @@ test("拒否された次試行と破棄後の遅延完了は受付済み本文�
   assert.equal(reduceSeisakuHandoff(submitting, { type: "finished", attempt: second, result: { kind: "quota_rejected", reason: "quota_exceeded", retry: "explicit" } }), accepted, "quota/storage rejection keeps prior receipt");
   const discarded = reduceSeisakuHandoff(submitting, { type: "reset" });
   assert.equal(reduceSeisakuHandoff(discarded, { type: "accepted", attempt: second, receipt }), discarded);
+});
+
+test("handoffの照合は送信元を離れたら破棄し、結果への到達を一度だけ記録する", () => {
+  const client = { scope: { organizationId: "garden-1" } };
+  const source = { client, runId: "parent", pathname: "/ai/seisaku", search: "?runId=parent" };
+  const attempt = Symbol("send");
+  const receipt = { target: { client, runId: "child", activation: Symbol("run") }, parentRunId: "parent" };
+  const atSource = { client, runId: "parent", pathname: "/ai/seisaku", state: { kind: "ready", target: { client, runId: "parent" } } };
+  const pending = reduceSeisakuHandoff({ kind: "idle" }, { type: "begin", attempt, source, value: original });
+  assert.equal(reconcileSeisakuHandoff(pending, atSource), pending);
+  for (const moved of [{ ...atSource, runId: "other" }, { ...atSource, pathname: "/runs" }, { ...atSource, client: {} }])
+    assert.deepEqual(reconcileSeisakuHandoff(pending, moved), { kind: "idle" });
+  const accepted = reduceSeisakuHandoff(pending, { type: "accepted", attempt, receipt });
+  assert.equal(accepted.arrived, false);
+  assert.equal(seisakuAwaitsPlannedPush(accepted), true);
+  assert.equal(reconcileSeisakuHandoff(accepted, atSource), accepted, "予定遷移の前は送信元で保つ");
+  const arrived = reconcileSeisakuHandoff(accepted, { ...atSource, runId: "child", state: { kind: "loading", target: receipt.target } });
+  assert.deepEqual({ ...arrived }, { ...accepted, arrived: true });
+  assert.equal(seisakuAwaitsPlannedPush(arrived), false);
+  assert.equal(reconcileSeisakuHandoff(arrived, { ...atSource, runId: "child", state: { kind: "loading", target: receipt.target } }), arrived);
+  assert.deepEqual(reconcileSeisakuHandoff(arrived, atSource), { kind: "idle" }, "到達後に送信元へ戻ったら破棄");
+  assert.deepEqual(reconcileSeisakuHandoff(accepted, { ...atSource, runId: "other" }), { kind: "idle" });
+  const idle = { kind: "idle" };
+  assert.equal(reconcileSeisakuHandoff(idle, atSource), idle);
+});
+
+test("権限の拒否を示す理由は、表示の判定とイベントの判定で同じ", () => {
+  for (const reason of ["unauthorized", "forbidden", "not_found", "園と実行結果が一致しません。"]) {
+    assert.equal(seisakuAccessDeniedReason(reason), true, reason);
+    assert.equal(seisakuAccessDenied({ kind: "error", reason }), true, reason);
+  }
+  for (const reason of ["invalid", "unavailable"]) {
+    assert.equal(seisakuAccessDeniedReason(reason), false, reason);
+    assert.equal(seisakuAccessDenied({ kind: "error", reason }), false, reason);
+  }
 });
 
 test("予定Run遷移の例外は受付receiptの送信元・宛先・園・clientに限定する", () => {
