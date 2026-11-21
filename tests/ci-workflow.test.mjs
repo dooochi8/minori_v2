@@ -50,7 +50,7 @@ test("CI pins every third-party action to an immutable commit", () => {
 
 test("CI splits the gates into parallel jobs that each install from the lockfile", () => {
   const jobs = jobBlocks(workflow);
-  assert.deepEqual(jobs.map(({ name }) => name), ["static", "test-root", "test-api", "test-api-all", "test-db", "build"]);
+  assert.deepEqual(jobs.map(({ name }) => name), ["static", "test-root", "test-api", "test-api-all", "drive", "test-db", "build"]);
   for (const { name, body } of jobs) {
     assert.match(body, /timeout-minutes: \d+/u, name);
     if (name === "test-api-all") continue;
@@ -99,4 +99,16 @@ test("API tests は Node の test-shard で分け、全部の shard が成功し
   assert.equal(scripts["test:shard"], 'pnpm build:test-workers && node --test --test-shard="$API_TEST_SHARD" tests/*.test.mjs');
   const root = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8")).scripts;
   assert.match(root["test:api:shard"], /^pnpm typegen && tsc -b && pnpm --filter @minori\/api test:shard$/u);
+});
+
+test("Drive scenarios は合成モードの全シナリオを版を固定した Chromium で回し、秘密情報を使わない", async () => {
+  const drive = jobBlocks(workflow).find((job) => job.name === "drive").body;
+  assert.match(drive, /name: Drive scenarios\n/u);
+  assert.match(drive, /npm install --global playwright@\d+\.\d+\.\d+\n/u, "Playwright は版を固定する");
+  assert.match(drive, /playwright install --with-deps chromium\n/u);
+  assert.match(drive, /NODE_PATH=\$\(npm root -g\)/u);
+  assert.match(drive, /run: pnpm typegen && pnpm exec tsc -b\n/u);
+  assert.match(drive, /run: pnpm drive:ci\n/u);
+  const { scripts } = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
+  assert.equal(scripts["drive:ci"], "node scripts/verify-app.mjs suite");
 });

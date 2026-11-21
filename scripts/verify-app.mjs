@@ -580,6 +580,30 @@ async function runScenario(name, options) {
     console.error(result.error);
     process.exitCode = 1;
   }
+  return result.status;
+}
+
+export async function listScenarioNames(root = repositoryRoot) {
+  return (await readdir(path.join(root, scenariosDirectory))).filter((file) => file.endsWith(".mjs")).map((file) => file.slice(0, -".mjs".length)).sort();
+}
+
+export const SUITE_OWNER = Object.freeze({ verified: true, garden: "検証ひまわり園", role: "owner" });
+
+async function suite(options) {
+  const runId = options["run-id"] ?? newRunId();
+  const names = await listScenarioNames();
+  if (names.length === 0) throw new Error(`${scenariosDirectory}/ にシナリオがない`);
+  await launch({ ...options, "run-id": runId, synthetic: true });
+  const results = [];
+  try {
+    await seedUser({ "run-id": runId, ...SUITE_OWNER });
+    for (const name of names) results.push({ name, status: await runScenario(name, { "run-id": runId }) });
+  } finally {
+    await cleanup({ "run-id": runId });
+  }
+  const failed = results.filter((result) => result.status !== "passed");
+  console.log(`シナリオ ${results.length} 本: 成功 ${results.length - failed.length} / 失敗 ${failed.length}${failed.length > 0 ? `（${failed.map((result) => result.name).join("、")}）` : ""}`);
+  if (failed.length > 0 || results.length !== names.length) process.exitCode = 1;
 }
 
 const ANSI_PATTERN = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "gu");
@@ -878,10 +902,12 @@ const HELP = `使い方: node scripts/verify-app.mjs <command> [options]
   seed-user  [--run-id ID] [--email E] [--password P] [--name N] [--verified] [--garden 園名] [--role owner|admin|member]
   run        <scenario> [--run-id ID] [--viewport 320x640] [--as EMAIL]
   report     [--run-id ID] [--verify-log FILE] [--verify-exit N] [--base origin/main]
+  suite      [--run-id ID] [--api-port 18787] [--web-port 15173]
   cleanup    [--run-id ID]
   list
 
 --synthetic は確認メールと招待をrun専用のローカル受信箱へ書き、${SYNTHETIC_FEATURES.join("・")} を合成Providerで実行できるようにする。
+suite は合成モードで起動し、owner を seed して全シナリオを順に回し、必ず cleanup する。1本でも失敗したら終了コード 1。CI の Drive scenarios はこれを使う。
 report は run の証跡と pnpm verify のログから PR 本文の「検証成果物」を Markdown で標準出力へ出す。追加・変更したテストは --base（既定は origin/main）との merge-base からの差分で出す。verify は実行しない。
 --run-id を省略すると最新の run を使う。証跡は ${runsDirectory}/<run>/evidence/ に残り、cleanup では消さない。`;
 
@@ -895,6 +921,7 @@ async function main(argv) {
     return runScenario(positional[0], options);
   }
   if (command === "report") return report(options);
+  if (command === "suite") return suite(options);
   if (command === "cleanup") return cleanup(options);
   if (command === "list") return listRuns();
   console.log(HELP);

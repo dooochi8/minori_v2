@@ -93,6 +93,16 @@ node scripts/verify-app.mjs list
 - `state/`（ローカルD1/R2、設定、秘密値）を消し、`run.json` に `cleanedAt` を書く。`evidence/` と `logs/` は残す。
 - 失敗した試行のあとも必ず cleanup する。`launch` が準備完了前に失敗した場合は自動で cleanup 済み。
 
+## Suite（CI と同じ一括実行）
+
+```bash
+pnpm drive:ci   # node scripts/verify-app.mjs suite
+```
+
+- 合成モードで起動し、`seed-user --verified --garden 検証ひまわり園 --role owner` 相当の owner を seed して、`scenarios/` の全シナリオを名前順に回す。最後に必ず cleanup する。
+- 1本でも失敗したら終了コード 1。結果の行は `シナリオ N 本: 成功 X / 失敗 Y（名前）`。
+- CI の「Drive scenarios」ジョブはこれを実行する。シナリオを足すと、CI でも自動で回る。合成モードが要らないシナリオも同じ run で回る。
+
 ## 失敗したとき
 
 - `logs/migrate.log`、`logs/api.log`、`logs/web.log` を読む。
@@ -102,4 +112,4 @@ node scripts/verify-app.mjs list
 
 ## 既存の検査との関係
 
-`pnpm verify`（lint、境界、harness、型、テスト、build）は必須のまま。ランタイム検証はその代わりではなく、画面や挙動を変えたときに追加する。ドライバ自体の単体テストは `tests/verify-app.test.mjs`、機能マップのずれは `tests/feature-map.test.mjs` で、どちらも `pnpm test` に含まれる。
+`pnpm verify`（lint、境界、harness、型、テスト、build）は必須のまま。ランタイム検証はその代わりではなく、画面や挙動を変えたときに追加する。CI では「Drive scenarios」ジョブが `pnpm drive:ci` で全シナリオを回す。ドライバ自体の単体テストは `tests/verify-app.test.mjs`、機能マップのずれは `tests/feature-map.test.mjs` で、どちらも `pnpm test` に含まれる。
