@@ -302,6 +302,64 @@ test("失敗した verify は最後に始まった検査を失敗、以降を未
   assert.equal(summary.totals.fail, 1);
 });
 
+function tapTotals(tests, pass, fail) {
+  return [`# tests ${tests}`, "# suites 0", `# pass ${pass}`, `# fail ${fail}`, "# cancelled 0", "# skipped 0", "# todo 0", "# duration_ms 12.3"];
+}
+
+const TAP_PASSING_LOG = [
+  `$ ${VERIFY_SCRIPTS.verify}`,
+  `$ ${VERIFY_SCRIPTS.lint}`,
+  `$ ${VERIFY_SCRIPTS.typecheck}`,
+  `$ ${VERIFY_SCRIPTS.test}`,
+  `$ ${VERIFY_SCRIPTS["test:root"]}`,
+  "TAP version 13",
+  "# Subtest: a",
+  "ok 1 - a",
+  "  ---",
+  "  duration_ms: 1.2",
+  "  ...",
+  "# Subtest: todo later",
+  "not ok 2 - todo later # TODO",
+  "# Subtest: skipped one",
+  "ok 3 - skipped one # SKIP",
+  "1..3",
+  ...tapTotals(3, 3, 0),
+  `$ ${VERIFY_SCRIPTS["test:db"]}`,
+  "TAP version 13",
+  ...tapTotals(2, 2, 0),
+  `$ ${VERIFY_SCRIPTS.build}`,
+].join("\n");
+
+const TAP_FAILING_LOG = [
+  `$ ${VERIFY_SCRIPTS.verify}`,
+  `$ ${VERIFY_SCRIPTS.lint}`,
+  `$ ${VERIFY_SCRIPTS.typecheck}`,
+  `$ ${VERIFY_SCRIPTS.test}`,
+  `$ ${VERIFY_SCRIPTS["test:root"]}`,
+  "TAP version 13",
+  "# Subtest: tests/a.test.mjs",
+  "    # Subtest: opens /verify-email?token=abc123",
+  "    not ok 1 - opens /verify-email?token=abc123",
+  "      ---",
+  "      error: 'boom'",
+  "      ...",
+  "not ok 1 - tests/a.test.mjs",
+  "ok 2 - b",
+  ...tapTotals(2, 1, 1),
+  " ELIFECYCLE  Test failed. See above for more details.",
+].join("\n");
+
+test("ファイルへ流した TAP 形式のログからも、件数と失敗したテスト名を集計する", () => {
+  const passing = summarizeVerifyLog(TAP_PASSING_LOG, { scripts: VERIFY_SCRIPTS, exitCode: 0 });
+  assert.deepEqual(passing.testRuns.map((run) => `${run.script}:${run.tests}:${run.pass}:${run.fail}`), ["test:root:3:3:0", "test:db:2:2:0"]);
+  assert.equal(passing.totals.tests, 5);
+  assert.deepEqual(passing.failedTests, [], "TODO と SKIP は失敗に数えない");
+  const failing = summarizeVerifyLog(TAP_FAILING_LOG, { scripts: VERIFY_SCRIPTS, exitCode: 1 });
+  assert.equal(failing.totals.fail, 1);
+  assert.deepEqual(failing.failedTests, ["opens /verify-email?token=redacted", "tests/a.test.mjs"]);
+  assert.deepEqual(failing.steps.map((step) => `${step.name}:${step.status}`), ["lint:成功", "typecheck:成功", "test:失敗", "build:未実行"]);
+});
+
 test("終了コードがない verify のログは成功として扱わない", () => {
   const summary = summarizeVerifyLog(PASSING_LOG, { scripts: VERIFY_SCRIPTS });
   assert.equal(summary.steps.every((step) => step.status === "実行（結果未確認）"), true);
