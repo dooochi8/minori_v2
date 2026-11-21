@@ -58,9 +58,13 @@ jobs:
         run: pnpm test:root
 
   test-api:
-    name: API tests
+    name: API tests (${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - name: Check out repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -74,7 +78,19 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: API tests
-        run: pnpm test:api
+        env:
+          API_TEST_SHARD: ${{ matrix.shard }}/3
+        run: pnpm test:api:shard
+
+  test-api-all:
+    name: API tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: test-api
+    if: always()
+    steps:
+      - name: Require every API test shard
+        run: test "${{ needs.test-api.result }}" = "success"
 
   test-db:
     name: DB tests
