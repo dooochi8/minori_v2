@@ -644,6 +644,45 @@ export function summarizeVerifyLog(text, { scripts, exitCode = null }) {
   };
 }
 
+const TEST_FILE = /(?:^|\/)tests\/|\.test\.[cm]?[jt]sx?$/u;
+const TEST_NAME = /^\s*(?:await\s+)?(?:t\.)?test\(\s*(["'`])((?:\\.|(?!\1).)*)\1/u;
+
+export function summarizeChangedTests(diffText) {
+  const files = new Map();
+  let current = null;
+  for (const line of diffText.split(/\r?\n/u)) {
+    const header = /^diff --git a\/(.+) b\/(.+)$/u.exec(line);
+    if (header) {
+      current = TEST_FILE.test(header[2]) ? { file: header[2], status: "modified", added: [], removed: [] } : null;
+      if (current) files.set(current.file, current);
+      continue;
+    }
+    if (current === null) continue;
+    if (line.startsWith("new file mode")) current.status = "added";
+    else if (line.startsWith("deleted file mode")) current.status = "deleted";
+    else if (/^[+-]/u.test(line) && !/^(?:\+\+\+|---) /u.test(line)) {
+      const name = TEST_NAME.exec(line.slice(1));
+      if (name) (line.startsWith("+") ? current.added : current.removed).push(name[2]);
+    }
+  }
+  return [...files.values()].sort((a, b) => a.file.localeCompare(b.file));
+}
+
+const CHANGE_LABELS = Object.freeze({ added: "追加", modified: "変更", deleted: "削除" });
+
+function renderChangedTests(changedTests, base) {
+  if (changedTests === null) return ["- 追加・変更したテスト: 比較の起点を取れない（`--base <ref>` で指定する）。手で埋める"];
+  const heading = `- 追加・変更したテスト（${base} からの差分）:`;
+  if (changedTests.length === 0) return [`${heading} なし`];
+  return [heading, ...changedTests.map((entry) => {
+    const names = [
+      ...(entry.added.length > 0 ? [`追加${entry.added.map((name) => `「${name}」`).join("")}`] : []),
+      ...(entry.removed.length > 0 ? [`削除${entry.removed.map((name) => `「${name}」`).join("")}`] : []),
+    ];
+    return `  - \`${entry.file}\`（${CHANGE_LABELS[entry.status]}）${names.length > 0 ? `: ${names.join("、")}` : ""}`;
+  })];
+}
+
 function verifyOutcome(verify) {
   if (verify.exitCode === null) return "終了コード未指定（`--verify-exit` で渡す。成功として扱わない）";
   return verify.exitCode === 0 ? "終了コード 0（成功）" : `終了コード ${verify.exitCode}（失敗）`;
@@ -664,7 +703,6 @@ function renderTestResults(verify, verifyLog) {
   if (verify.failedTests.length > 0 || verify.pnpmErrors.length > 0) {
     lines.push("- 失敗した検査:", ...[...verify.failedTests, ...verify.pnpmErrors].map((entry) => `  - \`${entry}\``));
   } else lines.push("- 失敗した検査: なし");
-  lines.push("- 追加・変更したテスト:");
   return lines;
 }
 
@@ -692,7 +730,7 @@ function renderScenario(entry, root) {
   return lines;
 }
 
-export function renderReport({ run, scenarios, verify, verifyLog = null, root = repositoryRoot }) {
+export function renderReport({ run, scenarios, verify, verifyLog = null, changedTests = null, base = "origin/main", root = repositoryRoot }) {
   const commit = `\`${run.git.head}\`${run.git.dirty ? "（起動時に未コミットの変更あり）" : ""}`;
   const screenshots = scenarios.flatMap(({ result, directory }) => [
     ...result.steps.map((step) => `${path.relative(root, directory)}/${step.screenshot}`),
@@ -706,6 +744,7 @@ export function renderReport({ run, scenarios, verify, verifyLog = null, root = 
     "### テスト結果",
     "",
     ...renderTestResults(verify, verifyLog),
+    ...renderChangedTests(changedTests, base),
     "",
     "### 操作手順と結果",
     "",
@@ -751,6 +790,24 @@ export function parseExitCode(value) {
   return Number(value);
 }
 
+function git(args) {
+  const result = spawnSync("git", args, { cwd: repositoryRoot, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  return result.status === 0 ? result.stdout : null;
+}
+
+async function collectChangedTests(base) {
+  const mergeBase = git(["merge-base", base, "HEAD"])?.trim();
+  if (!mergeBase) return null;
+  const tracked = git(["diff", "--no-color", "--no-ext-diff", "-U0", mergeBase]);
+  const untracked = git(["ls-files", "--others", "--exclude-standard"]);
+  if (tracked === null || untracked === null) return null;
+  const created = await Promise.all(untracked.split("\n").filter((file) => TEST_FILE.test(file)).map(async (file) => {
+    const lines = (await readFile(path.join(repositoryRoot, file), "utf8")).split("\n").map((line) => `+${line}`);
+    return [`diff --git a/${file} b/${file}`, "new file mode 100644", "--- /dev/null", `+++ b/${file}`, ...lines].join("\n");
+  }));
+  return summarizeChangedTests([tracked, ...created].join("\n"));
+}
+
 async function report(options) {
   const run = await readRun(options["run-id"]);
   const exitCode = parseExitCode(options["verify-exit"]);
@@ -762,7 +819,9 @@ async function report(options) {
     verify = summarizeVerifyLog(await readFile(logFile, "utf8"), { scripts, exitCode });
     verifyLog = path.relative(repositoryRoot, logFile);
   }
-  process.stdout.write(renderReport({ run, scenarios: await readScenarioResults(run), verify, verifyLog }));
+  const base = typeof options.base === "string" ? options.base : "origin/main";
+  const changedTests = await collectChangedTests(base);
+  process.stdout.write(renderReport({ run, scenarios: await readScenarioResults(run), verify, verifyLog, changedTests, base }));
 }
 
 export function assertion(condition, message) {
@@ -818,12 +877,12 @@ const HELP = `使い方: node scripts/verify-app.mjs <command> [options]
   doctor     [--run-id ID]
   seed-user  [--run-id ID] [--email E] [--password P] [--name N] [--verified] [--garden 園名] [--role owner|admin|member]
   run        <scenario> [--run-id ID] [--viewport 320x640] [--as EMAIL]
-  report     [--run-id ID] [--verify-log FILE] [--verify-exit N]
+  report     [--run-id ID] [--verify-log FILE] [--verify-exit N] [--base origin/main]
   cleanup    [--run-id ID]
   list
 
 --synthetic は確認メールと招待をrun専用のローカル受信箱へ書き、${SYNTHETIC_FEATURES.join("・")} を合成Providerで実行できるようにする。
-report は run の証跡と pnpm verify のログから PR 本文の「検証成果物」を Markdown で標準出力へ出す。verify は実行しない。
+report は run の証跡と pnpm verify のログから PR 本文の「検証成果物」を Markdown で標準出力へ出す。追加・変更したテストは --base（既定は origin/main）との merge-base からの差分で出す。verify は実行しない。
 --run-id を省略すると最新の run を使う。証跡は ${runsDirectory}/<run>/evidence/ に残り、cleanup では消さない。`;
 
 async function main(argv) {
