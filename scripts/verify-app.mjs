@@ -790,19 +790,19 @@ export function parseExitCode(value) {
   return Number(value);
 }
 
-function git(args) {
-  const result = spawnSync("git", args, { cwd: repositoryRoot, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+function git(args, root) {
+  const result = spawnSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   return result.status === 0 ? result.stdout : null;
 }
 
-async function collectChangedTests(base) {
-  const mergeBase = git(["merge-base", base, "HEAD"])?.trim();
+export async function collectChangedTests(base, { root = repositoryRoot } = {}) {
+  const mergeBase = git(["merge-base", base, "HEAD"], root)?.trim();
   if (!mergeBase) return null;
-  const tracked = git(["diff", "--no-color", "--no-ext-diff", "-U0", mergeBase]);
-  const untracked = git(["ls-files", "--others", "--exclude-standard"]);
+  const tracked = git(["diff", "--no-color", "--no-ext-diff", "--no-renames", "-U0", mergeBase], root);
+  const untracked = git(["ls-files", "--others", "--exclude-standard"], root);
   if (tracked === null || untracked === null) return null;
   const created = await Promise.all(untracked.split("\n").filter((file) => TEST_FILE.test(file)).map(async (file) => {
-    const lines = (await readFile(path.join(repositoryRoot, file), "utf8")).split("\n").map((line) => `+${line}`);
+    const lines = (await readFile(path.join(root, file), "utf8")).split("\n").map((line) => `+${line}`);
     return [`diff --git a/${file} b/${file}`, "new file mode 100644", "--- /dev/null", `+++ b/${file}`, ...lines].join("\n");
   }));
   return summarizeChangedTests([tracked, ...created].join("\n"));

@@ -25,6 +25,7 @@ import {
   redactTokens,
   renderReport,
   summarizeChangedTests,
+  collectChangedTests,
   renderSummary,
   repositoryRoot,
   runPaths,
@@ -525,4 +526,26 @@ test("report は追加・変更したテストを一覧にし、起点を取れ�
   assert.match(none, /- 追加・変更したテスト（origin\/main からの差分）: なし/u);
   const unknown = renderReport({ run: reportRun(), scenarios: [], verify: summarizeVerifyLog(PASSING_LOG, { scripts: VERIFY_SCRIPTS, exitCode: 0 }), verifyLog: ".artifacts/verify.log", root: "/repo" });
   assert.match(unknown, /- 追加・変更したテスト: 比較の起点を取れない/u);
+});
+
+test("テストを対象外のパスへ移したときも、旧パスで消えたテスト名を出す", async (t) => {
+  const { mkdtemp, mkdir, writeFile, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { execFileSync } = await import("node:child_process");
+  const root = await mkdtemp(path.join(tmpdir(), "changed-tests-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const run = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...args], { cwd: root });
+  run("init", "-q", "-b", "main");
+  await mkdir(path.join(root, "tests"));
+  await mkdir(path.join(root, "src"));
+  const body = 'import test from "node:test";\ntest("移したテスト", () => {});\n' + "// filler\n".repeat(20);
+  await writeFile(path.join(root, "tests/foo.test.mjs"), body);
+  run("add", ".");
+  run("commit", "-q", "-m", "base");
+  run("mv", "tests/foo.test.mjs", "src/foo.mjs");
+  run("commit", "-q", "-m", "move");
+  assert.deepEqual(await collectChangedTests("HEAD~1", { root }), [
+    { file: "tests/foo.test.mjs", status: "deleted", added: [], removed: ["移したテスト"] },
+  ]);
+  assert.equal(await collectChangedTests("no-such-ref", { root }), null);
 });
