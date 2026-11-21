@@ -24,6 +24,8 @@ import {
   parseViewport,
   redactTokens,
   renderReport,
+  summarizeChangedTests,
+  collectChangedTests,
   renderSummary,
   repositoryRoot,
   runPaths,
@@ -462,4 +464,88 @@ test("report は verify のログもシナリオもないときに未実行と�
   assert.match(report, /- \[ \] `pnpm verify` のログを渡していない（`--verify-log` で渡す。未実行として扱う）/u);
   assert.match(report, /この run にシナリオの証跡がない/u);
   assert.match(report, /この run で撮ったもの:\n\n- なし/u);
+});
+
+const CHANGED_TESTS_DIFF = [
+  "diff --git a/tests/a.test.mjs b/tests/a.test.mjs",
+  "index 111..222 100644",
+  "--- a/tests/a.test.mjs",
+  "+++ b/tests/a.test.mjs",
+  "@@ -10,1 +10,2 @@",
+  "-test('古い名前', () => {",
+  "+test(\"新しい名前\", () => {",
+  "+  assert.equal(1, 1);",
+  "+  const sample = \"+test('文字列の中の名前', () => {})\";",
+  "+  await t.test(\"入れ子のテスト\", () => {});",
+  "diff --git a/apps/api/tests/b.test.mjs b/apps/api/tests/b.test.mjs",
+  "new file mode 100644",
+  "--- /dev/null",
+  "+++ b/apps/api/tests/b.test.mjs",
+  "@@ -0,0 +1,3 @@",
+  "+import test from \"node:test\";",
+  "+test(`テンプレートの名前`, () => {});",
+  "+test(\"引用符 \\\" を含む名前\", async (t) => {});",
+  "diff --git a/tests/gone.test.mjs b/tests/gone.test.mjs",
+  "deleted file mode 100644",
+  "--- a/tests/gone.test.mjs",
+  "+++ /dev/null",
+  "@@ -1,1 +0,0 @@",
+  "-test(\"消したテスト\", () => {});",
+  "diff --git a/tests/helpers/min-dom.mjs b/tests/helpers/min-dom.mjs",
+  "--- a/tests/helpers/min-dom.mjs",
+  "+++ b/tests/helpers/min-dom.mjs",
+  "@@ -1 +1 @@",
+  "-export const a = 1;",
+  "+export const a = 2;",
+  "diff --git a/scripts/verify-app.mjs b/scripts/verify-app.mjs",
+  "--- a/scripts/verify-app.mjs",
+  "+++ b/scripts/verify-app.mjs",
+  "@@ -1 +1 @@",
+  "+test(\"テストではないファイルの行\")",
+].join("\n");
+
+test("差分から、テストのファイルと追加・削除したテスト名をファイルごとに取り出す", () => {
+  assert.deepEqual(summarizeChangedTests(CHANGED_TESTS_DIFF), [
+    { file: "apps/api/tests/b.test.mjs", status: "added", added: ["テンプレートの名前", "引用符 \\\" を含む名前"], removed: [] },
+    { file: "tests/a.test.mjs", status: "modified", added: ["新しい名前", "入れ子のテスト"], removed: ["古い名前"] },
+    { file: "tests/gone.test.mjs", status: "deleted", added: [], removed: ["消したテスト"] },
+    { file: "tests/helpers/min-dom.mjs", status: "modified", added: [], removed: [] },
+  ]);
+  assert.deepEqual(summarizeChangedTests(""), []);
+});
+
+test("report は追加・変更したテストを一覧にし、起点を取れないときは空欄を成功に見せない", () => {
+  const changedTests = summarizeChangedTests(CHANGED_TESTS_DIFF);
+  const listed = renderReport({ run: reportRun(), scenarios: [], verify: summarizeVerifyLog(PASSING_LOG, { scripts: VERIFY_SCRIPTS, exitCode: 0 }), verifyLog: ".artifacts/verify.log", changedTests, root: "/repo" });
+  assert.match(listed, /- 追加・変更したテスト（origin\/main からの差分）:\n  - `apps\/api\/tests\/b\.test\.mjs`/u);
+  assert.match(listed, /  - `tests\/a\.test\.mjs`（変更）: 追加「新しい名前」「入れ子のテスト」、削除「古い名前」/u);
+  assert.match(listed, /  - `tests\/gone\.test\.mjs`（削除）: 削除「消したテスト」/u);
+  assert.match(listed, /  - `apps\/api\/tests\/b\.test\.mjs`（追加）: 追加「テンプレートの名前」/u);
+  assert.match(listed, /  - `tests\/helpers\/min-dom\.mjs`（変更）\n/u);
+  const none = renderReport({ run: reportRun(), scenarios: [], verify: summarizeVerifyLog(PASSING_LOG, { scripts: VERIFY_SCRIPTS, exitCode: 0 }), verifyLog: ".artifacts/verify.log", changedTests: [], root: "/repo" });
+  assert.match(none, /- 追加・変更したテスト（origin\/main からの差分）: なし/u);
+  const unknown = renderReport({ run: reportRun(), scenarios: [], verify: summarizeVerifyLog(PASSING_LOG, { scripts: VERIFY_SCRIPTS, exitCode: 0 }), verifyLog: ".artifacts/verify.log", root: "/repo" });
+  assert.match(unknown, /- 追加・変更したテスト: 比較の起点を取れない/u);
+});
+
+test("テストを対象外のパスへ移したときも、旧パスで消えたテスト名を出す", async (t) => {
+  const { mkdtemp, mkdir, writeFile, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { execFileSync } = await import("node:child_process");
+  const root = await mkdtemp(path.join(tmpdir(), "changed-tests-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const run = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...args], { cwd: root });
+  run("init", "-q", "-b", "main");
+  await mkdir(path.join(root, "tests"));
+  await mkdir(path.join(root, "src"));
+  const body = 'import test from "node:test";\ntest("移したテスト", () => {});\n' + "// filler\n".repeat(20);
+  await writeFile(path.join(root, "tests/foo.test.mjs"), body);
+  run("add", ".");
+  run("commit", "-q", "-m", "base");
+  run("mv", "tests/foo.test.mjs", "src/foo.mjs");
+  run("commit", "-q", "-m", "move");
+  assert.deepEqual(await collectChangedTests("HEAD~1", { root }), [
+    { file: "tests/foo.test.mjs", status: "deleted", added: [], removed: ["移したテスト"] },
+  ]);
+  assert.equal(await collectChangedTests("no-such-ref", { root }), null);
 });
