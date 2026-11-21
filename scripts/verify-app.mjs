@@ -619,7 +619,7 @@ export function summarizeVerifyLog(text, { scripts, exitCode = null }) {
       if (steps.includes(script) && !started.includes(script)) started.push(script);
       continue;
     }
-    const counter = /^ℹ (\w+) (\d+)$/u.exec(line.trim());
+    const counter = /^(?:ℹ|#) (\w+) (\d+)$/u.exec(line.trim());
     if (counter && NODE_TEST_COUNTERS.includes(counter[1])) {
       if (counter[1] === "tests") {
         currentRun = { script: currentScript, tests: 0, pass: 0, fail: 0, cancelled: 0, skipped: 0, todo: 0 };
@@ -628,8 +628,8 @@ export function summarizeVerifyLog(text, { scripts, exitCode = null }) {
       if (currentRun) currentRun[counter[1]] = Number(counter[2]);
       continue;
     }
-    const failed = /^\s*✖ (.+?)(?: \([\d.]+m?s\))?$/u.exec(line);
-    if (failed && failed[1] !== "failing tests:" && !failedTests.includes(failed[1])) failedTests.push(failed[1]);
+    const failed = /^\s*✖ (.+?)(?: \([\d.]+m?s\))?$/u.exec(line) ?? /^\s*not ok \d+ - (.+)$/u.exec(line);
+    if (failed && failed[1] !== "failing tests:" && !/ # (?:TODO|SKIP)\b/u.test(line) && !failedTests.includes(failed[1])) failedTests.push(failed[1]);
     if (/ELIFECYCLE|ERR_PNPM_/u.test(line)) pnpmErrors.push(line.trim());
   }
   const totals = Object.fromEntries(NODE_TEST_COUNTERS.map((key) => [key, testRuns.reduce((sum, run) => sum + run[key], 0)]));
