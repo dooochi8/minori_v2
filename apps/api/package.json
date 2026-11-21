@@ -9,7 +9,9 @@
   "scripts": {
     "build:worker": "wrangler deploy --config wrangler.dev.jsonc --env development --dry-run --outdir dist/worker",
     "dev": "wrangler dev --config wrangler.dev.jsonc --env development --local --port 8787",
-    "test": "wrangler deploy --config wrangler.jsonc --dry-run --outdir dist/test-worker && wrangler deploy --config wrangler.test.jsonc --dry-run --outdir dist/email-test-worker && node --test tests/*.test.mjs",
+    "build:test-workers": "wrangler deploy --config wrangler.jsonc --dry-run --outdir dist/test-worker && wrangler deploy --config wrangler.test.jsonc --dry-run --outdir dist/email-test-worker",
+    "test": "pnpm build:test-workers && node --test tests/*.test.mjs",
+    "test:shard": "pnpm build:test-workers && node --test --test-shard=\"$API_TEST_SHARD\" tests/*.test.mjs",
     "typegen": "wrangler types --config wrangler.dev.jsonc --env development --env-interface CloudflareBindings"
   },
   "dependencies": {

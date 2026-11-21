@@ -50,10 +50,11 @@ test("CI pins every third-party action to an immutable commit", () => {
 
 test("CI splits the gates into parallel jobs that each install from the lockfile", () => {
   const jobs = jobBlocks(workflow);
-  assert.deepEqual(jobs.map(({ name }) => name), ["static", "test-root", "test-api", "test-db", "build"]);
+  assert.deepEqual(jobs.map(({ name }) => name), ["static", "test-root", "test-api", "test-api-all", "test-db", "build"]);
   for (const { name, body } of jobs) {
-    assert.match(body, /run: pnpm install --frozen-lockfile/u, name);
     assert.match(body, /timeout-minutes: \d+/u, name);
+    if (name === "test-api-all") continue;
+    assert.match(body, /run: pnpm install --frozen-lockfile/u, name);
     assert.doesNotMatch(body, /needs:/u, name);
   }
   assert.match(jobs.find((job) => job.name === "build").body, /run: pnpm typegen/u);
@@ -76,4 +77,26 @@ test("pnpm test and pnpm verify still run every suite locally", async () => {
   for (const gate of ["pnpm lint", "pnpm check:boundaries", "pnpm check:harness", "pnpm typecheck", "pnpm test", "pnpm build"]) {
     assert.ok(scripts.verify.includes(gate), gate);
   }
+});
+
+test("API tests は Node の test-shard で分け、全部の shard が成功したときだけ API tests の結果が成功になる", async () => {
+  const jobs = jobBlocks(workflow);
+  const shards = jobs.find((job) => job.name === "test-api").body;
+  const matrix = /shard: \[([\d, ]+)\]/u.exec(shards);
+  assert.ok(matrix, "test-api は shard の matrix を持つ");
+  const indexes = matrix[1].split(",").map((value) => Number(value.trim()));
+  assert.deepEqual(indexes, indexes.map((_, index) => index + 1), "shard は 1 から順に抜けなく並べる");
+  assert.match(shards, new RegExp(`API_TEST_SHARD: \\$\\{\\{ matrix\\.shard \\}\\}/${indexes.length}\\n`, "u"), "総数は matrix の数と一致させる");
+  assert.match(shards, /fail-fast: false/u);
+  assert.match(shards, /run: pnpm test:api:shard/u);
+  const all = jobs.find((job) => job.name === "test-api-all").body;
+  assert.match(all, /name: API tests\n/u, "必須チェックの名前 API tests を保つ");
+  assert.match(all, /needs: test-api\n/u);
+  assert.match(all, /if: always\(\)/u);
+  assert.match(all, /needs\.test-api\.result \}\}" = "success"/u);
+  const { scripts } = JSON.parse(await readFile(new URL("../apps/api/package.json", import.meta.url), "utf8"));
+  assert.equal(scripts.test, "pnpm build:test-workers && node --test tests/*.test.mjs");
+  assert.equal(scripts["test:shard"], 'pnpm build:test-workers && node --test --test-shard="$API_TEST_SHARD" tests/*.test.mjs');
+  const root = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8")).scripts;
+  assert.match(root["test:api:shard"], /^pnpm typegen && tsc -b && pnpm --filter @minori\/api test:shard$/u);
 });

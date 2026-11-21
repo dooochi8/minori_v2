@@ -26,6 +26,7 @@
     "test": "pnpm test:root && pnpm test:api && pnpm test:db",
     "test:root": "pnpm typegen && tsc -b && node --test tests/*.test.mjs",
     "test:api": "pnpm typegen && tsc -b && pnpm --filter @minori/api test",
+    "test:api:shard": "pnpm typegen && tsc -b && pnpm --filter @minori/api test:shard",
     "test:db": "pnpm --filter @minori/db test",
     "verify": "pnpm lint && pnpm check:boundaries && pnpm check:harness && pnpm typecheck && pnpm test && pnpm build"
   },
