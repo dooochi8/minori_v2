@@ -53,6 +53,7 @@ async function createEnvironment(t) {
     getVerifiedSession: async () => actor.session,
     isTrustedOrigin: (request) => request.headers.get("origin") === ORIGIN,
     readJson: async (request) => JSON.parse(await request.text()),
+    readBody: async (request) => { const text = await request.text(); return text.length === 0 ? { kind: "absent" } : { kind: "json", value: JSON.parse(text) }; },
     deliverInvitation: async (delivery) => { deliveries.push(delivery); },
     now: () => clock.now,
   });

@@ -8,6 +8,7 @@ import {
   resendInvitation,
   revokeInvitation,
 } from "../../domain/tenancy/invitation-service.js";
+import type { RequestBody } from "../request-body.js";
 
 type AppEnvironment = { Bindings: CloudflareBindings };
 type HttpStatus = 200 | 201 | 202 | 400 | 401 | 403 | 404 | 409 | 429 | 503;
@@ -33,6 +34,7 @@ export interface InvitationRouterOptions {
   ) => boolean;
   /** Parent-owned bounded JSON reader (the default app caps it at 4 KiB). */
   readonly readJson: (request: Request) => Promise<unknown>;
+  readonly readBody: (request: Request) => Promise<RequestBody>;
   /** Fake/local delivery in tests; production wiring must provide the adapter explicitly. */
   readonly deliverInvitation?: InvitationDeliverySender;
   readonly now?: () => number;
@@ -169,15 +171,14 @@ async function readEmptyBodyIfPresent(
   context: Context<AppEnvironment>,
   options: InvitationRouterOptions,
 ): Promise<Response | null> {
-  if (context.req.raw.body === null) return null;
-  let body: unknown;
+  let received: RequestBody;
   try {
-    body = await options.readJson(context.req.raw);
-  } catch (error) {
-    // Workerd and the dev proxy present a body-less POST or DELETE as a zero-length stream.
-    if (error instanceof Error && error.message === "AUTH_BODY_EMPTY") return null;
+    received = await options.readBody(context.req.raw);
+  } catch {
     return jsonResponse(context, errorBody("INVALID_REQUEST", "入力内容を確認してください。"), 400);
   }
+  if (received.kind === "absent") return null;
+  const body = received.value;
   if (!isRecord(body) || Object.keys(body).length !== 0) {
     return jsonResponse(
       context,

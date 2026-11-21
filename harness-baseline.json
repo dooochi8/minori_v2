@@ -265,8 +265,7 @@
     },
     "apps/api/src/transport/tenancy/invitation-router.ts": {
       "/** Fake/local delivery in tests; production wiring must provide the adapter explicitly. */": 1,
-      "/** Parent-owned bounded JSON reader (the default app caps it at 4 KiB). */": 1,
-      "// Workerd and the dev proxy present a body-less POST or DELETE as a zero-length stream.": 1
+      "/** Parent-owned bounded JSON reader (the default app caps it at 4 KiB). */": 1
     },
     "apps/api/src/transport/tenancy/management-router.ts": {
       "/** Optional same-origin policy. Read-only requests may omit Origin. */": 1,

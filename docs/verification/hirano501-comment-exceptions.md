@@ -1,6 +1,6 @@
 # HIRANO-501 で残したコードコメントの一覧（確定版）
 
-2026-11-18 JST。harness の code-comment ルールで baseline に残るコメントの確定版。数え方は出現ごとで、`harness-baseline.json` の `code-comment` と一致する（51ファイル、315件）。
+2026-11-18 JST。harness の code-comment ルールで baseline に残るコメントの確定版。数え方は出現ごとで、`harness-baseline.json` の `code-comment` と一致する（51ファイル、314件）。
 
 HIRANO-520 で、所有者が次のように決めた（2026-11-17）。
 
@@ -11,7 +11,7 @@ HIRANO-520 で、所有者が次のように決めた（2026-11-17）。
 - 試験・型・エラーメッセージがすでに示している約束は消す（#245、42件）。
 - ポート・永続化と画面の契約で、上のどれにも当たらないものは、ADR や docs へ移さずにコードに残す。
 
-397件から82件を消して315件になった。ここに載っているものは、上の判断で「残す」と決めた例外。code-comment ルールは、baseline にコメントの本文（コメント記号から行末まで、ブロックコメントは `*/` まで）を記録し、記録にない本文を拒否する（HIRANO-524）。既存のコメントを別の文に書き換えても止まる。行がずれただけでは止まらない。どうしても書き直すときは `node scripts/harness-check.mjs --rewrite code-comment <file>` で差分を出し、PR でレビューする。これらを消すときは、同じ情報を名前・型・試験・ルールへ移してから消し、`node scripts/harness-check.mjs --prune` で baseline を下げる。
+397件から82件を消して315件になった。その後、HIRANO-526 で招待の router のコメント1件を消して314件。ここに載っているものは、上の判断で「残す」と決めた例外。code-comment ルールは、baseline にコメントの本文（コメント記号から行末まで、ブロックコメントは `*/` まで）を記録し、記録にない本文を拒否する（HIRANO-524）。既存のコメントを別の文に書き換えても止まる。行がずれただけでは止まらない。どうしても書き直すときは `node scripts/harness-check.mjs --rewrite code-comment <file>` で差分を出し、PR でレビューする。これらを消すときは、同じ情報を名前・型・試験・ルールへ移してから消し、`node scripts/harness-check.mjs --prune` で baseline を下げる。
 
 ## ポート・永続化の契約（178 件）
 
@@ -299,11 +299,10 @@ HIRANO-520 で、所有者が次のように決めた（2026-11-17）。
 - L218: `* ambiguous lifecycle row therefore never becomes an empty successful list.`
 - L219: `*/`
 
-### apps/api/src/transport/tenancy/invitation-router.ts（3 件）
+### apps/api/src/transport/tenancy/invitation-router.ts（2 件）
 
-- L34: `/** Parent-owned bounded JSON reader (the default app caps it at 4 KiB). */`
-- L36: `/** Fake/local delivery in tests; production wiring must provide the adapter explicitly. */`
-- L177: `// Workerd and the dev proxy present a body-less POST or DELETE as a zero-length stream.`
+- L35: `/** Parent-owned bounded JSON reader (the default app caps it at 4 KiB). */`
+- L38: `/** Fake/local delivery in tests; production wiring must provide the adapter explicitly. */`
 
 ### apps/api/src/transport/tenancy/management-router.ts（4 件）
 
