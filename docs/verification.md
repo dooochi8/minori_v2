@@ -27,7 +27,7 @@ minori_v2 でエージェントの変更を証明する手段の一覧。dev-bas
 | 合成モード | 導入済み | `launch --synthetic` | 確認メールと招待をローカルの受信箱へ書き、mail・seisaku・youroku を固定の合成文面で実行する。外部への送信と実費はない（HIRANO-516、HIRANO-518） |
 | PRの検証成果物 | 導入済み | `.github/PULL_REQUEST_TEMPLATE.md`、[github.md](github.md#検証成果物) | `pnpm drive report` が、操作表、`pnpm verify` の検査ごとの結果とテスト件数、追加・変更したテストを出す（HIRANO-517、HIRANO-525、HIRANO-527） |
 | プロパティベーステスト | 導入済み | 下の表 | 3フローの不変条件をランダムな操作列で検査し、`pnpm test` に含める |
-| 状態遷移図 | 導入済み | [harness/state-charts/](harness/state-charts/) | AI実行・オフライン下書き・招待の3図。図の辺とコードの遷移を、プロパティテストで照合する |
+| 状態遷移図 | 導入済み | [harness/state-charts/](harness/state-charts/) | AI実行・オフライン下書き・招待の3図。AI実行と招待は、図の辺とコードの遷移をプロパティテストで照合する。オフライン下書きは、図の「再送しない理由」の表と実装の型の一致だけを照合し、図の辺は照合していない（未検証の欄を参照） |
 | モデル検査 | 対象外（今は導入しない） | [harness/model-checking.md](harness/model-checking.md) | 判断は下の表のとおり。招待の TLA+ の試行は提案のままで、始めるかは所有者が決める |
 
 ### プロパティベーステストの対象
@@ -77,4 +77,5 @@ dev-base の `docs/harness-phase3.md` の前提条件に対する、2026-11-22 �
 - **実環境**: 実メールの到達、実 Provider の呼び出しと品質、実際の課金、remote の D1/R2、本番への反映。どれも合成モードとローカルの範囲外で、別の受入の Gate で扱う（HIRANO-421 の対象外の欄）。
 - **ブラウザと端末**: Safari、Edge、iOS の実機、VoiceOver、OS の文字拡大。drive は Chromium だけを使う。
 - **シナリオがまだない操作**: 招待の再送・取消・期限切れ・別メール、履歴からの明示取込、AI 履歴の絞込とページング、園の切替、狭い画面と200%の文字、離脱確認（HIRANO-421 の対応表を参照）。
+- **オフライン下書きの状態遷移図の辺**: 図の辺と実装の遷移は照合していない。図が実装とずれても検査では気づけない。照合しているのは「再送しない理由」の表と型の一致、および下書き一覧のモデルとの一致だけ。
 - **合成モードで実行できない App**: 画像の nurie・illust と renraku。入力と確認の画面までは `screens-smoke` で確かめる。
