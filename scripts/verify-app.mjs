@@ -435,8 +435,15 @@ async function doctor(options) {
   if (results.some((result) => !result.ok)) process.exitCode = 1;
 }
 
-async function seedUser(options) {
-  const run = await readRun(options["run-id"]);
+function addGarden(run, email, { garden, role = "owner" }) {
+  const organizationId = randomUUID();
+  executeD1(run, seedStatements({
+    email, verified: false, garden, role, organizationId, memberId: randomUUID(), slug: `verify-${organizationId.slice(0, 8)}`, now: Date.now(),
+  }).join(" "));
+  return { organizationId, name: garden, role };
+}
+
+async function createAccount(run, options) {
   const email = options.email ?? `verify-${randomUUID()}@example.invalid`;
   const password = options.password ?? `verify-only-${randomBytes(6).toString("hex")}`;
   const name = options.name ?? "検証ユーザー";
@@ -448,25 +455,15 @@ async function seedUser(options) {
   if (response.status !== 202 && response.status !== 200) {
     throw new Error(`登録APIが ${response.status} を返した: ${await response.text()}`);
   }
-  const organizationId = randomUUID();
-  const statements = seedStatements({
-    email,
-    verified: options.verified === true,
-    garden: typeof options.garden === "string" ? options.garden : null,
-    role: options.role ?? "owner",
-    organizationId,
-    memberId: randomUUID(),
-    slug: `verify-${organizationId.slice(0, 8)}`,
-    now: Date.now(),
-  });
-  if (statements.length > 0) executeD1(run, statements.join(" "));
-  const record = {
-    email,
-    password,
-    name,
-    verified: options.verified === true,
-    garden: typeof options.garden === "string" ? { organizationId, name: options.garden, role: options.role ?? "owner" } : null,
-  };
+  const verified = options.verified === true;
+  if (verified) executeD1(run, seedStatements({ email, verified, garden: null }).join(" "));
+  const garden = typeof options.garden === "string" ? addGarden(run, email, { garden: options.garden, role: options.role ?? "owner" }) : null;
+  return { email, password, name, verified, garden };
+}
+
+async function seedUser(options) {
+  const run = await readRun(options["run-id"]);
+  const record = await createAccount(run, options);
   run.seeded.push(record);
   await writeRun(run);
   console.log(JSON.stringify(record, null, 2));
@@ -571,7 +568,9 @@ async function runScenario(name, options) {
 
   try {
     const outbox = (kind, recipient) => latestOutboxUrl(run, kind, recipient);
-    await scenario.default({ page, context, run, step, login, account, outbox, options, expect: assertion });
+    const seed = (seedOptions) => createAccount(run, seedOptions);
+    const joinGarden = (member, gardenOptions) => addGarden(run, member.email, gardenOptions);
+    await scenario.default({ page, context, run, step, login, account, outbox, seed, joinGarden, options, expect: assertion });
   } catch (error) {
     result.status = "failed";
     result.error = error.stack ?? String(error);
