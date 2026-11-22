@@ -226,7 +226,7 @@ test("証跡のURLは確認Tokenを残さない", () => {
 });
 
 test("合成モードが必要なシナリオは、通常の run では理由を示して止まる", async () => {
-  for (const name of ["auth-verify-email", "garden-invitation-accept", "ai-mail-generate", "ai-mail-regenerate", "ai-seisaku-regenerate", "ai-youroku-regenerate"]) {
+  for (const name of ["auth-verify-email", "garden-invitation-accept", "garden-invitation-manage", "ai-mail-generate", "ai-mail-regenerate", "ai-seisaku-regenerate", "ai-youroku-regenerate"]) {
     const scenario = await import(pathToFileURL(path.join(repositoryRoot, scenariosDirectory, `${name}.mjs`)).href);
     await assert.rejects(
       scenario.default({ run: { synthetic: false, seeded: [] }, expect: (condition, message) => { if (!condition) throw new Error(message); } }),

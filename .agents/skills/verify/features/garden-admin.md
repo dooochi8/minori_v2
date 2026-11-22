@@ -29,7 +29,8 @@ Preconditions:
 
 - **管理画面。** シナリオは未作成。owner でログインし、ナビ「園の管理」で見出し「園の管理」「メンバー」「招待履歴」が見えることを `step` で残す。
 - **招待の送信と受け入れ。** `launch --synthetic` と owner の seed のあと `node scripts/verify-app.mjs run garden-invitation-accept`。`members › ボタン「招待を送信」`で201、招待履歴の行に「配送済み」。`login › ボタン「この端末からログアウト」`で owner を終え、招待先を画面から登録・メール確認・ログインする。受信箱の招待リンクを開くと URL の fragment は消え、`invitation › ボタン「招待を受け入れる」`で `role=status`「招待を受け入れました」。リンク「ホームを開く」でホームに招待元の園名が出る。
-- **member の拒否。** member でログインして `/members` を開き、`role=alert` の文言を確かめる。
+- **招待の管理と member の拒否。** 同じ前提で `node scripts/verify-app.mjs run garden-invitation-manage`。送信直後の `members › ボタン「再送」` は `role=alert`「再送間隔が短すぎます。しばらく待ってください。」で、新しい招待リンクは届かない。`members › ボタン「取消」` は確認ダイアログを中止すると取り消されず、確定すると行が `revoked` になり「再送」が押せなくなる。61秒待ってからの「再送」は 202 で、受信箱に新しい招待リンクが届く。招待先を登録・確認・ログインし、再送前の古いリンクで「招待を受け入れる」と `role=alert`「招待リンクが無効か、招待先と異なるアカウントです。」、新しいリンクでは「招待を受け入れました」。受け入れた member で `/members` を開くと `role=alert`「園の管理画面はownerまたはadminのみ利用できます。」。再送の間隔待ちがあるので約80秒かかる。
+- **member の拒否（単独）。** member でログインして `/members` を開き、`role=alert` の文言を確かめる。
 
 ## Gotchas
 
@@ -38,3 +39,5 @@ Preconditions:
 - `付与するRole` は `getByLabel` では選べない（ラベルに選択肢の文字が含まれる）。`getByRole("combobox", { name: "付与するRole" })` を使う。
 - `seed-user --garden` は呼ぶたびに新しい園を作る。同じ園に複数人を入れる前提データは未対応。
 - 取消の確認はネイティブの `confirm`。Playwright では `page.once("dialog", ...)` で受ける。
+- 再送は前回の配送から60秒たつまで拒否される（`INVITATION_RESEND_INTERVAL_MS`）。成功を確かめるシナリオは61秒待つ。
+- 再送・取消などが成功しても、行に「操作を反映しました。」が出ない（HIRANO-532）。成功は API の状態コード、受信箱の新しいリンク、行の状態で確かめる。
