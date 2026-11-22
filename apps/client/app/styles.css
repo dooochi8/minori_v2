@@ -377,13 +377,16 @@ input:disabled {
 .verification-shell {
   min-height: 100vh;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
-  padding: 1.25rem;
+  padding: clamp(0.75rem, 4vw, 1.25rem);
 }
 
 .verification-card {
   width: min(100%, 34rem);
-  padding: clamp(1.6rem, 6vw, 3.25rem);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: clamp(1rem, 6vw, 3.25rem);
   border: 1px solid var(--app-line);
   border-radius: 1.75rem;
   background: var(--app-surface);

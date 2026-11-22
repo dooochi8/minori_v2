@@ -52,6 +52,7 @@
 | `auth-register-unverified` | auth | なし | 登録202、未確認ログイン403、Session Cookie 0件 |
 | `home-signed-in` | home-shell | 確認済み・園あり | ログイン200、ホームの園名、ナビで設定へ |
 | `screens-smoke` | 全画面 | 確認済み・園あり | パラメータなしの全画面のタイトルが機能マップと一致 |
+| `layout-reflow` | 全画面 | 確認済み・園あり | パラメータなしの全画面が、320px（文字100%）、1280px・640px・320px（文字200%）で横にはみ出さない。文字の大きさはブラウザの既定の文字サイズ（CDP `Page.setFontSizes`）で変える |
 | `auth-verify-email` | auth | `--synthetic` | 登録202、受信箱の確認リンクで確認200、確認だけでは Cookie なし、再利用は拒否、確認後ログイン200 |
 | `garden-invitation-manage` | garden-admin | `--synthetic`、確認済み owner・園あり | 送信直後の再送は拒否、取消の確認ダイアログの中止と確定、間隔後の再送で新しいリンク、古いリンクは拒否・新しいリンクで受け入れ、member には管理画面を見せない（約80秒） |
 | `garden-invitation-accept` | garden-admin | `--synthetic`、確認済み owner・園あり | 招待201と「配送済み」、owner のログアウト、招待先の登録と確認、招待リンクで受け入れ、ホームに招待元の園 |

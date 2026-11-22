@@ -30,6 +30,7 @@ Preconditions:
 - **ホームと園。** `node scripts/verify-app.mjs run home-signed-in`。見出し「おかえりなさい。」と園名「検証ひまわり園」が見え、ナビ「設定」で `/settings` の見出し「設定」に移る。
 - **狭い画面のナビ。** `node scripts/verify-app.mjs run home-signed-in --viewport 320x640`。「モバイルナビゲーション」が表示される側として使われる。
 - **園の切替と離脱確認。** `node scripts/verify-app.mjs run garden-switch-leave`。シナリオが owner の園と member の園の2つに所属する利用者を作る。`home › 「利用する園を選択」`で owner の園を選ぶと、ナビ「園の管理」で移っても選んだ園のままで、見出し「メンバーを招待」が出る。member の園に切り替えると `role=alert`「園の管理画面はownerまたはadminのみ利用できます。」。`mail` で「受信したメール」を入力したまま園を切り替えると、ダイアログ「入力内容を破棄しますか？」（「園を切り替えると」）が出る。「編集を続ける」では入力も園もそのまま、「破棄して園を切り替える」では園が切り替わり入力が空になる。入力したままナビ「ホーム」を押すと、同じダイアログ（「この編集画面から移動すると」）が出る。「編集を続ける」で留まり、「破棄して移動」でホームに移る。
+- **狭い画面と200%の文字。** `node scripts/verify-app.mjs run layout-reflow`。パラメータなしの全画面を、320px（文字100%）と、1280px・640px・320px（文字200%）で開き、`document.documentElement` の `scrollWidth` が `clientWidth` を超えないことを確かめる。`home`・`members`・`mail`・`verify-email` は形ごとにスクリーンショットを残す。
 - **全画面の到達。** `node scripts/verify-app.mjs run screens-smoke`。機能マップのパラメータなしの全画面を直接開き、`document.title` が機能マップのタイトルと一致することを確かめ、画面ごとにスクリーンショットを残す。
 
 ## Gotchas
@@ -38,3 +39,4 @@ Preconditions:
 - 2つのナビは幅で出し分ける。`getByRole("navigation")` は表示中のものに絞る（`filter({ visible: true })`）。
 - 全ページのスクリーンショットでは、サイドバーの背景が最初の画面の高さで切れ、モバイルの固定ナビが画像の途中に写る。固定要素の見た目は `step(名前, { fullPage: false })` で画面内だけを撮って確かめる。
 - ログイン前の画面ではSession確認の401がコンソールに1件出る。想定どおりの応答で、失敗ではない。
+- 文字200%は、CDP の `Page.setFontSizes` でブラウザの既定の文字サイズを変えて作る。`html` の `font-size` を書き換えると `rem` の media query が切り替わらず、実際より悪く出る。OS の文字拡大や Safari の文字サイズの証跡にはしない。
