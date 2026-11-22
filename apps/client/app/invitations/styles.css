@@ -95,10 +95,17 @@
 .management-card__heading,
 .management-list__heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: end;
   justify-content: space-between;
   gap: 1rem;
   margin-bottom: 1rem;
+}
+
+.management-card__heading > div,
+.management-list__heading > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .management-card__heading h2,
