@@ -1,0 +1,80 @@
+# 検証計画
+
+minori_v2 でエージェントの変更を証明する手段の一覧。dev-base の `docs/harness.md` の段階1・2を、このリポジトリでどこまで導入したかを記録する。各行の状態は「未着手」「導入済み」「対象外（理由）」のいずれかにする。導入済みの行には、実行したコマンドと結果を根拠として残す。
+
+記録日: 2026-11-22 JST（`main` の上に PR #256 を積んだ状態）。追跡: HIRANO-530。部品の構成と流れは [検証パイプライン](harness/README.md) を参照。
+
+## 段階1：決定論的な検査
+
+| 手段 | 状態 | 実行コマンド | 根拠 |
+|---|---|---|---|
+| harness-check | 導入済み | `pnpm check:harness` | 10 rules passed。baseline に残る違反は code-comment の 51ファイル・314件だけで、ほかのルールは0件。code-comment は本文単位で固定している（HIRANO-524） |
+| ルールの自己検査 | 導入済み | `node scripts/harness-check.mjs --self-test` | 10 rules caught their bad examples and spared their good ones |
+| 型チェック | 導入済み | `pnpm typecheck` | `pnpm verify` と CI の static ジョブで成功 |
+| lint | 導入済み | `pnpm lint`（`oxlint --deny-warnings .`） | react プラグインの例外はアプリのファイルから全部外した。戻すと `tests/oxlint-config.test.mjs` が落ちる（HIRANO-523） |
+| 依存の境界 | 導入済み | `pnpm check:boundaries` | `pnpm verify` と CI で成功 |
+| 単体テスト | 導入済み | `pnpm test` | root 767、API 368、DB 16 件がすべて成功。CI の API tests は3つに分けて並列で回す（HIRANO-528） |
+| push 前の検査 | 導入済み | `.githooks/pre-push`（`node scripts/pre-push.mjs`） | lint、境界、harness、型の4件が通らないと push できない（HIRANO-513） |
+| 複製先との版のずれ | 導入済み | dev-base の `node scripts/harness-drift.mjs` | 4リポジトリの harness-check が同じ版で、各リポジトリの設定で自己検査が通る（HIRANO-519） |
+
+## 段階2：検証
+
+| 手段 | 状態 | 置き場所 | 根拠 |
+|---|---|---|---|
+| ランタイム検証スキル | 導入済み | `.agents/skills/verify/`（手順は `references/runtime.md`） | 起動・doctor・前提データ・操作・証跡・cleanup の手順を書き、`pnpm drive` で最後まで実行している |
+| 機能マップ | 導入済み | [harness/feature-map.md](harness/feature-map.md)、`.agents/skills/verify/features/` | `node scripts/feature-map.mjs --check` で「機能マップは最新（画面 17、レシピ 6）」。全画面がいずれかのレシピに属することを `tests/feature-map.test.mjs` が検査する |
+| 検証用CLI | 導入済み | `scripts/verify-app.mjs`（`pnpm drive`、`pnpm drive:ci`） | `node scripts/verify-app.mjs suite` で「シナリオ 9 本: 成功 9 / 失敗 0」（2026-11-22）。CI の Drive scenarios ジョブでも 9/9 成功（PR #256） |
+| 合成モード | 導入済み | `launch --synthetic` | 確認メールと招待をローカルの受信箱へ書き、mail・seisaku・youroku を固定の合成文面で実行する。外部への送信と実費はない（HIRANO-516、HIRANO-518） |
+| PRの検証成果物 | 導入済み | `.github/PULL_REQUEST_TEMPLATE.md`、[github.md](github.md#検証成果物) | `pnpm drive report` が、操作表、`pnpm verify` の検査ごとの結果とテスト件数、追加・変更したテストを出す（HIRANO-517、HIRANO-525、HIRANO-527） |
+| プロパティベーステスト | 導入済み | 下の表 | 3フローの不変条件をランダムな操作列で検査し、`pnpm test` に含める |
+| 状態遷移図 | 導入済み | [harness/state-charts/](harness/state-charts/) | AI実行・オフライン下書き・招待の3図。図の辺とコードの遷移を、プロパティテストで照合する |
+| モデル検査 | 対象外（今は導入しない） | [harness/model-checking.md](harness/model-checking.md) | 判断は下の表のとおり。招待の TLA+ の試行は提案のままで、始めるかは所有者が決める |
+
+### プロパティベーステストの対象
+
+| 対象（関数・状態機械） | 性質（どの入力でも成り立つこと） | テストの場所 | 状態 |
+|---|---|---|---|
+| AI実行の遷移（`transitionRun`、`resolveRunReconciliation`） | 図にない遷移を起こさない。終端から戻らない。図の全辺を実装が持つ | `tests/ai-run-property.test.mjs` | 導入済み |
+| オフライン下書き | ログアウト後に本人の下書きが残らない。再送しない理由の表と型が一致する | `tests/offline-draft-property.test.mjs` | 導入済み |
+| 招待（ローカルD1上の招待API） | 観測した遷移がすべて図の辺で、図の全辺を観測する。旧Tokenで受け入れない | `apps/api/tests/invitation-property.test.mjs` | 導入済み |
+
+### モデル検査の判断
+
+| フロー | 並行・再試行・時間の要素 | 壊れた時の被害 | テストで届くか | 判断 |
+|---|---|---|---|---|
+| 招待（再送・受け入れ・取消） | 複数の管理者・複数タブの同時操作、Token版の更新、期限 | 二重参加、旧Tokenでの受け入れ | 逐次のプロパティテストまで。全インターリーブには届かない | 試す価値が最も高い。TLA+ の試行を提案中 |
+| AI実行と精算 | dispatch の再試行、受付不明、取消と reconcile の競合 | 二重課金、結果の取り違え | ドメイン関数と永続層の例示テストまで | 価値は高いが状態が大きい。招待の試行の結果を見て判断する |
+| オフライン下書き | 複数タブの保存、ログアウト中の書込 | 下書きの消失・混入 | プロパティテストで端末内の組合せに届く | 対象外。今のテストで足りる |
+| 園の選択・Session | 古い応答の反映 | 別園の内容の表示 | 世代番号の例示テストで届く | 対象外 |
+
+判断の基準は dev-base の `docs/harness.md`「モデル検査の判断基準」を使う。
+
+## 段階2の完了条件の照合
+
+| 完了条件（dev-base の harness.md） | 状態 |
+|---|---|
+| この文書の段階2の各行が「導入済み」か「対象外（理由）」 | 満たす |
+| 直近のPRが、機能IDごとの振る舞いの証拠を載せている | 満たす。#249〜#251 は、変更前と変更後の drive シナリオの aria スナップショットを比べて載せた |
+| `maintain-verification-skill` で、機能マップと実際の操作が一致している | 一部。スキルそのものは実行していない。代わりに、`feature-map.mjs --check`（ずれ0）と `suite`（全シナリオ成功）で、マップと操作の一致を確かめた |
+
+## 段階3の前提条件の照合
+
+dev-base の `docs/harness-phase3.md` の前提条件に対する、2026-11-22 時点の状態。
+
+| 前提 | 状態 |
+|---|---|
+| 段階1の検査が CI の必須チェックになっている | 一部。CI では全部回っている。ブランチ保護の必須チェックの設定は所有者が持ち、この文書からは確かめていない |
+| baseline が縮み続けている | 満たす。raw-effect は 11 → 0、lint の例外はアプリから全廃、code-comment は 397 → 314 |
+| 段階2の完了条件を満たしている | ほぼ満たす。上の表の `maintain-verification-skill` の1行だけが代替の確認 |
+| 検証が決定論的である | 様子見。2026-11-21 に API tests が制限時間で打ち切られた（テストの失敗ではない）。3並列に分けて解消したので、しばらく再発しないかを見る |
+| エージェントのPRが人間のレビューで大きく直されていない | 満たす。直近の Codex の指摘は少数で、出たものは修正とテスト、またはルールに変えた |
+| 秘密情報と権限が分かれている | 満たす。クラウド環境に本番の鍵はない。合成モードは外部へ送信しない |
+
+自動マージ（段階3c）は、上の「一部」と「様子見」が解消し、所有者が明示的に決めてから始める。
+
+## 未検証・対象外
+
+- **実環境**: 実メールの到達、実 Provider の呼び出しと品質、実際の課金、remote の D1/R2、本番への反映。どれも合成モードとローカルの範囲外で、別の受入の Gate で扱う（HIRANO-421 の対象外の欄）。
+- **ブラウザと端末**: Safari、Edge、iOS の実機、VoiceOver、OS の文字拡大。drive は Chromium だけを使う。
+- **シナリオがまだない操作**: 招待の再送・取消・期限切れ・別メール、履歴からの明示取込、AI 履歴の絞込とページング、園の切替、狭い画面と200%の文字、離脱確認（HIRANO-421 の対応表を参照）。
+- **合成モードで実行できない App**: 画像の nurie・illust と renraku。入力と確認の画面までは `screens-smoke` で確かめる。

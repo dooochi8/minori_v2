@@ -44,6 +44,7 @@ flowchart LR
 
 ## 既知の制約
 
-- メール配送はローカルで `unavailable`。メール確認と招待の受け入れは画面だけでは完了できず、seed や HIRANO-421 の手順に頼る。
-- AI App は Feature Manifest の `runnable` がすべて false。実行の成功は画面から確かめられない。
-- Safari・実機・VoiceOver は対象外（HIRANO-421 と iOS の各イシュー）。
+- 通常の `launch` ではメール配送が `unavailable` で、AI App の `runnable` もすべて false。メール確認・招待の受け入れ・AI 実行は、`launch --synthetic` の run で画面から完了できる（確認メールと招待はローカルの受信箱へ、AI は mail・seisaku・youroku を固定の合成文面で実行）。実メール・実 Provider の証跡にはしない。
+- CI の Drive scenarios ジョブが、`pnpm drive:ci` で全シナリオを合成モードで回す。
+- 画像の App（nurie、illust）と renraku は合成モードでも実行できない。Safari・実機・VoiceOver は対象外（HIRANO-421 と iOS の各イシュー）。
+- 段階1・2の導入状況と未検証の範囲は [docs/verification.md](../verification.md) に記録する。
