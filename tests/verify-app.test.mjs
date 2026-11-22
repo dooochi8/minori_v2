@@ -30,6 +30,7 @@ import {
   collectChangedTests,
   renderSummary,
   repositoryRoot,
+  wranglerCommand,
   runPaths,
   scenariosDirectory,
   seedStatements,
@@ -218,6 +219,16 @@ test("受信箱の読み取りは種類を限定し、宛先をエスケープ�
   assert.throws(() => outboxQuery("sms", "a@example.invalid"), /verification \/ invitation/u);
   assert.deepEqual(parseD1Json(JSON.stringify([{ results: [{ url: "/verify-email?token=a" }], success: true }])), [{ url: "/verify-email?token=a" }]);
   assert.deepEqual(parseD1Json(JSON.stringify([{ results: [], success: true }])), []);
+});
+
+test("wrangler は pnpm を通さずに動かし、標準出力に wrangler の出力だけを出す", () => {
+  const { command, args, cwd } = wranglerCommand(["--version"]);
+  assert.equal(command, process.execPath, "シェルのシムを通さず、今の Node で wrangler の入口を動かす");
+  assert.match(args[0], /[\\/]wrangler[\\/]bin[\\/]wrangler\.js$/u);
+  assert.equal(cwd, path.join(repositoryRoot, "apps/api"));
+  const result = spawnSync(command, args, { cwd, encoding: "utf8", env: { ...process.env, WRANGLER_SEND_METRICS: "false" } });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /^\d+\.\d+\.\d+\n$/u);
 });
 
 test("証跡のURLは確認Tokenを残さない", () => {
