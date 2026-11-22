@@ -25,6 +25,8 @@ import {
   redactTokens,
   renderReport,
   summarizeChangedTests,
+  listScenarioNames,
+  SUITE_OWNER,
   collectChangedTests,
   renderSummary,
   repositoryRoot,
@@ -559,4 +561,13 @@ test("テストを対象外のパスへ移したときも、旧パスで消え�
     { file: "tests/foo.test.mjs", status: "deleted", added: [], removed: ["移したテスト"] },
   ]);
   assert.equal(await collectChangedTests("no-such-ref", { root }), null);
+});
+
+test("suite はシナリオのディレクトリにある全シナリオを名前順に回し、合成モード用の owner を seed する", async () => {
+  const files = (await readdir(path.join(repositoryRoot, scenariosDirectory))).filter((file) => file.endsWith(".mjs"));
+  const names = await listScenarioNames();
+  assert.equal(names.length, files.length);
+  assert.deepEqual(names, [...names].sort());
+  for (const name of ["ai-mail-generate", "auth-verify-email", "garden-invitation-accept", "screens-smoke"]) assert.ok(names.includes(name), name);
+  assert.deepEqual({ ...SUITE_OWNER }, { verified: true, garden: "検証ひまわり園", role: "owner" });
 });
