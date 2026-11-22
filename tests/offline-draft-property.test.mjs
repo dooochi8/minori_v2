@@ -190,33 +190,40 @@ function chartDraft() {
   }, { nowMs: START, ttlMs: OFFLINE_DRAFT_TTL_MS }, CONTRACT);
 }
 
+function scopeOf(draft) {
+  return { userId: draft.userId, organizationId: draft.organizationId };
+}
+
+function listedDraft(drafts, draft, nowMs) {
+  return listOfflineDrafts(drafts, scopeOf(draft), nowMs).find((candidate) => candidate.draftId === draft.draftId);
+}
+
 function kept(drafts, draft, nowMs) {
-  return listOfflineDrafts(drafts, { userId: draft.userId, organizationId: draft.organizationId }, nowMs)
-    .some((candidate) => candidate.draftId === draft.draftId);
+  return listedDraft(drafts, draft, nowMs) !== undefined;
 }
 
 function present(drafts, draft) {
   return drafts.some((candidate) => candidate.draftId === draft.draftId);
 }
 
-function readyContext(nowMs) {
+function readyContext(nowMs, scope) {
   return {
     nowMs,
-    currentOrganizationId: "org-a",
+    currentOrganizationId: scope.organizationId,
     serverCheck: {
       checkedAtMs: nowMs,
-      session: { userId: "user-a", valid: true, emailVerified: true, expiresAtMs: nowMs + DAY },
-      membership: { userId: "user-a", organizationId: "org-a", state: "active" },
+      session: { userId: scope.userId, valid: true, emailVerified: true, expiresAtMs: nowMs + DAY },
+      membership: { userId: scope.userId, organizationId: scope.organizationId, state: "active" },
     },
   };
 }
 
-function blockedContexts(nowMs) {
-  const ready = readyContext(nowMs);
+function blockedContexts(nowMs, scope) {
+  const ready = readyContext(nowMs, scope);
   return [
-    { ...ready, serverCheck: null },
-    { ...ready, currentOrganizationId: "org-b" },
-    { ...ready, serverCheck: { ...ready.serverCheck, membership: { ...ready.serverCheck.membership, state: "left" } } },
+    ["server_check_missing", { ...ready, serverCheck: null }],
+    ["organization_mismatch", { ...ready, currentOrganizationId: `${scope.organizationId}-other` }],
+    ["membership_inactive", { ...ready, serverCheck: { ...ready.serverCheck, membership: { ...ready.serverCheck.membership, state: "left" } } }],
   ];
 }
 
@@ -224,7 +231,7 @@ function observedDraftTransitions() {
   const edges = [];
   const observe = (from, to, tag = null) => edges.push({ from, to, tag });
   const draft = chartDraft();
-  const scope = { userId: draft.userId, organizationId: draft.organizationId };
+  const scope = scopeOf(draft);
   const drafts = upsertOfflineDraft(Object.freeze([]), draft);
   if (kept(drafts, draft, START)) observe("[*]", "saved");
 
@@ -237,18 +244,22 @@ function observedDraftTransitions() {
   ) observe("saved", "saved");
 
   const decidedAt = START + DAY;
-  const later = readyContext(decidedAt + DAY);
-  for (const context of [readyContext(decidedAt), ...blockedContexts(decidedAt)]) {
-    if (!kept(drafts, draft, context.nowMs)) continue;
-    observe("saved", "deciding");
+  assert.ok(kept(drafts, draft, decidedAt), "再送を判定する時刻に下書きが残っていない");
+  observe("saved", "deciding");
+
+  const accepted = decideOfflineDraftResend(draft, readyContext(decidedAt, scope));
+  if (accepted.allowed) {
+    observe("deciding", "resending");
+    if (!present(clearOfflineDraft(drafts, accepted), draft)) observe("resending", "cleared");
+  }
+
+  const later = readyContext(decidedAt + DAY, scope);
+  for (const [reason, context] of blockedContexts(decidedAt, scope)) {
     const decision = decideOfflineDraftResend(draft, context);
-    if (decision.allowed) {
-      observe("deciding", "resending");
-      if (!present(clearOfflineDraft(drafts, decision), draft)) observe("resending", "cleared");
-      continue;
-    }
+    assert.equal(decision.allowed, false, reason);
+    assert.equal(decision.reason, reason);
     observe("deciding", "blocked");
-    const again = listOfflineDrafts(drafts, scope, later.nowMs).find((candidate) => candidate.draftId === draft.draftId);
+    const again = listedDraft(drafts, draft, later.nowMs);
     if (again && decideOfflineDraftResend(again, later).allowed) observe("blocked", "saved");
   }
 
