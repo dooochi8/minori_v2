@@ -214,11 +214,15 @@ function resendContexts() {
   ];
 }
 
+function edge(from, to, tag = null) {
+  return `${from}->${to}[${tag}]`;
+}
+
 function observedDraftTransitions() {
   const edges = new Set();
   const draft = chartDraft();
   const drafts = upsertOfflineDraft(Object.freeze([]), draft);
-  if (kept(drafts, draft, START)) edges.add("[*]->saved");
+  if (kept(drafts, draft, START)) edges.add(edge("[*]", "saved"));
 
   const updated = updateOfflineDraft(draft, { text: "更新" }, START + 1, CONTRACT);
   const afterUpdate = upsertOfflineDraft(drafts, updated);
@@ -226,35 +230,35 @@ function observedDraftTransitions() {
     kept(afterUpdate, draft, START + 1) &&
     updated.expiresAtMs === draft.expiresAtMs &&
     updated.submission.idempotencyKey === draft.submission.idempotencyKey
-  ) edges.add("saved->saved");
+  ) edges.add(edge("saved", "saved"));
 
   for (const context of resendContexts()) {
     if (!kept(drafts, draft, context.nowMs)) continue;
-    edges.add("saved->deciding");
+    edges.add(edge("saved", "deciding"));
     const decision = decideOfflineDraftResend(draft, context);
     if (decision.allowed) {
-      edges.add("deciding->resending");
-      if (!present(clearOfflineDraft(drafts, decision), draft)) edges.add("resending->cleared");
+      edges.add(edge("deciding", "resending"));
+      if (!present(clearOfflineDraft(drafts, decision), draft)) edges.add(edge("resending", "cleared"));
     } else {
-      edges.add("deciding->blocked");
-      if (kept(drafts, draft, context.nowMs)) edges.add("blocked->saved");
+      edges.add(edge("deciding", "blocked"));
+      if (kept(drafts, draft, context.nowMs)) edges.add(edge("blocked", "saved"));
     }
   }
 
-  const clearings = [
-    clearExpiredOfflineDrafts(drafts, START + OFFLINE_DRAFT_TTL_MS),
-    clearDraftsForLogout(drafts, draft.userId),
-    clearDraftsForAccountSwitch(drafts, draft.userId),
-    clearOfflineDraft(drafts, draft),
-    clearOfflineDraftScope(drafts, { userId: draft.userId, organizationId: draft.organizationId }),
-  ];
-  if (clearings.every((cleared) => !present(cleared, draft))) {
-    edges.add("saved->cleared");
-    edges.add("cleared->[*]");
+  const clearings = {
+    expired: [clearExpiredOfflineDrafts(drafts, START + OFFLINE_DRAFT_TTL_MS)],
+    signout: [clearDraftsForLogout(drafts, draft.userId), clearDraftsForAccountSwitch(drafts, draft.userId)],
+    discard: [clearOfflineDraft(drafts, draft), clearOfflineDraftScope(drafts, { userId: draft.userId, organizationId: draft.organizationId })],
+  };
+  for (const [reason, results] of Object.entries(clearings)) {
+    if (results.every((cleared) => !present(cleared, draft))) {
+      edges.add(edge("saved", "cleared", reason));
+      edges.add(edge("cleared", "[*]"));
+    }
   }
   return [...edges].sort();
 }
 
 test("状態遷移図の辺は、実装の操作で観測できる遷移と一致する", () => {
-  assert.deepEqual([...new Set(edgeKeys(draftChart.edges, { includeTerminals: true }))], observedDraftTransitions());
+  assert.deepEqual([...new Set(edgeKeys(draftChart.edges, { includeTerminals: true, withTag: true }))], observedDraftTransitions());
 });
