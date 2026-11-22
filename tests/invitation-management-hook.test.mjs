@@ -1,0 +1,80 @@
+import assert from "node:assert/strict";
+import { register } from "node:module";
+import test from "node:test";
+
+import { installMinDom } from "./helpers/min-dom.mjs";
+
+register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
+installMinDom();
+const { act, createElement } = await import("../apps/client/node_modules/react/index.js");
+const { createRoot } = await import("../apps/client/node_modules/react-dom/client.js");
+const { useManagement } = await import("../apps/client/dist/types/app/invitations/hooks.js");
+
+const identity = { userId: "user-a", organizationId: "garden-a" };
+const member = { membershipId: "membership-a", userId: "user-a", name: "主任", email: "owner@example.test", role: "owner", status: "active" };
+const invitation = { id: "invitation-a", email: "member@example.test", role: "member", status: "pending", expiresAt: "2026-12-01T00:00:00.000Z", deliveryStatus: "sent" };
+
+function json(body, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+}
+
+function managementServer() {
+  let listCalls = 0;
+  const request = async (input) => {
+    const path = String(input);
+    if (path.endsWith("/management/members")) {
+      listCalls += 1;
+      return json({ ...identity, members: [member] });
+    }
+    if (path.endsWith("/invitations") && path.includes("/organizations/")) return json({ ...identity, invitations: [invitation] });
+    if (path.endsWith("/resend")) return json({ status: "pending" }, 202);
+    throw new Error(`想定しない要求: ${path}`);
+  };
+  return { request, listCalls: () => listCalls };
+}
+
+async function mountManagement(request) {
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  const seen = [];
+  let management = null;
+  function Probe({ report }) {
+    report(useManagement({ identityKey: "identity-a", userId: identity.userId, organizationId: identity.organizationId, request }));
+    return null;
+  }
+  const report = (next) => {
+    management = next;
+    seen.push(next.state.kind);
+  };
+  await act(async () => { root.render(createElement(Probe, { report })); });
+  return {
+    seen,
+    current: () => management,
+    async unmount() {
+      await act(async () => { root.unmount(); });
+      container.remove();
+    },
+  };
+}
+
+test("成功した操作のあとの読み込み直しでは、一覧を読み込み中に戻さず、新しい一覧に差し替える", async () => {
+  const server = managementServer();
+  const view = await mountManagement(server.request);
+  assert.equal(view.current().state.kind, "ready");
+  const before = view.seen.length;
+  let result = null;
+  await act(async () => { result = await view.current().resend("invitation-a"); });
+  assert.deepEqual(result, { kind: "ok" });
+  assert.equal(server.listCalls(), 2, "成功のあとに一覧を読み込み直す");
+  assert.deepEqual(view.seen.slice(before).filter((kind) => kind !== "ready"), [], "読み込み直しの間も一覧を消さない");
+  assert.equal(view.current().state.kind, "ready");
+  await view.unmount();
+});
+
+test("最初の読み込みと園の切替では、これまでどおり読み込み中を出す", async () => {
+  const server = managementServer();
+  const view = await mountManagement(server.request);
+  assert.deepEqual(view.seen.slice(0, 2), ["unconnected", "loading"]);
+  await view.unmount();
+});
