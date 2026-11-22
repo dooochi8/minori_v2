@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
-import { closeSync, openSync } from "node:fs";
+import { closeSync, openSync, readFileSync } from "node:fs";
 import { access, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import net from "node:net";
@@ -280,10 +280,11 @@ async function waitForUrl(url, { timeoutMs = READY_TIMEOUT_MS, alive = () => tru
 }
 
 const API_DIRECTORY = path.join(repositoryRoot, "apps/api");
-const WRANGLER = path.join(API_DIRECTORY, "node_modules/.bin/wrangler");
+const wranglerPackage = createRequire(path.join(API_DIRECTORY, "package.json")).resolve("wrangler/package.json");
+const WRANGLER_ENTRY = path.join(path.dirname(wranglerPackage), JSON.parse(readFileSync(wranglerPackage, "utf8")).bin.wrangler);
 
 export function wranglerCommand(args) {
-  return { command: WRANGLER, args, cwd: API_DIRECTORY };
+  return { command: process.execPath, args: [WRANGLER_ENTRY, ...args], cwd: API_DIRECTORY };
 }
 
 function localOptions(run) {
