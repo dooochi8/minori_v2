@@ -47,6 +47,7 @@ export default async function gardenInvitationManage({ page, run, step, login, o
   const revokeStatus = (await revoked).status();
   expect(revokeStatus === 200, `取消APIは200を返すはず: ${revokeStatus}`);
   await row(revokedEmail).getByText(/ · revoked · /u).waitFor();
+  await row(revokedEmail).getByRole("status").filter({ hasText: "操作を反映しました。" }).waitFor();
   expect(await row(revokedEmail).getByRole("button", { name: "再送", exact: true }).isDisabled(), "取り消した招待は再送できないはず");
   await step("members › ボタン「取消」（中止のあと確定）→ 取消済み", { screen: "members" });
 
@@ -55,6 +56,7 @@ export default async function gardenInvitationManage({ page, run, step, login, o
   await row(invitee.email).getByRole("button", { name: "再送", exact: true }).click();
   const resendStatus = (await resent).status();
   expect(resendStatus === 202, `再送APIは202を返すはず: ${resendStatus}`);
+  await row(invitee.email).getByRole("status").filter({ hasText: "操作を反映しました。" }).waitFor();
   const secondLink = await outbox("invitation", invitee.email);
   expect(secondLink !== firstLink, "再送で新しい招待リンクが届くはず");
   await step("members › ボタン「再送」（間隔のあと）→ 新しい招待リンク", { screen: "members" });

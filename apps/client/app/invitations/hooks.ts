@@ -83,7 +83,7 @@ export function useManagement(options: UseManagementOptions) {
     setState(next);
   }, []);
 
-  const refresh = useCallback(() => {
+  const load = useCallback((presentation: "show_loading" | "keep_current") => {
     if (!enabled || options.userId.length === 0 || options.organizationId.length === 0) {
       guardRef.current += 1;
       controllerRef.current?.abort();
@@ -95,7 +95,7 @@ export function useManagement(options: UseManagementOptions) {
     controllerRef.current?.abort();
     const controller = new AbortController();
     controllerRef.current = controller;
-    publish({ kind: "loading" });
+    if (presentation === "show_loading") publish({ kind: "loading" });
     void fetchManagement(
       request,
       options.userId,
@@ -117,6 +117,7 @@ export function useManagement(options: UseManagementOptions) {
       }
     });
   }, [enabled, options.organizationId, onUnauthorized, options.userId, publish, request]);
+  const refresh = useCallback(() => { load("show_loading"); }, [load]);
 
   useKeyedSubscription(JSON.stringify([enabled, options.identityKey, options.userId, options.organizationId]), (signal) => {
     operationEpochRef.current += 1;
@@ -151,7 +152,7 @@ export function useManagement(options: UseManagementOptions) {
       if (epoch !== operationEpochRef.current) return { kind: "stale" } as const;
       if (result.kind === "ok") {
         operationIdsRef.current.delete(key);
-        void refresh();
+        load("keep_current");
       }
       if (result.kind === "unauthorized") onUnauthorized.current?.();
       return result;
@@ -167,7 +168,7 @@ export function useManagement(options: UseManagementOptions) {
     });
     pendingRef.current.set(key, promise);
     return promise;
-  }, [onUnauthorized, refresh]);
+  }, [onUnauthorized, load]);
 
   const create = useCallback((email: string, role: InvitationRole) => {
     const normalized = email.trim().toLowerCase();
