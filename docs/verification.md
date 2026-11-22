@@ -23,7 +23,7 @@ minori_v2 でエージェントの変更を証明する手段の一覧。dev-bas
 |---|---|---|---|
 | ランタイム検証スキル | 導入済み | `.agents/skills/verify/`（手順は `references/runtime.md`） | 起動・doctor・前提データ・操作・証跡・cleanup の手順を書き、`pnpm drive` で最後まで実行している |
 | 機能マップ | 導入済み | [harness/feature-map.md](harness/feature-map.md)、`.agents/skills/verify/features/` | `node scripts/feature-map.mjs --check` で「機能マップは最新（画面 17、レシピ 6）」。全画面がいずれかのレシピに属することを `tests/feature-map.test.mjs` が検査する |
-| 検証用CLI | 導入済み | `scripts/verify-app.mjs`（`pnpm drive`、`pnpm drive:ci`） | `node scripts/verify-app.mjs suite` で「シナリオ 10 本: 成功 10 / 失敗 0」（2026-11-22、招待の管理を足したあと）。CI の Drive scenarios ジョブでも成功（PR #256 の時点は 9/9） |
+| 検証用CLI | 導入済み | `scripts/verify-app.mjs`（`pnpm drive`、`pnpm drive:ci`） | `node scripts/verify-app.mjs suite` で「シナリオ 12 本: 成功 12 / 失敗 0」（2026-11-22、履歴からの取込と園の切替を足したあと）。CI の Drive scenarios ジョブでも成功（PR #256 の時点は 9/9） |
 | 合成モード | 導入済み | `launch --synthetic` | 確認メールと招待をローカルの受信箱へ書き、mail・seisaku・youroku を固定の合成文面で実行する。外部への送信と実費はない（HIRANO-516、HIRANO-518） |
 | PRの検証成果物 | 導入済み | `.github/PULL_REQUEST_TEMPLATE.md`、[github.md](github.md#検証成果物) | `pnpm drive report` が、操作表、`pnpm verify` の検査ごとの結果とテスト件数、追加・変更したテストを出す（HIRANO-517、HIRANO-525、HIRANO-527） |
 | プロパティベーステスト | 導入済み | 下の表 | 3フローの不変条件をランダムな操作列で検査し、`pnpm test` に含める |
@@ -76,6 +76,6 @@ dev-base の `docs/harness-phase3.md` の前提条件に対する、2026-11-22 �
 
 - **実環境**: 実メールの到達、実 Provider の呼び出しと品質、実際の課金、remote の D1/R2、本番への反映。どれも合成モードとローカルの範囲外で、別の受入の Gate で扱う（HIRANO-421 の対象外の欄）。
 - **ブラウザと端末**: Safari、Edge、iOS の実機、VoiceOver、OS の文字拡大。drive は Chromium だけを使う。
-- **シナリオがまだない操作**: 招待の期限切れ・別メール（再送・取消は `garden-invitation-manage` で回す）、履歴からの明示取込、AI 履歴の絞込とページング、園の切替、狭い画面と200%の文字、離脱確認（HIRANO-421 の対応表を参照）。
+- **シナリオがまだない操作**: 招待の期限切れ・別メール（再送・取消は `garden-invitation-manage`、履歴からの明示取込は `ai-mail-source-import`、園の切替と離脱確認は `garden-switch-leave` で回す）、分かれていない古い形のメール結果の取込、AI 履歴の絞込とページング、狭い画面と200%の文字（HIRANO-421 の対応表を参照）。
 - **オフライン下書きの状態遷移図の辺**: 図の辺と実装の遷移は照合していない。図が実装とずれても検査では気づけない。照合しているのは「再送しない理由」の表と型の一致、および下書き一覧のモデルとの一致だけ。
 - **合成モードで実行できない App**: 画像の nurie・illust と renraku。入力と確認の画面までは `screens-smoke` で確かめる。

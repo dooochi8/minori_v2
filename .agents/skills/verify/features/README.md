@@ -10,6 +10,7 @@
 - ローカルD1/R2はrun専用の使い捨て。メール配送は `unavailable`、実Provider・実費・remote環境には接続しない。
 - メール確認・招待の受け入れ・AI実行の成功は `launch --synthetic` で起動したrunで確かめる。確認メールと招待はrun専用のローカル受信箱（D1の `verify_app_outbox`）に書かれ、シナリオの `outbox(種類, 宛先)` で読む。`mail` だけが合成Providerで実行できる。外部への送信・実費は発生しない。
 - 確認済みの利用者と園は `seed-user --verified --garden <園名> --role <owner|admin|member>` で作る。これは前提データで、登録やメール確認の証跡にしない。
+- シナリオの中でも、`seed({ verified, garden, role })` で利用者を、`joinGarden(利用者, { garden, role })` でその利用者の別の園を作れる。run の既定の利用者（`account()` が返す人）には加えないので、ほかのシナリオに影響しない。
 
 ## 操作の約束
 
@@ -57,4 +58,6 @@
 | `ai-mail-generate` | ai-compose | `--synthetic`、確認済み・園あり | 確認して生成、受付202、合成Providerの件名を表示、下書きエディタがエラーなしで開く、AI結果の一覧と詳細の結果本文 |
 | `ai-seisaku-regenerate` | ai-compose | `--synthetic`、確認済み・園あり | 生成前のタイトルを下書きへ引き継ぐ、合成Providerの原文、下書きのタイトルを編集して自動保存、再生成で新しい run の下書きに編集を引き継ぐ |
 | `ai-youroku-regenerate` | ai-compose | `--synthetic`、確認済み・園あり | 引き継ぎを選んだ生成で生成前の文案を下書きへ、合成Providerの元AI出力、編集して自動保存、引き継いだ再生成で編集を保持、引き継がない再生成で生成した文案 |
+| `ai-mail-source-import` | ai-compose | `--synthetic`、確認済み・園あり | 生成した下書きの件名を編集して自動保存、`run` の「この結果を編集する」で mail に確認済みの元出力（下書きはまだ開かない）、「件名と本文の下書きを開く」で保存した編集のままの下書き |
+| `garden-switch-leave` | home-shell | なし（シナリオが2つの園に所属する利用者を作る） | 「利用する園を選択」で園を切り替え、画面を移っても選んだ園のまま、member の園では管理画面を見せない、入力中の園の切替とナビ移動で確認ダイアログ、「編集を続ける」で入力と園はそのまま、破棄すると切り替わる・移動する |
 | `ai-mail-regenerate` | ai-compose | `--synthetic`、確認済み・園あり | 下書きの件名を編集して自動保存、「編集を引き継いで生成」で新しい run に編集を引き継ぐ、「以前の結果の編集へ戻る」で保存済み下書き、「新しい生成結果を使う」で生成した件名 |
