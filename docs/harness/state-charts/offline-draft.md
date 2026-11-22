@@ -1,6 +1,6 @@
 # オフライン下書きの状態遷移
 
-利用者が通信できないときに端末へ一時保存する下書きの状態。実装は `packages/features/src/offline/offline-draft.ts`。`tests/offline-draft-property.test.mjs` が、ランダムな操作列（保存・更新・時間経過・ログアウト・アカウント切替・園の下書き消去）を実装と単純なモデルの両方に与え、結果が一致することと下の不変条件を検査する。再送を止める理由の一覧は、実装の `OfflineDraftResendBlockedReason` と一致することをテストで検査する。
+利用者が通信できないときに端末へ一時保存する下書きの状態。実装は `packages/features/src/offline/offline-draft.ts`。`tests/offline-draft-property.test.mjs` が、ランダムな操作列（保存・更新・時間経過・ログアウト・アカウント切替・園の下書き消去）を実装と単純なモデルの両方に与え、結果が一致することと下の不変条件を検査する。図の辺は、同じテストが実装の操作（保存・更新・再送の判定・受付後の消去・期限切れ・ログアウトと切替・破棄）で観測した遷移と一致することを検査する。再送を止める理由の一覧は、実装の `OfflineDraftResendBlockedReason` と一致することをテストで検査する。
 
 関連: REQ-PLAT-02（T-OFF-01）。
 

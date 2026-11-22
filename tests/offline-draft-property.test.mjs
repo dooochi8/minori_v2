@@ -4,12 +4,13 @@ import test from "node:test";
 
 import fc from "fast-check";
 
-import { unionLiterals } from "./helpers/state-chart.mjs";
+import { edgeKeys, readStateCharts, unionLiterals } from "./helpers/state-chart.mjs";
 import {
   OFFLINE_DRAFT_TTL_MS,
   clearDraftsForAccountSwitch,
   clearDraftsForLogout,
   clearExpiredOfflineDrafts,
+  clearOfflineDraft,
   clearOfflineDraftScope,
   createOfflineDraft,
   decideOfflineDraftResend,
@@ -175,4 +176,85 @@ test("状態遷移図の「再送しない理由」は実装の OfflineDraftRese
   const chart = await readFile(new URL("../docs/harness/state-charts/offline-draft.md", import.meta.url), "utf8");
   const documented = [...chart.matchAll(/^\| `(\w+)` \|/gmu)].map((match) => match[1]).sort();
   assert.deepEqual(documented, unionLiterals(source, "OfflineDraftResendBlockedReason"));
+});
+
+const [draftChart] = await readStateCharts(new URL("../docs/harness/state-charts/offline-draft.md", import.meta.url));
+
+function chartDraft() {
+  return createOfflineDraft({
+    draftId: "draft-1",
+    userId: "user-a",
+    organizationId: "org-a",
+    text: "本文",
+    submission: { featureId: "mail", clientOperationId: "op-1", idempotencyKey: "idem-1" },
+  }, { nowMs: START, ttlMs: OFFLINE_DRAFT_TTL_MS }, CONTRACT);
+}
+
+function kept(drafts, draft, nowMs) {
+  return listOfflineDrafts(drafts, { userId: draft.userId, organizationId: draft.organizationId }, nowMs)
+    .some((candidate) => candidate.draftId === draft.draftId);
+}
+
+function present(drafts, draft) {
+  return drafts.some((candidate) => candidate.draftId === draft.draftId);
+}
+
+function resendContexts() {
+  const nowMs = START + DAY;
+  const check = {
+    checkedAtMs: nowMs,
+    session: { userId: "user-a", valid: true, emailVerified: true, expiresAtMs: nowMs + DAY },
+    membership: { userId: "user-a", organizationId: "org-a", state: "active" },
+  };
+  return [
+    { nowMs, currentOrganizationId: "org-a", serverCheck: check },
+    { nowMs, currentOrganizationId: "org-a", serverCheck: null },
+    { nowMs, currentOrganizationId: "org-b", serverCheck: check },
+    { nowMs, currentOrganizationId: "org-a", serverCheck: { ...check, membership: { ...check.membership, state: "left" } } },
+  ];
+}
+
+function observedDraftTransitions() {
+  const edges = new Set();
+  const draft = chartDraft();
+  const drafts = upsertOfflineDraft(Object.freeze([]), draft);
+  if (kept(drafts, draft, START)) edges.add("[*]->saved");
+
+  const updated = updateOfflineDraft(draft, { text: "更新" }, START + 1, CONTRACT);
+  const afterUpdate = upsertOfflineDraft(drafts, updated);
+  if (
+    kept(afterUpdate, draft, START + 1) &&
+    updated.expiresAtMs === draft.expiresAtMs &&
+    updated.submission.idempotencyKey === draft.submission.idempotencyKey
+  ) edges.add("saved->saved");
+
+  for (const context of resendContexts()) {
+    if (!kept(drafts, draft, context.nowMs)) continue;
+    edges.add("saved->deciding");
+    const decision = decideOfflineDraftResend(draft, context);
+    if (decision.allowed) {
+      edges.add("deciding->resending");
+      if (!present(clearOfflineDraft(drafts, decision), draft)) edges.add("resending->cleared");
+    } else {
+      edges.add("deciding->blocked");
+      if (kept(drafts, draft, context.nowMs)) edges.add("blocked->saved");
+    }
+  }
+
+  const clearings = [
+    clearExpiredOfflineDrafts(drafts, START + OFFLINE_DRAFT_TTL_MS),
+    clearDraftsForLogout(drafts, draft.userId),
+    clearDraftsForAccountSwitch(drafts, draft.userId),
+    clearOfflineDraft(drafts, draft),
+    clearOfflineDraftScope(drafts, { userId: draft.userId, organizationId: draft.organizationId }),
+  ];
+  if (clearings.every((cleared) => !present(cleared, draft))) {
+    edges.add("saved->cleared");
+    edges.add("cleared->[*]");
+  }
+  return [...edges].sort();
+}
+
+test("状態遷移図の辺は、実装の操作で観測できる遷移と一致する", () => {
+  assert.deepEqual([...new Set(edgeKeys(draftChart.edges, { includeTerminals: true }))], observedDraftTransitions());
 });
