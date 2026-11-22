@@ -243,10 +243,10 @@ async function latestRunId() {
   return ids.at(-1) ?? null;
 }
 
-function spawnLogged(command, args, { logFile, env, detached }) {
+function spawnLogged(command, args, { logFile, env, detached, cwd = repositoryRoot }) {
   const out = openSync(logFile, "a");
   const child = spawn(command, args, {
-    cwd: repositoryRoot,
+    cwd,
     detached,
     stdio: ["ignore", out, out],
     env: { ...process.env, CI: "true", WRANGLER_SEND_METRICS: "false", ...env },
@@ -279,8 +279,11 @@ async function waitForUrl(url, { timeoutMs = READY_TIMEOUT_MS, alive = () => tru
   throw new Error(`${url} が ${timeoutMs}ms 以内に応答しない（${lastError}）`);
 }
 
-function wrangler(args) {
-  return ["--filter", "@minori/api", "exec", "wrangler", ...args];
+const API_DIRECTORY = path.join(repositoryRoot, "apps/api");
+const WRANGLER = path.join(API_DIRECTORY, "node_modules/.bin/wrangler");
+
+export function wranglerCommand(args) {
+  return { command: WRANGLER, args, cwd: API_DIRECTORY };
 }
 
 function localOptions(run) {
@@ -288,8 +291,9 @@ function localOptions(run) {
 }
 
 function executeD1(run, sql, { json = false } = {}) {
-  const result = spawnSync("pnpm", wrangler(["d1", "execute", DATABASE_NAME, ...localOptions(run), ...(json ? ["--json"] : []), "--command", sql]), {
-    cwd: repositoryRoot, encoding: "utf8", env: { ...process.env, CI: "true", WRANGLER_SEND_METRICS: "false" },
+  const { command, args, cwd } = wranglerCommand(["d1", "execute", DATABASE_NAME, ...localOptions(run), ...(json ? ["--json"] : []), "--command", sql]);
+  const result = spawnSync(command, args, {
+    cwd, encoding: "utf8", env: { ...process.env, CI: "true", WRANGLER_SEND_METRICS: "false" },
   });
   if (result.status !== 0) throw new Error(`ローカルD1の操作が失敗した:\n${result.stderr || result.stdout}`);
   return result.stdout;
@@ -303,14 +307,16 @@ async function latestOutboxUrl(run, kind, recipient) {
 }
 
 async function startProcesses(run, paths) {
-  const migrate = spawnLogged("pnpm", wrangler(["d1", "migrations", "apply", DATABASE_NAME, ...localOptions(run)]), {
-    logFile: path.join(paths.logsDirectory, "migrate.log"), detached: false,
+  const migration = wranglerCommand(["d1", "migrations", "apply", DATABASE_NAME, ...localOptions(run)]);
+  const migrate = spawnLogged(migration.command, migration.args, {
+    cwd: migration.cwd, logFile: path.join(paths.logsDirectory, "migrate.log"), detached: false,
   });
   const migrated = await waitForExit(migrate);
   if (migrated !== 0) throw new Error(`ローカルD1のmigrationが失敗した（exit ${migrated}）。${paths.logsDirectory}/migrate.log を見る。`);
 
-  const api = spawnLogged("pnpm", wrangler(["dev", ...localOptions(run), "--ip", "127.0.0.1", "--port", String(run.ports.api), "--log-level", "warn"]), {
-    logFile: path.join(paths.logsDirectory, "api.log"), detached: true,
+  const server = wranglerCommand(["dev", ...localOptions(run), "--ip", "127.0.0.1", "--port", String(run.ports.api), "--log-level", "warn"]);
+  const api = spawnLogged(server.command, server.args, {
+    cwd: server.cwd, logFile: path.join(paths.logsDirectory, "api.log"), detached: true,
   });
   run.processes.api = api.pid;
   const web = spawnLogged("pnpm", ["--filter", "@minori/client", "exec", "react-router", "dev", "--host", "127.0.0.1", "--port", String(run.ports.web), "--strictPort"], {
