@@ -199,18 +199,24 @@ function present(drafts, draft) {
   return drafts.some((candidate) => candidate.draftId === draft.draftId);
 }
 
-function resendContexts() {
-  const nowMs = START + DAY;
-  const check = {
-    checkedAtMs: nowMs,
-    session: { userId: "user-a", valid: true, emailVerified: true, expiresAtMs: nowMs + DAY },
-    membership: { userId: "user-a", organizationId: "org-a", state: "active" },
+function readyContext(nowMs) {
+  return {
+    nowMs,
+    currentOrganizationId: "org-a",
+    serverCheck: {
+      checkedAtMs: nowMs,
+      session: { userId: "user-a", valid: true, emailVerified: true, expiresAtMs: nowMs + DAY },
+      membership: { userId: "user-a", organizationId: "org-a", state: "active" },
+    },
   };
+}
+
+function blockedContexts(nowMs) {
+  const ready = readyContext(nowMs);
   return [
-    { nowMs, currentOrganizationId: "org-a", serverCheck: check },
-    { nowMs, currentOrganizationId: "org-a", serverCheck: null },
-    { nowMs, currentOrganizationId: "org-b", serverCheck: check },
-    { nowMs, currentOrganizationId: "org-a", serverCheck: { ...check, membership: { ...check.membership, state: "left" } } },
+    { ...ready, serverCheck: null },
+    { ...ready, currentOrganizationId: "org-b" },
+    { ...ready, serverCheck: { ...ready.serverCheck, membership: { ...ready.serverCheck.membership, state: "left" } } },
   ];
 }
 
@@ -230,8 +236,9 @@ function observedDraftTransitions() {
     updated.submission.idempotencyKey === draft.submission.idempotencyKey
   ) observe("saved", "saved");
 
-  const [ready] = resendContexts();
-  for (const context of resendContexts()) {
+  const decidedAt = START + DAY;
+  const later = readyContext(decidedAt + DAY);
+  for (const context of [readyContext(decidedAt), ...blockedContexts(decidedAt)]) {
     if (!kept(drafts, draft, context.nowMs)) continue;
     observe("saved", "deciding");
     const decision = decideOfflineDraftResend(draft, context);
@@ -241,8 +248,8 @@ function observedDraftTransitions() {
       continue;
     }
     observe("deciding", "blocked");
-    const again = listOfflineDrafts(drafts, scope, ready.nowMs).find((candidate) => candidate.draftId === draft.draftId);
-    if (again && decideOfflineDraftResend(again, ready).allowed) observe("blocked", "saved");
+    const again = listOfflineDrafts(drafts, scope, later.nowMs).find((candidate) => candidate.draftId === draft.draftId);
+    if (again && decideOfflineDraftResend(again, later).allowed) observe("blocked", "saved");
   }
 
   const clearings = {
