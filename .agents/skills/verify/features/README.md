@@ -8,7 +8,7 @@
 
 - `node scripts/verify-app.mjs launch` で起動し、`doctor` がすべて OK。ほかの人や別runのインスタンスは操作しない。
 - ローカルD1/R2はrun専用の使い捨て。メール配送は `unavailable`、実Provider・実費・remote環境には接続しない。
-- メール確認・招待の受け入れ・AI実行の成功は `launch --synthetic` で起動したrunで確かめる。確認メールと招待はrun専用のローカル受信箱（D1の `verify_app_outbox`）に書かれ、シナリオの `outbox(種類, 宛先)` で読む。`mail` だけが合成Providerで実行できる。外部への送信・実費は発生しない。
+- メール確認・招待の受け入れ・AI実行の成功は `launch --synthetic` で起動したrunで確かめる。確認メールと招待はrun専用のローカル受信箱（D1の `verify_app_outbox`）に書かれ、シナリオの `outbox(種類, 宛先)` で読む。合成Providerで実行できるのは `mail`・`seisaku`・`youroku` で、画像の App（`nurie`・`illust`）と renraku は実行できない。外部への送信・実費は発生しない。
 - 確認済みの利用者と園は `seed-user --verified --garden <園名> --role <owner|admin|member>` で作る。これは前提データで、登録やメール確認の証跡にしない。
 - シナリオの中でも、`seed({ verified, garden, role })` で利用者を、`joinGarden(利用者, { garden, role })` でその利用者の別の園を作れる。run の既定の利用者（`account()` が返す人）には加えないので、ほかのシナリオに影響しない。
 
