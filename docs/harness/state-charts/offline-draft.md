@@ -1,6 +1,6 @@
 # オフライン下書きの状態遷移
 
-利用者が通信できないときに端末へ一時保存する下書きの状態。実装は `packages/features/src/offline/offline-draft.ts`。`tests/offline-draft-property.test.mjs` が、ランダムな操作列（保存・更新・時間経過・ログアウト・アカウント切替・園の下書き消去）を実装と単純なモデルの両方に与え、結果が一致することと下の不変条件を検査する。再送を止める理由の一覧は、実装の `OfflineDraftResendBlockedReason` と一致することをテストで検査する。
+利用者が通信できないときに端末へ一時保存する下書きの状態。実装は `packages/features/src/offline/offline-draft.ts`。`tests/offline-draft-property.test.mjs` が、ランダムな操作列（保存・更新・時間経過・ログアウト・アカウント切替・園の下書き消去）を実装と単純なモデルの両方に与え、結果が一致することと下の不変条件を検査する。図の辺（「消去」へ入る辺は末尾の `[理由]` ごと）は、同じテストが実装の操作（保存・更新・再送の判定・受付後の消去・期限切れ・ログアウトと切替・破棄・園の下書き消去）で観測した遷移と一致することを検査する。「保持」の辺は、止められた下書きが残り、条件が整えば再送できることで確かめる。再送を止める理由の一覧は、実装の `OfflineDraftResendBlockedReason` と一致することをテストで検査する。
 
 関連: REQ-PLAT-02（T-OFF-01）。
 
@@ -18,9 +18,10 @@ stateDiagram-v2
   deciding --> blocked : いずれかの条件を満たさない
   blocked --> saved : 条件が整うまで保持
   resending --> cleared : 送信を受け付けた
-  saved --> cleared : 7日を過ぎた
-  saved --> cleared : ログアウト・アカウント切替
-  saved --> cleared : 利用者が下書きを破棄
+  saved --> cleared : 7日を過ぎた [expired]
+  saved --> cleared : ログアウト・アカウント切替 [signout]
+  saved --> cleared : 利用者が下書きを破棄 [discard]
+  saved --> cleared : 園の下書きをまとめて消去 [scope]
   cleared --> [*]
 ```
 
