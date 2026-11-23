@@ -27,7 +27,7 @@ Preconditions:
 - owner: `seed-user --verified --garden 検証ひまわり園 --role owner`。
 - member の拒否を見るときは別の利用者を `--role member` で seed する（`--garden` は新しい園を作るため、同じ園に入れる操作は未対応）。
 
-- **管理画面。** シナリオは未作成。owner でログインし、ナビ「園の管理」で見出し「園の管理」「メンバー」「招待履歴」が見えることを `step` で残す。
+- **管理画面。** 専用のシナリオはない。`garden-invitation-manage` と `garden-switch-leave` が owner で `/members` を開き、見出し「メンバーを招待」まで確かめる。見出し「メンバー」「招待履歴」はシナリオでは確かめていないので、必要なら owner でナビ「園の管理」を開いて `step` で残す。
 - **招待の送信と受け入れ。** `launch --synthetic` と owner の seed のあと `node scripts/verify-app.mjs run garden-invitation-accept`。`members › ボタン「招待を送信」`で201、招待履歴の行に「配送済み」。`login › ボタン「この端末からログアウト」`で owner を終え、招待先を画面から登録・メール確認・ログインする。受信箱の招待リンクを開くと URL の fragment は消え、`invitation › ボタン「招待を受け入れる」`で `role=status`「招待を受け入れました」。リンク「ホームを開く」でホームに招待元の園名が出る。
 - **招待の管理と member の拒否。** 同じ前提で `node scripts/verify-app.mjs run garden-invitation-manage`。送信直後の `members › ボタン「再送」` は `role=alert`「再送間隔が短すぎます。しばらく待ってください。」で、新しい招待リンクは届かない。`members › ボタン「取消」` は確認ダイアログを中止すると取り消されず、確定すると行が `revoked` になり、`role=status`「操作を反映しました。」が出て「再送」が押せなくなる。61秒待ってからの「再送」は 202 で、行に「操作を反映しました。」が出て、受信箱に新しい招待リンクが届く。招待先を登録・確認・ログインし、再送前の古いリンクで「招待を受け入れる」と `role=alert`「招待リンクが無効か、招待先と異なるアカウントです。」、新しいリンクでは「招待を受け入れました」。受け入れた member で `/members` を開くと `role=alert`「園の管理画面はownerまたはadminのみ利用できます。」。再送の間隔待ちがあるので約80秒かかる。
 - **member の拒否（単独）。** member でログインして `/members` を開き、`role=alert` の文言を確かめる。
