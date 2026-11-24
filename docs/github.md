@@ -72,7 +72,7 @@ node scripts/stack-sync.mjs --branch codex/issue-225-next --merged <前の PR �
 - `docs/requirements/v0.6/`、過去のHIRANO検証証跡、vendor原文・manifest・hash・licenseは履歴として維持する。
 - `scripts/linear` は認証・通信前に終了64で拒否する。実装イシューの読み書きは [Linear手順](linear.md) の Linear MCP または Linear 公式の手順を使う。ラッパは復活させない。
 - 既存の GitHub Issue を API・CLI・スクリプト・MCP等の自動化経由で削除しない。追跡先の変更を理由に close しない。本人が既存 Issue の取りやめを明示したときだけ、理由をコメントして読み戻し、`gh issue close N --repo dooochi8/minori_v2 --reason "not planned"` のあと読み戻す。完全削除はユーザー本人が GitHub UI で行う。
-- GitHub Free・追加予算0、PR経由、main直接push禁止を維持する。既存のmerge・deploy・実費利用の承認条件は変更しない。秘密情報はコミットしない。tokenのscope追加、ActionsによるProject同期、有料アプリは要求・導入しない。
+- GitHub Pro（2026-11-23から）と Actions の spending limit $5、PR経由、main直接push禁止を維持する。既存のmerge・deploy・実費利用の承認条件は変更しない。秘密情報はコミットしない。tokenのscope追加、ActionsによるProject同期、有料アプリは要求・導入しない。
 
 ## ローカル検査
 

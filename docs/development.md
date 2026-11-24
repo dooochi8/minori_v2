@@ -3,10 +3,10 @@
 ## Repository settings
 
 - GitHub repositoryはprivate。
-- 実装イシューは [Linear](linear.md)、PR・CI・レビュー・マージは [GitHub](github.md)。GitHub Free・追加予算0を維持する。共有 GitHub Project #3 は実装進捗の正本にしない。
+- 実装イシューは [Linear](linear.md)、PR・CI・レビュー・マージは [GitHub](github.md)。GitHub Pro（2026-11-23から）と Actions の spending limit $5 を維持する。共有 GitHub Project #3 は実装進捗の正本にしない。
 - merge commitは無効、squash mergeとrebase mergeは有効。
 - マージ後の作業ブランチは自動削除する。
-- 現在のGitHubプランではprivate repositoryのbranch protectionを設定できない。プラン変更までは `AGENTS.md` の「初期セットアップ以外はPR経由」を運用ルールとして守る。
+- GitHub Pro では private repository にも branch protection と ruleset を設定できる。2026-11-24 18:33 JST の読み取りでは未設定だった（`GET branches/main/protection` は 404「Branch not protected」、`GET rulesets` は 200 で `[]`）。設定の有無にかかわらず、`AGENTS.md` の「初期セットアップ以外はPR経由」と main への直接push禁止を運用ルールとして守る。
 
 ## Before implementation
 

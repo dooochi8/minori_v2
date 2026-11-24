@@ -62,7 +62,7 @@ PR、CI、レビュー（Thermos を含む）、マージの手順は `docs/gith
 - PRに対応する Linear イシュー ID（例 `HIRANO-123`）を書き、目的、変更内容、検証結果、画面変更、残課題を記載する。
 - Linear は、PR タイトルにイシュー ID がある PR がマージされると、GitHub 連携で自動的に Done になる。PR がイシューの完了条件をすべて満たすときだけ、タイトルに `(HIRANO-123)` を書く。実環境確認や人の受入など、PR の外に完了条件が残るときは、タイトルに ID を入れず（ブランチ名は `codex/issue-123-…` のままでよい。Linear が結び付ける `hirano-123` の形はブランチ名に入れない）、本文に `Part of HIRANO-123` と書く。この書き方ならマージしても状態は変わらない。どちらの場合も、マージ後に同じイシューの状態を読み戻す。
 - 既存の GitHub Issue に触れる PR は、受入完了まで `Refs #N` を使い、自動closeキーワードを使わない。PR のマージで既存 GitHub Issue を close しない。
-- 初期セットアップ以外で `main` へ直接pushしない。GitHub Free・追加予算0を維持し、既存のmerge・deploy・実費利用の承認条件は変更しない。
+- 初期セットアップ以外で `main` へ直接pushしない。GitHub Pro（2026-11-23から）と Actions の spending limit $5 を維持し、既存のmerge・deploy・実費利用の承認条件は変更しない。
 
 ## Implementation and verification
 
