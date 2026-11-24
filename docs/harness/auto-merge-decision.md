@@ -51,7 +51,7 @@ CI のチェック名（`.github/workflows/ci.yml` の job name）:
 - `DB tests`
 - `Build Web and API workspaces`
 
-注意: HIRANO-539 以降、draft の PR ではこれらのジョブは skipped になる。C1 の判定は Ready for review 後の実行だけを対象にし、skipped を success とみなさない。
+注意: HIRANO-539 以降、draft の PR ではこれらのジョブは skipped になる。C1 の判定は Ready for review 後の実行だけを対象にし、skipped を success とみなさない。また draft で skipped になったとき、matrix のジョブは展開されず、チェック名が `API tests (${{ matrix.shard }}/3)` の1件になる（PR #266 の check runs で確認）。必須チェックを後で設定するときは、展開後の3つの名前と、集約の `API tests` のどちらを指定するかを決める。
 
 ### 判定を出す場所（表示先）の候補
 
