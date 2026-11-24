@@ -67,7 +67,7 @@ function parseGlobs(value) {
   return (value ?? "").split(",").map((part) => part.trim()).filter(Boolean);
 }
 
-function trackedFiles() {
+export function trackedFiles() {
   return execFileSync("git", ["ls-files"], { encoding: "utf8" }).split("\n").filter(Boolean);
 }
 
