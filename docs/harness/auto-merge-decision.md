@@ -12,15 +12,15 @@
 
 | 前提 | 状態 | 根拠 |
 |---|---|---|
-| 段階1の検査が CI の必須チェックになっている | **未設定**。CI では全ジョブが回るが、必須チェックとして強制されていない | main は unprotected。`allow_auto_merge` は false。GitHub Free の private リポジトリでは branch protection と rulesets を設定できず、REST API は 403（"Upgrade to GitHub Pro or make this repository public"、2026-11-22、HIRANO-539）。このセッションでは GitHub API を再取得していない |
+| 段階1の検査が CI の必須チェックになっている | **未設定**。CI では全ジョブが回るが、必須チェックとして強制されていない | dooochi8 のプランは 2026-11-23 から GitHub Pro で、private のまま branch protection と rulesets を設定できる。2026-11-24 18:33 JST の読み取りでは、`GET repos/dooochi8/minori_v2/branches/main/protection` は HTTP 404（"Branch not protected"）、`GET repos/dooochi8/minori_v2/rulesets` は HTTP 200 で空配列 `[]`。必須チェックは未設定のまま。`allow_auto_merge` は false。2026-11-22 の 403（"Upgrade to GitHub Pro or make this repository public"、HIRANO-539）は Free のときの結果で、いまは当てはまらない |
 | baseline が縮み続けている | 満たす | [docs/verification.md](../verification.md)「段階3の前提条件の照合」 |
 | 段階2の完了条件を満たしている | 満たす | 同上 |
 | 検証が決定論的である | **537待ち**。`{{537: 決定論的の判定}}` | HIRANO-537。中間集計（2026-11-22）では、11/21 以降の CI 16回で flaky 0、打ち切りは API tests の分割前の1回だけ。確定値は 537 の最終集計で埋める。`docs/verification.md` の該当行は 537 が更新する |
 | エージェントのPRが人間のレビューで大きく直されていない | 満たす | docs/verification.md |
 | 秘密情報と権限が分かれている | 満たす | docs/verification.md |
-| Actions の利用枠が足りている | **未確認**。2026-11-22 に PR #263 の全ジョブが開始されずに失敗した（"recent account payments have failed or your spending limit needs to be increased"） | HIRANO-537 のコメント。利用枠の消費か支払いかは、所有者が Billing で確認する |
+| Actions の利用枠が足りている | **未確認**。Actions の spending limit（予算の上限）は所有者が $5 に設定している。2026-11-22 に PR #263（`74a0bb3`）の全ジョブが開始されずに失敗した（"recent account payments have failed or your spending limit needs to be increased"） | HIRANO-537 のコメント。利用枠の消費か支払いかは、所有者が Billing で確認する（4章） |
 
-まとめ: C1 は必須チェックの強制を要しないため、決定論的の判定と利用枠の確認がそろえば開始を検討できる。C2 以降は「必須チェックの強制」が未設定のままでは前提を満たさない（3章）。
+まとめ: C1 は必須チェックの強制を要しないため、決定論的の判定と利用枠の確認がそろえば開始を検討できる。C2 以降は「必須チェックの強制」が未設定のままでは前提を満たさない。ただし Pro になったので、プラン変更なしで設定できる（3章）。設定はリポジトリ設定の変更で、所有者の判断が要る。
 
 ## 2. C1 の判定方法の案
 
@@ -70,11 +70,13 @@ GitHub の自動マージ機能（`allow_auto_merge`）は、branch protection �
 
 | 手段 | 費用 | 必要な権限・判断 | 影響 |
 |---|---|---|---|
-| A. プラン変更（GitHub Pro） | 月額は公式の価格表で所有者が確認する（このセッションでは Pro の現行価格を公式ページで確認できなかった）。追加予算0の方針の変更が要る | 所有者の課金判断。AGENTS.md の「追加予算0」の改訂 | private のまま protected branches と必須チェックが使える。Pro の Actions 利用枠も Free より大きい（公式の記載は月 $18 相当の included compute usage） |
+| A. branch protection または rulesets で必須チェックを強制する | 追加費用なし（2026-11-23 から Pro で、private のまま使える） | 所有者によるリポジトリ設定の変更（main の branch protection か ruleset の作成）。どのチェック名を必須にするか（2章の注意: matrix の展開後の3つか、集約の `API tests` か）。AGENTS.md の「GitHub Free」の記述は現在のプランと合わないため、改訂するかも所有者が決める | 必須チェックを通らない PR はマージできなくなり、`allow_auto_merge` が CI を待つ前提ができる。draft で skipped のチェックや、ドキュメントだけの PR で CI を省く案（4章）との組み合わせを決める必要がある |
 | B. リポジトリの公開 | 0。public リポジトリでは標準ランナーの Actions は無料 | 公開範囲の判断。履歴全体の秘密情報の確認 | branch protection と rulesets が使え、Actions 分数の制約もなくなる。コード・履歴・docs・Issue・PR が誰でも読める。公開は取り消しても複製やキャッシュが残りうる |
 | C. Actions で条件を再検査し、API でマージ | 0（ただし Actions 分数を追加で使う） | ワークフローの追加（CI 変更）と、`permissions` を現在の `contents: read` から `contents: write` と `pull-requests: write` へ広げること | 強制ではなく「正しい経路」を作るだけ。人や他の経路が直接マージすることは止められない。`GITHUB_TOKEN` で行ったマージは他のワークフローを起動しない（いまは push トリガーのワークフローがないため直接の影響はない） |
 
-どれも人間の判断事項で、この文書では選ばない。A と B は必須チェックを本当に強制できる。C は追加費用なしで済むが、強制にはならない。
+どれも人間の判断事項で、この文書では選ばない。A と B は必須チェックを本当に強制できる。C は強制にならない。
+
+Free の前提では「必須チェックを強制する手段にはプラン変更か公開が要り、現実に選べるのは C1 まで」だった。Pro になったため、この前提はもう成り立たない。A は追加費用も公開も要らない C2 の候補になった。残る条件は、所有者がリポジトリ設定を変えるかどうかと、決定論的の判定・利用枠（1章）である。C1 から始めるか、A を設定して C2 を検討するかは、所有者が決める。
 
 ## 4. Actions 分数の見積りと確保方法
 
@@ -82,12 +84,16 @@ GitHub の自動マージ機能（`allow_auto_merge`）は、branch protection �
 
 GitHub の現行の説明では、利用枠は分数ではなく金額で表される。
 
-- GitHub Free: private リポジトリの標準ランナーに月 $12 相当の included compute usage。
-- GitHub Pro: 月 $18 相当。
+- GitHub Pro（2026-11-23 からの dooochi8 のプラン）: private リポジトリの標準ランナーに月 $18 相当の included compute usage。
+- GitHub Free（2026-11-22 まで）: 月 $12 相当。
 - Linux 2-core の単価は $0.006/分（GitHub の価格計算機）。$12 は Linux 2-core で約2,000分に当たる（計算値）。
 - public リポジトリの標準ランナーは無料。
 
 このセッションからは docs.github.com に直接接続できず、検索結果の要約と価格計算機から上の値を得た。所有者が Billing と公式文書で確認すること。Billing の操作（支払い方法、spending limit、プラン）はこの文書の作業では行っていない。
+
+### spending limit（予算の上限）
+
+Actions の spending limit は所有者が $5 に設定している。included compute usage を使い切ると、上限の $5 までは課金で実行される。$5 も使い切ると、新しいジョブは開始されない。2026-11-22 の `74a0bb3`（PR #263）では、全ジョブがこの形で開始されずに失敗した（"recent account payments have failed or your spending limit needs to be increased"。利用枠と支払いのどちらが原因かは未確認）。開始されなかったジョブは失敗として表示されるため、必須チェックを設定した後は、上限に達するとマージもできなくなる。上限の変更を含め、Billing の変更は所有者が行う。
 
 ### 1回の CI の見積り
 
@@ -114,7 +120,7 @@ HIRANO-539（draft では CI を走らせない）で、draft の間の push は
 
 1. draft の運用を続け、Ready 化の回数を減らす（実施済みの HIRANO-539 の効果を 537 で測る）。
 2. ドキュメントだけの PR で CI を省く（paths-ignore 等）。CI の変更で、必須チェックを後で付けると skipped の扱いと衝突しうる。
-3. 利用枠を増やす: プラン変更（3章 A）、spending limit の設定（追加予算）、公開（3章 B）。いずれも所有者の判断。
+3. 利用枠を増やす: spending limit の $5 を上げる（追加予算）、公開（3章 B）。いずれも所有者の判断。
 
 537 への依頼: 12/6 の最終集計で、上の表の空欄（ジョブごとの所要時間、1回の分数、月の実行回数）と、11/22 の開始されなかった失敗の原因（利用枠か支払いか）を記録してほしい。
 

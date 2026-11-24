@@ -6,7 +6,7 @@
 
 ## いまの前提（2026-11-15 JST）
 
-注記: この表は 2026-11-15 時点のもので古い。CI のジョブ構成、branch protection の状況、Actions の利用枠など、12/6 の判断に使う最新の状態は [auto-merge-decision.md](auto-merge-decision.md) を参照する。
+注記: この表は 2026-11-15 時点のもので古い。CI のジョブ構成、branch protection の状況、Actions の利用枠など、12/6 の判断に使う最新の状態は [auto-merge-decision.md](auto-merge-decision.md) を参照する。GitHub のプランは 2026-11-23 以降 Pro で、表の Free の行は古い。
 
 | 項目 | 現状 | 段階3への影響 |
 |---|---|---|
