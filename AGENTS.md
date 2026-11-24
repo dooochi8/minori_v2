@@ -84,6 +84,29 @@ PR、CI、レビュー（Thermos を含む）、マージの手順は `docs/gith
 
 `harness-baseline.json` は既存違反の上限であり、増やさない。違反を直したら `node scripts/harness-check.mjs --prune` で上限を下げる。新しい違反をbaselineへ足して通さない。
 
+## inner 実行（kashira ループ）
+
+kashira（outer）が fire して起動された実行では、返事を PR 本文と Linear のコメント・ラベルだけで返す。中継サーバーはない。kashira の読み方は [docs/harness/inner-outer-loop.md](docs/harness/inner-outer-loop.md)。
+
+- 開始時に、Linear イシューへ `inner:working` を付ける。ほかの `inner:*` が付いていれば外す。
+- draft PR を出したら `inner:review` に付け替え、定型コメントを1件書く。止まるときは `inner:blocked` に付け替え、同じ形式のコメントを書く。再 fire で再開したら `inner:working` に戻す。
+- Linear で触るのはコメントと `inner:*` ラベルだけ。状態・担当・親は変えない。
+- 定型コメントは、先頭行を `inner-report v1` とし、次のキーを固定の順で書く。値を持たないキーは `なし` と書く。
+
+```text
+inner-report v1
+issue: HIRANO-123
+status: review | blocked
+pr: #N <URL>
+head: <コミットSHA>
+verify: exit=<終了コード> tests=<件数> (CI=true pnpm verify)
+blocked: なし | <理由を1行>
+next: <kashira に期待すること>
+```
+
+- 実行していない検査は `verify: 未実行 (<理由>)` と書く。成功として書かない。
+- 書いたあと、コメントとラベルを読み戻す。
+
 ## Emilスキルの使い分け
 
 全13本の用途と呼び出しは `docs/emil-skills.md`。Webの動きは `animate`、Expoは `animate-expo`、モバイルWebは `mobile-native`、Swiftは `write-swift`。レビューや改善計画の依頼だけで実装へ進めない。
