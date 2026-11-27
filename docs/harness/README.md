@@ -17,6 +17,7 @@
 | プロパティテスト | `tests/*-property.test.mjs`、`apps/api/tests/invitation-property.test.mjs` | 重要フローの不変条件をランダムな操作列で検査（[説明](property-testing.md)） | 反例を最小化して表示 |
 | 状態遷移図 | [state-charts/](state-charts/) | 利用者から見たAI実行・オフライン下書き・招待の状態 | 図の状態・辺をコードと照合 |
 | モデル検査の提案 | [model-checking.md](model-checking.md) | TLA+ 等の費用対効果と段階（未実装） | — |
+| 指摘の台帳 | [mistakes.md](mistakes.md) | レビュー指摘と繰り返すミスを分類キーで記録し、2回目で `mistake-to-rule` を起動する | `scripts/mistakes-check.mjs`（`tests/mistakes-check.test.mjs`） |
 
 ## 流れ
 
