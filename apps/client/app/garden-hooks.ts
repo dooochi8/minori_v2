@@ -62,14 +62,14 @@ export function useGardens(options: UseGardensOptions = {}) {
     setRecord(next);
   }, [identity]);
 
-  const refresh = useCallback(() => {
+  const load = useCallback((presentation: "show_loading" | "keep_current") => {
     if (!enabled) return;
     if (scopeRef.current.identityKey !== identity || gardenSelection.generation() !== epoch) return;
     const attempt = guard.begin();
     controllerRef.current?.abort();
     const controller = new AbortController();
     controllerRef.current = controller;
-    publish({ kind: "loading" });
+    if (presentation === "show_loading" || stateRef.current.state.kind !== "ready") publish({ kind: "loading" });
 
     void fetchGardens(fetch, controller.signal, identity)
       .then((result) => {
@@ -104,6 +104,8 @@ export function useGardens(options: UseGardensOptions = {}) {
         }
       });
   }, [enabled, scopeRef, guard, onUnauthorized, publish, identity, epoch]);
+  const refresh = useCallback(() => { load("show_loading"); }, [load]);
+  const revalidate = useCallback(() => { load("keep_current"); }, [load]);
 
   const prepareChoice = useCallback((fromGardenId: string, toGardenId: string): GardenChoice | null => {
     let consumed = false;
@@ -141,7 +143,7 @@ export function useGardens(options: UseGardensOptions = {}) {
 
   const state: GardenState = options.enabled === false ? { kind: "unconnected" }
     : record.identity === identity && record.epoch === epoch ? record.state : { kind: "loading" };
-  return { state, refresh, choose, prepareChoice };
+  return { state, refresh, revalidate, choose, prepareChoice };
 }
 
 export function useDisplayedGardenChoice(

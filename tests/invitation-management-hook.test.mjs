@@ -78,3 +78,29 @@ test("最初の読み込みと園の切替では、これまでどおり読み�
   assert.deepEqual(view.seen.slice(0, 2), ["unconnected", "loading"]);
   await view.unmount();
 });
+
+test("サーバーがRole変更を拒否したら、一覧を読み込み直して最新の権限で表示する", async () => {
+  let listCalls = 0;
+  let roleCalls = 0;
+  const request = async (input) => {
+    const path = String(input);
+    if (path.endsWith("/management/members")) {
+      listCalls += 1;
+      return json({ ...identity, members: [member] });
+    }
+    if (path.endsWith("/invitations")) return json({ ...identity, invitations: [invitation] });
+    if (path.endsWith("/role")) {
+      roleCalls += 1;
+      return json({ code: "MEMBERSHIP_FORBIDDEN" }, 403);
+    }
+    throw new Error(`想定しない要求: ${path}`);
+  };
+  const view = await mountManagement(request);
+  let result = null;
+  await act(async () => { result = await view.current().changeRole("membership-a", "admin"); });
+  assert.deepEqual(result, { kind: "forbidden" });
+  assert.equal(roleCalls, 1);
+  assert.equal(listCalls, 2, "拒否のあとに一覧を読み込み直す");
+  assert.equal(view.current().state.kind, "ready");
+  await view.unmount();
+});
