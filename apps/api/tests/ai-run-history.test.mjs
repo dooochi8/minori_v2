@@ -106,7 +106,7 @@ test("履歴routerはSession・現所属・本人scopeを再確認し、projecti
     assert.equal(invalid.status, 400, query);
   }
   assert.equal((await app.request("/organizations/garden-a/ai-runs?from=2000-01-01T00:00:00%2B09:00")).status, 200);
-  assert.deepEqual(calls.at(-1).filter.from, "1999-12-31T15:00:00.000Z");
+  assert.deepEqual(calls.filter((call) => call.filter !== undefined).at(-1).filter.from, "1999-12-31T15:00:00.000Z");
   const denied = await app.request("/organizations/garden-b/ai-runs");
   assert.equal(denied.status, 403);
 });
