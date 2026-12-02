@@ -5,7 +5,7 @@ export const screens = ["members", "login", "invitation"];
 
 const RESEND_INTERVAL_MS = 61_000;
 
-export default async function gardenInvitationManage({ page, run, step, login, outbox, expect }) {
+export default async function gardenInvitationManage({ page, run, step, login, logout, registerVerified, outbox, expect }) {
   expect(run.synthetic, "`launch --synthetic` で起動した run が必要");
   const owner = run.seeded.findLast((record) => record.verified && record.garden?.role === "owner");
   expect(owner, "seed-user --verified --garden <園名> --role owner で作った owner が必要");
@@ -61,21 +61,8 @@ export default async function gardenInvitationManage({ page, run, step, login, o
   expect(secondLink !== firstLink, "再送で新しい招待リンクが届くはず");
   await step("members › ボタン「再送」（間隔のあと）→ 新しい招待リンク", { screen: "members" });
 
-  await page.goto("/login");
-  await page.getByRole("button", { name: "この端末からログアウト", exact: true }).click();
-  await page.getByRole("button", { name: "ログイン", exact: true }).waitFor();
-  await page.goto("/register");
-  await page.getByLabel("お名前", { exact: true }).fill("招待された職員");
-  await page.getByLabel("メールアドレス", { exact: true }).fill(invitee.email);
-  await page.getByLabel("パスワード", { exact: true }).fill(invitee.password);
-  await page.getByRole("checkbox", { name: "利用規約とプライバシーポリシーに同意します" }).check();
-  await page.getByRole("button", { name: "確認待ちアカウントを作成", exact: true }).click();
-  await page.getByRole("status").filter({ hasText: "登録を受け付けました" }).waitFor();
-  await page.goto(await outbox("verification", invitee.email));
-  await page.getByRole("button", { name: "メールアドレスを確認する", exact: true }).click();
-  await page.getByRole("status").filter({ hasText: "確認が完了しました" }).waitFor();
-  expect(await login(invitee) === 200, "招待先のログインに失敗した");
-  await page.getByText("SIGNED IN", { exact: true }).waitFor();
+  await logout();
+  await registerVerified({ name: "招待された職員", ...invitee });
 
   await page.goto(firstLink);
   await page.getByRole("button", { name: "招待を受け入れる", exact: true }).click();
