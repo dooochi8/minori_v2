@@ -4,6 +4,7 @@ import { TextClientError, type TextClient, type TextSnapshot } from "../text-gen
 import { useKeyedLayoutSubscription } from "../platform/use-keyed-subscription.js";
 import { useLatest } from "../platform/use-latest.js";
 import { useScheduledTask } from "../platform/use-scheduled-task.js";
+import { TextResultBody } from "../text-result/components.js";
 import { markLeaveSaveFailed, takeLeaveSaveFailed } from "./leave-save-notice.js";
 import { createTextEditorTarget, textEditorSeed, textEditorState, textEditorCopy, type TextEditorTarget, type TextEditorSeed, type TextEditorState, type TextEditorOperation, type TextField } from "./persistent-editor-model.js";
 export type { TextEditorTarget, TextEditorSeed, TextEditorState, TextEditorOperation, TextField } from "./persistent-editor-model.js";
@@ -187,7 +188,7 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
       <button type="button" disabled={busy || Boolean(failed)} onClick={() => { void act("share", "organization"); }}>園内に共有</button>
       <button type="button" disabled={busy || Boolean(failed)} onClick={() => { void act("share", "administrators"); }}>管理者に共有</button>
       <ul>{value.versions.map((version) => <li key={version.version}>保存版 {version.version} <button type="button" disabled={busy || Boolean(failed)} onClick={() => { void act("restore", version.version); }}>この版に戻す</button></li>)}</ul>
-      {value.snapshot?.status === "active" ? <section aria-label="共有snapshot"><p>共有しました。下書きを変更しても共有した内容は変わりません。</p><p>共有ID {value.snapshot.id}</p><pre>{value.snapshot.content}</pre><button type="button" disabled={busy || Boolean(failed)} onClick={() => { void act("revoke"); }}>共有を解除</button></section> : null}
+      {value.snapshot?.status === "active" ? <section aria-label="共有snapshot"><p>共有しました。下書きを変更しても共有した内容は変わりません。</p><TextResultBody featureId={client.scope.featureId} content={value.snapshot.content} /><button type="button" disabled={busy || Boolean(failed)} onClick={() => { void act("revoke"); }}>共有を解除</button></section> : null}
     </> : !failed ? <p role="status">下書きを取得しています…</p> : null}
     {failed ? <button type="button" onClick={reload}>保存内容を再読込</button> : null}
   </section>;

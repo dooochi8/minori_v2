@@ -1,3 +1,4 @@
+import "../text-result/styles.css";
 import "../ai-results/results.css";
 
 import { AppFrame, SessionEntry } from "../app-shell";

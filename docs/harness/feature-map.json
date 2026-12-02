@@ -393,7 +393,8 @@
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/garden-selector.tsx",
-        "apps/client/app/image-generation/components.tsx"
+        "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
         "headings": [
@@ -442,7 +443,8 @@
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/garden-selector.tsx",
-        "apps/client/app/image-generation/components.tsx"
+        "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
         "headings": [
@@ -628,7 +630,8 @@
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/garden-selector.tsx",
-        "apps/client/app/image-generation/components.tsx"
+        "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
         "headings": [
@@ -663,7 +666,8 @@
       "sharedComponents": [
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/app-shell.tsx",
-        "apps/client/app/image-generation/components.tsx"
+        "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
         "headings": [],
@@ -890,6 +894,22 @@
           "共有snapshot",
           "再読込前の未保存の編集"
         ],
+        "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/text-result/components.tsx",
+      "usedBy": [
+        "illust",
+        "nurie",
+        "run",
+        "runs"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
         "links": []
       }
     }

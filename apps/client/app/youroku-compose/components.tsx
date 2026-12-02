@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import { useUnmount } from "../platform/use-unmount.js";
 
+import { TEXT_FIELD_LABELS } from "../text-result/model";
 import { YOUROKU_GRADES, YOUROKU_OUTPUT_FIELDS, parseYourokuInput, yourokuInputToWire, YOUROKU_TEXT_MAX_LENGTH, type YourokuOutputField } from "@minori/contracts";
 
 import { GardenSelector } from "../garden-selector";
@@ -13,11 +14,7 @@ import { useTextGeneration, type TextRunReceipt } from "../text-generation/hooks
 import { YourokuLeaveDialog, useYourokuNavigationGuard } from "./navigation-guard";
 import { createYourokuCheckState, reduceYourokuCheck } from "./phases";
 
-const OUTPUT_LABELS = {
-  draft: "文案",
-  cautions: "注意点",
-  revision_candidates: "修正候補",
-} as const satisfies Record<YourokuOutputField, string>;
+const OUTPUT_LABELS = TEXT_FIELD_LABELS.youroku;
 
 type CopyState =
   | Readonly<{ field: YourokuOutputField; kind: "success" }>

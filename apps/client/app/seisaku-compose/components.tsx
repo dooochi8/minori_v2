@@ -6,6 +6,7 @@ import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import { useUnmount } from "../platform/use-unmount.js";
 import { useLocation } from "react-router";
 
+import { TEXT_FIELD_LABELS } from "../text-result/model";
 import { parseSeisakuInput, seisakuInputToWire, SEISAKU_OUTPUT_FIELDS, type SeisakuOutputField } from "@minori/contracts";
 
 import { GardenSelector } from "../garden-selector";
@@ -17,17 +18,7 @@ import { createSeisakuEditor, editSeisakuField, seisakuDraftError, seisakuAccess
 import { SeisakuLeaveDialog, SeisakuRecoveryDialog, useSeisakuNavigationGuard } from "./navigation-guard";
 import { createSeisakuCheckState, reduceSeisakuCheck } from "./phases";
 
-const OUTPUT_LABELS = {
-  title: "タイトル",
-  materials: "材料",
-  preparation: "準備",
-  steps: "手順",
-  duration: "時間",
-  aim: "ねらい",
-  safety_notes: "安全注意",
-  how_to_play: "遊び方",
-  arrangement: "アレンジ",
-} as const satisfies Record<SeisakuOutputField, string>;
+const OUTPUT_LABELS = TEXT_FIELD_LABELS.seisaku;
 
 type CopyState =
   | Readonly<{ field: SeisakuOutputField; kind: "success" }>

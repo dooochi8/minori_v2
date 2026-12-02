@@ -1,3 +1,4 @@
+import "../text-result/styles.css";
 import "../youroku-compose/styles.css";
 import "../shared-form/styles.css";
 

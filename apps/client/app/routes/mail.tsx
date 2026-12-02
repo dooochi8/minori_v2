@@ -1,3 +1,4 @@
+import "../text-result/styles.css";
 import "../mail-compose/styles.css";
 import "../shared-form/styles.css";
 

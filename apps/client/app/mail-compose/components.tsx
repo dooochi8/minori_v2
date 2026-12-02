@@ -13,6 +13,7 @@ import { attachMailSource, createMailManualEdit, editMailManualField, mailRunLoc
 import { PersistentTextEditor, useTextEditorTarget, type TextEditorState } from "../shared-form/persistent-editor";
 import { mailEditorCanSwitch, mailEditorSeed, mailEditorNeedsSave, mailAcceptanceNavigation, reconcileMailAttempt, type MailGenerationAttempt } from "./editor-handoff";
 import { MailGenerationResult } from "./generation-result";
+import { TEXT_FIELD_LABELS } from "../text-result/model";
 
 import { useAiRunDetail, type AiRunPageError } from "../ai-results/hooks";
 import { GardenSelector } from "../garden-selector";
@@ -508,7 +509,7 @@ export function MailComposeForm({
 
       {editorNeedsSave && readyEditor !== null && !readyEditor.dirty ? <p role="status">編集を元に戻した場合は「版を保存」で確定してから、別の結果へ移動・再生成してください。</p> : null}
       {editorTarget !== null ? <fieldset className="shared-form mail-compose-persistent" disabled={generation.busy}>
-        <PersistentTextEditor target={editorTarget} {...(seed ? { initialDraft: seed } : {})} fieldLabels={{ subject: "件名", body: "本文" }} copyFields={["subject", "body"]} onUnauthorized={revoke} onChange={(state) => {
+        <PersistentTextEditor target={editorTarget} {...(seed ? { initialDraft: seed } : {})} fieldLabels={TEXT_FIELD_LABELS.mail} copyFields={["subject", "body"]} onUnauthorized={revoke} onChange={(state) => {
           if (state.target !== editorTarget) return;
           const needsSave = mailEditorNeedsSave(editorStateRef.current, state, editorNeedsSaveRef.current);
           editorNeedsSaveRef.current = needsSave; setEditorNeedsSave(needsSave);
