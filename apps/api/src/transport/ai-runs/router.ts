@@ -171,8 +171,6 @@ interface HistoryQuery {
   readonly filter: AiRunHistoryFilter;
 }
 
-const HISTORY_QUERY_KEYS = new Set(["limit", "cursor", "featureId", "from", "to"]);
-
 function singleParam(url: URL, name: string): string | null | undefined {
   const values = url.searchParams.getAll(name);
   if (values.length > 1) return undefined;
@@ -181,7 +179,6 @@ function singleParam(url: URL, name: string): string | null | undefined {
 
 function parseHistoryQuery(request: Request): HistoryQuery | null {
   const url = new URL(request.url);
-  if ([...url.searchParams.keys()].some((key) => !HISTORY_QUERY_KEYS.has(key))) return null;
   const rawLimit = singleParam(url, "limit");
   const cursor = singleParam(url, "cursor");
   const featureId = singleParam(url, "featureId");

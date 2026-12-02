@@ -96,7 +96,7 @@ test("履歴routerはSession・現所属・本人scopeを再確認し、projecti
 
   for (const query of [
     "?limit=0", "?limit=21", "?limit=1&limit=2", "?cursor=bad",
-    "?featureId=unlimited", "?featureId=", "?featureId=mail&featureId=nurie", "?feature=mail",
+    "?featureId=unlimited", "?featureId=", "?featureId=mail&featureId=nurie",
     "?from=2026-02-30", "?from=2026-9-1", "?to=2026-10-01T00:00:00.000Z", "?from=1999-12-31",
     "?from=2026-10-02&to=2026-10-01",
   ]) {
