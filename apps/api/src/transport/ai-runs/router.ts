@@ -8,9 +8,8 @@ import {
 import { RUN_STATUSES, type AiRun } from "../../domain/ai/run.js";
 import { decodeAiRunHistoryCursor } from "./history-cursor.js";
 import {
-  isAiFeatureId,
-  isJstDate,
   matchesAiRunHistoryFilter,
+  parseAiRunHistoryFilter,
   type AiRunHistoryFilter,
 } from "./history-filter.js";
 
@@ -196,11 +195,8 @@ function parseHistoryQuery(request: Request): HistoryQuery | null {
   }
   const limitText = rawLimit ?? String(DEFAULT_HISTORY_LIMIT);
   if (!/^(?:[1-9]|1[0-9]|20)$/u.test(limitText)) return null;
-  if (featureId !== null && !isAiFeatureId(featureId)) return null;
-  if (from !== null && !isJstDate(from)) return null;
-  if (to !== null && !isJstDate(to)) return null;
-  if (from !== null && to !== null && from > to) return null;
-  const filter: AiRunHistoryFilter = { featureId, from, to };
+  const filter = parseAiRunHistoryFilter({ featureId, from, to });
+  if (filter === null) return null;
   if (
     cursor !== null &&
     (cursor.length === 0 || cursor.length > MAX_HISTORY_CURSOR_LENGTH ||

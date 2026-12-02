@@ -1,10 +1,20 @@
-import { AI_FEATURE_IDS, type AiFeatureId } from "./acceptance-router.js";
+import { isAiFeatureId, type AiFeatureId } from "../../domain/ai/feature.js";
 
 const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
+const EARLIEST_YEAR = 2000;
+
+declare const jstDateBrand: unique symbol;
+export type JstDate = string & { readonly [jstDateBrand]: true };
 
 export interface AiRunHistoryFilter {
   readonly featureId: AiFeatureId | null;
+  readonly from: JstDate | null;
+  readonly to: JstDate | null;
+}
+
+export interface AiRunHistoryFilterInput {
+  readonly featureId: string | null;
   readonly from: string | null;
   readonly to: string | null;
 }
@@ -14,57 +24,43 @@ export interface AiRunHistoryUpdatedRange {
   readonly updatedBefore: string | null;
 }
 
-export const NO_AI_RUN_HISTORY_FILTER: AiRunHistoryFilter = { featureId: null, from: null, to: null };
-
-export function isAiFeatureId(value: unknown): value is AiFeatureId {
-  return typeof value === "string" && AI_FEATURE_IDS.some((featureId) => featureId === value);
+function utcMidnightMs(date: string): number {
+  return Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10)));
 }
 
-function jstMidnightUtcMs(value: string): number | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/u.exec(value);
-  if (match === null) return null;
-  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
-  const date = new Date(Date.UTC(year, month - 1, day));
-  if (
-    year < 2000 ||
-    date.getUTCFullYear() !== year ||
-    date.getUTCMonth() !== month - 1 ||
-    date.getUTCDate() !== day
-  ) {
-    return null;
-  }
-  return date.getTime() - JST_OFFSET_MS;
+function isJstDate(value: string): value is JstDate {
+  if (!/^\d{4}-\d{2}-\d{2}$/u.test(value)) return false;
+  const date = new Date(utcMidnightMs(value));
+  return date.getUTCFullYear() >= EARLIEST_YEAR && date.toISOString().slice(0, 10) === value;
 }
 
-export function isJstDate(value: unknown): value is string {
-  return typeof value === "string" && jstMidnightUtcMs(value) !== null;
+function parseJstDate(value: string | null): JstDate | null | undefined {
+  if (value === null) return null;
+  return isJstDate(value) ? value : undefined;
 }
 
-function boundary(date: string | null, offsetMs: number): string | null {
-  if (date === null) return null;
-  const midnight = jstMidnightUtcMs(date);
-  if (midnight === null) throw new Error("AI Run history date is invalid");
-  return new Date(midnight + offsetMs).toISOString();
+export function parseAiRunHistoryFilter(input: AiRunHistoryFilterInput): AiRunHistoryFilter | null {
+  const featureId = input.featureId === null ? null : isAiFeatureId(input.featureId) ? input.featureId : undefined;
+  const from = parseJstDate(input.from);
+  const to = parseJstDate(input.to);
+  if (featureId === undefined || from === undefined || to === undefined) return null;
+  if (from !== null && to !== null && from > to) return null;
+  return { featureId, from, to };
 }
 
-export function isAiRunHistoryFilter(value: AiRunHistoryFilter): boolean {
-  return (
-    (value.featureId === null || isAiFeatureId(value.featureId)) &&
-    (value.from === null || isJstDate(value.from)) &&
-    (value.to === null || isJstDate(value.to)) &&
-    (value.from === null || value.to === null || value.from <= value.to)
-  );
-}
-
-export function sameAiRunHistoryFilter(left: AiRunHistoryFilter, right: AiRunHistoryFilter): boolean {
+export function sameAiRunHistoryFilter(
+  left: { readonly featureId: unknown; readonly from: unknown; readonly to: unknown },
+  right: AiRunHistoryFilter,
+): boolean {
   return left.featureId === right.featureId && left.from === right.from && left.to === right.to;
 }
 
+function jstDayStart(date: JstDate | null, dayOffset: number): string | null {
+  return date === null ? null : new Date(utcMidnightMs(date) + dayOffset * DAY_MS - JST_OFFSET_MS).toISOString();
+}
+
 export function aiRunHistoryUpdatedRange(filter: AiRunHistoryFilter): AiRunHistoryUpdatedRange {
-  return {
-    updatedFrom: boundary(filter.from, 0),
-    updatedBefore: boundary(filter.to, DAY_MS),
-  };
+  return { updatedFrom: jstDayStart(filter.from, 0), updatedBefore: jstDayStart(filter.to, 1) };
 }
 
 export function matchesAiRunHistoryFilter(

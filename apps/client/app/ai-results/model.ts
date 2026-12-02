@@ -48,8 +48,21 @@ export function hasAiRunHistoryFilter(filter: AiRunHistoryFilter): boolean {
   return filter.featureId !== null || filter.from !== null || filter.to !== null;
 }
 
-export function isAiRunHistoryRangeOrdered(filter: AiRunHistoryFilter): boolean {
-  return filter.from === null || filter.to === null || filter.from <= filter.to;
+export const AI_RUN_HISTORY_EARLIEST_DATE = "2000-01-01";
+
+function isHistoryDate(value: string | null): boolean {
+  if (value === null) return true;
+  if (!/^\d{4}-\d{2}-\d{2}$/u.test(value) || value < AI_RUN_HISTORY_EARLIEST_DATE) return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+export function isAiRunHistoryPeriodValid(filter: AiRunHistoryFilter): boolean {
+  return (
+    isHistoryDate(filter.from) &&
+    isHistoryDate(filter.to) &&
+    (filter.from === null || filter.to === null || filter.from <= filter.to)
+  );
 }
 
 export const AI_RUN_STATUSES = [
@@ -429,10 +442,10 @@ export async function fetchAiRunHistory(
   request: AiRunRequest = fetch,
   organizationId: string,
   userId: string,
-  filter: AiRunHistoryFilter = NO_AI_RUN_HISTORY_FILTER,
-  cursor?: string | null,
+  query: { readonly filter?: AiRunHistoryFilter; readonly cursor?: string | null } = {},
   signal?: AbortSignal,
 ): Promise<AiRunHistoryFetchResult> {
+  const { filter = NO_AI_RUN_HISTORY_FILTER, cursor = null } = query;
   if (!isIdentifier(organizationId) || !isIdentifier(userId)) {
     return { kind: "identity_unavailable" };
   }
@@ -444,7 +457,7 @@ export async function fetchAiRunHistory(
   if (filter.featureId !== null) url.searchParams.set("featureId", filter.featureId);
   if (filter.from !== null) url.searchParams.set("from", filter.from);
   if (filter.to !== null) url.searchParams.set("to", filter.to);
-  if (cursor !== undefined && cursor !== null) url.searchParams.set("cursor", cursor);
+  if (cursor !== null) url.searchParams.set("cursor", cursor);
   try {
     const response = await request(`${url.pathname}${url.search}`, {
       method: "GET",

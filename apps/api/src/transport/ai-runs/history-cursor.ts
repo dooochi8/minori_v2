@@ -1,10 +1,4 @@
-import {
-  isAiFeatureId,
-  isAiRunHistoryFilter,
-  isJstDate,
-  sameAiRunHistoryFilter,
-  type AiRunHistoryFilter,
-} from "./history-filter.js";
+import { sameAiRunHistoryFilter, type AiRunHistoryFilter } from "./history-filter.js";
 
 const MAX_RUN_ID_LENGTH = 128;
 const MAX_CURSOR_LENGTH = 512;
@@ -53,7 +47,7 @@ function decodeBase64Url(value: string): string | null {
 }
 
 export function encodeAiRunHistoryCursor(cursor: AiRunHistoryCursor): string {
-  if (!isCanonicalUtc(cursor.updatedAt) || !isRunId(cursor.runId) || !isAiRunHistoryFilter(cursor.filter)) {
+  if (!isCanonicalUtc(cursor.updatedAt) || !isRunId(cursor.runId)) {
     throw new Error("AI Run history cursor is invalid");
   }
   const encoded = encodeBase64Url(JSON.stringify({
@@ -94,16 +88,11 @@ export function decodeAiRunHistoryCursor(
       candidate.v !== 2 ||
       !isCanonicalUtc(candidate.updatedAt) ||
       !isRunId(candidate.runId) ||
-      !(candidate.featureId === null || isAiFeatureId(candidate.featureId)) ||
-      !(candidate.from === null || isJstDate(candidate.from)) ||
-      !(candidate.to === null || isJstDate(candidate.to))
+      !sameAiRunHistoryFilter({ featureId: candidate.featureId, from: candidate.from, to: candidate.to }, expectedFilter)
     ) {
       return null;
     }
-    const filter = { featureId: candidate.featureId, from: candidate.from, to: candidate.to };
-    return isAiRunHistoryFilter(filter) && sameAiRunHistoryFilter(filter, expectedFilter)
-      ? { updatedAt: candidate.updatedAt, runId: candidate.runId, filter }
-      : null;
+    return { updatedAt: candidate.updatedAt, runId: candidate.runId, filter: expectedFilter };
   } catch {
     return null;
   }

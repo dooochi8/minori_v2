@@ -1,8 +1,9 @@
-import { useCallback, useState } from "react";
+import { useState } from "react";
 
 import { AiResultMessage, featureLabel, HistoryList } from "./components";
 import {
   AI_RUN_FEATURE_IDS,
+  AI_RUN_HISTORY_EARLIEST_DATE,
   hasAiRunHistoryFilter,
   NO_AI_RUN_HISTORY_FILTER,
   type AiRunFeatureId,
@@ -46,32 +47,36 @@ function featureFromOption(value: string): AiRunFeatureId | null {
 }
 
 function dateFromInput(value: string): string | null {
-  return /^\d{4}-\d{2}-\d{2}$/u.test(value) ? value : null;
+  return value === "" ? null : value;
 }
 
-export type HistoryFilters = ReturnType<typeof useHistoryFilters>;
+export interface HistoryFilters {
+  readonly server: AiRunHistoryFilter;
+  readonly state: StateFilter;
+  readonly active: boolean;
+  readonly setFeature: (value: string) => void;
+  readonly setFrom: (value: string) => void;
+  readonly setTo: (value: string) => void;
+  readonly setState: (value: string) => void;
+  readonly clear: () => void;
+}
 
-export function useHistoryFilters(scopeKey: string) {
-  const [record, setRecord] = useState<{ readonly scopeKey: string; readonly values: HistoryFilterValues } | null>(null);
-  const values = record?.scopeKey === scopeKey ? record.values : NO_FILTERS;
-  const update = useCallback((change: (current: HistoryFilterValues) => HistoryFilterValues) => {
-    setRecord((current) => ({
-      scopeKey,
-      values: change(current?.scopeKey === scopeKey ? current.values : NO_FILTERS),
-    }));
-  }, [scopeKey]);
+export function useHistoryFilters(): HistoryFilters {
+  const [values, setValues] = useState<HistoryFilterValues>(NO_FILTERS);
+  const setServer = (change: Partial<AiRunHistoryFilter>) =>
+    setValues((current) => ({ ...current, server: { ...current.server, ...change } }));
   return {
     server: values.server,
     state: values.state,
     active: hasAiRunHistoryFilter(values.server) || values.state !== "all",
-    setFeature: (value: string) => update((current) => ({ ...current, server: { ...current.server, featureId: featureFromOption(value) } })),
-    setFrom: (value: string) => update((current) => ({ ...current, server: { ...current.server, from: dateFromInput(value) } })),
-    setTo: (value: string) => update((current) => ({ ...current, server: { ...current.server, to: dateFromInput(value) } })),
-    setState: (value: string) => {
+    setFeature: (value) => setServer({ featureId: featureFromOption(value) }),
+    setFrom: (value) => setServer({ from: dateFromInput(value) }),
+    setTo: (value) => setServer({ to: dateFromInput(value) }),
+    setState: (value) => {
       const option = STATE_FILTERS.find((item) => item.value === value);
-      if (option) update((current) => ({ ...current, state: option.value }));
+      if (option) setValues((current) => ({ ...current, state: option.value }));
     },
-    clear: () => update(() => NO_FILTERS),
+    clear: () => setValues(NO_FILTERS),
   };
 }
 
@@ -85,7 +90,7 @@ export function HistoryFilterControls({
   readonly onRefresh: () => void;
 }) {
   return (
-    <fieldset className="ai-history-filters" aria-describedby="history-filter-scope">
+    <fieldset className="ai-history-filters">
       <legend>履歴を絞り込む</legend>
       <div className="ai-history-filters__fields">
         <label htmlFor="history-feature">
@@ -107,6 +112,7 @@ export function HistoryFilterControls({
             id="history-from"
             type="date"
             value={filters.server.from ?? ""}
+            min={AI_RUN_HISTORY_EARLIEST_DATE}
             max={filters.server.to ?? undefined}
             onChange={(event) => filters.setFrom(event.target.value)}
           />
@@ -117,7 +123,7 @@ export function HistoryFilterControls({
             id="history-to"
             type="date"
             value={filters.server.to ?? ""}
-            min={filters.server.from ?? undefined}
+            min={filters.server.from ?? AI_RUN_HISTORY_EARLIEST_DATE}
             onChange={(event) => filters.setTo(event.target.value)}
           />
         </label>
@@ -171,7 +177,7 @@ export function FilteredHistory({
 
   return (
     <>
-      <p id="history-filter-scope" className="ai-history-filters__scope" role="status">
+      <p className="ai-history-filters__scope" role="status">
         {scopeText(page, filters, filtered.length)}
       </p>
 

@@ -66,7 +66,7 @@ test("409再同期の認証更新は一層だけで行う", () => {
 
 test("履歴の絞込は機能と期間をサーバーへ渡し、処理状態だけを読込済みの範囲で絞る", () => {
   assert.match(runs, /filter: filters\.server/u);
-  assert.match(runs, /isAiRunHistoryRangeOrdered/u);
+  assert.match(runs, /isAiRunHistoryPeriodValid/u);
   assert.match(filters, /type="date"/u);
   assert.match(filters, /id="history-from"/u);
   assert.match(filters, /id="history-to"/u);

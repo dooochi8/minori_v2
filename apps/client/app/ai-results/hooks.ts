@@ -14,6 +14,7 @@ import {
   type AiRunHistoryFilter,
   type AiRunHistoryPage,
   type AiRunObservationResult,
+  type AiRunRequest,
   type AiRunRecord,
 } from "./model";
 
@@ -43,7 +44,7 @@ interface HistoryOptions {
   readonly organizationId: string;
   readonly userId: string;
   readonly filter: AiRunHistoryFilter;
-  readonly request?: typeof fetch;
+  readonly request?: AiRunRequest;
   readonly onUnauthorized?: () => void;
 }
 
@@ -88,7 +89,7 @@ export function useAiRunHistory(options: HistoryOptions) {
   const loadingMoreRef = useRef(false);
 
   const load = useCallback((controller: AbortController) => {
-    void fetchAiRunHistory(request, options.organizationId, options.userId, { featureId, from, to }, null, controller.signal)
+    void fetchAiRunHistory(request, options.organizationId, options.userId, { filter: { featureId, from, to } }, controller.signal)
       .then((result) => {
         if (controller.signal.aborted) return;
         if (result.kind === "ready") {
@@ -133,8 +134,7 @@ export function useAiRunHistory(options: HistoryOptions) {
       request,
       options.organizationId,
       options.userId,
-      { featureId, from, to },
-      current.page.nextCursor,
+      { filter: { featureId, from, to }, cursor: current.page.nextCursor },
       controller.signal,
     )
       .then((result) => {
