@@ -31,7 +31,8 @@ CodexのCode Modeでは、同じ段階の独立したfunctions.exec内ツール�
 ## 担当とモデル
 
 - pstackの調査・設計・実装・レビューの担当分離を基本にする。サブエージェントは上位指示が許可し、機能が利用可能な場合に使う。許可されない環境では同じ工程を順に行い、独立レビュー・複数モデル比較を未実施として報告する。
-- このskills-only配置では `pstack:poteto-agent`、`pstack:effort-*`、Comment Sickoの専用エージェントは登録していない。利用可能な通常エージェントへ、`.agents/skills/poteto-mode/SKILL.md` と担当スキル、所有範囲、成果、検証、禁止事項を渡す。専用タイプの登録やプラグイン導入を成功したことにしない。
+- このskills-only配置では上流のplugin agent（`pstack:poteto-agent`、`pstack:comment-sicko`、`pstack:thermo-nuclear-review-subagent`、`pstack:thermo-nuclear-code-quality-review-subagent`、`pstack:effort-*`）を専用タイプとして登録していない。定義の原文は [plugin-agents](plugin-agents/) に保持する。原文が `subagent_type` でこれらを指定する場面では、利用可能な通常エージェントへ、該当する定義ファイルの本文、`.agents/skills/poteto-mode/SKILL.md` の絶対パス、担当スキル、所有範囲、成果、検証、禁止事項を渡す。専用タイプの登録やプラグイン導入を成功したことにしない。
+- 原文が求めるとおり、エージェントへの最初の依頼は `Read <poteto-modeの絶対パス>/worker.md before anything else.` で始める。対象の [worker.md](../worker.md) はAGENTS.mdと上位指示を置き換えない。
 - `interrogate` は読み取りレビュー。指摘を根拠と照合して採否を決める。レビュー依頼だけで修正を始めない。実装タスクの中では採用した指摘に起因する修正と再検証まで進める。
 - 書込担当には専用worktree・出力先を与える。同じファイルの編集、同じcheckoutでの編集と検査を競合させない。読み取り担当にも子担当の禁止事項と参照可能な範囲を引き継ぐ。
 - `opus` / `fable` / `sonnet` や上流のGPT名を固定して起動しない。指定がない担当はセッションのモデル・推論量を継承する。ユーザーが指定したモデルや推論量を優先し、その環境での利用可否と対応する引数を確認する。固定モデルのエージェント役割を選ぶ場合は、その制約を把握して報告する。
@@ -61,8 +62,10 @@ CodexのCode Modeでは、同じ段階の独立したfunctions.exec内ツール�
 
 ## 長い実行と補助スクリプト
 
-原文の23 playbookと補助スクリプトは保持する。通常のタスクに全工程を当てはめず、選択したplaybookだけを読む。独立した比較案・レビュー・各工程の検証証拠を残す。
+原文の22 playbookと補助スクリプトは保持する。通常のタスクに全工程を当てはめず、選択したplaybookだけを読む。独立した比較案・レビュー・各工程の検証証拠を残す。
+
+Claude Codeのクラウドセッションでは、GitHubのGraphQLと `gh pr` / `gh issue` が拒否される。PRの状態・チェック・レビューは原文の [cloud-session-pr-reads](cloud-session-pr-reads.md) のREST読取を使い、PR作成・更新は `gh api` のRESTで行う。
 
 継続監視や後日の再開を依頼された場合は、その環境のautomation等を使う。原文の `/loop` を、終了後も続く実行機能と扱わない。既存のIssue・実装メモに再開可能な状態を記録する。
 
-補助スクリプトは使用前に対象と依存を確認する。Node.jsで動く検査と、bun・gh・gt等が必要なPR監視やorchestratorを分ける。依存をインストールしていない状態を「利用可能」としない。通常の開発のために全依存を一括導入しない。認証、外部書込、顧客連絡、マージ、デプロイの許可はユーザーの依頼と上位指示に従う。
+補助スクリプトは使用前に対象と依存を確認する。Node.jsで動く検査と、bun・gh・gt等が必要なPR監視（watch-pr / ship-pr）を分ける。依存をインストールしていない状態を「利用可能」としない。通常の開発のために全依存を一括導入しない。認証、外部書込、顧客連絡、マージ、デプロイの許可はユーザーの依頼と上位指示に従う。

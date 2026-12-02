@@ -1,8 +1,8 @@
 # pstack-claudeの出典
 
 - Repository: https://github.com/michael-denyer/pstack-claude
-- Commit: `b1f7a460cc52eecc2d913313a307d6e22bb440ff`
-- Version: `0.9.63`
+- Commit: `3089f16e4616bb159eeae187d94491995273625c`
+- Version: `0.9.163`
 - Source: `plugins/pstack/skills/principle-fix-root-causes/`
 - License: [MIT](LICENSE-pstack)。cursor-team-kit由来部分は[同梱ライセンス](LICENSE-cursor-team-kit)。
 
