@@ -1,6 +1,6 @@
 ---
 feature: home-shell
-screens: home
+screens: home, not-found
 ---
 
 # ホームとアプリの枠
@@ -14,12 +14,15 @@ screens: home
 - `home-apps` 見出し「使いたいサポートを選ぶ」の下に6つのカードを並べ、入力可能なAppは「入力画面を開く」、準備中は「準備中」を表示する。
 - `shell-navigation` 「メインナビゲーション」（幅が広いとき）と「モバイルナビゲーション」（狭いとき）で4つの画面へ移動し、現在地に `aria-current=page` を付ける。
 - `shell-skip-link` 「本文へ移動」で `#main-content` へ飛ぶ。
+- `shell-not-found` 一致しないURLは、ログインの有無にかかわらず見出し「ページが見つかりません」とリンク「ホームへ戻る」を出す（タイトル「ページが見つかりません | minori」）。準備中の機能のURL（`/ai/unlimited`）は見出し「minori AIは準備中です」を出す。利用者名や園の情報は出さない。
+- `shell-render-error` 画面の描画中の例外は、root のエラー境界が見出し「問題が発生しました」とボタン「再読み込み」、リンク「ホームへ戻る」を出す。例外の内容やスタックトレースは出さない。
 
 ## How to get to it (user POV)
 
 - ログイン後にリンク「minori」（`aria-label="minori ホーム"`）を選ぶ。
 - 任意の画面でナビの「ホーム」を選ぶ。
 - 未ログインで `/` を開くと、ホームの代わりにログイン・登録への入口が出る。
+- 存在しないURLを直接開く、または古いリンクを開くと `not-found` になる。
 
 ## Driving it with verify-app
 
@@ -31,6 +34,7 @@ Preconditions:
 - **狭い画面のナビ。** `node scripts/verify-app.mjs run home-signed-in --viewport 320x640`。「モバイルナビゲーション」が表示される側として使われる。
 - **園の切替と離脱確認。** `node scripts/verify-app.mjs run garden-switch-leave`。シナリオが owner の園と member の園の2つに所属する利用者を作る。`home › 「利用する園を選択」`で owner の園を選ぶと、ナビ「園の管理」で移っても選んだ園のままで、見出し「メンバーを招待」が出る。member の園に切り替えると `role=alert`「園の管理画面はownerまたはadminのみ利用できます。」。`mail` で「受信したメール」を入力したまま園を切り替えると、ダイアログ「入力内容を破棄しますか？」（「園を切り替えると」）が出る。「編集を続ける」では入力も園もそのまま、「破棄して園を切り替える」では園が切り替わり入力が空になる。入力したままナビ「ホーム」を押すと、同じダイアログ（「この編集画面から移動すると」）が出る。「編集を続ける」で留まり、「破棄して移動」でホームに移る。
 - **狭い画面と200%の文字。** `node scripts/verify-app.mjs run layout-reflow`。パラメータなしの全画面を、320px（文字100%）と、1280px・640px・320px（文字200%）で開き、`document.documentElement` の `scrollWidth` が `clientWidth` を超えないことを確かめる。`home`・`members`・`mail`・`verify-email` は形ごとにスクリーンショットを残す。
+- **一致しないURL。** `node scripts/verify-app.mjs run unmatched-url`。未ログインで `/does-not-exist` を開くと見出し「ページが見つかりません」、「ホームへ戻る」で未ログインの入口に戻る。`/ai/unlimited` は見出し「minori AIは準備中です」。ログイン後に `/runs/a/b` を開くと同じ見出しで、利用者のメールアドレスは出ず、「ホームへ戻る」で「おかえりなさい。」に戻る。描画中の例外は実アプリで起こす入口がないため、`tests/route-fallback.test.mjs` がルーターを通した描画で確かめる。
 - **全画面の到達。** `node scripts/verify-app.mjs run screens-smoke`。機能マップのパラメータなしの全画面を直接開き、`document.title` が機能マップのタイトルと一致することを確かめ、画面ごとにスクリーンショットを残す。
 
 ## Gotchas

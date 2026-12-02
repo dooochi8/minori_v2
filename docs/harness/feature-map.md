@@ -27,6 +27,7 @@
 | `runs` | `/runs` | AI結果 \| minori | — | [ai-results](../../.agents/skills/verify/features/ai-results.md) |
 | `run` | `/runs/:runId` | AI結果の詳細 \| minori | — | [ai-results](../../.agents/skills/verify/features/ai-results.md) |
 | `verify-email` | `/verify-email` | メールアドレスの確認 \| minori | — | [auth](../../.agents/skills/verify/features/auth.md) |
+| `not-found` | `/*` | ページが見つかりません \| minori | — | [home-shell](../../.agents/skills/verify/features/home-shell.md) |
 
 ## ナビゲーション
 
@@ -267,6 +268,19 @@
 - 共通部品: —
 - 見出し: `メールアドレスを確認`、`確認が完了しました`
 - ボタン: —
+- ラベル: —
+- aria-label: —
+- リンク先: `/`
+
+### `not-found` — ページが見つかりません | minori
+
+- パス: `/*`
+- 説明: —
+- モジュール: `apps/client/app/routes/not-found.tsx`
+- 専用部品: `apps/client/app/route-fallback.tsx`
+- 共通部品: —
+- 見出し: `は準備中です`、`ページが見つかりません`、`問題が発生しました`
+- ボタン: `再読み込み`
 - ラベル: —
 - aria-label: —
 - リンク先: `/`

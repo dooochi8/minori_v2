@@ -702,6 +702,36 @@
           "/"
         ]
       }
+    },
+    {
+      "id": "not-found",
+      "path": "/*",
+      "module": "apps/client/app/routes/not-found.tsx",
+      "title": "ページが見つかりません | minori",
+      "description": null,
+      "features": [],
+      "recipes": [
+        ".agents/skills/verify/features/home-shell.md"
+      ],
+      "components": [
+        "apps/client/app/route-fallback.tsx"
+      ],
+      "sharedComponents": [],
+      "ui": {
+        "headings": [
+          "は準備中です",
+          "ページが見つかりません",
+          "問題が発生しました"
+        ],
+        "buttons": [
+          "再読み込み"
+        ],
+        "labels": [],
+        "ariaLabels": [],
+        "links": [
+          "/"
+        ]
+      }
     }
   ],
   "navigation": [
@@ -992,7 +1022,8 @@
       "feature": "home-shell",
       "title": "ホームとアプリの枠",
       "screens": [
-        "home"
+        "home",
+        "not-found"
       ]
     },
     {
