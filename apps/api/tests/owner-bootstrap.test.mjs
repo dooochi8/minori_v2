@@ -190,6 +190,11 @@ for (const [title, overrides, reason] of [
   ["制御文字を含む園名", { organizationName: "ひまわり\n園" }, "invalid_input"],
   ["長すぎる園名", { organizationName: "園".repeat(257) }, "invalid_input"],
   ["メールの形でない", { ownerEmail: "owner" }, "invalid_input"],
+  ["見えない文字を含む園名", { organizationName: "ひまわり\u200b園" }, "invalid_input"],
+  ["向きを変える制御文字を含む園名", { organizationName: "ひまわり\u202e園" }, "invalid_input"],
+  ["長すぎるメール", { ownerEmail: `${"a".repeat(243)}@example.test` }, "invalid_input"],
+  ["空白を含む操作ID", { operationId: "bootstrap operation 0001" }, "invalid_input"],
+  ["記号で始まる操作ID", { operationId: "-bootstrap-operation-0001" }, "invalid_input"],
   ["短すぎる操作ID", { operationId: "short" }, "invalid_input"],
   ["長すぎる操作ID", { operationId: "x".repeat(129) }, "invalid_input"],
 ]) {
@@ -242,4 +247,59 @@ test("確認後から書込みまでに利用者が未確認へ戻ったら、ba
 
   assert.deepEqual(result, { ok: false, reason: "email_not_verified" });
   assert.deepEqual(await counts(database), before);
+});
+
+test("BMP 外の文字を含む園名でも、作った園がアプリの園一覧に出る", async (t) => {
+  const database = await createDatabase(t);
+
+  const result = await bootstrapOrganizationOwner(database, request({ organizationName: "𠮷野🌻園" }));
+
+  assert.equal(result.ok, true);
+  const listed = await listUserOrganizations(database, { sessionId: "session-verified", userId: "user-verified" }, NOW);
+  assert.deepEqual(listed, {
+    ok: true,
+    userId: "user-verified",
+    organizations: [{ id: result.organizationId, name: "𠮷野🌻園", slug: result.organizationSlug, role: "owner" }],
+  });
+});
+
+test("同じ名前の園が削除済みなら、新しい園を作れる", async (t) => {
+  const database = await createDatabase(t);
+  const first = await bootstrapOrganizationOwner(database, request());
+  await database.prepare("UPDATE organization_states SET status = 'deleted', version = 2 WHERE organization_id = ?").bind(first.organizationId).run();
+
+  const second = await bootstrapOrganizationOwner(database, request({ operationId: "bootstrap-operation-0002" }));
+
+  assert.equal(second.ok, true);
+  assert.notEqual(second.organizationId, first.organizationId);
+});
+
+test("作った園が消えた後の同じ操作IDは organization_missing で何も書かない", async (t) => {
+  const database = await createDatabase(t);
+  const first = await bootstrapOrganizationOwner(database, request());
+  await database.prepare("DELETE FROM organization WHERE id = ?").bind(first.organizationId).run();
+  const before = await counts(database);
+
+  const result = await bootstrapOrganizationOwner(database, request());
+
+  assert.deepEqual(result, { ok: false, reason: "organization_missing" });
+  assert.deepEqual(await counts(database), before);
+});
+
+test("batch の失敗後に読み戻しも失敗したら、元のエラーをそのまま投げる", async (t) => {
+  const database = await createDatabase(t);
+  const batchError = new Error("batch failed");
+  let batchAttempted = false;
+  const failingDatabase = {
+    prepare: (sql) => {
+      if (batchAttempted) throw new Error("read failed");
+      return database.prepare(sql);
+    },
+    batch: async () => {
+      batchAttempted = true;
+      throw batchError;
+    },
+  };
+
+  await assert.rejects(bootstrapOrganizationOwner(failingDatabase, request()), (error) => error === batchError);
 });

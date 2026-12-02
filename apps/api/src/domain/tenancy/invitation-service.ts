@@ -1,11 +1,16 @@
 import { SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from "../session-deadlines.js";
+import {
+  EMAIL_MAX_LENGTH,
+  fingerprint,
+  hasControlCharacter,
+  normalizeEmail,
+  sha256,
+} from "./input-validation.js";
 import type { TenantRole } from "./policy.js";
-
-const encoder = new TextEncoder();
 
 export const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1_000;
 export const INVITATION_RESEND_INTERVAL_MS = 60 * 1_000;
-export const INVITATION_EMAIL_MAX_LENGTH = 254;
+export const INVITATION_EMAIL_MAX_LENGTH = EMAIL_MAX_LENGTH;
 export const INVITATION_TOKEN_MAX_LENGTH = 512;
 
 const roles = new Set<TenantRole>(["admin", "member"]);
@@ -154,29 +159,9 @@ function validStatus(value: unknown): value is InvitationStatus {
   return value === "pending" || value === "accepted" || value === "expired" || value === "revoked";
 }
 
-function normalizeEmail(value: unknown): string | null {
-  if (
-    typeof value !== "string" ||
-    value.length === 0 ||
-    value.length > INVITATION_EMAIL_MAX_LENGTH ||
-    value.trim() !== value ||
-    /\s/u.test(value) ||
-    !/^[^@]+@[^@]+\.[^@]+$/u.test(value)
-  ) return null;
-  return value.toLowerCase();
-}
-
 function validToken(value: unknown): value is string {
   return typeof value === "string" && value.length > 0 && value.length <= INVITATION_TOKEN_MAX_LENGTH &&
     value.trim() === value && !hasControlCharacter(value);
-}
-
-function hasControlCharacter(value: string): boolean {
-  for (const character of value) {
-    const code = character.charCodeAt(0);
-    if (code <= 31 || code === 127) return true;
-  }
-  return false;
 }
 
 function validBase(request: InvitationMutationBase, nowEpochMs: number): boolean {
@@ -192,18 +177,6 @@ function publicInvitation(row: InvitationRow, deliveryStatus?: InvitationDeliver
     expiresAtEpochMs: row.expires_at_ms,
   };
   return deliveryStatus === undefined ? base : { ...base, deliveryStatus };
-}
-
-function hex(bytes: Uint8Array): string {
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
-async function sha256(value: string): Promise<string> {
-  return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(value))));
-}
-
-async function fingerprint(parts: readonly string[]): Promise<string> {
-  return sha256(JSON.stringify(parts));
 }
 
 function randomToken(): string {

@@ -1,13 +1,24 @@
+import { fingerprint, normalizeEmail, sha256 } from "./input-validation.js";
 import { ORGANIZATION_NAME_MAX_LENGTH } from "./organization-service.js";
 
-const encoder = new TextEncoder();
-const emailMaxLength = 320;
-const operationIdMinLength = 16;
-const operationIdMaxLength = 128;
-const operationIdPrefix = "bootstrap:";
+const operationIdPattern = /^[A-Za-z0-9][A-Za-z0-9._:-]{15,127}$/u;
+const invisibleOrControlCharacter = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+const receiptOperationIdPrefix = "bootstrap:";
 const slugPrefix = "garden-";
 const slugHashLength = 20;
 export const OWNER_BOOTSTRAP_AUDIT_ACTION = "membership.owner_bootstrapped";
+
+export const BOOTSTRAP_OWNER_REASONS = [
+  "invalid_input",
+  "user_not_found",
+  "email_not_verified",
+  "user_inactive",
+  "already_owner",
+  "operation_conflict",
+  "organization_missing",
+] as const;
+
+export type BootstrapOwnerReason = (typeof BOOTSTRAP_OWNER_REASONS)[number];
 
 export interface BootstrapOwnerRequest {
   readonly organizationName: string;
@@ -24,22 +35,16 @@ export interface BootstrappedOrganization {
   readonly userId: string;
 }
 
-export type BootstrapOwnerReason =
-  | "invalid_input"
-  | "user_not_found"
-  | "email_not_verified"
-  | "user_inactive"
-  | "already_owner"
-  | "operation_conflict";
+type Rejection = Readonly<{ ok: false; reason: BootstrapOwnerReason }>;
 
 export type BootstrapOwnerResult =
   | (Readonly<{ ok: true; replayed: boolean }> & BootstrappedOrganization)
-  | Readonly<{ ok: false; reason: BootstrapOwnerReason }>;
+  | Rejection;
 
 interface ValidRequest {
   readonly organizationName: string;
   readonly ownerEmail: string;
-  readonly operationId: string;
+  readonly receiptOperationId: string;
   readonly nowEpochMs: number;
 }
 
@@ -60,49 +65,34 @@ interface ReceiptRow {
   readonly organization_slug: string | null;
 }
 
-type Rejection = Readonly<{ ok: false; reason: BootstrapOwnerReason }>;
+const verifiedOwnerPredicate = `EXISTS (
+  SELECT 1 FROM user
+  JOIN user_account_states ON user_account_states.user_id = user.id
+  WHERE user.id = ? AND user.email = ? AND user.email_verified = 1
+    AND user_account_states.status = 'active'
+)`;
 
-function hasControlCharacter(value: string): boolean {
-  for (const character of value) {
-    const code = character.codePointAt(0) ?? 0;
-    if (code < 0x20 || code === 0x7f) return true;
-  }
-  return false;
-}
+const existingOwnerPredicate = `EXISTS (
+  SELECT 1 FROM member
+  JOIN organization ON organization.id = member.organization_id
+  JOIN organization_states ON organization_states.organization_id = organization.id
+  WHERE member.user_id = ? AND member.role = 'owner' AND organization.name = ?
+    AND organization_states.status = 'active'
+)`;
 
-function normalizeOrganizationName(value: unknown): string | null {
-  if (typeof value !== "string") return null;
+function normalizeOrganizationName(value: string): string | null {
   const name = value.normalize("NFC");
   if (
     name.length === 0 ||
     name.length > ORGANIZATION_NAME_MAX_LENGTH ||
     name.trim() !== name ||
-    hasControlCharacter(name)
+    invisibleOrControlCharacter.test(name)
   ) return null;
   return name;
 }
 
-function normalizeEmail(value: unknown): string | null {
-  if (
-    typeof value !== "string" ||
-    value.length === 0 ||
-    value.length > emailMaxLength ||
-    /\s/u.test(value) ||
-    !/^[^@]+@[^@]+\.[^@]+$/u.test(value)
-  ) return null;
-  return value.toLowerCase();
-}
-
-function validOperationId(value: unknown): value is string {
-  return typeof value === "string" &&
-    value.length >= operationIdMinLength &&
-    value.length <= operationIdMaxLength &&
-    value.trim() === value &&
-    !hasControlCharacter(value);
-}
-
-function validNow(value: unknown): value is number {
-  return Number.isSafeInteger(value) && (value as number) >= 0;
+function validNow(value: number): boolean {
+  return Number.isSafeInteger(value) && value >= 0;
 }
 
 function parseRequest(request: BootstrapOwnerRequest): ValidRequest | null {
@@ -112,35 +102,18 @@ function parseRequest(request: BootstrapOwnerRequest): ValidRequest | null {
   if (
     organizationName === null ||
     ownerEmail === null ||
-    !validOperationId(request.operationId) ||
+    !operationIdPattern.test(request.operationId) ||
     !validNow(nowEpochMs)
   ) return null;
-  return { organizationName, ownerEmail, operationId: request.operationId, nowEpochMs };
+  return {
+    organizationName,
+    ownerEmail,
+    receiptOperationId: `${receiptOperationIdPrefix}${request.operationId}`,
+    nowEpochMs,
+  };
 }
 
-async function sha256Hex(value: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", encoder.encode(value));
-  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
-function verifiedOwnerPredicate(): string {
-  return `EXISTS (
-    SELECT 1 FROM user
-    JOIN user_account_states ON user_account_states.user_id = user.id
-    WHERE user.id = ? AND user.email = ? AND user.email_verified = 1
-      AND user_account_states.status = 'active'
-  )`;
-}
-
-function existingOwnerPredicate(): string {
-  return `EXISTS (
-    SELECT 1 FROM member
-    JOIN organization ON organization.id = member.organization_id
-    WHERE member.user_id = ? AND member.role = 'owner' AND organization.name = ?
-  )`;
-}
-
-async function readReceipt(database: D1Database, operationId: string): Promise<ReceiptRow | null> {
+async function readReceipt(database: D1Database, receiptOperationId: string): Promise<ReceiptRow | null> {
   return database
     .prepare(
       `SELECT membership_events.payload_hash,
@@ -155,7 +128,7 @@ async function readReceipt(database: D1Database, operationId: string): Promise<R
        LEFT JOIN organization ON organization.id = membership_events.organization_id
        WHERE membership_events.operation_id = ?`,
     )
-    .bind(`${operationIdPrefix}${operationId}`)
+    .bind(receiptOperationId)
     .first<ReceiptRow>();
 }
 
@@ -163,10 +136,11 @@ function replay(receipt: ReceiptRow, payloadHash: string): BootstrapOwnerResult 
   if (
     receipt.payload_hash !== payloadHash ||
     receipt.event_type !== "joined" ||
-    receipt.next_role !== "owner" ||
-    receipt.organization_name === null ||
-    receipt.organization_slug === null
+    receipt.next_role !== "owner"
   ) return { ok: false, reason: "operation_conflict" };
+  if (receipt.organization_name === null || receipt.organization_slug === null) {
+    return { ok: false, reason: "organization_missing" };
+  }
   return {
     ok: true,
     replayed: true,
@@ -178,11 +152,11 @@ function replay(receipt: ReceiptRow, payloadHash: string): BootstrapOwnerResult 
   };
 }
 
-async function readOwnerCandidate(
+async function classifyOwner(
   database: D1Database,
-  ownerEmail: string,
-): Promise<OwnerCandidateRow | null> {
-  return database
+  request: ValidRequest,
+): Promise<Rejection | { readonly userId: string }> {
+  const candidate = await database
     .prepare(
       `SELECT user.id AS user_id,
               user.email_verified AS email_verified,
@@ -191,24 +165,34 @@ async function readOwnerCandidate(
        LEFT JOIN user_account_states ON user_account_states.user_id = user.id
        WHERE user.email = ?`,
     )
-    .bind(ownerEmail)
+    .bind(request.ownerEmail)
     .first<OwnerCandidateRow>();
-}
-
-async function classifyOwner(
-  database: D1Database,
-  request: ValidRequest,
-): Promise<Rejection | { readonly userId: string }> {
-  const candidate = await readOwnerCandidate(database, request.ownerEmail);
   if (candidate === null) return { ok: false, reason: "user_not_found" };
   if (candidate.email_verified !== 1) return { ok: false, reason: "email_not_verified" };
   if (candidate.user_status !== "active") return { ok: false, reason: "user_inactive" };
   const existing = await database
-    .prepare(`SELECT ${existingOwnerPredicate()} AS found`)
+    .prepare(`SELECT ${existingOwnerPredicate} AS found`)
     .bind(candidate.user_id, request.organizationName)
     .first<{ found: number }>();
   if (existing?.found === 1) return { ok: false, reason: "already_owner" };
   return { userId: candidate.user_id };
+}
+
+async function explainFailedBatch(
+  database: D1Database,
+  request: ValidRequest,
+  payloadHash: string,
+  error: unknown,
+): Promise<BootstrapOwnerResult> {
+  const receipt = await readReceipt(database, request.receiptOperationId).catch(() => {
+    throw error;
+  });
+  if (receipt !== null) return replay(receipt, payloadHash);
+  const reclassified = await classifyOwner(database, request).catch(() => {
+    throw error;
+  });
+  if ("ok" in reclassified) return reclassified;
+  throw error;
 }
 
 export async function bootstrapOrganizationOwner(
@@ -217,11 +201,9 @@ export async function bootstrapOrganizationOwner(
 ): Promise<BootstrapOwnerResult> {
   const request = parseRequest(input);
   if (request === null) return { ok: false, reason: "invalid_input" };
-  const payloadHash = await sha256Hex(
-    JSON.stringify(["bootstrap_owner", request.organizationName, request.ownerEmail]),
-  );
+  const payloadHash = await fingerprint(["bootstrap_owner", request.organizationName, request.ownerEmail]);
 
-  const previous = await readReceipt(database, request.operationId);
+  const previous = await readReceipt(database, request.receiptOperationId);
   if (previous !== null) return replay(previous, payloadHash);
 
   const owner = await classifyOwner(database, request);
@@ -230,7 +212,7 @@ export async function bootstrapOrganizationOwner(
   const organizationId = crypto.randomUUID();
   const memberId = crypto.randomUUID();
   const guardId = crypto.randomUUID();
-  const organizationSlug = `${slugPrefix}${(await sha256Hex(`${operationIdPrefix}${request.operationId}`)).slice(0, slugHashLength)}`;
+  const organizationSlug = `${slugPrefix}${(await sha256(request.receiptOperationId)).slice(0, slugHashLength)}`;
   const now = request.nowEpochMs;
 
   try {
@@ -238,7 +220,7 @@ export async function bootstrapOrganizationOwner(
       database
         .prepare(
           `INSERT INTO tenant_transaction_guards (id, assertion)
-           VALUES (?, CASE WHEN ${verifiedOwnerPredicate()} AND NOT ${existingOwnerPredicate()} THEN 1 ELSE 0 END)`,
+           VALUES (?, CASE WHEN ${verifiedOwnerPredicate} AND NOT ${existingOwnerPredicate} THEN 1 ELSE 0 END)`,
         )
         .bind(guardId, owner.userId, request.ownerEmail, owner.userId, request.organizationName),
       database
@@ -269,7 +251,7 @@ export async function bootstrapOrganizationOwner(
         )
         .bind(
           crypto.randomUUID(),
-          `${operationIdPrefix}${request.operationId}`,
+          request.receiptOperationId,
           payloadHash,
           organizationId,
           owner.userId,
@@ -287,11 +269,7 @@ export async function bootstrapOrganizationOwner(
       database.prepare("DELETE FROM tenant_transaction_guards WHERE id = ?").bind(guardId),
     ]);
   } catch (error) {
-    const retry = await readReceipt(database, request.operationId);
-    if (retry !== null) return replay(retry, payloadHash);
-    const reclassified = await classifyOwner(database, request);
-    if ("ok" in reclassified) return reclassified;
-    throw error;
+    return explainFailedBatch(database, request, payloadHash, error);
   }
 
   return {

@@ -13,12 +13,12 @@
 
 書込みは `apps/api/src/domain/tenancy/owner-bootstrap-service.ts` の `bootstrapOrganizationOwner` が行う。招待受諾やロール変更と同じく、アプリの service が `tenant_transaction_guards` の guard を batch の先頭に入れ、batch の時点で「利用者が確認済みで有効」「同じ名前の園の owner ではない」を確かめる。Better Auth の Organization plugin の書込みルートは使わない。
 
-園の slug は操作IDから決まる `garden-` で始まる値で、指定はできない。
+園の slug は操作IDから決まる `garden-` で始まる値で、指定はできない。園一覧 API は園名の長さを文字数で照合するので、「𠮷」や絵文字を含む園名でも一覧に出る。
 
 ## 前提
 
 - 利用者は先にアプリで登録し、確認メールのリンクを開いておく。
-- `pnpm exec tsc -b` で apps/api をビルドしておく。CLI はビルド結果の service を読む。
+- `pnpm exec tsc -b` で apps/api をビルドしておく。CLI はビルド結果の service を読み、ビルド結果がないかソースより古ければ止まる。
 - ローカル D1 には migration を当てておく。
 
 ```bash
@@ -30,12 +30,12 @@ pnpm --filter @minori/api exec wrangler d1 migrations apply minori-v2-dev --conf
 既定の対象はローカル D1 で、保存先は `wrangler dev` と同じ `apps/api/.wrangler/state`。
 
 ```bash
-operation_id="bootstrap-$(date +%Y%m%d)-$(uuidgen)"
+operation_id="bootstrap-$(date +%Y%m%d)-$(node -e 'console.log(crypto.randomUUID())')"
 echo "$operation_id"
 node scripts/bootstrap-owner.mjs --name "ひまわり園" --email owner@example.com --operation-id "$operation_id"
 ```
 
-操作IDは16〜128文字。実行前に控えておく。実行結果が分からなくなったら、同じ操作IDでもう一度実行する。作成済みなら同じ園を返し、新しくは作らない（`replayed: true`）。
+操作IDは英数字で始まる16〜128文字で、使える文字は英数字と `. _ : -`。実行前に控えておく。実行結果が分からなくなったら（「結果が分からない」と出た、接続が切れた等）、同じ操作IDでもう一度実行する。作成済みなら同じ園を返し、新しくは作らない（`replayed: true`）。
 
 最初の行に、書込み先（ローカルか remote か、環境名、DB名）を表示する。成功すると次の JSON を標準出力に出し、終了コード0で終わる。
 
@@ -61,26 +61,28 @@ node scripts/bootstrap-owner.mjs --name "ひまわり園" --email owner@example.
 | `user_not_found` | そのメールの利用者がいない |
 | `email_not_verified` | メールが未確認 |
 | `user_inactive` | 利用者が停止中または削除済み |
-| `already_owner` | その利用者がすでに同じ名前の園の owner |
+| `already_owner` | その利用者がすでに同じ名前の有効な園の owner（削除済み・停止中の園は数えない） |
 | `operation_conflict` | その操作IDが別の園名・メールで使われている |
-| `invalid_input` | 園名（1〜256文字、前後の空白・制御文字なし）、メール、操作IDの形式が正しくない |
+| `organization_missing` | その操作IDで作った園がもう存在しない。作り直すなら新しい操作IDを使う |
+| `invalid_input` | 園名（1〜256文字、前後の空白・制御文字・ゼロ幅文字などの見えない文字なし）、メール（254文字まで）、操作IDの形式が正しくない |
 
-引数の誤りや、ビルド結果・migration がない場合も終了コード1。
+引数の誤り、設定の不備、ビルド結果がない・古い場合も終了コード1で、何も書かない。D1 の処理の途中で失敗した場合は「結果が分からない」と出して終了コード1になる。そのときは同じ操作IDで再実行し、作成済みかどうかを確かめる。
 
 ## remote D1（本人が実行する）
 
 remote への書込みは本人が行う。リポジトリの `apps/api/wrangler.dev.jsonc` は `account_id` と `database_id` が仮の値なので、そのままでは remote を拒否する。
 
 1. `wrangler login` 済みであることを確かめる。
-2. `account_id` と対象 DB の `database_id` を実値にした設定ファイルを、リポジトリの外かコミットしない場所に用意する。
-3. `--remote` と `--config` を付けて実行する。
+2. `account_id` と対象 DB の `database_id` を実値にした設定ファイルを、リポジトリの外かコミットしない場所に用意する。JSONC（コメント・末尾カンマ）で書いてよい。
+3. まず `--remote` と `--config` だけを付けて実行する。最初の行に「対象: remote D1（Cloudflare 上）/ 環境 … / DB 名 (DB ID)」を表示し、何も書かずに止まる。
+4. 対象が意図した環境なら、表示された DB 名を `--confirm-database` に付けてもう一度実行する。一致しなければ書き込まない。
 
 ```bash
-node scripts/bootstrap-owner.mjs --remote --config ~/minori/wrangler.dev.resolved.jsonc --env development \
+node scripts/bootstrap-owner.mjs --remote --confirm-database minori-v2-dev --config ~/minori/wrangler.dev.resolved.jsonc --env development \
   --name "ひまわり園" --email owner@example.com --operation-id "$operation_id"
 ```
 
-最初の行の「対象: remote D1（Cloudflare 上）/ 環境 … / DB 名 (DB ID)」が意図した環境か確かめる。CLI は渡された設定から D1 binding だけを持つ一時設定を作り、Secret や `.env` は読まない。
+CLI は渡された設定から D1 binding だけを持つ一時設定を作り、Secret や `.env` は読まない。
 
 実行後は同じ DB を読み戻して照合する。
 
@@ -95,5 +97,5 @@ pnpm --filter @minori/api exec wrangler d1 execute minori-v2-dev --config ~/mino
 
 ## 試験
 
-- `apps/api/tests/owner-bootstrap.test.mjs`：service を Miniflare の D1 で試す。作成、再実行、同時実行、操作IDの衝突、拒否の各理由、batch 直前に利用者が未確認へ戻った場合の取消、作った園がアプリの園一覧に owner として出ること。
-- `tests/bootstrap-owner.test.mjs`：CLI の引数・対象表示・remote の拒否と、wrangler のローカル D1 に対する作成・再実行・拒否。
+- `apps/api/tests/owner-bootstrap.test.mjs`：service を Miniflare の D1 で試す。作成、再実行、同時実行、操作IDの衝突、拒否の各理由、batch 直前に利用者が未確認へ戻った場合の取消、作った園がアプリの園一覧に owner として出ること（BMP 外の文字を含む園名を含む）。
+- `tests/bootstrap-owner.test.mjs`：CLI の引数、対象表示、remote の拒否と確認、JSONC の設定、ビルドの鮮度、拒否理由の一覧と service の一致、wrangler のローカル D1 に対する作成・再実行・拒否。

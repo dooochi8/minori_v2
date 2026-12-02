@@ -1,22 +1,27 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
+import { BOOTSTRAP_OWNER_REASONS } from "../apps/api/dist/domain/tenancy/owner-bootstrap-service.js";
 import {
+  OperatorError,
   REASON_MESSAGES,
   UsageError,
-  defaultConfigPath,
+  assertRemoteConfirmed,
+  assertServiceBuilt,
   describeTarget,
   main,
+  migrationHint,
   parseArgs,
   proxyConfig,
+  readWranglerConfig,
   renderOutcome,
-  repositoryRoot,
   resolveTarget,
 } from "../scripts/bootstrap-owner.mjs";
+import { configPath as defaultConfigPath, repositoryRoot } from "../scripts/cloudflare-dev.mjs";
 import { wranglerCommand } from "../scripts/verify-app.mjs";
 
 const required = ["--name", "ひまわり園", "--email", "owner@example.test", "--operation-id", "bootstrap-operation-0001"];
@@ -47,6 +52,7 @@ test("必須の引数がない・重複・未知の引数は UsageError", () => 
   assert.throws(() => parseArgs([...required, "--force"]), UsageError);
   assert.throws(() => parseArgs(["--name", "--email", "owner@example.test"]), UsageError);
   assert.throws(() => parseArgs([...required, "--remote", "--persist-to", "x"]), UsageError);
+  assert.throws(() => parseArgs([...required, "--confirm-database", "minori-v2-dev"]), UsageError);
 });
 
 test("ローカルの対象は設定の DB 名と保存先を表示する", async () => {
@@ -67,17 +73,18 @@ test("ローカルの対象は設定の DB 名と保存先を表示する", asyn
   assert.equal("account_id" in proxyConfig(target), false);
 });
 
-test("remote は ID が仮の値の設定では実行しない", async () => {
+test("remote は ID が仮の値や不正な形の設定では実行しない", async () => {
   const placeholderConfig = await developmentConfig();
   assert.throws(
     () => resolveTarget(placeholderConfig, parseArgs([...required, "--remote"])),
-    /account_id を実値にした設定ファイル/u,
+    (error) => error instanceof OperatorError && /account ID/u.test(error.message),
   );
   const config = await developmentConfig();
   config.account_id = "0123456789abcdef0123456789abcdef";
+  config.env.development.d1_databases[0].database_id = "not-a-uuid";
   assert.throws(
     () => resolveTarget(config, parseArgs([...required, "--remote"])),
-    /database_id を実値にした設定ファイル/u,
+    (error) => error instanceof OperatorError && /database ID/u.test(error.message),
   );
 });
 
@@ -104,8 +111,57 @@ test("remote の対象は環境名・DB名・DB ID を表示し、remote binding
   });
 });
 
+test("remote は --confirm-database が対象の DB 名と一致するときだけ進む", async () => {
+  const config = await developmentConfig();
+  config.account_id = "0123456789abcdef0123456789abcdef";
+  config.env.development.d1_databases[0].database_id = "11111111-2222-4333-8444-555555555555";
+  const unconfirmed = parseArgs([...required, "--remote"]);
+  const target = resolveTarget(config, unconfirmed);
+  assert.throws(() => assertRemoteConfirmed(target, unconfirmed), /--confirm-database minori-v2-dev/u);
+  assert.throws(() => assertRemoteConfirmed(target, parseArgs([...required, "--remote", "--confirm-database", "minori-v2-prod"])), OperatorError);
+  assert.doesNotThrow(() => assertRemoteConfirmed(target, parseArgs([...required, "--remote", "--confirm-database", "minori-v2-dev"])));
+  assert.equal(migrationHint(target, unconfirmed), "");
+});
+
+test("設定ファイルはコメントや末尾カンマのある JSONC も読める", async (t) => {
+  const directory = await mkdtemp(path.join(tmpdir(), "minori-bootstrap-config-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const file = path.join(directory, "wrangler.resolved.jsonc");
+  await writeFile(file, `{
+  // 本番の値はコミットしない
+  "name": "minori-v2-do-not-deploy",
+  "compatibility_date": "2026-09-21",
+  "env": {
+    "development": {
+      "d1_databases": [{ "binding": "DB", "database_name": "minori-v2-dev", "database_id": "local-id", },],
+    },
+  },
+}`);
+  const target = resolveTarget(readWranglerConfig(file), parseArgs(required));
+  assert.equal(target.databaseId, "local-id");
+  assert.throws(() => readWranglerConfig(path.join(directory, "missing.jsonc")), OperatorError);
+});
+
+test("ビルド結果がない・ソースより古いときは止める", async (t) => {
+  const directory = await mkdtemp(path.join(tmpdir(), "minori-bootstrap-build-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const source = path.join(directory, "service.ts");
+  const built = path.join(directory, "service.js");
+  await writeFile(source, "");
+  await assert.rejects(assertServiceBuilt([{ source, built }]), /ビルド結果がない/u);
+  await writeFile(built, "");
+  await utimes(built, new Date(1_000), new Date(1_000));
+  await assert.rejects(assertServiceBuilt([{ source, built }]), /ビルド結果が古い/u);
+  await utimes(built, new Date(), new Date(Date.now() + 60_000));
+  await assert.doesNotReject(assertServiceBuilt([{ source, built }]));
+});
+
+test("CLI の拒否理由は service の理由と一致する", () => {
+  assert.deepEqual(Object.keys(REASON_MESSAGES).sort(), [...BOOTSTRAP_OWNER_REASONS].sort());
+});
+
 test("拒否の理由はすべて日本語の説明と終了コード1になる", () => {
-  for (const reason of Object.keys(REASON_MESSAGES)) {
+  for (const reason of BOOTSTRAP_OWNER_REASONS) {
     const outcome = renderOutcome({ ok: false, reason });
     assert.equal(outcome.exitCode, 1);
     assert.equal(outcome.stream, "stderr");
@@ -146,6 +202,7 @@ test("ローカル D1 で作成・再実行・拒否を通す", async (t) => {
   assert.equal(created.exitCode, 0, created.stderr);
   assert.match(created.stdout, /対象: ローカル D1 \/ 環境 development \/ DB minori-v2-dev/u);
   assert.match(created.stdout, /園と owner を作った/u);
+  assert.equal(created.stdout.includes("owner@example.test"), false);
   const createdJson = JSON.parse(created.stdout.slice(created.stdout.indexOf("{")));
   assert.equal(createdJson.replayed, false);
 
