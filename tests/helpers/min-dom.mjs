@@ -138,6 +138,7 @@ class DocumentNode extends NodeBase {
     super(9, "#document");
     this.ownerDocument = this;
     this.documentElement = new Element("html", this);
+    this.documentElement.dataset = {};
     this.head = new Element("head", this);
     this.body = new Element("body", this);
     this.activeElement = this.body;
@@ -148,6 +149,16 @@ class DocumentNode extends NodeBase {
 
   createElement(tag) {
     return new Element(tag, this);
+  }
+
+  get title() {
+    return this.head.childNodes.find((node) => node.nodeName === "TITLE")?.textContent ?? "";
+  }
+
+  querySelector(selector) {
+    const headChild = /^head > ([a-z]+)$/u.exec(selector);
+    if (!headChild) throw new Error(`min-dom は ${selector} を扱えない`);
+    return this.head.childNodes.find((node) => node.nodeName === headChild[1].toUpperCase()) ?? null;
   }
 
   createElementNS(_namespace, tag) {

@@ -39,6 +39,7 @@ Preconditions:
 
 ## Gotchas
 
+- `not-found` の機能マップ上のパスは `/*`。`screens-smoke`・`layout-reflow` は `:` か `*` を含むパスを「パラメータ付き」として開かないため、一致しないURLの確認は `unmatched-url` で行う。
 - 園を seed しないと「所属している園がありません」になる。園の seed には `organization`・`member` に加えて `organization_states`・`membership_states` が必要で、`seed-user --garden` が全部入れる。
 - 2つのナビは幅で出し分ける。`getByRole("navigation")` は表示中のものに絞る（`filter({ visible: true })`）。
 - 全ページのスクリーンショットでは、サイドバーの背景が最初の画面の高さで切れ、モバイルの固定ナビが画像の途中に写る。固定要素の見た目は `step(名前, { fullPage: false })` で画面内だけを撮って確かめる。

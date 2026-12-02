@@ -7,7 +7,7 @@ import {
   ScrollRestoration,
 } from "react-router";
 
-import { RenderErrorScreen } from "./route-fallback";
+import { RenderErrorScreen } from "./render-error";
 import "./styles.css";
 
 export function Layout({ children }: { children: ReactNode }) {

@@ -1,10 +1,10 @@
-import { useLocation } from "react-router";
+import { useLocation, type MetaArgs } from "react-router";
 
-import { UnmatchedScreen, unmatchedPage } from "../route-fallback";
+import { UnmatchedScreen, unmatchedPage, unmatchedPageHeading } from "../route-fallback";
 
-export function meta({ location }: { location: { pathname: string } }) {
+export function meta({ location }: Pick<MetaArgs, "location">) {
   const page = unmatchedPage(location.pathname);
-  return [page.kind === "not_found" ? { title: "ページが見つかりません | minori" } : { title: `${page.featureName}は準備中です | minori` }];
+  return [page.kind === "not_found" ? { title: "ページが見つかりません | minori" } : { title: `${unmatchedPageHeading(page)} | minori` }];
 }
 
 export default function NotFound() {

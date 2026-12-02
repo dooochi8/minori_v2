@@ -633,7 +633,7 @@ input:disabled {
 .session-entry .primary-link,
 .session-entry .secondary-link { min-height: 3rem; padding: 0.7rem 1rem; display: inline-flex; align-items: center; justify-content: center; border-radius: 0.85rem; font-weight: 750; text-decoration: none; }
 .session-entry .primary-link { color: var(--app-on-accent); background: var(--app-accent-strong); }
-.session-entry__actions button { margin-top: 0; border: 0; box-shadow: none; font: inherit; font-weight: 750; }
+.session-entry .session-entry__reload { margin-top: 0; border: 0; box-shadow: none; font: inherit; font-weight: 750; }
 .session-entry .secondary-link { border: 1px solid var(--app-focus); color: var(--app-ink); background: var(--app-surface-soft); }
 .session-entry .text-link { margin-top: 1rem; display: block; color: var(--app-link); font-size: 0.82rem; font-weight: 700; }
 .session-spinner { width: 2.2rem; height: 2.2rem; margin-bottom: 1.2rem; display: block; border: 0.2rem solid var(--app-line); border-top-color: var(--app-accent); border-radius: 50%; animation: session-spin 760ms linear infinite; }

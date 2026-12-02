@@ -718,14 +718,8 @@
       ],
       "sharedComponents": [],
       "ui": {
-        "headings": [
-          "は準備中です",
-          "ページが見つかりません",
-          "問題が発生しました"
-        ],
-        "buttons": [
-          "再読み込み"
-        ],
+        "headings": [],
+        "buttons": [],
         "labels": [],
         "ariaLabels": [],
         "links": [

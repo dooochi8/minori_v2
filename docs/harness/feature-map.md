@@ -279,8 +279,8 @@
 - モジュール: `apps/client/app/routes/not-found.tsx`
 - 専用部品: `apps/client/app/route-fallback.tsx`
 - 共通部品: —
-- 見出し: `は準備中です`、`ページが見つかりません`、`問題が発生しました`
-- ボタン: `再読み込み`
+- 見出し: —
+- ボタン: —
 - ラベル: —
 - aria-label: —
 - リンク先: `/`
