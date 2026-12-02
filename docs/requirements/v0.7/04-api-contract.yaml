@@ -665,7 +665,7 @@ paths:
     post:
       operationId: createInvitation
       summary: メール指定招待
-      description: owner／adminのみ。標準有効期限7日、1回。Phase 0の最初のownerは監査行つきの運営CLIで作る（D-3-10 仮決定A、2026-10-10）。該当スクリプトはまだない。
+      description: owner／adminのみ。標準有効期限7日、1回。Phase 0の最初のownerは監査行つきの運営CLIで作る（D-3-10 仮決定A、2026-10-10）。スクリプトは scripts/bootstrap-owner.mjs（HIRANO-562）。
       responses:
         '201':
           description: 成功
