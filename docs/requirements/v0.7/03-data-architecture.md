@@ -60,7 +60,7 @@ P0で必要ないテーブルは、論理設計があるだけでMigrationへ先
 
 最後のowner保護と移譲は同時操作で破れない制約にする。最後のownerのアカウント削除は受け付けない（D-8-2 仮決定A、2026-10-10）。先にownerを移すか、園を削除する。アカウント削除から園の削除へは連鎖させない。役割変更・退園時はSessionのアクティブ園表示だけでなく、API、SSE、ファイル、Export、共有、検索にも失効を反映する。
 
-所属の書込みはアプリの原子的service（ロール変更・退園・招待受諾）だけが行い、Better Auth Organization pluginの書込みルートは閉じる。owner移譲は「別メンバーをownerへ昇格→自分を降格」の2操作で行い、ownerは複数でもよい（D-3-2 仮決定A、2026-10-09）。各操作は操作ID UNIQUEのmembership_eventsで冪等化する。最後のowner保護は、owner数を条件にした更新とCHECK guardを同じD1 batchへ入れて実現する。退園時は現在所属行を物理削除し、membership_eventsのleftと本文なし監査は同じbatchで残す（D-3-5 仮決定A、2026-10-09）。Phase 0の最初のownerは、監査行つきの運営CLIで作る（D-3-10 仮決定A、2026-10-10）。`scripts/` にそのスクリプトはまだない。利用者による園作成は許可しない。
+所属の書込みはアプリの原子的service（ロール変更・退園・招待受諾）だけが行い、Better Auth Organization pluginの書込みルートは閉じる。owner移譲は「別メンバーをownerへ昇格→自分を降格」の2操作で行い、ownerは複数でもよい（D-3-2 仮決定A、2026-10-09）。各操作は操作ID UNIQUEのmembership_eventsで冪等化する。最後のowner保護は、owner数を条件にした更新とCHECK guardを同じD1 batchへ入れて実現する。退園時は現在所属行を物理削除し、membership_eventsのleftと本文なし監査は同じbatchで残す（D-3-5 仮決定A、2026-10-09）。Phase 0の最初のownerは、監査行つきの運営CLIで作る（D-3-10 仮決定A、2026-10-10）。スクリプトは `scripts/bootstrap-owner.mjs`（HIRANO-562、手順は [owner-bootstrap.md](../../owner-bootstrap.md)）。利用者による園作成は許可しない。
 
 園間コピー・移動の機能は設けない。データのorganization_idは作成時に固定し、変更しない。
 
