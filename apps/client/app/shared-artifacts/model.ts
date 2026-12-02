@@ -1,34 +1,35 @@
-import { TEXT_HTTP_MAX_BYTES } from "@minori/contracts";
+import { isActiveTextShare, TEXT_HTTP_MAX_BYTES, type ActiveTextShare, type TextShare } from "@minori/contracts";
 
-import type { AiRunRequest } from "../ai-results/model.js";
-import { textResultView, type TextResultSection } from "../text-result/model.js";
 import {
   createOrganizationHttp,
-  parseTextSnapshot,
+  parseOrganizationShare,
   pathSegment,
   TextClientError,
+  type OrganizationRequest,
   type OrganizationScope,
-  type TextSnapshot,
-} from "../text-generation/client.js";
+} from "../organization-http.js";
+import { isAbortError } from "../platform/abort.js";
+import { textResultView, type TextResultView } from "../text-result/model.js";
 
 export const SHARED_ARTIFACT_PAGE_SIZE = 20;
+const SHARED_ARTIFACT_CURSOR = /^[A-Za-z0-9_-]{1,512}$/u;
+const SHARED_ARTIFACT_TITLE_LENGTH = 40;
 
 export type SharedArtifactError = "unauthorized" | "forbidden" | "not_found" | "unavailable" | "invalid";
+export type SharedArtifactRevokeError = SharedArtifactError | "conflict" | "unknown";
 
 export type SharedArtifactResult<T> =
   | Readonly<{ kind: "ready"; value: T }>
   | Readonly<{ kind: "error"; reason: SharedArtifactError }>;
 
 export interface SharedArtifactPage {
-  readonly organizationId: string;
-  readonly userId: string;
-  readonly items: readonly TextSnapshot[];
+  readonly items: readonly ActiveTextShare[];
   readonly nextCursor: string | null;
 }
 
 export type SharedArtifactRevokeResult =
   | Readonly<{ kind: "revoked" }>
-  | Readonly<{ kind: "error"; reason: SharedArtifactError | "conflict" | "unknown" }>;
+  | Readonly<{ kind: "error"; reason: SharedArtifactRevokeError }>;
 
 function readError(reason: unknown): SharedArtifactError {
   if (!(reason instanceof TextClientError)) return "invalid";
@@ -43,30 +44,38 @@ function readError(reason: unknown): SharedArtifactError {
   }
 }
 
-function isAbort(reason: unknown): boolean {
-  return reason instanceof DOMException && reason.name === "AbortError";
+function revokeError(reason: unknown): SharedArtifactRevokeError {
+  if (reason instanceof TextClientError) {
+    if (reason.code === "conflict") return "conflict";
+    if (reason.code === "unknown" || reason.mutationMayHaveCommitted) return "unknown";
+  }
+  return readError(reason);
 }
 
-function activeSnapshot(value: unknown, organizationId: string): TextSnapshot | null {
-  const snapshot = parseTextSnapshot(value, organizationId);
-  return snapshot?.status === "active" ? snapshot : null;
+function activeShare(value: unknown, organizationId: string): ActiveTextShare | null {
+  const share = parseOrganizationShare(value, organizationId);
+  return share !== null && isActiveTextShare(share) ? share : null;
 }
 
-export function parseSharedArtifactPage(value: unknown, scope: OrganizationScope): SharedArtifactPage | null {
+function isCursor(value: unknown): value is string | null {
+  return value === null || (typeof value === "string" && SHARED_ARTIFACT_CURSOR.test(value));
+}
+
+export function parseSharedArtifactPage(value: unknown, organizationId: string): SharedArtifactPage | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   if (!("items" in value) || !Array.isArray(value.items) || value.items.length > SHARED_ARTIFACT_PAGE_SIZE) return null;
-  if (!("next_cursor" in value) || (value.next_cursor !== null && (typeof value.next_cursor !== "string" || !/^[A-Za-z0-9_-]{1,512}$/u.test(value.next_cursor)))) return null;
-  const items: TextSnapshot[] = [];
+  if (!("next_cursor" in value) || !isCursor(value.next_cursor)) return null;
+  const items: ActiveTextShare[] = [];
   for (const item of value.items) {
-    const snapshot = activeSnapshot(item, scope.organizationId);
-    if (snapshot === null) return null;
-    items.push(snapshot);
+    const share = activeShare(item, organizationId);
+    if (share === null) return null;
+    items.push(share);
   }
-  return { organizationId: scope.organizationId, userId: scope.userId, items, nextCursor: value.next_cursor };
+  return { items, nextCursor: value.next_cursor };
 }
 
 export async function fetchSharedArtifactPage(
-  request: AiRunRequest,
+  request: OrganizationRequest,
   scope: OrganizationScope,
   cursor: string | null,
   signal?: AbortSignal,
@@ -74,34 +83,37 @@ export async function fetchSharedArtifactPage(
   const { http } = createOrganizationHttp(scope, request);
   try {
     const query = cursor === null ? "" : `?cursor=${encodeURIComponent(cursor)}`;
-    const body = await http(`/organizations/${pathSegment(scope.organizationId)}/shared-artifacts${query}`, "GET", undefined, undefined, signal, TEXT_HTTP_MAX_BYTES * SHARED_ARTIFACT_PAGE_SIZE);
-    const page = parseSharedArtifactPage(body, scope);
+    const body = await http(`/organizations/${pathSegment(scope.organizationId)}/shared-artifacts${query}`, {
+      method: "GET",
+      signal,
+      maxBytes: TEXT_HTTP_MAX_BYTES * SHARED_ARTIFACT_PAGE_SIZE,
+    });
+    const page = parseSharedArtifactPage(body, scope.organizationId);
     return page === null ? { kind: "error", reason: "invalid" } : { kind: "ready", value: page };
   } catch (reason) {
-    if (isAbort(reason)) throw reason;
+    if (isAbortError(reason)) throw reason;
     return { kind: "error", reason: readError(reason) };
   }
 }
 
 export async function fetchSharedArtifact(
-  request: AiRunRequest,
+  request: OrganizationRequest,
   scope: OrganizationScope,
   shareId: string,
   signal?: AbortSignal,
-): Promise<SharedArtifactResult<TextSnapshot>> {
+): Promise<SharedArtifactResult<ActiveTextShare>> {
   const { http } = createOrganizationHttp(scope, request);
   try {
-    const body = await http(`/shared-artifacts/${pathSegment(shareId)}`, "GET", undefined, undefined, signal);
-    const snapshot = activeSnapshot(body, scope.organizationId);
-    return snapshot === null || snapshot.id !== shareId ? { kind: "error", reason: "invalid" } : { kind: "ready", value: snapshot };
+    const share = activeShare(await http(`/shared-artifacts/${pathSegment(shareId)}`, { method: "GET", signal }), scope.organizationId);
+    return share === null || share.id !== shareId ? { kind: "error", reason: "invalid" } : { kind: "ready", value: share };
   } catch (reason) {
-    if (isAbort(reason)) throw reason;
+    if (isAbortError(reason)) throw reason;
     return { kind: "error", reason: readError(reason) };
   }
 }
 
 export async function revokeSharedArtifact(
-  request: AiRunRequest,
+  request: OrganizationRequest,
   scope: OrganizationScope,
   shareId: string,
   idempotencyKey: string,
@@ -109,17 +121,16 @@ export async function revokeSharedArtifact(
 ): Promise<SharedArtifactRevokeResult> {
   const { http } = createOrganizationHttp(scope, request);
   try {
-    const body = await http(`/shared-artifacts/${pathSegment(shareId)}`, "DELETE", {}, idempotencyKey, signal);
-    const snapshot = parseTextSnapshot(body, scope.organizationId);
-    return snapshot?.id === shareId && snapshot.status === "revoked" ? { kind: "revoked" } : { kind: "error", reason: "unknown" };
+    const body = await http(`/shared-artifacts/${pathSegment(shareId)}`, { method: "DELETE", body: {}, idempotencyKey, signal });
+    const share = parseOrganizationShare(body, scope.organizationId);
+    return share?.id === shareId && share.status === "revoked" ? { kind: "revoked" } : { kind: "error", reason: "unknown" };
   } catch (reason) {
-    if (isAbort(reason)) throw reason;
-    if (reason instanceof TextClientError && (reason.code === "conflict" || reason.code === "unknown")) return { kind: "error", reason: reason.code };
-    return { kind: "error", reason: readError(reason) };
+    if (isAbortError(reason)) throw reason;
+    return { kind: "error", reason: revokeError(reason) };
   }
 }
 
-export function sharedArtifactAuthorLabel(author: TextSnapshot["author_display"]): string {
+export function sharedArtifactAuthorLabel(author: TextShare["author_display"]): string {
   switch (author.kind) {
     case "left": return "退園済み";
     case "deleted": return "退会済み";
@@ -127,25 +138,23 @@ export function sharedArtifactAuthorLabel(author: TextSnapshot["author_display"]
   }
 }
 
-export function sharedArtifactVisibilityLabel(visibility: TextSnapshot["visibility"]): string {
+export function sharedArtifactVisibilityLabel(visibility: TextShare["visibility"]): string {
   return visibility === "organization" ? "園全員" : "owner・admin限定";
 }
 
-export function sharedArtifactSections(snapshot: TextSnapshot): readonly TextResultSection[] | null {
-  if (snapshot.content === null) return null;
-  const view = textResultView(snapshot.feature_id, snapshot.content);
-  return view.kind === "sections" ? view.sections : null;
+export function sharedArtifactView(share: ActiveTextShare): TextResultView {
+  return textResultView(share.feature_id, share.content);
 }
 
-export function sharedArtifactTitle(snapshot: TextSnapshot): string | null {
-  const first = sharedArtifactSections(snapshot)?.[0]?.value.trim();
+export function sharedArtifactTitle(view: TextResultView): string | null {
+  const first = view.kind === "sections" ? view.sections[0]?.value.trim() : undefined;
   if (!first) return null;
-  const line = first.split("\n", 1)[0] ?? "";
-  return [...line].length > 40 ? `${[...line].slice(0, 40).join("")}…` : line;
+  const characters = [...(first.split("\n", 1)[0] ?? "")];
+  return characters.length > SHARED_ARTIFACT_TITLE_LENGTH ? `${characters.slice(0, SHARED_ARTIFACT_TITLE_LENGTH).join("")}…` : characters.join("");
 }
 
-export function sharedArtifactCopyText(sections: readonly TextResultSection[], field?: string): string {
-  const chosen = field === undefined ? sections : sections.filter((section) => section.field === field);
+export function sharedArtifactCopyText(view: Extract<TextResultView, { kind: "sections" }>, field?: string): string {
+  const chosen = field === undefined ? view.sections : view.sections.filter((section) => section.field === field);
   return chosen.map((section) => section.value).join("\n\n");
 }
 

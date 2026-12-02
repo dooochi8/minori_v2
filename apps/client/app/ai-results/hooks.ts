@@ -1,5 +1,6 @@
 import { useCallback, useRef } from "react";
 
+import { isAbortError } from "../platform/abort.js";
 import { useKeyedAbortScope } from "../platform/use-abort-scope.js";
 import { useKeyedState } from "../platform/use-keyed-state.js";
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
@@ -43,10 +44,6 @@ interface HistoryOptions {
   readonly organizationId: string;
   readonly userId: string;
   readonly onUnauthorized?: () => void;
-}
-
-function isAbortError(error: unknown): boolean {
-  return error instanceof DOMException && error.name === "AbortError";
 }
 
 function historyError(result: Exclude<Awaited<ReturnType<typeof fetchAiRunHistory>>, { kind: "ready" }>): AiRunPageError {

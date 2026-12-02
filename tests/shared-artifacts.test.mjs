@@ -8,11 +8,11 @@ import {
   revokeSharedArtifact,
   sharedArtifactAuthorLabel,
   sharedArtifactCopyText,
-  sharedArtifactSections,
   sharedArtifactTitle,
+  sharedArtifactView,
   sharedArtifactVisibilityLabel,
 } from "../apps/client/dist/types/app/shared-artifacts/model.js";
-import { parseTextSnapshot } from "../apps/client/dist/types/app/text-generation/client.js";
+import { parseOrganizationShare as parseTextSnapshot } from "../apps/client/dist/types/app/organization-http.js";
 
 const scope = { organizationId: "garden-second", userId: "staff-user" };
 const mail = JSON.stringify({ subject: "園庭開放の中止について", body: "保護者の皆さまへ\n本日の園庭開放は中止です。" });
@@ -54,7 +54,6 @@ test("一覧は表示中の園へカーソルつきで問い合わせ、続き�
   assert.equal(result.kind, "ready");
   assert.deepEqual(result.value.items.map((item) => item.id), ["share-1", "share-2"]);
   assert.equal(result.value.nextCursor, "MjAyNi0xMi0wMVQwMzowMDowMC4wMDBafHNoYXJlLTI");
-  assert.equal(result.value.organizationId, scope.organizationId);
   const [call] = f.apiCalls();
   assert.equal(call.path, "/api/v1/organizations/garden-second/shared-artifacts?cursor=abc_-12");
   assert.equal(call.init.method, "GET");
@@ -105,6 +104,10 @@ test("解除は理由なしのDELETEを冪等キーつきで送り、解除済�
   assert.equal(call.init.headers["Idempotency-Key"], "revoke-key-000000001");
   const stillActive = fixture(() => Response.json(share()));
   assert.deepEqual(await revokeSharedArtifact(stillActive.request, scope, "share-1", "revoke-key-000000002"), { kind: "error", reason: "unknown" });
+  let deleted = false;
+  const sessionLost = fixture((path, init) => { deleted ||= init.method === "DELETE"; return Response.json(share({ status: "revoked", content: null })); });
+  const flaky = async (path, init) => (deleted && path === "/api/v1/organizations" ? new Response(null, { status: 503 }) : sessionLost.request(path, init));
+  assert.deepEqual(await revokeSharedArtifact(flaky, scope, "share-1", "revoke-key-000000004"), { kind: "error", reason: "unknown" }, "解除後の再確認に失敗したら、解除済みかもしれないと伝える");
   const refused = fixture(() => Response.json({ code: "CONTENT_NOT_FOUND" }, { status: 404 }));
   assert.deepEqual(await revokeSharedArtifact(refused.request, scope, "share-1", "revoke-key-000000003"), { kind: "error", reason: "not_found" });
 });
@@ -115,13 +118,14 @@ test("作成者・公開範囲・項目・コピーを読みやすい形にす�
   assert.equal(sharedArtifactAuthorLabel({ kind: "active", name: "山田" }), "山田");
   assert.equal(sharedArtifactVisibilityLabel("organization"), "園全員");
   assert.equal(sharedArtifactVisibilityLabel("administrators"), "owner・admin限定");
-  const snapshot = parseTextSnapshot(share(), scope.organizationId);
-  const sections = sharedArtifactSections(snapshot);
-  assert.deepEqual(sections.map((section) => section.label), ["件名", "本文"]);
-  assert.equal(sharedArtifactTitle(snapshot), "園庭開放の中止について");
-  assert.equal(sharedArtifactCopyText(sections, "subject"), "園庭開放の中止について");
-  assert.equal(sharedArtifactCopyText(sections), "園庭開放の中止について\n\n保護者の皆さまへ\n本日の園庭開放は中止です。");
-  assert.equal(sharedArtifactTitle(parseTextSnapshot(share({ content: JSON.stringify({ subject: "あ".repeat(50), body: "" }) }), scope.organizationId)), `${"あ".repeat(40)}…`);
+  const view = sharedArtifactView(parseTextSnapshot(share(), scope.organizationId));
+  assert.equal(view.kind, "sections");
+  assert.deepEqual(view.sections.map((section) => section.label), ["件名", "本文"]);
+  assert.equal(sharedArtifactTitle(view), "園庭開放の中止について");
+  assert.equal(sharedArtifactCopyText(view, "subject"), "園庭開放の中止について");
+  assert.equal(sharedArtifactCopyText(view), "園庭開放の中止について\n\n保護者の皆さまへ\n本日の園庭開放は中止です。");
+  assert.equal(sharedArtifactTitle(sharedArtifactView(parseTextSnapshot(share({ content: JSON.stringify({ subject: "あ".repeat(50), body: "" }) }), scope.organizationId))), `${"あ".repeat(40)}…`);
+  assert.equal(sharedArtifactTitle({ kind: "unreadable" }), null);
 });
 
 const [shell, routes, listRoute, detailRoute, components] = await Promise.all([
@@ -134,11 +138,11 @@ test("ナビゲーションから園の共有を開け、元の会話やAI結果
   assert.match(routes, /route\("shared\/:shareId", "routes\/shared-artifact\.tsx"\)/u);
   assert.doesNotMatch(components, /\/runs\/|\/ai\/|sourceRunId|draft_id|run_id/u);
   assert.doesNotMatch(components, /dangerouslySetInnerHTML/u);
-  assert.match(components, /<TextResultBody featureId=\{snapshot\.feature_id\}/u, "本文はAI結果の詳細と同じ部品で表示する");
+  assert.match(components, /<TextResultSections sections=\{view\.sections\} \/>/u, "本文はAI結果の詳細と同じ部品で表示する");
 });
 
 test("解除は作成者本人のときだけ出し、空・読込中・失敗・権限なしを区別する", () => {
-  assert.match(components, /snapshot\.viewer_is_author \? <RevokeControl/u);
+  assert.match(components, /share\.viewer_is_author \? <RevokeControl/u);
   for (const copy of ["まだ共有はありません", "共有を読み込んでいます…", "園の共有に接続できません", "権限がありません", "共有を解除しました"]) {
     assert.match(`${components}\n${listRoute}\n${detailRoute}`, new RegExp(copy, "u"));
   }

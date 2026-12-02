@@ -45,13 +45,14 @@ test("Feature Manifest の各機能を画面へ対応づけ、画面がない機
   }
 });
 
-test("ナビゲーションは幅別の2つを同じ4項目で持つ", () => {
+test("ナビゲーションは幅別の2つを同じ5項目で持つ", () => {
   assert.deepEqual(map.navigation.map((navigation) => navigation.name), ["メインナビゲーション", "モバイルナビゲーション"]);
   for (const navigation of map.navigation) {
     assert.deepEqual(navigation.items, [
       { label: "ホーム", to: "/" },
       { label: "園の管理", to: "/members" },
       { label: "AI結果", to: "/runs" },
+      { label: "園の共有", to: "/shared" },
       { label: "設定", to: "/settings" },
     ]);
   }

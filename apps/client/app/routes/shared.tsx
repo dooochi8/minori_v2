@@ -7,7 +7,7 @@ import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
 import { shellGardenStatus } from "../garden-model";
 import { AiResultMessage } from "../ai-results/components";
-import { SharedArtifactList, sharedArtifactErrorHint, sharedArtifactErrorTitle } from "../shared-artifacts/components";
+import { SharedArtifactList, sharedArtifactErrorCopy } from "../shared-artifacts/components";
 import { useSharedArtifactList } from "../shared-artifacts/hooks";
 
 export function meta() {
@@ -66,12 +66,10 @@ export default function Shared() {
             {list.state.kind === "loading" ? (
               <AiResultMessage title="共有を読み込んでいます…" />
             ) : list.state.kind === "error" ? (
-              <AiResultMessage title={sharedArtifactErrorTitle(list.state.reason, "list")} tone="error">
-                <span>{sharedArtifactErrorHint(list.state.reason, "list")}</span>
+              <AiResultMessage title={sharedArtifactErrorCopy(list.state.reason, "list").title} tone="error">
+                <span>{sharedArtifactErrorCopy(list.state.reason, "list").hint}</span>
                 <button className="secondary-button" type="button" onClick={list.refresh}>もう一度取得する</button>
               </AiResultMessage>
-            ) : list.state.page.organizationId !== selectedGardenId || list.state.page.userId !== userId ? (
-              <AiResultMessage title="選択した園の共有を読み込んでいます…" />
             ) : (
               <SharedArtifactList
                 items={list.state.page.items}

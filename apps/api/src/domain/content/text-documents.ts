@@ -3,6 +3,7 @@ import {
   isTextFeatureId,
   type TextDocument,
   type TextFeatureId,
+  type TextShare,
   type TextShareVisibility,
   type TextVersion,
 } from "@minori/contracts";
@@ -14,19 +15,6 @@ const DAY_MS = 86_400_000;
 export const TEXT_SHARE_RETENTION_DAYS = 365;
 
 export interface TextPrincipal { readonly sessionId: string; readonly userId: string }
-export interface TextShare {
-  readonly id: string;
-  readonly organization_id: string;
-  readonly feature_id: TextFeatureId;
-  readonly visibility: TextShareVisibility;
-  readonly status: "active" | "revoked" | "deleted";
-  readonly content: string | null;
-  readonly file_ids: readonly string[];
-  readonly author_display: { readonly kind: "active" | "left" | "deleted"; readonly name: string | null };
-  readonly viewer_is_author: boolean;
-  readonly created_at: string;
-  readonly retention_expires_at: string;
-}
 interface ShareViewer { readonly userId: string; readonly memberId: string }
 
 export class TextDocumentsError extends Error {

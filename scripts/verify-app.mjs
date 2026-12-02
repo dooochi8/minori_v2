@@ -587,7 +587,7 @@ async function runScenario(name, options) {
     const outbox = (kind, recipient) => latestOutboxUrl(run, kind, recipient);
     const seed = (seedOptions) => createAccount(run, seedOptions);
     const joinGarden = (member, gardenOptions) => addGarden(run, member.email, gardenOptions);
-    const addMember = (member, garden, role = "member") => addMembership(run, member.email, { organizationId: garden.organizationId, name: garden.name, role });
+    const addMember = (member, garden, role) => addMembership(run, member.email, { organizationId: garden.organizationId, name: garden.name, role });
     await scenario.default({ page, context, run, step, login, account, outbox, seed, joinGarden, addMember, options, expect: assertion });
   } catch (error) {
     result.status = "failed";

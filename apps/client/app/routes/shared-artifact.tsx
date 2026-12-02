@@ -9,7 +9,7 @@ import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
 import { shellGardenStatus } from "../garden-model";
 import { AiResultMessage } from "../ai-results/components";
-import { SharedArtifactDetail, sharedArtifactErrorHint, sharedArtifactErrorTitle } from "../shared-artifacts/components";
+import { SharedArtifactDetail, sharedArtifactErrorCopy } from "../shared-artifacts/components";
 import { useSharedArtifactDetail } from "../shared-artifacts/hooks";
 
 export function meta() {
@@ -84,15 +84,15 @@ export default function SharedArtifact() {
             <Link className="ai-results-back" to="/shared">園の共有へ戻る</Link>
           </AiResultMessage>
         ) : detail.state.kind === "error" ? (
-          <AiResultMessage title={sharedArtifactErrorTitle(detail.state.reason, "detail")} tone="error">
-            <span>{sharedArtifactErrorHint(detail.state.reason, "detail")}</span>
+          <AiResultMessage title={sharedArtifactErrorCopy(detail.state.reason, "detail").title} tone="error">
+            <span>{sharedArtifactErrorCopy(detail.state.reason, "detail").hint}</span>
             {detail.state.reason === "not_found" || detail.state.reason === "forbidden"
               ? <Link className="ai-results-back" to="/shared">園の共有へ戻る</Link>
               : <button className="secondary-button" type="button" onClick={detail.refresh}>もう一度取得する</button>}
           </AiResultMessage>
         ) : (
           <SharedArtifactDetail
-            snapshot={detail.state.snapshot}
+            share={detail.state.share}
             revoking={detail.state.revoking}
             revokeError={detail.state.revokeError}
             onRevoke={detail.revoke}
