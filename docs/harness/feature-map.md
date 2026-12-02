@@ -28,6 +28,7 @@
 | `run` | `/runs/:runId` | AI結果の詳細 \| minori | — | [ai-results](../../.agents/skills/verify/features/ai-results.md) |
 | `verify-email` | `/verify-email` | メールアドレスの確認 \| minori | — | [auth](../../.agents/skills/verify/features/auth.md) |
 | `legal` | `/legal/:document` | 利用規約とプライバシーポリシー \| minori | — | [auth](../../.agents/skills/verify/features/auth.md) |
+| `not-found` | `/*` | ページが見つかりません \| minori | — | [home-shell](../../.agents/skills/verify/features/home-shell.md) |
 
 ## ナビゲーション
 
@@ -280,6 +281,19 @@
 - 専用部品: —
 - 共通部品: —
 - 見出し: `文書が見つかりません`
+- ボタン: —
+- ラベル: —
+- aria-label: —
+- リンク先: `/`
+
+### `not-found` — ページが見つかりません | minori
+
+- パス: `/*`
+- 説明: —
+- モジュール: `apps/client/app/routes/not-found.tsx`
+- 専用部品: `apps/client/app/route-fallback.tsx`
+- 共通部品: —
+- 見出し: —
 - ボタン: —
 - ラベル: —
 - aria-label: —

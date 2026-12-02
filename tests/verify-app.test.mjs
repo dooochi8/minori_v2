@@ -162,8 +162,8 @@ test("スモークはパラメータ付きの画面を開かない", async () =>
   const map = JSON.parse(await readFile(path.join(repositoryRoot, "docs/harness/feature-map.json"), "utf8"));
   const targets = smokeTargets(map);
   assert.ok(targets.length > 0);
-  assert.equal(targets.some((screen) => screen.path.includes(":")), false);
-  assert.equal(targets.length, map.screens.filter((screen) => !screen.path.includes(":")).length);
+  assert.equal(targets.some((screen) => /[:*]/u.test(screen.path)), false);
+  assert.equal(targets.length, map.screens.filter((screen) => !/[:*]/u.test(screen.path)).length);
 });
 
 test("launch は run.json を書いてから設定と秘密値を作り、その後の失敗はすべて cleanup で片付ける", async () => {

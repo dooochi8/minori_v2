@@ -7,6 +7,7 @@ import {
   ScrollRestoration,
 } from "react-router";
 
+import { RenderErrorScreen } from "./render-error";
 import "./styles.css";
 
 export function Layout({ children }: { children: ReactNode }) {
@@ -30,4 +31,8 @@ export function Layout({ children }: { children: ReactNode }) {
 
 export default function App() {
   return <Outlet />;
+}
+
+export function ErrorBoundary() {
+  return <RenderErrorScreen />;
 }

@@ -5,7 +5,7 @@ export const feature = "screens";
 export const screens = [];
 
 export function smokeTargets(map) {
-  return map.screens.filter((screen) => !screen.path.includes(":"));
+  return map.screens.filter((screen) => !/[:*]/u.test(screen.path));
 }
 
 export default async function screensSmoke({ page, run, step, login, account, options, expect }) {
