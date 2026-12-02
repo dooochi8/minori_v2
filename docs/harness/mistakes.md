@@ -6,7 +6,7 @@
 
 - 指摘を直したら、同じ PR でこの表の末尾に1行足す。日付の古い順に並べる。日付は JST。
 - 出典: PR（`#252`、別リポジトリは `dooochi8/dev-base#12`）か Linear イシュー（`HIRANO-521`）。
-- 分類キー: `harness.config.json` のルール ID（例 `raw-timer`）か、短い英語のキー（小文字英数字とハイフン）。同じ誤りには同じキーを使う。迷ったら既存の行のキーを探す。
+- 分類キー: 該当する `harness.config.json` のルールがあれば、そのルール ID（例 `raw-timer`、`request-body-presence`）を使う。ルールがまだない誤りだけ、短い英語のキー（小文字英数字とハイフン）を新しく付け、ルール化したらそのルール ID と同じ名前にそろえる。同じ誤りには同じキーを使う。迷ったら既存の行のキーを探す。
 - 指摘: 何が誤りかを1文で。`|` は使わない。
 - 状態:
   - `記録`: 初回。まだルールにしない。
@@ -21,8 +21,8 @@
 
 | 日付 | 出典 | 分類キー | 指摘 | 状態 |
 |---|---|---|---|---|
-| 2026-11-18 | dooochi8/minori_v2#246 | baseline-count-bypass | baseline を件数で比べているため、残したコメントを消して別のコメントを書いても通る（Codex レビュー） | ルール化 HIRANO-524 |
-| 2026-11-19 | HIRANO-521 | body-null | 本文なしの POST を `request.body === null` で判定し、Worker では空のストリームが渡るため 400 になる。同じ書き方が3つの router にあった | ルール化 HIRANO-526 |
+| 2026-11-18 | dooochi8/minori_v2#246 | code-comment | baseline を件数で比べているため、残したコメントを消して別のコメントを書いても通る（Codex レビュー） | ルール化 HIRANO-524 |
+| 2026-11-19 | HIRANO-521 | request-body-presence | 本文なしの POST を `request.body === null` で判定し、Worker では空のストリームが渡るため 400 になる。同じ書き方が3つの router にあった | ルール化 HIRANO-526 |
 
 ## 集計できていない範囲
 
