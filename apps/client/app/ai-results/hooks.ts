@@ -80,8 +80,8 @@ function detailError(result: Exclude<AiRunDetailFetchResult, { kind: "ready" }>)
 }
 
 export function useAiRunHistory(options: HistoryOptions) {
-  const { featureId, from, to } = options.filter;
-  const filter = useMemo<AiRunHistoryFilter>(() => ({ featureId, from, to }), [featureId, from, to]);
+  const { feature, from, to } = options.filter;
+  const filter = useMemo<AiRunHistoryFilter>(() => ({ feature, from, to }), [feature, from, to]);
   const key = JSON.stringify([options.enabled, options.organizationId, options.userId, filter]);
   const { state, publish, read } = useKeyedState<AiRunHistoryState>(key, { kind: "loading" });
   const requests = useKeyedAbortScope(key);

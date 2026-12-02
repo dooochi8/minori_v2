@@ -100,6 +100,7 @@ test("履歴routerはSession・現所属・本人scopeを再確認し、projecti
     "?from=2026-10-01", "?from=2026-02-30T00:00:00Z", "?from=2026-10-01T24:00:00Z", "?to=2026-10-01T00:00:00+09:60",
     "?from=1999-12-31T00:00:00.000Z", "?from=2026-10-02T00:00:00Z&to=2026-10-01T00:00:00Z",
     "?from=2026-10-01T00:00:00Z&to=2026-10-01T00:00:00Z", "?from=2026-10-01T00:00:00Z&from=2026-10-02T00:00:00Z",
+    "?to=9999-12-31T23:00:00-05:00", "?from=2026-10-01T00:00:00.0000Z",
   ]) {
     const invalid = await app.request(`/organizations/garden-a/ai-runs${query}`);
     assert.equal(invalid.status, 400, query);
@@ -285,7 +286,7 @@ test("routerは条件をrepositoryへ渡し、他人・他園・条件外の行�
   }
 });
 
-test("デプロイ前に発行した v1 のcursorは、条件なしの問い合わせでだけ続きを読める", async (t) => {
+test("以前の形式（v1、条件なしのv2）のcursorは、条件なしの問い合わせでだけ続きを読める", async (t) => {
   const database = await createDatabase(t);
   for (const run of [
     { id: "run-a", updatedAt: "2026-10-02T03:00:00.000Z" },
@@ -308,4 +309,13 @@ test("デプロイ前に発行した v1 のcursorは、条件なしの問い合�
   assert.deepEqual((await next.json()).items.map((item) => item.runId), ["run-b", "run-c"]);
   const filtered = await app.request(`/organizations/garden-a/ai-runs?feature=mail&cursor=${legacy}`);
   assert.equal(filtered.status, 400);
+
+  const encode = (body) => Buffer.from(JSON.stringify(body)).toString("base64url");
+  const unfilteredV2 = encode({ v: 2, updatedAt: "2026-10-02T03:00:00.000Z", runId: "run-a", featureId: null, from: null, to: null });
+  const fromV2 = await app.request(`/organizations/garden-a/ai-runs?cursor=${unfilteredV2}`);
+  assert.equal(fromV2.status, 200);
+  assert.deepEqual((await fromV2.json()).items.map((item) => item.runId), ["run-b", "run-c"]);
+  const filteredV2 = encode({ v: 2, updatedAt: "2026-10-02T03:00:00.000Z", runId: "run-a", featureId: "mail", from: null, to: null });
+  assert.equal((await app.request(`/organizations/garden-a/ai-runs?feature=mail&cursor=${filteredV2}`)).status, 400);
+  assert.equal((await app.request(`/organizations/garden-a/ai-runs?cursor=${filteredV2}`)).status, 400);
 });

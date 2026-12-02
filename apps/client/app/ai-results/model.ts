@@ -37,15 +37,15 @@ export const AI_RUN_FEATURE_IDS = [
 export type AiRunFeatureId = (typeof AI_RUN_FEATURE_IDS)[number];
 
 export interface AiRunHistoryFilter {
-  readonly featureId: AiRunFeatureId | null;
+  readonly feature: AiRunFeatureId | null;
   readonly from: string | null;
   readonly to: string | null;
 }
 
-export const NO_AI_RUN_HISTORY_FILTER: AiRunHistoryFilter = { featureId: null, from: null, to: null };
+export const NO_AI_RUN_HISTORY_FILTER: AiRunHistoryFilter = { feature: null, from: null, to: null };
 
 export function hasAiRunHistoryFilter(filter: AiRunHistoryFilter): boolean {
-  return filter.featureId !== null || filter.from !== null || filter.to !== null;
+  return filter.feature !== null || filter.from !== null || filter.to !== null;
 }
 
 export const AI_RUN_HISTORY_EARLIEST_DATE = "2000-01-01";
@@ -62,6 +62,20 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 function jstDayStartUtc(date: string, dayOffset: number): string {
   return new Date(Date.parse(`${date}T00:00:00.000Z`) + dayOffset * DAY_MS - JST_OFFSET_MS).toISOString();
+}
+
+export interface AiRunHistoryQuery {
+  readonly feature: AiRunFeatureId | null;
+  readonly from: string | null;
+  readonly to: string | null;
+}
+
+export function toAiRunHistoryQuery(filter: AiRunHistoryFilter): AiRunHistoryQuery {
+  return {
+    feature: filter.feature,
+    from: filter.from === null ? null : jstDayStartUtc(filter.from, 0),
+    to: filter.to === null ? null : jstDayStartUtc(filter.to, 1),
+  };
 }
 
 export function isAiRunHistoryPeriodValid(filter: AiRunHistoryFilter): boolean {
@@ -461,9 +475,9 @@ export async function fetchAiRunHistory(
     "http://minori.invalid",
   );
   url.searchParams.set("limit", String(AI_RUN_HISTORY_LIMIT));
-  if (filter.featureId !== null) url.searchParams.set("feature", filter.featureId);
-  if (filter.from !== null) url.searchParams.set("from", jstDayStartUtc(filter.from, 0));
-  if (filter.to !== null) url.searchParams.set("to", jstDayStartUtc(filter.to, 1));
+  for (const [name, value] of Object.entries(toAiRunHistoryQuery(filter))) {
+    if (value !== null) url.searchParams.set(name, value);
+  }
   if (cursor !== null) url.searchParams.set("cursor", cursor);
   try {
     const response = await request(`${url.pathname}${url.search}`, {
