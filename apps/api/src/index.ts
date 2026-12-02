@@ -1,4 +1,5 @@
 import {
+  CONSENT_REQUIRED_CODE,
   CORE6_MANIFEST,
   TEXT_HTTP_MAX_BYTES,
   createHealthResponse,
@@ -33,6 +34,18 @@ import {
   consumeEmailVerificationChallenge,
   normalizeReturnTo,
 } from "./email-verification.js";
+import { recordRegistrationConsents, userHasCurrentTermsPrivacyConsent } from "./domain/consent/records.js";
+import {
+  authenticatedUpstream,
+  createVerifiedSessionResolver,
+  deleteSession,
+  deleteUserSessions,
+  getSessionRequest,
+  hasActiveAccount,
+  isWithinSessionDeadlines,
+} from "./session-state.js";
+import { CONSENT_REQUIRED_MESSAGE, createConsentGate } from "./transport/consent/gate.js";
+import { createConsentRouter } from "./transport/consent/router.js";
 import { createTextDocumentsRouter } from "./transport/content/router.js";
 import { readBoundedBody, readBoundedJson as readBoundedJsonBody } from "./transport/request-body.js";
 import { createTenancyRouter } from "./transport/tenancy/router.js";
@@ -165,17 +178,6 @@ function copySetCookie(upstream: Response, headers = new Headers()): Headers {
   return headers;
 }
 
-interface AuthenticatedUpstream {
-  response: AuthenticatedSessionResponse;
-  session: {
-    id: string;
-    token: string;
-    userId: string;
-    createdAtMs: number;
-    updatedAtMs: number;
-  };
-}
-
 interface SignedInUpstream {
   response: AuthenticatedSessionResponse;
   userId: string;
@@ -215,96 +217,6 @@ function signedInUpstream(value: unknown): SignedInUpstream | null {
     userId: candidate.user.id,
     token: candidate.token,
   };
-}
-
-function timestamp(value: unknown): number | null {
-  if (typeof value !== "string" && !(value instanceof Date)) return null;
-  const result = new Date(value).getTime();
-  return Number.isFinite(result) ? result : null;
-}
-
-function authenticatedUpstream(value: unknown): AuthenticatedUpstream | null {
-  if (typeof value !== "object" || value === null) return null;
-  const candidate = value as {
-    user?: { emailVerified?: unknown; name?: unknown; email?: unknown };
-    session?: {
-      id?: unknown;
-      token?: unknown;
-      userId?: unknown;
-      createdAt?: unknown;
-      updatedAt?: unknown;
-    };
-  };
-  const createdAtMs = timestamp(candidate.session?.createdAt);
-  const updatedAtMs = timestamp(candidate.session?.updatedAt);
-  if (
-    candidate.user?.emailVerified !== true ||
-    typeof candidate.user.name !== "string" ||
-    typeof candidate.user.email !== "string" ||
-    typeof candidate.session?.id !== "string" ||
-    typeof candidate.session.token !== "string" ||
-    typeof candidate.session.userId !== "string" ||
-    candidate.session.userId.length === 0 ||
-    createdAtMs === null ||
-    updatedAtMs === null
-  ) {
-    return null;
-  }
-  return {
-    response: {
-      status: "authenticated",
-      user: {
-        id: candidate.session.userId,
-        name: candidate.user.name,
-        email: candidate.user.email,
-      },
-    },
-    session: {
-      id: candidate.session.id,
-      token: candidate.session.token,
-      userId: candidate.session.userId,
-      createdAtMs,
-      updatedAtMs,
-    },
-  };
-}
-
-function getSessionRequest(source: Request): Request {
-  const url = new URL(source.url);
-  url.pathname = "/api/auth/get-session";
-  url.search = "";
-  return new Request(url, { method: "GET", headers: source.headers });
-}
-
-function isWithinSessionDeadlines(session: AuthenticatedUpstream["session"]): boolean {
-  const now = Date.now();
-  return (
-    now < session.createdAtMs + SESSION_ABSOLUTE_SECONDS * 1_000 &&
-    now < session.updatedAtMs + SESSION_IDLE_SECONDS * 1_000
-  );
-}
-
-async function hasActiveAccount(database: D1Database, userId: string): Promise<boolean> {
-  const state = await database
-    .prepare("SELECT status FROM user_account_states WHERE user_id = ?")
-    .bind(userId)
-    .first<{ status: string }>();
-  return state?.status === "active";
-}
-
-async function deleteUserSessions(database: D1Database, userId: string): Promise<void> {
-  await database.prepare("DELETE FROM session WHERE user_id = ?").bind(userId).run();
-}
-
-async function deleteSession(
-  database: D1Database,
-  sessionId: string,
-  userId: string,
-): Promise<void> {
-  await database
-    .prepare("DELETE FROM session WHERE id = ? AND user_id = ?")
-    .bind(sessionId, userId)
-    .run();
 }
 
 async function clearSessionCookie(
@@ -402,12 +314,17 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
       return context.json(registrationAcceptedResponse(options), 202);
     }
 
-    const auth = createAuthRuntime(context.env, options);
+    const { consents, ...credentials } = validation.value;
+    const database = context.env.DB;
+    const auth = createAuthRuntime(context.env, options, {
+      afterUserCreated: (user) =>
+        recordRegistrationConsents(database, user.id, consents, user.createdAtMs).catch(() => undefined),
+    });
     const upstream = await auth.handler(
       authRequestFrom(
         context.req.raw,
         "/api/auth/sign-up/email",
-        validation.value,
+        credentials,
       ),
     );
 
@@ -647,10 +564,11 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
         { status: 401, headers: await clearSessionCookie(auth, context.req.raw) },
       );
     }
-    return context.json(authenticated.response, 200, {
-      "cache-control": "no-store",
-      pragma: "no-cache",
-    });
+    const noStore = { "cache-control": "no-store", pragma: "no-cache" } as const;
+    if (!(await userHasCurrentTermsPrivacyConsent(context.env.DB, authenticated.session.userId))) {
+      return context.json(errorBody(CONSENT_REQUIRED_CODE, CONSENT_REQUIRED_MESSAGE), 403, noStore);
+    }
+    return context.json(authenticated.response, 200, noStore);
   });
 
   app.post("/api/auth/session/activity", async (context) => {
@@ -796,44 +714,8 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
     });
   });
 
-  const getVerifiedSession = async (
-    request: Request,
-    bindings: CloudflareBindings,
-  ) => {
-    const auth = createAuthRuntime(bindings, options);
-    const upstream = await auth.handler(getSessionRequest(request));
-    if (!upstream.ok) return null;
-    const authenticated = authenticatedUpstream(await upstream.json());
-    if (!authenticated) {
-      return null;
-    }
-    const account = await bindings.DB
-      .prepare("SELECT status FROM user_account_states WHERE user_id = ?")
-      .bind(authenticated.session.userId)
-      .first<{ status: string }>();
-    if (
-      account === null ||
-      !["active", "suspended", "deleted"].includes(account.status)
-    ) {
-      // Projection corruption is retryable; do not revoke a valid session.
-      throw new Error("ACCOUNT_STATE_UNAVAILABLE");
-    }
-    if (account.status !== "active") {
-      await deleteUserSessions(bindings.DB, authenticated.session.userId);
-      return null;
-    }
-    if (!isWithinSessionDeadlines(authenticated.session)) {
-      await deleteSession(
-        bindings.DB,
-        authenticated.session.id,
-        authenticated.session.userId,
-      );
-      return null;
-    }
-    return { sessionId: authenticated.session.id, userId: authenticated.session.userId };
-  };
+  const getVerifiedSession = createVerifiedSessionResolver((bindings) => createAuthRuntime(bindings, options));
 
-  app.route("/api/v1", createTenancyRouter({ getVerifiedSession }));
   const serviceBoundary = {
     getVerifiedSession,
     isTrustedOrigin: (request: Request, bindings: CloudflareBindings) =>
@@ -844,6 +726,15 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
     readJson: readBoundedJson,
     readBody: (request: Request) => readBoundedBody(request, MAX_AUTH_BODY_BYTES),
   };
+  app.route("/api/v1", createConsentRouter({
+    ...serviceBoundary,
+    endUserSessions: async (request, bindings, userId) => {
+      await deleteUserSessions(bindings.DB, userId);
+      return clearSessionCookie(createAuthRuntime(bindings, options), request);
+    },
+  }));
+  app.use("/api/v1/*", createConsentGate(getVerifiedSession));
+  app.route("/api/v1", createTenancyRouter({ getVerifiedSession }));
   app.route("/api/v1", createTextDocumentsRouter({
     ...serviceBoundary,
     readBody: (request) => readBoundedBody(request, TEXT_HTTP_MAX_BYTES),

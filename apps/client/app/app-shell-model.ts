@@ -1,5 +1,7 @@
 import {
+  CONSENT_REQUIRED_CODE,
   CORE6_FEATURES,
+  isPublicApiError,
   type AuthenticatedSessionResponse,
   type Core6FeatureId,
 } from "@minori/contracts";
@@ -9,6 +11,7 @@ export type SessionState =
   | { kind: "signed_out"; message?: string }
   | { kind: "cleanup_failed"; message: string }
   | { kind: "error"; message: string }
+  | { kind: "consent_required" }
   | { kind: "authenticated"; session: AuthenticatedSessionResponse };
 
 export type SessionRequest = (
@@ -249,6 +252,12 @@ export async function restoreSession(
     };
     const response = await request("/api/auth/get-session", init);
     if (response.status === 401) return { kind: "signed_out" };
+    if (response.status === 403) {
+      const body: unknown = await response.json();
+      return isPublicApiError(body) && body.code === CONSENT_REQUIRED_CODE
+        ? { kind: "consent_required" }
+        : { kind: "error", message: SESSION_ERROR_MESSAGE };
+    }
     if (!response.ok) {
       return { kind: "error", message: SESSION_ERROR_MESSAGE };
     }

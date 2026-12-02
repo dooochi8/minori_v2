@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import test from "node:test";
 
+import { CURRENT_CONSENT_VERSIONS } from "@minori/contracts";
 import { Miniflare } from "miniflare";
 
 import {
@@ -83,6 +84,11 @@ async function createFixture(t, options = {}) {
         "INSERT INTO session (id, expires_at, token, created_at, updated_at, user_id) VALUES ('session-a', ?, 'secret-session-token', ?, ?, 'user-a')",
       )
       .bind(NOW + 60_000, NOW, NOW),
+    database
+      .prepare(
+        "INSERT INTO consent_records (id, user_id, purpose, resource_scope, consent_version, recorded_at_ms) VALUES ('consent-a-terms', 'user-a', 'terms_privacy', 'terms', ?, ?), ('consent-a-privacy', 'user-a', 'terms_privacy', 'privacy', ?, ?)",
+      )
+      .bind(CURRENT_CONSENT_VERSIONS.terms, NOW, CURRENT_CONSENT_VERSIONS.privacy, NOW),
     database
       .prepare(
         "INSERT INTO organization (id, name, slug, created_at) VALUES ('garden-a', 'ひかり園', 'hikari', ?)",
