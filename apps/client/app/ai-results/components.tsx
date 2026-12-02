@@ -2,6 +2,7 @@ import { Link } from "react-router";
 import type { ReactNode } from "react";
 
 import { SavedImageResult } from "../image-generation/components";
+import { TextResultBody } from "../text-result/components";
 
 import { AI_APPS } from "../app-shell-model";
 
@@ -158,9 +159,8 @@ export function RunStateSummary({ run }: { readonly run: AiRunRecord }) {
       <div className="ai-results-content__heading">
         <p className="step-label">CONFIRMED RESULT</p>
         <h2 id="ai-result-content-title">結果本文</h2>
-        <span>{run.result.reference}</span>
       </div>
-      <pre>{run.result.content}</pre>
+      <TextResultBody featureId={run.featureId} content={run.result.content} />
     </section>
   );
 }

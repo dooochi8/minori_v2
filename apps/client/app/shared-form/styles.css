@@ -1,3 +1,5 @@
+@import "../text-result/styles.css";
+
 .shared-form-back {
   display: inline-block;
   margin-bottom: 1rem;
@@ -82,6 +84,7 @@
 }
 
 .shared-form-panel p { margin: 0.45rem 0 0; line-height: 1.65; }
+.shared-form-panel .text-result { margin: 0.75rem 0; }
 
 .shared-form-panel--privacy { border-left: 0.3rem solid var(--app-warm); }
 

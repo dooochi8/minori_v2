@@ -25,15 +25,6 @@ test("製作入力は素材・年齢・季節を受け、公開状態と確認�
     "seisaku-target-age",
     "seisaku-season",
     "seisaku-${field}",
-    "タイトル",
-    "材料",
-    "準備",
-    "手順",
-    "時間",
-    "ねらい",
-    "安全注意",
-    "遊び方",
-    "アレンジ",
     "製作レシピを生成",
   ]) {
     assert.equal(components.includes(value), true, value);
