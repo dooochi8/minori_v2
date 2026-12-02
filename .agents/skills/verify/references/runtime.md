@@ -4,7 +4,7 @@ client（React Router SPA）と api（Cloudflare Worker / Hono）をローカル
 
 ## 前提
 
-- Node.js 24 と pnpm 11、`pnpm install --frozen-lockfile` 済み。クラウド環境で Node 22 が既定なら `export PATH=/opt/node24/bin:$PATH` を先に実行する。
+- Node.js 24 と pnpm 11、`pnpm install --frozen-lockfile` 済み。`node -v` が 24 でなければ、`docs/development.md` の「Node.js 24 とクローンの準備」に従う。
 - Playwright は依存に入れていない。クラウド環境は導入済みのものを `createRequire` で読む。ローカルでは導入済みの `playwright` を `NODE_PATH` に通すか、`MINORI_PLAYWRIGHT_MODULE=/path/to/playwright` で場所を指定する。
 - 起動は Web build を必要としない。API にはrun専用の空ディレクトリをアセットとして渡す（検証用の足場で、cleanup で消える）。
 
