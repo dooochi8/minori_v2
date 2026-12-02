@@ -85,16 +85,20 @@ pnpm verify
 
 ### Node.js 24 とクローンの準備
 
-`.nvmrc` は `24`、`package.json` の `engines` は Node.js 24 と pnpm 11 を求める。`node -v` が 24 でなければ、nvm で入れて切り替える。Claude のクラウド環境は既定が Node.js 22 で、nvm は `/opt/nvm` にある。`nvm install 24` は `/opt/nvm/versions/node/v24.*` に入れる。
+`.nvmrc` は `24`、`package.json` の `engines` は Node.js 24 と pnpm 11 を求める。`node -v` が 24 でなければ、nvm で入れて切り替える。Claude のクラウド環境は既定が Node.js 22 で、nvm は `/opt/nvm` にある。エージェントのシェルでは `NVM_DIR` が空のことがあるため、`nvm.sh` が実在する場所を選んで読む。`nvm install 24` は `$NVM_DIR/versions/node/v24.*` に入れる。
 
 ```bash
-export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
+for dir in "${NVM_DIR:-}" /opt/nvm "$HOME/.nvm"; do
+  if [ -s "$dir/nvm.sh" ]; then export NVM_DIR="$dir"; break; fi
+done
 . "$NVM_DIR/nvm.sh"
 nvm install 24
 node -v
 ```
 
-`pnpm verify` は最初に `pnpm check:history` で履歴を確かめる。浅いクローン（`git rev-parse --is-shallow-repository` が `true`）では Phase 0 証跡の試験が基点の祖先関係を検証できないため、1秒ほどで止まり `git fetch --unshallow` を案内する。案内どおり完全履歴を取得してから再実行する。試験は skip しない。CI は Root tests の job だけ `fetch-depth: 0` で完全履歴を取得する。
+切り替えはそのシェルの中だけで効く。コマンドごとに新しいシェルが始まる環境では、毎回同じ手順の最後を `nvm use 24` にして先に実行する。
+
+`pnpm verify` と `pnpm test:root` は最初に `pnpm check:history` で履歴を確かめる。浅いクローン（`git rev-parse --is-shallow-repository` が `true`）では Phase 0 証跡の試験が基点の祖先関係を検証できないため、lint や試験より前に止まり `git fetch --unshallow` を案内する。案内どおり完全履歴を取得してから再実行する。試験は skip しない。CI は Root tests の job だけ `fetch-depth: 0` で完全履歴を取得する。
 
 ### push 前の検査
 
