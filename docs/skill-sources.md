@@ -48,3 +48,5 @@ HIRANO-417でcommit `d16ebe60d09a5ba2afcb7054ede9d0a10c9f6128` に固定し、�
 HIRANO-427でdev-base commit `ea9feaaf42350477a5cfded23dd1de64a29e9397` のpstack構成を移植。上流は `michael-denyer/pstack-claude` のversion `0.9.63` / commit `b1f7a460cc52eecc2d913313a307d6e22bb440ff`。54スキル・23playbook・参照・補助スクリプト・MIT/NOTICEを保持しました。
 
 保存先はminoriの `.agents/skills` 正本とClaude相対リンクを維持。poteto-modeを標準入口にし、dev-baseを接続、tddを切り替え、既存入口を履歴保存。既存Linear CLI・verify・ECC・Emil・モデル設定を保持し、計86スキル。[固定manifest](pstack-manifest.json) と [採用判断・検証・制限](pstack-adoption.md) を参照。個人設定やnative plugin/hooksはコピーしていません。
+
+2026-12-02に上流 `michael-denyer/pstack-claude` のversion `0.9.163` / commit `3089f16e4616bb159eeae187d94491995273625c` から直接再取り込みしました。68スキル・22playbook・plugin agent定義4件・MIT（pstack、cursor-team-kit、thermos）/NOTICEを保持し、計102スキル。手順は `scripts/import_pstack.py` と [採用記録](pstack-adoption.md)。
