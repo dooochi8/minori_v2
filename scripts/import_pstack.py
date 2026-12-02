@@ -95,6 +95,12 @@ def run(source, commit, root):
         stale = root / record["path"]
         if stale.is_file():
             stale.unlink()
+    dropped = sorted(set(previous["skills"]) - set(skills))
+    for skill in dropped:
+        shutil.rmtree(skills_root / skill, ignore_errors=True)
+        projection = root / ".claude/skills" / skill
+        if projection.is_symlink():
+            projection.unlink()
 
     selected = sorted(p for p in entries
                       if (p.startswith(SKILLS_PREFIX)
@@ -146,6 +152,8 @@ def run(source, commit, root):
     (root / PROJECT_MANIFEST).write_text(json.dumps(project, ensure_ascii=False, indent=2) + "\n")
 
     print(f"pstack {version} ({commit}): {len(skills)} skills, {len(files)} files, {len(license_files)} license files")
+    if dropped:
+        print("上流で消えたスキルを削除: " + ", ".join(dropped))
     print(f"SOURCE_DIGEST = {hashlib.sha256(anchor.read_bytes()).hexdigest()}")
     print("EXECUTABLES:")
     print("\n".join(sorted(executables)))
