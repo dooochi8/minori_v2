@@ -17,7 +17,7 @@
 | CR-008 | 共有物の退園・保持・ダウンロードと、最後のownerのアカウント削除 | 退園後も共有物を残し「退園済み」と表示する。管理はownerとadmin。再入園しても旧共有物の管理権は戻さない。最後のownerのアカウント削除は拒否する。ダウンロードは画像だけ。保持は共有日から園の会話保持期間（既定365日）。解除後は閲覧を止め、30日の取消期間のあと削除する。Shareへ表示と保持の項目を足し、園の共有一覧を04へ追加 | 共有APIは未実装。Q67とApple削除要件は未解決 |
 | CR-009 | 編集・履歴・ArtifactのP1 API | 共有元は今の下書き。draft_revisionが食い違えば409。チャット回答はArtifactにしない。saveDraftはcreate_versionで自動保存と明示保存を分ける。会話、メッセージ、下書き、版の取得と、版の復元を04へ追加 | これらのAPIは未実装 |
 | CR-011 | ストリーミング切断試験の分割 | T-STREAM-01はSSEの9パターンを各10回（※提案値）。合格は全体で95%以上の最終結果復元。断片の完全再現はT-STREAM-02（P1）に分け、Phase 0の26件には入れない | 試験は未実施。各10回は提案値 |
-| CR-012 | AI実行履歴の一覧（listRuns）が04に無く、実装のquery名と日時の形式が会話一覧と違う | 04へ `GET /organizations/{organizationId}/ai-runs`（listRuns）を追加。query名はlistConversationsと同じ `feature`・`from`・`to`・`cursor`、from・toはdate-time。fromは含みtoは含まない。cursorは発行時の条件を含む | 応答のプロパティ名は実装済みのcamelCaseで、D-4-4のsnake_caseとは異なる |
+| CR-012 | AI実行履歴の一覧（listRuns）が04に無く、実装のquery名と日時の形式が会話一覧と違う | 04へ `GET /organizations/{organizationId}/ai-runs`（listRuns）を追加。query名はlistConversationsと同じ `feature`・`from`・`to`・`cursor`、from・toはdate-time。fromは含みtoは含まない。cursorは発行時の条件を含む | 応答のプロパティ名は実装済みのcamelCaseで、D-4-4のsnake_caseとは異なる。エラー本文も小文字のcodeだけで、Errorスキーマと異なる |
 
 ## 仮決定（2026-10-09）
 

@@ -1,7 +1,7 @@
 import { isAiFeatureId, type AiFeatureId } from "../../domain/ai/feature.js";
 import { isCanonicalUtc, type UtcInstant } from "./canonical-utc.js";
 
-const EARLIEST_YEAR = 2000;
+const EARLIEST_INSTANT = "1999-12-31T15:00:00.000Z";
 const DATE_TIME_PATTERN =
   /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,3})?(?:Z|[+-](\d{2}):(\d{2}))$/u;
 
@@ -39,10 +39,9 @@ function parseUtcInstant(value: string | null): UtcInstant | null | undefined {
   const match = DATE_TIME_PATTERN.exec(value);
   if (match === null || !hasValidFields(match)) return undefined;
   const instant = new Date(Date.parse(value));
-  const year = instant.getUTCFullYear();
-  if (year < EARLIEST_YEAR || year > 9999) return undefined;
+  if (instant.getUTCFullYear() > 9999) return undefined;
   const canonical = instant.toISOString();
-  return isCanonicalUtc(canonical) ? canonical : undefined;
+  return isCanonicalUtc(canonical) && canonical >= EARLIEST_INSTANT ? canonical : undefined;
 }
 
 export function parseAiRunHistoryFilter(input: AiRunHistoryFilterInput): AiRunHistoryFilter | null {

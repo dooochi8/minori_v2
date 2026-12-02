@@ -98,13 +98,15 @@ test("履歴routerはSession・現所属・本人scopeを再確認し、projecti
     "?limit=0", "?limit=21", "?limit=1&limit=2", "?cursor=bad",
     "?feature=unlimited", "?feature=", "?feature=mail&feature=nurie",
     "?from=2026-10-01", "?from=2026-02-30T00:00:00Z", "?from=2026-10-01T24:00:00Z", "?to=2026-10-01T00:00:00+09:60",
-    "?from=1999-12-31T00:00:00.000Z", "?from=2026-10-02T00:00:00Z&to=2026-10-01T00:00:00Z",
+    "?from=1999-12-31T00:00:00.000Z", "?from=1999-12-31T23:59:59.999%2B09:00", "?from=2026-10-02T00:00:00Z&to=2026-10-01T00:00:00Z",
     "?from=2026-10-01T00:00:00Z&to=2026-10-01T00:00:00Z", "?from=2026-10-01T00:00:00Z&from=2026-10-02T00:00:00Z",
     "?to=9999-12-31T23:00:00-05:00", "?from=2026-10-01T00:00:00.0000Z",
   ]) {
     const invalid = await app.request(`/organizations/garden-a/ai-runs${query}`);
     assert.equal(invalid.status, 400, query);
   }
+  assert.equal((await app.request("/organizations/garden-a/ai-runs?from=2000-01-01T00:00:00%2B09:00")).status, 200);
+  assert.deepEqual(calls.at(-1).filter.from, "1999-12-31T15:00:00.000Z");
   const denied = await app.request("/organizations/garden-b/ai-runs");
   assert.equal(denied.status, 403);
 });
