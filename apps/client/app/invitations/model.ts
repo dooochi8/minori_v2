@@ -87,7 +87,7 @@ function hasSensitiveTokenField(value: Record<string, unknown>): boolean {
 }
 
 function isManagementRole(value: unknown): value is ManagementRole {
-  return value === "owner" || value === "admin" || value === "member";
+  return MANAGEMENT_ROLES.some((role) => role === value);
 }
 
 export function parseManagementRole(value: unknown): ManagementRole | null {

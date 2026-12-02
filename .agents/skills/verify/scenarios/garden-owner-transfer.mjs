@@ -6,8 +6,9 @@ export const screens = ["members", "login", "invitation"];
 const GARDEN = "検証あおば園";
 const LAST_OWNER_REASON = "最後のownerのため、降格・退会できません。先に別のメンバーをownerにしてください。";
 const OWNER_ONLY_REASON = "ownerのRoleの変更と退会は、ownerだけが行えます。";
+const SELF_EXIT_REASON = "自分の退会はこの画面では行えません。";
 
-export default async function gardenOwnerTransfer({ page, run, step, login, seed, outbox, expect }) {
+export default async function gardenOwnerTransfer({ page, run, step, login, logout, registerVerified, seed, outbox, expect }) {
   expect(run.synthetic, "`launch --synthetic` で起動した run が必要");
   const owner = await seed({ verified: true, garden: GARDEN, role: "owner", name: "元のowner" });
   const successor = { name: "移譲先の職員", email: `successor-${randomUUID()}@example.invalid`, password: "verify-only-password-123" };
@@ -17,11 +18,6 @@ export default async function gardenOwnerTransfer({ page, run, step, login, seed
   const roleSelect = (name) => membersRegion.getByRole("combobox", { name: `${name}さんのRole`, exact: true });
   const optionValues = async (name) => roleSelect(name).locator("option").evaluateAll((options) => options.map((option) => option.value));
   const roleResponse = () => page.waitForResponse((response) => response.request().method() === "PATCH" && new URL(response.url()).pathname.endsWith("/role"));
-  const logout = async () => {
-    await page.goto("/login");
-    await page.getByRole("button", { name: "この端末からログアウト", exact: true }).click();
-    await page.getByRole("button", { name: "ログイン", exact: true }).waitFor();
-  };
   const openMembers = async () => {
     await page.goto("/members");
     await page.getByRole("heading", { name: "メンバー", exact: true }).waitFor();
@@ -46,9 +42,9 @@ export default async function gardenOwnerTransfer({ page, run, step, login, seed
       headers: { "content-type": "application/json", "Idempotency-Key": operationId },
       body: JSON.stringify({ role: "admin", operationId }),
     });
-    return response.status;
+    return { status: response.status, code: (await response.json()).code };
   }, { organizationId: owner.garden.organizationId });
-  expect(lastOwnerDemotion === 403, `最後の owner の降格はAPIでも403のはず: ${lastOwnerDemotion}`);
+  expect(lastOwnerDemotion.status === 403 && lastOwnerDemotion.code === "MEMBERSHIP_FORBIDDEN", `最後の owner の降格はAPIでも MEMBERSHIP_FORBIDDEN のはず: ${JSON.stringify(lastOwnerDemotion)}`);
 
   await page.getByLabel("招待先メールアドレス", { exact: true }).fill(successor.email);
   await page.getByRole("combobox", { name: "付与するRole", exact: true }).selectOption("member");
@@ -57,17 +53,7 @@ export default async function gardenOwnerTransfer({ page, run, step, login, seed
   expect((await created).status() === 201, "招待APIは201を返すはず");
   await logout();
 
-  await page.goto("/register");
-  await page.getByLabel("お名前", { exact: true }).fill(successor.name);
-  await page.getByLabel("メールアドレス", { exact: true }).fill(successor.email);
-  await page.getByLabel("パスワード", { exact: true }).fill(successor.password);
-  await page.getByRole("button", { name: "確認待ちアカウントを作成", exact: true }).click();
-  await page.getByRole("status").filter({ hasText: "登録を受け付けました" }).waitFor();
-  await page.goto(await outbox("verification", successor.email));
-  await page.getByRole("button", { name: "メールアドレスを確認する", exact: true }).click();
-  await page.getByRole("status").filter({ hasText: "確認が完了しました" }).waitFor();
-  expect(await login(successor) === 200, "移譲先のログインに失敗した");
-  await page.getByText("SIGNED IN", { exact: true }).waitFor();
+  await registerVerified(successor);
   await page.goto(await outbox("invitation", successor.email));
   await page.getByRole("button", { name: "招待を受け入れる", exact: true }).click();
   await page.getByRole("status").filter({ hasText: "招待を受け入れました" }).waitFor();
@@ -93,6 +79,8 @@ export default async function gardenOwnerTransfer({ page, run, step, login, seed
   await memberRow(successor.email).getByRole("status").filter({ hasText: "操作を反映しました。" }).waitFor();
   await roleSelect(owner.name).and(page.locator("select:enabled")).waitFor();
   expect(await roleSelect(successor.name).inputValue() === "owner", "移譲先の Role は owner になるはず");
+  expect(await memberRow(owner.email).getByRole("button", { name: "退会", exact: true }).isDisabled(), "自分の退会はこの画面から送らないはず");
+  await memberRow(owner.email).getByText(SELF_EXIT_REASON, { exact: true }).waitFor();
   await step("members › 「移譲先の職員さんのRole」で owner（確定）→ owner が2人", { screen: "members" });
 
   let demotionDialog = "";

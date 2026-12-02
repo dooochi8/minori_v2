@@ -53,6 +53,8 @@ node scripts/verify-app.mjs run <シナリオ名|ファイル.mjs> [--viewport 3
 | `step(名前, { screen, fullPage })` | スクリーンショット、アクセシビリティツリー（`NN.aria.yml`）、URL を記録する |
 | `login(account)` | `/login` でログインし、`/api/auth/sign-in/email` の状態コードを返す |
 | `account(email?)` | seed した利用者 |
+| `logout()` | `/login` の「この端末からログアウト」でログアウトし、ボタン「ログイン」が出るまで待つ |
+| `registerVerified({ name, email, password })` | `--synthetic` のrunで、画面から登録し、受信箱の確認リンクで確認してログインする |
 | `expect(条件, 文言)` | 条件が偽なら失敗にする |
 | `outbox(種類, 宛先)` | `--synthetic` のrunで、受信箱の最新のリンク（`verification` または `invitation`）を相対URLで返す |
 | `run`、`options` | `run.json` の内容とコマンドの引数 |

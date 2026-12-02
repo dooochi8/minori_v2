@@ -560,6 +560,25 @@ async function runScenario(name, options) {
     await page.getByRole("button", { name: "ログイン", exact: true }).click();
     return (await response).status();
   };
+  const logout = async () => {
+    await page.goto("/login");
+    await page.getByRole("button", { name: "この端末からログアウト", exact: true }).click();
+    await page.getByRole("button", { name: "ログイン", exact: true }).waitFor();
+  };
+  const registerVerified = async ({ name, email, password }) => {
+    await page.goto("/register");
+    await page.getByLabel("お名前", { exact: true }).fill(name);
+    await page.getByLabel("メールアドレス", { exact: true }).fill(email);
+    await page.getByLabel("パスワード", { exact: true }).fill(password);
+    await page.getByRole("button", { name: "確認待ちアカウントを作成", exact: true }).click();
+    await page.getByRole("status").filter({ hasText: "登録を受け付けました" }).waitFor();
+    await page.goto(await latestOutboxUrl(run, "verification", email));
+    await page.getByRole("button", { name: "メールアドレスを確認する", exact: true }).click();
+    await page.getByRole("status").filter({ hasText: "確認が完了しました" }).waitFor();
+    const status = await login({ email, password });
+    if (status !== 200) throw new Error(`登録した利用者のログインが ${status} を返した`);
+    await page.getByText("SIGNED IN", { exact: true }).waitFor();
+  };
   const account = (selector) => {
     const found = run.seeded.filter((record) => selector === undefined || selector === true || record.email === selector);
     if (found.length === 0) throw new Error("seed-user で作った利用者がいない");
@@ -570,7 +589,7 @@ async function runScenario(name, options) {
     const outbox = (kind, recipient) => latestOutboxUrl(run, kind, recipient);
     const seed = (seedOptions) => createAccount(run, seedOptions);
     const joinGarden = (member, gardenOptions) => addGarden(run, member.email, gardenOptions);
-    await scenario.default({ page, context, run, step, login, account, outbox, seed, joinGarden, options, expect: assertion });
+    await scenario.default({ page, context, run, step, login, logout, registerVerified, account, outbox, seed, joinGarden, options, expect: assertion });
   } catch (error) {
     result.status = "failed";
     result.error = error.stack ?? String(error);

@@ -69,7 +69,8 @@ export function useGardens(options: UseGardensOptions = {}) {
     controllerRef.current?.abort();
     const controller = new AbortController();
     controllerRef.current = controller;
-    if (presentation === "show_loading" || stateRef.current.state.kind !== "ready") publish({ kind: "loading" });
+    const keepCurrent = presentation === "keep_current" && stateRef.current.state.kind === "ready";
+    if (!keepCurrent) publish({ kind: "loading" });
 
     void fetchGardens(fetch, controller.signal, identity)
       .then((result) => {
@@ -83,6 +84,7 @@ export function useGardens(options: UseGardensOptions = {}) {
           onUnauthorized.current?.();
           return;
         }
+        if (keepCurrent && result.kind === "failed") return;
         const selected = selectionRef.current;
         const previousId = selected !== null && selected.identity === identity && selected.epoch === epoch
           ? selected.gardenId : identity ? gardenSelection.read(identity) : undefined;
@@ -98,7 +100,8 @@ export function useGardens(options: UseGardensOptions = {}) {
           !controller.signal.aborted &&
           scopeRef.current.enabled !== false && scopeRef.current.identityKey === identity &&
           gardenSelection.generation() === epoch &&
-          !(error instanceof DOMException && error.name === "AbortError")
+          !(error instanceof DOMException && error.name === "AbortError") &&
+          !keepCurrent
         ) {
           publish(toGardenState({ kind: "failed", message: "園情報を取得できませんでした。時間をおいて再度お試しください。" }));
         }

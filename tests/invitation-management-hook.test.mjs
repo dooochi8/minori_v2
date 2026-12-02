@@ -86,7 +86,7 @@ test("サーバーがRole変更を拒否したら、一覧を読み込み直し�
     const path = String(input);
     if (path.endsWith("/management/members")) {
       listCalls += 1;
-      return json({ ...identity, members: [member] });
+      return json({ ...identity, members: [listCalls === 1 ? member : { ...member, role: "admin" }] });
     }
     if (path.endsWith("/invitations")) return json({ ...identity, invitations: [invitation] });
     if (path.endsWith("/role")) {
@@ -102,5 +102,27 @@ test("サーバーがRole変更を拒否したら、一覧を読み込み直し�
   assert.equal(roleCalls, 1);
   assert.equal(listCalls, 2, "拒否のあとに一覧を読み込み直す");
   assert.equal(view.current().state.kind, "ready");
+  assert.equal(view.current().state.members[0].role, "admin", "読み込み直した最新のRoleで表示する");
+  await view.unmount();
+});
+
+test("招待の操作が拒否されたときも一覧を読み込み直し、権限を失っていれば管理画面を閉じる", async () => {
+  let listCalls = 0;
+  const request = async (input) => {
+    const path = String(input);
+    if (path.endsWith("/management/members")) {
+      listCalls += 1;
+      return listCalls === 1 ? json({ ...identity, members: [member] }) : json({ code: "MEMBERSHIP_FORBIDDEN" }, 403);
+    }
+    if (path.endsWith("/invitations") && path.includes("/organizations/")) return json({ ...identity, invitations: [invitation] });
+    if (path.endsWith("/resend")) return json({ code: "INVITATION_FORBIDDEN" }, 403);
+    throw new Error(`想定しない要求: ${path}`);
+  };
+  const view = await mountManagement(request);
+  let result = null;
+  await act(async () => { result = await view.current().resend("invitation-a"); });
+  assert.deepEqual(result, { kind: "forbidden" });
+  assert.equal(listCalls, 2);
+  assert.equal(view.current().state.kind, "forbidden");
   await view.unmount();
 });

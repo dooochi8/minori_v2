@@ -17,9 +17,10 @@ import {
 import {
   MEMBER_FORBIDDEN_MESSAGE,
   activeOwnerCount,
-  actorRole,
+  lockReasons,
   memberControls,
   roleChangeConfirmation,
+  viewerRole,
   type MemberControls,
 } from "../invitations/member-controls";
 import { useManagement, type ManagementState } from "../invitations/hooks";
@@ -186,12 +187,13 @@ function MemberRow({
   const roleBusy = MANAGEMENT_ROLES.some((role) => pending(`${roleKey}${role}`));
   const exitKey = `exit:${member.membershipId}`;
   const roleOptions = controls.role.kind === "editable" ? controls.role.options : [member.role];
-  const lockReason = controls.role.kind === "locked" ? controls.role.reason : controls.exit.kind === "locked" ? controls.exit.reason : null;
   const reasonId = `member-lock-${member.membershipId}`;
+  const reasons = lockReasons(controls);
+  const describedBy = reasons.length > 0 ? reasonId : undefined;
 
   async function changeRole(role: ManagementRole) {
-    if (member.role === role || controls.role.kind !== "editable" || !controls.role.options.includes(role)) return;
-    const confirmation = roleChangeConfirmation(member, isSelf, role);
+    if (member.role === role || controls.role.kind !== "editable") return;
+    const confirmation = roleChangeConfirmation(member, isSelf ? "self" : "other", role);
     if (confirmation.kind === "confirm" && !window.confirm(confirmation.message)) return;
     const result = await onChangeRole(member.membershipId, role);
     setMessage(memberMutationMessage(result));
@@ -209,17 +211,17 @@ function MemberRow({
       <div className="management-row__identity">
         <strong>{member.name}</strong>
         <span>{member.email} · {member.status === "active" ? "在籍中" : "停止中"}</span>
-        {lockReason ? <span id={reasonId}>{lockReason}</span> : null}
+        {describedBy ? <span id={reasonId}>{reasons.join(" ")}</span> : null}
         {message ? <span className={message.kind === "error" ? "management-form-message--error" : "management-form-message"} role={message.kind === "error" ? "alert" : "status"}>{message.text}</span> : null}
       </div>
       <label className="management-field">
         <span className="sr-only">{member.name}さんのRole</span>
-        <select value={member.role} onChange={(event) => void changeRole(parseManagementRole(event.currentTarget.value) ?? member.role)} disabled={controls.role.kind !== "editable" || roleBusy} aria-describedby={lockReason ? reasonId : undefined}>
+        <select value={member.role} onChange={(event) => void changeRole(parseManagementRole(event.currentTarget.value) ?? member.role)} disabled={controls.role.kind !== "editable" || roleBusy} aria-describedby={describedBy}>
           {roleOptions.map((role) => <option key={role} value={role}>{role}</option>)}
         </select>
       </label>
       <div className="management-row__actions">
-        <button type="button" data-danger="true" onClick={() => void exit()} disabled={controls.exit.kind !== "available" || pending(exitKey)} aria-describedby={lockReason ? reasonId : undefined}>{pending(exitKey) ? "処理中…" : "退会"}</button>
+        <button type="button" data-danger="true" onClick={() => void exit()} disabled={controls.exit.kind !== "available" || pending(exitKey)} aria-describedby={describedBy}>{pending(exitKey) ? "処理中…" : "退会"}</button>
       </div>
     </li>
   );
@@ -291,7 +293,7 @@ export default function Members() {
   const data = management.state.kind === "ready"
     ? management.state
     : { members: [], invitations: [] };
-  const viewerRole = actorRole(data.members, user.id);
+  const viewer = viewerRole(data.members, user.id);
   const ownerCount = activeOwnerCount(data.members);
   const changeRole = async (membershipId: string, role: ManagementRole): Promise<MutationResult> => {
     const result = await management.changeRole(membershipId, role);
@@ -328,7 +330,7 @@ export default function Members() {
               </div>
               {data.members.length === 0 ? <p className="management-list__empty">現在のメンバーはいません。</p> : (
                 <ul className="management-list__items">
-                  {data.members.map((member) => <MemberRow key={member.membershipId} member={member} controls={memberControls(viewerRole, member, ownerCount)} isSelf={member.userId === user.id} onChangeRole={changeRole} onExit={management.exit} pending={management.isPending} />)}
+                  {data.members.map((member) => <MemberRow key={member.membershipId} member={member} controls={memberControls({ viewer, isSelf: member.userId === user.id, target: member, ownerCount })} isSelf={member.userId === user.id} onChangeRole={changeRole} onExit={management.exit} pending={management.isPending} />)}
                 </ul>
               )}
             </section>
