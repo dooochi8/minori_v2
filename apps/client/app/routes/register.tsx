@@ -1,10 +1,13 @@
 import {
+  CURRENT_CONSENT_VERSIONS,
   isPublicApiError,
   isRegistrationAcceptedResponse,
   REGISTRATION_LIMITS,
   validateRegistrationInput,
 } from "@minori/contracts";
 import { useState, type FormEvent } from "react";
+
+import { ConsentCheckbox } from "../consent/components";
 
 type SubmissionState =
   | { kind: "idle" }
@@ -32,13 +35,19 @@ export default function Register() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [consented, setConsented] = useState(false);
   const [submission, setSubmission] = useState<SubmissionState>({
     kind: "idle",
   });
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const validation = validateRegistrationInput({ name, email, password });
+    const validation = validateRegistrationInput({
+      name,
+      email,
+      password,
+      ...(consented ? { consents: CURRENT_CONSENT_VERSIONS } : {}),
+    });
     if (!validation.ok) {
       setSubmission({ kind: "error", message: validation.message });
       return;
@@ -184,6 +193,15 @@ export default function Register() {
             disabled={submission.kind === "submitting"}
             required
           />
+
+          <fieldset className="registration-consent">
+            <legend>利用規約とプライバシーポリシー</legend>
+            <ConsentCheckbox
+              checked={consented}
+              disabled={submission.kind === "submitting"}
+              onChange={setConsented}
+            />
+          </fieldset>
 
           {submission.kind === "error" ? (
             <p className="form-message form-message--error" role="alert">

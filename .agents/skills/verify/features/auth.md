@@ -1,11 +1,11 @@
 ---
 feature: auth
-screens: login, register, verify-email
+screens: login, register, verify-email, legal
 ---
 
-# 認証（登録・メール確認・ログイン）
+# 認証（登録・メール確認・ログイン・規約同意）
 
-利用者はメールアドレスとパスワードでアカウントを作り、メール確認のあとログインする。未確認のアカウントはログインできず、Session Cookie も発行されない。ログイン済みのブラウザで `/login` を開くと、ログアウトと全Session失効の操作が出る。
+利用者はメールアドレスとパスワードでアカウントを作り、利用規約とプライバシーポリシーに同意し、メール確認のあとログインする。同意を撤回するとログアウトし、再び同意するまで同意画面より先へ進めない。未確認のアカウントはログインできず、Session Cookie も発行されない。ログイン済みのブラウザで `/login` を開くと、ログアウトと全Session失効の操作が出る。
 
 ## Sub-features
 
@@ -15,12 +15,17 @@ screens: login, register, verify-email
 - `auth-login` 確認済みアカウントでログインし、`/login` に「SIGNED IN」とお名前を表示する。
 - `auth-signout` 「この端末からログアウト」「すべてのSessionを失効」でSessionを終える。
 - `auth-verify-email` 確認リンクの `/verify-email` で確認を完了する。
+- `auth-consent-register` 登録フォームの同意チェック（既定は未選択）がないと登録できない。同意した文書の種類・版・日時を記録する。
+- `auth-consent-withdraw` `/settings` のカード「利用規約とプライバシー」で同意を撤回すると、全端末からログアウトする。
+- `auth-consent-again` 同意のない利用者がログインすると同意画面を出し、同意するまで `/api/v1` を403（`CONSENT_REQUIRED`）で止める。文書の版が上がったときも同じ。
 
 ## How to get to it (user POV)
 
 - 未ログインで `/` を開き、リンク「ログイン」または「アカウントを作成」を選ぶ。
 - `/login` のリンク「新規登録」、`/register` のリンク「ログイン」で行き来する。
 - 確認メールのリンクから `/verify-email` を開く（ローカルでは `launch --synthetic` の受信箱から得る）。
+- 登録画面と同意画面のリンクから `/legal/terms`、`/legal/privacy` を開く（仮の文書と版）。
+- `/settings` のカード「利用規約とプライバシー」で同意の記録を見て、撤回する。
 
 ## Driving it with verify-app
 
@@ -32,6 +37,7 @@ Preconditions:
 - **登録と未確認拒否。** `node scripts/verify-app.mjs run auth-register-unverified`。`register › ボタン「確認待ちアカウントを作成」`で登録API 202、`role=status` に「登録を受け付けました」。続く `login › ボタン「ログイン」`で403、`role=alert` が出て、名前に `session` を含む Cookie が0件。
 - **確認済みログイン。** `seed-user --verified` のあと `node scripts/verify-app.mjs run home-signed-in`。ログインAPI 200、`/login` に「SIGNED IN」が出る。
 - **メール確認。** `node scripts/verify-app.mjs launch --synthetic` のあと `node scripts/verify-app.mjs run auth-verify-email`。`register › ボタン「確認待ちアカウントを作成」`で202。受信箱の確認リンクで `verify-email › ボタン「メールアドレスを確認する」`を押すと200、`role=status` に「確認が完了しました」、Session Cookie は0件。同じTokenの再利用は4xx。続く `login › ボタン「ログイン」`で200。
+- **規約同意と撤回。** `node scripts/verify-app.mjs launch --synthetic` のあと `node scripts/verify-app.mjs run auth-consent`。チェック「利用規約とプライバシーポリシーに同意します」は未選択で始まり、同意して登録すると202。`/settings` のカードに2件の「…に同意」が出る。「同意を撤回」→「撤回してログアウト」で撤回API 200、`role=status` に「同意を撤回したため、ログアウトしました。」、Session Cookie は0件。再ログインで見出し「利用規約とプライバシーポリシーへの同意」が出て `/api/v1/features` は403。「同意して続ける」のあと200に戻る。
 - **不正なメール。** シナリオは未作成。`/register` で `getByLabel("メールアドレス")` に `invalid-email` を入れて送信すると、`role=alert` が「メールアドレスの形式を確認してください。」になり、`role=status` は0件。
 
 ## Gotchas
@@ -40,4 +46,5 @@ Preconditions:
 - 未確認ログインの403はブラウザのコンソールに「Failed to load resource」として出る。コンソールエラー件数だけで失敗と判断しない。
 - メール確認は通常の `launch`（配送 `unavailable`）では完了できない。`--synthetic` のrunだけが受信箱に確認リンクを書く。`seed-user --verified` はローカルD1を直接更新する前提データであり、`auth-verify-email` の証跡にしない。
 - 確認リンクのTokenは1回だけ使える。シナリオを途中からやり直すときは新しい利用者で登録する。証跡のURLではTokenを `redacted` に置き換える。
+- 同意のチェックを外したまま送信すると、`role=alert` に「利用規約とプライバシーポリシーの最新版に同意してください。」が出て、登録APIは呼ばれない。登録のシナリオでは送信前にチェックする。
 - ボタン「ログイン」は送信中に「ログインしています…」へ変わる。名前は `exact: true` で指定する。

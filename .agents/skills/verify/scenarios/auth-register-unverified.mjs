@@ -13,6 +13,10 @@ export default async function authRegisterUnverified({ page, context, step, expe
   await page.getByLabel("お名前", { exact: true }).fill("検証ユーザー");
   await page.getByLabel("メールアドレス", { exact: true }).fill(email);
   await page.getByLabel("パスワード", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "確認待ちアカウントを作成", exact: true }).click();
+  await page.getByRole("alert").filter({ hasText: "利用規約とプライバシーポリシーの最新版に同意してください。" }).waitFor();
+  await step("register › 同意なしの送信を拒否", { screen: "register" });
+  await page.getByRole("checkbox", { name: "利用規約とプライバシーポリシーに同意します" }).check();
   const registration = page.waitForResponse((response) => response.url().endsWith("/api/auth/sign-up/email") && response.request().method() === "POST");
   await page.getByRole("button", { name: "確認待ちアカウントを作成", exact: true }).click();
   const registrationStatus = (await registration).status();

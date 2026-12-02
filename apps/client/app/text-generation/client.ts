@@ -26,7 +26,7 @@ export function createTextClient<F extends TextFeatureId>(scope: TextScope<F>, r
   async function authorize(signal?: AbortSignal) {
     if (!identifier(scope.userId) || !identifier(scope.organizationId)) throw new TextClientError("unauthorized");
     const session = await restoreSession(request, signal);
-    if (session.kind === "error") throw new TextClientError("unavailable");
+    if (session.kind === "error" || session.kind === "consent_required") throw new TextClientError("unavailable");
     if (session.kind !== "authenticated" || session.session.user.id !== scope.userId) throw new TextClientError("unauthorized");
     const gardens = await fetchGardens(request, signal, scope.userId);
     if (gardens.kind === "failed" || gardens.kind === "unconnected" || gardens.kind === "identity_unavailable") throw new TextClientError("unavailable");

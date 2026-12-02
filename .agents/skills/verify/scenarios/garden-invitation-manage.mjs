@@ -68,6 +68,7 @@ export default async function gardenInvitationManage({ page, run, step, login, o
   await page.getByLabel("お名前", { exact: true }).fill("招待された職員");
   await page.getByLabel("メールアドレス", { exact: true }).fill(invitee.email);
   await page.getByLabel("パスワード", { exact: true }).fill(invitee.password);
+  await page.getByRole("checkbox", { name: "利用規約とプライバシーポリシーに同意します" }).check();
   await page.getByRole("button", { name: "確認待ちアカウントを作成", exact: true }).click();
   await page.getByRole("status").filter({ hasText: "登録を受け付けました" }).waitFor();
   await page.goto(await outbox("verification", invitee.email));
