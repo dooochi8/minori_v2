@@ -138,7 +138,7 @@
 |---|---|---|---|
 | D-3-8 | A | 期限切れ招待の再発行は同じレコードをexpiredからpendingへ戻し、Token版と7日期限を更新する。revokedとacceptedは再発行しない | [03-data-architecture.md](03-data-architecture.md) |
 | D-3-9 | A | 保持期間を変えられるのはownerのみ | [06-security-privacy.md](06-security-privacy.md) |
-| D-3-10 | A | Phase 0の最初のownerは監査行つきの運営CLIで作る。該当スクリプトはまだない | [03-data-architecture.md](03-data-architecture.md) |
+| D-3-10 | A | Phase 0の最初のownerは監査行つきの運営CLIで作る。スクリプトは `scripts/bootstrap-owner.mjs`（HIRANO-562） | [03-data-architecture.md](03-data-architecture.md) |
 
 ## CR-008 仮決定（2026-10-10）
 

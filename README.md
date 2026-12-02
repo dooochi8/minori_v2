@@ -59,6 +59,7 @@ workspaceは `apps/client`、`apps/api`、`apps/ios`、`packages/contracts`、`p
 - [スキルの組み合わせ](./docs/workflows.md)
 - [Development workflow](./docs/development.md)
 - [Database migration](./docs/database.md)
+- [最初の園と owner を作る運営 CLI](./docs/owner-bootstrap.md)
 - [Linearで実装イシューを扱う](./docs/linear.md)
 - [PR・CI・レビュー・マージ](./docs/github.md)
 - [Phase 0 backlog mapping](./docs/phase0-backlog.md)
