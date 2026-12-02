@@ -68,11 +68,12 @@ Phase 0合格前にCore 6全体、全21 AI App、園マニュアルRAG、Push通
 
 ## Commands
 
-SETUP-03/04時点のworkspace検証コマンド。`pnpm verify` は以下のlint、workspace境界検査、ハーネス検査（`harness.config.json`、[規範](../AGENTS.md#エージェント行動規範ハーネス)）、typecheck、test、buildをすべて順番に実行する。buildはTypeScript project references、React Router SPA build、Worker dry-run buildを実行し、Cloudflareへdeployしない。
+SETUP-03/04時点のworkspace検証コマンド。`pnpm verify` は履歴の確認のあと、以下のlint、workspace境界検査、ハーネス検査（`harness.config.json`、[規範](../AGENTS.md#エージェント行動規範ハーネス)）、typecheck、test、buildをすべて順番に実行する。buildはTypeScript project references、React Router SPA build、Worker dry-run buildを実行し、Cloudflareへdeployしない。
 
 ```bash
 corepack enable
 pnpm install --frozen-lockfile
+pnpm check:history
 pnpm lint
 pnpm check:boundaries
 pnpm check:harness
@@ -81,6 +82,19 @@ pnpm test
 pnpm build
 pnpm verify
 ```
+
+### Node.js 24 とクローンの準備
+
+`.nvmrc` は `24`、`package.json` の `engines` は Node.js 24 と pnpm 11 を求める。`node -v` が 24 でなければ、nvm で入れて切り替える。Claude のクラウド環境は既定が Node.js 22 で、nvm は `/opt/nvm` にある。`nvm install 24` は `/opt/nvm/versions/node/v24.*` に入れる。
+
+```bash
+export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
+. "$NVM_DIR/nvm.sh"
+nvm install 24
+node -v
+```
+
+`pnpm verify` は最初に `pnpm check:history` で履歴を確かめる。浅いクローン（`git rev-parse --is-shallow-repository` が `true`）では Phase 0 証跡の試験が基点の祖先関係を検証できないため、1秒ほどで止まり `git fetch --unshallow` を案内する。案内どおり完全履歴を取得してから再実行する。試験は skip しない。CI は Root tests の job だけ `fetch-depth: 0` で完全履歴を取得する。
 
 ### push 前の検査
 
