@@ -36,6 +36,22 @@ export const AI_RUN_FEATURE_IDS = [
 ] as const;
 export type AiRunFeatureId = (typeof AI_RUN_FEATURE_IDS)[number];
 
+export interface AiRunHistoryFilter {
+  readonly featureId: AiRunFeatureId | null;
+  readonly from: string | null;
+  readonly to: string | null;
+}
+
+export const NO_AI_RUN_HISTORY_FILTER: AiRunHistoryFilter = { featureId: null, from: null, to: null };
+
+export function hasAiRunHistoryFilter(filter: AiRunHistoryFilter): boolean {
+  return filter.featureId !== null || filter.from !== null || filter.to !== null;
+}
+
+export function isAiRunHistoryRangeOrdered(filter: AiRunHistoryFilter): boolean {
+  return filter.from === null || filter.to === null || filter.from <= filter.to;
+}
+
 export const AI_RUN_STATUSES = [
   "queued",
   "running",
@@ -413,6 +429,7 @@ export async function fetchAiRunHistory(
   request: AiRunRequest = fetch,
   organizationId: string,
   userId: string,
+  filter: AiRunHistoryFilter = NO_AI_RUN_HISTORY_FILTER,
   cursor?: string | null,
   signal?: AbortSignal,
 ): Promise<AiRunHistoryFetchResult> {
@@ -424,6 +441,9 @@ export async function fetchAiRunHistory(
     "http://minori.invalid",
   );
   url.searchParams.set("limit", String(AI_RUN_HISTORY_LIMIT));
+  if (filter.featureId !== null) url.searchParams.set("featureId", filter.featureId);
+  if (filter.from !== null) url.searchParams.set("from", filter.from);
+  if (filter.to !== null) url.searchParams.set("to", filter.to);
   if (cursor !== undefined && cursor !== null) url.searchParams.set("cursor", cursor);
   try {
     const response = await request(`${url.pathname}${url.search}`, {

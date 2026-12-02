@@ -7,6 +7,12 @@ import {
 } from "../../domain/ai/outcome.js";
 import { RUN_STATUSES, type AiRun } from "../../domain/ai/run.js";
 import { decodeAiRunHistoryCursor } from "./history-cursor.js";
+import {
+  isAiFeatureId,
+  isJstDate,
+  matchesAiRunHistoryFilter,
+  type AiRunHistoryFilter,
+} from "./history-filter.js";
 
 const MAX_RUN_ID_LENGTH = 128;
 const DEFAULT_HISTORY_LIMIT = 20;
@@ -109,6 +115,7 @@ export interface AiRunHistoryListInput {
   readonly userId: string;
   readonly limit: number;
   readonly cursor: string | null;
+  readonly filter: AiRunHistoryFilter;
 }
 
 export interface AiRunHistoryPage {
@@ -159,25 +166,49 @@ function isCanonicalUtc(value: unknown): value is string {
   );
 }
 
-function parseHistoryQuery(request: Request):
-  | { readonly limit: number; readonly cursor: string | null }
-  | null {
+interface HistoryQuery {
+  readonly limit: number;
+  readonly cursor: string | null;
+  readonly filter: AiRunHistoryFilter;
+}
+
+const HISTORY_QUERY_KEYS = new Set(["limit", "cursor", "featureId", "from", "to"]);
+
+function singleParam(url: URL, name: string): string | null | undefined {
+  const values = url.searchParams.getAll(name);
+  if (values.length > 1) return undefined;
+  return values[0] ?? null;
+}
+
+function parseHistoryQuery(request: Request): HistoryQuery | null {
   const url = new URL(request.url);
-  const limitValues = url.searchParams.getAll("limit");
-  const cursorValues = url.searchParams.getAll("cursor");
-  if (limitValues.length > 1 || cursorValues.length > 1) return null;
-  const rawLimit = limitValues[0] ?? String(DEFAULT_HISTORY_LIMIT);
-  if (!/^(?:[1-9]|1[0-9]|20)$/u.test(rawLimit)) return null;
-  const limit = Number(rawLimit);
-  const cursor = cursorValues[0] ?? null;
+  if ([...url.searchParams.keys()].some((key) => !HISTORY_QUERY_KEYS.has(key))) return null;
+  const rawLimit = singleParam(url, "limit");
+  const cursor = singleParam(url, "cursor");
+  const featureId = singleParam(url, "featureId");
+  const from = singleParam(url, "from");
+  const to = singleParam(url, "to");
   if (
-    (cursor !== null &&
-      (cursor.length === 0 || cursor.length > MAX_HISTORY_CURSOR_LENGTH ||
-        decodeAiRunHistoryCursor(cursor) === null))
+    rawLimit === undefined || cursor === undefined || featureId === undefined ||
+    from === undefined || to === undefined
   ) {
     return null;
   }
-  return { limit, cursor };
+  const limitText = rawLimit ?? String(DEFAULT_HISTORY_LIMIT);
+  if (!/^(?:[1-9]|1[0-9]|20)$/u.test(limitText)) return null;
+  if (featureId !== null && !isAiFeatureId(featureId)) return null;
+  if (from !== null && !isJstDate(from)) return null;
+  if (to !== null && !isJstDate(to)) return null;
+  if (from !== null && to !== null && from > to) return null;
+  const filter: AiRunHistoryFilter = { featureId, from, to };
+  if (
+    cursor !== null &&
+    (cursor.length === 0 || cursor.length > MAX_HISTORY_CURSOR_LENGTH ||
+      decodeAiRunHistoryCursor(cursor, filter) === null)
+  ) {
+    return null;
+  }
+  return { limit: Number(limitText), cursor, filter };
 }
 
 function isHistoryItem(value: unknown): value is AiRunHistoryItem {
@@ -203,25 +234,30 @@ function isHistoryPage(
   value: unknown,
   organizationId: string,
   userId: string,
-  limit: number,
+  query: HistoryQuery,
 ): value is AiRunHistoryPage {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   const page = value as Partial<AiRunHistoryPage>;
   if (
     !Array.isArray(page.items) ||
-    page.items.length > limit ||
+    page.items.length > query.limit ||
     !page.items.every((item) => isHistoryItem(item)) ||
     (page.nextCursor !== null &&
       (typeof page.nextCursor !== "string" ||
         page.nextCursor.length === 0 ||
         page.nextCursor.length > MAX_HISTORY_CURSOR_LENGTH ||
-        decodeAiRunHistoryCursor(page.nextCursor) === null))
+        decodeAiRunHistoryCursor(page.nextCursor, query.filter) === null))
   ) {
     return false;
   }
   const seenRunIds = new Set<string>();
   return page.items.every((item) => {
-    if (item.organizationId !== organizationId || item.userId !== userId || seenRunIds.has(item.runId)) {
+    if (
+      item.organizationId !== organizationId ||
+      item.userId !== userId ||
+      seenRunIds.has(item.runId) ||
+      !matchesAiRunHistoryFilter(item, query.filter)
+    ) {
       return false;
     }
     seenRunIds.add(item.runId);
@@ -717,6 +753,7 @@ export function createAiRunHistoryRouter(
         userId: verified.userId,
         limit: query.limit,
         cursor: query.cursor,
+        filter: query.filter,
       });
     } catch {
       return jsonResponse({ code: "history_unavailable" }, 503);
@@ -735,7 +772,7 @@ export function createAiRunHistoryRouter(
     if (authorized !== true) {
       return jsonResponse({ code: "history_access_denied" }, 403);
     }
-    if (!isHistoryPage(page, organizationId, verified.userId, query.limit)) {
+    if (!isHistoryPage(page, organizationId, verified.userId, query)) {
       return jsonResponse({ code: "history_unavailable" }, 503);
     }
 

@@ -242,7 +242,7 @@
 - 共通部品: `apps/client/app/ai-results/components.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/image-generation/components.tsx`、`apps/client/app/text-result/components.tsx`
 - 見出し: `AI結果`、`最近の実行`
 - ボタン: `もう一度取得する`、`絞り込みを解除`、`最新の履歴を取得`
-- ラベル: `AI App`、`処理状態`、`履歴を絞り込む`
+- ラベル: `AI App`、`開始日`、`終了日`、`処理状態`、`履歴を絞り込む`
 - aria-label: —
 - リンク先: —
 

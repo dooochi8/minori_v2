@@ -6,8 +6,9 @@ import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
 import { shellGardenStatus } from "../garden-model";
 import { AiResultMessage } from "../ai-results/components";
-import { FilteredHistory } from "../ai-results/history-filters";
+import { FilteredHistory, HistoryFilterControls, useHistoryFilters } from "../ai-results/history-filters";
 import { useAiRunHistory } from "../ai-results/hooks";
+import { isAiRunHistoryRangeOrdered } from "../ai-results/model";
 
 export function meta() {
   return [
@@ -35,10 +36,13 @@ export default function Runs() {
   });
   const selectedGardenId = gardens.state.kind === "ready" ? gardens.state.selectedGardenId : "";
   const userId = session.state.kind === "authenticated" ? session.state.session.user.id : "";
+  const filters = useHistoryFilters(JSON.stringify([userId, selectedGardenId]));
+  const rangeOrdered = isAiRunHistoryRangeOrdered(filters.server);
   const history = useAiRunHistory({
-    enabled: session.state.kind === "authenticated" && gardens.state.kind === "ready",
+    enabled: session.state.kind === "authenticated" && gardens.state.kind === "ready" && rangeOrdered,
     organizationId: selectedGardenId,
     userId,
+    filter: filters.server,
     onUnauthorized: session.refresh,
   });
 
@@ -72,7 +76,16 @@ export default function Runs() {
               <h2 id="history-title">最近の実行</h2>
               <span>最大20件ずつ表示</span>
             </div>
-            {history.state.kind === "loading" ? (
+            <HistoryFilterControls
+              filters={filters}
+              refreshing={history.state.kind === "ready" && history.state.loadingMore}
+              onRefresh={history.refresh}
+            />
+            {!rangeOrdered ? (
+              <AiResultMessage title="期間を確認してください" tone="error">
+                開始日は終了日と同じ日か、それより前の日付にしてください。
+              </AiResultMessage>
+            ) : history.state.kind === "loading" ? (
               <AiResultMessage title="履歴を読み込んでいます…" />
             ) : history.state.kind === "error" ? (
               <AiResultMessage title={historyErrorTitle(history.state.reason)} tone="error">
@@ -83,11 +96,10 @@ export default function Runs() {
               <AiResultMessage title="選択した園の履歴を読み込んでいます…" />
             ) : (
               <FilteredHistory
-                key={JSON.stringify([userId, selectedGardenId])}
                 page={history.state.page}
+                filters={filters}
                 loadingMore={history.state.loadingMore}
                 onLoadMore={history.loadMore}
-                onRefresh={history.refresh}
               />
             )}
           </section>

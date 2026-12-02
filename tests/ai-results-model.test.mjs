@@ -119,6 +119,11 @@ test("履歴・詳細fetchはsame-origin credentialsとserver identityを使う"
   assert.equal(calls[1].input, "/api/v1/ai-runs/run-1");
   assert.equal(calls[1].init.credentials, "same-origin");
   assert.deepEqual(await fetchAiRunHistory(request, "", "user-a"), { kind: "identity_unavailable" });
+  await fetchAiRunHistory(request, "garden-a", "user-a", { featureId: "nurie", from: "2026-10-01", to: "2026-10-02" }, "cursor-1");
+  assert.equal(
+    calls.at(-1).input,
+    "/api/v1/organizations/garden-a/ai-runs?limit=20&featureId=nurie&from=2026-10-01&to=2026-10-02&cursor=cursor-1",
+  );
 
   const staleIdentityRequest = async (input) => new Response(JSON.stringify(
     String(input).includes("/ai-runs?")

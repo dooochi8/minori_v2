@@ -1,9 +1,18 @@
+import {
+  isAiFeatureId,
+  isAiRunHistoryFilter,
+  isJstDate,
+  sameAiRunHistoryFilter,
+  type AiRunHistoryFilter,
+} from "./history-filter.js";
+
 const MAX_RUN_ID_LENGTH = 128;
 const MAX_CURSOR_LENGTH = 512;
 
 export interface AiRunHistoryCursor {
   readonly updatedAt: string;
   readonly runId: string;
+  readonly filter: AiRunHistoryFilter;
 }
 
 function isCanonicalUtc(value: unknown): value is string {
@@ -44,13 +53,16 @@ function decodeBase64Url(value: string): string | null {
 }
 
 export function encodeAiRunHistoryCursor(cursor: AiRunHistoryCursor): string {
-  if (!isCanonicalUtc(cursor.updatedAt) || !isRunId(cursor.runId)) {
+  if (!isCanonicalUtc(cursor.updatedAt) || !isRunId(cursor.runId) || !isAiRunHistoryFilter(cursor.filter)) {
     throw new Error("AI Run history cursor is invalid");
   }
   const encoded = encodeBase64Url(JSON.stringify({
-    v: 1,
+    v: 2,
     updatedAt: cursor.updatedAt,
     runId: cursor.runId,
+    featureId: cursor.filter.featureId,
+    from: cursor.filter.from,
+    to: cursor.filter.to,
   }));
   if (encoded.length > MAX_CURSOR_LENGTH) {
     throw new Error("AI Run history cursor is too large");
@@ -58,7 +70,10 @@ export function encodeAiRunHistoryCursor(cursor: AiRunHistoryCursor): string {
   return encoded;
 }
 
-export function decodeAiRunHistoryCursor(value: unknown): AiRunHistoryCursor | null {
+export function decodeAiRunHistoryCursor(
+  value: unknown,
+  expectedFilter: AiRunHistoryFilter,
+): AiRunHistoryCursor | null {
   if (typeof value !== "string" || value.length === 0 || value.length > MAX_CURSOR_LENGTH) {
     return null;
   }
@@ -67,9 +82,27 @@ export function decodeAiRunHistoryCursor(value: unknown): AiRunHistoryCursor | n
   try {
     const parsed: unknown = JSON.parse(decoded);
     if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
-    const candidate = parsed as { v?: unknown; updatedAt?: unknown; runId?: unknown };
-    return candidate.v === 1 && isCanonicalUtc(candidate.updatedAt) && isRunId(candidate.runId)
-      ? { updatedAt: candidate.updatedAt, runId: candidate.runId }
+    const candidate = parsed as {
+      v?: unknown;
+      updatedAt?: unknown;
+      runId?: unknown;
+      featureId?: unknown;
+      from?: unknown;
+      to?: unknown;
+    };
+    if (
+      candidate.v !== 2 ||
+      !isCanonicalUtc(candidate.updatedAt) ||
+      !isRunId(candidate.runId) ||
+      !(candidate.featureId === null || isAiFeatureId(candidate.featureId)) ||
+      !(candidate.from === null || isJstDate(candidate.from)) ||
+      !(candidate.to === null || isJstDate(candidate.to))
+    ) {
+      return null;
+    }
+    const filter = { featureId: candidate.featureId, from: candidate.from, to: candidate.to };
+    return isAiRunHistoryFilter(filter) && sameAiRunHistoryFilter(filter, expectedFilter)
+      ? { updatedAt: candidate.updatedAt, runId: candidate.runId, filter }
       : null;
   } catch {
     return null;

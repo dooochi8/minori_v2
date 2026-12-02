@@ -58,6 +58,8 @@ Usage repositoryの`applyEventWithAtomicStatements`は、Usage予約・receipt�
 
 履歴の正本pathは `GET /api/v1/organizations/{organizationId}/ai-runs?limit=20&cursor={opaque}` である。transportはrequestごとにVerified Sessionを取得し、Session ID・本人ID・現在の園membershipをserver-side callbackで再検査してから、D1 repositoryへ園×本人scopeを渡す。`limit` は1〜20、cursorはcanonical UTC timestampとRun IDを含むbounded opaque tokenで、重複query・不正値・repository由来の別主体projectionは400／503へ閉じる。応答は園ID・本人ID・Run状態・精算状態・結果参照・更新日時だけを返し、入力本文・生成本文・Token・Provider情報を履歴へ含めない。結果一覧は `updated_at DESC, id DESC` のkeyset paginationであり、別園・別人の同じRun IDを返さない。
 
+HIRANO-566 で、履歴一覧は任意の `featureId`（`mail`、`seisaku`、`nurie`、`illust`、`youroku`）と `from`・`to`（JSTの `YYYY-MM-DD`、両端を含む）を受け付けるようにした。期間は `updated_at` に対して、`from` のJST 0時以上、`to` の翌日JST 0時未満で比べる。未知のquery名、重複、存在しない日付、`from` が `to` より後の範囲は400 `invalid_history_query` にする。cursorには発行時の条件を含め、条件が異なるqueryで使うと400にする。transportはrepositoryの応答が本人・現在の園・条件に合うことを再確認し、合わない行が混ざれば503へ閉じる。処理状態のサーバー側の絞り込みは含めない。
+
 既存 `GET /api/v1/ai-runs/:runId` の結果projectionには、クライアントがserver responseの `organizationId`・`userId`・`featureId` を期待値と照合できるよう主体識別子を含める。状態と確定本文は既存read repository／SSE契約を使い、本文は `succeeded && settled` の確定GETだけを正本とする。本文保持期限切れは `result: null` の明示状態として表示し、row欠損やscope不一致を期限切れへ読み替えない。
 
 `apps/client/app/routes/runs.tsx` と `routes/run.tsx` は、現在所属園のbounded履歴を主導線にして詳細へ遷移する。詳細URLの園IDは取得済みmembershipと照合し、Session変更・園変更・遅い旧応答はAbortControllerとattempt guardで適用しない。SSEはallowlistされた状態イベントのみを観測し、409 cursorはbounded retryとGET再同期で処理する。イベントから本文を推測せず、入力・本文・TokenをStorageやログへ保存しない。queued／running／streaming／精算待ち／succeeded／failed／cancelled／期限切れ／401／403／404／503を画面上で明示し、実行開始、Provider、Queue、課金はこのread sliceから発火しない。
