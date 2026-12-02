@@ -5,7 +5,10 @@ import test from "node:test";
 import { CURRENT_CONSENT_VERSIONS as consents } from "@minori/contracts";
 import { Miniflare } from "miniflare";
 
+import { Hono } from "hono";
+
 import { createApp } from "../dist/index.js";
+import { createConsentGate } from "../dist/transport/consent/gate.js";
 
 const origin = "http://minori.test";
 const secret = "test-only-auth-secret-with-at-least-32-characters";
@@ -282,4 +285,26 @@ test("a failed registration consent write still accepts the account and the gate
   const session = await fixture.call("/api/auth/get-session", { cookie });
   assert.equal(session.status, 403);
   assert.deepEqual(await session.json(), CONSENT_REQUIRED);
+});
+
+test("the consent gate stops the request when the session cannot be resolved", async () => {
+  const app = new Hono();
+  let reached = false;
+  app.use("/api/v1/*", createConsentGate(async () => {
+    throw new Error("session store unavailable");
+  }));
+  app.get("/api/v1/organizations", (context) => {
+    reached = true;
+    return context.json({ organizations: [] });
+  });
+
+  const response = await app.request("/api/v1/organizations", {}, { DB: {} });
+
+  assert.equal(response.status, 503);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await response.json(), {
+    code: "CONSENT_UNAVAILABLE",
+    message: "同意の記録を現在利用できません。",
+  });
+  assert.equal(reached, false);
 });
