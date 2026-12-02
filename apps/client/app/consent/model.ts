@@ -1,8 +1,11 @@
 import {
+  CONSENT_DOCUMENT_KINDS,
   CONSENT_DOCUMENTS,
   CURRENT_CONSENT_VERSIONS,
+  currentTermsPrivacyConsents,
   isConsentListResponse,
   isConsentRecord,
+  isPublicApiError,
   type ConsentDocument,
   type ConsentRecord,
 } from "@minori/contracts";
@@ -14,7 +17,7 @@ export type ConsentListResult =
   | Readonly<{ kind: "signed_out" }>
   | Readonly<{ kind: "unavailable" }>;
 
-export type ConsentMutationResult = "recorded" | "signed_out" | "failed";
+export type ConsentMutationResult = "recorded" | "signed_out" | "stale" | "failed";
 
 export type WithdrawResult = "signed_out" | "withdrawn" | "failed";
 
@@ -26,6 +29,8 @@ export interface CurrentConsentRow {
 export const CONSENT_WITHDRAWN_MESSAGE =
   "同意を撤回したため、ログアウトしました。アカウントとデータは残っています。再び使うときは、ログインして同意してください。";
 
+export const CONSENT_LABEL = "利用規約とプライバシーポリシーに同意します";
+
 function mutationInit(body: string): RequestInit {
   return {
     method: "POST",
@@ -34,6 +39,12 @@ function mutationInit(body: string): RequestInit {
     headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
     body,
   };
+}
+
+async function isStaleVersionRejection(response: Response): Promise<boolean> {
+  if (response.status !== 409) return false;
+  const body: unknown = await response.json().catch(() => null);
+  return isPublicApiError(body) && body.code === "CONSENT_VERSION_OUTDATED";
 }
 
 export async function fetchConsents(
@@ -55,16 +66,17 @@ export async function fetchConsents(
 export async function agreeToCurrentDocuments(
   request: ConsentRequest = fetch,
 ): Promise<ConsentMutationResult> {
-  for (const document of CONSENT_DOCUMENTS) {
+  for (const kind of CONSENT_DOCUMENT_KINDS) {
     const response = await request(
       "/api/v1/consents",
       mutationInit(JSON.stringify({
         purpose: "terms_privacy",
-        resource_scope: document.kind,
-        consent_version: CURRENT_CONSENT_VERSIONS[document.kind],
+        resource_scope: kind,
+        consent_version: CURRENT_CONSENT_VERSIONS[kind],
       })),
     );
     if (response.status === 401) return "signed_out";
+    if (await isStaleVersionRejection(response)) return "stale";
     if (response.status !== 201 || !isConsentRecord(await response.json())) return "failed";
   }
   return "recorded";
@@ -85,15 +97,8 @@ export async function withdrawConsentRecord(
 }
 
 export function currentConsentRows(consents: readonly ConsentRecord[]): readonly CurrentConsentRow[] {
-  return CONSENT_DOCUMENTS.map((document) => ({
-    document,
-    record: consents.find((record) =>
-      record.purpose === "terms_privacy" &&
-      record.resource_scope === document.kind &&
-      record.consent_version === document.version &&
-      record.withdrawn_at === null
-    ) ?? null,
-  }));
+  const current = currentTermsPrivacyConsents(consents);
+  return CONSENT_DOCUMENT_KINDS.map((kind) => ({ document: CONSENT_DOCUMENTS[kind], record: current[kind] }));
 }
 
 export function formatConsentDate(value: string): string {

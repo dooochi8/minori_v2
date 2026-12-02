@@ -1,5 +1,4 @@
 import {
-  CONSENT_REQUIRED_CODE,
   isAuthenticatedSessionResponse,
   isPublicApiError,
   REGISTRATION_LIMITS,
@@ -9,6 +8,7 @@ import {
 import { useRef, useState, type FormEvent } from "react";
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import { resetSharedSessionActivityTracker, restoreSession } from "../app-shell-model";
+import { SignOutButton } from "../app-shell";
 import { ConsentGate } from "../consent/components";
 import {
   OFFLINE_CLEANUP_ERROR_MESSAGE,
@@ -139,34 +139,21 @@ export default function Login() {
     try {
       const ticket = await captureRequestTicket(operation);
       if (ticket === null || signal.aborted) return;
-      const response = await fetch("/api/auth/get-session", {
-        credentials: "same-origin",
-        signal,
-      });
+      const restored = await restoreSession(fetch, signal);
       if (!isCurrentOperation(operation) || signal.aborted) return;
-      if (response.status === 401) {
-        await clearLocalDrafts(operation, undefined, undefined, ticket);
-        return;
+      switch (restored.kind) {
+        case "signed_out":
+          await clearLocalDrafts(operation, undefined, undefined, ticket);
+          return;
+        case "authenticated":
+          await activateSession(restored.session, operation, ticket);
+          return;
+        case "consent_required":
+          setAuthState(restored);
+          return;
+        default:
+          setAuthState({ kind: "error", message: "Sessionを確認できませんでした。再度お試しください。" });
       }
-      if (response.status === 403) {
-        const errorBody = await readOptionalErrorBody(response);
-        if (!isCurrentOperation(operation) || signal.aborted) return;
-        setAuthState(isPublicApiError(errorBody) && errorBody.code === CONSENT_REQUIRED_CODE
-          ? { kind: "consent_required" }
-          : { kind: "error", message: "Sessionを確認できませんでした。再度お試しください。" });
-        return;
-      }
-      if (!response.ok) {
-        setAuthState({ kind: "error", message: "Sessionを確認できませんでした。再度お試しください。" });
-        return;
-      }
-      const body: unknown = await response.json();
-      if (!isCurrentOperation(operation) || signal.aborted) return;
-      if (!isAuthenticatedSessionResponse(body)) {
-        setAuthState({ kind: "error", message: "Sessionを確認できませんでした。再度お試しください。" });
-        return;
-      }
-      await activateSession(body, operation, ticket);
     } catch (error) {
       if (
         !isCurrentOperation(operation) ||
@@ -235,7 +222,11 @@ export default function Login() {
         setAuthState(restored);
         return;
       }
-      if (!(await activateSession(body, operation, ticket))) return;
+      if (restored.kind !== "authenticated") {
+        setAuthState({ kind: "error", message: "Sessionを確認できませんでした。再度お試しください。" });
+        return;
+      }
+      if (!(await activateSession(restored.session, operation, ticket))) return;
       setPassword("");
     } catch {
       if (!isCurrentOperation(operation)) return;
@@ -332,7 +323,12 @@ export default function Login() {
   }
 
   if (authState.kind === "consent_required") {
-    return <ConsentGate onSessionChanged={retrySessionRestore} />;
+    return (
+      <ConsentGate
+        onRecorded={retrySessionRestore}
+        signOut={<SignOutButton onSignedOut={(message, ticket) => clearLocalDrafts(beginOperation(), message, undefined, ticket)} />}
+      />
+    );
   }
 
   const busy =

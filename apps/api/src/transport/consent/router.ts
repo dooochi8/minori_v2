@@ -3,23 +3,16 @@ import { Hono, type Context } from "hono";
 
 import {
   createTermsPrivacyConsent,
-  hasCurrentTermsPrivacyConsent,
   listConsents,
+  userHasCurrentTermsPrivacyConsent,
   withdrawConsent,
 } from "../../domain/consent/records.js";
+import type { VerifiedSession, VerifiedSessionResolver } from "../../session-state.js";
 
 type AppEnvironment = { Bindings: CloudflareBindings };
 
-interface ConsentSession {
-  readonly sessionId: string;
-  readonly userId: string;
-}
-
 export interface ConsentRouterOptions {
-  readonly getVerifiedSession: (
-    request: Request,
-    bindings: CloudflareBindings,
-  ) => Promise<ConsentSession | null>;
+  readonly getVerifiedSession: VerifiedSessionResolver;
   readonly isTrustedOrigin: (request: Request, bindings: CloudflareBindings) => boolean;
   readonly readJson: (request: Request) => Promise<unknown>;
   readonly endUserSessions: (
@@ -27,14 +20,13 @@ export interface ConsentRouterOptions {
     bindings: CloudflareBindings,
     userId: string,
   ) => Promise<Headers>;
-  readonly now?: () => number;
 }
 
 const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{15,127}$/u;
 const CONSENT_ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/u;
 const NO_STORE = { "cache-control": "no-store", pragma: "no-cache" } as const;
 
-type ErrorStatus = 400 | 401 | 403 | 404 | 503;
+type ErrorStatus = 400 | 401 | 403 | 404 | 409 | 503;
 
 function errorResponse(
   context: Context<AppEnvironment>,
@@ -52,7 +44,7 @@ function unavailable(context: Context<AppEnvironment>): Response {
 async function resolveSession(
   context: Context<AppEnvironment>,
   options: ConsentRouterOptions,
-): Promise<ConsentSession | Response> {
+): Promise<VerifiedSession | Response> {
   const session = await options.getVerifiedSession(context.req.raw, context.env);
   if (session === null) {
     return errorResponse(context, 401, "VERIFIED_SESSION_REQUIRED", "メール確認済みのログインが必要です。");
@@ -75,7 +67,6 @@ function rejectUntrustedMutation(
 
 export function createConsentRouter(options: ConsentRouterOptions) {
   const router = new Hono<AppEnvironment>();
-  const now = () => options.now?.() ?? Date.now();
 
   router.get("/consents", async (context) => {
     try {
@@ -105,14 +96,17 @@ export function createConsentRouter(options: ConsentRouterOptions) {
       }
       const validation = validateTermsPrivacyConsentInput(input);
       if (!validation.ok) {
-        const message = validation.reason === "stale_version"
-          ? "最新の版に同意してください。画面を再読み込みしてください。"
-          : validation.reason === "unsupported_purpose"
-            ? "この同意は現在記録できません。"
-            : "入力内容を確認してください。";
-        return errorResponse(context, 400, "INVALID_CONSENT", message);
+        if (validation.reason === "stale_version") {
+          return errorResponse(context, 409, "CONSENT_VERSION_OUTDATED", "文書の版が新しくなりました。画面を再読み込みしてから同意してください。");
+        }
+        return errorResponse(
+          context,
+          400,
+          "INVALID_CONSENT",
+          validation.reason === "unsupported_purpose" ? "この同意は現在記録できません。" : "入力内容を確認してください。",
+        );
       }
-      const record = await createTermsPrivacyConsent(context.env.DB, session.userId, validation.value, now());
+      const record = await createTermsPrivacyConsent(context.env.DB, session.userId, validation.value, Date.now());
       return context.json(record, 201, NO_STORE);
     } catch {
       return unavailable(context);
@@ -123,17 +117,17 @@ export function createConsentRouter(options: ConsentRouterOptions) {
     try {
       const rejected = rejectUntrustedMutation(context, options);
       if (rejected !== null) return rejected;
+      const session = await resolveSession(context, options);
+      if (session instanceof Response) return session;
       const consentId = context.req.param("consentId");
       if (!CONSENT_ID_PATTERN.test(consentId)) {
         return errorResponse(context, 404, "CONSENT_NOT_FOUND", "同意の記録が見つかりません。");
       }
-      const session = await resolveSession(context, options);
-      if (session instanceof Response) return session;
-      const result = await withdrawConsent(context.env.DB, session.userId, consentId, now());
+      const result = await withdrawConsent(context.env.DB, session.userId, consentId, Date.now());
       if (result.kind === "not_found") {
         return errorResponse(context, 404, "CONSENT_NOT_FOUND", "同意の記録が見つかりません。");
       }
-      if (await hasCurrentTermsPrivacyConsent(context.env.DB, session.userId)) {
+      if (await userHasCurrentTermsPrivacyConsent(context.env.DB, session.userId)) {
         return context.json(result.record, 200, NO_STORE);
       }
       const headers = await options.endUserSessions(context.req.raw, context.env, session.userId);

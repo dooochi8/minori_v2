@@ -109,6 +109,7 @@ test("同意画面は両文書を最新版で記録し、Sessionが切れたら�
   }), "signed_out");
   assert.equal(count, 1);
   assert.equal(await agreeToCurrentDocuments(async () => new Response("{}", { status: 503 })), "failed");
+  assert.equal(await agreeToCurrentDocuments(async () => Response.json({ code: "CONSENT_VERSION_OUTDATED", message: "版が新しくなりました。" }, { status: 409 })), "stale");
 });
 
 test("撤回は撤回済みの記録が返ったときだけ成功とする", async () => {
@@ -133,5 +134,5 @@ test("設定画面は文書ごとに現在有効な同意だけを示す", () =>
     ["terms", "current"],
     ["privacy", null],
   ]);
-  assert.deepEqual(CONSENT_DOCUMENTS.map((document) => document.path), ["/legal/terms", "/legal/privacy"]);
+  assert.deepEqual([CONSENT_DOCUMENTS.terms.path, CONSENT_DOCUMENTS.privacy.path], ["/legal/terms", "/legal/privacy"]);
 });

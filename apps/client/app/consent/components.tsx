@@ -1,8 +1,13 @@
-import { CONSENT_DOCUMENTS, type ConsentRecord } from "@minori/contracts";
-import { useState, type FormEvent } from "react";
+import { CONSENT_DOCUMENT_KINDS, CONSENT_DOCUMENTS, type ConsentRecord } from "@minori/contracts";
+import { useState, type FormEvent, type ReactNode } from "react";
 
+import {
+  getSharedOfflineDraftLifecycle,
+  type OfflineDraftLifecycleTicket,
+} from "../offline-lifecycle";
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import {
+  CONSENT_LABEL,
   CONSENT_WITHDRAWN_MESSAGE,
   agreeToCurrentDocuments,
   currentConsentRows,
@@ -14,22 +19,62 @@ import "./styles.css";
 
 const SESSION_EXPIRED_MESSAGE = "Sessionの有効期限が切れました。ログインし直してください。";
 
+type MarkSignedOut = (message: string, ticket?: OfflineDraftLifecycleTicket) => Promise<boolean>;
+
 export function ConsentDocumentLinks() {
   return (
     <ul className="consent-documents">
-      {CONSENT_DOCUMENTS.map((document) => (
-        <li key={document.kind}>
-          <a href={document.path} target="_blank" rel="noreferrer">{document.title}</a>
-          <span>{document.version} 版</span>
+      {CONSENT_DOCUMENT_KINDS.map((kind) => (
+        <li key={kind}>
+          <a href={CONSENT_DOCUMENTS[kind].path} target="_blank" rel="noreferrer">{CONSENT_DOCUMENTS[kind].title}</a>
+          <span>{CONSENT_DOCUMENTS[kind].version} 版</span>
         </li>
       ))}
     </ul>
   );
 }
 
-type GateState = "idle" | "submitting" | "failed";
+export function ConsentCheckbox({
+  checked,
+  disabled,
+  onChange,
+}: {
+  checked: boolean;
+  disabled: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <>
+      <ConsentDocumentLinks />
+      <label className="consent-check">
+        <input
+          type="checkbox"
+          name="consent"
+          checked={checked}
+          onChange={(event) => onChange(event.target.checked)}
+          disabled={disabled}
+          required
+        />
+        <span>{CONSENT_LABEL}</span>
+      </label>
+    </>
+  );
+}
 
-export function ConsentGate({ onSessionChanged }: { onSessionChanged: () => void }) {
+type GateState = "idle" | "submitting" | "stale" | "failed";
+
+const GATE_ERROR: Record<"stale" | "failed", string> = {
+  stale: "文書の版が新しくなりました。画面を再読み込みしてから、もう一度同意してください。",
+  failed: "同意を記録できませんでした。時間をおいて再度お試しください。",
+};
+
+export function ConsentGate({
+  onRecorded,
+  signOut,
+}: {
+  onRecorded: () => void;
+  signOut: ReactNode;
+}) {
   const [checked, setChecked] = useState(false);
   const [state, setState] = useState<GateState>("idle");
 
@@ -39,57 +84,34 @@ export function ConsentGate({ onSessionChanged }: { onSessionChanged: () => void
     setState("submitting");
     try {
       const result = await agreeToCurrentDocuments();
-      if (result === "failed") {
-        setState("failed");
+      if (result === "stale" || result === "failed") {
+        setState(result);
         return;
       }
-      onSessionChanged();
+      onRecorded();
     } catch {
       setState("failed");
     }
   }
 
-  async function signOut() {
-    try {
-      await fetch("/api/auth/sign-out", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "content-type": "application/json" },
-        body: "{}",
-      });
-    } finally {
-      onSessionChanged();
-    }
-  }
-
   return (
     <main className="session-entry" aria-labelledby="consent-title">
-      <form className="session-entry__card consent-gate" onSubmit={submit} noValidate>
+      <section className="session-entry__card consent-gate">
         <a className="brand brand--compact" href="/">minori</a>
         <p className="step-label">CONSENT</p>
         <h1 id="consent-title">利用規約とプライバシーポリシーへの同意</h1>
         <p>続けて使うには、次の文書の最新版に同意してください。同意するまで、AIの実行などの操作はできません。</p>
-        <ConsentDocumentLinks />
-        <label className="consent-check">
-          <input
-            type="checkbox"
-            name="consent"
-            checked={checked}
-            onChange={(event) => setChecked(event.target.checked)}
-            disabled={state === "submitting"}
-          />
-          <span>利用規約とプライバシーポリシーに同意します</span>
-        </label>
-        {state === "failed" ? (
-          <p className="form-message form-message--error" role="alert">同意を記録できませんでした。時間をおいて再度お試しください。</p>
-        ) : null}
-        <button type="submit" disabled={!checked || state === "submitting"}>
-          {state === "submitting" ? "記録しています…" : "同意して続ける"}
-        </button>
-        <button className="secondary-button consent-gate__sign-out" type="button" onClick={signOut} disabled={state === "submitting"}>
-          同意せずにログアウト
-        </button>
-      </form>
+        <form onSubmit={submit} noValidate>
+          <ConsentCheckbox checked={checked} disabled={state === "submitting"} onChange={setChecked} />
+          {state === "stale" || state === "failed" ? (
+            <p className="form-message form-message--error" role="alert">{GATE_ERROR[state]}</p>
+          ) : null}
+          <button type="submit" disabled={!checked || state === "submitting"}>
+            {state === "submitting" ? "記録しています…" : "同意して続ける"}
+          </button>
+        </form>
+        {signOut}
+      </section>
     </main>
   );
 }
@@ -110,7 +132,7 @@ export function ConsentSettingsCard({
   onSignedOut,
 }: {
   userId: string;
-  onSignedOut: (message: string) => unknown;
+  onSignedOut: MarkSignedOut;
 }) {
   const [state, setState] = useState<SettingsState>({ kind: "loading" });
   const [withdraw, setWithdraw] = useState<WithdrawState>({ kind: "idle" });
@@ -134,12 +156,21 @@ export function ConsentSettingsCard({
   async function confirmWithdraw(consentId: string) {
     setWithdraw({ kind: "withdrawing", consentId });
     try {
+      const captured = await getSharedOfflineDraftLifecycle().captureTicket();
+      if (!captured.ok) {
+        setWithdraw({ kind: "failed" });
+        return;
+      }
       const result = await withdrawConsentRecord(consentId);
       if (result === "failed") {
         setWithdraw({ kind: "failed" });
         return;
       }
-      void onSignedOut(result === "withdrawn" ? CONSENT_WITHDRAWN_MESSAGE : SESSION_EXPIRED_MESSAGE);
+      const cleared = await onSignedOut(
+        result === "withdrawn" ? CONSENT_WITHDRAWN_MESSAGE : SESSION_EXPIRED_MESSAGE,
+        captured.ticket,
+      );
+      if (!cleared) setWithdraw({ kind: "failed" });
     } catch {
       setWithdraw({ kind: "failed" });
     }

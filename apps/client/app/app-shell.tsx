@@ -65,7 +65,12 @@ export function SessionEntry({ state, refresh }: SessionControls) {
   }
 
   if (state.kind === "consent_required") {
-    return <ConsentGate onSessionChanged={refresh} />;
+    return (
+      <ConsentGate
+        onRecorded={refresh}
+        signOut={<SignOutButton onSignedOut={() => { refresh(); return true; }} />}
+      />
+    );
   }
 
   if (state.kind === "signed_out") {

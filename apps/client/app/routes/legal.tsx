@@ -25,24 +25,21 @@ export function meta() {
 
 export default function Legal() {
   const kind = useParams().document;
-  const document = isConsentDocumentKind(kind)
-    ? CONSENT_DOCUMENTS.find((candidate) => candidate.kind === kind)
-    : undefined;
 
   return (
     <main className="session-entry" aria-labelledby="legal-title">
       <article className="session-entry__card legal-document">
         <a className="brand brand--compact" href="/">minori</a>
-        {document === undefined ? (
+        {isConsentDocumentKind(kind) ? (
           <>
-            <h1 id="legal-title">文書が見つかりません</h1>
-            <p><a href={CONSENT_DOCUMENTS[0]?.path ?? "/"}>利用規約</a>を開いてください。</p>
+            <p className="step-label">{CONSENT_DOCUMENTS[kind].version} 版</p>
+            <h1 id="legal-title">{CONSENT_DOCUMENTS[kind].title}</h1>
+            {DRAFT_SECTIONS[kind].map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
           </>
         ) : (
           <>
-            <p className="step-label">{document.version} 版</p>
-            <h1 id="legal-title">{document.title}</h1>
-            {DRAFT_SECTIONS[document.kind].map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+            <h1 id="legal-title">文書が見つかりません</h1>
+            <p><a href={CONSENT_DOCUMENTS.terms.path}>利用規約</a>または<a href={CONSENT_DOCUMENTS.privacy.path}>プライバシーポリシー</a>を開いてください。</p>
           </>
         )}
       </article>

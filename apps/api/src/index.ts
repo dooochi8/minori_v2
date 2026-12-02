@@ -18,7 +18,6 @@ import {
   validateVerificationEmailRequest,
 } from "@minori/contracts";
 import { Hono, type Context } from "hono";
-import { createMiddleware } from "hono/factory";
 
 import {
   assertAuthBindings,
@@ -35,7 +34,17 @@ import {
   consumeEmailVerificationChallenge,
   normalizeReturnTo,
 } from "./email-verification.js";
-import { hasCurrentTermsPrivacyConsent, recordRegistrationConsents } from "./domain/consent/records.js";
+import { recordRegistrationConsents, userHasCurrentTermsPrivacyConsent } from "./domain/consent/records.js";
+import {
+  authenticatedUpstream,
+  createVerifiedSessionResolver,
+  deleteSession,
+  deleteUserSessions,
+  getSessionRequest,
+  hasActiveAccount,
+  isWithinSessionDeadlines,
+} from "./session-state.js";
+import { CONSENT_REQUIRED_MESSAGE, createConsentGate } from "./transport/consent/gate.js";
 import { createConsentRouter } from "./transport/consent/router.js";
 import { createTextDocumentsRouter } from "./transport/content/router.js";
 import { readBoundedBody, readBoundedJson as readBoundedJsonBody } from "./transport/request-body.js";
@@ -169,17 +178,6 @@ function copySetCookie(upstream: Response, headers = new Headers()): Headers {
   return headers;
 }
 
-interface AuthenticatedUpstream {
-  response: AuthenticatedSessionResponse;
-  session: {
-    id: string;
-    token: string;
-    userId: string;
-    createdAtMs: number;
-    updatedAtMs: number;
-  };
-}
-
 interface SignedInUpstream {
   response: AuthenticatedSessionResponse;
   userId: string;
@@ -221,96 +219,6 @@ function signedInUpstream(value: unknown): SignedInUpstream | null {
   };
 }
 
-function timestamp(value: unknown): number | null {
-  if (typeof value !== "string" && !(value instanceof Date)) return null;
-  const result = new Date(value).getTime();
-  return Number.isFinite(result) ? result : null;
-}
-
-function authenticatedUpstream(value: unknown): AuthenticatedUpstream | null {
-  if (typeof value !== "object" || value === null) return null;
-  const candidate = value as {
-    user?: { emailVerified?: unknown; name?: unknown; email?: unknown };
-    session?: {
-      id?: unknown;
-      token?: unknown;
-      userId?: unknown;
-      createdAt?: unknown;
-      updatedAt?: unknown;
-    };
-  };
-  const createdAtMs = timestamp(candidate.session?.createdAt);
-  const updatedAtMs = timestamp(candidate.session?.updatedAt);
-  if (
-    candidate.user?.emailVerified !== true ||
-    typeof candidate.user.name !== "string" ||
-    typeof candidate.user.email !== "string" ||
-    typeof candidate.session?.id !== "string" ||
-    typeof candidate.session.token !== "string" ||
-    typeof candidate.session.userId !== "string" ||
-    candidate.session.userId.length === 0 ||
-    createdAtMs === null ||
-    updatedAtMs === null
-  ) {
-    return null;
-  }
-  return {
-    response: {
-      status: "authenticated",
-      user: {
-        id: candidate.session.userId,
-        name: candidate.user.name,
-        email: candidate.user.email,
-      },
-    },
-    session: {
-      id: candidate.session.id,
-      token: candidate.session.token,
-      userId: candidate.session.userId,
-      createdAtMs,
-      updatedAtMs,
-    },
-  };
-}
-
-function getSessionRequest(source: Request): Request {
-  const url = new URL(source.url);
-  url.pathname = "/api/auth/get-session";
-  url.search = "";
-  return new Request(url, { method: "GET", headers: source.headers });
-}
-
-function isWithinSessionDeadlines(session: AuthenticatedUpstream["session"]): boolean {
-  const now = Date.now();
-  return (
-    now < session.createdAtMs + SESSION_ABSOLUTE_SECONDS * 1_000 &&
-    now < session.updatedAtMs + SESSION_IDLE_SECONDS * 1_000
-  );
-}
-
-async function hasActiveAccount(database: D1Database, userId: string): Promise<boolean> {
-  const state = await database
-    .prepare("SELECT status FROM user_account_states WHERE user_id = ?")
-    .bind(userId)
-    .first<{ status: string }>();
-  return state?.status === "active";
-}
-
-async function deleteUserSessions(database: D1Database, userId: string): Promise<void> {
-  await database.prepare("DELETE FROM session WHERE user_id = ?").bind(userId).run();
-}
-
-async function deleteSession(
-  database: D1Database,
-  sessionId: string,
-  userId: string,
-): Promise<void> {
-  await database
-    .prepare("DELETE FROM session WHERE id = ? AND user_id = ?")
-    .bind(sessionId, userId)
-    .run();
-}
-
 async function clearSessionCookie(
   auth: ReturnType<typeof createAuthRuntime>,
   source: Request,
@@ -319,13 +227,6 @@ async function clearSessionCookie(
     authRequestFrom(source, "/api/auth/sign-out", {}),
   );
   return copySetCookie(upstream, new Headers({ "content-type": "application/json" }));
-}
-
-function consentRequiredError(): PublicApiError {
-  return {
-    code: CONSENT_REQUIRED_CODE,
-    message: "利用規約とプライバシーポリシーへの同意が必要です。",
-  };
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -416,7 +317,8 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
     const { consents, ...credentials } = validation.value;
     const database = context.env.DB;
     const auth = createAuthRuntime(context.env, options, {
-      afterUserCreated: (user) => recordRegistrationConsents(database, user.id, consents, user.createdAtMs),
+      afterUserCreated: (user) =>
+        recordRegistrationConsents(database, user.id, consents, user.createdAtMs).catch(() => undefined),
     });
     const upstream = await auth.handler(
       authRequestFrom(
@@ -663,8 +565,8 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
       );
     }
     const noStore = { "cache-control": "no-store", pragma: "no-cache" } as const;
-    if (!(await hasCurrentTermsPrivacyConsent(context.env.DB, authenticated.session.userId))) {
-      return context.json(consentRequiredError(), 403, noStore);
+    if (!(await userHasCurrentTermsPrivacyConsent(context.env.DB, authenticated.session.userId))) {
+      return context.json(errorBody(CONSENT_REQUIRED_CODE, CONSENT_REQUIRED_MESSAGE), 403, noStore);
     }
     return context.json(authenticated.response, 200, noStore);
   });
@@ -812,72 +714,8 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
     });
   });
 
-  const resolveVerifiedSession = async (
-    request: Request,
-    bindings: CloudflareBindings,
-  ) => {
-    const auth = createAuthRuntime(bindings, options);
-    const upstream = await auth.handler(getSessionRequest(request));
-    if (!upstream.ok) return null;
-    const authenticated = authenticatedUpstream(await upstream.json());
-    if (!authenticated) {
-      return null;
-    }
-    const account = await bindings.DB
-      .prepare("SELECT status FROM user_account_states WHERE user_id = ?")
-      .bind(authenticated.session.userId)
-      .first<{ status: string }>();
-    if (
-      account === null ||
-      !["active", "suspended", "deleted"].includes(account.status)
-    ) {
-      // Projection corruption is retryable; do not revoke a valid session.
-      throw new Error("ACCOUNT_STATE_UNAVAILABLE");
-    }
-    if (account.status !== "active") {
-      await deleteUserSessions(bindings.DB, authenticated.session.userId);
-      return null;
-    }
-    if (!isWithinSessionDeadlines(authenticated.session)) {
-      await deleteSession(
-        bindings.DB,
-        authenticated.session.id,
-        authenticated.session.userId,
-      );
-      return null;
-    }
-    return { sessionId: authenticated.session.id, userId: authenticated.session.userId };
-  };
-  const verifiedSessions = new WeakMap<Request, ReturnType<typeof resolveVerifiedSession>>();
-  const getVerifiedSession = (request: Request, bindings: CloudflareBindings) => {
-    const known = verifiedSessions.get(request);
-    if (known !== undefined) return known;
-    const resolved = resolveVerifiedSession(request, bindings);
-    verifiedSessions.set(request, resolved);
-    return resolved;
-  };
+  const getVerifiedSession = createVerifiedSessionResolver((bindings) => createAuthRuntime(bindings, options));
 
-  const requireCurrentConsent = createMiddleware<AppEnvironment>(async (context, next) => {
-    const path = new URL(context.req.url).pathname;
-    if (path === "/api/v1/consents" || path.startsWith("/api/v1/consents/")) {
-      await next();
-      return;
-    }
-    let session: Awaited<ReturnType<typeof getVerifiedSession>>;
-    try {
-      session = await getVerifiedSession(context.req.raw, context.env);
-    } catch {
-      await next();
-      return;
-    }
-    if (session !== null && !(await hasCurrentTermsPrivacyConsent(context.env.DB, session.userId))) {
-      return context.json(consentRequiredError(), 403, { "cache-control": "no-store" });
-    }
-    await next();
-  });
-  app.use("/api/v1/*", requireCurrentConsent);
-
-  app.route("/api/v1", createTenancyRouter({ getVerifiedSession }));
   const serviceBoundary = {
     getVerifiedSession,
     isTrustedOrigin: (request: Request, bindings: CloudflareBindings) =>
@@ -888,16 +726,18 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
     readJson: readBoundedJson,
     readBody: (request: Request) => readBoundedBody(request, MAX_AUTH_BODY_BYTES),
   };
-  app.route("/api/v1", createTextDocumentsRouter({
-    ...serviceBoundary,
-    readBody: (request) => readBoundedBody(request, TEXT_HTTP_MAX_BYTES),
-  }));
   app.route("/api/v1", createConsentRouter({
     ...serviceBoundary,
     endUserSessions: async (request, bindings, userId) => {
       await deleteUserSessions(bindings.DB, userId);
       return clearSessionCookie(createAuthRuntime(bindings, options), request);
     },
+  }));
+  app.use("/api/v1/*", createConsentGate(getVerifiedSession));
+  app.route("/api/v1", createTenancyRouter({ getVerifiedSession }));
+  app.route("/api/v1", createTextDocumentsRouter({
+    ...serviceBoundary,
+    readBody: (request) => readBoundedBody(request, TEXT_HTTP_MAX_BYTES),
   }));
   app.route("/api/v1", createMembershipRouter(serviceBoundary));
   app.route("/api/v1", createManagementReadRouter(serviceBoundary));

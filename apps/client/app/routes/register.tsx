@@ -7,7 +7,7 @@ import {
 } from "@minori/contracts";
 import { useState, type FormEvent } from "react";
 
-import { ConsentDocumentLinks } from "../consent/components";
+import { ConsentCheckbox } from "../consent/components";
 
 type SubmissionState =
   | { kind: "idle" }
@@ -196,18 +196,11 @@ export default function Register() {
 
           <fieldset className="registration-consent">
             <legend>利用規約とプライバシーポリシー</legend>
-            <ConsentDocumentLinks />
-            <label className="consent-check">
-              <input
-                type="checkbox"
-                name="consent"
-                checked={consented}
-                onChange={(event) => setConsented(event.target.checked)}
-                disabled={submission.kind === "submitting"}
-                required
-              />
-              <span>利用規約とプライバシーポリシーに同意します</span>
-            </label>
+            <ConsentCheckbox
+              checked={consented}
+              disabled={submission.kind === "submitting"}
+              onChange={setConsented}
+            />
           </fieldset>
 
           {submission.kind === "error" ? (

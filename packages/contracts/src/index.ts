@@ -9,7 +9,7 @@ export * from "./youroku.js";
 export * from "./usage.js";
 export * from "./consent.js";
 
-import { CURRENT_CONSENT_VERSIONS, type ConsentVersions } from "./consent.js";
+import { CURRENT_CONSENT_VERSIONS, isCurrentConsentVersions, type ConsentVersions } from "./consent.js";
 
 export const HEALTH_CONTRACT_VERSION = 1 as const;
 
@@ -174,13 +174,7 @@ export function validateRegistrationInput(
     };
   }
 
-  const consents = candidate.consents;
-  if (
-    typeof consents !== "object" ||
-    consents === null ||
-    (consents as Partial<Record<keyof ConsentVersions, unknown>>).terms !== CURRENT_CONSENT_VERSIONS.terms ||
-    (consents as Partial<Record<keyof ConsentVersions, unknown>>).privacy !== CURRENT_CONSENT_VERSIONS.privacy
-  ) {
+  if (!isCurrentConsentVersions(candidate.consents)) {
     return {
       ok: false,
       field: "consents",

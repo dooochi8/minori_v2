@@ -70,7 +70,7 @@
 - 説明: minoriへ安全にログインします
 - モジュール: `apps/client/app/routes/login.tsx`
 - 専用部品: —
-- 共通部品: `apps/client/app/consent/components.tsx`
+- 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/consent/components.tsx`
 - 見出し: `ことばを育てる場所へ、 おかえりなさい。`、`さん`、`ログイン`、`ログイン状態を確認しています…`、`端末の下書きを確認できません`
 - ボタン: `この端末からログアウト`、`すべてのSessionを失効`、`もう一度確認する`
 - ラベル: `すべての端末からログアウト`、`パスワード`、`メールアドレス`
@@ -86,7 +86,7 @@
 - 共通部品: `apps/client/app/consent/components.tsx`
 - 見出し: `アカウントを作成`、`毎日のことばを、 安心して育てる。`
 - ボタン: `確認メールを再送`
-- ラベル: `お名前`、`パスワード`、`メールアドレス`、`利用規約とプライバシーポリシー`、`利用規約とプライバシーポリシーに同意します`
+- ラベル: `お名前`、`パスワード`、`メールアドレス`、`利用規約とプライバシーポリシー`
 - aria-label: —
 - リンク先: `/`、`/login`
 
@@ -298,7 +298,7 @@
 
 ### `apps/client/app/app-shell.tsx`
 
-- 使う画面: `home`、`illust`、`image-prep`、`invitation`、`mail`、`members`、`nurie`、`run`、`runs`、`seisaku`、`settings`、`usage`、`youroku`
+- 使う画面: `home`、`illust`、`image-prep`、`invitation`、`login`、`mail`、`members`、`nurie`、`run`、`runs`、`seisaku`、`settings`、`usage`、`youroku`
 - 見出し: `ログイン状態を確認しています`、`ログイン状態を確認できません`、`端末の下書きを確認できません`、`毎日のことばを、安心して育てる。`
 - ボタン: `もう一度確認する`
 - ラベル: —
@@ -309,8 +309,8 @@
 
 - 使う画面: `home`、`illust`、`image-prep`、`invitation`、`login`、`mail`、`members`、`nurie`、`register`、`run`、`runs`、`seisaku`、`settings`、`usage`、`youroku`
 - 見出し: `利用規約とプライバシー`、`利用規約とプライバシーポリシーへの同意`
-- ボタン: `やめる`、`撤回してログアウト`、`同意せずにログアウト`
-- ラベル: `利用規約とプライバシーポリシーに同意します`
+- ボタン: `やめる`、`撤回してログアウト`
+- ラベル: —
 - aria-label: —
 - リンク先: `/`
 

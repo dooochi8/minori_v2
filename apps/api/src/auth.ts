@@ -54,6 +54,7 @@ export function createAuthRuntime(
   assertAuthBindings(bindings);
   const database = createDatabase(bindings.DB);
   const sendVerificationEmail = options.sendVerificationEmail;
+  const afterUserCreated = hooks.afterUserCreated;
 
   return betterAuth({
     database: drizzleAdapter(database, {
@@ -122,13 +123,13 @@ export function createAuthRuntime(
           }
         : {}),
     },
-    ...(hooks.afterUserCreated
+    ...(afterUserCreated
       ? {
           databaseHooks: {
             user: {
               create: {
                 after: async (user: { id: string; createdAt: Date }) => {
-                  await hooks.afterUserCreated?.({ id: user.id, createdAtMs: user.createdAt.getTime() });
+                  await afterUserCreated({ id: user.id, createdAtMs: user.createdAt.getTime() });
                 },
               },
             },

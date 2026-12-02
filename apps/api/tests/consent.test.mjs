@@ -15,7 +15,22 @@ const CONSENT_REQUIRED = {
   message: "利用規約とプライバシーポリシーへの同意が必要です。",
 };
 
-async function createFixture(t) {
+const MIGRATIONS = [
+  "0003_better-auth-organization.sql",
+  "0004_email-verification-challenges.sql",
+  "0005_quick_wallflower.sql",
+  "0008_auth-email-rate-limits.sql",
+  "0022_consent-records.sql",
+];
+
+async function applyMigration(database, name) {
+  const migration = await readFile(new URL(`../../../packages/db/drizzle/${name}`, import.meta.url), "utf8");
+  for (const statement of migration.split("--> statement-breakpoint")) {
+    if (statement.trim()) await database.prepare(statement).run();
+  }
+}
+
+async function createFixture(t, migrations = MIGRATIONS) {
   const miniflare = new Miniflare({
     workers: [{
       config: {
@@ -34,18 +49,7 @@ async function createFixture(t) {
   });
   t.after(() => miniflare.dispose());
   const database = await miniflare.getD1Database("DB");
-  for (const name of [
-    "0003_better-auth-organization.sql",
-    "0004_email-verification-challenges.sql",
-    "0005_quick_wallflower.sql",
-    "0008_auth-email-rate-limits.sql",
-    "0022_consent-records.sql",
-  ]) {
-    const migration = await readFile(new URL(`../../../packages/db/drizzle/${name}`, import.meta.url), "utf8");
-    for (const statement of migration.split("--> statement-breakpoint")) {
-      if (statement.trim()) await database.prepare(statement).run();
-    }
-  }
+  for (const name of migrations) await applyMigration(database, name);
   const deliveries = [];
   const app = createApp({ sendVerificationEmail: async (delivery) => deliveries.push(delivery) });
   const bindings = {
@@ -216,8 +220,8 @@ test("a newer document version requires consent again on the next login", async 
   assert.equal((await fixture.call("/api/v1/features", { cookie })).status, 403);
 
   const stale = await fixture.call("/api/v1/consents", { cookie, body: termsBody("2000-01-01") });
-  assert.equal(stale.status, 400);
-  assert.equal((await stale.json()).code, "INVALID_CONSENT");
+  assert.equal(stale.status, 409);
+  assert.equal((await stale.json()).code, "CONSENT_VERSION_OUTDATED");
   const unsupported = await fixture.call("/api/v1/consents", {
     cookie,
     body: { purpose: "support_view", resource_scope: "conversation", consent_version: "1" },
@@ -262,4 +266,20 @@ test("consent records are append-only and keep no document text or network data"
   );
   await fixture.database.prepare("DELETE FROM user WHERE id = ?").bind(userId).run();
   assert.equal((await fixture.database.prepare("SELECT COUNT(*) AS count FROM consent_records").first()).count, 0);
+});
+
+test("a failed registration consent write still accepts the account and the gate asks for consent", async (t) => {
+  const fixture = await createFixture(t, MIGRATIONS.filter((name) => name !== "0022_consent-records.sql"));
+  const registration = await fixture.call("/api/auth/sign-up/email", {
+    body: { name: "Consent Teacher", email: "hookfail563@example.test", password, consents },
+  });
+  assert.equal(registration.status, 202);
+  assert.equal((await registration.json()).status, "verification_required");
+  await applyMigration(fixture.database, "0022_consent-records.sql");
+  const token = new URL(fixture.deliveries.at(-1).verificationUrl).searchParams.get("token");
+  assert.equal((await fixture.call("/api/auth/verify-email", { body: { token, returnTo: "/login" } })).status, 200);
+  const cookie = await signIn(fixture, "hookfail563@example.test");
+  const session = await fixture.call("/api/auth/get-session", { cookie });
+  assert.equal(session.status, 403);
+  assert.deepEqual(await session.json(), CONSENT_REQUIRED);
 });

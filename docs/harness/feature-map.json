@@ -49,6 +49,7 @@
       ],
       "components": [],
       "sharedComponents": [
+        "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx"
       ],
       "ui": {
@@ -103,8 +104,7 @@
           "お名前",
           "パスワード",
           "メールアドレス",
-          "利用規約とプライバシーポリシー",
-          "利用規約とプライバシーポリシーに同意します"
+          "利用規約とプライバシーポリシー"
         ],
         "ariaLabels": [],
         "links": [
@@ -825,6 +825,7 @@
         "illust",
         "image-prep",
         "invitation",
+        "login",
         "mail",
         "members",
         "nurie",
@@ -888,12 +889,9 @@
         ],
         "buttons": [
           "やめる",
-          "撤回してログアウト",
-          "同意せずにログアウト"
+          "撤回してログアウト"
         ],
-        "labels": [
-          "利用規約とプライバシーポリシーに同意します"
-        ],
+        "labels": [],
         "ariaLabels": [],
         "links": [
           "/"

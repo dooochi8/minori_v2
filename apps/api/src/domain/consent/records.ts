@@ -1,6 +1,6 @@
 import {
-  CONSENT_DOCUMENTS,
-  CURRENT_CONSENT_VERSIONS,
+  CONSENT_DOCUMENT_KINDS,
+  hasCurrentTermsPrivacyConsent,
   type ConsentPurpose,
   type ConsentRecord,
   type ConsentVersions,
@@ -59,39 +59,30 @@ export async function recordRegistrationConsents(
   nowMs: number,
 ): Promise<void> {
   await database.batch(
-    CONSENT_DOCUMENTS.map((document) =>
+    CONSENT_DOCUMENT_KINDS.map((kind) =>
       insertTermsPrivacyStatement(
         database,
         userId,
-        {
-          purpose: "terms_privacy",
-          resource_scope: document.kind,
-          consent_version: versions[document.kind],
-        },
+        { purpose: "terms_privacy", resource_scope: kind, consent_version: versions[kind] },
         nowMs,
       )
     ),
   );
 }
 
-export async function hasCurrentTermsPrivacyConsent(
+export async function userHasCurrentTermsPrivacyConsent(
   database: D1Database,
   userId: string,
-  versions: ConsentVersions = CURRENT_CONSENT_VERSIONS,
 ): Promise<boolean> {
-  const row = await database
+  const result = await database
     .prepare(
-      `SELECT COUNT(DISTINCT resource_scope) AS documents
+      `SELECT ${SELECT_COLUMNS}
        FROM consent_records
-       WHERE user_id = ?
-         AND purpose = 'terms_privacy'
-         AND withdrawn_at_ms IS NULL
-         AND ((resource_scope = 'terms' AND consent_version = ?)
-           OR (resource_scope = 'privacy' AND consent_version = ?))`,
+       WHERE user_id = ? AND purpose = 'terms_privacy' AND withdrawn_at_ms IS NULL`,
     )
-    .bind(userId, versions.terms, versions.privacy)
-    .first<{ documents: number }>();
-  return row?.documents === CONSENT_DOCUMENTS.length;
+    .bind(userId)
+    .all<ConsentRow>();
+  return hasCurrentTermsPrivacyConsent(result.results.map(toConsentRecord));
 }
 
 export async function listConsents(
