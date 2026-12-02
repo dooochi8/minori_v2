@@ -1,4 +1,4 @@
-import { decodeTextDraftFields, isTextFeatureId, type TEXT_FIELDS, type TextFeatureId } from "@minori/contracts";
+import { decodeTextDraft, isTextFeatureId, TEXT_FIELDS, type TextFeatureId } from "@minori/contracts";
 
 type FieldLabels<F extends TextFeatureId> = { readonly [Field in (typeof TEXT_FIELDS)[F][number]]: string };
 
@@ -28,16 +28,22 @@ export type TextResultView =
   | { readonly kind: "sections"; readonly sections: readonly TextResultSection[] }
   | { readonly kind: "unreadable" };
 
-export function textResultView(featureId: string, content: string | null): TextResultView {
-  if (content === null || !isTextFeatureId(featureId)) return { kind: "unreadable" };
-  const fields = decodeTextDraftFields(featureId, content);
-  if (fields === null) return { kind: "unreadable" };
-  const labels: Readonly<Record<string, string>> = TEXT_FIELD_LABELS[featureId];
-  const sections: TextResultSection[] = [];
-  for (const [field, value] of Object.entries(fields)) {
-    const label = labels[field];
-    if (label === undefined) return { kind: "unreadable" };
-    sections.push({ field, label, value });
+const UNREADABLE: TextResultView = { kind: "unreadable" };
+
+function sections<Field extends string>(
+  fields: readonly Field[],
+  labels: { readonly [Key in Field]: string },
+  draft: { readonly [Key in Field]: string } | null,
+): TextResultView {
+  if (draft === null) return UNREADABLE;
+  return { kind: "sections", sections: fields.map((field) => ({ field, label: labels[field], value: draft[field] })) };
+}
+
+export function textResultView(featureId: string, content: string): TextResultView {
+  if (!isTextFeatureId(featureId)) return UNREADABLE;
+  switch (featureId) {
+    case "mail": return sections(TEXT_FIELDS.mail, TEXT_FIELD_LABELS.mail, decodeTextDraft("mail", content));
+    case "seisaku": return sections(TEXT_FIELDS.seisaku, TEXT_FIELD_LABELS.seisaku, decodeTextDraft("seisaku", content));
+    case "youroku": return sections(TEXT_FIELDS.youroku, TEXT_FIELD_LABELS.youroku, decodeTextDraft("youroku", content));
   }
-  return { kind: "sections", sections };
 }

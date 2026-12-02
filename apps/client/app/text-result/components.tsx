@@ -1,9 +1,9 @@
 import { textResultView } from "./model.js";
 
-export function TextResultBody({ featureId, content }: { readonly featureId: string; readonly content: string | null }) {
+export function TextResultBody({ featureId, content }: { readonly featureId: string; readonly content: string }) {
   const view = textResultView(featureId, content);
   if (view.kind === "unreadable") {
-    return <p className="text-result text-result--unreadable" role="status">この結果は表示できない形式です。</p>;
+    return <p className="text-result text-result--unreadable">この結果は表示できない形式です。</p>;
   }
   return (
     <dl className="text-result">

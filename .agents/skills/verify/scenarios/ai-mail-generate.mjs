@@ -47,6 +47,8 @@ export default async function aiMailGenerate({ page, run, step, login, account, 
   const sharedText = await shared.textContent();
   expect(sharedText.includes(fixture.draft.subject) && !/[{}]|共有ID|"subject"/u.test(sharedText), `共有の確認欄にJSONや共有IDを出さないはず: ${sharedText}`);
   await step("mail › ボタン「園内に共有」→ 共有した内容を件名と本文で確認", { screen: "mail" });
+  await editor.getByRole("button", { name: "共有を解除", exact: true }).click();
+  await shared.waitFor({ state: "detached" });
 
   await page.goto("/runs");
   const item = page.getByRole("list", { name: "AI実行履歴" }).getByRole("link").first();

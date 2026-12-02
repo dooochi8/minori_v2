@@ -1,5 +1,5 @@
 export const feature = "ai-compose";
-export const screens = ["seisaku"];
+export const screens = ["seisaku", "runs", "run"];
 
 const GENERATED_TITLE = "秋の落ち葉の貼り絵";
 const MANUAL_TITLE = "落ち葉の貼り絵（生成前に入力）";
@@ -56,4 +56,29 @@ export default async function aiSeisakuRegenerate({ page, run, step, login, acco
   expect(currentRunId() !== firstRunId, "再生成で別の run になるはず");
   expect(await titleField.inputValue() === EDITED_TITLE, `再生成の下書きは編集したタイトルを引き継ぐはず: ${await titleField.inputValue()}`);
   await step("seisaku › ボタン「製作レシピを再生成」→ 編集を引き継いだ新しい下書き", { screen: "seisaku" });
+
+  const share = page.waitForResponse((response) => /\/artifacts\/[^/]+\/shares$/u.test(new URL(response.url()).pathname) && response.request().method() === "POST");
+  await editor.getByRole("button", { name: "園内に共有", exact: true }).click();
+  const shareResponse = await share;
+  expect(shareResponse.ok(), `共有の応答は成功のはず: ${shareResponse.status()}`);
+  const shared = editor.getByRole("region", { name: "共有snapshot" });
+  await shared.waitFor();
+  const sharedTerms = (await shared.getByRole("term").allTextContents()).join("/");
+  expect(sharedTerms === "タイトル/材料/準備/手順/時間/ねらい/安全注意/遊び方/アレンジ", `共有の確認欄は製作レシピの項目名で表示するはず: ${sharedTerms}`);
+  const sharedText = await shared.textContent();
+  expect(sharedText.includes(EDITED_TITLE) && !/[{}]|共有ID|"\w+":/u.test(sharedText), `共有の確認欄にJSONや共有IDを出さないはず: ${sharedText}`);
+  await step("seisaku › ボタン「園内に共有」→ 共有した内容を項目ごとに確認", { screen: "seisaku" });
+  await editor.getByRole("button", { name: "共有を解除", exact: true }).click();
+  await shared.waitFor({ state: "detached" });
+
+  await page.goto("/runs");
+  await page.getByRole("list", { name: "AI実行履歴" }).getByRole("link").first().click();
+  await page.waitForURL((url) => url.pathname.startsWith("/runs/"));
+  const result = page.getByRole("region", { name: "結果本文" });
+  await result.waitFor({ timeout: 60_000 });
+  const resultTerms = (await result.getByRole("term").allTextContents()).join("/");
+  expect(resultTerms === "タイトル/材料/準備/手順/時間/ねらい/安全注意/遊び方/アレンジ", `結果本文は製作レシピの項目名で表示するはず: ${resultTerms}`);
+  const content = await result.textContent();
+  expect(content.includes(GENERATED_TITLE) && !/[{}]|local-result:|"\w+":/u.test(content), `結果本文にJSONや内部の参照IDを出さないはず: ${content}`);
+  await step("履歴の最新項目 → run の結果本文を項目ごとに確認", { screen: "run" });
 }

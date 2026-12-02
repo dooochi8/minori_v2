@@ -18,7 +18,6 @@ import { createSeisakuEditor, editSeisakuField, seisakuDraftError, seisakuAccess
 import { SeisakuLeaveDialog, SeisakuRecoveryDialog, useSeisakuNavigationGuard } from "./navigation-guard";
 import { createSeisakuCheckState, reduceSeisakuCheck } from "./phases";
 
-const OUTPUT_LABELS = TEXT_FIELD_LABELS.seisaku;
 
 type CopyState =
   | Readonly<{ field: SeisakuOutputField; kind: "success" }>
@@ -26,7 +25,7 @@ type CopyState =
 
 function copyStateMessage(state: CopyState | null): string | null {
   if (state === null) return null;
-  const label = OUTPUT_LABELS[state.field];
+  const label = TEXT_FIELD_LABELS.seisaku[state.field];
   if (state.kind === "success") return `${label}をコピーしました。`;
   if (state.kind === "empty") return `${label}にコピーする内容がありません。`;
   if (state.kind === "unsupported") return "このブラウザではコピー機能を利用できません。内容を選択してコピーしてください。";
@@ -416,7 +415,7 @@ export function SeisakuComposeForm({
                   <summary>AIが生成した原文（9項目）</summary>
                   {SEISAKU_OUTPUT_FIELDS.map((field) => (
                     <div key={field}>
-                      <h3>{OUTPUT_LABELS[field]}</h3>
+                      <h3>{TEXT_FIELD_LABELS.seisaku[field]}</h3>
                       <pre>{view.draft[field]}</pre>
                     </div>
                   ))}
@@ -428,8 +427,7 @@ export function SeisakuComposeForm({
 
         {target !== null ? (
           <fieldset className="shared-form seisaku-persistent-editor" disabled={generation.busy || launching}>
-            <PersistentTextEditor target={target} {...(initialDraft === undefined ? {} : { initialDraft })} onChange={editorChanged}
-              fieldLabels={OUTPUT_LABELS} copyFields={SEISAKU_OUTPUT_FIELDS} onUnauthorized={onUnauthorized} />
+            <PersistentTextEditor target={target} {...(initialDraft === undefined ? {} : { initialDraft })} onChange={editorChanged} copyFields={SEISAKU_OUTPUT_FIELDS} onUnauthorized={onUnauthorized} />
           </fieldset>
         ) : generation.runId === null ? (
         <section className="seisaku-compose-card" aria-labelledby="seisaku-edit-title">
@@ -444,9 +442,9 @@ export function SeisakuComposeForm({
           {SEISAKU_OUTPUT_FIELDS.map((field) => (
             <div className="seisaku-compose-edit-field" key={field}>
               <div className="seisaku-compose-field__label">
-                <label htmlFor={`seisaku-${field}`}>{OUTPUT_LABELS[field]}</label>
+                <label htmlFor={`seisaku-${field}`}>{TEXT_FIELD_LABELS.seisaku[field]}</label>
                 <button className="seisaku-compose-copy" type="button" onClick={() => void copyField(field)}>
-                  {OUTPUT_LABELS[field]}をコピー
+                  {TEXT_FIELD_LABELS.seisaku[field]}をコピー
                 </button>
               </div>
               {field === "duration" || field === "title" ? (
@@ -457,7 +455,7 @@ export function SeisakuComposeForm({
                   disabled={generation.busy || launching}
                   aria-invalid={draftError === field}
                   onChange={(event) => updateDraft(field, event.currentTarget.value)}
-                  placeholder={`${OUTPUT_LABELS[field]}を入力`}
+                  placeholder={`${TEXT_FIELD_LABELS.seisaku[field]}を入力`}
                 />
               ) : (
                 <textarea
@@ -466,14 +464,14 @@ export function SeisakuComposeForm({
                   disabled={generation.busy || launching}
                   aria-invalid={draftError === field}
                   onChange={(event) => updateDraft(field, event.currentTarget.value)}
-                  placeholder={`${OUTPUT_LABELS[field]}を入力`}
+                  placeholder={`${TEXT_FIELD_LABELS.seisaku[field]}を入力`}
                   spellCheck="false"
                 />
               )}
             </div>
           ))}
 
-          {draftError !== null ? <p className="form-message form-message--error" role="alert">{OUTPUT_LABELS[draftError]}は4096文字以内で入力してください。編集内容は保持しています。</p> : null}
+          {draftError !== null ? <p className="form-message form-message--error" role="alert">{TEXT_FIELD_LABELS.seisaku[draftError]}は4096文字以内で入力してください。編集内容は保持しています。</p> : null}
           <p className="seisaku-compose-privacy">生成前の編集は、生成した下書きへ引き継ぎます。まだ自動保存されていません。</p>
           {copyState ? <p className="seisaku-compose-copy-status" role="status" aria-live="polite">{copyStateMessage(copyState)}</p> : null}
         </section>

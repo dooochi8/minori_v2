@@ -14,7 +14,6 @@ import { useTextGeneration, type TextRunReceipt } from "../text-generation/hooks
 import { YourokuLeaveDialog, useYourokuNavigationGuard } from "./navigation-guard";
 import { createYourokuCheckState, reduceYourokuCheck } from "./phases";
 
-const OUTPUT_LABELS = TEXT_FIELD_LABELS.youroku;
 
 type CopyState =
   | Readonly<{ field: YourokuOutputField; kind: "success" }>
@@ -22,7 +21,7 @@ type CopyState =
 
 function copyStateMessage(state: CopyState | null): string | null {
   if (state === null) return null;
-  const label = OUTPUT_LABELS[state.field];
+  const label = TEXT_FIELD_LABELS.youroku[state.field];
   if (state.kind === "success") return `${label}をコピーしました。`;
   if (state.kind === "empty") return `${label}にコピーする内容がありません。`;
   if (state.kind === "unsupported") return "このブラウザではコピー機能を利用できません。内容を選択してコピーしてください。";
@@ -322,15 +321,14 @@ export function YourokuComposeForm({
             </div>
             <p className="youroku-compose-source__note">入力にない成長や診断がないか確認してください。再生成時は、現在の3欄を引き継ぐか選べます。</p>
             {result.kind === "completed" && result.settlementPending ? <p className="form-message" role="status">利用量を確認中です。結果は下書きとして確認できます。</p> : null}
-            {YOUROKU_OUTPUT_FIELDS.map((field) => <div key={field}><h3>{OUTPUT_LABELS[field]}</h3><pre>{persistent.source?.draft[field]}</pre></div>)}
+            {YOUROKU_OUTPUT_FIELDS.map((field) => <div key={field}><h3>{TEXT_FIELD_LABELS.youroku[field]}</h3><pre>{persistent.source?.draft[field]}</pre></div>)}
           </section>
         ) : null}
 
         {persistent.target ? (
           <div className="shared-form youroku-persistent-editor">
             <fieldset disabled={generation.busy && generation.state.kind !== "acceptance_unknown" && submission?.kind !== "quota_rejected"} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-            <PersistentTextEditor target={persistent.target} {...(persistent.initialDraft ? { initialDraft: persistent.initialDraft } : {})} onChange={persistent.onChange}
-              fieldLabels={OUTPUT_LABELS} copyFields={YOUROKU_OUTPUT_FIELDS}
+            <PersistentTextEditor target={persistent.target} {...(persistent.initialDraft ? { initialDraft: persistent.initialDraft } : {})} onChange={persistent.onChange} copyFields={YOUROKU_OUTPUT_FIELDS}
               onUnauthorized={() => { setAccessLost(true); copyControllerRef.current?.invalidate(); onUnauthorized(); }} />
             </fieldset>
           </div>
@@ -346,9 +344,9 @@ export function YourokuComposeForm({
           {YOUROKU_OUTPUT_FIELDS.map((field) => (
             <div className="youroku-compose-edit-field" key={field}>
               <div className="youroku-compose-field__label">
-                <label htmlFor={`youroku-${field}`}>{OUTPUT_LABELS[field]}</label>
+                <label htmlFor={`youroku-${field}`}>{TEXT_FIELD_LABELS.youroku[field]}</label>
                 <button className="youroku-compose-copy" type="button" onClick={() => void copyField(field)}>
-                  {OUTPUT_LABELS[field]}をコピー
+                  {TEXT_FIELD_LABELS.youroku[field]}をコピー
                 </button>
               </div>
               <textarea
@@ -358,10 +356,10 @@ export function YourokuComposeForm({
                 aria-describedby={oversizedField === field ? `youroku-${field}-error` : undefined}
                 disabled={generation.busy}
                 onChange={(event) => updateDraft(field, event.currentTarget.value)}
-                placeholder={`${OUTPUT_LABELS[field]}を入力`}
+                placeholder={`${TEXT_FIELD_LABELS.youroku[field]}を入力`}
                 spellCheck="false"
               />
-              {oversizedField === field ? <p id={`youroku-${field}-error`} className="form-message form-message--error" role="alert">{OUTPUT_LABELS[field]}は{YOUROKU_TEXT_MAX_LENGTH}文字までです。引き継ぐ内容を短くしてください。</p> : null}
+              {oversizedField === field ? <p id={`youroku-${field}-error`} className="form-message form-message--error" role="alert">{TEXT_FIELD_LABELS.youroku[field]}は{YOUROKU_TEXT_MAX_LENGTH}文字までです。引き継ぐ内容を短くしてください。</p> : null}
             </div>
           ))}
 

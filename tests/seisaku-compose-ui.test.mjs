@@ -2,14 +2,13 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-const [routes, home, seisakuRoute, components, model, manifest, textResultModel] = await Promise.all([
+const [routes, home, seisakuRoute, components, model, manifest] = await Promise.all([
   readFile(new URL("../apps/client/app/routes.ts", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/routes/home.tsx", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/routes/seisaku.tsx", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/seisaku-compose/components.tsx", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/seisaku-compose/model.ts", import.meta.url), "utf8"),
   readFile(new URL("../packages/contracts/src/feature-manifest.ts", import.meta.url), "utf8"),
-  readFile(new URL("../apps/client/app/text-result/model.ts", import.meta.url), "utf8"),
 ]);
 
 test("製作レシピの独立routeとホーム導線を持つ", () => {
@@ -26,14 +25,9 @@ test("製作入力は素材・年齢・季節を受け、公開状態と確認�
     "seisaku-target-age",
     "seisaku-season",
     "seisaku-${field}",
-    "OUTPUT_LABELS = TEXT_FIELD_LABELS.seisaku",
     "製作レシピを生成",
   ]) {
     assert.equal(components.includes(value), true, value);
-  }
-  const seisakuLabels = textResultModel.slice(textResultModel.indexOf("seisaku: {"), textResultModel.indexOf("youroku: {"));
-  for (const label of ["タイトル", "材料", "準備", "手順", "時間", "ねらい", "安全注意", "遊び方", "アレンジ"]) {
-    assert.equal(seisakuLabels.includes(`"${label}"`), true, label);
   }
   assert.match(components, /disabled=\{!canGenerate\}/u);
   assert.match(components, /useTextGeneration\(\{ featureId: "seisaku"/u);

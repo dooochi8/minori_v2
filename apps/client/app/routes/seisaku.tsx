@@ -1,4 +1,3 @@
-import "../text-result/styles.css";
 import "../shared-form/styles.css";
 import "../seisaku-compose/styles.css";
 

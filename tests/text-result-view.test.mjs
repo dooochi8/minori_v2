@@ -15,20 +15,29 @@ const textOf = (html) => html.replace(/<[^>]+>/gu, " ");
 
 const samples = {
   mail: { subject: "園庭開放の中止について", body: "園庭開放の中止を了解しました。\n振替日は決まってから案内します。" },
+  escaped: { subject: "<b>開放</b> & 中止", body: "a < b & c > d" },
   seisaku: Object.fromEntries(TEXT_FIELDS.seisaku.map((field) => [field, `製作の${field}`])),
   youroku: Object.fromEntries(TEXT_FIELDS.youroku.map((field) => [field, `要録の${field}`])),
 };
 
 test("3機能の本文を、機能ごとの見出しと値の組で表示しJSONを出さない", () => {
-  for (const [featureId, value] of Object.entries(samples)) {
+  for (const featureId of ["mail", "seisaku", "youroku"]) {
+    const value = samples[featureId];
     const html = render(featureId, JSON.stringify(value));
     for (const field of TEXT_FIELDS[featureId]) {
       assert.match(html, new RegExp(`<dt>${TEXT_FIELD_LABELS[featureId][field]}</dt>`, "u"));
-      assert.ok(textOf(html).includes(value[field].replace(/&/gu, "&amp;")), `${featureId}.${field} の値が出る`);
+      assert.ok(textOf(html).includes(value[field]), `${featureId}.${field} の値が出る`);
     }
     assert.doesNotMatch(html, /[{}]|&quot;/u, `${featureId} はJSONの記号を出さない`);
     assert.doesNotMatch(html, new RegExp(TEXT_FIELDS[featureId].map((field) => `>${field}<`).join("|"), "u"), "内部の項目名を見出しにしない");
   }
+});
+
+test("本文の記号はHTMLとして解釈せず文字として出す", () => {
+  const html = render("mail", JSON.stringify(samples.escaped));
+  assert.ok(html.includes("<dd>&lt;b&gt;開放&lt;/b&gt; &amp; 中止</dd>"));
+  assert.ok(html.includes("<dd>a &lt; b &amp; c &gt; d</dd>"));
+  assert.doesNotMatch(html, /<b>/u);
 });
 
 test("メール返信は件名・本文の順で、改行を保つ欄に出す", () => {
@@ -67,11 +76,18 @@ test("各機能の項目名の対応は契約の項目と過不足なく一致�
   for (const featureId of Object.keys(TEXT_FIELDS)) {
     assert.deepEqual(Object.keys(TEXT_FIELD_LABELS[featureId]), [...TEXT_FIELDS[featureId]]);
   }
-  const [mail, seisaku, youroku] = await Promise.all(["mail", "seisaku", "youroku"].map((name) =>
-    readFile(new URL(`../apps/client/app/${name}-compose/components.tsx`, import.meta.url), "utf8")));
-  assert.match(mail, /fieldLabels=\{TEXT_FIELD_LABELS\.mail\}/u);
-  assert.match(seisaku, /OUTPUT_LABELS = TEXT_FIELD_LABELS\.seisaku/u);
-  assert.match(youroku, /OUTPUT_LABELS = TEXT_FIELD_LABELS\.youroku/u);
+  assert.deepEqual(Object.values(TEXT_FIELD_LABELS.mail), ["件名", "本文"]);
+  assert.deepEqual(Object.values(TEXT_FIELD_LABELS.seisaku), ["タイトル", "材料", "準備", "手順", "時間", "ねらい", "安全注意", "遊び方", "アレンジ"]);
+  assert.deepEqual(Object.values(TEXT_FIELD_LABELS.youroku), ["文案", "注意点", "修正候補"]);
+  const [mail, seisaku, youroku, editor] = await Promise.all([
+    ...["mail", "seisaku", "youroku"].map((name) => readFile(new URL(`../apps/client/app/${name}-compose/components.tsx`, import.meta.url), "utf8")),
+    readFile(new URL("../apps/client/app/shared-form/persistent-editor.tsx", import.meta.url), "utf8"),
+  ]);
+  assert.match(editor, /TEXT_FIELD_LABELS\[client\.scope\.featureId\]/u);
+  assert.doesNotMatch(editor, /\?\? field\b/u);
+  assert.match(seisaku, /TEXT_FIELD_LABELS\.seisaku\[/u);
+  assert.match(youroku, /TEXT_FIELD_LABELS\.youroku\[/u);
+  assert.doesNotMatch(`${mail}\n${seisaku}\n${youroku}`, /fieldLabels=|OUTPUT_LABELS = \{/u);
 });
 
 test("AI結果の詳細と共有の確認は同じ部品で表示し、参照IDと共有IDを出さない", async () => {
@@ -79,8 +95,8 @@ test("AI結果の詳細と共有の確認は同じ部品で表示し、参照ID�
     readFile(new URL("../apps/client/app/ai-results/components.tsx", import.meta.url), "utf8"),
     readFile(new URL("../apps/client/app/shared-form/persistent-editor.tsx", import.meta.url), "utf8"),
   ]);
-  assert.match(detail, /<TextResultBody featureId=\{run\.featureId\} content=\{run\.result\.content\} \/>/u);
-  assert.doesNotMatch(detail, /run\.result\.reference/u);
-  assert.match(editor, /<TextResultBody featureId=\{client\.scope\.featureId\} content=\{value\.snapshot\.content\} \/>/u);
-  assert.doesNotMatch(editor, /snapshot\.id\}|共有ID/u);
+  assert.match(detail, /<TextResultBody featureId=\{run\.featureId\}/u);
+  assert.doesNotMatch(detail, /run\.result\.reference|>\{run\.result\.content\}</u);
+  assert.match(editor, /<TextResultBody featureId=\{client\.scope\.featureId\}/u);
+  assert.doesNotMatch(editor, /\{value\.snapshot\.id\}|>\{value\.snapshot\.content\}<|共有ID/u);
 });
