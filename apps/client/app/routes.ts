@@ -18,5 +18,6 @@ export default [
   route("runs", "routes/runs.tsx"),
   route("runs/:runId", "routes/run.tsx"),
   route("verify-email", "routes/verify-email.tsx"),
+  route("legal/:document", "routes/legal.tsx"),
   route("*", "routes/not-found.tsx"),
 ] satisfies RouteConfig;

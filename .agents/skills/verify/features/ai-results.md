@@ -26,7 +26,7 @@ Preconditions:
 - `seed-user --verified --garden 検証ひまわり園 --role owner` 済み。
 
 - **一覧の到達。** `node scripts/verify-app.mjs run screens-smoke`。`runs` のタイトルとスクリーンショットを残す。seed した園には実行がないため、0件の表示になる。
-- **一覧と詳細。** `launch --synthetic` のrunで `node scripts/verify-app.mjs run ai-mail-generate`。生成した実行が `runs` の「AI実行履歴」に並び、項目から `run` を開くと「結果本文」に合成Providerの出力が出る。通常の `launch` では実行を作れないため、`run` 画面は未対応と報告する。
+- **一覧と詳細。** `launch --synthetic` のrunで `node scripts/verify-app.mjs run ai-mail-generate`。生成した実行が `runs` の「AI実行履歴」に並び、項目から `run` を開くと「結果本文」に合成Providerの出力が「件名」「本文」の見出しつきで出る。JSONの記号と内部の参照ID（`local-result:…`）は出ない。通常の `launch` では実行を作れないため、`run` 画面は未対応と報告する。
 
 ## Gotchas
 

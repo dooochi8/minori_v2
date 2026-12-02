@@ -8,6 +8,7 @@ import {
   type SessionState,
 } from "./app-shell-model";
 import { useThemePreference } from "./app-shell-hooks";
+import { ConsentGate } from "./consent/components";
 import {
   getSharedOfflineDraftLifecycle,
   type OfflineDraftLifecycleTicket,
@@ -60,6 +61,15 @@ export function SessionEntry({ state, refresh }: SessionControls) {
           <a className="text-link" href="/login">ログイン画面を開く</a>
         </section>
       </main>
+    );
+  }
+
+  if (state.kind === "consent_required") {
+    return (
+      <ConsentGate
+        onRecorded={refresh}
+        signOut={<SignOutButton onSignedOut={() => { refresh(); return true; }} />}
+      />
     );
   }
 
