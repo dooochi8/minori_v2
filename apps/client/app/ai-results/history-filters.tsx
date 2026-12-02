@@ -1,7 +1,16 @@
 import { useState } from "react";
 
 import { AiResultMessage, featureLabel, HistoryList } from "./components";
-import { AI_RUN_FEATURE_IDS, type AiRunHistoryItem, type AiRunHistoryPage } from "./model";
+import {
+  AI_RUN_FEATURE_IDS,
+  AI_RUN_HISTORY_EARLIEST_DATE,
+  hasAiRunHistoryFilter,
+  NO_AI_RUN_HISTORY_FILTER,
+  type AiRunFeatureId,
+  type AiRunHistoryFilter,
+  type AiRunHistoryItem,
+  type AiRunHistoryPage,
+} from "./model";
 import "./history-filters.css";
 
 const STATE_FILTERS = [
@@ -15,6 +24,13 @@ const STATE_FILTERS = [
 
 type StateFilter = (typeof STATE_FILTERS)[number]["value"];
 
+interface HistoryFilterValues {
+  readonly server: AiRunHistoryFilter;
+  readonly state: StateFilter;
+}
+
+const NO_FILTERS: HistoryFilterValues = { server: NO_AI_RUN_HISTORY_FILTER, state: "all" };
+
 function matchesState(item: AiRunHistoryItem, filter: StateFilter): boolean {
   if (filter === "all") return true;
   const pending = item.settlementStatus === "reconciliation_pending" ||
@@ -26,68 +42,149 @@ function matchesState(item: AiRunHistoryItem, filter: StateFilter): boolean {
   return item.status === filter;
 }
 
-export function FilteredHistory({
-  page,
-  loadingMore,
-  onLoadMore,
+function featureFromOption(value: string): AiRunFeatureId | null {
+  return AI_RUN_FEATURE_IDS.find((id) => id === value) ?? null;
+}
+
+function dateFromInput(value: string): string | null {
+  return value === "" ? null : value;
+}
+
+export interface HistoryFilters {
+  readonly server: AiRunHistoryFilter;
+  readonly state: StateFilter;
+  readonly active: boolean;
+  readonly setFeature: (value: string) => void;
+  readonly setFrom: (value: string) => void;
+  readonly setTo: (value: string) => void;
+  readonly setState: (value: string) => void;
+  readonly clear: () => void;
+}
+
+export function useHistoryFilters(): HistoryFilters {
+  const [values, setValues] = useState<HistoryFilterValues>(NO_FILTERS);
+  const setServer = (change: Partial<AiRunHistoryFilter>) =>
+    setValues((current) => ({ ...current, server: { ...current.server, ...change } }));
+  return {
+    server: values.server,
+    state: values.state,
+    active: hasAiRunHistoryFilter(values.server) || values.state !== "all",
+    setFeature: (value) => setServer({ featureId: featureFromOption(value) }),
+    setFrom: (value) => setServer({ from: dateFromInput(value) }),
+    setTo: (value) => setServer({ to: dateFromInput(value) }),
+    setState: (value) => {
+      const option = STATE_FILTERS.find((item) => item.value === value);
+      if (option) setValues((current) => ({ ...current, state: option.value }));
+    },
+    clear: () => setValues(NO_FILTERS),
+  };
+}
+
+export function HistoryFilterControls({
+  filters,
+  refreshing,
   onRefresh,
 }: {
-  readonly page: AiRunHistoryPage;
-  readonly loadingMore: boolean;
-  readonly onLoadMore: () => void;
+  readonly filters: HistoryFilters;
+  readonly refreshing: boolean;
   readonly onRefresh: () => void;
 }) {
-  const [feature, setFeature] = useState("all");
-  const [stateFilter, setStateFilter] = useState<StateFilter>("all");
-  const filtered = page.items.filter((item) =>
-    (feature === "all" || item.featureId === feature) && matchesState(item, stateFilter),
+  return (
+    <fieldset className="ai-history-filters">
+      <legend>履歴を絞り込む</legend>
+      <div className="ai-history-filters__fields">
+        <label htmlFor="history-feature">
+          AI App
+          <select id="history-feature" value={filters.server.featureId ?? "all"} onChange={(event) => filters.setFeature(event.target.value)}>
+            <option value="all">すべての機能</option>
+            {AI_RUN_FEATURE_IDS.map((id) => <option key={id} value={id}>{featureLabel(id)}</option>)}
+          </select>
+        </label>
+        <label htmlFor="history-state">
+          処理状態
+          <select id="history-state" value={filters.state} onChange={(event) => filters.setState(event.target.value)}>
+            {STATE_FILTERS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+          </select>
+        </label>
+        <label htmlFor="history-from">
+          開始日
+          <input
+            id="history-from"
+            type="date"
+            value={filters.server.from ?? ""}
+            min={AI_RUN_HISTORY_EARLIEST_DATE}
+            max={filters.server.to ?? undefined}
+            onChange={(event) => filters.setFrom(event.target.value)}
+          />
+        </label>
+        <label htmlFor="history-to">
+          終了日
+          <input
+            id="history-to"
+            type="date"
+            value={filters.server.to ?? ""}
+            min={filters.server.from ?? AI_RUN_HISTORY_EARLIEST_DATE}
+            onChange={(event) => filters.setTo(event.target.value)}
+          />
+        </label>
+      </div>
+      <div className="ai-history-filters__actions">
+        <button className="secondary-button" type="button" disabled={!filters.active} onClick={filters.clear}>
+          絞り込みを解除
+        </button>
+        <button className="secondary-button" type="button" onClick={onRefresh} disabled={refreshing}>
+          最新の履歴を取得
+        </button>
+      </div>
+    </fieldset>
   );
-  const hasFilter = feature !== "all" || stateFilter !== "all";
+}
+
+function scopeText(page: AiRunHistoryPage, filters: HistoryFilters, shown: number): string {
+  const server = hasAiRunHistoryFilter(filters.server)
+    ? "AI App・期間の条件に合う結果を、新しい順に表示しています。"
+    : "新しい順に表示しています。";
+  const state = filters.state === "all"
+    ? ""
+    : `処理状態は読み込み済み ${page.items.length} 件の中から絞り込み、${shown} 件が該当します。`;
+  const more = page.nextCursor !== null
+    ? "続きの履歴は、さらに読み込むと表示されます。"
+    : "条件に合う履歴をすべて読み込みました。";
+  return `${server}${state}${more}`;
+}
+
+export function FilteredHistory({
+  page,
+  filters,
+  loadingMore,
+  onLoadMore,
+}: {
+  readonly page: AiRunHistoryPage;
+  readonly filters: HistoryFilters;
+  readonly loadingMore: boolean;
+  readonly onLoadMore: () => void;
+}) {
+  const filtered = page.items.filter((item) => matchesState(item, filters.state));
+
+  if (page.items.length === 0 && hasAiRunHistoryFilter(filters.server)) {
+    return (
+      <AiResultMessage title="条件に合うAI結果がありません">
+        <span>AI App や期間を変えるか、絞り込みを解除してください。</span>
+        <button className="secondary-button" type="button" onClick={filters.clear}>絞り込みを解除</button>
+      </AiResultMessage>
+    );
+  }
 
   return (
     <>
-      <fieldset className="ai-history-filters" aria-describedby="history-filter-scope">
-        <legend>履歴を絞り込む</legend>
-        <div className="ai-history-filters__fields">
-          <label htmlFor="history-feature">
-            AI App
-            <select id="history-feature" value={feature} onChange={(event) => setFeature(event.target.value)}>
-              <option value="all">すべての機能</option>
-              {AI_RUN_FEATURE_IDS.map((id) => <option key={id} value={id}>{featureLabel(id)}</option>)}
-            </select>
-          </label>
-          <label htmlFor="history-state">
-            処理状態
-            <select id="history-state" value={stateFilter} onChange={(event) => {
-              const option = STATE_FILTERS.find((item) => item.value === event.target.value);
-              if (option) setStateFilter(option.value);
-            }}>
-              {STATE_FILTERS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </select>
-          </label>
-        </div>
-        <div className="ai-history-filters__actions">
-          <button className="secondary-button" type="button" disabled={!hasFilter} onClick={() => {
-            setFeature("all");
-            setStateFilter("all");
-          }}>絞り込みを解除</button>
-          <button className="secondary-button" type="button" onClick={onRefresh} disabled={loadingMore}>
-            最新の履歴を取得
-          </button>
-        </div>
-      </fieldset>
-
-      <p id="history-filter-scope" className="ai-history-filters__scope" role="status">
-        読み込み済み {page.items.length} 件のうち {filtered.length} 件を表示。
-        {page.nextCursor !== null
-          ? "未読込の履歴があります。絞り込みの対象を増やすには、さらに読み込んでください。"
-          : "現在取得できる履歴をすべて読み込みました。"}
+      <p className="ai-history-filters__scope" role="status">
+        {scopeText(page, filters, filtered.length)}
       </p>
 
       {filtered.length === 0 && page.items.length > 0 ? (
-        <AiResultMessage title="読み込み済みの履歴に該当する結果がありません">
-          絞り込みを変更してください。
-          {page.nextCursor !== null ? "未読込の履歴は、下のボタンから確認できます。" : null}
+        <AiResultMessage title="読み込み済みの履歴に該当する処理状態の結果がありません">
+          処理状態の絞り込みを変更してください。
+          {page.nextCursor !== null ? "続きの履歴は、下のボタンから確認できます。" : null}
         </AiResultMessage>
       ) : (
         <HistoryList items={filtered} nextCursor={null} loadingMore={loadingMore} onLoadMore={onLoadMore} />

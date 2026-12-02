@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-const [runs, run, model, hooks, components, css] = await Promise.all([
+const [runs, run, model, hooks, components, css, filters] = await Promise.all([
   readFile(new URL("../apps/client/app/routes/runs.tsx", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/routes/run.tsx", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/ai-results/model.ts", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/ai-results/hooks.ts", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/ai-results/components.tsx", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/ai-results/results.css", import.meta.url), "utf8"),
+  readFile(new URL("../apps/client/app/ai-results/history-filters.tsx", import.meta.url), "utf8"),
 ]);
 
 test("AI結果は本人の履歴を主導線にし、手入力Run IDを要求しない", () => {
@@ -61,4 +62,15 @@ test("409再同期の認証更新は一層だけで行う", () => {
     hooks,
     /const synced = await reSync\(\);[\s\S]*?synced === "unauthorized"[\s\S]*?onUnauthorized/u,
   );
+});
+
+test("履歴の絞込は機能と期間をサーバーへ渡し、処理状態だけを読込済みの範囲で絞る", () => {
+  assert.match(runs, /filter: filters\.server/u);
+  assert.match(runs, /isAiRunHistoryPeriodValid/u);
+  assert.match(filters, /type="date"/u);
+  assert.match(filters, /id="history-from"/u);
+  assert.match(filters, /id="history-to"/u);
+  assert.match(filters, /条件に合うAI結果がありません/u);
+  assert.match(filters, /処理状態は読み込み済み/u);
+  assert.doesNotMatch(filters, /item\.featureId === feature/u);
 });

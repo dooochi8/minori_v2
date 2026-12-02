@@ -11,8 +11,10 @@ import {
   type AiRunCursorResetResult,
   type AiRunDetailFetchResult,
   type AiRunEvent,
+  type AiRunHistoryFilter,
   type AiRunHistoryPage,
   type AiRunObservationResult,
+  type AiRunRequest,
   type AiRunRecord,
 } from "./model";
 
@@ -41,6 +43,8 @@ interface HistoryOptions {
   readonly enabled: boolean;
   readonly organizationId: string;
   readonly userId: string;
+  readonly filter: AiRunHistoryFilter;
+  readonly request?: AiRunRequest;
   readonly onUnauthorized?: () => void;
 }
 
@@ -76,14 +80,16 @@ function detailError(result: Exclude<AiRunDetailFetchResult, { kind: "ready" }>)
 }
 
 export function useAiRunHistory(options: HistoryOptions) {
-  const key = JSON.stringify([options.enabled, options.organizationId, options.userId]);
+  const { featureId, from, to } = options.filter;
+  const key = JSON.stringify([options.enabled, options.organizationId, options.userId, featureId, from, to]);
   const { state, publish, read } = useKeyedState<AiRunHistoryState>(key, { kind: "loading" });
   const requests = useKeyedAbortScope(key);
   const onUnauthorized = useLatest(options.onUnauthorized);
+  const request = options.request ?? fetch;
   const loadingMoreRef = useRef(false);
 
   const load = useCallback((controller: AbortController) => {
-    void fetchAiRunHistory(fetch, options.organizationId, options.userId, null, controller.signal)
+    void fetchAiRunHistory(request, options.organizationId, options.userId, { filter: { featureId, from, to } }, controller.signal)
       .then((result) => {
         if (controller.signal.aborted) return;
         if (result.kind === "ready") {
@@ -99,7 +105,7 @@ export function useAiRunHistory(options: HistoryOptions) {
         if (controller.signal.aborted || isAbortError(error)) return;
         publish(key, { kind: "error", reason: "invalid" });
       });
-  }, [key, options.organizationId, options.userId, onUnauthorized, publish]);
+  }, [key, options.organizationId, options.userId, featureId, from, to, onUnauthorized, publish, request]);
 
   useKeyedSubscription(key, () => {
     if (read(key) !== null) publish(key, { kind: "loading" });
@@ -125,10 +131,10 @@ export function useAiRunHistory(options: HistoryOptions) {
     loadingMoreRef.current = true;
     publish(key, { ...current, loadingMore: true });
     void fetchAiRunHistory(
-      fetch,
+      request,
       options.organizationId,
       options.userId,
-      current.page.nextCursor,
+      { filter: { featureId, from, to }, cursor: current.page.nextCursor },
       controller.signal,
     )
       .then((result) => {
@@ -158,7 +164,7 @@ export function useAiRunHistory(options: HistoryOptions) {
       .finally(() => {
         loadingMoreRef.current = false;
       });
-  }, [key, options.enabled, options.organizationId, options.userId, onUnauthorized, requests, publish, read]);
+  }, [key, options.enabled, options.organizationId, options.userId, featureId, from, to, onUnauthorized, requests, publish, read, request]);
 
   return { state, refresh, loadMore };
 }

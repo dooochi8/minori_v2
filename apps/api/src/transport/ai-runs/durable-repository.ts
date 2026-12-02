@@ -14,6 +14,7 @@ import {
   decodeAiRunHistoryCursor,
   encodeAiRunHistoryCursor,
 } from "./history-cursor.js";
+import { aiRunHistoryUpdatedRange } from "./history-filter.js";
 
 const MAX_EVENT_LIMIT = 1_001;
 const MAX_HISTORY_LIMIT = 20;
@@ -359,22 +360,26 @@ export function createDurableAiRunHistoryRepository(
       ) {
         throw new Error("AI Run history input is invalid");
       }
-      const cursor = input.cursor === null ? null : decodeAiRunHistoryCursor(input.cursor);
+      const cursor = input.cursor === null ? null : decodeAiRunHistoryCursor(input.cursor, input.filter);
       if (input.cursor !== null && cursor === null) {
         throw new Error("AI Run history cursor is invalid");
       }
       const limit = input.limit + 1;
-      const query = cursor === null
-        ? options.database
-            .prepare(
-              "SELECT id, organization_id, user_id, feature_id, status, settlement_status, result_reference, updated_at FROM ai_runs WHERE organization_id = ?1 AND user_id = ?2 ORDER BY updated_at DESC, id DESC LIMIT ?3",
-            )
-            .bind(input.organizationId, input.userId, limit)
-        : options.database
-            .prepare(
-              "SELECT id, organization_id, user_id, feature_id, status, settlement_status, result_reference, updated_at FROM ai_runs WHERE organization_id = ?1 AND user_id = ?2 AND (updated_at < ?3 OR (updated_at = ?3 AND id < ?4)) ORDER BY updated_at DESC, id DESC LIMIT ?5",
-            )
-            .bind(input.organizationId, input.userId, cursor.updatedAt, cursor.runId, limit);
+      const range = aiRunHistoryUpdatedRange(input.filter);
+      const query = options.database
+        .prepare(
+          "SELECT id, organization_id, user_id, feature_id, status, settlement_status, result_reference, updated_at FROM ai_runs WHERE organization_id = ?1 AND user_id = ?2 AND (?3 IS NULL OR feature_id = ?3) AND (?4 IS NULL OR updated_at >= ?4) AND (?5 IS NULL OR updated_at < ?5) AND (?6 IS NULL OR updated_at < ?6 OR (updated_at = ?6 AND id < ?7)) ORDER BY updated_at DESC, id DESC LIMIT ?8",
+        )
+        .bind(
+          input.organizationId,
+          input.userId,
+          input.filter.featureId,
+          range.updatedFrom,
+          range.updatedBefore,
+          cursor?.updatedAt ?? null,
+          cursor?.runId ?? null,
+          limit,
+        );
       const result = await query.all<StoredHistoryRunRow>();
       if (result.success !== true || !Array.isArray(result.results)) {
         throw new Error("AI Run history query result is invalid");
@@ -385,7 +390,7 @@ export function createDurableAiRunHistoryRepository(
       return {
         items: pageRows,
         nextCursor: rows.length > input.limit && last !== undefined
-          ? encodeAiRunHistoryCursor({ updatedAt: last.updatedAt, runId: last.runId })
+          ? encodeAiRunHistoryCursor({ updatedAt: last.updatedAt, runId: last.runId, filter: input.filter })
           : null,
       };
     },

@@ -6,8 +6,9 @@ import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
 import { shellGardenStatus } from "../garden-model";
 import { AiResultMessage } from "../ai-results/components";
-import { FilteredHistory } from "../ai-results/history-filters";
+import { FilteredHistory, HistoryFilterControls, useHistoryFilters } from "../ai-results/history-filters";
 import { useAiRunHistory } from "../ai-results/hooks";
+import { isAiRunHistoryPeriodValid } from "../ai-results/model";
 
 export function meta() {
   return [
@@ -35,13 +36,6 @@ export default function Runs() {
   });
   const selectedGardenId = gardens.state.kind === "ready" ? gardens.state.selectedGardenId : "";
   const userId = session.state.kind === "authenticated" ? session.state.session.user.id : "";
-  const history = useAiRunHistory({
-    enabled: session.state.kind === "authenticated" && gardens.state.kind === "ready",
-    organizationId: selectedGardenId,
-    userId,
-    onUnauthorized: session.refresh,
-  });
-
   if (session.state.kind !== "authenticated") {
     return <SessionEntry state={session.state} refresh={session.refresh} />;
   }
@@ -67,32 +61,69 @@ export default function Runs() {
         </div>
 
         {gardens.state.kind === "ready" ? (
-          <section className="ai-results-section" aria-labelledby="history-title">
-            <div className="ai-results-section__header">
-              <h2 id="history-title">最近の実行</h2>
-              <span>最大20件ずつ表示</span>
-            </div>
-            {history.state.kind === "loading" ? (
-              <AiResultMessage title="履歴を読み込んでいます…" />
-            ) : history.state.kind === "error" ? (
-              <AiResultMessage title={historyErrorTitle(history.state.reason)} tone="error">
-                <span>{history.state.reason === "unauthorized" ? "再度ログインすると確認できます。" : "接続を確認して、もう一度お試しください。"}</span>
-                <button className="secondary-button" type="button" onClick={history.refresh}>もう一度取得する</button>
-              </AiResultMessage>
-            ) : history.state.page.organizationId !== selectedGardenId || history.state.page.userId !== userId ? (
-              <AiResultMessage title="選択した園の履歴を読み込んでいます…" />
-            ) : (
-              <FilteredHistory
-                key={JSON.stringify([userId, selectedGardenId])}
-                page={history.state.page}
-                loadingMore={history.state.loadingMore}
-                onLoadMore={history.loadMore}
-                onRefresh={history.refresh}
-              />
-            )}
-          </section>
+          <RunsHistory
+            key={JSON.stringify([userId, selectedGardenId])}
+            organizationId={selectedGardenId}
+            userId={userId}
+            onUnauthorized={session.refresh}
+          />
         ) : null}
       </div>
     </AppFrame>
+  );
+}
+
+function RunsHistory({
+  organizationId,
+  userId,
+  onUnauthorized,
+}: {
+  readonly organizationId: string;
+  readonly userId: string;
+  readonly onUnauthorized: () => void;
+}) {
+  const filters = useHistoryFilters();
+  const periodValid = isAiRunHistoryPeriodValid(filters.server);
+  const history = useAiRunHistory({
+    enabled: periodValid,
+    organizationId,
+    userId,
+    filter: filters.server,
+    onUnauthorized,
+  });
+
+  return (
+    <section className="ai-results-section" aria-labelledby="history-title">
+      <div className="ai-results-section__header">
+        <h2 id="history-title">最近の実行</h2>
+        <span>最大20件ずつ表示</span>
+      </div>
+      <HistoryFilterControls
+        filters={filters}
+        refreshing={history.state.kind === "ready" && history.state.loadingMore}
+        onRefresh={history.refresh}
+      />
+      {!periodValid ? (
+        <AiResultMessage title="期間を確認してください" tone="error">
+          2000年1月1日以降の実在する日付を選び、開始日は終了日と同じ日か、それより前にしてください。
+        </AiResultMessage>
+      ) : history.state.kind === "loading" ? (
+        <AiResultMessage title="履歴を読み込んでいます…" />
+      ) : history.state.kind === "error" ? (
+        <AiResultMessage title={historyErrorTitle(history.state.reason)} tone="error">
+          <span>{history.state.reason === "unauthorized" ? "再度ログインすると確認できます。" : "接続を確認して、もう一度お試しください。"}</span>
+          <button className="secondary-button" type="button" onClick={history.refresh}>もう一度取得する</button>
+        </AiResultMessage>
+      ) : history.state.page.organizationId !== organizationId || history.state.page.userId !== userId ? (
+        <AiResultMessage title="選択した園の履歴を読み込んでいます…" />
+      ) : (
+        <FilteredHistory
+          page={history.state.page}
+          filters={filters}
+          loadingMore={history.state.loadingMore}
+          onLoadMore={history.loadMore}
+        />
+      )}
+    </section>
   );
 }
