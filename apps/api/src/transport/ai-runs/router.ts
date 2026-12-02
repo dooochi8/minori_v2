@@ -6,6 +6,7 @@ import {
   outcomeMatchesRunStatus,
 } from "../../domain/ai/outcome.js";
 import { RUN_STATUSES, type AiRun } from "../../domain/ai/run.js";
+import { isCanonicalUtc } from "./canonical-utc.js";
 import { decodeAiRunHistoryCursor } from "./history-cursor.js";
 import {
   matchesAiRunHistoryFilter,
@@ -156,15 +157,6 @@ function isValidRunId(runId: string): boolean {
   );
 }
 
-function isCanonicalUtc(value: unknown): value is string {
-  return (
-    typeof value === "string" &&
-    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(value) &&
-    Number.isFinite(Date.parse(value)) &&
-    new Date(Date.parse(value)).toISOString() === value
-  );
-}
-
 interface HistoryQuery {
   readonly limit: number;
   readonly cursor: string | null;
@@ -181,18 +173,18 @@ function parseHistoryQuery(request: Request): HistoryQuery | null {
   const url = new URL(request.url);
   const rawLimit = singleParam(url, "limit");
   const cursor = singleParam(url, "cursor");
-  const featureId = singleParam(url, "featureId");
+  const feature = singleParam(url, "feature");
   const from = singleParam(url, "from");
   const to = singleParam(url, "to");
   if (
-    rawLimit === undefined || cursor === undefined || featureId === undefined ||
+    rawLimit === undefined || cursor === undefined || feature === undefined ||
     from === undefined || to === undefined
   ) {
     return null;
   }
   const limitText = rawLimit ?? String(DEFAULT_HISTORY_LIMIT);
   if (!/^(?:[1-9]|1[0-9]|20)$/u.test(limitText)) return null;
-  const filter = parseAiRunHistoryFilter({ featureId, from, to });
+  const filter = parseAiRunHistoryFilter({ feature, from, to });
   if (filter === null) return null;
   if (
     cursor !== null &&

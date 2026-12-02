@@ -1,3 +1,4 @@
+import { isCanonicalUtc } from "./canonical-utc.js";
 import { sameAiRunHistoryFilter, type AiRunHistoryFilter } from "./history-filter.js";
 
 const MAX_RUN_ID_LENGTH = 128;
@@ -7,15 +8,6 @@ export interface AiRunHistoryCursor {
   readonly updatedAt: string;
   readonly runId: string;
   readonly filter: AiRunHistoryFilter;
-}
-
-function isCanonicalUtc(value: unknown): value is string {
-  return (
-    typeof value === "string" &&
-    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(value) &&
-    Number.isFinite(Date.parse(value)) &&
-    new Date(Date.parse(value)).toISOString() === value
-  );
 }
 
 function isRunId(value: unknown): value is string {
@@ -54,7 +46,7 @@ export function encodeAiRunHistoryCursor(cursor: AiRunHistoryCursor): string {
     v: 2,
     updatedAt: cursor.updatedAt,
     runId: cursor.runId,
-    featureId: cursor.filter.featureId,
+    feature: cursor.filter.feature,
     from: cursor.filter.from,
     to: cursor.filter.to,
   }));
@@ -80,15 +72,18 @@ export function decodeAiRunHistoryCursor(
       v?: unknown;
       updatedAt?: unknown;
       runId?: unknown;
-      featureId?: unknown;
+      feature?: unknown;
       from?: unknown;
       to?: unknown;
     };
+    const filter = candidate.v === 1
+      ? { feature: null, from: null, to: null }
+      : { feature: candidate.feature, from: candidate.from, to: candidate.to };
     if (
-      candidate.v !== 2 ||
+      (candidate.v !== 1 && candidate.v !== 2) ||
       !isCanonicalUtc(candidate.updatedAt) ||
       !isRunId(candidate.runId) ||
-      !sameAiRunHistoryFilter({ featureId: candidate.featureId, from: candidate.from, to: candidate.to }, expectedFilter)
+      !sameAiRunHistoryFilter(filter, expectedFilter)
     ) {
       return null;
     }

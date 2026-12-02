@@ -14,7 +14,7 @@ import {
   decodeAiRunHistoryCursor,
   encodeAiRunHistoryCursor,
 } from "./history-cursor.js";
-import { aiRunHistoryUpdatedRange } from "./history-filter.js";
+import { isCanonicalUtc } from "./canonical-utc.js";
 
 const MAX_EVENT_LIMIT = 1_001;
 const MAX_HISTORY_LIMIT = 20;
@@ -116,13 +116,7 @@ function assertReadOptions(options: AiRunReadOptions): void {
 }
 
 function assertCanonicalUtc(value: string): void {
-  if (
-    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(value) ||
-    !Number.isFinite(Date.parse(value)) ||
-    new Date(Date.parse(value)).toISOString() !== value
-  ) {
-    throw new Error("AI Run read clock is invalid");
-  }
+  if (!isCanonicalUtc(value)) throw new Error("AI Run read clock is invalid");
 }
 
 function decodeRun(row: StoredRunRow): AiRun {
@@ -365,7 +359,6 @@ export function createDurableAiRunHistoryRepository(
         throw new Error("AI Run history cursor is invalid");
       }
       const limit = input.limit + 1;
-      const range = aiRunHistoryUpdatedRange(input.filter);
       const query = options.database
         .prepare(
           "SELECT id, organization_id, user_id, feature_id, status, settlement_status, result_reference, updated_at FROM ai_runs WHERE organization_id = ?1 AND user_id = ?2 AND (?3 IS NULL OR feature_id = ?3) AND (?4 IS NULL OR updated_at >= ?4) AND (?5 IS NULL OR updated_at < ?5) AND (?6 IS NULL OR updated_at < ?6 OR (updated_at = ?6 AND id < ?7)) ORDER BY updated_at DESC, id DESC LIMIT ?8",
@@ -373,9 +366,9 @@ export function createDurableAiRunHistoryRepository(
         .bind(
           input.organizationId,
           input.userId,
-          input.filter.featureId,
-          range.updatedFrom,
-          range.updatedBefore,
+          input.filter.feature,
+          input.filter.from,
+          input.filter.to,
           cursor?.updatedAt ?? null,
           cursor?.runId ?? null,
           limit,

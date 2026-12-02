@@ -81,9 +81,9 @@ test("機能と期間の条件をサーバーへ問い合わせ、続きの読�
   const filter = { featureId: "nurie", from: "2026-10-01", to: "2026-10-02" };
   const view = await mountHistory(server.request, { organizationId: "garden-a", filter });
   const first = server.take(() => true);
-  assert.equal(first.url.searchParams.get("featureId"), "nurie");
-  assert.equal(first.url.searchParams.get("from"), "2026-10-01");
-  assert.equal(first.url.searchParams.get("to"), "2026-10-02");
+  assert.equal(first.url.searchParams.get("feature"), "nurie");
+  assert.equal(first.url.searchParams.get("from"), "2026-09-30T15:00:00.000Z");
+  assert.equal(first.url.searchParams.get("to"), "2026-10-02T15:00:00.000Z");
   assert.equal(first.url.searchParams.get("cursor"), null);
   await settle(first, page("garden-a", [item("run-1", "garden-a", "nurie")], "cursor-1"));
   assert.equal(view.current().state.kind, "ready");
@@ -91,9 +91,9 @@ test("機能と期間の条件をサーバーへ問い合わせ、続きの読�
   await act(async () => { view.current().loadMore(); });
   const more = server.take(() => true);
   assert.equal(more.url.searchParams.get("cursor"), "cursor-1");
-  assert.equal(more.url.searchParams.get("featureId"), "nurie");
-  assert.equal(more.url.searchParams.get("from"), "2026-10-01");
-  assert.equal(more.url.searchParams.get("to"), "2026-10-02");
+  assert.equal(more.url.searchParams.get("feature"), "nurie");
+  assert.equal(more.url.searchParams.get("from"), "2026-09-30T15:00:00.000Z");
+  assert.equal(more.url.searchParams.get("to"), "2026-10-02T15:00:00.000Z");
   await settle(more, page("garden-a", [item("run-2", "garden-a", "nurie")]));
   assert.deepEqual(view.current().state.page.items.map((entry) => entry.runId), ["run-1", "run-2"]);
   await view.unmount();
@@ -121,7 +121,7 @@ test("条件を変えたあとに前の条件の遅い応答が届いても、�
   const slow = server.take(() => true);
 
   await view.render({ organizationId: "garden-a", filter: { featureId: "nurie", from: null, to: null } });
-  const fresh = server.take((entry) => entry.url.searchParams.get("featureId") === "nurie");
+  const fresh = server.take((entry) => entry.url.searchParams.get("feature") === "nurie");
   await settle(fresh, page("garden-a", [item("run-nurie", "garden-a", "nurie")]));
   await settle(slow, page("garden-a", [item("run-mail")]));
 
@@ -153,7 +153,7 @@ test("続きの読込中に条件を変えると、前の条件の続きは新�
   const staleMore = server.take((entry) => entry.url.searchParams.get("cursor") === "cursor-mail");
 
   await view.render({ organizationId: "garden-a", filter: { featureId: "mail", from: "2026-10-02", to: null } });
-  const fresh = server.take((entry) => entry.url.searchParams.get("from") === "2026-10-02");
+  const fresh = server.take((entry) => entry.url.searchParams.get("from") === "2026-10-01T15:00:00.000Z");
   await settle(fresh, page("garden-a", [item("run-mail-new")]));
   await settle(staleMore, page("garden-a", [item("run-mail-2")]));
 

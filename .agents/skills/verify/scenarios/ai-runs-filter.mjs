@@ -11,6 +11,10 @@ function shiftDate(date, days) {
   return value.toISOString().slice(0, 10);
 }
 
+function jstDayStartUtc(date) {
+  return new Date(Date.parse(`${date}T00:00:00.000+09:00`)).toISOString();
+}
+
 function historyRequest(page) {
   return page.waitForResponse((response) =>
     /\/organizations\/[^/]+\/ai-runs$/u.test(new URL(response.url()).pathname) && response.request().method() === "GET");
@@ -45,7 +49,7 @@ export default async function aiRunsFilter({ page, run, step, login, account, op
   const seisaku = historyRequest(page);
   await page.getByLabel("AI App").selectOption("seisaku");
   const seisakuResponse = await seisaku;
-  expect(new URL(seisakuResponse.url()).searchParams.get("featureId") === "seisaku", "AI App の条件をサーバーへ送るはず");
+  expect(new URL(seisakuResponse.url()).searchParams.get("feature") === "seisaku", "AI App の条件をサーバーへ送るはず");
   expect(seisakuResponse.status() === 200, `絞り込みの応答は200のはず: ${seisakuResponse.status()}`);
   await page.getByText("条件に合うAI結果がありません", { exact: true }).waitFor();
   await step("runs › AI App「製作レシピ」→ サーバー側で0件", { screen: "runs" });
@@ -57,7 +61,7 @@ export default async function aiRunsFilter({ page, run, step, login, account, op
   const ranged = historyRequest(page);
   await page.getByLabel("開始日").fill(today);
   const rangedUrl = new URL((await ranged).url());
-  expect(rangedUrl.searchParams.get("featureId") === "mail" && rangedUrl.searchParams.get("from") === today, `機能と開始日を一緒に送るはず: ${rangedUrl.search}`);
+  expect(rangedUrl.searchParams.get("feature") === "mail" && rangedUrl.searchParams.get("from") === jstDayStartUtc(today), `機能と開始日を一緒に送るはず: ${rangedUrl.search}`);
   await history.getByRole("link").first().waitFor();
   await step(`runs › AI App「メール返信」と開始日 ${today} → 今日の実行が並ぶ`, { screen: "runs" });
 

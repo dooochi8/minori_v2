@@ -17,6 +17,7 @@
 | CR-008 | 共有物の退園・保持・ダウンロードと、最後のownerのアカウント削除 | 退園後も共有物を残し「退園済み」と表示する。管理はownerとadmin。再入園しても旧共有物の管理権は戻さない。最後のownerのアカウント削除は拒否する。ダウンロードは画像だけ。保持は共有日から園の会話保持期間（既定365日）。解除後は閲覧を止め、30日の取消期間のあと削除する。Shareへ表示と保持の項目を足し、園の共有一覧を04へ追加 | 共有APIは未実装。Q67とApple削除要件は未解決 |
 | CR-009 | 編集・履歴・ArtifactのP1 API | 共有元は今の下書き。draft_revisionが食い違えば409。チャット回答はArtifactにしない。saveDraftはcreate_versionで自動保存と明示保存を分ける。会話、メッセージ、下書き、版の取得と、版の復元を04へ追加 | これらのAPIは未実装 |
 | CR-011 | ストリーミング切断試験の分割 | T-STREAM-01はSSEの9パターンを各10回（※提案値）。合格は全体で95%以上の最終結果復元。断片の完全再現はT-STREAM-02（P1）に分け、Phase 0の26件には入れない | 試験は未実施。各10回は提案値 |
+| CR-012 | AI実行履歴の一覧（listRuns）が04に無く、実装のquery名と日時の形式が会話一覧と違う | 04へ `GET /organizations/{organizationId}/ai-runs`（listRuns）を追加。query名はlistConversationsと同じ `feature`・`from`・`to`・`cursor`、from・toはdate-time。fromは含みtoは含まない。cursorは発行時の条件を含む | 応答のプロパティ名は実装済みのcamelCaseで、D-4-4のsnake_caseとは異なる |
 
 ## 仮決定（2026-10-09）
 
@@ -84,6 +85,8 @@ CR-008：理由は、作成者が退園した共有物、最後のownerのアカ
 CR-009：理由は、共有の元が今の下書きか保存済みの版か、チャットの回答をArtifactにするか、自動保存が20版を消費するか、履歴と版の取得APIが契約に無かったこと。仮決定（2026-10-10）は、共有するのは今の下書きで、未保存の内容も対象にし、保存済みの版だけには限らない。draft_revisionが食い違えば409にする。共有はsnapshotのコピーで、20版を消費しない（D-9-1 A）。チャット（unlimited）の回答はArtifactにしない。共有と編集の対象はフォーム型の機能だけにする（D-9-2 A）。Issue本文と整理表は同じ判断である。どちらも「フォーム型の6機能」と書く。core6の表はフォーム型がmail、seisaku、nurie、illust、yourokuの5つで、6つ目のunlimitedはチャットである。チャットを除く決定に合わせ、対象はフォーム型の5機能とした。整理表のM-8とM-10は判断不要のAPI追加で、Issue本文はこれを否定していない。saveDraftにcreate_version（既定false）を足す。falseは現在の版を更新し、20版を消費しない。trueは版を作る。Run.artifact_idsとGET /artifacts/{artifactId}を足す。一覧はGET /organizations/{organizationId}/conversations、GET /conversations/{conversationId}/messages、GET /drafts/{draftId}、GET /drafts/{draftId}/versions、POST /drafts/{draftId}/versions/{version}/restore。影響は00、01、03、04、core6、09。費用の新規収集はない。画面は実装しない。アプリケーションコードとv0.6は変更しない。CR-008の再適用とCR-011はしない。
 
 CR-011：理由は、T-STREAM-01の切断パターンごとの回数と、断片を完全に再現する試験の分け方が08に無かったこと。仮決定（2026-10-10、D-11-1 A）は、08「故障注入と並行試験」のSSE 9パターン（送信直後、初期delta、途中、完了直前、完了イベント受信失敗、アプリバックグラウンド、強制終了、30秒超切断、再接続後のcursor再利用）を各10回行う。回数は※提案値。合格は全体で最終結果を95%以上復元し、終端後の認可済みGETでRun.outcomeを取得すること。断片の欠番と重複はT-STREAM-02（P1）で見る。Phase 0の26件には入れない。Issue本文は9パターン各10回とT-STREAM-02への分割を定め、95%とP1とADR-052には触れていない。整理表の選択肢Aは全体で95%を含む。95%は既存のQ79なので維持した。整理表はT-STREAM-02をP1とし、Q79の表へ行を足す。その表のTest列はPhase 0の照合対象なので、T-STREAM-02は08の別表（先頭列はPhase）に置いた。整理表はADR-052も更新対象にする。Issue本文の更新先は08、11、証跡の索引、00、09なのでADR-052は変えない。ADR-052は、断片完全再現と最終結果取得を異なる試験にすると既に書いている。影響は08、11のREQ-API-02、requirements-index、証跡索引のT-STREAM-01、00、09。試験は未実施。画面変更はない。アプリケーションコードとv0.6は変更しない。CR-008とCR-009の本文は変えない。
+
+CR-012：理由は、HIRANO-566 で実装した履歴一覧のサーバー側の絞り込みが04の契約に無く、実装のquery名（`featureId`）と日付の形式（JSTの `YYYY-MM-DD`）が会話一覧（`feature`、date-timeの `from`・`to`）と食い違っていたこと。判断（2026-12-03、本人）は、04へ追記して会話一覧に揃えること。影響は04のlistRunsの追加と、APIと画面の問い合わせの変更（画面はJSTの日付の0時をUTCで送る）。v0.6は変更しない。
 
 2026-10-10：listMembersへ404を足し、一覧上限128は※提案値のまま維持し、証跡検査の読み取り先をv0.7へ移した（D-3-6、D-3-7、D-1-5）。未検証結果を合格済みとしない。この改訂の作成時、`./scripts/linear` は実行環境に無く、Linear Issueは未起票である。
 

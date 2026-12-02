@@ -57,6 +57,13 @@ function isHistoryDate(value: string | null): boolean {
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
+const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function jstDayStartUtc(date: string, dayOffset: number): string {
+  return new Date(Date.parse(`${date}T00:00:00.000Z`) + dayOffset * DAY_MS - JST_OFFSET_MS).toISOString();
+}
+
 export function isAiRunHistoryPeriodValid(filter: AiRunHistoryFilter): boolean {
   return (
     isHistoryDate(filter.from) &&
@@ -454,9 +461,9 @@ export async function fetchAiRunHistory(
     "http://minori.invalid",
   );
   url.searchParams.set("limit", String(AI_RUN_HISTORY_LIMIT));
-  if (filter.featureId !== null) url.searchParams.set("featureId", filter.featureId);
-  if (filter.from !== null) url.searchParams.set("from", filter.from);
-  if (filter.to !== null) url.searchParams.set("to", filter.to);
+  if (filter.featureId !== null) url.searchParams.set("feature", filter.featureId);
+  if (filter.from !== null) url.searchParams.set("from", jstDayStartUtc(filter.from, 0));
+  if (filter.to !== null) url.searchParams.set("to", jstDayStartUtc(filter.to, 1));
   if (cursor !== null) url.searchParams.set("cursor", cursor);
   try {
     const response = await request(`${url.pathname}${url.search}`, {

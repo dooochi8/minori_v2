@@ -123,7 +123,7 @@ test("履歴・詳細fetchはsame-origin credentialsとserver identityを使う"
   await fetchAiRunHistory(request, "garden-a", "user-a", { filter: { featureId: "nurie", from: "2026-10-01", to: "2026-10-02" }, cursor: "cursor-1" });
   assert.equal(
     calls.at(-1).input,
-    "/api/v1/organizations/garden-a/ai-runs?limit=20&featureId=nurie&from=2026-10-01&to=2026-10-02&cursor=cursor-1",
+    "/api/v1/organizations/garden-a/ai-runs?limit=20&feature=nurie&from=2026-09-30T15%3A00%3A00.000Z&to=2026-10-02T15%3A00%3A00.000Z&cursor=cursor-1",
   );
 
   const staleIdentityRequest = async (input) => new Response(JSON.stringify(
