@@ -443,6 +443,11 @@ function addGarden(run, email, { garden, role = "owner" }) {
   return { organizationId, name: garden, role };
 }
 
+async function currentConsentVersions() {
+  const contracts = await import(pathToFileURL(path.join(repositoryRoot, "packages/contracts/dist/index.js")).href);
+  return contracts.CURRENT_CONSENT_VERSIONS;
+}
+
 async function createAccount(run, options) {
   const email = options.email ?? `verify-${randomUUID()}@example.invalid`;
   const password = options.password ?? `verify-only-${randomBytes(6).toString("hex")}`;
@@ -450,7 +455,7 @@ async function createAccount(run, options) {
   const response = await fetch(`${run.apiOrigin}/api/auth/sign-up/email`, {
     method: "POST",
     headers: { "content-type": "application/json", origin: run.webOrigin },
-    body: JSON.stringify({ name, email, password }),
+    body: JSON.stringify({ name, email, password, consents: await currentConsentVersions() }),
   });
   if (response.status !== 202 && response.status !== 200) {
     throw new Error(`登録APIが ${response.status} を返した: ${await response.text()}`);

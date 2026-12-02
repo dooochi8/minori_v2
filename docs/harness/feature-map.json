@@ -19,6 +19,7 @@
       "components": [],
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx"
       ],
       "ui": {
@@ -47,7 +48,9 @@
         ".agents/skills/verify/features/auth.md"
       ],
       "components": [],
-      "sharedComponents": [],
+      "sharedComponents": [
+        "apps/client/app/consent/components.tsx"
+      ],
       "ui": {
         "headings": [
           "ことばを育てる場所へ、 おかえりなさい。",
@@ -85,7 +88,9 @@
         ".agents/skills/verify/features/auth.md"
       ],
       "components": [],
-      "sharedComponents": [],
+      "sharedComponents": [
+        "apps/client/app/consent/components.tsx"
+      ],
       "ui": {
         "headings": [
           "アカウントを作成",
@@ -97,7 +102,9 @@
         "labels": [
           "お名前",
           "パスワード",
-          "メールアドレス"
+          "メールアドレス",
+          "利用規約とプライバシーポリシー",
+          "利用規約とプライバシーポリシーに同意します"
         ],
         "ariaLabels": [],
         "links": [
@@ -118,7 +125,8 @@
       ],
       "components": [],
       "sharedComponents": [
-        "apps/client/app/app-shell.tsx"
+        "apps/client/app/app-shell.tsx",
+        "apps/client/app/consent/components.tsx"
       ],
       "ui": {
         "headings": [
@@ -151,6 +159,7 @@
       "components": [],
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx"
       ],
       "ui": {
@@ -185,6 +194,7 @@
       "components": [],
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx"
       ],
       "ui": {
@@ -218,7 +228,8 @@
       ],
       "components": [],
       "sharedComponents": [
-        "apps/client/app/app-shell.tsx"
+        "apps/client/app/app-shell.tsx",
+        "apps/client/app/consent/components.tsx"
       ],
       "ui": {
         "headings": [
@@ -258,6 +269,7 @@
       ],
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx"
       ],
@@ -334,6 +346,7 @@
       ],
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx"
       ],
@@ -392,6 +405,7 @@
       "sharedComponents": [
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/image-generation/components.tsx",
         "apps/client/app/text-result/components.tsx"
@@ -442,6 +456,7 @@
       "sharedComponents": [
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/image-generation/components.tsx",
         "apps/client/app/text-result/components.tsx"
@@ -492,6 +507,7 @@
       ],
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx"
       ],
@@ -596,6 +612,7 @@
       ],
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx"
       ],
       "ui": {
@@ -629,6 +646,7 @@
       "sharedComponents": [
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/image-generation/components.tsx",
         "apps/client/app/text-result/components.tsx"
@@ -666,6 +684,7 @@
       "sharedComponents": [
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/consent/components.tsx",
         "apps/client/app/image-generation/components.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
@@ -698,6 +717,30 @@
         "headings": [
           "メールアドレスを確認",
           "確認が完了しました"
+        ],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": [
+          "/"
+        ]
+      }
+    },
+    {
+      "id": "legal",
+      "path": "/legal/:document",
+      "module": "apps/client/app/routes/legal.tsx",
+      "title": "利用規約とプライバシーポリシー | minori",
+      "description": "minoriの利用規約とプライバシーポリシー（仮の文書）",
+      "features": [],
+      "recipes": [
+        ".agents/skills/verify/features/auth.md"
+      ],
+      "components": [],
+      "sharedComponents": [],
+      "ui": {
+        "headings": [
+          "文書が見つかりません"
         ],
         "buttons": [],
         "labels": [],
@@ -816,6 +859,44 @@
           "/register",
           "/runs",
           "/settings"
+        ]
+      }
+    },
+    {
+      "module": "apps/client/app/consent/components.tsx",
+      "usedBy": [
+        "home",
+        "illust",
+        "image-prep",
+        "invitation",
+        "login",
+        "mail",
+        "members",
+        "nurie",
+        "register",
+        "run",
+        "runs",
+        "seisaku",
+        "settings",
+        "usage",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [
+          "利用規約とプライバシー",
+          "利用規約とプライバシーポリシーへの同意"
+        ],
+        "buttons": [
+          "やめる",
+          "撤回してログアウト",
+          "同意せずにログアウト"
+        ],
+        "labels": [
+          "利用規約とプライバシーポリシーに同意します"
+        ],
+        "ariaLabels": [],
+        "links": [
+          "/"
         ]
       }
     },
@@ -991,11 +1072,12 @@
     {
       "file": ".agents/skills/verify/features/auth.md",
       "feature": "auth",
-      "title": "認証（登録・メール確認・ログイン）",
+      "title": "認証（登録・メール確認・ログイン・規約同意）",
       "screens": [
         "login",
         "register",
-        "verify-email"
+        "verify-email",
+        "legal"
       ]
     },
     {

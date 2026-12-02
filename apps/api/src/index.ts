@@ -1,4 +1,5 @@
 import {
+  CONSENT_REQUIRED_CODE,
   CORE6_MANIFEST,
   TEXT_HTTP_MAX_BYTES,
   createHealthResponse,
@@ -17,6 +18,7 @@ import {
   validateVerificationEmailRequest,
 } from "@minori/contracts";
 import { Hono, type Context } from "hono";
+import { createMiddleware } from "hono/factory";
 
 import {
   assertAuthBindings,
@@ -33,6 +35,8 @@ import {
   consumeEmailVerificationChallenge,
   normalizeReturnTo,
 } from "./email-verification.js";
+import { hasCurrentTermsPrivacyConsent, recordRegistrationConsents } from "./domain/consent/records.js";
+import { createConsentRouter } from "./transport/consent/router.js";
 import { createTextDocumentsRouter } from "./transport/content/router.js";
 import { readBoundedBody, readBoundedJson as readBoundedJsonBody } from "./transport/request-body.js";
 import { createTenancyRouter } from "./transport/tenancy/router.js";
@@ -317,6 +321,13 @@ async function clearSessionCookie(
   return copySetCookie(upstream, new Headers({ "content-type": "application/json" }));
 }
 
+function consentRequiredError(): PublicApiError {
+  return {
+    code: CONSENT_REQUIRED_CODE,
+    message: "利用規約とプライバシーポリシーへの同意が必要です。",
+  };
+}
+
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -402,12 +413,16 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
       return context.json(registrationAcceptedResponse(options), 202);
     }
 
-    const auth = createAuthRuntime(context.env, options);
+    const { consents, ...credentials } = validation.value;
+    const database = context.env.DB;
+    const auth = createAuthRuntime(context.env, options, {
+      afterUserCreated: (user) => recordRegistrationConsents(database, user.id, consents, user.createdAtMs),
+    });
     const upstream = await auth.handler(
       authRequestFrom(
         context.req.raw,
         "/api/auth/sign-up/email",
-        validation.value,
+        credentials,
       ),
     );
 
@@ -647,10 +662,11 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
         { status: 401, headers: await clearSessionCookie(auth, context.req.raw) },
       );
     }
-    return context.json(authenticated.response, 200, {
-      "cache-control": "no-store",
-      pragma: "no-cache",
-    });
+    const noStore = { "cache-control": "no-store", pragma: "no-cache" } as const;
+    if (!(await hasCurrentTermsPrivacyConsent(context.env.DB, authenticated.session.userId))) {
+      return context.json(consentRequiredError(), 403, noStore);
+    }
+    return context.json(authenticated.response, 200, noStore);
   });
 
   app.post("/api/auth/session/activity", async (context) => {
@@ -796,7 +812,7 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
     });
   });
 
-  const getVerifiedSession = async (
+  const resolveVerifiedSession = async (
     request: Request,
     bindings: CloudflareBindings,
   ) => {
@@ -832,6 +848,34 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
     }
     return { sessionId: authenticated.session.id, userId: authenticated.session.userId };
   };
+  const verifiedSessions = new WeakMap<Request, ReturnType<typeof resolveVerifiedSession>>();
+  const getVerifiedSession = (request: Request, bindings: CloudflareBindings) => {
+    const known = verifiedSessions.get(request);
+    if (known !== undefined) return known;
+    const resolved = resolveVerifiedSession(request, bindings);
+    verifiedSessions.set(request, resolved);
+    return resolved;
+  };
+
+  const requireCurrentConsent = createMiddleware<AppEnvironment>(async (context, next) => {
+    const path = new URL(context.req.url).pathname;
+    if (path === "/api/v1/consents" || path.startsWith("/api/v1/consents/")) {
+      await next();
+      return;
+    }
+    let session: Awaited<ReturnType<typeof getVerifiedSession>>;
+    try {
+      session = await getVerifiedSession(context.req.raw, context.env);
+    } catch {
+      await next();
+      return;
+    }
+    if (session !== null && !(await hasCurrentTermsPrivacyConsent(context.env.DB, session.userId))) {
+      return context.json(consentRequiredError(), 403, { "cache-control": "no-store" });
+    }
+    await next();
+  });
+  app.use("/api/v1/*", requireCurrentConsent);
 
   app.route("/api/v1", createTenancyRouter({ getVerifiedSession }));
   const serviceBoundary = {
@@ -847,6 +891,13 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
   app.route("/api/v1", createTextDocumentsRouter({
     ...serviceBoundary,
     readBody: (request) => readBoundedBody(request, TEXT_HTTP_MAX_BYTES),
+  }));
+  app.route("/api/v1", createConsentRouter({
+    ...serviceBoundary,
+    endUserSessions: async (request, bindings, userId) => {
+      await deleteUserSessions(bindings.DB, userId);
+      return clearSessionCookie(createAuthRuntime(bindings, options), request);
+    },
   }));
   app.route("/api/v1", createMembershipRouter(serviceBoundary));
   app.route("/api/v1", createManagementReadRouter(serviceBoundary));

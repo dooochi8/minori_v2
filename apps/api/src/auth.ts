@@ -42,9 +42,14 @@ export function assertAuthBindings(
   }
 }
 
+export interface AuthRuntimeHooks {
+  readonly afterUserCreated?: (user: { readonly id: string; readonly createdAtMs: number }) => Promise<void>;
+}
+
 export function createAuthRuntime(
   bindings: CloudflareBindings,
   options: AuthRuntimeOptions = {},
+  hooks: AuthRuntimeHooks = {},
 ) {
   assertAuthBindings(bindings);
   const database = createDatabase(bindings.DB);
@@ -117,6 +122,19 @@ export function createAuthRuntime(
           }
         : {}),
     },
+    ...(hooks.afterUserCreated
+      ? {
+          databaseHooks: {
+            user: {
+              create: {
+                after: async (user: { id: string; createdAt: Date }) => {
+                  await hooks.afterUserCreated?.({ id: user.id, createdAtMs: user.createdAt.getTime() });
+                },
+              },
+            },
+          },
+        }
+      : {}),
     plugins: [
       organization({
         allowUserToCreateOrganization: async () => false,

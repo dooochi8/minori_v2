@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { CURRENT_CONSENT_VERSIONS as consents } from "@minori/contracts";
 import { createServer } from "node:http";
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
@@ -126,7 +127,7 @@ async function call(url, { method, body, cookie, headers: extra = {} } = {}) {
   }), undefined, bindings);
 }
 async function addUser(email, displayName) {
-  const registered = await call("/api/auth/sign-up/email", { body: { name: displayName, email, password } });
+  const registered = await call("/api/auth/sign-up/email", { body: { name: displayName, email, password, consents } });
   assert.equal(registered.status, 202);
   const token = new URL(verificationDeliveries.at(-1).verificationUrl).searchParams.get("token");
   assert.equal((await call("/api/auth/verify-email", { body: { token, returnTo: "/login" } })).status, 200);

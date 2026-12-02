@@ -8,6 +8,7 @@ import {
   type SessionState,
 } from "./app-shell-model";
 import { useThemePreference } from "./app-shell-hooks";
+import { ConsentGate } from "./consent/components";
 import {
   getSharedOfflineDraftLifecycle,
   type OfflineDraftLifecycleTicket,
@@ -61,6 +62,10 @@ export function SessionEntry({ state, refresh }: SessionControls) {
         </section>
       </main>
     );
+  }
+
+  if (state.kind === "consent_required") {
+    return <ConsentGate onSessionChanged={refresh} />;
   }
 
   if (state.kind === "signed_out") {

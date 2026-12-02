@@ -1,4 +1,5 @@
 import {
+  CONSENT_REQUIRED_CODE,
   isAuthenticatedSessionResponse,
   isPublicApiError,
   REGISTRATION_LIMITS,
@@ -7,7 +8,8 @@ import {
 } from "@minori/contracts";
 import { useRef, useState, type FormEvent } from "react";
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
-import { resetSharedSessionActivityTracker } from "../app-shell-model";
+import { resetSharedSessionActivityTracker, restoreSession } from "../app-shell-model";
+import { ConsentGate } from "../consent/components";
 import {
   OFFLINE_CLEANUP_ERROR_MESSAGE,
   cleanupSucceeded,
@@ -23,6 +25,7 @@ type AuthState =
   | { kind: "submitting" }
   | { kind: "cleanup_failed"; message: string }
   | { kind: "error"; message: string }
+  | { kind: "consent_required" }
   | {
       kind: "authenticated";
       session: AuthenticatedSessionResponse;
@@ -145,6 +148,14 @@ export default function Login() {
         await clearLocalDrafts(operation, undefined, undefined, ticket);
         return;
       }
+      if (response.status === 403) {
+        const errorBody = await readOptionalErrorBody(response);
+        if (!isCurrentOperation(operation) || signal.aborted) return;
+        setAuthState(isPublicApiError(errorBody) && errorBody.code === CONSENT_REQUIRED_CODE
+          ? { kind: "consent_required" }
+          : { kind: "error", message: "Sessionを確認できませんでした。再度お試しください。" });
+        return;
+      }
       if (!response.ok) {
         setAuthState({ kind: "error", message: "Sessionを確認できませんでした。再度お試しください。" });
         return;
@@ -215,6 +226,13 @@ export default function Login() {
             ? body.message
             : "ログインできませんでした。",
         });
+        return;
+      }
+      const restored = await restoreSession(fetch);
+      if (!isCurrentOperation(operation)) return;
+      if (restored.kind === "consent_required") {
+        setPassword("");
+        setAuthState(restored);
         return;
       }
       if (!(await activateSession(body, operation, ticket))) return;
@@ -311,6 +329,10 @@ export default function Login() {
 
   function retryCleanup() {
     retrySessionRestore();
+  }
+
+  if (authState.kind === "consent_required") {
+    return <ConsentGate onSessionChanged={retrySessionRestore} />;
   }
 
   const busy =

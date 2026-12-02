@@ -7,6 +7,9 @@ export * from "./nurie.js";
 export * from "./illust.js";
 export * from "./youroku.js";
 export * from "./usage.js";
+export * from "./consent.js";
+
+import { CURRENT_CONSENT_VERSIONS, type ConsentVersions } from "./consent.js";
 
 export const HEALTH_CONTRACT_VERSION = 1 as const;
 
@@ -46,10 +49,14 @@ export const REGISTRATION_LIMITS = {
   passwordMaxLength: 128,
 } as const;
 
-export interface RegistrationInput {
+export interface RegistrationCredentials {
   name: string;
   email: string;
   password: string;
+}
+
+export interface RegistrationInput extends RegistrationCredentials {
+  consents: ConsentVersions;
 }
 
 export type RegistrationField = keyof RegistrationInput;
@@ -167,7 +174,24 @@ export function validateRegistrationInput(
     };
   }
 
-  return { ok: true, value: { name, email, password } };
+  const consents = candidate.consents;
+  if (
+    typeof consents !== "object" ||
+    consents === null ||
+    (consents as Partial<Record<keyof ConsentVersions, unknown>>).terms !== CURRENT_CONSENT_VERSIONS.terms ||
+    (consents as Partial<Record<keyof ConsentVersions, unknown>>).privacy !== CURRENT_CONSENT_VERSIONS.privacy
+  ) {
+    return {
+      ok: false,
+      field: "consents",
+      message: "利用規約とプライバシーポリシーの最新版に同意してください。",
+    };
+  }
+
+  return {
+    ok: true,
+    value: { name, email, password, consents: CURRENT_CONSENT_VERSIONS },
+  };
 }
 
 export function isRegistrationAcceptedResponse(

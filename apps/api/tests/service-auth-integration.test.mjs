@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { CURRENT_CONSENT_VERSIONS as consents } from "@minori/contracts";
 import { readFile, readdir } from "node:fs/promises";
 import test from "node:test";
 
@@ -65,7 +66,7 @@ async function createFixture(t, serviceOptions = {}) {
     }), undefined, bindings);
   }
   async function signIn(email) {
-    const registration = await call("/api/auth/sign-up/email", { body: { name: "API結合テスト", email, password } });
+    const registration = await call("/api/auth/sign-up/email", { body: { name: "API結合テスト", email, password, consents } });
     assert.equal(registration.status, 202);
     const token = new URL(deliveries.at(-1).verificationUrl).searchParams.get("token");
     assert.equal((await call("/api/auth/verify-email", { body: { token, returnTo: "/login" } })).status, 200);
