@@ -305,6 +305,126 @@ paths:
         '503':
           $ref: '#/components/responses/Unavailable'
   /organizations/{organizationId}/ai-runs:
+    get:
+      operationId: listRuns
+      summary: 本人のAI実行履歴
+      description: 本人・現在所属する園のRunだけを、updated_atの新しい順（同時刻はrun idの降順）に返す。query名と日時の形式は listConversations と同じ（認可の応答は異なり、非所属・停止は404ではなく403）。featureで機能、from・toで更新日時を絞る。fromは含み、toは含まない（from以上・to未満）。fromとtoはオフセット付きのdate-time（小数秒は3桁まで）を受け、UTCに正規化して比べる。画面はJSTの日付の0時を送る。cursorは発行時の条件を含み、条件が異なるqueryでは400。オフセットの + はURLエンコード（%2B）して送る。重複したquery、enum外のfeature、不正な日時、JSTの2000-01-01より前（1999-12-31T15:00:00Z未満）、from≧toは400。未知のquery名は無視し、主体の差し替えに使わない。未ログインは401、非所属・停止は403。応答のプロパティ名は実装済みのcamelCase（D-4-4の snake_case とは異なる。HIRANO-566時点の既存実装）。エラー本文も既存実装のまま小文字の code だけ（invalid_organization_id、invalid_history_query、verified_session_required、history_access_denied、history_unavailable）で、Errorスキーマ（UPPER_SNAKEのcodeとmessage）とは異なる。
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: feature
+        in: query
+        required: false
+        schema:
+          enum:
+          - mail
+          - seisaku
+          - nurie
+          - illust
+          - youroku
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 20
+          default: 20
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 512
+      responses:
+        '200':
+          description: 一覧
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - organizationId
+                - userId
+                - items
+                - nextCursor
+                properties:
+                  organizationId:
+                    type: string
+                  userId:
+                    type: string
+                  items:
+                    type: array
+                    maxItems: 20
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required:
+                      - runId
+                      - organizationId
+                      - userId
+                      - featureId
+                      - status
+                      - settlementStatus
+                      - resultReference
+                      - updatedAt
+                      properties:
+                        runId:
+                          type: string
+                        organizationId:
+                          type: string
+                        userId:
+                          type: string
+                        featureId:
+                          type: string
+                        status:
+                          enum:
+                          - queued
+                          - running
+                          - streaming
+                          - succeeded
+                          - failed
+                          - cancelled
+                        settlementStatus:
+                          enum:
+                          - not_started
+                          - settled
+                          - reconciliation_pending
+                        resultReference:
+                          type:
+                          - string
+                          - 'null'
+                        updatedAt:
+                          type: string
+                          format: date-time
+                  nextCursor:
+                    type:
+                    - string
+                    - 'null'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/Unavailable'
     post:
       operationId: createFormRun
       summary: フォーム実行を永続受理

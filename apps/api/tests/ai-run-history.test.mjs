@@ -35,7 +35,7 @@ async function createDatabase(t) {
   return database;
 }
 
-const NO_FILTER = { featureId: null, from: null, to: null };
+const NO_FILTER = { feature: null, from: null, to: null };
 
 function insertRun(database, {
   id,
@@ -96,13 +96,17 @@ test("履歴routerはSession・現所属・本人scopeを再確認し、projecti
 
   for (const query of [
     "?limit=0", "?limit=21", "?limit=1&limit=2", "?cursor=bad",
-    "?featureId=unlimited", "?featureId=", "?featureId=mail&featureId=nurie",
-    "?from=2026-02-30", "?from=2026-9-1", "?to=2026-10-01T00:00:00.000Z", "?from=1999-12-31",
-    "?from=2026-10-02&to=2026-10-01",
+    "?feature=unlimited", "?feature=", "?feature=mail&feature=nurie",
+    "?from=2026-10-01", "?from=2026-02-30T00:00:00Z", "?from=2026-10-01T24:00:00Z", "?to=2026-10-01T00:00:00+09:60",
+    "?from=1999-12-31T00:00:00.000Z", "?from=1999-12-31T23:59:59.999%2B09:00", "?from=2026-10-02T00:00:00Z&to=2026-10-01T00:00:00Z",
+    "?from=2026-10-01T00:00:00Z&to=2026-10-01T00:00:00Z", "?from=2026-10-01T00:00:00Z&from=2026-10-02T00:00:00Z",
+    "?to=9999-12-31T23:00:00-05:00", "?from=2026-10-01T00:00:00.0000Z",
   ]) {
     const invalid = await app.request(`/organizations/garden-a/ai-runs${query}`);
     assert.equal(invalid.status, 400, query);
   }
+  assert.equal((await app.request("/organizations/garden-a/ai-runs?from=2000-01-01T00:00:00%2B09:00")).status, 200);
+  assert.deepEqual(calls.filter((call) => call.filter !== undefined).at(-1).filter.from, "1999-12-31T15:00:00.000Z");
   const denied = await app.request("/organizations/garden-b/ai-runs");
   assert.equal(denied.status, 403);
 });
@@ -173,7 +177,7 @@ async function readAll(repository, filter, limit = 2) {
   throw new Error("履歴のページングが終わらない");
 }
 
-test("D1履歴repositoryは機能とJSTの日付範囲で絞り込み、cursorと組み合わせても重複・取りこぼしがない", async (t) => {
+test("D1履歴repositoryは機能と期間（from以上・to未満）で絞り込み、cursorと組み合わせても重複・取りこぼしがない", async (t) => {
   const database = await createDatabase(t);
   const runs = [
     { id: "run-01", featureId: "mail", updatedAt: "2026-10-02T14:59:59.999Z" },
@@ -192,23 +196,23 @@ test("D1履歴repositoryは機能とJSTの日付範囲で絞り込み、cursor�
   const repository = createDurableAiRunHistoryRepository({ database });
 
   assert.deepEqual(
-    await readAll(repository, { featureId: "mail", from: "2026-10-02", to: "2026-10-02" }),
+    await readAll(repository, { feature: "mail", from: "2026-10-01T15:00:00.000Z", to: "2026-10-02T15:00:00.000Z" }),
     ["run-01", "run-04", "run-03", "run-05"],
   );
   assert.deepEqual(
-    await readAll(repository, { featureId: null, from: "2026-10-01", to: "2026-10-02" }),
+    await readAll(repository, { feature: null, from: "2026-09-30T15:00:00.000Z", to: "2026-10-02T15:00:00.000Z" }),
     ["run-01", "run-04", "run-03", "run-02", "run-05", "run-06", "run-07"],
   );
   assert.deepEqual(
-    await readAll(repository, { featureId: "nurie", from: null, to: null }, 1),
+    await readAll(repository, { feature: "nurie", from: null, to: null }, 1),
     ["run-02", "run-07"],
   );
   assert.deepEqual(
-    await readAll(repository, { featureId: null, from: null, to: "2026-09-30" }),
+    await readAll(repository, { feature: null, from: null, to: "2026-09-30T15:00:00.000Z" }),
     ["run-08"],
   );
   assert.deepEqual(
-    await readAll(repository, { featureId: "youroku", from: null, to: null }),
+    await readAll(repository, { feature: "youroku", from: null, to: null }),
     [],
   );
 });
@@ -221,14 +225,14 @@ test("条件を変えたあとに古いcursorを使うと、repositoryもrouter�
     { id: "run-c", featureId: "mail", updatedAt: "2026-10-02T01:00:00.000Z" },
   ]) await insertRun(database, run);
   const repository = createDurableAiRunHistoryRepository({ database });
-  const mailFilter = { featureId: "mail", from: null, to: null };
+  const mailFilter = { feature: "mail", from: null, to: null };
   const first = await repository.listRuns({ organizationId: "garden-a", userId: "user-a", limit: 1, cursor: null, filter: mailFilter });
   assert.equal(typeof first.nextCursor, "string");
   await assert.rejects(
     repository.listRuns({ organizationId: "garden-a", userId: "user-a", limit: 1, cursor: first.nextCursor, filter: NO_FILTER }),
     /cursor is invalid/u,
   );
-  assert.equal(decodeAiRunHistoryCursor(first.nextCursor, { ...mailFilter, from: "2026-10-01" }), null);
+  assert.equal(decodeAiRunHistoryCursor(first.nextCursor, { ...mailFilter, from: "2026-09-30T15:00:00.000Z" }), null);
 
   const app = createAiRunHistoryRouter({
     repository,
@@ -236,10 +240,10 @@ test("条件を変えたあとに古いcursorを使うと、repositoryもrouter�
     authorizeOrganizationAccess: async () => true,
   });
   const cursor = encodeURIComponent(first.nextCursor);
-  const same = await app.request(`/organizations/garden-a/ai-runs?limit=1&featureId=mail&cursor=${cursor}`);
+  const same = await app.request(`/organizations/garden-a/ai-runs?limit=1&feature=mail&cursor=${cursor}`);
   assert.equal(same.status, 200);
   assert.deepEqual((await same.json()).items.map((item) => item.runId), ["run-b"]);
-  for (const changed of ["", "&featureId=nurie", "&featureId=mail&from=2026-10-02", "&featureId=mail&to=2026-10-02"]) {
+  for (const changed of ["", "&feature=nurie", "&feature=mail&from=2026-10-01T15:00:00.000Z", "&feature=mail&to=2026-10-02T15:00:00.000Z"]) {
     const response = await app.request(`/organizations/garden-a/ai-runs?limit=1${changed}&cursor=${cursor}`);
     assert.equal(response.status, 400, changed);
     assert.deepEqual(await response.json(), { code: "invalid_history_query" });
@@ -264,10 +268,10 @@ test("routerは条件をrepositoryへ渡し、他人・他園・条件外の行�
     getVerifiedSession: async () => ({ sessionId: "session-a", userId: "user-a" }),
     authorizeOrganizationAccess: async () => true,
   });
-  const path = "/organizations/garden-a/ai-runs?featureId=nurie&from=2026-10-02&to=2026-10-02";
+  const path = "/organizations/garden-a/ai-runs?feature=nurie&from=2026-10-02T00:00:00%2B09:00&to=2026-10-03T00:00:00%2B09:00";
   const ok = await app.request(path);
   assert.equal(ok.status, 200);
-  assert.deepEqual(calls[0].filter, { featureId: "nurie", from: "2026-10-02", to: "2026-10-02" });
+  assert.deepEqual(calls[0].filter, { feature: "nurie", from: "2026-10-01T15:00:00.000Z", to: "2026-10-02T15:00:00.000Z" });
   assert.equal(calls[0].userId, "user-a");
   assert.equal(calls[0].organizationId, "garden-a");
 
@@ -282,4 +286,38 @@ test("routerは条件をrepositoryへ渡し、他人・他園・条件外の行�
     const response = await app.request(path);
     assert.equal(response.status, 503, JSON.stringify(leaked));
   }
+});
+
+test("以前の形式（v1、条件なしのv2）のcursorは、条件なしの問い合わせでだけ続きを読める", async (t) => {
+  const database = await createDatabase(t);
+  for (const run of [
+    { id: "run-a", updatedAt: "2026-10-02T03:00:00.000Z" },
+    { id: "run-b", updatedAt: "2026-10-02T02:00:00.000Z" },
+    { id: "run-c", updatedAt: "2026-10-02T01:00:00.000Z" },
+  ]) await insertRun(database, run);
+  const legacy = Buffer.from(JSON.stringify({ v: 1, updatedAt: "2026-10-02T03:00:00.000Z", runId: "run-a" }))
+    .toString("base64url");
+  assert.deepEqual(decodeAiRunHistoryCursor(legacy, NO_FILTER), {
+    updatedAt: "2026-10-02T03:00:00.000Z", runId: "run-a", filter: NO_FILTER,
+  });
+  assert.equal(decodeAiRunHistoryCursor(legacy, { ...NO_FILTER, feature: "mail" }), null);
+  const app = createAiRunHistoryRouter({
+    repository: createDurableAiRunHistoryRepository({ database }),
+    getVerifiedSession: async () => ({ sessionId: "session-a", userId: "user-a" }),
+    authorizeOrganizationAccess: async () => true,
+  });
+  const next = await app.request(`/organizations/garden-a/ai-runs?limit=20&cursor=${legacy}`);
+  assert.equal(next.status, 200);
+  assert.deepEqual((await next.json()).items.map((item) => item.runId), ["run-b", "run-c"]);
+  const filtered = await app.request(`/organizations/garden-a/ai-runs?feature=mail&cursor=${legacy}`);
+  assert.equal(filtered.status, 400);
+
+  const encode = (body) => Buffer.from(JSON.stringify(body)).toString("base64url");
+  const unfilteredV2 = encode({ v: 2, updatedAt: "2026-10-02T03:00:00.000Z", runId: "run-a", featureId: null, from: null, to: null });
+  const fromV2 = await app.request(`/organizations/garden-a/ai-runs?cursor=${unfilteredV2}`);
+  assert.equal(fromV2.status, 200);
+  assert.deepEqual((await fromV2.json()).items.map((item) => item.runId), ["run-b", "run-c"]);
+  const filteredV2 = encode({ v: 2, updatedAt: "2026-10-02T03:00:00.000Z", runId: "run-a", featureId: "mail", from: null, to: null });
+  assert.equal((await app.request(`/organizations/garden-a/ai-runs?feature=mail&cursor=${filteredV2}`)).status, 400);
+  assert.equal((await app.request(`/organizations/garden-a/ai-runs?cursor=${filteredV2}`)).status, 400);
 });

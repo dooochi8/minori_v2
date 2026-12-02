@@ -69,7 +69,7 @@ export function useHistoryFilters(): HistoryFilters {
     server: values.server,
     state: values.state,
     active: hasAiRunHistoryFilter(values.server) || values.state !== "all",
-    setFeature: (value) => setServer({ featureId: featureFromOption(value) }),
+    setFeature: (value) => setServer({ feature: featureFromOption(value) }),
     setFrom: (value) => setServer({ from: dateFromInput(value) }),
     setTo: (value) => setServer({ to: dateFromInput(value) }),
     setState: (value) => {
@@ -95,7 +95,7 @@ export function HistoryFilterControls({
       <div className="ai-history-filters__fields">
         <label htmlFor="history-feature">
           AI App
-          <select id="history-feature" value={filters.server.featureId ?? "all"} onChange={(event) => filters.setFeature(event.target.value)}>
+          <select id="history-feature" value={filters.server.feature ?? "all"} onChange={(event) => filters.setFeature(event.target.value)}>
             <option value="all">すべての機能</option>
             {AI_RUN_FEATURE_IDS.map((id) => <option key={id} value={id}>{featureLabel(id)}</option>)}
           </select>
