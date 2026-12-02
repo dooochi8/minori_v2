@@ -1,6 +1,7 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef } from "react";
 
 import { useKeyedAbortScope } from "../platform/use-abort-scope.js";
+import { useKeyedState } from "../platform/use-keyed-state.js";
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import { useLatest } from "../platform/use-latest.js";
 
@@ -42,25 +43,6 @@ interface HistoryOptions {
   readonly organizationId: string;
   readonly userId: string;
   readonly onUnauthorized?: () => void;
-}
-
-interface KeyedState<T> {
-  readonly key: string;
-  readonly state: T;
-}
-
-function useKeyedState<T>(key: string, initial: T) {
-  const [record, setRecord] = useState<KeyedState<T> | null>(null);
-  const recordRef = useRef<KeyedState<T> | null>(null);
-  const publish = useCallback((recordKey: string, state: T) => {
-    const next = { key: recordKey, state };
-    recordRef.current = next;
-    setRecord(next);
-  }, []);
-  const read = useCallback((recordKey: string): T | null => (
-    recordRef.current?.key === recordKey ? recordRef.current.state : null
-  ), []);
-  return { state: record?.key === key ? record.state : initial, publish, read };
 }
 
 function isAbortError(error: unknown): boolean {

@@ -79,6 +79,7 @@ test('D1: 下書きCAS・明示20版・復元・snapshot・所属epoch・管理�
   const shared=await call('/artifacts/result-a/shares',{method:'POST',key:'share-draft-key-0001',body:{visibility:'organization',draft_revision:revision,draft_id:draft.id}});
   assert.equal(shared.status,201,JSON.stringify(shared));assert.equal(shared.body.content,current.text);
   const sharePath=`/shared-artifacts/${shared.body.id}`;
+  assert.equal(shared.body.feature_id,'mail');assert.equal(shared.body.viewer_is_author,true);
   assert.ok(!('run_id' in shared.body));assert.ok(!('draft_id' in shared.body));assert.ok(!('artifact_id' in shared.body));
   const changed=await call(path,{method:'PUT',key:'after-share-save-001',body:{expected_revision:revision,text:text(90)}});assert.equal(changed.status,200);revision++;
   assert.equal((await call(sharePath)).body.content,current.text);
@@ -91,9 +92,10 @@ test('D1: 下書きCAS・明示20版・復元・snapshot・所属epoch・管理�
   const receipts=await db.prepare('SELECT response_json, retention_expires_at FROM content_idempotency_records').all();
   assert.ok(receipts.results.every(r=>!('text' in JSON.parse(r.response_json))&&!('content' in JSON.parse(r.response_json))&&r.retention_expires_at>new Date(NOW).toISOString()));
   f.setActor('viewer');assert.equal((await call(sharePath)).status,200);assert.equal((await call(restrictedPath)).status,404);
-  assert.equal((await call('/organizations/garden-a/shared-artifacts')).body.items.length,1);
-  f.setActor('manager');assert.equal((await call(restrictedPath)).status,200);
-  f.setActor('author');
+  const viewerList=(await call('/organizations/garden-a/shared-artifacts')).body;
+  assert.equal(viewerList.items.length,1);assert.equal(viewerList.items[0].feature_id,'mail');assert.equal(viewerList.items[0].viewer_is_author,false,'他人の共有は作成者として扱わない');
+  f.setActor('manager');assert.equal((await call(restrictedPath)).status,200);assert.equal((await call(restrictedPath)).body.viewer_is_author,false);
+  f.setActor('author');assert.deepEqual((await call('/organizations/garden-a/shared-artifacts')).body.items.map(item=>item.viewer_is_author),[true,true]);
   f.interceptNextMutation();
   assert.equal((await call(path,{method:'PUT',key:'race-authorization-001',body:{expected_revision:revision,text:text(100)}})).status,409);
   assert.equal((await call(path)).body.revision,revision);
@@ -103,6 +105,7 @@ test('D1: 下書きCAS・明示20版・復元・snapshot・所属epoch・管理�
   await db.prepare("INSERT INTO member (id,organization_id,user_id,role,created_at) VALUES ('member-author-new','garden-a','author','member',?)").bind(NOW).run();
   await db.prepare("INSERT INTO membership_states (member_id,organization_id,user_id,status,version,created_at_ms,updated_at_ms) VALUES ('member-author-new','garden-a','author','active',1,?,?)").bind(NOW,NOW).run();
   f.setActor('author');assert.equal((await call(restrictedPath)).status,404);
+  assert.equal((await call(sharePath)).body.viewer_is_author,false,'再入園しても退園前の共有の作成者として扱わない');
   assert.equal((await call(sharePath,{method:'DELETE',key:'rejoined-remove-0001',body:{}})).status,404);
   f.setActor('manager');assert.equal((await call(sharePath,{method:'DELETE',key:'manager-remove-0001',body:{}})).status,400);
   const removal=await call(sharePath,{method:'DELETE',key:'manager-remove-0002',body:{reason:'個人情報のため'}});assert.equal(removal.status,200);assert.equal(removal.body.content,null);

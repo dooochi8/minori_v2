@@ -10,7 +10,7 @@
 - ローカルD1/R2はrun専用の使い捨て。メール配送は `unavailable`、実Provider・実費・remote環境には接続しない。
 - メール確認・招待の受け入れ・AI実行の成功は `launch --synthetic` で起動したrunで確かめる。確認メールと招待はrun専用のローカル受信箱（D1の `verify_app_outbox`）に書かれ、シナリオの `outbox(種類, 宛先)` で読む。合成Providerで実行できるのは `mail`・`seisaku`・`youroku` で、画像の App（`nurie`・`illust`）と renraku は実行できない。外部への送信・実費は発生しない。
 - 確認済みの利用者と園は `seed-user --verified --garden <園名> --role <owner|admin|member>` で作る。これは前提データで、登録やメール確認の証跡にしない。
-- シナリオの中でも、`seed({ verified, garden, role })` で利用者を、`joinGarden(利用者, { garden, role })` でその利用者の別の園を作れる。run の既定の利用者（`account()` が返す人）には加えないので、ほかのシナリオに影響しない。
+- シナリオの中でも、`seed({ verified, garden, role })` で利用者を、`joinGarden(利用者, { garden, role })` でその利用者の別の園を作れる。run の既定の利用者（`account()` が返す人）には加えないので、ほかのシナリオに影響しない。同じ園に2人目を入れるときは `addMember(利用者, 園, 役割)` を使う（園は `seed` の戻り値の `garden`）。
 
 ## 操作の約束
 
@@ -41,6 +41,7 @@
 - [園の管理と招待](./garden-admin.md) メンバー、招待の送信・再送・取消・受け入れ。
 - [AI App の入力画面](./ai-compose.md) Core 6 の入力・確認・編集。
 - [AI結果](./ai-results.md) 履歴、絞り込み、詳細。
+- [園の共有](./shared-artifacts.md) 共有物の一覧、公開範囲、詳細とコピー、作成者の解除。
 - [設定と利用状況](./settings-usage.md) プロフィール、テーマ、ログアウト、当月の利用状況。
 
 ## シナリオ
@@ -63,3 +64,4 @@
 | `ai-mail-source-import` | ai-compose | `--synthetic`、確認済み・園あり | 生成した下書きの件名を編集して自動保存、`run` の「この結果を編集する」で mail に確認済みの元出力（下書きはまだ開かない）、「件名と本文の下書きを開く」で保存した編集のままの下書き |
 | `garden-switch-leave` | home-shell | なし（シナリオが2つの園に所属する利用者を作る） | 「利用する園を選択」で園を切り替え、画面を移っても選んだ園のまま、member の園では管理画面を見せない、入力中の園の切替とナビ移動で確認ダイアログ、「編集を続ける」で入力と園はそのまま、破棄すると切り替わる・移動する |
 | `ai-mail-regenerate` | ai-compose | `--synthetic`、確認済み・園あり | 下書きの件名を編集して自動保存、「編集を引き継いで生成」で新しい run に編集を引き継ぐ、「以前の結果の編集へ戻る」で保存済み下書き、「新しい生成結果を使う」で生成した件名 |
+| `shared-artifacts-visibility` | shared-artifacts | `--synthetic`（シナリオが同じ園の owner と member を作る） | owner の「管理者に共有」と member の「園内に共有」、member の一覧にはサーバーが園全員の1件だけを返す、owner には2件、詳細は件名・本文の見出しでJSONや内部ID・AI結果へのリンクを出さない、「件名をコピー」、owner は他人の共有を解除できない、member の解除で両者の一覧から消える |

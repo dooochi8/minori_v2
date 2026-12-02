@@ -1,0 +1,94 @@
+.shared-artifacts-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.6rem;
+  color: var(--app-muted);
+  font-size: 0.8125rem;
+}
+
+.shared-artifacts-badge {
+  padding: 0.1rem 0.5rem;
+  border: 1px solid var(--app-line);
+  border-radius: 999px;
+  color: var(--app-ink);
+  background: var(--app-surface-soft);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.shared-artifacts-badge--administrators {
+  border-color: var(--app-control-line);
+  background: var(--app-highlight);
+}
+
+.shared-artifacts-author--away {
+  font-weight: 700;
+}
+
+.shared-artifacts-detail__date {
+  margin: 0.5rem 0 0;
+  color: var(--app-muted);
+  font-size: 0.8125rem;
+}
+
+.shared-artifacts-copy {
+  padding: 1rem 1.25rem 1.1rem;
+  border-top: 1px solid var(--app-line);
+}
+
+.shared-artifacts-copy__buttons,
+.shared-artifacts-revoke__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.shared-artifacts-copy__buttons button,
+.shared-artifacts-revoke__actions button {
+  width: auto;
+  min-height: 2.75rem;
+  margin: 0;
+  padding: 0.6rem 1rem;
+}
+
+.shared-artifacts-copy__status {
+  min-height: 1.5rem;
+  margin: 0.6rem 0 0;
+  color: var(--app-muted);
+  font-size: 0.8125rem;
+}
+
+.shared-artifacts-revoke {
+  margin-top: 2rem;
+  padding: 1.1rem 1.2rem;
+  border: 1px solid var(--app-line);
+  border-radius: 1rem;
+  background: var(--app-surface);
+}
+
+.shared-artifacts-revoke h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.shared-artifacts-revoke p {
+  margin: 0.5rem 0 0.9rem;
+  color: var(--app-muted);
+  font-size: 0.875rem;
+  line-height: 1.7;
+}
+
+.shared-artifacts-inline-error {
+  margin: 0.8rem 0;
+  color: var(--app-error-ink);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+@media (max-width: 32rem) {
+  .shared-artifacts-copy__buttons button,
+  .shared-artifacts-revoke__actions button {
+    flex: 1 1 100%;
+  }
+}

@@ -702,6 +702,73 @@
       }
     },
     {
+      "id": "shared",
+      "path": "/shared",
+      "module": "apps/client/app/routes/shared.tsx",
+      "title": "園の共有 | minori",
+      "description": "園内で共有された成果物の一覧",
+      "features": [],
+      "recipes": [
+        ".agents/skills/verify/features/shared-artifacts.md"
+      ],
+      "components": [],
+      "sharedComponents": [
+        "apps/client/app/ai-results/components.tsx",
+        "apps/client/app/app-shell.tsx",
+        "apps/client/app/consent/components.tsx",
+        "apps/client/app/garden-selector.tsx",
+        "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/shared-artifacts/components.tsx",
+        "apps/client/app/text-result/components.tsx"
+      ],
+      "ui": {
+        "headings": [
+          "園の共有",
+          "共有された成果物"
+        ],
+        "buttons": [
+          "もう一度取得する"
+        ],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
+      "id": "shared-artifact",
+      "path": "/shared/:shareId",
+      "module": "apps/client/app/routes/shared-artifact.tsx",
+      "title": "共有された成果物 | minori",
+      "description": "園内で共有された成果物の内容",
+      "features": [],
+      "recipes": [
+        ".agents/skills/verify/features/shared-artifacts.md"
+      ],
+      "components": [],
+      "sharedComponents": [
+        "apps/client/app/ai-results/components.tsx",
+        "apps/client/app/app-shell.tsx",
+        "apps/client/app/consent/components.tsx",
+        "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/shared-artifacts/components.tsx",
+        "apps/client/app/text-result/components.tsx"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [
+          "もう一度取得する",
+          "園情報を再取得する"
+        ],
+        "labels": [],
+        "ariaLabels": [
+          "対象の園"
+        ],
+        "links": [
+          "/shared"
+        ]
+      }
+    },
+    {
       "id": "verify-email",
       "path": "/verify-email",
       "module": "apps/client/app/routes/verify-email.tsx",
@@ -768,6 +835,10 @@
           "to": "/runs"
         },
         {
+          "label": "園の共有",
+          "to": "/shared"
+        },
+        {
           "label": "設定",
           "to": "/settings"
         }
@@ -789,6 +860,10 @@
           "to": "/runs"
         },
         {
+          "label": "園の共有",
+          "to": "/shared"
+        },
+        {
           "label": "設定",
           "to": "/settings"
         }
@@ -802,7 +877,9 @@
         "illust",
         "nurie",
         "run",
-        "runs"
+        "runs",
+        "shared",
+        "shared-artifact"
       ],
       "ui": {
         "headings": [
@@ -833,6 +910,8 @@
         "runs",
         "seisaku",
         "settings",
+        "shared",
+        "shared-artifact",
         "usage",
         "youroku"
       ],
@@ -859,7 +938,8 @@
           "/members",
           "/register",
           "/runs",
-          "/settings"
+          "/settings",
+          "/shared"
         ]
       }
     },
@@ -879,6 +959,8 @@
         "runs",
         "seisaku",
         "settings",
+        "shared",
+        "shared-artifact",
         "usage",
         "youroku"
       ],
@@ -909,6 +991,7 @@
         "nurie",
         "runs",
         "seisaku",
+        "shared",
         "usage",
         "youroku"
       ],
@@ -932,7 +1015,9 @@
         "illust",
         "nurie",
         "run",
-        "runs"
+        "runs",
+        "shared",
+        "shared-artifact"
       ],
       "ui": {
         "headings": [],
@@ -942,6 +1027,33 @@
         "labels": [],
         "ariaLabels": [],
         "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/shared-artifacts/components.tsx",
+      "usedBy": [
+        "shared",
+        "shared-artifact"
+      ],
+      "ui": {
+        "headings": [
+          "共有された内容",
+          "共有の解除"
+        ],
+        "buttons": [
+          "すべてコピー",
+          "やめる",
+          "をコピー",
+          "共有を解除"
+        ],
+        "labels": [],
+        "ariaLabels": [
+          "コピー",
+          "園の共有一覧"
+        ],
+        "links": [
+          "/shared"
+        ]
       }
     },
     {
@@ -982,7 +1094,9 @@
         "illust",
         "nurie",
         "run",
-        "runs"
+        "runs",
+        "shared",
+        "shared-artifact"
       ],
       "ui": {
         "headings": [],
@@ -1102,6 +1216,15 @@
       "screens": [
         "settings",
         "usage"
+      ]
+    },
+    {
+      "file": ".agents/skills/verify/features/shared-artifacts.md",
+      "feature": "shared-artifacts",
+      "title": "園の共有（一覧と詳細）",
+      "screens": [
+        "shared",
+        "shared-artifact"
       ]
     }
   ],

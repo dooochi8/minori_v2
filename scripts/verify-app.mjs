@@ -177,6 +177,14 @@ function sqlString(value) {
   return `'${String(value).replaceAll("'", "''")}'`;
 }
 
+export function membershipStatements({ email, role, organizationId, memberId, now }) {
+  if (!ROLES.includes(role)) throw new Error(`--role は ${ROLES.join(" / ")} のいずれか: ${role}`);
+  return [
+    `INSERT INTO member (id, organization_id, user_id, role, created_at) SELECT ${sqlString(memberId)}, ${sqlString(organizationId)}, id, ${sqlString(role)}, ${now} FROM user WHERE email = ${sqlString(email)};`,
+    `INSERT INTO membership_states (member_id, organization_id, user_id, status, created_at_ms, updated_at_ms) SELECT ${sqlString(memberId)}, ${sqlString(organizationId)}, id, 'active', ${now}, ${now} FROM user WHERE email = ${sqlString(email)};`,
+  ];
+}
+
 export function seedStatements({ email, verified, garden, role, organizationId, memberId, slug, now }) {
   const statements = [];
   if (verified) statements.push(`UPDATE user SET email_verified = 1 WHERE email = ${sqlString(email)};`);
@@ -185,8 +193,7 @@ export function seedStatements({ email, verified, garden, role, organizationId, 
     statements.push(
       `INSERT INTO organization (id, name, slug, created_at) VALUES (${sqlString(organizationId)}, ${sqlString(garden)}, ${sqlString(slug)}, ${now});`,
       `INSERT INTO organization_states (organization_id, status, created_at_ms, updated_at_ms) VALUES (${sqlString(organizationId)}, 'active', ${now}, ${now});`,
-      `INSERT INTO member (id, organization_id, user_id, role, created_at) SELECT ${sqlString(memberId)}, ${sqlString(organizationId)}, id, ${sqlString(role)}, ${now} FROM user WHERE email = ${sqlString(email)};`,
-      `INSERT INTO membership_states (member_id, organization_id, user_id, status, created_at_ms, updated_at_ms) SELECT ${sqlString(memberId)}, ${sqlString(organizationId)}, id, 'active', ${now}, ${now} FROM user WHERE email = ${sqlString(email)};`,
+      ...membershipStatements({ email, role, organizationId, memberId, now }),
     );
   }
   return statements;
@@ -443,6 +450,11 @@ function addGarden(run, email, { garden, role = "owner" }) {
   return { organizationId, name: garden, role };
 }
 
+function addMembership(run, email, { organizationId, name, role = "member" }) {
+  executeD1(run, membershipStatements({ email, role, organizationId, memberId: randomUUID(), now: Date.now() }).join(" "));
+  return { organizationId, name, role };
+}
+
 async function currentConsentVersions() {
   const contracts = await import(pathToFileURL(path.join(repositoryRoot, "packages/contracts/dist/index.js")).href);
   return contracts.CURRENT_CONSENT_VERSIONS;
@@ -575,7 +587,8 @@ async function runScenario(name, options) {
     const outbox = (kind, recipient) => latestOutboxUrl(run, kind, recipient);
     const seed = (seedOptions) => createAccount(run, seedOptions);
     const joinGarden = (member, gardenOptions) => addGarden(run, member.email, gardenOptions);
-    await scenario.default({ page, context, run, step, login, account, outbox, seed, joinGarden, options, expect: assertion });
+    const addMember = (member, garden, role = "member") => addMembership(run, member.email, { organizationId: garden.organizationId, name: garden.name, role });
+    await scenario.default({ page, context, run, step, login, account, outbox, seed, joinGarden, addMember, options, expect: assertion });
   } catch (error) {
     result.status = "failed";
     result.error = error.stack ?? String(error);

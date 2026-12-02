@@ -26,13 +26,15 @@
 | `image-prep` | `/image-prep` | 画像を準備 \| minori | — | [ai-compose](../../.agents/skills/verify/features/ai-compose.md) |
 | `runs` | `/runs` | AI結果 \| minori | — | [ai-results](../../.agents/skills/verify/features/ai-results.md) |
 | `run` | `/runs/:runId` | AI結果の詳細 \| minori | — | [ai-results](../../.agents/skills/verify/features/ai-results.md) |
+| `shared` | `/shared` | 園の共有 \| minori | — | [shared-artifacts](../../.agents/skills/verify/features/shared-artifacts.md) |
+| `shared-artifact` | `/shared/:shareId` | 共有された成果物 \| minori | — | [shared-artifacts](../../.agents/skills/verify/features/shared-artifacts.md) |
 | `verify-email` | `/verify-email` | メールアドレスの確認 \| minori | — | [auth](../../.agents/skills/verify/features/auth.md) |
 | `legal` | `/legal/:document` | 利用規約とプライバシーポリシー \| minori | — | [auth](../../.agents/skills/verify/features/auth.md) |
 
 ## ナビゲーション
 
-- メインナビゲーション: 「ホーム」→ `/`、「園の管理」→ `/members`、「AI結果」→ `/runs`、「設定」→ `/settings`
-- モバイルナビゲーション: 「ホーム」→ `/`、「園の管理」→ `/members`、「AI結果」→ `/runs`、「設定」→ `/settings`
+- メインナビゲーション: 「ホーム」→ `/`、「園の管理」→ `/members`、「AI結果」→ `/runs`、「園の共有」→ `/shared`、「設定」→ `/settings`
+- モバイルナビゲーション: 「ホーム」→ `/`、「園の管理」→ `/members`、「AI結果」→ `/runs`、「園の共有」→ `/shared`、「設定」→ `/settings`
 
 ## Feature Manifest
 
@@ -259,6 +261,32 @@
 - aria-label: `対象の園`
 - リンク先: —
 
+### `shared` — 園の共有 | minori
+
+- パス: `/shared`
+- 説明: 園内で共有された成果物の一覧
+- モジュール: `apps/client/app/routes/shared.tsx`
+- 専用部品: —
+- 共通部品: `apps/client/app/ai-results/components.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/image-generation/components.tsx`、`apps/client/app/shared-artifacts/components.tsx`、`apps/client/app/text-result/components.tsx`
+- 見出し: `園の共有`、`共有された成果物`
+- ボタン: `もう一度取得する`
+- ラベル: —
+- aria-label: —
+- リンク先: —
+
+### `shared-artifact` — 共有された成果物 | minori
+
+- パス: `/shared/:shareId`
+- 説明: 園内で共有された成果物の内容
+- モジュール: `apps/client/app/routes/shared-artifact.tsx`
+- 専用部品: —
+- 共通部品: `apps/client/app/ai-results/components.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/image-generation/components.tsx`、`apps/client/app/shared-artifacts/components.tsx`、`apps/client/app/text-result/components.tsx`
+- 見出し: —
+- ボタン: `もう一度取得する`、`園情報を再取得する`
+- ラベル: —
+- aria-label: `対象の園`
+- リンク先: `/shared`
+
 ### `verify-email` — メールアドレスの確認 | minori
 
 - パス: `/verify-email`
@@ -289,7 +317,7 @@
 
 ### `apps/client/app/ai-results/components.tsx`
 
-- 使う画面: `illust`、`nurie`、`run`、`runs`
+- 使う画面: `illust`、`nurie`、`run`、`runs`、`shared`、`shared-artifact`
 - 見出し: `結果本文`
 - ボタン: —
 - ラベル: —
@@ -298,16 +326,16 @@
 
 ### `apps/client/app/app-shell.tsx`
 
-- 使う画面: `home`、`illust`、`image-prep`、`invitation`、`login`、`mail`、`members`、`nurie`、`run`、`runs`、`seisaku`、`settings`、`usage`、`youroku`
+- 使う画面: `home`、`illust`、`image-prep`、`invitation`、`login`、`mail`、`members`、`nurie`、`run`、`runs`、`seisaku`、`settings`、`shared`、`shared-artifact`、`usage`、`youroku`
 - 見出し: `ログイン状態を確認しています`、`ログイン状態を確認できません`、`端末の下書きを確認できません`、`毎日のことばを、安心して育てる。`
 - ボタン: `もう一度確認する`
 - ラベル: —
 - aria-label: `minori ホーム`、`メインナビゲーション`、`モバイルナビゲーション`、`設定を開く`
-- リンク先: `/`、`/login`、`/members`、`/register`、`/runs`、`/settings`
+- リンク先: `/`、`/login`、`/members`、`/register`、`/runs`、`/settings`、`/shared`
 
 ### `apps/client/app/consent/components.tsx`
 
-- 使う画面: `home`、`illust`、`image-prep`、`invitation`、`login`、`mail`、`members`、`nurie`、`register`、`run`、`runs`、`seisaku`、`settings`、`usage`、`youroku`
+- 使う画面: `home`、`illust`、`image-prep`、`invitation`、`login`、`mail`、`members`、`nurie`、`register`、`run`、`runs`、`seisaku`、`settings`、`shared`、`shared-artifact`、`usage`、`youroku`
 - 見出し: `利用規約とプライバシー`、`利用規約とプライバシーポリシーへの同意`
 - ボタン: `やめる`、`撤回してログアウト`
 - ラベル: —
@@ -316,7 +344,7 @@
 
 ### `apps/client/app/garden-selector.tsx`
 
-- 使う画面: `home`、`illust`、`image-prep`、`mail`、`members`、`nurie`、`runs`、`seisaku`、`usage`、`youroku`
+- 使う画面: `home`、`illust`、`image-prep`、`mail`、`members`、`nurie`、`runs`、`seisaku`、`shared`、`usage`、`youroku`
 - 見出し: `所属する園`
 - ボタン: `もう一度確認する`
 - ラベル: `利用する園を選択`
@@ -325,12 +353,21 @@
 
 ### `apps/client/app/image-generation/components.tsx`
 
-- 使う画面: `illust`、`nurie`、`run`、`runs`
+- 使う画面: `illust`、`nurie`、`run`、`runs`、`shared`、`shared-artifact`
 - 見出し: —
 - ボタン: `画像を再読込`
 - ラベル: —
 - aria-label: —
 - リンク先: —
+
+### `apps/client/app/shared-artifacts/components.tsx`
+
+- 使う画面: `shared`、`shared-artifact`
+- 見出し: `共有された内容`、`共有の解除`
+- ボタン: `すべてコピー`、`やめる`、`をコピー`、`共有を解除`
+- ラベル: —
+- aria-label: `コピー`、`園の共有一覧`
+- リンク先: `/shared`
 
 ### `apps/client/app/shared-form/persistent-editor.tsx`
 
@@ -343,7 +380,7 @@
 
 ### `apps/client/app/text-result/components.tsx`
 
-- 使う画面: `illust`、`nurie`、`run`、`runs`
+- 使う画面: `illust`、`nurie`、`run`、`runs`、`shared`、`shared-artifact`
 - 見出し: —
 - ボタン: —
 - ラベル: —
