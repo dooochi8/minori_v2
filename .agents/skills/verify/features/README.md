@@ -68,3 +68,4 @@
 | `ai-mail-regenerate` | ai-compose | `--synthetic`、確認済み・園あり | 下書きの件名を編集して自動保存、「編集を引き継いで生成」で新しい run に編集を引き継ぐ、「以前の結果の編集へ戻る」で保存済み下書き、「新しい生成結果を使う」で生成した件名 |
 | `ai-runs-filter` | ai-results | `--synthetic`、確認済み・園あり | メールを1件生成、`runs` の条件なしの問い合わせは `limit` だけ、AI App「製作レシピ」でサーバーへ `feature` を送り0件の表示、「メール返信」と今日の開始日で実行が並ぶ、明日の開始日で0件、開始日が終了日より後なら問い合わせずに「期間を確認してください」、「絞り込みを解除」で条件なしに戻る |
 | `shared-artifacts-visibility` | shared-artifacts | `--synthetic`（シナリオが同じ園の owner と member を作る） | owner の「管理者に共有」と member の「園内に共有」、member の一覧にはサーバーが園全員の1件だけを返す、owner には2件、詳細は件名・本文の見出しでJSONや内部ID・AI結果へのリンクを出さない、「件名をコピー」、owner は他人の共有を解除できない、member の解除で両者の一覧から消える |
+| `retention-change` | settings-usage | `--synthetic`（シナリオが同じ園の owner と member を作る） | owner が「会話の保持期間」で30日を選び「影響を確認する」→「この内容で変更を予約」で予約中の表示（現在は365日のまま）、member の設定には変更欄がなく `PATCH` は403、owner の「予約を取り消す」で取消 |
