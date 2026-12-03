@@ -1505,7 +1505,7 @@ paths:
     get:
       operationId: listSharedArtifacts
       summary: 園の共有一覧
-      description: 可視範囲だけを返す。organizationの共有は在籍メンバーに見える。administratorsの共有はowner、admin、在籍中の作成者に見える。visibilityでさらに絞る。cursorは続きの位置。非所属または不明な園は404。未実装。
+      description: 可視範囲だけを返す。organizationの共有は在籍メンバーに見える。administratorsの共有はowner、admin、在籍中の作成者に見える。visibilityでさらに絞る。新しい順に20件ずつ返し、cursorは続きの位置。解除済みと保持期限切れは含めない。非所属または不明な園は404。
       parameters:
       - name: organizationId
         in: path
@@ -2425,11 +2425,13 @@ components:
       required:
       - id
       - organization_id
+      - feature_id
       - visibility
       - status
       - content
       - file_ids
       - author_display
+      - viewer_is_author
       - created_at
       - retention_expires_at
       properties:
@@ -2437,6 +2439,9 @@ components:
           type: string
         organization_id:
           type: string
+        feature_id:
+          type: string
+          description: 共有元のフォーム型AI App。本文を項目ごとに表示するために使う。
         visibility:
           enum:
           - organization
@@ -2470,6 +2475,9 @@ components:
               type:
               - string
               - 'null'
+        viewer_is_author:
+          type: boolean
+          description: 閲覧者が在籍中の作成者本人で、共有が有効なときだけtrue。作成者本人の解除操作を出す判定に使う。退園前に作った共有は再入園後もfalse（D-8-1）。
         created_at:
           type: string
           format: date-time

@@ -56,6 +56,7 @@ node scripts/verify-app.mjs run <シナリオ名|ファイル.mjs> [--viewport 3
 | `logout()` | `/login` の「この端末からログアウト」でログアウトし、ボタン「ログイン」が出るまで待つ |
 | `registerVerified({ name, email, password })` | `--synthetic` のrunで、画面から登録し、受信箱の確認リンクで確認してログインする |
 | `expect(条件, 文言)` | 条件が偽なら失敗にする |
+| `seed(options)`、`joinGarden(利用者, { garden, role })`、`addMember(利用者, 園, 役割)` | シナリオの中で利用者を作る、その利用者の新しい園を作る、既存の園（`seed` の戻り値の `garden`）へ所属を足す |
 | `outbox(種類, 宛先)` | `--synthetic` のrunで、受信箱の最新のリンク（`verification` または `invitation`）を相対URLで返す |
 | `run`、`options` | `run.json` の内容とコマンドの引数 |
 

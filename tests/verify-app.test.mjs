@@ -33,6 +33,7 @@ import {
   wranglerCommand,
   runPaths,
   scenariosDirectory,
+  membershipStatements,
   seedStatements,
   summarizeVerifyLog,
   syntheticEntrySource,
@@ -101,6 +102,15 @@ test("前提データのSQLは値をエスケープし、未知の役割を拒�
   assert.deepEqual(seedStatements({ email: "a@example.invalid", verified: false, garden: null }), []);
   assert.throws(() => seedStatements({ email: "a", verified: false, garden: "園", role: "root" }), /owner \/ admin \/ member/u);
   assert.deepEqual(ROLES, ["owner", "admin", "member"]);
+});
+
+test("既存の園へ所属を足すSQLは園を作らず、値をエスケープして未知の役割を拒否する", () => {
+  const statements = membershipStatements({ email: "o'neil@example.invalid", role: "member", organizationId: "org-'1", memberId: "mem-2", now: 2 });
+  assert.equal(statements.length, 2);
+  assert.ok(statements[0].startsWith("INSERT INTO member ") && statements[1].startsWith("INSERT INTO membership_states "));
+  assert.ok(statements.every((statement) => statement.includes("'org-''1'") && statement.includes("'o''neil@example.invalid'")));
+  assert.ok(!statements.some((statement) => statement.includes("INSERT INTO organization")));
+  assert.throws(() => membershipStatements({ email: "a", role: "root", organizationId: "org", memberId: "m", now: 1 }), /owner \/ admin \/ member/u);
 });
 
 test("cleanup 済みの run は doctor が操作対象として認めない", async () => {

@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
-import { decodeTextDraftFields, TEXT_FIELDS, type TextDocument, type TextVersion, type TextShareVisibility, type TextFeatureId } from "@minori/contracts";
-import { TextClientError, type TextClient, type TextSnapshot } from "../text-generation/client.js";
+import { decodeTextDraftFields, TEXT_FIELDS, type TextDocument, type TextVersion, type TextShare, type TextShareVisibility, type TextFeatureId } from "@minori/contracts";
+import { TextClientError, type TextClient } from "../text-generation/client.js";
 import { useKeyedLayoutSubscription } from "../platform/use-keyed-subscription.js";
 import { useLatest } from "../platform/use-latest.js";
 import { useScheduledTask } from "../platform/use-scheduled-task.js";
@@ -19,7 +19,7 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
   readonly copyFields?: readonly TextField<NoInfer<F>>[]; readonly onUnauthorized?: () => void;
 }) {
   const { client, artifactId } = target;
-  type EditorRecord = { target: TextEditorTarget<F>; document: TextDocument; text: string; versions: readonly TextVersion[]; snapshot: TextSnapshot | null };
+  type EditorRecord = { target: TextEditorTarget<F>; document: TextDocument; text: string; versions: readonly TextVersion[]; snapshot: TextShare | null };
   const [record, setRecord] = useState<EditorRecord | null>(null);
   const [error, setError] = useState<{ target: TextEditorTarget<F>; message: string } | null>(null);
   const [copyError, setCopyError] = useState<{ target: TextEditorTarget<F>; message: string } | null>(null);
