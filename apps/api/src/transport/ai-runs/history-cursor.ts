@@ -1,18 +1,39 @@
+import { isCanonicalUtc } from "./canonical-utc.js";
+import { sameAiRunHistoryFilter, type AiRunHistoryFilter } from "./history-filter.js";
+
+const CURSOR_VERSION = 3;
+const NO_FILTER_FIELDS = { feature: null, from: null, to: null } as const;
+
+interface CursorFields {
+  readonly v?: unknown;
+  readonly updatedAt?: unknown;
+  readonly runId?: unknown;
+  readonly feature?: unknown;
+  readonly featureId?: unknown;
+  readonly from?: unknown;
+  readonly to?: unknown;
+}
+
+function filterFields(candidate: CursorFields): { feature: unknown; from: unknown; to: unknown } | null {
+  switch (candidate.v) {
+    case 1:
+      return NO_FILTER_FIELDS;
+    case 2:
+      return candidate.featureId === null && candidate.from === null && candidate.to === null ? NO_FILTER_FIELDS : null;
+    case CURSOR_VERSION:
+      return { feature: candidate.feature, from: candidate.from, to: candidate.to };
+    default:
+      return null;
+  }
+}
+
 const MAX_RUN_ID_LENGTH = 128;
 const MAX_CURSOR_LENGTH = 512;
 
 export interface AiRunHistoryCursor {
   readonly updatedAt: string;
   readonly runId: string;
-}
-
-function isCanonicalUtc(value: unknown): value is string {
-  return (
-    typeof value === "string" &&
-    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(value) &&
-    Number.isFinite(Date.parse(value)) &&
-    new Date(Date.parse(value)).toISOString() === value
-  );
+  readonly filter: AiRunHistoryFilter;
 }
 
 function isRunId(value: unknown): value is string {
@@ -48,9 +69,12 @@ export function encodeAiRunHistoryCursor(cursor: AiRunHistoryCursor): string {
     throw new Error("AI Run history cursor is invalid");
   }
   const encoded = encodeBase64Url(JSON.stringify({
-    v: 1,
+    v: CURSOR_VERSION,
     updatedAt: cursor.updatedAt,
     runId: cursor.runId,
+    feature: cursor.filter.feature,
+    from: cursor.filter.from,
+    to: cursor.filter.to,
   }));
   if (encoded.length > MAX_CURSOR_LENGTH) {
     throw new Error("AI Run history cursor is too large");
@@ -58,7 +82,10 @@ export function encodeAiRunHistoryCursor(cursor: AiRunHistoryCursor): string {
   return encoded;
 }
 
-export function decodeAiRunHistoryCursor(value: unknown): AiRunHistoryCursor | null {
+export function decodeAiRunHistoryCursor(
+  value: unknown,
+  expectedFilter: AiRunHistoryFilter,
+): AiRunHistoryCursor | null {
   if (typeof value !== "string" || value.length === 0 || value.length > MAX_CURSOR_LENGTH) {
     return null;
   }
@@ -67,10 +94,17 @@ export function decodeAiRunHistoryCursor(value: unknown): AiRunHistoryCursor | n
   try {
     const parsed: unknown = JSON.parse(decoded);
     if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
-    const candidate = parsed as { v?: unknown; updatedAt?: unknown; runId?: unknown };
-    return candidate.v === 1 && isCanonicalUtc(candidate.updatedAt) && isRunId(candidate.runId)
-      ? { updatedAt: candidate.updatedAt, runId: candidate.runId }
-      : null;
+    const candidate: CursorFields = parsed;
+    const filter = filterFields(candidate);
+    if (
+      filter === null ||
+      !isCanonicalUtc(candidate.updatedAt) ||
+      !isRunId(candidate.runId) ||
+      !sameAiRunHistoryFilter(filter, expectedFilter)
+    ) {
+      return null;
+    }
+    return { updatedAt: candidate.updatedAt, runId: candidate.runId, filter: expectedFilter };
   } catch {
     return null;
   }

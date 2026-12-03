@@ -30,6 +30,7 @@
 | `shared-artifact` | `/shared/:shareId` | 共有された成果物 \| minori | — | [shared-artifacts](../../.agents/skills/verify/features/shared-artifacts.md) |
 | `verify-email` | `/verify-email` | メールアドレスの確認 \| minori | — | [auth](../../.agents/skills/verify/features/auth.md) |
 | `legal` | `/legal/:document` | 利用規約とプライバシーポリシー \| minori | — | [auth](../../.agents/skills/verify/features/auth.md) |
+| `not-found` | `/*` | ページが見つかりません \| minori | — | [home-shell](../../.agents/skills/verify/features/home-shell.md) |
 
 ## ナビゲーション
 
@@ -244,7 +245,7 @@
 - 共通部品: `apps/client/app/ai-results/components.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/image-generation/components.tsx`、`apps/client/app/text-result/components.tsx`
 - 見出し: `AI結果`、`最近の実行`
 - ボタン: `もう一度取得する`、`絞り込みを解除`、`最新の履歴を取得`
-- ラベル: `AI App`、`処理状態`、`履歴を絞り込む`
+- ラベル: `AI App`、`開始日`、`終了日`、`処理状態`、`履歴を絞り込む`
 - aria-label: —
 - リンク先: —
 
@@ -308,6 +309,19 @@
 - 専用部品: —
 - 共通部品: —
 - 見出し: `文書が見つかりません`
+- ボタン: —
+- ラベル: —
+- aria-label: —
+- リンク先: `/`
+
+### `not-found` — ページが見つかりません | minori
+
+- パス: `/*`
+- 説明: —
+- モジュール: `apps/client/app/routes/not-found.tsx`
+- 専用部品: `apps/client/app/route-fallback.tsx`
+- 共通部品: —
+- 見出し: —
 - ボタン: —
 - ラベル: —
 - aria-label: —

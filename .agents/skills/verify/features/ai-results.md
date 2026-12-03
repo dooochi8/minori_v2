@@ -5,12 +5,12 @@ screens: runs, run
 
 # AI結果（履歴と詳細）
 
-利用者は自分の園のAI実行履歴を一覧し、機能と状態で絞り込み、詳細を開く。精算が確認できた結果だけを入力画面へ明示的に取り込める。
+利用者は自分の園のAI実行履歴を一覧し、機能・期間・状態で絞り込み、詳細を開く。精算が確認できた結果だけを入力画面へ明示的に取り込める。
 
 ## Sub-features
 
 - `runs-list` 見出し「AI結果」「最近の実行」の一覧。ボタン「最新の履歴を取得」。
-- `runs-filter` 機能×状態の絞り込みとボタン「絞り込みを解除」。読込済みの範囲を絞り込む。
+- `runs-filter` AI App・開始日・終了日・処理状態の絞り込みとボタン「絞り込みを解除」。AI App と期間はサーバーへ問い合わせ、処理状態は読込済みの範囲を絞り込む。開始日が終了日より後なら問い合わせずに「期間を確認してください」を出す。
 - `runs-empty` 履歴が0件のときの表示と、失敗時の「もう一度取得する」。
 - `run-detail` `/runs/:runId` の詳細。園の確認（`aria-label="対象の園"`）と「園情報を再取得する」。
 
@@ -27,6 +27,7 @@ Preconditions:
 
 - **一覧の到達。** `node scripts/verify-app.mjs run screens-smoke`。`runs` のタイトルとスクリーンショットを残す。seed した園には実行がないため、0件の表示になる。
 - **一覧と詳細。** `launch --synthetic` のrunで `node scripts/verify-app.mjs run ai-mail-generate`。生成した実行が `runs` の「AI実行履歴」に並び、項目から `run` を開くと「結果本文」に合成Providerの出力が「件名」「本文」の見出しつきで出る。JSONの記号と内部の参照ID（`local-result:…`）は出ない。通常の `launch` では実行を作れないため、`run` 画面は未対応と報告する。
+- **絞り込み。** `launch --synthetic` のrunで `node scripts/verify-app.mjs run ai-runs-filter`。メールを1件生成してから `runs` で AI App と期間を変え、履歴の問い合わせ（`GET …/ai-runs`）に `feature`・`from`・`to`（JSTの0時をUTCで表したdate-time）が付くこと、0件の表示、期間の順序の誤り、解除を確かめる。
 
 ## Gotchas
 

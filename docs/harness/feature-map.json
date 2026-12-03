@@ -663,6 +663,8 @@
         ],
         "labels": [
           "AI App",
+          "開始日",
+          "終了日",
           "処理状態",
           "履歴を絞り込む"
         ],
@@ -809,6 +811,30 @@
         "headings": [
           "文書が見つかりません"
         ],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": [
+          "/"
+        ]
+      }
+    },
+    {
+      "id": "not-found",
+      "path": "/*",
+      "module": "apps/client/app/routes/not-found.tsx",
+      "title": "ページが見つかりません | minori",
+      "description": null,
+      "features": [],
+      "recipes": [
+        ".agents/skills/verify/features/home-shell.md"
+      ],
+      "components": [
+        "apps/client/app/route-fallback.tsx"
+      ],
+      "sharedComponents": [],
+      "ui": {
+        "headings": [],
         "buttons": [],
         "labels": [],
         "ariaLabels": [],
@@ -1206,7 +1232,8 @@
       "feature": "home-shell",
       "title": "ホームとアプリの枠",
       "screens": [
-        "home"
+        "home",
+        "not-found"
       ]
     },
     {
