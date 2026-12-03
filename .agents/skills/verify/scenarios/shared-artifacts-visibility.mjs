@@ -36,23 +36,22 @@ async function switchUser(page, context, login, user, expect) {
   await page.getByRole("heading", { name: "使いたいサポートを選ぶ", exact: true }).waitFor();
 }
 
-function nextListBody(page) {
-  return new Promise((resolve, reject) => {
-    const onResponse = (response) => {
-      if (!/\/organizations\/[^/]+\/shared-artifacts$/u.test(new URL(response.url()).pathname)) return;
-      page.off("response", onResponse);
-      response.json().then(resolve, reject);
-    };
-    page.on("response", onResponse);
-  });
+async function serverItems(page, organizationId) {
+  return page.evaluate(async (id) => {
+    const response = await fetch(`/api/v1/organizations/${encodeURIComponent(id)}/shared-artifacts`, {
+      credentials: "same-origin",
+      headers: { "X-Minori-Organization-Id": id },
+    });
+    return { status: response.status, items: (await response.json()).items };
+  }, organizationId);
 }
 
-async function openShared(page) {
-  const listBody = nextListBody(page);
+async function openShared(page, organizationId, expect) {
   await page.getByRole("navigation").filter({ visible: true }).getByRole("link", { name: "園の共有", exact: true }).click();
-  const body = await listBody;
   await page.getByRole("heading", { name: "園の共有", exact: true, level: 1 }).waitFor();
-  return { body, list: page.getByRole("list", { name: "園の共有一覧" }) };
+  const server = await serverItems(page, organizationId);
+  expect(server.status === 200, `共有一覧のAPIは200のはず: ${server.status}`);
+  return { body: server, list: page.getByRole("list", { name: "園の共有一覧" }) };
 }
 
 export default async function sharedArtifactsVisibility({ page, context, run, step, login, seed, addMember, expect }) {
@@ -71,7 +70,7 @@ export default async function sharedArtifactsVisibility({ page, context, run, st
 
   await page.goto("/");
   await page.getByRole("heading", { name: "使いたいサポートを選ぶ", exact: true }).waitFor();
-  const memberView = await openShared(page);
+  const memberView = await openShared(page, owner.garden.organizationId, expect);
   const memberBody = memberView.body;
   expect(memberBody.items.length === 1 && memberBody.items[0].visibility === "organization", `member にはサーバーが園全員の共有だけを返すはず: ${JSON.stringify(memberBody.items.map((item) => item.visibility))}`);
   await memberView.list.waitFor();
@@ -97,7 +96,7 @@ export default async function sharedArtifactsVisibility({ page, context, run, st
   const detailUrl = page.url();
 
   await switchUser(page, context, login, owner, expect);
-  const ownerView = await openShared(page);
+  const ownerView = await openShared(page, owner.garden.organizationId, expect);
   const ownerBody = ownerView.body;
   expect(ownerBody.items.length === 2, `owner には2件が返るはず: ${ownerBody.items.length}`);
   await ownerView.list.waitFor();
@@ -121,13 +120,13 @@ export default async function sharedArtifactsVisibility({ page, context, run, st
   await page.getByRole("heading", { name: "共有を解除しました", exact: true }).waitFor();
   await step("shared-artifact › ボタン「共有を解除」→「解除する」（member）", { screen: "shared-artifact" });
 
-  const afterRevoke = await openShared(page);
+  const afterRevoke = await openShared(page, owner.garden.organizationId, expect);
   expect(afterRevoke.body.items.length === 0, "解除した共有は一覧に返らないはず");
   await page.getByRole("heading", { name: "まだ共有はありません", exact: true }).waitFor();
   await step("shared › 解除後の member は0件", { screen: "shared" });
 
   await switchUser(page, context, login, owner, expect);
-  const ownerAfter = await openShared(page);
+  const ownerAfter = await openShared(page, owner.garden.organizationId, expect);
   const ownerAfterBody = ownerAfter.body;
   expect(ownerAfterBody.items.length === 1 && ownerAfterBody.items[0].visibility === "administrators", "owner にも解除した共有は返らないはず");
   await ownerAfter.list.waitFor();
