@@ -30,10 +30,11 @@ const FAILURE_MESSAGES: Readonly<Record<Exclude<RetentionFailure, "signed_out">,
   unavailable: "保持期間の設定を変更できませんでした。時間をおいて再度お試しください。",
 };
 
-function previewSummary(days: ConversationRetentionDays, preview: RetentionPreview): string {
-  if (preview.affected_count === 0) {
-    return `既存のデータの保持期限は変わりません。発効後に作るデータから${days}日になります。`;
+function previewSummary(current: ConversationRetentionDays, days: ConversationRetentionDays, preview: RetentionPreview): string {
+  if (days > current) {
+    return `既存のデータの保持期限は延びません。発効後に作るデータから${days}日になります。`;
   }
+  if (preview.affected_count === 0) return "保持期限が短くなるデータはありません。";
   return `保持期限が短くなるデータは${preview.affected_count}件です。そのうち${preview.immediate_count}件は、発効した時点で削除の対象になります。`;
 }
 
@@ -164,7 +165,7 @@ export function RetentionSettingsCard({ organizationId, gardenName, onUnauthoriz
                 {step.kind === "previewed" || step.kind === "scheduling" ? (
                   <div className="retention-preview" role="status">
                     <p>{step.days}日に変更すると、{formatRetentionDateTime(step.preview.effective_at)}に発効します。</p>
-                    <p>{previewSummary(step.days, step.preview)}</p>
+                    <p>{previewSummary(load.policy.days, step.days, step.preview)}</p>
                     <div className="retention-actions">
                       <button type="button" disabled={busy} onClick={() => void schedule(step.days, step.preview, step.key)}>
                         {step.kind === "scheduling" ? "予約しています…" : "この内容で変更を予約"}

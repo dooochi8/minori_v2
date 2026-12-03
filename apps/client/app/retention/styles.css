@@ -32,3 +32,8 @@
   flex-wrap: wrap;
   gap: 0.5rem;
 }
+
+.retention-panel .secondary-button {
+  justify-self: start;
+  width: auto;
+}
