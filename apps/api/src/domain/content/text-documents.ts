@@ -10,9 +10,9 @@ import {
 
 import { readAiAuthorizationSnapshot, type AiAuthorizationSnapshot } from "../ai/authorization.js";
 import { authorizationGuardStatement } from "../ai/persistence-private.js";
+import { applyDueConversationRetention, retentionExpiry } from "../retention/conversation-retention.js";
 
 const DAY_MS = 86_400_000;
-export const TEXT_SHARE_RETENTION_DAYS = 365;
 
 export interface TextPrincipal { readonly sessionId: string; readonly userId: string }
 interface ShareViewer { readonly userId: string; readonly memberId: string }
@@ -286,8 +286,9 @@ export class TextDocumentsRepository {
   async createShare(artifactId: string, key: string, visibility: TextShareVisibility, draftRevision: number, draftId?: string): Promise<TextMutationReply> {
     const source = await this.source(artifactId);
     const auth = await this.authorization(source.organization_id);
+    const shareRetentionExpiresAt = retentionExpiry(this.nowEpochMs, await applyDueConversationRetention(this.database, auth.organizationId, this.nowEpochMs));
     return this.mutation(auth, key, ["create_share", artifactId, visibility, draftRevision, draftId ?? null],
-      new Date(this.nowEpochMs + TEXT_SHARE_RETENTION_DAYS * DAY_MS).toISOString(),
+      shareRetentionExpiresAt,
       async (metadata) => this.getShare(String(metadata.id)), async () => {
       const draft = await this.database.prepare("SELECT * FROM drafts WHERE run_id = ? AND user_id = ? AND retention_expires_at > ?")
         .bind(source.run_id, auth.userId, this.now).first<DraftRow>();
@@ -297,7 +298,7 @@ export class TextDocumentsRepository {
       const author = await this.database.prepare("SELECT name FROM user WHERE id = ?").bind(auth.userId).first<{ name: string }>();
       const row: ShareRow = { id: crypto.randomUUID(), organization_id: auth.organizationId, author_user_id: auth.userId,
         author_member_id: auth.memberId, feature_id: draft.feature_id, visibility, status: "active", text: draft.text,
-        created_at: this.now, retention_expires_at: new Date(this.nowEpochMs + TEXT_SHARE_RETENTION_DAYS * DAY_MS).toISOString(),
+        created_at: this.now, retention_expires_at: shareRetentionExpiresAt,
         author_name: author?.name ?? null, author_current_member_id: auth.memberId };
       const statements = [...this.assertion("EXISTS (SELECT 1 FROM drafts WHERE id = ? AND user_id = ? AND revision = ? AND retention_expires_at > ?)",
         [draft.id, auth.userId, draftRevision, this.now]),

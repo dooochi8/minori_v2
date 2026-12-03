@@ -98,11 +98,11 @@
 - パス: `/settings`
 - 説明: minoriの表示とSessionの設定
 - モジュール: `apps/client/app/routes/settings.tsx`
-- 専用部品: —
+- 専用部品: `apps/client/app/retention/components.tsx`
 - 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/consent/components.tsx`
-- 見出し: `プロフィール`、`ログアウト`、`園の利用状況`、`設定`、`表示テーマ`
-- ボタン: —
-- ラベル: `表示テーマを選択`
+- 見出し: `プロフィール`、`ログアウト`、`園の利用状況`、`会話の保持期間`、`設定`、`表示テーマ`
+- ボタン: `もう一度取得する`、`やめる`
+- ラベル: `新しい保持期間`、`表示テーマを選択`
 - aria-label: —
 - リンク先: `/usage`
 

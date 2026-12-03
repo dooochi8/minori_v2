@@ -1179,3 +1179,21 @@ export const consentRecords = sqliteTable("consent_records", {
   check("consent_records_version", sql`length(${table.consentVersion}) BETWEEN 1 AND 64`),
   check("consent_records_timestamps", sql`typeof(${table.recordedAtMs}) = 'integer' AND ${table.recordedAtMs} >= 0 AND (${table.withdrawnAtMs} IS NULL OR (typeof(${table.withdrawnAtMs}) = 'integer' AND ${table.withdrawnAtMs} >= ${table.recordedAtMs}))`),
 ]);
+
+export const organizationRetentionPolicies = sqliteTable("organization_retention_policies", {
+  organizationId: text("organization_id").primaryKey().references(() => organization.id, { onDelete: "cascade" }),
+  conversationDays: integer("conversation_days").notNull(),
+  pendingDays: integer("pending_days"),
+  pendingEffectiveAt: text("pending_effective_at"),
+  pendingRequestedAt: text("pending_requested_at"),
+  pendingRequestedByUserId: text("pending_requested_by_user_id"),
+  version: integer("version").notNull(),
+  updatedAt: text("updated_at").notNull(),
+}, (table) => [
+  check("organization_retention_policies_days", sql`${table.conversationDays} IN (30, 90, 180, 365, 730)`),
+  check("organization_retention_policies_version", sql`typeof(${table.version}) = 'integer' AND ${table.version} >= 1 AND length(${table.updatedAt}) = 24`),
+  check(
+    "organization_retention_policies_pending",
+    sql`(${table.pendingDays} IS NULL AND ${table.pendingEffectiveAt} IS NULL AND ${table.pendingRequestedAt} IS NULL AND ${table.pendingRequestedByUserId} IS NULL) OR (${table.pendingDays} IN (30, 90, 180, 365, 730) AND ${table.pendingDays} <> ${table.conversationDays} AND length(${table.pendingEffectiveAt}) = 24 AND length(${table.pendingRequestedAt}) = 24 AND ${table.pendingEffectiveAt} > ${table.pendingRequestedAt} AND length(trim(${table.pendingRequestedByUserId})) > 0)`,
+  ),
+]);

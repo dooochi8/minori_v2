@@ -1,0 +1,34 @@
+.retention-panel,
+.retention-form,
+.retention-preview {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.retention-pending,
+.retention-preview {
+  border-left: 3px solid var(--app-warm);
+  padding: 0.5rem 0 0.5rem 0.75rem;
+}
+
+.retention-pending {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.retention-field {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.retention-field select {
+  max-width: 16rem;
+  min-height: 2.75rem;
+}
+
+.retention-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}

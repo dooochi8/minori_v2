@@ -194,3 +194,14 @@ test('本文なしの下書き作成は、Workerが長さ0のストリームと�
   assert.equal(created.body.artifact_id,'result-a');
   assert.equal((await call('/artifacts/result-a/drafts',{method:'POST',body:{},key:'create-empty-object-01'})).status,400);
 });
+
+test('D1: 共有の保持期限は園の会話保持期間に従う', async (t) => {
+  const f = await fixture(t);
+  const { db, call } = f;
+  await db.prepare("INSERT INTO organization_retention_policies (organization_id, conversation_days, version, updated_at) VALUES ('garden-a', 90, 1, ?)").bind(new Date(NOW).toISOString()).run();
+  const draft = await call('/artifacts/result-a/drafts', { method: 'POST', key: 'retention-draft-key-01' });
+  assert.equal(draft.status, 201);
+  const shared = await call('/artifacts/result-a/shares', { method: 'POST', key: 'retention-share-key-01', body: { visibility: 'organization', draft_revision: draft.body.revision } });
+  assert.equal(shared.status, 201);
+  assert.equal(shared.body.retention_expires_at, new Date(NOW + 90 * 86400000).toISOString());
+});

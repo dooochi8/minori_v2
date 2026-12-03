@@ -32,6 +32,7 @@ const MIGRATIONS = [
   "0011_goofy_wrecker.sql",
   "0014_easy_ted_forrester.sql",
   "0018_fair_dexter_bennett.sql",
+  "0023_organization-retention-policies.sql",
 ];
 
 async function applyMigrations(database) {
@@ -224,6 +225,18 @@ test("AI受付はRun+Usage+outbox+private inputを同一受付で保存する", 
     "{}",
   );
   assert.doesNotMatch(JSON.stringify(receipt), /お知らせ|本文/u);
+});
+
+test("AI受付は園の会話保持期間で入力本文の保持期限を決める", async (t) => {
+  const fixture = await createFixture(t);
+  await fixture.database
+    .prepare("INSERT INTO organization_retention_policies (organization_id, conversation_days, version, updated_at) VALUES ('garden-a', 30, 1, ?)")
+    .bind(ACCEPTED_AT)
+    .run();
+  const response = await call(fixture, validBody, { key: "request-key-retention-30" });
+  assert.equal(response.status, 202);
+  const stored = await fixture.database.prepare("SELECT retention_expires_at FROM ai_run_inputs").first();
+  assert.equal(stored.retention_expires_at, new Date(NOW + 30 * 86_400_000).toISOString());
 });
 
 test("同一key同一payloadは同じRunを返し、異payloadは409で追加保存しない", async (t) => {

@@ -5,7 +5,7 @@ screens: settings, usage
 
 # 設定と利用状況
 
-設定では、プロフィールの確認、表示テーマ（ライト・ダーク・端末に合わせる）の切り替え、ログアウトを行う。owner と admin は設定から「園の利用状況」へ進み、当月のクレジットと原価を見る。
+設定では、プロフィールの確認、表示テーマ（ライト・ダーク・端末に合わせる）の切り替え、ログアウトを行う。owner と admin は設定から「園の利用状況」へ進み、当月のクレジットと原価を見る。表示中の園の owner は「会話の保持期間」で保持期間の変更を予約し、発効前に取り消す。
 
 ## Sub-features
 
@@ -13,12 +13,14 @@ screens: settings, usage
 - `settings-theme` 見出し「表示テーマ」の選択。再読込後も保たれる。
 - `settings-signout` 見出し「ログアウト」。
 - `settings-usage-link` owner・admin にだけ見出し「園の利用状況」を表示する。
+- `settings-retention` 表示中の園の owner にだけ見出し「会話の保持期間」を表示する。現在の日数、ラベル「新しい保持期間」の選択、ボタン「影響を確認する」で件数と発効日（予約から7日後）、ボタン「この内容で変更を予約」で予約。予約中は「N日への変更を予約中です。」とボタン「予約を取り消す」。
 - `usage-view` `/usage` の見出し「利用状況」「利用者クレジット」「原価・予約予算」。記録がなければ「この月の利用枠の記録はまだありません」。ボタン「最新の記録を取得」。
 
 ## How to get to it (user POV)
 
 - ナビ「設定」、または上部バーの `aria-label="設定を開く"`。
 - 設定の「園の利用状況」から利用状況へ進む。
+- 設定の「会話の保持期間」は、ホームの園の選択で owner の園を選んでいるときだけ出る。
 
 ## Driving it with verify-app
 
@@ -28,9 +30,11 @@ Preconditions:
 
 - **設定へ移動。** `node scripts/verify-app.mjs run home-signed-in`。ナビ「設定」で見出し「設定」まで進む。
 - **利用状況の到達。** `node scripts/verify-app.mjs run screens-smoke`。`usage` のタイトルとスクリーンショットを残す。
+- **保持期間の予約と取消。** `node scripts/verify-app.mjs run retention-change`（`launch --synthetic` のrun）。owner が「新しい保持期間」で30日を選び「影響を確認する」→「この内容で変更を予約」で「30日への変更を予約中です。」、現在の保持期間は365日のまま。member の設定には変更欄がなく、member の `PATCH /retention-policy` は403 `RETENTION_OWNER_REQUIRED`。owner が「予約を取り消す」で「予約していた変更を取り消しました。保持期間は変わりません。」。
 - **テーマ。** シナリオは未作成。「表示テーマ」で選んだあと再読込し、選択が保たれることを `step` で残す。
 
 ## Gotchas
 
 - 利用状況は owner・admin のみ。member で開くと権限不足の表示になる。
+- 7日後の発効は実時間では待てない。発効の境界（1ms前は予約中、ちょうどで適用）と既存データへの適用は API の試験（`apps/api/tests/retention-policy.test.mjs`）で確かめる。
 - テーマは `localStorage` の `minori:theme` に保存される。新しいブラウザコンテキストでは初期値（端末に合わせる）に戻る。
