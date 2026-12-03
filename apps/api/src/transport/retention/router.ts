@@ -26,6 +26,13 @@ const MESSAGES: Readonly<Record<ConversationRetentionError["status"], string>> =
   503: "保持期間の設定を現在利用できません。",
 };
 
+const CODE_MESSAGES: Readonly<Record<string, string>> = {
+  RETENTION_CHANGE_PENDING: "すでに予約中の変更があります。取り消してから、もう一度お試しください。",
+  RETENTION_UNCHANGED: "現在と同じ保持期間です。",
+  IDEMPOTENCY_PAYLOAD_CONFLICT: "同じ操作キーで異なる内容が送られました。",
+  IDEMPOTENCY_RESULT_EXPIRED: "この操作の結果は保存期間を過ぎました。再取得して確認してください。",
+};
+
 function invalid(code = "INVALID_REQUEST"): never {
   throw new ConversationRetentionError(400, code);
 }
@@ -61,7 +68,7 @@ export function createRetentionRouter(options: RetentionRouterOptions) {
       const service = new ConversationRetentionService(context.env.DB, session, options.now?.() ?? Date.now(), organizationId);
       return context.json(await operation(service), 200);
     } catch (error) {
-      if (error instanceof ConversationRetentionError) return context.json({ code: error.code, message: MESSAGES[error.status] }, error.status);
+      if (error instanceof ConversationRetentionError) return context.json({ code: error.code, message: CODE_MESSAGES[error.code] ?? MESSAGES[error.status] }, error.status);
       return context.json({ code: "RETENTION_UNAVAILABLE", message: MESSAGES[503] }, 503);
     }
   }

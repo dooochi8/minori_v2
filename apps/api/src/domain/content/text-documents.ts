@@ -10,7 +10,7 @@ import {
 
 import { readAiAuthorizationSnapshot, type AiAuthorizationSnapshot } from "../ai/authorization.js";
 import { authorizationGuardStatement } from "../ai/persistence-private.js";
-import { applyDueConversationRetention, retentionExpiry } from "../retention/conversation-retention.js";
+import { currentConversationRetentionDays, retentionExpiry } from "../retention/conversation-retention.js";
 
 const DAY_MS = 86_400_000;
 
@@ -286,7 +286,7 @@ export class TextDocumentsRepository {
   async createShare(artifactId: string, key: string, visibility: TextShareVisibility, draftRevision: number, draftId?: string): Promise<TextMutationReply> {
     const source = await this.source(artifactId);
     const auth = await this.authorization(source.organization_id);
-    const shareRetentionExpiresAt = retentionExpiry(this.nowEpochMs, await applyDueConversationRetention(this.database, auth.organizationId, this.nowEpochMs));
+    const shareRetentionExpiresAt = retentionExpiry(this.nowEpochMs, await currentConversationRetentionDays(this.database, auth.organizationId, this.nowEpochMs));
     return this.mutation(auth, key, ["create_share", artifactId, visibility, draftRevision, draftId ?? null],
       shareRetentionExpiresAt,
       async (metadata) => this.getShare(String(metadata.id)), async () => {

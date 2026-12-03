@@ -13,20 +13,19 @@ import {
 import "./styles.css";
 
 type LoadState =
-  | Readonly<{ kind: "loading" }>
-  | Readonly<{ kind: "ready"; policy: RetentionPolicy }>
-  | Readonly<{ kind: "forbidden" | "unavailable" }>;
+  | Readonly<{ kind: "loading" | "unavailable" }>
+  | Readonly<{ kind: "ready"; policy: RetentionPolicy; cancelKey: string }>;
 
 type Step =
   | Readonly<{ kind: "idle"; notice: string | null }>
   | Readonly<{ kind: "previewing"; days: ConversationRetentionDays }>
-  | Readonly<{ kind: "previewed" | "scheduling"; days: ConversationRetentionDays; preview: RetentionPreview; key: string }>
-  | Readonly<{ kind: "cancelling"; key: string }>
+  | Readonly<{ kind: "previewed" | "scheduling"; days: ConversationRetentionDays; preview: RetentionPreview; key: string; error: string | null }>
+  | Readonly<{ kind: "cancelling" }>
   | Readonly<{ kind: "failed"; message: string }>;
 
 const FAILURE_MESSAGES: Readonly<Record<Exclude<RetentionFailure, "signed_out">, string>> = {
   forbidden: "保持期間を変更できるのは園のownerだけです。",
-  conflict: "保持期間の設定が更新されています。表示を更新してから、もう一度お試しください。",
+  conflict: "保持期間の設定が更新されていたため、表示を更新しました。内容を確認してから、もう一度お試しください。",
   unavailable: "保持期間の設定を変更できませんでした。時間をおいて再度お試しください。",
 };
 
@@ -55,7 +54,7 @@ export function RetentionSettingsCard({ organizationId, gardenName, onUnauthoriz
         onUnauthorized();
         return;
       }
-      setLoad(result.kind === "ready" ? result : { kind: result.kind === "forbidden" ? "forbidden" : "unavailable" });
+      setLoad(result.kind === "ready" ? { kind: "ready", policy: result.policy, cancelKey: crypto.randomUUID() } : { kind: "unavailable" });
     }).catch(() => {
       if (!signal.aborted) setLoad({ kind: "unavailable" });
     });
@@ -68,19 +67,23 @@ export function RetentionSettingsCard({ organizationId, gardenName, onUnauthoriz
     setAttempt((value) => value + 1);
   }
 
-  function fail(failure: RetentionFailure) {
+  function fail(failure: RetentionFailure, retry: (message: string) => Step = (message) => ({ kind: "failed", message })) {
     if (failure === "signed_out") {
       onUnauthorized();
       return;
     }
-    setStep({ kind: "failed", message: FAILURE_MESSAGES[failure] });
+    if (failure === "conflict") {
+      reload(FAILURE_MESSAGES.conflict);
+      return;
+    }
+    setStep(retry(FAILURE_MESSAGES[failure]));
   }
 
   async function preview(days: ConversationRetentionDays) {
     setStep({ kind: "previewing", days });
     try {
       const result = await previewRetentionChange(organizationId, days);
-      if (result.kind === "ready") setStep({ kind: "previewed", days, preview: result.preview, key: crypto.randomUUID() });
+      if (result.kind === "ready") setStep({ kind: "previewed", days, preview: result.preview, key: crypto.randomUUID(), error: null });
       else fail(result.kind);
     } catch {
       fail("unavailable");
@@ -88,19 +91,20 @@ export function RetentionSettingsCard({ organizationId, gardenName, onUnauthoriz
   }
 
   async function schedule(days: ConversationRetentionDays, previewed: RetentionPreview, key: string) {
-    setStep({ kind: "scheduling", days, preview: previewed, key });
+    setStep({ kind: "scheduling", days, preview: previewed, key, error: null });
+    const retry = (message: string): Step => ({ kind: "previewed", days, preview: previewed, key, error: message });
     try {
       const result = await scheduleRetentionChange(organizationId, days, key);
       if (result.kind === "scheduled") reload(`${days}日への変更を予約しました。${formatRetentionDateTime(result.change.effective_at)}に発効します。`);
       else if (result.kind === "pending") reload("すでに予約中の変更があります。取り消してから、もう一度お試しください。");
-      else fail(result.kind);
+      else fail(result.kind, retry);
     } catch {
-      fail("unavailable");
+      fail("unavailable", retry);
     }
   }
 
   async function cancel(key: string) {
-    setStep({ kind: "cancelling", key });
+    setStep({ kind: "cancelling" });
     try {
       const result = await cancelRetentionChange(organizationId, key);
       if (result.kind === "cancelled") reload("予約していた変更を取り消しました。保持期間は変わりません。");
@@ -119,9 +123,8 @@ export function RetentionSettingsCard({ organizationId, gardenName, onUnauthoriz
       <div>
         <p className="step-label">RETENTION</p>
         <h2 id="retention-settings-title">会話の保持期間</h2>
-        <p>{gardenName}のAI結果・下書き・共有を保存する期間です。変更できるのはownerだけで、予約から7日後に発効します。短くすると既存のデータにも適用します。長くしても、削除済みのデータは戻りません。</p>
+        <p>{gardenName}の文章のAI結果・下書き・共有を保存する期間です。変更できるのはownerだけで、予約から7日後に発効します。短くすると既存のデータにも適用します。長くしても、削除済みのデータは戻りません。</p>
         {load.kind === "loading" ? <p className="settings-note" role="status">保持期間を確認しています…</p> : null}
-        {load.kind === "forbidden" ? <p className="settings-note">この園の保持期間を表示する権限がありません。</p> : null}
         {load.kind === "unavailable" ? (
           <div className="retention-panel">
             <p className="form-message form-message--error" role="alert">保持期間を表示できません。</p>
@@ -138,7 +141,7 @@ export function RetentionSettingsCard({ organizationId, gardenName, onUnauthoriz
                 <p><strong>{load.policy.pending.days}日への変更を予約中です。</strong>{formatRetentionDateTime(load.policy.pending.effective_at)}に発効します。発効までは取り消せます。</p>
                 {load.policy.can_change ? (
                   <button className="secondary-button" type="button" disabled={busy}
-                    onClick={() => void cancel(step.kind === "cancelling" ? step.key : crypto.randomUUID())}>
+                    onClick={() => void cancel(load.cancelKey)}>
                     {step.kind === "cancelling" ? "取り消しています…" : "予約を取り消す"}
                   </button>
                 ) : null}
@@ -166,6 +169,7 @@ export function RetentionSettingsCard({ organizationId, gardenName, onUnauthoriz
                   <div className="retention-preview" role="status">
                     <p>{step.days}日に変更すると、{formatRetentionDateTime(step.preview.effective_at)}に発効します。</p>
                     <p>{previewSummary(load.policy.days, step.days, step.preview)}</p>
+                    {step.error !== null ? <p className="form-message form-message--error" role="alert">{step.error}</p> : null}
                     <div className="retention-actions">
                       <button type="button" disabled={busy} onClick={() => void schedule(step.days, step.preview, step.key)}>
                         {step.kind === "scheduling" ? "予約しています…" : "この内容で変更を予約"}

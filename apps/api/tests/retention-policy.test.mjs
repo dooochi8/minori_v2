@@ -4,7 +4,7 @@ import test from 'node:test';
 import { Miniflare } from 'miniflare';
 import { readBoundedBody } from '../dist/transport/request-body.js';
 import { createRetentionRouter } from '../dist/transport/retention/router.js';
-import { applyDueConversationRetention } from '../dist/domain/retention/conversation-retention.js';
+import { currentConversationRetentionDays } from '../dist/domain/retention/conversation-retention.js';
 
 const DAY = 86_400_000;
 const START = Date.parse('2027-04-01T00:00:00.000Z');
@@ -145,7 +145,7 @@ test('短縮はpreviewで件数と発効日を示し、7日後の境界で既存
   }
   assert.equal(await expiry(f.db, 'drafts', 'id', 'draft-old'), iso(START - 70 * DAY));
   assert.equal(await expiry(f.db, 'shared_artifacts', 'id', 'share-recent'), iso(START + 20 * DAY));
-  assert.equal(await applyDueConversationRetention(f.db, 'garden-a', f.now()), 30, '再適用しても同じ状態');
+  assert.equal(await currentConversationRetentionDays(f.db, 'garden-a', f.now()), 30, '再適用しても同じ状態');
 
   const audits = (await f.db.prepare("SELECT actor_user_id, action, target_type, target_id, result FROM audit_logs ORDER BY created_at_ms, action").all()).results;
   assert.deepEqual(audits.map((row) => [row.action, row.actor_user_id]), [['retention.change_scheduled', 'owner'], ['retention.change_applied', null]]);

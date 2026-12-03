@@ -2,6 +2,8 @@ import {
   CONVERSATION_RETENTION_DAYS,
   DEFAULT_CONVERSATION_RETENTION_DAYS,
   RETENTION_CHANGE_NOTICE_DAYS,
+  decodeRetentionCancellation,
+  decodeRetentionChange,
   isConversationRetentionDays,
   type ConversationRetentionDays,
   type RetentionCancellation,
@@ -15,8 +17,21 @@ import { authorizationGuardStatement, isAuthorizationGuardFailure } from "../ai/
 
 const DAY_MS = 86_400_000;
 const NOTICE_MS = RETENTION_CHANGE_NOTICE_DAYS * DAY_MS;
+const IDEMPOTENCY_RECEIPT_TTL_MS = 7 * DAY_MS;
 const AUDIT_TARGET = "organization_retention_policy";
-const CONVERSATION_TABLES = ["ai_run_inputs", "ai_run_results", "drafts", "shared_artifacts"] as const;
+
+interface ConversationDataTable {
+  readonly table: "ai_run_inputs" | "ai_run_results" | "drafts" | "shared_artifacts";
+  readonly countedInPreview: boolean;
+  readonly liveRows: string;
+}
+
+const CONVERSATION_DATA: readonly ConversationDataTable[] = [
+  { table: "ai_run_inputs", countedInPreview: false, liveRows: "" },
+  { table: "ai_run_results", countedInPreview: true, liveRows: "" },
+  { table: "drafts", countedInPreview: true, liveRows: "" },
+  { table: "shared_artifacts", countedInPreview: true, liveRows: " AND status <> 'deleted'" },
+];
 const shortenedExpiry = (daysParameter: string) => `strftime('%Y-%m-%dT%H:%M:%fZ', created_at, printf('+%d days', ${daysParameter}))`;
 
 export interface RetentionPrincipal { readonly sessionId: string; readonly userId: string }
@@ -86,17 +101,21 @@ function shortenStatements(database: D1Database, organizationId: string, policy:
   const unchanged = `EXISTS (SELECT 1 FROM organization_retention_policies
     WHERE organization_id = ? AND version = ? AND pending_days = ? AND pending_effective_at = ?)`;
   const guardBindings = [organizationId, policy.version, pending.days, pending.effectiveAt];
-  return CONVERSATION_TABLES.map((table) => database.prepare(
+  return CONVERSATION_DATA.map(({ table, liveRows }) => database.prepare(
     `UPDATE ${table} SET retention_expires_at = ${shortenedExpiry("?")}
-      WHERE organization_id = ? AND retention_expires_at > ${shortenedExpiry("?")} AND ${unchanged}`,
+      WHERE organization_id = ? AND retention_expires_at > ${shortenedExpiry("?")}${liveRows} AND ${unchanged}`,
   ).bind(pending.days, organizationId, pending.days, ...guardBindings));
 }
 
-export async function applyDueConversationRetention(database: D1Database, organizationId: string, nowEpochMs: number): Promise<ConversationRetentionDays> {
+export async function currentConversationRetentionDays(database: D1Database, organizationId: string, nowEpochMs: number): Promise<ConversationRetentionDays> {
+  return (await applyDueConversationRetention(database, organizationId, nowEpochMs)).days;
+}
+
+async function applyDueConversationRetention(database: D1Database, organizationId: string, nowEpochMs: number): Promise<StoredPolicy> {
   const now = new Date(nowEpochMs).toISOString();
   const policy = await readStoredPolicy(database, organizationId);
   const pending = policy.pending;
-  if (pending === null || pending.effectiveAt > now) return policy.days;
+  if (pending === null || pending.effectiveAt > now) return policy;
   const statements = pending.days < policy.days ? shortenStatements(database, organizationId, policy, pending) : [];
   await database.batch([
     ...statements,
@@ -114,11 +133,17 @@ export async function applyDueConversationRetention(database: D1Database, organi
         WHERE organization_id = ? AND version = ? AND pending_effective_at = ? AND pending_effective_at <= ?`,
     ).bind(now, organizationId, policy.version, pending.effectiveAt, now),
   ]);
-  return (await readStoredPolicy(database, organizationId)).days;
+  return readStoredPolicy(database, organizationId);
 }
 
 export function retentionExpiry(nowEpochMs: number, days: ConversationRetentionDays): string {
   return new Date(nowEpochMs + days * DAY_MS).toISOString();
+}
+
+function decodeReceipt<T>(decode: (value: unknown) => T | null, receipt: unknown): T {
+  const decoded = decode(receipt);
+  if (decoded === null) fail(503, "RETENTION_UNAVAILABLE");
+  return decoded;
 }
 
 async function fingerprint(payload: unknown): Promise<string> {
@@ -141,8 +166,7 @@ export class ConversationRetentionService {
 
   async read(): Promise<RetentionPolicy> {
     const { owner } = await this.authorize();
-    await applyDueConversationRetention(this.database, this.organizationId, this.nowEpochMs);
-    const policy = await readStoredPolicy(this.database, this.organizationId);
+    const policy = await applyDueConversationRetention(this.database, this.organizationId, this.nowEpochMs);
     return {
       organization_id: this.organizationId,
       data_type: "conversation",
@@ -155,7 +179,7 @@ export class ConversationRetentionService {
 
   async preview(days: ConversationRetentionDays): Promise<RetentionPreview> {
     await this.authorizeOwner();
-    const current = await applyDueConversationRetention(this.database, this.organizationId, this.nowEpochMs);
+    const { days: current } = await applyDueConversationRetention(this.database, this.organizationId, this.nowEpochMs);
     if (days === current) fail(409, "RETENTION_UNCHANGED");
     const effectiveAt = new Date(this.nowEpochMs + NOTICE_MS).toISOString();
     return { ...(await this.impact(current, days, effectiveAt)), effective_at: effectiveAt };
@@ -163,11 +187,10 @@ export class ConversationRetentionService {
 
   async schedule(days: ConversationRetentionDays, idempotencyKey: string): Promise<RetentionChange> {
     const auth = await this.authorizeOwner();
-    await applyDueConversationRetention(this.database, this.organizationId, this.nowEpochMs);
+    const policy = await applyDueConversationRetention(this.database, this.organizationId, this.nowEpochMs);
     const payloadFingerprint = await fingerprint(["retention.schedule", "conversation", days]);
     const replayed = await this.replay(idempotencyKey, payloadFingerprint);
-    if (replayed !== null) return this.decodeChangeReceipt(replayed);
-    const policy = await readStoredPolicy(this.database, this.organizationId);
+    if (replayed !== null) return decodeReceipt(decodeRetentionChange, replayed);
     if (policy.pending !== null) fail(409, "RETENTION_CHANGE_PENDING");
     if (days === policy.days) fail(409, "RETENTION_UNCHANGED");
     const effectiveAt = new Date(this.nowEpochMs + NOTICE_MS).toISOString();
@@ -191,21 +214,20 @@ export class ConversationRetentionService {
       this.audit("retention.change_scheduled", { from_days: policy.days, to_days: days, effective_at: effectiveAt, affected_count: affectedCount }, scheduled, scheduledBindings),
       this.receipt(idempotencyKey, payloadFingerprint, reply),
     ], payloadFingerprint);
-    return raced === null ? reply : this.decodeChangeReceipt(raced);
+    return raced === null ? reply : decodeReceipt(decodeRetentionChange, raced);
   }
 
   async cancel(idempotencyKey: string): Promise<RetentionCancellation> {
     const auth = await this.authorizeOwner();
-    await applyDueConversationRetention(this.database, this.organizationId, this.nowEpochMs);
+    const policy = await applyDueConversationRetention(this.database, this.organizationId, this.nowEpochMs);
     const payloadFingerprint = await fingerprint(["retention.cancel", "conversation"]);
     const replayed = await this.replay(idempotencyKey, payloadFingerprint);
-    if (replayed !== null) return { cancelled: replayed.cancelled === true };
-    const policy = await readStoredPolicy(this.database, this.organizationId);
+    if (replayed !== null) return decodeReceipt(decodeRetentionCancellation, replayed);
     const pending = policy.pending;
     if (pending === null) {
       const reply: RetentionCancellation = { cancelled: false };
       const raced = await this.ownerBatch(auth, idempotencyKey, [this.receipt(idempotencyKey, payloadFingerprint, reply)], payloadFingerprint);
-      return raced === null ? reply : { cancelled: raced.cancelled === true };
+      return raced === null ? reply : decodeReceipt(decodeRetentionCancellation, raced);
     }
     const reply: RetentionCancellation = { cancelled: true };
     const stillPending = `EXISTS (SELECT 1 FROM organization_retention_policies
@@ -222,7 +244,7 @@ export class ConversationRetentionService {
       ).bind(this.now, ...pendingBindings),
       this.receipt(idempotencyKey, payloadFingerprint, reply),
     ], payloadFingerprint);
-    return raced === null ? reply : { cancelled: raced.cancelled === true };
+    return raced === null ? reply : decodeReceipt(decodeRetentionCancellation, raced);
   }
 
   private async authorize(): Promise<{ auth: AiAuthorizationSnapshot; owner: boolean }> {
@@ -246,11 +268,12 @@ export class ConversationRetentionService {
 
   private async impact(current: ConversationRetentionDays, days: ConversationRetentionDays, effectiveAt: string): Promise<Omit<RetentionPreview, "effective_at">> {
     if (days > current) return { affected_count: 0, immediate_count: 0 };
-    const candidates = (table: string, extra = "") => `SELECT ${shortenedExpiry("?4")} AS shortened FROM ${table}
-      WHERE organization_id = ?1 AND retention_expires_at > ?2 AND retention_expires_at > ${shortenedExpiry("?4")}${extra}`;
+    const candidates = CONVERSATION_DATA.filter(({ countedInPreview }) => countedInPreview).map(({ table, liveRows }) =>
+      `SELECT ${shortenedExpiry("?4")} AS shortened FROM ${table}
+        WHERE organization_id = ?1 AND retention_expires_at > ?2 AND retention_expires_at > ${shortenedExpiry("?4")}${liveRows}`);
     const row = await this.database.prepare(
       `SELECT COUNT(*) AS affected, COALESCE(SUM(CASE WHEN shortened <= ?3 THEN 1 ELSE 0 END), 0) AS immediate FROM (
-         ${candidates("ai_run_results")} UNION ALL ${candidates("drafts")} UNION ALL ${candidates("shared_artifacts", " AND status <> 'deleted'")})`,
+         ${candidates.join(" UNION ALL ")})`,
     ).bind(this.organizationId, this.now, effectiveAt, days).first<{ affected: number; immediate: number }>();
     if (row === null || !Number.isSafeInteger(row.affected) || !Number.isSafeInteger(row.immediate)) fail(503, "RETENTION_UNAVAILABLE");
     return { affected_count: row.affected, immediate_count: row.immediate };
@@ -278,10 +301,10 @@ export class ConversationRetentionService {
          (organization_id, user_id, idempotency_key, payload_fingerprint, response_json, response_status, created_at, retention_expires_at)
        VALUES (?, ?, ?, ?, ?, 200, ?, ?)`,
     ).bind(this.organizationId, this.principal.userId, key, payloadFingerprint, JSON.stringify(reply), this.now,
-      new Date(this.nowEpochMs + NOTICE_MS).toISOString());
+      new Date(this.nowEpochMs + IDEMPOTENCY_RECEIPT_TTL_MS).toISOString());
   }
 
-  private async replay(key: string, payloadFingerprint: string): Promise<Record<string, unknown> | null> {
+  private async replay(key: string, payloadFingerprint: string): Promise<unknown> {
     const row = await this.database.prepare(
       `SELECT payload_fingerprint, response_json, retention_expires_at FROM content_idempotency_records
         WHERE organization_id = ? AND user_id = ? AND idempotency_key = ?`,
@@ -290,17 +313,10 @@ export class ConversationRetentionService {
     if (row.payload_fingerprint !== payloadFingerprint) fail(409, "IDEMPOTENCY_PAYLOAD_CONFLICT");
     if (row.retention_expires_at <= this.now) fail(409, "IDEMPOTENCY_RESULT_EXPIRED");
     const parsed: unknown = JSON.parse(row.response_json);
-    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) fail(503, "RETENTION_UNAVAILABLE");
-    return Object.fromEntries(Object.entries(parsed));
+    return parsed;
   }
 
-  private decodeChangeReceipt(receipt: Record<string, unknown>): RetentionChange {
-    const { effective_at: effectiveAt, affected_count: affectedCount } = receipt;
-    if (typeof effectiveAt !== "string" || typeof affectedCount !== "number") fail(503, "RETENTION_UNAVAILABLE");
-    return { effective_at: effectiveAt, affected_count: affectedCount };
-  }
-
-  private async ownerBatch(auth: AiAuthorizationSnapshot, key: string, statements: D1PreparedStatement[], payloadFingerprint: string): Promise<Record<string, unknown> | null> {
+  private async ownerBatch(auth: AiAuthorizationSnapshot, key: string, statements: D1PreparedStatement[], payloadFingerprint: string): Promise<unknown> {
     const authorizationGuard = crypto.randomUUID();
     try {
       await this.database.batch([
