@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { aiMailSourcePath, aiRunDetailPath } from "../apps/client/dist/types/app/ai-results/paths.js";
-import { mailComposeReturn } from "../apps/client/dist/types/app/mail-compose/model.js";
+import { mailComposeReturn } from "../apps/client/dist/types/app/mail-compose/generation-model.js";
 
 const garden = (id) => ({ id, name: id, slug: id, role: "owner" });
 const ready = { kind: "ready", gardens: [garden("garden-one"), garden("garden-two")], selectedGardenId: "garden-one" };

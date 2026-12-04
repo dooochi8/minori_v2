@@ -1,6 +1,3 @@
-import { aiRunDetailPath } from "../ai-results/paths.js";
-import type { GardenState } from "../garden-model.js";
-
 export type MailClipboardWriter = (value: string) => Promise<void>;
 
 /** Hash-only and unrelated query changes keep the same editor instance. */
@@ -73,15 +70,4 @@ export function createMailCopyController() {
       return attempt === currentAttempt;
     },
   };
-}
-
-export type MailComposeReturn =
-  | Readonly<{ navigation: "home" }>
-  | Readonly<{ navigation: "runs"; to: string }>;
-
-export function mailComposeReturn(state: GardenState, params: URLSearchParams): MailComposeReturn {
-  const runId = params.get("sourceRunId") ?? "";
-  const organizationId = params.get("organizationId") ?? "";
-  const sourceInScope = runId.length > 0 && state.kind === "ready" && state.gardens.some((garden) => garden.id === organizationId);
-  return sourceInScope ? { navigation: "runs", to: aiRunDetailPath(runId, organizationId) } : { navigation: "home" };
 }

@@ -7,8 +7,7 @@ import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
 import { shellGardenStatus, type GardenState } from "../garden-model";
 import { MailComposeForm } from "../mail-compose/components";
-import { mailResultScopeInvalid } from "../mail-compose/generation-model";
-import { mailComposeReturn } from "../mail-compose/model";
+import { mailComposeReturn, mailResultScopeInvalid } from "../mail-compose/generation-model";
 import { useMailGardenChoice } from "../mail-compose/garden-choice";
 import { useLocation, useSearchParams, Link } from "react-router";
 

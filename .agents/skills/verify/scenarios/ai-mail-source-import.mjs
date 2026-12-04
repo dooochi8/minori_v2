@@ -65,6 +65,7 @@ export default async function aiMailSourceImport({ page, run, step, login, accou
   await page.getByRole("link", { name: "この結果を編集する", exact: true }).click();
   await page.waitForURL((url) => url.pathname === "/ai/mail" && url.searchParams.get("sourceRunId") === runId);
   await source.waitFor({ timeout: 30_000 });
+  expect(await currentNavigation() === "AI結果", `詳細から開き直したメール返信もナビのAI結果が選択中のはず: ${await currentNavigation()}`);
   await step("run › リンク「この結果を編集する」→ mail に確認済みの元出力（下書きはまだ開かない、ナビ「AI結果」が選択中）", { screen: "mail" });
 
   await source.getByRole("link", { name: "件名と本文の下書きを開く", exact: true }).click();
