@@ -8,6 +8,7 @@ import { GardenSelector } from "../garden-selector";
 import { shellGardenStatus, type GardenState } from "../garden-model";
 import { MailComposeForm } from "../mail-compose/components";
 import { mailResultScopeInvalid } from "../mail-compose/generation-model";
+import { mailComposeReturn } from "../mail-compose/model";
 import { useMailGardenChoice } from "../mail-compose/garden-choice";
 import { useLocation, useSearchParams, Link } from "react-router";
 
@@ -43,6 +44,7 @@ export default function Mail() {
   const selectedGardenId = gardenState.kind === "ready" ? gardenState.selectedGardenId : "";
   const runScopeInvalid = mailResultScopeInvalid(gardenState, searchParams);
   const sourceScopeReady = sourceRunId.length > 0 && sourceOrganizationId.length > 0 && selectedGardenId === sourceOrganizationId;
+  const composeReturn = mailComposeReturn(searchParams);
   const scopeKey = JSON.stringify([user?.id ?? "", selectedGardenId, sourceRunId, sourceRunId ? sourceOrganizationId : ""]);
 
   function chooseGarden(gardenId: string) {
@@ -63,14 +65,14 @@ export default function Mail() {
 
   return (
     <AppFrame
-      active="runs"
+      active={composeReturn.kind === "source-run" ? "runs" : "home"}
       user={user}
       gardenStatus={shellGardenStatus(gardens.state)}
       onUserAction={session.recordActivity}
     >
       <div className="mail-compose-page">
         <header className="mail-compose-heading">
-          <Link className="mail-compose-back" to="/runs">← AI結果へ戻る</Link>
+          <Link className="mail-compose-back" to={composeReturn.to}>{composeReturn.label}</Link>
           <p className="eyebrow">MAIL REPLY</p>
           <h1>メール返信を整える</h1>
           <p>受信メールと返信の要点を確認し、件名と本文の下書きを整えます。メールは送信しません。</p>

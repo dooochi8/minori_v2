@@ -71,3 +71,18 @@ export function createMailCopyController() {
     },
   };
 }
+
+export type MailComposeReturn =
+  | Readonly<{ kind: "home"; to: "/"; label: "← ホームへ戻る" }>
+  | Readonly<{ kind: "source-run"; to: string; label: "← AI結果の詳細へ戻る" }>;
+
+export function mailComposeReturn(params: URLSearchParams): MailComposeReturn {
+  const sourceRunId = params.get("sourceRunId") ?? "";
+  const organizationId = params.get("organizationId") ?? "";
+  if (sourceRunId.length === 0 || organizationId.length === 0) return { kind: "home", to: "/", label: "← ホームへ戻る" };
+  return {
+    kind: "source-run",
+    to: `/runs/${encodeURIComponent(sourceRunId)}?organizationId=${encodeURIComponent(organizationId)}`,
+    label: "← AI結果の詳細へ戻る",
+  };
+}

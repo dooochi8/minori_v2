@@ -48,7 +48,12 @@ export default async function aiMailSourceImport({ page, run, step, login, accou
   expect(sourceText.includes(ORIGINAL_SUBJECT), `元出力には生成した件名が出るはず: ${sourceText}`);
   expect(!sourceText.includes(EDITED_SUBJECT), "元出力は下書きの編集で変わらないはず");
   expect(await editor.count() === 0, "明示の操作の前に下書きを開いてはいけない");
-  await step("run › リンク「この結果を編集する」→ mail に確認済みの元出力（下書きはまだ開かない）", { screen: "mail" });
+  const navigation = page.getByRole("navigation", { name: /メインナビゲーション|モバイルナビゲーション/u }).filter({ visible: true }).first();
+  const currentLabel = (await navigation.locator('[aria-current="page"]').innerText()).replace(/[⌂♧▤✦⚙]/gu, "").trim();
+  expect(currentLabel === "AI結果", `AI結果の詳細から来たメール返信はナビのAI結果が選択中のはず: ${currentLabel}`);
+  const backHref = await page.getByRole("link", { name: "← AI結果の詳細へ戻る", exact: true }).getAttribute("href");
+  expect(backHref === `/runs/${encodeURIComponent(runId)}?organizationId=${encodeURIComponent(new URL(page.url()).searchParams.get("organizationId") ?? "")}`, `戻り先は元の結果の詳細のはず: ${backHref}`);
+  await step("run › リンク「この結果を編集する」→ mail に確認済みの元出力（下書きはまだ開かない、ナビ「AI結果」と「← AI結果の詳細へ戻る」）", { screen: "mail" });
 
   await source.getByRole("link", { name: "件名と本文の下書きを開く", exact: true }).click();
   await page.waitForURL((url) => url.searchParams.get("runId") === runId && !url.searchParams.has("sourceRunId"));

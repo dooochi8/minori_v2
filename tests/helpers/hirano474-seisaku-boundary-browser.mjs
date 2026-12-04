@@ -374,12 +374,12 @@ try {
     await panel.getByText("別の端末で下書きが更新されました。内容を確認してから再読込してください。", { exact: true }).waitFor();
     value.runId = runId; value.draftId = draft.id; value.actualSaveStatus = failed.status(); value.uncommittedSteps = expected;
     assert.equal(await panel.getByRole("textbox", { name: "手順", exact: true }).inputValue(), expected);
-    await page.getByRole("link", { name: "← AI結果へ戻る", exact: true }).click();
+    await page.getByRole("link", { name: "← ホームへ戻る", exact: true }).click();
     const dialog = page.getByRole("dialog"); await dialog.waitFor();
     await dialog.getByRole("button", { name: "編集を続ける", exact: true }).click();
     assert.equal(page.url(), runURL); assert.equal(await panel.getByRole("textbox", { name: "手順", exact: true }).inputValue(), expected);
-    await page.getByRole("link", { name: "← AI結果へ戻る", exact: true }).click(); await dialog.getByRole("button", { name: "破棄して移動", exact: true }).click();
-    await page.waitForURL(`${origin}/runs`); await page.goto(`${origin}/ai/seisaku`);
+    await page.getByRole("link", { name: "← ホームへ戻る", exact: true }).click(); await dialog.getByRole("button", { name: "破棄して移動", exact: true }).click();
+    await page.waitForURL(`${origin}/`); await page.goto(`${origin}/ai/seisaku`);
     assert.equal(await page.locator("#seisaku-steps").inputValue(), "");
     value.leaveCancelledPreservesValue = true; value.explicitDiscardClearsValue = true;
   });
@@ -397,9 +397,9 @@ try {
     await panel.getByRole("button", { name: "コピー", exact: true }).click();
     await panel.getByText("下書きを取得できませんでした。", { exact: true }).waitFor();
     value.actualGetStatus = actualGetStatus; value.draftId = draft.id; value.runId = new URL(page.url()).searchParams.get("runId"); value.faultInjection = "drop authorized actual200 Draft GET before delivery; no synthetic503";
-    await page.getByRole("link", { name: "← AI結果へ戻る", exact: true }).click();
+    await page.getByRole("link", { name: "← ホームへ戻る", exact: true }).click();
     assert.equal(await page.getByRole("dialog").count(), 0, "saved handoff must not become unsaved after read failure");
-    await page.waitForURL(`${origin}/runs`); value.noExtraConfirmationAfterSavedHandoff = true;
+    await page.waitForURL(`${origin}/`); value.noExtraConfirmationAfterSavedHandoff = true;
   });
   await one("accepted-post-auth-failure", async ({ page, posts, login, input, value }) => {
     await login();
