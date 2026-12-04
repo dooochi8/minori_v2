@@ -1,32 +1,38 @@
 import { useState } from "react";
 
-import { fetchFeatureAvailability, type FeatureAvailability } from "./feature-availability";
+import { fetchFeatureAvailability, type FeatureAvailability } from "./feature-availability.js";
 import { useKeyedSubscription } from "./platform/use-keyed-subscription.js";
 import { useLatest } from "./platform/use-latest.js";
+
+type FeatureRequest = Parameters<typeof fetchFeatureAvailability>[0];
 
 export function useFeatureAvailability(options: {
   readonly enabled: boolean;
   readonly identityKey: string;
   readonly onUnauthorized: () => void;
+  readonly request?: FeatureRequest;
 }) {
   const [attempt, setAttempt] = useState(0);
-  const key = JSON.stringify([options.enabled, options.identityKey, attempt]);
-  const [record, setRecord] = useState<{ key: string; state: FeatureAvailability } | null>(null);
+  const scope = JSON.stringify([options.enabled, options.identityKey]);
+  const [record, setRecord] = useState<{ scope: string; attempt: number; state: FeatureAvailability } | null>(null);
   const onUnauthorized = useLatest(options.onUnauthorized);
+  const request = options.request ?? fetch;
 
-  useKeyedSubscription(key, (signal) => {
+  useKeyedSubscription(JSON.stringify([scope, attempt]), (signal) => {
     if (!options.enabled) return;
-    void fetchFeatureAvailability(fetch, signal).then((result) => {
+    void fetchFeatureAvailability(request, signal).then((result) => {
       if (signal.aborted) return;
-      if (result.kind === "unauthorized") {
-        onUnauthorized.current();
-        setRecord({ key, state: { kind: "failed" } });
-        return;
-      }
-      setRecord({ key, state: result });
+      if (result.kind === "unauthorized") onUnauthorized.current();
+      setRecord({ scope, attempt, state: result.kind === "unauthorized" ? { kind: "failed" } : result });
     }).catch(() => {});
   });
 
-  const state: FeatureAvailability = record?.key === key ? record.state : { kind: "loading" };
-  return { state, refresh: () => setAttempt((value) => value + 1) };
+  const current = record?.scope === scope ? record : null;
+  const state: FeatureAvailability = current?.state ?? { kind: "loading" };
+  const retrying = current !== null && current.attempt !== attempt;
+  return {
+    state,
+    retrying,
+    refresh: () => { if (!retrying) setAttempt((value) => value + 1); },
+  };
 }

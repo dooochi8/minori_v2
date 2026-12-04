@@ -44,26 +44,32 @@ test("入力画面のないAppは、サーバーが生成できると返して�
   assert.equal(status.notice.body, "minori AIは準備中で、まだ開けません。");
 });
 
-test("園がない・未接続・取得失敗のときは、生成できる機能があっても実行できないと伝える", () => {
+test("園がない・未接続・取得失敗のときは、機能の公開状態によらず全カードを園の確認待ちにし、実行できないと伝える", () => {
   for (const garden of ["empty", "unconnected", "failed"]) {
-    const status = homeAiStatus(appsWithInput, ready(...ALL_RUNNABLE), garden);
-    assert.equal(status.notice.kind, "garden_required");
-    assert.match(status.notice.body, /所属する園/u);
-    assert.ok(status.apps.every(({ readiness }) => readiness === "input_open"));
+    for (const features of [ready(...ALL_RUNNABLE), ready("mail"), ready(), { kind: "failed" }, { kind: "loading" }]) {
+      const status = homeAiStatus(appsWithInput, features, garden);
+      assert.equal(status.notice.kind, "garden_required");
+      assert.match(status.notice.body, /所属する園/u);
+      assert.ok(status.apps.every(({ readiness }) => readiness === "garden_required"));
+    }
   }
+  assert.equal(HOME_APP_READINESS_LABEL.garden_required, "園の確認が必要");
 });
 
 test("状態の取得に失敗したときは、生成の可否が分からないことと入力はできることを伝える", () => {
   const status = homeAiStatus(AI_APPS, { kind: "failed" }, "ready");
   assert.equal(status.notice.kind, "status_failed");
-  assert.match(status.notice.body, /入力画面は開けます/u);
+  assert.match(status.notice.body, /入力画面のあるAppは開けます/u);
   assert.deepEqual(readinessOf(status).map(([, readiness]) => readiness), ["input_open", "input_open", "input_open", "input_open", "coming_soon", "input_open"]);
 });
 
 test("確認中は告知を出さず、矛盾する表示を一瞬も出さない", () => {
   assert.equal(homeAiStatus(AI_APPS, { kind: "loading" }, "ready").notice, null);
   assert.equal(homeAiStatus(AI_APPS, ready(), "loading").notice, null);
-  assert.ok(homeAiStatus(AI_APPS, { kind: "loading" }, "ready").apps.every(({ readiness }) => readiness !== "generatable"));
+  assert.deepEqual(readinessOf(homeAiStatus(AI_APPS, { kind: "loading" }, "ready")).map(([, readiness]) => readiness),
+    ["input_open", "input_open", "input_open", "input_open", "coming_soon", "input_open"]);
+  assert.deepEqual(readinessOf(homeAiStatus(appsWithInput, ready(...ALL_RUNNABLE), "loading")).map(([, readiness]) => readiness),
+    ["input_open", "input_open", "input_open", "input_open", "input_open", "input_open"]);
 });
 
 test("機能一覧はサーバーの明示trueだけを生成可能にし、不正な応答・401・通信失敗を区別する", async () => {

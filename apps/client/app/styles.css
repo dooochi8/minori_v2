@@ -568,7 +568,7 @@ input:disabled {
 .bottom-navigation { display: none; }
 .app-main { width: min(100%, 76rem); margin: 0 auto; padding: clamp(2rem, 5vw, 4.75rem); }
 
-.home-hero { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(14rem, 0.75fr); gap: 1.25rem; align-items: center; }
+.home-hero { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(14rem, 0.75fr); column-gap: 1.25rem; align-items: center; }
 .home-hero h1 { max-width: none; overflow-wrap: anywhere; font-size: clamp(1.5rem, 3vw, 2.25rem); font-weight: 700; line-height: 1.4; letter-spacing: -0.025em; }
 .home-hero__name { margin-top: 0.25rem; font-size: 1rem; font-weight: 500; line-height: 1.5; letter-spacing: 0; overflow-wrap: anywhere; }
 .settings-heading h1,
@@ -687,6 +687,7 @@ button:active:not(:disabled),
 
 @media (max-width: 48rem) {
   .home-hero { grid-template-columns: 1fr; align-items: start; }
+  .home-hero__note { margin-top: 1.25rem; }
   .ai-app-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 

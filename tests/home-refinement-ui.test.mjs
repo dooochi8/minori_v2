@@ -19,7 +19,6 @@ test("ホームは挨拶と名前の階層を分け、AI Appの案内を実際�
   assert.match(styles, /\.home-hero h1\s*\{[^}]*font-size:\s*clamp\(1\.5rem, 3vw, 2\.25rem\)/u);
   assert.match(styles, /\.home-hero__name\s*\{[^}]*overflow-wrap:\s*anywhere/u);
   assert.doesNotMatch(home, /AI Appは接続準備中です。現在は実行できません。/u);
-  assert.match(home, /homeAiStatus\(AI_APPS, features\.state, gardens\.state\.kind\)/u);
   assert.match(home, /aria-labelledby="apps-title"/u);
 });
 

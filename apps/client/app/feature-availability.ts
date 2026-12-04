@@ -54,12 +54,13 @@ export interface HomeApp {
   readonly href: string | null;
 }
 
-export type HomeAppReadiness = "generatable" | "input_only" | "input_open" | "coming_soon";
+export type HomeAppReadiness = "generatable" | "input_only" | "input_open" | "garden_required" | "coming_soon";
 
-export const HOME_APP_READINESS_LABEL: Record<HomeAppReadiness, string> = {
+export const HOME_APP_READINESS_LABEL: Readonly<Record<HomeAppReadiness, string>> = {
   generatable: "生成できます",
   input_only: "入力のみ",
   input_open: "入力画面あり",
+  garden_required: "園の確認が必要",
   coming_soon: "準備中",
 };
 
@@ -82,6 +83,7 @@ const gardenBlocks = (garden: GardenState["kind"]) => garden === "empty" || gard
 
 function appReadiness(app: HomeApp, features: FeatureAvailability, garden: GardenState["kind"]): HomeAppReadiness {
   if (app.href === null) return "coming_soon";
+  if (gardenBlocks(garden)) return "garden_required";
   if (features.kind !== "ready") return "input_open";
   if (!features.available.has(app.id)) return "input_only";
   return garden === "ready" ? "generatable" : "input_open";
@@ -107,10 +109,10 @@ function pendingNotice(statuses: readonly HomeAppStatus[]): HomeAiNotice | null 
 export function homeAiStatus<A extends HomeApp>(apps: readonly A[], features: FeatureAvailability, garden: GardenState["kind"]): HomeAiStatus<A> {
   const statuses = apps.map((app) => ({ app, readiness: appReadiness(app, features, garden) }));
   if (gardenBlocks(garden)) {
-    return { apps: statuses, notice: { kind: "garden_required", title: "AI Appを実行できません", body: "利用する園を確認できないため、どのAppも結果を生成できません。下の「所属する園」を確認してください。" } };
+    return { apps: statuses, notice: { kind: "garden_required", title: "AI Appを実行できません", body: "所属する園を確認できるまで、どのAppも入力・生成を始められません。" } };
   }
   if (features.kind === "failed") {
-    return { apps: statuses, notice: { kind: "status_failed", title: "AI Appの状態を確認できません", body: "生成できるかどうかを取得できませんでした。入力画面は開けます。" } };
+    return { apps: statuses, notice: { kind: "status_failed", title: "AI Appの状態を確認できません", body: "生成できるかどうかを取得できませんでした。入力画面のあるAppは開けます。" } };
   }
   if (features.kind === "loading" || garden === "loading") return { apps: statuses, notice: null };
   return { apps: statuses, notice: pendingNotice(statuses) };

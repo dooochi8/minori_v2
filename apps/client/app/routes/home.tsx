@@ -50,7 +50,7 @@ export default function Home() {
           <h1 id="home-title">おかえりなさい。<span className="home-hero__name">{session.state.session.user.name}</span></h1>
           <p>保育のことばとアイデアを、ひとつずつ育てる場所です。</p>
         </div>
-        <div className="home-hero__status" role="status" aria-live="polite">
+        <div className="home-hero__status" role="status">
           {aiStatus.notice === null ? null : (
             <div className="home-hero__note">
               <span aria-hidden="true">葉</span>
@@ -58,7 +58,7 @@ export default function Home() {
                 <strong>{aiStatus.notice.title}</strong>
                 <p>{aiStatus.notice.body}</p>
                 {aiStatus.notice.kind === "status_failed" ? (
-                  <button type="button" onClick={features.refresh}>もう一度確認する</button>
+                  <button type="button" aria-disabled={features.retrying} onClick={features.refresh}>{features.retrying ? "確認しています…" : "もう一度確認する"}</button>
                 ) : null}
               </div>
             </div>
