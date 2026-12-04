@@ -380,3 +380,31 @@ export function writeThemePreference(
     return false;
   }
 }
+
+export type ThemeStore = {
+  readonly get: () => ThemePreference;
+  readonly set: (theme: ThemePreference) => void;
+  readonly subscribe: (listener: () => void) => () => void;
+};
+
+export function createThemeStore(getStorage: ThemeStorageAccessor): ThemeStore {
+  let current: ThemePreference | null = null;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => {
+      current ??= readThemePreference(getStorage);
+      return current;
+    },
+    set: (theme) => {
+      current = theme;
+      writeThemePreference(getStorage, theme);
+      for (const listener of listeners) listener();
+    },
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+}

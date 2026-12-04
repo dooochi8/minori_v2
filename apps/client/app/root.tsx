@@ -7,12 +7,14 @@ import {
   ScrollRestoration,
 } from "react-router";
 
+import { useThemePreference } from "./app-shell-hooks";
 import { RenderErrorScreen } from "./render-error";
 import "./styles.css";
 
 export function Layout({ children }: { children: ReactNode }) {
+  useThemePreference();
   return (
-    <html lang="ja">
+    <html lang="ja" data-theme="system">
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />

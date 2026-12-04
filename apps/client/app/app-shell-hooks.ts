@@ -1,13 +1,12 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState, useSyncExternalStore } from "react";
 
 import {
   createSessionAttemptGuard,
+  createThemeStore,
   getSharedSessionActivityTracker,
-  readThemePreference,
   resetSharedSessionActivityTracker,
   restoreSession,
   shouldApplySessionActivityResult,
-  writeThemePreference,
   type SessionActivityResult,
   type SessionState,
   type ThemePreference,
@@ -181,19 +180,14 @@ export function useSession() {
   return { state, refresh, markSignedOut, recordActivity };
 }
 
+const sharedThemeStore = createThemeStore(() => window.localStorage);
+
+function themeBeforeHydration(): ThemePreference {
+  return "system";
+}
+
 export function useThemePreference() {
-  const [theme, setThemeState] = useState<ThemePreference>(() =>
-    typeof window === "undefined"
-      ? "system"
-      : readThemePreference(() => window.localStorage),
-  );
-
+  const theme = useSyncExternalStore(sharedThemeStore.subscribe, sharedThemeStore.get, themeBeforeHydration);
   useDocumentDataset("theme", theme);
-
-  const setTheme = useCallback((next: ThemePreference) => {
-    setThemeState(next);
-    writeThemePreference(() => window.localStorage, next);
-  }, []);
-
-  return { theme, setTheme };
+  return { theme, setTheme: sharedThemeStore.set };
 }
