@@ -44,7 +44,7 @@ export default function Mail() {
   const selectedGardenId = gardenState.kind === "ready" ? gardenState.selectedGardenId : "";
   const runScopeInvalid = mailResultScopeInvalid(gardenState, searchParams);
   const sourceScopeReady = sourceRunId.length > 0 && sourceOrganizationId.length > 0 && selectedGardenId === sourceOrganizationId;
-  const composeReturn = mailComposeReturn(searchParams);
+  const composeReturn = mailComposeReturn({ runId: sourceRunId, organizationId: sourceOrganizationId, scopeInvalid: runScopeInvalid });
   const scopeKey = JSON.stringify([user?.id ?? "", selectedGardenId, sourceRunId, sourceRunId ? sourceOrganizationId : ""]);
 
   function chooseGarden(gardenId: string) {
@@ -65,14 +65,14 @@ export default function Mail() {
 
   return (
     <AppFrame
-      active={composeReturn.kind === "source-run" ? "runs" : "home"}
+      active={composeReturn.navigation}
       user={user}
       gardenStatus={shellGardenStatus(gardens.state)}
       onUserAction={session.recordActivity}
     >
       <div className="mail-compose-page">
         <header className="mail-compose-heading">
-          <Link className="mail-compose-back" to={composeReturn.to}>{composeReturn.label}</Link>
+          <Link className="mail-compose-back" to={composeReturn.to}>{composeReturn.kind === "source-run" ? "← AI結果の詳細へ戻る" : "← ホームへ戻る"}</Link>
           <p className="eyebrow">MAIL REPLY</p>
           <h1>メール返信を整える</h1>
           <p>受信メールと返信の要点を確認し、件名と本文の下書きを整えます。メールは送信しません。</p>

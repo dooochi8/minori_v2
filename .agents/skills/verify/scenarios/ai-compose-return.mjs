@@ -19,10 +19,11 @@ export default async function aiComposeReturn({ page, step, login, account, opti
   for (const entry of ENTRIES) {
     await page.goto(entry.path);
     await page.getByRole("heading", { name: entry.heading, exact: true }).waitFor();
-    const current = navigation().locator('[aria-current="page"]');
-    expect(await current.count() === 1, `${entry.screen}: ナビの選択中は1つのはず: ${await current.count()}`);
-    const currentLabel = (await current.innerText()).replace(/[⌂♧▤✦⚙]/gu, "").trim();
-    expect(currentLabel === "ホーム", `${entry.screen}: ナビの選択中はホームのはず: ${currentLabel}`);
+    const nav = navigation();
+    const currentCount = await nav.locator('[aria-current="page"]').count();
+    expect(currentCount === 1, `${entry.screen}: ナビの選択中は1つのはず: ${currentCount}`);
+    const homeCurrent = await nav.getByRole("link", { name: "ホーム", exact: true }).getAttribute("aria-current");
+    expect(homeCurrent === "page", `${entry.screen}: ナビの選択中はホームのはず: ${homeCurrent}`);
     expect(await page.getByRole("link", { name: "← AI結果へ戻る", exact: true }).count() === 0, `${entry.screen}: AI結果へ戻るリンクが残っている`);
     await step(`${entry.screen} › ナビ「ホーム」が選択中、見出しの上に「← ホームへ戻る」`, { screen: entry.screen, fullPage: false });
     await page.getByRole("link", { name: "← ホームへ戻る", exact: true }).click();

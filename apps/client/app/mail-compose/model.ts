@@ -1,3 +1,5 @@
+import { aiRunDetailPath } from "../ai-results/model.js";
+
 export type MailClipboardWriter = (value: string) => Promise<void>;
 
 /** Hash-only and unrelated query changes keep the same editor instance. */
@@ -73,16 +75,10 @@ export function createMailCopyController() {
 }
 
 export type MailComposeReturn =
-  | Readonly<{ kind: "home"; to: "/"; label: "← ホームへ戻る" }>
-  | Readonly<{ kind: "source-run"; to: string; label: "← AI結果の詳細へ戻る" }>;
+  | Readonly<{ kind: "home"; navigation: "home"; to: "/" }>
+  | Readonly<{ kind: "source-run"; navigation: "runs"; to: string }>;
 
-export function mailComposeReturn(params: URLSearchParams): MailComposeReturn {
-  const sourceRunId = params.get("sourceRunId") ?? "";
-  const organizationId = params.get("organizationId") ?? "";
-  if (sourceRunId.length === 0 || organizationId.length === 0) return { kind: "home", to: "/", label: "← ホームへ戻る" };
-  return {
-    kind: "source-run",
-    to: `/runs/${encodeURIComponent(sourceRunId)}?organizationId=${encodeURIComponent(organizationId)}`,
-    label: "← AI結果の詳細へ戻る",
-  };
+export function mailComposeReturn(source: Readonly<{ runId: string; organizationId: string; scopeInvalid: boolean }>): MailComposeReturn {
+  if (source.runId.length === 0 || source.organizationId.length === 0 || source.scopeInvalid) return { kind: "home", navigation: "home", to: "/" };
+  return { kind: "source-run", navigation: "runs", to: aiRunDetailPath(source.runId, source.organizationId) };
 }

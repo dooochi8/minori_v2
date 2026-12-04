@@ -11,7 +11,7 @@ import type {
   AiRunRecord,
   AiRunStatus,
 } from "./model";
-import { formatAiRunUpdatedAt } from "./model";
+import { aiRunDetailPath, formatAiRunUpdatedAt } from "./model";
 
 export const FEATURE_LABELS: Record<string, string> = Object.fromEntries(
   AI_APPS.map((app) => [app.id, app.name]),
@@ -65,7 +65,7 @@ export function HistoryItemCard({ item }: { readonly item: AiRunHistoryItem }) {
     <li className="ai-results-history__item">
       <Link
         className="ai-results-history__link"
-        to={`/runs/${encodeURIComponent(item.runId)}?organizationId=${encodeURIComponent(item.organizationId)}`}
+        to={aiRunDetailPath(item.runId, item.organizationId)}
       >
         <span className="ai-results-history__icon" aria-hidden="true">▤</span>
         <span className="ai-results-history__body">

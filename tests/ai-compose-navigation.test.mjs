@@ -1,42 +1,27 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
 
+import { aiRunDetailPath } from "../apps/client/dist/types/app/ai-results/model.js";
 import { mailComposeReturn } from "../apps/client/dist/types/app/mail-compose/model.js";
 
-const homeEntryRoutes = ["seisaku", "nurie", "illust", "youroku"];
-const routeSource = (name) => readFile(new URL(`../apps/client/app/routes/${name}.tsx`, import.meta.url), "utf8");
+const home = { kind: "home", navigation: "home", to: "/" };
+const source = (overrides = {}) => ({ runId: "run-one", organizationId: "garden-one", scopeInvalid: false, ...overrides });
 
-test("ホームから入るAI App入力画面はナビでホームを選び、戻り先もホームにする", async () => {
-  for (const name of homeEntryRoutes) {
-    const source = await routeSource(name);
-    assert.match(source, /active="home"/u, name);
-    assert.doesNotMatch(source, /active="runs"/u, name);
-    assert.match(source, new RegExp(`<Link className="${name}-compose-back" to="/">← ホームへ戻る</Link>`, "u"), name);
-    assert.doesNotMatch(source, /AI結果へ戻る/u, name);
-  }
+test("メール返信は元の結果がないときホームを選び、ホームへ戻る", () => {
+  assert.deepEqual(mailComposeReturn(source({ runId: "", organizationId: "" })), home);
+  assert.deepEqual(mailComposeReturn(source({ runId: "" })), home);
+  assert.deepEqual(mailComposeReturn(source({ organizationId: "" })), home);
 });
 
-test("メール返信は来た道に合わせてナビの選択と戻り先を決める", async () => {
-  const source = await routeSource("mail");
-  assert.match(source, /active=\{composeReturn\.kind === "source-run" \? "runs" : "home"\}/u);
-  assert.match(source, /<Link className="mail-compose-back" to=\{composeReturn\.to\}>\{composeReturn\.label\}<\/Link>/u);
-  assert.doesNotMatch(source, /AI結果へ戻る/u);
+test("メール返信はAI結果の詳細から来たときAI結果を選び、元の結果の詳細へ戻る", () => {
+  assert.deepEqual(mailComposeReturn(source()), { kind: "source-run", navigation: "runs", to: "/runs/run-one?organizationId=garden-one" });
 });
 
-test("メール返信の戻り先は元の結果があるときだけAI結果の詳細になる", () => {
-  assert.deepEqual(mailComposeReturn(new URLSearchParams("")), { kind: "home", to: "/", label: "← ホームへ戻る" });
-  assert.deepEqual(mailComposeReturn(new URLSearchParams("?organizationId=garden-one")), { kind: "home", to: "/", label: "← ホームへ戻る" });
-  assert.deepEqual(mailComposeReturn(new URLSearchParams("?sourceRunId=run-one")), { kind: "home", to: "/", label: "← ホームへ戻る" });
-  assert.deepEqual(mailComposeReturn(new URLSearchParams("?runId=run-two&organizationId=garden-one")), { kind: "home", to: "/", label: "← ホームへ戻る" });
-  assert.deepEqual(mailComposeReturn(new URLSearchParams("?sourceRunId=run-one&organizationId=garden-one")), {
-    kind: "source-run",
-    to: "/runs/run-one?organizationId=garden-one",
-    label: "← AI結果の詳細へ戻る",
-  });
-  assert.deepEqual(mailComposeReturn(new URLSearchParams("?sourceRunId=run%2F1&organizationId=garden%261")), {
-    kind: "source-run",
-    to: "/runs/run%2F1?organizationId=garden%261",
-    label: "← AI結果の詳細へ戻る",
-  });
+test("所属外の園の結果を指すときは、開けない詳細へ戻さずホームへ戻る", () => {
+  assert.deepEqual(mailComposeReturn(source({ scopeInvalid: true })), home);
+});
+
+test("AI結果の詳細のURLはrunIdと園IDをエンコードする", () => {
+  assert.equal(aiRunDetailPath("run/1", "garden&1"), "/runs/run%2F1?organizationId=garden%261");
+  assert.equal(mailComposeReturn(source({ runId: "run/1", organizationId: "garden&1" })).to, "/runs/run%2F1?organizationId=garden%261");
 });
