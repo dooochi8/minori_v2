@@ -17,6 +17,7 @@ import {
   resetSharedSessionActivityTracker,
   restoreSession,
   shouldApplySessionActivityResult,
+  themeBeforeScriptsSource,
   writeThemePreference,
 } from "../apps/client/app/app-shell-model.ts";
 
@@ -402,15 +403,18 @@ test("テーマを保存できない端末でも、選んだテーマをこの�
   assert.equal(store.get(), "dark");
 });
 
-test("テーマはルートのLayoutだけが当て、ログイン前の画面にも効く", async () => {
-  const root = await readFile(new URL("../apps/client/app/root.tsx", import.meta.url), "utf8");
-  const layout = root.slice(root.indexOf("export function Layout"), root.indexOf("export default function App"));
-  assert.match(layout, /useThemePreference\(\);/u);
-  assert.match(layout, /<html lang="ja" data-theme="system">/u);
-  for (const screen of ["app-shell.tsx", "route-fallback.tsx", "render-error.tsx"]) {
-    const source = await readFile(new URL(`../apps/client/app/${screen}`, import.meta.url), "utf8");
-    assert.doesNotMatch(source, /useThemePreference/u, `${screen} がテーマを別に当てている`);
-  }
+test("描画前のテーマ適用は保存値を許可された値だけ当て、読めなければsystemにする", () => {
+  const run = (getItem) => {
+    const documentElement = { dataset: {} };
+    new Function("window", "document", themeBeforeScriptsSource())({ localStorage: { getItem } }, { documentElement });
+    return documentElement.dataset.theme;
+  };
+  assert.equal(run((key) => (key === THEME_STORAGE_KEY ? "light" : null)), "light");
+  assert.equal(run((key) => (key === THEME_STORAGE_KEY ? "dark" : null)), "dark");
+  assert.equal(run(() => "system"), "system");
+  assert.equal(run(() => null), "system");
+  assert.equal(run(() => "\"><script>"), "system");
+  assert.equal(run(() => { throw new DOMException("blocked", "SecurityError"); }), "system");
 });
 
 test("Storage getter自体が失敗してもテーマ読取と保存を画面へthrowしない", () => {

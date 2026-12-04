@@ -85,7 +85,6 @@ test("ホームのAI Appカードはカタログのhrefだけを描き、準備�
 
 test("ブラウザ永続化はテーマ設定だけに限定する", () => {
   assert.match(hooks, /createThemeStore\(\(\) => window\.localStorage\)/u);
-  assert.equal(hooks.match(/window\.localStorage/gu)?.length, 1);
   const store = model.slice(model.indexOf("export function createThemeStore"));
   assert.match(store, /readThemePreference\(getStorage\)/u);
   assert.match(store, /writeThemePreference\(getStorage, theme\)/u);

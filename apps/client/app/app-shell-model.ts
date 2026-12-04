@@ -381,6 +381,11 @@ export function writeThemePreference(
   }
 }
 
+export function themeBeforeScriptsSource(): string {
+  const allowed = JSON.stringify(["light", "dark", "system"] satisfies ThemePreference[]);
+  return `try{var t=window.localStorage.getItem(${JSON.stringify(THEME_STORAGE_KEY)});document.documentElement.dataset.theme=${allowed}.indexOf(t)<0?"system":t}catch(e){document.documentElement.dataset.theme="system"}`;
+}
+
 export type ThemeStore = {
   readonly get: () => ThemePreference;
   readonly set: (theme: ThemePreference) => void;

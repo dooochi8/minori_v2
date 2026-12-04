@@ -20,7 +20,6 @@ import {
   type OfflineDraftLifecycleTicket,
 } from "./offline-lifecycle";
 import { scheduleAfter } from "./platform/scheduler.js";
-import { useDocumentDataset } from "./platform/use-document-dataset.js";
 import { useKeyedSubscription } from "./platform/use-keyed-subscription.js";
 
 export function useSession() {
@@ -188,6 +187,5 @@ function themeBeforeHydration(): ThemePreference {
 
 export function useThemePreference() {
   const theme = useSyncExternalStore(sharedThemeStore.subscribe, sharedThemeStore.get, themeBeforeHydration);
-  useDocumentDataset("theme", theme);
   return { theme, setTheme: sharedThemeStore.set };
 }
