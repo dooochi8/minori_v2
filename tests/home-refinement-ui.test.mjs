@@ -14,11 +14,12 @@ test("設定と下部ナビは文字拡大に追従する44px相当の最小操�
   assert.match(block("\\.bottom-navigation a"), /min-height:\s*2\.75rem/u);
 });
 
-test("ホームは挨拶と名前の階層を分け、準備中の案内と機能の見出しを維持する", () => {
+test("ホームは挨拶と名前の階層を分け、AI Appの案内を実際の状態から出し、機能の見出しを維持する", () => {
   assert.match(home, /className="home-hero__name"/u);
   assert.match(styles, /\.home-hero h1\s*\{[^}]*font-size:\s*clamp\(1\.5rem, 3vw, 2\.25rem\)/u);
   assert.match(styles, /\.home-hero__name\s*\{[^}]*overflow-wrap:\s*anywhere/u);
-  assert.match(home, /AI Appは接続準備中です。現在は実行できません。/u);
+  assert.doesNotMatch(home, /AI Appは接続準備中です。現在は実行できません。/u);
+  assert.match(home, /homeAiStatus\(AI_APPS, features\.state, gardens\.state\.kind\)/u);
   assert.match(home, /aria-labelledby="apps-title"/u);
 });
 

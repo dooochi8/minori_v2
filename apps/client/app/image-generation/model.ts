@@ -1,5 +1,6 @@
 import { selectGarden, type GardenState } from "../garden-model.js";
 import { readBoundedJson } from "../bounded-json.js";
+import { fetchFeatureAvailability } from "../feature-availability.js";
 import type { AiRunRecord, AiRunRequest } from "../ai-results/model.js";
 
 export type ImageFeatureId = "nurie" | "illust";
@@ -41,22 +42,10 @@ export function imageGenerationAction(state: ImageGenerationState, runId: string
 export async function fetchImageAvailability(
   request: AiRunRequest, featureId: ImageFeatureId, signal?: AbortSignal,
 ): Promise<ImageAvailability | "unauthorized"> {
-  try {
-    const response = await request("/api/v1/features", { credentials: "same-origin", ...(signal ? { signal } : {}) });
-    if (response.status === 401) return "unauthorized";
-    if (!response.ok) return "error";
-    const body: unknown = await readBoundedJson(response, limits);
-    if (!Array.isArray(body) || body.length > 20 || !body.every((entry: unknown) =>
-      typeof entry === "object" && entry !== null && !Array.isArray(entry) &&
-      identifier((entry as Record<string, unknown>).id) && typeof (entry as Record<string, unknown>).available === "boolean")) return "error";
-    const entries = body as Array<{ id: string; available: boolean }>;
-    if (new Set(entries.map((entry) => entry.id)).size !== entries.length) return "error";
-    const entry = entries.find((item) => item.id === featureId);
-    return entry?.available === true ? "available" : "unavailable";
-  } catch (error) {
-    if (signal?.aborted) throw error;
-    return "error";
-  }
+  const result = await fetchFeatureAvailability(request, signal);
+  if (result.kind === "unauthorized") return "unauthorized";
+  if (result.kind === "failed") return "error";
+  return result.available.has(featureId) ? "available" : "unavailable";
 }
 
 export type ImageSubmission =

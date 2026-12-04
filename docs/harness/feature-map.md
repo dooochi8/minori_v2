@@ -62,7 +62,7 @@
 - 専用部品: —
 - 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-selector.tsx`
 - 見出し: `おかえりなさい。`、`使いたいサポートを選ぶ`
-- ボタン: `準備中`
+- ボタン: `もう一度確認する`、`準備中`
 - ラベル: —
 - aria-label: —
 - リンク先: `/image-prep`

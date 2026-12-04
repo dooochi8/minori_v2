@@ -580,6 +580,7 @@ input:disabled {
 .home-hero__note > span { width: 2rem; height: 2rem; display: grid; place-items: center; flex: 0 0 auto; border-radius: 50%; color: var(--app-on-accent); background: var(--status-warning); font-size: 0.8125rem; font-weight: 800; }
 .home-hero .home-hero__note p { margin: 0; color: var(--app-muted); font-size: 0.8125rem; line-height: 1.6; }
 .home-hero__note strong { display: block; margin-bottom: 0.22rem; color: var(--app-ink); }
+.home-hero__note button { min-height: 2.75rem; margin-top: 0.5rem; padding: 0.45rem 0.75rem; font-size: 0.8125rem; }
 
 .app-section { margin-top: clamp(1.75rem, 3vw, 2.5rem); }
 .section-heading { margin-bottom: 1.25rem; display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 0.5rem 1rem; }

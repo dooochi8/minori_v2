@@ -343,7 +343,6 @@ export const AI_APPS = CORE6_FEATURES.map((feature) => {
     description: presentation.description,
     mark: presentation.mark,
     href: presentation.href,
-    availability: "coming_soon" as const,
   };
 });
 
