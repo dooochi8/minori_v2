@@ -41,7 +41,7 @@ test("見出しと件数は狭幅で折り返す", () => {
   assert.match(block(styles, "\\.settings-heading h1,\\s*\\.session-entry h1"), /overflow-wrap:\s*anywhere/u);
   assert.match(block(styles, "\\.settings-heading h1,\\s*\\.session-entry h1"), /color:\s*var\(--app-heading\)/u);
   assert.match(block(styles, "\\.ai-app-card__topline"), /flex-wrap:\s*wrap/u);
-  assert.match(block(styles, "\\.coming-soon"), /overflow-wrap:\s*anywhere/u);
+  assert.match(block(styles, "\\.ai-app-card__status"), /overflow-wrap:\s*anywhere/u);
   assert.match(block(invitationStyles, "\\.invitation-card__heading"), /flex-wrap:\s*wrap/u);
   assert.match(block(invitationStyles, "\\.invitation-card__heading > div"), /min-width:\s*0/u);
   assert.match(block(invitationStyles, "\\.invitation-card h1"), /overflow-wrap:\s*anywhere/u);
