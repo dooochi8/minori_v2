@@ -569,6 +569,7 @@ input:disabled {
 .app-main { width: min(100%, 76rem); margin: 0 auto; padding: clamp(2rem, 5vw, 4.75rem); }
 
 .home-hero { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(14rem, 0.75fr); column-gap: 1.25rem; align-items: center; }
+.home-hero:has(> .home-hero__status:empty) { grid-template-columns: minmax(0, 1fr); }
 .home-hero h1 { max-width: none; overflow-wrap: anywhere; font-size: clamp(1.5rem, 3vw, 2.25rem); font-weight: 700; line-height: 1.4; letter-spacing: -0.025em; }
 .home-hero__name { margin-top: 0.25rem; font-size: 1rem; font-weight: 500; line-height: 1.5; letter-spacing: 0; overflow-wrap: anywhere; }
 .settings-heading h1,
@@ -595,7 +596,7 @@ input:disabled {
 .ai-app-card--illust .ai-app-card__mark { background: var(--accent-peach); }
 .ai-app-card--nurie .ai-app-card__mark,
 .ai-app-card--youroku .ai-app-card__mark { background: var(--primary-light); }
-.coming-soon { max-width: 100%; padding: 0.28rem 0.48rem; overflow-wrap: anywhere; border-radius: 999px; color: var(--app-muted); background: var(--app-surface-soft); font-size: 0.8125rem; font-weight: 800; }
+.ai-app-card__status { max-width: 100%; padding: 0.28rem 0.48rem; overflow-wrap: anywhere; border-radius: 999px; color: var(--app-muted); background: var(--app-surface-soft); font-size: 0.8125rem; font-weight: 800; }
 .ai-app-card h3 { margin: 1.15rem 0 0.45rem; overflow-wrap: anywhere; font-family: var(--font-primary); font-size: 1.1rem; }
 .ai-app-card p { margin: 0; color: var(--app-muted); font-size: 0.875rem; line-height: 1.65; }
 .ai-app-card button { min-height: 2.6rem; margin-top: auto; border: 1px solid var(--app-line); color: var(--app-muted); background: var(--app-surface-soft); box-shadow: none; font-size: 0.75rem; cursor: not-allowed; }

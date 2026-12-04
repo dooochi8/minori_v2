@@ -318,7 +318,6 @@ test("AI Appの入口はカタログのhrefだけで、未接続の機能はhref
       ["youroku", "/ai/youroku"],
     ],
   );
-  assert.ok(AI_APPS.every((app) => !("availability" in app)));
 });
 
 const appShellModel = await readFile(

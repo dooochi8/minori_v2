@@ -16,6 +16,7 @@ export default async function homeSignedIn({ page, step, login, account, options
   await step("リンク「minori」→ home を表示", { screen: "home" });
 
   const features = await page.evaluate(async () => (await fetch("/api/v1/features", { credentials: "same-origin" })).json());
+  expect(Array.isArray(features) && features.length > 0, `機能一覧を取得できない: ${JSON.stringify(features)}`);
   const withoutInput = new Set();
   for (const feature of features) {
     const card = page.locator(`.ai-app-card--${feature.id}`);
@@ -26,7 +27,7 @@ export default async function homeSignedIn({ page, step, login, account, options
   const expectedLabel = (feature) => !user.garden ? (withoutInput.has(feature.id) ? "準備中" : "園の確認が必要")
     : withoutInput.has(feature.id) ? "準備中" : feature.available ? "生成できます" : "入力のみ";
   for (const feature of features) {
-    await page.locator(`.ai-app-card--${feature.id} .coming-soon`).filter({ hasText: expectedLabel(feature) }).waitFor();
+    await page.locator(`.ai-app-card--${feature.id} .ai-app-card__status`).filter({ hasText: expectedLabel(feature) }).waitFor();
   }
   const notice = page.getByRole("region", { name: /おかえりなさい/u }).getByRole("status");
   const text = (await notice.innerText()).trim();

@@ -1,13 +1,15 @@
 import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
 import { AI_APPS } from "../app-shell-model";
-import { HOME_APP_READINESS_LABEL, homeAiStatus } from "../feature-availability";
+import { HOME_APP_READINESS_LABEL, homeAiStatus } from "../home-ai-status";
 import { useFeatureAvailability } from "../feature-availability-hooks";
 import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
 import { shellGardenStatus } from "../garden-model";
 import { usePlainGardenChoice } from "../plain-garden-choice";
+import { useRef } from "react";
 import { Link, useLocation } from "react-router";
+import { useFocusOnChange } from "../platform/use-focus-on-change";
 import "../file-upload/styles.css";
 
 export function meta() {
@@ -19,23 +21,32 @@ export function meta() {
 
 export default function Home() {
   const session = useSession();
-  const gardens = useGardens({
+  const identity = {
     enabled: session.state.kind === "authenticated",
     identityKey: session.state.kind === "authenticated" ? session.state.session.user.id : "",
     onUnauthorized: session.refresh,
-  });
-  const features = useFeatureAvailability({
-    enabled: session.state.kind === "authenticated",
-    identityKey: session.state.kind === "authenticated" ? session.state.session.user.id : "",
-    onUnauthorized: session.refresh,
-  });
+  };
+  const gardens = useGardens(identity);
+  const features = useFeatureAvailability(identity);
+  const focusAfterRetry = useRef(false);
   const location = useLocation();
   const plainGarden = usePlainGardenChoice(gardens, location);
+  const aiStatus = homeAiStatus(AI_APPS, features.state, gardens.state.kind);
+  useFocusOnChange(features.retrying ? "retrying" : aiStatus.notice?.kind ?? "none", () => {
+    if (!focusAfterRetry.current || features.retrying) return null;
+    focusAfterRetry.current = false;
+    if (aiStatus.notice?.kind === "status_failed") return null;
+    return document.getElementById(aiStatus.notice === null ? "apps-title" : "home-ai-notice-title");
+  });
+  const retryFeatures = () => {
+    if (features.retrying) return;
+    focusAfterRetry.current = true;
+    features.refresh();
+  };
+
   if (session.state.kind !== "authenticated") {
     return <SessionEntry state={session.state} refresh={session.refresh} />;
   }
-
-  const aiStatus = homeAiStatus(AI_APPS, features.state, gardens.state.kind);
 
   return (
     <AppFrame
@@ -55,10 +66,10 @@ export default function Home() {
             <div className="home-hero__note">
               <span aria-hidden="true">葉</span>
               <div>
-                <strong>{aiStatus.notice.title}</strong>
+                <strong id="home-ai-notice-title" tabIndex={-1}>{aiStatus.notice.title}</strong>
                 <p>{aiStatus.notice.body}</p>
                 {aiStatus.notice.kind === "status_failed" ? (
-                  <button type="button" aria-disabled={features.retrying} onClick={features.refresh}>{features.retrying ? "確認しています…" : "もう一度確認する"}</button>
+                  <button type="button" aria-disabled={features.retrying} onClick={retryFeatures}>{features.retrying ? "確認しています…" : "もう一度確認する"}</button>
                 ) : null}
               </div>
             </div>
@@ -76,7 +87,7 @@ export default function Home() {
         <div className="section-heading">
           <div>
             <p className="step-label">AI APPS</p>
-            <h2 id="apps-title">使いたいサポートを選ぶ</h2>
+            <h2 id="apps-title" tabIndex={-1}>使いたいサポートを選ぶ</h2>
           </div>
           <span className="section-count">{AI_APPS.length} Apps</span>
         </div>
@@ -85,7 +96,7 @@ export default function Home() {
             <article className={`ai-app-card ai-app-card--${app.id}`} key={app.id}>
               <div className="ai-app-card__topline">
                 <span className="ai-app-card__mark" aria-hidden="true">{app.mark}</span>
-                <span className="coming-soon">{HOME_APP_READINESS_LABEL[readiness]}</span>
+                <span className="ai-app-card__status" data-readiness={readiness}>{HOME_APP_READINESS_LABEL[readiness]}</span>
               </div>
               <h3>{app.name}</h3>
               <p>{app.description}</p>

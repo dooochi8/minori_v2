@@ -12,12 +12,15 @@ const { useFeatureAvailability } = await import("../apps/client/dist/types/app/f
 
 function deferredServer() {
   const pending = [];
-  const request = (input, init) => new Promise((resolve, reject) => {
+  globalThis.fetch = (input, init) => new Promise((resolve, reject) => {
     pending.push({ url: String(input), resolve });
     init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
   });
-  return { request, pending };
+  return { pending };
 }
+
+const realFetch = globalThis.fetch;
+test.afterEach(() => { globalThis.fetch = realFetch; });
 
 async function mount(props) {
   const container = document.createElement("div");
@@ -38,7 +41,7 @@ const settle = async (entry, response) => { await act(async () => { entry.resolv
 
 test("再試行中は失敗の表示を保ち、二重に取得せず、成功したら結果に替える", async () => {
   const server = deferredServer();
-  const view = await mount({ enabled: true, identityKey: "user-a", onUnauthorized: () => {}, request: server.request });
+  const view = await mount({ enabled: true, identityKey: "user-a", onUnauthorized: () => {} });
   assert.deepEqual(view.current().state, { kind: "loading" });
   assert.equal(server.pending.length, 1);
   await settle(server.pending.shift(), new Response("{}", { status: 500 }));
@@ -61,7 +64,7 @@ test("再試行中は失敗の表示を保ち、二重に取得せず、成功�
 test("401では本人確認をやり直させ、状態は失敗にする", async () => {
   const server = deferredServer();
   let unauthorized = 0;
-  const view = await mount({ enabled: true, identityKey: "user-a", onUnauthorized: () => { unauthorized += 1; }, request: server.request });
+  const view = await mount({ enabled: true, identityKey: "user-a", onUnauthorized: () => { unauthorized += 1; } });
   await settle(server.pending.shift(), Response.json({}, { status: 401 }));
   assert.equal(unauthorized, 1);
   assert.deepEqual(view.current().state, { kind: "failed" });
@@ -70,7 +73,7 @@ test("401では本人確認をやり直させ、状態は失敗にする", async
 
 test("利用者が替わると前の結果を見せず確認中に戻り、無効なときは取得しない", async () => {
   const server = deferredServer();
-  const props = { enabled: true, identityKey: "user-a", onUnauthorized: () => {}, request: server.request };
+  const props = { enabled: true, identityKey: "user-a", onUnauthorized: () => {} };
   const view = await mount(props);
   await settle(server.pending.shift(), Response.json([{ id: "mail", available: true }]));
   assert.equal(view.current().state.kind, "ready");
@@ -82,5 +85,18 @@ test("利用者が替わると前の結果を見せず確認中に戻り、無�
   await view.render({ ...props, enabled: false, identityKey: "" });
   assert.deepEqual(view.current().state, { kind: "loading" });
   assert.equal(server.pending.length, 1);
+  await view.unmount();
+});
+
+test("前の利用者の応答が切替後に届いても、新しい利用者の状態に混ぜない", async () => {
+  const server = deferredServer();
+  const props = { enabled: true, identityKey: "user-a", onUnauthorized: () => {} };
+  const view = await mount(props);
+  const stale = server.pending.shift();
+  await view.render({ ...props, identityKey: "user-b" });
+  await settle(stale, Response.json([{ id: "mail", available: true }]));
+  assert.deepEqual(view.current().state, { kind: "loading" });
+  await settle(server.pending.shift(), Response.json([{ id: "nurie", available: true }]));
+  assert.deepEqual([...view.current().state.available], ["nurie"]);
   await view.unmount();
 });
