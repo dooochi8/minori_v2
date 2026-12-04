@@ -15,10 +15,6 @@ export const AI_RUN_RESULT_MAX_BYTES = 256 * 1024;
 export const AI_RUN_SSE_MAX_RECONNECTS = 3;
 export const AI_RUN_SSE_BACKOFF_MS = [200, 400, 800] as const;
 
-export function aiRunDetailPath(runId: string, organizationId: string): string {
-  return `/runs/${encodeURIComponent(runId)}?organizationId=${encodeURIComponent(organizationId)}`;
-}
-
 export function formatAiRunUpdatedAt(value: string): string {
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return "更新日時を確認できません";

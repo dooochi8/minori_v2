@@ -1,4 +1,5 @@
-import { aiRunDetailPath } from "../ai-results/model.js";
+import { aiRunDetailPath } from "../ai-results/paths.js";
+import type { GardenState } from "../garden-model.js";
 
 export type MailClipboardWriter = (value: string) => Promise<void>;
 
@@ -75,10 +76,12 @@ export function createMailCopyController() {
 }
 
 export type MailComposeReturn =
-  | Readonly<{ kind: "home"; navigation: "home"; to: "/" }>
-  | Readonly<{ kind: "source-run"; navigation: "runs"; to: string }>;
+  | Readonly<{ navigation: "home" }>
+  | Readonly<{ navigation: "runs"; to: string }>;
 
-export function mailComposeReturn(source: Readonly<{ runId: string; organizationId: string; scopeInvalid: boolean }>): MailComposeReturn {
-  if (source.runId.length === 0 || source.organizationId.length === 0 || source.scopeInvalid) return { kind: "home", navigation: "home", to: "/" };
-  return { kind: "source-run", navigation: "runs", to: aiRunDetailPath(source.runId, source.organizationId) };
+export function mailComposeReturn(state: GardenState, params: URLSearchParams): MailComposeReturn {
+  const runId = params.get("sourceRunId") ?? "";
+  const organizationId = params.get("organizationId") ?? "";
+  const sourceInScope = runId.length > 0 && state.kind === "ready" && state.gardens.some((garden) => garden.id === organizationId);
+  return sourceInScope ? { navigation: "runs", to: aiRunDetailPath(runId, organizationId) } : { navigation: "home" };
 }

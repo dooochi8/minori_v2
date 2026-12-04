@@ -50,6 +50,8 @@ export default async function aiMailSourceImport({ page, run, step, login, accou
   expect(await editor.count() === 0, "明示の操作の前に下書きを開いてはいけない");
   const navigation = () => page.getByRole("navigation", { name: /メインナビゲーション|モバイルナビゲーション/u }).filter({ visible: true }).first();
   const currentNavigation = async () => {
+    const current = navigation().locator('[aria-current="page"]');
+    expect(await current.count() === 1, `ナビの選択中は1つのはず: ${await current.count()}`);
     for (const name of ["ホーム", "AI結果"]) {
       if (await navigation().getByRole("link", { name, exact: true }).getAttribute("aria-current") === "page") return name;
     }

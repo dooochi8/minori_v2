@@ -11,7 +11,8 @@ import type {
   AiRunRecord,
   AiRunStatus,
 } from "./model";
-import { aiRunDetailPath, formatAiRunUpdatedAt } from "./model";
+import { formatAiRunUpdatedAt } from "./model";
+import { aiMailSourcePath, aiRunDetailPath } from "./paths";
 
 export const FEATURE_LABELS: Record<string, string> = Object.fromEntries(
   AI_APPS.map((app) => [app.id, app.name]),
@@ -193,7 +194,7 @@ export function RunDetailView({
       {run.featureId === "mail" && run.status === "succeeded" && run.settlementStatus === "settled" && run.result !== null ? (
         <Link
           className="ai-results-back"
-          to={`/ai/mail?sourceRunId=${encodeURIComponent(run.runId)}&organizationId=${encodeURIComponent(run.organizationId)}`}
+          to={aiMailSourcePath(run.runId, run.organizationId)}
         >
           この結果を編集する
         </Link>
