@@ -28,6 +28,7 @@ const MESSAGES: Readonly<Record<ConversationRetentionError["status"], string>> =
 
 const CODE_MESSAGES: Readonly<Record<string, string>> = {
   RETENTION_CHANGE_PENDING: "すでに予約中の変更があります。取り消してから、もう一度お試しください。",
+  RETENTION_CHANGE_APPLYING: "前の変更を既存のデータに適用しています。しばらくしてから、もう一度お試しください。",
   RETENTION_UNCHANGED: "現在と同じ保持期間です。",
   IDEMPOTENCY_PAYLOAD_CONFLICT: "同じ操作キーで異なる内容が送られました。",
   IDEMPOTENCY_RESULT_EXPIRED: "この操作の結果は保存期間を過ぎました。再取得して確認してください。",

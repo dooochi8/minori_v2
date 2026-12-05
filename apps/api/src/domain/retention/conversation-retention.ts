@@ -176,14 +176,35 @@ export async function currentConversationRetentionDays(database: D1Database, org
 }
 
 async function applyDueConversationRetention(database: D1Database, organizationId: string, nowEpochMs: number): Promise<StoredPolicy> {
-  return (await stepDueConversationRetention(database, organizationId, nowEpochMs, RETENTION_APPLY_ROW_LIMIT)).policy;
+  const { policy, step } = await stepDueConversationRetention(database, organizationId, nowEpochMs, RETENTION_APPLY_ROW_LIMIT);
+  return step === "rewriting" ? readStoredPolicy(database, organizationId) : policy;
+}
+
+export interface ScheduledRetentionFailure {
+  readonly organizationId: string;
+  readonly error: string;
 }
 
 export interface ScheduledRetentionReport {
   readonly applied: number;
   readonly rewriting: number;
-  readonly failed: number;
+  readonly failed: readonly ScheduledRetentionFailure[];
   readonly steps: number;
+}
+
+export const RETENTION_SCHEDULED_CANDIDATE_LIMIT = 100;
+const HOUR_MS = 3_600_000;
+
+function rotate<T>(items: readonly T[], offset: number): T[] {
+  if (items.length === 0) return [];
+  const start = offset % items.length;
+  return [...items.slice(start), ...items.slice(0, start)];
+}
+
+function describeFailure(error: unknown): string {
+  if (error instanceof ConversationRetentionError) return error.code;
+  if (error instanceof Error) return `${error.name}: ${error.message}`;
+  return "unknown";
 }
 
 export async function applyDueConversationRetentionChanges(
@@ -196,10 +217,11 @@ export async function applyDueConversationRetentionChanges(
     `SELECT organization_id FROM organization_retention_policies
       WHERE pending_effective_at IS NOT NULL AND pending_effective_at <= ?
       ORDER BY pending_effective_at, organization_id LIMIT ?`,
-  ).bind(now, limits.steps).all<{ organization_id: string }>();
-  let remaining = due.results.map(({ organization_id: organizationId }) => organizationId);
+  ).bind(now, RETENTION_SCHEDULED_CANDIDATE_LIMIT).all<{ organization_id: string }>();
+  const candidates = due.results.map(({ organization_id: organizationId }) => organizationId);
+  let remaining = rotate(candidates, Math.floor(nowEpochMs / HOUR_MS)).slice(0, limits.steps);
   let applied = 0;
-  let failed = 0;
+  const failed: ScheduledRetentionFailure[] = [];
   let steps = 0;
   while (remaining.length > 0 && steps < limits.steps) {
     const stillRewriting: string[] = [];
@@ -213,8 +235,8 @@ export async function applyDueConversationRetentionChanges(
         const { step } = await stepDueConversationRetention(database, organizationId, nowEpochMs, limits.rows);
         if (step === "applied") applied += 1;
         if (step === "rewriting") stillRewriting.push(organizationId);
-      } catch {
-        failed += 1;
+      } catch (error) {
+        failed.push({ organizationId, error: describeFailure(error) });
       }
     }
     remaining = stillRewriting;
@@ -266,7 +288,9 @@ export class ConversationRetentionService {
 
   async preview(days: ConversationRetentionDays): Promise<RetentionPreview> {
     await this.authorizeOwner();
-    const current = effectiveDays(await applyDueConversationRetention(this.database, this.organizationId, this.nowEpochMs), this.now);
+    const policy = await applyDueConversationRetention(this.database, this.organizationId, this.nowEpochMs);
+    if (duePending(policy, this.now) !== null) fail(409, "RETENTION_CHANGE_APPLYING");
+    const current = policy.days;
     if (days === current) fail(409, "RETENTION_UNCHANGED");
     const effectiveAt = new Date(this.nowEpochMs + NOTICE_MS).toISOString();
     return { ...(await this.impact(current, days, effectiveAt)), effective_at: effectiveAt };

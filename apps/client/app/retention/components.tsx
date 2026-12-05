@@ -26,6 +26,7 @@ type Step =
 const FAILURE_MESSAGES: Readonly<Record<Exclude<RetentionFailure, "signed_out">, string>> = {
   forbidden: "保持期間を変更できるのは園のownerだけです。",
   conflict: "保持期間の設定が更新されていたため、表示を更新しました。内容を確認してから、もう一度お試しください。",
+  applying: "前の変更を既存のデータに適用しています。しばらくしてから、もう一度お試しください。",
   unavailable: "保持期間の設定を変更できませんでした。時間をおいて再度お試しください。",
 };
 

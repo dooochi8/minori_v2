@@ -222,16 +222,16 @@ test('定期処理は発効前に何もせず、発効時に件数を区切っ�
   await f.seedRun('run-new', START - DAY);
   assert.equal((await f.call('/retention-policy', { method: 'PATCH', key: 'cron-short-key-000001', body: { data_type: 'conversation', days: 30 } })).status, 200);
 
-  assert.deepEqual(await applyDueConversationRetentionChanges(f.db, START + 7 * DAY - 1), { applied: 0, rewriting: 0, failed: 0, steps: 0 }, '発効前は何もしない');
+  assert.deepEqual(await applyDueConversationRetentionChanges(f.db, START + 7 * DAY - 1), { applied: 0, rewriting: 0, failed: [], steps: 0 }, '発効前は何もしない');
   assert.equal(await expiry(f.db, 'ai_run_results', 'run_id', 'run-old'), iso(START + 265 * DAY));
 
   const firstRun = await applyDueConversationRetentionChanges(f.db, START + 7 * DAY, { steps: 2, rows: 1 });
-  assert.deepEqual(firstRun, { applied: 0, rewriting: 1, failed: 0, steps: 2 }, '上限に達したら残りは次回に回す');
+  assert.deepEqual(firstRun, { applied: 0, rewriting: 1, failed: [], steps: 2 }, '上限に達したら残りは次回に回す');
   const policy = await f.db.prepare('SELECT conversation_days, pending_days FROM organization_retention_policies').first();
   assert.deepEqual({ ...policy }, { conversation_days: 365, pending_days: 30 });
   assert.equal(await auditCount(f.db), 0, '書き換えの途中では発効を記録しない');
   const secondRun = await applyDueConversationRetentionChanges(f.db, START + 7 * DAY + 3_600_000);
-  assert.deepEqual(secondRun, { applied: 1, rewriting: 0, failed: 0, steps: 1 }, '次の回で残りを適用して発効を確定する');
+  assert.deepEqual(secondRun, { applied: 1, rewriting: 0, failed: [], steps: 1 }, '次の回で残りを適用して発効を確定する');
   for (const table of ['ai_run_inputs', 'ai_run_results']) {
     assert.equal(await expiry(f.db, table, 'run_id', 'run-old'), iso(START - 70 * DAY));
     assert.equal(await expiry(f.db, table, 'run_id', 'run-recent'), iso(START + 20 * DAY));
@@ -239,7 +239,7 @@ test('定期処理は発効前に何もせず、発効時に件数を区切っ�
   }
   assert.equal(await auditCount(f.db), 1);
 
-  assert.deepEqual(await applyDueConversationRetentionChanges(f.db, START + 7 * DAY + 7_200_000), { applied: 0, rewriting: 0, failed: 0, steps: 0 }, '再実行しても何もしない');
+  assert.deepEqual(await applyDueConversationRetentionChanges(f.db, START + 7 * DAY + 7_200_000), { applied: 0, rewriting: 0, failed: [], steps: 0 }, '再実行しても何もしない');
   await f.setNow(START + 8 * DAY);
   const reading = (await f.call('/retention-policy')).body;
   assert.equal(reading.days, 30);
@@ -257,11 +257,38 @@ test('定期処理は1回の上限まで複数の園の予約を古い順に適�
     VALUES (?, 365, 90, ?, ?, 'owner', 1, ?)`).bind(organization, iso(effectiveAt), iso(effectiveAt - 7 * DAY), iso(effectiveAt - 7 * DAY)).run();
   await insertPending('garden-a', START + 2 * DAY);
   await insertPending('garden-b', START + DAY);
-  assert.deepEqual(await applyDueConversationRetentionChanges(f.db, START + 3 * DAY, { steps: 1, rows: 100 }), { applied: 1, rewriting: 0, failed: 0, steps: 1 });
-  const rows = (await f.db.prepare('SELECT organization_id, conversation_days FROM organization_retention_policies ORDER BY organization_id').all()).results;
-  assert.deepEqual(rows.map((row) => [row.organization_id, row.conversation_days]), [['garden-a', 365], ['garden-b', 90]]);
-  assert.deepEqual(await applyDueConversationRetentionChanges(f.db, START + 3 * DAY), { applied: 1, rewriting: 0, failed: 0, steps: 1 });
+  assert.deepEqual(await applyDueConversationRetentionChanges(f.db, START + 3 * DAY, { steps: 1, rows: 100 }), { applied: 1, rewriting: 0, failed: [], steps: 1 });
+  const rows = (await f.db.prepare('SELECT conversation_days FROM organization_retention_policies').all()).results;
+  assert.deepEqual(rows.map((row) => row.conversation_days).sort(), [365, 90], '1回の上限で1園だけ進める');
+  assert.deepEqual(await applyDueConversationRetentionChanges(f.db, START + 3 * DAY), { applied: 1, rewriting: 0, failed: [], steps: 1 });
   assert.equal(await auditCount(f.db), 2);
+});
+
+test('定期処理は1園の失敗を記録して他の園を進め、失敗した園が毎回先頭を占めないよう起動ごとに順番を回す', async (t) => {
+  const f = await fixture(t);
+  await f.db.prepare("INSERT INTO organization (id,name,slug,created_at) VALUES ('garden-b','園B','garden-b',?)").bind(START).run();
+  for (const organization of ['garden-a', 'garden-b']) {
+    await f.db.prepare(`INSERT INTO organization_retention_policies
+      (organization_id, conversation_days, pending_days, pending_effective_at, pending_requested_at, pending_requested_by_user_id, version, updated_at)
+      VALUES (?, 365, 90, ?, ?, 'owner', 1, ?)`).bind(organization, iso(START + DAY), iso(START - 6 * DAY), iso(START - 6 * DAY)).run();
+  }
+  let failNext = true;
+  const flaky = { prepare: (sql) => f.db.prepare(sql), async batch(statements) { if (failNext) { failNext = false; throw new Error('D1 unavailable'); } return f.db.batch(statements); } };
+  const report = await applyDueConversationRetentionChanges(flaky, START + DAY);
+  assert.equal(report.applied, 1);
+  assert.equal(report.failed.length, 1);
+  assert.match(report.failed[0].error, /D1 unavailable/);
+  const order = async (at) => {
+    const seen = [];
+    const spy = { prepare: (sql) => f.db.prepare(sql), async batch() { throw new Error('stop'); } };
+    const result = await applyDueConversationRetentionChanges(spy, at, { steps: 1, rows: 1 });
+    for (const failure of result.failed) seen.push(failure.organizationId);
+    return seen;
+  };
+  await f.db.prepare("UPDATE organization_retention_policies SET conversation_days = 365, pending_days = 90, pending_effective_at = ?, pending_requested_at = ?, pending_requested_by_user_id = 'owner'").bind(iso(START + DAY), iso(START - 6 * DAY)).run();
+  const first = await order(START + DAY);
+  const next = await order(START + DAY + 3_600_000);
+  assert.notDeepEqual(first, next, '次の起動では別の園から始める');
 });
 
 test('延長は削除されていないデータの期限を延ばし、削除済み・削除処理中・期限切れのデータは戻さない', async (t) => {
@@ -278,7 +305,7 @@ test('延長は削除されていないデータの期限を延ばし、削除�
   const preview = await f.call('/retention-policy/preview', { method: 'POST', key: 'preview-extend-key-01', body: { data_type: 'conversation', days: 730 } });
   assert.deepEqual(preview.body, { affected_count: 2, immediate_count: 0, effective_at: iso(START + 7 * DAY) }, '結果1件と有効な共有1件');
   assert.equal((await f.call('/retention-policy', { method: 'PATCH', key: 'extend-730-key-000001', body: { data_type: 'conversation', days: 730 } })).body.affected_count, 2);
-  assert.deepEqual(await applyDueConversationRetentionChanges(f.db, START + 7 * DAY), { applied: 1, rewriting: 0, failed: 0, steps: 1 });
+  assert.deepEqual(await applyDueConversationRetentionChanges(f.db, START + 7 * DAY), { applied: 1, rewriting: 0, failed: [], steps: 1 });
 
   for (const table of ['ai_run_inputs', 'ai_run_results']) {
     assert.equal(await expiry(f.db, table, 'run_id', 'run-live'), iso(START + 720 * DAY));
@@ -295,14 +322,14 @@ test('書き換えの途中で利用者のリクエストが来たら、上限�
   await f.seedRun('run-old', START - 100 * DAY);
   await f.seedRun('run-recent', START - 10 * DAY);
   assert.equal((await f.call('/retention-policy', { method: 'PATCH', key: 'request-short-key-001', body: { data_type: 'conversation', days: 30 } })).status, 200);
-  assert.deepEqual(await applyDueConversationRetentionChanges(f.db, START + 7 * DAY, { steps: 1, rows: 1 }), { applied: 0, rewriting: 1, failed: 0, steps: 1 });
+  assert.deepEqual(await applyDueConversationRetentionChanges(f.db, START + 7 * DAY, { steps: 1, rows: 1 }), { applied: 0, rewriting: 1, failed: [], steps: 1 });
   await f.setNow(START + 7 * DAY);
   const reading = (await f.call('/retention-policy')).body;
   assert.equal(reading.days, 30);
   assert.equal(reading.pending, null);
   assert.equal(await auditCount(f.db), 1);
   assert.equal(await expiry(f.db, 'ai_run_results', 'run_id', 'run-recent'), iso(START + 20 * DAY));
-  assert.deepEqual(await applyDueConversationRetentionChanges(f.db, START + 7 * DAY), { applied: 0, rewriting: 0, failed: 0, steps: 0 });
+  assert.deepEqual(await applyDueConversationRetentionChanges(f.db, START + 7 * DAY), { applied: 0, rewriting: 0, failed: [], steps: 0 });
   assert.equal(await auditCount(f.db), 1);
 });
 
@@ -324,7 +351,7 @@ test('延長は発効から定期処理までの間に期限が来たデータ�
   await f.db.prepare("INSERT INTO drafts (id,run_id,organization_id,user_id,artifact_id,feature_id,text,retention_expires_at,created_at,updated_at) VALUES ('draft-late','run-edge','garden-a','member','result-run-edge','mail','{}',?,?,?)")
     .bind(iso(START + 7 * DAY + 1_800_000), iso(START - DAY), iso(START - DAY)).run();
   assert.equal((await f.call('/retention-policy', { method: 'PATCH', key: 'extend-edge-key-00001', body: { data_type: 'conversation', days: 730 } })).body.affected_count, 2);
-  assert.deepEqual(await applyDueConversationRetentionChanges(f.db, START + 7 * DAY + 3_600_000), { applied: 1, rewriting: 0, failed: 0, steps: 1 });
+  assert.deepEqual(await applyDueConversationRetentionChanges(f.db, START + 7 * DAY + 3_600_000), { applied: 1, rewriting: 0, failed: [], steps: 1 });
   assert.equal(await expiry(f.db, 'ai_run_results', 'run_id', 'run-edge'), iso(START + 365 * DAY + 7 * DAY + 1_800_000), '発効の30分後に切れる結果も延びる');
   assert.equal(await expiry(f.db, 'drafts', 'id', 'draft-late'), iso(START + 729 * DAY), '下書きは自身の作成日時＋新しい日数');
 });
@@ -350,13 +377,16 @@ test('上限を超える書き換えの途中は、新しい日数で表示し�
   assert.equal(await auditCount(f.db), 0, '1回のリクエストでは100件までしか書き換えない');
   assert.equal((await f.db.prepare("SELECT COUNT(*) AS count FROM ai_run_inputs WHERE retention_expires_at = ?").bind(iso(START - 70 * DAY)).first()).count, 100);
   assert.equal(await currentConversationRetentionDays(f.db, 'garden-a', START + 7 * DAY), 30);
-  assert.equal((await f.call('/retention-policy', { method: 'PATCH', key: 'bulk-other-key-000001', body: { data_type: 'conversation', days: 90 } })).body.code, 'RETENTION_CHANGE_APPLYING');
-  assert.equal((await f.call('/retention-policy/pending', { method: 'DELETE', key: 'bulk-cancel-key-00001' })).body.code, 'RETENTION_CHANGE_APPLYING');
+  const applying = { status: 409, code: 'RETENTION_CHANGE_APPLYING' };
+  const changeDuring = await f.call('/retention-policy', { method: 'PATCH', key: 'bulk-other-key-000001', body: { data_type: 'conversation', days: 90 } });
+  assert.deepEqual({ status: changeDuring.status, code: changeDuring.body.code }, applying);
+  const cancelDuring = await f.call('/retention-policy/pending', { method: 'DELETE', key: 'bulk-cancel-key-00001' });
+  assert.deepEqual({ status: cancelDuring.status, code: cancelDuring.body.code }, applying);
   const runs = await Promise.all([
     applyDueConversationRetentionChanges(f.db, START + 7 * DAY + 1),
     applyDueConversationRetentionChanges(f.db, START + 7 * DAY + 2),
   ]);
-  assert.ok(runs.every((report) => report.failed === 0));
+  assert.ok(runs.every((report) => report.failed.length === 0));
   assert.equal((await f.db.prepare('SELECT conversation_days FROM organization_retention_policies').first()).conversation_days, 30);
   assert.equal((await f.db.prepare("SELECT COUNT(*) AS count FROM ai_run_inputs WHERE retention_expires_at <> ?").bind(iso(START - 70 * DAY)).first()).count, 0);
   assert.equal(await auditCount(f.db), 1);

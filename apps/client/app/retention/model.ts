@@ -14,7 +14,7 @@ import { readBoundedJson } from "../bounded-json.js";
 
 export type RetentionRequest = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
-export type RetentionFailure = "signed_out" | "forbidden" | "conflict" | "unavailable";
+export type RetentionFailure = "signed_out" | "forbidden" | "conflict" | "applying" | "unavailable";
 
 export type RetentionPolicyResult = Readonly<{ kind: "ready"; policy: RetentionPolicy }> | Readonly<{ kind: RetentionFailure }>;
 export type RetentionPreviewResult = Readonly<{ kind: "ready"; preview: RetentionPreview }> | Readonly<{ kind: RetentionFailure }>;
@@ -35,7 +35,8 @@ function policyPath(organizationId: string, suffix = ""): string {
   return `/api/v1/organizations/${encodeURIComponent(organizationId)}/retention-policy${suffix}`;
 }
 
-function failureFor(status: number): RetentionFailure {
+function failureFor(status: number, code: string | null = null): RetentionFailure {
+  if (code === "RETENTION_CHANGE_APPLYING") return "applying";
   if (status === 401) return "signed_out";
   if (status === 403) return "forbidden";
   if (status === 409) return "conflict";
@@ -66,21 +67,21 @@ export async function fetchRetentionPolicy(organizationId: string, signal: Abort
 
 export async function previewRetentionChange(organizationId: string, days: ConversationRetentionDays, request: RetentionRequest = fetch): Promise<RetentionPreviewResult> {
   const result = await send(request, policyPath(organizationId, "/preview"), mutationInit("POST", crypto.randomUUID(), days));
-  if (!result.ok) return { kind: failureFor(result.status) };
+  if (!result.ok) return { kind: failureFor(result.status, result.code) };
   const preview = decodeRetentionPreview(result.body);
   return preview === null ? { kind: "unavailable" } : { kind: "ready", preview };
 }
 
 export async function scheduleRetentionChange(organizationId: string, days: ConversationRetentionDays, idempotencyKey: string, request: RetentionRequest = fetch): Promise<RetentionChangeResult> {
   const result = await send(request, policyPath(organizationId), mutationInit("PATCH", idempotencyKey, days));
-  if (!result.ok) return { kind: result.code === "RETENTION_CHANGE_PENDING" ? "pending" : failureFor(result.status) };
+  if (!result.ok) return { kind: result.code === "RETENTION_CHANGE_PENDING" ? "pending" : failureFor(result.status, result.code) };
   const change = decodeRetentionChange(result.body);
   return change === null ? { kind: "unavailable" } : { kind: "scheduled", change };
 }
 
 export async function cancelRetentionChange(organizationId: string, idempotencyKey: string, request: RetentionRequest = fetch): Promise<RetentionCancelResult> {
   const result = await send(request, policyPath(organizationId, "/pending"), mutationInit("DELETE", idempotencyKey));
-  if (!result.ok) return { kind: failureFor(result.status) };
+  if (!result.ok) return { kind: failureFor(result.status, result.code) };
   const cancellation = decodeRetentionCancellation(result.body);
   if (cancellation === null) return { kind: "unavailable" };
   return { kind: cancellation.cancelled ? "cancelled" : "nothing_pending" };

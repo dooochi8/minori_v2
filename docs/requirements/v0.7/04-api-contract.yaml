@@ -2139,7 +2139,7 @@ paths:
     post:
       operationId: previewRetention
       summary: 保持期間変更の影響件数
-      description: ownerのみ（D-3-9 仮決定A、2026-10-10）。変更前に影響件数を返す。本文は返さない。affected_countは、短縮では今読める状態で保持期限が短くなるAI結果・下書き・共有（解除後で削除待ちの共有を含む）の件数、延長では発効時点で削除されておらず保持期限が延びる件数。immediate_countは短縮で発効時点に期限を過ぎる件数（延長では0）。effective_atは今から予約したときの発効時刻（7日後）（CR-013）。
+      description: ownerのみ（D-3-9 仮決定A、2026-10-10）。変更前に影響件数を返す。本文は返さない。affected_countは、短縮では今読める状態で保持期限が短くなるAI結果・下書き・共有（解除後で削除待ちの共有を含む）の件数、延長では発効時点で削除されておらず保持期限が延びる件数。immediate_countは短縮で発効時点に期限を過ぎる件数（延長では0）。effective_atは今から予約したときの発効時刻（7日後）。発効済みで既存データへの適用が終わっていなければ409 RETENTION_CHANGE_APPLYING（CR-013）。
       responses:
         '200':
           description: 成功
@@ -2208,7 +2208,7 @@ paths:
     delete:
       operationId: cancelPendingRetention
       summary: 発効前の保持期間変更を取り消す
-      description: ownerのみ（D-3-9 仮決定A、2026-10-10）。発効前の変更だけを取り消す。発効済みと削除済みは復活しない。
+      description: ownerのみ（D-3-9 仮決定A、2026-10-10）。発効前の変更だけを取り消す。発効済みと削除済みは復活しない。発効済みで既存データへの適用が終わっていなければ409 RETENTION_CHANGE_APPLYING（CR-013）。
       responses:
         '200':
           description: 成功

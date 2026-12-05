@@ -66,6 +66,11 @@ test("preview・予約・取消は同じ形の本文とIdempotency-Keyを送り�
   assert.equal(cancelled.calls[0].init.method, "DELETE");
   assert.equal(cancelled.calls[0].init.body, undefined);
   assert.deepEqual(await cancelRetentionChange(ORGANIZATION, "cancel-key-0000000002", recorder(() => Response.json({ cancelled: false })).request), { kind: "nothing_pending" });
+
+  const applying = () => recorder(() => Response.json({ code: "RETENTION_CHANGE_APPLYING", message: "" }, { status: 409 })).request;
+  assert.deepEqual(await previewRetentionChange(ORGANIZATION, 30, applying()), { kind: "applying" });
+  assert.deepEqual(await scheduleRetentionChange(ORGANIZATION, 30, "change-key-0000000005", applying()), { kind: "applying" });
+  assert.deepEqual(await cancelRetentionChange(ORGANIZATION, "cancel-key-0000000003", applying()), { kind: "applying" });
 });
 
 test("契約の decoder は予約中と現在が同じ日数や、件数の逆転を受け付けない", () => {
