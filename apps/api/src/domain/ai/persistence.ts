@@ -13,6 +13,7 @@ import type {
   UsageReservation,
 } from "../usage/index.js";
 import type { AiAuthorizationSnapshot } from "./authorization.js";
+import { liveConversationRow } from "../retention/visibility.js";
 import {
   DurableAiRepositoryError,
   assertIdentifier,
@@ -502,7 +503,7 @@ export class DurableAiRepository {
     assertUtcTimestamp(scope.now, "runInput.now");
     const row = await this.#database
       .prepare(
-        "SELECT run.feature_id, input.run_id, input.organization_id, input.user_id, input.input_json, input.retention_expires_at, input.created_at FROM ai_run_inputs AS input INNER JOIN ai_runs AS run ON run.id = input.run_id WHERE input.run_id = ?1 AND input.organization_id = ?2 AND input.user_id = ?3 AND run.organization_id = ?2 AND run.user_id = ?3 AND input.retention_expires_at > ?4",
+        `SELECT run.feature_id, input.run_id, input.organization_id, input.user_id, input.input_json, input.retention_expires_at, input.created_at FROM ai_run_inputs AS input INNER JOIN ai_runs AS run ON run.id = input.run_id WHERE input.run_id = ?1 AND input.organization_id = ?2 AND input.user_id = ?3 AND run.organization_id = ?2 AND run.user_id = ?3 AND ${liveConversationRow("input", "?4")}`,
       )
       .bind(runId, scope.organizationId, scope.userId, scope.now)
       .first<StoredRunInputRow>();

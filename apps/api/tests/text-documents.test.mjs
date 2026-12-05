@@ -205,3 +205,18 @@ test('D1: 共有の保持期限は園の会話保持期間に従う', async (t) 
   assert.equal(shared.status, 201);
   assert.equal(shared.body.retention_expires_at, new Date(NOW + 90 * 86400000).toISOString());
 });
+
+test('D1: 短縮の発効日時を過ぎた下書きは、定期処理の前でも読めない', async (t) => {
+  const f = await fixture(t);
+  const { db, call } = f;
+  const draft = await call('/artifacts/result-a/drafts', { method: 'POST', key: 'lapsed-draft-key-0001' });
+  assert.equal(draft.status, 201);
+  const old = new Date(NOW - 40 * 86400000).toISOString();
+  await db.prepare('UPDATE drafts SET created_at = ?, updated_at = ? WHERE id = ?').bind(old, old, draft.body.id).run();
+  assert.equal((await call(`/drafts/${draft.body.id}`)).status, 200);
+  await db.prepare(`INSERT INTO organization_retention_policies
+    (organization_id, conversation_days, pending_days, pending_effective_at, pending_requested_at, pending_requested_by_user_id, version, updated_at)
+    VALUES ('garden-a', 365, 30, ?, ?, 'manager', 1, ?)`).bind(new Date(NOW).toISOString(), new Date(NOW - 7 * 86400000).toISOString(), new Date(NOW - 7 * 86400000).toISOString()).run();
+  assert.equal((await call(`/drafts/${draft.body.id}`)).status, 404);
+  assert.equal((await db.prepare('SELECT retention_expires_at FROM drafts WHERE id = ?').bind(draft.body.id).first()).retention_expires_at, new Date(NOW + 86400000).toISOString(), '保存済みの期限は定期処理まで書き換えない');
+});

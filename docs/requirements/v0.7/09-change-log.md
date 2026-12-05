@@ -18,7 +18,7 @@
 | CR-009 | 編集・履歴・ArtifactのP1 API | 共有元は今の下書き。draft_revisionが食い違えば409。チャット回答はArtifactにしない。saveDraftはcreate_versionで自動保存と明示保存を分ける。会話、メッセージ、下書き、版の取得と、版の復元を04へ追加 | これらのAPIは未実装 |
 | CR-011 | ストリーミング切断試験の分割 | T-STREAM-01はSSEの9パターンを各10回（※提案値）。合格は全体で95%以上の最終結果復元。断片の完全再現はT-STREAM-02（P1）に分け、Phase 0の26件には入れない | 試験は未実施。各10回は提案値 |
 | CR-012 | AI実行履歴の一覧（listRuns）が04に無く、実装のquery名と日時の形式が会話一覧と違う | 04へ `GET /organizations/{organizationId}/ai-runs`（listRuns）を追加。query名はlistConversationsと同じ `feature`・`from`・`to`・`cursor`、from・toはdate-time。fromは含みtoは含まない。cursorは発行時の条件を含む | 応答のプロパティ名は実装済みのcamelCaseで、D-4-4のsnake_caseとは異なる。エラー本文も小文字のcodeだけで、Errorスキーマと異なる |
-| CR-013 | 保持期間の変更画面に要る読取と、previewの「いつ」が04に無い | 04へ `GET /organizations/{organizationId}/retention-policy`（getRetention）を追加。previewの応答へimmediate_countとeffective_atを足す。changeRetentionの受け付けはdata_type=conversationだけと書く。延長は発効後のデータから適用し、既存の期限は延ばさない | 定期実行がないため、発効はその園の保持設定の読取・AI受付・共有作成の最初の処理で適用する。延長を既存へ適用しない点は本人の確認待ち |
+| CR-013 | 保持期間の変更画面に要る読取と、previewの「いつ」が04に無い | 04へ `GET /organizations/{organizationId}/retention-policy`（getRetention）を追加。previewの応答へimmediate_countとeffective_atを足す。changeRetentionの受け付けはdata_type=conversationだけと書く。2026-12-05の本人決定で次の3点を追加：(1) 発効は Workers の cron trigger（1時間ごと）で保証し、件数上限つき・再実行で二重にならない適用、監査 change_applied は予約1件につき1回。読込・書込の時点の適用も残すが上限つき。短縮の発効日時を過ぎた分は cron を待たずに読めなくする。(2) 延長も既存データへ適用し、削除されていないデータの期限を起算日時＋新しい日数に延ばす。削除済み・削除処理中は戻さない。previewも延長の影響を返す。(3) 下書きの期限は下書き自身の作成日時から数える（コードは変えず、06のデータ分類に起算日として明記） | なし |
 
 ## 仮決定（2026-10-09）
 
@@ -89,7 +89,7 @@ CR-011：理由は、T-STREAM-01の切断パターンごとの回数と、断片
 
 CR-012：理由は、HIRANO-566 で実装した履歴一覧のサーバー側の絞り込みが04の契約に無く、実装のquery名（`featureId`）と日付の形式（JSTの `YYYY-MM-DD`）が会話一覧（`feature`、date-timeの `from`・`to`）と食い違っていたこと。判断（2026-12-03、本人）は、04へ追記して会話一覧に揃えること。影響は04のlistRunsの追加と、APIと画面の問い合わせの変更（画面はJSTの日付の0時をUTCで送る）。v0.6は変更しない。
 
-CR-013：理由は、HIRANO-567 で保持期間の変更を実装するにあたり、設定画面が現在の日数と予約中の変更を読むAPIと、受け入れ条件の「何件が・いつ削除対象になるか」を示す応答が04に無かったこと。対応（2026-12-03、HIRANO-567 の実装時の追記）は、getRetentionの追加とpreview応答の拡張。影響は04のretention-policyの3操作と、APIと設定画面。v0.6は変更しない。
+CR-013：理由は、HIRANO-567 で保持期間の変更を実装するにあたり、設定画面が現在の日数と予約中の変更を読むAPIと、受け入れ条件の「何件が・いつ削除対象になるか」を示す応答が04に無かったこと。対応（2026-12-03、HIRANO-567 の実装時の追記）は、getRetentionの追加とpreview応答の拡張。影響は04のretention-policyの3操作と、APIと設定画面。v0.6は変更しない。2026-12-05（HIRANO-567、本人決定の反映）：発効を cron trigger で保証し、延長を既存データへ適用し、下書きの起算日を06に明記した。04のpreviewの説明を延長に合わせて直した。
 
 2026-10-10：listMembersへ404を足し、一覧上限128は※提案値のまま維持し、証跡検査の読み取り先をv0.7へ移した（D-3-6、D-3-7、D-1-5）。未検証結果を合格済みとしない。この改訂の作成時、`./scripts/linear` は実行環境に無く、Linear Issueは未起票である。
 

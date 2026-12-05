@@ -13,6 +13,7 @@ import type {
 } from "../usage/index.js";
 import { SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from "../session-deadlines.js";
 import type { AiAuthorizationSnapshot } from "./authorization.js";
+import { liveConversationRow } from "../retention/visibility.js";
 import type {
   AiRunResultInput,
   DispatchLeaseInput,
@@ -782,7 +783,7 @@ export function finalizeDispatchStatements(
                  WHERE input_state.run_id = r.id
                    AND input_state.organization_id = r.organization_id
                    AND input_state.user_id = r.user_id
-                   AND input_state.retention_expires_at > ?5
+                   AND ${liveConversationRow("input_state", "?5")}
               )`
     : "";
   const resultRetentionPredicate = input.result !== undefined

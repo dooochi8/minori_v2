@@ -31,7 +31,8 @@ const FAILURE_MESSAGES: Readonly<Record<Exclude<RetentionFailure, "signed_out">,
 
 function previewSummary(current: ConversationRetentionDays, days: ConversationRetentionDays, preview: RetentionPreview): string {
   if (days > current) {
-    return `既存のデータの保持期限は延びません。発効後に作るデータから${days}日になります。`;
+    if (preview.affected_count === 0) return "保持期限が延びるデータはありません。削除済みのデータは戻りません。";
+    return `保持期限が延びるデータは${preview.affected_count}件です。発効までに期限が切れたデータと削除済みのデータは戻りません。`;
   }
   if (preview.affected_count === 0) return "保持期限が短くなるデータはありません。";
   return `保持期限が短くなるデータは${preview.affected_count}件です。そのうち${preview.immediate_count}件は、発効した時点で削除の対象になります。`;
@@ -123,7 +124,7 @@ export function RetentionSettingsCard({ organizationId, gardenName, onUnauthoriz
       <div>
         <p className="step-label">RETENTION</p>
         <h2 id="retention-settings-title">会話の保持期間</h2>
-        <p>{gardenName}の文章のAI結果・下書き・共有を保存する期間です。変更できるのはownerだけで、予約から7日後に発効します。短くすると既存のデータにも適用します。長くしても、削除済みのデータは戻りません。</p>
+        <p>{gardenName}の文章のAI結果・下書き・共有を保存する期間です。変更できるのはownerだけで、予約から7日後に発効します。変更は既存のデータにも適用します。長くしても、削除済みのデータは戻りません。</p>
         {load.kind === "loading" ? <p className="settings-note" role="status">保持期間を確認しています…</p> : null}
         {load.kind === "unavailable" ? (
           <div className="retention-panel">

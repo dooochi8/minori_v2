@@ -2139,7 +2139,7 @@ paths:
     post:
       operationId: previewRetention
       summary: 保持期間変更の影響件数
-      description: ownerのみ（D-3-9 仮決定A、2026-10-10）。変更前に影響件数を返す。本文は返さない。affected_countは保持期限が短くなるAI結果・下書き・共有の件数、immediate_countはそのうち発効時点で期限を過ぎる件数、effective_atは今から予約したときの発効時刻（7日後）（CR-013）。
+      description: ownerのみ（D-3-9 仮決定A、2026-10-10）。変更前に影響件数を返す。本文は返さない。affected_countは、短縮では保持期限が短くなるAI結果・下書き・共有の件数、延長では発効時点で削除されておらず保持期限が延びる件数。immediate_countは短縮で発効時点に期限を過ぎる件数（延長では0）。effective_atは今から予約したときの発効時刻（7日後）（CR-013）。
       responses:
         '200':
           description: 成功
