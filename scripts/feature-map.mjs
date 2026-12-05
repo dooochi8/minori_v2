@@ -85,6 +85,26 @@ function skipControl(source, index) {
   return close < 0 ? null : close + name.length + 2;
 }
 
+function parsePhraseLiteral(elements) {
+  try {
+    const phrases = JSON.parse(`[${elements.replace(/,\s*$/u, "")}]`);
+    return phrases.every((phrase) => typeof phrase === "string") ? phrases : null;
+  } catch {
+    return null;
+  }
+}
+
+function phraseTextElement(source, index) {
+  if (!/^<PhraseText[\s/]/u.test(source.slice(index, index + 12))) return null;
+  const end = openingTagEnd(source, index + 1);
+  if (end < 0) return null;
+  const literal = /\bphrases=\{\[(.*)\]\}/su.exec(source.slice(index, end));
+  if (!literal) return { text: "", end };
+  const phrases = parsePhraseLiteral(literal[1]);
+  if (phrases === null) throw new Error(`PhraseText の phrases は二重引用符の文字列だけの配列で書く: ${literal[0]}`);
+  return { text: phrases.join(""), end };
+}
+
 function elementText(source, tag, start) {
   const segments = [];
   let buffer = "";
@@ -104,6 +124,13 @@ function elementText(source, tag, start) {
     }
     if (character !== "<") {
       buffer += character;
+      continue;
+    }
+    const phrased = phraseTextElement(source, index);
+    if (phrased !== null) {
+      if (phrased.text) buffer += phrased.text;
+      else flush();
+      index = phrased.end;
       continue;
     }
     flush();
