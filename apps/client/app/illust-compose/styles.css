@@ -47,7 +47,7 @@
 
 .illust-compose-history-link {
   display: inline-block;
-  margin-bottom: 1.7rem;
+  margin: 1rem 0 0;
   color: var(--app-link);
   font-size: 0.82rem;
   font-weight: 750;

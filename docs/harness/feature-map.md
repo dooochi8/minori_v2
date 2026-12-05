@@ -286,7 +286,7 @@
 - ボタン: `もう一度取得する`、`園情報を再取得する`
 - ラベル: —
 - aria-label: `対象の園`
-- リンク先: —
+- リンク先: `/shared`
 
 ### `verify-email` — メールアドレスの確認 | minori
 
@@ -336,7 +336,7 @@
 - ボタン: —
 - ラベル: —
 - aria-label: `AI実行履歴`
-- リンク先: `/runs`
+- リンク先: `/`、`/runs`
 
 ### `apps/client/app/app-shell.tsx`
 

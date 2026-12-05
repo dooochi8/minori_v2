@@ -47,7 +47,7 @@
 
 .nurie-compose-history-link {
   display: inline-block;
-  margin-bottom: 1.7rem;
+  margin: 1rem 0 0;
   color: var(--app-link);
   font-size: 0.82rem;
   font-weight: 750;
@@ -467,5 +467,4 @@
 .nurie-compose-result { display: grid; gap: 1rem; max-width: 56rem; margin-top: 1.5rem; }
 .nurie-compose-result:empty { display: none; }
 .nurie-compose-result > .nurie-compose-copy { justify-self: start; }
-.nurie-compose-result .nurie-compose-history-link { margin: 1rem 0 0; }
 .nurie-compose-field textarea:disabled, .nurie-compose-field select:disabled { cursor: wait; opacity: 0.7; }

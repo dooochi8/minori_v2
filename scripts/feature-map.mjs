@@ -172,7 +172,7 @@ export function extractUi(source) {
     ui[key] = unique(tags.flatMap((tag) => staticTexts(source, tag)));
   }
   ui.ariaLabels = unique([...source.matchAll(/aria-label="([^"]+)"/gu)].map((match) => match[1]));
-  ui.links = unique([...source.matchAll(/\b(?:to|href)="(\/[^"#?]*)/gu)].map((match) => match[1]));
+  ui.links = unique([...source.matchAll(/\b(?:to|href)(?:=|:\s*)"(\/[^"#?]*)/gu)].map((match) => match[1]));
   return ui;
 }
 

@@ -104,6 +104,11 @@ test("静的な見出し・ボタン・ラベル・aria-label・リンクだけ�
   });
 });
 
+test("操作の定数に書いた行き先 to: '/…' もリンクとして抽出する", () => {
+  const ui = extractUi(`const BACK = { label: "戻る", to: "/shared" };\nconst CHOOSE = { label: "選ぶ", to: "/#apps-title" };`);
+  assert.deepEqual(ui.links, ["/", "/shared"]);
+});
+
 test("ナビゲーションのラベルは装飾記号を除いて読む", () => {
   const navigation = parseNavigation(`<nav className="x" aria-label="下"><SessionActivityLink to="/" onUserAction={f}><span aria-hidden="true">⌂</span><span className="l">ホーム</span></SessionActivityLink></nav>`);
   assert.deepEqual(navigation, [{ name: "下", items: [{ label: "ホーム", to: "/" }] }]);

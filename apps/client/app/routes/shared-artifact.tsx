@@ -8,11 +8,12 @@ import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
 import { shellGardenStatus } from "../garden-model";
-import { AiResultMessage } from "../ai-results/components";
+import { AiResultMessage, type AiResultMessageAction } from "../ai-results/components";
 import { SharedArtifactDetail, sharedArtifactErrorCopy } from "../shared-artifacts/components";
 import { useSharedArtifactDetail } from "../shared-artifacts/hooks";
+import type { SharedArtifactError } from "../shared-artifacts/model";
 
-const BACK_TO_SHARED_ACTION = { label: "園の共有へ戻る", to: "/shared" };
+const BACK_TO_SHARED_ACTION: AiResultMessageAction = { label: "園の共有へ戻る", to: "/shared" };
 
 export function meta() {
   return [
@@ -84,16 +85,7 @@ export default function SharedArtifact() {
             <span>園の職員はこの共有を見られなくなりました。</span>
           </AiResultMessage>
         ) : detail.state.kind === "error" ? (
-          detail.state.reason === "not_found" || detail.state.reason === "forbidden" ? (
-            <AiResultMessage title={sharedArtifactErrorCopy(detail.state.reason, "detail").title} tone="error" action={BACK_TO_SHARED_ACTION}>
-              <span>{sharedArtifactErrorCopy(detail.state.reason, "detail").hint}</span>
-            </AiResultMessage>
-          ) : (
-            <AiResultMessage title={sharedArtifactErrorCopy(detail.state.reason, "detail").title} tone="error">
-              <span>{sharedArtifactErrorCopy(detail.state.reason, "detail").hint}</span>
-              <button className="secondary-button" type="button" onClick={detail.refresh}>もう一度取得する</button>
-            </AiResultMessage>
-          )
+          <SharedArtifactDetailError reason={detail.state.reason} onRetry={detail.refresh} />
         ) : (
           <SharedArtifactDetail
             share={detail.state.share}
@@ -104,5 +96,16 @@ export default function SharedArtifact() {
         )}
       </div>
     </AppFrame>
+  );
+}
+
+function SharedArtifactDetailError({ reason, onRetry }: { readonly reason: SharedArtifactError; readonly onRetry: () => void }) {
+  const copy = sharedArtifactErrorCopy(reason, "detail");
+  const unreachable = reason === "not_found" || reason === "forbidden";
+  return (
+    <AiResultMessage title={copy.title} tone="error" {...(unreachable ? { action: BACK_TO_SHARED_ACTION } : {})}>
+      <span>{copy.hint}</span>
+      {unreachable ? null : <button className="secondary-button" type="button" onClick={onRetry}>もう一度取得する</button>}
+    </AiResultMessage>
   );
 }

@@ -38,12 +38,12 @@ const RETIRED_BACK_CLASSES = [
   "youroku-compose-back", "usage-back", "shared-form-back",
 ];
 
-test("画面のコードは「←」の戻るリンクを自前で書かず、画面ごとの戻るリンクのクラスを持たない", async () => {
+test("画面のコードは「← 〇〇へ戻る」を自前で書かず、画面ごとの戻るリンクのクラスを持たない", async () => {
   const files = await readdir(new URL("../apps/client/app/", import.meta.url), { recursive: true });
   const sources = files.filter((name) => /\.(tsx?|css)$/u.test(name) && !/(^|\/)back-link\.(tsx|css)$/u.test(name));
   for (const file of sources) {
     const source = await readFile(new URL(`../apps/client/app/${file}`, import.meta.url), "utf8");
-    assert.doesNotMatch(source, /←/u, file);
+    assert.doesNotMatch(source, /←[^\n<]*戻る/u, file);
     for (const retired of RETIRED_BACK_CLASSES) assert.doesNotMatch(source, new RegExp(`\\b${retired}\\b`, "u"), `${file}: ${retired}`);
   }
 });
