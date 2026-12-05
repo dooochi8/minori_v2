@@ -160,7 +160,9 @@
       "recipes": [
         ".agents/skills/verify/features/settings-usage.md"
       ],
-      "components": [],
+      "components": [
+        "apps/client/app/usage/record.tsx"
+      ],
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
@@ -169,9 +171,9 @@
       ],
       "ui": {
         "headings": [
-          "この月の利用枠の記録はまだありません",
-          "の記録",
-          "原価・予約予算",
+          "この園では今月まだ AI App が使われていません",
+          "原価",
+          "年 月の記録",
           "利用者クレジット",
           "利用状況"
         ],
@@ -182,6 +184,7 @@
         "labels": [],
         "ariaLabels": [],
         "links": [
+          "/",
           "/settings"
         ]
       }
