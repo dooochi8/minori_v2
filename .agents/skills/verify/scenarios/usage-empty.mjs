@@ -13,8 +13,8 @@ export default async function usageEmpty({ page, step, login, seed, expect }) {
   const usageResponse = page.waitForResponse((response) => response.url().endsWith(`/organizations/${owner.garden.organizationId}/usage`));
   await page.getByRole("link", { name: "利用状況を確認する" }).click();
   const response = await usageResponse;
-  const usage = await response.json();
   expect(response.status() === 200, `利用状況APIは200を返すはず: ${response.status()}`);
+  const usage = await page.evaluate(async (path) => (await fetch(path, { credentials: "same-origin", cache: "no-store" })).json(), new URL(response.url()).pathname);
   expect(usage.data_state === "not_recorded" && usage.balances.length === 0, `新しい園に記録があってはいけない: ${JSON.stringify(usage)}`);
 
   await page.getByRole("heading", { name: "この園では今月まだ AI App が使われていません", exact: true }).waitFor();
