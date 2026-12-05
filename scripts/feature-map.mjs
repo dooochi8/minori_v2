@@ -89,9 +89,12 @@ function phraseTextElement(source, index) {
   if (!/^<PhraseText[\s/]/u.test(source.slice(index, index + 12))) return null;
   const end = openingTagEnd(source, index + 1);
   if (end < 0) return null;
-  const phrases = /\bphrases=\{\[([^\]]*)\]\}/u.exec(source.slice(index, end));
-  const text = phrases ? [...phrases[1].matchAll(/"([^"]*)"/gu)].map((match) => match[1]).join("") : "";
-  return { text, end };
+  const literal = /\bphrases=\{\[(.*)\]\}/su.exec(source.slice(index, end));
+  if (!literal) return { text: "", end };
+  const elements = literal[1].split(",").map((element) => element.trim()).filter(Boolean);
+  const phrases = elements.map((element) => /^"([^"]*)"$/u.exec(element)?.[1]);
+  if (phrases.some((phrase) => phrase === undefined)) throw new Error(`PhraseText の phrases は二重引用符の文字列だけの配列で書く: ${literal[0]}`);
+  return { text: phrases.join(""), end };
 }
 
 function elementText(source, tag, start) {
@@ -115,16 +118,16 @@ function elementText(source, tag, start) {
       buffer += character;
       continue;
     }
+    const phrased = phraseTextElement(source, index);
+    if (phrased !== null) {
+      buffer += phrased.text;
+      index = phrased.end;
+      continue;
+    }
     flush();
     const skipped = skipControl(source, index);
     if (skipped !== null) {
       index = skipped;
-      continue;
-    }
-    const phrased = phraseTextElement(source, index);
-    if (phrased !== null) {
-      buffer = phrased.text;
-      index = phrased.end;
       continue;
     }
     if (source.startsWith(`</${tag}`, index) && /[\s>]/u.test(source[index + tag.length + 2] ?? "")) {

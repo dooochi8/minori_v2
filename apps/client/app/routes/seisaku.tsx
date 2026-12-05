@@ -9,6 +9,7 @@ import { shellGardenStatus, type GardenState } from "../garden-model";
 import { SeisakuComposeForm } from "../seisaku-compose/components";
 import { Link, useLocation, useSearchParams } from "react-router";
 import { useTextRunGardenChoice } from "../text-generation/garden-choice";
+import { PhraseText } from "../phrase-text";
 
 export function meta() {
   return [
@@ -65,7 +66,7 @@ export default function Seisaku() {
         <header className="seisaku-compose-heading">
           <Link className="seisaku-compose-back" to="/">← ホームへ戻る</Link>
           <p className="eyebrow">SEISAKU</p>
-          <h1>製作レシピを整える</h1>
+          <h1><PhraseText phrases={["製作レシピを", "整える"]} /></h1>
           <p>素材、対象年齢、季節をもとに、レシピの下書きを整えます。</p>
           <section className="seisaku-compose-policy" aria-labelledby="seisaku-policy-title">
             <p className="step-label">CURRENT LIMITS</p>

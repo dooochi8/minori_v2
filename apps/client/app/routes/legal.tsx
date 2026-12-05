@@ -1,8 +1,8 @@
 import { CONSENT_DOCUMENTS, isConsentDocumentKind, type ConsentDocumentKind } from "@minori/contracts";
 import { useParams } from "react-router";
 
-import "../consent/styles.css";
 import { PhraseText } from "../phrase-text";
+import "../consent/styles.css";
 
 const TITLE_PHRASES: Record<ConsentDocumentKind, readonly string[]> = {
   terms: ["利用規約"],
@@ -44,7 +44,7 @@ export default function Legal() {
           </>
         ) : (
           <>
-            <h1 id="legal-title">文書が見つかりません</h1>
+            <h1 id="legal-title"><PhraseText phrases={["文書が", "見つかりません"]} /></h1>
             <p><a href={CONSENT_DOCUMENTS.terms.path}>利用規約</a>または<a href={CONSENT_DOCUMENTS.privacy.path}>プライバシーポリシー</a>を開いてください。</p>
           </>
         )}
