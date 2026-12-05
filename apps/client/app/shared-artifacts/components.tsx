@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import type { ActiveTextShare } from "@minori/contracts";
 
-import { AiResultMessage, featureLabel } from "../ai-results/components";
+import { AiResultMessage, CHOOSE_AI_APP_ACTION, featureLabel } from "../ai-results/components";
 import { TextResultBody, TextResultSections } from "../text-result/components";
 import type { TextResultView } from "../text-result/model";
 
@@ -67,7 +67,7 @@ export function SharedArtifactList({
   readonly onLoadMore: () => void;
 }) {
   if (items.length === 0) {
-    return <AiResultMessage title="まだ共有はありません">下書きエディタの「園内に共有」「管理者に共有」で共有すると、ここに表示されます。</AiResultMessage>;
+    return <AiResultMessage title="まだ共有はありません" action={CHOOSE_AI_APP_ACTION}>下書きエディタの「園内に共有」「管理者に共有」で共有すると、ここに表示されます。</AiResultMessage>;
   }
   return (
     <>
