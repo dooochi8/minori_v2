@@ -119,6 +119,22 @@
       }
     },
     {
+      "id": "jsx-attribute-escape",
+      "pattern": "\\b[A-Za-z][\\w-]*=\"[^\"]*\\\\[nrt][^\"]*\"",
+      "include": [
+        "apps/client/**"
+      ],
+      "message": "JSX の属性に引用符の文字列で書いた \\n・\\t はエスケープにならず、そのまま画面に出る。改行を入れるなら placeholder={\"1行目\\n2行目\"} のように式で渡す。",
+      "examples": {
+        "bad": [
+          "placeholder=\"例：\\n・持ち物\\n・集合時間\""
+        ],
+        "good": [
+          "placeholder={\"例：\\n・持ち物\\n・集合時間\"}"
+        ]
+      }
+    },
+    {
       "id": "code-comment",
       "pattern": "^(?!\\s*(///\\s*<reference|//\\s*@vitest-environment|/\\*\\*?\\s*@jsxImportSource))\\s*(//|/\\*|\\*(\\s|/|$))|\\s//\\s|[\\s(,=]/\\*",
       "message": "コードにコメントを書かない。名前・型・関数の分割で意図を表し、守らせたい制約は lint・型・テストで表す。コメントは古くなり、強制できず、その場しのぎの言い訳の置き場になる。どうしても必要な例外は人間が判断する。",
