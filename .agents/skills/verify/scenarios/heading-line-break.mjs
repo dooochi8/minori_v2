@@ -60,9 +60,10 @@ async function measure(page, label) {
   await page.evaluate(() => document.fonts.ready);
   const problems = [];
   for (const rendering of RENDERINGS) {
-    if (rendering.css) await page.addStyleTag({ content: rendering.css });
+    const style = rendering.css ? await page.addStyleTag({ content: rendering.css }) : null;
     const found = lineBreakProblems(await page.evaluate(measureHeadingLines));
     problems.push(...found.map((problem) => `${label}${rendering.label}: ${problem}`));
+    await style?.evaluate((node) => node.remove());
   }
   return problems;
 }
