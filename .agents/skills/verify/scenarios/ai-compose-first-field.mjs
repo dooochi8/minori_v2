@@ -2,21 +2,19 @@ export const feature = "ai-compose";
 export const screens = ["mail", "seisaku", "nurie", "illust", "youroku"];
 
 const ENTRIES = [
-  { screen: "mail", path: "/ai/mail", heading: "メール返信を整える", field: /^受信したメール/u, notice: "作成した文面は送信前に確認してください" },
+  { screen: "mail", path: "/ai/mail", heading: "メール返信を整える", field: /^受信したメール/u, notice: "送信前に文面を確認してください" },
   { screen: "seisaku", path: "/ai/seisaku", heading: "製作レシピを整える", field: /^素材/u, notice: "AIの出力は下書きです" },
   { screen: "nurie", path: "/ai/nurie", heading: "ぬりえを整える", field: /^テーマ/u, notice: "AIの出力は下書きです" },
   { screen: "illust", path: "/ai/illust", heading: "イラストを整える", field: /^内容/u, notice: "AIの出力は下書きです" },
-  { screen: "youroku", path: "/ai/youroku", heading: "指導要録を整える", field: /^学年/u, notice: "生成前に内容を確認します" },
+  { screen: "youroku", path: "/ai/youroku", heading: "指導要録を整える", field: /^学年/u, notice: "入力にない成長や診断は加えません" },
 ];
+
+const MINIMUM_FIELD_HEIGHT = 46;
 
 async function gardenBlockHeight(page) {
   const garden = page.getByRole("region", { name: "所属する園", exact: true });
   if (await garden.count() !== 1) return 0;
-  return garden.evaluate((element) => {
-    const top = element.getBoundingClientRect().top;
-    const next = element.nextElementSibling;
-    return Math.round((next ? next.getBoundingClientRect().top : element.getBoundingClientRect().bottom) - top);
-  });
+  return garden.evaluate((element) => Math.round(element.getBoundingClientRect().height + parseFloat(getComputedStyle(element).marginTop)));
 }
 
 async function visibleBottom(page) {
@@ -39,24 +37,27 @@ export default async function aiComposeFirstField({ page, step, login, account, 
     await heading.waitFor();
     const field = page.getByLabel(entry.field).first();
     await field.waitFor();
+    await page.evaluate(() => document.fonts.ready);
     const garden = await gardenBlockHeight(page);
     const bottom = await visibleBottom(page);
-    const fieldTop = Math.round((await field.boundingBox()).y);
+    const fieldBox = await field.boundingBox();
+    const fieldTop = Math.round(fieldBox.y);
+    const fieldShown = fieldTop + Math.round(Math.min(fieldBox.height, MINIMUM_FIELD_HEIGHT)) - garden;
     const headingBox = await heading.boundingBox();
-    if (fieldTop - garden >= bottom) outside.push(`${entry.screen}: 園カード（${garden}px）を除いた最初の入力欄の上端 ${fieldTop - garden}px >= 見える範囲の下端 ${bottom}px`);
+    if (fieldShown > bottom) outside.push(`${entry.screen}: 園カード（${garden}px）を除くと、最初の入力欄の上から ${MINIMUM_FIELD_HEIGHT}px の下端が ${fieldShown}px で、見える範囲の下端 ${bottom}px を超える`);
 
     const summary = page.getByText(entry.notice, { exact: true });
     if (await summary.count() !== 1) notices.push(`${entry.screen}: 注意書き「${entry.notice}」が1つでない`);
     else if (await summary.evaluate((element) => element.tagName !== "SUMMARY" || element.parentElement?.tagName !== "DETAILS" || element.parentElement.open)) notices.push(`${entry.screen}: 注意書きが閉じた折りたたみの要点になっていない`);
-    await step(`${entry.screen} › 見出し「${entry.heading}」の下端 ${Math.round(headingBox.y + headingBox.height)}px、最初の入力欄の上端 ${fieldTop}px（園カード ${garden}px、見える範囲の下端 ${bottom}px）`, { screen: entry.screen, fullPage: false });
+    await step(`${entry.screen} › 見出し「${entry.heading}」の下端 ${Math.round(headingBox.y + headingBox.height)}px、最初の入力欄の上端 ${fieldTop}px、上から ${MINIMUM_FIELD_HEIGHT}px の下端（園カードを除く）${fieldShown}px（園カード ${garden}px、見える範囲の下端 ${bottom}px）`, { screen: entry.screen, fullPage: false });
   }
 
   await page.goto("/ai/mail");
-  const summary = page.getByText("作成した文面は送信前に確認してください", { exact: true });
+  const summary = page.getByText("送信前に文面を確認してください", { exact: true });
   await summary.click();
   await page.getByText(/^メールは送信しません。/u).waitFor();
   expect(await summary.evaluate((element) => element.parentElement?.open === true), "mail: 注意書きの要点を押しても詳細が開かない");
-  await step("mail › 注意書き「作成した文面は送信前に確認してください」→ 詳細が開く", { screen: "mail", fullPage: false });
+  await step("mail › 注意書き「送信前に文面を確認してください」→ 詳細が開く", { screen: "mail", fullPage: false });
 
   expect(outside.length === 0, `最初の入力欄が最初の画面に入らない:\n${outside.join("\n")}`);
   expect(notices.length === 0, `注意書きの形が揃っていない:\n${notices.join("\n")}`);
