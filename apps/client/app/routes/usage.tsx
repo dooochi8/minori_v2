@@ -33,13 +33,13 @@ function BalanceCard({ balance, userId }: { balance: UsageBalance; userId: strin
       <p className="usage-scope">{balance.user_id === null ? "園共通" : balance.user_id === userId ? "あなた" : `ユーザーID: ${balance.user_id}`}</p>
       {!cost ? <p className="usage-note">単位: {balance.unit}</p> : null}
       <dl className="usage-amounts">
-        <div><dt>{cost ? "予約判断用の上限" : "利用枠"}</dt><dd>{format(balance.limit_amount)}</dd></div>
-        <div><dt>{cost ? "記録済み原価" : "消費済み"}</dt><dd>{format(balance.consumed_amount)}</dd></div>
-        <div><dt>予約・保留中</dt><dd>{format(balance.held_amount)}</dd></div>
-        <div><dt>{cost ? "予約可能額" : "残り"}</dt><dd>{format(balance.remaining_amount)}</dd></div>
+        <div><dt>{cost ? "上限" : "利用枠"}</dt><dd>{format(balance.limit_amount)}</dd></div>
+        <div><dt>{cost ? "確定した原価" : "使用済み"}</dt><dd>{format(balance.consumed_amount)}</dd></div>
+        <div><dt>処理中</dt><dd>{format(balance.held_amount)}</dd></div>
+        <div><dt>{cost ? "使える残り" : "残り"}</dt><dd>{format(balance.remaining_amount)}</dd></div>
       </dl>
       {balance.consumed_amount + balance.held_amount > balance.limit_amount ? (
-        <p className="usage-note">消費と保留の合計が設定枠を超えています。超過分も記録を保持しています。</p>
+        <p className="usage-note">使用済みと処理中の合計が上限を超えています。超えた分も記録に残っています。</p>
       ) : null}
     </li>
   );
@@ -71,7 +71,7 @@ function UsagePanel({ organizationId, userId, onUnauthorized }: {
   if (state.kind !== "ready") return (
     <section className="usage-message" aria-labelledby="usage-error-title">
       <h2 id="usage-error-title" role="alert">{state.kind === "forbidden" ? "この園の利用状況を表示する権限がありません" : "利用状況を取得できません"}</h2>
-      <p>{state.kind === "forbidden" ? "ownerまたはadminの権限が必要です。園の選択と所属状態を確認してください。" : "取得に失敗しました。利用量を0として表示せず、再取得をお待ちしています。"}</p>
+      <p>{state.kind === "forbidden" ? "ownerまたはadminの権限が必要です。園の選択と所属状態を確認してください。" : "時間をおいて、もう一度取得してください。"}</p>
       <button type="button" className="secondary-button" onClick={refresh}>もう一度取得する</button>
     </section>
   );
@@ -89,30 +89,31 @@ function UsagePanel({ organizationId, userId, onUnauthorized }: {
       </div>
       {usage.data_state === "not_recorded" ? (
         <section className="usage-message" aria-labelledby="usage-empty-title">
-          <h3 id="usage-empty-title">この月の利用枠の記録はまだありません</h3>
-          <p>利用枠の未設定と未使用を、この情報だけでは区別できません。利用量や原価を0とはみなしません。</p>
+          <h3 id="usage-empty-title">今月はまだ AI App が使われていません</h3>
+          <p>AI App を使うと、その月の利用枠と原価がここに表示されます。</p>
+          <Link className="secondary-button usage-empty-action" to="/">AI App を選ぶ</Link>
         </section>
       ) : (
         <>
           <section aria-labelledby="usage-credit-title">
             <h2 id="usage-credit-title">利用者クレジット</h2>
-            <p className="usage-note">消費と予約・保留を除いた残枠です。異なる単位は合算しません。</p>
-            {credits.length === 0 ? <p>クレジットの記録はありません。</p> : (
+            <p className="usage-note">残りは、利用枠から使用済みと処理中の分を引いた量です。</p>
+            {credits.length === 0 ? <p>クレジットはまだ使われていません。</p> : (
               <ul className="usage-grid">{credits.map((balance) => <BalanceCard key={JSON.stringify([balance.user_id, balance.feature_id, balance.unit])} balance={balance} userId={userId} />)}</ul>
             )}
           </section>
           <section className="usage-costs" aria-labelledby="usage-cost-title">
-            <h2 id="usage-cost-title">原価・予約予算</h2>
-            <p className="usage-note">Provider請求額や利用者への請求ではありません。未精算・結果不明の分は保留額に含まれます。予約判断用の上限は総原価の絶対上限ではありません。</p>
+            <h2 id="usage-cost-title">原価</h2>
+            <p className="usage-note">AI の利用にかかった原価の見込みです。利用者への請求額ではありません。結果がまだ確定していない分は「処理中」に入ります。</p>
             <dl className="usage-totals">
-              <div><dt>台帳記録の原価（推計）</dt><dd>{formatUsageYen(usage.estimated_cost_jpy_micros)}</dd></div>
-              <div><dt>予約・未精算の保留額</dt><dd>{formatUsageYen(usage.unsettled_reservation_jpy_micros)}</dd></div>
+              <div><dt>原価の合計（見込み）</dt><dd>{formatUsageYen(usage.estimated_cost_jpy_micros)}</dd></div>
+              <div><dt>処理中の分</dt><dd>{formatUsageYen(usage.unsettled_reservation_jpy_micros)}</dd></div>
             </dl>
             <ul className="usage-grid">{costs.map((balance) => <BalanceCard key={JSON.stringify([balance.user_id, balance.feature_id, balance.unit])} balance={balance} userId={userId} />)}</ul>
           </section>
         </>
       )}
-      <p className="usage-note">表示は保存済み台帳の読み取り専用です。料金プランの購入・上限変更・決済は行いません。記録がない機能の枠は補完していません。</p>
+      <p className="usage-note">この画面では記録を見るだけです。料金や上限はここでは変えられません。まだ使われていない AI App は表示されません。</p>
     </div>
   );
 }

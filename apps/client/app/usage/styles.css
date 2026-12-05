@@ -19,3 +19,4 @@
 .usage-totals > div { min-width: 0; }
 .usage-totals dt { margin-bottom: 0.5rem; }
 .usage-totals dd { font-size: 1.25rem; font-weight: 700; }
+.usage-empty-action { width: fit-content; max-width: 100%; min-height: 2.75rem; margin: 0.5rem 0 0; padding: 0.65rem 1rem; display: inline-flex; align-items: center; text-decoration: none; }

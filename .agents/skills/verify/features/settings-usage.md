@@ -13,7 +13,7 @@ screens: settings, usage
 - `settings-theme` 見出し「表示テーマ」の選択。再読込後も保たれる。
 - `settings-signout` 見出し「ログアウト」。
 - `settings-usage-link` owner・admin にだけ見出し「園の利用状況」を表示する。
-- `usage-view` `/usage` の見出し「利用状況」「利用者クレジット」「原価・予約予算」。記録がなければ「この月の利用枠の記録はまだありません」。ボタン「最新の記録を取得」。
+- `usage-view` `/usage` の見出し「利用状況」「利用者クレジット」「原価」。記録がなければ「今月はまだ AI App が使われていません」と、ホームへ進むリンク「AI App を選ぶ」。ボタン「最新の記録を取得」。
 
 ## How to get to it (user POV)
 
@@ -28,6 +28,7 @@ Preconditions:
 
 - **設定へ移動。** `node scripts/verify-app.mjs run home-signed-in`。ナビ「設定」で見出し「設定」まで進む。
 - **利用状況の到達。** `node scripts/verify-app.mjs run screens-smoke`。`usage` のタイトルとスクリーンショットを残す。
+- **記録がない月。** `node scripts/verify-app.mjs run usage-empty`。シナリオが新しい園の owner を作り、設定から利用状況へ進んで空の状態と「AI App を選ぶ」からホームへの移動を残す。
 - **テーマ。** シナリオは未作成。「表示テーマ」で選んだあと再読込し、選択が保たれることを `step` で残す。
 
 ## Gotchas

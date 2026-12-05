@@ -113,11 +113,11 @@
 - モジュール: `apps/client/app/routes/usage.tsx`
 - 専用部品: —
 - 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-selector.tsx`
-- 見出し: `この月の利用枠の記録はまだありません`、`の記録`、`原価・予約予算`、`利用者クレジット`、`利用状況`
+- 見出し: `の記録`、`原価`、`今月はまだ AI App が使われていません`、`利用者クレジット`、`利用状況`
 - ボタン: `もう一度取得する`、`最新の記録を取得`
 - ラベル: —
 - aria-label: —
-- リンク先: `/settings`
+- リンク先: `/`、`/settings`
 
 ### `members` — 園の管理 | minori
 
