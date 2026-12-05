@@ -10,7 +10,7 @@
 - ローカルD1/R2はrun専用の使い捨て。メール配送は `unavailable`、実Provider・実費・remote環境には接続しない。
 - メール確認・招待の受け入れ・AI実行の成功は `launch --synthetic` で起動したrunで確かめる。確認メールと招待はrun専用のローカル受信箱（D1の `verify_app_outbox`）に書かれ、シナリオの `outbox(種類, 宛先)` で読む。合成Providerで実行できるのは `mail`・`seisaku`・`youroku` で、画像の App（`nurie`・`illust`）と renraku は実行できない。外部への送信・実費は発生しない。
 - 確認済みの利用者と園は `seed-user --verified --garden <園名> --role <owner|admin|member>` で作る。これは前提データで、登録やメール確認の証跡にしない。
-- シナリオの中でも、`seed({ verified, garden, role })` で利用者を、`joinGarden(利用者, { garden, role })` でその利用者の別の園を作れる。run の既定の利用者（`account()` が返す人）には加えないので、ほかのシナリオに影響しない。
+- シナリオの中でも、`seed({ verified, garden, role })` で利用者を、`joinGarden(利用者, { garden, role })` でその利用者の別の園を作れる。run の既定の利用者（`account()` が返す人）には加えないので、ほかのシナリオに影響しない。同じ園に2人目を入れるときは `addMember(利用者, 園, 役割)` を使う（園は `seed` の戻り値の `garden`）。
 
 ## 操作の約束
 
@@ -36,11 +36,12 @@
 
 ## 機能
 
-- [認証](./auth.md) 登録、未確認の拒否、ログイン、ログアウト、メール確認。
+- [認証](./auth.md) 登録、未確認の拒否、ログイン、ログアウト、メール確認、規約同意と撤回。
 - [ホームとアプリの枠](./home-shell.md) ホーム、園の選択、AI Appカード、ナビゲーション。
 - [園の管理と招待](./garden-admin.md) メンバー、招待の送信・再送・取消・受け入れ。
 - [AI App の入力画面](./ai-compose.md) Core 6 の入力・確認・編集。
 - [AI結果](./ai-results.md) 履歴、絞り込み、詳細。
+- [園の共有](./shared-artifacts.md) 共有物の一覧、公開範囲、詳細とコピー、作成者の解除。
 - [設定と利用状況](./settings-usage.md) プロフィール、テーマ、ログアウト、当月の利用状況。
 
 ## シナリオ
@@ -49,16 +50,21 @@
 
 | 名前 | 機能 | 前提 | 確かめること |
 |---|---|---|---|
-| `auth-register-unverified` | auth | なし | 登録202、未確認ログイン403、Session Cookie 0件 |
+| `auth-register-unverified` | auth | なし | 同意なしの登録を拒否、同意して登録202、未確認ログイン403、Session Cookie 0件 |
+| `auth-consent` | auth | `--synthetic` | 同意チェックは未選択で始まる、同意して登録202、設定に同意2件、撤回でログアウトし Cookie 0件、再ログインで同意画面と `/api/v1` 403、同意後に200 |
 | `home-signed-in` | home-shell | 確認済み・園あり | ログイン200、ホームの園名、ナビで設定へ |
+| `unmatched-url` | home-shell | 確認済み | 未ログイン・ログイン後の一致しないURLで「ページが見つかりません」と「ホームへ戻る」、`/ai/unlimited` は準備中、利用者の情報を出さない |
 | `screens-smoke` | 全画面 | 確認済み・園あり | パラメータなしの全画面のタイトルが機能マップと一致 |
 | `layout-reflow` | 全画面 | 確認済み・園あり | パラメータなしの全画面が、320px（文字100%）、1280px・640px・320px（文字200%）で横にはみ出さない。文字の大きさはブラウザの既定の文字サイズ（CDP `Page.setFontSizes`）で変える |
 | `auth-verify-email` | auth | `--synthetic` | 登録202、受信箱の確認リンクで確認200、確認だけでは Cookie なし、再利用は拒否、確認後ログイン200 |
 | `garden-invitation-manage` | garden-admin | `--synthetic`、確認済み owner・園あり | 送信直後の再送は拒否、取消の確認ダイアログの中止と確定、間隔後の再送で新しいリンク、古いリンクは拒否・新しいリンクで受け入れ、member には管理画面を見せない（約80秒） |
+| `garden-owner-transfer` | garden-admin | `--synthetic`（シナリオが owner と園を作る） | 最後の owner の降格・退会は画面で理由つきで止まりAPIも403、招待した職員を owner に昇格（確認ダイアログの中止と確定）、自分を admin に降格して一覧と所属する園を読み込み直す、admin には owner の選択肢を出さない、移譲先が最後の owner として止まる |
 | `garden-invitation-accept` | garden-admin | `--synthetic`、確認済み owner・園あり | 招待201と「配送済み」、owner のログアウト、招待先の登録と確認、招待リンクで受け入れ、ホームに招待元の園 |
-| `ai-mail-generate` | ai-compose | `--synthetic`、確認済み・園あり | 確認して生成、受付202、合成Providerの件名を表示、下書きエディタがエラーなしで開く、AI結果の一覧と詳細の結果本文 |
-| `ai-seisaku-regenerate` | ai-compose | `--synthetic`、確認済み・園あり | 生成前のタイトルを下書きへ引き継ぐ、合成Providerの原文、下書きのタイトルを編集して自動保存、再生成で新しい run の下書きに編集を引き継ぐ |
-| `ai-youroku-regenerate` | ai-compose | `--synthetic`、確認済み・園あり | 引き継ぎを選んだ生成で生成前の文案を下書きへ、合成Providerの元AI出力、編集して自動保存、引き継いだ再生成で編集を保持、引き継がない再生成で生成した文案 |
+| `ai-mail-generate` | ai-compose | `--synthetic`、確認済み・園あり | 確認して生成、受付202、合成Providerの件名を表示、下書きエディタがエラーなしで開く、「園内に共有」の確認欄と詳細の結果本文が件名・本文の見出しつきでJSONや内部IDを出さない（共有は解除して終える）、AI結果の一覧 |
+| `ai-seisaku-regenerate` | ai-compose | `--synthetic`、確認済み・園あり | 生成前のタイトルを下書きへ引き継ぐ、合成Providerの原文、下書きのタイトルを編集して自動保存、再生成で新しい run の下書きに編集を引き継ぐ、「園内に共有」の確認欄と最新の run の結果本文を9項目の見出しで表示しJSONや内部IDを出さない（共有は解除して終える） |
+| `ai-youroku-regenerate` | ai-compose | `--synthetic`、確認済み・園あり | 引き継ぎを選んだ生成で生成前の文案を下書きへ、合成Providerの元AI出力、編集して自動保存、引き継いだ再生成で編集を保持、引き継がない再生成で生成した文案、「園内に共有」の確認欄と最新の run の結果本文を3項目の見出しで表示しJSONや内部IDを出さない（共有は解除して終える） |
 | `ai-mail-source-import` | ai-compose | `--synthetic`、確認済み・園あり | 生成した下書きの件名を編集して自動保存、`run` の「この結果を編集する」で mail に確認済みの元出力（下書きはまだ開かない）、「件名と本文の下書きを開く」で保存した編集のままの下書き |
 | `garden-switch-leave` | home-shell | なし（シナリオが2つの園に所属する利用者を作る） | 「利用する園を選択」で園を切り替え、画面を移っても選んだ園のまま、member の園では管理画面を見せない、入力中の園の切替とナビ移動で確認ダイアログ、「編集を続ける」で入力と園はそのまま、破棄すると切り替わる・移動する |
 | `ai-mail-regenerate` | ai-compose | `--synthetic`、確認済み・園あり | 下書きの件名を編集して自動保存、「編集を引き継いで生成」で新しい run に編集を引き継ぐ、「以前の結果の編集へ戻る」で保存済み下書き、「新しい生成結果を使う」で生成した件名 |
+| `ai-runs-filter` | ai-results | `--synthetic`、確認済み・園あり | メールを1件生成、`runs` の条件なしの問い合わせは `limit` だけ、AI App「製作レシピ」でサーバーへ `feature` を送り0件の表示、「メール返信」と今日の開始日で実行が並ぶ、明日の開始日で0件、開始日が終了日より後なら問い合わせずに「期間を確認してください」、「絞り込みを解除」で条件なしに戻る |
+| `shared-artifacts-visibility` | shared-artifacts | `--synthetic`（シナリオが同じ園の owner と member を作る） | owner の「管理者に共有」と member の「園内に共有」、member の一覧にはサーバーが園全員の1件だけを返す、owner には2件、詳細は件名・本文の見出しでJSONや内部ID・AI結果へのリンクを出さない、「件名をコピー」、owner は他人の共有を解除できない、member の解除で両者の一覧から消える |

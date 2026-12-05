@@ -1,5 +1,6 @@
 import { MAX_PNG_BYTES } from "@minori/contracts";
 
+import { isApiIdentifier } from "../api-identifier.js";
 import { fetchGardens } from "../garden-model.js";
 
 export type UploadPhase = "checking" | "initializing" | "uploading" | "verifying";
@@ -7,8 +8,6 @@ export type UploadFailure = "invalid" | "unauthorized" | "forbidden" | "unavaila
 export type UploadResult = { readonly kind: "ready"; readonly fileId: string } | { readonly kind: UploadFailure };
 interface Grant { fileId: string; url: string; expiresAt: number }
 
-const identifier = (value: unknown): value is string => typeof value === "string" &&
-  /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u.test(value);
 
 export function pngSelectionError(file: File): string | null {
   if (file.size < 1 || file.size > MAX_PNG_BYTES) return "空の画像や5 MiBを超える画像は選べません。";
@@ -45,7 +44,7 @@ async function readJson(response: Response): Promise<unknown> {
 function parseGrant(value: unknown, userId: string, organizationId: string, now: number): Grant | null {
   if (!value || typeof value !== "object") return null;
   const body = value as Record<string, unknown>;
-  if (!identifier(body.file_id) || typeof body.upload_url !== "string" || typeof body.expires_at !== "string") return null;
+  if (!isApiIdentifier(body.file_id) || typeof body.upload_url !== "string" || typeof body.expires_at !== "string") return null;
   const expiresAt = Date.parse(body.expires_at);
   if (!Number.isFinite(expiresAt) || expiresAt <= now || expiresAt - now > 900_000) return null;
   try {
@@ -105,7 +104,7 @@ export function createPngUpload(options: {
       running = true;
       try {
         signal.throwIfAborted();
-        if (!identifier(userId) || !identifier(organizationId) || pngSelectionError(file)) return { kind: "invalid" };
+        if (!isApiIdentifier(userId) || !isApiIdentifier(organizationId) || pngSelectionError(file)) return { kind: "invalid" };
         const header = new Uint8Array(await file.slice(0, 33).arrayBuffer());
         signal.throwIfAborted();
         if (!passesPngHeaderHintBeforeServerVerification(header)) return { kind: "rejected" };

@@ -8,6 +8,7 @@ import {
   type SessionState,
 } from "./app-shell-model";
 import { useThemePreference } from "./app-shell-hooks";
+import { ConsentGate } from "./consent/components";
 import {
   getSharedOfflineDraftLifecycle,
   type OfflineDraftLifecycleTicket,
@@ -63,6 +64,15 @@ export function SessionEntry({ state, refresh }: SessionControls) {
     );
   }
 
+  if (state.kind === "consent_required") {
+    return (
+      <ConsentGate
+        onRecorded={refresh}
+        signOut={<SignOutButton onSignedOut={() => { refresh(); return true; }} />}
+      />
+    );
+  }
+
   if (state.kind === "signed_out") {
     return (
       <main className="session-entry" aria-labelledby="session-title">
@@ -85,7 +95,7 @@ export function SessionEntry({ state, refresh }: SessionControls) {
 }
 
 type AppFrameProps = {
-  active: "home" | "members" | "runs" | "settings" | "invitation";
+  active: "home" | "members" | "runs" | "shared" | "settings" | "invitation";
   user: { name: string; email: string };
   children: ReactNode;
   gardenStatus?: GardenStatus;
@@ -96,6 +106,7 @@ const SHELL_TITLE = {
   home: "ホーム",
   members: "園の管理",
   runs: "AI結果",
+  shared: "園の共有",
   settings: "設定",
   invitation: "招待",
 } as const;
@@ -162,6 +173,9 @@ export function AppFrame({
           <SessionActivityLink to="/runs" aria-current={active === "runs" ? "page" : undefined} onUserAction={onUserAction}>
             <span aria-hidden="true">▤</span>AI結果
           </SessionActivityLink>
+          <SessionActivityLink to="/shared" aria-current={active === "shared" ? "page" : undefined} onUserAction={onUserAction}>
+            <span aria-hidden="true">✦</span>園の共有
+          </SessionActivityLink>
           <SessionActivityLink to="/settings" aria-current={active === "settings" ? "page" : undefined} onUserAction={onUserAction}>
             <span aria-hidden="true">⚙</span>設定
           </SessionActivityLink>
@@ -182,6 +196,7 @@ export function AppFrame({
           <SessionActivityLink to="/" aria-current={active === "home" ? "page" : undefined} onUserAction={onUserAction}><span aria-hidden="true">⌂</span><span className="bottom-navigation__label">ホーム</span></SessionActivityLink>
           <SessionActivityLink to="/members" aria-current={active === "members" ? "page" : undefined} onUserAction={onUserAction}><span aria-hidden="true">♧</span><span className="bottom-navigation__label">園の管理</span></SessionActivityLink>
           <SessionActivityLink to="/runs" aria-current={active === "runs" ? "page" : undefined} onUserAction={onUserAction}><span aria-hidden="true">▤</span><span className="bottom-navigation__label">AI結果</span></SessionActivityLink>
+          <SessionActivityLink to="/shared" aria-current={active === "shared" ? "page" : undefined} onUserAction={onUserAction}><span aria-hidden="true">✦</span><span className="bottom-navigation__label">園の共有</span></SessionActivityLink>
           <SessionActivityLink to="/settings" aria-current={active === "settings" ? "page" : undefined} onUserAction={onUserAction}><span aria-hidden="true">⚙</span><span className="bottom-navigation__label">設定</span></SessionActivityLink>
         </nav>
       </div>

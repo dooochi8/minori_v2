@@ -150,7 +150,7 @@ export function useManagement(options: UseManagementOptions) {
     const promise = (async () => {
       const result = await action(operationId);
       if (epoch !== operationEpochRef.current) return { kind: "stale" } as const;
-      if (result.kind === "ok") {
+      if (result.kind === "ok" || result.kind === "forbidden") {
         operationIdsRef.current.delete(key);
         load("keep_current");
       }

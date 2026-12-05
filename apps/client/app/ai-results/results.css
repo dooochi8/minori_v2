@@ -288,25 +288,8 @@
   font-size: 1.35rem;
 }
 
-.ai-results-content__heading > span {
-  display: block;
-  margin-top: 0.42rem;
-  overflow-wrap: anywhere;
-  color: var(--app-muted);
-  font-size: 0.8125rem;
-}
-
-.ai-results-content pre {
-  max-width: 100%;
-  margin: 0;
+.ai-results-content .text-result {
   padding: 1.35rem 1.25rem;
-  overflow: auto;
-  color: var(--app-ink);
-  font: inherit;
-  font-size: 0.92rem;
-  line-height: 1.85;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 .ai-results-history__link:focus-visible,

@@ -1,6 +1,6 @@
 # minori_v2の開発支援スキル
 
-通常の開発は `poteto-mode` を標準入口にします。pstack54本と既存33本を合わせて計86本です（`tdd` はpstack入口へ切替）。グローバル環境へのインストールやアプリへの依存追加は不要です。開発用Codexの既定は [GPT-6 Astra / xhigh](codex.md)。ユーザーのモデル・推論量指定を優先し、手順と完了条件は共通です。
+通常の開発は `poteto-mode` を標準入口にします。pstack68本（2026-12-02に0.9.163へ更新）と既存34本を合わせて計102本です（`tdd` はpstack入口へ切替）。グローバル環境へのインストールやアプリへの依存追加は不要です。開発用Codexの既定は [GPT-6 Astra / xhigh](codex.md)。ユーザーのモデル・推論量指定を優先し、手順と完了条件は共通です。
 
 ## 使い分け
 
@@ -25,6 +25,9 @@
 | `debug` | 再現・仮説・切り分けで原因を特定 |
 | `verify` | テスト・型・lint・手動確認の証拠を残す。client・api を起動して操作・撮影する手順と機能ごとの検証レシピ（`references/runtime.md`、`features/`）を持つ |
 | `review-diff` | 差分の不具合・単純化余地をレビュー |
+| `thermos` | thermo-nuclearの2種類のレビュー（バグ・セキュリティと保守性）を並行に行い統合。kashira の Thermos 指摘と同じ観点を手元で先に確認する |
+| `correct` | 繰り返すミスを構造・型・lint・試験で再発不能にする上流版。このリポジトリのルール追加は `mistake-to-rule` と `harness.config.json` に従う |
+| `poteto-help` | pstackのスキル・playbook・原則の選び方を質問する |
 | `security-review` | 認証・認可・外部入力・秘密情報・決済の変更を確認 |
 | `improve-codebase-architecture` | 設計上の摩擦と改善案を整理 |
 | `show-me` | 構造・処理順・比較を必要に応じて図解 |
@@ -63,7 +66,7 @@ UI・アニメーション向け12本を追加しました。[Emil全13本の一
 
 [poteto-mode](../.agents/skills/poteto-mode/SKILL.md) の入口と実行対応を読み、依頼に合うplaybookだけを選びます。調査ならInvestigation、バグ修正ならBug fix、通常の機能追加ならFeature。大きな移行は `figure-it-out` が固有の工程を設計します。
 
-追加54本の名前・用途は [固定manifestのskills](pstack-manifest.json)、採用範囲・依存・更新・既知失敗は [pstack採用記録](pstack-adoption.md) にあります。`how` / `why` は根拠調査、`architect` / `arena` は設計比較、`interrogate` は独立レビュー、`swarm` は分担、`setup-pstack` は依頼された個別設定に使います。専用plugin agent/hooksは導入していません。
+pstack68本の名前・用途は [固定manifestのskills](pstack-manifest.json)、採用範囲・依存・更新・既知失敗は [pstack採用記録](pstack-adoption.md) にあります。`how` / `why` は根拠調査、`architect` / `arena` は設計比較、`interrogate` は独立レビュー、`swarm` は分担、`setup-pstack` は依頼された個別設定に使います。専用plugin agent/hooksは導入していません。plugin agentの定義は原文として `poteto-mode/references/plugin-agents/` にあり、通常エージェントへ渡して使います。
 
 画面を変えるPRは、操作動画をPR本文かコメントに付ける。画面を変えないPRには付けない。動画ファイルはGitに入れない。同じ規則は [実行対応](../.agents/skills/poteto-mode/references/runtime.md) の Opening a PR にも書いてある。
 

@@ -49,7 +49,7 @@ class PstackIntegrityTests(unittest.TestCase):
         source = copy.deepcopy(self.manifest)
         for record in [*source["files"], *source.get("licenseFiles", [])]:
             record["path"] = record["path"].removeprefix(".agents/skills/")
-        anchor = self.root / "docs/third-party/pstack-claude/dev-base-manifest.json"
+        anchor = self.root / "docs/third-party/pstack-claude/upstream-manifest.json"
         anchor.parent.mkdir(parents=True, exist_ok=True)
         anchor.write_text(json.dumps(source))
         self.trusted_digest = hashlib.sha256(anchor.read_bytes()).hexdigest()
@@ -139,7 +139,7 @@ class PstackIntegrityTests(unittest.TestCase):
         self.assertIn("source manifest mismatch: files", self.check_fixture())
 
     def test_changing_the_trusted_anchor_is_detected(self):
-        anchor = self.root / "docs/third-party/pstack-claude/dev-base-manifest.json"
+        anchor = self.root / "docs/third-party/pstack-claude/upstream-manifest.json"
         anchor.write_text("{}")
         self.assertEqual(self.check_fixture(), ["source manifest anchor drift"])
 

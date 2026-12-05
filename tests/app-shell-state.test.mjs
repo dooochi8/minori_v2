@@ -308,14 +308,14 @@ test("園状態は未接続、空、失敗、取得済みを別の案内にす�
 
 test("AI Appの入口はカタログのhrefだけで、未接続の機能はhrefを持たない", () => {
   assert.deepEqual(
-    AI_APPS.map((app) => [app.id, app.availability, app.href]),
+    AI_APPS.map((app) => [app.id, app.href]),
     [
-      ["mail", "coming_soon", "/ai/mail"],
-      ["seisaku", "coming_soon", "/ai/seisaku"],
-      ["nurie", "coming_soon", "/ai/nurie"],
-      ["illust", "coming_soon", "/ai/illust"],
-      ["unlimited", "coming_soon", null],
-      ["youroku", "coming_soon", "/ai/youroku"],
+      ["mail", "/ai/mail"],
+      ["seisaku", "/ai/seisaku"],
+      ["nurie", "/ai/nurie"],
+      ["illust", "/ai/illust"],
+      ["unlimited", null],
+      ["youroku", "/ai/youroku"],
     ],
   );
 });

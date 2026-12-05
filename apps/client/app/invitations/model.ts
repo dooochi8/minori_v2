@@ -8,7 +8,8 @@ export const MANAGEMENT_RESPONSE_MAX_BYTES = 128 * 1024;
 export const MANAGEMENT_FETCH_ERROR_MESSAGE =
   "園の管理情報を取得できませんでした。時間をおいて再度お試しください。";
 
-export type ManagementRole = "owner" | "admin" | "member";
+export const MANAGEMENT_ROLES = ["owner", "admin", "member"] as const;
+export type ManagementRole = (typeof MANAGEMENT_ROLES)[number];
 export type InvitationRole = "admin" | "member";
 export type MembershipStatus = "active" | "suspended";
 export type InvitationStatus = "pending" | "accepted" | "expired" | "revoked";
@@ -86,7 +87,11 @@ function hasSensitiveTokenField(value: Record<string, unknown>): boolean {
 }
 
 function isManagementRole(value: unknown): value is ManagementRole {
-  return value === "owner" || value === "admin" || value === "member";
+  return MANAGEMENT_ROLES.some((role) => role === value);
+}
+
+export function parseManagementRole(value: unknown): ManagementRole | null {
+  return isManagementRole(value) ? value : null;
 }
 
 function isInvitationRole(value: unknown): value is InvitationRole {

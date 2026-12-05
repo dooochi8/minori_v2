@@ -37,6 +37,19 @@ export default async function aiMailGenerate({ page, run, step, login, account, 
   expect(await editor.getByRole("alert").count() === 0, `下書きエディタにエラーが出ている: ${await editor.textContent()}`);
   await step("mail › ボタン「返信文面を生成」→ 生成した返信文面と下書きエディタ", { screen: "mail" });
 
+  const share = page.waitForResponse((response) => /\/artifacts\/[^/]+\/shares$/u.test(new URL(response.url()).pathname) && response.request().method() === "POST");
+  await editor.getByRole("button", { name: "園内に共有", exact: true }).click();
+  const shareResponse = await share;
+  expect(shareResponse.ok(), `共有の応答は成功のはず: ${shareResponse.status()}`);
+  const shared = editor.getByRole("region", { name: "共有snapshot" });
+  await shared.waitFor();
+  expect(await shared.getByRole("term").allTextContents().then((terms) => terms.join("/")) === "件名/本文", "共有の確認欄は件名と本文の見出しで表示するはず");
+  const sharedText = await shared.textContent();
+  expect(sharedText.includes(fixture.draft.subject) && !/[{}]|共有ID|"subject"/u.test(sharedText), `共有の確認欄にJSONや共有IDを出さないはず: ${sharedText}`);
+  await step("mail › ボタン「園内に共有」→ 共有した内容を件名と本文で確認", { screen: "mail" });
+  await editor.getByRole("button", { name: "共有を解除", exact: true }).click();
+  await shared.waitFor({ state: "detached" });
+
   await page.goto("/runs");
   const item = page.getByRole("list", { name: "AI実行履歴" }).getByRole("link").first();
   await item.waitFor();
@@ -47,5 +60,8 @@ export default async function aiMailGenerate({ page, run, step, login, account, 
   await page.getByRole("heading", { name: "結果本文", exact: true }).waitFor({ timeout: 60_000 });
   const content = await page.getByRole("region", { name: "結果本文" }).textContent();
   expect(content.includes(fixture.draft.subject), `結果本文に合成Providerの出力が入るはず: ${content}`);
+  const result = page.getByRole("region", { name: "結果本文" });
+  expect(await result.getByRole("term").allTextContents().then((terms) => terms.join("/")) === "件名/本文", "結果本文は件名と本文の見出しで表示するはず");
+  expect(!/[{}]|local-result:|"subject"/u.test(content), `結果本文にJSONや内部の参照IDを出さないはず: ${content}`);
   await step("履歴の項目 → run の結果本文", { screen: "run" });
 }

@@ -1,0 +1,147 @@
+export const CONSENT_PURPOSES = [
+  "terms_privacy",
+  "child_photo",
+  "recording",
+  "quality_improvement",
+  "support_view",
+] as const;
+
+export type ConsentPurpose = (typeof CONSENT_PURPOSES)[number];
+
+export const CONSENT_DOCUMENT_KINDS = ["terms", "privacy"] as const;
+
+export type ConsentDocumentKind = (typeof CONSENT_DOCUMENT_KINDS)[number];
+
+export interface ConsentDocument {
+  readonly kind: ConsentDocumentKind;
+  readonly title: string;
+  readonly version: string;
+  readonly path: string;
+}
+
+export type ConsentVersions = Readonly<Record<ConsentDocumentKind, string>>;
+
+export const CONSENT_DOCUMENTS: Readonly<Record<ConsentDocumentKind, ConsentDocument>> = {
+  terms: { kind: "terms", title: "利用規約", version: "2026-12-02", path: "/legal/terms" },
+  privacy: { kind: "privacy", title: "プライバシーポリシー", version: "2026-12-02", path: "/legal/privacy" },
+};
+
+export const CURRENT_CONSENT_VERSIONS: ConsentVersions = {
+  terms: CONSENT_DOCUMENTS.terms.version,
+  privacy: CONSENT_DOCUMENTS.privacy.version,
+};
+
+export function isConsentDocumentKind(value: unknown): value is ConsentDocumentKind {
+  return CONSENT_DOCUMENT_KINDS.some((kind) => kind === value);
+}
+
+export function isConsentPurpose(value: unknown): value is ConsentPurpose {
+  return CONSENT_PURPOSES.some((purpose) => purpose === value);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function isCurrentConsentVersions(value: unknown): value is ConsentVersions {
+  return isRecord(value) && CONSENT_DOCUMENT_KINDS.every((kind) => value[kind] === CURRENT_CONSENT_VERSIONS[kind]);
+}
+
+export interface ConsentRecord {
+  id: string;
+  purpose: ConsentPurpose;
+  actor_user_id: string;
+  resource_scope: string;
+  consent_version: string;
+  recorded_at: string;
+  withdrawn_at: string | null;
+}
+
+export interface ConsentListResponse {
+  consents: ConsentRecord[];
+}
+
+export interface TermsPrivacyConsentInput {
+  purpose: "terms_privacy";
+  resource_scope: ConsentDocumentKind;
+  consent_version: string;
+}
+
+export const CONSENT_REQUIRED_CODE = "CONSENT_REQUIRED";
+
+export type TermsPrivacyConsentValidation =
+  | { ok: true; value: TermsPrivacyConsentInput }
+  | { ok: false; reason: "invalid" | "unsupported_purpose" | "stale_version" };
+
+export function validateTermsPrivacyConsentInput(
+  input: unknown,
+  versions: ConsentVersions = CURRENT_CONSENT_VERSIONS,
+): TermsPrivacyConsentValidation {
+  if (!isRecord(input)) return { ok: false, reason: "invalid" };
+  const keys = Object.keys(input);
+  const candidate = input;
+  if (
+    keys.length !== 3 ||
+    !keys.every((key) => key === "purpose" || key === "resource_scope" || key === "consent_version") ||
+    !isConsentPurpose(candidate.purpose) ||
+    typeof candidate.resource_scope !== "string" ||
+    typeof candidate.consent_version !== "string"
+  ) {
+    return { ok: false, reason: "invalid" };
+  }
+  if (candidate.purpose !== "terms_privacy") return { ok: false, reason: "unsupported_purpose" };
+  if (!isConsentDocumentKind(candidate.resource_scope)) return { ok: false, reason: "invalid" };
+  if (candidate.consent_version !== versions[candidate.resource_scope]) {
+    return { ok: false, reason: "stale_version" };
+  }
+  return {
+    ok: true,
+    value: {
+      purpose: "terms_privacy",
+      resource_scope: candidate.resource_scope,
+      consent_version: candidate.consent_version,
+    },
+  };
+}
+
+export function isConsentRecord(value: unknown): value is ConsentRecord {
+  if (!isRecord(value)) return false;
+  const candidate = value;
+  return (
+    typeof candidate.id === "string" &&
+    isConsentPurpose(candidate.purpose) &&
+    typeof candidate.actor_user_id === "string" &&
+    typeof candidate.resource_scope === "string" &&
+    typeof candidate.consent_version === "string" &&
+    typeof candidate.recorded_at === "string" &&
+    (candidate.withdrawn_at === null || typeof candidate.withdrawn_at === "string")
+  );
+}
+
+export function isConsentListResponse(value: unknown): value is ConsentListResponse {
+  return isRecord(value) && Array.isArray(value.consents) && value.consents.every(isConsentRecord);
+}
+
+export type CurrentTermsPrivacyConsents = Readonly<Record<ConsentDocumentKind, ConsentRecord | null>>;
+
+export function currentTermsPrivacyConsents(
+  records: readonly ConsentRecord[],
+  versions: ConsentVersions = CURRENT_CONSENT_VERSIONS,
+): CurrentTermsPrivacyConsents {
+  const find = (kind: ConsentDocumentKind) =>
+    records.find((record) =>
+      record.purpose === "terms_privacy" &&
+      record.resource_scope === kind &&
+      record.consent_version === versions[kind] &&
+      record.withdrawn_at === null
+    ) ?? null;
+  return { terms: find("terms"), privacy: find("privacy") };
+}
+
+export function hasCurrentTermsPrivacyConsent(
+  records: readonly ConsentRecord[],
+  versions: ConsentVersions = CURRENT_CONSENT_VERSIONS,
+): boolean {
+  const current = currentTermsPrivacyConsents(records, versions);
+  return CONSENT_DOCUMENT_KINDS.every((kind) => current[kind] !== null);
+}

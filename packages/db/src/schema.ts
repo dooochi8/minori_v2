@@ -1160,3 +1160,22 @@ export const contentTransactionGuards = sqliteTable("content_transaction_guards"
   id: text("id").primaryKey(),
   assertion: integer("assertion").notNull(),
 }, (table) => [check("content_transaction_guards_assertion", sql`${table.assertion} = 1`)]);
+
+export const consentRecords = sqliteTable("consent_records", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  purpose: text("purpose").notNull(),
+  resourceScope: text("resource_scope").notNull(),
+  consentVersion: text("consent_version").notNull(),
+  recordedAtMs: integer("recorded_at_ms").notNull(),
+  withdrawnAtMs: integer("withdrawn_at_ms"),
+}, (table) => [
+  index("consent_records_user_idx").on(table.userId, table.purpose, table.resourceScope),
+  uniqueIndex("consent_records_active_unique")
+    .on(table.userId, table.purpose, table.resourceScope, table.consentVersion)
+    .where(sql`${table.withdrawnAtMs} IS NULL`),
+  check("consent_records_purpose", sql`${table.purpose} IN ('terms_privacy', 'child_photo', 'recording', 'quality_improvement', 'support_view')`),
+  check("consent_records_scope", sql`length(${table.resourceScope}) BETWEEN 1 AND 128`),
+  check("consent_records_version", sql`length(${table.consentVersion}) BETWEEN 1 AND 64`),
+  check("consent_records_timestamps", sql`typeof(${table.recordedAtMs}) = 'integer' AND ${table.recordedAtMs} >= 0 AND (${table.withdrawnAtMs} IS NULL OR (typeof(${table.withdrawnAtMs}) = 'integer' AND ${table.withdrawnAtMs} >= ${table.recordedAtMs}))`),
+]);

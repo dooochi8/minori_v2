@@ -70,9 +70,8 @@ test("only the root test job fetches full history for the Phase 0 evidence check
 test("pnpm test and pnpm verify still run every suite locally", async () => {
   const { scripts } = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
   assert.equal(scripts.test, "pnpm test:root && pnpm test:api && pnpm test:db");
-  for (const name of ["test:root", "test:api"]) {
-    assert.match(scripts[name], /^pnpm typegen && tsc -b && /u, `${name} must run standalone from a fresh checkout`);
-  }
+  assert.match(scripts["test:root"], /^pnpm check:history && pnpm typegen && tsc -b && /u, "test:root must stop early on a shallow clone and run standalone from a fresh checkout");
+  assert.match(scripts["test:api"], /^pnpm typegen && tsc -b && /u, "test:api must run standalone from a fresh checkout");
   assert.doesNotMatch(scripts["test:db"], /tsc -b|typegen/u);
   for (const gate of ["pnpm lint", "pnpm check:boundaries", "pnpm check:harness", "pnpm typecheck", "pnpm test", "pnpm build"]) {
     assert.ok(scripts.verify.includes(gate), gate);

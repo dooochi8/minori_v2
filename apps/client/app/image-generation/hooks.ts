@@ -2,10 +2,10 @@ import { useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useAiRunDetail } from "../ai-results/hooks";
 import { useKeyedAbortScope } from "../platform/use-abort-scope.js";
-import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
+import { useFeatureAvailability } from "../feature-availability-hooks.js";
 import { useLatest } from "../platform/use-latest.js";
-import { fetchImageAvailability, imageGenerationAction, isTerminalImageRun, submitImageRun,
-  type ImageAvailability, type ImageFeatureId, type ImageGenerationInput, type ImageGenerationState } from "./model";
+import { imageAvailability, imageGenerationAction, isTerminalImageRun, submitImageRun,
+  type ImageFeatureId, type ImageGenerationInput, type ImageGenerationState } from "./model";
 
 interface SubmissionGate {
   readonly scope: string;
@@ -28,10 +28,12 @@ export function useImageGeneration(options: {
   const matchesRunGarden = params.get("organizationId") === options.organizationId;
   const scope = JSON.stringify([options.featureId, options.organizationId, options.userId]);
   const onUnauthorized = useLatest(options.onUnauthorized);
-  const [availabilityAttempt, setAvailabilityAttempt] = useState(0);
-  const availabilityKey = JSON.stringify([scope, availabilityAttempt]);
-  const [availabilityRecord, setAvailability] = useState<{ key: string; value: ImageAvailability } | null>(null);
-  const availability = availabilityRecord?.key === availabilityKey ? availabilityRecord.value : "loading";
+  const features = useFeatureAvailability({
+    enabled: Boolean(options.organizationId && options.userId),
+    identityKey: options.userId,
+    onUnauthorized: () => onUnauthorized.current?.(),
+  });
+  const availability = imageAvailability(features.state, features.retrying, options.featureId);
   const [submission, setSubmission] = useState<{ scope: string; state: ImageGenerationState }>({ scope, state: { kind: "idle" } });
   const [trackedScope, setTrackedScope] = useState(scope);
   if (trackedScope !== scope) {
@@ -43,15 +45,6 @@ export function useImageGeneration(options: {
   const detail = useAiRunDetail({ enabled: Boolean(runId && matchesRunGarden && options.organizationId && options.userId),
     runId: runId ?? "", organizationId: options.organizationId, userId: options.userId,
     ...(options.onUnauthorized ? { onUnauthorized: options.onUnauthorized } : {}) });
-
-  useKeyedSubscription(availabilityKey, (signal) => {
-    if (!options.organizationId || !options.userId) return;
-    void fetchImageAvailability(fetch, options.featureId, signal).then((value) => {
-      if (signal.aborted) return;
-      if (value === "unauthorized") onUnauthorized.current?.();
-      setAvailability({ key: availabilityKey, value: value === "unauthorized" ? "error" : value });
-    }).catch(() => {});
-  });
 
   const stored = submission.scope === scope ? submission.state : { kind: "idle" } as const;
   const settledByDetail = stored.kind === "loading" && runId === stored.runId &&
@@ -101,6 +94,6 @@ export function useImageGeneration(options: {
     submit: (input: ImageGenerationInput) => send(input, false),
     regenerate: (input: ImageGenerationInput) => send(input, true),
     refresh: () => { if (runId && !(submitted.kind === "unknown" && submitted.runId === null)) { setSubmission({ scope, state: { kind: "idle" } }); detail.refresh(); } },
-    refreshAvailability: () => setAvailabilityAttempt((attempt) => attempt + 1),
+    refreshAvailability: features.refresh,
   };
 }

@@ -17,5 +17,9 @@ export default [
   route("image-prep", "routes/image-prep.tsx"),
   route("runs", "routes/runs.tsx"),
   route("runs/:runId", "routes/run.tsx"),
+  route("shared", "routes/shared.tsx"),
+  route("shared/:shareId", "routes/shared-artifact.tsx"),
   route("verify-email", "routes/verify-email.tsx"),
+  route("legal/:document", "routes/legal.tsx"),
+  route("*", "routes/not-found.tsx"),
 ] satisfies RouteConfig;

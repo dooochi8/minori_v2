@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 import { AppFrame, SessionEntry, SignOutButton } from "../app-shell";
+import { ConsentSettingsCard } from "../consent/components";
 import { useSession, useThemePreference } from "../app-shell-hooks";
 import type { ThemePreference } from "../app-shell-model";
 import { useGardens } from "../garden-hooks";
@@ -94,6 +95,8 @@ export default function Settings() {
             <p className="settings-note">テーマ設定はこの端末に保存します。ログイン情報のTokenはJavaScriptの保存領域に残しません。</p>
           </div>
         </section>
+
+        <ConsentSettingsCard userId={session.state.session.user.id} onSignedOut={session.markSignedOut} />
 
         <section className="settings-card settings-card--danger" aria-labelledby="session-settings-title">
           <p className="settings-card__icon" aria-hidden="true">↪</p>

@@ -37,6 +37,19 @@ function assert(condition, message) {
   }
 }
 
+export function assertResolvedCloudflareIds(accountId, databaseId) {
+  assert(
+    !placeholderPattern.test(accountId ?? "") &&
+      accountIdPattern.test(accountId ?? ""),
+    "Cloudflare account IDが未設定または不正です",
+  );
+  assert(
+    !placeholderPattern.test(databaseId ?? "") &&
+      databaseIdPattern.test(databaseId ?? ""),
+    "development D1 database IDが未設定または不正です",
+  );
+}
+
 function bindingByName(bindings, name) {
   return bindings.find((binding) => binding.binding === name);
 }
@@ -106,16 +119,7 @@ export function validateDevelopmentConfig(
   assert(bucket.remote === false, "local devでremote R2へ接続しないでください");
 
   if (requireResolvedIds) {
-    assert(
-      !placeholderPattern.test(config.account_id ?? "") &&
-        accountIdPattern.test(config.account_id ?? ""),
-      "Cloudflare account IDが未設定または不正です",
-    );
-    assert(
-      !placeholderPattern.test(database.database_id ?? "") &&
-        databaseIdPattern.test(database.database_id ?? ""),
-      "development D1 database IDが未設定または不正です",
-    );
+    assertResolvedCloudflareIds(config.account_id, database.database_id);
   }
 
   return { database, bucket, environment };

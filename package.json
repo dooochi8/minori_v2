@@ -20,16 +20,17 @@
     "typecheck": "pnpm typegen && tsc -b --pretty false",
     "check:boundaries": "node scripts/check-workspace-boundaries.mjs",
     "check:harness": "node scripts/harness-check.mjs",
+    "check:history": "node scripts/check-history.mjs",
     "check:pre-push": "node scripts/pre-push.mjs",
     "drive": "node scripts/verify-app.mjs",
     "drive:ci": "node scripts/verify-app.mjs suite",
     "feature-map": "node scripts/feature-map.mjs",
     "test": "pnpm test:root && pnpm test:api && pnpm test:db",
-    "test:root": "pnpm typegen && tsc -b && node --test tests/*.test.mjs",
+    "test:root": "pnpm check:history && pnpm typegen && tsc -b && node --test tests/*.test.mjs",
     "test:api": "pnpm typegen && tsc -b && pnpm --filter @minori/api test",
     "test:api:shard": "pnpm typegen && tsc -b && pnpm --filter @minori/api test:shard",
     "test:db": "pnpm --filter @minori/db test",
-    "verify": "pnpm lint && pnpm check:boundaries && pnpm check:harness && pnpm typecheck && pnpm test && pnpm build"
+    "verify": "pnpm check:history && pnpm lint && pnpm check:boundaries && pnpm check:harness && pnpm typecheck && pnpm test && pnpm build"
   },
   "devDependencies": {
     "fake-indexeddb": "6.2.5",

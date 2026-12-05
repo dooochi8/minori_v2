@@ -6,12 +6,12 @@ import {
   createDurableAiRepository,
   DurableAiRepositoryError,
 } from "../../domain/ai/index.js";
+import { isAiFeatureId, type AiFeatureId } from "../../domain/ai/feature.js";
 import { UsageRepositoryError } from "../../domain/usage/repository.js";
 import { createJstMonthlyPeriod } from "../../domain/usage/index.js";
 
 type AppEnvironment = { Bindings: CloudflareBindings };
 
-const FEATURE_IDS = ["mail", "seisaku", "nurie", "illust", "youroku"] as const;
 const RETENTION_DAYS = [30, 90, 180, 365, 730] as const;
 const MAX_IDENTIFIER_LENGTH = 128;
 const MAX_INPUT_DEPTH = 8;
@@ -47,7 +47,7 @@ const RESERVED_INPUT_KEYS = new Set([
   "userid",
 ]);
 
-export type AiFeatureId = (typeof FEATURE_IDS)[number];
+export type { AiFeatureId };
 
 export interface AiAcceptanceFeatureConfig {
   readonly providerId: string;
@@ -167,9 +167,7 @@ function canonicalJson(value: unknown): string {
 }
 
 function parseFeatureId(value: unknown): AiFeatureId | null {
-  return typeof value === "string" && FEATURE_IDS.includes(value as AiFeatureId)
-    ? (value as AiFeatureId)
-    : null;
+  return isAiFeatureId(value) ? value : null;
 }
 
 function parseBody(value: unknown): ParsedBody | null {

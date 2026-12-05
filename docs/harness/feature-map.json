@@ -19,6 +19,7 @@
       "components": [],
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx"
       ],
       "ui": {
@@ -47,7 +48,10 @@
         ".agents/skills/verify/features/auth.md"
       ],
       "components": [],
-      "sharedComponents": [],
+      "sharedComponents": [
+        "apps/client/app/app-shell.tsx",
+        "apps/client/app/consent/components.tsx"
+      ],
       "ui": {
         "headings": [
           "ことばを育てる場所へ、 おかえりなさい。",
@@ -85,7 +89,9 @@
         ".agents/skills/verify/features/auth.md"
       ],
       "components": [],
-      "sharedComponents": [],
+      "sharedComponents": [
+        "apps/client/app/consent/components.tsx"
+      ],
       "ui": {
         "headings": [
           "アカウントを作成",
@@ -97,7 +103,8 @@
         "labels": [
           "お名前",
           "パスワード",
-          "メールアドレス"
+          "メールアドレス",
+          "利用規約とプライバシーポリシー"
         ],
         "ariaLabels": [],
         "links": [
@@ -118,7 +125,8 @@
       ],
       "components": [],
       "sharedComponents": [
-        "apps/client/app/app-shell.tsx"
+        "apps/client/app/app-shell.tsx",
+        "apps/client/app/consent/components.tsx"
       ],
       "ui": {
         "headings": [
@@ -151,6 +159,7 @@
       "components": [],
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx"
       ],
       "ui": {
@@ -185,6 +194,7 @@
       "components": [],
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx"
       ],
       "ui": {
@@ -218,7 +228,8 @@
       ],
       "components": [],
       "sharedComponents": [
-        "apps/client/app/app-shell.tsx"
+        "apps/client/app/app-shell.tsx",
+        "apps/client/app/consent/components.tsx"
       ],
       "ui": {
         "headings": [
@@ -258,6 +269,7 @@
       ],
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx"
       ],
@@ -334,6 +346,7 @@
       ],
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx"
       ],
@@ -392,8 +405,10 @@
       "sharedComponents": [
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
-        "apps/client/app/image-generation/components.tsx"
+        "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
         "headings": [
@@ -441,8 +456,10 @@
       "sharedComponents": [
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
-        "apps/client/app/image-generation/components.tsx"
+        "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
         "headings": [
@@ -490,6 +507,7 @@
       ],
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx"
       ],
@@ -594,6 +612,7 @@
       ],
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx"
       ],
       "ui": {
@@ -627,8 +646,10 @@
       "sharedComponents": [
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
-        "apps/client/app/image-generation/components.tsx"
+        "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
         "headings": [
@@ -642,6 +663,8 @@
         ],
         "labels": [
           "AI App",
+          "開始日",
+          "終了日",
           "処理状態",
           "履歴を絞り込む"
         ],
@@ -663,7 +686,9 @@
       "sharedComponents": [
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/app-shell.tsx",
-        "apps/client/app/image-generation/components.tsx"
+        "apps/client/app/consent/components.tsx",
+        "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
         "headings": [],
@@ -676,6 +701,73 @@
           "対象の園"
         ],
         "links": []
+      }
+    },
+    {
+      "id": "shared",
+      "path": "/shared",
+      "module": "apps/client/app/routes/shared.tsx",
+      "title": "園の共有 | minori",
+      "description": "園内で共有された成果物の一覧",
+      "features": [],
+      "recipes": [
+        ".agents/skills/verify/features/shared-artifacts.md"
+      ],
+      "components": [],
+      "sharedComponents": [
+        "apps/client/app/ai-results/components.tsx",
+        "apps/client/app/app-shell.tsx",
+        "apps/client/app/consent/components.tsx",
+        "apps/client/app/garden-selector.tsx",
+        "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/shared-artifacts/components.tsx",
+        "apps/client/app/text-result/components.tsx"
+      ],
+      "ui": {
+        "headings": [
+          "園の共有",
+          "共有された成果物"
+        ],
+        "buttons": [
+          "もう一度取得する"
+        ],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
+      "id": "shared-artifact",
+      "path": "/shared/:shareId",
+      "module": "apps/client/app/routes/shared-artifact.tsx",
+      "title": "共有された成果物 | minori",
+      "description": "園内で共有された成果物の内容",
+      "features": [],
+      "recipes": [
+        ".agents/skills/verify/features/shared-artifacts.md"
+      ],
+      "components": [],
+      "sharedComponents": [
+        "apps/client/app/ai-results/components.tsx",
+        "apps/client/app/app-shell.tsx",
+        "apps/client/app/consent/components.tsx",
+        "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/shared-artifacts/components.tsx",
+        "apps/client/app/text-result/components.tsx"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [
+          "もう一度取得する",
+          "園情報を再取得する"
+        ],
+        "labels": [],
+        "ariaLabels": [
+          "対象の園"
+        ],
+        "links": [
+          "/shared"
+        ]
       }
     },
     {
@@ -702,6 +794,54 @@
           "/"
         ]
       }
+    },
+    {
+      "id": "legal",
+      "path": "/legal/:document",
+      "module": "apps/client/app/routes/legal.tsx",
+      "title": "利用規約とプライバシーポリシー | minori",
+      "description": "minoriの利用規約とプライバシーポリシー（仮の文書）",
+      "features": [],
+      "recipes": [
+        ".agents/skills/verify/features/auth.md"
+      ],
+      "components": [],
+      "sharedComponents": [],
+      "ui": {
+        "headings": [
+          "文書が見つかりません"
+        ],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": [
+          "/"
+        ]
+      }
+    },
+    {
+      "id": "not-found",
+      "path": "/*",
+      "module": "apps/client/app/routes/not-found.tsx",
+      "title": "ページが見つかりません | minori",
+      "description": null,
+      "features": [],
+      "recipes": [
+        ".agents/skills/verify/features/home-shell.md"
+      ],
+      "components": [
+        "apps/client/app/route-fallback.tsx"
+      ],
+      "sharedComponents": [],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": [
+          "/"
+        ]
+      }
     }
   ],
   "navigation": [
@@ -719,6 +859,10 @@
         {
           "label": "AI結果",
           "to": "/runs"
+        },
+        {
+          "label": "園の共有",
+          "to": "/shared"
         },
         {
           "label": "設定",
@@ -742,6 +886,10 @@
           "to": "/runs"
         },
         {
+          "label": "園の共有",
+          "to": "/shared"
+        },
+        {
           "label": "設定",
           "to": "/settings"
         }
@@ -755,7 +903,9 @@
         "illust",
         "nurie",
         "run",
-        "runs"
+        "runs",
+        "shared",
+        "shared-artifact"
       ],
       "ui": {
         "headings": [
@@ -778,6 +928,7 @@
         "illust",
         "image-prep",
         "invitation",
+        "login",
         "mail",
         "members",
         "nurie",
@@ -785,6 +936,8 @@
         "runs",
         "seisaku",
         "settings",
+        "shared",
+        "shared-artifact",
         "usage",
         "youroku"
       ],
@@ -811,7 +964,45 @@
           "/members",
           "/register",
           "/runs",
-          "/settings"
+          "/settings",
+          "/shared"
+        ]
+      }
+    },
+    {
+      "module": "apps/client/app/consent/components.tsx",
+      "usedBy": [
+        "home",
+        "illust",
+        "image-prep",
+        "invitation",
+        "login",
+        "mail",
+        "members",
+        "nurie",
+        "register",
+        "run",
+        "runs",
+        "seisaku",
+        "settings",
+        "shared",
+        "shared-artifact",
+        "usage",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [
+          "利用規約とプライバシー",
+          "利用規約とプライバシーポリシーへの同意"
+        ],
+        "buttons": [
+          "やめる",
+          "撤回してログアウト"
+        ],
+        "labels": [],
+        "ariaLabels": [],
+        "links": [
+          "/"
         ]
       }
     },
@@ -826,6 +1017,7 @@
         "nurie",
         "runs",
         "seisaku",
+        "shared",
         "usage",
         "youroku"
       ],
@@ -849,7 +1041,9 @@
         "illust",
         "nurie",
         "run",
-        "runs"
+        "runs",
+        "shared",
+        "shared-artifact"
       ],
       "ui": {
         "headings": [],
@@ -859,6 +1053,33 @@
         "labels": [],
         "ariaLabels": [],
         "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/shared-artifacts/components.tsx",
+      "usedBy": [
+        "shared",
+        "shared-artifact"
+      ],
+      "ui": {
+        "headings": [
+          "共有された内容",
+          "共有の解除"
+        ],
+        "buttons": [
+          "すべてコピー",
+          "やめる",
+          "をコピー",
+          "共有を解除"
+        ],
+        "labels": [],
+        "ariaLabels": [
+          "コピー",
+          "園の共有一覧"
+        ],
+        "links": [
+          "/shared"
+        ]
       }
     },
     {
@@ -890,6 +1111,24 @@
           "共有snapshot",
           "再読込前の未保存の編集"
         ],
+        "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/text-result/components.tsx",
+      "usedBy": [
+        "illust",
+        "nurie",
+        "run",
+        "runs",
+        "shared",
+        "shared-artifact"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
         "links": []
       }
     }
@@ -971,11 +1210,12 @@
     {
       "file": ".agents/skills/verify/features/auth.md",
       "feature": "auth",
-      "title": "認証（登録・メール確認・ログイン）",
+      "title": "認証（登録・メール確認・ログイン・規約同意）",
       "screens": [
         "login",
         "register",
-        "verify-email"
+        "verify-email",
+        "legal"
       ]
     },
     {
@@ -992,7 +1232,8 @@
       "feature": "home-shell",
       "title": "ホームとアプリの枠",
       "screens": [
-        "home"
+        "home",
+        "not-found"
       ]
     },
     {
@@ -1002,6 +1243,15 @@
       "screens": [
         "settings",
         "usage"
+      ]
+    },
+    {
+      "file": ".agents/skills/verify/features/shared-artifacts.md",
+      "feature": "shared-artifacts",
+      "title": "園の共有（一覧と詳細）",
+      "screens": [
+        "shared",
+        "shared-artifact"
       ]
     }
   ],
