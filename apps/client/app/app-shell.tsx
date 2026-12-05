@@ -7,7 +7,6 @@ import {
   type SessionActivityResult,
   type SessionState,
 } from "./app-shell-model";
-import { useThemePreference } from "./app-shell-hooks";
 import { ConsentGate } from "./consent/components";
 import {
   getSharedOfflineDraftLifecycle,
@@ -20,7 +19,6 @@ type SessionControls = {
 };
 
 export function SessionEntry({ state, refresh }: SessionControls) {
-  useThemePreference();
   if (state.kind === "restoring") {
     return (
       <main className="session-entry" aria-labelledby="session-title">
@@ -149,7 +147,6 @@ export function AppFrame({
   gardenStatus = "unconnected",
   onUserAction,
 }: AppFrameProps) {
-  useThemePreference();
   const garden = GARDEN_STATUS_COPY[gardenStatus];
   return (
     <div className="app-shell">
