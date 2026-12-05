@@ -9,26 +9,28 @@ export const screens = [];
 export const WIDTHS = Object.freeze([1280, 768, 320]);
 
 const SIGNED_OUT_PATHS = Object.freeze(["/login", "/register", "/verify-email", "/legal/terms", "/legal/privacy"]);
+const PHRASE_UNSUPPORTED = "h1, h2, h3 { word-break: normal !important; }";
 const LINE_START_FORBIDDEN = "ー、。，．・：；？！ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ」』）〕］｝〉》";
 const PUNCTUATION = /[、。，．・：；？！「」『』（）〔〕［］｛｝〈〉《》\s]/gu;
 
 function measureHeadingLines() {
-  return [...document.querySelectorAll("h1, h2")]
+  return [...document.querySelectorAll("h1, h2, h3")]
     .filter((heading) => heading.getClientRects().length > 0)
     .map((heading) => {
       const lines = [];
       const walker = document.createTreeWalker(heading, NodeFilter.SHOW_TEXT);
       const range = document.createRange();
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        const text = node.textContent ?? "";
-        for (let offset = 0; offset < text.length; offset += 1) {
+        let offset = 0;
+        for (const character of node.textContent ?? "") {
           range.setStart(node, offset);
-          range.setEnd(node, offset + 1);
+          offset += character.length;
+          range.setEnd(node, offset);
           const rect = range.getClientRects()[0];
           if (!rect || rect.width === 0) continue;
           const last = lines.at(-1);
-          if (last && Math.abs(last.top - rect.top) < rect.height / 2) last.text += text[offset];
-          else lines.push({ top: rect.top, text: text[offset] });
+          if (last && Math.abs(last.top - rect.top) < rect.height / 2) last.text += character;
+          else lines.push({ top: rect.top, text: character });
         }
       }
       return { lines: lines.map((line) => line.text) };
@@ -51,8 +53,10 @@ export function lineBreakProblems(headings) {
 
 async function collect(page, screenId, width, problems) {
   await page.waitForLoadState("networkidle");
-  const headings = await page.evaluate(measureHeadingLines);
-  for (const problem of lineBreakProblems(headings)) problems.push(`${width}px ${screenId}: ${problem}`);
+  await page.evaluate(() => document.fonts.ready);
+  for (const problem of lineBreakProblems(await page.evaluate(measureHeadingLines))) problems.push(`${width}px ${screenId}: ${problem}`);
+  await page.addStyleTag({ content: PHRASE_UNSUPPORTED });
+  for (const problem of lineBreakProblems(await page.evaluate(measureHeadingLines))) problems.push(`${width}px ${screenId}（文節指定なし）: ${problem}`);
 }
 
 export default async function headingLineBreak({ page, step, login, account, options, expect }) {
