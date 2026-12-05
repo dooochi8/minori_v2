@@ -13,7 +13,7 @@ screens: settings, usage
 - `settings-theme` 見出し「表示テーマ」の選択。再読込後も保たれる。
 - `settings-signout` 見出し「ログアウト」。
 - `settings-usage-link` owner・admin にだけ見出し「園の利用状況」を表示する。
-- `usage-view` `/usage` の見出し「利用状況」「利用者クレジット」「原価」。記録がなければ「今月はまだ AI App が使われていません」と、ホームへ進むリンク「AI App を選ぶ」。ボタン「最新の記録を取得」。
+- `usage-view` `/usage` の見出し「利用状況」「利用者クレジット」「原価」。記録がなければ「この園では今月まだ AI App が使われていません」と、ホームへ進むリンク「AI App を選ぶ」。ボタン「最新の記録を取得」。
 
 ## How to get to it (user POV)
 

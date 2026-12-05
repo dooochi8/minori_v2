@@ -156,7 +156,9 @@
       "recipes": [
         ".agents/skills/verify/features/settings-usage.md"
       ],
-      "components": [],
+      "components": [
+        "apps/client/app/usage/record.tsx"
+      ],
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
@@ -164,9 +166,9 @@
       ],
       "ui": {
         "headings": [
+          "この園では今月まだ AI App が使われていません",
           "の記録",
           "原価",
-          "今月はまだ AI App が使われていません",
           "利用者クレジット",
           "利用状況"
         ],

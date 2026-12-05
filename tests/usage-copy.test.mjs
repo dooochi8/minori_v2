@@ -1,40 +1,66 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { createRequire, register } from "node:module";
 import test from "node:test";
 
-const route = await readFile(new URL("../apps/client/app/routes/usage.tsx", import.meta.url), "utf8");
+import { USAGE_PROVIDER_COST_UNIT } from "../packages/contracts/dist/usage.js";
 
-const INTERNAL_WORDING = /Provider|台帳|補完|予約判断|予約予算|絶対上限|0とはみなし|0として表示せず|区別できません/u;
+register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
+const { UsageRecord } = await import("../apps/client/dist/types/app/usage/record.js");
 
-const between = (start, end) => {
-  const from = route.indexOf(start);
-  assert.notEqual(from, -1, start);
-  const to = route.indexOf(end, from);
-  assert.notEqual(to, -1, end);
-  return route.slice(from, to);
-};
+const clientRequire = createRequire(new URL("../apps/client/package.json", import.meta.url));
+const { createElement } = clientRequire("react");
+const { renderToStaticMarkup } = clientRequire("react-dom/server");
+const { MemoryRouter } = clientRequire("react-router");
 
-test("記録がない月は、状態を1文で言い切り、次の操作としてAI Appへの導線を出す", () => {
-  const empty = between('data_state === "not_recorded"', ") : (");
-  assert.match(empty, /<h3 id="usage-empty-title">今月はまだ AI App が使われていません<\/h3>/u);
-  assert.match(empty, /AI App を使うと、その月の利用枠と原価がここに表示されます。/u);
-  assert.match(empty, /<Link className="secondary-button usage-empty-action" to="\/">AI App を選ぶ<\/Link>/u);
+const USER = "user-owner-1";
+const INTERNAL_WORDING = /Provider|台帳|補完|予約判断|予約予算|絶対上限|0とはみなし|0として表示せず|区別できません|確定した原価/u;
+
+const usageOf = (balances) => ({
+  user_id: USER,
+  organization_id: "org-1",
+  period: "2026-12",
+  as_of: "2026-12-05T13:00:00.000Z",
+  data_state: balances.length === 0 ? "not_recorded" : "recorded",
+  estimated_cost_jpy_micros: balances.some((balance) => balance.unit === USAGE_PROVIDER_COST_UNIT) ? 1_500_000 : null,
+  unsettled_reservation_jpy_micros: balances.some((balance) => balance.unit === USAGE_PROVIDER_COST_UNIT) ? 0 : null,
+  balances,
 });
 
-test("記録がない月も、利用量や原価を0として描かない", () => {
-  const empty = between('data_state === "not_recorded"', ") : (");
-  assert.doesNotMatch(empty, /formatUsageYen|toLocaleString|BalanceCard/u);
+const render = (usage) => renderToStaticMarkup(
+  createElement(MemoryRouter, null, createElement(UsageRecord, { usage, userId: USER, onRefresh: () => undefined })),
+);
+const textOf = (html) => html.replace(/<[^>]+>/gu, " ").replace(/\s+/gu, " ");
+
+const recorded = usageOf([
+  { user_id: USER, feature_id: "mail", unit: "credit", limit_amount: 100, held_amount: 2, consumed_amount: 10, remaining_amount: 88 },
+  { user_id: USER, feature_id: "mail", unit: USAGE_PROVIDER_COST_UNIT, limit_amount: 50_000_000, held_amount: 0, consumed_amount: 1_500_000, remaining_amount: 48_500_000 },
+]);
+
+test("記録がない月は、園の状態を1文で言い切り、次の操作としてホームのAI Appへの導線を出す", () => {
+  const html = render(usageOf([]));
+  assert.match(html, /<h3 id="usage-empty-title">この園では今月まだ AI App が使われていません<\/h3>/u);
+  assert.match(textOf(html), /AI App を使うと、今月の利用枠と原価がここに表示されます。/u);
+  assert.match(html, /<a [^>]*href="\/"[^>]*>AI App を選ぶ<\/a>/u);
+  assert.doesNotMatch(textOf(html), /まだ使われていない AI App は表示されません/u);
 });
 
-test("利用状況の文言に、内部の仕組みの言葉や区別できない事情の説明を出さない", () => {
-  assert.doesNotMatch(route, INTERNAL_WORDING);
+test("記録がない月は、金額の欄も0円も描かない", () => {
+  const html = render(usageOf([]));
+  assert.doesNotMatch(html, /usage-amounts|usage-totals|利用者クレジット/u);
+  assert.doesNotMatch(textOf(html), /(^|[^\d.])0(\.\d+)? ?円/u);
 });
 
-test("記録がある画面の金額は、利用者の言葉で使用済み・処理中・残りを分けて示す", () => {
-  const card = between("function BalanceCard", "function UsagePanel");
-  for (const label of ['"上限" : "利用枠"', '"確定した原価" : "使用済み"', ">処理中<", '"使える残り" : "残り"']) {
-    assert.ok(card.includes(label), label);
+test("記録がある月は、クレジットと原価を使用済み・処理中・残りの言葉で分け、原価は見込みと明示する", () => {
+  const text = textOf(render(recorded));
+  for (const label of ["利用枠", "使用済み", "上限（目安）", "使用済み（見込み）", "処理中", "残り", "原価の合計（見込み）", "1.5 円"]) {
+    assert.ok(text.includes(label), label);
   }
-  assert.match(route, /<h2 id="usage-cost-title">原価<\/h2>/u);
-  assert.match(route, /利用者への請求額ではありません/u);
+  assert.match(text, /利用者への請求額ではありません/u);
+  assert.match(text, /まだ使われていない AI App は表示されません/u);
+});
+
+test("記録の有無にかかわらず、内部の仕組みの言葉や区別できない事情の説明を出さない", () => {
+  for (const usage of [usageOf([]), recorded]) {
+    assert.doesNotMatch(textOf(render(usage)), INTERNAL_WORDING);
+  }
 });

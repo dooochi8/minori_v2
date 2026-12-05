@@ -17,10 +17,10 @@ export default async function usageEmpty({ page, step, login, seed, expect }) {
   expect(response.status() === 200, `利用状況APIは200を返すはず: ${response.status()}`);
   expect(usage.data_state === "not_recorded" && usage.balances.length === 0, `新しい園に記録があってはいけない: ${JSON.stringify(usage)}`);
 
-  await page.getByRole("heading", { name: "今月はまだ AI App が使われていません", exact: true }).waitFor();
-  await page.getByText("AI App を使うと、その月の利用枠と原価がここに表示されます。", { exact: true }).waitFor();
+  await page.getByRole("heading", { name: "この園では今月まだ AI App が使われていません", exact: true }).waitFor();
+  await page.getByText("AI App を使うと、今月の利用枠と原価がここに表示されます。", { exact: true }).waitFor();
   expect(await page.getByRole("heading", { name: "利用者クレジット" }).count() === 0, "記録がない月にクレジットの見出しを出さない");
-  expect(await page.getByText(/0円|¥0/u).count() === 0, "記録がない月に0円を表示しない");
+  expect(await page.locator(".usage-amounts, .usage-totals").count() === 0, "記録がない月に金額の欄を出さない");
   await step("設定の「利用状況を確認する」→ 記録がない月の説明とAI Appへの導線", { screen: "usage" });
 
   await page.getByRole("link", { name: "AI App を選ぶ", exact: true }).click();
