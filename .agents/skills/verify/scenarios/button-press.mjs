@@ -12,7 +12,8 @@ async function holdPress(page, locator, expected) {
   const handle = await locator.elementHandle();
   const reached = await page
     .waitForFunction(([element, value]) => getComputedStyle(element).transform === value, [handle, expected], { timeout: 2000 })
-    .then(() => true, () => false);
+    .then(() => true, () => false)
+    .finally(() => handle.dispose());
   const transform = reached ? expected : await locator.evaluate((element) => getComputedStyle(element).transform);
   const release = async () => {
     await page.mouse.move(0, 0);
