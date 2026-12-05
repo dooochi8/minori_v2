@@ -86,6 +86,7 @@ test("同意待ちのSessionでは、お名前を出さずに同意が残って�
   const view = await renderWith(async () => respond(403, { code: "CONSENT_REQUIRED", message: "同意が必要です。" }));
   try {
     assert.equal(regionName(view.container), "ログインしています");
+    assert.equal(byText(view.container, "p", "同意待ち").length, 1);
     assert.match(view.container.textContent, /同意が残っています/u);
     assert.doesNotMatch(view.container.textContent, /そのまま使えます/u);
     assert.equal(byText(view.container, "a", "ホームへ進む")[0]?.getAttribute("href"), "/");
