@@ -56,6 +56,7 @@
 | `unmatched-url` | home-shell | 確認済み | 未ログイン・ログイン後の一致しないURLで「ページが見つかりません」と「ホームへ戻る」、`/ai/unlimited` は準備中、利用者の情報を出さない |
 | `screens-smoke` | 全画面 | 確認済み・園あり | パラメータなしの全画面のタイトルが機能マップと一致 |
 | `layout-reflow` | 全画面 | 確認済み・園あり | パラメータなしの全画面が、320px（文字100%）、1280px・640px・320px（文字200%）で横にはみ出さない。文字の大きさはブラウザの既定の文字サイズ（CDP `Page.setFontSizes`）で変える |
+| `heading-line-break` | 全画面 | 確認済み・園あり | ログイン前の画面（ログイン・登録・メール確認・利用規約・プライバシーポリシー・一致しないURL）、パラメータなしの全画面、`/ai/unlimited` の h1・h2・h3 を幅 1280px・768px・320px で開き、そのままと `word-break: auto-phrase` なしの2通りで、1文字だけの行と行頭禁則（「ー」・小書きかな・句読点・閉じ括弧）がない。同意画面と招待の見出しは対象外 |
 | `heading-phrase-breaks` | 大きな見出しのある画面 | 確認済み・園あり | 大きな見出し（login・register・verify-email・legal・home・AI App の入力画面・image-prep・shared-form）が、幅 1280・768・320px で `PhraseText` の文節の区切りだけで折れる。iOS と同じ条件にするため `word-break: auto-phrase` を外して測る。legal は見出しが文書名と同じことも確かめる |
 | `theme-signed-out` | auth | 確認済み | OS ダーク・テーマ system でログイン前の4画面とログイン後のホームが同じ暗い配色、設定の「ライト」「ダーク」がその場と OS と逆のログイン前画面に効く |
 | `auth-verify-email` | auth | `--synthetic` | 登録202、受信箱の確認リンクで確認200、確認だけでは Cookie なし、再利用は拒否、確認後ログイン200 |

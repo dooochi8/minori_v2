@@ -76,5 +76,5 @@ dev-base の `docs/harness-phase3.md` の前提条件に対する、2026-11-22 �
 
 - **実環境**: 実メールの到達、実 Provider の呼び出しと品質、実際の課金、remote の D1/R2、本番への反映。どれも合成モードとローカルの範囲外で、別の受入の Gate で扱う（HIRANO-421 の対象外の欄）。
 - **ブラウザと端末**: Safari、Edge、iOS の実機、VoiceOver、OS の文字拡大。drive は Chromium だけを使う。
-- **シナリオがまだない操作**: 招待の期限切れ・別メール（再送・取消は `garden-invitation-manage`、履歴からの明示取込は `ai-mail-source-import`、園の切替と離脱確認は `garden-switch-leave` で回す）、分かれていない古い形のメール結果の取込、AI 履歴の絞込とページング（HIRANO-421 の対応表を参照）。狭い画面と200%の文字は `layout-reflow` で回す。
+- **シナリオがまだない操作**: 招待の期限切れ・別メール（再送・取消は `garden-invitation-manage`、履歴からの明示取込は `ai-mail-source-import`、園の切替と離脱確認は `garden-switch-leave` で回す）、分かれていない古い形のメール結果の取込、AI 履歴の絞込とページング（HIRANO-421 の対応表を参照）。狭い画面と200%の文字は `layout-reflow` で回す。見出しの改行で文字が孤立しないことは `heading-line-break` で回す。
 - **合成モードで実行できない App**: 画像の nurie・illust と renraku。入力と確認の画面までは `screens-smoke` で確かめる。
