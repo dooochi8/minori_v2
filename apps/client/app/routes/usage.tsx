@@ -11,7 +11,7 @@ import { useGardens } from "../garden-hooks";
 import { shellGardenStatus } from "../garden-model";
 import { GardenSelector } from "../garden-selector";
 import { fetchOrganizationUsage, type UsageFetchResult } from "../usage/model";
-import { UsageRecord } from "../usage/record";
+import { UsageRecord, UsageUnavailable } from "../usage/record";
 
 export function meta() {
   return [
@@ -43,13 +43,7 @@ function UsagePanel({ organizationId, userId, onUnauthorized }: {
     setAttempt((value) => value + 1);
   };
   if (state.kind === "loading") return <p role="status" className="usage-message">利用状況を読み込んでいます…</p>;
-  if (state.kind !== "ready") return (
-    <section className="usage-message" aria-labelledby="usage-error-title">
-      <h2 id="usage-error-title" role="alert">{state.kind === "forbidden" ? "この園の利用状況を表示する権限がありません" : "利用状況を取得できません"}</h2>
-      <p>{state.kind === "forbidden" ? "ownerまたはadminの権限が必要です。園の選択と所属状態を確認してください。" : "時間をおいて、もう一度取得してください。"}</p>
-      <button type="button" className="secondary-button" onClick={refresh}>もう一度取得する</button>
-    </section>
-  );
+  if (state.kind !== "ready") return <UsageUnavailable forbidden={state.kind === "forbidden"} onRetry={refresh} />;
   return <UsageRecord usage={state.usage} userId={userId} onRefresh={refresh} />;
 }
 

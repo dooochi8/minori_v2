@@ -20,7 +20,7 @@ export default async function usageEmpty({ page, step, login, seed, expect }) {
   await page.getByRole("heading", { name: "この園では今月まだ AI App が使われていません", exact: true }).waitFor();
   await page.getByText("AI App を使うと、今月の利用枠と原価がここに表示されます。", { exact: true }).waitFor();
   expect(await page.getByRole("heading", { name: "利用者クレジット" }).count() === 0, "記録がない月にクレジットの見出しを出さない");
-  expect(await page.locator(".usage-amounts, .usage-totals").count() === 0, "記録がない月に金額の欄を出さない");
+  expect(await page.getByText(/原価の合計|残り|\d ?円/u).count() === 0, "記録がない月に金額や残りを出さない");
   await step("設定の「利用状況を確認する」→ 記録がない月の説明とAI Appへの導線", { screen: "usage" });
 
   await page.getByRole("link", { name: "AI App を選ぶ", exact: true }).click();
