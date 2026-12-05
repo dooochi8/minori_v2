@@ -126,7 +126,7 @@ function RegistrationForm() {
     <>
       <div className="panel-heading">
         <p className="step-label">STEP 1 / ACCOUNT</p>
-        <h2 id="form-title">アカウントを作成</h2>
+        <h2 id="panel-title">アカウントを作成</h2>
         <p>登録は無料です。実名でなくても構いません。</p>
       </div>
 
@@ -229,7 +229,11 @@ function useRegisterPanel(): RegisterPanel {
       (next) => {
         if (!signal.aborted) setSession(next);
       },
-      () => undefined,
+      () => {
+        if (!signal.aborted) {
+          setSession({ kind: "error", message: "Sessionを確認できませんでした。" });
+        }
+      },
     );
   });
   return registerPanelFor(session);
@@ -239,9 +243,18 @@ function SignedInPanel({ account }: { account: { name: string; email: string } |
   return (
     <div className="session-panel">
       <p className="step-label">ログイン中</p>
-      <h2 id="form-title">{account === null ? "ログイン中です" : `${account.name}さん`}</h2>
-      {account === null ? null : <p className="session-email">{account.email}</p>}
-      <p>このブラウザはすでにログインしています。新しいアカウントを作らずに、そのまま使えます。</p>
+      {account === null ? (
+        <>
+          <h2 id="panel-title">ログインしています</h2>
+          <p>利用規約とプライバシーポリシーへの同意が残っています。ホームで同意すると使えます。</p>
+        </>
+      ) : (
+        <>
+          <h2 id="panel-title">{account.name}さん</h2>
+          <p className="session-email">{account.email}</p>
+          <p>このブラウザはすでにログインしています。新しいアカウントを作らずに、そのまま使えます。</p>
+        </>
+      )}
       <a className="primary-link" href="/">ホームへ進む</a>
       <p className="availability-note">
         別のアカウントを作るときは、<a href="/login">ログイン画面</a>でログアウトしてから登録してください。
@@ -263,23 +276,27 @@ export default function Register() {
           <PhraseText phrases={["毎日の", "ことばを、"]} />
           <span><PhraseText phrases={["安心して", "育てる。"]} /></span>
         </h1>
-        <p className="lede">
-          まずはアカウントを作成します。メールアドレスの確認が終わるまで、
-          園への参加やAI機能は利用できません。
-        </p>
-        <div className="security-note">
-          <span aria-hidden="true">✓</span>
-          <p>
-            パスワードは12文字以上。登録直後にログイン状態にはなりません。
-          </p>
-        </div>
+        {panel.kind === "signed_in" ? null : (
+          <>
+            <p className="lede">
+              まずはアカウントを作成します。メールアドレスの確認が終わるまで、
+              園への参加やAI機能は利用できません。
+            </p>
+            <div className="security-note">
+              <span aria-hidden="true">✓</span>
+              <p>
+                パスワードは12文字以上。登録直後にログイン状態にはなりません。
+              </p>
+            </div>
+          </>
+        )}
       </section>
 
-      <section className="registration-panel" aria-labelledby="form-title">
+      <section className="registration-panel" aria-labelledby="panel-title">
         {panel.kind === "checking" ? (
           <div className="session-restoring" role="status" aria-live="polite">
             <p className="step-label">確認中</p>
-            <h2 id="form-title">ログイン状態を確認しています…</h2>
+            <h2 id="panel-title">ログイン状態を確認しています…</h2>
           </div>
         ) : panel.kind === "signed_in" ? (
           <SignedInPanel account={panel.account} />
