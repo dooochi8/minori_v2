@@ -100,7 +100,7 @@ export function ImageUploadPanel({ userId, gardenState, onSelectGarden, onRefres
           {busy ? "処理を中止して選択を解除" : "選択を解除"}
         </button>
       </div>
-      <p className="file-upload-note">選択・送信情報はこの画面のメモリだけに保持します。園・アカウント・ページの切替や再読込で失われます。解除・中止は、すでにサーバーへ届いた画像の削除ではありません。</p>
+      <p className="file-upload-note">園やアカウントを切り替えたり、ページを移動・再読み込みしたりすると、選んだ画像は選び直しになります。選択の解除や送信の中止をしても、すでにアップロードされた画像は消えません。</p>
       <p className="file-upload-note">アップロードした画像の保持期間は初期化から30日です。この画面では再表示・削除・AIへの添付はできません。</p>
     </section>
   </>;

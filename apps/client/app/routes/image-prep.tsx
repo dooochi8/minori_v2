@@ -25,7 +25,7 @@ export default function ImagePrep() {
       <header className="settings-heading">
         <Link to="/">← ホームへ戻る</Link>
         <p className="eyebrow">画像</p><h1>画像を準備する</h1>
-        <p>画像の選択とアップロードの準備画面です。AI相談・生成・検索・課金はまだ行いません。サーバー未設定時はアップロードできません。</p>
+        <p>画像を選んで、表示中の園へアップロードします。</p>
       </header>
       {gardens.state.kind === "ready" ? <ImageUploadPanel
         key={JSON.stringify([userId, gardens.state.selectedGardenId])}
