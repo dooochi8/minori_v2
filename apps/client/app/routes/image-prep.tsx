@@ -6,6 +6,7 @@ import { useGardens } from "../garden-hooks";
 import { shellGardenStatus } from "../garden-model";
 import { GardenSelector } from "../garden-selector";
 import { ImageUploadPanel } from "../file-upload/components";
+import { IMAGE_PREP_PURPOSE } from "../file-upload/purpose";
 import "../file-upload/styles.css";
 
 export function meta() {
@@ -25,7 +26,7 @@ export default function ImagePrep() {
       <header className="settings-heading">
         <Link to="/">← ホームへ戻る</Link>
         <p className="eyebrow">画像</p><h1>画像を準備する</h1>
-        <p>minori AI（準備中）で使う予定の画像を選んで、表示中の園へアップロードします。アップロードした画像は、いまはどのAI Appにも渡しません。</p>
+        <p>{IMAGE_PREP_PURPOSE}</p>
       </header>
       {gardens.state.kind === "ready" ? <ImageUploadPanel
         key={JSON.stringify([userId, gardens.state.selectedGardenId])}

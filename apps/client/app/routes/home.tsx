@@ -10,6 +10,7 @@ import { usePlainGardenChoice } from "../plain-garden-choice";
 import { useRef } from "react";
 import { Link, useLocation } from "react-router";
 import { useFocusOnChange } from "../platform/use-focus-on-change";
+import { IMAGE_PREP_PURPOSE } from "../file-upload/purpose";
 import "../file-upload/styles.css";
 
 export function meta() {
@@ -109,13 +110,13 @@ export default function Home() {
           ))}
         </div>
       </section>
-      <section className="app-section file-upload-home" aria-labelledby="image-prep-title">
+      <section className="app-section" aria-labelledby="image-prep-title">
         <div className="section-heading">
           <div>
-            <h2 id="image-prep-title">画像のアップロード</h2>
+            <h2 id="image-prep-title">画像の準備</h2>
           </div>
         </div>
-        <p className="file-upload-home__lead">minori AI（準備中）で使う予定の、画像のアップロードを試せます。アップロードした画像は、いまはどのAI Appにも渡しません。</p>
+        <p className="file-upload-home-lead">{IMAGE_PREP_PURPOSE}</p>
         <Link className="file-upload-home-link" to="/image-prep">画像を準備する</Link>
       </section>
     </AppFrame>
