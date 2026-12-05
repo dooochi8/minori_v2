@@ -56,14 +56,14 @@ export default function Seisaku() {
 
   return (
     <AppFrame
-      active="runs"
+      active="home"
       user={user}
       gardenStatus={shellGardenStatus(gardenState)}
       onUserAction={session.recordActivity}
     >
       <div className="seisaku-compose-page">
         <header className="seisaku-compose-heading">
-          <Link className="seisaku-compose-back" to="/runs">← AI結果へ戻る</Link>
+          <Link className="seisaku-compose-back" to="/">← ホームへ戻る</Link>
           <p className="eyebrow">SEISAKU</p>
           <h1>製作レシピを整える</h1>
           <p>素材、対象年齢、季節をもとに、レシピの下書きを整えます。</p>
