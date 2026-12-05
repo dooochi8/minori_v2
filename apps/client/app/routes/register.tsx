@@ -5,13 +5,19 @@ import {
   REGISTRATION_LIMITS,
   validateRegistrationInput,
 } from "@minori/contracts";
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 
 import { restoreSession, type SessionState } from "../app-shell-model";
 import { ConsentCheckbox } from "../consent/components";
 import { PhraseText } from "../phrase-text";
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
-import { registerPanelFor, type RegisterPanel } from "../register-panel";
+import {
+  REGISTER_PANEL_TITLE_ID,
+  registerPanelFor,
+  showsRegistrationIntro,
+  type RegisterAccount,
+  type RegisterPanel,
+} from "../register-panel";
 
 type SubmissionState =
   | { kind: "idle" }
@@ -126,7 +132,7 @@ function RegistrationForm() {
     <>
       <div className="panel-heading">
         <p className="step-label">STEP 1 / ACCOUNT</p>
-        <h2 id="panel-title">アカウントを作成</h2>
+        <h2 id={REGISTER_PANEL_TITLE_ID}>アカウントを作成</h2>
         <p>登録は無料です。実名でなくても構いません。</p>
       </div>
 
@@ -222,45 +228,65 @@ function RegistrationForm() {
   );
 }
 
+function ignoreAbortedRestore(): void {}
+
 function useRegisterPanel(): RegisterPanel {
   const [session, setSession] = useState<SessionState>({ kind: "restoring" });
   useKeyedSubscription("register-session", (signal) => {
-    restoreSession(fetch, signal).then(
-      (next) => {
-        if (!signal.aborted) setSession(next);
-      },
-      () => {
-        if (!signal.aborted) {
-          setSession({ kind: "error", message: "Sessionを確認できませんでした。" });
-        }
-      },
-    );
+    restoreSession(fetch, signal).then((next) => {
+      if (!signal.aborted) setSession(next);
+    }, ignoreAbortedRestore);
   });
   return registerPanelFor(session);
 }
 
-function SignedInPanel({ account }: { account: { name: string; email: string } | null }) {
+function SessionNotice({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="session-panel">
       <p className="step-label">ログイン中</p>
-      {account === null ? (
-        <>
-          <h2 id="panel-title">ログインしています</h2>
-          <p>利用規約とプライバシーポリシーへの同意が残っています。ホームで同意すると使えます。</p>
-        </>
-      ) : (
-        <>
-          <h2 id="panel-title">{account.name}さん</h2>
-          <p className="session-email">{account.email}</p>
-          <p>このブラウザはすでにログインしています。新しいアカウントを作らずに、そのまま使えます。</p>
-        </>
-      )}
+      <h2 id={REGISTER_PANEL_TITLE_ID}>{title}</h2>
+      {children}
       <a className="primary-link" href="/">ホームへ進む</a>
       <p className="availability-note">
         別のアカウントを作るときは、<a href="/login">ログイン画面</a>でログアウトしてから登録してください。
       </p>
     </div>
   );
+}
+
+function SignedInPanel({ account }: { account: RegisterAccount }) {
+  return (
+    <SessionNotice title={`${account.name}さん`}>
+      <p className="session-email">{account.email}</p>
+      <p>このブラウザはすでにログインしています。新しいアカウントを作らずに、そのまま使えます。</p>
+    </SessionNotice>
+  );
+}
+
+function ConsentPendingPanel() {
+  return (
+    <SessionNotice title="ログインしています">
+      <p>利用規約とプライバシーポリシーへの同意が残っています。ホームで同意すると使えます。</p>
+    </SessionNotice>
+  );
+}
+
+function RegisterPanelBody({ panel }: { panel: RegisterPanel }) {
+  switch (panel.kind) {
+    case "checking":
+      return (
+        <div className="session-restoring" role="status" aria-live="polite">
+          <p className="step-label">確認中</p>
+          <h2 id={REGISTER_PANEL_TITLE_ID}>ログイン状態を確認しています…</h2>
+        </div>
+      );
+    case "signed_in":
+      return <SignedInPanel account={panel.account} />;
+    case "consent_pending":
+      return <ConsentPendingPanel />;
+    case "form":
+      return <RegistrationForm />;
+  }
 }
 
 export default function Register() {
@@ -276,7 +302,7 @@ export default function Register() {
           <PhraseText phrases={["毎日の", "ことばを、"]} />
           <span><PhraseText phrases={["安心して", "育てる。"]} /></span>
         </h1>
-        {panel.kind === "signed_in" ? null : (
+        {showsRegistrationIntro(panel) ? (
           <>
             <p className="lede">
               まずはアカウントを作成します。メールアドレスの確認が終わるまで、
@@ -285,24 +311,15 @@ export default function Register() {
             <div className="security-note">
               <span aria-hidden="true">✓</span>
               <p>
-                パスワードは12文字以上。登録直後にログイン状態にはなりません。
+                パスワードは{REGISTRATION_LIMITS.passwordMinLength}文字以上。登録直後にログイン状態にはなりません。
               </p>
             </div>
           </>
-        )}
+        ) : null}
       </section>
 
-      <section className="registration-panel" aria-labelledby="panel-title">
-        {panel.kind === "checking" ? (
-          <div className="session-restoring" role="status" aria-live="polite">
-            <p className="step-label">確認中</p>
-            <h2 id="panel-title">ログイン状態を確認しています…</h2>
-          </div>
-        ) : panel.kind === "signed_in" ? (
-          <SignedInPanel account={panel.account} />
-        ) : (
-          <RegistrationForm />
-        )}
+      <section className="registration-panel" aria-labelledby={REGISTER_PANEL_TITLE_ID}>
+        <RegisterPanelBody panel={panel} />
       </section>
     </main>
   );

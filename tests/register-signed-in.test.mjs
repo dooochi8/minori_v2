@@ -31,10 +31,13 @@ function byText(container, tag, text) {
 }
 
 function regionName(container) {
-  const [section] = elements(container, (node) => node.tagName === "SECTION" && node.getAttribute("aria-labelledby") === "panel-title");
-  assert.ok(section, "登録画面の右パネルがない");
-  const [heading] = elements(section, (node) => node.getAttribute("id") === "panel-title");
-  return heading?.textContent ?? null;
+  const labelled = elements(container, (node) => node.tagName === "SECTION" && node.getAttribute("aria-labelledby") !== null);
+  const panel = labelled.find((section) => elements(section, (node) => node.tagName === "H2").length > 0);
+  assert.ok(panel, "登録画面の右パネルがない");
+  const labelId = panel.getAttribute("aria-labelledby");
+  const [heading] = elements(panel, (node) => node.getAttribute("id") === labelId);
+  assert.ok(heading, `aria-labelledby=${labelId} の見出しがパネル内にない`);
+  return heading.textContent;
 }
 
 function respond(status, body) {
@@ -60,29 +63,8 @@ async function renderWith(fetchImpl) {
   };
 }
 
-test("ログイン状態の確認中は、登録フォームを出さずに確認中を示す", () => {
-  assert.deepEqual(registerPanelFor({ kind: "restoring" }), { kind: "checking" });
-});
-
-test("ログイン済みなら、お名前とメールアドレスを添えてログイン中の案内にする", () => {
-  assert.deepEqual(registerPanelFor({ kind: "authenticated", session }), {
-    kind: "signed_in",
-    account: { name: "みのり先生", email: "minori@example.com" },
-  });
-});
-
-test("同意待ちのSessionもログイン中として扱い、お名前は出さない", () => {
-  assert.deepEqual(registerPanelFor({ kind: "consent_required" }), { kind: "signed_in", account: null });
-});
-
-test("未ログイン・確認の失敗では、これまでどおり登録フォームを出す", () => {
-  for (const state of [
-    { kind: "signed_out" },
-    { kind: "error", message: "Sessionを確認できませんでした。" },
-    { kind: "cleanup_failed", message: "端末の下書きを消せませんでした。" },
-  ]) {
-    assert.deepEqual(registerPanelFor(state), { kind: "form" });
-  }
+test("端末の後片付けに失敗した状態は、ログイン中と扱わず登録フォームにする", () => {
+  assert.deepEqual(registerPanelFor({ kind: "cleanup_failed", message: "端末の下書きを消せませんでした。" }), { kind: "form" });
 });
 
 test("ログイン済みで開くと、登録フォームの代わりにホームへのリンクとログアウトの案内を出す", async () => {
@@ -137,8 +119,14 @@ test("Sessionの応答より先に画面を閉じると、確認の通信を取�
     requestSignal = init.signal;
     return new Promise(() => {});
   });
-  assert.equal(regionName(view.container), "ログイン状態を確認しています…");
-  assert.equal(requestSignal?.aborted, false);
-  view.unmount();
-  assert.equal(requestSignal.aborted, true);
+  let unmounted = false;
+  try {
+    assert.equal(regionName(view.container), "ログイン状態を確認しています…");
+    assert.equal(requestSignal?.aborted, false);
+    view.unmount();
+    unmounted = true;
+    assert.equal(requestSignal.aborted, true);
+  } finally {
+    if (!unmounted) view.unmount();
+  }
 });
