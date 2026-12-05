@@ -149,7 +149,13 @@ button,
 input,
 select { font: inherit; }
 
-h1, h2, h3 { color: var(--app-heading); }
+h1, h2, h3 {
+  color: var(--app-heading);
+  line-break: strict;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  word-break: auto-phrase;
+}
 
 .registration-shell {
   width: min(100%, 76rem);
@@ -202,10 +208,10 @@ h1, h2, h3 { color: var(--app-heading); }
 }
 
 h1 {
-  max-width: 13ch;
+  max-width: 10ic;
   margin: 0;
   font-family: var(--font-primary);
-  font-size: clamp(2.9rem, 6.4vw, 5.8rem);
+  font-size: clamp(2.6rem, 5.2vw, 4rem);
   font-weight: 500;
   line-height: 1.11;
   letter-spacing: -0.045em;
@@ -744,7 +750,7 @@ button:active:not(:disabled),
 
   .registration-intro { padding: 1rem 0.35rem 0; }
 
-  h1 { font-size: clamp(2.6rem, 13vw, 3.8rem); }
+  h1 { font-size: clamp(2rem, 10.5vw, 3.4rem); }
 
   .registration-panel { border-radius: 1.35rem; }
 }
