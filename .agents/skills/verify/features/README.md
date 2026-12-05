@@ -51,6 +51,7 @@
 | 名前 | 機能 | 前提 | 確かめること |
 |---|---|---|---|
 | `auth-register-unverified` | auth | なし | 同意なしの登録を拒否、同意して登録202、未確認ログイン403、Session Cookie 0件 |
+| `auth-register-signed-in` | auth | 確認済み | ログイン済みの `/register` で小見出し「ログイン中」と見出し「（お名前）さん」、登録フォーム0件、ログアウトは「ログイン画面」へ案内、「ホームへ進む」で home |
 | `auth-consent` | auth | `--synthetic` | 同意チェックは未選択で始まる、同意して登録202、設定に同意2件、撤回でログアウトし Cookie 0件、再ログインで同意画面と `/api/v1` 403、同意後に200 |
 | `home-signed-in` | home-shell | 確認済み・園あり | ログイン200、ホームの園名、区画「画像の準備」から image-prep へ移って戻る、ナビで設定へ |
 | `unmatched-url` | home-shell | 確認済み | 未ログイン・ログイン後の一致しないURLで「ページが見つかりません」と「ホームへ戻る」、`/ai/unlimited` は準備中、利用者の情報を出さない |

@@ -7,8 +7,11 @@ import {
 } from "@minori/contracts";
 import { useState, type FormEvent } from "react";
 
+import { restoreSession, type SessionState } from "../app-shell-model";
 import { ConsentCheckbox } from "../consent/components";
 import { PhraseText } from "../phrase-text";
+import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
+import { registerPanelFor, type RegisterPanel } from "../register-panel";
 
 type SubmissionState =
   | { kind: "idle" }
@@ -32,7 +35,7 @@ export function meta() {
   ];
 }
 
-export default function Register() {
+function RegistrationForm() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -120,6 +123,136 @@ export default function Register() {
   }
 
   return (
+    <>
+      <div className="panel-heading">
+        <p className="step-label">STEP 1 / ACCOUNT</p>
+        <h2 id="form-title">アカウントを作成</h2>
+        <p>登録は無料です。実名でなくても構いません。</p>
+      </div>
+
+      <form onSubmit={submit} noValidate>
+        <label htmlFor="name">お名前</label>
+        <input
+          id="name"
+          name="name"
+          type="text"
+          autoComplete="name"
+          maxLength={REGISTRATION_LIMITS.nameMaxLength}
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          placeholder="例：みのり先生"
+          disabled={submission.kind === "submitting"}
+          required
+        />
+
+        <label htmlFor="email">メールアドレス</label>
+        <input
+          id="email"
+          name="email"
+          type="email"
+          autoComplete="email"
+          maxLength={REGISTRATION_LIMITS.emailMaxLength}
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          placeholder="you@example.com"
+          disabled={submission.kind === "submitting"}
+          required
+        />
+
+        <div className="label-row">
+          <label htmlFor="password">パスワード</label>
+          <span>{REGISTRATION_LIMITS.passwordMinLength}文字以上</span>
+        </div>
+        <input
+          id="password"
+          name="password"
+          type="password"
+          autoComplete="new-password"
+          minLength={REGISTRATION_LIMITS.passwordMinLength}
+          maxLength={REGISTRATION_LIMITS.passwordMaxLength}
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+          disabled={submission.kind === "submitting"}
+          required
+        />
+
+        <fieldset className="registration-consent">
+          <legend>利用規約とプライバシーポリシー</legend>
+          <ConsentCheckbox
+            checked={consented}
+            disabled={submission.kind === "submitting"}
+            onChange={setConsented}
+          />
+        </fieldset>
+
+        {submission.kind === "error" ? (
+          <p className="form-message form-message--error" role="alert">
+            {submission.message}
+          </p>
+        ) : null}
+        {submission.kind === "accepted" ? (
+          <div className="form-message form-message--accepted" role="status">
+            <strong>登録を受け付けました</strong>
+            <p>{submission.message}</p>
+            {submission.resendAvailable ? (
+              <>
+                <button className="secondary-button" type="button" onClick={resend}>
+                  確認メールを再送
+                </button>
+                {submission.resendMessage ? <p>{submission.resendMessage}</p> : null}
+              </>
+            ) : (
+              <p>確認メールの再送も、メール配送の準備完了後に利用できます。</p>
+            )}
+          </div>
+        ) : null}
+
+        <button type="submit" disabled={submission.kind === "submitting"}>
+          {submission.kind === "submitting"
+            ? "安全に登録しています…"
+            : "確認待ちアカウントを作成"}
+        </button>
+      </form>
+
+      <p className="availability-note">
+        現在は確認メール配送の準備中です。登録後も「送信済み」とは表示しません。
+        <br />登録済みの場合は <a href="/login">ログイン</a> へ進んでください。
+      </p>
+    </>
+  );
+}
+
+function useRegisterPanel(): RegisterPanel {
+  const [session, setSession] = useState<SessionState>({ kind: "restoring" });
+  useKeyedSubscription("register-session", (signal) => {
+    restoreSession(fetch, signal).then(
+      (next) => {
+        if (!signal.aborted) setSession(next);
+      },
+      () => undefined,
+    );
+  });
+  return registerPanelFor(session);
+}
+
+function SignedInPanel({ account }: { account: { name: string; email: string } | null }) {
+  return (
+    <div className="session-panel">
+      <p className="step-label">ログイン中</p>
+      <h2 id="form-title">{account === null ? "ログイン中です" : `${account.name}さん`}</h2>
+      {account === null ? null : <p className="session-email">{account.email}</p>}
+      <p>このブラウザはすでにログインしています。新しいアカウントを作らずに、そのまま使えます。</p>
+      <a className="primary-link" href="/">ホームへ進む</a>
+      <p className="availability-note">
+        別のアカウントを作るときは、<a href="/login">ログイン画面</a>でログアウトしてから登録してください。
+      </p>
+    </div>
+  );
+}
+
+export default function Register() {
+  const panel = useRegisterPanel();
+  return (
     <main className="registration-shell">
       <section className="registration-intro" aria-labelledby="page-title">
         <a className="brand" href="/">
@@ -143,100 +276,16 @@ export default function Register() {
       </section>
 
       <section className="registration-panel" aria-labelledby="form-title">
-        <div className="panel-heading">
-          <p className="step-label">STEP 1 / ACCOUNT</p>
-          <h2 id="form-title">アカウントを作成</h2>
-          <p>登録は無料です。実名でなくても構いません。</p>
-        </div>
-
-        <form onSubmit={submit} noValidate>
-          <label htmlFor="name">お名前</label>
-          <input
-            id="name"
-            name="name"
-            type="text"
-            autoComplete="name"
-            maxLength={REGISTRATION_LIMITS.nameMaxLength}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder="例：みのり先生"
-            disabled={submission.kind === "submitting"}
-            required
-          />
-
-          <label htmlFor="email">メールアドレス</label>
-          <input
-            id="email"
-            name="email"
-            type="email"
-            autoComplete="email"
-            maxLength={REGISTRATION_LIMITS.emailMaxLength}
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            placeholder="you@example.com"
-            disabled={submission.kind === "submitting"}
-            required
-          />
-
-          <div className="label-row">
-            <label htmlFor="password">パスワード</label>
-            <span>{REGISTRATION_LIMITS.passwordMinLength}文字以上</span>
+        {panel.kind === "checking" ? (
+          <div className="session-restoring" role="status" aria-live="polite">
+            <p className="step-label">確認中</p>
+            <h2 id="form-title">ログイン状態を確認しています…</h2>
           </div>
-          <input
-            id="password"
-            name="password"
-            type="password"
-            autoComplete="new-password"
-            minLength={REGISTRATION_LIMITS.passwordMinLength}
-            maxLength={REGISTRATION_LIMITS.passwordMaxLength}
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            disabled={submission.kind === "submitting"}
-            required
-          />
-
-          <fieldset className="registration-consent">
-            <legend>利用規約とプライバシーポリシー</legend>
-            <ConsentCheckbox
-              checked={consented}
-              disabled={submission.kind === "submitting"}
-              onChange={setConsented}
-            />
-          </fieldset>
-
-          {submission.kind === "error" ? (
-            <p className="form-message form-message--error" role="alert">
-              {submission.message}
-            </p>
-          ) : null}
-          {submission.kind === "accepted" ? (
-            <div className="form-message form-message--accepted" role="status">
-              <strong>登録を受け付けました</strong>
-              <p>{submission.message}</p>
-              {submission.resendAvailable ? (
-                <>
-                  <button className="secondary-button" type="button" onClick={resend}>
-                    確認メールを再送
-                  </button>
-                  {submission.resendMessage ? <p>{submission.resendMessage}</p> : null}
-                </>
-              ) : (
-                <p>確認メールの再送も、メール配送の準備完了後に利用できます。</p>
-              )}
-            </div>
-          ) : null}
-
-          <button type="submit" disabled={submission.kind === "submitting"}>
-            {submission.kind === "submitting"
-              ? "安全に登録しています…"
-              : "確認待ちアカウントを作成"}
-          </button>
-        </form>
-
-        <p className="availability-note">
-          現在は確認メール配送の準備中です。登録後も「送信済み」とは表示しません。
-          <br />登録済みの場合は <a href="/login">ログイン</a> へ進んでください。
-        </p>
+        ) : panel.kind === "signed_in" ? (
+          <SignedInPanel account={panel.account} />
+        ) : (
+          <RegistrationForm />
+        )}
       </section>
     </main>
   );
