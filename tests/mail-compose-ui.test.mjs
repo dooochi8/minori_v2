@@ -53,6 +53,29 @@ test("メール入力は既存仕様を継承し、公開状態と確認後の�
   assert.doesNotMatch(components, /localStorage|sessionStorage|indexedDB/u);
 });
 
+test("画面は入力→確認→生成→結果の編集の順に並び、手動の編集欄は明示操作か内容があるときだけ出す", () => {
+  const positions = [
+    'id="mail-input-title"',
+    'id="mail-privacy-title"',
+    'id="mail-unpublished-title"',
+    'id="mail-generate-title"',
+    "<MailGenerationResult",
+    "<PersistentTextEditor",
+    "<MailSourcePanel",
+    'id="mail-manual-edit"',
+  ].map((marker) => [marker, components.indexOf(marker)]);
+  for (const [marker, position] of positions) assert.notEqual(position, -1, marker);
+  for (let index = 1; index < positions.length; index += 1) {
+    assert.ok(positions[index - 1][1] < positions[index][1], `${positions[index - 1][0]} は ${positions[index][0]} より前`);
+  }
+  assert.match(components, /const manualPinned = manualHasContent \|\| hasSource;/u);
+  assert.match(components, /const manualVisible = manualActive && \(manualOpen \|\| manualPinned\);/u);
+  assert.match(components, /\{manualVisible \? <fieldset id="mail-manual-edit"/u);
+  assert.match(components, /aria-expanded=\{manualOpen\} aria-controls="mail-manual-edit"/u);
+  assert.match(components, /件名と本文を自分で書く/u);
+  assert.match(components, /この環境ではまだ生成できません（準備中）/u);
+});
+
 test("件名・本文の明示コピーは実状態を表示し、元出力を推測分割しない", () => {
   assert.match(components, /navigator\.clipboard\.writeText/u);
   assert.match(model, /kind: "success"/u);
@@ -63,7 +86,7 @@ test("件名・本文の明示コピーは実状態を表示し、元出力を�
   assert.match(components, /本文に編集内容があるため、元出力で上書きしません/u);
   assert.match(components, /件名と本文の境界は推測していません/u);
   const subject = components.slice(components.indexOf('id="mail-subject"'), components.indexOf('id="mail-body"'));
-  const body = components.slice(components.indexOf('id="mail-body"'), components.indexOf("mail-generate-title"));
+  const body = components.slice(components.indexOf('id="mail-body"'), components.indexOf("</fieldset>", components.indexOf('id="mail-body"')));
   assert.doesNotMatch(subject, /reduceMailCheck/u);
   assert.doesNotMatch(body, /reduceMailCheck/u);
   assert.match(components, /run\.featureId !== "mail"/u);
