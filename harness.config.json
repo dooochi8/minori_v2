@@ -120,17 +120,21 @@
     },
     {
       "id": "jsx-attribute-escape",
-      "pattern": "\\b[A-Za-z][\\w-]*=\"[^\"]*\\\\[nrt][^\"]*\"",
+      "pattern": "\\b(?!pattern=)[A-Za-z][\\w-]*=(?:\"[^\"]*(?<!\\\\)\\\\[nrtu][^\"]*\"|'[^']*(?<!\\\\)\\\\[nrtu][^']*')",
       "include": [
-        "apps/client/**"
+        "apps/client/**/*.tsx"
       ],
-      "message": "JSX の属性に引用符の文字列で書いた \\n・\\t はエスケープにならず、そのまま画面に出る。改行を入れるなら placeholder={\"1行目\\n2行目\"} のように式で渡す。",
+      "message": "JSX の属性に引用符の文字列で書いた \\n・\\r・\\t・\\u はエスケープにならず、そのまま画面に出る。改行などを入れるなら placeholder={\"1行目\\n2行目\"} のように式で渡す。バックスラッシュを文字どおり見せたいなら {String.raw`C:\\temp`} のように式で書く。",
       "examples": {
         "bad": [
-          "placeholder=\"例：\\n・持ち物\\n・集合時間\""
+          "placeholder=\"例：\\n・持ち物\\n・集合時間\"",
+          "placeholder='例：\\n・持ち物'",
+          "title=\"全角\\u3000空白\""
         ],
         "good": [
-          "placeholder={\"例：\\n・持ち物\\n・集合時間\"}"
+          "placeholder={\"例：\\n・持ち物\\n・集合時間\"}",
+          "pattern=\"[^\\n]+\"",
+          "placeholder=\"例：ぞう\""
         ]
       }
     },
