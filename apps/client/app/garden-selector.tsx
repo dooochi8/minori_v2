@@ -22,6 +22,29 @@ export function GardenSelector({ state, onSelect, onRetry }: GardenSelectorProps
     ? state.gardens.find((garden) => garden.id === state.selectedGardenId)
     : undefined;
 
+  if (state.kind === "loading") {
+    return (
+      <section className="garden-panel garden-panel--compact" aria-label="所属する園">
+        <div className="garden-panel__line" role="status" aria-live="polite">
+          <span className="garden-panel__dot" aria-hidden="true" />
+          <p>園情報を確認しています…</p>
+        </div>
+      </section>
+    );
+  }
+
+  if (state.kind === "ready" && state.gardens.length === 1) {
+    return (
+      <section className="garden-panel garden-panel--compact" aria-label="所属する園">
+        <p className="garden-panel__line" aria-live="polite">
+          <span>利用中の園</span>
+          <strong>{selectedGarden?.name ?? "園を選択してください"}</strong>
+          <span>{ROLE_LABELS[selectedGarden?.role ?? "member"]}</span>
+        </p>
+      </section>
+    );
+  }
+
   return (
     <section className="garden-panel" aria-labelledby="garden-panel-title">
       <div className="garden-panel__heading">
@@ -31,13 +54,6 @@ export function GardenSelector({ state, onSelect, onRetry }: GardenSelectorProps
         </div>
         <span className="garden-panel__mark" aria-hidden="true">葉</span>
       </div>
-
-      {state.kind === "loading" ? (
-        <div className="garden-panel__status" role="status" aria-live="polite">
-          <span className="garden-panel__dot" aria-hidden="true" />
-          <p>園情報を確認しています…</p>
-        </div>
-      ) : null}
 
       {state.kind === "unconnected" ? (
         <div className="garden-panel__status" role="status" aria-live="polite">
@@ -60,19 +76,17 @@ export function GardenSelector({ state, onSelect, onRetry }: GardenSelectorProps
 
       {state.kind === "ready" ? (
         <div className="garden-panel__content">
-          {state.gardens.length > 1 ? (
-            <label className="garden-panel__field">
-              <span>利用する園を選択</span>
-              <select
-                value={state.selectedGardenId}
-                onChange={(event) => onSelect(event.currentTarget.value)}
-              >
-                {state.gardens.map((garden) => (
-                  <option key={garden.id} value={garden.id}>{garden.name}</option>
-                ))}
-              </select>
-            </label>
-          ) : null}
+          <label className="garden-panel__field">
+            <span>利用する園を選択</span>
+            <select
+              value={state.selectedGardenId}
+              onChange={(event) => onSelect(event.currentTarget.value)}
+            >
+              {state.gardens.map((garden) => (
+                <option key={garden.id} value={garden.id}>{garden.name}</option>
+              ))}
+            </select>
+          </label>
           <div className="garden-panel__selected" aria-live="polite">
             <div>
               <strong>{selectedGarden?.name ?? "園を選択してください"}</strong>

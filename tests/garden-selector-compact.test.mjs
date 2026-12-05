@@ -1,0 +1,57 @@
+import assert from "node:assert/strict";
+import { register } from "node:module";
+import test from "node:test";
+
+register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
+register(new URL("./helpers/ignore-css.mjs", import.meta.url));
+
+const { createElement } = await import("../apps/client/node_modules/react/index.js");
+const { renderToStaticMarkup } = await import("../apps/client/node_modules/react-dom/server.node.js");
+const { GardenSelector } = await import("../apps/client/dist/types/app/garden-selector.js");
+
+const SAKURA = { id: "org-sakura", name: "さくら園", role: "owner" };
+const MOMIJI = { id: "org-momiji", name: "もみじ園", role: "member" };
+
+function render(state) {
+  return renderToStaticMarkup(createElement(GardenSelector, { state, onSelect: () => {}, onRetry: () => {} }));
+}
+
+test("園が1つなら、見出しも切替もない1行で園名と役割だけを出す", () => {
+  const html = render({ kind: "ready", gardens: [SAKURA], selectedGardenId: SAKURA.id });
+  assert.match(html, /garden-panel--compact/u);
+  assert.match(html, /aria-label="所属する園"/u);
+  assert.match(html, /さくら園/u);
+  assert.match(html, /owner/u);
+  assert.doesNotMatch(html, /<select/u);
+  assert.doesNotMatch(html, /<h2/u);
+  assert.doesNotMatch(html, /YOUR GARDEN/u);
+});
+
+test("園が複数なら、これまでどおり見出しつきのカードで切り替えられる", () => {
+  const html = render({ kind: "ready", gardens: [SAKURA, MOMIJI], selectedGardenId: MOMIJI.id });
+  assert.doesNotMatch(html, /garden-panel--compact/u);
+  assert.match(html, /<h2 id="garden-panel-title">所属する園<\/h2>/u);
+  assert.match(html, /利用する園を選択/u);
+  assert.match(html, /<option value="org-sakura">さくら園<\/option>/u);
+  assert.match(html, /<option value="org-momiji" selected="">もみじ園<\/option>/u);
+  assert.match(html, /member/u);
+});
+
+test("読み込み中は1行で出し、読み込み後に大きなカードから縮まない", () => {
+  const html = render({ kind: "loading" });
+  assert.match(html, /garden-panel--compact/u);
+  assert.match(html, /role="status"/u);
+  assert.match(html, /園情報を確認しています…/u);
+});
+
+test("所属なし・取得失敗・未接続は、説明と操作を読めるカードのまま出す", () => {
+  for (const [state, text] of [
+    [{ kind: "empty" }, /現在所属している園はありません/u],
+    [{ kind: "failed", message: "園情報を取得できませんでした。" }, /もう一度確認する/u],
+    [{ kind: "unconnected" }, /園情報の接続準備中です/u],
+  ]) {
+    const html = render(state);
+    assert.doesNotMatch(html, /garden-panel--compact/u, state.kind);
+    assert.match(html, text, state.kind);
+  }
+});
