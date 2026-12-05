@@ -1,6 +1,7 @@
 import { CORE6_MANIFEST } from "@minori/contracts";
 
 import { AI_APPS } from "./app-shell-model";
+import { PhraseText } from "./phrase-text";
 
 const COMING_SOON_IDS = new Set(AI_APPS.filter((app) => app.href === null).map((app) => app.id));
 
@@ -21,8 +22,12 @@ export function unmatchedPage(pathname: string): UnmatchedPage {
     : { kind: "coming_soon", featureName };
 }
 
+export function unmatchedPageHeadingPhrases(page: UnmatchedPage): readonly string[] {
+  return page.kind === "coming_soon" ? [`${page.featureName}は`, "準備中です"] : ["ページが", "見つかりません"];
+}
+
 export function unmatchedPageHeading(page: UnmatchedPage): string {
-  return page.kind === "coming_soon" ? `${page.featureName}は準備中です` : "ページが見つかりません";
+  return unmatchedPageHeadingPhrases(page).join("");
 }
 
 export function UnmatchedScreen({ page }: { page: UnmatchedPage }) {
@@ -31,7 +36,7 @@ export function UnmatchedScreen({ page }: { page: UnmatchedPage }) {
       <section className="session-entry__card">
         <a className="brand brand--compact" href="/">minori</a>
         <p className="step-label">{page.kind === "coming_soon" ? "COMING SOON" : "NOT FOUND"}</p>
-        <h1 id="fallback-title">{unmatchedPageHeading(page)}</h1>
+        <h1 id="fallback-title"><PhraseText phrases={unmatchedPageHeadingPhrases(page)} /></h1>
         <p>
           {page.kind === "coming_soon"
             ? "この機能はまだ利用できません。使えるようになるまで、ホームからほかのサポートを選んでください。"

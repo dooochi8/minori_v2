@@ -6,6 +6,7 @@ import { useGardens } from "../garden-hooks";
 import { shellGardenStatus } from "../garden-model";
 import { GardenSelector } from "../garden-selector";
 import { ImageUploadPanel } from "../file-upload/components";
+import { PhraseText } from "../phrase-text";
 import "../file-upload/styles.css";
 
 export function meta() {
@@ -24,7 +25,7 @@ export default function ImagePrep() {
     <div className="file-upload-page">
       <header className="settings-heading">
         <Link to="/">← ホームへ戻る</Link>
-        <p className="eyebrow">画像</p><h1>画像を準備する</h1>
+        <p className="eyebrow">画像</p><h1><PhraseText phrases={["画像を", "準備する"]} /></h1>
         <p>画像を選んで、表示中の園へアップロードします。</p>
       </header>
       {gardens.state.kind === "ready" ? <ImageUploadPanel

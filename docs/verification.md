@@ -8,8 +8,8 @@ minori_v2 でエージェントの変更を証明する手段の一覧。dev-bas
 
 | 手段 | 状態 | 実行コマンド | 根拠 |
 |---|---|---|---|
-| harness-check | 導入済み | `pnpm check:harness` | 11 rules passed。baseline に残る違反は code-comment の 51ファイル・314件だけで、ほかのルールは0件。code-comment は本文単位で固定している（HIRANO-524） |
-| ルールの自己検査 | 導入済み | `node scripts/harness-check.mjs --self-test` | 11 rules caught their bad examples and spared their good ones |
+| harness-check | 導入済み | `pnpm check:harness` | 12 rules passed。baseline に残る違反は code-comment の 51ファイル・314件だけで、ほかのルールは0件。code-comment は本文単位で固定している（HIRANO-524） |
+| ルールの自己検査 | 導入済み | `node scripts/harness-check.mjs --self-test` | 12 rules caught their bad examples and spared their good ones |
 | 型チェック | 導入済み | `pnpm typecheck` | `pnpm verify` と CI の static ジョブで成功 |
 | lint | 導入済み | `pnpm lint`（`oxlint --deny-warnings .`） | react プラグインの例外はアプリのファイルから全部外した。戻すと `tests/oxlint-config.test.mjs` が落ちる（HIRANO-523） |
 | 依存の境界 | 導入済み | `pnpm check:boundaries` | `pnpm verify` と CI で成功 |

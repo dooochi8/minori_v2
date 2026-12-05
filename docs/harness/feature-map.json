@@ -20,7 +20,8 @@
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
-        "apps/client/app/garden-selector.tsx"
+        "apps/client/app/garden-selector.tsx",
+        "apps/client/app/phrase-text.tsx"
       ],
       "ui": {
         "headings": [
@@ -50,7 +51,8 @@
       "components": [],
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
-        "apps/client/app/consent/components.tsx"
+        "apps/client/app/consent/components.tsx",
+        "apps/client/app/phrase-text.tsx"
       ],
       "ui": {
         "headings": [
@@ -90,7 +92,8 @@
       ],
       "components": [],
       "sharedComponents": [
-        "apps/client/app/consent/components.tsx"
+        "apps/client/app/consent/components.tsx",
+        "apps/client/app/phrase-text.tsx"
       ],
       "ui": {
         "headings": [
@@ -126,7 +129,8 @@
       "components": [],
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
-        "apps/client/app/consent/components.tsx"
+        "apps/client/app/consent/components.tsx",
+        "apps/client/app/phrase-text.tsx"
       ],
       "ui": {
         "headings": [
@@ -162,7 +166,8 @@
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
-        "apps/client/app/garden-selector.tsx"
+        "apps/client/app/garden-selector.tsx",
+        "apps/client/app/phrase-text.tsx"
       ],
       "ui": {
         "headings": [
@@ -198,7 +203,8 @@
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
-        "apps/client/app/garden-selector.tsx"
+        "apps/client/app/garden-selector.tsx",
+        "apps/client/app/phrase-text.tsx"
       ],
       "ui": {
         "headings": [
@@ -232,7 +238,8 @@
       "components": [],
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
-        "apps/client/app/consent/components.tsx"
+        "apps/client/app/consent/components.tsx",
+        "apps/client/app/phrase-text.tsx"
       ],
       "ui": {
         "headings": [
@@ -274,6 +281,7 @@
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/phrase-text.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx"
       ],
       "ui": {
@@ -351,6 +359,7 @@
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/phrase-text.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx"
       ],
       "ui": {
@@ -411,6 +420,7 @@
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/phrase-text.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
@@ -463,6 +473,7 @@
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/phrase-text.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
@@ -514,6 +525,7 @@
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/phrase-text.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx"
       ],
       "ui": {
@@ -568,7 +580,9 @@
         "apps/client/app/shared-form/components.tsx",
         "apps/client/app/shared-form/version-panel.tsx"
       ],
-      "sharedComponents": [],
+      "sharedComponents": [
+        "apps/client/app/phrase-text.tsx"
+      ],
       "ui": {
         "headings": [
           "フォームの共通画面",
@@ -618,7 +632,8 @@
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
-        "apps/client/app/garden-selector.tsx"
+        "apps/client/app/garden-selector.tsx",
+        "apps/client/app/phrase-text.tsx"
       ],
       "ui": {
         "headings": [
@@ -654,6 +669,7 @@
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/phrase-text.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
@@ -693,6 +709,7 @@
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/phrase-text.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
@@ -725,6 +742,7 @@
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/phrase-text.tsx",
         "apps/client/app/shared-artifacts/components.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
@@ -757,6 +775,7 @@
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/phrase-text.tsx",
         "apps/client/app/shared-artifacts/components.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
@@ -786,7 +805,9 @@
         ".agents/skills/verify/features/auth.md"
       ],
       "components": [],
-      "sharedComponents": [],
+      "sharedComponents": [
+        "apps/client/app/phrase-text.tsx"
+      ],
       "ui": {
         "headings": [
           "メールアドレスを確認",
@@ -811,7 +832,9 @@
         ".agents/skills/verify/features/auth.md"
       ],
       "components": [],
-      "sharedComponents": [],
+      "sharedComponents": [
+        "apps/client/app/phrase-text.tsx"
+      ],
       "ui": {
         "headings": [
           "文書が見つかりません"
@@ -837,7 +860,9 @@
       "components": [
         "apps/client/app/route-fallback.tsx"
       ],
-      "sharedComponents": [],
+      "sharedComponents": [
+        "apps/client/app/phrase-text.tsx"
+      ],
       "ui": {
         "headings": [],
         "buttons": [],
@@ -1055,6 +1080,39 @@
         "buttons": [
           "画像を再読込"
         ],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/phrase-text.tsx",
+      "usedBy": [
+        "home",
+        "illust",
+        "image-prep",
+        "invitation",
+        "legal",
+        "login",
+        "mail",
+        "members",
+        "not-found",
+        "nurie",
+        "register",
+        "run",
+        "runs",
+        "seisaku",
+        "settings",
+        "shared",
+        "shared-artifact",
+        "shared-form",
+        "usage",
+        "verify-email",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
         "labels": [],
         "ariaLabels": [],
         "links": []
