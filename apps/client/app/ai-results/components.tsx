@@ -12,6 +12,7 @@ import type {
   AiRunStatus,
 } from "./model";
 import { formatAiRunUpdatedAt } from "./model";
+import { aiMailSourcePath, aiRunDetailPath } from "./paths";
 
 export const FEATURE_LABELS: Record<string, string> = Object.fromEntries(
   AI_APPS.map((app) => [app.id, app.name]),
@@ -65,7 +66,7 @@ export function HistoryItemCard({ item }: { readonly item: AiRunHistoryItem }) {
     <li className="ai-results-history__item">
       <Link
         className="ai-results-history__link"
-        to={`/runs/${encodeURIComponent(item.runId)}?organizationId=${encodeURIComponent(item.organizationId)}`}
+        to={aiRunDetailPath(item.runId, item.organizationId)}
       >
         <span className="ai-results-history__icon" aria-hidden="true">▤</span>
         <span className="ai-results-history__body">
@@ -193,7 +194,7 @@ export function RunDetailView({
       {run.featureId === "mail" && run.status === "succeeded" && run.settlementStatus === "settled" && run.result !== null ? (
         <Link
           className="ai-results-back"
-          to={`/ai/mail?sourceRunId=${encodeURIComponent(run.runId)}&organizationId=${encodeURIComponent(run.organizationId)}`}
+          to={aiMailSourcePath(run.runId, run.organizationId)}
         >
           この結果を編集する
         </Link>

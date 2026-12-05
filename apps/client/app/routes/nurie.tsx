@@ -58,14 +58,14 @@ export default function Nurie() {
 
   return (
     <AppFrame
-      active="runs"
+      active="home"
       user={user}
       gardenStatus={shellGardenStatus(gardenState)}
       onUserAction={session.recordActivity}
     >
       <div className="nurie-compose-page">
         <header className="nurie-compose-heading">
-          <Link className="nurie-compose-back" to="/runs">← AI結果へ戻る</Link>
+          <Link className="nurie-compose-back" to="/">← ホームへ戻る</Link>
           <p className="eyebrow">NURIE</p>
           <h1>ぬりえを整える</h1>
           <p>テーマと対象年齢を入力して、ぬりえの下書きを整えます。利用可能な状態を確認してから生成できます。</p>

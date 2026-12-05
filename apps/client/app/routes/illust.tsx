@@ -58,14 +58,14 @@ export default function Illust() {
 
   return (
     <AppFrame
-      active="runs"
+      active="home"
       user={user}
       gardenStatus={shellGardenStatus(gardenState)}
       onUserAction={session.recordActivity}
     >
       <div className="illust-compose-page">
         <header className="illust-compose-heading">
-          <Link className="illust-compose-back" to="/runs">← AI結果へ戻る</Link>
+          <Link className="illust-compose-back" to="/">← ホームへ戻る</Link>
           <p className="eyebrow">ILLUST</p>
           <h1>イラストを整える</h1>
           <p>内容と画風を入力して、イラストの下書きを整えます。利用可能な状態を確認してから生成できます。</p>
