@@ -87,7 +87,7 @@
 - モジュール: `apps/client/app/routes/register.tsx`
 - 専用部品: —
 - 共通部品: `apps/client/app/consent/components.tsx`、`apps/client/app/phrase-text.tsx`
-- 見出し: `アカウントを作成`、`毎日のことばを、 安心して育てる。`
+- 見出し: `アカウントを作成`、`さん`、`ログインしています`、`ログイン状態を確認しています…`、`毎日のことばを、 安心して育てる。`
 - ボタン: `確認メールを再送`
 - ラベル: `お名前`、`パスワード`、`メールアドレス`、`利用規約とプライバシーポリシー`
 - aria-label: —
