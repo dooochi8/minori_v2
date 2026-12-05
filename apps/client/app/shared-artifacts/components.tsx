@@ -67,7 +67,7 @@ export function SharedArtifactList({
   readonly onLoadMore: () => void;
 }) {
   if (items.length === 0) {
-    return <AiResultMessage title="まだ共有はありません" action={CHOOSE_AI_APP_ACTION}>下書きエディタの「園内に共有」「管理者に共有」で共有すると、ここに表示されます。</AiResultMessage>;
+    return <AiResultMessage title="まだ共有はありません" action={CHOOSE_AI_APP_ACTION}>メール返信・製作レシピ・指導要録の下書きエディタで「園内に共有」「管理者に共有」を押すと、ここに表示されます。</AiResultMessage>;
   }
   return (
     <>

@@ -124,10 +124,11 @@ export default async function sharedArtifactsVisibility({ page, context, run, st
   expect(afterRevoke.body.items.length === 0, "解除した共有は一覧に返らないはず");
   await page.getByRole("heading", { name: "まだ共有はありません", exact: true }).waitFor();
   await step("shared › 解除後の member は0件", { screen: "shared" });
-  await page.getByRole("link", { name: "ホームで AI App を選ぶ", exact: true }).click();
+  await page.getByRole("link", { name: "ホームでAI Appを選ぶ", exact: true }).click();
   await page.getByRole("heading", { name: "使いたいサポートを選ぶ", exact: true }).waitFor();
-  expect(new URL(page.url()).pathname === "/", `空の状態の主操作はホームへ進むはず: ${page.url()}`);
-  await step("home › 0件の園の共有からリンク「ホームで AI App を選ぶ」", { screen: "home" });
+  const landed = new URL(page.url());
+  expect(landed.pathname === "/" && landed.hash === "#apps-title", `空の状態の主操作はホームの AI App 一覧へ進むはず: ${page.url()}`);
+  await step("home › 0件の園の共有からリンク「ホームでAI Appを選ぶ」", { screen: "home" });
 
   await switchUser(page, context, login, owner, expect);
   const ownerAfter = await openShared(page, owner.garden.organizationId, expect);

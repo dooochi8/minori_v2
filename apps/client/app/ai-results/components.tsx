@@ -39,12 +39,12 @@ function settlementLabel(settlementStatus: AiRunRecord["settlementStatus"]): str
   return settlementStatus === "reconciliation_pending" ? "精算確認待ち" : null;
 }
 
-export interface AiResultMessageAction {
+interface AiResultMessageAction {
   readonly label: string;
   readonly to: string;
 }
 
-export const CHOOSE_AI_APP_ACTION: AiResultMessageAction = { label: "ホームで AI App を選ぶ", to: "/" };
+export const CHOOSE_AI_APP_ACTION: AiResultMessageAction = { label: "ホームでAI Appを選ぶ", to: "/#apps-title" };
 
 export function AiResultMessage({
   title,
@@ -58,9 +58,11 @@ export function AiResultMessage({
   readonly action?: AiResultMessageAction;
 }) {
   return (
-    <section className={`ai-results-message ai-results-message--${tone}`} role={tone === "error" ? "alert" : "status"}>
-      <h2>{title}</h2>
-      {children ? <div className="ai-results-message__body">{children}</div> : null}
+    <section className={`ai-results-message ai-results-message--${tone}`}>
+      <div role={tone === "error" ? "alert" : "status"}>
+        <h2>{title}</h2>
+        {children ? <div className="ai-results-message__body">{children}</div> : null}
+      </div>
       {action ? <Link className="primary-link ai-results-message__action" to={action.to}>{action.label}</Link> : null}
     </section>
   );
