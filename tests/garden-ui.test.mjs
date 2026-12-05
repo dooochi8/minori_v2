@@ -22,12 +22,11 @@ test("ホームは園の取得状態をAppFrameと選択UIへ渡す", () => {
   assert.match(hooks, /result\.kind === "unauthorized" \|\| result\.kind === "identity_mismatch"/u);
 });
 
-test("園UIはloading、empty、failed、readyを混同せず、選択を認可根拠にしない", () => {
+test("園UIはloading、empty、failed、readyを混同せず、園の再取得で古い応答に上書きされない", () => {
   assert.match(component, /kind === "loading"/u);
   assert.match(component, /kind === "empty"/u);
   assert.match(component, /kind === "failed"/u);
   assert.match(component, /kind === "ready"/u);
-  assert.match(component, /表示上のコンテキスト/u);
   assert.match(hooks, /createGardenAttemptGuard/u);
   assert.match(hooks, /controllerRef\.current\?\.abort\(\)/u);
   assert.match(hooks, /const previousId =/u);
@@ -37,6 +36,19 @@ test("園UIはloading、empty、failed、readyを混同せず、選択を認可�
   assert.match(hooks, /fetchGardens\(fetch, controller\.signal, identity\)/u);
   assert.doesNotMatch(home, /localStorage/u);
   assert.doesNotMatch(component, /email/u);
+});
+
+test("利用者向けの説明に、権限確認やサーバー状態といった実装上の説明を出さない", async () => {
+  const developerWording = /(?:表示|画面)上のコンテキスト|サーバーで(?:毎回)?(?:再)?(?:確認|検証)|サーバー検証|サーバー未設定|サーバーへ(?:届|渡)|メモリだけに保持|owner・admin限定の共有は/u;
+  const screens = await Promise.all([
+    "../apps/client/app/garden-selector.tsx",
+    "../apps/client/app/routes/members.tsx",
+    "../apps/client/app/routes/shared.tsx",
+    "../apps/client/app/routes/image-prep.tsx",
+    "../apps/client/app/file-upload/components.tsx",
+  ].map(async (path) => [path, await readFile(new URL(path, import.meta.url), "utf8")]));
+  for (const [path, source] of screens) assert.doesNotMatch(source, developerWording, path);
+  assert.doesNotMatch(css, /garden-panel__hint/u);
 });
 
 test("園CSSは既存変数を利用し、reduced-motionと狭幅を持つ", () => {

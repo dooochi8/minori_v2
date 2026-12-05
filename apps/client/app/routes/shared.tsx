@@ -49,7 +49,7 @@ export default function Shared() {
           <div>
             <p className="eyebrow">SHARED IN GARDEN</p>
             <h1>園の共有</h1>
-            <p>表示中の園で共有された成果物を、新しい順に確認できます。owner・admin限定の共有は、owner・adminと作成者本人だけに表示されます。</p>
+            <p>表示中の園で共有された成果物を、新しい順に確認できます。</p>
           </div>
         </header>
 

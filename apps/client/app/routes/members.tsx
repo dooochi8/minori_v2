@@ -313,7 +313,7 @@ export default function Members() {
         <header className="management-heading">
           <p className="eyebrow">GARDEN MANAGEMENT</p>
           <h1>園の管理</h1>
-          <p>所属メンバーと招待を確認します。表示中の園は画面上のコンテキストであり、操作権限はサーバーで毎回再確認されます。</p>
+          <p>所属メンバーと招待を確認します。</p>
         </header>
 
         <GardenSelector state={gardens.state} onSelect={gardens.choose} onRetry={gardens.refresh} />

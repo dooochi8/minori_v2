@@ -50,8 +50,7 @@
   background: var(--app-surface-soft);
 }
 
-.garden-panel__status p,
-.garden-panel__hint { margin: 0; font-size: 0.8125rem; line-height: 1.6; }
+.garden-panel__status p { margin: 0; font-size: 0.8125rem; line-height: 1.6; }
 
 .garden-panel__status--error {
   display: grid;
@@ -119,7 +118,6 @@
 .garden-panel__selected strong { color: var(--app-ink); font-size: 0.9rem; }
 .garden-panel__selected span { margin-top: 0.15rem; color: var(--app-muted); font-size: 0.8125rem; }
 .garden-panel__selected small { color: var(--app-muted); font-size: 0.8125rem; }
-.garden-panel__hint { margin-top: 0.65rem; color: var(--app-muted); }
 
 @media (prefers-reduced-motion: reduce) {
   .garden-panel * { scroll-behavior: auto; }
