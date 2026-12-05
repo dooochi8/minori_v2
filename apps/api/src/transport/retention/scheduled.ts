@@ -1,5 +1,6 @@
-import { applyDueConversationRetentionChanges, type ScheduledRetentionReport } from "../../domain/retention/conversation-retention.js";
+import { applyDueConversationRetentionChanges } from "../../domain/retention/conversation-retention.js";
 
-export function runScheduledRetention(bindings: Pick<CloudflareBindings, "DB">, scheduledTime: number): Promise<ScheduledRetentionReport> {
-  return applyDueConversationRetentionChanges(bindings.DB, scheduledTime);
+export async function runScheduledRetention(bindings: Pick<CloudflareBindings, "DB">, scheduledTime: number): Promise<void> {
+  const report = await applyDueConversationRetentionChanges(bindings.DB, scheduledTime);
+  console.info(JSON.stringify({ event: "retention.scheduled", ...report }));
 }

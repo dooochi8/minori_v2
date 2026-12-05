@@ -24,9 +24,6 @@
   "secrets": {
     "required": ["AUTH_SECRET"]
   },
-  "triggers": {
-    "crons": ["0 * * * *"]
-  },
   "env": {
     "development": {
       "name": "minori-v2-dev",

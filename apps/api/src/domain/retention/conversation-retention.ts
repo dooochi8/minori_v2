@@ -22,7 +22,7 @@ const IDEMPOTENCY_RECEIPT_TTL_MS = 7 * DAY_MS;
 const AUDIT_TARGET = "organization_retention_policy";
 
 export const RETENTION_APPLY_ROW_LIMIT = 100;
-export const RETENTION_SCHEDULED_STEP_LIMIT = 100;
+export const RETENTION_SCHEDULED_STEP_LIMIT = 6;
 
 type RetentionDirection = "shorten" | "extend";
 
@@ -40,11 +40,17 @@ const CONVERSATION_DATA: readonly ConversationDataTable[] = [
   { table: "shared_artifacts", countedInPreview: true, shortenableRows: " AND status <> 'deleted'", extendableRows: " AND status = 'active'" },
 ];
 
-function rowsToRewrite(data: ConversationDataTable, direction: RetentionDirection, parameters: { organization: string; days: string; now: string }): string {
+interface RewriteParameters {
+  readonly organization: string;
+  readonly days: string;
+  readonly readableAfter: string;
+}
+
+function rowsToRewrite(data: ConversationDataTable, direction: RetentionDirection, parameters: RewriteParameters): string {
   const target = retentionExpiryFromCreatedAt("created_at", parameters.days);
   return direction === "shorten"
-    ? `organization_id = ${parameters.organization} AND retention_expires_at > ${target}${data.shortenableRows}`
-    : `organization_id = ${parameters.organization} AND retention_expires_at < ${target} AND retention_expires_at > ${parameters.now}${data.extendableRows}`;
+    ? `organization_id = ${parameters.organization} AND retention_expires_at > ${target} AND retention_expires_at > ${parameters.readableAfter}${data.shortenableRows}`
+    : `organization_id = ${parameters.organization} AND retention_expires_at < ${target} AND retention_expires_at > ${parameters.readableAfter}${data.extendableRows}`;
 }
 
 export interface RetentionPrincipal { readonly sessionId: string; readonly userId: string }
@@ -124,18 +130,24 @@ function effectiveDays(policy: StoredPolicy, now: string): ConversationRetention
 
 export type RetentionApplyStep = "idle" | "rewriting" | "applied";
 
+function changedRows(result: D1Result | undefined): number {
+  const changes = result?.meta.changes;
+  if (typeof changes !== "number" || !Number.isSafeInteger(changes)) fail(503, "RETENTION_UNAVAILABLE");
+  return changes;
+}
+
 async function stepDueConversationRetention(database: D1Database, organizationId: string, nowEpochMs: number, rowLimit: number): Promise<{ readonly policy: StoredPolicy; readonly step: RetentionApplyStep }> {
   const now = new Date(nowEpochMs).toISOString();
   const policy = await readStoredPolicy(database, organizationId);
   const pending = duePending(policy, now);
   if (pending === null) return { policy, step: "idle" };
   const direction: RetentionDirection = pending.days < policy.days ? "shorten" : "extend";
-  const parameters = { organization: "?1", days: "?3", now: "?5" };
+  const parameters: RewriteParameters = { organization: "?1", days: "?3", readableAfter: direction === "shorten" ? "?5" : "?4" };
   const policyUnchanged = "organization_id = ?1 AND version = ?2 AND pending_days = ?3 AND pending_effective_at = ?4 AND pending_effective_at <= ?5";
   const unchanged = `EXISTS (SELECT 1 FROM organization_retention_policies WHERE ${policyUnchanged})`;
   const rewritten = CONVERSATION_DATA.map((data) => `NOT EXISTS (SELECT 1 FROM ${data.table} WHERE ${rowsToRewrite(data, direction, parameters)})`).join(" AND ");
   const guard = [organizationId, policy.version, pending.days, pending.effectiveAt, now] as const;
-  await database.batch([
+  const results = await database.batch([
     ...CONVERSATION_DATA.map((data) => database.prepare(
       `UPDATE ${data.table} SET retention_expires_at = ${retentionExpiryFromCreatedAt("created_at", "?3")}
         WHERE rowid IN (SELECT rowid FROM ${data.table} WHERE ${rowsToRewrite(data, direction, parameters)} LIMIT ?6) AND ${unchanged}`,
@@ -153,8 +165,10 @@ async function stepDueConversationRetention(database: D1Database, organizationId
         WHERE ${policyUnchanged} AND ${rewritten}`,
     ).bind(...guard),
   ]);
-  const after = await readStoredPolicy(database, organizationId);
-  return { policy: after, step: after.version === policy.version ? "rewriting" : "applied" };
+  if (changedRows(results.at(-1)) === 1) {
+    return { policy: { days: pending.days, pending: null, version: policy.version + 1 }, step: "applied" };
+  }
+  return { policy, step: "rewriting" };
 }
 
 export async function currentConversationRetentionDays(database: D1Database, organizationId: string, nowEpochMs: number): Promise<ConversationRetentionDays> {
@@ -168,6 +182,7 @@ async function applyDueConversationRetention(database: D1Database, organizationI
 export interface ScheduledRetentionReport {
   readonly applied: number;
   readonly rewriting: number;
+  readonly failed: number;
   readonly steps: number;
 }
 
@@ -182,20 +197,29 @@ export async function applyDueConversationRetentionChanges(
       WHERE pending_effective_at IS NOT NULL AND pending_effective_at <= ?
       ORDER BY pending_effective_at, organization_id LIMIT ?`,
   ).bind(now, limits.steps).all<{ organization_id: string }>();
+  let remaining = due.results.map(({ organization_id: organizationId }) => organizationId);
   let applied = 0;
-  let rewriting = 0;
+  let failed = 0;
   let steps = 0;
-  for (const { organization_id: organizationId } of due.results) {
-    let step: RetentionApplyStep = "rewriting";
-    while (step === "rewriting" && steps < limits.steps) {
+  while (remaining.length > 0 && steps < limits.steps) {
+    const stillRewriting: string[] = [];
+    for (const organizationId of remaining) {
+      if (steps >= limits.steps) {
+        stillRewriting.push(organizationId);
+        continue;
+      }
       steps += 1;
-      step = (await stepDueConversationRetention(database, organizationId, nowEpochMs, limits.rows)).step;
+      try {
+        const { step } = await stepDueConversationRetention(database, organizationId, nowEpochMs, limits.rows);
+        if (step === "applied") applied += 1;
+        if (step === "rewriting") stillRewriting.push(organizationId);
+      } catch {
+        failed += 1;
+      }
     }
-    if (step === "applied") applied += 1;
-    if (step === "rewriting") rewriting += 1;
-    if (steps >= limits.steps) break;
+    remaining = stillRewriting;
   }
-  return { applied, rewriting, steps };
+  return { applied, rewriting: remaining.length, failed, steps };
 }
 
 export function retentionExpiry(nowEpochMs: number, days: ConversationRetentionDays): string {
@@ -254,6 +278,7 @@ export class ConversationRetentionService {
     const payloadFingerprint = await fingerprint(["retention.schedule", "conversation", days]);
     const replayed = await this.replay(idempotencyKey, payloadFingerprint);
     if (replayed !== null) return decodeReceipt(decodeRetentionChange, replayed);
+    if (duePending(policy, this.now) !== null) fail(409, "RETENTION_CHANGE_APPLYING");
     if (policy.pending !== null) fail(409, "RETENTION_CHANGE_PENDING");
     if (days === policy.days) fail(409, "RETENTION_UNCHANGED");
     const effectiveAt = new Date(this.nowEpochMs + NOTICE_MS).toISOString();
@@ -286,6 +311,7 @@ export class ConversationRetentionService {
     const payloadFingerprint = await fingerprint(["retention.cancel", "conversation"]);
     const replayed = await this.replay(idempotencyKey, payloadFingerprint);
     if (replayed !== null) return decodeReceipt(decodeRetentionCancellation, replayed);
+    if (duePending(policy, this.now) !== null) fail(409, "RETENTION_CHANGE_APPLYING");
     const pending = policy.pending;
     if (pending === null) {
       const reply: RetentionCancellation = { cancelled: false };
@@ -331,11 +357,10 @@ export class ConversationRetentionService {
 
   private async impact(current: ConversationRetentionDays, days: ConversationRetentionDays, effectiveAt: string): Promise<Omit<RetentionPreview, "effective_at">> {
     const direction: RetentionDirection = days < current ? "shorten" : "extend";
-    const parameters = { organization: "?1", days: "?4", now: "?3" };
-    const stillReadable = direction === "shorten" ? " AND retention_expires_at > ?2" : "";
+    const parameters: RewriteParameters = { organization: "?1", days: "?4", readableAfter: direction === "shorten" ? "?2" : "?3" };
     const candidates = CONVERSATION_DATA.filter(({ countedInPreview }) => countedInPreview).map((data) =>
       `SELECT ${retentionExpiryFromCreatedAt("created_at", "?4")} AS rewritten_expiry FROM ${data.table}
-        WHERE ${rowsToRewrite(data, direction, parameters)}${stillReadable}`);
+        WHERE ${rowsToRewrite(data, direction, parameters)}`);
     const row = await this.database.prepare(
       `SELECT COUNT(*) AS affected, COALESCE(SUM(CASE WHEN rewritten_expiry <= ?3 THEN 1 ELSE 0 END), 0) AS immediate FROM (
          ${candidates.join(" UNION ALL ")})`,

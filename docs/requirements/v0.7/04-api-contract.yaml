@@ -2074,7 +2074,7 @@ paths:
     patch:
       operationId: changeRetention
       summary: 園の保持期間変更
-      description: ownerのみ（D-3-9 仮決定A、2026-10-10）。data_typeごとの許可する日数は06に従う。短縮は既存へ7日警告後適用。削除済み復活なし。発効前はpendingを取り消せる。現在受け付けるdata_typeはconversationだけで、ほかは400 RETENTION_DATA_TYPE_UNSUPPORTED（CR-013）。予約中の変更があれば409 RETENTION_CHANGE_PENDING、今と同じ日数は409 RETENTION_UNCHANGED。延長は発効後に作るデータから適用し、既存の期限は延ばさない。
+      description: ownerのみ（D-3-9 仮決定A、2026-10-10）。data_typeごとの許可する日数は06に従う。短縮は既存へ7日警告後適用。削除済み復活なし。発効前はpendingを取り消せる。現在受け付けるdata_typeはconversationだけで、ほかは400 RETENTION_DATA_TYPE_UNSUPPORTED（CR-013）。予約中の変更があれば409 RETENTION_CHANGE_PENDING、発効済みで既存データへの適用が終わっていなければ409 RETENTION_CHANGE_APPLYING、今と同じ日数は409 RETENTION_UNCHANGED。延長も既存データへ適用し、発効時点で削除されていないデータの期限を起算日時＋新しい日数に延ばす（06、CR-013）。
       responses:
         '200':
           description: 成功
@@ -2139,7 +2139,7 @@ paths:
     post:
       operationId: previewRetention
       summary: 保持期間変更の影響件数
-      description: ownerのみ（D-3-9 仮決定A、2026-10-10）。変更前に影響件数を返す。本文は返さない。affected_countは、短縮では保持期限が短くなるAI結果・下書き・共有の件数、延長では発効時点で削除されておらず保持期限が延びる件数。immediate_countは短縮で発効時点に期限を過ぎる件数（延長では0）。effective_atは今から予約したときの発効時刻（7日後）（CR-013）。
+      description: ownerのみ（D-3-9 仮決定A、2026-10-10）。変更前に影響件数を返す。本文は返さない。affected_countは、短縮では今読める状態で保持期限が短くなるAI結果・下書き・共有（解除後で削除待ちの共有を含む）の件数、延長では発効時点で削除されておらず保持期限が延びる件数。immediate_countは短縮で発効時点に期限を過ぎる件数（延長では0）。effective_atは今から予約したときの発効時刻（7日後）（CR-013）。
       responses:
         '200':
           description: 成功
