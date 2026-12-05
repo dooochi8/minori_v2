@@ -2,58 +2,6 @@
   min-width: 0;
 }
 
-.youroku-compose-heading {
-  max-width: 56rem;
-}
-
-.youroku-compose-heading h1 {
-  max-width: none;
-}
-
-.youroku-compose-heading > p:last-child {
-  max-width: 42rem;
-  margin: 1rem 0 0;
-  color: var(--app-muted);
-  line-height: 1.75;
-}
-
-.youroku-compose-policy {
-  max-width: 56rem;
-  margin-top: 1.25rem;
-  padding: 1rem 1.15rem;
-  border: 1px solid color-mix(in srgb, var(--app-warm) 34%, var(--app-line));
-  border-left: 0.3rem solid var(--app-warm);
-  border-radius: 0.95rem;
-  background: var(--app-surface-soft);
-}
-
-.youroku-compose-policy .step-label {
-  margin-bottom: 0.45rem;
-}
-
-.youroku-compose-policy h2 {
-  margin: 0;
-  color: var(--app-ink);
-  font-size: 1rem;
-  line-height: 1.45;
-}
-
-.youroku-compose-policy__text {
-  margin: 0.45rem 0 0;
-  color: var(--app-muted);
-  font-size: 0.8125rem;
-  line-height: 1.65;
-}
-
-.youroku-compose-back {
-  display: inline-block;
-  margin-bottom: 1.7rem;
-  color: var(--app-link);
-  font-size: 0.82rem;
-  font-weight: 750;
-  text-decoration: none;
-}
-
 .youroku-compose-form {
   max-width: 56rem;
   margin-top: 1.8rem;

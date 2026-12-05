@@ -279,6 +279,7 @@
       ],
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/compose-heading.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/phrase-text.tsx",
@@ -286,7 +287,6 @@
       ],
       "ui": {
         "headings": [
-          "メール返信を整える",
           "確認済みの元出力",
           "件名",
           "件名と本文を編集",
@@ -294,7 +294,6 @@
           "元のAI結果を表示できません",
           "元の結果は現在の園では表示しません",
           "個人情報の確認",
-          "作成した文面は送信前に確認してください",
           "受付済みの返信文面を確認できません",
           "生成した返信文面",
           "入力内容を破棄しますか？",
@@ -334,7 +333,6 @@
           "この画面で保持している編集"
         ],
         "links": [
-          "/",
           "/ai/mail"
         ]
       }
@@ -357,6 +355,7 @@
       ],
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/compose-heading.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/phrase-text.tsx",
@@ -364,14 +363,12 @@
       ],
       "ui": {
         "headings": [
-          "AIの出力は下書きです",
           "レシピを編集",
           "個人情報の確認",
           "受付不明を解除しますか？",
           "生成結果",
           "製作の材料を入力",
           "製作レシピの生成",
-          "製作レシピを整える",
           "入力を確認しました",
           "入力内容を破棄しますか？"
         ],
@@ -393,9 +390,7 @@
           "対象年齢 必須 レシピはこの年齢の前提を守ります。"
         ],
         "ariaLabels": [],
-        "links": [
-          "/"
-        ]
+        "links": []
       }
     },
     {
@@ -417,6 +412,7 @@
       "sharedComponents": [
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/compose-heading.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/image-generation/components.tsx",
@@ -427,7 +423,6 @@
         "headings": [
           "ぬりえの生成",
           "ぬりえの題材を入力",
-          "ぬりえを整える",
           "個人情報の確認",
           "入力内容を確認しました",
           "入力内容を破棄しますか？"
@@ -446,7 +441,6 @@
         ],
         "ariaLabels": [],
         "links": [
-          "/",
           "/runs"
         ]
       }
@@ -470,6 +464,7 @@
       "sharedComponents": [
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/compose-heading.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/image-generation/components.tsx",
@@ -480,7 +475,6 @@
         "headings": [
           "イラストの生成",
           "イラストの題材を入力",
-          "イラストを整える",
           "個人情報の確認",
           "入力内容を確認しました",
           "入力内容を破棄しますか？",
@@ -500,7 +494,6 @@
         ],
         "ariaLabels": [],
         "links": [
-          "/",
           "/runs"
         ]
       }
@@ -523,6 +516,7 @@
       ],
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/compose-heading.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/phrase-text.tsx",
@@ -535,8 +529,6 @@
           "個人情報の確認",
           "指導要録の材料を入力",
           "指導要録の生成",
-          "指導要録を整える",
-          "生成前に内容を確認します",
           "入力内容を破棄しますか？",
           "文案と校正を編集"
         ],
@@ -561,9 +553,7 @@
           "受付情報の解除",
           "受付不明の確認"
         ],
-        "links": [
-          "/"
-        ]
+        "links": []
       }
     },
     {
@@ -997,6 +987,23 @@
           "/settings",
           "/shared"
         ]
+      }
+    },
+    {
+      "module": "apps/client/app/compose-heading.tsx",
+      "usedBy": [
+        "illust",
+        "mail",
+        "nurie",
+        "seisaku",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
       }
     },
     {

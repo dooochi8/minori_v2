@@ -2,24 +2,9 @@
   min-width: 0;
 }
 
-.nurie-compose-heading {
-  max-width: 56rem;
-}
-
-.nurie-compose-heading h1 {
-  max-width: none;
-}
-
-.nurie-compose-heading > p:last-child {
-  max-width: 42rem;
-  margin: 1rem 0 0;
-  color: var(--app-muted);
-  line-height: 1.75;
-}
-
 .nurie-compose-policy {
+  min-width: 0;
   max-width: 56rem;
-  margin-top: 1.25rem;
   padding: 1rem 1.15rem;
   border: 1px solid color-mix(in srgb, var(--app-warm) 34%, var(--app-line));
   border-left: 0.3rem solid var(--app-warm);

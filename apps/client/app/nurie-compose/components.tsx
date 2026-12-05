@@ -55,12 +55,6 @@ export function NurieComposeForm({
   return (
     <>
       <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />
-      <section className="nurie-compose-policy" aria-labelledby="nurie-availability-title">
-        <p className="step-label">GENERATION</p>
-        <h2 id="nurie-availability-title">{generation.availability === "available" ? "確認してから、ぬりえを1枚生成します" : generation.availability === "loading" ? "利用できる状態か確認しています…" : generation.availability === "unavailable" ? "この機能はまだ公開されていません" : "利用できる状態か確認できません"}</h2>
-        <p className="nurie-compose-policy__text">{generation.availability === "available" ? "対象年齢に合わせた白地の線画を作成します。生成画像は下書きとして確認し、PNGでダウンロードできます。" : "入力と個人情報の確認まで進められます。利用可能と確認できるまで生成は始まりません。"}</p>
-        {generation.availability === "error" ? <button className="nurie-compose-copy" type="button" onClick={generation.refreshAvailability}>利用状態を再確認</button> : null}
-      </section>
       <form className="nurie-compose-form" onSubmit={(event) => { event.preventDefault(); generate(); }} noValidate>
         <section className="nurie-compose-card nurie-compose-card--inputs" aria-labelledby="nurie-input-title">
           <div className="nurie-compose-card__heading">
@@ -148,6 +142,13 @@ export function NurieComposeForm({
             <p className="nurie-compose-privacy">{generation.availability === "available" ? "下の生成ボタンで入力を送信し、ぬりえを作成します。" : "利用できる状態になるまで、生成は始まりません。"}</p>
           </section>
         ) : null}
+
+        <section className="nurie-compose-policy" aria-labelledby="nurie-availability-title">
+          <p className="step-label">GENERATION</p>
+          <h2 id="nurie-availability-title">{generation.availability === "available" ? "確認してから、ぬりえを1枚生成します" : generation.availability === "loading" ? "利用できる状態か確認しています…" : generation.availability === "unavailable" ? "この機能はまだ公開されていません" : "利用できる状態か確認できません"}</h2>
+          <p className="nurie-compose-policy__text">{generation.availability === "available" ? "対象年齢に合わせた白地の線画を作成します。生成画像は下書きとして確認し、PNGでダウンロードできます。" : "入力と個人情報の確認まで進められます。利用可能と確認できるまで生成は始まりません。"}</p>
+          {generation.availability === "error" ? <button className="nurie-compose-copy" type="button" onClick={generation.refreshAvailability}>利用状態を再確認</button> : null}
+        </section>
 
         <section className="nurie-compose-submit-card" aria-labelledby="nurie-generate-title">
           <div>

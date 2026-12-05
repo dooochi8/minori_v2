@@ -1,0 +1,84 @@
+.compose-heading {
+  max-width: 56rem;
+}
+
+.compose-heading__back {
+  display: inline-block;
+  margin-bottom: 1rem;
+  color: var(--app-link);
+  font-size: 0.82rem;
+  font-weight: 750;
+  text-decoration: none;
+}
+
+.compose-heading .eyebrow {
+  margin-bottom: 0.4rem;
+}
+
+.compose-heading h1 {
+  max-width: none;
+  font-size: clamp(1.6rem, 1.15rem + 2vw, 2.6rem);
+  line-height: 1.25;
+  letter-spacing: -0.03em;
+}
+
+.compose-heading__lede {
+  max-width: 42rem;
+  margin: 0.6rem 0 0;
+  color: var(--app-muted);
+  font-size: 0.9375rem;
+  line-height: 1.65;
+}
+
+.compose-heading__notice {
+  max-width: 56rem;
+  margin-top: 0.9rem;
+  border: 1px solid color-mix(in srgb, var(--app-warm) 34%, var(--app-line));
+  border-left: 0.3rem solid var(--app-warm);
+  border-radius: 0.75rem;
+  background: var(--app-surface-soft);
+}
+
+.compose-heading__notice summary {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+  padding: 0.6rem 0.9rem;
+  color: var(--app-ink);
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.5;
+  list-style: none;
+  cursor: pointer;
+}
+
+.compose-heading__notice summary::-webkit-details-marker {
+  display: none;
+}
+
+.compose-heading__notice summary::after {
+  content: "詳しく";
+  flex: none;
+  margin-left: auto;
+  color: var(--app-link);
+  font-size: 0.78rem;
+  font-weight: 750;
+}
+
+.compose-heading__notice[open] summary::after {
+  content: "閉じる";
+}
+
+.compose-heading__notice summary:focus-visible {
+  outline: 0.2rem solid var(--app-focus);
+  outline-offset: 0.2rem;
+  border-radius: 0.6rem;
+}
+
+.compose-heading__notice > p {
+  margin: 0;
+  padding: 0 0.9rem 0.75rem;
+  color: var(--app-muted);
+  font-size: 0.8125rem;
+  line-height: 1.65;
+}
