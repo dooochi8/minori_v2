@@ -60,7 +60,7 @@ try {
   await page.goto(origin + "/login"); await page.getByLabel("メールアドレス", { exact: true }).fill("owner@example.test"); await page.getByLabel("パスワード", { exact: true }).fill("local-only-preview-password"); await page.getByRole("button", { name: "ログイン", exact: true }).click(); await heading("プレビュー園長さん");
   await page.goto(origin + "/ai/mail"); await heading("返信の材料を入力"); const gardens = page.getByLabel("利用する園を選択", { exact: false }); await gardens.waitFor(); const options = await gardens.locator("option").evaluateAll(entries => entries.map(e => e.value)); result.gardenId = options[1]; assert.ok(result.gardenId); await gardens.selectOption(result.gardenId);
   await confirm();
-  const initial = { subject: "", body: " \n受付後も保持する合成本文🌱\n  " }; await page.locator("#mail-subject").fill(initial.subject); await page.locator("#mail-body").fill(initial.body);
+  const initial = { subject: "", body: " \n受付後も保持する合成本文🌱\n  " }; await page.getByRole("button", { name: "件名と本文を自分で書く", exact: true }).click(); await page.locator("#mail-subject").fill(initial.subject); await page.locator("#mail-body").fill(initial.body);
   note("initial-manual-values-confirmed", { value: initial });
   if (quota) {
     await start(); await values(initial); await saved(); result.initialRunId = new URL(page.url()).searchParams.get("runId"); const parent = await document(result.initialRunId); result.parentDraftId = parent.id;
