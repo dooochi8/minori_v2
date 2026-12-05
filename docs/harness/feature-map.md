@@ -362,7 +362,7 @@
 - 見出し: `所属する園`
 - ボタン: `もう一度確認する`
 - ラベル: `利用する園を選択`
-- aria-label: —
+- aria-label: `所属する園`
 - リンク先: —
 
 ### `apps/client/app/image-generation/components.tsx`
