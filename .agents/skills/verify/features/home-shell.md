@@ -17,6 +17,7 @@ screens: home, not-found
 - `shell-navigation` 「メインナビゲーション」（幅が広いとき）と「モバイルナビゲーション」（狭いとき）で4つの画面へ移動し、現在地に `aria-current=page` を付ける。
 - `shell-skip-link` 「本文へ移動」で `#main-content` へ飛ぶ。
 - `shell-not-found` 一致しないURLは、ログインの有無にかかわらず見出し「ページが見つかりません」とリンク「ホームへ戻る」を出す（タイトル「ページが見つかりません | minori」）。準備中の機能のURL（`/ai/unlimited`）は見出し「minori AIは準備中です」を出す。利用者名や園の情報は出さない。
+- `shell-press-feedback` ボタンと `primary-link` は、押している間だけナビと同じ 120ms `cubic-bezier(0.23, 1, 0.32, 1)` で `scale(0.97)` に縮む。無効なボタン（`disabled` または `aria-disabled="true"`）と、`prefers-reduced-motion: reduce` では縮まない。部品ごとの CSS が `transform` を指定していればそちらが優先する。
 - `shell-render-error` 画面の描画中の例外は、root のエラー境界が見出し「問題が発生しました」とボタン「再読み込み」、リンク「ホームへ戻る」を出す。例外の内容やスタックトレースは出さない。
 
 ## How to get to it (user POV)
@@ -39,6 +40,7 @@ Preconditions:
 - **見出しの折り返し。** `node scripts/verify-app.mjs run heading-line-break`。ログイン前の画面（`/login`・`/register`・`/verify-email`・`/legal/terms`・`/legal/privacy`・一致しないURL）と、ログイン後のパラメータなしの全画面・一致しないURL・`/ai/unlimited` を、幅 1280px・768px・320px で開き、h1・h2・h3 の各行を文字の位置から求める。1文字だけの行（句読点を除く）や、行頭の「ー」・小書きかな・句読点・閉じ括弧があれば失敗にする。同意画面（`consent`）と招待（`invitation`）の見出しは前提づくりが別に要るため測らない。各画面は、そのままの表示と、`word-break: auto-phrase` を効かせない表示（WebKit のように文節を知らない場合）の2通りで測る。どちらも Chromium での確認で、iOS の WebView（WebKit）は別に実機で見る。
 - **見出しの文節の区切り（iOS 向け）。** `node scripts/verify-app.mjs run heading-phrase-breaks`。ログイン前の `login`・`register`・`verify-email`・`legal`（規約・プライバシーポリシー）・`home`（未ログイン）と、ログイン後の `home`・`mail`・`seisaku`・`nurie`・`illust`・`youroku`・`image-prep`・`shared-form` の h1 を、幅 1280・768・320px で開く。iOS の WebView と同じく `word-break: auto-phrase` が効かない状態にしてから、見出しが `PhraseText` で区切られていること、各行の境目が `<wbr>` か区切りの終わりに一致することを確かめ、行の分かれ方を操作の表に残す。文字200%では、文節が1行に入らないとき文節の途中でも折れてよい（はみ出しを防ぐ `overflow-wrap: anywhere` を優先する）。
 - **一致しないURL。** `node scripts/verify-app.mjs run unmatched-url`。未ログインで `/does-not-exist` を開くと見出し「ページが見つかりません」、「ホームへ戻る」で未ログインの入口に戻る。`/ai/unlimited` は見出し「minori AIは準備中です」。ログイン後に `/runs/a/b` を開くと同じ見出しで、利用者のメールアドレスは出ず、「ホームへ戻る」で「おかえりなさい。」に戻る。描画中の例外は実アプリで起こす入口がないため、`tests/route-fallback.test.mjs` がルーターを通した描画で確かめる。
+- **押したときの縮み。** `node scripts/verify-app.mjs run button-press`。マウスを押したまま（離す前にボタンの外へ動かすので、クリックは起きない）、`login › ボタン「ログイン」` と `not-found › リンク「ホームへ戻る」` の `transform` が `matrix(0.97, 0, 0, 0.97, 0, 0)` になり、`transition` の transform が `0.12s cubic-bezier(0.23, 1, 0.32, 1)` であることを確かめる。reduced-motion の `login` と、無効な `home › ボタン「準備中」` では `none` のまま。押している間の画面を `step` に残す。
 - **全画面の到達。** `node scripts/verify-app.mjs run screens-smoke`。機能マップのパラメータなしの全画面を直接開き、`document.title` が機能マップのタイトルと一致することを確かめ、画面ごとにスクリーンショットを残す。
 
 ## Gotchas
@@ -48,4 +50,5 @@ Preconditions:
 - 2つのナビは幅で出し分ける。`getByRole("navigation")` は表示中のものに絞る（`filter({ visible: true })`）。
 - 全ページのスクリーンショットでは、サイドバーの背景が最初の画面の高さで切れ、モバイルの固定ナビが画像の途中に写る。固定要素の見た目は `step(名前, { fullPage: false })` で画面内だけを撮って確かめる。
 - ログイン前の画面ではSession確認の401がコンソールに1件出る。想定どおりの応答で、失敗ではない。
+- ヘッドレス Chromium の CDP タッチ（`Input.dispatchTouchEvent`、`Input.synthesizeTapGesture`）では `:active` が付かず、押したときの縮みを確かめられない。`button-press` はマウスで押す。タッチでの押し心地は実機で見る。
 - 文字200%は、CDP の `Page.setFontSizes` でブラウザの既定の文字サイズを変えて作る。`html` の `font-size` を書き換えると `rem` の media query が切り替わらず、実際より悪く出る。OS の文字拡大や Safari の文字サイズの証跡にはしない。
