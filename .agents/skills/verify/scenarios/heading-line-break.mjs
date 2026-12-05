@@ -6,10 +6,14 @@ import { smokeTargets } from "./screens-smoke.mjs";
 export const feature = "screens";
 export const screens = [];
 
-export const WIDTHS = Object.freeze([1280, 768, 320]);
-
-const SIGNED_OUT_PATHS = Object.freeze(["/login", "/register", "/verify-email", "/legal/terms", "/legal/privacy"]);
-const PHRASE_UNSUPPORTED = "h1, h2, h3 { word-break: normal !important; }";
+const WIDTHS = Object.freeze([1280, 768, 320]);
+const SIGNED_OUT_PATHS = Object.freeze(["/login", "/register", "/verify-email", "/legal/terms", "/legal/privacy", "/does-not-exist"]);
+const SIGNED_IN_EXTRA_PATHS = Object.freeze(["/does-not-exist", "/ai/unlimited"]);
+const SCREENSHOT_PATHS = new Set(["/login", "/register"]);
+const RENDERINGS = Object.freeze([
+  { label: "", css: null },
+  { label: "（文節指定なし）", css: "h1, h2, h3 { word-break: normal !important; }" },
+]);
 const LINE_START_FORBIDDEN = "ー、。，．・：；？！ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ」』）〕］｝〉》";
 const PUNCTUATION = /[、。，．・：；？！「」『』（）〔〕［］｛｝〈〉《》\s]/gu;
 
@@ -33,13 +37,13 @@ function measureHeadingLines() {
           else lines.push({ top: rect.top, text: character });
         }
       }
-      return { lines: lines.map((line) => line.text) };
+      return lines.map((line) => line.text);
     });
 }
 
 export function lineBreakProblems(headings) {
   const problems = [];
-  for (const { lines } of headings) {
+  for (const lines of headings) {
     if (lines.length < 2) continue;
     const shown = lines.join("／");
     for (const line of lines) {
@@ -51,26 +55,37 @@ export function lineBreakProblems(headings) {
   return problems;
 }
 
-async function collect(page, screenId, width, problems) {
+async function measure(page, label) {
   await page.waitForLoadState("networkidle");
   await page.evaluate(() => document.fonts.ready);
-  for (const problem of lineBreakProblems(await page.evaluate(measureHeadingLines))) problems.push(`${width}px ${screenId}: ${problem}`);
-  await page.addStyleTag({ content: PHRASE_UNSUPPORTED });
-  for (const problem of lineBreakProblems(await page.evaluate(measureHeadingLines))) problems.push(`${width}px ${screenId}（文節指定なし）: ${problem}`);
+  const problems = [];
+  for (const rendering of RENDERINGS) {
+    if (rendering.css) await page.addStyleTag({ content: rendering.css });
+    const found = lineBreakProblems(await page.evaluate(measureHeadingLines));
+    problems.push(...found.map((problem) => `${label}${rendering.label}: ${problem}`));
+  }
+  return problems;
 }
 
 export default async function headingLineBreak({ page, step, login, account, options, expect }) {
   const map = JSON.parse(await readFile(path.join(process.cwd(), "docs/harness/feature-map.json"), "utf8"));
   const user = account(options.as);
   expect(user.verified && user.garden, "seed-user --verified --garden <園名> で作った利用者が必要");
+  const signedInPaths = [
+    ...smokeTargets(map).map((screen) => screen.path).filter((target) => !SIGNED_OUT_PATHS.includes(target)),
+    ...SIGNED_IN_EXTRA_PATHS,
+  ];
   const problems = [];
 
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: 900 });
     for (const target of SIGNED_OUT_PATHS) {
       await page.goto(target);
-      await collect(page, target, width, problems);
-      if (target === "/login" || target === "/register") await step(`${target} の見出しを ${width}px で開く`, { screen: target.slice(1), fullPage: false });
+      if (SCREENSHOT_PATHS.has(target)) {
+        await page.waitForLoadState("networkidle");
+        await step(`${target} の見出しを ${width}px で開く`, { screen: target.slice(1), fullPage: false });
+      }
+      problems.push(...await measure(page, `${width}px ${target}`));
     }
   }
 
@@ -80,13 +95,14 @@ export default async function headingLineBreak({ page, step, login, account, opt
 
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: 900 });
-    for (const screen of smokeTargets(map)) {
-      await page.goto(screen.path);
-      await collect(page, screen.id, width, problems);
+    for (const target of signedInPaths) {
+      await page.goto(target);
+      if (target === "/") {
+        await page.waitForLoadState("networkidle");
+        await step(`home の見出しを ${width}px で開く`, { screen: "home", fullPage: false });
+      }
+      problems.push(...await measure(page, `${width}px ${target}`));
     }
-    await page.goto("/");
-    await page.waitForLoadState("networkidle");
-    await step(`home の見出しを ${width}px で開く`, { screen: "home", fullPage: false });
   }
 
   expect(problems.length === 0, `見出しの折り返しで孤立した文字や禁則がある:\n${problems.join("\n")}`);
