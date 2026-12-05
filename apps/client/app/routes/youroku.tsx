@@ -7,9 +7,10 @@ import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
 import { shellGardenStatus, type GardenState } from "../garden-model";
 import { YourokuComposeForm } from "../youroku-compose/components";
-import { Link, useLocation, useSearchParams } from "react-router";
+import { useLocation, useSearchParams } from "react-router";
 import { useTextRunGardenChoice } from "../text-generation/garden-choice";
 import { PhraseText } from "../phrase-text";
+import { BackLink } from "../back-link";
 
 export function meta() {
   return [
@@ -64,7 +65,7 @@ export default function Youroku() {
     >
       <div className="youroku-compose-page">
         <header className="youroku-compose-heading">
-          <Link className="youroku-compose-back" to="/">← ホームへ戻る</Link>
+          <BackLink to="/" destination="ホーム" />
           <p className="eyebrow">YOUROKU</p>
           <h1><PhraseText phrases={["指導要録を", "整える"]} /></h1>
           <p>学年と今年のエピソード、任意の前年度記録を入力し、文案と校正を整えます。入力にない成長や診断は加えず、人の確認前は下書きとして扱います。</p>

@@ -16,6 +16,7 @@ import {
   type SharedArtifactError,
   type SharedArtifactRevokeError,
 } from "./model";
+import { BackLink } from "../back-link";
 
 type SharedArtifactSubject = "list" | "detail";
 
@@ -186,7 +187,7 @@ export function SharedArtifactDetail({
   return (
     <>
       <header className="ai-results-detail__heading">
-        <Link className="ai-results-back" to="/shared">← 園の共有へ戻る</Link>
+        <BackLink to="/shared" destination="園の共有" />
         <p className="eyebrow">SHARED IN GARDEN</p>
         <h1>{featureLabel(share.feature_id)}</h1>
         <div className="ai-results-detail__status">

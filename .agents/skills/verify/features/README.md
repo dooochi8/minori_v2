@@ -54,6 +54,7 @@
 | `auth-register-signed-in` | auth | 確認済み | ログイン済みの `/register` で小見出し「ログイン中」と見出し「（お名前）さん」、登録フォーム0件、ログアウトは「ログイン画面」へ案内、「ホームへ進む」で home |
 | `auth-consent` | auth | `--synthetic` | 同意チェックは未選択で始まる、同意して登録202、設定に同意2件、撤回でログアウトし Cookie 0件、再ログインで同意画面と `/api/v1` 403、同意後に200 |
 | `home-signed-in` | home-shell | 確認済み・園あり | ログイン200、ホームの園名、区画「画像の準備」から image-prep へ移って戻る、ナビで設定へ |
+| `back-link` | home-shell | なし（シナリオが園の owner を作る） | `mail`・`usage`・`image-prep`・`shared-form` のライト・ダークで見出しの上に「← 〇〇へ戻る」が1つ、共通の部品・`--app-link` の色・同じ大きさと余白、押すとホーム（`usage` は設定）へ戻る |
 | `unmatched-url` | home-shell | 確認済み | 未ログイン・ログイン後の一致しないURLで「ページが見つかりません」と「ホームへ戻る」、`/ai/unlimited` は準備中、利用者の情報を出さない |
 | `usage-empty` | settings-usage | 確認済み（シナリオが記録のない園の owner を作る） | 設定から利用状況へ進み、APIは200で記録なし、「この園では今月まだ AI App が使われていません」と説明を出し、クレジットの見出しや金額の欄を出さない、「AI App を選ぶ」でホームへ進む |
 | `screens-smoke` | 全画面 | 確認済み・園あり | パラメータなしの全画面のタイトルが機能マップと一致 |

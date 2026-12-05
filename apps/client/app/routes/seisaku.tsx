@@ -7,9 +7,10 @@ import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
 import { shellGardenStatus, type GardenState } from "../garden-model";
 import { SeisakuComposeForm } from "../seisaku-compose/components";
-import { Link, useLocation, useSearchParams } from "react-router";
+import { useLocation, useSearchParams } from "react-router";
 import { useTextRunGardenChoice } from "../text-generation/garden-choice";
 import { PhraseText } from "../phrase-text";
+import { BackLink } from "../back-link";
 
 export function meta() {
   return [
@@ -64,7 +65,7 @@ export default function Seisaku() {
     >
       <div className="seisaku-compose-page">
         <header className="seisaku-compose-heading">
-          <Link className="seisaku-compose-back" to="/">← ホームへ戻る</Link>
+          <BackLink to="/" destination="ホーム" />
           <p className="eyebrow">SEISAKU</p>
           <h1><PhraseText phrases={["製作レシピを", "整える"]} /></h1>
           <p>素材、対象年齢、季節をもとに、レシピの下書きを整えます。</p>

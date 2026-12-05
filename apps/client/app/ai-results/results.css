@@ -228,7 +228,7 @@
   max-width: 48rem;
 }
 
-.ai-results-back {
+.ai-results-edit-link {
   min-height: 2.75rem;
   padding: 0.55rem 0;
   display: inline-flex;
@@ -300,7 +300,7 @@
 }
 
 .ai-results-history__link:focus-visible,
-.ai-results-back:focus-visible,
+.ai-results-edit-link:focus-visible,
 .ai-results-more:focus-visible,
 .ai-results-message__body button:focus-visible {
   outline: 0.2rem solid var(--app-focus);

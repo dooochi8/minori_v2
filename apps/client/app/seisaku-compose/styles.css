@@ -45,14 +45,6 @@
   line-height: 1.65;
 }
 
-.seisaku-compose-back {
-  display: inline-block;
-  margin-bottom: 1.7rem;
-  color: var(--app-link);
-  font-size: 0.82rem;
-  font-weight: 750;
-  text-decoration: none;
-}
 
 .seisaku-compose-form {
   max-width: 56rem;

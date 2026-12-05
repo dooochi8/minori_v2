@@ -2,7 +2,7 @@ import "../text-result/styles.css";
 import "../ai-results/results.css";
 import "../shared-artifacts/styles.css";
 
-import { Link, useParams, useSearchParams } from "react-router";
+import { useParams, useSearchParams } from "react-router";
 
 import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
@@ -11,6 +11,7 @@ import { shellGardenStatus } from "../garden-model";
 import { AiResultMessage } from "../ai-results/components";
 import { SharedArtifactDetail, sharedArtifactErrorCopy } from "../shared-artifacts/components";
 import { useSharedArtifactDetail } from "../shared-artifacts/hooks";
+import { BackLink } from "../back-link";
 
 export function meta() {
   return [
@@ -74,20 +75,20 @@ export default function SharedArtifact() {
         ) : targetGarden === undefined ? (
           <AiResultMessage title="この共有を表示する権限がありません" tone="error">
             <span>現在所属している園の共有だけを表示できます。</span>
-            <Link className="ai-results-back" to="/shared">園の共有へ戻る</Link>
+            <BackLink to="/shared" destination="園の共有" />
           </AiResultMessage>
         ) : detail.state.kind === "loading" ? (
           <AiResultMessage title="共有を読み込んでいます…" />
         ) : detail.state.kind === "revoked" ? (
           <AiResultMessage title="共有を解除しました" tone="success">
             <span>園の職員はこの共有を見られなくなりました。</span>
-            <Link className="ai-results-back" to="/shared">園の共有へ戻る</Link>
+            <BackLink to="/shared" destination="園の共有" />
           </AiResultMessage>
         ) : detail.state.kind === "error" ? (
           <AiResultMessage title={sharedArtifactErrorCopy(detail.state.reason, "detail").title} tone="error">
             <span>{sharedArtifactErrorCopy(detail.state.reason, "detail").hint}</span>
             {detail.state.reason === "not_found" || detail.state.reason === "forbidden"
-              ? <Link className="ai-results-back" to="/shared">園の共有へ戻る</Link>
+              ? <BackLink to="/shared" destination="園の共有" />
               : <button className="secondary-button" type="button" onClick={detail.refresh}>もう一度取得する</button>}
           </AiResultMessage>
         ) : (

@@ -1,5 +1,4 @@
 .usage-page { min-width: 0; }
-.usage-back { min-height: 2.75rem; display: inline-flex; align-items: center; color: var(--app-link); }
 .usage-toolbar { margin: 2rem 0; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem; }
 .usage-toolbar .secondary-button { width: auto; margin: 0; padding: 0.65rem 1rem; }
 .usage-toolbar h2, .usage-card h3 { margin: 0; }

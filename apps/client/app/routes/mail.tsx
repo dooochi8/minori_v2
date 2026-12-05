@@ -11,6 +11,7 @@ import { mailComposeReturn, mailResultScopeInvalid } from "../mail-compose/gener
 import { useMailGardenChoice } from "../mail-compose/garden-choice";
 import { useLocation, useSearchParams, Link } from "react-router";
 import { PhraseText } from "../phrase-text";
+import { BackLink } from "../back-link";
 
 export function meta() {
   return [
@@ -73,8 +74,8 @@ export default function Mail() {
       <div className="mail-compose-page">
         <header className="mail-compose-heading">
           {composeReturn.navigation === "runs"
-            ? <Link className="mail-compose-back" to={composeReturn.to}>← AI結果の詳細へ戻る</Link>
-            : <Link className="mail-compose-back" to="/">← ホームへ戻る</Link>}
+            ? <BackLink to={composeReturn.to} destination="AI結果の詳細" />
+            : <BackLink to="/" destination="ホーム" />}
           <p className="eyebrow">MAIL REPLY</p>
           <h1><PhraseText phrases={["メール返信を", "整える"]} /></h1>
           <p>受信メールと返信の要点を確認し、件名と本文の下書きを整えます。メールは送信しません。</p>

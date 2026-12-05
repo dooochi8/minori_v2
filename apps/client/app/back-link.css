@@ -1,0 +1,16 @@
+.back-link {
+  min-height: 2.75rem;
+  padding: 0.55rem 0;
+  display: inline-flex;
+  align-items: center;
+  margin-bottom: 1.7rem;
+  color: var(--app-link);
+  font-size: 0.8125rem;
+  font-weight: 750;
+  text-decoration: none;
+}
+
+.back-link:focus-visible {
+  outline: 0.2rem solid var(--app-focus);
+  outline-offset: 0.2rem;
+}
