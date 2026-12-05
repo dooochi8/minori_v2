@@ -412,7 +412,7 @@ export function MailComposeForm({
               setReplyPoints(event.currentTarget.value);
               setCheck((current) => reduceMailCheck(current, { type: "edit" }));
             }}
-            placeholder="例：\n・アレルギー対応のおやつは持参OK\n・集合時間は9時"
+            placeholder={"例：\n・アレルギー対応のおやつは持参OK\n・集合時間は9時"}
             required
             spellCheck="false"
           />
