@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-const [routes, home, settings, login, hooks, styles, model, shell] = await Promise.all([
+const [routes, home, settings, login, hooks, styles, model, shell, imagePrepRoute, imagePrepPurpose] = await Promise.all([
   readFile(new URL("../apps/client/app/routes.ts", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/routes/home.tsx", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/routes/settings.tsx", import.meta.url), "utf8"),
@@ -11,6 +11,8 @@ const [routes, home, settings, login, hooks, styles, model, shell] = await Promi
   readFile(new URL("../apps/client/app/styles.css", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/app-shell-model.ts", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/app-shell.tsx", import.meta.url), "utf8"),
+  readFile(new URL("../apps/client/app/routes/image-prep.tsx", import.meta.url), "utf8"),
+  readFile(new URL("../apps/client/app/file-upload/purpose.ts", import.meta.url), "utf8"),
 ]);
 
 test("既存認証routeを維持してホームと設定を分離する", () => {
@@ -65,11 +67,23 @@ test("revoke-allは401だけ下書きを清掃し、503では認証状態を維�
   assert.match(revokeSource.slice(unauthorized, unavailable), /clearLocalDrafts/u);
 });
 
+test("ホームの画像準備の導線は、見出しと用途の説明を持つ区画に置く", () => {
+  const section = home.match(/<section[^>]*aria-labelledby="image-prep-title"[^>]*>[\s\S]*?<\/section>/u);
+  assert.ok(section, "画像準備の区画がない");
+  assert.match(section[0], /<h2 id="image-prep-title">画像の準備<\/h2>/u);
+  assert.match(section[0], /\{IMAGE_PREP_PURPOSE\}/u);
+  assert.match(imagePrepPurpose, /minori AI（準備中）で使う予定/u);
+  assert.match(imagePrepPurpose, /30日保存/u);
+  assert.match(imagePrepPurpose, /いまはどのAI Appにも渡しません/u);
+  assert.match(imagePrepRoute, /\{IMAGE_PREP_PURPOSE\}/u);
+  assert.match(section[0], /to="\/image-prep"[^>]*>画像を準備する</u);
+  assert.equal(home.match(/to="\/image-prep"/gu)?.length, 1);
+});
+
 test("ホームのAI Appカードはカタログのhrefだけを描き、準備中はdisabled buttonのままにする", () => {
   assert.match(home, /to=\{app\.href\}/u);
   assert.match(home, /入力画面を開く/u);
   assert.match(home, /<button type="button" disabled aria-disabled="true">準備中<\/button>/u);
-  assert.match(home, /to="\/image-prep"/u);
   assert.doesNotMatch(home, /app\.id ===/u);
   assert.doesNotMatch(home, /\/ai\/unlimited/u);
   assert.match(routes, /route\("image-prep", "routes\/image-prep\.tsx"\)/u);
