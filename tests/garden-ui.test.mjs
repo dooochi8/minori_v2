@@ -51,6 +51,16 @@ test("利用者向けの説明に、権限確認やサーバー状態といっ�
   assert.doesNotMatch(css, /garden-panel__hint/u);
 });
 
+test("園カードとホーム告知に、意味の伝わらない漢字1文字の飾りの印を出さない", async () => {
+  const styles = await readFile(new URL("../apps/client/app/styles.css", import.meta.url), "utf8");
+  const kanjiMark = /<span[^>]*aria-hidden="true"[^>]*>\p{Script=Han}<\/span>/u;
+  assert.doesNotMatch(component, kanjiMark);
+  assert.doesNotMatch(home, kanjiMark);
+  assert.doesNotMatch(component, /garden-panel__mark/u);
+  assert.doesNotMatch(css, /garden-panel__mark/u);
+  assert.doesNotMatch(styles, /\.home-hero__note > span/u);
+});
+
 test("園CSSは既存変数を利用し、reduced-motionと狭幅を持つ", () => {
   assert.match(css, /var\(--app-surface\)/u);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/u);
