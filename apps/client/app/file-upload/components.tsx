@@ -8,7 +8,7 @@ const phases: Record<UploadPhase, string> = {
   checking: "現在の本人と園を確認しています…",
   initializing: "アップロードの準備をしています…",
   uploading: "画像を送信しています…",
-  verifying: "送信した画像をサーバーで検証しています…",
+  verifying: "送信した画像を確認しています…",
 };
 const failures: Record<UploadFailure, string> = {
   invalid: "画像または応答を確認できません。選び直してください。",
@@ -90,7 +90,7 @@ export function ImageUploadPanel({ userId, gardenState, onSelectGarden, onRefres
       {selectionError ? <p className="form-message form-message--error" role="alert">{selectionError}</p> : null}
       {failure ? <p className="form-message form-message--error" role="alert">{failures[failure]}</p> : null}
       <div role="status" aria-live="polite" className="file-upload-status">
-        {busy ? phases[state as UploadPhase] : state === "ready" ? "アップロードとサーバー検証が完了しました。AIにはまだ添付されていません。" : ""}
+        {busy ? phases[state as UploadPhase] : state === "ready" ? "アップロードが完了しました。AIにはまだ添付されていません。" : ""}
       </div>
       <div className="file-upload-actions">
         <button type="button" onClick={() => { void submit(); }} disabled={!selection || busy || state === "ready" || (failure !== null && !retryAllowed)}>
@@ -100,7 +100,7 @@ export function ImageUploadPanel({ userId, gardenState, onSelectGarden, onRefres
           {busy ? "処理を中止して選択を解除" : "選択を解除"}
         </button>
       </div>
-      <p className="file-upload-note">園やアカウントを切り替えたり、ページを移動・再読み込みしたりすると、選んだ画像は選び直しになります。選択の解除や送信の中止をしても、すでにアップロードされた画像は消えません。</p>
+      <p className="file-upload-note">園やアカウントを切り替えたり、ページを移動・再読み込みしたりすると、選んだ画像は選び直しになります。選択の解除や送信の中止をしても、途中まで送った分を含め、送信済みの画像は消えません。</p>
       <p className="file-upload-note">アップロードした画像の保持期間は初期化から30日です。この画面では再表示・削除・AIへの添付はできません。</p>
     </section>
   </>;

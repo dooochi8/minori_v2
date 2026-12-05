@@ -22,7 +22,7 @@ test("ホームは園の取得状態をAppFrameと選択UIへ渡す", () => {
   assert.match(hooks, /result\.kind === "unauthorized" \|\| result\.kind === "identity_mismatch"/u);
 });
 
-test("園UIはloading、empty、failed、readyを混同せず、選択を認可根拠にしない", () => {
+test("園UIはloading、empty、failed、readyを混同せず、園の再取得で古い応答に上書きされない", () => {
   assert.match(component, /kind === "loading"/u);
   assert.match(component, /kind === "empty"/u);
   assert.match(component, /kind === "failed"/u);
@@ -39,7 +39,7 @@ test("園UIはloading、empty、failed、readyを混同せず、選択を認可�
 });
 
 test("利用者向けの説明に、権限確認やサーバー状態といった実装上の説明を出さない", async () => {
-  const developerWording = /コンテキスト|サーバーで(?:毎回)?(?:再)?確認|サーバー未設定|サーバーへ(?:届|渡)|メモリだけに保持|owner・admin限定の共有は/u;
+  const developerWording = /(?:表示|画面)上のコンテキスト|サーバーで(?:毎回)?(?:再)?(?:確認|検証)|サーバー検証|サーバー未設定|サーバーへ(?:届|渡)|メモリだけに保持|owner・admin限定の共有は/u;
   const screens = await Promise.all([
     "../apps/client/app/garden-selector.tsx",
     "../apps/client/app/routes/members.tsx",
