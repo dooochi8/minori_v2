@@ -2,6 +2,12 @@ import { CONSENT_DOCUMENTS, isConsentDocumentKind, type ConsentDocumentKind } fr
 import { useParams } from "react-router";
 
 import "../consent/styles.css";
+import { PhraseText } from "../phrase-text";
+
+const TITLE_PHRASES: Record<ConsentDocumentKind, readonly string[]> = {
+  terms: ["利用規約"],
+  privacy: ["プライバシー", "ポリシー"],
+};
 
 const DRAFT_SECTIONS: Record<ConsentDocumentKind, readonly string[]> = {
   terms: [
@@ -33,7 +39,7 @@ export default function Legal() {
         {isConsentDocumentKind(kind) ? (
           <>
             <p className="step-label">{CONSENT_DOCUMENTS[kind].version} 版</p>
-            <h1 id="legal-title">{CONSENT_DOCUMENTS[kind].title}</h1>
+            <h1 id="legal-title"><PhraseText phrases={TITLE_PHRASES[kind]} /></h1>
             {DRAFT_SECTIONS[kind].map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
           </>
         ) : (

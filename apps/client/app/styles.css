@@ -149,7 +149,9 @@ button,
 input,
 select { font: inherit; }
 
-h1, h2, h3 { color: var(--app-heading); }
+h1, h2, h3 { color: var(--app-heading); line-break: strict; overflow-wrap: anywhere; text-wrap: balance; word-break: auto-phrase; }
+
+.phrases { display: inline; word-break: keep-all; }
 
 .registration-shell {
   width: min(100%, 76rem);

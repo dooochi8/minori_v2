@@ -12,6 +12,7 @@ import {
   getSharedOfflineDraftLifecycle,
   type OfflineDraftLifecycleTicket,
 } from "./offline-lifecycle";
+import { PhraseText } from "./phrase-text";
 
 type SessionControls = {
   state: SessionState;
@@ -77,7 +78,7 @@ export function SessionEntry({ state, refresh }: SessionControls) {
         <section className="session-entry__card">
           <a className="brand brand--compact" href="/">minori</a>
           <p className="eyebrow">WELCOME TO MINORI</p>
-          <h1 id="session-title">毎日のことばを、安心して育てる。</h1>
+          <h1 id="session-title"><PhraseText phrases={["毎日の", "ことばを、", "安心して", "育てる。"]} /></h1>
           <p>ホームを利用するには、確認済みのメールアドレスでログインしてください。</p>
           {state.message ? <p className="form-message form-message--accepted" role="status">{state.message}</p> : null}
           <div className="session-entry__actions">

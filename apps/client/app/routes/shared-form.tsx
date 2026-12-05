@@ -6,6 +6,7 @@ import { SharedForm } from "../shared-form/components";
 import { presentWithheldPartial, type SharedFormOutcome } from "../shared-form/model";
 import { nextCompletedDraft, type SampleRunMode } from "../shared-form/sample-run";
 import "../shared-form/styles.css";
+import { PhraseText } from "../phrase-text";
 
 const SAMPLES = [
   { id: "completed", label: "下書き" },
@@ -46,7 +47,7 @@ export default function SharedFormRoute() {
     <main className="shared-form-page">
       <Link className="shared-form-back" to="/">ホームへ</Link>
       <p className="eyebrow">SHARED FORM</p>
-      <h1>フォームの共通画面</h1>
+      <h1><PhraseText phrases={["フォームの", "共通画面"]} /></h1>
       <p>入力、個人情報の確認、実行中、下書きを同じ部品で示します。版と共有はこの画面の中だけに残し、サーバへは保存しません。送信はしません。</p>
       <fieldset className="shared-form-samples">
         <legend>画面確認用の合成結果</legend>

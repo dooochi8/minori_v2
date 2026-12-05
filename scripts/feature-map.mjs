@@ -85,6 +85,15 @@ function skipControl(source, index) {
   return close < 0 ? null : close + name.length + 2;
 }
 
+function phraseTextElement(source, index) {
+  if (!/^<PhraseText[\s/]/u.test(source.slice(index, index + 12))) return null;
+  const end = openingTagEnd(source, index + 1);
+  if (end < 0) return null;
+  const phrases = /\bphrases=\{\[([^\]]*)\]\}/u.exec(source.slice(index, end));
+  const text = phrases ? [...phrases[1].matchAll(/"([^"]*)"/gu)].map((match) => match[1]).join("") : "";
+  return { text, end };
+}
+
 function elementText(source, tag, start) {
   const segments = [];
   let buffer = "";
@@ -110,6 +119,12 @@ function elementText(source, tag, start) {
     const skipped = skipControl(source, index);
     if (skipped !== null) {
       index = skipped;
+      continue;
+    }
+    const phrased = phraseTextElement(source, index);
+    if (phrased !== null) {
+      buffer = phrased.text;
+      index = phrased.end;
       continue;
     }
     if (source.startsWith(`</${tag}`, index) && /[\s>]/u.test(source[index + tag.length + 2] ?? "")) {

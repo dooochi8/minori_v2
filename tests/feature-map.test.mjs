@@ -138,6 +138,14 @@ test("子要素の中の静的テキストも名前として抽出し、式は�
   assert.deepEqual(ui.buttons, ["⌂ ホーム"]);
 });
 
+test("文節で区切った見出しは文節をつないだ名前として抽出し、文節が式なら除く", () => {
+  const ui = extractUi(`
+    <h1 id="page-title"><PhraseText phrases={["ことばを", "育てる", "場所へ、"]} /><span><PhraseText phrases={["おかえり", "なさい。"]} /></span></h1>
+    <h2>見出し<PhraseText phrases={TITLE_PHRASES[kind]} /></h2>
+  `);
+  assert.deepEqual(ui.headings, ["ことばを育てる場所へ、 おかえりなさい。", "見出し"]);
+});
+
 test("機能マップは mail 画面の入力ラベル「受信したメール」を載せる", () => {
   const mail = map.screens.find((screen) => screen.id === "mail");
   assert.ok(mail.ui.labels.some((label) => label.startsWith("受信したメール")), JSON.stringify(mail.ui.labels));
