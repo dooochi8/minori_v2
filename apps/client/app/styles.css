@@ -157,6 +157,8 @@ h1, h2, h3 {
   word-break: auto-phrase;
 }
 
+.phrase-text { word-break: keep-all; }
+
 .registration-shell {
   width: min(100%, 76rem);
   min-height: 100vh;
@@ -217,7 +219,7 @@ h1 {
   letter-spacing: -0.045em;
 }
 
-h1 span {
+h1 > span:not(.phrase-text) {
   display: block;
   color: var(--app-heading);
 }

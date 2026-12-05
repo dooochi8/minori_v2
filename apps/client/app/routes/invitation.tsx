@@ -13,6 +13,7 @@ import {
   readInvitationTokenFromFragment,
   shouldReadInvitationFragment,
 } from "../invitations/token";
+import { PhraseText } from "../phrase-text";
 
 export { readInvitationTokenFromFragment } from "../invitations/token";
 
@@ -46,7 +47,7 @@ function InvitationCard({
       <div className="invitation-card__heading">
         <div>
           <p className="step-label">INVITATION</p>
-          <h1 id="invitation-title">園への招待を確認</h1>
+          <h1 id="invitation-title"><PhraseText phrases={["園への", "招待を", "確認"]} /></h1>
         </div>
       </div>
       {state.kind === "accepted" ? (
@@ -75,7 +76,7 @@ function SignedOutInvitation({ hasToken }: { hasToken: boolean }) {
       <section className="session-entry__card">
         <a className="brand brand--compact" href="/">minori</a>
         <p className="eyebrow">INVITATION</p>
-        <h1 id="invitation-title">園への招待があります</h1>
+        <h1 id="invitation-title"><PhraseText phrases={["園への", "招待が", "あります"]} /></h1>
         {hasToken ? (
           <>
             <p>ログイン後に招待を受け入れます。URLのTokenはログイン・登録へ引き渡さず、保存もしません。</p>
@@ -163,7 +164,7 @@ export default function Invitation() {
           <div className="invitation-card__heading">
             <div>
               <p className="step-label">INVITATION</p>
-              <h1 id="invitation-title">招待Tokenを確認できません</h1>
+              <h1 id="invitation-title"><PhraseText phrases={["招待Tokenを", "確認できません"]} /></h1>
             </div>
           </div>
           <p>リンクを開き直してください。TokenはURLのqueryや保存領域から読み取りません。</p>

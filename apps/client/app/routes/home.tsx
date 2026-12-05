@@ -11,6 +11,7 @@ import { useRef } from "react";
 import { Link, useLocation } from "react-router";
 import { useFocusOnChange } from "../platform/use-focus-on-change";
 import { IMAGE_PREP_PURPOSE } from "../file-upload/purpose";
+import { PhraseText } from "../phrase-text";
 import "../file-upload/styles.css";
 
 export function meta() {
@@ -59,7 +60,7 @@ export default function Home() {
       <section className="home-hero" aria-labelledby="home-title">
         <div>
           <p className="eyebrow">MINORI WORKSPACE</p>
-          <h1 id="home-title">おかえりなさい。<span className="home-hero__name">{session.state.session.user.name}</span></h1>
+          <h1 id="home-title"><PhraseText phrases={["おかえり", "なさい。"]} /><span className="home-hero__name">{session.state.session.user.name}</span></h1>
           <p>保育のことばとアイデアを、ひとつずつ育てる場所です。</p>
         </div>
         <div className="home-hero__status" role="status">

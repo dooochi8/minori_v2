@@ -8,6 +8,7 @@ import {
 import { useState, type FormEvent } from "react";
 
 import { ConsentCheckbox } from "../consent/components";
+import { PhraseText } from "../phrase-text";
 
 type SubmissionState =
   | { kind: "idle" }
@@ -126,8 +127,8 @@ export default function Register() {
         </a>
         <p className="eyebrow">はじめの一歩</p>
         <h1 id="page-title">
-          毎日のことばを、
-          <span>安心して育てる。</span>
+          <PhraseText phrases={["毎日の", "ことばを、"]} />
+          <span><PhraseText phrases={["安心して", "育てる。"]} /></span>
         </h1>
         <p className="lede">
           まずはアカウントを作成します。メールアドレスの確認が終わるまで、
