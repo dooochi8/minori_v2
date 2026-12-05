@@ -1,6 +1,6 @@
 # minori AIの画像準備UI（HIRANO-377）
 
-2026-10-01 JST。署名PUT adapterの上に、画像1枚を選び、明示アップロード→サーバーcompleteまで進む最小経路を追加する。画面は `/image-prep` にあり、ホームの「画像を準備する」から入る。`/ai/unlimited` はチャット用に空けてあり、この画面は置かない。AI相談、検索、生成、課金、AIへのfile ID受渡しは含まない。メールの画像入力へ仕様を拡大しない。アップロードAPIの `feature_id` は従来どおり `unlimited` のままである。
+2026-10-01 JST。署名PUT adapterの上に、画像1枚を選び、明示アップロード→サーバーcompleteまで進む最小経路を追加する。画面は `/image-prep` にあり、ホームの区画「画像のアップロード」のリンク「画像を準備する」から入る（HIRANO-581で区画と説明を追加）。`/ai/unlimited` はチャット用に空けてあり、この画面は置かない。AI相談、検索、生成、課金、AIへのfile ID受渡しは含まない。メールの画像入力へ仕様を拡大しない。アップロードAPIの `feature_id` は従来どおり `unlimited` のままである。
 
 関連要件: REQ-FILE-01、REQ-ORG-02、REQ-SAFE-01、REQ-PLAT-01。
 Test ID: T-FILE-01、T-TENANT-01、T-SAFE-02、T-PLAT-01のWeb範囲。E2EはHIRANO-421で後続検証する。

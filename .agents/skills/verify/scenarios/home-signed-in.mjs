@@ -42,12 +42,12 @@ export default async function homeSignedIn({ page, step, login, account, options
   }
   await step("home › AI Appの告知とカードを /api/v1/features と照合", { screen: "home", fullPage: false });
 
-  const imagePrep = page.getByRole("region", { name: "画像を先に準備する" });
-  await imagePrep.getByText(/minori AI（準備中）で使う画像/u).waitFor();
+  const imagePrep = page.getByRole("region", { name: "画像のアップロード" });
+  await imagePrep.getByText(/minori AI（準備中）で使う予定/u).waitFor();
   await imagePrep.getByRole("link", { name: "画像を準備する" }).click();
   await page.waitForURL((url) => url.pathname === "/image-prep");
   await page.getByRole("heading", { name: "画像を準備する", level: 1 }).waitFor();
-  await step("home › 区画「画像を先に準備する」のリンク「画像を準備する」→ image-prep を表示", { screen: "image-prep" });
+  await step("home › 区画「画像のアップロード」のリンク「画像を準備する」→ image-prep › 見出し「画像を準備する」", { screen: "image-prep" });
   await page.getByRole("link", { name: "← ホームへ戻る" }).click();
   await page.waitForURL((url) => url.pathname === "/");
 

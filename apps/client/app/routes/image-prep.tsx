@@ -25,7 +25,7 @@ export default function ImagePrep() {
       <header className="settings-heading">
         <Link to="/">← ホームへ戻る</Link>
         <p className="eyebrow">画像</p><h1>画像を準備する</h1>
-        <p>画像を選んで、表示中の園へアップロードします。</p>
+        <p>minori AI（準備中）で使う予定の画像を選んで、表示中の園へアップロードします。アップロードした画像は、いまはどのAI Appにも渡しません。</p>
       </header>
       {gardens.state.kind === "ready" ? <ImageUploadPanel
         key={JSON.stringify([userId, gardens.state.selectedGardenId])}
