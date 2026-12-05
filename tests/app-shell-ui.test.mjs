@@ -65,11 +65,20 @@ test("revoke-allは401だけ下書きを清掃し、503では認証状態を維�
   assert.match(revokeSource.slice(unauthorized, unavailable), /clearLocalDrafts/u);
 });
 
+test("ホームの画像準備の導線は、見出しと用途の説明を持つ区画に置く", () => {
+  const section = home.match(/<section className="app-section file-upload-home" aria-labelledby="image-prep-title">[\s\S]*?<\/section>/u);
+  assert.ok(section, "画像準備の区画がない");
+  assert.match(section[0], /<h2 id="image-prep-title">画像を先に準備する<\/h2>/u);
+  assert.match(section[0], /minori AI（準備中）で使う画像/u);
+  assert.match(section[0], /いまはどのAI Appにも渡しません/u);
+  assert.match(section[0], /<Link className="file-upload-home-link" to="\/image-prep">画像を準備する<\/Link>/u);
+  assert.equal(home.match(/to="\/image-prep"/gu)?.length, 1);
+});
+
 test("ホームのAI Appカードはカタログのhrefだけを描き、準備中はdisabled buttonのままにする", () => {
   assert.match(home, /to=\{app\.href\}/u);
   assert.match(home, /入力画面を開く/u);
   assert.match(home, /<button type="button" disabled aria-disabled="true">準備中<\/button>/u);
-  assert.match(home, /to="\/image-prep"/u);
   assert.doesNotMatch(home, /app\.id ===/u);
   assert.doesNotMatch(home, /\/ai\/unlimited/u);
   assert.match(routes, /route\("image-prep", "routes\/image-prep\.tsx"\)/u);

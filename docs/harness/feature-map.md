@@ -61,7 +61,7 @@
 - モジュール: `apps/client/app/routes/home.tsx`
 - 専用部品: —
 - 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-selector.tsx`
-- 見出し: `おかえりなさい。`、`使いたいサポートを選ぶ`
+- 見出し: `おかえりなさい。`、`画像を先に準備する`、`使いたいサポートを選ぶ`
 - ボタン: `準備中`
 - ラベル: —
 - aria-label: —

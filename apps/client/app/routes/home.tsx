@@ -109,7 +109,13 @@ export default function Home() {
           ))}
         </div>
       </section>
-      <Link className="file-upload-home-link" to="/image-prep">画像を準備する</Link>
+      <section className="app-section file-upload-home" aria-labelledby="image-prep-title">
+        <div className="section-heading">
+          <h2 id="image-prep-title">画像を先に準備する</h2>
+        </div>
+        <p>minori AI（準備中）で使う画像を、表示中の園へ先にアップロードできます。いまはどのAI Appにも渡しません。</p>
+        <Link className="file-upload-home-link" to="/image-prep">画像を準備する</Link>
+      </section>
     </AppFrame>
   );
 }
