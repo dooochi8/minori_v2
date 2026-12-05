@@ -256,11 +256,11 @@
 - モジュール: `apps/client/app/routes/run.tsx`
 - 専用部品: —
 - 共通部品: `apps/client/app/ai-results/components.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/image-generation/components.tsx`、`apps/client/app/text-result/components.tsx`
-- 見出し: —
+- 見出し: `AI結果の詳細`
 - ボタン: `もう一度取得する`、`園情報を再取得する`
 - ラベル: —
 - aria-label: `対象の園`
-- リンク先: —
+- リンク先: `/runs`
 
 ### `shared` — 園の共有 | minori
 

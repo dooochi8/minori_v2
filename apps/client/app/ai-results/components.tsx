@@ -31,6 +31,8 @@ export function statusLabel(status: AiRunStatus): string {
   return STATUS_LABELS[status];
 }
 
+export const AI_RESULTS_BACK_LABEL = "← AI結果の一覧へ";
+
 export function featureLabel(featureId: string): string {
   return FEATURE_LABELS[featureId] ?? "AI App";
 }
@@ -181,7 +183,7 @@ export function RunDetailView({
   return (
     <>
       <header className="ai-results-detail__heading">
-        <Link className="ai-results-back" to="/runs">← 履歴へ戻る</Link>
+        <Link className="ai-results-back" to="/runs">{AI_RESULTS_BACK_LABEL}</Link>
         <p className="eyebrow">AI RUN</p>
         <h1>{featureLabel(run.featureId)}</h1>
         <p className="ai-results-detail__status">
