@@ -1,6 +1,8 @@
 import { Link } from "react-router";
 import "./back-link.css";
 
-export function BackLink({ to, destination }: { readonly to: string; readonly destination: string }) {
+export type BackLinkDestination = "ホーム" | "設定" | "履歴" | "AI結果の詳細" | "園の共有";
+
+export function BackLink({ to, destination }: { readonly to: string; readonly destination: BackLinkDestination }) {
   return <Link className="back-link" to={to}>← {destination}へ戻る</Link>;
 }

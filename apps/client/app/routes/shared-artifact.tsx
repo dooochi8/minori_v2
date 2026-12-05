@@ -11,7 +11,8 @@ import { shellGardenStatus } from "../garden-model";
 import { AiResultMessage } from "../ai-results/components";
 import { SharedArtifactDetail, sharedArtifactErrorCopy } from "../shared-artifacts/components";
 import { useSharedArtifactDetail } from "../shared-artifacts/hooks";
-import { BackLink } from "../back-link";
+
+const BACK_TO_SHARED_ACTION = { label: "園の共有へ戻る", to: "/shared" };
 
 export function meta() {
   return [
@@ -73,24 +74,26 @@ export default function SharedArtifact() {
         ) : gardens.state.kind === "unconnected" ? (
           <AiResultMessage title="園情報の接続準備中です">現在は共有を確認できません。</AiResultMessage>
         ) : targetGarden === undefined ? (
-          <AiResultMessage title="この共有を表示する権限がありません" tone="error">
+          <AiResultMessage title="この共有を表示する権限がありません" tone="error" action={BACK_TO_SHARED_ACTION}>
             <span>現在所属している園の共有だけを表示できます。</span>
-            <BackLink to="/shared" destination="園の共有" />
           </AiResultMessage>
         ) : detail.state.kind === "loading" ? (
           <AiResultMessage title="共有を読み込んでいます…" />
         ) : detail.state.kind === "revoked" ? (
-          <AiResultMessage title="共有を解除しました" tone="success">
+          <AiResultMessage title="共有を解除しました" tone="success" action={BACK_TO_SHARED_ACTION}>
             <span>園の職員はこの共有を見られなくなりました。</span>
-            <BackLink to="/shared" destination="園の共有" />
           </AiResultMessage>
         ) : detail.state.kind === "error" ? (
-          <AiResultMessage title={sharedArtifactErrorCopy(detail.state.reason, "detail").title} tone="error">
-            <span>{sharedArtifactErrorCopy(detail.state.reason, "detail").hint}</span>
-            {detail.state.reason === "not_found" || detail.state.reason === "forbidden"
-              ? <BackLink to="/shared" destination="園の共有" />
-              : <button className="secondary-button" type="button" onClick={detail.refresh}>もう一度取得する</button>}
-          </AiResultMessage>
+          detail.state.reason === "not_found" || detail.state.reason === "forbidden" ? (
+            <AiResultMessage title={sharedArtifactErrorCopy(detail.state.reason, "detail").title} tone="error" action={BACK_TO_SHARED_ACTION}>
+              <span>{sharedArtifactErrorCopy(detail.state.reason, "detail").hint}</span>
+            </AiResultMessage>
+          ) : (
+            <AiResultMessage title={sharedArtifactErrorCopy(detail.state.reason, "detail").title} tone="error">
+              <span>{sharedArtifactErrorCopy(detail.state.reason, "detail").hint}</span>
+              <button className="secondary-button" type="button" onClick={detail.refresh}>もう一度取得する</button>
+            </AiResultMessage>
+          )
         ) : (
           <SharedArtifactDetail
             share={detail.state.share}
