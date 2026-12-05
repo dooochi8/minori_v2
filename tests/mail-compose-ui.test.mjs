@@ -68,12 +68,24 @@ test("画面は入力→確認→生成→結果の編集の順に並び、手�
   for (let index = 1; index < positions.length; index += 1) {
     assert.ok(positions[index - 1][1] < positions[index][1], `${positions[index - 1][0]} は ${positions[index][0]} より前`);
   }
-  assert.match(components, /const manualPinned = manualHasContent \|\| hasSource;/u);
-  assert.match(components, /const manualVisible = manualActive && \(manualOpen \|\| manualPinned\);/u);
-  assert.match(components, /\{manualVisible \? <fieldset id="mail-manual-edit"/u);
-  assert.match(components, /aria-expanded=\{manualOpen\} aria-controls="mail-manual-edit"/u);
+  assert.match(components, /\{manualEditor\.visible \? <fieldset id="mail-manual-edit"/u);
+  assert.match(components, /aria-expanded=\{manualEditor\.visible\}/u);
+  assert.match(components, /disabled=\{generation\.busy \|\| manualEditor\.toggle === "locked"\}/u);
   assert.match(components, /件名と本文を自分で書く/u);
   assert.match(components, /この環境ではまだ生成できません（準備中）/u);
+});
+
+test("手動の編集欄は、手動の状態で開いたときか内容があるときだけ出し、内容がある間は閉じられない", async () => {
+  const { mailManualEditor } = await import(new URL("../apps/client/dist/types/app/mail-compose/generation-model.js", import.meta.url));
+  const cases = [
+    [{ active: false, open: false, hasContent: false }, { visible: false, toggle: "hidden" }],
+    [{ active: false, open: true, hasContent: true }, { visible: false, toggle: "hidden" }],
+    [{ active: true, open: false, hasContent: false }, { visible: false, toggle: "available" }],
+    [{ active: true, open: true, hasContent: false }, { visible: true, toggle: "available" }],
+    [{ active: true, open: false, hasContent: true }, { visible: true, toggle: "locked" }],
+    [{ active: true, open: true, hasContent: true }, { visible: true, toggle: "locked" }],
+  ];
+  for (const [state, expected] of cases) assert.deepEqual(mailManualEditor(state), expected, JSON.stringify(state));
 });
 
 test("件名・本文の明示コピーは実状態を表示し、元出力を推測分割しない", () => {

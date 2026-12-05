@@ -9,7 +9,7 @@ import { decodeTextDraft, mailInputToWire, parseMailInput } from "@minori/contra
 
 import { useTextGeneration } from "../text-generation/hooks";
 import { TextClientError } from "../text-generation/client";
-import { attachMailSource, createMailManualEdit, editMailManualField, mailRunLocation, mailSourceLocation, observeMailRun, rememberMailArtifact, type MailArtifact } from "./generation-model";
+import { attachMailSource, createMailManualEdit, editMailManualField, mailManualEditor, mailRunLocation, mailSourceLocation, observeMailRun, rememberMailArtifact, type MailArtifact } from "./generation-model";
 import { PersistentTextEditor, useTextEditorTarget, type TextEditorState } from "../shared-form/persistent-editor";
 import { mailEditorCanSwitch, mailEditorSeed, mailEditorNeedsSave, mailAcceptanceNavigation, reconcileMailAttempt, type MailGenerationAttempt } from "./editor-handoff";
 import { MailGenerationResult } from "./generation-result";
@@ -220,7 +220,7 @@ export function MailComposeForm({
     setEditorState(null); setChooseInheritance(false);
     editorNeedsSaveRef.current = false; setEditorNeedsSave(false);
     setAccessRevoked(true);
-    setManualEdit(createMailManualEdit()); setArtifacts([]);
+    setManualEdit(createMailManualEdit()); setManualOpen(false); setArtifacts([]);
     setOriginalEmail(""); setReplyPoints(""); setTone(""); setLanguage("");
     setCheck(createMailCheckState()); setCopyState(null);
     onUnauthorized?.();
@@ -256,8 +256,8 @@ export function MailComposeForm({
     (observation.kind !== "completed" || mailEditorCanSwitch(readyEditor, editorTarget, editorNeedsSave));
   const otherArtifacts = visibleArtifacts.filter((entry) => entry.runId !== generation.runId);
   const manualHasContent = subject.length > 0 || body.length > 0;
-  const manualPinned = manualHasContent || hasSource;
-  const manualVisible = manualActive && (manualOpen || manualPinned);
+  const manualEditor = mailManualEditor({ active: manualActive, open: manualOpen, hasContent: manualHasContent });
+  const manualHint = manualEditor.visible ? "件名と本文は下の編集欄で入力できます。" : "件名と本文は下の「件名と本文を自分で書く」から入力できます。";
 
   const navigation = useMailNavigationGuard({
     hasInput: [originalEmail, replyPoints, tone, language, subject, body].some((value) => value.length > 0) || visibleArtifacts.length > 0,
@@ -289,6 +289,7 @@ export function MailComposeForm({
 
   function editField(field: CopyField, value: string) {
     invalidateCopy();
+    setManualOpen(true);
     setManualEdit((current) => editMailManualField(current, field, value));
   }
 
@@ -492,7 +493,7 @@ export function MailComposeForm({
               <h2 id="mail-unpublished-title">{generation.available ? "入力内容を確認しました" : "この機能はまだ公開されていません"}</h2>
             </div>
           </div>
-          <p className="mail-compose-privacy">{generation.available ? "下の生成ボタンで返信文面の下書きを作成します。メールは送信しません。" : "生成は始まりません。件名と本文は、下の「件名と本文を自分で書く」から入力できます。メールは送信しません。"}</p>
+          <p className="mail-compose-privacy">{generation.available ? "下の生成ボタンで返信文面の下書きを作成します。メールは送信しません。" : `生成は始まりません。${manualHint}メールは送信しません。`}</p>
           <div className="mail-compose-check-actions">
             <button className="mail-compose-copy" type="button" onClick={() => setCheck((current) => reduceMailCheck(current, { type: "back" }))}>
               入力に戻る
@@ -505,7 +506,7 @@ export function MailComposeForm({
         <div>
           <p className="step-label">GENERATION</p>
           <h2 id="mail-generate-title">返信文面の生成</h2>
-          <p id="mail-generation-note">{generation.available ? "確認後に下書きを作成します。再生成しても前の結果の下書きは残ります。生成後の下書きでは、版の保存・復元と共有ができます。" : "この環境ではまだ生成できません（準備中）。生成の受付は行いません。件名と本文は下の「件名と本文を自分で書く」から入力できます。"}</p>
+          <p id="mail-generation-note">{generation.available ? "確認後に下書きを作成します。再生成しても前の結果の下書きは残ります。生成後の下書きでは、版の保存・復元と共有ができます。" : `この環境ではまだ生成できません（準備中）。${manualHint}`}</p>
         </div>
         <button className="mail-compose-generate" type="submit" disabled={!canGenerate} aria-disabled={!canGenerate} aria-describedby="mail-generation-note">
           {!generation.available ? "返信文面を生成（準備中）" : generation.runId ? "返信文面を再生成" : "返信文面を生成"}
@@ -540,19 +541,23 @@ export function MailComposeForm({
           onUnauthorized={revoke}
           onUseSource={(content) => {
             invalidateCopy();
+            setManualOpen(true);
             setManualEdit((current) => attachMailSource(current, content));
           }}
         />
       ) : null}
 
-      {manualActive && !manualPinned ? (
+      {manualEditor.toggle !== "hidden" ? (
         <div className="mail-compose-check-actions">
-          <button className="mail-compose-secondary" type="button" aria-expanded={manualOpen} aria-controls="mail-manual-edit" disabled={generation.busy} onClick={() => setManualOpen((open) => !open)}>
-            {manualOpen ? "手動の編集欄を閉じる" : "件名と本文を自分で書く"}
+          <button className="mail-compose-secondary" type="button" aria-expanded={manualEditor.visible} aria-controls={manualEditor.visible ? "mail-manual-edit" : undefined}
+            aria-describedby={manualEditor.toggle === "locked" ? "mail-manual-locked" : undefined}
+            disabled={generation.busy || manualEditor.toggle === "locked"} onClick={() => setManualOpen((open) => !open)}>
+            件名と本文を自分で書く
           </button>
+          {manualEditor.toggle === "locked" ? <p className="mail-compose-privacy" id="mail-manual-locked">入力した内容があるため、編集欄は閉じられません。</p> : null}
         </div>
       ) : null}
-      {manualVisible ? <fieldset id="mail-manual-edit" className="mail-compose-card" aria-labelledby="mail-edit-title" disabled={generation.busy}>
+      {manualEditor.visible ? <fieldset id="mail-manual-edit" className="mail-compose-card" aria-labelledby="mail-edit-title" disabled={generation.busy}>
         <div className="mail-compose-card__heading">
           <div>
             <p className="step-label">MANUAL EDIT</p>

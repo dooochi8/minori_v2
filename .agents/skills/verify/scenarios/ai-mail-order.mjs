@@ -10,7 +10,7 @@ export default async function aiMailOrder({ page, run, step, login, account, opt
   const top = async (locator) => {
     const box = await locator.boundingBox();
     expect(box !== null, `位置を測れない要素がある: ${locator}`);
-    return box.y;
+    return box.y + await page.evaluate(() => window.scrollY);
   };
   const expectOrder = async (entries) => {
     const positions = [];
@@ -47,21 +47,31 @@ export default async function aiMailOrder({ page, run, step, login, account, opt
   if (!run.synthetic) {
     const generate = page.getByRole("button", { name: "返信文面を生成（準備中）", exact: true });
     expect(await generate.isDisabled(), "生成できない環境では生成ボタンを押せないはず");
-    const note = await page.locator("#mail-generation-note").textContent();
+    const note = (await page.locator("#mail-generation-note").textContent()) ?? "";
     expect(note.includes("準備中") && note.includes("件名と本文を自分で書く"), `準備中の説明に手動で書く入口を案内するはず: ${note}`);
     await manualToggle.click();
     const manualHeading = page.getByRole("heading", { name: "件名と本文を編集", exact: true });
     await manualHeading.waitFor();
-    const closeToggle = page.getByRole("button", { name: "手動の編集欄を閉じる", exact: true });
-    expect(await closeToggle.getAttribute("aria-expanded") === "true", "開いた入口は aria-expanded=true のはず");
+    expect(await manualToggle.getAttribute("aria-expanded") === "true", "開いた入口は aria-expanded=true のはず");
+    const openedNote = (await page.locator("#mail-generation-note").textContent()) ?? "";
+    expect(openedNote.includes("下の編集欄"), `開いた後の説明は編集欄を案内するはず: ${openedNote}`);
     await expectOrder([
       ["返信文面の生成", generateHeading],
-      ["手動の編集欄を閉じる", closeToggle],
+      ["件名と本文を自分で書く", manualToggle],
       ["件名と本文を編集", manualHeading],
     ]);
+    const toggleTop = await top(manualToggle);
     await page.getByLabel("件名", { exact: true }).fill("園庭開放の中止について");
-    expect(await page.getByRole("button", { name: "手動の編集欄を閉じる", exact: true }).count() === 0, "内容がある手動の編集欄は閉じられないはず");
-    await step("mail › ボタン「件名と本文を自分で書く」→ 生成の下に手動の編集欄が開き、入力後は閉じる入口を隠す", { screen: "mail", fullPage: true });
+    expect(await manualToggle.isDisabled(), "内容がある手動の編集欄は閉じられないはず");
+    await page.getByText("入力した内容があるため、編集欄は閉じられません。", { exact: true }).waitFor();
+    expect(await top(manualToggle) === toggleTop, "入力しても入口の位置は動かないはず");
+    await page.getByLabel("件名", { exact: true }).fill("");
+    expect(await manualToggle.isEnabled() && await manualHeading.isVisible(), "内容を消しても編集欄は開いたまま、入口は再び押せるはず");
+    await step("mail › ボタン「件名と本文を自分で書く」→ 生成の下に手動の編集欄が開き、入力中は閉じられない", { screen: "mail", fullPage: true });
+    await manualToggle.click();
+    await manualHeading.waitFor({ state: "detached" });
+    expect(await manualToggle.getAttribute("aria-expanded") === "false", "閉じた入口は aria-expanded=false のはず");
+    await step("mail › ボタン「件名と本文を自分で書く」（2回目）→ 空の編集欄を閉じる", { screen: "mail" });
     return;
   }
 
