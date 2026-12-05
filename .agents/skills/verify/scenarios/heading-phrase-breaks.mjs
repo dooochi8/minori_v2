@@ -30,14 +30,15 @@ const SIGNED_IN_TARGETS = Object.freeze([
 
 async function measureHeading(page, headingText) {
   const headings = page.getByRole("heading", { level: 1 });
-  const heading = headingText ? headings.filter({ hasText: headingText }) : headings.first();
+  const heading = (headingText ? headings.filter({ hasText: headingText }) : headings).first();
   await heading.waitFor();
   await page.evaluate(() => document.fonts.ready);
   return heading.evaluate((element) => {
     const boundaries = new Set();
     const glyphs = [];
-    const visit = (node) => {
+    const visit = (node, phrased) => {
       if (node.nodeType === Node.TEXT_NODE) {
+        if (!phrased) return;
         for (let index = 0; index < node.data.length; index += 1) {
           if (/\s/u.test(node.data[index])) continue;
           const range = document.createRange();
@@ -49,10 +50,11 @@ async function measureHeading(page, headingText) {
         return;
       }
       if (node.nodeName === "WBR") boundaries.add(glyphs.length);
-      for (const child of node.childNodes) visit(child);
-      if (node instanceof Element && node.classList.contains("phrase-text")) boundaries.add(glyphs.length);
+      const phraseText = node instanceof Element && node.classList.contains("phrase-text");
+      for (const child of node.childNodes) visit(child, phrased || phraseText);
+      if (phraseText) boundaries.add(glyphs.length);
     };
-    visit(element);
+    visit(element, false);
     const lines = [];
     for (const glyph of glyphs) {
       const line = lines.at(-1);
@@ -60,7 +62,7 @@ async function measureHeading(page, headingText) {
       else lines.push({ text: glyph.text, top: glyph.top, height: glyph.height });
     }
     return {
-      text: glyphs.map((glyph) => glyph.text).join(""),
+      text: [...element.querySelectorAll(".phrase-text")].map((phrase) => phrase.textContent).join("") || element.textContent,
       lines: lines.map((line) => line.text),
       phrased: element.querySelector(".phrase-text") !== null,
       boundaries: [...boundaries],

@@ -320,7 +320,7 @@
 - 説明: —
 - モジュール: `apps/client/app/routes/not-found.tsx`
 - 専用部品: `apps/client/app/route-fallback.tsx`
-- 共通部品: —
+- 共通部品: `apps/client/app/phrase-text.tsx`
 - 見出し: —
 - ボタン: —
 - ラベル: —
@@ -376,7 +376,7 @@
 
 ### `apps/client/app/phrase-text.tsx`
 
-- 使う画面: `home`、`illust`、`image-prep`、`invitation`、`legal`、`login`、`mail`、`members`、`nurie`、`register`、`run`、`runs`、`seisaku`、`settings`、`shared`、`shared-artifact`、`shared-form`、`usage`、`verify-email`、`youroku`
+- 使う画面: `home`、`illust`、`image-prep`、`invitation`、`legal`、`login`、`mail`、`members`、`not-found`、`nurie`、`register`、`run`、`runs`、`seisaku`、`settings`、`shared`、`shared-artifact`、`shared-form`、`usage`、`verify-email`、`youroku`
 - 見出し: —
 - ボタン: —
 - ラベル: —

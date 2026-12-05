@@ -857,7 +857,9 @@
       "components": [
         "apps/client/app/route-fallback.tsx"
       ],
-      "sharedComponents": [],
+      "sharedComponents": [
+        "apps/client/app/phrase-text.tsx"
+      ],
       "ui": {
         "headings": [],
         "buttons": [],
@@ -1091,6 +1093,7 @@
         "login",
         "mail",
         "members",
+        "not-found",
         "nurie",
         "register",
         "run",

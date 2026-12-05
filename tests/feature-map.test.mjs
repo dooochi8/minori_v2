@@ -147,7 +147,8 @@ test("文節で区切った見出しは文節をつないだ名前として抽�
 });
 
 test("文節は前後の地の文とつなげ、文字列でない文節は機能マップを作らずに失敗する", () => {
-  assert.deepEqual(extractUi(`<h1>前<PhraseText phrases={["中", "[後]"]} />続き</h1>`).headings, ["前中[後]続き"]);
+  assert.deepEqual(extractUi(`<h1>前<PhraseText phrases={["中, ", "[後]"]} />続き</h1>`).headings, ["前中, [後]続き"]);
+  assert.deepEqual(extractUi(`<h1>前<PhraseText phrases={TITLE_PHRASES[kind]} />後</h1>`).headings, ["前 後"]);
   assert.throws(() => extractUi(`<h1><PhraseText phrases={['単引用符']} /></h1>`), /二重引用符/u);
 });
 
