@@ -18,6 +18,7 @@ screens: login, register, verify-email, legal
 - `auth-consent-register` 登録フォームの同意チェック（既定は未選択）がないと登録できない。同意した文書の種類・版・日時を記録する。
 - `auth-consent-withdraw` `/settings` のカード「利用規約とプライバシー」で同意を撤回すると、全端末からログアウトする。
 - `auth-consent-again` 同意のない利用者がログインすると同意画面を出し、同意するまで `/api/v1` を403（`CONSENT_REQUIRED`）で止める。文書の版が上がったときも同じ。
+- `auth-theme` ログイン前の画面にも保存したテーマ（なければ system）を当て、ログインの前後で配色を変えない。
 
 ## How to get to it (user POV)
 
@@ -38,6 +39,7 @@ Preconditions:
 - **確認済みログイン。** `seed-user --verified` のあと `node scripts/verify-app.mjs run home-signed-in`。ログインAPI 200、`/login` に「SIGNED IN」が出る。
 - **メール確認。** `node scripts/verify-app.mjs launch --synthetic` のあと `node scripts/verify-app.mjs run auth-verify-email`。`register › ボタン「確認待ちアカウントを作成」`で202。受信箱の確認リンクで `verify-email › ボタン「メールアドレスを確認する」`を押すと200、`role=status` に「確認が完了しました」、Session Cookie は0件。同じTokenの再利用は4xx。続く `login › ボタン「ログイン」`で200。
 - **規約同意と撤回。** `node scripts/verify-app.mjs launch --synthetic` のあと `node scripts/verify-app.mjs run auth-consent`。チェック「利用規約とプライバシーポリシーに同意します」は未選択で始まり、同意して登録すると202。`/settings` のカードに2件の「…に同意」が出る。「同意を撤回」→「撤回してログアウト」で撤回API 200、`role=status` に「同意を撤回したため、ログアウトしました。」、Session Cookie は0件。再ログインで見出し「利用規約とプライバシーポリシーへの同意」が出て `/api/v1/features` は403。「同意して続ける」のあと200に戻る。
+- **ログイン前のテーマ。** `seed-user --verified` のあと `node scripts/verify-app.mjs run theme-signed-out`。OS ダーク・テーマ system で `/login`・`/register`・`/verify-email`・`/legal/terms` の `--app-bg` が `#251F1C`、ログイン後のホームも同じ。`/settings` で「ライト」を選ぶとその場と OS ダークの `/register` が `#FAF8F5`、OS ライトで「ダーク」を選ぶと `/legal/privacy` が `#251F1C`。
 - **不正なメール。** シナリオは未作成。`/register` で `getByLabel("メールアドレス")` に `invalid-email` を入れて送信すると、`role=alert` が「メールアドレスの形式を確認してください。」になり、`role=status` は0件。
 
 ## Gotchas

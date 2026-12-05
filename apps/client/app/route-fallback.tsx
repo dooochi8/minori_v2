@@ -1,6 +1,5 @@
 import { CORE6_MANIFEST } from "@minori/contracts";
 
-import { useThemePreference } from "./app-shell-hooks";
 import { AI_APPS } from "./app-shell-model";
 
 const COMING_SOON_IDS = new Set(AI_APPS.filter((app) => app.href === null).map((app) => app.id));
@@ -27,7 +26,6 @@ export function unmatchedPageHeading(page: UnmatchedPage): string {
 }
 
 export function UnmatchedScreen({ page }: { page: UnmatchedPage }) {
-  useThemePreference();
   return (
     <main className="session-entry" aria-labelledby="fallback-title">
       <section className="session-entry__card">

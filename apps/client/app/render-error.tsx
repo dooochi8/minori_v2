@@ -1,9 +1,6 @@
-import { useThemePreference } from "./app-shell-hooks";
-
 export const RENDER_ERROR_TITLE = "問題が発生しました | minori";
 
 export function RenderErrorScreen() {
-  useThemePreference();
   return (
     <main className="session-entry" aria-labelledby="render-error-title">
       <title>{RENDER_ERROR_TITLE}</title>
