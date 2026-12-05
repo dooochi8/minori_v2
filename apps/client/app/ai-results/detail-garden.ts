@@ -10,10 +10,8 @@ export function resolveRunDetailGarden(
   requestedOrganizationId: string,
 ): RunDetailGarden {
   if (requestedOrganizationId === "") {
-    const [onlyGarden, ...others] = gardens;
-    return onlyGarden !== undefined && others.length === 0
-      ? { kind: "member", garden: onlyGarden }
-      : { kind: "unspecified" };
+    const onlyGarden = gardens.length === 1 ? gardens[0] : undefined;
+    return onlyGarden === undefined ? { kind: "unspecified" } : { kind: "member", garden: onlyGarden };
   }
   const garden = gardens.find((candidate) => candidate.id === requestedOrganizationId);
   return garden === undefined ? { kind: "not_member" } : { kind: "member", garden };

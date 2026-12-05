@@ -31,8 +31,6 @@ export function statusLabel(status: AiRunStatus): string {
   return STATUS_LABELS[status];
 }
 
-export const AI_RESULTS_BACK_LABEL = "← AI結果の一覧へ";
-
 export function featureLabel(featureId: string): string {
   return FEATURE_LABELS[featureId] ?? "AI App";
 }
@@ -168,12 +166,31 @@ export function RunStateSummary({ run }: { readonly run: AiRunRecord }) {
   );
 }
 
+export function RunDetailHeading({
+  title,
+  children,
+}: {
+  readonly title: string;
+  readonly children?: ReactNode;
+}) {
+  return (
+    <header className="ai-results-detail__heading">
+      <Link className="ai-results-back" to="/runs">← AI結果の一覧へ</Link>
+      <p className="eyebrow">AI RUN</p>
+      <h1>{title}</h1>
+      {children}
+    </header>
+  );
+}
+
 export function RunDetailView({
   run,
   observing,
+  context,
 }: {
   readonly run: AiRunRecord;
   readonly observing: boolean;
+  readonly context: ReactNode;
 }) {
   const detailStatus = settlementLabel(run.settlementStatus) ?? (
     run.status === "succeeded" && run.settlementStatus !== "settled"
@@ -182,16 +199,14 @@ export function RunDetailView({
   );
   return (
     <>
-      <header className="ai-results-detail__heading">
-        <Link className="ai-results-back" to="/runs">{AI_RESULTS_BACK_LABEL}</Link>
-        <p className="eyebrow">AI RUN</p>
-        <h1>{featureLabel(run.featureId)}</h1>
+      <RunDetailHeading title={featureLabel(run.featureId)}>
         <p className="ai-results-detail__status">
           <span className={`ai-results-status-dot ai-results-status-dot--${run.status}`} aria-hidden="true" />
           {detailStatus}
           {observing ? <span className="ai-results-detail__observing">状態を確認中</span> : null}
         </p>
-      </header>
+      </RunDetailHeading>
+      {context}
       <RunStateSummary run={run} />
       {run.featureId === "mail" && run.status === "succeeded" && run.settlementStatus === "settled" && run.result !== null ? (
         <Link

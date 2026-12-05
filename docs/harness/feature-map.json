@@ -693,9 +693,7 @@
         "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
-        "headings": [
-          "AI結果の詳細"
-        ],
+        "headings": [],
         "buttons": [
           "もう一度取得する",
           "園情報を再取得する"
@@ -704,9 +702,7 @@
         "ariaLabels": [
           "対象の園"
         ],
-        "links": [
-          "/runs"
-        ]
+        "links": []
       }
     },
     {
