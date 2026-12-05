@@ -240,11 +240,9 @@ function useRegisterPanel(): RegisterPanel {
   return registerPanelFor(session);
 }
 
-function SessionNotice({ label, title, children }: { label: string; title: string; children: ReactNode }) {
+function SessionNotice({ children }: { children: ReactNode }) {
   return (
     <div className="session-panel">
-      <p className="step-label">{label}</p>
-      <h2 id={REGISTER_PANEL_TITLE_ID}>{title}</h2>
       {children}
       <a className="primary-link" href="/">ホームへ進む</a>
       <p className="availability-note">
@@ -256,7 +254,9 @@ function SessionNotice({ label, title, children }: { label: string; title: strin
 
 function SignedInPanel({ account }: { account: RegisterAccount }) {
   return (
-    <SessionNotice label="ログイン中" title={`${account.name}さん`}>
+    <SessionNotice>
+      <p className="step-label">ログイン中</p>
+      <h2 id={REGISTER_PANEL_TITLE_ID}>{account.name}さん</h2>
       <p className="session-email">{account.email}</p>
       <p>このブラウザはすでにログインしています。新しいアカウントを作らずに、そのまま使えます。</p>
     </SessionNotice>
@@ -265,7 +265,9 @@ function SignedInPanel({ account }: { account: RegisterAccount }) {
 
 function ConsentPendingPanel() {
   return (
-    <SessionNotice label="同意待ち" title="ログインしています">
+    <SessionNotice>
+      <p className="step-label">同意待ち</p>
+      <h2 id={REGISTER_PANEL_TITLE_ID}>ログインしています</h2>
       <p>利用規約とプライバシーポリシーへの同意が残っています。ホームで同意すると使えます。</p>
     </SessionNotice>
   );
