@@ -289,9 +289,9 @@
   margin-top: 0;
 }
 
-.nurie-compose-copy:active,
-.nurie-compose-secondary:active,
-.nurie-compose-generate:active {
+.nurie-compose-copy:active:not(:disabled),
+.nurie-compose-secondary:active:not(:disabled),
+.nurie-compose-generate:active:not(:disabled) {
   transform: scale(0.97);
 }
 
@@ -446,9 +446,9 @@
     transition-duration: 0.01ms;
   }
 
-  .nurie-compose-copy:active,
-  .nurie-compose-secondary:active,
-  .nurie-compose-generate:active {
+  .nurie-compose-copy:active:not(:disabled),
+  .nurie-compose-secondary:active:not(:disabled),
+  .nurie-compose-generate:active:not(:disabled) {
     transform: none;
   }
 }

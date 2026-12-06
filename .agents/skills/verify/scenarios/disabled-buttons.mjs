@@ -1,5 +1,5 @@
 export const feature = "ai-compose";
-export const screens = ["settings", "mail", "image-prep"];
+export const screens = ["settings", "mail", "image-prep", "members", "home"];
 
 const THEMES = Object.freeze([
   { label: "ライト", value: "light" },
@@ -40,7 +40,7 @@ export default async function disabledButtons({ page, run, step, login, account,
 
   const expectDisabledLook = (name, disabled, enabled) => {
     expect(disabled.opacity === "1", `${name}: 透明度で薄めず不透明のはず: ${disabled.opacity}`);
-    expect(disabled.cursor === "not-allowed" || disabled.cursor === "wait", `${name}: カーソルが押せない表示でない: ${disabled.cursor}`);
+    expect(disabled.cursor === "not-allowed", `${name}: カーソルが押せない表示でない: ${disabled.cursor}`);
     expect(disabled.background !== enabled.background, `${name}: 押せる主ボタンと同じ面の色: ${disabled.background}`);
     const ratio = contrast(channels(disabled.color), channels(disabled.background));
     expect(ratio >= 4.5, `${name}: 文字と面のコントラストが ${ratio.toFixed(2)}:1`);
@@ -78,5 +78,28 @@ export default async function disabledButtons({ page, run, step, login, account,
     const clearRatio = expectDisabledLook(`${theme.label} image-prep › 選択を解除`, await look(clear), enabledPrimary);
     await upload.scrollIntoViewIfNeeded();
     await step(`${theme.label}: image-prep › 画像を選ぶ前の「この園へアップロード」${uploadRatio.toFixed(2)}:1・「選択を解除」${clearRatio.toFixed(2)}:1 → どちらも灰色の無効表示`, { screen: "image-prep", fullPage: false });
+
+    await page.goto("/members");
+    const exit = page.getByRole("button", { name: "退会", exact: true });
+    await exit.waitFor();
+    expect(await exit.isDisabled(), "園で唯一の owner は退会できないはず");
+    const exitRatio = expectDisabledLook(`${theme.label} members › 退会`, await look(exit), enabledPrimary);
+    await exit.scrollIntoViewIfNeeded();
+    await step(`${theme.label}: members › 唯一の owner の「退会」${exitRatio.toFixed(2)}:1 → 危険色ではなく灰色の無効表示`, { screen: "members", fullPage: false });
+
+    await page.goto("/");
+    await page.getByRole("heading", { name: /おかえりなさい。/u }).waitFor();
+    const comingSoon = page.getByRole("button", { name: "準備中", exact: true });
+    const comingSoonCount = await comingSoon.count();
+    if (comingSoonCount > 0) {
+      const first = comingSoon.first();
+      const soonRatio = expectDisabledLook(`${theme.label} home › 準備中`, await look(first), enabledPrimary);
+      await first.scrollIntoViewIfNeeded();
+      await step(`${theme.label}: home › AI App カードの「準備中」${comingSoonCount}件 ${soonRatio.toFixed(2)}:1 → 灰色の無効表示`, { screen: "home", fullPage: false });
+    }
   }
+
+  await page.goto("/settings");
+  await page.getByRole("radio", { name: /^ライト/u }).check();
+  await page.waitForFunction(() => document.documentElement.dataset.theme === "light");
 }

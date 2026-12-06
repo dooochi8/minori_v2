@@ -1,17 +1,14 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import test from "node:test";
 
 const appFile = (path) => readFile(new URL(`../apps/client/app/${path}`, import.meta.url), "utf8");
 
 const composeApps = ["mail", "nurie", "illust", "seisaku", "youroku"];
-const [styles, results, invitations, imageGeneration, ...composeStyles] = await Promise.all([
-  appFile("styles.css"),
-  appFile("ai-results/results.css"),
-  appFile("invitations/styles.css"),
-  appFile("image-generation/styles.css"),
-  ...composeApps.map((app) => appFile(`${app}-compose/styles.css`)),
-]);
+const appDirectory = new URL("../apps/client/app/", import.meta.url);
+const cssPaths = (await readdir(appDirectory, { recursive: true })).filter((path) => path.endsWith(".css"));
+const cssSources = new Map(await Promise.all(cssPaths.map(async (path) => [path, await appFile(path)])));
+const styles = cssSources.get("styles.css");
 
 function tokenBlock(source, selector) {
   return source.match(new RegExp(`${selector}\\s*\\{(?<block>[^}]+)\\}`, "u"))?.groups?.block ?? "";
@@ -73,39 +70,34 @@ test("無効なボタンは主ボタンの色と違う面になり、押せる�
   }
 });
 
-test("共通の button:disabled は無効状態のtokenで描き、透明度で薄めない", () => {
+test("共通の button:disabled は無効状態のtokenで、部品ごとの色指定より優先して描き、透明度で薄めない", () => {
   const body = ruleBody(styles, "button:disabled");
-  assert.match(body, /color:\s*var\(--app-disabled-ink\)/u);
-  assert.match(body, /background:\s*var\(--app-disabled-surface\)/u);
-  assert.match(body, /border-color:\s*transparent/u);
-  assert.match(body, /box-shadow:\s*inset 0 0 0 1px var\(--app-disabled-line\)/u);
-  assert.match(body, /cursor:\s*not-allowed/u);
+  assert.match(body, /color:\s*var\(--app-disabled-ink\) !important/u);
+  assert.match(body, /background:\s*var\(--app-disabled-surface\) !important/u);
+  assert.match(body, /border-color:\s*transparent !important/u);
+  assert.match(body, /box-shadow:\s*inset 0 0 0 1px var\(--app-disabled-line\) !important/u);
+  assert.match(body, /cursor:\s*not-allowed !important/u);
   assert.doesNotMatch(body, /opacity/u);
 });
 
-test("AI App の生成ボタンとコピー・副ボタンは共通の無効表示を上書きしない", () => {
-  composeApps.forEach((app, index) => {
-    const source = composeStyles[index];
-    for (const part of ["generate", "copy", "secondary"]) {
-      assert.equal(ruleBody(source, `.${app}-compose-${part}:disabled`), "", `${app}-compose-${part}:disabled が残っている`);
+test("部品ごとの無効なボタンの指定は、透明度・カーソル・色・面で共通の無効表示を変えない", () => {
+  const overrides = [];
+  for (const [path, source] of cssSources) {
+    for (const match of source.replace(/\/\*[\s\S]*?\*\//gu, "").matchAll(/(?<selector>[^{}]+)\{(?<body>[^{}]*)\}/gu)) {
+      const selectors = match.groups.selector.split(",").map((selector) => selector.trim());
+      const disabledButtons = selectors.filter((selector) => /:disabled/u.test(selector.replace(/:not\(:disabled\)/gu, "")) && !/\b(?:textarea|select|input):disabled/u.test(selector));
+      if (disabledButtons.length === 0 || (path === "styles.css" && disabledButtons.includes("button:disabled"))) continue;
+      if (/(?:^|[;\s])(?:opacity|cursor|color|background(?:-color)?|border-color|box-shadow)\s*:/u.test(match.groups.body)) overrides.push(`${path}: ${disabledButtons.join(", ")}`);
     }
-    const fadedButtons = [...source.matchAll(/(?<selector>[^{}]*:disabled[^{}]*)\{[^}]*opacity/gu)]
-      .map((match) => match.groups.selector.trim())
-      .filter((selector) => !/\b(?:textarea|select|input):disabled/u.test(selector));
-    assert.deepEqual(fadedButtons, [], `${app}-compose に透明度で薄める無効表示が残っている`);
-  });
+  }
+  assert.deepEqual(overrides, []);
 });
 
-test("共通より強いセレクタを持つボタンも、無効時は同じtokenで描く", () => {
-  for (const [label, source] of [["ai-results", results], ["invitations", invitations], ["image-generation", imageGeneration]]) {
-    const disabledRules = [...source.matchAll(/[^{}]*:disabled\s*\{(?<body>[^}]*)\}/gu)]
-      .filter((match) => !/:not\(:disabled\)/u.test(match[0].split("{")[0]));
-    assert.ok(disabledRules.length > 0, `${label} の無効表示が見つからない`);
-    for (const rule of disabledRules) {
-      const body = rule.groups.body;
-      assert.doesNotMatch(body, /opacity/u, `${label}: ${rule[0].trim()}`);
-      assert.match(body, /color:\s*var\(--app-disabled-ink\)/u, label);
-      assert.match(body, /background:\s*var\(--app-disabled-surface\)/u, label);
+test("AI App の生成・コピー・副ボタンは、無効なときに押し込みの動きを出さない", () => {
+  for (const app of composeApps) {
+    const source = cssSources.get(`${app}-compose/styles.css`);
+    for (const part of ["generate", "copy", "secondary"]) {
+      assert.doesNotMatch(source, new RegExp(`\\.${app}-compose-${part}:active\\s*[,{]`, "u"), `${app}-compose-${part}:active に :not(:disabled) がない`);
     }
   }
 });
