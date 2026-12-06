@@ -5,7 +5,22 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 const clientRoot = fileURLToPath(new URL("../apps/client/app/", import.meta.url));
-const labelPattern = /<p className="(?:eyebrow|step-label)">([^<{]*)<\/p>/gu;
+const labelElement = /<p\b[^>]*\bclassName=(?:"[^"]*|\{[^}]*)\b(?:eyebrow|step-label)\b[^>]*>([\s\S]*?)<\/p>/gu;
+const jsxExpression = /\{[^}]*\}/gu;
+const stringLiteral = /"([^"]*)"|'([^']*)'|`([^`]*)`/gu;
+
+function labelTexts(source) {
+  return [...source.matchAll(labelElement)].map(([, inner]) => {
+    const literals = [...inner.matchAll(jsxExpression)].flatMap(([expression]) =>
+      [...expression.matchAll(stringLiteral)].map((literal) => literal.slice(1).find((part) => part !== undefined)),
+    );
+    return [inner.replace(jsxExpression, " ").trim(), ...literals].join(" ").trim();
+  });
+}
+
+function latinLabels(source) {
+  return labelTexts(source).filter((text) => /[A-Za-z]/u.test(text));
+}
 
 async function tsxFiles(directory) {
   const entries = await readdir(directory, { withFileTypes: true });
@@ -19,13 +34,26 @@ async function tsxFiles(directory) {
   return nested.flat();
 }
 
-test("見出しの上の小見出しに英語を使わない", async () => {
+test("小見出しの検出は三項式・クラス併記・属性順・改行の英字も拾う", () => {
+  const badExamples = [
+    '<p className="step-label">{kind === "a" ? "COMING SOON" : "NOT FOUND"}</p>',
+    '<p className="step-label muted">SIGNED IN</p>',
+    '<p id="x" className="eyebrow">WELCOME BACK</p>',
+    '<p\n  className="eyebrow"\n>\n  MINORI WORKSPACE\n</p>',
+    "<p className={`step-label`}>USAGE</p>",
+  ];
+  for (const source of badExamples) assert.equal(latinLabels(source).length, 1, source);
+  assert.deepEqual(latinLabels('<p className="step-label">{CONSENT_DOCUMENTS[kind].version} 版</p>'), []);
+});
+
+test("見出しの上の小見出しに英字を使わない", async () => {
   const offenders = [];
+  const allTexts = [];
   for (const file of await tsxFiles(clientRoot)) {
     const source = await readFile(file, "utf8");
-    for (const [, text] of source.matchAll(labelPattern)) {
-      if (/[A-Za-z]/u.test(text)) offenders.push(`${relative(clientRoot, file)}: ${text}`);
-    }
+    allTexts.push(...labelTexts(source));
+    for (const text of latinLabels(source)) offenders.push(`${relative(clientRoot, file)}: ${text}`);
   }
   assert.deepEqual(offenders, []);
+  for (const expected of ["ログイン中", "対象の園", "同意待ち"]) assert.ok(allTexts.includes(expected), expected);
 });

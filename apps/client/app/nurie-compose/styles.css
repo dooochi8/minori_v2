@@ -27,10 +27,6 @@
   background: var(--app-surface-soft);
 }
 
-.nurie-compose-policy .step-label {
-  margin-bottom: 0.45rem;
-}
-
 .nurie-compose-policy h2 {
   margin: 0;
   color: var(--app-ink);

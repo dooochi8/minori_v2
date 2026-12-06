@@ -202,11 +202,10 @@ h1, h2, h3 {
 .step-label {
   margin: 0 0 0.9rem;
   color: var(--app-label);
-  font-family: var(--font-english);
-  font-size: 0.72rem;
-  font-weight: 800;
-  letter-spacing: 0.17em;
-  text-transform: uppercase;
+  font-family: var(--font-primary);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
 }
 
 h1 {
@@ -496,7 +495,7 @@ input:disabled {
 .session-entry .step-label { color: var(--app-label); }
 
 .app-shell .eyebrow,
-.app-shell .step-label { font-size: 0.8125rem; letter-spacing: 0.12em; }
+.app-shell .step-label { font-size: 0.8125rem; }
 
 .app-shell {
   min-height: 100dvh;
@@ -586,7 +585,6 @@ input:disabled {
 .session-entry h1 { max-width: none; overflow-wrap: anywhere; color: var(--app-heading); font-size: clamp(2rem, 4.5vw, 4.2rem); line-height: 1.16; letter-spacing: -0.045em; }
 .settings-heading > p:last-child { max-width: 38rem; margin: 1rem 0 0; color: var(--app-muted); line-height: 1.75; }
 .home-hero > div > p:last-child { max-width: 38rem; margin: 0.5rem 0 0; color: var(--app-muted); font-size: 0.875rem; line-height: 1.6; }
-.home-hero .eyebrow { margin-bottom: 0.5rem; }
 .home-hero__note { padding: 0.85rem; display: flex; gap: 0.65rem; border: 1px solid var(--app-line); border-radius: 1rem; background: var(--app-highlight); }
 .home-hero__note > span { width: 2rem; height: 2rem; display: grid; place-items: center; flex: 0 0 auto; border-radius: 50%; color: var(--app-on-accent); background: var(--status-warning); font-size: 0.8125rem; font-weight: 800; }
 .home-hero .home-hero__note p { margin: 0; color: var(--app-muted); font-size: 0.8125rem; line-height: 1.6; }
