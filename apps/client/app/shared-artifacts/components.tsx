@@ -187,7 +187,6 @@ export function SharedArtifactDetail({
     <>
       <header className="ai-results-detail__heading">
         <Link className="ai-results-back" to="/shared">← 園の共有へ戻る</Link>
-        <p className="eyebrow">SHARED IN GARDEN</p>
         <h1>{featureLabel(share.feature_id)}</h1>
         <div className="ai-results-detail__status">
           <SharedArtifactMeta share={share} />
@@ -198,7 +197,6 @@ export function SharedArtifactDetail({
       </header>
       <section className="ai-results-content" aria-labelledby="shared-artifact-content-title">
         <div className="ai-results-content__heading">
-          <p className="step-label">SHARED COPY</p>
           <h2 id="shared-artifact-content-title">共有された内容</h2>
         </div>
         {view.kind === "sections" ? (

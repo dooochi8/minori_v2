@@ -65,11 +65,9 @@ export default function Youroku() {
       <div className="youroku-compose-page">
         <header className="youroku-compose-heading">
           <Link className="youroku-compose-back" to="/">← ホームへ戻る</Link>
-          <p className="eyebrow">YOUROKU</p>
           <h1><PhraseText phrases={["指導要録を", "整える"]} /></h1>
           <p>学年と今年のエピソード、任意の前年度記録を入力し、文案と校正を整えます。入力にない成長や診断は加えず、人の確認前は下書きとして扱います。</p>
           <section className="youroku-compose-policy" aria-labelledby="youroku-policy-title">
-            <p className="step-label">CURRENT LIMITS</p>
             <h2 id="youroku-policy-title">生成前に内容を確認します</h2>
             <p className="youroku-compose-policy__text">公開状態を確認してから生成します。結果と編集内容は人が確認してください。完成や提出済みにはしません。生成後の文案と校正は自動保存されます。版の保存・コピー・園内共有の前にも内容を確認してください。</p>
           </section>

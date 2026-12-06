@@ -65,11 +65,9 @@ export default function Seisaku() {
       <div className="seisaku-compose-page">
         <header className="seisaku-compose-heading">
           <Link className="seisaku-compose-back" to="/">← ホームへ戻る</Link>
-          <p className="eyebrow">SEISAKU</p>
           <h1><PhraseText phrases={["製作レシピを", "整える"]} /></h1>
           <p>素材、対象年齢、季節をもとに、レシピの下書きを整えます。</p>
           <section className="seisaku-compose-policy" aria-labelledby="seisaku-policy-title">
-            <p className="step-label">CURRENT LIMITS</p>
             <h2 id="seisaku-policy-title">AIの出力は下書きです</h2>
             <p className="seisaku-compose-policy__text">材料と年齢の前提、安全注意は人が確認してください。生成後の下書きは自動保存され、版の保存・コピー・園内共有ができます。入力本文はURL・ブラウザストレージへ保存しません。</p>
           </section>

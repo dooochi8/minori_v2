@@ -66,7 +66,7 @@ export default function Run() {
       <div className="ai-results-page">
         {targetGarden ? (
           <section className="ai-results-detail-context" aria-label="対象の園">
-            <p className="step-label">GARDEN CONTEXT</p>
+            <p className="step-label">対象の園</p>
             <strong>{targetGarden.name}</strong>
             <span>{targetGarden.role} · 現在の所属を確認済み</span>
           </section>

@@ -131,7 +131,6 @@ function RegistrationForm() {
   return (
     <>
       <div className="panel-heading">
-        <p className="step-label">STEP 1 / ACCOUNT</p>
         <h2 id={REGISTER_PANEL_TITLE_ID}>アカウントを作成</h2>
         <p>登録は無料です。実名でなくても構いません。</p>
       </div>

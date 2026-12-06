@@ -67,7 +67,6 @@ export default function Illust() {
       <div className="illust-compose-page">
         <header className="illust-compose-heading">
           <Link className="illust-compose-back" to="/">← ホームへ戻る</Link>
-          <p className="eyebrow">ILLUST</p>
           <h1><PhraseText phrases={["イラストを", "整える"]} /></h1>
           <p>内容と画風を入力して、イラストの下書きを整えます。利用可能な状態を確認してから生成できます。</p>
         </header>

@@ -65,7 +65,7 @@ export default function Usage() {
       <div className="usage-page">
         <header className="settings-heading">
           <Link to="/settings" className="usage-back">設定に戻る</Link>
-          <p className="eyebrow">USAGE</p><h1>利用状況</h1>
+          <h1>利用状況</h1>
           <p>園のowner・admin向けに、当月の利用枠と原価の記録を表示します。</p>
         </header>
         <GardenSelector state={gardens.state} onSelect={gardens.choose} onRetry={gardens.refresh} />

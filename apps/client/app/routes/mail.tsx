@@ -75,11 +75,9 @@ export default function Mail() {
           {composeReturn.navigation === "runs"
             ? <Link className="mail-compose-back" to={composeReturn.to}>← AI結果の詳細へ戻る</Link>
             : <Link className="mail-compose-back" to="/">← ホームへ戻る</Link>}
-          <p className="eyebrow">MAIL REPLY</p>
           <h1><PhraseText phrases={["メール返信を", "整える"]} /></h1>
           <p>受信メールと返信の要点を確認し、件名と本文の下書きを整えます。メールは送信しません。</p>
           <section className="mail-compose-policy" aria-labelledby="mail-policy-title">
-            <p className="step-label">CURRENT LIMITS</p>
             <h2 id="mail-policy-title">作成した文面は送信前に確認してください</h2>
             <p className="mail-compose-policy__text">生成できる環境でのみ下書きを作成できます。入力材料と生成前の手動編集は再読み込みで失われます。生成後の下書きは自動保存され、同じ結果から再開できます。</p>
           </section>

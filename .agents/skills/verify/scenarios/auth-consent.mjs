@@ -42,7 +42,7 @@ export default async function authConsent({ page, context, run, step, login, out
   await step("verify-email › 確認完了", { screen: "verify-email" });
 
   expect((await login(user)) === 200, "確認後のログインは200のはず");
-  await page.getByText("SIGNED IN", { exact: true }).waitFor();
+  await page.getByText("ログイン中", { exact: true }).waitFor();
 
   await page.goto("/settings");
   const consentCard = page.getByRole("region", { name: "利用規約とプライバシー" });
@@ -71,7 +71,7 @@ export default async function authConsent({ page, context, run, step, login, out
   expect(await agree.isDisabled(), "チェックするまで「同意して続ける」は押せないはず");
   await page.getByRole("checkbox", { name: CONSENT_LABEL }).check();
   await agree.click();
-  await page.getByText("SIGNED IN", { exact: true }).waitFor();
+  await page.getByText("ログイン中", { exact: true }).waitFor();
   const reopened = await page.request.get("/api/v1/features");
   expect(reopened.status() === 200, `再同意のあとは通常のAPIが200のはず: ${reopened.status()}`);
   await step("login › ボタン「同意して続ける」→ ログイン状態に戻る", { screen: "login" });

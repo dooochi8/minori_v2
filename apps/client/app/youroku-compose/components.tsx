@@ -188,7 +188,6 @@ export function YourokuComposeForm({
         <section className="youroku-compose-card youroku-compose-card--inputs" aria-labelledby="youroku-input-title">
           <div className="youroku-compose-card__heading">
             <div>
-              <p className="step-label">YOUROKU</p>
               <h2 id="youroku-input-title">指導要録の材料を入力</h2>
             </div>
             <span className="youroku-compose-badge">下書き</span>
@@ -262,7 +261,6 @@ export function YourokuComposeForm({
           <section className="youroku-compose-card" aria-labelledby="youroku-privacy-title">
             <div className="youroku-compose-card__heading">
               <div>
-                <p className="step-label">PRIVACY</p>
                 <h2 id="youroku-privacy-title">個人情報の確認</h2>
               </div>
             </div>
@@ -282,7 +280,6 @@ export function YourokuComposeForm({
           <section className="youroku-compose-card" role="status" aria-labelledby="youroku-unpublished-title">
             <div className="youroku-compose-card__heading">
               <div>
-                <p className="step-label">UNPUBLISHED</p>
                 <h2 id="youroku-unpublished-title">この機能はまだ公開されていません</h2>
               </div>
             </div>
@@ -335,7 +332,6 @@ export function YourokuComposeForm({
         ) : <section className="youroku-compose-card" aria-labelledby="youroku-edit-title">
           <div className="youroku-compose-card__heading">
             <div>
-              <p className="step-label">MANUAL EDIT</p>
               <h2 id="youroku-edit-title">文案と校正を編集</h2>
             </div>
             <span className="youroku-compose-badge">未確認</span>
@@ -368,7 +364,6 @@ export function YourokuComposeForm({
 
         <section className="youroku-compose-submit-card" aria-labelledby="youroku-generate-title">
           <div>
-            <p className="step-label">GENERATION</p>
             <h2 id="youroku-generate-title">指導要録の生成</h2>
             <p id="youroku-generation-note">文案・注意点・修正候補を一度に生成します。人の確認前は下書きです。現在の3欄を引き継ぐと、保存済みの編集内容も次の下書きに保持します。</p>
             <label className="youroku-inherit-choice"><input type="checkbox" checked={keepEditing} disabled={generation.busy || generation.state.kind === "observation_failed"} onChange={(event) => { setKeepEditing(event.target.checked); setOversizedField(null); }} />現在の3欄を次の生成に引き継ぐ</label>

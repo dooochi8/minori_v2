@@ -42,7 +42,7 @@ test("ログイン済みの/loginはホームへ進むリンクを主操作に�
   assert.ok(signOut > home);
 });
 
-test("先行activateのstale_ticketはログイン欄を塞ぐLOCAL CLEANUPにしない", () => {
+test("先行activateのstale_ticketはログイン欄を塞ぐ後片付け失敗の表示にしない", () => {
   assert.match(login, /deviceDraftCleanupPresentation/u);
   assert.match(hooks, /deviceDraftCleanupPresentation/u);
   assert.match(login, /showSignInForm/u);

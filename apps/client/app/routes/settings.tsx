@@ -39,7 +39,6 @@ export default function Settings() {
       onUserAction={session.recordActivity}
     >
       <header className="settings-heading">
-        <p className="eyebrow">PREFERENCES</p>
         <h1>設定</h1>
         <p>表示方法と、この端末のSessionを管理します。</p>
       </header>
@@ -49,7 +48,6 @@ export default function Settings() {
           <section className="settings-card" aria-labelledby="usage-settings-title">
             <p className="settings-card__icon" aria-hidden="true">枠</p>
             <div>
-              <p className="step-label">USAGE</p>
               <h2 id="usage-settings-title">園の利用状況</h2>
               <p>当月のクレジット・残枠・原価の記録を確認できます。owner・admin向けの読み取り専用画面です。</p>
               <Link className="secondary-button settings-card__link" to="/usage">利用状況を確認する</Link>
@@ -59,7 +57,6 @@ export default function Settings() {
         <section className="settings-card" aria-labelledby="profile-title">
           <p className="settings-card__icon" aria-hidden="true">人</p>
           <div>
-            <p className="step-label">ACCOUNT</p>
             <h2 id="profile-title">プロフィール</h2>
             <dl className="profile-list">
               <div><dt>お名前</dt><dd>{session.state.session.user.name}</dd></div>
@@ -72,7 +69,6 @@ export default function Settings() {
         <section className="settings-card" aria-labelledby="theme-title">
           <p className="settings-card__icon" aria-hidden="true">◐</p>
           <div>
-            <p className="step-label">APPEARANCE</p>
             <h2 id="theme-title">表示テーマ</h2>
             <fieldset className="theme-options">
               <legend className="sr-only">表示テーマを選択</legend>
@@ -101,7 +97,6 @@ export default function Settings() {
         <section className="settings-card settings-card--danger" aria-labelledby="session-settings-title">
           <p className="settings-card__icon" aria-hidden="true">↪</p>
           <div>
-            <p className="step-label">SESSION</p>
             <h2 id="session-settings-title">ログアウト</h2>
             <p>このブラウザのSessionを終了します。他の端末のSessionには影響しません。</p>
             <SignOutButton onSignedOut={session.markSignedOut} />

@@ -67,7 +67,6 @@ export default function Nurie() {
       <div className="nurie-compose-page">
         <header className="nurie-compose-heading">
           <Link className="nurie-compose-back" to="/">← ホームへ戻る</Link>
-          <p className="eyebrow">NURIE</p>
           <h1><PhraseText phrases={["ぬりえを", "整える"]} /></h1>
           <p>テーマと対象年齢を入力して、ぬりえの下書きを整えます。利用可能な状態を確認してから生成できます。</p>
 

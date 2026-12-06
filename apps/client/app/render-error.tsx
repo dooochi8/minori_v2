@@ -8,7 +8,6 @@ export function RenderErrorScreen() {
       <title>{RENDER_ERROR_TITLE}</title>
       <section className="session-entry__card">
         <a className="brand brand--compact" href="/">minori</a>
-        <p className="step-label">ERROR</p>
         <h1 id="render-error-title"><PhraseText phrases={["問題が", "発生しました"]} /></h1>
         <p>画面を表示できませんでした。再読み込みしても直らないときは、ホームから開き直してください。</p>
         <div className="session-entry__actions">
