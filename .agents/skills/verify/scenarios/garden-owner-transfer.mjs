@@ -87,14 +87,14 @@ export default async function gardenOwnerTransfer({ page, run, step, login, logo
   const demoted = roleResponse();
   page.once("dialog", (dialog) => { demotionDialog = dialog.message(); void dialog.accept(); });
   await roleSelect(owner.name).selectOption("admin");
-  expect(demotionDialog.includes("自分をadminに降格しますか"), `自分の降格は確認するはず: ${demotionDialog}`);
+  expect(demotionDialog.includes("自分を副管理者に降格しますか"), `自分の降格は確認するはず: ${demotionDialog}`);
   expect((await demoted).status() === 200, "自分の降格は200のはず");
   await memberRow(successor.email).getByText(OWNER_ONLY_REASON, { exact: true }).waitFor();
   expect(await roleSelect(owner.name).inputValue() === "admin", "自分の Role は admin になるはず");
   expect(JSON.stringify(await optionValues(owner.name)) === JSON.stringify(["admin", "member"]), "admin には owner への昇格の選択肢を出さないはず");
   expect(await roleSelect(successor.name).isDisabled(), "admin は owner の Role を変えられないはず");
   expect(await memberRow(successor.email).getByRole("button", { name: "退会", exact: true }).isDisabled(), "admin は owner を退会させられないはず");
-  await page.getByRole("region", { name: "所属する園" }).getByText("admin", { exact: true }).waitFor();
+  await page.getByRole("region", { name: "所属する園" }).getByText("副管理者", { exact: true }).waitFor();
   await step("members › 自分の Role で admin（確定）→ admin の権限で再表示", { screen: "members" });
 
   await logout();

@@ -19,7 +19,7 @@ export default async function gardenSwitchLeave({ page, step, login, seed, joinG
   await gardenSelect.waitFor();
   expect(await gardenSelect.getByRole("option").count() === 2, "所属する2つの園を選べるはず");
   await gardenSelect.selectOption(user.garden.organizationId);
-  await gardenPanel.getByText("owner", { exact: true }).waitFor();
+  await gardenPanel.getByText("園長（管理者）", { exact: true }).waitFor();
   await step("home › 「利用する園を選択」で owner の園", { screen: "home" });
 
   await page.getByRole("navigation").filter({ visible: true }).getByRole("link", { name: "園の管理", exact: true }).click();
@@ -53,7 +53,7 @@ export default async function gardenSwitchLeave({ page, step, login, seed, joinG
   await gardenSelect.selectOption(joined.organizationId);
   await leaveDialog.getByRole("button", { name: "破棄して園を切り替える", exact: true }).click();
   await leaveDialog.waitFor({ state: "hidden" });
-  await gardenPanel.getByText("member", { exact: true }).waitFor();
+  await gardenPanel.getByText("職員", { exact: true }).waitFor();
   await originalEmail.waitFor();
   expect(await originalEmail.inputValue() === "", "破棄して園を切り替えると入力は消えるはず");
   await step("mail › ボタン「破棄して園を切り替える」→ member の園で入力が空", { screen: "mail" });
