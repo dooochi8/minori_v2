@@ -290,9 +290,9 @@
   margin-top: 0;
 }
 
-.illust-compose-copy:active:not(:disabled),
-.illust-compose-secondary:active:not(:disabled),
-.illust-compose-generate:active:not(:disabled) {
+.illust-compose-copy:active,
+.illust-compose-secondary:active,
+.illust-compose-generate:active {
   transform: scale(0.97);
 }
 
@@ -447,9 +447,9 @@
     transition-duration: 0.01ms;
   }
 
-  .illust-compose-copy:active:not(:disabled),
-  .illust-compose-secondary:active:not(:disabled),
-  .illust-compose-generate:active:not(:disabled) {
+  .illust-compose-copy:active,
+  .illust-compose-secondary:active,
+  .illust-compose-generate:active {
     transform: none;
   }
 }

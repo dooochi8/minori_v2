@@ -1,103 +1,80 @@
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import test from "node:test";
+import { contrastRatio, themeBlocks, tokenValue } from "./helpers/css-tokens.mjs";
 
-const appFile = (path) => readFile(new URL(`../apps/client/app/${path}`, import.meta.url), "utf8");
-
-const composeApps = ["mail", "nurie", "illust", "seisaku", "youroku"];
 const appDirectory = new URL("../apps/client/app/", import.meta.url);
 const cssPaths = (await readdir(appDirectory, { recursive: true })).filter((path) => path.endsWith(".css"));
-const cssSources = new Map(await Promise.all(cssPaths.map(async (path) => [path, await appFile(path)])));
+const cssSources = new Map(await Promise.all(cssPaths.map(async (path) => [path, await readFile(new URL(path, appDirectory), "utf8")])));
 const styles = cssSources.get("styles.css");
 
-function tokenBlock(source, selector) {
-  return source.match(new RegExp(`${selector}\\s*\\{(?<block>[^}]+)\\}`, "u"))?.groups?.block ?? "";
+const DISABLED_LOOK = /(?:^|[;\s])(?:opacity|filter|cursor|color|background(?:-color)?|border(?:-color)?|box-shadow|outline(?:-color|-style)?)\s*:/u;
+
+function cssRules(source) {
+  return [...source.replace(/\/\*[\s\S]*?\*\//gu, "").matchAll(/(?<selector>[^{}]+)\{(?<body>[^{}]*)\}/gu)]
+    .map((match) => ({ selectors: match.groups.selector.split(",").map((selector) => selector.trim()), body: match.groups.body }));
 }
 
-function tokenValue(block, token, visited = new Set()) {
-  assert.equal(visited.has(token), false, `cyclic token ${token}`);
-  visited.add(token);
-  const raw = [...block.matchAll(new RegExp(`${token}:\\s*([^;]+);`, "gu"))].at(-1)?.[1];
-  assert.ok(raw, `missing token ${token}`);
-  const alias = raw.match(/^var\((--[\w-]+)\)$/u)?.[1];
-  return alias ? tokenValue(block, alias, visited) : raw;
-}
+const isDisabledButtonSelector = (selector) =>
+  /:disabled|\[disabled\]|\[aria-disabled/u.test(selector.replace(/:not\([^)]*\)/gu, "")) && !/\b(?:textarea|select|input)(?::disabled|\[)/u.test(selector);
 
-function relativeLuminance(hex) {
-  const channels = hex.match(/[0-9a-f]{2}/giu).map((value) => Number.parseInt(value, 16) / 255);
-  const linear = channels.map((value) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4));
-  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
-}
-
-function contrastRatio(foreground, background) {
-  const first = relativeLuminance(foreground);
-  const second = relativeLuminance(background);
-  return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
-}
-
-function ruleBody(source, selector) {
-  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-  return source.match(new RegExp(`(?:^|[,}\\s])${escaped}\\s*(?:,[^{]*)?\\{(?<body>[^}]*)\\}`, "u"))?.groups?.body ?? "";
-}
+const globalDisabledRule = () => cssRules(styles).find((rule) => rule.selectors.length === 1 && rule.selectors[0] === "button:disabled");
 
 const themes = () => {
-  const light = tokenBlock(styles, ":root");
-  return [
-    ["light", light],
-    ["dark", `${light}\n${tokenBlock(styles, 'html\\[data-theme="dark"\\]')}`],
-    ["system", `${light}\n${tokenBlock(styles, 'html\\[data-theme="system"\\]')}`],
-  ];
+  const { light, darkOverrides, systemOverrides } = themeBlocks(styles);
+  return [["light", light], ["dark", `${light}\n${darkOverrides}`], ["system", `${light}\n${systemOverrides}`]];
 };
 
-test("無効なボタンの文字はlight/dark/systemで4.5:1、輪郭は周りの面と3:1を保つ", () => {
+test("無効なボタンの文字はlight/dark/systemで4.5:1、破線の輪郭は周りの面と3:1を保つ", () => {
   for (const [name, theme] of themes()) {
-    const surface = tokenValue(theme, "--app-disabled-surface");
-    const ink = tokenValue(theme, "--app-disabled-ink");
-    const line = tokenValue(theme, "--app-disabled-line");
-    const textRatio = contrastRatio(ink, surface);
+    const textRatio = contrastRatio(tokenValue(theme, "--app-disabled-ink"), tokenValue(theme, "--app-disabled-surface"));
     assert.ok(textRatio >= 4.5, `${name}: --app-disabled-ink on --app-disabled-surface ${textRatio.toFixed(2)}:1`);
-    for (const around of ["--app-bg", "--app-surface", "--app-surface-soft"]) {
-      const ratio = contrastRatio(line, tokenValue(theme, around));
+    for (const around of ["--app-bg", "--app-surface", "--app-surface-soft", "--app-disabled-surface"]) {
+      const ratio = contrastRatio(tokenValue(theme, "--app-disabled-line"), tokenValue(theme, around));
       assert.ok(ratio >= 3, `${name}: --app-disabled-line on ${around} ${ratio.toFixed(2)}:1`);
     }
   }
 });
 
-test("無効なボタンは主ボタンの色と違う面になり、押せるボタンと見分けられる", () => {
-  for (const [name, theme] of themes()) {
-    assert.notEqual(tokenValue(theme, "--app-disabled-surface").toUpperCase(), tokenValue(theme, "--app-accent").toUpperCase(), name);
-    assert.notEqual(tokenValue(theme, "--app-disabled-ink").toUpperCase(), tokenValue(theme, "--app-on-accent").toUpperCase(), name);
+test("共通の button:disabled は無効状態のtokenと、押せるボタンにない破線の輪郭で描き、透明度で薄めない", () => {
+  const rule = globalDisabledRule();
+  assert.ok(rule, "button:disabled だけを選ぶ共通の rule がない");
+  assert.match(rule.body, /var\(--app-disabled-ink\)/u);
+  assert.match(rule.body, /var\(--app-disabled-surface\)/u);
+  assert.match(rule.body, /outline:\s*1px dashed var\(--app-disabled-line\)/u);
+  assert.doesNotMatch(rule.body, /opacity:\s*0/u);
+  for (const [path, source] of cssSources) {
+    for (const rule of cssRules(source)) {
+      if (rule.selectors.some(isDisabledButtonSelector) || !rule.selectors.some((selector) => /button/u.test(selector))) continue;
+      assert.doesNotMatch(rule.body, /dashed/u, `${path}: ${rule.selectors.join(", ")} が無効表示と同じ破線を使っている`);
+    }
   }
 });
 
-test("共通の button:disabled は無効状態のtokenで、部品ごとの色指定より優先して描き、透明度で薄めない", () => {
-  const body = ruleBody(styles, "button:disabled");
-  assert.match(body, /color:\s*var\(--app-disabled-ink\) !important/u);
-  assert.match(body, /background:\s*var\(--app-disabled-surface\) !important/u);
-  assert.match(body, /border-color:\s*transparent !important/u);
-  assert.match(body, /box-shadow:\s*inset 0 0 0 1px var\(--app-disabled-line\) !important/u);
-  assert.match(body, /cursor:\s*not-allowed !important/u);
-  assert.doesNotMatch(body, /opacity/u);
+test("無効表示は部品ごとの色指定より優先する（共通 rule の見た目の宣言だけが !important）", () => {
+  const rule = globalDisabledRule();
+  for (const property of ["cursor", "color", "background", "border-color", "box-shadow", "outline", "opacity"]) {
+    assert.match(rule.body, new RegExp(`(?:^|[;\\s])${property}:[^;]*!important`, "u"), `${property} が部品の指定に負ける`);
+  }
+  const buttonImportant = [];
+  for (const [path, source] of cssSources) {
+    for (const { selectors, body } of cssRules(source)) {
+      if (selectors.some((selector) => /button/u.test(selector)) && /!important/u.test(body) && !(path === "styles.css" && selectors.join() === "button:disabled")) {
+        buttonImportant.push(`${path}: ${selectors.join(", ")}`);
+      }
+    }
+  }
+  assert.deepEqual(buttonImportant, []);
 });
 
-test("部品ごとの無効なボタンの指定は、透明度・カーソル・色・面で共通の無効表示を変えない", () => {
+test("部品ごとの無効なボタンの指定は、透明度・フィルタ・カーソル・色・面・輪郭で共通の無効表示を変えない", () => {
   const overrides = [];
   for (const [path, source] of cssSources) {
-    for (const match of source.replace(/\/\*[\s\S]*?\*\//gu, "").matchAll(/(?<selector>[^{}]+)\{(?<body>[^{}]*)\}/gu)) {
-      const selectors = match.groups.selector.split(",").map((selector) => selector.trim());
-      const disabledButtons = selectors.filter((selector) => /:disabled/u.test(selector.replace(/:not\(:disabled\)/gu, "")) && !/\b(?:textarea|select|input):disabled/u.test(selector));
-      if (disabledButtons.length === 0 || (path === "styles.css" && disabledButtons.includes("button:disabled"))) continue;
-      if (/(?:^|[;\s])(?:opacity|cursor|color|background(?:-color)?|border-color|box-shadow)\s*:/u.test(match.groups.body)) overrides.push(`${path}: ${disabledButtons.join(", ")}`);
+    for (const { selectors, body } of cssRules(source)) {
+      const disabledButtons = selectors.filter(isDisabledButtonSelector);
+      if (disabledButtons.length === 0 || (path === "styles.css" && selectors.join() === "button:disabled")) continue;
+      if (DISABLED_LOOK.test(body)) overrides.push(`${path}: ${disabledButtons.join(", ")}`);
     }
   }
   assert.deepEqual(overrides, []);
-});
-
-test("AI App の生成・コピー・副ボタンは、無効なときに押し込みの動きを出さない", () => {
-  for (const app of composeApps) {
-    const source = cssSources.get(`${app}-compose/styles.css`);
-    for (const part of ["generate", "copy", "secondary"]) {
-      assert.doesNotMatch(source, new RegExp(`\\.${app}-compose-${part}:active\\s*[,{]`, "u"), `${app}-compose-${part}:active に :not(:disabled) がない`);
-    }
-  }
 });

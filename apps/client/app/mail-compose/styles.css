@@ -290,9 +290,9 @@
   margin-top: 0;
 }
 
-.mail-compose-copy:active:not(:disabled),
-.mail-compose-secondary:active:not(:disabled),
-.mail-compose-generate:active:not(:disabled) {
+.mail-compose-copy:active,
+.mail-compose-secondary:active,
+.mail-compose-generate:active {
   transform: scale(0.97);
 }
 
@@ -447,9 +447,9 @@
     transition-duration: 0.01ms;
   }
 
-  .mail-compose-copy:active:not(:disabled),
-  .mail-compose-secondary:active:not(:disabled),
-  .mail-compose-generate:active:not(:disabled) {
+  .mail-compose-copy:active,
+  .mail-compose-secondary:active,
+  .mail-compose-generate:active {
     transform: none;
   }
 }

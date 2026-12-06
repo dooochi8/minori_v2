@@ -27,7 +27,7 @@ function channels(color) {
 async function look(locator) {
   return locator.evaluate((element) => {
     const style = getComputedStyle(element);
-    return { background: style.backgroundColor, color: style.color, opacity: style.opacity, cursor: style.cursor };
+    return { background: style.backgroundColor, color: style.color, opacity: style.opacity, cursor: style.cursor, outline: style.outlineStyle };
   });
 }
 
@@ -41,6 +41,7 @@ export default async function disabledButtons({ page, run, step, login, account,
   const expectDisabledLook = (name, disabled, enabled) => {
     expect(disabled.opacity === "1", `${name}: 透明度で薄めず不透明のはず: ${disabled.opacity}`);
     expect(disabled.cursor === "not-allowed", `${name}: カーソルが押せない表示でない: ${disabled.cursor}`);
+    expect(disabled.outline === "dashed", `${name}: 押せるボタンにない破線の輪郭がない: ${disabled.outline}`);
     expect(disabled.background !== enabled.background, `${name}: 押せる主ボタンと同じ面の色: ${disabled.background}`);
     const ratio = contrast(channels(disabled.color), channels(disabled.background));
     expect(ratio >= 4.5, `${name}: 文字と面のコントラストが ${ratio.toFixed(2)}:1`);
@@ -58,15 +59,15 @@ export default async function disabledButtons({ page, run, step, login, account,
     await page.getByLabel("受信したメール").fill("園庭開放は中止です。振替日は未定です。");
     await page.getByLabel("返信で伝える要点").fill("了解した。振替日が決まってから案内する。");
     const proceed = page.getByRole("button", { name: "確認へ進む", exact: true });
-    const enabledPrimary = await look(proceed);
+    const primaryLook = await look(proceed);
     await proceed.click();
     await page.getByRole("button", { name: "確認して続ける", exact: true }).click();
     await page.getByRole("heading", { name: "この機能はまだ公開されていません", exact: true }).waitFor();
     const generate = page.getByRole("button", { name: "返信文面を生成（準備中）", exact: true });
     expect(await generate.isDisabled(), "生成できない環境では生成ボタンを押せないはず");
-    const mailRatio = expectDisabledLook(`${theme.label} mail › 返信文面を生成（準備中）`, await look(generate), enabledPrimary);
+    const mailRatio = expectDisabledLook(`${theme.label} mail › 返信文面を生成（準備中）`, await look(generate), primaryLook);
     await generate.scrollIntoViewIfNeeded();
-    await step(`${theme.label}: mail › ボタン「返信文面を生成（準備中）」→ 灰色の面と輪郭、文字と面 ${mailRatio.toFixed(2)}:1、押せる主ボタンと別の色`, { screen: "mail", fullPage: false });
+    await step(`${theme.label}: mail › ボタン「返信文面を生成（準備中）」→ 灰色の面と破線の輪郭、文字と面 ${mailRatio.toFixed(2)}:1、押せる主ボタンと別の色`, { screen: "mail", fullPage: false });
 
     await page.goto("/image-prep");
     await page.getByRole("heading", { name: "画像を準備する", exact: true }).waitFor();
@@ -74,18 +75,18 @@ export default async function disabledButtons({ page, run, step, login, account,
     const clear = page.getByRole("button", { name: "選択を解除", exact: true });
     expect(await upload.isDisabled(), "画像を選ぶ前はアップロードできないはず");
     expect(await clear.isDisabled(), "画像を選ぶ前は選択を解除できないはず");
-    const uploadRatio = expectDisabledLook(`${theme.label} image-prep › この園へアップロード`, await look(upload), enabledPrimary);
-    const clearRatio = expectDisabledLook(`${theme.label} image-prep › 選択を解除`, await look(clear), enabledPrimary);
+    const uploadRatio = expectDisabledLook(`${theme.label} image-prep › この園へアップロード`, await look(upload), primaryLook);
+    const clearRatio = expectDisabledLook(`${theme.label} image-prep › 選択を解除`, await look(clear), primaryLook);
     await upload.scrollIntoViewIfNeeded();
-    await step(`${theme.label}: image-prep › 画像を選ぶ前の「この園へアップロード」${uploadRatio.toFixed(2)}:1・「選択を解除」${clearRatio.toFixed(2)}:1 → どちらも灰色の無効表示`, { screen: "image-prep", fullPage: false });
+    await step(`${theme.label}: image-prep › 画像を選ぶ前の「この園へアップロード」${uploadRatio.toFixed(2)}:1・「選択を解除」${clearRatio.toFixed(2)}:1 → どちらも灰色の面と破線の輪郭`, { screen: "image-prep", fullPage: false });
 
     await page.goto("/members");
     const exit = page.getByRole("button", { name: "退会", exact: true });
     await exit.waitFor();
     expect(await exit.isDisabled(), "園で唯一の owner は退会できないはず");
-    const exitRatio = expectDisabledLook(`${theme.label} members › 退会`, await look(exit), enabledPrimary);
+    const exitRatio = expectDisabledLook(`${theme.label} members › 退会`, await look(exit), primaryLook);
     await exit.scrollIntoViewIfNeeded();
-    await step(`${theme.label}: members › 唯一の owner の「退会」${exitRatio.toFixed(2)}:1 → 危険色ではなく灰色の無効表示`, { screen: "members", fullPage: false });
+    await step(`${theme.label}: members › 唯一の owner の「退会」${exitRatio.toFixed(2)}:1 → 危険色ではなく灰色の面と破線の輪郭`, { screen: "members", fullPage: false });
 
     await page.goto("/");
     await page.getByRole("heading", { name: /おかえりなさい。/u }).waitFor();
@@ -93,9 +94,11 @@ export default async function disabledButtons({ page, run, step, login, account,
     const comingSoonCount = await comingSoon.count();
     if (comingSoonCount > 0) {
       const first = comingSoon.first();
-      const soonRatio = expectDisabledLook(`${theme.label} home › 準備中`, await look(first), enabledPrimary);
+      const soonRatio = expectDisabledLook(`${theme.label} home › 準備中`, await look(first), primaryLook);
       await first.scrollIntoViewIfNeeded();
-      await step(`${theme.label}: home › AI App カードの「準備中」${comingSoonCount}件 ${soonRatio.toFixed(2)}:1 → 灰色の無効表示`, { screen: "home", fullPage: false });
+      await step(`${theme.label}: home › AI App カードの「準備中」${comingSoonCount}件 ${soonRatio.toFixed(2)}:1 → 灰色の面と破線の輪郭`, { screen: "home", fullPage: false });
+    } else {
+      await step(`${theme.label}: home › 「準備中」のカードがないため、ホームの無効なボタンは確かめていない`, { screen: "home", fullPage: false });
     }
   }
 

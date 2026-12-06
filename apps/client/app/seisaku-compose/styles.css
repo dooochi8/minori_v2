@@ -290,9 +290,9 @@
   margin-top: 0;
 }
 
-.seisaku-compose-copy:active:not(:disabled),
-.seisaku-compose-secondary:active:not(:disabled),
-.seisaku-compose-generate:active:not(:disabled) {
+.seisaku-compose-copy:active,
+.seisaku-compose-secondary:active,
+.seisaku-compose-generate:active {
   transform: scale(0.97);
 }
 
@@ -447,9 +447,9 @@
     transition-duration: 0.01ms;
   }
 
-  .seisaku-compose-copy:active:not(:disabled),
-  .seisaku-compose-secondary:active:not(:disabled),
-  .seisaku-compose-generate:active:not(:disabled) {
+  .seisaku-compose-copy:active,
+  .seisaku-compose-secondary:active,
+  .seisaku-compose-generate:active {
     transform: none;
   }
 }
