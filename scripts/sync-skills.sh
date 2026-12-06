@@ -50,7 +50,7 @@ for name in "${skills[@]}"; do
   entry="$link_root/$name"
   if [[ ! -L "$entry" ]]; then
     if [[ "$mode" == --check ]]; then
-      echo "missing link: $entry" >&2
+      echo "missing link: $entry (run: bash scripts/sync-skills.sh)" >&2
       status=1
     else
       ln -s "../../.agents/skills/$name" "$entry"
