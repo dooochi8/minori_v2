@@ -32,7 +32,6 @@ async function look(locator) {
 }
 
 export default async function disabledButtons({ page, run, step, login, account, options, expect }) {
-  expect(!run.synthetic, "生成できない環境の表示を見るため、--synthetic なしの run で実行する");
   const user = account(options.as);
   expect(user.verified && user.garden, "seed-user --verified --garden <園名> で作った利用者が必要");
   expect(await login(user) === 200, "ログインに失敗した");
@@ -60,14 +59,20 @@ export default async function disabledButtons({ page, run, step, login, account,
     await page.getByLabel("返信で伝える要点").fill("了解した。振替日が決まってから案内する。");
     const proceed = page.getByRole("button", { name: "確認へ進む", exact: true });
     const primaryLook = await look(proceed);
-    await proceed.click();
-    await page.getByRole("button", { name: "確認して続ける", exact: true }).click();
-    await page.getByRole("heading", { name: "この機能はまだ公開されていません", exact: true }).waitFor();
-    const generate = page.getByRole("button", { name: "返信文面を生成（準備中）", exact: true });
-    expect(await generate.isDisabled(), "生成できない環境では生成ボタンを押せないはず");
-    const mailRatio = expectDisabledLook(`${theme.label} mail › 返信文面を生成（準備中）`, await look(generate), primaryLook);
+    const generateName = run.synthetic ? "返信文面を生成" : "返信文面を生成（準備中）";
+    const generate = page.getByRole("button", { name: generateName, exact: true });
+    if (run.synthetic) {
+      expect(await generate.isDisabled(), "確認の前は生成ボタンを押せないはず");
+    } else {
+      await proceed.click();
+      await page.getByRole("button", { name: "確認して続ける", exact: true }).click();
+      await page.getByRole("heading", { name: "この機能はまだ公開されていません", exact: true }).waitFor();
+      expect(await generate.isDisabled(), "生成できない環境では生成ボタンを押せないはず");
+    }
+    const mailRatio = expectDisabledLook(`${theme.label} mail › ${generateName}`, await look(generate), primaryLook);
     await generate.scrollIntoViewIfNeeded();
-    await step(`${theme.label}: mail › ボタン「返信文面を生成（準備中）」→ 灰色の面と破線の輪郭、文字と面 ${mailRatio.toFixed(2)}:1、押せる主ボタンと別の色`, { screen: "mail", fullPage: false });
+    const mailState = run.synthetic ? "確認の前" : "生成できない環境で確認したあと";
+    await step(`${theme.label}: mail › ${mailState}のボタン「${generateName}」→ 灰色の面と破線の輪郭、文字と面 ${mailRatio.toFixed(2)}:1、押せる主ボタンと別の色`, { screen: "mail", fullPage: false });
 
     await page.goto("/image-prep");
     await page.getByRole("heading", { name: "画像を準備する", exact: true }).waitFor();
