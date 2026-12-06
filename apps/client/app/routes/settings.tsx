@@ -9,7 +9,7 @@ import { shellGardenStatus } from "../garden-model";
 export function meta() {
   return [
     { title: "設定 | minori" },
-    { name: "description", content: "minoriの表示とSessionの設定" },
+    { name: "description", content: "minoriの表示とログイン状態の設定" },
   ];
 }
 
@@ -41,7 +41,7 @@ export default function Settings() {
       <header className="settings-heading">
         <p className="eyebrow">PREFERENCES</p>
         <h1>設定</h1>
-        <p>表示方法と、この端末のSessionを管理します。</p>
+        <p>表示方法と、この端末のログイン状態を管理します。</p>
       </header>
 
       <div className="settings-grid">
@@ -51,7 +51,7 @@ export default function Settings() {
             <div>
               <p className="step-label">USAGE</p>
               <h2 id="usage-settings-title">園の利用状況</h2>
-              <p>当月のクレジット・残枠・原価の記録を確認できます。owner・admin向けの読み取り専用画面です。</p>
+              <p>当月のクレジット・残枠・原価の記録を確認できます。園長（管理者）と副管理者向けの読み取り専用画面です。</p>
               <Link className="secondary-button settings-card__link" to="/usage">利用状況を確認する</Link>
             </div>
           </section>
@@ -92,7 +92,7 @@ export default function Settings() {
                 </label>
               ))}
             </fieldset>
-            <p className="settings-note">テーマ設定はこの端末に保存します。ログイン情報のTokenはJavaScriptの保存領域に残しません。</p>
+            <p className="settings-note">テーマ設定はこの端末に保存します。ログイン情報は画面から読み取れる保存領域に残しません。</p>
           </div>
         </section>
 
@@ -103,7 +103,7 @@ export default function Settings() {
           <div>
             <p className="step-label">SESSION</p>
             <h2 id="session-settings-title">ログアウト</h2>
-            <p>このブラウザのSessionを終了します。他の端末のSessionには影響しません。</p>
+            <p>このブラウザからログアウトします。他の端末のログイン状態には影響しません。</p>
             <SignOutButton onSignedOut={session.markSignedOut} />
           </div>
         </section>

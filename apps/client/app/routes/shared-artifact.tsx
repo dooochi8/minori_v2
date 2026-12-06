@@ -61,7 +61,7 @@ export default function SharedArtifact() {
           </section>
         ) : null}
         {gardens.state.kind === "loading" ? (
-          <AiResultMessage title="園のSessionを確認しています…" />
+          <AiResultMessage title="園とログイン状態を確認しています…" />
         ) : gardens.state.kind === "failed" ? (
           <AiResultMessage title="園情報を確認できません" tone="error">
             <span>接続を確認して、もう一度お試しください。</span>

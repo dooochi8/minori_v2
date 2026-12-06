@@ -222,7 +222,7 @@ export function createSessionAttemptGuard() {
 }
 
 const SESSION_ERROR_MESSAGE =
-  "Sessionを確認できませんでした。接続を確認して再度お試しください。";
+  "ログイン状態を確認できませんでした。接続を確認して再度お試しください。";
 
 function isAuthenticatedSession(
   value: unknown,

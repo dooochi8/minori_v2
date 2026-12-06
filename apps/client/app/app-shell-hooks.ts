@@ -113,7 +113,7 @@ export function useSession() {
       ) {
         setState({
           kind: "error",
-          message: "Sessionを確認できませんでした。接続を確認して再度お試しください。",
+          message: "ログイン状態を確認できませんでした。接続を確認して再度お試しください。",
         });
       }
     });
@@ -160,7 +160,7 @@ export function useSession() {
       tracker.isGenerationCurrent(trackerGeneration),
     )) {
       markSignedOut(
-        "Sessionの有効期限が切れました。ログインし直してください。",
+        "ログインの有効期限が切れました。ログインし直してください。",
         captured.ticket,
       );
     }

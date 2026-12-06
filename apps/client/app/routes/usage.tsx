@@ -66,11 +66,11 @@ export default function Usage() {
         <header className="settings-heading">
           <Link to="/settings" className="usage-back">設定に戻る</Link>
           <p className="eyebrow">USAGE</p><h1>利用状況</h1>
-          <p>園のowner・admin向けに、当月の利用枠と原価の記録を表示します。</p>
+          <p>園長（管理者）と副管理者向けに、当月の利用枠と原価の記録を表示します。</p>
         </header>
         <GardenSelector state={gardens.state} onSelect={gardens.choose} onRetry={gardens.refresh} />
         {selected ? selected.role === "member" ? (
-          <p className="usage-message">この園の利用状況はowner・adminのみ確認できます。別の園を選ぶか、園の管理者にご確認ください。</p>
+          <p className="usage-message">この園の利用状況は園長（管理者）と副管理者のみ確認できます。別の園を選ぶか、園の管理者にご確認ください。</p>
         ) : (
           <UsagePanel key={JSON.stringify([userId, selected.id, selected.role])}
             organizationId={selected.id} userId={userId} onUnauthorized={session.refresh} />

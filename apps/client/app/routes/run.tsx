@@ -18,11 +18,11 @@ export function meta() {
 
 function detailErrorTitle(reason: string): string {
   switch (reason) {
-    case "unauthorized": return "Sessionの有効期限が切れています";
+    case "unauthorized": return "ログインの有効期限が切れています";
     case "forbidden": return "このAI結果を表示する権限がありません";
     case "not_found": return "AI結果が見つかりません";
     case "unavailable": return "AI結果に接続できません";
-    case "identity_mismatch": return "現在のSessionと結果の主体が一致しません";
+    case "identity_mismatch": return "ログイン中のアカウントと結果の作成者が一致しません";
     default: return "AI結果を表示できません";
   }
 }
@@ -72,7 +72,7 @@ export default function Run() {
           </section>
         ) : null}
         {gardens.state.kind === "loading" ? (
-          <AiResultMessage title="園のSessionを確認しています…" />
+          <AiResultMessage title="園とログイン状態を確認しています…" />
         ) : gardens.state.kind === "failed" ? (
           <AiResultMessage title="園情報を確認できません" tone="error">
             <span>接続を確認して、もう一度お試しください。</span>

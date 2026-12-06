@@ -1,15 +1,7 @@
 import "./garden.css";
 
-import {
-  type GardenRole,
-  type GardenState,
-} from "./garden-model";
-
-const ROLE_LABELS: Record<GardenRole, string> = {
-  owner: "owner",
-  admin: "admin",
-  member: "member",
-};
+import { type GardenState } from "./garden-model";
+import { ROLE_LABELS } from "./role-labels";
 
 export interface GardenSelectorProps {
   readonly state: GardenState;

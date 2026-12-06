@@ -57,7 +57,7 @@ function copyStateMessage(state: CopyState | null): string | null {
 function sourceErrorMessage(reason: AiRunPageError): string {
   switch (reason) {
     case "unauthorized":
-      return "Sessionの有効期限が切れたため、元の結果を確認できません。";
+      return "ログインの有効期限が切れたため、元の結果を確認できません。";
     case "forbidden":
     case "identity_mismatch":
       return "現在の本人・園の範囲では元の結果を確認できません。";
@@ -446,7 +446,7 @@ export function MailComposeForm({
         </div>
 
         <p className="mail-compose-privacy" id="mail-privacy-note">
-          生成を実行すると、入力した材料を処理に送信します。入力材料と生成前の手動編集は再読み込みで失われます。生成後の下書きは自動保存し、同じ結果から再取得できます。画面移動・園切替は確認し、Session失効時は安全のため画面の内容を破棄します。個人情報は必要最小限にしてください。
+          生成を実行すると、入力した材料を処理に送信します。入力材料と生成前の手動編集は再読み込みで失われます。生成後の下書きは自動保存し、同じ結果から再取得できます。画面移動・園切替は確認し、ログインが切れたときは安全のため画面の内容を破棄します。個人情報は必要最小限にしてください。
         </p>
         {check.error !== null ? <p className="form-message form-message--error" role="alert">{check.error}</p> : null}
         {check.phase === "input" ? (

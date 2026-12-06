@@ -65,7 +65,7 @@
         ],
         "buttons": [
           "この端末からログアウト",
-          "すべてのSessionを失効",
+          "すべての端末からログアウト",
           "もう一度確認する"
         ],
         "labels": [
@@ -125,7 +125,7 @@
       "path": "/settings",
       "module": "apps/client/app/routes/settings.tsx",
       "title": "設定 | minori",
-      "description": "minoriの表示とSessionの設定",
+      "description": "minoriの表示とログイン状態の設定",
       "features": [],
       "recipes": [
         ".agents/skills/verify/features/settings-usage.md"
@@ -221,9 +221,9 @@
           "もう一度確認する"
         ],
         "labels": [
-          "さんのRole",
+          "さんの役割",
           "招待先メールアドレス",
-          "付与するRole"
+          "付与する役割"
         ],
         "ariaLabels": [],
         "links": []
@@ -249,7 +249,7 @@
         "headings": [
           "園への招待があります",
           "園への招待を確認",
-          "招待Tokenを確認できません"
+          "招待リンクを確認できません"
         ],
         "buttons": [
           "もう一度確認する",
@@ -608,9 +608,9 @@
           "版として保存"
         ],
         "labels": [
-          "ownerとadmin",
           "いまの下書き",
           "園の全員",
+          "園長（管理者）と副管理者",
           "画面確認用の合成結果",
           "共有する範囲",
           "入力"

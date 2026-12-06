@@ -75,7 +75,7 @@
 - 専用部品: —
 - 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/phrase-text.tsx`
 - 見出し: `ことばを育てる場所へ、 おかえりなさい。`、`さん`、`ログイン`、`ログイン状態を確認しています…`、`端末の下書きを確認できません`
-- ボタン: `この端末からログアウト`、`すべてのSessionを失効`、`もう一度確認する`
+- ボタン: `この端末からログアウト`、`すべての端末からログアウト`、`もう一度確認する`
 - ラベル: `すべての端末からログアウト`、`パスワード`、`メールアドレス`
 - aria-label: —
 - リンク先: `/`、`/login`、`/register`
@@ -96,7 +96,7 @@
 ### `settings` — 設定 | minori
 
 - パス: `/settings`
-- 説明: minoriの表示とSessionの設定
+- 説明: minoriの表示とログイン状態の設定
 - モジュール: `apps/client/app/routes/settings.tsx`
 - 専用部品: —
 - 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/phrase-text.tsx`
@@ -128,7 +128,7 @@
 - 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/phrase-text.tsx`
 - 見出し: `メンバー`、`メンバーを招待`、`園の管理`、`招待履歴`
 - ボタン: `もう一度確認する`
-- ラベル: `さんのRole`、`招待先メールアドレス`、`付与するRole`
+- ラベル: `さんの役割`、`招待先メールアドレス`、`付与する役割`
 - aria-label: —
 - リンク先: —
 
@@ -139,7 +139,7 @@
 - モジュール: `apps/client/app/routes/invitation.tsx`
 - 専用部品: —
 - 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/phrase-text.tsx`
-- 見出し: `園への招待があります`、`園への招待を確認`、`招待Tokenを確認できません`
+- 見出し: `園への招待があります`、`園への招待を確認`、`招待リンクを確認できません`
 - ボタン: `もう一度確認する`、`招待を受け入れる`
 - ラベル: —
 - aria-label: —
@@ -219,7 +219,7 @@
 - 共通部品: `apps/client/app/phrase-text.tsx`
 - 見出し: `フォームの共通画面`、`共有した内容`、`個人情報の確認`、`編集と版`
 - ボタン: `この版に戻す`、`コピー`、`確認して続ける`、`確認へ進む`、`共有する`、`再生成`、`新しく作成`、`途中結果は表示しない`、`入力に戻る`、`版として保存`
-- ラベル: `ownerとadmin`、`いまの下書き`、`園の全員`、`画面確認用の合成結果`、`共有する範囲`、`入力`
+- ラベル: `いまの下書き`、`園の全員`、`園長（管理者）と副管理者`、`画面確認用の合成結果`、`共有する範囲`、`入力`
 - aria-label: —
 - リンク先: `/`
 

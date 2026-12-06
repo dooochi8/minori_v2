@@ -10,6 +10,7 @@ import {
   MANAGEMENT_ROLES,
   parseManagementRole,
   type InvitationRole,
+  type InvitationStatus,
   type ManagementMember,
   type ManagementRole,
   type MutationResult,
@@ -24,6 +25,7 @@ import {
   type MemberControls,
 } from "../invitations/member-controls";
 import { useManagement, type ManagementState } from "../invitations/hooks";
+import { ROLE_LABELS } from "../role-labels";
 
 export function meta() {
   return [
@@ -32,12 +34,19 @@ export function meta() {
   ];
 }
 
+const INVITATION_STATUS_LABELS: Readonly<Record<InvitationStatus, string>> = {
+  pending: "受け入れ待ち",
+  accepted: "受け入れ済み",
+  expired: "期限切れ",
+  revoked: "取消済み",
+};
+
 const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/u;
 
 function mutationMessage(result: MutationResult): { kind: "ok" | "error"; text: string } {
   switch (result.kind) {
     case "ok": return { kind: "ok", text: result.replayed ? "前回の操作結果を反映しました。" : "操作を反映しました。" };
-    case "unauthorized": return { kind: "error", text: "Sessionの有効期限が切れました。ログインし直してください。" };
+    case "unauthorized": return { kind: "error", text: "ログインの有効期限が切れました。ログインし直してください。" };
     case "forbidden": return { kind: "error", text: "この操作を行う権限がありません。" };
     case "conflict":
       if (result.state === "already_member") return { kind: "error", text: "このメールアドレスはすでに所属しています。" };
@@ -46,7 +55,7 @@ function mutationMessage(result: MutationResult): { kind: "ok" | "error"; text: 
     case "rate_limited": return { kind: "error", text: "再送間隔が短すぎます。しばらく待ってください。" };
     case "delivery_unavailable": return { kind: "error", text: "配送設定が未接続のため、招待を送信できません。" };
     case "unavailable": return { kind: "error", text: "所属情報を現在利用できません。" };
-    case "stale": return { kind: "error", text: "園またはSessionが切り替わったため結果を破棄しました。" };
+    case "stale": return { kind: "error", text: "園またはログイン状態が切り替わったため結果を破棄しました。" };
     case "failed": return { kind: "error", text: result.message };
   }
 }
@@ -60,7 +69,7 @@ function ManagementStatus({ state, onRetry }: { state: ManagementState; onRetry:
     return <div className="management-status" role="status" aria-live="polite"><p>園の管理情報を確認しています…</p></div>;
   }
   if (state.kind === "forbidden") {
-    return <div className="management-status management-status--error" role="alert"><p>園の管理画面はownerまたはadminのみ利用できます。</p></div>;
+    return <div className="management-status management-status--error" role="alert"><p>園の管理画面は園長（管理者）または副管理者のみ利用できます。</p></div>;
   }
   if (state.kind === "failed") {
     return <div className="management-status management-status--error" role="alert"><p>{state.message}</p><button type="button" onClick={onRetry}>もう一度確認する</button></div>;
@@ -150,17 +159,17 @@ function InvitationForm({
         />
       </label>
       <label className="management-field">
-        <span>付与するRole</span>
+        <span>付与する役割</span>
         <select value={role} onChange={(event) => {
           const nextRole = event.currentTarget.value as InvitationRole;
           roleValueRef.current = nextRole;
           setRole(nextRole);
         }} disabled={busy}>
-          <option value="member">member</option>
-          <option value="admin">admin</option>
+          <option value="member">{ROLE_LABELS.member}</option>
+          <option value="admin">{ROLE_LABELS.admin}</option>
         </select>
       </label>
-      <p className="management-form-note">招待は7日間有効です。再送すると前のTokenは無効になります。</p>
+      <p className="management-form-note">招待は7日間有効です。再送すると前の招待リンクは使えなくなります。</p>
       {message ? <p className={`management-form-message${message.kind === "error" ? " management-form-message--error" : ""}`} role={message.kind === "error" ? "alert" : "status"}>{message.text}</p> : null}
       <button type="submit" disabled={busy}>{busy ? "送信しています…" : "招待を送信"}</button>
     </form>
@@ -215,9 +224,9 @@ function MemberRow({
         {message ? <span className={message.kind === "error" ? "management-form-message--error" : "management-form-message"} role={message.kind === "error" ? "alert" : "status"}>{message.text}</span> : null}
       </div>
       <label className="management-field">
-        <span className="sr-only">{member.name}さんのRole</span>
+        <span className="sr-only">{member.name}さんの役割</span>
         <select value={member.role} onChange={(event) => void changeRole(parseManagementRole(event.currentTarget.value) ?? member.role)} disabled={controls.role.kind !== "editable" || roleBusy} aria-describedby={describedBy}>
-          {roleOptions.map((role) => <option key={role} value={role}>{role}</option>)}
+          {roleOptions.map((role) => <option key={role} value={role}>{ROLE_LABELS[role]}</option>)}
         </select>
       </label>
       <div className="management-row__actions">
@@ -233,7 +242,7 @@ function InvitationRow({
   onRevoke,
   pending,
 }: {
-  invitation: { id: string; email: string; role: InvitationRole; status: string; expiresAt: string; deliveryStatus?: string };
+  invitation: { id: string; email: string; role: InvitationRole; status: InvitationStatus; expiresAt: string; deliveryStatus?: string };
   onResend: (id: string) => Promise<MutationResult>;
   onRevoke: (id: string) => Promise<MutationResult>;
   pending: (key: string) => boolean;
@@ -255,7 +264,7 @@ function InvitationRow({
     <li className="management-row management-invitation-row">
       <div className="management-row__identity">
         <strong>{invitation.email}</strong>
-        <span>{invitation.role} · {invitation.status} · {expires}まで</span>
+        <span>{ROLE_LABELS[invitation.role]} · {INVITATION_STATUS_LABELS[invitation.status]} · {expires}まで</span>
         {message ? <span className={message.kind === "error" ? "management-form-message--error" : "management-form-message"} role={message.kind === "error" ? "alert" : "status"}>{message.text}</span> : null}
       </div>
       <span className={`management-badge${invitation.deliveryStatus === "failed" ? " management-badge--failed" : ""}`}>{invitation.deliveryStatus === "failed" ? "配送失敗" : invitation.deliveryStatus === "sent" ? "配送済み" : invitation.deliveryStatus === "queued" ? "配送待ち" : "配送状況未確認"}</span>

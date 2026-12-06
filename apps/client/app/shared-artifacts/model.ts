@@ -139,7 +139,7 @@ export function sharedArtifactAuthorLabel(author: TextShare["author_display"]): 
 }
 
 export function sharedArtifactVisibilityLabel(visibility: TextShare["visibility"]): string {
-  return visibility === "organization" ? "園全員" : "owner・admin限定";
+  return visibility === "organization" ? "園全員" : "園長（管理者）と副管理者のみ";
 }
 
 export function sharedArtifactView(share: ActiveTextShare): TextResultView {

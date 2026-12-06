@@ -102,7 +102,7 @@ export function VersionSharePanel({
             checked={visibility === "managers"}
             onChange={() => setVisibility("managers")}
           />
-          ownerとadmin
+          園長（管理者）と副管理者
         </label>
         <button type="button" disabled={disabled} onClick={() => onShare(visibility)}>共有する</button>
       </fieldset>
@@ -110,7 +110,7 @@ export function VersionSharePanel({
       {snapshot !== null ? (
         <section aria-labelledby="shared-form-snapshot">
           <h3 id="shared-form-snapshot">共有した内容</h3>
-          <p>{snapshot.visibility === "organization" ? "園の全員" : "ownerとadmin"}</p>
+          <p>{snapshot.visibility === "organization" ? "園の全員" : "園長（管理者）と副管理者"}</p>
           <p className="shared-form-draft">{snapshot.text}</p>
           <p>共有した内容はここで固定します。会話、入力、プロンプトは含めていません。</p>
         </section>

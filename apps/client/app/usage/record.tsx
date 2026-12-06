@@ -83,7 +83,7 @@ export function UsageUnavailable({ forbidden, onRetry }: { forbidden: boolean; o
   return (
     <section className="usage-message" aria-labelledby="usage-error-title">
       <h2 id="usage-error-title" role="alert">{forbidden ? "この園の利用状況を表示する権限がありません" : "利用状況を取得できません"}</h2>
-      <p>{forbidden ? "ownerまたはadminの権限が必要です。園の選択と所属状態を確認してください。" : "時間をおいて、もう一度取得してください。"}</p>
+      <p>{forbidden ? "園長（管理者）または副管理者の権限が必要です。園の選択と所属状態を確認してください。" : "時間をおいて、もう一度取得してください。"}</p>
       <button type="button" className="secondary-button" onClick={onRetry}>もう一度取得する</button>
     </section>
   );

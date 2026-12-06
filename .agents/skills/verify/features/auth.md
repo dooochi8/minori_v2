@@ -14,7 +14,7 @@ screens: login, register, verify-email, legal
 - `auth-register-invalid` 不正なメール形式を `role=alert` で拒否し、受付を出さない。
 - `auth-login-unverified` 未確認アカウントのログインを403で拒否し、Cookie を発行しない。
 - `auth-login` 確認済みアカウントでログインし、`/login` に「SIGNED IN」とお名前を表示する。主ボタンのリンク「ホームへ進む」で `/` を開く。
-- `auth-signout` 「この端末からログアウト」「すべてのSessionを失効」でSessionを終える。
+- `auth-signout` 「この端末からログアウト」「すべての端末からログアウト」でログイン状態を終える。
 - `auth-verify-email` 確認リンクの `/verify-email` で確認を完了する。
 - `auth-consent-register` 登録フォームの同意チェック（既定は未選択）がないと登録できない。同意した文書の種類・版・日時を記録する。
 - `auth-consent-withdraw` `/settings` のカード「利用規約とプライバシー」で同意を撤回すると、全端末からログアウトする。
