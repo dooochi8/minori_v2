@@ -75,7 +75,9 @@
 .management-card button:disabled,
 .management-invite-form button:disabled {
   cursor: not-allowed;
-  opacity: 0.58;
+  color: var(--app-disabled-ink);
+  background: var(--app-disabled-surface);
+  box-shadow: inset 0 0 0 1px var(--app-disabled-line);
 }
 
 .management-grid {

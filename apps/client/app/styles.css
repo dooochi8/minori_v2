@@ -56,6 +56,9 @@
   --app-error-border: var(--status-error);
   --app-danger-hover: #E89185;
   --app-danger-active: #D47163;
+  --app-disabled-surface: var(--neutral-gray-light);
+  --app-disabled-ink: var(--neutral-gray-dark);
+  --app-disabled-line: #767676;
   --app-card-shadow: 0 0.7rem 2.5rem rgb(93 78 71 / 5%);
   --app-list-shadow: 0 0.55rem 2rem rgb(93 78 71 / 5%);
   --app-shadow: 0 1.4rem 4rem rgb(93 78 71 / 9%);
@@ -91,6 +94,9 @@ html[data-theme="dark"] {
   --app-status-error: var(--app-error-ink);
   --app-error-surface: var(--app-error-bg);
   --app-error-border: #F7B4A9;
+  --app-disabled-surface: #4A3F39;
+  --app-disabled-ink: #D5CAC2;
+  --app-disabled-line: #968780;
   --app-card-shadow: 0 0.7rem 2.5rem rgb(0 0 0 / 16%);
   --app-list-shadow: 0 0.55rem 2rem rgb(0 0 0 / 16%);
   --app-shadow: 0 1.4rem 4rem rgb(0 0 0 / 20%);
@@ -123,6 +129,9 @@ html[data-theme="dark"] {
     --app-status-error: var(--app-error-ink);
     --app-error-surface: var(--app-error-bg);
     --app-error-border: #F7B4A9;
+    --app-disabled-surface: #4A3F39;
+    --app-disabled-ink: #D5CAC2;
+    --app-disabled-line: #968780;
     --app-card-shadow: 0 0.7rem 2.5rem rgb(0 0 0 / 16%);
     --app-list-shadow: 0 0.55rem 2rem rgb(0 0 0 / 16%);
     --app-shadow: 0 1.4rem 4rem rgb(0 0 0 / 20%);
@@ -339,7 +348,14 @@ select:focus-visible {
   outline-offset: 0.2rem;
 }
 
-button:disabled,
+button:disabled {
+  cursor: not-allowed;
+  color: var(--app-disabled-ink);
+  background: var(--app-disabled-surface);
+  border-color: transparent;
+  box-shadow: inset 0 0 0 1px var(--app-disabled-line);
+}
+
 input:disabled {
   cursor: wait;
   opacity: 0.66;
