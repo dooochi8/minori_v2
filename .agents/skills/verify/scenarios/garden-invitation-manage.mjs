@@ -75,6 +75,6 @@ export default async function gardenInvitationManage({ page, run, step, login, l
   await step("invitation › 再送後の新しいリンクで「招待を受け入れる」→ 受け入れ完了", { screen: "invitation" });
 
   await page.goto("/members");
-  await page.getByRole("alert").filter({ hasText: "園の管理画面は園長（管理者）または副管理者のみ利用できます。" }).waitFor();
+  await page.getByRole("alert").filter({ hasText: "園の管理画面は園長（管理者）と副管理者のみ利用できます。" }).waitFor();
   await step("members › member で開く → 管理画面を見せない", { screen: "members" });
 }

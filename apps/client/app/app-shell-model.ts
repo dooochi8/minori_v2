@@ -221,7 +221,7 @@ export function createSessionAttemptGuard() {
   };
 }
 
-const SESSION_ERROR_MESSAGE =
+export const SESSION_ERROR_MESSAGE =
   "ログイン状態を確認できませんでした。接続を確認して再度お試しください。";
 
 function isAuthenticatedSession(

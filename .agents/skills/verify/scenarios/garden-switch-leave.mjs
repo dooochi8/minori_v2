@@ -28,7 +28,7 @@ export default async function gardenSwitchLeave({ page, step, login, seed, joinG
   await step("members › owner の園では管理画面", { screen: "members" });
 
   await gardenSelect.selectOption(joined.organizationId);
-  await page.getByRole("alert").filter({ hasText: "園の管理画面は園長（管理者）または副管理者のみ利用できます。" }).waitFor();
+  await page.getByRole("alert").filter({ hasText: "園の管理画面は園長（管理者）と副管理者のみ利用できます。" }).waitFor();
   expect(await page.getByRole("heading", { name: "メンバーを招待", exact: true }).count() === 0, "member の園では招待の操作を見せないはず");
   await step("members › 「利用する園を選択」で member の園 → 管理画面を見せない", { screen: "members" });
 

@@ -5,6 +5,7 @@ import { useSession, useThemePreference } from "../app-shell-hooks";
 import type { ThemePreference } from "../app-shell-model";
 import { useGardens } from "../garden-hooks";
 import { shellGardenStatus } from "../garden-model";
+import { MANAGER_ROLES_LABEL } from "../role-labels";
 
 export function meta() {
   return [
@@ -51,7 +52,7 @@ export default function Settings() {
             <div>
               <p className="step-label">USAGE</p>
               <h2 id="usage-settings-title">園の利用状況</h2>
-              <p>当月のクレジット・残枠・原価の記録を確認できます。園長（管理者）と副管理者向けの読み取り専用画面です。</p>
+              <p>当月のクレジット・残枠・原価の記録を確認できます。{MANAGER_ROLES_LABEL}向けの読み取り専用画面です。</p>
               <Link className="secondary-button settings-card__link" to="/usage">利用状況を確認する</Link>
             </div>
           </section>

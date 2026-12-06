@@ -5,6 +5,7 @@ import {
   createThemeStore,
   getSharedSessionActivityTracker,
   resetSharedSessionActivityTracker,
+  SESSION_ERROR_MESSAGE,
   restoreSession,
   shouldApplySessionActivityResult,
   type SessionActivityResult,
@@ -113,7 +114,7 @@ export function useSession() {
       ) {
         setState({
           kind: "error",
-          message: "ログイン状態を確認できませんでした。接続を確認して再度お試しください。",
+          message: SESSION_ERROR_MESSAGE,
         });
       }
     });

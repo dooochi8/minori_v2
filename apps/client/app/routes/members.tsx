@@ -11,6 +11,7 @@ import {
   parseManagementRole,
   type InvitationRole,
   type InvitationStatus,
+  type ManagementInvitation,
   type ManagementMember,
   type ManagementRole,
   type MutationResult,
@@ -25,7 +26,7 @@ import {
   type MemberControls,
 } from "../invitations/member-controls";
 import { useManagement, type ManagementState } from "../invitations/hooks";
-import { ROLE_LABELS } from "../role-labels";
+import { MANAGER_ROLES_LABEL, ROLE_LABELS } from "../role-labels";
 
 export function meta() {
   return [
@@ -69,7 +70,7 @@ function ManagementStatus({ state, onRetry }: { state: ManagementState; onRetry:
     return <div className="management-status" role="status" aria-live="polite"><p>園の管理情報を確認しています…</p></div>;
   }
   if (state.kind === "forbidden") {
-    return <div className="management-status management-status--error" role="alert"><p>園の管理画面は園長（管理者）または副管理者のみ利用できます。</p></div>;
+    return <div className="management-status management-status--error" role="alert"><p>園の管理画面は{MANAGER_ROLES_LABEL}のみ利用できます。</p></div>;
   }
   if (state.kind === "failed") {
     return <div className="management-status management-status--error" role="alert"><p>{state.message}</p><button type="button" onClick={onRetry}>もう一度確認する</button></div>;
@@ -242,7 +243,7 @@ function InvitationRow({
   onRevoke,
   pending,
 }: {
-  invitation: { id: string; email: string; role: InvitationRole; status: InvitationStatus; expiresAt: string; deliveryStatus?: string };
+  invitation: ManagementInvitation;
   onResend: (id: string) => Promise<MutationResult>;
   onRevoke: (id: string) => Promise<MutationResult>;
   pending: (key: string) => boolean;
