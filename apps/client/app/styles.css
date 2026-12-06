@@ -464,6 +464,8 @@ input:disabled {
 
 .session-email { margin: 0.55rem 0 1.5rem; overflow-wrap: anywhere; }
 
+.session-home-link { margin-top: 0; }
+
 /* Authenticated application shell */
 .app-shell,
 .session-entry {

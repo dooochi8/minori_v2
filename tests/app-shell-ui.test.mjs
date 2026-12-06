@@ -34,6 +34,14 @@ test("園の管理とAI結果へdesktop/mobile両方から移動できる", () =
   assert.match(styles, /\.bottom-navigation\s*\{[^}]*grid-template-columns: repeat\(5, minmax\(0, 1fr\)\)/u);
 });
 
+test("ログイン済みの/loginはホームへ進むリンクを主操作にし、ログアウトは副ボタンにする", () => {
+  const panel = login.slice(login.indexOf('<div className="session-panel">'), login.indexOf('<form className="revoke-form"'));
+  const home = panel.indexOf('<a className="primary-link session-home-link" href="/">ホームへ進む</a>');
+  const signOut = panel.indexOf('<button className="secondary-button" type="button" onClick={signOut}');
+  assert.ok(home >= 0);
+  assert.ok(signOut > home);
+});
+
 test("先行activateのstale_ticketはログイン欄を塞ぐLOCAL CLEANUPにしない", () => {
   assert.match(login, /deviceDraftCleanupPresentation/u);
   assert.match(hooks, /deviceDraftCleanupPresentation/u);

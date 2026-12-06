@@ -13,7 +13,7 @@ screens: login, register, verify-email, legal
 - `auth-register-signed-in` ログイン済みで `/register` を開くと、登録フォームを出さず、小見出し「ログイン中」・見出し「（お名前）さん」・メールアドレスとリンク「ホームへ進む」、ログアウトはリンク「ログイン画面」で行う案内を出す。ログイン状態の確認中は `role=status` に「ログイン状態を確認しています…」。同意待ちのSessionでは小見出し「同意待ち」・見出し「ログインしています」と、ホームで同意すると使える旨を出す（単体試験 `tests/register-signed-in.test.mjs` で確認）。
 - `auth-register-invalid` 不正なメール形式を `role=alert` で拒否し、受付を出さない。
 - `auth-login-unverified` 未確認アカウントのログインを403で拒否し、Cookie を発行しない。
-- `auth-login` 確認済みアカウントでログインし、`/login` に「SIGNED IN」とお名前を表示する。
+- `auth-login` 確認済みアカウントでログインし、`/login` に「SIGNED IN」とお名前を表示する。主ボタンのリンク「ホームへ進む」で `/` を開く。
 - `auth-signout` 「この端末からログアウト」「すべてのSessionを失効」でSessionを終える。
 - `auth-verify-email` 確認リンクの `/verify-email` で確認を完了する。
 - `auth-consent-register` 登録フォームの同意チェック（既定は未選択）がないと登録できない。同意した文書の種類・版・日時を記録する。
