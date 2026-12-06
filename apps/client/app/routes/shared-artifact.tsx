@@ -11,6 +11,7 @@ import { shellGardenStatus } from "../garden-model";
 import { AiResultMessage } from "../ai-results/components";
 import { SharedArtifactDetail, sharedArtifactErrorCopy } from "../shared-artifacts/components";
 import { useSharedArtifactDetail } from "../shared-artifacts/hooks";
+import { ROLE_LABELS } from "../role-labels";
 
 export function meta() {
   return [
@@ -57,7 +58,7 @@ export default function SharedArtifact() {
           <section className="ai-results-detail-context" aria-label="対象の園">
             <p className="step-label">GARDEN CONTEXT</p>
             <strong>{targetGarden.name}</strong>
-            <span>{targetGarden.role} · 現在の所属を確認済み</span>
+            <span>{ROLE_LABELS[targetGarden.role]} · 現在の所属を確認済み</span>
           </section>
         ) : null}
         {gardens.state.kind === "loading" ? (

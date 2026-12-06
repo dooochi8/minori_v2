@@ -8,6 +8,7 @@ import { shellGardenStatus } from "../garden-model";
 import { AiResultMessage, RunDetailView } from "../ai-results/components";
 import { useAiRunDetail } from "../ai-results/hooks";
 import { useParams, useSearchParams } from "react-router";
+import { ROLE_LABELS } from "../role-labels";
 
 export function meta() {
   return [
@@ -22,7 +23,7 @@ function detailErrorTitle(reason: string): string {
     case "forbidden": return "このAI結果を表示する権限がありません";
     case "not_found": return "AI結果が見つかりません";
     case "unavailable": return "AI結果に接続できません";
-    case "identity_mismatch": return "ログイン中のアカウントと結果の作成者が一致しません";
+    case "identity_mismatch": return "現在の園・アカウントとこの結果が一致しません";
     default: return "AI結果を表示できません";
   }
 }
@@ -68,7 +69,7 @@ export default function Run() {
           <section className="ai-results-detail-context" aria-label="対象の園">
             <p className="step-label">GARDEN CONTEXT</p>
             <strong>{targetGarden.name}</strong>
-            <span>{targetGarden.role} · 現在の所属を確認済み</span>
+            <span>{ROLE_LABELS[targetGarden.role]} · 現在の所属を確認済み</span>
           </section>
         ) : null}
         {gardens.state.kind === "loading" ? (

@@ -92,7 +92,7 @@ export default function Settings() {
                 </label>
               ))}
             </fieldset>
-            <p className="settings-note">テーマ設定はこの端末に保存します。ログイン情報は画面から読み取れる保存領域に残しません。</p>
+            <p className="settings-note">テーマ設定はこの端末に保存します。ログイン情報は、画面のプログラムからは読み取れない形でこのブラウザに保持します。</p>
           </div>
         </section>
 

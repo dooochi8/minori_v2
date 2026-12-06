@@ -27,7 +27,7 @@ export function SessionEntry({ state, refresh }: SessionControls) {
           <span className="session-spinner" aria-hidden="true" />
           <p className="step-label">SESSION</p>
           <h1 id="session-title"><PhraseText phrases={["ログイン状態を", "確認しています"]} /></h1>
-          <p>ログイン状態を確認しています。しばらくお待ちください。</p>
+          <p>しばらくお待ちください。</p>
         </section>
       </main>
     );

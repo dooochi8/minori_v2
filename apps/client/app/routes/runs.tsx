@@ -22,7 +22,7 @@ function historyErrorTitle(reason: string): string {
     case "forbidden": return "この園のAI結果を表示できません";
     case "unauthorized": return "ログインの有効期限が切れています";
     case "unavailable": return "AI結果に接続できません";
-    case "identity_mismatch": return "ログイン中のアカウントと結果の作成者が一致しません";
+    case "identity_mismatch": return "現在の園・アカウントとこの結果が一致しません";
     default: return "AI結果を取得できません";
   }
 }
