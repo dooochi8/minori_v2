@@ -51,6 +51,11 @@ test("利用者向けの説明に、権限確認やサーバー状態といっ�
   assert.doesNotMatch(css, /garden-panel__hint/u);
 });
 
+test("園カードの見出しに、意味の伝わらない漢字の飾りの印を出さない", () => {
+  assert.doesNotMatch(component, /<(\w+)[^>]*aria-hidden="true"[^>]*>\s*\p{Script=Han}{1,2}\s*<\/\1>/u);
+  assert.doesNotMatch(css, /garden-panel__mark/u);
+});
+
 test("園CSSは既存変数を利用し、reduced-motionと狭幅を持つ", () => {
   assert.match(css, /var\(--app-surface\)/u);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/u);

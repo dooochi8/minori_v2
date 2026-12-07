@@ -7,12 +7,12 @@ import {
   type SessionActivityResult,
   type SessionState,
 } from "./app-shell-model";
-import { useThemePreference } from "./app-shell-hooks";
 import { ConsentGate } from "./consent/components";
 import {
   getSharedOfflineDraftLifecycle,
   type OfflineDraftLifecycleTicket,
 } from "./offline-lifecycle";
+import { PhraseText } from "./phrase-text";
 
 type SessionControls = {
   state: SessionState;
@@ -20,14 +20,13 @@ type SessionControls = {
 };
 
 export function SessionEntry({ state, refresh }: SessionControls) {
-  useThemePreference();
   if (state.kind === "restoring") {
     return (
       <main className="session-entry" aria-labelledby="session-title">
         <section className="session-entry__card" role="status" aria-live="polite">
           <span className="session-spinner" aria-hidden="true" />
           <p className="step-label">SESSION</p>
-          <h1 id="session-title">ログイン状態を確認しています</h1>
+          <h1 id="session-title"><PhraseText phrases={["ログイン状態を", "確認しています"]} /></h1>
           <p>安全なSessionを復元しています。しばらくお待ちください。</p>
         </section>
       </main>
@@ -40,7 +39,7 @@ export function SessionEntry({ state, refresh }: SessionControls) {
         <section className="session-entry__card">
           <a className="brand brand--compact" href="/">minori</a>
           <p className="step-label">CONNECTION</p>
-          <h1 id="session-title">ログイン状態を確認できません</h1>
+          <h1 id="session-title"><PhraseText phrases={["ログイン状態を", "確認できません"]} /></h1>
           <p className="form-message form-message--error" role="alert">{state.message}</p>
           <button type="button" onClick={refresh}>もう一度確認する</button>
           <a className="text-link" href="/login">ログイン画面を開く</a>
@@ -55,7 +54,7 @@ export function SessionEntry({ state, refresh }: SessionControls) {
         <section className="session-entry__card">
           <a className="brand brand--compact" href="/">minori</a>
           <p className="step-label">LOCAL CLEANUP</p>
-          <h1 id="session-title">端末の下書きを確認できません</h1>
+          <h1 id="session-title"><PhraseText phrases={["端末の", "下書きを", "確認できません"]} /></h1>
           <p className="form-message form-message--error" role="alert">{state.message}</p>
           <button type="button" onClick={refresh}>もう一度確認する</button>
           <a className="text-link" href="/login">ログイン画面を開く</a>
@@ -79,7 +78,7 @@ export function SessionEntry({ state, refresh }: SessionControls) {
         <section className="session-entry__card">
           <a className="brand brand--compact" href="/">minori</a>
           <p className="eyebrow">WELCOME TO MINORI</p>
-          <h1 id="session-title">毎日のことばを、安心して育てる。</h1>
+          <h1 id="session-title"><PhraseText phrases={["毎日の", "ことばを、", "安心して", "育てる。"]} /></h1>
           <p>ホームを利用するには、確認済みのメールアドレスでログインしてください。</p>
           {state.message ? <p className="form-message form-message--accepted" role="status">{state.message}</p> : null}
           <div className="session-entry__actions">
@@ -149,7 +148,6 @@ export function AppFrame({
   gardenStatus = "unconnected",
   onUserAction,
 }: AppFrameProps) {
-  useThemePreference();
   const garden = GARDEN_STATUS_COPY[gardenStatus];
   return (
     <div className="app-shell">

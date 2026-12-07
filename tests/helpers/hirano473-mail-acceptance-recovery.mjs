@@ -143,7 +143,7 @@ async function captureBrowserLoss() {
     await selector.waitFor({ state: "visible" });
     const gardens = await selector.locator("option").evaluateAll((options) => options.map((option) => option.value));
     assert.ok(gardens.length >= 2); result.gardenId = gardens[1]; await selector.selectOption(result.gardenId);
-    await page.locator("#mail-subject").fill(manual.subject); await page.locator("#mail-body").fill(manual.body);
+    await page.getByRole("button", { name: "件名と本文を自分で書く", exact: true }).click(); await page.locator("#mail-subject").fill(manual.subject); await page.locator("#mail-body").fill(manual.body);
     await page.locator("#mail-original-email").fill("園庭開放は中止です。振替日は未定です。");
     await page.locator("#mail-reply-points").fill("了解した。振替日が決まってから案内する。");
     await page.locator("#mail-tone").selectOption("ビジネス（敬語）"); await page.locator("#mail-language").selectOption("日本語");

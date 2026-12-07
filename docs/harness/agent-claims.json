@@ -1,0 +1,397 @@
+{
+  "document": "AGENTS.md",
+  "classes": {
+    "judgment": "自動検査で捕まえられない判断。簡潔なら残す。",
+    "enforced": "lint・型・harness ルール・テスト・フックが守らせる。文章は消す。",
+    "restates": "コード・設定・他の文書・スキルの説明の再掲。文章は消す。"
+  },
+  "claims": [
+    {
+      "id": "precedence",
+      "class": "judgment",
+      "text": "このファイルは `minori_v2` 配下で親ディレクトリの一般ルールより優先する。ここには自動検査で捕まえられない判断だけを書く。各主張の分類と、機械化した規則の検査先は `docs/harness/agent-claims.json` が持ち、`pnpm verify` が照合する。"
+    },
+    {
+      "id": "report-japanese",
+      "class": "judgment",
+      "text": "- 日本語で結論から簡潔に報告する。"
+    },
+    {
+      "id": "dates-jst",
+      "class": "judgment",
+      "text": "- 日付・期限・対象期間は JST（Asia/Tokyo）で扱う。"
+    },
+    {
+      "id": "no-false-success",
+      "class": "judgment",
+      "text": "- 未取得、未実行、結果未確認を成功として報告しない。"
+    },
+    {
+      "id": "linear-source",
+      "class": "judgment",
+      "text": "- 実装イシュー（目的・優先順位・進捗・完了条件）の正本は Linear。ワークスペース `dooochi`、チーム `hirano`、プロジェクト [minori_v2](https://linear.app/dooochi/project/minori-v2-30a272d6c662)。手順は `docs/linear.md`。"
+    },
+    {
+      "id": "linear-official-access",
+      "class": "judgment",
+      "text": "- Linear の読み書きは Linear MCP または Linear 公式の手順を使う。独自の API ラッパを新設しない。"
+    },
+    {
+      "id": "github-for-prs",
+      "class": "judgment",
+      "text": "- PR、CI、レビュー（Thermos を含む）、マージは GitHub `dooochi8/minori_v2`。手順は `docs/github.md` と `.agents/skills/github-workflow/SKILL.md`。"
+    },
+    {
+      "id": "project-3",
+      "class": "judgment",
+      "text": "- 共有 GitHub Project #3（`https://github.com/users/dooochi8/projects/3`）は実装進捗の正本にしない。新規の実装イシューを Project #3 に追加しない。"
+    },
+    {
+      "id": "docs-specs",
+      "class": "judgment",
+      "text": "- 仕様、設計判断、検証手順はこのリポジトリの `docs/`。現行の要件基準点は `docs/requirements/v0.7/`。"
+    },
+    {
+      "id": "blog-out-of-scope",
+      "class": "judgment",
+      "text": "- ブログ記事制作の Issue はこのリポジトリの対象外。記事は `dooochi8/dooochi-blog` の GitHub Issues（1記事1Issue）。"
+    },
+    {
+      "id": "notion-personal",
+      "class": "judgment",
+      "text": "- 新しい個人の日常タスクは Notion に追加する。個人の日常タスクの正本は Notion とする。"
+    },
+    {
+      "id": "obsidian-notes",
+      "class": "judgment",
+      "text": "- 個人の日記と個人の調査メモは Obsidian の life vault に置く。`life` リポジトリは対象外。"
+    },
+    {
+      "id": "tasks-stay",
+      "class": "judgment",
+      "text": "- 既存のタスクは今の場所に残す。移行と削除はしない。ほかの場所へ写さない。置き場の変更を理由にcloseしない。既存の GitHub Issue は自動で移さない。消さない。追跡先の変更を理由にcloseしない。新規の実装 GitHub Issue は作らない。"
+    },
+    {
+      "id": "notion-work",
+      "class": "judgment",
+      "text": "- 仕事のタスクも Notion を正本とし、会社のアカウントで管理する。個人の GitHub へは写さない。"
+    },
+    {
+      "id": "file-linear-issue",
+      "class": "judgment",
+      "text": "- 実装・修正を伴う依頼は、同じ成果の既存 Linear イシューを確認する。なければ作業開始前に機能・成果単位で起票する。"
+    },
+    {
+      "id": "no-auto-filing",
+      "class": "judgment",
+      "text": "- 説明、相談、読み取りだけのレビュー、変更を伴わない診断では自動起票しない。"
+    },
+    {
+      "id": "phase0-planning",
+      "class": "judgment",
+      "text": "- Phase 0は親イシュー、子イシュー、依存で計画を表し、関連要件IDとTest IDを記載する。"
+    },
+    {
+      "id": "record-in-linear",
+      "class": "judgment",
+      "text": "- 終了時に変更内容、検証結果、未解決事項、成果物を同じ Linear イシューへ記録し、読み戻す。"
+    },
+    {
+      "id": "poteto-entry",
+      "class": "judgment",
+      "text": "- 通常の開発は `.agents/skills/poteto-mode/SKILL.md` を標準入口とし、依頼に合うplaybookだけを選ぶ。相談・読み取りレビュー・改善計画だけの依頼では書込へ進まない。"
+    },
+    {
+      "id": "upper-instructions-win",
+      "class": "judgment",
+      "text": "- pstackやスキルの原文より、このファイルとユーザー・実行環境の上位指示を優先する。原文の固定モデル・専用agent・自動マージ例は、その環境での利用可否や操作許可を意味しない。"
+    },
+    {
+      "id": "skill-install-not-run",
+      "class": "judgment",
+      "text": "- スキルの導入は、そのスキルの対話・評価・UI変更を開始する指示ではない。"
+    },
+    {
+      "id": "proceed-without-reconfirming",
+      "class": "judgment",
+      "text": "- 依頼された実装・検証と、それに起因する修正まで進める。通常の実装判断やローカル検査の継続を再確認しない。結果を変える未確定の業務判断や未許可の不可逆操作だけ確認し、独立した作業は続ける。"
+    },
+    {
+      "id": "parallel-independent-only",
+      "class": "judgment",
+      "text": "- 独立した調査・検査は利用可能なツールでまとめ、依存する操作や同じ対象への書込は順に行う。サブエージェントは依頼・実行環境の条件を満たし、独立した担当範囲が有益な時だけ使う。"
+    },
+    {
+      "id": "no-repeat-checks",
+      "class": "judgment",
+      "text": "- プロジェクトの必須チェックを維持し、合格後は新しい変更・失敗・未解決の懸念がない限り同じ検査を繰り返さない。"
+    },
+    {
+      "id": "read-before-change",
+      "class": "judgment",
+      "text": "- 既存コード、設定、テストを先に読み、依頼範囲外の整理を追加しない。"
+    },
+    {
+      "id": "security-review-boundary",
+      "class": "judgment",
+      "text": "- 認証・認可・外部入力・秘密情報・決済の変更は `security-review` で該当する境界を確認する。"
+    },
+    {
+      "id": "pstack-hash",
+      "class": "judgment",
+      "text": "- pstack資産は上流更新の代わりにハッシュだけを変更しない。"
+    },
+    {
+      "id": "main-verified",
+      "class": "judgment",
+      "text": "- `main` は常に動作確認済みの状態を保つ。"
+    },
+    {
+      "id": "branch-naming",
+      "class": "judgment",
+      "text": "- 通常の開発は `codex/issue-123-short-slug` 形式のブランチまたは独立worktreeで行う。"
+    },
+    {
+      "id": "no-parallel-shared-writes",
+      "class": "judgment",
+      "text": "- 独立していない変更を並列化せず、同じファイルや同じ外部システムを複数担当で同時更新しない。"
+    },
+    {
+      "id": "conventional-commits",
+      "class": "judgment",
+      "text": "- コミットは Conventional Commits を基本にし、関連する Linear イシュー IDを含める。例: `feat: add onboarding flow (HIRANO-123)`。"
+    },
+    {
+      "id": "pr-body-linear-id",
+      "class": "judgment",
+      "text": "- PR本文には対応する Linear イシュー ID（例 `HIRANO-123`）を書き、PR テンプレートの項目を埋める。"
+    },
+    {
+      "id": "linear-auto-done",
+      "class": "judgment",
+      "text": "- Linear は、PR タイトルにイシュー ID がある PR がマージされると、GitHub 連携で自動的に Done になる。PR がイシューの完了条件をすべて満たすときだけ、タイトルに `(HIRANO-123)` を書く。実環境確認や人の受入など、PR の外に完了条件が残るときは、タイトルに ID を入れず（ブランチ名は `codex/issue-123-…` のままでよい。Linear が結び付ける `hirano-123` の形はブランチ名に入れない）、本文に `Part of HIRANO-123` と書く。この書き方ならマージしても状態は変わらない。どちらの場合も、マージ後に同じイシューの状態を読み戻す。"
+    },
+    {
+      "id": "refs-not-closes",
+      "class": "judgment",
+      "text": "- 既存の GitHub Issue に触れる PR は、受入完了まで `Refs #N` を使い、自動closeキーワードを使わない。PR のマージで既存 GitHub Issue を close しない。"
+    },
+    {
+      "id": "no-push-main+budget-zero",
+      "class": "judgment",
+      "text": "- 初期セットアップ以外で `main` へ直接pushしない。push 前のフックを回避しない。GitHub Free・追加予算0を維持し、既存のmerge・deploy・実費利用の承認条件は変更しない。"
+    },
+    {
+      "id": "no-secrets-in-repo",
+      "class": "judgment",
+      "text": "- 認証は既存のGitHub認証を使い、token等の秘密情報をリポジトリへ保存しない。"
+    },
+    {
+      "id": "verify-per-change",
+      "class": "judgment",
+      "text": "- 変更に応じたテスト、lint、build、手動確認を実施する。使える検証が未整備なら、その事実と手動確認内容をPRと対応する Linear イシューへ残す。"
+    },
+    {
+      "id": "external-readback",
+      "class": "judgment",
+      "text": "- GUIや外部サービスを変更した場合は、対象URL・ID・範囲を確認し、操作後に同じ対象を再取得して照合する。"
+    },
+    {
+      "id": "harness-priority",
+      "class": "judgment",
+      "text": "コードベースの清潔さと決定論的な検証を最優先する。動くだけのコードで完了にしない。守らせたい内容は、この文書に文を足さず、lint・型・`harness.config.json` のルール・テストへ移す。設計の正本は dev-base の `docs/harness.md`。"
+    },
+    {
+      "id": "root-cause",
+      "class": "judgment",
+      "text": "1. **根本原因を直す。** 既存の古いパターンや技術的負債を真似しない。不透明なフラグや `as` による強制アサーションで症状を隠さない。設計の不一致はデータフローや構造から直す。意図は名前と型で、制約はlint・型・テストで表す。"
+    },
+    {
+      "id": "verify-yourself",
+      "class": "judgment",
+      "text": "2. **検証を主作業にする。** 変更後に `pnpm verify` を自分で実行し、出力を根拠に報告する。UIや挙動の変更は、検証ログ・スクリーンショット・操作手順を人間向けに示す。エッジケースと異常系はテストで示す。"
+    },
+    {
+      "id": "mistakes-to-rules",
+      "class": "judgment",
+      "text": "3. **ミスをルールにする。** エージェントが誤用しやすいパターンや繰り返すミスに気づいたら、自然言語の注意書きではなく、lintルール・型制約・`harness.config.json` のルールで機械的に防ぐ案を人間に提案する。同じレビュー指摘が2回目になったら、`mistake-to-rule` スキルでルールにする。"
+    },
+    {
+      "id": "linear-cli-retired",
+      "class": "enforced",
+      "removedText": "旧 `scripts/linear` は退役したままで、復活させない。",
+      "enforcedBy": [
+        "tests/github-workflow.test.mjs#retired Linear CLI rejects both legacy and direct-key paths offline"
+      ]
+    },
+    {
+      "id": "git-holds-code",
+      "class": "restates",
+      "removedText": "コード、差分、レビュー、リリース履歴は Git / GitHub `dooochi8/minori_v2`。",
+      "source": "README.md",
+      "sourceAnchor": "GitHub `dooochi8/minori_v2`"
+    },
+    {
+      "id": "requirements-v06-frozen",
+      "class": "enforced",
+      "removedText": "`v0.6/` は不変の過去基準点。",
+      "enforcedBy": [
+        "tests/agent-rules.test.mjs#要件 v0.6 は不変の過去基準点として、main から変わっていない"
+      ]
+    },
+    {
+      "id": "issue-map-history",
+      "class": "restates",
+      "removedText": "2026-10-28時点の旧HIRANO番号の GitHub 移行先は `docs/github-issue-map.json`",
+      "source": "docs/linear.md",
+      "sourceAnchor": "2026-10-28 時点の旧IDは"
+    },
+    {
+      "id": "migration-history",
+      "class": "restates",
+      "removedText": "2026-10-28の移行管理は GitHub Issue #207。",
+      "source": "docs/linear.md",
+      "sourceAnchor": "2026-10-28 の移行管理は"
+    },
+    {
+      "id": "skill-canonical-links",
+      "class": "enforced",
+      "removedText": "Claude側の `.claude/skills/<name>` は正本への相対リンクであり、二重編集しない。",
+      "enforcedBy": [
+        "tests/skills.test.mjs#existing and pinned pstack skill packages resolve from both clients"
+      ]
+    },
+    {
+      "id": "skill-index-docs",
+      "class": "restates",
+      "removedText": "一覧と使い分けは `docs/skills.md`、組み合わせ方は `docs/workflows.md` を参照し",
+      "source": "docs/skills.md",
+      "sourceAnchor": "## 使い分け"
+    },
+    {
+      "id": "skill-routing",
+      "class": "restates",
+      "removedText": "技術設計は `plan-eng-review`、画面・導線は `plan-design-review`",
+      "source": ".agents/skills/plan-eng-review/SKILL.md",
+      "sourceAnchor": "技術設計の抜け確認"
+    },
+    {
+      "id": "search-first-security-review",
+      "class": "restates",
+      "removedText": "依存・連携・共通機能の導入前は `search-first`。",
+      "source": ".agents/skills/search-first/SKILL.md",
+      "sourceAnchor": "新しい依存・外部連携・共通ユーティリティの導入前に"
+    },
+    {
+      "id": "skill-examples-lower",
+      "class": "restates",
+      "removedText": "スキルの汎用例より、このファイルと既存の要件・開発ルールを優先する。",
+      "source": "AGENTS.md",
+      "sourceAnchor": "このファイルとユーザー・実行環境の上位指示を優先する"
+    },
+    {
+      "id": "skill-sync-commands",
+      "class": "enforced",
+      "removedText": "スキル追加・変更後は `bash scripts/sync-skills.sh --check`",
+      "enforcedBy": [
+        "tests/skills.test.mjs#existing and pinned pstack skill packages resolve from both clients",
+        "tests/skills.test.mjs#check detects missing links without writing; sync creates them"
+      ]
+    },
+    {
+      "id": "pstack-integrity",
+      "class": "enforced",
+      "removedText": "pstack資産の変更後は `python3 scripts/check_pstack.py`",
+      "enforcedBy": [
+        "tests/pstack.test.mjs#pstack source pin and full manifest coverage remain explicit",
+        "tests/pstack.test.mjs#pstack integrity gate detects isolated drift and unsafe projections"
+      ]
+    },
+    {
+      "id": "codex-model-default",
+      "class": "restates",
+      "removedText": "開発用Codexのプロジェクト既定はGPT-6 Astra / xhigh。",
+      "source": ".codex/config.toml",
+      "sourceAnchor": "model = \"gpt-6-astra\""
+    },
+    {
+      "id": "codex-docs-pointer",
+      "class": "restates",
+      "removedText": "モデル設定・長い作業の再開時は `docs/codex.md`",
+      "source": "docs/codex.md",
+      "sourceAnchor": "minori_v2のCodex既定"
+    },
+    {
+      "id": "pr-body-sections",
+      "class": "enforced",
+      "removedText": "目的、変更内容、検証結果、画面変更、残課題を記載する。",
+      "enforcedBy": [
+        "tests/pr-evidence.test.mjs#PRテンプレートは検証成果物の4項目を Purpose・Changes のあと、UI changes の前に持つ"
+      ]
+    },
+    {
+      "id": "stack-undecided",
+      "class": "restates",
+      "removedText": "アプリの技術スタックは未確定。",
+      "source": "README.md",
+      "sourceAnchor": "技術スタックの正式採用ではありません"
+    },
+    {
+      "id": "env-ignored",
+      "class": "enforced",
+      "removedText": "`.env` は無視し、共有が必要なキー名だけ `.env.example` に置く。",
+      "enforcedBy": [
+        "tests/agent-rules.test.mjs#秘密情報を置く .env と .dev.vars は無視され、例のファイルだけが追跡される"
+      ]
+    },
+    {
+      "id": "no-timer-any-suppression",
+      "class": "enforced",
+      "removedText": "タイマーでのタイミング調整、不透明なフラグ、`any`・強制アサーション・型抑制でエラーを黙らせない。",
+      "enforcedBy": [
+        "harness:raw-timer",
+        "harness:explicit-any",
+        "harness:type-escape",
+        "harness:lint-suppression",
+        ".oxlintrc.json#typescript/no-non-null-assertion"
+      ]
+    },
+    {
+      "id": "no-comments",
+      "class": "enforced",
+      "removedText": "コードコメントは原則書かない。",
+      "enforcedBy": [
+        "harness:code-comment",
+        "harness:excuse-comment"
+      ]
+    },
+    {
+      "id": "deterministic-constraints",
+      "class": "enforced",
+      "removedText": "誤用しやすいAPI（生の `useEffect`、タイマー等）は直接使わず",
+      "enforcedBy": [
+        "harness:raw-effect",
+        "harness:raw-timer",
+        "harness:lint-suppression",
+        "harness:type-escape",
+        "tests/workspace-boundaries.test.mjs#current workspace keeps client-safe packages away from server packages"
+      ]
+    },
+    {
+      "id": "baseline-no-growth",
+      "class": "enforced",
+      "removedText": "`harness-baseline.json` は既存違反の上限であり、増やさない。",
+      "enforcedBy": [
+        "tests/agent-rules.test.mjs#harness-baseline.json は main より増えない"
+      ]
+    },
+    {
+      "id": "emil-routing",
+      "class": "restates",
+      "removedText": "全13本の用途と呼び出しは `docs/emil-skills.md`。",
+      "source": "docs/emil-skills.md",
+      "sourceAnchor": "全13本を収録"
+    }
+  ],
+  "maxBytes": 8100
+}

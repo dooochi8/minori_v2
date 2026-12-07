@@ -14,6 +14,9 @@ export default async function aiMailGenerate({ page, run, step, login, account, 
 
   await page.goto("/ai/mail");
   await page.getByRole("heading", { name: "返信の材料を入力", exact: true }).waitFor();
+  const replyPointsExample = await page.getByLabel("返信で伝える要点").getAttribute("placeholder");
+  expect(typeof replyPointsExample === "string" && replyPointsExample.includes("\n") && !replyPointsExample.includes("\\n"), `返信で伝える要点の入力例は改行され、「\\n」を表示しないはず: ${JSON.stringify(replyPointsExample)}`);
+  await step("mail の入力例が改行されて表示される", { screen: "mail" });
   await page.getByLabel("受信したメール").fill(fixture.input.originalEmail);
   await page.getByLabel("返信で伝える要点").fill(fixture.input.replyPoints);
   await step("mail に材料を入力", { screen: "mail" });

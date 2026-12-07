@@ -14,7 +14,7 @@ screens: settings, usage
 - `settings-signout` 見出し「ログアウト」。
 - `settings-usage-link` owner・admin にだけ見出し「園の利用状況」を表示する。
 - `settings-retention` 表示中の園の owner にだけ見出し「会話の保持期間」を表示する。現在の日数、ラベル「新しい保持期間」の選択、ボタン「影響を確認する」で件数と発効日（予約から7日後）、ボタン「この内容で変更を予約」で予約。予約中は「N日への変更を予約中です。」とボタン「予約を取り消す」。
-- `usage-view` `/usage` の見出し「利用状況」「利用者クレジット」「原価・予約予算」。記録がなければ「この月の利用枠の記録はまだありません」。ボタン「最新の記録を取得」。
+- `usage-view` `/usage` の見出し「利用状況」「利用者クレジット」「原価」。記録がなければ「この園では今月まだ AI App が使われていません」と、ホームへ進むリンク「AI App を選ぶ」。ボタン「最新の記録を取得」。
 
 ## How to get to it (user POV)
 
@@ -31,6 +31,7 @@ Preconditions:
 - **設定へ移動。** `node scripts/verify-app.mjs run home-signed-in`。ナビ「設定」で見出し「設定」まで進む。
 - **利用状況の到達。** `node scripts/verify-app.mjs run screens-smoke`。`usage` のタイトルとスクリーンショットを残す。
 - **保持期間の予約と取消。** `node scripts/verify-app.mjs run retention-change`（`launch --synthetic` のrun）。owner が「新しい保持期間」で30日を選び「影響を確認する」→「この内容で変更を予約」で「30日への変更を予約中です。」、現在の保持期間は365日のまま。member の設定には変更欄がなく、member の `PATCH /retention-policy` は403 `RETENTION_OWNER_REQUIRED`。owner が「予約を取り消す」で「予約していた変更を取り消しました。保持期間は変わりません。」。
+- **記録がない月。** `node scripts/verify-app.mjs run usage-empty`。シナリオが新しい園の owner を作り、設定から利用状況へ進んで空の状態と「AI App を選ぶ」からホームへの移動を残す。
 - **テーマ。** シナリオは未作成。「表示テーマ」で選んだあと再読込し、選択が保たれることを `step` で残す。
 
 ## Gotchas

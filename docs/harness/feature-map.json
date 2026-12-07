@@ -20,11 +20,13 @@
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
-        "apps/client/app/garden-selector.tsx"
+        "apps/client/app/garden-selector.tsx",
+        "apps/client/app/phrase-text.tsx"
       ],
       "ui": {
         "headings": [
           "おかえりなさい。",
+          "画像の準備",
           "使いたいサポートを選ぶ"
         ],
         "buttons": [
@@ -50,7 +52,8 @@
       "components": [],
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
-        "apps/client/app/consent/components.tsx"
+        "apps/client/app/consent/components.tsx",
+        "apps/client/app/phrase-text.tsx"
       ],
       "ui": {
         "headings": [
@@ -90,11 +93,15 @@
       ],
       "components": [],
       "sharedComponents": [
-        "apps/client/app/consent/components.tsx"
+        "apps/client/app/consent/components.tsx",
+        "apps/client/app/phrase-text.tsx"
       ],
       "ui": {
         "headings": [
           "アカウントを作成",
+          "さん",
+          "ログインしています",
+          "ログイン状態を確認しています…",
           "毎日のことばを、 安心して育てる。"
         ],
         "buttons": [
@@ -128,7 +135,8 @@
       ],
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
-        "apps/client/app/consent/components.tsx"
+        "apps/client/app/consent/components.tsx",
+        "apps/client/app/phrase-text.tsx"
       ],
       "ui": {
         "headings": [
@@ -163,17 +171,20 @@
       "recipes": [
         ".agents/skills/verify/features/settings-usage.md"
       ],
-      "components": [],
+      "components": [
+        "apps/client/app/usage/record.tsx"
+      ],
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
-        "apps/client/app/garden-selector.tsx"
+        "apps/client/app/garden-selector.tsx",
+        "apps/client/app/phrase-text.tsx"
       ],
       "ui": {
         "headings": [
-          "この月の利用枠の記録はまだありません",
-          "の記録",
-          "原価・予約予算",
+          "この園では今月まだ AI App が使われていません",
+          "原価",
+          "年 月の記録",
           "利用者クレジット",
           "利用状況"
         ],
@@ -184,6 +195,7 @@
         "labels": [],
         "ariaLabels": [],
         "links": [
+          "/",
           "/settings"
         ]
       }
@@ -202,7 +214,8 @@
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
-        "apps/client/app/garden-selector.tsx"
+        "apps/client/app/garden-selector.tsx",
+        "apps/client/app/phrase-text.tsx"
       ],
       "ui": {
         "headings": [
@@ -236,7 +249,8 @@
       "components": [],
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
-        "apps/client/app/consent/components.tsx"
+        "apps/client/app/consent/components.tsx",
+        "apps/client/app/phrase-text.tsx"
       ],
       "ui": {
         "headings": [
@@ -278,6 +292,7 @@
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/phrase-text.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx"
       ],
       "ui": {
@@ -305,6 +320,7 @@
           "園情報を再確認する",
           "確認して続ける",
           "確認へ進む",
+          "件名と本文を自分で書く",
           "件名をコピー",
           "元の結果を再取得する",
           "元出力を本文欄へ入れる",
@@ -330,8 +346,8 @@
           "この画面で保持している編集"
         ],
         "links": [
-          "/ai/mail",
-          "/runs"
+          "/",
+          "/ai/mail"
         ]
       }
     },
@@ -355,6 +371,7 @@
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/phrase-text.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx"
       ],
       "ui": {
@@ -389,7 +406,7 @@
         ],
         "ariaLabels": [],
         "links": [
-          "/runs"
+          "/"
         ]
       }
     },
@@ -415,6 +432,7 @@
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/phrase-text.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
@@ -440,6 +458,7 @@
         ],
         "ariaLabels": [],
         "links": [
+          "/",
           "/runs"
         ]
       }
@@ -466,6 +485,7 @@
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/phrase-text.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
@@ -492,6 +512,7 @@
         ],
         "ariaLabels": [],
         "links": [
+          "/",
           "/runs"
         ]
       }
@@ -516,6 +537,7 @@
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/phrase-text.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx"
       ],
       "ui": {
@@ -552,7 +574,7 @@
           "受付不明の確認"
         ],
         "links": [
-          "/runs"
+          "/"
         ]
       }
     },
@@ -570,7 +592,9 @@
         "apps/client/app/shared-form/components.tsx",
         "apps/client/app/shared-form/version-panel.tsx"
       ],
-      "sharedComponents": [],
+      "sharedComponents": [
+        "apps/client/app/phrase-text.tsx"
+      ],
       "ui": {
         "headings": [
           "フォームの共通画面",
@@ -620,7 +644,8 @@
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
-        "apps/client/app/garden-selector.tsx"
+        "apps/client/app/garden-selector.tsx",
+        "apps/client/app/phrase-text.tsx"
       ],
       "ui": {
         "headings": [
@@ -656,6 +681,7 @@
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/phrase-text.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
@@ -695,6 +721,7 @@
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/phrase-text.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
@@ -727,6 +754,7 @@
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/phrase-text.tsx",
         "apps/client/app/shared-artifacts/components.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
@@ -759,6 +787,7 @@
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/phrase-text.tsx",
         "apps/client/app/shared-artifacts/components.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
@@ -788,7 +817,9 @@
         ".agents/skills/verify/features/auth.md"
       ],
       "components": [],
-      "sharedComponents": [],
+      "sharedComponents": [
+        "apps/client/app/phrase-text.tsx"
+      ],
       "ui": {
         "headings": [
           "メールアドレスを確認",
@@ -813,7 +844,9 @@
         ".agents/skills/verify/features/auth.md"
       ],
       "components": [],
-      "sharedComponents": [],
+      "sharedComponents": [
+        "apps/client/app/phrase-text.tsx"
+      ],
       "ui": {
         "headings": [
           "文書が見つかりません"
@@ -839,7 +872,9 @@
       "components": [
         "apps/client/app/route-fallback.tsx"
       ],
-      "sharedComponents": [],
+      "sharedComponents": [
+        "apps/client/app/phrase-text.tsx"
+      ],
       "ui": {
         "headings": [],
         "buttons": [],
@@ -1038,7 +1073,9 @@
         "labels": [
           "利用する園を選択"
         ],
-        "ariaLabels": [],
+        "ariaLabels": [
+          "所属する園"
+        ],
         "links": []
       }
     },
@@ -1057,6 +1094,39 @@
         "buttons": [
           "画像を再読込"
         ],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/phrase-text.tsx",
+      "usedBy": [
+        "home",
+        "illust",
+        "image-prep",
+        "invitation",
+        "legal",
+        "login",
+        "mail",
+        "members",
+        "not-found",
+        "nurie",
+        "register",
+        "run",
+        "runs",
+        "seisaku",
+        "settings",
+        "shared",
+        "shared-artifact",
+        "shared-form",
+        "usage",
+        "verify-email",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
         "labels": [],
         "ariaLabels": [],
         "links": []

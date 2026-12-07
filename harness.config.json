@@ -119,6 +119,45 @@
       }
     },
     {
+      "id": "jsx-attribute-escape",
+      "pattern": "\\b(?!pattern=)[A-Za-z][\\w-]*=(?:\"[^\"]*(?<!\\\\)\\\\[nrtu][^\"]*\"|'[^']*(?<!\\\\)\\\\[nrtu][^']*')",
+      "include": [
+        "apps/client/**/*.tsx"
+      ],
+      "message": "JSX の属性に引用符の文字列で書いた \\n・\\r・\\t・\\u はエスケープにならず、そのまま画面に出る。改行などを入れるなら placeholder={\"1行目\\n2行目\"} のように式で渡す。バックスラッシュを文字どおり見せたいなら {String.raw`C:\\temp`} のように式で書く。",
+      "examples": {
+        "bad": [
+          "placeholder=\"例：\\n・持ち物\\n・集合時間\"",
+          "placeholder='例：\\n・持ち物'",
+          "title=\"全角\\u3000空白\""
+        ],
+        "good": [
+          "placeholder={\"例：\\n・持ち物\\n・集合時間\"}",
+          "pattern=\"[^\\n]+\"",
+          "placeholder=\"例：ぞう\""
+        ]
+      }
+    },
+    {
+      "id": "heading-phrase-text",
+      "pattern": "<h1(?:\\s[^>]*)?>[^<{]*[\\u3040-\\u30ff\\u3400-\\u9fff]{5}",
+      "include": [
+        "apps/client/**/*.tsx"
+      ],
+      "message": "日本語の h1 を地の文で書くと、大きな文字で語の途中から折れて1〜2文字が行頭に残る（iOS は word-break: auto-phrase に未対応）。<PhraseText phrases={[\"製作レシピを\", \"整える\"]} /> のように文節で区切って渡す。",
+      "examples": {
+        "bad": [
+          "<h1>製作レシピを整える</h1>",
+          "<h1 id=\"title\">園への招待があります</h1>"
+        ],
+        "good": [
+          "<h1><PhraseText phrases={[\"製作レシピを\", \"整える\"]} /></h1>",
+          "<h1>園の共有</h1>",
+          "<h1>{featureLabel(run.featureId)}</h1>"
+        ]
+      }
+    },
+    {
       "id": "code-comment",
       "pattern": "^(?!\\s*(///\\s*<reference|//\\s*@vitest-environment|/\\*\\*?\\s*@jsxImportSource))\\s*(//|/\\*|\\*(\\s|/|$))|\\s//\\s|[\\s(,=]/\\*",
       "message": "コードにコメントを書かない。名前・型・関数の分割で意図を表し、守らせたい制約は lint・型・テストで表す。コメントは古くなり、強制できず、その場しのぎの言い訳の置き場になる。どうしても必要な例外は人間が判断する。",
