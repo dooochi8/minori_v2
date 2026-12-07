@@ -703,7 +703,6 @@ export interface AiRunCancelRouterDependencies {
     bindings: CloudflareBindings,
   ) => Promise<{ sessionId: string; userId: string } | null>;
   readonly isTrustedOrigin: (request: Request, bindings: CloudflareBindings) => boolean;
-  /** Must re-read the current Session and membership snapshot server-side. */
   readonly authorizeOrganizationAccess: (
     input: AiRunHistoryAuthorizationInput,
   ) => Promise<boolean>;
