@@ -92,6 +92,8 @@ CR-012：理由は、HIRANO-566 で実装した履歴一覧のサーバー側の
 
 2026-10-16：unlimited（chat、画面名 minori AI、`/ai/unlimited`）は将来の候補。直近はやらない（HIRANO-477）。core6の表の行、T-FEAT-05、D-9-2、04の会話APIは残す。REQ-APP-02の直近の検証順から外す。G2、ベータ合格、T-APP-02の直近は mail、seisaku、nurie、illust、youroku の5機能。以前の文言「6機能」「外部ベータは6機能」は履歴。直近の信頼性試験はテキスト3App（mail、seisaku、youroku）各500回程度、画像2App（nurie、illust）各100回程度。以前の計画はテキスト4App各500回程度。mail、seisaku、nurie、illust、yourokuの機能記述は変えない。v0.6とアプリケーションコードは変えない。Issueの状態は変えない。SHA256SUMS.txt と requirements-index.json の T-APP-02 を同じ内容へ合わせる。
 
+2026-12-07：HIRANO-593。2026-12-04の打ち合わせ（旧minoriの21アプリの採否）を受けて、本人が3点を決めた。(1) 最初のリリース（初回外部ベータ）は mail、seisaku、nurie、illust、youroku に geki（劇脚本メーカー）を加えた6つ。minori AI（unlimited）は次のリリースに回す。illust は本人が残す・外すを明示しなかったため、v2に既にあることから最初のリリースに含め、出し方（絵本系か、イラスト素材か、かわいい絵か）は要検討のままとした。(2) 「あった方がいい」8つの着手順は、お便り→保護者電話対応→ヒヤリハット報告→保育あそび提案→発達特性サポート→絵本ソムリエ→モンテ流言葉変換→園マニュアルAI。園マニュアルAIはRAGが必要で、Phase 0合格前に広げない対象なので最後にした。以前のPhase 2／3の区分けは履歴としてREQ-LATER-01に残した。(3) 対応端末は最初はWeb（スマホのブラウザを含む）とiOS。Androidアプリは後回しにし、Androidの利用者はWebで使う。影響は01のREQ-APP-02、REQ-PLAT-01、REQ-LATER-01、11と requirements-index.json の同じ3行、07のG2、08の「Core 6以降」、core6の注記とFeature別テスト、00。信頼性試験の計画はテキスト3Appからgekiを加えたテキスト4App各500回程度に変えた。gekiの機能仕様（core6の行）、テストID、フォーム型かどうか（03とcore6の共有・編集の対象）はHIRANO-594で定める。04の契約、v0.6、アプリケーションコードは変えない。試験は未実施。
+
 ## v0.6（2026-09-21）
 
 日付：2026-09-21／v0.6。入力はv0.5、同レビュー、Q61〜Q81の最新回答。旧ファイルは変更せず残した。現在の成果は設計文書であり、各行の技術実証は別途行う。

@@ -14,13 +14,13 @@ Cloudflare仮ドメインのWeb版と、CapacitorのiPhone／iPad版を操作可
 |---|---|---|
 | G0 準備 | 文書・環境設定・Secret保管・試験計画を用意。Web作業は仮URLで先行可 | 文書準備のみ |
 | G1 Phase 0 | 08「Phase 0判定対象」の26件が合格条件を満たし、Phase 0判定レビュー（Go／No-Go）で重大欠陥0件と実費を記録。TestFlightはG1に含めずP1（D-1-2 仮決定A、2026-10-09） | 未実施 |
-| G2 Core 6／内部TestFlight | mail、seisaku、nurie、illust、youroku と編集・共有・削除・原価管理・画像完了通知を実装し、内部配布で操作可能。unlimited（chat）は将来の候補。直近はやらない（HIRANO-477、2026-10-16） | 未実施 |
+| G2 Core 6／内部TestFlight | mail、seisaku、nurie、illust、youroku、geki と編集・共有・削除・原価管理・画像完了通知を実装し、内部配布で操作可能。unlimited（chat）は次のリリース（HIRANO-477、HIRANO-593、2026-12-07） | 未実施 |
 | G3 園ベータ | 3〜5園・合計20〜50人・4週間、外部配布手続きと法務・安全条件を満たし評価 | 未実施 |
 | G4 申請前完了 | Core 6受入、実機、復旧、運用資料、申請に必要な入力・説明を準備。本番審査への送信はしない | 未実施 |
 
 G1を終えたらPoC合格／Core 6着手可と記録する。PoC合格前に「Phase 0 Ready＝実証済み」と呼ばない。後続の高リスク15機能は別Phase。
 
-unlimited（chat、minori AI）は将来の候補。直近はやらない（HIRANO-477、2026-10-16）。直近の対象は mail、seisaku、nurie、illust、youroku。以前の G2 は「6機能」と書いていた。
+最初のリリースの対象は mail、seisaku、nurie、illust、youroku、geki（HIRANO-593、2026-12-07）。unlimited（chat、minori AI）は次のリリースに回す（HIRANO-477）。以前の G2 は、2026-10-16からは geki を含まない5機能、それ以前は unlimited を含む「6機能」と書いていた。
 
 ## Webの仮URL
 

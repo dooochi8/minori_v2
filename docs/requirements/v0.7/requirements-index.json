@@ -13,7 +13,7 @@
     "priority": "Must",
     "phase": "P1",
     "title": "Core 6段階公開",
-    "acceptance": "外部ベータの直近は mail、seisaku、nurie、illust、youroku。unlimited（chat）は将来の候補。直近はやらない（HIRANO-477、2026-10-16）。準備中Appは実行不可",
+    "acceptance": "最初のリリース（初回外部ベータ）は mail、seisaku、nurie、illust、youroku、geki の6つ。unlimited（chat）は次のリリース（HIRANO-477、HIRANO-593、2026-12-07）。準備中Appは実行不可",
     "test_id": "T-APP-02",
     "source": "01-product-requirements.md"
   },
@@ -40,7 +40,7 @@
     "priority": "Must",
     "phase": "P0→P1",
     "title": "Web／iOS共通",
-    "acceptance": "同じ契約で対象WebとiPhone・iPadが操作可能",
+    "acceptance": "同じ契約で対象Web（スマホのブラウザを含む）とiPhone・iPadが操作可能。Androidアプリは後回し",
     "test_id": "T-PLAT-01",
     "source": "01-product-requirements.md"
   },
@@ -382,7 +382,7 @@
     "priority": "Must",
     "phase": "P2／P3",
     "title": "後続15機能",
-    "acceptance": "初回スコープへ混入せず機能別に承認・評価",
+    "acceptance": "初回スコープへ混入せず機能別に承認・評価。着手順は01のREQ-LATER-01",
     "test_id": "T-LATER-01",
     "source": "01-product-requirements.md"
   },

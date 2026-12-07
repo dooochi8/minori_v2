@@ -13,7 +13,7 @@
 
 `unlimited`は旧ID互換の内部名称として残せるが、画面はminori AIで「無制限」と表記しない。ぬりえの年齢候補は1〜2歳／3〜4歳／5〜6歳、指導要録は年少以前／年少／年中／年長を既存候補として引き継ぐ。
 
-`unlimited`（chat、`/ai/unlimited`）は将来の候補。直近はやらない（HIRANO-477、2026-10-16）。表の行は残す。
+`unlimited`（chat、`/ai/unlimited`）は次のリリースに回す（HIRANO-477、HIRANO-593、2026-12-07）。表の行は残す。最初のリリースには geki（劇脚本メーカー、`/ai/geki`）を加える（HIRANO-593、2026-12-07）。gekiの行（UI、入力、出力、固有受入条件）とテストIDはHIRANO-594で足す。
 
 メールの出力言語は日本語／英語／中国語（簡体字・繁体字）、トーンは既存選択肢を引き継いでFixtureを用意する。生成UIがあるだけで各言語の実務品質を保証しない。
 
@@ -39,4 +39,4 @@
 
 ## Feature別テスト
 
-T-FEAT-01〜06を11の要件へ対応させる。直近（mail、seisaku、nurie、illust、youroku）は各30〜50件のDify／v2比較を計画する。直近の信頼性試験はテキスト3App（mail、seisaku、youroku）各500回程度、画像2App（nurie、illust）各100回程度。以前の計画はテキスト4App各500回程度・画像2App各100回程度。具体費用を計算してから実API試験を実行する。試験自体はまだ実施していない。T-FEAT-05（unlimited）は将来の候補。直近はやらない（HIRANO-477、2026-10-16）。
+T-FEAT-01〜06を11の要件へ対応させる。最初のリリース（mail、seisaku、nurie、illust、youroku、geki）は各30〜50件のDify／v2比較を計画する。信頼性試験はテキスト4App（mail、seisaku、youroku、geki）各500回程度、画像2App（nurie、illust）各100回程度（HIRANO-593、2026-12-07）。2026-10-16からの計画はテキスト3App（mail、seisaku、youroku）、それ以前はunlimitedを含むテキスト4App。具体費用を計算してから実API試験を実行する。試験自体はまだ実施していない。T-FEAT-05（unlimited）は次のリリースに回す（HIRANO-477、HIRANO-593、2026-12-07）。
