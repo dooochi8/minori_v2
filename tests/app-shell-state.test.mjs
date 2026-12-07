@@ -10,12 +10,14 @@ import {
   THEME_STORAGE_KEY,
   createSessionActivityTracker,
   createSessionAttemptGuard,
+  createThemeStore,
   getSharedSessionActivityTracker,
   normalizeTheme,
   readThemePreference,
   resetSharedSessionActivityTracker,
   restoreSession,
   shouldApplySessionActivityResult,
+  themeBeforeScriptsSource,
   writeThemePreference,
 } from "../apps/client/app/app-shell-model.ts";
 
@@ -308,14 +310,14 @@ test("園状態は未接続、空、失敗、取得済みを別の案内にす�
 
 test("AI Appの入口はカタログのhrefだけで、未接続の機能はhrefを持たない", () => {
   assert.deepEqual(
-    AI_APPS.map((app) => [app.id, app.availability, app.href]),
+    AI_APPS.map((app) => [app.id, app.href]),
     [
-      ["mail", "coming_soon", "/ai/mail"],
-      ["seisaku", "coming_soon", "/ai/seisaku"],
-      ["nurie", "coming_soon", "/ai/nurie"],
-      ["illust", "coming_soon", "/ai/illust"],
-      ["unlimited", "coming_soon", null],
-      ["youroku", "coming_soon", "/ai/youroku"],
+      ["mail", "/ai/mail"],
+      ["seisaku", "/ai/seisaku"],
+      ["nurie", "/ai/nurie"],
+      ["illust", "/ai/illust"],
+      ["unlimited", null],
+      ["youroku", "/ai/youroku"],
     ],
   );
 });
@@ -361,6 +363,58 @@ test("テーマ保存は許可値だけを受け入れる", () => {
   assert.equal(readThemePreference(() => ({ getItem: () => { throw new Error("blocked"); } })), "system");
   assert.equal(writeThemePreference(() => ({ setItem: () => {} }), "light"), true);
   assert.equal(writeThemePreference(() => ({ setItem: () => { throw new Error("full"); } }), "light"), false);
+});
+
+test("テーマのストアは保存値を1度だけ読み、変更をすべての購読者へ同じ値で伝える", () => {
+  const saved = new Map([[THEME_STORAGE_KEY, "dark"]]);
+  let reads = 0;
+  const store = createThemeStore(() => ({
+    getItem: (key) => {
+      reads += 1;
+      return saved.get(key) ?? null;
+    },
+    setItem: (key, value) => saved.set(key, value),
+  }));
+  const seen = [];
+  const stopLayout = store.subscribe(() => seen.push(["layout", store.get()]));
+  const stopSettings = store.subscribe(() => seen.push(["settings", store.get()]));
+
+  assert.equal(store.get(), "dark");
+  assert.equal(store.get(), "dark");
+  assert.equal(reads, 1);
+
+  store.set("light");
+  assert.equal(saved.get(THEME_STORAGE_KEY), "light");
+  assert.deepEqual(seen, [["layout", "light"], ["settings", "light"]]);
+
+  stopSettings();
+  store.set("system");
+  assert.deepEqual(seen.at(-1), ["layout", "system"]);
+  assert.equal(seen.length, 3);
+  stopLayout();
+});
+
+test("テーマを保存できない端末でも、選んだテーマをこの起動中は保つ", () => {
+  const store = createThemeStore(() => {
+    throw new DOMException("blocked", "SecurityError");
+  });
+  assert.equal(store.get(), "system");
+  store.set("dark");
+  assert.equal(store.get(), "dark");
+});
+
+test("描画前のテーマ適用は保存値を許可された値だけ当て、読めなければsystemにする", () => {
+  const run = (getItem) => {
+    const documentElement = { dataset: {} };
+    new Function("window", "document", themeBeforeScriptsSource())({ localStorage: { getItem } }, { documentElement });
+    return documentElement.dataset.theme;
+  };
+  assert.equal(run((key) => (key === THEME_STORAGE_KEY ? "light" : null)), "light");
+  assert.equal(run((key) => (key === THEME_STORAGE_KEY ? "dark" : null)), "dark");
+  assert.equal(run(() => "system"), "system");
+  assert.equal(run(() => null), "system");
+  assert.equal(run(() => "\"><script>"), "system");
+  assert.equal(run(() => { throw new DOMException("blocked", "SecurityError"); }), "system");
 });
 
 test("Storage getter自体が失敗してもテーマ読取と保存を画面へthrowしない", () => {

@@ -50,8 +50,8 @@ async function fixture(t, withSkill = true) {
 
 test("existing and pinned pstack skill packages resolve from both clients", async () => {
   assert.equal(existingSkillNames.length, 35);
-  assert.equal(Object.keys(pstackManifest.skills).length, 54);
-  assert.equal(skillNames.length, 88);
+  assert.equal(Object.keys(pstackManifest.skills).length, 68);
+  assert.equal(skillNames.length, 102);
   assert.deepEqual((await readdir(path.join(root, ".agents/skills"))).sort(), skillNames);
   assert.deepEqual((await readdir(path.join(root, ".claude/skills"))).sort(), skillNames);
   for (const name of skillNames) {

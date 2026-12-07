@@ -53,3 +53,60 @@ export function encodeTextDraft<F extends TextFeatureId>(featureId: F, draft: Te
 export interface TextDocument { readonly id: string; readonly artifact_id: string; readonly organization_id: string; readonly user_id: string; readonly feature_id: TextFeatureId; readonly revision: number; readonly text: string }
 export interface TextVersion { readonly version: number; readonly text: string; readonly saved_at: string }
 export type TextShareVisibility = "organization" | "administrators";
+export type TextShareStatus = "active" | "revoked" | "deleted";
+export type TextShareAuthorKind = "active" | "left" | "deleted";
+export interface TextShareAuthor { readonly kind: TextShareAuthorKind; readonly name: string | null }
+export interface TextShare {
+  readonly id: string;
+  readonly organization_id: string;
+  readonly feature_id: TextFeatureId;
+  readonly visibility: TextShareVisibility;
+  readonly status: TextShareStatus;
+  readonly content: string | null;
+  readonly file_ids: readonly string[];
+  readonly author_display: TextShareAuthor;
+  readonly viewer_is_author: boolean;
+  readonly created_at: string;
+  readonly retention_expires_at: string;
+}
+export type ActiveTextShare = TextShare & { readonly status: "active"; readonly content: string };
+
+const TEXT_SHARE_IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/u;
+function isShareIdentifier(value: unknown): value is string {
+  return typeof value === "string" && TEXT_SHARE_IDENTIFIER.test(value);
+}
+function isTextShareVisibility(value: unknown): value is TextShareVisibility {
+  return value === "organization" || value === "administrators";
+}
+function isTextShareStatus(value: unknown): value is TextShareStatus {
+  return value === "active" || value === "revoked" || value === "deleted";
+}
+function decodeTextShareAuthor(value: unknown): TextShareAuthor | null {
+  if (typeof value !== "object" || value === null || !("kind" in value) || !("name" in value)) return null;
+  const { kind, name } = value;
+  if ((kind !== "active" && kind !== "left" && kind !== "deleted") || (name !== null && typeof name !== "string")) return null;
+  return { kind, name };
+}
+function decodeTextShareContent(featureId: TextFeatureId, status: TextShareStatus, value: unknown): string | null | undefined {
+  if (status !== "active") return value === null ? null : undefined;
+  return typeof value === "string" && decodeTextDraft(featureId, value) !== null ? value : undefined;
+}
+
+export function decodeTextShare(value: unknown): TextShare | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  const record: Record<string, unknown> = { ...value };
+  const { id, organization_id: organizationId, feature_id: featureId, visibility, status, file_ids: fileIds,
+    viewer_is_author: viewerIsAuthor, created_at: createdAt, retention_expires_at: retentionExpiresAt } = record;
+  if (!isShareIdentifier(id) || !isShareIdentifier(organizationId) || !isTextFeatureId(featureId) || !isTextShareVisibility(visibility) ||
+    !isTextShareStatus(status) || !Array.isArray(fileIds) || fileIds.length !== 0 || typeof viewerIsAuthor !== "boolean" ||
+    typeof createdAt !== "string" || typeof retentionExpiresAt !== "string") return null;
+  const author = decodeTextShareAuthor(record.author_display);
+  const content = decodeTextShareContent(featureId, status, record.content);
+  if (author === null || content === undefined || (viewerIsAuthor && (status !== "active" || author.kind !== "active"))) return null;
+  return { id, organization_id: organizationId, feature_id: featureId, visibility, status, content, file_ids: [],
+    author_display: author, viewer_is_author: viewerIsAuthor, created_at: createdAt, retention_expires_at: retentionExpiresAt };
+}
+
+export function isActiveTextShare(share: TextShare): share is ActiveTextShare {
+  return share.status === "active" && share.content !== null;
+}

@@ -6,6 +6,8 @@ import { useGardens } from "../garden-hooks";
 import { shellGardenStatus } from "../garden-model";
 import { GardenSelector } from "../garden-selector";
 import { ImageUploadPanel } from "../file-upload/components";
+import { IMAGE_PREP_PURPOSE } from "../file-upload/purpose";
+import { PhraseText } from "../phrase-text";
 import "../file-upload/styles.css";
 
 export function meta() {
@@ -24,8 +26,8 @@ export default function ImagePrep() {
     <div className="file-upload-page">
       <header className="settings-heading">
         <Link to="/">← ホームへ戻る</Link>
-        <p className="eyebrow">画像</p><h1>画像を準備する</h1>
-        <p>画像の選択とアップロードの準備画面です。AI相談・生成・検索・課金はまだ行いません。サーバー未設定時はアップロードできません。</p>
+        <p className="eyebrow">画像</p><h1><PhraseText phrases={["画像を", "準備する"]} /></h1>
+        <p>{IMAGE_PREP_PURPOSE}</p>
       </header>
       {gardens.state.kind === "ready" ? <ImageUploadPanel
         key={JSON.stringify([userId, gardens.state.selectedGardenId])}

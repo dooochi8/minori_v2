@@ -1,0 +1,214 @@
+import { useState } from "react";
+import { Link } from "react-router";
+import type { ActiveTextShare } from "@minori/contracts";
+
+import { AiResultMessage, CHOOSE_AI_APP_ACTION, featureLabel } from "../ai-results/components";
+import { TextResultBody, TextResultSections } from "../text-result/components";
+import type { TextResultView } from "../text-result/model";
+
+import {
+  formatSharedAt,
+  sharedArtifactAuthorLabel,
+  sharedArtifactCopyText,
+  sharedArtifactTitle,
+  sharedArtifactView,
+  sharedArtifactVisibilityLabel,
+  type SharedArtifactError,
+  type SharedArtifactRevokeError,
+} from "./model";
+
+type SharedArtifactSubject = "list" | "detail";
+
+const UNREACHABLE_COPY = { title: "園の共有に接続できません", hint: "接続を確認して、もう一度お試しください。" };
+const UNREADABLE_COPY = { title: "園の共有を表示できません", hint: "接続を確認して、もう一度お試しください。" };
+const EXPIRED_COPY = { title: "Sessionの有効期限が切れています", hint: "再度ログインすると確認できます。" };
+const LIST_DENIED_COPY = { title: "この園の共有を表示する権限がありません", hint: "現在所属している園の共有だけを表示できます。" };
+
+const ERROR_COPY: { readonly [Subject in SharedArtifactSubject]: { readonly [Reason in SharedArtifactError]: { readonly title: string; readonly hint: string } } } = {
+  list: { unauthorized: EXPIRED_COPY, forbidden: LIST_DENIED_COPY, not_found: LIST_DENIED_COPY, unavailable: UNREACHABLE_COPY, invalid: UNREADABLE_COPY },
+  detail: {
+    unauthorized: EXPIRED_COPY,
+    forbidden: { title: "この共有を表示する権限がありません", hint: "解除されたか、公開範囲の外の共有です。一覧から選び直してください。" },
+    not_found: { title: "共有が見つからないか、表示する権限がありません", hint: "解除されたか、公開範囲の外の共有です。一覧から選び直してください。" },
+    unavailable: UNREACHABLE_COPY,
+    invalid: UNREADABLE_COPY,
+  },
+};
+
+export function sharedArtifactErrorCopy(reason: SharedArtifactError, subject: SharedArtifactSubject) {
+  return ERROR_COPY[subject][reason];
+}
+
+function sharedArtifactLink(share: ActiveTextShare): string {
+  return `/shared/${encodeURIComponent(share.id)}?organizationId=${encodeURIComponent(share.organization_id)}`;
+}
+
+function SharedArtifactMeta({ share }: { readonly share: ActiveTextShare }) {
+  return (
+    <span className="shared-artifacts-meta">
+      <span className={`shared-artifacts-badge shared-artifacts-badge--${share.visibility}`}>{sharedArtifactVisibilityLabel(share.visibility)}</span>
+      <span className={share.author_display.kind === "active" ? undefined : "shared-artifacts-author--away"}>{sharedArtifactAuthorLabel(share.author_display)}</span>
+      {share.viewer_is_author ? <span className="shared-artifacts-badge">自分の共有</span> : null}
+    </span>
+  );
+}
+
+export function SharedArtifactList({
+  items,
+  nextCursor,
+  loadingMore,
+  loadMoreError,
+  onLoadMore,
+}: {
+  readonly items: readonly ActiveTextShare[];
+  readonly nextCursor: string | null;
+  readonly loadingMore: boolean;
+  readonly loadMoreError: SharedArtifactError | null;
+  readonly onLoadMore: () => void;
+}) {
+  if (items.length === 0) {
+    return <AiResultMessage title="まだ共有はありません" action={CHOOSE_AI_APP_ACTION}>メール返信・製作レシピ・指導要録の下書きエディタで「園内に共有」「管理者に共有」を押すと、ここに表示されます。</AiResultMessage>;
+  }
+  return (
+    <>
+      <ul className="ai-results-history" aria-label="園の共有一覧">
+        {items.map((share) => (
+          <li className="ai-results-history__item" key={share.id}>
+            <Link className="ai-results-history__link" to={sharedArtifactLink(share)}>
+              <span className="ai-results-history__icon" aria-hidden="true">✦</span>
+              <span className="ai-results-history__body">
+                <strong>{sharedArtifactTitle(sharedArtifactView(share)) ?? featureLabel(share.feature_id)}</strong>
+                <span>{featureLabel(share.feature_id)}</span>
+                <SharedArtifactMeta share={share} />
+              </span>
+              <span className="ai-results-history__meta">
+                <time dateTime={share.created_at}>{formatSharedAt(share.created_at)}</time>
+                <span aria-hidden="true">→</span>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {loadMoreError !== null ? (
+        <p className="shared-artifacts-inline-error" role="alert">続きを読み込めませんでした。{sharedArtifactErrorCopy(loadMoreError, "list").hint}</p>
+      ) : null}
+      {nextCursor !== null ? (
+        <button className="ai-results-more" type="button" onClick={onLoadMore} disabled={loadingMore}>
+          {loadingMore ? "読み込んでいます…" : "さらに読み込む"}
+        </button>
+      ) : null}
+    </>
+  );
+}
+
+type CopyStatus = Readonly<{ kind: "idle" }> | Readonly<{ kind: "copied"; label: string }> | Readonly<{ kind: "failed" }>;
+
+function CopyActions({ view }: { readonly view: Extract<TextResultView, { kind: "sections" }> }) {
+  const [status, setStatus] = useState<CopyStatus>({ kind: "idle" });
+  async function copy(label: string, field?: string) {
+    try {
+      await navigator.clipboard.writeText(sharedArtifactCopyText(view, field));
+      setStatus({ kind: "copied", label });
+    } catch {
+      setStatus({ kind: "failed" });
+    }
+  }
+  return (
+    <div className="shared-artifacts-copy" role="group" aria-label="コピー">
+      <div className="shared-artifacts-copy__buttons">
+        {view.sections.length > 1 ? view.sections.map((section) => (
+          <button className="secondary-button" type="button" key={section.field} onClick={() => { void copy(section.label, section.field); }}>
+            {section.label}をコピー
+          </button>
+        )) : null}
+        <button type="button" onClick={() => { void copy("すべての項目"); }}>すべてコピー</button>
+      </div>
+      <p className="shared-artifacts-copy__status" role="status">
+        {status.kind === "copied" ? `${status.label}をコピーしました。` : status.kind === "failed" ? "コピーできませんでした。本文を選択してコピーしてください。" : ""}
+      </p>
+    </div>
+  );
+}
+
+function revokeErrorMessage(reason: SharedArtifactRevokeError): string {
+  switch (reason) {
+    case "unauthorized": return "Sessionの有効期限が切れています。再度ログインしてください。";
+    case "forbidden":
+    case "not_found": return "この共有は解除できません。すでに解除されたか、解除の権限がありません。";
+    case "conflict":
+    case "unknown": return "解除できたか確認できませんでした。一覧を開き直して状態を確認してください。";
+    case "unavailable":
+    case "invalid": return "解除できませんでした。接続を確認して、もう一度お試しください。";
+  }
+}
+
+function RevokeControl({
+  revoking,
+  revokeError,
+  onRevoke,
+}: {
+  readonly revoking: boolean;
+  readonly revokeError: SharedArtifactRevokeError | null;
+  readonly onRevoke: () => void;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  return (
+    <section className="shared-artifacts-revoke" aria-labelledby="shared-artifact-revoke-title">
+      <h2 id="shared-artifact-revoke-title">共有の解除</h2>
+      <p>解除すると、園の職員はこの共有を見られなくなります。下書きは残ります。</p>
+      {revokeError !== null ? <p className="shared-artifacts-inline-error" role="alert">{revokeErrorMessage(revokeError)}</p> : null}
+      {confirming ? (
+        <div className="shared-artifacts-revoke__actions">
+          <button className="danger-button" type="button" onClick={onRevoke} disabled={revoking}>{revoking ? "解除しています…" : "解除する"}</button>
+          <button className="secondary-button" type="button" onClick={() => setConfirming(false)} disabled={revoking}>やめる</button>
+        </div>
+      ) : (
+        <div className="shared-artifacts-revoke__actions">
+          <button className="secondary-button" type="button" onClick={() => setConfirming(true)}>共有を解除</button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+export function SharedArtifactDetail({
+  share,
+  revoking,
+  revokeError,
+  onRevoke,
+}: {
+  readonly share: ActiveTextShare;
+  readonly revoking: boolean;
+  readonly revokeError: SharedArtifactRevokeError | null;
+  readonly onRevoke: () => void;
+}) {
+  const view = sharedArtifactView(share);
+  return (
+    <>
+      <header className="ai-results-detail__heading">
+        <Link className="ai-results-back" to="/shared">← 園の共有へ戻る</Link>
+        <p className="eyebrow">SHARED IN GARDEN</p>
+        <h1>{featureLabel(share.feature_id)}</h1>
+        <div className="ai-results-detail__status">
+          <SharedArtifactMeta share={share} />
+        </div>
+        <p className="shared-artifacts-detail__date">
+          共有日時 <time dateTime={share.created_at}>{formatSharedAt(share.created_at)}</time>
+        </p>
+      </header>
+      <section className="ai-results-content" aria-labelledby="shared-artifact-content-title">
+        <div className="ai-results-content__heading">
+          <p className="step-label">SHARED COPY</p>
+          <h2 id="shared-artifact-content-title">共有された内容</h2>
+        </div>
+        {view.kind === "sections" ? (
+          <>
+            <TextResultSections sections={view.sections} />
+            <CopyActions view={view} />
+          </>
+        ) : <TextResultBody featureId={share.feature_id} content={share.content} />}
+      </section>
+      {share.viewer_is_author ? <RevokeControl revoking={revoking} revokeError={revokeError} onRevoke={onRevoke} /> : null}
+    </>
+  );
+}

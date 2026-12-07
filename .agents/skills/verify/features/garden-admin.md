@@ -9,7 +9,7 @@ owner と admin は「園の管理」でメンバーと招待履歴を見て、�
 
 ## Sub-features
 
-- `members-list` 見出し「メンバー」の一覧。owner は「退会」できない。
+- `members-list` 見出し「メンバー」の一覧。owner は他のメンバーを owner に昇格でき（確認ダイアログ）、owner が2人以上なら自分を admin・member に降格できる。最後の owner の Role と「退会」は理由つきで止める。自分の行の「退会」は「自分の退会はこの画面では行えません。」で止める。admin には owner の選択肢を出さず、owner の行は理由つきで止める。
 - `members-invite` 見出し「メンバーを招待」のフォームとボタン「招待を送信」。
 - `members-invitations` 見出し「招待履歴」の一覧とボタン「再送」「取消」（取消はブラウザの確認ダイアログ）。
 - `members-forbidden` member には `role=alert`「園の管理画面はownerまたはadminのみ利用できます。」。
@@ -30,6 +30,7 @@ Preconditions:
 - **管理画面。** 専用のシナリオはない。`garden-invitation-accept`・`garden-invitation-manage`・`garden-switch-leave` が owner で `/members` を開き、見出し「メンバーを招待」まで確かめる。`garden-invitation-accept` と `garden-invitation-manage` は、招待履歴の領域（`region`「招待履歴」）も参照する。見出し「園の管理」と見出し「メンバー」はシナリオでは確かめていないので、必要なら owner でナビ「園の管理」を開いて `step` で残す。
 - **招待の送信と受け入れ。** `launch --synthetic` と owner の seed のあと `node scripts/verify-app.mjs run garden-invitation-accept`。`members › ボタン「招待を送信」`で201、招待履歴の行に「配送済み」。`login › ボタン「この端末からログアウト」`で owner を終え、招待先を画面から登録・メール確認・ログインする。受信箱の招待リンクを開くと URL の fragment は消え、`invitation › ボタン「招待を受け入れる」`で `role=status`「招待を受け入れました」。リンク「ホームを開く」でホームに招待元の園名が出る。
 - **招待の管理と member の拒否。** 同じ前提で `node scripts/verify-app.mjs run garden-invitation-manage`。送信直後の `members › ボタン「再送」` は `role=alert`「再送間隔が短すぎます。しばらく待ってください。」で、新しい招待リンクは届かない。`members › ボタン「取消」` は確認ダイアログを中止すると取り消されず、確定すると行が `revoked` になり、`role=status`「操作を反映しました。」が出て「再送」が押せなくなる。61秒待ってからの「再送」は 202 で、行に「操作を反映しました。」が出て、受信箱に新しい招待リンクが届く。招待先を登録・確認・ログインし、再送前の古いリンクで「招待を受け入れる」と `role=alert`「招待リンクが無効か、招待先と異なるアカウントです。」、新しいリンクでは「招待を受け入れました」。受け入れた member で `/members` を開くと `role=alert`「園の管理画面はownerまたはadminのみ利用できます。」。再送の間隔待ちがあるので約80秒かかる。
+- **owner の移譲。** `launch --synthetic` のあと `node scripts/verify-app.mjs run garden-owner-transfer`（シナリオが自分の owner と園を作る）。最後の owner の行は Role と「退会」が止まり「最後のownerのため、降格・退会できません。…」を出し、APIへ直接送った自分の降格も403。招待した職員を受け入れさせ、`members › 「<名前>さんのRole」` で owner を選ぶと確認ダイアログに「園の削除・保持期間の変更ができます」が出る。中止すると member のまま、確定すると200で owner が2人になり、自分の Role が選べる（自分の「退会」は理由つきで止まったまま）。自分を admin にすると確認ダイアログのあと200、一覧と「所属する園」を読み込み直して admin の表示になり、owner の選択肢は消え、移譲先の owner の行は「ownerのRoleの変更と退会は、ownerだけが行えます。」で止まる。移譲先でログインし直すと、最後の owner として降格と「退会」が止まる。
 - **member の拒否（単独）。** member でログインして `/members` を開き、`role=alert` の文言を確かめる。
 
 ## Gotchas
@@ -38,5 +39,5 @@ Preconditions:
 - 招待を送信しても、フォームには成功の `role=status` が残らない。結果は招待履歴の行（宛先と「配送済み」）で確かめる。同じrunでは前の招待も並ぶため、宛先の行に絞る。
 - `付与するRole` は `getByLabel` では選べない（ラベルに選択肢の文字が含まれる）。`getByRole("combobox", { name: "付与するRole" })` を使う。
 - `seed-user --garden` は呼ぶたびに新しい園を作る。同じ園に複数人を入れる前提データは未対応。
-- 取消の確認はネイティブの `confirm`。Playwright では `page.once("dialog", ...)` で受ける。
+- 取消・owner への昇格・自分の降格の確認はネイティブの `confirm`。Playwright では `page.once("dialog", ...)` で受ける。
 - 再送は前回の配送から60秒たつまで拒否される（`INVITATION_RESEND_INTERVAL_MS`）。成功を確かめるシナリオは61秒待つ。

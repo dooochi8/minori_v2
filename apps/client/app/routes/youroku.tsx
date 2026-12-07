@@ -9,6 +9,7 @@ import { shellGardenStatus, type GardenState } from "../garden-model";
 import { YourokuComposeForm } from "../youroku-compose/components";
 import { Link, useLocation, useSearchParams } from "react-router";
 import { useTextRunGardenChoice } from "../text-generation/garden-choice";
+import { PhraseText } from "../phrase-text";
 
 export function meta() {
   return [
@@ -56,16 +57,16 @@ export default function Youroku() {
 
   return (
     <AppFrame
-      active="runs"
+      active="home"
       user={user}
       gardenStatus={shellGardenStatus(gardenState)}
       onUserAction={session.recordActivity}
     >
       <div className="youroku-compose-page">
         <header className="youroku-compose-heading">
-          <Link className="youroku-compose-back" to="/runs">← AI結果へ戻る</Link>
+          <Link className="youroku-compose-back" to="/">← ホームへ戻る</Link>
           <p className="eyebrow">YOUROKU</p>
-          <h1>指導要録を整える</h1>
+          <h1><PhraseText phrases={["指導要録を", "整える"]} /></h1>
           <p>学年と今年のエピソード、任意の前年度記録を入力し、文案と校正を整えます。入力にない成長や診断は加えず、人の確認前は下書きとして扱います。</p>
           <section className="youroku-compose-policy" aria-labelledby="youroku-policy-title">
             <p className="step-label">CURRENT LIMITS</p>

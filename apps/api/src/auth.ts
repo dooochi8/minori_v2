@@ -42,13 +42,19 @@ export function assertAuthBindings(
   }
 }
 
+export interface AuthRuntimeHooks {
+  readonly afterUserCreated?: (user: { readonly id: string; readonly createdAtMs: number }) => Promise<void>;
+}
+
 export function createAuthRuntime(
   bindings: CloudflareBindings,
   options: AuthRuntimeOptions = {},
+  hooks: AuthRuntimeHooks = {},
 ) {
   assertAuthBindings(bindings);
   const database = createDatabase(bindings.DB);
   const sendVerificationEmail = options.sendVerificationEmail;
+  const afterUserCreated = hooks.afterUserCreated;
 
   return betterAuth({
     database: drizzleAdapter(database, {
@@ -117,6 +123,19 @@ export function createAuthRuntime(
           }
         : {}),
     },
+    ...(afterUserCreated
+      ? {
+          databaseHooks: {
+            user: {
+              create: {
+                after: async (user: { id: string; createdAt: Date }) => {
+                  await afterUserCreated({ id: user.id, createdAtMs: user.createdAt.getTime() });
+                },
+              },
+            },
+          },
+        }
+      : {}),
     plugins: [
       organization({
         allowUserToCreateOrganization: async () => false,

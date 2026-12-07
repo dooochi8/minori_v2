@@ -3,6 +3,7 @@ import {
   isTextFeatureId,
   type TextDocument,
   type TextFeatureId,
+  type TextShare,
   type TextShareVisibility,
   type TextVersion,
 } from "@minori/contracts";
@@ -14,17 +15,7 @@ const DAY_MS = 86_400_000;
 export const TEXT_SHARE_RETENTION_DAYS = 365;
 
 export interface TextPrincipal { readonly sessionId: string; readonly userId: string }
-export interface TextShare {
-  readonly id: string;
-  readonly organization_id: string;
-  readonly visibility: TextShareVisibility;
-  readonly status: "active" | "revoked" | "deleted";
-  readonly content: string | null;
-  readonly file_ids: readonly string[];
-  readonly author_display: { readonly kind: "active" | "left" | "deleted"; readonly name: string | null };
-  readonly created_at: string;
-  readonly retention_expires_at: string;
-}
+interface ShareViewer { readonly userId: string; readonly memberId: string }
 
 export class TextDocumentsError extends Error {
   constructor(readonly status: 400 | 401 | 404 | 409 | 503, readonly code: string) {
@@ -65,13 +56,14 @@ function textVersionFromRow(row: unknown): TextVersion | null {
   if (typeof version !== "number" || typeof text !== "string" || typeof savedAt !== "string") return null;
   return { version, text, saved_at: savedAt };
 }
-function share(row: ShareRow): TextShare {
+function share(row: ShareRow, viewer: ShareViewer): TextShare {
   if (!isTextFeatureId(row.feature_id) || decodeTextDraft(row.feature_id, row.text) === null) fail(503, "CONTENT_UNAVAILABLE");
   const kind = row.author_user_id === null ? "deleted" : row.author_current_member_id === row.author_member_id ? "active" : "left";
   return {
-    id: row.id, organization_id: row.organization_id, visibility: row.visibility, status: row.status,
+    id: row.id, organization_id: row.organization_id, feature_id: row.feature_id, visibility: row.visibility, status: row.status,
     content: row.status === "active" ? row.text : null, file_ids: [],
     author_display: { kind, name: kind === "active" ? row.author_name : null },
+    viewer_is_author: row.status === "active" && kind === "active" && row.author_user_id === viewer.userId && row.author_member_id === viewer.memberId,
     created_at: row.created_at, retention_expires_at: row.retention_expires_at,
   };
 }
@@ -313,7 +305,7 @@ export class TextDocumentsRepository {
         (id, organization_id, author_user_id, author_member_id, feature_id, visibility, status, text, created_at, retention_expires_at)
         SELECT ?, organization_id, user_id, ?, feature_id, ?, 'active', text, ?, ? FROM drafts WHERE id = ? AND revision = ?`)
         .bind(row.id, auth.memberId, visibility, this.now, row.retention_expires_at, draft.id, draftRevision)];
-      return { statements, reply: { status: 201, body: share(row) } };
+      return { statements, reply: { status: 201, body: share(row, auth) } };
     });
   }
 
@@ -334,7 +326,7 @@ export class TextDocumentsRepository {
       .bind(shareId, auth.organizationId, this.now, auth.memberId, auth.userId, auth.memberId)]);
     const row = results[0]?.results[0] as ShareRow | undefined;
     if (!row) fail(404, "CONTENT_NOT_FOUND");
-    return share(row);
+    return share(row, auth);
   }
 
   async listShares(organizationId: string, visibility?: TextShareVisibility, cursor?: ShareCursor): Promise<{ items: TextShare[]; next_cursor: string | null }> {
@@ -348,7 +340,7 @@ export class TextDocumentsRepository {
     if (!rows) fail(503, "CONTENT_UNAVAILABLE");
     const page = rows.slice(0, 20);
     const last = page.at(-1);
-    return { items: page.map(share), next_cursor: rows.length > 20 && last ? btoa(`${last.created_at}|${last.id}`).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "") : null };
+    return { items: page.map((row) => share(row, auth)), next_cursor: rows.length > 20 && last ? btoa(`${last.created_at}|${last.id}`).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "") : null };
   }
 
   async removeShare(shareId: string, key: string, reason?: string): Promise<TextMutationReply> {
@@ -360,7 +352,7 @@ export class TextDocumentsRepository {
         .bind(shareId, auth.organizationId, this.now, auth.userId, auth.memberId, auth.memberId)]);
       const row = results[0]?.results[0] as ShareRow | undefined;
       if (!row) fail(409, "IDEMPOTENCY_RESULT_EXPIRED");
-      return share(row);
+      return share(row, auth);
     }, async () => {
       const results = await this.protectedBatch(auth, [this.database.prepare(`${SHARE_SELECT} WHERE s.id = ? AND s.organization_id = ? AND s.status = 'active' AND s.retention_expires_at > ?`)
         .bind(shareId, auth.organizationId, this.now), this.database.prepare("SELECT role FROM member WHERE id = ?").bind(auth.memberId)]);
@@ -379,7 +371,7 @@ export class TextDocumentsRepository {
       this.database.prepare(`INSERT INTO audit_logs (id, organization_id, actor_user_id, action, target_type, target_id, result, created_at_ms)
         VALUES (?, ?, ?, 'shared_artifact.revoked', 'shared_artifact', ?, ?, ?)`)
         .bind(crypto.randomUUID(), auth.organizationId, auth.userId, shareId, JSON.stringify({ status: "success", reason: reason ?? null, management: !own }), this.nowEpochMs)];
-      return { statements, reply: { status: 200, body: share({ ...row, status: "revoked" }) } };
+      return { statements, reply: { status: 200, body: share({ ...row, status: "revoked" }, auth) } };
     });
   }
 }

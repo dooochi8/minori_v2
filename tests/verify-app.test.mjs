@@ -33,6 +33,7 @@ import {
   wranglerCommand,
   runPaths,
   scenariosDirectory,
+  membershipStatements,
   seedStatements,
   summarizeVerifyLog,
   syntheticEntrySource,
@@ -103,6 +104,15 @@ test("前提データのSQLは値をエスケープし、未知の役割を拒�
   assert.deepEqual(ROLES, ["owner", "admin", "member"]);
 });
 
+test("既存の園へ所属を足すSQLは園を作らず、値をエスケープして未知の役割を拒否する", () => {
+  const statements = membershipStatements({ email: "o'neil@example.invalid", role: "member", organizationId: "org-'1", memberId: "mem-2", now: 2 });
+  assert.equal(statements.length, 2);
+  assert.ok(statements[0].startsWith("INSERT INTO member ") && statements[1].startsWith("INSERT INTO membership_states "));
+  assert.ok(statements.every((statement) => statement.includes("'org-''1'") && statement.includes("'o''neil@example.invalid'")));
+  assert.ok(!statements.some((statement) => statement.includes("INSERT INTO organization")));
+  assert.throws(() => membershipStatements({ email: "a", role: "root", organizationId: "org", memberId: "m", now: 1 }), /owner \/ admin \/ member/u);
+});
+
 test("cleanup 済みの run は doctor が操作対象として認めない", async () => {
   const results = await doctorChecks({
     runId: "r1",
@@ -162,8 +172,8 @@ test("スモークはパラメータ付きの画面を開かない", async () =>
   const map = JSON.parse(await readFile(path.join(repositoryRoot, "docs/harness/feature-map.json"), "utf8"));
   const targets = smokeTargets(map);
   assert.ok(targets.length > 0);
-  assert.equal(targets.some((screen) => screen.path.includes(":")), false);
-  assert.equal(targets.length, map.screens.filter((screen) => !screen.path.includes(":")).length);
+  assert.equal(targets.some((screen) => /[:*]/u.test(screen.path)), false);
+  assert.equal(targets.length, map.screens.filter((screen) => !/[:*]/u.test(screen.path)).length);
 });
 
 test("launch は run.json を書いてから設定と秘密値を作り、その後の失敗はすべて cleanup で片付ける", async () => {

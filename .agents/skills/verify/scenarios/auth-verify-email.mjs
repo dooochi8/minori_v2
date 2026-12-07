@@ -10,6 +10,7 @@ export default async function authVerifyEmail({ page, context, run, step, login,
   await page.getByLabel("お名前", { exact: true }).fill("確認ユーザー");
   await page.getByLabel("メールアドレス", { exact: true }).fill(user.email);
   await page.getByLabel("パスワード", { exact: true }).fill(user.password);
+  await page.getByRole("checkbox", { name: "利用規約とプライバシーポリシーに同意します" }).check();
   const registration = page.waitForResponse((response) => response.url().endsWith("/api/auth/sign-up/email") && response.request().method() === "POST");
   await page.getByRole("button", { name: "確認待ちアカウントを作成", exact: true }).click();
   const registrationStatus = (await registration).status();

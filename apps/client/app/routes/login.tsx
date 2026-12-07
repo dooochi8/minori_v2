@@ -7,7 +7,9 @@ import {
 } from "@minori/contracts";
 import { useRef, useState, type FormEvent } from "react";
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
-import { resetSharedSessionActivityTracker } from "../app-shell-model";
+import { resetSharedSessionActivityTracker, restoreSession } from "../app-shell-model";
+import { SignOutButton } from "../app-shell";
+import { ConsentGate } from "../consent/components";
 import {
   OFFLINE_CLEANUP_ERROR_MESSAGE,
   cleanupSucceeded,
@@ -16,6 +18,7 @@ import {
   ticketSucceeded,
   type OfflineDraftLifecycleTicket,
 } from "../offline-lifecycle";
+import { PhraseText } from "../phrase-text";
 
 type AuthState =
   | { kind: "restoring" }
@@ -23,6 +26,7 @@ type AuthState =
   | { kind: "submitting" }
   | { kind: "cleanup_failed"; message: string }
   | { kind: "error"; message: string }
+  | { kind: "consent_required" }
   | {
       kind: "authenticated";
       session: AuthenticatedSessionResponse;
@@ -136,26 +140,21 @@ export default function Login() {
     try {
       const ticket = await captureRequestTicket(operation);
       if (ticket === null || signal.aborted) return;
-      const response = await fetch("/api/auth/get-session", {
-        credentials: "same-origin",
-        signal,
-      });
+      const restored = await restoreSession(fetch, signal);
       if (!isCurrentOperation(operation) || signal.aborted) return;
-      if (response.status === 401) {
-        await clearLocalDrafts(operation, undefined, undefined, ticket);
-        return;
+      switch (restored.kind) {
+        case "signed_out":
+          await clearLocalDrafts(operation, undefined, undefined, ticket);
+          return;
+        case "authenticated":
+          await activateSession(restored.session, operation, ticket);
+          return;
+        case "consent_required":
+          setAuthState(restored);
+          return;
+        default:
+          setAuthState({ kind: "error", message: "Sessionを確認できませんでした。再度お試しください。" });
       }
-      if (!response.ok) {
-        setAuthState({ kind: "error", message: "Sessionを確認できませんでした。再度お試しください。" });
-        return;
-      }
-      const body: unknown = await response.json();
-      if (!isCurrentOperation(operation) || signal.aborted) return;
-      if (!isAuthenticatedSessionResponse(body)) {
-        setAuthState({ kind: "error", message: "Sessionを確認できませんでした。再度お試しください。" });
-        return;
-      }
-      await activateSession(body, operation, ticket);
     } catch (error) {
       if (
         !isCurrentOperation(operation) ||
@@ -217,7 +216,18 @@ export default function Login() {
         });
         return;
       }
-      if (!(await activateSession(body, operation, ticket))) return;
+      const restored = await restoreSession(fetch);
+      if (!isCurrentOperation(operation)) return;
+      if (restored.kind === "consent_required") {
+        setPassword("");
+        setAuthState(restored);
+        return;
+      }
+      if (restored.kind !== "authenticated") {
+        setAuthState({ kind: "error", message: "Sessionを確認できませんでした。再度お試しください。" });
+        return;
+      }
+      if (!(await activateSession(restored.session, operation, ticket))) return;
       setPassword("");
     } catch {
       if (!isCurrentOperation(operation)) return;
@@ -313,6 +323,15 @@ export default function Login() {
     retrySessionRestore();
   }
 
+  if (authState.kind === "consent_required") {
+    return (
+      <ConsentGate
+        onRecorded={retrySessionRestore}
+        signOut={<SignOutButton onSignedOut={(message, ticket) => clearLocalDrafts(beginOperation(), message, undefined, ticket)} />}
+      />
+    );
+  }
+
   const busy =
     authState.kind === "submitting" ||
     (authState.kind === "authenticated" && authState.busy === true);
@@ -322,7 +341,7 @@ export default function Login() {
       <section className="registration-intro" aria-labelledby="page-title">
         <a className="brand" href="/">minori</a>
         <p className="eyebrow">WELCOME BACK</p>
-        <h1 id="page-title">ことばを育てる場所へ、<span>おかえりなさい。</span></h1>
+        <h1 id="page-title"><PhraseText phrases={["ことばを", "育てる", "場所へ、"]} /><span><PhraseText phrases={["おかえり", "なさい。"]} /></span></h1>
         <p className="lede">確認済みのメールアドレスでログインしてください。SessionはこのブラウザのHttpOnly Cookieで安全に復元します。</p>
       </section>
 
@@ -340,7 +359,8 @@ export default function Login() {
             {authState.message ? (
               <p className="form-message form-message--error" role="alert">{authState.message}</p>
             ) : null}
-            <button type="button" onClick={signOut} disabled={busy}>この端末からログアウト</button>
+            <a className="primary-link session-home-link" href="/">ホームへ進む</a>
+            <button className="secondary-button" type="button" onClick={signOut} disabled={busy}>この端末からログアウト</button>
             <form className="revoke-form" onSubmit={revokeAll}>
               <label htmlFor="reauth-password">すべての端末からログアウト</label>
               <p>重要な操作のため、現在のパスワードを再入力してください。</p>

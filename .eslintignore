@@ -1,3 +1,5 @@
 # 固定原文の補助スクリプトはmanifestのハッシュで検査し、アプリのlintと分離する。
 /.agents/skills/poteto-mode/scripts/
 /.claude/skills/poteto-mode/scripts/
+/.agents/skills/statechart/scripts/
+/.claude/skills/statechart/scripts/

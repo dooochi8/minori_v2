@@ -177,6 +177,14 @@ function sqlString(value) {
   return `'${String(value).replaceAll("'", "''")}'`;
 }
 
+export function membershipStatements({ email, role, organizationId, memberId, now }) {
+  if (!ROLES.includes(role)) throw new Error(`--role は ${ROLES.join(" / ")} のいずれか: ${role}`);
+  return [
+    `INSERT INTO member (id, organization_id, user_id, role, created_at) SELECT ${sqlString(memberId)}, ${sqlString(organizationId)}, id, ${sqlString(role)}, ${now} FROM user WHERE email = ${sqlString(email)};`,
+    `INSERT INTO membership_states (member_id, organization_id, user_id, status, created_at_ms, updated_at_ms) SELECT ${sqlString(memberId)}, ${sqlString(organizationId)}, id, 'active', ${now}, ${now} FROM user WHERE email = ${sqlString(email)};`,
+  ];
+}
+
 export function seedStatements({ email, verified, garden, role, organizationId, memberId, slug, now }) {
   const statements = [];
   if (verified) statements.push(`UPDATE user SET email_verified = 1 WHERE email = ${sqlString(email)};`);
@@ -185,8 +193,7 @@ export function seedStatements({ email, verified, garden, role, organizationId, 
     statements.push(
       `INSERT INTO organization (id, name, slug, created_at) VALUES (${sqlString(organizationId)}, ${sqlString(garden)}, ${sqlString(slug)}, ${now});`,
       `INSERT INTO organization_states (organization_id, status, created_at_ms, updated_at_ms) VALUES (${sqlString(organizationId)}, 'active', ${now}, ${now});`,
-      `INSERT INTO member (id, organization_id, user_id, role, created_at) SELECT ${sqlString(memberId)}, ${sqlString(organizationId)}, id, ${sqlString(role)}, ${now} FROM user WHERE email = ${sqlString(email)};`,
-      `INSERT INTO membership_states (member_id, organization_id, user_id, status, created_at_ms, updated_at_ms) SELECT ${sqlString(memberId)}, ${sqlString(organizationId)}, id, 'active', ${now}, ${now} FROM user WHERE email = ${sqlString(email)};`,
+      ...membershipStatements({ email, role, organizationId, memberId, now }),
     );
   }
   return statements;
@@ -443,6 +450,16 @@ function addGarden(run, email, { garden, role = "owner" }) {
   return { organizationId, name: garden, role };
 }
 
+function addMembership(run, email, { organizationId, name, role = "member" }) {
+  executeD1(run, membershipStatements({ email, role, organizationId, memberId: randomUUID(), now: Date.now() }).join(" "));
+  return { organizationId, name, role };
+}
+
+async function currentConsentVersions() {
+  const contracts = await import(pathToFileURL(path.join(repositoryRoot, "packages/contracts/dist/index.js")).href);
+  return contracts.CURRENT_CONSENT_VERSIONS;
+}
+
 async function createAccount(run, options) {
   const email = options.email ?? `verify-${randomUUID()}@example.invalid`;
   const password = options.password ?? `verify-only-${randomBytes(6).toString("hex")}`;
@@ -450,7 +467,7 @@ async function createAccount(run, options) {
   const response = await fetch(`${run.apiOrigin}/api/auth/sign-up/email`, {
     method: "POST",
     headers: { "content-type": "application/json", origin: run.webOrigin },
-    body: JSON.stringify({ name, email, password }),
+    body: JSON.stringify({ name, email, password, consents: await currentConsentVersions() }),
   });
   if (response.status !== 202 && response.status !== 200) {
     throw new Error(`登録APIが ${response.status} を返した: ${await response.text()}`);
@@ -560,6 +577,26 @@ async function runScenario(name, options) {
     await page.getByRole("button", { name: "ログイン", exact: true }).click();
     return (await response).status();
   };
+  const logout = async () => {
+    await page.goto("/login");
+    await page.getByRole("button", { name: "この端末からログアウト", exact: true }).click();
+    await page.getByRole("button", { name: "ログイン", exact: true }).waitFor();
+  };
+  const registerVerified = async ({ name, email, password }) => {
+    await page.goto("/register");
+    await page.getByLabel("お名前", { exact: true }).fill(name);
+    await page.getByLabel("メールアドレス", { exact: true }).fill(email);
+    await page.getByLabel("パスワード", { exact: true }).fill(password);
+    await page.getByRole("checkbox", { name: "利用規約とプライバシーポリシーに同意します" }).check();
+    await page.getByRole("button", { name: "確認待ちアカウントを作成", exact: true }).click();
+    await page.getByRole("status").filter({ hasText: "登録を受け付けました" }).waitFor();
+    await page.goto(await latestOutboxUrl(run, "verification", email));
+    await page.getByRole("button", { name: "メールアドレスを確認する", exact: true }).click();
+    await page.getByRole("status").filter({ hasText: "確認が完了しました" }).waitFor();
+    const status = await login({ email, password });
+    if (status !== 200) throw new Error(`登録した利用者のログインが ${status} を返した`);
+    await page.getByText("SIGNED IN", { exact: true }).waitFor();
+  };
   const account = (selector) => {
     const found = run.seeded.filter((record) => selector === undefined || selector === true || record.email === selector);
     if (found.length === 0) throw new Error("seed-user で作った利用者がいない");
@@ -570,7 +607,8 @@ async function runScenario(name, options) {
     const outbox = (kind, recipient) => latestOutboxUrl(run, kind, recipient);
     const seed = (seedOptions) => createAccount(run, seedOptions);
     const joinGarden = (member, gardenOptions) => addGarden(run, member.email, gardenOptions);
-    await scenario.default({ page, context, run, step, login, account, outbox, seed, joinGarden, options, expect: assertion });
+    const addMember = (member, garden, role) => addMembership(run, member.email, { organizationId: garden.organizationId, name: garden.name, role });
+    await scenario.default({ page, context, run, step, login, logout, registerVerified, account, outbox, seed, joinGarden, addMember, options, expect: assertion });
   } catch (error) {
     result.status = "failed";
     result.error = error.stack ?? String(error);

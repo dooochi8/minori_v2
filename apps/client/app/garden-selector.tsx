@@ -80,9 +80,6 @@ export function GardenSelector({ state, onSelect, onRetry }: GardenSelectorProps
             </div>
             <small>表示中の園</small>
           </div>
-          <p className="garden-panel__hint">
-            ここでの選択は表示上のコンテキストです。実際の操作権限は毎回サーバーで確認されます。
-          </p>
         </div>
       ) : null}
     </section>

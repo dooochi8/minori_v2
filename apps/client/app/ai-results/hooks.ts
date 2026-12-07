@@ -1,6 +1,8 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef } from "react";
 
+import { isAbortError } from "../platform/abort.js";
 import { useKeyedAbortScope } from "../platform/use-abort-scope.js";
+import { useKeyedState } from "../platform/use-keyed-state.js";
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import { useLatest } from "../platform/use-latest.js";
 
@@ -11,8 +13,10 @@ import {
   type AiRunCursorResetResult,
   type AiRunDetailFetchResult,
   type AiRunEvent,
+  type AiRunHistoryFilter,
   type AiRunHistoryPage,
   type AiRunObservationResult,
+  type AiRunRequest,
   type AiRunRecord,
 } from "./model";
 
@@ -41,30 +45,9 @@ interface HistoryOptions {
   readonly enabled: boolean;
   readonly organizationId: string;
   readonly userId: string;
+  readonly filter: AiRunHistoryFilter;
+  readonly request?: AiRunRequest;
   readonly onUnauthorized?: () => void;
-}
-
-interface KeyedState<T> {
-  readonly key: string;
-  readonly state: T;
-}
-
-function useKeyedState<T>(key: string, initial: T) {
-  const [record, setRecord] = useState<KeyedState<T> | null>(null);
-  const recordRef = useRef<KeyedState<T> | null>(null);
-  const publish = useCallback((recordKey: string, state: T) => {
-    const next = { key: recordKey, state };
-    recordRef.current = next;
-    setRecord(next);
-  }, []);
-  const read = useCallback((recordKey: string): T | null => (
-    recordRef.current?.key === recordKey ? recordRef.current.state : null
-  ), []);
-  return { state: record?.key === key ? record.state : initial, publish, read };
-}
-
-function isAbortError(error: unknown): boolean {
-  return error instanceof DOMException && error.name === "AbortError";
 }
 
 function historyError(result: Exclude<Awaited<ReturnType<typeof fetchAiRunHistory>>, { kind: "ready" }>): AiRunPageError {
@@ -76,14 +59,17 @@ function detailError(result: Exclude<AiRunDetailFetchResult, { kind: "ready" }>)
 }
 
 export function useAiRunHistory(options: HistoryOptions) {
-  const key = JSON.stringify([options.enabled, options.organizationId, options.userId]);
+  const { feature, from, to } = options.filter;
+  const filter = useMemo<AiRunHistoryFilter>(() => ({ feature, from, to }), [feature, from, to]);
+  const key = JSON.stringify([options.enabled, options.organizationId, options.userId, filter]);
   const { state, publish, read } = useKeyedState<AiRunHistoryState>(key, { kind: "loading" });
   const requests = useKeyedAbortScope(key);
   const onUnauthorized = useLatest(options.onUnauthorized);
+  const request = options.request ?? fetch;
   const loadingMoreRef = useRef(false);
 
   const load = useCallback((controller: AbortController) => {
-    void fetchAiRunHistory(fetch, options.organizationId, options.userId, null, controller.signal)
+    void fetchAiRunHistory(request, options.organizationId, options.userId, { filter }, controller.signal)
       .then((result) => {
         if (controller.signal.aborted) return;
         if (result.kind === "ready") {
@@ -99,7 +85,7 @@ export function useAiRunHistory(options: HistoryOptions) {
         if (controller.signal.aborted || isAbortError(error)) return;
         publish(key, { kind: "error", reason: "invalid" });
       });
-  }, [key, options.organizationId, options.userId, onUnauthorized, publish]);
+  }, [key, options.organizationId, options.userId, filter, onUnauthorized, publish, request]);
 
   useKeyedSubscription(key, () => {
     if (read(key) !== null) publish(key, { kind: "loading" });
@@ -125,10 +111,10 @@ export function useAiRunHistory(options: HistoryOptions) {
     loadingMoreRef.current = true;
     publish(key, { ...current, loadingMore: true });
     void fetchAiRunHistory(
-      fetch,
+      request,
       options.organizationId,
       options.userId,
-      current.page.nextCursor,
+      { filter, cursor: current.page.nextCursor },
       controller.signal,
     )
       .then((result) => {
@@ -158,7 +144,7 @@ export function useAiRunHistory(options: HistoryOptions) {
       .finally(() => {
         loadingMoreRef.current = false;
       });
-  }, [key, options.enabled, options.organizationId, options.userId, onUnauthorized, requests, publish, read]);
+  }, [key, options.enabled, options.organizationId, options.userId, filter, onUnauthorized, requests, publish, read, request]);
 
   return { state, refresh, loadMore };
 }

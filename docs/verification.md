@@ -8,8 +8,8 @@ minori_v2 でエージェントの変更を証明する手段の一覧。dev-bas
 
 | 手段 | 状態 | 実行コマンド | 根拠 |
 |---|---|---|---|
-| harness-check | 導入済み | `pnpm check:harness` | 10 rules passed。baseline に残る違反は code-comment の 51ファイル・314件だけで、ほかのルールは0件。code-comment は本文単位で固定している（HIRANO-524） |
-| ルールの自己検査 | 導入済み | `node scripts/harness-check.mjs --self-test` | 10 rules caught their bad examples and spared their good ones |
+| harness-check | 導入済み | `pnpm check:harness` | 12 rules passed。baseline に残る違反は code-comment の 51ファイル・314件だけで、ほかのルールは0件。code-comment は本文単位で固定している（HIRANO-524） |
+| ルールの自己検査 | 導入済み | `node scripts/harness-check.mjs --self-test` | 12 rules caught their bad examples and spared their good ones |
 | 型チェック | 導入済み | `pnpm typecheck` | `pnpm verify` と CI の static ジョブで成功 |
 | lint | 導入済み | `pnpm lint`（`oxlint --deny-warnings .`） | react プラグインの例外はアプリのファイルから全部外した。戻すと `tests/oxlint-config.test.mjs` が落ちる（HIRANO-523） |
 | 依存の境界 | 導入済み | `pnpm check:boundaries` | `pnpm verify` と CI で成功 |
@@ -59,7 +59,7 @@ minori_v2 でエージェントの変更を証明する手段の一覧。dev-bas
 
 ## 段階3の前提条件の照合
 
-dev-base の `docs/harness-phase3.md` の前提条件に対する、2026-11-22 時点の状態。
+dev-base の `docs/harness-phase3.md` の前提条件に対する、2026-11-22 時点の状態。人間のレビューの行だけは Codex の解約に合わせて 2026-12-03 に更新した。
 
 | 前提 | 状態 |
 |---|---|
@@ -67,7 +67,7 @@ dev-base の `docs/harness-phase3.md` の前提条件に対する、2026-11-22 �
 | baseline が縮み続けている | 満たす。raw-effect は 11 → 0、lint の例外はアプリから全廃、code-comment は 397 → 314 |
 | 段階2の完了条件を満たしている | 満たす。上の表の3行がすべて「満たす」 |
 | 検証が決定論的である | 様子見。2026-11-21 に API tests が制限時間で打ち切られた（テストの失敗ではない）。3並列に分けて解消したので、しばらく再発しないかを見る |
-| エージェントのPRが人間のレビューで大きく直されていない | 満たす。直近の Codex の指摘は少数で、出たものは修正とテスト、またはルールに変えた |
+| エージェントのPRが人間のレビューで大きく直されていない | 様子見。これまでの「満たす」は Codex（別モデルの自動レビュー、2026-12-02 の解約で終了）の指摘が少数だったことを根拠にしていた。Codex も thermos や Opus のサブエージェントと同じくエージェントの実行で、人間のレビューには数えない。以後は所有者のレビューで、直された量と `mistake-to-rule` で仕組みに変えた割合を見る。判定する時点は所有者が決める |
 | 秘密情報と権限が分かれている | 満たす。クラウド環境に本番の鍵はない。合成モードは外部へ送信しない |
 
 自動マージ（段階3c）は、上の「一部」と「様子見」が解消し、所有者が明示的に決めてから始める。
@@ -76,5 +76,5 @@ dev-base の `docs/harness-phase3.md` の前提条件に対する、2026-11-22 �
 
 - **実環境**: 実メールの到達、実 Provider の呼び出しと品質、実際の課金、remote の D1/R2、本番への反映。どれも合成モードとローカルの範囲外で、別の受入の Gate で扱う（HIRANO-421 の対象外の欄）。
 - **ブラウザと端末**: Safari、Edge、iOS の実機、VoiceOver、OS の文字拡大。drive は Chromium だけを使う。
-- **シナリオがまだない操作**: 招待の期限切れ・別メール（再送・取消は `garden-invitation-manage`、履歴からの明示取込は `ai-mail-source-import`、園の切替と離脱確認は `garden-switch-leave` で回す）、分かれていない古い形のメール結果の取込、AI 履歴の絞込とページング（HIRANO-421 の対応表を参照）。狭い画面と200%の文字は `layout-reflow` で回す。
+- **シナリオがまだない操作**: 招待の期限切れ・別メール（再送・取消は `garden-invitation-manage`、履歴からの明示取込は `ai-mail-source-import`、園の切替と離脱確認は `garden-switch-leave` で回す）、分かれていない古い形のメール結果の取込、AI 履歴の絞込とページング（HIRANO-421 の対応表を参照）。狭い画面と200%の文字は `layout-reflow` で回す。見出しの改行で文字が孤立しないことは `heading-line-break` で回す。
 - **合成モードで実行できない App**: 画像の nurie・illust と renraku。入力と確認の画面までは `screens-smoke` で確かめる。

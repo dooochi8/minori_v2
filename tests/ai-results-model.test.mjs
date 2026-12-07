@@ -5,6 +5,8 @@ import {
   AI_RUN_HISTORY_LIMIT,
   fetchAiRun,
   fetchAiRunHistory,
+  isAiRunHistoryPeriodValid,
+  toAiRunHistoryQuery,
   formatAiRunUpdatedAt,
   observeAiRunEvents,
   parseAiRunHistoryResponse,
@@ -119,6 +121,11 @@ test("履歴・詳細fetchはsame-origin credentialsとserver identityを使う"
   assert.equal(calls[1].input, "/api/v1/ai-runs/run-1");
   assert.equal(calls[1].init.credentials, "same-origin");
   assert.deepEqual(await fetchAiRunHistory(request, "", "user-a"), { kind: "identity_unavailable" });
+  await fetchAiRunHistory(request, "garden-a", "user-a", { filter: { feature: "nurie", from: "2026-10-01", to: "2026-10-02" }, cursor: "cursor-1" });
+  assert.equal(
+    calls.at(-1).input,
+    "/api/v1/organizations/garden-a/ai-runs?limit=20&feature=nurie&from=2026-09-30T15%3A00%3A00.000Z&to=2026-10-02T15%3A00%3A00.000Z&cursor=cursor-1",
+  );
 
   const staleIdentityRequest = async (input) => new Response(JSON.stringify(
     String(input).includes("/ai-runs?")
@@ -193,4 +200,23 @@ test("409 cursor後の再同期エラーは具体的な認可理由を失わな�
     });
     assert.deepEqual(observed, { kind: reason, lastSequence: 0 });
   }
+});
+
+test("期間はサーバーと同じく2000年以降の実在する日付で、開始日が終了日以前のときだけ問い合わせられる", () => {
+  const base = { feature: null, from: null, to: null };
+  assert.equal(isAiRunHistoryPeriodValid(base), true);
+  assert.equal(isAiRunHistoryPeriodValid({ ...base, from: "2026-10-01", to: "2026-10-01" }), true);
+  assert.equal(isAiRunHistoryPeriodValid({ ...base, from: "2026-10-02", to: "2026-10-01" }), false);
+  assert.equal(isAiRunHistoryPeriodValid({ ...base, from: "1999-12-31" }), false);
+  assert.equal(isAiRunHistoryPeriodValid({ ...base, to: "0202-01-01" }), false);
+  assert.equal(isAiRunHistoryPeriodValid({ ...base, from: "2026-02-30" }), false);
+});
+
+test("画面の期間（JSTの日付、両端を含む）は、JSTの0時のUTCで from 以上・to 未満の問い合わせになる", () => {
+  assert.deepEqual(toAiRunHistoryQuery({ feature: "mail", from: "2026-10-01", to: "2026-10-31" }), {
+    feature: "mail", from: "2026-09-30T15:00:00.000Z", to: "2026-10-31T15:00:00.000Z",
+  });
+  assert.deepEqual(toAiRunHistoryQuery({ feature: null, from: null, to: "2026-12-31" }), {
+    feature: null, from: null, to: "2026-12-31T15:00:00.000Z",
+  });
 });

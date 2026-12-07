@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { CURRENT_CONSENT_VERSIONS as consents } from "@minori/contracts";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
@@ -33,6 +34,7 @@ async function createFixture() {
     "0004_email-verification-challenges.sql",
     "0005_quick_wallflower.sql",
     "0008_auth-email-rate-limits.sql",
+    "0022_consent-records.sql",
   ]) {
     const migration = await readFile(
       new URL(`../../../packages/db/drizzle/${name}`, import.meta.url),
@@ -72,7 +74,7 @@ function request(path, { body, cookie, method = body ? "POST" : "GET", requestOr
 async function createVerifiedUser(fixture, email) {
   const registration = await fixture.app.request(
     request("/api/auth/sign-up/email", {
-      body: { name: "Session Teacher", email, password },
+      body: { name: "Session Teacher", email, password, consents },
     }),
     undefined,
     fixture.bindings,
@@ -187,7 +189,7 @@ test("Hono経由のsign-inは未確認ユーザーを拒否しSessionとCookie�
   const email = "unverified-entry388@example.test";
   const registration = await fixture.app.request(
     request("/api/auth/sign-up/email", {
-      body: { name: "Unverified Teacher", email, password },
+      body: { name: "Unverified Teacher", email, password, consents },
     }),
     undefined,
     fixture.bindings,

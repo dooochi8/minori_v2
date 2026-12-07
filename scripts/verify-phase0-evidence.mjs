@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { execFile } from "node:child_process";
+import { UNSHALLOW_GUIDANCE } from "./check-history.mjs";
 
 const execFileAsync = promisify(execFile);
 const allowedStates = new Set(["確認済み", "partial", "未実施", "未取得"]);
@@ -106,7 +107,7 @@ export async function validateEvidenceData(repositoryRoot, data) {
 
   if (data.decision !== "未判定") errors.push("Go/No-Goは未判定でなければなりません");
   if (!sourceCommitHasValidFormat) errors.push("sourceCommitは40桁commitで指定してください");
-  if (isShallow) errors.push("履歴不足: shallow repositoryでは基点祖先関係を検証できません。完全履歴を取得してください");
+  if (isShallow) errors.push(`履歴不足: shallow repositoryでは基点祖先関係を検証できません。${UNSHALLOW_GUIDANCE}`);
   if (sourceCommitHasValidFormat && !sourceCommitExists) errors.push(`履歴不足: 基点commitを取得できません: ${data.sourceCommit}`);
   if (!Number.isSafeInteger(data.baselineMaxPrNumber) || data.baselineMaxPrNumber < 1) errors.push("基点PR番号が不正です");
   for (const duplicate of duplicates(actualPairs)) errors.push(`要件/Test IDが重複しています: ${duplicate}`);

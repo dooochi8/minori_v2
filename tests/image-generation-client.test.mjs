@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseAiRunResponse } from "../apps/client/dist/types/app/ai-results/model.js";
-import { canRegenerateImageRun, fetchImageAvailability, imageFileUrl, imageGenerationAction, submitImageRun, selectImageRunGarden } from "../apps/client/dist/types/app/image-generation/model.js";
+import { canRegenerateImageRun, imageAvailability, imageFileUrl, imageGenerationAction, submitImageRun, selectImageRunGarden } from "../apps/client/dist/types/app/image-generation/model.js";
 
 const image = { reference: "artifact-1", kind: "image", file_id: "file-1", content_type: "image/png", width: 1024, height: 1024, byte_length: 512 };
 const wire = { run_id: "run-1", organization_id: "garden-a", feature_id: "nurie", status: "succeeded", settlement_status: "settled", outcome: { kind: "completed", code: null }, artifact_ids: ["artifact-1"], result: image };
@@ -39,11 +39,14 @@ test("拒否・空・失敗と成否不明をoutcomeで区別し、結果を捏�
   assert.equal(parse({ ...wire, outcome: { kind: "unknown", code: null } }), null);
 });
 
-test("availabilityはサーバーの明示trueだけを許可し、未取得と不正値を閉じる", async () => {
-  for (const [body, expected] of [[[ { id: "nurie", available: true } ], "available"], [[{ id: "nurie", available: false }], "unavailable"], [[{ id: "nurie", available: "true" }], "error"], [[{ id: "nurie", available: true }, { id: "nurie", available: false }], "error"], [[], "unavailable"], [{ features: [] }, "error"]]) {
-    assert.equal(await fetchImageAvailability(async (url, init) => { assert.equal(url, "/api/v1/features"); assert.equal(init.credentials, "same-origin"); return Response.json(body); }, "nurie"), expected);
-  }
-  assert.equal(await fetchImageAvailability(async () => { throw new Error("offline"); }, "nurie"), "error");
+test("availabilityは機能一覧の明示的な公開だけを許可し、確認中・再確認中・取得失敗を閉じる", () => {
+  const ready = (...ids) => ({ kind: "ready", available: new Set(ids) });
+  assert.equal(imageAvailability(ready("nurie"), false, "nurie"), "available");
+  assert.equal(imageAvailability(ready("illust"), false, "nurie"), "unavailable");
+  assert.equal(imageAvailability(ready(), false, "illust"), "unavailable");
+  assert.equal(imageAvailability({ kind: "loading" }, false, "nurie"), "loading");
+  assert.equal(imageAvailability({ kind: "failed" }, true, "nurie"), "loading");
+  assert.equal(imageAvailability({ kind: "failed" }, false, "nurie"), "error");
 });
 
 test("POSTはrequestを関数として呼び、same-origin・固定key・再生成の親Runを渡す", async () => {

@@ -4,7 +4,7 @@ client（React Router SPA）と api（Cloudflare Worker / Hono）をローカル
 
 ## 前提
 
-- Node.js 24 と pnpm 11、`pnpm install --frozen-lockfile` 済み。クラウド環境で Node 22 が既定なら `export PATH=/opt/node24/bin:$PATH` を先に実行する。
+- Node.js 24 と pnpm 11、`pnpm install --frozen-lockfile` 済み。`node -v` が 24 でなければ、`docs/development.md` の「Node.js 24 とクローンの準備」に従う。
 - Playwright は依存に入れていない。クラウド環境は導入済みのものを `createRequire` で読む。ローカルでは導入済みの `playwright` を `NODE_PATH` に通すか、`MINORI_PLAYWRIGHT_MODULE=/path/to/playwright` で場所を指定する。
 - 起動は Web build を必要としない。API にはrun専用の空ディレクトリをアセットとして渡す（検証用の足場で、cleanup で消える）。
 
@@ -53,7 +53,10 @@ node scripts/verify-app.mjs run <シナリオ名|ファイル.mjs> [--viewport 3
 | `step(名前, { screen, fullPage })` | スクリーンショット、アクセシビリティツリー（`NN.aria.yml`）、URL を記録する |
 | `login(account)` | `/login` でログインし、`/api/auth/sign-in/email` の状態コードを返す |
 | `account(email?)` | seed した利用者 |
+| `logout()` | `/login` の「この端末からログアウト」でログアウトし、ボタン「ログイン」が出るまで待つ |
+| `registerVerified({ name, email, password })` | `--synthetic` のrunで、画面から登録し、受信箱の確認リンクで確認してログインする |
 | `expect(条件, 文言)` | 条件が偽なら失敗にする |
+| `seed(options)`、`joinGarden(利用者, { garden, role })`、`addMember(利用者, 園, 役割)` | シナリオの中で利用者を作る、その利用者の新しい園を作る、既存の園（`seed` の戻り値の `garden`）へ所属を足す |
 | `outbox(種類, 宛先)` | `--synthetic` のrunで、受信箱の最新のリンク（`verification` または `invitation`）を相対URLで返す |
 | `run`、`options` | `run.json` の内容とコマンドの引数 |
 

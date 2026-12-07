@@ -30,7 +30,7 @@ try {
   await page.getByRole("button", { name: "ログイン", exact: true }).click(); await page.getByRole("heading", { name: "プレビュー園長さん", exact: true }).waitFor();
   await page.goto(`${prior.origin}/ai/mail?organizationId=${prior.gardenId}`); await page.getByLabel("利用する園を選択", { exact: false }).selectOption(prior.gardenId);
   const manual = { subject: "  受付前失敗後も保持🌱  ", body: "\n受付前失敗後の手動本文\n" }; assert.ok(manual.body.includes("\n"));
-  await page.locator("#mail-subject").fill(manual.subject); await page.locator("#mail-body").fill(manual.body);
+  await page.getByRole("button", { name: "件名と本文を自分で書く", exact: true }).click(); await page.locator("#mail-subject").fill(manual.subject); await page.locator("#mail-body").fill(manual.body);
   await page.locator("#mail-original-email").fill("園庭開放は中止です。振替日は未定です。"); await page.locator("#mail-reply-points").fill("了解した。振替日が決まってから案内する。");
   await page.getByRole("button", { name: "確認へ進む", exact: true }).click(); await page.getByRole("button", { name: "確認して続ける", exact: true }).click();
   await page.getByRole("heading", { name: "入力内容を確認しました", exact: true }).waitFor();
