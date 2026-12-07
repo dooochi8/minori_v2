@@ -308,7 +308,7 @@ label {
   font-size: 0.72rem;
 }
 
-input {
+input:where(:not([type="radio"], [type="checkbox"])) {
   width: 100%;
   min-height: 3.25rem;
   padding: 0.7rem 0.9rem;
@@ -320,7 +320,15 @@ input {
   transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 
-input:focus {
+input:where([type="radio"], [type="checkbox"]) {
+  flex: none;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: 0;
+  accent-color: var(--app-accent-strong);
+}
+
+input:where(:not([type="radio"], [type="checkbox"])):focus {
   border-color: var(--app-focus);
   box-shadow: 0 0 0 0.22rem color-mix(in srgb, var(--primary-main) 24%, transparent);
 }
@@ -647,7 +655,7 @@ input:disabled {
 .settings-note { margin: 1rem 0 0; color: var(--app-muted); font-size: 0.8125rem; line-height: 1.6; }
 .theme-options { margin: 1rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.7rem; border: 0; }
 .theme-option { position: relative; min-width: 0; margin: 0; }
-.theme-option input { position: absolute; width: 1px; min-height: 0; height: 1px; padding: 0; border: 0; opacity: 0; }
+.theme-option input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .theme-option span { min-height: 4.8rem; padding: 0.8rem; display: flex; flex-direction: column; justify-content: center; border: 1px solid var(--app-control-line); border-radius: 0.9rem; background: var(--app-bg); cursor: pointer; }
 .theme-option strong,
 .theme-option small { display: block; }

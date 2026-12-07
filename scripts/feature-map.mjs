@@ -16,16 +16,39 @@ const TEXT_TAGS = {
   labels: ["label", "legend"],
 };
 
-export function parseRoutes(source) {
+const developmentRoutesBlock = /^const developmentRoutes = \[\n([\s\S]*?)^\];$/mu;
+const developmentRoutesSpread = "...(import.meta.env.DEV ? developmentRoutes : [])";
+
+const AVAILABILITY_NOTES = Object.freeze({
+  always: null,
+  "development-only": Object.freeze({ label: "開発ビルドのみ", detail: "本番ビルドでは未登録で、ページが見つからない画面になる" }),
+});
+
+function availabilityNote(screen) {
+  return AVAILABILITY_NOTES[screen.availability];
+}
+
+function routesIn(source, availability) {
   const routes = [];
   const pattern = /\b(index|route)\(\s*(?:"([^"]*)"\s*,\s*)?"([^"]+)"\s*\)/gu;
   for (const match of source.matchAll(pattern)) {
     const [, kind, routePath, modulePath] = match;
     if (kind === "route" && routePath === undefined) continue;
     const pathname = kind === "index" ? "/" : `/${routePath}`;
-    routes.push({ path: pathname, module: modulePath, id: path.basename(modulePath).replace(/\.[jt]sx?$/u, "") });
+    routes.push({ path: pathname, module: modulePath, id: path.basename(modulePath).replace(/\.[jt]sx?$/u, ""), availability });
   }
   return routes;
+}
+
+export function parseRoutes(source) {
+  const block = source.match(developmentRoutesBlock);
+  const rest = block ? source.replace(block[0], "") : source;
+  const environmentUses = rest.split("import.meta.env").length - 1;
+  const spreadUses = rest.split(developmentRoutesSpread).length - 1;
+  if (environmentUses !== spreadUses || spreadUses !== (block ? 1 : 0)) {
+    throw new Error(`routes.ts で import.meta.env を使えるのは developmentRoutes を ${developmentRoutesSpread} で1回だけ展開する形だけ`);
+  }
+  return [...routesIn(rest, "always"), ...(block ? routesIn(block[1], "development-only") : [])];
 }
 
 function collapse(text) {
@@ -328,6 +351,7 @@ export async function buildFeatureMap(root = repositoryRoot) {
     return {
       id: route.id,
       path: route.path,
+      availability: route.availability,
       module: entryFile,
       ...extractMeta(modules.get(entryFile)),
       features: manifest.filter((entry) => entry.route === route.path).map((entry) => entry.featureId),
@@ -396,7 +420,7 @@ export function renderMarkdown(map) {
     "",
     "| 画面ID | パス | タイトル | Manifest | 検証レシピ |",
     "|---|---|---|---|---|",
-    ...map.screens.map((screen) => `| \`${screen.id}\` | \`${screen.path}\` | ${cell(screen.title ?? "—")} | ${list(screen.features)} | ${screen.recipes.map((file) => `[${path.posix.basename(file, ".md")}](${relativeLink(outputMarkdown, file)})`).join("、") || "—"} |`),
+    ...map.screens.map((screen) => `| \`${screen.id}\` | \`${screen.path}\`${availabilityNote(screen) ? `（${availabilityNote(screen).label}）` : ""} | ${cell(screen.title ?? "—")} | ${list(screen.features)} | ${screen.recipes.map((file) => `[${path.posix.basename(file, ".md")}](${relativeLink(outputMarkdown, file)})`).join("、") || "—"} |`),
     "",
     "## ナビゲーション",
     "",
@@ -422,6 +446,7 @@ export function renderMarkdown(map) {
       `### \`${screen.id}\` — ${screen.title ?? screen.path}`,
       "",
       `- パス: \`${screen.path}\``,
+      ...(availabilityNote(screen) ? [`- 公開範囲: ${availabilityNote(screen).label}（${availabilityNote(screen).detail}）`] : []),
       `- 説明: ${screen.description ?? "—"}`,
       `- モジュール: \`${screen.module}\``,
       `- 専用部品: ${list(screen.components)}`,
