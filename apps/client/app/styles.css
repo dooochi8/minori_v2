@@ -337,7 +337,7 @@ button {
   font-weight: 750;
   cursor: pointer;
   box-shadow: 0 0.8rem 1.8rem rgb(212 149 106 / 18%);
-  transition: background-color 140ms ease;
+  transition: background-color 140ms ease, transform 120ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 button:focus-visible,
@@ -464,6 +464,8 @@ input:disabled {
   font-weight: 750;
   text-decoration: none;
 }
+
+.primary-link:not(button) { transition: transform 120ms cubic-bezier(0.23, 1, 0.32, 1); }
 
 .availability-note {
   margin: 1.2rem 0 0;
@@ -686,9 +688,9 @@ button:active:not(:disabled),
 .danger-button:active:not(:disabled) { background: var(--app-danger-active); }
 .secondary-button:active:not(:disabled) { color: var(--app-link); background: var(--app-surface-soft); }
 
+:where(:is(button, .primary-link):active:not(:disabled):not([aria-disabled="true"])),
 .app-navigation a:active,
-.session-entry a:active,
-.danger-button:active { transform: scale(0.97); }
+.session-entry a:active:not([aria-disabled="true"]) { transform: scale(0.97); }
 
 @media (max-width: 62rem) {
   .app-shell { --bottom-navigation-size: 5rem; display: block; padding-bottom: calc(var(--bottom-navigation-size) + 0.35rem + env(safe-area-inset-bottom)); }
@@ -735,9 +737,9 @@ button:active:not(:disabled),
 @media (prefers-reduced-motion: reduce) {
   .app-shell *,
   .session-entry * { scroll-behavior: auto !important; transition-duration: 0.01ms !important; }
+  :where(:is(button, .primary-link):active:not(:disabled):not([aria-disabled="true"])),
   .app-navigation a:active,
-  .session-entry a:active,
-  .danger-button:active { transform: none; }
+  .session-entry a:active:not([aria-disabled="true"]) { transform: none; }
   .session-spinner { animation-duration: 1.6s; }
 }
 
