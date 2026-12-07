@@ -1,36 +1,9 @@
+import { PRESSED, expectPress } from "./support/press.mjs";
+
 export const feature = "home-shell";
 export const screens = ["not-found", "login", "home"];
 
-const PRESSED = "matrix(0.97, 0, 0, 0.97, 0, 0)";
 const PRESS_TRANSITION = "transform 0.12s cubic-bezier(0.23, 1, 0.32, 1)";
-
-function nextFrames(page) {
-  return page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-}
-
-async function waitForTransform(page, locator, value) {
-  const handle = await locator.elementHandle();
-  return page
-    .waitForFunction(([element, expected]) => getComputedStyle(element).transform === expected, [handle, value], { timeout: 2000 })
-    .then(() => true, () => false)
-    .finally(() => handle.dispose());
-}
-
-async function holdPress(page, expect, locator, name, expected) {
-  await locator.scrollIntoViewIfNeeded();
-  const box = await locator.boundingBox();
-  expect(box !== null, `${name} の位置が取れない`);
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.down();
-  await nextFrames(page);
-  const reached = await waitForTransform(page, locator, expected);
-  const state = await locator.evaluate((element) => ({ active: element.matches(":active"), transform: getComputedStyle(element).transform }));
-  const release = async () => {
-    await page.mouse.move(0, 0);
-    await page.mouse.up();
-  };
-  return { reached, ...state, release };
-}
 
 async function transitionOf(locator) {
   return locator.evaluate((element) => {
@@ -44,19 +17,6 @@ async function transitionOf(locator) {
     };
     return `transform ${pick(style.transitionDuration)} ${pick(style.transitionTimingFunction)}`;
   });
-}
-
-async function expectPress({ page, expect, step }, locator, name, { expected, active }, record) {
-  const pressed = await holdPress(page, expect, locator, name, expected);
-  try {
-    expect(pressed.active === active, `${name} を押している間の :active が ${active} にならない: ${pressed.active}`);
-    expect(pressed.reached && pressed.transform === expected, `${name} を押している間の transform が ${expected} にならない: ${pressed.transform}`);
-    await step(record.label, { screen: record.screen, fullPage: false });
-  } finally {
-    await pressed.release();
-  }
-  const back = await waitForTransform(page, locator, "none");
-  expect(back, `${name} を離したあと transform が none に戻らない`);
 }
 
 async function expectNotShrunkWhen(tools, locator, name, attributes, record) {

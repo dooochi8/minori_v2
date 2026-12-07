@@ -1,3 +1,5 @@
+import { PRESSED, expectPress } from "./support/press.mjs";
+
 export const feature = "ai-compose";
 export const screens = ["settings", "mail", "image-prep", "members", "home"];
 
@@ -32,10 +34,12 @@ async function look(locator) {
 }
 
 export default async function disabledButtons({ page, run, step, login, account, options, expect }) {
+  const tools = { page, expect, step };
   const user = account(options.as);
   expect(user.verified && user.garden, "seed-user --verified --garden <園名> で作った利用者が必要");
   expect(await login(user) === 200, "ログインに失敗した");
   await page.getByText("SIGNED IN", { exact: true }).waitFor();
+  await page.emulateMedia({ reducedMotion: "no-preference" });
 
   const expectDisabledLook = (name, disabled, enabled) => {
     expect(disabled.opacity === "1", `${name}: 透明度で薄めず不透明のはず: ${disabled.opacity}`);
@@ -48,6 +52,7 @@ export default async function disabledButtons({ page, run, step, login, account,
   };
 
   for (const theme of THEMES) {
+    const checkPress = theme.value === "light";
     await page.goto("/settings");
     await page.getByRole("radio", { name: new RegExp(`^${theme.label}`, "u") }).check();
     await page.waitForFunction((value) => document.documentElement.dataset.theme === value, theme.value);
@@ -59,6 +64,9 @@ export default async function disabledButtons({ page, run, step, login, account,
     await page.getByLabel("返信で伝える要点").fill("了解した。振替日が決まってから案内する。");
     const proceed = page.getByRole("button", { name: "確認へ進む", exact: true });
     const primaryLook = await look(proceed);
+    if (checkPress) {
+      await expectPress(tools, proceed, "mail › 押せる部品ボタン「確認へ進む」", { expected: PRESSED, active: true }, { label: `${theme.label}: mail › 押せる部品ボタン「確認へ進む」を押している間 → scale(0.97)`, screen: "mail" });
+    }
     const generateName = run.synthetic ? "返信文面を生成" : "返信文面を生成（準備中）";
     const generate = page.getByRole("button", { name: generateName, exact: true });
     if (run.synthetic) {
@@ -73,6 +81,9 @@ export default async function disabledButtons({ page, run, step, login, account,
     await generate.scrollIntoViewIfNeeded();
     const mailState = run.synthetic ? "確認の前" : "生成できない環境で確認したあと";
     await step(`${theme.label}: mail › ${mailState}のボタン「${generateName}」→ 灰色の面と破線の輪郭、文字と面 ${mailRatio.toFixed(2)}:1、押せる主ボタンと別の色`, { screen: "mail", fullPage: false });
+    if (checkPress) {
+          await expectPress(tools, generate, `無効な mail › ボタン「${generateName}」`, { expected: "none", active: true }, { label: `${theme.label}: 無効な mail › ボタン「${generateName}」を押している間 → 縮まない`, screen: "mail" });
+    }
 
     await page.goto("/image-prep");
     await page.getByRole("heading", { name: "画像を準備する", exact: true }).waitFor();
@@ -92,6 +103,9 @@ export default async function disabledButtons({ page, run, step, login, account,
     const exitRatio = expectDisabledLook(`${theme.label} members › 退会`, await look(exit), primaryLook);
     await exit.scrollIntoViewIfNeeded();
     await step(`${theme.label}: members › 唯一の owner の「退会」${exitRatio.toFixed(2)}:1 → 危険色ではなく灰色の面と破線の輪郭`, { screen: "members", fullPage: false });
+    if (checkPress) {
+      await expectPress(tools, exit, "無効な members › ボタン「退会」", { expected: "none", active: true }, { label: `${theme.label}: 無効な members › ボタン「退会」を押している間 → 縮まない`, screen: "members" });
+    }
 
     await page.goto("/");
     await page.getByRole("heading", { name: /おかえりなさい。/u }).waitFor();

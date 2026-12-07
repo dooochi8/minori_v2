@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import test from "node:test";
+import { cssRules, splitTopLevel } from "./helpers/css-rules.mjs";
 import { contrastRatio, themeBlocks, tokenValue } from "./helpers/css-tokens.mjs";
 
 const appDirectory = new URL("../apps/client/app/", import.meta.url);
@@ -9,11 +10,6 @@ const cssSources = new Map(await Promise.all(cssPaths.map(async (path) => [path,
 const styles = cssSources.get("styles.css");
 
 const DISABLED_LOOK = /(?:^|[;\s])(?:opacity|filter|cursor|color|background(?:-color)?|border(?:-color)?|box-shadow|outline(?:-color|-style)?)\s*:/u;
-
-function cssRules(source) {
-  return [...source.replace(/\/\*[\s\S]*?\*\//gu, "").matchAll(/(?<selector>[^{}]+)\{(?<body>[^{}]*)\}/gu)]
-    .map((match) => ({ selectors: match.groups.selector.split(",").map((selector) => selector.trim()), body: match.groups.body }));
-}
 
 const isDisabledButtonSelector = (selector) =>
   /:disabled|\[disabled\]|\[aria-disabled/u.test(selector.replace(/:not\([^)]*\)/gu, "")) && !/\b(?:textarea|select|input)(?::disabled|\[)/u.test(selector);
@@ -77,4 +73,55 @@ test("部品ごとの無効なボタンの指定は、透明度・フィルタ�
     }
   }
   assert.deepEqual(overrides, []);
+});
+
+const PRESS_SCALE = /(?:^|[;\s])(?:transform:[^;]*\bscale\(|scale:\s*(?!none\b)\S)/u;
+const PRESS_RESET = /(?:^|[;\s])transform:\s*none\b/u;
+const REDUCED_MOTION = /prefers-reduced-motion:\s*reduce/u;
+
+const withoutNegations = (selector) => selector.replace(/:not\((?:[^()]|\([^()]*\))*\)/gu, "");
+const pressedSubject = (selector) => splitTopLevel(selector, /[\s>+~]/u).filter((compound) => withoutNegations(compound).includes(":active")).at(-1);
+const EXCLUDES_DISABLED = /:not\(:disabled\)|:not\(:disabled,\s*\[aria-disabled="true"\]\)/u;
+const EXCLUDES_ARIA_DISABLED = /:not\(\[aria-disabled="true"\]\)|:not\(:disabled,\s*\[aria-disabled="true"\]\)/u;
+const subjectIsLink = (subject) => /^a(?=[:.[]|$)/u.test(subject);
+const pressScaleRules = (rules) => rules.filter(({ body, conditions }) => PRESS_SCALE.test(body) && !conditions.some((condition) => REDUCED_MOTION.test(condition)));
+
+test("押した対象の読み取りは、:not() の中の :active と結合子を区別し、同じ意味の除外の書き方を受け付ける", () => {
+  assert.equal(pressedSubject(".p:not(:disabled) .b:active"), ".b:active");
+  assert.equal(pressedSubject(".card>.b:active"), ".b:active");
+  assert.equal(pressedSubject(".b:hover:not(:active)"), undefined);
+  assert.equal(pressedSubject(".card:active button"), ".card:active");
+  assert.ok(EXCLUDES_DISABLED.test('.b:active:not(:disabled, [aria-disabled="true"])'));
+  assert.ok(EXCLUDES_ARIA_DISABLED.test('.b:active:not(:disabled, [aria-disabled="true"])'));
+  assert.ok(PRESS_SCALE.test("transform: translateY(1px) scale(0.97);"));
+  assert.ok(PRESS_SCALE.test("scale: 0.97;"));
+  assert.ok(!PRESS_SCALE.test("scale: none;"));
+});
+
+test("押したときに縮む部品ごとのボタンは、disabled と aria-disabled=\"true\" のとき縮まない", () => {
+  const missing = [];
+  for (const [path, source] of cssSources) {
+    for (const { selectors } of pressScaleRules(cssRules(source))) {
+      for (const selector of selectors) {
+        const subject = pressedSubject(selector);
+        if (subject === undefined || subjectIsLink(subject)) continue;
+        if (!EXCLUDES_DISABLED.test(subject) || !EXCLUDES_ARIA_DISABLED.test(subject)) missing.push(`${path}: ${selector}`);
+      }
+    }
+  }
+  assert.deepEqual(missing, []);
+});
+
+test("押したときに縮む規則は、後ろにある reduced-motion の中の同じセレクタの transform: none で止まる", () => {
+  const unmatched = [];
+  for (const [path, source] of cssSources) {
+    const rules = cssRules(source);
+    const resets = rules.filter(({ body, conditions }) => PRESS_RESET.test(body) && conditions.some((condition) => REDUCED_MOTION.test(condition)));
+    for (const { selectors, order } of pressScaleRules(rules)) {
+      for (const selector of selectors.filter((candidate) => pressedSubject(candidate) !== undefined)) {
+        if (!resets.some((reset) => reset.order > order && reset.selectors.includes(selector))) unmatched.push(`${path}: ${selector}`);
+      }
+    }
+  }
+  assert.deepEqual(unmatched, []);
 });
