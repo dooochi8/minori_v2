@@ -3,9 +3,10 @@ export const screens = ["home", "mail"];
 
 const GARDEN = "検証ひとつ園";
 const PENDING_NOTICE_TITLE = /^(生成の準備中のAppがあります|AI Appの生成は準備中です)$/u;
+const PENDING_READINESS = new Set(["入力のみ", "準備中"]);
 const VIEWPORTS = Object.freeze([
-  { name: "320px", width: 320, height: 640, hideNotice: true },
-  { name: "1280px", width: 1280, height: 800, hideNotice: false },
+  { name: "320px", width: 320, height: 640 },
+  { name: "1280px", width: 1280, height: 800 },
 ]);
 
 async function expectCompactGarden(page, expect, label) {
@@ -18,6 +19,21 @@ async function expectCompactGarden(page, expect, label) {
     lineHeight: Number.parseFloat(getComputedStyle(element).lineHeight),
   }));
   expect(line.height < line.lineHeight * 2, `${label}: 園の表示が1行に収まらない（高さ ${Math.round(line.height)}px / 行の高さ ${Math.round(line.lineHeight)}px）`);
+}
+
+async function expectNoticeNamesPendingApps(page, expect, label) {
+  const notice = page.locator(".home-hero__note");
+  expect(await notice.isVisible(), `${label}: 告知が見えない`);
+  const noticeText = await notice.innerText();
+  const cards = await page.locator(".ai-app-card").evaluateAll((elements) => elements.map((card) => ({
+    name: card.querySelector("h3")?.textContent ?? "",
+    readiness: card.querySelector(".ai-app-card__status")?.textContent ?? "",
+  })));
+  const pending = cards.filter((card) => PENDING_READINESS.has(card.readiness));
+  expect(pending.length > 0, `${label}: 準備中か入力のみのAppがない（告知ありの条件を作れていない）`);
+  for (const card of pending) {
+    expect(noticeText.includes(card.name), `${label}: 告知に「${card.readiness}」のApp「${card.name}」の名前がない`);
+  }
 }
 
 export default async function homeCompactGarden({ page, step, login, seed, expect }) {
@@ -33,11 +49,7 @@ export default async function homeCompactGarden({ page, step, login, seed, expec
     await noticeTitle.waitFor();
     const noticeText = (await noticeTitle.textContent()) ?? "";
     expect(PENDING_NOTICE_TITLE.test(noticeText), `${viewport.name}: 想定した生成準備中の告知ではない（${noticeText}）`);
-    if (viewport.hideNotice) {
-      await page.locator(".home-hero__note").evaluate((notice) => {
-        notice.style.display = "none";
-      });
-    }
+    await expectNoticeNamesPendingApps(page, expect, viewport.name);
     const measured = await page.locator(".ai-app-card h3").first().evaluate((title) => {
       const bottomNavigation = document.querySelector(".bottom-navigation");
       const navigationTop = bottomNavigation && getComputedStyle(bottomNavigation).display !== "none"
@@ -46,8 +58,7 @@ export default async function homeCompactGarden({ page, step, login, seed, expec
       return { bottom: title.getBoundingClientRect().bottom, visibleBottom: Math.min(window.innerHeight, navigationTop) };
     });
     expect(measured.bottom <= measured.visibleBottom, `${viewport.name}: 最初の画面に AI App のカード名が入らない（カード名の下端 ${Math.round(measured.bottom)}px / 見える範囲の下端 ${Math.round(measured.visibleBottom)}px）`);
-    const noticeLabel = viewport.hideNotice ? `告知「${noticeText}」を外した状態で` : `告知「${noticeText}」が出たまま`;
-    await step(`home › 園が1つの利用者を ${viewport.name} で開く → 園は1行、${noticeLabel}AI Appのカード名が最初の画面に入る`, { screen: "home", fullPage: false });
+    await step(`home › 園が1つの利用者を ${viewport.name} で開く → 園は1行、告知「${noticeText}」と準備中のApp名が出たまま、AI Appのカード名が最初の画面に入る`, { screen: "home", fullPage: false });
   }
 
   await page.setViewportSize({ width: 320, height: 640 });
