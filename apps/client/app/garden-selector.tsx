@@ -18,10 +18,6 @@ export interface GardenSelectorProps {
 }
 
 export function GardenSelector({ state, onSelect, onRetry }: GardenSelectorProps) {
-  const selectedGarden = state.kind === "ready"
-    ? state.gardens.find((garden) => garden.id === state.selectedGardenId)
-    : undefined;
-
   if (state.kind === "loading") {
     return (
       <section className="garden-panel garden-panel--compact" aria-label="所属する園">
@@ -33,13 +29,17 @@ export function GardenSelector({ state, onSelect, onRetry }: GardenSelectorProps
     );
   }
 
-  if (state.kind === "ready" && state.gardens.length === 1) {
+  const selectedGarden = state.kind === "ready"
+    ? state.gardens.find((garden) => garden.id === state.selectedGardenId)
+    : undefined;
+
+  if (selectedGarden !== undefined && state.kind === "ready" && state.gardens.length === 1) {
     return (
       <section className="garden-panel garden-panel--compact" aria-label="所属する園">
-        <p className="garden-panel__line" aria-live="polite">
-          <span>利用中の園</span>
-          <strong>{selectedGarden?.name ?? "園を選択してください"}</strong>
-          <span>{ROLE_LABELS[selectedGarden?.role ?? "member"]}</span>
+        <p className="garden-panel__line">
+          <span>表示中の園</span>
+          <strong>{selectedGarden.name}</strong>
+          <span>{ROLE_LABELS[selectedGarden.role]}</span>
         </p>
       </section>
     );

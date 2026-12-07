@@ -20,8 +20,11 @@ test("園が1つなら、見出しも切替もない1行で園名と役割だけ
   const html = render({ kind: "ready", gardens: [SAKURA], selectedGardenId: SAKURA.id });
   assert.match(html, /garden-panel--compact/u);
   assert.match(html, /aria-label="所属する園"/u);
-  assert.match(html, /さくら園/u);
+  assert.match(html, /表示中の園/u);
+  assert.match(html, /<strong>さくら園<\/strong>/u);
   assert.match(html, /owner/u);
+  assert.doesNotMatch(html, /aria-live/u);
+  assert.doesNotMatch(html, /園を選択してください/u);
   assert.doesNotMatch(html, /<select/u);
   assert.doesNotMatch(html, /<h2/u);
   assert.doesNotMatch(html, /YOUR GARDEN/u);
@@ -37,7 +40,7 @@ test("園が複数なら、これまでどおり見出しつきのカードで�
   assert.match(html, /member/u);
 });
 
-test("読み込み中は1行で出し、読み込み後に大きなカードから縮まない", () => {
+test("読み込み中は、園の数が分かる前なので1行で出す", () => {
   const html = render({ kind: "loading" });
   assert.match(html, /garden-panel--compact/u);
   assert.match(html, /role="status"/u);
