@@ -244,7 +244,7 @@
 
 .illust-compose-copy,
 .illust-compose-secondary {
-  min-height: 2.75rem;
+  min-height: var(--app-button-secondary-min-height);
   margin: 0;
   padding: 0.55rem 0.75rem;
   border: 1px solid var(--app-line);
@@ -299,10 +299,7 @@
 }
 
 .illust-compose-generate {
-  min-width: min(100%, 13rem);
-  min-height: 2.9rem;
   margin: 0;
-  padding: 0.65rem 0.85rem;
   border-radius: 0.8rem;
   color: var(--app-on-accent);
   background: var(--app-accent-strong);
@@ -408,10 +405,6 @@
 
   .illust-compose-submit-card {
     display: grid;
-  }
-
-  .illust-compose-generate {
-    width: 100%;
   }
 
   .illust-compose-source__heading {

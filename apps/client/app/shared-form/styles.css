@@ -62,12 +62,15 @@
 }
 
 .shared-form button {
+  margin-top: 0;
+  transition: transform 120ms cubic-bezier(0.23, 1, 0.32, 1), background-color 140ms ease;
+}
+
+.shared-form button:not(.form-primary-button) {
   width: fit-content;
   min-width: 8rem;
-  min-height: 2.8rem;
-  margin-top: 0;
+  min-height: var(--app-button-secondary-min-height);
   padding: 0.55rem 1rem;
-  transition: transform 120ms cubic-bezier(0.23, 1, 0.32, 1), background-color 140ms ease;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -91,6 +94,12 @@
 }
 
 .shared-form-panel p { margin: 0.45rem 0 0; line-height: 1.65; }
+.shared-form-panel--privacy button { margin-top: 0.75rem; }
+.shared-form-panel--privacy button + button { margin-left: 0.6rem; }
+
+@media (max-width: 32rem) {
+  .shared-form-panel--privacy button + button { margin-left: 0; }
+}
 .shared-form-panel .text-result { margin: 0.75rem 0; }
 
 .shared-form-panel--privacy { border-left: 0.3rem solid var(--app-warm); }

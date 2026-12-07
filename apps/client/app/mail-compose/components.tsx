@@ -471,7 +471,7 @@ export function MailComposeForm({
         {check.phase === "input" ? (
           <div className="mail-compose-check-actions">
             <button
-              className="mail-compose-secondary"
+              className="mail-compose-secondary form-primary-button"
               type="button"
               onClick={() => setCheck((current) => reduceMailCheck(current, {
                 type: "continue",
@@ -496,7 +496,7 @@ export function MailComposeForm({
             <p className="mail-compose-privacy">入力に個人情報が含まれるときは、実行前に確認します。{PRIVACY_CHECK_DOES_NOT_GENERATE}</p>
           ) : <MailPrivacyHints hints={privacyHints} />}
           <div className="mail-compose-check-actions">
-            <button className="mail-compose-secondary" type="button" aria-describedby={privacyHints.length > 0 ? MAIL_PRIVACY_HINTS_ID : undefined} onClick={() => setCheck((current) => reduceMailCheck(current, { type: "confirm" }))}>
+            <button className="mail-compose-secondary form-primary-button" type="button" aria-describedby={privacyHints.length > 0 ? MAIL_PRIVACY_HINTS_ID : undefined} onClick={() => setCheck((current) => reduceMailCheck(current, { type: "confirm" }))}>
               確認して続ける
             </button>
             <button className="mail-compose-copy" type="button" onClick={() => setCheck((current) => reduceMailCheck(current, { type: "back" }))}>
@@ -529,7 +529,7 @@ export function MailComposeForm({
           <h2 id="mail-generate-title">返信文面の生成</h2>
           <p id="mail-generation-note">{generation.available ? "確認後に下書きを作成します。再生成しても前の結果の下書きは残ります。生成後の下書きでは、版の保存・復元と共有ができます。" : `この環境ではまだ生成できません（準備中）。${manualHint}`}</p>
         </div>
-        <button className="mail-compose-generate" type="submit" disabled={!canGenerate} aria-disabled={!canGenerate} aria-describedby="mail-generation-note">
+        <button className="mail-compose-generate form-primary-button" type="submit" disabled={!canGenerate} aria-disabled={!canGenerate} aria-describedby="mail-generation-note">
           {!generation.available ? "返信文面を生成（準備中）" : generation.runId ? "返信文面を再生成" : "返信文面を生成"}
         </button>
       </section>
