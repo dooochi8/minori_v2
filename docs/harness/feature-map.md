@@ -22,7 +22,6 @@
 | `nurie` | `/ai/nurie` | ぬりえ \| minori | `nurie` | [ai-compose](../../.agents/skills/verify/features/ai-compose.md) |
 | `illust` | `/ai/illust` | イラスト \| minori | `illust` | [ai-compose](../../.agents/skills/verify/features/ai-compose.md) |
 | `youroku` | `/ai/youroku` | 指導要録 \| minori | `youroku` | [ai-compose](../../.agents/skills/verify/features/ai-compose.md) |
-| `shared-form` | `/ai/shared-form`（開発ビルドのみ） | 共通フォーム \| minori | — | [ai-compose](../../.agents/skills/verify/features/ai-compose.md) |
 | `image-prep` | `/image-prep` | 画像を準備 \| minori | — | [ai-compose](../../.agents/skills/verify/features/ai-compose.md) |
 | `runs` | `/runs` | AI結果 \| minori | — | [ai-results](../../.agents/skills/verify/features/ai-results.md) |
 | `run` | `/runs/:runId` | AI結果の詳細 \| minori | — | [ai-results](../../.agents/skills/verify/features/ai-results.md) |
@@ -31,6 +30,7 @@
 | `verify-email` | `/verify-email` | メールアドレスの確認 \| minori | — | [auth](../../.agents/skills/verify/features/auth.md) |
 | `legal` | `/legal/:document` | 利用規約とプライバシーポリシー \| minori | — | [auth](../../.agents/skills/verify/features/auth.md) |
 | `not-found` | `/*` | ページが見つかりません \| minori | — | [home-shell](../../.agents/skills/verify/features/home-shell.md) |
+| `shared-form` | `/ai/shared-form`（開発ビルドのみ） | 共通フォーム \| minori | — | [ai-compose](../../.agents/skills/verify/features/ai-compose.md) |
 
 ## ナビゲーション
 
@@ -210,20 +210,6 @@
 - aria-label: `受付情報の解除`、`受付不明の確認`
 - リンク先: `/`
 
-### `shared-form` — 共通フォーム | minori
-
-- パス: `/ai/shared-form`
-- 公開範囲: 開発ビルドのみ（本番ビルドでは未登録で、ページが見つからない画面になる）
-- 説明: フォーム型AIの共通画面。実行と送信はしません。
-- モジュール: `apps/client/app/routes/shared-form.tsx`
-- 専用部品: `apps/client/app/shared-form/components.tsx`、`apps/client/app/shared-form/version-panel.tsx`
-- 共通部品: `apps/client/app/phrase-text.tsx`
-- 見出し: `フォームの共通画面`、`共有した内容`、`個人情報の確認`、`編集と版`
-- ボタン: `この版に戻す`、`コピー`、`確認して続ける`、`確認へ進む`、`共有する`、`再生成`、`新しく作成`、`途中結果は表示しない`、`入力に戻る`、`版として保存`
-- ラベル: `ownerとadmin`、`いまの下書き`、`園の全員`、`画面確認用の合成結果`、`共有する範囲`、`入力`
-- aria-label: —
-- リンク先: `/`
-
 ### `image-prep` — 画像を準備 | minori
 
 - パス: `/image-prep`
@@ -325,6 +311,20 @@
 - 見出し: —
 - ボタン: —
 - ラベル: —
+- aria-label: —
+- リンク先: `/`
+
+### `shared-form` — 共通フォーム | minori
+
+- パス: `/ai/shared-form`
+- 公開範囲: 開発ビルドのみ（本番ビルドでは未登録で、ページが見つからない画面になる）
+- 説明: フォーム型AIの共通画面。実行と送信はしません。
+- モジュール: `apps/client/app/routes/shared-form.tsx`
+- 専用部品: `apps/client/app/shared-form/components.tsx`、`apps/client/app/shared-form/version-panel.tsx`
+- 共通部品: `apps/client/app/phrase-text.tsx`
+- 見出し: `フォームの共通画面`、`共有した内容`、`個人情報の確認`、`編集と版`
+- ボタン: `この版に戻す`、`コピー`、`確認して続ける`、`確認へ進む`、`共有する`、`再生成`、`新しく作成`、`途中結果は表示しない`、`入力に戻る`、`版として保存`
+- ラベル: `ownerとadmin`、`いまの下書き`、`園の全員`、`画面確認用の合成結果`、`共有する範囲`、`入力`
 - aria-label: —
 - リンク先: `/`
 

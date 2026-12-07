@@ -28,10 +28,13 @@
 }
 
 .shared-form-samples label,
-.shared-form-share label { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.75rem; margin: 0; white-space: nowrap; }
-
-.shared-form-samples input,
-.shared-form-share input { width: 1.1rem; min-height: 0; height: 1.1rem; margin: 0; padding: 0; flex: none; accent-color: var(--app-accent-strong); }
+.shared-form-share label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.75rem;
+  margin: 0;
+}
 
 .shared-form {
   max-width: 40rem;
