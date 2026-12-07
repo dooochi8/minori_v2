@@ -5,7 +5,7 @@ description: minori_v2のPR・CI・レビュー（Thermosを含む）・マー�
 
 # GitHubのPR・CI・レビュー・マージ
 
-最初に [リポジトリ規約](../../../AGENTS.md) と [GitHub手順](../../../docs/github.md) を読む。実装イシューの正本は [Linear手順](../../../docs/linear.md)。ワークスペース `dooochi`、チーム `hirano`、プロジェクト [minori_v2](https://linear.app/dooochi/project/minori-v2-30a272d6c662)。PR、CI、レビュー（Thermos を含む）、マージは GitHub `dooochi8/minori_v2`。共有 GitHub Project #3 は実装進捗の正本にしない。新規の実装 GitHub Issue は作らない。GitHub Pro を維持し、Actions の spending limit $5 以外の追加予算は0とする。
+最初に [リポジトリ規約](../../../AGENTS.md) と [GitHub手順](../../../docs/github.md) を読む。実装イシューの正本は [Linear手順](../../../docs/linear.md)。ワークスペース `dooochi`、チーム `hirano`、プロジェクト [minori_v2](https://linear.app/dooochi/project/minori-v2-30a272d6c662)。PR、CI、レビュー（Thermos を含む）、マージは GitHub `dooochi8/minori_v2`。共有 GitHub Project #3 は実装進捗の正本にしない。新規の実装 GitHub Issue は作らない。GitHub Pro を維持し、Actions の上限 $5 以外の追加予算は0とする。
 
 既存認証の native `gh` を使い、PRの全コマンドに `--repo dooochi8/minori_v2` を明示する。本文は `--body-file`。新しいwrapper/API、tokenの追加scope、Actionsや有料アプリによる同期は導入しない。
 
