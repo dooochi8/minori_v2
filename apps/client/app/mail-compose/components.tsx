@@ -17,10 +17,26 @@ import { MailGenerationResult } from "./generation-result";
 import { useAiRunDetail, type AiRunPageError } from "../ai-results/hooks";
 import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
+import { findPrivacyHints, privacyHintLine, PRIVACY_CHECK_DOES_NOT_GENERATE, PRIVACY_HINTS_LEAD, type PrivacyHint } from "../privacy-hints";
 import { createMailCopyController } from "./model";
 import { MailLeaveDialog, useMailNavigationGuard } from "./navigation-guard";
 import { createMailCheckState, mailWire, reduceMailCheck } from "./phases";
-import { findPrivacyHints, privacyHintLine, PRIVACY_HINTS_LEAD } from "../privacy-hints";
+
+const MAIL_PRIVACY_HINTS_ID = "mail-privacy-hints";
+
+function MailPrivacyHints({ hints }: { readonly hints: readonly PrivacyHint[] }) {
+  return (
+    <div className="mail-compose-privacy-hints" id={MAIL_PRIVACY_HINTS_ID}>
+      <p>{PRIVACY_HINTS_LEAD}</p>
+      <ul>
+        {hints.map((hint) => {
+          const line = privacyHintLine(hint);
+          return <li key={hint.kind}>{line.heading}<span aria-hidden="true">{line.masked}</span><span className="sr-only">{line.spoken}</span></li>;
+        })}
+      </ul>
+    </div>
+  );
+}
 
 export const MAIL_TONE_OPTIONS = [
   { value: "", label: "選択してください（任意）" },
@@ -477,20 +493,10 @@ export function MailComposeForm({
             </div>
           </div>
           {privacyHints.length === 0 ? (
-            <p className="mail-compose-privacy">入力に個人情報が含まれるときは、実行前に確認します。ここで確認するだけでは生成を開始しません。</p>
-          ) : (
-            <div className="mail-compose-privacy-hints" id="mail-privacy-hints">
-              <p>{PRIVACY_HINTS_LEAD}</p>
-              <ul>
-                {privacyHints.map((hint) => {
-                  const line = privacyHintLine(hint);
-                  return <li key={hint.kind}>{line.heading}<span aria-hidden="true">{line.masked}</span><span className="sr-only">{line.spoken}</span></li>;
-                })}
-              </ul>
-            </div>
-          )}
+            <p className="mail-compose-privacy">入力に個人情報が含まれるときは、実行前に確認します。{PRIVACY_CHECK_DOES_NOT_GENERATE}</p>
+          ) : <MailPrivacyHints hints={privacyHints} />}
           <div className="mail-compose-check-actions">
-            <button className="mail-compose-secondary" type="button" aria-describedby={privacyHints.length > 0 ? "mail-privacy-hints" : undefined} onClick={() => setCheck((current) => reduceMailCheck(current, { type: "confirm" }))}>
+            <button className="mail-compose-secondary" type="button" aria-describedby={privacyHints.length > 0 ? MAIL_PRIVACY_HINTS_ID : undefined} onClick={() => setCheck((current) => reduceMailCheck(current, { type: "confirm" }))}>
               確認して続ける
             </button>
             <button className="mail-compose-copy" type="button" onClick={() => setCheck((current) => reduceMailCheck(current, { type: "back" }))}>
