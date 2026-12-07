@@ -4,7 +4,7 @@ import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { clientAppDirectory, parseRoutes, repositoryRoot, routesFile } from "./feature-map.mjs";
+import { parseRoutes, repositoryRoot, routesFile } from "./feature-map.mjs";
 
 export const assetsDirectory = "apps/client/build/client/assets";
 
@@ -36,7 +36,7 @@ async function main() {
     process.exit(1);
   }
   const development = routes.filter((route) => route.build === "development").map((route) => route.path);
-  console.log(`本番ビルドの画面: ${routes.length - development.length} 件。開発ビルド限定で外れた画面: ${development.join("、") || "なし"}（${clientAppDirectory}）`);
+  console.log(`本番ビルドの画面: ${routes.length - development.length} 件。開発ビルド限定で外れた画面: ${development.join("、") || "なし"}`);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) await main();

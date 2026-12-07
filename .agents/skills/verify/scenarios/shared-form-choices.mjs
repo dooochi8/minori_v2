@@ -2,6 +2,7 @@ export const feature = "ai-compose";
 export const screens = ["shared-form"];
 
 const WIDTHS = Object.freeze([1280, 320]);
+const MAX_RADIO_WIDTH = 24;
 
 async function measureChoices(fieldset) {
   return fieldset.locator("label").evaluateAll((labels) => labels.map((label) => {
@@ -19,7 +20,7 @@ function expectReadable(expect, name, choices) {
   expect(choices.length > 0, `${name}: 選択肢が見つからない`);
   for (const choice of choices) {
     expect(choice.lines === 1, `${name}:「${choice.text}」が ${choice.lines} 行に折れている`);
-    expect(choice.inputWidth <= 24, `${name}:「${choice.text}」のラジオが幅 ${choice.inputWidth}px に広がっている`);
+    expect(choice.inputWidth <= MAX_RADIO_WIDTH, `${name}:「${choice.text}」のラジオが幅 ${choice.inputWidth}px に広がっている`);
   }
 }
 
