@@ -481,7 +481,7 @@ export function createAiAcceptanceRouter(
         providerId: featureConfig.providerId,
         modelId: featureConfig.modelId,
         inputJson: parsedBody.canonicalJson,
-        inputRetention: { expiresAt: inputRetention.expiresAt, policyVersion: inputRetention.policyVersion },
+        inputRetention,
         authorization,
         usage: {
           userCreditLimit: featureConfig.userCreditLimit,

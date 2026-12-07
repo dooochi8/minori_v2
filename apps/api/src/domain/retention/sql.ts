@@ -37,6 +37,11 @@ export function joinSql(fragments: readonly SqlFragment[], separator: string): S
   };
 }
 
+export function sqlText(fragment: SqlFragment): string {
+  if (fragment.bindings.length !== 0) throw new TypeError("SQL fragment with bindings cannot be used as text");
+  return fragment.text;
+}
+
 export function prepareSql(database: D1Database, fragment: SqlFragment): D1PreparedStatement {
   return database.prepare(fragment.text).bind(...fragment.bindings);
 }

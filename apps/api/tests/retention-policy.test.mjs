@@ -402,7 +402,7 @@ test('利用者のリクエストで書き換えが失敗しても、発効し�
   const warnings = [];
   t.mock.method(console, 'warn', (line) => { warnings.push(JSON.parse(line)); });
   const stamp = await advanceDueConversationRetentionThenRead(failing, 'garden-a', START + 7 * DAY);
-  assert.deepEqual(stamp, { days: 30, policyVersion: 1, expiresAt: iso(START + 37 * DAY) });
+  assert.deepEqual(stamp, { days: 30, decidedAt: iso(START + 7 * DAY), expiresAt: iso(START + 37 * DAY) });
   assert.equal(warnings.length, 1);
   assert.equal(warnings[0].event, 'retention.request_step_failed');
   assert.match(warnings[0].error, /D1 unavailable/);

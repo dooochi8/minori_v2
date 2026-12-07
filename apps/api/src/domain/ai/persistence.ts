@@ -1,3 +1,5 @@
+import type { ConversationRetentionDays } from "@minori/contracts";
+
 import type { DispatchRunOutcome } from "./outcome.js";
 import { createRun, type AiRun } from "./run.js";
 import {
@@ -13,7 +15,7 @@ import type {
   UsageReservation,
 } from "../usage/index.js";
 import type { AiAuthorizationSnapshot } from "./authorization.js";
-import { liveConversationRow, retentionPolicyUnchanged } from "../retention/visibility.js";
+import { liveConversationRow, retentionDaysStillEffective } from "../retention/visibility.js";
 import {
   DurableAiRepositoryError,
   assertIdentifier,
@@ -87,7 +89,8 @@ export interface DurableRunAcceptanceInput {
 
 export interface DurableInputRetention {
   readonly expiresAt: string;
-  readonly policyVersion: number;
+  readonly days: ConversationRetentionDays;
+  readonly decidedAt: string;
 }
 
 export interface DurableAttempt {
@@ -338,7 +341,7 @@ export class DurableAiRepository {
           );
           if (input.inputJson !== undefined && input.inputRetention !== undefined) {
             const retentionGuardId = `retention:${run.id}`;
-            const unchanged = retentionPolicyUnchanged(input.organizationId, input.inputRetention.policyVersion);
+            const unchanged = retentionDaysStillEffective({ organizationId: input.organizationId, days: input.inputRetention.days, decidedAt: input.inputRetention.decidedAt });
             statements.push(this.#database.prepare(`INSERT INTO ai_dispatch_transaction_guards (id, assertion) SELECT ?, CASE WHEN ${unchanged.text} THEN 1 ELSE 0 END`).bind(retentionGuardId, ...unchanged.bindings));
             statements.push(this.#database.prepare("DELETE FROM ai_dispatch_transaction_guards WHERE id = ?1").bind(retentionGuardId));
             statements.push(

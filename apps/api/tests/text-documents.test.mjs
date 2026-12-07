@@ -34,7 +34,8 @@ async function fixture(t) {
   let actor='author';
   let interceptAt=0;
   let batchCount=0;
-  const database={prepare:(sql)=>db.prepare(sql),async batch(statements){batchCount++;if(batchCount===interceptAt)await db.prepare("UPDATE membership_states SET version=version+1 WHERE member_id='member-author'").run();return db.batch(statements);}};
+  let interceptSql='';
+  const database={prepare:(sql)=>db.prepare(sql),async batch(statements){batchCount++;if(batchCount===interceptAt)await db.prepare(interceptSql).run();return db.batch(statements);}};
   const router=createTextDocumentsRouter({getVerifiedSession:async()=>({sessionId:`session-${actor}`,userId:actor}),isTrustedOrigin:r=>r.headers.get('origin')===ORIGIN,readBody:r=>readBoundedBody(r,65536),now:()=>NOW});
   async function call(path,{method='GET',body,emptyBody=false,key,origin=ORIGIN,organizationId='garden-a'}={}){
     const headers={origin,'content-type':'application/json','x-minori-organization-id':organizationId};if(key)headers['idempotency-key']=key;
@@ -42,7 +43,7 @@ async function fixture(t) {
     assert.equal(response.headers.get('cache-control'),'no-store');
     return {status:response.status,body:await response.json()};
   }
-  return {db,call,setActor:id=>{actor=id},interceptNextMutation:()=>{interceptAt=batchCount+2}};
+  return {db,call,setActor:id=>{actor=id},interceptNextMutation:(sql="UPDATE membership_states SET version=version+1 WHERE member_id='member-author'")=>{interceptSql=sql;interceptAt=batchCount+2}};
 }
 
 test('D1: 下書きCAS・明示20版・復元・snapshot・所属epoch・管理解除を通す',async(t)=>{
@@ -226,4 +227,24 @@ test('D1: 短縮の発効日時を過ぎた下書きと共有は、定期処理�
   assert.equal((await call(`/shared-artifacts/${shared.body.id}`)).status, 404);
   assert.equal((await call('/organizations/garden-a/shared-artifacts')).body.items.length, 0);
   assert.equal((await db.prepare('SELECT retention_expires_at FROM drafts WHERE id = ?').bind(draft.body.id).first()).retention_expires_at, new Date(NOW + 86400000).toISOString(), '保存済みの期限は定期処理まで書き換えない');
+});
+
+test('D1: 期限を決めた後に保持期間が変わったら、共有も下書きも保存しない', async (t) => {
+  const f = await fixture(t);
+  const { db, call } = f;
+  const draft = await call('/artifacts/result-a/drafts', { method: 'POST', key: 'raced-draft-key-00001' });
+  assert.equal(draft.status, 201);
+  f.interceptNextMutation("INSERT INTO organization_retention_policies (organization_id, conversation_days, version, updated_at) VALUES ('garden-a', 30, 1, '2027-01-01T00:00:00.000Z')");
+  const shared = await call('/artifacts/result-a/shares', { method: 'POST', key: 'raced-share-key-00001', body: { visibility: 'organization', draft_revision: draft.body.revision } });
+  assert.deepEqual({ status: shared.status, code: shared.body.code }, { status: 409, code: 'REVISION_CONFLICT' });
+  assert.equal((await db.prepare('SELECT COUNT(*) AS count FROM shared_artifacts').first()).count, 0);
+  const retried = await call('/artifacts/result-a/shares', { method: 'POST', key: 'raced-share-key-00002', body: { visibility: 'organization', draft_revision: draft.body.revision } });
+  assert.equal(retried.status, 201);
+  assert.equal(retried.body.retention_expires_at, new Date(NOW + 30 * 86400000).toISOString(), '再送では新しい保持期間で期限を決める');
+
+  await db.prepare('DELETE FROM drafts').run();
+  f.interceptNextMutation("UPDATE ai_run_results SET retention_expires_at = '2027-01-20T08:00:00.000Z' WHERE run_id = 'run-a'");
+  const raced = await call('/artifacts/result-a/drafts', { method: 'POST', key: 'raced-draft-key-00002' });
+  assert.deepEqual({ status: raced.status, code: raced.body.code }, { status: 409, code: 'REVISION_CONFLICT' });
+  assert.equal((await db.prepare('SELECT COUNT(*) AS count FROM drafts').first()).count, 0, '元の結果の期限が変わったら古い期限を写さない');
 });

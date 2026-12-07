@@ -11,7 +11,7 @@ import {
 import { readAiAuthorizationSnapshot, type AiAuthorizationSnapshot } from "../ai/authorization.js";
 import { authorizationGuardStatement } from "../ai/persistence-private.js";
 import { advanceDueConversationRetentionThenRead } from "../retention/conversation-retention.js";
-import { liveConversationRow, retentionPolicyUnchanged } from "../retention/visibility.js";
+import { liveConversationRow, retentionDaysStillEffective } from "../retention/visibility.js";
 
 const DAY_MS = 86_400_000;
 
@@ -302,7 +302,7 @@ export class TextDocumentsRepository {
         author_member_id: auth.memberId, feature_id: draft.feature_id, visibility, status: "active", text: draft.text,
         created_at: this.now, retention_expires_at: shareRetentionExpiresAt,
         author_name: author?.name ?? null, author_current_member_id: auth.memberId };
-      const retentionUnchanged = retentionPolicyUnchanged(auth.organizationId, retention.policyVersion);
+      const retentionUnchanged = retentionDaysStillEffective({ organizationId: auth.organizationId, days: retention.days, decidedAt: retention.decidedAt });
       const statements = [...this.assertion(`EXISTS (SELECT 1 FROM drafts WHERE id = ? AND user_id = ? AND revision = ? AND ${liveConversationRow("drafts", "?")})`,
         [draft.id, auth.userId, draftRevision, this.now]),
       ...this.assertion(retentionUnchanged.text, [...retentionUnchanged.bindings]),

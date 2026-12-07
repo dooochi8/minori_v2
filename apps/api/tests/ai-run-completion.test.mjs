@@ -112,7 +112,7 @@ function acceptance(overrides = {}) {
     providerId: "provider-test",
     modelId: "model-test",
     inputJson: '{"feature_id":"mail","input":{"body":"hello"}}',
-    inputRetention: { expiresAt: RETENTION, policyVersion: 0 },
+    inputRetention: { expiresAt: RETENTION, days: 365, decidedAt: "2027-01-01T00:00:00.000Z" },
     usage: {
       userCreditLimit: 10,
       providerCostJpyMicrosLimit: 1_000,

@@ -36,7 +36,7 @@ const MESSAGES: Readonly<Record<RetentionErrorCode, string>> = {
 
 type OriginPolicy = "always_check" | "check_when_present";
 
-function errorResponse(context: Context<Environment>, status: ConversationRetentionError["status"] | 403, code: RetentionErrorCode): Response {
+function errorResponse(context: Context<Environment>, status: ConversationRetentionError["status"], code: RetentionErrorCode): Response {
   return context.json({ code, message: MESSAGES[code] }, status);
 }
 

@@ -245,7 +245,7 @@
     },
     {
       "id": "conversation-retention-raw-expiry",
-      "pattern": "\\b(?:ai_run_inputs|ai_run_results|drafts|shared_artifacts)\\b.*\\bretention_expires_at\\s*>(?!=)",
+      "pattern": "\\b(?:ai_run_inputs|ai_run_results|drafts|shared_artifacts)\\b.*\\bretention_expires_at\\s*>=?",
       "allow": [
         "apps/api/src/domain/retention/**"
       ],
@@ -256,6 +256,7 @@
       "examples": {
         "bad": [
           "SELECT * FROM drafts WHERE id = ? AND retention_expires_at > ?",
+          "SELECT id FROM shared_artifacts WHERE retention_expires_at >= ?",
           "`SELECT content FROM ai_run_results WHERE run_id = ? AND retention_expires_at > ?1`"
         ],
         "good": [

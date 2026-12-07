@@ -178,14 +178,14 @@ async function stepDueConversationRetention(database: D1Database, organizationId
 
 export interface ConversationRetentionStamp {
   readonly days: ConversationRetentionDays;
-  readonly policyVersion: number;
+  readonly decidedAt: string;
   readonly expiresAt: string;
 }
 
 export async function readConversationRetention(database: D1Database, organizationId: string, nowEpochMs: number): Promise<ConversationRetentionStamp> {
-  const policy = await readStoredPolicy(database, organizationId);
-  const days = effectiveDays(policy, new Date(nowEpochMs).toISOString());
-  return { days, policyVersion: policy.version, expiresAt: retentionExpiry(nowEpochMs, days) };
+  const decidedAt = new Date(nowEpochMs).toISOString();
+  const days = effectiveDays(await readStoredPolicy(database, organizationId), decidedAt);
+  return { days, decidedAt, expiresAt: retentionExpiry(nowEpochMs, days) };
 }
 
 export async function advanceDueConversationRetentionThenRead(database: D1Database, organizationId: string, nowEpochMs: number): Promise<ConversationRetentionStamp> {
@@ -215,7 +215,7 @@ function rotate<T>(items: readonly T[], offset: number): T[] {
   return [...items.slice(start), ...items.slice(0, start)];
 }
 
-function describeFailure(error: unknown): string {
+export function describeFailure(error: unknown): string {
   if (error instanceof ConversationRetentionError) return error.code;
   if (error instanceof Error) return `${error.name}: ${error.message}`;
   return "unknown";

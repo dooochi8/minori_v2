@@ -239,6 +239,36 @@ test("AI受付は園の会話保持期間で入力本文の保持期限を決め
   assert.equal(stored.retention_expires_at, new Date(NOW + 30 * 86_400_000).toISOString());
 });
 
+test("AI受付は期限を決めた後に保持期間が変わったら保存せず503で再送を促す", async (t) => {
+  const fixture = await createFixture(t);
+  const database = fixture.database;
+  let raced = false;
+  fixture.bindings.DB = {
+    prepare: (statement) => database.prepare(statement),
+    async batch(statements) {
+      if (!raced) {
+        raced = true;
+        await database
+          .prepare("INSERT INTO organization_retention_policies (organization_id, conversation_days, version, updated_at) VALUES ('garden-a', 30, 1, ?)")
+          .bind(new Date(NOW).toISOString())
+          .run();
+      }
+      return database.batch(statements);
+    },
+  };
+  const response = await call(fixture, validBody);
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).code, "AI_UNAVAILABLE");
+  const rows = await database
+    .prepare("SELECT (SELECT COUNT(*) FROM ai_runs) AS runs, (SELECT COUNT(*) FROM ai_run_inputs) AS inputs, (SELECT COUNT(*) FROM quota_reservations) AS reservations")
+    .first();
+  assert.deepEqual(rows, { runs: 0, inputs: 0, reservations: 0 });
+  const retried = await call(fixture, validBody);
+  assert.equal(retried.status, 202);
+  const stored = await database.prepare("SELECT retention_expires_at FROM ai_run_inputs").first();
+  assert.equal(stored.retention_expires_at, new Date(NOW + 30 * 86_400_000).toISOString());
+});
+
 test("同一key同一payloadは同じRunを返し、異payloadは409で追加保存しない", async (t) => {
   const fixture = await createFixture(t);
   const first = await call(fixture, validBody, { key: "request-key-000002" });
@@ -423,7 +453,7 @@ test("preflight後に所属versionが変わるとatomic guardが全体をrollbac
       providerId: "provider-mail",
       modelId: "model-mail",
       inputJson: '{"feature_id":"mail","file_ids":[],"input":{"subject":"x"}}',
-      inputRetention: { expiresAt: "2028-01-15T08:00:00.000Z", policyVersion: 0 },
+      inputRetention: { expiresAt: "2028-01-15T08:00:00.000Z", days: 365, decidedAt: "2027-01-01T00:00:00.000Z" },
       authorization: checked.snapshot,
       usage: {
         userCreditLimit: 5,
@@ -467,7 +497,7 @@ test("repositoryはauthorization snapshotの園・本人・時刻不一致を副
     providerId: "provider-mail",
     modelId: "model-mail",
     inputJson: '{"feature_id":"mail","file_ids":[],"input":{"subject":"x"}}',
-    inputRetention: { expiresAt: "2028-01-15T08:00:00.000Z", policyVersion: 0 },
+    inputRetention: { expiresAt: "2028-01-15T08:00:00.000Z", days: 365, decidedAt: "2027-01-01T00:00:00.000Z" },
     usage: {
       userCreditLimit: 5,
       providerCostJpyMicrosLimit: 1_000,

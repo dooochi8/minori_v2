@@ -1,4 +1,4 @@
-import { IMAGE_GENERATION_POLICY } from "@minori/contracts";
+import { IMAGE_GENERATION_POLICY, isConversationRetentionDays } from "@minori/contracts";
 
 import {
   isDispatchRunOutcome,
@@ -171,8 +171,9 @@ export function validateAcceptanceInput(input: DurableRunAcceptanceInput): void 
         "inputRetention.expiresAt must be after acceptedAt",
       );
     }
-    if (!Number.isSafeInteger(input.inputRetention.policyVersion) || input.inputRetention.policyVersion < 0) {
-      throw new DurableAiRepositoryError("INVALID_INPUT", "inputRetention.policyVersion is invalid");
+    assertUtcTimestamp(input.inputRetention.decidedAt, "inputRetention.decidedAt");
+    if (!isConversationRetentionDays(input.inputRetention.days)) {
+      throw new DurableAiRepositoryError("INVALID_INPUT", "inputRetention.days is invalid");
     }
   }
   if (input.authorization !== undefined) {
