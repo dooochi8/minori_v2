@@ -417,3 +417,26 @@
   padding: 0;
   border: 0;
 }
+
+.mail-compose-privacy-hints {
+  margin: 1.15rem 0 0;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--app-line);
+  border-radius: 0.75rem;
+  background: var(--app-bg);
+  font-size: 0.8125rem;
+  line-height: 1.7;
+}
+
+.mail-compose-privacy-hints p {
+  margin: 0;
+}
+
+.mail-compose-privacy-hints ul {
+  margin: 0.5rem 0 0;
+  padding-left: 1.25rem;
+}
+
+.mail-compose-privacy-hints li {
+  overflow-wrap: anywhere;
+}
