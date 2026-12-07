@@ -13,7 +13,7 @@ import type {
   UsageReservation,
 } from "../usage/index.js";
 import type { AiAuthorizationSnapshot } from "./authorization.js";
-import { liveConversationRow } from "../retention/visibility.js";
+import { liveConversationRow, retentionPolicyUnchanged } from "../retention/visibility.js";
 import {
   DurableAiRepositoryError,
   assertIdentifier,
@@ -77,13 +77,17 @@ export interface DurableRunAcceptanceInput {
   readonly modelId: string;
   /** Canonical, bounded request payload kept in the private input table. */
   readonly inputJson?: string;
-  /** Server-selected retention expiry for the private request payload. */
-  readonly inputRetentionExpiresAt?: string;
+  readonly inputRetention?: DurableInputRetention;
   /** Snapshot repeated by the atomic D1 authorization guard. */
   readonly authorization?: AiAuthorizationSnapshot;
   readonly usage: Omit<ReserveUsageInput, "reservation"> & {
     readonly reservation: DurableReservationTemplate;
   };
+}
+
+export interface DurableInputRetention {
+  readonly expiresAt: string;
+  readonly policyVersion: number;
 }
 
 export interface DurableAttempt {
@@ -332,7 +336,11 @@ export class DurableAiRepository {
               input.parentRunId ?? null,
             ),
           );
-          if (input.inputJson !== undefined && input.inputRetentionExpiresAt !== undefined) {
+          if (input.inputJson !== undefined && input.inputRetention !== undefined) {
+            const retentionGuardId = `retention:${run.id}`;
+            const unchanged = retentionPolicyUnchanged(input.organizationId, input.inputRetention.policyVersion);
+            statements.push(this.#database.prepare(`INSERT INTO ai_dispatch_transaction_guards (id, assertion) SELECT ?, CASE WHEN ${unchanged.text} THEN 1 ELSE 0 END`).bind(retentionGuardId, ...unchanged.bindings));
+            statements.push(this.#database.prepare("DELETE FROM ai_dispatch_transaction_guards WHERE id = ?1").bind(retentionGuardId));
             statements.push(
               this.#database
                 .prepare(
@@ -343,7 +351,7 @@ export class DurableAiRepository {
                   input.organizationId,
                   input.userId,
                   input.inputJson,
-                  input.inputRetentionExpiresAt,
+                  input.inputRetention.expiresAt,
                   input.acceptedAt,
                 ),
             );
@@ -959,7 +967,7 @@ export class DurableAiRepository {
         "idempotency key was reused with a different payload",
       );
     }
-    if (input.inputJson !== undefined && input.inputRetentionExpiresAt !== undefined) {
+    if (input.inputJson !== undefined && input.inputRetention !== undefined) {
       const storedInput = await this.getRunInput(existing.run_id, {
         organizationId: input.organizationId,
         userId: input.userId,

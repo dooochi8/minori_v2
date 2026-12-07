@@ -107,3 +107,44 @@ export function decodeRetentionCancellation(value: unknown): RetentionCancellati
   if (!isRecord(value) || !hasExactKeys(value, ["cancelled"]) || typeof value.cancelled !== "boolean") return null;
   return { cancelled: value.cancelled };
 }
+
+export const RETENTION_ERROR_CODES = [
+  "INVALID_REQUEST",
+  "RETENTION_DATA_TYPE_UNSUPPORTED",
+  "RETENTION_DAYS_NOT_ALLOWED",
+  "UNTRUSTED_ORIGIN",
+  "VERIFIED_SESSION_REQUIRED",
+  "RETENTION_OWNER_REQUIRED",
+  "ORGANIZATION_NOT_FOUND",
+  "RETENTION_CHANGE_PENDING",
+  "RETENTION_CHANGE_APPLYING",
+  "RETENTION_UNCHANGED",
+  "RETENTION_CHANGED",
+  "IDEMPOTENCY_PAYLOAD_CONFLICT",
+  "IDEMPOTENCY_RESULT_EXPIRED",
+  "RETENTION_UNAVAILABLE",
+] as const;
+
+export type RetentionErrorCode = (typeof RETENTION_ERROR_CODES)[number];
+
+export function isRetentionErrorCode(value: unknown): value is RetentionErrorCode {
+  return RETENTION_ERROR_CODES.some((code) => code === value);
+}
+
+export interface RetentionChangeRequest {
+  readonly data_type: "conversation";
+  readonly days: ConversationRetentionDays;
+}
+
+export type RetentionChangeRequestDecoding =
+  | Readonly<{ ok: true; request: RetentionChangeRequest }>
+  | Readonly<{ ok: false; code: "INVALID_REQUEST" | "RETENTION_DATA_TYPE_UNSUPPORTED" | "RETENTION_DAYS_NOT_ALLOWED" }>;
+
+export function decodeRetentionChangeRequest(value: unknown): RetentionChangeRequestDecoding {
+  if (!isRecord(value) || !hasExactKeys(value, ["data_type", "days"])) return { ok: false, code: "INVALID_REQUEST" };
+  const { data_type: dataType, days } = value;
+  if (!isRetentionDataType(dataType)) return { ok: false, code: "INVALID_REQUEST" };
+  if (dataType !== "conversation") return { ok: false, code: "RETENTION_DATA_TYPE_UNSUPPORTED" };
+  if (!isConversationRetentionDays(days)) return { ok: false, code: "RETENTION_DAYS_NOT_ALLOWED" };
+  return { ok: true, request: { data_type: "conversation", days } };
+}

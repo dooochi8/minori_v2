@@ -5,7 +5,9 @@ import { Miniflare } from 'miniflare';
 import worker from '../dist/index.js';
 import { readBoundedBody } from '../dist/transport/request-body.js';
 import { createRetentionRouter } from '../dist/transport/retention/router.js';
-import { applyDueConversationRetentionChanges, currentConversationRetentionDays } from '../dist/domain/retention/conversation-retention.js';
+import { advanceDueConversationRetentionThenRead, applyDueConversationRetentionChanges, readConversationRetention, retentionExpiry } from '../dist/domain/retention/conversation-retention.js';
+import { identifier, joinSql, sql } from '../dist/domain/retention/sql.js';
+import { retentionExpiryFromCreatedAt } from '../dist/domain/retention/visibility.js';
 
 const DAY = 86_400_000;
 const START = Date.parse('2027-04-01T00:00:00.000Z');
@@ -146,7 +148,7 @@ test('短縮はpreviewで件数と発効日を示し、7日後の境界で既存
   }
   assert.equal(await expiry(f.db, 'drafts', 'id', 'draft-old'), iso(START - 70 * DAY));
   assert.equal(await expiry(f.db, 'shared_artifacts', 'id', 'share-recent'), iso(START + 20 * DAY));
-  assert.equal(await currentConversationRetentionDays(f.db, 'garden-a', f.now()), 30, '再適用しても同じ状態');
+  assert.equal((await advanceDueConversationRetentionThenRead(f.db, 'garden-a', f.now())).days, 30, '再適用しても同じ状態');
 
   const audits = (await f.db.prepare("SELECT actor_user_id, action, target_type, target_id, result FROM audit_logs ORDER BY created_at_ms, action").all()).results;
   assert.deepEqual(audits.map((row) => [row.action, row.actor_user_id]), [['retention.change_scheduled', 'owner'], ['retention.change_applied', null]]);
@@ -249,7 +251,7 @@ test('定期処理は発効前に何もせず、発効時に件数を区切っ�
   assert.deepEqual({ ...final }, { conversation_days: 30, pending_days: null, version: 2 });
 });
 
-test('定期処理は1回の上限まで複数の園の予約を古い順に適用する', async (t) => {
+test('定期処理は1回の上限まで複数の園の予約を適用する', async (t) => {
   const f = await fixture(t);
   await f.db.prepare("INSERT INTO organization (id,name,slug,created_at) VALUES ('garden-b','園B','garden-b',?)").bind(START).run();
   const insertPending = (organization, effectiveAt) => f.db.prepare(`INSERT INTO organization_retention_policies
@@ -376,7 +378,7 @@ test('上限を超える書き換えの途中は、新しい日数で表示し�
   assert.equal(reading.pending, null);
   assert.equal(await auditCount(f.db), 0, '1回のリクエストでは100件までしか書き換えない');
   assert.equal((await f.db.prepare("SELECT COUNT(*) AS count FROM ai_run_inputs WHERE retention_expires_at = ?").bind(iso(START - 70 * DAY)).first()).count, 100);
-  assert.equal(await currentConversationRetentionDays(f.db, 'garden-a', START + 7 * DAY), 30);
+  assert.equal((await readConversationRetention(f.db, 'garden-a', START + 7 * DAY)).days, 30);
   const applying = { status: 409, code: 'RETENTION_CHANGE_APPLYING' };
   const changeDuring = await f.call('/retention-policy', { method: 'PATCH', key: 'bulk-other-key-000001', body: { data_type: 'conversation', days: 90 } });
   assert.deepEqual({ status: changeDuring.status, code: changeDuring.body.code }, applying);
@@ -390,4 +392,48 @@ test('上限を超える書き換えの途中は、新しい日数で表示し�
   assert.equal((await f.db.prepare('SELECT conversation_days FROM organization_retention_policies').first()).conversation_days, 30);
   assert.equal((await f.db.prepare("SELECT COUNT(*) AS count FROM ai_run_inputs WHERE retention_expires_at <> ?").bind(iso(START - 70 * DAY)).first()).count, 0);
   assert.equal(await auditCount(f.db), 1);
+});
+
+test('利用者のリクエストで書き換えが失敗しても、発効した日数と予約の version を返して処理を止めない', async (t) => {
+  const f = await fixture(t);
+  await f.seedRun('run-old', START - 100 * DAY);
+  assert.equal((await f.call('/retention-policy', { method: 'PATCH', key: 'failing-step-key-0001', body: { data_type: 'conversation', days: 30 } })).status, 200);
+  const failing = { prepare: (statement) => f.db.prepare(statement), async batch() { throw new Error('D1 unavailable'); } };
+  const warnings = [];
+  t.mock.method(console, 'warn', (line) => { warnings.push(JSON.parse(line)); });
+  const stamp = await advanceDueConversationRetentionThenRead(failing, 'garden-a', START + 7 * DAY);
+  assert.deepEqual(stamp, { days: 30, policyVersion: 1, expiresAt: iso(START + 37 * DAY) });
+  assert.equal(warnings.length, 1);
+  assert.equal(warnings[0].event, 'retention.request_step_failed');
+  assert.match(warnings[0].error, /D1 unavailable/);
+  assert.equal(await expiry(f.db, 'ai_run_inputs', 'run_id', 'run-old'), iso(START + 265 * DAY), '失敗した書き換えは何も変えない');
+});
+
+test('予約中の preview は件数を返さず409で断る', async (t) => {
+  const f = await fixture(t);
+  assert.equal((await f.call('/retention-policy', { method: 'PATCH', key: 'pending-preview-key-01', body: { data_type: 'conversation', days: 90 } })).status, 200);
+  const preview = await f.call('/retention-policy/preview', { method: 'POST', key: 'pending-preview-key-02', body: { data_type: 'conversation', days: 30 } });
+  assert.deepEqual({ status: preview.status, code: preview.body.code }, { status: 409, code: 'RETENTION_CHANGE_PENDING' });
+});
+
+test('新しい行の期限（JS）と既存の行の書き換え（SQL）は同じ日時になる', async (t) => {
+  const f = await fixture(t);
+  const createdAt = [Date.parse('2027-02-28T23:59:59.999Z'), Date.parse('2028-02-29T12:00:00.000Z'), START];
+  for (const created of createdAt) {
+    for (const days of [30, 90, 180, 365, 730]) {
+      const expression = retentionExpiryFromCreatedAt(sql`${iso(created)}`, days);
+      const row = await f.db.prepare(`SELECT ${expression.text} AS expiry`).bind(...expression.bindings).first();
+      assert.equal(row.expiry, retentionExpiry(created, days), `${iso(created)} + ${days}日`);
+    }
+  }
+});
+
+test('SQL の断片は値を位置の番号でなく bind で渡し、識別子は名前の形だけを受け付ける', () => {
+  const inner = sql`status IN (${joinSql(['active', 'revoked'].map((status) => sql`${status}`), ', ')})`;
+  const composed = sql`SELECT 1 FROM ${identifier('shared_artifacts')} WHERE organization_id = ${'garden-a'} AND ${inner} LIMIT ${5}`;
+  assert.equal(composed.text, 'SELECT 1 FROM shared_artifacts WHERE organization_id = ? AND status IN (?, ?) LIMIT ?');
+  assert.deepEqual(composed.bindings, ['garden-a', 'active', 'revoked', 5]);
+  assert.equal(identifier('retention_policy.pending_days').text, 'retention_policy.pending_days');
+  assert.throws(() => identifier('drafts; DROP TABLE drafts'), TypeError);
+  assert.throws(() => identifier('Drafts'), TypeError);
 });

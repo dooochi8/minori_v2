@@ -26,6 +26,7 @@ type Step =
 const FAILURE_MESSAGES: Readonly<Record<Exclude<RetentionFailure, "signed_out">, string>> = {
   forbidden: "保持期間を変更できるのは園のownerだけです。",
   conflict: "保持期間の設定が更新されていたため、表示を更新しました。内容を確認してから、もう一度お試しください。",
+  pending: "すでに予約中の変更があります。取り消してから、もう一度お試しください。",
   applying: "前の変更を既存のデータに適用しています。しばらくしてから、もう一度お試しください。",
   unavailable: "保持期間の設定を変更できませんでした。時間をおいて再度お試しください。",
 };
@@ -74,8 +75,8 @@ export function RetentionSettingsCard({ organizationId, gardenName, onUnauthoriz
       onUnauthorized();
       return;
     }
-    if (failure === "conflict") {
-      reload(FAILURE_MESSAGES.conflict);
+    if (failure === "conflict" || failure === "pending") {
+      reload(FAILURE_MESSAGES[failure]);
       return;
     }
     setStep(retry(FAILURE_MESSAGES[failure]));
@@ -98,7 +99,6 @@ export function RetentionSettingsCard({ organizationId, gardenName, onUnauthoriz
     try {
       const result = await scheduleRetentionChange(organizationId, days, key);
       if (result.kind === "scheduled") reload(`${days}日への変更を予約しました。${formatRetentionDateTime(result.change.effective_at)}に発効します。`);
-      else if (result.kind === "pending") reload("すでに予約中の変更があります。取り消してから、もう一度お試しください。");
       else fail(result.kind, retry);
     } catch {
       fail("unavailable", retry);

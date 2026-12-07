@@ -10,8 +10,8 @@ import {
 
 import { readAiAuthorizationSnapshot, type AiAuthorizationSnapshot } from "../ai/authorization.js";
 import { authorizationGuardStatement } from "../ai/persistence-private.js";
-import { currentConversationRetentionDays, retentionExpiry } from "../retention/conversation-retention.js";
-import { liveConversationRow } from "../retention/visibility.js";
+import { advanceDueConversationRetentionThenRead } from "../retention/conversation-retention.js";
+import { liveConversationRow, retentionPolicyUnchanged } from "../retention/visibility.js";
 
 const DAY_MS = 86_400_000;
 
@@ -200,8 +200,8 @@ export class TextDocumentsRepository {
         .bind(source.run_id, auth.userId).first<DraftRow>();
       const sourceGuard = this.assertion(`EXISTS (SELECT 1 FROM ai_run_results rr JOIN ai_runs r ON r.id = rr.run_id
         WHERE rr.run_id = ? AND rr.organization_id = ? AND rr.user_id = ? AND rr.result_reference = ?
-        AND ${liveConversationRow("rr", "?")} AND r.status = 'succeeded' AND r.result_reference = rr.result_reference
-        AND r.settlement_status IN ('settled', 'reconciliation_pending'))`, [source.run_id, auth.organizationId, auth.userId, artifactId, this.now]);
+        AND rr.retention_expires_at = ? AND ${liveConversationRow("rr", "?")} AND r.status = 'succeeded' AND r.result_reference = rr.result_reference
+        AND r.settlement_status IN ('settled', 'reconciliation_pending'))`, [source.run_id, auth.organizationId, auth.userId, artifactId, source.retention_expires_at, this.now]);
       if (existing) {
         const stable = this.assertion(`EXISTS (SELECT 1 FROM drafts WHERE id = ? AND revision = ? AND ${liveConversationRow("drafts", "?")})`, [existing.id, existing.revision, this.now]);
         return { statements: [...sourceGuard, ...stable], reply: { status: 201, body: document(existing) } };
@@ -287,7 +287,8 @@ export class TextDocumentsRepository {
   async createShare(artifactId: string, key: string, visibility: TextShareVisibility, draftRevision: number, draftId?: string): Promise<TextMutationReply> {
     const source = await this.source(artifactId);
     const auth = await this.authorization(source.organization_id);
-    const shareRetentionExpiresAt = retentionExpiry(this.nowEpochMs, await currentConversationRetentionDays(this.database, auth.organizationId, this.nowEpochMs));
+    const retention = await advanceDueConversationRetentionThenRead(this.database, auth.organizationId, this.nowEpochMs);
+    const shareRetentionExpiresAt = retention.expiresAt;
     return this.mutation(auth, key, ["create_share", artifactId, visibility, draftRevision, draftId ?? null],
       shareRetentionExpiresAt,
       async (metadata) => this.getShare(String(metadata.id)), async () => {
@@ -301,8 +302,10 @@ export class TextDocumentsRepository {
         author_member_id: auth.memberId, feature_id: draft.feature_id, visibility, status: "active", text: draft.text,
         created_at: this.now, retention_expires_at: shareRetentionExpiresAt,
         author_name: author?.name ?? null, author_current_member_id: auth.memberId };
+      const retentionUnchanged = retentionPolicyUnchanged(auth.organizationId, retention.policyVersion);
       const statements = [...this.assertion(`EXISTS (SELECT 1 FROM drafts WHERE id = ? AND user_id = ? AND revision = ? AND ${liveConversationRow("drafts", "?")})`,
         [draft.id, auth.userId, draftRevision, this.now]),
+      ...this.assertion(retentionUnchanged.text, [...retentionUnchanged.bindings]),
       this.database.prepare(`INSERT INTO shared_artifacts
         (id, organization_id, author_user_id, author_member_id, feature_id, visibility, status, text, created_at, retention_expires_at)
         SELECT ?, organization_id, user_id, ?, feature_id, ?, 'active', text, ?, ? FROM drafts WHERE id = ? AND revision = ?`)

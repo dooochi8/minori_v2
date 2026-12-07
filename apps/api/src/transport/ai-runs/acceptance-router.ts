@@ -7,7 +7,7 @@ import {
   DurableAiRepositoryError,
 } from "../../domain/ai/index.js";
 import { isAiFeatureId, type AiFeatureId } from "../../domain/ai/feature.js";
-import { currentConversationRetentionDays, retentionExpiry } from "../../domain/retention/conversation-retention.js";
+import { advanceDueConversationRetentionThenRead, type ConversationRetentionStamp } from "../../domain/retention/conversation-retention.js";
 import { UsageRepositoryError } from "../../domain/usage/repository.js";
 import { createJstMonthlyPeriod } from "../../domain/usage/index.js";
 
@@ -445,10 +445,9 @@ export function createAiAcceptanceRouter(
       );
     }
 
-    let inputRetentionExpiresAt: string;
+    let inputRetention: ConversationRetentionStamp;
     try {
-      const retentionDays = await currentConversationRetentionDays(context.env.DB, organizationId, nowEpochMs);
-      inputRetentionExpiresAt = retentionExpiry(nowEpochMs, retentionDays);
+      inputRetention = await advanceDueConversationRetentionThenRead(context.env.DB, organizationId, nowEpochMs);
     } catch {
       return response(
         context,
@@ -482,7 +481,7 @@ export function createAiAcceptanceRouter(
         providerId: featureConfig.providerId,
         modelId: featureConfig.modelId,
         inputJson: parsedBody.canonicalJson,
-        inputRetentionExpiresAt,
+        inputRetention: { expiresAt: inputRetention.expiresAt, policyVersion: inputRetention.policyVersion },
         authorization,
         usage: {
           userCreditLimit: featureConfig.userCreditLimit,

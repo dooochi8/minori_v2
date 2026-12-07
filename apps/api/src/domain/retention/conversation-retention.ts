@@ -9,48 +9,56 @@ import {
   type RetentionCancellation,
   type RetentionChange,
   type RetentionPolicy,
+  type RetentionErrorCode,
   type RetentionPreview,
 } from "@minori/contracts";
 
 import { readAiAuthorizationSnapshot, type AiAuthorizationSnapshot } from "../ai/authorization.js";
 import { authorizationGuardStatement, isAuthorizationGuardFailure } from "../ai/persistence-private.js";
+import { identifier, joinSql, prepareSql, sql, type SqlFragment, type SqlValue } from "./sql.js";
 import { retentionExpiryFromCreatedAt } from "./visibility.js";
 
 const DAY_MS = 86_400_000;
+const HOUR_MS = 3_600_000;
 const NOTICE_MS = RETENTION_CHANGE_NOTICE_DAYS * DAY_MS;
 const IDEMPOTENCY_RECEIPT_TTL_MS = 7 * DAY_MS;
 const AUDIT_TARGET = "organization_retention_policy";
 
 export const RETENTION_APPLY_ROW_LIMIT = 100;
 export const RETENTION_SCHEDULED_STEP_LIMIT = 6;
+export const RETENTION_SCHEDULED_CANDIDATE_LIMIT = 100;
 
 type RetentionDirection = "shorten" | "extend";
+
+type SharedArtifactStatus = "active" | "revoked" | "deleted";
 
 interface ConversationDataTable {
   readonly table: "ai_run_inputs" | "ai_run_results" | "drafts" | "shared_artifacts";
   readonly countedInPreview: boolean;
-  readonly shortenableRows: string;
-  readonly extendableRows: string;
+  readonly rewrittenStatuses: Readonly<Record<RetentionDirection, readonly SharedArtifactStatus[]>> | null;
 }
 
 const CONVERSATION_DATA: readonly ConversationDataTable[] = [
-  { table: "ai_run_inputs", countedInPreview: false, shortenableRows: "", extendableRows: "" },
-  { table: "ai_run_results", countedInPreview: true, shortenableRows: "", extendableRows: "" },
-  { table: "drafts", countedInPreview: true, shortenableRows: "", extendableRows: "" },
-  { table: "shared_artifacts", countedInPreview: true, shortenableRows: " AND status <> 'deleted'", extendableRows: " AND status = 'active'" },
+  { table: "ai_run_inputs", countedInPreview: false, rewrittenStatuses: null },
+  { table: "ai_run_results", countedInPreview: true, rewrittenStatuses: null },
+  { table: "drafts", countedInPreview: true, rewrittenStatuses: null },
+  { table: "shared_artifacts", countedInPreview: true, rewrittenStatuses: { shorten: ["active", "revoked"], extend: ["active"] } },
 ];
 
-interface RewriteParameters {
-  readonly organization: string;
-  readonly days: string;
+interface RewriteTarget {
+  readonly organizationId: string;
+  readonly days: ConversationRetentionDays;
   readonly readableAfter: string;
 }
 
-function rowsToRewrite(data: ConversationDataTable, direction: RetentionDirection, parameters: RewriteParameters): string {
-  const target = retentionExpiryFromCreatedAt("created_at", parameters.days);
-  return direction === "shorten"
-    ? `organization_id = ${parameters.organization} AND retention_expires_at > ${target} AND retention_expires_at > ${parameters.readableAfter}${data.shortenableRows}`
-    : `organization_id = ${parameters.organization} AND retention_expires_at < ${target} AND retention_expires_at > ${parameters.readableAfter}${data.extendableRows}`;
+function rowsToRewrite(data: ConversationDataTable, direction: RetentionDirection, target: RewriteTarget): SqlFragment {
+  const rewrittenExpiry = retentionExpiryFromCreatedAt(sql`created_at`, target.days);
+  const comparison = direction === "shorten" ? sql`>` : sql`<`;
+  const statuses = data.rewrittenStatuses?.[direction];
+  const statusFilter = statuses === undefined
+    ? sql``
+    : sql` AND status IN (${joinSql(statuses.map((status) => sql`${status}`), ", ")})`;
+  return sql`organization_id = ${target.organizationId} AND retention_expires_at ${comparison} ${rewrittenExpiry} AND retention_expires_at > ${target.readableAfter}${statusFilter}`;
 }
 
 export interface RetentionPrincipal { readonly sessionId: string; readonly userId: string }
@@ -58,13 +66,13 @@ export interface RetentionPrincipal { readonly sessionId: string; readonly userI
 export type RetentionErrorStatus = 400 | 401 | 403 | 404 | 409 | 503;
 
 export class ConversationRetentionError extends Error {
-  constructor(readonly status: RetentionErrorStatus, readonly code: string) {
+  constructor(readonly status: RetentionErrorStatus, readonly code: RetentionErrorCode) {
     super(code);
     this.name = "ConversationRetentionError";
   }
 }
 
-function fail(status: RetentionErrorStatus, code: string): never {
+function fail(status: RetentionErrorStatus, code: RetentionErrorCode): never {
   throw new ConversationRetentionError(status, code);
 }
 
@@ -136,48 +144,57 @@ function changedRows(result: D1Result | undefined): number {
   return changes;
 }
 
-async function stepDueConversationRetention(database: D1Database, organizationId: string, nowEpochMs: number, rowLimit: number): Promise<{ readonly policy: StoredPolicy; readonly step: RetentionApplyStep }> {
+function auditResult(fields: Record<string, SqlValue>): string {
+  return JSON.stringify({ status: "success", data_type: "conversation", ...fields });
+}
+
+async function stepDueConversationRetention(database: D1Database, organizationId: string, nowEpochMs: number, rowLimit: number): Promise<RetentionApplyStep> {
   const now = new Date(nowEpochMs).toISOString();
   const policy = await readStoredPolicy(database, organizationId);
   const pending = duePending(policy, now);
-  if (pending === null) return { policy, step: "idle" };
+  if (pending === null) return "idle";
   const direction: RetentionDirection = pending.days < policy.days ? "shorten" : "extend";
-  const parameters: RewriteParameters = { organization: "?1", days: "?3", readableAfter: direction === "shorten" ? "?5" : "?4" };
-  const policyUnchanged = "organization_id = ?1 AND version = ?2 AND pending_days = ?3 AND pending_effective_at = ?4 AND pending_effective_at <= ?5";
-  const unchanged = `EXISTS (SELECT 1 FROM organization_retention_policies WHERE ${policyUnchanged})`;
-  const rewritten = CONVERSATION_DATA.map((data) => `NOT EXISTS (SELECT 1 FROM ${data.table} WHERE ${rowsToRewrite(data, direction, parameters)})`).join(" AND ");
-  const guard = [organizationId, policy.version, pending.days, pending.effectiveAt, now] as const;
+  const target: RewriteTarget = { organizationId, days: pending.days, readableAfter: direction === "shorten" ? now : pending.effectiveAt };
+  const policyUnchanged = sql`organization_id = ${organizationId} AND version = ${policy.version} AND pending_days = ${pending.days}
+    AND pending_effective_at = ${pending.effectiveAt} AND pending_effective_at <= ${now}`;
+  const unchanged = sql`EXISTS (SELECT 1 FROM organization_retention_policies WHERE ${policyUnchanged})`;
+  const rewritten = joinSql(CONVERSATION_DATA.map((data) =>
+    sql`NOT EXISTS (SELECT 1 FROM ${identifier(data.table)} WHERE ${rowsToRewrite(data, direction, target)})`), " AND ");
   const results = await database.batch([
-    ...CONVERSATION_DATA.map((data) => database.prepare(
-      `UPDATE ${data.table} SET retention_expires_at = ${retentionExpiryFromCreatedAt("created_at", "?3")}
-        WHERE rowid IN (SELECT rowid FROM ${data.table} WHERE ${rowsToRewrite(data, direction, parameters)} LIMIT ?6) AND ${unchanged}`,
-    ).bind(...guard, rowLimit)),
-    database.prepare(
-      `INSERT INTO audit_logs (id, organization_id, actor_user_id, action, target_type, target_id, result, created_at_ms)
-       SELECT ?6, ?1, NULL, 'retention.change_applied', ?7, ?1, ?8, ?9 WHERE ${unchanged} AND ${rewritten}`,
-    ).bind(...guard, crypto.randomUUID(), AUDIT_TARGET,
-      JSON.stringify({ status: "success", data_type: "conversation", from_days: policy.days, to_days: pending.days, effective_at: pending.effectiveAt }),
-      nowEpochMs),
-    database.prepare(
-      `UPDATE organization_retention_policies
-          SET conversation_days = pending_days, pending_days = NULL, pending_effective_at = NULL, pending_requested_at = NULL,
-              pending_requested_by_user_id = NULL, version = version + 1, updated_at = ?5
-        WHERE ${policyUnchanged} AND ${rewritten}`,
-    ).bind(...guard),
+    ...CONVERSATION_DATA.map((data) => prepareSql(database, sql`UPDATE ${identifier(data.table)}
+        SET retention_expires_at = ${retentionExpiryFromCreatedAt(sql`created_at`, pending.days)}
+      WHERE rowid IN (SELECT rowid FROM ${identifier(data.table)} WHERE ${rowsToRewrite(data, direction, target)} LIMIT ${rowLimit}) AND ${unchanged}`)),
+    prepareSql(database, sql`INSERT INTO audit_logs (id, organization_id, actor_user_id, action, target_type, target_id, result, created_at_ms)
+      SELECT ${crypto.randomUUID()}, ${organizationId}, NULL, 'retention.change_applied', ${AUDIT_TARGET}, ${organizationId},
+        ${auditResult({ from_days: policy.days, to_days: pending.days, effective_at: pending.effectiveAt })}, ${nowEpochMs}
+      WHERE ${unchanged} AND ${rewritten}`),
+    prepareSql(database, sql`UPDATE organization_retention_policies
+        SET conversation_days = pending_days, pending_days = NULL, pending_effective_at = NULL, pending_requested_at = NULL,
+            pending_requested_by_user_id = NULL, version = version + 1, updated_at = ${now}
+      WHERE ${policyUnchanged} AND ${rewritten}`),
   ]);
-  if (changedRows(results.at(-1)) === 1) {
-    return { policy: { days: pending.days, pending: null, version: policy.version + 1 }, step: "applied" };
+  return changedRows(results.at(-1)) === 1 ? "applied" : "rewriting";
+}
+
+export interface ConversationRetentionStamp {
+  readonly days: ConversationRetentionDays;
+  readonly policyVersion: number;
+  readonly expiresAt: string;
+}
+
+export async function readConversationRetention(database: D1Database, organizationId: string, nowEpochMs: number): Promise<ConversationRetentionStamp> {
+  const policy = await readStoredPolicy(database, organizationId);
+  const days = effectiveDays(policy, new Date(nowEpochMs).toISOString());
+  return { days, policyVersion: policy.version, expiresAt: retentionExpiry(nowEpochMs, days) };
+}
+
+export async function advanceDueConversationRetentionThenRead(database: D1Database, organizationId: string, nowEpochMs: number): Promise<ConversationRetentionStamp> {
+  try {
+    await stepDueConversationRetention(database, organizationId, nowEpochMs, RETENTION_APPLY_ROW_LIMIT);
+  } catch (error) {
+    console.warn(JSON.stringify({ event: "retention.request_step_failed", organization_id: organizationId, error: describeFailure(error) }));
   }
-  return { policy, step: "rewriting" };
-}
-
-export async function currentConversationRetentionDays(database: D1Database, organizationId: string, nowEpochMs: number): Promise<ConversationRetentionDays> {
-  return effectiveDays(await applyDueConversationRetention(database, organizationId, nowEpochMs), new Date(nowEpochMs).toISOString());
-}
-
-async function applyDueConversationRetention(database: D1Database, organizationId: string, nowEpochMs: number): Promise<StoredPolicy> {
-  const { policy, step } = await stepDueConversationRetention(database, organizationId, nowEpochMs, RETENTION_APPLY_ROW_LIMIT);
-  return step === "rewriting" ? readStoredPolicy(database, organizationId) : policy;
+  return readConversationRetention(database, organizationId, nowEpochMs);
 }
 
 export interface ScheduledRetentionFailure {
@@ -191,9 +208,6 @@ export interface ScheduledRetentionReport {
   readonly failed: readonly ScheduledRetentionFailure[];
   readonly steps: number;
 }
-
-export const RETENTION_SCHEDULED_CANDIDATE_LIMIT = 100;
-const HOUR_MS = 3_600_000;
 
 function rotate<T>(items: readonly T[], offset: number): T[] {
   if (items.length === 0) return [];
@@ -218,45 +232,43 @@ export async function applyDueConversationRetentionChanges(
       WHERE pending_effective_at IS NOT NULL AND pending_effective_at <= ?
       ORDER BY pending_effective_at, organization_id LIMIT ?`,
   ).bind(now, RETENTION_SCHEDULED_CANDIDATE_LIMIT).all<{ organization_id: string }>();
-  const candidates = due.results.map(({ organization_id: organizationId }) => organizationId);
-  let remaining = rotate(candidates, Math.floor(nowEpochMs / HOUR_MS)).slice(0, limits.steps);
-  let applied = 0;
+  const queue = rotate(due.results.map(({ organization_id: organizationId }) => organizationId), Math.floor(nowEpochMs / HOUR_MS));
+  const rewriting = new Set<string>();
   const failed: ScheduledRetentionFailure[] = [];
+  let applied = 0;
   let steps = 0;
-  while (remaining.length > 0 && steps < limits.steps) {
-    const stillRewriting: string[] = [];
-    for (const organizationId of remaining) {
-      if (steps >= limits.steps) {
-        stillRewriting.push(organizationId);
-        continue;
+  while (steps < limits.steps) {
+    const organizationId = queue.shift();
+    if (organizationId === undefined) break;
+    steps += 1;
+    rewriting.delete(organizationId);
+    try {
+      const step = await stepDueConversationRetention(database, organizationId, nowEpochMs, limits.rows);
+      if (step === "applied") applied += 1;
+      if (step === "rewriting") {
+        rewriting.add(organizationId);
+        queue.push(organizationId);
       }
-      steps += 1;
-      try {
-        const { step } = await stepDueConversationRetention(database, organizationId, nowEpochMs, limits.rows);
-        if (step === "applied") applied += 1;
-        if (step === "rewriting") stillRewriting.push(organizationId);
-      } catch (error) {
-        failed.push({ organizationId, error: describeFailure(error) });
-      }
+    } catch (error) {
+      failed.push({ organizationId, error: describeFailure(error) });
     }
-    remaining = stillRewriting;
   }
-  return { applied, rewriting: remaining.length, failed, steps };
+  return { applied, rewriting: rewriting.size, failed, steps };
 }
 
 export function retentionExpiry(nowEpochMs: number, days: ConversationRetentionDays): string {
   return new Date(nowEpochMs + days * DAY_MS).toISOString();
 }
 
-function decodeReceipt<T>(decode: (value: unknown) => T | null, receipt: unknown): T {
-  const decoded = decode(receipt);
-  if (decoded === null) fail(503, "RETENTION_UNAVAILABLE");
-  return decoded;
-}
-
 async function fingerprint(payload: unknown): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(payload)));
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+interface IdempotentCommand<T> {
+  readonly key: string;
+  readonly fingerprint: string;
+  readonly decode: (value: unknown) => T | null;
 }
 
 export class ConversationRetentionService {
@@ -274,7 +286,7 @@ export class ConversationRetentionService {
 
   async read(): Promise<RetentionPolicy> {
     const { owner } = await this.authorize();
-    const policy = await applyDueConversationRetention(this.database, this.organizationId, this.nowEpochMs);
+    const policy = await this.advanceThenReadPolicy();
     const pending = upcomingPending(policy, this.now);
     return {
       organization_id: this.organizationId,
@@ -288,76 +300,78 @@ export class ConversationRetentionService {
 
   async preview(days: ConversationRetentionDays): Promise<RetentionPreview> {
     await this.authorizeOwner();
-    const policy = await applyDueConversationRetention(this.database, this.organizationId, this.nowEpochMs);
-    if (duePending(policy, this.now) !== null) fail(409, "RETENTION_CHANGE_APPLYING");
-    const current = policy.days;
-    if (days === current) fail(409, "RETENTION_UNCHANGED");
+    const policy = await this.advanceThenReadPolicy();
+    this.assertChangeable(policy, days);
     const effectiveAt = new Date(this.nowEpochMs + NOTICE_MS).toISOString();
-    return { ...(await this.impact(current, days, effectiveAt)), effective_at: effectiveAt };
+    return { ...(await this.impact(policy.days, days, effectiveAt)), effective_at: effectiveAt };
   }
 
   async schedule(days: ConversationRetentionDays, idempotencyKey: string): Promise<RetentionChange> {
     const auth = await this.authorizeOwner();
-    const policy = await applyDueConversationRetention(this.database, this.organizationId, this.nowEpochMs);
-    const payloadFingerprint = await fingerprint(["retention.schedule", "conversation", days]);
-    const replayed = await this.replay(idempotencyKey, payloadFingerprint);
-    if (replayed !== null) return decodeReceipt(decodeRetentionChange, replayed);
-    if (duePending(policy, this.now) !== null) fail(409, "RETENTION_CHANGE_APPLYING");
-    if (policy.pending !== null) fail(409, "RETENTION_CHANGE_PENDING");
-    if (days === policy.days) fail(409, "RETENTION_UNCHANGED");
+    const policy = await this.advanceThenReadPolicy();
+    const command: IdempotentCommand<RetentionChange> = {
+      key: idempotencyKey,
+      fingerprint: await fingerprint(["retention.schedule", "conversation", days]),
+      decode: decodeRetentionChange,
+    };
+    const replayed = await this.replay(command);
+    if (replayed !== null) return replayed;
+    this.assertChangeable(policy, days);
     const effectiveAt = new Date(this.nowEpochMs + NOTICE_MS).toISOString();
     const { affected_count: affectedCount } = await this.impact(policy.days, days, effectiveAt);
     const reply: RetentionChange = { effective_at: effectiveAt, affected_count: affectedCount };
-    const scheduled = `EXISTS (SELECT 1 FROM organization_retention_policies
-      WHERE organization_id = ? AND version = ? AND pending_days = ? AND pending_effective_at = ? AND pending_requested_by_user_id = ?)`;
-    const scheduledBindings = [this.organizationId, policy.version + 1, days, effectiveAt, auth.userId];
-    const raced = await this.ownerBatch(auth, idempotencyKey, [
-      this.database.prepare(
-        `INSERT INTO organization_retention_policies
-           (organization_id, conversation_days, pending_days, pending_effective_at, pending_requested_at, pending_requested_by_user_id, version, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, 1, ?)
-         ON CONFLICT (organization_id) DO UPDATE SET
-           pending_days = excluded.pending_days, pending_effective_at = excluded.pending_effective_at,
-           pending_requested_at = excluded.pending_requested_at, pending_requested_by_user_id = excluded.pending_requested_by_user_id,
-           version = organization_retention_policies.version + 1, updated_at = excluded.updated_at
-         WHERE organization_retention_policies.version = ? AND organization_retention_policies.pending_days IS NULL`,
-      ).bind(this.organizationId, policy.days, days, effectiveAt, this.now, auth.userId, this.now, policy.version),
-      ...this.assertion(scheduled, scheduledBindings),
-      this.audit("retention.change_scheduled", { from_days: policy.days, to_days: days, effective_at: effectiveAt, affected_count: affectedCount }, scheduled, scheduledBindings),
-      this.receipt(idempotencyKey, payloadFingerprint, reply),
-    ], payloadFingerprint);
-    return raced === null ? reply : decodeReceipt(decodeRetentionChange, raced);
+    const scheduled = sql`EXISTS (SELECT 1 FROM organization_retention_policies
+      WHERE organization_id = ${this.organizationId} AND version = ${policy.version + 1} AND pending_days = ${days}
+        AND pending_effective_at = ${effectiveAt} AND pending_requested_by_user_id = ${auth.userId})`;
+    return this.commit(auth, command, reply, [
+      prepareSql(this.database, sql`INSERT INTO organization_retention_policies
+          (organization_id, conversation_days, pending_days, pending_effective_at, pending_requested_at, pending_requested_by_user_id, version, updated_at)
+        VALUES (${this.organizationId}, ${policy.days}, ${days}, ${effectiveAt}, ${this.now}, ${auth.userId}, 1, ${this.now})
+        ON CONFLICT (organization_id) DO UPDATE SET
+          pending_days = excluded.pending_days, pending_effective_at = excluded.pending_effective_at,
+          pending_requested_at = excluded.pending_requested_at, pending_requested_by_user_id = excluded.pending_requested_by_user_id,
+          version = organization_retention_policies.version + 1, updated_at = excluded.updated_at
+        WHERE organization_retention_policies.version = ${policy.version} AND organization_retention_policies.pending_days IS NULL`),
+      ...this.assertion(scheduled),
+      this.audit("retention.change_scheduled", { from_days: policy.days, to_days: days, effective_at: effectiveAt, affected_count: affectedCount }, scheduled),
+    ]);
   }
 
   async cancel(idempotencyKey: string): Promise<RetentionCancellation> {
     const auth = await this.authorizeOwner();
-    const policy = await applyDueConversationRetention(this.database, this.organizationId, this.nowEpochMs);
-    const payloadFingerprint = await fingerprint(["retention.cancel", "conversation"]);
-    const replayed = await this.replay(idempotencyKey, payloadFingerprint);
-    if (replayed !== null) return decodeReceipt(decodeRetentionCancellation, replayed);
+    const policy = await this.advanceThenReadPolicy();
+    const command: IdempotentCommand<RetentionCancellation> = {
+      key: idempotencyKey,
+      fingerprint: await fingerprint(["retention.cancel", "conversation"]),
+      decode: decodeRetentionCancellation,
+    };
+    const replayed = await this.replay(command);
+    if (replayed !== null) return replayed;
     if (duePending(policy, this.now) !== null) fail(409, "RETENTION_CHANGE_APPLYING");
     const pending = policy.pending;
-    if (pending === null) {
-      const reply: RetentionCancellation = { cancelled: false };
-      const raced = await this.ownerBatch(auth, idempotencyKey, [this.receipt(idempotencyKey, payloadFingerprint, reply)], payloadFingerprint);
-      return raced === null ? reply : decodeReceipt(decodeRetentionCancellation, raced);
-    }
-    const reply: RetentionCancellation = { cancelled: true };
-    const stillPending = `EXISTS (SELECT 1 FROM organization_retention_policies
-      WHERE organization_id = ? AND version = ? AND pending_effective_at = ? AND pending_effective_at > ?)`;
-    const pendingBindings = [this.organizationId, policy.version, pending.effectiveAt, this.now];
-    const raced = await this.ownerBatch(auth, idempotencyKey, [
-      ...this.assertion(stillPending, pendingBindings),
-      this.audit("retention.change_cancelled", { from_days: policy.days, to_days: pending.days, effective_at: pending.effectiveAt }, stillPending, pendingBindings),
-      this.database.prepare(
-        `UPDATE organization_retention_policies
-            SET pending_days = NULL, pending_effective_at = NULL, pending_requested_at = NULL, pending_requested_by_user_id = NULL,
-                version = version + 1, updated_at = ?
-          WHERE organization_id = ? AND version = ? AND pending_effective_at = ? AND pending_effective_at > ?`,
-      ).bind(this.now, ...pendingBindings),
-      this.receipt(idempotencyKey, payloadFingerprint, reply),
-    ], payloadFingerprint);
-    return raced === null ? reply : decodeReceipt(decodeRetentionCancellation, raced);
+    if (pending === null) return this.commit(auth, command, { cancelled: false }, []);
+    const stillPending = sql`organization_id = ${this.organizationId} AND version = ${policy.version}
+      AND pending_effective_at = ${pending.effectiveAt} AND pending_effective_at > ${this.now}`;
+    const stillPendingExists = sql`EXISTS (SELECT 1 FROM organization_retention_policies WHERE ${stillPending})`;
+    return this.commit(auth, command, { cancelled: true }, [
+      ...this.assertion(stillPendingExists),
+      this.audit("retention.change_cancelled", { from_days: policy.days, to_days: pending.days, effective_at: pending.effectiveAt }, stillPendingExists),
+      prepareSql(this.database, sql`UPDATE organization_retention_policies
+          SET pending_days = NULL, pending_effective_at = NULL, pending_requested_at = NULL, pending_requested_by_user_id = NULL,
+              version = version + 1, updated_at = ${this.now}
+        WHERE ${stillPending}`),
+    ]);
+  }
+
+  private async advanceThenReadPolicy(): Promise<StoredPolicy> {
+    await stepDueConversationRetention(this.database, this.organizationId, this.nowEpochMs, RETENTION_APPLY_ROW_LIMIT);
+    return readStoredPolicy(this.database, this.organizationId);
+  }
+
+  private assertChangeable(policy: StoredPolicy, days: ConversationRetentionDays): void {
+    if (duePending(policy, this.now) !== null) fail(409, "RETENTION_CHANGE_APPLYING");
+    if (policy.pending !== null) fail(409, "RETENTION_CHANGE_PENDING");
+    if (days === policy.days) fail(409, "RETENTION_UNCHANGED");
   }
 
   private async authorize(): Promise<{ auth: AiAuthorizationSnapshot; owner: boolean }> {
@@ -381,68 +395,66 @@ export class ConversationRetentionService {
 
   private async impact(current: ConversationRetentionDays, days: ConversationRetentionDays, effectiveAt: string): Promise<Omit<RetentionPreview, "effective_at">> {
     const direction: RetentionDirection = days < current ? "shorten" : "extend";
-    const parameters: RewriteParameters = { organization: "?1", days: "?4", readableAfter: direction === "shorten" ? "?2" : "?3" };
-    const candidates = CONVERSATION_DATA.filter(({ countedInPreview }) => countedInPreview).map((data) =>
-      `SELECT ${retentionExpiryFromCreatedAt("created_at", "?4")} AS rewritten_expiry FROM ${data.table}
-        WHERE ${rowsToRewrite(data, direction, parameters)}`);
-    const row = await this.database.prepare(
-      `SELECT COUNT(*) AS affected, COALESCE(SUM(CASE WHEN rewritten_expiry <= ?3 THEN 1 ELSE 0 END), 0) AS immediate FROM (
-         ${candidates.join(" UNION ALL ")})`,
-    ).bind(this.organizationId, this.now, effectiveAt, days).first<{ affected: number; immediate: number }>();
+    const target: RewriteTarget = { organizationId: this.organizationId, days, readableAfter: direction === "shorten" ? this.now : effectiveAt };
+    const candidates = joinSql(CONVERSATION_DATA.filter(({ countedInPreview }) => countedInPreview).map((data) =>
+      sql`SELECT ${retentionExpiryFromCreatedAt(sql`created_at`, days)} AS rewritten_expiry FROM ${identifier(data.table)}
+        WHERE ${rowsToRewrite(data, direction, target)}`), " UNION ALL ");
+    const row = await prepareSql(this.database, sql`SELECT COUNT(*) AS affected,
+        COALESCE(SUM(CASE WHEN rewritten_expiry <= ${effectiveAt} THEN 1 ELSE 0 END), 0) AS immediate
+      FROM (${candidates})`).first<{ affected: number; immediate: number }>();
     if (row === null || !Number.isSafeInteger(row.affected) || !Number.isSafeInteger(row.immediate)) fail(503, "RETENTION_UNAVAILABLE");
     return { affected_count: row.affected, immediate_count: row.immediate };
   }
 
-  private assertion(predicate: string, bindings: readonly (string | number)[]): D1PreparedStatement[] {
+  private assertion(predicate: SqlFragment): D1PreparedStatement[] {
     const id = crypto.randomUUID();
     return [
-      this.database.prepare(`INSERT INTO tenant_transaction_guards (id, assertion) SELECT ?, CASE WHEN ${predicate} THEN 1 ELSE 0 END`).bind(id, ...bindings),
+      prepareSql(this.database, sql`INSERT INTO tenant_transaction_guards (id, assertion) SELECT ${id}, CASE WHEN ${predicate} THEN 1 ELSE 0 END`),
       this.database.prepare("DELETE FROM tenant_transaction_guards WHERE id = ?").bind(id),
     ];
   }
 
-  private audit(action: string, result: Record<string, unknown>, predicate: string, bindings: readonly (string | number)[]): D1PreparedStatement {
-    return this.database.prepare(
-      `INSERT INTO audit_logs (id, organization_id, actor_user_id, action, target_type, target_id, result, created_at_ms)
-       SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE ${predicate}`,
-    ).bind(crypto.randomUUID(), this.organizationId, this.principal.userId, action, AUDIT_TARGET, this.organizationId,
-      JSON.stringify({ status: "success", data_type: "conversation", ...result }), this.nowEpochMs, ...bindings);
+  private audit(action: string, result: Record<string, SqlValue>, predicate: SqlFragment): D1PreparedStatement {
+    return prepareSql(this.database, sql`INSERT INTO audit_logs (id, organization_id, actor_user_id, action, target_type, target_id, result, created_at_ms)
+      SELECT ${crypto.randomUUID()}, ${this.organizationId}, ${this.principal.userId}, ${action}, ${AUDIT_TARGET}, ${this.organizationId},
+        ${auditResult(result)}, ${this.nowEpochMs}
+      WHERE ${predicate}`);
   }
 
-  private receipt(key: string, payloadFingerprint: string, reply: RetentionChange | RetentionCancellation): D1PreparedStatement {
-    return this.database.prepare(
-      `INSERT INTO content_idempotency_records
-         (organization_id, user_id, idempotency_key, payload_fingerprint, response_json, response_status, created_at, retention_expires_at)
-       VALUES (?, ?, ?, ?, ?, 200, ?, ?)`,
-    ).bind(this.organizationId, this.principal.userId, key, payloadFingerprint, JSON.stringify(reply), this.now,
-      new Date(this.nowEpochMs + IDEMPOTENCY_RECEIPT_TTL_MS).toISOString());
+  private receipt<T>(command: IdempotentCommand<T>, reply: T): D1PreparedStatement {
+    return prepareSql(this.database, sql`INSERT INTO content_idempotency_records
+        (organization_id, user_id, idempotency_key, payload_fingerprint, response_json, response_status, created_at, retention_expires_at)
+      VALUES (${this.organizationId}, ${this.principal.userId}, ${command.key}, ${command.fingerprint}, ${JSON.stringify(reply)}, 200, ${this.now},
+        ${new Date(this.nowEpochMs + IDEMPOTENCY_RECEIPT_TTL_MS).toISOString()})`);
   }
 
-  private async replay(key: string, payloadFingerprint: string): Promise<unknown> {
+  private async replay<T>(command: IdempotentCommand<T>): Promise<T | null> {
     const row = await this.database.prepare(
       `SELECT payload_fingerprint, response_json, retention_expires_at FROM content_idempotency_records
         WHERE organization_id = ? AND user_id = ? AND idempotency_key = ?`,
-    ).bind(this.organizationId, this.principal.userId, key).first<ReceiptRow>();
+    ).bind(this.organizationId, this.principal.userId, command.key).first<ReceiptRow>();
     if (row === null) return null;
-    if (row.payload_fingerprint !== payloadFingerprint) fail(409, "IDEMPOTENCY_PAYLOAD_CONFLICT");
+    if (row.payload_fingerprint !== command.fingerprint) fail(409, "IDEMPOTENCY_PAYLOAD_CONFLICT");
     if (row.retention_expires_at <= this.now) fail(409, "IDEMPOTENCY_RESULT_EXPIRED");
-    const parsed: unknown = JSON.parse(row.response_json);
-    return parsed;
+    const decoded = command.decode(JSON.parse(row.response_json));
+    if (decoded === null) fail(503, "RETENTION_UNAVAILABLE");
+    return decoded;
   }
 
-  private async ownerBatch(auth: AiAuthorizationSnapshot, key: string, statements: D1PreparedStatement[], payloadFingerprint: string): Promise<unknown> {
+  private async commit<T>(auth: AiAuthorizationSnapshot, command: IdempotentCommand<T>, reply: T, statements: readonly D1PreparedStatement[]): Promise<T> {
     const authorizationGuard = crypto.randomUUID();
     try {
       await this.database.batch([
         authorizationGuardStatement(this.database, authorizationGuard, auth),
         this.database.prepare("DELETE FROM tenant_transaction_guards WHERE id = ?").bind(authorizationGuard),
-        ...this.assertion("EXISTS (SELECT 1 FROM member WHERE id = ? AND organization_id = ? AND user_id = ? AND role = 'owner')",
-          [auth.memberId, this.organizationId, auth.userId]),
+        ...this.assertion(sql`EXISTS (SELECT 1 FROM member WHERE id = ${auth.memberId} AND organization_id = ${this.organizationId}
+          AND user_id = ${auth.userId} AND role = 'owner')`),
         ...statements,
+        this.receipt(command, reply),
       ]);
-      return null;
+      return reply;
     } catch (error) {
-      const raced = await this.replay(key, payloadFingerprint);
+      const raced = await this.replay(command);
       if (raced !== null) return raced;
       if (isAuthorizationGuardFailure(error)) fail(409, "RETENTION_CHANGED");
       throw error;

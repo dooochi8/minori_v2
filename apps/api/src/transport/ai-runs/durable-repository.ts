@@ -298,7 +298,7 @@ export function createDurableAiRunReadRepository(
           resultMetadataRow.result_reference === run.resultReference
         ) {
           assertCanonicalUtc(resultMetadataRow.retention_expires_at);
-          if (resultMetadataRow.retention_expires_at <= retentionNow || resultMetadataRow.retention_live !== 1) {
+          if (resultMetadataRow.retention_live !== 1) {
             resultExpired = true;
           } else if (
             resultContentRow !== null &&

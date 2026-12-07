@@ -423,7 +423,7 @@ test("preflight後に所属versionが変わるとatomic guardが全体をrollbac
       providerId: "provider-mail",
       modelId: "model-mail",
       inputJson: '{"feature_id":"mail","file_ids":[],"input":{"subject":"x"}}',
-      inputRetentionExpiresAt: "2028-01-15T08:00:00.000Z",
+      inputRetention: { expiresAt: "2028-01-15T08:00:00.000Z", policyVersion: 0 },
       authorization: checked.snapshot,
       usage: {
         userCreditLimit: 5,
@@ -467,7 +467,7 @@ test("repositoryはauthorization snapshotの園・本人・時刻不一致を副
     providerId: "provider-mail",
     modelId: "model-mail",
     inputJson: '{"feature_id":"mail","file_ids":[],"input":{"subject":"x"}}',
-    inputRetentionExpiresAt: "2028-01-15T08:00:00.000Z",
+    inputRetention: { expiresAt: "2028-01-15T08:00:00.000Z", policyVersion: 0 },
     usage: {
       userCreditLimit: 5,
       providerCostJpyMicrosLimit: 1_000,

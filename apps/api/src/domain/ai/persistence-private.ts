@@ -155,21 +155,24 @@ export function validateAcceptanceInput(input: DurableRunAcceptanceInput): void 
   if (input.regenerationRequestFingerprint !== undefined && (input.parentRunId === undefined || !/^[a-f0-9]{64}$/u.test(input.regenerationRequestFingerprint))) throw new DurableAiRepositoryError("INVALID_INPUT", "regeneration request fingerprint is invalid");
   assertUtcTimestamp(input.acceptedAt, "acceptedAt");
   const hasInputJson = input.inputJson !== undefined;
-  const hasInputRetention = input.inputRetentionExpiresAt !== undefined;
+  const hasInputRetention = input.inputRetention !== undefined;
   if (hasInputJson !== hasInputRetention) {
     throw new DurableAiRepositoryError(
       "INVALID_INPUT",
-      "inputJson and inputRetentionExpiresAt must be provided together",
+      "inputJson and inputRetention must be provided together",
     );
   }
-  if (hasInputJson && hasInputRetention) {
+  if (input.inputJson !== undefined && input.inputRetention !== undefined) {
     assertDurableInputJson(input.inputJson, input.featureId === "nurie" || input.featureId === "illust" ? IMAGE_GENERATION_POLICY.maxPromptBytes : MAX_DURABLE_INPUT_BYTES);
-    assertUtcTimestamp(input.inputRetentionExpiresAt, "inputRetentionExpiresAt");
-    if (Date.parse(input.inputRetentionExpiresAt) <= Date.parse(input.acceptedAt)) {
+    assertUtcTimestamp(input.inputRetention.expiresAt, "inputRetention.expiresAt");
+    if (Date.parse(input.inputRetention.expiresAt) <= Date.parse(input.acceptedAt)) {
       throw new DurableAiRepositoryError(
         "INVALID_INPUT",
-        "inputRetentionExpiresAt must be after acceptedAt",
+        "inputRetention.expiresAt must be after acceptedAt",
       );
+    }
+    if (!Number.isSafeInteger(input.inputRetention.policyVersion) || input.inputRetention.policyVersion < 0) {
+      throw new DurableAiRepositoryError("INVALID_INPUT", "inputRetention.policyVersion is invalid");
     }
   }
   if (input.authorization !== undefined) {
