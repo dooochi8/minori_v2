@@ -1,4 +1,4 @@
-import { PRESSED, expectChromiumActiveOnDisabled, expectPress } from "./support/press.mjs";
+import { PRESSED, expectPress } from "./support/press.mjs";
 
 export const feature = "home-shell";
 export const screens = ["not-found", "login", "home"];
@@ -76,7 +76,6 @@ export default async function buttonPress({ page, step, login, account, options,
   const preparing = page.getByRole("button", { name: "準備中" }).first();
   await preparing.waitFor();
   expect(await preparing.isDisabled(), "home › ボタン「準備中」が無効になっていない");
-  expectChromiumActiveOnDisabled(page, expect);
   await expectPress(tools, preparing, "無効な home › ボタン「準備中」", { expected: "none", active: true }, { label: "無効な home › ボタン「準備中」を押している間 → 縮まない", screen: "home" });
   await expectNotShrunkWhen(tools, preparing, "disabled だけの home › ボタン「準備中」", { disabled: true, ariaDisabled: null }, { label: "home › ボタン「準備中」を disabled だけにして押している間 → 縮まない", screen: "home" });
   await expectNotShrunkWhen(tools, preparing, "aria-disabled だけの home › ボタン「準備中」", { disabled: false, ariaDisabled: "true" }, { label: "home › ボタン「準備中」を aria-disabled=\"true\" だけにして押している間 → 縮まない", screen: "home" });

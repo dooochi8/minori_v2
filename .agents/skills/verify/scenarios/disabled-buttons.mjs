@@ -1,4 +1,4 @@
-import { PRESSED, expectChromiumActiveOnDisabled, expectPress } from "./support/press.mjs";
+import { PRESSED, expectPress } from "./support/press.mjs";
 
 export const feature = "ai-compose";
 export const screens = ["settings", "mail", "image-prep", "members", "home"];
@@ -51,8 +51,8 @@ export default async function disabledButtons({ page, run, step, login, account,
     return ratio;
   };
 
-  for (const [themeIndex, theme] of THEMES.entries()) {
-    const checkPress = themeIndex === 0;
+  for (const theme of THEMES) {
+    const checkPress = theme.value === "light";
     await page.goto("/settings");
     await page.getByRole("radio", { name: new RegExp(`^${theme.label}`, "u") }).check();
     await page.waitForFunction((value) => document.documentElement.dataset.theme === value, theme.value);
@@ -82,8 +82,7 @@ export default async function disabledButtons({ page, run, step, login, account,
     const mailState = run.synthetic ? "確認の前" : "生成できない環境で確認したあと";
     await step(`${theme.label}: mail › ${mailState}のボタン「${generateName}」→ 灰色の面と破線の輪郭、文字と面 ${mailRatio.toFixed(2)}:1、押せる主ボタンと別の色`, { screen: "mail", fullPage: false });
     if (checkPress) {
-      expectChromiumActiveOnDisabled(page, expect);
-      await expectPress(tools, generate, `無効な mail › ボタン「${generateName}」`, { expected: "none", active: true }, { label: `${theme.label}: 無効な mail › ボタン「${generateName}」を押している間 → 縮まない`, screen: "mail" });
+          await expectPress(tools, generate, `無効な mail › ボタン「${generateName}」`, { expected: "none", active: true }, { label: `${theme.label}: 無効な mail › ボタン「${generateName}」を押している間 → 縮まない`, screen: "mail" });
     }
 
     await page.goto("/image-prep");
@@ -125,5 +124,4 @@ export default async function disabledButtons({ page, run, step, login, account,
   await page.goto("/settings");
   await page.getByRole("radio", { name: /^ライト/u }).check();
   await page.waitForFunction(() => document.documentElement.dataset.theme === "light");
-  await page.emulateMedia({ reducedMotion: null });
 }
