@@ -5,6 +5,7 @@ const GARDEN = "検証ひとつ園";
 const ALL_PENDING_NOTICE_TITLE = "AI Appの生成は準備中です";
 const PENDING_NOTICE_TITLE = /^(生成の準備中のAppがあります|AI Appの生成は準備中です)$/u;
 const PENDING_READINESS = new Set(["input_only", "coming_soon"]);
+const FONT_MARGIN_PX = 16;
 const FEATURES_ROUTE = "**/api/v1/features";
 const FEATURE_CASES = Object.freeze([
   { name: "応答のまま", allUnavailable: false },
@@ -79,7 +80,7 @@ export default async function homeCompactGarden({ page, step, login, seed, expec
           : window.innerHeight;
         return { bottom: title.getBoundingClientRect().bottom, visibleBottom: Math.min(window.innerHeight, navigationTop) };
       });
-      expect(measured.bottom <= measured.visibleBottom, `${label}: 最初の画面に AI App のカード名が入らない（カード名の下端 ${Math.round(measured.bottom)}px / 見える範囲の下端 ${Math.round(measured.visibleBottom)}px）`);
+      expect(measured.bottom + FONT_MARGIN_PX <= measured.visibleBottom, `${label}: AI App のカード名と見える範囲の下端の間に、フォント差を見込んだ余白 ${FONT_MARGIN_PX}px がない（カード名の下端 ${Math.round(measured.bottom)}px / 見える範囲の下端 ${Math.round(measured.visibleBottom)}px）`);
       await step(`home › 園が1つの利用者を ${viewport.name}（${featureCase.name}）で開く → 園は1行、告知「${noticeText}」と準備中のApp名が出たまま、AI Appのカード名が最初の画面に入る`, { screen: "home", fullPage: false });
     }
     if (featureCase.allUnavailable) await page.unroute(FEATURES_ROUTE, answerAllUnavailable);

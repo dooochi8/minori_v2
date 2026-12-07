@@ -736,14 +736,17 @@ button:active:not(:disabled),
   .app-topbar p { display: none; }
   .home-hero__lead { display: none; }
   .home-hero__note { margin-top: 0.75rem; padding: 0.65rem 0.75rem; }
-  .home-hero .home-hero__note p { line-height: 1.5; }
-  .home-apps { margin-top: 1.25rem; }
+  .home-hero h1 { line-height: 1.3; }
+  .home-hero .home-hero__note p { line-height: 1.45; }
+  .home-hero + .garden-panel { margin-top: 0.75rem; }
+  .home-apps { margin-top: 1rem; }
+  .home-apps .step-label { margin-bottom: 0.4rem; }
   .home-apps .section-heading { margin-bottom: 0.75rem; }
   .home-apps .section-count { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
   .ai-app-grid { grid-template-columns: 1fr; }
-  .ai-app-card { min-height: 13.5rem; padding: 1rem; }
+  .ai-app-card { min-height: 13.5rem; padding: 0.875rem 1rem; }
   .ai-app-card__mark { width: 2.5rem; height: 2.5rem; }
-  .ai-app-card h3 { margin-top: 0.75rem; }
+  .ai-app-card h3 { margin-top: 0.5rem; }
   .theme-options { grid-template-columns: 1fr; }
   .theme-option span { min-height: 3.8rem; }
   .settings-card { grid-template-columns: 1fr; }
