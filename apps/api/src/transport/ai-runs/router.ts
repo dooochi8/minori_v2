@@ -6,7 +6,10 @@ import {
   outcomeMatchesRunStatus,
 } from "../../domain/ai/outcome.js";
 import { RUN_STATUSES, type AiRun } from "../../domain/ai/run.js";
-import type { RunCancellation } from "../../domain/ai/run-cancellation.js";
+import type {
+  RunCancellation,
+  RunCancellationResult,
+} from "../../domain/ai/run-cancellation.js";
 import { isCanonicalUtc } from "./canonical-utc.js";
 import { decodeAiRunHistoryCursor } from "./history-cursor.js";
 import {
@@ -726,6 +729,12 @@ function openRunCancellation(
   return typeof cancellation === "function" ? cancellation(bindings) : cancellation;
 }
 
+function isOwnedBy(record: unknown, userId: string): boolean {
+  if (typeof record !== "object" || record === null || !("run" in record)) return false;
+  const { run } = record;
+  return typeof run === "object" && run !== null && "userId" in run && run.userId === userId;
+}
+
 async function readOwnedRun(
   repository: AiRunRepository,
   runId: string,
@@ -733,9 +742,10 @@ async function readOwnedRun(
 ): Promise<Response | StoredAiRun> {
   const read = await readRun(repository, runId, { afterSequence: 0, eventLimit: 0 });
   if (read.kind === "unavailable") return errorResponse("RUN_REPOSITORY_UNAVAILABLE", 503);
-  if (read.kind === "not_found") return errorResponse("RUN_NOT_FOUND", 404);
+  if (read.kind === "not_found" || !isOwnedBy(read.record, userId)) {
+    return errorResponse("RUN_NOT_FOUND", 404);
+  }
   if (!isStoredAiRun(read.record, runId)) return errorResponse("RUN_RECORD_INVALID", 500);
-  if (read.record.run.userId !== userId) return errorResponse("RUN_NOT_FOUND", 404);
   return read.record;
 }
 
@@ -786,7 +796,7 @@ export function createAiRunCancelRouter(
       return errorResponse("RUN_NOT_FOUND", 404);
     }
 
-    let cancelled: Awaited<ReturnType<RunCancellation["cancel"]>>;
+    let cancelled: RunCancellationResult;
     try {
       cancelled = await openRunCancellation(dependencies, context.env).cancel({
         runId,

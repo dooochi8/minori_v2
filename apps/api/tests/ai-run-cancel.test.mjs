@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import test from "node:test";
 
+import { CURRENT_CONSENT_VERSIONS } from "@minori/contracts";
 import { Miniflare } from "miniflare";
 
 import {
@@ -15,6 +17,7 @@ import {
   createAiRunRouter,
 } from "../dist/transport/ai-runs/router.js";
 import { createDurableAiRunReadRepository } from "../dist/transport/ai-runs/durable-repository.js";
+import { createApp } from "../dist/index.js";
 
 const NOW = "2026-09-28T00:10:00.000Z";
 const FUTURE = "2027-09-28T00:10:00.000Z";
@@ -226,7 +229,7 @@ function awaitingDatabase(database, pending) {
 async function runState(database, runId) {
   return database
     .prepare(
-      "SELECT r.status AS run_status, r.settlement_status, r.outcome_kind, (SELECT status FROM quota_reservations WHERE id = ?2) AS reservation_status, (SELECT COUNT(*) FROM ai_run_results WHERE run_id = ?1) AS results FROM ai_runs r WHERE r.id = ?1",
+      "SELECT r.status AS run_status, r.settlement_status, r.outcome_kind, (SELECT status FROM quota_reservations WHERE id = ?2) AS reservation_status, (SELECT held_user_credits FROM quota_reservations WHERE id = ?2) AS held_user_credits, (SELECT COUNT(*) FROM ai_run_results WHERE run_id = ?1) AS results FROM ai_runs r WHERE r.id = ?1",
     )
     .bind(runId, `reservation:${runId}`)
     .first();
@@ -278,6 +281,7 @@ test("owner cancels a queued run, the worker releases the credit reservation, an
     settlement_status: "settled",
     outcome_kind: "cancelled",
     reservation_status: "released",
+    held_user_credits: 0,
     results: 0,
   });
   assert.deepEqual(await eventTypes(database, runId), ["accepted", "cancelled"]);
@@ -373,6 +377,16 @@ test("a resent request with the same Idempotency-Key gets the same answer, and r
   assert.equal(anotherKey.status, 202);
   assert.equal((await anotherKey.json()).status, "cancelled");
   assert.deepEqual(await eventTypes(database, first.run.id), ["accepted", "cancelled"]);
+
+  await runLocalAiDispatchWorker(
+    workerOptions(database, async () => ({ kind: "succeeded", delivery: "complete", output: "must-not-run" })),
+  );
+  const resentAfterSettlement = await cancel(cancelRouter, first.run.id, { key });
+  assert.equal(resentAfterSettlement.status, 202);
+  const settledBody = await resentAfterSettlement.json();
+  assert.equal(settledBody.status, "cancelled");
+  assert.deepEqual(settledBody.outcome, { kind: "cancelled", code: null });
+  assert.equal(settledBody.settlement_status, "settled");
 });
 
 test("a Provider result that arrives after cancellation does not move the run back to running or publish it", async (t) => {
@@ -404,6 +418,7 @@ test("a Provider result that arrives after cancellation does not move the run ba
     settlement_status: "reconciliation_pending",
     outcome_kind: "cancelled",
     reservation_status: "reconcile",
+    held_user_credits: 0,
     results: 0,
   });
   const events = await eventTypes(database, runId);
@@ -415,6 +430,42 @@ test("a Provider result that arrives after cancellation does not move the run ba
   const body = await read.json();
   assert.equal(body.status, "cancelled");
   assert.equal(body.result, null);
+
+  const attempt = await database
+    .prepare("SELECT id FROM ai_attempts WHERE run_id = ?1")
+    .bind(runId)
+    .first();
+  const reconciled = await repository.reconcileRun({
+    runId,
+    now: NOW,
+    event: {
+      type: "reconcile",
+      organizationId: ORGANIZATION,
+      userId: OWNER,
+      featureId: "mail-reply",
+      runId,
+      attemptId: attempt.id,
+      providerRequestId: "provider-request-late",
+      sourceEventKey: `reservation:${runId}:reconcile:${attempt.id}`,
+      occurredAt: NOW,
+      providerCost: workerOptions(database).providerCost,
+    },
+  });
+  assert.equal(reconciled, true);
+  assert.deepEqual(await runState(database, runId), {
+    run_status: "cancelled",
+    settlement_status: "settled",
+    outcome_kind: "cancelled",
+    reservation_status: "released",
+    held_user_credits: 0,
+    results: 0,
+  });
+  const provider = await database
+    .prepare("SELECT consumed_user_credits, provider_usage_state FROM quota_reservations WHERE id = ?1")
+    .bind(`reservation:${runId}`)
+    .first();
+  assert.deepEqual(provider, { consumed_user_credits: 0, provider_usage_state: "confirmed" });
+  assert.equal((await eventTypes(database, runId)).filter((type) => type === "cancelled").length, 1);
 });
 
 test("a run whose Provider outcome is being reconciled cannot be cancelled and stays as it is", async (t) => {
@@ -474,6 +525,7 @@ test("a cancellation observed after the worker claims the run releases the reser
     settlement_status: "settled",
     outcome_kind: "cancelled",
     reservation_status: "released",
+    held_user_credits: 0,
     results: 0,
   });
   const events = await eventTypes(database, runId);
@@ -484,4 +536,60 @@ test("a cancellation observed after the worker claims the run releases the reser
   assert.equal(resent.status, 202);
   assert.equal((await resent.json()).status, "cancelled");
   assert.equal((await eventTypes(database, runId)).length, events.length);
+});
+
+test("the mounted app route checks the origin and the signed-in session before cancelling", async (t) => {
+  const { database, repository } = await createFixture(t);
+  const accepted = await repository.acceptRun(acceptance());
+  const runId = accepted.run.id;
+  const nowMs = Date.now();
+  const secret = "local-cancel-test-secret-over-thirty-two-characters";
+  const token = "cancel-session-token";
+  await database.batch([
+    database
+      .prepare(
+        "INSERT INTO session (id, expires_at, token, created_at, updated_at, user_id) VALUES ('session-cancel', ?1, ?2, ?3, ?3, ?4)",
+      )
+      .bind(nowMs + 60_000, token, nowMs, OWNER),
+    database
+      .prepare(
+        "INSERT INTO consent_records (id, user_id, purpose, resource_scope, consent_version, recorded_at_ms) VALUES ('consent-cancel-terms', ?1, 'terms_privacy', 'terms', ?2, ?4), ('consent-cancel-privacy', ?1, 'terms_privacy', 'privacy', ?3, ?4)",
+      )
+      .bind(OWNER, CURRENT_CONSENT_VERSIONS.terms, CURRENT_CONSENT_VERSIONS.privacy, nowMs),
+  ]);
+  const signed = encodeURIComponent(`${token}.${createHmac("sha256", secret).update(token).digest("base64")}`);
+  const app = createApp();
+  const bindings = {
+    DB: database,
+    APP_ENV: "development",
+    AUTH_EMAIL_DELIVERY: "unavailable",
+    AUTH_SECRET: secret,
+    AUTH_TRUSTED_ORIGIN: ORIGIN,
+  };
+  const request = (headers) =>
+    app.request(
+      new Request(`${ORIGIN}/api/v1/ai-runs/${runId}/cancel`, { method: "POST", headers }),
+      undefined,
+      bindings,
+    );
+
+  const untrusted = await request({
+    origin: "https://evil.test",
+    cookie: `better-auth.session_token=${signed}`,
+    "idempotency-key": "app-cancel-key-0001",
+  });
+  assert.equal(untrusted.status, 403);
+  const anonymous = await request({ origin: ORIGIN, "idempotency-key": "app-cancel-key-0001" });
+  assert.equal(anonymous.status, 401);
+  assert.equal((await runState(database, runId)).run_status, "queued");
+
+  const response = await request({
+    origin: ORIGIN,
+    cookie: `better-auth.session_token=${signed}`,
+    "idempotency-key": "app-cancel-key-0001",
+  });
+  assert.equal(response.status, 202);
+  const body = await response.json();
+  assert.equal(body.status, "cancelled");
+  assert.equal((await runState(database, runId)).run_status, "cancelled");
 });

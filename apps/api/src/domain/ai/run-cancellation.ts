@@ -1,6 +1,6 @@
-import type { AiRun } from "./run.js";
+import { RUN_STATUSES, type AiRun } from "./run.js";
 
-export const RUN_CANCEL_OPERATION = "cancel-run";
+const RUN_CANCEL_OPERATION = "cancel-run";
 
 export interface RunCancellationInput {
   readonly runId: string;
@@ -21,39 +21,47 @@ export interface RunCancellation {
 }
 
 interface IdempotencyRow {
-  readonly run_id: string;
+  readonly runId: string;
 }
 
 interface RunStateRow {
-  readonly status: string;
-  readonly settlement_status: string;
+  readonly status: AiRun["status"];
 }
 
-const ACTIVE_STATUSES = new Set<string>(["queued", "running", "streaming"]);
-const RUN_STATUSES = new Set<string>([
-  "queued",
-  "running",
-  "streaming",
-  "succeeded",
-  "failed",
-  "cancelled",
-]);
-
-function isRunStatus(value: string): value is AiRun["status"] {
-  return RUN_STATUSES.has(value);
+function isRunStatus(value: unknown): value is AiRun["status"] {
+  return RUN_STATUSES.some((status) => status === value);
 }
 
-function firstRow<T>(result: D1Result<unknown> | undefined): T | null {
+function onlyRow(result: D1Result<unknown> | undefined): unknown {
   if (result === undefined || result.success !== true || !Array.isArray(result.results)) {
     throw new Error("AI Run cancellation query result is invalid");
   }
-  const [row] = result.results;
-  return row === undefined ? null : (row as T);
+  return result.results[0] ?? null;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function parseIdempotencyRow(value: unknown): IdempotencyRow | null {
+  if (value === null) return null;
+  if (!isRecord(value) || typeof value.run_id !== "string") {
+    throw new Error("stored AI Run cancellation record is invalid");
+  }
+  return { runId: value.run_id };
+}
+
+function parseRunStateRow(value: unknown): RunStateRow | null {
+  if (value === null) return null;
+  if (!isRecord(value) || !isRunStatus(value.status)) {
+    throw new Error("stored AI Run state is invalid");
+  }
+  return { status: value.status };
 }
 
 function assertInput(input: RunCancellationInput): void {
   for (const value of [input.runId, input.organizationId, input.userId, input.idempotencyKey]) {
-    if (typeof value !== "string" || value.trim().length === 0 || value.length > 128) {
+    if (value.trim().length === 0 || value.length > 128) {
       throw new Error("AI Run cancellation input is invalid");
     }
   }
@@ -111,25 +119,17 @@ export function createDurableRunCancellation(database: D1Database): RunCancellat
           .bind(input.organizationId, input.userId, RUN_CANCEL_OPERATION, input.idempotencyKey),
         database
           .prepare(
-            "SELECT status, settlement_status FROM ai_runs WHERE id = ?1 AND organization_id = ?2 AND user_id = ?3",
+            "SELECT status FROM ai_runs WHERE id = ?1 AND organization_id = ?2 AND user_id = ?3",
           )
           .bind(input.runId, input.organizationId, input.userId),
       ]);
-      const record = firstRow<IdempotencyRow>(results[3]);
-      const run = firstRow<RunStateRow>(results[4]);
-      if (record !== null && record.run_id !== input.runId) {
+      const record = parseIdempotencyRow(onlyRow(results[3]));
+      const run = parseRunStateRow(onlyRow(results[4]));
+      if (record !== null && record.runId !== input.runId) {
         return { kind: "idempotency_conflict" };
       }
       if (run === null) return { kind: "not_found" };
-      if (!isRunStatus(run.status)) {
-        throw new Error("stored AI Run state is invalid");
-      }
-      if (record === null) {
-        if (ACTIVE_STATUSES.has(run.status) && run.settlement_status !== "not_started") {
-          return { kind: "settlement_in_progress" };
-        }
-        throw new Error("AI Run cancellation was not recorded");
-      }
+      if (record === null) return { kind: "settlement_in_progress" };
       return { kind: "accepted", status: run.status };
     },
   };
