@@ -10,7 +10,7 @@
   },
   "scripts": {
     "prepare": "node scripts/install-git-hooks.mjs",
-    "build": "tsc -b && pnpm --filter @minori/client build:web && pnpm --filter @minori/api build:worker",
+    "build": "tsc -b && pnpm --filter @minori/client build:web && pnpm check:production-routes && pnpm --filter @minori/api build:worker",
     "clean": "tsc -b --clean",
     "dev:api": "pnpm --filter @minori/api dev",
     "dev:web": "pnpm --filter @minori/client dev",
@@ -23,6 +23,7 @@
     "check:harness": "node scripts/harness-check.mjs",
     "check:history": "node scripts/check-history.mjs",
     "check:pre-push": "node scripts/pre-push.mjs",
+    "check:production-routes": "node scripts/check-production-routes.mjs",
     "drive": "node scripts/verify-app.mjs",
     "drive:ci": "node scripts/verify-app.mjs suite",
     "feature-map": "node scripts/feature-map.mjs",
