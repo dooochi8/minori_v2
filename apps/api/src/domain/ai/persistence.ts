@@ -1,3 +1,5 @@
+import type { ConversationRetentionDays } from "@minori/contracts";
+
 import type { DispatchRunOutcome } from "./outcome.js";
 import { createRun, type AiRun } from "./run.js";
 import {
@@ -13,6 +15,7 @@ import type {
   UsageReservation,
 } from "../usage/index.js";
 import type { AiAuthorizationSnapshot } from "./authorization.js";
+import { liveConversationRow, retentionDaysStillEffective } from "../retention/visibility.js";
 import {
   DurableAiRepositoryError,
   assertIdentifier,
@@ -76,13 +79,18 @@ export interface DurableRunAcceptanceInput {
   readonly modelId: string;
   /** Canonical, bounded request payload kept in the private input table. */
   readonly inputJson?: string;
-  /** Server-selected retention expiry for the private request payload. */
-  readonly inputRetentionExpiresAt?: string;
+  readonly inputRetention?: DurableInputRetention;
   /** Snapshot repeated by the atomic D1 authorization guard. */
   readonly authorization?: AiAuthorizationSnapshot;
   readonly usage: Omit<ReserveUsageInput, "reservation"> & {
     readonly reservation: DurableReservationTemplate;
   };
+}
+
+export interface DurableInputRetention {
+  readonly expiresAt: string;
+  readonly days: ConversationRetentionDays;
+  readonly decidedAt: string;
 }
 
 export interface DurableAttempt {
@@ -331,7 +339,11 @@ export class DurableAiRepository {
               input.parentRunId ?? null,
             ),
           );
-          if (input.inputJson !== undefined && input.inputRetentionExpiresAt !== undefined) {
+          if (input.inputJson !== undefined && input.inputRetention !== undefined) {
+            const retentionGuardId = `retention:${run.id}`;
+            const unchanged = retentionDaysStillEffective({ organizationId: input.organizationId, days: input.inputRetention.days, decidedAt: input.inputRetention.decidedAt });
+            statements.push(this.#database.prepare(`INSERT INTO ai_dispatch_transaction_guards (id, assertion) SELECT ?, CASE WHEN ${unchanged.text} THEN 1 ELSE 0 END`).bind(retentionGuardId, ...unchanged.bindings));
+            statements.push(this.#database.prepare("DELETE FROM ai_dispatch_transaction_guards WHERE id = ?1").bind(retentionGuardId));
             statements.push(
               this.#database
                 .prepare(
@@ -342,7 +354,7 @@ export class DurableAiRepository {
                   input.organizationId,
                   input.userId,
                   input.inputJson,
-                  input.inputRetentionExpiresAt,
+                  input.inputRetention.expiresAt,
                   input.acceptedAt,
                 ),
             );
@@ -502,7 +514,7 @@ export class DurableAiRepository {
     assertUtcTimestamp(scope.now, "runInput.now");
     const row = await this.#database
       .prepare(
-        "SELECT run.feature_id, input.run_id, input.organization_id, input.user_id, input.input_json, input.retention_expires_at, input.created_at FROM ai_run_inputs AS input INNER JOIN ai_runs AS run ON run.id = input.run_id WHERE input.run_id = ?1 AND input.organization_id = ?2 AND input.user_id = ?3 AND run.organization_id = ?2 AND run.user_id = ?3 AND input.retention_expires_at > ?4",
+        `SELECT run.feature_id, input.run_id, input.organization_id, input.user_id, input.input_json, input.retention_expires_at, input.created_at FROM ai_run_inputs AS input INNER JOIN ai_runs AS run ON run.id = input.run_id WHERE input.run_id = ?1 AND input.organization_id = ?2 AND input.user_id = ?3 AND run.organization_id = ?2 AND run.user_id = ?3 AND ${liveConversationRow("input", "?4")}`,
       )
       .bind(runId, scope.organizationId, scope.userId, scope.now)
       .first<StoredRunInputRow>();
@@ -958,7 +970,7 @@ export class DurableAiRepository {
         "idempotency key was reused with a different payload",
       );
     }
-    if (input.inputJson !== undefined && input.inputRetentionExpiresAt !== undefined) {
+    if (input.inputJson !== undefined && input.inputRetention !== undefined) {
       const storedInput = await this.getRunInput(existing.run_id, {
         organizationId: input.organizationId,
         userId: input.userId,

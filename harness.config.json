@@ -242,6 +242,29 @@
           "if (response.body.locked) return;"
         ]
       }
+    },
+    {
+      "id": "conversation-retention-raw-expiry",
+      "pattern": "\\b(?:ai_run_inputs|ai_run_results|drafts|shared_artifacts)\\b.*\\bretention_expires_at\\s*>=?",
+      "allow": [
+        "apps/api/src/domain/retention/**"
+      ],
+      "include": [
+        "apps/api/src/**"
+      ],
+      "message": "会話データ（ai_run_inputs・ai_run_results・drafts・shared_artifacts）が読めるかを retention_expires_at との比較だけで決めない。保持期間の短縮が既存の行へ反映されるまでの間も読めなくするため、apps/api/src/domain/retention/visibility.ts の liveConversationRow を使う。",
+      "examples": {
+        "bad": [
+          "SELECT * FROM drafts WHERE id = ? AND retention_expires_at > ?",
+          "SELECT id FROM shared_artifacts WHERE retention_expires_at >= ?",
+          "`SELECT content FROM ai_run_results WHERE run_id = ? AND retention_expires_at > ?1`"
+        ],
+        "good": [
+          "SELECT * FROM drafts WHERE id = ? AND ${liveConversationRow(\"drafts\", \"?\")}",
+          "SELECT organization_id FROM artifacts WHERE id = ? AND retention_expires_at > ?",
+          "DELETE FROM drafts WHERE retention_expires_at <= ?"
+        ]
+      }
     }
   ]
 }

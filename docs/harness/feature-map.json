@@ -134,7 +134,9 @@
       "recipes": [
         ".agents/skills/verify/features/settings-usage.md"
       ],
-      "components": [],
+      "components": [
+        "apps/client/app/retention/components.tsx"
+      ],
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
@@ -145,11 +147,16 @@
           "プロフィール",
           "ログアウト",
           "園の利用状況",
+          "会話の保持期間",
           "設定",
           "表示テーマ"
         ],
-        "buttons": [],
+        "buttons": [
+          "もう一度取得する",
+          "やめる"
+        ],
         "labels": [
+          "新しい保持期間",
           "表示テーマを選択"
         ],
         "ariaLabels": [],
