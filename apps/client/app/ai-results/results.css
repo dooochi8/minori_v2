@@ -313,12 +313,6 @@
   background: var(--app-surface-soft);
 }
 
-.ai-results-more:disabled,
-.ai-results-message__body button:disabled {
-  cursor: not-allowed;
-  opacity: 0.58;
-}
-
 @media (hover: hover) and (pointer: fine) {
   .ai-results-history__item:hover {
     border-color: var(--app-accent);

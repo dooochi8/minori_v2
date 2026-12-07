@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { contrastRatio } from "./helpers/css-tokens.mjs";
 
 const [routes, home, settings, login, hooks, styles, model, shell, imagePrepRoute, imagePrepPurpose] = await Promise.all([
   readFile(new URL("../apps/client/app/routes.ts", import.meta.url), "utf8"),
@@ -122,20 +123,6 @@ test("明示操作だけがSession activityを呼び、初期復元には混入�
   assert.match(settings, /void session\.recordActivity\(\)/u);
   assert.doesNotMatch(hooks, /restoreSession[\s\S]*SESSION_ACTIVITY_PATH/u);
 });
-
-function relativeLuminance(hex) {
-  const channels = hex.match(/[0-9a-f]{2}/giu).map((value) => Number.parseInt(value, 16) / 255);
-  const linear = channels.map((value) =>
-    value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4,
-  );
-  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
-}
-
-function contrastRatio(foreground, background) {
-  const first = relativeLuminance(foreground);
-  const second = relativeLuminance(background);
-  return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
-}
 
 function cssColor(block, property, visited = new Set()) {
   assert.ok(!visited.has(property), `cyclic token ${property}`);
