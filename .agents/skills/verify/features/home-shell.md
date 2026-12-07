@@ -12,6 +12,7 @@ screens: home, not-found
 - `home-greeting` 見出し「おかえりなさい。」と利用者名を表示する。
 - `home-garden` 「所属する園」に園名と役割を表示し、選んだ園を「表示中の園」にする。園の取得に失敗すると「もう一度確認する」を出す。
 - `home-apps` 見出し「使いたいサポートを選ぶ」の下に6つのカードを並べ、入力可能なAppは「入力画面を開く」、準備中は「準備中」を表示する。カードの札は `/api/v1/features` と園の状態から「生成できます」「入力のみ」「入力画面あり」「園の確認が必要」「準備中」を出す。
+- `home-image-prep` AI Appの一覧の下の区画「画像の準備」に、minori AI（準備中）で使う予定の画像を表示中の園へアップロードできること、画像は30日保存され、いまはどのAI Appにも渡さないことを書き（`/image-prep` の説明も同じ文）、リンク「画像を準備する」で `/image-prep` へ移る。
 - `home-ai-notice` 挨拶の横の告知は、全Appが生成できて園が選ばれているときは出さない。生成できないAppがあれば名前と影響（入力だけ開ける／まだ開けない）を、園がなければ実行できない理由を、機能一覧の取得に失敗したら「もう一度確認する」を出す。確認中は出さない。
 - `shell-navigation` 「メインナビゲーション」（幅が広いとき）と「モバイルナビゲーション」（狭いとき）で4つの画面へ移動し、現在地に `aria-current=page` を付ける。
 - `shell-skip-link` 「本文へ移動」で `#main-content` へ飛ぶ。
@@ -31,11 +32,13 @@ Preconditions:
 
 - `node scripts/verify-app.mjs seed-user --verified --garden 検証ひまわり園 --role owner` 済み。
 
-- **ホームと園。** `node scripts/verify-app.mjs run home-signed-in`。見出し「おかえりなさい。」と園名「検証ひまわり園」が見え、AI Appのカードの札と告知が `/api/v1/features` の応答と一致し（合成モードでは mail・seisaku・youroku が「生成できます」）、ナビ「設定」で `/settings` の見出し「設定」に移る。
+- **ホームと園。** `node scripts/verify-app.mjs run home-signed-in`。見出し「おかえりなさい。」と園名「検証ひまわり園」が見え、AI Appのカードの札と告知が `/api/v1/features` の応答と一致し（合成モードでは mail・seisaku・youroku が「生成できます」）、区画「画像の準備」の説明が見え、リンク「画像を準備する」で `/image-prep` の見出し「画像を準備する」に移って「← ホームへ戻る」で戻り、ナビ「設定」で `/settings` の見出し「設定」に移る。
 - **狭い画面のナビ。** `node scripts/verify-app.mjs run home-signed-in --viewport 320x640`。「モバイルナビゲーション」が表示される側として使われる。
-- **園が1つのときの1行表示。** `node scripts/verify-app.mjs run home-compact-garden`。シナリオが園1つの owner を作る。320px と 1280px のホームで、`region`「所属する園」に園名だけが1行で出て、見出しと「利用する園を選択」は出ない。最初の `.ai-app-card` の上端が画面の高さより上にあり、最初の画面に入る。園が複数のときの見出しつきカードと切替は `garden-switch-leave` が確かめる。
+- **園が1つのときの1行表示。** `node scripts/verify-app.mjs run home-compact-garden`。シナリオが園1つの owner を作る。320px と 1280px のホームで、`region`「所属する園」に園名だけが1行で出て、見出しと「利用する園を選択」は出ない。最初の `.ai-app-card` の上端が見える範囲（画面の高さか下部ナビの上端）より上にあり、最初の画面に入る。320px では告知「生成の準備中のAppがあります」（`.home-hero__note`）を外して測る。告知が出ている状態の圧縮は HIRANO-600 で扱う。園が複数のときの見出しつきカードと切替は `garden-switch-leave` が確かめる。
 - **園の切替と離脱確認。** `node scripts/verify-app.mjs run garden-switch-leave`。シナリオが owner の園と member の園の2つに所属する利用者を作る。`home › 「利用する園を選択」`で owner の園を選ぶと、ナビ「園の管理」で移っても選んだ園のままで、見出し「メンバーを招待」が出る。member の園に切り替えると `role=alert`「園の管理画面はownerまたはadminのみ利用できます。」。`mail` で「受信したメール」を入力したまま園を切り替えると、ダイアログ「入力内容を破棄しますか？」（「園を切り替えると」）が出る。「編集を続ける」では入力も園もそのまま、「破棄して園を切り替える」では園が切り替わり入力が空になる。入力したままナビ「ホーム」を押すと、同じダイアログ（「この編集画面から移動すると」）が出る。「編集を続ける」で留まり、「破棄して移動」でホームに移る。
 - **狭い画面と200%の文字。** `node scripts/verify-app.mjs run layout-reflow`。パラメータなしの全画面を、320px（文字100%）と、1280px・640px・320px（文字200%）で開き、`document.documentElement` の `scrollWidth` が `clientWidth` を超えないことを確かめる。`home`・`members`・`mail`・`verify-email` は形ごとにスクリーンショットを残す。
+- **見出しの折り返し。** `node scripts/verify-app.mjs run heading-line-break`。ログイン前の画面（`/login`・`/register`・`/verify-email`・`/legal/terms`・`/legal/privacy`・一致しないURL）と、ログイン後のパラメータなしの全画面・一致しないURL・`/ai/unlimited` を、幅 1280px・768px・320px で開き、h1・h2・h3 の各行を文字の位置から求める。1文字だけの行（句読点を除く）や、行頭の「ー」・小書きかな・句読点・閉じ括弧があれば失敗にする。同意画面（`consent`）と招待（`invitation`）の見出しは前提づくりが別に要るため測らない。各画面は、そのままの表示と、`word-break: auto-phrase` を効かせない表示（WebKit のように文節を知らない場合）の2通りで測る。どちらも Chromium での確認で、iOS の WebView（WebKit）は別に実機で見る。
+- **見出しの文節の区切り（iOS 向け）。** `node scripts/verify-app.mjs run heading-phrase-breaks`。ログイン前の `login`・`register`・`verify-email`・`legal`（規約・プライバシーポリシー）・`home`（未ログイン）と、ログイン後の `home`・`mail`・`seisaku`・`nurie`・`illust`・`youroku`・`image-prep`・`shared-form` の h1 を、幅 1280・768・320px で開く。iOS の WebView と同じく `word-break: auto-phrase` が効かない状態にしてから、見出しが `PhraseText` で区切られていること、各行の境目が `<wbr>` か区切りの終わりに一致することを確かめ、行の分かれ方を操作の表に残す。文字200%では、文節が1行に入らないとき文節の途中でも折れてよい（はみ出しを防ぐ `overflow-wrap: anywhere` を優先する）。
 - **一致しないURL。** `node scripts/verify-app.mjs run unmatched-url`。未ログインで `/does-not-exist` を開くと見出し「ページが見つかりません」、「ホームへ戻る」で未ログインの入口に戻る。`/ai/unlimited` は見出し「minori AIは準備中です」。ログイン後に `/runs/a/b` を開くと同じ見出しで、利用者のメールアドレスは出ず、「ホームへ戻る」で「おかえりなさい。」に戻る。描画中の例外は実アプリで起こす入口がないため、`tests/route-fallback.test.mjs` がルーターを通した描画で確かめる。
 - **全画面の到達。** `node scripts/verify-app.mjs run screens-smoke`。機能マップのパラメータなしの全画面を直接開き、`document.title` が機能マップのタイトルと一致することを確かめ、画面ごとにスクリーンショットを残す。
 

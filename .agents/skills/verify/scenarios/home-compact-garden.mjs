@@ -2,9 +2,10 @@ export const feature = "home-shell";
 export const screens = ["home"];
 
 const GARDEN = "検証ひとつ園";
+const NOTICE = ".home-hero__note";
 const VIEWPORTS = Object.freeze([
-  { name: "320px", width: 320, height: 640 },
-  { name: "1280px", width: 1280, height: 800 },
+  { name: "320px", width: 320, height: 640, notice: "hidden" },
+  { name: "1280px", width: 1280, height: 800, notice: "shown" },
 ]);
 
 export default async function homeCompactGarden({ page, step, login, seed, expect }) {
@@ -22,6 +23,11 @@ export default async function homeCompactGarden({ page, step, login, seed, expec
     const firstCard = page.locator(".ai-app-card").first();
     await firstCard.waitFor();
     await page.waitForLoadState("networkidle");
+    if (viewport.notice === "hidden") {
+      await page.locator(NOTICE).evaluateAll((notices) => {
+        for (const notice of notices) notice.style.display = "none";
+      });
+    }
     const measured = await firstCard.evaluate((card) => {
       const bottomNavigation = document.querySelector(".bottom-navigation");
       const navigationTop = bottomNavigation && getComputedStyle(bottomNavigation).display !== "none"
@@ -30,6 +36,7 @@ export default async function homeCompactGarden({ page, step, login, seed, expec
       return { top: card.getBoundingClientRect().top, visibleBottom: Math.min(window.innerHeight, navigationTop) };
     });
     expect(measured.top < measured.visibleBottom, `${viewport.name}: 最初の画面に AI App のカードが入らない（カードの上端 ${Math.round(measured.top)}px / 見える範囲の下端 ${Math.round(measured.visibleBottom)}px）`);
-    await step(`home › 園が1つの利用者を ${viewport.name} で開く → 園は1行、AI Appのカードが最初の画面に入る`, { screen: "home", fullPage: false });
+    const noticeLabel = viewport.notice === "hidden" ? "告知を外した状態で" : "";
+    await step(`home › 園が1つの利用者を ${viewport.name} で開く → 園は1行、${noticeLabel}AI Appのカードが最初の画面に入る`, { screen: "home", fullPage: false });
   }
 }

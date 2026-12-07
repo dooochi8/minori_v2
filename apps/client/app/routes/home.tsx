@@ -10,6 +10,8 @@ import { usePlainGardenChoice } from "../plain-garden-choice";
 import { useRef } from "react";
 import { Link, useLocation } from "react-router";
 import { useFocusOnChange } from "../platform/use-focus-on-change";
+import { IMAGE_PREP_PURPOSE } from "../file-upload/purpose";
+import { PhraseText } from "../phrase-text";
 import "../file-upload/styles.css";
 
 export function meta() {
@@ -58,7 +60,7 @@ export default function Home() {
       <section className="home-hero" aria-labelledby="home-title">
         <div>
           <p className="eyebrow">MINORI WORKSPACE</p>
-          <h1 id="home-title">おかえりなさい。<span className="home-hero__name">{session.state.session.user.name}</span></h1>
+          <h1 id="home-title"><PhraseText phrases={["おかえり", "なさい。"]} /><span className="home-hero__name">{session.state.session.user.name}</span></h1>
           <p>保育のことばとアイデアを、ひとつずつ育てる場所です。</p>
         </div>
         <div className="home-hero__status" role="status">
@@ -109,7 +111,15 @@ export default function Home() {
           ))}
         </div>
       </section>
-      <Link className="file-upload-home-link" to="/image-prep">画像を準備する</Link>
+      <section className="app-section" aria-labelledby="image-prep-title">
+        <div className="section-heading">
+          <div>
+            <h2 id="image-prep-title">画像の準備</h2>
+          </div>
+        </div>
+        <p className="file-upload-home-lead">{IMAGE_PREP_PURPOSE}</p>
+        <Link className="file-upload-home-link" to="/image-prep">画像を準備する</Link>
+      </section>
     </AppFrame>
   );
 }

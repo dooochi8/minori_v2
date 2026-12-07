@@ -10,6 +10,7 @@ import { MailComposeForm } from "../mail-compose/components";
 import { mailComposeReturn, mailResultScopeInvalid } from "../mail-compose/generation-model";
 import { useMailGardenChoice } from "../mail-compose/garden-choice";
 import { useLocation, useSearchParams, Link } from "react-router";
+import { PhraseText } from "../phrase-text";
 
 export function meta() {
   return [
@@ -75,7 +76,7 @@ export default function Mail() {
             ? <Link className="mail-compose-back" to={composeReturn.to}>← AI結果の詳細へ戻る</Link>
             : <Link className="mail-compose-back" to="/">← ホームへ戻る</Link>}
           <p className="eyebrow">MAIL REPLY</p>
-          <h1>メール返信を整える</h1>
+          <h1><PhraseText phrases={["メール返信を", "整える"]} /></h1>
           <p>受信メールと返信の要点を確認し、件名と本文の下書きを整えます。メールは送信しません。</p>
           <section className="mail-compose-policy" aria-labelledby="mail-policy-title">
             <p className="step-label">CURRENT LIMITS</p>

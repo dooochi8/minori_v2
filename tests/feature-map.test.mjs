@@ -138,6 +138,20 @@ test("子要素の中の静的テキストも名前として抽出し、式は�
   assert.deepEqual(ui.buttons, ["⌂ ホーム"]);
 });
 
+test("文節で区切った見出しは文節をつないだ名前として抽出し、文節が式なら除く", () => {
+  const ui = extractUi(`
+    <h1 id="page-title"><PhraseText phrases={["ことばを", "育てる", "場所へ、"]} /><span><PhraseText phrases={["おかえり", "なさい。"]} /></span></h1>
+    <h2>見出し<PhraseText phrases={TITLE_PHRASES[kind]} /></h2>
+  `);
+  assert.deepEqual(ui.headings, ["ことばを育てる場所へ、 おかえりなさい。", "見出し"]);
+});
+
+test("文節は前後の地の文とつなげ、文字列でない文節は機能マップを作らずに失敗する", () => {
+  assert.deepEqual(extractUi(`<h1>前<PhraseText phrases={["中, ", "[後]"]} />続き</h1>`).headings, ["前中, [後]続き"]);
+  assert.deepEqual(extractUi(`<h1>前<PhraseText phrases={TITLE_PHRASES[kind]} />後</h1>`).headings, ["前 後"]);
+  assert.throws(() => extractUi(`<h1><PhraseText phrases={['単引用符']} /></h1>`), /二重引用符/u);
+});
+
 test("機能マップは mail 画面の入力ラベル「受信したメール」を載せる", () => {
   const mail = map.screens.find((screen) => screen.id === "mail");
   assert.ok(mail.ui.labels.some((label) => label.startsWith("受信したメール")), JSON.stringify(mail.ui.labels));

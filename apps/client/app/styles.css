@@ -56,6 +56,9 @@
   --app-error-border: var(--status-error);
   --app-danger-hover: #E89185;
   --app-danger-active: #D47163;
+  --app-disabled-surface: var(--neutral-gray-light);
+  --app-disabled-ink: var(--neutral-gray-dark);
+  --app-disabled-line: #767676;
   --app-card-shadow: 0 0.7rem 2.5rem rgb(93 78 71 / 5%);
   --app-list-shadow: 0 0.55rem 2rem rgb(93 78 71 / 5%);
   --app-shadow: 0 1.4rem 4rem rgb(93 78 71 / 9%);
@@ -91,6 +94,9 @@ html[data-theme="dark"] {
   --app-status-error: var(--app-error-ink);
   --app-error-surface: var(--app-error-bg);
   --app-error-border: #F7B4A9;
+  --app-disabled-surface: #4A3F39;
+  --app-disabled-ink: #D5CAC2;
+  --app-disabled-line: #A89890;
   --app-card-shadow: 0 0.7rem 2.5rem rgb(0 0 0 / 16%);
   --app-list-shadow: 0 0.55rem 2rem rgb(0 0 0 / 16%);
   --app-shadow: 0 1.4rem 4rem rgb(0 0 0 / 20%);
@@ -123,6 +129,9 @@ html[data-theme="dark"] {
     --app-status-error: var(--app-error-ink);
     --app-error-surface: var(--app-error-bg);
     --app-error-border: #F7B4A9;
+    --app-disabled-surface: #4A3F39;
+    --app-disabled-ink: #D5CAC2;
+    --app-disabled-line: #A89890;
     --app-card-shadow: 0 0.7rem 2.5rem rgb(0 0 0 / 16%);
     --app-list-shadow: 0 0.55rem 2rem rgb(0 0 0 / 16%);
     --app-shadow: 0 1.4rem 4rem rgb(0 0 0 / 20%);
@@ -149,7 +158,15 @@ button,
 input,
 select { font: inherit; }
 
-h1, h2, h3 { color: var(--app-heading); }
+h1, h2, h3 {
+  color: var(--app-heading);
+  line-break: strict;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  word-break: auto-phrase;
+}
+
+.phrase-text { word-break: keep-all; }
 
 .registration-shell {
   width: min(100%, 76rem);
@@ -202,16 +219,16 @@ h1, h2, h3 { color: var(--app-heading); }
 }
 
 h1 {
-  max-width: 13ch;
+  max-width: 10ic;
   margin: 0;
   font-family: var(--font-primary);
-  font-size: clamp(2.9rem, 6.4vw, 5.8rem);
+  font-size: clamp(2.6rem, 5.2vw, 4rem);
   font-weight: 500;
   line-height: 1.11;
   letter-spacing: -0.045em;
 }
 
-h1 span {
+h1 > span:not(.phrase-text) {
   display: block;
   color: var(--app-heading);
 }
@@ -331,7 +348,17 @@ select:focus-visible {
   outline-offset: 0.2rem;
 }
 
-button:disabled,
+button:disabled {
+  cursor: not-allowed !important;
+  color: var(--app-disabled-ink) !important;
+  background: var(--app-disabled-surface) !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  outline: 1px dashed var(--app-disabled-line) !important;
+  outline-offset: -1px;
+  opacity: 1 !important;
+}
+
 input:disabled {
   cursor: wait;
   opacity: 0.66;
@@ -455,6 +482,8 @@ input:disabled {
 .session-panel h2 { margin: 0; font-size: clamp(1.7rem, 4vw, 2.3rem); }
 
 .session-email { margin: 0.55rem 0 1.5rem; overflow-wrap: anywhere; }
+
+.session-home-link { margin-top: 0; }
 
 /* Authenticated application shell */
 .app-shell,
@@ -599,7 +628,7 @@ input:disabled {
 .ai-app-card__status { max-width: 100%; padding: 0.28rem 0.48rem; overflow-wrap: anywhere; border-radius: 999px; color: var(--app-muted); background: var(--app-surface-soft); font-size: 0.8125rem; font-weight: 800; }
 .ai-app-card h3 { margin: 1.15rem 0 0.45rem; overflow-wrap: anywhere; font-family: var(--font-primary); font-size: 1.1rem; }
 .ai-app-card p { margin: 0; color: var(--app-muted); font-size: 0.875rem; line-height: 1.65; }
-.ai-app-card button { min-height: 2.6rem; margin-top: auto; border: 1px solid var(--app-line); color: var(--app-muted); background: var(--app-surface-soft); box-shadow: none; font-size: 0.75rem; cursor: not-allowed; }
+.ai-app-card button { min-height: 2.6rem; margin-top: auto; font-size: 0.75rem; }
 .ai-app-card__action { min-height: 2.75rem; margin-top: auto; padding: 0.65rem 0.8rem; display: grid; place-items: center; border: 1px solid var(--app-accent-strong); border-radius: 0.75rem; color: var(--app-on-accent); background: var(--app-accent-strong); font-size: 0.8125rem; font-weight: 750; text-decoration: none; }
 
 .settings-heading { margin-bottom: 2rem; }
@@ -744,7 +773,7 @@ button:active:not(:disabled),
 
   .registration-intro { padding: 1rem 0.35rem 0; }
 
-  h1 { font-size: clamp(2.6rem, 13vw, 3.8rem); }
+  h1 { font-size: clamp(2rem, 10.5vw, 3.4rem); }
 
   .registration-panel { border-radius: 1.35rem; }
 }
