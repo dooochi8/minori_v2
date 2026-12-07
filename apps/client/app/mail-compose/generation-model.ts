@@ -51,6 +51,19 @@ export function attachMailSource(edit: MailManualEdit, content: string): MailMan
   return edit.draft.body.length === 0 ? editMailManualField(edit, "body", content) : edit;
 }
 
+export type MailManualToggle = "hidden" | "available" | "locked";
+
+export interface MailManualEditor {
+  readonly visible: boolean;
+  readonly toggle: MailManualToggle;
+}
+
+export function mailManualEditor(state: Readonly<{ active: boolean; open: boolean; hasContent: boolean }>): MailManualEditor {
+  if (!state.active) return { visible: false, toggle: "hidden" };
+  if (state.hasContent) return { visible: true, toggle: "locked" };
+  return { visible: state.open, toggle: "available" };
+}
+
 export interface MailArtifact {
   readonly runId: string;
   readonly artifactId: string;

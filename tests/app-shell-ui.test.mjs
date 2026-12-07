@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { contrastRatio } from "./helpers/css-tokens.mjs";
 
 const [routes, home, settings, login, hooks, styles, model, shell, imagePrepRoute, imagePrepPurpose] = await Promise.all([
   readFile(new URL("../apps/client/app/routes.ts", import.meta.url), "utf8"),
@@ -32,6 +33,14 @@ test("園の管理とAI結果へdesktop/mobile両方から移動できる", () =
   assert.match(shell, /members: "園の管理"/u);
   assert.match(shell, /runs: "AI結果"/u);
   assert.match(styles, /\.bottom-navigation\s*\{[^}]*grid-template-columns: repeat\(5, minmax\(0, 1fr\)\)/u);
+});
+
+test("ログイン済みの/loginはホームへ進むリンクを主操作にし、ログアウトは副ボタンにする", () => {
+  const panel = login.slice(login.indexOf('<div className="session-panel">'), login.indexOf('<form className="revoke-form"'));
+  const home = panel.indexOf('<a className="primary-link session-home-link" href="/">ホームへ進む</a>');
+  const signOut = panel.indexOf('<button className="secondary-button" type="button" onClick={signOut}');
+  assert.ok(home >= 0);
+  assert.ok(signOut > home);
 });
 
 test("先行activateのstale_ticketはログイン欄を塞ぐLOCAL CLEANUPにしない", () => {
@@ -114,20 +123,6 @@ test("明示操作だけがSession activityを呼び、初期復元には混入�
   assert.match(settings, /void session\.recordActivity\(\)/u);
   assert.doesNotMatch(hooks, /restoreSession[\s\S]*SESSION_ACTIVITY_PATH/u);
 });
-
-function relativeLuminance(hex) {
-  const channels = hex.match(/[0-9a-f]{2}/giu).map((value) => Number.parseInt(value, 16) / 255);
-  const linear = channels.map((value) =>
-    value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4,
-  );
-  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
-}
-
-function contrastRatio(foreground, background) {
-  const first = relativeLuminance(foreground);
-  const second = relativeLuminance(background);
-  return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
-}
 
 function cssColor(block, property, visited = new Set()) {
   assert.ok(!visited.has(property), `cyclic token ${property}`);
