@@ -238,9 +238,9 @@
   margin-top: 0;
 }
 
-.seisaku-compose-copy:active,
-.seisaku-compose-secondary:active,
-.seisaku-compose-generate:active {
+.seisaku-compose-copy:active:not(:disabled):not([aria-disabled="true"]),
+.seisaku-compose-secondary:active:not(:disabled):not([aria-disabled="true"]),
+.seisaku-compose-generate:active:not(:disabled):not([aria-disabled="true"]) {
   transform: scale(0.97);
 }
 
@@ -388,9 +388,9 @@
     transition-duration: 0.01ms;
   }
 
-  .seisaku-compose-copy:active,
-  .seisaku-compose-secondary:active,
-  .seisaku-compose-generate:active {
+  .seisaku-compose-copy:active:not(:disabled):not([aria-disabled="true"]),
+  .seisaku-compose-secondary:active:not(:disabled):not([aria-disabled="true"]),
+  .seisaku-compose-generate:active:not(:disabled):not([aria-disabled="true"]) {
     transform: none;
   }
 }
