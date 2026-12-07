@@ -173,9 +173,10 @@ h1, h2, h3 {
 
 .registration-shell {
   width: min(100%, 76rem);
+  --registration-shell-space: clamp(1.5rem, 5vw, 4.5rem);
   min-height: 100vh;
   margin: 0 auto;
-  padding: clamp(1.5rem, 5vw, 4.5rem);
+  padding: max(var(--registration-shell-space), env(safe-area-inset-top)) max(var(--registration-shell-space), env(safe-area-inset-right)) max(var(--registration-shell-space), env(safe-area-inset-bottom)) max(var(--registration-shell-space), env(safe-area-inset-left));
   display: grid;
   grid-template-columns: minmax(0, 1.08fr) minmax(21rem, 0.92fr);
   gap: clamp(2.5rem, 7vw, 7rem);
@@ -417,7 +418,8 @@ input:disabled {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   place-items: center;
-  padding: clamp(0.75rem, 4vw, 1.25rem);
+  --verification-shell-space: clamp(0.75rem, 4vw, 1.25rem);
+  padding: max(var(--verification-shell-space), env(safe-area-inset-top)) max(var(--verification-shell-space), env(safe-area-inset-right)) max(var(--verification-shell-space), env(safe-area-inset-bottom)) max(var(--verification-shell-space), env(safe-area-inset-left));
 }
 
 .verification-card {
@@ -509,7 +511,7 @@ input:disabled {
   position: fixed;
   z-index: 100;
   top: 0.5rem;
-  left: 0.5rem;
+  left: max(0.5rem, env(safe-area-inset-left));
   padding: 0.65rem 0.85rem;
   border-radius: 0.65rem;
   color: var(--app-on-accent);
@@ -517,7 +519,7 @@ input:disabled {
   transform: translateY(-150%);
 }
 
-.skip-link:focus-visible { transform: translateY(0); }
+.skip-link:focus-visible { transform: translateY(env(safe-area-inset-top)); }
 
 .app-shell .brand,
 .session-entry .brand { color: var(--app-heading); }
@@ -794,7 +796,7 @@ button:active:not(:disabled),
 }
 
 @media (max-width: 480px) {
-  .registration-shell { padding: 1.1rem; }
+  .registration-shell { --registration-shell-space: 1.1rem; }
 
   .registration-intro { padding: 1rem 0.35rem 0; }
 
