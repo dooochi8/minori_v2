@@ -47,19 +47,6 @@
 
 .garden-panel__heading .step-label { margin-bottom: 0.25rem; }
 
-.garden-panel__mark {
-  width: 2rem;
-  height: 2rem;
-  display: grid;
-  place-items: center;
-  flex: 0 0 auto;
-  border-radius: 50%;
-  color: var(--app-on-accent);
-  background: var(--accent-peach);
-  font-size: 0.7rem;
-  font-weight: 800;
-}
-
 .garden-panel__status {
   margin-top: 0.75rem;
   padding: 0.95rem;

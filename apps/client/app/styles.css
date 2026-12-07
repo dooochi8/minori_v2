@@ -606,8 +606,7 @@ input:disabled {
 .settings-heading > p:last-child { max-width: 38rem; margin: 1rem 0 0; color: var(--app-muted); line-height: 1.75; }
 .home-hero > div > p:last-child { max-width: 38rem; margin: 0.5rem 0 0; color: var(--app-muted); font-size: 0.875rem; line-height: 1.6; }
 .home-hero .eyebrow { margin-bottom: 0.5rem; }
-.home-hero__note { padding: 0.85rem; display: flex; gap: 0.65rem; border: 1px solid var(--app-line); border-radius: 1rem; background: var(--app-highlight); }
-.home-hero__note > span { width: 2rem; height: 2rem; display: grid; place-items: center; flex: 0 0 auto; border-radius: 50%; color: var(--app-on-accent); background: var(--status-warning); font-size: 0.8125rem; font-weight: 800; }
+.home-hero__note { padding: 0.85rem; border: 1px solid var(--app-line); border-radius: 1rem; background: var(--app-highlight); }
 .home-hero .home-hero__note p { margin: 0; color: var(--app-muted); font-size: 0.8125rem; line-height: 1.6; }
 .home-hero__note strong { display: block; margin-bottom: 0.22rem; color: var(--app-ink); }
 .home-hero__note button { min-height: 2.75rem; margin-top: 0.5rem; padding: 0.45rem 0.75rem; font-size: 0.8125rem; }
