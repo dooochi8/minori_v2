@@ -308,7 +308,7 @@
 
 .nurie-leave-dialog {
   width: min(30rem, calc(100% - 2rem));
-  max-height: calc(100dvh - 2rem);
+  max-height: calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   box-sizing: border-box;
   overflow: auto;
   padding: clamp(1rem, 4vw, 1.5rem);

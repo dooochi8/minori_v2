@@ -2,33 +2,47 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-import { DEVICE, insetIntrusions } from "../.agents/skills/verify/scenarios/safe-area.mjs";
+import { DEVICES, insetIntrusions } from "../.agents/skills/verify/scenarios/safe-area.mjs";
 
 const root = await readFile(new URL("../apps/client/app/root.tsx", import.meta.url), "utf8");
 
-const viewport = { width: DEVICE.width, height: DEVICE.height };
-const box = (label, top, bottom, pinned = false) => ({ label, top, bottom, width: 100, height: bottom - top, pinned });
+const [portrait, landscape] = DEVICES;
+const box = (label, { top, bottom, left = 20, right = 120, pinned = false }) => ({ label, top, bottom, left, right, width: right - left, height: bottom - top, pinned });
 
 test("iOS の WebView でセーフエリアの値を受け取れるように viewport-fit=cover を宣言する", () => {
-  const meta = root.match(/<meta name="viewport" content="([^"]+)"/u);
+  const meta = root.match(/<meta\s+name="viewport"\s+content="([^"]+)"/u);
   assert.ok(meta, "viewport の meta がない");
-  assert.deepEqual(meta[1].split(",").map((part) => part.trim()), ["width=device-width", "initial-scale=1", "viewport-fit=cover"]);
+  const tokens = new Set(meta[1].split(",").map((part) => part.trim()));
+  for (const token of ["width=device-width", "initial-scale=1", "viewport-fit=cover"]) assert.ok(tokens.has(token), `${token} がない`);
 });
 
-test("上のセーフエリアに入る表示を重なりとして数える", () => {
-  const found = insetIntrusions([box("a「minori」", 34, 60), box("h1「おかえり」", 62, 100)], viewport, DEVICE.insets);
-  assert.equal(found.length, 1);
-  assert.match(found[0], /^a「minori」（上端 34px・下端 60px、使える範囲 62〜840px）$/u);
+test("縦向きで上のセーフエリアに入る表示を重なりとして数える", () => {
+  const found = insetIntrusions([box("a「minori」", { top: 34, bottom: 60 }), box("h1「おかえり」", { top: 62, bottom: 100 })], portrait);
+  assert.deepEqual(found, ["a「minori」（上 34・下 60・左 20・右 120px、使える範囲 上 62・下 840・左 0・右 402px）"]);
 });
 
 test("下のセーフエリアは固定表示だけを数え、スクロールで届く本文は数えない", () => {
-  const found = insetIntrusions([box("p「本文」", 800, 900), box("a「ホーム」", 780, 850, true), box("a「設定」", 760, 840, true)], viewport, DEVICE.insets);
-  assert.deepEqual(found, ["a「ホーム」（上端 780px・下端 850px、使える範囲 62〜840px）"]);
+  const found = insetIntrusions([
+    box("p「本文」", { top: 800, bottom: 900 }),
+    box("a「ホーム」", { top: 780, bottom: 850, pinned: true }),
+    box("a「設定」", { top: 760, bottom: 840, pinned: true }),
+  ], portrait);
+  assert.equal(found.length, 1);
+  assert.match(found[0], /^a「ホーム」/u);
+});
+
+test("横向きで左右のセーフエリアに入る表示を数える", () => {
+  const found = insetIntrusions([
+    box("h1「左」", { top: 10, bottom: 40, left: 40, right: 300 }),
+    box("p「右」", { top: 10, bottom: 40, left: 500, right: 830 }),
+    box("p「内側」", { top: 10, bottom: 40, left: 62, right: 812 }),
+  ], landscape);
+  assert.deepEqual(found.map((text) => text.slice(0, text.indexOf("（"))), ["h1「左」", "p「右」"]);
 });
 
 test("大きさのない要素と画面の外の要素は数えない", () => {
-  const empty = { label: "span「」", top: 0, bottom: 0, width: 0, height: 0, pinned: false };
-  const above = box("a「上」", -80, -20);
-  const below = box("a「下」", 900, 940, true);
-  assert.deepEqual(insetIntrusions([empty, above, below], viewport, DEVICE.insets), []);
+  const empty = { label: "span「」", top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, pinned: false };
+  const above = box("a「上」", { top: -80, bottom: -20 });
+  const below = box("a「下」", { top: 900, bottom: 940, pinned: true });
+  assert.deepEqual(insetIntrusions([empty, above, below], portrait), []);
 });

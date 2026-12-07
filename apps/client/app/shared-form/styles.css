@@ -12,7 +12,7 @@
 .shared-form-page {
   max-width: 44rem;
   margin: 0 auto;
-  padding: 2rem 1.25rem 3rem;
+  padding: max(2rem, env(safe-area-inset-top)) max(1.25rem, env(safe-area-inset-right)) max(3rem, env(safe-area-inset-bottom)) max(1.25rem, env(safe-area-inset-left));
 }
 
 .shared-form-page > p { color: var(--app-muted); line-height: 1.7; }
