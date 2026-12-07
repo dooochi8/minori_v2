@@ -275,9 +275,9 @@
   margin-top: 0;
 }
 
-.illust-compose-copy:active,
-.illust-compose-secondary:active,
-.illust-compose-generate:active {
+.illust-compose-copy:active:not(:disabled):not([aria-disabled="true"]),
+.illust-compose-secondary:active:not(:disabled):not([aria-disabled="true"]),
+.illust-compose-generate:active:not(:disabled):not([aria-disabled="true"]) {
   transform: scale(0.97);
 }
 
@@ -425,9 +425,9 @@
     transition-duration: 0.01ms;
   }
 
-  .illust-compose-copy:active,
-  .illust-compose-secondary:active,
-  .illust-compose-generate:active {
+  .illust-compose-copy:active:not(:disabled):not([aria-disabled="true"]),
+  .illust-compose-secondary:active:not(:disabled):not([aria-disabled="true"]),
+  .illust-compose-generate:active:not(:disabled):not([aria-disabled="true"]) {
     transform: none;
   }
 }

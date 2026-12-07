@@ -78,3 +78,35 @@ test("部品ごとの無効なボタンの指定は、透明度・フィルタ�
   }
   assert.deepEqual(overrides, []);
 });
+
+const PRESS_SCALE = /(?:^|[;\s])transform:\s*scale\(/u;
+const PRESS_RESET = /(?:^|[;\s])transform:\s*none/u;
+const pressedLink = (selector) => /\ba:active/u.test(selector);
+
+test("押したときに縮む部品ごとのボタンは、disabled と aria-disabled=\"true\" のとき縮まない", () => {
+  const missing = [];
+  for (const [path, source] of cssSources) {
+    for (const { selectors, body } of cssRules(source)) {
+      if (!PRESS_SCALE.test(body)) continue;
+      for (const selector of selectors.filter((candidate) => candidate.includes(":active") && !pressedLink(candidate))) {
+        if (!selector.includes(":not(:disabled)") || !selector.includes(':not([aria-disabled="true"])')) missing.push(`${path}: ${selector}`);
+      }
+    }
+  }
+  assert.deepEqual(missing, []);
+});
+
+test("押したときに縮む規則は、同じセレクタの transform: none で reduced-motion のとき止まる", () => {
+  const unmatched = [];
+  for (const [path, source] of cssSources) {
+    const rules = cssRules(source);
+    const resetSelectors = new Set(rules.filter(({ body }) => PRESS_RESET.test(body)).flatMap(({ selectors }) => selectors));
+    for (const { selectors, body } of rules) {
+      if (!PRESS_SCALE.test(body)) continue;
+      for (const selector of selectors.filter((candidate) => candidate.includes(":active"))) {
+        if (!resetSelectors.has(selector)) unmatched.push(`${path}: ${selector}`);
+      }
+    }
+  }
+  assert.deepEqual(unmatched, []);
+});

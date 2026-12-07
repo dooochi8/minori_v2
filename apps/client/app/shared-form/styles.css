@@ -74,7 +74,7 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .shared-form button:active { transform: scale(0.97); }
+  .shared-form button:active:not(:disabled):not([aria-disabled="true"]) { transform: scale(0.97); }
 }
 
 .shared-form-panel {
@@ -163,5 +163,5 @@
 @media (prefers-reduced-motion: reduce) {
   .shared-form button,
   .shared-form-panel { transition: none; }
-  .shared-form button:active { transform: none; }
+  .shared-form button:active:not(:disabled):not([aria-disabled="true"]) { transform: none; }
 }

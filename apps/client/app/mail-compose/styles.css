@@ -238,9 +238,9 @@
   margin-top: 0;
 }
 
-.mail-compose-copy:active,
-.mail-compose-secondary:active,
-.mail-compose-generate:active {
+.mail-compose-copy:active:not(:disabled):not([aria-disabled="true"]),
+.mail-compose-secondary:active:not(:disabled):not([aria-disabled="true"]),
+.mail-compose-generate:active:not(:disabled):not([aria-disabled="true"]) {
   transform: scale(0.97);
 }
 
@@ -388,9 +388,9 @@
     transition-duration: 0.01ms;
   }
 
-  .mail-compose-copy:active,
-  .mail-compose-secondary:active,
-  .mail-compose-generate:active {
+  .mail-compose-copy:active:not(:disabled):not([aria-disabled="true"]),
+  .mail-compose-secondary:active:not(:disabled):not([aria-disabled="true"]),
+  .mail-compose-generate:active:not(:disabled):not([aria-disabled="true"]) {
     transform: none;
   }
 }
