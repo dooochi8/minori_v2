@@ -24,6 +24,9 @@
   --font-primary: "Noto Sans JP", "Hiragino Sans", "Yu Gothic", sans-serif;
   --font-english: "Montserrat", "Arial", "Helvetica Neue", sans-serif;
   --font-number: "Montserrat", "Arial", sans-serif;
+  --app-button-primary-min-height: 3rem;
+  --app-button-primary-min-width: 13rem;
+  --app-button-secondary-min-height: 2.75rem;
 
   --app-bg: var(--neutral-gray-bg);
   --app-surface: var(--neutral-white);

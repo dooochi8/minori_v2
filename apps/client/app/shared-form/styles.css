@@ -64,10 +64,19 @@
 .shared-form button {
   width: fit-content;
   min-width: 8rem;
-  min-height: 2.8rem;
+  min-height: var(--app-button-secondary-min-height);
   margin-top: 0;
   padding: 0.55rem 1rem;
   transition: transform 120ms cubic-bezier(0.23, 1, 0.32, 1), background-color 140ms ease;
+}
+
+.shared-form button[type="submit"] {
+  min-width: min(100%, var(--app-button-primary-min-width));
+  min-height: var(--app-button-primary-min-height);
+}
+
+@media (max-width: 32rem) {
+  .shared-form button[type="submit"] { width: 100%; }
 }
 
 @media (hover: hover) and (pointer: fine) {
