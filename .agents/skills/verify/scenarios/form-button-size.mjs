@@ -3,40 +3,57 @@ export const screens = ["mail", "seisaku", "nurie", "illust", "youroku", "shared
 
 const WIDTHS = Object.freeze([1280, 320]);
 const NARROW_WIDTH = 512;
-const PRIMARY_MIN_HEIGHT = 48;
-const PRIMARY_MIN_WIDTH = 208;
-const SECONDARY_MIN_HEIGHT = 44;
 
 const ENTRIES = Object.freeze([
-  { screen: "mail", path: "/ai/mail", heading: "メール返信を整える", generate: ".mail-compose-generate" },
-  { screen: "seisaku", path: "/ai/seisaku", heading: "製作レシピを整える", generate: ".seisaku-compose-generate" },
-  { screen: "nurie", path: "/ai/nurie", heading: "ぬりえを整える", generate: ".nurie-compose-generate" },
-  { screen: "illust", path: "/ai/illust", heading: "イラストを整える", generate: ".illust-compose-generate" },
-  { screen: "youroku", path: "/ai/youroku", heading: "指導要録を整える", generate: ".youroku-compose-generate" },
+  { screen: "mail", path: "/ai/mail", heading: "メール返信を整える", generate: /^返信文面を生成/u },
+  { screen: "seisaku", path: "/ai/seisaku", heading: "製作レシピを整える", generate: /^製作レシピを生成/u },
+  { screen: "nurie", path: "/ai/nurie", heading: "ぬりえを整える", generate: /^ぬりえを生成/u },
+  { screen: "illust", path: "/ai/illust", heading: "イラストを整える", generate: /^イラストを生成/u },
+  { screen: "youroku", path: "/ai/youroku", heading: "指導要録を整える", generate: /^指導要録を生成/u },
 ]);
 
-function measure(locator) {
-  return locator.evaluate((element) => {
-    const box = element.getBoundingClientRect();
-    const parent = element.parentElement;
-    const style = getComputedStyle(parent);
-    const parentInner = parent.getBoundingClientRect().width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth);
-    return { width: Math.round(box.width), height: Math.round(box.height), parentInner: Math.round(parentInner) };
+function readRule(page) {
+  return page.evaluate(() => {
+    const probe = document.createElement("div");
+    document.body.append(probe);
+    const pixels = (name) => {
+      probe.style.width = `var(${name})`;
+      return Math.round(parseFloat(getComputedStyle(probe).width));
+    };
+    const rule = {
+      primaryHeight: pixels("--app-button-primary-min-height"),
+      primaryWidth: pixels("--app-button-primary-min-width"),
+      secondaryHeight: pixels("--app-button-secondary-min-height"),
+    };
+    probe.remove();
+    return rule;
   });
 }
 
-function primaryProblems(name, size, viewport) {
+function measure(locator) {
+  return locator.evaluate((element) => {
+    const parent = element.parentElement;
+    const style = getComputedStyle(parent);
+    const edges = ["paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth"].reduce((sum, key) => sum + parseFloat(style[key]), 0);
+    const box = element.getBoundingClientRect();
+    return { width: Math.round(box.width), height: Math.round(box.height), parentInner: Math.round(parent.getBoundingClientRect().width - edges) };
+  });
+}
+
+function primaryProblems(rule, name, size, viewport) {
   const problems = [];
-  if (size.height < PRIMARY_MIN_HEIGHT) problems.push(`${name}: 主ボタンの高さが${size.height}px（${PRIMARY_MIN_HEIGHT}px以上のはず）`);
+  const minimumWidth = Math.min(rule.primaryWidth, size.parentInner);
+  if (size.height < rule.primaryHeight) problems.push(`${name}: 主ボタンの高さが${size.height}px（${rule.primaryHeight}px以上のはず）`);
   if (viewport <= NARROW_WIDTH && size.width < size.parentInner - 1) problems.push(`${name}: 幅${viewport}pxで横幅いっぱいでない（${size.width}px / ${size.parentInner}px）`);
-  if (viewport > NARROW_WIDTH && size.width < Math.min(PRIMARY_MIN_WIDTH, size.parentInner)) problems.push(`${name}: 主ボタンの幅が${size.width}px（${PRIMARY_MIN_WIDTH}px以上のはず）`);
+  if (viewport > NARROW_WIDTH && size.width < minimumWidth) problems.push(`${name}: 主ボタンの幅が${size.width}px（${minimumWidth}px以上のはず）`);
   return problems;
 }
 
-function secondaryProblems(name, size, viewport) {
+function secondaryProblems(rule, name, size, viewport) {
   const problems = [];
-  if (size.height < SECONDARY_MIN_HEIGHT) problems.push(`${name}: 副ボタンの高さが${size.height}px（${SECONDARY_MIN_HEIGHT}px以上のはず）`);
+  if (size.height < rule.secondaryHeight) problems.push(`${name}: 副ボタンの高さが${size.height}px（${rule.secondaryHeight}px以上のはず）`);
   if (size.width >= size.parentInner - 1) problems.push(`${name}: 幅${viewport}pxで副ボタンが横幅いっぱいになっている（文字幅のはず）`);
+  if (size.width >= rule.primaryWidth) problems.push(`${name}: 副ボタンの幅が${size.width}pxで、主ボタンの最小幅${rule.primaryWidth}px以上に広がっている`);
   return problems;
 }
 
@@ -50,7 +67,14 @@ export default async function formButtonSize({ page, step, login, account, optio
   expect(await login(user) === 200, "ログインに失敗した");
   await page.getByText("SIGNED IN", { exact: true }).waitFor();
 
+  const rule = await readRule(page);
   const problems = [];
+  const one = async (locator, name) => {
+    await locator.first().waitFor();
+    const count = await locator.count();
+    expect(count === 1, `${name} が${count}件（1件のはず）`);
+    return measure(locator);
+  };
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: 900 });
     for (const entry of ENTRIES) {
@@ -58,12 +82,11 @@ export default async function formButtonSize({ page, step, login, account, optio
       await page.getByRole("heading", { level: 1, name: entry.heading, exact: true }).waitFor();
       await page.evaluate(() => document.fonts.ready);
       const proceed = page.getByRole("button", { name: "確認へ進む", exact: true });
-      const generate = page.locator(entry.generate);
-      const proceedSize = await measure(proceed);
-      const generateSize = await measure(generate);
+      const proceedSize = await one(proceed, `${entry.screen} › 確認へ進む`);
+      const generateSize = await one(page.getByRole("button", { name: entry.generate }), `${entry.screen} › 生成ボタン`);
       problems.push(
-        ...primaryProblems(`幅${width} ${entry.screen} › 確認へ進む`, proceedSize, width),
-        ...primaryProblems(`幅${width} ${entry.screen} › 生成ボタン`, generateSize, width),
+        ...primaryProblems(rule, `幅${width} ${entry.screen} › 確認へ進む`, proceedSize, width),
+        ...primaryProblems(rule, `幅${width} ${entry.screen} › 生成ボタン`, generateSize, width),
       );
       await proceed.scrollIntoViewIfNeeded();
       await step(`幅 ${width}px：${entry.screen} › ボタン「確認へ進む」${label(proceedSize)}、生成ボタン ${label(generateSize)}`, { screen: entry.screen, fullPage: false });
@@ -71,35 +94,40 @@ export default async function formButtonSize({ page, step, login, account, optio
 
     await page.goto("/ai/mail");
     await page.getByRole("heading", { level: 1, name: "メール返信を整える", exact: true }).waitFor();
+    const manual = page.getByRole("button", { name: "件名と本文を自分で書く", exact: true });
+    const manualSize = await one(manual, "mail › 件名と本文を自分で書く");
+    problems.push(...secondaryProblems(rule, `幅${width} mail › 件名と本文を自分で書く`, manualSize, width));
     await page.getByLabel("受信したメール").fill("園庭開放は中止です。振替日は未定です。");
     await page.getByLabel("返信で伝える要点").fill("了解した。振替日が決まってから案内する。");
     await page.getByRole("button", { name: "確認へ進む", exact: true }).click();
     const confirm = page.getByRole("button", { name: "確認して続ける", exact: true });
     await confirm.waitFor();
-    const back = page.getByRole("button", { name: "入力に戻る", exact: true });
-    const confirmSize = await measure(confirm);
-    const backSize = await measure(back);
+    const confirmSize = await one(confirm, "mail › 確認して続ける");
+    const backSize = await one(page.getByRole("button", { name: "入力に戻る", exact: true }), "mail › 入力に戻る");
     problems.push(
-      ...primaryProblems(`幅${width} mail › 確認して続ける`, confirmSize, width),
-      ...secondaryProblems(`幅${width} mail › 入力に戻る`, backSize, width),
+      ...primaryProblems(rule, `幅${width} mail › 確認して続ける`, confirmSize, width),
+      ...secondaryProblems(rule, `幅${width} mail › 入力に戻る`, backSize, width),
     );
     await confirm.scrollIntoViewIfNeeded();
-    await step(`幅 ${width}px：mail › 主ボタン「確認して続ける」${label(confirmSize)}、副ボタン「入力に戻る」${label(backSize)}`, { screen: "mail", fullPage: false });
-    await back.click();
+    await step(`幅 ${width}px：mail › 主ボタン「確認して続ける」${label(confirmSize)}、副ボタン「入力に戻る」${label(backSize)}「件名と本文を自分で書く」${label(manualSize)}`, { screen: "mail", fullPage: false });
 
     await page.goto("/ai/shared-form");
     await page.getByRole("heading", { name: "フォームの共通画面", exact: true }).waitFor();
-    await page.getByLabel("入力").fill("園だよりの文案");
+    await page.getByLabel("入力", { exact: true }).fill("園だよりの文案");
     const sharedProceed = page.getByRole("button", { name: "確認へ進む", exact: true });
-    const sharedNew = page.getByRole("button", { name: "新しく作成", exact: true });
-    const sharedProceedSize = await measure(sharedProceed);
-    const sharedNewSize = await measure(sharedNew);
+    const sharedProceedSize = await one(sharedProceed, "shared-form › 確認へ進む");
+    const sharedNewSize = await one(page.getByRole("button", { name: "新しく作成", exact: true }), "shared-form › 新しく作成");
+    await sharedProceed.click();
+    const sharedConfirm = page.getByRole("button", { name: "確認して続ける", exact: true });
+    await sharedConfirm.waitFor();
+    const sharedConfirmSize = await one(sharedConfirm, "shared-form › 確認して続ける");
     problems.push(
-      ...primaryProblems(`幅${width} shared-form › 確認へ進む`, sharedProceedSize, width),
-      ...secondaryProblems(`幅${width} shared-form › 新しく作成`, sharedNewSize, width),
+      ...primaryProblems(rule, `幅${width} shared-form › 確認へ進む`, sharedProceedSize, width),
+      ...primaryProblems(rule, `幅${width} shared-form › 確認して続ける`, sharedConfirmSize, width),
+      ...secondaryProblems(rule, `幅${width} shared-form › 新しく作成`, sharedNewSize, width),
     );
-    await sharedProceed.scrollIntoViewIfNeeded();
-    await step(`幅 ${width}px：shared-form › 主ボタン「確認へ進む」${label(sharedProceedSize)}、副ボタン「新しく作成」${label(sharedNewSize)}`, { screen: "shared-form", fullPage: false });
+    await sharedConfirm.scrollIntoViewIfNeeded();
+    await step(`幅 ${width}px：shared-form › 主ボタン「確認へ進む」${label(sharedProceedSize)}「確認して続ける」${label(sharedConfirmSize)}、副ボタン「新しく作成」${label(sharedNewSize)}`, { screen: "shared-form", fullPage: false });
   }
 
   expect(problems.length === 0, `ボタンの大きさが規則と合わない:\n${problems.join("\n")}`);

@@ -257,10 +257,7 @@
 }
 
 .nurie-compose-secondary {
-  min-width: min(100%, var(--app-button-primary-min-width));
-  min-height: var(--app-button-primary-min-height);
   margin-top: 1rem;
-  padding-inline: 0.85rem;
   color: var(--app-on-accent);
   background: var(--app-accent-strong);
 }
@@ -301,10 +298,7 @@
 }
 
 .nurie-compose-generate {
-  min-width: min(100%, var(--app-button-primary-min-width));
-  min-height: var(--app-button-primary-min-height);
   margin: 0;
-  padding: 0.65rem 0.85rem;
   border-radius: 0.8rem;
   color: var(--app-on-accent);
   background: var(--app-accent-strong);
@@ -410,11 +404,6 @@
 
   .nurie-compose-submit-card {
     display: grid;
-  }
-
-  .nurie-compose-secondary,
-  .nurie-compose-generate {
-    width: 100%;
   }
 
   .nurie-compose-source__heading {
