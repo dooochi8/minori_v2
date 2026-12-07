@@ -16,8 +16,16 @@ const TEXT_TAGS = {
   labels: ["label", "legend"],
 };
 
+const DEVELOPMENT_ROUTES = /\.\.\.\(import\.meta\.env\.DEV \? \[(?:route\("[^"]*", "[^"]*"\)(?:, )?)+\] : \[\]\)/gu;
+
 function developmentOnlySpans(source) {
-  return [...source.matchAll(/import\.meta\.env\.DEV\s*\?\s*\[[^\]]*\]/gu)].map((match) => [match.index, match.index + match[0].length]);
+  const spans = [...source.matchAll(DEVELOPMENT_ROUTES)].map((match) => [match.index, match.index + match[0].length]);
+  for (const usage of source.matchAll(/import\.meta\.env/gu)) {
+    if (!spans.some(([start, end]) => usage.index >= start && usage.index < end)) {
+      throw new Error(`${routesFile}: 環境で出し分けるルートは \`...(import.meta.env.DEV ? [route("パス", "モジュール")] : [])\` の形だけで書く`);
+    }
+  }
+  return spans;
 }
 
 export function parseRoutes(source) {

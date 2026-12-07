@@ -70,10 +70,20 @@ test("ルートを追加すると担当レシピのない画面として検出�
 });
 
 test("開発ビルドだけで登録するルートを公開範囲として区別する", () => {
-  const routes = parseRoutes(`export default [index("routes/home.tsx"), ...(import.meta.env.DEV ? [route("ai/sample", "routes/sample.tsx")] : []), route("login", "routes/login.tsx")];`);
-  assert.deepEqual(routes.map((route) => [route.id, route.build]), [["home", "all"], ["sample", "development"], ["login", "all"]]);
-  assert.equal(map.screens.find((screen) => screen.id === "shared-form")?.build, "development");
-  assert.deepEqual(map.screens.filter((screen) => screen.build === "development").map((screen) => screen.id), ["shared-form"]);
+  const routes = parseRoutes(`export default [index("routes/home.tsx"), ...(import.meta.env.DEV ? [route("ai/sample", "routes/sample.tsx"), route("ai/other", "routes/other.tsx")] : []), route("login", "routes/login.tsx")];`);
+  assert.deepEqual(routes.map((route) => [route.id, route.build]), [["home", "all"], ["sample", "development"], ["other", "development"], ["login", "all"]]);
+});
+
+test("公開範囲を判定できない環境の出し分けは機能マップの生成で拒否する", () => {
+  for (const source of [
+    `export default [...(!import.meta.env.DEV ? [route("a", "routes/a.tsx")] : [])];`,
+    `export default [...(import.meta.env.PROD ? [] : [route("a", "routes/a.tsx")])];`,
+    `export default [...(import.meta.env.DEV ? [route("a", "routes/a.tsx")] : [route("b", "routes/b.tsx")])];`,
+    `export default [...(import.meta.env.DEV ? [route("a", "routes/a.tsx", [index("routes/c.tsx")])] : [])];`,
+    `const dev = import.meta.env.DEV; export default [...(dev ? [route("a", "routes/a.tsx")] : [])];`,
+  ]) {
+    assert.throws(() => parseRoutes(source), /import\.meta\.env\.DEV \? \[route/u, source);
+  }
 });
 
 test("レシピの front matter と見出しの欠落・機能IDの重複を拒否する", () => {
