@@ -319,7 +319,7 @@
     },
     {
       "id": "test-weakening",
-      "pattern": "\\b(?:test|it|describe|suite|context|t)\\.(?:skip|only|todo)\\b|\\b(?:test|it|describe|suite)\\s*\\([^{]*\\{[^}]*\\b(?:skip|only|todo)\\s*:",
+      "pattern": "\\b(?:test|it|describe|suite|context|t)\\.(?:skip|only|todo)\\b|\\b(?:test|it|describe|suite)\\s*\\(\\s*(?:\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*'|`(?:[^`\\\\]|\\\\.)*`)\\s*,\\s*\\{[^}]*\\b(?:skip|only|todo)\\b\\s*[:,}]|\\bimport\\s*\\{[^}]*\\b(?:skip|only|todo)\\b[^}]*\\}\\s*from\\s*[\"']node:test[\"']",
       "include": [
         "tests/**/*.test.mjs",
         "apps/*/tests/**/*.test.mjs",
@@ -333,13 +333,20 @@
           "describe.todo(\"取消\");",
           "test(\"再送する\", { skip: true }, async () => {});",
           "test(\"期限切れ\", { only: true, timeout: 1000 }, () => {});",
-          "t.skip(\"環境がない\");"
+          "t.skip(\"環境がない\");",
+          "test(`${name} を保存する`, { skip: true }, () => {});",
+          "test(\"再送する\", { timeout, skip }, () => {});",
+          "import { test, skip } from \"node:test\";"
         ],
         "good": [
           "test(\"保存する\", async () => {});",
           "test(\"再送する\", { timeout: 5000 }, async () => {});",
           "assert.equal(result.skip, 0);",
-          "const skipped = rows.filter((row) => row.state === \"skipped\");"
+          "const skipped = rows.filter((row) => row.state === \"skipped\");",
+          "test(\"集計する\", () => { assert.deepEqual(summary, { skip: 0 }); });",
+          "test(`${name} を保存する`, { timeout: 1000 }, () => {});",
+          "import { describe, test } from \"node:test\";",
+          "assert.deepEqual(counts, { skipped: 0, todo: 0 });"
         ]
       }
     }

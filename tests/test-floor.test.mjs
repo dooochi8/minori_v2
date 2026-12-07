@@ -5,7 +5,7 @@ import path from "node:path";
 import { Writable } from "node:stream";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { judge, parseSummary, raise, run } from "../scripts/test-floor.mjs";
+import { exitCodeOf, explain, judge, parseSummary, raise, run } from "../scripts/test-floor.mjs";
 
 const fixtures = fileURLToPath(new URL("./fixtures/test-floor/", import.meta.url));
 const repositoryFloor = JSON.parse(readFileSync(new URL("../test-floor.json", import.meta.url), "utf8"));
@@ -56,6 +56,8 @@ test("--raise は下限を上げるだけで、同じ値や低い値には変え
   assert.match(raise({ demo: 3 }, "demo", 3).refused, /上げるだけ/u);
   assert.match(raise({ demo: 3 }, "demo", 2).refused, /上げるだけ/u);
   assert.match(raise({ demo: 3 }, "demo", Number.NaN).refused, /整数でない/u);
+  assert.match(raise({ demo: 3 }, "demo", 0).refused, /1 以上の整数でない/u);
+  assert.match(raise({ demo: 3 }, "", 5).refused, /suite 名/u);
 });
 
 test("テストを1件消すと、テストが全部通っても下限の検査で失敗する", async () => {
@@ -83,6 +85,23 @@ test("下限のない suite はテストを走らせる前に止まる", async (
   const { code, output } = await runFixture("two-passing.fixture.mjs", { other: 2 });
   assert.equal(code, 1);
   assert.match(output, /demo の下限が test-floor.json にない/u);
+});
+
+test("集計行の文字がパイプの読み取りの境目をまたいでも件数を読む", async () => {
+  const summary = ["ℹ tests 2", "ℹ pass 2", "ℹ fail 0", "ℹ cancelled 0", "ℹ skipped 0", "ℹ todo 0"].join("\n");
+  const script = `process.stdout.write("a".repeat(65534) + "\\n" + ${JSON.stringify(summary)} + "\\n");`;
+  const lines = [];
+  const code = await run(["demo", "--", process.execPath, "-e", script], { log: (line) => lines.push(line), floorPath: floorFile({ demo: 2 }), echo: discard() });
+  assert.equal(code, 0, lines.join("\n"));
+  assert.match(lines.join("\n"), /成功 2 件（下限 2 件）/u);
+});
+
+test("失敗の判定だけに ✖ を付け、シグナルで終わった子は 128 + シグナル番号を返す", () => {
+  assert.match(explain({ verdict: "below", suite: "demo", limit: 2, summary: { pass: 1 } }), /^✖ test-floor: /u);
+  assert.match(explain({ verdict: "above", suite: "demo", limit: 1, summary: { pass: 2 } }), /^test-floor: /u);
+  assert.equal(exitCodeOf(3, null), 3);
+  assert.equal(exitCodeOf(null, "SIGTERM"), 143);
+  assert.equal(exitCodeOf(null, "SIGINT"), 130);
 });
 
 test("--raise は下限のファイルを上げた値で書き換え、使い方を誤ると止まる", async () => {
