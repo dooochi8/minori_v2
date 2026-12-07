@@ -14,7 +14,7 @@ Core 6 の各Appは、材料を入力し、個人情報の確認を経て実行�
 - `compose-nurie` `/ai/nurie`「ぬりえを整える」。画像生成の状態表示。
 - `compose-illust` `/ai/illust`「イラストを整える」。
 - `compose-youroku` `/ai/youroku`「指導要録を整える」。未公開の表示「この機能はまだ公開されていません」。
-- `compose-shared-form` `/ai/shared-form`「フォームの共通画面」。編集と版、共有。
+- `compose-shared-form` `/ai/shared-form`「フォームの共通画面」。編集と版、共有。開発ビルド（`react-router dev`、`pnpm drive`）だけで登録し、本番ビルドでは「ページが見つかりません」になる。
 - `compose-image-prep` `/image-prep`「画像を準備する」。1枚の画像の準備。
 - `compose-privacy` 全Appで見出し「個人情報の確認」とボタン「確認へ進む」「確認して続ける」。
 - `compose-leave-guard` 入力中に離れると確認を出す（「編集を続ける」）。
