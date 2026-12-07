@@ -24,6 +24,9 @@
   --font-primary: "Noto Sans JP", "Hiragino Sans", "Yu Gothic", sans-serif;
   --font-english: "Montserrat", "Arial", "Helvetica Neue", sans-serif;
   --font-number: "Montserrat", "Arial", sans-serif;
+  --app-button-primary-min-height: 3rem;
+  --app-button-primary-min-width: 13rem;
+  --app-button-secondary-min-height: 2.75rem;
 
   --app-bg: var(--neutral-gray-bg);
   --app-surface: var(--neutral-white);
@@ -637,7 +640,7 @@ input:disabled {
 .ai-app-card__status { max-width: 100%; padding: 0.28rem 0.48rem; overflow-wrap: anywhere; border-radius: 999px; color: var(--app-muted); background: var(--app-surface-soft); font-size: 0.8125rem; font-weight: 800; }
 .ai-app-card h3 { margin: 1.15rem 0 0.45rem; overflow-wrap: anywhere; font-family: var(--font-primary); font-size: 1.1rem; }
 .ai-app-card p { margin: 0; color: var(--app-muted); font-size: 0.875rem; line-height: 1.65; }
-.ai-app-card button { min-height: 2.6rem; margin-top: auto; font-size: 0.75rem; }
+.ai-app-card button { min-height: var(--app-button-secondary-min-height); margin-top: auto; font-size: 0.75rem; }
 .ai-app-card__action { min-height: 2.75rem; margin-top: auto; padding: 0.65rem 0.8rem; display: grid; place-items: center; border: 1px solid var(--app-accent-strong); border-radius: 0.75rem; color: var(--app-on-accent); background: var(--app-accent-strong); font-size: 0.8125rem; font-weight: 750; text-decoration: none; }
 
 .settings-heading { margin-bottom: 2rem; }
@@ -664,6 +667,7 @@ input:disabled {
 .theme-option input:checked + span { border-color: var(--app-focus); background: var(--app-surface-soft); box-shadow: 0 0 0 0.1rem var(--app-focus); }
 .theme-option input:focus-visible + span { outline: 0.2rem solid var(--app-focus); outline-offset: 0.25rem; }
 .sign-out-panel { margin-top: 1rem; }
+button.form-primary-button { width: fit-content; min-width: min(100%, var(--app-button-primary-min-width)); min-height: var(--app-button-primary-min-height); padding: 0.65rem 0.85rem; }
 .danger-button { width: auto; min-height: 2.9rem; padding: 0.65rem 1rem; color: var(--app-on-accent); background: var(--status-error); box-shadow: none; }
 
 .session-entry { min-height: 100dvh; padding: max(1.5rem, env(safe-area-inset-top)) max(1.25rem, env(safe-area-inset-right)) max(1.5rem, env(safe-area-inset-bottom)) max(1.25rem, env(safe-area-inset-left)); display: grid; place-items: center; }
@@ -732,6 +736,7 @@ button:active:not(:disabled),
 
 @media (max-width: 32rem) {
   .app-topbar { grid-template-columns: minmax(0, 1fr) auto; }
+  button.form-primary-button { width: 100%; }
   /* The current destination remains labeled in the bottom navigation. */
   .app-topbar p { display: none; }
   .home-hero__lead { display: none; }

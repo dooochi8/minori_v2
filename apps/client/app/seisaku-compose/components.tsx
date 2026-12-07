@@ -355,7 +355,7 @@ export function SeisakuComposeForm({
           {check.phase === "input" ? (
             <div className="seisaku-compose-check-actions">
               <button
-                className="seisaku-compose-secondary"
+                className="seisaku-compose-secondary form-primary-button"
                 type="button"
                 onClick={() => setCheck((current) => reduceSeisakuCheck(current, {
                   type: "continue",
@@ -378,7 +378,7 @@ export function SeisakuComposeForm({
             </div>
             <p className="seisaku-compose-privacy">入力に不要な個人情報が含まれていないか確認してください。確認後、生成ボタンを押すと入力した素材・対象年齢・季節を送信します。</p>
             <div className="seisaku-compose-check-actions">
-              <button className="seisaku-compose-secondary" type="button" onClick={() => setCheck((current) => reduceSeisakuCheck(current, { type: "confirm" }))}>
+              <button className="seisaku-compose-secondary form-primary-button" type="button" onClick={() => setCheck((current) => reduceSeisakuCheck(current, { type: "confirm" }))}>
                 確認して続ける
               </button>
               <button className="seisaku-compose-copy" type="button" onClick={() => setCheck((current) => reduceSeisakuCheck(current, { type: "back" }))}>
@@ -489,7 +489,7 @@ export function SeisakuComposeForm({
             ? "利用枠を超えています。入力と編集内容は保持しています。利用枠を確認してから、生成ボタンで再試行してください。"
             : "利用枠を超えています。送信情報を消去できないため、再送を止めています。入力と編集内容は保持しています。"}</p> : null}
           {submissionError !== null ? <p className="form-message form-message--error" role="alert">{submissionError}</p> : null}
-          <button className="seisaku-compose-generate" type="submit" disabled={!canGenerate} aria-disabled={!canGenerate} aria-describedby="seisaku-generation-note">
+          <button className="seisaku-compose-generate form-primary-button" type="submit" disabled={!canGenerate} aria-disabled={!canGenerate} aria-describedby="seisaku-generation-note">
             {generation.busy ? "生成状況を確認中…" : generation.runId === null ? "製作レシピを生成" : "製作レシピを再生成"}
           </button>
         </section>

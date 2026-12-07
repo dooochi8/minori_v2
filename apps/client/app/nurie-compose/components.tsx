@@ -102,7 +102,7 @@ export function NurieComposeForm({
           {check.phase === "input" ? (
             <div className="nurie-compose-check-actions">
               <button
-                className="nurie-compose-secondary"
+                className="nurie-compose-secondary form-primary-button"
                 type="button"
                 disabled={generation.busy}
                 onClick={() => setCheck((current) => reduceNurieCheck(current, {
@@ -126,7 +126,7 @@ export function NurieComposeForm({
             </div>
             <p className="nurie-compose-privacy">テーマに児童の氏名、連絡先、顔や姿を特定できる内容が含まれていないか確認してください。確認して続けるだけでは送信しません。生成ボタンを押すと入力を送信します。</p>
             <div className="nurie-compose-check-actions">
-              <button className="nurie-compose-secondary" type="button" disabled={generation.busy} onClick={() => setCheck((current) => reduceNurieCheck(current, { type: "confirm" }))}>
+              <button className="nurie-compose-secondary form-primary-button" type="button" disabled={generation.busy} onClick={() => setCheck((current) => reduceNurieCheck(current, { type: "confirm" }))}>
                 確認して続ける
               </button>
               <button className="nurie-compose-copy" type="button" disabled={generation.busy} onClick={() => setCheck((current) => reduceNurieCheck(current, { type: "back" }))}>
@@ -156,7 +156,7 @@ export function NurieComposeForm({
             <h2 id="nurie-generate-title">ぬりえの生成</h2>
             <p id="nurie-generation-note">{generation.busy ? "生成結果を確認しています。重複して送信しないで、このままお待ちください。" : needsRefresh ? "下の「状態を再確認」で元の実行を確認してから、再生成してください。入力内容は保持しています。" : canRegenerate ? "同じテーマや変更した内容で、別の画像を生成できます。再生成は新しい実行として記録されます。" : "入力と個人情報の確認後に実行できます。生成した画像の内容を必ず確認してください。"}</p>
           </div>
-          <button className="nurie-compose-generate" type="submit" disabled={!canGenerate} aria-disabled={!canGenerate} aria-describedby="nurie-generation-note">
+          <button className="nurie-compose-generate form-primary-button" type="submit" disabled={!canGenerate} aria-disabled={!canGenerate} aria-describedby="nurie-generation-note">
             {generation.busy ? "生成しています…" : needsRefresh ? "状態の再確認が必要です" : generation.availability !== "available" ? "ぬりえを生成（準備中）" : canRegenerate ? "別のぬりえを生成" : "ぬりえを生成"}
           </button>
         </section>
