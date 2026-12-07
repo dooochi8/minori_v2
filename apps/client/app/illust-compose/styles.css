@@ -257,12 +257,6 @@
   transition: transform 160ms ease-out, border-color 140ms ease, background-color 140ms ease;
 }
 
-.illust-compose-copy:disabled,
-.illust-compose-secondary:disabled {
-  cursor: not-allowed;
-  opacity: 0.58;
-}
-
 .illust-compose-secondary {
   margin-top: 1rem;
   color: var(--app-on-accent);
@@ -314,11 +308,6 @@
   background: var(--app-accent-strong);
   font-size: 0.8125rem;
   transition: transform 160ms ease-out, background-color 140ms ease;
-}
-
-.illust-compose-generate:disabled {
-  cursor: not-allowed;
-  opacity: 0.56;
 }
 
 .illust-leave-dialog {

@@ -359,7 +359,8 @@ export default function Login() {
             {authState.message ? (
               <p className="form-message form-message--error" role="alert">{authState.message}</p>
             ) : null}
-            <button type="button" onClick={signOut} disabled={busy}>この端末からログアウト</button>
+            <a className="primary-link session-home-link" href="/">ホームへ進む</a>
+            <button className="secondary-button" type="button" onClick={signOut} disabled={busy}>この端末からログアウト</button>
             <form className="revoke-form" onSubmit={revokeAll}>
               <label htmlFor="reauth-password">すべての端末からログアウト</label>
               <p>重要な操作のため、現在のパスワードを再入力してください。</p>

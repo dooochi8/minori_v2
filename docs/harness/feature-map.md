@@ -61,7 +61,7 @@
 - モジュール: `apps/client/app/routes/home.tsx`
 - 専用部品: —
 - 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/phrase-text.tsx`
-- 見出し: `おかえりなさい。`、`使いたいサポートを選ぶ`
+- 見出し: `おかえりなさい。`、`画像の準備`、`使いたいサポートを選ぶ`
 - ボタン: `準備中`
 - ラベル: —
 - aria-label: —
@@ -87,7 +87,7 @@
 - モジュール: `apps/client/app/routes/register.tsx`
 - 専用部品: —
 - 共通部品: `apps/client/app/consent/components.tsx`、`apps/client/app/phrase-text.tsx`
-- 見出し: `アカウントを作成`、`毎日のことばを、 安心して育てる。`
+- 見出し: `アカウントを作成`、`さん`、`ログインしています`、`ログイン状態を確認しています…`、`毎日のことばを、 安心して育てる。`
 - ボタン: `確認メールを再送`
 - ラベル: `お名前`、`パスワード`、`メールアドレス`、`利用規約とプライバシーポリシー`
 - aria-label: —
@@ -153,7 +153,7 @@
 - 専用部品: `apps/client/app/mail-compose/components.tsx`、`apps/client/app/mail-compose/generation-result.tsx`、`apps/client/app/mail-compose/navigation-guard.tsx`
 - 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/compose-heading.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/shared-form/persistent-editor.tsx`
 - 見出し: `確認済みの元出力`、`件名`、`件名と本文を編集`、`元のAI結果を確認しています…`、`元のAI結果を表示できません`、`元の結果は現在の園では表示しません`、`個人情報の確認`、`受付済みの返信文面を確認できません`、`生成した返信文面`、`入力内容を破棄しますか？`、`編集できる確定メール結果ではありません`、`編集内容を引き継ぎますか？`、`返信の材料を入力`、`返信文面の生成`、`本文`、`利用権限を確認できません`
-- ボタン: `園情報を再確認する`、`確認して続ける`、`確認へ進む`、`件名をコピー`、`元の結果を再取得する`、`元出力を本文欄へ入れる`、`実行結果を再確認`、`重複の可能性を確認して受付不明を解除`、`新しい生成結果を使う`、`同じ内容で受付を確認`、`入力に戻る`、`編集を引き継いで生成`、`編集を続ける`、`本文をコピー`、`戻る`
+- ボタン: `園情報を再確認する`、`確認して続ける`、`確認へ進む`、`件名と本文を自分で書く`、`件名をコピー`、`元の結果を再取得する`、`元出力を本文欄へ入れる`、`実行結果を再確認`、`重複の可能性を確認して受付不明を解除`、`新しい生成結果を使う`、`同じ内容で受付を確認`、`入力に戻る`、`編集を引き継いで生成`、`編集を続ける`、`本文をコピー`、`戻る`
 - ラベル: `件名`、`言語 作成したい言語を選択します。`、`受信したメール 必須 相手から届いたメール本文を貼り付けます。`、`文体・トーン 相手との関係や状況に合わせます。`、`返信で伝える要点 必須 「日程OK」「資料は明日送る」など、伝えたい内容を入力します。`、`本文`
 - aria-label: `この画面で保持している編集`
 - リンク先: `/ai/mail`
@@ -371,7 +371,7 @@
 - 見出し: `所属する園`
 - ボタン: `もう一度確認する`
 - ラベル: `利用する園を選択`
-- aria-label: —
+- aria-label: `所属する園`
 - リンク先: —
 
 ### `apps/client/app/image-generation/components.tsx`

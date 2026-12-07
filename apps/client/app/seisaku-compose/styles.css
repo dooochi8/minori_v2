@@ -220,12 +220,6 @@
   transition: transform 160ms ease-out, border-color 140ms ease, background-color 140ms ease;
 }
 
-.seisaku-compose-copy:disabled,
-.seisaku-compose-secondary:disabled {
-  cursor: not-allowed;
-  opacity: 0.58;
-}
-
 .seisaku-compose-secondary {
   margin-top: 1rem;
   color: var(--app-on-accent);
@@ -277,11 +271,6 @@
   background: var(--app-accent-strong);
   font-size: 0.8125rem;
   transition: transform 160ms ease-out, background-color 140ms ease;
-}
-
-.seisaku-compose-generate:disabled {
-  cursor: not-allowed;
-  opacity: 0.56;
 }
 
 .seisaku-leave-dialog {
