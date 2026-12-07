@@ -7,13 +7,15 @@
     "environment": "client"
   },
   "scripts": {
-    "sync": "pnpm --filter @minori/client build:web && cap sync ios"
+    "sync": "pnpm --filter @minori/client build:web && MINORI_IOS_DEV_SERVER_URL= cap sync ios",
+    "sync:dev": ": \"${MINORI_IOS_DEV_SERVER_URL:?set MINORI_IOS_DEV_SERVER_URL to the local web origin}\" && pnpm --filter @minori/client build:web && cap sync ios"
   },
   "dependencies": {
     "@capacitor/core": "8.5.2",
     "@capacitor/ios": "8.5.2"
   },
   "devDependencies": {
-    "@capacitor/cli": "8.5.2"
+    "@capacitor/cli": "8.5.2",
+    "@types/node": "24.13.6"
   }
 }

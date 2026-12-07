@@ -1,6 +1,7 @@
 import { Link } from "react-router";
 import { AppFrame, SessionEntry, SignOutButton } from "../app-shell";
 import { ConsentSettingsCard } from "../consent/components";
+import { RetentionSettingsCard } from "../retention/components";
 import { useSession, useThemePreference } from "../app-shell-hooks";
 import type { ThemePreference } from "../app-shell-model";
 import { useGardens } from "../garden-hooks";
@@ -30,6 +31,11 @@ export default function Settings() {
   if (session.state.kind !== "authenticated") {
     return <SessionEntry state={session.state} refresh={session.refresh} />;
   }
+  const gardenState = gardens.state;
+  const selectedGarden = gardenState.kind === "ready"
+    ? gardenState.gardens.find((garden) => garden.id === gardenState.selectedGardenId)
+    : undefined;
+  const ownedGarden = selectedGarden?.role === "owner" ? selectedGarden : undefined;
 
   return (
     <AppFrame
@@ -55,6 +61,9 @@ export default function Settings() {
               <Link className="secondary-button settings-card__link" to="/usage">利用状況を確認する</Link>
             </div>
           </section>
+        ) : null}
+        {ownedGarden ? (
+          <RetentionSettingsCard key={ownedGarden.id} organizationId={ownedGarden.id} gardenName={ownedGarden.name} onUnauthorized={session.refresh} />
         ) : null}
         <section className="settings-card" aria-labelledby="profile-title">
           <p className="settings-card__icon" aria-hidden="true">人</p>

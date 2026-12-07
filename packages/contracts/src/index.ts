@@ -8,6 +8,7 @@ export * from "./illust.js";
 export * from "./youroku.js";
 export * from "./usage.js";
 export * from "./consent.js";
+export * from "./retention.js";
 
 import { CURRENT_CONSENT_VERSIONS, isCurrentConsentVersions, type ConsentVersions } from "./consent.js";
 
