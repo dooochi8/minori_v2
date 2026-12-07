@@ -13,8 +13,8 @@ minori_v2 でエージェントの変更を証明する手段の一覧。dev-bas
 | 型チェック | 導入済み | `pnpm typecheck` | `pnpm verify` と CI の static ジョブで成功 |
 | lint | 導入済み | `pnpm lint`（`oxlint --deny-warnings .`） | react プラグインの例外はアプリのファイルから全部外した。戻すと `tests/oxlint-config.test.mjs` が落ちる（HIRANO-523） |
 | 依存の境界 | 導入済み | `pnpm check:boundaries` | `pnpm verify` と CI で成功 |
-| 単体テスト | 導入済み | `pnpm test` | root 940、API 504、DB 16 件がすべて成功（2026-12-08 JST）。CI の API tests は3つに分けて並列で回す（HIRANO-528） |
-| テスト件数の下限 | 導入済み | `pnpm test:root`・`test:api`・`test:db`（`node scripts/test-floor.mjs`） | 各 suite の成功件数を [test-floor.json](../test-floor.json) の下限（root 940、API 504、DB 16）と比べ、下回るか skip・todo が1件でもあれば失敗する。CI は root と DB で効き、API は shard に分けるので `pnpm verify` で効く（HIRANO-550）。手順は下の「テスト件数の下限」 |
+| 単体テスト | 導入済み | `pnpm test` | root 951、API 504、DB 16 件がすべて成功（2026-12-08 JST）。CI の API tests は3つに分けて並列で回す（HIRANO-528） |
+| テスト件数の下限 | 導入済み | `pnpm test:root`・`test:api`・`test:db`（`node scripts/test-floor.mjs`） | 各 suite の成功件数を [test-floor.json](../test-floor.json) の下限（root 951、API 504、DB 16）と比べ、下回るか skip・todo が1件でもあれば失敗する。CI は root と DB で効き、API は shard に分けるので `pnpm verify` で効く（HIRANO-550）。手順は下の「テスト件数の下限」 |
 | push 前の検査 | 導入済み | `.githooks/pre-push`（`node scripts/pre-push.mjs`） | lint、境界、harness、型の4件が通らないと push できない（HIRANO-513） |
 | 複製先との版のずれ | 導入済み | dev-base の `node scripts/harness-drift.mjs` | 4リポジトリの harness-check が同じ版で、各リポジトリの設定で自己検査が通る（HIRANO-519） |
 
