@@ -16,9 +16,11 @@ test("iOS の WebView でセーフエリアの値を受け取れるように vie
   for (const token of ["width=device-width", "initial-scale=1", "viewport-fit=cover"]) assert.ok(tokens.has(token), `${token} がない`);
 });
 
+const edgesByLabel = (intrusions) => intrusions.map(({ label, edges }) => [label, edges]);
+
 test("縦向きで上のセーフエリアに入る表示を重なりとして数える", () => {
   const found = insetIntrusions([box("a「minori」", { top: 34, bottom: 60 }), box("h1「おかえり」", { top: 62, bottom: 100 })], portrait);
-  assert.deepEqual(found, ["a「minori」（上 34・下 60・左 20・右 120px、使える範囲 上 62・下 840・左 0・右 402px）"]);
+  assert.deepEqual(edgesByLabel(found), [["a「minori」", ["top"]]]);
 });
 
 test("下のセーフエリアは固定表示だけを数え、スクロールで届く本文は数えない", () => {
@@ -27,8 +29,7 @@ test("下のセーフエリアは固定表示だけを数え、スクロール�
     box("a「ホーム」", { top: 780, bottom: 850, pinned: true }),
     box("a「設定」", { top: 760, bottom: 840, pinned: true }),
   ], portrait);
-  assert.equal(found.length, 1);
-  assert.match(found[0], /^a「ホーム」/u);
+  assert.deepEqual(edgesByLabel(found), [["a「ホーム」", ["bottom"]]]);
 });
 
 test("横向きで左右のセーフエリアに入る表示を数える", () => {
@@ -37,7 +38,15 @@ test("横向きで左右のセーフエリアに入る表示を数える", () =>
     box("p「右」", { top: 10, bottom: 40, left: 500, right: 830 }),
     box("p「内側」", { top: 10, bottom: 40, left: 62, right: 812 }),
   ], landscape);
-  assert.deepEqual(found.map((text) => text.slice(0, text.indexOf("（"))), ["h1「左」", "p「右」"]);
+  assert.deepEqual(edgesByLabel(found), [["h1「左」", ["left"]], ["p「右」", ["right"]]]);
+});
+
+test("境界から0.5px以内の小数のずれは重なりにしない", () => {
+  const found = insetIntrusions([
+    box("a「端」", { top: 61.6, bottom: 840.4, pinned: true }),
+    box("a「越え」", { top: 61.4, bottom: 841, pinned: true }),
+  ], portrait);
+  assert.deepEqual(edgesByLabel(found), [["a「越え」", ["top", "bottom"]]]);
 });
 
 test("大きさのない要素と画面の外の要素は数えない", () => {

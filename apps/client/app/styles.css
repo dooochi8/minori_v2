@@ -1,4 +1,6 @@
 :root {
+  --app-dialog-max-width: calc(100% - 2rem - env(safe-area-inset-left) - env(safe-area-inset-right));
+  --app-dialog-max-height: calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   /* Brand primitives: preserve the approved palette independently of theme. */
   --primary-main: #E8A87C;
   --primary-light: #F5C9A8;
@@ -172,8 +174,8 @@ h1, h2, h3 {
 .phrase-text { word-break: keep-all; }
 
 .registration-shell {
-  width: min(100%, 76rem);
   --registration-shell-space: clamp(1.5rem, 5vw, 4.5rem);
+  width: min(100%, 76rem);
   min-height: 100vh;
   margin: 0 auto;
   padding: max(var(--registration-shell-space), env(safe-area-inset-top)) max(var(--registration-shell-space), env(safe-area-inset-right)) max(var(--registration-shell-space), env(safe-area-inset-bottom)) max(var(--registration-shell-space), env(safe-area-inset-left));
@@ -414,11 +416,11 @@ input:disabled {
 }
 
 .verification-shell {
+  --verification-shell-space: clamp(0.75rem, 4vw, 1.25rem);
   min-height: 100vh;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   place-items: center;
-  --verification-shell-space: clamp(0.75rem, 4vw, 1.25rem);
   padding: max(var(--verification-shell-space), env(safe-area-inset-top)) max(var(--verification-shell-space), env(safe-area-inset-right)) max(var(--verification-shell-space), env(safe-area-inset-bottom)) max(var(--verification-shell-space), env(safe-area-inset-left));
 }
 

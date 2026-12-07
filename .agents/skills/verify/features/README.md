@@ -60,7 +60,7 @@
 | `usage-empty` | settings-usage | 確認済み（シナリオが記録のない園の owner を作る） | 設定から利用状況へ進み、APIは200で記録なし、「この園では今月まだ AI App が使われていません」と説明を出し、クレジットの見出しや金額の欄を出さない、「AI App を選ぶ」でホームへ進む |
 | `screens-smoke` | 全画面 | 確認済み・園あり | パラメータなしの全画面のタイトルが機能マップと一致 |
 | `layout-reflow` | 全画面 | 確認済み・園あり | パラメータなしの全画面が、320px（文字100%）、1280px・640px・320px（文字200%）で横にはみ出さない。文字の大きさはブラウザの既定の文字サイズ（CDP `Page.setFontSizes`）で変える |
-| `safe-area` | ログイン前の4画面・home・settings | 確認済み | CDP `Emulation.setSafeAreaInsetsOverride` で iPhone 17 Pro の縦（402×874、上 62px・下 34px）と横（874×402、左右 62px・下 21px）をかけ、リンク・ボタン・入力・見出し・本文・画像が上と左右のセーフエリアに、固定表示（下部ナビ）が下のセーフエリアに入らない。「本文へ移動」はフォーカス前は画面の外、フォーカス後は上のセーフエリアの下に出る |
+| `safe-area` | ログイン前の4画面・home・settings・mail | 確認済み・園あり | CDP `Emulation.setSafeAreaInsetsOverride` で iPhone 17 Pro の縦（402×874、上 62px・下 34px）と横（874×402、左右 62px・下 21px）をかけ、リンク・ボタン・入力・見出し・本文・画像が上と左右のセーフエリアに、固定表示（下部ナビ）が下のセーフエリアに入らない。「本文へ移動」はフォーカス前は画面の外、フォーカス後は上のセーフエリアの下に出る。mail で入力したままナビ「ホーム」を押した確認ダイアログも四方のセーフエリアの内側に出る。境界は 0.5px まで許す |
 | `heading-line-break` | 全画面 | 確認済み・園あり | ログイン前の画面（ログイン・登録・メール確認・利用規約・プライバシーポリシー・一致しないURL）、パラメータなしの全画面、`/ai/unlimited` の h1・h2・h3 を幅 1280px・768px・320px で開き、そのままと `word-break: auto-phrase` なしの2通りで、1文字だけの行と行頭禁則（「ー」・小書きかな・句読点・閉じ括弧）がない。同意画面と招待の見出しは対象外 |
 | `heading-phrase-breaks` | 大きな見出しのある画面 | 確認済み・園あり | 大きな見出し（login・register・verify-email・legal・home・AI App の入力画面・image-prep・shared-form）が、幅 1280・768・320px で `PhraseText` の文節の区切りだけで折れる。iOS と同じ条件にするため `word-break: auto-phrase` を外して測る。legal は見出しが文書名と同じことも確かめる |
 | `theme-signed-out` | auth | 確認済み | OS ダーク・テーマ system でログイン前の4画面とログイン後のホームが同じ暗い配色、設定の「ライト」「ダーク」がその場と OS と逆のログイン前画面に効く |
