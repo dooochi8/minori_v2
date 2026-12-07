@@ -2,7 +2,6 @@ export const feature = "ai-compose";
 export const screens = ["mail", "seisaku", "nurie", "illust", "youroku", "shared-form"];
 
 const WIDTHS = Object.freeze([1280, 320]);
-const NARROW_WIDTH = 512;
 
 const ENTRIES = Object.freeze([
   { screen: "mail", path: "/ai/mail", heading: "メール返信を整える", generate: /^返信文面を生成/u },
@@ -26,7 +25,7 @@ function readRule(page) {
       secondaryHeight: pixels("--app-button-secondary-min-height"),
     };
     probe.remove();
-    return rule;
+    return { ...rule, narrow: window.matchMedia("(max-width: 32rem)").matches };
   });
 }
 
@@ -41,11 +40,12 @@ function measure(locator) {
 }
 
 function primaryProblems(rule, name, size, viewport) {
+  const narrow = rule.narrow;
   const problems = [];
   const minimumWidth = Math.min(rule.primaryWidth, size.parentInner);
   if (size.height < rule.primaryHeight) problems.push(`${name}: 主ボタンの高さが${size.height}px（${rule.primaryHeight}px以上のはず）`);
-  if (viewport <= NARROW_WIDTH && size.width < size.parentInner - 1) problems.push(`${name}: 幅${viewport}pxで横幅いっぱいでない（${size.width}px / ${size.parentInner}px）`);
-  if (viewport > NARROW_WIDTH && size.width < minimumWidth) problems.push(`${name}: 主ボタンの幅が${size.width}px（${minimumWidth}px以上のはず）`);
+  if (narrow && size.width < size.parentInner - 1) problems.push(`${name}: 幅${viewport}pxで横幅いっぱいでない（${size.width}px / ${size.parentInner}px）`);
+  if (!narrow && size.width < minimumWidth) problems.push(`${name}: 主ボタンの幅が${size.width}px（${minimumWidth}px以上のはず）`);
   return problems;
 }
 
@@ -67,7 +67,6 @@ export default async function formButtonSize({ page, step, login, account, optio
   expect(await login(user) === 200, "ログインに失敗した");
   await page.getByText("SIGNED IN", { exact: true }).waitFor();
 
-  const rule = await readRule(page);
   const problems = [];
   const one = async (locator, name) => {
     await locator.first().waitFor();
@@ -77,6 +76,7 @@ export default async function formButtonSize({ page, step, login, account, optio
   };
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: 900 });
+    const rule = await readRule(page);
     for (const entry of ENTRIES) {
       await page.goto(entry.path);
       await page.getByRole("heading", { level: 1, name: entry.heading, exact: true }).waitFor();

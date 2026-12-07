@@ -94,11 +94,11 @@
 }
 
 .shared-form-panel p { margin: 0.45rem 0 0; line-height: 1.65; }
-.shared-form-panel button { margin-top: 0.75rem; }
-.shared-form-panel button + button { margin-left: 0.6rem; }
+.shared-form-panel--privacy button { margin-top: 0.75rem; }
+.shared-form-panel--privacy button + button { margin-left: 0.6rem; }
 
 @media (max-width: 32rem) {
-  .shared-form-panel button + button { margin-left: 0; }
+  .shared-form-panel--privacy button + button { margin-left: 0; }
 }
 .shared-form-panel .text-result { margin: 0.75rem 0; }
 

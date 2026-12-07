@@ -667,7 +667,7 @@ input:disabled {
 .theme-option input:checked + span { border-color: var(--app-focus); background: var(--app-surface-soft); box-shadow: 0 0 0 0.1rem var(--app-focus); }
 .theme-option input:focus-visible + span { outline: 0.2rem solid var(--app-focus); outline-offset: 0.25rem; }
 .sign-out-panel { margin-top: 1rem; }
-:is(button, a).form-primary-button { width: fit-content; min-width: min(100%, var(--app-button-primary-min-width)); min-height: var(--app-button-primary-min-height); padding: 0.65rem 0.85rem; }
+button.form-primary-button { width: fit-content; min-width: min(100%, var(--app-button-primary-min-width)); min-height: var(--app-button-primary-min-height); padding: 0.65rem 0.85rem; }
 .danger-button { width: auto; min-height: 2.9rem; padding: 0.65rem 1rem; color: var(--app-on-accent); background: var(--status-error); box-shadow: none; }
 
 .session-entry { min-height: 100dvh; padding: max(1.5rem, env(safe-area-inset-top)) max(1.25rem, env(safe-area-inset-right)) max(1.5rem, env(safe-area-inset-bottom)) max(1.25rem, env(safe-area-inset-left)); display: grid; place-items: center; }
@@ -735,8 +735,8 @@ button:active:not(:disabled),
 }
 
 @media (max-width: 32rem) {
-  :is(button, a).form-primary-button { width: 100%; }
   .app-topbar { grid-template-columns: minmax(0, 1fr) auto; }
+  button.form-primary-button { width: 100%; }
   /* The current destination remains labeled in the bottom navigation. */
   .app-topbar p { display: none; }
   .home-hero__lead { display: none; }
