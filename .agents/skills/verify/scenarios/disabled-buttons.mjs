@@ -1,3 +1,5 @@
+import { PRESSED, expectChromiumActiveOnDisabled, expectPress } from "./support/press.mjs";
+
 export const feature = "ai-compose";
 export const screens = ["settings", "mail", "image-prep", "members", "home"];
 
@@ -31,40 +33,8 @@ async function look(locator) {
   });
 }
 
-const PRESSED = "matrix(0.97, 0, 0, 0.97, 0, 0)";
-
-function nextFrames(page) {
-  return page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-}
-
-async function transformWhilePressed(page, expect, locator, name, expected) {
-  await locator.scrollIntoViewIfNeeded();
-  const box = await locator.boundingBox();
-  expect(box !== null, `${name} の位置が取れない`);
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.down();
-  try {
-    await nextFrames(page);
-    const handle = await locator.elementHandle();
-    await page
-      .waitForFunction(([element, value]) => getComputedStyle(element).transform === value, [handle, expected], { timeout: 2000 })
-      .catch(() => undefined)
-      .finally(() => handle.dispose());
-    await nextFrames(page);
-    return await locator.evaluate((element) => ({ active: element.matches(":active"), transform: getComputedStyle(element).transform }));
-  } finally {
-    await page.mouse.move(0, 0);
-    await page.mouse.up();
-  }
-}
-
-async function expectPressTransform(page, expect, locator, name, expected) {
-  const pressed = await transformWhilePressed(page, expect, locator, name, expected);
-  expect(pressed.active, `${name} を押している間に :active にならない`);
-  expect(pressed.transform === expected, `${name} を押している間の transform が ${expected} にならない: ${pressed.transform}`);
-}
-
 export default async function disabledButtons({ page, run, step, login, account, options, expect }) {
+  const tools = { page, expect, step };
   const user = account(options.as);
   expect(user.verified && user.garden, "seed-user --verified --garden <園名> で作った利用者が必要");
   expect(await login(user) === 200, "ログインに失敗した");
@@ -95,7 +65,7 @@ export default async function disabledButtons({ page, run, step, login, account,
     const proceed = page.getByRole("button", { name: "確認へ進む", exact: true });
     const primaryLook = await look(proceed);
     if (checkPress) {
-      await expectPressTransform(page, expect, proceed, "mail › 押せる部品ボタン「確認へ進む」", PRESSED);
+      await expectPress(tools, proceed, "mail › 押せる部品ボタン「確認へ進む」", { expected: PRESSED, active: true }, { label: `${theme.label}: mail › 押せる部品ボタン「確認へ進む」を押している間 → scale(0.97)`, screen: "mail" });
     }
     const generateName = run.synthetic ? "返信文面を生成" : "返信文面を生成（準備中）";
     const generate = page.getByRole("button", { name: generateName, exact: true });
@@ -112,8 +82,8 @@ export default async function disabledButtons({ page, run, step, login, account,
     const mailState = run.synthetic ? "確認の前" : "生成できない環境で確認したあと";
     await step(`${theme.label}: mail › ${mailState}のボタン「${generateName}」→ 灰色の面と破線の輪郭、文字と面 ${mailRatio.toFixed(2)}:1、押せる主ボタンと別の色`, { screen: "mail", fullPage: false });
     if (checkPress) {
-      await expectPressTransform(page, expect, generate, `無効な mail › ボタン「${generateName}」`, "none");
-      await step(`${theme.label}: mail › 押せる「確認へ進む」は押している間 scale(0.97)、無効な「${generateName}」は押しても縮まない`, { screen: "mail", fullPage: false });
+      expectChromiumActiveOnDisabled(page, expect);
+      await expectPress(tools, generate, `無効な mail › ボタン「${generateName}」`, { expected: "none", active: true }, { label: `${theme.label}: 無効な mail › ボタン「${generateName}」を押している間 → 縮まない`, screen: "mail" });
     }
 
     await page.goto("/image-prep");
@@ -135,8 +105,7 @@ export default async function disabledButtons({ page, run, step, login, account,
     await exit.scrollIntoViewIfNeeded();
     await step(`${theme.label}: members › 唯一の owner の「退会」${exitRatio.toFixed(2)}:1 → 危険色ではなく灰色の面と破線の輪郭`, { screen: "members", fullPage: false });
     if (checkPress) {
-      await expectPressTransform(page, expect, exit, "無効な members › ボタン「退会」", "none");
-      await step(`${theme.label}: members › 無効な「退会」は押しても縮まない`, { screen: "members", fullPage: false });
+      await expectPress(tools, exit, "無効な members › ボタン「退会」", { expected: "none", active: true }, { label: `${theme.label}: 無効な members › ボタン「退会」を押している間 → 縮まない`, screen: "members" });
     }
 
     await page.goto("/");
@@ -156,4 +125,5 @@ export default async function disabledButtons({ page, run, step, login, account,
   await page.goto("/settings");
   await page.getByRole("radio", { name: /^ライト/u }).check();
   await page.waitForFunction(() => document.documentElement.dataset.theme === "light");
+  await page.emulateMedia({ reducedMotion: null });
 }

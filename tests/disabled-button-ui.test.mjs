@@ -79,32 +79,90 @@ test("部品ごとの無効なボタンの指定は、透明度・フィルタ�
   assert.deepEqual(overrides, []);
 });
 
-const PRESS_SCALE = /(?:^|[;\s])transform:\s*scale\(/u;
-const PRESS_RESET = /(?:^|[;\s])transform:\s*none/u;
-const pressedLink = (selector) => /\ba:active/u.test(selector);
+const PRESS_SCALE = /(?:^|[;\s])(?:transform:[^;]*\bscale\(|scale:\s*(?!none\b)\S)/u;
+const PRESS_RESET = /(?:^|[;\s])transform:\s*none\b/u;
+const REDUCED_MOTION = /prefers-reduced-motion:\s*reduce/u;
+
+function splitTopLevel(text, separator) {
+  const parts = [];
+  let depth = 0;
+  let current = "";
+  for (const character of text) {
+    if (character === "(" || character === "[") depth += 1;
+    if (character === ")" || character === "]") depth -= 1;
+    if (character === separator && depth === 0) {
+      parts.push(current.trim());
+      current = "";
+    } else current += character;
+  }
+  parts.push(current.trim());
+  return parts.filter(Boolean);
+}
+
+function contextualRules(source) {
+  const text = source.replace(/\/\*[\s\S]*?\*\//gu, "");
+  const rules = [];
+  const blocks = [];
+  let prelude = "";
+  for (let index = 0; index < text.length; index += 1) {
+    const character = text[index];
+    if (character === "{") {
+      const end = text.indexOf("}", index);
+      const nextOpen = text.indexOf("{", index + 1);
+      if (nextOpen !== -1 && nextOpen < end) {
+        blocks.push(prelude.trim());
+        prelude = "";
+        continue;
+      }
+      rules.push({ selectors: splitTopLevel(prelude, ","), body: text.slice(index + 1, end), order: rules.length, conditions: [...blocks] });
+      prelude = "";
+      index = end;
+    } else if (character === "}") {
+      blocks.pop();
+      prelude = "";
+    } else prelude += character;
+  }
+  return rules;
+}
+
+const pressedSubject = (selector) => splitTopLevel(selector, " ").filter((compound) => compound.includes(":active")).at(-1);
+const subjectIsLink = (subject) => /^a(?=[:.[]|$)/u.test(subject);
+const pressScaleRules = (rules) => rules.filter(({ body, conditions }) => PRESS_SCALE.test(body) && !conditions.some((condition) => REDUCED_MOTION.test(condition)));
+
+test("試験の CSS 読み取りは、:is() の中のカンマで割らず、メディアの中か外かと順序を持つ", () => {
+  const rules = contextualRules(".x:is(.a, .b):active { transform: scale(0.97); }\n@media (prefers-reduced-motion: reduce) { .x:is(.a, .b):active { transform: none; } }");
+  assert.deepEqual(rules.map(({ selectors, order, conditions }) => ({ selectors, order, conditions })), [
+    { selectors: [".x:is(.a, .b):active"], order: 0, conditions: [] },
+    { selectors: [".x:is(.a, .b):active"], order: 1, conditions: ["@media (prefers-reduced-motion: reduce)"] },
+  ]);
+  assert.equal(pressedSubject(".p:not(:disabled) .b:active"), ".b:active");
+  assert.ok(PRESS_SCALE.test("transform: translateY(1px) scale(0.97);"));
+  assert.ok(PRESS_SCALE.test("scale: 0.97;"));
+  assert.ok(!PRESS_SCALE.test("scale: none;"));
+});
 
 test("押したときに縮む部品ごとのボタンは、disabled と aria-disabled=\"true\" のとき縮まない", () => {
   const missing = [];
   for (const [path, source] of cssSources) {
-    for (const { selectors, body } of cssRules(source)) {
-      if (!PRESS_SCALE.test(body)) continue;
-      for (const selector of selectors.filter((candidate) => candidate.includes(":active") && !pressedLink(candidate))) {
-        if (!selector.includes(":not(:disabled)") || !selector.includes(':not([aria-disabled="true"])')) missing.push(`${path}: ${selector}`);
+    for (const { selectors } of pressScaleRules(contextualRules(source))) {
+      for (const selector of selectors) {
+        const subject = pressedSubject(selector);
+        if (subject === undefined || subjectIsLink(subject)) continue;
+        if (!subject.includes(":not(:disabled)") || !subject.includes(':not([aria-disabled="true"])')) missing.push(`${path}: ${selector}`);
       }
     }
   }
   assert.deepEqual(missing, []);
 });
 
-test("押したときに縮む規則は、同じセレクタの transform: none で reduced-motion のとき止まる", () => {
+test("押したときに縮む規則は、後ろにある reduced-motion の中の同じセレクタの transform: none で止まる", () => {
   const unmatched = [];
   for (const [path, source] of cssSources) {
-    const rules = cssRules(source);
-    const resetSelectors = new Set(rules.filter(({ body }) => PRESS_RESET.test(body)).flatMap(({ selectors }) => selectors));
-    for (const { selectors, body } of rules) {
-      if (!PRESS_SCALE.test(body)) continue;
+    const rules = contextualRules(source);
+    const resets = rules.filter(({ body, conditions }) => PRESS_RESET.test(body) && conditions.some((condition) => REDUCED_MOTION.test(condition)));
+    for (const { selectors, order } of pressScaleRules(rules)) {
       for (const selector of selectors.filter((candidate) => candidate.includes(":active"))) {
-        if (!resetSelectors.has(selector)) unmatched.push(`${path}: ${selector}`);
+        if (!resets.some((reset) => reset.order > order && reset.selectors.includes(selector))) unmatched.push(`${path}: ${selector}`);
       }
     }
   }

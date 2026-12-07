@@ -309,7 +309,7 @@
   transform: scale(0.97);
 }
 
-.management-row__actions button[data-danger="true"]:active:not(:disabled) {
+.management-row__actions button[data-danger="true"]:active:not(:disabled):not([aria-disabled="true"]) {
   border-color: var(--app-danger-active);
   background: var(--app-danger-active);
 }
