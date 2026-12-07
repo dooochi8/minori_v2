@@ -23,6 +23,7 @@
     "check:harness": "node scripts/harness-check.mjs",
     "check:history": "node scripts/check-history.mjs",
     "check:pre-push": "node scripts/pre-push.mjs",
+    "check:production-routes": "node scripts/check-production-routes.mjs",
     "drive": "node scripts/verify-app.mjs",
     "drive:ci": "node scripts/verify-app.mjs suite",
     "feature-map": "node scripts/feature-map.mjs",
