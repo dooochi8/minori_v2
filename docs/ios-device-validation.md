@@ -96,6 +96,46 @@ fresh worktreeで最初の `pnpm ios:sync` は `@minori/contracts` の未生成�
 - [iPhone Simulator起動画面](./assets/HIRANO-389-iphone-simulator.png)
 - [iPad Simulator起動画面](./assets/HIRANO-389-ipad-simulator.png)
 
+## Simulatorでローカルの認証を試す
+
+iOS shellは既定で `apps/client/build/client` を同梱し、`capacitor://localhost` から読み込む。
+この状態ではAPIへの相対パスの `/api` が届かず、Cookie認証もcross-originになる。
+認証の挙動をSimulatorで確かめるときだけ、Capacitorの `server.url` にローカルのWebを指定して同一オリジンで読み込む。
+
+1. APIを起動し、`AUTH_TRUSTED_ORIGIN` を下で使うWebのオリジンにする。`pnpm drive start` のAPIでよい。
+2. Webは本番ビルドを `/api` の転送つきで配信する。例: `MINORI_API_ORIGIN=<APIのオリジン> pnpm --filter @minori/client exec vite preview --host 127.0.0.1 --port <port> --strictPort`。開発サーバーでは下に書いた理由でページが読み直される。
+3. `MINORI_IOS_DEV_SERVER_URL=<Webのオリジン> pnpm ios:sync:dev` を実行し、Xcode上でBuild・Runする。
+4. 確認が終わったら、必ず `pnpm ios:sync` を実行して `server.url` を消す。`server.url` を含むままのbuildを配布しない。
+
+`pnpm ios:sync:dev` は `MINORI_IOS_DEV_SERVER_URL` が無いとビルド前に止まる。値は `http://localhost` か `http://127.0.0.1` のオリジンだけを受け付ける。
+パス、クエリ、利用者情報、ほかのホスト、https を渡すと `cap sync` の前に失敗する。
+CocoaPodsは `LANG=en_US.UTF-8` と `LC_ALL=en_US.UTF-8` が無いと `pod install` で失敗する。
+
+### 2026-12-07 JSTの確認結果
+
+iPhone 17 Pro Simulator / iOS 26.2、Xcode 26.2、Capacitor 8.5.2で、`pnpm drive start` のAPIと、同じポートで `vite preview` に差し替えたWeb（`http://localhost:15173`）を使った。
+
+| 確認 | 結果 | 根拠 |
+| --- | --- | --- |
+| Origin | 直接は記録していない。ページの読み込み元は `http://localhost:15173` で、ログインはOriginが無いか `AUTH_TRUSTED_ORIGIN` と違うと403を返す（`apps/api/src/index.ts` の `hasSameOrigin`）。200だったので、`http://localhost:15173` が送られたと判断した | APIのtraceにリクエストヘッダーは残らない |
+| ログイン | 成功。ホームを表示した | `POST /api/auth/sign-in/email` が200。D1の `session` に行が増えた |
+| Cookie | `better-auth.session_token`、domain `localhost`、path `/`、HttpOnly、Secureなし、30日後に失効 | アプリのデータ領域の `Cookies.binarycookies` を値を読まずに属性だけ解析した |
+| 強制終了後の再起動 | Sessionが復元され、ログインせずにホームを表示した | `simctl terminate` のあとに `simctl launch` |
+| ログアウト | 「ログアウトしました。」を表示し、再起動後もログイン前の画面になった | `POST /api/auth/sign-out` が200、続く `GET /api/auth/get-session` が401。`Cookies.binarycookies` が消え、D1の該当Sessionも消えた |
+| ストリーミング応答 | 未確認 | AI Appの生成が準備中で、ストリーミングする経路がまだない |
+
+確認中に分かったこと:
+
+- `localhost` は先にIPv6の `::1` へ解決される。Webが `127.0.0.1` だけで待ち受けていると、最初の表示まで数十秒かかる。`::1` でも待ち受けるか、`http://127.0.0.1:<port>` を使う（その場合は `AUTH_TRUSTED_ORIGIN` も合わせる）。
+- `react-router dev`（開発ビルド）を読むと、WebKitのWebContentプロセスが `performance.measure` の中で1〜3分ごとに落ち、Capacitorがページを読み直す。入力中のフォームも消える。`vite preview` で本番ビルドを配信すると起きなかった。
+- ヘッダーがステータスバーとDynamic Islandに重なる。アイコンと起動画面はCapacitorの既定のままである。
+
+### 残る確認
+
+- 本番構成（`capacitor://localhost` から別オリジンのAPI）でのCookieの扱い。SameSiteとSecureの条件を決める必要がある。
+- Native Bridgeでトークンを渡す方式と、短命トークン方式の比較。
+- 実機での同じ確認。
+
 ## 公式資料
 
 - [Capacitor iOS Documentation](https://capacitorjs.com/docs/ios)
