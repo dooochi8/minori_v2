@@ -1,33 +1,45 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 const hints = await import("../apps/client/dist/types/app/privacy-hints.js");
 
 const shouldFind = [
-  ["phone", "連絡先は090-1234-5678です。"],
-  ["phone", "園の電話 03-1234-5678 までお願いします。"],
-  ["phone", "０３－１２３４－５６７８"],
-  ["phone", "09012345678に折り返してください"],
-  ["phone", "(03)1234-5678"],
-  ["phone", "+81 90-1234-5678"],
-  ["phone", "0120-123-456"],
-  ["email", "taro.yamada@example.co.jp に送ってください"],
-  ["email", "ｔａｒｏ＠ｅｘａｍｐｌｅ．ｃｏｍ"],
-  ["postal", "〒100-0001"],
-  ["postal", "郵便番号 1000001"],
-  ["postal", "送り先は100-0001です"],
-  ["address", "東京都千代田区千代田1-1"],
-  ["address", "港区芝公園4-2-8に集合"],
-  ["address", "桜町2丁目3番地"],
-  ["address", "5番12号"],
-  ["name", "たろうくんが熱を出しました"],
-  ["name", "花子ちゃんのお迎え"],
-  ["name", "山田様"],
-  ["name", "ユイちゃんと遊びました"],
-  ["name", "佐藤さんから連絡がありました"],
-  ["name", "翔君は元気です"],
-  ["name", "さくらちゃん"],
+  ["連絡先は090-1234-5678です。", "phone", "●●●-●●●●-●●●●"],
+  ["園の電話 03-1234-5678 までお願いします。", "phone", "●●-●●●●-●●●●"],
+  ["０３－１２３４－５６７８", "phone", "●●-●●●●-●●●●"],
+  ["０９０ー１２３４ー５６７８", "phone", "●●●-●●●●-●●●●"],
+  ["090‐1234‐5678", "phone", "●●●-●●●●-●●●●"],
+  ["090−1234−5678", "phone", "●●●-●●●●-●●●●"],
+  ["TEL 090 1234 5678 まで", "phone", "●●● ●●●● ●●●●"],
+  ["090.1234.5678", "phone", "●●●.●●●●.●●●●"],
+  ["090-1234-5678 3歳の子です", "phone", "●●●-●●●●-●●●●"],
+  ["09012345678に折り返してください", "phone", "●●●●●●●●●●●"],
+  ["(03)1234-5678", "phone", "(●●)●●●●-●●●●"],
+  ["+81 90-1234-5678", "phone", "+●● ●●-●●●●-●●●●"],
+  ["0120-123-456", "phone", "●●●●-●●●-●●●"],
+  ["taro.yamada@example.co.jp に送ってください", "email", "●●●●.●●●●●●@●●●●●●●.●●.●●"],
+  ["ｔａｒｏ＠ｅｘａｍｐｌｅ．ｃｏｍ", "email", "●●●●@●●●●●●●.●●●"],
+  ["〒100-0001", "postal", "〒●●●-●●●●"],
+  ["〒１００ー０００１", "postal", "〒●●●-●●●●"],
+  ["郵便番号 1000001", "postal", "郵便番号 ●●●●●●●"],
+  ["送り先は100-0001です", "postal", "●●●-●●●●"],
+  ["東京都千代田区千代田1-1", "address", "●●●●●●●●●●●-●"],
+  ["東京都千代田区丸の内1-1-1", "address", "●●●●●●●●●●●-●-●"],
+  ["横浜市青葉区あざみ野2-3", "address", "●●●●●●●●●●●-●"],
+  ["千代田区丸の内一丁目", "address", "●●●●●●●●●●"],
+  ["港区芝公園4-2-8に集合", "address", "●●●●●●-●-●"],
+  ["桜町2丁目3番地", "address", "●●●●●●●●"],
+  ["5番12号", "address", "●●●●●"],
+  ["たろうくんが熱を出しました", "name", "●●●くん"],
+  ["たろうくんから連絡です", "name", "●●●くん"],
+  ["花子ちゃんのお迎え", "name", "●●ちゃん"],
+  ["山田様", "name", "●●様"],
+  ["山田 様", "name", "●●様"],
+  ["ユイちゃんと遊びました", "name", "●●ちゃん"],
+  ["佐藤さんから連絡がありました", "name", "●●さん"],
+  ["佐藤さん宅", "name", "●●さん"],
+  ["翔君は元気です", "name", "●君"],
+  ["さくらちゃん", "name", "●●●ちゃん"],
 ];
 
 const shouldNotFind = [
@@ -36,6 +48,7 @@ const shouldNotFind = [
   "2026/12/07",
   "12/7 10:30 集合",
   "9時30分に集合、08:45 開門",
+  "10:00-12:00 の間",
   "参加費は10,000円です。",
   "¥3,000 を持参",
   "3歳児クラス",
@@ -43,6 +56,7 @@ const shouldNotFind = [
   "1-2歳の子ども",
   "0歳児クラスは20名",
   "100-2000円の範囲",
+  "身長100-120cm",
   "お母さんとお父さんへ",
   "皆さん、みなさま、保護者様",
   "赤ちゃんのお昼寝",
@@ -56,51 +70,86 @@ const shouldNotFind = [
   "電話をください。メールでも連絡できます。",
   "先生に相談してください",
   "お客様各位",
+  "年長さん、年中さん、年少さん、ひよこ組さん",
+  "保育士さん、職員さん、看護師さん、運転手さん、パン屋さん",
+  "ご苦労様です。お世話様でした。ご馳走様。お陰様で元気です。お疲れ様です。",
+  "ごちそうさまでした",
+  "弟くんと妹ちゃん、いもうとちゃん",
+  "くまさんとうさぎさん、おまわりさん、サンタさん",
+  "注文番号123-4567",
+  "ID 123-4567",
+  "受付番号0001234567",
+  "市場1-2で待ち合わせ",
+  "町内会3-4班",
 ];
 
-test("当たるべき例は、決めた種類で必ず当たる", () => {
-  for (const [kind, input] of shouldFind) {
-    const found = hints.findPrivacyHints([input]).map((hint) => hint.kind);
-    assert.ok(found.includes(kind), `${input} は ${kind} として当たるはず: ${JSON.stringify(found)}`);
+test("当たるべき例は、決めた種類で、決めた範囲を伏せて当たる", () => {
+  for (const [input, kind, masked] of shouldFind) {
+    const found = hints.findPrivacyHints([input]);
+    const hint = found.find((candidate) => candidate.kind === kind);
+    assert.ok(hint, `${input} は ${kind} として当たるはず: ${JSON.stringify(found)}`);
+    assert.deepEqual(hint.masked, [masked], input);
   }
 });
 
-test("日付・時刻・金額・年齢・一般の呼びかけは、どの種類にも当たらない", () => {
+test("日付・時刻・金額・年齢・一般の呼びかけ・番号は、どの種類にも当たらない", () => {
   for (const input of shouldNotFind) {
     assert.deepEqual(hints.findPrivacyHints([input]), [], `${input} は当たらないはず`);
   }
 });
 
-test("見つかった部分は伏せて示し、敬称と区切りだけ残す", () => {
-  const found = hints.findPrivacyHints(["山田様", "090-1234-5678 / taro@example.com / 〒100-0001"]);
-  const byKind = Object.fromEntries(found.map((hint) => [hint.kind, hint.masked]));
-  assert.deepEqual(byKind.name, ["●●様"]);
-  assert.deepEqual(byKind.phone, ["●●●-●●●●-●●●●"]);
-  assert.deepEqual(byKind.email, ["●●●●@●●●●●●●.●●●"]);
-  assert.deepEqual(byKind.postal, ["〒●●●-●●●●"]);
+test("同じ箇所を2つの種類で数えず、入力欄の境界をまたいで1つにしない", () => {
+  assert.deepEqual(hints.findPrivacyHints(["港区03-1234-5678"]).map((hint) => hint.kind), ["phone"]);
+  assert.deepEqual(hints.findPrivacyHints(["桜町", "3人で参加します"]), []);
+  assert.deepEqual(hints.findPrivacyHints(["郵便番号", "1000001"]), []);
+});
+
+test("伏せ字には元の文字が残らず、敬称と区切りと〒だけ残る", () => {
+  const found = hints.findPrivacyHints(["山田様", "090-1234-5678 / taro@example.com / 〒100-0001 / 桜町2丁目3番地"]);
+  assert.deepEqual(found.map((hint) => hint.kind), ["name", "email", "phone", "postal", "address"]);
   for (const hint of found) {
-    for (const excerpt of hint.masked) assert.doesNotMatch(excerpt, /[0-9a-z山田]/u, `伏せ字に元の文字が残っている: ${excerpt}`);
+    for (const excerpt of hint.masked) assert.match(excerpt, /^[●\-.@ ()〒+]*(?:様)?$/u, `伏せ字に元の文字が残っている: ${excerpt}`);
   }
 });
 
-test("種類ごとに1行の案内にまとめ、4件目からは件数だけ出す", () => {
+test("種類ごとに1行の案内にまとめ、4件目からは件数だけ出し、読み上げには件数を渡す", () => {
   const few = hints.findPrivacyHints(["090-1111-1111 と 03-3333-3333", "090-1111-1111"]);
   assert.equal(few.length, 1);
-  assert.equal(hints.privacyHintText(few[0]), "電話番号らしい文字があります（●●●-●●●●-●●●●、●●-●●●●-●●●●）");
+  assert.deepEqual(hints.privacyHintLine(few[0]), {
+    heading: "電話番号らしい文字があります",
+    masked: "（●●●-●●●●-●●●●、●●-●●●●-●●●●）",
+    spoken: "（伏せ字で2か所）",
+  });
   const many = hints.findPrivacyHints(["090-1111-1111 090-2222-2222 03-3333-3333 0120-555-555"]);
-  assert.equal(hints.privacyHintText(many[0]), "電話番号らしい文字があります（●●●-●●●●-●●●●、●●●-●●●●-●●●●、●●-●●●●-●●●● ほか1件）");
+  assert.equal(hints.privacyHintLine(many[0]).masked, "（●●●-●●●●-●●●●、●●●-●●●●-●●●●、●●-●●●●-●●●● ほか1件）");
 });
 
 test("何も見つからない入力では案内を出さない", () => {
   assert.deepEqual(hints.findPrivacyHints(["", "明日のおやつは持参でお願いします。"]), []);
 });
 
-test("判定は端末内だけで動き、送信・保存の処理を持たない", async () => {
-  const source = await readFile(new URL("../apps/client/app/privacy-hints.ts", import.meta.url), "utf8");
-  assert.doesNotMatch(source, /^\s*import\s/mu, "判定のモジュールはほかのモジュールを読み込まない");
-  assert.doesNotMatch(source, /\b(fetch|XMLHttpRequest|WebSocket|sendBeacon|localStorage|sessionStorage|indexedDB|caches|document\.cookie)\b/u);
-  const component = await readFile(new URL("../apps/client/app/mail-compose/components.tsx", import.meta.url), "utf8");
-  const uses = component.split("\n").filter((line) => /findPrivacyHints|privacyHintText|PRIVACY_HINTS_LEAD/u.test(line));
-  assert.ok(uses.length > 0, "メール返信の確認画面から使っているはず");
-  for (const line of uses) assert.doesNotMatch(line, /\b(fetch|mailWire|mailInputToWire|setItem|rememberMailArtifact)\b/u, `判定結果を送信・保存に渡さない: ${line}`);
+test("上限いっぱいの長い入力でも、確認の表示を待たせない", () => {
+  const inputs = ["a".repeat(4096), "㏂".repeat(4096)];
+  const started = performance.now();
+  assert.deepEqual(hints.findPrivacyHints(inputs), []);
+  const elapsed = performance.now() - started;
+  assert.ok(elapsed < 250, `判定に時間がかかりすぎる: ${elapsed}ms`);
+});
+
+test("判定は通信も保存もしない", () => {
+  const touched = [];
+  const names = ["fetch", "XMLHttpRequest", "WebSocket", "localStorage", "sessionStorage", "indexedDB"];
+  const saved = names.map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]);
+  for (const name of names) {
+    Object.defineProperty(globalThis, name, { configurable: true, get() { touched.push(name); throw new Error(`${name} を使った`); } });
+  }
+  try {
+    hints.findPrivacyHints(["山田様 090-1234-5678 taro@example.com 〒100-0001 港区芝公園4-2-8"]);
+  } finally {
+    for (const [name, descriptor] of saved) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else delete globalThis[name];
+    }
+  }
+  assert.deepEqual(touched, []);
 });
