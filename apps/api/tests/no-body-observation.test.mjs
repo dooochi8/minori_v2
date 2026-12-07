@@ -1,15 +1,17 @@
 import assert from "node:assert/strict";
-import { CURRENT_CONSENT_VERSIONS as consents, publishFeatures } from "@minori/contracts";
-import { readFile, readdir } from "node:fs/promises";
 import test from "node:test";
+import { format } from "node:util";
 
-import { Miniflare } from "miniflare";
+import { CURRENT_CONSENT_VERSIONS as consents, publishFeatures } from "@minori/contracts";
 
 import { createApp } from "../dist/index.js";
 import { createDurableAiRepository } from "../dist/domain/ai/persistence.js";
+import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
 
 const origin = "http://minori.test";
-const consoleMethods = ["log", "info", "warn", "error", "debug", "trace"];
+const organizationId = "garden-log";
+const sessionCookieName = "better-auth.session_token";
+const sources = ["console", "request-url", "error-response", "sse", "audit-log"];
 const syntheticR2Bindings = {
   FILE_UPLOAD_ACCOUNT_ID: "a".repeat(32),
   FILE_UPLOAD_BUCKET_NAME: "synthetic-local-files",
@@ -24,14 +26,31 @@ const mailAcceptance = {
   validateInput: (input) => Object.keys(input).length === 1 && typeof input.message === "string" && input.message.length > 0,
 };
 
-function secretForms(value) {
-  const forms = new Set([value, encodeURIComponent(value), JSON.stringify(value).slice(1, -1)]);
+function asciiJson(value) {
+  return JSON.stringify(value).slice(1, -1).replace(/[^\x20-\x7e]/gu, (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`);
+}
+
+function uriDecoded(value) {
   try {
-    forms.add(decodeURIComponent(value));
+    return decodeURIComponent(value);
   } catch {
-    forms.add(value);
+    return value;
   }
-  return [...forms].filter((form) => form.length >= 8);
+}
+
+function secretForms(value) {
+  const encoded = encodeURIComponent(value);
+  const forms = new Set([
+    value,
+    encoded,
+    encoded.replace(/%[0-9A-F]{2}/gu, (escape) => escape.toLowerCase()),
+    JSON.stringify(value).slice(1, -1),
+    asciiJson(value),
+    Buffer.from(value).toString("base64"),
+    Buffer.from(value).toString("base64url"),
+    uriDecoded(value),
+  ]);
+  return [...forms];
 }
 
 function findLeaks(observations, secrets) {
@@ -46,52 +65,45 @@ function findLeaks(observations, secrets) {
   return leaks;
 }
 
-function captureConsole(t) {
-  const lines = [];
-  const originals = Object.fromEntries(consoleMethods.map((method) => [method, console[method]]));
-  for (const method of consoleMethods) {
+function createObservationLog(t) {
+  const entries = [];
+  const originals = Object.entries(console).filter(([, value]) => typeof value === "function");
+  for (const [method] of originals) {
     console[method] = (...values) => {
-      lines.push(values.map((value) => (typeof value === "string" ? value : JSON.stringify(value) ?? String(value))).join(" "));
+      entries.push({ source: "console", label: `console.${method}`, text: format(...values) });
     };
   }
-  t.after(() => Object.assign(console, originals));
-  return lines;
+  t.after(() => Object.assign(console, Object.fromEntries(originals)));
+  return {
+    entries,
+    observeRequest(method, url) {
+      entries.push({ source: "request-url", label: `${method} ${new URL(url).pathname}`, text: url });
+    },
+    async observeResponse(label, response) {
+      if (response.status < 400) return;
+      const headers = [...response.headers].map(([key, value]) => `${key}: ${value}`).join("\n");
+      entries.push({ source: "error-response", label: `${response.status} ${label}`, text: `${headers}\n${await response.clone().text()}` });
+    },
+    async observeEvents(label, response) {
+      const text = await response.text();
+      entries.push({ source: "sse", label, text });
+      return text;
+    },
+  };
 }
 
-async function createObservedFixture(t, serviceOptions) {
-  const name = `no-body-observation-${crypto.randomUUID()}`;
-  const miniflare = new Miniflare({
-    workers: [{
-      config: {
-        name,
-        type: "worker",
-        compatibilityDate: "2026-09-22",
-        compatibilityFlags: ["nodejs_compat"],
-        manifest: {
-          mainModule: "index.js",
-          modulesRoot: process.cwd(),
-          modules: { "index.js": { type: "esm", contents: "export default { fetch() { return new Response('ok') } }" } },
-        },
-        env: { DB: { type: "d1", name }, FILES: { type: "r2", name } },
-      },
-    }],
-  });
-  t.after(() => miniflare.dispose());
-  const database = await miniflare.getD1Database("DB");
-  const bucket = await miniflare.getR2Bucket("FILES");
-  const migrationDirectory = new URL("../../../packages/db/drizzle/", import.meta.url);
-  for (const file of (await readdir(migrationDirectory)).filter((entry) => entry.endsWith(".sql")).sort()) {
-    const migration = await readFile(new URL(file, migrationDirectory), "utf8");
-    for (const statement of migration.split("--> statement-breakpoint")) {
-      if (statement.trim()) await database.prepare(statement).run();
-    }
-  }
+async function createObservedFixture(t) {
+  const { database, bucket } = await createMigratedLocalStorage(t, "no-body-observation");
   const verificationDeliveries = [];
   const invitationDeliveries = [];
-  const consoleLines = captureConsole(t);
+  const log = createObservationLog(t);
   const app = createApp(
     { sendVerificationEmail: async (delivery) => verificationDeliveries.push(delivery) },
-    { ...serviceOptions, invitations: { deliverInvitation: async (delivery) => invitationDeliveries.push(delivery) } },
+    {
+      featureManifest: publishFeatures(["mail"]),
+      aiAcceptance: { features: { mail: mailAcceptance } },
+      invitations: { deliverInvitation: async (delivery) => invitationDeliveries.push(delivery) },
+    },
   );
   const bindings = {
     APP_ENV: "development",
@@ -102,32 +114,27 @@ async function createObservedFixture(t, serviceOptions) {
     FILES: bucket,
     ...syntheticR2Bindings,
   };
-  const errorResponses = [];
-  const sseStreams = [];
-  async function call(path, { method, body, cookie, requestOrigin = origin, headers: extraHeaders = {}, rawBody } = {}) {
+  async function call(path, { method, body, cookie, headers: extraHeaders = {}, rawBody } = {}) {
     const headers = new Headers(extraHeaders);
-    if (requestOrigin !== null) headers.set("origin", requestOrigin);
-    if (body !== undefined || rawBody !== undefined) headers.set("content-type", "application/json");
-    if (cookie) headers.set("cookie", cookie);
+    headers.set("origin", origin);
     const hasBody = body !== undefined || rawBody !== undefined;
-    const response = await app.request(new Request(`${origin}${path}`, {
+    if (hasBody) headers.set("content-type", "application/json");
+    if (cookie) headers.set("cookie", cookie);
+    const request = new Request(`${origin}${path}`, {
       method: method ?? (hasBody ? "POST" : "GET"),
       headers,
       ...(hasBody ? { body: rawBody ?? JSON.stringify(body) } : {}),
-    }), undefined, bindings);
-    if (response.status >= 400) {
-      const text = await response.clone().text();
-      errorResponses.push({ source: "error-response", label: `${response.status} ${path}`, text: `${[...response.headers].map(([key, value]) => `${key}: ${value}`).join("\n")}\n${text}` });
-    }
+    });
+    log.observeRequest(request.method, request.url);
+    const response = await app.request(request, undefined, bindings);
+    await log.observeResponse(path, response);
     return response;
   }
   async function readEvents(path, cookie) {
     const response = await call(path, { cookie });
     assert.equal(response.status, 200);
     assert.match(response.headers.get("content-type") ?? "", /text\/event-stream/u);
-    const text = await response.text();
-    sseStreams.push({ source: "sse", label: path, text });
-    return text;
+    return log.observeEvents(path, response);
   }
   async function register(email, password) {
     const registration = await call("/api/auth/sign-up/email", { body: { name: "T-LOG-01 合成利用者", email, password, consents } });
@@ -137,48 +144,57 @@ async function createObservedFixture(t, serviceOptions) {
     assert.equal((await call("/api/auth/verify-email", { body: { token: verificationToken, returnTo: "/login" } })).status, 200);
     const signedIn = await call("/api/auth/sign-in/email", { body: { email, password } });
     assert.equal(signedIn.status, 200);
-    const cookie = signedIn.headers.get("set-cookie")?.split(";")[0];
+    const cookie = signedIn.headers.getSetCookie().map((header) => header.split(";")[0]).find((pair) => pair.startsWith(`${sessionCookieName}=`));
     assert.ok(cookie);
     const user = await database.prepare("SELECT id FROM user WHERE email = ?").bind(email).first();
-    return { userId: user.id, cookie, verificationToken };
+    const session = await database.prepare("SELECT token FROM session WHERE user_id = ?").bind(user.id).first();
+    assert.ok(session.token);
+    return { userId: user.id, cookie, sessionToken: session.token, verificationToken };
   }
   async function observations() {
     const audit = await database.prepare("SELECT * FROM audit_logs").all();
     return [
-      ...consoleLines.map((text, index) => ({ source: "console", label: `line ${index + 1}`, text })),
-      ...errorResponses,
-      ...sseStreams,
+      ...log.entries,
       ...audit.results.map((row) => ({ source: "audit-log", label: String(row.action), text: JSON.stringify(row) })),
     ];
   }
-  return { database, bucket, call, readEvents, register, observations, invitationDeliveries, consoleLines, errorResponses, sseStreams };
+  return { database, call, readEvents, register, observations, log, invitationDeliveries };
 }
 
-async function completeRunSynthetically(database, runId, userId) {
+async function expectRejected(fixture, expected, path, options) {
+  const response = await fixture.call(path, options);
+  assert.equal(response.status, expected, `${path} は ${expected} を返す`);
+}
+
+async function finishRun(database, runId, userId, outcome) {
   const repository = createDurableAiRepository(database);
   const dispatchKey = `${runId}:attempt:1`;
   const now = new Date().toISOString();
   const claim = await repository.claimDispatch({ dispatchKey, now, leaseDurationMs: 120_000 });
   assert.ok(claim);
   const attempt = await database.prepare("SELECT id FROM ai_attempts WHERE run_id=?").bind(runId).first();
-  assert.equal(await repository.finalizeDispatch({
-    dispatchKey, claimToken: claim.claimToken, now, outcome: { kind: "completed", code: null }, providerRequestId: "synthetic-t-log-01",
-    result: { reference: `result-${runId}`, content: "T-LOG-01 合成の確定結果", retentionExpiresAt: new Date(Date.now() + 86_400_000).toISOString() },
-    usageEvent: {
-      type: "settle", organizationId: "garden-log", userId, featureId: "mail", runId,
-      attemptId: attempt.id, providerRequestId: "synthetic-t-log-01", sourceEventKey: `result-settle:${runId}`,
-      occurredAt: now, consumedUserCredits: 1,
-      providerUsage: { status: "known", cost: {
-        providerId: "synthetic-provider", modelId: "synthetic-model", currency: "JPY",
-        pricingVersion: "synthetic-v1", fxVersion: "synthetic-fx", fxNumeratorJpyMicros: 1, fxDenominatorNativeMicros: 1,
-        usageLines: [{ unitType: "output_token", quantity: 1, rateNumeratorNativeMicros: 1, rateDenominatorUnits: 1 }],
-        nativeCostMicros: 1, jpyCostMicros: 1,
-      } },
-    },
-  }), true);
+  const providerRequestId = `synthetic-t-log-01-${outcome}`;
+  const providerUsage = { status: "known", cost: {
+    providerId: "synthetic-provider", modelId: "synthetic-model", currency: "JPY",
+    pricingVersion: "synthetic-v1", fxVersion: "synthetic-fx", fxNumeratorJpyMicros: 1, fxDenominatorNativeMicros: 1,
+    usageLines: [{ unitType: "output_token", quantity: 1, rateNumeratorNativeMicros: 1, rateDenominatorUnits: 1 }],
+    nativeCostMicros: 1, jpyCostMicros: 1,
+  } };
+  const usageBase = { organizationId, userId, featureId: "mail", runId, attemptId: attempt.id, providerRequestId, occurredAt: now, providerUsage };
+  const finalization = outcome === "completed"
+    ? {
+      outcome: { kind: "completed", code: null },
+      result: { reference: `result-${runId}`, content: "T-LOG-01 合成の確定結果", retentionExpiresAt: new Date(Date.now() + 86_400_000).toISOString() },
+      usageEvent: { ...usageBase, type: "settle", sourceEventKey: `result-settle:${runId}`, consumedUserCredits: 1 },
+    }
+    : {
+      outcome: { kind: "failed", code: "temporary_failure" },
+      usageEvent: { ...usageBase, type: "release", sourceEventKey: `reservation:${runId}:release:${attempt.id}`, reason: "failed" },
+    };
+  assert.equal(await repository.finalizeDispatch({ dispatchKey, claimToken: claim.claimToken, now, providerRequestId, ...finalization }), true);
 }
 
-async function joinAsOwner(database, userId, organizationId) {
+async function joinAsOwner(database, userId) {
   const now = Date.now();
   const memberId = `${organizationId}-${userId}`;
   await database.batch([
@@ -189,108 +205,162 @@ async function joinAsOwner(database, userId, organizationId) {
   ]);
 }
 
-function cookieValue(cookie) {
-  return cookie.slice(cookie.indexOf("=") + 1);
-}
-
-async function runObservedFlow(t) {
-  const fixture = await createObservedFixture(t, { featureManifest: publishFeatures(["mail"]), aiAcceptance: { features: { mail: mailAcceptance } } });
-  const marker = `T-LOG-01本文目印-${crypto.randomUUID()}`;
-  const filename = `t-log-01-目印-${crypto.randomUUID()}.png`;
-  const ownerPassword = `t-log-01-owner-password-${crypto.randomUUID()}`;
-  const memberPassword = `t-log-01-member-password-${crypto.randomUUID()}`;
-
-  const owner = await fixture.register("t-log-01-flow-owner@example.test", ownerPassword);
-  await joinAsOwner(fixture.database, owner.userId, "garden-log");
-  const member = await fixture.register("t-log-01-flow-member@example.test", memberPassword);
-  assert.equal((await fixture.call("/api/auth/verify-email", { body: { token: member.verificationToken, returnTo: "/login" } })).status >= 400, true);
-  assert.equal((await fixture.call("/api/auth/sign-in/email", { body: { email: "t-log-01-flow-member@example.test", password: `${memberPassword}-wrong` } })).status >= 400, true);
-
-  const invitationPath = "/api/v1/organizations/garden-log/invitations";
-  const invitationBody = { email: "t-log-01-flow-member@example.test", role: "member" };
-  assert.equal((await fixture.call(invitationPath, { cookie: member.cookie, body: invitationBody, headers: { "idempotency-key": "t-log-01-flow-invite-denied" } })).status, 403);
-  assert.equal((await fixture.call(invitationPath, { cookie: owner.cookie, body: { ...invitationBody, note: marker }, headers: { "idempotency-key": "t-log-01-flow-invite-invalid" } })).status, 400);
-  const created = await fixture.call(invitationPath, { cookie: owner.cookie, body: invitationBody, headers: { "idempotency-key": "t-log-01-flow-invite-create" } });
+async function inviteAndAccept(fixture, owner, member, marker) {
+  const path = `/api/v1/organizations/${organizationId}/invitations`;
+  const body = { email: "t-log-01-member@example.test", role: "member" };
+  await expectRejected(fixture, 403, path, { cookie: member.cookie, body, headers: { "idempotency-key": "t-log-01-flow-invite-denied" } });
+  await expectRejected(fixture, 400, path, { cookie: owner.cookie, body: { ...body, note: marker }, headers: { "idempotency-key": "t-log-01-flow-invite-invalid" } });
+  const created = await fixture.call(path, { cookie: owner.cookie, body, headers: { "idempotency-key": "t-log-01-flow-invite-create" } });
   assert.equal(created.status, 201);
   const invitation = await created.json();
   const invitationToken = fixture.invitationDeliveries.at(-1).token;
   assert.ok(invitationToken);
   const acceptPath = `/api/v1/invitations/${invitation.id}/accept`;
-  assert.equal((await fixture.call(acceptPath, { cookie: owner.cookie, body: { token: invitationToken }, headers: { "idempotency-key": "t-log-01-flow-accept-denied" } })).status, 403);
+  await expectRejected(fixture, 403, acceptPath, { cookie: owner.cookie, body: { token: invitationToken }, headers: { "idempotency-key": "t-log-01-flow-accept-denied" } });
   assert.equal((await fixture.call(acceptPath, { cookie: member.cookie, body: { token: invitationToken }, headers: { "idempotency-key": "t-log-01-flow-accept" } })).status, 200);
-  const memberRow = await fixture.database.prepare("SELECT id FROM member WHERE user_id=? AND organization_id='garden-log'").bind(member.userId).first();
-  assert.equal((await fixture.call(`/api/v1/organizations/garden-log/members/${memberRow.id}/role`, {
+  const membership = await fixture.database.prepare("SELECT id FROM member WHERE user_id=? AND organization_id=?").bind(member.userId, organizationId).first();
+  assert.equal((await fixture.call(`/api/v1/organizations/${organizationId}/members/${membership.id}/role`, {
     method: "PATCH", cookie: owner.cookie, body: { role: "admin", operationId: "t-log-01-flow-role-change" },
   })).status, 200);
+  return { invitationToken, membershipId: membership.id };
+}
 
-  const uploadPath = "/api/v1/organizations/garden-log/uploads";
-  const uploadBody = { feature_id: "unlimited", filename, mime_type: "image/png", size_bytes: 68 };
-  assert.equal((await fixture.call(uploadPath, { cookie: member.cookie, body: { ...uploadBody, mime_type: "text/plain" }, headers: { "idempotency-key": "t-log-01-flow-upload-invalid" } })).status, 400);
-  assert.equal((await fixture.call(uploadPath, { cookie: member.cookie, body: { ...uploadBody, size_bytes: 5 * 1024 * 1024 + 1 }, headers: { "idempotency-key": "t-log-01-flow-upload-too-large" } })).status, 400);
-  assert.equal((await fixture.call("/api/v1/organizations/garden-other/uploads", { cookie: member.cookie, body: uploadBody, headers: { "idempotency-key": "t-log-01-flow-upload-denied" } })).status, 403);
-  assert.equal((await fixture.call(uploadPath, { cookie: member.cookie, body: uploadBody, headers: { "idempotency-key": "t-log-01-flow-upload" } })).status, 201);
+async function uploadWithRejections(fixture, member, filename) {
+  const path = `/api/v1/organizations/${organizationId}/uploads`;
+  const body = { feature_id: "unlimited", filename, mime_type: "image/png", size_bytes: 68 };
+  await expectRejected(fixture, 400, path, { cookie: member.cookie, body: { ...body, mime_type: "text/plain" }, headers: { "idempotency-key": "t-log-01-flow-upload-invalid" } });
+  await expectRejected(fixture, 400, path, { cookie: member.cookie, body: { ...body, size_bytes: 5 * 1024 * 1024 + 1 }, headers: { "idempotency-key": "t-log-01-flow-upload-too-large" } });
+  await expectRejected(fixture, 403, "/api/v1/organizations/garden-other/uploads", { cookie: member.cookie, body, headers: { "idempotency-key": "t-log-01-flow-upload-denied" } });
+  assert.equal((await fixture.call(path, { cookie: member.cookie, body, headers: { "idempotency-key": "t-log-01-flow-upload" } })).status, 201);
+}
 
-  const aiPath = "/api/v1/organizations/garden-log/ai-runs";
-  const aiBody = { feature_id: "mail", input: { message: marker } };
-  assert.equal((await fixture.call(aiPath, { cookie: owner.cookie, body: { ...aiBody, input: { ...aiBody.input, provider_id: marker } }, headers: { "idempotency-key": "t-log-01-flow-ai-invalid" } })).status, 400);
-  assert.equal((await fixture.call(aiPath, { cookie: owner.cookie, rawBody: " ".repeat(128 * 1024) + JSON.stringify(aiBody), headers: { "idempotency-key": "t-log-01-flow-ai-oversized" } })).status, 400);
-  assert.equal((await fixture.call("/api/v1/organizations/garden-other/ai-runs", { cookie: owner.cookie, body: aiBody, headers: { "idempotency-key": "t-log-01-flow-ai-denied" } })).status, 403);
-  const accepted = await fixture.call(aiPath, { cookie: owner.cookie, body: aiBody, headers: { "idempotency-key": "t-log-01-flow-ai-accept" } });
+async function acceptRun(fixture, owner, body, idempotencyKey) {
+  const accepted = await fixture.call(`/api/v1/organizations/${organizationId}/ai-runs`, { cookie: owner.cookie, body, headers: { "idempotency-key": idempotencyKey } });
   assert.equal(accepted.status, 202);
-  const { run_id: runId } = await accepted.json();
-  assert.equal((await fixture.call(aiPath, { cookie: owner.cookie, body: { feature_id: "mail", input: { message: `${marker}-別入力` } }, headers: { "idempotency-key": "t-log-01-flow-ai-accept" } })).status, 409);
-  assert.equal((await fixture.call(aiPath, { cookie: owner.cookie, body: aiBody, headers: { "idempotency-key": "t-log-01-flow-ai-over-limit" } })).status, 429);
-  await completeRunSynthetically(fixture.database, runId, owner.userId);
-  assert.match(await fixture.readEvents(`/api/v1/ai-runs/${runId}/events`, owner.cookie), /event: completed/u);
-  assert.equal((await fixture.call(`/api/v1/ai-runs/${runId}`, { cookie: member.cookie })).status, 403);
-  assert.equal((await fixture.call(`/api/v1/ai-runs/${runId}/events`, { cookie: member.cookie })).status, 403);
+  return (await accepted.json()).run_id;
+}
 
-  assert.equal((await fixture.call(`/api/v1/organizations/garden-log/members/${memberRow.id}`, {
+async function runAiWithRejections(fixture, owner, member, marker) {
+  const path = `/api/v1/organizations/${organizationId}/ai-runs`;
+  const body = { feature_id: "mail", input: { message: marker } };
+  await expectRejected(fixture, 400, path, { cookie: owner.cookie, body: { ...body, input: { ...body.input, provider_id: marker } }, headers: { "idempotency-key": "t-log-01-flow-ai-invalid" } });
+  await expectRejected(fixture, 400, path, { cookie: owner.cookie, rawBody: " ".repeat(128 * 1024) + JSON.stringify(body), headers: { "idempotency-key": "t-log-01-flow-ai-oversized" } });
+  await expectRejected(fixture, 403, "/api/v1/organizations/garden-other/ai-runs", { cookie: owner.cookie, body, headers: { "idempotency-key": "t-log-01-flow-ai-denied" } });
+  const failedRunId = await acceptRun(fixture, owner, body, "t-log-01-flow-ai-failed");
+  await expectRejected(fixture, 409, path, { cookie: owner.cookie, body: { feature_id: "mail", input: { message: `${marker}-別入力` } }, headers: { "idempotency-key": "t-log-01-flow-ai-failed" } });
+  await expectRejected(fixture, 429, path, { cookie: owner.cookie, body, headers: { "idempotency-key": "t-log-01-flow-ai-over-limit" } });
+  await finishRun(fixture.database, failedRunId, owner.userId, "failed");
+  assert.match(await fixture.readEvents(`/api/v1/ai-runs/${failedRunId}/events`, owner.cookie), /event: failed/u);
+  const completedRunId = await acceptRun(fixture, owner, body, "t-log-01-flow-ai-completed");
+  await finishRun(fixture.database, completedRunId, owner.userId, "completed");
+  assert.match(await fixture.readEvents(`/api/v1/ai-runs/${completedRunId}/events`, owner.cookie), /event: completed/u);
+  await expectRejected(fixture, 403, `/api/v1/ai-runs/${completedRunId}`, { cookie: member.cookie });
+  await expectRejected(fixture, 403, `/api/v1/ai-runs/${completedRunId}/events`, { cookie: member.cookie });
+  return completedRunId;
+}
+
+async function runObservedFlow(t) {
+  const fixture = await createObservedFixture(t);
+  const randomParts = { body: crypto.randomUUID(), filename: crypto.randomUUID(), ownerPassword: crypto.randomUUID(), memberPassword: crypto.randomUUID() };
+  const marker = `T-LOG-01本文目印-${randomParts.body}`;
+  const filename = `t-log-01-目印-${randomParts.filename}.png`;
+  const ownerPassword = `t-log-01-owner-password-${randomParts.ownerPassword}`;
+  const memberPassword = `t-log-01-member-password-${randomParts.memberPassword}`;
+
+  const owner = await fixture.register("t-log-01-owner@example.test", ownerPassword);
+  await joinAsOwner(fixture.database, owner.userId);
+  const member = await fixture.register("t-log-01-member@example.test", memberPassword);
+  await expectRejected(fixture, 400, "/api/auth/verify-email", { body: { token: member.verificationToken, returnTo: "/login" } });
+  await expectRejected(fixture, 401, "/api/auth/sign-in/email", { body: { email: "t-log-01-member@example.test", password: `${memberPassword}-wrong` } });
+  const { invitationToken, membershipId } = await inviteAndAccept(fixture, owner, member, marker);
+  await uploadWithRejections(fixture, member, filename);
+  const runId = await runAiWithRejections(fixture, owner, member, marker);
+  assert.equal((await fixture.call(`/api/v1/organizations/${organizationId}/members/${membershipId}`, {
     method: "DELETE", cookie: member.cookie, body: { operationId: "t-log-01-flow-leave" },
   })).status, 200);
   await fixture.database.prepare("UPDATE session SET updated_at=? WHERE user_id=?").bind(Date.now() - 14 * 86_400_000, owner.userId).run();
-  assert.equal((await fixture.call(`/api/v1/ai-runs/${runId}`, { cookie: owner.cookie })).status, 401);
+  await expectRejected(fixture, 401, `/api/v1/ai-runs/${runId}`, { cookie: owner.cookie });
 
   const secrets = {
     body: marker,
+    bodyRandomPart: randomParts.body,
     filename,
-    ownerSessionCookie: cookieValue(owner.cookie),
-    memberSessionCookie: cookieValue(member.cookie),
+    filenameRandomPart: randomParts.filename,
+    ownerSessionCookie: owner.cookie.slice(sessionCookieName.length + 1),
+    ownerSessionToken: owner.sessionToken,
+    memberSessionCookie: member.cookie.slice(sessionCookieName.length + 1),
+    memberSessionToken: member.sessionToken,
     invitationToken,
     ownerVerificationToken: owner.verificationToken,
     memberVerificationToken: member.verificationToken,
     ownerPassword,
+    ownerPasswordRandomPart: randomParts.ownerPassword,
     memberPassword,
+    memberPasswordRandomPart: randomParts.memberPassword,
   };
   return { fixture, secrets };
 }
 
-test("T-LOG-01 登録から AI 実行・失敗要求までのログ・エラー応答・SSE・監査ログに本文・ファイル名・Token・パスワードが出ない", async (t) => {
+async function injectLeak(fixture, source, value) {
+  if (source === "console") {
+    console.error(new Error(`synthetic leak ${value}`));
+  } else if (source === "request-url") {
+    fixture.log.observeRequest("GET", `${origin}/api/synthetic?value=${encodeURIComponent(value)}`);
+  } else if (source === "error-response") {
+    await fixture.log.observeResponse("/api/synthetic", new Response(JSON.stringify({ code: "SYNTHETIC" }), { status: 400, headers: { "x-synthetic": encodeURIComponent(value) } }));
+  } else if (source === "sse") {
+    await fixture.log.observeEvents("/api/synthetic/events", new Response(`id: 9\nevent: failed\ndata: ${JSON.stringify({ value })}\n\n`, { headers: { "content-type": "text/event-stream" } }));
+  } else {
+    await fixture.database.prepare("INSERT INTO audit_logs (id, organization_id, actor_user_id, action, target_type, target_id, result, created_at_ms) VALUES (?, ?, NULL, 'synthetic.leak', 'synthetic', ?, 'success', ?)")
+      .bind(crypto.randomUUID(), organizationId, value, Date.now()).run();
+  }
+}
+
+async function removeInjectedLeak(fixture, observedCount) {
+  fixture.log.entries.length = observedCount;
+  await fixture.database.prepare("DELETE FROM audit_logs WHERE action = 'synthetic.leak'").run();
+}
+
+test("T-LOG-01 登録から AI 実行・失敗要求までのログ・要求 URL・エラー応答・SSE・監査ログに本文・ファイル名・Token・パスワードが出ず、出せば検出する", async (t) => {
   const { fixture, secrets } = await runObservedFlow(t);
   const observations = await fixture.observations();
-  const counts = Object.fromEntries(["console", "error-response", "sse", "audit-log"].map((source) => [source, observations.filter((entry) => entry.source === source).length]));
-  assert.equal(counts["error-response"], 16);
-  assert.equal(counts.sse, 1);
   assert.deepEqual(
-    (await fixture.database.prepare("SELECT action FROM audit_logs ORDER BY created_at_ms").all()).results.map((row) => row.action).sort(),
-    ["membership.left", "membership.role_changed"],
+    observations.filter((entry) => entry.source === "error-response").map((entry) => entry.label.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/gu, ":id")),
+    [
+      "400 /api/auth/verify-email",
+      "401 /api/auth/sign-in/email",
+      "403 /api/v1/organizations/garden-log/invitations",
+      "400 /api/v1/organizations/garden-log/invitations",
+      "403 /api/v1/invitations/:id/accept",
+      "400 /api/v1/organizations/garden-log/uploads",
+      "400 /api/v1/organizations/garden-log/uploads",
+      "403 /api/v1/organizations/garden-other/uploads",
+      "400 /api/v1/organizations/garden-log/ai-runs",
+      "400 /api/v1/organizations/garden-log/ai-runs",
+      "403 /api/v1/organizations/garden-other/ai-runs",
+      "409 /api/v1/organizations/garden-log/ai-runs",
+      "429 /api/v1/organizations/garden-log/ai-runs",
+      "403 /api/v1/ai-runs/:id",
+      "403 /api/v1/ai-runs/:id/events",
+      "401 /api/v1/ai-runs/:id",
+    ],
   );
+  assert.equal(observations.filter((entry) => entry.source === "sse").length, 2);
+  const auditActions = new Set(observations.filter((entry) => entry.source === "audit-log").map((entry) => entry.label));
+  assert.ok(auditActions.has("membership.role_changed") && auditActions.has("membership.left"), [...auditActions].join(","));
   assert.deepEqual(findLeaks(observations, secrets), []);
-});
 
-test("T-LOG-01 目印をどの観測先に1か所出しても走査が検出する", async (t) => {
-  const { fixture, secrets } = await runObservedFlow(t);
+  const observedCount = fixture.log.entries.length;
+  for (const source of sources) {
+    for (const [name, value] of Object.entries(secrets)) {
+      await t.test(`${source} に ${name} を1か所出すと検出する`, async () => {
+        await injectLeak(fixture, source, value);
+        const leaks = findLeaks(await fixture.observations(), secrets);
+        await removeInjectedLeak(fixture, observedCount);
+        assert.ok(leaks.some((leak) => leak.secret === name), JSON.stringify(leaks));
+        assert.deepEqual([...new Set(leaks.map((leak) => leak.source))], [source]);
+      });
+    }
+  }
   assert.deepEqual(findLeaks(await fixture.observations(), secrets), []);
-  const organization = "garden-log";
-  await fixture.database.prepare("INSERT INTO audit_logs (id, organization_id, actor_user_id, action, target_type, target_id, result, created_at_ms) VALUES (?, ?, NULL, 'synthetic.leak', 'file', ?, 'success', ?)")
-    .bind(crypto.randomUUID(), organization, secrets.filename, Date.now()).run();
-  console.warn("synthetic leak", { cookie: secrets.ownerSessionCookie });
-  fixture.errorResponses.push({ source: "error-response", label: "synthetic", text: JSON.stringify({ code: "SYNTHETIC", message: secrets.body }) });
-  fixture.sseStreams.push({ source: "sse", label: "synthetic", text: `id: 9\nevent: failed\ndata: ${JSON.stringify({ token: secrets.invitationToken })}\n\n` });
-  const leaks = findLeaks(await fixture.observations(), secrets);
-  assert.deepEqual(
-    leaks.map(({ source, secret }) => `${source}:${secret}`).sort(),
-    ["audit-log:filename", "console:ownerSessionCookie", "error-response:body", "sse:invitationToken"],
-  );
-  assert.deepEqual(findLeaks([{ source: "console", label: "encoded", text: encodeURIComponent(secrets.body) }], { body: secrets.body }).length, 1);
 });
