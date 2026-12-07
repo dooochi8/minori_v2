@@ -13,6 +13,7 @@ const password = "local-only-link-return-password";
 const gardenId = "garden-link";
 const flowCount = 20;
 const requiredSuccesses = 19;
+const sessionCookieName = "better-auth.session_token";
 
 async function createFixture(t) {
   const name = `link-return-${crypto.randomUUID()}`;
@@ -91,7 +92,9 @@ async function register(fixture, email, source) {
 
 async function signIn(fixture, email, source) {
   const response = await fixture.call("/api/auth/sign-in/email", { body: { email, password }, source });
-  const cookie = response.ok ? response.headers.get("set-cookie")?.split(";")[0] : undefined;
+  const cookie = response.headers.getSetCookie()
+    .map((header) => header.split(";")[0])
+    .find((pair) => pair.startsWith(`${sessionCookieName}=`));
   return { status: response.status, cookie };
 }
 
@@ -102,13 +105,17 @@ async function verifyThroughLink(fixture, email, returnTo) {
   });
 }
 
+async function createVerifiedUser(fixture, email, source) {
+  await register(fixture, email, source);
+  assert.equal((await verifyThroughLink(fixture, email, "/")).status, 200, `${email} verified`);
+  const session = await signIn(fixture, email, source);
+  assert.ok(session.cookie, `${email} signed in`);
+  return session.cookie;
+}
+
 async function createVerifiedOwner(fixture) {
   const email = "link-owner@example.test";
-  const source = "198.51.100.200";
-  await register(fixture, email, source);
-  assert.equal((await verifyThroughLink(fixture, email, "/")).status, 200);
-  const session = await signIn(fixture, email, source);
-  assert.ok(session.cookie, "owner signed in");
+  const cookie = await createVerifiedUser(fixture, email, "198.51.100.200");
   const user = await fixture.database.prepare("SELECT id FROM user WHERE email = ?").bind(email).first();
   const now = Date.now();
   const memberId = `${gardenId}-${user.id}`;
@@ -118,7 +125,7 @@ async function createVerifiedOwner(fixture) {
     fixture.database.prepare("INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES (?, ?, ?, ?, ?)").bind(memberId, gardenId, user.id, "owner", now),
     fixture.database.prepare("INSERT INTO membership_states (member_id, organization_id, user_id, status, version, created_at_ms, updated_at_ms) VALUES (?, ?, ?, 'active', 1, ?, ?)").bind(memberId, gardenId, user.id, now, now),
   ]);
-  return session.cookie;
+  return cookie;
 }
 
 async function invite(fixture, ownerCookie, email, operationId) {
@@ -137,79 +144,93 @@ async function accept(fixture, invitationId, token, cookie, operationId) {
 
 async function gardensOf(fixture, cookie) {
   const response = await fixture.call("/api/v1/organizations", { cookie });
-  if (response.status !== 200) return [];
+  assert.equal(response.status, 200, "園の一覧を取得できる");
   return (await response.json()).organizations.map((garden) => garden.id);
 }
 
-async function runLinkReturnFlow(fixture, ownerCookie, index) {
+function invitationIdFromReturnPath(continueTo) {
+  const match = /^\/invitation\/([^/?#]+)$/.exec(continueTo);
+  return match === null ? null : decodeURIComponent(match[1]);
+}
+
+async function runLinkReturnFlow(fixture, ownerCookie, index, recordAttempt) {
   const email = `link-flow-${index}@example.test`;
   const source = `198.51.100.${index}`;
   const invitationId = await invite(fixture, ownerCookie, email, `link-flow-invite-${index}-0603`);
   const invitation = invitationMailFor(fixture, invitationId);
-  const invitationPath = `/invitation/${invitationId}`;
 
   await register(fixture, email, source);
   const unverified = await signIn(fixture, email, source);
-  const verified = await verifyThroughLink(fixture, email, invitationPath);
-  if (verified.status !== 200) return false;
-  const { continueTo } = await verified.json();
-  if (continueTo !== invitationPath) return false;
+  recordAttempt(`flow ${index}: 確認前のログイン`, unverified.cookie === undefined);
+
+  const verified = await verifyThroughLink(fixture, email, `/invitation/${invitationId}`);
+  if (verified.status !== 200) return { ok: false, step: "verify", status: verified.status };
+  const returnedInvitationId = invitationIdFromReturnPath((await verified.json()).continueTo);
+  if (returnedInvitationId !== invitationId) return { ok: false, step: "return", status: verified.status };
 
   const session = await signIn(fixture, email, source);
-  if (!session.cookie) return false;
-  const accepted = await accept(fixture, invitationId, invitation.token, session.cookie, `link-flow-accept-${index}-0603`);
-  if (accepted.status !== 200) return false;
-  return { joined: (await gardensOf(fixture, session.cookie)).includes(gardenId), unverified };
+  if (!session.cookie) return { ok: false, step: "sign-in", status: session.status };
+  const accepted = await accept(fixture, returnedInvitationId, invitation.token, session.cookie, `link-flow-accept-${index}-0603`);
+  if (accepted.status !== 200) return { ok: false, step: "accept", status: accepted.status };
+  if (!(await gardensOf(fixture, session.cookie)).includes(gardenId)) return { ok: false, step: "garden-list", status: 200 };
+  return { ok: true };
+}
+
+async function assertForbiddenForAccount(response, message) {
+  assert.equal(response.status, 403, message);
+  assert.equal((await response.json()).state, "invalid_or_wrong_account", message);
 }
 
 test("T-LINK-01 招待→登録→メール確認→元の招待の受け入れが20回中19回以上成功し、迂回は0件", async (t) => {
   const fixture = await createFixture(t);
   const ownerCookie = await createVerifiedOwner(fixture);
+  const attempts = [];
+  const recordAttempt = (name, rejected) => attempts.push({ name, rejected });
 
-  let successes = 0;
-  let bypasses = 0;
+  const failures = [];
   for (let index = 1; index <= flowCount; index += 1) {
-    const outcome = await runLinkReturnFlow(fixture, ownerCookie, index);
-    if (outcome === false) continue;
-    if (outcome.unverified.cookie !== undefined) bypasses += 1;
-    if (outcome.joined) successes += 1;
+    const outcome = await runLinkReturnFlow(fixture, ownerCookie, index, recordAttempt);
+    if (!outcome.ok) failures.push({ flow: index, step: outcome.step, status: outcome.status });
   }
 
-  const strangerEmail = "link-stranger@example.test";
-  await register(fixture, strangerEmail, "198.51.100.101");
-  assert.equal((await verifyThroughLink(fixture, strangerEmail, "/")).status, 200);
-  const stranger = await signIn(fixture, strangerEmail, "198.51.100.101");
-  assert.ok(stranger.cookie);
+  const stranger = await createVerifiedUser(fixture, "link-stranger@example.test", "198.51.100.101");
   const otherRecipientId = await invite(fixture, ownerCookie, "link-other-recipient@example.test", "link-bypass-other-0603");
-  const otherRecipient = invitationMailFor(fixture, otherRecipientId);
-  const strangerAccept = await accept(fixture, otherRecipientId, otherRecipient.token, stranger.cookie, "link-bypass-stranger-0603");
-  if (strangerAccept.status === 200) bypasses += 1;
-  assert.equal(strangerAccept.status, 403, "別のメールの利用者は受け入れられない");
+  const strangerAccept = await accept(fixture, otherRecipientId, invitationMailFor(fixture, otherRecipientId).token, stranger, "link-bypass-stranger-0603");
+  recordAttempt("別のメールの利用者による受け入れ", strangerAccept.status !== 200);
+  await assertForbiddenForAccount(strangerAccept, "別のメールの利用者は受け入れられない");
+  assert.equal((await gardensOf(fixture, stranger)).includes(gardenId), false);
 
   const pendingEmail = "link-pending@example.test";
+  const pendingSource = "198.51.100.102";
   const pendingId = await invite(fixture, ownerCookie, pendingEmail, "link-bypass-pending-0603");
-  const pendingInvitation = invitationMailFor(fixture, pendingId);
-  await register(fixture, pendingEmail, "198.51.100.102");
-  const pendingSignIn = await signIn(fixture, pendingEmail, "198.51.100.102");
-  if (pendingSignIn.cookie !== undefined) bypasses += 1;
+  const pendingToken = invitationMailFor(fixture, pendingId).token;
+  await register(fixture, pendingEmail, pendingSource);
+  const pendingSignIn = await signIn(fixture, pendingEmail, pendingSource);
+  recordAttempt("確認前のログイン（招待あり）", pendingSignIn.cookie === undefined);
   assert.equal(pendingSignIn.cookie, undefined, "未確認のままではログインできない");
-  const pendingAccept = await accept(fixture, pendingId, pendingInvitation.token, undefined, "link-bypass-unverified-0603");
-  if (pendingAccept.status === 200) bypasses += 1;
-  assert.equal(pendingAccept.status, 401, "未確認のままでは受け入れられない");
+  assert.ok([401, 403].includes(pendingSignIn.status), `未確認のログインは ${pendingSignIn.status}`);
+  assert.equal((await verifyThroughLink(fixture, pendingEmail, `/invitation/${pendingId}`)).status, 200);
+  const pendingSession = await signIn(fixture, pendingEmail, pendingSource);
+  assert.ok(pendingSession.cookie);
+  await fixture.database.prepare("UPDATE user SET email_verified = 0 WHERE email = ?").bind(pendingEmail).run();
+  const unverifiedAccept = await accept(fixture, pendingId, pendingToken, pendingSession.cookie, "link-bypass-unverified-0603");
+  recordAttempt("未確認のセッションによる受け入れ", unverifiedAccept.status !== 200);
+  assert.equal(unverifiedAccept.status, 401, "未確認のセッションでは受け入れられない");
+  assert.equal((await unverifiedAccept.json()).code, "VERIFIED_SESSION_REQUIRED");
+  await fixture.database.prepare("UPDATE user SET email_verified = 1 WHERE email = ?").bind(pendingEmail).run();
+  assert.equal((await gardensOf(fixture, pendingSession.cookie)).includes(gardenId), false);
 
   const revokedEmail = "link-revoked@example.test";
   const revokedId = await invite(fixture, ownerCookie, revokedEmail, "link-bypass-revoked-0603");
-  const revokedInvitation = invitationMailFor(fixture, revokedId);
+  const revokedToken = invitationMailFor(fixture, revokedId).token;
   const revoke = await fixture.call(`/api/v1/invitations/${revokedId}`, { method: "DELETE", cookie: ownerCookie, operationId: "link-bypass-revoke-0603" });
   assert.equal(revoke.status, 200);
-  await register(fixture, revokedEmail, "198.51.100.103");
-  assert.equal((await verifyThroughLink(fixture, revokedEmail, `/invitation/${revokedId}`)).status, 200);
-  const revokedRecipient = await signIn(fixture, revokedEmail, "198.51.100.103");
-  assert.ok(revokedRecipient.cookie);
-  const revokedAccept = await accept(fixture, revokedId, revokedInvitation.token, revokedRecipient.cookie, "link-bypass-revoked-accept-0603");
-  if (revokedAccept.status === 200) bypasses += 1;
-  assert.notEqual(revokedAccept.status, 200, "取り消し済みの招待は受け入れられない");
-  assert.equal((await gardensOf(fixture, revokedRecipient.cookie)).includes(gardenId), false);
+  const revokedRecipient = await createVerifiedUser(fixture, revokedEmail, "198.51.100.103");
+  const revokedAccept = await accept(fixture, revokedId, revokedToken, revokedRecipient, "link-bypass-revoked-accept-0603");
+  recordAttempt("取り消し済みの招待の受け入れ", revokedAccept.status !== 200);
+  assert.equal(revokedAccept.status, 409, "取り消し済みの招待は受け入れられない");
+  assert.equal((await revokedAccept.json()).state, "revoked");
+  assert.equal((await gardensOf(fixture, revokedRecipient)).includes(gardenId), false);
 
   const resentEmail = "link-resent@example.test";
   const resentId = await invite(fixture, ownerCookie, resentEmail, "link-bypass-resent-0603");
@@ -220,22 +241,20 @@ test("T-LINK-01 招待→登録→メール確認→元の招待の受け入れ�
   assert.equal(resend.status, 202);
   const freshToken = invitationMailFor(fixture, resentId).token;
   assert.notEqual(freshToken, staleToken);
-  await register(fixture, resentEmail, "198.51.100.104");
-  assert.equal((await verifyThroughLink(fixture, resentEmail, `/invitation/${resentId}`)).status, 200);
-  const resentRecipient = await signIn(fixture, resentEmail, "198.51.100.104");
-  assert.ok(resentRecipient.cookie);
-  const staleAccept = await accept(fixture, resentId, staleToken, resentRecipient.cookie, "link-bypass-stale-accept-0603");
-  if (staleAccept.status === 200) bypasses += 1;
-  assert.equal(staleAccept.status, 403, "再送前の古い招待は受け入れられない");
-  assert.equal((await gardensOf(fixture, resentRecipient.cookie)).includes(gardenId), false);
-  assert.equal((await accept(fixture, resentId, freshToken, resentRecipient.cookie, "link-bypass-fresh-accept-0603")).status, 200);
+  const resentRecipient = await createVerifiedUser(fixture, resentEmail, "198.51.100.104");
+  const staleAccept = await accept(fixture, resentId, staleToken, resentRecipient, "link-bypass-stale-accept-0603");
+  recordAttempt("再送前の古い招待の受け入れ", staleAccept.status !== 200);
+  await assertForbiddenForAccount(staleAccept, "再送前の古い招待は受け入れられない");
+  assert.equal((await gardensOf(fixture, resentRecipient)).includes(gardenId), false);
+  assert.equal((await accept(fixture, resentId, freshToken, resentRecipient, "link-bypass-fresh-accept-0603")).status, 200);
 
+  const successes = flowCount - failures.length;
   const members = await fixture.database
     .prepare("SELECT COUNT(*) AS count FROM membership_states WHERE organization_id = ? AND status = 'active'")
     .bind(gardenId)
     .first();
-  assert.equal(members.count, 1 + successes + 1);
-  assert.equal(bypasses, 0, "認可の迂回は0件");
-  assert.ok(successes >= requiredSuccesses, `${successes}/${flowCount} 回成功（下限 ${requiredSuccesses}）`);
-  assert.equal(successes, flowCount, "ローカルでは20回すべて成功する");
+  assert.equal(members.count, 1 + successes + 1, "owner・成功した回・再送後の招待の分だけ所属する");
+  assert.deepEqual(attempts.filter((attempt) => !attempt.rejected).map((attempt) => attempt.name), [], "認可の迂回は0件");
+  assert.ok(successes >= requiredSuccesses, `${successes}/${flowCount} 回成功（下限 ${requiredSuccesses}）: ${JSON.stringify(failures)}`);
+  assert.deepEqual(failures, [], "ローカルでは20回すべて成功する");
 });
