@@ -34,6 +34,10 @@ async function expectNoticeNamesPendingApps(page, expect, label) {
   for (const card of pending) {
     expect(noticeText.includes(card.name), `${label}: 告知に「${card.readiness}」のApp「${card.name}」の名前がない`);
   }
+  const clipped = await notice.evaluate((element) => [element, ...element.querySelectorAll("strong, p")]
+    .filter((part) => part.scrollHeight > part.clientHeight + 1 || part.scrollWidth > part.clientWidth + 1)
+    .map((part) => part.tagName.toLowerCase()));
+  expect(clipped.length === 0, `${label}: 告知の文が枠で切れている（${clipped.join("、")}）`);
 }
 
 export default async function homeCompactGarden({ page, step, login, seed, expect }) {
@@ -55,8 +59,10 @@ export default async function homeCompactGarden({ page, step, login, seed, expec
       const navigationTop = bottomNavigation && getComputedStyle(bottomNavigation).display !== "none"
         ? bottomNavigation.getBoundingClientRect().top
         : window.innerHeight;
-      return { bottom: title.getBoundingClientRect().bottom, visibleBottom: Math.min(window.innerHeight, navigationTop) };
+      const noticeBottom = document.querySelector(".home-hero__note")?.getBoundingClientRect().bottom ?? Number.POSITIVE_INFINITY;
+      return { bottom: title.getBoundingClientRect().bottom, top: title.getBoundingClientRect().top, noticeBottom, visibleBottom: Math.min(window.innerHeight, navigationTop) };
     });
+    expect(measured.noticeBottom <= measured.top, `${viewport.name}: 告知が AI App のカード名に重なる（告知の下端 ${Math.round(measured.noticeBottom)}px / カード名の上端 ${Math.round(measured.top)}px）`);
     expect(measured.bottom <= measured.visibleBottom, `${viewport.name}: 最初の画面に AI App のカード名が入らない（カード名の下端 ${Math.round(measured.bottom)}px / 見える範囲の下端 ${Math.round(measured.visibleBottom)}px）`);
     await step(`home › 園が1つの利用者を ${viewport.name} で開く → 園は1行、告知「${noticeText}」と準備中のApp名が出たまま、AI Appのカード名が最初の画面に入る`, { screen: "home", fullPage: false });
   }

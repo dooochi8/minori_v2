@@ -614,7 +614,7 @@ input:disabled {
 .settings-heading h1,
 .session-entry h1 { max-width: none; overflow-wrap: anywhere; color: var(--app-heading); font-size: clamp(2rem, 4.5vw, 4.2rem); line-height: 1.16; letter-spacing: -0.045em; }
 .settings-heading > p:last-child { max-width: 38rem; margin: 1rem 0 0; color: var(--app-muted); line-height: 1.75; }
-.home-hero > div > p:last-child { max-width: 38rem; margin: 0.5rem 0 0; color: var(--app-muted); font-size: 0.875rem; line-height: 1.6; }
+.home-hero__lead { max-width: 38rem; margin: 0.5rem 0 0; color: var(--app-muted); font-size: 0.875rem; line-height: 1.6; }
 .home-hero .eyebrow { margin-bottom: 0.5rem; }
 .home-hero__note { padding: 0.85rem; border: 1px solid var(--app-line); border-radius: 1rem; background: var(--app-highlight); }
 .home-hero .home-hero__note p { margin: 0; color: var(--app-muted); font-size: 0.8125rem; line-height: 1.6; }
@@ -734,7 +734,7 @@ button:active:not(:disabled),
   .app-topbar { grid-template-columns: minmax(0, 1fr) auto; }
   /* The current destination remains labeled in the bottom navigation. */
   .app-topbar p { display: none; }
-  .home-hero > div > p:last-child { display: none; }
+  .home-hero__lead { display: none; }
   .home-hero__note { margin-top: 0.75rem; padding: 0.65rem 0.75rem; }
   .home-hero .home-hero__note p { line-height: 1.5; }
   .app-section { margin-top: 1.25rem; }
