@@ -28,10 +28,10 @@
     "drive:ci": "node scripts/verify-app.mjs suite",
     "feature-map": "node scripts/feature-map.mjs",
     "test": "pnpm test:root && pnpm test:api && pnpm test:db",
-    "test:root": "pnpm check:history && pnpm typegen && tsc -b && node --test tests/*.test.mjs",
-    "test:api": "pnpm typegen && tsc -b && pnpm --filter @minori/api test",
+    "test:root": "pnpm check:history && pnpm typegen && tsc -b && node scripts/test-floor.mjs root -- node --test tests/*.test.mjs",
+    "test:api": "pnpm typegen && tsc -b && node scripts/test-floor.mjs api -- pnpm --filter @minori/api test",
     "test:api:shard": "pnpm typegen && tsc -b && pnpm --filter @minori/api test:shard",
-    "test:db": "pnpm --filter @minori/db test",
+    "test:db": "node scripts/test-floor.mjs db -- pnpm --filter @minori/db test",
     "verify": "pnpm check:history && pnpm lint && pnpm check:boundaries && pnpm check:harness && pnpm typecheck && pnpm test && pnpm build"
   },
   "devDependencies": {

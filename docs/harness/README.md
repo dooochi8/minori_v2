@@ -17,6 +17,7 @@
 | プロパティテスト | `tests/*-property.test.mjs`、`apps/api/tests/invitation-property.test.mjs` | 重要フローの不変条件をランダムな操作列で検査（[説明](property-testing.md)） | 反例を最小化して表示 |
 | 状態遷移図 | [state-charts/](state-charts/) | 利用者から見たAI実行・オフライン下書き・招待の状態 | 図の状態・辺をコードと照合 |
 | モデル検査の提案 | [model-checking.md](model-checking.md) | TLA+ 等の費用対効果と段階（未実装） | — |
+| テスト件数の下限 | [test-floor.json](../../test-floor.json)、`scripts/test-floor.mjs` | `pnpm test:root`・`test:api`・`test:db` の成功件数を下限と比べ、下回るか skip・todo があれば失敗する（手順は [verification.md](../verification.md#テスト件数の下限)） | `tests/test-floor.test.mjs` |
 | エージェント向け文書の棚卸し | [agent-claims.json](agent-claims.json)、`scripts/agent-text-inventory.mjs`（`.artifacts/agent-text-inventory/` に表を書く） | AGENTS.md の文ごとの分類と検査先、文書・スキルのバイト数と静的な到達性 | `tests/agent-rules.test.mjs` |
 
 ## 流れ
