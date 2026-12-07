@@ -11,8 +11,8 @@
 | 段階1（制約） | PR #222 で `harness-check`・oxlint・境界検査を導入。既存違反の掃除と hooks・timers の refactor が並行中 | baseline が十分に縮むまでは、エージェントが既存の悪い形を真似る余地が残る |
 | 段階2（検証） | HIRANO-502 で機能マップ、ランタイム検証ドライバ、PR検証成果物、プロパティテストを導入中 | 検証が操作できる画面は限られる（招待・メール確認・AI実行の成功は未対応） |
 | CI | GitHub Actions 1 job、上限20分、`pnpm verify` 相当 | 並列で PR が増えると待ち時間と Actions 分数が増える |
-| GitHub プラン | 2026-11-15 時点：Free、private。branch protection を設定できない。追記（2026-11-24）：2026-11-23 に GitHub Pro へ移り、private でも branch protection・ruleset を設定できる。main は未設定（`docs/development.md` 参照） | 2026-11-15 時点では、GitHub の自動マージ機能で必須チェックを強制できなかった。Pro では設定すれば強制できる。設定の変更は人間が決める |
-| 予算 | 2026-11-15 時点：追加予算0。追記（2026-11-24）：2026-11-23 以降は Actions の上限 $5、それ以外の追加予算は0 | 有料のファジング・録画・証跡保存サービスは使わない |
+| GitHub プラン | 2026-11-15 時点：Free、private。branch protection を設定できない。追記（2026-12-08）：2026-11-23 に GitHub Pro へ移り、private でも branch protection・ruleset を設定できる。main は 2026-11-24 時点で未設定（`docs/development.md` 参照） | 2026-11-15 時点では、GitHub の自動マージ機能で必須チェックを強制できなかった。Pro では設定すれば強制できる。設定の変更は人間が決める |
+| 予算 | 2026-11-15 時点：追加予算0。追記（2026-12-08）：2026-11-23 以降は Actions の上限 $5、それ以外の追加予算は0 | 有料のファジング・録画・証跡保存サービスは使わない |
 | 承認条件 | main へは PR 経由。merge・deploy・実費利用の既存承認条件を AGENTS.md が固定 | 自動マージは承認条件の変更であり、AGENTS.md の改訂を伴う |
 | リリース | Phase 0。リリースの定義・タグ運用がない | 「リリースごと」の起点をまず決める必要がある |
 
