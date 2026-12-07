@@ -82,7 +82,7 @@ export default function Home() {
         onRetry={gardens.refresh}
       />
 
-      <section className="app-section" aria-labelledby="apps-title">
+      <section className="app-section home-apps" aria-labelledby="apps-title">
         <div className="section-heading">
           <div>
             <p className="step-label">AI APPS</p>

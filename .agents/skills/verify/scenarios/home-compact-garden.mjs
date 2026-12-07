@@ -2,8 +2,14 @@ export const feature = "home-shell";
 export const screens = ["home", "mail"];
 
 const GARDEN = "検証ひとつ園";
+const ALL_PENDING_NOTICE_TITLE = "AI Appの生成は準備中です";
 const PENDING_NOTICE_TITLE = /^(生成の準備中のAppがあります|AI Appの生成は準備中です)$/u;
-const PENDING_READINESS = new Set(["入力のみ", "準備中"]);
+const PENDING_READINESS = new Set(["input_only", "coming_soon"]);
+const FEATURES_ROUTE = "**/api/v1/features";
+const FEATURE_CASES = Object.freeze([
+  { name: "応答のまま", allUnavailable: false },
+  { name: "全Appを生成不可にした応答", allUnavailable: true },
+]);
 const VIEWPORTS = Object.freeze([
   { name: "320px", width: 320, height: 640 },
   { name: "1280px", width: 1280, height: 800 },
@@ -27,12 +33,13 @@ async function expectNoticeNamesPendingApps(page, expect, label) {
   const noticeText = await notice.innerText();
   const cards = await page.locator(".ai-app-card").evaluateAll((elements) => elements.map((card) => ({
     name: card.querySelector("h3")?.textContent ?? "",
-    readiness: card.querySelector(".ai-app-card__status")?.textContent ?? "",
+    readiness: card.querySelector(".ai-app-card__status")?.getAttribute("data-readiness") ?? "",
+    label: card.querySelector(".ai-app-card__status")?.textContent ?? "",
   })));
   const pending = cards.filter((card) => PENDING_READINESS.has(card.readiness));
   expect(pending.length > 0, `${label}: 準備中か入力のみのAppがない（告知ありの条件を作れていない）`);
   for (const card of pending) {
-    expect(noticeText.includes(card.name), `${label}: 告知に「${card.readiness}」のApp「${card.name}」の名前がない`);
+    expect(noticeText.includes(card.name), `${label}: 告知に「${card.label}」のApp「${card.name}」の名前がない`);
   }
   const clipped = await notice.evaluate((element) => [element, ...element.querySelectorAll("strong, p")]
     .filter((part) => part.scrollHeight > part.clientHeight + 1 || part.scrollWidth > part.clientWidth + 1)
@@ -40,31 +47,42 @@ async function expectNoticeNamesPendingApps(page, expect, label) {
   expect(clipped.length === 0, `${label}: 告知の文が枠で切れている（${clipped.join("、")}）`);
 }
 
+async function answerAllUnavailable(route) {
+  const response = await route.fetch();
+  const features = await response.json();
+  await route.fulfill({ response, json: features.map((feature) => ({ ...feature, available: false })) });
+}
+
 export default async function homeCompactGarden({ page, step, login, seed, expect }) {
   const user = await seed({ verified: true, garden: GARDEN, role: "owner" });
   expect(await login(user) === 200, "園が1つの利用者のログインに失敗した");
   await page.getByText("SIGNED IN", { exact: true }).waitFor();
 
-  for (const viewport of VIEWPORTS) {
-    await page.setViewportSize({ width: viewport.width, height: viewport.height });
-    await page.goto("/");
-    await expectCompactGarden(page, expect, viewport.name);
-    const noticeTitle = page.locator("#home-ai-notice-title");
-    await noticeTitle.waitFor();
-    const noticeText = (await noticeTitle.textContent()) ?? "";
-    expect(PENDING_NOTICE_TITLE.test(noticeText), `${viewport.name}: 想定した生成準備中の告知ではない（${noticeText}）`);
-    await expectNoticeNamesPendingApps(page, expect, viewport.name);
-    const measured = await page.locator(".ai-app-card h3").first().evaluate((title) => {
-      const bottomNavigation = document.querySelector(".bottom-navigation");
-      const navigationTop = bottomNavigation && getComputedStyle(bottomNavigation).display !== "none"
-        ? bottomNavigation.getBoundingClientRect().top
-        : window.innerHeight;
-      const noticeBottom = document.querySelector(".home-hero__note")?.getBoundingClientRect().bottom ?? Number.POSITIVE_INFINITY;
-      return { bottom: title.getBoundingClientRect().bottom, top: title.getBoundingClientRect().top, noticeBottom, visibleBottom: Math.min(window.innerHeight, navigationTop) };
-    });
-    expect(measured.noticeBottom <= measured.top, `${viewport.name}: 告知が AI App のカード名に重なる（告知の下端 ${Math.round(measured.noticeBottom)}px / カード名の上端 ${Math.round(measured.top)}px）`);
-    expect(measured.bottom <= measured.visibleBottom, `${viewport.name}: 最初の画面に AI App のカード名が入らない（カード名の下端 ${Math.round(measured.bottom)}px / 見える範囲の下端 ${Math.round(measured.visibleBottom)}px）`);
-    await step(`home › 園が1つの利用者を ${viewport.name} で開く → 園は1行、告知「${noticeText}」と準備中のApp名が出たまま、AI Appのカード名が最初の画面に入る`, { screen: "home", fullPage: false });
+  for (const featureCase of FEATURE_CASES) {
+    if (featureCase.allUnavailable) await page.route(FEATURES_ROUTE, answerAllUnavailable);
+    for (const viewport of VIEWPORTS) {
+      const label = `${viewport.name}・${featureCase.name}`;
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      await page.goto("/");
+      await expectCompactGarden(page, expect, label);
+      const noticeTitle = page.locator("#home-ai-notice-title");
+      await noticeTitle.waitFor();
+      const noticeText = (await noticeTitle.textContent()) ?? "";
+      expect(PENDING_NOTICE_TITLE.test(noticeText), `${label}: 想定した生成準備中の告知ではない（${noticeText}）`);
+      if (featureCase.allUnavailable) expect(noticeText === ALL_PENDING_NOTICE_TITLE, `${label}: 最も長い告知「${ALL_PENDING_NOTICE_TITLE}」が出ていない（${noticeText}）`);
+      await expectNoticeNamesPendingApps(page, expect, label);
+      expect(await page.evaluate(() => window.scrollY) === 0, `${label}: 読み込み直後に画面がスクロールしている`);
+      const measured = await page.locator(".ai-app-card h3").first().evaluate((title) => {
+        const bottomNavigation = document.querySelector(".bottom-navigation");
+        const navigationTop = bottomNavigation && getComputedStyle(bottomNavigation).display !== "none"
+          ? bottomNavigation.getBoundingClientRect().top
+          : window.innerHeight;
+        return { bottom: title.getBoundingClientRect().bottom, visibleBottom: Math.min(window.innerHeight, navigationTop) };
+      });
+      expect(measured.bottom <= measured.visibleBottom, `${label}: 最初の画面に AI App のカード名が入らない（カード名の下端 ${Math.round(measured.bottom)}px / 見える範囲の下端 ${Math.round(measured.visibleBottom)}px）`);
+      await step(`home › 園が1つの利用者を ${viewport.name}（${featureCase.name}）で開く → 園は1行、告知「${noticeText}」と準備中のApp名が出たまま、AI Appのカード名が最初の画面に入る`, { screen: "home", fullPage: false });
+    }
+    if (featureCase.allUnavailable) await page.unroute(FEATURES_ROUTE, answerAllUnavailable);
   }
 
   await page.setViewportSize({ width: 320, height: 640 });

@@ -737,9 +737,9 @@ button:active:not(:disabled),
   .home-hero__lead { display: none; }
   .home-hero__note { margin-top: 0.75rem; padding: 0.65rem 0.75rem; }
   .home-hero .home-hero__note p { line-height: 1.5; }
-  .app-section { margin-top: 1.25rem; }
-  .section-heading { margin-bottom: 0.75rem; }
-  .section-count { display: none; }
+  .home-apps { margin-top: 1.25rem; }
+  .home-apps .section-heading { margin-bottom: 0.75rem; }
+  .home-apps .section-count { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
   .ai-app-grid { grid-template-columns: 1fr; }
   .ai-app-card { min-height: 13.5rem; padding: 1rem; }
   .ai-app-card__mark { width: 2.5rem; height: 2.5rem; }
