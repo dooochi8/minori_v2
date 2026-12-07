@@ -1087,7 +1087,9 @@
         "labels": [
           "利用する園を選択"
         ],
-        "ariaLabels": [],
+        "ariaLabels": [
+          "所属する園"
+        ],
         "links": []
       }
     },

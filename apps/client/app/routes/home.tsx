@@ -66,14 +66,11 @@ export default function Home() {
         <div className="home-hero__status" role="status">
           {aiStatus.notice === null ? null : (
             <div className="home-hero__note">
-              <span aria-hidden="true">葉</span>
-              <div>
-                <strong id="home-ai-notice-title" tabIndex={-1}>{aiStatus.notice.title}</strong>
-                <p>{aiStatus.notice.body}</p>
-                {aiStatus.notice.kind === "status_failed" ? (
-                  <button type="button" aria-disabled={features.retrying} onClick={retryFeatures}>{features.retrying ? "確認しています…" : "もう一度確認する"}</button>
-                ) : null}
-              </div>
+              <strong id="home-ai-notice-title" tabIndex={-1}>{aiStatus.notice.title}</strong>
+              <p>{aiStatus.notice.body}</p>
+              {aiStatus.notice.kind === "status_failed" ? (
+                <button type="button" aria-disabled={features.retrying} onClick={retryFeatures}>{features.retrying ? "確認しています…" : "もう一度確認する"}</button>
+              ) : null}
             </div>
           )}
         </div>
