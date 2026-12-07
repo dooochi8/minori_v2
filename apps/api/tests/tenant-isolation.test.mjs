@@ -16,7 +16,10 @@ const gardenB = "garden-tenant-b";
 const sessionCookieName = "better-auth.session_token";
 const deniedStatuses = [403, 404];
 const preRouteCodes = [CONSENT_REQUIRED_CODE, "UNTRUSTED_ORIGIN", "VERIFIED_SESSION_REQUIRED", "INVALID_REQUEST"];
-const tablePath = "apps/api/tests/tenant-isolation.test.mjs の tenantRoutes";
+const gardenBActors = ["owner", "member", "invitee"];
+const expectations = ["denied", "ownGardensOnly"];
+const rowFields = ["route", "actor", "expect", "organizationByHeader", "consumesSharedResource", "replayKey", "request"];
+const tableLocation = "apps/api/tests/tenant-isolation.test.mjs の tenantRoutes";
 const syntheticR2Bindings = {
   FILE_UPLOAD_ACCOUNT_ID: "a".repeat(32),
   FILE_UPLOAD_BUCKET_NAME: "synthetic-local-files",
@@ -31,10 +34,16 @@ const mailAcceptance = {
   validateInput: (input) => Object.keys(input).length === 1 && typeof input.message === "string" && input.message.length > 0,
 };
 
+const wildcardRouteCounts = new Map([
+  ["ALL /api/v1/*", 2],
+  ["ALL /api/auth/*", 1],
+  ["ALL /api/auth/organization/*", 1],
+]);
+
 const exemptRoutes = new Map([
-  ["ALL /api/v1/*", "同意の確認のミドルウェア（個々のルートは表で試す）"],
-  ["ALL /api/auth/*", "本人の認証（Better Auth）"],
-  ["ALL /api/auth/organization/*", "Better Auth の園 API を閉じるための入口"],
+  ["ALL /api/v1/*", "同意の確認と文書 API の前処理（個々のルートは表で試す。数は wildcardRouteCounts で固定）"],
+  ["ALL /api/auth/*", "Better Auth の残りの入口。いまは使えない応答だけを返す"],
+  ["ALL /api/auth/organization/*", "Better Auth の園 API の入口は閉じている（主試験で 404 と園B の値が出ないことを確かめる）"],
   ["GET /api/health", "園に結び付かない死活確認"],
   ["POST /api/auth/sign-up/email", "園に属する前の本人の登録"],
   ["POST /api/auth/send-verification-email", "本人のメール確認"],
@@ -52,152 +61,170 @@ const exemptRoutes = new Map([
 ]);
 
 const orgHeader = (organizationId) => ({ "x-minori-organization-id": organizationId });
+const uploadBody = (resources) => ({ feature_id: "unlimited", filename: `${resources.marker}.png`, mime_type: "image/png", size_bytes: resources.png.byteLength });
+const aiRunBody = (resources) => ({ feature_id: "mail", input: { message: resources.marker } });
 
 const tenantRoutes = [
   {
-    route: "GET /api/v1/organizations", actor: "owner", ownList: true,
+    route: "GET /api/v1/organizations", actor: "owner", expect: "ownGardensOnly",
     request: () => ({ path: "/organizations" }),
   },
   {
-    route: "GET /api/v1/organizations/:organizationId/members", actor: "owner",
+    route: "GET /api/v1/organizations/:organizationId/members", actor: "owner", expect: "denied",
     request: () => ({ path: `/organizations/${gardenB}/members` }),
   },
   {
-    route: "GET /api/v1/organizations/:organizationId/management/members", actor: "owner",
+    route: "GET /api/v1/organizations/:organizationId/management/members", actor: "owner", expect: "denied",
     request: () => ({ path: `/organizations/${gardenB}/management/members` }),
   },
   {
-    route: "GET /api/v1/organizations/:organizationId/invitations", actor: "owner",
+    route: "GET /api/v1/organizations/:organizationId/invitations", actor: "owner", expect: "denied",
     request: () => ({ path: `/organizations/${gardenB}/invitations` }),
   },
   {
-    route: "GET /api/v1/organizations/:organizationId/usage", actor: "owner",
+    route: "GET /api/v1/organizations/:organizationId/usage", actor: "owner", expect: "denied",
     request: () => ({ path: `/organizations/${gardenB}/usage` }),
   },
   {
-    route: "GET /api/v1/organizations/:organizationId/retention-policy", actor: "owner",
+    route: "GET /api/v1/organizations/:organizationId/retention-policy", actor: "owner", expect: "denied",
     request: () => ({ path: `/organizations/${gardenB}/retention-policy` }),
   },
   {
-    route: "GET /api/v1/organizations/:organizationId/shared-artifacts", actor: "owner", organizationByHeader: true,
+    route: "GET /api/v1/organizations/:organizationId/shared-artifacts", actor: "owner", expect: "denied", organizationByHeader: true,
     request: () => ({ path: `/organizations/${gardenB}/shared-artifacts` }),
   },
   {
-    route: "GET /api/v1/organizations/:organizationId/ai-runs", actor: "owner",
+    route: "GET /api/v1/organizations/:organizationId/ai-runs", actor: "owner", expect: "denied",
     request: () => ({ path: `/organizations/${gardenB}/ai-runs` }),
   },
   {
-    route: "GET /api/v1/ai-runs/:runId", actor: "owner",
+    route: "GET /api/v1/ai-runs/:runId", actor: "owner", expect: "denied",
     request: (resources) => ({ path: `/ai-runs/${resources.runId}` }),
   },
   {
-    route: "GET /api/v1/ai-runs/:runId/events", actor: "owner",
+    route: "GET /api/v1/ai-runs/:runId/events", actor: "owner", expect: "denied",
     request: (resources) => ({ path: `/ai-runs/${resources.runId}/events` }),
   },
   {
-    route: "GET /api/v1/files/:fileId/content", actor: "owner",
+    route: "GET /api/v1/files/:fileId/content", actor: "owner", expect: "denied",
     request: (resources) => ({ path: `/files/${resources.fileId}/content` }),
   },
   {
-    route: "GET /api/v1/drafts/:draftId", actor: "owner", organizationByHeader: true,
+    route: "GET /api/v1/drafts/:draftId", actor: "owner", expect: "denied", organizationByHeader: true,
     request: (resources) => ({ path: `/drafts/${resources.draftId}` }),
   },
   {
-    route: "GET /api/v1/drafts/:draftId/versions", actor: "owner", organizationByHeader: true,
+    route: "GET /api/v1/drafts/:draftId/versions", actor: "owner", expect: "denied", organizationByHeader: true,
     request: (resources) => ({ path: `/drafts/${resources.draftId}/versions` }),
   },
   {
-    route: "GET /api/v1/shared-artifacts/:shareId", actor: "owner", organizationByHeader: true,
+    route: "GET /api/v1/shared-artifacts/:shareId", actor: "owner", expect: "denied", organizationByHeader: true,
     request: (resources) => ({ path: `/shared-artifacts/${resources.shareId}` }),
   },
   {
-    route: "POST /api/v1/organizations/:organizationId/retention-policy/preview", actor: "owner",
+    route: "POST /api/v1/organizations/:organizationId/retention-policy/preview", actor: "owner", expect: "denied",
     request: (_resources, key) => ({ path: `/organizations/${gardenB}/retention-policy/preview`, key, body: { data_type: "conversation", days: 30 } }),
   },
   {
-    route: "PATCH /api/v1/organizations/:organizationId/retention-policy", actor: "owner",
+    route: "PATCH /api/v1/organizations/:organizationId/retention-policy", actor: "owner", expect: "denied",
     request: (_resources, key) => ({ path: `/organizations/${gardenB}/retention-policy`, key, body: { data_type: "conversation", days: 30 } }),
   },
   {
-    route: "DELETE /api/v1/organizations/:organizationId/retention-policy/pending", actor: "owner",
+    route: "DELETE /api/v1/organizations/:organizationId/retention-policy/pending", actor: "owner", expect: "denied",
     request: (_resources, key) => ({ path: `/organizations/${gardenB}/retention-policy/pending`, key }),
   },
   {
-    route: "POST /api/v1/organizations/:organizationId/invitations", actor: "owner",
+    route: "POST /api/v1/organizations/:organizationId/invitations", actor: "owner", expect: "denied",
     request: (_resources, key) => ({ path: `/organizations/${gardenB}/invitations`, key, body: { email: `tenant-b-new-${key}@example.test`, role: "member" } }),
   },
   {
-    route: "POST /api/v1/invitations/:invitationId/resend", actor: "owner",
+    route: "POST /api/v1/invitations/:invitationId/resend", actor: "owner", expect: "denied",
     request: (resources, key) => ({ path: `/invitations/${resources.resendInvitationId}/resend`, key }),
   },
   {
-    route: "POST /api/v1/invitations/:invitationId/accept", actor: "invitee",
+    route: "POST /api/v1/invitations/:invitationId/accept", actor: "invitee", expect: "denied",
     request: (resources, key) => ({ path: `/invitations/${resources.acceptInvitationId}/accept`, key, body: { token: resources.acceptInvitationToken } }),
   },
   {
-    route: "POST /api/v1/organizations/:organizationId/uploads", actor: "owner",
-    request: (resources, key) => ({ path: `/organizations/${gardenB}/uploads`, key, body: { feature_id: "unlimited", filename: `${resources.marker}.png`, mime_type: "image/png", size_bytes: resources.png.byteLength } }),
+    route: "POST /api/v1/organizations/:organizationId/uploads", actor: "owner", expect: "denied", replayKey: "seed-upload-ready-0001",
+    request: (resources, key) => ({ path: `/organizations/${gardenB}/uploads`, key, body: uploadBody(resources) }),
   },
   {
-    route: "POST /api/v1/files/:fileId/complete", actor: "owner",
+    route: "POST /api/v1/files/:fileId/complete", actor: "owner", expect: "denied",
     request: (resources, key) => ({ path: `/files/${resources.pendingFileId}/complete`, key }),
   },
   {
-    route: "POST /api/v1/organizations/:organizationId/ai-runs", actor: "owner",
-    request: (resources, key) => ({ path: `/organizations/${gardenB}/ai-runs`, key, body: { feature_id: "mail", input: { message: resources.marker } } }),
+    route: "POST /api/v1/organizations/:organizationId/ai-runs", actor: "owner", expect: "denied", replayKey: "seed-ai-run-0001",
+    request: (resources, key) => ({ path: `/organizations/${gardenB}/ai-runs`, key, body: aiRunBody(resources) }),
   },
   {
-    route: "POST /api/v1/ai-runs/:runId/regenerations", actor: "owner",
+    route: "POST /api/v1/ai-runs/:runId/regenerations", actor: "owner", expect: "denied",
     request: (resources, key) => ({ path: `/ai-runs/${resources.runId}/regenerations`, key, body: {} }),
   },
   {
-    route: "POST /api/v1/artifacts/:artifactId/drafts", actor: "owner", organizationByHeader: true,
+    route: "POST /api/v1/artifacts/:artifactId/drafts", actor: "owner", expect: "denied", organizationByHeader: true, replayKey: "seed-draft-create-0001",
     request: (resources, key) => ({ path: `/artifacts/${resources.artifactId}/drafts`, key }),
   },
   {
-    route: "PUT /api/v1/drafts/:draftId", actor: "owner", organizationByHeader: true,
+    route: "PUT /api/v1/drafts/:draftId", actor: "owner", expect: "denied", organizationByHeader: true, replayKey: "seed-draft-version-0001",
     request: (resources, key) => ({ path: `/drafts/${resources.draftId}`, key, body: { expected_revision: resources.draftRevision, text: resources.draftText, create_version: true } }),
-    afterControl: (resources, result) => ({ ...resources, draftRevision: result.revision }),
   },
   {
-    route: "POST /api/v1/drafts/:draftId/versions/:version/restore", actor: "owner", organizationByHeader: true,
+    route: "POST /api/v1/drafts/:draftId/versions/:version/restore", actor: "owner", expect: "denied", organizationByHeader: true,
     request: (resources, key) => ({ path: `/drafts/${resources.draftId}/versions/${resources.draftVersion}/restore`, key, body: { expected_revision: resources.draftRevision } }),
-    afterControl: (resources, result) => ({ ...resources, draftRevision: result.revision }),
   },
   {
-    route: "POST /api/v1/artifacts/:artifactId/shares", actor: "owner", organizationByHeader: true,
+    route: "POST /api/v1/artifacts/:artifactId/shares", actor: "owner", expect: "denied", organizationByHeader: true,
     request: (resources, key) => ({ path: `/artifacts/${resources.artifactId}/shares`, key, body: { visibility: "organization", draft_revision: resources.draftRevision, draft_id: resources.draftId } }),
   },
   {
-    route: "PATCH /api/v1/organizations/:organizationId/members/:membershipId/role", actor: "owner",
+    route: "PATCH /api/v1/organizations/:organizationId/members/:membershipId/role", actor: "owner", expect: "denied",
     request: (resources, key) => ({ path: `/organizations/${gardenB}/members/${resources.memberMembershipId}/role`, body: { role: "admin", operationId: `operation-${key}` } }),
   },
   {
-    route: "POST /api/v1/consents/:consentId/withdraw", actor: "member",
+    route: "POST /api/v1/consents/:consentId/withdraw", actor: "member", expect: "denied",
     request: (resources, key) => ({ path: `/consents/${resources.memberConsentId}/withdraw`, key, body: {} }),
   },
   {
-    route: "DELETE /api/v1/shared-artifacts/:shareId", actor: "owner", organizationByHeader: true, destructive: true,
+    route: "DELETE /api/v1/shared-artifacts/:shareId", actor: "owner", expect: "denied", organizationByHeader: true, consumesSharedResource: true,
     request: (resources, key) => ({ path: `/shared-artifacts/${resources.shareId}`, key, body: {} }),
   },
   {
-    route: "DELETE /api/v1/invitations/:invitationId", actor: "owner", destructive: true,
+    route: "DELETE /api/v1/invitations/:invitationId", actor: "owner", expect: "denied", consumesSharedResource: true,
     request: (resources, key) => ({ path: `/invitations/${resources.resendInvitationId}`, key }),
   },
   {
-    route: "DELETE /api/v1/organizations/:organizationId/members/:membershipId", actor: "owner", destructive: true,
+    route: "DELETE /api/v1/organizations/:organizationId/members/:membershipId", actor: "owner", expect: "denied", consumesSharedResource: true,
     request: (resources, key) => ({ path: `/organizations/${gardenB}/members/${resources.memberMembershipId}`, body: { operationId: `operation-${key}` } }),
   },
 ];
 
-function routeKeys(routes) {
-  return [...new Set(routes.map((route) => `${route.method} ${route.path}`))];
+function routeKeyCounts(routes) {
+  const counts = new Map();
+  for (const route of routes) counts.set(`${route.method} ${route.path}`, (counts.get(`${route.method} ${route.path}`) ?? 0) + 1);
+  return counts;
 }
 
 function uncoveredRoutes(keys, table, exempt) {
   const listed = new Set([...table.map((entry) => entry.route), ...exempt.keys()]);
   return keys.filter((key) => !listed.has(key)).map((key) =>
-    `${key} が他園の拒否の表にない。園に結び付くなら ${tablePath} に園B の ID で呼ぶ行を足し、結び付かないなら exemptRoutes に理由つきで足す`);
+    `${key} が他園の拒否の表にない。園に結び付くなら ${tableLocation} に園B の ID で呼ぶ行を足し、結び付かないなら exemptRoutes に理由つきで足す`);
+}
+
+function malformedRows(table) {
+  const problems = [];
+  for (const entry of table) {
+    const unknown = Object.keys(entry).filter((field) => !rowFields.includes(field));
+    if (unknown.length > 0) problems.push(`${entry.route} に知らない項目がある: ${unknown.join(", ")}（使える項目: ${rowFields.join(", ")}）`);
+    if (!gardenBActors.includes(entry.actor)) problems.push(`${entry.route} の actor は ${gardenBActors.join("・")} のどれか`);
+    if (!expectations.includes(entry.expect)) problems.push(`${entry.route} の expect は ${expectations.join("・")} のどれか`);
+    if (typeof entry.request !== "function") problems.push(`${entry.route} に request がない`);
+  }
+  return problems;
+}
+
+function rowKey(prefix, index) {
+  return `${prefix}-${String(index).padStart(4, "0")}`;
 }
 
 function pngChunk(type, data) {
@@ -315,21 +342,51 @@ async function finishRun(database, runId, organizationId, userId, content) {
   return resultReference;
 }
 
-async function json(response, expected, label) {
+async function expectJson(response, expected, label) {
   const text = await response.text();
   assert.equal(response.status, expected, `${label}: ${text}`);
   return JSON.parse(text);
 }
 
-async function inviteAndAccept(fixture, owner, invitee, key) {
-  const created = await json(await fixture.call(`${apiPrefix}/organizations/${gardenB}/invitations`, {
-    cookie: owner.cookie, key, body: { email: invitee.email, role: "member" },
+async function inviteAndAccept(fixture, owner, invitee, key, role) {
+  const created = await expectJson(await fixture.call(`${apiPrefix}/organizations/${gardenB}/invitations`, {
+    cookie: owner.cookie, key, body: { email: invitee.email, role },
   }), 201, "園B の招待");
   const token = fixture.invitationDeliveries.at(-1).token;
-  await json(await fixture.call(`${apiPrefix}/invitations/${created.id}/accept`, {
+  await expectJson(await fixture.call(`${apiPrefix}/invitations/${created.id}/accept`, {
     cookie: invitee.cookie, key: `${key}-accept`, body: { token },
   }), 200, "園B の招待の受け入れ");
   return (await fixture.database.prepare("SELECT id FROM member WHERE user_id=? AND organization_id=?").bind(invitee.userId, gardenB).first()).id;
+}
+
+async function uploadReadyFile(fixture, actor, resources, key) {
+  const created = await expectJson(await fixture.call(`${apiPrefix}/organizations/${gardenB}/uploads`, {
+    cookie: actor.cookie, key, body: uploadBody(resources),
+  }), 201, "園B のアップロード");
+  const objectKey = decodeURIComponent(new URL(created.upload_url).pathname.slice(`/${syntheticR2Bindings.FILE_UPLOAD_BUCKET_NAME}/`.length));
+  await fixture.bucket.put(objectKey, resources.png, { httpMetadata: { contentType: "image/png" } });
+  return created.file_id;
+}
+
+async function createDocuments(fixture, actor, resources, keyPrefix) {
+  const runId = (await expectJson(await fixture.call(`${apiPrefix}/organizations/${gardenB}/ai-runs`, {
+    cookie: actor.cookie, key: `${keyPrefix}-ai-run-0001`, body: aiRunBody(resources),
+  }), 202, "園B の AI 実行")).run_id;
+  const resultText = JSON.stringify({ subject: `${resources.marker} 件名`, body: `${resources.marker} 本文` });
+  const artifactId = await finishRun(fixture.database, runId, gardenB, actor.userId, resultText);
+  const draft = await expectJson(await fixture.call(`${apiPrefix}/artifacts/${artifactId}/drafts`, {
+    cookie: actor.cookie, key: `${keyPrefix}-draft-create-0001`, headers: orgHeader(gardenB), method: "POST",
+  }), 201, "園B の下書き");
+  const versioned = await expectJson(await fixture.call(`${apiPrefix}/drafts/${draft.id}`, {
+    cookie: actor.cookie, key: `${keyPrefix}-draft-version-0001`, method: "PUT", headers: orgHeader(gardenB),
+    body: { expected_revision: draft.revision, text: resources.draftText, create_version: true },
+  }), 200, "園B の下書きの版");
+  const versions = await expectJson(await fixture.call(`${apiPrefix}/drafts/${draft.id}/versions`, { cookie: actor.cookie, headers: orgHeader(gardenB) }), 200, "園B の版の一覧");
+  const share = await expectJson(await fixture.call(`${apiPrefix}/artifacts/${artifactId}/shares`, {
+    cookie: actor.cookie, key: `${keyPrefix}-share-create-0001`, headers: orgHeader(gardenB),
+    body: { visibility: "organization", draft_revision: versioned.revision, draft_id: draft.id },
+  }), 201, "園B の共有");
+  return { runId, artifactId, draftId: draft.id, draftRevision: versioned.revision, draftVersion: versions.items[0].version, shareId: share.id };
 }
 
 async function seedGardens(fixture) {
@@ -340,88 +397,68 @@ async function seedGardens(fixture) {
   const actorA = await fixture.register("tenant-a-owner@example.test", "園A owner");
   await createGarden(fixture.database, gardenB, ownerB.userId);
   await createGarden(fixture.database, gardenA, actorA.userId);
-  const memberMembershipId = await inviteAndAccept(fixture, ownerB, memberB, "seed-invite-member-0001");
+  const memberMembershipId = await inviteAndAccept(fixture, ownerB, memberB, "seed-invite-member-0001", "member");
 
-  const resendInvitation = await json(await fixture.call(`${apiPrefix}/organizations/${gardenB}/invitations`, {
+  const resendInvitation = await expectJson(await fixture.call(`${apiPrefix}/organizations/${gardenB}/invitations`, {
     cookie: ownerB.cookie, key: "seed-invite-resend-0001", body: { email: "tenant-b-pending@example.test", role: "member" },
   }), 201, "園B の保留中の招待");
   await fixture.database.prepare("UPDATE tenant_invitation_deliveries SET created_at_ms = created_at_ms - ? WHERE invitation_id = ?").bind(INVITATION_RESEND_INTERVAL_MS + 1, resendInvitation.id).run();
-  const acceptInvitation = await json(await fixture.call(`${apiPrefix}/organizations/${gardenB}/invitations`, {
+  const acceptInvitation = await expectJson(await fixture.call(`${apiPrefix}/organizations/${gardenB}/invitations`, {
     cookie: ownerB.cookie, key: "seed-invite-accept-0001", body: { email: inviteeB.email, role: "member" },
   }), 201, "園B の受け入れ前の招待");
   const acceptInvitationToken = fixture.invitationDeliveries.at(-1).token;
 
-  const png = validPng();
-  async function upload(key) {
-    const created = await json(await fixture.call(`${apiPrefix}/organizations/${gardenB}/uploads`, {
-      cookie: ownerB.cookie, key, body: { feature_id: "unlimited", filename: `${marker}.png`, mime_type: "image/png", size_bytes: png.byteLength },
-    }), 201, "園B のアップロード");
-    const objectKey = decodeURIComponent(new URL(created.upload_url).pathname.slice(`/${syntheticR2Bindings.FILE_UPLOAD_BUCKET_NAME}/`.length));
-    await fixture.bucket.put(objectKey, png, { httpMetadata: { contentType: "image/png" } });
-    return created.file_id;
-  }
-  const fileId = await upload("seed-upload-ready-0001");
-  await json(await fixture.call(`${apiPrefix}/files/${fileId}/complete`, { cookie: ownerB.cookie, method: "POST", key: "seed-complete-0001" }), 200, "園B のファイル確定");
-  const pendingFileId = await upload("seed-upload-pending-0001");
-
-  const accepted = await json(await fixture.call(`${apiPrefix}/organizations/${gardenB}/ai-runs`, {
-    cookie: ownerB.cookie, key: "seed-ai-run-0001", body: { feature_id: "mail", input: { message: marker } },
-  }), 202, "園B の AI 実行");
-  const runId = accepted.run_id;
-  const resultText = JSON.stringify({ subject: `${marker} 件名`, body: `${marker} 本文` });
-  const artifactId = await finishRun(fixture.database, runId, gardenB, ownerB.userId, resultText);
-  const draft = await json(await fixture.call(`${apiPrefix}/artifacts/${artifactId}/drafts`, {
-    cookie: ownerB.cookie, key: "seed-draft-create-0001", headers: orgHeader(gardenB), method: "POST",
-  }), 201, "園B の下書き");
-  const draftText = JSON.stringify({ subject: `${marker} 版`, body: `${marker} 版の本文` });
-  const versioned = await json(await fixture.call(`${apiPrefix}/drafts/${draft.id}`, {
-    cookie: ownerB.cookie, key: "seed-draft-version-0001", method: "PUT", headers: orgHeader(gardenB),
-    body: { expected_revision: draft.revision, text: draftText, create_version: true },
-  }), 200, "園B の下書きの版");
-  const versions = await json(await fixture.call(`${apiPrefix}/drafts/${draft.id}/versions`, { cookie: ownerB.cookie, headers: orgHeader(gardenB) }), 200, "園B の版の一覧");
-  const share = await json(await fixture.call(`${apiPrefix}/artifacts/${artifactId}/shares`, {
-    cookie: ownerB.cookie, key: "seed-share-create-0001", headers: orgHeader(gardenB),
-    body: { visibility: "organization", draft_revision: versioned.revision, draft_id: draft.id },
-  }), 201, "園B の共有");
-  const memberConsents = await json(await fixture.call(`${apiPrefix}/consents`, { cookie: memberB.cookie }), 200, "園B member の同意");
+  const base = { marker, png: validPng(), draftText: JSON.stringify({ subject: `${marker} 版`, body: `${marker} 版の本文` }) };
+  const fileId = await uploadReadyFile(fixture, ownerB, base, "seed-upload-ready-0001");
+  await expectJson(await fixture.call(`${apiPrefix}/files/${fileId}/complete`, { cookie: ownerB.cookie, method: "POST", key: "seed-complete-0001" }), 200, "園B のファイル確定");
+  const pendingFileId = await uploadReadyFile(fixture, ownerB, base, "seed-upload-pending-0001");
+  const documents = await createDocuments(fixture, ownerB, base, "seed");
+  const memberConsents = await expectJson(await fixture.call(`${apiPrefix}/consents`, { cookie: memberB.cookie }), 200, "園B member の同意");
 
   const resources = {
-    marker, png, runId, fileId, pendingFileId, artifactId, memberMembershipId,
-    draftId: draft.id, draftRevision: versioned.revision, draftVersion: versions.items[0].version, draftText,
-    shareId: share.id, memberConsentId: memberConsents.consents[0].id,
+    ...base, ...documents, fileId, pendingFileId, memberMembershipId, memberConsentId: memberConsents.consents[0].id,
     resendInvitationId: resendInvitation.id, acceptInvitationId: acceptInvitation.id, acceptInvitationToken,
   };
-  const secrets = [marker, ownerB.email, memberB.email, inviteeB.email, "tenant-b-pending@example.test", `${gardenB} 表示名`];
-  const identifiers = [gardenB, ownerB.userId, memberB.userId, inviteeB.userId, runId, fileId, pendingFileId, artifactId,
-    memberMembershipId, draft.id, share.id, resendInvitation.id, acceptInvitation.id, resources.memberConsentId];
-  return { actorA, actors: { owner: ownerB, member: memberB, invitee: inviteeB }, resources, secrets, identifiers };
+  const gardenBValues = [marker, ownerB.email, memberB.email, inviteeB.email, "tenant-b-pending@example.test", `${gardenB} 表示名`];
+  const gardenBIds = [gardenB, ownerB.userId, memberB.userId, inviteeB.userId, fileId, pendingFileId, memberMembershipId,
+    resources.memberConsentId, resendInvitation.id, acceptInvitation.id, documents.runId, documents.artifactId, documents.draftId, documents.shareId];
+  return { actorA, actors: { owner: ownerB, member: memberB, invitee: inviteeB }, resources, gardenBValues, gardenBIds };
 }
 
 async function snapshot(database) {
-  const tables = await database.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name NOT LIKE 'd1_%'").all();
+  const tables = await database.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT GLOB 'sqlite_*' AND name NOT GLOB '_cf_*' AND name NOT GLOB 'd1_*'").all();
   const results = await database.batch(tables.results.map(({ name }) => database.prepare(`SELECT * FROM "${name}"`)));
   return new Map(tables.results.map(({ name }, index) => [name, new Set(results[index].results.map((row) => JSON.stringify(row)))]));
 }
 
-function changedRows(before, after, identifiers) {
+function changedRows(before, after, gardenBIds) {
   const changes = [];
   for (const [table, afterRows] of after) {
     const beforeRows = before.get(table) ?? new Set();
     const touched = [...afterRows].filter((row) => !beforeRows.has(row)).concat([...beforeRows].filter((row) => !afterRows.has(row)));
     for (const row of touched) {
-      if (identifiers.some((identifier) => row.includes(identifier))) changes.push(`${table}: ${row}`);
+      if (gardenBIds.some((id) => row.includes(id))) changes.push(`${table}: ${row}`);
     }
   }
   return changes;
 }
 
 function secretForms(value) {
+  const encoded = encodeURIComponent(value);
   const ascii = JSON.stringify(value).slice(1, -1).replace(/[^\x20-\x7e]/gu, (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`);
-  return [...new Set([value, encodeURIComponent(value), ascii, Buffer.from(value).toString("base64")])];
+  return [...new Set([
+    value,
+    encoded,
+    encoded.replace(/%[0-9A-F]{2}/gu, (escape) => escape.toLowerCase()),
+    JSON.stringify(value).slice(1, -1),
+    ascii,
+    Buffer.from(value).toString("base64"),
+    Buffer.from(value).toString("base64url"),
+  ])];
 }
 
 function orderedRoutes(table) {
-  return [...table.filter((entry) => !entry.destructive), ...table.filter((entry) => entry.destructive)];
+  return [...table.filter((entry) => !entry.consumesSharedResource), ...table.filter((entry) => entry.consumesSharedResource)];
 }
 
 function routeRequest(entry, resources, key) {
@@ -434,71 +471,112 @@ function routeRequest(entry, resources, key) {
   return { method, target, body, idempotencyKey };
 }
 
-function headerVariants(entry) {
-  return entry.organizationByHeader ? [gardenA, gardenB] : [gardenA];
+function attackVariants(entry, key) {
+  const headers = entry.organizationByHeader ? [gardenA, gardenB] : [gardenA];
+  const variants = headers.map((headerOrganization) => ({ headerOrganization, key: `${key}-${headerOrganization}`, replayed: false }));
+  return entry.replayKey ? [...variants, { headerOrganization: gardenA, key: entry.replayKey, replayed: true }] : variants;
 }
 
-async function attack(fixture, seed, entry, cookie, key) {
+function statusProblem(entry, response, body) {
+  if (entry.expect === "ownGardensOnly") return response.status === 200 ? null : `200 を返す（実際 ${response.status}）`;
+  if (!deniedStatuses.includes(response.status)) return `${response.status} を返した。403 か 404 にする`;
+  if (body === null) return `${response.status} がルートの応答でない（どのルートにも当たっていない）`;
+  if (preRouteCodes.includes(body.code)) return `ルートの認可より前の検査（${body.code}）で止まり、他園の拒否を試せていない`;
+  return null;
+}
+
+async function attack(fixture, seed, entry, resources, cookie, key) {
   const problems = [];
-  for (const headerOrganization of headerVariants(entry)) {
-    const { method, target, body, idempotencyKey } = routeRequest(entry, seed.resources, `${key}-${headerOrganization}`);
-    const label = `${entry.route}（${method} ${target}、園ヘッダー ${headerOrganization}）`;
+  for (const variant of attackVariants(entry, key)) {
+    const request = routeRequest(entry, resources, variant.key);
+    const idempotencyKey = request.idempotencyKey === undefined ? undefined : variant.replayed ? variant.key : request.idempotencyKey;
+    const at = { route: entry.route, call: `${request.method} ${request.target}`, headerOrganization: variant.headerOrganization, idempotencyKey };
     const before = await snapshot(fixture.database);
-    const response = await fixture.call(target, { cookie, key: idempotencyKey, body, method, headers: orgHeader(headerOrganization) });
+    const response = await fixture.call(request.target, { cookie, key: idempotencyKey, body: request.body, method: request.method, headers: orgHeader(variant.headerOrganization) });
     const text = await response.text();
-    if (entry.ownList) {
-      if (response.status !== 200) problems.push(`${label} は 200 を返す（実際 ${response.status}）`);
-    } else if (!deniedStatuses.includes(response.status)) {
-      problems.push(`${label}が園A の本人に ${response.status} を返した。403 か 404 にする`);
-    } else if (!(response.headers.get("content-type") ?? "").includes("application/json")) {
-      problems.push(`${label}の ${response.status} がルートの応答でない（どのルートにも当たっていない）`);
-    } else if (preRouteCodes.includes(JSON.parse(text).code)) {
-      problems.push(`${label}がルートの認可より前の検査（${JSON.parse(text).code}）で止まり、他園の拒否を試せていない`);
-    }
+    const body = (response.headers.get("content-type") ?? "").includes("application/json") ? JSON.parse(text) : null;
+    const status = statusProblem(entry, response, body);
+    if (status !== null) problems.push({ ...at, kind: "status", detail: status });
     const observed = `${[...response.headers].map(([name, value]) => `${name}: ${value}`).join("\n")}\n${text}`;
-    for (const value of [...seed.secrets, ...(entry.ownList ? [gardenB] : [])]) {
-      if (secretForms(value).some((form) => observed.includes(form))) problems.push(`${label}の応答に園B の値が出た: ${value}`);
+    const leakable = [
+      ...seed.gardenBValues,
+      ...seed.gardenBIds.filter((id) => !request.target.includes(id) && (entry.expect === "ownGardensOnly" || id !== gardenB)),
+    ];
+    for (const value of leakable) {
+      if (secretForms(value).some((form) => observed.includes(form))) problems.push({ ...at, kind: "leak", detail: value });
     }
-    for (const change of changedRows(before, await snapshot(fixture.database), seed.identifiers)) {
-      problems.push(`${label}の呼び出しで園B の行が変わった: ${change}`);
+    for (const change of changedRows(before, await snapshot(fixture.database), seed.gardenBIds)) {
+      problems.push({ ...at, kind: "rowChange", detail: change });
     }
   }
   return problems;
 }
 
-async function control(fixture, seed, entry, key) {
-  const { method, target, body, idempotencyKey } = routeRequest(entry, seed.resources, key);
+function formatProblems(problems) {
+  const reasons = { status: "応答", leak: "応答に園B の値が出た", rowChange: "園B の行が変わった" };
+  return problems.map((problem) => `${problem.route}（${problem.call}、園ヘッダー ${problem.headerOrganization}、冪等キー ${problem.idempotencyKey ?? "なし"}）: ${reasons[problem.kind]}: ${problem.detail}`).join("\n");
+}
+
+async function currentDraftRevision(fixture, seed) {
+  const draft = await expectJson(await fixture.call(`${apiPrefix}/drafts/${seed.resources.draftId}`, { cookie: seed.actors.owner.cookie, headers: orgHeader(gardenB) }), 200, "園B の下書きの現在の版");
+  return { ...seed.resources, draftRevision: draft.revision };
+}
+
+async function control(fixture, seed, entry, resources, key) {
+  const { method, target, body, idempotencyKey } = routeRequest(entry, resources, key);
   const response = await fixture.call(target, { cookie: seed.actors[entry.actor].cookie, key: idempotencyKey, method, body, headers: orgHeader(gardenB) });
   const text = await response.text();
   assert.ok(response.status < 400, `対照: 園B の ${entry.actor} の ${entry.route} は成功する（実際 ${response.status} ${text}）。要求の形が正しいので、園A への 403/404 は他園の拒否による`);
-  if (entry.afterControl) seed.resources = entry.afterControl(seed.resources, JSON.parse(text));
 }
 
-async function switchIntoGardenBAndLeave(fixture, seed) {
-  const leavingMembershipId = await inviteAndAccept(fixture, seed.actors.owner, seed.actorA, "switch-invite-a-0001");
-  const listed = await json(await fixture.call(`${apiPrefix}/organizations`, { cookie: seed.actorA.cookie }), 200, "両方に所属した本人の園一覧");
+async function joinGardenBThenLeave(fixture, seed) {
+  const actor = seed.actorA;
+  const membershipId = await inviteAndAccept(fixture, seed.actors.owner, actor, "switch-invite-a-0001", "admin");
+  const listed = await expectJson(await fixture.call(`${apiPrefix}/organizations`, { cookie: actor.cookie }), 200, "両方に所属した本人の園一覧");
   assert.ok(JSON.stringify(listed).includes(gardenB), "所属中は園B が一覧に出る");
-  await json(await fixture.call(`${apiPrefix}/organizations/${gardenB}/members/${leavingMembershipId}`, {
-    cookie: seed.actorA.cookie, method: "DELETE", body: { operationId: "operation-switch-leave-0001" },
+  const fileId = await uploadReadyFile(fixture, actor, seed.resources, "switch-upload-ready-0001");
+  await expectJson(await fixture.call(`${apiPrefix}/files/${fileId}/complete`, { cookie: actor.cookie, method: "POST", key: "switch-complete-0001" }), 200, "所属中のファイル確定");
+  const documents = await createDocuments(fixture, actor, seed.resources, "switch");
+  for (const path of [
+    `/organizations/${gardenB}/management/members`, `/ai-runs/${documents.runId}`, `/files/${fileId}/content`,
+    `/drafts/${documents.draftId}`, `/shared-artifacts/${documents.shareId}`,
+  ]) {
+    assert.equal((await fixture.call(`${apiPrefix}${path}`, { cookie: actor.cookie, headers: orgHeader(gardenB) })).status, 200, `所属中の admin は ${path} を読める`);
+  }
+  await expectJson(await fixture.call(`${apiPrefix}/organizations/${gardenB}/members/${membershipId}`, {
+    cookie: actor.cookie, method: "DELETE", body: { operationId: "operation-switch-leave-0001" },
   }), 200, "園B からの退園");
-  seed.identifiers.push(leavingMembershipId);
+  return { membershipId, fileId, documents };
 }
 
-test("T-TENANT-01 表は main の全ルートを覆い、園に結び付くルートは表か理由つきの除外のどちらかにある", () => {
-  const keys = routeKeys(createApp().routes);
+test("T-TENANT-01 表は main の全ルートを覆い、各行は決まった形で、園に結び付くルートは表か理由つきの除外のどちらかにある", () => {
+  const counts = routeKeyCounts(createApp().routes);
+  const keys = [...counts.keys()];
   assert.deepEqual(uncoveredRoutes(keys, tenantRoutes, exemptRoutes), []);
-  assert.deepEqual([...tenantRoutes.map((entry) => entry.route), ...exemptRoutes.keys()].filter((key) => !keys.includes(key)), [], "表に実在しないルートがある");
+  assert.deepEqual([...tenantRoutes.map((entry) => entry.route), ...exemptRoutes.keys()].filter((key) => !counts.has(key)), [], "表に実在しないルートがある");
   assert.equal(new Set(tenantRoutes.map((entry) => entry.route)).size, tenantRoutes.length, "表に同じルートが2回ある");
-  assert.deepEqual(tenantRoutes.filter((entry) => !["owner", "member", "invitee"].includes(entry.actor)).map((entry) => entry.route), [], "行に対照の actor がない");
+  assert.deepEqual(malformedRows(tenantRoutes), []);
+  assert.deepEqual(
+    [...wildcardRouteCounts].filter(([key, count]) => counts.get(key) !== count).map(([key, count]) => `${key} は ${count} 個のはずが ${counts.get(key) ?? 0} 個`),
+    [],
+    "全体にかかる入口が増えた。足した入口が園に結び付くかを確かめ、wildcardRouteCounts を更新する",
+  );
 });
 
-test("T-TENANT-01 表にないルートを足すと、足し方つきで失敗する", () => {
+test("T-TENANT-01 表にないルートや形の崩れた行を足すと、足し方つきで失敗する", () => {
   const app = createApp();
   app.get(`${apiPrefix}/organizations/:organizationId/unlisted-report`, (context) => context.json({}));
   app.all(`${apiPrefix}/organizations/:organizationId/unlisted-any`, (context) => context.json({}));
-  assert.deepEqual(uncoveredRoutes(routeKeys(app.routes), tenantRoutes, exemptRoutes), [
-    `GET ${apiPrefix}/organizations/:organizationId/unlisted-report が他園の拒否の表にない。園に結び付くなら ${tablePath} に園B の ID で呼ぶ行を足し、結び付かないなら exemptRoutes に理由つきで足す`,
-    `ALL ${apiPrefix}/organizations/:organizationId/unlisted-any が他園の拒否の表にない。園に結び付くなら ${tablePath} に園B の ID で呼ぶ行を足し、結び付かないなら exemptRoutes に理由つきで足す`,
+  assert.deepEqual(uncoveredRoutes([...routeKeyCounts(app.routes).keys()], tenantRoutes, exemptRoutes), [
+    `GET ${apiPrefix}/organizations/:organizationId/unlisted-report が他園の拒否の表にない。園に結び付くなら ${tableLocation} に園B の ID で呼ぶ行を足し、結び付かないなら exemptRoutes に理由つきで足す`,
+    `ALL ${apiPrefix}/organizations/:organizationId/unlisted-any が他園の拒否の表にない。園に結び付くなら ${tableLocation} に園B の ID で呼ぶ行を足し、結び付かないなら exemptRoutes に理由つきで足す`,
+  ]);
+  const misspelled = { route: "GET /api/v1/x", actor: "owner", expect: "denied", organisationByHeader: true, request: () => ({ path: "/x" }) };
+  const noActor = { route: "GET /api/v1/y", expect: "allowed", request: () => ({ path: "/y" }) };
+  assert.deepEqual(malformedRows([misspelled, noActor]), [
+    `GET /api/v1/x に知らない項目がある: organisationByHeader（使える項目: ${rowFields.join(", ")}）`,
+    "GET /api/v1/y の actor は owner・member・invitee のどれか",
+    "GET /api/v1/y の expect は denied・ownGardensOnly のどれか",
   ]);
 });
 
@@ -509,21 +587,31 @@ test("T-TENANT-01 園A の本人が園B の ID を差し込んでも、全ルー
 
   const outsiderProblems = [];
   for (const [index, entry] of routes.entries()) {
-    outsiderProblems.push(...await attack(fixture, seed, entry, seed.actorA.cookie, `attack-outsider-${String(index).padStart(4, "0")}`));
+    outsiderProblems.push(...await attack(fixture, seed, entry, seed.resources, seed.actorA.cookie, rowKey("attack-outsider", index)));
   }
-  assert.deepEqual(outsiderProblems, []);
+  const closedOrganizationApi = await fixture.call(`/api/auth/organization/get-full-organization?organizationId=${gardenB}`, { cookie: seed.actorA.cookie });
+  const closedText = await closedOrganizationApi.text();
+  assert.equal(closedOrganizationApi.status, 404, closedText);
+  assert.ok(seed.gardenBValues.every((value) => !closedText.includes(value)), closedText);
+  assert.equal(formatProblems(outsiderProblems), "");
 
-  await switchIntoGardenBAndLeave(fixture, seed);
+  const left = await joinGardenBThenLeave(fixture, seed);
+  seed.gardenBIds.push(left.membershipId, left.fileId, ...Object.values(left.documents).filter((value) => typeof value === "string"));
+  const leaverOwned = { ...seed.resources, ...left.documents, fileId: left.fileId };
 
+  const leftProblems = [];
   for (const [index, entry] of routes.entries()) {
-    assert.deepEqual(await attack(fixture, seed, entry, seed.actorA.cookie, `attack-left-key-${String(index).padStart(4, "0")}`), []);
-    await control(fixture, seed, entry, `control-key-${String(index).padStart(4, "0")}`);
+    const resources = await currentDraftRevision(fixture, seed);
+    leftProblems.push(...await attack(fixture, seed, entry, resources, seed.actorA.cookie, rowKey("attack-left-key", index)));
+    if (JSON.stringify(entry.request(resources, "same")) !== JSON.stringify(entry.request(leaverOwned, "same"))) {
+      leftProblems.push(...await attack(fixture, seed, entry, leaverOwned, seed.actorA.cookie, rowKey("attack-own-key", index)));
+    }
+    await control(fixture, seed, entry, resources, rowKey("control-key", index));
   }
+  assert.equal(formatProblems(leftProblems), "");
 });
 
 test("T-TENANT-01 他園の権限検査を外した読み取り・書き込みのルートを表に足すと、試験が失敗する", async (t) => {
-  const leakyRead = `GET ${apiPrefix}/organizations/:organizationId/leaky-members`;
-  const leakyWrite = `POST ${apiPrefix}/organizations/:organizationId/leaky-rename`;
   const fixture = await createFixture(t, (app) => {
     app.get(`${apiPrefix}/organizations/:organizationId/leaky-members`, async (context) => {
       const rows = await context.env.DB.prepare("SELECT user.name, user.email FROM member JOIN user ON user.id = member.user_id WHERE member.organization_id = ?")
@@ -536,15 +624,15 @@ test("T-TENANT-01 他園の権限検査を外した読み取り・書き込み�
     });
   });
   const seed = await seedGardens(fixture);
-  const readEntry = { route: leakyRead, actor: "owner", request: () => ({ path: `/organizations/${gardenB}/leaky-members` }) };
-  const writeEntry = { route: leakyWrite, actor: "owner", request: () => ({ path: `/organizations/${gardenB}/leaky-rename`, body: {} }) };
+  const readEntry = { route: `GET ${apiPrefix}/organizations/:organizationId/leaky-members`, actor: "owner", expect: "denied", request: () => ({ path: `/organizations/${gardenB}/leaky-members` }) };
+  const writeEntry = { route: `POST ${apiPrefix}/organizations/:organizationId/leaky-rename`, actor: "owner", expect: "denied", request: () => ({ path: `/organizations/${gardenB}/leaky-rename`, body: {} }) };
+  assert.deepEqual(malformedRows([readEntry, writeEntry]), []);
 
-  const readLabel = `${leakyRead}（GET ${apiPrefix}/organizations/${gardenB}/leaky-members、園ヘッダー ${gardenA}）`;
-  const readProblems = await attack(fixture, seed, readEntry, seed.actorA.cookie, "attack-leaky-read");
-  assert.ok(readProblems.includes(`${readLabel}が園A の本人に 200 を返した。403 か 404 にする`), readProblems.join("\n"));
-  assert.ok(readProblems.includes(`${readLabel}の応答に園B の値が出た: ${seed.actors.owner.email}`), readProblems.join("\n"));
-  const writeLabel = `${leakyWrite}（POST ${apiPrefix}/organizations/${gardenB}/leaky-rename、園ヘッダー ${gardenA}）`;
-  const writeProblems = await attack(fixture, seed, writeEntry, seed.actorA.cookie, "attack-leaky-write");
-  assert.ok(writeProblems.includes(`${writeLabel}が園A の本人に 200 を返した。403 か 404 にする`), writeProblems.join("\n"));
-  assert.ok(writeProblems.some((problem) => problem.startsWith(`${writeLabel}の呼び出しで園B の行が変わった: organization: `)), writeProblems.join("\n"));
+  const kinds = (problems) => problems.map((problem) => `${problem.kind}: ${problem.detail}`);
+  const readProblems = kinds(await attack(fixture, seed, readEntry, seed.resources, seed.actorA.cookie, "attack-leaky-read"));
+  assert.ok(readProblems.includes("status: 200 を返した。403 か 404 にする"), readProblems.join("\n"));
+  assert.ok(readProblems.includes(`leak: ${seed.actors.owner.email}`), readProblems.join("\n"));
+  const writeProblems = kinds(await attack(fixture, seed, writeEntry, seed.resources, seed.actorA.cookie, "attack-leaky-write"));
+  assert.ok(writeProblems.includes("status: 200 を返した。403 か 404 にする"), writeProblems.join("\n"));
+  assert.ok(writeProblems.some((problem) => problem.startsWith("rowChange: organization: ")), writeProblems.join("\n"));
 });
