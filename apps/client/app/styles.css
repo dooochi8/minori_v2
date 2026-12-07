@@ -617,7 +617,7 @@ input:disabled {
 .settings-heading h1,
 .session-entry h1 { max-width: none; overflow-wrap: anywhere; color: var(--app-heading); font-size: clamp(2rem, 4.5vw, 4.2rem); line-height: 1.16; letter-spacing: -0.045em; }
 .settings-heading > p:last-child { max-width: 38rem; margin: 1rem 0 0; color: var(--app-muted); line-height: 1.75; }
-.home-hero > div > p:last-child { max-width: 38rem; margin: 0.5rem 0 0; color: var(--app-muted); font-size: 0.875rem; line-height: 1.6; }
+.home-hero__lead { max-width: 38rem; margin: 0.5rem 0 0; color: var(--app-muted); font-size: 0.875rem; line-height: 1.6; }
 .home-hero .eyebrow { margin-bottom: 0.5rem; }
 .home-hero__note { padding: 0.85rem; border: 1px solid var(--app-line); border-radius: 1rem; background: var(--app-highlight); }
 .home-hero .home-hero__note p { margin: 0; color: var(--app-muted); font-size: 0.8125rem; line-height: 1.6; }
@@ -739,8 +739,19 @@ button:active:not(:disabled),
   .app-topbar { grid-template-columns: minmax(0, 1fr) auto; }
   /* The current destination remains labeled in the bottom navigation. */
   .app-topbar p { display: none; }
+  .home-hero__lead { display: none; }
+  .home-hero__note { margin-top: 0.75rem; padding: 0.65rem 0.75rem; }
+  .home-hero h1 { line-height: 1.3; }
+  .home-hero .home-hero__note p { line-height: 1.45; }
+  .home-hero + .garden-panel { margin-top: 0.75rem; }
+  .home-apps { margin-top: 1rem; }
+  .home-apps .step-label { margin-bottom: 0.4rem; }
+  .home-apps .section-heading { margin-bottom: 0.75rem; }
+  .home-apps .section-count { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
   .ai-app-grid { grid-template-columns: 1fr; }
-  .ai-app-card { min-height: 13.5rem; }
+  .ai-app-card { min-height: 13.5rem; padding: 0.875rem 1rem; }
+  .ai-app-card__mark { width: 2.5rem; height: 2.5rem; }
+  .ai-app-card h3 { margin-top: 0.5rem; }
   .theme-options { grid-template-columns: 1fr; }
   .theme-option span { min-height: 3.8rem; }
   .settings-card { grid-template-columns: 1fr; }
