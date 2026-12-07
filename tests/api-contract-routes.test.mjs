@@ -1,169 +1,205 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-const repositoryRoot = new URL("../", import.meta.url);
-const contractPath = "docs/requirements/v0.7/04-api-contract.yaml";
-const allowlistPath = "tests/api-contract-routes.allowlist.json";
-const apiPrefix = "/api/v1";
-const httpMethods = new Set(["get", "put", "post", "delete", "patch", "head", "options"]);
+import {
+  allowlistPath,
+  apiPrefix,
+  collectImplementedOperations,
+  compareOperations,
+  contractPath,
+  driftProblems,
+  parseAllowlist,
+  parseContractOperations,
+  readAllowlistValue,
+  readContractText,
+  removableNotices,
+} from "../scripts/api-contract-routes.mjs";
 
-function contractOperations(contractText) {
-  const operations = new Set();
-  let inPaths = false;
-  let currentPath = null;
-  for (const line of contractText.split(/\r?\n/u)) {
-    if (/^\S/u.test(line)) {
-      inPaths = line.trimEnd() === "paths:";
-      currentPath = null;
-      continue;
-    }
-    if (!inPaths) continue;
-    const pathMatch = /^ {2}(\/\S*):\s*$/u.exec(line);
-    if (pathMatch) {
-      currentPath = pathMatch[1];
-      continue;
-    }
-    const methodMatch = /^ {4}([a-z]+):\s*$/u.exec(line);
-    if (methodMatch && currentPath !== null && httpMethods.has(methodMatch[1])) {
-      operations.add(`${methodMatch[1].toUpperCase()} ${currentPath}`);
-    }
-  }
-  return operations;
+const realHandler = (context) => context.body(null, 204);
+const passThrough = async (_context, next) => next();
+
+function emptyAllowlist() {
+  return { contractOnly: new Set(), implementationOnly: new Set() };
 }
 
-function implementedOperations(routes) {
-  const operations = new Set();
-  for (const { method, path } of routes) {
-    if (method === "ALL" || !path.startsWith(`${apiPrefix}/`)) continue;
-    const contractStylePath = path.slice(apiPrefix.length).replace(/:([A-Za-z0-9_]+)/gu, "{$1}");
-    operations.add(`${method} ${contractStylePath}`);
-  }
-  return operations;
-}
-
-function compareOperations({ contract, implemented, allowlist }) {
-  const allowedContractOnly = new Set(allowlist.contractOnly.map((entry) => entry.operation));
-  const allowedImplementationOnly = new Set(allowlist.implementationOnly.map((entry) => entry.operation));
-  const contractOnly = [...contract].filter((operation) => !implemented.has(operation));
-  const implementationOnly = [...implemented].filter((operation) => !contract.has(operation));
+async function currentDrift(extendApp) {
+  const [{ createApp }, contractText, allowlistValue] = await Promise.all([
+    import("../apps/api/dist/index.js"),
+    readContractText(),
+    readAllowlistValue(),
+  ]);
+  const app = createApp();
+  extendApp?.(app);
+  const contract = parseContractOperations(contractText);
+  const implemented = collectImplementedOperations(app.routes);
+  const { allowlist, problems } = parseAllowlist(allowlistValue);
+  assert.deepEqual(problems, []);
   return {
-    unexpectedContractOnly: contractOnly.filter((operation) => !allowedContractOnly.has(operation)).sort(),
-    unexpectedImplementationOnly: implementationOnly.filter((operation) => !allowedImplementationOnly.has(operation)).sort(),
-    removableContractOnly: [...allowedContractOnly].filter((operation) => !contractOnly.includes(operation)).sort(),
-    removableImplementationOnly: [...allowedImplementationOnly].filter((operation) => !implementationOnly.includes(operation)).sort(),
+    contract,
+    implemented,
+    result: compareOperations({ contract: contract.operations, implemented: implemented.operations, allowlist }),
   };
 }
 
-function driftProblems(result) {
-  return [
-    ...result.unexpectedImplementationOnly.map((operation) =>
-      `契約にないルート ${operation} が実装にある。${contractPath} に足すか、契約へ入れない理由を ${allowlistPath} の implementationOnly に書く`),
-    ...result.unexpectedContractOnly.map((operation) =>
-      `契約の操作 ${operation} が実装にない。実装するか、未実装の理由を ${allowlistPath} の contractOnly に書く`),
-  ];
-}
+test("現在の実装ルートと契約のずれは、許容表にあるものだけ", async (t) => {
+  const { contract, implemented, result } = await currentDrift();
 
-async function readContract() {
-  return contractOperations(await readFile(new URL(contractPath, repositoryRoot), "utf8"));
-}
-
-async function readAllowlist() {
-  return JSON.parse(await readFile(new URL(allowlistPath, repositoryRoot), "utf8"));
-}
-
-async function readImplementedRoutes(extendApp = () => {}) {
-  const { createApp } = await import("../apps/api/dist/index.js");
-  const app = createApp();
-  extendApp(app);
-  return app.routes;
-}
-
-test("いまの main の実装ルートと契約のずれは、許容表にあるものだけ", async (t) => {
-  const [contract, allowlist, routes] = await Promise.all([readContract(), readAllowlist(), readImplementedRoutes()]);
-  const result = compareOperations({ contract, implemented: implementedOperations(routes), allowlist });
-
+  assert.deepEqual(contract.unreadable, [], `${contractPath} の paths に読み取れない行がある`);
+  assert.deepEqual(implemented.unsupported, [], "比べられない形のルートがある。:name 形式の引数だけで書く");
   assert.deepEqual(driftProblems(result), []);
-  const removable = [...result.removableContractOnly, ...result.removableImplementationOnly];
-  if (removable.length > 0) {
-    t.diagnostic(`${allowlistPath} から外せる項目: ${removable.join(", ")}`);
-  }
-});
-
-test("契約を読み取れていて、/api/v1 の外と全メソッドの中間処理は比べない", async () => {
-  const [contract, routes] = await Promise.all([readContract(), readImplementedRoutes()]);
-  const implemented = implementedOperations(routes);
-
-  assert.ok(contract.size >= 40, `契約の操作が ${contract.size} 件しか読めない`);
-  assert.ok(contract.has("GET /features"));
-  assert.ok(contract.has("PATCH /organizations/{organizationId}/members/{membershipId}/role"));
-  assert.ok(implemented.has("PATCH /organizations/{organizationId}/members/{membershipId}/role"));
-  assert.equal([...implemented].some((operation) => operation.includes("/api/auth") || operation.includes("/api/health")), false);
-  assert.equal([...implemented].some((operation) => operation.startsWith("ALL ")), false);
+  for (const notice of removableNotices(result)) t.diagnostic(notice);
 });
 
 test("契約にないルートを実装に1つ足すと失敗し、足し方を示す", async () => {
-  const [contract, allowlist, routes] = await Promise.all([
-    readContract(),
-    readAllowlist(),
-    readImplementedRoutes((app) => app.get(`${apiPrefix}/organizations/:organizationId/unlisted-report`, (context) => context.body(null, 204))),
-  ]);
-  const result = compareOperations({ contract, implemented: implementedOperations(routes), allowlist });
+  const { result } = await currentDrift((app) => app.get(`${apiPrefix}/organizations/:organizationId/unlisted-report`, realHandler));
 
-  assert.deepEqual(driftProblems(result), [
+  assert.ok(driftProblems(result).includes(
     `契約にないルート GET /organizations/{organizationId}/unlisted-report が実装にある。${contractPath} に足すか、契約へ入れない理由を ${allowlistPath} の implementationOnly に書く`,
-  ]);
+  ));
 });
 
-test("契約に未実装の操作が増えると失敗する", async () => {
-  const [contract, allowlist, routes] = await Promise.all([readContract(), readAllowlist(), readImplementedRoutes()]);
+test("契約に未実装の操作が増えると失敗し、足し方を示す", () => {
   const result = compareOperations({
-    contract: new Set([...contract, "POST /organizations/{organizationId}/reports"]),
-    implemented: implementedOperations(routes),
-    allowlist,
+    contract: new Set(["GET /features", "POST /organizations/{organizationId}/reports"]),
+    implemented: new Set(["GET /features"]),
+    allowlist: emptyAllowlist(),
   });
 
-  assert.deepEqual(result.unexpectedContractOnly, ["POST /organizations/{organizationId}/reports"]);
-  assert.deepEqual(result.unexpectedImplementationOnly, []);
+  assert.deepEqual(driftProblems(result), [
+    `契約の操作 POST /organizations/{organizationId}/reports が実装にない。実装するか、未実装の理由を ${allowlistPath} の contractOnly に書く`,
+  ]);
 });
 
-test("許容表の項目が実装された・契約に入ったときは失敗せず、外せる項目として出す", async () => {
-  const [contract, allowlist, routes] = await Promise.all([
-    readContract(),
-    readAllowlist(),
-    readImplementedRoutes((app) => app.post(`${apiPrefix}/ai-runs/:runId/cancel`, (context) => context.body(null, 204))),
-  ]);
+test("許容表の項目が実装された・契約に入ったときは失敗せず、外せる項目として出す", () => {
   const result = compareOperations({
-    contract: new Set([...contract, "GET /organizations"]),
-    implemented: implementedOperations(routes),
-    allowlist,
+    contract: new Set(["POST /ai-runs/{runId}/cancel", "GET /organizations"]),
+    implemented: new Set(["POST /ai-runs/{runId}/cancel", "GET /organizations"]),
+    allowlist: {
+      contractOnly: new Set(["POST /ai-runs/{runId}/cancel"]),
+      implementationOnly: new Set(["GET /organizations"]),
+    },
   });
 
   assert.deepEqual(driftProblems(result), []);
-  assert.deepEqual(result.removableContractOnly, ["POST /ai-runs/{runId}/cancel"]);
-  assert.deepEqual(result.removableImplementationOnly, ["GET /organizations"]);
+  assert.deepEqual(removableNotices(result), [
+    `${allowlistPath} の contractOnly から外せる（ずれが解消した）: POST /ai-runs/{runId}/cancel`,
+    `${allowlistPath} の implementationOnly から外せる（ずれが解消した）: GET /organizations`,
+  ]);
+});
+
+test("許容表に契約にも実装にもない操作があれば、書き誤りか削除済みとして外せる項目に出す", () => {
+  const result = compareOperations({
+    contract: new Set(["GET /features"]),
+    implemented: new Set(["GET /features"]),
+    allowlist: {
+      contractOnly: new Set(["GET /featurez"]),
+      implementationOnly: new Set(["GET /removed"]),
+    },
+  });
+
+  assert.deepEqual(driftProblems(result), []);
+  assert.deepEqual(removableNotices(result), [
+    `${allowlistPath} の contractOnly から外せる（契約にない。書き誤りか削除済み）: GET /featurez`,
+    `${allowlistPath} の implementationOnly から外せる（実装にない。書き誤りか削除済み）: GET /removed`,
+  ]);
+});
+
+test("/api/v1 の外、全メソッドの中間処理、next へ渡すだけの前処理は実装として数えない", () => {
+  const implemented = collectImplementedOperations([
+    { method: "GET", path: "/api/health", handler: realHandler },
+    { method: "POST", path: "/api/auth/sign-in/email", handler: realHandler },
+    { method: "ALL", path: `${apiPrefix}/*`, handler: passThrough },
+    { method: "GET", path: `${apiPrefix}/ai-runs/:runId`, handler: passThrough },
+    { method: "GET", path: `${apiPrefix}/drafts/:draftId`, handler: passThrough },
+    { method: "GET", path: `${apiPrefix}/drafts/:draftId`, handler: realHandler },
+  ]);
+
+  assert.deepEqual([...implemented.operations], ["GET /drafts/{draftId}"]);
+  assert.deepEqual(implemented.unsupported, []);
+});
+
+test("/api/v1 配下の全メソッドのハンドラや、制約つき・省略可の引数は比べられない形として出す", () => {
+  const implemented = collectImplementedOperations([
+    { method: "ALL", path: `${apiPrefix}/legacy`, handler: realHandler },
+    { method: "GET", path: `${apiPrefix}/drafts/:draftId{[0-9]+}`, handler: realHandler },
+    { method: "GET", path: `${apiPrefix}/files/:fileId?`, handler: realHandler },
+  ]);
+
+  assert.deepEqual([...implemented.operations], ["ALL /legacy"]);
+  assert.deepEqual(implemented.unsupported, [
+    `GET ${apiPrefix}/drafts/:draftId{[0-9]+}`,
+    `GET ${apiPrefix}/files/:fileId?`,
+  ]);
 });
 
 test("パスの引数名が契約と実装で違えば、ずれとして扱う", () => {
   const result = compareOperations({
     contract: new Set(["GET /drafts/{draftId}"]),
-    implemented: implementedOperations([{ method: "GET", path: `${apiPrefix}/drafts/:id` }]),
-    allowlist: { contractOnly: [], implementationOnly: [] },
+    implemented: collectImplementedOperations([{ method: "GET", path: `${apiPrefix}/drafts/:id`, handler: realHandler }]).operations,
+    allowlist: emptyAllowlist(),
   });
 
-  assert.deepEqual(result.unexpectedContractOnly, ["GET /drafts/{draftId}"]);
-  assert.deepEqual(result.unexpectedImplementationOnly, ["GET /drafts/{id}"]);
+  assert.deepEqual(result.contractOnly.unexpected, ["GET /drafts/{draftId}"]);
+  assert.deepEqual(result.implementationOnly.unexpected, ["GET /drafts/{id}"]);
 });
 
-test("許容表の各項目は理由を持ち、重複せず、両方の表に同じ操作を載せない", async () => {
-  const allowlist = await readAllowlist();
-  const entries = [...allowlist.contractOnly, ...allowlist.implementationOnly];
+test("契約の paths から操作を読み、パス単位の項目と paths の外は操作にしない", () => {
+  const { operations, unreadable } = parseContractOperations([
+    "openapi: 3.1.0",
+    "paths:",
+    "  /drafts/{draftId}:",
+    "    parameters:",
+    "    - name: draftId",
+    "      in: path",
+    "    summary: 下書き",
+    "    get:",
+    "      operationId: getDraft",
+    "      parameters:",
+    "      - name: expand",
+    "    put:",
+    "      operationId: putDraft",
+    "",
+    "  /features:",
+    "    trace:",
+    "      operationId: traceFeatures",
+    "components:",
+    "  schemas:",
+    "    get:",
+    "      type: object",
+  ].join("\n"));
 
-  for (const entry of entries) {
-    assert.match(entry.operation, /^(GET|PUT|POST|DELETE|PATCH|HEAD|OPTIONS) \/\S*$/u, `操作の書き方が違う: ${entry.operation}`);
-    assert.equal(typeof entry.reason, "string");
-    assert.ok(entry.reason.trim().length > 0, `${entry.operation} に理由がない`);
-  }
-  const operations = entries.map((entry) => entry.operation);
-  assert.equal(new Set(operations).size, operations.length, "許容表に同じ操作が重複している");
+  assert.deepEqual([...operations], ["GET /drafts/{draftId}", "PUT /drafts/{draftId}", "TRACE /features"]);
+  assert.deepEqual(unreadable, []);
+});
+
+test("契約の paths に読み取れない形の行があれば、行番号つきで出す", () => {
+  const { operations, unreadable } = parseContractOperations([
+    "paths:",
+    "  \"/quoted\":",
+    "    get:",
+    "      operationId: quoted",
+    "  /features:",
+    "    x-internal: true",
+    "    get:",
+    "      operationId: features",
+  ].join("\n"));
+
+  assert.deepEqual([...operations], ["GET /features"]);
+  assert.deepEqual(unreadable, ["2 行目: \"/quoted\":", "6 行目: x-internal: true"]);
+});
+
+test("許容表は2つの表だけを持ち、各項目は操作の形・理由を持ち、重複しない", async () => {
+  assert.deepEqual(parseAllowlist(await readAllowlistValue()).problems, []);
+  assert.deepEqual(parseAllowlist([]).problems, [`${allowlistPath} は contractOnly と implementationOnly を持つオブジェクトにする`]);
+  assert.deepEqual(parseAllowlist({
+    contractOnly: [{ operation: "GET /a", reason: "未実装。" }, { operation: "fetch /b", reason: "未実装。" }],
+    implementationOnly: [{ operation: "GET /a", reason: " " }],
+    extra: [],
+  }).problems, [
+    `${allowlistPath} に知らないキー extra がある`,
+    `${allowlistPath} の contractOnly に操作の書き方が違う項目がある: {"operation":"fetch /b","reason":"未実装。"}`,
+    `${allowlistPath} の GET /a に理由がない`,
+    `${allowlistPath} に GET /a が重複している`,
+  ]);
+  assert.deepEqual(parseAllowlist({ contractOnly: [] }).problems, [`${allowlistPath} の implementationOnly が配列でない`]);
 });
