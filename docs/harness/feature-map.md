@@ -22,7 +22,7 @@
 | `nurie` | `/ai/nurie` | ぬりえ \| minori | `nurie` | [ai-compose](../../.agents/skills/verify/features/ai-compose.md) |
 | `illust` | `/ai/illust` | イラスト \| minori | `illust` | [ai-compose](../../.agents/skills/verify/features/ai-compose.md) |
 | `youroku` | `/ai/youroku` | 指導要録 \| minori | `youroku` | [ai-compose](../../.agents/skills/verify/features/ai-compose.md) |
-| `shared-form` | `/ai/shared-form` | 共通フォーム \| minori | — | [ai-compose](../../.agents/skills/verify/features/ai-compose.md) |
+| `shared-form` | `/ai/shared-form`（開発ビルドのみ） | 共通フォーム \| minori | — | [ai-compose](../../.agents/skills/verify/features/ai-compose.md) |
 | `image-prep` | `/image-prep` | 画像を準備 \| minori | — | [ai-compose](../../.agents/skills/verify/features/ai-compose.md) |
 | `runs` | `/runs` | AI結果 \| minori | — | [ai-results](../../.agents/skills/verify/features/ai-results.md) |
 | `run` | `/runs/:runId` | AI結果の詳細 \| minori | — | [ai-results](../../.agents/skills/verify/features/ai-results.md) |
@@ -213,6 +213,7 @@
 ### `shared-form` — 共通フォーム | minori
 
 - パス: `/ai/shared-form`
+- 公開範囲: 開発ビルドのみ（本番ビルドでは未登録で、ページが見つからない画面になる）
 - 説明: フォーム型AIの共通画面。実行と送信はしません。
 - モジュール: `apps/client/app/routes/shared-form.tsx`
 - 専用部品: `apps/client/app/shared-form/components.tsx`、`apps/client/app/shared-form/version-panel.tsx`

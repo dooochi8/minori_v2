@@ -13,7 +13,7 @@ export default [
   route("ai/nurie", "routes/nurie.tsx"),
   route("ai/illust", "routes/illust.tsx"),
   route("ai/youroku", "routes/youroku.tsx"),
-  route("ai/shared-form", "routes/shared-form.tsx"),
+  ...(import.meta.env.DEV ? [route("ai/shared-form", "routes/shared-form.tsx")] : []),
   route("image-prep", "routes/image-prep.tsx"),
   route("runs", "routes/runs.tsx"),
   route("runs/:runId", "routes/run.tsx"),

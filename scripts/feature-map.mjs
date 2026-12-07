@@ -16,6 +16,8 @@ const TEXT_TAGS = {
   labels: ["label", "legend"],
 };
 
+const developmentOnlyPrefix = /import\.meta\.env\.DEV\s*\?\s*\[\s*$/u;
+
 export function parseRoutes(source) {
   const routes = [];
   const pattern = /\b(index|route)\(\s*(?:"([^"]*)"\s*,\s*)?"([^"]+)"\s*\)/gu;
@@ -23,7 +25,8 @@ export function parseRoutes(source) {
     const [, kind, routePath, modulePath] = match;
     if (kind === "route" && routePath === undefined) continue;
     const pathname = kind === "index" ? "/" : `/${routePath}`;
-    routes.push({ path: pathname, module: modulePath, id: path.basename(modulePath).replace(/\.[jt]sx?$/u, "") });
+    const build = developmentOnlyPrefix.test(source.slice(0, match.index)) ? "development" : "all";
+    routes.push({ path: pathname, module: modulePath, id: path.basename(modulePath).replace(/\.[jt]sx?$/u, ""), build });
   }
   return routes;
 }
@@ -328,6 +331,7 @@ export async function buildFeatureMap(root = repositoryRoot) {
     return {
       id: route.id,
       path: route.path,
+      build: route.build,
       module: entryFile,
       ...extractMeta(modules.get(entryFile)),
       features: manifest.filter((entry) => entry.route === route.path).map((entry) => entry.featureId),
@@ -396,7 +400,7 @@ export function renderMarkdown(map) {
     "",
     "| 画面ID | パス | タイトル | Manifest | 検証レシピ |",
     "|---|---|---|---|---|",
-    ...map.screens.map((screen) => `| \`${screen.id}\` | \`${screen.path}\` | ${cell(screen.title ?? "—")} | ${list(screen.features)} | ${screen.recipes.map((file) => `[${path.posix.basename(file, ".md")}](${relativeLink(outputMarkdown, file)})`).join("、") || "—"} |`),
+    ...map.screens.map((screen) => `| \`${screen.id}\` | \`${screen.path}\`${screen.build === "development" ? "（開発ビルドのみ）" : ""} | ${cell(screen.title ?? "—")} | ${list(screen.features)} | ${screen.recipes.map((file) => `[${path.posix.basename(file, ".md")}](${relativeLink(outputMarkdown, file)})`).join("、") || "—"} |`),
     "",
     "## ナビゲーション",
     "",
@@ -422,6 +426,7 @@ export function renderMarkdown(map) {
       `### \`${screen.id}\` — ${screen.title ?? screen.path}`,
       "",
       `- パス: \`${screen.path}\``,
+      ...(screen.build === "development" ? ["- 公開範囲: 開発ビルドのみ（本番ビルドでは未登録で、ページが見つからない画面になる）"] : []),
       `- 説明: ${screen.description ?? "—"}`,
       `- モジュール: \`${screen.module}\``,
       `- 専用部品: ${list(screen.components)}`,

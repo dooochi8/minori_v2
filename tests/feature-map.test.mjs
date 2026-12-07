@@ -58,6 +58,16 @@ test("ナビゲーションは幅別の2つを同じ5項目で持つ", () => {
   }
 });
 
+test("import.meta.env.DEV の条件つきで登録したルートだけを開発ビルドのみの画面にする", () => {
+  const routes = parseRoutes(`export default [
+  index("routes/home.tsx"),
+  ...(import.meta.env.DEV ? [route("ai/sample", "routes/sample.tsx")] : []),
+  route("login", "routes/login.tsx"),
+];`);
+  assert.deepEqual(routes.map(({ id, build }) => [id, build]), [["home", "all"], ["sample", "development"], ["login", "all"]]);
+  assert.deepEqual(map.screens.filter((screen) => screen.build === "development").map((screen) => screen.id), ["shared-form"]);
+});
+
 test("ルートを追加すると担当レシピのない画面として検出し、削除するとレシピの参照切れを検出する", () => {
   const screens = parseRoutes(`export default [index("routes/home.tsx"), route("login", "routes/login.tsx"), route("new-page", "routes/new-page.tsx")];`);
   const recipes = [
