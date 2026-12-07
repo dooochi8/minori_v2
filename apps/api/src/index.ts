@@ -48,6 +48,8 @@ import { CONSENT_REQUIRED_MESSAGE, createConsentGate } from "./transport/consent
 import { createConsentRouter } from "./transport/consent/router.js";
 import { createTextDocumentsRouter } from "./transport/content/router.js";
 import { readBoundedBody, readBoundedJson as readBoundedJsonBody } from "./transport/request-body.js";
+import { createRetentionRouter } from "./transport/retention/router.js";
+import { runScheduledRetention } from "./transport/retention/scheduled.js";
 import { createTenancyRouter } from "./transport/tenancy/router.js";
 import { createMembershipRouter } from "./transport/tenancy/membership-router.js";
 import { createManagementReadRouter } from "./transport/tenancy/management-router.js";
@@ -739,6 +741,7 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
     ...serviceBoundary,
     readBody: (request) => readBoundedBody(request, TEXT_HTTP_MAX_BYTES),
   }));
+  app.route("/api/v1", createRetentionRouter(serviceBoundary));
   app.route("/api/v1", createMembershipRouter(serviceBoundary));
   app.route("/api/v1", createManagementReadRouter(serviceBoundary));
   app.route("/api/v1", createUsageRouter(serviceBoundary));
@@ -851,7 +854,12 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
 
 export const app = createApp();
 
-export default app;
+export default {
+  fetch: app.fetch,
+  scheduled(controller, env, context) {
+    context.waitUntil(runScheduledRetention(env, controller.scheduledTime));
+  },
+} satisfies ExportedHandler<CloudflareBindings>;
 
 export { createAuthRuntime } from "./auth.js";
 export type {
