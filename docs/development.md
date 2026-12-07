@@ -68,7 +68,7 @@ Phase 0合格前にCore 6全体、全21 AI App、園マニュアルRAG、Push通
 
 ## Commands
 
-SETUP-03/04時点のworkspace検証コマンド。`pnpm verify` は履歴の確認のあと、以下のlint、workspace境界検査、ハーネス検査（`harness.config.json`、[規範](../AGENTS.md#エージェント行動規範ハーネス)）、typecheck、test、buildをすべて順番に実行する。buildはTypeScript project references、React Router SPA build、開発ビルド限定の画面が本番のルートに入っていないことの検査（`pnpm check:production-routes`）、Worker dry-run buildを実行し、Cloudflareへdeployしない。
+SETUP-03/04時点のworkspace検証コマンド。`pnpm verify` は履歴の確認のあと、以下のlint、workspace境界検査、ハーネス検査（`harness.config.json`、[規範](../AGENTS.md#エージェント行動規範ハーネス)）、typecheck、test、buildをすべて順番に実行する。buildはTypeScript project references、React Router SPA build、開発ビルド限定の画面が本番のルートに入っていないことの検査（`pnpm check:production-routes`。`build:web` の直後に走るので `ios:sync` も対象。`NODE_ENV=development` で build すると見本画面が入り失敗する）、Worker dry-run buildを実行し、Cloudflareへdeployしない。
 
 ```bash
 corepack enable
