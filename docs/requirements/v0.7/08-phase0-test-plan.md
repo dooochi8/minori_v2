@@ -104,8 +104,8 @@ T-STREAM-02はP1である（D-11-1）。Phase 0のGo／No-Goの26件には含め
 
 ## Core 6以降
 
-11の全P1 Mustを確認し、最初のリリースの機能別の内容比較30〜50件、テキスト4App（mail、seisaku、youroku、geki）各500回程度、画像2App（nurie、illust）各100回程度を実行する（HIRANO-593、2026-12-07。以前はgekiを含まないテキスト3App）。unlimited（chat）は次のリリースに回す（HIRANO-477）。回数と実API費用を別管理し、未実施を合格扱いしない。画像や外部検索の試験費を削りたい場合は、まずMockの構造試験と保存済み応答を利用して不具合を減らし、実モデル比較を重複実行しない。
+11の全P1 Mustを確認し、最初のリリースの機能別の内容比較30〜50件、テキスト4App（mail、seisaku、youroku、geki）各500回程度、画像2App（nurie、illust）各100回程度を実行する（HIRANO-593、2026-12-07。以前はgekiを含まないテキスト3App）。unlimited（chat）は次のリリースに回す（HIRANO-593）。回数と実API費用を別管理し、未実施を合格扱いしない。画像や外部検索の試験費を削りたい場合は、まずMockの構造試験と保存済み応答を利用して不具合を減らし、実モデル比較を重複実行しない。
 
-ベータ終了は07の実利用基準で判定する。Phase 0が通っても、最初のリリースの対象（mail、seisaku、nurie、illust、youroku、geki）の品質、法務、外部TestFlight、実データ削除の適合は別のGate。unlimited（chat）は次のリリースに回す（HIRANO-477）。
+ベータ終了は07の実利用基準で判定する。Phase 0が通っても、最初のリリースの対象（mail、seisaku、nurie、illust、youroku、geki）の品質、法務、外部TestFlight、実データ削除の適合は別のGate。unlimited（chat）は次のリリースに回す（HIRANO-593）。
 
 ベータのAI成功率95%はRun単位で数える（D-7-3、仮決定 2026-10-10）。分母に含めないのは利用者の取消（cancelled）、refused、emptyである。アプリ起因のエラー率1%未満は別指標のままとし、95%へ合算しない。
