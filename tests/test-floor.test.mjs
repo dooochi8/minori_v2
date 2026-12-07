@@ -1,0 +1,100 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { Writable } from "node:stream";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { judge, parseSummary, raise, run } from "../scripts/test-floor.mjs";
+
+const fixtures = fileURLToPath(new URL("./fixtures/test-floor/", import.meta.url));
+const repositoryFloor = JSON.parse(readFileSync(new URL("../test-floor.json", import.meta.url), "utf8"));
+
+const SPEC_SUMMARY = ["✔ 足し算 (0.4ms)", "ℹ tests 3", "ℹ suites 0", "ℹ pass 2", "ℹ fail 0", "ℹ cancelled 0", "ℹ skipped 1", "ℹ todo 0", "ℹ duration_ms 12.5"].join("\n");
+
+function floorFile(floor) {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), "test-floor-")), "test-floor.json");
+  writeFileSync(file, `${JSON.stringify(floor)}\n`);
+  return file;
+}
+
+function discard() {
+  return new Writable({ write: (_chunk, _encoding, done) => done() });
+}
+
+async function runFixture(fixture, floor) {
+  const floorPath = floorFile(floor);
+  const lines = [];
+  const code = await run(["demo", "--", process.execPath, "--test", path.join(fixtures, fixture)], { log: (line) => lines.push(line), floorPath, echo: discard() });
+  return { code, output: lines.join("\n"), floorPath };
+}
+
+test("node --test の spec と TAP の集計行から件数を読み、最後の集計を使う", () => {
+  assert.deepEqual(parseSummary(SPEC_SUMMARY), { tests: 3, pass: 2, fail: 0, cancelled: 0, skipped: 1, todo: 0 });
+  const tap = ["# tests 1", "# pass 1", "# fail 0", "# cancelled 0", "# skipped 0", "# todo 0", "# tests 16", "# suites 0", "# pass 16", "# fail 0", "# cancelled 0", "# skipped 0", "# todo 0"].join("\n");
+  assert.equal(parseSummary(tap).pass, 16);
+  assert.equal(parseSummary(`\u001b[34mℹ tests 1\u001b[39m\nℹ pass 1\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0`).pass, 1);
+});
+
+test("集計行が欠けた出力は読めないものとして扱う", () => {
+  assert.equal(parseSummary("ok 1 - 足し算\n"), null);
+  assert.equal(parseSummary("ℹ tests 2\nℹ pass 2\n"), null);
+  assert.equal(judge("demo", null, { demo: 1 }).verdict, "unreadable");
+});
+
+test("成功の件数を下限と比べ、skip と todo があれば下限を満たしても失敗にする", () => {
+  const summary = { tests: 3, pass: 3, fail: 0, cancelled: 0, skipped: 0, todo: 0 };
+  assert.equal(judge("demo", summary, { demo: 3 }).verdict, "equal");
+  assert.equal(judge("demo", summary, { demo: 2 }).verdict, "above");
+  assert.equal(judge("demo", summary, { demo: 4 }).verdict, "below");
+  assert.equal(judge("demo", { ...summary, todo: 1 }, { demo: 3 }).verdict, "weakened");
+  assert.equal(judge("other", summary, { demo: 3 }).verdict, "no-floor");
+});
+
+test("--raise は下限を上げるだけで、同じ値や低い値には変えない", () => {
+  assert.deepEqual(raise({ demo: 3, other: 1 }, "demo", 5).floor, { demo: 5, other: 1 });
+  assert.match(raise({ demo: 3 }, "demo", 3).refused, /上げるだけ/u);
+  assert.match(raise({ demo: 3 }, "demo", 2).refused, /上げるだけ/u);
+  assert.match(raise({ demo: 3 }, "demo", Number.NaN).refused, /整数でない/u);
+});
+
+test("テストを1件消すと、テストが全部通っても下限の検査で失敗する", async () => {
+  const before = await runFixture("two-passing.fixture.mjs", { demo: 2 });
+  assert.equal(before.code, 0, before.output);
+  assert.match(before.output, /成功 2 件（下限 2 件）/u);
+  const after = await runFixture("one-removed.fixture.mjs", { demo: 2 });
+  assert.equal(after.code, 1);
+  assert.match(after.output, /成功 1 件が下限 2 件を下回った/u);
+});
+
+test("skip したテストは、残りの成功が下限を満たしても失敗にする", async () => {
+  const { code, output } = await runFixture("one-skipped.fixture.mjs", { demo: 2 });
+  assert.equal(code, 1);
+  assert.match(output, /skip 1 件・todo 0 件が実行されなかった/u);
+});
+
+test("テストが落ちたときはその終了コードを返し、下限の判定はしない", async () => {
+  const { code, output } = await runFixture("failing.fixture.mjs", { demo: 1 });
+  assert.equal(code, 1);
+  assert.equal(output, "");
+});
+
+test("下限のない suite はテストを走らせる前に止まる", async () => {
+  const { code, output } = await runFixture("two-passing.fixture.mjs", { other: 2 });
+  assert.equal(code, 1);
+  assert.match(output, /demo の下限が test-floor.json にない/u);
+});
+
+test("--raise は下限のファイルを上げた値で書き換え、使い方を誤ると止まる", async () => {
+  const floorPath = floorFile({ demo: 2 });
+  const lines = [];
+  assert.equal(await run(["--raise", "demo", "4"], { log: (line) => lines.push(line), floorPath }), 0);
+  assert.deepEqual(JSON.parse(readFileSync(floorPath, "utf8")), { demo: 4 });
+  assert.equal(await run(["--raise", "demo", "3"], { log: (line) => lines.push(line), floorPath }), 1);
+  assert.equal(await run(["demo", "node", "--test"], { log: (line) => lines.push(line), floorPath }), 2);
+});
+
+test("リポジトリの下限は root・api・db の3つで、どれも正の整数", () => {
+  assert.deepEqual(Object.keys(repositoryFloor).toSorted(), ["api", "db", "root"]);
+  for (const [suite, limit] of Object.entries(repositoryFloor)) assert.ok(Number.isInteger(limit) && limit > 0, suite);
+});

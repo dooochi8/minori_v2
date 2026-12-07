@@ -8,14 +8,21 @@ minori_v2 でエージェントの変更を証明する手段の一覧。dev-bas
 
 | 手段 | 状態 | 実行コマンド | 根拠 |
 |---|---|---|---|
-| harness-check | 導入済み | `pnpm check:harness` | 12 rules passed。baseline に残る違反は code-comment の 51ファイル・314件だけで、ほかのルールは0件。code-comment は本文単位で固定している（HIRANO-524） |
-| ルールの自己検査 | 導入済み | `node scripts/harness-check.mjs --self-test` | 12 rules caught their bad examples and spared their good ones |
+| harness-check | 導入済み | `pnpm check:harness` | 14 rules passed。baseline に残る違反は code-comment の 51ファイル・312件だけで、ほかのルールは0件。code-comment は本文単位で固定している（HIRANO-524）。テストファイル（`tests/`、`apps/*/tests/`、`packages/*/tests/` の `*.test.mjs`）は `test-weakening` だけが見て、`.skip`・`.only`・`.todo` と `{ skip: … }` などの指定を止める（HIRANO-550） |
+| ルールの自己検査 | 導入済み | `node scripts/harness-check.mjs --self-test` | 14 rules caught their bad examples and spared their good ones |
 | 型チェック | 導入済み | `pnpm typecheck` | `pnpm verify` と CI の static ジョブで成功 |
 | lint | 導入済み | `pnpm lint`（`oxlint --deny-warnings .`） | react プラグインの例外はアプリのファイルから全部外した。戻すと `tests/oxlint-config.test.mjs` が落ちる（HIRANO-523） |
 | 依存の境界 | 導入済み | `pnpm check:boundaries` | `pnpm verify` と CI で成功 |
-| 単体テスト | 導入済み | `pnpm test` | root 767、API 368、DB 16 件がすべて成功。CI の API tests は3つに分けて並列で回す（HIRANO-528） |
+| 単体テスト | 導入済み | `pnpm test` | root 940、API 504、DB 16 件がすべて成功（2026-12-08 JST）。CI の API tests は3つに分けて並列で回す（HIRANO-528） |
+| テスト件数の下限 | 導入済み | `pnpm test:root`・`test:api`・`test:db`（`node scripts/test-floor.mjs`） | 各 suite の成功件数を [test-floor.json](../test-floor.json) の下限（root 940、API 504、DB 16）と比べ、下回るか skip・todo が1件でもあれば失敗する。CI は root と DB で効き、API は shard に分けるので `pnpm verify` で効く（HIRANO-550）。手順は下の「テスト件数の下限」 |
 | push 前の検査 | 導入済み | `.githooks/pre-push`（`node scripts/pre-push.mjs`） | lint、境界、harness、型の4件が通らないと push できない（HIRANO-513） |
 | 複製先との版のずれ | 導入済み | dev-base の `node scripts/harness-drift.mjs` | 4リポジトリの harness-check が同じ版で、各リポジトリの設定で自己検査が通る（HIRANO-519） |
+
+### テスト件数の下限
+
+- 上げる：テストを足して成功件数が下限を超えると、検査が `node scripts/test-floor.mjs --raise <suite> <件数>` を示す。実行して `test-floor.json` の差分を PR に載せ、人間のレビューで確かめる。`--raise` は下限を上げるだけで、同じ値や低い値には変えない。
+- 下げる：重複したテストをまとめた、機能を消したなど、件数を減らす正当な理由があるときだけ、`test-floor.json` の値を手で下げる。PR 本文に、減った件数、消したテストの名前、理由を書き、人間の承認を受けてからマージする。テストが落ちる、遅い、環境がないことは理由にしない。
+- 外す：`skip`・`todo` は件数の検査でも失敗にする。実行できないテストは外さずに人間へ報告する。
 
 ## 段階2：検証
 

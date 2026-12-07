@@ -5,7 +5,10 @@
     "apps/*/src/**/*.ts",
     "apps/*/src/**/*.tsx",
     "packages/*/src/**/*.ts",
-    "packages/*/src/**/*.tsx"
+    "packages/*/src/**/*.tsx",
+    "tests/**/*.test.mjs",
+    "apps/*/tests/**/*.test.mjs",
+    "packages/*/tests/**/*.test.mjs"
   ],
   "exclude": [
     "**/*.test.ts",
@@ -39,6 +42,14 @@
     {
       "id": "raw-timer",
       "pattern": "\\b(setTimeout|setInterval|requestAnimationFrame|requestIdleCallback)\\s*\\(",
+      "include": [
+        "apps/*/app/**/*.ts",
+        "apps/*/app/**/*.tsx",
+        "apps/*/src/**/*.ts",
+        "apps/*/src/**/*.tsx",
+        "packages/*/src/**/*.ts",
+        "packages/*/src/**/*.tsx"
+      ],
       "allow": [
         "apps/client/app/platform/**",
         "apps/api/src/platform/**"
@@ -58,6 +69,14 @@
     {
       "id": "explicit-any",
       "pattern": "(:\\s*any\\b|\\bas\\s+any\\b|<\\s*any\\b|\\bany\\s*\\[\\]|[|&,=]\\s*any\\b(?!\\s*[:=(]))",
+      "include": [
+        "apps/*/app/**/*.ts",
+        "apps/*/app/**/*.tsx",
+        "apps/*/src/**/*.ts",
+        "apps/*/src/**/*.tsx",
+        "packages/*/src/**/*.ts",
+        "packages/*/src/**/*.tsx"
+      ],
       "message": "any で型を消さない。外部入力は境界で unknown として受け、パース関数で型を確定させる。lint（typescript/no-explicit-any）が使えるプロジェクトでは、構文木で検出するそちらも有効にする。",
       "examples": {
         "bad": [
@@ -77,6 +96,14 @@
     {
       "id": "type-escape",
       "pattern": "(@ts-ignore|@ts-expect-error|@ts-nocheck|\\bas\\s+unknown\\s+as\\b)",
+      "include": [
+        "apps/*/app/**/*.ts",
+        "apps/*/app/**/*.tsx",
+        "apps/*/src/**/*.ts",
+        "apps/*/src/**/*.tsx",
+        "packages/*/src/**/*.ts",
+        "packages/*/src/**/*.tsx"
+      ],
       "message": "型エラーを抑制・二重キャストで黙らせない。型定義かデータの形を直す。",
       "examples": {
         "bad": [
@@ -91,6 +118,14 @@
     {
       "id": "lint-suppression",
       "pattern": "(eslint-disable|oxlint-disable|biome-ignore)",
+      "include": [
+        "apps/*/app/**/*.ts",
+        "apps/*/app/**/*.tsx",
+        "apps/*/src/**/*.ts",
+        "apps/*/src/**/*.tsx",
+        "packages/*/src/**/*.ts",
+        "packages/*/src/**/*.tsx"
+      ],
       "message": "lint を無効化しない。ルールが誤っているなら設定の変更を人間に提案し、正しいならコードを直す。",
       "examples": {
         "bad": [
@@ -105,6 +140,14 @@
     {
       "id": "excuse-comment",
       "pattern": "(//|/\\*|^\\s*\\*).*(TODO|FIXME|HACK|XXX|[Ww]orkaround|暫定|とりあえず|後で直|あとで直|一時的|回避)",
+      "include": [
+        "apps/*/app/**/*.ts",
+        "apps/*/app/**/*.tsx",
+        "apps/*/src/**/*.ts",
+        "apps/*/src/**/*.tsx",
+        "packages/*/src/**/*.ts",
+        "packages/*/src/**/*.tsx"
+      ],
       "message": "その場しのぎを説明するコメントを書かない。根本原因を直すか、直せない理由と影響を Issue に記録して人間に判断を求める。",
       "examples": {
         "bad": [
@@ -160,6 +203,14 @@
     {
       "id": "code-comment",
       "pattern": "^(?!\\s*(///\\s*<reference|//\\s*@vitest-environment|/\\*\\*?\\s*@jsxImportSource))\\s*(//|/\\*|\\*(\\s|/|$))|\\s//\\s|[\\s(,=]/\\*",
+      "include": [
+        "apps/*/app/**/*.ts",
+        "apps/*/app/**/*.tsx",
+        "apps/*/src/**/*.ts",
+        "apps/*/src/**/*.tsx",
+        "packages/*/src/**/*.ts",
+        "packages/*/src/**/*.tsx"
+      ],
       "message": "コードにコメントを書かない。名前・型・関数の分割で意図を表し、守らせたい制約は lint・型・テストで表す。コメントは古くなり、強制できず、その場しのぎの言い訳の置き場になる。どうしても必要な例外は人間が判断する。",
       "examples": {
         "bad": [
@@ -263,6 +314,32 @@
           "SELECT * FROM drafts WHERE id = ? AND ${liveConversationRow(\"drafts\", \"?\")}",
           "SELECT organization_id FROM artifacts WHERE id = ? AND retention_expires_at > ?",
           "DELETE FROM drafts WHERE retention_expires_at <= ?"
+        ]
+      }
+    },
+    {
+      "id": "test-weakening",
+      "pattern": "\\b(?:test|it|describe|suite|context|t)\\.(?:skip|only|todo)\\b|\\b(?:test|it|describe|suite)\\s*\\([^{]*\\{[^}]*\\b(?:skip|only|todo)\\s*:",
+      "include": [
+        "tests/**/*.test.mjs",
+        "apps/*/tests/**/*.test.mjs",
+        "packages/*/tests/**/*.test.mjs"
+      ],
+      "message": "テストを skip・only・todo で外して通さない。落ちるテストは原因を直すか、仕様が変わったならテストの期待値を仕様に合わせて書き換え、その理由を PR に書く。環境が足りず実行できないテストは、外さずに人間へ報告して判断を受ける。",
+      "examples": {
+        "bad": [
+          "it.skip(\"保存する\", () => {});",
+          "test.only(\"招待を受け入れる\", async () => {});",
+          "describe.todo(\"取消\");",
+          "test(\"再送する\", { skip: true }, async () => {});",
+          "test(\"期限切れ\", { only: true, timeout: 1000 }, () => {});",
+          "t.skip(\"環境がない\");"
+        ],
+        "good": [
+          "test(\"保存する\", async () => {});",
+          "test(\"再送する\", { timeout: 5000 }, async () => {});",
+          "assert.equal(result.skip, 0);",
+          "const skipped = rows.filter((row) => row.state === \"skipped\");"
         ]
       }
     }
