@@ -57,6 +57,7 @@
 ### `home` — ホーム | minori
 
 - パス: `/`
+- 公開範囲: 本番を含む全ビルド
 - 説明: minoriのAI Appホーム
 - モジュール: `apps/client/app/routes/home.tsx`
 - 専用部品: —
@@ -70,6 +71,7 @@
 ### `login` — ログイン | minori
 
 - パス: `/login`
+- 公開範囲: 本番を含む全ビルド
 - 説明: minoriへ安全にログインします
 - モジュール: `apps/client/app/routes/login.tsx`
 - 専用部品: —
@@ -83,6 +85,7 @@
 ### `register` — アカウント登録 | minori
 
 - パス: `/register`
+- 公開範囲: 本番を含む全ビルド
 - 説明: minoriのメールアドレスとパスワードによるアカウント登録
 - モジュール: `apps/client/app/routes/register.tsx`
 - 専用部品: —
@@ -96,6 +99,7 @@
 ### `settings` — 設定 | minori
 
 - パス: `/settings`
+- 公開範囲: 本番を含む全ビルド
 - 説明: minoriの表示とSessionの設定
 - モジュール: `apps/client/app/routes/settings.tsx`
 - 専用部品: —
@@ -109,6 +113,7 @@
 ### `usage` — 利用状況 | minori
 
 - パス: `/usage`
+- 公開範囲: 本番を含む全ビルド
 - 説明: 園の当月の利用枠と原価の記録
 - モジュール: `apps/client/app/routes/usage.tsx`
 - 専用部品: `apps/client/app/usage/record.tsx`
@@ -122,6 +127,7 @@
 ### `members` — 園の管理 | minori
 
 - パス: `/members`
+- 公開範囲: 本番を含む全ビルド
 - 説明: minoriの園メンバーと招待の管理
 - モジュール: `apps/client/app/routes/members.tsx`
 - 専用部品: —
@@ -135,6 +141,7 @@
 ### `invitation` — 園への招待 | minori
 
 - パス: `/invitation/:invitationId`
+- 公開範囲: 本番を含む全ビルド
 - 説明: minoriの園への招待を確認
 - モジュール: `apps/client/app/routes/invitation.tsx`
 - 専用部品: —
@@ -148,6 +155,7 @@
 ### `mail` — メール返信 | minori
 
 - パス: `/ai/mail`
+- 公開範囲: 本番を含む全ビルド
 - 説明: メール返信の材料入力と手動編集
 - モジュール: `apps/client/app/routes/mail.tsx`
 - 専用部品: `apps/client/app/mail-compose/components.tsx`、`apps/client/app/mail-compose/generation-result.tsx`、`apps/client/app/mail-compose/navigation-guard.tsx`
@@ -161,6 +169,7 @@
 ### `seisaku` — 製作レシピ | minori
 
 - パス: `/ai/seisaku`
+- 公開範囲: 本番を含む全ビルド
 - 説明: 製作レシピの材料入力と下書き編集
 - モジュール: `apps/client/app/routes/seisaku.tsx`
 - 専用部品: `apps/client/app/seisaku-compose/components.tsx`、`apps/client/app/seisaku-compose/navigation-guard.tsx`
@@ -174,6 +183,7 @@
 ### `nurie` — ぬりえ | minori
 
 - パス: `/ai/nurie`
+- 公開範囲: 本番を含む全ビルド
 - 説明: ぬりえのテーマ入力と確認
 - モジュール: `apps/client/app/routes/nurie.tsx`
 - 専用部品: `apps/client/app/nurie-compose/components.tsx`、`apps/client/app/nurie-compose/navigation-guard.tsx`
@@ -187,6 +197,7 @@
 ### `illust` — イラスト | minori
 
 - パス: `/ai/illust`
+- 公開範囲: 本番を含む全ビルド
 - 説明: イラストの内容と画風の入力と確認
 - モジュール: `apps/client/app/routes/illust.tsx`
 - 専用部品: `apps/client/app/illust-compose/components.tsx`、`apps/client/app/illust-compose/navigation-guard.tsx`
@@ -200,6 +211,7 @@
 ### `youroku` — 指導要録 | minori
 
 - パス: `/ai/youroku`
+- 公開範囲: 本番を含む全ビルド
 - 説明: 指導要録の文案と校正を下書きとして整える
 - モジュール: `apps/client/app/routes/youroku.tsx`
 - 専用部品: `apps/client/app/youroku-compose/components.tsx`、`apps/client/app/youroku-compose/navigation-guard.tsx`
@@ -213,6 +225,7 @@
 ### `shared-form` — 共通フォーム | minori
 
 - パス: `/ai/shared-form`
+- 公開範囲: 開発ビルドのみ
 - 説明: フォーム型AIの共通画面。実行と送信はしません。
 - モジュール: `apps/client/app/routes/shared-form.tsx`
 - 専用部品: `apps/client/app/shared-form/components.tsx`、`apps/client/app/shared-form/version-panel.tsx`
@@ -226,6 +239,7 @@
 ### `image-prep` — 画像を準備 | minori
 
 - パス: `/image-prep`
+- 公開範囲: 本番を含む全ビルド
 - 説明: 画像ファイルの選択とアップロード準備
 - モジュール: `apps/client/app/routes/image-prep.tsx`
 - 専用部品: `apps/client/app/file-upload/components.tsx`
@@ -239,6 +253,7 @@
 ### `runs` — AI結果 | minori
 
 - パス: `/runs`
+- 公開範囲: 本番を含む全ビルド
 - 説明: 本人が実行したAI Appの結果履歴
 - モジュール: `apps/client/app/routes/runs.tsx`
 - 専用部品: `apps/client/app/ai-results/history-filters.tsx`
@@ -252,6 +267,7 @@
 ### `run` — AI結果の詳細 | minori
 
 - パス: `/runs/:runId`
+- 公開範囲: 本番を含む全ビルド
 - 説明: 本人が実行したAI App結果の詳細
 - モジュール: `apps/client/app/routes/run.tsx`
 - 専用部品: —
@@ -265,6 +281,7 @@
 ### `shared` — 園の共有 | minori
 
 - パス: `/shared`
+- 公開範囲: 本番を含む全ビルド
 - 説明: 園内で共有された成果物の一覧
 - モジュール: `apps/client/app/routes/shared.tsx`
 - 専用部品: —
@@ -278,6 +295,7 @@
 ### `shared-artifact` — 共有された成果物 | minori
 
 - パス: `/shared/:shareId`
+- 公開範囲: 本番を含む全ビルド
 - 説明: 園内で共有された成果物の内容
 - モジュール: `apps/client/app/routes/shared-artifact.tsx`
 - 専用部品: —
@@ -291,6 +309,7 @@
 ### `verify-email` — メールアドレスの確認 | minori
 
 - パス: `/verify-email`
+- 公開範囲: 本番を含む全ビルド
 - 説明: minoriの登録メールアドレスを確認します
 - モジュール: `apps/client/app/routes/verify-email.tsx`
 - 専用部品: —
@@ -304,6 +323,7 @@
 ### `legal` — 利用規約とプライバシーポリシー | minori
 
 - パス: `/legal/:document`
+- 公開範囲: 本番を含む全ビルド
 - 説明: minoriの利用規約とプライバシーポリシー（仮の文書）
 - モジュール: `apps/client/app/routes/legal.tsx`
 - 専用部品: —
@@ -317,6 +337,7 @@
 ### `not-found` — ページが見つかりません | minori
 
 - パス: `/*`
+- 公開範囲: 本番を含む全ビルド
 - 説明: —
 - モジュール: `apps/client/app/routes/not-found.tsx`
 - 専用部品: `apps/client/app/route-fallback.tsx`

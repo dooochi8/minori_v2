@@ -54,7 +54,7 @@ test("結果からの再生成は実行中へ戻り、実行中の再生成は�
 });
 
 test("共通画面は合成結果だけを示し、通信とホームカタログを足さない", () => {
-  assert.match(routes, /route\("ai\/shared-form", "routes\/shared-form\.tsx"\)/u);
+  assert.match(routes, /import\.meta\.env\.DEV \? \[route\("ai\/shared-form", "routes\/shared-form\.tsx"\)\] : \[\]/u);
   assert.match(route, /privacyNoticeRequired/u);
   assert.match(route, /途中結果は表示しない/u);
   assert.match(sampleRun, /mode === "initial"/u);

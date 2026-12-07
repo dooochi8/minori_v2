@@ -16,14 +16,20 @@ const TEXT_TAGS = {
   labels: ["label", "legend"],
 };
 
+function developmentOnlySpans(source) {
+  return [...source.matchAll(/import\.meta\.env\.DEV\s*\?\s*\[[^\]]*\]/gu)].map((match) => [match.index, match.index + match[0].length]);
+}
+
 export function parseRoutes(source) {
   const routes = [];
+  const developmentSpans = developmentOnlySpans(source);
   const pattern = /\b(index|route)\(\s*(?:"([^"]*)"\s*,\s*)?"([^"]+)"\s*\)/gu;
   for (const match of source.matchAll(pattern)) {
     const [, kind, routePath, modulePath] = match;
     if (kind === "route" && routePath === undefined) continue;
     const pathname = kind === "index" ? "/" : `/${routePath}`;
-    routes.push({ path: pathname, module: modulePath, id: path.basename(modulePath).replace(/\.[jt]sx?$/u, "") });
+    const build = developmentSpans.some(([start, end]) => match.index >= start && match.index < end) ? "development" : "all";
+    routes.push({ path: pathname, module: modulePath, id: path.basename(modulePath).replace(/\.[jt]sx?$/u, ""), build });
   }
   return routes;
 }
@@ -328,6 +334,7 @@ export async function buildFeatureMap(root = repositoryRoot) {
     return {
       id: route.id,
       path: route.path,
+      build: route.build,
       module: entryFile,
       ...extractMeta(modules.get(entryFile)),
       features: manifest.filter((entry) => entry.route === route.path).map((entry) => entry.featureId),
@@ -422,6 +429,7 @@ export function renderMarkdown(map) {
       `### \`${screen.id}\` — ${screen.title ?? screen.path}`,
       "",
       `- パス: \`${screen.path}\``,
+      `- 公開範囲: ${screen.build === "development" ? "開発ビルドのみ" : "本番を含む全ビルド"}`,
       `- 説明: ${screen.description ?? "—"}`,
       `- モジュール: \`${screen.module}\``,
       `- 専用部品: ${list(screen.components)}`,

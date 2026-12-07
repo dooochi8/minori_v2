@@ -69,6 +69,13 @@ test("ルートを追加すると担当レシピのない画面として検出�
   assert.deepEqual(coverageProblems(removed, recipes), ["a.md: 存在しない画面 login を参照している"]);
 });
 
+test("開発ビルドだけで登録するルートを公開範囲として区別する", () => {
+  const routes = parseRoutes(`export default [index("routes/home.tsx"), ...(import.meta.env.DEV ? [route("ai/sample", "routes/sample.tsx")] : []), route("login", "routes/login.tsx")];`);
+  assert.deepEqual(routes.map((route) => [route.id, route.build]), [["home", "all"], ["sample", "development"], ["login", "all"]]);
+  assert.equal(map.screens.find((screen) => screen.id === "shared-form")?.build, "development");
+  assert.deepEqual(map.screens.filter((screen) => screen.build === "development").map((screen) => screen.id), ["shared-form"]);
+});
+
 test("レシピの front matter と見出しの欠落・機能IDの重複を拒否する", () => {
   const screens = parseRoutes(`export default [index("routes/home.tsx")];`);
   const problems = coverageProblems(screens, [
