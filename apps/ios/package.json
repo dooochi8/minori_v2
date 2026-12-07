@@ -7,7 +7,7 @@
     "environment": "client"
   },
   "scripts": {
-    "sync": "pnpm --filter @minori/client build:web && cap sync ios",
+    "sync": "pnpm --filter @minori/client build:web && MINORI_IOS_DEV_SERVER_URL= cap sync ios",
     "sync:dev": ": \"${MINORI_IOS_DEV_SERVER_URL:?set MINORI_IOS_DEV_SERVER_URL to the local web origin}\" && pnpm --filter @minori/client build:web && cap sync ios"
   },
   "dependencies": {
