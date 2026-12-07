@@ -172,6 +172,16 @@
 
 unlimited（chat、minori AI）は将来の候補。直近はやらない。Issueは Canceled のまま。表の行は残す。Q51の「外部ベータCore 6一斉提供」のうち、このチャットは直近の一斉提供に入れない。Q51の行は残す。直近かどうかの正本は [core6](05-ai-feature-specs/core6.md)、[01](01-product-requirements.md) の REQ-APP-02、[07](07-release-migration.md)、[11](11-requirements-traceability.md)。
 
+## HIRANO-593（2026-12-07）
+
+2026-12-04の打ち合わせで話した旧minori（v1）の21アプリの採否をもとに、本人が3点を決めた。HIRANO-477の決定は「直近はやらない」から「次のリリースに回す」へ言い換えたが、最初のリリースに入れない点は変わらない。HIRANO-477のIssueの状態（Canceled）は変えない。Q51とHIRANO-477の行は残す。
+
+| 論点 | 決定 | 正本 |
+|---|---|---|
+| 最初のリリースのアプリ | mail、seisaku、nurie、illust、youroku、geki（劇脚本メーカー）の6つ。minori AI（unlimited）は次のリリース。illustは含めるが出し方は要検討 | [01](01-product-requirements.md) の REQ-APP-02 |
+| 後続8つの着手順 | お便り→保護者電話対応→ヒヤリハット報告→保育あそび提案→発達特性サポート→絵本ソムリエ→モンテ流言葉変換→園マニュアルAI | [01](01-product-requirements.md) の REQ-LATER-01 |
+| 対応端末 | 最初はWeb（スマホのブラウザを含む）とiOS。Androidアプリは後回し | [01](01-product-requirements.md) の REQ-PLAT-01 |
+
 ## 優先順位
 
 ユーザーの最新明示回答 ＞ 以前の回答 ＞ 旧文書の推奨。外部サービス規約・技術制約と衝突する場合は、黙ってどちらかへ変更せずリスク台帳へ記載する。
