@@ -18,6 +18,7 @@ import {
   ticketSucceeded,
   type OfflineDraftLifecycleTicket,
 } from "../offline-lifecycle";
+import { PhraseText } from "../phrase-text";
 
 type AuthState =
   | { kind: "restoring" }
@@ -340,7 +341,7 @@ export default function Login() {
       <section className="registration-intro" aria-labelledby="page-title">
         <a className="brand" href="/">minori</a>
         <p className="eyebrow">WELCOME BACK</p>
-        <h1 id="page-title">ことばを育てる場所へ、<span>おかえりなさい。</span></h1>
+        <h1 id="page-title"><PhraseText phrases={["ことばを", "育てる", "場所へ、"]} /><span><PhraseText phrases={["おかえり", "なさい。"]} /></span></h1>
         <p className="lede">確認済みのメールアドレスでログインしてください。SessionはこのブラウザのHttpOnly Cookieで安全に復元します。</p>
       </section>
 
@@ -358,7 +359,8 @@ export default function Login() {
             {authState.message ? (
               <p className="form-message form-message--error" role="alert">{authState.message}</p>
             ) : null}
-            <button type="button" onClick={signOut} disabled={busy}>この端末からログアウト</button>
+            <a className="primary-link session-home-link" href="/">ホームへ進む</a>
+            <button className="secondary-button" type="button" onClick={signOut} disabled={busy}>この端末からログアウト</button>
             <form className="revoke-form" onSubmit={revokeAll}>
               <label htmlFor="reauth-password">すべての端末からログアウト</label>
               <p>重要な操作のため、現在のパスワードを再入力してください。</p>

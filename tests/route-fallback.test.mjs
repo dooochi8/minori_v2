@@ -26,6 +26,11 @@ const routes = await readFile(new URL("../apps/client/app/routes.ts", import.met
 const SECRET = "下書き本文: たろうくんの連絡帳";
 const USER_EMAIL = "hoikushi@example.invalid";
 
+function headingText(html, id) {
+  const heading = new RegExp(`<h1 id="${id}">(.*?)</h1>`, "u").exec(html);
+  return heading ? heading[1].replace(/<[^>]*>/gu, "") : null;
+}
+
 function Thrower() {
   throw new Error(`render failed with ${SECRET}`);
 }
@@ -80,7 +85,7 @@ test("一致しないURLはアプリの見た目で「ページが見つかり�
   }
   const html = renderToStaticMarkup(createElement(UnmatchedScreen, { page: unmatchedPage("/does-not-exist") }));
   assert.match(html, /<main class="session-entry"/u);
-  assert.match(html, /<h1 id="fallback-title">ページが見つかりません<\/h1>/u);
+  assert.equal(headingText(html, "fallback-title"), "ページが見つかりません");
   assert.match(html, /<a class="primary-link" href="\/">ホームへ戻る<\/a>/u);
   assert.doesNotMatch(html, /404 Not Found/u);
 });
@@ -91,7 +96,7 @@ test("準備中の機能のURLは404ではなく準備中と表示する", () =>
     assert.deepEqual(notFoundMeta({ location: { pathname } }), [{ title: "minori AIは準備中です | minori" }]);
   }
   const html = renderToStaticMarkup(createElement(UnmatchedScreen, { page: unmatchedPage("/ai/unlimited") }));
-  assert.match(html, /<h1 id="fallback-title">minori AIは準備中です<\/h1>/u);
+  assert.equal(headingText(html, "fallback-title"), "minori AIは準備中です");
   assert.match(html, /href="\/">ホームへ戻る/u);
   assert.doesNotMatch(html, /ページが見つかりません/u);
 });
@@ -101,7 +106,7 @@ test("タブのタイトルは画面の見出しと同じ文言にする", () =>
     const page = unmatchedPage(pathname);
     const html = renderToStaticMarkup(createElement(UnmatchedScreen, { page }));
     assert.deepEqual(notFoundMeta({ location: { pathname } }), [{ title: `${unmatchedPageHeading(page)} | minori` }]);
-    assert.match(html, new RegExp(`<h1 id="fallback-title">${unmatchedPageHeading(page)}</h1>`, "u"));
+    assert.equal(headingText(html, "fallback-title"), unmatchedPageHeading(page));
   }
 });
 
@@ -113,7 +118,7 @@ test("入力画面のある機能のURLは準備中扱いにしない", () => {
 
 test("描画の例外の画面は再読み込みとホームへ戻る操作を出し、タイトルを「問題が発生しました」にする", () => {
   const html = renderToStaticMarkup(createElement(RenderErrorScreen));
-  assert.match(html, /<h1 id="render-error-title">問題が発生しました<\/h1>/u);
+  assert.equal(headingText(html, "render-error-title"), "問題が発生しました");
   assert.match(html, /<button type="button" class="primary-link session-entry__reload">再読み込み<\/button>/u);
   assert.match(html, /<a class="secondary-link" href="\/">ホームへ戻る<\/a>/u);
   assert.match(html, /<title>問題が発生しました \| minori<\/title>/u);

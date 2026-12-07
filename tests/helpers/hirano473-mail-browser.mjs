@@ -93,7 +93,7 @@ try {
   await visible("heading", "入力内容を確認しました"); await settleNetwork();
   assert.equal(generatedPosts().length, 0); note("privacy-confirmation-post-count-zero");
   if (initialManualChoice) {
-    await page.locator("#mail-subject").fill(initialManual.subject); await page.locator("#mail-body").fill(initialManual.body);
+    await page.getByRole("button", { name: "件名と本文を自分で書く", exact: true }).click(); await page.locator("#mail-subject").fill(initialManual.subject); await page.locator("#mail-body").fill(initialManual.body);
   }
   await page.getByRole("button", { name: "返信文面を生成", exact: true }).click();
   if (initialManualChoice) {

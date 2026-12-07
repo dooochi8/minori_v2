@@ -206,6 +206,13 @@
   line-height: 1.7;
 }
 
+.ai-results-message > .ai-results-message__action {
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 1rem;
+  padding: 0 1.25rem;
+}
+
 .ai-results-message__body button {
   width: auto;
   min-height: 2.75rem;
@@ -304,12 +311,6 @@
 .ai-results-more:active:not(:disabled),
 .ai-results-message__body button:active:not(:disabled) {
   background: var(--app-surface-soft);
-}
-
-.ai-results-more:disabled,
-.ai-results-message__body button:disabled {
-  cursor: not-allowed;
-  opacity: 0.58;
 }
 
 @media (hover: hover) and (pointer: fine) {

@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { contrastRatio } from "./helpers/css-tokens.mjs";
 
-const [routes, home, settings, login, hooks, styles, model, shell] = await Promise.all([
+const [routes, home, settings, login, hooks, styles, model, shell, imagePrepRoute, imagePrepPurpose] = await Promise.all([
   readFile(new URL("../apps/client/app/routes.ts", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/routes/home.tsx", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/routes/settings.tsx", import.meta.url), "utf8"),
@@ -11,6 +12,8 @@ const [routes, home, settings, login, hooks, styles, model, shell] = await Promi
   readFile(new URL("../apps/client/app/styles.css", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/app-shell-model.ts", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/app-shell.tsx", import.meta.url), "utf8"),
+  readFile(new URL("../apps/client/app/routes/image-prep.tsx", import.meta.url), "utf8"),
+  readFile(new URL("../apps/client/app/file-upload/purpose.ts", import.meta.url), "utf8"),
 ]);
 
 test("既存認証routeを維持してホームと設定を分離する", () => {
@@ -30,6 +33,14 @@ test("園の管理とAI結果へdesktop/mobile両方から移動できる", () =
   assert.match(shell, /members: "園の管理"/u);
   assert.match(shell, /runs: "AI結果"/u);
   assert.match(styles, /\.bottom-navigation\s*\{[^}]*grid-template-columns: repeat\(5, minmax\(0, 1fr\)\)/u);
+});
+
+test("ログイン済みの/loginはホームへ進むリンクを主操作にし、ログアウトは副ボタンにする", () => {
+  const panel = login.slice(login.indexOf('<div className="session-panel">'), login.indexOf('<form className="revoke-form"'));
+  const home = panel.indexOf('<a className="primary-link session-home-link" href="/">ホームへ進む</a>');
+  const signOut = panel.indexOf('<button className="secondary-button" type="button" onClick={signOut}');
+  assert.ok(home >= 0);
+  assert.ok(signOut > home);
 });
 
 test("先行activateのstale_ticketはログイン欄を塞ぐLOCAL CLEANUPにしない", () => {
@@ -65,11 +76,23 @@ test("revoke-allは401だけ下書きを清掃し、503では認証状態を維�
   assert.match(revokeSource.slice(unauthorized, unavailable), /clearLocalDrafts/u);
 });
 
+test("ホームの画像準備の導線は、見出しと用途の説明を持つ区画に置く", () => {
+  const section = home.match(/<section[^>]*aria-labelledby="image-prep-title"[^>]*>[\s\S]*?<\/section>/u);
+  assert.ok(section, "画像準備の区画がない");
+  assert.match(section[0], /<h2 id="image-prep-title">画像の準備<\/h2>/u);
+  assert.match(section[0], /\{IMAGE_PREP_PURPOSE\}/u);
+  assert.match(imagePrepPurpose, /minori AI（準備中）で使う予定/u);
+  assert.match(imagePrepPurpose, /30日保存/u);
+  assert.match(imagePrepPurpose, /いまはどのAI Appにも渡しません/u);
+  assert.match(imagePrepRoute, /\{IMAGE_PREP_PURPOSE\}/u);
+  assert.match(section[0], /to="\/image-prep"[^>]*>画像を準備する</u);
+  assert.equal(home.match(/to="\/image-prep"/gu)?.length, 1);
+});
+
 test("ホームのAI Appカードはカタログのhrefだけを描き、準備中はdisabled buttonのままにする", () => {
   assert.match(home, /to=\{app\.href\}/u);
   assert.match(home, /入力画面を開く/u);
   assert.match(home, /<button type="button" disabled aria-disabled="true">準備中<\/button>/u);
-  assert.match(home, /to="\/image-prep"/u);
   assert.doesNotMatch(home, /app\.id ===/u);
   assert.doesNotMatch(home, /\/ai\/unlimited/u);
   assert.match(routes, /route\("image-prep", "routes\/image-prep\.tsx"\)/u);
@@ -100,20 +123,6 @@ test("明示操作だけがSession activityを呼び、初期復元には混入�
   assert.match(settings, /void session\.recordActivity\(\)/u);
   assert.doesNotMatch(hooks, /restoreSession[\s\S]*SESSION_ACTIVITY_PATH/u);
 });
-
-function relativeLuminance(hex) {
-  const channels = hex.match(/[0-9a-f]{2}/giu).map((value) => Number.parseInt(value, 16) / 255);
-  const linear = channels.map((value) =>
-    value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4,
-  );
-  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
-}
-
-function contrastRatio(foreground, background) {
-  const first = relativeLuminance(foreground);
-  const second = relativeLuminance(background);
-  return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
-}
 
 function cssColor(block, property, visited = new Set()) {
   assert.ok(!visited.has(property), `cyclic token ${property}`);

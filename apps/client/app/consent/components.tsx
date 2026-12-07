@@ -15,6 +15,7 @@ import {
   formatConsentDate,
   withdrawConsentRecord,
 } from "./model";
+import { PhraseText } from "../phrase-text";
 import "./styles.css";
 
 const SESSION_EXPIRED_MESSAGE = "Sessionの有効期限が切れました。ログインし直してください。";
@@ -99,7 +100,7 @@ export function ConsentGate({
       <section className="session-entry__card consent-gate">
         <a className="brand brand--compact" href="/">minori</a>
         <p className="step-label">CONSENT</p>
-        <h1 id="consent-title">利用規約とプライバシーポリシーへの同意</h1>
+        <h1 id="consent-title"><PhraseText phrases={["利用規約と", "プライバシー", "ポリシーへの", "同意"]} /></h1>
         <p>続けて使うには、次の文書の最新版に同意してください。同意するまで、AIの実行などの操作はできません。</p>
         <form onSubmit={submit} noValidate>
           <ConsentCheckbox checked={checked} disabled={state === "submitting"} onChange={setChecked} />

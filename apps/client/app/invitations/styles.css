@@ -71,13 +71,6 @@
   transform: scale(0.97);
 }
 
-.management-status button:disabled,
-.management-card button:disabled,
-.management-invite-form button:disabled {
-  cursor: not-allowed;
-  opacity: 0.58;
-}
-
 .management-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) minmax(18rem, 0.75fr);

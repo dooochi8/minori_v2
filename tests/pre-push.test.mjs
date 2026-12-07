@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile, stat } from "node:fs/promises";
 import test from "node:test";
 import { HOOKS_PATH, installHooks } from "../scripts/install-git-hooks.mjs";
-import { PRE_PUSH_CHECKS, runChecks } from "../scripts/pre-push.mjs";
+import { PRE_PUSH_CHECKS, guardProtectedRefs, protectedPushes, runChecks } from "../scripts/pre-push.mjs";
 
 const root = new URL("../", import.meta.url);
 
@@ -86,8 +86,22 @@ test("install は CI と git の外では何もしない。設定に失敗した
 test("フックは実行可能で、検査スクリプトを呼び、pnpm install で有効になる", async () => {
   const hook = new URL(".githooks/pre-push", root);
   assert.equal((await stat(hook)).mode & 0o111, 0o111);
-  assert.equal(await readFile(hook, "utf8"), "#!/bin/sh\nexec node scripts/pre-push.mjs\n");
+  assert.equal(await readFile(hook, "utf8"), "#!/bin/sh\nexec node scripts/pre-push.mjs --refs-from-stdin\n");
   const scripts = JSON.parse(await readFile(new URL("package.json", root), "utf8")).scripts;
   assert.equal(scripts.prepare, "node scripts/install-git-hooks.mjs");
   assert.equal(scripts["check:pre-push"], "node scripts/pre-push.mjs");
+});
+
+test("main への push は検査を走らせる前に拒否する", () => {
+  const sha = "a".repeat(40);
+  const zero = "0".repeat(40);
+  const lines = [];
+  const toMain = `refs/heads/topic ${sha} refs/heads/main ${zero}\n`;
+  assert.deepEqual(protectedPushes(toMain), ["refs/heads/main"]);
+  assert.equal(guardProtectedRefs(toMain, { log: (line) => lines.push(line) }), 1);
+  assert.match(lines.at(-1), /refs\/heads\/main へは直接 push しない/u);
+  const toTopic = `refs/heads/topic ${sha} refs/heads/codex/issue-1-x ${zero}\nrefs/heads/main ${sha} refs/heads/mainline ${zero}\n`;
+  assert.deepEqual(protectedPushes(toTopic), []);
+  assert.equal(guardProtectedRefs(toTopic, { log: (line) => lines.push(line) }), 0);
+  assert.equal(guardProtectedRefs(""), 0);
 });

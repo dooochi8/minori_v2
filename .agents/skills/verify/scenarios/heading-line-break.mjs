@@ -8,7 +8,7 @@ export const screens = [];
 
 const WIDTHS = Object.freeze([1280, 768, 320]);
 const SIGNED_OUT_PATHS = Object.freeze(["/login", "/register", "/verify-email", "/legal/terms", "/legal/privacy", "/does-not-exist"]);
-const SIGNED_IN_EXTRA_PATHS = Object.freeze(["/does-not-exist", "/ai/unlimited"]);
+const SIGNED_IN_EXTRA_PATHS = Object.freeze(["/does-not-exist", "/ai/unlimited", "/register"]);
 const SCREENSHOT_PATHS = new Set(["/login", "/register"]);
 const RENDERINGS = Object.freeze([
   { label: "", css: null },
