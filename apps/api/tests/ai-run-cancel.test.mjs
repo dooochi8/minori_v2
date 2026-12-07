@@ -130,7 +130,7 @@ function acceptance(key = crypto.randomUUID()) {
     providerId: "provider-pending",
     modelId: "model-pending",
     inputJson: '{"feature_id":"mail-reply","input":{"body":"hello"}}',
-    inputRetentionExpiresAt: FUTURE,
+    inputRetention: { expiresAt: FUTURE, days: 365, decidedAt: "2027-01-01T00:00:00.000Z" },
     usage: {
       userCreditLimit: 10,
       providerCostJpyMicrosLimit: 1_000,
