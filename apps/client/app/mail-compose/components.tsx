@@ -20,6 +20,7 @@ import type { GardenState } from "../garden-model";
 import { createMailCopyController } from "./model";
 import { MailLeaveDialog, useMailNavigationGuard } from "./navigation-guard";
 import { createMailCheckState, mailWire, reduceMailCheck } from "./phases";
+import { findPrivacyHints, privacyHintText, PRIVACY_HINTS_LEAD } from "../privacy-hints";
 
 export const MAIL_TONE_OPTIONS = [
   { value: "", label: "選択してください（任意）" },
@@ -379,6 +380,8 @@ export function MailComposeForm({
 
   if (accessRevoked) return <section role="alert"><h2>利用権限を確認できません</h2><p>入力と編集を破棄しました。園情報を再確認してください。</p><button type="button" onClick={onRefreshGardens}>園情報を再確認する</button></section>;
 
+  const privacyHints = check.phase === "privacy" ? findPrivacyHints([originalEmail, replyPoints]) : [];
+
   const form = (
     <form className="mail-compose-form" onSubmit={(event) => { event.preventDefault(); requestGeneration(); }} noValidate>
       <section className="mail-compose-card mail-compose-card--inputs" aria-labelledby="mail-input-title">
@@ -473,7 +476,14 @@ export function MailComposeForm({
               <h2 id="mail-privacy-title">個人情報の確認</h2>
             </div>
           </div>
-          <p className="mail-compose-privacy">入力に個人情報が含まれるときは、実行前に確認します。ここで確認するだけでは生成を開始しません。</p>
+          {privacyHints.length === 0 ? (
+            <p className="mail-compose-privacy">入力に個人情報が含まれるときは、実行前に確認します。ここで確認するだけでは生成を開始しません。</p>
+          ) : (
+            <div className="mail-compose-privacy-hints" id="mail-privacy-hints">
+              <p>{PRIVACY_HINTS_LEAD}</p>
+              <ul>{privacyHints.map((hint) => <li key={hint.kind}>{privacyHintText(hint)}</li>)}</ul>
+            </div>
+          )}
           <div className="mail-compose-check-actions">
             <button className="mail-compose-secondary" type="button" onClick={() => setCheck((current) => reduceMailCheck(current, { type: "confirm" }))}>
               確認して続ける
