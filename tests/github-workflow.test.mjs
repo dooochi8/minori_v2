@@ -141,6 +141,24 @@ test("live instructions do not keep the retired GitHub Project or Linear connect
   }
 });
 
+test("GitHub のプランを書く現行の指示は、GitHub Pro と Actions の上限 $5 に揃う", async () => {
+  const documents = [
+    "AGENTS.md",
+    "docs/development.md",
+    "docs/github.md",
+    ".agents/skills/github-workflow/SKILL.md",
+  ];
+  for (const relative of documents) {
+    const content = await read(relative);
+    assert.match(content, /GitHub Pro/u, relative);
+    assert.match(content, /\$5/u, relative);
+    assert.doesNotMatch(content, /GitHub Free/u, relative);
+  }
+  const factory = await read("docs/harness/factory.md");
+  assert.match(factory, /GitHub Pro/u);
+  assert.doesNotMatch(factory, /branch protection を設定できないため/u);
+});
+
 test("PR と Linear の結び方は、マージで自動的に Done になる連携に合わせる", async () => {
   const documents = [
     "AGENTS.md",
