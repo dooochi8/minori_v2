@@ -41,7 +41,6 @@ export function GardenSelector({ state, onSelect, onRetry }: GardenSelectorProps
     <section className="garden-panel" aria-labelledby="garden-panel-title">
       <div className="garden-panel__heading">
         <div>
-          <p className="step-label">YOUR GARDEN</p>
           <h2 id="garden-panel-title">所属する園</h2>
         </div>
       </div>

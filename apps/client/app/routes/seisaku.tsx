@@ -65,7 +65,6 @@ export default function Seisaku() {
       <div className="seisaku-compose-page">
         <ComposeHeading
           back={{ to: "/", label: "← ホームへ戻る" }}
-          eyebrow="SEISAKU"
           title={["製作レシピを", "整える"]}
           lede="素材、対象年齢、季節をもとに、レシピの下書きを整えます。"
           notice={{

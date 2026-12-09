@@ -309,7 +309,7 @@ test("generationが0でないmarkerでもticketを読んで下書きを消し、
   reloaded.close();
 });
 
-test("stale_ticketはログイン欄を塞がず、他の失敗はLOCAL CLEANUPのままにする", () => {
+test("stale_ticketはログイン欄を塞がず、他の失敗は後片付け失敗の表示のままにする", () => {
   assert.equal(
     deviceDraftCleanupPresentation({ ok: false, code: "stale_ticket" }),
     "sign_in",

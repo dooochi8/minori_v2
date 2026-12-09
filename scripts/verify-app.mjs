@@ -606,7 +606,7 @@ async function runScenario(name, options) {
     await page.getByRole("status").filter({ hasText: "確認が完了しました" }).waitFor();
     const status = await login({ email, password });
     if (status !== 200) throw new Error(`登録した利用者のログインが ${status} を返した`);
-    await page.getByText("SIGNED IN", { exact: true }).waitFor();
+    await page.getByText("ログイン中", { exact: true }).waitFor();
   };
   const account = (selector) => {
     const found = run.seeded.filter((record) => selector === undefined || selector === true || record.email === selector);

@@ -340,7 +340,6 @@ export default function Login() {
     <main className="registration-shell login-shell">
       <section className="registration-intro" aria-labelledby="page-title">
         <a className="brand" href="/">minori</a>
-        <p className="eyebrow">WELCOME BACK</p>
         <h1 id="page-title"><PhraseText phrases={["ことばを", "育てる", "場所へ、"]} /><span><PhraseText phrases={["おかえり", "なさい。"]} /></span></h1>
         <p className="lede">確認済みのメールアドレスでログインしてください。ログイン状態はこのブラウザに安全に保持します。</p>
       </section>
@@ -348,12 +347,11 @@ export default function Login() {
       <section className="registration-panel" aria-labelledby="login-title">
         {authState.kind === "restoring" ? (
           <div className="session-restoring" role="status" aria-live="polite">
-            <p className="step-label">SESSION</p>
             <h2 id="login-title">ログイン状態を確認しています…</h2>
           </div>
         ) : authState.kind === "authenticated" ? (
           <div className="session-panel">
-            <p className="step-label">SIGNED IN</p>
+            <p className="step-label">ログイン中</p>
             <h2 id="login-title">{authState.session.user.name}さん</h2>
             <p className="session-email">{authState.session.user.email}</p>
             {authState.message ? (
@@ -380,7 +378,6 @@ export default function Login() {
           </div>
         ) : authState.kind === "cleanup_failed" ? (
           <div className="session-restoring">
-            <p className="step-label">LOCAL CLEANUP</p>
             <h2 id="login-title">端末の下書きを確認できません</h2>
             <p className="form-message form-message--error" role="alert">{authState.message}</p>
             <button type="button" onClick={retryCleanup}>もう一度確認する</button>
@@ -389,7 +386,6 @@ export default function Login() {
         ) : (
           <>
             <div className="panel-heading">
-              <p className="step-label">ACCOUNT</p>
               <h2 id="login-title">ログイン</h2>
               <p>メール確認が完了したアカウントを利用できます。</p>
             </div>

@@ -51,7 +51,6 @@ export default function Runs() {
       <div className="ai-results-page">
         <header className="ai-results-heading">
           <div>
-            <p className="eyebrow">YOUR AI RUNS</p>
             <h1>AI結果</h1>
             <p>現在所属している園で、あなたが実行した結果だけを確認できます。</p>
           </div>

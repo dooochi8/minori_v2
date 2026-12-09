@@ -141,7 +141,7 @@ export default async function safeArea({ page, context, step, login, account, op
   const user = account(options.as);
   expect(user.verified && user.garden, "seed-user --verified --garden <園名> で作った利用者が必要");
   expect(await login(user) === 200, "ログインに失敗した");
-  await page.getByText("SIGNED IN", { exact: true }).waitFor();
+  await page.getByText("ログイン中", { exact: true }).waitFor();
   intrusions.push(...await checkDevices(page, cdp, SIGNED_IN_SCREENS, step));
   for (const device of DEVICES) {
     await applyDevice(page, cdp, device);
