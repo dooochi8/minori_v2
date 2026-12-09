@@ -4,7 +4,7 @@
 
 ## 認証・認可
 
-WebはSecure／HttpOnly Cookieを基本とし、CSRF、Origin、CORSを検証する。iOSの方式はADR-050で比較する。絶対有効期間30日、実利用が14日途絶えたSessionは失効。重要操作には再認証を要求する。登録確認待ち処理に通常権限を持たせない。
+WebはSecure／HttpOnly Cookieを基本とし、CSRF、Origin、CORSを検証する。iOSの方式はADR-050で比較する（暫定採用はKeychain＋Native HTTP Bridge、実機未検証）。絶対有効期間30日、実利用が14日途絶えたSessionは失効。重要操作には再認証を要求する。登録確認待ち処理に通常権限を持たせない。
 
 有料公開前にowner／adminへ2FA必須化、ベータは任意。回復コード・本人確認・強制失効を設計し、運営が本人確認なしで解除できないようにする。
 
