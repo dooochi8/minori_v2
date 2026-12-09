@@ -6,6 +6,7 @@ export * from "./seisaku.js";
 export * from "./nurie.js";
 export * from "./illust.js";
 export * from "./youroku.js";
+export * from "./geki.js";
 export * from "./usage.js";
 export * from "./consent.js";
 export * from "./retention.js";

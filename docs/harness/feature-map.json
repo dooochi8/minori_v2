@@ -1286,6 +1286,14 @@
       "uiType": "form",
       "runnable": false,
       "screen": "youroku"
+    },
+    {
+      "featureId": "geki",
+      "name": "劇脚本メーカー",
+      "route": "/ai/geki",
+      "uiType": "form",
+      "runnable": false,
+      "screen": null
     }
   ],
   "recipes": [
@@ -1361,6 +1369,7 @@
     }
   ],
   "findings": [
-    "Feature Manifest の unlimited（/ai/unlimited）に対応する画面がない"
+    "Feature Manifest の unlimited（/ai/unlimited）に対応する画面がない",
+    "Feature Manifest の geki（/ai/geki）に対応する画面がない"
   ]
 }
