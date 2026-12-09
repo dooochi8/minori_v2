@@ -18,7 +18,7 @@ import {
 import { PhraseText } from "../phrase-text";
 import "./styles.css";
 
-const SESSION_EXPIRED_MESSAGE = "Sessionの有効期限が切れました。ログインし直してください。";
+const SESSION_EXPIRED_MESSAGE = "ログインの有効期限が切れました。ログインし直してください。";
 
 type MarkSignedOut = (message: string, ticket?: OfflineDraftLifecycleTicket) => Promise<boolean>;
 

@@ -2,11 +2,10 @@
 .image-generation-result img { display: block; width: 100%; max-width: 38rem; height: auto; margin-inline: auto; border: 1px solid var(--app-line); border-radius: 1rem; background: white; }
 .image-generation-result__actions { display: flex; flex-wrap: wrap; gap: 0.8rem; align-items: center; margin-top: 1.1rem; }
 .image-generation-result button { min-height: 2.75rem; padding: 0.7rem 1rem; border: 1px solid var(--app-control-line); border-radius: 0.75rem; color: var(--app-ink); background: var(--app-surface-soft); font: inherit; font-weight: 700; cursor: pointer; transition: background-color 140ms ease, transform 140ms ease; }
-.image-generation-result button:disabled { cursor: wait; opacity: 0.65; }
 .image-generation-result button:focus-visible { outline: 0.2rem solid var(--app-focus); outline-offset: 0.2rem; }
-.image-generation-result button:active:not(:disabled) { transform: scale(0.98); }
+.image-generation-result button:active:not(:disabled):not([aria-disabled="true"]) { transform: scale(0.98); }
 .image-generation-result__actions span, .image-generation-result__status { color: var(--app-muted); font-size: 0.875rem; line-height: 1.7; }
 .image-generation-result__unavailable { padding: 1rem; border: 1px solid var(--app-line); border-radius: 1rem; background: var(--app-surface-soft); }
 @media (hover: hover) and (pointer: fine) { .image-generation-result button:hover:not(:disabled) { background: var(--app-accent); color: var(--app-on-accent); } }
 @media (max-width: 32rem) { .image-generation-result__actions { align-items: stretch; flex-direction: column; } }
-@media (prefers-reduced-motion: reduce) { .image-generation-result button { transition: none; } .image-generation-result button:active:not(:disabled) { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .image-generation-result button { transition: none; } .image-generation-result button:active:not(:disabled):not([aria-disabled="true"]) { transform: none; } }

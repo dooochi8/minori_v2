@@ -9,6 +9,32 @@
   box-shadow: var(--app-shadow);
 }
 
+.garden-panel--compact {
+  margin-top: 1rem;
+  padding: 0.55rem 0.85rem;
+  border-radius: 1rem;
+  box-shadow: none;
+}
+
+.garden-panel__line {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem 0.6rem;
+  flex-wrap: wrap;
+  color: var(--app-muted);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.garden-panel__line p { margin: 0; }
+.garden-panel__line strong { color: var(--app-ink); font-size: 0.9rem; }
+.garden-panel__line .garden-panel__dot { margin-top: 0; }
+
+@media (max-width: 25rem) {
+  .garden-panel__line .garden-panel__label { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+}
+
 .garden-panel__heading {
   display: flex;
   align-items: center;
@@ -23,19 +49,6 @@
   font-size: 1.125rem;
 }
 
-
-.garden-panel__mark {
-  width: 2rem;
-  height: 2rem;
-  display: grid;
-  place-items: center;
-  flex: 0 0 auto;
-  border-radius: 50%;
-  color: var(--app-on-accent);
-  background: var(--accent-peach);
-  font-size: 0.7rem;
-  font-weight: 800;
-}
 
 .garden-panel__status {
   margin-top: 0.75rem;

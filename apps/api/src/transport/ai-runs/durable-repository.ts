@@ -15,6 +15,7 @@ import {
   encodeAiRunHistoryCursor,
 } from "./history-cursor.js";
 import { isCanonicalUtc } from "./canonical-utc.js";
+import { liveConversationRow } from "../../domain/retention/visibility.js";
 
 const MAX_EVENT_LIMIT = 1_001;
 const MAX_HISTORY_LIMIT = 20;
@@ -50,6 +51,7 @@ interface StoredEventRow {
 interface StoredResultMetadataRow {
   readonly result_reference: string;
   readonly retention_expires_at: string;
+  readonly retention_live: number;
 }
 
 interface StoredResultContentRow {
@@ -238,15 +240,15 @@ export function createDurableAiRunReadRepository(
       statements.push(
         options.database
           .prepare(
-            "SELECT result.result_reference, result.retention_expires_at FROM ai_run_results AS result INNER JOIN ai_runs AS run ON run.id = result.run_id WHERE run.id = ?1 AND run.status = 'succeeded' AND run.settlement_status IN ('settled', 'reconciliation_pending') AND run.result_reference = result.result_reference AND result.organization_id = run.organization_id AND result.user_id = run.user_id LIMIT 1",
+            `SELECT result.result_reference, result.retention_expires_at, ${liveConversationRow("result", "?2")} AS retention_live FROM ai_run_results AS result INNER JOIN ai_runs AS run ON run.id = result.run_id WHERE run.id = ?1 AND run.status = 'succeeded' AND run.settlement_status IN ('settled', 'reconciliation_pending') AND run.result_reference = result.result_reference AND result.organization_id = run.organization_id AND result.user_id = run.user_id LIMIT 1`,
           )
-          .bind(runId),
+          .bind(runId, retentionNow),
       );
       const resultContentStatementIndex = statements.length;
       statements.push(
         options.database
           .prepare(
-            "SELECT result.result_reference, result.content FROM ai_run_results AS result INNER JOIN ai_runs AS run ON run.id = result.run_id WHERE run.id = ?1 AND run.status = 'succeeded' AND run.settlement_status IN ('settled', 'reconciliation_pending') AND run.result_reference = result.result_reference AND result.organization_id = run.organization_id AND result.user_id = run.user_id AND result.retention_expires_at > ?2 AND length(result.content) <= ?3 LIMIT 1",
+            `SELECT result.result_reference, result.content FROM ai_run_results AS result INNER JOIN ai_runs AS run ON run.id = result.run_id WHERE run.id = ?1 AND run.status = 'succeeded' AND run.settlement_status IN ('settled', 'reconciliation_pending') AND run.result_reference = result.result_reference AND result.organization_id = run.organization_id AND result.user_id = run.user_id AND ${liveConversationRow("result", "?2")} AND length(result.content) <= ?3 LIMIT 1`,
           )
           .bind(runId, retentionNow, MAX_RESULT_CONTENT_BYTES),
       );
@@ -296,7 +298,7 @@ export function createDurableAiRunReadRepository(
           resultMetadataRow.result_reference === run.resultReference
         ) {
           assertCanonicalUtc(resultMetadataRow.retention_expires_at);
-          if (resultMetadataRow.retention_expires_at <= retentionNow) {
+          if (resultMetadataRow.retention_live !== 1) {
             resultExpired = true;
           } else if (
             resultContentRow !== null &&

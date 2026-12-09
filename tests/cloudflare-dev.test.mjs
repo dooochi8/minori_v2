@@ -19,9 +19,24 @@ test("development config keeps Worker, D1 and R2 isolated", async () => {
   assert.equal(database.database_name, developmentContract.databaseName);
   assert.equal(bucket.bucket_name, developmentContract.bucketName);
   assert.deepEqual(environment.secrets, { required: ["AUTH_SECRET"] });
+  assert.deepEqual(environment.triggers, { crons: ["0 * * * *"] });
   assert.equal(environment.vars.AUTH_SECRET, undefined);
   assert.equal(environment.vars.AUTH_TRUSTED_ORIGIN, "http://localhost:5173");
+  assert.equal(environment.vars.AUTH_EMAIL_DELIVERY, "unavailable");
   assert.equal(config.observability.redact_query_string, true);
+});
+
+test("development email delivery accepts only unavailable or resend", async () => {
+  for (const mode of ["unavailable", "resend"]) {
+    const config = await loadDevelopmentConfig();
+    config.env.development.vars.AUTH_EMAIL_DELIVERY = mode;
+    assert.doesNotThrow(() => validateDevelopmentConfig(config), mode);
+  }
+  for (const mode of [undefined, "Resend", "test-only", "smtp"]) {
+    const config = await loadDevelopmentConfig();
+    config.env.development.vars.AUTH_EMAIL_DELIVERY = mode;
+    assert.throws(() => validateDevelopmentConfig(config), /AUTH_EMAIL_DELIVERY/u, String(mode));
+  }
 });
 
 test("all standard Worker configs redact verification-link query strings", async () => {

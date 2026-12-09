@@ -31,7 +31,7 @@ test("Result本文は確定GETを正本にし、SSE本文やStorageへ保存し�
 });
 
 test("画面は認証・bounded履歴のエラー状態と、狭幅・focus・reduced-motionを持つ", () => {
-  for (const value of ["Sessionの有効期限", "AI結果を取得", "精算待ち", "表示期限"]) {
+  for (const value of ["ログインの有効期限", "AI結果を取得", "精算待ち", "表示期限"]) {
     assert.match(`${runs}\n${run}\n${components}`, new RegExp(value, "u"));
   }
   assert.match(css, /@media \(max-width: 32rem\)/u);

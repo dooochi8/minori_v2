@@ -2,14 +2,14 @@ import "../illust-compose/styles.css";
 import "../ai-results/results.css";
 
 import { AppFrame, SessionEntry } from "../app-shell";
+import { ComposeHeading } from "../compose-heading";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
 import { shellGardenStatus, type GardenState } from "../garden-model";
 import { IllustComposeForm } from "../illust-compose/components";
 import { useImageRunGardenChoice } from "../image-generation/garden-choice";
-import { Link, useLocation, useSearchParams } from "react-router";
-import { PhraseText } from "../phrase-text";
+import { useLocation, useSearchParams } from "react-router";
 
 export function meta() {
   return [
@@ -65,11 +65,15 @@ export default function Illust() {
       onUserAction={session.recordActivity}
     >
       <div className="illust-compose-page">
-        <header className="illust-compose-heading">
-          <Link className="illust-compose-back" to="/">← ホームへ戻る</Link>
-          <h1><PhraseText phrases={["イラストを", "整える"]} /></h1>
-          <p>内容と画風を入力して、イラストの下書きを整えます。利用可能な状態を確認してから生成できます。</p>
-        </header>
+        <ComposeHeading
+          back={{ to: "/", label: "← ホームへ戻る" }}
+          title={["イラストを", "整える"]}
+          lede="内容と画風を入力して、イラストの下書きを整えます。"
+          notice={{
+            summary: "AIの出力は下書きです",
+            details: "利用可能な状態を確認してから生成できます。生成した画像は、使う前に人が確認してください。",
+          }}
+        />
 
         {gardenState.kind === "ready" ? (
           <IllustComposeForm

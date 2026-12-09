@@ -221,8 +221,8 @@ export function createSessionAttemptGuard() {
   };
 }
 
-const SESSION_ERROR_MESSAGE =
-  "Sessionを確認できませんでした。接続を確認して再度お試しください。";
+export const SESSION_ERROR_MESSAGE =
+  "ログイン状態を確認できませんでした。接続を確認して再度お試しください。";
 
 function isAuthenticatedSession(
   value: unknown,
@@ -325,6 +325,11 @@ const AI_APP_PRESENTATION = {
     description: "記録をもとに文案と校正結果を作ります。",
     mark: "▤",
     href: "/ai/youroku",
+  },
+  geki: {
+    description: "人数と学年に合わせた劇の台本を作ります。",
+    mark: "◎",
+    href: null,
   },
 } as const satisfies Record<
   Core6FeatureId,

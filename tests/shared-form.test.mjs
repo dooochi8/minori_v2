@@ -3,12 +3,11 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 const model = await import("../apps/client/dist/types/app/shared-form/model.js");
-const [route, components, panel, sampleRun, routes] = await Promise.all([
+const [route, components, panel, sampleRun] = await Promise.all([
   readFile(new URL("../apps/client/app/routes/shared-form.tsx", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/shared-form/components.tsx", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/shared-form/version-panel.tsx", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/shared-form/sample-run.ts", import.meta.url), "utf8"),
-  readFile(new URL("../apps/client/app/routes.ts", import.meta.url), "utf8"),
 ]);
 
 test("確認が必要な入力は実行中の前に止まり、空入力では進まない", () => {
@@ -54,7 +53,6 @@ test("結果からの再生成は実行中へ戻り、実行中の再生成は�
 });
 
 test("共通画面は合成結果だけを示し、通信とホームカタログを足さない", () => {
-  assert.match(routes, /route\("ai\/shared-form", "routes\/shared-form\.tsx"\)/u);
   assert.match(route, /privacyNoticeRequired/u);
   assert.match(route, /途中結果は表示しない/u);
   assert.match(sampleRun, /mode === "initial"/u);

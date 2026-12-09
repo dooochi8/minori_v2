@@ -10,9 +10,10 @@ import {
 
 import { readAiAuthorizationSnapshot, type AiAuthorizationSnapshot } from "../ai/authorization.js";
 import { authorizationGuardStatement } from "../ai/persistence-private.js";
+import { advanceDueConversationRetentionThenRead } from "../retention/conversation-retention.js";
+import { liveConversationRow, retentionDaysStillEffective } from "../retention/visibility.js";
 
 const DAY_MS = 86_400_000;
-export const TEXT_SHARE_RETENTION_DAYS = 365;
 
 export interface TextPrincipal { readonly sessionId: string; readonly userId: string }
 interface ShareViewer { readonly userId: string; readonly memberId: string }
@@ -165,7 +166,7 @@ export class TextDocumentsRepository {
       WHERE rr.result_reference = ? AND rr.user_id = ? AND r.user_id = rr.user_id
         AND r.organization_id = rr.organization_id AND r.result_reference = rr.result_reference
         AND r.status = 'succeeded' AND r.settlement_status IN ('settled', 'reconciliation_pending')
-        AND rr.retention_expires_at > ? LIMIT 2`).bind(artifactId, this.principal.userId, this.now).all<SourceRow>();
+        AND ${liveConversationRow("rr", "?")} LIMIT 2`).bind(artifactId, this.principal.userId, this.now).all<SourceRow>();
     const [row] = rows.results;
     if (rows.results.length !== 1 || row === undefined) {
       const image = await this.database.prepare("SELECT organization_id FROM artifacts WHERE id = ? AND user_id = ? AND retention_expires_at > ?")
@@ -179,7 +180,7 @@ export class TextDocumentsRepository {
   }
 
   private async ownedDraft(draftId: string): Promise<DraftRow> {
-    const row = await this.database.prepare("SELECT * FROM drafts WHERE id = ? AND user_id = ? AND retention_expires_at > ?")
+    const row = await this.database.prepare(`SELECT * FROM drafts WHERE id = ? AND user_id = ? AND ${liveConversationRow("drafts", "?")}`)
       .bind(draftId, this.principal.userId, this.now).first<DraftRow>();
     if (!row) fail(404, "CONTENT_NOT_FOUND");
     document(row);
@@ -199,10 +200,10 @@ export class TextDocumentsRepository {
         .bind(source.run_id, auth.userId).first<DraftRow>();
       const sourceGuard = this.assertion(`EXISTS (SELECT 1 FROM ai_run_results rr JOIN ai_runs r ON r.id = rr.run_id
         WHERE rr.run_id = ? AND rr.organization_id = ? AND rr.user_id = ? AND rr.result_reference = ?
-        AND rr.retention_expires_at > ? AND r.status = 'succeeded' AND r.result_reference = rr.result_reference
-        AND r.settlement_status IN ('settled', 'reconciliation_pending'))`, [source.run_id, auth.organizationId, auth.userId, artifactId, this.now]);
+        AND rr.retention_expires_at = ? AND ${liveConversationRow("rr", "?")} AND r.status = 'succeeded' AND r.result_reference = rr.result_reference
+        AND r.settlement_status IN ('settled', 'reconciliation_pending'))`, [source.run_id, auth.organizationId, auth.userId, artifactId, source.retention_expires_at, this.now]);
       if (existing) {
-        const stable = this.assertion("EXISTS (SELECT 1 FROM drafts WHERE id = ? AND revision = ? AND retention_expires_at > ?)", [existing.id, existing.revision, this.now]);
+        const stable = this.assertion(`EXISTS (SELECT 1 FROM drafts WHERE id = ? AND revision = ? AND ${liveConversationRow("drafts", "?")})`, [existing.id, existing.revision, this.now]);
         return { statements: [...sourceGuard, ...stable], reply: { status: 201, body: document(existing) } };
       }
       const row: DraftRow = { ...source, text: initialText ?? source.text, feature_id: source.feature_id as TextFeatureId, id: crypto.randomUUID(), revision: 1, last_version: 0, created_at: this.now, updated_at: this.now };
@@ -217,7 +218,7 @@ export class TextDocumentsRepository {
   async getDraft(draftId: string): Promise<TextDocument> {
     const draft = await this.ownedDraft(draftId);
     const auth = await this.authorization(draft.organization_id);
-    const result = await this.protectedBatch(auth, [this.database.prepare("SELECT * FROM drafts WHERE id = ? AND user_id = ? AND retention_expires_at > ?")
+    const result = await this.protectedBatch(auth, [this.database.prepare(`SELECT * FROM drafts WHERE id = ? AND user_id = ? AND ${liveConversationRow("drafts", "?")}`)
       .bind(draftId, auth.userId, this.now)]);
     const row = result[0]?.results[0] as DraftRow | undefined;
     if (!row) fail(404, "CONTENT_NOT_FOUND");
@@ -233,7 +234,7 @@ export class TextDocumentsRepository {
       const row = { ...draft, revision: expectedRevision + 1, text };
       if (draft.revision !== expectedRevision) fail(409, "REVISION_CONFLICT");
       const statements: D1PreparedStatement[] = [...this.assertion(
-        "EXISTS (SELECT 1 FROM drafts WHERE id = ? AND user_id = ? AND revision = ? AND retention_expires_at > ?)",
+        `EXISTS (SELECT 1 FROM drafts WHERE id = ? AND user_id = ? AND revision = ? AND ${liveConversationRow("drafts", "?")})`,
         [draftId, auth.userId, expectedRevision, this.now]),
       this.database.prepare("UPDATE drafts SET text = ?, revision = revision + 1, last_version = last_version + ?, updated_at = ? WHERE id = ? AND revision = ?")
         .bind(text, createVersion ? 1 : 0, this.now, draftId, expectedRevision)];
@@ -251,7 +252,7 @@ export class TextDocumentsRepository {
     const draft = await this.ownedDraft(draftId);
     const auth = await this.authorization(draft.organization_id);
     const results = await this.protectedBatch(auth, [this.database.prepare(`SELECT v.version, v.text, v.saved_at FROM artifact_versions v
-      JOIN drafts d ON d.id = v.draft_id WHERE d.id = ? AND d.user_id = ? AND d.retention_expires_at > ? ORDER BY v.version DESC LIMIT 20`)
+      JOIN drafts d ON d.id = v.draft_id WHERE d.id = ? AND d.user_id = ? AND ${liveConversationRow("d", "?")} ORDER BY v.version DESC LIMIT 20`)
       .bind(draftId, auth.userId, this.now)]);
     const rows = results[0]?.results;
     const items = rows?.map(textVersionFromRow);
@@ -275,7 +276,7 @@ export class TextDocumentsRepository {
       if (!saved) fail(404, "CONTENT_NOT_FOUND");
       const row = { ...draft, text: saved.text, revision: expectedRevision + 1 };
       const statements = [...this.assertion(`EXISTS (SELECT 1 FROM drafts d JOIN artifact_versions v ON v.draft_id = d.id
-        WHERE d.id = ? AND d.user_id = ? AND d.revision = ? AND d.retention_expires_at > ? AND v.version = ? AND v.text = ?)`,
+        WHERE d.id = ? AND d.user_id = ? AND d.revision = ? AND ${liveConversationRow("d", "?")} AND v.version = ? AND v.text = ?)`,
       [draftId, auth.userId, expectedRevision, this.now, version, saved.text]),
       this.database.prepare("UPDATE drafts SET text = ?, revision = revision + 1, updated_at = ? WHERE id = ? AND revision = ?")
         .bind(saved.text, this.now, draftId, expectedRevision)];
@@ -286,10 +287,12 @@ export class TextDocumentsRepository {
   async createShare(artifactId: string, key: string, visibility: TextShareVisibility, draftRevision: number, draftId?: string): Promise<TextMutationReply> {
     const source = await this.source(artifactId);
     const auth = await this.authorization(source.organization_id);
+    const retention = await advanceDueConversationRetentionThenRead(this.database, auth.organizationId, this.nowEpochMs);
+    const shareRetentionExpiresAt = retention.expiresAt;
     return this.mutation(auth, key, ["create_share", artifactId, visibility, draftRevision, draftId ?? null],
-      new Date(this.nowEpochMs + TEXT_SHARE_RETENTION_DAYS * DAY_MS).toISOString(),
+      shareRetentionExpiresAt,
       async (metadata) => this.getShare(String(metadata.id)), async () => {
-      const draft = await this.database.prepare("SELECT * FROM drafts WHERE run_id = ? AND user_id = ? AND retention_expires_at > ?")
+      const draft = await this.database.prepare(`SELECT * FROM drafts WHERE run_id = ? AND user_id = ? AND ${liveConversationRow("drafts", "?")}`)
         .bind(source.run_id, auth.userId, this.now).first<DraftRow>();
       if (!draft || (draftId !== undefined && draft.id !== draftId)) fail(404, "CONTENT_NOT_FOUND");
       if (draft.revision !== draftRevision) fail(409, "REVISION_CONFLICT");
@@ -297,10 +300,12 @@ export class TextDocumentsRepository {
       const author = await this.database.prepare("SELECT name FROM user WHERE id = ?").bind(auth.userId).first<{ name: string }>();
       const row: ShareRow = { id: crypto.randomUUID(), organization_id: auth.organizationId, author_user_id: auth.userId,
         author_member_id: auth.memberId, feature_id: draft.feature_id, visibility, status: "active", text: draft.text,
-        created_at: this.now, retention_expires_at: new Date(this.nowEpochMs + TEXT_SHARE_RETENTION_DAYS * DAY_MS).toISOString(),
+        created_at: this.now, retention_expires_at: shareRetentionExpiresAt,
         author_name: author?.name ?? null, author_current_member_id: auth.memberId };
-      const statements = [...this.assertion("EXISTS (SELECT 1 FROM drafts WHERE id = ? AND user_id = ? AND revision = ? AND retention_expires_at > ?)",
+      const retentionUnchanged = retentionDaysStillEffective({ organizationId: auth.organizationId, days: retention.days, decidedAt: retention.decidedAt });
+      const statements = [...this.assertion(`EXISTS (SELECT 1 FROM drafts WHERE id = ? AND user_id = ? AND revision = ? AND ${liveConversationRow("drafts", "?")})`,
         [draft.id, auth.userId, draftRevision, this.now]),
+      ...this.assertion(retentionUnchanged.text, [...retentionUnchanged.bindings]),
       this.database.prepare(`INSERT INTO shared_artifacts
         (id, organization_id, author_user_id, author_member_id, feature_id, visibility, status, text, created_at, retention_expires_at)
         SELECT ?, organization_id, user_id, ?, feature_id, ?, 'active', text, ?, ? FROM drafts WHERE id = ? AND revision = ?`)
@@ -310,7 +315,7 @@ export class TextDocumentsRepository {
   }
 
   private sharePredicate(): string {
-    return `s.status = 'active' AND s.retention_expires_at > ? AND (s.visibility = 'organization'
+    return `s.status = 'active' AND ${liveConversationRow("s", "?")} AND (s.visibility = 'organization'
       OR EXISTS (SELECT 1 FROM member actor WHERE actor.id = ? AND actor.role IN ('owner', 'admin'))
       OR (s.author_user_id = ? AND s.author_member_id = ?))`;
   }
@@ -347,14 +352,14 @@ export class TextDocumentsRepository {
     const auth = await this.authorization(await this.shareOrganization(shareId));
     return this.mutation(auth, key, ["remove_share", shareId, reason ?? null], new Date(this.nowEpochMs + 30 * DAY_MS).toISOString(), async () => {
       const results = await this.protectedBatch(auth, [this.database.prepare(`${SHARE_SELECT} WHERE s.id = ? AND s.organization_id = ?
-        AND s.status = 'revoked' AND s.retention_expires_at > ? AND ((s.author_user_id = ? AND s.author_member_id = ?)
+        AND s.status = 'revoked' AND ${liveConversationRow("s", "?")} AND ((s.author_user_id = ? AND s.author_member_id = ?)
         OR EXISTS (SELECT 1 FROM member actor WHERE actor.id = ? AND actor.role IN ('owner', 'admin')))`)
         .bind(shareId, auth.organizationId, this.now, auth.userId, auth.memberId, auth.memberId)]);
       const row = results[0]?.results[0] as ShareRow | undefined;
       if (!row) fail(409, "IDEMPOTENCY_RESULT_EXPIRED");
       return share(row, auth);
     }, async () => {
-      const results = await this.protectedBatch(auth, [this.database.prepare(`${SHARE_SELECT} WHERE s.id = ? AND s.organization_id = ? AND s.status = 'active' AND s.retention_expires_at > ?`)
+      const results = await this.protectedBatch(auth, [this.database.prepare(`${SHARE_SELECT} WHERE s.id = ? AND s.organization_id = ? AND s.status = 'active' AND ${liveConversationRow("s", "?")}`)
         .bind(shareId, auth.organizationId, this.now), this.database.prepare("SELECT role FROM member WHERE id = ?").bind(auth.memberId)]);
       const row = results[0]?.results[0] as ShareRow | undefined;
       const role = (results[1]?.results[0] as { role: string } | undefined)?.role;
@@ -363,7 +368,7 @@ export class TextDocumentsRepository {
       if (!own && role !== "owner" && role !== "admin") fail(404, "CONTENT_NOT_FOUND");
       if (!own && !reason?.trim()) fail(400, "REMOVAL_REASON_REQUIRED");
       const statements = [...this.assertion(`EXISTS (SELECT 1 FROM shared_artifacts s WHERE s.id = ? AND s.organization_id = ?
-        AND s.status = 'active' AND s.retention_expires_at > ? AND ((s.author_user_id = ? AND s.author_member_id = ?)
+        AND s.status = 'active' AND ${liveConversationRow("s", "?")} AND ((s.author_user_id = ? AND s.author_member_id = ?)
         OR EXISTS (SELECT 1 FROM member actor WHERE actor.id = ? AND actor.role IN ('owner', 'admin'))))`,
       [shareId, auth.organizationId, this.now, auth.userId, auth.memberId, auth.memberId]),
       this.database.prepare("UPDATE shared_artifacts SET status = 'revoked', revoked_at = ?, delete_after = ? WHERE id = ? AND status = 'active'")

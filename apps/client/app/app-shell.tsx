@@ -26,7 +26,7 @@ export function SessionEntry({ state, refresh }: SessionControls) {
         <section className="session-entry__card" role="status" aria-live="polite">
           <span className="session-spinner" aria-hidden="true" />
           <h1 id="session-title"><PhraseText phrases={["ログイン状態を", "確認しています"]} /></h1>
-          <p>安全なSessionを復元しています。しばらくお待ちください。</p>
+          <p>しばらくお待ちください。</p>
         </section>
       </main>
     );
@@ -226,7 +226,7 @@ export function SignOutButton({
       if (!response.ok) {
         if (response.status === 401) {
           const cleared = await onSignedOut(
-            "Sessionの有効期限が切れました。ログインし直してください。",
+            "ログインの有効期限が切れました。ログインし直してください。",
             ticketResult.ticket,
           );
           if (!cleared) setState("error");

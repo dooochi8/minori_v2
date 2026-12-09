@@ -17,9 +17,26 @@ import { MailGenerationResult } from "./generation-result";
 import { useAiRunDetail, type AiRunPageError } from "../ai-results/hooks";
 import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
+import { findPrivacyHints, privacyHintLine, PRIVACY_CHECK_DOES_NOT_GENERATE, PRIVACY_HINTS_LEAD, type PrivacyHint } from "../privacy-hints";
 import { createMailCopyController } from "./model";
 import { MailLeaveDialog, useMailNavigationGuard } from "./navigation-guard";
 import { createMailCheckState, mailWire, reduceMailCheck } from "./phases";
+
+const MAIL_PRIVACY_HINTS_ID = "mail-privacy-hints";
+
+function MailPrivacyHints({ hints }: { readonly hints: readonly PrivacyHint[] }) {
+  return (
+    <div className="mail-compose-privacy-hints" id={MAIL_PRIVACY_HINTS_ID}>
+      <p>{PRIVACY_HINTS_LEAD}</p>
+      <ul>
+        {hints.map((hint) => {
+          const line = privacyHintLine(hint);
+          return <li key={hint.kind}>{line.heading}<span aria-hidden="true">{line.masked}</span><span className="sr-only">{line.spoken}</span></li>;
+        })}
+      </ul>
+    </div>
+  );
+}
 
 export const MAIL_TONE_OPTIONS = [
   { value: "", label: "選択してください（任意）" },
@@ -57,7 +74,7 @@ function copyStateMessage(state: CopyState | null): string | null {
 function sourceErrorMessage(reason: AiRunPageError): string {
   switch (reason) {
     case "unauthorized":
-      return "Sessionの有効期限が切れたため、元の結果を確認できません。";
+      return "ログインの有効期限が切れたため、元の結果を確認できません。";
     case "forbidden":
     case "identity_mismatch":
       return "現在の本人・園の範囲では元の結果を確認できません。";
@@ -374,6 +391,8 @@ export function MailComposeForm({
 
   if (accessRevoked) return <section role="alert"><h2>利用権限を確認できません</h2><p>入力と編集を破棄しました。園情報を再確認してください。</p><button type="button" onClick={onRefreshGardens}>園情報を再確認する</button></section>;
 
+  const privacyHints = check.phase === "privacy" ? findPrivacyHints([originalEmail, replyPoints]) : [];
+
   const form = (
     <form className="mail-compose-form" onSubmit={(event) => { event.preventDefault(); requestGeneration(); }} noValidate>
       <section className="mail-compose-card mail-compose-card--inputs" aria-labelledby="mail-input-title">
@@ -440,13 +459,13 @@ export function MailComposeForm({
         </div>
 
         <p className="mail-compose-privacy" id="mail-privacy-note">
-          生成を実行すると、入力した材料を処理に送信します。入力材料と生成前の手動編集は再読み込みで失われます。生成後の下書きは自動保存し、同じ結果から再取得できます。画面移動・園切替は確認し、Session失効時は安全のため画面の内容を破棄します。個人情報は必要最小限にしてください。
+          生成を実行すると、入力した材料を処理に送信します。入力材料と生成前の手動編集は再読み込みで失われます。生成後の下書きは自動保存し、同じ結果から再取得できます。画面移動・園切替は確認し、ログインが切れたときは安全のため画面の内容を破棄します。個人情報は必要最小限にしてください。
         </p>
         {check.error !== null ? <p className="form-message form-message--error" role="alert">{check.error}</p> : null}
         {check.phase === "input" ? (
           <div className="mail-compose-check-actions">
             <button
-              className="mail-compose-secondary"
+              className="mail-compose-secondary form-primary-button"
               type="button"
               onClick={() => setCheck((current) => reduceMailCheck(current, {
                 type: "continue",
@@ -466,9 +485,11 @@ export function MailComposeForm({
               <h2 id="mail-privacy-title">個人情報の確認</h2>
             </div>
           </div>
-          <p className="mail-compose-privacy">入力に個人情報が含まれるときは、実行前に確認します。ここで確認するだけでは生成を開始しません。</p>
+          {privacyHints.length === 0 ? (
+            <p className="mail-compose-privacy">入力に個人情報が含まれるときは、実行前に確認します。{PRIVACY_CHECK_DOES_NOT_GENERATE}</p>
+          ) : <MailPrivacyHints hints={privacyHints} />}
           <div className="mail-compose-check-actions">
-            <button className="mail-compose-secondary" type="button" onClick={() => setCheck((current) => reduceMailCheck(current, { type: "confirm" }))}>
+            <button className="mail-compose-secondary form-primary-button" type="button" aria-describedby={privacyHints.length > 0 ? MAIL_PRIVACY_HINTS_ID : undefined} onClick={() => setCheck((current) => reduceMailCheck(current, { type: "confirm" }))}>
               確認して続ける
             </button>
             <button className="mail-compose-copy" type="button" onClick={() => setCheck((current) => reduceMailCheck(current, { type: "back" }))}>
@@ -499,7 +520,7 @@ export function MailComposeForm({
           <h2 id="mail-generate-title">返信文面の生成</h2>
           <p id="mail-generation-note">{generation.available ? "確認後に下書きを作成します。再生成しても前の結果の下書きは残ります。生成後の下書きでは、版の保存・復元と共有ができます。" : `この環境ではまだ生成できません（準備中）。${manualHint}`}</p>
         </div>
-        <button className="mail-compose-generate" type="submit" disabled={!canGenerate} aria-disabled={!canGenerate} aria-describedby="mail-generation-note">
+        <button className="mail-compose-generate form-primary-button" type="submit" disabled={!canGenerate} aria-disabled={!canGenerate} aria-describedby="mail-generation-note">
           {!generation.available ? "返信文面を生成（準備中）" : generation.runId ? "返信文面を再生成" : "返信文面を生成"}
         </button>
       </section>

@@ -77,7 +77,7 @@ export default async function sharedArtifactsVisibility({ page, context, run, st
   const memberItems = memberView.list.getByRole("listitem");
   expect(await memberItems.count() === 1, "member の一覧は1件のはず");
   const memberText = await memberItems.first().textContent();
-  expect(memberText.includes("園全員") && memberText.includes("検証 保育士") && memberText.includes("自分の共有") && !memberText.includes("owner・admin限定"), `member の一覧の項目: ${memberText}`);
+  expect(memberText.includes("園全員") && memberText.includes("検証 保育士") && memberText.includes("自分の共有") && !memberText.includes("園長（管理者）と副管理者のみ"), `member の一覧の項目: ${memberText}`);
   await step("shared › member には自分の「園全員」の共有だけ（owner の管理者限定は返らない）", { screen: "shared" });
 
   await memberItems.first().getByRole("link").click();
@@ -101,7 +101,7 @@ export default async function sharedArtifactsVisibility({ page, context, run, st
   expect(ownerBody.items.length === 2, `owner には2件が返るはず: ${ownerBody.items.length}`);
   await ownerView.list.waitFor();
   const ownerText = await ownerView.list.textContent();
-  expect(ownerText.includes("owner・admin限定") && ownerText.includes("園全員") && ownerText.includes("検証 保育士") && ownerText.includes("検証 園長"), `owner の一覧: ${ownerText}`);
+  expect(ownerText.includes("園長（管理者）と副管理者のみ") && ownerText.includes("園全員") && ownerText.includes("検証 保育士") && ownerText.includes("検証 園長"), `owner の一覧: ${ownerText}`);
   await step("shared › owner には管理者限定と園全員の2件", { screen: "shared" });
 
   await page.goto(new URL(detailUrl).pathname + new URL(detailUrl).search);
