@@ -326,6 +326,11 @@ const AI_APP_PRESENTATION = {
     mark: "▤",
     href: "/ai/youroku",
   },
+  geki: {
+    description: "人数と学年に合わせた劇の台本を作ります。",
+    mark: "◎",
+    href: null,
+  },
 } as const satisfies Record<
   Core6FeatureId,
   {

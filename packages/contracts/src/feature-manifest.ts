@@ -120,6 +120,16 @@ export const CORE6_MANIFEST: readonly FeatureManifest[] = [
     providerPolicy: pendingPolicy,
     runnable: false,
   },
+  {
+    featureId: "geki",
+    name: "劇脚本メーカー",
+    route: "/ai/geki",
+    uiType: "form",
+    inputSchema: schema(["学年", "物語のテーマ", "子どもの人数", "台本の長さ", "任意の配役の希望", "任意の補足"]),
+    outputSchema: schema(["題名", "あらすじ", "配役一覧", "台本", "演出・準備のメモ"]),
+    providerPolicy: pendingPolicy,
+    runnable: false,
+  },
 ];
 
 export function publicFeatures(

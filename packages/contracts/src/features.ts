@@ -5,6 +5,7 @@ export const CORE6_FEATURES = [
   { id: "illust", name: "イラスト", available: false, ui_type: "form" },
   { id: "unlimited", name: "minori AI", available: false, ui_type: "chat" },
   { id: "youroku", name: "指導要録", available: false, ui_type: "form" },
+  { id: "geki", name: "劇脚本メーカー", available: false, ui_type: "form" },
 ] as const satisfies readonly {
   readonly id: string;
   readonly name: string;

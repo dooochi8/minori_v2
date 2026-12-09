@@ -47,10 +47,12 @@
 | `illust` | イラスト | `/ai/illust` | form | false | `illust` |
 | `unlimited` | minori AI | `/ai/unlimited` | chat | false | なし |
 | `youroku` | 指導要録 | `/ai/youroku` | form | false | `youroku` |
+| `geki` | 劇脚本メーカー | `/ai/geki` | form | false | なし |
 
 ## 検出事項
 
 - Feature Manifest の unlimited（/ai/unlimited）に対応する画面がない
+- Feature Manifest の geki（/ai/geki）に対応する画面がない
 
 ## 画面ごとのUI要素
 
