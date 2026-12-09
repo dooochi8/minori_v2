@@ -57,6 +57,16 @@ launch直後はWebViewが白く見えることがあるため、15秒待って�
 
 ## 実機検証
 
+### Xcodeで開く
+
+1. リポジトリのルートで `pnpm ios:sync` を実行する（`apps/ios` で `pnpm run sync` を実行しても同じ）。Web bundleの同期と `pod install` が走る。
+2. Xcodeで `apps/ios/ios/App/App.xcworkspace` を開く。`App.xcodeproj` や、その中の `project.xcworkspace` を開くとPodsが入らず、buildに失敗する。
+
+App targetのUser Script Sandboxing（`ENABLE_USER_SCRIPT_SANDBOXING`）は、projectファイルで `NO` に固定してある。CocoaPodsの `[CP] Embed Pods Frameworks` は `Pods/` 配下のスクリプトを実行し、サンドボックスが有効だと `Sandbox: ... deny` で失敗するためである。
+Xcodeが「Update to recommended settings」を勧めても適用しない。適用するとproject全体で `ENABLE_USER_SCRIPT_SANDBOXING = YES` などが入り、deployment targetもiOS 15.0から変わる。適用してしまった場合は、その差分をコミットしない。
+
+### 署名と起動
+
 Appleの手順どおり、本人が次を行う。
 
 1. iPhoneをMacへ接続し、ロックを解除する。
@@ -65,6 +75,8 @@ Appleの手順どおり、本人が次を行う。
 4. App target > Signing & CapabilitiesでAutomatically manage signingを有効にし、本人が利用可能なTeamを選ぶ。
 5. 端末でDeveloper Modeが必要と表示された場合は、設定 > プライバシーとセキュリティ > Developer Modeを有効にし、再起動後に本人が確認する。
 6. preflightを再実行し、`device_run_ready: true` を確認する。
+
+選んだTeamは `project.pbxproj` の `DEVELOPMENT_TEAM` に書き込まれるが、個人のTeam IDなのでコミットしない。Teamは各自の環境でXcodeから選ぶ。
 
 有料Apple Developer Program加入はローカル実機試験の一律の前提ではない。
 個人のApple AccountによるPersonal Teamでも本人所有端末で試験できるが、App ID、端末数、provisioningの有効期間などに制限がある。
@@ -137,6 +149,19 @@ iPhone 17 Pro Simulator / iOS 26.2、Xcode 26.2、Capacitor 8.5.2で、`pnpm dri
 - `localhost` は先にIPv6の `::1` へ解決される。Webが `127.0.0.1` だけで待ち受けていると、最初の表示まで数十秒かかる。`::1` でも待ち受けるか、`http://127.0.0.1:<port>` を使う。どちらのオリジンにしても `AUTH_TRUSTED_ORIGIN` を合わせる。
 - `react-router dev`（開発ビルド）を読むと、WebKitのWebContentプロセスが `performance.measure` の中で1〜3分ごとに落ち、Capacitorがページを読み直す。入力中のフォームも消える。`vite preview` で本番ビルドを配信すると起きなかった。
 - ヘッダーがステータスバーとDynamic Islandに重なる（HIRANO-615）。アイコンと起動画面はCapacitorの既定のままである。
+
+### 2026-12-09 JSTの確認結果（iPhone実機）
+
+本人がXcodeで `App.xcworkspace` を開き、App targetでAutomatically manage signingとPersonal Teamを選び、接続したiPhoneへRunして起動できた。
+
+| 対象 | Build | Install | Launch | 備考 |
+| --- | --- | --- | --- | --- |
+| iPhone実機 / iOS 27.2.1 | 成功（Personal Teamでsigned build） | 成功 | 成功 | 本人の操作と報告による。iOSの版はpreflightで接続中（`tunnel_state: connected`）の端末から取った |
+
+- Xcodeは27.2（build 27B52）と推定した。本人が開いた後のprojectファイルの `LastUpgradeCheck` が `2720` だったことによる。
+- 最初は `[CP] Embed Pods Frameworks` が `Sandbox: ... deny` で失敗した。Xcodeの推奨設定の適用でproject全体に `ENABLE_USER_SCRIPT_SANDBOXING = YES` が入ったためで、App targetで `NO` にして解消した。設定のないproject（mainの状態）では、Xcode 26.2と27.2のどちらでも既定値は `NO` だった。
+- App targetで `NO` に固定した状態のprojectを、Xcode 27.2でSimulator向けにbuildし、成功した（`CODE_SIGNING_ALLOWED=NO`）。
+- この確認では認証は試していない。
 
 ### 残る確認
 
