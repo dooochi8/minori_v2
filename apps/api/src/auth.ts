@@ -18,11 +18,14 @@ export interface VerificationEmailDelivery {
 
 export type VerificationEmailSender = (
   delivery: VerificationEmailDelivery,
-  context: { database: D1Database },
+  context: { database: D1Database; bindings: CloudflareBindings },
 ) => Promise<void>;
+
+export type VerificationEmailChannel = "email" | "test-only";
 
 export interface AuthRuntimeOptions {
   sendVerificationEmail?: VerificationEmailSender;
+  verificationEmailChannel?: VerificationEmailChannel;
 }
 
 export const SESSION_IDLE_SECONDS = 60 * 60 * 24 * 14;
@@ -102,7 +105,7 @@ export function createAuthRuntime(
                       challenge.token,
                     ),
                   },
-                  { database: bindings.DB },
+                  { database: bindings.DB, bindings },
                 );
               } catch (error) {
                 await discardStagedEmailVerificationChallenge(

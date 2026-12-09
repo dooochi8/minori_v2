@@ -12,7 +12,12 @@ HIRANO-386では、Better Auth `1.7.5`のメール＋パスワード登録をClo
 
 ## メール配送
 
-実メールproviderは未設定である。通常runtimeには`sendVerificationEmail`を渡さず、画面は確認メールを「送信済み」と表示しない。再送入口は`503 EMAIL_DELIVERY_UNAVAILABLE`を返す。
+実メールproviderはResend（無料枠、2026-12-09 JST本人決定、HIRANO-624）。Workerの`AUTH_EMAIL_DELIVERY`で切り替える。
+
+- `unavailable`（リポジトリの既定）: `sendVerificationEmail`を渡さない。画面は確認メールを「送信済み」と表示せず、再送入口は`503 EMAIL_DELIVERY_UNAVAILABLE`を返す。
+- `resend`: `apps/api/src/resend-email.ts`が`https://api.resend.com/emails`へ1通ずつ送る。API keyはWorker Secret `RESEND_API_KEY`、送信元はvar `AUTH_EMAIL_FROM`。登録応答は`emailDelivery: "email"`になる。
+- keyか送信元が未設定、またはResendが2xx以外を返したときは送信失敗として扱い、確認リンクを有効にしない。登録は存在有無を漏らさないため汎用の`202`のままで、再送入口は`503 RESEND_REJECTED`を返す。エラーにはHTTP statusだけを含め、keyや応答本文をログへ出さない。
+- Resend無料枠は1日100通・月3,000通。独自ドメインを検証しない間は`onboarding@resend.dev`から、Resendに登録したアドレス宛てにしか届かない。
 
 試験だけは外部通信をしないfake delivery adapterを注入し、合成メールアドレスへ生成される確認URLをメモリまたはテスト専用local D1へ捕捉する。テスト用Workerは`wrangler.test.jsonc`の`do-not-deploy` bundleに分離する。token、URL、password、Session cookieはログへ出さない。
 

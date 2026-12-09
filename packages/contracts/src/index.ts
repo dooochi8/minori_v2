@@ -72,7 +72,7 @@ export type RegistrationValidationResult =
 
 export interface RegistrationAcceptedResponse {
   status: "verification_required";
-  emailDelivery: "unavailable" | "test-only";
+  emailDelivery: "unavailable" | "test-only" | "email";
   resendAvailable: boolean;
   message: string;
 }
@@ -197,7 +197,8 @@ export function isRegistrationAcceptedResponse(
   return (
     candidate.status === "verification_required" &&
     (candidate.emailDelivery === "unavailable" ||
-      candidate.emailDelivery === "test-only") &&
+      candidate.emailDelivery === "test-only" ||
+      candidate.emailDelivery === "email") &&
     typeof candidate.resendAvailable === "boolean" &&
     typeof candidate.message === "string"
   );

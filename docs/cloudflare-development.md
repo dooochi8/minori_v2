@@ -6,7 +6,7 @@ HIRANO-383は、固定のCloudflare仮URLでWeb・APIを検証するための開
 
 2026-12-09 JST、本人のWranglerログイン後に開発環境を作成し、固定URL `https://minori-v2-dev.dooochi.workers.dev` へdeployした。deployしたのは、main 287558d に手順5の未コミットのconfig 3行（`account_id`・`database_id`・`AUTH_TRUSTED_ORIGIN`）を加えた作業ツリーである。結果は下の「2026-12-09 実環境deploy結果」に記録する。Workersは無料プランのままで、R2はStandardクラスの開発用バケットだけを作成した。
 
-登録→メール確認→ログインは、`AUTH_EMAIL_DELIVERY=unavailable`のため固定URL上でも未確認（HIRANO-387）。
+登録→メール確認→ログインは、固定URL上では未確認（HIRANO-387）。確認メールはResendで送れるようになった（HIRANO-624）が、リポジトリの既定は`AUTH_EMAIL_DELIVERY=unavailable`のままで、deploy時に下の「確認メール（Resend）の有効化」で切り替える。
 
 ## 開発環境の契約
 
@@ -19,13 +19,14 @@ HIRANO-383は、固定のCloudflare仮URLでWeb・APIを検証するための開
 | D1 binding / 候補名 | `DB` / `minori-v2-dev` |
 | R2 binding / 候補名 | `FILES` / `minori-v2-dev-files` |
 | 必須Worker Secret | `AUTH_SECRET` |
-| 非Secret | `APP_ENV=development`、`AUTH_EMAIL_DELIVERY=unavailable`、`AUTH_TRUSTED_ORIGIN`（リポジトリは`http://localhost:5173`。deploy時だけ作業ツリーで固定URLへ置換） |
+| 任意Worker Secret | `RESEND_API_KEY`（`AUTH_EMAIL_DELIVERY=resend`のときだけ使う） |
+| 非Secret | `APP_ENV=development`、`AUTH_EMAIL_DELIVERY=unavailable`（deploy時に`resend`へ置換できる）、`AUTH_EMAIL_FROM=minori <onboarding@resend.dev>`、`AUTH_TRUSTED_ORIGIN`（リポジトリは`http://localhost:5173`。deploy時だけ作業ツリーで固定URLへ置換） |
 
 `account_id`とD1 `database_id`は意図的に`REPLACE_WITH_...`のままにしている（実値は「開発環境のdeploy手順」の手順5のとおり作業ツリーだけで置換し、コミットしない）。`scripts/cloudflare-dev.mjs`は、このプレースホルダ、Web build、binding、routingを検査し、未確定状態でdry-runまたはdeployへ進まない。
 
 `AUTH_SECRET`は認証実装の必須設定で、既定config・developmentの`secrets.required`・検査scriptの`requiredSecrets`を一致させる。値を`vars`へ入れてはいけない。公開前に対象Workerへの登録を確認する。検査では名前と型だけを照合し、値の取得・表示はしない。名前が存在するだけでは長さ・乱数品質は証明できないため、新規登録時は下の生成手順を使う。
 
-Cloudflare API TokenはCI・CLIのdeploy資格情報であり、Workerへ渡すSecretではない。ProviderとメールのSecret名は採用Adapter決定後に追加し、仮の名前や値を先行登録しない。
+Cloudflare API TokenはCI・CLIのdeploy資格情報であり、Workerへ渡すSecretではない。メールのSecretは`RESEND_API_KEY`だけで、`unavailable`のままでもdeployできるよう`secrets.required`には入れない。
 
 ## Assetsとrouting
 
@@ -98,6 +99,21 @@ node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("h
 
 Wrangler 4.135.0は未作成Workerについてdraft作成を案内する場合がある。意図した`minori-v2-dev`以外なら中止する。2026-12-09は、Worker未作成の状態で`secret put`を実行するとWranglerが`minori-v2-dev`を空のWorkerとして作成した。登録後に同じ`secret list`で`AUTH_SECRET` / `secret_text`を確認する。これは値の品質を読み戻す操作ではない。
 
+### 確認メール（Resend）の有効化（本人のみ）
+
+1. https://resend.com で無料アカウントを作る。無料枠は1日100通・月3,000通。有料プランにはしない。
+2. 「API Keys」で権限「Sending access」のkeyを作る。keyはチャット・Issue・PR・ファイルへ貼らない。
+3. リポジトリルートで次を実行し、聞かれたらkeyを貼る。`secret list`で`RESEND_API_KEY` / `secret_text`があることを確かめる。
+
+```bash
+pnpm --filter @minori/api exec wrangler secret put RESEND_API_KEY --config wrangler.dev.jsonc --env development
+```
+
+4. deploy手順5で置換する作業ツリーのconfigで、developmentの`AUTH_EMAIL_DELIVERY`も`resend`へ置換する。この行もコミットしない。
+5. deploy後、固定URLで自分のResend登録アドレスを使って登録し、確認メールが届いてリンクから確認できることを見る。
+
+独自ドメインを検証しない間は、Resendに登録したアドレス宛てにしか届かない。T-AUTH-01の20回試験で別のアドレスが要る場合は、ドメインをResendで検証して`AUTH_EMAIL_FROM`をそのドメインのアドレスへ変える。
+
 ### remote D1 migration（許可後のみ）
 
 最新checkoutの`packages/db/drizzle/*.sql`をすべて対象にする。2026-12-09のdeploy基点287558dでは0000〜0023の24本、trigger名19件。後続migrationが増えた場合も全件照合する。
@@ -120,7 +136,7 @@ pnpm --filter @minori/api exec wrangler d1 execute minori-v2-dev --config wrangl
 | `/api/health` | 200 JSON。DB/メールの受入成功を意味しない |
 | 存在しない`/api/*`、AASA | 404、SPAへfallbackしない。AASAは未実装 |
 | 未ログインの`/api/auth/get-session` | 401、認証済み情報を返さない |
-| 登録→メール確認→ログイン | `AUTH_EMAIL_DELIVERY=unavailable`のため未実施。HIRANO-387のProvider選定・接続後に別途20回試験 |
+| 登録→メール確認→ログイン | Resendを有効化したdeployで確認する。20回試験はHIRANO-387（T-AUTH-01） |
 | 園・AI・R2の機能全体、実機 | resourceの存在や画面表示だけで合格にしない。各Issueの残試験で管理 |
 
 ## 2026-12-09 実環境deploy結果

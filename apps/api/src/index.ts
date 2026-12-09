@@ -66,6 +66,8 @@ import {
   type AiAcceptanceServerConfig,
 } from "./transport/ai-runs/acceptance-router.js";
 
+import { createResendVerificationEmailSender } from "./resend-email.js";
+
 type AppEnvironment = { Bindings: CloudflareBindings };
 
 /** Server-only dependencies. The default app does not enable unsigned uploads. */
@@ -148,14 +150,27 @@ function unavailableAuthResponse(context: Context<AppEnvironment>) {
 function registrationAcceptedResponse(
   options: AuthRuntimeOptions,
 ): RegistrationAcceptedResponse {
-  const deliveryAvailable = options.sendVerificationEmail !== undefined;
+  if (options.sendVerificationEmail === undefined) {
+    return {
+      status: "verification_required",
+      emailDelivery: "unavailable",
+      resendAvailable: false,
+      message: "登録を受け付けました。確認メールの配送は現在準備中です。",
+    };
+  }
+  if (options.verificationEmailChannel === "email") {
+    return {
+      status: "verification_required",
+      emailDelivery: "email",
+      resendAvailable: true,
+      message: "登録を受け付けました。届いた確認メールのリンクを開いてください。",
+    };
+  }
   return {
     status: "verification_required",
-    emailDelivery: deliveryAvailable ? "test-only" : "unavailable",
-    resendAvailable: deliveryAvailable,
-    message: deliveryAvailable
-      ? "登録を受け付けました。テスト用の確認手段で確認してください。"
-      : "登録を受け付けました。確認メールの配送は現在準備中です。",
+    emailDelivery: "test-only",
+    resendAvailable: true,
+    message: "登録を受け付けました。テスト用の確認手段で確認してください。",
   };
 }
 
@@ -854,8 +869,18 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
 
 export const app = createApp();
 
+const resendApp = createApp({
+  sendVerificationEmail: createResendVerificationEmailSender(fetch),
+  verificationEmailChannel: "email",
+});
+
+function appForEmailDelivery(emailDelivery: string | undefined) {
+  return emailDelivery === "resend" ? resendApp : app;
+}
+
 export default {
-  fetch: app.fetch,
+  fetch: (request, env, context) =>
+    appForEmailDelivery(env.AUTH_EMAIL_DELIVERY).fetch(request, env, context),
   scheduled(controller, env, context) {
     context.waitUntil(runScheduledRetention(env, controller.scheduledTime));
   },
@@ -864,6 +889,8 @@ export default {
 export { createAuthRuntime } from "./auth.js";
 export type {
   AuthRuntimeOptions,
+  VerificationEmailChannel,
   VerificationEmailDelivery,
   VerificationEmailSender,
 } from "./auth.js";
+export { createResendVerificationEmailSender } from "./resend-email.js";
