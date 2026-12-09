@@ -81,7 +81,7 @@ export function GardenSelector({ state, onSelect, onRetry }: GardenSelectorProps
           <div className="garden-panel__selected" aria-live="polite">
             <div>
               <strong>{selectedGarden?.name ?? "園を選択してください"}</strong>
-              <span>{ROLE_LABELS[selectedGarden?.role ?? "member"]}</span>
+              {selectedGarden ? <span>{ROLE_LABELS[selectedGarden.role]}</span> : null}
             </div>
             <small>表示中の園</small>
           </div>

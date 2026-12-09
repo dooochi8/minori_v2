@@ -35,10 +35,27 @@ function isModuleSpecifier(node) {
   return ts.isImportDeclaration(node.parent) || ts.isExportDeclaration(node.parent);
 }
 
-function hasJapaneseSibling(jsxExpression) {
+function isJsxChild(jsxExpression) {
   const element = jsxExpression.parent;
-  if (!ts.isJsxElement(element) && !ts.isJsxFragment(element)) return false;
-  return element.children.some((child) => ts.isJsxText(child) && JAPANESE.test(child.text));
+  return ts.isJsxElement(element) || ts.isJsxFragment(element);
+}
+
+const ROLE_KEYS = new Set(["owner", "admin", "member"]);
+const ASCII_ONLY = /^[\x20-\x7e]*$/u;
+
+function propertyKey(property) {
+  if (!ts.isPropertyAssignment(property)) return null;
+  const { name } = property;
+  if (ts.isIdentifier(name) || ts.isStringLiteral(name)) return name.text;
+  return null;
+}
+
+function isAsciiRoleTable(node) {
+  if (node.properties.length < 2) return false;
+  return node.properties.every((property) => {
+    const key = propertyKey(property);
+    return key !== null && ROLE_KEYS.has(key) && ts.isStringLiteralLike(property.initializer) && ASCII_ONLY.test(property.initializer.text);
+  });
 }
 
 function findWordingProblems(sourceText, fileName = "sample.tsx") {
@@ -58,7 +75,8 @@ function findWordingProblems(sourceText, fileName = "sample.tsx") {
         problems.push("役割の保存値");
       }
     }
-    if (ts.isJsxExpression(node) && embedsRawRole(node.expression) && hasJapaneseSibling(node)) problems.push("役割の保存値");
+    if (ts.isJsxExpression(node) && embedsRawRole(node.expression) && isJsxChild(node)) problems.push("役割の保存値");
+    if (ts.isObjectLiteralExpression(node) && isAsciiRoleTable(node)) problems.push("役割の英字の表示表");
     ts.forEachChild(node, visit);
   };
   visit(source);
@@ -99,6 +117,12 @@ test("役割の保存値をそのまま文言に埋め込む箇所を見つけ�
   assert.deepEqual(findWordingProblems("const m = `自分を${ROLE_LABELS[nextRole]}に降格しますか？`;"), []);
   assert.deepEqual(findWordingProblems("const key = `create:${email}:${role}`;"), []);
   assert.deepEqual(findWordingProblems("const a = <option key={role} value={role}>{ROLE_LABELS[role]}</option>;"), []);
+  assert.deepEqual(findWordingProblems("const a = <p><span>表示中の園</span><span>{garden.role}</span></p>;"), ["役割の保存値"]);
+  assert.deepEqual(findWordingProblems("const a = <>{nextRole}</>;"), ["役割の保存値"]);
+  assert.deepEqual(findWordingProblems('const L = { owner: "owner", admin: "admin", member: "member" };'), ["役割の英字の表示表"]);
+  assert.deepEqual(findWordingProblems('const L = { owner: "Owner", "member": "Member" };'), ["役割の英字の表示表"]);
+  assert.deepEqual(findWordingProblems('const L = { owner: "園長（管理者）", admin: "副管理者", member: "職員" };'), []);
+  assert.deepEqual(findWordingProblems('const q = { owner: "owner", name: "x" };'), []);
 });
 
 test("クライアントの画面文言に Session・Token・Role・Run ID・owner・admin・member と役割の保存値を出さない", async () => {

@@ -40,6 +40,12 @@ test("園が複数なら、これまでどおり見出しつきのカードで�
   assert.match(html, /<span>職員<\/span>/u);
 });
 
+test("園が複数で未選択なら、役割を出さずに選択を促す", () => {
+  const html = render({ kind: "ready", gardens: [SAKURA, MOMIJI], selectedGardenId: "" });
+  assert.match(html, /<strong>園を選択してください<\/strong>/u);
+  assert.doesNotMatch(html, /職員|園長（管理者）|副管理者/u);
+});
+
 test("読み込み中は、園の数が分かる前なので1行で出す", () => {
   const html = render({ kind: "loading" });
   assert.match(html, /garden-panel--compact/u);
