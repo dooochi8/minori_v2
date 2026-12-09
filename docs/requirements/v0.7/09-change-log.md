@@ -99,6 +99,8 @@ CR-013：理由は、HIRANO-567 で保持期間の変更を実装するにあた
 
 2026-12-09：HIRANO-616。劇脚本メーカー（geki、`/ai/geki`）をフォーム型として仕様に足した。入力6項目、固定の項目を持つ出力、固有受入条件4点はcore6のgekiの行に定め、テストIDはT-FEAT-07とした。入力と出力は本人が推奨案で確定した（2026-12-09）。項目はv1（`minori`の`/ai/geki`）と同じ6つで、v1との違いは、子どもの人数を自由入力から1〜40の整数にしたこと、配役の希望を必須から任意にしたこと、台本の長さの表示から括弧の補足を除いたこと。Difyへ送る値はDify資産の取得後に確定する。出力のSchemaの実ファイルはPoC後に作る。D-9-2の共有と編集の対象（フォーム型）にgekiが入る。03とcore6の共通UXはフォーム型を列挙せず、core6の表でUIがformの機能と定義し直した。影響は01のREQ-APP-02の注記、core6、11の個別AI App試験、03、00のD-9-2、04のfeatureのenum（listConversations、listRuns、createFormRun、Draft）。04のうちlistRuns、createFormRun、Draftは実装済みで、まだgekiを受け付けない（`apps/api/src/domain/ai/feature.ts`のAI_FEATURE_IDS、`packages/db/drizzle/0020_omniscient_misty_knight.sql`のdraftsとshared_artifactsのfeature_idのCHECK）。これらと評価計画スクリプト（`scripts/core6-eval`）はHIRANO-617〜620で合わせる。アプリケーションコードとv0.6は変えない。試験は未実施。
 
+2026-12-09：HIRANO-393。本人がiOS認証の暫定方針としてKeychain＋Native HTTP Bridgeを選んだ。ADR-050へ「暫定採用・実機未検証」として理由、暫定方式の形、参照するライブラリ版（Better Auth 1.7.5、Capacitor 8.5.2）、残存リスク、本採用までに残るものを書いた。02のREADMEの状態・iOS transport・Fallbackの文、v0.7 READMEの現状表、06のiOS方式の文、ADR-052のSSE transportの文を合わせ、10へS14（Capacitor `server.url`）を足した。3方式の同一条件による実機比較は未了で、前提のHIRANO-389（実機起動）とHIRANO-383（固定URL）は同日に成立したが、認証は試していない。固定URL上の登録→メール確認→ログインはHIRANO-387（メール配送）待ち。HIRANO-393の完了条件は満たしていない。v0.6、04の契約、アプリケーションコードは変えない。試験は未実施。
+
 ## v0.6（2026-09-21）
 
 日付：2026-09-21／v0.6。入力はv0.5、同レビュー、Q61〜Q81の最新回答。旧ファイルは変更せず残した。現在の成果は設計文書であり、各行の技術実証は別途行う。

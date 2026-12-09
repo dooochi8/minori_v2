@@ -9,6 +9,7 @@ import {
 
 import { useThemePreference } from "./app-shell-hooks";
 import { themeBeforeScriptsSource } from "./app-shell-model";
+import { LaunchIntroBoundary } from "./launch-intro/launch-intro-boundary";
 import { RenderErrorScreen } from "./render-error";
 import "./styles.css";
 
@@ -34,7 +35,11 @@ export function Layout({ children }: { children: ReactNode }) {
 }
 
 export default function App() {
-  return <Outlet />;
+  return (
+    <LaunchIntroBoundary>
+      <Outlet />
+    </LaunchIntroBoundary>
+  );
 }
 
 export function ErrorBoundary() {
