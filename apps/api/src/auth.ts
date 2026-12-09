@@ -23,10 +23,9 @@ export type VerificationEmailSender = (
 
 export type VerificationEmailChannel = "email" | "test-only";
 
-export interface AuthRuntimeOptions {
-  sendVerificationEmail?: VerificationEmailSender;
-  verificationEmailChannel?: VerificationEmailChannel;
-}
+export type AuthRuntimeOptions =
+  | { sendVerificationEmail?: undefined; verificationEmailChannel?: undefined }
+  | { sendVerificationEmail: VerificationEmailSender; verificationEmailChannel?: VerificationEmailChannel };
 
 export const SESSION_IDLE_SECONDS = 60 * 60 * 24 * 14;
 export const SESSION_ABSOLUTE_SECONDS = 60 * 60 * 24 * 30;

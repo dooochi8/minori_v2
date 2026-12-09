@@ -66,7 +66,7 @@ import {
   type AiAcceptanceServerConfig,
 } from "./transport/ai-runs/acceptance-router.js";
 
-import { createResendVerificationEmailSender } from "./resend-email.js";
+import { createResendVerificationEmailSender, isResendConfigured } from "./resend-email.js";
 
 type AppEnvironment = { Bindings: CloudflareBindings };
 
@@ -425,15 +425,6 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
         },
       ),
     );
-    if (!upstream.ok) {
-      if (upstream.status < 500) {
-        return context.json({ status: "accepted" } satisfies VerificationEmailAcceptedResponse);
-      }
-      return context.json(
-        errorBody("RESEND_REJECTED", "再送を受け付けられませんでした。"),
-        upstream.status >= 500 ? 503 : 400,
-      );
-    }
     const response: VerificationEmailAcceptedResponse = { status: "accepted" };
     return context.json(response);
   });
@@ -870,17 +861,13 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
 export const app = createApp();
 
 const resendApp = createApp({
-  sendVerificationEmail: createResendVerificationEmailSender(fetch),
+  sendVerificationEmail: createResendVerificationEmailSender((input, init) => fetch(input, init)),
   verificationEmailChannel: "email",
 });
 
-function appForEmailDelivery(emailDelivery: string | undefined) {
-  return emailDelivery === "resend" ? resendApp : app;
-}
-
 export default {
   fetch: (request, env, context) =>
-    appForEmailDelivery(env.AUTH_EMAIL_DELIVERY).fetch(request, env, context),
+    (isResendConfigured(env) ? resendApp : app).fetch(request, env, context),
   scheduled(controller, env, context) {
     context.waitUntil(runScheduledRetention(env, controller.scheduledTime));
   },

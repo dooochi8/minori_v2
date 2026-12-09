@@ -187,6 +187,27 @@ test("Resend rejection fails with only the status and never the key", async () =
   }
 });
 
+test("Resend network failure and timeout fail with a fixed message", async () => {
+  const leaking = new TypeError(`invalid header value "Bearer ${apiKey}"`);
+  for (const failure of [leaking, new DOMException("timed out", "TimeoutError")]) {
+    let signal;
+    const sender = createResendVerificationEmailSender(async (_url, init) => {
+      signal = init.signal;
+      throw failure;
+    });
+    await assert.rejects(
+      sender(delivery, { database: {}, bindings: bindingsWith({}) }),
+      (error) => {
+        assert.equal(error.message, "EMAIL_DELIVERY_FAILED_NETWORK");
+        assert.equal(error.cause, undefined);
+        assert.doesNotMatch(String(error.stack), new RegExp(apiKey, "u"));
+        return true;
+      },
+    );
+    assert.ok(signal instanceof AbortSignal);
+  }
+});
+
 test("registration through Resend sends one email whose link verifies once", async (t) => {
   const { miniflare, database } = await createDatabase();
   t.after(() => miniflare.dispose());
@@ -223,7 +244,8 @@ test("registration through Resend sends one email whose link verifies once", asy
   const verified = await app.request(verifyRequest(), undefined, bindings);
   assert.equal(verified.status, 200);
   const replay = await app.request(verifyRequest(), undefined, bindings);
-  assert.notEqual(replay.status, 200);
+  assert.equal(replay.status, 400);
+  assert.equal((await replay.json()).code, "VERIFICATION_LINK_INVALID");
 });
 
 test("a Resend failure leaves no usable verification link", async (t) => {
@@ -247,43 +269,103 @@ test("a Resend failure leaves no usable verification link", async (t) => {
   const resend = await withoutExpectedServerError(() =>
     app.request(resendRequest("failed624@example.test"), undefined, bindingsWith(database)),
   );
-  assert.equal(resend.status, 503);
-  assert.equal((await resend.json()).code, "RESEND_REJECTED");
+  assert.equal(resend.status, 200);
+  assert.deepEqual(await resend.json(), { status: "accepted" });
   assert.equal(calls.length, 2);
   assert.equal(await activeLinkCount(database), 0);
 });
 
-test("the worker uses Resend only when AUTH_EMAIL_DELIVERY is resend", async (t) => {
+function stubGlobalFetch(t, status = 200) {
+  const original = globalThis.fetch;
+  const stub = recordingFetch(status);
+  globalThis.fetch = stub.send;
+  t.after(() => {
+    globalThis.fetch = original;
+  });
+  return stub;
+}
+
+const workerContext = { waitUntil() {}, passThroughOnException() {} };
+
+test("the worker sends through Resend when delivery is resend and fully configured", async (t) => {
   const { miniflare, database } = await createDatabase();
   t.after(() => miniflare.dispose());
-  const context = { waitUntil() {}, passThroughOnException() {} };
+  const { calls } = stubGlobalFetch(t);
 
-  const unavailable = await worker.fetch(
-    signUpRequest("unavailable624@example.test"),
-    bindingsWith(database, { AUTH_EMAIL_DELIVERY: "unavailable" }),
-    context,
+  const response = await worker.fetch(
+    signUpRequest("worker624@example.test"),
+    bindingsWith(database),
+    workerContext,
   );
-  assert.equal(unavailable.status, 202);
-  assert.equal((await unavailable.json()).emailDelivery, "unavailable");
 
-  const missingKey = await withoutExpectedServerError(() =>
-    worker.fetch(
-      signUpRequest("missing-key624@example.test"),
-      bindingsWith(database, { RESEND_API_KEY: undefined }),
-      context,
-    ),
-  );
-  assert.equal(missingKey.status, 202);
-  assert.equal((await missingKey.json()).emailDelivery, "email");
+  assert.equal(response.status, 202);
+  assert.equal((await response.json()).emailDelivery, "email");
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, RESEND_EMAILS_ENDPOINT);
+  assert.equal(await activeLinkCount(database), 1);
+});
+
+test("the worker treats missing settings and unknown modes as unavailable", async (t) => {
+  const { miniflare, database } = await createDatabase();
+  t.after(() => miniflare.dispose());
+  const { calls } = stubGlobalFetch(t);
+  const cases = [
+    ["unavailable", { AUTH_EMAIL_DELIVERY: "unavailable" }],
+    ["no-mode", { AUTH_EMAIL_DELIVERY: undefined }],
+    ["capitalized", { AUTH_EMAIL_DELIVERY: "Resend" }],
+    ["no-key", { RESEND_API_KEY: undefined }],
+    ["empty-key", { RESEND_API_KEY: "" }],
+    ["no-from", { AUTH_EMAIL_FROM: undefined }],
+  ];
+
+  for (const [label, overrides] of cases) {
+    const email = `${label}624@example.test`;
+    const bindings = bindingsWith(database, overrides);
+    const response = await worker.fetch(signUpRequest(email), bindings, workerContext);
+    assert.equal(response.status, 202, label);
+    assert.equal((await response.json()).emailDelivery, "unavailable", label);
+
+    const resend = await worker.fetch(resendRequest(email), bindings, workerContext);
+    assert.equal(resend.status, 503, label);
+    assert.equal((await resend.json()).code, "EMAIL_DELIVERY_UNAVAILABLE", label);
+  }
+  assert.equal(calls.length, 0);
   assert.equal(await activeLinkCount(database), 0);
+});
 
-  const missingKeyResend = await withoutExpectedServerError(() =>
-    worker.fetch(
-      resendRequest("missing-key624@example.test"),
-      bindingsWith(database, { RESEND_API_KEY: undefined }),
-      context,
-    ),
+test("a successful resend activates only the newest link", async (t) => {
+  const { miniflare, database } = await createDatabase();
+  t.after(() => miniflare.dispose());
+  const { calls, send } = recordingFetch();
+  const app = createApp({
+    sendVerificationEmail: createResendVerificationEmailSender(send),
+    verificationEmailChannel: "email",
+  });
+  const bindings = bindingsWith(database);
+  const email = "rotate624@example.test";
+
+  await app.request(signUpRequest(email), undefined, bindings);
+  const resend = await app.request(resendRequest(email), undefined, bindings);
+  assert.equal(resend.status, 200);
+  assert.equal(calls.length, 2);
+  assert.equal(await activeLinkCount(database), 1);
+
+  const tokens = calls.map(({ init }) =>
+    verificationUrlFrom(JSON.parse(init.body).text).searchParams.get("token"),
   );
-  assert.equal(missingKeyResend.status, 503);
-  assert.equal((await missingKeyResend.json()).code, "RESEND_REJECTED");
+  assert.notEqual(tokens[0], tokens[1]);
+  const verify = (token) =>
+    app.request(
+      new Request(`${origin}/api/auth/verify-email`, {
+        method: "POST",
+        headers: { "content-type": "application/json", origin },
+        body: JSON.stringify({ token, returnTo: "/" }),
+      }),
+      undefined,
+      bindings,
+    );
+  const old = await verify(tokens[0]);
+  assert.equal(old.status, 400);
+  assert.equal((await old.json()).code, "VERIFICATION_LINK_INVALID");
+  assert.equal((await verify(tokens[1])).status, 200);
 });

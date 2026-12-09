@@ -719,7 +719,8 @@ test("delivery failure preserves the prior active link", async (t) => {
       fixture.bindings,
     ),
   );
-  assert.ok(failedResend.status >= 400);
+  assert.equal(failedResend.status, 200);
+  assert.deepEqual(await failedResend.json(), { status: "accepted" });
 
   const priorStillWorks = await fixture.app.request(
     verifyRequest(priorDelivery),

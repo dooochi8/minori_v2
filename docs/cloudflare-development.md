@@ -112,7 +112,7 @@ pnpm --filter @minori/api exec wrangler secret put RESEND_API_KEY --config wrang
 4. deploy手順5で置換する作業ツリーのconfigで、developmentの`AUTH_EMAIL_DELIVERY`も`resend`へ置換する。この行もコミットしない。
 5. deploy後、固定URLで自分のResend登録アドレスを使って登録し、確認メールが届いてリンクから確認できることを見る。
 
-独自ドメインを検証しない間は、Resendに登録したアドレス宛てにしか届かない。T-AUTH-01の20回試験で別のアドレスが要る場合は、ドメインをResendで検証して`AUTH_EMAIL_FROM`をそのドメインのアドレスへ変える。
+独自ドメインを検証しない間は、Resendに登録したアドレス宛てにしか届かない。T-AUTH-01の20回試験（HIRANO-626）で別のアドレスが要るため、ドメインをResendで検証して`AUTH_EMAIL_FROM`をそのドメインのアドレスへ変える（HIRANO-625）。
 
 ### remote D1 migration（許可後のみ）
 
@@ -136,7 +136,7 @@ pnpm --filter @minori/api exec wrangler d1 execute minori-v2-dev --config wrangl
 | `/api/health` | 200 JSON。DB/メールの受入成功を意味しない |
 | 存在しない`/api/*`、AASA | 404、SPAへfallbackしない。AASAは未実装 |
 | 未ログインの`/api/auth/get-session` | 401、認証済み情報を返さない |
-| 登録→メール確認→ログイン | Resendを有効化したdeployで確認する。20回試験はHIRANO-387（T-AUTH-01） |
+| 登録→メール確認→ログイン | Resendを有効化したdeployで、自分宛て1通の到達と確認をHIRANO-387に記録する。20回試験はHIRANO-626（T-AUTH-01） |
 | 園・AI・R2の機能全体、実機 | resourceの存在や画面表示だけで合格にしない。各Issueの残試験で管理 |
 
 ## 2026-12-09 実環境deploy結果
