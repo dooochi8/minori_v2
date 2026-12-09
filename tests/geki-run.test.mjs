@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { GEKI_FIXTURES, GEKI_RULES, featureAccess, gekiInputToWire, renderGekiPrompt } from "../packages/contracts/dist/index.js";
+import { GEKI_FIXTURES, featureAccess, gekiInputToWire, renderGekiPrompt } from "../packages/contracts/dist/index.js";
 
 const ai = await import("../apps/api/dist/domain/ai/index.js");
 const { executeTextFeature, isTextRunFeatureId } = await import("../apps/api/dist/domain/ai/text-executor.js");
@@ -52,7 +52,6 @@ test("実行関数：劇脚本のRunはモックのJSONを構造化した台本�
   assert.equal(watched.calls[0].attemptNumber, 1);
   assert.equal(watched.calls[0].maxOutputTokens, ai.GEKI_MAX_OUTPUT_TOKENS);
   assert.equal(watched.calls[0].input, renderGekiPrompt(fixture.input));
-  for (const rule of GEKI_RULES) assert.equal(watched.calls[0].input.includes(rule), true, rule);
   assert.equal(/gpt|openai/iu.test(watched.calls[0].input), false);
 });
 

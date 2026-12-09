@@ -25,6 +25,7 @@ const providerCost = {
   nativeCostMicros: 1, jpyCostMicros: 1,
 };
 
+const WORKER_DEFAULT_MAX_OUTPUT_TOKENS = 1024;
 const mailAcceptance = { ...gekiAcceptance, validateInput: () => true };
 
 async function createGekiFixture(t, featureManifest) {
@@ -69,7 +70,7 @@ async function createGekiFixture(t, featureManifest) {
   async function dispatch(provider) {
     return runLocalAiDispatchWorker({
       database, provider, now: () => new Date().toISOString(), maxCandidates: 10, leaseDurationMs: 120_000,
-      maxOutputTokens: 1024, consumedUserCredits: 1, providerCost,
+      maxOutputTokens: WORKER_DEFAULT_MAX_OUTPUT_TOKENS, consumedUserCredits: 1, providerCost,
       resultRetentionExpiresAt: () => new Date(Date.now() + 86_400_000).toISOString(),
     });
   }
@@ -120,9 +121,14 @@ test("HTTP経由：gekiのRunを受け付け、モックの構造化結果を返
     assert.equal((await duplicate.json()).run_id, runIds[scenario]);
   }
 
-  const scripted = scriptedProvider((prompt) => scenarios[Object.keys(scenarios).find((scenario) => prompt.includes(`scenario-${scenario}`))]);
+  const scripted = scriptedProvider((prompt) => {
+    const scenario = Object.keys(scenarios).find((name) => prompt.includes(`scenario-${name}`));
+    if (scenario === undefined) assert.fail("Prompt has no scenario marker");
+    return scenarios[scenario];
+  });
   await app.dispatch(scripted.provider);
   assert.equal(scripted.requests.length, 4);
+  assert.notEqual(GEKI_MAX_OUTPUT_TOKENS, WORKER_DEFAULT_MAX_OUTPUT_TOKENS);
   for (const request of scripted.requests) assert.equal(request.maxOutputTokens, GEKI_MAX_OUTPUT_TOKENS);
 
   const observe = async (runId) => {

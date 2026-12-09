@@ -30,7 +30,7 @@ async function withoutNetwork(run) {
 test("評価は劇脚本の全Fixtureをモックだけで通し、runnableはfalseのままにする", async () => {
   assert.deepEqual(FEATURES.geki, { test_id: "T-FEAT-07", media: "text", active: true });
   assert.deepEqual(featureAccess("geki"), { registered: true, runnable: false, allowed: false });
-  assert.equal(GEKI_FIXTURES.length >= 4, true);
+  assert.deepEqual(GEKI_FIXTURES.map((fixture) => fixture.id), ["nensho-kabu", "nenchu-mori", "nencho-copyright-theme", "nencho-yuki-long"]);
   for (const fixture of GEKI_FIXTURES) {
     const prompt = renderGekiPrompt(fixture.input);
     for (const rule of GEKI_RULES) assert.equal(prompt.includes(rule), true, fixture.id);

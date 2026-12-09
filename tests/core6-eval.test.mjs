@@ -159,23 +159,16 @@ test("計画は11要件・7Testを対応し、延期・費用未取得・承認�
   for (const [id, value] of Object.entries(plan.requirements)) assert.ok(source.includes(`| ${id} |`) && source.includes(value.test_id));
   assert.equal(plan.mapping.filter((row) => row.active).reduce((sum, row) => sum + row.reliability_runs, 0), 2200);
   assert.equal(plan.mapping.find((row) => row.feature_id === "unlimited").reliability_runs, null);
-  const active = plan.mapping.filter((row) => row.active);
-  const runsOf = (media) => active.filter((row) => row.media === media).reduce((sum, row) => sum + row.reliability_runs, 0);
-  assert.deepEqual(plan.volumes.reliability_v2_only, { text_runs: runsOf("text"), image_runs: runsOf("image"), total_runs: runsOf("text") + runsOf("image") });
-  const range = (count, perFeature = 1) => [count * 30 * perFeature, count * 50 * perFeature];
-  const textCount = active.filter((row) => row.media === "text").length;
-  const imageCount = active.length - textCount;
-  const textBoth = range(textCount, 2);
-  const imageBoth = range(imageCount, 2);
-  assert.deepEqual(plan.volumes.comparison, { paired_cases: range(active.length), dify_outputs: range(active.length), v2_runs: range(active.length), text_runs_both_sides: textBoth, image_runs_both_sides: imageBoth });
-  const plus = (pair, value) => pair.map((item) => item + value);
-  const sum = (a, b) => a.map((item, index) => item + b[index]);
-  const noReuse = { text_generations: plus(textBoth, runsOf("text")), image_generations: plus(imageBoth, runsOf("image")) };
-  assert.deepEqual(plan.volumes.no_reuse, { ...noReuse, total_generations: sum(noReuse.text_generations, noReuse.image_generations) });
-  const reuse = { text_generations: plus(range(textCount), runsOf("text")), image_generations: plus(range(imageCount), runsOf("image")) };
-  assert.deepEqual(plan.volumes.reuse_all_eligible_v2_comparison, { ...reuse, total_generations: sum(reuse.text_generations, reuse.image_generations) });
-  assert.deepEqual(plan.volumes.no_reuse_attempt_ceiling, sum(noReuse.text_generations, noReuse.image_generations).map((item) => item * plan.volumes.maximum_attempts_per_generation_proposal));
-  assert.deepEqual(plan.time.review_hours_proposal, [range(active.length)[0] * 3 / 60, range(active.length)[1] * 5 / 60]);
+  assert.deepEqual(plan.volumes, {
+    comparison: { paired_cases: [180, 300], dify_outputs: [180, 300], v2_runs: [180, 300], text_runs_both_sides: [240, 400], image_runs_both_sides: [120, 200] },
+    reliability_v2_only: { text_runs: 2000, image_runs: 200, total_runs: 2200 },
+    no_reuse: { text_generations: [2240, 2400], image_generations: [320, 400], total_generations: [2560, 2800] },
+    reuse_all_eligible_v2_comparison: { text_generations: [2120, 2200], image_generations: [260, 300], total_generations: [2380, 2500] },
+    maximum_attempts_per_generation_proposal: 2,
+    no_reuse_attempt_ceiling: [5120, 5600],
+  });
+  assert.deepEqual(plan.time.review_hours_proposal, [9, 25]);
+  assert.match(plan.time.reason, /^180〜300組×3〜5分/u);
   assert.equal(plan.cost.total, null);
   assert.equal(plan.cost.approved_budget, null);
   assert.equal(plan.real_api_execution_available, false);

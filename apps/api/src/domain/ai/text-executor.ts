@@ -1,16 +1,23 @@
 import { TEXT_CONTENT_MAX_BYTES, TEXT_FEATURE_IDS } from "@minori/contracts";
-import { executeGeki, type GekiRun } from "./geki-run.js";
-import { executeMailReply, type MailReplyRun } from "./mail-run.js";
-import { executeSeisaku, type SeisakuRun } from "./seisaku-run.js";
-import { executeYouroku, type YourokuRun } from "./youroku-run.js";
-import { normalizeProviderResult, PROVIDER_PERMANENT_ERROR_CODES, REPAIRABLE_FAILURE_REASONS, type ProviderAdapter, type ProviderResult } from "./provider.js";
+import { executeGeki } from "./geki-run.js";
+import { executeMailReply } from "./mail-run.js";
+import { executeSeisaku } from "./seisaku-run.js";
+import { executeYouroku } from "./youroku-run.js";
+import type { FailedOutcomeCode } from "./outcome.js";
+import { normalizeProviderResult, PROVIDER_PERMANENT_ERROR_CODES, REPAIRABLE_FAILURE_REASONS, type ProviderAcceptanceUnknownCode, type ProviderAdapter, type ProviderRefusalCode, type ProviderResult } from "./provider.js";
 
 export const TEXT_RUN_FEATURE_IDS = [...TEXT_FEATURE_IDS, "geki"] as const;
 export type TextRunFeatureId = (typeof TEXT_RUN_FEATURE_IDS)[number];
 export function isTextRunFeatureId(value: unknown): value is TextRunFeatureId {
   return typeof value === "string" && TEXT_RUN_FEATURE_IDS.some((id) => id === value);
 }
-type TextRunExecutor = (input: { readonly runId: string; readonly body: unknown; readonly provider: ProviderAdapter }) => Promise<MailReplyRun | SeisakuRun | YourokuRun | GekiRun>;
+type TextRunResult =
+  | { readonly kind: "completed" }
+  | { readonly kind: "empty" }
+  | { readonly kind: "refused"; readonly code: ProviderRefusalCode }
+  | { readonly kind: "failed"; readonly code: FailedOutcomeCode }
+  | { readonly kind: "acceptance_unknown"; readonly code: ProviderAcceptanceUnknownCode };
+type TextRunExecutor = (input: { readonly runId: string; readonly body: unknown; readonly provider: ProviderAdapter }) => Promise<TextRunResult>;
 const TEXT_RUN_EXECUTORS: Readonly<Record<TextRunFeatureId, TextRunExecutor>> = { mail: executeMailReply, seisaku: executeSeisaku, youroku: executeYouroku, geki: executeGeki };
 export async function executeTextFeature(options: {
   readonly featureId: TextRunFeatureId; readonly runId: string; readonly body: unknown;
