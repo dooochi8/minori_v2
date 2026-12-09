@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -225,6 +225,41 @@ test("preflight rejects reordered and duplicated remote migration history", asyn
     runReadCommand: async (args) => JSON.stringify(args[0] === "secret" ? registeredSecrets :
       [{ success: true, results: [{ name: "0000_fixture.sql" }, { name: "0001_next.sql" }] }]),
   });
+});
+
+async function fakeWranglerOutputs(t, directory) {
+  const responses = {
+    secret: JSON.stringify(registeredSecrets),
+    d1: JSON.stringify(appliedMigrations),
+  };
+  const installLog = "Scope: all 7 workspace projects\nLockfile is up to date, resolution step is skipped\n";
+  const binDirectory = path.join(directory, "bin");
+  await mkdir(binDirectory);
+  const fakePnpm = path.join(binDirectory, "pnpm");
+  await writeFile(fakePnpm, [
+    "#!/bin/sh",
+    `printf '%s' '${installLog}'`,
+    'for arg in "$@"; do',
+    `  if [ "$arg" = secret ]; then printf '%s' '${responses.secret}'; exit 0; fi`,
+    `  if [ "$arg" = d1 ]; then printf '%s' '${responses.d1}'; exit 0; fi`,
+    "done",
+    "exit 1",
+    "",
+  ].join("\n"));
+  await chmod(fakePnpm, 0o755);
+  const wranglerEntry = path.join(directory, "fake-wrangler.mjs");
+  await writeFile(wranglerEntry,
+    `const responses = ${JSON.stringify(responses)};\nprocess.stdout.write(responses[process.argv[2]] ?? "");\n`);
+  const originalPath = process.env.PATH;
+  process.env.PATH = `${binDirectory}${path.delimiter}${originalPath}`;
+  t.after(() => { process.env.PATH = originalPath; });
+  return { wranglerEntry };
+}
+
+test("preflight reads Wrangler output only, even when pnpm would print install logs first", async (t) => {
+  const { filePath, directory, config } = await deploymentFixture(t);
+  const { wranglerEntry } = await fakeWranglerOutputs(t, directory);
+  assert.deepEqual(await assertDeployReady(filePath, { wranglerEntry }), config);
 });
 
 test("local config, Assets and migration layout errors prevent all remote reads", async (t) => {
