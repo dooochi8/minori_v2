@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "5b689669-7a4e-403a-b5b3-dc9340818b67",
+  "id": "7a6a50c9-fd5b-46e7-9ab3-0cabd1494a4d",
   "prevId": "fd3873f9-85b7-4360-ae77-3905c9f6581b",
   "tables": {
     "ai_attempts": {
@@ -1962,7 +1962,6 @@
         "export_jobs_idempotency_unique": {
           "name": "export_jobs_idempotency_unique",
           "columns": [
-            "organization_id",
             "user_id",
             "idempotency_key"
           ],

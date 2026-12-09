@@ -17,5 +17,5 @@ CREATE TABLE `export_jobs` (
 	CONSTRAINT "export_jobs_expiry" CHECK(length("export_jobs"."created_at") = 24 AND length("export_jobs"."expires_at") = 24 AND "export_jobs"."expires_at" > "export_jobs"."created_at")
 );
 --> statement-breakpoint
-CREATE UNIQUE INDEX `export_jobs_idempotency_unique` ON `export_jobs` (`organization_id`,`user_id`,`idempotency_key`);--> statement-breakpoint
+CREATE UNIQUE INDEX `export_jobs_idempotency_unique` ON `export_jobs` (`user_id`,`idempotency_key`);--> statement-breakpoint
 CREATE INDEX `export_jobs_user_expires_idx` ON `export_jobs` (`user_id`,`expires_at`);

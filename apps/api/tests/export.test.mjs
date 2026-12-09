@@ -55,7 +55,7 @@ async function fixture(t) {
     return { status: response.status, type, disposition: response.headers.get('content-disposition'), raw, body: type.startsWith('application/json') ? JSON.parse(raw) : raw };
   }
   const create = (scope, format, key, organizationId = 'garden-a') => call('/exports', { method: 'POST', key, body: { organization_id: organizationId, scope, format } });
-  return { db, call, create, setActor: (id) => { actor = id; } };
+  return { db, call, create, run, setActor: (id) => { actor = id; } };
 }
 
 test('T-EXPORT-01: 本人の履歴を JSON と Markdown で書き出し、同じキーで二重に作らない', async (t) => {
@@ -138,7 +138,7 @@ test('T-EXPORT-01: 配信のたびに検査し直し、退園・役割変更・�
   await db.prepare("UPDATE ai_run_results SET created_at=?, retention_expires_at=? WHERE run_id='run-author'").bind(new Date(NOW - 2 * DAY).toISOString(), new Date(NOW - 1).toISOString()).run();
   const after = await call(`/exports/${history.body.id}`);
   assert.equal(after.status, 200, after.raw);
-  assert.equal(after.body.runs[0].result_text, null, '保持期限切れの結果は含めない');
+  assert.deepEqual(after.body.runs, [], '保持期限切れの結果しかない実行は含めない');
   assert.deepEqual(after.body.drafts, [], '保持期限切れの下書きは含めない');
   assert.deepEqual(after.body.shares, [], '受付後に解除した共有は含めない');
 
@@ -175,4 +175,58 @@ test('T-EXPORT-01: 入力・送信元・ログインの不備を拒否する', a
   const created = await create('own_history', 'json', 'session-expiry-key-01');
   await db.prepare("UPDATE session SET expires_at=? WHERE id='session-author'").bind(NOW).run();
   assert.equal((await call(`/exports/${created.body.id}`)).status, 401);
+});
+
+test('T-EXPORT-01: 同じキーの同時の作成は1件にまとめ、別の園に使い回すと 409', async (t) => {
+  const { db, create } = await fixture(t);
+  const concurrent = await Promise.all([1, 2, 3].map(() => create('own_history', 'json', 'concurrent-export-0001')));
+  assert.deepEqual(concurrent.map((item) => item.status), [202, 202, 202]);
+  assert.equal(new Set(concurrent.map((item) => item.body.id)).size, 1);
+  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM export_jobs').first()).n, 1);
+  await db.prepare("INSERT INTO member (id,organization_id,user_id,role,created_at) VALUES ('member-author-b','garden-b','author','member',?)").bind(NOW).run();
+  await db.prepare("INSERT INTO membership_states (member_id,organization_id,user_id,status,version,created_at_ms,updated_at_ms) VALUES ('member-author-b','garden-b','author','active',1,?,?)").bind(NOW, NOW).run();
+  const otherGarden = await create('own_history', 'json', 'concurrent-export-0001', 'garden-b');
+  assert.equal(otherGarden.status, 409);
+  assert.equal(otherGarden.body.code, 'IDEMPOTENCY_PAYLOAD_CONFLICT');
+});
+
+test('T-EXPORT-01: Markdown は項目の見出しを付け、本文の記号で枠を壊さない', async (t) => {
+  const { db, call, create } = await fixture(t);
+  const tricky = JSON.stringify({ subject: '件名 <b>#見出し</b>', body: '前\n````\n# 偽の見出し\n````\n後' });
+  await db.prepare("UPDATE drafts SET text=? WHERE id='draft-run-author'").bind(tricky).run();
+  const document = (await call(`/exports/${(await create('own_history', 'markdown', 'markdown-escape-0001')).body.id}`)).body;
+  assert.ok(document.includes('#### 件名'));
+  assert.ok(document.includes('#### 本文'));
+  assert.ok(document.includes('`````text\n前\n````\n# 偽の見出し\n````\n後\n`````'), '本文のバッククォートより長い枠で囲む');
+  assert.ok(!document.includes('\n### 偽の見出し'));
+});
+
+test('T-EXPORT-01: 園の管理データに招待と保持期間を入れ、短縮の発効後の共有は入れない', async (t) => {
+  const { db, call, create, setActor } = await fixture(t);
+  await db.prepare("INSERT INTO tenant_invitations (id,organization_id,recipient_email,role,status,token_hash,token_version,expires_at_ms,created_at_ms,updated_at_ms,inviter_id) VALUES ('invite-1','garden-a','new@example.test','member','pending',?,1,?,?,?,'owner')").bind('a'.repeat(64), NOW + DAY, NOW - 1, NOW - 1).run();
+  await db.prepare("INSERT INTO tenant_invitations (id,organization_id,recipient_email,role,status,token_hash,token_version,expires_at_ms,created_at_ms,updated_at_ms,inviter_id) VALUES ('invite-2','garden-a','old@example.test','member','pending',?,1,?,?,?,'owner')").bind('b'.repeat(64), NOW - 1, NOW - DAY, NOW - DAY).run();
+  await db.prepare("INSERT INTO organization_retention_policies (organization_id,conversation_days,pending_days,pending_effective_at,pending_requested_at,pending_requested_by_user_id,version,updated_at) VALUES ('garden-a',365,30,?,?,'owner',2,?)").bind(new Date(NOW - 1).toISOString(), new Date(NOW - 8 * DAY).toISOString(), new Date(NOW - 8 * DAY).toISOString()).run();
+  await db.prepare("UPDATE shared_artifacts SET created_at=? WHERE id='share-admins'").bind(new Date(NOW - 40 * DAY).toISOString()).run();
+  setActor('owner');
+  const delivered = await call(`/exports/${(await create('organization_management', 'json', 'org-policy-key-00001')).body.id}`);
+  assert.equal(delivered.status, 200, delivered.raw);
+  assert.deepEqual(delivered.body.invitations, [{ email: 'new@example.test', role: 'member', expires_at: new Date(NOW + DAY).toISOString() }]);
+  assert.deepEqual(delivered.body.retention, { conversation_days: 365, pending_days: 30, pending_effective_at: new Date(NOW - 1).toISOString() });
+  assert.deepEqual(delivered.body.shared_artifacts.map((item) => item.id), ['share-org'], '短縮の発効で期限を過ぎた共有は入れない');
+  assert.equal(delivered.body.members[0].role, 'owner', 'owner を先頭に並べる');
+});
+
+test('T-EXPORT-01: 上限を超える書き出しは本文を読まずに 409 にし、配信の監査を残さない', async (t) => {
+  const { db, call, create } = await fixture(t);
+  const big = JSON.stringify({ subject: 's', body: 'あ'.repeat(87_000) });
+  for (let index = 0; index < 33; index++) {
+    const id = `run-big-${index}`;
+    await db.prepare("INSERT INTO ai_runs (id,organization_id,user_id,feature_id,operation,idempotency_key,payload_fingerprint,status,settlement_status,result_reference,created_at,updated_at) VALUES (?,'garden-a','author','mail','run',?,'fingerprint','succeeded','settled',?,?,?)").bind(id, `${id}-key`, `result-${id}`, ISO_NOW, ISO_NOW).run();
+    await db.prepare("INSERT INTO drafts (id,run_id,organization_id,user_id,artifact_id,feature_id,revision,last_version,text,retention_expires_at,created_at,updated_at) VALUES (?,?,'garden-a','author',?,'mail',1,0,?,?,?,?)").bind(`draft-${id}`, id, `result-${id}`, big, new Date(NOW + DAY).toISOString(), ISO_NOW, ISO_NOW).run();
+  }
+  const created = await create('own_history', 'json', 'too-large-export-001');
+  const rejected = await call(`/exports/${created.body.id}`);
+  assert.equal(rejected.status, 409);
+  assert.equal(rejected.body.code, 'EXPORT_TOO_LARGE');
+  assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM audit_logs WHERE action='export.delivered'").first()).n, 0);
 });

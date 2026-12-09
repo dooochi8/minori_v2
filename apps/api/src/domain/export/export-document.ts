@@ -1,4 +1,4 @@
-import type { ExportFormat } from "@minori/contracts";
+import { decodeTextDraftFields, isTextFeatureId, TEXT_FIELD_LABELS, type ExportFormat } from "@minori/contracts";
 
 export interface ExportedRun {
   readonly id: string;
@@ -78,9 +78,22 @@ export interface ExportFile {
 }
 
 function fenced(value: string): string {
-  const longestRun = Math.max(2, ...Array.from(value.matchAll(/`+/gu), (match) => match[0].length));
+  let longestRun = 2;
+  for (const match of value.matchAll(/`+/gu)) longestRun = Math.max(longestRun, match[0].length);
   const fence = "`".repeat(longestRun + 1);
   return `${fence}text\n${value}\n${fence}`;
+}
+
+function labelOf(featureId: string, field: string): string {
+  if (!isTextFeatureId(featureId)) return field;
+  const labels: Readonly<Record<string, string>> = TEXT_FIELD_LABELS[featureId];
+  return labels[field] ?? field;
+}
+
+function textBlock(featureId: string, value: string): string[] {
+  const fields = isTextFeatureId(featureId) ? decodeTextDraftFields(featureId, value) : null;
+  if (fields === null) return ["", fenced(value)];
+  return Object.entries(fields).flatMap(([field, content]) => ["", `#### ${inline(labelOf(featureId, field))}`, "", fenced(content)]);
 }
 
 function inline(value: string): string {
@@ -99,15 +112,15 @@ function ownHistoryMarkdown(document: OwnHistoryExport): string {
   for (const run of document.runs) {
     lines.push("", `### ${inline(run.feature_id)}・${run.created_at}`, "", `- 実行ID: ${inline(run.id)}`, `- 状態: ${inline(run.status)}`);
     if (run.image_artifact_id !== null) lines.push(`- 画像ID: ${inline(run.image_artifact_id)}（画像そのものは含みません）`);
-    if (run.result_text !== null) lines.push("", fenced(run.result_text));
+    if (run.result_text !== null) lines.push(...textBlock(run.feature_id, run.result_text));
   }
   lines.push("", `## 下書き（${document.drafts.length}件）`);
   for (const draft of document.drafts) {
-    lines.push("", `### ${inline(draft.feature_id)}・${draft.updated_at}`, "", `- 下書きID: ${inline(draft.id)}`, `- 版: ${draft.revision}`, "", fenced(draft.text));
+    lines.push("", `### ${inline(draft.feature_id)}・${draft.updated_at}`, "", `- 下書きID: ${inline(draft.id)}`, `- 版: ${draft.revision}`, ...textBlock(draft.feature_id, draft.text));
   }
   lines.push("", `## 自分が共有した内容（${document.shares.length}件）`);
   for (const share of document.shares) {
-    lines.push("", `### ${inline(share.feature_id)}・${share.created_at}`, "", `- 共有ID: ${inline(share.id)}`, `- 公開範囲: ${inline(share.visibility)}`, "", fenced(share.text));
+    lines.push("", `### ${inline(share.feature_id)}・${share.created_at}`, "", `- 共有ID: ${inline(share.id)}`, `- 公開範囲: ${inline(share.visibility)}`, ...textBlock(share.feature_id, share.text));
   }
   return `${lines.join("\n")}\n`;
 }
@@ -135,7 +148,7 @@ function organizationManagementMarkdown(document: OrganizationManagementExport):
   lines.push("", `## 共有された内容（${document.shared_artifacts.length}件）`);
   for (const share of document.shared_artifacts) {
     const author = share.author.kind === "active" && share.author.name !== null ? inline(share.author.name) : share.author.kind === "left" ? "退園したメンバー" : "削除されたアカウント";
-    lines.push("", `### ${inline(share.feature_id)}・${share.created_at}`, "", `- 共有ID: ${inline(share.id)}`, `- 作成者: ${author}`, `- 公開範囲: ${inline(share.visibility)}`, `- 保持期限: ${share.retention_expires_at}`, "", fenced(share.text));
+    lines.push("", `### ${inline(share.feature_id)}・${share.created_at}`, "", `- 共有ID: ${inline(share.id)}`, `- 作成者: ${author}`, `- 公開範囲: ${inline(share.visibility)}`, `- 保持期限: ${share.retention_expires_at}`, ...textBlock(share.feature_id, share.text));
   }
   return `${lines.join("\n")}\n`;
 }

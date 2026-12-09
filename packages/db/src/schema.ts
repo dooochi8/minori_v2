@@ -1210,7 +1210,7 @@ export const exportJobs = sqliteTable("export_jobs", {
   createdAt: text("created_at").notNull(),
   expiresAt: text("expires_at").notNull(),
 }, (table) => [
-  uniqueIndex("export_jobs_idempotency_unique").on(table.organizationId, table.userId, table.idempotencyKey),
+  uniqueIndex("export_jobs_idempotency_unique").on(table.userId, table.idempotencyKey),
   index("export_jobs_user_expires_idx").on(table.userId, table.expiresAt),
   check("export_jobs_scope", sql`${table.scope} IN ('own_history', 'organization_management')`),
   check("export_jobs_format", sql`${table.format} IN ('json', 'markdown')`),

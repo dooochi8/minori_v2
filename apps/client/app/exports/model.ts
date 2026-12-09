@@ -4,7 +4,7 @@ import { readBoundedJson } from "../bounded-json.js";
 
 export type ExportRequest = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
-export type ExportFailure = "signed_out" | "forbidden" | "too_large" | "expired" | "unavailable";
+export type ExportFailure = "signed_out" | "forbidden" | "too_large" | "authorization_changed" | "expired" | "unavailable";
 
 export interface ExportedFile {
   readonly blob: Blob;
@@ -21,6 +21,7 @@ function failureFor(status: number, code: unknown): ExportFailure {
   if (status === 403) return "forbidden";
   if (status === 404) return "expired";
   if (status === 409 && code === "EXPORT_TOO_LARGE") return "too_large";
+  if (status === 409 && code === "AUTHORIZATION_CHANGED") return "authorization_changed";
   return "unavailable";
 }
 

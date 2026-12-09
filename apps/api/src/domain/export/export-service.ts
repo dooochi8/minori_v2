@@ -7,7 +7,7 @@ import { renderExportDocument, type ExportDocument, type ExportFile } from "./ex
 
 const EXPORT_JOB_LIFETIME_MS = 60 * 60 * 1000;
 const MAX_SECTION_ROWS = 1000;
-const MAX_EXPORT_BYTES = 16 * 1024 * 1024;
+const MAX_EXPORT_TEXT_BYTES = 8 * 1024 * 1024;
 const SETTLED_RUN = "r.status = 'succeeded' AND r.settlement_status IN ('settled', 'reconciliation_pending')";
 
 export interface ExportPrincipal {
@@ -48,6 +48,13 @@ interface StoredJob {
   readonly payloadFingerprint: string;
   readonly createdAt: string;
   readonly expiresAt: string;
+}
+
+interface ExportSection {
+  readonly select: string;
+  readonly order: string;
+  readonly textBytes: string;
+  readonly bindings: readonly (string | number)[];
 }
 
 function text(row: Record<string, unknown>, column: string): string {
@@ -192,8 +199,8 @@ export class ExportService {
   private async liveJob(authorization: ExportAuthorization, idempotencyKey: string): Promise<StoredJob | null> {
     const [result] = await this.guardedBatch(authorization, [this.database.prepare(
       `SELECT id, organization_id, member_id, scope, format, payload_fingerprint, created_at, expires_at
-       FROM export_jobs WHERE organization_id = ? AND user_id = ? AND idempotency_key = ? AND expires_at > ?`,
-    ).bind(authorization.snapshot.organizationId, authorization.snapshot.userId, idempotencyKey, this.now)]);
+       FROM export_jobs WHERE user_id = ? AND idempotency_key = ? AND expires_at > ?`,
+    ).bind(authorization.snapshot.userId, idempotencyKey, this.now)]);
     const [row] = rows(result);
     return row === undefined ? null : storedJob(row);
   }
@@ -250,17 +257,35 @@ export class ExportService {
     const document = job.scope === "own_history"
       ? await this.ownHistory(authorization, job)
       : await this.organizationManagement(authorization, job);
-    const file = renderExportDocument(document, job.format);
-    if (new TextEncoder().encode(file.body).byteLength > MAX_EXPORT_BYTES) fail(409, "EXPORT_TOO_LARGE");
-    return file;
+    return renderExportDocument(document, job.format);
+  }
+
+  private async readSections(authorization: ExportAuthorization, job: StoredJob, sections: readonly ExportSection[]): Promise<D1Result[]> {
+    const sizes = await this.guardedBatch(authorization, sections.map((section) => this.database.prepare(
+      `SELECT COUNT(*) AS row_count, COALESCE(SUM(${section.textBytes}), 0) AS text_bytes FROM (${section.select})`,
+    ).bind(...section.bindings)));
+    let totalBytes = 0;
+    for (const result of sizes) {
+      const [size] = rows(result);
+      if (size === undefined) fail(503, "EXPORT_UNAVAILABLE");
+      if (integer(size, "row_count") > MAX_SECTION_ROWS) fail(409, "EXPORT_TOO_LARGE");
+      totalBytes += integer(size, "text_bytes");
+    }
+    if (totalBytes > MAX_EXPORT_TEXT_BYTES) fail(409, "EXPORT_TOO_LARGE");
+    const results = await this.guardedBatch(authorization, [
+      ...sections.map((section) => this.database.prepare(
+        `SELECT * FROM (${section.select}) ORDER BY ${section.order} LIMIT ${MAX_SECTION_ROWS + 1}`,
+      ).bind(...section.bindings)),
+      auditStatement(this.database, authorization, "export.delivered", job),
+    ]);
+    return results.slice(0, sections.length);
   }
 
   private async ownHistory(authorization: ExportAuthorization, job: StoredJob): Promise<ExportDocument> {
     const { organizationId, userId, memberId } = authorization.snapshot;
-    const limit = MAX_SECTION_ROWS + 1;
-    const results = await this.guardedBatch(authorization, [
-      this.database.prepare(
-        `SELECT r.id, r.feature_id, r.status, r.created_at,
+    const [runs, drafts, shares] = await this.readSections(authorization, job, [
+      {
+        select: `SELECT * FROM (SELECT r.id, r.feature_id, r.status, r.created_at,
           CASE WHEN ${SETTLED_RUN} THEN (SELECT rr.content FROM ai_run_results rr
             WHERE rr.run_id = r.id AND rr.result_reference = r.result_reference AND rr.user_id = r.user_id
               AND rr.organization_id = r.organization_id AND ${liveConversationRow("rr", "?3")}) END AS result_text,
@@ -268,27 +293,33 @@ export class ExportService {
             JOIN private_files pf ON pf.id = ar.file_id AND pf.organization_id = ar.organization_id AND pf.owner_user_id = ar.user_id
             WHERE ar.run_id = r.id AND ar.id = r.result_reference AND ar.user_id = r.user_id AND ar.organization_id = r.organization_id
               AND ar.retention_expires_at > ?3 AND pf.status = 'ready' AND pf.retention_expires_at_ms > ?4) END AS image_artifact_id
-         FROM ai_runs r WHERE r.organization_id = ?1 AND r.user_id = ?2
-         ORDER BY r.created_at DESC, r.id DESC LIMIT ?5`,
-      ).bind(organizationId, userId, this.now, this.nowEpochMs, limit),
-      this.database.prepare(
-        `SELECT d.id, d.artifact_id, d.feature_id, d.revision, d.text, d.updated_at FROM drafts d
-         WHERE d.organization_id = ?1 AND d.user_id = ?2 AND ${liveConversationRow("d", "?3")}
-         ORDER BY d.updated_at DESC, d.id DESC LIMIT ?4`,
-      ).bind(organizationId, userId, this.now, limit),
-      this.database.prepare(
-        `SELECT s.id, s.feature_id, s.visibility, s.text, s.created_at FROM shared_artifacts s
+         FROM ai_runs r WHERE r.organization_id = ?1 AND r.user_id = ?2)
+         WHERE result_text IS NOT NULL OR image_artifact_id IS NOT NULL`,
+        order: "created_at DESC, id DESC",
+        textBytes: "length(CAST(result_text AS BLOB))",
+        bindings: [organizationId, userId, this.now, this.nowEpochMs],
+      },
+      {
+        select: `SELECT d.id, d.artifact_id, d.feature_id, d.revision, d.text, d.updated_at FROM drafts d
+         WHERE d.organization_id = ?1 AND d.user_id = ?2 AND ${liveConversationRow("d", "?3")}`,
+        order: "updated_at DESC, id DESC",
+        textBytes: "length(CAST(text AS BLOB))",
+        bindings: [organizationId, userId, this.now],
+      },
+      {
+        select: `SELECT s.id, s.feature_id, s.visibility, s.text, s.created_at FROM shared_artifacts s
          WHERE s.organization_id = ?1 AND s.author_user_id = ?2 AND s.author_member_id = ?3 AND s.status = 'active'
-           AND ${liveConversationRow("s", "?4")}
-         ORDER BY s.created_at DESC, s.id DESC LIMIT ?5`,
-      ).bind(organizationId, userId, memberId, this.now, limit),
-      auditStatement(this.database, authorization, "export.delivered", job),
+           AND ${liveConversationRow("s", "?4")}`,
+        order: "created_at DESC, id DESC",
+        textBytes: "length(CAST(text AS BLOB))",
+        bindings: [organizationId, userId, memberId, this.now],
+      },
     ]);
     return {
       scope: "own_history",
       organization_id: organizationId,
       generated_at: this.now,
-      runs: rows(results[0]).map((row) => ({
+      runs: rows(runs).map((row) => ({
         id: text(row, "id"),
         feature_id: text(row, "feature_id"),
         status: text(row, "status"),
@@ -296,7 +327,7 @@ export class ExportService {
         result_text: optionalText(row, "result_text"),
         image_artifact_id: optionalText(row, "image_artifact_id"),
       })),
-      drafts: rows(results[1]).map((row) => ({
+      drafts: rows(drafts).map((row) => ({
         id: text(row, "id"),
         artifact_id: text(row, "artifact_id"),
         feature_id: text(row, "feature_id"),
@@ -304,7 +335,7 @@ export class ExportService {
         text: text(row, "text"),
         updated_at: text(row, "updated_at"),
       })),
-      shares: rows(results[2]).map((row) => ({
+      shares: rows(shares).map((row) => ({
         id: text(row, "id"),
         feature_id: text(row, "feature_id"),
         visibility: text(row, "visibility"),
@@ -316,27 +347,39 @@ export class ExportService {
 
   private async organizationManagement(authorization: ExportAuthorization, job: StoredJob): Promise<ExportDocument> {
     const { organizationId } = authorization.snapshot;
-    const limit = MAX_SECTION_ROWS + 1;
-    const results = await this.guardedBatch(authorization, [
-      this.database.prepare("SELECT id, name FROM organization WHERE id = ?").bind(organizationId),
-      this.database.prepare(
-        "SELECT conversation_days, pending_days, pending_effective_at FROM organization_retention_policies WHERE organization_id = ?",
-      ).bind(organizationId),
-      this.database.prepare(
-        `SELECT u.name, u.email, m.role, ms.status FROM member m
+    const [organizations, policies, members, invitations, shares] = await this.readSections(authorization, job, [
+      {
+        select: "SELECT id, name FROM organization WHERE id = ?1",
+        order: "id",
+        textBytes: "0",
+        bindings: [organizationId],
+      },
+      {
+        select: "SELECT organization_id, conversation_days, pending_days, pending_effective_at FROM organization_retention_policies WHERE organization_id = ?1",
+        order: "organization_id",
+        textBytes: "0",
+        bindings: [organizationId],
+      },
+      {
+        select: `SELECT m.id, u.name, u.email, m.role, ms.status,
+          CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END AS role_order FROM member m
          JOIN user u ON u.id = m.user_id
          JOIN membership_states ms ON ms.member_id = m.id AND ms.organization_id = m.organization_id AND ms.user_id = m.user_id
-         JOIN user_account_states us ON us.user_id = m.user_id
-         WHERE m.organization_id = ?1 AND ms.status IN ('active', 'suspended') AND us.status <> 'deleted'
-         ORDER BY m.role, u.name, m.id LIMIT ?2`,
-      ).bind(organizationId, limit),
-      this.database.prepare(
-        `SELECT recipient_email, role, expires_at_ms FROM tenant_invitations
-         WHERE organization_id = ?1 AND status = 'pending' AND expires_at_ms > ?2
-         ORDER BY created_at_ms DESC, id DESC LIMIT ?3`,
-      ).bind(organizationId, this.nowEpochMs, limit),
-      this.database.prepare(
-        `SELECT s.id, s.feature_id, s.visibility, s.text, s.created_at, s.retention_expires_at,
+         LEFT JOIN user_account_states us ON us.user_id = m.user_id
+         WHERE m.organization_id = ?1 AND ms.status IN ('active', 'suspended') AND COALESCE(us.status, 'active') <> 'deleted'`,
+        order: "role_order, name, id",
+        textBytes: "0",
+        bindings: [organizationId],
+      },
+      {
+        select: `SELECT id, recipient_email, role, expires_at_ms, created_at_ms FROM tenant_invitations
+         WHERE organization_id = ?1 AND status = 'pending' AND expires_at_ms > ?2`,
+        order: "created_at_ms DESC, id DESC",
+        textBytes: "0",
+        bindings: [organizationId, this.nowEpochMs],
+      },
+      {
+        select: `SELECT s.id, s.feature_id, s.visibility, s.text, s.created_at, s.retention_expires_at,
           CASE WHEN s.author_user_id IS NULL THEN 'deleted'
             WHEN author_state.status = 'active' AND author_membership.id = s.author_member_id THEN 'active'
             ELSE 'left' END AS author_kind,
@@ -347,14 +390,15 @@ export class ExportService {
            AND author_membership.user_id = s.author_user_id AND author_membership.organization_id = s.organization_id
          LEFT JOIN membership_states author_state ON author_state.member_id = author_membership.id
            AND author_state.user_id = author_membership.user_id AND author_state.organization_id = s.organization_id
-         WHERE s.organization_id = ?1 AND s.status = 'active' AND ${liveConversationRow("s", "?2")}
-         ORDER BY s.created_at DESC, s.id DESC LIMIT ?3`,
-      ).bind(organizationId, this.now, limit),
-      auditStatement(this.database, authorization, "export.delivered", job),
+         WHERE s.organization_id = ?1 AND s.status = 'active' AND ${liveConversationRow("s", "?2")}`,
+        order: "created_at DESC, id DESC",
+        textBytes: "length(CAST(text AS BLOB))",
+        bindings: [organizationId, this.now],
+      },
     ]);
-    const [organization] = rows(results[0]);
+    const [organization] = rows(organizations);
     if (organization === undefined) fail(503, "EXPORT_UNAVAILABLE");
-    const [policy] = rows(results[1]);
+    const [policy] = rows(policies);
     return {
       scope: "organization_management",
       organization_id: organizationId,
@@ -367,18 +411,18 @@ export class ExportService {
           pending_days: optionalInteger(policy, "pending_days"),
           pending_effective_at: optionalText(policy, "pending_effective_at"),
         },
-      members: rows(results[2]).map((row) => ({
+      members: rows(members).map((row) => ({
         name: text(row, "name"),
         email: text(row, "email"),
         role: text(row, "role"),
         status: text(row, "status"),
       })),
-      invitations: rows(results[3]).map((row) => ({
+      invitations: rows(invitations).map((row) => ({
         email: text(row, "recipient_email"),
         role: text(row, "role"),
         expires_at: new Date(integer(row, "expires_at_ms")).toISOString(),
       })),
-      shared_artifacts: rows(results[4]).map((row) => {
+      shared_artifacts: rows(shares).map((row) => {
         const authorKind = text(row, "author_kind");
         return {
           id: text(row, "id"),

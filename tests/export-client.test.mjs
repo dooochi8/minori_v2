@@ -50,7 +50,8 @@ test("T-EXPORT-01: 権限なし・期限切れ・量の超過・形式違いを�
     [[failure(403, "EXPORT_FORBIDDEN")], "forbidden"],
     [[() => Response.json(JOB, { status: 202 }), failure(404, "EXPORT_NOT_FOUND")], "expired"],
     [[() => Response.json(JOB, { status: 202 }), failure(409, "EXPORT_TOO_LARGE")], "too_large"],
-    [[() => Response.json(JOB, { status: 202 }), failure(409, "AUTHORIZATION_CHANGED")], "unavailable"],
+    [[() => Response.json(JOB, { status: 202 }), failure(409, "AUTHORIZATION_CHANGED")], "authorization_changed"],
+    [[() => Response.json(JOB, { status: 202 }), failure(503, "EXPORT_UNAVAILABLE")], "unavailable"],
     [[() => Response.json({ ...JOB, status: "running" }, { status: 202 })], "unavailable"],
     [[() => Response.json(JOB, { status: 202 }), () => new Response("<html>", { headers: { "content-type": "text/html" } })], "unavailable"],
   ];

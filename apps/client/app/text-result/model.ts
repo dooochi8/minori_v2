@@ -1,22 +1,6 @@
-import { decodeTextDraft, isTextFeatureId, TEXT_FIELDS, type TextFeatureId } from "@minori/contracts";
+import { decodeTextDraft, isTextFeatureId, TEXT_FIELD_LABELS, TEXT_FIELDS } from "@minori/contracts";
 
-type FieldLabels<F extends TextFeatureId> = { readonly [Field in (typeof TEXT_FIELDS)[F][number]]: string };
-
-export const TEXT_FIELD_LABELS: { readonly [F in TextFeatureId]: FieldLabels<F> } = {
-  mail: { subject: "件名", body: "本文" },
-  seisaku: {
-    title: "タイトル",
-    materials: "材料",
-    preparation: "準備",
-    steps: "手順",
-    duration: "時間",
-    aim: "ねらい",
-    safety_notes: "安全注意",
-    how_to_play: "遊び方",
-    arrangement: "アレンジ",
-  },
-  youroku: { draft: "文案", cautions: "注意点", revision_candidates: "修正候補" },
-};
+export { TEXT_FIELD_LABELS } from "@minori/contracts";
 
 export interface TextResultSection {
   readonly field: string;

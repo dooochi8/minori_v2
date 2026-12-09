@@ -30,7 +30,7 @@ function errorMessage(error: ExportError): string {
     case "VERIFIED_SESSION_REQUIRED": return "メール確認済みのログインが必要です。";
     case "EXPORT_FORBIDDEN": return "この園のデータを書き出す権限がありません。";
     case "EXPORT_NOT_FOUND": return "書き出しが見つからないか、期限が切れています。もう一度書き出してください。";
-    case "EXPORT_TOO_LARGE": return "書き出す量が多すぎます。期間を分けて書き出す機能は準備中です。";
+    case "EXPORT_TOO_LARGE": return "書き出す量が上限（各項目1000件・本文の合計8MB）を超えています。";
     case "IDEMPOTENCY_PAYLOAD_CONFLICT": return "同じ操作キーで別の内容が送られました。";
     case "AUTHORIZATION_CHANGED": return "所属や権限が変わりました。画面を開き直してください。";
     default: return "書き出しを現在利用できません。";

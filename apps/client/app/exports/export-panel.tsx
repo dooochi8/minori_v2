@@ -1,5 +1,5 @@
 import type { ExportFormat, ExportScope } from "@minori/contracts";
-import { useState } from "react";
+import { useRef, useState, type RefObject } from "react";
 
 import { requestExport, type ExportFailure, type ExportedFile } from "./model";
 import "./styles.css";
@@ -12,8 +12,9 @@ type Step =
 
 const FAILURE_MESSAGES: Readonly<Record<Exclude<ExportFailure, "signed_out">, string>> = {
   forbidden: "この園のデータを書き出す権限がありません。",
-  too_large: "書き出す量が多すぎるため、作れませんでした。",
-  expired: "書き出しの準備が間に合いませんでした。もう一度お試しください。",
+  too_large: "書き出す量が上限（各項目1000件・本文の合計8MB）を超えているため、作れませんでした。",
+  authorization_changed: "所属や権限が変わりました。画面を開き直してください。",
+  expired: "書き出しの期限が切れたか、見つかりませんでした。もう一度お試しください。",
   unavailable: "書き出せませんでした。時間をおいてもう一度お試しください。",
 };
 
@@ -24,8 +25,10 @@ const FORMAT_LABELS: Readonly<Record<ExportFormat, string>> = {
   markdown: "Markdown（読みやすい文書）",
 };
 
-function save(file: ExportedFile): void {
+function save(file: ExportedFile, previousUrl: RefObject<string | null>): void {
+  if (previousUrl.current !== null) URL.revokeObjectURL(previousUrl.current);
   const url = URL.createObjectURL(file.blob);
+  previousUrl.current = url;
   const link = document.createElement("a");
   link.href = url;
   link.download = file.filename;
@@ -33,7 +36,6 @@ function save(file: ExportedFile): void {
   document.body.append(link);
   link.click();
   link.remove();
-  URL.revokeObjectURL(url);
 }
 
 export function ExportPanel({ organizationId, scope, title, description, onUnauthorized }: {
@@ -45,6 +47,7 @@ export function ExportPanel({ organizationId, scope, title, description, onUnaut
 }) {
   const [format, setFormat] = useState<ExportFormat>("markdown");
   const [step, setStep] = useState<Step>({ kind: "idle" });
+  const savedUrl = useRef<string | null>(null);
   const titleId = `export-${scope}-title`;
 
   async function start() {
@@ -52,7 +55,7 @@ export function ExportPanel({ organizationId, scope, title, description, onUnaut
     try {
       const result = await requestExport(organizationId, scope, format, crypto.randomUUID());
       if (result.kind === "ready") {
-        save(result.file);
+        save(result.file, savedUrl);
         setStep({ kind: "done", filename: result.file.filename });
         return;
       }
