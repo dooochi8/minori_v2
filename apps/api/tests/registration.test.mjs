@@ -719,7 +719,8 @@ test("delivery failure preserves the prior active link", async (t) => {
       fixture.bindings,
     ),
   );
-  assert.ok(failedResend.status >= 400);
+  assert.equal(failedResend.status, 200);
+  assert.deepEqual(await failedResend.json(), { status: "accepted" });
 
   const priorStillWorks = await fixture.app.request(
     verifyRequest(priorDelivery),
@@ -770,7 +771,8 @@ test("a pending resend cannot reactivate after the prior link verifies", async (
   assert.equal(verified.status, 200);
   releaseDelivery();
   const resend = await withoutExpectedServerError(() => resendPromise);
-  assert.ok(resend.status >= 400);
+  assert.equal(resend.status, 200);
+  assert.deepEqual(await resend.json(), { status: "accepted" });
 
   const pendingRejected = await fixture.app.request(
     verifyRequest(pendingDelivery),
@@ -823,7 +825,8 @@ test("concurrent resends keep only the newest pending generation active", async 
   assert.equal((await secondResend).status, 200);
   releases[0]();
   const firstResponse = await withoutExpectedServerError(() => firstResend);
-  assert.ok(firstResponse.status >= 400);
+  assert.equal(firstResponse.status, 200);
+  assert.deepEqual(await firstResponse.json(), { status: "accepted" });
 
   for (const invalidDelivery of [initialDelivery, firstResendDelivery]) {
     const rejected = await fixture.app.request(

@@ -9,7 +9,7 @@ import {
   publishFeatures,
 } from "../packages/contracts/dist/index.js";
 
-test("Core 6のManifestは6機能をrouteと未公開で登録する", () => {
+test("Core 6のManifestは7機能をrouteと未公開で登録する", () => {
   assert.deepEqual(
     CORE6_MANIFEST.map((entry) => [entry.featureId, entry.route, entry.uiType, entry.runnable]),
     [
@@ -19,6 +19,7 @@ test("Core 6のManifestは6機能をrouteと未公開で登録する", () => {
       ["illust", "/ai/illust", "form", false],
       ["unlimited", "/ai/unlimited", "chat", false],
       ["youroku", "/ai/youroku", "form", false],
+      ["geki", "/ai/geki", "form", false],
     ],
   );
   assert.deepEqual(CORE6_MANIFEST.map((entry) => entry.featureId), [...CORE6_FEATURE_IDS]);
@@ -41,6 +42,7 @@ test("公開APIのavailableはManifestのrunnableだけで、内部方針は出�
     { id: "illust", name: "イラスト", available: false, ui_type: "form" },
     { id: "unlimited", name: "minori AI", available: false, ui_type: "chat" },
     { id: "youroku", name: "指導要録", available: false, ui_type: "form" },
+    { id: "geki", name: "劇脚本メーカー", available: false, ui_type: "form" },
   ]);
   assert.deepEqual(Object.keys(published[0]).sort(), ["available", "id", "name", "ui_type"]);
 
