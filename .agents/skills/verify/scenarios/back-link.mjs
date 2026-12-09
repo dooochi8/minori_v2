@@ -32,7 +32,7 @@ async function backLinkLook(link, heading) {
 export default async function backLink({ page, step, login, seed, expect }) {
   const owner = await seed({ verified: true, garden: GARDEN, role: "owner" });
   expect(await login(owner) === 200, "園の owner のログインに失敗した");
-  await page.getByText("SIGNED IN", { exact: true }).waitFor();
+  await page.getByText("ログイン中", { exact: true }).waitFor();
 
   const looks = [];
   for (const target of TARGETS) {

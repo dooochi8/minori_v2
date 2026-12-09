@@ -13,13 +13,18 @@ const { createElement } = await import("../apps/client/node_modules/react/index.
 const { renderToStaticMarkup } = await import("../apps/client/node_modules/react-dom/server.node.js");
 const { MemoryRouter } = await import(new URL(reactRouterEntry, reactRouterPackage).href);
 const { BackLink } = await import("../apps/client/dist/types/app/back-link.js");
+const { ComposeHeading } = await import("../apps/client/dist/types/app/compose-heading.js");
+
+function renderElement(element) {
+  return renderToStaticMarkup(createElement(MemoryRouter, null, element));
+}
 
 function render(props) {
-  return renderToStaticMarkup(createElement(MemoryRouter, null, createElement(BackLink, props)));
+  return renderElement(createElement(BackLink, props));
 }
 
 test("戻るリンクは行き先の名前から「← 〇〇へ戻る」を作り、共通のクラスで描く", () => {
-  for (const [to, destination] of [["/", "ホーム"], ["/settings", "設定"], ["/runs", "履歴"], ["/shared", "園の共有"]]) {
+  for (const [to, destination] of [["/", "ホーム"], ["/settings", "設定"], ["/runs", "AI結果の一覧"], ["/shared", "園の共有"]]) {
     const html = render({ to, destination });
     assert.match(html, /^<a [^>]*class="back-link"/u, destination);
     assert.match(html, new RegExp(`href="${to}"`, "u"), destination);
@@ -33,17 +38,48 @@ test("戻るリンクの行き先のURLはそのまま href に出る", () => {
   assert.match(html, />← AI結果の詳細へ戻る</u);
 });
 
-const RETIRED_BACK_CLASSES = [
-  "ai-results-back", "mail-compose-back", "nurie-compose-back", "illust-compose-back", "seisaku-compose-back",
-  "youroku-compose-back", "usage-back", "shared-form-back",
-];
+test("AI App の見出しは戻るリンクを共通の部品で見出しの前に描く", () => {
+  const html = renderElement(createElement(ComposeHeading, {
+    back: { to: "/runs/run-1", destination: "AI結果の詳細" },
+    title: ["メール返信を", "整える"],
+    lede: "説明",
+    notice: { summary: "注意", details: "詳細" },
+  }));
+  assert.match(html, /^<header class="compose-heading"><a [^>]*class="back-link"[^>]*href="\/runs\/run-1"[^>]*>← AI結果の詳細へ戻る<\/a><h1>/u);
+  assert.equal(html.match(/<a /gu)?.length, 1);
+});
 
-test("画面のコードは「← 〇〇へ戻る」を自前で書かず、画面ごとの戻るリンクのクラスを持たない", async () => {
+const BACK_LINK_SOURCE = /(^|\/)back-link\.(tsx|css)$/u;
+
+function backLinkViolations(file, source) {
+  const violations = [];
+  if (BACK_LINK_SOURCE.test(file)) return violations;
+  if (source.includes("←")) violations.push("「←」の戻るリンクを自前で書いている");
+  for (const match of source.matchAll(/[\w-](?:-|__)back\b(?![-\w])/gu)) violations.push(`画面ごとの戻るリンクのクラス: ${match[0]}`);
+  return violations;
+}
+
+test("ガードは古い戻るリンクの書き方を捕まえる", () => {
+  const badExamples = [
+    ["routes/usage.tsx", '<Link to="/settings" className="usage-back">設定に戻る</Link>'],
+    ["compose-heading.tsx", '<Link className="compose-heading__back" to={back.to}>{back.label}</Link>'],
+    ["routes/illust.tsx", 'back={{ to: "/", label: "← ホームへ戻る" }}'],
+    ["ai-results/components.tsx", '<Link to="/runs">← AI結果の一覧へ</Link>'],
+    ["usage/styles.css", ".usage-back { color: var(--app-link); }"],
+  ];
+  for (const [file, source] of badExamples) assert.notDeepEqual(backLinkViolations(file, source), [], source);
+  for (const [file, source] of [
+    ["back-link.tsx", '<Link className="back-link" to={to}>← {destination}へ戻る</Link>'],
+    ["shared-form/components.tsx", 'dispatch({ type: "back" })'],
+    ["routes/usage.tsx", '<BackLink to="/settings" destination="設定" />'],
+  ]) assert.deepEqual(backLinkViolations(file, source), [], source);
+});
+
+test("画面のコードは「←」の戻るリンクを自前で書かず、画面ごとの戻るリンクのクラスを持たない", async () => {
   const files = await readdir(new URL("../apps/client/app/", import.meta.url), { recursive: true });
-  const sources = files.filter((name) => /\.(tsx?|css)$/u.test(name) && !/(^|\/)back-link\.(tsx|css)$/u.test(name));
+  const sources = files.filter((name) => /\.(tsx?|css)$/u.test(name));
   for (const file of sources) {
     const source = await readFile(new URL(`../apps/client/app/${file}`, import.meta.url), "utf8");
-    assert.doesNotMatch(source, /←[^\n<]*戻る/u, file);
-    for (const retired of RETIRED_BACK_CLASSES) assert.doesNotMatch(source, new RegExp(`\\b${retired}\\b`, "u"), `${file}: ${retired}`);
+    assert.deepEqual(backLinkViolations(file, source), [], file);
   }
 });
