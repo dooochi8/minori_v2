@@ -70,5 +70,6 @@ REQ-APP-02の以前の受入は「外部ベータは6機能、準備中Appは実
 | illust | T-FEAT-04 | [Core 6](05-ai-feature-specs/core6.md) |
 | unlimited | T-FEAT-05 | [Core 6](05-ai-feature-specs/core6.md) |
 | youroku | T-FEAT-06 | [Core 6](05-ai-feature-specs/core6.md) |
+| geki | T-FEAT-07 | [Core 6](05-ai-feature-specs/core6.md) |
 
-T-FEAT-01〜06のうち、最初のリリースの対象は01〜04と06。unlimited（T-FEAT-05）は次のリリースに回す（HIRANO-593、2026-12-07）。行は残す。geki（劇脚本メーカー）のテストIDはHIRANO-594で定めて、この表へ足す。
+T-FEAT-01〜07のうち、最初のリリースの対象は01〜04、06、07。unlimited（T-FEAT-05）は次のリリースに回す（HIRANO-593、2026-12-07）。行は残す。geki（劇脚本メーカー）のテストID T-FEAT-07 は HIRANO-616（2026-12-09）で足した。

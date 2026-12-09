@@ -2,7 +2,7 @@
 
 状態：機能契約の設計。Prompt本文・JSON Schemaの実ファイル・Provider model policyはDify資産取得とPoC後に作成する。現段階で実装済みとは扱わない。
 
-下の表は HIRANO-593、2026-12-07 より前の構成で、unlimited を含み geki を含まない。最初のリリースの Core 6（mail、seisaku、nurie、illust、youroku、geki）の正本は01の REQ-APP-02。geki の行は HIRANO-594 で足し、unlimited の行は次のリリース向けに残す。
+最初のリリースの Core 6（mail、seisaku、nurie、illust、youroku、geki）の正本は01の REQ-APP-02。下の表の geki の行は HIRANO-616（HIRANO-594 の子、2026-12-09）で足した。unlimited の行は次のリリース向けに残す。
 
 | featureId | UI／route | 入力 | 出力 | 固有受入条件 |
 |---|---|---|---|---|
@@ -12,10 +12,11 @@
 | illust | form／/ai/illust | 内容、画風 | R2画像Artifact1件 | 1枚・1024px相当。作家・キャラクターの忠実再現を保証しない |
 | unlimited | chat／/ai/unlimited | テキスト、画像、検索モード | テキスト、必要時Citation | モデル選択UIなし、ストリーミング、OFFは検索しない、虚偽出典なし |
 | youroku | form／/ai/youroku | 学年、今年のエピソード、任意の前年度記録 | 文案、校正結果 | 入力にない成長・診断を加えない。確認前は下書き |
+| geki | form／/ai/geki | 学年、物語のテーマ、子どもの人数（1〜40）、台本の長さ、任意の配役の希望、任意の補足 | 題名、あらすじ、配役一覧（役名・人数・役の説明）、台本（場面ごとのナレーションとセリフ）、演出・準備のメモ（小道具・衣装・歌・動き） | 配役の合計人数が入力の人数と一致し、全員に出番がある。セリフの長さと語彙が学年に合う。著作権のある作品名がテーマでも原作のセリフ・歌詞を写さず独自の展開にする。確認・編集前は下書き（REQ-APP-04） |
 
-`unlimited`は旧ID互換の内部名称として残せるが、画面はminori AIで「無制限」と表記しない。ぬりえの年齢候補は1〜2歳／3〜4歳／5〜6歳、指導要録は年少以前／年少／年中／年長を既存候補として引き継ぐ。
+`unlimited`は旧ID互換の内部名称として残せるが、画面はminori AIで「無制限」と表記しない。ぬりえの年齢候補は1〜2歳／3〜4歳／5〜6歳、指導要録は年少以前／年少／年中／年長を既存候補として引き継ぐ。劇脚本メーカーの学年は年少（3歳児）／年中（4歳児）／年長（5歳児）、台本の長さは5分程度／10分程度／15分程度／20分以上で、v1（`minori` の `/ai/geki`）の候補を引き継ぐ。
 
-`unlimited`（chat、`/ai/unlimited`）は次のリリースに回す（HIRANO-593、2026-12-07。HIRANO-477（2026-10-16）では「将来の候補。直近はやらない」）。表の行は残す。最初のリリースには geki（劇脚本メーカー、`/ai/geki`）を加える（HIRANO-593、2026-12-07）。gekiの行（UI、入力、出力、固有受入条件）とテストIDはHIRANO-594で足す。
+`unlimited`（chat、`/ai/unlimited`）は次のリリースに回す（HIRANO-593、2026-12-07。HIRANO-477（2026-10-16）では「将来の候補。直近はやらない」）。表の行は残す。最初のリリースには geki（劇脚本メーカー、`/ai/geki`）を加える（HIRANO-593、2026-12-07）。gekiの行（UI、入力、出力、固有受入条件）とテストID T-FEAT-07 は HIRANO-616 で足した。
 
 メールの出力言語は日本語／英語／中国語（簡体字・繁体字）、トーンは既存選択肢を引き継いでFixtureを用意する。生成UIがあるだけで各言語の実務品質を保証しない。
 
@@ -23,7 +24,7 @@
 
 入力 → 個人情報注意が必要なら確認 → 実行中 → 下書き／成果物 → 編集・明示保存・コピー・共有・画像のダウンロード（D-8-3）。Run.outcomeのempty、refused、failedを通常の完成と区別して表示する。partialはPhase 0とCore 6ベータでは扱わない（D-4-2 仮決定A、2026-10-09）。画像再生成は別Runで成功時に1画像クレジット、障害時は03に従う。
 
-編集、明示保存、共有の対象はフォーム型（mail、seisaku、nurie、illust、youroku）だけである。unlimitedの回答は会話の履歴であり、Artifactにしない（D-9-2 仮決定A、2026-10-10）。
+編集、明示保存、共有の対象はフォーム型（mail、seisaku、nurie、illust、youroku、geki）だけである。unlimitedの回答は会話の履歴であり、Artifactにしない（D-9-2 仮決定A、2026-10-10）。
 
 利用者が編集したテキストを再生成で置換せず、元AI出力と別版を表示する。保存版は最大20。共有は確認時点の内容を固定し、会話全体や非公開の入力・Promptを添付しない。
 
@@ -41,4 +42,4 @@
 
 ## Feature別テスト
 
-T-FEAT-01〜06を11の要件へ対応させる。最初のリリース（mail、seisaku、nurie、illust、youroku、geki）は各30〜50件のDify／v2比較を計画する。信頼性試験はテキスト4App（mail、seisaku、youroku、geki）各500回程度、画像2App（nurie、illust）各100回程度（HIRANO-593、2026-12-07）。2026-10-16からの計画はテキスト3App（mail、seisaku、youroku）、それ以前はunlimitedを含むテキスト4App。具体費用を計算してから実API試験を実行する。試験自体はまだ実施していない。T-FEAT-05（unlimited）は次のリリースに回す（HIRANO-593、2026-12-07）。
+T-FEAT-01〜07を11の要件へ対応させる（geki は T-FEAT-07、HIRANO-616、2026-12-09）。最初のリリース（mail、seisaku、nurie、illust、youroku、geki）は各30〜50件のDify／v2比較を計画する。信頼性試験はテキスト4App（mail、seisaku、youroku、geki）各500回程度、画像2App（nurie、illust）各100回程度（HIRANO-593、2026-12-07）。2026-10-16からの計画はテキスト3App（mail、seisaku、youroku）、それ以前はunlimitedを含むテキスト4App。具体費用を計算してから実API試験を実行する。試験自体はまだ実施していない。T-FEAT-05（unlimited）は次のリリースに回す（HIRANO-593、2026-12-07）。

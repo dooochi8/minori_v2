@@ -128,6 +128,7 @@ paths:
           - illust
           - unlimited
           - youroku
+          - geki
       - name: from
         in: query
         required: false
@@ -325,6 +326,7 @@ paths:
           - nurie
           - illust
           - youroku
+          - geki
       - name: from
         in: query
         required: false
@@ -471,6 +473,7 @@ paths:
                   - nurie
                   - illust
                   - youroku
+                  - geki
                 input:
                   type: object
                   description: 05/core6で定めるFeature入力。実装時はdiscriminated union Schemaを生成する。
@@ -2482,7 +2485,7 @@ components:
         user_id:
           type: string
         feature_id:
-          enum: [mail, seisaku, youroku]
+          enum: [mail, seisaku, youroku, geki]
         revision:
           type: integer
           minimum: 1
