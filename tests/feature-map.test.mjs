@@ -9,6 +9,7 @@ import {
   extractUi,
   outputJson,
   outputMarkdown,
+  parseBackLinkPaths,
   parseNavigation,
   parseRecipe,
   parseRoutes,
@@ -137,6 +138,14 @@ test("静的な見出し・ボタン・ラベル・aria-label・リンクだけ�
 test("操作の定数に書いた行き先 to: '/…' もリンクとして抽出する", () => {
   const ui = extractUi(`const BACK = { label: "戻る", to: "/shared" };\nconst CHOOSE = { label: "選ぶ", to: "/#apps-title" };`);
   assert.deepEqual(ui.links, ["/", "/shared"]);
+});
+
+test("戻るリンクは行き先の名前を back-link.tsx の表でパスにしてリンクとして抽出する", () => {
+  const paths = parseBackLinkPaths(`const FIXED_BACK_LINK_PATHS: { readonly [D in X]: string } = {\n  ホーム: "/",\n  設定: "/settings",\n};\n`);
+  assert.deepEqual(paths, { ホーム: "/", 設定: "/settings" });
+  const ui = extractUi(`<BackLink destination="設定" />\nback={{ destination: "ホーム" }}\n<BackLink destination="AI結果の詳細" to={detail} />\nconst d = { destination: "garden" };`, paths);
+  assert.deepEqual([...ui.links].sort(), ["/", "/settings"]);
+  assert.throws(() => parseBackLinkPaths("export function BackLink() {}"), /FIXED_BACK_LINK_PATHS/u);
 });
 
 test("ナビゲーションのラベルは装飾記号を除いて読む", () => {
