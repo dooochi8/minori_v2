@@ -153,7 +153,7 @@ export default function Login() {
           setAuthState(restored);
           return;
         default:
-          setAuthState({ kind: "error", message: "Sessionを確認できませんでした。再度お試しください。" });
+          setAuthState({ kind: "error", message: "ログイン状態を確認できませんでした。再度お試しください。" });
       }
     } catch (error) {
       if (
@@ -163,7 +163,7 @@ export default function Login() {
       ) {
         return;
       }
-      setAuthState({ kind: "error", message: "Sessionを確認できませんでした。再度お試しください。" });
+      setAuthState({ kind: "error", message: "ログイン状態を確認できませんでした。再度お試しください。" });
     }
   }
 
@@ -224,7 +224,7 @@ export default function Login() {
         return;
       }
       if (restored.kind !== "authenticated") {
-        setAuthState({ kind: "error", message: "Sessionを確認できませんでした。再度お試しください。" });
+        setAuthState({ kind: "error", message: "ログイン状態を確認できませんでした。再度お試しください。" });
         return;
       }
       if (!(await activateSession(restored.session, operation, ticket))) return;
@@ -342,7 +342,7 @@ export default function Login() {
         <a className="brand" href="/">minori</a>
         <p className="eyebrow">WELCOME BACK</p>
         <h1 id="page-title"><PhraseText phrases={["ことばを", "育てる", "場所へ、"]} /><span><PhraseText phrases={["おかえり", "なさい。"]} /></span></h1>
-        <p className="lede">確認済みのメールアドレスでログインしてください。SessionはこのブラウザのHttpOnly Cookieで安全に復元します。</p>
+        <p className="lede">確認済みのメールアドレスでログインしてください。ログイン状態はこのブラウザに安全に保持します。</p>
       </section>
 
       <section className="registration-panel" aria-labelledby="login-title">
@@ -362,7 +362,7 @@ export default function Login() {
             <a className="primary-link session-home-link" href="/">ホームへ進む</a>
             <button className="secondary-button" type="button" onClick={signOut} disabled={busy}>この端末からログアウト</button>
             <form className="revoke-form" onSubmit={revokeAll}>
-              <label htmlFor="reauth-password">すべての端末からログアウト</label>
+              <label htmlFor="reauth-password">現在のパスワード</label>
               <p>重要な操作のため、現在のパスワードを再入力してください。</p>
               <input
                 id="reauth-password"
@@ -375,7 +375,7 @@ export default function Login() {
                 disabled={busy}
                 required
               />
-              <button className="secondary-button" type="submit" disabled={busy || reauthPassword.length < REGISTRATION_LIMITS.passwordMinLength}>すべてのSessionを失効</button>
+              <button className="secondary-button" type="submit" disabled={busy || reauthPassword.length < REGISTRATION_LIMITS.passwordMinLength}>すべての端末からログアウト</button>
             </form>
           </div>
         ) : authState.kind === "cleanup_failed" ? (

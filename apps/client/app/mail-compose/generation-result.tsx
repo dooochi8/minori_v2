@@ -1,7 +1,7 @@
 import type { MailRunObservation } from "./generation-model";
 
 const errorMessages: Readonly<Record<string, string>> = {
-  unauthorized: "Sessionを確認できません。ログインし直してください。",
+  unauthorized: "ログイン状態を確認できません。ログインし直してください。",
   forbidden: "現在の本人・園ではこの結果を表示できません。",
   not_found: "この結果は見つからないか、保持期限が過ぎています。",
   conflict: "同じ操作の受付状態と一致しません。結果を確認してから開き直してください。",

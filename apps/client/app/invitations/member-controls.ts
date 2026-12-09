@@ -1,13 +1,14 @@
+import { ROLE_LABELS } from "../role-labels";
 import { MANAGEMENT_ROLES, type ManagementMember, type ManagementRole } from "./model";
 
 export const LAST_OWNER_REASON =
-  "最後のownerのため、降格・退会できません。先に別のメンバーをownerにしてください。";
+  `最後の${ROLE_LABELS.owner}のため、降格・退会できません。先に別のメンバーを${ROLE_LABELS.owner}にしてください。`;
 export const OWNER_ONLY_REASON =
-  "ownerのRoleの変更と退会は、ownerだけが行えます。";
+  `${ROLE_LABELS.owner}の役割の変更と退会は、${ROLE_LABELS.owner}だけが行えます。`;
 export const SELF_EXIT_REASON =
   "自分の退会はこの画面では行えません。";
 export const MEMBER_FORBIDDEN_MESSAGE =
-  "権限または所属の状態が変わったため、この操作は許可されませんでした。最後のownerの降格・退会や、owner以外によるownerの付与・変更はできません。最新の状態を読み込み直します。";
+  `権限または所属の状態が変わったため、この操作は許可されませんでした。最後の${ROLE_LABELS.owner}の降格・退会や、${ROLE_LABELS.owner}以外による${ROLE_LABELS.owner}の付与・変更はできません。最新の状態を読み込み直します。`;
 
 export type RoleControl =
   | Readonly<{ kind: "editable"; options: readonly ManagementRole[] }>
@@ -90,19 +91,19 @@ export function roleChangeConfirmation(
   if (nextRole === "owner") {
     return {
       kind: "confirm",
-      message: `${target.name}さんをownerにしますか？ownerは園の削除・保持期間の変更ができます。`,
+      message: `${target.name}さんを${ROLE_LABELS.owner}にしますか？${ROLE_LABELS.owner}は園の削除・保持期間の変更ができます。`,
     };
   }
   if (subject === "self" && target.role === "owner") {
     return {
       kind: "confirm",
-      message: `自分を${nextRole}に降格しますか？園の削除・保持期間の変更やownerの付与ができなくなります。`,
+      message: `自分を${ROLE_LABELS[nextRole]}に降格しますか？園の削除・保持期間の変更や${ROLE_LABELS.owner}の付与ができなくなります。`,
     };
   }
   if (subject === "self" && target.role === "admin" && nextRole === "member") {
     return {
       kind: "confirm",
-      message: "自分をmemberに降格しますか？園の管理画面を使えなくなります。",
+      message: `自分を${ROLE_LABELS.member}に降格しますか？園の管理画面を使えなくなります。`,
     };
   }
   return { kind: "none" };

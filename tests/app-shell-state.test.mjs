@@ -58,7 +58,7 @@ test("Session復元は認証済み、未認証、応答失敗、通信失敗を�
     await restoreSession(async () => new Response("{}", { status: 503 })),
     {
       kind: "error",
-      message: "Sessionを確認できませんでした。接続を確認して再度お試しください。",
+      message: "ログイン状態を確認できませんでした。接続を確認して再度お試しください。",
     },
   );
 
@@ -68,7 +68,7 @@ test("Session復元は認証済み、未認証、応答失敗、通信失敗を�
     }),
     {
       kind: "error",
-      message: "Sessionを確認できませんでした。接続を確認して再度お試しください。",
+      message: "ログイン状態を確認できませんでした。接続を確認して再度お試しください。",
     },
   );
 });
@@ -78,7 +78,7 @@ test("不正な200応答を認証済みとして扱わない", async () => {
     await restoreSession(async () => new Response(JSON.stringify({ status: "authenticated" }), { status: 200 })),
     {
       kind: "error",
-      message: "Sessionを確認できませんでした。接続を確認して再度お試しください。",
+      message: "ログイン状態を確認できませんでした。接続を確認して再度お試しください。",
     },
   );
 });
@@ -91,7 +91,7 @@ test("不変user.idのないSession応答は認証済みとして扱わない", 
     }), { status: 200 })),
     {
       kind: "error",
-      message: "Sessionを確認できませんでした。接続を確認して再度お試しください。",
+      message: "ログイン状態を確認できませんでした。接続を確認して再度お試しください。",
     },
   );
 });
