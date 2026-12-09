@@ -532,6 +532,16 @@ export function renderSummary(result) {
   return `${lines.join("\n")}\n`;
 }
 
+export const DEFAULT_INITIAL_SESSION_STORAGE = Object.freeze({ "minori:launch-intro-session": "1" });
+
+export function seedSessionStorage(entries) {
+  try {
+    for (const [key, value] of Object.entries(entries)) window.sessionStorage.setItem(key, value);
+  } catch {
+    return;
+  }
+}
+
 async function runScenario(name, options) {
   const run = await readRun(options["run-id"]);
   if (run.cleanedAt) throw new Error(`run ${run.runId} は cleanup 済み`);
@@ -545,6 +555,7 @@ async function runScenario(name, options) {
   const { chromium } = loadPlaywright();
   const browser = await chromium.launch();
   const context = await browser.newContext({ baseURL: run.webOrigin, viewport, locale: "ja-JP", timezoneId: "Asia/Tokyo" });
+  await context.addInitScript(seedSessionStorage, scenario.initialSessionStorage ?? DEFAULT_INITIAL_SESSION_STORAGE);
   const page = await context.newPage();
   const result = {
     scenario: scenarioName,

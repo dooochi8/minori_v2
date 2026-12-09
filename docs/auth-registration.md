@@ -12,7 +12,13 @@ HIRANO-386では、Better Auth `1.7.5`のメール＋パスワード登録をClo
 
 ## メール配送
 
-実メールproviderは未設定である。通常runtimeには`sendVerificationEmail`を渡さず、画面は確認メールを「送信済み」と表示しない。再送入口は`503 EMAIL_DELIVERY_UNAVAILABLE`を返す。
+実メールproviderはResend（無料枠、2026-12-09 JST本人決定、HIRANO-624）。Workerの`AUTH_EMAIL_DELIVERY`で切り替える。
+
+- `unavailable`（リポジトリの既定）: `sendVerificationEmail`を渡さない。画面は確認メールを「送信済み」と表示せず、再送入口は`503 EMAIL_DELIVERY_UNAVAILABLE`を返す。
+- `resend`: `apps/api/src/resend-email.ts`が`https://api.resend.com/emails`へ1通ずつ送る。API keyはWorker Secret `RESEND_API_KEY`、送信元はvar `AUTH_EMAIL_FROM`。登録応答は`emailDelivery: "email"`になる。keyか送信元が欠けていれば、宛先に関係なく`unavailable`と同じ動きにする（画面は送信済みと表示しない）。
+- `unavailable`・`resend`以外の値は`scripts/cloudflare-dev.mjs`の検査でdeploy前に止める。Worker側でも`unavailable`として扱う。
+- Resendが2xx以外を返す、通信に失敗する、10秒で応答しないときは送信失敗として扱い、確認リンクを有効にしない。登録は汎用の`202`、再送は汎用の`200 accepted`を返し、未登録・確認済み・送信失敗を応答から区別できないようにする。エラーは固定文言とHTTP statusだけにし、keyや応答本文をログへ出さない。
+- Resend無料枠は1日100通・月3,000通。独自ドメインを検証しない間は`onboarding@resend.dev`から、Resendに登録したアドレス宛てにしか届かない。
 
 試験だけは外部通信をしないfake delivery adapterを注入し、合成メールアドレスへ生成される確認URLをメモリまたはテスト専用local D1へ捕捉する。テスト用Workerは`wrangler.test.jsonc`の`do-not-deploy` bundleに分離する。token、URL、password、Session cookieはログへ出さない。
 
@@ -48,6 +54,8 @@ challenge消費と`user.email_verified`更新は同じD1 transactionで行う。
 ```sh
 wrangler secret put AUTH_SECRET
 ```
+
+確認メールをResendで送るときだけ`RESEND_API_KEY`も登録する（手順は`docs/cloudflare-development.md`の「確認メール（Resend）の有効化」）。ローカルの`pnpm dev:api`は既定の`unavailable`のままで、実メールを送らない。
 
 通常のローカル起動とWorker dry-runは、どちらも`wrangler.dev.jsonc`の`development`環境を使う。D1／R2は`remote: false`のため、`pnpm dev:api`からremote resourceへ接続しない。ローカルD1へmigrationを適用後、別terminalの`pnpm dev:web`から`/api` proxy経由で登録を試せる。
 
