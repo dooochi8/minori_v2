@@ -141,7 +141,6 @@ function InvitationForm({
   return (
     <form className="management-invite-form" onSubmit={submit} noValidate>
       <div>
-        <p className="step-label">INVITE A MEMBER</p>
         <h2>メンバーを招待</h2>
       </div>
       <label className="management-field">
@@ -321,7 +320,6 @@ export default function Members() {
     >
       <div className="management-page">
         <header className="management-heading">
-          <p className="eyebrow">GARDEN MANAGEMENT</p>
           <h1>園の管理</h1>
           <p>所属メンバーと招待を確認します。</p>
         </header>
@@ -335,7 +333,7 @@ export default function Members() {
 
             <section className="management-card" aria-labelledby="members-title">
               <div className="management-card__heading">
-                <div><p className="step-label">CURRENT MEMBERS</p><h2 id="members-title">メンバー</h2></div>
+                <div><h2 id="members-title">メンバー</h2></div>
                 <span className="management-count">{data.members.length}人</span>
               </div>
               {data.members.length === 0 ? <p className="management-list__empty">現在のメンバーはいません。</p> : (
@@ -347,7 +345,7 @@ export default function Members() {
 
             <section className="management-list" aria-labelledby="invitations-title">
               <div className="management-list__heading">
-                <div><p className="step-label">INVITATIONS</p><h2 id="invitations-title">招待履歴</h2></div>
+                <div><h2 id="invitations-title">招待履歴</h2></div>
                 <span className="management-count">{data.invitations.length}件</span>
               </div>
               {data.invitations.length === 0 ? <p className="management-list__empty">現在有効な招待はありません。</p> : (

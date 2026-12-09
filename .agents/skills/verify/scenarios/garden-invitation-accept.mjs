@@ -10,7 +10,7 @@ export default async function gardenInvitationAccept({ page, run, step, login, l
   const invitee = { email: `invitee-${randomUUID()}@example.invalid`, password: "verify-only-password-123" };
 
   expect(await login(owner) === 200, "owner のログインに失敗した");
-  await page.getByText("SIGNED IN", { exact: true }).waitFor();
+  await page.getByText("ログイン中", { exact: true }).waitFor();
   await page.goto("/members");
   await page.getByRole("heading", { name: "メンバーを招待", exact: true }).waitFor();
   await step("owner で members を開く", { screen: "members" });

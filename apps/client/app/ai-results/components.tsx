@@ -170,7 +170,6 @@ export function RunStateSummary({ run }: { readonly run: AiRunRecord }) {
   return (
     <section className="ai-results-content" aria-labelledby="ai-result-content-title">
       <div className="ai-results-content__heading">
-        <p className="step-label">CONFIRMED RESULT</p>
         <h2 id="ai-result-content-title">結果本文</h2>
       </div>
       <TextResultBody featureId={run.featureId} content={run.result.content} />
@@ -188,7 +187,6 @@ export function RunDetailHeading({
   return (
     <header className="ai-results-detail__heading">
       <Link className="ai-results-back" to="/runs">← AI結果の一覧へ</Link>
-      <p className="eyebrow">AI RUN</p>
       <h1>{title}</h1>
       {children}
     </header>

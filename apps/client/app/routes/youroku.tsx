@@ -65,7 +65,6 @@ export default function Youroku() {
       <div className="youroku-compose-page">
         <ComposeHeading
           back={{ to: "/", label: "← ホームへ戻る" }}
-          eyebrow="YOUROKU"
           title={["指導要録を", "整える"]}
           lede="学年と今年のエピソード、任意の前年度記録を入力し、文案と校正を整えます。"
           notice={{

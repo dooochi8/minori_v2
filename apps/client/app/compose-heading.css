@@ -11,10 +11,6 @@
   text-decoration: none;
 }
 
-.compose-heading .eyebrow {
-  margin-bottom: 0.4rem;
-}
-
 .compose-heading h1 {
   max-width: none;
   font-size: clamp(1.6rem, 1.15rem + 2vw, 2.6rem);

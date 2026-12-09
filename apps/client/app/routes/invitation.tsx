@@ -46,7 +46,6 @@ function InvitationCard({
     <section className="invitation-card" aria-labelledby="invitation-title">
       <div className="invitation-card__heading">
         <div>
-          <p className="step-label">INVITATION</p>
           <h1 id="invitation-title"><PhraseText phrases={["園への", "招待を", "確認"]} /></h1>
         </div>
       </div>
@@ -75,7 +74,6 @@ function SignedOutInvitation({ hasToken }: { hasToken: boolean }) {
     <main className="session-entry" aria-labelledby="invitation-title">
       <section className="session-entry__card">
         <a className="brand brand--compact" href="/">minori</a>
-        <p className="eyebrow">INVITATION</p>
         <h1 id="invitation-title"><PhraseText phrases={["園への", "招待が", "あります"]} /></h1>
         {hasToken ? (
           <>
@@ -163,7 +161,6 @@ export default function Invitation() {
         <section className="invitation-card" role="alert" aria-labelledby="invitation-title">
           <div className="invitation-card__heading">
             <div>
-              <p className="step-label">INVITATION</p>
               <h1 id="invitation-title"><PhraseText phrases={["招待リンクを", "確認できません"]} /></h1>
             </div>
           </div>

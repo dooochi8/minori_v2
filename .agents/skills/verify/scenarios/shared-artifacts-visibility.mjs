@@ -31,7 +31,7 @@ async function share(page, editor, buttonName, expect) {
 async function switchUser(page, context, login, user, expect) {
   await context.clearCookies();
   expect(await login(user) === 200, `${user.name} のログインに失敗した`);
-  await page.getByText("SIGNED IN", { exact: true }).waitFor();
+  await page.getByText("ログイン中", { exact: true }).waitFor();
   await page.goto("/");
   await page.getByRole("heading", { name: "使いたいサポートを選ぶ", exact: true }).waitFor();
 }

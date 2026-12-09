@@ -9,7 +9,7 @@ export default async function gardenSwitchLeave({ page, step, login, seed, joinG
   const user = await seed({ verified: true, garden: OWNED, role: "owner" });
   const joined = joinGarden(user, { garden: JOINED, role: "member" });
   expect(await login(user) === 200, "2つの園に所属する利用者のログインに失敗した");
-  await page.getByText("SIGNED IN", { exact: true }).waitFor();
+  await page.getByText("ログイン中", { exact: true }).waitFor();
 
   const gardenPanel = page.getByRole("region", { name: "所属する園" });
   const gardenSelect = gardenPanel.getByRole("combobox", { name: "利用する園を選択" });
