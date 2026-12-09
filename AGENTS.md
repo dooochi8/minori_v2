@@ -15,8 +15,6 @@
 - PR、CI、レビュー（Thermos を含む）、マージは GitHub `dooochi8/minori_v2`。手順は `docs/github.md` と `.agents/skills/github-workflow/SKILL.md`。
 - 共有 GitHub Project #3（`https://github.com/users/dooochi8/projects/3`）は実装進捗の正本にしない。新規の実装イシューを Project #3 に追加しない。
 - 仕様、設計判断、検証手順はこのリポジトリの `docs/`。現行の要件基準点は `docs/requirements/v0.7/`。
-- ブログ記事制作の Issue はこのリポジトリの対象外。記事は `dooochi8/dooochi-blog` の GitHub Issues（1記事1Issue）。
-- 新しい個人の日常タスクは Notion に追加する。個人の日常タスクの正本は Notion とする。
 - 個人の日記と個人の調査メモは Obsidian の life vault に置く。`life` リポジトリは対象外。
 - 既存のタスクは今の場所に残す。移行と削除はしない。ほかの場所へ写さない。置き場の変更を理由にcloseしない。既存の GitHub Issue は自動で移さない。消さない。追跡先の変更を理由にcloseしない。新規の実装 GitHub Issue は作らない。
 - 仕事のタスクも Notion を正本とし、会社のアカウントで管理する。個人の GitHub へは写さない。
@@ -64,3 +62,9 @@
 1. **根本原因を直す。** 既存の古いパターンや技術的負債を真似しない。不透明なフラグや `as` による強制アサーションで症状を隠さない。設計の不一致はデータフローや構造から直す。意図は名前と型で、制約はlint・型・テストで表す。
 2. **検証を主作業にする。** 変更後に `pnpm verify` を自分で実行し、出力を根拠に報告する。UIや挙動の変更は、検証ログ・スクリーンショット・操作手順を人間向けに示す。エッジケースと異常系はテストで示す。
 3. **ミスをルールにする。** エージェントが誤用しやすいパターンや繰り返すミスに気づいたら、自然言語の注意書きではなく、lintルール・型制約・`harness.config.json` のルールで機械的に防ぐ案を人間に提案する。同じレビュー指摘が2回目になったら、`mistake-to-rule` スキルでルールにする。
+
+## Agent skills
+
+- Issue tracker: Linear。`docs/agents/issue-tracker.md`。
+- Triage labels: 既定の5ラベル。`docs/agents/triage-labels.md`。
+- Domain docs: single-context（ルートの `GLOSSARY.md` と `docs/adr/`）。`docs/agents/domain.md`。
