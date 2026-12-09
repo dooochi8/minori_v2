@@ -532,6 +532,16 @@ export function renderSummary(result) {
   return `${lines.join("\n")}\n`;
 }
 
+export const LAUNCH_INTRO_SESSION_KEY = "minori:launch-intro-session";
+
+export function markLaunchIntroSessionStarted(key) {
+  try {
+    window.sessionStorage.setItem(key, "1");
+  } catch {
+    return;
+  }
+}
+
 async function runScenario(name, options) {
   const run = await readRun(options["run-id"]);
   if (run.cleanedAt) throw new Error(`run ${run.runId} は cleanup 済み`);
@@ -545,6 +555,7 @@ async function runScenario(name, options) {
   const { chromium } = loadPlaywright();
   const browser = await chromium.launch();
   const context = await browser.newContext({ baseURL: run.webOrigin, viewport, locale: "ja-JP", timezoneId: "Asia/Tokyo" });
+  if (scenario.showLaunchIntro !== true) await context.addInitScript(markLaunchIntroSessionStarted, LAUNCH_INTRO_SESSION_KEY);
   const page = await context.newPage();
   const result = {
     scenario: scenarioName,
