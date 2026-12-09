@@ -163,3 +163,13 @@ test("--self-test は examples のないルールを失敗にする", () => {
   assert.equal(run(["--root", root, "--self-test"], (line) => output.push(line)), 1);
   assert.match(output.join("\n"), /\[raw-timer\] needs examples\.bad and examples\.good/u);
 });
+
+test("リポジトリの全ルールが include を持ち、テストファイルを見るのは test-weakening だけ", () => {
+  const repository = JSON.parse(readFileSync(new URL("../harness.config.json", import.meta.url), "utf8"));
+  const testFile = "tests/example.test.mjs";
+  for (const rule of repository.rules) {
+    assert.ok(Array.isArray(rule.include) && rule.include.length > 0, `${rule.id} に include がない`);
+    const scansTests = rule.include.some((glob) => globToRegExp(glob).test(testFile));
+    assert.equal(scansTests, rule.id === "test-weakening", rule.id);
+  }
+});

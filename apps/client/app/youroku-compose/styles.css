@@ -207,7 +207,7 @@
 
 .youroku-compose-copy,
 .youroku-compose-secondary {
-  min-height: 2.75rem;
+  min-height: var(--app-button-secondary-min-height);
   margin: 0;
   padding: 0.55rem 0.75rem;
   border: 1px solid var(--app-line);
@@ -238,9 +238,9 @@
   margin-top: 0;
 }
 
-.youroku-compose-copy:active,
-.youroku-compose-secondary:active,
-.youroku-compose-generate:active {
+.youroku-compose-copy:active:not(:disabled):not([aria-disabled="true"]),
+.youroku-compose-secondary:active:not(:disabled):not([aria-disabled="true"]),
+.youroku-compose-generate:active:not(:disabled):not([aria-disabled="true"]) {
   transform: scale(0.97);
 }
 
@@ -262,10 +262,7 @@
 }
 
 .youroku-compose-generate {
-  min-width: min(100%, 13rem);
-  min-height: 2.9rem;
   margin: 0;
-  padding: 0.65rem 0.85rem;
   border-radius: 0.8rem;
   color: var(--app-on-accent);
   background: var(--app-accent-strong);
@@ -274,8 +271,8 @@
 }
 
 .youroku-leave-dialog {
-  width: min(30rem, calc(100% - 2rem));
-  max-height: calc(100dvh - 2rem);
+  width: min(30rem, var(--app-dialog-max-width));
+  max-height: var(--app-dialog-max-height);
   box-sizing: border-box;
   overflow: auto;
   padding: clamp(1rem, 4vw, 1.5rem);
@@ -373,10 +370,6 @@
     display: grid;
   }
 
-  .youroku-compose-generate {
-    width: 100%;
-  }
-
   .youroku-compose-source__heading {
     display: grid;
   }
@@ -395,9 +388,9 @@
     transition-duration: 0.01ms;
   }
 
-  .youroku-compose-copy:active,
-  .youroku-compose-secondary:active,
-  .youroku-compose-generate:active {
+  .youroku-compose-copy:active:not(:disabled):not([aria-disabled="true"]),
+  .youroku-compose-secondary:active:not(:disabled):not([aria-disabled="true"]),
+  .youroku-compose-generate:active:not(:disabled):not([aria-disabled="true"]) {
     transform: none;
   }
 }

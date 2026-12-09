@@ -61,7 +61,7 @@ export default function Home() {
         <div>
           <p className="eyebrow">MINORI WORKSPACE</p>
           <h1 id="home-title"><PhraseText phrases={["おかえり", "なさい。"]} /><span className="home-hero__name">{session.state.session.user.name}</span></h1>
-          <p>保育のことばとアイデアを、ひとつずつ育てる場所です。</p>
+          <p className="home-hero__lead">保育のことばとアイデアを、ひとつずつ育てる場所です。</p>
         </div>
         <div className="home-hero__status" role="status">
           {aiStatus.notice === null ? null : (
@@ -82,7 +82,7 @@ export default function Home() {
         onRetry={gardens.refresh}
       />
 
-      <section className="app-section" aria-labelledby="apps-title">
+      <section className="app-section home-apps" aria-labelledby="apps-title">
         <div className="section-heading">
           <div>
             <p className="step-label">AI APPS</p>

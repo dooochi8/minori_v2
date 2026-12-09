@@ -125,7 +125,7 @@ export function IllustComposeForm({
           {check.phase === "input" ? (
             <div className="illust-compose-check-actions">
               <button
-                className="illust-compose-secondary"
+                className="illust-compose-secondary form-primary-button"
                 type="button"
                 disabled={generation.busy}
                 onClick={() => setCheck((current) => reduceIllustCheck(current, {
@@ -149,7 +149,7 @@ export function IllustComposeForm({
             </div>
             <p className="illust-compose-privacy">児童本人を再現する依頼には対応できません。作家名やキャラクター名は、色・線・質感・構図の一般的な表現に置き換えます。内容と画風に個人を特定できる情報が含まれていないか確認してください。確認して続けるだけでは送信せず、生成ボタンを押すと入力を送信します。</p>
             <div className="illust-compose-check-actions">
-              <button className="illust-compose-secondary" type="button" disabled={generation.busy} onClick={() => setCheck((current) => reduceIllustCheck(current, { type: "confirm" }))}>
+              <button className="illust-compose-secondary form-primary-button" type="button" disabled={generation.busy} onClick={() => setCheck((current) => reduceIllustCheck(current, { type: "confirm" }))}>
                 確認して続ける
               </button>
               <button className="illust-compose-copy" type="button" disabled={generation.busy} onClick={backToInput}>
@@ -189,7 +189,7 @@ export function IllustComposeForm({
             <h2 id="illust-generate-title">イラストの生成</h2>
             <p id="illust-generation-note">{generation.busy ? "生成結果を確認しています。重複して送信しないで、このままお待ちください。" : needsRunCheck ? "同じ入力を再送せず、状態やAI結果の履歴を確認してください。入力内容は保持しています。" : canRegenerate ? "再生成は別の実行として記録され、成功時に画像枠を1枚分使います。元の保存画像は実行履歴から確認できます。" : "入力と個人情報の確認後に実行できます。成功時に画像枠を1枚分使います。生成した画像は利用前に確認してください。"}</p>
           </div>
-          <button className="illust-compose-generate" type="submit" disabled={!canGenerate} aria-disabled={!canGenerate} aria-describedby="illust-generation-note">
+          <button className="illust-compose-generate form-primary-button" type="submit" disabled={!canGenerate} aria-disabled={!canGenerate} aria-describedby="illust-generation-note">
             {generation.busy ? "生成結果を確認中…" : needsRunCheck ? "実行状態の確認が必要です" : generation.availability !== "available" ? "イラストを生成（準備中）" : canRegenerate ? "別のイラストを生成" : "イラストを生成"}
           </button>
         </section>

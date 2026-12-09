@@ -1,4 +1,6 @@
 :root {
+  --app-dialog-max-width: calc(100% - 2rem - env(safe-area-inset-left) - env(safe-area-inset-right));
+  --app-dialog-max-height: calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   /* Brand primitives: preserve the approved palette independently of theme. */
   --primary-main: #E8A87C;
   --primary-light: #F5C9A8;
@@ -24,6 +26,9 @@
   --font-primary: "Noto Sans JP", "Hiragino Sans", "Yu Gothic", sans-serif;
   --font-english: "Montserrat", "Arial", "Helvetica Neue", sans-serif;
   --font-number: "Montserrat", "Arial", sans-serif;
+  --app-button-primary-min-height: 3rem;
+  --app-button-primary-min-width: 13rem;
+  --app-button-secondary-min-height: 2.75rem;
 
   --app-bg: var(--neutral-gray-bg);
   --app-surface: var(--neutral-white);
@@ -169,10 +174,11 @@ h1, h2, h3 {
 .phrase-text { word-break: keep-all; }
 
 .registration-shell {
+  --registration-shell-space: clamp(1.5rem, 5vw, 4.5rem);
   width: min(100%, 76rem);
   min-height: 100vh;
   margin: 0 auto;
-  padding: clamp(1.5rem, 5vw, 4.5rem);
+  padding: max(var(--registration-shell-space), env(safe-area-inset-top)) max(var(--registration-shell-space), env(safe-area-inset-right)) max(var(--registration-shell-space), env(safe-area-inset-bottom)) max(var(--registration-shell-space), env(safe-area-inset-left));
   display: grid;
   grid-template-columns: minmax(0, 1.08fr) minmax(21rem, 0.92fr);
   gap: clamp(2.5rem, 7vw, 7rem);
@@ -308,7 +314,7 @@ label {
   font-size: 0.72rem;
 }
 
-input {
+input:where(:not([type="radio"], [type="checkbox"])) {
   width: 100%;
   min-height: 3.25rem;
   padding: 0.7rem 0.9rem;
@@ -320,7 +326,15 @@ input {
   transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 
-input:focus {
+input:where([type="radio"], [type="checkbox"]) {
+  flex: none;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: 0;
+  accent-color: var(--app-accent-strong);
+}
+
+input:where(:not([type="radio"], [type="checkbox"])):focus {
   border-color: var(--app-focus);
   box-shadow: 0 0 0 0.22rem color-mix(in srgb, var(--primary-main) 24%, transparent);
 }
@@ -402,11 +416,12 @@ input:disabled {
 }
 
 .verification-shell {
+  --verification-shell-space: clamp(0.75rem, 4vw, 1.25rem);
   min-height: 100vh;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   place-items: center;
-  padding: clamp(0.75rem, 4vw, 1.25rem);
+  padding: max(var(--verification-shell-space), env(safe-area-inset-top)) max(var(--verification-shell-space), env(safe-area-inset-right)) max(var(--verification-shell-space), env(safe-area-inset-bottom)) max(var(--verification-shell-space), env(safe-area-inset-left));
 }
 
 .verification-card {
@@ -498,7 +513,7 @@ input:disabled {
   position: fixed;
   z-index: 100;
   top: 0.5rem;
-  left: 0.5rem;
+  left: max(0.5rem, env(safe-area-inset-left));
   padding: 0.65rem 0.85rem;
   border-radius: 0.65rem;
   color: var(--app-on-accent);
@@ -506,7 +521,7 @@ input:disabled {
   transform: translateY(-150%);
 }
 
-.skip-link:focus-visible { transform: translateY(0); }
+.skip-link:focus-visible { transform: translateY(env(safe-area-inset-top)); }
 
 .app-shell .brand,
 .session-entry .brand { color: var(--app-heading); }
@@ -597,7 +612,7 @@ input:disabled {
 .app-workspace { min-width: 0; }
 .app-topbar,
 .bottom-navigation { display: none; }
-.app-main { width: min(100%, 76rem); margin: 0 auto; padding: clamp(2rem, 5vw, 4.75rem); }
+.app-main { --app-main-space: clamp(2rem, 5vw, 4.75rem); width: min(100%, 76rem); margin: 0 auto; padding: var(--app-main-space) max(var(--app-main-space), env(safe-area-inset-right)) var(--app-main-space) max(var(--app-main-space), env(safe-area-inset-left)); }
 
 .home-hero { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(14rem, 0.75fr); column-gap: 1.25rem; align-items: center; }
 .home-hero:has(> .home-hero__status:empty) { grid-template-columns: minmax(0, 1fr); }
@@ -606,7 +621,7 @@ input:disabled {
 .settings-heading h1,
 .session-entry h1 { max-width: none; overflow-wrap: anywhere; color: var(--app-heading); font-size: clamp(2rem, 4.5vw, 4.2rem); line-height: 1.16; letter-spacing: -0.045em; }
 .settings-heading > p:last-child { max-width: 38rem; margin: 1rem 0 0; color: var(--app-muted); line-height: 1.75; }
-.home-hero > div > p:last-child { max-width: 38rem; margin: 0.5rem 0 0; color: var(--app-muted); font-size: 0.875rem; line-height: 1.6; }
+.home-hero__lead { max-width: 38rem; margin: 0.5rem 0 0; color: var(--app-muted); font-size: 0.875rem; line-height: 1.6; }
 .home-hero .eyebrow { margin-bottom: 0.5rem; }
 .home-hero__note { padding: 0.85rem; border: 1px solid var(--app-line); border-radius: 1rem; background: var(--app-highlight); }
 .home-hero .home-hero__note p { margin: 0; color: var(--app-muted); font-size: 0.8125rem; line-height: 1.6; }
@@ -629,7 +644,7 @@ input:disabled {
 .ai-app-card__status { max-width: 100%; padding: 0.28rem 0.48rem; overflow-wrap: anywhere; border-radius: 999px; color: var(--app-muted); background: var(--app-surface-soft); font-size: 0.8125rem; font-weight: 800; }
 .ai-app-card h3 { margin: 1.15rem 0 0.45rem; overflow-wrap: anywhere; font-family: var(--font-primary); font-size: 1.1rem; }
 .ai-app-card p { margin: 0; color: var(--app-muted); font-size: 0.875rem; line-height: 1.65; }
-.ai-app-card button { min-height: 2.6rem; margin-top: auto; font-size: 0.75rem; }
+.ai-app-card button { min-height: var(--app-button-secondary-min-height); margin-top: auto; font-size: 0.75rem; }
 .ai-app-card__action { min-height: 2.75rem; margin-top: auto; padding: 0.65rem 0.8rem; display: grid; place-items: center; border: 1px solid var(--app-accent-strong); border-radius: 0.75rem; color: var(--app-on-accent); background: var(--app-accent-strong); font-size: 0.8125rem; font-weight: 750; text-decoration: none; }
 
 .settings-heading { margin-bottom: 2rem; }
@@ -647,7 +662,7 @@ input:disabled {
 .settings-note { margin: 1rem 0 0; color: var(--app-muted); font-size: 0.8125rem; line-height: 1.6; }
 .theme-options { margin: 1rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.7rem; border: 0; }
 .theme-option { position: relative; min-width: 0; margin: 0; }
-.theme-option input { position: absolute; width: 1px; min-height: 0; height: 1px; padding: 0; border: 0; opacity: 0; }
+.theme-option input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .theme-option span { min-height: 4.8rem; padding: 0.8rem; display: flex; flex-direction: column; justify-content: center; border: 1px solid var(--app-control-line); border-radius: 0.9rem; background: var(--app-bg); cursor: pointer; }
 .theme-option strong,
 .theme-option small { display: block; }
@@ -656,6 +671,7 @@ input:disabled {
 .theme-option input:checked + span { border-color: var(--app-focus); background: var(--app-surface-soft); box-shadow: 0 0 0 0.1rem var(--app-focus); }
 .theme-option input:focus-visible + span { outline: 0.2rem solid var(--app-focus); outline-offset: 0.25rem; }
 .sign-out-panel { margin-top: 1rem; }
+button.form-primary-button { width: fit-content; min-width: min(100%, var(--app-button-primary-min-width)); min-height: var(--app-button-primary-min-height); padding: 0.65rem 0.85rem; }
 .danger-button { width: auto; min-height: 2.9rem; padding: 0.65rem 1rem; color: var(--app-on-accent); background: var(--status-error); box-shadow: none; }
 
 .session-entry { min-height: 100dvh; padding: max(1.5rem, env(safe-area-inset-top)) max(1.25rem, env(safe-area-inset-right)) max(1.5rem, env(safe-area-inset-bottom)) max(1.25rem, env(safe-area-inset-left)); display: grid; place-items: center; }
@@ -707,7 +723,7 @@ button:active:not(:disabled),
   .bottom-navigation a span[aria-hidden] { font-size: 1.15rem; line-height: 1.2; }
   .bottom-navigation__label { width: 100%; min-width: 0; min-height: 2.4375rem; overflow-wrap: anywhere; }
   .bottom-navigation a[aria-current="page"] { color: var(--app-on-accent); background: var(--primary-main); }
-  .app-main { padding: clamp(1.4rem, 5vw, 3rem); }
+  .app-main { --app-main-space: clamp(1.4rem, 5vw, 3rem); }
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -724,10 +740,22 @@ button:active:not(:disabled),
 
 @media (max-width: 32rem) {
   .app-topbar { grid-template-columns: minmax(0, 1fr) auto; }
+  button.form-primary-button { width: 100%; }
   /* The current destination remains labeled in the bottom navigation. */
   .app-topbar p { display: none; }
+  .home-hero__lead { display: none; }
+  .home-hero__note { margin-top: 0.75rem; padding: 0.65rem 0.75rem; }
+  .home-hero h1 { line-height: 1.3; }
+  .home-hero .home-hero__note p { line-height: 1.45; }
+  .home-hero + .garden-panel { margin-top: 0.75rem; }
+  .home-apps { margin-top: 1rem; }
+  .home-apps .step-label { margin-bottom: 0.4rem; }
+  .home-apps .section-heading { margin-bottom: 0.75rem; }
+  .home-apps .section-count { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
   .ai-app-grid { grid-template-columns: 1fr; }
-  .ai-app-card { min-height: 13.5rem; }
+  .ai-app-card { min-height: 13.5rem; padding: 0.875rem 1rem; }
+  .ai-app-card__mark { width: 2.5rem; height: 2.5rem; }
+  .ai-app-card h3 { margin-top: 0.5rem; }
   .theme-options { grid-template-columns: 1fr; }
   .theme-option span { min-height: 3.8rem; }
   .settings-card { grid-template-columns: 1fr; }
@@ -770,7 +798,7 @@ button:active:not(:disabled),
 }
 
 @media (max-width: 480px) {
-  .registration-shell { padding: 1.1rem; }
+  .registration-shell { --registration-shell-space: 1.1rem; }
 
   .registration-intro { padding: 1rem 0.35rem 0; }
 
