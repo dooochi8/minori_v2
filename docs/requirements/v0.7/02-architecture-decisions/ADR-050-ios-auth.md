@@ -60,7 +60,7 @@ Better AuthのBearer pluginはCookieが使えないAPI等に慎重に利用す�
 ### 本採用までに残るもの
 
 - 3方式の同一条件による実機試験（HIRANO-390、391、392）。Cookie 方式も、第三者 Cookie 遮断が実機で起きるかを一度確かめる。
-- 実機での起動（HIRANO-389：署名 Team が未設定）と、固定 URL の用意（HIRANO-383）が先に必要である。
+- 実機での起動（HIRANO-389。2026-12-09 に署名 Team を設定し、PR #330 で対応中）と、固定 URL の用意（HIRANO-383）が先に必要である。
 - 08 の T-AUTH-02 の条件どおり、iOS 実機の正常系20回中20回（iPhone／iPad の記録を含む）と、長期 Token の JS 永続ストレージ・ログ・URL・解析イベント・crash report への保存0件を記録する。
 - 比較の結果、Native HTTP Bridge も安全に成立しなければ、iOS 配布を止め、代替（Expo など）を別 ADR で評価する。安全要件は下げない。
 
