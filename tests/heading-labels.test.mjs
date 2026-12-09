@@ -22,6 +22,17 @@ function latinLabels(source) {
   return labelTexts(source).filter((text) => /[A-Za-z]/u.test(text));
 }
 
+const bareExpression = /^\{\s*[A-Za-z_$][\w$.]*\s*\}$/u;
+const labelProp = /\b(?:eyebrow|stepLabel)=/gu;
+
+function opaqueLabels(source) {
+  return [...source.matchAll(labelElement)].map(([, inner]) => inner.trim()).filter((inner) => bareExpression.test(inner));
+}
+
+function labelProps(source) {
+  return [...source.matchAll(labelProp)].map(([prop]) => prop);
+}
+
 async function tsxFiles(directory) {
   const entries = await readdir(directory, { withFileTypes: true });
   const nested = await Promise.all(
@@ -46,6 +57,16 @@ test("小見出しの検出は三項式・クラス併記・属性順・改行�
   assert.deepEqual(latinLabels('<p className="step-label">{CONSENT_DOCUMENTS[kind].version} 版</p>'), []);
 });
 
+test("変数や prop を通した小見出しは中身を確かめられないので拾う", () => {
+  assert.deepEqual(opaqueLabels('<p className="eyebrow">{eyebrow}</p>'), ["{eyebrow}"]);
+  assert.deepEqual(opaqueLabels('<p className="step-label">{copy.label}</p>'), ["{copy.label}"]);
+  assert.deepEqual(opaqueLabels('<p className="step-label">{CONSENT_DOCUMENTS[kind].version} 版</p>'), []);
+  assert.deepEqual(opaqueLabels('<p className="eyebrow">ログイン中</p>'), []);
+  assert.deepEqual(labelProps('<ComposeHeading eyebrow="MAIL REPLY" title={["メール"]} />'), ["eyebrow="]);
+  assert.deepEqual(labelProps('<Card stepLabel={label} />'), ["stepLabel="]);
+  assert.deepEqual(labelProps('<p className="eyebrow">画像</p>'), []);
+});
+
 test("見出しの上の小見出しに英字を使わない", async () => {
   const offenders = [];
   const allTexts = [];
@@ -53,6 +74,8 @@ test("見出しの上の小見出しに英字を使わない", async () => {
     const source = await readFile(file, "utf8");
     allTexts.push(...labelTexts(source));
     for (const text of latinLabels(source)) offenders.push(`${relative(clientRoot, file)}: ${text}`);
+    for (const inner of opaqueLabels(source)) offenders.push(`${relative(clientRoot, file)}: 中身を確かめられない小見出し ${inner}`);
+    for (const prop of labelProps(source)) offenders.push(`${relative(clientRoot, file)}: 小見出しを渡す prop ${prop}`);
   }
   assert.deepEqual(offenders, []);
   for (const expected of ["ログイン中", "対象の園", "同意待ち"]) assert.ok(allTexts.includes(expected), expected);

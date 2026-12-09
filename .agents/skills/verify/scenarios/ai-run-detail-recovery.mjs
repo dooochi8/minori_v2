@@ -14,7 +14,7 @@ export default async function aiRunDetailRecovery({ page, step, login, seed, joi
 
   const user = await seed({ verified: true, garden: "検証あおば園", role: "owner" });
   expect(await login(user) === 200, "ログインに失敗した");
-  await page.getByText("SIGNED IN", { exact: true }).waitFor();
+  await page.getByText("ログイン中", { exact: true }).waitFor();
 
   const detailRequest = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/v1/ai-runs/run-does-not-exist");
   await page.goto(MISSING_RUN);
