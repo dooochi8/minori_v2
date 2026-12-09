@@ -8,7 +8,7 @@
 
 | ADR | 状態 | 所管 |
 |---|---|---|
-| [ADR-050](ADR-050-ios-auth.md) | 比較計画承認／方式未選定 | iOS認証とリンク復帰 |
+| [ADR-050](ADR-050-ios-auth.md) | 暫定採用（Native HTTP Bridge）／実機未検証 | iOS認証とリンク復帰 |
 | [ADR-051](ADR-051-migrations.md) | 方針承認／D1実証待ち | Drizzle Migration正本 |
 | [ADR-052](ADR-052-ai-execution-cost.md) | 方針承認／永続実行方式検証待ち | Run・Attempt・Quota・SSE |
 | [ADR-053](ADR-053-deployment-completion.md) | 完了範囲承認／配布未実施 | Cloudflare仮URL・TestFlight |
@@ -20,7 +20,7 @@
 Web・iOSのUI → API／認証境界 → 認可済みFeature Handler → Provider Adapter。
 共有するのは契約、UI部品、認証・権限処理、保存、実行制御。Prompt、Tools、出力形式、画面を機能ごとに分ける。LLMでルート先を決める前に、ユーザーが選んだfeatureIdからコードで実行対象を決定する。
 
-Webは固定Cloudflareホストの同一Originから`/api/*`を呼ぶ案を優先する。UIとAPIをソース上で分離しても、Cookie認証のために別ホスト公開を必須にしない。Workerを分ける場合も公開入口の転送で同一Origin化できる設計を検証する。iOSからはHTTPSで同じAPIへ接続し、認証transportはADR-050で選ぶ。
+Webは固定Cloudflareホストの同一Originから`/api/*`を呼ぶ案を優先する。UIとAPIをソース上で分離しても、Cookie認証のために別ホスト公開を必須にしない。Workerを分ける場合も公開入口の転送で同一Origin化できる設計を検証する。iOSからはHTTPSで同じAPIへ接続し、認証transportはADR-050で選ぶ（暫定はNative HTTP Bridge、実機比較は未了）。
 
 `/api/*`、`/.well-known/apple-app-site-association`、確認リンク、利用規約をSPAのindex.htmlフォールバックに誤転送しない。staging、preview、将来productionでDB・R2・Secrets・Cookie許可Originを分離する。
 

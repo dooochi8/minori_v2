@@ -97,6 +97,8 @@ CR-013：理由は、HIRANO-567 で保持期間の変更を実装するにあた
 
 2026-12-07：HIRANO-593。2026-12-04の打ち合わせ（旧minoriの21アプリの採否）を受けて、本人が3点を決めた。(1) 最初のリリース（初回外部ベータ）は mail、seisaku、nurie、illust、youroku に geki（劇脚本メーカー）を加えた6つ。minori AI（unlimited）は次のリリースに回す。illust は本人が残す・外すを明示しなかったため、v2に既にあることから最初のリリースに含め、出し方（絵本系か、イラスト素材か、かわいい絵か）は要検討のままとした。(2) 「あった方がいい」8つの着手順は、お便り→保護者電話対応→ヒヤリハット報告→保育あそび提案→発達特性サポート→絵本ソムリエ→モンテ流言葉変換→園マニュアルAI。園マニュアルAIはRAGが必要で、Phase 0合格前に広げない対象なので最後にした。以前のPhase 2／3の区分けは履歴としてREQ-LATER-01に残した。(3) 対応端末は最初はWeb（スマホのブラウザを含む）とiOS。Androidアプリは後回しにし、Androidの利用者はWebで使う。「スマホのブラウザを含む」は、iPhoneのSafariとAndroidのChromeと解釈した。AndroidのChromeはP1のリリースマトリクスで確認し、Phase 0のT-PLAT-01の判定条件は変えない。REQ-LATER-01の「その後の候補」（mental、harassment、skillup、keihi、text、mendan）は、HIRANO-593の本文にある打ち合わせの整理表（優先度を下げる、結論なし）から写した。後続15機能は、8つ、その後の候補6つ、unlimitedの合計。影響は01のREQ-APP-02、REQ-PLAT-01、REQ-LATER-01、11と requirements-index.json の同じ3行、07のG2とベータ節、08の「Core 6以降」、core6の注記とFeature別テスト、evaluation-rubric、dify-inventoryのPhase列、00。信頼性試験の計画はテキスト3Appからgekiを加えたテキスト4App各500回程度に変えた。gekiの機能仕様（core6の行）、テストID、フォーム型かどうか（03とcore6の共有・編集の対象）はHIRANO-594で定める。04の契約、v0.6、アプリケーションコードは変えない。試験は未実施。
 
+2026-12-09：HIRANO-393。本人がiOS認証の暫定方針としてKeychain＋Native HTTP Bridgeを選んだ。ADR-050へ「暫定採用・実機未検証」として理由、暫定方式の形、参照するライブラリ版（Better Auth 1.7.5、Capacitor 8.5.2）、残存リスク、本採用までに残るものを書いた。02のREADMEの状態とiOS transportの文を合わせた。3方式の同一条件による実機比較は未了で、HIRANO-389（署名Team未設定）とHIRANO-383（固定URL）を待つ。HIRANO-393の完了条件は満たしていない。v0.6、04の契約、アプリケーションコードは変えない。試験は未実施。
+
 ## v0.6（2026-09-21）
 
 日付：2026-09-21／v0.6。入力はv0.5、同レビュー、Q61〜Q81の最新回答。旧ファイルは変更せず残した。現在の成果は設計文書であり、各行の技術実証は別途行う。
