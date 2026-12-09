@@ -6,8 +6,10 @@ export * from "./seisaku.js";
 export * from "./nurie.js";
 export * from "./illust.js";
 export * from "./youroku.js";
+export * from "./geki.js";
 export * from "./usage.js";
 export * from "./consent.js";
+export * from "./retention.js";
 
 import { CURRENT_CONSENT_VERSIONS, isCurrentConsentVersions, type ConsentVersions } from "./consent.js";
 
@@ -71,7 +73,7 @@ export type RegistrationValidationResult =
 
 export interface RegistrationAcceptedResponse {
   status: "verification_required";
-  emailDelivery: "unavailable" | "test-only";
+  emailDelivery: "unavailable" | "test-only" | "email";
   resendAvailable: boolean;
   message: string;
 }
@@ -196,7 +198,8 @@ export function isRegistrationAcceptedResponse(
   return (
     candidate.status === "verification_required" &&
     (candidate.emailDelivery === "unavailable" ||
-      candidate.emailDelivery === "test-only") &&
+      candidate.emailDelivery === "test-only" ||
+      candidate.emailDelivery === "email") &&
     typeof candidate.resendAvailable === "boolean" &&
     typeof candidate.message === "string"
   );
@@ -290,3 +293,4 @@ export function isEmailVerificationResponse(
 }
 
 export * from "./text-generation.js";
+export * from "./artifact.js";

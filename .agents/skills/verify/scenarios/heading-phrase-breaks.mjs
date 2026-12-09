@@ -105,7 +105,7 @@ export default async function headingPhraseBreaks({ page, step, login, account, 
   const user = account(options.as);
   expect(user.verified && user.garden, "seed-user --verified --garden <園名> で作った利用者が必要");
   expect(await login(user) === 200, "ログインに失敗した");
-  await page.getByText("SIGNED IN", { exact: true }).waitFor();
+  await page.getByText("ログイン中", { exact: true }).waitFor();
   await checkHeadings(page, step, SIGNED_IN_TARGETS, CONSENT_DOCUMENTS, failures);
 
   expect(failures.length === 0, `見出しが文節で折れていない:\n${failures.join("\n")}`);

@@ -5,6 +5,7 @@ import {
   createThemeStore,
   getSharedSessionActivityTracker,
   resetSharedSessionActivityTracker,
+  SESSION_ERROR_MESSAGE,
   restoreSession,
   shouldApplySessionActivityResult,
   type SessionActivityResult,
@@ -113,7 +114,7 @@ export function useSession() {
       ) {
         setState({
           kind: "error",
-          message: "Sessionを確認できませんでした。接続を確認して再度お試しください。",
+          message: SESSION_ERROR_MESSAGE,
         });
       }
     });
@@ -160,7 +161,7 @@ export function useSession() {
       tracker.isGenerationCurrent(trackerGeneration),
     )) {
       markSignedOut(
-        "Sessionの有効期限が切れました。ログインし直してください。",
+        "ログインの有効期限が切れました。ログインし直してください。",
         captured.ticket,
       );
     }

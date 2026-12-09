@@ -10,6 +10,7 @@ import {
 } from "../organization-http.js";
 import { isAbortError } from "../platform/abort.js";
 import { textResultView, type TextResultView } from "../text-result/model.js";
+import { MANAGER_ROLES_LABEL } from "../role-labels.js";
 
 export const SHARED_ARTIFACT_PAGE_SIZE = 20;
 const SHARED_ARTIFACT_CURSOR = /^[A-Za-z0-9_-]{1,512}$/u;
@@ -139,7 +140,7 @@ export function sharedArtifactAuthorLabel(author: TextShare["author_display"]): 
 }
 
 export function sharedArtifactVisibilityLabel(visibility: TextShare["visibility"]): string {
-  return visibility === "organization" ? "園全員" : "owner・admin限定";
+  return visibility === "organization" ? "園全員" : `${MANAGER_ROLES_LABEL}のみ`;
 }
 
 export function sharedArtifactView(share: ActiveTextShare): TextResultView {

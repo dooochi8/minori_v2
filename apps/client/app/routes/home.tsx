@@ -59,21 +59,17 @@ export default function Home() {
     >
       <section className="home-hero" aria-labelledby="home-title">
         <div>
-          <p className="eyebrow">MINORI WORKSPACE</p>
           <h1 id="home-title"><PhraseText phrases={["おかえり", "なさい。"]} /><span className="home-hero__name">{session.state.session.user.name}</span></h1>
-          <p>保育のことばとアイデアを、ひとつずつ育てる場所です。</p>
+          <p className="home-hero__lead">保育のことばとアイデアを、ひとつずつ育てる場所です。</p>
         </div>
         <div className="home-hero__status" role="status">
           {aiStatus.notice === null ? null : (
             <div className="home-hero__note">
-              <span aria-hidden="true">葉</span>
-              <div>
-                <strong id="home-ai-notice-title" tabIndex={-1}>{aiStatus.notice.title}</strong>
-                <p>{aiStatus.notice.body}</p>
-                {aiStatus.notice.kind === "status_failed" ? (
-                  <button type="button" aria-disabled={features.retrying} onClick={retryFeatures}>{features.retrying ? "確認しています…" : "もう一度確認する"}</button>
-                ) : null}
-              </div>
+              <strong id="home-ai-notice-title" tabIndex={-1}>{aiStatus.notice.title}</strong>
+              <p>{aiStatus.notice.body}</p>
+              {aiStatus.notice.kind === "status_failed" ? (
+                <button type="button" aria-disabled={features.retrying} onClick={retryFeatures}>{features.retrying ? "確認しています…" : "もう一度確認する"}</button>
+              ) : null}
             </div>
           )}
         </div>
@@ -85,10 +81,9 @@ export default function Home() {
         onRetry={gardens.refresh}
       />
 
-      <section className="app-section" aria-labelledby="apps-title">
+      <section className="app-section home-apps" aria-labelledby="apps-title">
         <div className="section-heading">
           <div>
-            <p className="step-label">AI APPS</p>
             <h2 id="apps-title" tabIndex={-1}>使いたいサポートを選ぶ</h2>
           </div>
           <span className="section-count">{AI_APPS.length} Apps</span>

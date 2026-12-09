@@ -7,7 +7,7 @@
     "environment": "client"
   },
   "scripts": {
-    "build:web": "react-router build",
+    "build:web": "react-router build && node ../../scripts/check-production-routes.mjs",
     "dev": "react-router dev",
     "typegen": "react-router typegen"
   },

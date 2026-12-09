@@ -11,6 +11,7 @@ import { shellGardenStatus } from "../garden-model";
 import { AiResultMessage, type AiResultMessageAction } from "../ai-results/components";
 import { SharedArtifactDetail, sharedArtifactErrorCopy } from "../shared-artifacts/components";
 import { useSharedArtifactDetail } from "../shared-artifacts/hooks";
+import { ROLE_LABELS } from "../role-labels";
 import type { SharedArtifactError } from "../shared-artifacts/model";
 
 const BACK_TO_SHARED_ACTION: AiResultMessageAction = { label: "園の共有へ戻る", to: "/shared" };
@@ -58,13 +59,13 @@ export default function SharedArtifact() {
       <div className="ai-results-page">
         {targetGarden ? (
           <section className="ai-results-detail-context" aria-label="対象の園">
-            <p className="step-label">GARDEN CONTEXT</p>
+            <p className="step-label">対象の園</p>
             <strong>{targetGarden.name}</strong>
-            <span>{targetGarden.role} · 現在の所属を確認済み</span>
+            <span>{ROLE_LABELS[targetGarden.role]} · 現在の所属を確認済み</span>
           </section>
         ) : null}
         {gardens.state.kind === "loading" ? (
-          <AiResultMessage title="園のSessionを確認しています…" />
+          <AiResultMessage title="園とログイン状態を確認しています…" />
         ) : gardens.state.kind === "failed" ? (
           <AiResultMessage title="園情報を確認できません" tone="error">
             <span>接続を確認して、もう一度お試しください。</span>

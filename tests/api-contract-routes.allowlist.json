@@ -1,0 +1,19 @@
+{
+  "contractOnly": [
+    { "operation": "POST /organizations/{organizationId}/conversations", "reason": "会話 API は未実装。" },
+    { "operation": "GET /organizations/{organizationId}/conversations", "reason": "会話 API は未実装。" },
+    { "operation": "POST /conversations/{conversationId}/turns", "reason": "会話 API は未実装。" },
+    { "operation": "GET /conversations/{conversationId}/messages", "reason": "会話 API は未実装。" },
+    { "operation": "POST /feedback", "reason": "フィードバック API は未実装。" },
+    { "operation": "POST /support-access-grants", "reason": "サポート閲覧許可 API は未実装。" },
+    { "operation": "DELETE /support-access-grants/{grantId}", "reason": "サポート閲覧許可 API は未実装。" },
+    { "operation": "POST /exports", "reason": "書き出し API は未実装。" },
+    { "operation": "POST /deletion-requests", "reason": "削除依頼 API は未実装。" },
+    { "operation": "POST /deletion-requests/{requestId}/cancel", "reason": "削除依頼 API は未実装。" }
+  ],
+  "implementationOnly": [
+    { "operation": "GET /organizations", "reason": "所属園の一覧。契約へ入れるかは未決定。" },
+    { "operation": "GET /organizations/{organizationId}/invitations", "reason": "招待の一覧。契約へ入れるかは未決定。" },
+    { "operation": "GET /organizations/{organizationId}/management/members", "reason": "管理画面のメンバー一覧。契約へ入れるかは未決定。" }
+  ]
+}

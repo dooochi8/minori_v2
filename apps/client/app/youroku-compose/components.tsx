@@ -188,7 +188,6 @@ export function YourokuComposeForm({
         <section className="youroku-compose-card youroku-compose-card--inputs" aria-labelledby="youroku-input-title">
           <div className="youroku-compose-card__heading">
             <div>
-              <p className="step-label">YOUROKU</p>
               <h2 id="youroku-input-title">指導要録の材料を入力</h2>
             </div>
             <span className="youroku-compose-badge">下書き</span>
@@ -239,13 +238,13 @@ export function YourokuComposeForm({
           </label>
 
           <p className="youroku-compose-privacy" id="youroku-privacy-note">
-            生成前に個人情報と事実を確認してください。生成後の文案と校正は自動保存されます。保存した版は明示的に残せます。入力した材料と生成前の手動編集は、この画面を離れると失われます。Session失効時は安全のため表示を閉じます。個人情報は必要最小限にしてください。人の確認前は下書きです。完成や提出済みにはしません。
+            生成前に個人情報と事実を確認してください。生成後の文案と校正は自動保存されます。保存した版は明示的に残せます。入力した材料と生成前の手動編集は、この画面を離れると失われます。ログインが切れたときは安全のため表示を閉じます。個人情報は必要最小限にしてください。人の確認前は下書きです。完成や提出済みにはしません。
           </p>
           {check.error !== null ? <p className="form-message form-message--error" role="alert">{check.error}</p> : null}
           {check.phase === "input" ? (
             <div className="youroku-compose-check-actions">
               <button
-                className="youroku-compose-secondary"
+                className="youroku-compose-secondary form-primary-button"
                 type="button"
                 onClick={() => setCheck((current) => reduceYourokuCheck(current, {
                   type: "continue",
@@ -262,13 +261,12 @@ export function YourokuComposeForm({
           <section className="youroku-compose-card" aria-labelledby="youroku-privacy-title">
             <div className="youroku-compose-card__heading">
               <div>
-                <p className="step-label">PRIVACY</p>
                 <h2 id="youroku-privacy-title">個人情報の確認</h2>
               </div>
             </div>
             <p className="youroku-compose-privacy">入力に個人情報が含まれるときは、必要な範囲か確認してください。確認後に生成ボタンを押すと、選択した園の実行として材料を送信します。</p>
             <div className="youroku-compose-check-actions">
-              <button className="youroku-compose-secondary" type="button" onClick={() => setCheck((current) => reduceYourokuCheck(current, { type: "confirm" }))}>
+              <button className="youroku-compose-secondary form-primary-button" type="button" onClick={() => setCheck((current) => reduceYourokuCheck(current, { type: "confirm" }))}>
                 確認して続ける
               </button>
               <button className="youroku-compose-copy" type="button" onClick={() => setCheck((current) => reduceYourokuCheck(current, { type: "back" }))}>
@@ -282,7 +280,6 @@ export function YourokuComposeForm({
           <section className="youroku-compose-card" role="status" aria-labelledby="youroku-unpublished-title">
             <div className="youroku-compose-card__heading">
               <div>
-                <p className="step-label">UNPUBLISHED</p>
                 <h2 id="youroku-unpublished-title">この機能はまだ公開されていません</h2>
               </div>
             </div>
@@ -335,7 +332,6 @@ export function YourokuComposeForm({
         ) : <section className="youroku-compose-card" aria-labelledby="youroku-edit-title">
           <div className="youroku-compose-card__heading">
             <div>
-              <p className="step-label">MANUAL EDIT</p>
               <h2 id="youroku-edit-title">文案と校正を編集</h2>
             </div>
             <span className="youroku-compose-badge">未確認</span>
@@ -368,13 +364,12 @@ export function YourokuComposeForm({
 
         <section className="youroku-compose-submit-card" aria-labelledby="youroku-generate-title">
           <div>
-            <p className="step-label">GENERATION</p>
             <h2 id="youroku-generate-title">指導要録の生成</h2>
             <p id="youroku-generation-note">文案・注意点・修正候補を一度に生成します。人の確認前は下書きです。現在の3欄を引き継ぐと、保存済みの編集内容も次の下書きに保持します。</p>
             <label className="youroku-inherit-choice"><input type="checkbox" checked={keepEditing} disabled={generation.busy || generation.state.kind === "observation_failed"} onChange={(event) => { setKeepEditing(event.target.checked); setOversizedField(null); }} />現在の3欄を次の生成に引き継ぐ</label>
             {check.phase !== "input" ? <button className="youroku-compose-copy" type="button" onClick={() => setCheck((current) => reduceYourokuCheck(current, { type: "back" }))}>入力に戻る</button> : null}
           </div>
-          <button className="youroku-compose-generate" type="button" onClick={() => void generate()} disabled={check.phase !== "confirmed" || !canGenerate} aria-describedby="youroku-generation-note">
+          <button className="youroku-compose-generate form-primary-button" type="button" onClick={() => void generate()} disabled={check.phase !== "confirmed" || !canGenerate} aria-describedby="youroku-generation-note">
             {generation.busy ? "実行結果を確認中…" : generation.runId === null ? "指導要録を生成" : "指導要録を再生成"}
           </button>
         </section>

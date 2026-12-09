@@ -610,6 +610,7 @@ test("実Cookieで接続したAI受付と署名アップロードは未設定時
     { id: "illust", name: "イラスト", available: false, ui_type: "form" },
     { id: "unlimited", name: "minori AI", available: false, ui_type: "chat" },
     { id: "youroku", name: "指導要録", available: false, ui_type: "form" },
+    { id: "geki", name: "劇脚本メーカー", available: false, ui_type: "form" },
   ]);
   await fixture.database.prepare("DELETE FROM user_account_states WHERE user_id = ?").bind(alice.userId).run();
   for (const [path, body] of requests) {

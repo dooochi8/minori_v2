@@ -83,14 +83,15 @@ test("ownerの数と閲覧者のRoleは在籍中のメンバーだけから数�
 test("ownerへの昇格と、管理権限を失う自分の降格だけ確認ダイアログを出す", () => {
   const promote = roleChangeConfirmation(person("b", "member"), "other", "owner");
   assert.equal(promote.kind, "confirm");
-  assert.match(promote.message, /職員bさんをownerにしますか/u);
+  assert.match(promote.message, /職員bさんを園長（管理者）にしますか/u);
   assert.match(promote.message, /園の削除・保持期間の変更ができます/u);
   const demoteOwner = roleChangeConfirmation(person("a", "owner"), "self", "admin");
   assert.equal(demoteOwner.kind, "confirm");
-  assert.match(demoteOwner.message, /自分をadminに降格しますか/u);
+  assert.match(demoteOwner.message, /自分を副管理者に降格しますか/u);
   const demoteAdmin = roleChangeConfirmation(person("a", "admin"), "self", "member");
   assert.equal(demoteAdmin.kind, "confirm");
   assert.match(demoteAdmin.message, /園の管理画面を使えなくなります/u);
+  assert.match(demoteAdmin.message, /自分を職員に降格しますか/u);
   assert.deepEqual(roleChangeConfirmation(person("b", "member"), "other", "admin"), { kind: "none" });
   assert.deepEqual(roleChangeConfirmation(person("c", "owner"), "other", "member"), { kind: "none" });
 });

@@ -95,6 +95,7 @@ test("準備中の機能のURLは404ではなく準備中と表示する", () =>
     assert.deepEqual(unmatchedPage(pathname), { kind: "coming_soon", featureName: "minori AI" });
     assert.deepEqual(notFoundMeta({ location: { pathname } }), [{ title: "minori AIは準備中です | minori" }]);
   }
+  assert.deepEqual(unmatchedPage("/ai/geki"), { kind: "coming_soon", featureName: "劇脚本メーカー" });
   const html = renderToStaticMarkup(createElement(UnmatchedScreen, { page: unmatchedPage("/ai/unlimited") }));
   assert.equal(headingText(html, "fallback-title"), "minori AIは準備中です");
   assert.match(html, /href="\/">ホームへ戻る/u);

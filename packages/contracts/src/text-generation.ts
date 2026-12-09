@@ -19,7 +19,7 @@ export function isTextFeatureId(value: unknown): value is TextFeatureId {
 
 export type TextDraftFields = Readonly<Record<string, string>>;
 const TEXT_DRAFT_FIELD_MAX_CHARACTERS = 4096;
-function parseTextDraftJson(text: string): unknown {
+export function parseTextDraftJson(text: string): unknown {
   if (new TextEncoder().encode(text).byteLength > TEXT_CONTENT_MAX_BYTES) return null;
   try { return JSON.parse(text); } catch { return null; }
 }

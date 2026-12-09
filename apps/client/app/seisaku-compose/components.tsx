@@ -297,7 +297,6 @@ export function SeisakuComposeForm({
         <section className="seisaku-compose-card seisaku-compose-card--inputs" aria-labelledby="seisaku-input-title">
           <div className="seisaku-compose-card__heading">
             <div>
-              <p className="step-label">SEISAKU</p>
               <h2 id="seisaku-input-title">製作の材料を入力</h2>
             </div>
             <span className="seisaku-compose-badge">下書き</span>
@@ -355,7 +354,7 @@ export function SeisakuComposeForm({
           {check.phase === "input" ? (
             <div className="seisaku-compose-check-actions">
               <button
-                className="seisaku-compose-secondary"
+                className="seisaku-compose-secondary form-primary-button"
                 type="button"
                 onClick={() => setCheck((current) => reduceSeisakuCheck(current, {
                   type: "continue",
@@ -372,13 +371,12 @@ export function SeisakuComposeForm({
           <section className="seisaku-compose-card" aria-labelledby="seisaku-privacy-title">
             <div className="seisaku-compose-card__heading">
               <div>
-                <p className="step-label">PRIVACY</p>
                 <h2 id="seisaku-privacy-title">個人情報の確認</h2>
               </div>
             </div>
             <p className="seisaku-compose-privacy">入力に不要な個人情報が含まれていないか確認してください。確認後、生成ボタンを押すと入力した素材・対象年齢・季節を送信します。</p>
             <div className="seisaku-compose-check-actions">
-              <button className="seisaku-compose-secondary" type="button" onClick={() => setCheck((current) => reduceSeisakuCheck(current, { type: "confirm" }))}>
+              <button className="seisaku-compose-secondary form-primary-button" type="button" onClick={() => setCheck((current) => reduceSeisakuCheck(current, { type: "confirm" }))}>
                 確認して続ける
               </button>
               <button className="seisaku-compose-copy" type="button" onClick={() => setCheck((current) => reduceSeisakuCheck(current, { type: "back" }))}>
@@ -433,7 +431,6 @@ export function SeisakuComposeForm({
         <section className="seisaku-compose-card" aria-labelledby="seisaku-edit-title">
           <div className="seisaku-compose-card__heading">
             <div>
-              <p className="step-label">DRAFT</p>
               <h2 id="seisaku-edit-title">レシピを編集</h2>
             </div>
             <span className="seisaku-compose-badge">下書き</span>
@@ -480,7 +477,6 @@ export function SeisakuComposeForm({
         {target === null && generation.runId !== null && handoff.kind === "accepted" && handoff.value !== null && handoff.receipt.target.runId === generation.runId ? <p className="seisaku-compose-privacy" role="status">編集内容はこの画面で保持しています。次の生成に引き継ぎます。未保存の内容は、再読み込みすると失われます。</p> : null}
         <section className="seisaku-compose-submit-card" aria-labelledby="seisaku-generate-title">
           <div>
-            <p className="step-label">GENERATION</p>
             <h2 id="seisaku-generate-title">製作レシピの生成</h2>
             <p id="seisaku-generation-note">確認した素材・対象年齢・季節を送信します。再生成時は現在の編集内容を新しい下書きへ引き継ぎます。AIの原文は別に確認できます。</p>
             {view.kind === "draft" && !editorIdle ? <p role="status">保存済みの編集を確認してから再生成できます。下書きを取得できない場合は「保存内容を再読込」を押してください。</p> : null}
@@ -489,7 +485,7 @@ export function SeisakuComposeForm({
             ? "利用枠を超えています。入力と編集内容は保持しています。利用枠を確認してから、生成ボタンで再試行してください。"
             : "利用枠を超えています。送信情報を消去できないため、再送を止めています。入力と編集内容は保持しています。"}</p> : null}
           {submissionError !== null ? <p className="form-message form-message--error" role="alert">{submissionError}</p> : null}
-          <button className="seisaku-compose-generate" type="submit" disabled={!canGenerate} aria-disabled={!canGenerate} aria-describedby="seisaku-generation-note">
+          <button className="seisaku-compose-generate form-primary-button" type="submit" disabled={!canGenerate} aria-disabled={!canGenerate} aria-describedby="seisaku-generation-note">
             {generation.busy ? "生成状況を確認中…" : generation.runId === null ? "製作レシピを生成" : "製作レシピを再生成"}
           </button>
         </section>

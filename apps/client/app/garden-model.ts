@@ -189,7 +189,7 @@ export function toGardenState(
   }
   if (result.kind === "unconnected") return { kind: "unconnected" };
   if (result.kind === "failed") return result;
-  if (result.kind === "unauthorized") return { kind: "failed", message: "Sessionの有効期限が切れました。ログインし直してください。" };
+  if (result.kind === "unauthorized") return { kind: "failed", message: "ログインの有効期限が切れました。ログインし直してください。" };
   if (result.kind === "identity_unavailable" || result.kind === "identity_mismatch") {
     return { kind: "failed", message: GARDEN_FETCH_ERROR_MESSAGE };
   }

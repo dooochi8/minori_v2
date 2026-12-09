@@ -58,6 +58,36 @@ test("ナビゲーションは幅別の2つを同じ5項目で持つ", () => {
   }
 });
 
+test("developmentRoutes に入れたルートはすべて開発ビルドのみ、ほかは常に出す画面になる", () => {
+  const routes = parseRoutes(`const developmentRoutes = [
+  route("ai/sample", "routes/sample.tsx"),
+  route("ai/other", "routes/other.tsx"),
+];
+
+export default [
+  index("routes/home.tsx"),
+  ...(import.meta.env.DEV ? developmentRoutes : []),
+  route("login", "routes/login.tsx"),
+];`);
+  assert.deepEqual(routes.map(({ id, availability }) => [id, availability]), [
+    ["home", "always"], ["login", "always"], ["sample", "development-only"], ["other", "development-only"],
+  ]);
+});
+
+test("routes.ts の import.meta.env が developmentRoutes の展開以外の形なら読み取りを止める", () => {
+  const unsupported = [
+    `export default [...(import.meta.env.DEV ? [route("a", "routes/a.tsx")] : [])];`,
+    `export default [...(!import.meta.env.DEV ? [route("a", "routes/a.tsx")] : [])];`,
+    `const developmentRoutes = [\n  route("a", "routes/a.tsx"),\n];\n\nexport default [...(import.meta.env.PROD ? [] : developmentRoutes)];`,
+    `const developmentRoutes = [\n  route("a", "routes/a.tsx"),\n];\n\nexport default [index("routes/home.tsx")];`,
+  ];
+  for (const source of unsupported) assert.throws(() => parseRoutes(source), /developmentRoutes/u, source);
+});
+
+test("本番ビルドに出さない画面は画面確認用の共通フォームだけ", () => {
+  assert.deepEqual(map.screens.filter((screen) => screen.availability !== "always").map((screen) => screen.id), ["shared-form"]);
+});
+
 test("ルートを追加すると担当レシピのない画面として検出し、削除するとレシピの参照切れを検出する", () => {
   const screens = parseRoutes(`export default [index("routes/home.tsx"), route("login", "routes/login.tsx"), route("new-page", "routes/new-page.tsx")];`);
   const recipes = [

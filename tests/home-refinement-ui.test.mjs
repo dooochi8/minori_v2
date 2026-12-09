@@ -30,3 +30,9 @@ test("補足文は13px相当以上、園選択は16px相当を保ち、長い内
   assert.match(garden, /overflow-wrap:\s*anywhere/u);
   assert.match(styles, /@media \(max-width: 32rem\)\s*\{\s*\.app-topbar\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) auto/u);
 });
+
+test("ホームの告知に、意味の伝わらない漢字の飾りの印を出さない", () => {
+  const note = home.slice(home.indexOf('className="home-hero__note"'), home.indexOf("</section>"));
+  assert.doesNotMatch(note, /<(\w+)[^>]*aria-hidden="true"[^>]*>\s*\p{Script=Han}{1,2}\s*<\/\1>/u);
+  assert.doesNotMatch(styles, /\.home-hero__note > /u);
+});

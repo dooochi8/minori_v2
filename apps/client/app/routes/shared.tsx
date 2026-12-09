@@ -47,7 +47,6 @@ export default function Shared() {
       <div className="ai-results-page">
         <header className="ai-results-heading">
           <div>
-            <p className="eyebrow">SHARED IN GARDEN</p>
             <h1>園の共有</h1>
             <p>表示中の園で共有された成果物を、新しい順に確認できます。</p>
           </div>

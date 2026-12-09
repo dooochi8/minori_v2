@@ -171,7 +171,6 @@ export function RunStateSummary({ run }: { readonly run: AiRunRecord }) {
   return (
     <section className="ai-results-content" aria-labelledby="ai-result-content-title">
       <div className="ai-results-content__heading">
-        <p className="step-label">CONFIRMED RESULT</p>
         <h2 id="ai-result-content-title">結果本文</h2>
       </div>
       <TextResultBody featureId={run.featureId} content={run.result.content} />
@@ -179,12 +178,30 @@ export function RunStateSummary({ run }: { readonly run: AiRunRecord }) {
   );
 }
 
+export function RunDetailHeading({
+  title,
+  children,
+}: {
+  readonly title: string;
+  readonly children?: ReactNode;
+}) {
+  return (
+    <header className="ai-results-detail__heading">
+      <BackLink to="/runs" destination="AI結果の一覧" />
+      <h1>{title}</h1>
+      {children}
+    </header>
+  );
+}
+
 export function RunDetailView({
   run,
   observing,
+  context,
 }: {
   readonly run: AiRunRecord;
   readonly observing: boolean;
+  readonly context: ReactNode;
 }) {
   const detailStatus = settlementLabel(run.settlementStatus) ?? (
     run.status === "succeeded" && run.settlementStatus !== "settled"
@@ -193,16 +210,14 @@ export function RunDetailView({
   );
   return (
     <>
-      <header className="ai-results-detail__heading">
-        <BackLink to="/runs" destination="履歴" />
-        <p className="eyebrow">AI RUN</p>
-        <h1>{featureLabel(run.featureId)}</h1>
+      <RunDetailHeading title={featureLabel(run.featureId)}>
         <p className="ai-results-detail__status">
           <span className={`ai-results-status-dot ai-results-status-dot--${run.status}`} aria-hidden="true" />
           {detailStatus}
           {observing ? <span className="ai-results-detail__observing">状態を確認中</span> : null}
         </p>
-      </header>
+      </RunDetailHeading>
+      {context}
       <RunStateSummary run={run} />
       {run.featureId === "mail" && run.status === "succeeded" && run.settlementStatus === "settled" && run.result !== null ? (
         <Link

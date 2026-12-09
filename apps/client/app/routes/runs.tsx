@@ -20,9 +20,9 @@ export function meta() {
 function historyErrorTitle(reason: string): string {
   switch (reason) {
     case "forbidden": return "この園のAI結果を表示できません";
-    case "unauthorized": return "Sessionの有効期限が切れています";
+    case "unauthorized": return "ログインの有効期限が切れています";
     case "unavailable": return "AI結果に接続できません";
-    case "identity_mismatch": return "現在のSessionと結果の主体が一致しません";
+    case "identity_mismatch": return "現在の園・アカウントとこの結果が一致しません";
     default: return "AI結果を取得できません";
   }
 }
@@ -50,7 +50,6 @@ export default function Runs() {
       <div className="ai-results-page">
         <header className="ai-results-heading">
           <div>
-            <p className="eyebrow">YOUR AI RUNS</p>
             <h1>AI結果</h1>
             <p>現在所属している園で、あなたが実行した結果だけを確認できます。</p>
           </div>

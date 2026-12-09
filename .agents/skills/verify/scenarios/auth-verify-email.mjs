@@ -38,6 +38,6 @@ export default async function authVerifyEmail({ page, context, run, step, login,
 
   const signInStatus = await login(user);
   expect(signInStatus === 200, `確認後のログインは200のはず: ${signInStatus}`);
-  await page.getByText("SIGNED IN", { exact: true }).waitFor();
+  await page.getByText("ログイン中", { exact: true }).waitFor();
   await step("login › ボタン「ログイン」→ 確認済みとしてログイン", { screen: "login" });
 }

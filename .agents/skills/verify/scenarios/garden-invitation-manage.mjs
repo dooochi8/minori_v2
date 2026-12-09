@@ -16,7 +16,7 @@ export default async function gardenInvitationManage({ page, run, step, login, l
   const row = (email) => history.getByRole("listitem").filter({ hasText: email });
   const invite = async (email) => {
     await page.getByLabel("招待先メールアドレス", { exact: true }).fill(email);
-    await page.getByRole("combobox", { name: "付与するRole", exact: true }).selectOption("member");
+    await page.getByRole("combobox", { name: "付与する役割", exact: true }).selectOption("member");
     const created = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/invitations") && response.request().method() === "POST");
     await page.getByRole("button", { name: "招待を送信", exact: true }).click();
     const status = (await created).status();
@@ -25,7 +25,7 @@ export default async function gardenInvitationManage({ page, run, step, login, l
   };
 
   expect(await login(owner) === 200, "owner のログインに失敗した");
-  await page.getByText("SIGNED IN", { exact: true }).waitFor();
+  await page.getByText("ログイン中", { exact: true }).waitFor();
   await page.goto("/members");
   await page.getByRole("heading", { name: "メンバーを招待", exact: true }).waitFor();
 
@@ -46,7 +46,7 @@ export default async function gardenInvitationManage({ page, run, step, login, l
   await row(revokedEmail).getByRole("button", { name: "取消", exact: true }).click();
   const revokeStatus = (await revoked).status();
   expect(revokeStatus === 200, `取消APIは200を返すはず: ${revokeStatus}`);
-  await row(revokedEmail).getByText(/ · revoked · /u).waitFor();
+  await row(revokedEmail).getByText(/ · 取消済み · /u).waitFor();
   await row(revokedEmail).getByRole("status").filter({ hasText: "操作を反映しました。" }).waitFor();
   expect(await row(revokedEmail).getByRole("button", { name: "再送", exact: true }).isDisabled(), "取り消した招待は再送できないはず");
   await step("members › ボタン「取消」（中止のあと確定）→ 取消済み", { screen: "members" });
@@ -75,6 +75,6 @@ export default async function gardenInvitationManage({ page, run, step, login, l
   await step("invitation › 再送後の新しいリンクで「招待を受け入れる」→ 受け入れ完了", { screen: "invitation" });
 
   await page.goto("/members");
-  await page.getByRole("alert").filter({ hasText: "園の管理画面はownerまたはadminのみ利用できます。" }).waitFor();
+  await page.getByRole("alert").filter({ hasText: "園の管理画面は園長（管理者）と副管理者のみ利用できます。" }).waitFor();
   await step("members › member で開く → 管理画面を見せない", { screen: "members" });
 }

@@ -2,6 +2,7 @@ import "../shared-form/styles.css";
 import "../seisaku-compose/styles.css";
 
 import { AppFrame, SessionEntry } from "../app-shell";
+import { ComposeHeading } from "../compose-heading";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
@@ -9,8 +10,6 @@ import { shellGardenStatus, type GardenState } from "../garden-model";
 import { SeisakuComposeForm } from "../seisaku-compose/components";
 import { useLocation, useSearchParams } from "react-router";
 import { useTextRunGardenChoice } from "../text-generation/garden-choice";
-import { PhraseText } from "../phrase-text";
-import { BackLink } from "../back-link";
 
 export function meta() {
   return [
@@ -64,17 +63,15 @@ export default function Seisaku() {
       onUserAction={session.recordActivity}
     >
       <div className="seisaku-compose-page">
-        <header className="seisaku-compose-heading">
-          <BackLink to="/" destination="ホーム" />
-          <p className="eyebrow">SEISAKU</p>
-          <h1><PhraseText phrases={["製作レシピを", "整える"]} /></h1>
-          <p>素材、対象年齢、季節をもとに、レシピの下書きを整えます。</p>
-          <section className="seisaku-compose-policy" aria-labelledby="seisaku-policy-title">
-            <p className="step-label">CURRENT LIMITS</p>
-            <h2 id="seisaku-policy-title">AIの出力は下書きです</h2>
-            <p className="seisaku-compose-policy__text">材料と年齢の前提、安全注意は人が確認してください。生成後の下書きは自動保存され、版の保存・コピー・園内共有ができます。入力本文はURL・ブラウザストレージへ保存しません。</p>
-          </section>
-        </header>
+        <ComposeHeading
+          back={{ to: "/", destination: "ホーム" }}
+          title={["製作レシピを", "整える"]}
+          lede="素材、対象年齢、季節をもとに、レシピの下書きを整えます。"
+          notice={{
+            summary: "AIの出力は下書きです",
+            details: "材料と年齢の前提、安全注意は人が確認してください。生成後の下書きは自動保存され、版の保存・コピー・園内共有ができます。入力本文はURL・ブラウザストレージへ保存しません。",
+          }}
+        />
 
         {gardenState.kind === "ready" ? (
           <SeisakuComposeForm

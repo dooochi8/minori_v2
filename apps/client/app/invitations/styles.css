@@ -64,18 +64,11 @@
   cursor: pointer;
 }
 
-.management-status button:active,
-.management-card button:active,
-.management-invite-form button:active {
+.management-status button:active:not(:disabled):not([aria-disabled="true"]),
+.management-card button:active:not(:disabled):not([aria-disabled="true"]),
+.management-invite-form button:active:not(:disabled):not([aria-disabled="true"]) {
   background: var(--primary-dark);
   transform: scale(0.97);
-}
-
-.management-status button:disabled,
-.management-card button:disabled,
-.management-invite-form button:disabled {
-  cursor: not-allowed;
-  opacity: 0.58;
 }
 
 .management-grid {
@@ -262,10 +255,6 @@
   background: var(--app-danger);
 }
 
-.management-row__actions button:active {
-  transform: scale(0.97);
-}
-
 .management-invitation-row {
   grid-template-columns: minmax(0, 1fr) auto auto;
 }
@@ -315,12 +304,12 @@
   }
 }
 
-.management-row__actions button:active:not(:disabled) {
+.management-row__actions button:active:not(:disabled):not([aria-disabled="true"]) {
   background: var(--app-surface-soft);
   transform: scale(0.97);
 }
 
-.management-row__actions button[data-danger="true"]:active:not(:disabled) {
+.management-row__actions button[data-danger="true"]:active:not(:disabled):not([aria-disabled="true"]) {
   border-color: var(--app-danger-active);
   background: var(--app-danger-active);
 }
@@ -352,10 +341,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .management-status button:active,
-  .management-card button:active,
-  .management-invite-form button:active,
-  .management-row__actions button:active {
+  .management-status button:active:not(:disabled):not([aria-disabled="true"]),
+  .management-card button:active:not(:disabled):not([aria-disabled="true"]),
+  .management-invite-form button:active:not(:disabled):not([aria-disabled="true"]),
+  .management-row__actions button:active:not(:disabled):not([aria-disabled="true"]) {
     transform: none;
   }
 }

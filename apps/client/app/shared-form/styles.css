@@ -3,7 +3,7 @@
 .shared-form-page {
   max-width: 44rem;
   margin: 0 auto;
-  padding: 2rem 1.25rem 3rem;
+  padding: max(2rem, env(safe-area-inset-top)) max(1.25rem, env(safe-area-inset-right)) max(3rem, env(safe-area-inset-bottom)) max(1.25rem, env(safe-area-inset-left));
 }
 
 .shared-form-page > p { color: var(--app-muted); line-height: 1.7; }
@@ -18,7 +18,14 @@
   border-radius: 0.9rem;
 }
 
-.shared-form-samples label { display: inline-flex; align-items: center; gap: 0.35rem; }
+.shared-form-samples label,
+.shared-form-share label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.75rem;
+  margin: 0;
+}
 
 .shared-form {
   max-width: 40rem;
@@ -46,16 +53,19 @@
 }
 
 .shared-form button {
-  width: fit-content;
-  min-width: 8rem;
-  min-height: 2.8rem;
   margin-top: 0;
-  padding: 0.55rem 1rem;
   transition: transform 120ms cubic-bezier(0.23, 1, 0.32, 1), background-color 140ms ease;
 }
 
+.shared-form button:not(.form-primary-button) {
+  width: fit-content;
+  min-width: 8rem;
+  min-height: var(--app-button-secondary-min-height);
+  padding: 0.55rem 1rem;
+}
+
 @media (hover: hover) and (pointer: fine) {
-  .shared-form button:active { transform: scale(0.97); }
+  .shared-form button:active:not(:disabled):not([aria-disabled="true"]) { transform: scale(0.97); }
 }
 
 .shared-form-panel {
@@ -75,6 +85,12 @@
 }
 
 .shared-form-panel p { margin: 0.45rem 0 0; line-height: 1.65; }
+.shared-form-panel--privacy button { margin-top: 0.75rem; }
+.shared-form-panel--privacy button + button { margin-left: 0.6rem; }
+
+@media (max-width: 32rem) {
+  .shared-form-panel--privacy button + button { margin-left: 0; }
+}
 .shared-form-panel .text-result { margin: 0.75rem 0; }
 
 .shared-form-panel--privacy { border-left: 0.3rem solid var(--app-warm); }
@@ -138,5 +154,5 @@
 @media (prefers-reduced-motion: reduce) {
   .shared-form button,
   .shared-form-panel { transition: none; }
-  .shared-form button:active { transform: none; }
+  .shared-form button:active:not(:disabled):not([aria-disabled="true"]) { transform: none; }
 }

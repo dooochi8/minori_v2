@@ -92,7 +92,7 @@ export default async function headingLineBreak({ page, step, login, account, opt
 
   await page.setViewportSize({ width: 1280, height: 900 });
   expect(await login(user) === 200, "ログインに失敗した");
-  await page.getByText("SIGNED IN", { exact: true }).waitFor();
+  await page.getByText("ログイン中", { exact: true }).waitFor();
 
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: 900 });
