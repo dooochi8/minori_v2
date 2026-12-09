@@ -181,7 +181,7 @@ export function SharedArtifactHeading({
 }) {
   return (
     <header className="ai-results-detail__heading">
-      <BackLink to="/shared" destination="園の共有" />
+      <BackLink destination="園の共有" />
       <h1>{title}</h1>
       {children}
     </header>

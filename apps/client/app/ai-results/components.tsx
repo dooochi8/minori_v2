@@ -187,7 +187,7 @@ export function RunDetailHeading({
 }) {
   return (
     <header className="ai-results-detail__heading">
-      <BackLink to="/runs" destination="AI結果の一覧" />
+      <BackLink destination="AI結果の一覧" />
       <h1>{title}</h1>
       {children}
     </header>

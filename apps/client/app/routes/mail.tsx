@@ -72,7 +72,7 @@ export default function Mail() {
     >
       <div className="mail-compose-page">
         <ComposeHeading
-          back={composeReturn.navigation === "runs" ? { to: composeReturn.to, destination: "AI結果の詳細" } : { to: "/", destination: "ホーム" }}
+          back={composeReturn.navigation === "runs" ? { destination: "AI結果の詳細", to: composeReturn.to } : { destination: "ホーム" }}
           title={["メール返信を", "整える"]}
           lede="受信メールと返信の要点を確認し、件名と本文の下書きを整えます。"
           notice={{

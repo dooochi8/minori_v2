@@ -26,7 +26,7 @@ export default function ImagePrep() {
     gardenStatus={shellGardenStatus(gardens.state)} onUserAction={session.recordActivity}>
     <div className="file-upload-page">
       <header className="settings-heading">
-        <BackLink to="/" destination="ホーム" />
+        <BackLink destination="ホーム" />
         <p className="eyebrow">画像</p><h1><PhraseText phrases={["画像を", "準備する"]} /></h1>
         <p>{IMAGE_PREP_PURPOSE}</p>
       </header>

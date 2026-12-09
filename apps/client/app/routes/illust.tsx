@@ -66,7 +66,7 @@ export default function Illust() {
     >
       <div className="illust-compose-page">
         <ComposeHeading
-          back={{ to: "/", destination: "ホーム" }}
+          back={{ destination: "ホーム" }}
           title={["イラストを", "整える"]}
           lede="内容と画風を入力して、イラストの下書きを整えます。"
           notice={{

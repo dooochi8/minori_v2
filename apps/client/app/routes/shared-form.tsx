@@ -45,7 +45,7 @@ export default function SharedFormRoute() {
 
   return (
     <main className="shared-form-page">
-      <BackLink to="/" destination="ホーム" />
+      <BackLink destination="ホーム" />
       <h1><PhraseText phrases={["フォームの", "共通画面"]} /></h1>
       <p>入力、個人情報の確認、実行中、下書きを同じ部品で示します。版と共有はこの画面の中だけに残し、サーバへは保存しません。送信はしません。</p>
       <fieldset className="shared-form-samples">

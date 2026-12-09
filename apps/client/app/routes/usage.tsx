@@ -65,7 +65,7 @@ export default function Usage() {
       onUserAction={session.recordActivity}>
       <div className="usage-page">
         <header className="settings-heading">
-          <BackLink to="/settings" destination="設定" />
+          <BackLink destination="設定" />
           <h1>利用状況</h1>
           <p>{MANAGER_ROLES_LABEL}向けに、当月の利用枠と原価の記録を表示します。</p>
         </header>

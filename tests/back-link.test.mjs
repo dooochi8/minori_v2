@@ -23,24 +23,24 @@ function render(props) {
   return renderElement(createElement(BackLink, props));
 }
 
-test("戻るリンクは行き先の名前から「← 〇〇へ戻る」を作り、共通のクラスで描く", () => {
-  for (const [to, destination] of [["/", "ホーム"], ["/settings", "設定"], ["/runs", "AI結果の一覧"], ["/shared", "園の共有"]]) {
-    const html = render({ to, destination });
+test("戻るリンクは行き先の名前から「← 〇〇へ戻る」を作り、行き先のパスは部品の表で決める", () => {
+  for (const [destination, path] of [["ホーム", "/"], ["設定", "/settings"], ["AI結果の一覧", "/runs"], ["園の共有", "/shared"]]) {
+    const html = render({ destination });
     assert.match(html, /^<a [^>]*class="back-link"/u, destination);
-    assert.match(html, new RegExp(`href="${to}"`, "u"), destination);
+    assert.match(html, new RegExp(`href="${path}"`, "u"), destination);
     assert.match(html, new RegExp(`>← ${destination}へ戻る</a>$`, "u"), destination);
   }
 });
 
-test("戻るリンクの行き先のURLはそのまま href に出る", () => {
-  const html = render({ to: "/runs/run%2F1?organizationId=garden%261", destination: "AI結果の詳細" });
+test("AI結果の詳細へ戻るリンクだけは受け取ったURLをそのまま href に出す", () => {
+  const html = render({ destination: "AI結果の詳細", to: "/runs/run%2F1?organizationId=garden%261" });
   assert.match(html, /href="\/runs\/run%2F1\?organizationId=garden%261"/u);
   assert.match(html, />← AI結果の詳細へ戻る</u);
 });
 
 test("AI App の見出しは戻るリンクを共通の部品で見出しの前に描く", () => {
   const html = renderElement(createElement(ComposeHeading, {
-    back: { to: "/runs/run-1", destination: "AI結果の詳細" },
+    back: { destination: "AI結果の詳細", to: "/runs/run-1" },
     title: ["メール返信を", "整える"],
     lede: "説明",
     notice: { summary: "注意", details: "詳細" },
@@ -71,7 +71,7 @@ test("ガードは古い戻るリンクの書き方を捕まえる", () => {
   for (const [file, source] of [
     ["back-link.tsx", '<Link className="back-link" to={to}>← {destination}へ戻る</Link>'],
     ["shared-form/components.tsx", 'dispatch({ type: "back" })'],
-    ["routes/usage.tsx", '<BackLink to="/settings" destination="設定" />'],
+    ["routes/usage.tsx", '<BackLink destination="設定" />'],
   ]) assert.deepEqual(backLinkViolations(file, source), [], source);
 });
 

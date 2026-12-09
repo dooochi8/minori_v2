@@ -1,8 +1,23 @@
 import { Link } from "react-router";
 import "./back-link.css";
 
-export type BackLinkDestination = "ホーム" | "設定" | "AI結果の一覧" | "AI結果の詳細" | "園の共有";
+type FixedBackLinkDestination = "ホーム" | "設定" | "AI結果の一覧" | "園の共有";
 
-export function BackLink({ to, destination }: { readonly to: string; readonly destination: BackLinkDestination }) {
-  return <Link className="back-link" to={to}>← {destination}へ戻る</Link>;
+export type BackLinkTarget =
+  | { readonly destination: FixedBackLinkDestination }
+  | { readonly destination: "AI結果の詳細"; readonly to: string };
+
+const FIXED_BACK_LINK_PATHS: { readonly [Destination in FixedBackLinkDestination]: string } = {
+  ホーム: "/",
+  設定: "/settings",
+  AI結果の一覧: "/runs",
+  園の共有: "/shared",
+};
+
+function backLinkPath(target: BackLinkTarget): string {
+  return target.destination === "AI結果の詳細" ? target.to : FIXED_BACK_LINK_PATHS[target.destination];
+}
+
+export function BackLink(target: BackLinkTarget) {
+  return <Link className="back-link" to={backLinkPath(target)}>← {target.destination}へ戻る</Link>;
 }
