@@ -5,7 +5,6 @@
     { "operation": "POST /conversations/{conversationId}/turns", "reason": "会話 API は未実装。" },
     { "operation": "GET /conversations/{conversationId}/messages", "reason": "会話 API は未実装。" },
     { "operation": "POST /ai-runs/{runId}/cancel", "reason": "実行の取消 API は未実装。" },
-    { "operation": "GET /artifacts/{artifactId}", "reason": "成果物1件の取得 API は未実装。" },
     { "operation": "POST /feedback", "reason": "フィードバック API は未実装。" },
     { "operation": "POST /support-access-grants", "reason": "サポート閲覧許可 API は未実装。" },
     { "operation": "DELETE /support-access-grants/{grantId}", "reason": "サポート閲覧許可 API は未実装。" },

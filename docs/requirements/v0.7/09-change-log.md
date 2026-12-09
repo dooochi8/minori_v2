@@ -91,6 +91,8 @@ CR-012：理由は、HIRANO-566 で実装した履歴一覧のサーバー側の
 
 CR-013：理由は、HIRANO-567 で保持期間の変更を実装するにあたり、設定画面が現在の日数と予約中の変更を読むAPIと、受け入れ条件の「何件が・いつ削除対象になるか」を示す応答が04に無かったこと。対応（2026-12-03、HIRANO-567 の実装時の追記）は、getRetentionの追加とpreview応答の拡張。影響は04のretention-policyの3操作と、APIと設定画面。v0.6は変更しない。2026-12-05（HIRANO-567、本人決定の反映）：発効を cron trigger で保証し、延長を既存データへ適用し、下書きの起算日を06に明記した。04のpreviewの説明を延長に合わせて直した。
 
+CR-014：理由は、HIRANO-605 で getArtifact を実装するにあたり、04の「そのArtifactを含む共有の可視範囲にいる人」を判定できなかったこと。共有（shared_artifacts）は下書きの本文を写したsnapshotで、元のArtifactを指す列を持たない。共有されるのは編集後の下書きなので、共有を理由に元のArtifact（AIの原文）を返すと、共有していない原文を他の人へ見せることになる。判断（2026-12-09、本人）は、getArtifactを本人のArtifactだけを返す取得口にし、本人以外は共有されていても404とし、共有された内容は既存のgetShareで読むこと。あわせて、同じ取得口群に揃えて04のgetArtifactにTextOrganizationScope（`X-Minori-Organization-Id`）を足し、本人の画像のArtifact（kind: image、file_id）も同じ口で返す。影響は04のgetArtifactとAPI。migration、画面、v0.6は変えない。
+
 2026-10-10：listMembersへ404を足し、一覧上限128は※提案値のまま維持し、証跡検査の読み取り先をv0.7へ移した（D-3-6、D-3-7、D-1-5）。未検証結果を合格済みとしない。この改訂の作成時、`./scripts/linear` は実行環境に無く、Linear Issueは未起票である。
 
 2026-10-16：unlimited（chat、画面名 minori AI、`/ai/unlimited`）は将来の候補。直近はやらない（HIRANO-477）。core6の表の行、T-FEAT-05、D-9-2、04の会話APIは残す。REQ-APP-02の直近の検証順から外す。G2、ベータ合格、T-APP-02の直近は mail、seisaku、nurie、illust、youroku の5機能。以前の文言「6機能」「外部ベータは6機能」は履歴。直近の信頼性試験はテキスト3App（mail、seisaku、youroku）各500回程度、画像2App（nurie、illust）各100回程度。以前の計画はテキスト4App各500回程度。mail、seisaku、nurie、illust、yourokuの機能記述は変えない。v0.6とアプリケーションコードは変えない。Issueの状態は変えない。SHA256SUMS.txt と requirements-index.json の T-APP-02 を同じ内容へ合わせる。

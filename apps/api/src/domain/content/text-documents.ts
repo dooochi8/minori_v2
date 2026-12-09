@@ -43,6 +43,10 @@ interface ShareRow {
 interface IdempotencyRow { payload_fingerprint: string; response_json: string; response_status: 200 | 201; retention_expires_at: string }
 export interface TextMutationReply { readonly body: unknown; readonly status: 200 | 201 }
 export interface ShareCursor { readonly createdAt: string; readonly id: string }
+export type ArtifactView =
+  | { readonly id: string; readonly organization_id: string; readonly kind: "text"; readonly content: string; readonly file_id: null }
+  | { readonly id: string; readonly organization_id: string; readonly kind: "image"; readonly content: null; readonly file_id: string | null };
+interface OwnedArtifact { readonly organizationId: string; readonly view: ArtifactView | null }
 
 function fail(status: TextDocumentsError["status"], code: string): never {
   throw new TextDocumentsError(status, code);
@@ -56,6 +60,19 @@ function textVersionFromRow(row: unknown): TextVersion | null {
   const { version, text, saved_at: savedAt } = row;
   if (typeof version !== "number" || typeof text !== "string" || typeof savedAt !== "string") return null;
   return { version, text, saved_at: savedAt };
+}
+function ownedArtifactFromRow(row: unknown): OwnedArtifact | null {
+  if (typeof row !== "object" || row === null || !("id" in row) || !("organization_id" in row) || !("kind" in row) ||
+    !("content" in row) || !("file_id" in row) || !("feature_id" in row)) return null;
+  const { id, organization_id: organizationId, kind, content, file_id: fileId, feature_id: featureId } = row;
+  if (typeof id !== "string" || typeof organizationId !== "string") return null;
+  if (kind === "image" && content === null && (fileId === null || typeof fileId === "string")) {
+    return { organizationId, view: { id, organization_id: organizationId, kind, content, file_id: fileId } };
+  }
+  if (kind !== "text" || typeof content !== "string" || fileId !== null) return null;
+  if (!isTextFeatureId(featureId)) return { organizationId, view: null };
+  if (decodeTextDraft(featureId, content) === null) fail(503, "CONTENT_UNAVAILABLE");
+  return { organizationId, view: { id, organization_id: organizationId, kind, content, file_id: fileId } };
 }
 function share(row: ShareRow, viewer: ShareViewer): TextShare {
   if (!isTextFeatureId(row.feature_id) || decodeTextDraft(row.feature_id, row.text) === null) fail(503, "CONTENT_UNAVAILABLE");
@@ -177,6 +194,40 @@ export class TextDocumentsRepository {
     if (!isTextFeatureId(row.feature_id)) fail(400, "TEXT_FEATURE_REQUIRED");
     if (decodeTextDraft(row.feature_id, row.text) === null) fail(503, "CONTENT_UNAVAILABLE");
     return row;
+  }
+
+  private ownedArtifactStatement(artifactId: string, userId: string): D1PreparedStatement {
+    return this.database.prepare(`SELECT rr.result_reference AS id, rr.organization_id, 'text' AS kind, rr.content, NULL AS file_id, r.feature_id
+      FROM ai_run_results rr JOIN ai_runs r ON r.id = rr.run_id
+      WHERE rr.result_reference = ?1 AND rr.user_id = ?2 AND r.user_id = rr.user_id
+        AND r.organization_id = rr.organization_id AND r.result_reference = rr.result_reference
+        AND r.status = 'succeeded' AND r.settlement_status IN ('settled', 'reconciliation_pending')
+        AND ${liveConversationRow("rr", "?3")}
+      UNION ALL
+      SELECT ar.id, ar.organization_id, 'image' AS kind, NULL AS content, ar.file_id, r.feature_id
+      FROM artifacts ar JOIN ai_runs r ON r.id = ar.run_id
+      WHERE ar.id = ?1 AND ar.user_id = ?2 AND ar.kind = 'image' AND r.user_id = ar.user_id
+        AND r.organization_id = ar.organization_id AND r.result_reference = ar.id
+        AND r.status = 'succeeded' AND r.settlement_status IN ('settled', 'reconciliation_pending')
+        AND ar.retention_expires_at > ?3
+      LIMIT 2`).bind(artifactId, userId, this.now);
+  }
+
+  private ownedArtifact(rows: readonly unknown[] | undefined): OwnedArtifact {
+    const [row] = rows ?? [];
+    if (rows?.length !== 1) fail(404, "CONTENT_NOT_FOUND");
+    const artifact = ownedArtifactFromRow(row);
+    if (artifact === null) fail(503, "CONTENT_UNAVAILABLE");
+    return artifact;
+  }
+
+  async getArtifact(artifactId: string): Promise<ArtifactView> {
+    const located = await this.ownedArtifactStatement(artifactId, this.principal.userId).all();
+    const auth = await this.authorization(this.ownedArtifact(located.results).organizationId);
+    const results = await this.protectedBatch(auth, [this.ownedArtifactStatement(artifactId, auth.userId)]);
+    const { view } = this.ownedArtifact(results[0]?.results);
+    if (view === null) fail(404, "CONTENT_NOT_FOUND");
+    return view;
   }
 
   private async ownedDraft(draftId: string): Promise<DraftRow> {

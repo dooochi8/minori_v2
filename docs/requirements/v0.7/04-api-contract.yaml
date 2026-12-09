@@ -1095,10 +1095,12 @@ paths:
         schema:
           type: string
   /artifacts/{artifactId}:
+    parameters:
+    - $ref: '#/components/parameters/TextOrganizationScope'
     get:
       operationId: getArtifact
       summary: Artifact取得
-      description: 本人、またはそのArtifactを含む共有の可視範囲にいる人だけ。チャットの回答はこの資源にしない（D-9-2）。範囲外は404。未実装。
+      description: 本人のArtifactだけ（テキストはcontent、画像はfile_id）。本人以外は、共有されていても404。共有された内容はsnapshotで、getShareで読む（CR-014）。他園・退園後・保持期限切れ・存在しないものも404。チャットの回答はこの資源にしない（D-9-2）。
       parameters:
       - name: artifactId
         in: path
