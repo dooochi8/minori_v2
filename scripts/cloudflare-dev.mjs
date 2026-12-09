@@ -135,7 +135,7 @@ export function resolveWranglerEntry() {
   return path.resolve(path.dirname(manifestPath), manifest.bin.wrangler);
 }
 
-function runWranglerRead(args, accountId, wranglerEntry = resolveWranglerEntry()) {
+function runWranglerRead(wranglerEntry, args, accountId) {
   return new Promise((resolve, reject) => {
     const child = execFile(process.execPath, [wranglerEntry, ...args], {
       cwd: apiDirectory,
@@ -162,10 +162,7 @@ async function readJson(runReadCommand, args, accountId) {
 
 export async function assertDeployReady(
   filePath = configPath,
-  {
-    wranglerEntry,
-    runReadCommand = (args, accountId) => runWranglerRead(args, accountId, wranglerEntry),
-  } = {},
+  { wranglerEntry, runReadCommand } = {},
 ) {
   const config = await loadDevelopmentConfig(filePath);
   const { database } = validateDevelopmentConfig(config, { requireResolvedIds: true });
@@ -191,15 +188,16 @@ export async function assertDeployReady(
   assert(new Set(migrations.map((name) => Number.parseInt(name, 10))).size === migrations.length,
     "ローカルmigrationの番号が重複しています");
 
+  const readCommand = runReadCommand ?? runWranglerRead.bind(null, wranglerEntry ?? resolveWranglerEntry());
   const targetArgs = ["--config", path.resolve(filePath), "--env", developmentContract.environment];
-  const secrets = await readJson(runReadCommand, ["secret", "list", "--format", "json", ...targetArgs], config.account_id);
+  const secrets = await readJson(readCommand, ["secret", "list", "--format", "json", ...targetArgs], config.account_id);
   assert(Array.isArray(secrets) && secrets.every((secret) => typeof secret?.name === "string"), "Secret一覧の応答形式が不正です");
   for (const name of developmentContract.requiredSecrets) {
     assert(secrets.some((secret) => secret.name === name && secret.type === "secret_text"), `必須Secretが未登録です: ${name}`);
   }
 
   // `d1 migrations list` initializes a table; use a read-only SELECT instead.
-  const result = await readJson(runReadCommand, [
+  const result = await readJson(readCommand, [
     "d1", "execute", database.database_name, "--remote", "--json", "--command",
     `SELECT name FROM "${migrationTable}" ORDER BY id`, ...targetArgs,
   ], config.account_id);
@@ -220,7 +218,7 @@ async function runWrangler(mode, filePath = configPath) {
     resolveWranglerEntry(),
     "deploy",
     "--config",
-    path.relative(apiDirectory, filePath),
+    path.resolve(filePath),
     "--env",
     developmentContract.environment,
   ];
