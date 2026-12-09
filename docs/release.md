@@ -2,7 +2,7 @@
 
 この文書は、何を「リリース」と呼ぶか、どこにタグを打つか、問題が出たときにどう戻すかを定める。完了範囲と Gate（G0〜G4）の正本は [07 配布・移行・完了条件](requirements/v0.7/07-release-migration.md)で、この文書は書き換えずに参照する。段階3（[factory.md](harness/factory.md)）の前提4は、この文書を指す。
 
-状態（2026-12-05 JST）: タグは Gate のタグだけを打つと決まった。Web と iOS のタグは deploy の手段が決まってから決める。タグはまだ1つもなく、Cloudflare への deploy も1回もしていない（[Cloudflare開発環境](cloudflare-development.md)）。以下の手順のうち、実際に確かめたものは「確認済み」、確かめていないものは「未確認」と書く。
+状態（2026-12-05 JST）: タグは Gate のタグだけを打つと決まった。Web と iOS のタグは deploy の手段が決まってから決める。タグはまだ1つもない。Cloudflare の開発環境へは 2026-12-09 JST に初回 deploy をした（[Cloudflare開発環境](cloudflare-development.md)）。以下の手順のうち、実際に確かめたものは「確認済み」、確かめていないものは「未確認」と書く。
 
 ## リリースの定義
 
@@ -41,8 +41,8 @@ Web の deploy と iOS の build のタグは、deploy の手段（手動の `wr
 
 - 戻し方の第一候補は、Wrangler の `rollback` で戻したい version を指定して戻すこと。[Cloudflare開発環境](cloudflare-development.md)と同じくリポジトリルートで `pnpm --filter @minori/api exec` を通して実行する（実行時のカレントディレクトリは `apps/api` になる）。戻し先の version-id は `pnpm --filter @minori/api exec wrangler deployments list --config wrangler.dev.jsonc --env development` で調べ、`pnpm --filter @minori/api exec wrangler rollback <version-id> --config wrangler.dev.jsonc --env development -m "<戻す理由>"` で戻す。Web のタグを決めた後は、戻した先のコミットとタグの対応もここに書く。
 - 第二候補は、戻したいコミットを revert した main を、通常の deploy 手順でもう一度 deploy すること。
-- 確認状況: **未確認**。deploy を1回もしていないので、どちらも実行していない。固定版の Wrangler 4.135.0 に `wrangler rollback [version-id]`（Worker の version を指定して戻す）があることは、`wrangler rollback --help` で確かめた（2026-11-27 と 2026-12-05。`[version-id]`、`--config`、`--env`、`-m` を受け付ける。`deployments list` は未実行）。実際に戻ること、`--config wrangler.dev.jsonc --env development` で対象を指定できること、Static Assets も一緒に戻るかは、初回の deploy 後に確かめてこの節を更新する。
-- deploy と rollback は Cloudflare への外部変更なので、AGENTS.md の既存の merge・deploy・実費利用の承認条件に従う。実行の前提（対象 account と権限の確認）は [Cloudflare開発環境](cloudflare-development.md)の「認証回復後の最短手順」を参照する。
+- 確認状況: **未確認**。開発環境への初回 deploy は 2026-12-09 に済んだが、`deployments list` と rollback はどちらもまだ実行していない。固定版の Wrangler 4.135.0 に `wrangler rollback [version-id]`（Worker の version を指定して戻す）があることは、`wrangler rollback --help` で確かめた（2026-11-27 と 2026-12-05。`[version-id]`、`--config`、`--env`、`-m` を受け付ける。`deployments list` は未実行）。実際に戻ること、`--config wrangler.dev.jsonc --env development` で対象を指定できること、Static Assets も一緒に戻るかは、確かめたらこの節を更新する。
+- deploy と rollback は Cloudflare への外部変更なので、AGENTS.md の既存の merge・deploy・実費利用の承認条件に従う。実行の前提（対象 account と権限の確認）は [Cloudflare開発環境](cloudflare-development.md)の「開発環境のdeploy手順」を参照する。
 
 ### D1（データベース）
 
