@@ -1937,7 +1937,7 @@ paths:
     get:
       operationId: getExport
       summary: Export結果の取得
-      description: 作成した本人だけ。配信のたびに、所属・役割・Session・保持期限・共有の解除を検査し直し、その時点で見えるデータだけを返す。各項目1000件・本文の合計8MBを超えるときは本文を読まずに409（EXPORT_TOO_LARGE）にし、配信の監査を残さない。受付後に退園・役割変更・再入園したら403。期限（expires_at）後・本人以外・存在しないものは404。本文はJobにもログにも保存せず、監査には範囲と形式だけを残す（CR-015）。own_historyは保持期限内の結果（テキストか画像ID）を持つ本人のRun・下書き・自分の共有、organization_managementは園・保持期間・メンバー・受け入れ待ちの招待・有効な共有で、職員の非共有の下書きや結果は含めない。
+      description: 作成した本人だけ。配信のたびに、所属・役割・Session・保持期限・共有の解除を検査し直し、その時点で見えるデータだけを返す。各項目1000件・本文の合計8MBを超えるときは本文を読まずに409（EXPORT_TOO_LARGE）にし、配信の監査を残さない。受付後に退園・所属停止・再入園したら403。organization_managementは受付後にownerでなくなっても403。期限（expires_at）後・本人以外・存在しないものは404。本文はJobにもログにも保存せず、監査には範囲と形式だけを残す（CR-015）。own_historyは保持期限内の結果（テキストか画像ID）を持つ本人のRun・下書き・自分の共有、organization_managementは園・保持期間・メンバー・受け入れ待ちの招待・有効な共有で、職員の非共有の下書きや結果は含めない。
       responses:
         '200':
           description: 書き出したファイル（Content-Disposition attachment）

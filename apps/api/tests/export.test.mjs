@@ -211,7 +211,7 @@ test('T-EXPORT-01: 園の管理データに招待と保持期間を入れ、短�
   const delivered = await call(`/exports/${(await create('organization_management', 'json', 'org-policy-key-00001')).body.id}`);
   assert.equal(delivered.status, 200, delivered.raw);
   assert.deepEqual(delivered.body.invitations, [{ email: 'new@example.test', role: 'member', expires_at: new Date(NOW + DAY).toISOString() }]);
-  assert.deepEqual(delivered.body.retention, { conversation_days: 365, pending_days: 30, pending_effective_at: new Date(NOW - 1).toISOString() });
+  assert.deepEqual(delivered.body.retention, { conversation_days: 30 }, '発効した短縮を保持期間として出す');
   assert.deepEqual(delivered.body.shared_artifacts.map((item) => item.id), ['share-org'], '短縮の発効で期限を過ぎた共有は入れない');
   assert.equal(delivered.body.members[0].role, 'owner', 'owner を先頭に並べる');
 });

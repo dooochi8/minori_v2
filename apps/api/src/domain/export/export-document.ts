@@ -1,4 +1,4 @@
-import { decodeTextDraftFields, isTextFeatureId, TEXT_FIELD_LABELS, type ExportFormat } from "@minori/contracts";
+import { decodeTextDraftFields, isTextFeatureId, TEXT_FIELD_LABELS, type ExportFormat, type TextFeatureId, type TextShareVisibility } from "@minori/contracts";
 
 export interface ExportedRun {
   readonly id: string;
@@ -12,7 +12,7 @@ export interface ExportedRun {
 export interface ExportedDraft {
   readonly id: string;
   readonly artifact_id: string;
-  readonly feature_id: string;
+  readonly feature_id: TextFeatureId;
   readonly revision: number;
   readonly text: string;
   readonly updated_at: string;
@@ -20,8 +20,8 @@ export interface ExportedDraft {
 
 export interface ExportedOwnShare {
   readonly id: string;
-  readonly feature_id: string;
-  readonly visibility: string;
+  readonly feature_id: TextFeatureId;
+  readonly visibility: TextShareVisibility;
   readonly text: string;
   readonly created_at: string;
 }
@@ -29,9 +29,13 @@ export interface ExportedOwnShare {
 export interface ExportedMember {
   readonly name: string;
   readonly email: string;
-  readonly role: string;
-  readonly status: string;
+  readonly role: "owner" | "admin" | "member";
+  readonly status: "active" | "suspended";
 }
+
+export type ExportedAuthor =
+  | Readonly<{ kind: "active"; name: string }>
+  | Readonly<{ kind: "left" | "deleted"; name: null }>;
 
 export interface ExportedInvitation {
   readonly email: string;
@@ -41,12 +45,12 @@ export interface ExportedInvitation {
 
 export interface ExportedOrganizationShare {
   readonly id: string;
-  readonly feature_id: string;
-  readonly visibility: string;
+  readonly feature_id: TextFeatureId;
+  readonly visibility: TextShareVisibility;
   readonly text: string;
   readonly created_at: string;
   readonly retention_expires_at: string;
-  readonly author: Readonly<{ kind: string; name: string | null }>;
+  readonly author: ExportedAuthor;
 }
 
 export interface OwnHistoryExport {
@@ -63,7 +67,7 @@ export interface OrganizationManagementExport {
   readonly organization_id: string;
   readonly generated_at: string;
   readonly organization: Readonly<{ id: string; name: string }>;
-  readonly retention: Readonly<{ conversation_days: number; pending_days: number | null; pending_effective_at: string | null }>;
+  readonly retention: Readonly<{ conversation_days: number }>;
   readonly members: readonly ExportedMember[];
   readonly invitations: readonly ExportedInvitation[];
   readonly shared_artifacts: readonly ExportedOrganizationShare[];
@@ -125,6 +129,14 @@ function ownHistoryMarkdown(document: OwnHistoryExport): string {
   return `${lines.join("\n")}\n`;
 }
 
+function authorLabel(author: ExportedAuthor): string {
+  switch (author.kind) {
+    case "active": return inline(author.name);
+    case "left": return "退園したメンバー";
+    case "deleted": return "削除されたアカウント";
+  }
+}
+
 function organizationManagementMarkdown(document: OrganizationManagementExport): string {
   const { retention } = document;
   const lines = [
@@ -134,9 +146,6 @@ function organizationManagementMarkdown(document: OrganizationManagementExport):
     `- 作成日時 (UTC): ${document.generated_at}`,
     `- 会話の保持期間: ${retention.conversation_days}日`,
   ];
-  if (retention.pending_days !== null && retention.pending_effective_at !== null) {
-    lines.push(`- 予約中の変更: ${retention.pending_days}日（${retention.pending_effective_at} から）`);
-  }
   lines.push("", `## メンバー（${document.members.length}人）`, "");
   for (const member of document.members) {
     lines.push(`- ${inline(member.name)} <${inline(member.email)}>・${inline(member.role)}・${inline(member.status)}`);
@@ -147,7 +156,7 @@ function organizationManagementMarkdown(document: OrganizationManagementExport):
   }
   lines.push("", `## 共有された内容（${document.shared_artifacts.length}件）`);
   for (const share of document.shared_artifacts) {
-    const author = share.author.kind === "active" && share.author.name !== null ? inline(share.author.name) : share.author.kind === "left" ? "退園したメンバー" : "削除されたアカウント";
+    const author = authorLabel(share.author);
     lines.push("", `### ${inline(share.feature_id)}・${share.created_at}`, "", `- 共有ID: ${inline(share.id)}`, `- 作成者: ${author}`, `- 公開範囲: ${inline(share.visibility)}`, `- 保持期限: ${share.retention_expires_at}`, ...textBlock(share.feature_id, share.text));
   }
   return `${lines.join("\n")}\n`;

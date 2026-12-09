@@ -1,4 +1,4 @@
-import type { ExportFormat, ExportScope } from "@minori/contracts";
+import { EXPORT_LIMIT_LABEL, type ExportFormat, type ExportScope } from "@minori/contracts";
 import { useRef, useState, type RefObject } from "react";
 
 import { requestExport, type ExportFailure, type ExportedFile } from "./model";
@@ -12,7 +12,7 @@ type Step =
 
 const FAILURE_MESSAGES: Readonly<Record<Exclude<ExportFailure, "signed_out">, string>> = {
   forbidden: "この園のデータを書き出す権限がありません。",
-  too_large: "書き出す量が上限（各項目1000件・本文の合計8MB）を超えているため、作れませんでした。",
+  too_large: `書き出す量が上限（${EXPORT_LIMIT_LABEL}）を超えているため、作れませんでした。`,
   authorization_changed: "所属や権限が変わりました。画面を開き直してください。",
   expired: "書き出しの期限が切れたか、見つかりませんでした。もう一度お試しください。",
   unavailable: "書き出せませんでした。時間をおいてもう一度お試しください。",

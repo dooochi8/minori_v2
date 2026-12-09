@@ -1,7 +1,5 @@
 import { decodeTextDraft, isTextFeatureId, TEXT_FIELD_LABELS, TEXT_FIELDS } from "@minori/contracts";
 
-export { TEXT_FIELD_LABELS } from "@minori/contracts";
-
 export interface TextResultSection {
   readonly field: string;
   readonly label: string;
