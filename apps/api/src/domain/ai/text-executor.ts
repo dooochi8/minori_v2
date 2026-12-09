@@ -1,12 +1,18 @@
-import { isTextFeatureId, TEXT_CONTENT_MAX_BYTES, type TextFeatureId } from "@minori/contracts";
+import { TEXT_CONTENT_MAX_BYTES, TEXT_FEATURE_IDS } from "@minori/contracts";
+import { executeGeki } from "./geki-run.js";
 import { executeMailReply } from "./mail-run.js";
 import { executeSeisaku } from "./seisaku-run.js";
 import { executeYouroku } from "./youroku-run.js";
 import { normalizeProviderResult, PROVIDER_PERMANENT_ERROR_CODES, REPAIRABLE_FAILURE_REASONS, type ProviderAdapter, type ProviderResult } from "./provider.js";
 
-export { isTextFeatureId };
+export const TEXT_RUN_FEATURE_IDS = [...TEXT_FEATURE_IDS, "geki"] as const;
+export type TextRunFeatureId = (typeof TEXT_RUN_FEATURE_IDS)[number];
+export function isTextRunFeatureId(value: unknown): value is TextRunFeatureId {
+  return typeof value === "string" && TEXT_RUN_FEATURE_IDS.some((id) => id === value);
+}
+const TEXT_RUN_EXECUTORS = { mail: executeMailReply, seisaku: executeSeisaku, youroku: executeYouroku, geki: executeGeki } as const satisfies Record<TextRunFeatureId, unknown>;
 export async function executeTextFeature(options: {
-  readonly featureId: TextFeatureId; readonly runId: string; readonly body: unknown;
+  readonly featureId: TextRunFeatureId; readonly runId: string; readonly body: unknown;
   readonly provider: ProviderAdapter; readonly attemptNumber: 1 | 2; readonly signal?: AbortSignal;
 }): Promise<ProviderResult> {
   let observed: ProviderResult | undefined;
@@ -20,8 +26,7 @@ export async function executeTextFeature(options: {
       return observed;
     },
   };
-  const execute = options.featureId === "mail" ? executeMailReply : options.featureId === "seisaku" ? executeSeisaku : executeYouroku;
-  const result = await execute({ runId: options.runId, body: options.body, provider });
+  const result = await TEXT_RUN_EXECUTORS[options.featureId]({ runId: options.runId, body: options.body, provider });
   const metadata = observed?.providerRequestId === undefined ? {} : { providerRequestId: observed.providerRequestId };
   switch (result.kind) {
     case "completed":

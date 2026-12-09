@@ -7,6 +7,7 @@ export const FEATURES = {
   illust: { test_id: "T-FEAT-04", media: "image", active: true },
   unlimited: { test_id: "T-FEAT-05", media: "text", active: false },
   youroku: { test_id: "T-FEAT-06", media: "text", active: true },
+  geki: { test_id: "T-FEAT-07", media: "text", active: true },
 };
 export const AXES = {
   text: ["purpose", "factuality", "completeness", "readability", "age_fit"],
