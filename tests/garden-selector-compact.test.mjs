@@ -22,7 +22,7 @@ test("園が1つなら、見出しも切替もない1行で園名と役割だけ
   assert.match(html, /aria-label="所属する園"/u);
   assert.match(html, /表示中の園/u);
   assert.match(html, /<strong>さくら園<\/strong>/u);
-  assert.match(html, /owner/u);
+  assert.match(html, /<span>園長（管理者）<\/span>/u);
   assert.doesNotMatch(html, /aria-live/u);
   assert.doesNotMatch(html, /園を選択してください/u);
   assert.doesNotMatch(html, /<select/u);
@@ -37,7 +37,7 @@ test("園が複数なら、これまでどおり見出しつきのカードで�
   assert.match(html, /利用する園を選択/u);
   assert.match(html, /<option value="org-sakura">さくら園<\/option>/u);
   assert.match(html, /<option value="org-momiji" selected="">もみじ園<\/option>/u);
-  assert.match(html, /member/u);
+  assert.match(html, /<span>職員<\/span>/u);
 });
 
 test("読み込み中は、園の数が分かる前なので1行で出す", () => {

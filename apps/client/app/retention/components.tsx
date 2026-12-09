@@ -2,6 +2,7 @@ import type { ConversationRetentionDays, RetentionPolicy, RetentionPreview } fro
 import { useState } from "react";
 
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
+import { ROLE_LABELS } from "../role-labels";
 import {
   cancelRetentionChange,
   fetchRetentionPolicy,
@@ -24,7 +25,7 @@ type Step =
   | Readonly<{ kind: "failed"; message: string }>;
 
 const FAILURE_MESSAGES: Readonly<Record<Exclude<RetentionFailure, "signed_out">, string>> = {
-  forbidden: "保持期間を変更できるのは園のownerだけです。",
+  forbidden: `保持期間を変更できるのは${ROLE_LABELS.owner}だけです。`,
   conflict: "保持期間の設定が更新されていたため、表示を更新しました。内容を確認してから、もう一度お試しください。",
   pending: "すでに予約中の変更があります。取り消してから、もう一度お試しください。",
   applying: "前の変更を既存のデータに適用しています。しばらくしてから、もう一度お試しください。",
@@ -125,7 +126,7 @@ export function RetentionSettingsCard({ organizationId, gardenName, onUnauthoriz
       <div>
         <p className="step-label">RETENTION</p>
         <h2 id="retention-settings-title">会話の保持期間</h2>
-        <p>{gardenName}の文章のAI結果・下書き・共有を保存する期間です。変更できるのはownerだけで、予約から7日後に発効します。変更は既存のデータにも適用します。長くしても、削除済みのデータは戻りません。</p>
+        <p>{gardenName}の文章のAI結果・下書き・共有を保存する期間です。変更できるのは{ROLE_LABELS.owner}だけで、予約から7日後に発効します。変更は既存のデータにも適用します。長くしても、削除済みのデータは戻りません。</p>
         {load.kind === "loading" ? <p className="settings-note" role="status">保持期間を確認しています…</p> : null}
         {load.kind === "unavailable" ? (
           <div className="retention-panel">
@@ -187,7 +188,7 @@ export function RetentionSettingsCard({ organizationId, gardenName, onUnauthoriz
                 )}
               </div>
             ) : (
-              <p className="settings-note">保持期間を変更できるのは園のownerだけです。</p>
+              <p className="settings-note">保持期間を変更できるのは{ROLE_LABELS.owner}だけです。</p>
             )}
           </div>
         ) : null}
