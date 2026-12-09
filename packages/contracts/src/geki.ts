@@ -1,4 +1,4 @@
-import { TEXT_CONTENT_MAX_BYTES } from "./text-generation.js";
+import { parseTextDraftJson } from "./text-generation.js";
 
 export const GEKI_TEXT_MAX_LENGTH = 4096;
 
@@ -76,15 +76,6 @@ export interface GekiFixture {
   readonly draft: GekiDraft;
 }
 
-export type GekiInputField =
-  | "request"
-  | "grade"
-  | "theme"
-  | "children_count"
-  | "script_length"
-  | "cast_request"
-  | "notes";
-
 export type GekiInputParse =
   | { readonly kind: "accepted"; readonly value: GekiInput }
   | { readonly kind: "rejected"; readonly field: GekiInputField };
@@ -99,10 +90,10 @@ export type GekiOutputParse =
   | { readonly kind: "schema_invalid" };
 
 export interface GekiInputWire {
-  readonly grade: string;
+  readonly grade: GekiGrade;
   readonly theme: string;
   readonly children_count: number;
-  readonly script_length: string;
+  readonly script_length: GekiScriptLength;
   readonly cast_request?: string;
   readonly notes?: string;
 }
@@ -118,7 +109,7 @@ const optionalTextSchema = {
   maxLength: GEKI_TEXT_MAX_LENGTH,
 } as const;
 
-const childrenCountSchema = {
+const headcountSchema = {
   type: "integer",
   minimum: GEKI_CHILDREN_MIN,
   maximum: GEKI_CHILDREN_MAX,
@@ -133,7 +124,7 @@ export const GEKI_INPUT_SCHEMA = {
   properties: {
     grade: { type: "string", enum: GEKI_GRADES },
     theme: textSchema,
-    children_count: childrenCountSchema,
+    children_count: headcountSchema,
     script_length: { type: "string", enum: GEKI_SCRIPT_LENGTHS },
     cast_request: optionalTextSchema,
     notes: optionalTextSchema,
@@ -159,7 +150,7 @@ export const GEKI_OUTPUT_SCHEMA = {
         required: ["role", "count", "description"],
         properties: {
           role: textSchema,
-          count: childrenCountSchema,
+          count: headcountSchema,
           description: textSchema,
         },
       },
@@ -204,6 +195,8 @@ export const GEKI_OUTPUT_SCHEMA = {
     },
   },
 } as const;
+
+export type GekiInputField = "request" | keyof typeof GEKI_INPUT_SCHEMA.properties;
 
 const INPUT_KEYS = new Set<string>(Object.keys(GEKI_INPUT_SCHEMA.properties));
 
@@ -300,6 +293,17 @@ export function gekiInputToWire(input: GekiInput): GekiInputWire {
   };
 }
 
+function parseList<T>(value: unknown, max: number, parseItem: (item: unknown) => T | null): T[] | null {
+  if (!Array.isArray(value) || value.length === 0 || value.length > max) return null;
+  const items: T[] = [];
+  for (const item of value) {
+    const parsed = parseItem(item);
+    if (parsed === null) return null;
+    items.push(parsed);
+  }
+  return items;
+}
+
 function parseCastRole(value: unknown): GekiCastRole | null {
   if (!isRecord(value) || !hasExactKeys(value, ["role", "count", "description"])) return null;
   const role = requiredText(value.role);
@@ -320,29 +324,38 @@ function parseLine(value: unknown): GekiLine | null {
 function parseScene(value: unknown): GekiScene | null {
   if (!isRecord(value) || !hasExactKeys(value, ["narration", "lines"])) return null;
   const narration = boundedText(value.narration);
-  if (narration === null || !Array.isArray(value.lines)) return null;
-  if (value.lines.length === 0 || value.lines.length > GEKI_LINES_PER_SCENE_MAX) return null;
-  const lines: GekiLine[] = [];
-  for (const item of value.lines) {
-    const line = parseLine(item);
-    if (line === null) return null;
-    lines.push(line);
-  }
+  const lines = parseList(value.lines, GEKI_LINES_PER_SCENE_MAX, parseLine);
+  if (narration === null || lines === null) return null;
   return { narration, lines };
 }
 
 function parseStagingNotes(value: unknown): GekiStagingNotes | null {
   if (!isRecord(value) || !hasExactKeys(value, GEKI_STAGING_FIELDS)) return null;
-  const props = boundedText(value.props);
-  const costumes = boundedText(value.costumes);
-  const songs = boundedText(value.songs);
-  const movement = boundedText(value.movement);
+  const props = requiredText(value.props);
+  const costumes = requiredText(value.costumes);
+  const songs = requiredText(value.songs);
+  const movement = requiredText(value.movement);
   if (props === null || costumes === null || songs === null || movement === null) return null;
   return { props, costumes, songs, movement };
 }
 
+function isBlankText(value: unknown): boolean {
+  return boundedText(value) === "";
+}
+
 function isEmptyList(value: unknown): boolean {
   return Array.isArray(value) && value.length === 0;
+}
+
+function isEmptyOutput(value: Record<string, unknown>): boolean {
+  const stagingNotes = value.staging_notes;
+  return isBlankText(value.title)
+    && isBlankText(value.synopsis)
+    && isEmptyList(value.cast)
+    && isEmptyList(value.scenes)
+    && isRecord(stagingNotes)
+    && hasExactKeys(stagingNotes, GEKI_STAGING_FIELDS)
+    && GEKI_STAGING_FIELDS.every((field) => isBlankText(stagingNotes[field]));
 }
 
 export function gekiCastingIssues(draft: GekiDraft, input: GekiInput): readonly GekiCastingIssue[] {
@@ -360,47 +373,16 @@ export function gekiCastingIssues(draft: GekiDraft, input: GekiInput): readonly 
 }
 
 export function parseGekiOutput(value: string): GekiOutputParse {
-  if (new TextEncoder().encode(value).byteLength > TEXT_CONTENT_MAX_BYTES) return { kind: "schema_invalid" };
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(value);
-  } catch {
-    return { kind: "schema_invalid" };
-  }
+  const parsed = parseTextDraftJson(value);
   if (!isRecord(parsed) || !hasExactKeys(parsed, GEKI_OUTPUT_FIELDS)) return { kind: "schema_invalid" };
-  const title = boundedText(parsed.title);
-  const synopsis = boundedText(parsed.synopsis);
+  if (isEmptyOutput(parsed)) return { kind: "empty" };
+  const title = requiredText(parsed.title);
+  const synopsis = requiredText(parsed.synopsis);
+  const cast = parseList(parsed.cast, GEKI_CHILDREN_MAX, parseCastRole);
+  const scenes = parseList(parsed.scenes, GEKI_SCENES_MAX, parseScene);
   const stagingNotes = parseStagingNotes(parsed.staging_notes);
-  if (title === null || synopsis === null || stagingNotes === null) return { kind: "schema_invalid" };
-  const stagingTexts = GEKI_STAGING_FIELDS.map((field) => stagingNotes[field]);
-  if (
-    title.length === 0
-    && synopsis.length === 0
-    && isEmptyList(parsed.cast)
-    && isEmptyList(parsed.scenes)
-    && stagingTexts.every((text) => text.length === 0)
-  ) {
-    return { kind: "empty" };
-  }
-  if (title.length === 0 || synopsis.length === 0) return { kind: "schema_invalid" };
-  if (stagingTexts.some((text) => text.length === 0)) return { kind: "schema_invalid" };
-  if (!Array.isArray(parsed.cast) || parsed.cast.length === 0 || parsed.cast.length > GEKI_CHILDREN_MAX) {
+  if (title === null || synopsis === null || cast === null || scenes === null || stagingNotes === null) {
     return { kind: "schema_invalid" };
-  }
-  if (!Array.isArray(parsed.scenes) || parsed.scenes.length === 0 || parsed.scenes.length > GEKI_SCENES_MAX) {
-    return { kind: "schema_invalid" };
-  }
-  const cast: GekiCastRole[] = [];
-  for (const item of parsed.cast) {
-    const role = parseCastRole(item);
-    if (role === null) return { kind: "schema_invalid" };
-    cast.push(role);
-  }
-  const scenes: GekiScene[] = [];
-  for (const item of parsed.scenes) {
-    const scene = parseScene(item);
-    if (scene === null) return { kind: "schema_invalid" };
-    scenes.push(scene);
   }
   return { kind: "draft", draft: { title, synopsis, cast, scenes, staging_notes: stagingNotes } };
 }
@@ -601,10 +583,25 @@ export const GEKI_FIXTURES = [
           ],
         },
         {
+          narration: "足あとは、とちゅうで二つに分かれていました。",
+          lines: [
+            { role: "ゆきだるま", text: "こっちはうさぎの足あとだね。" },
+            { role: "こども", text: "ちいさいほうを、たどってみよう。" },
+            { role: "ことり", text: "わたしは、そらからさがしてみるね。" },
+          ],
+        },
+        {
           narration: "足あとは、大きな木のほうへ続いていました。",
           lines: [
             { role: "ことり", text: "木のねもとに、あかいものがみえるよ。" },
             { role: "こども", text: "あった。みんな、ありがとう。" },
+          ],
+        },
+        {
+          narration: "みんなで手をつないで、園へ帰りました。",
+          lines: [
+            { role: "ゆきだるま", text: "またあしたも、ゆきであそぼう。" },
+            { role: "こども", text: "うん。てぶくろ、もうなくさないよ。" },
           ],
         },
       ],
