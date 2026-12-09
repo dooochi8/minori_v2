@@ -20,7 +20,7 @@ test("園が1つなら、見出しも切替もない1行で園名と役割だけ
   const html = render({ kind: "ready", gardens: [SAKURA], selectedGardenId: SAKURA.id });
   assert.match(html, /garden-panel--compact/u);
   assert.match(html, /aria-label="所属する園"/u);
-  assert.match(html, /表示中の園/u);
+  assert.match(html, /<span class="garden-panel__label">表示中の園<\/span>/u);
   assert.match(html, /<strong>さくら園<\/strong>/u);
   assert.match(html, /<span>園長（管理者）<\/span>/u);
   assert.doesNotMatch(html, /aria-live/u);

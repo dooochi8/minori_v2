@@ -29,7 +29,7 @@ export function GardenSelector({ state, onSelect, onRetry }: GardenSelectorProps
     return (
       <section className="garden-panel garden-panel--compact" aria-label="所属する園">
         <p className="garden-panel__line">
-          <span>表示中の園</span>
+          <span className="garden-panel__label">表示中の園</span>
           <strong>{selectedGarden.name}</strong>
           <span>{ROLE_LABELS[selectedGarden.role]}</span>
         </p>
