@@ -1,12 +1,14 @@
 .back-link {
+  width: fit-content;
+  max-width: 100%;
   min-height: 2.75rem;
-  padding: 0.55rem 0;
-  display: inline-flex;
-  align-items: center;
-  margin-bottom: 0.9rem;
+  margin: calc(1.2em - 2.75rem) 0 0.9rem;
+  display: flex;
+  align-items: flex-end;
   color: var(--app-link);
   font-size: 0.8125rem;
   font-weight: 750;
+  line-height: 1.2;
   text-decoration: none;
 }
 
