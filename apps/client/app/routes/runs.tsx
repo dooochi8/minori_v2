@@ -9,6 +9,7 @@ import { AiResultMessage } from "../ai-results/components";
 import { FilteredHistory, HistoryFilterControls, useHistoryFilters } from "../ai-results/history-filters";
 import { useAiRunHistory } from "../ai-results/hooks";
 import { isAiRunHistoryPeriodValid } from "../ai-results/model";
+import { ExportPanel } from "../exports/export-panel";
 
 export function meta() {
   return [
@@ -61,12 +62,22 @@ export default function Runs() {
         </div>
 
         {gardens.state.kind === "ready" ? (
-          <RunsHistory
-            key={JSON.stringify([userId, selectedGardenId])}
-            organizationId={selectedGardenId}
-            userId={userId}
-            onUnauthorized={session.refresh}
-          />
+          <>
+            <RunsHistory
+              key={JSON.stringify([userId, selectedGardenId])}
+              organizationId={selectedGardenId}
+              userId={userId}
+              onUnauthorized={session.refresh}
+            />
+            <ExportPanel
+              key={JSON.stringify(["export", userId, selectedGardenId])}
+              organizationId={selectedGardenId}
+              scope="own_history"
+              title="自分の履歴を書き出す"
+              description="この園であなたが実行したAIの結果、下書き、自分が共有した内容をファイルに保存します。保持期限が切れたものは含まれません。"
+              onUnauthorized={session.refresh}
+            />
+          </>
         ) : null}
       </div>
     </AppFrame>

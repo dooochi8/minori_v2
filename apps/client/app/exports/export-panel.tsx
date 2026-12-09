@@ -1,0 +1,90 @@
+import type { ExportFormat, ExportScope } from "@minori/contracts";
+import { useState } from "react";
+
+import { requestExport, type ExportFailure, type ExportedFile } from "./model";
+import "./styles.css";
+
+type Step =
+  | Readonly<{ kind: "idle" }>
+  | Readonly<{ kind: "exporting" }>
+  | Readonly<{ kind: "done"; filename: string }>
+  | Readonly<{ kind: "failed"; message: string }>;
+
+const FAILURE_MESSAGES: Readonly<Record<Exclude<ExportFailure, "signed_out">, string>> = {
+  forbidden: "この園のデータを書き出す権限がありません。",
+  too_large: "書き出す量が多すぎるため、作れませんでした。",
+  expired: "書き出しの準備が間に合いませんでした。もう一度お試しください。",
+  unavailable: "書き出せませんでした。時間をおいてもう一度お試しください。",
+};
+
+const FORMAT_ORDER: readonly ExportFormat[] = ["markdown", "json"];
+
+const FORMAT_LABELS: Readonly<Record<ExportFormat, string>> = {
+  json: "JSON（ほかのアプリで読み込む）",
+  markdown: "Markdown（読みやすい文書）",
+};
+
+function save(file: ExportedFile): void {
+  const url = URL.createObjectURL(file.blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = file.filename;
+  link.rel = "noopener";
+  document.body.append(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+export function ExportPanel({ organizationId, scope, title, description, onUnauthorized }: {
+  readonly organizationId: string;
+  readonly scope: ExportScope;
+  readonly title: string;
+  readonly description: string;
+  readonly onUnauthorized: () => void;
+}) {
+  const [format, setFormat] = useState<ExportFormat>("markdown");
+  const [step, setStep] = useState<Step>({ kind: "idle" });
+  const titleId = `export-${scope}-title`;
+
+  async function start() {
+    setStep({ kind: "exporting" });
+    try {
+      const result = await requestExport(organizationId, scope, format, crypto.randomUUID());
+      if (result.kind === "ready") {
+        save(result.file);
+        setStep({ kind: "done", filename: result.file.filename });
+        return;
+      }
+      if (result.kind === "signed_out") {
+        setStep({ kind: "idle" });
+        onUnauthorized();
+        return;
+      }
+      setStep({ kind: "failed", message: FAILURE_MESSAGES[result.kind] });
+    } catch {
+      setStep({ kind: "failed", message: FAILURE_MESSAGES.unavailable });
+    }
+  }
+
+  return (
+    <section className="export-panel" aria-labelledby={titleId}>
+      <h2 id={titleId}>{title}</h2>
+      <p className="export-panel__description">{description}</p>
+      <fieldset className="export-panel__formats" disabled={step.kind === "exporting"}>
+        <legend>ファイルの形式</legend>
+        {FORMAT_ORDER.map((value) => (
+          <label key={value} className="export-panel__format">
+            <input type="radio" name={`export-${scope}-format`} value={value} checked={format === value} onChange={() => setFormat(value)} />
+            {FORMAT_LABELS[value]}
+          </label>
+        ))}
+      </fieldset>
+      <button className="secondary-button" type="button" disabled={step.kind === "exporting"} onClick={start}>
+        {step.kind === "exporting" ? "書き出しています…" : "書き出す"}
+      </button>
+      {step.kind === "done" ? <p className="export-panel__message" role="status">{step.filename} を保存しました。</p> : null}
+      {step.kind === "failed" ? <p className="form-message form-message--error" role="alert">{step.message}</p> : null}
+    </section>
+  );
+}

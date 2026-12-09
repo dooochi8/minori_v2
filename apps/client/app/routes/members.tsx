@@ -27,6 +27,7 @@ import {
 } from "../invitations/member-controls";
 import { useManagement, type ManagementState } from "../invitations/hooks";
 import { MANAGER_ROLES_LABEL, ROLE_LABELS } from "../role-labels";
+import { ExportPanel } from "../exports/export-panel";
 
 export function meta() {
   return [
@@ -357,6 +358,17 @@ export default function Members() {
               )}
             </section>
           </div>
+        ) : null}
+
+        {management.state.kind === "ready" && viewer === "owner" && selectedGarden !== undefined ? (
+          <ExportPanel
+            key={JSON.stringify(["export", user.id, selectedGarden.id])}
+            organizationId={selectedGarden.id}
+            scope="organization_management"
+            title="園の管理データを書き出す"
+            description={`メンバー、受け入れ待ちの招待、保持期間、園で共有された内容をファイルに保存します。職員が共有していない下書きや結果は含まれません。書き出せるのは${ROLE_LABELS.owner}だけです。`}
+            onUnauthorized={session.refresh}
+          />
         ) : null}
       </div>
     </AppFrame>

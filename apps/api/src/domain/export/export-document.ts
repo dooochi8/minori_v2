@@ -1,0 +1,158 @@
+import type { ExportFormat } from "@minori/contracts";
+
+export interface ExportedRun {
+  readonly id: string;
+  readonly feature_id: string;
+  readonly status: string;
+  readonly created_at: string;
+  readonly result_text: string | null;
+  readonly image_artifact_id: string | null;
+}
+
+export interface ExportedDraft {
+  readonly id: string;
+  readonly artifact_id: string;
+  readonly feature_id: string;
+  readonly revision: number;
+  readonly text: string;
+  readonly updated_at: string;
+}
+
+export interface ExportedOwnShare {
+  readonly id: string;
+  readonly feature_id: string;
+  readonly visibility: string;
+  readonly text: string;
+  readonly created_at: string;
+}
+
+export interface ExportedMember {
+  readonly name: string;
+  readonly email: string;
+  readonly role: string;
+  readonly status: string;
+}
+
+export interface ExportedInvitation {
+  readonly email: string;
+  readonly role: string;
+  readonly expires_at: string;
+}
+
+export interface ExportedOrganizationShare {
+  readonly id: string;
+  readonly feature_id: string;
+  readonly visibility: string;
+  readonly text: string;
+  readonly created_at: string;
+  readonly retention_expires_at: string;
+  readonly author: Readonly<{ kind: string; name: string | null }>;
+}
+
+export interface OwnHistoryExport {
+  readonly scope: "own_history";
+  readonly organization_id: string;
+  readonly generated_at: string;
+  readonly runs: readonly ExportedRun[];
+  readonly drafts: readonly ExportedDraft[];
+  readonly shares: readonly ExportedOwnShare[];
+}
+
+export interface OrganizationManagementExport {
+  readonly scope: "organization_management";
+  readonly organization_id: string;
+  readonly generated_at: string;
+  readonly organization: Readonly<{ id: string; name: string }>;
+  readonly retention: Readonly<{ conversation_days: number; pending_days: number | null; pending_effective_at: string | null }>;
+  readonly members: readonly ExportedMember[];
+  readonly invitations: readonly ExportedInvitation[];
+  readonly shared_artifacts: readonly ExportedOrganizationShare[];
+}
+
+export type ExportDocument = OwnHistoryExport | OrganizationManagementExport;
+
+export interface ExportFile {
+  readonly contentType: string;
+  readonly filename: string;
+  readonly body: string;
+}
+
+function fenced(value: string): string {
+  const longestRun = Math.max(2, ...Array.from(value.matchAll(/`+/gu), (match) => match[0].length));
+  const fence = "`".repeat(longestRun + 1);
+  return `${fence}text\n${value}\n${fence}`;
+}
+
+function inline(value: string): string {
+  return value.replace(/[\r\n]+/gu, " ").replace(/([\\`*_[\]<>#|])/gu, "\\$1");
+}
+
+function ownHistoryMarkdown(document: OwnHistoryExport): string {
+  const lines = [
+    "# minori 書き出し：本人の履歴",
+    "",
+    `- 園ID: ${inline(document.organization_id)}`,
+    `- 作成日時 (UTC): ${document.generated_at}`,
+    "",
+    `## AI の実行（${document.runs.length}件）`,
+  ];
+  for (const run of document.runs) {
+    lines.push("", `### ${inline(run.feature_id)}・${run.created_at}`, "", `- 実行ID: ${inline(run.id)}`, `- 状態: ${inline(run.status)}`);
+    if (run.image_artifact_id !== null) lines.push(`- 画像ID: ${inline(run.image_artifact_id)}（画像そのものは含みません）`);
+    if (run.result_text !== null) lines.push("", fenced(run.result_text));
+  }
+  lines.push("", `## 下書き（${document.drafts.length}件）`);
+  for (const draft of document.drafts) {
+    lines.push("", `### ${inline(draft.feature_id)}・${draft.updated_at}`, "", `- 下書きID: ${inline(draft.id)}`, `- 版: ${draft.revision}`, "", fenced(draft.text));
+  }
+  lines.push("", `## 自分が共有した内容（${document.shares.length}件）`);
+  for (const share of document.shares) {
+    lines.push("", `### ${inline(share.feature_id)}・${share.created_at}`, "", `- 共有ID: ${inline(share.id)}`, `- 公開範囲: ${inline(share.visibility)}`, "", fenced(share.text));
+  }
+  return `${lines.join("\n")}\n`;
+}
+
+function organizationManagementMarkdown(document: OrganizationManagementExport): string {
+  const { retention } = document;
+  const lines = [
+    "# minori 書き出し：園の管理データ",
+    "",
+    `- 園: ${inline(document.organization.name)}（${inline(document.organization.id)}）`,
+    `- 作成日時 (UTC): ${document.generated_at}`,
+    `- 会話の保持期間: ${retention.conversation_days}日`,
+  ];
+  if (retention.pending_days !== null && retention.pending_effective_at !== null) {
+    lines.push(`- 予約中の変更: ${retention.pending_days}日（${retention.pending_effective_at} から）`);
+  }
+  lines.push("", `## メンバー（${document.members.length}人）`, "");
+  for (const member of document.members) {
+    lines.push(`- ${inline(member.name)} <${inline(member.email)}>・${inline(member.role)}・${inline(member.status)}`);
+  }
+  lines.push("", `## 受け入れ待ちの招待（${document.invitations.length}件）`, "");
+  for (const invitation of document.invitations) {
+    lines.push(`- ${inline(invitation.email)}・${inline(invitation.role)}・期限 ${invitation.expires_at}`);
+  }
+  lines.push("", `## 共有された内容（${document.shared_artifacts.length}件）`);
+  for (const share of document.shared_artifacts) {
+    const author = share.author.kind === "active" && share.author.name !== null ? inline(share.author.name) : share.author.kind === "left" ? "退園したメンバー" : "削除されたアカウント";
+    lines.push("", `### ${inline(share.feature_id)}・${share.created_at}`, "", `- 共有ID: ${inline(share.id)}`, `- 作成者: ${author}`, `- 公開範囲: ${inline(share.visibility)}`, `- 保持期限: ${share.retention_expires_at}`, "", fenced(share.text));
+  }
+  return `${lines.join("\n")}\n`;
+}
+
+function filename(document: ExportDocument, format: ExportFormat): string {
+  const stamp = document.generated_at.replace(/[-:]/gu, "").replace(/\.\d{3}Z$/u, "Z");
+  const name = document.scope === "own_history" ? "minori-history" : "minori-organization";
+  return `${name}-${stamp}.${format === "json" ? "json" : "md"}`;
+}
+
+export function renderExportDocument(document: ExportDocument, format: ExportFormat): ExportFile {
+  if (format === "json") {
+    return { contentType: "application/json; charset=utf-8", filename: filename(document, format), body: `${JSON.stringify(document, null, 2)}\n` };
+  }
+  return {
+    contentType: "text/markdown; charset=utf-8",
+    filename: filename(document, format),
+    body: document.scope === "own_history" ? ownHistoryMarkdown(document) : organizationManagementMarkdown(document),
+  };
+}

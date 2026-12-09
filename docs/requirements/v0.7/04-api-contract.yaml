@@ -1887,7 +1887,7 @@ paths:
     post:
       operationId: createExport
       summary: 権限内データExport
-      description: 本人履歴、またはownerが園管理・共有物。後から失効したデータは含めない。
+      description: 本人履歴、またはownerが園管理・共有物。後から失効したデータは含めない。受付時に所属と役割（organization_managementはowner）を検査し、本文を持たないJob（status completed、expires_atは受付から1時間）を返す。本文はgetExportの配信時に作る（CR-015）。同じIdempotency-Keyと同じ内容なら同じJobを返し、内容が違えば409。他園・退園後・owner以外のorganization_managementは403。
       responses:
         '202':
           description: 成功
@@ -1933,6 +1933,39 @@ paths:
               - organization_id
               - scope
               - format
+  /exports/{exportId}:
+    get:
+      operationId: getExport
+      summary: Export結果の取得
+      description: 作成した本人だけ。配信のたびに、所属・役割・Session・保持期限・共有の解除を検査し直し、その時点で見えるデータだけを返す。受付後に退園・役割変更・再入園したら403。期限（expires_at）後・本人以外・存在しないものは404。本文はJobにもログにも保存せず、監査には範囲と形式だけを残す（CR-015）。own_historyは本人のRun（結果は保持期限内のテキストと画像ID）・下書き・自分の共有、organization_managementは園・保持期間・メンバー・受け入れ待ちの招待・有効な共有で、職員の非共有の下書きや結果は含めない。
+      responses:
+        '200':
+          description: 書き出したファイル（Content-Disposition attachment）
+          content:
+            application/json:
+              schema:
+                type: object
+            text/markdown:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      parameters:
+      - name: exportId
+        in: path
+        required: true
+        schema:
+          type: string
   /deletion-requests:
     post:
       operationId: requestDeletion
