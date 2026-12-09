@@ -245,7 +245,7 @@ export function YourokuComposeForm({
           {check.phase === "input" ? (
             <div className="youroku-compose-check-actions">
               <button
-                className="youroku-compose-secondary"
+                className="youroku-compose-secondary form-primary-button"
                 type="button"
                 onClick={() => setCheck((current) => reduceYourokuCheck(current, {
                   type: "continue",
@@ -268,7 +268,7 @@ export function YourokuComposeForm({
             </div>
             <p className="youroku-compose-privacy">入力に個人情報が含まれるときは、必要な範囲か確認してください。確認後に生成ボタンを押すと、選択した園の実行として材料を送信します。</p>
             <div className="youroku-compose-check-actions">
-              <button className="youroku-compose-secondary" type="button" onClick={() => setCheck((current) => reduceYourokuCheck(current, { type: "confirm" }))}>
+              <button className="youroku-compose-secondary form-primary-button" type="button" onClick={() => setCheck((current) => reduceYourokuCheck(current, { type: "confirm" }))}>
                 確認して続ける
               </button>
               <button className="youroku-compose-copy" type="button" onClick={() => setCheck((current) => reduceYourokuCheck(current, { type: "back" }))}>
@@ -374,7 +374,7 @@ export function YourokuComposeForm({
             <label className="youroku-inherit-choice"><input type="checkbox" checked={keepEditing} disabled={generation.busy || generation.state.kind === "observation_failed"} onChange={(event) => { setKeepEditing(event.target.checked); setOversizedField(null); }} />現在の3欄を次の生成に引き継ぐ</label>
             {check.phase !== "input" ? <button className="youroku-compose-copy" type="button" onClick={() => setCheck((current) => reduceYourokuCheck(current, { type: "back" }))}>入力に戻る</button> : null}
           </div>
-          <button className="youroku-compose-generate" type="button" onClick={() => void generate()} disabled={check.phase !== "confirmed" || !canGenerate} aria-describedby="youroku-generation-note">
+          <button className="youroku-compose-generate form-primary-button" type="button" onClick={() => void generate()} disabled={check.phase !== "confirmed" || !canGenerate} aria-describedby="youroku-generation-note">
             {generation.busy ? "実行結果を確認中…" : generation.runId === null ? "指導要録を生成" : "指導要録を再生成"}
           </button>
         </section>

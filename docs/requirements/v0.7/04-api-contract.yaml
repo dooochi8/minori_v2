@@ -128,6 +128,7 @@ paths:
           - illust
           - unlimited
           - youroku
+          - geki
       - name: from
         in: query
         required: false
@@ -308,7 +309,7 @@ paths:
     get:
       operationId: listRuns
       summary: 本人のAI実行履歴
-      description: 本人・現在所属する園のRunだけを、updated_atの新しい順（同時刻はrun idの降順）に返す。query名と日時の形式は listConversations と同じ（認可の応答は異なり、非所属・停止は404ではなく403）。featureで機能、from・toで更新日時を絞る。fromは含み、toは含まない（from以上・to未満）。fromとtoはオフセット付きのdate-time（小数秒は3桁まで）を受け、UTCに正規化して比べる。画面はJSTの日付の0時を送る。cursorは発行時の条件を含み、条件が異なるqueryでは400。オフセットの + はURLエンコード（%2B）して送る。重複したquery、enum外のfeature、不正な日時、JSTの2000-01-01より前（1999-12-31T15:00:00Z未満）、from≧toは400。未知のquery名は無視し、主体の差し替えに使わない。未ログインは401、非所属・停止は403。応答のプロパティ名は実装済みのcamelCase（D-4-4の snake_case とは異なる。HIRANO-566時点の既存実装）。エラー本文も既存実装のまま小文字の code だけ（invalid_organization_id、invalid_history_query、verified_session_required、history_access_denied、history_unavailable）で、Errorスキーマ（UPPER_SNAKEのcodeとmessage）とは異なる。
+      description: 本人・現在所属する園のRunだけを、updated_atの新しい順（同時刻はrun idの降順）に返す。query名と日時の形式は listConversations と同じ（認可の応答は異なり、非所属・停止は404ではなく403）。featureで機能、from・toで更新日時を絞る。fromは含み、toは含まない（from以上・to未満）。fromとtoはオフセット付きのdate-time（小数秒は3桁まで）を受け、UTCに正規化して比べる。画面はJSTの日付の0時を送る。cursorは発行時の条件を含み、条件が異なるqueryでは400。オフセットの + はURLエンコード（%2B）して送る。重複したquery、enum外のfeature、不正な日時、JSTの2000-01-01より前（1999-12-31T15:00:00Z未満）、from≧toは400。未知のquery名は無視し、主体の差し替えに使わない。未ログインは401、非所属・停止は403。応答のプロパティ名は実装済みのcamelCase（D-4-4の snake_case とは異なる。HIRANO-566時点の既存実装）。エラー本文も既存実装のまま小文字の code だけ（invalid_organization_id、invalid_history_query、verified_session_required、history_access_denied、history_unavailable）で、Errorスキーマ（UPPER_SNAKEのcodeとmessage）とは異なる。feature=gekiは契約上の値で、実装の機能一覧に入るまで（HIRANO-617〜620）は400を返す。
       parameters:
       - name: organizationId
         in: path
@@ -325,6 +326,7 @@ paths:
           - nurie
           - illust
           - youroku
+          - geki
       - name: from
         in: query
         required: false
@@ -471,6 +473,7 @@ paths:
                   - nurie
                   - illust
                   - youroku
+                  - geki
                 input:
                   type: object
                   description: 05/core6で定めるFeature入力。実装時はdiscriminated union Schemaを生成する。
@@ -2008,10 +2011,73 @@ paths:
           type: string
       - $ref: '#/components/parameters/IdempotencyKey'
   /organizations/{organizationId}/retention-policy:
+    get:
+      operationId: getRetention
+      summary: 園の会話保持期間と予約中の変更
+      description: 園の在籍者が読める。変更できるかはcan_changeで示し、ownerだけがtrue。発効時刻を過ぎた予約は、この読取で先に適用してから返す。本文は返さない。現在はdata_typeがconversationだけ（CR-013）。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  organization_id:
+                    type: string
+                  data_type:
+                    enum:
+                    - conversation
+                  days:
+                    enum: [30, 90, 180, 365, 730]
+                  options:
+                    type: array
+                    items:
+                      enum: [30, 90, 180, 365, 730]
+                  pending:
+                    type:
+                    - object
+                    - 'null'
+                    properties:
+                      days:
+                        enum: [30, 90, 180, 365, 730]
+                      effective_at:
+                        type: string
+                        format: date-time
+                      requested_at:
+                        type: string
+                        format: date-time
+                    additionalProperties: false
+                    required:
+                    - days
+                    - effective_at
+                    - requested_at
+                  can_change:
+                    type: boolean
+                additionalProperties: false
+                required:
+                - organization_id
+                - data_type
+                - days
+                - options
+                - pending
+                - can_change
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema:
+          type: string
     patch:
       operationId: changeRetention
       summary: 園の保持期間変更
-      description: ownerのみ（D-3-9 仮決定A、2026-10-10）。data_typeごとの許可する日数は06に従う。短縮は既存へ7日警告後適用。削除済み復活なし。発効前はpendingを取り消せる。
+      description: ownerのみ（D-3-9 仮決定A、2026-10-10）。data_typeごとの許可する日数は06に従う。短縮は既存へ7日警告後適用。削除済み復活なし。発効前はpendingを取り消せる。現在受け付けるdata_typeはconversationだけで、ほかは400 RETENTION_DATA_TYPE_UNSUPPORTED（CR-013）。予約中の変更があれば409 RETENTION_CHANGE_PENDING、発効済みで既存データへの適用が終わっていなければ409 RETENTION_CHANGE_APPLYING、今と同じ日数は409 RETENTION_UNCHANGED。延長も既存データへ適用し、発効時点で削除されていないデータの期限を起算日時＋新しい日数に延ばす（06、CR-013）。
       responses:
         '200':
           description: 成功
@@ -2076,7 +2142,7 @@ paths:
     post:
       operationId: previewRetention
       summary: 保持期間変更の影響件数
-      description: ownerのみ（D-3-9 仮決定A、2026-10-10）。変更前に影響件数を返す。本文は返さない。
+      description: ownerのみ（D-3-9 仮決定A、2026-10-10）。変更前に影響件数を返す。本文は返さない。affected_countは、短縮では今読める状態で保持期限が短くなるAI結果・下書き・共有（解除後で削除待ちの共有を含む）の件数、延長では発効時点で削除されておらず保持期限が延びる件数。immediate_countは短縮で発効時点に期限を過ぎる件数（延長では0）。effective_atは今から予約したときの発効時刻（7日後）。予約中の変更があれば409 RETENTION_CHANGE_PENDING、発効済みで既存データへの適用が終わっていなければ409 RETENTION_CHANGE_APPLYING、今と同じ日数は409 RETENTION_UNCHANGED（CR-013）。
       responses:
         '200':
           description: 成功
@@ -2088,9 +2154,17 @@ paths:
                   affected_count:
                     type: integer
                     minimum: 0
+                  immediate_count:
+                    type: integer
+                    minimum: 0
+                  effective_at:
+                    type: string
+                    format: date-time
                 additionalProperties: false
                 required:
                 - affected_count
+                - immediate_count
+                - effective_at
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -2137,7 +2211,7 @@ paths:
     delete:
       operationId: cancelPendingRetention
       summary: 発効前の保持期間変更を取り消す
-      description: ownerのみ（D-3-9 仮決定A、2026-10-10）。発効前の変更だけを取り消す。発効済みと削除済みは復活しない。
+      description: ownerのみ（D-3-9 仮決定A、2026-10-10）。発効前の変更だけを取り消す。発効済みと削除済みは復活しない。発効済みで既存データへの適用が終わっていなければ409 RETENTION_CHANGE_APPLYING（CR-013）。
       responses:
         '200':
           description: 成功
@@ -2411,7 +2485,7 @@ components:
         user_id:
           type: string
         feature_id:
-          enum: [mail, seisaku, youroku]
+          enum: [mail, seisaku, youroku, geki]
         revision:
           type: integer
           minimum: 1

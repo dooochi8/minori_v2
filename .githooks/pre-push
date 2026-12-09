@@ -1,2 +1,2 @@
 #!/bin/sh
-exec node scripts/pre-push.mjs
+exec node scripts/pre-push.mjs --refs-from-stdin

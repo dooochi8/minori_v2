@@ -31,7 +31,7 @@
 }
 
 .ai-results-detail-context {
-  margin-bottom: 2.2rem;
+  margin: 1.5rem 0 2.2rem;
   padding: 0.9rem 1rem;
   border: 1px solid var(--app-line);
   border-radius: 0.95rem;
@@ -311,12 +311,6 @@
 .ai-results-more:active:not(:disabled),
 .ai-results-message__body button:active:not(:disabled) {
   background: var(--app-surface-soft);
-}
-
-.ai-results-more:disabled,
-.ai-results-message__body button:disabled {
-  cursor: not-allowed;
-  opacity: 0.58;
 }
 
 @media (hover: hover) and (pointer: fine) {

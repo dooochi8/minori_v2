@@ -2,24 +2,9 @@
   min-width: 0;
 }
 
-.nurie-compose-heading {
-  max-width: 56rem;
-}
-
-.nurie-compose-heading h1 {
-  max-width: none;
-}
-
-.nurie-compose-heading > p:last-child {
-  max-width: 42rem;
-  margin: 1rem 0 0;
-  color: var(--app-muted);
-  line-height: 1.75;
-}
-
 .nurie-compose-policy {
+  min-width: 0;
   max-width: 56rem;
-  margin-top: 1.25rem;
   padding: 1rem 1.15rem;
   border: 1px solid color-mix(in srgb, var(--app-warm) 34%, var(--app-line));
   border-left: 0.3rem solid var(--app-warm);
@@ -56,7 +41,7 @@
 
 .nurie-compose-form {
   max-width: 56rem;
-  margin-top: 1.8rem;
+  margin-top: 1.25rem;
   display: grid;
   gap: 1rem;
 }
@@ -258,7 +243,7 @@
 
 .nurie-compose-copy,
 .nurie-compose-secondary {
-  min-height: 2.75rem;
+  min-height: var(--app-button-secondary-min-height);
   margin: 0;
   padding: 0.55rem 0.75rem;
   border: 1px solid var(--app-line);
@@ -269,12 +254,6 @@
   font-size: 0.8125rem;
   font-weight: 750;
   transition: transform 160ms ease-out, border-color 140ms ease, background-color 140ms ease;
-}
-
-.nurie-compose-copy:disabled,
-.nurie-compose-secondary:disabled {
-  cursor: not-allowed;
-  opacity: 0.58;
 }
 
 .nurie-compose-secondary {
@@ -295,9 +274,9 @@
   margin-top: 0;
 }
 
-.nurie-compose-copy:active,
-.nurie-compose-secondary:active,
-.nurie-compose-generate:active {
+.nurie-compose-copy:active:not(:disabled):not([aria-disabled="true"]),
+.nurie-compose-secondary:active:not(:disabled):not([aria-disabled="true"]),
+.nurie-compose-generate:active:not(:disabled):not([aria-disabled="true"]) {
   transform: scale(0.97);
 }
 
@@ -319,10 +298,7 @@
 }
 
 .nurie-compose-generate {
-  min-width: min(100%, 13rem);
-  min-height: 2.9rem;
   margin: 0;
-  padding: 0.65rem 0.85rem;
   border-radius: 0.8rem;
   color: var(--app-on-accent);
   background: var(--app-accent-strong);
@@ -330,14 +306,9 @@
   transition: transform 160ms ease-out, background-color 140ms ease;
 }
 
-.nurie-compose-generate:disabled {
-  cursor: not-allowed;
-  opacity: 0.56;
-}
-
 .nurie-leave-dialog {
-  width: min(30rem, calc(100% - 2rem));
-  max-height: calc(100dvh - 2rem);
+  width: min(30rem, var(--app-dialog-max-width));
+  max-height: var(--app-dialog-max-height);
   box-sizing: border-box;
   overflow: auto;
   padding: clamp(1rem, 4vw, 1.5rem);
@@ -435,10 +406,6 @@
     display: grid;
   }
 
-  .nurie-compose-generate {
-    width: 100%;
-  }
-
   .nurie-compose-source__heading {
     display: grid;
   }
@@ -457,9 +424,9 @@
     transition-duration: 0.01ms;
   }
 
-  .nurie-compose-copy:active,
-  .nurie-compose-secondary:active,
-  .nurie-compose-generate:active {
+  .nurie-compose-copy:active:not(:disabled):not([aria-disabled="true"]),
+  .nurie-compose-secondary:active:not(:disabled):not([aria-disabled="true"]),
+  .nurie-compose-generate:active:not(:disabled):not([aria-disabled="true"]) {
     transform: none;
   }
 }

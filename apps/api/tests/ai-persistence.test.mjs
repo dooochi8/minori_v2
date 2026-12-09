@@ -41,6 +41,7 @@ async function createFixture(t) {
     "0011_goofy_wrecker.sql",
     "0014_easy_ted_forrester.sql",
     "0018_fair_dexter_bennett.sql",
+    "0023_organization-retention-policies.sql",
   ]) {
     const migration = await readFile(
       new URL(`../../../packages/db/drizzle/${file}`, import.meta.url),
@@ -160,7 +161,7 @@ test("accepted input is durable and remains private to the Run receipt", async (
   const { database, repository } = await createFixture(t);
   const input = acceptance({
     inputJson: '{"feature_id":"mail","file_ids":[],"input":{"body":"hello"}}',
-    inputRetentionExpiresAt: "2027-09-28T00:00:00.000Z",
+    inputRetention: { expiresAt: "2027-09-28T00:00:00.000Z", days: 365, decidedAt: "2027-01-01T00:00:00.000Z" },
   });
 
   const accepted = await repository.acceptRun(input);
@@ -174,7 +175,7 @@ test("accepted input is durable and remains private to the Run receipt", async (
     organizationId: input.organizationId,
     userId: input.userId,
     inputJson: input.inputJson,
-    retentionExpiresAt: input.inputRetentionExpiresAt,
+    retentionExpiresAt: input.inputRetention.expiresAt,
     createdAt: input.acceptedAt,
   });
   assert.equal(
@@ -220,7 +221,7 @@ test("accepted input is durable and remains private to the Run receipt", async (
     await repository.getRunInput(accepted.run.id, {
       organizationId: input.organizationId,
       userId: input.userId,
-      now: input.inputRetentionExpiresAt,
+      now: input.inputRetention.expiresAt,
     }),
     null,
   );
@@ -237,11 +238,29 @@ test("durable input retention and body must be supplied together", async (t) => 
   );
   await assert.rejects(
     repository.acceptRun(
-      acceptance({ inputRetentionExpiresAt: "2027-09-28T00:00:00.000Z" }),
+      acceptance({ inputRetention: { expiresAt: "2027-09-28T00:00:00.000Z", days: 365, decidedAt: "2027-01-01T00:00:00.000Z" } }),
     ),
     (error) =>
       error instanceof DurableAiRepositoryError && error.code === "INVALID_INPUT",
   );
+});
+
+test("durable input is not accepted when the effective retention differs from the one its expiry was chosen with", async (t) => {
+  const { database, repository } = await createFixture(t);
+  const input = acceptance({
+    inputJson: '{"feature_id":"mail","file_ids":[],"input":{"body":"hello"}}',
+    inputRetention: { expiresAt: "2027-09-28T00:00:00.000Z", days: 30, decidedAt: "2027-01-01T00:00:00.000Z" },
+  });
+  await assert.rejects(repository.acceptRun(input), /ai_dispatch_transaction_guards/u);
+  assert.deepEqual(await counts(database), {
+    runs: 0,
+    attempts: 0,
+    events: 0,
+    outbox: 0,
+    idempotency: 0,
+    reservations: 0,
+  });
+  assert.equal((await database.prepare("SELECT COUNT(*) AS count FROM ai_run_inputs").first()).count, 0);
 });
 
 test("same principal rejects a different payload while another principal gets its own Run", async (t) => {

@@ -22,7 +22,6 @@
 | `nurie` | `/ai/nurie` | ぬりえ \| minori | `nurie` | [ai-compose](../../.agents/skills/verify/features/ai-compose.md) |
 | `illust` | `/ai/illust` | イラスト \| minori | `illust` | [ai-compose](../../.agents/skills/verify/features/ai-compose.md) |
 | `youroku` | `/ai/youroku` | 指導要録 \| minori | `youroku` | [ai-compose](../../.agents/skills/verify/features/ai-compose.md) |
-| `shared-form` | `/ai/shared-form` | 共通フォーム \| minori | — | [ai-compose](../../.agents/skills/verify/features/ai-compose.md) |
 | `image-prep` | `/image-prep` | 画像を準備 \| minori | — | [ai-compose](../../.agents/skills/verify/features/ai-compose.md) |
 | `runs` | `/runs` | AI結果 \| minori | — | [ai-results](../../.agents/skills/verify/features/ai-results.md) |
 | `run` | `/runs/:runId` | AI結果の詳細 \| minori | — | [ai-results](../../.agents/skills/verify/features/ai-results.md) |
@@ -31,6 +30,7 @@
 | `verify-email` | `/verify-email` | メールアドレスの確認 \| minori | — | [auth](../../.agents/skills/verify/features/auth.md) |
 | `legal` | `/legal/:document` | 利用規約とプライバシーポリシー \| minori | — | [auth](../../.agents/skills/verify/features/auth.md) |
 | `not-found` | `/*` | ページが見つかりません \| minori | — | [home-shell](../../.agents/skills/verify/features/home-shell.md) |
+| `shared-form` | `/ai/shared-form`（開発ビルドのみ） | 共通フォーム \| minori | — | [ai-compose](../../.agents/skills/verify/features/ai-compose.md) |
 
 ## ナビゲーション
 
@@ -98,11 +98,11 @@
 - パス: `/settings`
 - 説明: minoriの表示とログイン状態の設定
 - モジュール: `apps/client/app/routes/settings.tsx`
-- 専用部品: —
+- 専用部品: `apps/client/app/retention/components.tsx`
 - 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/phrase-text.tsx`
-- 見出し: `プロフィール`、`ログアウト`、`園の利用状況`、`設定`、`表示テーマ`
-- ボタン: —
-- ラベル: `表示テーマを選択`
+- 見出し: `プロフィール`、`ログアウト`、`園の利用状況`、`会話の保持期間`、`設定`、`表示テーマ`
+- ボタン: `もう一度取得する`、`やめる`
+- ラベル: `新しい保持期間`、`表示テーマを選択`
 - aria-label: —
 - リンク先: `/usage`
 
@@ -151,12 +151,12 @@
 - 説明: メール返信の材料入力と手動編集
 - モジュール: `apps/client/app/routes/mail.tsx`
 - 専用部品: `apps/client/app/mail-compose/components.tsx`、`apps/client/app/mail-compose/generation-result.tsx`、`apps/client/app/mail-compose/navigation-guard.tsx`
-- 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/shared-form/persistent-editor.tsx`
-- 見出し: `メール返信を整える`、`確認済みの元出力`、`件名`、`件名と本文を編集`、`元のAI結果を確認しています…`、`元のAI結果を表示できません`、`元の結果は現在の園では表示しません`、`個人情報の確認`、`作成した文面は送信前に確認してください`、`受付済みの返信文面を確認できません`、`生成した返信文面`、`入力内容を破棄しますか？`、`編集できる確定メール結果ではありません`、`編集内容を引き継ぎますか？`、`返信の材料を入力`、`返信文面の生成`、`本文`、`利用権限を確認できません`
+- 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/compose-heading.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/shared-form/persistent-editor.tsx`
+- 見出し: `確認済みの元出力`、`件名`、`件名と本文を編集`、`元のAI結果を確認しています…`、`元のAI結果を表示できません`、`元の結果は現在の園では表示しません`、`個人情報の確認`、`受付済みの返信文面を確認できません`、`生成した返信文面`、`入力内容を破棄しますか？`、`編集できる確定メール結果ではありません`、`編集内容を引き継ぎますか？`、`返信の材料を入力`、`返信文面の生成`、`本文`、`利用権限を確認できません`
 - ボタン: `園情報を再確認する`、`確認して続ける`、`確認へ進む`、`件名と本文を自分で書く`、`件名をコピー`、`元の結果を再取得する`、`元出力を本文欄へ入れる`、`実行結果を再確認`、`重複の可能性を確認して受付不明を解除`、`新しい生成結果を使う`、`同じ内容で受付を確認`、`入力に戻る`、`編集を引き継いで生成`、`編集を続ける`、`本文をコピー`、`戻る`
 - ラベル: `件名`、`言語 作成したい言語を選択します。`、`受信したメール 必須 相手から届いたメール本文を貼り付けます。`、`文体・トーン 相手との関係や状況に合わせます。`、`返信で伝える要点 必須 「日程OK」「資料は明日送る」など、伝えたい内容を入力します。`、`本文`
 - aria-label: `この画面で保持している編集`
-- リンク先: `/`、`/ai/mail`
+- リンク先: `/ai/mail`
 
 ### `seisaku` — 製作レシピ | minori
 
@@ -164,12 +164,12 @@
 - 説明: 製作レシピの材料入力と下書き編集
 - モジュール: `apps/client/app/routes/seisaku.tsx`
 - 専用部品: `apps/client/app/seisaku-compose/components.tsx`、`apps/client/app/seisaku-compose/navigation-guard.tsx`
-- 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/shared-form/persistent-editor.tsx`
-- 見出し: `AIの出力は下書きです`、`レシピを編集`、`個人情報の確認`、`受付不明を解除しますか？`、`生成結果`、`製作の材料を入力`、`製作レシピの生成`、`製作レシピを整える`、`入力を確認しました`、`入力内容を破棄しますか？`
+- 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/compose-heading.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/shared-form/persistent-editor.tsx`
+- 見出し: `レシピを編集`、`個人情報の確認`、`受付不明を解除しますか？`、`生成結果`、`製作の材料を入力`、`製作レシピの生成`、`入力を確認しました`、`入力内容を破棄しますか？`
 - ボタン: `をコピー`、`解除する`、`解除せず戻る`、`確認して続ける`、`確認へ進む`、`実行状況を再確認`、`受付状況を確認`、`受付不明を解除`、`入力に戻る`、`編集を続ける`
 - ラベル: `季節 必須 実施する季節を書きます。`、`素材 必須 園にある材料だけを書きます。`、`対象年齢 必須 レシピはこの年齢の前提を守ります。`
 - aria-label: —
-- リンク先: `/`
+- リンク先: —
 
 ### `nurie` — ぬりえ | minori
 
@@ -177,12 +177,12 @@
 - 説明: ぬりえのテーマ入力と確認
 - モジュール: `apps/client/app/routes/nurie.tsx`
 - 専用部品: `apps/client/app/nurie-compose/components.tsx`、`apps/client/app/nurie-compose/navigation-guard.tsx`
-- 共通部品: `apps/client/app/ai-results/components.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/image-generation/components.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/text-result/components.tsx`
-- 見出し: `ぬりえの生成`、`ぬりえの題材を入力`、`ぬりえを整える`、`個人情報の確認`、`入力内容を確認しました`、`入力内容を破棄しますか？`
+- 共通部品: `apps/client/app/ai-results/components.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/compose-heading.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/image-generation/components.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/text-result/components.tsx`
+- 見出し: `ぬりえの生成`、`ぬりえの題材を入力`、`個人情報の確認`、`入力内容を確認しました`、`入力内容を破棄しますか？`
 - ボタン: `確認して続ける`、`確認へ進む`、`状態を再確認`、`入力に戻る`、`編集を続ける`、`利用状態を再確認`
 - ラベル: `テーマ 必須 描くものの名前だけを書きます。`、`対象年齢 必須 線の太さと細かさはこの年齢に合わせます。`
 - aria-label: —
-- リンク先: `/`、`/runs`
+- リンク先: `/runs`
 
 ### `illust` — イラスト | minori
 
@@ -190,12 +190,12 @@
 - 説明: イラストの内容と画風の入力と確認
 - モジュール: `apps/client/app/routes/illust.tsx`
 - 専用部品: `apps/client/app/illust-compose/components.tsx`、`apps/client/app/illust-compose/navigation-guard.tsx`
-- 共通部品: `apps/client/app/ai-results/components.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/image-generation/components.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/text-result/components.tsx`
-- 見出し: `イラストの生成`、`イラストの題材を入力`、`イラストを整える`、`個人情報の確認`、`入力内容を確認しました`、`入力内容を破棄しますか？`、`保存したイラスト`
+- 共通部品: `apps/client/app/ai-results/components.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/compose-heading.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/image-generation/components.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/text-result/components.tsx`
+- 見出し: `イラストの生成`、`イラストの題材を入力`、`個人情報の確認`、`入力内容を確認しました`、`入力内容を破棄しますか？`、`保存したイラスト`
 - ボタン: `確認して続ける`、`確認へ進む`、`状態を再確認`、`入力に戻る`、`編集を続ける`、`利用状態を再確認`
 - ラベル: `画風 必須 色や線の雰囲気だけを書きます。`、`内容 必須 描く場面だけを書きます。`
 - aria-label: —
-- リンク先: `/`、`/runs`
+- リンク先: `/runs`
 
 ### `youroku` — 指導要録 | minori
 
@@ -203,25 +203,12 @@
 - 説明: 指導要録の文案と校正を下書きとして整える
 - モジュール: `apps/client/app/routes/youroku.tsx`
 - 専用部品: `apps/client/app/youroku-compose/components.tsx`、`apps/client/app/youroku-compose/navigation-guard.tsx`
-- 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/shared-form/persistent-editor.tsx`
-- 見出し: `この機能はまだ公開されていません`、`元AI出力`、`個人情報の確認`、`指導要録の材料を入力`、`指導要録の生成`、`指導要録を整える`、`生成前に内容を確認します`、`入力内容を破棄しますか？`、`文案と校正を編集`
+- 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/compose-heading.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/shared-form/persistent-editor.tsx`
+- 見出し: `この機能はまだ公開されていません`、`元AI出力`、`個人情報の確認`、`指導要録の材料を入力`、`指導要録の生成`、`入力内容を破棄しますか？`、`文案と校正を編集`
 - ボタン: `をコピー`、`確認して続ける`、`確認へ進む`、`実行結果を再確認`、`受付情報を解除`、`同じ内容で受付を確認`、`入力に戻る`、`編集を続ける`
 - ラベル: `学年 必須 年少以前、年少、年中、年長から選びます。`、`現在の3欄を次の生成に引き継ぐ`、`今年のエピソード 必須 見た事実だけを書きます。足りないときは、あとで不足として残します。`、`重複実行の可能性を理解しました`、`前年度記録 任意 空欄のときは、昨年との違いを作りません。`
 - aria-label: `受付情報の解除`、`受付不明の確認`
-- リンク先: `/`
-
-### `shared-form` — 共通フォーム | minori
-
-- パス: `/ai/shared-form`
-- 説明: フォーム型AIの共通画面。実行と送信はしません。
-- モジュール: `apps/client/app/routes/shared-form.tsx`
-- 専用部品: `apps/client/app/shared-form/components.tsx`、`apps/client/app/shared-form/version-panel.tsx`
-- 共通部品: `apps/client/app/phrase-text.tsx`
-- 見出し: `フォームの共通画面`、`共有した内容`、`個人情報の確認`、`編集と版`
-- ボタン: `この版に戻す`、`コピー`、`確認して続ける`、`確認へ進む`、`共有する`、`再生成`、`新しく作成`、`途中結果は表示しない`、`入力に戻る`、`版として保存`
-- ラベル: `いまの下書き`、`園の全員`、`画面確認用の合成結果`、`共有する範囲`、`入力`
-- aria-label: —
-- リンク先: `/`
+- リンク先: —
 
 ### `image-prep` — 画像を準備 | minori
 
@@ -327,6 +314,20 @@
 - aria-label: —
 - リンク先: `/`
 
+### `shared-form` — 共通フォーム | minori
+
+- パス: `/ai/shared-form`
+- 公開範囲: 開発ビルドのみ（本番ビルドでは未登録で、ページが見つからない画面になる）
+- 説明: フォーム型AIの共通画面。実行と送信はしません。
+- モジュール: `apps/client/app/routes/shared-form.tsx`
+- 専用部品: `apps/client/app/shared-form/components.tsx`、`apps/client/app/shared-form/version-panel.tsx`
+- 共通部品: `apps/client/app/phrase-text.tsx`
+- 見出し: `フォームの共通画面`、`共有した内容`、`個人情報の確認`、`編集と版`
+- ボタン: `この版に戻す`、`コピー`、`確認して続ける`、`確認へ進む`、`共有する`、`再生成`、`新しく作成`、`途中結果は表示しない`、`入力に戻る`、`版として保存`
+- ラベル: `いまの下書き`、`園の全員`、`画面確認用の合成結果`、`共有する範囲`、`入力`
+- aria-label: —
+- リンク先: `/`
+
 ## 共通部品
 
 ### `apps/client/app/ai-results/components.tsx`
@@ -347,6 +348,15 @@
 - aria-label: `minori ホーム`、`メインナビゲーション`、`モバイルナビゲーション`、`設定を開く`
 - リンク先: `/`、`/login`、`/members`、`/register`、`/runs`、`/settings`、`/shared`
 
+### `apps/client/app/compose-heading.tsx`
+
+- 使う画面: `illust`、`mail`、`nurie`、`seisaku`、`youroku`
+- 見出し: —
+- ボタン: —
+- ラベル: —
+- aria-label: —
+- リンク先: —
+
 ### `apps/client/app/consent/components.tsx`
 
 - 使う画面: `home`、`illust`、`image-prep`、`invitation`、`login`、`mail`、`members`、`nurie`、`register`、`run`、`runs`、`seisaku`、`settings`、`shared`、`shared-artifact`、`usage`、`youroku`
@@ -362,7 +372,7 @@
 - 見出し: `所属する園`
 - ボタン: `もう一度確認する`
 - ラベル: `利用する園を選択`
-- aria-label: —
+- aria-label: `所属する園`
 - リンク先: —
 
 ### `apps/client/app/image-generation/components.tsx`

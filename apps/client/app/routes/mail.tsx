@@ -2,6 +2,7 @@ import "../mail-compose/styles.css";
 import "../shared-form/styles.css";
 
 import { AppFrame, SessionEntry } from "../app-shell";
+import { ComposeHeading } from "../compose-heading";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
@@ -10,7 +11,6 @@ import { MailComposeForm } from "../mail-compose/components";
 import { mailComposeReturn, mailResultScopeInvalid } from "../mail-compose/generation-model";
 import { useMailGardenChoice } from "../mail-compose/garden-choice";
 import { useLocation, useSearchParams, Link } from "react-router";
-import { PhraseText } from "../phrase-text";
 
 export function meta() {
   return [
@@ -71,19 +71,16 @@ export default function Mail() {
       onUserAction={session.recordActivity}
     >
       <div className="mail-compose-page">
-        <header className="mail-compose-heading">
-          {composeReturn.navigation === "runs"
-            ? <Link className="mail-compose-back" to={composeReturn.to}>← AI結果の詳細へ戻る</Link>
-            : <Link className="mail-compose-back" to="/">← ホームへ戻る</Link>}
-          <p className="eyebrow">MAIL REPLY</p>
-          <h1><PhraseText phrases={["メール返信を", "整える"]} /></h1>
-          <p>受信メールと返信の要点を確認し、件名と本文の下書きを整えます。メールは送信しません。</p>
-          <section className="mail-compose-policy" aria-labelledby="mail-policy-title">
-            <p className="step-label">CURRENT LIMITS</p>
-            <h2 id="mail-policy-title">作成した文面は送信前に確認してください</h2>
-            <p className="mail-compose-policy__text">生成できる環境でのみ下書きを作成できます。入力材料と生成前の手動編集は再読み込みで失われます。生成後の下書きは自動保存され、同じ結果から再開できます。</p>
-          </section>
-        </header>
+        <ComposeHeading
+          back={composeReturn.navigation === "runs" ? { to: composeReturn.to, label: "← AI結果の詳細へ戻る" } : { to: "/", label: "← ホームへ戻る" }}
+          eyebrow="MAIL REPLY"
+          title={["メール返信を", "整える"]}
+          lede="受信メールと返信の要点を確認し、件名と本文の下書きを整えます。"
+          notice={{
+            summary: "送信前に文面を確認してください",
+            details: "メールは送信しません。作成した文面は送信前に確認してください。生成できる環境でのみ下書きを作成できます。入力材料と生成前の手動編集は再読み込みで失われます。生成後の下書きは自動保存され、同じ結果から再開できます。",
+          }}
+        />
 
         {runScopeInvalid ? (
           <p className="form-message form-message--error" role="alert">この結果の園を確認できません。所属する園のメール画面から開き直してください。<Link to="/ai/mail">メール入力を開く</Link></p>

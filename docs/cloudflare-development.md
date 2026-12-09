@@ -4,7 +4,9 @@
 
 HIRANO-383は、固定のCloudflare仮URLでWeb・APIを検証するための開発環境を定義する。独自ドメイン、本番公開、本番データは対象外。
 
-2026-09-28 JST時点の第5波は、公開前検査と手順のローカル改修である。Cloudflareログイン・resource作成・Secret登録・remote migration・deployはこの作業では実施していない。前回2026-09-23のログイン期限切れ記録は、現在の接続状態を再確認した結果ではない。現在のアプリには認証とDB依存があるため、health APIだけの初期手順では公開準備を満たさない。
+2026-12-09 JST、本人のWranglerログイン後に開発環境を作成し、固定URL `https://minori-v2-dev.dooochi.workers.dev` へdeployした。deployしたのは、main 287558d に手順5の未コミットのconfig 3行（`account_id`・`database_id`・`AUTH_TRUSTED_ORIGIN`）を加えた作業ツリーである。結果は下の「2026-12-09 実環境deploy結果」に記録する。Workersは無料プランのままで、R2はStandardクラスの開発用バケットだけを作成した。
+
+登録→メール確認→ログインは、`AUTH_EMAIL_DELIVERY=unavailable`のため固定URL上でも未確認（HIRANO-387）。
 
 ## 開発環境の契約
 
@@ -13,13 +15,13 @@ HIRANO-383は、固定のCloudflare仮URLでWeb・APIを検証するための開
 | Wrangler config | `apps/api/wrangler.dev.jsonc` |
 | Environment | `development` |
 | Worker | `minori-v2-dev` |
-| 固定URL | `https://minori-v2-dev.<account-subdomain>.workers.dev` |
+| 固定URL | `https://minori-v2-dev.<account-subdomain>.workers.dev`（現在は`https://minori-v2-dev.dooochi.workers.dev`） |
 | D1 binding / 候補名 | `DB` / `minori-v2-dev` |
 | R2 binding / 候補名 | `FILES` / `minori-v2-dev-files` |
 | 必須Worker Secret | `AUTH_SECRET` |
-| 非Secret | `APP_ENV=development` |
+| 非Secret | `APP_ENV=development`、`AUTH_EMAIL_DELIVERY=unavailable`、`AUTH_TRUSTED_ORIGIN`（リポジトリは`http://localhost:5173`。deploy時だけ作業ツリーで固定URLへ置換） |
 
-`account_id`とD1 `database_id`は意図的に`REPLACE_WITH_...`のままにしている。`scripts/cloudflare-dev.mjs`は、このプレースホルダ、Web build、binding、routingを検査し、未確定状態でdry-runまたはdeployへ進まない。
+`account_id`とD1 `database_id`は意図的に`REPLACE_WITH_...`のままにしている（実値は「開発環境のdeploy手順」の手順5のとおり作業ツリーだけで置換し、コミットしない）。`scripts/cloudflare-dev.mjs`は、このプレースホルダ、Web build、binding、routingを検査し、未確定状態でdry-runまたはdeployへ進まない。
 
 `AUTH_SECRET`は認証実装の必須設定で、既定config・developmentの`secrets.required`・検査scriptの`requiredSecrets`を一致させる。値を`vars`へ入れてはいけない。公開前に対象Workerへの登録を確認する。検査では名前と型だけを照合し、値の取得・表示はしない。名前が存在するだけでは長さ・乱数品質は証明できないため、新規登録時は下の生成手順を使う。
 
@@ -67,15 +69,15 @@ node scripts/cloudflare-dev.mjs preflight
 node scripts/cloudflare-dev.mjs bundle-check
 ```
 
-## 認証回復後の最短手順
+## 開発環境のdeploy手順
 
-以下は対象accountをユーザーが確認し、本人ログインと開発用resource変更の許可が揃った後の手順。今回のローカル改修では実行しない。リポジトリルート・Node 24・固定版Wrangler 4.135.0で実行する。Token値やSecret値をログ、Issue、PRへ貼らない。
+以下は対象accountをユーザーが確認し、本人ログインと開発用resource変更の許可が揃った後の手順。2026-12-09 JSTの初回deployはこの手順で実施した（結果は下の節）。リポジトリルート・Node 24・固定版Wrangler 4.135.0で実行する。Token値やSecret値をログ、Issue、PRへ貼らない。
 
 1. `pnpm --filter @minori/api exec wrangler whoami`で対象accountと権限を確認する。
 2. `pnpm --filter @minori/api exec wrangler d1 list`と`pnpm --filter @minori/api exec wrangler r2 bucket list`で候補名の既存resourceを確認する。
 3. Cloudflare Dashboardでaccount subdomainと同名Workerの有無を確認する。
 4. resourceが存在しなければ、対象account・作成名・費用条件を確認してからD1/R2を作成する。R2で支払情報登録を求められたら本人判断まで停止する。R2なしで進む場合も現在のconfigはFILES必須なので、そのまま検査を迂回せず別途構成変更を行う。
-5. configの`account_id`と`database_id`だけを実値へ置換し、R2候補名を取得結果と照合する。
+5. 作業ツリーのconfigで`account_id`と`database_id`を実値へ、developmentの`AUTH_TRUSTED_ORIGIN`を固定URLへ置換し、R2候補名を取得結果と照合する。この3行はコミットしない（リポジトリは`REPLACE_WITH_...`と`http://localhost:5173`のまま。`tests/cloudflare-dev.test.mjs`などの試験がこの値を前提にしており、置換中は2026-12-09時点で4件が失敗する）。deploy後は`git checkout -- apps/api/wrangler.dev.jsonc`で戻し、`git diff`が空であることを確かめてからコミットする。
 6. 下の「必須Secret登録」を実施する。既存の`AUTH_SECRET`は勝手に上書きしない。Workerが存在しない場合のdraft作成も外部変更として対象を確認する。
 7. 下の「remote D1 migration」を実施し、履歴・triggerを再取得して照合する。SQLファイルの一部だけを直接適用しない。
 8. `pnpm --filter @minori/client build:web`後に`node scripts/cloudflare-dev.mjs preflight`、続けて`node scripts/cloudflare-dev.mjs dry-run`を実行する。両方ともSecretとremote D1履歴を読み取り確認する。
@@ -94,11 +96,11 @@ node scripts/cloudflare-dev.mjs bundle-check
 node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))' | pnpm --filter @minori/api exec wrangler secret put AUTH_SECRET --config wrangler.dev.jsonc --env development
 ```
 
-Wrangler 4.135.0は未作成Workerについてdraft作成を案内する場合がある。意図した`minori-v2-dev`以外なら中止する。登録後に同じ`secret list`で`AUTH_SECRET` / `secret_text`を確認する。これは値の品質を読み戻す操作ではない。
+Wrangler 4.135.0は未作成Workerについてdraft作成を案内する場合がある。意図した`minori-v2-dev`以外なら中止する。2026-12-09は、Worker未作成の状態で`secret put`を実行するとWranglerが`minori-v2-dev`を空のWorkerとして作成した。登録後に同じ`secret list`で`AUTH_SECRET` / `secret_text`を確認する。これは値の品質を読み戻す操作ではない。
 
 ### remote D1 migration（許可後のみ）
 
-最新checkoutの`packages/db/drizzle/*.sql`をすべて対象にする。第4波基点74588f7では0000〜0007の8本（確認challenge・所属状態・台帳・ファイルのtriggerを含む）。後続migrationが増えた場合も全件照合する。
+最新checkoutの`packages/db/drizzle/*.sql`をすべて対象にする。2026-12-09のdeploy基点287558dでは0000〜0023の24本、trigger名19件。後続migrationが増えた場合も全件照合する。
 
 ```bash
 pnpm --filter @minori/api exec wrangler d1 migrations apply minori-v2-dev --config wrangler.dev.jsonc --env development --remote
@@ -121,6 +123,24 @@ pnpm --filter @minori/api exec wrangler d1 execute minori-v2-dev --config wrangl
 | 登録→メール確認→ログイン | `AUTH_EMAIL_DELIVERY=unavailable`のため未実施。HIRANO-387のProvider選定・接続後に別途20回試験 |
 | 園・AI・R2の機能全体、実機 | resourceの存在や画面表示だけで合格にしない。各Issueの残試験で管理 |
 
+## 2026-12-09 実環境deploy結果
+
+本人のMacでNode 24.24.0、pnpm 11.19.0、固定版Wrangler 4.135.0を使い、上の手順どおりに実施した。account IDとD1 IDは記録しない。
+
+| 確認 | 結果 |
+|---|---|
+| 作成前のresource | D1・R2とも0件、同名Workerなし。workers.devサブドメイン登録済み |
+| 作成 | D1 `minori-v2-dev`、R2 `minori-v2-dev-files`（Standard）。支払情報・プラン変更の要求なし |
+| `AUTH_SECRET` | `secret list`で`AUTH_SECRET` / `secret_text`の1件。Worker未作成だったため`secret put`時にWranglerが空のWorkerを作成した |
+| remote migration | 0000〜0023の24本。`d1_migrations`の履歴がローカルSQLと順序まで一致、trigger 19件が`CREATE TRIGGER`と名前で一致 |
+| preflight・dry-run・deploy | 成功。bindingsは`DB`・`FILES`・`ASSETS`とvars 3つ。cronは`0 * * * *` |
+| `/`、SPAのルート | 200 `text/html` |
+| `/api/health` | 200 JSON `{"service":"api","status":"ok","version":1}` |
+| `/api/unknown`、AASA | 404、SPAへfallbackしない |
+| 未ログインの`/api/auth/get-session` | 401 `AUTHENTICATED_SESSION_REQUIRED` |
+
+`preflight`と`deploy`は、`pnpm exec`が実行前に依存確認のinstallログを標準出力へ出すと、Wranglerの出力をJSONとして読めずに1回目で止まることがあった。止まったのはWranglerのdeployを呼ぶ前の検査段階で、再実行で通った。再実行の前に反映状況が不明なら`wrangler deployments list`で確かめる。修正はHIRANO-622で扱う。
+
 ## 2026-09-21 ローカル検証結果
 
 Node 24.11.0とWrangler 4.135.0で以下を確認した。dummy IDを使ったbundle確認と`wrangler dev --local`だけであり、Cloudflare上のresourceや固定URLを検証した結果ではない。
@@ -135,7 +155,7 @@ Node 24.11.0とWrangler 4.135.0で以下を確認した。dummy IDを使ったbu
 | 未知の`/api/unknown` | 404 `text/plain`、SPAへfallbackしない |
 | `/.well-known/apple-app-site-association` | 404 `text/plain`、SPAへfallbackしない |
 
-上表は2026-09-21のローカル記録であり、現在の認証受入ではない。AASAの404は現在も未実装の期待値。固定workers.dev URL、実D1/R2 binding、remote migration、Secret、公開ログは本作業では未検証である。
+上表は2026-09-21のローカル記録であり、現在の認証受入ではない。AASAの404は現在も未実装の期待値。固定workers.dev URL、実D1/R2 binding、remote migration、Secret、公開ログは本作業では未検証である（固定URLでの確認は「2026-12-09 実環境deploy結果」を参照）。
 
 ## 参考資料
 

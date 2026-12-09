@@ -107,7 +107,6 @@
       "/** Production finalization requires the complete tenant lifecycle schema. */": 1,
       "/** Server-resolved current organization scope; never take this from the Run body. */": 1,
       "/** Server-resolved current user scope; never take this from the Run body. */": 1,
-      "/** Server-selected retention expiry for the private request payload. */": 1,
       "/** Snapshot repeated by the atomic D1 authorization guard. */": 1,
       "/** The API boundary must derive this fingerprint from the authenticated request payload. */": 1,
       "/** Trusted server clock sampled at the final atomic Usage statement boundary. */": 1,
