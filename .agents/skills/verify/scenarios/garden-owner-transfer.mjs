@@ -24,7 +24,7 @@ export default async function gardenOwnerTransfer({ page, run, step, login, logo
   };
 
   expect(await login(owner) === 200, "owner のログインに失敗した");
-  await page.getByText("SIGNED IN", { exact: true }).waitFor();
+  await page.getByText("ログイン中", { exact: true }).waitFor();
   await openMembers();
   await memberRow(owner.email).getByText(LAST_OWNER_REASON, { exact: true }).waitFor();
   expect(await roleSelect(owner.name).isDisabled(), "最後の owner の Role は選べないはず");
@@ -60,7 +60,7 @@ export default async function gardenOwnerTransfer({ page, run, step, login, logo
   await logout();
 
   expect(await login(owner) === 200, "owner の再ログインに失敗した");
-  await page.getByText("SIGNED IN", { exact: true }).waitFor();
+  await page.getByText("ログイン中", { exact: true }).waitFor();
   await openMembers();
   await memberRow(successor.email).waitFor();
   expect(JSON.stringify(await optionValues(successor.name)) === JSON.stringify(["owner", "admin", "member"]), "owner には owner への昇格の選択肢があるはず");
@@ -99,7 +99,7 @@ export default async function gardenOwnerTransfer({ page, run, step, login, logo
 
   await logout();
   expect(await login(successor) === 200, "新しい owner のログインに失敗した");
-  await page.getByText("SIGNED IN", { exact: true }).waitFor();
+  await page.getByText("ログイン中", { exact: true }).waitFor();
   await openMembers();
   await memberRow(successor.email).getByText(LAST_OWNER_REASON, { exact: true }).waitFor();
   expect(await roleSelect(successor.name).isDisabled(), "移譲後の最後の owner は降格できないはず");

@@ -59,7 +59,6 @@ export default function Home() {
     >
       <section className="home-hero" aria-labelledby="home-title">
         <div>
-          <p className="eyebrow">MINORI WORKSPACE</p>
           <h1 id="home-title"><PhraseText phrases={["おかえり", "なさい。"]} /><span className="home-hero__name">{session.state.session.user.name}</span></h1>
           <p className="home-hero__lead">保育のことばとアイデアを、ひとつずつ育てる場所です。</p>
         </div>
@@ -85,7 +84,6 @@ export default function Home() {
       <section className="app-section home-apps" aria-labelledby="apps-title">
         <div className="section-heading">
           <div>
-            <p className="step-label">AI APPS</p>
             <h2 id="apps-title" tabIndex={-1}>使いたいサポートを選ぶ</h2>
           </div>
           <span className="section-count">{AI_APPS.length} Apps</span>

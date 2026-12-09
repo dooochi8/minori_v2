@@ -42,7 +42,7 @@ export default async function themeSignedOut({ page, step, login, account, optio
   const user = account(options.as);
   expect(user.verified, "seed-user --verified で作った利用者が必要");
   expect(await login(user) === 200, "ログインに失敗した");
-  await page.getByText("SIGNED IN", { exact: true }).waitFor();
+  await page.getByText("ログイン中", { exact: true }).waitFor();
   const signedIn = await openAndRead(page, "/");
   expect(signedIn.background === DARK_BACKGROUND, `ログイン後のホームの配色がログイン前と違う: ${signedIn.background}`);
   await step("ログイン後にホームを開く → ログイン前と同じ暗い配色", { screen: "home", fullPage: false });

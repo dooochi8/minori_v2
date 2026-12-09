@@ -124,7 +124,6 @@ export function RetentionSettingsCard({ organizationId, gardenName, onUnauthoriz
     <section className="settings-card" aria-labelledby="retention-settings-title">
       <p className="settings-card__icon" aria-hidden="true">期</p>
       <div>
-        <p className="step-label">RETENTION</p>
         <h2 id="retention-settings-title">会話の保持期間</h2>
         <p>{gardenName}の文章のAI結果・下書き・共有を保存する期間です。変更できるのは{ROLE_LABELS.owner}だけで、予約から7日後に発効します。変更は既存のデータにも適用します。長くしても、削除済みのデータは戻りません。</p>
         {load.kind === "loading" ? <p className="settings-note" role="status">保持期間を確認しています…</p> : null}

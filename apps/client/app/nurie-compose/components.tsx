@@ -59,7 +59,6 @@ export function NurieComposeForm({
         <section className="nurie-compose-card nurie-compose-card--inputs" aria-labelledby="nurie-input-title">
           <div className="nurie-compose-card__heading">
             <div>
-              <p className="step-label">NURIE</p>
               <h2 id="nurie-input-title">ぬりえの題材を入力</h2>
             </div>
             <span className="nurie-compose-badge">下書き</span>
@@ -120,7 +119,6 @@ export function NurieComposeForm({
           <section className="nurie-compose-card" aria-labelledby="nurie-privacy-title">
             <div className="nurie-compose-card__heading">
               <div>
-                <p className="step-label">PRIVACY</p>
                 <h2 id="nurie-privacy-title">個人情報の確認</h2>
               </div>
             </div>
@@ -144,7 +142,6 @@ export function NurieComposeForm({
         ) : null}
 
         <section className="nurie-compose-policy" aria-labelledby="nurie-availability-title">
-          <p className="step-label">GENERATION</p>
           <h2 id="nurie-availability-title">{generation.availability === "available" ? "確認してから、ぬりえを1枚生成します" : generation.availability === "loading" ? "利用できる状態か確認しています…" : generation.availability === "unavailable" ? "この機能はまだ公開されていません" : "利用できる状態か確認できません"}</h2>
           <p className="nurie-compose-policy__text">{generation.availability === "available" ? "対象年齢に合わせた白地の線画を作成します。生成画像は下書きとして確認し、PNGでダウンロードできます。" : "入力と個人情報の確認まで進められます。利用可能と確認できるまで生成は始まりません。"}</p>
           {generation.availability === "error" ? <button className="nurie-compose-copy" type="button" onClick={generation.refreshAvailability}>利用状態を再確認</button> : null}
@@ -152,7 +149,6 @@ export function NurieComposeForm({
 
         <section className="nurie-compose-submit-card" aria-labelledby="nurie-generate-title">
           <div>
-            <p className="step-label">GENERATION</p>
             <h2 id="nurie-generate-title">ぬりえの生成</h2>
             <p id="nurie-generation-note">{generation.busy ? "生成結果を確認しています。重複して送信しないで、このままお待ちください。" : needsRefresh ? "下の「状態を再確認」で元の実行を確認してから、再生成してください。入力内容は保持しています。" : canRegenerate ? "同じテーマや変更した内容で、別の画像を生成できます。再生成は新しい実行として記録されます。" : "入力と個人情報の確認後に実行できます。生成した画像の内容を必ず確認してください。"}</p>
           </div>

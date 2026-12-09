@@ -285,10 +285,6 @@
   border-bottom: 1px solid var(--app-line);
 }
 
-.ai-results-content__heading .step-label {
-  margin-bottom: 0.35rem;
-}
-
 .ai-results-content__heading h2 {
   margin: 0;
   font-family: var(--font-primary);

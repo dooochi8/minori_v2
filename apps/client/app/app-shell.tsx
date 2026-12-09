@@ -25,7 +25,6 @@ export function SessionEntry({ state, refresh }: SessionControls) {
       <main className="session-entry" aria-labelledby="session-title">
         <section className="session-entry__card" role="status" aria-live="polite">
           <span className="session-spinner" aria-hidden="true" />
-          <p className="step-label">SESSION</p>
           <h1 id="session-title"><PhraseText phrases={["ログイン状態を", "確認しています"]} /></h1>
           <p>しばらくお待ちください。</p>
         </section>
@@ -38,7 +37,6 @@ export function SessionEntry({ state, refresh }: SessionControls) {
       <main className="session-entry" aria-labelledby="session-title">
         <section className="session-entry__card">
           <a className="brand brand--compact" href="/">minori</a>
-          <p className="step-label">CONNECTION</p>
           <h1 id="session-title"><PhraseText phrases={["ログイン状態を", "確認できません"]} /></h1>
           <p className="form-message form-message--error" role="alert">{state.message}</p>
           <button type="button" onClick={refresh}>もう一度確認する</button>
@@ -53,7 +51,6 @@ export function SessionEntry({ state, refresh }: SessionControls) {
       <main className="session-entry" aria-labelledby="session-title">
         <section className="session-entry__card">
           <a className="brand brand--compact" href="/">minori</a>
-          <p className="step-label">LOCAL CLEANUP</p>
           <h1 id="session-title"><PhraseText phrases={["端末の", "下書きを", "確認できません"]} /></h1>
           <p className="form-message form-message--error" role="alert">{state.message}</p>
           <button type="button" onClick={refresh}>もう一度確認する</button>
@@ -77,7 +74,6 @@ export function SessionEntry({ state, refresh }: SessionControls) {
       <main className="session-entry" aria-labelledby="session-title">
         <section className="session-entry__card">
           <a className="brand brand--compact" href="/">minori</a>
-          <p className="eyebrow">WELCOME TO MINORI</p>
           <h1 id="session-title"><PhraseText phrases={["毎日の", "ことばを、", "安心して", "育てる。"]} /></h1>
           <p>ホームを利用するには、確認済みのメールアドレスでログインしてください。</p>
           {state.message ? <p className="form-message form-message--accepted" role="status">{state.message}</p> : null}

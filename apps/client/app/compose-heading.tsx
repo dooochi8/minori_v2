@@ -16,13 +16,11 @@ export type ComposeNotice = {
 
 export function ComposeHeading({
   back,
-  eyebrow,
   title,
   lede,
   notice,
 }: {
   readonly back: ComposeBack;
-  readonly eyebrow: string;
   readonly title: readonly string[];
   readonly lede: string;
   readonly notice: ComposeNotice;
@@ -30,7 +28,6 @@ export function ComposeHeading({
   return (
     <header className="compose-heading">
       <Link className="compose-heading__back" to={back.to}>{back.label}</Link>
-      <p className="eyebrow">{eyebrow}</p>
       <h1><PhraseText phrases={title} /></h1>
       <p className="compose-heading__lede">{lede}</p>
       <details className="compose-heading__notice">
