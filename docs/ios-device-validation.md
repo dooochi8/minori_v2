@@ -18,6 +18,8 @@ export DEVELOPER_DIR=/Users/norihitohirano/Downloads/Xcode.app/Contents/Develope
 python3 scripts/ios-preflight.py
 ```
 
+CocoaPodsは `LANG=en_US.UTF-8` と `LC_ALL=en_US.UTF-8` が無いと `pod install`（`pnpm ios:sync` の中でも実行される）で失敗する。
+
 preflightは端末名、UDID、serial number、Team ID、証明書名を出力しない。
 `device_run_ready` が `false` の場合は `blockers` を確認する。
 
@@ -55,6 +57,22 @@ launch直後はWebViewが白く見えることがあるため、15秒待って�
 
 ## 実機検証
 
+### Xcodeで開く
+
+1. リポジトリのルートで `pnpm ios:sync` を実行する（`apps/ios` で `pnpm run sync` を実行しても同じ）。Web bundleの同期と `pod install` が走る。fresh worktreeでは先に `pnpm build` を実行し、`LANG` と `LC_ALL` を `en_US.UTF-8` にしておく（「読み取り専用preflight」と「Simulator検証」の節を参照）。
+2. Xcodeで `apps/ios/ios/App/App.xcworkspace` を開く。`App.xcodeproj` や、その中の `project.xcworkspace` を開くとPodsが入らず、buildに失敗する。
+
+App targetのUser Script Sandboxing（`ENABLE_USER_SCRIPT_SANDBOXING`）は、projectファイルのDebugとReleaseで `NO` に固定してある。
+CocoaPodsの `[CP]` のbuild phaseは `Pods/` 配下のスクリプトを入出力の宣言なしで実行するため（Podfileの `:disable_input_output_paths => true`）、サンドボックスが有効だと `Sandbox: ... deny` で失敗する。
+target階層の値はproject階層の値より優先されるので、project全体に `YES` が入っても `NO` が効く。
+
+Xcodeが「Update to recommended settings」を勧めても適用しない。
+Xcode 27.2で適用すると、project全体の `ENABLE_USER_SCRIPT_SANDBOXING = YES`、App targetの `IPHONEOS_DEPLOYMENT_TARGET = "$(RECOMMENDED_IPHONEOS_DEPLOYMENT_TARGET)"`、`objectVersion = 54` などが入った。
+適用してしまったら `git checkout -- apps/ios/ios/App/App.xcodeproj/project.pbxproj` で戻し、Teamを選び直す。
+コミット済みのprojectファイルは `tests/ios-project-settings.test.mjs` が調べ、`DEVELOPMENT_TEAM`、`ENABLE_USER_SCRIPT_SANDBOXING = YES`、15.0以外のdeployment target、App targetの `NO` の欠落があれば `pnpm verify` が失敗する。作業ツリーの変更は調べないので、Teamを選んだままでも検証は通る。
+
+### 署名と起動
+
 Appleの手順どおり、本人が次を行う。
 
 1. iPhoneをMacへ接続し、ロックを解除する。
@@ -63,6 +81,8 @@ Appleの手順どおり、本人が次を行う。
 4. App target > Signing & CapabilitiesでAutomatically manage signingを有効にし、本人が利用可能なTeamを選ぶ。
 5. 端末でDeveloper Modeが必要と表示された場合は、設定 > プライバシーとセキュリティ > Developer Modeを有効にし、再起動後に本人が確認する。
 6. preflightを再実行し、`device_run_ready: true` を確認する。
+
+選んだTeamは `project.pbxproj` の `DEVELOPMENT_TEAM` に書き込まれる。個人のTeam IDなのでコミットせず、各自の環境でXcodeから選ぶ。
 
 有料Apple Developer Program加入はローカル実機試験の一律の前提ではない。
 個人のApple AccountによるPersonal Teamでも本人所有端末で試験できるが、App ID、端末数、provisioningの有効期間などに制限がある。
@@ -95,6 +115,67 @@ fresh worktreeで最初の `pnpm ios:sync` は `@minori/contracts` の未生成�
 
 - [iPhone Simulator起動画面](./assets/HIRANO-389-iphone-simulator.png)
 - [iPad Simulator起動画面](./assets/HIRANO-389-ipad-simulator.png)
+
+## 2026-12-09 JSTの確認結果（iPhone実機）
+
+本人がXcodeで `App.xcworkspace` を開き、App targetでAutomatically manage signingとPersonal Teamを選び、接続したiPhoneへRunして起動できた。
+
+| 対象 | Build | Install | Launch | 備考 |
+| --- | --- | --- | --- | --- |
+| iPhone実機 / iOS 27.2.1 | 成功（Personal Teamでsigned build） | 成功 | 成功 | 本人の操作と報告による |
+
+- iOSの版は、preflightが接続中（`tunnel_state: connected`）と報告した端末の値である。
+- Xcodeは27.2と推定した。本人が開いた後のprojectファイルの `LastUpgradeCheck` が `2720` だったことによる。このMacで27.2は `/Applications/Xcode.app`（build 27B52、globalの `xcode-select` の指す先）だけだが、本人がどのXcodeを開いたかは確かめていない。
+- 最初は `[CP] Embed Pods Frameworks` が `Sandbox: ... deny` で失敗した。推奨設定の適用でproject全体に `YES` が入ったためで、App targetで `NO` にして解消した。
+- mainのprojectファイル（設定なし）を `xcodebuild -project ... -target App -showBuildSettings` で見ると、Xcode 26.2（build 17C52）と27.2（build 27B52）のどちらでも `ENABLE_USER_SCRIPT_SANDBOXING = NO` だった。
+- App targetで `NO` に固定したprojectファイル（project全体の設定なし）を、`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` の `xcodebuild -workspace ... -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' build CODE_SIGNING_ALLOWED=NO` でbuildし、成功した。project全体が `YES` の状態でのbuildは試していない。
+- CocoaPodsは1.16.2、Capacitorは8.5.2。認証は試していない。
+
+## Simulatorでローカルの認証を試す
+
+iOS shellは既定で `apps/client/build/client` を同梱し、`capacitor://localhost` から読み込む。
+この状態ではAPIへの相対パスの `/api` が届かず、Cookie認証もcross-originになる。
+認証の挙動をSimulatorで確かめるときだけ、Capacitorの `server.url` にローカルのWebを指定して同一オリジンで読み込む。
+
+1. APIを起動し、`AUTH_TRUSTED_ORIGIN` を下で使うWebのオリジンにする。`pnpm drive start` のAPIでよい。
+2. Webは開発サーバーではなく、本番ビルドを `/api` の転送つきで配信する。開発サーバー（`react-router dev`）ではWebContentプロセスが落ちてページが読み直されるためである（後述の「確認中に分かったこと」）。`pnpm drive start` のWebを使う場合は、そのWebを止めて同じポートで次を起動する。
+
+   ```bash
+   MINORI_API_ORIGIN=<APIのオリジン> pnpm --filter @minori/client exec vite preview --host 127.0.0.1 --port <port> --strictPort
+   ```
+
+3. `MINORI_IOS_DEV_SERVER_URL=<Webのオリジン> pnpm ios:sync:dev` を実行し、Xcode上でDebugのままBuild・Runする。変数は `export` せず、コマンドの前に書く。
+4. 確認が終わったら `pnpm ios:sync` を実行して `server.url` を消す。`pnpm ios:sync` は `MINORI_IOS_DEV_SERVER_URL` を空にしてから `cap sync` するので、変数が残っていても `server.url` は入らない。
+
+`pnpm ios:sync:dev` は `MINORI_IOS_DEV_SERVER_URL` が無いとビルド前に止まる。値は `http://localhost`、`http://127.0.0.1`、`http://[::1]` のオリジンだけを受け付ける。
+パス、クエリ、利用者情報、ほかのホスト、https を渡すと `cap sync` の前に失敗する。
+`http://localhost` などのループバックはATSの例外なしで読み込めた。Info.plistにATSの例外（`NSAllowsArbitraryLoads` など）を加えない。
+App targetのbuild phase「Reject dev server in Release」は、Release構成のbuildで `capacitor.config.json` に `server` が残っていると失敗させる。Debugのbuildは止めない。
+
+### 2026-12-07 JSTの確認結果
+
+iPhone 17 Pro Simulator / iOS 26.2、Xcode 26.2、Capacitor 8.5.2で、`pnpm drive start` のAPIと、同じポートで `vite preview` に差し替えたWeb（`http://localhost:15173`）を使った。
+
+| 確認 | 結果 | 根拠 |
+| --- | --- | --- |
+| Origin | 直接は記録していない。ページの読み込み元は `http://localhost:15173` で、ログインはOriginが無いか、リクエストのオリジンとも `AUTH_TRUSTED_ORIGIN` とも違うと403を返す（`apps/api/src/index.ts` の `hasSameOrigin`）。200だったので、`http://localhost:15173` が送られたと判断した | APIのtraceにリクエストヘッダーは残らない |
+| ログイン | 成功。ホームを表示した | `POST /api/auth/sign-in/email` が200。D1の `session` に行が増えた |
+| Cookie | `better-auth.session_token`、domain `localhost`、path `/`、HttpOnly、Secureなし、30日後に失効 | アプリのデータ領域の `Cookies.binarycookies` を値を読まずに属性だけ解析した |
+| 強制終了後の再起動 | Sessionが復元され、ログインせずにホームを表示した | `simctl terminate` のあとに `simctl launch` |
+| ログアウト | 「ログアウトしました。」を表示し、再起動後もログイン前の画面になった | `POST /api/auth/sign-out` が200、続く `GET /api/auth/get-session` が401。`Cookies.binarycookies` が消え、D1の該当Sessionも消えた |
+| ストリーミング応答 | 未確認 | AI Appの生成が準備中で、ストリーミングする経路がまだない |
+
+確認中に分かったこと:
+
+- `localhost` は先にIPv6の `::1` へ解決される。Webが `127.0.0.1` だけで待ち受けていると、最初の表示まで数十秒かかる。`::1` でも待ち受けるか、`http://127.0.0.1:<port>` を使う。どちらのオリジンにしても `AUTH_TRUSTED_ORIGIN` を合わせる。
+- `react-router dev`（開発ビルド）を読むと、WebKitのWebContentプロセスが `performance.measure` の中で1〜3分ごとに落ち、Capacitorがページを読み直す。入力中のフォームも消える。`vite preview` で本番ビルドを配信すると起きなかった。
+- ヘッダーがステータスバーとDynamic Islandに重なる（HIRANO-615）。アイコンと起動画面はCapacitorの既定のままである。
+
+### 残る確認
+
+- 本番構成（`capacitor://localhost` から別オリジンのAPI）でのCookieの扱い。SameSiteとSecureの条件を決める必要がある。
+- Native Bridgeでトークンを渡す方式と、短命トークン方式の比較。
+- 実機での認証の確認。
 
 ## 公式資料
 

@@ -19,6 +19,7 @@ test("development config keeps Worker, D1 and R2 isolated", async () => {
   assert.equal(database.database_name, developmentContract.databaseName);
   assert.equal(bucket.bucket_name, developmentContract.bucketName);
   assert.deepEqual(environment.secrets, { required: ["AUTH_SECRET"] });
+  assert.deepEqual(environment.triggers, { crons: ["0 * * * *"] });
   assert.equal(environment.vars.AUTH_SECRET, undefined);
   assert.equal(environment.vars.AUTH_TRUSTED_ORIGIN, "http://localhost:5173");
   assert.equal(config.observability.redact_query_string, true);

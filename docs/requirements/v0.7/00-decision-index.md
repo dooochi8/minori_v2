@@ -158,7 +158,7 @@
 | ID | 仮決定 | 採用する内容 | 正本 |
 |---|---|---|---|
 | D-9-1 | A | 共有するのは今の下書き。未保存の内容も対象で、保存済みの版だけには限らない。draft_revisionが食い違えば409。共有はsnapshotのコピーで、20版を消費しない | [03-data-architecture.md](03-data-architecture.md) |
-| D-9-2 | A | チャット（unlimited）の回答はArtifactにしない。共有と編集の対象はフォーム型の機能だけ。core6のフォーム型はmail、seisaku、nurie、illust、youroku | [01-product-requirements.md](01-product-requirements.md) |
+| D-9-2 | A | チャット（unlimited）の回答はArtifactにしない。共有と編集の対象はフォーム型の機能だけ。core6のフォーム型はmail、seisaku、nurie、illust、youroku、geki | [01-product-requirements.md](01-product-requirements.md) |
 
 ## CR-011 仮決定（2026-10-10）
 

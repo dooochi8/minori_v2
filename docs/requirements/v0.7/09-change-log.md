@@ -18,6 +18,7 @@
 | CR-009 | 編集・履歴・ArtifactのP1 API | 共有元は今の下書き。draft_revisionが食い違えば409。チャット回答はArtifactにしない。saveDraftはcreate_versionで自動保存と明示保存を分ける。会話、メッセージ、下書き、版の取得と、版の復元を04へ追加 | これらのAPIは未実装 |
 | CR-011 | ストリーミング切断試験の分割 | T-STREAM-01はSSEの9パターンを各10回（※提案値）。合格は全体で95%以上の最終結果復元。断片の完全再現はT-STREAM-02（P1）に分け、Phase 0の26件には入れない | 試験は未実施。各10回は提案値 |
 | CR-012 | AI実行履歴の一覧（listRuns）が04に無く、実装のquery名と日時の形式が会話一覧と違う | 04へ `GET /organizations/{organizationId}/ai-runs`（listRuns）を追加。query名はlistConversationsと同じ `feature`・`from`・`to`・`cursor`、from・toはdate-time。fromは含みtoは含まない。cursorは発行時の条件を含む | 応答のプロパティ名は実装済みのcamelCaseで、D-4-4のsnake_caseとは異なる。エラー本文も小文字のcodeだけで、Errorスキーマと異なる |
+| CR-013 | 保持期間の変更画面に要る読取と、previewの「いつ」が04に無い | 04へ `GET /organizations/{organizationId}/retention-policy`（getRetention）を追加。previewの応答へimmediate_countとeffective_atを足す。changeRetentionの受け付けはdata_type=conversationだけと書く。2026-12-05の本人決定で次の3点を追加：(1) 発効は Workers の cron trigger（1時間ごと）で保証し、件数上限つき・再実行で二重にならない適用、監査 change_applied は予約1件につき1回。読込・書込の時点の適用も残すが上限つき。短縮の発効日時を過ぎた分は cron を待たずに読めなくする。(2) 延長も既存データへ適用し、削除されていないデータの期限を起算日時＋新しい日数に延ばす。削除済み・削除処理中は戻さない。previewも延長の影響を返す。(3) 下書きの期限は下書き自身の作成日時から数える（コードは変えず、06のデータ分類に起算日として明記） | AI結果の期限を決める dispatch worker の本番配線は未実装。配線するときは園の現在の保持日数（currentConversationRetentionDays）を使う。入力の purge は延長の発効から適用までの間（通常1時間以内）に旧期限の入力を削除しうる（06の「削除済みは戻さない」の範囲）。大きな園では書き換えが複数回の起動にまたがり、その間は変更・取消ができない |
 
 ## 仮決定（2026-10-09）
 
@@ -88,11 +89,15 @@ CR-011：理由は、T-STREAM-01の切断パターンごとの回数と、断片
 
 CR-012：理由は、HIRANO-566 で実装した履歴一覧のサーバー側の絞り込みが04の契約に無く、実装のquery名（`featureId`）と日付の形式（JSTの `YYYY-MM-DD`）が会話一覧（`feature`、date-timeの `from`・`to`）と食い違っていたこと。判断（2026-12-03、本人）は、04へ追記して会話一覧に揃えること。影響は04のlistRunsの追加と、APIと画面の問い合わせの変更（画面はJSTの日付の0時をUTCで送る）。v0.6は変更しない。
 
+CR-013：理由は、HIRANO-567 で保持期間の変更を実装するにあたり、設定画面が現在の日数と予約中の変更を読むAPIと、受け入れ条件の「何件が・いつ削除対象になるか」を示す応答が04に無かったこと。対応（2026-12-03、HIRANO-567 の実装時の追記）は、getRetentionの追加とpreview応答の拡張。影響は04のretention-policyの3操作と、APIと設定画面。v0.6は変更しない。2026-12-05（HIRANO-567、本人決定の反映）：発効を cron trigger で保証し、延長を既存データへ適用し、下書きの起算日を06に明記した。04のpreviewの説明を延長に合わせて直した。
+
 2026-10-10：listMembersへ404を足し、一覧上限128は※提案値のまま維持し、証跡検査の読み取り先をv0.7へ移した（D-3-6、D-3-7、D-1-5）。未検証結果を合格済みとしない。この改訂の作成時、`./scripts/linear` は実行環境に無く、Linear Issueは未起票である。
 
 2026-10-16：unlimited（chat、画面名 minori AI、`/ai/unlimited`）は将来の候補。直近はやらない（HIRANO-477）。core6の表の行、T-FEAT-05、D-9-2、04の会話APIは残す。REQ-APP-02の直近の検証順から外す。G2、ベータ合格、T-APP-02の直近は mail、seisaku、nurie、illust、youroku の5機能。以前の文言「6機能」「外部ベータは6機能」は履歴。直近の信頼性試験はテキスト3App（mail、seisaku、youroku）各500回程度、画像2App（nurie、illust）各100回程度。以前の計画はテキスト4App各500回程度。mail、seisaku、nurie、illust、yourokuの機能記述は変えない。v0.6とアプリケーションコードは変えない。Issueの状態は変えない。SHA256SUMS.txt と requirements-index.json の T-APP-02 を同じ内容へ合わせる。
 
 2026-12-07：HIRANO-593。2026-12-04の打ち合わせ（旧minoriの21アプリの採否）を受けて、本人が3点を決めた。(1) 最初のリリース（初回外部ベータ）は mail、seisaku、nurie、illust、youroku に geki（劇脚本メーカー）を加えた6つ。minori AI（unlimited）は次のリリースに回す。illust は本人が残す・外すを明示しなかったため、v2に既にあることから最初のリリースに含め、出し方（絵本系か、イラスト素材か、かわいい絵か）は要検討のままとした。(2) 「あった方がいい」8つの着手順は、お便り→保護者電話対応→ヒヤリハット報告→保育あそび提案→発達特性サポート→絵本ソムリエ→モンテ流言葉変換→園マニュアルAI。園マニュアルAIはRAGが必要で、Phase 0合格前に広げない対象なので最後にした。以前のPhase 2／3の区分けは履歴としてREQ-LATER-01に残した。(3) 対応端末は最初はWeb（スマホのブラウザを含む）とiOS。Androidアプリは後回しにし、Androidの利用者はWebで使う。「スマホのブラウザを含む」は、iPhoneのSafariとAndroidのChromeと解釈した。AndroidのChromeはP1のリリースマトリクスで確認し、Phase 0のT-PLAT-01の判定条件は変えない。REQ-LATER-01の「その後の候補」（mental、harassment、skillup、keihi、text、mendan）は、HIRANO-593の本文にある打ち合わせの整理表（優先度を下げる、結論なし）から写した。後続15機能は、8つ、その後の候補6つ、unlimitedの合計。影響は01のREQ-APP-02、REQ-PLAT-01、REQ-LATER-01、11と requirements-index.json の同じ3行、07のG2とベータ節、08の「Core 6以降」、core6の注記とFeature別テスト、evaluation-rubric、dify-inventoryのPhase列、00。信頼性試験の計画はテキスト3Appからgekiを加えたテキスト4App各500回程度に変えた。gekiの機能仕様（core6の行）、テストID、フォーム型かどうか（03とcore6の共有・編集の対象）はHIRANO-594で定める。04の契約、v0.6、アプリケーションコードは変えない。試験は未実施。
+
+2026-12-09：HIRANO-616。劇脚本メーカー（geki、`/ai/geki`）をフォーム型として仕様に足した。入力6項目、固定の項目を持つ出力、固有受入条件4点はcore6のgekiの行に定め、テストIDはT-FEAT-07とした。入力と出力は本人が推奨案で確定した（2026-12-09）。項目はv1（`minori`の`/ai/geki`）と同じ6つで、v1との違いは、子どもの人数を自由入力から1〜40の整数にしたこと、配役の希望を必須から任意にしたこと、台本の長さの表示から括弧の補足を除いたこと。Difyへ送る値はDify資産の取得後に確定する。出力のSchemaの実ファイルはPoC後に作る。D-9-2の共有と編集の対象（フォーム型）にgekiが入る。03とcore6の共通UXはフォーム型を列挙せず、core6の表でUIがformの機能と定義し直した。影響は01のREQ-APP-02の注記、core6、11の個別AI App試験、03、00のD-9-2、04のfeatureのenum（listConversations、listRuns、createFormRun、Draft）。04のうちlistRuns、createFormRun、Draftは実装済みで、まだgekiを受け付けない（`apps/api/src/domain/ai/feature.ts`のAI_FEATURE_IDS、`packages/db/drizzle/0020_omniscient_misty_knight.sql`のdraftsとshared_artifactsのfeature_idのCHECK）。これらと評価計画スクリプト（`scripts/core6-eval`）はHIRANO-617〜620で合わせる。アプリケーションコードとv0.6は変えない。試験は未実施。
 
 ## v0.6（2026-09-21）
 
