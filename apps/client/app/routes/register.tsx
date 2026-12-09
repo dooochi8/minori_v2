@@ -122,7 +122,7 @@ function RegistrationForm() {
       setSubmission({
         ...current,
         resendMessage: current.emailDelivery === "email"
-          ? "確認メールを送り直しました。古いリンクは利用できません。"
+          ? "再送を受け付けました。新しいメールが届いたら、そのリンクを開いてください。"
           : "新しい確認手段を発行しました。古いリンクは利用できません。",
       });
     } catch {

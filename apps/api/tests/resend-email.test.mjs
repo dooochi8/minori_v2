@@ -225,7 +225,7 @@ test("registration through Resend sends one email whose link verifies once", asy
     status: "verification_required",
     emailDelivery: "email",
     resendAvailable: true,
-    message: "登録を受け付けました。届いた確認メールのリンクを開いてください。",
+    message: "登録を受け付けました。届いた確認メールのリンクを開いてください。届かないときは再送してください。",
   });
   assert.equal(response.headers.get("set-cookie"), null);
   assert.equal(calls.length, 1);

@@ -65,7 +65,6 @@ import {
   createAiAcceptanceRouter,
   type AiAcceptanceServerConfig,
 } from "./transport/ai-runs/acceptance-router.js";
-
 import { createResendVerificationEmailSender, isResendConfigured } from "./resend-email.js";
 
 type AppEnvironment = { Bindings: CloudflareBindings };
@@ -163,7 +162,7 @@ function registrationAcceptedResponse(
       status: "verification_required",
       emailDelivery: "email",
       resendAvailable: true,
-      message: "登録を受け付けました。届いた確認メールのリンクを開いてください。",
+      message: "登録を受け付けました。届いた確認メールのリンクを開いてください。届かないときは再送してください。",
     };
   }
   return {
@@ -415,7 +414,7 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
     }
 
     const auth = createAuthRuntime(context.env, options);
-    const upstream = await auth.handler(
+    await auth.handler(
       authRequestFrom(
         context.req.raw,
         "/api/auth/send-verification-email",
