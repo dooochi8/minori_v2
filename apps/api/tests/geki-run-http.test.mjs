@@ -173,3 +173,26 @@ test("HTTP経由：ほかの機能を公開していても、未公開のgekiは
   const runs = await app.database.prepare("SELECT feature_id FROM ai_runs").all();
   assert.deepEqual(runs.results.map((row) => row.feature_id), ["mail"]);
 });
+
+test("HTTP経由：受付後に取り消したgekiのRunは、ディスパッチしてもProviderを呼ばず、クレジットを返す", async (t) => {
+  const app = await createGekiFixture(t, publishFeatures(["geki"]));
+  const cookie = await app.addOwner("geki-cancel@example.test");
+  const accepted = await app.call(`/api/v1/organizations/${organizationId}/ai-runs`, {
+    cookie, key: "geki-http-cancel-0001", body: { feature_id: "geki", input: gekiInputToWire(fixture.input), file_ids: [] },
+  });
+  assert.equal(accepted.status, 202, await accepted.clone().text());
+  const { run_id: runId } = await accepted.json();
+  const cancelled = await app.call(`/api/v1/ai-runs/${runId}/cancel`, { cookie, key: "geki-http-cancel-request-0001", body: {} });
+  assert.equal(cancelled.status, 202, await cancelled.clone().text());
+  assert.deepEqual((await cancelled.json()).outcome, { kind: "cancelled", code: null });
+
+  const scripted = scriptedProvider(() => succeeded(fixture.draft));
+  await app.dispatch(scripted.provider);
+  assert.equal(scripted.requests.length, 0);
+  const run = await (await app.call(`/api/v1/ai-runs/${runId}`, { cookie })).json();
+  assert.equal(run.feature_id, "geki");
+  assert.equal(run.status, "cancelled");
+  assert.equal(run.result, null);
+  const usage = await app.database.prepare("SELECT consumed_user_credits FROM quota_reservations WHERE run_id = ?").bind(runId).first();
+  assert.equal(usage.consumed_user_credits, 0);
+});
