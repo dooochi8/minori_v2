@@ -1,51 +1,23 @@
-# Domain Docs
+# Domain docs
 
-How the engineering skills should consume this repo's domain documentation when exploring the codebase.
+engineering スキル（`/mattpocock-skills:grill-with-docs`、`/mattpocock-skills:improve-codebase-architecture`、`/mattpocock-skills:domain-modeling` など）が、このリポジトリの用語と設計判断をどう読むかを書く。構成は single-context（用語集はルートに1つ）。
 
-## Before exploring, read these
+## 調べる前に読むもの
 
-- **`GLOSSARY.md`** at the repo root, or
-- **`GLOSSARY-MAP.md`** at the repo root if it exists: it points at one `GLOSSARY.md` per context. Read each one relevant to the topic.
-- **`docs/adr/`**: read ADRs that touch the area you're about to work in. In multi-context repos, also check `src/<context>/docs/adr/` for context-scoped decisions.
+- **`GLOSSARY.md`**（ルート）：用語集。
+- **`docs/adr/`**：Matt Pocock skills が記録する ADR の置き場。
+- **`docs/requirements/v0.7/02-architecture-decisions/`**：既存の設計判断（ADR-050〜053）。作業する領域に触れるものは、`docs/adr/` と同じように読む。
 
-If any of these files don't exist, **proceed silently**. Don't flag their absence; don't suggest creating them upfront. The `/domain-modeling` skill (reached via `/grill-with-docs` and `/improve-codebase-architecture`) creates them lazily when terms or decisions actually get resolved.
+ファイルが無くても黙って進める。無いことを指摘したり、先回りして作ったりしない。`/mattpocock-skills:domain-modeling` が、用語や判断が実際に決まったときに作る。
 
-## File structure
+## 用語集の言葉を使う
 
-Single-context repo (most repos):
+イシューのタイトル、設計の提案、仮説、テスト名などでドメインの概念を名指すときは、`GLOSSARY.md` の定義どおりの言葉を使う。用語集が避けている言い換えに流れない。
 
-```
-/
-├── GLOSSARY.md
-├── docs/adr/
-│   ├── 0001-event-sourced-orders.md
-│   └── 0002-postgres-for-write-model.md
-└── src/
-```
+必要な概念が用語集に無いときは、プロジェクトで使わない言葉を作っていないか見直すか、本当の欠けとして `/mattpocock-skills:domain-modeling` に回す。
 
-Multi-context repo (presence of `GLOSSARY-MAP.md` at the root):
+## ADR とのずれを示す
 
-```
-/
-├── GLOSSARY-MAP.md
-├── docs/adr/                          ← system-wide decisions
-└── src/
-    ├── ordering/
-    │   ├── GLOSSARY.md
-    │   └── docs/adr/                  ← context-specific decisions
-    └── billing/
-        ├── GLOSSARY.md
-        └── docs/adr/
-```
+出力が既存の ADR（`docs/adr/` と `docs/requirements/v0.7/02-architecture-decisions/` の両方）と食い違うときは、黙って上書きせず明示する。
 
-## Use the glossary's vocabulary
-
-When your output names a domain concept (in an issue title, a refactor proposal, a hypothesis, a test name), use the term as defined in `GLOSSARY.md`. Don't drift to synonyms the glossary explicitly avoids.
-
-If the concept you need isn't in the glossary yet, that's a signal: either you're inventing language the project doesn't use (reconsider) or there's a real gap (note it for `/domain-modeling`).
-
-## Flag ADR conflicts
-
-If your output contradicts an existing ADR, surface it explicitly rather than silently overriding:
-
-> _Contradicts ADR-0007 (event-sourced orders), but worth reopening because…_
+> _ADR-050（iOS の認証）と食い違うが、…の理由で見直す価値がある_

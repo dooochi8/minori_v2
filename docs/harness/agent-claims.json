@@ -56,14 +56,14 @@
       "class": "restates",
       "removedText": "ブログ記事制作の Issue はこのリポジトリの対象外。記事は `dooochi8/dooochi-blog` の GitHub Issues（1記事1Issue）。",
       "source": "docs/linear.md",
-      "sourceAnchor": "ブログ記事制作の Issue はこのリポジトリの対象外です"
+      "sourceAnchor": "記事は `dooochi8/dooochi-blog` の GitHub Issues（1記事1Issue）で扱います。"
     },
     {
       "id": "notion-personal",
       "class": "restates",
       "removedText": "新しい個人の日常タスクは Notion に追加する。個人の日常タスクの正本は Notion とする。",
       "source": "docs/github.md",
-      "sourceAnchor": "個人の日常タスクと仕事のタスクは Notion を正本とします"
+      "sourceAnchor": "新しい個人の日常タスクも Notion に追加します。"
     },
     {
       "id": "obsidian-notes",

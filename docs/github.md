@@ -4,7 +4,7 @@ PR、CI、レビュー（Thermos を含む）、マージは GitHub `dooochi8/mi
 
 実行手順の入口は [github-workflow](../.agents/skills/github-workflow/SKILL.md)。既存認証の native `gh` を使い、Issue/PR操作では `--repo dooochi8/minori_v2` を明示します。本文は UTF-8 ファイルへ書き `--body-file` で渡します。新しい wrapper や API は追加しません。
 
-個人の日常タスクと仕事のタスクは Notion を正本とします。日記、調査メモ、アカウントの分離と既存記録の扱いはリポジトリルールを参照します。ブログ記事制作の Issue はこのリポジトリの対象外です。`life` リポジトリは対象外です。
+個人の日常タスクと仕事のタスクは Notion を正本とし、新しい個人の日常タスクも Notion に追加します。日記、調査メモ、アカウントの分離と既存記録の扱いはリポジトリルールを参照します。ブログ記事制作の Issue はこのリポジトリの対象外です。`life` リポジトリは対象外です。
 
 共有 GitHub Project #3（https://github.com/users/dooochi8/projects/3）は実装進捗の正本にしない。新規の実装イシューを Project #3 に追加しない。`life`、`dooochi-blog`、`minori_v2` の新規開発 Issue を、この Project の進捗として扱いません。
 

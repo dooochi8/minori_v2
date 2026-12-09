@@ -2,7 +2,7 @@
 
 実装イシュー（目的・優先順位・進捗・完了条件）の正本は Linear です。ワークスペース `dooochi`、チーム `hirano`、プロジェクト [minori_v2](https://linear.app/dooochi/project/minori-v2-30a272d6c662)。読み書きは Linear MCP または Linear 公式の手順を使います。方針の全体は [リポジトリルール](../AGENTS.md#sources-of-truth) です。
 
-PR、CI、レビュー（Thermos を含む）、マージは [GitHub手順](github.md) です。ブログ記事制作の Issue はこのリポジトリの対象外です。
+PR、CI、レビュー（Thermos を含む）、マージは [GitHub手順](github.md) です。ブログ記事制作の Issue はこのリポジトリの対象外です。記事は `dooochi8/dooochi-blog` の GitHub Issues（1記事1Issue）で扱います。
 
 ## 旧ラッパ
 
