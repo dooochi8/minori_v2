@@ -9,6 +9,7 @@ import { AiResultMessage, RunDetailHeading, RunDetailView } from "../ai-results/
 import { resolveRunDetailGarden } from "../ai-results/detail-garden";
 import { useAiRunDetail, type AiRunPageError } from "../ai-results/hooks";
 import { useParams, useSearchParams } from "react-router";
+import { ROLE_LABELS } from "../role-labels";
 
 export function meta() {
   return [
@@ -22,7 +23,7 @@ const DETAIL_ERROR_COPY = {
   forbidden: { title: "このAI結果を見る権限がありません", hint: "自分が実行したAI結果だけを表示できます。", retry: false },
   not_found: { title: "AI結果が見つかりません", hint: "一覧から選び直してください。", retry: false },
   unavailable: { title: "AI結果に接続できません", hint: "接続を確認して、もう一度お試しください。", retry: true },
-  identity_mismatch: { title: "ログイン中のアカウントの結果ではありません", hint: "ログインし直してから、一覧から開いてください。", retry: false },
+  identity_mismatch: { title: "現在の園・アカウントとこの結果が一致しません", hint: "ログインし直してから、一覧から開いてください。", retry: false },
   identity_unavailable: { title: "ログイン中のアカウントを確認できません", hint: "接続を確認して、もう一度お試しください。", retry: true },
   invalid: { title: "AI結果を表示できません", hint: "接続を確認して、もう一度お試しください。", retry: true },
 } as const satisfies Record<AiRunPageError, { readonly title: string; readonly hint: string; readonly retry: boolean }>;
@@ -68,7 +69,7 @@ export default function Run() {
     <section className="ai-results-detail-context" aria-label="対象の園">
       <p className="step-label">GARDEN CONTEXT</p>
       <strong>{targetGarden.name}</strong>
-      <span>{targetGarden.role} · 現在の所属を確認済み</span>
+      <span>{ROLE_LABELS[targetGarden.role]} · 現在の所属を確認済み</span>
     </section>
   ) : null;
 

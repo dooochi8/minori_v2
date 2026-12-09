@@ -2,6 +2,7 @@ import { Link } from "react-router";
 import { USAGE_PROVIDER_COST_UNIT, type OrganizationUsage, type UsageBalance } from "@minori/contracts";
 
 import { formatUsageYen } from "./model";
+import { MANAGER_ROLES_LABEL } from "../role-labels";
 
 const featureNames: Record<string, string> = {
   mail: "メール作成", seisaku: "制作案", nurie: "ぬりえ", illust: "イラスト", youroku: "要録",
@@ -83,7 +84,7 @@ export function UsageUnavailable({ forbidden, onRetry }: { forbidden: boolean; o
   return (
     <section className="usage-message" aria-labelledby="usage-error-title">
       <h2 id="usage-error-title" role="alert">{forbidden ? "この園の利用状況を表示する権限がありません" : "利用状況を取得できません"}</h2>
-      <p>{forbidden ? "ownerまたはadminの権限が必要です。園の選択と所属状態を確認してください。" : "時間をおいて、もう一度取得してください。"}</p>
+      <p>{forbidden ? `${MANAGER_ROLES_LABEL}の権限が必要です。園の選択と所属状態を確認してください。` : "時間をおいて、もう一度取得してください。"}</p>
       <button type="button" className="secondary-button" onClick={onRetry}>もう一度取得する</button>
     </section>
   );

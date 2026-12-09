@@ -110,6 +110,10 @@ const tenantRoutes = [
     request: (resources) => ({ path: `/files/${resources.fileId}/content` }),
   },
   {
+    route: "GET /api/v1/artifacts/:artifactId", actor: "owner", expect: "denied", organizationByHeader: true,
+    request: (resources) => ({ path: `/artifacts/${resources.artifactId}` }),
+  },
+  {
     route: "GET /api/v1/drafts/:draftId", actor: "owner", expect: "denied", organizationByHeader: true,
     request: (resources) => ({ path: `/drafts/${resources.draftId}` }),
   },

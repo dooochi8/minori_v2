@@ -16,7 +16,7 @@ export default async function gardenInvitationAccept({ page, run, step, login, l
   await step("owner で members を開く", { screen: "members" });
 
   await page.getByLabel("招待先メールアドレス", { exact: true }).fill(invitee.email);
-  await page.getByRole("combobox", { name: "付与するRole", exact: true }).selectOption("member");
+  await page.getByRole("combobox", { name: "付与する役割", exact: true }).selectOption("member");
   const invitation = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/invitations") && response.request().method() === "POST");
   await page.getByRole("button", { name: "招待を送信", exact: true }).click();
   const invitationStatus = (await invitation).status();

@@ -293,3 +293,4 @@ export function isEmailVerificationResponse(
 }
 
 export * from "./text-generation.js";
+export * from "./artifact.js";

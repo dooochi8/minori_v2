@@ -97,6 +97,10 @@ export function createTextDocumentsRouter(options: TextDocumentsRouterOptions) {
     if (new URL(context.req.url).search !== "") invalid();
   }
 
+  router.get("/artifacts/:artifactId", (context) => handle(context, false, async (repository) => {
+    noQuery(context);
+    return { body: await repository.getArtifact(parameter(context, "artifactId")), status: 200 };
+  }));
   router.post("/artifacts/:artifactId/drafts", (context) => handle(context, true, async (repository) => {
     noQuery(context);
     const input = await optionalBody(context);
