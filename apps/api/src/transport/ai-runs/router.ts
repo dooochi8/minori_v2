@@ -6,6 +6,10 @@ import {
   outcomeMatchesRunStatus,
 } from "../../domain/ai/outcome.js";
 import { RUN_STATUSES, type AiRun } from "../../domain/ai/run.js";
+import type {
+  RunCancellation,
+  RunCancellationResult,
+} from "../../domain/ai/run-cancellation.js";
 import { isCanonicalUtc } from "./canonical-utc.js";
 import { decodeAiRunHistoryCursor } from "./history-cursor.js";
 import {
@@ -48,6 +52,12 @@ const RUN_ERROR_MESSAGES = {
   RUN_EVENTS_INVALID: "実行結果を現在取得できません。",
   RUN_EVENT_TOO_LARGE: "実行結果を現在取得できません。",
   RUN_PAYLOAD_TOO_LARGE: "実行結果を現在取得できません。",
+  UNTRUSTED_ORIGIN: "この送信元からは取り消せません。",
+  VERIFIED_SESSION_REQUIRED: "ログインが必要です。",
+  INVALID_IDEMPOTENCY_KEY: "Idempotency-Keyを確認してください。",
+  IDEMPOTENCY_CONFLICT: "同じキーで別の実行は取り消せません。",
+  RUN_SETTLEMENT_IN_PROGRESS: "結果を確認中のため、いまは取り消せません。",
+  RUN_CANCEL_UNAVAILABLE: "取り消しを現在受け付けられません。",
 } as const;
 
 type RunErrorCode = keyof typeof RUN_ERROR_MESSAGES;
@@ -359,7 +369,7 @@ type RunReadResult =
   | { readonly kind: "unavailable" };
 
 function openAiRunRepository(
-  dependencies: AiRunRouterDependencies,
+  dependencies: Pick<AiRunRouterDependencies, "repository">,
   bindings: CloudflareBindings,
 ): AiRunRepository {
   const { repository } = dependencies;
@@ -666,16 +676,147 @@ export function createAiRunRouter(dependencies: AiRunRouterDependencies): Hono<A
       return errorResponse("RUN_ACCESS_DENIED", 403);
     }
 
-    const projected = projectResult(record);
-    if (projected.kind === "too_large") {
-      return errorResponse("RUN_PAYLOAD_TOO_LARGE", 500);
-    }
-    if (projected.kind === "invalid") {
-      return errorResponse("RUN_RECORD_INVALID", 500);
-    }
-    const result = projected.kind === "ready" ? projected.result : null;
+    return runResponse(record, 200);
+  });
 
-    return jsonResponse(publicRun(record, result));
+  return app;
+}
+
+function runResponse(record: StoredAiRun, status: 200 | 202): Response {
+  const projected = projectResult(record);
+  if (projected.kind === "too_large") {
+    return errorResponse("RUN_PAYLOAD_TOO_LARGE", 500);
+  }
+  if (projected.kind === "invalid") {
+    return errorResponse("RUN_RECORD_INVALID", 500);
+  }
+  const result = projected.kind === "ready" ? projected.result : null;
+  return jsonResponse(publicRun(record, result), status);
+}
+
+export interface AiRunCancelRouterDependencies {
+  readonly repository:
+    | AiRunRepository
+    | ((bindings: CloudflareBindings) => AiRunRepository);
+  readonly cancellation:
+    | RunCancellation
+    | ((bindings: CloudflareBindings) => RunCancellation);
+  readonly getVerifiedSession: (
+    request: Request,
+    bindings: CloudflareBindings,
+  ) => Promise<{ sessionId: string; userId: string } | null>;
+  readonly isTrustedOrigin: (request: Request, bindings: CloudflareBindings) => boolean;
+  readonly authorizeOrganizationAccess: (
+    input: AiRunHistoryAuthorizationInput,
+  ) => Promise<boolean>;
+  readonly now?: () => string;
+}
+
+function isValidIdempotencyKey(value: string | null): value is string {
+  return (
+    value !== null &&
+    value.length >= 16 &&
+    value.length <= MAX_RUN_ID_LENGTH &&
+    /^[A-Za-z0-9][A-Za-z0-9._:-]*$/u.test(value)
+  );
+}
+
+function openRunCancellation(
+  dependencies: AiRunCancelRouterDependencies,
+  bindings: CloudflareBindings,
+): RunCancellation {
+  const { cancellation } = dependencies;
+  return typeof cancellation === "function" ? cancellation(bindings) : cancellation;
+}
+
+function isOwnedBy(record: unknown, userId: string): boolean {
+  if (typeof record !== "object" || record === null || !("run" in record)) return false;
+  const { run } = record;
+  return typeof run === "object" && run !== null && "userId" in run && run.userId === userId;
+}
+
+async function readOwnedRun(
+  repository: AiRunRepository,
+  runId: string,
+  userId: string,
+): Promise<Response | StoredAiRun> {
+  const read = await readRun(repository, runId, { afterSequence: 0, eventLimit: 0 });
+  if (read.kind === "unavailable") return errorResponse("RUN_REPOSITORY_UNAVAILABLE", 503);
+  if (read.kind === "not_found" || !isOwnedBy(read.record, userId)) {
+    return errorResponse("RUN_NOT_FOUND", 404);
+  }
+  if (!isStoredAiRun(read.record, runId)) return errorResponse("RUN_RECORD_INVALID", 500);
+  return read.record;
+}
+
+export function createAiRunCancelRouter(
+  dependencies: AiRunCancelRouterDependencies,
+): Hono<AppEnvironment> {
+  const app = new Hono<AppEnvironment>();
+
+  app.post("/:runId/cancel", async (context) => {
+    const runId = context.req.param("runId");
+    if (!isValidRunId(runId)) {
+      return errorResponse("INVALID_RUN_ID", 400);
+    }
+    const request = context.req.raw;
+    if (dependencies.isTrustedOrigin(request, context.env) !== true) {
+      return errorResponse("UNTRUSTED_ORIGIN", 403);
+    }
+    let session: { sessionId: string; userId: string } | null;
+    try {
+      session = await dependencies.getVerifiedSession(request, context.env);
+    } catch {
+      return errorResponse("RUN_CANCEL_UNAVAILABLE", 503);
+    }
+    if (session === null) {
+      return errorResponse("VERIFIED_SESSION_REQUIRED", 401);
+    }
+    const idempotencyKey = request.headers.get("idempotency-key");
+    if (!isValidIdempotencyKey(idempotencyKey)) {
+      return errorResponse("INVALID_IDEMPOTENCY_KEY", 400);
+    }
+
+    const repository = openAiRunRepository(dependencies, context.env);
+    const owned = await readOwnedRun(repository, runId, session.userId);
+    if (owned instanceof Response) return owned;
+    let authorized: boolean;
+    try {
+      authorized = await dependencies.authorizeOrganizationAccess({
+        request,
+        bindings: context.env,
+        sessionId: session.sessionId,
+        userId: session.userId,
+        organizationId: owned.run.organizationId,
+      });
+    } catch {
+      return errorResponse("RUN_CANCEL_UNAVAILABLE", 503);
+    }
+    if (authorized !== true) {
+      return errorResponse("RUN_NOT_FOUND", 404);
+    }
+
+    let cancelled: RunCancellationResult;
+    try {
+      cancelled = await openRunCancellation(dependencies, context.env).cancel({
+        runId,
+        organizationId: owned.run.organizationId,
+        userId: session.userId,
+        idempotencyKey,
+        now: dependencies.now?.() ?? new Date().toISOString(),
+      });
+    } catch {
+      return errorResponse("RUN_CANCEL_UNAVAILABLE", 503);
+    }
+    if (cancelled.kind === "not_found") return errorResponse("RUN_NOT_FOUND", 404);
+    if (cancelled.kind === "idempotency_conflict") return errorResponse("IDEMPOTENCY_CONFLICT", 409);
+    if (cancelled.kind === "settlement_in_progress") {
+      return errorResponse("RUN_SETTLEMENT_IN_PROGRESS", 409);
+    }
+
+    const current = await readOwnedRun(repository, runId, session.userId);
+    if (current instanceof Response) return current;
+    return runResponse(current, 202);
   });
 
   return app;
