@@ -20,7 +20,7 @@ APIの202は「永続的に受理した」という契約とする。Run・枠�
 
 切断と明示キャンセルは別。切断だけで即時キャンセル扱いにはしない。再接続はcursor以降のイベント、または最終結果を認可済みGETで復元する。すべてのtoken断片をD1へ1文字ずつ書き込まず、まとまりごとのCheckpointと最終結果を保存する。断片完全再現と最終結果取得は異なる試験にする。
 
-SSEはWeb CookieとiOSで採用した安全なtransportを使用する。URLへ長期Tokenを載せない。別のStream Ticketを採用する場合は短命・Run限定・ユーザー限定・失効可能とし、仕様をADR-050へ追記する。発行が必要とはまだ決めない。
+SSEはWeb CookieとiOSで採用した安全なtransportを使用する。iOSのtransportはADR-050で暫定採用（Keychain＋Native HTTP Bridge、実機未検証）の段階で、本採用までSSEのiOS transportを確定しない。URLへ長期Tokenを載せない。別のStream Ticketを採用する場合は短命・Run限定・ユーザー限定・失効可能とし、仕様をADR-050へ追記する。発行が必要とはまだ決めない。
 
 ## 正確な原価
 

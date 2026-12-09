@@ -17,6 +17,7 @@
 | S11 | Apple: Offering account deletion in your app | 共有済みユーザー生成コンテンツを含むアカウント削除の期待 | `https://developer.apple.com/support/offering-account-deletion-in-your-app/` |
 | S12 | Cloudflare D1: Time Travel and backups | Free7日／Paid30日の復旧履歴と保持 | `https://developers.cloudflare.com/d1/reference/time-travel/` |
 | S13 | Amazon SES: Request production access | 検証済み送信元・Sandbox制限。SES採用の確定ではない | `https://docs.aws.amazon.com/ses/latest/dg/request-production-access.html` |
+| S14 | Capacitor 8.5.2: `server.url`（cli/src/declarations.ts） | live-reload用で本番用途を想定しない旨。ADR-050の暫定採用で外部Web読込のCookie構成を軸にしない根拠 | `https://github.com/ionic-team/capacitor/blob/8.5.2/cli/src/declarations.ts` |
 
 ## 内部資料
 

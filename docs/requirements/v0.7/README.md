@@ -50,7 +50,7 @@ Phase 0の完了は、この全体完了ではない。まず認証・園分離�
 
 | 項目 | 現在の状態 |
 |---|---|
-| iOS認証方式、SSE切断復旧 | 実機PoC未実施。iOS認証はADR-050でNative HTTP Bridgeを暫定採用（実機未検証）、SSEはADR-052で比較する |
+| iOS認証方式、SSE切断復旧 | 実機PoC未実施。iOS認証はADR-050でKeychain＋Native HTTP Bridgeを暫定採用（実機未検証）、SSEはADR-052で比較する |
 | 仮ドメイン上のUniversal Links | AASAを公開する設計案。実機・TestFlightで適合確認が必要 |
 | Apple Developer登録・Team ID・Bundle ID | 値の入力／登録が必要。TestFlight前の依存条件 |
 | 認証メールProvider・送信元 | 選定委任済み。実メール到達確認が必要 |

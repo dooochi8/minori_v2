@@ -16,35 +16,42 @@ Better AuthのBearer pluginはCookieが使えないAPI等に慎重に利用す�
 
 ## 暫定採用（2026-12-09）
 
-2026-12-09 JST、本人が暫定方針として **Keychain＋Native HTTP Bridge** を選んだ（HIRANO-393 のコメントに記録）。実機での3方式比較は終わっていないため、これは本採用ではない。以下を本文の前提とし、比較が終わったら本節を確定版に書き換えるか、別方式へ改める。
+2026-12-09 JST、本人が暫定方針として **Keychain＋Native HTTP Bridge** を選んだ（HIRANO-393 のコメントに記録）。実機での3方式比較は終わっていないため、これは本採用ではない。本採用までは、以後の設計と PoC の統合はこの方式を前提にする。比較が終わったら本節を確定版に書き換えるか、別方式へ改める。本節には再現テスト結果がまだない。上の「比較後に追記する」項目のうち、再現テスト結果は本採用時に書く。
 
 ### 理由
 
-- 本番構成では画面が `capacitor://localhost`、APIが固定のHTTPS hostになる。この Cookie は WebKit が第三者 Cookie として遮断する見込みが高い（[ios-auth-cookie.md](../../../poc/ios-auth-cookie.md) の結論）。`SameSite=None; Secure` を付けても遮断は解除されない。
-- Native HTTP Bridge はこの遮断の影響を受けない。Keychain の読み書きと認証 header の付与を Native 側だけで行えば、長期 Token を JS に出さない不変条件を満たせる（[ios-auth-native-bridge.md](../../../poc/ios-auth-native-bridge.md)）。
-- サーバーから Web を読み込んで same-site にする Cookie 構成は、Capacitor が本番用途を想定していないため軸にしない。
-- 短命 Token（OAuth）方式は、Refresh Token の保管、期限、失効、DPoP の replay store など部品が最も多い（[ios-auth-short-lived-token.md](../../../poc/ios-auth-short-lived-token.md)）。今回は軸にしない。
+- 本番構成では画面が `capacitor://localhost`、APIが固定のHTTPS hostになる。この Cookie は WebKit が第三者 Cookie として遮断する見込みが高い（[ios-auth-cookie.md](../../../poc/ios-auth-cookie.md) の結論）。`SameSite=None; Secure` を付けても遮断が解除されるとは限らない。custom scheme の扱いは実機で観測していない。
+- Native HTTP Bridge はこの遮断の影響を受けない。Keychain の読み書きと認証 header の付与を Native 側だけで行い、さらに認証応答（`set-auth-token`、body の `token`、session 一覧など）を Native 内で消費して endpoint ごとの DTO だけを JS へ返せば、長期 Token を JS に出さない不変条件を満たせる見込みがある（[ios-auth-native-bridge.md](../../../poc/ios-auth-native-bridge.md)）。
+- Capacitor の `server.url` で外部の Web を読み込み、API と same-site にする Cookie 構成は軸にしない。Capacitor は `server.url` を live-reload 用とし、本番用途を想定しないと明記している。[S14] Better Auth が挙げる reverse proxy や共有親ドメインの案も、`capacitor://localhost` の画面を same-site にはしない。
+- 短命 Token（OAuth）方式は、ローカルでは公式 OAuth の往復を観測しており、条件付きの成立候補である（[ios-auth-short-lived-token.md](../../../poc/ios-auth-short-lived-token.md)）。ただし既発行の JWT が公式 revoke 後もローカル検証で通り即時失効を満たさないこと、`offline_access` の Refresh Token が通常の Session 終了だけでは消えないことへの追加の仕組み（live Session 照合、user cutoff、共有 DPoP replay store など）が要り、部品が最も多い。今回は軸にしない。
 
 ### 暫定方式の形
 
 - `CapacitorHttp` を有効にするだけでは採用条件を満たさない。Apple Security.framework と URLSession を使う専用 Native plugin を作る。
 - JS 公開 API に Keychain の `get` を置かない。Native 側が Token を読み、送信先を HTTPS・host 完全一致・443 に限り、認証 header を内部で付ける。
 - redirect は同一 host を含めて全拒否する。`set-auth-token`、`set-cookie`、`location`、raw body を JS へ返さない。JS へは endpoint ごとの明示 DTO だけを返し、未対応の endpoint・status・body は fail-closed にする。
-- Keychain item は `kSecAttrAccessibleWhenUnlockedThisDeviceOnly`、非同期で保存する。
+- Keychain item は `kSecAttrAccessibleWhenUnlockedThisDeviceOnly`、`kSecAttrSynchronizable` なし（iCloud Keychain に同期しない）で保存する。保存時は同期 item を含む同じ識別の既存 item を消して作り直し、失敗したら旧 item を戻さず再認証させる（fail-closed）。
 - XSS は解消しない。Native 側の method／path 制限、サーバー側の本人・園・Role・対象の認可、重要操作の再認証を併せて置く。
 - Session 失効の正本はサーバーとする。端末の Keychain 削除だけを失効と呼ばない。
 
-### 採用ライブラリ版（暫定の参照基準）
+### 参照するライブラリ版（暫定）
 
 | 部品 | 版 | 備考 |
 |---|---|---|
-| Better Auth | 1.7.5 | Bearer plugin の `set-auth-token` と sign-in の body `token` を Native 側で消費する前提。Token 発行・更新・失効の runtime 契約は未確定 |
+| Better Auth | 1.7.5 | Bearer plugin の `set-auth-token` と sign-in の body `token` を Native 側で消費する前提。Token 発行・更新・失効の runtime 契約は未確定。[S08] は v1.6 の文書で、1.7.5 の一次ソース（native-bridge.md の一次資料）との再照合は本採用時に行う |
 | Capacitor（`@capacitor/core`、`@capacitor/ios`） | 8.5.2 | plugin 基盤として使う。`CapacitorHttp` は単独では不適合 |
 | Apple Security.framework／URLSession | Xcode 26.2 の iOS SDK（OS API） | 第三者の Secure Storage plugin は JS getter を持つため使わない |
+
+版は 2026-09-22 JST の PoC 調査の値で、その後の再調査はしていない。Better Auth と Capacitor の版は、2026-12-09 時点のリポジトリの package.json と一致する。
 
 ### 残存リスク
 
 - 実機・実 Keychain・実アプリへの統合は未実施。証跡はローカル harness と合成試験（`poc/ios-auth/native-bridge/`）だけである。
+- URLSession の実通信は HTTP の loopback だけで確かめた。TLS、固定 host、DNS は未検証。
+- endpoint ごとの DTO 投影は未実装。body を返す API は、DTO を作るまで JS へ返せない。
+- method／path の allowlist は実 API の契約待ちで、PoC は method の拒否だけを試した。
+- Web Inspector、OSLog、Capacitor のログ、crash 経路での Token 漏えいを検査していない。
+- Keychain の端末再起動、ロック中、backup からの復元、再インストールを確かめていない。
 - streaming（T-STREAM-01）は未実装。chunk の Bridge event 化、順序、取消、background 時の限界、切断後の最終結果取得（ADR-052）が未解決。
 - Better Auth の Token 発行 endpoint、更新タイミング、失効応答、再認証の契約が未確定。
 - Native plugin の Security 境界（allowlist、DTO 投影、ログ）を自前で保守する責任が残る。
@@ -54,7 +61,7 @@ Better AuthのBearer pluginはCookieが使えないAPI等に慎重に利用す�
 
 - 3方式の同一条件による実機試験（HIRANO-390、391、392）。Cookie 方式も、第三者 Cookie 遮断が実機で起きるかを一度確かめる。
 - 実機での起動（HIRANO-389：署名 Team が未設定）と、固定 URL の用意（HIRANO-383）が先に必要である。
-- T-AUTH-02 を iPhone 実機で20回中20回、長期 Token の JS 永続ストレージ・ログ・URL・解析イベント・crash report への保存0件で記録する。
+- 08 の T-AUTH-02 の条件どおり、iOS 実機の正常系20回中20回（iPhone／iPad の記録を含む）と、長期 Token の JS 永続ストレージ・ログ・URL・解析イベント・crash report への保存0件を記録する。
 - 比較の結果、Native HTTP Bridge も安全に成立しなければ、iOS 配布を止め、代替（Expo など）を別 ADR で評価する。安全要件は下げない。
 
 ## 不変条件
