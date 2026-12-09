@@ -2,6 +2,7 @@ import {
   CURRENT_CONSENT_VERSIONS,
   isPublicApiError,
   isRegistrationAcceptedResponse,
+  type RegistrationAcceptedResponse,
   REGISTRATION_LIMITS,
   validateRegistrationInput,
 } from "@minori/contracts";
@@ -27,6 +28,7 @@ type SubmissionState =
       kind: "accepted";
       message: string;
       email: string;
+      emailDelivery: RegistrationAcceptedResponse["emailDelivery"];
       resendAvailable: boolean;
       resendMessage?: string;
     };
@@ -85,6 +87,7 @@ function RegistrationForm() {
         kind: "accepted",
         message: body.message,
         email: validation.value.email,
+        emailDelivery: body.emailDelivery,
         resendAvailable: body.resendAvailable,
       });
     } catch {
@@ -118,7 +121,9 @@ function RegistrationForm() {
       }
       setSubmission({
         ...current,
-        resendMessage: "新しい確認手段を発行しました。古いリンクは利用できません。",
+        resendMessage: current.emailDelivery === "email"
+          ? "再送を受け付けました。新しいメールが届いたら、そのリンクを開いてください。"
+          : "新しい確認手段を発行しました。古いリンクは利用できません。",
       });
     } catch {
       setSubmission({
@@ -221,7 +226,7 @@ function RegistrationForm() {
       </form>
 
       <p className="availability-note">
-        現在は確認メール配送の準備中です。登録後も「送信済み」とは表示しません。
+        登録すると、メールアドレスの確認方法をこの画面に表示します。
         <br />登録済みの場合は <a href="/login">ログイン</a> へ進んでください。
       </p>
     </>
