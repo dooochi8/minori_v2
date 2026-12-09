@@ -19,6 +19,7 @@ export const developmentContract = Object.freeze({
   bucketBinding: "FILES",
   bucketName: "minori-v2-dev-files",
   requiredSecrets: ["AUTH_SECRET"],
+  emailDeliveryModes: ["unavailable", "resend"],
   workerFirstRoutes: [
     "/api/*",
     "/.well-known/apple-app-site-association",
@@ -84,6 +85,10 @@ export function validateDevelopmentConfig(
   assert(environment.workers_dev === true, "developmentではworkers.devを有効にします");
   assert(environment.preview_urls === false, "developmentのPreview URLは無効にします");
   assert(environment.vars?.APP_ENV === "development", "APP_ENVがdevelopmentではありません");
+  assert(
+    developmentContract.emailDeliveryModes.includes(environment.vars?.AUTH_EMAIL_DELIVERY),
+    "AUTH_EMAIL_DELIVERYはunavailableかresendにしてください",
+  );
   for (const scope of [config, environment]) {
     assert(
       JSON.stringify(scope.secrets?.required) ===
