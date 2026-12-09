@@ -248,3 +248,87 @@ test('D1: 期限を決めた後に保持期間が変わったら、共有も下�
   assert.deepEqual({ status: raced.status, code: raced.body.code }, { status: 409, code: 'REVISION_CONFLICT' });
   assert.equal((await db.prepare('SELECT COUNT(*) AS count FROM drafts').first()).count, 0, '元の結果の期限が変わったら古い期限を写さない');
 });
+
+const iso = (ms) => new Date(ms).toISOString();
+async function insertRun(db,{id,feature='mail',status='succeeded',settlement='settled',resultReference}){
+  await db.prepare("INSERT INTO ai_runs (id,organization_id,user_id,feature_id,operation,idempotency_key,payload_fingerprint,status,settlement_status,result_reference,created_at,updated_at) VALUES (?,'garden-a','author',?,'run',?,'fingerprint',?,?,?,?,?)").bind(id,feature,`${id}-key`,status,settlement,resultReference,iso(NOW),iso(NOW)).run();
+}
+async function insertTextArtifact(db,{id,feature='mail',content=text(0),status,settlement}){
+  await insertRun(db,{id:`run-${id}`,feature,status,settlement,resultReference:id});
+  await db.prepare("INSERT INTO ai_run_results (run_id,organization_id,user_id,result_reference,content,retention_expires_at,created_at) VALUES (?,'garden-a','author',?,?,?,?)").bind(`run-${id}`,id,content,iso(NOW+86400000),iso(NOW)).run();
+}
+async function insertImageArtifact(db,{id,fileStatus='ready',fileRetentionMs=NOW+86400000,artifactRetentionMs=NOW+86400000}){
+  await insertRun(db,{id:`run-${id}`,feature:'illust',resultReference:id});
+  const verified=fileStatus==='ready'||fileStatus==='deleted';
+  await db.prepare("INSERT INTO private_files (id,object_key,organization_id,owner_user_id,status,extension,content_type,max_bytes,upload_expires_at_ms,retention_expires_at_ms,object_version,object_etag,size_bytes,sha256,created_at_ms,updated_at_ms,deleted_at_ms) VALUES (?,?,'garden-a','author',?,'png','image/png',1024,?,?,?,?,?,?,?,?,?)")
+    .bind(`file-${id}`,`objects/${id}.png`,fileStatus,NOW,fileRetentionMs,verified?'v1':null,verified?'etag':null,verified?1:null,verified?'0'.repeat(64):null,NOW-1000,NOW-1000,fileStatus==='deleted'?NOW-500:null).run();
+  await db.prepare("INSERT INTO artifacts (id,run_id,organization_id,user_id,kind,file_id,content_type,width,height,byte_length,retention_expires_at,created_at) VALUES (?,?,'garden-a','author','image',?,'image/png',1024,1024,1,?,?)").bind(id,`run-${id}`,`file-${id}`,iso(artifactRetentionMs),iso(NOW-1000)).run();
+}
+async function joinSecondGarden(db){
+  await db.prepare("INSERT INTO organization (id,name,slug,created_at) VALUES ('garden-b','別の園','garden-b',?)").bind(NOW).run();
+  await db.prepare("INSERT INTO organization_states (organization_id,status,version,created_at_ms,updated_at_ms) VALUES ('garden-b','active',1,?,?)").bind(NOW,NOW).run();
+  await db.prepare("INSERT INTO member (id,organization_id,user_id,role,created_at) VALUES ('member-author-b','garden-b','author','member',?)").bind(NOW).run();
+  await db.prepare("INSERT INTO membership_states (member_id,organization_id,user_id,status,version,created_at_ms,updated_at_ms) VALUES ('member-author-b','garden-b','author','active',1,?,?)").bind(NOW,NOW).run();
+}
+
+test('D1: getArtifact は本人のテキストと画像だけを返し、共有の対象者・別の園・チャットの回答は404にする',async(t)=>{
+  const f=await fixture(t);const {db,call}=f;
+  const own=await call('/artifacts/result-a');
+  assert.equal(own.status,200,JSON.stringify(own));
+  assert.deepEqual(own.body,{id:'result-a',organization_id:'garden-a',kind:'text',content:text(0),file_id:null});
+  assert.equal((await call('/artifacts/result-a?include=share')).status,400);
+  assert.equal((await call('/artifacts/result-a',{origin:'http://untrusted.test'})).status,403);
+  assert.equal((await call('/artifacts/missing-artifact')).status,404);
+  const draft=(await call('/artifacts/result-a/drafts',{method:'POST',key:'artifact-get-draft-0001'})).body;
+  const shared=await call('/artifacts/result-a/shares',{method:'POST',key:'artifact-get-share-0001',body:{visibility:'organization',draft_revision:draft.revision}});
+  assert.equal(shared.status,201);
+  await insertImageArtifact(db,{id:'image-ready'});
+  assert.deepEqual((await call('/artifacts/image-ready')).body,{id:'image-ready',organization_id:'garden-a',kind:'image',content:null,file_id:'file-image-ready'});
+  for(const actor of ['viewer','manager']){
+    f.setActor(actor);
+    assert.equal((await call(`/shared-artifacts/${shared.body.id}`)).status,200,'共有の内容は getShare で読める');
+    for(const id of ['result-a','image-ready']){
+      const denied=await call(`/artifacts/${id}`);
+      assert.equal(denied.status,404,`${actor} は共有されていても ${id} を読めない`);
+      assert.equal(denied.body.code,'CONTENT_NOT_FOUND');
+    }
+  }
+  f.setActor('author');
+  await insertTextArtifact(db,{id:'chat-answer',feature:'unlimited',content:'回答'});
+  assert.equal((await call('/artifacts/chat-answer')).status,404,'チャットの回答は Artifact にしない');
+  await insertImageArtifact(db,{id:'result-a'});
+  assert.equal((await call('/artifacts/result-a')).status,404,'テキストと画像で同じIDが2件見つかったら1件に決めない');
+  await joinSecondGarden(db);
+  assert.equal((await call('/artifacts/image-ready',{organizationId:'garden-b'})).status,404,'別の園を選んでいると読めない');
+});
+
+test('D1: getArtifact は実行未完了・保持期限切れ・画像ファイル消失・退園後を404、壊れた本文を503にする',async(t)=>{
+  const f=await fixture(t);const {db,call}=f;
+  await insertTextArtifact(db,{id:'text-running',status:'running',settlement:'not_started'});
+  await insertTextArtifact(db,{id:'text-reconciling',settlement:'reconciliation_pending'});
+  await insertTextArtifact(db,{id:'text-broken',content:'{}'});
+  assert.equal((await call('/artifacts/text-running')).status,404,'成功していない実行の結果は読めない');
+  assert.equal((await call('/artifacts/text-reconciling')).status,200);
+  assert.equal((await call('/artifacts/text-broken')).status,503);
+  await insertImageArtifact(db,{id:'image-ready'});
+  await insertImageArtifact(db,{id:'image-pending',fileStatus:'pending'});
+  await insertImageArtifact(db,{id:'image-deleted',fileStatus:'deleted'});
+  await insertImageArtifact(db,{id:'image-file-expired',fileRetentionMs:NOW});
+  await insertImageArtifact(db,{id:'image-expired',artifactRetentionMs:NOW});
+  for(const id of ['image-pending','image-deleted','image-file-expired','image-expired'])assert.equal((await call(`/artifacts/${id}`)).status,404,`${id} は読めない`);
+  await db.prepare("UPDATE artifacts SET file_id=NULL WHERE id='image-deleted'").run();
+  assert.equal((await call('/artifacts/image-deleted')).status,404,'ファイルの行が消えた画像は読めない');
+  await db.prepare(`INSERT INTO organization_retention_policies
+    (organization_id, conversation_days, pending_days, pending_effective_at, pending_requested_at, pending_requested_by_user_id, version, updated_at)
+    VALUES ('garden-a', 365, 30, ?, ?, 'manager', 1, ?)`).bind(iso(NOW),iso(NOW-7*86400000),iso(NOW-7*86400000)).run();
+  await db.prepare("UPDATE ai_run_results SET created_at=? WHERE result_reference='text-reconciling'").bind(iso(NOW-40*86400000)).run();
+  assert.equal((await call('/artifacts/text-reconciling')).status,404,'保持期間の短縮が発効したテキストは読めない');
+  assert.equal((await call('/artifacts/result-a')).status,200);
+  await db.prepare("UPDATE ai_run_results SET created_at=?,retention_expires_at=? WHERE result_reference='result-a'").bind(iso(NOW-2*86400000),iso(NOW)).run();
+  assert.equal((await call('/artifacts/result-a')).status,404,'保持期限を過ぎたテキストは読めない');
+  assert.equal((await call('/artifacts/image-ready')).status,200);
+  await db.prepare("DELETE FROM member WHERE id='member-author'").run();
+  for(const id of ['image-ready','text-broken'])assert.equal((await call(`/artifacts/${id}`)).status,404,`退園後は ${id} を読めず、本文の状態も知らせない`);
+  await db.prepare("UPDATE session SET expires_at=? WHERE id='session-author'").bind(NOW).run();
+  assert.equal((await call('/artifacts/image-ready')).status,401);
+});
