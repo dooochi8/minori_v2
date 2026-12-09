@@ -1,5 +1,7 @@
 .launch-intro-host { display: contents; }
 
+:root:has(.launch-intro) { overflow: hidden; }
+
 .launch-intro {
   position: fixed;
   z-index: 1000;
@@ -34,8 +36,12 @@
   font-size: 0.9rem;
   font-weight: 600;
   box-shadow: none;
+  transition: none;
   cursor: pointer;
 }
+
+.launch-intro .launch-intro__skip:is(:hover, :active),
+.launch-intro .launch-intro__start:is(:hover, :active) { color: var(--app-muted); background: transparent; transform: none; transition: none; }
 
 .launch-intro__skip:focus-visible,
 .launch-intro__start:focus-visible { outline: 3px solid var(--app-focus); outline-offset: 4px; }
@@ -73,6 +79,7 @@
   border-radius: 50%;
   background: transparent;
   box-shadow: none;
+  transition: none;
   cursor: grab;
 }
 
@@ -103,7 +110,7 @@
 
 .launch-intro[data-kind="returning"][data-phase="opening"] .launch-intro__bloom { animation: launch-intro-bloom 900ms cubic-bezier(0.22, 1, 0.36, 1) 120ms forwards; }
 .launch-intro[data-kind="returning"][data-phase="opening"] .launch-intro__mark { animation: launch-intro-settle 900ms cubic-bezier(0.22, 1, 0.36, 1) forwards; }
-.launch-intro[data-phase="opening"] { animation: launch-intro-leave 300ms ease-out 760ms forwards; }
+.launch-intro[data-phase="opening"] { animation: launch-intro-open-leave 300ms ease-out 760ms forwards; }
 
 .launch-intro[data-phase="flying"],
 .launch-intro[data-phase="fading"] { animation: launch-intro-leave 200ms ease-out forwards; pointer-events: none; }
@@ -149,14 +156,20 @@
   to { opacity: 0; }
 }
 
+@keyframes launch-intro-open-leave {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .launch-intro__glow,
   .launch-mark,
   .launch-intro__hint,
   .launch-intro[data-kind="returning"][data-phase="opening"] .launch-intro__mark { animation: none !important; }
   .launch-intro__bloom { display: none; }
+  .launch-intro[data-phase="dragging"] .launch-intro__mark,
   .launch-intro[data-phase="flying"] .launch-intro__mark { transform: none !important; transition: none !important; }
-  .launch-intro[data-phase="opening"] { animation: launch-intro-leave 200ms ease-out 400ms forwards; }
+  .launch-intro[data-phase="opening"] { animation: launch-intro-open-leave 200ms ease-out 400ms forwards; }
   .launch-intro[data-phase="flying"],
   .launch-intro[data-phase="fading"] { animation-duration: 200ms !important; }
 }

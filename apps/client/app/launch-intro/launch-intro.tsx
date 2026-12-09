@@ -17,10 +17,13 @@ import {
 } from "./launch-intro-model";
 import { LaunchMark } from "./launch-mark";
 import { useFocusOnChange } from "../platform/use-focus-on-change.js";
+import { useScheduledTask } from "../platform/use-scheduled-task.js";
 import "./launch-intro.css";
 
-export const LAUNCH_INTRO_LEAVE_ANIMATION = "launch-intro-leave";
+export const LAUNCH_INTRO_LEAVE_ANIMATIONS: ReadonlySet<string> = new Set(["launch-intro-leave", "launch-intro-open-leave"]);
 export const SKIP_FADE_MS = 200;
+export const OPENING_TOTAL_MS = 1060;
+export const FINISH_GRACE_MS = 1000;
 
 type IntroKind = "first" | "returning";
 
@@ -50,6 +53,13 @@ function markStyle(phase: Phase): CSSProperties | undefined {
   return undefined;
 }
 
+function expectedEndMs(phase: Phase): number | null {
+  if (phase.kind === "opening") return OPENING_TOTAL_MS;
+  if (phase.kind === "flying") return phase.durationMs;
+  if (phase.kind === "fading") return SKIP_FADE_MS;
+  return null;
+}
+
 function overlayStyle(phase: Phase): CSSProperties | undefined {
   if (phase.kind === "flying") return { animationDuration: `${phase.durationMs}ms` };
   if (phase.kind === "fading") return { animationDuration: `${SKIP_FADE_MS}ms` };
@@ -60,7 +70,9 @@ export function LaunchIntro({ kind, onFinish }: { kind: IntroKind; onFinish: () 
   const [phase, setPhase] = useState<Phase>(() => initialPhase(kind));
   const gestureRef = useRef<Gesture | null>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
-  useFocusOnChange(kind, () => overlayRef.current);
+  useFocusOnChange(kind, () => (kind === "first" ? overlayRef.current : null));
+  const endMs = expectedEndMs(phase);
+  useScheduledTask(endMs === null ? null : phase, (endMs ?? 0) + FINISH_GRACE_MS, onFinish);
 
   const fly = (from: number, velocity: number, height: number) => {
     if (isLeaving(phase)) return;
@@ -123,8 +135,8 @@ export function LaunchIntro({ kind, onFinish }: { kind: IntroKind; onFinish: () 
     if (event.key === "Escape") skip();
   };
 
-  const onAnimationEnd = (event: AnimationEvent<HTMLDivElement>) => {
-    if (event.target === event.currentTarget && event.animationName === LAUNCH_INTRO_LEAVE_ANIMATION) onFinish();
+  const onLeaveAnimationEnd = (event: AnimationEvent<HTMLDivElement>) => {
+    if (event.target === event.currentTarget && LAUNCH_INTRO_LEAVE_ANIMATIONS.has(event.animationName)) onFinish();
   };
 
   const onOverlayPointerDown = (event: PointerEvent<HTMLDivElement>) => {
@@ -148,7 +160,7 @@ export function LaunchIntro({ kind, onFinish }: { kind: IntroKind; onFinish: () 
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerCancel}
       onKeyDown={onKeyDown}
-      onAnimationEnd={onAnimationEnd}
+      onAnimationEnd={onLeaveAnimationEnd}
     >
       <button
         className="launch-intro__skip"

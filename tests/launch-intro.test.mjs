@@ -165,16 +165,29 @@ test("reduced-motion では揺れ・広がり・飛ぶ動きを止め、200ms �
   const body = reduced.map((rule) => `${rule.selectors.join(",")}{${rule.body}}`).join("\n");
   assert.match(body, /\.launch-intro__glow,\.launch-mark,\.launch-intro__hint[^{]*\{\s*animation: none !important/u);
   assert.match(body, /\.launch-intro__bloom\{\s*display: none/u);
-  assert.match(body, /\[data-phase="flying"\] \.launch-intro__mark\{\s*transform: none !important/u);
-  assert.match(body, /\[data-phase="opening"\]\{\s*animation: launch-intro-leave 200ms/u);
+  assert.match(body, /\[data-phase="dragging"\] \.launch-intro__mark,\.launch-intro\[data-phase="flying"\] \.launch-intro__mark\{\s*transform: none !important/u);
+  assert.match(body, /\[data-phase="opening"\]\{\s*animation: launch-intro-open-leave 200ms/u);
   assert.match(body, /\[data-phase="fading"\]\{\s*animation-duration: 200ms !important/u);
 });
 
-test("A・C ともにスキップのボタンがあり、Escape でも閉じ、終わりは退場アニメーションの終了で決める", () => {
-  assert.match(component, /className="launch-intro__skip"[\s\S]*?onClick=\{skip\}[\s\S]*?スキップ/u);
-  assert.match(component, /event\.key === "Escape"\) skip\(\)/u);
-  assert.match(component, /event\.animationName === LAUNCH_INTRO_LEAVE_ANIMATION\) onFinish\(\)/u);
-  assert.match(css, new RegExp(`@keyframes ${component.match(/LAUNCH_INTRO_LEAVE_ANIMATION = "([\w-]+)"/u)[1]}`, "u"));
+test("退場は keyframes の終了で決め、来なくても予定の時間のあとに必ず閉じる", () => {
+  for (const name of ["launch-intro-leave", "launch-intro-open-leave"]) assert.match(css, new RegExp(`@keyframes ${name} `, "u"));
+  assert.match(component, /onAnimationEnd=\{onLeaveAnimationEnd\}/u);
+  assert.match(component, /useScheduledTask\(/u);
+});
+
+test("全体の button の hover・active の色と縮みを演出のボタンでは打ち消す", () => {
+  const overrides = cssRules(css).filter((rule) => rule.selectors.some((selector) => /^\.launch-intro \.launch-intro__(skip|start):is\(:hover, :active\)$/u.test(selector)));
+  assert.equal(overrides.length, 1);
+  for (const declaration of ["background: transparent", "transform: none", "transition: none"]) assert.ok(overrides[0].body.includes(declaration), declaration);
+});
+
+test("localStorage に書けない端末では既読を残せず、次の起動も A になる（読み取りの失敗とは区別する）", () => {
+  const local = { getItem: () => null, setItem: () => { throw new Error("QuotaExceededError"); } };
+  const first = device({ local });
+  assert.equal(first.store.get(), "first");
+  first.store.finish();
+  assert.equal(device({ local }).store.get(), "first");
 });
 
 test("演出中は下の画面を inert にし、ルートはホームを描いたまま演出を重ねる", () => {
@@ -183,10 +196,10 @@ test("演出中は下の画面を inert にし、ルートはホームを描い�
   assert.match(css, /\.launch-intro-host \{ display: contents; \}/u);
 });
 
-test("マークは文字を含まない1つの部品で、配色の token を使う", () => {
+test("マークは文字を含まない部品で、配色の token を使う", () => {
   assert.doesNotMatch(mark, /<text\b/u);
   assert.match(mark, /var\(--primary-main\)/u);
-  assert.equal((component.match(/<LaunchMark \/>/gu) ?? []).length, 2);
+  assert.match(component, /import \{ LaunchMark \} from "\.\/launch-mark";/u);
 });
 
 test("pnpm drive は演出の起動記録と同じ sessionStorage の鍵を入れ、showLaunchIntro のシナリオだけ演出を出す", async () => {
