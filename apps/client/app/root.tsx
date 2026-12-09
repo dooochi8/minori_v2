@@ -9,8 +9,7 @@ import {
 
 import { useThemePreference } from "./app-shell-hooks";
 import { themeBeforeScriptsSource } from "./app-shell-model";
-import { LaunchIntro } from "./launch-intro/launch-intro";
-import { useLaunchIntro } from "./launch-intro/launch-intro-hooks";
+import { LaunchIntroBoundary } from "./launch-intro/launch-intro-boundary";
 import { RenderErrorScreen } from "./render-error";
 import "./styles.css";
 
@@ -36,14 +35,10 @@ export function Layout({ children }: { children: ReactNode }) {
 }
 
 export default function App() {
-  const intro = useLaunchIntro();
   return (
-    <>
-      <div className="launch-intro-host" inert={intro.kind !== "none"}>
-        <Outlet />
-      </div>
-      {intro.kind === "none" ? null : <LaunchIntro kind={intro.kind} onFinish={intro.finish} />}
-    </>
+    <LaunchIntroBoundary>
+      <Outlet />
+    </LaunchIntroBoundary>
   );
 }
 

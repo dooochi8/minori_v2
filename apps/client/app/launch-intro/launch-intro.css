@@ -1,6 +1,6 @@
 .launch-intro-host { display: contents; }
 
-:root:has(.launch-intro) { overflow: hidden; }
+:root:has(.launch-intro) { overflow: hidden; scrollbar-gutter: stable; }
 
 .launch-intro {
   position: fixed;
@@ -50,7 +50,7 @@
   position: relative;
   display: grid;
   place-items: center;
-  align-self: center;
+  align-self: stretch;
   width: 100%;
 }
 
@@ -110,10 +110,10 @@
 
 .launch-intro[data-kind="returning"][data-phase="opening"] .launch-intro__bloom { animation: launch-intro-bloom 900ms cubic-bezier(0.22, 1, 0.36, 1) 120ms forwards; }
 .launch-intro[data-kind="returning"][data-phase="opening"] .launch-intro__mark { animation: launch-intro-settle 900ms cubic-bezier(0.22, 1, 0.36, 1) forwards; }
-.launch-intro[data-phase="opening"] { animation: launch-intro-open-leave 300ms ease-out 760ms forwards; }
+.launch-intro[data-leaving] { animation: launch-intro-leave var(--launch-intro-leave-ms) ease-out var(--launch-intro-leave-delay-ms) forwards; }
 
 .launch-intro[data-phase="flying"],
-.launch-intro[data-phase="fading"] { animation: launch-intro-leave 200ms ease-out forwards; pointer-events: none; }
+.launch-intro[data-phase="fading"] { pointer-events: none; }
 
 .launch-intro__hint {
   margin: 0;
@@ -156,11 +156,6 @@
   to { opacity: 0; }
 }
 
-@keyframes launch-intro-open-leave {
-  from { opacity: 1; }
-  to { opacity: 0; }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .launch-intro__glow,
   .launch-mark,
@@ -169,7 +164,6 @@
   .launch-intro__bloom { display: none; }
   .launch-intro[data-phase="dragging"] .launch-intro__mark,
   .launch-intro[data-phase="flying"] .launch-intro__mark { transform: none !important; transition: none !important; }
-  .launch-intro[data-phase="opening"] { animation: launch-intro-open-leave 200ms ease-out 400ms forwards; }
-  .launch-intro[data-phase="flying"],
-  .launch-intro[data-phase="fading"] { animation-duration: 200ms !important; }
+  .launch-intro[data-leaving] { --launch-intro-leave-ms: 200ms !important; }
+  .launch-intro[data-phase="opening"] { --launch-intro-leave-delay-ms: 400ms !important; }
 }

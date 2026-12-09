@@ -1,6 +1,6 @@
 export const feature = "home-shell";
 export const screens = ["home", "login"];
-export const showLaunchIntro = true;
+export const initialSessionStorage = Object.freeze({});
 
 const SEEN_KEY = "minori:launch-intro-seen";
 const SESSION_KEY = "minori:launch-intro-session";
@@ -113,6 +113,11 @@ export default async function launchIntro({ page, step, expect }) {
   const first = await overlayState(page);
   expect(first.kind === "first" && first.markAnimation === "launch-intro-float", `初回の起動で A が出ない: ${JSON.stringify(first)}`);
   expect(first.hostInert === true, "演出中に下の画面が inert でない");
+  const reachedBehind = await page.locator(".launch-intro-host").locator("a[href], button").first().evaluate((element) => {
+    element.focus();
+    return document.activeElement === element;
+  });
+  expect(reachedBehind === false, "演出の後ろのリンクにフォーカスが届いた");
   expect(first.activeLabel === "minori をはじめる", `最初のフォーカスが演出の枠にない: ${first.activeLabel}`);
   await dialog.getByRole("button", { name: "スキップ" }).waitFor();
   expect(await seenValue(page) === null, "A を見終わる前に既読になっている");
@@ -192,7 +197,7 @@ export default async function launchIntro({ page, step, expect }) {
   await newLaunch(page);
   await dialog.waitFor();
   const reducedReturning = await overlayState(page);
-  expect(reducedReturning.animationName === "launch-intro-open-leave" && reducedReturning.animationDuration === "0.2s", `reduced-motion の C が 200ms の切り替えでない: ${JSON.stringify(reducedReturning)}`);
+  expect(reducedReturning.animationName === "launch-intro-leave" && reducedReturning.animationDuration === "0.2s", `reduced-motion の C が 200ms の切り替えでない: ${JSON.stringify(reducedReturning)}`);
   expect(reducedReturning.bloomDisplay === "none", "reduced-motion で光の広がりが出ている");
   await step("home › reduced-motion の C は光を広げず 200ms で切り替える", { screen: "home", fullPage: false });
   await dialog.waitFor({ state: "detached", timeout: RETURNING_MAX_MS });

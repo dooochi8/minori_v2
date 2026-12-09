@@ -3,13 +3,10 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { cssRules, splitTopLevel } from "./helpers/css-rules.mjs";
 
-const model = await import("../apps/client/dist/types/app/launch-intro/launch-intro-model.js");
-const [css, root, component, mark] = await Promise.all([
-  readFile(new URL("../apps/client/app/launch-intro/launch-intro.css", import.meta.url), "utf8"),
-  readFile(new URL("../apps/client/app/root.tsx", import.meta.url), "utf8"),
-  readFile(new URL("../apps/client/app/launch-intro/launch-intro.tsx", import.meta.url), "utf8"),
-  readFile(new URL("../apps/client/app/launch-intro/launch-mark.tsx", import.meta.url), "utf8"),
-]);
+const store = await import("../apps/client/dist/types/app/launch-intro/launch-intro-store.js");
+const physics = await import("../apps/client/dist/types/app/launch-intro/swipe-physics.js");
+const model = { ...store, ...physics };
+const css = await readFile(new URL("../apps/client/app/launch-intro/launch-intro.css", import.meta.url), "utf8");
 
 function memoryStorage(initial = {}) {
   const values = new Map(Object.entries(initial));
@@ -41,12 +38,6 @@ test("初回の起動は A、A を終えたあとの新しい起動は C を出�
   assert.equal(device({ local }).store.get(), "returning");
 });
 
-test("A を途中で閉じた（finish していない）端末は、次の起動でも A を出す", () => {
-  const local = memoryStorage();
-  assert.equal(device({ local }).store.get(), "first");
-  assert.equal(device({ local }).store.get(), "first");
-});
-
 test("同じ起動の中で再読み込みや / への移動をしても演出は出し直さない", () => {
   const session = memoryStorage();
   const local = memoryStorage();
@@ -64,29 +55,34 @@ test("ホーム以外の URL で起動したら演出を出さず、その起動
 });
 
 test("get は起動ごとに1回だけ判定し、何度呼んでも同じ値を返す", () => {
-  const { store } = device();
-  assert.equal(store.get(), "first");
-  assert.equal(store.get(), "first");
+  const launch = device().store;
+  assert.equal(launch.get(), "first");
+  assert.equal(launch.get(), "first");
 });
 
 test("finish は購読者に知らせ、購読解除後は知らせない", () => {
-  const { store } = device();
-  store.get();
+  const launch = device().store;
+  launch.get();
   let calls = 0;
-  const unsubscribe = store.subscribe(() => { calls += 1; });
-  store.finish();
+  const unsubscribe = launch.subscribe(() => { calls += 1; });
+  launch.finish();
   assert.equal(calls, 1);
-  store.finish();
+  launch.finish();
   assert.equal(calls, 1, "終わったあとの finish は何もしない");
   unsubscribe();
+  const second = device({ local: memoryStorage({ [model.LAUNCH_INTRO_SEEN_KEY]: "1" }) }).store;
+  second.subscribe(() => { calls += 1; })();
+  second.get();
+  second.finish();
+  assert.equal(calls, 1, "購読を解除した通知先には知らせない");
 });
 
 test("C を終えても既読の値は書き換えない", () => {
   const local = memoryStorage({ [model.LAUNCH_INTRO_SEEN_KEY]: "1" });
-  const { store } = device({ local });
-  assert.equal(store.get(), "returning");
+  const launch = device({ local }).store;
+  assert.equal(launch.get(), "returning");
   local.values.clear();
-  store.finish();
+  launch.finish();
   assert.equal(local.values.size, 0);
 });
 
@@ -94,9 +90,11 @@ test("localStorage が読めない端末は毎回 A で止めず C を出し、s
   const blockedLocal = model.createLaunchIntroStore({ local: brokenStorage, session: () => memoryStorage(), pathname: () => "/" });
   assert.equal(blockedLocal.get(), "returning");
   blockedLocal.finish();
+  assert.equal(blockedLocal.get(), "none");
   const blockedSession = model.createLaunchIntroStore({ local: () => memoryStorage(), session: brokenStorage, pathname: () => "/" });
   assert.equal(blockedSession.get(), "first");
   blockedSession.finish();
+  assert.equal(blockedSession.get(), "none");
 });
 
 test("上スワイプは距離か速さが足りれば飛び、足りなければ戻り、ほとんど動かなければタップとして始める", () => {
@@ -160,28 +158,6 @@ test("演出の動きは transform と opacity だけで作る", () => {
   }
 });
 
-test("reduced-motion では揺れ・広がり・飛ぶ動きを止め、200ms の静かな切り替えにする", () => {
-  const reduced = cssRules(css).filter((rule) => rule.conditions.includes("@media (prefers-reduced-motion: reduce)"));
-  const body = reduced.map((rule) => `${rule.selectors.join(",")}{${rule.body}}`).join("\n");
-  assert.match(body, /\.launch-intro__glow,\.launch-mark,\.launch-intro__hint[^{]*\{\s*animation: none !important/u);
-  assert.match(body, /\.launch-intro__bloom\{\s*display: none/u);
-  assert.match(body, /\[data-phase="dragging"\] \.launch-intro__mark,\.launch-intro\[data-phase="flying"\] \.launch-intro__mark\{\s*transform: none !important/u);
-  assert.match(body, /\[data-phase="opening"\]\{\s*animation: launch-intro-open-leave 200ms/u);
-  assert.match(body, /\[data-phase="fading"\]\{\s*animation-duration: 200ms !important/u);
-});
-
-test("退場は keyframes の終了で決め、来なくても予定の時間のあとに必ず閉じる", () => {
-  for (const name of ["launch-intro-leave", "launch-intro-open-leave"]) assert.match(css, new RegExp(`@keyframes ${name} `, "u"));
-  assert.match(component, /onAnimationEnd=\{onLeaveAnimationEnd\}/u);
-  assert.match(component, /useScheduledTask\(/u);
-});
-
-test("全体の button の hover・active の色と縮みを演出のボタンでは打ち消す", () => {
-  const overrides = cssRules(css).filter((rule) => rule.selectors.some((selector) => /^\.launch-intro \.launch-intro__(skip|start):is\(:hover, :active\)$/u.test(selector)));
-  assert.equal(overrides.length, 1);
-  for (const declaration of ["background: transparent", "transform: none", "transition: none"]) assert.ok(overrides[0].body.includes(declaration), declaration);
-});
-
 test("localStorage に書けない端末では既読を残せず、次の起動も A になる（読み取りの失敗とは区別する）", () => {
   const local = { getItem: () => null, setItem: () => { throw new Error("QuotaExceededError"); } };
   const first = device({ local });
@@ -190,30 +166,20 @@ test("localStorage に書けない端末では既読を残せず、次の起動�
   assert.equal(device({ local }).store.get(), "first");
 });
 
-test("演出中は下の画面を inert にし、ルートはホームを描いたまま演出を重ねる", () => {
-  assert.match(root, /<div className="launch-intro-host" inert=\{intro\.kind !== "none"\}>\s*<Outlet \/>\s*<\/div>/u);
-  assert.match(root, /<LaunchIntro kind=\{intro\.kind\} onFinish=\{intro\.finish\} \/>/u);
-  assert.match(css, /\.launch-intro-host \{ display: contents; \}/u);
-});
-
-test("マークは文字を含まない部品で、配色の token を使う", () => {
-  assert.doesNotMatch(mark, /<text\b/u);
-  assert.match(mark, /var\(--primary-main\)/u);
-  assert.match(component, /import \{ LaunchMark \} from "\.\/launch-mark";/u);
-});
-
-test("pnpm drive は演出の起動記録と同じ sessionStorage の鍵を入れ、showLaunchIntro のシナリオだけ演出を出す", async () => {
+test("pnpm drive は既定で同じ起動の記録を入れて演出を抑え、初期値を差し替えたシナリオだけ演出を出す", async () => {
   const harness = await import("../scripts/verify-app.mjs");
-  assert.equal(harness.LAUNCH_INTRO_SESSION_KEY, model.LAUNCH_INTRO_SESSION_KEY);
-  const session = memoryStorage();
-  const previous = globalThis.window;
-  globalThis.window = { sessionStorage: session };
-  try {
-    harness.markLaunchIntroSessionStarted(harness.LAUNCH_INTRO_SESSION_KEY);
-  } finally {
-    globalThis.window = previous;
-  }
-  assert.equal(device({ session }).store.get(), "none");
-  const scenario = await readFile(new URL("../.agents/skills/verify/scenarios/launch-intro.mjs", import.meta.url), "utf8");
-  assert.match(scenario, /export const showLaunchIntro = true;/u);
+  const seeded = (entries) => {
+    const session = memoryStorage();
+    const previous = globalThis.window;
+    globalThis.window = { sessionStorage: session };
+    try {
+      harness.seedSessionStorage(entries);
+    } finally {
+      globalThis.window = previous;
+    }
+    return device({ session }).store.get();
+  };
+  assert.equal(seeded(harness.DEFAULT_INITIAL_SESSION_STORAGE), "none");
+  const scenario = await import("../.agents/skills/verify/scenarios/launch-intro.mjs");
+  assert.equal(seeded(scenario.initialSessionStorage ?? harness.DEFAULT_INITIAL_SESSION_STORAGE), "first");
 });

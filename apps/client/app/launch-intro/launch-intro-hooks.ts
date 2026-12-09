@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-import { createLaunchIntroStore, type LaunchIntroKind } from "./launch-intro-model";
+import { createLaunchIntroStore, type LaunchIntroKind } from "./launch-intro-store";
 
 const sharedLaunchIntroStore = createLaunchIntroStore({
   local: () => window.localStorage,

@@ -532,11 +532,11 @@ export function renderSummary(result) {
   return `${lines.join("\n")}\n`;
 }
 
-export const LAUNCH_INTRO_SESSION_KEY = "minori:launch-intro-session";
+export const DEFAULT_INITIAL_SESSION_STORAGE = Object.freeze({ "minori:launch-intro-session": "1" });
 
-export function markLaunchIntroSessionStarted(key) {
+export function seedSessionStorage(entries) {
   try {
-    window.sessionStorage.setItem(key, "1");
+    for (const [key, value] of Object.entries(entries)) window.sessionStorage.setItem(key, value);
   } catch {
     return;
   }
@@ -555,7 +555,7 @@ async function runScenario(name, options) {
   const { chromium } = loadPlaywright();
   const browser = await chromium.launch();
   const context = await browser.newContext({ baseURL: run.webOrigin, viewport, locale: "ja-JP", timezoneId: "Asia/Tokyo" });
-  if (scenario.showLaunchIntro !== true) await context.addInitScript(markLaunchIntroSessionStarted, LAUNCH_INTRO_SESSION_KEY);
+  await context.addInitScript(seedSessionStorage, scenario.initialSessionStorage ?? DEFAULT_INITIAL_SESSION_STORAGE);
   const page = await context.newPage();
   const result = {
     scenario: scenarioName,
