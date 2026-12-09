@@ -190,6 +190,10 @@ const tenantRoutes = [
     request: (resources, key) => ({ path: `/consents/${resources.memberConsentId}/withdraw`, key, body: {} }),
   },
   {
+    route: "POST /api/v1/ai-runs/:runId/cancel", actor: "owner", expect: "denied", consumesSharedResource: true,
+    request: (resources, key) => ({ path: `/ai-runs/${resources.queuedRunId}/cancel`, key, body: {} }),
+  },
+  {
     route: "DELETE /api/v1/shared-artifacts/:shareId", actor: "owner", expect: "denied", organizationByHeader: true, consumesSharedResource: true,
     request: (resources, key) => ({ path: `/shared-artifacts/${resources.shareId}`, key, body: {} }),
   },
@@ -378,6 +382,9 @@ async function createDocuments(fixture, actor, resources, keyPrefix) {
   }), 202, "園B の AI 実行")).run_id;
   const resultText = JSON.stringify({ subject: `${resources.marker} 件名`, body: `${resources.marker} 本文` });
   const artifactId = await finishRun(fixture.database, runId, gardenB, actor.userId, resultText);
+  const queuedRunId = (await expectJson(await fixture.call(`${apiPrefix}/organizations/${gardenB}/ai-runs`, {
+    cookie: actor.cookie, key: `${keyPrefix}-ai-run-queued-0001`, body: aiRunBody(resources),
+  }), 202, "園B の生成中の AI 実行")).run_id;
   const draft = await expectJson(await fixture.call(`${apiPrefix}/artifacts/${artifactId}/drafts`, {
     cookie: actor.cookie, key: `${keyPrefix}-draft-create-0001`, headers: orgHeader(gardenB), method: "POST",
   }), 201, "園B の下書き");
@@ -390,7 +397,7 @@ async function createDocuments(fixture, actor, resources, keyPrefix) {
     cookie: actor.cookie, key: `${keyPrefix}-share-create-0001`, headers: orgHeader(gardenB),
     body: { visibility: "organization", draft_revision: versioned.revision, draft_id: draft.id },
   }), 201, "園B の共有");
-  return { runId, artifactId, draftId: draft.id, draftRevision: versioned.revision, draftVersion: versions.items[0].version, shareId: share.id };
+  return { runId, queuedRunId, artifactId, draftId: draft.id, draftRevision: versioned.revision, draftVersion: versions.items[0].version, shareId: share.id };
 }
 
 async function seedGardens(fixture) {
@@ -425,7 +432,7 @@ async function seedGardens(fixture) {
   };
   const gardenBValues = [marker, ownerB.email, memberB.email, inviteeB.email, "tenant-b-pending@example.test", `${gardenB} 表示名`];
   const gardenBIds = [gardenB, ownerB.userId, memberB.userId, inviteeB.userId, fileId, pendingFileId, memberMembershipId,
-    resources.memberConsentId, resendInvitation.id, acceptInvitation.id, documents.runId, documents.artifactId, documents.draftId, documents.shareId];
+    resources.memberConsentId, resendInvitation.id, acceptInvitation.id, documents.runId, documents.queuedRunId, documents.artifactId, documents.draftId, documents.shareId];
   return { actorA, actors: { owner: ownerB, member: memberB, invitee: inviteeB }, resources, gardenBValues, gardenBIds };
 }
 

@@ -59,7 +59,8 @@ import { createFilesRouter, type FilesRouterOptions } from "./transport/files/ro
 import { createR2FileUploadDependencies } from "./transport/files/upload-dependencies.js";
 import { createD1FileInitializeIdempotency } from "./domain/files/idempotency.js";
 import { readAiAuthorizationSnapshot } from "./domain/ai/authorization.js";
-import { createAiRunHistoryRouter, createAiRunRouter } from "./transport/ai-runs/router.js";
+import { createAiRunCancelRouter, createAiRunHistoryRouter, createAiRunRouter } from "./transport/ai-runs/router.js";
+import { createDurableRunCancellation } from "./domain/ai/run-cancellation.js";
 import { createDurableAiRunHistoryRepository, createDurableAiRunReadRepository } from "./transport/ai-runs/durable-repository.js";
 import {
   createAiAcceptanceRouter,
@@ -814,6 +815,20 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
         organizationId: run.organizationId,
         nowEpochMs: Date.now(),
       });
+      return access.ok;
+    },
+  }));
+
+  app.route("/api/v1/ai-runs", createAiRunCancelRouter({
+    repository: (bindings) => createDurableAiRunReadRepository({ database: bindings.DB }),
+    cancellation: (bindings) => createDurableRunCancellation(bindings.DB),
+    getVerifiedSession,
+    isTrustedOrigin: serviceBoundary.isTrustedOrigin,
+    authorizeOrganizationAccess: async ({ sessionId, userId, organizationId, bindings }) => {
+      const access = await readAiAuthorizationSnapshot(bindings.DB, {
+        sessionId, userId, organizationId, nowEpochMs: Date.now(),
+      });
+      if (!access.ok && access.reason === "state_invalid") throw new Error("AI_CANCEL_STATE_UNAVAILABLE");
       return access.ok;
     },
   }));
