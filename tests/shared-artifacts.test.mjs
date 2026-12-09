@@ -117,7 +117,7 @@ test("作成者・公開範囲・項目・コピーを読みやすい形にす�
   assert.equal(sharedArtifactAuthorLabel({ kind: "deleted", name: null }), "退会済み");
   assert.equal(sharedArtifactAuthorLabel({ kind: "active", name: "山田" }), "山田");
   assert.equal(sharedArtifactVisibilityLabel("organization"), "園全員");
-  assert.equal(sharedArtifactVisibilityLabel("administrators"), "owner・admin限定");
+  assert.equal(sharedArtifactVisibilityLabel("administrators"), "園長（管理者）と副管理者のみ");
   const view = sharedArtifactView(parseTextSnapshot(share(), scope.organizationId));
   assert.equal(view.kind, "sections");
   assert.deepEqual(view.sections.map((section) => section.label), ["件名", "本文"]);

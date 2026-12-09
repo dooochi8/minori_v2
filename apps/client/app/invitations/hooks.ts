@@ -52,7 +52,7 @@ function toState(result: ManagementFetchResult): ManagementState {
   if (result.kind === "forbidden") return { kind: "forbidden" };
   if (result.kind === "unavailable") return { kind: "failed", message: MANAGEMENT_UNAVAILABLE_MESSAGE };
   if (result.kind === "unauthorized" || result.kind === "identity_mismatch") {
-    return { kind: "failed", message: "Sessionの有効期限が切れました。ログインし直してください。" };
+    return { kind: "failed", message: "ログインの有効期限が切れました。ログインし直してください。" };
   }
   return { kind: "failed", message: result.message };
 }

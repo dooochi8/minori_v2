@@ -86,7 +86,7 @@ export function useImageGeneration(options: {
     else {
       gateRef.current = null;
       if (result.kind === "unauthorized") onUnauthorized.current?.();
-      setSubmission({ scope, state: { kind: "failed", message: result.kind === "rejected" ? result.message : "Sessionの有効期限が切れました。ログインし直してください。" } });
+      setSubmission({ scope, state: { kind: "failed", message: result.kind === "rejected" ? result.message : "ログインの有効期限が切れました。ログインし直してください。" } });
     }
   }
 

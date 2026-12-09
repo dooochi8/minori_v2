@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { access, chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 import {
   assertDeployReady,
   developmentContract,
   loadDevelopmentConfig,
+  resolveWranglerEntry,
   validateDevelopmentConfig,
 } from "../scripts/cloudflare-dev.mjs";
 
@@ -239,6 +242,62 @@ test("preflight rejects reordered and duplicated remote migration history", asyn
     runReadCommand: async (args) => JSON.stringify(args[0] === "secret" ? registeredSecrets :
       [{ success: true, results: [{ name: "0000_fixture.sql" }, { name: "0001_next.sql" }] }]),
   });
+});
+
+const apiDirectory = path.resolve(fileURLToPath(new URL("../apps/api", import.meta.url)));
+
+async function fakeWranglerOutputs(t, directory, accountId) {
+  const responseDirectory = path.join(directory, "responses");
+  await mkdir(responseDirectory);
+  await writeFile(path.join(responseDirectory, "secret.json"), JSON.stringify(registeredSecrets));
+  await writeFile(path.join(responseDirectory, "d1.json"), JSON.stringify(appliedMigrations));
+  const binDirectory = path.join(directory, "bin");
+  await mkdir(binDirectory);
+  const fakePnpm = path.join(binDirectory, "pnpm");
+  await writeFile(fakePnpm, [
+    "#!/bin/sh",
+    'echo "Scope: all 7 workspace projects"',
+    'echo "Lockfile is up to date, resolution step is skipped"',
+    'for arg in "$@"; do',
+    `  case "$arg" in secret|d1) exec cat "${responseDirectory}/$arg.json" ;; esac`,
+    "done",
+    "exit 1",
+    "",
+  ].join("\n"));
+  await chmod(fakePnpm, 0o755);
+  const wranglerEntry = path.join(directory, "fake-wrangler.mjs");
+  await writeFile(wranglerEntry, [
+    'import { readFileSync } from "node:fs";',
+    'import path from "node:path";',
+    `if (process.cwd() !== ${JSON.stringify(apiDirectory)}) process.exit(2);`,
+    `if (process.env.CLOUDFLARE_ACCOUNT_ID !== ${JSON.stringify(accountId)} || process.env.CI !== "true") process.exit(3);`,
+    `process.stdout.write(readFileSync(path.join(${JSON.stringify(responseDirectory)}, \`\${process.argv[2]}.json\`)));`,
+    "",
+  ].join("\n"));
+  const originalPath = process.env.PATH;
+  process.env.PATH = [binDirectory, originalPath].filter(Boolean).join(path.delimiter);
+  t.after(() => {
+    if (originalPath === undefined) delete process.env.PATH;
+    else process.env.PATH = originalPath;
+  });
+  return { wranglerEntry };
+}
+
+test("preflight reads Wrangler output only, even when pnpm would print install logs first", async (t) => {
+  const { filePath, directory, config } = await deploymentFixture(t);
+  const { wranglerEntry } = await fakeWranglerOutputs(t, directory, config.account_id);
+  assert.deepEqual(await assertDeployReady(filePath, { wranglerEntry }), config);
+});
+
+test("the installed Wrangler entry resolves from apps/api and runs without pnpm", async () => {
+  const entry = resolveWranglerEntry();
+  await access(entry);
+  const version = await new Promise((resolve, reject) => {
+    execFile(process.execPath, [entry, "--version"], { cwd: apiDirectory, encoding: "utf8", timeout: 30_000,
+      env: { ...process.env, WRANGLER_SEND_METRICS: "false" } },
+    (error, stdout) => (error ? reject(error) : resolve(stdout)));
+  });
+  assert.match(version, /\d+\.\d+\.\d+/u);
 });
 
 test("local config, Assets and migration layout errors prevent all remote reads", async (t) => {

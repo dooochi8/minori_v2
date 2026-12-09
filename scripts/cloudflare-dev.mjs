@@ -1,5 +1,6 @@
 import { access, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { constants as fsConstants } from "node:fs";
+import { constants as fsConstants, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { execFile, spawn } from "node:child_process";
@@ -7,10 +8,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const moduleDirectory = path.dirname(fileURLToPath(import.meta.url));
 export const repositoryRoot = path.resolve(moduleDirectory, "..");
-export const configPath = path.join(
-  repositoryRoot,
-  "apps/api/wrangler.dev.jsonc",
-);
+const apiDirectory = path.join(repositoryRoot, "apps/api");
+export const configPath = path.join(apiDirectory, "wrangler.dev.jsonc");
 
 export const developmentContract = Object.freeze({
   environment: "development",
@@ -134,10 +133,17 @@ export async function loadDevelopmentConfig(filePath = configPath) {
   return JSON.parse(await readFile(filePath, "utf8"));
 }
 
-function runWranglerRead(args, accountId) {
+export function resolveWranglerEntry() {
+  const manifestPath = createRequire(path.join(apiDirectory, "package.json")).resolve("wrangler/package.json");
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  assert(typeof manifest.bin?.wrangler === "string", "Wranglerの実行ファイルを特定できません");
+  return path.resolve(path.dirname(manifestPath), manifest.bin.wrangler);
+}
+
+function runWranglerRead(wranglerEntry, args, accountId) {
   return new Promise((resolve, reject) => {
-    const child = execFile("pnpm", ["--filter", "@minori/api", "exec", "wrangler", ...args], {
-      cwd: repositoryRoot,
+    const child = execFile(process.execPath, [wranglerEntry, ...args], {
+      cwd: apiDirectory,
       encoding: "utf8",
       timeout: 30_000,
       maxBuffer: 1024 * 1024,
@@ -161,7 +167,7 @@ async function readJson(runReadCommand, args, accountId) {
 
 export async function assertDeployReady(
   filePath = configPath,
-  { runReadCommand = runWranglerRead } = {},
+  { wranglerEntry, runReadCommand } = {},
 ) {
   const config = await loadDevelopmentConfig(filePath);
   const { database } = validateDevelopmentConfig(config, { requireResolvedIds: true });
@@ -187,15 +193,16 @@ export async function assertDeployReady(
   assert(new Set(migrations.map((name) => Number.parseInt(name, 10))).size === migrations.length,
     "ローカルmigrationの番号が重複しています");
 
+  const readCommand = runReadCommand ?? runWranglerRead.bind(null, wranglerEntry ?? resolveWranglerEntry());
   const targetArgs = ["--config", path.resolve(filePath), "--env", developmentContract.environment];
-  const secrets = await readJson(runReadCommand, ["secret", "list", "--format", "json", ...targetArgs], config.account_id);
+  const secrets = await readJson(readCommand, ["secret", "list", "--format", "json", ...targetArgs], config.account_id);
   assert(Array.isArray(secrets) && secrets.every((secret) => typeof secret?.name === "string"), "Secret一覧の応答形式が不正です");
   for (const name of developmentContract.requiredSecrets) {
     assert(secrets.some((secret) => secret.name === name && secret.type === "secret_text"), `必須Secretが未登録です: ${name}`);
   }
 
   // `d1 migrations list` initializes a table; use a read-only SELECT instead.
-  const result = await readJson(runReadCommand, [
+  const result = await readJson(readCommand, [
     "d1", "execute", database.database_name, "--remote", "--json", "--command",
     `SELECT name FROM "${migrationTable}" ORDER BY id`, ...targetArgs,
   ], config.account_id);
@@ -213,20 +220,17 @@ async function runWrangler(mode, filePath = configPath) {
     ? await loadDevelopmentConfig(filePath)
     : await assertDeployReady(filePath);
   const args = [
-    "--filter",
-    "@minori/api",
-    "exec",
-    "wrangler",
+    resolveWranglerEntry(),
     "deploy",
     "--config",
-    path.relative(path.join(repositoryRoot, "apps/api"), filePath),
+    path.resolve(filePath),
     "--env",
     developmentContract.environment,
   ];
   if (mode === "dry-run" || mode === "bundle-check") args.push("--dry-run");
 
-  const child = spawn("pnpm", args, {
-    cwd: repositoryRoot,
+  const child = spawn(process.execPath, args, {
+    cwd: apiDirectory,
     stdio: "inherit",
     env: { ...process.env, CLOUDFLARE_ACCOUNT_ID: config.account_id, WRANGLER_SEND_METRICS: "false" },
   });
@@ -241,7 +245,6 @@ async function runLocalBundleCheck() {
   const config = await loadDevelopmentConfig();
   validateDevelopmentConfig(config);
 
-  const apiDirectory = path.join(repositoryRoot, "apps/api");
   const assetDirectory = path.join(repositoryRoot, "apps/client/build/client");
   await access(path.join(assetDirectory, "index.html"), fsConstants.R_OK);
 
