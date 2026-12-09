@@ -40,7 +40,7 @@ function settlementLabel(settlementStatus: AiRunRecord["settlementStatus"]): str
   return settlementStatus === "reconciliation_pending" ? "精算確認待ち" : null;
 }
 
-export interface AiResultMessageAction {
+interface AiResultMessageAction {
   readonly label: string;
   readonly to: string;
 }

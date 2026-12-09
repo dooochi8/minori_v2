@@ -8,13 +8,11 @@ import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
 import { shellGardenStatus } from "../garden-model";
-import { AiResultMessage, type AiResultMessageAction } from "../ai-results/components";
-import { SharedArtifactDetail, sharedArtifactErrorCopy } from "../shared-artifacts/components";
+import { AiResultMessage } from "../ai-results/components";
+import { SharedArtifactDetail, SharedArtifactHeading, sharedArtifactErrorCopy } from "../shared-artifacts/components";
 import { useSharedArtifactDetail } from "../shared-artifacts/hooks";
 import { ROLE_LABELS } from "../role-labels";
 import type { SharedArtifactError } from "../shared-artifacts/model";
-
-const BACK_TO_SHARED_ACTION: AiResultMessageAction = { label: "園の共有へ戻る", to: "/shared" };
 
 export function meta() {
   return [
@@ -49,6 +47,14 @@ export default function SharedArtifact() {
     return <SessionEntry state={session.state} refresh={session.refresh} />;
   }
 
+  const gardenContext = targetGarden ? (
+    <section className="ai-results-detail-context" aria-label="対象の園">
+      <p className="step-label">対象の園</p>
+      <strong>{targetGarden.name}</strong>
+      <span>{ROLE_LABELS[targetGarden.role]} · 現在の所属を確認済み</span>
+    </section>
+  ) : null;
+
   return (
     <AppFrame
       active="shared"
@@ -57,13 +63,12 @@ export default function SharedArtifact() {
       onUserAction={session.recordActivity}
     >
       <div className="ai-results-page">
-        {targetGarden ? (
-          <section className="ai-results-detail-context" aria-label="対象の園">
-            <p className="step-label">対象の園</p>
-            <strong>{targetGarden.name}</strong>
-            <span>{ROLE_LABELS[targetGarden.role]} · 現在の所属を確認済み</span>
-          </section>
-        ) : null}
+        {targetGarden !== undefined && detail.state.kind === "ready" ? gardenContext : (
+          <>
+            <SharedArtifactHeading title="共有された成果物" />
+            {gardenContext}
+          </>
+        )}
         {gardens.state.kind === "loading" ? (
           <AiResultMessage title="園とログイン状態を確認しています…" />
         ) : gardens.state.kind === "failed" ? (
@@ -76,13 +81,13 @@ export default function SharedArtifact() {
         ) : gardens.state.kind === "unconnected" ? (
           <AiResultMessage title="園情報の接続準備中です">現在は共有を確認できません。</AiResultMessage>
         ) : targetGarden === undefined ? (
-          <AiResultMessage title="この共有を表示する権限がありません" tone="error" action={BACK_TO_SHARED_ACTION}>
+          <AiResultMessage title="この共有を表示する権限がありません" tone="error">
             <span>現在所属している園の共有だけを表示できます。</span>
           </AiResultMessage>
         ) : detail.state.kind === "loading" ? (
           <AiResultMessage title="共有を読み込んでいます…" />
         ) : detail.state.kind === "revoked" ? (
-          <AiResultMessage title="共有を解除しました" tone="success" action={BACK_TO_SHARED_ACTION}>
+          <AiResultMessage title="共有を解除しました" tone="success">
             <span>園の職員はこの共有を見られなくなりました。</span>
           </AiResultMessage>
         ) : detail.state.kind === "error" ? (
@@ -102,11 +107,11 @@ export default function SharedArtifact() {
 
 function SharedArtifactDetailError({ reason, onRetry }: { readonly reason: SharedArtifactError; readonly onRetry: () => void }) {
   const copy = sharedArtifactErrorCopy(reason, "detail");
-  const unreachable = reason === "not_found" || reason === "forbidden";
+  const retryable = reason !== "not_found" && reason !== "forbidden";
   return (
-    <AiResultMessage title={copy.title} tone="error" {...(unreachable ? { action: BACK_TO_SHARED_ACTION } : {})}>
+    <AiResultMessage title={copy.title} tone="error">
       <span>{copy.hint}</span>
-      {unreachable ? null : <button className="secondary-button" type="button" onClick={onRetry}>もう一度取得する</button>}
+      {retryable ? <button className="secondary-button" type="button" onClick={onRetry}>もう一度取得する</button> : null}
     </AiResultMessage>
   );
 }
