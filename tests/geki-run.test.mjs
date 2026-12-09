@@ -117,7 +117,7 @@ test("実行関数：Providerの失敗は秘密を漏らさず失敗か受付不
   assert.deepEqual(pending, { kind: "acceptance_unknown", code: "provider_timeout" });
 });
 
-test("ディスパッチの実行口：gekiをテキストRunとして扱い、配役の不一致は再試行できる失敗、取り消し済みはProviderを呼ばない", async () => {
+test("ディスパッチの実行口：gekiをテキストRunとして扱い、配役の不一致は失敗（constraint_violation）、中断済みのsignalではProviderを呼ばない", async () => {
   assert.equal(isTextRunFeatureId("geki"), true);
   assert.equal(isTextRunFeatureId("nurie"), false);
   const watched = spy(ai.createCiMockAdapter({ results: [{ ...succeeded(fixture.draft), providerRequestId: "geki-request-1" }] }));

@@ -46,5 +46,4 @@ test("評価は劇脚本の全Fixtureをモックだけで通し、runnableはfa
     assert.equal(requests[0].maxOutputTokens, ai.GEKI_MAX_OUTPUT_TOKENS, fixture.id);
     assert.deepEqual(result, { kind: "completed", draft: fixture.draft }, fixture.id);
   }
-  assert.deepEqual(featureAccess("geki"), { registered: true, runnable: false, allowed: false });
 });

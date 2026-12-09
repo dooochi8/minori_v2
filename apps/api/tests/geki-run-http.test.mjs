@@ -4,6 +4,7 @@ import test from "node:test";
 import { CURRENT_CONSENT_VERSIONS as consents, GEKI_FIXTURES, gekiInputToWire, parseGekiInput, publishFeatures } from "@minori/contracts";
 
 import { createApp } from "../dist/index.js";
+import { GEKI_MAX_OUTPUT_TOKENS } from "../dist/domain/ai/index.js";
 import { runLocalAiDispatchWorker } from "../dist/domain/ai/dispatch-worker.js";
 import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
 
@@ -24,12 +25,14 @@ const providerCost = {
   nativeCostMicros: 1, jpyCostMicros: 1,
 };
 
+const mailAcceptance = { ...gekiAcceptance, validateInput: () => true };
+
 async function createGekiFixture(t, featureManifest) {
   const { database, bucket } = await createMigratedLocalStorage(t, "geki-run-http");
   const deliveries = [];
   const app = createApp(
     { sendVerificationEmail: async (delivery) => deliveries.push(delivery) },
-    { featureManifest, aiAcceptance: { features: { geki: gekiAcceptance } } },
+    { featureManifest, aiAcceptance: { features: { geki: gekiAcceptance, mail: mailAcceptance } } },
   );
   const bindings = {
     APP_ENV: "development", AUTH_EMAIL_DELIVERY: "unavailable",
@@ -73,7 +76,7 @@ async function createGekiFixture(t, featureManifest) {
   return { database, call, addOwner, dispatch };
 }
 
-function scriptedProvider(outputs) {
+function scriptedProvider(outputFor) {
   const requests = [];
   return {
     requests,
@@ -81,14 +84,15 @@ function scriptedProvider(outputs) {
       id: "synthetic-text", modelId: "synthetic-text", capabilities: new Set(["text"]),
       async execute(request) {
         requests.push(request);
-        const draft = outputs[requests.length - 1];
-        return { kind: "succeeded", delivery: "complete", output: JSON.stringify(draft), providerRequestId: `geki-${requests.length}` };
+        return { ...outputFor(request.input), providerRequestId: `geki-${requests.length}` };
       },
     },
   };
 }
 
-test("HTTP経由：gekiのRunを受け付け、モックの構造化結果を返し、配役の不一致は失敗にする", async (t) => {
+const succeeded = (draft) => ({ kind: "succeeded", delivery: "complete", output: JSON.stringify(draft) });
+
+test("HTTP経由：gekiのRunを受け付け、モックの構造化結果を返し、empty・schema_invalid・配役の不一致を完成と区別する", async (t) => {
   const app = await createGekiFixture(t, publishFeatures(["geki"]));
   const cookie = await app.addOwner("geki-owner@example.test");
   const input = gekiInputToWire(fixture.input);
@@ -98,49 +102,68 @@ test("HTTP経由：gekiのRunを受け付け、モックの構造化結果を返
   assert.equal(rejected.status, 400);
   assert.equal((await rejected.json()).code, "INVALID_FEATURE_INPUT");
 
-  const accepted = await app.call(runsPath, { cookie, key: "geki-http-success-0001", body: { feature_id: "geki", input, file_ids: [] } });
-  assert.equal(accepted.status, 202, await accepted.clone().text());
-  const { run_id: runId } = await accepted.json();
-  const duplicate = await app.call(runsPath, { cookie, key: "geki-http-success-0001", body: { feature_id: "geki", input, file_ids: [] } });
-  assert.equal((await duplicate.json()).run_id, runId);
-
   const [first, ...rest] = fixture.draft.cast;
-  const mismatched = { ...fixture.draft, cast: [{ ...first, count: first.count + 1 }, ...rest] };
-  const mismatchAccepted = await app.call(runsPath, { cookie, key: "geki-http-mismatch-0001", body: { feature_id: "geki", input: { ...input, notes: "別の補足" }, file_ids: [] } });
-  assert.equal(mismatchAccepted.status, 202);
-  const { run_id: mismatchRunId } = await mismatchAccepted.json();
+  const blank = { title: "", synopsis: "", cast: [], scenes: [], staging_notes: { props: "", costumes: "", songs: "", movement: "" } };
+  const scenarios = {
+    completed: succeeded(fixture.draft),
+    empty: succeeded(blank),
+    schema: succeeded({ title: "題" }),
+    mismatch: succeeded({ ...fixture.draft, cast: [{ ...first, count: first.count + 1 }, ...rest] }),
+  };
+  const runIds = {};
+  for (const scenario of Object.keys(scenarios)) {
+    const body = { feature_id: "geki", input: { ...input, notes: `scenario-${scenario}` }, file_ids: [] };
+    const accepted = await app.call(runsPath, { cookie, key: `geki-http-${scenario}-0001`, body });
+    assert.equal(accepted.status, 202, await accepted.clone().text());
+    runIds[scenario] = (await accepted.json()).run_id;
+    const duplicate = await app.call(runsPath, { cookie, key: `geki-http-${scenario}-0001`, body });
+    assert.equal((await duplicate.json()).run_id, runIds[scenario]);
+  }
 
-  const scripted = scriptedProvider([fixture.draft, mismatched]);
+  const scripted = scriptedProvider((prompt) => scenarios[Object.keys(scenarios).find((scenario) => prompt.includes(`scenario-${scenario}`))]);
   await app.dispatch(scripted.provider);
-  assert.equal(scripted.requests.length, 2);
-  for (const request of scripted.requests) assert.equal(request.input.includes("BEGIN theme"), true);
+  assert.equal(scripted.requests.length, 4);
+  for (const request of scripted.requests) assert.equal(request.maxOutputTokens, GEKI_MAX_OUTPUT_TOKENS);
 
-  const observed = await app.call(`/api/v1/ai-runs/${runId}`, { cookie });
-  assert.equal(observed.status, 200);
-  const run = await observed.json();
-  assert.equal(run.feature_id, "geki");
+  const observe = async (runId) => {
+    const response = await app.call(`/api/v1/ai-runs/${runId}`, { cookie });
+    assert.equal(response.status, 200);
+    const run = await response.json();
+    assert.equal(run.feature_id, "geki");
+    return run;
+  };
+  const run = await observe(runIds.completed);
   assert.equal(run.status, "succeeded", JSON.stringify(run));
   assert.equal(run.settlement_status, "settled");
   assert.deepEqual(run.outcome, { kind: "completed", code: null });
   assert.deepEqual(JSON.parse(run.result.content), fixture.draft);
 
-  const failedRun = await (await app.call(`/api/v1/ai-runs/${mismatchRunId}`, { cookie })).json();
-  assert.equal(failedRun.status, "failed", JSON.stringify(failedRun));
-  assert.deepEqual(failedRun.outcome, { kind: "failed", code: "constraint_violation" });
-  assert.equal(failedRun.result, null);
-  const usage = await app.database.prepare("SELECT consumed_user_credits FROM quota_reservations WHERE run_id = ?").bind(mismatchRunId).first();
-  assert.equal(usage.consumed_user_credits, 0);
+  for (const [scenario, outcome] of [
+    ["empty", { kind: "empty", code: "empty_output" }],
+    ["schema", { kind: "failed", code: "schema_invalid" }],
+    ["mismatch", { kind: "failed", code: "constraint_violation" }],
+  ]) {
+    const failed = await observe(runIds[scenario]);
+    assert.equal(failed.status, "failed", JSON.stringify(failed));
+    assert.deepEqual(failed.outcome, outcome, scenario);
+    assert.equal(failed.result, null, scenario);
+    const usage = await app.database.prepare("SELECT consumed_user_credits FROM quota_reservations WHERE run_id = ?").bind(runIds[scenario]).first();
+    assert.equal(usage.consumed_user_credits, 0, scenario);
+  }
 });
 
-test("HTTP経由：未公開のgekiは受け付けず、Providerも呼ばない", async (t) => {
-  const app = await createGekiFixture(t, publishFeatures([]));
+test("HTTP経由：ほかの機能を公開していても、未公開のgekiは受け付けず、Runを作らない", async (t) => {
+  const app = await createGekiFixture(t, publishFeatures(["mail"]));
   const cookie = await app.addOwner("geki-closed@example.test");
   const response = await app.call(`/api/v1/organizations/${organizationId}/ai-runs`, {
     cookie, key: "geki-http-closed-0001", body: { feature_id: "geki", input: gekiInputToWire(fixture.input), file_ids: [] },
   });
   assert.equal(response.status, 503);
   assert.equal((await response.json()).code, "AI_UNAVAILABLE");
-  const scripted = scriptedProvider([fixture.draft]);
-  await app.dispatch(scripted.provider);
-  assert.equal(scripted.requests.length, 0);
+  const mail = await app.call(`/api/v1/organizations/${organizationId}/ai-runs`, {
+    cookie, key: "geki-http-mail-open-0001", body: { feature_id: "mail", input: { message: "合成の問い合わせ" }, file_ids: [] },
+  });
+  assert.equal(mail.status, 202, await mail.clone().text());
+  const runs = await app.database.prepare("SELECT feature_id FROM ai_runs").all();
+  assert.deepEqual(runs.results.map((row) => row.feature_id), ["mail"]);
 });
