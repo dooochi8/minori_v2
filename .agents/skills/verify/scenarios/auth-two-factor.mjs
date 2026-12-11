@@ -80,7 +80,7 @@ export default async function authTwoFactor({ page, context, step, login, seed, 
   await page.getByRole("alert").filter({ hasText: "コードが正しくありません" }).waitFor();
   await step("login › 違うコード → role=alert で拒否", { screen: "login" });
 
-  await signInCode.fill(totp(setupKey));
+  await signInCode.fill(totp(setupKey, Date.now() + 30_000));
   await page.getByRole("button", { name: "確認してログイン", exact: true }).click();
   await page.getByText("ログイン中", { exact: true }).waitFor();
   await step("login › 正しいコード → ログイン中", { screen: "login" });

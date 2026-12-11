@@ -1218,3 +1218,13 @@ export const exportJobs = sqliteTable("export_jobs", {
   check("export_jobs_identifiers", sql`length(trim(${table.memberId})) > 0 AND ${table.membershipStateVersion} >= 0 AND length(${table.idempotencyKey}) BETWEEN 16 AND 128 AND length(${table.payloadFingerprint}) = 64`),
   check("export_jobs_expiry", sql`length(${table.createdAt}) = 24 AND length(${table.expiresAt}) = 24 AND ${table.expiresAt} > ${table.createdAt}`),
 ]);
+
+export const twoFactorUsedCodes = sqliteTable("two_factor_used_codes", {
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  codeDigest: text("code_digest").notNull(),
+  expiresAtMs: integer("expires_at_ms").notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.userId, table.codeDigest] }),
+  check("two_factor_used_codes_digest", sql`length(${table.codeDigest}) = 64`),
+  check("two_factor_used_codes_expiry", sql`typeof(${table.expiresAtMs}) = 'integer' AND ${table.expiresAtMs} > 0`),
+]);

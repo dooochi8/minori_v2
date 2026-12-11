@@ -28,6 +28,15 @@ import {
   isWithinSessionDeadlines,
   type AuthenticatedUpstream,
 } from "./session-state.js";
+import {
+  claimTotpCode,
+  deleteOtherSessions,
+  deleteSessionByToken,
+  expiredCookies,
+  issuedSessionToken,
+  keepSessionDeadline,
+  readTwoFactorEnabled,
+} from "./two-factor-state.js";
 
 type AppEnvironment = { Bindings: CloudflareBindings };
 type AppContext = Context<AppEnvironment>;
@@ -48,6 +57,7 @@ function rejected(status: RejectedStatus, code: string, message: string, headers
 }
 
 async function upstreamErrorCode(upstream: Response): Promise<string | null> {
+  if (upstream.status === 409) return "CONFLICT";
   try {
     const body: unknown = await upstream.json();
     if (typeof body !== "object" || body === null) return null;
@@ -108,6 +118,7 @@ function challengeRejection(code: string | null, headers: Headers): Response {
   switch (code) {
     case "INVALID_CODE":
     case "INVALID_BACKUP_CODE":
+    case "CONFLICT":
       return rejected(401, "TWO_FACTOR_CODE_REJECTED", "コードが正しくありません。もう一度入力してください。", headers);
     case "ACCOUNT_TEMPORARILY_LOCKED":
       return rejected(429, "TWO_FACTOR_LOCKED", "失敗が続いたため、しばらくコードを受け付けません。15分ほどおいてからログインし直してください。", headers);
@@ -151,37 +162,25 @@ async function completeSignInChallenge(
   const headers = copySetCookie(upstream);
   if (!upstream.ok) return challengeRejection(await upstreamErrorCode(upstream), headers);
   const signedIn = signedInUpstream(await upstream.json());
-  if (!signedIn) return rejected(503, "TWO_FACTOR_UNAVAILABLE", "ログインできませんでした。", headers);
+  const issuedToken = issuedSessionToken(headers);
+  if (!signedIn || issuedToken === null || issuedToken !== signedIn.token) {
+    if (signedIn) await deleteSessionByToken(context.env.DB, signedIn.userId, signedIn.token);
+    return rejected(503, "TWO_FACTOR_UNAVAILABLE", "ログインできませんでした。", expiredCookies(headers));
+  }
   if (!(await hasActiveAccount(context.env.DB, signedIn.userId))) {
     await deleteUserSessions(context.env.DB, signedIn.userId);
-    return rejected(403, "ACCOUNT_UNAVAILABLE", "このアカウントではログインできません。", headers);
+    return rejected(403, "ACCOUNT_UNAVAILABLE", "このアカウントではログインできません。", expiredCookies(headers));
+  }
+  if (kind === "totp" && !(await claimTotpCode(context.env.DB, {
+    secret: context.env.AUTH_SECRET,
+    userId: signedIn.userId,
+    code: validated.code,
+    nowMs: Date.now(),
+  }))) {
+    await deleteSessionByToken(context.env.DB, signedIn.userId, signedIn.token);
+    return rejected(401, "TWO_FACTOR_CODE_REUSED", "このコードはすでに使われました。次のコードが表示されてから、ログインし直してください。", expiredCookies(headers));
   }
   return jsonResponse(signedIn.response, 200, headers);
-}
-
-async function readTwoFactorEnabled(database: D1Database, userId: string): Promise<boolean> {
-  const row = await database
-    .prepare("SELECT two_factor_enabled FROM user WHERE id = ?")
-    .bind(userId)
-    .first<{ two_factor_enabled: number | null }>();
-  return row?.two_factor_enabled === 1;
-}
-
-async function listSessionIds(database: D1Database, userId: string): Promise<string[]> {
-  const rows = await database
-    .prepare("SELECT id FROM session WHERE user_id = ?")
-    .bind(userId)
-    .all<{ id: string }>();
-  return rows.results.map((row) => row.id);
-}
-
-async function deleteSessionsById(database: D1Database, userId: string, sessionIds: readonly string[]): Promise<void> {
-  if (sessionIds.length === 0) return;
-  await database.batch(
-    sessionIds.map((sessionId) =>
-      database.prepare("DELETE FROM session WHERE id = ? AND user_id = ?").bind(sessionId, userId),
-    ),
-  );
 }
 
 function parseEnrollment(value: unknown): TwoFactorEnrollmentResponse | null {
@@ -245,6 +244,13 @@ export function registerTwoFactorRoutes(app: Hono<AppEnvironment>, options: Auth
       if (code === "TOTP_NOT_ENABLED") return rejected(409, "TWO_FACTOR_SETUP_REQUIRED", "設定をはじめからやり直してください。", headers);
       return rejected(503, "TWO_FACTOR_UNAVAILABLE", "2段階認証を現在設定できません。", headers);
     }
+    const { userId, createdAtMs } = guard.authenticated.session;
+    await claimTotpCode(context.env.DB, { secret: context.env.AUTH_SECRET, userId, code: validated.code, nowMs: Date.now() });
+    const token = issuedSessionToken(headers);
+    if (token !== null && !(await keepSessionDeadline(context.env.DB, { userId, token, createdAtMs }))) {
+      await deleteUserSessions(context.env.DB, userId);
+      return rejected(401, "AUTHENTICATED_SESSION_REQUIRED", "ログインし直してください。", expiredCookies(headers));
+    }
     const body: TwoFactorStatusResponse = { enabled: true };
     return jsonResponse(body, 200, headers);
   });
@@ -256,11 +262,10 @@ export function registerTwoFactorRoutes(app: Hono<AppEnvironment>, options: Auth
     if (!validated) return rejected(403, "REAUTHENTICATION_FAILED", "パスワードを確認してください。");
     const guard = await requireSession(context, options);
     if (guard.kind === "rejected") return guard.response;
-    const { userId } = guard.authenticated.session;
+    const { userId, createdAtMs } = guard.authenticated.session;
     if (!(await readTwoFactorEnabled(context.env.DB, userId))) {
       return rejected(409, "TWO_FACTOR_NOT_ENABLED", "2段階認証は有効になっていません。");
     }
-    const previousSessionIds = await listSessionIds(context.env.DB, userId);
     const upstream = await guard.auth.handler(
       authRequestFrom(context.req.raw, "/api/auth/two-factor/disable", { password: validated.password }),
     );
@@ -269,9 +274,16 @@ export function registerTwoFactorRoutes(app: Hono<AppEnvironment>, options: Auth
       if (code === "INVALID_PASSWORD") return rejected(403, "REAUTHENTICATION_FAILED", "パスワードを確認してください。");
       return rejected(503, "TWO_FACTOR_UNAVAILABLE", "2段階認証を現在解除できません。");
     }
-    await deleteSessionsById(context.env.DB, userId, previousSessionIds);
+    const headers = copySetCookie(upstream);
+    const token = issuedSessionToken(headers);
+    if (token === null || !(await keepSessionDeadline(context.env.DB, { userId, token, createdAtMs }))) {
+      await deleteUserSessions(context.env.DB, userId);
+      const body: TwoFactorDisabledResponse = { status: "disabled" };
+      return jsonResponse(body, 200, expiredCookies(headers));
+    }
+    await deleteOtherSessions(context.env.DB, userId, token);
     const body: TwoFactorDisabledResponse = { status: "disabled" };
-    return jsonResponse(body, 200, copySetCookie(upstream));
+    return jsonResponse(body, 200, headers);
   });
 
   app.post("/api/auth/two-factor/verify-totp", (context) => completeSignInChallenge(context, options, "totp"));

@@ -23,6 +23,9 @@ export type TwoFactorFailure =
   | "setup_required"
   | "code_rejected"
   | "challenge_expired"
+  | "code_reused"
+  | "account_unavailable"
+  | "already_signed_in"
   | "locked"
   | "invalid_code"
   | "unavailable";
@@ -45,6 +48,9 @@ export const TWO_FACTOR_FAILURE_MESSAGES: Readonly<Record<TwoFactorFailure, stri
   setup_required: "設定の有効期限が切れました。はじめからやり直してください。",
   code_rejected: "コードが正しくありません。認証アプリに表示されている最新のコードを入力してください。",
   challenge_expired: "確認の有効期限が切れたか、間違いが続きました。メールアドレスとパスワードからログインし直してください。",
+  code_reused: "このコードはすでに使われました。認証アプリに次のコードが表示されてから、メールアドレスとパスワードからログインし直してください。",
+  account_unavailable: "このアカウントではログインできません。",
+  already_signed_in: "すでにログインしています。",
   locked: "間違いが続いたため、しばらくコードを受け付けません。15分ほどおいてからログインし直してください。",
   invalid_code: "コードの形式を確認してください。",
   unavailable: "2段階認証を現在利用できません。時間をおいて再度お試しください。",
@@ -60,6 +66,9 @@ const FAILURE_BY_CODE: Readonly<Record<string, TwoFactorFailure>> = {
   TWO_FACTOR_SETUP_REQUIRED: "setup_required",
   TWO_FACTOR_CODE_REJECTED: "code_rejected",
   TWO_FACTOR_CHALLENGE_EXPIRED: "challenge_expired",
+  TWO_FACTOR_CODE_REUSED: "code_reused",
+  ACCOUNT_UNAVAILABLE: "account_unavailable",
+  ALREADY_SIGNED_IN: "already_signed_in",
   TWO_FACTOR_LOCKED: "locked",
   INVALID_TWO_FACTOR_CODE: "invalid_code",
 };

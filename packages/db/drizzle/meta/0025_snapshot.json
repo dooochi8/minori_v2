@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "9f9692d9-8fc6-4fd4-b4d1-431795f6aeeb",
+  "id": "7b1b1b26-c0be-43b9-b362-6aca5da6d603",
   "prevId": "63b64e37-b996-473f-9c1d-a0140a9bd9b9",
   "tables": {
     "ai_attempts": {
@@ -4033,6 +4033,68 @@
         "tenant_transaction_guards_assertion": {
           "name": "tenant_transaction_guards_assertion",
           "value": "\"tenant_transaction_guards\".\"assertion\" = 1"
+        }
+      }
+    },
+    "two_factor_used_codes": {
+      "name": "two_factor_used_codes",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "code_digest": {
+          "name": "code_digest",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expires_at_ms": {
+          "name": "expires_at_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "two_factor_used_codes_user_id_user_id_fk": {
+          "name": "two_factor_used_codes_user_id_user_id_fk",
+          "tableFrom": "two_factor_used_codes",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "two_factor_used_codes_user_id_code_digest_pk": {
+          "columns": [
+            "user_id",
+            "code_digest"
+          ],
+          "name": "two_factor_used_codes_user_id_code_digest_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "two_factor_used_codes_digest": {
+          "name": "two_factor_used_codes_digest",
+          "value": "length(\"two_factor_used_codes\".\"code_digest\") = 64"
+        },
+        "two_factor_used_codes_expiry": {
+          "name": "two_factor_used_codes_expiry",
+          "value": "typeof(\"two_factor_used_codes\".\"expires_at_ms\") = 'integer' AND \"two_factor_used_codes\".\"expires_at_ms\" > 0"
         }
       }
     },

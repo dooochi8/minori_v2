@@ -1,14 +1,17 @@
 export const TWO_FACTOR_LIMITS = {
   codeDigits: 6,
   recoveryCodeCount: 10,
-  challengeAttempts: 5,
+  recoveryCodeLength: 10,
+  betterAuthChallengeAttempts: 5,
   lockoutFailures: 10,
   lockoutSeconds: 15 * 60,
   challengeSeconds: 10 * 60,
 } as const;
 
 const TOTP_CODE_PATTERN = /^\d{6}$/u;
-const RECOVERY_CODE_PATTERN = /^[A-Za-z0-9]{5}-[A-Za-z0-9]{5}$/u;
+const RECOVERY_CODE_HALF = TWO_FACTOR_LIMITS.recoveryCodeLength / 2;
+const RECOVERY_CODE_PATTERN = new RegExp(`^[A-Za-z0-9]{${RECOVERY_CODE_HALF}}-[A-Za-z0-9]{${RECOVERY_CODE_HALF}}$`, "u");
+const COMPACT_RECOVERY_CODE_PATTERN = new RegExp(`^[A-Za-z0-9]{${TWO_FACTOR_LIMITS.recoveryCodeLength}}$`, "u");
 
 export interface TwoFactorRequiredResponse {
   status: "two_factor_required";
@@ -44,7 +47,10 @@ export function validateRecoveryCodeInput(input: unknown): TwoFactorCodeInput | 
   if (typeof input !== "object" || input === null) return null;
   const code = (input as { code?: unknown }).code;
   if (typeof code !== "string") return null;
-  const normalized = code.trim();
+  const trimmed = code.replace(/\s/gu, "");
+  const normalized = COMPACT_RECOVERY_CODE_PATTERN.test(trimmed)
+    ? `${trimmed.slice(0, RECOVERY_CODE_HALF)}-${trimmed.slice(RECOVERY_CODE_HALF)}`
+    : trimmed;
   return RECOVERY_CODE_PATTERN.test(normalized) ? { code: normalized } : null;
 }
 

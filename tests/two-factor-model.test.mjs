@@ -35,7 +35,8 @@ test("2段階認証の入力は6桁コード・回復コード・パスワード
   assert.equal(validateTotpCodeInput({ code: "1234567" }), null);
   assert.equal(validateTotpCodeInput({ code: 123456 }), null);
   assert.deepEqual(validateRecoveryCodeInput({ code: " abcde-12345 " }), { code: "abcde-12345" });
-  assert.equal(validateRecoveryCodeInput({ code: "abcde12345" }), null);
+  assert.deepEqual(validateRecoveryCodeInput({ code: "abcde12345" }), { code: "abcde-12345" });
+  assert.equal(validateRecoveryCodeInput({ code: "abcde1234" }), null);
   assert.equal(validateRecoveryCodeInput({ code: "abcd!-12345" }), null);
   assert.deepEqual(validateReauthenticationInput({ password: "a".repeat(12) }), { password: "a".repeat(12) });
   assert.equal(validateReauthenticationInput({ password: "a".repeat(11) }), null);
@@ -109,5 +110,8 @@ test("ログインのコード確認は種類ごとの経路へ送り、期限�
   assert.deepEqual(await verifySignInCode("totp", "123456", failure(401, "TWO_FACTOR_CHALLENGE_EXPIRED")), { kind: "challenge_expired" });
   assert.deepEqual(await verifySignInCode("totp", "123456", failure(401, "UNKNOWN")), { kind: "challenge_expired" });
   assert.deepEqual(await verifySignInCode("totp", "123456", failure(429, "TWO_FACTOR_LOCKED")), { kind: "locked" });
+  assert.deepEqual(await verifySignInCode("totp", "123456", failure(401, "TWO_FACTOR_CODE_REUSED")), { kind: "code_reused" });
+  assert.deepEqual(await verifySignInCode("totp", "123456", failure(403, "ACCOUNT_UNAVAILABLE")), { kind: "account_unavailable" });
+  assert.deepEqual(await verifySignInCode("totp", "123456", failure(409, "ALREADY_SIGNED_IN")), { kind: "already_signed_in" });
   assert.deepEqual(await verifySignInCode("totp", "123456", recorder(() => Response.json({ status: "two_factor_required" })).request), { kind: "unavailable" });
 });

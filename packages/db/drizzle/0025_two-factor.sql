@@ -1,3 +1,13 @@
+CREATE TABLE `two_factor_used_codes` (
+	`user_id` text NOT NULL,
+	`code_digest` text NOT NULL,
+	`expires_at_ms` integer NOT NULL,
+	PRIMARY KEY(`user_id`, `code_digest`),
+	FOREIGN KEY (`user_id`) REFERENCES `user`(`id`) ON UPDATE no action ON DELETE cascade,
+	CONSTRAINT "two_factor_used_codes_digest" CHECK(length("two_factor_used_codes"."code_digest") = 64),
+	CONSTRAINT "two_factor_used_codes_expiry" CHECK(typeof("two_factor_used_codes"."expires_at_ms") = 'integer' AND "two_factor_used_codes"."expires_at_ms" > 0)
+);
+--> statement-breakpoint
 CREATE TABLE `two_factor` (
 	`id` text PRIMARY KEY NOT NULL,
 	`secret` text NOT NULL,

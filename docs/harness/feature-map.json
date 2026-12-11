@@ -55,7 +55,8 @@
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
-        "apps/client/app/phrase-text.tsx"
+        "apps/client/app/phrase-text.tsx",
+        "apps/client/app/two-factor/components.tsx"
       ],
       "ui": {
         "headings": [
@@ -140,7 +141,8 @@
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
-        "apps/client/app/phrase-text.tsx"
+        "apps/client/app/phrase-text.tsx",
+        "apps/client/app/two-factor/components.tsx"
       ],
       "ui": {
         "headings": [
@@ -1293,6 +1295,33 @@
         "buttons": [],
         "labels": [],
         "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/two-factor/components.tsx",
+      "usedBy": [
+        "login",
+        "settings"
+      ],
+      "ui": {
+        "headings": [
+          "2段階認証"
+        ],
+        "buttons": [
+          "メールアドレスの入力に戻る",
+          "もう一度取得する",
+          "やめる"
+        ],
+        "labels": [
+          "回復コード（例: abcde-12345）",
+          "現在のパスワード",
+          "認証アプリの6桁のコード"
+        ],
+        "ariaLabels": [
+          "回復コード",
+          "設定キー"
+        ],
         "links": []
       }
     }

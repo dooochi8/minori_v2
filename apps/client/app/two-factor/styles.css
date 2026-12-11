@@ -65,18 +65,25 @@
 }
 
 .two-factor-alternatives {
-  margin-top: 1rem;
+  margin-top: 0.5rem;
 }
 
-.two-factor-text-button {
-  min-height: 2.75rem;
-  border: 0;
-  background: none;
-  color: var(--app-link);
-  padding: 0;
-  font-size: 0.82rem;
-  font-weight: 700;
-  text-decoration: underline;
-  cursor: pointer;
+.two-factor-alternatives .secondary-button {
   width: auto;
+  padding: 0 1rem;
+}
+
+.two-factor-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 1rem;
+  font-weight: 750;
+  text-decoration: none;
+  border-radius: 0.9rem;
+}
+
+.two-factor-actions button,
+.two-factor-actions .secondary-button {
+  margin: 0;
 }

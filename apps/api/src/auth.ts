@@ -155,7 +155,7 @@ export function createAuthRuntime(
         twoFactorCookieMaxAge: TWO_FACTOR_LIMITS.challengeSeconds,
         backupCodeOptions: {
           amount: TWO_FACTOR_LIMITS.recoveryCodeCount,
-          length: 10,
+          length: TWO_FACTOR_LIMITS.recoveryCodeLength,
           storeBackupCodes: "encrypted",
         },
         totpOptions: { digits: TWO_FACTOR_LIMITS.codeDigits },

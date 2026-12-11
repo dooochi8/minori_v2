@@ -29,6 +29,8 @@ type Step =
 
 const IDLE: Step = { kind: "idle", notice: null, error: null };
 
+const RESTARTING_FAILURES: ReadonlySet<TwoFactorFailure> = new Set(["challenge_expired", "code_reused", "account_unavailable", "locked"]);
+
 function PasswordField({ id, value, disabled, onChange }: {
   id: string;
   value: string;
@@ -194,7 +196,7 @@ export function TwoFactorSettingsCard({ onUnauthorized }: { onUnauthorized: () =
       <p className="settings-card__icon" aria-hidden="true">鍵</p>
       <div>
         <h2 id="two-factor-settings-title">2段階認証</h2>
-        <p>ログインのとき、パスワードに加えて認証アプリの6桁のコードを確かめます。いまは任意です。運営が代わりに解除することはできないため、回復コードは必ず保管してください。</p>
+        <p>ログインのとき、パスワードに加えて認証アプリの6桁のコードを確かめます。いまは任意です。運営が代わりに解除することはできないため、回復コードは必ず保管してください。回復コードを使い切ったら、いったん無効にしてから設定し直してください。</p>
         {load.kind === "loading" ? <p className="settings-note" role="status">設定を確認しています…</p> : null}
         {load.kind === "unavailable" ? (
           <div className="two-factor-panel">
@@ -267,11 +269,11 @@ export function TwoFactorSignInStep({ onVerified, onRestart }: {
     setError(null);
     try {
       const result = await verifySignInCode(kind, code);
-      if (result.kind === "authenticated") {
+      if (result.kind === "authenticated" || result.kind === "already_signed_in") {
         await onVerified();
         return;
       }
-      if (result.kind === "challenge_expired" || result.kind === "locked") {
+      if (RESTARTING_FAILURES.has(result.kind)) {
         onRestart(TWO_FACTOR_FAILURE_MESSAGES[result.kind]);
         return;
       }
@@ -303,10 +305,10 @@ export function TwoFactorSignInStep({ onVerified, onRestart }: {
         <button type="submit" disabled={submitting}>{submitting ? "確認しています…" : "確認してログイン"}</button>
       </form>
       <div className="two-factor-alternatives">
-        <button className="two-factor-text-button" type="button" disabled={submitting} onClick={() => switchKind(kind === "totp" ? "recovery" : "totp")}>
+        <button className="secondary-button" type="button" disabled={submitting} onClick={() => switchKind(kind === "totp" ? "recovery" : "totp")}>
           {kind === "totp" ? "認証アプリを使えないときは回復コードを使う" : "認証アプリのコードを使う"}
         </button>
-        <button className="two-factor-text-button" type="button" disabled={submitting} onClick={() => onRestart()}>メールアドレスの入力に戻る</button>
+        <button className="secondary-button" type="button" disabled={submitting} onClick={() => onRestart()}>メールアドレスの入力に戻る</button>
       </div>
     </>
   );
