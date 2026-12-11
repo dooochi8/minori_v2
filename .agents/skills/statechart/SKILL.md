@@ -1,6 +1,6 @@
 ---
 name: statechart
-description: 状態を移る仕組み（画面の流れ・プロトコル・サービス）のTLA+モデルを検査し、Mermaidの状態図に描く。規則を破る状態への最短経路を報告する。/statechart、または不具合を状態の経路として示したい時に使う。
+description: TLA+モデル（TLC）またはLean 4の証明を検査し、Mermaidで描く。TLA+では規則を破る状態への最短経路を、Lean 4では補題のつながり・証明木・欠落・失敗した手順・native code・独自公理を平易な言葉で報告する。/statechart で使う。
 ---
 
 # statechart

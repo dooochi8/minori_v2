@@ -96,6 +96,12 @@ export const AI_RUN_STATUSES = [
 ] as const;
 export type AiRunStatus = (typeof AI_RUN_STATUSES)[number];
 
+export type AiRunTerminalStatus = "succeeded" | "failed" | "cancelled";
+
+export function isTerminalAiRunStatus(status: AiRunStatus): status is AiRunTerminalStatus {
+  return status === "succeeded" || status === "failed" || status === "cancelled";
+}
+
 export const AI_RUN_SETTLEMENT_STATUSES = [
   "not_started",
   "settled",
@@ -596,7 +602,7 @@ async function consumeSse(
         }
         lastSequence = event.sequence;
         onEvent?.(event);
-        if (event.status === "succeeded" || event.status === "failed" || event.status === "cancelled") {
+        if (isTerminalAiRunStatus(event.status)) {
           return { kind: "terminal", lastSequence };
         }
         separator = buffer.indexOf("\n\n");
