@@ -44,6 +44,12 @@ export default async function aiRunsOrganize({ page, run, step, login, account, 
   const items = history.getByRole("listitem");
   await page.goto("/runs");
   await items.nth(1).waitFor();
+  const leftoverPins = history.getByRole("button", { name: /のピン留めを外す$/u });
+  while (await leftoverPins.count() > 0) {
+    const unpinLeftover = entryUpdate(page);
+    await leftoverPins.first().click();
+    await unpinLeftover;
+  }
   const initial = await runIds(history);
   expect(initial.length >= 2, `実行が2件以上並ぶはず: ${initial.length}`);
   await step("runs › 新しい順に実行が並び、各行に操作ボタンがある", { screen: "runs" });
@@ -62,20 +68,17 @@ export default async function aiRunsOrganize({ page, run, step, login, account, 
   await step("runs › ボタン「タイトルを保存」→ 前後の空白を除いたタイトルが行に出る", { screen: "runs" });
 
   const pinned = entryUpdate(page);
-  const pinnedList = historyRequest(page);
   await items.nth(1).getByRole("button", { name: "メール返信をピン留め", exact: true }).click();
   expect((await pinned).status() === 200, "ピン留めは200のはず");
-  await pinnedList;
   await items.first().getByText("ピン留め", { exact: true }).waitFor();
+  await page.getByRole("status").filter({ hasText: "をピン留めしました。" }).waitFor();
   const afterPin = await runIds(history);
   expect(afterPin[0] === initial[1] && afterPin[1] === initial[0], `ピン留めした古い実行が先頭に来るはず: ${afterPin.join(",")}`);
   await step("runs › 2件目を「ピン留め」→ 先頭に移り、印が付く", { screen: "runs" });
 
   const unpinned = entryUpdate(page);
-  const unpinnedList = historyRequest(page);
   await items.first().getByRole("button", { name: "メール返信のピン留めを外す", exact: true }).click();
   expect((await unpinned).status() === 200, "ピン留めの解除は200のはず");
-  await unpinnedList;
   await items.first().getByRole("link").getByText(title, { exact: true }).waitFor();
   const afterUnpin = await runIds(history);
   expect(afterUnpin[0] === initial[0] && afterUnpin[1] === initial[1], `解除すると元の順に戻るはず: ${afterUnpin.join(",")}`);
