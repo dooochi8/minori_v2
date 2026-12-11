@@ -38,7 +38,7 @@
 
 - [認証](./auth.md) 登録、未確認の拒否、ログイン、ログアウト、メール確認、規約同意と撤回。
 - [ホームとアプリの枠](./home-shell.md) ホーム、園の選択、AI Appカード、ナビゲーション。
-- [園の管理と招待](./garden-admin.md) メンバー、招待の送信・再送・取消・受け入れ。
+- [園の管理と招待](./garden-admin.md) メンバー、招待の送信・再送・取消・受け入れ、データの書き出し。
 - [AI App の入力画面](./ai-compose.md) Core 6 の入力・確認・編集。
 - [AI結果](./ai-results.md) 履歴、絞り込み、詳細。
 - [園の共有](./shared-artifacts.md) 共有物の一覧、公開範囲、詳細とコピー、作成者の解除。
@@ -86,4 +86,5 @@
 | `ai-run-detail-recovery` | ai-results | なし（シナリオが利用者と園を作る） | 園の指定なしの `run` は所属1園ならその園で問い合わせ（存在しない結果は404で「AI結果が見つかりません」、再取得ボタンなし）、所属していない園の指定で「この園のAI結果は表示できません」、所属2園で「どの園のAI結果か分かりません」、どの状態でも見出し「AI結果の詳細」と「← AI結果の一覧へ戻る」で `runs` に戻る |
 | `shared-artifacts-visibility` | shared-artifacts | `--synthetic`（シナリオが同じ園の owner と member を作る） | owner の「管理者に共有」と member の「園内に共有」、member の一覧にはサーバーが園全員の1件だけを返す、owner には2件、詳細は件名・本文の見出しでJSONや内部ID・AI結果へのリンクを出さない、「件名をコピー」、owner は他人の共有を解除できない、member の解除後も見出し「共有された成果物」と「← 園の共有へ戻る」が出て `shared` に戻れ、両者の一覧から消える |
 | `retention-change` | settings-usage | `--synthetic`（シナリオが同じ園の owner と member を作る） | owner が「会話の保持期間」で30日を選び「影響を確認する」→「この内容で変更を予約」で予約中の表示（現在は365日のまま）、member の設定には変更欄がなく `PATCH` は403、owner の「予約を取り消す」で取消 |
+| `data-export` | garden-admin | なし（シナリオが同じ園の owner・admin・member を作る） | member が `runs` の「自分の履歴を書き出す」で Markdown を保存（ファイル名と見出し）、owner が `members` の「園の管理データを書き出す」で JSON を保存（園名とメンバー3人）、admin には書き出しの欄がなく `POST /api/v1/exports` は403 |
 | `ai-mail-privacy-hints` | ai-compose | 確認済み・園あり（`--synthetic` でも可） | 名前・電話番号・メールアドレスらしい入力で「確認へ進む」と、個人情報の確認に種類ごとの案内が伏せ字つきで出て（元の文字は見えない）、「確認して続ける」は押せる、確認の表示まで API への送信がない。日付・時刻・金額・年齢だけの入力では案内を出さず、今までの文言だけ |

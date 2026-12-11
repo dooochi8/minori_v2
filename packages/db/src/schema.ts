@@ -1197,3 +1197,24 @@ export const organizationRetentionPolicies = sqliteTable("organization_retention
     sql`(${table.pendingDays} IS NULL AND ${table.pendingEffectiveAt} IS NULL AND ${table.pendingRequestedAt} IS NULL AND ${table.pendingRequestedByUserId} IS NULL) OR (${table.pendingDays} IN (30, 90, 180, 365, 730) AND ${table.pendingDays} <> ${table.conversationDays} AND length(${table.pendingEffectiveAt}) = 24 AND length(${table.pendingRequestedAt}) = 24 AND ${table.pendingEffectiveAt} > ${table.pendingRequestedAt} AND length(trim(${table.pendingRequestedByUserId})) > 0)`,
   ),
 ]);
+
+export const exportJobs = sqliteTable("export_jobs", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  memberId: text("member_id").notNull(),
+  membershipStateVersion: integer("membership_state_version").notNull(),
+  scope: text("scope").notNull(),
+  format: text("format").notNull(),
+  idempotencyKey: text("idempotency_key").notNull(),
+  payloadFingerprint: text("payload_fingerprint").notNull(),
+  createdAt: text("created_at").notNull(),
+  expiresAt: text("expires_at").notNull(),
+}, (table) => [
+  uniqueIndex("export_jobs_idempotency_unique").on(table.userId, table.idempotencyKey),
+  index("export_jobs_user_expires_idx").on(table.userId, table.expiresAt),
+  check("export_jobs_scope", sql`${table.scope} IN ('own_history', 'organization_management')`),
+  check("export_jobs_format", sql`${table.format} IN ('json', 'markdown')`),
+  check("export_jobs_identifiers", sql`length(trim(${table.memberId})) > 0 AND ${table.membershipStateVersion} >= 0 AND length(${table.idempotencyKey}) BETWEEN 16 AND 128 AND length(${table.payloadFingerprint}) = 64`),
+  check("export_jobs_expiry", sql`length(${table.createdAt}) = 24 AND length(${table.expiresAt}) = 24 AND ${table.expiresAt} > ${table.createdAt}`),
+]);
