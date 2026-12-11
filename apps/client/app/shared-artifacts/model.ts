@@ -1,4 +1,4 @@
-import { isActiveTextShare, TEXT_HTTP_MAX_BYTES, type ActiveTextShare, type TextShare } from "@minori/contracts";
+import { isActiveTextShare, TEXT_HTTP_MAX_BYTES, textResultView, type ActiveTextShare, type TextResultView, type TextShare } from "@minori/contracts";
 
 import {
   createOrganizationHttp,
@@ -9,7 +9,6 @@ import {
   type OrganizationScope,
 } from "../organization-http.js";
 import { isAbortError } from "../platform/abort.js";
-import { textResultView, type TextResultView } from "../text-result/model.js";
 import { MANAGER_ROLES_LABEL } from "../role-labels.js";
 
 export const SHARED_ARTIFACT_PAGE_SIZE = 20;

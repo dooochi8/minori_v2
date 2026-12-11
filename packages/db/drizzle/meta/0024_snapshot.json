@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "4aba07ad-f1dd-43fb-89d5-a355d0aa7d0b",
+  "id": "63b64e37-b996-473f-9c1d-a0140a9bd9b9",
   "prevId": "fd3873f9-85b7-4360-ae77-3905c9f6581b",
   "tables": {
     "ai_attempts": {
@@ -1881,6 +1881,154 @@
         "email_verification_challenges_pending_group": {
           "name": "email_verification_challenges_pending_group",
           "value": "(\"email_verification_challenges\".\"pending_generation\" IS NULL AND \"email_verification_challenges\".\"pending_token_hash\" IS NULL AND \"email_verification_challenges\".\"pending_expires_at_ms\" IS NULL AND \"email_verification_challenges\".\"pending_created_at_ms\" IS NULL) OR (\"email_verification_challenges\".\"pending_generation\" IS NOT NULL AND length(trim(\"email_verification_challenges\".\"pending_generation\")) > 0 AND \"email_verification_challenges\".\"pending_token_hash\" IS NOT NULL AND length(\"email_verification_challenges\".\"pending_token_hash\") = 64 AND typeof(\"email_verification_challenges\".\"pending_expires_at_ms\") = 'integer' AND \"email_verification_challenges\".\"pending_expires_at_ms\" >= 0 AND typeof(\"email_verification_challenges\".\"pending_created_at_ms\") = 'integer' AND \"email_verification_challenges\".\"pending_created_at_ms\" >= 0)"
+        }
+      }
+    },
+    "export_jobs": {
+      "name": "export_jobs",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "member_id": {
+          "name": "member_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "membership_state_version": {
+          "name": "membership_state_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "scope": {
+          "name": "scope",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "format": {
+          "name": "format",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "payload_fingerprint": {
+          "name": "payload_fingerprint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "export_jobs_idempotency_unique": {
+          "name": "export_jobs_idempotency_unique",
+          "columns": [
+            "user_id",
+            "idempotency_key"
+          ],
+          "isUnique": true
+        },
+        "export_jobs_user_expires_idx": {
+          "name": "export_jobs_user_expires_idx",
+          "columns": [
+            "user_id",
+            "expires_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "export_jobs_organization_id_organization_id_fk": {
+          "name": "export_jobs_organization_id_organization_id_fk",
+          "tableFrom": "export_jobs",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "export_jobs_user_id_user_id_fk": {
+          "name": "export_jobs_user_id_user_id_fk",
+          "tableFrom": "export_jobs",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "export_jobs_scope": {
+          "name": "export_jobs_scope",
+          "value": "\"export_jobs\".\"scope\" IN ('own_history', 'organization_management')"
+        },
+        "export_jobs_format": {
+          "name": "export_jobs_format",
+          "value": "\"export_jobs\".\"format\" IN ('json', 'markdown')"
+        },
+        "export_jobs_identifiers": {
+          "name": "export_jobs_identifiers",
+          "value": "length(trim(\"export_jobs\".\"member_id\")) > 0 AND \"export_jobs\".\"membership_state_version\" >= 0 AND length(\"export_jobs\".\"idempotency_key\") BETWEEN 16 AND 128 AND length(\"export_jobs\".\"payload_fingerprint\") = 64"
+        },
+        "export_jobs_expiry": {
+          "name": "export_jobs_expiry",
+          "value": "length(\"export_jobs\".\"created_at\") = 24 AND length(\"export_jobs\".\"expires_at\") = 24 AND \"export_jobs\".\"expires_at\" > \"export_jobs\".\"created_at\""
         }
       }
     },
@@ -4407,60 +4555,6 @@
         "user_account_states_timestamps": {
           "name": "user_account_states_timestamps",
           "value": "typeof(\"user_account_states\".\"created_at_ms\") = 'integer' AND \"user_account_states\".\"created_at_ms\" >= 0 AND typeof(\"user_account_states\".\"updated_at_ms\") = 'integer' AND \"user_account_states\".\"updated_at_ms\" >= \"user_account_states\".\"created_at_ms\""
-        }
-      }
-    },
-    "user_preferences": {
-      "name": "user_preferences",
-      "columns": {
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "home_favorite_app_ids": {
-          "name": "home_favorite_app_ids",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "user_preferences_user_id_user_id_fk": {
-          "name": "user_preferences_user_id_user_id_fk",
-          "tableFrom": "user_preferences",
-          "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "user_preferences_home_favorites_json": {
-          "name": "user_preferences_home_favorites_json",
-          "value": "json_valid(\"user_preferences\".\"home_favorite_app_ids\") AND json_type(\"user_preferences\".\"home_favorite_app_ids\") = 'array'"
-        },
-        "user_preferences_updated_at": {
-          "name": "user_preferences_updated_at",
-          "value": "length(\"user_preferences\".\"updated_at\") = 24"
         }
       }
     },

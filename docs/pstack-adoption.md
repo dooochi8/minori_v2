@@ -46,7 +46,7 @@ python3 scripts/check_pstack.py
 
 | 対象 | 採用する構成 |
 |---|---|
-| 正本とClaude | `.agents/skills/<name>/` 正本、`.claude/skills/<name>` は相対リンク。dev-baseのトップレベル正本・生成コピー方式は移植しない |
+| 正本とClaude | `.agents/skills/<name>/` 正本、`.claude/skills/<name>` は相対リンク（`.cursor/skills` の扱いは [スキル一覧](skills.md#配置と検査)）。dev-baseのトップレベル正本・生成コピー方式は移植しない |
 | 開発の入口 | [poteto-mode](../.agents/skills/poteto-mode/SKILL.md)。AGENTS.mdとCLAUDE.mdから接続。全工程を毎回強制しない |
 | 既存スキル | 33本のうち `tdd` だけpstack入口へ切替。旧minori入口は `tdd/references/legacy-minori-v2.md` に履歴として保持。0.9.185更新後はpstack69本と既存34本で計103本 |
 | 追跡 | 実装イシューは Linear プロジェクト minori_v2。PR・CI・レビュー・マージは GitHub で、native gh に `--repo dooochi8/minori_v2` を付ける。共有 GitHub Project #3 は実装進捗の正本にしない。読み取りだけでは起票せず、既存 Issue を自動削除しない |

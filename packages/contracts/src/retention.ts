@@ -1,3 +1,5 @@
+import { isUtcTimestamp } from "./wire.js";
+
 export const CONVERSATION_RETENTION_DAYS = [30, 90, 180, 365, 730] as const;
 
 export type ConversationRetentionDays = (typeof CONVERSATION_RETENTION_DAYS)[number];
@@ -40,8 +42,6 @@ export interface RetentionCancellation {
   readonly cancelled: boolean;
 }
 
-const UTC_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u;
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -49,10 +49,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function hasExactKeys(value: Record<string, unknown>, keys: readonly string[]): boolean {
   const actual = Object.keys(value);
   return actual.length === keys.length && keys.every((key) => Object.hasOwn(value, key));
-}
-
-function isUtcTimestamp(value: unknown): value is string {
-  return typeof value === "string" && UTC_TIMESTAMP.test(value) && new Date(value).toISOString() === value;
 }
 
 function isCount(value: unknown): value is number {

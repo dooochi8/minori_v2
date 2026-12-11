@@ -1,0 +1,10 @@
+const API_IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
+const UTC_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u;
+
+export function isApiIdentifier(value: unknown): value is string {
+  return typeof value === "string" && API_IDENTIFIER.test(value);
+}
+
+export function isUtcTimestamp(value: unknown): value is string {
+  return typeof value === "string" && UTC_TIMESTAMP.test(value) && new Date(value).toISOString() === value;
+}

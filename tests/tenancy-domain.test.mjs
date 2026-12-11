@@ -57,6 +57,8 @@ test("role table grants only the documented owner/admin/member capabilities", ()
     read_private_content: ["owner", "admin", "member"],
     read_shared_content: ["owner", "admin", "member"],
     read_operational_metadata: ["owner", "admin"],
+    export_own_history: ["owner", "admin", "member"],
+    export_organization_management: ["owner"],
   });
 });
 

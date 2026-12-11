@@ -12,6 +12,8 @@ export const TENANT_ACTION_ROLES = {
   read_private_content: TENANT_ROLES,
   read_shared_content: TENANT_ROLES,
   read_operational_metadata: Object.freeze(["owner", "admin"] as const),
+  export_own_history: TENANT_ROLES,
+  export_organization_management: Object.freeze(["owner"] as const),
 } as const satisfies Record<string, readonly TenantRole[]>;
 
 Object.freeze(TENANT_ACTION_ROLES);

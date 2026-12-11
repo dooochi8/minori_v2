@@ -200,6 +200,14 @@ const tenantRoutes = [
     request: (resources, key) => ({ path: `/shared-artifacts/${resources.shareId}`, key, body: {} }),
   },
   {
+    route: "POST /api/v1/exports", actor: "owner", expect: "denied", replayKey: "seed-export-create-0001",
+    request: (resources, key) => ({ path: "/exports", key, body: { organization_id: gardenB, scope: "organization_management", format: "json" } }),
+  },
+  {
+    route: "GET /api/v1/exports/:exportId", actor: "owner", expect: "denied",
+    request: (resources) => ({ path: `/exports/${resources.exportId}` }),
+  },
+  {
     route: "DELETE /api/v1/invitations/:invitationId", actor: "owner", expect: "denied", consumesSharedResource: true,
     request: (resources, key) => ({ path: `/invitations/${resources.resendInvitationId}`, key }),
   },
@@ -427,14 +435,17 @@ async function seedGardens(fixture) {
   const pendingFileId = await uploadReadyFile(fixture, ownerB, base, "seed-upload-pending-0001");
   const documents = await createDocuments(fixture, ownerB, base, "seed");
   const memberConsents = await expectJson(await fixture.call(`${apiPrefix}/consents`, { cookie: memberB.cookie }), 200, "園B member の同意");
+  const exportId = (await expectJson(await fixture.call(`${apiPrefix}/exports`, {
+    cookie: ownerB.cookie, key: "seed-export-create-0001", body: { organization_id: gardenB, scope: "organization_management", format: "json" },
+  }), 202, "園B の書き出し")).id;
 
   const resources = {
-    ...base, ...documents, fileId, pendingFileId, memberMembershipId, memberConsentId: memberConsents.consents[0].id,
+    ...base, ...documents, fileId, pendingFileId, memberMembershipId, exportId, memberConsentId: memberConsents.consents[0].id,
     resendInvitationId: resendInvitation.id, acceptInvitationId: acceptInvitation.id, acceptInvitationToken,
   };
   const gardenBValues = [marker, ownerB.email, memberB.email, inviteeB.email, "tenant-b-pending@example.test", `${gardenB} 表示名`];
   const gardenBIds = [gardenB, ownerB.userId, memberB.userId, inviteeB.userId, fileId, pendingFileId, memberMembershipId,
-    resources.memberConsentId, resendInvitation.id, acceptInvitation.id, documents.runId, documents.queuedRunId, documents.artifactId, documents.draftId, documents.shareId];
+    resources.memberConsentId, resendInvitation.id, acceptInvitation.id, documents.runId, documents.queuedRunId, documents.artifactId, documents.draftId, documents.shareId, exportId];
   return { actorA, actors: { owner: ownerB, member: memberB, invitee: inviteeB }, resources, gardenBValues, gardenBIds };
 }
 

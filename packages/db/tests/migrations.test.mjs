@@ -51,7 +51,8 @@ const migrationNames = [
   "0021_furry_giant_girl.sql",
   "0022_consent-records.sql",
   "0023_organization-retention-policies.sql",
-  "0024_user-preferences.sql",
+  "0024_export-jobs.sql",
+  "0025_user-preferences.sql",
 ];
 
 function run(command, args, options = {}) {
