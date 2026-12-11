@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import type { ActiveTextShare } from "@minori/contracts";
 
@@ -16,6 +16,7 @@ import {
   type SharedArtifactError,
   type SharedArtifactRevokeError,
 } from "./model";
+import { BackLink } from "../back-link";
 
 type SharedArtifactSubject = "list" | "detail";
 
@@ -171,6 +172,22 @@ function RevokeControl({
   );
 }
 
+export function SharedArtifactHeading({
+  title,
+  children,
+}: {
+  readonly title: string;
+  readonly children?: ReactNode;
+}) {
+  return (
+    <header className="ai-results-detail__heading">
+      <BackLink destination="園の共有" />
+      <h1>{title}</h1>
+      {children}
+    </header>
+  );
+}
+
 export function SharedArtifactDetail({
   share,
   revoking,
@@ -185,16 +202,14 @@ export function SharedArtifactDetail({
   const view = sharedArtifactView(share);
   return (
     <>
-      <header className="ai-results-detail__heading">
-        <Link className="ai-results-back" to="/shared">← 園の共有へ戻る</Link>
-        <h1>{featureLabel(share.feature_id)}</h1>
+      <SharedArtifactHeading title={featureLabel(share.feature_id)}>
         <div className="ai-results-detail__status">
           <SharedArtifactMeta share={share} />
         </div>
         <p className="shared-artifacts-detail__date">
           共有日時 <time dateTime={share.created_at}>{formatSharedAt(share.created_at)}</time>
         </p>
-      </header>
+      </SharedArtifactHeading>
       <section className="ai-results-content" aria-labelledby="shared-artifact-content-title">
         <div className="ai-results-content__heading">
           <h2 id="shared-artifact-content-title">共有された内容</h2>
