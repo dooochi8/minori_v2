@@ -309,7 +309,7 @@ paths:
     get:
       operationId: listRuns
       summary: 本人のAI実行履歴
-      description: 本人・現在所属する園のRunだけを、updated_atの新しい順（同時刻はrun idの降順）に返す。query名と日時の形式は listConversations と同じ（認可の応答は異なり、非所属・停止は404ではなく403）。featureで機能、from・toで更新日時を絞る。fromは含み、toは含まない（from以上・to未満）。fromとtoはオフセット付きのdate-time（小数秒は3桁まで）を受け、UTCに正規化して比べる。画面はJSTの日付の0時を送る。cursorは発行時の条件を含み、条件が異なるqueryでは400。オフセットの + はURLエンコード（%2B）して送る。重複したquery、enum外のfeature、不正な日時、JSTの2000-01-01より前（1999-12-31T15:00:00Z未満）、from≧toは400。未知のquery名は無視し、主体の差し替えに使わない。未ログインは401、非所属・停止は403。応答のプロパティ名は実装済みのcamelCase（D-4-4の snake_case とは異なる。HIRANO-566時点の既存実装）。エラー本文も既存実装のまま小文字の code だけ（invalid_organization_id、invalid_history_query、verified_session_required、history_access_denied、history_unavailable）で、Errorスキーマ（UPPER_SNAKEのcodeとmessage）とは異なる。feature=gekiは契約上の値で、実装の機能一覧に入るまで（HIRANO-617〜620）は400を返す。
+      description: 本人・現在所属する園のRunだけを、updated_atの新しい順（同時刻はrun idの降順）に返す。query名と日時の形式は listConversations と同じ（認可の応答は異なり、非所属・停止は404ではなく403）。featureで機能、from・toで更新日時を絞る。fromは含み、toは含まない（from以上・to未満）。fromとtoはオフセット付きのdate-time（小数秒は3桁まで）を受け、UTCに正規化して比べる。画面はJSTの日付の0時を送る。cursorは発行時の条件を含み、条件が異なるqueryでは400。オフセットの + はURLエンコード（%2B）して送る。重複したquery、enum外のfeature、不正な日時、JSTの2000-01-01より前（1999-12-31T15:00:00Z未満）、from≧toは400。未知のquery名は無視し、主体の差し替えに使わない。未ログインは401、非所属・停止は403。応答のプロパティ名は実装済みのcamelCase（D-4-4の snake_case とは異なる。HIRANO-566時点の既存実装）。エラー本文も既存実装のまま小文字の code だけ（invalid_organization_id、invalid_history_query、verified_session_required、history_access_denied、history_unavailable）で、Errorスキーマ（UPPER_SNAKEのcodeとmessage）とは異なる。feature=gekiは契約上の値で、実装の機能一覧に入るまで（HIRANO-617〜620）は400を返す。並びはピン留め（pinned=true）を先頭にし、その中と残りをそれぞれupdated_atの新しい順（同時刻はrun idの降順）にする。ピン留め・解除・タイトル変更・アーカイブではupdated_atを変えないので、解除すると元の位置へ戻る。archivedを省くかfalseならアーカイブしていないRunだけ、trueならアーカイブしたRunだけを返す（true・false以外は400）。cursorはピン留めの区分とarchivedを含む。titleは本人が付けた名前で、未設定はnull（画面は機能名を出す）（CR-016、HIRANO-632）。
       parameters:
       - name: organizationId
         in: path
@@ -339,6 +339,14 @@ paths:
         schema:
           type: string
           format: date-time
+      - name: archived
+        in: query
+        required: false
+        schema:
+          enum:
+          - 'true'
+          - 'false'
+          default: 'false'
       - name: limit
         in: query
         required: false
@@ -375,46 +383,7 @@ paths:
                     type: array
                     maxItems: 20
                     items:
-                      type: object
-                      additionalProperties: false
-                      required:
-                      - runId
-                      - organizationId
-                      - userId
-                      - featureId
-                      - status
-                      - settlementStatus
-                      - resultReference
-                      - updatedAt
-                      properties:
-                        runId:
-                          type: string
-                        organizationId:
-                          type: string
-                        userId:
-                          type: string
-                        featureId:
-                          type: string
-                        status:
-                          enum:
-                          - queued
-                          - running
-                          - streaming
-                          - succeeded
-                          - failed
-                          - cancelled
-                        settlementStatus:
-                          enum:
-                          - not_started
-                          - settled
-                          - reconciliation_pending
-                        resultReference:
-                          type:
-                          - string
-                          - 'null'
-                        updatedAt:
-                          type: string
-                          format: date-time
+                      $ref: '#/components/schemas/RunHistoryItem'
                   nextCursor:
                     type:
                     - string
@@ -517,6 +486,51 @@ paths:
         required: true
         schema:
           type: string
+    patch:
+      operationId: updateRunHistoryEntry
+      summary: 履歴のタイトル変更・ピン留め・アーカイブ
+      description: 本人のRunだけを変更する。title（文字列で名前を付ける、nullで名前を外す）、pinned、archivedのうち1つ以上を送る。titleは前後の空白を除いてから1〜80文字・制御文字と書式文字（U+200Dを除く）なしを検査し、空や長すぎる値は400。未知のキー、空の本文、型違いも400。本人以外・他園・存在しないRunは404で、何も変えない。現在所属していない園のRunも404（読み取りの認可と同じ）。信頼できないOriginは403、未ログインは401。Runの状態とupdated_atは変えない。アーカイブしてもピン留めは外さない（アーカイブの一覧でも先頭に並ぶ）。title・pinned・archivedがすべて未設定に戻った行は残さない。共有物（スナップショット）のタイトルは変えない（REQ-CONTENT-03）。応答は変更後の履歴の1件（listRunsの1件と同じ形）。エラー本文はErrorスキーマ（code：INVALID_RUN_ID、UNTRUSTED_ORIGIN、VERIFIED_SESSION_REQUIRED、INVALID_HISTORY_ENTRY_CHANGE、RUN_NOT_FOUND、HISTORY_ENTRY_UNAVAILABLE）（CR-016、HIRANO-632）。
+      parameters:
+      - name: runId
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                title:
+                  type:
+                  - string
+                  - 'null'
+                  description: 前後の空白を除いたあとに1〜80文字（コードポイント）。制御文字と、絵文字の結合（U+200D）以外の書式文字（U+200B、U+202Eなど）は400。
+                pinned:
+                  type: boolean
+                archived:
+                  type: boolean
+      responses:
+        '200':
+          description: 変更後の履歴の1件
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunHistoryItem'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /ai-runs/{runId}/events:
     get:
       operationId: getRunEvents
@@ -2316,6 +2330,61 @@ components:
           - succeeded
           - failed
           - cancelled
+    RunHistoryItem:
+      type: object
+      additionalProperties: false
+      description: 履歴の1件。プロパティ名はlistRunsと同じcamelCase。titleは本人が付けた名前（前後の空白を除いた1〜80文字、制御文字と書式文字なし）で、未設定はnull。
+      required:
+      - runId
+      - organizationId
+      - userId
+      - featureId
+      - status
+      - settlementStatus
+      - resultReference
+      - updatedAt
+      - title
+      - pinned
+      - archived
+      properties:
+        runId:
+          type: string
+        organizationId:
+          type: string
+        userId:
+          type: string
+        featureId:
+          type: string
+        status:
+          enum:
+          - queued
+          - running
+          - streaming
+          - succeeded
+          - failed
+          - cancelled
+        settlementStatus:
+          enum:
+          - not_started
+          - settled
+          - reconciliation_pending
+        resultReference:
+          type:
+          - string
+          - 'null'
+        updatedAt:
+          type: string
+          format: date-time
+        title:
+          type:
+          - string
+          - 'null'
+          minLength: 1
+          maxLength: 80
+        pinned:
+          type: boolean
+        archived:
+          type: boolean
     Run:
       allOf:
       - $ref: '#/components/schemas/RunReceipt'

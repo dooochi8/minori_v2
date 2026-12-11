@@ -162,6 +162,10 @@ const tenantRoutes = [
     request: (resources, key) => ({ path: `/organizations/${gardenB}/ai-runs`, key, body: aiRunBody(resources) }),
   },
   {
+    route: "PATCH /api/v1/ai-runs/:runId", actor: "owner", expect: "denied",
+    request: (resources) => ({ path: `/ai-runs/${resources.runId}`, body: { title: resources.marker, pinned: true, archived: true } }),
+  },
+  {
     route: "POST /api/v1/ai-runs/:runId/regenerations", actor: "owner", expect: "denied",
     request: (resources, key) => ({ path: `/ai-runs/${resources.runId}/regenerations`, key, body: {} }),
   },

@@ -154,6 +154,20 @@
   line-height: 1;
 }
 
+.ai-results-history__badge {
+  margin-inline-end: 0.4rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  color: var(--app-link);
+  background: var(--app-surface-soft);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.ai-results-history__item--pinned {
+  border-color: var(--app-accent);
+}
+
 .ai-results-more {
   width: 100%;
   min-height: 2.75rem;

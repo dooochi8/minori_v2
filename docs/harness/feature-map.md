@@ -230,11 +230,11 @@
 - パス: `/runs`
 - 説明: 本人が実行したAI Appの結果履歴
 - モジュール: `apps/client/app/routes/runs.tsx`
-- 専用部品: `apps/client/app/ai-results/history-filters.tsx`
+- 専用部品: `apps/client/app/ai-results/history-entry-actions.tsx`、`apps/client/app/ai-results/history-filters.tsx`
 - 共通部品: `apps/client/app/ai-results/components.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/image-generation/components.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/text-result/components.tsx`
 - 見出し: `AI結果`、`最近の実行`
-- ボタン: `もう一度取得する`、`絞り込みを解除`、`最新の履歴を取得`
-- ラベル: `AI App`、`開始日`、`終了日`、`処理状態`、`履歴を絞り込む`
+- ボタン: `タイトルを変更`、`もう一度取得する`、`やめる`、`機能名に戻す`、`絞り込みを解除`、`最新の履歴を取得`、`通常の履歴を表示`
+- ラベル: `AI App`、`タイトル（1〜80文字）`、`開始日`、`終了日`、`処理状態`、`表示する履歴`、`履歴を絞り込む`
 - aria-label: —
 - リンク先: —
 

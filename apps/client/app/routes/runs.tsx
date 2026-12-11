@@ -121,6 +121,7 @@ function RunsHistory({
           filters={filters}
           loadingMore={history.state.loadingMore}
           onLoadMore={history.loadMore}
+          onChangeEntry={history.updateEntry}
         />
       )}
     </section>

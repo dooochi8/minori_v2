@@ -93,6 +93,8 @@ CR-013：理由は、HIRANO-567 で保持期間の変更を実装するにあた
 
 CR-014：理由は、HIRANO-605 で getArtifact を実装するにあたり、04の「そのArtifactを含む共有の可視範囲にいる人」を判定できなかったこと。共有（shared_artifacts）は下書きの本文を写したsnapshotで、元のArtifactを指す列を持たない。共有されるのは編集後の下書きなので、共有を理由に元のArtifact（AIの原文）を返すと、共有していない原文を他の人へ見せることになる。判断（2026-12-09、本人）は、getArtifactを本人のArtifactだけを返す取得口にし、本人以外は共有されていても404とし、共有された内容は既存のgetShareで読むこと。あわせて、同じ取得口群に揃えて04のgetArtifactにTextOrganizationScope（`X-Minori-Organization-Id`）を足し、本人の画像のArtifact（kind: image、file_id）も同じ口で返す。画像はRunの取得と同じく、ファイルが削除・未完了・期限切れなら404にする。影響は04のgetArtifactとAPI。migration、画面、v0.6は変えない。
 
+CR-016：理由は、HIRANO-632 で履歴のタイトル変更・ピン留め・アーカイブ（REQ-UX-01）を実装するにあたり、04に変更の操作と、一覧の並び・絞り込みの定めが無かったこと。対応（2026-12-12、HIRANO-632 の受け入れ条件に従う追記）は、PATCH /ai-runs/{runId}（updateRunHistoryEntry）の追加、listRunsへの `archived` query と、各行の title・pinned・archived の追加（共通の RunHistoryItem スキーマ）。ピン留めは先頭に更新順で並べ、操作でupdated_atを変えない。本人以外・他園は404。データは ai_run_history_preferences（Runを消すと連鎖して消える）に置き、ai_runs の列は変えない。共有物のタイトルは変えない。番号は、未マージの PR #337 が CR-015 を使うため飛ばした。影響は04、03の対象テーブル、APIと履歴画面。v0.6は変更しない。
+
 2026-10-10：listMembersへ404を足し、一覧上限128は※提案値のまま維持し、証跡検査の読み取り先をv0.7へ移した（D-3-6、D-3-7、D-1-5）。未検証結果を合格済みとしない。この改訂の作成時、`./scripts/linear` は実行環境に無く、Linear Issueは未起票である。
 
 2026-10-16：unlimited（chat、画面名 minori AI、`/ai/unlimited`）は将来の候補。直近はやらない（HIRANO-477）。core6の表の行、T-FEAT-05、D-9-2、04の会話APIは残す。REQ-APP-02の直近の検証順から外す。G2、ベータ合格、T-APP-02の直近は mail、seisaku、nurie、illust、youroku の5機能。以前の文言「6機能」「外部ベータは6機能」は履歴。直近の信頼性試験はテキスト3App（mail、seisaku、youroku）各500回程度、画像2App（nurie、illust）各100回程度。以前の計画はテキスト4App各500回程度。mail、seisaku、nurie、illust、yourokuの機能記述は変えない。v0.6とアプリケーションコードは変えない。Issueの状態は変えない。SHA256SUMS.txt と requirements-index.json の T-APP-02 を同じ内容へ合わせる。

@@ -68,28 +68,39 @@ export function AiResultMessage({
   );
 }
 
-export function HistoryItemCard({ item }: { readonly item: AiRunHistoryItem }) {
+export function HistoryItemCard({
+  item,
+  actions,
+}: {
+  readonly item: AiRunHistoryItem;
+  readonly actions?: ReactNode;
+}) {
   const stateCopy = settlementLabel(item.settlementStatus) ?? (
     item.status === "succeeded" && item.settlementStatus !== "settled"
       ? "精算待ち"
       : statusLabel(item.status)
   );
+  const detail = item.title === null ? stateCopy : `${featureLabel(item.featureId)}・${stateCopy}`;
   return (
-    <li className="ai-results-history__item">
+    <li className={item.pinned ? "ai-results-history__item ai-results-history__item--pinned" : "ai-results-history__item"}>
       <Link
         className="ai-results-history__link"
         to={aiRunDetailPath(item.runId, item.organizationId)}
       >
         <span className="ai-results-history__icon" aria-hidden="true">▤</span>
         <span className="ai-results-history__body">
-          <strong>{featureLabel(item.featureId)}</strong>
-          <span>{stateCopy}</span>
+          <strong>{item.title ?? featureLabel(item.featureId)}</strong>
+          <span>
+            {item.pinned ? <span className="ai-results-history__badge">ピン留め</span> : null}
+            {detail}
+          </span>
         </span>
         <span className="ai-results-history__meta">
           <time dateTime={item.updatedAt}>{formatAiRunUpdatedAt(item.updatedAt)}</time>
           <span aria-hidden="true">→</span>
         </span>
       </Link>
+      {actions}
     </li>
   );
 }
@@ -99,11 +110,13 @@ export function HistoryList({
   nextCursor,
   loadingMore,
   onLoadMore,
+  renderActions,
 }: {
   readonly items: readonly AiRunHistoryItem[];
   readonly nextCursor: string | null;
   readonly loadingMore: boolean;
   readonly onLoadMore: () => void;
+  readonly renderActions?: (item: AiRunHistoryItem) => ReactNode;
 }) {
   if (items.length === 0) {
     return <AiResultMessage title="まだAI結果がありません" action={CHOOSE_AI_APP_ACTION}>AI Appを実行すると、ここに本人の履歴だけが表示されます。</AiResultMessage>;
@@ -111,7 +124,7 @@ export function HistoryList({
   return (
     <>
       <ul className="ai-results-history" aria-label="AI実行履歴">
-        {items.map((item) => <HistoryItemCard item={item} key={item.runId} />)}
+        {items.map((item) => <HistoryItemCard item={item} key={item.runId} actions={renderActions?.(item)} />)}
       </ul>
       {nextCursor !== null ? (
         <button

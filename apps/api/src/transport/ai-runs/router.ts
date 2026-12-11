@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { isAiRunHistoryTitle } from "@minori/contracts";
 
 import { observeRunEvents, type RunEvent } from "../../domain/ai/events.js";
 import {
@@ -118,6 +119,9 @@ export interface AiRunHistoryItem {
   readonly settlementStatus: AiRun["settlementStatus"];
   readonly resultReference: string | null;
   readonly updatedAt: string;
+  readonly title: string | null;
+  readonly pinned: boolean;
+  readonly archived: boolean;
 }
 
 export interface AiRunHistoryListInput {
@@ -159,7 +163,7 @@ export interface AiRunHistoryRouterDependencies {
   ) => Promise<boolean>;
 }
 
-function isValidRunId(runId: string): boolean {
+export function isValidRunId(runId: string): boolean {
   return (
     runId.length > 0 &&
     runId.length <= MAX_RUN_ID_LENGTH &&
@@ -186,15 +190,16 @@ function parseHistoryQuery(request: Request): HistoryQuery | null {
   const feature = singleParam(url, "feature");
   const from = singleParam(url, "from");
   const to = singleParam(url, "to");
+  const archived = singleParam(url, "archived");
   if (
     rawLimit === undefined || cursor === undefined || feature === undefined ||
-    from === undefined || to === undefined
+    from === undefined || to === undefined || archived === undefined
   ) {
     return null;
   }
   const limitText = rawLimit ?? String(DEFAULT_HISTORY_LIMIT);
   if (!/^(?:[1-9]|1[0-9]|20)$/u.test(limitText)) return null;
-  const filter = parseAiRunHistoryFilter({ feature, from, to });
+  const filter = parseAiRunHistoryFilter({ feature, from, to, archived });
   if (filter === null) return null;
   if (
     cursor !== null &&
@@ -206,7 +211,7 @@ function parseHistoryQuery(request: Request): HistoryQuery | null {
   return { limit: Number(limitText), cursor, filter };
 }
 
-function isHistoryItem(value: unknown): value is AiRunHistoryItem {
+export function isHistoryItem(value: unknown): value is AiRunHistoryItem {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   const item = value as Partial<AiRunHistoryItem>;
   return (
@@ -221,7 +226,10 @@ function isHistoryItem(value: unknown): value is AiRunHistoryItem {
       item.resultReference.length > 0 &&
       item.resultReference.length <= MAX_RESULT_REFERENCE_LENGTH
     )) &&
-    isCanonicalUtc(item.updatedAt)
+    isCanonicalUtc(item.updatedAt) &&
+    (item.title === null || (typeof item.title === "string" && isAiRunHistoryTitle(item.title))) &&
+    typeof item.pinned === "boolean" &&
+    typeof item.archived === "boolean"
   );
 }
 
