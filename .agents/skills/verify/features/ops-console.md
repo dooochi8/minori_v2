@@ -5,15 +5,16 @@ screens: ops
 
 # 運営画面
 
-運営者表（D1 の `platform_operators`）に入っている本人だけが `/ops` で、園・ユーザーと所属・当月の推定原価・エラー分類・監査ログを本文なしで見る。運営者以外（未ログイン・一般・owner・admin）には画面も API も「ページが見つかりません」（404）になる。読み取り専用で、開くたびに `operator_audit_logs` へ `ops.overview.view` が1行残る。
+運営者表（D1 の `platform_operators`）に入っている本人だけが `/ops` で、園・ユーザーと所属・当月の推定原価・エラー分類・監査ログを本文なしで見る。運営者以外（未ログイン・一般・owner・admin）には画面も API も「ページが見つかりません」（404）になる。読み取り専用で、情報を返すたびに `operator_audit_logs` へ `ops.overview.view` が1行残り、次に開いたときの監査ログに出る。
 
 ## Sub-features
 
 - `ops-not-found` 運営者以外の `/ops` は見出し「ページが見つかりません」。`GET /api/v1/ops/overview` は404 `NOT_FOUND`。
-- `ops-organizations` 区域「園」の表。園名と ID、状態、有効なメンバー数、当月の推定原価と処理中の分。
-- `ops-users` 区域「ユーザーと所属」の表。メールアドレスと ID、アカウントの状態、メール確認、所属（園・役割・状態）。名前は出さない。
+- `ops-organizations` 区域「園」の表（新しい順）。園名と ID、状態、有効なメンバー数、当月の推定原価と処理中の分。
+- `ops-users` 区域「ユーザーと所属」の表（登録の新しい順）。メールアドレスと ID、アカウントの状態、メール確認、所属（園・役割・状態）。名前は出さない。
 - `ops-errors` 見出し「エラー分類（YYYY年M月）」の表。AI App・結果（失敗・拒否・空の出力）・分類コード・件数。
-- `ops-audit` 区域「監査ログ」の表。園の監査と運営の閲覧を新しい順に100件。ボタン「最新の情報を取得」。
+- `ops-audit` 区域「監査ログ」の表。園の監査と運営の閲覧を新しい順に100件。結果の欄は JSON で記録された行も `status` だけを出す。ボタン「最新の情報を取得」。
+- `ops-skipped` 形が想定と違う記録は、その行だけ外して「形が想定と違う記録がN件あり、表示していません。」と出す。
 
 ## How to get to it (user POV)
 
@@ -26,7 +27,7 @@ Preconditions:
 
 - `launch` 済み。シナリオが owner と運営者を `seed` し、運営者は `grantOperator(利用者)` で運営者表に入れる。
 
-- **到達と拒否。** `node scripts/verify-app.mjs run ops-overview`。未ログインと owner では「ページが見つかりません」と API の404、運営者では4つの表と監査ログの `ops.overview.view`、「最新の情報を取得」で監査が1行増えることを残す。
+- **到達と拒否。** `node scripts/verify-app.mjs run ops-overview`。未ログインと owner では「ページが見つかりません」と API の404、運営者では4つの表、「最新の情報を取得」で前回の閲覧の `ops.overview.view` が監査ログに1行増えることを残す。
 
 ## Gotchas
 

@@ -34,3 +34,8 @@ export function formatOpsTimestamp(value: string): string {
     year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Tokyo",
   }).format(new Date(value));
 }
+
+export function formatOpsPeriod(period: string): string {
+  const [year, month] = period.split("-");
+  return `${Number(year)}年${Number(month)}月`;
+}

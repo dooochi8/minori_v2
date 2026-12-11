@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "34454e5b-43e7-4348-bdf7-e28947a04167",
+  "id": "d6d9913e-c4bc-42dc-b685-1175bb9e2004",
   "prevId": "63b64e37-b996-473f-9c1d-a0140a9bd9b9",
   "tables": {
     "ai_attempts": {
@@ -923,6 +923,13 @@
           "columns": [
             "organization_id",
             "updated_at"
+          ],
+          "isUnique": false
+        },
+        "ai_runs_created_at_idx": {
+          "name": "ai_runs_created_at_idx",
+          "columns": [
+            "created_at"
           ],
           "isUnique": false
         }

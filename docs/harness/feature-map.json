@@ -249,7 +249,7 @@
       "path": "/ops",
       "availability": "always",
       "module": "apps/client/app/routes/ops.tsx",
-      "title": "運営 | minori",
+      "title": "ページが見つかりません | minori",
       "description": null,
       "features": [],
       "recipes": [
@@ -268,7 +268,7 @@
       ],
       "ui": {
         "headings": [
-          "エラー分類（ 年 月）",
+          "エラー分類（ ）",
           "ユーザーと所属",
           "運営",
           "運営画面の情報を取得できません",

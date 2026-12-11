@@ -11,7 +11,7 @@ import type {
 import { featureLabel } from "../ai-results/components";
 import { ROLE_LABELS } from "../role-labels";
 import { formatUsageYen } from "../usage/model";
-import { formatOpsTimestamp } from "./model";
+import { formatOpsPeriod, formatOpsTimestamp } from "./model";
 
 const LIFECYCLE_LABELS: Readonly<Record<OpsLifecycleStatus, string>> = {
   active: "有効",
@@ -36,7 +36,7 @@ function OrganizationsSection({ organizations, truncated }: { organizations: rea
   return (
     <section className="ops-section" aria-labelledby="ops-organizations-title">
       <h2 id="ops-organizations-title">園</h2>
-      {truncated ? <p className="ops-note" role="status">園が多いため、古い順に{organizations.length}件だけ表示しています。</p> : null}
+      {truncated ? <p className="ops-note" role="status">園が多いため、新しい順に{organizations.length}件だけ表示しています。</p> : null}
       {organizations.length === 0 ? <p>園はまだありません。</p> : (
         <div className="ops-table-scroll">
           <table className="ops-table">
@@ -76,7 +76,7 @@ function UsersSection({ users, truncated, organizationNames }: {
   return (
     <section className="ops-section" aria-labelledby="ops-users-title">
       <h2 id="ops-users-title">ユーザーと所属</h2>
-      {truncated ? <p className="ops-note" role="status">ユーザーが多いため、登録の古い順に{users.length}人だけ表示しています。</p> : null}
+      {truncated ? <p className="ops-note" role="status">ユーザーが多いため、登録の新しい順に{users.length}人だけ表示しています。</p> : null}
       {users.length === 0 ? <p>ユーザーはまだいません。</p> : (
         <div className="ops-table-scroll">
           <table className="ops-table">
@@ -100,12 +100,12 @@ function UsersSection({ users, truncated, organizationNames }: {
   );
 }
 
-function ErrorsSection({ errors, period }: { errors: readonly OpsErrorGroup[]; period: string }) {
-  const [year, month] = period.split("-").map(Number);
+function ErrorsSection({ errors, truncated, period }: { errors: readonly OpsErrorGroup[]; truncated: boolean; period: string }) {
   return (
     <section className="ops-section" aria-labelledby="ops-errors-title">
-      <h2 id="ops-errors-title">エラー分類（{year}年{month}月）</h2>
+      <h2 id="ops-errors-title">エラー分類（{formatOpsPeriod(period)}）</h2>
       <p className="ops-note">AI App の実行で、失敗・拒否・空の出力になった件数です。入力と結果の本文は表示しません。</p>
+      {truncated ? <p className="ops-note" role="status">分類が多いため、件数の多い順に{errors.length}種類だけ表示しています。</p> : null}
       {errors.length === 0 ? <p>今月はまだエラーがありません。</p> : (
         <div className="ops-table-scroll">
           <table className="ops-table">
@@ -137,7 +137,7 @@ function AuditSection({ logs, organizationNames }: { logs: readonly OpsAuditLog[
   return (
     <section className="ops-section" aria-labelledby="ops-audit-title">
       <h2 id="ops-audit-title">監査ログ</h2>
-      <p className="ops-note">新しい順に{logs.length}件です。この画面を開いたことも「運営」の行として残ります。</p>
+      <p className="ops-note">新しい順に{logs.length}件です。この画面を開くたびに「運営」の行が1件残り、次に開いたときに表示されます。</p>
       <div className="ops-table-scroll">
         <table className="ops-table">
           <thead>
@@ -147,7 +147,7 @@ function AuditSection({ logs, organizationNames }: { logs: readonly OpsAuditLog[
             {logs.map((log) => (
               <tr key={JSON.stringify([log.scope, log.id])}>
                 <td className="ops-number">{formatOpsTimestamp(log.created_at)}</td>
-                <td>{log.scope === "operator" ? "運営" : organizationNames.get(log.organization_id ?? "") ?? log.organization_id}</td>
+                <td>{log.scope === "operator" ? "運営" : organizationNames.get(log.organization_id) ?? log.organization_id}</td>
                 <td><span className="ops-id">{log.actor_user_id ?? "システム"}</span></td>
                 <td><code>{log.action}</code></td>
                 <td><span className="ops-id">{auditTarget(log)}</span></td>
@@ -171,7 +171,10 @@ export function OpsOverviewView({ overview, onRefresh }: { overview: OpsOverview
       </div>
       <OrganizationsSection organizations={overview.organizations} truncated={overview.organizations_truncated} />
       <UsersSection users={overview.users} truncated={overview.users_truncated} organizationNames={organizationNames} />
-      <ErrorsSection errors={overview.errors} period={overview.period} />
+      {overview.skipped_rows > 0 ? (
+        <p className="ops-note" role="status">形が想定と違う記録が{overview.skipped_rows.toLocaleString("ja-JP")}件あり、表示していません。</p>
+      ) : null}
+      <ErrorsSection errors={overview.errors} truncated={overview.errors_truncated} period={overview.period} />
       <AuditSection logs={overview.audit_logs} organizationNames={organizationNames} />
       <p className="ops-note">この画面は見るだけです。機能の ON/OFF、利用枠、本番の Prompt・モデル・安全設定はここでは変えられません。</p>
     </>

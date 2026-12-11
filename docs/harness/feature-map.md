@@ -16,7 +16,7 @@
 | `settings` | `/settings` | 設定 \| minori | — | [settings-usage](../../.agents/skills/verify/features/settings-usage.md) |
 | `usage` | `/usage` | 利用状況 \| minori | — | [settings-usage](../../.agents/skills/verify/features/settings-usage.md) |
 | `members` | `/members` | 園の管理 \| minori | — | [garden-admin](../../.agents/skills/verify/features/garden-admin.md) |
-| `ops` | `/ops` | 運営 \| minori | — | [ops-console](../../.agents/skills/verify/features/ops-console.md) |
+| `ops` | `/ops` | ページが見つかりません \| minori | — | [ops-console](../../.agents/skills/verify/features/ops-console.md) |
 | `invitation` | `/invitation/:invitationId` | 園への招待 \| minori | — | [garden-admin](../../.agents/skills/verify/features/garden-admin.md) |
 | `mail` | `/ai/mail` | メール返信 \| minori | `mail` | [ai-compose](../../.agents/skills/verify/features/ai-compose.md) |
 | `seisaku` | `/ai/seisaku` | 製作レシピ \| minori | `seisaku` | [ai-compose](../../.agents/skills/verify/features/ai-compose.md) |
@@ -135,14 +135,14 @@
 - aria-label: —
 - リンク先: —
 
-### `ops` — 運営 | minori
+### `ops` — ページが見つかりません | minori
 
 - パス: `/ops`
 - 説明: —
 - モジュール: `apps/client/app/routes/ops.tsx`
 - 専用部品: `apps/client/app/ops/overview.tsx`
 - 共通部品: `apps/client/app/ai-results/components.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/image-generation/components.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/route-fallback.tsx`、`apps/client/app/text-result/components.tsx`
-- 見出し: `エラー分類（ 年 月）`、`ユーザーと所属`、`運営`、`運営画面の情報を取得できません`、`園`、`監査ログ`
+- 見出し: `エラー分類（ ）`、`ユーザーと所属`、`運営`、`運営画面の情報を取得できません`、`園`、`監査ログ`
 - ボタン: `もう一度取得する`、`最新の情報を取得`
 - ラベル: —
 - aria-label: —

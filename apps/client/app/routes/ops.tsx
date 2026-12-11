@@ -9,7 +9,7 @@ import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import { UnmatchedScreen } from "../route-fallback";
 
 export function meta() {
-  return [{ title: "運営 | minori" }];
+  return [{ title: "ページが見つかりません | minori" }];
 }
 
 type OpsPanelState = OpsOverviewResult | Readonly<{ kind: "loading" }>;
@@ -17,7 +17,7 @@ type OpsPanelState = OpsOverviewResult | Readonly<{ kind: "loading" }>;
 function OpsPanel({ operatorUserId }: { operatorUserId: string }) {
   const [state, setState] = useState<OpsPanelState>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
-  useKeyedSubscription(JSON.stringify([operatorUserId, attempt]), (signal) => {
+  useKeyedSubscription(String(attempt), (signal) => {
     void fetchOpsOverview(operatorUserId, signal).then((result) => {
       if (!signal.aborted) setState(result);
     }).catch(() => {
@@ -32,6 +32,7 @@ function OpsPanel({ operatorUserId }: { operatorUserId: string }) {
   if (state.kind === "not_found") return <UnmatchedScreen page={{ kind: "not_found" }} />;
   return (
     <main id="main-content" className="ops-page" aria-labelledby="ops-title">
+      <title>運営 | minori</title>
       <a className="brand brand--compact" href="/">minori</a>
       <h1 id="ops-title">運営</h1>
       <p className="ops-note">園・ユーザー・利用状況・エラー・監査を、本文なしで確かめる画面です。</p>

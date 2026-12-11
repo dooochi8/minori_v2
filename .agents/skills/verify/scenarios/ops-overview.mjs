@@ -34,12 +34,11 @@ export default async function opsOverview({ page, context, step, login, seed, gr
   await users.getByRole("rowheader", { name: new RegExp(owner.email, "u") }).waitFor();
   await page.getByRole("heading", { name: /^エラー分類/u }).waitFor();
   const audit = page.getByRole("region", { name: "監査ログ" });
-  await audit.getByText("ops.overview.view", { exact: true }).first().waitFor();
-  await step("ops › 運営者は園・ユーザーと所属・エラー分類・監査ログを見られ、開いたことが監査ログに残る", { screen: "ops" });
-
+  await audit.waitFor();
   const before = await audit.getByText("ops.overview.view", { exact: true }).count();
+  await step("ops › 運営者は園・ユーザーと所属・エラー分類・監査ログを見られる", { screen: "ops" });
+
   await page.getByRole("button", { name: "最新の情報を取得", exact: true }).click();
-  await page.getByRole("heading", { name: "運営", exact: true, level: 1 }).waitFor();
   await audit.getByText("ops.overview.view", { exact: true }).nth(before).waitFor();
-  await step("ops › ボタン「最新の情報を取得」で閲覧の監査が1行増える", { screen: "ops" });
+  await step("ops › ボタン「最新の情報を取得」で前回の閲覧が監査ログに1行増えて見える", { screen: "ops" });
 }

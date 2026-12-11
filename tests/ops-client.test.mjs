@@ -13,6 +13,8 @@ const OVERVIEW = {
   users: [{ id: "owner-a", email: "owner@example.test", email_verified: true, account_status: "active", memberships: [{ organization_id: "garden-a", role: "owner", status: "active" }] }],
   users_truncated: false,
   errors: [{ feature_id: "mail", outcome_kind: "failed", outcome_code: "temporary_failure", count: 2 }],
+  errors_truncated: false,
+  skipped_rows: 0,
   audit_logs: [
     { id: "audit-1", scope: "operator", organization_id: null, actor_user_id: "operator-a", action: "ops.overview.view", target_type: null, target_id: null, result: null, created_at: "2026-12-15T03:00:00.000Z" },
     { id: "audit-2", scope: "organization", organization_id: "garden-a", actor_user_id: "owner-a", action: "membership.role_changed", target_type: "membership", target_id: "membership-1", result: "success", created_at: "2026-12-15T02:00:00.000Z" },
@@ -39,6 +41,8 @@ test("運営画面の応答は決まった形だけ受け取り、本文やほ�
   assert.equal(isOpsOverview({ ...OVERVIEW, audit_logs: [{ ...OVERVIEW.audit_logs[1], target_id: "メモ 本文" }] }), false);
   assert.equal(isOpsOverview({ ...OVERVIEW, organizations: [{ ...OVERVIEW.organizations[0], status: "paused" }] }), false);
   assert.equal(isOpsOverview({ ...OVERVIEW, period: "2026-13" }), false);
+  assert.equal(isOpsOverview({ ...OVERVIEW, skipped_rows: -1 }), false);
+  assert.equal(isOpsOverview({ ...OVERVIEW, audit_logs: [{ ...OVERVIEW.audit_logs[1], result: JSON.stringify({ status: "success", reason: "理由" }) }] }), false);
 });
 
 test("運営画面は 404 を画面の 404 にし、ほかの失敗・別人の応答・大きすぎる応答は取得できない扱いにする", async () => {

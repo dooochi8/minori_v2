@@ -625,6 +625,7 @@ export const aiRuns = sqliteTable(
       table.organizationId,
       table.updatedAt,
     ),
+    index("ai_runs_created_at_idx").on(table.createdAt),
     check(
       "ai_runs_identifiers_nonempty",
       sql`length(trim(${table.id})) > 0 AND length(trim(${table.organizationId})) > 0 AND length(trim(${table.userId})) > 0 AND length(trim(${table.featureId})) > 0 AND length(trim(${table.operation})) > 0 AND length(trim(${table.idempotencyKey})) > 0 AND length(trim(${table.payloadFingerprint})) > 0 AND length(trim(${table.createdAt})) > 0 AND length(trim(${table.updatedAt})) > 0`,

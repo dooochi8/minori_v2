@@ -21,9 +21,6 @@ export type OpsMembershipRole = (typeof OPS_MEMBERSHIP_ROLES)[number];
 export const OPS_ERROR_OUTCOME_KINDS = ["failed", "refused", "empty"] as const;
 export type OpsErrorOutcomeKind = (typeof OPS_ERROR_OUTCOME_KINDS)[number];
 
-export const OPS_AUDIT_SCOPES = ["organization", "operator"] as const;
-export type OpsAuditScope = (typeof OPS_AUDIT_SCOPES)[number];
-
 export interface OpsOrganization {
   readonly id: string;
   readonly name: string;
@@ -54,17 +51,31 @@ export interface OpsErrorGroup {
   readonly count: number;
 }
 
-export interface OpsAuditLog {
+interface OpsAuditLogBase {
   readonly id: string;
-  readonly scope: OpsAuditScope;
-  readonly organization_id: string | null;
-  readonly actor_user_id: string | null;
   readonly action: string;
+  readonly created_at: string;
+}
+
+export interface OpsOrganizationAuditLog extends OpsAuditLogBase {
+  readonly scope: "organization";
+  readonly organization_id: string;
+  readonly actor_user_id: string | null;
   readonly target_type: string | null;
   readonly target_id: string | null;
   readonly result: string | null;
-  readonly created_at: string;
 }
+
+export interface OpsOperatorAuditLog extends OpsAuditLogBase {
+  readonly scope: "operator";
+  readonly organization_id: null;
+  readonly actor_user_id: string;
+  readonly target_type: null;
+  readonly target_id: null;
+  readonly result: null;
+}
+
+export type OpsAuditLog = OpsOrganizationAuditLog | OpsOperatorAuditLog;
 
 export interface OpsOverview {
   readonly operator_user_id: string;
@@ -75,7 +86,9 @@ export interface OpsOverview {
   readonly users: readonly OpsUser[];
   readonly users_truncated: boolean;
   readonly errors: readonly OpsErrorGroup[];
+  readonly errors_truncated: boolean;
   readonly audit_logs: readonly OpsAuditLog[];
+  readonly skipped_rows: number;
 }
 
 type UnknownRecord = Readonly<Record<string, unknown>>;
@@ -106,6 +119,10 @@ function isNullableIdentifier(value: unknown): value is string | null {
 
 function isBoundedText(value: unknown, maxLength: number): value is string {
   return typeof value === "string" && value.length > 0 && value.length <= maxLength;
+}
+
+function isBoundedList<T>(value: unknown, maxItems: number, isItem: (item: unknown) => item is T): value is readonly T[] {
+  return Array.isArray(value) && value.length <= maxItems && value.every(isItem);
 }
 
 export function isOpsPeriod(value: unknown): value is string {
@@ -157,16 +174,19 @@ export function isOpsAuditLog(value: unknown): value is OpsAuditLog {
 export function isOpsOverview(value: unknown): value is OpsOverview {
   if (!isRecord(value) || !hasExactKeys(value, [
     "operator_user_id", "as_of", "period", "organizations", "organizations_truncated",
-    "users", "users_truncated", "errors", "audit_logs",
+    "users", "users_truncated", "errors", "errors_truncated", "audit_logs", "skipped_rows",
   ])) return false;
-  const { organizations, users, errors } = value;
+  const users: unknown = value.users;
+  if (!Array.isArray(users) || users.length > OPS_USERS_MAX_ITEMS) return false;
+  const typedUsers: unknown[] = users;
+  if (!typedUsers.every(isOpsUser)) return false;
+  const membershipCount = typedUsers.reduce((total, user) => total + user.memberships.length, 0);
   return isApiIdentifier(value.operator_user_id) && isUtcTimestamp(value.as_of) && isOpsPeriod(value.period) &&
-    Array.isArray(organizations) && organizations.length <= OPS_ORGANIZATIONS_MAX_ITEMS &&
-    organizations.every(isOpsOrganization) && typeof value.organizations_truncated === "boolean" &&
-    Array.isArray(users) && users.length <= OPS_USERS_MAX_ITEMS && users.every(isOpsUser) &&
-    users.reduce((total, user: OpsUser) => total + user.memberships.length, 0) <= OPS_MEMBERSHIPS_MAX_ITEMS &&
-    typeof value.users_truncated === "boolean" &&
-    Array.isArray(errors) && errors.length <= OPS_ERROR_GROUPS_MAX_ITEMS && errors.every(isOpsErrorGroup) &&
-    Array.isArray(value.audit_logs) && value.audit_logs.length <= OPS_AUDIT_LOGS_MAX_ITEMS &&
-    value.audit_logs.every(isOpsAuditLog);
+    isBoundedList(value.organizations, OPS_ORGANIZATIONS_MAX_ITEMS, isOpsOrganization) &&
+    typeof value.organizations_truncated === "boolean" &&
+    membershipCount <= OPS_MEMBERSHIPS_MAX_ITEMS && typeof value.users_truncated === "boolean" &&
+    isBoundedList(value.errors, OPS_ERROR_GROUPS_MAX_ITEMS, isOpsErrorGroup) &&
+    typeof value.errors_truncated === "boolean" &&
+    isBoundedList(value.audit_logs, OPS_AUDIT_LOGS_MAX_ITEMS, isOpsAuditLog) &&
+    isCount(value.skipped_rows);
 }
