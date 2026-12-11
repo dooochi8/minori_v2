@@ -6,7 +6,7 @@ import {
 } from "../usage/index.js";
 import { IMAGE_GENERATION_POLICY } from "@minori/contracts";
 
-import { executeTextFeature, isTextFeatureId } from "./text-executor.js";
+import { executeTextFeature, isTextRunFeatureId } from "./text-executor.js";
 import { executeNurie } from "./nurie-run.js";
 import { executeIllust } from "./illust-run.js";
 import { storeGeneratedImage } from "./image-artifact.js";
@@ -348,7 +348,7 @@ async function processCandidate(
         }
         case "acceptance_unknown": result = { kind: "acceptance_unknown", errorCode: imageResult.code, ...metadata }; break;
       }
-    } else if (isTextFeatureId(invocationRun.featureId)) {
+    } else if (isTextRunFeatureId(invocationRun.featureId)) {
       const body: unknown = JSON.parse(durableInput.inputJson);
       const featureInput = typeof body === "object" && body !== null && "input" in body ? body.input : null;
       const controller = new AbortController();
