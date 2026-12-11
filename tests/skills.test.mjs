@@ -38,9 +38,9 @@ function sync(directory, args = []) {
   });
 }
 
-async function writeSkill(directory, root, name, content = `${name}\n`) {
-  await mkdir(path.join(directory, root, name), { recursive: true });
-  await writeFile(path.join(directory, root, name, "SKILL.md"), content);
+async function writeSkill(directory, skillsDirectory, name, content = `${name}\n`) {
+  await mkdir(path.join(directory, skillsDirectory, name), { recursive: true });
+  await writeFile(path.join(directory, skillsDirectory, name, "SKILL.md"), content);
 }
 
 async function fixture(t, withSkill = true) {
@@ -48,10 +48,7 @@ async function fixture(t, withSkill = true) {
   t.after(() => rm(directory, { recursive: true, force: true }));
   await mkdir(path.join(directory, "scripts"));
   await cp(path.join(root, "scripts/sync-skills.sh"), path.join(directory, "scripts/sync-skills.sh"));
-  if (withSkill) {
-    await mkdir(path.join(directory, ".agents/skills/example"), { recursive: true });
-    await writeFile(path.join(directory, ".agents/skills/example/SKILL.md"), "example\n");
-  }
+  if (withSkill) await writeSkill(directory, ".agents/skills", "example");
   return directory;
 }
 
@@ -60,11 +57,6 @@ test("existing and pinned pstack skill packages resolve from both clients", asyn
   assert.equal(Object.keys(pstackManifest.skills).length, 68);
   assert.equal(skillNames.length, 102);
   assert.deepEqual((await readdir(path.join(root, ".agents/skills"))).sort(), skillNames);
-  assert.deepEqual(cursorOnlySkillNames, [
-    "ask-matt", "code-review", "codebase-design", "diagnosing-bugs", "domain-modeling", "grill-with-docs", "handoff",
-    "implement", "implement-spec", "pr", "research", "retro", "setup-matt-pocock-skills", "to-questionnaire", "to-spec",
-    "to-tickets", "triage", "wait-what", "wayfinder", "wizard", "writing-for-agents",
-  ]);
   assert.deepEqual((await readdir(path.join(root, ".claude/skills"))).sort(), [...skillNames, ...cursorOnlySkillNames].sort());
   for (const name of skillNames) {
     const source = path.join(root, ".agents/skills", name);
@@ -75,13 +67,21 @@ test("existing and pinned pstack skill packages resolve from both clients", asyn
     assert.equal(await readlink(link), `../../.agents/skills/${name}`);
     assert.equal(await realpath(link), await realpath(source));
   }
+  const result = sync(root, ["--check"]);
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test("Matt Pocock skills that pstack does not provide resolve from Claude", async () => {
+  assert.deepEqual(cursorOnlySkillNames, [
+    "ask-matt", "code-review", "codebase-design", "diagnosing-bugs", "domain-modeling", "grill-with-docs", "handoff",
+    "implement", "implement-spec", "pr", "research", "retro", "setup-matt-pocock-skills", "to-questionnaire", "to-spec",
+    "to-tickets", "triage", "wait-what", "wayfinder", "wizard", "writing-for-agents",
+  ]);
   for (const name of cursorOnlySkillNames) {
     const link = path.join(root, ".claude/skills", name);
     assert.equal(await readlink(link), `../../.cursor/skills/${name}`);
     assert.equal(await realpath(link), await realpath(path.join(root, ".cursor/skills", name)));
   }
-  const result = sync(root, ["--check"]);
-  assert.equal(result.status, 0, result.stderr);
 });
 
 test("supporting references, scripts, licenses and repository guides are included", async () => {
@@ -181,18 +181,24 @@ test("a link to a removed cursor skill is reported as an orphan", async (t) => {
   const directory = await fixture(t);
   await mkdir(path.join(directory, ".claude/skills"), { recursive: true });
   await symlink("../../.cursor/skills/gone", path.join(directory, ".claude/skills/gone"));
-  assert.equal(sync(directory, ["--check"]).status, 1);
+  for (const args of [["--check"], []]) {
+    const result = sync(directory, args);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /conflict: \.claude\/skills\/gone \(expected a link to an existing source\)/u);
+  }
   assert.equal(await readlink(path.join(directory, ".claude/skills/gone")), "../../.cursor/skills/gone");
 });
 
 test("a symlinked cursor skill or cursor directory fails closed", async (t) => {
   const outside = await mkdtemp(path.join(os.tmpdir(), "minori skills outside "));
   t.after(() => rm(outside, { recursive: true, force: true }));
-  await writeSkill(outside, "", "linked");
+  await writeSkill(outside, ".", "linked");
   const skillLink = await fixture(t);
   await mkdir(path.join(skillLink, ".cursor/skills"), { recursive: true });
   await symlink(path.join(outside, "linked"), path.join(skillLink, ".cursor/skills/linked"));
-  assert.equal(sync(skillLink).status, 1);
+  const result = sync(skillLink);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /only copied skills are supported/u);
   await assert.rejects(lstat(path.join(skillLink, ".claude")), { code: "ENOENT" });
   const rootLink = await fixture(t);
   await symlink(outside, path.join(rootLink, ".cursor"));

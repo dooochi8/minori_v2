@@ -54,3 +54,7 @@ HIRANO-427でdev-base commit `ea9feaaf42350477a5cfded23dd1de64a29e9397` のpstac
 ## Matt Pocock skills を Claude Code から参照（2026-12-12 JST）
 
 HIRANO-648で、`.cursor/skills/<name>/SKILL.md` を持つスキルも `scripts/sync-skills.sh` が `.claude/skills/<name>` → `../../.cursor/skills/<name>` のリンクで参照するようにしました。同名なら pstack（`.agents/skills`）を優先し、`.cursor` 側はリンクしません。重なる6本（grill-me、grilling、improve-codebase-architecture、prototype、tdd、teach）を除く21本が加わり、Claude Code から計123スキル。導入元は `.cursor/skills/skills-lock.json`（`mattpocock/skills`）、ライセンスは `.cursor/skills/LICENSE`。
+
+- `.cursor/skills` 直下のファイル（`LICENSE`、`skills-lock.json`）と SKILL.md の無いディレクトリはスキルとして扱わずに飛ばす。21本が揃っていることは `tests/skills.test.mjs` が `skills-lock.json` と照合する。`.cursor/skills` はコピー導入だけに対応し、シンボリックリンクがあれば同期を止める。
+- `code-review` は Claude Code 組み込みの `/code-review` と同名で、このリポジトリではプロジェクトのスキル（Matt Pocock 版）が呼ばれる想定。
+- 起票先などスキルの手順が AGENTS.md と食い違うときは AGENTS.md を優先する（実装イシューは Linear、新規の GitHub Issue は作らない）。
