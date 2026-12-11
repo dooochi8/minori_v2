@@ -42,8 +42,8 @@ Codexでは `$plan-eng-review`、Claudeでは `/plan-eng-review` のように指
 
 ## 配置と検査
 
-- 正本: `.agents/skills/<name>/`。参照文書・補助スクリプト・ライセンスも同梱。
-- Claude: `.claude/skills/<name>` から正本への相対リンク。mattpocock の `.cursor/skills/<name>` も同じくリンクし、同名なら `.agents/skills` を優先する。
+- 正本: `.agents/skills/<name>/`。参照文書・補助スクリプト・ライセンスも同梱。mattpocock 27本の正本は `.cursor/skills/<name>/`（`skills-lock.json` で管理）。
+- Claude: `.claude/skills/<name>` から正本への相対リンク。同名なら `.agents/skills` を優先するので、mattpocock 21本を加えた124本を使える。mattpocock スキルが同名6本（grill-me、grilling、improve-codebase-architecture、prototype、tdd、teach）を呼ぶと、Claude では pstack 版が動く。
 - 説明: [組み合わせ方](workflows.md)、[導入元と調整点](skill-sources.md)。
 - Issue本文: [共通テンプレート](../templates/github-issue.md)。実操作は [GitHub手順](github.md) を使用。
 
@@ -53,7 +53,7 @@ bash scripts/sync-skills.sh --check
 node --test tests/skills.test.mjs
 ```
 
-同期は欠けたリンクだけを作ります。不正なリンク、既存の実ディレクトリ、正本のない項目は検出して停止し、自動削除・上書きしません。既存の `pnpm test` / CIでもスキルの配置テストが実行されます。
+同期は欠けたリンクだけを作ります。不正なリンク、既存の実ディレクトリ、正本のない項目は検出して停止し、自動削除・上書きしません。正本の追加・削除でリンク先が変わったときは、停止したリンクを手で消してから同期し直します。既存の `pnpm test` / CIでもスキルの配置テストが実行されます。
 
 これは取り込み時点のコピーです。dev-baseとの自動同期は行いません。更新時は差分・出典・参照先を確認し、minori_v2のrepo明示とGitHub運用を汎用版で上書きしないでください。
 

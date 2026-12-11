@@ -29,12 +29,10 @@ const existingSkillNames = [
 ].sort();
 const pstackManifest = JSON.parse(await readFile(path.join(root, "docs/pstack-manifest.json"), "utf8"));
 const skillNames = [...new Set([...existingSkillNames, ...Object.keys(pstackManifest.skills)])].sort();
-const cursorOnlySkillNames = [
-  "ask-matt", "code-review", "codebase-design", "diagnosing-bugs", "domain-modeling", "grill-with-docs", "handoff",
-  "implement", "implement-spec", "pr", "research", "retro", "setup-matt-pocock-skills", "to-questionnaire", "to-spec",
-  "to-tickets", "triage", "wait-what", "wayfinder", "wizard", "writing-for-agents",
-].sort();
-const cursorShadowedSkillNames = ["grill-me", "grilling", "improve-codebase-architecture", "prototype", "tdd", "teach"];
+const cursorLock = JSON.parse(await readFile(path.join(root, ".cursor/skills/skills-lock.json"), "utf8"));
+const cursorSkillNames = Object.keys(cursorLock.skills).sort();
+const cursorOnlySkillNames = cursorSkillNames.filter((name) => !skillNames.includes(name));
+const cursorShadowedSkillNames = cursorSkillNames.filter((name) => skillNames.includes(name));
 
 function sync(directory, args = []) {
   return spawnSync("bash", [path.join(directory, "scripts/sync-skills.sh"), ...args], {
@@ -79,6 +77,9 @@ test("existing and pinned pstack skill packages resolve from both clients", asyn
 });
 
 test("mattpocock skills resolve from .cursor/skills, and pstack wins on the same name", async () => {
+  assert.equal(cursorOnlySkillNames.length, 21);
+  assert.deepEqual(cursorShadowedSkillNames, ["grill-me", "grilling", "improve-codebase-architecture", "prototype", "tdd", "teach"]);
+  assert.deepEqual((await readdir(path.join(root, ".cursor/skills"))).sort(), [...cursorSkillNames, "LICENSE", "skills-lock.json"].sort());
   for (const name of cursorOnlySkillNames) {
     const source = path.join(root, ".cursor/skills", name);
     assert.equal((await lstat(source)).isDirectory(), true, name);
@@ -154,11 +155,10 @@ test("check detects missing links without writing; sync creates them", async (t)
   assert.equal(await readFile(path.join(directory, ".claude/skills/example/SKILL.md"), "utf8"), "updated\n");
 });
 
-test("secondary skills link to .cursor, same-name sources prefer .agents, and non-skill entries are ignored", async (t) => {
+test("secondary skills link to .cursor, same-name sources prefer .agents, and plain files are ignored", async (t) => {
   const directory = await fixture(t);
   await writeSkill(directory, ".cursor/skills", "matt-only");
   await writeSkill(directory, ".cursor/skills", "example", "cursor copy\n");
-  await mkdir(path.join(directory, ".cursor/skills/no-skill-file"), { recursive: true });
   await writeFile(path.join(directory, ".cursor/skills/LICENSE"), "license\n");
   assert.equal(sync(directory, ["--check"]).status, 1);
   const result = sync(directory);
@@ -168,6 +168,23 @@ test("secondary skills link to .cursor, same-name sources prefer .agents, and no
   assert.equal(await readlink(path.join(directory, ".claude/skills/example")), "../../.agents/skills/example");
   assert.deepEqual((await readdir(path.join(directory, ".claude/skills"))).sort(), ["example", "matt-only"]);
   assert.equal(sync(directory, ["--check"]).status, 0);
+});
+
+test("a .cursor directory without SKILL.md or a symlinked .cursor skill fails closed", async (t) => {
+  const missing = await fixture(t);
+  await writeSkill(missing, ".cursor/skills", "matt-only");
+  await mkdir(path.join(missing, ".cursor/skills/no-skill-file"), { recursive: true });
+  assert.equal(sync(missing).status, 1);
+  await assert.rejects(lstat(path.join(missing, ".claude")), { code: "ENOENT" });
+
+  const linked = await fixture(t);
+  const outside = await mkdtemp(path.join(os.tmpdir(), "minori skills outside skill "));
+  t.after(() => rm(outside, { recursive: true, force: true }));
+  await writeFile(path.join(outside, "SKILL.md"), "outside\n");
+  await mkdir(path.join(linked, ".cursor/skills"), { recursive: true });
+  await symlink(outside, path.join(linked, ".cursor/skills/evil"));
+  assert.equal(sync(linked).status, 1);
+  await assert.rejects(lstat(path.join(linked, ".claude")), { code: "ENOENT" });
 });
 
 test("a link to the shadowed .cursor copy is a conflict and is kept", async (t) => {

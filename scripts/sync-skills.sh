@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# .agents/skills（pstack）と .cursor/skills（mattpocock）の正本を .claude/skills から参照する。
-# 同名なら .agents/skills を優先する。既存項目は上書きしない。
+# .agents/skills（pstack）と .cursor/skills（mattpocock）の正本を .claude/skills から参照する。既存項目は上書きしない。
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -49,7 +48,12 @@ fi
 primary_count=${#skills[@]}
 for source in "$secondary_root"/*; do
   name="${source##*/}"
-  if is_skill_dir "$source" && ! is_skill_dir "$primary_root/$name"; then
+  if [[ -f "$source" && ! -L "$source" ]]; then continue; fi
+  if ! is_skill_dir "$source"; then
+    echo "invalid source: $source" >&2
+    exit 1
+  fi
+  if [[ "$(link_target "$name")" == "../../$secondary_root/$name" ]]; then
     skills+=("$name")
   fi
 done
@@ -59,7 +63,7 @@ for entry in "$link_root"/*; do
   name="${entry##*/}"
   expected="$(link_target "$name")"
   if [[ -z "$expected" || ! -L "$entry" ]] || [[ "$(readlink "$entry")" != "$expected" ]]; then
-    echo "conflict: $entry (expected ${expected:-a link to an existing source})" >&2
+    echo "conflict: $entry (expected ${expected:-a link to an existing source}; remove it by hand and re-run if intended)" >&2
     exit 1
   fi
 done
