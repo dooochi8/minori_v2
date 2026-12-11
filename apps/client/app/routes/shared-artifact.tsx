@@ -2,16 +2,17 @@ import "../text-result/styles.css";
 import "../ai-results/results.css";
 import "../shared-artifacts/styles.css";
 
-import { Link, useParams, useSearchParams } from "react-router";
+import { useParams, useSearchParams } from "react-router";
 
 import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
 import { shellGardenStatus } from "../garden-model";
 import { AiResultMessage } from "../ai-results/components";
-import { SharedArtifactDetail, sharedArtifactErrorCopy } from "../shared-artifacts/components";
+import { SharedArtifactDetail, SharedArtifactHeading, sharedArtifactErrorCopy } from "../shared-artifacts/components";
 import { useSharedArtifactDetail } from "../shared-artifacts/hooks";
 import { ROLE_LABELS } from "../role-labels";
+import type { SharedArtifactError } from "../shared-artifacts/model";
 
 export function meta() {
   return [
@@ -46,6 +47,14 @@ export default function SharedArtifact() {
     return <SessionEntry state={session.state} refresh={session.refresh} />;
   }
 
+  const gardenContext = targetGarden ? (
+    <section className="ai-results-detail-context" aria-label="対象の園">
+      <p className="step-label">対象の園</p>
+      <strong>{targetGarden.name}</strong>
+      <span>{ROLE_LABELS[targetGarden.role]} · 現在の所属を確認済み</span>
+    </section>
+  ) : null;
+
   return (
     <AppFrame
       active="shared"
@@ -54,13 +63,12 @@ export default function SharedArtifact() {
       onUserAction={session.recordActivity}
     >
       <div className="ai-results-page">
-        {targetGarden ? (
-          <section className="ai-results-detail-context" aria-label="対象の園">
-            <p className="step-label">対象の園</p>
-            <strong>{targetGarden.name}</strong>
-            <span>{ROLE_LABELS[targetGarden.role]} · 現在の所属を確認済み</span>
-          </section>
-        ) : null}
+        {targetGarden !== undefined && detail.state.kind === "ready" ? gardenContext : (
+          <>
+            <SharedArtifactHeading title="共有された成果物" />
+            {gardenContext}
+          </>
+        )}
         {gardens.state.kind === "loading" ? (
           <AiResultMessage title="園とログイン状態を確認しています…" />
         ) : gardens.state.kind === "failed" ? (
@@ -75,22 +83,15 @@ export default function SharedArtifact() {
         ) : targetGarden === undefined ? (
           <AiResultMessage title="この共有を表示する権限がありません" tone="error">
             <span>現在所属している園の共有だけを表示できます。</span>
-            <Link className="ai-results-back" to="/shared">園の共有へ戻る</Link>
           </AiResultMessage>
         ) : detail.state.kind === "loading" ? (
           <AiResultMessage title="共有を読み込んでいます…" />
         ) : detail.state.kind === "revoked" ? (
           <AiResultMessage title="共有を解除しました" tone="success">
             <span>園の職員はこの共有を見られなくなりました。</span>
-            <Link className="ai-results-back" to="/shared">園の共有へ戻る</Link>
           </AiResultMessage>
         ) : detail.state.kind === "error" ? (
-          <AiResultMessage title={sharedArtifactErrorCopy(detail.state.reason, "detail").title} tone="error">
-            <span>{sharedArtifactErrorCopy(detail.state.reason, "detail").hint}</span>
-            {detail.state.reason === "not_found" || detail.state.reason === "forbidden"
-              ? <Link className="ai-results-back" to="/shared">園の共有へ戻る</Link>
-              : <button className="secondary-button" type="button" onClick={detail.refresh}>もう一度取得する</button>}
-          </AiResultMessage>
+          <SharedArtifactDetailError reason={detail.state.reason} onRetry={detail.refresh} />
         ) : (
           <SharedArtifactDetail
             share={detail.state.share}
@@ -101,5 +102,16 @@ export default function SharedArtifact() {
         )}
       </div>
     </AppFrame>
+  );
+}
+
+function SharedArtifactDetailError({ reason, onRetry }: { readonly reason: SharedArtifactError; readonly onRetry: () => void }) {
+  const copy = sharedArtifactErrorCopy(reason, "detail");
+  const retryable = reason !== "not_found" && reason !== "forbidden";
+  return (
+    <AiResultMessage title={copy.title} tone="error">
+      <span>{copy.hint}</span>
+      {retryable ? <button className="secondary-button" type="button" onClick={onRetry}>もう一度取得する</button> : null}
+    </AiResultMessage>
   );
 }
