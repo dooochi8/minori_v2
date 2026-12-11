@@ -48,21 +48,56 @@ test("CI pins every third-party action to an immutable commit", () => {
   }
 });
 
-test("CI splits the gates into parallel jobs that each install from the lockfile", () => {
+const HEAVY_JOBS = ["test-api", "test-db", "drive"];
+
+test("CI は軽いジョブを1つにまとめ、重いジョブは plan が求めたときだけ動かし、判定を CI result に集める", () => {
   const jobs = jobBlocks(workflow);
-  assert.deepEqual(jobs.map(({ name }) => name), ["static", "test-root", "test-api", "test-api-all", "drive", "test-db", "build"]);
+  assert.deepEqual(jobs.map(({ name }) => name), ["plan", "check", "test-api", "drive", "test-db", "result"]);
   for (const { name, body } of jobs) {
     assert.match(body, /timeout-minutes: \d+/u, name);
-    if (name === "test-api-all") continue;
-    assert.match(body, /run: pnpm install --frozen-lockfile/u, name);
-    assert.doesNotMatch(body, /needs:/u, name);
+    assert.match(body, /github\.event\.pull_request\.draft == false/u, `${name} は draft では動かさない`);
   }
-  assert.match(jobs.find((job) => job.name === "build").body, /run: pnpm typegen/u);
+  const job = (name) => jobs.find((candidate) => candidate.name === name).body;
+  assert.doesNotMatch(job("plan"), /needs:/u);
+  assert.doesNotMatch(job("check"), /needs:/u, "軽いジョブは plan を待たずに始める");
+  for (const name of ["check", ...HEAVY_JOBS]) {
+    assert.match(job(name), /run: pnpm install --frozen-lockfile/u, name);
+  }
+  for (const name of HEAVY_JOBS) {
+    assert.match(job(name), /needs: plan\n/u, name);
+    assert.match(job(name), /needs\.plan\.outputs\.run-heavy == 'true'/u, name);
+  }
+  const check = job("check");
+  const order = ["pnpm lint", "pnpm check:boundaries", "pnpm check:harness", "pnpm typecheck", "pnpm test:root", "pnpm build"].map((command) => check.indexOf(`run: ${command}\n`));
+  assert.ok(order.every((index) => index >= 0), "check は Lint・境界・ハーネス・型・Root tests・Build を回す");
+  assert.deepEqual(order, [...order].sort((a, b) => a - b), "安い検査から順に回す");
+
+  const result = job("result");
+  assert.match(result, /name: CI result\n/u);
+  assert.match(result, /needs: \[plan, check, test-api, test-db, drive\]\n/u);
+  assert.match(result, /if: always\(\) && github\.event\.pull_request\.draft == false\n/u);
+  assert.match(result, /CI_NEEDS: \$\{\{ toJSON\(needs\) \}\}\n/u);
+  assert.match(result, /CI_HEAVY_REQUIRED: \$\{\{ needs\.plan\.outputs\.heavy-required \}\}\n/u);
+  assert.match(result, /run: node scripts\/ci-plan\.mjs result\n/u);
+  assert.doesNotMatch(result, /pnpm install/u, "判定だけのジョブは依存を入れない");
+});
+
+test("plan は PR のマージコミットの差分とイベントから重いジョブの要否を決める", () => {
+  const plan = jobBlocks(workflow).find((job) => job.name === "plan").body;
+  assert.match(plan, /fetch-depth: 2\n/u, "HEAD^1 との差分にマージコミットの親が要る");
+  assert.match(plan, /run: node scripts\/ci-plan\.mjs plan\n/u);
+  assert.match(plan, /heavy-required: \$\{\{ steps\.plan\.outputs\.heavy-required \}\}\n/u);
+  assert.match(plan, /run-heavy: \$\{\{ steps\.plan\.outputs\.run-heavy \}\}\n/u);
+  assert.doesNotMatch(plan, /pnpm install/u);
+});
+
+test("full-ci ラベルを付けたときと ready_for_review でも CI が始まる", () => {
+  assert.match(workflow, /types: \[opened, synchronize, reopened, ready_for_review, labeled\]\n/u);
 });
 
 test("only the root test job fetches full history for the Phase 0 evidence checks", () => {
   for (const { name, body } of jobBlocks(workflow)) {
-    if (name === "test-root") assert.match(body, /fetch-depth: 0/u);
+    if (name === "check") assert.match(body, /fetch-depth: 0/u);
     else assert.doesNotMatch(body, /fetch-depth: 0/u, name);
   }
 });
@@ -78,7 +113,7 @@ test("pnpm test and pnpm verify still run every suite locally", async () => {
   }
 });
 
-test("API tests は Node の test-shard で分け、全部の shard が成功したときだけ API tests の結果が成功になる", async () => {
+test("API tests は Node の test-shard で分け、shard の失敗を隠さない", async () => {
   const jobs = jobBlocks(workflow);
   const shards = jobs.find((job) => job.name === "test-api").body;
   const matrix = /shard: \[([\d, ]+)\]/u.exec(shards);
@@ -88,11 +123,6 @@ test("API tests は Node の test-shard で分け、全部の shard が成功し
   assert.match(shards, new RegExp(`API_TEST_SHARD: \\$\\{\\{ matrix\\.shard \\}\\}/${indexes.length}\\n`, "u"), "総数は matrix の数と一致させる");
   assert.match(shards, /fail-fast: false/u);
   assert.match(shards, /run: pnpm test:api:shard/u);
-  const all = jobs.find((job) => job.name === "test-api-all").body;
-  assert.match(all, /name: API tests\n/u, "必須チェックの名前 API tests を保つ");
-  assert.match(all, /needs: test-api\n/u);
-  assert.match(all, /if: always\(\)/u);
-  assert.match(all, /needs\.test-api\.result \}\}" = "success"/u);
   const { scripts } = JSON.parse(await readFile(new URL("../apps/api/package.json", import.meta.url), "utf8"));
   assert.equal(scripts.test, "pnpm build:test-workers && node --test tests/*.test.mjs");
   assert.equal(scripts["test:shard"], 'pnpm build:test-workers && node --test --test-shard="$API_TEST_SHARD" tests/*.test.mjs');

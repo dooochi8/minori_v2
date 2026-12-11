@@ -2,7 +2,7 @@ name: CI
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
 
 permissions:
   contents: read
@@ -12,14 +12,37 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  static:
-    name: Lint, boundaries, guardrails, and typecheck
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+  plan:
+    name: Plan heavy jobs
+    if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
+    outputs:
+      heavy-required: ${{ steps.plan.outputs.heavy-required }}
+      run-heavy: ${{ steps.plan.outputs.run-heavy }}
     steps:
       - name: Check out repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 2
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+      - name: Decide whether heavy jobs run
+        id: plan
+        run: node scripts/ci-plan.mjs plan
+
+  check:
+    name: Lint, typecheck, root tests, and build
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
       - name: Set up pnpm
         uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
       - name: Set up Node.js
@@ -37,32 +60,15 @@ jobs:
         run: pnpm check:harness
       - name: Typecheck
         run: pnpm typecheck
-
-  test-root:
-    name: Root tests
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          fetch-depth: 0
-      - name: Set up pnpm
-        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
-      - name: Set up Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
       - name: Root tests
         run: pnpm test:root
+      - name: Build
+        run: pnpm build
 
   test-api:
     name: API tests (${{ matrix.shard }}/3)
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    needs: plan
+    if: github.event.pull_request.draft == false && needs.plan.outputs.run-heavy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -86,19 +92,10 @@ jobs:
           API_TEST_SHARD: ${{ matrix.shard }}/3
         run: pnpm test:api:shard
 
-  test-api-all:
-    name: API tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    needs: test-api
-    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
-    steps:
-      - name: Require every API test shard
-        run: test "${{ needs.test-api.result }}" = "success"
-
   drive:
     name: Drive scenarios
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    needs: plan
+    if: github.event.pull_request.draft == false && needs.plan.outputs.run-heavy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -125,7 +122,8 @@ jobs:
 
   test-db:
     name: DB tests
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    needs: plan
+    if: github.event.pull_request.draft == false && needs.plan.outputs.run-heavy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -143,24 +141,21 @@ jobs:
       - name: DB tests
         run: pnpm test:db
 
-  build:
-    name: Build Web and API workspaces
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+  result:
+    name: CI result
+    needs: [plan, check, test-api, test-db, drive]
+    if: always() && github.event.pull_request.draft == false
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
       - name: Check out repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: Set up pnpm
-        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
-          cache: pnpm
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Generate types
-        run: pnpm typegen
-      - name: Build
-        run: pnpm build
+      - name: Require every job this commit needs
+        env:
+          CI_NEEDS: ${{ toJSON(needs) }}
+          CI_HEAVY_REQUIRED: ${{ needs.plan.outputs.heavy-required }}
+        run: node scripts/ci-plan.mjs result

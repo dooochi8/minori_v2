@@ -22,6 +22,22 @@ PR本文には対応する Linear イシュー ID（例 `HIRANO-123`）を書き
 
 書込の前に対象を読み、書いたあと同じ対象を読み戻します。結果が不明なら現在値を調べ、反映済みの操作を盲目的に再試行しない。上限や権限エラーで取得できない情報を「なし」にしません。
 
+## CI
+
+`.github/workflows/ci.yml` は PR で動く。draft の間は何も動かない。Actions の分数を抑えるため、重いジョブ（API tests の3分割、DB tests、Drive scenarios）は常には動かさない（HIRANO-650）。
+
+| ジョブ | 動くとき |
+|---|---|
+| Plan heavy jobs | draft でない PR の毎回。マージコミットの差分とイベントから、重いジョブの要否と、このコミットで動かすかを決める（`scripts/ci-plan.mjs`） |
+| Lint, typecheck, root tests, and build | draft でない PR の毎回 |
+| API tests (1〜3/3)、DB tests、Drive scenarios | 重いジョブが要り、かつ ready_for_review のときか、PR に `full-ci` ラベルが付いているとき |
+| CI result | draft でない PR の毎回。マージの判定に使う唯一のチェック |
+
+- 「CI 緑」は、最新のコミットで `CI result` が成功していることを指す。重いジョブが要るのに動いていないとき、`CI result` は `full-ci` ラベルを求めて失敗する。軽いジョブだけでは緑にならない。
+- 途中の push では軽いジョブだけが動き、`CI result` は赤になる。マージの前に `full-ci` ラベルを付けると、そのコミットで重いジョブが動く。ラベルを付けたあとの push では毎回重いジョブも動く。draft を外したときも一度動く。
+- 文書だけの変更（`docs/` と `.md`。ただし `docs/harness/`、`.agents/`、`.claude/` は重いジョブが読むので除く）では重いジョブは要らず、軽いジョブが成功すれば `CI result` は緑になる。`.md` を読むハーネスの検査と Root tests は軽いジョブで毎回動く。
+- main にブランチ保護と ruleset は設定されていない（2026-12-12 JST に `GET branches/main` で `protected: false`、`GET rulesets` で `[]` を確認）。必須チェックを設定するなら `CI result` だけを指定すれば足りる。設定の変更は人間が決める。
+
 ## レビュー
 
 PR を出したら、マージの前に次の2つのレビューを行う。指摘は Low・Nit も含めてすべて根拠と照合する。採用したものは同じブランチの追加コミットで直し、採らないものは理由を残す。指摘と対応は PR 本文かコメントに書く。PR に付いた Thermos 等のレビュー指摘も同じ扱いで確認する。
