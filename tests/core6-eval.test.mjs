@@ -17,12 +17,12 @@ function run(args) {
 
 test("合成比較の候補判定と実評価・Dify取得・実API実行を分ける", () => {
   const summary = summarize(fixture());
-  assert.equal(summary.features.filter((row) => row.proposal_decision === "candidate_met").length, 5);
+  assert.equal(summary.features.filter((row) => row.proposal_decision === "candidate_met").length, 6);
   assert.equal(summary.features.find((row) => row.feature_id === "unlimited").proposal_decision, "deferred");
   assert.equal(summary.dify_acquisition, "not_acquired");
   assert.equal(summary.evaluation_status, "not_evaluated");
   assert.equal(summary.actual_api_calls_by_harness, 0);
-  assert.equal(summary.observations.mock.count, 10);
+  assert.equal(summary.observations.mock.count, 12);
   assert.equal(summary.observations.mock.cost_usd.total, null);
   assert.equal(summary.observations.mock.duration_ms.total, null);
   assert.equal(summary.observations.real_api.observed_app_error_rate, null);
@@ -65,7 +65,7 @@ test("Mock・保存応答再生・故障注入・実APIの記録を混合しな�
     { kind: "replay", outcome: "completed", app_error: false, cost_usd: 0.2, duration_ms: 10 },
   ];
   const summary = summarize(data);
-  assert.equal(summary.observations.mock.count, 9);
+  assert.equal(summary.observations.mock.count, 11);
   assert.equal(summary.observations.fault_injection.count, 1);
   assert.equal(summary.observations.fault_injection.app_errors, 1);
   assert.equal(summary.observations.replay.count, 1);
@@ -151,14 +151,24 @@ test("壊れた記録・余分な欄・不明値・危険な画像参照を拒�
   assert.equal(hash({ b: 2, a: 1 }), hash({ a: 1, b: 2 }));
 });
 
-test("計画は11要件・6Testを対応し、延期・費用未取得・承認待ちを保持する", async () => {
+test("計画は11要件・7Testを対応し、延期・費用未取得・承認待ちを保持する", async () => {
   const plan = evaluationPlan();
   const source = await readFile(new URL("../docs/requirements/v0.7/11-requirements-traceability.md", import.meta.url), "utf8");
   assert.equal(Object.keys(plan.requirements).length, 11);
-  assert.equal(plan.mapping.length, 6);
+  assert.equal(plan.mapping.length, 7);
   for (const [id, value] of Object.entries(plan.requirements)) assert.ok(source.includes(`| ${id} |`) && source.includes(value.test_id));
-  assert.equal(plan.mapping.filter((row) => row.active).reduce((sum, row) => sum + row.reliability_runs, 0), 1700);
+  assert.equal(plan.mapping.filter((row) => row.active).reduce((sum, row) => sum + row.reliability_runs, 0), 2200);
   assert.equal(plan.mapping.find((row) => row.feature_id === "unlimited").reliability_runs, null);
+  assert.deepEqual(plan.volumes, {
+    comparison: { paired_cases: [180, 300], dify_outputs: [180, 300], v2_runs: [180, 300], text_runs_both_sides: [240, 400], image_runs_both_sides: [120, 200] },
+    reliability_v2_only: { text_runs: 2000, image_runs: 200, total_runs: 2200 },
+    no_reuse: { text_generations: [2240, 2400], image_generations: [320, 400], total_generations: [2560, 2800] },
+    reuse_all_eligible_v2_comparison: { text_generations: [2120, 2200], image_generations: [260, 300], total_generations: [2380, 2500] },
+    maximum_attempts_per_generation_proposal: 2,
+    no_reuse_attempt_ceiling: [5120, 5600],
+  });
+  assert.deepEqual(plan.time.review_hours_proposal, [9, 25]);
+  assert.match(plan.time.reason, /^180〜300組×3〜5分/u);
   assert.equal(plan.cost.total, null);
   assert.equal(plan.cost.approved_budget, null);
   assert.equal(plan.real_api_execution_available, false);

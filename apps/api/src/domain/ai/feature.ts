@@ -1,4 +1,4 @@
-export const AI_FEATURE_IDS = ["mail", "seisaku", "nurie", "illust", "youroku"] as const;
+export const AI_FEATURE_IDS = ["mail", "seisaku", "nurie", "illust", "youroku", "geki"] as const;
 
 export type AiFeatureId = (typeof AI_FEATURE_IDS)[number];
 
