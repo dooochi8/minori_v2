@@ -1,0 +1,53 @@
+export const feature = "home-shell";
+export const screens = ["home"];
+
+const cardNames = (page) => page.locator(".home-apps .ai-app-card h3").allInnerTexts();
+
+export default async function homeFavorites({ page, step, login, account, options, expect }) {
+  const user = account(options.as);
+  expect(user.verified, "seed-user --verified で作った利用者が必要");
+  const status = await login(user);
+  expect(status === 200, `ログインAPIは200を返すはず: ${status}`);
+  await page.goto("/");
+  await page.getByRole("heading", { name: /おかえりなさい。/u }).waitFor();
+  const before = await cardNames(page);
+  expect(before.length === 7, `カードが7枚あるはず: ${before.join("、")}`);
+  await step("home › お気に入りなしのいつもの並び", { screen: "home", fullPage: false });
+
+  await page.getByRole("button", { name: "劇脚本メーカーをお気に入り" }).click();
+  await page.getByRole("button", { name: "劇脚本メーカーをお気に入り", pressed: true }).waitFor();
+  await page.getByRole("button", { name: "指導要録をお気に入り" }).click();
+  await page.getByRole("button", { name: "劇脚本メーカーを後ろへ移動" }).and(page.locator('[aria-disabled="false"]')).waitFor();
+  const added = await cardNames(page);
+  expect(added[0] === "劇脚本メーカー" && added[1] === "指導要録", `お気に入りが追加順で先頭に来るはず: ${added.join("、")}`);
+  const comingSoon = page.locator(".ai-app-card--geki");
+  if (await comingSoon.getByRole("button", { name: "準備中" }).count() > 0) {
+    expect(await comingSoon.getByRole("button", { name: "準備中" }).isDisabled(), "準備中のAppは押せないまま");
+  }
+  await step("home › ボタン「お気に入りに追加」で劇脚本メーカー・指導要録を先頭へ", { screen: "home", fullPage: false });
+
+  await page.getByRole("button", { name: "指導要録を前へ移動" }).focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "指導要録を前へ移動" }).and(page.locator('[aria-disabled="true"]')).waitFor();
+  const focused = await page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+  expect(focused === "指導要録を前へ移動", `並べ替えたあともフォーカスが同じボタンに残るはず: ${focused}`);
+  const reordered = await cardNames(page);
+  expect(reordered[0] === "指導要録" && reordered[1] === "劇脚本メーカー", `キーボードで並べ替えられるはず: ${reordered.join("、")}`);
+  await step("home › キーボードで「指導要録を前へ移動」→ 指導要録が先頭", { screen: "home", fullPage: false });
+
+  await page.reload();
+  await page.getByRole("button", { name: "指導要録をお気に入り", pressed: true }).waitFor();
+  const reloaded = await cardNames(page);
+  expect(reloaded.slice(0, 2).join("、") === "指導要録、劇脚本メーカー", `再読み込み後も並びが残るはず: ${reloaded.join("、")}`);
+  await step("home › 再読み込み後も並びを保つ", { screen: "home", fullPage: false });
+
+  await page.getByRole("button", { name: "指導要録をお気に入り", pressed: true }).click();
+  await page.getByRole("button", { name: "劇脚本メーカーをお気に入り", pressed: true }).click();
+  await page.getByRole("button", { name: "劇脚本メーカーをお気に入り", pressed: false }).waitFor();
+  await page.getByRole("button", { name: "指導要録をお気に入り", pressed: false }).waitFor();
+  const cleared = await cardNames(page);
+  expect(cleared.join("、") === before.join("、"), `解除するといつもの並びに戻るはず: ${cleared.join("、")}`);
+  const saved = await page.evaluate(async () => (await fetch("/api/v1/user-preferences/home-apps", { credentials: "same-origin" })).json());
+  expect(Array.isArray(saved.favorite_app_ids) && saved.favorite_app_ids.length === 0, `解除が保存されるはず: ${JSON.stringify(saved)}`);
+  await step("home › お気に入りをすべて外す → いつもの並び", { screen: "home", fullPage: false });
+}

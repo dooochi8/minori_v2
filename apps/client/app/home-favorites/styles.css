@@ -1,0 +1,8 @@
+.home-favorites__status:empty { display: none; }
+.home-favorites__status { margin: 0 0 0.75rem; color: var(--app-muted); font-size: 0.875rem; line-height: 1.6; }
+.ai-app-card .home-favorite { margin-top: 0.5rem; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.ai-app-card .home-favorite button { min-height: 2.75rem; min-width: 2.75rem; margin-top: 0; padding: 0.4rem 0.7rem; border: 1px solid var(--app-line); border-radius: 0.75rem; color: var(--app-ink); background: var(--app-surface); font-size: 0.8125rem; font-weight: 700; }
+.ai-app-card .home-favorite__toggle { flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; }
+.ai-app-card .home-favorite__toggle[aria-pressed="true"] { border-color: var(--app-accent-strong); background: var(--app-surface-soft); }
+.ai-app-card .home-favorite__order { display: flex; gap: 0.5rem; }
+.ai-app-card .home-favorite button[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }

@@ -1197,3 +1197,12 @@ export const organizationRetentionPolicies = sqliteTable("organization_retention
     sql`(${table.pendingDays} IS NULL AND ${table.pendingEffectiveAt} IS NULL AND ${table.pendingRequestedAt} IS NULL AND ${table.pendingRequestedByUserId} IS NULL) OR (${table.pendingDays} IN (30, 90, 180, 365, 730) AND ${table.pendingDays} <> ${table.conversationDays} AND length(${table.pendingEffectiveAt}) = 24 AND length(${table.pendingRequestedAt}) = 24 AND ${table.pendingEffectiveAt} > ${table.pendingRequestedAt} AND length(trim(${table.pendingRequestedByUserId})) > 0)`,
   ),
 ]);
+
+export const userPreferences = sqliteTable("user_preferences", {
+  userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  homeFavoriteAppIds: text("home_favorite_app_ids").notNull(),
+  updatedAt: text("updated_at").notNull(),
+}, (table) => [
+  check("user_preferences_home_favorites_json", sql`json_valid(${table.homeFavoriteAppIds}) AND json_type(${table.homeFavoriteAppIds}) = 'array'`),
+  check("user_preferences_updated_at", sql`length(${table.updatedAt}) = 24`),
+]);

@@ -1712,6 +1712,67 @@ paths:
         schema:
           type: string
       - $ref: '#/components/parameters/IdempotencyKey'
+  /user-preferences/home-apps:
+    get:
+      operationId: getHomeAppPreferences
+      summary: ホームのAppのお気に入りと並び
+      description: 本人のuser_preferencesだけを返す。園の設定や認可とは混ぜず、園を切り替えても同じ並びになる。未保存ならfavorite_app_idsは空配列、updated_atはnull。保存後にAppが無くなった場合、そのIDは返さない（REQ-UX-02、CR-017）。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HomeAppPreferences'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    put:
+      operationId: saveHomeAppPreferences
+      summary: ホームのAppのお気に入りと並びを保存する
+      description: お気に入りのAppのIDを先頭からの並び順で丸ごと置き換える。空配列はお気に入りなし。本人の設定だけを書き換え、他人の設定は書けない。存在しないAppのIDや重複は400 INVALID_HOME_APP_PREFERENCES。準備中・利用不可のAppもお気に入りにできる（表示上は押せないまま）。最後に保存した内容が勝つ（REQ-UX-02、CR-017）。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HomeAppPreferences'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                favorite_app_ids:
+                  type: array
+                  uniqueItems: true
+                  items:
+                    enum:
+                    - mail
+                    - seisaku
+                    - nurie
+                    - illust
+                    - unlimited
+                    - youroku
+                    - geki
+              additionalProperties: false
+              required:
+              - favorite_app_ids
   /feedback:
     post:
       operationId: submitFeedback
@@ -2634,6 +2695,31 @@ components:
           type: string
           format: date-time
         withdrawn_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    HomeAppPreferences:
+      type: object
+      description: user_preferencesのホームの設定。favorite_app_idsはお気に入りのAppのIDを先頭からの並び順で持つ。お気に入りでないAppは既定の順で後ろに並ぶ（REQ-UX-02、CR-017）。
+      additionalProperties: false
+      required:
+      - favorite_app_ids
+      - updated_at
+      properties:
+        favorite_app_ids:
+          type: array
+          uniqueItems: true
+          items:
+            enum:
+            - mail
+            - seisaku
+            - nurie
+            - illust
+            - unlimited
+            - youroku
+            - geki
+        updated_at:
           type:
           - string
           - 'null'

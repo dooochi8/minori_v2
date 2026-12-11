@@ -46,6 +46,7 @@ import {
 } from "./session-state.js";
 import { CONSENT_REQUIRED_MESSAGE, createConsentGate } from "./transport/consent/gate.js";
 import { createConsentRouter } from "./transport/consent/router.js";
+import { createPreferencesRouter } from "./transport/preferences/router.js";
 import { createTextDocumentsRouter } from "./transport/content/router.js";
 import { readBoundedBody, readBoundedJson as readBoundedJsonBody } from "./transport/request-body.js";
 import { createRetentionRouter } from "./transport/retention/router.js";
@@ -751,6 +752,7 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
   app.route("/api/v1", createMembershipRouter(serviceBoundary));
   app.route("/api/v1", createManagementReadRouter(serviceBoundary));
   app.route("/api/v1", createUsageRouter(serviceBoundary));
+  app.route("/api/v1", createPreferencesRouter(serviceBoundary));
   app.route("/api/v1", createInvitationRouter({
     ...services.invitations,
     ...serviceBoundary,
