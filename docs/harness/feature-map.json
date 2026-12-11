@@ -980,7 +980,9 @@
         "headings": [
           "結果本文"
         ],
-        "buttons": [],
+        "buttons": [
+          "最新の状態を取得する"
+        ],
         "labels": [],
         "ariaLabels": [
           "AI実行履歴"

@@ -27,7 +27,7 @@ test("Result本文は確定GETを正本にし、SSE本文やStorageへ保存し�
   assert.match(model, /candidate\.runId === expectedRunId/u);
   assert.doesNotMatch(model, /localStorage|sessionStorage|indexedDB/u);
   assert.doesNotMatch(hooks, /localStorage|sessionStorage|indexedDB/u);
-  assert.match(components, /content=\{run\.result\.content\}/u);
+  assert.match(components, /content=\{result\.content\}/u);
 });
 
 test("画面は認証・bounded履歴のエラー状態と、狭幅・focus・reduced-motionを持つ", () => {

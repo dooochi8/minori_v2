@@ -111,7 +111,7 @@ export default function Run() {
         ) : detail.state.kind === "error" ? (
           <DetailErrorMessage reason={detail.state.reason} onRetry={detail.refresh} />
         ) : (
-          <RunDetailView run={detail.state.run} observing={detail.state.observing} context={gardenContext} />
+          <RunDetailView run={detail.state.run} observing={detail.state.observing} onRefresh={detail.refresh} context={gardenContext} />
         )}
       </div>
     </AppFrame>

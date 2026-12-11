@@ -9,6 +9,7 @@ import { useLatest } from "../platform/use-latest.js";
 import {
   fetchAiRun,
   fetchAiRunHistory,
+  isTerminalAiRunStatus,
   observeAiRunEvents,
   type AiRunCursorResetResult,
   type AiRunDetailFetchResult,
@@ -157,10 +158,6 @@ interface DetailOptions {
   readonly onUnauthorized?: () => void;
 }
 
-function isTerminal(run: AiRunRecord): boolean {
-  return run.status === "succeeded" || run.status === "failed" || run.status === "cancelled";
-}
-
 function observationFailure(result: AiRunObservationResult): AiRunPageError | null {
   switch (result.kind) {
     case "unauthorized":
@@ -193,13 +190,13 @@ export function useAiRunDetail(options: DetailOptions) {
         publish(key, { kind: "error", reason: detailError(result) });
         return;
       }
-      publish(key, { kind: "ready", run: result.run, observing: !isTerminal(result.run) });
-      if (isTerminal(result.run)) return;
+      publish(key, { kind: "ready", run: result.run, observing: !isTerminalAiRunStatus(result.run.status) });
+      if (isTerminalAiRunStatus(result.run.status)) return;
 
       let latestRun = result.run;
       const updateFromEvent = (event: AiRunEvent) => {
         if (signal.aborted) return;
-        if (event.status === "succeeded" || event.status === "failed" || event.status === "cancelled") return;
+        if (isTerminalAiRunStatus(event.status)) return;
         latestRun = { ...latestRun, status: event.status };
         publish(key, { kind: "ready", run: latestRun, observing: true });
       };
@@ -211,7 +208,7 @@ export function useAiRunDetail(options: DetailOptions) {
           return synced.kind === "identity_unavailable" ? "invalid" : synced.kind;
         }
         latestRun = synced.run;
-        publish(key, { kind: "ready", run: latestRun, observing: !isTerminal(latestRun) });
+        publish(key, { kind: "ready", run: latestRun, observing: !isTerminalAiRunStatus(latestRun.status) });
         return true;
       };
       const observed = await observeAiRunEvents({
