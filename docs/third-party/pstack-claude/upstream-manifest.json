@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
   "repository": "https://github.com/michael-denyer/pstack-claude",
-  "commit": "3089f16e4616bb159eeae187d94491995273625c",
-  "version": "0.9.163",
+  "commit": "9f54600a9446925935fd23ce4454272769a2b9d2",
+  "version": "0.9.185",
   "skills": {
     "architect": "型・呼び出し方・責務の異なる設計案を比較し、採用した設計を実装と照合する。設計依頼や構造を決める必要がある変更に使う。",
     "arena": "同じ課題の独立した複数案を比較し、一案を土台に有効な部分を統合する。設計や実装の候補を競わせたい時に使う。",
     "automate-me": "会話に示された作業方法や好みを再利用できる個人用modeスキルへまとめる。自分の進め方をスキルにしたい時に使う。",
     "babysit": "依頼されたPRのCI・レビュー・競合を確認し、マージ可能な状態まで進める。PRの継続対応を頼まれた時に使う。",
-    "benchmark-checklist": "性能測定の結果を報告・判断に使う前に、律速要因・設定・誤差・再現性・妥当性・実際に処理が行われたかを点検する。ベンチマークや速度の改善・劣化を報告する時に使う。",
+    "benchmark-checklist": "性能測定の結果を報告・判断に使う前に、律速要因・設定・誤差・再現性・妥当性・実際に処理が行われたかを点検する。自分で測ったベンチマークや速度の改善・劣化を報告する時と、サブエージェントや他者が測った数値・比率を伝える時、その数値から計画を論じる時に使う。",
     "blast-radius": "変更が周辺の呼び出し元や契約に与える影響を調べ、安全性の前提を実行で確かめる。小さな差分の影響範囲を確認したい時に使う。",
     "bro": "直前の説明を専門用語を減らして言い直す。平易な言葉で説明し直してほしい時に使う。",
     "correct": "このリポジトリでエージェントが繰り返すミスを見つけ、構造・型・修正方法を示すlint・試験の順で再発できなくする。/correct、または人から同じ修正を受けた時に使う。",
@@ -28,6 +28,7 @@
     "maintain-verification-skill": "既存の検証手順と機能一覧をコード・実操作に照らして更新する。verifyの内容が実態に合うか監査する時に使う。",
     "make-pr-easy-to-review": "PRの説明・差分・履歴を整理してレビューしやすくする。レビュー準備を依頼された時に使う。",
     "no-comments": "コードのコメントを調べ、非自明な理由を残しながら冗長な説明を整理する。レビュー前やコメントの監査に使う。",
+    "no-prose": "構造化されていないエージェント向けの文章を監査し、機械で守れる規則をコード・型・lint・テストへ移し、残る文章を盲検の除去評価で削る。/no-prose で使う。",
     "poteto-help": "pstackの導入、poteto-modeの使い方、作業に合うスキル・playbook・原則の選び方を案内する。/poteto-help で質問する時に使う。",
     "poteto-mode": "pstack-claudeの手順を選び、調査・設計・担当分離・実装・レビュー・実行検証を進める。この環境の開発の標準入口。",
     "principle-attack-the-premise": "同じ前提に基づく修正が失敗した時、前提を反証できる観測を選ぶ。",
@@ -60,7 +61,7 @@
     "setup-pstack": "このプロジェクトのpstack担当別モデル・推論量を設定する。担当のモデル設定を依頼された時に使う。",
     "sharpen": "依頼を大きくせずに深くし、プロンプトを書き直す。/sharpen で使う。",
     "show-me-your-work": "長い作業の判断・理由・証拠・結果を確認可能な記録へ残す。後から進め方をレビューしたい時に使う。",
-    "statechart": "状態を移る仕組み（画面の流れ・プロトコル・サービス）のTLA+モデルを検査し、Mermaidの状態図に描く。規則を破る状態への最短経路を報告する。/statechart、または不具合を状態の経路として示したい時に使う。",
+    "statechart": "TLA+モデル（TLC）またはLean 4の証明を検査し、Mermaidで描く。TLA+では規則を破る状態への最短経路を、Lean 4では補題のつながり・証明木・欠落・失敗した手順・native code・独自公理を平易な言葉で報告する。/statechart で使う。",
     "swarm": "独立した対象の調査・検査・実装を複数担当へ分け、結果を統合する。並列の範囲確認や分担を依頼された時に使う。",
     "tdd": "失敗する試験を確認してから最小の修正を行う。TDD・回帰試験の依頼、またはバグに安価で明確なローカル試験がある時に使う。",
     "teach": "対象の仕組みと設計理由を調べ、理解できる順序で説明する。変更やサブシステムを詳しく理解したい時に使う。",
@@ -107,7 +108,7 @@
     {
       "source": "plugins/pstack/skills/automate-me/SKILL.md",
       "path": "automate-me/UPSTREAM-SKILL.md",
-      "sha256": "b94a3105c877d78345e38f1a7b77d9045320338270a80f667938a07ee1e7c757"
+      "sha256": "b3165586653f9850d8231ed89d65314613e925325480659493ccec3300344e92"
     },
     {
       "source": "plugins/pstack/skills/babysit/SKILL.md",
@@ -117,7 +118,7 @@
     {
       "source": "plugins/pstack/skills/benchmark-checklist/SKILL.md",
       "path": "benchmark-checklist/UPSTREAM-SKILL.md",
-      "sha256": "90fac160b767743c04a31e031f2831865580685bcdfb8d23c928b199d3b0edb9"
+      "sha256": "90b581195bd903fba5662897e01e08021deb5c67271ed5b604120135ff2842af"
     },
     {
       "source": "plugins/pstack/skills/blast-radius/SKILL.md",
@@ -137,12 +138,12 @@
     {
       "source": "plugins/pstack/skills/create-formal-verification-skill/SKILL.md",
       "path": "create-formal-verification-skill/UPSTREAM-SKILL.md",
-      "sha256": "3b9c8de01be9c908dc7732ddac5dbb6eb0204a0ef46a11aa38d17111c2dff5cd"
+      "sha256": "c2801731880d21e416faee76574119633224eb411a296853c613132ab7eb1a38"
     },
     {
       "source": "plugins/pstack/skills/create-verification-skill/SKILL.md",
       "path": "create-verification-skill/UPSTREAM-SKILL.md",
-      "sha256": "9cc96a17e0dc35a667a4f589c6d1e50104940e9bd94c1d24332095acae14d284"
+      "sha256": "9103a16b7d1a3182aabab492d4dfbc02d6fd9683316d7800db2d5283cc2b332f"
     },
     {
       "source": "plugins/pstack/skills/create-verification-skill/references/feature-map-example/README.md",
@@ -167,7 +168,7 @@
     {
       "source": "plugins/pstack/skills/figure-it-out/SKILL.md",
       "path": "figure-it-out/UPSTREAM-SKILL.md",
-      "sha256": "fa6ec2accaad1901d7213839529190306164f70ca961bcc558b1e1850473fd43"
+      "sha256": "8d823651c89192ac839dc0615372790826b1efaf1f55d6ff85b212492c9f9dda"
     },
     {
       "source": "plugins/pstack/skills/fix-ci/SKILL.md",
@@ -212,12 +213,12 @@
     {
       "source": "plugins/pstack/skills/maintain-formal-verification-skill/SKILL.md",
       "path": "maintain-formal-verification-skill/UPSTREAM-SKILL.md",
-      "sha256": "bde2b3319f689a2381eb2ab1bd44fa125a5dd7dd5822b9cda5852664049203aa"
+      "sha256": "075d0a0650de3aae76a75a03c1e0006193f22bf58ac01b6a6b3d9a1f72fc5dc8"
     },
     {
       "source": "plugins/pstack/skills/maintain-verification-skill/SKILL.md",
       "path": "maintain-verification-skill/UPSTREAM-SKILL.md",
-      "sha256": "99147a72d066a29bf9a1d67556bc503ca9b8e8e6b6c1b77f3f6fd49e77a0bb99"
+      "sha256": "ebc81980f2e51d1ac7d6fcf655298fa74775141e2aaa0505a9013bc4e6c518cb"
     },
     {
       "source": "plugins/pstack/skills/make-pr-easy-to-review/SKILL.md",
@@ -230,9 +231,14 @@
       "sha256": "acf0e36ba4dd47bf1cab7d78d06ef7fddce5eeb2fbe15a2668d92133c1a6b08b"
     },
     {
+      "source": "plugins/pstack/skills/no-prose/SKILL.md",
+      "path": "no-prose/UPSTREAM-SKILL.md",
+      "sha256": "579e89883a3bd2a26c6a6e38e438b34cfef4ad374fef7a0635cfa52c2ecd4007"
+    },
+    {
       "source": "plugins/pstack/skills/poteto-help/SKILL.md",
       "path": "poteto-help/UPSTREAM-SKILL.md",
-      "sha256": "8d89d391a275f7e50a62390c27e24468dd03f8926eacf80b936f8bef583b8beb"
+      "sha256": "e2af9049bea71c2b5aca263eb5b4aafa91beff4b5939747e6165f6ec50128d4c"
     },
     {
       "source": "plugins/pstack/skills/poteto-help/references/prompting.md",
@@ -242,12 +248,12 @@
     {
       "source": "plugins/pstack/skills/poteto-help/references/recipes.md",
       "path": "poteto-help/references/recipes.md",
-      "sha256": "6329ecd36ed5a15442738ab336ee4d405083ab3bac9419b1211fbdb49eec68c3"
+      "sha256": "087aa18f05f646cdc01313660a05be2bddf0a07a9c8c8c4a442a9237154a8cc2"
     },
     {
       "source": "plugins/pstack/skills/poteto-mode/SKILL.md",
       "path": "poteto-mode/UPSTREAM-SKILL.md",
-      "sha256": "3acdd00f0bcd3bb1671bbded0cae1b88e716d46122dd81ec47e8322414ee8447"
+      "sha256": "5edd86c418e61301673c18a549e6da2f1faec9a0c41d348b9db126c7b5717ac2"
     },
     {
       "source": "plugins/pstack/skills/poteto-mode/playbooks/authoring-a-skill.md",
@@ -257,12 +263,12 @@
     {
       "source": "plugins/pstack/skills/poteto-mode/playbooks/autonomous-run.md",
       "path": "poteto-mode/playbooks/autonomous-run.md",
-      "sha256": "297a6f45a4be9f1894e46a8baadab01bdfcbb57a33e745ad8b33293546757734"
+      "sha256": "9f4a3c7a17a557932be3522c7d818756be9e79cd1b58473ab948d813bc81d915"
     },
     {
       "source": "plugins/pstack/skills/poteto-mode/playbooks/autopilot-full.md",
       "path": "poteto-mode/playbooks/autopilot-full.md",
-      "sha256": "a91381ec5ad25b809fc08b5674c49f854b6e577fd1ce71398f94b937fa66b340"
+      "sha256": "a8f5ac560df5eca9b38da919343018b1149c71c6d4f39ba48c3743b355d3a686"
     },
     {
       "source": "plugins/pstack/skills/poteto-mode/playbooks/autopilot-stack.md",
@@ -282,7 +288,7 @@
     {
       "source": "plugins/pstack/skills/poteto-mode/playbooks/eval.md",
       "path": "poteto-mode/playbooks/eval.md",
-      "sha256": "d844c248887892915522e8d6e2a206edb67fd1611b3737a7d23fffcaf0d278d3"
+      "sha256": "8bdfe472291e18578d03b0d9727528666855099baac5d3bc169c2f20e4f59964"
     },
     {
       "source": "plugins/pstack/skills/poteto-mode/playbooks/feature.md",
@@ -307,7 +313,7 @@
     {
       "source": "plugins/pstack/skills/poteto-mode/playbooks/opening-a-pr.md",
       "path": "poteto-mode/playbooks/opening-a-pr.md",
-      "sha256": "de4fb9595f0ce771db143012968f803b09739bc3635a1eeb574e4335b6cf4344"
+      "sha256": "460636fa9f094c9c2c79b0d85a54659abb4bff5a23ace9251b90d8ea1c4fa324"
     },
     {
       "source": "plugins/pstack/skills/poteto-mode/playbooks/pause-safely.md",
@@ -342,7 +348,7 @@
     {
       "source": "plugins/pstack/skills/poteto-mode/playbooks/shipping.md",
       "path": "poteto-mode/playbooks/shipping.md",
-      "sha256": "dc6b53e60cc0da3abc55c6a55e9768b2f76a716b0277fd49a68ee4173553f380"
+      "sha256": "93a7f8d58338faa1dc44c15ce9506c76e4992547e9eded251555b094cdbaa15e"
     },
     {
       "source": "plugins/pstack/skills/poteto-mode/playbooks/trace-forensics.md",
@@ -357,7 +363,7 @@
     {
       "source": "plugins/pstack/skills/poteto-mode/playbooks/worktree-cleanup.md",
       "path": "poteto-mode/playbooks/worktree-cleanup.md",
-      "sha256": "6bd5fab6ae58d5a228c2f65d920156fb7b13153c4a831ef428de4e436a2b51b0"
+      "sha256": "09cd8a6329f45b0fb1e97b7127349c67ee5384ff32db0af83731f9c23dbb8251"
     },
     {
       "source": "plugins/pstack/skills/poteto-mode/references/agents/comment-sicko.md",
@@ -367,7 +373,7 @@
     {
       "source": "plugins/pstack/skills/poteto-mode/references/agy-tools.md",
       "path": "poteto-mode/references/agy-tools.md",
-      "sha256": "7c8d2afc54728e9c86a1dbdfe4c7b02224bad3d9df9929a6aa90b2ad119d1795"
+      "sha256": "7206fed70b39cb8dabc549eabe5549ebf407d5b9d2b7343032343ca257cf08bf"
     },
     {
       "source": "plugins/pstack/skills/poteto-mode/references/bugbot-triage.md",
@@ -377,32 +383,37 @@
     {
       "source": "plugins/pstack/skills/poteto-mode/references/cloud-session-pr-reads.md",
       "path": "poteto-mode/references/cloud-session-pr-reads.md",
-      "sha256": "0d65ed58a8388584ca7ddf1516040c6a39da2ada9739494184c62098fc0dbb9e"
+      "sha256": "3efd58be2611a5a5ac62a6bc15cf515ebe371951156c211a6fdbcb063d63dfb7"
     },
     {
       "source": "plugins/pstack/skills/poteto-mode/references/codex-tools.md",
       "path": "poteto-mode/references/codex-tools.md",
-      "sha256": "e68f844e043327df560040c75e59e77eb9ab7681535c5d107d9ea7e390293b30"
+      "sha256": "4a5c4fb0d0d9d7c8548e827a8c09d12d17d9ea64751929eff749bfb719f32669"
     },
     {
       "source": "plugins/pstack/skills/poteto-mode/references/copilot-tools.md",
       "path": "poteto-mode/references/copilot-tools.md",
-      "sha256": "8a4d6aa0847f84463af026a86cf911098cfbadd9eb2a802a801430da1de908ef"
+      "sha256": "5cd09af9d257a6d0a8db0892e1dc914122ab6d25a2afab1984469a35e2a343b9"
     },
     {
       "source": "plugins/pstack/skills/poteto-mode/references/dsh-tools.md",
       "path": "poteto-mode/references/dsh-tools.md",
-      "sha256": "7fa38f721805e3aa84e0d39fbb75074d10d08807867ccb64fb926c7af009a86f"
+      "sha256": "dc2de3860a4b98c668a69de918329393169ce7ca053db247e489f4b4fca57684"
+    },
+    {
+      "source": "plugins/pstack/skills/poteto-mode/references/freehand-tools.md",
+      "path": "poteto-mode/references/freehand-tools.md",
+      "sha256": "ae25e54666eb2df36a54ae4c0afd6837c39e9cd27def0b87ecfffbfed09eb0ba"
     },
     {
       "source": "plugins/pstack/skills/poteto-mode/references/grok.md",
       "path": "poteto-mode/references/grok.md",
-      "sha256": "f7cc253ce1fa569e6f422c26cb939c811691c9a95ac099441b709ae14a13d92c"
+      "sha256": "8bb4ed3c74ebd8b64222324d959b4651165a446510abb29bfcace60af56cda01"
     },
     {
       "source": "plugins/pstack/skills/poteto-mode/references/kimi-tools.md",
       "path": "poteto-mode/references/kimi-tools.md",
-      "sha256": "df13d657312dfad8de5a7d5cf075b8fd04f03abc225fbabd892a3a0f2dbccb85"
+      "sha256": "36eeb921664ffdb3518f8fa6869139102d9dae2b2b0323c9c585b2716e007ac3"
     },
     {
       "source": "plugins/pstack/skills/poteto-mode/references/licenses/LICENSE",
@@ -432,27 +443,27 @@
     {
       "source": "plugins/pstack/skills/poteto-mode/references/minimax-tools.md",
       "path": "poteto-mode/references/minimax-tools.md",
-      "sha256": "cbc59ad7f527addbd54344ed4a862d2e17705730be37a7ead60720e512f943e2"
+      "sha256": "c55076374081232f589fef201162a17b187e536a46cf5af555ee196347e09990"
     },
     {
       "source": "plugins/pstack/skills/poteto-mode/references/muse-tools.md",
       "path": "poteto-mode/references/muse-tools.md",
-      "sha256": "679429f9610541317fb320109f6ea5d239a0194faec994838e8f80eb5df22c5c"
+      "sha256": "7edfde8428264d33dd540d157fc47bedd8cc631d50517d335dedac06e4fa62ac"
     },
     {
       "source": "plugins/pstack/skills/poteto-mode/references/omp-tools.md",
       "path": "poteto-mode/references/omp-tools.md",
-      "sha256": "796fee0a0da4795979c853a38952da8631fecded1aec74cae255b20cc9f30e99"
+      "sha256": "c0e22015ff38e3b0f0dfbbffa21c3aaf4783e4088946599114ca2018446b6b0b"
     },
     {
       "source": "plugins/pstack/skills/poteto-mode/references/opencode-tools.md",
       "path": "poteto-mode/references/opencode-tools.md",
-      "sha256": "f60e00da3cde5ede31ddf4b506aef4aeb1c4a51a166c1e8e2f944f2f759b7d0f"
+      "sha256": "359f9d9919ce568e52a8d6432d3389cb9561ed1a4a0ad9a54df787c6525933d5"
     },
     {
       "source": "plugins/pstack/skills/poteto-mode/references/pi-tools.md",
       "path": "poteto-mode/references/pi-tools.md",
-      "sha256": "c978e5f88a7cdf3b716ed5ba1a56eb31e752107c155c7a195bf798512b268ce0"
+      "sha256": "5db9c4fdbe86cea36ba5ebf2694f023decac32d52dd4ed958c223295a7b98704"
     },
     {
       "source": "plugins/pstack/skills/poteto-mode/references/resume-storage.md",
@@ -460,9 +471,14 @@
       "sha256": "3b89633ed87a5fc1eb1665d0689f52d7cdb7b5c0433e243a345054b60e952db8"
     },
     {
+      "source": "plugins/pstack/skills/poteto-mode/references/vibe-tools.md",
+      "path": "poteto-mode/references/vibe-tools.md",
+      "sha256": "6950816da3751bb4792618a2401232d99f5e482bfb4757cd555f59e1fda43405"
+    },
+    {
       "source": "plugins/pstack/skills/poteto-mode/scripts/.prettierignore",
       "path": "poteto-mode/scripts/.prettierignore",
-      "sha256": "d5159e4f962c75f17bfdb1493268d9132d3cd649f3c83a5e90013e3d15b4f6ca"
+      "sha256": "fbc9940e373682eedbeea3c010fd061a879d7f398bdca982912469076517fb4e"
     },
     {
       "source": "plugins/pstack/skills/poteto-mode/scripts/.prettierrc.json",
@@ -472,7 +488,7 @@
     {
       "source": "plugins/pstack/skills/poteto-mode/scripts/bootstrap.ts",
       "path": "poteto-mode/scripts/bootstrap.ts",
-      "sha256": "b79bcb78103b1752464a621d8c6dd7be82319ec10efc019ebb0892ba7330cd9a"
+      "sha256": "9fae92949c994eb950b67dcf71671a51c754a295fba70a2aebd3ea7f74191e63"
     },
     {
       "source": "plugins/pstack/skills/poteto-mode/scripts/bun.lock",
@@ -507,12 +523,12 @@
     {
       "source": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/check-suites.ts",
       "path": "poteto-mode/scripts/watch-pr/check-suites.ts",
-      "sha256": "44caef99782dfd0ef1bfd0679d674df0100cbb059b437afe9fe0573375415afb"
+      "sha256": "56a4bd9633e457a3009dbac915307f37daf45d3ef2c9fdeb35e7bff413a0cc43"
     },
     {
       "source": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/cli.port.test.ts",
       "path": "poteto-mode/scripts/watch-pr/cli.port.test.ts",
-      "sha256": "52c7b819923ded323d9d66519973f4d0c91f935ca84af307a145f026eacf4642"
+      "sha256": "9b8560213cdb0657db39b1063bab54b7480959a676dda0be7db9703b5d6f2996"
     },
     {
       "source": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/cli.test.ts",
@@ -522,17 +538,17 @@
     {
       "source": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/cli.ts",
       "path": "poteto-mode/scripts/watch-pr/cli.ts",
-      "sha256": "4e041f0c94f7e46f31b6b8678f7c45095638e71e9fd36ea05332e792f16df2ef"
+      "sha256": "2c49558697eee10338fd9680670641f9272114d3e611619e4881126608ebaf87"
     },
     {
       "source": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/cloud-reader.test.ts",
       "path": "poteto-mode/scripts/watch-pr/cloud-reader.test.ts",
-      "sha256": "8268a19a9ba947e686adf94b693364440ebab6d925d4343303bfd47462fbd927"
+      "sha256": "4dbc0c17786d7779c3838f42575315ab48456f8d3c8bc04184f7ac0d7798efe4"
     },
     {
       "source": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/cloud-reader.ts",
       "path": "poteto-mode/scripts/watch-pr/cloud-reader.ts",
-      "sha256": "973336f7998fa2102df258d8e84b1167afa35f9aee2863783a7f4cf20aaa5ad5"
+      "sha256": "ce583e80e4a54014f7f2a1c6d79f5b5243a9be1f36413d00acf565fc20aa72e9"
     },
     {
       "source": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/deadline.ts",
@@ -542,17 +558,17 @@
     {
       "source": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/fakes.test-helper.ts",
       "path": "poteto-mode/scripts/watch-pr/fakes.test-helper.ts",
-      "sha256": "9359f997dae5568792976377a58c338ecd50dddd52392c22d8b7e784652f5119"
+      "sha256": "6040f27707d8e5b7e5547b49fac0a607d04ed9d911cb75a727f7d1e22e450056"
     },
     {
       "source": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/fresh-install.test.ts",
       "path": "poteto-mode/scripts/watch-pr/fresh-install.test.ts",
-      "sha256": "2096d0eb092143a4cd1a73074c5927eeb55940ec79bb72f269d316a5d43248a8"
+      "sha256": "7812b6e268d7a73d8309e6a2fb2f9e86e7e93d88aa42693d0c1db6556db2e874"
     },
     {
       "source": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/github.port.test.ts",
       "path": "poteto-mode/scripts/watch-pr/github.port.test.ts",
-      "sha256": "f6c573eef484346b821c29aef308ce5cd7046aa52d4e5b8d5903b024f838a755"
+      "sha256": "49a2ae6b2deac04fe0cee761f7a82671ce075d00eb01f2d2a260b3fc6bd0551a"
     },
     {
       "source": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/github.test.ts",
@@ -562,12 +578,12 @@
     {
       "source": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/github.ts",
       "path": "poteto-mode/scripts/watch-pr/github.ts",
-      "sha256": "80857e4e162fe6bb802183304ffe7215634109924d5408c15def87c263ac07a6"
+      "sha256": "9579992013caa8fe7ca52a9233284c58682e57e46813c057a48954918179e517"
     },
     {
       "source": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/head-checks.ts",
       "path": "poteto-mode/scripts/watch-pr/head-checks.ts",
-      "sha256": "59ca1d405a95a9508abea9772a1c18b398fe137026f68ece81cbd12dfa04c8e3"
+      "sha256": "1a8ae9c16b29b634d901e62e376de87eadb9d1c71ccb777adfc5cb590dde4cc7"
     },
     {
       "source": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/integrity.test.ts",
@@ -587,7 +603,7 @@
     {
       "source": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/policy.port.test.ts",
       "path": "poteto-mode/scripts/watch-pr/policy.port.test.ts",
-      "sha256": "5debe5f28913cef87393d134cb4fd857d609bfaa15f4de24a3e188ff7aa2a707"
+      "sha256": "31553d31d00635f1e9f4b282f18d539c32dc86ff5983dd94af1233f9d1782c37"
     },
     {
       "source": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/policy.test.ts",
@@ -597,7 +613,7 @@
     {
       "source": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/policy.ts",
       "path": "poteto-mode/scripts/watch-pr/policy.ts",
-      "sha256": "8f55bb655f029f9b3e5dc4d20da0fd9dbd57525ab2dfad941327eb880fb4b252"
+      "sha256": "4e72abbe6091c3d96cc3930a2e33f24715f9218d9e7b2ce88db1e118c04f1b27"
     },
     {
       "source": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/query-error.ts",
@@ -608,6 +624,56 @@
       "source": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/render.ts",
       "path": "poteto-mode/scripts/watch-pr/render.ts",
       "sha256": "d5f5592a3cbedcc79cc7111624eaa20d56747924963ad7d2fd5065f3e4e3f196"
+    },
+    {
+      "source": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/replay.port.test.ts",
+      "path": "poteto-mode/scripts/watch-pr/replay.port.test.ts",
+      "sha256": "bf0934ea01c0c39c5ec33323c16f6ee47927bea26b0c1cefa4357d26977348f3"
+    },
+    {
+      "source": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/replay/fixtures/grafana-139602-cancelled-suites-beside-green.json",
+      "path": "poteto-mode/scripts/watch-pr/replay/fixtures/grafana-139602-cancelled-suites-beside-green.json",
+      "sha256": "803014badf888bf48ee9f7ec4dd59e3012b6df76d7864dfdd7dafe74aa2cfd83"
+    },
+    {
+      "source": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/replay/fixtures/grafana-139606-approval-gated.json",
+      "path": "poteto-mode/scripts/watch-pr/replay/fixtures/grafana-139606-approval-gated.json",
+      "sha256": "4ec05766fca76179b8bd6494b4273db29d0f8492deb160301f5ce4ed3b7d5687"
+    },
+    {
+      "source": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/replay/fixtures/grafana-139612-cancelled-check-beside-green.json",
+      "path": "poteto-mode/scripts/watch-pr/replay/fixtures/grafana-139612-cancelled-check-beside-green.json",
+      "sha256": "188e7bd21c02771d9481168f8e65c72e8e60bb3de02b0e8649e4283cd43686c1"
+    },
+    {
+      "source": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/replay/fixtures/octocat-hello-world-34-no-checks.json",
+      "path": "poteto-mode/scripts/watch-pr/replay/fixtures/octocat-hello-world-34-no-checks.json",
+      "sha256": "bf3d97af6388a19dc25271429b37ed5a69506e10b828d1c6d27457836c87283f"
+    },
+    {
+      "source": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/replay/gh.ts",
+      "path": "poteto-mode/scripts/watch-pr/replay/gh.ts",
+      "sha256": "0a776c3ffc2859abe553235e9024b74bebcc439e17c91e604add77d230381019"
+    },
+    {
+      "source": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/replay/harness.ts",
+      "path": "poteto-mode/scripts/watch-pr/replay/harness.ts",
+      "sha256": "94d11784b36e9582d764778903ad1a151ff9f771190d26d35beccb11c074da34"
+    },
+    {
+      "source": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/replay/heads.json",
+      "path": "poteto-mode/scripts/watch-pr/replay/heads.json",
+      "sha256": "b049cdd1e6fd3aec31374e56ec9b667f9637ec807438140907db7ee46de28bde"
+    },
+    {
+      "source": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/replay/record.ts",
+      "path": "poteto-mode/scripts/watch-pr/replay/record.ts",
+      "sha256": "0a01a58d333b028bcb43781ce4e58d2cc70b8742e24059fdff80ad818e33e089"
+    },
+    {
+      "source": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/replay/watch.ts",
+      "path": "poteto-mode/scripts/watch-pr/replay/watch.ts",
+      "sha256": "f5a804223b6717986a04f8011e3000ba8717b830e9e80828df44f5f0bd1c58d9"
     },
     {
       "source": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/ship-pr",
@@ -622,7 +688,7 @@
     {
       "source": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/shipping-cli.ts",
       "path": "poteto-mode/scripts/watch-pr/shipping-cli.ts",
-      "sha256": "829223fdcfadee7eb61cc76e14648505d79e45681ec6c3635bdee58f6cd2b128"
+      "sha256": "70583c8b862d67c943b284f73aae52e2fe2508bf3dede6f8b97647b58336e9f0"
     },
     {
       "source": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/shipping.test-helper.ts",
@@ -642,7 +708,7 @@
     {
       "source": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/transport.test.ts",
       "path": "poteto-mode/scripts/watch-pr/transport.test.ts",
-      "sha256": "b2b5b0a595b8582e581df5cd87181ac9fc3595d92971b7c4ce7375e0ef314dd7"
+      "sha256": "e4d4f8ea066d8aa7da9a6b9fef47a5774c9658cc568abf20ec28467a8f520ea7"
     },
     {
       "source": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/tsconfig.json",
@@ -657,7 +723,7 @@
     {
       "source": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/types.ts",
       "path": "poteto-mode/scripts/watch-pr/types.ts",
-      "sha256": "f61b0cba7ccd04419cf6bd018eee3d0ff663da543f95fd5bbf88feabc092da47"
+      "sha256": "6bc51da4dbc36f3e1e15a33de3068d095ef6b256386cd169de870b415acf2f49"
     },
     {
       "source": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/watch-pr",
@@ -665,19 +731,24 @@
       "sha256": "d955603be6cc0e8b8ffcec722f635192b2261410b1f2929abea94480e47eb5d4"
     },
     {
+      "source": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/workflow-runs.port.test.ts",
+      "path": "poteto-mode/scripts/watch-pr/workflow-runs.port.test.ts",
+      "sha256": "e67dd226e9e4a4402359e830ac3c636cdc59290d674c698c4c512c01448e47fe"
+    },
+    {
       "source": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/workflow-runs.ts",
       "path": "poteto-mode/scripts/watch-pr/workflow-runs.ts",
-      "sha256": "056ac3cdd97c034636e5b776671ccd450296397470bcf666e67a47556acb942b"
+      "sha256": "2d6d181ed17a38833c8681c6f4c90ba35f9e33e41e468db62236f49fa8ee3dc0"
     },
     {
       "source": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/wrapper.test.ts",
       "path": "poteto-mode/scripts/watch-pr/wrapper.test.ts",
-      "sha256": "f58c4b952ba39f30c9fad5dd150379bd49c7c67be3d44e6c324313d9b2ed633f"
+      "sha256": "832cdb972193d9b8442eb284dc9b1136376431d6b4d7284cddb862d150d2488c"
     },
     {
       "source": "plugins/pstack/skills/poteto-mode/scripts/worktree-audit.mjs",
       "path": "poteto-mode/scripts/worktree-audit.mjs",
-      "sha256": "207d951e8af120a7a7ba9cf0e06543000e8c18e6804c42c536c3f05190f30154"
+      "sha256": "126b7045cee7caf8cbc47124ea3e38759aef88fb345130a5a17d3ad00dea6940"
     },
     {
       "source": "plugins/pstack/skills/poteto-mode/worker.md",
@@ -927,12 +998,12 @@
     {
       "source": "plugins/pstack/skills/recall/SKILL.md",
       "path": "recall/UPSTREAM-SKILL.md",
-      "sha256": "25cf64f0387b8fa6d06481b94435884f7bef5bc743f0fc989951ec370bfb19ef"
+      "sha256": "c8d134c02bfc2d8160c1c1413ee74eb8db2c8615224a3aa4ae70428f852e9c58"
     },
     {
       "source": "plugins/pstack/skills/reflect/SKILL.md",
       "path": "reflect/UPSTREAM-SKILL.md",
-      "sha256": "2cb7986f5dce0bf505a56214c9e020065dd55c523f70be92afc3d9aa81b5dcbc"
+      "sha256": "f832778ed9b9772c546d4a6fc3ed7766e7ce6fd0eb44fba9fb1ee27865fcafb4"
     },
     {
       "source": "plugins/pstack/skills/reflect/scripts/claude-project-dir.mjs",
@@ -942,7 +1013,12 @@
     {
       "source": "plugins/pstack/skills/reflect/scripts/find-transcript.mjs",
       "path": "reflect/scripts/find-transcript.mjs",
-      "sha256": "2e2e0ae28f219039fcc5c0132199b6060f5397884a665c2a5f88a573b8a5e2b0"
+      "sha256": "404a211be28d0faf71940377a2af02749af1428f5abc3c8c639e29229b3e4f44"
+    },
+    {
+      "source": "plugins/pstack/skills/reflect/scripts/index-transcript.mjs",
+      "path": "reflect/scripts/index-transcript.mjs",
+      "sha256": "17ea06f6a70e1230010b8e8b1b2e945eb1af469a95e8e74cebfaf327254382f5"
     },
     {
       "source": "plugins/pstack/skills/reframe/SKILL.md",
@@ -952,7 +1028,7 @@
     {
       "source": "plugins/pstack/skills/setup-pstack/SKILL.md",
       "path": "setup-pstack/UPSTREAM-SKILL.md",
-      "sha256": "1969fdffc6e96816c732b62cc1b6fb21254e6e56e141d63560644415b2dfcd29"
+      "sha256": "790f1db42ec1149a4158b5d8f3742520fe741f3c10438863b5b6e4aa3a59ffc5"
     },
     {
       "source": "plugins/pstack/skills/setup-pstack/copilot.md",
@@ -962,7 +1038,7 @@
     {
       "source": "plugins/pstack/skills/setup-pstack/references/runtimes.md",
       "path": "setup-pstack/references/runtimes.md",
-      "sha256": "5a640f8a0c98be65f4f2f45c745057265b8ec2c0b09bdcb1139953a6a4aaecee"
+      "sha256": "7354dbf050ed5b5c00003d003e7a0cdef7d2ed9731200b2fc39a6226d41ac0e6"
     },
     {
       "source": "plugins/pstack/skills/setup-pstack/scripts/check-sheet.awk",
@@ -977,12 +1053,12 @@
     {
       "source": "plugins/pstack/skills/setup-pstack/scripts/read-sheet.sh",
       "path": "setup-pstack/scripts/read-sheet.sh",
-      "sha256": "46d240f8f48e6bcb0d3a7d8b6c098c7bfe20f3828437b7da5e4f1ac4512357bb"
+      "sha256": "9c502108e938df774dff6480ab9096c56dabc3676d0075761c17c68fd41cec59"
     },
     {
       "source": "plugins/pstack/skills/setup-pstack/scripts/sheet.awk",
       "path": "setup-pstack/scripts/sheet.awk",
-      "sha256": "60824414e6a83a6eabea3e3844f343385db79e5dbb0c5bb5072e7ca05a8215d8"
+      "sha256": "58be22c2949002a03c8ba6303ce33bb0edf87775eabb10d4ff5b4bf98a4d49dc"
     },
     {
       "source": "plugins/pstack/skills/sharpen/SKILL.md",
@@ -992,7 +1068,7 @@
     {
       "source": "plugins/pstack/skills/show-me-your-work/SKILL.md",
       "path": "show-me-your-work/UPSTREAM-SKILL.md",
-      "sha256": "8158edb824ec62c91489b7f0f910ba8748fedf9cf79e303757fb1707c1a3c09d"
+      "sha256": "215c5a25aaab0e3bfa80160cff371994416f0b5e267bc3e8d5362983b1d1cf06"
     },
     {
       "source": "plugins/pstack/skills/show-me-your-work/references/decision-log-template.tsv",
@@ -1002,17 +1078,17 @@
     {
       "source": "plugins/pstack/skills/show-me-your-work/scripts/log.sh",
       "path": "show-me-your-work/scripts/log.sh",
-      "sha256": "68acbc477f9d2fd5eaf86aef436e00cb58cf9745e5d5ec4560fb9a9c12a0a9d6"
+      "sha256": "0078474214e20eb973a8b40ebb1426c6793a4c57f1cddb459756c095c9bbb1a8"
     },
     {
       "source": "plugins/pstack/skills/statechart/SKILL.md",
       "path": "statechart/UPSTREAM-SKILL.md",
-      "sha256": "c3daa59ee55510312cff2d6582dc60a6f9633f0a9da7bd9138dc350fc23ed731"
+      "sha256": "e2c4f44cc615836e78f66213589b27e66154a0eeab197e07d0dd2a51dda476b6"
     },
     {
       "source": "plugins/pstack/skills/statechart/references/render.md",
       "path": "statechart/references/render.md",
-      "sha256": "8cca446eb0c8f87f2ef7b97c4b149f59aacdc153134b4217c4bcde09b10ac3c4"
+      "sha256": "bc96fbf39d013fd8f580fba0a3a4edd49e939bf7e9c03f4f045cb6d13d897f84"
     },
     {
       "source": "plugins/pstack/skills/statechart/scripts/backends/cfg.ts",
@@ -1100,6 +1176,116 @@
       "sha256": "0b4f141831898de59a1c79f147df66cce5eb4ddce8ce709ba8e604438067d53b"
     },
     {
+      "source": "plugins/pstack/skills/statechart/scripts/lean/Extract.lean",
+      "path": "statechart/scripts/lean/Extract.lean",
+      "sha256": "61facbc8670af16694ce8ebdf46d1952f2cc17ccb21fcbdda7bb913f638a973e"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/lean/backends/lemma-chart.ts",
+      "path": "statechart/scripts/lean/backends/lemma-chart.ts",
+      "sha256": "c90c125007747336a47c49c5c07fdbb414fd77773d7f58f1d526fd92a05472e4"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/lean/backends/mermaid.ts",
+      "path": "statechart/scripts/lean/backends/mermaid.ts",
+      "sha256": "d199fc34b2d7fe880ccccdfb19c2a27808d9cbbaf9300b5ae84034f369d70e7d"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/lean/backends/proof-chart.ts",
+      "path": "statechart/scripts/lean/backends/proof-chart.ts",
+      "sha256": "e6655614a47d6319579588899daa59ebb45806721e0d04504b26e12d276de9f3"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/lean/backends/report.ts",
+      "path": "statechart/scripts/lean/backends/report.ts",
+      "sha256": "794fc1df2b7321d6d8f3c3e3879f84b50c29fffbdc7018c91a611d7508fa05c2"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/lean/frontends/facts.ts",
+      "path": "statechart/scripts/lean/frontends/facts.ts",
+      "sha256": "cbeff21342242e5ed0f714e5c3c930ca3dcf40513bdf89bd1b0fa9f5eb505759"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/lean/frontends/view.ts",
+      "path": "statechart/scripts/lean/frontends/view.ts",
+      "sha256": "deaaf238594b757b95ecf1632411b4b61bf6a34e78421535e839a9fe718e8260"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/lean/ir.ts",
+      "path": "statechart/scripts/lean/ir.ts",
+      "sha256": "98cd1b1ee803e6ff91610e630dd371330571664ae2053c64cf932b6dd84a0503"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/lean/passes/attribute.ts",
+      "path": "statechart/scripts/lean/passes/attribute.ts",
+      "sha256": "dbe3315db2d3dcb32998dbed0cfeec6bc5360b55dbc3e4fee4c5f12e079176ab"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/lean/passes/blocks.ts",
+      "path": "statechart/scripts/lean/passes/blocks.ts",
+      "sha256": "109a3e45ee6f27f986e55ac327a47939615c67b55f8ee4ff9ab7850b58ebfe99"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/lean/passes/budget.ts",
+      "path": "statechart/scripts/lean/passes/budget.ts",
+      "sha256": "49869391e08720abb1e75e5dc8ebf1fe83ed83f80d8810d8b6628d10f27cfae9"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/lean/passes/check.ts",
+      "path": "statechart/scripts/lean/passes/check.ts",
+      "sha256": "89cae883e2e5592abfff145ad1286c12953d7a5476eb68da747c7fc4d7fc0ace"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/lean/passes/contract.ts",
+      "path": "statechart/scripts/lean/passes/contract.ts",
+      "sha256": "f5ff285e501409e3e7f9b2e36d6ff275e2e2bc2b9f856a9367adf684e0c27911"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/lean/passes/fold.ts",
+      "path": "statechart/scripts/lean/passes/fold.ts",
+      "sha256": "02ad1e9839a7b8cd531311ff4354a63b47537682d9ab142aa010bcc4579ca907"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/lean/passes/inline.ts",
+      "path": "statechart/scripts/lean/passes/inline.ts",
+      "sha256": "bbf380d3d6808c8cb728c4f42cfbd8418514903f656916d8ad7a2f01d53d6ba0"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/lean/passes/mark.ts",
+      "path": "statechart/scripts/lean/passes/mark.ts",
+      "sha256": "4516f74b77b0881d1c835daa1d963d8524d270e38c00da0741479d9b0e991a45"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/lean/passes/reduce.ts",
+      "path": "statechart/scripts/lean/passes/reduce.ts",
+      "sha256": "ad0c7405e9362ddc32d609fcefbc290270046bcf693f022ab9e419221de16151"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/lean/passes/trust.ts",
+      "path": "statechart/scripts/lean/passes/trust.ts",
+      "sha256": "ca1796c6b94d6ab25025d0b27ea4944973ec24ad4a594fb80a20e507097d848c"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/lean/passes/view-lemmas.ts",
+      "path": "statechart/scripts/lean/passes/view-lemmas.ts",
+      "sha256": "c119f8fcc76dfcf8e0fae348abd44772dd37fdbab710d86725b6eec9a49310f8"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/lean/pipeline.ts",
+      "path": "statechart/scripts/lean/pipeline.ts",
+      "sha256": "d52436adf46a06c01d14e587a5ef1b2067647927415f82726fb4e6ad44791a2e"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/lean/run.ts",
+      "path": "statechart/scripts/lean/run.ts",
+      "sha256": "6d3622745e93a53e9bf817719d4f8258b5376e0081aadfafec7b76337e5990db"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/lean/toolchain.ts",
+      "path": "statechart/scripts/lean/toolchain.ts",
+      "sha256": "765eb8738cd597b8b07618d121677e96729ccfdb7b9b8e182f0caacfc9add65d"
+    },
+    {
       "source": "plugins/pstack/skills/statechart/scripts/package.json",
       "path": "statechart/scripts/package.json",
       "sha256": "2c36842f391275b0f343a38947560adee155fab4a744eacef1e595e9f07c4e3d"
@@ -1152,7 +1338,7 @@
     {
       "source": "plugins/pstack/skills/statechart/scripts/run.ts",
       "path": "statechart/scripts/run.ts",
-      "sha256": "23870e0bb09aa687344e79d9e2ef57f353b703a3c2ce014a1ed0d33a152590c9"
+      "sha256": "413d72a3f6dd58b06d18f53be20c951c3274c0cb49f7578836f499d24718dcaa"
     },
     {
       "source": "plugins/pstack/skills/statechart/scripts/statechart",
@@ -1162,7 +1348,7 @@
     {
       "source": "plugins/pstack/skills/statechart/scripts/statechart.ts",
       "path": "statechart/scripts/statechart.ts",
-      "sha256": "a101ae5af09f52bb21afccd6b6da1d7e08822f08223a608472874366553dc360"
+      "sha256": "c07dbc0f54bc84bf17084105b98491d4b9009490c30c91107dd5f8bd91d0bc26"
     },
     {
       "source": "plugins/pstack/skills/statechart/scripts/test/ConfigOracle.java",
@@ -1197,7 +1383,7 @@
     {
       "source": "plugins/pstack/skills/statechart/scripts/test/cli.test.ts",
       "path": "statechart/scripts/test/cli.test.ts",
-      "sha256": "876db6208a7302418fa3c88cc3d6c7aacf0329cc2be3ee9d057213c112f5bd1f"
+      "sha256": "47161fcb747a2a13b42c1a364f4cbb36e6f8da76423515141d9140a5c7fa8f0b"
     },
     {
       "source": "plugins/pstack/skills/statechart/scripts/test/config-fuzz.test.ts",
@@ -3025,6 +3211,341 @@
       "sha256": "12c8403517b423ea7af0ed5c5d788ff872f9ba127ca11555ae128076a27a83ca"
     },
     {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-attribute.test.ts",
+      "path": "statechart/scripts/test/lean-attribute.test.ts",
+      "sha256": "1d47b3c4e09f66a98548466b91dfda90540b278d65ed2563943e6fef0969b74c"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-cli.test.ts",
+      "path": "statechart/scripts/test/lean-cli.test.ts",
+      "sha256": "3ea546481dc98c7bed6e1e5f7f1463c5329bd7f27113370972b0e50ac3515ecb"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/BranchFold/BranchFold.lean",
+      "path": "statechart/scripts/test/lean-corpus/BranchFold/BranchFold.lean",
+      "sha256": "f75965305bf0eae6b2cf25bce77a2cf56a8b2f795a867f051bcdb189ccdb5703"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/BranchFold/expected.exit",
+      "path": "statechart/scripts/test/lean-corpus/BranchFold/expected.exit",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/BranchFold/facts.json",
+      "path": "statechart/scripts/test/lean-corpus/BranchFold/facts.json",
+      "sha256": "a82340e6f704788191288fd3427e64d72f80ad4402ececfed8c9587fcefb1a52"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/BranchFold/lemmas.mmd",
+      "path": "statechart/scripts/test/lean-corpus/BranchFold/lemmas.mmd",
+      "sha256": "23a26d6f947480d8408932343c091af24158f3ed80f9321ff1483fcb148a0edb"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/BranchFold/proof.mmd",
+      "path": "statechart/scripts/test/lean-corpus/BranchFold/proof.mmd",
+      "sha256": "66bc702eb4116daf4333edcf721c8a22d20a552c112edaad0f23a95d55d8b643"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/BranchFold/report.md",
+      "path": "statechart/scripts/test/lean-corpus/BranchFold/report.md",
+      "sha256": "b7b3813baaa966bffe900382ca8a0c19a61166eae798f7a0b0862d152dbc4caa"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/Clean/Clean.lean",
+      "path": "statechart/scripts/test/lean-corpus/Clean/Clean.lean",
+      "sha256": "53aae0d03209c54a3d221cb237061f10a0471db462c08714cad9b24039925086"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/Clean/expected.exit",
+      "path": "statechart/scripts/test/lean-corpus/Clean/expected.exit",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/Clean/facts.json",
+      "path": "statechart/scripts/test/lean-corpus/Clean/facts.json",
+      "sha256": "6dc559d07add0d4703001a00825c58301d104ca5e4ea22ff8f33956fde3fa518"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/Clean/lemmas.mmd",
+      "path": "statechart/scripts/test/lean-corpus/Clean/lemmas.mmd",
+      "sha256": "0d62d7ad9d629502ba7754986389338cd33628a6d1600cece882ec7ab3cd6ad1"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/Clean/proof.mmd",
+      "path": "statechart/scripts/test/lean-corpus/Clean/proof.mmd",
+      "sha256": "0452d60b29b8392e2b38cf6afbd10654289db3ebb787b8079c1465fa5645c6c8"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/Clean/report.md",
+      "path": "statechart/scripts/test/lean-corpus/Clean/report.md",
+      "sha256": "549810aa2bbdfd4ac72ff3b8f549e485e6466fb658a71336e52bd093f5502103"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/CustomAxiom/CustomAxiom.lean",
+      "path": "statechart/scripts/test/lean-corpus/CustomAxiom/CustomAxiom.lean",
+      "sha256": "dadaea4efce31360a86c6b286bbb93056699441441849549ff9d58c1aeb8858b"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/CustomAxiom/expected.exit",
+      "path": "statechart/scripts/test/lean-corpus/CustomAxiom/expected.exit",
+      "sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/CustomAxiom/facts.json",
+      "path": "statechart/scripts/test/lean-corpus/CustomAxiom/facts.json",
+      "sha256": "a4406ac1604aec18728995821d7e5bea5f6604f819bb8a31d3531a9f2178e709"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/CustomAxiom/lemmas.mmd",
+      "path": "statechart/scripts/test/lean-corpus/CustomAxiom/lemmas.mmd",
+      "sha256": "21b4f82bd00ccfff8ed7732d4ad34b3dc952d105085fc193c43592197e375a90"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/CustomAxiom/proof.mmd",
+      "path": "statechart/scripts/test/lean-corpus/CustomAxiom/proof.mmd",
+      "sha256": "64c2568b90949e5a503a228cf747a1684bb2b1b0e00008280b472eefd4ef8c01"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/CustomAxiom/report.md",
+      "path": "statechart/scripts/test/lean-corpus/CustomAxiom/report.md",
+      "sha256": "250e861134f2c08c1bf69c1c0e3bb69002ac71c90a1c771d46fed38da0db63f3"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/EquationArms/EquationArms.lean",
+      "path": "statechart/scripts/test/lean-corpus/EquationArms/EquationArms.lean",
+      "sha256": "269f41e897aead427f85a963b51d745c660ac2a9820233d60fd2151f563a4919"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/EquationArms/expected.exit",
+      "path": "statechart/scripts/test/lean-corpus/EquationArms/expected.exit",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/EquationArms/facts.json",
+      "path": "statechart/scripts/test/lean-corpus/EquationArms/facts.json",
+      "sha256": "94b51a4730c819a22ec856b43cc2dbd8dac06c7165b23ead0a1d38b2305a6de7"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/EquationArms/lemmas.mmd",
+      "path": "statechart/scripts/test/lean-corpus/EquationArms/lemmas.mmd",
+      "sha256": "23a26d6f947480d8408932343c091af24158f3ed80f9321ff1483fcb148a0edb"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/EquationArms/proof.mmd",
+      "path": "statechart/scripts/test/lean-corpus/EquationArms/proof.mmd",
+      "sha256": "24606913213762943b3f1389da34d84f86a032aeaf452ec0797bcca9aa971d04"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/EquationArms/report.md",
+      "path": "statechart/scripts/test/lean-corpus/EquationArms/report.md",
+      "sha256": "efdf8f59e2de22c6a099f82deeca86e8a5c553011361115b343c2d81e672301d"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/ErrorTactic/ErrorTactic.lean",
+      "path": "statechart/scripts/test/lean-corpus/ErrorTactic/ErrorTactic.lean",
+      "sha256": "d61491532c67098e4034a3c617c6595d0866a61ddd3a6e358ac61eab2170393c"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/ErrorTactic/expected.exit",
+      "path": "statechart/scripts/test/lean-corpus/ErrorTactic/expected.exit",
+      "sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/ErrorTactic/facts.json",
+      "path": "statechart/scripts/test/lean-corpus/ErrorTactic/facts.json",
+      "sha256": "eea7b072dce25abb07d9123ddf50baed523da2e8c7a1b2f6fb691d6447dd070c"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/ErrorTactic/lemmas.mmd",
+      "path": "statechart/scripts/test/lean-corpus/ErrorTactic/lemmas.mmd",
+      "sha256": "5f0374849709cb115bbf10d3a07f168eefb8a01536c37e2d1c614c281e193e05"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/ErrorTactic/proof.mmd",
+      "path": "statechart/scripts/test/lean-corpus/ErrorTactic/proof.mmd",
+      "sha256": "11f365ed65a15db04fe476df46f2916bd4706714e3c58b26382f6a95e4ee9d5c"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/ErrorTactic/report.md",
+      "path": "statechart/scripts/test/lean-corpus/ErrorTactic/report.md",
+      "sha256": "7158dfb17ecf56712e4413f950f79911b0cf931fdaa89830de15db54b42d2b91"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/InlineSubproof/InlineSubproof.lean",
+      "path": "statechart/scripts/test/lean-corpus/InlineSubproof/InlineSubproof.lean",
+      "sha256": "f6ea3ac328fc2878a9a9d5faf06ece1efde91cf4f80104d99df6974002e96c59"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/InlineSubproof/expected.exit",
+      "path": "statechart/scripts/test/lean-corpus/InlineSubproof/expected.exit",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/InlineSubproof/facts.json",
+      "path": "statechart/scripts/test/lean-corpus/InlineSubproof/facts.json",
+      "sha256": "468fed97e7a0c5227a5f4a0eaf9193d42130033e5bca1b34423354708a6c1ab6"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/InlineSubproof/lemmas.mmd",
+      "path": "statechart/scripts/test/lean-corpus/InlineSubproof/lemmas.mmd",
+      "sha256": "23a26d6f947480d8408932343c091af24158f3ed80f9321ff1483fcb148a0edb"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/InlineSubproof/proof.mmd",
+      "path": "statechart/scripts/test/lean-corpus/InlineSubproof/proof.mmd",
+      "sha256": "edbb3aeffbf4ac61006a0185cdd1d957b4e57afdc1174f8cc7d642f6f52fa967"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/InlineSubproof/report.md",
+      "path": "statechart/scripts/test/lean-corpus/InlineSubproof/report.md",
+      "sha256": "9af8f3004d42413eecbda96e2637a3eef3ad415c5327d666c3edad8e31f08afd"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/Mutual/Mutual.lean",
+      "path": "statechart/scripts/test/lean-corpus/Mutual/Mutual.lean",
+      "sha256": "1af31b0a53e7ac75b8cf363cf27ad18818c1ce4e870bd76a1ee2cfe71f01ee2e"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/Mutual/expected.exit",
+      "path": "statechart/scripts/test/lean-corpus/Mutual/expected.exit",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/Mutual/facts.json",
+      "path": "statechart/scripts/test/lean-corpus/Mutual/facts.json",
+      "sha256": "344a485cf2c17282c61fed675db0b4b417ba90682755919583ce9be942913a6e"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/Mutual/lemmas.mmd",
+      "path": "statechart/scripts/test/lean-corpus/Mutual/lemmas.mmd",
+      "sha256": "2f4f33fe078c581a11d0665a5d97c92b324e99356aabdedc2ea0c6c1439af6bf"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/Mutual/proof.mmd",
+      "path": "statechart/scripts/test/lean-corpus/Mutual/proof.mmd",
+      "sha256": "2bf12895f873e729a699b32e31da8352e2575842c7716c4d8f53514976cf461a"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/Mutual/report.md",
+      "path": "statechart/scripts/test/lean-corpus/Mutual/report.md",
+      "sha256": "b67d7a57f4809add4d8e33c1e89d76959af42922afcc77a8d3039d33c0c21d09"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/NativeDecide/NativeDecide.lean",
+      "path": "statechart/scripts/test/lean-corpus/NativeDecide/NativeDecide.lean",
+      "sha256": "54f4b7144282b9a07cd2d789a07b2d3d73219460a03010c5bfbb4920a599665c"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/NativeDecide/expected.exit",
+      "path": "statechart/scripts/test/lean-corpus/NativeDecide/expected.exit",
+      "sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/NativeDecide/facts.json",
+      "path": "statechart/scripts/test/lean-corpus/NativeDecide/facts.json",
+      "sha256": "3a78309d07368054e08ee9f975cf9f97e089f85cfe8c963d89232f94ec7ea916"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/NativeDecide/lemmas.mmd",
+      "path": "statechart/scripts/test/lean-corpus/NativeDecide/lemmas.mmd",
+      "sha256": "8db6b8334ec1b07b0be9f4c71e0e88cb341a8241f7e7af6538ef1ccd595a8370"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/NativeDecide/proof.mmd",
+      "path": "statechart/scripts/test/lean-corpus/NativeDecide/proof.mmd",
+      "sha256": "29a5b6c8065a45016cd31746b3ef78b4f07be0e09c2ec7e53b77786664194c98"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/NativeDecide/report.md",
+      "path": "statechart/scripts/test/lean-corpus/NativeDecide/report.md",
+      "sha256": "a6a5ca2ebb11dd2be54cb411b73eb8c3b355c930a4fc1736e788c54b96d89939"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/TermMode/TermMode.lean",
+      "path": "statechart/scripts/test/lean-corpus/TermMode/TermMode.lean",
+      "sha256": "755cd2fba4d7c25fba68e83b75273cc84207c11302bb0016b8696adf20163164"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/TermMode/expected.exit",
+      "path": "statechart/scripts/test/lean-corpus/TermMode/expected.exit",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/TermMode/facts.json",
+      "path": "statechart/scripts/test/lean-corpus/TermMode/facts.json",
+      "sha256": "1dcdf0d00cb9da6cd2a0e01e4e43a2b1548c83f9d89acf1ed94ed7ab1269b8ff"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/TermMode/lemmas.mmd",
+      "path": "statechart/scripts/test/lean-corpus/TermMode/lemmas.mmd",
+      "sha256": "8d1d4942fe8908637c9baa8974b1f7b69be1adb20660738f9394f7584639b747"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/TermMode/report.md",
+      "path": "statechart/scripts/test/lean-corpus/TermMode/report.md",
+      "sha256": "87b39fc5472c2b9dffca1ab99d63291bf2d89bfe1d18d86d3146d2c977ae4143"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/WithSorry/WithSorry.lean",
+      "path": "statechart/scripts/test/lean-corpus/WithSorry/WithSorry.lean",
+      "sha256": "badd9631cbeb1444946630c24f55b10427714e7c3068a3714001982d3b9ca499"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/WithSorry/expected.exit",
+      "path": "statechart/scripts/test/lean-corpus/WithSorry/expected.exit",
+      "sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/WithSorry/facts.json",
+      "path": "statechart/scripts/test/lean-corpus/WithSorry/facts.json",
+      "sha256": "60eab0c02c3ef3b40bfa5c9150bdd3b884319f1cf40078ba237e8c83586d1690"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/WithSorry/lemmas.mmd",
+      "path": "statechart/scripts/test/lean-corpus/WithSorry/lemmas.mmd",
+      "sha256": "d3bc8088575f93962e55d28c66e0936f4048566e1d855267b635270965a13fd4"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/WithSorry/proof.mmd",
+      "path": "statechart/scripts/test/lean-corpus/WithSorry/proof.mmd",
+      "sha256": "d80609eefe9918bbbdbcde8f2d184c6b599c1ff45d4734e190a1a6d93a1a4fd8"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/WithSorry/report.md",
+      "path": "statechart/scripts/test/lean-corpus/WithSorry/report.md",
+      "sha256": "fcc0e88539c33834c4db59c54851fd92e930f6cf54fe48c3ed4fc62341e4adfe"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-deps.test.ts",
+      "path": "statechart/scripts/test/lean-deps.test.ts",
+      "sha256": "9cd77c18d07ef598642835e45542ade78988b206ecdad5520ffda0bc8e78527f"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-live.test.ts",
+      "path": "statechart/scripts/test/lean-live.test.ts",
+      "sha256": "22dbeea6bbfb9c1c14e077d6c41af0e978ac61526157725472fb037c304b0121"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-render.test.ts",
+      "path": "statechart/scripts/test/lean-render.test.ts",
+      "sha256": "7dc81448fcf93cd6d73b65158813f7e964cd0ddb54faa684572ffd6dfe0a8576"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-steps.test.ts",
+      "path": "statechart/scripts/test/lean-steps.test.ts",
+      "sha256": "0b69522214bef8a7fc7c40f3db13d8e3764498d0aef2ce85ae11056f29766497"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-toolchain-port.test.ts",
+      "path": "statechart/scripts/test/lean-toolchain-port.test.ts",
+      "sha256": "e87ecac7fba4a8c130ee0549faddedc963d664e6cea88487fd59ccc1e4a96fd0"
+    },
+    {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-view.test.ts",
+      "path": "statechart/scripts/test/lean-view.test.ts",
+      "sha256": "a61ac178d51a68ba70cd1d81e7a8c09416f539c04767df6759037b2d72594443"
+    },
+    {
       "source": "plugins/pstack/skills/statechart/scripts/test/messages.test.ts",
       "path": "statechart/scripts/test/messages.test.ts",
       "sha256": "70dc23d0a9c76e9949f052c8f426d35463a1416aca2457d09de544654d0f5721"
@@ -3032,7 +3553,7 @@
     {
       "source": "plugins/pstack/skills/statechart/scripts/test/pipeline.test.ts",
       "path": "statechart/scripts/test/pipeline.test.ts",
-      "sha256": "0f091c3e6e104fd545e113ad437df8d4856618a775073a37d41050ebf663e479"
+      "sha256": "e2f6bc9809abad6036bf9993ab423150e04a4f6e57d0c9d02bddc6099a316803"
     },
     {
       "source": "plugins/pstack/skills/statechart/scripts/test/plain-tlc.test.ts",
@@ -3062,12 +3583,12 @@
     {
       "source": "plugins/pstack/skills/statechart/scripts/worker.ts",
       "path": "statechart/scripts/worker.ts",
-      "sha256": "1f18ed5ef806982e05e8a40fc217e88257700b28b63cb4acbd647872f85f782b"
+      "sha256": "9a2ef071a41d68a93d67b4723558307d09bfbf9ff7c17591d5d797710a589f58"
     },
     {
       "source": "plugins/pstack/skills/swarm/SKILL.md",
       "path": "swarm/UPSTREAM-SKILL.md",
-      "sha256": "54f7b5f9ff50ee13f2a1ce91d30a0ab175f628a836645424dc3d2d4ef8a06296"
+      "sha256": "04e39e0792420db68cc2d50dba256290ebf5f5560ec50066f7af663f78f6c4c3"
     },
     {
       "source": "plugins/pstack/skills/tdd/SKILL.md",
@@ -3122,7 +3643,7 @@
     {
       "source": "plugins/pstack/skills/why/SKILL.md",
       "path": "why/UPSTREAM-SKILL.md",
-      "sha256": "62bcf36fcc2b3a3baaa721e5d975bcc8180cffe75bf2d5769215da5e929341a4"
+      "sha256": "e983db0b32bc1ae87bafbf937b54d166f4f99687e7e20e3dfbce1fa97d6de109"
     }
   ],
   "licenseFiles": [
@@ -3140,7 +3661,7 @@
     },
     {
       "path": "docs/third-party/pstack-claude/NOTICE.md",
-      "sha256": "a6a8c94be64cf7f4149760ca5d552df1afdc93bf190613a405a850d1184853da"
+      "sha256": "dd096b96629b08ebd27fe58676cad19e4a2f0a89a63abf21604a16db60ca97c3"
     },
     {
       "path": "docs/third-party/pstack-claude/NOTICE-skills.md",
@@ -3336,6 +3857,14 @@
     },
     {
       "path": "no-comments/LICENSE-cursor-team-kit",
+      "sha256": "702f5f331b56aff0e33d8c7826df5202559f894145eb70355c6477b55b5bb8a0"
+    },
+    {
+      "path": "no-prose/LICENSE-pstack",
+      "sha256": "5b1faca8cef6b7433b49c812c5e9e04bb1eb73b67171d67729983e0b46b9bb78"
+    },
+    {
+      "path": "no-prose/LICENSE-cursor-team-kit",
       "sha256": "702f5f331b56aff0e33d8c7826df5202559f894145eb70355c6477b55b5bb8a0"
     },
     {
