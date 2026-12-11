@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { HEAVY_JOBS, LIGHT_JOBS } from "../scripts/ci-plan.mjs";
 
 function jobBlocks(source) {
   const jobsSection = source.slice(source.indexOf("\njobs:\n"));
@@ -48,8 +49,6 @@ test("CI pins every third-party action to an immutable commit", () => {
   }
 });
 
-const HEAVY_JOBS = ["test-api", "test-db", "drive"];
-
 test("CI は軽いジョブを1つにまとめ、重いジョブは plan が求めたときだけ動かし、判定を CI result に集める", () => {
   const jobs = jobBlocks(workflow);
   assert.deepEqual(jobs.map(({ name }) => name), ["plan", "check", "test-api", "drive", "test-db", "result"]);
@@ -74,7 +73,10 @@ test("CI は軽いジョブを1つにまとめ、重いジョブは plan が求�
 
   const result = job("result");
   assert.match(result, /name: CI result\n/u);
-  assert.match(result, /needs: \[plan, check, test-api, test-db, drive\]\n/u);
+  const needs = /needs: \[([a-z, -]+)\]\n/u.exec(result);
+  assert.ok(needs, "result は needs を一覧で持つ");
+  assert.deepEqual(new Set(needs[1].split(", ")), new Set([...LIGHT_JOBS, ...HEAVY_JOBS]), "CI result の needs は ci-plan.mjs の判定対象と一致させる");
+  assert.deepEqual(new Set(jobs.map(({ name }) => name).filter((name) => name !== "result")), new Set([...LIGHT_JOBS, ...HEAVY_JOBS]), "ジョブを足したら判定対象にも足す");
   assert.match(result, /if: always\(\) && github\.event\.pull_request\.draft == false\n/u);
   assert.match(result, /CI_NEEDS: \$\{\{ toJSON\(needs\) \}\}\n/u);
   assert.match(result, /CI_HEAVY_REQUIRED: \$\{\{ needs\.plan\.outputs\.heavy-required \}\}\n/u);
@@ -91,11 +93,16 @@ test("plan は PR のマージコミットの差分とイベントから重い�
   assert.doesNotMatch(plan, /pnpm install/u);
 });
 
-test("full-ci ラベルを付けたときと ready_for_review でも CI が始まる", () => {
+test("full-ci ラベルを付けたときと ready_for_review でも CI が始まり、ほかのラベルでは進行中の実行を取り消さない", () => {
   assert.match(workflow, /types: \[opened, synchronize, reopened, ready_for_review, labeled\]\n/u);
+  assert.match(workflow, /cancel-in-progress: true\n/u);
+  assert.match(
+    workflow,
+    /group: ci-\$\{\{ github\.workflow \}\}-\$\{\{ github\.event\.pull_request\.number \}\}\$\{\{ github\.event\.action == 'labeled' && github\.event\.label\.name != 'full-ci' && format\('-label-\{0\}', github\.run_id\) \|\| '' \}\}\n/u,
+  );
 });
 
-test("only the root test job fetches full history for the Phase 0 evidence checks", () => {
+test("完全履歴は Phase 0 証跡の検査を回す check ジョブだけが取得する", () => {
   for (const { name, body } of jobBlocks(workflow)) {
     if (name === "check") assert.match(body, /fetch-depth: 0/u);
     else assert.doesNotMatch(body, /fetch-depth: 0/u, name);

@@ -36,6 +36,10 @@ PR本文には対応する Linear イシュー ID（例 `HIRANO-123`）を書き
 - 「CI 緑」は、最新のコミットで `CI result` が成功していることを指す。重いジョブが要るのに動いていないとき、`CI result` は `full-ci` ラベルを求めて失敗する。軽いジョブだけでは緑にならない。
 - 途中の push では軽いジョブだけが動き、`CI result` は赤になる。マージの前に `full-ci` ラベルを付けると、そのコミットで重いジョブが動く。ラベルを付けたあとの push では毎回重いジョブも動く。draft を外したときも一度動く。
 - 文書だけの変更（`docs/` と `.md`。ただし `docs/harness/`、`.agents/`、`.claude/` は重いジョブが読むので除く）では重いジョブは要らず、軽いジョブが成功すれば `CI result` は緑になる。`.md` を読むハーネスの検査と Root tests は軽いジョブで毎回動く。
+- `paths-ignore` は使わない。文書だけの PR で `CI result` そのものが作られず、必須チェックにしたときに Pending のまま残るうえ、`.md` を読む検査も外れるため。
+- `CI result` が `full-ci` ラベルを求めて失敗しているだけなら、コードを直さずラベルを付ける。
+- `full-ci` 以外のラベルを付けても CI は1回走る（進行中の実行は取り消さない）。`full-ci` が付いている PR では重いジョブも走り直す。
+- 判定は PR 側の `scripts/ci-plan.mjs` と `.github/workflows/ci.yml` で決まる。この2つを変える PR は、レビューで判定の条件が弱まっていないかを確かめる。
 - main にブランチ保護と ruleset は設定されていない（2026-12-12 JST に `GET branches/main` で `protected: false`、`GET rulesets` で `[]` を確認）。必須チェックを設定するなら `CI result` だけを指定すれば足りる。設定の変更は人間が決める。
 
 ## レビュー

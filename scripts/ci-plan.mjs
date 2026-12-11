@@ -5,12 +5,12 @@ import { pathToFileURL } from "node:url";
 
 export const FULL_CI_LABEL = "full-ci";
 export const HEAVY_JOBS = ["test-api", "test-db", "drive"];
-const LIGHT_JOBS = ["plan", "check"];
+export const LIGHT_JOBS = ["plan", "check"];
 const HEAVY_READ_PREFIXES = ["docs/harness/", ".agents/", ".claude/"];
 
 function isProse(file) {
   if (HEAVY_READ_PREFIXES.some((prefix) => file.startsWith(prefix))) return false;
-  return file.startsWith("docs/") || file.endsWith(".md");
+  return file.startsWith("docs/") || file.toLowerCase().endsWith(".md");
 }
 
 export function requiresHeavy(changedFiles) {
@@ -26,13 +26,14 @@ export function planRun({ changedFiles, action, labels }) {
 export function judgeResult({ needs, heavyRequired }) {
   const problems = [];
   const resultOf = (job) => needs[job]?.result ?? "missing";
-  for (const job of LIGHT_JOBS) {
+  const otherJobs = Object.keys(needs).filter((job) => !HEAVY_JOBS.includes(job));
+  for (const job of new Set([...LIGHT_JOBS, ...otherJobs])) {
     if (resultOf(job) !== "success") problems.push(`${job}: ${resultOf(job)}`);
   }
   const heavyResults = HEAVY_JOBS.map((job) => [job, resultOf(job)]);
   if (!heavyRequired) {
     for (const [job, result] of heavyResults) {
-      if (result !== "success" && result !== "skipped") problems.push(`${job}: ${result}`);
+      if (result !== "skipped") problems.push(`${job}: ${result}`);
     }
     return problems;
   }
@@ -47,7 +48,7 @@ export function judgeResult({ needs, heavyRequired }) {
 }
 
 function changedFilesOfMergeCommit() {
-  return execFileSync("git", ["diff", "--name-only", "HEAD^1", "HEAD"], { encoding: "utf8" })
+  return execFileSync("git", ["-c", "core.quotePath=false", "diff", "--name-only", "--no-renames", "HEAD^1", "HEAD"], { encoding: "utf8" })
     .split("\n")
     .filter((line) => line !== "");
 }
@@ -77,7 +78,7 @@ function result() {
   process.exitCode = 1;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const commands = { plan, result };
   const command = commands[process.argv[2]];
   if (!command) {

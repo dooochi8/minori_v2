@@ -1,17 +1,17 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { FULL_CI_LABEL, judgeResult, planRun, requiresHeavy } from "../scripts/ci-plan.mjs";
+import { FULL_CI_LABEL, HEAVY_JOBS, judgeResult, planRun, requiresHeavy } from "../scripts/ci-plan.mjs";
 
 const script = fileURLToPath(new URL("../scripts/ci-plan.mjs", import.meta.url));
 
 test("文書だけの変更は重いジョブを要らないとし、重いジョブが読む文書とコードの変更は要るとする", () => {
   assert.equal(requiresHeavy(["README.md", "docs/github.md", "docs/requirements/v0.7/README.md", "apps/api/README.md", "AGENTS.md", "CLAUDE.md"]), false);
-  assert.equal(requiresHeavy(["docs/requirements/v0.7/04-api-contract.yaml"]), false);
+  assert.equal(requiresHeavy(["docs/requirements/v0.7/04-api-contract.yaml", "docs/NOTES.MD"]), false);
   for (const file of [
     "apps/api/src/index.ts",
     ".github/workflows/ci.yml",
@@ -69,6 +69,16 @@ test("計画のジョブが失敗したら、重いジョブの要否によら�
   assert.ok(problems.some((problem) => problem.includes("plan")));
 });
 
+test("判定対象の一覧にないジョブが needs にあれば、成功を求める", () => {
+  const problems = judgeResult({ needs: { plan: success, check: success, ...heavySkipped, extra: { result: "failure" } }, heavyRequired: false });
+  assert.ok(problems.some((problem) => problem.includes("extra")));
+});
+
+test("文書だけの変更で重いジョブが動いたら、計画と食い違うので失敗にする", () => {
+  const problems = judgeResult({ needs: { plan: success, check: success, ...heavySuccess }, heavyRequired: false });
+  assert.equal(problems.length, HEAVY_JOBS.length);
+});
+
 test("needs に判定対象のジョブが欠けていたら失敗にする", () => {
   const problems = judgeResult({ needs: { plan: success, check: success }, heavyRequired: true });
   assert.ok(problems.some((problem) => problem.includes("test-api")));
@@ -112,6 +122,41 @@ test("plan は直前のコミットとの差分とイベントから GITHUB_OUTP
       env: { ...process.env, GITHUB_EVENT_PATH: eventPath, GITHUB_OUTPUT: outputPath },
     });
     assert.equal(await readFile(outputPath, "utf8"), "heavy-required=true\nrun-heavy=true\n");
+  });
+});
+
+test("plan は移動元も変更として数え、重いジョブが読む文書を docs/ の外へ移す変更を文書だけと見なさない", async () => {
+  await withRepository(async ({ directory, git }) => {
+    await mkdir(path.join(directory, "docs/harness/state-charts"), { recursive: true });
+    await writeFile(path.join(directory, "docs/harness/state-charts/invitation.md"), "stateDiagram-v2\n  [*] --> Pending\n");
+    git("add", ".");
+    git("commit", "--quiet", "-m", "chart");
+    git("mv", "docs/harness/state-charts/invitation.md", "docs/invitation.md");
+    git("commit", "--quiet", "-m", "move");
+    const eventPath = path.join(directory, "event.json");
+    const outputPath = path.join(directory, "output.txt");
+    await writeFile(eventPath, JSON.stringify({ action: "synchronize", pull_request: { labels: [] } }));
+    execFileSync(process.execPath, [script, "plan"], {
+      cwd: directory,
+      env: { ...process.env, GITHUB_EVENT_PATH: eventPath, GITHUB_OUTPUT: outputPath },
+    });
+    assert.equal(await readFile(outputPath, "utf8"), "heavy-required=true\nrun-heavy=false\n");
+  });
+});
+
+test("plan は日本語のファイル名もそのまま判定する", async () => {
+  await withRepository(async ({ directory, git }) => {
+    await writeFile(path.join(directory, "メモ.md"), "m\n");
+    git("add", ".");
+    git("commit", "--quiet", "-m", "japanese");
+    const eventPath = path.join(directory, "event.json");
+    const outputPath = path.join(directory, "output.txt");
+    await writeFile(eventPath, JSON.stringify({ action: "synchronize", pull_request: { labels: [] } }));
+    execFileSync(process.execPath, [script, "plan"], {
+      cwd: directory,
+      env: { ...process.env, GITHUB_EVENT_PATH: eventPath, GITHUB_OUTPUT: outputPath },
+    });
+    assert.equal(await readFile(outputPath, "utf8"), "heavy-required=false\nrun-heavy=false\n");
   });
 });
 
