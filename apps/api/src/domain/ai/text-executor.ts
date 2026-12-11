@@ -1,4 +1,4 @@
-import { TEXT_CONTENT_MAX_BYTES, TEXT_FEATURE_IDS } from "@minori/contracts";
+import { TEXT_CONTENT_MAX_BYTES, type TextRunFeatureId } from "@minori/contracts";
 import { executeGeki } from "./geki-run.js";
 import { executeMailReply } from "./mail-run.js";
 import { executeSeisaku } from "./seisaku-run.js";
@@ -6,11 +6,7 @@ import { executeYouroku } from "./youroku-run.js";
 import type { FailedOutcomeCode } from "./outcome.js";
 import { normalizeProviderResult, PROVIDER_PERMANENT_ERROR_CODES, REPAIRABLE_FAILURE_REASONS, type ProviderAcceptanceUnknownCode, type ProviderAdapter, type ProviderRefusalCode, type ProviderResult } from "./provider.js";
 
-export const TEXT_RUN_FEATURE_IDS = [...TEXT_FEATURE_IDS, "geki"] as const;
-export type TextRunFeatureId = (typeof TEXT_RUN_FEATURE_IDS)[number];
-export function isTextRunFeatureId(value: unknown): value is TextRunFeatureId {
-  return typeof value === "string" && TEXT_RUN_FEATURE_IDS.some((id) => id === value);
-}
+export { isTextRunFeatureId, TEXT_RUN_FEATURE_IDS, type TextRunFeatureId } from "@minori/contracts";
 type TextRunResult =
   | { readonly kind: "completed" }
   | { readonly kind: "empty" }

@@ -217,7 +217,7 @@ test("合成モードの入口は構文が正しく、外部へ送らず、受�
   assert.match(source, /verify-app-synthetic/u);
   assert.doesNotMatch(source, /\bfetch\(\s*["'`]http/u);
   assert.doesNotMatch(source, /API_KEY|SECRET|process\.env/u);
-  assert.deepEqual(SYNTHETIC_FEATURES, ["mail", "seisaku", "youroku"]);
+  assert.deepEqual(SYNTHETIC_FEATURES, ["mail", "seisaku", "youroku", "geki"]);
 });
 
 test("受信箱の読み取りは種類を限定し、宛先をエスケープして最新の1件だけを返す", () => {
@@ -247,7 +247,7 @@ test("証跡のURLは確認Tokenを残さない", () => {
 });
 
 test("合成モードが必要なシナリオは、通常の run では理由を示して止まる", async () => {
-  for (const name of ["auth-verify-email", "garden-invitation-accept", "garden-invitation-manage", "ai-mail-generate", "ai-mail-regenerate", "ai-mail-source-import", "ai-seisaku-regenerate", "ai-youroku-regenerate"]) {
+  for (const name of ["auth-verify-email", "garden-invitation-accept", "garden-invitation-manage", "ai-mail-generate", "ai-mail-regenerate", "ai-mail-source-import", "ai-seisaku-regenerate", "ai-youroku-regenerate", "ai-geki-generate"]) {
     const scenario = await import(pathToFileURL(path.join(repositoryRoot, scenariosDirectory, `${name}.mjs`)).href);
     await assert.rejects(
       scenario.default({ run: { synthetic: false, seeded: [] }, expect: (condition, message) => { if (!condition) throw new Error(message); } }),
