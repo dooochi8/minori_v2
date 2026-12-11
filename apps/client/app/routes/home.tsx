@@ -41,9 +41,10 @@ export default function Home() {
   const favorites = useHomeFavorites(identity);
   const aiStatus = homeAiStatus(orderHomeApps(AI_APPS, favorites.favorites), features.state, gardens.state.kind);
   const focusAfterReorder = useRef<{ id: Core6FeatureId; control: FavoriteControl } | null>(null);
-  useFocusOnChange(favorites.favorites.join(","), () => {
+  const favoritesSaving = favorites.state.kind === "ready" && favorites.state.saving;
+  useFocusOnChange(`${favorites.favorites.join(",")}|${String(favoritesSaving)}`, () => {
     const target = focusAfterReorder.current;
-    focusAfterReorder.current = null;
+    if (!favoritesSaving) focusAfterReorder.current = null;
     return target === null ? null : document.getElementById(favoriteControlId(target.id, target.control));
   });
   const toggleFavorite = (id: Core6FeatureId) => {

@@ -3,6 +3,7 @@ import { Hono, type Context } from "hono";
 
 import { readHomeAppPreferences, saveHomeAppPreferences } from "../../domain/preferences/home-apps.js";
 import type { VerifiedSession, VerifiedSessionResolver } from "../../session-state.js";
+import { hasIdempotencyKeyShape } from "../request-body.js";
 
 type AppEnvironment = { Bindings: CloudflareBindings };
 
@@ -14,7 +15,6 @@ export interface PreferencesRouterOptions {
 }
 
 const HOME_APPS_PATH = "/user-preferences/home-apps";
-const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{15,127}$/u;
 const NO_STORE = { "cache-control": "no-store", pragma: "no-cache" } as const;
 
 const REJECTION_MESSAGES: Readonly<Record<HomeAppPreferencesRejection, string>> = {
@@ -66,7 +66,7 @@ export function createPreferencesRouter(options: PreferencesRouterOptions) {
       if (!options.isTrustedOrigin(context.req.raw, context.env)) {
         return errorResponse(context, 403, "UNTRUSTED_ORIGIN", "この送信元からは変更できません。");
       }
-      if (!IDEMPOTENCY_KEY_PATTERN.test(context.req.header("Idempotency-Key") ?? "")) {
+      if (!hasIdempotencyKeyShape(context.req.header("Idempotency-Key"))) {
         return errorResponse(context, 400, "INVALID_REQUEST", "Idempotency-Key を確認してください。");
       }
       const session = await resolveSession(context, options);

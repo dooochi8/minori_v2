@@ -1,8 +1,4 @@
-import {
-  HOME_APP_PREFERENCES_PATH,
-  validateFavoriteAppIds,
-  type Core6FeatureId,
-} from "@minori/contracts";
+import { HOME_APP_PREFERENCES_PATH, isCore6FeatureId, type Core6FeatureId } from "@minori/contracts";
 
 import { readBoundedJson } from "../bounded-json.js";
 
@@ -20,9 +16,8 @@ type PreferencesRequest = (input: RequestInfo | URL, init?: RequestInit) => Prom
 const LIMITS = { maxBytes: 4 * 1024, tooLargeError: "HOME_PREFERENCES_RESPONSE_TOO_LARGE", missingBodyError: "HOME_PREFERENCES_RESPONSE_MISSING" };
 
 export function orderHomeApps<A extends { readonly id: Core6FeatureId }>(apps: readonly A[], favorites: FavoriteAppIds): readonly A[] {
-  const rank = new Map(favorites.map((id, index) => [id, index]));
-  const favored = apps.filter((app) => rank.has(app.id)).sort((left, right) => (rank.get(left.id) ?? 0) - (rank.get(right.id) ?? 0));
-  return [...favored, ...apps.filter((app) => !rank.has(app.id))];
+  const favored = favorites.flatMap((id) => apps.filter((app) => app.id === id));
+  return [...favored, ...apps.filter((app) => !favorites.includes(app.id))];
 }
 
 export function toggleFavorite(favorites: FavoriteAppIds, id: Core6FeatureId): FavoriteAppIds {
@@ -39,9 +34,9 @@ export function moveFavorite(favorites: FavoriteAppIds, id: Core6FeatureId, dire
 }
 
 function parseFavorites(body: unknown): FavoriteAppIds | null {
-  if (typeof body !== "object" || body === null || !("favorite_app_ids" in body)) return null;
-  const validation = validateFavoriteAppIds(body.favorite_app_ids);
-  return validation.ok ? validation.value.favorite_app_ids : null;
+  if (typeof body !== "object" || body === null || !("favorite_app_ids" in body) || !Array.isArray(body.favorite_app_ids)) return null;
+  const entries: readonly unknown[] = body.favorite_app_ids;
+  return [...new Set(entries.filter(isCore6FeatureId))];
 }
 
 async function send(request: PreferencesRequest, init: RequestInit, signal?: AbortSignal): Promise<HomeFavoritesResult> {
@@ -61,10 +56,10 @@ export function fetchHomeFavorites(signal: AbortSignal, request: PreferencesRequ
   return send(request, { method: "GET" }, signal);
 }
 
-export function saveHomeFavorites(favorites: FavoriteAppIds, idempotencyKey: string, request: PreferencesRequest = fetch): Promise<HomeFavoritesResult> {
+export function saveHomeFavorites(favorites: FavoriteAppIds, idempotencyKey: string, signal: AbortSignal, request: PreferencesRequest = fetch): Promise<HomeFavoritesResult> {
   return send(request, {
     method: "PUT",
     headers: { "idempotency-key": idempotencyKey, "content-type": "application/json" },
     body: JSON.stringify({ favorite_app_ids: favorites }),
-  });
+  }, signal);
 }

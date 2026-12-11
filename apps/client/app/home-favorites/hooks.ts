@@ -1,7 +1,7 @@
 import type { Core6FeatureId } from "@minori/contracts";
 
+import { useKeyedAbortScope } from "../platform/use-abort-scope.js";
 import { useHandlerState } from "../platform/use-handler-state.js";
-import { useIsMounted } from "../platform/use-is-mounted.js";
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import { useLatest } from "../platform/use-latest.js";
 import {
@@ -31,7 +31,7 @@ export function useHomeFavorites(options: {
   const stored = useHandlerState<ScopedState | null>(null);
   const record = stored.value;
   const onUnauthorized = useLatest(options.onUnauthorized);
-  const isMounted = useIsMounted();
+  const saves = useKeyedAbortScope(JSON.stringify(scope));
 
   useKeyedSubscription(JSON.stringify(scope), (signal) => {
     if (scope === null) return;
@@ -53,13 +53,15 @@ export function useHomeFavorites(options: {
     if (scope === null || current?.scope !== scope || current.state.kind !== "ready" || current.state.saving) return;
     const previous = current.state.favorites;
     stored.set({ scope, state: { kind: "ready", favorites: next, saving: true, saveFailed: false } });
-    void saveHomeFavorites(next, crypto.randomUUID()).then((result) => {
-      if (!isMounted() || stored.latest.current?.scope !== scope) return;
+    const controller = saves.renew();
+    void saveHomeFavorites(next, crypto.randomUUID(), controller.signal).then((result) => {
+      saves.release(controller);
+      if (controller.signal.aborted || stored.latest.current?.scope !== scope) return;
       if (result.kind === "unauthorized") onUnauthorized.current();
       stored.set(result.kind === "ready"
         ? { scope, state: { kind: "ready", favorites: result.favorites, saving: false, saveFailed: false } }
         : { scope, state: { kind: "ready", favorites: previous, saving: false, saveFailed: true } });
-    });
+    }).catch((error: unknown) => { if (!controller.signal.aborted) throw error; });
   };
 
   return {

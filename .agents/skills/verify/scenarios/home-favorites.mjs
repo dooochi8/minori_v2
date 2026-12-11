@@ -24,7 +24,7 @@ export default async function homeFavorites({ page, step, login, account, option
   if (await comingSoon.getByRole("button", { name: "準備中" }).count() > 0) {
     expect(await comingSoon.getByRole("button", { name: "準備中" }).isDisabled(), "準備中のAppは押せないまま");
   }
-  await step("home › ボタン「お気に入りに追加」で劇脚本メーカー・指導要録を先頭へ", { screen: "home", fullPage: false });
+  await step("home › ボタン「お気に入り」で劇脚本メーカー・指導要録を先頭へ", { screen: "home", fullPage: false });
 
   await page.getByRole("button", { name: "指導要録を前へ移動" }).focus();
   await page.keyboard.press("Enter");
@@ -34,6 +34,18 @@ export default async function homeFavorites({ page, step, login, account, option
   const reordered = await cardNames(page);
   expect(reordered[0] === "指導要録" && reordered[1] === "劇脚本メーカー", `キーボードで並べ替えられるはず: ${reordered.join("、")}`);
   await step("home › キーボードで「指導要録を前へ移動」→ 指導要録が先頭", { screen: "home", fullPage: false });
+
+  await page.route("**/api/v1/user-preferences/home-apps", (route) =>
+    route.request().method() === "PUT" ? route.fulfill({ status: 503, json: { code: "PREFERENCES_UNAVAILABLE", message: "x" } }) : route.fallback());
+  await page.getByRole("button", { name: "劇脚本メーカーを前へ移動" }).focus();
+  await page.keyboard.press("Enter");
+  await page.getByText("お気に入りを保存できませんでした。もう一度お試しください。").waitFor();
+  const restored = await cardNames(page);
+  expect(restored.slice(0, 2).join("、") === "指導要録、劇脚本メーカー", `保存に失敗したら元の並びに戻るはず: ${restored.join("、")}`);
+  const focusedAfterFailure = await page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+  expect(focusedAfterFailure === "劇脚本メーカーを前へ移動", `元に戻したあともフォーカスが同じボタンに残るはず: ${focusedAfterFailure}`);
+  await step("home › 保存の失敗（PUT を 503 に差し替え）→ 元の並びに戻して知らせる", { screen: "home", fullPage: false });
+  await page.unroute("**/api/v1/user-preferences/home-apps");
 
   await page.reload();
   await page.getByRole("button", { name: "指導要録をお気に入り", pressed: true }).waitFor();

@@ -28,11 +28,12 @@ export function FavoriteControls(props: {
   readonly onMove: (id: Core6FeatureId, direction: MoveDirection) => void;
 }) {
   const { app, favorites, state } = props;
-  if (state.kind !== "ready") return null;
+  if (state.kind === "failed") return null;
+  const busy = state.kind !== "ready" || state.saving;
   const index = favorites.indexOf(app.id);
   const favorite = index >= 0;
   const blocked = (direction: MoveDirection) =>
-    state.saving || (direction === "earlier" ? index <= 0 : index >= favorites.length - 1);
+    busy || (direction === "earlier" ? index <= 0 : index >= favorites.length - 1);
   return (
     <div className="home-favorite">
       <button
@@ -40,12 +41,12 @@ export function FavoriteControls(props: {
         id={favoriteControlId(app.id, "toggle")}
         className="home-favorite__toggle"
         aria-pressed={favorite}
-        aria-disabled={state.saving}
+        aria-disabled={busy}
         aria-label={`${app.name}をお気に入り`}
-        onClick={() => { if (!state.saving) props.onToggle(app.id); }}
+        onClick={() => { if (!busy) props.onToggle(app.id); }}
       >
         <span aria-hidden="true">{favorite ? "★" : "☆"}</span>
-        {favorite ? "お気に入り" : "お気に入りに追加"}
+        お気に入り
       </button>
       {favorite ? (
         <div className="home-favorite__order" role="group" aria-label={`${app.name}の並び順`}>

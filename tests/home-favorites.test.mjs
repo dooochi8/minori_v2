@@ -34,25 +34,25 @@ test("追加は末尾に足し、解除は外し、並べ替えは隣と入れ�
   assert.equal(model.moveFavorite(favorites, "illust", "later"), favorites);
 });
 
-test("取得と保存は契約の形だけを受け取り、壊れた応答や知らないAppは失敗にする", async () => {
+test("取得は知らないAppと重複を除いて受け取り、壊れた応答は失敗にする", async () => {
   const calls = [];
   const respond = (response) => async (input, init) => { calls.push({ input: String(input), init }); return response; };
   const signal = new AbortController().signal;
 
   assert.deepEqual(await model.fetchHomeFavorites(signal, respond(Response.json({ favorite_app_ids: ["youroku"], updated_at: null }))), { kind: "ready", favorites: ["youroku"] });
   assert.equal(calls[0].input, PATH);
-  assert.deepEqual(await model.fetchHomeFavorites(signal, respond(Response.json({ favorite_app_ids: ["unknown"] }))), { kind: "failed" });
-  assert.deepEqual(await model.fetchHomeFavorites(signal, respond(Response.json({ favorite_app_ids: ["mail", "mail"] }))), { kind: "failed" });
+  assert.deepEqual(await model.fetchHomeFavorites(signal, respond(Response.json({ favorite_app_ids: ["future-app", "mail", "mail"] }))), { kind: "ready", favorites: ["mail"] });
+  assert.deepEqual(await model.fetchHomeFavorites(signal, respond(Response.json({ favorite_app_ids: "mail" }))), { kind: "failed" });
   assert.deepEqual(await model.fetchHomeFavorites(signal, respond(new Response("{}", { status: 401 }))), { kind: "unauthorized" });
   assert.deepEqual(await model.fetchHomeFavorites(signal, async () => { throw new TypeError("offline"); }), { kind: "failed" });
 
   calls.length = 0;
-  const saved = await model.saveHomeFavorites(["mail", "geki"], "home-favorites-key-0001", respond(Response.json({ favorite_app_ids: ["mail", "geki"], updated_at: "2026-12-12T00:00:00.000Z" })));
+  const saved = await model.saveHomeFavorites(["mail", "geki"], "home-favorites-key-0001", signal, respond(Response.json({ favorite_app_ids: ["mail", "geki"], updated_at: "2026-12-12T00:00:00.000Z" })));
   assert.deepEqual(saved, { kind: "ready", favorites: ["mail", "geki"] });
   assert.equal(calls[0].init.method, "PUT");
   assert.equal(calls[0].init.headers["idempotency-key"], "home-favorites-key-0001");
   assert.deepEqual(JSON.parse(calls[0].init.body), { favorite_app_ids: ["mail", "geki"] });
-  assert.deepEqual(await model.saveHomeFavorites(["mail"], "home-favorites-key-0002", respond(Response.json({ code: "INVALID_HOME_APP_PREFERENCES" }, { status: 400 }))), { kind: "failed" });
+  assert.deepEqual(await model.saveHomeFavorites(["mail"], "home-favorites-key-0002", signal, respond(Response.json({ code: "INVALID_HOME_APP_PREFERENCES" }, { status: 400 }))), { kind: "failed" });
 });
 
 function server() {
@@ -70,12 +70,14 @@ async function mount(props) {
   document.body.appendChild(container);
   const root = createRoot(container);
   let latest = null;
-  function Probe(next) {
-    latest = useHomeFavorites(next);
+  const report = (next) => { latest = next; };
+  function Probe({ report: publish, ...next }) {
+    publish(useHomeFavorites(next));
     return null;
   }
-  await act(async () => { root.render(createElement(Probe, props)); });
-  return { current: () => latest, unmount: () => act(async () => root.unmount()) };
+  const render = async (next) => { await act(async () => { root.render(createElement(Probe, { report, ...next })); }); };
+  await render(props);
+  return { render, current: () => latest, unmount: () => act(async () => root.unmount()) };
 }
 
 const settle = async (entry, response) => { await act(async () => { entry.resolve(response); }); };
@@ -131,6 +133,23 @@ test("保存に失敗したら元の並びに戻して知らせ、ログイン�
   await view.unmount();
 });
 
+test("保存中に利用者が替わったら保存を打ち切り、古い応答で新しい利用者の並びを書き換えない", async (t) => {
+  const fake = server();
+  t.after(fake.restore);
+  const view = await mount({ enabled: true, identityKey: "user-d", onUnauthorized: () => {} });
+  await settle(fake.pending.shift(), body(["mail"]));
+  await act(async () => { view.current().toggle("geki"); });
+  const put = fake.pending.shift();
+  assert.equal(put.init.signal.aborted, false);
+
+  await view.render({ enabled: true, identityKey: "user-e", onUnauthorized: () => {} });
+  assert.equal(put.init.signal.aborted, true);
+  assert.deepEqual(view.current().state, { kind: "loading" });
+  await settle(fake.pending.shift(), body(["illust"]));
+  assert.deepEqual(view.current().favorites, ["illust"]);
+  await view.unmount();
+});
+
 test("読み込みに失敗したら、お気に入りなしのいつもの並びで操作を出さない", async (t) => {
   const fake = server();
   t.after(fake.restore);
@@ -149,12 +168,13 @@ const { FavoriteControls, HomeFavoritesStatus } = await import("../apps/client/d
 const controls = (app, favorites, state = { kind: "ready", favorites, saving: false, saveFailed: false }) =>
   renderToStaticMarkup(createElement(FavoriteControls, { app, favorites, state, onToggle: () => {}, onMove: () => {} }));
 
-test("お気に入りの切り替えは押下状態を読み上げ、並べ替えは端と保存中に押せない表示にする", () => {
+test("お気に入りの切り替えは見える文言を名前に含めて押下状態を読み上げ、読み込み中・保存中・端では押せない表示にする", () => {
   const mail = { id: "mail", name: "メール返信" };
   const geki = { id: "geki", name: "劇脚本メーカー" };
   const off = controls(mail, []);
-  assert.match(off, /aria-pressed="false"/u);
-  assert.match(off, /aria-label="メール返信をお気に入り"/u);
+  assert.match(off, /aria-pressed="false" aria-disabled="false" aria-label="メール返信をお気に入り"/u);
+  assert.match(off, /☆<\/span>お気に入り<\/button>/u);
+  assert.match(controls(mail, ["mail"]), /★<\/span>お気に入り<\/button>/u);
   assert.doesNotMatch(off, /並び順/u);
 
   const first = controls(mail, ["mail", "geki"]);
@@ -167,7 +187,7 @@ test("お気に入りの切り替えは押下状態を読み上げ、並べ替�
 
   const saving = controls(geki, ["mail", "geki"], { kind: "ready", favorites: ["mail", "geki"], saving: true, saveFailed: false });
   assert.doesNotMatch(saving, /aria-disabled="false"/u);
-  assert.equal(controls(mail, [], { kind: "loading" }), "");
+  assert.match(controls(mail, [], { kind: "loading" }), /aria-pressed="false" aria-disabled="true" aria-label="メール返信をお気に入り"/u);
   assert.equal(controls(mail, [], { kind: "failed" }), "");
 });
 

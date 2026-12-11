@@ -1733,7 +1733,7 @@ paths:
     put:
       operationId: saveHomeAppPreferences
       summary: ホームのAppのお気に入りと並びを保存する
-      description: お気に入りのAppのIDを先頭からの並び順で丸ごと置き換える。空配列はお気に入りなし。本人の設定だけを書き換え、他人の設定は書けない。存在しないAppのIDや重複は400 INVALID_HOME_APP_PREFERENCES。準備中・利用不可のAppもお気に入りにできる（表示上は押せないまま）。最後に保存した内容が勝つ（REQ-UX-02、CR-017）。
+      description: お気に入りのAppのIDを先頭からの並び順で丸ごと置き換える。空配列はお気に入りなし。本人の設定だけを書き換え、他人の設定は書けない。存在しないAppのIDや重複は400 INVALID_HOME_APP_PREFERENCES。準備中・利用不可のAppもお気に入りにできる（表示上は押せないまま）。丸ごと置き換えるので再送しても結果は同じで、Idempotency-Keyは形だけを確かめ、キーの保存と別payloadの409判定は行わない。最後に保存した内容が勝つ（REQ-UX-02、CR-017）。
       responses:
         '200':
           description: 成功
