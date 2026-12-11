@@ -107,10 +107,11 @@ class ExportSection<T> {
     private readonly decode: (row: Row) => T,
   ) {}
 
-  accept(result: D1Result | undefined): void {
+  accept(result: D1Result | undefined): number {
     const decoded = rows(result);
     if (decoded.length > EXPORT_MAX_SECTION_ROWS) fail("EXPORT_TOO_LARGE");
     this.decoded = decoded.map(this.decode);
+    return decoded.reduce((total, row) => total + integer(row, "export_text_bytes"), 0);
   }
 
   get rows(): readonly T[] {
@@ -122,7 +123,7 @@ interface SectionReader {
   readonly query: SqlFragment;
   readonly order: string;
   readonly textBytes: string;
-  accept(result: D1Result | undefined): void;
+  accept(result: D1Result | undefined): number;
 }
 
 function text(row: Row, column: string): string {
@@ -413,19 +414,21 @@ export class ExportService {
       this.database,
       sql`SELECT COUNT(*) AS row_count, COALESCE(SUM(${staticSql(section.textBytes)}), 0) AS text_bytes FROM (${section.query})`,
     )));
-    let totalBytes = 0;
+    let measuredBytes = 0;
     for (const result of sizes) {
       const [size] = rows(result);
       if (size === undefined) fail("EXPORT_UNAVAILABLE");
       if (integer(size, "row_count") > EXPORT_MAX_SECTION_ROWS) fail("EXPORT_TOO_LARGE");
-      totalBytes += integer(size, "text_bytes");
+      measuredBytes += integer(size, "text_bytes");
     }
-    if (totalBytes > EXPORT_MAX_TEXT_BYTES) fail("EXPORT_TOO_LARGE");
+    if (measuredBytes > EXPORT_MAX_TEXT_BYTES) fail("EXPORT_TOO_LARGE");
     const results = await this.guardedBatch(authorization, sections.map((section) => prepareSql(
       this.database,
-      sql`SELECT * FROM (${section.query}) ORDER BY ${staticSql(section.order)} LIMIT ${EXPORT_MAX_SECTION_ROWS + 1}`,
+      sql`SELECT *, COALESCE(${staticSql(section.textBytes)}, 0) AS export_text_bytes FROM (${section.query})
+        ORDER BY ${staticSql(section.order)} LIMIT ${EXPORT_MAX_SECTION_ROWS + 1}`,
     )));
-    sections.forEach((section, index) => section.accept(results[index]));
+    const fetchedBytes = sections.reduce((total, section, index) => total + section.accept(results[index]), 0);
+    if (fetchedBytes > EXPORT_MAX_TEXT_BYTES) fail("EXPORT_TOO_LARGE");
   }
 
   private async ownHistory(authorization: ExportAuthorization): Promise<ExportDocument> {
