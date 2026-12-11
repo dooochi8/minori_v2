@@ -48,12 +48,13 @@ export default async function aiGekiGenerate({ page, run, step, login, account, 
 
   await titleField.fill(EDITED_TITLE);
   await editor.getByRole("button", { name: "役を足す", exact: true }).click();
+  await editor.getByRole("region", { name: "配役一覧" }).getByRole("textbox", { name: "役名", exact: true }).last().fill("かぶ");
   const notices = editor.getByRole("status").filter({ hasText: "配役と台本を確認してください。" });
   await notices.waitFor();
   const noticeText = await notices.textContent();
   expect(noticeText.includes("配役の人数の合計（7人）が、子どもの人数（6人）と合っていません。"), `人数の不一致を知らせるはず: ${noticeText}`);
   expect(noticeText.includes("セリフのない役があります。"), `出番のない役を知らせるはず: ${noticeText}`);
-  await step("geki › 題名を編集し「役を足す」→ 人数の不一致と出番のない役の注意", { screen: "geki" });
+  await step("geki › 題名を編集し「役を足す」で役「かぶ」を足す → 人数の不一致と出番のない役の注意", { screen: "geki" });
 
   await page.getByRole("navigation").getByRole("link", { name: "ホーム" }).first().click();
   const dialog = page.getByRole("dialog", { name: "入力内容を破棄しますか？" });

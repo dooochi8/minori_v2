@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { GEKI_FIXTURES, GEKI_TEXT_MAX_LENGTH, isTextRunResult } from "../packages/contracts/dist/index.js";
+import { GEKI_FIXTURES, GEKI_TEXT_MAX_LENGTH, isTextRunResult, parseGekiHeadcount } from "../packages/contracts/dist/index.js";
 
 const phases = await import("../apps/client/dist/types/app/geki-compose/phases.js");
 const model = await import("../apps/client/dist/types/app/geki-compose/model.js");
+const script = await import("../apps/client/dist/types/app/geki-compose/script.js");
+const navigation = await import("../apps/client/dist/types/app/text-generation/navigation.js");
+const { textResultView } = await import("../apps/client/dist/types/app/text-result/model.js");
 const { createTextRunClient, TextClientError } = await import("../apps/client/dist/types/app/text-generation/client.js");
 
 const fixture = GEKI_FIXTURES.find((item) => item.id === "nensho-kabu");
@@ -17,7 +20,8 @@ function run(overrides = {}) {
 test("入力の確認：必須項目と人数の範囲を項目ごとに案内し、確認後だけ生成可能になる", () => {
   const cases = [
     [{ grade: "" }, "学年を選んでください。"],
-    [{ theme: "  " }, "物語のテーマを入力してください。"],
+    [{ theme: "  " }, "物語のテーマを1〜4096文字で入力してください。"],
+    [{ theme: "あ".repeat(GEKI_TEXT_MAX_LENGTH + 1) }, "物語のテーマを1〜4096文字で入力してください。"],
     [{ childrenCount: "" }, "子どもの人数は1〜40の整数で入力してください。"],
     [{ childrenCount: "0" }, "子どもの人数は1〜40の整数で入力してください。"],
     [{ childrenCount: "41" }, "子どもの人数は1〜40の整数で入力してください。"],
@@ -36,6 +40,8 @@ test("入力の確認：必須項目と人数の範囲を項目ごとに案内�
   state = phases.reduceGekiCheck(state, { type: "confirm" });
   assert.deepEqual(state, { phase: "confirmed", error: null });
   assert.deepEqual(phases.reduceGekiCheck(state, { type: "edit" }), { phase: "input", error: null });
+  assert.equal(phases.reduceGekiCheck(phases.createGekiCheckState(), { type: "continue", draft: { ...ready, childrenCount: "１２" } }).phase, "privacy");
+  assert.deepEqual(["6", " ６ ", "40", "0", "41", "3.5", "", "-1", "1e1"].map(parseGekiHeadcount), [6, 6, 40, null, null, null, null, null, null]);
   const checked = phases.checkGekiInput({ ...ready, castRequest: "  ", notes: " 最後に歌う " });
   assert.deepEqual(checked, { kind: "accepted", value: { grade: "年少（3歳児）", theme: "みんなで大きなかぶを抜く", childrenCount: 6, scriptLength: "5分程度", castRequest: null, notes: "最後に歌う" } });
 });
@@ -56,81 +62,120 @@ test("生成結果：構造化した台本だけを下書きにし、空・拒�
   for (const content of ["自由な本文", JSON.stringify({ ...fixture.draft, cast: [] })]) {
     assert.equal(model.gekiRunView({ kind: "ready", run: run({ result: { reference: "artifact-1", content } }) }).kind, "error");
   }
-  assert.equal(model.gekiRunView({ kind: "error", reason: "forbidden" }).message, "この園・本人で実行結果を確認できません。入力と編集内容を破棄しました。");
-  assert.equal(model.gekiAccessDeniedReason("unavailable"), false);
+  for (const reason of ["unauthorized", "forbidden", "not_found", "園と実行結果が一致しません。"]) {
+    assert.equal(model.gekiRunView({ kind: "error", reason }).kind, "access_denied", reason);
+  }
+  assert.equal(model.gekiRunView({ kind: "error", reason: "unavailable" }).kind, "error");
 });
 
-test("編集：項目・配役・場面・セリフを足し引きし、最後の1行は消さず、元の下書きを変えない", () => {
-  const original = model.gekiEditorFromDraft("run-1", fixture.draft);
+test("編集：項目・配役・場面・セリフを足し引きし、最後の1行は消さず、行の識別子を保ち、元の下書きを変えない", () => {
+  const original = script.gekiEditorFromDraft("run-1", fixture.draft);
   assert.equal(original.edited, false);
-  assert.deepEqual(original.draft.cast[1], { role: "いぬ", count: "2", description: "おじいさんを手伝いに来る。" });
-  let editor = model.editGeki(original, { type: "title", value: " 手で直した題名\n" });
-  editor = model.editGeki(editor, { type: "cast", index: 0, field: "count", value: "2" });
-  editor = model.editGeki(editor, { type: "line", scene: 1, line: 0, field: "text", value: "いっしょに ひこう。" });
-  editor = model.editGeki(editor, { type: "add_scene" });
-  editor = model.editGeki(editor, { type: "add_line", scene: 2 });
-  editor = model.editGeki(editor, { type: "staging", field: "songs", value: "なし" });
+  assert.equal(original.script.cast[1].role, "いぬ");
+  assert.equal(original.script.cast[1].count, "2");
+  const ids = [...original.script.cast.map((row) => row.id), ...original.script.scenes.flatMap((scene) => [scene.id, ...scene.lines.map((line) => line.id)])];
+  assert.equal(new Set(ids).size, ids.length);
+  let editor = script.editGeki(original, { type: "title", value: " 手で直した題名\n" });
+  editor = script.editGeki(editor, { type: "cast", index: 0, field: "count", value: "2" });
+  editor = script.editGeki(editor, { type: "line", scene: 1, line: 0, field: "text", value: "いっしょに ひこう。" });
+  editor = script.editGeki(editor, { type: "add_scene" });
+  editor = script.editGeki(editor, { type: "add_line", scene: 2 });
+  editor = script.editGeki(editor, { type: "staging", field: "songs", value: "なし" });
   assert.equal(editor.edited, true);
-  assert.equal(editor.draft.title, " 手で直した題名\n");
-  assert.equal(editor.draft.cast[0].count, "2");
-  assert.equal(editor.draft.scenes[1].lines[0].text, "いっしょに ひこう。");
-  assert.equal(editor.draft.scenes.length, 3);
-  assert.equal(editor.draft.scenes[2].lines.length, 2);
-  assert.equal(editor.draft.staging_notes.songs, "なし");
-  editor = model.editGeki(editor, { type: "remove_line", scene: 2, line: 0 });
-  assert.equal(model.editGeki(editor, { type: "remove_line", scene: 2, line: 0 }), editor);
-  const single = model.editGeki(model.editGeki(editor, { type: "remove_cast", index: 2 }), { type: "remove_cast", index: 1 });
-  assert.equal(single.draft.cast.length, 1);
-  const oneScene = model.editGeki(model.editGeki(editor, { type: "remove_scene", scene: 2 }), { type: "remove_scene", scene: 0 });
-  assert.equal(oneScene.draft.scenes.length, 1);
-  assert.equal(oneScene.draft.scenes[0].lines[0].text, "いっしょに ひこう。");
-  assert.equal(model.editGeki(oneScene, { type: "remove_scene", scene: 0 }), oneScene);
-  assert.equal(model.editGeki(single, { type: "remove_cast", index: 0 }), single);
-  assert.equal(original.draft.title, fixture.draft.title);
+  assert.equal(editor.script.title, " 手で直した題名\n");
+  assert.equal(editor.script.cast[0].count, "2");
+  assert.equal(editor.script.scenes[1].lines[0].text, "いっしょに ひこう。");
+  assert.equal(editor.script.scenes.length, 3);
+  assert.equal(editor.script.scenes[2].lines.length, 2);
+  assert.equal(editor.script.staging_notes.songs, "なし");
+  const added = [editor.script.scenes[2].id, ...editor.script.scenes[2].lines.map((line) => line.id)];
+  assert.equal(new Set([...ids, ...added]).size, ids.length + added.length);
+  const secondLine = editor.script.scenes[2].lines[1].id;
+  editor = script.editGeki(editor, { type: "remove_line", scene: 2, line: 0 });
+  assert.equal(editor.script.scenes[2].lines[0].id, secondLine);
+  assert.equal(script.editGeki(editor, { type: "remove_line", scene: 2, line: 0 }), editor);
+  const single = script.editGeki(script.editGeki(editor, { type: "remove_cast", index: 2 }), { type: "remove_cast", index: 1 });
+  assert.equal(single.script.cast.length, 1);
+  assert.equal(script.editGeki(single, { type: "remove_cast", index: 0 }), single);
+  const oneScene = script.editGeki(script.editGeki(editor, { type: "remove_scene", scene: 2 }), { type: "remove_scene", scene: 0 });
+  assert.equal(oneScene.script.scenes.length, 1);
+  assert.equal(oneScene.script.scenes[0].lines[0].text, "いっしょに ひこう。");
+  assert.equal(script.editGeki(oneScene, { type: "remove_scene", scene: 0 }), oneScene);
+  assert.equal(original.script.title, fixture.draft.title);
   assert.equal(fixture.draft.cast[0].count, 1);
 });
 
-test("配役の注意：人数の合計・重複・配役にない話し手・出番のない役・人数の書式を知らせる", () => {
-  const editor = model.gekiEditorFromDraft("run-1", fixture.draft);
-  assert.deepEqual(model.gekiCastingNotices(editor.draft, 6), []);
-  assert.deepEqual(model.gekiCastingNotices(editor.draft, null), []);
-  assert.deepEqual(model.gekiCastingNotices(editor.draft, 7), ["配役の人数の合計（6人）が、子どもの人数（7人）と合っていません。"]);
-  const added = model.editGeki(editor, { type: "add_cast" });
-  assert.deepEqual(model.gekiCastingNotices(added.draft, 6), [
+test("編集の持ち主：新しい Run の下書きでだけ編集を作り直し、同じ Run の編集は保つ", () => {
+  const draftView = model.gekiRunView({ kind: "ready", run: run() });
+  const fresh = model.gekiEditorFor(draftView, null);
+  assert.equal(fresh.runId, "run-1");
+  const edited = script.editGeki(fresh, { type: "title", value: "直した" });
+  assert.equal(model.gekiEditorFor(draftView, edited), edited);
+  const next = model.gekiEditorFor(model.gekiRunView({ kind: "ready", run: run({ runId: "run-2" }) }), edited);
+  assert.equal(next.runId, "run-2");
+  assert.equal(next.script.title, fixture.draft.title);
+  assert.equal(model.gekiEditorFor(model.gekiRunView({ kind: "ready", run: run({ runId: "run-3", status: "failed", outcome: { kind: "failed", code: "x" }, result: null }) }), edited), edited);
+  assert.equal(model.gekiEditorFor({ kind: "idle", message: "" }, null), null);
+  const empty = phases.createGekiInputDraft();
+  assert.equal(model.gekiHasUnsavedWork(empty, null, false), false);
+  assert.equal(model.gekiHasUnsavedWork(empty, fresh, false), false);
+  assert.equal(model.gekiHasUnsavedWork(empty, edited, false), true);
+  assert.equal(model.gekiHasUnsavedWork(empty, null, true), true);
+  assert.equal(model.gekiHasUnsavedWork({ ...empty, notes: " " }, null, false), true);
+});
+
+test("配役の注意：契約の検査（人数の合計・重複・配役にない話し手・出番のない役）と、人数の書式・空の役名を知らせる", () => {
+  const editor = script.gekiEditorFromDraft("run-1", fixture.draft);
+  assert.deepEqual(script.gekiScriptNotices(editor.script, 6), []);
+  assert.deepEqual(script.gekiScriptNotices(editor.script, null), []);
+  assert.deepEqual(script.gekiScriptNotices(editor.script, 7), ["配役の人数の合計（6人）が、子どもの人数（7人）と合っていません。"]);
+  const added = script.editGeki(editor, { type: "add_cast" });
+  assert.deepEqual(script.gekiScriptNotices(added.script, 6), ["役名が空の配役かセリフがあります。"]);
+  const named = script.editGeki(added, { type: "cast", index: 3, field: "role", value: " かぶ " });
+  assert.deepEqual(script.gekiScriptNotices(named.script, 6), [
     "配役の人数の合計（7人）が、子どもの人数（6人）と合っていません。",
     "セリフのない役があります。全員に出番があるか確認してください。",
   ]);
-  const broken = model.editGeki(model.editGeki(model.editGeki(editor, { type: "cast", index: 1, field: "role", value: "おじいさん" }), { type: "cast", index: 2, field: "count", value: "0" }), { type: "line", scene: 0, line: 0, field: "role", value: "かぶ" });
-  assert.deepEqual(model.gekiCastingNotices(broken.draft, 6), [
-    "配役の人数は1以上の整数で入力してください。",
+  const broken = script.editGeki(script.editGeki(script.editGeki(editor, { type: "cast", index: 1, field: "role", value: "おじいさん" }), { type: "cast", index: 2, field: "count", value: "41" }), { type: "line", scene: 0, line: 0, field: "role", value: "かぶ" });
+  assert.deepEqual(script.gekiScriptNotices(broken.script, 6), [
+    "配役の人数は1〜40の整数で入力してください。",
     "同じ役名が配役一覧に2つ以上あります。",
     "台本に、配役一覧にない役名のセリフがあります。",
   ]);
 });
 
 test("コピーの本文：項目ごとと台本全体を、JSON でなく読める文にする", () => {
-  const { draft } = model.gekiEditorFromDraft("run-1", fixture.draft);
-  assert.equal(model.gekiSectionText(draft, "title"), "よいしょ、おおきなかぶ");
-  assert.equal(model.gekiSectionText(draft, "cast").split("\n")[0], "おじいさん（1人）：かぶを育てた人。最初にかぶを引っぱる。");
-  assert.equal(model.gekiSectionText(draft, "scenes").split("\n\n")[0], "【場面1】\nナレーション：畑に大きなかぶができました。\nおじいさん「おおきいね。」\nおじいさん「よいしょ。」");
-  const withoutNarration = model.editGeki(model.gekiEditorFromDraft("run-1", fixture.draft), { type: "narration", scene: 0, value: " " }).draft;
-  assert.equal(model.gekiSectionText(withoutNarration, "scenes").split("\n")[1], "おじいさん「おおきいね。」");
-  assert.equal(model.gekiSectionText(draft, "staging_notes"), "小道具：段ボールのかぶ1つ。\n衣装：動物はお面を付ける。\n歌：最後に「よいしょ」の掛け声をみんなで言う。\n動き：一列に並んで前の人の肩を持ち、後ろへ一歩下がる。");
-  const all = model.gekiScriptText(draft);
+  const { script: draft } = script.gekiEditorFromDraft("run-1", fixture.draft);
+  assert.equal(script.gekiSectionText(draft, "title"), "よいしょ、おおきなかぶ");
+  assert.equal(script.gekiSectionText(draft, "cast").split("\n")[0], "おじいさん（1人）：かぶを育てた人。最初にかぶを引っぱる。");
+  assert.equal(script.gekiSectionText(draft, "scenes").split("\n\n")[0], "【場面1】\nナレーション：畑に大きなかぶができました。\nおじいさん「おおきいね。」\nおじいさん「よいしょ。」");
+  const withoutNarration = script.editGeki(script.gekiEditorFromDraft("run-1", fixture.draft), { type: "narration", scene: 0, value: " " }).script;
+  assert.equal(script.gekiSectionText(withoutNarration, "scenes").split("\n")[1], "おじいさん「おおきいね。」");
+  assert.equal(script.gekiSectionText(draft, "staging_notes"), "小道具：段ボールのかぶ1つ。\n衣装：動物はお面を付ける。\n歌：最後に「よいしょ」の掛け声をみんなで言う。\n動き：一列に並んで前の人の肩を持ち、後ろへ一歩下がる。");
+  const all = script.gekiScriptText(draft);
   assert.deepEqual(all.split("\n").filter((line) => line.startsWith("■")), ["■題名", "■あらすじ", "■配役一覧", "■台本", "■演出・準備のメモ"]);
   assert.doesNotMatch(all, /[{}"]|staging_notes|role/u);
+});
+
+test("AI結果の詳細：劇脚本の結果を5つの見出しで表示し、構造の違う本文は表示できない形式にする", () => {
+  const view = textResultView("geki", JSON.stringify(fixture.draft));
+  assert.equal(view.kind, "sections");
+  assert.deepEqual(view.sections.map((section) => section.label), ["題名", "あらすじ", "配役一覧", "台本", "演出・準備のメモ"]);
+  assert.equal(view.sections[0].value, "よいしょ、おおきなかぶ");
+  assert.doesNotMatch(view.sections.map((section) => section.value).join("\n"), /[{}"]/u);
+  assert.equal(textResultView("geki", JSON.stringify({ subject: "件名", body: "本文" })).kind, "unreadable");
 });
 
 test("移動の判定：画面・Run・園の変更は入力を捨てる移動とし、受付した Run への遷移だけ通す", () => {
   const a = { pathname: "/ai/geki", search: "" };
   const b = { pathname: "/ai/geki", search: "?runId=run-2&organizationId=garden-1" };
-  assert.equal(model.gekiNavigationDiscardsInput(a, b), true);
-  assert.equal(model.gekiNavigationDiscardsInput(a, { pathname: "/", search: "" }), true);
-  assert.equal(model.gekiNavigationDiscardsInput(b, { ...b, search: "?organizationId=garden-1&runId=run-2&view=1" }), false);
-  assert.equal(model.gekiAcceptedRunPush("run-2", a, b), true);
-  assert.equal(model.gekiAcceptedRunPush("run-3", a, b), false);
-  assert.equal(model.gekiAcceptedRunPush(null, a, b), false);
-  assert.equal(model.gekiAcceptedRunPush("run-2", a, { pathname: "/runs", search: b.search }), false);
+  assert.equal(navigation.textRunNavigationDiscardsInput(a, b), true);
+  assert.equal(navigation.textRunNavigationDiscardsInput(a, { pathname: "/", search: "" }), true);
+  assert.equal(navigation.textRunNavigationDiscardsInput(b, { ...b, search: "?organizationId=garden-1&runId=run-2&view=1" }), false);
+  assert.equal(navigation.textRunAcceptedPush("run-2", a, b), true);
+  assert.equal(navigation.textRunAcceptedPush("run-3", a, b), false);
+  assert.equal(navigation.textRunAcceptedPush(null, a, b), false);
+  assert.equal(navigation.textRunAcceptedPush("run-2", a, { pathname: "/runs", search: b.search }), false);
 });
 
 test("テキスト実行の結果：geki は台本の構造で検査し、ほかの機能の下書きとして通さない", async () => {

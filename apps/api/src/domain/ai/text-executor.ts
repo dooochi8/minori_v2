@@ -6,7 +6,6 @@ import { executeYouroku } from "./youroku-run.js";
 import type { FailedOutcomeCode } from "./outcome.js";
 import { normalizeProviderResult, PROVIDER_PERMANENT_ERROR_CODES, REPAIRABLE_FAILURE_REASONS, type ProviderAcceptanceUnknownCode, type ProviderAdapter, type ProviderRefusalCode, type ProviderResult } from "./provider.js";
 
-export { isTextRunFeatureId, TEXT_RUN_FEATURE_IDS, type TextRunFeatureId } from "@minori/contracts";
 type TextRunResult =
   | { readonly kind: "completed" }
   | { readonly kind: "empty" }

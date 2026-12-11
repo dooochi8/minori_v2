@@ -6,7 +6,7 @@ import type { AiRunRecord } from "../ai-results/model.js";
 import { scheduleAfter, type CancelScheduled } from "../platform/scheduler.js";
 import { useKeyedLayoutSubscription } from "../platform/use-keyed-subscription.js";
 import { useLatest } from "../platform/use-latest.js";
-import { createTextClient, TextAcceptanceRejectedError, TextClientError, type TextClient, type TextRunClient, type TextRunClientFor, type TextScope } from "./client.js";
+import { createTextClient, createTextRunClient, TextAcceptanceRejectedError, TextClientError, type TextClient, type TextRunClient, type TextRunClientFor, type TextScope } from "./client.js";
 
 const textRunTargetBrand: unique symbol = Symbol("text-run-target");
 export interface TextRunTarget<F extends TextRunFeatureId = TextRunFeatureId, C extends TextRunClient<F> = TextRunClientFor<F>> {
@@ -18,6 +18,11 @@ export interface TextRunTarget<F extends TextRunFeatureId = TextRunFeatureId, C 
 export interface TextRunReceipt<F extends TextRunFeatureId = TextRunFeatureId, C extends TextRunClient<F> = TextRunClientFor<F>> {
   readonly target: TextRunTarget<F, C>;
   readonly parentRunId: string | null;
+}
+export const TEXT_RUN_GARDEN_MISMATCH = "園と実行結果が一致しません。";
+const TEXT_RUN_ACCESS_DENIED_REASONS: readonly string[] = ["unauthorized", "forbidden", "not_found", TEXT_RUN_GARDEN_MISMATCH];
+export function textRunAccessDenied(reason: string): boolean {
+  return TEXT_RUN_ACCESS_DENIED_REASONS.includes(reason);
 }
 export type TextSubmissionRejection = TextClientError["code"] | "busy" | "feature_unavailable" | "invalid_parent" | "run_selected" | "storage_unavailable" | "not_ready";
 export type TextQuotaRejection = {
@@ -43,7 +48,7 @@ export type TextRunState<F extends TextRunFeatureId = TextRunFeatureId, C extend
   | { readonly kind: "observation_failed"; readonly target: TextRunTarget<F, C>; readonly reason: "unavailable" }
   | { readonly kind: "error"; readonly reason: string }
   | { readonly kind: "acceptance_unknown" };
-function createSubmissionSession<C>(client: C) {
+function createSubmissionSession<C extends TextRunClient>(client: C) {
   return { client, initialized: false, pendingKey: null as string | null, pendingRequest: null, sending: false, request: null };
 }
 function createRunTarget<F extends TextRunFeatureId, C extends TextRunClient<F>>(client: C, runId: string): TextRunTarget<F, C> {
@@ -57,7 +62,10 @@ type TextGenerationOptions<F extends TextRunFeatureId> = TextScope<F> & { readon
 export function useTextGeneration<F extends TextFeatureId>(options: TextGenerationOptions<F>) {
   return useTextRunGeneration<F, TextClient<F>>({ ...options, createClient: createTextClient });
 }
-export function useTextRunGeneration<F extends TextRunFeatureId, C extends TextRunClient<F>>(options: TextGenerationOptions<F> & { readonly createClient: (scope: TextScope<F>) => C }) {
+export function useGekiGeneration(options: TextGenerationOptions<"geki">) {
+  return useTextRunGeneration<"geki", TextRunClient<"geki">>({ ...options, createClient: createTextRunClient });
+}
+function useTextRunGeneration<F extends TextRunFeatureId, C extends TextRunClient<F>>(options: TextGenerationOptions<F> & { readonly createClient: (scope: TextScope<F>) => C }) {
   const [params, setParams] = useSearchParams();
   const latestSetParams = useLatest(setParams);
   const runId = params.get("runId");
@@ -157,7 +165,7 @@ export function useTextRunGeneration<F extends TextRunFeatureId, C extends TextR
   function settle(selected: Selection) {
     if (session.pendingKey !== null && !selected.confirmed) apply(selected, { kind: "acceptance_unknown" });
     else if (selected.runId === null) apply(selected, { kind: "idle" });
-    else if (selected.organizationId !== options.organizationId) apply(selected, { kind: "error", reason: "園と実行結果が一致しません。" });
+    else if (selected.organizationId !== options.organizationId) apply(selected, { kind: "error", reason: TEXT_RUN_GARDEN_MISMATCH });
     else observe(selected);
   }
 

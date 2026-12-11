@@ -31,6 +31,8 @@ export const GEKI_RULES = [
 
 export const GEKI_OUTPUT_FIELDS = ["title", "synopsis", "cast", "scenes", "staging_notes"] as const;
 
+export type GekiOutputField = (typeof GEKI_OUTPUT_FIELDS)[number];
+
 export const GEKI_STAGING_FIELDS = ["props", "costumes", "songs", "movement"] as const;
 
 export type GekiStagingField = (typeof GEKI_STAGING_FIELDS)[number];
@@ -231,6 +233,11 @@ function childrenCount(value: unknown): number | null {
   return value;
 }
 
+export function parseGekiHeadcount(text: string): number | null {
+  const normalized = text.normalize("NFKC").trim();
+  return /^\d{1,3}$/u.test(normalized) ? childrenCount(Number(normalized)) : null;
+}
+
 function choice<T extends string>(options: readonly T[], value: unknown): T | null {
   if (typeof value !== "string") return null;
   return options.find((option) => option === value) ?? null;
@@ -358,7 +365,7 @@ function isEmptyOutput(value: Record<string, unknown>): boolean {
     && GEKI_STAGING_FIELDS.every((field) => isBlankText(stagingNotes[field]));
 }
 
-export function gekiCastingIssues(draft: GekiDraft, input: GekiInput): readonly GekiCastingIssue[] {
+export function gekiCastingIssues(draft: GekiDraft, input: Pick<GekiInput, "childrenCount">): readonly GekiCastingIssue[] {
   const roles = draft.cast.map((entry) => entry.role);
   const roleSet = new Set(roles);
   const total = draft.cast.reduce((sum, entry) => sum + entry.count, 0);

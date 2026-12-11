@@ -1,4 +1,4 @@
-import { parseGekiInput, type GekiInput, type GekiInputField } from "@minori/contracts";
+import { parseGekiHeadcount, parseGekiInput, type GekiInput, type GekiInputField } from "@minori/contracts";
 
 export type GekiCheckPhase = "input" | "privacy" | "confirmed";
 
@@ -39,7 +39,7 @@ function fieldMessage(field: GekiInputField): string {
     case "grade":
       return "学年を選んでください。";
     case "theme":
-      return "物語のテーマを入力してください。";
+      return "物語のテーマを1〜4096文字で入力してください。";
     case "children_count":
       return "子どもの人数は1〜40の整数で入力してください。";
     case "script_length":
@@ -53,16 +53,11 @@ function fieldMessage(field: GekiInputField): string {
   }
 }
 
-function headcount(value: string): number | null {
-  const trimmed = value.trim();
-  return /^\d{1,3}$/u.test(trimmed) ? Number(trimmed) : null;
-}
-
 export function checkGekiInput(draft: GekiInputDraft): GekiInputCheck {
   const parsed = parseGekiInput({
     grade: draft.grade,
     theme: draft.theme,
-    children_count: headcount(draft.childrenCount),
+    children_count: parseGekiHeadcount(draft.childrenCount),
     script_length: draft.scriptLength,
     cast_request: draft.castRequest,
     notes: draft.notes,

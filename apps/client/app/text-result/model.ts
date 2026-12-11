@@ -1,4 +1,5 @@
-import { decodeTextDraft, isTextFeatureId, TEXT_FIELDS, type TextFeatureId } from "@minori/contracts";
+import { decodeTextDraft, GEKI_OUTPUT_FIELDS, isTextFeatureId, parseGekiOutput, TEXT_FIELDS, type TextFeatureId } from "@minori/contracts";
+import { gekiScriptFromDraft, gekiSectionText, GEKI_SECTION_LABELS } from "../geki-compose/script.js";
 
 type FieldLabels<F extends TextFeatureId> = { readonly [Field in (typeof TEXT_FIELDS)[F][number]]: string };
 
@@ -39,7 +40,15 @@ function sections<Field extends string>(
   return { kind: "sections", sections: fields.map((field) => ({ field, label: labels[field], value: draft[field] })) };
 }
 
+function gekiSections(content: string): TextResultView {
+  const output = parseGekiOutput(content);
+  if (output.kind !== "draft") return UNREADABLE;
+  const { script } = gekiScriptFromDraft(output.draft);
+  return { kind: "sections", sections: GEKI_OUTPUT_FIELDS.map((field) => ({ field, label: GEKI_SECTION_LABELS[field], value: gekiSectionText(script, field) })) };
+}
+
 export function textResultView(featureId: string, content: string): TextResultView {
+  if (featureId === "geki") return gekiSections(content);
   if (!isTextFeatureId(featureId)) return UNREADABLE;
   switch (featureId) {
     case "mail": return sections(TEXT_FIELDS.mail, TEXT_FIELD_LABELS.mail, decodeTextDraft("mail", content));

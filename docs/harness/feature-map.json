@@ -595,7 +595,9 @@
       ],
       "components": [
         "apps/client/app/geki-compose/components.tsx",
-        "apps/client/app/geki-compose/navigation-guard.tsx"
+        "apps/client/app/geki-compose/navigation-guard.tsx",
+        "apps/client/app/geki-compose/recovery-dialog.tsx",
+        "apps/client/app/geki-compose/script-editor.tsx"
       ],
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",

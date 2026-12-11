@@ -4,9 +4,7 @@ import { useBlocker, type BlockerFunction } from "react-router";
 import { useBeforeUnloadPrompt } from "../platform/use-before-unload-prompt.js";
 import { useModalDialog } from "../platform/use-modal-dialog.js";
 
-import { gekiNavigationDiscardsInput } from "./model";
-
-type GekiLocation = { pathname: string; search: string };
+import { textRunNavigationDiscardsInput, type TextRunLocation } from "../text-generation/navigation.js";
 
 export function useGekiNavigationGuard({
   hasInput,
@@ -18,14 +16,14 @@ export function useGekiNavigationGuard({
   readonly hasInput: boolean;
   readonly selectedGardenId: string;
   readonly onSelectGarden: (gardenId: string) => void;
-  readonly isPlannedRunPush: (current: GekiLocation, next: GekiLocation) => boolean;
+  readonly isPlannedRunPush: (current: TextRunLocation, next: TextRunLocation) => boolean;
   readonly onDiscard: () => void;
 }) {
   const [pendingGardenId, setPendingGardenId] = useState<string | null>(null);
   const leavingGarden = useRef(false);
   const shouldBlock = useCallback<BlockerFunction>(({ currentLocation, nextLocation, historyAction }) => (
     !leavingGarden.current && !(historyAction === "PUSH" && isPlannedRunPush(currentLocation, nextLocation))
-      && hasInput && gekiNavigationDiscardsInput(currentLocation, nextLocation)
+      && hasInput && textRunNavigationDiscardsInput(currentLocation, nextLocation)
   ), [hasInput, isPlannedRunPush]);
   const blocker = useBlocker(shouldBlock);
 
@@ -103,21 +101,4 @@ export function GekiLeaveDialog({
       </div>
     </dialog>
   );
-}
-
-export function GekiRecoveryDialog({ onStay, onDiscard, error }: {
-  readonly onStay: () => void;
-  readonly onDiscard: () => void;
-  readonly error: string | null;
-}) {
-  const { dialogRef, initialFocusRef: stayRef } = useModalDialog();
-  return <dialog ref={dialogRef} className="geki-leave-dialog" aria-labelledby="geki-recovery-title" aria-describedby="geki-recovery-description" onCancel={(event) => { event.preventDefault(); onStay(); }}>
-    <h2 id="geki-recovery-title">受付不明を解除しますか？</h2>
-    <p id="geki-recovery-description">前回の生成が受付済みだった場合、次の生成で重複して実行されることがあります。解除は前回の生成の取消ではありません。受付不明の情報だけを解除し、次の生成は生成ボタンを押したときに始めます。</p>
-    {error !== null ? <p role="alert">{error}</p> : null}
-    <div className="geki-leave-dialog__actions">
-      <button ref={stayRef} className="geki-leave-dialog__stay" type="button" onClick={onStay}>解除せず戻る</button>
-      <button className="geki-leave-dialog__discard" type="button" onClick={onDiscard}>解除する</button>
-    </div>
-  </dialog>;
 }

@@ -6,7 +6,10 @@ export { TextAcceptanceRejectedError, TextClientError } from "../organization-ht
 export interface TextScope<F extends TextRunFeatureId = TextRunFeatureId> { readonly featureId: F; readonly organizationId: string; readonly userId: string }
 
 export function createTextRunClient<F extends TextRunFeatureId>(scope: TextScope<F>, request: AiRunRequest = fetch) {
-  const { authorize, http } = createOrganizationHttp(scope, request);
+  return textRunMethods(scope, createOrganizationHttp(scope, request));
+}
+
+function textRunMethods<F extends TextRunFeatureId>(scope: TextScope<F>, { authorize, http }: ReturnType<typeof createOrganizationHttp>) {
   return {
     scope, authorize,
     async available(signal?: AbortSignal): Promise<boolean> {
@@ -29,10 +32,11 @@ export function createTextRunClient<F extends TextRunFeatureId>(scope: TextScope
     },
   };
 }
-export type TextRunClient<F extends TextRunFeatureId = TextRunFeatureId> = ReturnType<typeof createTextRunClient<F>>;
+export type TextRunClient<F extends TextRunFeatureId = TextRunFeatureId> = ReturnType<typeof textRunMethods<F>>;
 
 export function createTextClient<F extends TextFeatureId>(scope: TextScope<F>, request: AiRunRequest = fetch) {
-  const { http } = createOrganizationHttp(scope, request);
+  const organization = createOrganizationHttp(scope, request);
+  const { http } = organization;
   function document(value: unknown, expectedArtifact?: string): TextDocument {
     if (typeof value !== "object" || value === null) throw new TextClientError("invalid");
     const d = value as Partial<TextDocument>;
@@ -40,7 +44,7 @@ export function createTextClient<F extends TextFeatureId>(scope: TextScope<F>, r
     return d as TextDocument;
   }
   return {
-    ...createTextRunClient(scope, request),
+    ...textRunMethods(scope, organization),
     async createDraft(artifactId: string, key: string, signal?: AbortSignal, initialText?: string) {
       if (initialText !== undefined && decodeTextDraft(scope.featureId, initialText) === null) throw new TextClientError("invalid");
       return document(await http(`/artifacts/${pathSegment(artifactId)}/drafts`, { method: "POST", body: initialText === undefined ? undefined : { initial_text: initialText }, idempotencyKey: key, signal }), artifactId);
