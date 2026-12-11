@@ -15,9 +15,11 @@ HIRANO-427。通常の開発は `poteto-mode` が依頼に合うplaybookを選�
 
 - 0.9.163から0.9.185までを固定commit `9f54600a9446925935fd23ce4454272769a2b9d2` から取り込んだ。上流のリリースに壊れる変更の記載はない。
 - 追加した1スキル: `no-prose`。日本語入口を追加した。上流のNOTICEにも同スキルの出典行が加わった。ライセンス本文3件は変更なし。
-- 原文の追加は104ファイル（`statechart` のLean証明図の補助スクリプトと試験資料、`watch-pr` の再生試験、`reflect/scripts/index-transcript.mjs`、Vibe・Freehand向けの対応表）。消えた原文はない。実行権限のあるファイルは前回と同じ8件で、`EXECUTABLES` は変えていない。
+- 原文の追加は104ファイル（`no-prose` の原文、`statechart` のLean証明図の補助スクリプトと試験資料、`watch-pr` の再生試験等、`reflect/scripts/index-transcript.mjs`、Vibe・Freehand向けの対応表）。消えた原文はない。実行権限のあるファイルは前回と同じ8件で、`EXECUTABLES` は変えていない。
 - `cloud-session-pr-reads.md` に、`gh pr create` が拒否されたときにpushしてRESTでPRを開く手順が入った。[実行対応](../.agents/skills/poteto-mode/references/runtime.md) の既存の参照から読める。
-- `statechart` のLean・bun依存と `watch-pr` の再生試験の依存は導入していない。アプリlintからの分離は既存の `.eslintignore` の範囲で足りる。
+- `statechart` のLean・bun依存と `watch-pr` の再生試験の依存は導入していない。Lean補助スクリプトと再生試験は既存の `.eslintignore` の除外範囲に入る。`reflect/scripts/index-transcript.mjs` は除外範囲の外でoxlintの対象だが、違反はない。
+- 上流の入口の説明が変わった `statechart`（Lean 4の証明検査を追加）と `benchmark-checklist`（他者が測った数値を伝える時を追加）は、日本語入口の説明も合わせた。
+- `scripts/import_pstack.py` が書く各スキルの `UPSTREAM.md` は、上流に付属資料がないスキル（`no-prose` や原則群など）では「付属資料・スクリプトも保持し」と書かないようにした。
 
 ### 0.9.163への更新（2026-12-02）
 

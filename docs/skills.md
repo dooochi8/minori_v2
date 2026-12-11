@@ -26,7 +26,7 @@
 | `verify` | テスト・型・lint・手動確認の証拠を残す。client・api を起動して操作・撮影する手順と機能ごとの検証レシピ（`references/runtime.md`、`features/`）を持つ |
 | `review-diff` | 差分の不具合・単純化余地をレビュー |
 | `thermos` | thermo-nuclearの2種類のレビュー（バグ・セキュリティと保守性）を並行に行い統合。kashira の Thermos 指摘と同じ観点を手元で先に確認する |
-| `no-prose` | エージェント向けの文章（AGENTS.md・スキル等）を監査し、機械で守れる規則を検査へ移して残りを盲検の除去評価で削る上流版。このリポジトリでは `docs/harness/agent-claims.json` と `pnpm verify` の照合に従う |
+| `no-prose` | 構造化されていないエージェント向けの文章（AGENTS.md・スキル等）を監査し、機械で守れる規則を検査へ移して残りを盲検の除去評価で削る上流版。このリポジトリでは `docs/harness/agent-claims.json` と `pnpm verify` の照合に従う |
 | `correct` | 繰り返すミスを構造・型・lint・試験で再発不能にする上流版。このリポジトリのルール追加は `mistake-to-rule` と `harness.config.json` に従う |
 | `poteto-help` | pstackのスキル・playbook・原則の選び方を質問する |
 | `security-review` | 認証・認可・外部入力・秘密情報・決済の変更を確認 |
