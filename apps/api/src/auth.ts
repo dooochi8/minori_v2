@@ -28,7 +28,7 @@ export type AuthRuntimeOptions =
   | { sendVerificationEmail?: undefined; verificationEmailChannel?: undefined }
   | { sendVerificationEmail: VerificationEmailSender; verificationEmailChannel?: VerificationEmailChannel };
 
-export const TWO_FACTOR_ISSUER = "minori";
+const TWO_FACTOR_ISSUER = "minori";
 
 export const SESSION_IDLE_SECONDS = 60 * 60 * 24 * 14;
 export const SESSION_ABSOLUTE_SECONDS = 60 * 60 * 24 * 30;

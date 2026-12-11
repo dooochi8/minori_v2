@@ -1,4 +1,4 @@
-import { REGISTRATION_LIMITS } from "@minori/contracts";
+import { REGISTRATION_LIMITS, TWO_FACTOR_INPUT_LENGTHS } from "@minori/contracts";
 import { useState, type FormEvent } from "react";
 
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
@@ -28,8 +28,6 @@ type Step =
     }>;
 
 const IDLE: Step = { kind: "idle", notice: null, error: null };
-
-const RESTARTING_FAILURES: ReadonlySet<TwoFactorFailure> = new Set(["challenge_expired", "code_reused", "account_unavailable", "locked"]);
 
 function PasswordField({ id, value, disabled, onChange }: {
   id: string;
@@ -71,8 +69,7 @@ function CodeField({ id, kind, value, disabled, onChange }: {
         type="text"
         inputMode="numeric"
         autoComplete="one-time-code"
-        pattern="[0-9]{6}"
-        maxLength={7}
+        maxLength={TWO_FACTOR_INPUT_LENGTHS.totpCode}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         disabled={disabled}
@@ -89,7 +86,7 @@ function CodeField({ id, kind, value, disabled, onChange }: {
         autoComplete="off"
         autoCapitalize="none"
         spellCheck={false}
-        maxLength={11}
+        maxLength={TWO_FACTOR_INPUT_LENGTHS.recoveryCode}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         disabled={disabled}
@@ -164,7 +161,7 @@ export function TwoFactorSettingsCard({ onUnauthorized }: { onUnauthorized: () =
     try {
       const result = await confirmTwoFactorEnrollment(code);
       if (result.kind === "enabled") {
-        reload("2段階認証を有効にしました。次回のログインから、パスワードのあとにコードを入力します。");
+        reload("2段階認証を有効にしました。ほかの端末はログアウトしました。次回のログインから、パスワードのあとにコードを入力します。");
       } else if (result.kind === "signed_out" || result.kind === "setup_required") {
         failIdle(result.kind);
       } else {
@@ -254,6 +251,8 @@ export function TwoFactorSettingsCard({ onUnauthorized }: { onUnauthorized: () =
   );
 }
 
+const RESTARTING_FAILURES: ReadonlySet<TwoFactorFailure> = new Set(["challenge_expired", "code_reused", "account_unavailable", "locked"]);
+
 export function TwoFactorSignInStep({ onVerified, onRestart }: {
   onVerified: () => Promise<void>;
   onRestart: (message?: string) => void;
@@ -277,9 +276,7 @@ export function TwoFactorSignInStep({ onVerified, onRestart }: {
         onRestart(TWO_FACTOR_FAILURE_MESSAGES[result.kind]);
         return;
       }
-      setError(kind === "recovery" && result.kind === "code_rejected"
-        ? "回復コードが正しくないか、すでに使われています。"
-        : TWO_FACTOR_FAILURE_MESSAGES[result.kind]);
+      setError(TWO_FACTOR_FAILURE_MESSAGES[result.kind]);
     } catch {
       setError("通信できませんでした。接続を確認してください。");
     } finally {

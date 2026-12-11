@@ -5,8 +5,10 @@ import {
   isTwoFactorEnrollmentResponse,
   isTwoFactorStatusResponse,
   validateRecoveryCodeInput,
+  isTwoFactorErrorCode,
   validateTotpCodeInput,
   type AuthenticatedSessionResponse,
+  type TwoFactorErrorCode,
 } from "@minori/contracts";
 
 import { readBoundedJson } from "../bounded-json.js";
@@ -22,6 +24,7 @@ export type TwoFactorFailure =
   | "not_enabled"
   | "setup_required"
   | "code_rejected"
+  | "recovery_rejected"
   | "challenge_expired"
   | "code_reused"
   | "account_unavailable"
@@ -47,6 +50,7 @@ export const TWO_FACTOR_FAILURE_MESSAGES: Readonly<Record<TwoFactorFailure, stri
   not_enabled: "2段階認証は有効になっていません。",
   setup_required: "設定の有効期限が切れました。はじめからやり直してください。",
   code_rejected: "コードが正しくありません。認証アプリに表示されている最新のコードを入力してください。",
+  recovery_rejected: "回復コードが正しくないか、すでに使われています。ほかの回復コードを入力してください。",
   challenge_expired: "確認の有効期限が切れたか、間違いが続きました。メールアドレスとパスワードからログインし直してください。",
   code_reused: "このコードはすでに使われました。認証アプリに次のコードが表示されてから、メールアドレスとパスワードからログインし直してください。",
   account_unavailable: "このアカウントではログインできません。",
@@ -58,19 +62,23 @@ export const TWO_FACTOR_FAILURE_MESSAGES: Readonly<Record<TwoFactorFailure, stri
 
 const LIMITS = { maxBytes: 4_096, tooLargeError: "TWO_FACTOR_RESPONSE_TOO_LARGE", missingBodyError: "TWO_FACTOR_RESPONSE_MISSING" };
 
-const FAILURE_BY_CODE: Readonly<Record<string, TwoFactorFailure>> = {
+const FAILURE_BY_CODE: Readonly<Record<TwoFactorErrorCode, TwoFactorFailure>> = {
   AUTHENTICATED_SESSION_REQUIRED: "signed_out",
+  UNTRUSTED_ORIGIN: "unavailable",
+  INVALID_REQUEST: "unavailable",
   REAUTHENTICATION_FAILED: "reauthentication_failed",
+  INVALID_TWO_FACTOR_CODE: "invalid_code",
   TWO_FACTOR_ALREADY_ENABLED: "already_enabled",
   TWO_FACTOR_NOT_ENABLED: "not_enabled",
   TWO_FACTOR_SETUP_REQUIRED: "setup_required",
   TWO_FACTOR_CODE_REJECTED: "code_rejected",
-  TWO_FACTOR_CHALLENGE_EXPIRED: "challenge_expired",
+  TWO_FACTOR_RECOVERY_CODE_REJECTED: "recovery_rejected",
   TWO_FACTOR_CODE_REUSED: "code_reused",
-  ACCOUNT_UNAVAILABLE: "account_unavailable",
-  ALREADY_SIGNED_IN: "already_signed_in",
+  TWO_FACTOR_CHALLENGE_EXPIRED: "challenge_expired",
   TWO_FACTOR_LOCKED: "locked",
-  INVALID_TWO_FACTOR_CODE: "invalid_code",
+  ALREADY_SIGNED_IN: "already_signed_in",
+  ACCOUNT_UNAVAILABLE: "account_unavailable",
+  TWO_FACTOR_UNAVAILABLE: "unavailable",
 };
 
 type Sent = Readonly<{ ok: true; body: unknown }> | Readonly<{ ok: false; failure: TwoFactorFailure }>;
@@ -86,8 +94,7 @@ async function send(request: TwoFactorRequest, path: string, body?: unknown, sig
   });
   const parsed = await readBoundedJson(response, LIMITS).catch(() => null);
   if (response.ok) return { ok: true, body: parsed };
-  const failure = isPublicApiError(parsed) ? FAILURE_BY_CODE[parsed.code] : undefined;
-  if (failure !== undefined) return { ok: false, failure };
+  if (isPublicApiError(parsed) && isTwoFactorErrorCode(parsed.code)) return { ok: false, failure: FAILURE_BY_CODE[parsed.code] };
   return { ok: false, failure: response.status === 401 ? "signed_out" : "unavailable" };
 }
 

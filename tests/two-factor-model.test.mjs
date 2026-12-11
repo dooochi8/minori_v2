@@ -16,7 +16,7 @@ import {
 } from "../apps/client/dist/types/app/two-factor/model.js";
 
 const TOTP_URI = "otpauth://totp/minori:teacher%40example.test?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=minori&digits=6&period=30";
-const RECOVERY_CODES = ["abcde-12345", "FGHIJ-67890"];
+const RECOVERY_CODES = Array.from({ length: 10 }, (_, index) => `abcd${index}-1234${index}`);
 
 function recorder(respond) {
   const calls = [];
@@ -107,6 +107,7 @@ test("ログインのコード確認は種類ごとの経路へ送り、期限�
   assert.deepEqual(await verifySignInCode("recovery", "123456", recovery.request), { kind: "invalid_code" });
   assert.equal(recovery.calls.length, 1);
   assert.deepEqual(await verifySignInCode("totp", "123456", failure(401, "TWO_FACTOR_CODE_REJECTED")), { kind: "code_rejected" });
+  assert.deepEqual(await verifySignInCode("recovery", "abcde-12345", failure(401, "TWO_FACTOR_RECOVERY_CODE_REJECTED")), { kind: "recovery_rejected" });
   assert.deepEqual(await verifySignInCode("totp", "123456", failure(401, "TWO_FACTOR_CHALLENGE_EXPIRED")), { kind: "challenge_expired" });
   assert.deepEqual(await verifySignInCode("totp", "123456", failure(401, "UNKNOWN")), { kind: "challenge_expired" });
   assert.deepEqual(await verifySignInCode("totp", "123456", failure(429, "TWO_FACTOR_LOCKED")), { kind: "locked" });

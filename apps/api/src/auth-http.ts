@@ -50,18 +50,49 @@ export function authRequestFrom(
   });
 }
 
+export const NO_STORE_HEADERS = { "cache-control": "no-store", pragma: "no-cache" } as const;
+
+const SESSION_COOKIE_SUFFIX = "better-auth.session_token";
+
+function setCookieValues(headers: Headers): string[] {
+  const values = headers.getSetCookie();
+  if (values.length > 0) return values;
+  const single = headers.get("set-cookie");
+  return single ? [single] : [];
+}
+
 export function copySetCookie(upstream: Response, headers = new Headers()): Headers {
-  const cookieHeaders = upstream.headers as Headers & {
-    getSetCookie?: () => string[];
-  };
-  const setCookies = cookieHeaders.getSetCookie?.() ?? [];
-  if (setCookies.length > 0) {
-    for (const setCookie of setCookies) headers.append("set-cookie", setCookie);
-  } else {
-    const setCookie = upstream.headers.get("set-cookie");
-    if (setCookie) headers.append("set-cookie", setCookie);
-  }
+  for (const setCookie of setCookieValues(upstream.headers)) headers.append("set-cookie", setCookie);
   return headers;
+}
+
+export function issuedSessionToken(headers: Headers): string | null {
+  for (const header of setCookieValues(headers)) {
+    const pair = header.split(";", 1)[0] ?? "";
+    const separator = pair.indexOf("=");
+    if (separator < 0 || !pair.slice(0, separator).trim().endsWith(SESSION_COOKIE_SUFFIX)) continue;
+    try {
+      const token = decodeURIComponent(pair.slice(separator + 1)).split(".", 1)[0] ?? "";
+      return token.length > 0 ? token : null;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+export function expiredCookies(headers: Headers): Headers {
+  const expired = new Headers();
+  for (const header of setCookieValues(headers)) {
+    const [pair = "", ...attributes] = header.split(";");
+    const name = pair.split("=", 1)[0]?.trim() ?? "";
+    if (name.length === 0) continue;
+    const kept = attributes
+      .map((attribute) => attribute.trim())
+      .filter((attribute) => /^(path|domain|secure|httponly|samesite)\b/iu.test(attribute));
+    expired.append("set-cookie", [`${name}=`, "Max-Age=0", ...kept].join("; "));
+  }
+  return expired;
 }
 
 export interface SignedInUpstream {
@@ -70,39 +101,51 @@ export interface SignedInUpstream {
   token: string;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 export function signedInUpstream(value: unknown): SignedInUpstream | null {
-  if (typeof value !== "object" || value === null) return null;
-  const candidate = value as {
-    token?: unknown;
-    user?: {
-      id?: unknown;
-      emailVerified?: unknown;
-      name?: unknown;
-      email?: unknown;
-    };
-  };
+  if (!isRecord(value) || !isRecord(value.user)) return null;
+  const { token, user } = value;
   if (
-    candidate.user?.emailVerified !== true ||
-    typeof candidate.user.id !== "string" ||
-    candidate.user.id.length === 0 ||
-    typeof candidate.user.name !== "string" ||
-    typeof candidate.user.email !== "string" ||
-    typeof candidate.token !== "string"
+    user.emailVerified !== true ||
+    typeof user.id !== "string" ||
+    user.id.length === 0 ||
+    typeof user.name !== "string" ||
+    typeof user.email !== "string" ||
+    typeof token !== "string"
   ) {
     return null;
   }
   return {
     response: {
       status: "authenticated",
-      user: {
-        id: candidate.user.id,
-        name: candidate.user.name,
-        email: candidate.user.email,
-      },
+      user: { id: user.id, name: user.name, email: user.email },
     },
-    userId: candidate.user.id,
-    token: candidate.token,
+    userId: user.id,
+    token,
   };
+}
+
+export type SignInUpstream =
+  | { readonly kind: "signed_in"; readonly signedIn: SignedInUpstream }
+  | { readonly kind: "two_factor_required" }
+  | { readonly kind: "invalid" };
+
+export function parseSignInUpstream(value: unknown): SignInUpstream {
+  if (isRecord(value) && value.twoFactorRedirect === true) return { kind: "two_factor_required" };
+  const signedIn = signedInUpstream(value);
+  return signedIn ? { kind: "signed_in", signedIn } : { kind: "invalid" };
+}
+
+export async function upstreamErrorCode(upstream: Response): Promise<string | null> {
+  try {
+    const body: unknown = await upstream.json();
+    return isRecord(body) && typeof body.code === "string" ? body.code : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function clearSessionCookie(

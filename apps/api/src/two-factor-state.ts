@@ -1,29 +1,64 @@
+import { SESSION_ABSOLUTE_SECONDS } from "./auth.js";
+import { issuedSessionToken } from "./auth-http.js";
+
 const encoder = new TextEncoder();
+const CHALLENGE_COOKIE_SUFFIX = "better-auth.two_factor";
 
 export const USED_TOTP_CODE_RETENTION_MS = 120_000;
+
+interface TotpCodeUse {
+  readonly secret: string;
+  readonly userId: string;
+  readonly code: string;
+  readonly nowMs: number;
+}
 
 function toHex(bytes: ArrayBuffer): string {
   return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-async function usedCodeDigest(secret: string, userId: string, code: string): Promise<string> {
-  const key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(`minori-v2/two-factor-used-code\u0000${userId}\u0000${code}`));
+async function usedCodeDigest(use: TotpCodeUse): Promise<string> {
+  const key = await crypto.subtle.importKey("raw", encoder.encode(use.secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(`minori-v2/two-factor-used-code\u0000${use.userId}\u0000${use.code}`));
   return toHex(signature);
 }
 
-export async function claimTotpCode(
-  database: D1Database,
-  input: { readonly secret: string; readonly userId: string; readonly code: string; readonly nowMs: number },
-): Promise<boolean> {
-  const digest = await usedCodeDigest(input.secret, input.userId, input.code);
+export async function isTotpCodeUsed(database: D1Database, use: TotpCodeUse): Promise<boolean> {
+  const row = await database
+    .prepare("SELECT 1 AS used FROM two_factor_used_codes WHERE user_id = ? AND code_digest = ? AND expires_at_ms > ?")
+    .bind(use.userId, await usedCodeDigest(use), use.nowMs)
+    .first<{ used: number }>();
+  return row !== null;
+}
+
+export async function claimTotpCode(database: D1Database, use: TotpCodeUse): Promise<boolean> {
   const [, inserted] = await database.batch([
-    database.prepare("DELETE FROM two_factor_used_codes WHERE user_id = ? AND expires_at_ms <= ?").bind(input.userId, input.nowMs),
+    database.prepare("DELETE FROM two_factor_used_codes WHERE user_id = ? AND expires_at_ms <= ?").bind(use.userId, use.nowMs),
     database
       .prepare("INSERT OR IGNORE INTO two_factor_used_codes (user_id, code_digest, expires_at_ms) VALUES (?, ?, ?)")
-      .bind(input.userId, digest, input.nowMs + USED_TOTP_CODE_RETENTION_MS),
+      .bind(use.userId, await usedCodeDigest(use), use.nowMs + USED_TOTP_CODE_RETENTION_MS),
   ]);
   return inserted?.meta.changes === 1;
+}
+
+export async function challengedUserId(database: D1Database, request: Request): Promise<string | null> {
+  for (const pair of (request.headers.get("cookie") ?? "").split(";")) {
+    const separator = pair.indexOf("=");
+    if (separator < 0 || !pair.slice(0, separator).trim().endsWith(CHALLENGE_COOKIE_SUFFIX)) continue;
+    let identifier: string;
+    try {
+      identifier = decodeURIComponent(pair.slice(separator + 1).trim()).split(".", 1)[0] ?? "";
+    } catch {
+      return null;
+    }
+    if (identifier.length === 0) return null;
+    const row = await database
+      .prepare("SELECT value FROM verification WHERE identifier = ?")
+      .bind(identifier)
+      .first<{ value: string }>();
+    return row?.value ?? null;
+  }
+  return null;
 }
 
 export async function readTwoFactorEnabled(database: D1Database, userId: string): Promise<boolean> {
@@ -34,59 +69,23 @@ export async function readTwoFactorEnabled(database: D1Database, userId: string)
   return row?.two_factor_enabled === 1;
 }
 
-const SESSION_COOKIE_SUFFIX = "better-auth.session_token";
-
-function setCookies(headers: Headers): string[] {
-  const withList = headers as Headers & { getSetCookie?: () => string[] };
-  return withList.getSetCookie?.() ?? [];
-}
-
-export function issuedSessionToken(headers: Headers): string | null {
-  for (const header of setCookies(headers)) {
-    const pair = header.split(";", 1)[0] ?? "";
-    const separator = pair.indexOf("=");
-    if (separator < 0 || !pair.slice(0, separator).trim().endsWith(SESSION_COOKIE_SUFFIX)) continue;
-    let value: string;
-    try {
-      value = decodeURIComponent(pair.slice(separator + 1));
-    } catch {
-      return null;
-    }
-    const token = value.split(".", 1)[0] ?? "";
-    return token.length > 0 ? token : null;
-  }
-  return null;
-}
-
-export function expiredCookies(headers: Headers): Headers {
-  const expired = new Headers();
-  for (const header of setCookies(headers)) {
-    const [pair = "", ...attributes] = header.split(";");
-    const name = pair.split("=", 1)[0]?.trim() ?? "";
-    if (name.length === 0) continue;
-    const kept = attributes
-      .map((attribute) => attribute.trim())
-      .filter((attribute) => /^(path|domain|secure|httponly|samesite)\b/iu.test(attribute));
-    expired.append("set-cookie", [`${name}=`, "Max-Age=0", ...kept].join("; "));
-  }
-  return expired;
-}
-
 export async function deleteSessionByToken(database: D1Database, userId: string, token: string): Promise<void> {
   await database.prepare("DELETE FROM session WHERE token = ? AND user_id = ?").bind(token, userId).run();
 }
 
-export async function keepSessionDeadline(
-  database: D1Database,
-  input: { readonly userId: string; readonly token: string; readonly createdAtMs: number },
-): Promise<boolean> {
-  const updated = await database
-    .prepare("UPDATE session SET created_at = ? WHERE token = ? AND user_id = ?")
-    .bind(input.createdAtMs, input.token, input.userId)
-    .run();
-  return updated.meta.changes === 1;
-}
+export type RotatedSessionResult = "kept" | "lost";
 
-export async function deleteOtherSessions(database: D1Database, userId: string, keptToken: string): Promise<void> {
-  await database.prepare("DELETE FROM session WHERE user_id = ? AND token <> ?").bind(userId, keptToken).run();
+export async function adoptRotatedSession(
+  database: D1Database,
+  input: { readonly userId: string; readonly createdAtMs: number; readonly issued: Headers },
+): Promise<RotatedSessionResult> {
+  const token = issuedSessionToken(input.issued);
+  if (token === null) return "lost";
+  const [updated] = await database.batch([
+    database
+      .prepare("UPDATE session SET created_at = ?, expires_at = ? WHERE token = ? AND user_id = ?")
+      .bind(input.createdAtMs, input.createdAtMs + SESSION_ABSOLUTE_SECONDS * 1_000, token, input.userId),
+    database.prepare("DELETE FROM session WHERE user_id = ? AND token <> ?").bind(input.userId, token),
+  ]);
+  return updated?.meta.changes === 1 ? "kept" : "lost";
 }

@@ -105,6 +105,8 @@ async function errorCode(response) {
   return (await response.json()).code;
 }
 
+const BETTER_AUTH_CHALLENGE_ATTEMPTS = 5;
+
 test("T-AUTH-04 有効化は再認証を求め、回復コードを一度だけ返し、確認するまで有効にならない", async (t) => {
   const fixture = await createFixture(t);
   const userId = await fixture.register("enable634@example.test");
@@ -197,10 +199,24 @@ test("T-AUTH-04 回復コードでログインでき、同じ回復コードは2
   const second = await fixture.signIn("recovery634@example.test");
   const reused = await fixture.call("/api/auth/two-factor/verify-recovery-code", { body: { code: recoveryCodes[0] }, jar: second.jar });
   assert.equal(reused.status, 401);
-  assert.equal(await errorCode(reused), "TWO_FACTOR_CODE_REJECTED");
+  assert.equal(await errorCode(reused), "TWO_FACTOR_RECOVERY_CODE_REJECTED");
   assert.equal(second.jar.has(sessionCookieName), false);
   const another = await fixture.call("/api/auth/two-factor/verify-recovery-code", { body: { code: recoveryCodes[1] }, jar: second.jar });
   assert.equal(another.status, 200);
+});
+
+test("T-AUTH-04 有効化を確認すると、ほかの Session は失効し、この端末だけ残る", async (t) => {
+  const fixture = await createFixture(t);
+  const userId = await fixture.register("enable-revoke634@example.test");
+  const { jar } = await fixture.signIn("enable-revoke634@example.test");
+  const other = await fixture.signIn("enable-revoke634@example.test");
+  assert.equal(await fixture.sessionCount(userId), 2);
+
+  await fixture.enroll(jar);
+  assert.equal(await fixture.sessionCount(userId), 1);
+  assert.equal((await fixture.call("/api/auth/get-session", { jar })).status, 200);
+  const otherSession = await fixture.call("/api/auth/get-session", { jar: other.jar });
+  assert.equal(otherSession.status, 401);
 });
 
 test("T-AUTH-04 本人が再認証して無効にすると、ほかの Session は失効し、この端末だけ残る", async (t) => {
@@ -269,7 +285,7 @@ test("T-AUTH-04 間違いが続くと確認をやり直させ、10回で15分止
   t.after(() => mock.timers.reset());
 
   const first = await fixture.signIn("lockout634@example.test");
-  for (let attempt = 0; attempt < TWO_FACTOR_LIMITS.betterAuthChallengeAttempts; attempt += 1) {
+  for (let attempt = 0; attempt < BETTER_AUTH_CHALLENGE_ATTEMPTS; attempt += 1) {
     const response = await fixture.call("/api/auth/two-factor/verify-totp", { body: { code: wrongCode(secret, Date.now()) }, jar: first.jar });
     assert.equal(response.status, 401);
     assert.equal(await errorCode(response), "TWO_FACTOR_CODE_REJECTED");
@@ -279,7 +295,7 @@ test("T-AUTH-04 間違いが続くと確認をやり直させ、10回で15分止
   assert.equal(await errorCode(exhausted), "TWO_FACTOR_CHALLENGE_EXPIRED");
 
   const second = await fixture.signIn("lockout634@example.test");
-  for (let attempt = TWO_FACTOR_LIMITS.betterAuthChallengeAttempts; attempt < TWO_FACTOR_LIMITS.lockoutFailures; attempt += 1) {
+  for (let attempt = BETTER_AUTH_CHALLENGE_ATTEMPTS; attempt < TWO_FACTOR_LIMITS.lockoutFailures; attempt += 1) {
     const response = await fixture.call("/api/auth/two-factor/verify-totp", { body: { code: wrongCode(secret, Date.now()) }, jar: second.jar });
     assert.equal(response.status, 401);
   }
@@ -377,7 +393,7 @@ test("T-AUTH-04 停止中のアカウントは、パスワードの後でも2段
   const challenged = await fixture.signIn("suspended634@example.test");
   await fixture.database.prepare("UPDATE user_account_states SET status = 'suspended' WHERE user_id = ?").bind(userId).run();
 
-  const afterCode = await fixture.call("/api/auth/two-factor/verify-totp", { body: { code: totpAt(secret, Date.now()) }, jar: challenged.jar });
+  const afterCode = await fixture.call("/api/auth/two-factor/verify-totp", { body: { code: totpAt(secret, Date.now() + PERIOD_MS) }, jar: challenged.jar });
   assert.equal(afterCode.status, 403);
   assert.equal(await errorCode(afterCode), "ACCOUNT_UNAVAILABLE");
   assert.equal(challenged.jar.has(sessionCookieName), false);
