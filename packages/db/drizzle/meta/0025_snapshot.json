@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "d6d9913e-c4bc-42dc-b685-1175bb9e2004",
+  "id": "17ccc867-fce6-4d9a-8f39-8d8496cc7701",
   "prevId": "63b64e37-b996-473f-9c1d-a0140a9bd9b9",
   "tables": {
     "ai_attempts": {
@@ -1268,6 +1268,13 @@
         }
       },
       "indexes": {
+        "audit_logs_created_at_idx": {
+          "name": "audit_logs_created_at_idx",
+          "columns": [
+            "created_at_ms"
+          ],
+          "isUnique": false
+        },
         "audit_logs_organization_created_at_idx": {
           "name": "audit_logs_organization_created_at_idx",
           "columns": [

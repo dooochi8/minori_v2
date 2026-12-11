@@ -147,7 +147,7 @@ async function readOrganizations(database: D1Database, periodKey: string): Promi
                 AND quota_balances.period_key = ?1 AND quota_balances.unit = ?2) AS unsettled_reservation_jpy_micros
        FROM organization
        LEFT JOIN organization_states ON organization_states.organization_id = organization.id
-      ORDER BY organization.created_at DESC, organization.id DESC
+      ORDER BY organization.rowid DESC
       LIMIT ${OPS_ORGANIZATIONS_MAX_ITEMS + 1}`,
   ).bind(periodKey, USAGE_PROVIDER_COST_UNIT).all<OrganizationRow>();
   if (!result.success) throw new Error("organizations unavailable");
@@ -203,12 +203,12 @@ async function readUsers(database: D1Database): Promise<Section<OpsUser>> {
             substr(member.organization_id, 1, ${IDENTIFIER_MAX_LENGTH + 1}) AS organization_id,
             substr(member.role, 1, ${STATUS_MAX_LENGTH + 1}) AS role,
             substr(membership_states.status, 1, ${STATUS_MAX_LENGTH + 1}) AS membership_status
-       FROM (SELECT id, email, email_verified, created_at FROM user
-              ORDER BY created_at DESC, id DESC LIMIT ${OPS_USERS_MAX_ITEMS + 1}) AS listed_user
+       FROM (SELECT rowid AS listed_order, id, email, email_verified FROM user
+              ORDER BY rowid DESC LIMIT ${OPS_USERS_MAX_ITEMS + 1}) AS listed_user
        LEFT JOIN user_account_states ON user_account_states.user_id = listed_user.id
        LEFT JOIN member ON member.user_id = listed_user.id
        LEFT JOIN membership_states ON membership_states.member_id = member.id
-      ORDER BY listed_user.created_at DESC, listed_user.id DESC, member.organization_id
+      ORDER BY listed_user.listed_order DESC, member.organization_id
       LIMIT ${USER_ROWS_READ_LIMIT}`,
   ).all<UserMembershipRow>();
   if (!result.success) throw new Error("users unavailable");
@@ -241,28 +241,34 @@ async function readAuditLogs(database: D1Database): Promise<Section<OpsAuditLog>
   const result = await database.prepare(
     `SELECT id, scope, organization_id, actor_user_id, action, target_type, target_id, result, created_at_ms
        FROM (
-         SELECT substr(id, 1, ${IDENTIFIER_MAX_LENGTH + 1}) AS id,
-                'organization' AS scope,
-                substr(organization_id, 1, ${IDENTIFIER_MAX_LENGTH + 1}) AS organization_id,
-                substr(actor_user_id, 1, ${IDENTIFIER_MAX_LENGTH + 1}) AS actor_user_id,
-                substr(action, 1, ${IDENTIFIER_MAX_LENGTH + 1}) AS action,
-                substr(target_type, 1, ${IDENTIFIER_MAX_LENGTH + 1}) AS target_type,
-                substr(target_id, 1, ${IDENTIFIER_MAX_LENGTH + 1}) AS target_id,
-                substr(CASE WHEN json_valid(result) THEN json_extract(result, '$.status') ELSE result END,
-                       1, ${IDENTIFIER_MAX_LENGTH + 1}) AS result,
-                created_at_ms
-           FROM audit_logs
+         SELECT * FROM (
+           SELECT substr(id, 1, ${IDENTIFIER_MAX_LENGTH + 1}) AS id,
+                  'organization' AS scope,
+                  substr(organization_id, 1, ${IDENTIFIER_MAX_LENGTH + 1}) AS organization_id,
+                  substr(actor_user_id, 1, ${IDENTIFIER_MAX_LENGTH + 1}) AS actor_user_id,
+                  substr(action, 1, ${IDENTIFIER_MAX_LENGTH + 1}) AS action,
+                  substr(target_type, 1, ${IDENTIFIER_MAX_LENGTH + 1}) AS target_type,
+                  substr(target_id, 1, ${IDENTIFIER_MAX_LENGTH + 1}) AS target_id,
+                  substr(CASE WHEN json_valid(result) THEN json_extract(result, '$.status') ELSE result END,
+                         1, ${IDENTIFIER_MAX_LENGTH + 1}) AS result,
+                  created_at_ms
+             FROM audit_logs
+            ORDER BY created_at_ms DESC
+            LIMIT ${OPS_AUDIT_LOGS_MAX_ITEMS})
          UNION ALL
-         SELECT substr(id, 1, ${IDENTIFIER_MAX_LENGTH + 1}),
-                'operator',
-                NULL,
-                substr(operator_user_id, 1, ${IDENTIFIER_MAX_LENGTH + 1}),
-                substr(action, 1, ${IDENTIFIER_MAX_LENGTH + 1}),
-                NULL,
-                NULL,
-                NULL,
-                created_at_ms
-           FROM operator_audit_logs
+         SELECT * FROM (
+           SELECT substr(id, 1, ${IDENTIFIER_MAX_LENGTH + 1}),
+                  'operator',
+                  NULL,
+                  substr(operator_user_id, 1, ${IDENTIFIER_MAX_LENGTH + 1}),
+                  substr(action, 1, ${IDENTIFIER_MAX_LENGTH + 1}),
+                  NULL,
+                  NULL,
+                  NULL,
+                  created_at_ms
+             FROM operator_audit_logs
+            ORDER BY created_at_ms DESC
+            LIMIT ${OPS_AUDIT_LOGS_MAX_ITEMS})
        )
       ORDER BY created_at_ms DESC, id DESC
       LIMIT ${OPS_AUDIT_LOGS_MAX_ITEMS}`,

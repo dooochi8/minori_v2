@@ -16,4 +16,5 @@ CREATE TABLE `platform_operators` (
 	CONSTRAINT "platform_operators_created_at_ms" CHECK(typeof("platform_operators"."created_at_ms") = 'integer' AND "platform_operators"."created_at_ms" >= 0)
 );
 --> statement-breakpoint
-CREATE INDEX `ai_runs_created_at_idx` ON `ai_runs` (`created_at`);
+CREATE INDEX `ai_runs_created_at_idx` ON `ai_runs` (`created_at`);--> statement-breakpoint
+CREATE INDEX `audit_logs_created_at_idx` ON `audit_logs` (`created_at_ms`);
