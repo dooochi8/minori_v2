@@ -26,15 +26,15 @@ export default async function aiRunDetailRecovery({ page, step, login, seed, joi
   await expectNoInternalTerms();
   await step("園の指定なし・所属1園 → その園で問い合わせ、結果なしと一覧へのリンク", { screen: "run" });
 
-  await page.getByRole("link", { name: "← AI結果の一覧へ", exact: true }).click();
+  await page.getByRole("link", { name: "← AI結果の一覧へ戻る", exact: true }).click();
   await page.waitForURL((url) => url.pathname === "/runs");
   await page.getByRole("heading", { name: "AI結果", level: 1 }).waitFor();
-  await step("リンク「← AI結果の一覧へ」→ runs", { screen: "runs" });
+  await step("リンク「← AI結果の一覧へ戻る」→ runs", { screen: "runs" });
 
   detailRequests = 0;
   await page.goto(`${MISSING_RUN}?organizationId=org-not-a-member`);
   await page.getByRole("alert").getByRole("heading", { name: "この園のAI結果は表示できません", exact: true }).waitFor();
-  await page.getByRole("link", { name: "← AI結果の一覧へ", exact: true }).waitFor();
+  await page.getByRole("link", { name: "← AI結果の一覧へ戻る", exact: true }).waitFor();
   expect(detailRequests === 0, `所属していない園の指定では詳細を問い合わせないはず: ${detailRequests} 件`);
   await expectNoInternalTerms();
   await step("所属していない園を指定 → 表示できないと一覧へのリンク", { screen: "run" });
@@ -43,7 +43,7 @@ export default async function aiRunDetailRecovery({ page, step, login, seed, joi
   detailRequests = 0;
   await page.goto(MISSING_RUN);
   await page.getByRole("alert").getByRole("heading", { name: "どの園のAI結果か分かりません", exact: true }).waitFor();
-  await page.getByRole("link", { name: "← AI結果の一覧へ", exact: true }).waitFor();
+  await page.getByRole("link", { name: "← AI結果の一覧へ戻る", exact: true }).waitFor();
   expect(detailRequests === 0, `所属2園で園の指定がなければ詳細を問い合わせないはず: ${detailRequests} 件`);
   await expectNoInternalTerms();
   await step("園の指定なし・所属2園 → どの園か分からないと一覧へのリンク", { screen: "run" });

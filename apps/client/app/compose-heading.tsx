@@ -1,13 +1,9 @@
 import "./compose-heading.css";
 
-import { Link } from "react-router";
-
+import { BackLink, type BackLinkTarget } from "./back-link";
 import { PhraseText } from "./phrase-text";
 
-export type ComposeBack = {
-  readonly to: string;
-  readonly label: string;
-};
+export type ComposeBack = BackLinkTarget;
 
 export type ComposeNotice = {
   readonly summary: string;
@@ -27,7 +23,7 @@ export function ComposeHeading({
 }) {
   return (
     <header className="compose-heading">
-      <Link className="compose-heading__back" to={back.to}>{back.label}</Link>
+      <BackLink {...back} />
       <h1><PhraseText phrases={title} /></h1>
       <p className="compose-heading__lede">{lede}</p>
       <details className="compose-heading__notice">
