@@ -1,11 +1,8 @@
 import {
   gekiCastingIssues,
-  GEKI_OUTPUT_FIELDS,
-  GEKI_STAGING_FIELDS,
   parseGekiHeadcount,
   type GekiCastingIssue,
   type GekiDraft,
-  type GekiOutputField,
   type GekiStagingField,
   type GekiStagingNotes,
 } from "@minori/contracts";
@@ -59,21 +56,6 @@ export type GekiEdit =
   | { readonly type: "add_scene" }
   | { readonly type: "remove_scene"; readonly scene: number }
   | { readonly type: "staging"; readonly field: GekiStagingField; readonly value: string };
-
-export const GEKI_SECTION_LABELS: Readonly<Record<GekiOutputField, string>> = {
-  title: "題名",
-  synopsis: "あらすじ",
-  cast: "配役一覧",
-  scenes: "台本",
-  staging_notes: "演出・準備のメモ",
-};
-
-export const GEKI_STAGING_LABELS: Readonly<Record<GekiStagingField, string>> = {
-  props: "小道具",
-  costumes: "衣装",
-  songs: "歌",
-  movement: "動き",
-};
 
 export function gekiScriptFromDraft(draft: GekiDraft): { readonly script: GekiScript; readonly nextRowId: number } {
   let nextRowId = 0;
@@ -159,34 +141,4 @@ export function gekiScriptNotices(script: GekiScript, childrenCount: number | nu
     notices.push(CASTING_NOTICES[issue](total, childrenCount ?? total));
   }
   return notices;
-}
-
-function castText(script: GekiScript): string {
-  return script.cast.map(({ role: castName, count, description }) => `${castName}（${count}人）：${description}`).join("\n");
-}
-
-function scenesText(script: GekiScript): string {
-  return script.scenes.map((scene, index) => [
-    `【場面${index + 1}】`,
-    ...(scene.narration.trim().length === 0 ? [] : [`ナレーション：${scene.narration}`]),
-    ...scene.lines.map(({ role: speaker, text }) => `${speaker}「${text}」`),
-  ].join("\n")).join("\n\n");
-}
-
-function stagingText(script: GekiScript): string {
-  return GEKI_STAGING_FIELDS.map((field) => `${GEKI_STAGING_LABELS[field]}：${script.staging_notes[field]}`).join("\n");
-}
-
-export function gekiSectionText(script: GekiScript, section: GekiOutputField): string {
-  switch (section) {
-    case "title": return script.title;
-    case "synopsis": return script.synopsis;
-    case "cast": return castText(script);
-    case "scenes": return scenesText(script);
-    case "staging_notes": return stagingText(script);
-  }
-}
-
-export function gekiScriptText(script: GekiScript): string {
-  return GEKI_OUTPUT_FIELDS.map((section) => `■${GEKI_SECTION_LABELS[section]}\n${gekiSectionText(script, section)}`).join("\n\n");
 }

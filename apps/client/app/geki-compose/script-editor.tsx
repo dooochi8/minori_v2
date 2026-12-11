@@ -1,6 +1,6 @@
-import { GEKI_STAGING_FIELDS, type GekiOutputField } from "@minori/contracts";
+import { GEKI_SECTION_LABELS, GEKI_STAGING_FIELDS, GEKI_STAGING_LABELS, type GekiOutputField } from "@minori/contracts";
 
-import { GEKI_SECTION_LABELS, GEKI_STAGING_LABELS, type GekiEdit, type GekiScript } from "./script";
+import type { GekiEdit, GekiScript } from "./script";
 
 export type GekiCopyTarget = GekiOutputField | "all";
 

@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { GEKI_FIXTURES, GEKI_TEXT_MAX_LENGTH, isTextRunResult, parseGekiHeadcount } from "../packages/contracts/dist/index.js";
+import { GEKI_FIXTURES, GEKI_TEXT_MAX_LENGTH, gekiScriptText, gekiSectionText, isTextRunResult, parseGekiHeadcount, textResultView } from "../packages/contracts/dist/index.js";
 
 const phases = await import("../apps/client/dist/types/app/geki-compose/phases.js");
 const model = await import("../apps/client/dist/types/app/geki-compose/model.js");
 const script = await import("../apps/client/dist/types/app/geki-compose/script.js");
 const navigation = await import("../apps/client/dist/types/app/text-generation/navigation.js");
-const { textResultView } = await import("../apps/client/dist/types/app/text-result/model.js");
 const { createTextRunClient, TextClientError } = await import("../apps/client/dist/types/app/text-generation/client.js");
 
 const fixture = GEKI_FIXTURES.find((item) => item.id === "nensho-kabu");
@@ -146,13 +145,13 @@ test("配役の注意：契約の検査（人数の合計・重複・配役に�
 
 test("コピーの本文：項目ごとと台本全体を、JSON でなく読める文にする", () => {
   const { script: draft } = script.gekiEditorFromDraft("run-1", fixture.draft);
-  assert.equal(script.gekiSectionText(draft, "title"), "よいしょ、おおきなかぶ");
-  assert.equal(script.gekiSectionText(draft, "cast").split("\n")[0], "おじいさん（1人）：かぶを育てた人。最初にかぶを引っぱる。");
-  assert.equal(script.gekiSectionText(draft, "scenes").split("\n\n")[0], "【場面1】\nナレーション：畑に大きなかぶができました。\nおじいさん「おおきいね。」\nおじいさん「よいしょ。」");
+  assert.equal(gekiSectionText(draft, "title"), "よいしょ、おおきなかぶ");
+  assert.equal(gekiSectionText(draft, "cast").split("\n")[0], "おじいさん（1人）：かぶを育てた人。最初にかぶを引っぱる。");
+  assert.equal(gekiSectionText(draft, "scenes").split("\n\n")[0], "【場面1】\nナレーション：畑に大きなかぶができました。\nおじいさん「おおきいね。」\nおじいさん「よいしょ。」");
   const withoutNarration = script.editGeki(script.gekiEditorFromDraft("run-1", fixture.draft), { type: "narration", scene: 0, value: " " }).script;
-  assert.equal(script.gekiSectionText(withoutNarration, "scenes").split("\n")[1], "おじいさん「おおきいね。」");
-  assert.equal(script.gekiSectionText(draft, "staging_notes"), "小道具：段ボールのかぶ1つ。\n衣装：動物はお面を付ける。\n歌：最後に「よいしょ」の掛け声をみんなで言う。\n動き：一列に並んで前の人の肩を持ち、後ろへ一歩下がる。");
-  const all = script.gekiScriptText(draft);
+  assert.equal(gekiSectionText(withoutNarration, "scenes").split("\n")[1], "おじいさん「おおきいね。」");
+  assert.equal(gekiSectionText(draft, "staging_notes"), "小道具：段ボールのかぶ1つ。\n衣装：動物はお面を付ける。\n歌：最後に「よいしょ」の掛け声をみんなで言う。\n動き：一列に並んで前の人の肩を持ち、後ろへ一歩下がる。");
+  const all = gekiScriptText(draft);
   assert.deepEqual(all.split("\n").filter((line) => line.startsWith("■")), ["■題名", "■あらすじ", "■配役一覧", "■台本", "■演出・準備のメモ"]);
   assert.doesNotMatch(all, /[{}"]|staging_notes|role/u);
 });
