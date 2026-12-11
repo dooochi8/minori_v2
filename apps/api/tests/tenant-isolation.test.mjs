@@ -57,6 +57,8 @@ const exemptRoutes = new Map([
   ["POST /api/auth/sign-out", "本人のセッション"],
   ["GET /api/v1/consents", "本人の同意だけを返す（他人の同意の取消は consents/:consentId/withdraw の行で試す）"],
   ["POST /api/v1/consents", "本人の同意を記録する"],
+  ["GET /api/v1/user-preferences/home-apps", "本人のホームのお気に入りだけを返す。園に結び付かない（他人の設定を読めないことは home-app-preferences.test.mjs で試す）"],
+  ["PUT /api/v1/user-preferences/home-apps", "本人のホームのお気に入りだけを書き換える。園に結び付かない（他人の設定を書けないことは home-app-preferences.test.mjs で試す）"],
   ["GET /api/v1/features", "園に結び付かない公開の機能一覧"],
 ]);
 
