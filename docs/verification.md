@@ -73,11 +73,36 @@ dev-base の `docs/harness-phase3.md` の前提条件に対する、2026-11-22 �
 | 段階1の検査が CI の必須チェックになっている | 一部。CI では全部回っている。ブランチ保護の必須チェックの設定は所有者が持ち、この文書からは確かめていない |
 | baseline が縮み続けている | 満たす。raw-effect は 11 → 0、lint の例外はアプリから全廃、code-comment は 397 → 314 |
 | 段階2の完了条件を満たしている | 満たす。上の表の3行がすべて「満たす」 |
-| 検証が決定論的である | 満たす（観測期間 2026-11-21〜12-06 JST、HIRANO-537）。期間中の CI は 127 回で、draft の PR で全ジョブが skipped になった 60 回を除くと 67 回。HIRANO-528 の3分割後の 64 回は成功 53、失敗 5、cancelled 6。失敗 5 回のうち 4 回は決定的な失敗で、PR で追加中のシナリオが実装やシナリオの誤りで落ち、直して通ったもの（HIRANO-565 の `shared-artifacts-visibility` が 3 回で、うち 2 回は同じ SHA で同じ結果、#279 でマージ。HIRANO-583 の `disabled-buttons` が合成モードでは確かめられない条件を求めていた 1 回）。残る 1 回はタイミングで結果が変わる失敗（flaky 型）で、HIRANO-589 の PR で追加中の `usage-empty` が、リンクで画面が遷移したあとに `waitForResponse` の応答本文を読み「Response body is not available for a response that was navigated away from」で落ちた。同じ PR で本文を取り直す形に直してから #295 でマージし、main のシナリオに同じ書き方は残っていない。main に入ったコードでの flaky は 0 回。cancelled 6 回はすべて `concurrency.cancel-in-progress` で、同じブランチの次の実行が成功している。分割前の API tests の 15 分打ち切り（2026-11-21）は分割後に 0 回。再実行で通った実行は、Actions の利用枠・支払いでジョブが始まらなかった 1 回（2026-11-22 の PR #263）だけで、テストの非決定性ではない。分割後の成功した実行のジョブ別の所要時間は、最短〜中央値〜最長の分で、API tests (1/3) 3.6〜4.7〜6.2、(2/3) 3.7〜5.1〜9.2、(3/3) 3.4〜4.6〜5.5、DB tests 2.5〜3.8〜4.4、Drive scenarios 1.6〜5.2〜7.7、Root tests 0.8〜1.2〜1.7、Lint 他 0.6〜0.8〜3.8、Build 0.6〜0.8〜0.9。上限は API tests と Drive が15分、ほかは10分で、最長は API tests (2/3) の 9.2 分（上限の約6割）。Drive はシナリオの追加で 12 月に入って 7 分前後に伸びている。CI は pull_request でだけ動き、main への push では動かない。集計は GitHub Actions の API による |
+| 検証が決定論的である | 満たす（観測期間 2026-11-21〜12-06 JST、HIRANO-537）。main に入ったコードで出た flaky は 0 回、分割後の打ち切りも 0 回。ただし PR で追加中の drive シナリオが、画面遷移のあとに応答本文を読む書き方で、タイミング次第で落ちる失敗（flaky 型）を2つの PR で計4回出した。どちらも PR の中で直してからマージした。同じ誤りの2回目なので、検査で止めるルールが未了の課題として残る。内訳は下の「決定論性の観測」 |
 | エージェントのPRが人間のレビューで大きく直されていない | 様子見。これまでの「満たす」は Codex（別モデルの自動レビュー、2026-12-02 の解約で終了）の指摘が少数だったことを根拠にしていた。Codex も thermos や Opus のサブエージェントと同じくエージェントの実行で、人間のレビューには数えない。以後は所有者のレビューで、直された量と `mistake-to-rule` で仕組みに変えた割合を見る。判定する時点は所有者が決める |
 | 秘密情報と権限が分かれている | 満たす。クラウド環境に本番の鍵はない。合成モードは外部へ送信しない |
 
 自動マージ（段階3c）は、上の「一部」と「様子見」が解消し、所有者が明示的に決めてから始める。
+
+### 決定論性の観測（HIRANO-537）
+
+対象は 2026-11-21〜12-06 JST の CI（`.github/workflows/ci.yml`）の全 127 回で、GitHub Actions の API で集計した。CI は pull_request でだけ動き、main への push では動かない。
+
+- draft の PR で全ジョブが skipped になった 60 回を除くと 67 回。HIRANO-528 で API tests を3分割する前が 3 回（成功 2、API tests の 15 分打ち切り 1）、分割後が 64 回（成功 53、失敗 5、cancelled 6）。
+- 失敗 5 回のうち 4 回は flaky 型。PR で追加中のシナリオが、リンクやボタンで画面が遷移したあとに `waitForResponse` の応答本文を `response.json()` で読み、「Response body is not available for a response that was navigated away from」で落ちた。
+  - HIRANO-565 の `shared-artifacts-visibility` が 3 回。同じ SHA（9ece14f）の 2 回でも落ちた行が違い（91 行と 115 行）、もう 1 回は 44 行で落ちた。本文を `fetch` で取り直す形に直してから #279 でマージした。
+  - HIRANO-589 の `usage-empty` が 1 回。同じ形に直してから #295 でマージした。
+  - 2026-12-11 の main のシナリオには、遷移のあとに応答本文を読む書き方は残っていない。
+- 残る 1 回は決定的な失敗。HIRANO-583 の `disabled-buttons` が、合成モードの run では確かめられない条件を求めていた。シナリオを直して通った。
+- cancelled 6 回はすべて `concurrency.cancel-in-progress` で、同じ PR の次の実行が成功している。
+- 再実行で通った実行は 1 回だけ。2026-11-22 の PR #263 で、Actions の利用枠・支払いが原因でジョブが始まらなかったもので、テストの非決定性ではない。
+- 分割後の実行で成功したジョブの所要時間（分、最短〜中央値〜最長）は次のとおり。上限は API tests (n/3) と Drive scenarios が 15 分、ほかは 10 分（shard の結果を確かめるだけの集約ジョブ「API tests」は 5 分）。最長は API tests (2/3) の 9.2 分で、上限の約6割。Drive scenarios はシナリオの追加で伸び、12/5 以降は 5〜7.5 分（中心は 7 分前後）。
+
+| ジョブ | 最短〜中央値〜最長 |
+|---|---|
+| API tests (1/3) | 3.6〜4.7〜6.2 |
+| API tests (2/3) | 3.7〜5.1〜9.2 |
+| API tests (3/3) | 3.4〜4.6〜5.5 |
+| DB tests | 2.5〜3.8〜4.4 |
+| Drive scenarios | 1.6〜5.2〜7.7 |
+| Root tests | 0.8〜1.2〜1.7 |
+| Lint, boundaries, guardrails, and typecheck | 0.6〜0.8〜3.8 |
+| Build Web and API workspaces | 0.6〜0.8〜0.9 |
 
 ## 未検証・対象外
 
