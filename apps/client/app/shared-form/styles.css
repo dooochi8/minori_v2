@@ -1,14 +1,5 @@
 @import "../text-result/styles.css";
 
-.shared-form-back {
-  display: inline-block;
-  margin-bottom: 1rem;
-  color: var(--app-link);
-  font-size: 0.82rem;
-  font-weight: 750;
-  text-decoration: none;
-}
-
 .shared-form-page {
   max-width: 44rem;
   margin: 0 auto;

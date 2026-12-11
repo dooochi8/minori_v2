@@ -166,7 +166,7 @@ export function NurieComposeForm({
         </> : null}
         {generation.state.kind === "unknown" ? <AiResultMessage title="実行の成否を確認できません">同じ入力を再送せず、状態やAI結果の履歴を確認してください。
           {generation.state.runId !== null ? <button className="nurie-compose-copy" type="button" onClick={generation.refresh}>状態を再確認</button> : null}
-          <Link className="nurie-compose-back" to="/runs">AI結果の履歴を開く</Link>
+          <Link className="nurie-compose-history-link" to="/runs">AI結果の履歴を開く</Link>
         </AiResultMessage> : null}
         {generation.state.kind === "failed" ? <AiResultMessage title="生成を開始できませんでした" tone="error">{generation.state.message}
           {generation.runId === null ? null : <><p>元の実行状態を再確認してから、再生成してください。入力内容は保持しています。</p><button className="nurie-compose-copy" type="button" onClick={generation.refresh}>状態を再確認</button></>}

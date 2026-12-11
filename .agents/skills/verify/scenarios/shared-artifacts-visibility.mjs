@@ -118,7 +118,15 @@ export default async function sharedArtifactsVisibility({ page, context, run, st
   const deletionStatus = (await deletion).status();
   expect(deletionStatus === 200, `解除は200のはず: ${deletionStatus}`);
   await page.getByRole("heading", { name: "共有を解除しました", exact: true }).waitFor();
-  await step("shared-artifact › ボタン「共有を解除」→「解除する」（member）", { screen: "shared-artifact" });
+  await page.getByRole("heading", { name: "共有された成果物", exact: true, level: 1 }).waitFor();
+  const backToShared = page.getByRole("link", { name: "← 園の共有へ戻る", exact: true });
+  expect(await backToShared.count() === 1 && await backToShared.getAttribute("class") === "back-link", "解除後も見出しの上に共通の戻るリンク「← 園の共有へ戻る」を1つ出すはず");
+  expect(await page.getByRole("link", { name: "園の共有へ戻る", exact: true }).count() === 0, "解除後の札に「園の共有へ戻る」のボタンを出さないはず");
+  await step("shared-artifact › ボタン「共有を解除」→「解除する」（member）、見出しと「← 園の共有へ戻る」", { screen: "shared-artifact" });
+  await backToShared.click();
+  await page.waitForURL((url) => url.pathname === "/shared");
+  await page.getByRole("heading", { name: "園の共有", exact: true, level: 1 }).waitFor();
+  await step("shared-artifact › リンク「← 園の共有へ戻る」→ shared", { screen: "shared" });
 
   const afterRevoke = await openShared(page, owner.garden.organizationId, expect);
   expect(afterRevoke.body.items.length === 0, "解除した共有は一覧に返らないはず");
