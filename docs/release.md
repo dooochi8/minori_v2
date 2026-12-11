@@ -2,25 +2,27 @@
 
 この文書は、何を「リリース」と呼ぶか、どこにタグを打つか、問題が出たときにどう戻すかを定める。完了範囲と Gate（G0〜G4）の正本は [07 配布・移行・完了条件](requirements/v0.7/07-release-migration.md)で、この文書は書き換えずに参照する。段階3（[factory.md](harness/factory.md)）の前提4は、この文書を指す。
 
-状態（2026-12-05 JST）: タグは Gate のタグだけを打つと決まった。Web と iOS のタグは deploy の手段が決まってから決める。タグはまだ1つもない。Cloudflare の開発環境へは 2026-12-09 JST に初回 deploy をした（[Cloudflare開発環境](cloudflare-development.md)）。以下の手順のうち、実際に確かめたものは「確認済み」、確かめていないものは「未確認」と書く。
+状態（2026-12-12 JST）: Gate のタグに加え、Web の deploy と iOS の TestFlight 提出にもタグを打つと決まった。Web の deploy 手段は、本人の Mac で `node scripts/cloudflare-dev.mjs deploy` を実行する手動の手順とする。タグはまだ1つもない。Cloudflare の開発環境へは 2026-12-09 JST に初回 deploy をした（[Cloudflare開発環境](cloudflare-development.md)）。以下の手順のうち、実際に確かめたものは「確認済み」、確かめていないものは「未確認」と書く。
 
 ## リリースの定義
 
-いま打つタグは Gate のタグだけとする。G0 は文書の準備だけなのでタグを打たない。
+タグは次の3種類を打つ。G0 は文書の準備だけなのでタグを打たない。
 
 | 節目 | 意味 | タグ | 打つ人・時点 |
 |---|---|---|---|
 | Gate 合格 | 07 の G1〜G4 の完了条件を満たし、判定を記録した | `gate-G1` 〜 `gate-G4`（注釈付きタグ。main の判定時点のコミット） | 所有者が判定を記録した後 |
+| Web の deploy | 下の「Web の deploy」の手順で Cloudflare へ deploy した | `web-YYYYMMDD-N`（注釈付きタグ。deploy した作業ツリーの元の main のコミット。日付は JST、同じ日の N 回目は 1 から） | deploy した人が、deploy の成功を確かめた後 |
+| iOS の提出 | TestFlight へ build を upload した | `ios-<build番号>`（注釈付きタグ。build した main のコミット） | 提出した人が、upload の成功を確かめた後 |
 
-- 打ち方: `git tag -a gate-G1 -m "G1 合格（判定の記録: HIRANO-N）" <main のコミット>` のあと `git push origin gate-G1`。注釈付きタグにするのは、打った人と日時（tagger date）と判定の記録先をタグ自体に残すため。軽量タグは使わない。
+- 打ち方: `git tag -a gate-G1 -m "G1 合格（判定の記録: HIRANO-N）" <main のコミット>` のあと `git push origin gate-G1`。Web は `git tag -a web-20261212-1 -m "Web deploy（Cloudflare の version-id: <id>、記録: HIRANO-N）" <main のコミット>`、iOS は `git tag -a ios-12 -m "TestFlight 提出（記録: HIRANO-N）" <main のコミット>` のように、戻すときに要る対応（Web は version-id）をタグのメッセージに残す。注釈付きタグにするのは、打った人と日時（tagger date）と判定の記録先をタグ自体に残すため。軽量タグは使わない。
 - タグは main のコミットにだけ打つ。ブランチや PR の途中には打たない。
 - タグを付け替えない。誤って打ったときは削除せず、正しいコミットに `-fix` を付けた名前（例 `gate-G1-fix`、それも誤ったら `gate-G1-fix2`）で打ち直し、誤りを Linear に記録する。
-- 「リリース」は、`gate-*` のタグがあるコミットを指す。タグのないコミットは、main にあってもリリースではない。
+- 「リリース」は、`gate-*` のタグがあるコミットを指す。タグのないコミットは、main にあってもリリースではない。`web-*` と `ios-*` は「どのコミットを配った（deploy・提出した）か」の記録で、リリースの判定には使わない。
 - 最新の `gate-*` は、注釈付きタグの tagger date が最も新しいものとする。`git for-each-ref --sort=-taggerdate --count=1 --format='%(refname:short)' 'refs/tags/gate-*'` で求める。Gate の番号やタグ名の並びでは決めない（`-fix` の打ち直しを正しく最新にするため）。
 
-### Web と iOS のタグ（未決）
+### Web の deploy
 
-Web の deploy と iOS の build のタグは、deploy の手段（手動の `wrangler deploy` か Actions か、TestFlight の upload の手順）が決まってから決める。それまでは打たない。候補は Web が `web-YYYYMMDD-N`（日付は JST、同じ日の N 回目）、iOS が `ios-<build番号>`。決めたらこの節を表へ移す。
+Web の deploy は、本人の Mac で [Cloudflare開発環境](cloudflare-development.md)の「開発環境のdeploy手順」に従い `node scripts/cloudflare-dev.mjs deploy` を実行する手動の手順とする。GitHub Actions からの deploy は行わない（CI の変更と Actions の費用が増えるため）。deploy の作業ツリーにはコミットしない config の置換（account_id など）が入るので、`web-*` タグは置換前の main のコミットに打つ。version-id は deploy の出力か `wrangler deployments list` で確かめる。
 
 ## ファジングの起点
 
@@ -39,7 +41,7 @@ Web の deploy と iOS の build のタグは、deploy の手段（手動の `wr
 
 ### Web（Cloudflare Workers）
 
-- 戻し方の第一候補は、Wrangler の `rollback` で戻したい version を指定して戻すこと。[Cloudflare開発環境](cloudflare-development.md)と同じくリポジトリルートで `pnpm --filter @minori/api exec` を通して実行する（実行時のカレントディレクトリは `apps/api` になる）。戻し先の version-id は `pnpm --filter @minori/api exec wrangler deployments list --config wrangler.dev.jsonc --env development` で調べ、`pnpm --filter @minori/api exec wrangler rollback <version-id> --config wrangler.dev.jsonc --env development -m "<戻す理由>"` で戻す。Web のタグを決めた後は、戻した先のコミットとタグの対応もここに書く。
+- 戻し方の第一候補は、Wrangler の `rollback` で戻したい version を指定して戻すこと。[Cloudflare開発環境](cloudflare-development.md)と同じくリポジトリルートで `pnpm --filter @minori/api exec` を通して実行する（実行時のカレントディレクトリは `apps/api` になる）。戻し先の version-id は `pnpm --filter @minori/api exec wrangler deployments list --config wrangler.dev.jsonc --env development` で調べ、`pnpm --filter @minori/api exec wrangler rollback <version-id> --config wrangler.dev.jsonc --env development -m "<戻す理由>"` で戻す。戻し先は、戻したい `web-*` タグのメッセージにある version-id を使う。戻した後は、戻した先のタグと理由を Linear に記録する。rollback はタグを打ち直さない（新しいコミットを deploy していないため）。
 - 第二候補は、戻したいコミットを revert した main を、通常の deploy 手順でもう一度 deploy すること。
 - 確認状況: **未確認**。開発環境への初回 deploy は 2026-12-09 に済んだが、`deployments list` と rollback はどちらもまだ実行していない。固定版の Wrangler 4.135.0 に `wrangler rollback [version-id]`（Worker の version を指定して戻す）があることは、`wrangler rollback --help` で確かめた（2026-11-27 と 2026-12-05。`[version-id]`、`--config`、`--env`、`-m` を受け付ける。`deployments list` は未実行）。実際に戻ること、`--config wrangler.dev.jsonc --env development` で対象を指定できること、Static Assets も一緒に戻るかは、確かめたらこの節を更新する。
 - deploy と rollback は Cloudflare への外部変更なので、AGENTS.md の既存の merge・deploy・実費利用の承認条件に従う。実行の前提（対象 account と権限の確認）は [Cloudflare開発環境](cloudflare-development.md)の「開発環境のdeploy手順」を参照する。
@@ -66,6 +68,7 @@ Claude がマージした PR を revert したときは、次の順に進める�
 3. 原因を指摘の台帳（harness/mistakes.md）に記録し、`mistake-to-rule` で lint・型・試験・harness のルールに変える。
 4. Claude がマージを続けるか、任せる条件を変えるかは所有者が判断する。この文書では決めない。
 
-## 決めていないこと
+## まだ確かめていないこと
 
-- Web の deploy の手段（手動の `wrangler deploy` か、Actions か）と、それに合わせた Web・iOS のタグ。決まったら「Web と iOS のタグ」と Web のロールバックの節を更新する。
+- Web の `deployments list` と `rollback` の実行（上の「Web（Cloudflare Workers）」の確認状況）。確かめたら同じ節を更新する。
+- iOS の TestFlight への提出と `ios-*` タグ（TestFlight は未実施）。
