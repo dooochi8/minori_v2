@@ -64,7 +64,7 @@
 - 専用部品: `apps/client/app/home-favorites/components.tsx`
 - 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/phrase-text.tsx`
 - 見出し: `おかえりなさい。`、`画像の準備`、`使いたいサポートを選ぶ`
-- ボタン: `準備中`
+- ボタン: `お気に入り`、`準備中`
 - ラベル: —
 - aria-label: —
 - リンク先: `/image-prep`

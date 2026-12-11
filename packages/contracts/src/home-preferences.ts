@@ -28,7 +28,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-export function validateFavoriteAppIds(value: unknown): HomeAppPreferencesValidation {
+function validateFavoriteAppIds(value: unknown): HomeAppPreferencesValidation {
   if (!Array.isArray(value)) return { ok: false, reason: "invalid_shape" };
   const entries: readonly unknown[] = value;
   const seen = new Set<Core6FeatureId>();

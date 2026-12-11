@@ -5,7 +5,4 @@
 .ai-app-card .home-favorite__toggle { flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; }
 .ai-app-card .home-favorite__toggle[aria-pressed="true"] { border-color: var(--app-accent-strong); background: var(--app-surface-soft); }
 .ai-app-card .home-favorite__order { display: flex; gap: 0.5rem; }
-.ai-app-card .home-favorite button[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
-.ai-app-card .home-favorite button:is(:hover, :active):not([aria-disabled="true"]) { color: var(--app-ink); background: var(--app-surface-soft); }
-.ai-app-card .home-favorite button[aria-disabled="true"]:is(:hover, :active) { color: var(--app-ink); background: var(--app-surface); }
-.ai-app-card .home-favorite button[aria-disabled="true"][aria-pressed="true"]:is(:hover, :active) { background: var(--app-surface-soft); }
+.ai-app-card .home-favorite button:is(:hover, :active) { color: var(--app-ink); background: var(--app-surface-soft); }
