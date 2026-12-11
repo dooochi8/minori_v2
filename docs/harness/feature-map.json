@@ -614,6 +614,7 @@
       ],
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/back-link.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
@@ -663,7 +664,9 @@
           "役名"
         ],
         "ariaLabels": [],
-        "links": []
+        "links": [
+          "/"
+        ]
       }
     },
     {
@@ -1116,6 +1119,7 @@
     {
       "module": "apps/client/app/back-link.tsx",
       "usedBy": [
+        "geki",
         "illust",
         "image-prep",
         "mail",

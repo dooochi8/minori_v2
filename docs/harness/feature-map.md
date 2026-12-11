@@ -218,12 +218,12 @@
 - 説明: 劇脚本の条件入力と台本の下書き編集
 - モジュール: `apps/client/app/routes/geki.tsx`
 - 専用部品: `apps/client/app/geki-compose/components.tsx`、`apps/client/app/geki-compose/navigation-guard.tsx`、`apps/client/app/geki-compose/recovery-dialog.tsx`、`apps/client/app/geki-compose/script-editor.tsx`
-- 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/compose-heading.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/phrase-text.tsx`
+- 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/compose-heading.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/phrase-text.tsx`
 - 見出し: `劇の条件を入力`、`劇脚本の生成`、`個人情報の確認`、`受付不明を解除しますか？`、`生成結果`、`台本を編集`、`入力を確認しました`、`入力内容を破棄しますか？`
 - ボタン: `このセリフを消す`、`この場面を消す`、`この役を外す`、`セリフを足す`、`をコピー`、`解除する`、`解除せず戻る`、`確認して続ける`、`確認へ進む`、`実行状況を再確認`、`受付状況を確認`、`受付不明を解除`、`場面を足す`、`台本全体をコピー`、`入力に戻る`、`編集を続ける`、`役を足す`
 - ラベル: `セリフ`、`ナレーション`、`学年 必須`、`子どもの人数 必須 1〜40人。配役の合計をこの人数に合わせます。`、`人数`、`台本の長さ 必須`、`配役の希望 任意`、`物語のテーマ 必須 作品名を書いても、原作のセリフや歌詞は写さず独自の展開にします。`、`補足 任意`、`役の説明`、`役名`
 - aria-label: —
-- リンク先: —
+- リンク先: `/`
 
 ### `image-prep` — 画像を準備 | minori
 
@@ -365,7 +365,7 @@
 
 ### `apps/client/app/back-link.tsx`
 
-- 使う画面: `illust`、`image-prep`、`mail`、`nurie`、`run`、`runs`、`seisaku`、`shared`、`shared-artifact`、`shared-form`、`usage`、`youroku`
+- 使う画面: `geki`、`illust`、`image-prep`、`mail`、`nurie`、`run`、`runs`、`seisaku`、`shared`、`shared-artifact`、`shared-form`、`usage`、`youroku`
 - 見出し: —
 - ボタン: —
 - ラベル: —

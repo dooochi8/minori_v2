@@ -64,7 +64,7 @@ export default function Geki() {
     >
       <div className="geki-compose-page">
         <ComposeHeading
-          back={{ to: "/", label: "← ホームへ戻る" }}
+          back={{ destination: "ホーム" }}
           title={["劇の台本を", "つくる"]}
           lede="学年、テーマ、子どもの人数をもとに、全員に出番がある台本の下書きを作ります。"
           notice={{
