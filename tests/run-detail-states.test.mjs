@@ -55,6 +55,8 @@ test("成功して精算確認待ちでも本文の保持期限を過ぎたら�
   assert.match(html, /結果の表示期限が過ぎています/u);
   assert.doesNotMatch(html, /実行の成否が確認できていません/u);
   assert.doesNotMatch(html, /精算済み/u);
+  assert.match(html, REFRESH_BUTTON);
+  assert.doesNotMatch(detail({ ...settledText, result: null }), REFRESH_BUTTON);
 });
 
 test("自動の状態確認を続けている間は再取得の操作を出さない", () => {

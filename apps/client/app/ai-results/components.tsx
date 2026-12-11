@@ -187,7 +187,7 @@ export function RunStateSummary({
     return <AiResultMessage title="結果を精算しています…">精算が確認できるまで、結果本文は表示しません。</AiResultMessage>;
   }
   if (run.status === "succeeded") {
-    return <AiResultMessage title="結果の表示期限が過ぎています">本文の保持期限を過ぎたため表示できません。</AiResultMessage>;
+    return <AiResultMessage title="結果の表示期限が過ぎています" refresh={pending ? refresh : undefined}>本文の保持期限を過ぎたため表示できません。</AiResultMessage>;
   }
   if (pending) {
     return <AiResultMessage title="精算確認待ち" refresh={refresh}>実行の成否が確認できていません。同じ入力を再送せず、状態を再確認してください。</AiResultMessage>;
