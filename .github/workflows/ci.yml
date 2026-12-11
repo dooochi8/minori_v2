@@ -18,8 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      heavy-required: ${{ steps.plan.outputs.heavy-required }}
-      run-heavy: ${{ steps.plan.outputs.run-heavy }}
+      heavy: ${{ steps.plan.outputs.heavy }}
     steps:
       - name: Check out repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -51,24 +50,31 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - name: Install dependencies
+        id: install
         run: pnpm install --frozen-lockfile
       - name: Lint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm lint
       - name: Check workspace boundaries
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm check:boundaries
       - name: Check agent guardrails
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm check:harness
       - name: Typecheck
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm typecheck
       - name: Root tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm test:root
       - name: Build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm build
 
   test-api:
     name: API tests (${{ matrix.shard }}/3)
     needs: plan
-    if: github.event.pull_request.draft == false && needs.plan.outputs.run-heavy == 'true'
+    if: needs.plan.outputs.heavy == 'run'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -95,7 +101,7 @@ jobs:
   drive:
     name: Drive scenarios
     needs: plan
-    if: github.event.pull_request.draft == false && needs.plan.outputs.run-heavy == 'true'
+    if: needs.plan.outputs.heavy == 'run'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -123,7 +129,7 @@ jobs:
   test-db:
     name: DB tests
     needs: plan
-    if: github.event.pull_request.draft == false && needs.plan.outputs.run-heavy == 'true'
+    if: needs.plan.outputs.heavy == 'run'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -157,5 +163,5 @@ jobs:
       - name: Require every job this commit needs
         env:
           CI_NEEDS: ${{ toJSON(needs) }}
-          CI_HEAVY_REQUIRED: ${{ needs.plan.outputs.heavy-required }}
+          CI_HEAVY: ${{ needs.plan.outputs.heavy }}
         run: node scripts/ci-plan.mjs result
