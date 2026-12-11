@@ -29,11 +29,22 @@ const existingSkillNames = [
 ].sort();
 const pstackManifest = JSON.parse(await readFile(path.join(root, "docs/pstack-manifest.json"), "utf8"));
 const skillNames = [...new Set([...existingSkillNames, ...Object.keys(pstackManifest.skills)])].sort();
+const cursorOnlySkillNames = [
+  "ask-matt", "code-review", "codebase-design", "diagnosing-bugs", "domain-modeling", "grill-with-docs", "handoff",
+  "implement", "implement-spec", "pr", "research", "retro", "setup-matt-pocock-skills", "to-questionnaire", "to-spec",
+  "to-tickets", "triage", "wait-what", "wayfinder", "wizard", "writing-for-agents",
+].sort();
+const cursorShadowedSkillNames = ["grill-me", "grilling", "improve-codebase-architecture", "prototype", "tdd", "teach"];
 
 function sync(directory, args = []) {
   return spawnSync("bash", [path.join(directory, "scripts/sync-skills.sh"), ...args], {
     cwd: os.tmpdir(), encoding: "utf8", timeout: 10_000,
   });
+}
+
+async function writeSkill(directory, root, name, content = `${name}\n`) {
+  await mkdir(path.join(directory, root, name), { recursive: true });
+  await writeFile(path.join(directory, root, name, "SKILL.md"), content);
 }
 
 async function fixture(t, withSkill = true) {
@@ -53,7 +64,7 @@ test("existing and pinned pstack skill packages resolve from both clients", asyn
   assert.equal(Object.keys(pstackManifest.skills).length, 69);
   assert.equal(skillNames.length, 103);
   assert.deepEqual((await readdir(path.join(root, ".agents/skills"))).sort(), skillNames);
-  assert.deepEqual((await readdir(path.join(root, ".claude/skills"))).sort(), skillNames);
+  assert.deepEqual((await readdir(path.join(root, ".claude/skills"))).sort(), [...skillNames, ...cursorOnlySkillNames].sort());
   for (const name of skillNames) {
     const source = path.join(root, ".agents/skills", name);
     const link = path.join(root, ".claude/skills", name);
@@ -65,6 +76,19 @@ test("existing and pinned pstack skill packages resolve from both clients", asyn
   }
   const result = sync(root, ["--check"]);
   assert.equal(result.status, 0, result.stderr);
+});
+
+test("mattpocock skills resolve from .cursor/skills, and pstack wins on the same name", async () => {
+  for (const name of cursorOnlySkillNames) {
+    const source = path.join(root, ".cursor/skills", name);
+    assert.equal((await lstat(source)).isDirectory(), true, name);
+    assert.ok((await readFile(path.join(source, "SKILL.md"), "utf8")).length > 0, name);
+    assert.equal(await readlink(path.join(root, ".claude/skills", name)), `../../.cursor/skills/${name}`);
+  }
+  for (const name of cursorShadowedSkillNames) {
+    assert.ok((await readFile(path.join(root, ".cursor/skills", name, "SKILL.md"), "utf8")).length > 0, name);
+    assert.equal(await readlink(path.join(root, ".claude/skills", name)), `../../.agents/skills/${name}`);
+  }
 });
 
 test("supporting references, scripts, licenses and repository guides are included", async () => {
@@ -102,6 +126,7 @@ test("supporting references, scripts, licenses and repository guides are include
 test("a relocated checkout keeps relative links, and synchronization is idempotent", async (t) => {
   const directory = await fixture(t, false);
   await cp(path.join(root, ".agents"), path.join(directory, ".agents"), { recursive: true });
+  await cp(path.join(root, ".cursor"), path.join(directory, ".cursor"), { recursive: true });
   await cp(path.join(root, ".claude"), path.join(directory, ".claude"), {
     recursive: true, verbatimSymlinks: true,
   });
@@ -114,6 +139,9 @@ test("a relocated checkout keeps relative links, and synchronization is idempote
     assert.equal(await readFile(path.join(directory, relative), "utf8"), await readFile(path.join(root, relative), "utf8"));
     assert.equal(await realpath(path.join(directory, ".claude/skills", name)), await realpath(path.join(directory, ".agents/skills", name)));
   }
+  for (const name of cursorOnlySkillNames) {
+    assert.equal(await realpath(path.join(directory, ".claude/skills", name)), await realpath(path.join(directory, ".cursor/skills", name)));
+  }
 });
 
 test("check detects missing links without writing; sync creates them", async (t) => {
@@ -124,6 +152,43 @@ test("check detects missing links without writing; sync creates them", async (t)
   assert.equal(sync(directory, ["--check"]).status, 0);
   await writeFile(path.join(directory, ".agents/skills/example/SKILL.md"), "updated\n");
   assert.equal(await readFile(path.join(directory, ".claude/skills/example/SKILL.md"), "utf8"), "updated\n");
+});
+
+test("secondary skills link to .cursor, same-name sources prefer .agents, and non-skill entries are ignored", async (t) => {
+  const directory = await fixture(t);
+  await writeSkill(directory, ".cursor/skills", "matt-only");
+  await writeSkill(directory, ".cursor/skills", "example", "cursor copy\n");
+  await mkdir(path.join(directory, ".cursor/skills/no-skill-file"), { recursive: true });
+  await writeFile(path.join(directory, ".cursor/skills/LICENSE"), "license\n");
+  assert.equal(sync(directory, ["--check"]).status, 1);
+  const result = sync(directory);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /OK: 2 skills \(1 from \.agents\/skills, 1 from \.cursor\/skills\)/u);
+  assert.equal(await readlink(path.join(directory, ".claude/skills/matt-only")), "../../.cursor/skills/matt-only");
+  assert.equal(await readlink(path.join(directory, ".claude/skills/example")), "../../.agents/skills/example");
+  assert.deepEqual((await readdir(path.join(directory, ".claude/skills"))).sort(), ["example", "matt-only"]);
+  assert.equal(sync(directory, ["--check"]).status, 0);
+});
+
+test("a link to the shadowed .cursor copy is a conflict and is kept", async (t) => {
+  const directory = await fixture(t);
+  await writeSkill(directory, ".cursor/skills", "example");
+  await mkdir(path.join(directory, ".claude/skills"), { recursive: true });
+  const link = path.join(directory, ".claude/skills/example");
+  await symlink("../../.cursor/skills/example", link);
+  assert.equal(sync(directory, ["--check"]).status, 1);
+  assert.equal(sync(directory).status, 1);
+  assert.equal(await readlink(link), "../../.cursor/skills/example");
+});
+
+test("a symlinked .cursor directory is rejected without writing", async (t) => {
+  const directory = await fixture(t);
+  const outside = await mkdtemp(path.join(os.tmpdir(), "minori skills cursor "));
+  t.after(() => rm(outside, { recursive: true, force: true }));
+  await writeSkill(outside, "skills", "matt-only");
+  await symlink(outside, path.join(directory, ".cursor"));
+  assert.equal(sync(directory).status, 1);
+  await assert.rejects(lstat(path.join(directory, ".claude")), { code: "ENOENT" });
 });
 
 test("a real directory collision is preserved without partial synchronization", async (t) => {

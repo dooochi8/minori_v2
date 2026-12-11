@@ -21,6 +21,7 @@
 ## minori_v2での調整
 
 - 正本をリポジトリ直下から `.agents/skills/` へ移し、Claude側を相対リンクに変更。
+- `.claude/skills/` は `.agents/skills/`（pstack）と `.cursor/skills/`（mattpocock）の両方へリンクし、同名なら pstack を優先する（HIRANO-648、`bash scripts/sync-skills.sh`）。
 - linear-workflowのみ、汎用版の接続初期化・ファイル引数・親Issue引数を既存CLIが扱うコマンドへ変更。接続先・削除禁止・再取得確認を維持。
 - `docs/workflows.md` と `templates/linear-issue.md` を移植。ワークフローには既存の要件・Linear運用の優先を明記。
 - 元のdev-base、ユーザー領域のスキル、アプリコード、既存Linear CLI、要件書、依存関係は変更していない。
