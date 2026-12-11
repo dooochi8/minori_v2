@@ -1218,3 +1218,22 @@ export const exportJobs = sqliteTable("export_jobs", {
   check("export_jobs_identifiers", sql`length(trim(${table.memberId})) > 0 AND ${table.membershipStateVersion} >= 0 AND length(${table.idempotencyKey}) BETWEEN 16 AND 128 AND length(${table.payloadFingerprint}) = 64`),
   check("export_jobs_expiry", sql`length(${table.createdAt}) = 24 AND length(${table.expiresAt}) = 24 AND ${table.expiresAt} > ${table.createdAt}`),
 ]);
+
+export const platformOperators = sqliteTable("platform_operators", {
+  userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  createdAtMs: integer("created_at_ms").notNull(),
+}, (table) => [
+  check("platform_operators_created_at_ms", sql`typeof(${table.createdAtMs}) = 'integer' AND ${table.createdAtMs} >= 0`),
+]);
+
+export const operatorAuditLogs = sqliteTable("operator_audit_logs", {
+  id: text("id").primaryKey(),
+  operatorUserId: text("operator_user_id").notNull(),
+  action: text("action").notNull(),
+  createdAtMs: integer("created_at_ms").notNull(),
+}, (table) => [
+  index("operator_audit_logs_created_at_idx").on(table.createdAtMs),
+  check("operator_audit_logs_operator_user_id_nonempty", sql`length(trim(${table.operatorUserId})) > 0`),
+  check("operator_audit_logs_action", sql`${table.action} IN ('ops.overview.view')`),
+  check("operator_audit_logs_created_at_ms", sql`typeof(${table.createdAtMs}) = 'integer' AND ${table.createdAtMs} >= 0`),
+]);

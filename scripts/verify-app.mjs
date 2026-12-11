@@ -619,7 +619,8 @@ async function runScenario(name, options) {
     const seed = (seedOptions) => createAccount(run, seedOptions);
     const joinGarden = (member, gardenOptions) => addGarden(run, member.email, gardenOptions);
     const addMember = (member, garden, role) => addMembership(run, member.email, { organizationId: garden.organizationId, name: garden.name, role });
-    await scenario.default({ page, context, run, step, login, logout, registerVerified, account, outbox, seed, joinGarden, addMember, options, expect: assertion });
+    const grantOperator = (user) => executeD1(run, `INSERT INTO platform_operators (user_id, created_at_ms) SELECT id, ${Date.now()} FROM user WHERE email = ${sqlString(user.email)};`);
+    await scenario.default({ page, context, run, step, login, logout, registerVerified, account, outbox, seed, joinGarden, addMember, grantOperator, options, expect: assertion });
   } catch (error) {
     result.status = "failed";
     result.error = error.stack ?? String(error);

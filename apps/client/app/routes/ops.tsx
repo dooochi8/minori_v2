@@ -1,0 +1,55 @@
+import "../ops/styles.css";
+
+import { useState } from "react";
+
+import { useSession } from "../app-shell-hooks";
+import { fetchOpsOverview, type OpsOverviewResult } from "../ops/model";
+import { OpsOverviewView } from "../ops/overview";
+import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
+import { UnmatchedScreen } from "../route-fallback";
+
+export function meta() {
+  return [{ title: "運営 | minori" }];
+}
+
+type OpsPanelState = OpsOverviewResult | Readonly<{ kind: "loading" }>;
+
+function OpsPanel({ operatorUserId }: { operatorUserId: string }) {
+  const [state, setState] = useState<OpsPanelState>({ kind: "loading" });
+  const [attempt, setAttempt] = useState(0);
+  useKeyedSubscription(JSON.stringify([operatorUserId, attempt]), (signal) => {
+    void fetchOpsOverview(operatorUserId, signal).then((result) => {
+      if (!signal.aborted) setState(result);
+    }).catch(() => {
+      if (!signal.aborted) setState({ kind: "unavailable" });
+    });
+  });
+  const refresh = () => {
+    setState({ kind: "loading" });
+    setAttempt((value) => value + 1);
+  };
+  if (state.kind === "loading") return <p role="status" className="ops-note">読み込んでいます…</p>;
+  if (state.kind === "not_found") return <UnmatchedScreen page={{ kind: "not_found" }} />;
+  return (
+    <main id="main-content" className="ops-page" aria-labelledby="ops-title">
+      <a className="brand brand--compact" href="/">minori</a>
+      <h1 id="ops-title">運営</h1>
+      <p className="ops-note">園・ユーザー・利用状況・エラー・監査を、本文なしで確かめる画面です。</p>
+      {state.kind === "ready" ? <OpsOverviewView overview={state.overview} onRefresh={refresh} /> : (
+        <section className="ops-message" aria-labelledby="ops-error-title">
+          <h2 id="ops-error-title" role="alert">運営画面の情報を取得できません</h2>
+          <p>時間をおいて、もう一度取得してください。</p>
+          <button type="button" className="secondary-button" onClick={refresh}>もう一度取得する</button>
+        </section>
+      )}
+    </main>
+  );
+}
+
+export default function Ops() {
+  const session = useSession();
+  if (session.state.kind === "restoring") return <p role="status" className="ops-note">読み込んでいます…</p>;
+  if (session.state.kind !== "authenticated") return <UnmatchedScreen page={{ kind: "not_found" }} />;
+  const operatorUserId = session.state.session.user.id;
+  return <OpsPanel key={operatorUserId} operatorUserId={operatorUserId} />;
+}

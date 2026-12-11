@@ -245,6 +245,48 @@
       }
     },
     {
+      "id": "ops",
+      "path": "/ops",
+      "availability": "always",
+      "module": "apps/client/app/routes/ops.tsx",
+      "title": "運営 | minori",
+      "description": null,
+      "features": [],
+      "recipes": [
+        ".agents/skills/verify/features/ops-console.md"
+      ],
+      "components": [
+        "apps/client/app/ops/overview.tsx"
+      ],
+      "sharedComponents": [
+        "apps/client/app/ai-results/components.tsx",
+        "apps/client/app/back-link.tsx",
+        "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/phrase-text.tsx",
+        "apps/client/app/route-fallback.tsx",
+        "apps/client/app/text-result/components.tsx"
+      ],
+      "ui": {
+        "headings": [
+          "エラー分類（ 年 月）",
+          "ユーザーと所属",
+          "運営",
+          "運営画面の情報を取得できません",
+          "園",
+          "監査ログ"
+        ],
+        "buttons": [
+          "もう一度取得する",
+          "最新の情報を取得"
+        ],
+        "labels": [],
+        "ariaLabels": [],
+        "links": [
+          "/"
+        ]
+      }
+    },
+    {
       "id": "invitation",
       "path": "/invitation/:invitationId",
       "availability": "always",
@@ -847,20 +889,17 @@
       "recipes": [
         ".agents/skills/verify/features/home-shell.md"
       ],
-      "components": [
-        "apps/client/app/route-fallback.tsx"
-      ],
+      "components": [],
       "sharedComponents": [
-        "apps/client/app/phrase-text.tsx"
+        "apps/client/app/phrase-text.tsx",
+        "apps/client/app/route-fallback.tsx"
       ],
       "ui": {
         "headings": [],
         "buttons": [],
         "labels": [],
         "ariaLabels": [],
-        "links": [
-          "/"
-        ]
+        "links": []
       }
     },
     {
@@ -973,6 +1012,7 @@
       "usedBy": [
         "illust",
         "nurie",
+        "ops",
         "run",
         "runs",
         "shared",
@@ -1048,6 +1088,7 @@
         "image-prep",
         "mail",
         "nurie",
+        "ops",
         "run",
         "runs",
         "seisaku",
@@ -1171,6 +1212,7 @@
       "usedBy": [
         "illust",
         "nurie",
+        "ops",
         "run",
         "runs",
         "shared",
@@ -1199,6 +1241,7 @@
         "members",
         "not-found",
         "nurie",
+        "ops",
         "register",
         "run",
         "runs",
@@ -1217,6 +1260,22 @@
         "labels": [],
         "ariaLabels": [],
         "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/route-fallback.tsx",
+      "usedBy": [
+        "not-found",
+        "ops"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": [
+          "/"
+        ]
       }
     },
     {
@@ -1283,6 +1342,7 @@
       "usedBy": [
         "illust",
         "nurie",
+        "ops",
         "run",
         "runs",
         "shared",
@@ -1406,6 +1466,14 @@
       "screens": [
         "home",
         "not-found"
+      ]
+    },
+    {
+      "file": ".agents/skills/verify/features/ops-console.md",
+      "feature": "ops-console",
+      "title": "運営画面",
+      "screens": [
+        "ops"
       ]
     },
     {

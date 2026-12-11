@@ -11,6 +11,7 @@ export * from "./usage.js";
 export * from "./consent.js";
 export * from "./retention.js";
 export * from "./export.js";
+export * from "./ops.js";
 export * from "./wire.js";
 export * from "./labels.js";
 

@@ -1,0 +1,179 @@
+import type {
+  OpsAuditLog,
+  OpsErrorGroup,
+  OpsLifecycleStatus,
+  OpsMembershipStatus,
+  OpsOrganization,
+  OpsOverview,
+  OpsUser,
+} from "@minori/contracts";
+
+import { featureLabel } from "../ai-results/components";
+import { ROLE_LABELS } from "../role-labels";
+import { formatUsageYen } from "../usage/model";
+import { formatOpsTimestamp } from "./model";
+
+const LIFECYCLE_LABELS: Readonly<Record<OpsLifecycleStatus, string>> = {
+  active: "有効",
+  suspended: "停止中",
+  deleted: "削除済み",
+  unrecorded: "記録なし",
+};
+
+const MEMBERSHIP_LABELS: Readonly<Record<OpsMembershipStatus, string>> = {
+  active: "有効",
+  suspended: "停止中",
+  unrecorded: "記録なし",
+};
+
+const OUTCOME_LABELS: Readonly<Record<OpsErrorGroup["outcome_kind"], string>> = {
+  failed: "失敗",
+  refused: "拒否",
+  empty: "空の出力",
+};
+
+function OrganizationsSection({ organizations, truncated }: { organizations: readonly OpsOrganization[]; truncated: boolean }) {
+  return (
+    <section className="ops-section" aria-labelledby="ops-organizations-title">
+      <h2 id="ops-organizations-title">園</h2>
+      {truncated ? <p className="ops-note" role="status">園が多いため、古い順に{organizations.length}件だけ表示しています。</p> : null}
+      {organizations.length === 0 ? <p>園はまだありません。</p> : (
+        <div className="ops-table-scroll">
+          <table className="ops-table">
+            <thead>
+              <tr><th scope="col">園</th><th scope="col">状態</th><th scope="col">有効なメンバー</th><th scope="col">当月の推定原価</th><th scope="col">処理中の分</th></tr>
+            </thead>
+            <tbody>
+              {organizations.map((organization) => (
+                <tr key={organization.id}>
+                  <th scope="row">{organization.name}<span className="ops-id">{organization.id}</span></th>
+                  <td>{LIFECYCLE_LABELS[organization.status]}</td>
+                  <td className="ops-number">{organization.active_member_count.toLocaleString("ja-JP")}人</td>
+                  <td className="ops-number">{formatUsageYen(organization.estimated_cost_jpy_micros)}</td>
+                  <td className="ops-number">{formatUsageYen(organization.unsettled_reservation_jpy_micros)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function membershipText(user: OpsUser, organizationNames: ReadonlyMap<string, string>): string {
+  if (user.memberships.length === 0) return "所属なし";
+  return user.memberships.map((membership) =>
+    `${organizationNames.get(membership.organization_id) ?? membership.organization_id}：${ROLE_LABELS[membership.role]}（${MEMBERSHIP_LABELS[membership.status]}）`,
+  ).join("、");
+}
+
+function UsersSection({ users, truncated, organizationNames }: {
+  users: readonly OpsUser[];
+  truncated: boolean;
+  organizationNames: ReadonlyMap<string, string>;
+}) {
+  return (
+    <section className="ops-section" aria-labelledby="ops-users-title">
+      <h2 id="ops-users-title">ユーザーと所属</h2>
+      {truncated ? <p className="ops-note" role="status">ユーザーが多いため、登録の古い順に{users.length}人だけ表示しています。</p> : null}
+      {users.length === 0 ? <p>ユーザーはまだいません。</p> : (
+        <div className="ops-table-scroll">
+          <table className="ops-table">
+            <thead>
+              <tr><th scope="col">メールアドレス</th><th scope="col">アカウント</th><th scope="col">メール確認</th><th scope="col">所属</th></tr>
+            </thead>
+            <tbody>
+              {users.map((user) => (
+                <tr key={user.id}>
+                  <th scope="row">{user.email}<span className="ops-id">{user.id}</span></th>
+                  <td>{LIFECYCLE_LABELS[user.account_status]}</td>
+                  <td>{user.email_verified ? "確認済み" : "未確認"}</td>
+                  <td>{membershipText(user, organizationNames)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function ErrorsSection({ errors, period }: { errors: readonly OpsErrorGroup[]; period: string }) {
+  const [year, month] = period.split("-").map(Number);
+  return (
+    <section className="ops-section" aria-labelledby="ops-errors-title">
+      <h2 id="ops-errors-title">エラー分類（{year}年{month}月）</h2>
+      <p className="ops-note">AI App の実行で、失敗・拒否・空の出力になった件数です。入力と結果の本文は表示しません。</p>
+      {errors.length === 0 ? <p>今月はまだエラーがありません。</p> : (
+        <div className="ops-table-scroll">
+          <table className="ops-table">
+            <thead>
+              <tr><th scope="col">AI App</th><th scope="col">結果</th><th scope="col">分類</th><th scope="col">件数</th></tr>
+            </thead>
+            <tbody>
+              {errors.map((group) => (
+                <tr key={JSON.stringify([group.feature_id, group.outcome_kind, group.outcome_code])}>
+                  <th scope="row">{featureLabel(group.feature_id)}<span className="ops-id">{group.feature_id}</span></th>
+                  <td>{OUTCOME_LABELS[group.outcome_kind]}</td>
+                  <td><code>{group.outcome_code ?? "なし"}</code></td>
+                  <td className="ops-number">{group.count.toLocaleString("ja-JP")}件</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function auditTarget(log: OpsAuditLog): string {
+  return log.target_type === null || log.target_id === null ? "なし" : `${log.target_type}：${log.target_id}`;
+}
+
+function AuditSection({ logs, organizationNames }: { logs: readonly OpsAuditLog[]; organizationNames: ReadonlyMap<string, string> }) {
+  return (
+    <section className="ops-section" aria-labelledby="ops-audit-title">
+      <h2 id="ops-audit-title">監査ログ</h2>
+      <p className="ops-note">新しい順に{logs.length}件です。この画面を開いたことも「運営」の行として残ります。</p>
+      <div className="ops-table-scroll">
+        <table className="ops-table">
+          <thead>
+            <tr><th scope="col">日時（日本時間）</th><th scope="col">範囲</th><th scope="col">操作者</th><th scope="col">操作</th><th scope="col">対象</th><th scope="col">結果</th></tr>
+          </thead>
+          <tbody>
+            {logs.map((log) => (
+              <tr key={JSON.stringify([log.scope, log.id])}>
+                <td className="ops-number">{formatOpsTimestamp(log.created_at)}</td>
+                <td>{log.scope === "operator" ? "運営" : organizationNames.get(log.organization_id ?? "") ?? log.organization_id}</td>
+                <td><span className="ops-id">{log.actor_user_id ?? "システム"}</span></td>
+                <td><code>{log.action}</code></td>
+                <td><span className="ops-id">{auditTarget(log)}</span></td>
+                <td>{log.result ?? "なし"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+export function OpsOverviewView({ overview, onRefresh }: { overview: OpsOverview; onRefresh: () => void }) {
+  const organizationNames = new Map(overview.organizations.map((organization) => [organization.id, organization.name]));
+  return (
+    <>
+      <div className="ops-toolbar">
+        <p className="ops-note">{formatOpsTimestamp(overview.as_of)} 時点（日本時間）</p>
+        <button type="button" className="secondary-button" onClick={onRefresh}>最新の情報を取得</button>
+      </div>
+      <OrganizationsSection organizations={overview.organizations} truncated={overview.organizations_truncated} />
+      <UsersSection users={overview.users} truncated={overview.users_truncated} organizationNames={organizationNames} />
+      <ErrorsSection errors={overview.errors} period={overview.period} />
+      <AuditSection logs={overview.audit_logs} organizationNames={organizationNames} />
+      <p className="ops-note">この画面は見るだけです。機能の ON/OFF、利用枠、本番の Prompt・モデル・安全設定はここでは変えられません。</p>
+    </>
+  );
+}

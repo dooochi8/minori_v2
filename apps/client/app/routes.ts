@@ -11,6 +11,7 @@ export default [
   route("settings", "routes/settings.tsx"),
   route("usage", "routes/usage.tsx"),
   route("members", "routes/members.tsx"),
+  route("ops", "routes/ops.tsx"),
   route("invitation/:invitationId", "routes/invitation.tsx"),
   route("ai/mail", "routes/mail.tsx"),
   route("ai/seisaku", "routes/seisaku.tsx"),
