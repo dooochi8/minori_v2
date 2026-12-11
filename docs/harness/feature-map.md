@@ -336,7 +336,7 @@
 
 - 使う画面: `illust`、`nurie`、`run`、`runs`、`shared`、`shared-artifact`
 - 見出し: `結果本文`
-- ボタン: `最新の状態を取得する`
+- ボタン: —
 - ラベル: —
 - aria-label: `AI実行履歴`
 - リンク先: `/`、`/runs`

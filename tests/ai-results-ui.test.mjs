@@ -60,7 +60,7 @@ test("409再同期の認証更新は一層だけで行う", () => {
   assert.doesNotMatch(hooks.slice(reSyncStart, reSyncEnd), /onUnauthorized/u);
   assert.match(
     hooks,
-    /const synced = await reSync\(\);[\s\S]*?synced === "unauthorized"[\s\S]*?onUnauthorized/u,
+    /const synced = await reSync\(false\);[\s\S]*?synced === "unauthorized"[\s\S]*?onUnauthorized/u,
   );
 });
 
