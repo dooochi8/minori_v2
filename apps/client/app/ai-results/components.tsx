@@ -13,6 +13,7 @@ import type {
 } from "./model";
 import { formatAiRunUpdatedAt } from "./model";
 import { aiMailSourcePath, aiRunDetailPath } from "./paths";
+import { BackLink } from "../back-link";
 
 export const FEATURE_LABELS: Record<string, string> = Object.fromEntries(
   AI_APPS.map((app) => [app.id, app.name]),
@@ -186,7 +187,7 @@ export function RunDetailHeading({
 }) {
   return (
     <header className="ai-results-detail__heading">
-      <Link className="ai-results-back" to="/runs">← AI結果の一覧へ</Link>
+      <BackLink destination="AI結果の一覧" />
       <h1>{title}</h1>
       {children}
     </header>
@@ -220,7 +221,7 @@ export function RunDetailView({
       <RunStateSummary run={run} />
       {run.featureId === "mail" && run.status === "succeeded" && run.settlementStatus === "settled" && run.result !== null ? (
         <Link
-          className="ai-results-back"
+          className="ai-results-edit-link"
           to={aiMailSourcePath(run.runId, run.organizationId)}
         >
           この結果を編集する
