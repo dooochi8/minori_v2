@@ -12,13 +12,15 @@ const draftText = (marker) => JSON.stringify({ subject: `件名 ${marker}`, body
 
 async function fixture(t) {
   const { database: db } = await createMigratedLocalStorage(t, 'export');
-  let beforeNextBatch = null;
+  let pendingHook = null;
   const guardedDb = {
     prepare: (query) => db.prepare(query),
     batch: async (statements) => {
-      const hook = beforeNextBatch;
-      beforeNextBatch = null;
-      if (hook) await hook();
+      if (pendingHook && --pendingHook.remaining === 0) {
+        const { hook } = pendingHook;
+        pendingHook = null;
+        await hook();
+      }
       return db.batch(statements);
     },
   };
@@ -62,7 +64,7 @@ async function fixture(t) {
     await db.prepare("INSERT INTO member (id,organization_id,user_id,role,created_at) VALUES (?,'garden-a',?,'member',?)").bind(memberId, userId, NOW).run();
     await db.prepare("INSERT INTO membership_states (member_id,organization_id,user_id,status,version,created_at_ms,updated_at_ms) VALUES (?,'garden-a',?,'active',1,?,?)").bind(memberId, userId, NOW, NOW).run();
   };
-  return { db, call, create, run, share, rejoin, setActor: (id) => { actor = id; }, beforeNextBatch: (hook) => { beforeNextBatch = hook; } };
+  return { db, call, create, run, share, rejoin, setActor: (id) => { actor = id; }, beforeBatch: (count, hook) => { pendingHook = { remaining: count, hook }; } };
 }
 
 test('T-EXPORT-01: 本人の履歴を JSON と Markdown で書き出し、同じキーで二重に作らない', async (t) => {
@@ -163,7 +165,9 @@ test('T-EXPORT-01: 配信のたびに検査し直し、退園・役割変更・�
   await changeRole('admin');
   assert.equal((await call(`/exports/${management.body.id}`)).status, 403, '受付後に owner でなくなったら渡さない');
   await changeRole('owner');
-  assert.equal((await call(`/exports/${management.body.id}`)).status, 403, '降格のあと owner に戻っても、受付時の Job は渡さない');
+  const restored = await call(`/exports/${management.body.id}`);
+  assert.equal(restored.status, 403, '降格のあと owner に戻っても、受付時の Job は渡さない');
+  assert.equal(restored.body.code, 'EXPORT_MEMBERSHIP_CHANGED');
   const reissued = await create('organization_management', 'json', 'revalidate-key-00003');
   assert.equal((await call(`/exports/${reissued.body.id}`)).status, 200, '役割を戻した後に作り直せば書き出せる');
   await db.prepare('UPDATE export_jobs SET created_at=?, expires_at=? WHERE id=?').bind(new Date(NOW - 2 * 3_600_000).toISOString(), new Date(NOW - 1).toISOString(), management.body.id).run();
@@ -314,28 +318,43 @@ test('T-EXPORT-01: 有効な Job が上限に達したら 429 にし、Job も�
 });
 
 test('T-EXPORT-01: 受付と本文の読み出しの間に owner でなくなったら、同じ batch の検査で止める', async (t) => {
-  const { db, call, create, setActor, beforeNextBatch } = await fixture(t);
+  const { db, call, create, setActor, beforeBatch } = await fixture(t);
+  const demote = () => db.prepare("UPDATE member SET role='admin' WHERE id='member-owner'").run();
   setActor('owner');
-  beforeNextBatch(() => db.prepare("UPDATE member SET role='admin' WHERE id='member-owner'").run());
+  beforeBatch(2, demote);
   const raced = await create('organization_management', 'json', 'role-race-key-000001');
   assert.equal(raced.status, 409);
   assert.equal(raced.body.code, 'AUTHORIZATION_CHANGED');
-  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM export_jobs').first()).n, 0);
+  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM export_jobs').first()).n, 0, 'Job を書き込む batch の役割ガードで止まる');
+  assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM audit_logs WHERE action LIKE 'export.%'").first()).n, 0);
   await db.prepare("UPDATE member SET role='owner' WHERE id='member-owner'").run();
   const created = await create('organization_management', 'json', 'role-race-key-000002');
-  beforeNextBatch(() => db.prepare("UPDATE member SET role='admin' WHERE id='member-owner'").run());
+  beforeBatch(1, demote);
   const delivered = await call(`/exports/${created.body.id}`);
   assert.equal(delivered.status, 409);
   assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM audit_logs WHERE action='export.delivered'").first()).n, 0);
 });
 
+test('T-EXPORT-01: 上限の直前に同じキーが同時に届いても、後の要求は前の Job を受け取る', async (t) => {
+  const { create, beforeBatch } = await fixture(t);
+  for (let index = 0; index < 19; index++) {
+    assert.equal((await create('own_history', 'json', `quota-race-${String(index).padStart(8, '0')}`)).status, 202);
+  }
+  let first;
+  beforeBatch(2, async () => { first = await create('own_history', 'json', 'quota-race-shared-key'); });
+  const second = await create('own_history', 'json', 'quota-race-shared-key');
+  assert.equal(first.status, 202);
+  assert.equal(second.status, 202, second.raw);
+  assert.equal(second.body.id, first.body.id);
+});
+
 test('T-EXPORT-01: Markdown は日本語の名前と日本時間で書き、名前の記号やURLを書式にしない', async (t) => {
   const { db, call, create, setActor } = await fixture(t);
-  await db.prepare("UPDATE user SET name=? WHERE id='staff'").bind('*太字* [リンク](https://evil.test) <img> & #見出し\n改行').run();
+  await db.prepare("UPDATE user SET name=? WHERE id='staff'").bind('*太字* [リンク](https://evil.test) <img> & #見出し\n改行 www.evil.test').run();
   setActor('owner');
   const markdown = (await call(`/exports/${(await create('organization_management', 'markdown', 'markdown-label-key01')).body.id}`)).body;
-  assert.ok(markdown.includes('- 作成日時: 2027-01-15 17:00（日本時間）'), markdown);
-  assert.ok(markdown.includes('\\*太字\\* \\[リンク\\]\\(https:\\/\\/evil.test\\) \\<img\\> \\& \\#見出し 改行（メール: staff@example.test）・職員・在籍中'), markdown);
+  assert.ok(markdown.includes('- 作成日時: 2027-01-15 17:00\n- 時刻はすべて日本時間です。'), markdown);
+  assert.ok(markdown.includes('\\*太字\\* \\[リンク\\]\\(https:\\/\\/evil.test\\) \\<img\\> \\& \\#見出し 改行 www\\.evil.test（メール: staff\\@example.test）・職員・在籍中'), markdown);
   assert.ok(markdown.includes('### メール返信・2027-01-15 17:00'));
   assert.ok(markdown.includes('- 公開範囲: 園長（管理者）と副管理者'));
   assert.ok(markdown.includes('- 公開範囲: 園の全員'));

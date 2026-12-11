@@ -126,7 +126,9 @@ function inline(value: string): string {
   return value
     .replace(/[\r\n]+/gu, " ")
     .replace(/([\\`*_[\]<>#|!()~&])/gu, "\\$1")
-    .replace(/:\/\//gu, ":\\/\\/");
+    .replace(/:\/\//gu, ":\\/\\/")
+    .replace(/(www)\./giu, "$1\\.")
+    .replace(/@/gu, "\\@");
 }
 
 function textBlock(featureId: string, value: string): string[] {
@@ -144,7 +146,8 @@ function ownHistoryMarkdown(document: OwnHistoryExport): string {
     "# minori 書き出し：本人の履歴",
     "",
     `- 園ID: ${inline(document.organization_id)}`,
-    `- 作成日時: ${jst(document.generated_at)}（日本時間）`,
+    `- 作成日時: ${jst(document.generated_at)}`,
+    "- 時刻はすべて日本時間です。",
     "",
     `## AI の実行（${document.runs.length}件）`,
   ];
@@ -178,7 +181,8 @@ function organizationManagementMarkdown(document: OrganizationManagementExport):
     "# minori 書き出し：園の管理データ",
     "",
     `- 園: ${inline(document.organization.name)}（${inline(document.organization.id)}）`,
-    `- 作成日時: ${jst(document.generated_at)}（日本時間）`,
+    `- 作成日時: ${jst(document.generated_at)}`,
+    "- 時刻はすべて日本時間です。",
     `- 会話の保持期間: ${retention.conversation_days}日`,
   ];
   lines.push("", `## メンバー（${document.members.length}人）`, "");

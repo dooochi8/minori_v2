@@ -24,6 +24,7 @@ const ERROR_MESSAGES: Readonly<Record<ExportErrorCode, string>> = {
   UNTRUSTED_ORIGIN: "この送信元からは操作できません。",
   VERIFIED_SESSION_REQUIRED: "メール確認済みのログインが必要です。",
   EXPORT_FORBIDDEN: "この園のデータを書き出す権限がありません。",
+  EXPORT_MEMBERSHIP_CHANGED: "書き出しを受け付けた後に所属や権限が変わりました。もう一度書き出してください。",
   EXPORT_NOT_FOUND: "書き出しが見つからないか、期限が切れています。もう一度書き出してください。",
   EXPORT_TOO_LARGE: `書き出す量が上限（${EXPORT_LIMIT_LABEL}）を超えています。`,
   EXPORT_QUOTA_EXCEEDED: `書き出しは1時間に${EXPORT_MAX_LIVE_JOBS}回までです。時間をおいてもう一度お試しください。`,

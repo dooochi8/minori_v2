@@ -23,7 +23,8 @@ function failureFor(code: ExportErrorCode | null): ExportFailure {
     case "EXPORT_NOT_FOUND": return "expired";
     case "EXPORT_TOO_LARGE": return "too_large";
     case "EXPORT_QUOTA_EXCEEDED": return "quota_exceeded";
-    case "AUTHORIZATION_CHANGED": return "authorization_changed";
+    case "AUTHORIZATION_CHANGED":
+    case "EXPORT_MEMBERSHIP_CHANGED": return "authorization_changed";
     default: return "unavailable";
   }
 }

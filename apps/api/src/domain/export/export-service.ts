@@ -57,6 +57,7 @@ export const EXPORT_ERROR_STATUS = {
   INVALID_REQUEST: 400,
   VERIFIED_SESSION_REQUIRED: 401,
   EXPORT_FORBIDDEN: 403,
+  EXPORT_MEMBERSHIP_CHANGED: 403,
   EXPORT_NOT_FOUND: 404,
   EXPORT_TOO_LARGE: 409,
   IDEMPOTENCY_PAYLOAD_CONFLICT: 409,
@@ -277,24 +278,22 @@ async function fingerprint(request: ExportRequest, memberId: string): Promise<st
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-function auditStatement(
-  database: D1Database,
-  snapshot: AiAuthorizationSnapshot,
-  action: "export.created" | "export.delivered",
-  job: Pick<StoredJob, "id" | "scope" | "format">,
-): D1PreparedStatement {
+function auditResult(job: Pick<StoredJob, "scope" | "format">): string {
+  return JSON.stringify({ status: "success", scope: job.scope, format: job.format });
+}
+
+function createdAuditStatement(database: D1Database, snapshot: AiAuthorizationSnapshot, job: StoredJob): D1PreparedStatement {
   return database.prepare(
     `INSERT INTO audit_logs (id, organization_id, actor_user_id, action, target_type, target_id, result, created_at_ms)
-     SELECT ?1, ?2, ?3, ?4, 'export_job', ?5, ?6, ?7 WHERE EXISTS (SELECT 1 FROM export_jobs WHERE id = ?5)`,
-  ).bind(
-    crypto.randomUUID(),
-    snapshot.organizationId,
-    snapshot.userId,
-    action,
-    job.id,
-    JSON.stringify({ status: "success", scope: job.scope, format: job.format }),
-    snapshot.nowEpochMs,
-  );
+     SELECT ?1, ?2, ?3, 'export.created', 'export_job', ?4, ?5, ?6 WHERE EXISTS (SELECT 1 FROM export_jobs WHERE id = ?4)`,
+  ).bind(crypto.randomUUID(), snapshot.organizationId, snapshot.userId, job.id, auditResult(job), snapshot.nowEpochMs);
+}
+
+function deliveredAuditStatement(database: D1Database, snapshot: AiAuthorizationSnapshot, job: StoredJob): D1PreparedStatement {
+  return database.prepare(
+    `INSERT INTO audit_logs (id, organization_id, actor_user_id, action, target_type, target_id, result, created_at_ms)
+     VALUES (?, ?, ?, 'export.delivered', 'export_job', ?, ?, ?)`,
+  ).bind(crypto.randomUUID(), snapshot.organizationId, snapshot.userId, job.id, auditResult(job), snapshot.nowEpochMs);
 }
 
 export class ExportService {
@@ -379,7 +378,7 @@ export class ExportService {
             WHERE (SELECT COUNT(*) FROM export_jobs WHERE user_id = ?3) < ?12`,
         ).bind(job.id, job.organizationId, snapshot.userId, job.memberId, job.membershipStateVersion, job.scope, job.format,
           idempotencyKey, job.payloadFingerprint, this.now, job.expiresAt, EXPORT_MAX_LIVE_JOBS),
-        auditStatement(this.database, snapshot, "export.created", job),
+        createdAuditStatement(this.database, snapshot, job),
       ]);
     } catch (error) {
       if (error instanceof ExportError) throw error;
@@ -387,8 +386,8 @@ export class ExportService {
       if (raced !== null) return raced;
       throw error;
     }
-    if (inserted?.meta.changes !== 1) fail("EXPORT_QUOTA_EXCEEDED");
-    return publicJob(job);
+    if (inserted?.meta.changes === 1) return publicJob(job);
+    return await replay() ?? fail("EXPORT_QUOTA_EXCEEDED");
   }
 
   async deliver(exportId: string): Promise<ExportFile> {
@@ -399,12 +398,12 @@ export class ExportService {
     const job = storedJob(found);
     const authorization = await this.authorize(job.organizationId, job.scope);
     const { snapshot } = authorization;
-    if (snapshot.memberId !== job.memberId || snapshot.membershipStateVersion !== job.membershipStateVersion) fail("EXPORT_FORBIDDEN");
+    if (snapshot.memberId !== job.memberId || snapshot.membershipStateVersion !== job.membershipStateVersion) fail("EXPORT_MEMBERSHIP_CHANGED");
     const document = job.scope === "own_history"
       ? await this.ownHistory(authorization)
       : await this.organizationManagement(authorization);
     const file = renderExportDocument(document, job.format);
-    await this.guardedBatch(authorization, [auditStatement(this.database, snapshot, "export.delivered", job)]);
+    await this.guardedBatch(authorization, [deliveredAuditStatement(this.database, snapshot, job)]);
     return file;
   }
 
