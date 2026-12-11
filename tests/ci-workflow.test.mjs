@@ -104,8 +104,10 @@ test("full-ci ラベルを付けたときと ready_for_review でも CI が始�
   assert.match(workflow, /types: \[opened, synchronize, reopened, ready_for_review, labeled\]\n/u);
   assert.match(workflow, /cancel-in-progress: true\n/u);
   const group = /^ {2}group: (.+)$/mu.exec(workflow)[1];
-  assert.ok(group.includes(`github.event.label.name != '${FULL_CI_LABEL}'`), group);
-  assert.ok(group.includes("github.run_id"), group);
+  assert.equal(
+    group,
+    `ci-\${{ github.workflow }}-\${{ github.event.pull_request.number }}\${{ github.event.action == 'labeled' && github.event.label.name != '${FULL_CI_LABEL}' && format('-label-{0}', github.run_id) || '' }}`,
+  );
 });
 
 test("完全履歴は Phase 0 証跡の検査を回す check ジョブだけが取得する", () => {

@@ -12,12 +12,14 @@ const script = path.join(repositoryRoot, "scripts/ci-plan.mjs");
 const isolatedGitEnv = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
 
 test("文書だけの変更は重いジョブを要らないとし、重いジョブが読む文書とコードの変更は要るとする", () => {
-  assert.equal(requiresHeavy(["README.md", "docs/github.md", "docs/requirements/v0.7/README.md", "apps/api/README.md", "AGENTS.md", "CLAUDE.md"]), false);
+  assert.equal(requiresHeavy(["README.md", "docs/github.md", "docs/requirements/v0.7/README.md", "AGENTS.md", "CLAUDE.md"]), false);
   assert.equal(requiresHeavy(["docs/requirements/v0.7/04-api-contract.yaml", "docs/NOTES.MD"]), false);
   for (const file of [
     "apps/api/src/index.ts",
     ".github/workflows/ci.yml",
     "package.json",
+    "apps/api/README.md",
+    "packages/db/tests/fixtures/sample.md",
     "docs/harness/state-charts/invitation.md",
     "docs/harness/feature-map.json",
     ".agents/skills/verify/features/home.md",
@@ -42,21 +44,29 @@ test("重いジョブは要るときに限り、ready_for_review か full-ci ラ
 });
 
 async function sourceFiles(directory) {
-  const entries = await readdir(path.join(repositoryRoot, directory), { recursive: true, withFileTypes: true }).catch(() => []);
+  const entries = await readdir(path.join(repositoryRoot, directory), { recursive: true, withFileTypes: true });
   return entries
-    .filter((entry) => entry.isFile() && /\.(?:m?[jt]sx?)$/u.test(entry.name))
+    .filter((entry) => entry.isFile() && /\.(?:m?[jt]sx?|jsonc?)$/u.test(entry.name))
     .map((entry) => path.join(entry.parentPath, entry.name))
-    .filter((file) => !file.split(path.sep).some((part) => part === "node_modules" || part === "dist"));
+    .filter((file) => !file.split(path.sep).some((part) => part === "node_modules" || part === "dist" || part === "build" || part === "tmp"));
 }
 
-test("重いジョブの試験とアプリのソースが文字列で参照する docs/ のパスは、どれも文書扱いから外してある", async () => {
-  const roots = ["apps/api/src", "apps/api/tests", "apps/client/app", "packages/contracts/src", "packages/db/src", "packages/db/tests", "packages/features/src", ".agents/skills/verify/scenarios"];
-  const files = [...(await Promise.all(roots.map(sourceFiles))).flat(), path.join(repositoryRoot, "scripts/feature-map.mjs")];
-  assert.ok(files.length > 50, `走査したファイルが少なすぎる: ${files.length}`);
+const HEAVY_SOURCE_ROOTS = ["apps/api", "apps/client", "packages/contracts", "packages/db", "packages/features", ".agents/skills/verify/scenarios"];
+const HEAVY_ENTRY_SCRIPTS = ["scripts/feature-map.mjs", "scripts/verify-app.mjs", "scripts/cloudflare-dev.mjs", "scripts/test-floor.mjs"];
+const GUIDANCE_TEXT_REFERENCES = {
+  "scripts/verify-app.mjs": ["docs/github.md"],
+  "scripts/test-floor.mjs": ["docs/verification.md"],
+};
+
+test("重いジョブの試験・アプリ・設定・入口スクリプトが文字列で参照する docs/ のパスは、どれも文書扱いから外してある", async () => {
+  const filesByRoot = await Promise.all(HEAVY_SOURCE_ROOTS.map(sourceFiles));
+  HEAVY_SOURCE_ROOTS.forEach((root, index) => assert.ok(filesByRoot[index].length > 0, `${root} に走査するファイルがない`));
+  const files = [...filesByRoot.flat(), ...HEAVY_ENTRY_SCRIPTS.map((file) => path.join(repositoryRoot, file))];
   const references = [];
   for (const file of files) {
+    const relative = path.relative(repositoryRoot, file);
     for (const [, reference] of (await readFile(file, "utf8")).matchAll(/["'`][^"'`\n]*?(docs\/[^"'`\s]+)/gu)) {
-      references.push({ file: path.relative(repositoryRoot, file), reference });
+      if (!(GUIDANCE_TEXT_REFERENCES[relative] ?? []).includes(reference)) references.push({ file: relative, reference });
     }
   }
   assert.ok(references.some(({ reference }) => reference.startsWith("docs/harness/state-charts/")), "API tests が読む状態遷移図の参照を見つける");
@@ -90,8 +100,12 @@ test("文書だけの変更は、軽いジョブが成功すれば重いジョ�
 });
 
 test("計画と違って重いジョブが動いたら失敗にする", () => {
-  const problems = judgeResult({ needs: { plan: success, check: success, ...heavySuccess }, heavy: HEAVY.none });
-  assert.equal(problems.length, HEAVY_JOBS.length);
+  assert.equal(judgeResult({ needs: { plan: success, check: success, ...heavySuccess }, heavy: HEAVY.none }).length, HEAVY_JOBS.length);
+  assert.equal(judgeResult({ needs: { plan: success, check: success, ...heavySuccess }, heavy: HEAVY.deferred }).length, HEAVY_JOBS.length + 1);
+});
+
+test("重いジョブが全部成功しても、check が失敗していれば CI result は失敗する", () => {
+  assert.deepEqual(judgeResult({ needs: { plan: success, check: { result: "failure" }, ...heavySuccess }, heavy: HEAVY.run }), ["check: failure"]);
 });
 
 test("plan が失敗したか出力が不正なら、その理由だけを出して失敗する", () => {
@@ -99,9 +113,10 @@ test("plan が失敗したか出力が不正なら、その理由だけを出し
   assert.deepEqual(judgeResult({ needs: { plan: success, check: success, ...heavySkipped }, heavy: "" }), ["plan の出力 heavy が不正: "]);
 });
 
-test("needs の重いジョブ以外はすべて成功を求め、重いジョブが欠けていたら失敗にする", () => {
+test("plan・check と needs のほかのジョブには成功を求め、判定対象が欠けていたら失敗にする", () => {
   assert.deepEqual(judgeResult({ needs: { plan: success, check: success, ...heavySkipped, extra: { result: "failure" } }, heavy: HEAVY.none }), ["extra: failure"]);
   assert.ok(judgeResult({ needs: { plan: success, check: success }, heavy: HEAVY.run }).includes("test-api: missing"));
+  assert.deepEqual(judgeResult({ needs: { plan: success, ...heavySkipped }, heavy: HEAVY.none }), ["check: missing"]);
 });
 
 async function withRepository(callback) {

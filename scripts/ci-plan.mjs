@@ -6,11 +6,12 @@ import { pathToFileURL } from "node:url";
 export const FULL_CI_LABEL = "full-ci";
 export const HEAVY_JOBS = ["test-api", "test-db", "drive"];
 export const HEAVY_READ_PREFIXES = ["docs/harness/", ".agents/", ".claude/"];
+const REQUIRED_JOBS = ["plan", "check"];
 export const HEAVY = { none: "none", deferred: "deferred", run: "run" };
 
 function isProse(file) {
   if (HEAVY_READ_PREFIXES.some((prefix) => file.startsWith(prefix))) return false;
-  return file.startsWith("docs/") || file.toLowerCase().endsWith(".md");
+  return file.startsWith("docs/") || (!file.includes("/") && file.toLowerCase().endsWith(".md"));
 }
 
 export function requiresHeavy(changedFiles) {
@@ -27,7 +28,7 @@ export function judgeResult({ needs, heavy }) {
   if (planResult !== "success") return [`plan: ${planResult}`];
   if (!Object.values(HEAVY).includes(heavy)) return [`plan の出力 heavy が不正: ${heavy}`];
   const expected = (job) => (HEAVY_JOBS.includes(job) && heavy !== HEAVY.run ? "skipped" : "success");
-  const problems = [...new Set([...Object.keys(needs), ...HEAVY_JOBS])]
+  const problems = [...new Set([...REQUIRED_JOBS, ...Object.keys(needs), ...HEAVY_JOBS])]
     .map((job) => [job, needs[job]?.result ?? "missing"])
     .filter(([job, result]) => result !== expected(job))
     .map(([job, result]) => `${job}: ${result}`);
