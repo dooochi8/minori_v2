@@ -43,7 +43,7 @@ Codexでは `$plan-eng-review`、Claudeでは `/plan-eng-review` のように指
 ## 配置と検査
 
 - 正本: `.agents/skills/<name>/`。参照文書・補助スクリプト・ライセンスも同梱。
-- Claude: `.claude/skills/<name>` から正本への相対リンク。
+- Claude: `.claude/skills/<name>` から正本への相対リンク。`.agents/skills` に無い名前は `.cursor/skills/<name>`（Matt Pocock skills）へリンクし、同名なら `.agents/skills` を優先する（[導入元](skill-sources.md)）。
 - 説明: [組み合わせ方](workflows.md)、[導入元と調整点](skill-sources.md)。
 - Issue本文: [共通テンプレート](../templates/github-issue.md)。実操作は [GitHub手順](github.md) を使用。
 
