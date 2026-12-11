@@ -10,6 +10,9 @@ export * from "./geki.js";
 export * from "./usage.js";
 export * from "./consent.js";
 export * from "./retention.js";
+export * from "./export.js";
+export * from "./wire.js";
+export * from "./labels.js";
 
 import { CURRENT_CONSENT_VERSIONS, isCurrentConsentVersions, type ConsentVersions } from "./consent.js";
 

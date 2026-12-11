@@ -127,7 +127,7 @@
 - 説明: minoriの園メンバーと招待の管理
 - モジュール: `apps/client/app/routes/members.tsx`
 - 専用部品: —
-- 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/phrase-text.tsx`
+- 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/exports/export-panel.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/phrase-text.tsx`
 - 見出し: `メンバー`、`メンバーを招待`、`園の管理`、`招待履歴`
 - ボタン: `もう一度確認する`
 - ラベル: `さんの役割`、`招待先メールアドレス`、`付与する役割`
@@ -244,7 +244,7 @@
 - 説明: 本人が実行したAI Appの結果履歴
 - モジュール: `apps/client/app/routes/runs.tsx`
 - 専用部品: `apps/client/app/ai-results/history-filters.tsx`
-- 共通部品: `apps/client/app/ai-results/components.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/image-generation/components.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/text-result/components.tsx`
+- 共通部品: `apps/client/app/ai-results/components.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/exports/export-panel.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/image-generation/components.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/text-result/components.tsx`
 - 見出し: `AI結果`、`最近の実行`
 - ボタン: `もう一度取得する`、`絞り込みを解除`、`最新の履歴を取得`
 - ラベル: `AI App`、`開始日`、`終了日`、`処理状態`、`履歴を絞り込む`
@@ -389,6 +389,15 @@
 - ラベル: —
 - aria-label: —
 - リンク先: `/`
+
+### `apps/client/app/exports/export-panel.tsx`
+
+- 使う画面: `members`、`runs`
+- 見出し: —
+- ボタン: —
+- ラベル: `ファイルの形式`
+- aria-label: —
+- リンク先: —
 
 ### `apps/client/app/garden-selector.tsx`
 

@@ -221,6 +221,7 @@
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
+        "apps/client/app/exports/export-panel.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/phrase-text.tsx"
       ],
@@ -724,6 +725,7 @@
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/consent/components.tsx",
+        "apps/client/app/exports/export-panel.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/image-generation/components.tsx",
         "apps/client/app/phrase-text.tsx",
@@ -1195,6 +1197,22 @@
         "links": [
           "/"
         ]
+      }
+    },
+    {
+      "module": "apps/client/app/exports/export-panel.tsx",
+      "usedBy": [
+        "members",
+        "runs"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [
+          "ファイルの形式"
+        ],
+        "ariaLabels": [],
+        "links": []
       }
     },
     {

@@ -1,11 +1,10 @@
 import { useMemo, useRef, useState } from "react";
-import { decodeTextDraftFields, TEXT_FIELDS, type TextDocument, type TextVersion, type TextShare, type TextShareVisibility, type TextFeatureId } from "@minori/contracts";
+import { decodeTextDraftFields, TEXT_FIELD_LABELS, TEXT_FIELDS, type TextDocument, type TextVersion, type TextShare, type TextShareVisibility, type TextFeatureId } from "@minori/contracts";
 import { TextClientError, type TextClient } from "../text-generation/client.js";
 import { useKeyedLayoutSubscription } from "../platform/use-keyed-subscription.js";
 import { useLatest } from "../platform/use-latest.js";
 import { useScheduledTask } from "../platform/use-scheduled-task.js";
 import { TextResultBody } from "../text-result/components.js";
-import { TEXT_FIELD_LABELS } from "../text-result/model.js";
 import { markLeaveSaveFailed, takeLeaveSaveFailed } from "./leave-save-notice.js";
 import { createTextEditorTarget, textEditorSeed, textEditorState, textEditorCopy, type TextEditorTarget, type TextEditorSeed, type TextEditorState, type TextEditorOperation, type TextField } from "./persistent-editor-model.js";
 export type { TextEditorTarget, TextEditorSeed, TextEditorState, TextEditorOperation, TextField } from "./persistent-editor-model.js";

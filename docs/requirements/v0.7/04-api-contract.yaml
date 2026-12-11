@@ -1887,7 +1887,7 @@ paths:
     post:
       operationId: createExport
       summary: 権限内データExport
-      description: 本人履歴、またはownerが園管理・共有物。後から失効したデータは含めない。
+      description: 本人履歴、またはownerが園管理・共有物。後から失効したデータは含めない。受付時に所属と役割（organization_managementはowner）を検査し、本文を持たないJob（status completed、expires_atは受付から1時間）を返す。本文はgetExportの配信時に作る（CR-015）。同じ本人が同じIdempotency-Keyを期限内に再送したら、同じ内容なら同じJobを返し、園・範囲・形式・所属（再入園後）のどれかが違えば409。他園・退園後・owner以外のorganization_managementは403。本人の期限内のJobが20件（※提案値）に達していたら429（EXPORT_QUOTA_EXCEEDED）で、Jobも監査も増やさない。
       responses:
         '202':
           description: 成功
@@ -1933,6 +1933,39 @@ paths:
               - organization_id
               - scope
               - format
+  /exports/{exportId}:
+    get:
+      operationId: getExport
+      summary: Export結果の取得
+      description: 作成した本人だけ。配信のたびに、所属・役割・Session・保持期限・共有の解除を検査し直し、その時点で見えるデータだけを返す。各項目1000件・本文の合計8MB（※提案値）を超えるときは本文を読まずに409（EXPORT_TOO_LARGE）にし、配信の監査を残さない。配信の監査は本文を作り終えてから残す。受付後に退園・所属停止・再入園したら403。役割の変更（戻した場合も含む）があったら403（EXPORT_MEMBERSHIP_CHANGED）。organization_managementは配信時にownerでなければ403。期限（expires_at）後・本人以外・存在しないものは404。本文はJobにもログにも保存せず、監査には範囲と形式だけを残す（CR-015）。own_historyは保持期限内の結果（テキストか画像ID）を持つ本人のRun・下書き・今の所属で作った自分の共有、organization_managementは園・保持期間・メンバー・受け入れ待ちの招待・有効な共有で、職員の非共有の下書きや結果は含めない。
+      responses:
+        '200':
+          description: 書き出したファイル（Content-Disposition attachment）
+          content:
+            application/json:
+              schema:
+                type: object
+            text/markdown:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      parameters:
+      - name: exportId
+        in: path
+        required: true
+        schema:
+          type: string
   /deletion-requests:
     post:
       operationId: requestDeletion
