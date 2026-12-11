@@ -1,9 +1,20 @@
-import { decodeTextDraftFields, isTextFeatureId, TEXT_FIELD_LABELS, type ExportFormat, type TextFeatureId, type TextShareVisibility } from "@minori/contracts";
+import {
+  CORE6_FEATURES,
+  ROLE_LABELS,
+  SHARE_VISIBILITY_LABELS,
+  textResultView,
+  type ExportFormat,
+  type TextFeatureId,
+  type TextShareAuthorKind,
+  type TextShareVisibility,
+} from "@minori/contracts";
+
+import type { AiFeatureId } from "../ai/feature.js";
+import type { TenantRole } from "../tenancy/policy.js";
 
 export interface ExportedRun {
   readonly id: string;
-  readonly feature_id: string;
-  readonly status: string;
+  readonly feature_id: AiFeatureId;
   readonly created_at: string;
   readonly result_text: string | null;
   readonly image_artifact_id: string | null;
@@ -26,20 +37,22 @@ export interface ExportedOwnShare {
   readonly created_at: string;
 }
 
+type MembershipStatus = "active" | "suspended";
+
 export interface ExportedMember {
   readonly name: string;
   readonly email: string;
-  readonly role: "owner" | "admin" | "member";
-  readonly status: "active" | "suspended";
+  readonly role: TenantRole;
+  readonly status: MembershipStatus;
 }
 
 export type ExportedAuthor =
-  | Readonly<{ kind: "active"; name: string }>
-  | Readonly<{ kind: "left" | "deleted"; name: null }>;
+  | Readonly<{ kind: Extract<TextShareAuthorKind, "active">; name: string }>
+  | Readonly<{ kind: Exclude<TextShareAuthorKind, "active">; name: null }>;
 
 export interface ExportedInvitation {
   readonly email: string;
-  readonly role: string;
+  readonly role: Exclude<TenantRole, "owner">;
   readonly expires_at: string;
 }
 
@@ -81,6 +94,27 @@ export interface ExportFile {
   readonly body: string;
 }
 
+const MEMBERSHIP_STATUS_LABELS: Readonly<Record<MembershipStatus, string>> = { active: "在籍中", suspended: "所属停止中" };
+
+function featureName(featureId: AiFeatureId): string {
+  return CORE6_FEATURES.find((feature) => feature.id === featureId)?.name ?? featureId;
+}
+
+const JST = new Intl.DateTimeFormat("ja-JP", {
+  timeZone: "Asia/Tokyo",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+function jst(iso: string): string {
+  const parts = Object.fromEntries(JST.formatToParts(new Date(iso)).map((part) => [part.type, part.value]));
+  return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}`;
+}
+
 function fenced(value: string): string {
   let longestRun = 2;
   for (const match of value.matchAll(/`+/gu)) longestRun = Math.max(longestRun, match[0].length);
@@ -88,20 +122,21 @@ function fenced(value: string): string {
   return `${fence}text\n${value}\n${fence}`;
 }
 
-function labelOf(featureId: string, field: string): string {
-  if (!isTextFeatureId(featureId)) return field;
-  const labels: Readonly<Record<string, string>> = TEXT_FIELD_LABELS[featureId];
-  return labels[field] ?? field;
+function inline(value: string): string {
+  return value
+    .replace(/[\r\n]+/gu, " ")
+    .replace(/([\\`*_[\]<>#|!()~&])/gu, "\\$1")
+    .replace(/:\/\//gu, ":\\/\\/");
 }
 
 function textBlock(featureId: string, value: string): string[] {
-  const fields = isTextFeatureId(featureId) ? decodeTextDraftFields(featureId, value) : null;
-  if (fields === null) return ["", fenced(value)];
-  return Object.entries(fields).flatMap(([field, content]) => ["", `#### ${inline(labelOf(featureId, field))}`, "", fenced(content)]);
+  const view = textResultView(featureId, value);
+  if (view.kind === "unreadable") return ["", fenced(value)];
+  return view.sections.flatMap((section) => ["", `#### ${inline(section.label)}`, "", fenced(section.value)]);
 }
 
-function inline(value: string): string {
-  return value.replace(/[\r\n]+/gu, " ").replace(/([\\`*_[\]<>#|])/gu, "\\$1");
+function heading(featureId: AiFeatureId, at: string): string {
+  return `### ${featureName(featureId)}・${jst(at)}`;
 }
 
 function ownHistoryMarkdown(document: OwnHistoryExport): string {
@@ -109,22 +144,22 @@ function ownHistoryMarkdown(document: OwnHistoryExport): string {
     "# minori 書き出し：本人の履歴",
     "",
     `- 園ID: ${inline(document.organization_id)}`,
-    `- 作成日時 (UTC): ${document.generated_at}`,
+    `- 作成日時: ${jst(document.generated_at)}（日本時間）`,
     "",
     `## AI の実行（${document.runs.length}件）`,
   ];
   for (const run of document.runs) {
-    lines.push("", `### ${inline(run.feature_id)}・${run.created_at}`, "", `- 実行ID: ${inline(run.id)}`, `- 状態: ${inline(run.status)}`);
+    lines.push("", heading(run.feature_id, run.created_at), "", `- 実行ID: ${inline(run.id)}`);
     if (run.image_artifact_id !== null) lines.push(`- 画像ID: ${inline(run.image_artifact_id)}（画像そのものは含みません）`);
     if (run.result_text !== null) lines.push(...textBlock(run.feature_id, run.result_text));
   }
   lines.push("", `## 下書き（${document.drafts.length}件）`);
   for (const draft of document.drafts) {
-    lines.push("", `### ${inline(draft.feature_id)}・${draft.updated_at}`, "", `- 下書きID: ${inline(draft.id)}`, `- 版: ${draft.revision}`, ...textBlock(draft.feature_id, draft.text));
+    lines.push("", heading(draft.feature_id, draft.updated_at), "", `- 下書きID: ${inline(draft.id)}`, `- 版: ${draft.revision}`, ...textBlock(draft.feature_id, draft.text));
   }
   lines.push("", `## 自分が共有した内容（${document.shares.length}件）`);
   for (const share of document.shares) {
-    lines.push("", `### ${inline(share.feature_id)}・${share.created_at}`, "", `- 共有ID: ${inline(share.id)}`, `- 公開範囲: ${inline(share.visibility)}`, ...textBlock(share.feature_id, share.text));
+    lines.push("", heading(share.feature_id, share.created_at), "", `- 共有ID: ${inline(share.id)}`, `- 公開範囲: ${SHARE_VISIBILITY_LABELS[share.visibility]}`, ...textBlock(share.feature_id, share.text));
   }
   return `${lines.join("\n")}\n`;
 }
@@ -143,21 +178,29 @@ function organizationManagementMarkdown(document: OrganizationManagementExport):
     "# minori 書き出し：園の管理データ",
     "",
     `- 園: ${inline(document.organization.name)}（${inline(document.organization.id)}）`,
-    `- 作成日時 (UTC): ${document.generated_at}`,
+    `- 作成日時: ${jst(document.generated_at)}（日本時間）`,
     `- 会話の保持期間: ${retention.conversation_days}日`,
   ];
   lines.push("", `## メンバー（${document.members.length}人）`, "");
   for (const member of document.members) {
-    lines.push(`- ${inline(member.name)} <${inline(member.email)}>・${inline(member.role)}・${inline(member.status)}`);
+    lines.push(`- ${inline(member.name)}（メール: ${inline(member.email)}）・${ROLE_LABELS[member.role]}・${MEMBERSHIP_STATUS_LABELS[member.status]}`);
   }
   lines.push("", `## 受け入れ待ちの招待（${document.invitations.length}件）`, "");
   for (const invitation of document.invitations) {
-    lines.push(`- ${inline(invitation.email)}・${inline(invitation.role)}・期限 ${invitation.expires_at}`);
+    lines.push(`- ${inline(invitation.email)}・${ROLE_LABELS[invitation.role]}・期限 ${jst(invitation.expires_at)}`);
   }
   lines.push("", `## 共有された内容（${document.shared_artifacts.length}件）`);
   for (const share of document.shared_artifacts) {
-    const author = authorLabel(share.author);
-    lines.push("", `### ${inline(share.feature_id)}・${share.created_at}`, "", `- 共有ID: ${inline(share.id)}`, `- 作成者: ${author}`, `- 公開範囲: ${inline(share.visibility)}`, `- 保持期限: ${share.retention_expires_at}`, ...textBlock(share.feature_id, share.text));
+    lines.push(
+      "",
+      heading(share.feature_id, share.created_at),
+      "",
+      `- 共有ID: ${inline(share.id)}`,
+      `- 作成者: ${authorLabel(share.author)}`,
+      `- 公開範囲: ${SHARE_VISIBILITY_LABELS[share.visibility]}`,
+      `- 保持期限: ${jst(share.retention_expires_at)}`,
+      ...textBlock(share.feature_id, share.text),
+    );
   }
   return `${lines.join("\n")}\n`;
 }

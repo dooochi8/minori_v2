@@ -1,6 +1,7 @@
-import { EXPORT_LIMIT_LABEL, type ExportFormat, type ExportScope } from "@minori/contracts";
-import { useRef, useState, type RefObject } from "react";
+import { EXPORT_LIMIT_LABEL, EXPORT_MAX_LIVE_JOBS, type ExportFormat, type ExportScope } from "@minori/contracts";
+import { useState } from "react";
 
+import { useObjectUrls, type ObjectUrlRegistry } from "../platform/use-object-urls";
 import { requestExport, type ExportFailure, type ExportedFile } from "./model";
 import "./styles.css";
 
@@ -13,6 +14,7 @@ type Step =
 const FAILURE_MESSAGES: Readonly<Record<Exclude<ExportFailure, "signed_out">, string>> = {
   forbidden: "この園のデータを書き出す権限がありません。",
   too_large: `書き出す量が上限（${EXPORT_LIMIT_LABEL}）を超えているため、作れませんでした。`,
+  quota_exceeded: `書き出しは1時間に${EXPORT_MAX_LIVE_JOBS}回までです。時間をおいてもう一度お試しください。`,
   authorization_changed: "所属や権限が変わりました。画面を開き直してください。",
   expired: "書き出しの期限が切れたか、見つかりませんでした。もう一度お試しください。",
   unavailable: "書き出せませんでした。時間をおいてもう一度お試しください。",
@@ -25,10 +27,8 @@ const FORMAT_LABELS: Readonly<Record<ExportFormat, string>> = {
   markdown: "Markdown（読みやすい文書）",
 };
 
-function save(file: ExportedFile, previousUrl: RefObject<string | null>): void {
-  if (previousUrl.current !== null) URL.revokeObjectURL(previousUrl.current);
-  const url = URL.createObjectURL(file.blob);
-  previousUrl.current = url;
+function save(file: ExportedFile, objectUrls: ObjectUrlRegistry): void {
+  const url = objectUrls.replace(file.blob);
   const link = document.createElement("a");
   link.href = url;
   link.download = file.filename;
@@ -47,7 +47,7 @@ export function ExportPanel({ organizationId, scope, title, description, onUnaut
 }) {
   const [format, setFormat] = useState<ExportFormat>("markdown");
   const [step, setStep] = useState<Step>({ kind: "idle" });
-  const savedUrl = useRef<string | null>(null);
+  const objectUrls = useObjectUrls();
   const titleId = `export-${scope}-title`;
 
   async function start() {
@@ -55,7 +55,7 @@ export function ExportPanel({ organizationId, scope, title, description, onUnaut
     try {
       const result = await requestExport(organizationId, scope, format, crypto.randomUUID());
       if (result.kind === "ready") {
-        save(result.file, savedUrl);
+        save(result.file, objectUrls);
         setStep({ kind: "done", filename: result.file.filename });
         return;
       }
@@ -71,7 +71,7 @@ export function ExportPanel({ organizationId, scope, title, description, onUnaut
   }
 
   return (
-    <section className="export-panel" aria-labelledby={titleId}>
+    <section className="export-panel" aria-labelledby={titleId} aria-busy={step.kind === "exporting"}>
       <h2 id={titleId}>{title}</h2>
       <p className="export-panel__description">{description}</p>
       <fieldset className="export-panel__formats" disabled={step.kind === "exporting"}>
@@ -86,8 +86,8 @@ export function ExportPanel({ organizationId, scope, title, description, onUnaut
       <button className="secondary-button" type="button" disabled={step.kind === "exporting"} onClick={start}>
         {step.kind === "exporting" ? "書き出しています…" : "書き出す"}
       </button>
-      {step.kind === "done" ? <p className="export-panel__message" role="status">{step.filename} を保存しました。</p> : null}
-      {step.kind === "failed" ? <p className="form-message form-message--error" role="alert">{step.message}</p> : null}
+      <p className="export-panel__message" role="status">{step.kind === "done" ? `${step.filename} のダウンロードを始めました。` : ""}</p>
+      <div role="alert">{step.kind === "failed" ? <p className="form-message form-message--error">{step.message}</p> : null}</div>
     </section>
   );
 }

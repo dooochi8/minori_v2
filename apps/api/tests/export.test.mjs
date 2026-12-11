@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFile, readdir } from 'node:fs/promises';
 import test from 'node:test';
-import { Miniflare } from 'miniflare';
+import { createMigratedLocalStorage } from './helpers/local-d1-r2.mjs';
 import { readBoundedBody } from '../dist/transport/request-body.js';
 import { createExportRouter } from '../dist/transport/export/router.js';
 
@@ -12,15 +11,17 @@ const ORIGIN = 'http://minori.test';
 const draftText = (marker) => JSON.stringify({ subject: `件名 ${marker}`, body: `本文 ${marker}` });
 
 async function fixture(t) {
-  const name = `export-${crypto.randomUUID()}`;
-  const runtime = new Miniflare({ workers: [{ config: { name, type: 'worker', compatibilityDate: '2026-09-22', manifest: { mainModule: 'index.js', modulesRoot: process.cwd(), modules: { 'index.js': { type: 'esm', contents: "export default {fetch(){return new Response('ok')}}" } } }, env: { DB: { type: 'd1', name } } } }] });
-  t.after(() => runtime.dispose());
-  const db = await runtime.getD1Database('DB');
-  const directory = new URL('../../../packages/db/drizzle/', import.meta.url);
-  for (const file of (await readdir(directory)).filter((n) => n.endsWith('.sql')).sort()) {
-    const sql = await readFile(new URL(file, directory), 'utf8');
-    for (const statement of sql.split('--> statement-breakpoint')) if (statement.trim()) await db.prepare(statement).run();
-  }
+  const { database: db } = await createMigratedLocalStorage(t, 'export');
+  let beforeNextBatch = null;
+  const guardedDb = {
+    prepare: (query) => db.prepare(query),
+    batch: async (statements) => {
+      const hook = beforeNextBatch;
+      beforeNextBatch = null;
+      if (hook) await hook();
+      return db.batch(statements);
+    },
+  };
   for (const garden of ['garden-a', 'garden-b']) {
     await db.prepare('INSERT INTO organization (id,name,slug,created_at) VALUES (?,?,?,?)').bind(garden, `園 ${garden}`, garden, NOW).run();
     await db.prepare("INSERT INTO organization_states (organization_id,status,version,created_at_ms,updated_at_ms) VALUES (?,'active',1,?,?)").bind(garden, NOW, NOW).run();
@@ -48,14 +49,20 @@ async function fixture(t) {
   async function call(path, { method = 'GET', body, key, origin = ORIGIN } = {}) {
     const headers = { origin, 'content-type': 'application/json' };
     if (key) headers['idempotency-key'] = key;
-    const response = await router.request(new Request(`${ORIGIN}${path}`, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }), undefined, { DB: db });
+    const response = await router.request(new Request(`${ORIGIN}${path}`, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }), undefined, { DB: guardedDb });
     assert.equal(response.headers.get('cache-control'), 'no-store');
     const raw = await response.text();
     const type = response.headers.get('content-type') ?? '';
     return { status: response.status, type, disposition: response.headers.get('content-disposition'), raw, body: type.startsWith('application/json') ? JSON.parse(raw) : raw };
   }
   const create = (scope, format, key, organizationId = 'garden-a') => call('/exports', { method: 'POST', key, body: { organization_id: organizationId, scope, format } });
-  return { db, call, create, run, setActor: (id) => { actor = id; } };
+  const rejoin = async (userId, memberId) => {
+    await db.prepare('DELETE FROM membership_states WHERE member_id=?').bind(`member-${userId}`).run();
+    await db.prepare('DELETE FROM member WHERE id=?').bind(`member-${userId}`).run();
+    await db.prepare("INSERT INTO member (id,organization_id,user_id,role,created_at) VALUES (?,'garden-a',?,'member',?)").bind(memberId, userId, NOW).run();
+    await db.prepare("INSERT INTO membership_states (member_id,organization_id,user_id,status,version,created_at_ms,updated_at_ms) VALUES (?,'garden-a',?,'active',1,?,?)").bind(memberId, userId, NOW, NOW).run();
+  };
+  return { db, call, create, run, share, rejoin, setActor: (id) => { actor = id; }, beforeNextBatch: (hook) => { beforeNextBatch = hook; } };
 }
 
 test('T-EXPORT-01: 本人の履歴を JSON と Markdown で書き出し、同じキーで二重に作らない', async (t) => {
@@ -131,7 +138,7 @@ test('T-EXPORT-01: owner の園の管理データに職員の非共有の本文�
 });
 
 test('T-EXPORT-01: 配信のたびに検査し直し、退園・役割変更・解除・保持期限切れ・Job の期限切れを渡さない', async (t) => {
-  const { db, call, create, setActor } = await fixture(t);
+  const { db, call, create, rejoin, setActor } = await fixture(t);
   const history = await create('own_history', 'json', 'revalidate-key-00001');
   await db.prepare("UPDATE shared_artifacts SET status='revoked', revoked_at=?, delete_after=? WHERE id='share-org'").bind(ISO_NOW, new Date(NOW + 30 * DAY).toISOString()).run();
   await db.prepare("UPDATE drafts SET created_at=?, retention_expires_at=? WHERE id='draft-run-author'").bind(new Date(NOW - 2 * DAY).toISOString(), new Date(NOW - 1).toISOString()).run();
@@ -144,18 +151,21 @@ test('T-EXPORT-01: 配信のたびに検査し直し、退園・役割変更・�
 
   await db.prepare("UPDATE membership_states SET status='suspended', version=version+1 WHERE member_id='member-author'").run();
   assert.equal((await call(`/exports/${history.body.id}`)).status, 403, '受付後に所属が止まったら渡さない');
-  await db.prepare("DELETE FROM membership_states WHERE member_id='member-author'").run();
-  await db.prepare("DELETE FROM member WHERE id='member-author'").run();
-  await db.prepare("INSERT INTO member (id,organization_id,user_id,role,created_at) VALUES ('member-author-2','garden-a','author','member',?)").bind(NOW).run();
-  await db.prepare("INSERT INTO membership_states (member_id,organization_id,user_id,status,version,created_at_ms,updated_at_ms) VALUES ('member-author-2','garden-a','author','active',1,?,?)").bind(NOW, NOW).run();
+  await rejoin('author', 'member-author-2');
   assert.equal((await call(`/exports/${history.body.id}`)).status, 403, '退園して再入園しても退園前の Job は渡さない');
 
   setActor('owner');
   const management = await create('organization_management', 'json', 'revalidate-key-00002');
-  await db.prepare("UPDATE member SET role='admin' WHERE id='member-owner'").run();
+  const changeRole = (role) => db.batch([
+    db.prepare('UPDATE member SET role=? WHERE id=?').bind(role, 'member-owner'),
+    db.prepare("UPDATE membership_states SET version=version+1 WHERE member_id='member-owner'"),
+  ]);
+  await changeRole('admin');
   assert.equal((await call(`/exports/${management.body.id}`)).status, 403, '受付後に owner でなくなったら渡さない');
-  await db.prepare("UPDATE member SET role='owner' WHERE id='member-owner'").run();
-  assert.equal((await call(`/exports/${management.body.id}`)).status, 200);
+  await changeRole('owner');
+  assert.equal((await call(`/exports/${management.body.id}`)).status, 403, '降格のあと owner に戻っても、受付時の Job は渡さない');
+  const reissued = await create('organization_management', 'json', 'revalidate-key-00003');
+  assert.equal((await call(`/exports/${reissued.body.id}`)).status, 200, '役割を戻した後に作り直せば書き出せる');
   await db.prepare('UPDATE export_jobs SET created_at=?, expires_at=? WHERE id=?').bind(new Date(NOW - 2 * 3_600_000).toISOString(), new Date(NOW - 1).toISOString(), management.body.id).run();
   assert.equal((await call(`/exports/${management.body.id}`)).status, 404, '期限後の Job は渡さない');
   const renewed = await create('organization_management', 'json', 'revalidate-key-00002');
@@ -229,4 +239,105 @@ test('T-EXPORT-01: 上限を超える書き出しは本文を読まずに 409 �
   assert.equal(rejected.status, 409);
   assert.equal(rejected.body.code, 'EXPORT_TOO_LARGE');
   assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM audit_logs WHERE action='export.delivered'").first()).n, 0);
+});
+
+test('T-EXPORT-01: 退園したメンバーの共有は「退園したメンバー」として名前を出さずに入れ、再入園後の本人の履歴に退園前の共有は入れない', async (t) => {
+  const { call, create, share, rejoin, setActor } = await fixture(t);
+  await share('share-before-leave', 'staff', 'organization', 'SHARED-BEFORE-LEAVE');
+  await rejoin('staff', 'member-staff-2');
+  setActor('owner');
+  const delivered = await call(`/exports/${(await create('organization_management', 'json', 'left-author-key-0001')).body.id}`);
+  assert.equal(delivered.status, 200, delivered.raw);
+  const byId = Object.fromEntries(delivered.body.shared_artifacts.map((item) => [item.id, item.author]));
+  assert.deepEqual(byId['share-before-leave'], { kind: 'left', name: null });
+  assert.deepEqual(byId['share-org'], { kind: 'active', name: 'author name' });
+  const markdown = (await call(`/exports/${(await create('organization_management', 'markdown', 'left-author-key-0002')).body.id}`)).body;
+  assert.ok(markdown.includes('- 作成者: 退園したメンバー'));
+  assert.ok(markdown.includes('SHARED-BEFORE-LEAVE'));
+
+  setActor('staff');
+  const history = await call(`/exports/${(await create('own_history', 'json', 'left-author-key-0003')).body.id}`);
+  assert.equal(history.status, 200, history.raw);
+  assert.deepEqual(history.body.runs.map((item) => item.id), ['run-staff'], '保持期限内の退園前の実行は本人の履歴に戻る');
+  assert.deepEqual(history.body.drafts.map((item) => item.id), ['draft-run-staff'], '保持期限内の退園前の下書きは本人の履歴に戻る');
+  assert.deepEqual(history.body.shares, [], '退園前に作った共有の管理権は戻さないので、本人の履歴には入れない');
+});
+
+test('T-EXPORT-01: 画像の実行は画像IDだけを入れ、未精算・失敗・ファイル未完了の実行は入れない', async (t) => {
+  const { db, call, create } = await fixture(t);
+  const insertRun = (id, status, settlement) => db.prepare("INSERT INTO ai_runs (id,organization_id,user_id,feature_id,operation,idempotency_key,payload_fingerprint,status,settlement_status,result_reference,created_at,updated_at) VALUES (?,'garden-a','author','nurie','run',?,'fingerprint',?,?,?,?,?)").bind(id, `${id}-key`, status, settlement, `artifact-${id}`, ISO_NOW, ISO_NOW).run();
+  const insertImage = async (id, fileStatus) => {
+    const verified = fileStatus === 'ready' ? ['v1', 'etag', 10, 'c'.repeat(64)] : [null, null, null, null];
+    await db.prepare("INSERT INTO private_files (id,object_key,organization_id,owner_user_id,status,extension,content_type,max_bytes,upload_expires_at_ms,retention_expires_at_ms,object_version,object_etag,size_bytes,sha256,revision,created_at_ms,updated_at_ms) VALUES (?,?,'garden-a','author',?,'png','image/png',1024,?,?,?,?,?,?,1,?,?)").bind(`file-${id}`, `objects/${id}`, fileStatus, NOW + DAY, NOW + DAY, ...verified, NOW, NOW).run();
+    await db.prepare("INSERT INTO artifacts (id,run_id,organization_id,user_id,kind,file_id,content_type,width,height,byte_length,retention_expires_at,created_at) VALUES (?,?,'garden-a','author','image',?,'image/png',1024,1024,10,?,?)").bind(`artifact-${id}`, id, `file-${id}`, new Date(NOW + DAY).toISOString(), ISO_NOW).run();
+  };
+  await insertRun('run-image', 'succeeded', 'settled');
+  await insertImage('run-image', 'ready');
+  await insertRun('run-image-pending', 'succeeded', 'settled');
+  await insertImage('run-image-pending', 'pending');
+  await insertRun('run-image-failed', 'failed', 'settled');
+  await insertRun('run-image-unsettled', 'succeeded', 'not_started');
+  await insertImage('run-image-unsettled', 'ready');
+  await insertImage('run-image-failed', 'ready');
+  const delivered = await call(`/exports/${(await create('own_history', 'json', 'image-run-key-000001')).body.id}`);
+  assert.equal(delivered.status, 200, delivered.raw);
+  const image = delivered.body.runs.find((item) => item.id === 'run-image');
+  assert.deepEqual(image, { id: 'run-image', feature_id: 'nurie', created_at: ISO_NOW, result_text: null, image_artifact_id: 'artifact-run-image' });
+  assert.deepEqual(delivered.body.runs.map((item) => item.id).sort(), ['run-author', 'run-image']);
+});
+
+test('T-EXPORT-01: 行数の上限を超える書き出しも 409 にする', async (t) => {
+  const { db, call, create } = await fixture(t);
+  const statements = [];
+  for (let index = 0; index < 1000; index++) {
+    const id = `run-many-${index}`;
+    statements.push(db.prepare("INSERT INTO ai_runs (id,organization_id,user_id,feature_id,operation,idempotency_key,payload_fingerprint,status,settlement_status,result_reference,created_at,updated_at) VALUES (?,'garden-a','author','mail','run',?,'fingerprint','succeeded','settled',?,?,?)").bind(id, `${id}-key`, `result-${id}`, ISO_NOW, ISO_NOW));
+    statements.push(db.prepare("INSERT INTO drafts (id,run_id,organization_id,user_id,artifact_id,feature_id,revision,last_version,text,retention_expires_at,created_at,updated_at) VALUES (?,?,'garden-a','author',?,'mail',1,0,?,?,?,?)").bind(`draft-${id}`, id, `result-${id}`, draftText(index), new Date(NOW + DAY).toISOString(), ISO_NOW, ISO_NOW));
+  }
+  for (let offset = 0; offset < statements.length; offset += 100) await db.batch(statements.slice(offset, offset + 100));
+  const rejected = await call(`/exports/${(await create('own_history', 'json', 'too-many-rows-key-01')).body.id}`);
+  assert.equal(rejected.status, 409);
+  assert.equal(rejected.body.code, 'EXPORT_TOO_LARGE');
+});
+
+test('T-EXPORT-01: 有効な Job が上限に達したら 429 にし、Job も監査も増やさない', async (t) => {
+  const { db, create } = await fixture(t);
+  for (let index = 0; index < 20; index++) {
+    assert.equal((await create('own_history', 'json', `quota-key-${String(index).padStart(8, '0')}`)).status, 202);
+  }
+  const rejected = await create('own_history', 'json', 'quota-key-overflow01');
+  assert.equal(rejected.status, 429);
+  assert.equal(rejected.body.code, 'EXPORT_QUOTA_EXCEEDED');
+  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM export_jobs').first()).n, 20);
+  assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM audit_logs WHERE action='export.created'").first()).n, 20);
+  assert.equal((await create('own_history', 'json', 'quota-key-00000000')).status, 202, '同じキーの再送は上限に数えない');
+});
+
+test('T-EXPORT-01: 受付と本文の読み出しの間に owner でなくなったら、同じ batch の検査で止める', async (t) => {
+  const { db, call, create, setActor, beforeNextBatch } = await fixture(t);
+  setActor('owner');
+  beforeNextBatch(() => db.prepare("UPDATE member SET role='admin' WHERE id='member-owner'").run());
+  const raced = await create('organization_management', 'json', 'role-race-key-000001');
+  assert.equal(raced.status, 409);
+  assert.equal(raced.body.code, 'AUTHORIZATION_CHANGED');
+  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM export_jobs').first()).n, 0);
+  await db.prepare("UPDATE member SET role='owner' WHERE id='member-owner'").run();
+  const created = await create('organization_management', 'json', 'role-race-key-000002');
+  beforeNextBatch(() => db.prepare("UPDATE member SET role='admin' WHERE id='member-owner'").run());
+  const delivered = await call(`/exports/${created.body.id}`);
+  assert.equal(delivered.status, 409);
+  assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM audit_logs WHERE action='export.delivered'").first()).n, 0);
+});
+
+test('T-EXPORT-01: Markdown は日本語の名前と日本時間で書き、名前の記号やURLを書式にしない', async (t) => {
+  const { db, call, create, setActor } = await fixture(t);
+  await db.prepare("UPDATE user SET name=? WHERE id='staff'").bind('*太字* [リンク](https://evil.test) <img> & #見出し\n改行').run();
+  setActor('owner');
+  const markdown = (await call(`/exports/${(await create('organization_management', 'markdown', 'markdown-label-key01')).body.id}`)).body;
+  assert.ok(markdown.includes('- 作成日時: 2027-01-15 17:00（日本時間）'), markdown);
+  assert.ok(markdown.includes('\\*太字\\* \\[リンク\\]\\(https:\\/\\/evil.test\\) \\<img\\> \\& \\#見出し 改行（メール: staff@example.test）・職員・在籍中'), markdown);
+  assert.ok(markdown.includes('### メール返信・2027-01-15 17:00'));
+  assert.ok(markdown.includes('- 公開範囲: 園長（管理者）と副管理者'));
+  assert.ok(markdown.includes('- 公開範囲: 園の全員'));
+  assert.ok(!markdown.includes('administrators') && !markdown.includes('(UTC)'));
 });

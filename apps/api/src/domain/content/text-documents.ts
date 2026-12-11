@@ -5,6 +5,7 @@ import {
   type TextDocument,
   type TextFeatureId,
   type TextShare,
+  type TextShareAuthor,
   type TextShareVisibility,
   type TextVersion,
   type Artifact,
@@ -12,6 +13,7 @@ import {
 
 import { readAiAuthorizationSnapshot, type AiAuthorizationSnapshot } from "../ai/authorization.js";
 import { authorizationGuardStatement } from "../ai/persistence-private.js";
+import { settledRun } from "../ai/readable-run.js";
 import { advanceDueConversationRetentionThenRead } from "../retention/conversation-retention.js";
 import { liveConversationRow, retentionDaysStillEffective } from "../retention/visibility.js";
 
@@ -59,9 +61,6 @@ function textVersionFromRow(row: unknown): TextVersion | null {
   if (typeof version !== "number" || typeof text !== "string" || typeof savedAt !== "string") return null;
   return { version, text, saved_at: savedAt };
 }
-export function settledRun(alias: string): string {
-  return `${alias}.status = 'succeeded' AND ${alias}.settlement_status IN ('settled', 'reconciliation_pending')`;
-}
 const TEXT_FEATURE_SQL = TEXT_FEATURE_IDS.map((id) => `'${id}'`).join(", ");
 function artifactOrganizationFromRow(row: unknown): string | null {
   if (typeof row !== "object" || row === null || !("organization_id" in row) || typeof row.organization_id !== "string") return null;
@@ -76,19 +75,30 @@ function artifactFromRow(row: unknown): Artifact | null {
   if (kind !== "text" || fileId !== null || typeof content !== "string" || !isTextFeatureId(featureId) || decodeTextDraft(featureId, content) === null) return null;
   return { id, organization_id: organizationId, kind, content, file_id: fileId };
 }
+export interface ShareAuthorColumns {
+  readonly author_user_id: string | null;
+  readonly author_member_id: string;
+  readonly author_current_member_id: string | null;
+  readonly author_name: string | null;
+}
+export function shareAuthor(row: ShareAuthorColumns): TextShareAuthor {
+  const kind = row.author_user_id === null ? "deleted" : row.author_current_member_id === row.author_member_id ? "active" : "left";
+  return { kind, name: kind === "active" ? row.author_name : null };
+}
 function share(row: ShareRow, viewer: ShareViewer): TextShare {
   if (!isTextFeatureId(row.feature_id) || decodeTextDraft(row.feature_id, row.text) === null) fail(503, "CONTENT_UNAVAILABLE");
-  const kind = row.author_user_id === null ? "deleted" : row.author_current_member_id === row.author_member_id ? "active" : "left";
+  const author = shareAuthor(row);
+  const { kind } = author;
   return {
     id: row.id, organization_id: row.organization_id, feature_id: row.feature_id, visibility: row.visibility, status: row.status,
     content: row.status === "active" ? row.text : null, file_ids: [],
-    author_display: { kind, name: kind === "active" ? row.author_name : null },
+    author_display: author,
     viewer_is_author: row.status === "active" && kind === "active" && row.author_user_id === viewer.userId && row.author_member_id === viewer.memberId,
     created_at: row.created_at, retention_expires_at: row.retention_expires_at,
   };
 }
 
-const SHARE_SELECT = `SELECT s.*, author.name AS author_name,
+export const SHARE_SELECT = `SELECT s.*, author.name AS author_name,
   CASE WHEN author_state.status = 'active' THEN author_membership.id ELSE NULL END AS author_current_member_id
   FROM shared_artifacts s
   LEFT JOIN user author ON author.id = s.author_user_id

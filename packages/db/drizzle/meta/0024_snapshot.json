@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "7a6a50c9-fd5b-46e7-9ab3-0cabd1494a4d",
+  "id": "63b64e37-b996-473f-9c1d-a0140a9bd9b9",
   "prevId": "fd3873f9-85b7-4360-ae77-3905c9f6581b",
   "tables": {
     "ai_attempts": {
@@ -1915,6 +1915,13 @@
           "notNull": true,
           "autoincrement": false
         },
+        "membership_state_version": {
+          "name": "membership_state_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
         "scope": {
           "name": "scope",
           "type": "text",
@@ -2017,7 +2024,7 @@
         },
         "export_jobs_identifiers": {
           "name": "export_jobs_identifiers",
-          "value": "length(trim(\"export_jobs\".\"member_id\")) > 0 AND length(\"export_jobs\".\"idempotency_key\") BETWEEN 16 AND 128 AND length(\"export_jobs\".\"payload_fingerprint\") = 64"
+          "value": "length(trim(\"export_jobs\".\"member_id\")) > 0 AND \"export_jobs\".\"membership_state_version\" >= 0 AND length(\"export_jobs\".\"idempotency_key\") BETWEEN 16 AND 128 AND length(\"export_jobs\".\"payload_fingerprint\") = 64"
         },
         "export_jobs_expiry": {
           "name": "export_jobs_expiry",

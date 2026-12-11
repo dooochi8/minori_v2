@@ -1,7 +1,7 @@
-import { EXPORT_LIMIT_LABEL, isExportFormat, isExportIdentifier, isExportScope, type ExportJob } from "@minori/contracts";
+import { EXPORT_LIMIT_LABEL, EXPORT_MAX_LIVE_JOBS, isApiIdentifier, isExportFormat, isExportScope, type ExportErrorCode, type ExportJob } from "@minori/contracts";
 import { Hono, type Context } from "hono";
 
-import { ExportError, ExportService, type ExportErrorCode, type ExportPrincipal, type ExportRequest } from "../../domain/export/export-service.js";
+import { ExportError, ExportService, type ExportPrincipal, type ExportRequest } from "../../domain/export/export-service.js";
 import type { RequestBody } from "../request-body.js";
 
 type Environment = { Bindings: CloudflareBindings };
@@ -21,10 +21,12 @@ function invalid(): never {
 
 const ERROR_MESSAGES: Readonly<Record<ExportErrorCode, string>> = {
   INVALID_REQUEST: "入力内容を確認してください。",
+  UNTRUSTED_ORIGIN: "この送信元からは操作できません。",
   VERIFIED_SESSION_REQUIRED: "メール確認済みのログインが必要です。",
   EXPORT_FORBIDDEN: "この園のデータを書き出す権限がありません。",
   EXPORT_NOT_FOUND: "書き出しが見つからないか、期限が切れています。もう一度書き出してください。",
   EXPORT_TOO_LARGE: `書き出す量が上限（${EXPORT_LIMIT_LABEL}）を超えています。`,
+  EXPORT_QUOTA_EXCEEDED: `書き出しは1時間に${EXPORT_MAX_LIVE_JOBS}回までです。時間をおいてもう一度お試しください。`,
   IDEMPOTENCY_PAYLOAD_CONFLICT: "同じ操作キーで別の内容が送られました。",
   AUTHORIZATION_CHANGED: "所属や権限が変わりました。画面を開き直してください。",
   EXPORT_UNAVAILABLE: "書き出しを現在利用できません。",
@@ -35,12 +37,8 @@ function parseRequest(value: unknown): ExportRequest {
   if (!Object.keys(value).every((key) => key === "organization_id" || key === "scope" || key === "format")) invalid();
   if (!("organization_id" in value) || !("scope" in value) || !("format" in value)) invalid();
   const { organization_id: organizationId, scope, format } = value;
-  if (!isExportIdentifier(organizationId) || !isExportScope(scope) || !isExportFormat(format)) invalid();
+  if (!isApiIdentifier(organizationId) || !isExportScope(scope) || !isExportFormat(format)) invalid();
   return { organizationId, scope, format };
-}
-
-function contentDisposition(filename: string): string {
-  return `attachment; filename="${filename}"`;
 }
 
 export function createExportRouter(options: ExportRouterOptions): Hono<Environment> {
@@ -55,17 +53,17 @@ export function createExportRouter(options: ExportRouterOptions): Hono<Environme
     context.header("pragma", "no-cache");
     try {
       if ((mutation || context.req.header("origin")) && !options.isTrustedOrigin(context.req.raw, context.env)) {
-        return context.json({ code: "UNTRUSTED_ORIGIN", message: "この送信元からは操作できません。" }, 403);
+        return context.json({ code: "UNTRUSTED_ORIGIN", message: ERROR_MESSAGES.UNTRUSTED_ORIGIN }, 403);
       }
       if (new URL(context.req.url).search !== "") invalid();
       const session = await options.getVerifiedSession(context.req.raw, context.env);
-      if (!session || !isExportIdentifier(session.sessionId) || !isExportIdentifier(session.userId)) {
-        return context.json({ code: "VERIFIED_SESSION_REQUIRED", message: "メール確認済みのログインが必要です。" }, 401);
+      if (!session || !isApiIdentifier(session.sessionId) || !isApiIdentifier(session.userId)) {
+        return context.json({ code: "VERIFIED_SESSION_REQUIRED", message: ERROR_MESSAGES.VERIFIED_SESSION_REQUIRED }, 401);
       }
       return await operation(new ExportService(context.env.DB, session, options.now?.() ?? Date.now()));
     } catch (error) {
       if (error instanceof ExportError) return context.json({ code: error.code, message: ERROR_MESSAGES[error.code] }, error.status);
-      return context.json({ code: "EXPORT_UNAVAILABLE", message: "書き出しを現在利用できません。" }, 503);
+      return context.json({ code: "EXPORT_UNAVAILABLE", message: ERROR_MESSAGES.EXPORT_UNAVAILABLE }, 503);
     }
   }
 
@@ -81,11 +79,11 @@ export function createExportRouter(options: ExportRouterOptions): Hono<Environme
 
   router.get("/exports/:exportId", (context) => handle(context, false, async (service) => {
     const exportId = context.req.param("exportId");
-    if (!isExportIdentifier(exportId)) invalid();
+    if (!isApiIdentifier(exportId)) invalid();
     const file = await service.deliver(exportId);
     return context.body(file.body, 200, {
       "content-type": file.contentType,
-      "content-disposition": contentDisposition(file.filename),
+      "content-disposition": `attachment; filename="${file.filename}"`,
       "x-content-type-options": "nosniff",
     });
   }));

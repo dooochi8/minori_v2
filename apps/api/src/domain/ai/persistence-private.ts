@@ -325,6 +325,24 @@ export function authorizationGuardStatement(
     );
 }
 
+export function roleGuardStatement(
+  database: D1Database,
+  guardId: string,
+  snapshot: AiAuthorizationSnapshot,
+  roles: readonly string[],
+): D1PreparedStatement {
+  return database
+    .prepare(
+      `INSERT INTO tenant_transaction_guards (id, assertion)
+       SELECT ?1, CASE WHEN EXISTS (
+         SELECT 1 FROM member
+          WHERE id = ?2 AND organization_id = ?3 AND user_id = ?4
+            AND role IN (SELECT value FROM json_each(?5))
+       ) THEN 1 ELSE 0 END`,
+    )
+    .bind(guardId, snapshot.memberId, snapshot.organizationId, snapshot.userId, JSON.stringify(roles));
+}
+
 export function isAuthorizationGuardFailure(error: unknown): boolean {
   return error instanceof Error && error.message.includes("tenant_transaction_guards");
 }

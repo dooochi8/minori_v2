@@ -4,7 +4,7 @@ import type { ActiveTextShare } from "@minori/contracts";
 
 import { AiResultMessage, CHOOSE_AI_APP_ACTION, featureLabel } from "../ai-results/components";
 import { TextResultBody, TextResultSections } from "../text-result/components";
-import type { TextResultView } from "../text-result/model";
+import type { TextResultView } from "@minori/contracts";
 
 import {
   formatSharedAt,

@@ -46,7 +46,7 @@ export default async function dataExport({ page, context, step, login, seed, add
   const markdown = await download(page, history, "Markdown（読みやすい文書）");
   expect(/^minori-history-\d{8}T\d{6}Z\.md$/u.test(markdown.name), `本人の履歴のファイル名: ${markdown.name}`);
   expect(markdown.text.startsWith("# minori 書き出し：本人の履歴"), "Markdown の見出しで始まる");
-  await history.getByText(`${markdown.name} を保存しました。`, { exact: true }).waitFor();
+  await history.getByText(`${markdown.name} のダウンロードを始めました。`, { exact: true }).waitFor();
   await step("runs › ボタン「書き出す」（member が自分の履歴を Markdown で保存）", { screen: "runs" });
 
   await open(page, context, login, owner, "/members", "園の管理", expect);

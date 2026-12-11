@@ -41,13 +41,18 @@ test("T-EXPORT-01: 受付から配信までを同じキーで呼び、ファイ�
 
   assert.equal(exportFilename('attachment; filename="../../evil.md"', "markdown"), "minori-export.md");
   assert.equal(exportFilename(null, "json"), "minori-export.json");
+  assert.equal(exportFilename('attachment; filename="minori-history-20270115T070000Z.md"', "json"), "minori-export.json");
 });
 
-test("T-EXPORT-01: 権限なし・期限切れ・量の超過・形式違いを区別する", async () => {
+test("T-EXPORT-01: 権限なし・期限切れ・量や回数の超過・形式違いを、エラーコードで区別する", async () => {
   const failure = (status, code) => () => Response.json({ code, message: "" }, { status });
   const cases = [
     [[failure(401, "VERIFIED_SESSION_REQUIRED")], "signed_out"],
+    [[() => new Response(null, { status: 401 })], "signed_out"],
     [[failure(403, "EXPORT_FORBIDDEN")], "forbidden"],
+    [[failure(403, "UNTRUSTED_ORIGIN")], "unavailable"],
+    [[failure(409, "IDEMPOTENCY_PAYLOAD_CONFLICT")], "unavailable"],
+    [[failure(429, "EXPORT_QUOTA_EXCEEDED")], "quota_exceeded"],
     [[() => Response.json(JOB, { status: 202 }), failure(404, "EXPORT_NOT_FOUND")], "expired"],
     [[() => Response.json(JOB, { status: 202 }), failure(409, "EXPORT_TOO_LARGE")], "too_large"],
     [[() => Response.json(JOB, { status: 202 }), failure(409, "AUTHORIZATION_CHANGED")], "authorization_changed"],

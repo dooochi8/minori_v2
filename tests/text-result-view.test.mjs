@@ -2,8 +2,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { TEXT_FIELD_LABELS, TEXT_FIELDS } from "../packages/contracts/dist/text-generation.js";
-import { textResultView } from "../apps/client/dist/types/app/text-result/model.js";
+import { TEXT_FIELD_LABELS, TEXT_FIELDS, textResultView } from "../packages/contracts/dist/text-generation.js";
 import { TextResultBody } from "../apps/client/dist/types/app/text-result/components.js";
 
 const clientRequire = createRequire(new URL("../apps/client/package.json", import.meta.url));
