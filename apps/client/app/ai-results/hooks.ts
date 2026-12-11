@@ -9,6 +9,7 @@ import { useLatest } from "../platform/use-latest.js";
 import {
   fetchAiRun,
   fetchAiRunHistory,
+  isTerminalAiRunStatus,
   observeAiRunEvents,
   type AiRunCursorResetResult,
   type AiRunDetailFetchResult,
@@ -38,7 +39,7 @@ export type AiRunHistoryPageError = AiRunPageError;
 
 export type AiRunDetailState =
   | Readonly<{ kind: "loading" }>
-  | Readonly<{ kind: "ready"; run: AiRunRecord; observing: boolean }>
+  | Readonly<{ kind: "ready"; run: AiRunRecord; observing: boolean; refreshing: boolean }>
   | Readonly<{ kind: "error"; reason: AiRunPageError }>;
 
 interface HistoryOptions {
@@ -157,10 +158,6 @@ interface DetailOptions {
   readonly onUnauthorized?: () => void;
 }
 
-function isTerminal(run: AiRunRecord): boolean {
-  return run.status === "succeeded" || run.status === "failed" || run.status === "cancelled";
-}
-
 function observationFailure(result: AiRunObservationResult): AiRunPageError | null {
   switch (result.kind) {
     case "unauthorized":
@@ -193,17 +190,17 @@ export function useAiRunDetail(options: DetailOptions) {
         publish(key, { kind: "error", reason: detailError(result) });
         return;
       }
-      publish(key, { kind: "ready", run: result.run, observing: !isTerminal(result.run) });
-      if (isTerminal(result.run)) return;
+      publish(key, { kind: "ready", run: result.run, observing: !isTerminalAiRunStatus(result.run.status), refreshing: false });
+      if (isTerminalAiRunStatus(result.run.status)) return;
 
       let latestRun = result.run;
       const updateFromEvent = (event: AiRunEvent) => {
         if (signal.aborted) return;
-        if (event.status === "succeeded" || event.status === "failed" || event.status === "cancelled") return;
+        if (isTerminalAiRunStatus(event.status)) return;
         latestRun = { ...latestRun, status: event.status };
-        publish(key, { kind: "ready", run: latestRun, observing: true });
+        publish(key, { kind: "ready", run: latestRun, observing: true, refreshing: false });
       };
-      const reSync = async (): Promise<AiRunCursorResetResult> => {
+      const reSync = async (observationContinues: boolean): Promise<AiRunCursorResetResult> => {
         const synced = await fetchAiRun(fetch, options.runId, options.organizationId, options.userId, signal);
         if (signal.aborted) return false;
         if (synced.kind !== "ready") {
@@ -211,18 +208,23 @@ export function useAiRunDetail(options: DetailOptions) {
           return synced.kind === "identity_unavailable" ? "invalid" : synced.kind;
         }
         latestRun = synced.run;
-        publish(key, { kind: "ready", run: latestRun, observing: !isTerminal(latestRun) });
+        publish(key, {
+          kind: "ready",
+          run: latestRun,
+          observing: observationContinues && !isTerminalAiRunStatus(latestRun.status),
+          refreshing: false,
+        });
         return true;
       };
       const observed = await observeAiRunEvents({
         runId: options.runId,
         signal,
         onEvent: updateFromEvent,
-        onCursorReset: reSync,
+        onCursorReset: () => reSync(true),
       });
       if (signal.aborted) return;
       if (observed.kind === "terminal") {
-        const synced = await reSync();
+        const synced = await reSync(false);
         if (synced === "unauthorized") {
           onUnauthorized.current?.();
         }
@@ -237,7 +239,7 @@ export function useAiRunDetail(options: DetailOptions) {
         return;
       }
       if (read(key)?.kind === "ready") {
-        publish(key, { kind: "ready", run: latestRun, observing: false });
+        publish(key, { kind: "ready", run: latestRun, observing: false, refreshing: false });
       }
     })().catch((error: unknown) => {
       if (signal.aborted || isAbortError(error)) return;
@@ -252,9 +254,10 @@ export function useAiRunDetail(options: DetailOptions) {
 
   const refresh = useCallback(() => {
     requests.abort();
-    publish(key, { kind: "loading" });
+    const current = read(key);
+    publish(key, current?.kind === "ready" ? { ...current, observing: false, refreshing: true } : { kind: "loading" });
     if (options.enabled) load(requests.renew());
-  }, [key, options.enabled, requests, load, publish]);
+  }, [key, options.enabled, requests, load, publish, read]);
 
   return { state, refresh };
 }
