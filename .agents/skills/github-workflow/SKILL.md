@@ -13,7 +13,7 @@ description: minori_v2のPR・CI・レビュー（Thermosを含む）・マー�
 2. コードやスキルを変更して成果を提示する時、`codex/issue-N-short-slug` のブランチまたは独立worktreeから PR を作る。本文に対応する Linear イシュー ID（例 `HIRANO-123`）、目的、変更、検証、画面変更、残課題を書く。
 3. `gh pr create --repo dooochi8/minori_v2 --title "成果" --body-file /tmp/minori-pr.md` で作成し、返った番号を `gh pr view N --repo dooochi8/minori_v2 --comments` で読み戻す。
 4. 既存の GitHub Issue に触れる PR は、受入完了まで `Refs #N` とする。`Closes` / `Fixes` / `Resolves` は使わない。PR のマージで既存 GitHub Issue を close しない。Linear は、タイトルにイシュー ID がある PR のマージで自動的に Done になる。PR の外に完了条件が残るときは、タイトルに ID を入れず（ブランチ名は `codex/issue-123-…` のままでよい。Linear が結び付ける `hirano-123` の形はブランチ名に入れない）、本文に `Part of HIRANO-123` と書く。既存のmerge・deploy・実費利用の承認条件は変更しない。
-5. CIの結果は GitHub Actions を見る。Actions が実行されていないとき、手元の検査を Actions の成功として扱わない。
+5. CIの結果は GitHub Actions を見る。Actions が実行されていないとき、手元の検査を Actions の成功として扱わない。マージの判定は最新コミットの `CI result` で行う。途中の push では重いジョブが動かず `CI result` が赤になるので、マージの前に PR へ `full-ci` ラベルを付けて緑を確かめる。詳しくは [GitHub手順のCI](../../../docs/github.md#ci)。
 6. PR を出したら、thermos の自己レビューと、Agent ツールで `model` に `opus` を指定したサブエージェント（Opus 5.5）のレビューを行う。手順は [GitHub手順のレビュー](../../../docs/github.md#レビュー)。Codex のレビューは解約で終わったので待たない。指摘は Low・Nit も含めて根拠と照合し、採用したものは同じ PR で直し、採らないものは理由を残す。PR に付いた Thermos 等のレビュー指摘も同じ扱いで確認する。同じ指摘が2回目（別の PR を含む）なら、直すだけで終えず `mistake-to-rule` で型・lint・harness のルールにする。
 7. 変更・検証・未達・成果物は Linear イシューに記録して読み戻す。PRにも検証結果を残す。
 
