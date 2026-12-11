@@ -57,4 +57,5 @@ HIRANO-648で、`.cursor/skills/<name>/SKILL.md` を持つスキルも `scripts/
 
 - `.cursor/skills` 直下のファイル（`LICENSE`、`skills-lock.json`）と SKILL.md の無いディレクトリはスキルとして扱わずに飛ばす。21本が揃っていることは `tests/skills.test.mjs` が `skills-lock.json` と照合する。`.cursor/skills` はコピー導入だけに対応し、シンボリックリンクがあれば同期を止める。
 - `code-review` は Claude Code 組み込みの `/code-review` と同名で、このリポジトリではプロジェクトのスキル（Matt Pocock 版）が呼ばれる想定。
+- Matt Pocock skills が同名のスキル（tdd、grilling など）を呼ぶと、Claude Code では pstack 版が動く。
 - 起票先などスキルの手順が AGENTS.md と食い違うときは AGENTS.md を優先する（実装イシューは Linear、新規の GitHub Issue は作らない）。
