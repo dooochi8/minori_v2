@@ -33,6 +33,7 @@ const MIGRATIONS = [
   "0014_easy_ted_forrester.sql",
   "0018_fair_dexter_bennett.sql",
   "0023_organization-retention-policies.sql",
+  "0025_two-factor.sql",
 ];
 
 async function applyMigrations(database) {

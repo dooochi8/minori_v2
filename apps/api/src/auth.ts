@@ -1,7 +1,8 @@
+import { TWO_FACTOR_LIMITS } from "@minori/contracts";
 import { createDatabase } from "@minori/db";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { organization } from "better-auth/plugins";
+import { organization, twoFactor } from "better-auth/plugins";
 
 import {
   activateEmailVerificationChallenge,
@@ -27,6 +28,8 @@ export type AuthRuntimeOptions =
   | { sendVerificationEmail?: undefined; verificationEmailChannel?: undefined }
   | { sendVerificationEmail: VerificationEmailSender; verificationEmailChannel?: VerificationEmailChannel };
 
+export const TWO_FACTOR_ISSUER = "minori";
+
 export const SESSION_IDLE_SECONDS = 60 * 60 * 24 * 14;
 export const SESSION_ABSOLUTE_SECONDS = 60 * 60 * 24 * 30;
 
@@ -48,11 +51,15 @@ export interface AuthRuntimeHooks {
   readonly afterUserCreated?: (user: { readonly id: string; readonly createdAtMs: number }) => Promise<void>;
 }
 
+export interface AuthRuntime {
+  readonly handler: (request: Request) => Promise<Response>;
+}
+
 export function createAuthRuntime(
   bindings: CloudflareBindings,
   options: AuthRuntimeOptions = {},
   hooks: AuthRuntimeHooks = {},
-) {
+): AuthRuntime {
   assertAuthBindings(bindings);
   const database = createDatabase(bindings.DB);
   const sendVerificationEmail = options.sendVerificationEmail;
@@ -143,9 +150,23 @@ export function createAuthRuntime(
         allowUserToCreateOrganization: async () => false,
         requireEmailVerificationOnInvitation: true,
       }),
+      twoFactor({
+        issuer: TWO_FACTOR_ISSUER,
+        twoFactorCookieMaxAge: TWO_FACTOR_LIMITS.challengeSeconds,
+        backupCodeOptions: {
+          amount: TWO_FACTOR_LIMITS.recoveryCodeCount,
+          length: 10,
+          storeBackupCodes: "encrypted",
+        },
+        totpOptions: { digits: TWO_FACTOR_LIMITS.codeDigits },
+        accountLockout: {
+          enabled: true,
+          maxFailedAttempts: TWO_FACTOR_LIMITS.lockoutFailures,
+          durationSeconds: TWO_FACTOR_LIMITS.lockoutSeconds,
+        },
+      }),
     ],
     logger: { disabled: true },
   });
 }
 
-export type AuthRuntime = ReturnType<typeof createAuthRuntime>;

@@ -9,8 +9,8 @@ import {
   type FeatureManifest,
   type PublicApiError,
   type RegistrationAcceptedResponse,
-  type AuthenticatedSessionResponse,
   type SignedOutResponse,
+  type TwoFactorRequiredResponse,
   type VerificationEmailAcceptedResponse,
   validateEmailVerificationInput,
   validateRegistrationInput,
@@ -47,7 +47,17 @@ import {
 import { CONSENT_REQUIRED_MESSAGE, createConsentGate } from "./transport/consent/gate.js";
 import { createConsentRouter } from "./transport/consent/router.js";
 import { createTextDocumentsRouter } from "./transport/content/router.js";
-import { readBoundedBody, readBoundedJson as readBoundedJsonBody } from "./transport/request-body.js";
+import { readBoundedBody } from "./transport/request-body.js";
+import {
+  authRequestFrom,
+  clearSessionCookie,
+  copySetCookie,
+  errorBody,
+  hasSameOrigin,
+  MAX_AUTH_BODY_BYTES,
+  readBoundedJson,
+  signedInUpstream,
+} from "./auth-http.js";
 import { createRetentionRouter } from "./transport/retention/router.js";
 import { runScheduledRetention } from "./transport/retention/scheduled.js";
 import { createTenancyRouter } from "./transport/tenancy/router.js";
@@ -68,6 +78,7 @@ import {
   type AiAcceptanceServerConfig,
 } from "./transport/ai-runs/acceptance-router.js";
 import { createResendVerificationEmailSender, isResendConfigured } from "./resend-email.js";
+import { registerTwoFactorRoutes } from "./two-factor-routes.js";
 
 type AppEnvironment = { Bindings: CloudflareBindings };
 
@@ -82,13 +93,8 @@ export interface AppServiceOptions {
   >;
 }
 
-const MAX_AUTH_BODY_BYTES = 4_096;
 // Two Illust fields of 4096 code points can occupy 98,304 bytes as escaped surrogate pairs.
 const MAX_AI_REQUEST_BODY_BYTES = 128 * 1024;
-
-function errorBody(code: string, message: string): PublicApiError {
-  return { code, message };
-}
 
 function aiRunGatewayError(
   code: "VERIFIED_SESSION_REQUIRED" | "AI_RUN_UNAVAILABLE",
@@ -97,45 +103,17 @@ function aiRunGatewayError(
   return { code, message, request_id: crypto.randomUUID() };
 }
 
-function hasSameOrigin(
-  request: Request,
-  developmentOrigin?: string,
-): boolean {
-  const origin = request.headers.get("origin");
-  if (!origin) return false;
-
-  try {
-    const normalizedOrigin = new URL(origin).origin;
-    return (
-      normalizedOrigin === new URL(request.url).origin ||
-      normalizedOrigin === developmentOrigin
-    );
-  } catch {
-    return false;
-  }
+function isTwoFactorRedirect(value: unknown): boolean {
+  return typeof value === "object" && value !== null &&
+    (value as { twoFactorRedirect?: unknown }).twoFactorRedirect === true;
 }
 
-export async function readBoundedJson(request: Request, maxBytes = MAX_AUTH_BODY_BYTES): Promise<unknown> {
-  return readBoundedJsonBody(request, maxBytes);
-}
-
-function authRequestFrom(
-  source: Request,
-  path: string,
-  body: unknown,
-): Request {
-  const url = new URL(source.url);
-  url.pathname = path;
-  url.search = "";
-  const headers = new Headers(source.headers);
-  headers.set("content-type", "application/json");
-  headers.delete("content-length");
-
-  return new Request(url, {
-    method: "POST",
-    headers,
-    body: JSON.stringify(body),
-  });
+async function hasActiveAccountByEmail(database: D1Database, email: string): Promise<boolean> {
+  const state = await database
+    .prepare("SELECT s.status FROM user u JOIN user_account_states s ON s.user_id = u.id WHERE u.email = ?")
+    .bind(email)
+    .first<{ status: string }>();
+  return state?.status === "active";
 }
 
 function unavailableAuthResponse(context: Context<AppEnvironment>) {
@@ -180,71 +158,6 @@ function rateLimitUnavailableResponse(context: Context<AppEnvironment>) {
     errorBody("AUTH_RUNTIME_UNAVAILABLE", "認証サービスを現在利用できません。"),
     503,
   );
-}
-
-function copySetCookie(upstream: Response, headers = new Headers()): Headers {
-  const cookieHeaders = upstream.headers as Headers & {
-    getSetCookie?: () => string[];
-  };
-  const setCookies = cookieHeaders.getSetCookie?.() ?? [];
-  if (setCookies.length > 0) {
-    for (const setCookie of setCookies) headers.append("set-cookie", setCookie);
-  } else {
-    const setCookie = upstream.headers.get("set-cookie");
-    if (setCookie) headers.append("set-cookie", setCookie);
-  }
-  return headers;
-}
-
-interface SignedInUpstream {
-  response: AuthenticatedSessionResponse;
-  userId: string;
-  token: string;
-}
-
-function signedInUpstream(value: unknown): SignedInUpstream | null {
-  if (typeof value !== "object" || value === null) return null;
-  const candidate = value as {
-    token?: unknown;
-    user?: {
-      id?: unknown;
-      emailVerified?: unknown;
-      name?: unknown;
-      email?: unknown;
-    };
-  };
-  if (
-    candidate.user?.emailVerified !== true ||
-    typeof candidate.user.id !== "string" ||
-    candidate.user.id.length === 0 ||
-    typeof candidate.user.name !== "string" ||
-    typeof candidate.user.email !== "string" ||
-    typeof candidate.token !== "string"
-  ) {
-    return null;
-  }
-  return {
-    response: {
-      status: "authenticated",
-      user: {
-        id: candidate.user.id,
-        name: candidate.user.name,
-        email: candidate.user.email,
-      },
-    },
-    userId: candidate.user.id,
-    token: candidate.token,
-  };
-}
-
-async function clearSessionCookie(
-  auth: ReturnType<typeof createAuthRuntime>,
-  source: Request,
-): Promise<Headers> {
-  const upstream = await auth.handler(
-    authRequestFrom(source, "/api/auth/sign-out", {}),
-  );
-  return copySetCookie(upstream, new Headers({ "content-type": "application/json" }));
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -526,7 +439,21 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
         upstream.status === 403 ? 403 : 401,
       );
     }
-    const signedIn = signedInUpstream(await upstream.json());
+    const upstreamBody: unknown = await upstream.json();
+    if (isTwoFactorRedirect(upstreamBody)) {
+      if (!(await hasActiveAccountByEmail(context.env.DB, validated.email))) {
+        return context.json(
+          errorBody("ACCOUNT_UNAVAILABLE", "このアカウントではログインできません。"),
+          403,
+        );
+      }
+      const response: TwoFactorRequiredResponse = { status: "two_factor_required" };
+      return new Response(JSON.stringify(response), {
+        status: 200,
+        headers: copySetCookie(upstream, new Headers({ "content-type": "application/json", "cache-control": "no-store" })),
+      });
+    }
+    const signedIn = signedInUpstream(upstreamBody);
     if (!signedIn) {
       return context.json(errorBody("SIGN_IN_REJECTED", "ログインできませんでした。"), 503);
     }
@@ -835,6 +762,8 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
     },
   }));
 
+  registerTwoFactorRoutes(app, options);
+
   app.all("/api/auth/organization/*", async (context) => {
     const verified = await getVerifiedSession(context.req.raw, context.env);
     if (!verified) {
@@ -897,3 +826,4 @@ export type {
   VerificationEmailSender,
 } from "./auth.js";
 export { createResendVerificationEmailSender } from "./resend-email.js";
+export { readBoundedJson } from "./auth-http.js";
