@@ -1,4 +1,4 @@
-import { Link, useLocation } from "react-router";
+import { useLocation } from "react-router";
 import { usePlainGardenChoice } from "../plain-garden-choice";
 import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
@@ -9,6 +9,7 @@ import { ImageUploadPanel } from "../file-upload/components";
 import { IMAGE_PREP_PURPOSE } from "../file-upload/purpose";
 import { PhraseText } from "../phrase-text";
 import "../file-upload/styles.css";
+import { BackLink } from "../back-link";
 
 export function meta() {
   return [{ title: "画像を準備 | minori" }, { name: "description", content: "画像ファイルの選択とアップロード準備" }];
@@ -25,7 +26,7 @@ export default function ImagePrep() {
     gardenStatus={shellGardenStatus(gardens.state)} onUserAction={session.recordActivity}>
     <div className="file-upload-page">
       <header className="settings-heading">
-        <Link to="/">← ホームへ戻る</Link>
+        <BackLink destination="ホーム" />
         <p className="eyebrow">画像</p><h1><PhraseText phrases={["画像を", "準備する"]} /></h1>
         <p>{IMAGE_PREP_PURPOSE}</p>
       </header>
