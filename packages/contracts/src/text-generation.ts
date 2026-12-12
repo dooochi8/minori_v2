@@ -31,7 +31,7 @@ export const TEXT_FIELD_LABELS: { readonly [F in TextFeatureId]: FieldLabels<F> 
   youroku: { draft: "文案", cautions: "注意点", revision_candidates: "修正候補" },
 };
 
-export const TEXT_SINGLE_LINE_FIELDS: { readonly [F in TextFeatureId]: readonly (typeof TEXT_FIELDS)[F][number][] } = {
+export const TEXT_SINGLE_LINE_INPUT_FIELDS: { readonly [F in TextFeatureId]: readonly (typeof TEXT_FIELDS)[F][number][] } = {
   mail: ["subject"],
   seisaku: ["title", "duration"],
   youroku: [],

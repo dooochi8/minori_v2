@@ -6,7 +6,7 @@ import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import { useUnmount } from "../platform/use-unmount.js";
 import { useLocation } from "react-router";
 
-import { TEXT_FIELD_LABELS, TEXT_SINGLE_LINE_FIELDS, parseSeisakuInput, seisakuInputToWire, SEISAKU_OUTPUT_FIELDS, type SeisakuOutputField } from "@minori/contracts";
+import { TEXT_FIELD_LABELS, TEXT_SINGLE_LINE_INPUT_FIELDS, parseSeisakuInput, seisakuInputToWire, SEISAKU_OUTPUT_FIELDS, type SeisakuOutputField } from "@minori/contracts";
 
 import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
@@ -443,7 +443,7 @@ export function SeisakuComposeForm({
                   {TEXT_FIELD_LABELS.seisaku[field]}をコピー
                 </button>
               </div>
-              {TEXT_SINGLE_LINE_FIELDS.seisaku.includes(field) ? (
+              {TEXT_SINGLE_LINE_INPUT_FIELDS.seisaku.includes(field) ? (
                 <input
                   id={`seisaku-${field}`}
                   type="text"

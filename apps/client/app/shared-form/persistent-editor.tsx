@@ -1,5 +1,5 @@
 import { useId, useMemo, useRef, useState } from "react";
-import { decodeTextDraftFields, TEXT_FIELD_LABELS, TEXT_FIELDS, TEXT_SINGLE_LINE_FIELDS, type TextDocument, type TextVersion, type TextShare, type TextShareVisibility, type TextFeatureId } from "@minori/contracts";
+import { decodeTextDraftFields, TEXT_FIELD_LABELS, TEXT_FIELDS, TEXT_SINGLE_LINE_INPUT_FIELDS, type TextDocument, type TextVersion, type TextShare, type TextShareVisibility, type TextFeatureId } from "@minori/contracts";
 import { TextClientError, type TextClient } from "../text-generation/client.js";
 import { useKeyedLayoutSubscription } from "../platform/use-keyed-subscription.js";
 import { useLatest } from "../platform/use-latest.js";
@@ -39,7 +39,7 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
   const value = record?.target === target ? record : null;
   const fields = value === null ? null : decodeTextDraftFields(client.scope.featureId, value.text);
   const labels: Readonly<Record<string, string>> = TEXT_FIELD_LABELS[client.scope.featureId];
-  const singleLineFields: readonly string[] = TEXT_SINGLE_LINE_FIELDS[client.scope.featureId];
+  const singleLineFields: readonly string[] = TEXT_SINGLE_LINE_INPUT_FIELDS[client.scope.featureId];
   const fieldIdPrefix = useId();
   const dirty = value !== null && textEditorState(target, value.document, value.text).dirty;
   function isCurrent(owner: EditorSession) {

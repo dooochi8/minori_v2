@@ -1,8 +1,9 @@
 export const feature = "ai-compose";
 export const screens = ["mail", "seisaku", "youroku"];
 
-const WIDTHS = Object.freeze([1280, 390]);
+const WIDTHS = Object.freeze([1280, 390, 320]);
 const MIN_GAP = 6;
+const CARD_ACTION_GAP = 12;
 const SINGLE_LINE_MAX_HEIGHT = 64;
 const ACTIONS = Object.freeze(["版を保存", "コピー", "園内に共有", "管理者に共有"]);
 
@@ -55,6 +56,11 @@ function frame(locator) {
   });
 }
 
+function flowGap(previous, next) {
+  const sameRow = previous.top < next.bottom && next.top < previous.bottom;
+  return sameRow ? next.left - previous.right : next.top - previous.bottom;
+}
+
 function gapBetween(a, b) {
   return Math.max(b.top - a.bottom, a.top - b.bottom, b.left - a.right, a.left - b.right);
 }
@@ -82,8 +88,8 @@ async function layoutProblems(name, entry, editor, card) {
   }
   const actions = await Promise.all(ACTIONS.map((action) => frame(editor.getByRole("button", { name: action, exact: true }))));
   for (let index = 1; index < actions.length; index += 1) {
-    const gap = gapBetween(actions[index - 1], actions[index]);
-    if (gap < MIN_GAP) problems.push(`${name}: 「${ACTIONS[index - 1]}」と「${ACTIONS[index]}」の間隔が ${Math.round(gap)}px（${MIN_GAP}px以上のはず）`);
+    const gap = flowGap(actions[index - 1], actions[index]);
+    if (Math.abs(gap - CARD_ACTION_GAP) > 1) problems.push(`${name}: 「${ACTIONS[index - 1]}」と「${ACTIONS[index]}」の間隔が ${Math.round(gap)}px（ほかのカードのボタン列と同じ${CARD_ACTION_GAP}pxのはず）`);
   }
   return { problems, width: Math.round(editorBox.right - editorBox.left), cardWidth: Math.round(cardBox.right - cardBox.left) };
 }
@@ -107,7 +113,7 @@ export default async function aiDraftEditorLayout({ page, run, step, login, acco
     await page.getByRole("button", { name: entry.generate, exact: true }).click();
     expect((await acceptance).status() === 202, `${entry.screen}: 生成の受付は202のはず`);
     await editor.getByText("下書きを保存しました。", { exact: true }).waitFor({ timeout: 60_000 });
-    expect(await editor.getByRole("alert").count() === 0, `${entry.screen}: 下書きエディタにエラーが出ている: ${await editor.textContent()}`);
+    if (await editor.getByRole("alert").count() > 0) expect(false, `${entry.screen}: 下書きエディタにエラーが出ている: ${await editor.textContent()}`);
     const card = page.getByRole("region", { name: entry.card, exact: true });
 
     for (const width of WIDTHS) {
@@ -115,11 +121,21 @@ export default async function aiDraftEditorLayout({ page, run, step, login, acco
       await page.evaluate(() => document.fonts.ready);
       const measured = await layoutProblems(`幅${width} ${entry.screen}`, entry, editor, card);
       problems.push(...measured.problems);
-      await editor.evaluate((element) => { element.scrollIntoView({ block: "start" }); window.scrollBy(0, -160); });
+      await editor.getByRole("heading", { level: 2, name: "下書き", exact: true }).evaluate((element) => element.scrollIntoView({ block: "center" }));
       await step(`幅 ${width}px：${entry.screen} › 生成後の下書きカード（幅 ${measured.width}px、「${entry.card}」${measured.cardWidth}px）`, { screen: entry.screen, fullPage: false });
-      await editor.evaluate((element) => { element.scrollIntoView({ block: "end" }); window.scrollBy(0, 120); });
+      await editor.getByRole("button", { name: "版を保存", exact: true }).evaluate((element) => element.scrollIntoView({ block: "center" }));
       await step(`幅 ${width}px：${entry.screen} › 下書きカードのボタン列`, { screen: entry.screen, fullPage: false });
     }
+
+    for (const field of entry.singleLine) {
+      const control = editor.getByRole("textbox", { name: field, exact: true });
+      await control.fill(`${await control.inputValue()}（${"長い文字列が続く".repeat(6)}）\n2行目`);
+      const hidden = await control.evaluate((element) => element.scrollHeight - element.clientHeight);
+      if (hidden > 1) problems.push(`幅${WIDTHS.at(-1)} ${entry.screen}: 長い${field}の ${hidden}px が欄に隠れる（内容に合わせて伸びるはず）`);
+      await control.evaluate((element) => element.scrollIntoView({ block: "center" }));
+      await step(`幅 ${WIDTHS.at(-1)}px：${entry.screen} › 長い${field}は欄が伸びて全文が見える`, { screen: entry.screen, fullPage: false });
+    }
+    await editor.getByText("下書きを保存しました。", { exact: true }).waitFor({ timeout: 30_000 });
   }
 
   expect(problems.length === 0, `下書きカードのレイアウトがほかのカードと揃わない:\n${problems.join("\n")}`);
