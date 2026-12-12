@@ -38,6 +38,7 @@ node scripts/verify-app.mjs seed-user --verified --garden 検証ひまわり園 
 - 登録は実際の `POST /api/auth/sign-up/email` を通す。メール確認と園の所属は、配送や管理APIがローカルにないため、ローカルD1を直接更新する（`user.email_verified`、`organization`、`organization_states`、`member`、`membership_states`）。
 - 作った利用者のメール・パスワード・園は `run.json` の `seeded` に残り、シナリオの `account()` が最後の利用者を返す。`--as <email>` で選べる。
 - seed は前提づくりであり、登録・メール確認・招待の証跡にしない。
+- seed の登録は利用者ごとに試験用の送信元（`cf-connecting-ip` に 198.18.0.0/15 の乱数）を付ける。登録 API は同じ送信元から15分に20回を超えると、作らずに受付の応答（202）だけを返す。suite は20回を超えて seed するので、送信元を分けないと後半の seed が黙って作られず、ログインで落ちる。seed は登録のあと利用者の行があることを確かめ、なければ止まる。登録の要求は毎回新しい接続で送る（seed の間にローカル D1 を wrangler で操作すると、使い回した接続を workerd が切り、`fetch failed` になることがある）。
 
 ## Drive
 

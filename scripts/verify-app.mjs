@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { closeSync, openSync, readFileSync } from "node:fs";
+import { request as httpRequest } from "node:http";
 import { access, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import net from "node:net";
@@ -460,17 +461,47 @@ async function currentConsentVersions() {
   return contracts.CURRENT_CONSENT_VERSIONS;
 }
 
+export function seedSourceAddress(random = randomBytes(2)) {
+  return `198.18.${random[0]}.${random[1]}`;
+}
+
+function accountExists(run, email) {
+  const [row] = parseD1Json(executeD1(run, `SELECT COUNT(*) AS count FROM user WHERE email = ${sqlString(email)};`, { json: true }));
+  return row?.count === 1;
+}
+
+function postJsonOnFreshConnection(url, headers, body) {
+  return new Promise((resolve, reject) => {
+    const payload = JSON.stringify(body);
+    const outgoing = httpRequest(url, {
+      method: "POST",
+      agent: false,
+      headers: { ...headers, "content-type": "application/json", "content-length": Buffer.byteLength(payload) },
+    }, (incoming) => {
+      const chunks = [];
+      incoming.on("data", (chunk) => chunks.push(chunk));
+      incoming.on("end", () => resolve({ status: incoming.statusCode ?? 0, text: Buffer.concat(chunks).toString("utf8") }));
+      incoming.on("error", reject);
+    });
+    outgoing.on("error", reject);
+    outgoing.end(payload);
+  });
+}
+
 async function createAccount(run, options) {
   const email = options.email ?? `verify-${randomUUID()}@example.invalid`;
   const password = options.password ?? `verify-only-${randomBytes(6).toString("hex")}`;
   const name = options.name ?? "検証ユーザー";
-  const response = await fetch(`${run.apiOrigin}/api/auth/sign-up/email`, {
-    method: "POST",
-    headers: { "content-type": "application/json", origin: run.webOrigin },
-    body: JSON.stringify({ name, email, password, consents: await currentConsentVersions() }),
-  });
+  const response = await postJsonOnFreshConnection(
+    `${run.apiOrigin}/api/auth/sign-up/email`,
+    { origin: run.webOrigin, "cf-connecting-ip": seedSourceAddress() },
+    { name, email, password, consents: await currentConsentVersions() },
+  );
   if (response.status !== 202 && response.status !== 200) {
-    throw new Error(`登録APIが ${response.status} を返した: ${await response.text()}`);
+    throw new Error(`登録APIが ${response.status} を返した: ${response.text}`);
+  }
+  if (!accountExists(run, email)) {
+    throw new Error(`登録APIは ${response.status} を返したが ${email} が作られていない（登録の回数制限に当たった可能性がある）`);
   }
   const verified = options.verified === true;
   if (verified) executeD1(run, seedStatements({ email, verified, garden: null }).join(" "));

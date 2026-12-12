@@ -34,6 +34,7 @@ import {
   runPaths,
   scenariosDirectory,
   membershipStatements,
+  seedSourceAddress,
   seedStatements,
   summarizeVerifyLog,
   syntheticEntrySource,
@@ -580,4 +581,10 @@ test("suite はシナリオのディレクトリにある全シナリオを名�
   assert.deepEqual(names, [...names].sort());
   for (const name of ["ai-mail-generate", "auth-verify-email", "garden-invitation-accept", "screens-smoke"]) assert.ok(names.includes(name), name);
   assert.deepEqual({ ...SUITE_OWNER }, { verified: true, garden: "検証ひまわり園", role: "owner" });
+});
+
+test("利用者づくりの登録は利用者ごとに試験用の送信元を名乗り、登録の回数制限を suite 全体で共有しない", () => {
+  assert.equal(seedSourceAddress(Uint8Array.of(0, 1)), "198.18.0.1");
+  assert.equal(seedSourceAddress(Uint8Array.of(255, 254)), "198.18.255.254");
+  assert.match(seedSourceAddress(), /^198\.18\.\d{1,3}\.\d{1,3}$/u);
 });
