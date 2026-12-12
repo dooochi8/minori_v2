@@ -22,7 +22,7 @@ import {
 } from "@minori/contracts";
 
 import { SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from "../session-deadlines.js";
-import { currentJstMonthlyPeriod } from "../usage/index.js";
+import { currentJstMonthlyPeriod, type JstMonthlyPeriod } from "../usage/index.js";
 
 const IDENTIFIER_MAX_LENGTH = 128;
 const STATUS_MAX_LENGTH = 16;
@@ -215,18 +215,18 @@ async function readUsers(database: D1Database): Promise<Section<OpsUser>> {
   return groupUserRows(result.results);
 }
 
-async function readErrorGroups(database: D1Database, periodStartUtc: string): Promise<Section<OpsErrorGroup>> {
+async function readErrorGroups(database: D1Database, period: JstMonthlyPeriod): Promise<Section<OpsErrorGroup>> {
   const result = await database.prepare(
     `SELECT substr(feature_id, 1, ${IDENTIFIER_MAX_LENGTH + 1}) AS feature_id,
             outcome_kind,
             substr(outcome_code, 1, ${IDENTIFIER_MAX_LENGTH + 1}) AS outcome_code,
             COUNT(*) AS count
        FROM ai_runs
-      WHERE created_at >= ?1 AND outcome_kind IN ('failed', 'refused', 'empty')
+      WHERE created_at >= ?1 AND created_at < ?2 AND outcome_kind IN ('failed', 'refused', 'empty')
       GROUP BY feature_id, outcome_kind, outcome_code
       ORDER BY count DESC, feature_id, outcome_kind, outcome_code
       LIMIT ${OPS_ERROR_GROUPS_MAX_ITEMS + 1}`,
-  ).bind(periodStartUtc).all<ErrorGroupRow>();
+  ).bind(period.startsAtUtc, period.endsAtUtc).all<ErrorGroupRow>();
   if (!result.success) throw new Error("error groups unavailable");
   const candidates = result.results.slice(0, OPS_ERROR_GROUPS_MAX_ITEMS).map((row) => ({
     feature_id: row.feature_id,
@@ -293,7 +293,7 @@ export async function buildOpsOverview(database: D1Database, operatorUserId: str
   const [organizations, users, errors, auditLogs] = await Promise.all([
     readOrganizations(database, period.key),
     readUsers(database),
-    readErrorGroups(database, period.startsAtUtc),
+    readErrorGroups(database, period),
     readAuditLogs(database),
   ]);
   const overview: OpsOverview = {

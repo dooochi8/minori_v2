@@ -122,6 +122,7 @@ test("運営者は園・ユーザーと所属・当月の原価・エラー分�
   await insertRun(fixture.database, { id: "run-refused", featureId: "youroku", createdAt: "2026-12-11T00:00:00.000Z", status: "succeeded", outcomeKind: "refused", outcomeCode: "unsafe_input" });
   await insertRun(fixture.database, { id: "run-completed", featureId: "mail", createdAt: "2026-12-11T00:00:00.000Z", status: "succeeded", outcomeKind: "completed", outcomeCode: null });
   await insertRun(fixture.database, { id: "run-last-month", featureId: "mail", createdAt: "2026-11-30T14:59:59.999Z", status: "failed", outcomeKind: "failed", outcomeCode: "temporary_failure" });
+  await insertRun(fixture.database, { id: "run-next-month", featureId: "mail", createdAt: "2026-12-31T15:00:00.000Z", status: "failed", outcomeKind: "failed", outcomeCode: "temporary_failure" });
 
   const response = await fixture.call();
   assert.equal(response.status, 200);
