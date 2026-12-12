@@ -29,6 +29,9 @@
   --app-button-primary-min-height: 3rem;
   --app-button-primary-min-width: 13rem;
   --app-button-secondary-min-height: 2.75rem;
+  --compose-card-padding: clamp(1.1rem, 3vw, 1.65rem);
+  --compose-card-radius: 1.25rem;
+  --compose-heading-size: 1.3rem;
 
   --app-bg: var(--neutral-gray-bg);
   --app-surface: var(--neutral-white);
