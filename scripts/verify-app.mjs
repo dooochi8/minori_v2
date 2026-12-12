@@ -1,7 +1,6 @@
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { closeSync, openSync, readFileSync } from "node:fs";
-import { request as httpRequest } from "node:http";
 import { access, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import net from "node:net";
@@ -167,6 +166,12 @@ export function outboxQuery(kind, recipient) {
   if (!OUTBOX_KINDS.includes(kind)) throw new Error(`受信箱の種類は ${OUTBOX_KINDS.join(" / ")} のいずれか: ${kind}`);
   return `SELECT url FROM verify_app_outbox WHERE kind = ${sqlString(kind)} AND recipient = ${sqlString(recipient)} ORDER BY created_at_ms DESC, rowid DESC LIMIT 1;`;
 }
+
+export function accountQuery(email) {
+  return `SELECT COUNT(*) AS accounts FROM user WHERE email = ${sqlString(email)};`;
+}
+
+export const AUTH_RATE_LIMIT_RESET = "DELETE FROM auth_rate_limit_counters;";
 
 export function parseD1Json(stdout) {
   const parsed = JSON.parse(stdout);
@@ -461,50 +466,36 @@ async function currentConsentVersions() {
   return contracts.CURRENT_CONSENT_VERSIONS;
 }
 
-export function seedSourceAddress(random = randomBytes(2)) {
-  return `198.18.${random[0]}.${random[1]}`;
+function countAccounts(run, statements) {
+  const accounts = parseD1Json(executeD1(run, statements.join(" "), { json: true })).at(-1)?.accounts;
+  if (!Number.isInteger(accounts)) throw new Error(`ローカルD1から利用者の件数を読めない: ${JSON.stringify(accounts)}`);
+  return accounts;
 }
 
-function accountExists(run, email) {
-  const [row] = parseD1Json(executeD1(run, `SELECT COUNT(*) AS count FROM user WHERE email = ${sqlString(email)};`, { json: true }));
-  return row?.count === 1;
-}
-
-function postJsonOnFreshConnection(url, headers, body) {
-  return new Promise((resolve, reject) => {
-    const payload = JSON.stringify(body);
-    const outgoing = httpRequest(url, {
-      method: "POST",
-      agent: false,
-      headers: { ...headers, "content-type": "application/json", "content-length": Buffer.byteLength(payload) },
-    }, (incoming) => {
-      const chunks = [];
-      incoming.on("data", (chunk) => chunks.push(chunk));
-      incoming.on("end", () => resolve({ status: incoming.statusCode ?? 0, text: Buffer.concat(chunks).toString("utf8") }));
-      incoming.on("error", reject);
-    });
-    outgoing.on("error", reject);
-    outgoing.end(payload);
-  });
+export function normalizeEmail(email) {
+  if (typeof email !== "string" || email.trim() === "") throw new Error("--email にはメールアドレスを書く");
+  return email.trim().toLowerCase();
 }
 
 async function createAccount(run, options) {
-  const email = options.email ?? `verify-${randomUUID()}@example.invalid`;
+  const email = normalizeEmail(options.email ?? `verify-${randomUUID()}@example.invalid`);
+  if (options.email !== undefined && countAccounts(run, [accountQuery(email)]) !== 0) {
+    throw new Error(`${email} は既に登録されている。seed は新しい利用者だけを作る。`);
+  }
   const password = options.password ?? `verify-only-${randomBytes(6).toString("hex")}`;
   const name = options.name ?? "検証ユーザー";
-  const response = await postJsonOnFreshConnection(
-    `${run.apiOrigin}/api/auth/sign-up/email`,
-    { origin: run.webOrigin, "cf-connecting-ip": seedSourceAddress() },
-    { name, email, password, consents: await currentConsentVersions() },
-  );
+  const response = await fetch(`${run.apiOrigin}/api/auth/sign-up/email`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: run.webOrigin, connection: "close" },
+    body: JSON.stringify({ name, email, password, consents: await currentConsentVersions() }),
+  });
   if (response.status !== 202 && response.status !== 200) {
-    throw new Error(`登録APIが ${response.status} を返した: ${response.text}`);
-  }
-  if (!accountExists(run, email)) {
-    throw new Error(`登録APIは ${response.status} を返したが ${email} が作られていない（登録の回数制限に当たった可能性がある）`);
+    throw new Error(`登録APIが ${response.status} を返した: ${await response.text()}`);
   }
   const verified = options.verified === true;
-  if (verified) executeD1(run, seedStatements({ email, verified, garden: null }).join(" "));
+  if (countAccounts(run, [...seedStatements({ email, verified, garden: null }), accountQuery(email)]) !== 1) {
+    throw new Error(`登録APIが ${response.status} を返したが ${email} が作られていない。登録APIは回数制限の超過や入力の拒否でも 202 を返す。API のログを見る。`);
+  }
   const garden = typeof options.garden === "string" ? addGarden(run, email, { garden: options.garden, role: options.role ?? "owner" }) : null;
   return { email, password, name, verified, garden };
 }
@@ -640,12 +631,13 @@ async function runScenario(name, options) {
     await page.getByText("ログイン中", { exact: true }).waitFor();
   };
   const account = (selector) => {
-    const found = run.seeded.filter((record) => selector === undefined || selector === true || record.email === selector);
+    const found = run.seeded.filter((record) => selector === undefined || selector === true || record.email === normalizeEmail(selector));
     if (found.length === 0) throw new Error("seed-user で作った利用者がいない");
     return found.at(-1);
   };
 
   try {
+    executeD1(run, AUTH_RATE_LIMIT_RESET);
     const outbox = (kind, recipient) => latestOutboxUrl(run, kind, recipient);
     const seed = (seedOptions) => createAccount(run, seedOptions);
     const joinGarden = (member, gardenOptions) => addGarden(run, member.email, gardenOptions);
