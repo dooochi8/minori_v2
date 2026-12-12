@@ -8,10 +8,12 @@ import { pathToFileURL } from "node:url";
 
 import { loadDevelopmentConfig } from "../scripts/cloudflare-dev.mjs";
 import {
+  AUTH_RATE_LIMIT_RESET,
   DEFAULT_PORTS,
   OUTBOX_KINDS,
   ROLES,
   SYNTHETIC_FEATURES,
+  accountQuery,
   doctorChecks,
   evidenceUrl,
   loadPlaywright,
@@ -218,6 +220,17 @@ test("合成モードの入口は構文が正しく、外部へ送らず、受�
   assert.doesNotMatch(source, /\bfetch\(\s*["'`]http/u);
   assert.doesNotMatch(source, /API_KEY|SECRET|process\.env/u);
   assert.deepEqual(SYNTHETIC_FEATURES, ["mail", "seisaku", "youroku"]);
+});
+
+test("seed の確認は宛先をエスケープして利用者の件数を数える", () => {
+  assert.equal(accountQuery("o'neil@example.invalid"), "SELECT COUNT(*) AS accounts FROM user WHERE email = 'o''neil@example.invalid';");
+});
+
+test("シナリオ前の初期化は、マイグレーションが作る登録の回数表を空にする", async () => {
+  const [, table] = /^DELETE FROM (\w+);$/u.exec(AUTH_RATE_LIMIT_RESET) ?? [];
+  const migration = await readFile(path.join(repositoryRoot, "packages/db/drizzle/0008_auth-email-rate-limits.sql"), "utf8");
+  assert.match(migration, new RegExp(`CREATE TABLE [\`"]?${table}[\`"]? `, "u"));
+  assert.equal(table, "auth_rate_limit_counters");
 });
 
 test("受信箱の読み取りは種類を限定し、宛先をエスケープして最新の1件だけを返す", () => {
