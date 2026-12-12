@@ -25,7 +25,8 @@ test("設定は44px相当、下部ナビは44px下限と列幅内の文字拡大
   assert.match(block(styles, "\\.bottom-navigation__label"), /min-height:\s*2\.4375rem/u);
   assert.match(block(styles, "\\.app-shell"), /padding-bottom:\s*calc\(var\(--bottom-navigation-size\)[^;]+safe-area-inset-bottom/u);
   assert.match(block(styles, "\\.bottom-navigation"), /min-height:\s*calc\(var\(--bottom-navigation-size\)[^;]+safe-area-inset-bottom/u);
-  assert.match(block(styles, "\\.bottom-navigation"), /grid-template-columns:\s*repeat\(5, minmax\(0, 1fr\)\)/u);
+  assert.match(block(styles, "\\.bottom-navigation"), /grid-auto-columns:\s*minmax\(0, 1fr\)/u);
+  assert.match(block(styles, "\\.bottom-navigation"), /grid-auto-flow:\s*column/u);
   assert.match(shell, /bottom-navigation__label">ホーム/u);
   assert.match(shell, /bottom-navigation__label">園の管理/u);
   assert.match(shell, /bottom-navigation__label">AI結果/u);
