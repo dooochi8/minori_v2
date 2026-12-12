@@ -395,22 +395,6 @@
   }
 }
 
-.mail-compose-persistent,
-.mail-compose-persistent .shared-form-panel {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.mail-compose-persistent pre {
-  white-space: pre-wrap;
-}
-
-.mail-compose-persistent {
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
 .mail-compose-privacy-hints {
   margin: 1.15rem 0 0;
   padding: 0.85rem 1rem;

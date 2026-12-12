@@ -1,0 +1,126 @@
+export const feature = "ai-compose";
+export const screens = ["mail", "seisaku", "youroku"];
+
+const WIDTHS = Object.freeze([1280, 390]);
+const MIN_GAP = 6;
+const SINGLE_LINE_MAX_HEIGHT = 64;
+const ACTIONS = Object.freeze(["版を保存", "コピー", "園内に共有", "管理者に共有"]);
+
+const ENTRIES = Object.freeze([
+  {
+    screen: "mail",
+    path: "/ai/mail",
+    card: "返信文面の生成",
+    generate: "返信文面を生成",
+    fields: ["件名", "本文"],
+    singleLine: ["件名"],
+    async fill(page) {
+      await page.getByLabel("受信したメール").fill("園庭開放は中止です。振替日は未定です。");
+      await page.getByLabel("返信で伝える要点").fill("了解した。振替日が決まってから案内する。");
+    },
+  },
+  {
+    screen: "seisaku",
+    path: "/ai/seisaku",
+    card: "製作レシピの生成",
+    generate: "製作レシピを生成",
+    fields: ["タイトル", "材料", "準備", "手順", "時間", "ねらい", "安全注意", "遊び方", "アレンジ"],
+    singleLine: ["タイトル", "時間"],
+    async fill(page) {
+      await page.getByRole("textbox", { name: /^素材/u }).fill("落ち葉、画用紙、のり");
+      await page.getByRole("textbox", { name: /^対象年齢/u }).fill("3〜4歳");
+      await page.getByRole("textbox", { name: /^季節/u }).fill("秋");
+    },
+  },
+  {
+    screen: "youroku",
+    path: "/ai/youroku",
+    card: "指導要録の生成",
+    generate: "指導要録を生成",
+    fields: ["文案", "注意点", "修正候補"],
+    singleLine: [],
+    async fill(page) {
+      await page.getByRole("combobox", { name: /^学年/u }).selectOption("年長");
+      await page.getByRole("textbox", { name: /^今年のエピソード/u }).fill("積み木で長い道を作り、隣の友達に通してよいと声をかけた。");
+      await page.getByRole("textbox", { name: /^前年度記録/u }).fill("去年は積み木を一人で積んで崩していた。");
+    },
+  },
+]);
+
+function frame(locator) {
+  return locator.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    const style = getComputedStyle(element);
+    return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, height: rect.height, paddingLeft: style.paddingLeft, fontSize: style.fontSize };
+  });
+}
+
+function gapBetween(a, b) {
+  return Math.max(b.top - a.bottom, a.top - b.bottom, b.left - a.right, a.left - b.right);
+}
+
+async function layoutProblems(name, entry, editor, card) {
+  const problems = [];
+  const [editorBox, cardBox] = await Promise.all([frame(editor), frame(card)]);
+  if (Math.abs(editorBox.left - cardBox.left) > 1 || Math.abs(editorBox.right - cardBox.right) > 1) {
+    problems.push(`${name}: 下書きカードの左右（${Math.round(editorBox.left)}〜${Math.round(editorBox.right)}px）が「${entry.card}」（${Math.round(cardBox.left)}〜${Math.round(cardBox.right)}px）と揃わない`);
+  }
+  if (editorBox.paddingLeft !== cardBox.paddingLeft) problems.push(`${name}: 下書きカードの余白 ${editorBox.paddingLeft} が「${entry.card}」の ${cardBox.paddingLeft} と違う`);
+  const [editorHeading, cardHeading] = await Promise.all([
+    frame(editor.getByRole("heading", { level: 2, name: "下書き", exact: true })),
+    frame(card.getByRole("heading", { level: 2, name: entry.card, exact: true })),
+  ]);
+  if (editorHeading.fontSize !== cardHeading.fontSize) problems.push(`${name}: 見出し「下書き」の大きさ ${editorHeading.fontSize} が「${entry.card}」の ${cardHeading.fontSize} と違う`);
+  for (const field of entry.fields) {
+    const [control, copy] = await Promise.all([
+      frame(editor.getByRole("textbox", { name: field, exact: true })),
+      frame(editor.getByRole("button", { name: `${field}をコピー`, exact: true })),
+    ]);
+    const gap = gapBetween(control, copy);
+    if (gap < MIN_GAP) problems.push(`${name}: 「${field}をコピー」と入力欄の間隔が ${Math.round(gap)}px（${MIN_GAP}px以上のはず）`);
+    if (entry.singleLine.includes(field) && control.height > SINGLE_LINE_MAX_HEIGHT) problems.push(`${name}: ${field}欄の高さが ${Math.round(control.height)}px（1行の欄として${SINGLE_LINE_MAX_HEIGHT}px以下のはず）`);
+  }
+  const actions = await Promise.all(ACTIONS.map((action) => frame(editor.getByRole("button", { name: action, exact: true }))));
+  for (let index = 1; index < actions.length; index += 1) {
+    const gap = gapBetween(actions[index - 1], actions[index]);
+    if (gap < MIN_GAP) problems.push(`${name}: 「${ACTIONS[index - 1]}」と「${ACTIONS[index]}」の間隔が ${Math.round(gap)}px（${MIN_GAP}px以上のはず）`);
+  }
+  return { problems, width: Math.round(editorBox.right - editorBox.left), cardWidth: Math.round(cardBox.right - cardBox.left) };
+}
+
+export default async function aiDraftEditorLayout({ page, run, step, login, account, options, expect }) {
+  expect(run.synthetic, "`launch --synthetic` で起動した run が必要");
+  const user = account(options.as);
+  expect(user.verified && user.garden, "seed-user --verified --garden <園名> で作った利用者が必要");
+  expect(await login(user) === 200, "ログインに失敗した");
+  await page.getByText("ログイン中", { exact: true }).waitFor();
+
+  const problems = [];
+  const editor = page.getByRole("region", { name: "下書きの編集と保存" });
+  for (const entry of ENTRIES) {
+    await page.setViewportSize({ width: WIDTHS[0], height: 900 });
+    await page.goto(entry.path);
+    await entry.fill(page);
+    await page.getByRole("button", { name: "確認へ進む", exact: true }).click();
+    await page.getByRole("button", { name: "確認して続ける", exact: true }).click();
+    const acceptance = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/ai-runs") && response.request().method() === "POST");
+    await page.getByRole("button", { name: entry.generate, exact: true }).click();
+    expect((await acceptance).status() === 202, `${entry.screen}: 生成の受付は202のはず`);
+    await editor.getByText("下書きを保存しました。", { exact: true }).waitFor({ timeout: 60_000 });
+    expect(await editor.getByRole("alert").count() === 0, `${entry.screen}: 下書きエディタにエラーが出ている: ${await editor.textContent()}`);
+    const card = page.getByRole("region", { name: entry.card, exact: true });
+
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.evaluate(() => document.fonts.ready);
+      const measured = await layoutProblems(`幅${width} ${entry.screen}`, entry, editor, card);
+      problems.push(...measured.problems);
+      await editor.evaluate((element) => { element.scrollIntoView({ block: "start" }); window.scrollBy(0, -160); });
+      await step(`幅 ${width}px：${entry.screen} › 生成後の下書きカード（幅 ${measured.width}px、「${entry.card}」${measured.cardWidth}px）`, { screen: entry.screen, fullPage: false });
+      await editor.evaluate((element) => { element.scrollIntoView({ block: "end" }); window.scrollBy(0, 120); });
+      await step(`幅 ${width}px：${entry.screen} › 下書きカードのボタン列`, { screen: entry.screen, fullPage: false });
+    }
+  }
+
+  expect(problems.length === 0, `下書きカードのレイアウトがほかのカードと揃わない:\n${problems.join("\n")}`);
+}

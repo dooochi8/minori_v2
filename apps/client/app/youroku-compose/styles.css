@@ -395,7 +395,4 @@
   }
 }
 
-.youroku-persistent-editor { max-width: none; }
-.youroku-persistent-editor .shared-form-panel { display: grid; gap: 0.8rem; }
-.youroku-persistent-editor pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .youroku-inherit-choice { display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; }

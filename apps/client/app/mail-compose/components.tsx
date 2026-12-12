@@ -532,7 +532,7 @@ export function MailComposeForm({
       {submissionMessage ? <p role="alert">{submissionMessage}</p> : null}
 
       {editorNeedsSave && readyEditor !== null && !readyEditor.dirty ? <p role="status">編集を元に戻した場合は「版を保存」で確定してから、別の結果へ移動・再生成してください。</p> : null}
-      {editorTarget !== null ? <fieldset className="shared-form mail-compose-persistent" disabled={generation.busy}>
+      {editorTarget !== null ? <fieldset className="text-draft-editor-frame" disabled={generation.busy}>
         <PersistentTextEditor target={editorTarget} {...(seed ? { initialDraft: seed } : {})} copyFields={["subject", "body"]} onUnauthorized={revoke} onChange={(state) => {
           if (state.target !== editorTarget) return;
           const needsSave = mailEditorNeedsSave(editorStateRef.current, state, editorNeedsSaveRef.current);
