@@ -3,7 +3,6 @@ import { usePlainGardenChoice } from "../plain-garden-choice";
 import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
-import { shellGardenStatus } from "../garden-model";
 import { GardenSelector } from "../garden-selector";
 import { ImageUploadPanel } from "../file-upload/components";
 import { IMAGE_PREP_PURPOSE } from "../file-upload/purpose";
@@ -23,7 +22,7 @@ export default function ImagePrep() {
   const plainGarden = usePlainGardenChoice(gardens, location);
   if (session.state.kind !== "authenticated") return <SessionEntry state={session.state} refresh={session.refresh} />;
   return <AppFrame active="home" user={session.state.session.user}
-    gardenStatus={shellGardenStatus(gardens.state)} onUserAction={session.recordActivity}>
+    gardens={gardens.state} onUserAction={session.recordActivity}>
     <div className="file-upload-page">
       <header className="settings-heading">
         <BackLink destination="ホーム" />

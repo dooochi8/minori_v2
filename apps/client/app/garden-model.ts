@@ -62,6 +62,11 @@ export function shellGardenStatus(
   }
 }
 
+export function canManageAnyGarden(state: GardenState): boolean {
+  return state.kind === "ready" &&
+    state.gardens.some((garden) => garden.role === "owner" || garden.role === "admin");
+}
+
 export const GARDEN_FETCH_ERROR_MESSAGE =
   "園情報を取得できませんでした。時間をおいて再度お試しください。";
 

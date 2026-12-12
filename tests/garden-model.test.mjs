@@ -127,7 +127,7 @@ test("シェルの園状態はloadingだけを未接続にし、他のkindは保
   }), "ready");
 });
 
-test("園状態の変換はgarden-modelに一つあり、画面はそれを呼ぶ", async () => {
+test("園状態の変換はgarden-modelに一つあり、画面は園状態をシェルへ渡す", async () => {
   const routes = [
     "home.tsx",
     "mail.tsx",
@@ -143,11 +143,13 @@ test("園状態の変換はgarden-modelに一つあり、画面はそれを呼�
     readFile(new URL(`../apps/client/app/routes/${name}`, import.meta.url), "utf8"),
   ));
   const model = await readFile(new URL("../apps/client/app/garden-model.ts", import.meta.url), "utf8");
+  const shell = await readFile(new URL("../apps/client/app/app-shell.tsx", import.meta.url), "utf8");
   assert.match(model, /export function shellGardenStatus/u);
   assert.equal((model.match(/function shellGardenStatus/gu) ?? []).length, 1);
+  assert.match(shell, /shellGardenStatus\(gardens\)/u);
   for (const source of sources) {
-    assert.match(source, /shellGardenStatus\(gardens\.state\)/u);
-    assert.doesNotMatch(source, /function shellGardenStatus/u);
+    assert.match(source, /gardens=\{gardens\.state\}/u);
+    assert.doesNotMatch(source, /shellGardenStatus/u);
     assert.doesNotMatch(source, /kind === "loading" \? "unconnected"/u);
   }
 });

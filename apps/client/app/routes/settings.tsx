@@ -5,7 +5,7 @@ import { RetentionSettingsCard } from "../retention/components";
 import { useSession, useThemePreference } from "../app-shell-hooks";
 import type { ThemePreference } from "../app-shell-model";
 import { useGardens } from "../garden-hooks";
-import { shellGardenStatus } from "../garden-model";
+import { canManageAnyGarden } from "../garden-model";
 import { MANAGER_ROLES_LABEL } from "../role-labels";
 
 export function meta() {
@@ -42,7 +42,7 @@ export default function Settings() {
     <AppFrame
       active="settings"
       user={session.state.session.user}
-      gardenStatus={shellGardenStatus(gardens.state)}
+      gardens={gardens.state}
       onUserAction={session.recordActivity}
     >
       <header className="settings-heading">
@@ -51,7 +51,7 @@ export default function Settings() {
       </header>
 
       <div className="settings-grid">
-        {gardens.state.kind === "ready" && gardens.state.gardens.some((garden) => garden.role === "owner" || garden.role === "admin") ? (
+        {canManageAnyGarden(gardenState) ? (
           <section className="settings-card" aria-labelledby="usage-settings-title">
             <p className="settings-card__icon" aria-hidden="true">枠</p>
             <div>

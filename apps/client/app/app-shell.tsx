@@ -3,11 +3,11 @@ import { Link } from "react-router";
 
 import {
   GARDEN_STATUS_COPY,
-  type GardenStatus,
   type SessionActivityResult,
   type SessionState,
 } from "./app-shell-model";
 import { ConsentGate } from "./consent/components";
+import { canManageAnyGarden, shellGardenStatus, type GardenState } from "./garden-model";
 import {
   getSharedOfflineDraftLifecycle,
   type OfflineDraftLifecycleTicket,
@@ -93,7 +93,7 @@ type AppFrameProps = {
   active: "home" | "members" | "runs" | "shared" | "settings" | "invitation";
   user: { name: string; email: string };
   children: ReactNode;
-  gardenStatus?: GardenStatus;
+  gardens: GardenState;
   onUserAction?: () => Promise<SessionActivityResult>;
 };
 
@@ -141,10 +141,12 @@ export function AppFrame({
   active,
   user,
   children,
-  gardenStatus = "unconnected",
+  gardens,
   onUserAction,
 }: AppFrameProps) {
+  const gardenStatus = shellGardenStatus(gardens);
   const garden = GARDEN_STATUS_COPY[gardenStatus];
+  const canManageGarden = canManageAnyGarden(gardens);
   return (
     <div className="app-shell">
       <a className="skip-link" href="#main-content">本文へ移動</a>
@@ -161,9 +163,11 @@ export function AppFrame({
           <SessionActivityLink to="/" aria-current={active === "home" ? "page" : undefined} onUserAction={onUserAction}>
             <span aria-hidden="true">⌂</span>ホーム
           </SessionActivityLink>
-          <SessionActivityLink to="/members" aria-current={active === "members" ? "page" : undefined} onUserAction={onUserAction}>
-            <span aria-hidden="true">♧</span>園の管理
-          </SessionActivityLink>
+          {canManageGarden ? (
+            <SessionActivityLink to="/members" aria-current={active === "members" ? "page" : undefined} onUserAction={onUserAction}>
+              <span aria-hidden="true">♧</span>園の管理
+            </SessionActivityLink>
+          ) : null}
           <SessionActivityLink to="/runs" aria-current={active === "runs" ? "page" : undefined} onUserAction={onUserAction}>
             <span aria-hidden="true">▤</span>AI結果
           </SessionActivityLink>
@@ -188,7 +192,9 @@ export function AppFrame({
         <main id="main-content" className="app-main">{children}</main>
         <nav className="bottom-navigation" aria-label="モバイルナビゲーション">
           <SessionActivityLink to="/" aria-current={active === "home" ? "page" : undefined} onUserAction={onUserAction}><span aria-hidden="true">⌂</span><span className="bottom-navigation__label">ホーム</span></SessionActivityLink>
-          <SessionActivityLink to="/members" aria-current={active === "members" ? "page" : undefined} onUserAction={onUserAction}><span aria-hidden="true">♧</span><span className="bottom-navigation__label">園の管理</span></SessionActivityLink>
+          {canManageGarden ? (
+            <SessionActivityLink to="/members" aria-current={active === "members" ? "page" : undefined} onUserAction={onUserAction}><span aria-hidden="true">♧</span><span className="bottom-navigation__label">園の管理</span></SessionActivityLink>
+          ) : null}
           <SessionActivityLink to="/runs" aria-current={active === "runs" ? "page" : undefined} onUserAction={onUserAction}><span aria-hidden="true">▤</span><span className="bottom-navigation__label">AI結果</span></SessionActivityLink>
           <SessionActivityLink to="/shared" aria-current={active === "shared" ? "page" : undefined} onUserAction={onUserAction}><span aria-hidden="true">✦</span><span className="bottom-navigation__label">園の共有</span></SessionActivityLink>
           <SessionActivityLink to="/settings" aria-current={active === "settings" ? "page" : undefined} onUserAction={onUserAction}><span aria-hidden="true">⚙</span><span className="bottom-navigation__label">設定</span></SessionActivityLink>

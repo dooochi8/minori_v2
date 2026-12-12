@@ -5,7 +5,6 @@ import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
-import { shellGardenStatus } from "../garden-model";
 import { AiResultMessage } from "../ai-results/components";
 import { SharedArtifactList, sharedArtifactErrorCopy } from "../shared-artifacts/components";
 import { useSharedArtifactList } from "../shared-artifacts/hooks";
@@ -41,7 +40,7 @@ export default function Shared() {
     <AppFrame
       active="shared"
       user={session.state.session.user}
-      gardenStatus={shellGardenStatus(gardens.state)}
+      gardens={gardens.state}
       onUserAction={session.recordActivity}
     >
       <div className="ai-results-page">
