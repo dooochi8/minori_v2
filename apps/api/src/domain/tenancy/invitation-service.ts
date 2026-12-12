@@ -83,7 +83,7 @@ type InvitationFailureReason =
   | "invitation_expired"
   | "invitation_revoked"
   | "invitation_accepted"
-  | "invitation_pending"
+  | "already_invited"
   | "already_member"
   | "operation_conflict"
   | "rate_limited"
@@ -635,19 +635,18 @@ async function readExistingMember(
   return "member";
 }
 
-async function expireLapsedPendingInvitations(
+function expireLapsedPendingStatement(
   database: D1Database,
   organizationId: string,
   email: string,
   nowEpochMs: number,
-): Promise<void> {
-  await database
+): D1PreparedStatement {
+  return database
     .prepare(
       `UPDATE tenant_invitations SET status = 'expired', updated_at_ms = ?
        WHERE organization_id = ? AND recipient_email = ? AND status = 'pending' AND expires_at_ms <= ?`,
     )
-    .bind(nowEpochMs, organizationId, email, nowEpochMs)
-    .run();
+    .bind(nowEpochMs, organizationId, email, nowEpochMs);
 }
 
 async function hasPendingInvitation(
@@ -711,8 +710,6 @@ export async function createInvitation(
   const existingMember = await readExistingMember(database, request.organizationId, email);
   if (existingMember === "invalid") return { ok: false, reason: "state_invalid" };
   if (existingMember === "member") return { ok: false, reason: "already_member" };
-  await expireLapsedPendingInvitations(database, request.organizationId, email, nowEpochMs);
-  if (await hasPendingInvitation(database, request.organizationId, email)) return { ok: false, reason: "invitation_pending" };
 
   const invitationId = crypto.randomUUID();
   const token = randomToken();
@@ -730,6 +727,7 @@ export async function createInvitation(
         nowEpochMs,
         email,
       ),
+      expireLapsedPendingStatement(database, request.organizationId, email, nowEpochMs),
       database.prepare(
         `INSERT INTO tenant_invitations
          (id, organization_id, recipient_email, role, status, token_hash,
@@ -773,7 +771,7 @@ export async function createInvitation(
     const reauthorization = await authorizeManager(database, request, request.organizationId, nowEpochMs);
     if (reauthorization !== null) return reauthorization;
     return await hasPendingInvitation(database, request.organizationId, email)
-      ? { ok: false, reason: "invitation_pending" }
+      ? { ok: false, reason: "already_invited" }
       : { ok: false, reason: "operation_conflict" };
   }
 

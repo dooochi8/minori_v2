@@ -173,37 +173,6 @@ test("同じ宛先への同時招待は1件だけ作り、もう一方は alread
   assert.equal((await fixture.database.prepare("SELECT COUNT(*) AS count FROM tenant_invitations").first()).count, 1);
 });
 
-function hidingFirstPendingCheck(database) {
-  let hidden = false;
-  return new Proxy(database, {
-    get(target, property) {
-      if (property !== "prepare") return Reflect.get(target, property, target);
-      return (sql) => {
-        const statement = target.prepare(sql);
-        if (hidden || !sql.includes("SELECT id FROM tenant_invitations")) return statement;
-        hidden = true;
-        return { bind: () => ({ first: async () => null }) };
-      };
-    },
-  });
-}
-
-test("事前の確認をすり抜けて一意索引で止まった再招待も already_invited になる", async (t) => {
-  const fixture = await createFixture(t);
-  const first = await call(fixture, "/organizations/garden-a/invitations", {
-    body: { email: "recipient@example.test", role: "member" },
-    operationId: "operation-create-unique-01",
-  });
-  assert.equal(first.status, 201);
-  const again = await fixture.router.request(request("/organizations/garden-a/invitations", {
-    body: { email: "recipient@example.test", role: "member" },
-    operationId: "operation-create-unique-02",
-  }), undefined, { DB: hidingFirstPendingCheck(fixture.database) });
-  assert.equal(again.status, 409);
-  assert.equal((await again.json()).state, "already_invited");
-  assert.equal((await fixture.database.prepare("SELECT COUNT(*) AS count FROM tenant_invitations").first()).count, 1);
-});
-
 test("Idempotency-Key、再送CAS、旧token失効、email一致、二重acceptを検査する", async (t) => {
   const fixture = await createFixture(t);
   const createOptions = {

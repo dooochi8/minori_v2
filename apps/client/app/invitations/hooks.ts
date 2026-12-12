@@ -150,12 +150,19 @@ export function useManagement(options: UseManagementOptions) {
     const promise = (async () => {
       const result = await action(operationId);
       if (epoch !== operationEpochRef.current) return { kind: "stale" } as const;
-      if (result.kind === "ok" || result.kind === "forbidden") {
-        operationIdsRef.current.delete(key);
-        load("keep_current");
+      switch (result.kind) {
+        case "ok":
+        case "forbidden":
+          operationIdsRef.current.delete(key);
+          load("keep_current");
+          break;
+        case "conflict":
+          if (result.state === "already_invited") load("keep_current");
+          break;
+        case "unauthorized":
+          onUnauthorized.current?.();
+          break;
       }
-      if (result.kind === "conflict") load("keep_current");
-      if (result.kind === "unauthorized") onUnauthorized.current?.();
       return result;
     })().finally(() => {
       if (

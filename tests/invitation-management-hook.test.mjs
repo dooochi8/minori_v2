@@ -150,3 +150,23 @@ test("招待中の宛先への再招待で409になったら一覧を読み込�
   assert.deepEqual(view.current().state.invitations.map((item) => item.email), ["member@example.test", "teacher@example.test"]);
   await view.unmount();
 });
+
+test("招待中以外の409では一覧を読み込み直さず、行に出した案内を消さない", async () => {
+  let listCalls = 0;
+  const request = async (input) => {
+    const path = String(input);
+    if (path.endsWith("/management/members")) {
+      listCalls += 1;
+      return json({ ...identity, members: [member] });
+    }
+    if (path.endsWith("/invitations") && path.includes("/organizations/")) return json({ ...identity, invitations: [invitation] });
+    if (path.endsWith("/role")) return json({ code: "MEMBERSHIP_CONFLICT", state: "unknown" }, 409);
+    throw new Error(`想定しない要求: ${path}`);
+  };
+  const view = await mountManagement(request);
+  let result = null;
+  await act(async () => { result = await view.current().changeRole("membership-a", "admin"); });
+  assert.deepEqual(result, { kind: "conflict", state: "unknown" });
+  assert.equal(listCalls, 1);
+  await view.unmount();
+});
