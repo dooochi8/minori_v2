@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createRequire, register } from "node:module";
 import test from "node:test";
 
+import { CORE6_FEATURES } from "../packages/contracts/dist/features.js";
 import { USAGE_PROVIDER_COST_UNIT } from "../packages/contracts/dist/usage.js";
 
 register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
@@ -54,7 +55,7 @@ test("記録がない月は、金額の欄も0円も描かない", () => {
 
 test("記録がある月は、クレジットと原価を使用済み・処理中・残りの言葉で分け、原価は見込みと明示する", () => {
   const text = textOf(render(recorded));
-  for (const label of ["利用枠", "使用済み", "上限", "使用済み（見込み）", "処理中", "残り", "原価の合計（見込み）", "1.5 円"]) {
+  for (const label of ["利用枠", "使用済み", "上限", "使用済み（見込み）", "処理中", "残り", "原価の合計（見込み）", "約 2 円"]) {
     assert.ok(text.includes(label), label);
   }
   assert.match(text, /利用者への請求額ではありません/u);
@@ -69,4 +70,36 @@ test("記録の有無にかかわらず、内部の仕組みの言葉や区別�
   assert.match(unavailable, /利用状況を取得できません/u);
   assert.match(unavailable, /時間をおいて、もう一度取得してください。/u);
   assert.doesNotMatch(unavailable, INTERNAL_WORDING);
+});
+
+const balancesOf = (featureId, cost) => [
+  { user_id: USER, feature_id: featureId, unit: "generation_credit", limit_amount: 100, held_amount: 0, consumed_amount: 1, remaining_amount: 99 },
+  { user_id: USER, feature_id: featureId, unit: USAGE_PROVIDER_COST_UNIT, limit_amount: 50_000_000, held_amount: 0, consumed_amount: cost, remaining_amount: 50_000_000 - cost },
+];
+const headingsOf = (html) => [...html.matchAll(/<h3>([^<]+)<\/h3>/gu)].map(([, name]) => name);
+
+test("AI App の名前はホームのカードと同じで、ホームに無い名前や内部の単位名を出さない", () => {
+  for (const feature of CORE6_FEATURES) {
+    const html = render(usageOf(balancesOf(feature.id, 7)));
+    assert.deepEqual(headingsOf(html), [feature.name, feature.name], feature.id);
+    assert.doesNotMatch(textOf(html), /generation_credit|provider_cost_jpy_micros|単位:/u, feature.id);
+  }
+  assert.doesNotMatch(textOf(render(usageOf(CORE6_FEATURES.flatMap((feature) => balancesOf(feature.id, 7))))), /メール作成|制作案|(^|[^導])要録/u);
+});
+
+test("知らない AI App の識別子はそのまま出さず、AI App とだけ書く", () => {
+  const html = render(usageOf(balancesOf("future_feature", 7)));
+  assert.deepEqual(headingsOf(html), ["AI App", "AI App"]);
+  assert.doesNotMatch(textOf(html), /future_feature/u);
+});
+
+test("原価は円の単位で読める形にし、1 円未満を0円や小数で出さない", () => {
+  const text = textOf(render({ ...usageOf(balancesOf("mail", 7)), estimated_cost_jpy_micros: 7, unsettled_reservation_jpy_micros: 0 }));
+  assert.match(text, /原価の合計（見込み） 1 円未満/u);
+  assert.match(text, /処理中の分 0 円/u);
+  assert.match(text, /上限 50 円/u);
+  assert.doesNotMatch(text, /0\.0+\d/u);
+  const large = textOf(render({ ...usageOf(balancesOf("mail", 12_345_678)), estimated_cost_jpy_micros: 1_234_567_890 }));
+  assert.match(large, /原価の合計（見込み） 約 1,235 円/u);
+  assert.match(large, /使用済み（見込み） 約 12 円/u);
 });

@@ -32,6 +32,7 @@ Preconditions:
 - **利用状況の到達。** `node scripts/verify-app.mjs run screens-smoke`。`usage` のタイトルとスクリーンショットを残す。
 - **保持期間の予約と取消。** `node scripts/verify-app.mjs run retention-change`（`launch --synthetic` のrun）。owner が「新しい保持期間」で30日を選び「影響を確認する」→「この内容で変更を予約」で「30日への変更を予約中です。」、現在の保持期間は365日のまま。member の設定には変更欄がなく、member の `PATCH /retention-policy` は403 `RETENTION_OWNER_REQUIRED`。owner が「予約を取り消す」で「予約していた変更を取り消しました。保持期間は変わりません。」。
 - **記録がない月。** `node scripts/verify-app.mjs run usage-empty`。シナリオが新しい園の owner を作り、設定から利用状況へ進んで空の状態と「AI App を選ぶ」からホームへの移動を残す。
+- **記録がある月。** `node scripts/verify-app.mjs run usage-recorded`（`launch --synthetic` のrun）。シナリオが新しい園の owner を作り、mail で1回生成してから利用状況を開く。AI App の名前はホームと同じ「メール返信」、内部の単位名は出ず、原価は円の整数（1円未満は「1 円未満」、端数は「約」）。
 - **テーマ。** シナリオは未作成。「表示テーマ」で選んだあと再読込し、選択が保たれることを `step` で残す。
 
 ## Gotchas
