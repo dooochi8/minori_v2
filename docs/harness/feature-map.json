@@ -925,7 +925,8 @@
         },
         {
           "label": "園の管理",
-          "to": "/members"
+          "to": "/members",
+          "audience": "園長・副管理者のみ"
         },
         {
           "label": "AI結果",
@@ -950,7 +951,8 @@
         },
         {
           "label": "園の管理",
-          "to": "/members"
+          "to": "/members",
+          "audience": "園長・副管理者のみ"
         },
         {
           "label": "AI結果",

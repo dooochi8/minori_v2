@@ -7,7 +7,6 @@ import { useParams, useSearchParams } from "react-router";
 import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
-import { shellGardenStatus } from "../garden-model";
 import { AiResultMessage } from "../ai-results/components";
 import { SharedArtifactDetail, SharedArtifactHeading, sharedArtifactErrorCopy } from "../shared-artifacts/components";
 import { useSharedArtifactDetail } from "../shared-artifacts/hooks";
@@ -59,7 +58,7 @@ export default function SharedArtifact() {
     <AppFrame
       active="shared"
       user={session.state.session.user}
-      gardenStatus={shellGardenStatus(gardens.state)}
+      gardenState={gardens.state}
       onUserAction={session.recordActivity}
     >
       <div className="ai-results-page">

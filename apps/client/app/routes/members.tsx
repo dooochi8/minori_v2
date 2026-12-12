@@ -5,7 +5,6 @@ import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
-import { shellGardenStatus } from "../garden-model";
 import {
   MANAGEMENT_ROLES,
   parseManagementRole,
@@ -316,7 +315,7 @@ export default function Members() {
     <AppFrame
       active="members"
       user={user}
-      gardenStatus={shellGardenStatus(gardens.state)}
+      gardenState={gardens.state}
       onUserAction={session.recordActivity}
     >
       <div className="management-page">
