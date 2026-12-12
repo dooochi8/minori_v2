@@ -17,9 +17,9 @@ await context.route("**/*", (route) => new URL(route.request().url()).origin ===
 const page = await context.newPage(), video = page.video(); page.on("dialog", (dialog) => dialog.accept());
 let posts = 0; page.on("request", (request) => { if (request.method() === "POST" && /\/(ai-runs|regenerations)$/.test(new URL(request.url()).pathname)) posts++; });
 const note = (name, values = {}) => { result.steps.push({ name, ...values }); console.log(name); };
-const editor = () => page.locator(".mail-compose-persistent");
+const editor = () => page.locator("section[aria-label='下書きの編集と保存']");
 const fields = async (value) => {
-  await page.waitForFunction((expected) => { const entries = document.querySelectorAll(".mail-compose-persistent textarea"); return entries[0]?.value === expected.subject && entries[1]?.value === expected.body; }, value);
+  await page.waitForFunction((expected) => { const entries = document.querySelectorAll("section[aria-label='下書きの編集と保存'] textarea"); return entries[0]?.value === expected.subject && entries[1]?.value === expected.body; }, value);
 };
 const actualDraft = async (id) => {
   const response = await context.request.get(`${prior.origin}/api/v1/drafts/${id}`, { headers: { origin: prior.origin, "x-minori-organization-id": prior.gardenId } });
