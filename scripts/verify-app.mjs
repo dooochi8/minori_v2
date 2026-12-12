@@ -77,14 +77,14 @@ export function localApiConfig(config, { webOrigin, assetsDirectory, syntheticEn
 }
 
 export const SYNTHETIC_PROVIDER = Object.freeze({ providerId: "verify-app-synthetic", modelIdPrefix: "synthetic-" });
-export const SYNTHETIC_FEATURES = Object.freeze(["mail", "seisaku", "youroku"]);
+export const SYNTHETIC_FEATURES = Object.freeze(["mail", "seisaku", "youroku", "geki"]);
 export const OUTBOX_KINDS = Object.freeze(["verification", "invitation"]);
 
 export function syntheticEntrySource({ root = repositoryRoot } = {}) {
   const module = (relative) => JSON.stringify(path.join(root, relative));
   return `import { createApp } from ${module("apps/api/src/index.ts")};
 import { runLocalAiDispatchWorker } from ${module("apps/api/src/domain/ai/dispatch-worker.ts")};
-import { MAIL_REPLY_FIXTURES, SEISAKU_FIXTURES, YOUROKU_FIXTURES, parseMailInput, parseSeisakuInput, parseYourokuInput, publishFeatures } from ${module("packages/contracts/dist/index.js")};
+import { GEKI_FIXTURES, MAIL_REPLY_FIXTURES, SEISAKU_FIXTURES, YOUROKU_FIXTURES, parseGekiInput, parseMailInput, parseSeisakuInput, parseYourokuInput, publishFeatures } from ${module("packages/contracts/dist/index.js")};
 
 const PROVIDER_ID = ${JSON.stringify(SYNTHETIC_PROVIDER.providerId)};
 const MODEL_ID_PREFIX = ${JSON.stringify(SYNTHETIC_PROVIDER.modelIdPrefix)};
@@ -92,6 +92,7 @@ const FEATURES = {
   mail: { output: MAIL_REPLY_FIXTURES[0].draft, validateInput: (input) => parseMailInput(input).kind === "accepted" },
   seisaku: { output: SEISAKU_FIXTURES[0].draft, validateInput: (input) => parseSeisakuInput(input).kind === "accepted" },
   youroku: { output: YOUROKU_FIXTURES[0].draft, validateInput: (input) => parseYourokuInput(input).kind === "accepted" },
+  geki: { output: GEKI_FIXTURES[0].draft, validateInput: (input) => parseGekiInput(input).kind === "accepted" },
 };
 const featureOf = (modelId) => FEATURES[modelId.slice(MODEL_ID_PREFIX.length)];
 const DISPATCH_BATCH = 10;

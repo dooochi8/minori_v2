@@ -1,18 +1,15 @@
-import { decodeTextDraft, TEXT_HTTP_MAX_BYTES, type TextFeatureId, type TextDocument, type TextShare, type TextVersion, type TextShareVisibility } from "@minori/contracts";
+import { decodeTextDraft, isTextRunResult, TEXT_HTTP_MAX_BYTES, type TextFeatureId, type TextRunFeatureId, type TextDocument, type TextShare, type TextVersion, type TextShareVisibility } from "@minori/contracts";
 import { parseAiRunResponse, type AiRunRecord, type AiRunRequest } from "../ai-results/model.js";
 import { createOrganizationHttp, isOrganizationIdentifier as identifier, parseOrganizationShare, pathSegment, TextClientError } from "../organization-http.js";
 
 export { TextAcceptanceRejectedError, TextClientError } from "../organization-http.js";
-export interface TextScope<F extends TextFeatureId = TextFeatureId> { readonly featureId: F; readonly organizationId: string; readonly userId: string }
+export interface TextScope<F extends TextRunFeatureId = TextRunFeatureId> { readonly featureId: F; readonly organizationId: string; readonly userId: string }
 
-export function createTextClient<F extends TextFeatureId>(scope: TextScope<F>, request: AiRunRequest = fetch) {
-  const { authorize, http } = createOrganizationHttp(scope, request);
-  function document(value: unknown, expectedArtifact?: string): TextDocument {
-    if (typeof value !== "object" || value === null) throw new TextClientError("invalid");
-    const d = value as Partial<TextDocument>;
-    if (!identifier(d.id) || d.organization_id !== scope.organizationId || d.user_id !== scope.userId || d.feature_id !== scope.featureId || typeof d.artifact_id !== "string" || (expectedArtifact !== undefined && d.artifact_id !== expectedArtifact) || typeof d.revision !== "number" || !Number.isSafeInteger(d.revision) || d.revision < 1 || typeof d.text !== "string" || decodeTextDraft(scope.featureId, d.text) === null) throw new TextClientError("invalid");
-    return d as TextDocument;
-  }
+export function createTextRunClient<F extends TextRunFeatureId>(scope: TextScope<F>, request: AiRunRequest = fetch) {
+  return textRunMethods(scope, createOrganizationHttp(scope, request));
+}
+
+function textRunMethods<F extends TextRunFeatureId>(scope: TextScope<F>, { authorize, http }: ReturnType<typeof createOrganizationHttp>) {
   return {
     scope, authorize,
     async available(signal?: AbortSignal): Promise<boolean> {
@@ -30,9 +27,24 @@ export function createTextClient<F extends TextFeatureId>(scope: TextScope<F>, r
     async run(runId: string, signal?: AbortSignal): Promise<AiRunRecord> {
       const value = await http(`/ai-runs/${pathSegment(runId)}`, { method: "GET", signal });
       const run = parseAiRunResponse(value, runId, scope.organizationId, scope.userId);
-      if (run === null || "kind" in run || run.featureId !== scope.featureId || run.result?.kind === "image" || (run.result !== null && decodeTextDraft(scope.featureId, run.result.content) === null)) throw new TextClientError("invalid");
+      if (run === null || "kind" in run || run.featureId !== scope.featureId || run.result?.kind === "image" || (run.result !== null && !isTextRunResult(scope.featureId, run.result.content))) throw new TextClientError("invalid");
       return run;
     },
+  };
+}
+export type TextRunClient<F extends TextRunFeatureId = TextRunFeatureId> = ReturnType<typeof textRunMethods<F>>;
+
+export function createTextClient<F extends TextFeatureId>(scope: TextScope<F>, request: AiRunRequest = fetch) {
+  const organization = createOrganizationHttp(scope, request);
+  const { http } = organization;
+  function document(value: unknown, expectedArtifact?: string): TextDocument {
+    if (typeof value !== "object" || value === null) throw new TextClientError("invalid");
+    const d = value as Partial<TextDocument>;
+    if (!identifier(d.id) || d.organization_id !== scope.organizationId || d.user_id !== scope.userId || d.feature_id !== scope.featureId || typeof d.artifact_id !== "string" || (expectedArtifact !== undefined && d.artifact_id !== expectedArtifact) || typeof d.revision !== "number" || !Number.isSafeInteger(d.revision) || d.revision < 1 || typeof d.text !== "string" || decodeTextDraft(scope.featureId, d.text) === null) throw new TextClientError("invalid");
+    return d as TextDocument;
+  }
+  return {
+    ...textRunMethods(scope, organization),
     async createDraft(artifactId: string, key: string, signal?: AbortSignal, initialText?: string) {
       if (initialText !== undefined && decodeTextDraft(scope.featureId, initialText) === null) throw new TextClientError("invalid");
       return document(await http(`/artifacts/${pathSegment(artifactId)}/drafts`, { method: "POST", body: initialText === undefined ? undefined : { initial_text: initialText }, idempotencyKey: key, signal }), artifactId);
@@ -62,3 +74,4 @@ export function createTextClient<F extends TextFeatureId>(scope: TextScope<F>, r
   }
 }
 export type TextClient<F extends TextFeatureId = TextFeatureId> = ReturnType<typeof createTextClient<F>>;
+export type TextRunClientFor<F extends TextRunFeatureId> = F extends TextFeatureId ? TextClient<F> : TextRunClient<F>;

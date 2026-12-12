@@ -600,6 +600,82 @@
       }
     },
     {
+      "id": "geki",
+      "path": "/ai/geki",
+      "availability": "always",
+      "module": "apps/client/app/routes/geki.tsx",
+      "title": "劇脚本メーカー | minori",
+      "description": "劇脚本の条件入力と台本の下書き編集",
+      "features": [
+        "geki"
+      ],
+      "recipes": [
+        ".agents/skills/verify/features/ai-compose.md"
+      ],
+      "components": [
+        "apps/client/app/geki-compose/components.tsx",
+        "apps/client/app/geki-compose/navigation-guard.tsx",
+        "apps/client/app/geki-compose/recovery-dialog.tsx",
+        "apps/client/app/geki-compose/script-editor.tsx"
+      ],
+      "sharedComponents": [
+        "apps/client/app/app-shell.tsx",
+        "apps/client/app/back-link.tsx",
+        "apps/client/app/compose-heading.tsx",
+        "apps/client/app/consent/components.tsx",
+        "apps/client/app/garden-selector.tsx",
+        "apps/client/app/phrase-text.tsx"
+      ],
+      "ui": {
+        "headings": [
+          "劇の条件を入力",
+          "劇脚本の生成",
+          "個人情報の確認",
+          "受付不明を解除しますか？",
+          "生成結果",
+          "台本を編集",
+          "入力を確認しました",
+          "入力内容を破棄しますか？"
+        ],
+        "buttons": [
+          "このセリフを消す",
+          "この場面を消す",
+          "この役を外す",
+          "セリフを足す",
+          "をコピー",
+          "解除する",
+          "解除せず戻る",
+          "確認して続ける",
+          "確認へ進む",
+          "実行状況を再確認",
+          "受付状況を確認",
+          "受付不明を解除",
+          "場面を足す",
+          "台本全体をコピー",
+          "入力に戻る",
+          "編集を続ける",
+          "役を足す"
+        ],
+        "labels": [
+          "セリフ",
+          "ナレーション",
+          "学年 必須",
+          "子どもの人数 必須 1〜40人。配役の合計をこの人数に合わせます。",
+          "人数",
+          "台本の長さ 必須",
+          "配役の希望 任意",
+          "物語のテーマ 必須 作品名を書いても、原作のセリフや歌詞は写さず独自の展開にします。",
+          "補足 任意",
+          "役の説明",
+          "役名"
+        ],
+        "ariaLabels": [],
+        "links": [
+          "/"
+        ]
+      }
+    },
+    {
       "id": "image-prep",
       "path": "/image-prep",
       "availability": "always",
@@ -1003,6 +1079,7 @@
     {
       "module": "apps/client/app/app-shell.tsx",
       "usedBy": [
+        "geki",
         "home",
         "illust",
         "image-prep",
@@ -1051,6 +1128,7 @@
     {
       "module": "apps/client/app/back-link.tsx",
       "usedBy": [
+        "geki",
         "illust",
         "image-prep",
         "mail",
@@ -1075,6 +1153,7 @@
     {
       "module": "apps/client/app/compose-heading.tsx",
       "usedBy": [
+        "geki",
         "illust",
         "mail",
         "nurie",
@@ -1092,6 +1171,7 @@
     {
       "module": "apps/client/app/consent/components.tsx",
       "usedBy": [
+        "geki",
         "home",
         "illust",
         "image-prep",
@@ -1145,6 +1225,7 @@
     {
       "module": "apps/client/app/garden-selector.tsx",
       "usedBy": [
+        "geki",
         "home",
         "illust",
         "image-prep",
@@ -1196,6 +1277,7 @@
     {
       "module": "apps/client/app/phrase-text.tsx",
       "usedBy": [
+        "geki",
         "home",
         "illust",
         "image-prep",
@@ -1386,7 +1468,7 @@
       "route": "/ai/geki",
       "uiType": "form",
       "runnable": false,
-      "screen": null
+      "screen": "geki"
     }
   ],
   "recipes": [
@@ -1400,6 +1482,7 @@
         "nurie",
         "illust",
         "youroku",
+        "geki",
         "shared-form",
         "image-prep"
       ]
@@ -1462,7 +1545,6 @@
     }
   ],
   "findings": [
-    "Feature Manifest の unlimited（/ai/unlimited）に対応する画面がない",
-    "Feature Manifest の geki（/ai/geki）に対応する画面がない"
+    "Feature Manifest の unlimited（/ai/unlimited）に対応する画面がない"
   ]
 }

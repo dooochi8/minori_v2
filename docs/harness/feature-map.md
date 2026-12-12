@@ -22,6 +22,7 @@
 | `nurie` | `/ai/nurie` | ぬりえ \| minori | `nurie` | [ai-compose](../../.agents/skills/verify/features/ai-compose.md) |
 | `illust` | `/ai/illust` | イラスト \| minori | `illust` | [ai-compose](../../.agents/skills/verify/features/ai-compose.md) |
 | `youroku` | `/ai/youroku` | 指導要録 \| minori | `youroku` | [ai-compose](../../.agents/skills/verify/features/ai-compose.md) |
+| `geki` | `/ai/geki` | 劇脚本メーカー \| minori | `geki` | [ai-compose](../../.agents/skills/verify/features/ai-compose.md) |
 | `image-prep` | `/image-prep` | 画像を準備 \| minori | — | [ai-compose](../../.agents/skills/verify/features/ai-compose.md) |
 | `runs` | `/runs` | AI結果 \| minori | — | [ai-results](../../.agents/skills/verify/features/ai-results.md) |
 | `run` | `/runs/:runId` | AI結果の詳細 \| minori | — | [ai-results](../../.agents/skills/verify/features/ai-results.md) |
@@ -47,12 +48,11 @@
 | `illust` | イラスト | `/ai/illust` | form | false | `illust` |
 | `unlimited` | minori AI | `/ai/unlimited` | chat | false | なし |
 | `youroku` | 指導要録 | `/ai/youroku` | form | false | `youroku` |
-| `geki` | 劇脚本メーカー | `/ai/geki` | form | false | なし |
+| `geki` | 劇脚本メーカー | `/ai/geki` | form | false | `geki` |
 
 ## 検出事項
 
 - Feature Manifest の unlimited（/ai/unlimited）に対応する画面がない
-- Feature Manifest の geki（/ai/geki）に対応する画面がない
 
 ## 画面ごとのUI要素
 
@@ -212,6 +212,19 @@
 - aria-label: `受付情報の解除`、`受付不明の確認`
 - リンク先: `/`
 
+### `geki` — 劇脚本メーカー | minori
+
+- パス: `/ai/geki`
+- 説明: 劇脚本の条件入力と台本の下書き編集
+- モジュール: `apps/client/app/routes/geki.tsx`
+- 専用部品: `apps/client/app/geki-compose/components.tsx`、`apps/client/app/geki-compose/navigation-guard.tsx`、`apps/client/app/geki-compose/recovery-dialog.tsx`、`apps/client/app/geki-compose/script-editor.tsx`
+- 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/compose-heading.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/phrase-text.tsx`
+- 見出し: `劇の条件を入力`、`劇脚本の生成`、`個人情報の確認`、`受付不明を解除しますか？`、`生成結果`、`台本を編集`、`入力を確認しました`、`入力内容を破棄しますか？`
+- ボタン: `このセリフを消す`、`この場面を消す`、`この役を外す`、`セリフを足す`、`をコピー`、`解除する`、`解除せず戻る`、`確認して続ける`、`確認へ進む`、`実行状況を再確認`、`受付状況を確認`、`受付不明を解除`、`場面を足す`、`台本全体をコピー`、`入力に戻る`、`編集を続ける`、`役を足す`
+- ラベル: `セリフ`、`ナレーション`、`学年 必須`、`子どもの人数 必須 1〜40人。配役の合計をこの人数に合わせます。`、`人数`、`台本の長さ 必須`、`配役の希望 任意`、`物語のテーマ 必須 作品名を書いても、原作のセリフや歌詞は写さず独自の展開にします。`、`補足 任意`、`役の説明`、`役名`
+- aria-label: —
+- リンク先: `/`
+
 ### `image-prep` — 画像を準備 | minori
 
 - パス: `/image-prep`
@@ -343,7 +356,7 @@
 
 ### `apps/client/app/app-shell.tsx`
 
-- 使う画面: `home`、`illust`、`image-prep`、`invitation`、`login`、`mail`、`members`、`nurie`、`run`、`runs`、`seisaku`、`settings`、`shared`、`shared-artifact`、`usage`、`youroku`
+- 使う画面: `geki`、`home`、`illust`、`image-prep`、`invitation`、`login`、`mail`、`members`、`nurie`、`run`、`runs`、`seisaku`、`settings`、`shared`、`shared-artifact`、`usage`、`youroku`
 - 見出し: `ログイン状態を確認しています`、`ログイン状態を確認できません`、`端末の下書きを確認できません`、`毎日のことばを、安心して育てる。`
 - ボタン: `もう一度確認する`
 - ラベル: —
@@ -352,7 +365,7 @@
 
 ### `apps/client/app/back-link.tsx`
 
-- 使う画面: `illust`、`image-prep`、`mail`、`nurie`、`run`、`runs`、`seisaku`、`shared`、`shared-artifact`、`shared-form`、`usage`、`youroku`
+- 使う画面: `geki`、`illust`、`image-prep`、`mail`、`nurie`、`run`、`runs`、`seisaku`、`shared`、`shared-artifact`、`shared-form`、`usage`、`youroku`
 - 見出し: —
 - ボタン: —
 - ラベル: —
@@ -361,7 +374,7 @@
 
 ### `apps/client/app/compose-heading.tsx`
 
-- 使う画面: `illust`、`mail`、`nurie`、`seisaku`、`youroku`
+- 使う画面: `geki`、`illust`、`mail`、`nurie`、`seisaku`、`youroku`
 - 見出し: —
 - ボタン: —
 - ラベル: —
@@ -370,7 +383,7 @@
 
 ### `apps/client/app/consent/components.tsx`
 
-- 使う画面: `home`、`illust`、`image-prep`、`invitation`、`login`、`mail`、`members`、`nurie`、`register`、`run`、`runs`、`seisaku`、`settings`、`shared`、`shared-artifact`、`usage`、`youroku`
+- 使う画面: `geki`、`home`、`illust`、`image-prep`、`invitation`、`login`、`mail`、`members`、`nurie`、`register`、`run`、`runs`、`seisaku`、`settings`、`shared`、`shared-artifact`、`usage`、`youroku`
 - 見出し: `利用規約とプライバシー`、`利用規約とプライバシーポリシーへの同意`
 - ボタン: `やめる`、`撤回してログアウト`
 - ラベル: —
@@ -388,7 +401,7 @@
 
 ### `apps/client/app/garden-selector.tsx`
 
-- 使う画面: `home`、`illust`、`image-prep`、`mail`、`members`、`nurie`、`runs`、`seisaku`、`shared`、`usage`、`youroku`
+- 使う画面: `geki`、`home`、`illust`、`image-prep`、`mail`、`members`、`nurie`、`runs`、`seisaku`、`shared`、`usage`、`youroku`
 - 見出し: `所属する園`
 - ボタン: `もう一度確認する`
 - ラベル: `利用する園を選択`
@@ -406,7 +419,7 @@
 
 ### `apps/client/app/phrase-text.tsx`
 
-- 使う画面: `home`、`illust`、`image-prep`、`invitation`、`legal`、`login`、`mail`、`members`、`not-found`、`nurie`、`register`、`run`、`runs`、`seisaku`、`settings`、`shared`、`shared-artifact`、`shared-form`、`usage`、`verify-email`、`youroku`
+- 使う画面: `geki`、`home`、`illust`、`image-prep`、`invitation`、`legal`、`login`、`mail`、`members`、`not-found`、`nurie`、`register`、`run`、`runs`、`seisaku`、`settings`、`shared`、`shared-artifact`、`shared-form`、`usage`、`verify-email`、`youroku`
 - 見出し: —
 - ボタン: —
 - ラベル: —

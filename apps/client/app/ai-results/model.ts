@@ -33,6 +33,7 @@ export const AI_RUN_FEATURE_IDS = [
   "nurie",
   "illust",
   "youroku",
+  "geki",
 ] as const;
 export type AiRunFeatureId = (typeof AI_RUN_FEATURE_IDS)[number];
 
