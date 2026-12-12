@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { createRequire, register } from "node:module";
 import test from "node:test";
 
-import { USAGE_PROVIDER_COST_UNIT } from "../packages/contracts/dist/usage.js";
+import { CORE6_FEATURES } from "../packages/contracts/dist/features.js";
+import { isOrganizationUsage, USAGE_PROVIDER_COST_UNIT } from "../packages/contracts/dist/usage.js";
 
 register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
 const { UsageRecord, UsageUnavailable } = await import("../apps/client/dist/types/app/usage/record.js");
+const { formatUsageYen } = await import("../apps/client/dist/types/app/usage/model.js");
 
 const clientRequire = createRequire(new URL("../apps/client/package.json", import.meta.url));
 const { createElement } = clientRequire("react");
@@ -15,16 +17,22 @@ const { MemoryRouter } = clientRequire("react-router");
 const USER = "user-owner-1";
 const INTERNAL_WORDING = /Provider|台帳|補完|予約判断|予約予算|絶対上限|0とはみなし|0として表示せず|区別できません|確定した原価|取得基準|JST|目安/u;
 
-const usageOf = (balances) => ({
-  user_id: USER,
-  organization_id: "org-1",
-  period: "2026-12",
-  as_of: "2026-12-05T13:00:00.000Z",
-  data_state: balances.length === 0 ? "not_recorded" : "recorded",
-  estimated_cost_jpy_micros: balances.some((balance) => balance.unit === USAGE_PROVIDER_COST_UNIT) ? 1_500_000 : null,
-  unsettled_reservation_jpy_micros: balances.some((balance) => balance.unit === USAGE_PROVIDER_COST_UNIT) ? 0 : null,
-  balances,
-});
+const sumOf = (rows, key) => rows.length === 0 ? null : rows.reduce((total, row) => total + row[key], 0);
+const usageOf = (balances) => {
+  const costs = balances.filter((balance) => balance.unit === USAGE_PROVIDER_COST_UNIT);
+  const usage = {
+    user_id: USER,
+    organization_id: "org-1",
+    period: "2026-12",
+    as_of: "2026-12-05T13:00:00.000Z",
+    data_state: balances.length === 0 ? "not_recorded" : "recorded",
+    estimated_cost_jpy_micros: sumOf(costs, "consumed_amount"),
+    unsettled_reservation_jpy_micros: sumOf(costs, "held_amount"),
+    balances,
+  };
+  assert.ok(isOrganizationUsage(usage), "試験の入力は利用状況の契約を満たすこと");
+  return usage;
+};
 
 const render = (usage) => renderToStaticMarkup(
   createElement(MemoryRouter, null, createElement(UsageRecord, { usage, userId: USER, onRefresh: () => undefined })),
@@ -54,7 +62,7 @@ test("記録がない月は、金額の欄も0円も描かない", () => {
 
 test("記録がある月は、クレジットと原価を使用済み・処理中・残りの言葉で分け、原価は見込みと明示する", () => {
   const text = textOf(render(recorded));
-  for (const label of ["利用枠", "使用済み", "上限", "使用済み（見込み）", "処理中", "残り", "原価の合計（見込み）", "1.5 円"]) {
+  for (const label of ["利用枠", "使用済み", "上限", "使用済み（見込み）", "処理中", "残り", "原価の合計（見込み）", "約 2 円"]) {
     assert.ok(text.includes(label), label);
   }
   assert.match(text, /利用者への請求額ではありません/u);
@@ -69,4 +77,41 @@ test("記録の有無にかかわらず、内部の仕組みの言葉や区別�
   assert.match(unavailable, /利用状況を取得できません/u);
   assert.match(unavailable, /時間をおいて、もう一度取得してください。/u);
   assert.doesNotMatch(unavailable, INTERNAL_WORDING);
+});
+
+const balancesOf = (featureId, cost) => [
+  { user_id: USER, feature_id: featureId, unit: "generation_credit", limit_amount: 100, held_amount: 0, consumed_amount: 1, remaining_amount: 99 },
+  { user_id: USER, feature_id: featureId, unit: USAGE_PROVIDER_COST_UNIT, limit_amount: 50_000_000, held_amount: 0, consumed_amount: cost, remaining_amount: 50_000_000 - cost },
+];
+const headingsOf = (html) => [...html.matchAll(/<h3>([^<]+)<\/h3>/gu)].map(([, name]) => name);
+
+test("AI App の名前はホームのカードと同じで、ホームに無い名前や内部の単位名を出さない", () => {
+  for (const feature of CORE6_FEATURES) {
+    const html = render(usageOf(balancesOf(feature.id, 7)));
+    assert.deepEqual(headingsOf(html), [feature.name, feature.name], feature.id);
+    assert.doesNotMatch(textOf(html), /generation_credit|provider_cost_jpy_micros|単位:/u, feature.id);
+  }
+});
+
+test("知らない AI App の識別子はそのまま出さず、AI App とだけ書く", () => {
+  const html = render(usageOf(balancesOf("future_feature", 7)));
+  assert.deepEqual(headingsOf(html), ["AI App", "AI App"]);
+  assert.doesNotMatch(textOf(html), /future_feature/u);
+});
+
+test("原価は円の整数で読める形にし、1 円未満を0円や小数で出さない", () => {
+  const cases = [
+    [null, "記録なし"], [0, "0 円"], [1, "1 円未満"], [999_999, "1 円未満"], [1_000_000, "1 円"],
+    [1_000_001, "約 1 円"], [1_499_999, "約 1 円"], [1_500_000, "約 2 円"], [1_234_567_890, "約 1,235 円"],
+  ];
+  for (const [micros, expected] of cases) assert.equal(formatUsageYen(micros), expected, String(micros));
+});
+
+test("原価の欄は合計・処理中・上限を円で並べ、小数の円を出さない", () => {
+  const text = textOf(render(usageOf(balancesOf("mail", 7))));
+  assert.match(text, /原価の合計（見込み） 1 円未満/u);
+  assert.match(text, /処理中の分 0 円/u);
+  assert.match(text, /上限 50 円/u);
+  assert.match(text, /残り 約 50 円/u);
+  assert.doesNotMatch(text, /\d\.\d+ ?円/u);
 });

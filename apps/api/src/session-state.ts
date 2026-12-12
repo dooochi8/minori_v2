@@ -105,6 +105,38 @@ export async function deleteSession(
 }
 
 
+export async function hasActiveAccountByEmail(database: D1Database, email: string): Promise<boolean> {
+  const state = await database
+    .prepare("SELECT s.status FROM user u JOIN user_account_states s ON s.user_id = u.id WHERE u.email = ?")
+    .bind(email)
+    .first<{ status: string }>();
+  return state?.status === "active";
+}
+
+export type SessionResolution =
+  | { readonly kind: "active"; readonly authenticated: AuthenticatedUpstream }
+  | { readonly kind: "signed_out" | "inactive" | "expired" };
+
+export async function resolveSession(
+  auth: AuthRuntime,
+  request: Request,
+  database: D1Database,
+): Promise<SessionResolution> {
+  const upstream = await auth.handler(getSessionRequest(request));
+  const authenticated = upstream.ok ? authenticatedUpstream(await upstream.json()) : null;
+  if (!authenticated) return { kind: "signed_out" };
+  const { session } = authenticated;
+  if (!(await hasActiveAccount(database, session.userId))) {
+    await deleteUserSessions(database, session.userId);
+    return { kind: "inactive" };
+  }
+  if (!isWithinSessionDeadlines(session)) {
+    await deleteSession(database, session.id, session.userId);
+    return { kind: "expired" };
+  }
+  return { kind: "active", authenticated };
+}
+
 export interface VerifiedSession {
   readonly sessionId: string;
   readonly userId: string;

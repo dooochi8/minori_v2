@@ -24,6 +24,7 @@ const MIGRATIONS = [
   "0005_quick_wallflower.sql",
   "0008_auth-email-rate-limits.sql",
   "0022_consent-records.sql",
+  "0025_two-factor.sql",
 ];
 
 async function applyMigration(database, name) {
