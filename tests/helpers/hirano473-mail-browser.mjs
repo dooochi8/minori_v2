@@ -63,7 +63,7 @@ try {
     })(); pendingResponses.push(task);
   });
   const visible = (role, name) => page.getByRole(role, { name, exact: true }).waitFor({ state: "visible", timeout: 120000 });
-  const editor = () => page.locator('.mail-compose-persistent:not([hidden])').getByRole("region", { name: "下書きの編集と保存", exact: true });
+  const editor = () => page.getByRole("region", { name: "下書きの編集と保存", exact: true });
   const readActual = async (pathname, garden) => {
     const response = await context.request.get(origin + pathname, { headers: { origin, "x-minori-organization-id": garden } });
     assert.equal(response.status(), 200); const body = await response.json();
@@ -111,7 +111,7 @@ try {
   await editor().getByLabel("件名", { exact: false }).fill(edited.subject);
   await editor().getByLabel("本文", { exact: false }).fill(edited.body);
   await editor().getByRole("button", { name: "版を保存", exact: true }).waitFor({ state: "visible" });
-  await page.waitForFunction(() => [...document.querySelectorAll('.mail-compose-persistent:not([hidden]) button')].some((button) => button.textContent === "版を保存" && !button.disabled));
+  await page.waitForFunction(() => [...document.querySelectorAll('section[aria-label="下書きの編集と保存"] button')].some((button) => button.textContent === "版を保存" && !button.disabled));
   await editor().getByRole("button", { name: "版を保存", exact: true }).click();
   await editor().getByText("保存版 1", { exact: false }).waitFor();
   await page.getByText("元の件名・本文を確認する", { exact: true }).click();
@@ -142,7 +142,7 @@ try {
   await editor().getByLabel("本文", { exact: false }).fill("この編集は保存版から戻します。");
   await editor().getByRole("button", { name: "この版に戻す", exact: true }).click();
   await page.waitForFunction((expected) => {
-    const fields = document.querySelectorAll('.mail-compose-persistent textarea');
+    const fields = document.querySelectorAll('section[aria-label="下書きの編集と保存"] textarea');
     return fields[0]?.value === expected.subject && fields[1]?.value === expected.body;
   }, edited);
   await settleNetwork();

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { TEXT_FIELDS } from '../packages/contracts/dist/text-generation.js';
+import { TEXT_FIELDS, TEXT_SINGLE_LINE_INPUT_FIELDS } from '../packages/contracts/dist/text-generation.js';
 import { createTextClient } from '../apps/client/dist/types/app/text-generation/client.js';
 import { createTextEditorTarget, textEditorSeed, textEditorState, textEditorCopy } from '../apps/client/dist/types/app/shared-form/persistent-editor-model.js';
 const scope={featureId:'mail',organizationId:'garden-a',userId:'user-a'};
@@ -62,4 +62,9 @@ test('操作中と安定状態を現在値/dirtyと同じsnapshotで区別する
     const state=textEditorState(target,document,document.text,operation);
     assert.equal(state.operation,operation);assert.deepEqual(state.value,value);assert.equal(state.dirty,false);
   }
+});
+
+test('1行で入力する欄は件名・タイトル・時間だけで、どれも各機能の欄に含まれる',()=>{
+  assert.deepEqual(TEXT_SINGLE_LINE_INPUT_FIELDS,{mail:['subject'],seisaku:['title','duration'],youroku:[]});
+  for(const [featureId,fields] of Object.entries(TEXT_SINGLE_LINE_INPUT_FIELDS)) for(const field of fields) assert.equal(TEXT_FIELDS[featureId].includes(field),true);
 });
