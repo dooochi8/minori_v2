@@ -14,6 +14,7 @@ import {
   ROLES,
   SYNTHETIC_FEATURES,
   accountQuery,
+  normalizeEmail,
   doctorChecks,
   evidenceUrl,
   loadPlaywright,
@@ -226,10 +227,19 @@ test("seed の確認は宛先をエスケープして利用者の件数を数え
   assert.equal(accountQuery("o'neil@example.invalid"), "SELECT COUNT(*) AS accounts FROM user WHERE email = 'o''neil@example.invalid';");
 });
 
+test("seed のメールは API と同じく前後の空白を除いて小文字にそろえ、値のない指定を拒否する", () => {
+  assert.equal(normalizeEmail(" Foo@Example.Invalid "), "foo@example.invalid");
+  assert.throws(() => normalizeEmail(true), /--email/u);
+  assert.throws(() => normalizeEmail("  "), /--email/u);
+});
+
 test("シナリオ前の初期化は、マイグレーションが作る登録の回数表を空にする", async () => {
   const [, table] = /^DELETE FROM (\w+);$/u.exec(AUTH_RATE_LIMIT_RESET) ?? [];
-  const migration = await readFile(path.join(repositoryRoot, "packages/db/drizzle/0008_auth-email-rate-limits.sql"), "utf8");
-  assert.match(migration, new RegExp(`CREATE TABLE [\`"]?${table}[\`"]? `, "u"));
+  const directory = path.join(repositoryRoot, "packages/db/drizzle");
+  const migrations = await Promise.all((await readdir(directory)).filter((file) => file.endsWith(".sql")).sort().map((file) => readFile(path.join(directory, file), "utf8")));
+  const schema = migrations.join("\n");
+  assert.match(schema, new RegExp(`CREATE TABLE [\`"]?${table}[\`"]? `, "u"));
+  assert.doesNotMatch(schema, new RegExp(`(DROP TABLE|RENAME TO) [\`"]?${table}[\`"]?`, "u"));
   assert.equal(table, "auth_rate_limit_counters");
 });
 
