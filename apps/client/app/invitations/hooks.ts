@@ -154,6 +154,7 @@ export function useManagement(options: UseManagementOptions) {
         operationIdsRef.current.delete(key);
         load("keep_current");
       }
+      if (result.kind === "conflict") load("keep_current");
       if (result.kind === "unauthorized") onUnauthorized.current?.();
       return result;
     })().finally(() => {

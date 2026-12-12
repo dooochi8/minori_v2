@@ -126,3 +126,27 @@ test("招待の操作が拒否されたときも一覧を読み込み直し、�
   assert.equal(view.current().state.kind, "forbidden");
   await view.unmount();
 });
+
+test("招待中の宛先への再招待で409になったら一覧を読み込み直し、別の管理者が作った招待も招待履歴に出す", async () => {
+  let listCalls = 0;
+  const invitedElsewhere = { ...invitation, id: "invitation-b", email: "teacher@example.test" };
+  const request = async (input, init) => {
+    const path = String(input);
+    if (path.endsWith("/management/members")) {
+      listCalls += 1;
+      return json({ ...identity, members: [member] });
+    }
+    if (path.endsWith("/invitations") && init?.method === "POST") return json({ code: "INVITATION_CONFLICT", state: "already_invited" }, 409);
+    if (path.endsWith("/invitations") && path.includes("/organizations/")) {
+      return json({ ...identity, invitations: listCalls <= 1 ? [invitation] : [invitation, invitedElsewhere] });
+    }
+    throw new Error(`想定しない要求: ${path}`);
+  };
+  const view = await mountManagement(request);
+  let result = null;
+  await act(async () => { result = await view.current().create("teacher@example.test", "member"); });
+  assert.deepEqual(result, { kind: "conflict", state: "already_invited" });
+  assert.equal(listCalls, 2, "409 のあとに一覧を読み込み直す");
+  assert.deepEqual(view.current().state.invitations.map((item) => item.email), ["member@example.test", "teacher@example.test"]);
+  await view.unmount();
+});

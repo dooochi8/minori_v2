@@ -144,6 +144,23 @@ test("受け入れ待ちの宛先への再招待は already_invited の409にな
   assert.equal(fixture.deliveries.length, 1);
 });
 
+test("期限切れのまま pending に残った招待は、同じ宛先への新しい招待を止めない", async (t) => {
+  const fixture = await createFixture(t);
+  await fixture.database.prepare(`INSERT INTO tenant_invitations
+    (id,organization_id,recipient_email,role,status,token_hash,token_version,expires_at_ms,created_at_ms,updated_at_ms,inviter_id)
+    VALUES ('stale-pending-invitation','garden-a','recipient@example.test','member','pending',?,1,?,?,?,'owner-a')`).bind("c".repeat(64), fixture.now - 1, fixture.now - 604_800_001, fixture.now - 604_800_001).run();
+  const created = await call(fixture, "/organizations/garden-a/invitations", {
+    body: { email: "recipient@example.test", role: "member" },
+    operationId: "operation-create-after-stale-01",
+  });
+  assert.equal(created.status, 201);
+  assert.deepEqual(
+    (await fixture.database.prepare("SELECT id,status FROM tenant_invitations ORDER BY created_at_ms").all()).results.map((row) => row.status),
+    ["expired", "pending"],
+  );
+  assert.equal(fixture.deliveries.length, 1);
+});
+
 test("同じ宛先への同時招待は1件だけ作り、もう一方は already_invited になる", async (t) => {
   const fixture = await createFixture(t);
   const responses = await Promise.all(["operation-create-race-01", "operation-create-race-02"].map((operationId) => call(fixture, "/organizations/garden-a/invitations", {
@@ -153,6 +170,37 @@ test("同じ宛先への同時招待は1件だけ作り、もう一方は alread
   assert.deepEqual(responses.map((response) => response.status).sort(), [201, 409]);
   const conflict = responses.find((response) => response.status === 409);
   assert.equal((await conflict.json()).state, "already_invited");
+  assert.equal((await fixture.database.prepare("SELECT COUNT(*) AS count FROM tenant_invitations").first()).count, 1);
+});
+
+function hidingFirstPendingCheck(database) {
+  let hidden = false;
+  return new Proxy(database, {
+    get(target, property) {
+      if (property !== "prepare") return Reflect.get(target, property, target);
+      return (sql) => {
+        const statement = target.prepare(sql);
+        if (hidden || !sql.includes("SELECT id FROM tenant_invitations")) return statement;
+        hidden = true;
+        return { bind: () => ({ first: async () => null }) };
+      };
+    },
+  });
+}
+
+test("事前の確認をすり抜けて一意索引で止まった再招待も already_invited になる", async (t) => {
+  const fixture = await createFixture(t);
+  const first = await call(fixture, "/organizations/garden-a/invitations", {
+    body: { email: "recipient@example.test", role: "member" },
+    operationId: "operation-create-unique-01",
+  });
+  assert.equal(first.status, 201);
+  const again = await fixture.router.request(request("/organizations/garden-a/invitations", {
+    body: { email: "recipient@example.test", role: "member" },
+    operationId: "operation-create-unique-02",
+  }), undefined, { DB: hidingFirstPendingCheck(fixture.database) });
+  assert.equal(again.status, 409);
+  assert.equal((await again.json()).state, "already_invited");
   assert.equal((await fixture.database.prepare("SELECT COUNT(*) AS count FROM tenant_invitations").first()).count, 1);
 });
 

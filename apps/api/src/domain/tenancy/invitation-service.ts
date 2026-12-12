@@ -635,6 +635,21 @@ async function readExistingMember(
   return "member";
 }
 
+async function expireLapsedPendingInvitations(
+  database: D1Database,
+  organizationId: string,
+  email: string,
+  nowEpochMs: number,
+): Promise<void> {
+  await database
+    .prepare(
+      `UPDATE tenant_invitations SET status = 'expired', updated_at_ms = ?
+       WHERE organization_id = ? AND recipient_email = ? AND status = 'pending' AND expires_at_ms <= ?`,
+    )
+    .bind(nowEpochMs, organizationId, email, nowEpochMs)
+    .run();
+}
+
 async function hasPendingInvitation(
   database: D1Database,
   organizationId: string,
@@ -696,6 +711,7 @@ export async function createInvitation(
   const existingMember = await readExistingMember(database, request.organizationId, email);
   if (existingMember === "invalid") return { ok: false, reason: "state_invalid" };
   if (existingMember === "member") return { ok: false, reason: "already_member" };
+  await expireLapsedPendingInvitations(database, request.organizationId, email, nowEpochMs);
   if (await hasPendingInvitation(database, request.organizationId, email)) return { ok: false, reason: "invitation_pending" };
 
   const invitationId = crypto.randomUUID();
@@ -754,6 +770,8 @@ export async function createInvitation(
     if (retry !== null) {
       return replayOperation(database, retry, "create", retry.invitation_id, request.organizationId, request.actorUserId, payloadHash, nowEpochMs);
     }
+    const reauthorization = await authorizeManager(database, request, request.organizationId, nowEpochMs);
+    if (reauthorization !== null) return reauthorization;
     return await hasPendingInvitation(database, request.organizationId, email)
       ? { ok: false, reason: "invitation_pending" }
       : { ok: false, reason: "operation_conflict" };
