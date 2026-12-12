@@ -7,7 +7,6 @@ import { useLatest } from "../platform/use-latest.js";
 import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
-import { shellGardenStatus } from "../garden-model";
 import { GardenSelector } from "../garden-selector";
 import { fetchOrganizationUsage, type UsageFetchResult } from "../usage/model";
 import { UsageRecord, UsageUnavailable } from "../usage/record";
@@ -61,7 +60,7 @@ export default function Usage() {
     : undefined;
   return (
     <AppFrame active="settings" user={session.state.session.user}
-      gardenStatus={shellGardenStatus(gardens.state)}
+      gardenState={gardens.state}
       onUserAction={session.recordActivity}>
       <div className="usage-page">
         <header className="settings-heading">
