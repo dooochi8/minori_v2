@@ -12,7 +12,7 @@ const [home, component, hooks, css, settings] = await Promise.all([
 
 test("ホームは園の取得状態をAppFrameと選択UIへ渡す", () => {
   assert.match(home, /useGardens/u);
-  assert.match(home, /gardenStatus=\{shellGardenStatus\(gardens\.state\)\}/u);
+  assert.match(home, /gardenState=\{gardens\.state\}/u);
   assert.match(home, /<GardenSelector/u);
   assert.match(home, /onUnauthorized/u);
   for (const route of [home, settings]) {
