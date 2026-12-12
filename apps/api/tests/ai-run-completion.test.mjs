@@ -53,6 +53,7 @@ async function createFixture(t) {
     "0017_image_artifacts.sql",
     "0018_fair_dexter_bennett.sql",
     "0023_organization-retention-policies.sql",
+    "0025_two-factor.sql",
   ]) {
     const migration = await readFile(
       new URL(`../../../packages/db/drizzle/${file}`, import.meta.url),

@@ -12,6 +12,7 @@ export * from "./consent.js";
 export * from "./retention.js";
 export * from "./export.js";
 export * from "./wire.js";
+export * from "./two-factor.js";
 export * from "./labels.js";
 
 import { CURRENT_CONSENT_VERSIONS, isCurrentConsentVersions, type ConsentVersions } from "./consent.js";
@@ -236,6 +237,23 @@ export function validateSignInInput(input: unknown): SignInInput | null {
     return null;
   }
   return { email, password };
+}
+
+export interface ReauthenticationInput {
+  password: string;
+}
+
+export function validateReauthenticationInput(input: unknown): ReauthenticationInput | null {
+  if (typeof input !== "object" || input === null) return null;
+  const password = (input as { password?: unknown }).password;
+  if (
+    typeof password !== "string" ||
+    password.length < REGISTRATION_LIMITS.passwordMinLength ||
+    password.length > REGISTRATION_LIMITS.passwordMaxLength
+  ) {
+    return null;
+  }
+  return { password };
 }
 
 export function isAuthenticatedSessionResponse(

@@ -2,6 +2,7 @@ import { Link } from "react-router";
 import { AppFrame, SessionEntry, SignOutButton } from "../app-shell";
 import { ConsentSettingsCard } from "../consent/components";
 import { RetentionSettingsCard } from "../retention/components";
+import { TwoFactorSettingsCard } from "../two-factor/components";
 import { useSession, useThemePreference } from "../app-shell-hooks";
 import type { ThemePreference } from "../app-shell-model";
 import { useGardens } from "../garden-hooks";
@@ -98,6 +99,8 @@ export default function Settings() {
             <p className="settings-note">テーマ設定はこの端末に保存します。ログイン情報は、画面のプログラムからは読み取れない形でこのブラウザに保持します。</p>
           </div>
         </section>
+
+        <TwoFactorSettingsCard key={session.state.session.user.id} onUnauthorized={session.refresh} />
 
         <ConsentSettingsCard userId={session.state.session.user.id} onSignedOut={session.markSignedOut} />
 

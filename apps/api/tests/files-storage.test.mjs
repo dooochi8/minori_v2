@@ -24,6 +24,7 @@ const migrationNames = [
   "0006_rich_nehzno.sql",
   "0007_rich_sharon_carter.sql",
   "0015_salty_jean_grey.sql",
+  "0025_two-factor.sql",
 ];
 
 async function applyMigrations(database) {

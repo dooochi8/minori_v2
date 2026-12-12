@@ -357,9 +357,6 @@
       "/* 確認済み受付は維持し、残存キーで新しいPOSTだけを閉じる。 */": 1,
       "// 受付不明の再確認には同じキーと同じ本文が必要。本文は個人情報を含み得るため端末へ保存せず、このタブのメモリだけに置く。": 1
     },
-    "apps/client/app/usage/model.ts": {
-      "/** Keep micro-yen precision, including nonzero amounts smaller than one yen. */": 1
-    },
     "packages/contracts/src/index.ts": {
       "/** Stable database user identifier. Never a token or session secret. */": 1
     },
