@@ -76,7 +76,7 @@
 - 説明: minoriへ安全にログインします
 - モジュール: `apps/client/app/routes/login.tsx`
 - 専用部品: —
-- 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/phrase-text.tsx`
+- 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/two-factor/components.tsx`
 - 見出し: `ことばを育てる場所へ、 おかえりなさい。`、`さん`、`ログイン`、`ログイン状態を確認しています…`、`端末の下書きを確認できません`
 - ボタン: `この端末からログアウト`、`すべての端末からログアウト`、`もう一度確認する`
 - ラベル: `パスワード`、`メールアドレス`、`現在のパスワード`
@@ -102,7 +102,7 @@
 - 説明: minoriの表示とログイン状態の設定
 - モジュール: `apps/client/app/routes/settings.tsx`
 - 専用部品: `apps/client/app/retention/components.tsx`
-- 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/phrase-text.tsx`
+- 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/two-factor/components.tsx`
 - 見出し: `プロフィール`、`ログアウト`、`園の利用状況`、`会話の保持期間`、`設定`、`表示テーマ`
 - ボタン: `もう一度取得する`、`やめる`
 - ラベル: `新しい保持期間`、`表示テーマを選択`
@@ -461,4 +461,13 @@
 - ボタン: —
 - ラベル: —
 - aria-label: —
+- リンク先: —
+
+### `apps/client/app/two-factor/components.tsx`
+
+- 使う画面: `login`、`settings`
+- 見出し: `2段階認証`
+- ボタン: `メールアドレスの入力に戻る`、`もう一度取得する`、`やめる`
+- ラベル: `回復コード（例: abcde-12345）`、`現在のパスワード`、`認証アプリの6桁のコード`
+- aria-label: `回復コード`、`設定キー`
 - リンク先: —

@@ -1,5 +1,5 @@
 import { betterAuth } from "better-auth";
-import { organization } from "better-auth/plugins";
+import { organization, twoFactor } from "better-auth/plugins";
 
 /**
  * Schema-generation-only Better Auth configuration.
@@ -10,5 +10,5 @@ import { organization } from "better-auth/plugins";
  * official CLI explicitly.
  */
 export const auth = betterAuth({
-  plugins: [organization()],
+  plugins: [organization(), twoFactor()],
 });

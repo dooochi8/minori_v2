@@ -54,6 +54,7 @@
 | `auth-register-unverified` | auth | なし | 同意なしの登録を拒否、同意して登録202、未確認ログイン403、Session Cookie 0件 |
 | `auth-register-signed-in` | auth | 確認済み | ログイン済みの `/register` で小見出し「ログイン中」と見出し「（お名前）さん」、登録フォーム0件、ログアウトは「ログイン画面」へ案内、「ホームへ進む」で home |
 | `auth-consent` | auth | `--synthetic` | 同意チェックは未選択で始まる、同意して登録202、設定に同意2件、撤回でログアウトし Cookie 0件、再ログインで同意画面と `/api/v1` 403、同意後に200 |
+| `auth-two-factor` | auth | なし（シナリオが確認済みの利用者を作る） | 設定のカード「2段階認証」で再認証して設定キーと回復コード10個、違うコードは拒否・正しいコードで有効、ログインはパスワードのあと6桁コードを求めて Session Cookie 0件、正しいコード・回復コードで「ログイン中」、パスワードで無効にする |
 | `home-signed-in` | home-shell | 確認済み・園あり | ログイン200、ホームの園名、区画「画像の準備」から image-prep へ移って戻る、ナビで設定へ |
 | `back-link` | home-shell | なし（シナリオが園の owner を作る） | `mail`・`usage`・`image-prep`・`shared-form`・`run`・`shared-artifact` のライト・ダークで見出しの上に「← 〇〇へ戻る」が1つ、共通の部品・`--app-link` の色・同じ大きさ、文字の下端から次の要素まで 0.9rem±2px で画面間の差が1px以内、押せる範囲が高さ44px以上で次の要素にかぶらない、押すと戻り先（ホーム・設定・AI結果の一覧・園の共有）へ戻る |
 | `home-compact-garden` | home-shell | なし（シナリオが園1つの利用者を作る） | 320px と 1280px のホームで、園は見出しも切替もない1行（高さが2行未満）で出て、最初の AI App のカード名が最初の画面に入る。320px では告知「生成の準備中のAppがあります」を外して測る（告知が出ている状態の圧縮は HIRANO-600）。320px の mail でも園は1行 |
@@ -61,6 +62,7 @@
 | `unmatched-url` | home-shell | 確認済み | 未ログイン・ログイン後の一致しないURLで「ページが見つかりません」と「ホームへ戻る」、`/ai/unlimited` は準備中、利用者の情報を出さない |
 | `button-press` | home-shell | 確認済み | `login` のボタン「ログイン」と、ログイン後の `login` のリンク「ホームへ進む」（`primary-link`、`.session-entry` の外）を押している間だけ `scale(0.97)` になり離すと戻る。transform の動きはナビと同じ 120ms `cubic-bezier(0.23, 1, 0.32, 1)`（`not-found` の「ホームへ戻る」も同じ動き）。reduced-motion と無効なボタン（`home` の「準備中」を、`disabled` と `aria-disabled="true"` の両方・`disabled` だけ・`aria-disabled` だけにしたもの）は `:active` になっても縮まない |
 | `usage-empty` | settings-usage | 確認済み（シナリオが記録のない園の owner を作る） | 設定から利用状況へ進み、APIは200で記録なし、「この園では今月まだ AI App が使われていません」と説明を出し、クレジットの見出しや金額の欄を出さない、「AI App を選ぶ」でホームへ進む |
+| `usage-recorded` | settings-usage | `--synthetic`・確認済み・園の owner | mail で1回生成してから利用状況を開き、APIで mail の原価が精算され合計が1円未満であることを確かめ、クレジットと原価の両方にホームと同じ「メール返信」を出す、`generation_credit` などの内部名と「単位:」を出さない、合成Providerの原価は「1 円未満」で小数の円を出さない |
 | `screens-smoke` | 全画面 | 確認済み・園あり | パラメータなしの全画面のタイトルが機能マップと一致 |
 | `layout-reflow` | 全画面 | 確認済み・園あり | パラメータなしの全画面が、320px（文字100%）、1280px・640px・320px（文字200%）で横にはみ出さない。文字の大きさはブラウザの既定の文字サイズ（CDP `Page.setFontSizes`）で変える |
 | `safe-area` | ログイン前の4画面・home・settings・mail | 確認済み・園あり | CDP `Emulation.setSafeAreaInsetsOverride` で iPhone 17 Pro の縦（402×874、上 62px・下 34px）と横（874×402、左右 62px・下 21px）をかけ、リンク・ボタン・入力・見出し・本文・画像が上と左右のセーフエリアに、固定表示（下部ナビ）が下のセーフエリアに入らない。「本文へ移動」はフォーカス前は画面の外、フォーカス後は上のセーフエリアの下に出る。mail で入力したままナビ「ホーム」を押した確認ダイアログも四方のセーフエリアの内側に出る。境界は 0.5px まで許す |

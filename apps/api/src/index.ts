@@ -9,11 +9,12 @@ import {
   type FeatureManifest,
   type PublicApiError,
   type RegistrationAcceptedResponse,
-  type AuthenticatedSessionResponse,
   type SignedOutResponse,
+  type TwoFactorRequiredResponse,
   type VerificationEmailAcceptedResponse,
   validateEmailVerificationInput,
   validateRegistrationInput,
+  validateReauthenticationInput,
   validateSignInInput,
   validateVerificationEmailRequest,
 } from "@minori/contracts";
@@ -36,18 +37,27 @@ import {
 } from "./email-verification.js";
 import { recordRegistrationConsents, userHasCurrentTermsPrivacyConsent } from "./domain/consent/records.js";
 import {
-  authenticatedUpstream,
   createVerifiedSessionResolver,
-  deleteSession,
   deleteUserSessions,
-  getSessionRequest,
   hasActiveAccount,
-  isWithinSessionDeadlines,
+  hasActiveAccountByEmail,
+  resolveSession,
 } from "./session-state.js";
 import { CONSENT_REQUIRED_MESSAGE, createConsentGate } from "./transport/consent/gate.js";
 import { createConsentRouter } from "./transport/consent/router.js";
 import { createTextDocumentsRouter } from "./transport/content/router.js";
-import { readBoundedBody, readBoundedJson as readBoundedJsonBody } from "./transport/request-body.js";
+import { readBoundedBody } from "./transport/request-body.js";
+import {
+  authRequestFrom,
+  clearSessionCookie,
+  copySetCookie,
+  errorBody,
+  hasSameOrigin,
+  MAX_AUTH_BODY_BYTES,
+  readBoundedJson,
+  NO_STORE_HEADERS,
+  parseSignInUpstream,
+} from "./auth-http.js";
 import { createRetentionRouter } from "./transport/retention/router.js";
 import { runScheduledRetention } from "./transport/retention/scheduled.js";
 import { createTenancyRouter } from "./transport/tenancy/router.js";
@@ -69,6 +79,7 @@ import {
   type AiAcceptanceServerConfig,
 } from "./transport/ai-runs/acceptance-router.js";
 import { createResendVerificationEmailSender, isResendConfigured } from "./resend-email.js";
+import { registerTwoFactorRoutes } from "./two-factor-routes.js";
 
 type AppEnvironment = { Bindings: CloudflareBindings };
 
@@ -83,60 +94,14 @@ export interface AppServiceOptions {
   >;
 }
 
-const MAX_AUTH_BODY_BYTES = 4_096;
 // Two Illust fields of 4096 code points can occupy 98,304 bytes as escaped surrogate pairs.
 const MAX_AI_REQUEST_BODY_BYTES = 128 * 1024;
-
-function errorBody(code: string, message: string): PublicApiError {
-  return { code, message };
-}
 
 function aiRunGatewayError(
   code: "VERIFIED_SESSION_REQUIRED" | "AI_RUN_UNAVAILABLE",
   message: string,
 ): PublicApiError {
   return { code, message, request_id: crypto.randomUUID() };
-}
-
-function hasSameOrigin(
-  request: Request,
-  developmentOrigin?: string,
-): boolean {
-  const origin = request.headers.get("origin");
-  if (!origin) return false;
-
-  try {
-    const normalizedOrigin = new URL(origin).origin;
-    return (
-      normalizedOrigin === new URL(request.url).origin ||
-      normalizedOrigin === developmentOrigin
-    );
-  } catch {
-    return false;
-  }
-}
-
-export async function readBoundedJson(request: Request, maxBytes = MAX_AUTH_BODY_BYTES): Promise<unknown> {
-  return readBoundedJsonBody(request, maxBytes);
-}
-
-function authRequestFrom(
-  source: Request,
-  path: string,
-  body: unknown,
-): Request {
-  const url = new URL(source.url);
-  url.pathname = path;
-  url.search = "";
-  const headers = new Headers(source.headers);
-  headers.set("content-type", "application/json");
-  headers.delete("content-length");
-
-  return new Request(url, {
-    method: "POST",
-    headers,
-    body: JSON.stringify(body),
-  });
 }
 
 function unavailableAuthResponse(context: Context<AppEnvironment>) {
@@ -181,71 +146,6 @@ function rateLimitUnavailableResponse(context: Context<AppEnvironment>) {
     errorBody("AUTH_RUNTIME_UNAVAILABLE", "認証サービスを現在利用できません。"),
     503,
   );
-}
-
-function copySetCookie(upstream: Response, headers = new Headers()): Headers {
-  const cookieHeaders = upstream.headers as Headers & {
-    getSetCookie?: () => string[];
-  };
-  const setCookies = cookieHeaders.getSetCookie?.() ?? [];
-  if (setCookies.length > 0) {
-    for (const setCookie of setCookies) headers.append("set-cookie", setCookie);
-  } else {
-    const setCookie = upstream.headers.get("set-cookie");
-    if (setCookie) headers.append("set-cookie", setCookie);
-  }
-  return headers;
-}
-
-interface SignedInUpstream {
-  response: AuthenticatedSessionResponse;
-  userId: string;
-  token: string;
-}
-
-function signedInUpstream(value: unknown): SignedInUpstream | null {
-  if (typeof value !== "object" || value === null) return null;
-  const candidate = value as {
-    token?: unknown;
-    user?: {
-      id?: unknown;
-      emailVerified?: unknown;
-      name?: unknown;
-      email?: unknown;
-    };
-  };
-  if (
-    candidate.user?.emailVerified !== true ||
-    typeof candidate.user.id !== "string" ||
-    candidate.user.id.length === 0 ||
-    typeof candidate.user.name !== "string" ||
-    typeof candidate.user.email !== "string" ||
-    typeof candidate.token !== "string"
-  ) {
-    return null;
-  }
-  return {
-    response: {
-      status: "authenticated",
-      user: {
-        id: candidate.user.id,
-        name: candidate.user.name,
-        email: candidate.user.email,
-      },
-    },
-    userId: candidate.user.id,
-    token: candidate.token,
-  };
-}
-
-async function clearSessionCookie(
-  auth: ReturnType<typeof createAuthRuntime>,
-  source: Request,
-): Promise<Headers> {
-  const upstream = await auth.handler(
-    authRequestFrom(source, "/api/auth/sign-out", {}),
-  );
-  return copySetCookie(upstream, new Headers({ "content-type": "application/json" }));
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -527,10 +427,24 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
         upstream.status === 403 ? 403 : 401,
       );
     }
-    const signedIn = signedInUpstream(await upstream.json());
-    if (!signedIn) {
+    const parsed = parseSignInUpstream(await upstream.json());
+    if (parsed.kind === "invalid") {
       return context.json(errorBody("SIGN_IN_REJECTED", "ログインできませんでした。"), 503);
     }
+    if (parsed.kind === "two_factor_required") {
+      if (!(await hasActiveAccountByEmail(context.env.DB, validated.email))) {
+        return context.json(
+          errorBody("ACCOUNT_UNAVAILABLE", "このアカウントではログインできません。"),
+          403,
+        );
+      }
+      const response: TwoFactorRequiredResponse = { status: "two_factor_required" };
+      return new Response(JSON.stringify(response), {
+        status: 200,
+        headers: copySetCookie(upstream, new Headers({ "content-type": "application/json", ...NO_STORE_HEADERS })),
+      });
+    }
+    const signedIn = parsed.signedIn;
     if (!(await hasActiveAccount(context.env.DB, signedIn.userId))) {
       await deleteUserSessions(context.env.DB, signedIn.userId);
       return context.json(
@@ -546,39 +460,31 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
 
   app.get("/api/auth/get-session", async (context) => {
     const auth = createAuthRuntime(context.env, options);
-    const upstream = await auth.handler(getSessionRequest(context.req.raw));
-    const authenticated = upstream.ok
-      ? authenticatedUpstream(await upstream.json())
-      : null;
-    if (!authenticated) {
-      return context.json(
-        errorBody("AUTHENTICATED_SESSION_REQUIRED", "ログインが必要です。"),
-        401,
-      );
+    const resolution = await resolveSession(auth, context.req.raw, context.env.DB);
+    switch (resolution.kind) {
+      case "signed_out":
+        return context.json(
+          errorBody("AUTHENTICATED_SESSION_REQUIRED", "ログインが必要です。"),
+          401,
+        );
+      case "inactive":
+        return new Response(
+          JSON.stringify(errorBody("ACCOUNT_UNAVAILABLE", "このアカウントは利用できません。")),
+          { status: 401, headers: await clearSessionCookie(auth, context.req.raw) },
+        );
+      case "expired":
+        return new Response(
+          JSON.stringify(errorBody("SESSION_EXPIRED", "Sessionの有効期限が切れました。")),
+          { status: 401, headers: await clearSessionCookie(auth, context.req.raw) },
+        );
+      case "active":
+        break;
     }
-    if (!(await hasActiveAccount(context.env.DB, authenticated.session.userId))) {
-      await deleteUserSessions(context.env.DB, authenticated.session.userId);
-      return new Response(
-        JSON.stringify(errorBody("ACCOUNT_UNAVAILABLE", "このアカウントは利用できません。")),
-        { status: 401, headers: await clearSessionCookie(auth, context.req.raw) },
-      );
-    }
-    if (!isWithinSessionDeadlines(authenticated.session)) {
-      await deleteSession(
-        context.env.DB,
-        authenticated.session.id,
-        authenticated.session.userId,
-      );
-      return new Response(
-        JSON.stringify(errorBody("SESSION_EXPIRED", "Sessionの有効期限が切れました。")),
-        { status: 401, headers: await clearSessionCookie(auth, context.req.raw) },
-      );
-    }
-    const noStore = { "cache-control": "no-store", pragma: "no-cache" } as const;
+    const { authenticated } = resolution;
     if (!(await userHasCurrentTermsPrivacyConsent(context.env.DB, authenticated.session.userId))) {
-      return context.json(errorBody(CONSENT_REQUIRED_CODE, CONSENT_REQUIRED_MESSAGE), 403, noStore);
+      return context.json(errorBody(CONSENT_REQUIRED_CODE, CONSENT_REQUIRED_MESSAGE), 403, NO_STORE_HEADERS);
     }
-    return context.json(authenticated.response, 200, noStore);
+    return context.json(authenticated.response, 200, NO_STORE_HEADERS);
   });
 
   app.post("/api/auth/session/activity", async (context) => {
@@ -595,25 +501,11 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
       return context.json(errorBody("INVALID_REQUEST", "入力内容を確認してください。"), 400);
     }
     const auth = createAuthRuntime(context.env, options);
-    const upstream = await auth.handler(getSessionRequest(context.req.raw));
-    const authenticated = upstream.ok
-      ? authenticatedUpstream(await upstream.json())
-      : null;
-    if (!authenticated) {
+    const resolution = await resolveSession(auth, context.req.raw, context.env.DB);
+    if (resolution.kind !== "active") {
       return context.json(errorBody("AUTHENTICATED_SESSION_REQUIRED", "ログインが必要です。"), 401);
     }
-    if (!(await hasActiveAccount(context.env.DB, authenticated.session.userId))) {
-      await deleteUserSessions(context.env.DB, authenticated.session.userId);
-      return context.json(errorBody("AUTHENTICATED_SESSION_REQUIRED", "ログインが必要です。"), 401);
-    }
-    if (!isWithinSessionDeadlines(authenticated.session)) {
-      await deleteSession(
-        context.env.DB,
-        authenticated.session.id,
-        authenticated.session.userId,
-      );
-      return context.json(errorBody("AUTHENTICATED_SESSION_REQUIRED", "ログインが必要です。"), 401);
-    }
+    const { session } = resolution.authenticated;
     const now = Date.now();
     const updated = await context.env.DB.prepare(
       `UPDATE session SET updated_at = ?
@@ -626,8 +518,8 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
     )
       .bind(
         now,
-        authenticated.session.id,
-        authenticated.session.userId,
+        session.id,
+        session.userId,
         now - SESSION_ABSOLUTE_SECONDS * 1_000,
         now - SESSION_IDLE_SECONDS * 1_000,
         now,
@@ -653,41 +545,22 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
     } catch {
       return context.json(errorBody("INVALID_REQUEST", "入力内容を確認してください。"), 400);
     }
-    const password =
-      typeof input === "object" && input !== null &&
-      typeof (input as { password?: unknown }).password === "string"
-        ? (input as { password: string }).password
-        : "";
-    if (password.length < 12 || password.length > 128) {
+    const reauthentication = validateReauthenticationInput(input);
+    if (!reauthentication) {
       return context.json(errorBody("REAUTHENTICATION_FAILED", "パスワードを確認してください。"), 403);
     }
     const auth = createAuthRuntime(context.env, options);
-    const upstreamSession = await auth.handler(getSessionRequest(context.req.raw));
-    const authenticated = upstreamSession.ok
-      ? authenticatedUpstream(await upstreamSession.json())
-      : null;
-    if (!authenticated) {
-      return context.json(errorBody("AUTHENTICATED_SESSION_REQUIRED", "ログインが必要です。"), 401);
-    }
-    if (!(await hasActiveAccount(context.env.DB, authenticated.session.userId))) {
-      await deleteUserSessions(context.env.DB, authenticated.session.userId);
-      return context.json(errorBody("AUTHENTICATED_SESSION_REQUIRED", "ログインが必要です。"), 401);
-    }
-    if (!isWithinSessionDeadlines(authenticated.session)) {
-      await deleteSession(
-        context.env.DB,
-        authenticated.session.id,
-        authenticated.session.userId,
-      );
+    const resolution = await resolveSession(auth, context.req.raw, context.env.DB);
+    if (resolution.kind !== "active") {
       return context.json(errorBody("AUTHENTICATED_SESSION_REQUIRED", "ログインが必要です。"), 401);
     }
     const verified = await auth.handler(
-      authRequestFrom(context.req.raw, "/api/auth/verify-password", { password }),
+      authRequestFrom(context.req.raw, "/api/auth/verify-password", { password: reauthentication.password }),
     );
     if (!verified.ok) {
       return context.json(errorBody("REAUTHENTICATION_FAILED", "パスワードを確認してください。"), 403);
     }
-    await deleteUserSessions(context.env.DB, authenticated.session.userId);
+    await deleteUserSessions(context.env.DB, resolution.authenticated.session.userId);
     return new Response(JSON.stringify({ status: "all_sessions_revoked" as const }), {
       status: 200,
       headers: await clearSessionCookie(auth, context.req.raw),
@@ -837,6 +710,8 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
     },
   }));
 
+  registerTwoFactorRoutes(app, options);
+
   app.all("/api/auth/organization/*", async (context) => {
     const verified = await getVerifiedSession(context.req.raw, context.env);
     if (!verified) {
@@ -899,3 +774,4 @@ export type {
   VerificationEmailSender,
 } from "./auth.js";
 export { createResendVerificationEmailSender } from "./resend-email.js";
+export { readBoundedJson } from "./auth-http.js";
