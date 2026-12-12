@@ -3,6 +3,7 @@ import test from 'node:test';
 import { createMigratedLocalStorage } from './helpers/local-d1-r2.mjs';
 import { readBoundedBody } from '../dist/transport/request-body.js';
 import { createExportRouter } from '../dist/transport/export/router.js';
+import { GEKI_FIXTURES } from '@minori/contracts';
 
 const NOW = 1_800_000_000_000;
 const ISO_NOW = new Date(NOW).toISOString();
@@ -213,6 +214,18 @@ test('T-EXPORT-01: Markdown は項目の見出しを付け、本文の記号で�
   assert.ok(document.includes('#### 本文'));
   assert.ok(document.includes('`````text\n前\n````\n# 偽の見出し\n````\n後\n`````'), '本文のバッククォートより長い枠で囲む');
   assert.ok(!document.includes('\n### 偽の見出し'));
+});
+
+test('T-EXPORT-01: 劇脚本の実行は Markdown で題名・配役・台本の見出しに分けて書き、JSON の原文を出さない', async (t) => {
+  const { db, call, create } = await fixture(t);
+  const [{ draft }] = GEKI_FIXTURES;
+  await db.prepare("INSERT INTO ai_runs (id,organization_id,user_id,feature_id,operation,idempotency_key,payload_fingerprint,status,settlement_status,result_reference,created_at,updated_at) VALUES ('run-geki','garden-a','author','geki','run','run-geki-key','fingerprint','succeeded','settled','result-run-geki',?,?)").bind(ISO_NOW, ISO_NOW).run();
+  await db.prepare("INSERT INTO ai_run_results (run_id,organization_id,user_id,result_reference,content,retention_expires_at,created_at) VALUES ('run-geki','garden-a','author','result-run-geki',?,?,?)").bind(JSON.stringify(draft), new Date(NOW + DAY).toISOString(), ISO_NOW).run();
+  const document = (await call(`/exports/${(await create('own_history', 'markdown', 'markdown-geki-key001')).body.id}`)).body;
+  for (const label of ['#### 題名', '#### あらすじ', '#### 配役一覧', '#### 台本', '#### 演出・準備のメモ']) assert.ok(document.includes(label), label);
+  assert.ok(document.includes(draft.title));
+  assert.ok(document.includes('【場面1】'));
+  assert.ok(!document.includes('"staging_notes"'));
 });
 
 test('T-EXPORT-01: 園の管理データに招待と保持期間を入れ、短縮の発効後の共有は入れない', async (t) => {

@@ -102,9 +102,8 @@ test("ホームのAI Appカードはカタログのhrefだけを描き、準備�
   assert.match(routes, /route\("ai\/nurie", "routes\/nurie\.tsx"\)/u);
   assert.match(routes, /route\("ai\/illust", "routes\/illust\.tsx"\)/u);
   assert.match(routes, /route\("ai\/youroku", "routes\/youroku\.tsx"\)/u);
-  for (const path of ["ai/unlimited", "ai/geki"]) {
-    assert.doesNotMatch(routes, new RegExp(`route\\("${path}"`, "u"));
-  }
+  assert.match(routes, /route\("ai\/geki", "routes\/geki\.tsx"\)/u);
+  assert.doesNotMatch(routes, /route\("ai\/unlimited"/u);
 });
 
 test("ブラウザ永続化はテーマ設定だけに限定する", () => {

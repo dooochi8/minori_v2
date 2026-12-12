@@ -134,33 +134,3 @@ export function decodeTextShare(value: unknown): TextShare | null {
 export function isActiveTextShare(share: TextShare): share is ActiveTextShare {
   return share.status === "active" && share.content !== null;
 }
-
-export interface TextResultSection {
-  readonly field: string;
-  readonly label: string;
-  readonly value: string;
-}
-
-export type TextResultView =
-  | { readonly kind: "sections"; readonly sections: readonly TextResultSection[] }
-  | { readonly kind: "unreadable" };
-
-const UNREADABLE_TEXT_RESULT: TextResultView = { kind: "unreadable" };
-
-function textResultSections<Field extends string>(
-  fields: readonly Field[],
-  labels: { readonly [Key in Field]: string },
-  draft: { readonly [Key in Field]: string } | null,
-): TextResultView {
-  if (draft === null) return UNREADABLE_TEXT_RESULT;
-  return { kind: "sections", sections: fields.map((field) => ({ field, label: labels[field], value: draft[field] })) };
-}
-
-export function textResultView(featureId: string, content: string): TextResultView {
-  if (!isTextFeatureId(featureId)) return UNREADABLE_TEXT_RESULT;
-  switch (featureId) {
-    case "mail": return textResultSections(TEXT_FIELDS.mail, TEXT_FIELD_LABELS.mail, decodeTextDraft("mail", content));
-    case "seisaku": return textResultSections(TEXT_FIELDS.seisaku, TEXT_FIELD_LABELS.seisaku, decodeTextDraft("seisaku", content));
-    case "youroku": return textResultSections(TEXT_FIELDS.youroku, TEXT_FIELD_LABELS.youroku, decodeTextDraft("youroku", content));
-  }
-}

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { GEKI_FIXTURES, featureAccess, gekiInputToWire, renderGekiPrompt } from "../packages/contracts/dist/index.js";
+import { GEKI_FIXTURES, featureAccess, gekiInputToWire, isTextRunFeatureId, renderGekiPrompt } from "../packages/contracts/dist/index.js";
 
 const ai = await import("../apps/api/dist/domain/ai/index.js");
-const { executeTextFeature, isTextRunFeatureId } = await import("../apps/api/dist/domain/ai/text-executor.js");
+const { executeTextFeature } = await import("../apps/api/dist/domain/ai/text-executor.js");
 
 const fixture = GEKI_FIXTURES.find((item) => item.id === "nensho-kabu");
 const body = gekiInputToWire(fixture.input);
