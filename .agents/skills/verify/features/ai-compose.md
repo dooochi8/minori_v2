@@ -1,6 +1,6 @@
 ---
 feature: ai-compose
-screens: mail, seisaku, nurie, illust, youroku, shared-form, image-prep
+screens: mail, seisaku, nurie, illust, youroku, geki, shared-form, image-prep
 ---
 
 # AI App の入力画面
@@ -14,6 +14,7 @@ Core 6 の各Appは、材料を入力し、個人情報の確認を経て実行�
 - `compose-nurie` `/ai/nurie`「ぬりえを整える」。画像生成の状態表示。
 - `compose-illust` `/ai/illust`「イラストを整える」。
 - `compose-youroku` `/ai/youroku`「指導要録を整える」。未公開の表示「この機能はまだ公開されていません」。
+- `compose-geki` `/ai/geki`「劇の台本をつくる」。題名・あらすじ・配役一覧・場面ごとの台本・演出・準備のメモを項目ごとに編集・コピーする。配役の合計人数と出番を検査して注意を出す。下書きの保存・共有とホームのカードはまだない（HIRANO-620）。
 - `compose-shared-form` `/ai/shared-form`「フォームの共通画面」。編集と版、共有。開発ビルド（`react-router dev`、`pnpm drive`）だけで登録し、本番ビルドでは「ページが見つかりません」になる。
 - `compose-image-prep` `/image-prep`「画像を準備する」。1枚の画像の準備。
 - `compose-privacy` 全Appで見出し「個人情報の確認」とボタン「確認へ進む」「確認して続ける」。
@@ -39,7 +40,9 @@ Preconditions:
 - **履歴からの明示取込と、編集を上書きしないこと。** 同じ前提で `node scripts/verify-app.mjs run ai-mail-source-import`。生成した下書きの件名を編集して自動保存したあと、`run` の詳細でリンク「この結果を編集する」を押すと、`/ai/mail?sourceRunId=...` に「確認済みの元出力」が出る。元出力は生成した件名のままで、下書きのエディタはまだ開かない。「件名と本文の下書きを開く」を押すと、保存した編集の件名のままの下書きが開く。
 - **製作レシピの再生成。** 同じ前提で `node scripts/verify-app.mjs run ai-seisaku-regenerate`。生成前に「タイトル」を入力して `seisaku › ボタン「製作レシピを生成」`を押すと、下書き（revision 1）が入力したタイトルを引き継ぎ、「生成結果」の原文には合成Providerのタイトル「秋の落ち葉の貼り絵」が出る。下書きのタイトルを編集して自動保存（revision 2）し、「製作レシピを再生成」を押すと、新しい run の下書き（revision 1）が編集したタイトルを引き継ぐ。 最後に「園内に共有」を押し、「共有snapshot」が項目名の見出しつきで出てJSONや共有IDが出ないことを確かめてから「共有を解除」する。続けて `runs` の最新の項目から `run` を開き、「結果本文」も同じ見出しで出て、JSONと `local-result:…` が出ないことを確かめる。
 - **指導要録の再生成。** 同じ前提で `node scripts/verify-app.mjs run ai-youroku-regenerate`。生成前に「文案」を入力し、「現在の3欄を次の生成に引き継ぐ」を選んで `youroku › ボタン「指導要録を生成」`を押すと、下書き（revision 1）が入力した文案を引き継ぐ。「元AI出力」には合成Providerの文案が出る。下書きを編集して自動保存し、引き継いで「指導要録を再生成」を押すと編集を引き継ぐ。引き継ぎを外して再生成すると、生成した文案の下書きになる。新しい run の下書きに切り替わったことは、「元AI出力」の `data-run-id` で待つ（直前の下書きも revision 1 のため）。 最後に「園内に共有」を押し、「共有snapshot」が項目名の見出しつきで出てJSONや共有IDが出ないことを確かめてから「共有を解除」する。続けて `runs` の最新の項目から `run` を開き、「結果本文」も同じ見出しで出て、JSONと `local-result:…` が出ないことを確かめる。
+- **生成後の下書きカードの見た目。** `launch --synthetic` のあと `node scripts/verify-app.mjs run ai-draft-editor-layout`（シナリオが自分の園の owner を作るので、既定の利用者の AI結果に生成を残さない）。mail・seisaku・youroku で生成した後、幅 1280・390・320px で「下書きの編集と保存」が同じ画面の生成カードと左右・左の余白・見出しの大きさで揃い、「〇〇をコピー」と入力欄が6px以上離れ、操作ボタン同士はほかのカードのボタン列と同じ12px、件名・タイトル・時間の欄は短い値なら1行の高さ（64px以下）、長い値（改行入り）では欄が伸びて全文が見える。幅ごとにカードの上端とボタン列、最後に長い値の欄のスクリーンショットを残す。
 - **ナビの選択と戻り先。** `node scripts/verify-app.mjs run ai-compose-return`（`--viewport 320x640` でも同じ）。5つの入力画面でナビの「ホーム」が選択中で、「← ホームへ戻る」で「おかえりなさい。」に戻る。AI結果の詳細から開いたメール返信の「AI結果」選択、「← AI結果の詳細へ戻る」を押して元の結果に戻ること、下書きを開いたあとはホームに戻ることは `ai-mail-source-import` が確かめる。
+- **劇脚本の生成と編集。** 同じ前提で `node scripts/verify-app.mjs run ai-geki-generate`。学年「年少（3歳児）」、人数6、長さ「5分程度」とテーマを入れて確認し、「劇脚本を生成」を押すと、題名「よいしょ、おおきなかぶ」、配役一覧（おじいさん・いぬ・ねずみ）、2つの場面が出る。題名を編集して「役を足す」で役「かぶ」を足すと、人数の不一致（7人と6人）と出番のない役の注意が出る。ナビ「ホーム」で破棄の確認が出て「編集を続ける」で残り、「劇脚本を再生成」で新しい run の下書きに置き換わる。
 - **見出しと注意書き、最初の入力欄。** `node scripts/verify-app.mjs run ai-compose-first-field --viewport 320x640`。5つの入力画面とも、見出しの下に1行の要点だけを出す閉じた注意書き（`details`）が1つあり、園カードの高さを除くと、最初の入力欄（mail「受信したメール」、seisaku「素材」、nurie「テーマ」、illust「内容」、youroku「学年」）の上端がモバイルナビより上にある。mail の注意書きの要点を押すと詳細が開く。園カードの高さは別イシューで扱うため除いて測る。
 - **押せないボタンの見た目。** `launch`（`--synthetic` では mail の確認前の生成ボタンを見る）と `seed-user --verified --garden 検証ひまわり園 --role owner` のあと `node scripts/verify-app.mjs run disabled-buttons`。設定でライトとダークを選び、それぞれで `mail › ボタン「返信文面を生成（準備中）」` と、画像を選ぶ前の `image-prep › ボタン「この園へアップロード」`「選択を解除」、唯一の owner の `members › ボタン「退会」`、ホームの AI App カードの「準備中」（あれば）が、透明度で薄めない灰色の面と破線の輪郭（`--app-disabled-*`）になり、押せる主ボタン「確認へ進む」と違う面の色で、文字と面のコントラストが4.5:1以上であることを確かめる。
   - ライトでは、押したときの縮みも確かめる。マウスを押したまま離す前に対象の外へ動かし、対象に click が届かないことを確かめる。押す処理は `scenarios/support/press.mjs` を `button-press` と共有する。
@@ -52,7 +55,7 @@ Preconditions:
 
 ## Gotchas
 
-- 通常の `launch` では `runnable` が false のため、実行の成功は画面から確かめられない。`--synthetic` のrunだけ `mail`・`seisaku`・`youroku` が実行でき、出力は機能ごとの固定の合成文面（contracts の各 FIXTURES の1件目）。品質や実Providerの挙動の証跡にしない。画像の App（nurie、illust）と renraku の実行は未対応。
+- 通常の `launch` では `runnable` が false のため、実行の成功は画面から確かめられない。`--synthetic` のrunだけ `mail`・`seisaku`・`youroku`・`geki` が実行でき、出力は機能ごとの固定の合成文面（contracts の各 FIXTURES の1件目）。品質や実Providerの挙動の証跡にしない。画像の App（nurie、illust）と renraku の実行は未対応。
 - 実Provider・実費の呼び出しはしない。ローカルの API には Provider の鍵を設定しない。
 - 離脱確認はブラウザの `beforeunload` とアプリ内ダイアログの2種類がある。`page.goto` での移動は前者を起こす。アプリ内ダイアログは `garden-switch-leave` で確かめる（ナビのリンクで移動する）。
 - 合成Providerのメール出力は件名と本文に分かれた形なので、「確認済みの元出力」は「件名と本文の下書きを開く」を出す。分かれていない古い形の結果で出る「元出力を本文欄へ入れる」と、本文があるときにそれを押せなくする表示は、合成モードでは作れず未対応。

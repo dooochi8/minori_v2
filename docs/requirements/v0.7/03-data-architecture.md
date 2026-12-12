@@ -20,7 +20,7 @@
 | organization_applications | 申請4項目、状態、決定者、理由。園承認の履歴 | P1 |
 | tenant_invitations | 園、宛先、role（admin／member）、7日期限、状態（pending／accepted／expired／revoked）、Token hash／version、招待者。Better Authのinvitation表は使わない | P0 |
 | tenant_invitation_deliveries | 招待、送信版、要求ID UNIQUE、queued／sent／failed／unknown、Provider ID | P0 |
-| user_preferences | ユーザー設定、最終選択園。認可を代替しない | P0 |
+| user_preferences | ユーザー設定、最終選択園。認可を代替しない。ホームのAppのお気に入りと並び（home_favorite_app_ids、JSON配列、REQ-UX-02、CR-017）。ユーザー削除で連鎖して消える | P0 |
 | organization_settings | データ種別別保持、機能設定、変更日・発効日 | P1 |
 | conversations | 園、owner user、feature、title、保持期限、削除状態 | P0 |
 | turns | 会話、user message、client operation、Idempotency hash、作成日時 | P0 |

@@ -40,23 +40,43 @@ function settlementLabel(settlementStatus: AiRunRecord["settlementStatus"]): str
   return settlementStatus === "reconciliation_pending" ? "精算確認待ち" : null;
 }
 
-interface AiResultMessageAction {
+interface AiResultMessageLinkAction {
   readonly label: string;
   readonly to: string;
 }
 
-export const CHOOSE_AI_APP_ACTION: AiResultMessageAction = { label: "ホームでAI Appを選ぶ", to: "/#apps-title" };
+export interface AiRunRefreshAction {
+  readonly onRefresh: () => void;
+  readonly refreshing: boolean;
+}
+
+export const CHOOSE_AI_APP_ACTION: AiResultMessageLinkAction = { label: "ホームでAI Appを選ぶ", to: "/#apps-title" };
+
+function RefreshRunButton({ action }: { readonly action: AiRunRefreshAction }) {
+  return (
+    <button
+      className="secondary-button ai-results-message__action"
+      type="button"
+      onClick={action.onRefresh}
+      disabled={action.refreshing}
+    >
+      {action.refreshing ? "取得しています…" : "最新の状態を取得する"}
+    </button>
+  );
+}
 
 export function AiResultMessage({
   title,
   children,
   tone = "neutral",
   action,
+  refresh,
 }: {
   readonly title: string;
   readonly children?: ReactNode;
   readonly tone?: "neutral" | "error" | "success";
-  readonly action?: AiResultMessageAction;
+  readonly action?: AiResultMessageLinkAction;
+  readonly refresh?: AiRunRefreshAction | undefined;
 }) {
   return (
     <section className={`ai-results-message ai-results-message--${tone}`}>
@@ -65,6 +85,7 @@ export function AiResultMessage({
         {children ? <div className="ai-results-message__body">{children}</div> : null}
       </div>
       {action ? <Link className="primary-link ai-results-message__action" to={action.to}>{action.label}</Link> : null}
+      {refresh ? <RefreshRunButton action={refresh} /> : null}
     </section>
   );
 }
@@ -141,11 +162,32 @@ export function HistoryList({
   );
 }
 
-export function RunStateSummary({ run }: { readonly run: AiRunRecord }) {
-  if (run.status === "succeeded" && run.result?.kind === "image") {
+export function RunStateSummary({
+  run,
+  refresh,
+}: {
+  readonly run: AiRunRecord;
+  readonly refresh?: AiRunRefreshAction | undefined;
+}) {
+  const pending = run.settlementStatus === "reconciliation_pending";
+  if (run.status === "succeeded" && run.result !== null) {
+    const result = run.result;
     return <>
-      {run.settlementStatus === "reconciliation_pending" ? <AiResultMessage title="精算確認待ち">保存済みの画像を表示しています。利用状況の精算を確認中です。</AiResultMessage> : null}
-      <SavedImageResult key={run.result.fileId} result={run.result} label={`${featureLabel(run.featureId)}の生成結果`} />
+      {pending ? (
+        <AiResultMessage title="精算確認待ち" refresh={refresh}>
+          {result.kind === "image" ? "保存済みの画像を表示しています。" : "確定した結果本文を表示しています。"}利用状況の精算を確認中です。
+        </AiResultMessage>
+      ) : null}
+      {result.kind === "image" ? (
+        <SavedImageResult key={result.fileId} result={result} label={`${featureLabel(run.featureId)}の生成結果`} />
+      ) : (
+        <section className="ai-results-content" aria-labelledby="ai-result-content-title">
+          <div className="ai-results-content__heading">
+            <h2 id="ai-result-content-title">結果本文</h2>
+          </div>
+          <TextResultBody featureId={run.featureId} content={result.content} />
+        </section>
+      )}
     </>;
   }
   if (run.outcome?.kind === "refused") {
@@ -154,14 +196,14 @@ export function RunStateSummary({ run }: { readonly run: AiRunRecord }) {
   if (run.outcome?.kind === "empty") {
     return <AiResultMessage title="生成結果が空でした">保存できる結果がありませんでした。テーマや内容を具体的にして、新しい実行を始めてください。</AiResultMessage>;
   }
-  if (run.settlementStatus === "reconciliation_pending") {
-    return <AiResultMessage title="精算確認待ち">実行の成否が確認できていません。同じ入力を再送せず、状態を再確認してください。</AiResultMessage>;
-  }
-  if (run.status === "succeeded" && run.settlementStatus !== "settled") {
+  if (run.status === "succeeded" && run.settlementStatus === "not_started") {
     return <AiResultMessage title="結果を精算しています…">精算が確認できるまで、結果本文は表示しません。</AiResultMessage>;
   }
-  if (run.status === "succeeded" && run.result === null) {
-    return <AiResultMessage title="結果の表示期限が過ぎています">精算済みですが、本文の保持期限を過ぎたため表示できません。</AiResultMessage>;
+  if (run.status === "succeeded") {
+    return <AiResultMessage title="結果の表示期限が過ぎています" refresh={pending ? refresh : undefined}>本文の保持期限を過ぎたため表示できません。</AiResultMessage>;
+  }
+  if (pending) {
+    return <AiResultMessage title="精算確認待ち" refresh={refresh}>実行の成否が確認できていません。同じ入力を再送せず、状態を再確認してください。</AiResultMessage>;
   }
   if (run.status === "failed") {
     return <AiResultMessage title="AI Appの実行に失敗しました" tone="error">入力内容や接続を確認して、必要なら新しい実行を開始してください。</AiResultMessage>;
@@ -169,26 +211,16 @@ export function RunStateSummary({ run }: { readonly run: AiRunRecord }) {
   if (run.status === "cancelled") {
     return <AiResultMessage title="この実行はキャンセルされました">結果本文は保存されていません。</AiResultMessage>;
   }
+  if (refresh) {
+    return <AiResultMessage title="自動の確認を終えました" refresh={refresh}>結果はまだ確定していません。最新の状態を取得して確認してください。</AiResultMessage>;
+  }
   if (run.status === "queued") {
     return <AiResultMessage title="AI Appを準備しています">実行を受け付けました。ページを開いたままにしなくても、あとで履歴から確認できます。</AiResultMessage>;
   }
   if (run.status === "running") {
     return <AiResultMessage title="AI Appを実行しています">安全に処理を進めています。結果が確定すると自動で表示します。</AiResultMessage>;
   }
-  if (run.status === "streaming") {
-    return <AiResultMessage title="結果を生成しています">生成途中の本文は表示せず、確定した結果だけを表示します。</AiResultMessage>;
-  }
-  if (run.result === null || run.result.kind === "image") {
-    return <AiResultMessage title="結果を確認できません">確定した結果本文が見つかりませんでした。</AiResultMessage>;
-  }
-  return (
-    <section className="ai-results-content" aria-labelledby="ai-result-content-title">
-      <div className="ai-results-content__heading">
-        <h2 id="ai-result-content-title">結果本文</h2>
-      </div>
-      <TextResultBody featureId={run.featureId} content={run.result.content} />
-    </section>
-  );
+  return <AiResultMessage title="結果を生成しています">生成途中の本文は表示せず、確定した結果だけを表示します。</AiResultMessage>;
 }
 
 export function RunDetailHeading({
@@ -210,10 +242,12 @@ export function RunDetailHeading({
 export function RunDetailView({
   run,
   observing,
+  refresh,
   context,
 }: {
   readonly run: AiRunRecord;
   readonly observing: boolean;
+  readonly refresh: AiRunRefreshAction;
   readonly context: ReactNode;
 }) {
   const detailStatus = settlementLabel(run.settlementStatus) ?? (
@@ -231,7 +265,7 @@ export function RunDetailView({
         </p>
       </RunDetailHeading>
       {context}
-      <RunStateSummary run={run} />
+      <RunStateSummary run={run} refresh={observing ? undefined : refresh} />
       {run.featureId === "mail" && run.status === "succeeded" && run.settlementStatus === "settled" && run.result !== null ? (
         <Link
           className="ai-results-edit-link"

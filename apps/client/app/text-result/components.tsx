@@ -1,4 +1,4 @@
-import { textResultView, type TextResultSection } from "./model.js";
+import { textResultView, type TextResultSection } from "@minori/contracts";
 
 export function TextResultSections({ sections }: { readonly sections: readonly TextResultSection[] }) {
   return (

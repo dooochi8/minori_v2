@@ -98,7 +98,7 @@ node -v
 
 切り替えはそのシェルの中だけで効く。コマンドごとに新しいシェルが始まる環境では、毎回同じ手順の最後を `nvm use 24` にして先に実行する。
 
-`pnpm verify` と `pnpm test:root` は最初に `pnpm check:history` で履歴を確かめる。浅いクローン（`git rev-parse --is-shallow-repository` が `true`）では Phase 0 証跡の試験が基点の祖先関係を検証できないため、lint や試験より前に止まり `git fetch --unshallow` を案内する。案内どおり完全履歴を取得してから再実行する。試験は skip しない。CI は Root tests の job だけ `fetch-depth: 0` で完全履歴を取得する。
+`pnpm verify` と `pnpm test:root` は最初に `pnpm check:history` で履歴を確かめる。浅いクローン（`git rev-parse --is-shallow-repository` が `true`）では Phase 0 証跡の試験が基点の祖先関係を検証できないため、lint や試験より前に止まり `git fetch --unshallow` を案内する。案内どおり完全履歴を取得してから再実行する。試験は skip しない。CI は Root tests を回す `Lint, typecheck, root tests, and build` の job だけ `fetch-depth: 0` で完全履歴を取得する。
 
 ### push 前の検査
 

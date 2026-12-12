@@ -13,7 +13,7 @@ import {
   decodeAiRunHistoryCursor,
 } from "../dist/transport/ai-runs/history-cursor.js";
 
-const MIGRATIONS = ["0009_magenta_adam_destine.sql", "0024_ai-run-history-preferences.sql"];
+const MIGRATIONS = ["0009_magenta_adam_destine.sql", "0028_ai-run-history-preferences.sql"];
 
 async function createDatabase(t) {
   const name = `ai-history-${crypto.randomUUID()}`;

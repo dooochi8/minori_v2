@@ -4,9 +4,9 @@ import {
   type ProviderCostQuote,
   type ProviderUsageResult,
 } from "../usage/index.js";
-import { IMAGE_GENERATION_POLICY } from "@minori/contracts";
+import { IMAGE_GENERATION_POLICY, isTextRunFeatureId } from "@minori/contracts";
 
-import { executeTextFeature, isTextRunFeatureId } from "./text-executor.js";
+import { executeTextFeature } from "./text-executor.js";
 import { executeNurie } from "./nurie-run.js";
 import { executeIllust } from "./illust-run.js";
 import { storeGeneratedImage } from "./image-artifact.js";

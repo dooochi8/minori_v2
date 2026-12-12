@@ -9,7 +9,7 @@ import { createDurableAiRunHistoryRepository } from "../dist/transport/ai-runs/d
 import { createDurableAiRunHistoryEntryRepository } from "../dist/transport/ai-runs/durable-history-entry.js";
 import { parseAiRunHistoryEntryChange } from "@minori/contracts";
 
-const MIGRATIONS = ["0009_magenta_adam_destine.sql", "0024_ai-run-history-preferences.sql"];
+const MIGRATIONS = ["0009_magenta_adam_destine.sql", "0028_ai-run-history-preferences.sql"];
 const NO_FILTER = { feature: null, from: null, to: null, archived: false };
 const ARCHIVED = { ...NO_FILTER, archived: true };
 const NOW = "2026-12-12T00:00:00.000Z";

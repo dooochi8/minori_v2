@@ -35,6 +35,7 @@ export const AI_RUN_FEATURE_IDS = [
   "nurie",
   "illust",
   "youroku",
+  "geki",
 ] as const;
 export type AiRunFeatureId = (typeof AI_RUN_FEATURE_IDS)[number];
 
@@ -100,6 +101,12 @@ export const AI_RUN_STATUSES = [
   "cancelled",
 ] as const;
 export type AiRunStatus = (typeof AI_RUN_STATUSES)[number];
+
+export type AiRunTerminalStatus = "succeeded" | "failed" | "cancelled";
+
+export function isTerminalAiRunStatus(status: AiRunStatus): status is AiRunTerminalStatus {
+  return status === "succeeded" || status === "failed" || status === "cancelled";
+}
 
 export const AI_RUN_SETTLEMENT_STATUSES = [
   "not_started",
@@ -617,7 +624,7 @@ async function consumeSse(
         }
         lastSequence = event.sequence;
         onEvent?.(event);
-        if (event.status === "succeeded" || event.status === "failed" || event.status === "cancelled") {
+        if (isTerminalAiRunStatus(event.status)) {
           return { kind: "terminal", lastSequence };
         }
         separator = buffer.indexOf("\n\n");

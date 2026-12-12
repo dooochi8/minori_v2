@@ -30,6 +30,10 @@ export function identifier(name: string): SqlFragment {
   return { text: name, bindings: [] };
 }
 
+export function staticSql(text: string): SqlFragment {
+  return { text, bindings: [] };
+}
+
 export function joinSql(fragments: readonly SqlFragment[], separator: string): SqlFragment {
   return {
     text: fragments.map((fragment) => fragment.text).join(separator),

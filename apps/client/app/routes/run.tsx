@@ -4,7 +4,6 @@ import "../ai-results/results.css";
 import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
-import { shellGardenStatus } from "../garden-model";
 import { AiResultMessage, RunDetailHeading, RunDetailView } from "../ai-results/components";
 import { resolveRunDetailGarden } from "../ai-results/detail-garden";
 import { useAiRunDetail, type AiRunPageError } from "../ai-results/hooks";
@@ -77,7 +76,7 @@ export default function Run() {
     <AppFrame
       active="runs"
       user={session.state.session.user}
-      gardenStatus={shellGardenStatus(gardens.state)}
+      gardenState={gardens.state}
       onUserAction={session.recordActivity}
     >
       <div className="ai-results-page">
@@ -111,7 +110,12 @@ export default function Run() {
         ) : detail.state.kind === "error" ? (
           <DetailErrorMessage reason={detail.state.reason} onRetry={detail.refresh} />
         ) : (
-          <RunDetailView run={detail.state.run} observing={detail.state.observing} context={gardenContext} />
+          <RunDetailView
+            run={detail.state.run}
+            observing={detail.state.observing}
+            refresh={{ onRefresh: detail.refresh, refreshing: detail.state.refreshing }}
+            context={gardenContext}
+          />
         )}
       </div>
     </AppFrame>

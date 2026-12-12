@@ -77,14 +77,14 @@ export function localApiConfig(config, { webOrigin, assetsDirectory, syntheticEn
 }
 
 export const SYNTHETIC_PROVIDER = Object.freeze({ providerId: "verify-app-synthetic", modelIdPrefix: "synthetic-" });
-export const SYNTHETIC_FEATURES = Object.freeze(["mail", "seisaku", "youroku"]);
+export const SYNTHETIC_FEATURES = Object.freeze(["mail", "seisaku", "youroku", "geki"]);
 export const OUTBOX_KINDS = Object.freeze(["verification", "invitation"]);
 
 export function syntheticEntrySource({ root = repositoryRoot } = {}) {
   const module = (relative) => JSON.stringify(path.join(root, relative));
   return `import { createApp } from ${module("apps/api/src/index.ts")};
 import { runLocalAiDispatchWorker } from ${module("apps/api/src/domain/ai/dispatch-worker.ts")};
-import { MAIL_REPLY_FIXTURES, SEISAKU_FIXTURES, YOUROKU_FIXTURES, parseMailInput, parseSeisakuInput, parseYourokuInput, publishFeatures } from ${module("packages/contracts/dist/index.js")};
+import { GEKI_FIXTURES, MAIL_REPLY_FIXTURES, SEISAKU_FIXTURES, YOUROKU_FIXTURES, parseGekiInput, parseMailInput, parseSeisakuInput, parseYourokuInput, publishFeatures } from ${module("packages/contracts/dist/index.js")};
 
 const PROVIDER_ID = ${JSON.stringify(SYNTHETIC_PROVIDER.providerId)};
 const MODEL_ID_PREFIX = ${JSON.stringify(SYNTHETIC_PROVIDER.modelIdPrefix)};
@@ -92,6 +92,7 @@ const FEATURES = {
   mail: { output: MAIL_REPLY_FIXTURES[0].draft, validateInput: (input) => parseMailInput(input).kind === "accepted" },
   seisaku: { output: SEISAKU_FIXTURES[0].draft, validateInput: (input) => parseSeisakuInput(input).kind === "accepted" },
   youroku: { output: YOUROKU_FIXTURES[0].draft, validateInput: (input) => parseYourokuInput(input).kind === "accepted" },
+  geki: { output: GEKI_FIXTURES[0].draft, validateInput: (input) => parseGekiInput(input).kind === "accepted" },
 };
 const featureOf = (modelId) => FEATURES[modelId.slice(MODEL_ID_PREFIX.length)];
 const DISPATCH_BATCH = 10;
@@ -166,6 +167,12 @@ export function outboxQuery(kind, recipient) {
   if (!OUTBOX_KINDS.includes(kind)) throw new Error(`受信箱の種類は ${OUTBOX_KINDS.join(" / ")} のいずれか: ${kind}`);
   return `SELECT url FROM verify_app_outbox WHERE kind = ${sqlString(kind)} AND recipient = ${sqlString(recipient)} ORDER BY created_at_ms DESC, rowid DESC LIMIT 1;`;
 }
+
+export function accountQuery(email) {
+  return `SELECT COUNT(*) AS accounts FROM user WHERE email = ${sqlString(email)};`;
+}
+
+export const AUTH_RATE_LIMIT_RESET = "DELETE FROM auth_rate_limit_counters;";
 
 export function parseD1Json(stdout) {
   const parsed = JSON.parse(stdout);
@@ -460,20 +467,36 @@ async function currentConsentVersions() {
   return contracts.CURRENT_CONSENT_VERSIONS;
 }
 
+function countAccounts(run, statements) {
+  const accounts = parseD1Json(executeD1(run, statements.join(" "), { json: true })).at(-1)?.accounts;
+  if (!Number.isInteger(accounts)) throw new Error(`ローカルD1から利用者の件数を読めない: ${JSON.stringify(accounts)}`);
+  return accounts;
+}
+
+export function normalizeEmail(email) {
+  if (typeof email !== "string" || email.trim() === "") throw new Error("--email にはメールアドレスを書く");
+  return email.trim().toLowerCase();
+}
+
 async function createAccount(run, options) {
-  const email = options.email ?? `verify-${randomUUID()}@example.invalid`;
+  const email = normalizeEmail(options.email ?? `verify-${randomUUID()}@example.invalid`);
+  if (options.email !== undefined && countAccounts(run, [accountQuery(email)]) !== 0) {
+    throw new Error(`${email} は既に登録されている。seed は新しい利用者だけを作る。`);
+  }
   const password = options.password ?? `verify-only-${randomBytes(6).toString("hex")}`;
   const name = options.name ?? "検証ユーザー";
   const response = await fetch(`${run.apiOrigin}/api/auth/sign-up/email`, {
     method: "POST",
-    headers: { "content-type": "application/json", origin: run.webOrigin },
+    headers: { "content-type": "application/json", origin: run.webOrigin, connection: "close" },
     body: JSON.stringify({ name, email, password, consents: await currentConsentVersions() }),
   });
   if (response.status !== 202 && response.status !== 200) {
     throw new Error(`登録APIが ${response.status} を返した: ${await response.text()}`);
   }
   const verified = options.verified === true;
-  if (verified) executeD1(run, seedStatements({ email, verified, garden: null }).join(" "));
+  if (countAccounts(run, [...seedStatements({ email, verified, garden: null }), accountQuery(email)]) !== 1) {
+    throw new Error(`登録APIが ${response.status} を返したが ${email} が作られていない。登録APIは回数制限の超過や入力の拒否でも 202 を返す。API のログを見る。`);
+  }
   const garden = typeof options.garden === "string" ? addGarden(run, email, { garden: options.garden, role: options.role ?? "owner" }) : null;
   return { email, password, name, verified, garden };
 }
@@ -609,17 +632,19 @@ async function runScenario(name, options) {
     await page.getByText("ログイン中", { exact: true }).waitFor();
   };
   const account = (selector) => {
-    const found = run.seeded.filter((record) => selector === undefined || selector === true || record.email === selector);
+    const found = run.seeded.filter((record) => selector === undefined || selector === true || record.email === normalizeEmail(selector));
     if (found.length === 0) throw new Error("seed-user で作った利用者がいない");
     return found.at(-1);
   };
 
   try {
+    executeD1(run, AUTH_RATE_LIMIT_RESET);
     const outbox = (kind, recipient) => latestOutboxUrl(run, kind, recipient);
     const seed = (seedOptions) => createAccount(run, seedOptions);
     const joinGarden = (member, gardenOptions) => addGarden(run, member.email, gardenOptions);
     const addMember = (member, garden, role) => addMembership(run, member.email, { organizationId: garden.organizationId, name: garden.name, role });
-    await scenario.default({ page, context, run, step, login, logout, registerVerified, account, outbox, seed, joinGarden, addMember, options, expect: assertion });
+    const grantOperator = (user) => executeD1(run, `INSERT INTO platform_operators (user_id, created_at_ms) SELECT id, ${Date.now()} FROM user WHERE email = ${sqlString(user.email)};`);
+    await scenario.default({ page, context, run, step, login, logout, registerVerified, account, outbox, seed, joinGarden, addMember, grantOperator, options, expect: assertion });
   } catch (error) {
     result.status = "failed";
     result.error = error.stack ?? String(error);

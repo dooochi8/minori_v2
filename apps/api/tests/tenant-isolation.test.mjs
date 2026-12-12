@@ -55,9 +55,18 @@ const exemptRoutes = new Map([
   ["POST /api/auth/session/activity", "本人のセッション"],
   ["POST /api/auth/revoke-all", "本人のセッション"],
   ["POST /api/auth/sign-out", "本人のセッション"],
+  ["GET /api/auth/two-factor/status", "本人の2段階認証の状態"],
+  ["POST /api/auth/two-factor/enable", "本人の2段階認証の設定（再認証つき）"],
+  ["POST /api/auth/two-factor/confirm", "本人の2段階認証の設定"],
+  ["POST /api/auth/two-factor/disable", "本人の2段階認証の解除（再認証つき）"],
+  ["POST /api/auth/two-factor/verify-totp", "本人のログインの2段階目"],
+  ["POST /api/auth/two-factor/verify-recovery-code", "本人のログインの2段階目"],
   ["GET /api/v1/consents", "本人の同意だけを返す（他人の同意の取消は consents/:consentId/withdraw の行で試す）"],
   ["POST /api/v1/consents", "本人の同意を記録する"],
+  ["GET /api/v1/user-preferences/home-apps", "本人のホームのお気に入りだけを返す。園に結び付かない（他人の設定を読めないことは home-app-preferences.test.mjs で試す）"],
+  ["PUT /api/v1/user-preferences/home-apps", "本人のホームのお気に入りだけを書き換える。園に結び付かない（他人の設定を書けないことは home-app-preferences.test.mjs で試す）"],
   ["GET /api/v1/features", "園に結び付かない公開の機能一覧"],
+  ["GET /api/v1/ops/overview", "運営者表の本人だけが読む運営画面。園の owner・admin・一般には 404（ops-overview.test.mjs と T-LOG-01 で試す）"],
 ]);
 
 const orgHeader = (organizationId) => ({ "x-minori-organization-id": organizationId });
@@ -200,6 +209,14 @@ const tenantRoutes = [
   {
     route: "DELETE /api/v1/shared-artifacts/:shareId", actor: "owner", expect: "denied", organizationByHeader: true, consumesSharedResource: true,
     request: (resources, key) => ({ path: `/shared-artifacts/${resources.shareId}`, key, body: {} }),
+  },
+  {
+    route: "POST /api/v1/exports", actor: "owner", expect: "denied", replayKey: "seed-export-create-0001",
+    request: (resources, key) => ({ path: "/exports", key, body: { organization_id: gardenB, scope: "organization_management", format: "json" } }),
+  },
+  {
+    route: "GET /api/v1/exports/:exportId", actor: "owner", expect: "denied",
+    request: (resources) => ({ path: `/exports/${resources.exportId}` }),
   },
   {
     route: "DELETE /api/v1/invitations/:invitationId", actor: "owner", expect: "denied", consumesSharedResource: true,
@@ -429,14 +446,17 @@ async function seedGardens(fixture) {
   const pendingFileId = await uploadReadyFile(fixture, ownerB, base, "seed-upload-pending-0001");
   const documents = await createDocuments(fixture, ownerB, base, "seed");
   const memberConsents = await expectJson(await fixture.call(`${apiPrefix}/consents`, { cookie: memberB.cookie }), 200, "園B member の同意");
+  const exportId = (await expectJson(await fixture.call(`${apiPrefix}/exports`, {
+    cookie: ownerB.cookie, key: "seed-export-create-0001", body: { organization_id: gardenB, scope: "organization_management", format: "json" },
+  }), 202, "園B の書き出し")).id;
 
   const resources = {
-    ...base, ...documents, fileId, pendingFileId, memberMembershipId, memberConsentId: memberConsents.consents[0].id,
+    ...base, ...documents, fileId, pendingFileId, memberMembershipId, exportId, memberConsentId: memberConsents.consents[0].id,
     resendInvitationId: resendInvitation.id, acceptInvitationId: acceptInvitation.id, acceptInvitationToken,
   };
   const gardenBValues = [marker, ownerB.email, memberB.email, inviteeB.email, "tenant-b-pending@example.test", `${gardenB} 表示名`];
   const gardenBIds = [gardenB, ownerB.userId, memberB.userId, inviteeB.userId, fileId, pendingFileId, memberMembershipId,
-    resources.memberConsentId, resendInvitation.id, acceptInvitation.id, documents.runId, documents.queuedRunId, documents.artifactId, documents.draftId, documents.shareId];
+    resources.memberConsentId, resendInvitation.id, acceptInvitation.id, documents.runId, documents.queuedRunId, documents.artifactId, documents.draftId, documents.shareId, exportId];
   return { actorA, actors: { owner: ownerB, member: memberB, invitee: inviteeB }, resources, gardenBValues, gardenBIds };
 }
 

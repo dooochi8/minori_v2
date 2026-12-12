@@ -48,3 +48,9 @@ export async function readBoundedJson(request: Request, maxBytes: number): Promi
   if (body.kind === "absent") throw new Error(request.body === null ? "AUTH_BODY_INVALID" : "AUTH_BODY_EMPTY");
   return body.value;
 }
+
+const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{15,127}$/u;
+
+export function hasIdempotencyKeyShape(value: string | undefined): boolean {
+  return IDEMPOTENCY_KEY_PATTERN.test(value ?? "");
+}

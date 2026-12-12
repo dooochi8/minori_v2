@@ -27,7 +27,7 @@ test("Result本文は確定GETを正本にし、SSE本文やStorageへ保存し�
   assert.match(model, /candidate\.runId === expectedRunId/u);
   assert.doesNotMatch(model, /localStorage|sessionStorage|indexedDB/u);
   assert.doesNotMatch(hooks, /localStorage|sessionStorage|indexedDB/u);
-  assert.match(components, /content=\{run\.result\.content\}/u);
+  assert.match(components, /content=\{result\.content\}/u);
 });
 
 test("画面は認証・bounded履歴のエラー状態と、狭幅・focus・reduced-motionを持つ", () => {
@@ -60,7 +60,7 @@ test("409再同期の認証更新は一層だけで行う", () => {
   assert.doesNotMatch(hooks.slice(reSyncStart, reSyncEnd), /onUnauthorized/u);
   assert.match(
     hooks,
-    /const synced = await reSync\(\);[\s\S]*?synced === "unauthorized"[\s\S]*?onUnauthorized/u,
+    /const synced = await reSync\(false\);[\s\S]*?synced === "unauthorized"[\s\S]*?onUnauthorized/u,
   );
 });
 

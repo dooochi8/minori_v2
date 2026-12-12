@@ -312,7 +312,8 @@
 .ai-results-history__link:focus-visible,
 .ai-results-edit-link:focus-visible,
 .ai-results-more:focus-visible,
-.ai-results-message__body button:focus-visible {
+.ai-results-message__body button:focus-visible,
+.ai-results-message > button.ai-results-message__action:focus-visible {
   outline: 0.2rem solid var(--app-focus);
   outline-offset: 0.2rem;
 }
