@@ -460,10 +460,6 @@ async function currentConsentVersions() {
   return contracts.CURRENT_CONSENT_VERSIONS;
 }
 
-function resetAuthRateLimits(run) {
-  executeD1(run, "DELETE FROM auth_rate_limit_counters;");
-}
-
 async function createAccount(run, options) {
   const email = options.email ?? `verify-${randomUUID()}@example.invalid`;
   const password = options.password ?? `verify-only-${randomBytes(6).toString("hex")}`;
@@ -476,7 +472,6 @@ async function createAccount(run, options) {
   if (response.status !== 202 && response.status !== 200) {
     throw new Error(`登録APIが ${response.status} を返した: ${await response.text()}`);
   }
-  resetAuthRateLimits(run);
   const verified = options.verified === true;
   if (verified) executeD1(run, seedStatements({ email, verified, garden: null }).join(" "));
   const garden = typeof options.garden === "string" ? addGarden(run, email, { garden: options.garden, role: options.role ?? "owner" }) : null;
