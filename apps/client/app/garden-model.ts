@@ -62,9 +62,16 @@ export function shellGardenStatus(
   }
 }
 
+const MANAGER_ROLES: readonly GardenRole[] = ["owner", "admin"];
+
 export function canManageAnyGarden(state: GardenState): boolean {
-  return state.kind === "ready" &&
-    state.gardens.some((garden) => garden.role === "owner" || garden.role === "admin");
+  return state.kind === "ready" && state.gardens.some((garden) => MANAGER_ROLES.includes(garden.role));
+}
+
+export function selectedOwnedGarden(state: GardenState): GardenSummary | undefined {
+  if (state.kind !== "ready") return undefined;
+  const selected = state.gardens.find((garden) => garden.id === state.selectedGardenId);
+  return selected?.role === "owner" ? selected : undefined;
 }
 
 export const GARDEN_FETCH_ERROR_MESSAGE =

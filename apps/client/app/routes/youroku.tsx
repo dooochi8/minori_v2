@@ -59,7 +59,7 @@ export default function Youroku() {
     <AppFrame
       active="home"
       user={user}
-      gardens={gardenState}
+      gardenState={gardenState}
       onUserAction={session.recordActivity}
     >
       <div className="youroku-compose-page">

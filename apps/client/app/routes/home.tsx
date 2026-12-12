@@ -53,7 +53,7 @@ export default function Home() {
     <AppFrame
       active="home"
       user={session.state.session.user}
-      gardens={gardens.state}
+      gardenState={gardens.state}
       onUserAction={session.recordActivity}
     >
       <section className="home-hero" aria-labelledby="home-title">

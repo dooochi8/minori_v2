@@ -13,9 +13,12 @@ const { createElement } = await import("../apps/client/node_modules/react/index.
 const { renderToStaticMarkup } = await import("../apps/client/node_modules/react-dom/server.node.js");
 const { MemoryRouter } = await import(new URL(reactRouterEntry, reactRouterPackage).href);
 const { AppFrame } = await import("../apps/client/dist/types/app/app-shell.js");
-const { canManageAnyGarden } = await import("../apps/client/dist/types/app/garden-model.js");
 
-const user = { name: "保育 花子", email: "hanako@example.test" };
+let userSequence = 0;
+function newUser() {
+  userSequence += 1;
+  return { id: `user-${userSequence}`, name: "保育 花子", email: "hanako@example.test" };
+}
 
 function ready(...roles) {
   return {
@@ -25,11 +28,11 @@ function ready(...roles) {
   };
 }
 
-function render(gardens) {
+function render(gardenState, user = newUser()) {
   return renderToStaticMarkup(createElement(
     MemoryRouter,
     null,
-    createElement(AppFrame, { active: "home", user, gardens }, createElement("p", null, "本文")),
+    createElement(AppFrame, { active: "home", user, gardenState }, createElement("p", null, "本文")),
   ));
 }
 
@@ -52,23 +55,35 @@ test("園長か副管理者として所属する園があれば、ナビの「�
   }
 });
 
-test("園情報が確定するまでは、ナビの「園の管理」を出さない", () => {
-  for (const gardens of [
+test("初めて園情報を取得している間と取得に失敗したときは、ナビの「園の管理」を出さない", () => {
+  for (const gardenState of [
     { kind: "loading" },
-    { kind: "unconnected" },
-    { kind: "empty" },
     { kind: "failed", message: "取得できません" },
   ]) {
-    assert.equal(managementLinks(render(gardens)), 0, gardens.kind);
+    assert.equal(managementLinks(render(gardenState)), 0, gardenState.kind);
   }
 });
 
-test("園の管理権限は、所属する園のどれかで園長か副管理者のときだけ持つ", () => {
-  assert.equal(canManageAnyGarden(ready("member")), false);
-  assert.equal(canManageAnyGarden(ready("member", "member")), false);
-  assert.equal(canManageAnyGarden(ready("owner")), true);
-  assert.equal(canManageAnyGarden(ready("admin")), true);
-  assert.equal(canManageAnyGarden(ready("member", "admin")), true);
-  assert.equal(canManageAnyGarden({ kind: "loading" }), false);
-  assert.equal(canManageAnyGarden({ kind: "empty" }), false);
+test("園がない利用者には、ナビの「園の管理」を出さない", () => {
+  assert.equal(managementLinks(render({ kind: "empty" })), 0);
+});
+
+test("画面を移って園情報を取り直している間は、同じ利用者の直前の判定でナビの「園の管理」を出し分ける", () => {
+  const owner = newUser();
+  assert.equal(managementLinks(render(ready("owner"), owner)), 2);
+  assert.equal(managementLinks(render({ kind: "loading" }, owner)), 2);
+  assert.equal(managementLinks(render({ kind: "failed", message: "取得できません" }, owner)), 2);
+
+  const staff = newUser();
+  assert.equal(managementLinks(render(ready("member"), staff)), 0);
+  assert.equal(managementLinks(render({ kind: "loading" }, staff)), 0);
+
+  assert.equal(managementLinks(render({ kind: "loading" }, newUser())), 0);
+});
+
+test("役割が変わったら、次に園情報を取得した時点の判定に合わせる", () => {
+  const user = newUser();
+  assert.equal(managementLinks(render(ready("owner"), user)), 2);
+  assert.equal(managementLinks(render(ready("member"), user)), 0);
+  assert.equal(managementLinks(render({ kind: "loading" }, user)), 0);
 });

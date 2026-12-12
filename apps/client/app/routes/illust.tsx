@@ -61,7 +61,7 @@ export default function Illust() {
     <AppFrame
       active="home"
       user={user}
-      gardens={gardenState}
+      gardenState={gardenState}
       onUserAction={session.recordActivity}
     >
       <div className="illust-compose-page">

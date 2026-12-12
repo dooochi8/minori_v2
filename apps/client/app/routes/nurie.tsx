@@ -61,7 +61,7 @@ export default function Nurie() {
     <AppFrame
       active="home"
       user={user}
-      gardens={gardenState}
+      gardenState={gardenState}
       onUserAction={session.recordActivity}
     >
       <div className="nurie-compose-page">

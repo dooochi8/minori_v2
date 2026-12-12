@@ -44,7 +44,7 @@ export default function Runs() {
     <AppFrame
       active="runs"
       user={session.state.session.user}
-      gardens={gardens.state}
+      gardenState={gardens.state}
       onUserAction={session.recordActivity}
     >
       <div className="ai-results-page">

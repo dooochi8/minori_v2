@@ -265,9 +265,12 @@ export function parseNavigation(source) {
   const pattern = /<nav\b[^>]*aria-label="([^"]+)"[^>]*>([\s\S]*?)<\/nav>/gu;
   for (const [, name, body] of source.matchAll(pattern)) {
     const items = [];
+    let previousEnd = 0;
     for (const link of body.matchAll(/to="([^"]+)"[\s\S]*?>([\s\S]*?)<\/SessionActivityLink>/gu)) {
       const label = collapse(link[2].replace(/<span aria-hidden="true">[^<]*<\/span>/gu, "").replace(/<[^>]+>/gu, ""));
-      items.push({ label, to: link[1] });
+      const managersOnly = body.slice(previousEnd, link.index).replace(/<SessionActivityLink\s*$/u, "").trimEnd().endsWith("{canManageGarden ? (");
+      items.push(managersOnly ? { label, to: link[1], audience: "園長・副管理者のみ" } : { label, to: link[1] });
+      previousEnd = link.index + link[0].length;
     }
     navigations.push({ name, items });
   }
@@ -437,7 +440,7 @@ export function renderMarkdown(map) {
     "## ナビゲーション",
     "",
     ...map.navigation.flatMap((navigation) => [
-      `- ${navigation.name}: ${navigation.items.map((item) => `「${item.label}」→ \`${item.to}\``).join("、")}`,
+      `- ${navigation.name}: ${navigation.items.map((item) => `「${item.label}」→ \`${item.to}\`${item.audience ? `（${item.audience}）` : ""}`).join("、")}`,
     ]),
     "",
     "## Feature Manifest",

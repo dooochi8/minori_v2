@@ -315,7 +315,7 @@ export default function Members() {
     <AppFrame
       active="members"
       user={user}
-      gardens={gardens.state}
+      gardenState={gardens.state}
       onUserAction={session.recordActivity}
     >
       <div className="management-page">

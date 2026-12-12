@@ -40,7 +40,7 @@ export default function Shared() {
     <AppFrame
       active="shared"
       user={session.state.session.user}
-      gardens={gardens.state}
+      gardenState={gardens.state}
       onUserAction={session.recordActivity}
     >
       <div className="ai-results-page">

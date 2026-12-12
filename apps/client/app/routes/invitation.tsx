@@ -153,7 +153,7 @@ export default function Invitation() {
     <AppFrame
       active="invitation"
       user={user}
-      gardens={gardens.state}
+      gardenState={gardens.state}
       onUserAction={session.recordActivity}
     >
       {token === null || invitationId.length === 0 ? (

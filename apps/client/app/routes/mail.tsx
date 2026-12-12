@@ -67,7 +67,7 @@ export default function Mail() {
     <AppFrame
       active={composeReturn.navigation}
       user={user}
-      gardens={gardens.state}
+      gardenState={gardens.state}
       onUserAction={session.recordActivity}
     >
       <div className="mail-compose-page">

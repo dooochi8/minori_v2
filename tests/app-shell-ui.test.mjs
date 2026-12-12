@@ -32,7 +32,8 @@ test("園の管理とAI結果へdesktop/mobile両方から移動できる", () =
   }
   assert.match(shell, /members: "園の管理"/u);
   assert.match(shell, /runs: "AI結果"/u);
-  assert.match(styles, /\.bottom-navigation\s*\{[^}]*grid-auto-columns: minmax\(0, 1fr\); grid-auto-flow: column;/u);
+  assert.match(styles, /\.bottom-navigation\s*\{[^}]*grid-auto-columns:\s*minmax\(0, 1fr\)/u);
+  assert.match(styles, /\.bottom-navigation\s*\{[^}]*grid-auto-flow:\s*column/u);
 });
 
 test("ログイン済みの/loginはホームへ進むリンクを主操作にし、ログアウトは副ボタンにする", () => {

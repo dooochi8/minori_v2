@@ -7,7 +7,8 @@ import {
   type SessionState,
 } from "./app-shell-model";
 import { ConsentGate } from "./consent/components";
-import { canManageAnyGarden, shellGardenStatus, type GardenState } from "./garden-model";
+import { shellGardenStatus, type GardenState } from "./garden-model";
+import { showsManagementNavigation } from "./management-navigation";
 import {
   getSharedOfflineDraftLifecycle,
   type OfflineDraftLifecycleTicket,
@@ -91,9 +92,9 @@ export function SessionEntry({ state, refresh }: SessionControls) {
 
 type AppFrameProps = {
   active: "home" | "members" | "runs" | "shared" | "settings" | "invitation";
-  user: { name: string; email: string };
+  user: { id: string; name: string; email: string };
   children: ReactNode;
-  gardens: GardenState;
+  gardenState: GardenState;
   onUserAction?: () => Promise<SessionActivityResult>;
 };
 
@@ -141,12 +142,12 @@ export function AppFrame({
   active,
   user,
   children,
-  gardens,
+  gardenState,
   onUserAction,
 }: AppFrameProps) {
-  const gardenStatus = shellGardenStatus(gardens);
+  const gardenStatus = shellGardenStatus(gardenState);
   const garden = GARDEN_STATUS_COPY[gardenStatus];
-  const canManageGarden = canManageAnyGarden(gardens);
+  const canManageGarden = showsManagementNavigation(user.id, gardenState);
   return (
     <div className="app-shell">
       <a className="skip-link" href="#main-content">本文へ移動</a>

@@ -13,6 +13,8 @@ import {
   fetchGardens,
   parseGardenResponse,
   selectGarden,
+  canManageAnyGarden,
+  selectedOwnedGarden,
   shellGardenStatus,
   toGardenState,
 } from "../apps/client/dist/types/app/garden-model.js";
@@ -146,10 +148,37 @@ test("園状態の変換はgarden-modelに一つあり、画面は園状態を�
   const shell = await readFile(new URL("../apps/client/app/app-shell.tsx", import.meta.url), "utf8");
   assert.match(model, /export function shellGardenStatus/u);
   assert.equal((model.match(/function shellGardenStatus/gu) ?? []).length, 1);
-  assert.match(shell, /shellGardenStatus\(gardens\)/u);
+  assert.match(shell, /shellGardenStatus\(/u);
   for (const source of sources) {
-    assert.match(source, /gardens=\{gardens\.state\}/u);
+    assert.match(source, /gardenState=\{/u);
     assert.doesNotMatch(source, /shellGardenStatus/u);
     assert.doesNotMatch(source, /kind === "loading" \? "unconnected"/u);
   }
+});
+
+function readyWith(...roles) {
+  return {
+    kind: "ready",
+    gardens: roles.map((role, index) => ({ id: `garden-${index}`, name: `園${index}`, slug: `garden-${index}`, role })),
+    selectedGardenId: "garden-0",
+  };
+}
+
+test("園の管理権限は、所属する園のどれかで園長か副管理者のときだけ持つ", () => {
+  assert.equal(canManageAnyGarden(readyWith("member")), false);
+  assert.equal(canManageAnyGarden(readyWith("member", "member")), false);
+  assert.equal(canManageAnyGarden(readyWith("owner")), true);
+  assert.equal(canManageAnyGarden(readyWith("admin")), true);
+  assert.equal(canManageAnyGarden(readyWith("member", "admin")), true);
+  assert.equal(canManageAnyGarden({ kind: "loading" }), false);
+  assert.equal(canManageAnyGarden({ kind: "empty" }), false);
+});
+
+test("保持期間を変えられる園は、選択中の園で園長のときだけ返す", () => {
+  assert.equal(selectedOwnedGarden(readyWith("owner"))?.id, "garden-0");
+  assert.equal(selectedOwnedGarden(readyWith("admin")), undefined);
+  assert.equal(selectedOwnedGarden(readyWith("member")), undefined);
+  assert.equal(selectedOwnedGarden(readyWith("member", "owner")), undefined);
+  assert.equal(selectedOwnedGarden({ ...readyWith("member", "owner"), selectedGardenId: "garden-1" })?.id, "garden-1");
+  assert.equal(selectedOwnedGarden({ kind: "loading" }), undefined);
 });

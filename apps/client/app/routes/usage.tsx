@@ -60,7 +60,7 @@ export default function Usage() {
     : undefined;
   return (
     <AppFrame active="settings" user={session.state.session.user}
-      gardens={gardens.state}
+      gardenState={gardens.state}
       onUserAction={session.recordActivity}>
       <div className="usage-page">
         <header className="settings-heading">

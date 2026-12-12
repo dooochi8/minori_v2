@@ -59,7 +59,7 @@ export default function Seisaku() {
     <AppFrame
       active="home"
       user={user}
-      gardens={gardenState}
+      gardenState={gardenState}
       onUserAction={session.recordActivity}
     >
       <div className="seisaku-compose-page">

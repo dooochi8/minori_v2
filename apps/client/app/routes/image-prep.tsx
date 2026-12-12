@@ -22,7 +22,7 @@ export default function ImagePrep() {
   const plainGarden = usePlainGardenChoice(gardens, location);
   if (session.state.kind !== "authenticated") return <SessionEntry state={session.state} refresh={session.refresh} />;
   return <AppFrame active="home" user={session.state.session.user}
-    gardens={gardens.state} onUserAction={session.recordActivity}>
+    gardenState={gardens.state} onUserAction={session.recordActivity}>
     <div className="file-upload-page">
       <header className="settings-heading">
         <BackLink destination="ホーム" />
