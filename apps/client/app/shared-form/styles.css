@@ -220,9 +220,13 @@
   resize: vertical;
 }
 
-.text-draft-editor textarea.text-draft-editor__single-line {
-  min-height: 0;
-  field-sizing: content;
+.text-draft-editor textarea.text-draft-editor__single-line { min-height: 6rem; }
+
+@supports (field-sizing: content) {
+  .text-draft-editor textarea.text-draft-editor__single-line {
+    min-height: 0;
+    field-sizing: content;
+  }
 }
 
 .text-draft-editor textarea:focus {
