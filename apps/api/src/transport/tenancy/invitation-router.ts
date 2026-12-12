@@ -239,6 +239,11 @@ function mapFailure(
         ...errorBody("INVITATION_CONFLICT", "招待の状態が変わったため処理できません。"),
         state: "accepted",
       }, 409);
+    case "already_invited":
+      return jsonResponse(context, {
+        ...errorBody("INVITATION_CONFLICT", "この宛先にはすでに受け入れ待ちの招待があります。"),
+        state: "already_invited",
+      }, 409);
     case "already_member":
       return jsonResponse(context, {
         ...errorBody("INVITATION_CONFLICT", "招待の状態が変わったため処理できません。"),

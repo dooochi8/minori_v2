@@ -5,7 +5,6 @@ import { HOME_APP_READINESS_LABEL, homeAiStatus } from "../home-ai-status";
 import { useFeatureAvailability } from "../feature-availability-hooks";
 import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
-import { shellGardenStatus } from "../garden-model";
 import { usePlainGardenChoice } from "../plain-garden-choice";
 import { useRef } from "react";
 import { Link, useLocation } from "react-router";
@@ -54,7 +53,7 @@ export default function Home() {
     <AppFrame
       active="home"
       user={session.state.session.user}
-      gardenStatus={shellGardenStatus(gardens.state)}
+      gardenState={gardens.state}
       onUserAction={session.recordActivity}
     >
       <section className="home-hero" aria-labelledby="home-title">

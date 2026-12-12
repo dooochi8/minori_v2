@@ -83,6 +83,7 @@ type InvitationFailureReason =
   | "invitation_expired"
   | "invitation_revoked"
   | "invitation_accepted"
+  | "already_invited"
   | "already_member"
   | "operation_conflict"
   | "rate_limited"
@@ -634,6 +635,36 @@ async function readExistingMember(
   return "member";
 }
 
+function expireLapsedPendingStatement(
+  database: D1Database,
+  organizationId: string,
+  email: string,
+  nowEpochMs: number,
+): D1PreparedStatement {
+  return database
+    .prepare(
+      `UPDATE tenant_invitations SET status = 'expired', updated_at_ms = ?
+       WHERE organization_id = ? AND recipient_email = ? AND status = 'pending' AND expires_at_ms <= ?`,
+    )
+    .bind(nowEpochMs, organizationId, email, nowEpochMs);
+}
+
+async function hasPendingInvitation(
+  database: D1Database,
+  organizationId: string,
+  email: string,
+): Promise<boolean> {
+  const row = await database
+    .prepare(
+      `SELECT id FROM tenant_invitations
+       WHERE organization_id = ? AND recipient_email = ? AND status = 'pending'
+       LIMIT 1`,
+    )
+    .bind(organizationId, email)
+    .first<{ id: string }>();
+  return row !== null;
+}
+
 async function latestDelivery(
   database: D1Database,
   invitationId: string,
@@ -679,15 +710,6 @@ export async function createInvitation(
   const existingMember = await readExistingMember(database, request.organizationId, email);
   if (existingMember === "invalid") return { ok: false, reason: "state_invalid" };
   if (existingMember === "member") return { ok: false, reason: "already_member" };
-  const existingInvitation = await database
-    .prepare(
-      `SELECT id, status FROM tenant_invitations
-       WHERE organization_id = ? AND recipient_email = ? AND status = 'pending'
-       LIMIT 1`,
-    )
-    .bind(request.organizationId, email)
-    .first<{ id: string; status: string }>();
-  if (existingInvitation !== null) return { ok: false, reason: "operation_conflict" };
 
   const invitationId = crypto.randomUUID();
   const token = randomToken();
@@ -705,6 +727,7 @@ export async function createInvitation(
         nowEpochMs,
         email,
       ),
+      expireLapsedPendingStatement(database, request.organizationId, email, nowEpochMs),
       database.prepare(
         `INSERT INTO tenant_invitations
          (id, organization_id, recipient_email, role, status, token_hash,
@@ -745,7 +768,11 @@ export async function createInvitation(
     if (retry !== null) {
       return replayOperation(database, retry, "create", retry.invitation_id, request.organizationId, request.actorUserId, payloadHash, nowEpochMs);
     }
-    return { ok: false, reason: "operation_conflict" };
+    const reauthorization = await authorizeManager(database, request, request.organizationId, nowEpochMs);
+    if (reauthorization !== null) return reauthorization;
+    return await hasPendingInvitation(database, request.organizationId, email)
+      ? { ok: false, reason: "already_invited" }
+      : { ok: false, reason: "operation_conflict" };
   }
 
   const invitation: InvitationRow = {
