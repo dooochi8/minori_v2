@@ -28,10 +28,10 @@ page.on("response", (response) => {
   responses.push((async () => { let captureError; const body = await response.json().catch((error) => { captureError = error.message; return null; }); if (captureError) { result.bodyCaptureErrors ??= []; result.bodyCaptureErrors.push({ path: url.pathname, error: captureError }); } result.http.push({ path: url.pathname, method: response.request().method(), status: response.status(), body }); })());
 });
 const heading = (name) => page.getByRole("heading", { name, exact: true }).waitFor({ timeout: 120000 });
-const editor = () => page.locator(".mail-compose-persistent").getByRole("region", { name: "下書きの編集と保存", exact: true });
+const editor = () => page.getByRole("region", { name: "下書きの編集と保存", exact: true });
 const field = (name) => editor().getByLabel(name, { exact: false });
 const values = async (expected) => {
-  await page.waitForFunction((value) => { const fields = document.querySelectorAll(".mail-compose-persistent textarea"); return fields[0]?.value === value.subject && fields[1]?.value === value.body; }, expected, { timeout: 120000 });
+  await page.waitForFunction((value) => { const fields = document.querySelectorAll("section[aria-label='下書きの編集と保存'] textarea"); return fields[0]?.value === value.subject && fields[1]?.value === value.body; }, expected, { timeout: 120000 });
 };
 const clipboard = async (expected) => {
   let text; const deadline = Date.now() + 120000;
@@ -123,14 +123,14 @@ try {
   await page.evaluate(() => navigator.clipboard.writeText("401ではコピーしない"));
   const pattern = `**/api/v1/drafts/${prior.draftId}`; let denied = false;
   const deny = async (route) => { if (denied || route.request().method() !== "GET") return route.continue(); denied = true; const response = await fetch(route.request().url(), { headers: { origin: prior.origin, "x-minori-organization-id": prior.gardenId } }); assert.equal(response.status, 401); result.actualDeniedHttp = { path: new URL(route.request().url()).pathname, status: response.status }; await context.clearCookies(); await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: await response.text() }); };
-  await context.route(pattern, deny); await editor().getByRole("button", { name: "本文をコピー", exact: true }).click(); await page.waitForFunction(() => document.querySelectorAll(".mail-compose-persistent").length === 0);
-  assert.equal(await page.locator(".mail-compose-persistent").count(), 0); await clipboard("401ではコピーしない"); await context.unroute(pattern, deny); note("actual-local-401-clears-editor-and-never-copies");
+  await context.route(pattern, deny); await editor().getByRole("button", { name: "本文をコピー", exact: true }).click(); await page.waitForFunction(() => document.querySelectorAll("section[aria-label='下書きの編集と保存']").length === 0);
+  assert.equal(await page.locator("section[aria-label='下書きの編集と保存']").count(), 0); await clipboard("401ではコピーしない"); await context.unroute(pattern, deny); note("actual-local-401-clears-editor-and-never-copies");
   await page.goto(prior.origin + "/login"); await page.getByLabel("メールアドレス", { exact: true }).fill("owner@example.test"); await page.getByLabel("パスワード", { exact: true }).fill("local-only-preview-password"); await page.getByRole("button", { name: "ログイン", exact: true }).click(); await heading("プレビュー園長さん");
   const titles = { empty: "返信文面は空の結果でした", refused: "返信文面の作成が拒否されました", failed: "返信文面を作成できませんでした", unknown: "受付・処理結果を確認できません", "after-auth-failure": "受付・処理結果を確認できません" };
   for (const [kind, title] of Object.entries(titles)) {
     await page.goto(prior.origin + "/ai/mail"); await heading("返信の材料を入力"); await confirm(`fixture-${kind}`);
     await page.getByRole("button", { name: "返信文面を生成", exact: true }).click(); await heading(title); await settle();
-    assert.equal(await page.locator(".mail-compose-persistent").count(), 0);
+    assert.equal(await page.locator("section[aria-label='下書きの編集と保存']").count(), 0);
     const runId = new URL(page.url()).searchParams.get("runId");
     const posts = result.http.filter((event) => event.method === "POST" && /\/(ai-runs|regenerations)$/.test(event.path)).length;
     if (kind === "unknown" || kind === "after-auth-failure") {
