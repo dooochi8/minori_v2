@@ -16,6 +16,7 @@
 | `settings` | `/settings` | 設定 \| minori | — | [settings-usage](../../.agents/skills/verify/features/settings-usage.md) |
 | `usage` | `/usage` | 利用状況 \| minori | — | [settings-usage](../../.agents/skills/verify/features/settings-usage.md) |
 | `members` | `/members` | 園の管理 \| minori | — | [garden-admin](../../.agents/skills/verify/features/garden-admin.md) |
+| `ops` | `/ops` | ページが見つかりません \| minori | — | [ops-console](../../.agents/skills/verify/features/ops-console.md) |
 | `invitation` | `/invitation/:invitationId` | 園への招待 \| minori | — | [garden-admin](../../.agents/skills/verify/features/garden-admin.md) |
 | `mail` | `/ai/mail` | メール返信 \| minori | `mail` | [ai-compose](../../.agents/skills/verify/features/ai-compose.md) |
 | `seisaku` | `/ai/seisaku` | 製作レシピ \| minori | `seisaku` | [ai-compose](../../.agents/skills/verify/features/ai-compose.md) |
@@ -133,6 +134,19 @@
 - ラベル: `さんの役割`、`招待先メールアドレス`、`付与する役割`
 - aria-label: —
 - リンク先: —
+
+### `ops` — ページが見つかりません | minori
+
+- パス: `/ops`
+- 説明: —
+- モジュール: `apps/client/app/routes/ops.tsx`
+- 専用部品: `apps/client/app/ops/overview.tsx`
+- 共通部品: `apps/client/app/ai-results/components.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/image-generation/components.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/route-fallback.tsx`、`apps/client/app/text-result/components.tsx`
+- 見出し: `エラー分類（ ）`、`ユーザーと所属`、`運営`、`運営画面の情報を取得できません`、`園`、`監査ログ`
+- ボタン: `もう一度取得する`、`最新の情報を取得`
+- ラベル: —
+- aria-label: —
+- リンク先: `/`
 
 ### `invitation` — 園への招待 | minori
 
@@ -321,13 +335,13 @@
 - パス: `/*`
 - 説明: —
 - モジュール: `apps/client/app/routes/not-found.tsx`
-- 専用部品: `apps/client/app/route-fallback.tsx`
-- 共通部品: `apps/client/app/phrase-text.tsx`
+- 専用部品: —
+- 共通部品: `apps/client/app/phrase-text.tsx`、`apps/client/app/route-fallback.tsx`
 - 見出し: —
 - ボタン: —
 - ラベル: —
 - aria-label: —
-- リンク先: `/`
+- リンク先: —
 
 ### `shared-form` — 共通フォーム | minori
 
@@ -347,7 +361,7 @@
 
 ### `apps/client/app/ai-results/components.tsx`
 
-- 使う画面: `illust`、`nurie`、`run`、`runs`、`shared`、`shared-artifact`
+- 使う画面: `illust`、`nurie`、`ops`、`run`、`runs`、`shared`、`shared-artifact`
 - 見出し: `結果本文`
 - ボタン: —
 - ラベル: —
@@ -365,7 +379,7 @@
 
 ### `apps/client/app/back-link.tsx`
 
-- 使う画面: `geki`、`illust`、`image-prep`、`mail`、`nurie`、`run`、`runs`、`seisaku`、`shared`、`shared-artifact`、`shared-form`、`usage`、`youroku`
+- 使う画面: `geki`、`illust`、`image-prep`、`mail`、`nurie`、`ops`、`run`、`runs`、`seisaku`、`shared`、`shared-artifact`、`shared-form`、`usage`、`youroku`
 - 見出し: —
 - ボタン: —
 - ラベル: —
@@ -410,7 +424,7 @@
 
 ### `apps/client/app/image-generation/components.tsx`
 
-- 使う画面: `illust`、`nurie`、`run`、`runs`、`shared`、`shared-artifact`
+- 使う画面: `illust`、`nurie`、`ops`、`run`、`runs`、`shared`、`shared-artifact`
 - 見出し: —
 - ボタン: `画像を再読込`
 - ラベル: —
@@ -419,12 +433,21 @@
 
 ### `apps/client/app/phrase-text.tsx`
 
-- 使う画面: `geki`、`home`、`illust`、`image-prep`、`invitation`、`legal`、`login`、`mail`、`members`、`not-found`、`nurie`、`register`、`run`、`runs`、`seisaku`、`settings`、`shared`、`shared-artifact`、`shared-form`、`usage`、`verify-email`、`youroku`
+- 使う画面: `geki`、`home`、`illust`、`image-prep`、`invitation`、`legal`、`login`、`mail`、`members`、`not-found`、`nurie`、`ops`、`register`、`run`、`runs`、`seisaku`、`settings`、`shared`、`shared-artifact`、`shared-form`、`usage`、`verify-email`、`youroku`
 - 見出し: —
 - ボタン: —
 - ラベル: —
 - aria-label: —
 - リンク先: —
+
+### `apps/client/app/route-fallback.tsx`
+
+- 使う画面: `not-found`、`ops`
+- 見出し: —
+- ボタン: —
+- ラベル: —
+- aria-label: —
+- リンク先: `/`
 
 ### `apps/client/app/shared-artifacts/components.tsx`
 
@@ -446,7 +469,7 @@
 
 ### `apps/client/app/text-result/components.tsx`
 
-- 使う画面: `illust`、`nurie`、`run`、`runs`、`shared`、`shared-artifact`
+- 使う画面: `illust`、`nurie`、`ops`、`run`、`runs`、`shared`、`shared-artifact`
 - 見出し: —
 - ボタン: —
 - ラベル: —

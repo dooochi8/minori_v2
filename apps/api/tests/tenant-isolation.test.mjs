@@ -64,6 +64,7 @@ const exemptRoutes = new Map([
   ["GET /api/v1/consents", "本人の同意だけを返す（他人の同意の取消は consents/:consentId/withdraw の行で試す）"],
   ["POST /api/v1/consents", "本人の同意を記録する"],
   ["GET /api/v1/features", "園に結び付かない公開の機能一覧"],
+  ["GET /api/v1/ops/overview", "運営者表の本人だけが読む運営画面。園の owner・admin・一般には 404（ops-overview.test.mjs と T-LOG-01 で試す）"],
 ]);
 
 const orgHeader = (organizationId) => ({ "x-minori-organization-id": organizationId });
