@@ -15,6 +15,7 @@ export * from "./ops.js";
 export * from "./wire.js";
 export * from "./two-factor.js";
 export * from "./labels.js";
+export * from "./home-preferences.js";
 
 import { CURRENT_CONSENT_VERSIONS, isCurrentConsentVersions, type ConsentVersions } from "./consent.js";
 

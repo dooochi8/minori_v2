@@ -1249,3 +1249,12 @@ export const operatorAuditLogs = sqliteTable("operator_audit_logs", {
   check("operator_audit_logs_action", sql`${table.action} IN ('ops.overview.view')`),
   check("operator_audit_logs_created_at_ms", sql`typeof(${table.createdAtMs}) = 'integer' AND ${table.createdAtMs} >= 0`),
 ]);
+
+export const userPreferences = sqliteTable("user_preferences", {
+  userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  homeFavoriteAppIds: text("home_favorite_app_ids").notNull(),
+  updatedAt: text("updated_at").notNull(),
+}, (table) => [
+  check("user_preferences_home_favorites_json", sql`json_valid(${table.homeFavoriteAppIds}) AND json_type(${table.homeFavoriteAppIds}) = 'array'`),
+  check("user_preferences_updated_at", sql`length(${table.updatedAt}) = 24`),
+]);

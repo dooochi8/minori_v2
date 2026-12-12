@@ -46,6 +46,7 @@ import {
 import { CONSENT_REQUIRED_MESSAGE, createConsentGate } from "./transport/consent/gate.js";
 import { createConsentRouter } from "./transport/consent/router.js";
 import { createTextDocumentsRouter } from "./transport/content/router.js";
+import { createPreferencesRouter } from "./transport/preferences/router.js";
 import { readBoundedBody } from "./transport/request-body.js";
 import {
   authRequestFrom,
@@ -628,6 +629,7 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
   app.route("/api/v1", createUsageRouter(serviceBoundary));
   app.route("/api/v1", createExportRouter(serviceBoundary));
   app.route("/api/v1", createOpsRouter(serviceBoundary));
+  app.route("/api/v1", createPreferencesRouter(serviceBoundary));
   app.route("/api/v1", createInvitationRouter({
     ...services.invitations,
     ...serviceBoundary,

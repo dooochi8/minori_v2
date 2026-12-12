@@ -17,7 +17,9 @@
       "recipes": [
         ".agents/skills/verify/features/home-shell.md"
       ],
-      "components": [],
+      "components": [
+        "apps/client/app/home-favorites/components.tsx"
+      ],
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
@@ -31,6 +33,7 @@
           "使いたいサポートを選ぶ"
         ],
         "buttons": [
+          "お気に入り",
           "準備中"
         ],
         "labels": [],
