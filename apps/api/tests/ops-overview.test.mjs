@@ -122,6 +122,7 @@ test("運営者は園・ユーザーと所属・当月の原価・エラー分�
   await insertRun(fixture.database, { id: "run-refused", featureId: "youroku", createdAt: "2026-12-11T00:00:00.000Z", status: "succeeded", outcomeKind: "refused", outcomeCode: "unsafe_input" });
   await insertRun(fixture.database, { id: "run-completed", featureId: "mail", createdAt: "2026-12-11T00:00:00.000Z", status: "succeeded", outcomeKind: "completed", outcomeCode: null });
   await insertRun(fixture.database, { id: "run-last-month", featureId: "mail", createdAt: "2026-11-30T14:59:59.999Z", status: "failed", outcomeKind: "failed", outcomeCode: "temporary_failure" });
+  await insertRun(fixture.database, { id: "run-month-start", featureId: "youroku", createdAt: "2026-11-30T15:00:00.000Z", status: "succeeded", outcomeKind: "refused", outcomeCode: "unsafe_input" });
   await insertRun(fixture.database, { id: "run-next-month", featureId: "mail", createdAt: "2026-12-31T15:00:00.000Z", status: "failed", outcomeKind: "failed", outcomeCode: "temporary_failure" });
 
   const response = await fixture.call();
@@ -147,7 +148,7 @@ test("運営者は園・ユーザーと所属・当月の原価・エラー分�
   assert.ok(overview.users.every((user) => !("name" in user)));
   assert.deepEqual(overview.errors, [
     { feature_id: "mail", outcome_kind: "failed", outcome_code: "temporary_failure", count: 2 },
-    { feature_id: "youroku", outcome_kind: "refused", outcome_code: "unsafe_input", count: 1 },
+    { feature_id: "youroku", outcome_kind: "refused", outcome_code: "unsafe_input", count: 2 },
   ]);
   assert.equal(overview.errors_truncated, false);
   assert.equal(overview.skipped_rows, 0);
