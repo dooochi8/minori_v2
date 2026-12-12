@@ -52,11 +52,15 @@ test("運営画面は 404 を画面の 404 にし、ほかの失敗・別人の�
   assert.equal(ready.calls[0].init.cache, "no-store");
   assert.equal(ready.calls[0].init.credentials, "same-origin");
 
-  const notFound = respond(() => Response.json({ code: "NOT_FOUND", message: "ページが見つかりません。" }, { status: 404 }));
+  const notFoundResponse = Response.json({ code: "NOT_FOUND", message: "ページが見つかりません。" }, { status: 404 });
+  const notFound = respond(() => notFoundResponse);
   assert.deepEqual(await fetchOpsOverview("operator-a", new AbortController().signal, notFound.request), { kind: "not_found" });
+  assert.equal(notFoundResponse.bodyUsed, true);
 
-  const unavailable = respond(() => Response.json({ code: "OPS_UNAVAILABLE" }, { status: 503 }));
+  const unavailableResponse = Response.json({ code: "OPS_UNAVAILABLE" }, { status: 503 });
+  const unavailable = respond(() => unavailableResponse);
   assert.deepEqual(await fetchOpsOverview("operator-a", new AbortController().signal, unavailable.request), { kind: "unavailable" });
+  assert.equal(unavailableResponse.bodyUsed, true);
 
   const otherOperator = respond(() => Response.json(OVERVIEW));
   assert.deepEqual(await fetchOpsOverview("operator-b", new AbortController().signal, otherOperator.request), { kind: "unavailable" });

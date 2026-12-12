@@ -22,8 +22,10 @@ export async function fetchOpsOverview(
   const response = await request("/api/v1/ops/overview", {
     method: "GET", credentials: "same-origin", cache: "no-store", signal,
   });
-  if (response.status === 404) return { kind: "not_found" };
-  if (!response.ok) return { kind: "unavailable" };
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => undefined);
+    return { kind: response.status === 404 ? "not_found" : "unavailable" };
+  }
   const value = await readBoundedJson(response, OVERVIEW_LIMITS).catch(() => null);
   if (!isOpsOverview(value) || value.operator_user_id !== operatorUserId) return { kind: "unavailable" };
   return { kind: "ready", overview: value };
