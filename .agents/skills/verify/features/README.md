@@ -10,7 +10,7 @@
 - ローカルD1/R2はrun専用の使い捨て。メール配送は `unavailable`、実Provider・実費・remote環境には接続しない。
 - メール確認・招待の受け入れ・AI実行の成功は `launch --synthetic` で起動したrunで確かめる。確認メールと招待はrun専用のローカル受信箱（D1の `verify_app_outbox`）に書かれ、シナリオの `outbox(種類, 宛先)` で読む。合成Providerで実行できるのは `mail`・`seisaku`・`youroku`・`geki` で、画像の App（`nurie`・`illust`）と renraku は実行できない。外部への送信・実費は発生しない。
 - 確認済みの利用者と園は `seed-user --verified --garden <園名> --role <owner|admin|member>` で作る。これは前提データで、登録やメール確認の証跡にしない。
-- シナリオの中でも、`seed({ verified, garden, role })` で利用者を、`joinGarden(利用者, { garden, role })` でその利用者の別の園を作れる。run の既定の利用者（`account()` が返す人）には加えないので、ほかのシナリオに影響しない。同じ園に2人目を入れるときは `addMember(利用者, 園, 役割)` を使う（園は `seed` の戻り値の `garden`）。
+- シナリオの中でも、`seed({ verified, garden, role })` で利用者を、`joinGarden(利用者, { garden, role })` でその利用者の別の園を作れる。run の既定の利用者（`account()` が返す人）には加えないので、ほかのシナリオに影響しない。同じ園に2人目を入れるときは `addMember(利用者, 園, 役割)` を使う（園は `seed` の戻り値の `garden`）。運営画面の検証では `grantOperator(利用者)` でその利用者を運営者表に入れる。
 
 ## 操作の約束
 
@@ -43,6 +43,7 @@
 - [AI結果](./ai-results.md) 履歴、絞り込み、詳細。
 - [園の共有](./shared-artifacts.md) 共有物の一覧、公開範囲、詳細とコピー、作成者の解除。
 - [設定と利用状況](./settings-usage.md) プロフィール、テーマ、ログアウト、当月の利用状況、会話の保持期間の変更。
+- [運営画面](./ops-console.md) 運営者だけが見る園・ユーザーと所属・推定原価・エラー分類・監査ログ。運営者以外には404。
 
 ## シナリオ
 
@@ -92,5 +93,6 @@
 | `shared-artifacts-visibility` | shared-artifacts | `--synthetic`（シナリオが同じ園の owner と member を作る） | owner の「管理者に共有」と member の「園内に共有」、member の一覧にはサーバーが園全員の1件だけを返す、owner には2件、詳細は件名・本文の見出しでJSONや内部ID・AI結果へのリンクを出さない、「件名をコピー」、owner は他人の共有を解除できない、member の解除後も見出し「共有された成果物」と「← 園の共有へ戻る」が出て `shared` に戻れ、両者の一覧から消える |
 | `retention-change` | settings-usage | `--synthetic`（シナリオが同じ園の owner と member を作る） | owner が「会話の保持期間」で30日を選び「影響を確認する」→「この内容で変更を予約」で予約中の表示（現在は365日のまま）、member の設定には変更欄がなく `PATCH` は403、owner の「予約を取り消す」で取消 |
 | `data-export` | garden-admin | なし（シナリオが同じ園の owner・admin・member を作る） | member が `runs` の「自分の履歴を書き出す」で Markdown を保存（ファイル名と見出し）、owner が `members` の「園の管理データを書き出す」で JSON を保存（園名とメンバー3人）、admin には書き出しの欄がなく `POST /api/v1/exports` は403 |
+| `ops-overview` | ops-console | なし（シナリオが owner と運営者を作り、運営者は `grantOperator` で運営者表に入れる） | 未ログインと owner の `/ops` は「ページが見つかりません」で `GET /api/v1/ops/overview` は404、運営者は区域「園」「ユーザーと所属」・見出し「エラー分類」・区域「監査ログ」を見られ、「最新の情報を取得」で前回の閲覧の `ops.overview.view` が1行増える |
 | `ai-draft-editor-layout` | ai-compose | `--synthetic`（シナリオが自分の園の owner を作り、ほかのシナリオの履歴に生成を残さない） | mail・seisaku・youroku で生成した後、幅 1280・390・320px で「下書きの編集と保存」の左右と左の余白、見出し「下書き」の大きさが同じ画面の生成カード（「返信文面の生成」など）と揃い、各欄の「〇〇をコピー」と入力欄が6px以上離れ、操作ボタン（「版を保存」「コピー」「園内に共有」「管理者に共有」）同士はほかのカードのボタン列と同じ12px、件名・タイトル・時間の欄は短い値で高さ64px以下（1行）、長い値（改行入り）では欄が伸びて隠れない |
 | `ai-mail-privacy-hints` | ai-compose | 確認済み・園あり（`--synthetic` でも可） | 名前・電話番号・メールアドレスらしい入力で「確認へ進む」と、個人情報の確認に種類ごとの案内が伏せ字つきで出て（元の文字は見えない）、「確認して続ける」は押せる、確認の表示まで API への送信がない。日付・時刻・金額・年齢だけの入力では案内を出さず、今までの文言だけ |

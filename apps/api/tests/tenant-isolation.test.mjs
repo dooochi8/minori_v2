@@ -66,6 +66,7 @@ const exemptRoutes = new Map([
   ["GET /api/v1/user-preferences/home-apps", "本人のホームのお気に入りだけを返す。園に結び付かない（他人の設定を読めないことは home-app-preferences.test.mjs で試す）"],
   ["PUT /api/v1/user-preferences/home-apps", "本人のホームのお気に入りだけを書き換える。園に結び付かない（他人の設定を書けないことは home-app-preferences.test.mjs で試す）"],
   ["GET /api/v1/features", "園に結び付かない公開の機能一覧"],
+  ["GET /api/v1/ops/overview", "運営者表の本人だけが読む運営画面。園の owner・admin・一般には 404（ops-overview.test.mjs と T-LOG-01 で試す）"],
 ]);
 
 const orgHeader = (organizationId) => ({ "x-minori-organization-id": organizationId });

@@ -1,0 +1,16 @@
+.ops-page { width: min(100%, 80rem); margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+.ops-page h1 { margin: 0.5rem 0; color: var(--app-heading); }
+.ops-toolbar { margin: 1.5rem 0; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem; }
+.ops-toolbar .secondary-button { width: auto; margin: 0; padding: 0.65rem 1rem; }
+.ops-section { margin: 2.5rem 0; }
+.ops-section h2 { margin: 0 0 0.75rem; color: var(--app-heading); }
+.ops-note { color: var(--app-muted); font-size: 0.875rem; line-height: 1.7; overflow-wrap: anywhere; }
+.ops-message { margin: 1.5rem 0; padding: 1.25rem; border: 1px solid var(--app-line); border-radius: 1.1rem; background: var(--app-surface); line-height: 1.7; }
+.ops-table-scroll { overflow-x: auto; border: 1px solid var(--app-line); border-radius: 1rem; background: var(--app-surface); }
+.ops-table { width: 100%; border-collapse: collapse; font-size: 0.9375rem; }
+.ops-table th, .ops-table td { padding: 0.75rem 1rem; border-bottom: 1px solid var(--app-line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.ops-table thead th { color: var(--app-muted); font-size: 0.8125rem; font-weight: 700; background: var(--app-surface-soft); }
+.ops-table tbody tr:last-child th, .ops-table tbody tr:last-child td { border-bottom: 0; }
+.ops-table code { font-size: 0.8125rem; }
+.ops-number { font-family: var(--font-number); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ops-id { display: block; color: var(--app-muted); font-size: 0.75rem; font-weight: 400; overflow-wrap: anywhere; }

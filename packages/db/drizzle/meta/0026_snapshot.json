@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "92776e10-a9df-47fb-a125-445027e46fcf",
+  "id": "0690e79a-cb51-4e64-a845-c768a1bd7510",
   "prevId": "7b1b1b26-c0be-43b9-b362-6aca5da6d603",
   "tables": {
     "ai_attempts": {
@@ -925,6 +925,13 @@
             "updated_at"
           ],
           "isUnique": false
+        },
+        "ai_runs_created_at_idx": {
+          "name": "ai_runs_created_at_idx",
+          "columns": [
+            "created_at"
+          ],
+          "isUnique": false
         }
       },
       "foreignKeys": {},
@@ -1261,6 +1268,13 @@
         }
       },
       "indexes": {
+        "audit_logs_created_at_idx": {
+          "name": "audit_logs_created_at_idx",
+          "columns": [
+            "created_at_ms"
+          ],
+          "isUnique": false
+        },
         "audit_logs_organization_created_at_idx": {
           "name": "audit_logs_organization_created_at_idx",
           "columns": [
@@ -2502,6 +2516,65 @@
         }
       }
     },
+    "operator_audit_logs": {
+      "name": "operator_audit_logs",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "operator_user_id": {
+          "name": "operator_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "action": {
+          "name": "action",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at_ms": {
+          "name": "created_at_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "operator_audit_logs_created_at_idx": {
+          "name": "operator_audit_logs_created_at_idx",
+          "columns": [
+            "created_at_ms"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "operator_audit_logs_operator_user_id_nonempty": {
+          "name": "operator_audit_logs_operator_user_id_nonempty",
+          "value": "length(trim(\"operator_audit_logs\".\"operator_user_id\")) > 0"
+        },
+        "operator_audit_logs_action": {
+          "name": "operator_audit_logs_action",
+          "value": "\"operator_audit_logs\".\"action\" IN ('ops.overview.view')"
+        },
+        "operator_audit_logs_created_at_ms": {
+          "name": "operator_audit_logs_created_at_ms",
+          "value": "typeof(\"operator_audit_logs\".\"created_at_ms\") = 'integer' AND \"operator_audit_logs\".\"created_at_ms\" >= 0"
+        }
+      }
+    },
     "organization_retention_policies": {
       "name": "organization_retention_policies",
       "columns": {
@@ -2665,6 +2738,49 @@
         "organization_states_timestamps": {
           "name": "organization_states_timestamps",
           "value": "typeof(\"organization_states\".\"created_at_ms\") = 'integer' AND \"organization_states\".\"created_at_ms\" >= 0 AND typeof(\"organization_states\".\"updated_at_ms\") = 'integer' AND \"organization_states\".\"updated_at_ms\" >= \"organization_states\".\"created_at_ms\""
+        }
+      }
+    },
+    "platform_operators": {
+      "name": "platform_operators",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at_ms": {
+          "name": "created_at_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "platform_operators_user_id_user_id_fk": {
+          "name": "platform_operators_user_id_user_id_fk",
+          "tableFrom": "platform_operators",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "platform_operators_created_at_ms": {
+          "name": "platform_operators_created_at_ms",
+          "value": "typeof(\"platform_operators\".\"created_at_ms\") = 'integer' AND \"platform_operators\".\"created_at_ms\" >= 0"
         }
       }
     },
@@ -4617,60 +4733,6 @@
         "user_account_states_timestamps": {
           "name": "user_account_states_timestamps",
           "value": "typeof(\"user_account_states\".\"created_at_ms\") = 'integer' AND \"user_account_states\".\"created_at_ms\" >= 0 AND typeof(\"user_account_states\".\"updated_at_ms\") = 'integer' AND \"user_account_states\".\"updated_at_ms\" >= \"user_account_states\".\"created_at_ms\""
-        }
-      }
-    },
-    "user_preferences": {
-      "name": "user_preferences",
-      "columns": {
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "home_favorite_app_ids": {
-          "name": "home_favorite_app_ids",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "user_preferences_user_id_user_id_fk": {
-          "name": "user_preferences_user_id_user_id_fk",
-          "tableFrom": "user_preferences",
-          "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "user_preferences_home_favorites_json": {
-          "name": "user_preferences_home_favorites_json",
-          "value": "json_valid(\"user_preferences\".\"home_favorite_app_ids\") AND json_type(\"user_preferences\".\"home_favorite_app_ids\") = 'array'"
-        },
-        "user_preferences_updated_at": {
-          "name": "user_preferences_updated_at",
-          "value": "length(\"user_preferences\".\"updated_at\") = 24"
         }
       }
     },

@@ -45,8 +45,9 @@ test("上限内のUTF-8 JSONを返す", async () => {
   assert.deepEqual(value, { ok: true });
 });
 
-test("content-lengthが上限を超えると本文を読まずに指定エラーを投げる", async () => {
+test("content-lengthが上限を超えると本文を読まずに閉じ、指定エラーを投げる", async () => {
   let read = false;
+  let cancelReason = null;
   await assert.rejects(
     () => readBoundedJson({
       headers: { get: () => "5" },
@@ -55,11 +56,15 @@ test("content-lengthが上限を超えると本文を読まずに指定エラー
           read = true;
           throw new Error("read");
         },
+        async cancel(reason) {
+          cancelReason = reason;
+        },
       },
     }, limits),
     (error) => error instanceof Error && error.message === "TOO_LARGE",
   );
   assert.equal(read, false);
+  assert.equal(cancelReason, "TOO_LARGE");
 });
 
 test("content-lengthが上限と同じなら読み、本文が上限を超えたらcancelする", async () => {

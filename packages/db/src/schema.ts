@@ -42,6 +42,7 @@ export const auditLogs = sqliteTable(
       "audit_logs_target_pair",
       sql`(${table.targetType} IS NULL AND ${table.targetId} IS NULL) OR (${table.targetType} IS NOT NULL AND ${table.targetId} IS NOT NULL AND length(trim(${table.targetType})) > 0 AND length(trim(${table.targetId})) > 0)`,
     ),
+    index("audit_logs_created_at_idx").on(table.createdAtMs),
     index("audit_logs_organization_created_at_idx").on(
       table.organizationId,
       table.createdAtMs,
@@ -625,6 +626,7 @@ export const aiRuns = sqliteTable(
       table.organizationId,
       table.updatedAt,
     ),
+    index("ai_runs_created_at_idx").on(table.createdAt),
     check(
       "ai_runs_identifiers_nonempty",
       sql`length(trim(${table.id})) > 0 AND length(trim(${table.organizationId})) > 0 AND length(trim(${table.userId})) > 0 AND length(trim(${table.featureId})) > 0 AND length(trim(${table.operation})) > 0 AND length(trim(${table.idempotencyKey})) > 0 AND length(trim(${table.payloadFingerprint})) > 0 AND length(trim(${table.createdAt})) > 0 AND length(trim(${table.updatedAt})) > 0`,
@@ -1227,6 +1229,25 @@ export const twoFactorUsedCodes = sqliteTable("two_factor_used_codes", {
   primaryKey({ columns: [table.userId, table.codeDigest] }),
   check("two_factor_used_codes_digest", sql`length(${table.codeDigest}) = 64`),
   check("two_factor_used_codes_expiry", sql`typeof(${table.expiresAtMs}) = 'integer' AND ${table.expiresAtMs} > 0`),
+]);
+
+export const platformOperators = sqliteTable("platform_operators", {
+  userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  createdAtMs: integer("created_at_ms").notNull(),
+}, (table) => [
+  check("platform_operators_created_at_ms", sql`typeof(${table.createdAtMs}) = 'integer' AND ${table.createdAtMs} >= 0`),
+]);
+
+export const operatorAuditLogs = sqliteTable("operator_audit_logs", {
+  id: text("id").primaryKey(),
+  operatorUserId: text("operator_user_id").notNull(),
+  action: text("action").notNull(),
+  createdAtMs: integer("created_at_ms").notNull(),
+}, (table) => [
+  index("operator_audit_logs_created_at_idx").on(table.createdAtMs),
+  check("operator_audit_logs_operator_user_id_nonempty", sql`length(trim(${table.operatorUserId})) > 0`),
+  check("operator_audit_logs_action", sql`${table.action} IN ('ops.overview.view')`),
+  check("operator_audit_logs_created_at_ms", sql`typeof(${table.createdAtMs}) = 'integer' AND ${table.createdAtMs} >= 0`),
 ]);
 
 export const userPreferences = sqliteTable("user_preferences", {

@@ -8,6 +8,7 @@ export async function readBoundedJson(
 ): Promise<unknown> {
   const declaredLength = Number(response.headers.get("content-length"));
   if (Number.isFinite(declaredLength) && declaredLength > limits.maxBytes) {
+    await response.body?.cancel(limits.tooLargeError).catch(() => undefined);
     throw new Error(limits.tooLargeError);
   }
   if (!response.body) throw new Error(limits.missingBodyError);

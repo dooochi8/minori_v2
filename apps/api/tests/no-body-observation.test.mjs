@@ -13,7 +13,7 @@ const origin = "http://minori.test";
 const organizationId = "garden-log";
 const sessionCookieName = "better-auth.session_token";
 const challengeCookieName = "better-auth.two_factor";
-const sources = ["console", "request-url", "error-response", "sse", "audit-log"];
+const sources = ["console", "request-url", "error-response", "sse", "audit-log", "ops-response"];
 const syntheticR2Bindings = {
   FILE_UPLOAD_ACCOUNT_ID: "a".repeat(32),
   FILE_UPLOAD_BUCKET_NAME: "synthetic-local-files",
@@ -86,6 +86,9 @@ function createObservationLog(t) {
       const headers = [...response.headers].map(([key, value]) => `${key}: ${value}`).join("\n");
       entries.push({ source: "error-response", label: `${response.status} ${label}`, text: `${headers}\n${await response.clone().text()}` });
     },
+    async observeOpsResponse(label, response) {
+      entries.push({ source: "ops-response", label, text: await response.clone().text() });
+    },
     async observeEvents(label, response) {
       const text = await response.text();
       entries.push({ source: "sse", label, text });
@@ -155,9 +158,10 @@ async function createObservedFixture(t) {
   }
   async function observations() {
     const audit = await database.prepare("SELECT * FROM audit_logs").all();
+    const operatorAudit = await database.prepare("SELECT * FROM operator_audit_logs").all();
     return [
       ...log.entries,
-      ...audit.results.map((row) => ({ source: "audit-log", label: String(row.action), text: JSON.stringify(row) })),
+      ...[...audit.results, ...operatorAudit.results].map((row) => ({ source: "audit-log", label: String(row.action), text: JSON.stringify(row) })),
     ];
   }
   return { database, call, readEvents, register, observations, log, invitationDeliveries };
@@ -261,6 +265,19 @@ async function runAiWithRejections(fixture, owner, member, marker) {
   return completedRunId;
 }
 
+async function viewOpsOverview(fixture, member, operatorPassword) {
+  const operator = await fixture.register("t-log-01-operator@example.test", operatorPassword);
+  await fixture.database.prepare("INSERT INTO platform_operators (user_id, created_at_ms) VALUES (?, ?)").bind(operator.userId, Date.now()).run();
+  await expectRejected(fixture, 404, "/api/v1/ops/overview", { cookie: member.cookie });
+  const response = await fixture.call("/api/v1/ops/overview", { cookie: operator.cookie });
+  assert.equal(response.status, 200);
+  await fixture.log.observeOpsResponse("/api/v1/ops/overview", response);
+  const overview = await response.json();
+  assert.ok(overview.organizations.some((organization) => organization.id === organizationId));
+  assert.ok(overview.errors.some((group) => group.feature_id === "mail" && group.outcome_kind === "failed"));
+  return operator;
+}
+
 function cookiePair(response, name) {
   return response.headers.getSetCookie().map((header) => header.split(";")[0]).find((pair) => pair.startsWith(`${name}=`) && pair.length > name.length + 1);
 }
@@ -296,11 +313,12 @@ async function twoFactorWithRejections(fixture, password) {
 
 async function runObservedFlow(t) {
   const fixture = await createObservedFixture(t);
-  const randomParts = { body: crypto.randomUUID(), filename: crypto.randomUUID(), ownerPassword: crypto.randomUUID(), memberPassword: crypto.randomUUID(), twoFactorPassword: crypto.randomUUID() };
+  const randomParts = { body: crypto.randomUUID(), filename: crypto.randomUUID(), ownerPassword: crypto.randomUUID(), memberPassword: crypto.randomUUID(), operatorPassword: crypto.randomUUID(), twoFactorPassword: crypto.randomUUID() };
   const marker = `T-LOG-01本文目印-${randomParts.body}`;
   const filename = `t-log-01-目印-${randomParts.filename}.png`;
   const ownerPassword = `t-log-01-owner-password-${randomParts.ownerPassword}`;
   const memberPassword = `t-log-01-member-password-${randomParts.memberPassword}`;
+  const operatorPassword = `t-log-01-operator-password-${randomParts.operatorPassword}`;
 
   const owner = await fixture.register("t-log-01-owner@example.test", ownerPassword);
   await joinAsOwner(fixture.database, owner.userId);
@@ -310,6 +328,7 @@ async function runObservedFlow(t) {
   const { invitationToken, membershipId } = await inviteAndAccept(fixture, owner, member, marker);
   await uploadWithRejections(fixture, member, filename);
   const runId = await runAiWithRejections(fixture, owner, member, marker);
+  const operator = await viewOpsOverview(fixture, member, operatorPassword);
   assert.equal((await fixture.call(`/api/v1/organizations/${organizationId}/members/${membershipId}`, {
     method: "DELETE", cookie: member.cookie, body: { operationId: "t-log-01-flow-leave" },
   })).status, 200);
@@ -333,6 +352,11 @@ async function runObservedFlow(t) {
     ownerPasswordRandomPart: randomParts.ownerPassword,
     memberPassword,
     memberPasswordRandomPart: randomParts.memberPassword,
+    operatorSessionCookie: operator.cookie.slice(sessionCookieName.length + 1),
+    operatorSessionToken: operator.sessionToken,
+    operatorVerificationToken: operator.verificationToken,
+    operatorPassword,
+    operatorPasswordRandomPart: randomParts.operatorPassword,
     twoFactorPasswordRandomPart: randomParts.twoFactorPassword,
     ...twoFactorSecrets,
   };
@@ -348,6 +372,8 @@ async function injectLeak(fixture, source, value) {
     await fixture.log.observeResponse("/api/synthetic", new Response(JSON.stringify({ code: "SYNTHETIC" }), { status: 400, headers: { "x-synthetic": encodeURIComponent(value) } }));
   } else if (source === "sse") {
     await fixture.log.observeEvents("/api/synthetic/events", new Response(`id: 9\nevent: failed\ndata: ${JSON.stringify({ value })}\n\n`, { headers: { "content-type": "text/event-stream" } }));
+  } else if (source === "ops-response") {
+    await fixture.log.observeOpsResponse("/api/synthetic/ops", new Response(JSON.stringify({ organizations: [{ name: value }] })));
   } else {
     await fixture.database.prepare("INSERT INTO audit_logs (id, organization_id, actor_user_id, action, target_type, target_id, result, created_at_ms) VALUES (?, ?, NULL, 'synthetic.leak', 'synthetic', ?, 'success', ?)")
       .bind(crypto.randomUUID(), organizationId, value, Date.now()).run();
@@ -380,6 +406,7 @@ test("T-LOG-01 登録から AI 実行・失敗要求・2段階認証までのロ
       "429 /api/v1/organizations/garden-log/ai-runs",
       "403 /api/v1/ai-runs/:id",
       "403 /api/v1/ai-runs/:id/events",
+      "404 /api/v1/ops/overview",
       "401 /api/v1/ai-runs/:id",
       "401 /api/auth/two-factor/confirm",
       "403 /api/auth/two-factor/disable",
@@ -390,7 +417,8 @@ test("T-LOG-01 登録から AI 実行・失敗要求・2段階認証までのロ
   );
   assert.equal(observations.filter((entry) => entry.source === "sse").length, 2);
   const auditActions = new Set(observations.filter((entry) => entry.source === "audit-log").map((entry) => entry.label));
-  assert.ok(auditActions.has("membership.role_changed") && auditActions.has("membership.left"), [...auditActions].join(","));
+  assert.ok(auditActions.has("membership.role_changed") && auditActions.has("membership.left") && auditActions.has("ops.overview.view"), [...auditActions].join(","));
+  assert.equal(observations.filter((entry) => entry.source === "ops-response").length, 1);
   assert.deepEqual(findLeaks(observations, secrets), []);
 
   const observedCount = fixture.log.entries.length;
