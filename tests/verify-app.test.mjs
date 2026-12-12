@@ -8,10 +8,13 @@ import { pathToFileURL } from "node:url";
 
 import { loadDevelopmentConfig } from "../scripts/cloudflare-dev.mjs";
 import {
+  AUTH_RATE_LIMIT_RESET,
   DEFAULT_PORTS,
   OUTBOX_KINDS,
   ROLES,
   SYNTHETIC_FEATURES,
+  accountQuery,
+  normalizeEmail,
   doctorChecks,
   evidenceUrl,
   loadPlaywright,
@@ -218,6 +221,26 @@ test("合成モードの入口は構文が正しく、外部へ送らず、受�
   assert.doesNotMatch(source, /\bfetch\(\s*["'`]http/u);
   assert.doesNotMatch(source, /API_KEY|SECRET|process\.env/u);
   assert.deepEqual(SYNTHETIC_FEATURES, ["mail", "seisaku", "youroku", "geki"]);
+});
+
+test("seed の確認は宛先をエスケープして利用者の件数を数える", () => {
+  assert.equal(accountQuery("o'neil@example.invalid"), "SELECT COUNT(*) AS accounts FROM user WHERE email = 'o''neil@example.invalid';");
+});
+
+test("seed のメールは API と同じく前後の空白を除いて小文字にそろえ、値のない指定を拒否する", () => {
+  assert.equal(normalizeEmail(" Foo@Example.Invalid "), "foo@example.invalid");
+  assert.throws(() => normalizeEmail(true), /--email/u);
+  assert.throws(() => normalizeEmail("  "), /--email/u);
+});
+
+test("シナリオ前の初期化は、マイグレーションが作る登録の回数表を空にする", async () => {
+  const [, table] = /^DELETE FROM (\w+);$/u.exec(AUTH_RATE_LIMIT_RESET) ?? [];
+  const directory = path.join(repositoryRoot, "packages/db/drizzle");
+  const migrations = await Promise.all((await readdir(directory)).filter((file) => file.endsWith(".sql")).sort().map((file) => readFile(path.join(directory, file), "utf8")));
+  const schema = migrations.join("\n");
+  assert.match(schema, new RegExp(`CREATE TABLE [\`"]?${table}[\`"]? `, "u"));
+  assert.doesNotMatch(schema, new RegExp(`(DROP TABLE|RENAME TO) [\`"]?${table}[\`"]?`, "u"));
+  assert.equal(table, "auth_rate_limit_counters");
 });
 
 test("受信箱の読み取りは種類を限定し、宛先をエスケープして最新の1件だけを返す", () => {

@@ -46,9 +46,9 @@
 .nurie-compose-source,
 .nurie-compose-submit-card {
   min-width: 0;
-  padding: clamp(1.1rem, 3vw, 1.65rem);
+  padding: var(--compose-card-padding);
   border: 1px solid var(--app-line);
-  border-radius: 1.25rem;
+  border-radius: var(--compose-card-radius);
   background: var(--app-surface);
   box-shadow: var(--app-shadow);
 }
@@ -67,7 +67,7 @@
   margin: 0;
   color: var(--app-ink);
   font-family: var(--font-primary);
-  font-size: 1.3rem;
+  font-size: var(--compose-heading-size);
 }
 
 .nurie-compose-badge {
