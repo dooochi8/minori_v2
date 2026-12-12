@@ -123,6 +123,39 @@ test("招待作成はmanager認可・7日期限・token非露出・配送receipt
   assert.equal(response.headers.get("pragma"), "no-cache");
 });
 
+test("受け入れ待ちの宛先への再招待は already_invited の409になり、招待も配送も増やさない", async (t) => {
+  const fixture = await createFixture(t);
+  const first = await call(fixture, "/organizations/garden-a/invitations", {
+    body: { email: "recipient@example.test", role: "member" },
+    operationId: "operation-create-pending-01",
+  });
+  assert.equal(first.status, 201);
+  const again = await call(fixture, "/organizations/garden-a/invitations", {
+    body: { email: "Recipient@Example.Test", role: "admin" },
+    operationId: "operation-create-pending-02",
+  });
+  assert.equal(again.status, 409);
+  assert.deepEqual(await again.json(), {
+    code: "INVITATION_CONFLICT",
+    message: "この宛先にはすでに受け入れ待ちの招待があります。",
+    state: "already_invited",
+  });
+  assert.equal((await fixture.database.prepare("SELECT COUNT(*) AS count FROM tenant_invitations").first()).count, 1);
+  assert.equal(fixture.deliveries.length, 1);
+});
+
+test("同じ宛先への同時招待は1件だけ作り、もう一方は already_invited になる", async (t) => {
+  const fixture = await createFixture(t);
+  const responses = await Promise.all(["operation-create-race-01", "operation-create-race-02"].map((operationId) => call(fixture, "/organizations/garden-a/invitations", {
+    body: { email: "recipient@example.test", role: "member" },
+    operationId,
+  })));
+  assert.deepEqual(responses.map((response) => response.status).sort(), [201, 409]);
+  const conflict = responses.find((response) => response.status === 409);
+  assert.equal((await conflict.json()).state, "already_invited");
+  assert.equal((await fixture.database.prepare("SELECT COUNT(*) AS count FROM tenant_invitations").first()).count, 1);
+});
+
 test("Idempotency-Key、再送CAS、旧token失効、email一致、二重acceptを検査する", async (t) => {
   const fixture = await createFixture(t);
   const createOptions = {

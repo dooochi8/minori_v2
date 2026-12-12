@@ -17,7 +17,6 @@ import {
   type MutationResult,
 } from "../invitations/model";
 import {
-  MEMBER_FORBIDDEN_MESSAGE,
   activeOwnerCount,
   lockReasons,
   memberControls,
@@ -26,6 +25,7 @@ import {
   type MemberControls,
 } from "../invitations/member-controls";
 import { useManagement, type ManagementState } from "../invitations/hooks";
+import { invitationMutationMessage, memberMutationMessage, type MutationMessage } from "../invitations/mutation-message";
 import { MANAGER_ROLES_LABEL, ROLE_LABELS } from "../role-labels";
 import { ExportPanel } from "../exports/export-panel";
 
@@ -44,27 +44,6 @@ const INVITATION_STATUS_LABELS: Readonly<Record<InvitationStatus, string>> = {
 };
 
 const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/u;
-
-function mutationMessage(result: MutationResult): { kind: "ok" | "error"; text: string } {
-  switch (result.kind) {
-    case "ok": return { kind: "ok", text: result.replayed ? "前回の操作結果を反映しました。" : "操作を反映しました。" };
-    case "unauthorized": return { kind: "error", text: "ログインの有効期限が切れました。ログインし直してください。" };
-    case "forbidden": return { kind: "error", text: "この操作を行う権限がありません。" };
-    case "conflict":
-      if (result.state === "already_member") return { kind: "error", text: "このメールアドレスはすでに所属しています。" };
-      if (result.state === "expired") return { kind: "error", text: "招待の期限が切れています。" };
-      return { kind: "error", text: "状態が変わったため操作できません。最新情報を確認してください。" };
-    case "rate_limited": return { kind: "error", text: "再送間隔が短すぎます。しばらく待ってください。" };
-    case "delivery_unavailable": return { kind: "error", text: "配送設定が未接続のため、招待を送信できません。" };
-    case "unavailable": return { kind: "error", text: "所属情報を現在利用できません。" };
-    case "stale": return { kind: "error", text: "園またはログイン状態が切り替わったため結果を破棄しました。" };
-    case "failed": return { kind: "error", text: result.message };
-  }
-}
-
-function memberMutationMessage(result: MutationResult): { kind: "ok" | "error"; text: string } {
-  return result.kind === "forbidden" ? { kind: "error", text: MEMBER_FORBIDDEN_MESSAGE } : mutationMessage(result);
-}
 
 function ManagementStatus({ state, onRetry }: { state: ManagementState; onRetry: () => void }) {
   if (state.kind === "loading") {
@@ -91,7 +70,7 @@ function InvitationForm({
 }) {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<InvitationRole>("member");
-  const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [message, setMessage] = useState<MutationMessage | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const submissionSequenceRef = useRef(0);
   const submissionRef = useRef<{ id: number; email: string; role: InvitationRole } | null>(null);
@@ -125,7 +104,7 @@ function InvitationForm({
       const result = await onCreate(submission.email, submission.role);
       const inputStillMatches = emailValueRef.current.trim().toLowerCase() === submission.email && roleValueRef.current === submission.role;
       if (submissionRef.current?.id !== submission.id || !inputStillMatches) return;
-      const next = mutationMessage(result);
+      const next = invitationMutationMessage({ kind: "create", email: submission.email }, result);
       setMessage(next);
       if (next.kind === "ok") {
         emailValueRef.current = "";
@@ -192,7 +171,7 @@ function MemberRow({
   onExit: (membershipId: string) => Promise<MutationResult>;
   pending: (key: string) => boolean;
 }) {
-  const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [message, setMessage] = useState<MutationMessage | null>(null);
   const roleKey = `role:${member.membershipId}:`;
   const roleBusy = MANAGEMENT_ROLES.some((role) => pending(`${roleKey}${role}`));
   const exitKey = `exit:${member.membershipId}`;
@@ -248,17 +227,17 @@ function InvitationRow({
   onRevoke: (id: string) => Promise<MutationResult>;
   pending: (key: string) => boolean;
 }) {
-  const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [message, setMessage] = useState<MutationMessage | null>(null);
   const resendKey = `resend:${invitation.id}`;
   const revokeKey = `revoke:${invitation.id}`;
   async function resend() {
     const result = await onResend(invitation.id);
-    setMessage(mutationMessage(result));
+    setMessage(invitationMutationMessage({ kind: "resend", email: invitation.email }, result));
   }
   async function revoke() {
     if (!window.confirm("この招待を取り消しますか？受諾できなくなります。")) return;
     const result = await onRevoke(invitation.id);
-    setMessage(mutationMessage(result));
+    setMessage(invitationMutationMessage({ kind: "revoke", email: invitation.email }, result));
   }
   const expires = new Date(invitation.expiresAt).toLocaleDateString("ja-JP", { timeZone: "Asia/Tokyo" });
   return (

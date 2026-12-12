@@ -51,7 +51,7 @@ export type MutationResult =
   | Readonly<{ kind: "ok"; replayed?: boolean }>
   | Readonly<{ kind: "unauthorized" }>
   | Readonly<{ kind: "forbidden" }>
-  | Readonly<{ kind: "conflict"; state?: "expired" | "wrong_email" | "invalid_or_wrong_account" | "already_member" | "revoked" | "accepted" | "unknown" }>
+  | Readonly<{ kind: "conflict"; state?: "expired" | "wrong_email" | "invalid_or_wrong_account" | "already_member" | "already_invited" | "revoked" | "accepted" | "unknown" }>
   | Readonly<{ kind: "rate_limited" }>
   | Readonly<{ kind: "delivery_unavailable" }>
   | Readonly<{ kind: "unavailable" }>
@@ -354,7 +354,7 @@ async function postMutation(
       const state = payload.state;
       return {
         kind: "conflict",
-        state: state === "expired" || state === "wrong_email" || state === "invalid_or_wrong_account" || state === "already_member" || state === "revoked" || state === "accepted"
+        state: state === "expired" || state === "wrong_email" || state === "invalid_or_wrong_account" || state === "already_member" || state === "already_invited" || state === "revoked" || state === "accepted"
           ? state
           : "unknown",
       };

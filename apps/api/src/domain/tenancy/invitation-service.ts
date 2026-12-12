@@ -83,6 +83,7 @@ type InvitationFailureReason =
   | "invitation_expired"
   | "invitation_revoked"
   | "invitation_accepted"
+  | "invitation_pending"
   | "already_member"
   | "operation_conflict"
   | "rate_limited"
@@ -634,6 +635,22 @@ async function readExistingMember(
   return "member";
 }
 
+async function hasPendingInvitation(
+  database: D1Database,
+  organizationId: string,
+  email: string,
+): Promise<boolean> {
+  const row = await database
+    .prepare(
+      `SELECT id FROM tenant_invitations
+       WHERE organization_id = ? AND recipient_email = ? AND status = 'pending'
+       LIMIT 1`,
+    )
+    .bind(organizationId, email)
+    .first<{ id: string }>();
+  return row !== null;
+}
+
 async function latestDelivery(
   database: D1Database,
   invitationId: string,
@@ -679,15 +696,7 @@ export async function createInvitation(
   const existingMember = await readExistingMember(database, request.organizationId, email);
   if (existingMember === "invalid") return { ok: false, reason: "state_invalid" };
   if (existingMember === "member") return { ok: false, reason: "already_member" };
-  const existingInvitation = await database
-    .prepare(
-      `SELECT id, status FROM tenant_invitations
-       WHERE organization_id = ? AND recipient_email = ? AND status = 'pending'
-       LIMIT 1`,
-    )
-    .bind(request.organizationId, email)
-    .first<{ id: string; status: string }>();
-  if (existingInvitation !== null) return { ok: false, reason: "operation_conflict" };
+  if (await hasPendingInvitation(database, request.organizationId, email)) return { ok: false, reason: "invitation_pending" };
 
   const invitationId = crypto.randomUUID();
   const token = randomToken();
@@ -745,7 +754,9 @@ export async function createInvitation(
     if (retry !== null) {
       return replayOperation(database, retry, "create", retry.invitation_id, request.organizationId, request.actorUserId, payloadHash, nowEpochMs);
     }
-    return { ok: false, reason: "operation_conflict" };
+    return await hasPendingInvitation(database, request.organizationId, email)
+      ? { ok: false, reason: "invitation_pending" }
+      : { ok: false, reason: "operation_conflict" };
   }
 
   const invitation: InvitationRow = {
