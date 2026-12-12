@@ -7,10 +7,12 @@ import { CURRENT_CONSENT_VERSIONS as consents, publishFeatures } from "@minori/c
 import { createApp } from "../dist/index.js";
 import { createDurableAiRepository } from "../dist/domain/ai/persistence.js";
 import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
+import { base32SecretFrom, secretFrom, totpAt, wrongCode } from "./helpers/totp.mjs";
 
 const origin = "http://minori.test";
 const organizationId = "garden-log";
 const sessionCookieName = "better-auth.session_token";
+const challengeCookieName = "better-auth.two_factor";
 const sources = ["console", "request-url", "error-response", "sse", "audit-log"];
 const syntheticR2Bindings = {
   FILE_UPLOAD_ACCOUNT_ID: "a".repeat(32),
@@ -259,9 +261,42 @@ async function runAiWithRejections(fixture, owner, member, marker) {
   return completedRunId;
 }
 
+function cookiePair(response, name) {
+  return response.headers.getSetCookie().map((header) => header.split(";")[0]).find((pair) => pair.startsWith(`${name}=`) && pair.length > name.length + 1);
+}
+
+async function twoFactorWithRejections(fixture, password) {
+  const user = await fixture.register("t-log-01-2fa@example.test", password);
+  const enabled = await fixture.call("/api/auth/two-factor/enable", { cookie: user.cookie, body: { password } });
+  assert.equal(enabled.status, 200);
+  const { totpUri, recoveryCodes } = await enabled.json();
+  const secret = secretFrom(totpUri);
+  await expectRejected(fixture, 401, "/api/auth/two-factor/confirm", { cookie: user.cookie, body: { code: wrongCode(secret, Date.now()) } });
+  const confirmed = await fixture.call("/api/auth/two-factor/confirm", { cookie: user.cookie, body: { code: totpAt(secret, Date.now()) } });
+  assert.equal(confirmed.status, 200);
+  const sessionCookie = cookiePair(confirmed, sessionCookieName);
+  assert.ok(sessionCookie);
+  await expectRejected(fixture, 403, "/api/auth/two-factor/disable", { cookie: sessionCookie, body: { password: `${password}-wrong` } });
+
+  const challenged = await fixture.call("/api/auth/sign-in/email", { body: { email: "t-log-01-2fa@example.test", password } });
+  assert.equal(challenged.status, 200);
+  const challengeCookie = cookiePair(challenged, challengeCookieName);
+  assert.ok(challengeCookie);
+  await expectRejected(fixture, 401, "/api/auth/two-factor/verify-totp", { cookie: challengeCookie, body: { code: wrongCode(secret, Date.now()) } });
+  await expectRejected(fixture, 401, "/api/auth/two-factor/verify-recovery-code", { cookie: challengeCookie, body: { code: "zzzzz-00000" } });
+  assert.equal((await fixture.call("/api/auth/two-factor/verify-recovery-code", { cookie: challengeCookie, body: { code: recoveryCodes[0] } })).status, 200);
+  await expectRejected(fixture, 401, "/api/auth/two-factor/verify-recovery-code", { cookie: challengeCookie, body: { code: recoveryCodes[1] } });
+  return {
+    twoFactorSecret: secret.toString("utf8"),
+    twoFactorSecretBase32: base32SecretFrom(totpUri),
+    twoFactorChallengeCookie: challengeCookie.slice(challengeCookieName.length + 1),
+    ...Object.fromEntries(recoveryCodes.map((code, index) => [`recoveryCode${index}`, code])),
+  };
+}
+
 async function runObservedFlow(t) {
   const fixture = await createObservedFixture(t);
-  const randomParts = { body: crypto.randomUUID(), filename: crypto.randomUUID(), ownerPassword: crypto.randomUUID(), memberPassword: crypto.randomUUID() };
+  const randomParts = { body: crypto.randomUUID(), filename: crypto.randomUUID(), ownerPassword: crypto.randomUUID(), memberPassword: crypto.randomUUID(), twoFactorPassword: crypto.randomUUID() };
   const marker = `T-LOG-01本文目印-${randomParts.body}`;
   const filename = `t-log-01-目印-${randomParts.filename}.png`;
   const ownerPassword = `t-log-01-owner-password-${randomParts.ownerPassword}`;
@@ -280,6 +315,7 @@ async function runObservedFlow(t) {
   })).status, 200);
   await fixture.database.prepare("UPDATE session SET updated_at=? WHERE user_id=?").bind(Date.now() - 14 * 86_400_000, owner.userId).run();
   await expectRejected(fixture, 401, `/api/v1/ai-runs/${runId}`, { cookie: owner.cookie });
+  const twoFactorSecrets = await twoFactorWithRejections(fixture, `t-log-01-2fa-password-${randomParts.twoFactorPassword}`);
 
   const secrets = {
     body: marker,
@@ -297,6 +333,8 @@ async function runObservedFlow(t) {
     ownerPasswordRandomPart: randomParts.ownerPassword,
     memberPassword,
     memberPasswordRandomPart: randomParts.memberPassword,
+    twoFactorPasswordRandomPart: randomParts.twoFactorPassword,
+    ...twoFactorSecrets,
   };
   return { fixture, secrets };
 }
@@ -321,7 +359,7 @@ async function removeInjectedLeak(fixture, observedCount) {
   await fixture.database.prepare("DELETE FROM audit_logs WHERE action = 'synthetic.leak'").run();
 }
 
-test("T-LOG-01 登録から AI 実行・失敗要求までのログ・要求 URL・エラー応答・SSE・監査ログに本文・ファイル名・Token・パスワードが出ず、出せば検出する", async (t) => {
+test("T-LOG-01 登録から AI 実行・失敗要求・2段階認証までのログ・要求 URL・エラー応答・SSE・監査ログに本文・ファイル名・Token・パスワード・2段階認証の秘密と回復コードが出ず、出せば検出する", async (t) => {
   const { fixture, secrets } = await runObservedFlow(t);
   const observations = await fixture.observations();
   assert.deepEqual(
@@ -343,6 +381,11 @@ test("T-LOG-01 登録から AI 実行・失敗要求までのログ・要求 URL
       "403 /api/v1/ai-runs/:id",
       "403 /api/v1/ai-runs/:id/events",
       "401 /api/v1/ai-runs/:id",
+      "401 /api/auth/two-factor/confirm",
+      "403 /api/auth/two-factor/disable",
+      "401 /api/auth/two-factor/verify-totp",
+      "401 /api/auth/two-factor/verify-recovery-code",
+      "401 /api/auth/two-factor/verify-recovery-code",
     ],
   );
   assert.equal(observations.filter((entry) => entry.source === "sse").length, 2);
