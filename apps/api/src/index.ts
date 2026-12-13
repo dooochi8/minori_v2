@@ -41,6 +41,7 @@ import {
   hasActiveAccount,
   hasActiveAccountByEmail,
   resolveSession,
+  SESSION_UNAVAILABLE,
 } from "./session-state.js";
 import { CONSENT_REQUIRED_MESSAGE, createConsentGate } from "./transport/consent/gate.js";
 import { createConsentRouter } from "./transport/consent/router.js";
@@ -201,12 +202,14 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
 
   app.onError((error, context) => {
     const code =
-      error instanceof Error && error.message === "AUTH_RUNTIME_UNAVAILABLE"
-        ? "AUTH_RUNTIME_UNAVAILABLE"
+      error instanceof Error &&
+      (error.message === "AUTH_RUNTIME_UNAVAILABLE" || error.message === SESSION_UNAVAILABLE)
+        ? error.message
         : "INTERNAL_ERROR";
     return context.json(
       errorBody(code, "認証サービスを現在利用できません。"),
       503,
+      NO_STORE_HEADERS,
     );
   });
 
