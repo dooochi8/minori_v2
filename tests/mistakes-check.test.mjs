@@ -138,6 +138,15 @@ test("表の途中に文章や空行を挟んだ後ろの行は読み飛ばさ�
   }
 });
 
+test("先頭の | を省いた行は表の中でも外でも失敗する", () => {
+  const first = ["2026-11-20", "#260", "raw-timer", "setTimeout で順序を合わせた", "記録"];
+  const second = "2026-11-22 | #262 | raw-timer | 描画を待った | 記録";
+  assert.deepEqual(checkLedger(`${ledger(first)}${second}\n`).problems, ["2件目: 行は | で始める"]);
+  assert.deepEqual(checkLedger(`${ledger(first)}\n${second} |\n`).problems, [
+    "ファイルの9行目: 台帳の表の外に表の行がある。行は「## 台帳」の表の末尾に足す",
+  ]);
+});
+
 test("見出しより前にある表の行も失敗する", () => {
   const { problems } = checkLedger(`| 2026-11-19 | #259 | raw-timer | 先頭に書いた | 記録 |\n\n${header}`);
   assert.deepEqual(problems, ["ファイルの1行目: 台帳の表の外に表の行がある。行は「## 台帳」の表の末尾に足す"]);

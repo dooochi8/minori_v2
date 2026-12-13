@@ -42,12 +42,14 @@ export function parseLedger(markdown) {
   const lines = markdown.split("\n");
   const start = lines.findIndex((line) => line.trim() === ledgerHeading);
   if (start === -1) return { entries: [], problems: [`見出し「${ledgerHeading}」がない`] };
-  const isRow = (line) => line.trim().startsWith("|");
+  const isRow = (line) => line.trim().startsWith("|") || line.split("|").length >= ledgerColumns.length;
   const first = lines.findIndex((line, index) => index > start && line.trim() !== "");
   const tableStart = first !== -1 && isRow(lines[first]) ? first : lines.length;
   const afterTable = lines.findIndex((line, index) => index >= tableStart && !isRow(line));
   const tableEnd = afterTable === -1 ? lines.length : afterTable;
   const [header, separator, ...rows] = lines.slice(tableStart, tableEnd);
+  const unpiped = rows.findIndex((line) => !line.trim().startsWith("|"));
+  if (unpiped !== -1) return { entries: [], problems: [`${unpiped + 1}件目: 行は | で始める`] };
   if (!header || splitRow(header).join("|") !== ledgerColumns.join("|")) {
     return { entries: [], problems: [`表の列は ${ledgerColumns.join(" / ")} にする`] };
   }
