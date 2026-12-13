@@ -29,9 +29,11 @@ const settledText = {
 const unfinished = (status, settlementStatus = "not_started") => ({ ...settledText, status, settlementStatus, result: null, outcome: null });
 const idleRefresh = { onRefresh: () => undefined, refreshing: false };
 
+const runDetail = { updatedAt: "2026-12-13T03:00:00.000Z", input: null };
+
 const wrap = (element) => renderToStaticMarkup(createElement(MemoryRouter, null, element));
 const detail = (run, { observing = false, refresh = idleRefresh } = {}) =>
-  wrap(createElement(RunDetailView, { run, observing, refresh, context: null }));
+  wrap(createElement(RunDetailView, { run, detail: runDetail, observing, refresh, context: null }));
 const summary = (run) => wrap(createElement(RunStateSummary, { run }));
 
 const REFRESH_BUTTON = /<button[^>]*>最新の状態を取得する<\/button>/u;

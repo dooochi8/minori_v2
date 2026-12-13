@@ -105,7 +105,8 @@ test("件名・本文の明示コピーは実状態を表示し、元出力を�
   assert.match(components, /run\.status !== "succeeded"/u);
   assert.match(components, /run\.settlementStatus === "settled"/u);
   assert.match(aiComponents, /この結果を編集する/u);
-  assert.match(aiComponents, /to=\{aiMailSourcePath\(run\.runId, run\.organizationId\)\}/u);
+  assert.match(aiComponents, /\["mail", \{ label: EDIT_RESULT_LABEL, to: aiMailSourcePath \}\]/u);
+  assert.match(aiComponents, /to=\{followUp\.to\(run\.runId, run\.organizationId\)\}/u);
 });
 
 test("コピー境界は成功・空・非対応・拒否を区別し、非同期結果を捏造しない", async () => {

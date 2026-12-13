@@ -1,7 +1,10 @@
+import { runInputSummary } from "@minori/contracts";
+
 import type { RunEvent } from "../../domain/ai/events.js";
 import { parseStoredRunOutcome } from "../../domain/ai/outcome.js";
 import type { AiRun } from "../../domain/ai/run.js";
 import type {
+  AiRunDetail,
   AiRunHistoryItem,
   AiRunHistoryListInput,
   AiRunHistoryPage,
@@ -40,6 +43,7 @@ interface StoredRunRow {
   readonly result_reference: string | null;
   readonly outcome_kind: string | null;
   readonly outcome_code: string | null;
+  readonly updated_at: string;
 }
 
 interface StoredEventRow {
@@ -68,6 +72,7 @@ interface StoredHistoryRunRow {
   readonly settlement_status: string;
   readonly result_reference: string | null;
   readonly updated_at: string;
+  readonly input_json: string | null;
 }
 
 function firstBatchRow<T>(
@@ -172,6 +177,28 @@ function decodeEvent(row: StoredEventRow, runId: string): RunEvent {
   };
 }
 
+const OWN_LIVE_INPUT_JSON = `SELECT input.input_json FROM ai_run_inputs AS input WHERE input.run_id = run.id AND input.organization_id = run.organization_id AND input.user_id = run.user_id AND ${liveConversationRow("input", "?1")}`;
+
+function decodeStoredInput(inputJson: string | null): AiRunDetail["input"] {
+  if (inputJson === null) return null;
+  let stored: unknown;
+  try {
+    stored = JSON.parse(inputJson);
+  } catch {
+    return null;
+  }
+  if (typeof stored !== "object" || stored === null || !("input" in stored)) return null;
+  const { input } = stored;
+  return typeof input === "object" && input !== null && !Array.isArray(input) ? { ...input } : null;
+}
+
+function decodeDetail(row: StoredRunRow, inputResult: D1Result<unknown> | undefined, retentionNow: string): AiRunDetail {
+  assertCanonicalUtc(retentionNow);
+  assertCanonicalUtc(row.updated_at);
+  const inputRow = firstBatchRow<{ input_json: string | null }>(inputResult, "input");
+  return { updatedAt: row.updated_at, input: decodeStoredInput(inputRow?.input_json ?? null) };
+}
+
 function decodeHistoryItem(row: StoredHistoryRunRow): AiRunHistoryItem {
   if (
     typeof row.id !== "string" ||
@@ -202,6 +229,7 @@ function decodeHistoryItem(row: StoredHistoryRunRow): AiRunHistoryItem {
     status: row.status as AiRun["status"],
     settlementStatus: row.settlement_status as AiRun["settlementStatus"],
     resultReference: row.result_reference,
+    summary: runInputSummary(row.feature_id, decodeStoredInput(row.input_json)),
     updatedAt: row.updated_at,
   };
 }
@@ -220,7 +248,7 @@ export function createDurableAiRunReadRepository(
       const statements: D1PreparedStatement[] = [
         options.database
           .prepare(
-            "SELECT id, organization_id, user_id, feature_id, parent_run_id, status, settlement_status, result_reference, outcome_kind, outcome_code FROM ai_runs WHERE id = ?1",
+            "SELECT id, organization_id, user_id, feature_id, parent_run_id, status, settlement_status, result_reference, outcome_kind, outcome_code, updated_at FROM ai_runs WHERE id = ?1",
           )
           .bind(runId),
         options.database
@@ -255,6 +283,14 @@ export function createDurableAiRunReadRepository(
 
       const imageStatementIndex = statements.length;
       statements.push(options.database.prepare("SELECT ar.id, ar.file_id, ar.width, ar.height, ar.byte_length, ar.retention_expires_at, pf.status AS file_status, pf.retention_expires_at_ms FROM artifacts ar JOIN ai_runs r ON r.id = ar.run_id LEFT JOIN private_files pf ON pf.id = ar.file_id WHERE r.id = ?1 AND r.status = 'succeeded' AND r.settlement_status IN ('settled', 'reconciliation_pending') AND r.result_reference = ar.id AND ar.organization_id = r.organization_id AND ar.user_id = r.user_id AND (pf.id IS NULL OR (pf.organization_id = r.organization_id AND pf.owner_user_id = r.user_id)) AND ar.kind = 'image' AND ar.content_type = 'image/png' LIMIT 1").bind(runId));
+      const inputStatementIndex = statements.length;
+      if (readOptions.detail === true) {
+        statements.push(
+          options.database
+            .prepare(`SELECT (${OWN_LIVE_INPUT_JSON}) AS input_json FROM ai_runs AS run WHERE run.id = ?2`)
+            .bind(retentionNow, runId),
+        );
+      }
       const results = await options.database.batch(statements);
       const row = firstBatchRow<StoredRunRow>(results[0], "Run");
       if (row === null) return null;
@@ -325,6 +361,7 @@ export function createDurableAiRunReadRepository(
         events,
         latestSequence: latestRow.latest_sequence,
         result,
+        ...(readOptions.detail === true ? { detail: decodeDetail(row, results[inputStatementIndex], retentionNow) } : {}),
       };
       if (resultExpired) {
         return Object.assign(stored, { resultExpired: true });
@@ -336,11 +373,13 @@ export function createDurableAiRunReadRepository(
 
 export interface DurableAiRunHistoryRepositoryOptions {
   readonly database: D1Database;
+  readonly now?: () => string;
 }
 
 export function createDurableAiRunHistoryRepository(
   options: DurableAiRunHistoryRepositoryOptions,
 ): AiRunHistoryRepository {
+  const now = options.now ?? (() => new Date().toISOString());
   return {
     async listRuns(input: AiRunHistoryListInput): Promise<AiRunHistoryPage> {
       if (
@@ -360,12 +399,15 @@ export function createDurableAiRunHistoryRepository(
       if (input.cursor !== null && cursor === null) {
         throw new Error("AI Run history cursor is invalid");
       }
+      const retentionNow = now();
+      assertCanonicalUtc(retentionNow);
       const limit = input.limit + 1;
       const query = options.database
         .prepare(
-          "SELECT id, organization_id, user_id, feature_id, status, settlement_status, result_reference, updated_at FROM ai_runs WHERE organization_id = ?1 AND user_id = ?2 AND (?3 IS NULL OR feature_id = ?3) AND (?4 IS NULL OR updated_at >= ?4) AND (?5 IS NULL OR updated_at < ?5) AND (?6 IS NULL OR updated_at < ?6 OR (updated_at = ?6 AND id < ?7)) ORDER BY updated_at DESC, id DESC LIMIT ?8",
+          `SELECT run.id, run.organization_id, run.user_id, run.feature_id, run.status, run.settlement_status, run.result_reference, run.updated_at, (${OWN_LIVE_INPUT_JSON}) AS input_json FROM ai_runs AS run WHERE run.organization_id = ?2 AND run.user_id = ?3 AND (?4 IS NULL OR run.feature_id = ?4) AND (?5 IS NULL OR run.updated_at >= ?5) AND (?6 IS NULL OR run.updated_at < ?6) AND (?7 IS NULL OR run.updated_at < ?7 OR (run.updated_at = ?7 AND run.id < ?8)) ORDER BY run.updated_at DESC, run.id DESC LIMIT ?9`,
         )
         .bind(
+          retentionNow,
           input.organizationId,
           input.userId,
           input.filter.feature,

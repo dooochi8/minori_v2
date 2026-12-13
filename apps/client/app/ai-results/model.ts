@@ -1,3 +1,5 @@
+import { isRunInputSummary } from "@minori/contracts";
+
 import { readBoundedJson } from "../bounded-json.js";
 import { waitFor } from "../platform/scheduler.js";
 
@@ -20,6 +22,19 @@ export function formatAiRunUpdatedAt(value: string): string {
   if (!Number.isFinite(date.getTime())) return "更新日時を確認できません";
   return new Intl.DateTimeFormat("ja-JP", {
     month: "numeric",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "Asia/Tokyo",
+  }).format(date);
+}
+
+export function formatAiRunDetailUpdatedAt(value: string): string {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "更新日時を確認できません";
+  return new Intl.DateTimeFormat("ja-JP", {
+    year: "numeric",
+    month: "long",
     day: "numeric",
     hour: "2-digit",
     minute: "2-digit",
@@ -123,6 +138,7 @@ export interface AiRunHistoryItem {
   readonly status: AiRunStatus;
   readonly settlementStatus: AiRunSettlementStatus;
   readonly resultReference: string | null;
+  readonly summary: string | null;
   readonly updatedAt: string;
 }
 
@@ -168,6 +184,11 @@ export interface AiRunRecord {
   readonly artifactIds: readonly string[];
 }
 
+export interface AiRunDetail {
+  readonly updatedAt: string;
+  readonly input: Readonly<Record<string, unknown>> | null;
+}
+
 export type AiRunIdentityMismatch = Readonly<{ kind: "identity_mismatch" }>;
 
 export type AiRunRequest = (
@@ -186,7 +207,7 @@ export type AiRunHistoryFetchResult =
   | Readonly<{ kind: "invalid" }>;
 
 export type AiRunDetailFetchResult =
-  | Readonly<{ kind: "ready"; run: AiRunRecord }>
+  | Readonly<{ kind: "ready"; run: AiRunRecord; detail: AiRunDetail }>
   | Readonly<{ kind: "unauthorized" }>
   | Readonly<{ kind: "forbidden" }>
   | Readonly<{ kind: "not_found" }>
@@ -308,6 +329,7 @@ function parseHistoryItem(value: unknown): AiRunHistoryItem | null {
     !isRunStatus(item.status) ||
     !isSettlementStatus(item.settlementStatus) ||
     (item.resultReference !== null && !isIdentifier(item.resultReference, 256)) ||
+    (item.summary !== null && !isRunInputSummary(item.summary)) ||
     !isCanonicalUtc(item.updatedAt)
   ) {
     return null;
@@ -320,6 +342,7 @@ function parseHistoryItem(value: unknown): AiRunHistoryItem | null {
     status: item.status,
     settlementStatus: item.settlementStatus,
     resultReference: item.resultReference,
+    summary: item.summary,
     updatedAt: item.updatedAt,
   };
 }
@@ -466,6 +489,13 @@ export function parseAiRunResponse(
   };
 }
 
+export function parseAiRunDetail(value: unknown): AiRunDetail | null {
+  if (typeof value !== "object" || value === null || !("updated_at" in value) || !("input" in value)) return null;
+  const { updated_at: updatedAt, input } = value;
+  if (!isCanonicalUtc(updatedAt) || typeof input !== "object" || Array.isArray(input)) return null;
+  return { updatedAt, input: input === null ? null : { ...input } };
+}
+
 export async function fetchAiRunHistory(
   request: AiRunRequest = fetch,
   organizationId: string,
@@ -519,22 +549,19 @@ export async function fetchAiRun(
     return { kind: "identity_unavailable" };
   }
   try {
-    const response = await request(`/api/v1/ai-runs/${encodeURIComponent(runId)}`, {
+    const response = await request(`/api/v1/ai-runs/${encodeURIComponent(runId)}?include=detail`, {
       method: "GET",
       credentials: "same-origin",
       ...(signal ? { signal } : {}),
     });
     const status = responseResult(response);
     if (status !== null) return status;
-    const run = parseAiRunResponse(
-      await readBoundedJson(response, aiRunResponseLimits),
-      runId,
-      organizationId,
-      userId,
-    );
+    const body = await readBoundedJson(response, aiRunResponseLimits);
+    const run = parseAiRunResponse(body, runId, organizationId, userId);
     if (run === null) return { kind: "invalid" };
     if (isAiRunIdentityMismatch(run)) return run;
-    return { kind: "ready", run };
+    const detail = parseAiRunDetail(body);
+    return detail === null ? { kind: "invalid" } : { kind: "ready", run, detail };
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") throw error;
     return { kind: "invalid" };

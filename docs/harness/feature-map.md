@@ -362,7 +362,7 @@
 ### `apps/client/app/ai-results/components.tsx`
 
 - 使う画面: `illust`、`nurie`、`ops`、`run`、`runs`、`shared`、`shared-artifact`
-- 見出し: `結果本文`
+- 見出し: `結果本文`、`入力内容`
 - ボタン: —
 - ラベル: —
 - aria-label: `AI実行履歴`
