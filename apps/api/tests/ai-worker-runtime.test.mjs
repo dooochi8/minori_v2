@@ -12,11 +12,14 @@ import {
 } from "@minori/contracts";
 
 import worker, { createApp } from "../dist/index.js";
+import { readAiWorkerRuntime } from "../dist/transport/ai-runs/worker-runtime.js";
 import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
 
 const origin = "http://minori.test";
 const organizationId = "garden-worker-ai";
 const password = "local-only-worker-ai-password";
+
+const runsPath = `/api/v1/organizations/${organizationId}/ai-runs`;
 
 const TEXT_FEATURES = {
   mail: { input: mailInputToWire(MAIL_REPLY_FIXTURES[0].input), draft: MAIL_REPLY_FIXTURES[0].draft },
@@ -60,6 +63,23 @@ async function createWorkerFixture(t, aiVars) {
     });
   }
   const call = (path, init) => worker.fetch(request(path, init), env, executionContext);
+  async function acceptWithoutDispatch(featureId, cookie, key, acceptedEnv = env) {
+    const runtime = readAiWorkerRuntime(acceptedEnv);
+    assert.notEqual(runtime, undefined);
+    const acceptOnly = createApp({}, { featureManifest: runtime.featureManifest, aiAcceptance: runtime.acceptance });
+    const accepted = await acceptOnly.request(request(runsPath, { cookie, key, body: { feature_id: featureId, input: TEXT_FEATURES[featureId].input, file_ids: [] } }), undefined, acceptedEnv);
+    assert.equal(accepted.status, 202, await accepted.clone().text());
+    return (await accepted.json()).run_id;
+  }
+  async function scheduled(scheduledEnv = env) {
+    worker.scheduled({ scheduledTime: Date.now(), cron: "0 * * * *", noRetry: () => {} }, scheduledEnv, executionContext);
+    await settle();
+  }
+  async function runState(runId) {
+    const run = await database.prepare("SELECT status FROM ai_runs WHERE id = ?").bind(runId).first();
+    const usage = await database.prepare("SELECT status, reserved_user_credits, consumed_user_credits FROM quota_reservations WHERE run_id = ?").bind(runId).first();
+    return { run: run.status, reservation: usage.status, reserved: usage.reserved_user_credits, consumed: usage.consumed_user_credits };
+  }
   async function settle() {
     while (pending.length > 0) await Promise.all(pending.splice(0));
   }
@@ -91,10 +111,8 @@ async function createWorkerFixture(t, aiVars) {
     const reservations = await database.prepare("SELECT COUNT(*) AS n FROM quota_reservations").first();
     return { runs: runs.n, reservations: reservations.n };
   }
-  return { database, env, executionContext, call, settle, addOwner, available, counts };
+  return { database, env, executionContext, call, settle, addOwner, available, counts, acceptWithoutDispatch, scheduled, runState };
 }
-
-const runsPath = `/api/v1/organizations/${organizationId}/ai-runs`;
 
 test("deployするWorker：envで受付設定と公開機能を与えると、テキスト3機能を受け付け、受付後にWorkerの中で合成Providerを実行して結果を返す", async (t) => {
   const fixture = await createWorkerFixture(t, { AI_PUBLISHED_FEATURES: ALL_PUBLISHED, AI_FEATURE_CONFIG: ALL_CONFIG });
@@ -118,28 +136,41 @@ test("deployするWorker：envで受付設定と公開機能を与えると、�
   }
 });
 
-test("deployするWorker：受付後の実行が途中で止まっても、定期実行が残ったRunを実行する", async (t) => {
+test("deployするWorker：受付後の実行が始まらなかったRunは、定期実行が実行して予約どおりクレジットを消費する", async (t) => {
   const fixture = await createWorkerFixture(t, { AI_PUBLISHED_FEATURES: "mail", AI_FEATURE_CONFIG: ALL_CONFIG });
   const cookie = await fixture.addOwner("worker-ai-cron@example.test");
-  const lost = [];
-  const accepted = await worker.fetch(
-    new Request(`${origin}${runsPath}`, {
-      method: "POST",
-      headers: { origin, cookie, "content-type": "application/json", "idempotency-key": "worker-ai-cron-0001" },
-      body: JSON.stringify({ feature_id: "mail", input: TEXT_FEATURES.mail.input, file_ids: [] }),
-    }),
-    fixture.env,
-    { waitUntil: (promise) => lost.push(promise), passThroughOnException: () => {}, props: {} },
-  );
-  assert.equal(accepted.status, 202);
-  assert.equal(lost.length, 1);
-  const { run_id: runId } = await accepted.json();
+  const runId = await fixture.acceptWithoutDispatch("mail", cookie, "worker-ai-cron-0001");
+  assert.deepEqual(await fixture.runState(runId), { run: "queued", reservation: "pending", reserved: 2, consumed: 0 });
+  await fixture.scheduled();
+  assert.deepEqual(await fixture.runState(runId), { run: "succeeded", reservation: "settled", reserved: 2, consumed: 2 });
+});
 
-  worker.scheduled({ scheduledTime: Date.now(), cron: "0 * * * *", noRetry: () => {} }, fixture.env, fixture.executionContext);
-  await fixture.settle();
-  await Promise.all(lost);
-  const run = await (await fixture.call(`/api/v1/ai-runs/${runId}`, { cookie })).json();
-  assert.equal(run.status, "succeeded", JSON.stringify(run));
+test("deployするWorker：受付後に予約クレジットの設定を変えても、消費は受付時の予約どおり", async (t) => {
+  const fixture = await createWorkerFixture(t, { AI_PUBLISHED_FEATURES: "mail", AI_FEATURE_CONFIG: ALL_CONFIG });
+  const cookie = await fixture.addOwner("worker-ai-changed@example.test");
+  const runId = await fixture.acceptWithoutDispatch("mail", cookie, "worker-ai-changed-0001");
+  await fixture.scheduled({ ...fixture.env, AI_FEATURE_CONFIG: JSON.stringify({ mail: featureConfig({ reservedUserCredits: 5 }) }) });
+  assert.deepEqual(await fixture.runState(runId), { run: "succeeded", reservation: "settled", reserved: 2, consumed: 2 });
+});
+
+test("deployするWorker：受付後に機能の設定を消すと、Providerを呼ばずに予約を返し、消費しない", async (t) => {
+  const fixture = await createWorkerFixture(t, { AI_PUBLISHED_FEATURES: "mail", AI_FEATURE_CONFIG: ALL_CONFIG });
+  const cookie = await fixture.addOwner("worker-ai-removed@example.test");
+  const runId = await fixture.acceptWithoutDispatch("mail", cookie, "worker-ai-removed-0001");
+  await fixture.scheduled({ ...fixture.env, AI_PUBLISHED_FEATURES: "seisaku", AI_FEATURE_CONFIG: JSON.stringify({ seisaku: featureConfig() }) });
+  const state = await fixture.runState(runId);
+  assert.notEqual(state.run, "succeeded");
+  assert.equal(state.consumed, 0);
+  const attempts = await fixture.database.prepare("SELECT provider_request_id FROM ai_attempts WHERE run_id = ?").bind(runId).all();
+  assert.deepEqual(attempts.results.map((row) => row.provider_request_id), [null]);
+});
+
+test("deployするWorker：受付後に設定が不正になると、定期実行は受付済みのRunを実行しない", async (t) => {
+  const fixture = await createWorkerFixture(t, { AI_PUBLISHED_FEATURES: "mail", AI_FEATURE_CONFIG: ALL_CONFIG });
+  const cookie = await fixture.addOwner("worker-ai-broken@example.test");
+  const runId = await fixture.acceptWithoutDispatch("mail", cookie, "worker-ai-broken-0001");
+  await fixture.scheduled({ ...fixture.env, AI_FEATURE_CONFIG: "{" });
+  assert.deepEqual(await fixture.runState(runId), { run: "queued", reservation: "pending", reserved: 2, consumed: 0 });
 });
 
 test("deployするWorker：公開していない機能は、設定があっても受け付けず、Runもクレジットの予約も作らない", async (t) => {
@@ -166,6 +197,7 @@ const closedCases = {
   "公開機能が重複している": { AI_PUBLISHED_FEATURES: "mail,mail", AI_FEATURE_CONFIG: ALL_CONFIG },
   "設定に対象外の機能がある": { AI_PUBLISHED_FEATURES: "mail", AI_FEATURE_CONFIG: JSON.stringify({ mail: featureConfig(), illust: featureConfig() }) },
   "未知のProviderを指定した": { AI_PUBLISHED_FEATURES: "mail", AI_FEATURE_CONFIG: JSON.stringify({ mail: featureConfig({ providerId: "gemini" }) }) },
+  "Providerにオブジェクトの組み込み名を指定した": { AI_PUBLISHED_FEATURES: "mail", AI_FEATURE_CONFIG: JSON.stringify({ mail: featureConfig({ providerId: "constructor" }) }) },
   "原価上限が予約より小さい": { AI_PUBLISHED_FEATURES: "mail", AI_FEATURE_CONFIG: JSON.stringify({ mail: featureConfig({ providerCostJpyMicrosLimit: 1 }) }) },
   "クレジットが負の": { AI_PUBLISHED_FEATURES: "mail", AI_FEATURE_CONFIG: JSON.stringify({ mail: featureConfig({ reservedUserCredits: -1 }) }) },
   "未知の項目がある": { AI_PUBLISHED_FEATURES: "mail", AI_FEATURE_CONFIG: JSON.stringify({ mail: { ...featureConfig(), validateInput: true } }) },
@@ -176,12 +208,11 @@ const closedCases = {
 for (const [name, aiVars] of Object.entries(closedCases)) {
   test(`deployするWorker：${name}ときは受付が閉じたままで、準備中を返し、Runもクレジットの予約も作らない`, async (t) => {
     const fixture = await createWorkerFixture(t, aiVars);
-    const cookie = await fixture.addOwner(`worker-ai-closed@example.test`);
+    const cookie = await fixture.addOwner("worker-ai-closed@example.test");
     assert.deepEqual(await fixture.available(cookie), []);
     const response = await fixture.call(runsPath, { cookie, key: "worker-ai-closed-mail-0001", body: { feature_id: "mail", input: TEXT_FEATURES.mail.input, file_ids: [] } });
     assert.equal(response.status, 503);
     assert.equal((await response.json()).code, "AI_UNAVAILABLE");
-    worker.scheduled({ scheduledTime: Date.now(), cron: "0 * * * *", noRetry: () => {} }, fixture.env, fixture.executionContext);
     await fixture.settle();
     assert.deepEqual(await fixture.counts(), { runs: 0, reservations: 0 });
   });

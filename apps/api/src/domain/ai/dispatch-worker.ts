@@ -66,7 +66,7 @@ export interface LocalAiDispatchWorkerOptions {
   readonly maxCandidates: number;
   readonly leaseDurationMs: number;
   readonly maxOutputTokens: number;
-  readonly consumedUserCredits: number | ((context: LocalSyntheticProviderContext) => number);
+  readonly consumedUserCredits: number | ((context: LocalSyntheticProviderContext) => number | Promise<number>);
   /** A server-selected result retention expiry; never inferred by the worker. */
   readonly resultRetentionExpiresAt: (
     context: LocalDispatchContext,
@@ -639,6 +639,14 @@ async function finalizeResult(
   const result = imageFeature
     ? await storeGeneratedImage({ database: options.database, bucket: requireImageBucket(options.bucket), run, output, retentionExpiresAt, now })
     : { reference: `local-result:${run.id}:${claim.attempt.id}`, content: output, retentionExpiresAt };
+  const consumedUserCredits = imageFeature
+    ? IMAGE_GENERATION_POLICY.successImageCredits
+    : await resolveConsumedUserCredits(options.consumedUserCredits, {
+        runId: run.id,
+        organizationId: run.organizationId,
+        featureId: run.featureId,
+        attempt: claim.attempt,
+      });
   const clockReadAfterStorageRace = options.now();
   return repository.finalizeDispatch({
     dispatchKey: claim.dispatch.dispatchKey,
@@ -654,14 +662,7 @@ async function finalizeResult(
       now,
       providerRequestId,
       providerUsage,
-      imageFeature
-        ? IMAGE_GENERATION_POLICY.successImageCredits
-        : resolveConsumedUserCredits(options.consumedUserCredits, {
-            runId: run.id,
-            organizationId: run.organizationId,
-            featureId: run.featureId,
-            attempt: claim.attempt,
-          }),
+      consumedUserCredits,
     ),
   });
 }
@@ -1088,10 +1089,10 @@ function validateOptions(options: LocalAiDispatchWorkerOptions): void {
   }
 }
 
-function resolveConsumedUserCredits(
+async function resolveConsumedUserCredits(
   consumed: LocalAiDispatchWorkerOptions["consumedUserCredits"],
   context: LocalSyntheticProviderContext,
-): number {
+): Promise<number> {
   return typeof consumed === "function" ? consumed(context) : consumed;
 }
 

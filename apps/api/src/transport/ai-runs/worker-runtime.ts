@@ -10,12 +10,13 @@ import {
   type FeatureManifest,
 } from "@minori/contracts";
 
-import {
-  runLocalAiDispatchWorker,
-  type LocalSyntheticProviderContext,
-} from "../../domain/ai/dispatch-worker.js";
+import type { LocalSyntheticProviderContext } from "../../domain/ai/dispatch-worker.js";
 import type { ProviderAdapter, ProviderCapability } from "../../domain/ai/provider.js";
-import { readConversationRetention } from "../../domain/retention/conversation-retention.js";
+import {
+  runWorkerAiDispatch,
+  WORKER_AI_DISPATCH_BATCHES,
+  type WorkerAiDispatchSummary,
+} from "../../domain/ai/worker-dispatch.js";
 import type { ProviderCostQuote } from "../../domain/usage/index.js";
 import {
   isAiAcceptanceFeatureConfig,
@@ -23,10 +24,7 @@ import {
   type AiAcceptanceServerConfig,
 } from "./acceptance-router.js";
 
-const AI_DISPATCH_BATCH_SIZE = 10;
-const AI_DISPATCH_MAX_BATCHES = 5;
-const AI_DISPATCH_LEASE_MS = 120_000;
-const AI_DISPATCH_MAX_OUTPUT_TOKENS = 1_024;
+type AppEnvironmentName = NonNullable<CloudflareBindings["APP_ENV"]>;
 
 interface WorkerFeature {
   readonly validateInput: (input: Readonly<Record<string, unknown>>) => boolean;
@@ -57,15 +55,15 @@ interface WorkerProviderContext {
 }
 
 interface WorkerProvider {
-  readonly appEnvironments: readonly string[];
+  readonly appEnvironments: readonly AppEnvironmentName[];
   readonly createAdapter: (context: WorkerProviderContext) => ProviderAdapter;
   readonly quote: (context: WorkerProviderContext) => ProviderCostQuote;
 }
 
 const SYNTHETIC_TEXT_CAPABILITIES: ReadonlySet<ProviderCapability> = new Set(["text"]);
 
-const WORKER_PROVIDERS: Readonly<Record<string, WorkerProvider>> = {
-  synthetic: {
+const WORKER_PROVIDERS: ReadonlyMap<string, WorkerProvider> = new Map([
+  ["synthetic", {
     appEnvironments: ["development"],
     createAdapter: ({ featureId, providerId, modelId }) => ({
       id: providerId,
@@ -92,8 +90,8 @@ const WORKER_PROVIDERS: Readonly<Record<string, WorkerProvider>> = {
       nativeCostMicros: 1,
       jpyCostMicros: 1,
     }),
-  },
-};
+  }],
+]);
 
 const FEATURE_CONFIG_KEYS = [
   "providerId",
@@ -108,8 +106,11 @@ const FEATURE_CONFIG_KEYS = [
 export interface AiWorkerRuntime {
   readonly featureManifest: readonly FeatureManifest[];
   readonly acceptance: AiAcceptanceServerConfig;
-  readonly dispatch: (bindings: CloudflareBindings) => Promise<void>;
+  readonly dispatch: (bindings: CloudflareBindings, maxBatches: WorkerAiDispatchBatches) => Promise<WorkerAiDispatchSummary>;
 }
+
+export type WorkerAiDispatchBatches = (typeof WORKER_AI_DISPATCH_BATCHES)[keyof typeof WORKER_AI_DISPATCH_BATCHES];
+export { WORKER_AI_DISPATCH_BATCHES };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -134,27 +135,31 @@ function parsePublishedFeatures(value: string | undefined): readonly WorkerFeatu
   return featureIds.every(isWorkerFeatureId) ? featureIds : null;
 }
 
+function allowedProvider(providerId: unknown, appEnvironment: CloudflareBindings["APP_ENV"] | undefined): WorkerProvider | undefined {
+  const provider = typeof providerId === "string" ? WORKER_PROVIDERS.get(providerId) : undefined;
+  return provider !== undefined && appEnvironment !== undefined && provider.appEnvironments.includes(appEnvironment)
+    ? provider
+    : undefined;
+}
+
 function parseFeatureConfig(
   featureId: WorkerFeatureId,
   value: unknown,
-  appEnvironment: string | undefined,
+  appEnvironment: CloudflareBindings["APP_ENV"] | undefined,
 ): AiAcceptanceFeatureConfig | null {
   if (!isRecord(value)) return null;
   const keys = Object.keys(value);
   if (keys.length !== FEATURE_CONFIG_KEYS.length || !FEATURE_CONFIG_KEYS.every((key) => keys.includes(key))) {
     return null;
   }
-  const provider = typeof value.providerId === "string" ? WORKER_PROVIDERS[value.providerId] : undefined;
-  if (provider === undefined || appEnvironment === undefined || !provider.appEnvironments.includes(appEnvironment)) {
-    return null;
-  }
+  if (allowedProvider(value.providerId, appEnvironment) === undefined) return null;
   const config = { ...value, validateInput: WORKER_FEATURES[featureId].validateInput };
   return isAiAcceptanceFeatureConfig(config) ? config : null;
 }
 
 function parseFeatureConfigs(
   value: string | undefined,
-  appEnvironment: string | undefined,
+  appEnvironment: CloudflareBindings["APP_ENV"] | undefined,
 ): Partial<Record<WorkerFeatureId, AiAcceptanceFeatureConfig>> | null {
   if (value === undefined) return null;
   const parsed = parseJson(value);
@@ -169,47 +174,33 @@ function parseFeatureConfigs(
   return configs;
 }
 
-function workerProviderContext(context: LocalSyntheticProviderContext): WorkerProviderContext {
-  if (!isWorkerFeatureId(context.featureId)) throw new Error("AI_FEATURE_NOT_CONFIGURED");
-  return { featureId: context.featureId, providerId: context.attempt.providerId, modelId: context.attempt.modelId };
-}
-
-function workerProviderFor(context: WorkerProviderContext): WorkerProvider {
-  const provider = WORKER_PROVIDERS[context.providerId];
-  if (provider === undefined) throw new Error("AI_PROVIDER_NOT_CONFIGURED");
-  return provider;
-}
-
 function createDispatch(
   features: Partial<Record<WorkerFeatureId, AiAcceptanceFeatureConfig>>,
-): (bindings: CloudflareBindings) => Promise<void> {
-  return async (bindings) => {
-    for (let batch = 0; batch < AI_DISPATCH_MAX_BATCHES; batch += 1) {
-      const report = await runLocalAiDispatchWorker({
-        database: bindings.DB,
-        now: () => new Date().toISOString(),
-        maxCandidates: AI_DISPATCH_BATCH_SIZE,
-        leaseDurationMs: AI_DISPATCH_LEASE_MS,
-        maxOutputTokens: AI_DISPATCH_MAX_OUTPUT_TOKENS,
-        provider: (context) => {
-          const provider = workerProviderContext(context);
-          return workerProviderFor(provider).createAdapter(provider);
-        },
-        providerCost: (context) => {
-          const provider = workerProviderContext(context);
-          return workerProviderFor(provider).quote(provider);
-        },
-        consumedUserCredits: (context) => {
-          const config = isWorkerFeatureId(context.featureId) ? features[context.featureId] : undefined;
-          if (config === undefined) throw new Error("AI_FEATURE_NOT_CONFIGURED");
-          return config.reservedUserCredits;
-        },
-        resultRetentionExpiresAt: async (context) =>
-          (await readConversationRetention(bindings.DB, context.organizationId, Date.parse(context.now))).expiresAt,
-      });
-      if (report.candidates < AI_DISPATCH_BATCH_SIZE) return;
+  appEnvironment: CloudflareBindings["APP_ENV"] | undefined,
+): AiWorkerRuntime["dispatch"] {
+  const resolve = (context: LocalSyntheticProviderContext) => {
+    if (!isWorkerFeatureId(context.featureId) || features[context.featureId] === undefined) {
+      throw new Error("AI_FEATURE_NOT_CONFIGURED");
     }
+    const provider = allowedProvider(context.attempt.providerId, appEnvironment);
+    if (provider === undefined) throw new Error("AI_PROVIDER_NOT_CONFIGURED");
+    const target = { featureId: context.featureId, providerId: context.attempt.providerId, modelId: context.attempt.modelId };
+    return { provider, target };
   };
+  return (bindings, maxBatches) =>
+    runWorkerAiDispatch({
+      database: bindings.DB,
+      bucket: bindings.FILES,
+      maxBatches,
+      provider: (context) => {
+        const { provider, target } = resolve(context);
+        return provider.createAdapter(target);
+      },
+      providerCost: (context) => {
+        const { provider, target } = resolve(context);
+        return provider.quote(target);
+      },
+    });
 }
 
 export function readAiWorkerRuntime(bindings: CloudflareBindings): AiWorkerRuntime | undefined {
@@ -225,6 +216,6 @@ export function readAiWorkerRuntime(bindings: CloudflareBindings): AiWorkerRunti
   return {
     featureManifest: publishFeatures(published),
     acceptance: { features },
-    dispatch: createDispatch(configs),
+    dispatch: createDispatch(configs, bindings.APP_ENV),
   };
 }

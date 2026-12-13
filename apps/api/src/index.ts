@@ -79,7 +79,8 @@ import {
   createAiAcceptanceRouter,
   type AiAcceptanceServerConfig,
 } from "./transport/ai-runs/acceptance-router.js";
-import { readAiWorkerRuntime } from "./transport/ai-runs/worker-runtime.js";
+import { readAiWorkerRuntime, WORKER_AI_DISPATCH_BATCHES } from "./transport/ai-runs/worker-runtime.js";
+import type { WorkerAiDispatchSummary } from "./domain/ai/worker-dispatch.js";
 import { createResendVerificationEmailSender, isResendConfigured } from "./resend-email.js";
 import { registerTwoFactorRoutes } from "./two-factor-routes.js";
 
@@ -88,7 +89,7 @@ type AppEnvironment = { Bindings: CloudflareBindings };
 /** Server-only dependencies. The default app does not enable unsigned uploads. */
 export interface AppServiceOptions {
   readonly aiAcceptance?: AiAcceptanceServerConfig;
-  readonly aiDispatch?: (bindings: CloudflareBindings) => Promise<void>;
+  readonly aiDispatch?: (bindings: CloudflareBindings) => Promise<WorkerAiDispatchSummary>;
   readonly featureManifest?: readonly FeatureManifest[];
   readonly invitations?: Pick<InvitationRouterOptions, "deliverInvitation">;
   readonly files?: Pick<
@@ -173,17 +174,26 @@ function publishedAcceptance(
   return { ...config, features };
 }
 
-function dispatchAccepted(dispatch: (bindings: CloudflareBindings) => Promise<void>) {
+function dispatchAccepted(dispatch: (bindings: CloudflareBindings) => Promise<WorkerAiDispatchSummary>) {
   return (context: Context<AppEnvironment>) => {
-    context.executionCtx.waitUntil(logDispatchFailure(dispatch(context.env)));
+    try {
+      context.executionCtx.waitUntil(logDispatch(dispatch(context.env)));
+    } catch (error) {
+      logDispatchFailure(error);
+    }
   };
 }
 
-async function logDispatchFailure(dispatch: Promise<void>): Promise<void> {
+function logDispatchFailure(error: unknown) {
+  console.warn(JSON.stringify({ event: "ai_dispatch_failed", error: error instanceof Error ? error.name : "unknown" }));
+}
+
+async function logDispatch(dispatch: Promise<WorkerAiDispatchSummary>): Promise<void> {
   try {
-    await dispatch;
+    const summary = await dispatch;
+    if (summary.candidates > 0) console.info(JSON.stringify({ event: "ai_dispatch", ...summary }));
   } catch (error) {
-    console.warn(JSON.stringify({ event: "ai_dispatch_failed", error: error instanceof Error ? error.name : "unknown" }));
+    logDispatchFailure(error);
   }
 }
 
@@ -777,6 +787,14 @@ const resendOptions: AuthRuntimeOptions = {
   verificationEmailChannel: "email",
 };
 
+function readConfiguredAiWorkerRuntime(env: CloudflareBindings) {
+  const ai = readAiWorkerRuntime(env);
+  if (ai === undefined && (env.AI_PUBLISHED_FEATURES !== undefined || env.AI_FEATURE_CONFIG !== undefined)) {
+    console.warn(JSON.stringify({ event: "ai_worker_config_invalid" }));
+  }
+  return ai;
+}
+
 const workerApps = new Map<string, ReturnType<typeof createApp>>();
 
 function workerApp(env: CloudflareBindings) {
@@ -784,13 +802,16 @@ function workerApp(env: CloudflareBindings) {
   const key = JSON.stringify([resend, env.APP_ENV, env.AI_PUBLISHED_FEATURES ?? null, env.AI_FEATURE_CONFIG ?? null]);
   const cached = workerApps.get(key);
   if (cached !== undefined) return cached;
-  const ai = readAiWorkerRuntime(env);
-  if (ai === undefined && (env.AI_PUBLISHED_FEATURES !== undefined || env.AI_FEATURE_CONFIG !== undefined)) {
-    console.warn(JSON.stringify({ event: "ai_worker_config_invalid" }));
-  }
+  const ai = readConfiguredAiWorkerRuntime(env);
   const created = createApp(
     resend ? resendOptions : {},
-    ai === undefined ? {} : { featureManifest: ai.featureManifest, aiAcceptance: ai.acceptance, aiDispatch: ai.dispatch },
+    ai === undefined
+      ? {}
+      : {
+          featureManifest: ai.featureManifest,
+          aiAcceptance: ai.acceptance,
+          aiDispatch: (bindings) => ai.dispatch(bindings, WORKER_AI_DISPATCH_BATCHES.afterAcceptance),
+        },
   );
   workerApps.set(key, created);
   return created;
@@ -800,8 +821,8 @@ export default {
   fetch: (request, env, context) => workerApp(env).fetch(request, env, context),
   scheduled(controller, env, context) {
     context.waitUntil(runScheduledRetention(env, controller.scheduledTime));
-    const ai = readAiWorkerRuntime(env);
-    if (ai !== undefined) context.waitUntil(logDispatchFailure(ai.dispatch(env)));
+    const ai = readConfiguredAiWorkerRuntime(env);
+    if (ai !== undefined) context.waitUntil(logDispatch(ai.dispatch(env, WORKER_AI_DISPATCH_BATCHES.scheduled)));
   },
 } satisfies ExportedHandler<CloudflareBindings>;
 
