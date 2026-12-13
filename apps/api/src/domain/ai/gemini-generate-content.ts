@@ -53,13 +53,17 @@ export function hasNonTextPayload(part: Record<string, unknown>): boolean {
   return NON_TEXT_PART_KEYS.some((key) => part[key] !== undefined);
 }
 
+export function isUsableGeminiApiKey(value: unknown): value is string {
+  return typeof value === "string" && /^[A-Za-z0-9_-]{1,256}$/u.test(value);
+}
+
 export function createGeminiGenerateContent(
   connection: GeminiConnection,
   limits: { readonly maxInputBytes: number; readonly maxResponseBytes: number },
 ): GeminiGenerateContent | undefined {
   const { apiKey, modelId, fetch, timeoutMs } = connection;
   if (
-    typeof apiKey !== "string" || !/^[A-Za-z0-9_-]{1,256}$/u.test(apiKey) || typeof fetch !== "function" ||
+    !isUsableGeminiApiKey(apiKey) || typeof fetch !== "function" ||
     !Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 300_000
   ) return undefined;
   const transport: GeminiTransport = { apiKey, modelId, fetch, timeoutMs, ...limits };

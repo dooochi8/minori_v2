@@ -79,7 +79,14 @@ import {
   createAiAcceptanceRouter,
   type AiAcceptanceServerConfig,
 } from "./transport/ai-runs/acceptance-router.js";
-import { createResendVerificationEmailSender, isResendConfigured } from "./resend-email.js";
+import { aiWorkerRuntimeKey, readAiWorkerRuntime } from "./transport/ai-runs/worker-runtime.js";
+import { WORKER_AI_DISPATCH_BATCHES, type WorkerAiDispatchSummary } from "./domain/ai/worker-dispatch.js";
+import {
+  createResendInvitationEmailSender,
+  createResendVerificationEmailSender,
+  isResendConfigured,
+  isResendInvitationConfigured,
+} from "./resend-email.js";
 import { registerTwoFactorRoutes } from "./two-factor-routes.js";
 
 type AppEnvironment = { Bindings: CloudflareBindings };
@@ -87,6 +94,7 @@ type AppEnvironment = { Bindings: CloudflareBindings };
 /** Server-only dependencies. The default app does not enable unsigned uploads. */
 export interface AppServiceOptions {
   readonly aiAcceptance?: AiAcceptanceServerConfig;
+  readonly aiDispatch?: (bindings: CloudflareBindings) => Promise<WorkerAiDispatchSummary>;
   readonly featureManifest?: readonly FeatureManifest[];
   readonly invitations?: Pick<InvitationRouterOptions, "deliverInvitation">;
   readonly files?: Pick<
@@ -169,6 +177,21 @@ function publishedAcceptance(
   }
   if (Object.keys(features).length === 0) return undefined;
   return { ...config, features };
+}
+
+function dispatchAccepted(dispatch: (bindings: CloudflareBindings) => Promise<WorkerAiDispatchSummary>) {
+  return (context: Context<AppEnvironment>) => {
+    context.executionCtx.waitUntil(logDispatch(dispatch(context.env)));
+  };
+}
+
+async function logDispatch(dispatch: Promise<WorkerAiDispatchSummary>): Promise<void> {
+  try {
+    const summary = await dispatch;
+    if (summary.candidates > 0) console.info(JSON.stringify({ event: "ai_dispatch", ...summary }));
+  } catch (error) {
+    console.warn(JSON.stringify({ event: "ai_dispatch_failed", error: error instanceof Error ? error.name : "unknown" }));
+  }
 }
 
 export function createApp(options: AuthRuntimeOptions = {}, services: AppServiceOptions = {}) {
@@ -645,6 +668,7 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
     ...(acceptance === undefined ? {} : { serverConfig: acceptance }),
     ...serviceBoundary,
     readJson: (request) => readBoundedJson(request, MAX_AI_REQUEST_BODY_BYTES),
+    ...(services.aiDispatch === undefined ? {} : { onAccepted: dispatchAccepted(services.aiDispatch) }),
   }));
 
   app.on("GET", "/api/v1/organizations/:organizationId/ai-runs", async (context, next) => {
@@ -755,16 +779,55 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
 
 export const app = createApp();
 
-const resendApp = createApp({
-  sendVerificationEmail: createResendVerificationEmailSender((input, init) => fetch(input, init)),
+const sendToResend: typeof fetch = (input, init) => fetch(input, init);
+
+const resendOptions: AuthRuntimeOptions = {
+  sendVerificationEmail: createResendVerificationEmailSender(sendToResend),
   verificationEmailChannel: "email",
-});
+};
+
+const resendInvitationServices: AppServiceOptions = {
+  invitations: { deliverInvitation: createResendInvitationEmailSender(sendToResend) },
+};
+
+function readConfiguredAiWorkerRuntime(env: CloudflareBindings) {
+  const ai = readAiWorkerRuntime(env);
+  if (ai === undefined && (env.AI_PUBLISHED_FEATURES !== undefined || env.AI_FEATURE_CONFIG !== undefined)) {
+    console.warn(JSON.stringify({ event: "ai_worker_config_invalid" }));
+  }
+  return ai;
+}
+
+const workerApps = new Map<string, ReturnType<typeof createApp>>();
+
+function workerApp(env: CloudflareBindings) {
+  const resend = isResendConfigured(env);
+  const resendInvitations = isResendInvitationConfigured(env);
+  const key = JSON.stringify([resend, resendInvitations, aiWorkerRuntimeKey(env)]);
+  const cached = workerApps.get(key);
+  if (cached !== undefined) return cached;
+  const ai = readConfiguredAiWorkerRuntime(env);
+  const aiServices: AppServiceOptions = ai === undefined
+    ? {}
+    : {
+        featureManifest: ai.featureManifest,
+        aiAcceptance: ai.acceptance,
+        aiDispatch: (bindings) => ai.dispatch(bindings, WORKER_AI_DISPATCH_BATCHES.afterAcceptance),
+      };
+  const created = createApp(
+    resend ? resendOptions : {},
+    resendInvitations ? { ...resendInvitationServices, ...aiServices } : aiServices,
+  );
+  workerApps.set(key, created);
+  return created;
+}
 
 export default {
-  fetch: (request, env, context) =>
-    (isResendConfigured(env) ? resendApp : app).fetch(request, env, context),
+  fetch: (request, env, context) => workerApp(env).fetch(request, env, context),
   scheduled(controller, env, context) {
     context.waitUntil(runScheduledRetention(env, controller.scheduledTime));
+    const ai = readConfiguredAiWorkerRuntime(env);
+    if (ai !== undefined) context.waitUntil(logDispatch(ai.dispatch(env, WORKER_AI_DISPATCH_BATCHES.scheduled)));
   },
 } satisfies ExportedHandler<CloudflareBindings>;
 

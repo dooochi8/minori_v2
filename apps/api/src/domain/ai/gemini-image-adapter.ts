@@ -6,7 +6,10 @@ import {
 } from "./gemini-generate-content.js";
 import type { ProviderAdapter, ProviderRequest, ProviderResult } from "./provider.js";
 
+export { isUsableGeminiApiKey } from "./gemini-generate-content.js";
+
 export interface GeminiImageAdapterOptions {
+  readonly providerId?: string;
   readonly apiKey: string;
   readonly modelId: string;
   readonly fetch: GeminiFetch;
@@ -65,7 +68,7 @@ export function createGeminiImageAdapter(options: GeminiImageAdapterOptions): Ge
     : undefined;
   if (gemini === undefined) throw new Error("invalid_gemini_image_configuration");
   return {
-    id: "gemini",
+    id: options.providerId ?? "gemini",
     modelId: gemini.modelId,
     capabilities: new Set(["image"]),
     execute: (request, signal) => gemini.generate(request, IMAGE_OUTPUT, decodeImage, signal),

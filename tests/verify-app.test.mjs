@@ -41,6 +41,7 @@ import {
   summarizeVerifyLog,
   syntheticEntrySource,
   verifySteps,
+  aiEnvVars,
 } from "../scripts/verify-app.mjs";
 import { smokeTargets } from "../.agents/skills/verify/scenarios/screens-smoke.mjs";
 
@@ -220,7 +221,7 @@ test("合成モードの入口は構文が正しく、外部へ送らず、受�
   assert.match(source, /verify-app-synthetic/u);
   assert.doesNotMatch(source, /\bfetch\(\s*["'`]http/u);
   assert.doesNotMatch(source, /API_KEY|SECRET|process\.env/u);
-  assert.deepEqual(SYNTHETIC_FEATURES, ["mail", "seisaku", "youroku", "geki"]);
+  assert.deepEqual(SYNTHETIC_FEATURES, ["mail", "seisaku", "youroku", "geki", "nurie", "illust"]);
 });
 
 test("seed の確認は宛先をエスケープして利用者の件数を数える", () => {
@@ -603,4 +604,19 @@ test("suite はシナリオのディレクトリにある全シナリオを名�
   assert.deepEqual(names, [...names].sort());
   for (const name of ["ai-mail-generate", "auth-verify-email", "garden-invitation-accept", "screens-smoke"]) assert.ok(names.includes(name), name);
   assert.deepEqual({ ...SUITE_OWNER }, { verified: true, garden: "検証ひまわり園", role: "owner" });
+});
+
+test("--ai-env は呼び出し元のAI受付設定だけをAPIの vars へ渡し、足りないときは起動しない", async () => {
+  const config = JSON.stringify({ mail: { providerId: "synthetic" } });
+  const aiVars = aiEnvVars({ AI_PUBLISHED_FEATURES: "mail", AI_FEATURE_CONFIG: config, OTHER: "x" });
+  assert.deepEqual(aiVars, { AI_PUBLISHED_FEATURES: "mail", AI_FEATURE_CONFIG: config });
+  const local = localApiConfig(await loadDevelopmentConfig(), { webOrigin: "http://localhost:15174", assetsDirectory: "/tmp/assets", aiVars, root: "/repo" });
+  assert.equal(local.main, "/repo/apps/api/src/index.ts");
+  assert.equal(local.env.development.vars.AI_PUBLISHED_FEATURES, "mail");
+  assert.equal(local.env.development.vars.AI_FEATURE_CONFIG, config);
+  const closed = localApiConfig(await loadDevelopmentConfig(), { webOrigin: "http://localhost:15174", assetsDirectory: "/tmp/assets", root: "/repo" });
+  assert.equal("AI_PUBLISHED_FEATURES" in closed.env.development.vars, false);
+  for (const environment of [{ AI_PUBLISHED_FEATURES: "mail" }, { AI_PUBLISHED_FEATURES: "", AI_FEATURE_CONFIG: config }]) {
+    assert.throws(() => aiEnvVars(environment), /--ai-env/u);
+  }
 });

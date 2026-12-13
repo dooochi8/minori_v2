@@ -58,7 +58,7 @@ export function runPaths(runId, root = repositoryRoot) {
   };
 }
 
-export function localApiConfig(config, { webOrigin, assetsDirectory, syntheticEntry = null, root = repositoryRoot }) {
+export function localApiConfig(config, { webOrigin, assetsDirectory, syntheticEntry = null, aiVars = {}, root = repositoryRoot }) {
   validateDevelopmentConfig(config);
   const local = structuredClone(config);
   local.$schema = path.join(root, "apps/api/node_modules/wrangler/config-schema.json");
@@ -68,6 +68,7 @@ export function localApiConfig(config, { webOrigin, assetsDirectory, syntheticEn
   local.observability.enabled = false;
   local.env.development.vars.AUTH_TRUSTED_ORIGIN = webOrigin;
   local.env.development.vars.AUTH_EMAIL_DELIVERY = syntheticEntry ? "test-only" : "unavailable";
+  Object.assign(local.env.development.vars, aiVars);
   const database = local.env.development.d1_databases[0];
   database.database_id = "00000000-0000-4000-8000-000000000001";
   database.migrations_dir = path.join(root, "packages/db/drizzle");
@@ -77,14 +78,17 @@ export function localApiConfig(config, { webOrigin, assetsDirectory, syntheticEn
 }
 
 export const SYNTHETIC_PROVIDER = Object.freeze({ providerId: "verify-app-synthetic", modelIdPrefix: "synthetic-" });
-export const SYNTHETIC_FEATURES = Object.freeze(["mail", "seisaku", "youroku", "geki"]);
+export const SYNTHETIC_FEATURES = Object.freeze(["mail", "seisaku", "youroku", "geki", "nurie", "illust"]);
 export const OUTBOX_KINDS = Object.freeze(["verification", "invitation"]);
 
 export function syntheticEntrySource({ root = repositoryRoot } = {}) {
   const module = (relative) => JSON.stringify(path.join(root, relative));
   return `import { createApp } from ${module("apps/api/src/index.ts")};
+import { invitationPath } from ${module("apps/api/src/domain/tenancy/invitation-link.ts")};
 import { runLocalAiDispatchWorker } from ${module("apps/api/src/domain/ai/dispatch-worker.ts")};
-import { GEKI_FIXTURES, MAIL_REPLY_FIXTURES, SEISAKU_FIXTURES, YOUROKU_FIXTURES, parseGekiInput, parseMailInput, parseSeisakuInput, parseYourokuInput, publishFeatures } from ${module("packages/contracts/dist/index.js")};
+import { createGeminiImageAdapter } from ${module("apps/api/src/domain/ai/gemini-image-adapter.ts")};
+import { syntheticGeminiImageFetch } from ${module("apps/api/src/domain/ai/synthetic-gemini-image.ts")};
+import { GEKI_FIXTURES, IMAGE_GENERATION_POLICY, MAIL_REPLY_FIXTURES, SEISAKU_FIXTURES, YOUROKU_FIXTURES, parseGekiInput, parseIllustInput, parseMailInput, parseNurieInput, parseSeisakuInput, parseYourokuInput, publishFeatures } from ${module("packages/contracts/dist/index.js")};
 
 const PROVIDER_ID = ${JSON.stringify(SYNTHETIC_PROVIDER.providerId)};
 const MODEL_ID_PREFIX = ${JSON.stringify(SYNTHETIC_PROVIDER.modelIdPrefix)};
@@ -93,6 +97,10 @@ const FEATURES = {
   seisaku: { output: SEISAKU_FIXTURES[0].draft, validateInput: (input) => parseSeisakuInput(input).kind === "accepted" },
   youroku: { output: YOUROKU_FIXTURES[0].draft, validateInput: (input) => parseYourokuInput(input).kind === "accepted" },
   geki: { output: GEKI_FIXTURES[0].draft, validateInput: (input) => parseGekiInput(input).kind === "accepted" },
+};
+const IMAGE_FEATURES = {
+  nurie: { validateInput: (input) => parseNurieInput(input).kind === "accepted" },
+  illust: { validateInput: (input) => parseIllustInput(input).kind === "accepted" },
 };
 const featureOf = (modelId) => FEATURES[modelId.slice(MODEL_ID_PREFIX.length)];
 const DISPATCH_BATCH = 10;
@@ -108,7 +116,9 @@ function relativeUrl(value) {
   return url.pathname + url.search;
 }
 
-const provider = ({ attempt }) => ({
+const provider = ({ featureId, attempt }) => Object.hasOwn(IMAGE_FEATURES, featureId)
+  ? createGeminiImageAdapter({ providerId: PROVIDER_ID, apiKey: "synthetic", modelId: attempt.modelId, fetch: syntheticGeminiImageFetch, timeoutMs: 60000 })
+  : ({
   id: PROVIDER_ID,
   modelId: attempt.modelId,
   capabilities: new Set(["text"]),
@@ -124,11 +134,11 @@ const providerCost = ({ attempt }) => ({
   nativeCostMicros: 1, jpyCostMicros: 1,
 });
 
-async function dispatch(database) {
+async function dispatch(database, bucket) {
   let report;
   do {
     report = await runLocalAiDispatchWorker({
-      database, provider, providerCost, now: () => new Date().toISOString(), maxCandidates: DISPATCH_BATCH, leaseDurationMs: 120000,
+      database, bucket, provider, providerCost, now: () => new Date().toISOString(), maxCandidates: DISPATCH_BATCH, leaseDurationMs: 120000,
       maxOutputTokens: 1024, consumedUserCredits: 1, resultRetentionExpiresAt: () => new Date(Date.now() + 86400000).toISOString(),
     });
   } while (report.candidates === DISPATCH_BATCH);
@@ -138,7 +148,11 @@ const aiAcceptance = {
   features: Object.fromEntries(Object.entries(FEATURES).map(([featureId, feature]) => [featureId, {
     providerId: PROVIDER_ID, modelId: MODEL_ID_PREFIX + featureId, userCreditUnit: "generation_credit", reservedUserCredits: 1, reservedProviderCostJpyMicros: 100,
     userCreditLimit: 1000, providerCostJpyMicrosLimit: 100000, validateInput: feature.validateInput,
-  }])),
+  }]).concat(Object.entries(IMAGE_FEATURES).map(([featureId, feature]) => [featureId, {
+    providerId: PROVIDER_ID, modelId: IMAGE_GENERATION_POLICY.modelId, userCreditUnit: IMAGE_GENERATION_POLICY.userCreditUnit,
+    reservedUserCredits: IMAGE_GENERATION_POLICY.successImageCredits, reservedProviderCostJpyMicros: 100,
+    userCreditLimit: 1000, providerCostJpyMicrosLimit: 100000, validateInput: feature.validateInput,
+  }]))),
 };
 
 export default {
@@ -146,21 +160,31 @@ export default {
     const app = createApp(
       { sendVerificationEmail: (delivery, { database }) => deliver(database, "verification", delivery.to, relativeUrl(delivery.verificationUrl)) },
       {
-        featureManifest: publishFeatures(Object.keys(FEATURES)),
+        featureManifest: publishFeatures([...Object.keys(FEATURES), ...Object.keys(IMAGE_FEATURES)]),
         aiAcceptance,
         invitations: {
-          deliverInvitation: (delivery) => deliver(env.DB, "invitation", delivery.email, \`/invitation/\${encodeURIComponent(delivery.invitationId)}#token=\${encodeURIComponent(delivery.token)}\`),
+          deliverInvitation: (delivery, { bindings }) => deliver(bindings.DB, "invitation", delivery.email, invitationPath(delivery)),
         },
       },
     );
     const response = await app.fetch(request, env, context);
     if (request.method === "POST" && response.status === 202 && DISPATCH_SUFFIXES.some((suffix) => new URL(request.url).pathname.endsWith(suffix))) {
-      context.waitUntil(dispatch(env.DB));
+      context.waitUntil(dispatch(env.DB, env.FILES));
     }
     return response;
   },
 };
 `;
+}
+
+export const AI_ENV_NAMES = Object.freeze(["AI_PUBLISHED_FEATURES", "AI_FEATURE_CONFIG"]);
+
+export function aiEnvVars(environment) {
+  return Object.fromEntries(AI_ENV_NAMES.map((name) => {
+    const value = environment[name];
+    if (typeof value !== "string" || value === "") throw new Error(`--ai-env には環境変数 ${name} が要る`);
+    return [name, value];
+  }));
 }
 
 export function outboxQuery(kind, recipient) {
@@ -361,9 +385,13 @@ async function launch(options) {
   const apiOrigin = `http://127.0.0.1:${ports.api}`;
   const apiConfig = path.join(paths.stateDirectory, "wrangler.dev.jsonc");
   const synthetic = options.synthetic === true;
+  const aiEnv = options["ai-env"] === true;
+  if (synthetic && aiEnv) throw new Error("--synthetic と --ai-env は同時に使えない（合成モードは独自の入口でAIを設定する）");
   const run = {
     runId,
     synthetic,
+    aiEnv,
+    aiAvailable: synthetic || aiEnv,
     startedAt: new Date().toISOString(),
     git: gitState(),
     ports,
@@ -384,7 +412,7 @@ async function launch(options) {
     await mkdir(assetsDirectory);
     const syntheticEntry = synthetic ? path.join(paths.stateDirectory, "synthetic-entry.mjs") : null;
     if (syntheticEntry) await writeFile(syntheticEntry, syntheticEntrySource());
-    await writeFile(apiConfig, `${JSON.stringify(localApiConfig(await loadDevelopmentConfig(), { webOrigin, assetsDirectory, syntheticEntry }), null, 2)}\n`);
+    await writeFile(apiConfig, `${JSON.stringify(localApiConfig(await loadDevelopmentConfig(), { webOrigin, assetsDirectory, syntheticEntry, aiVars: aiEnv ? aiEnvVars(process.env) : {} }), null, 2)}\n`);
     await writeFile(path.join(paths.stateDirectory, ".dev.vars.development"), `AUTH_SECRET=${randomBytes(32).toString("hex")}\n`, { mode: 0o600 });
     await startProcesses(run, paths);
   } catch (error) {
@@ -393,7 +421,7 @@ async function launch(options) {
   }
   run.readyAt = new Date().toISOString();
   await writeRun(run);
-  console.log(JSON.stringify({ runId, synthetic, webOrigin, apiOrigin, evidenceDirectory: paths.evidenceDirectory }, null, 2));
+  console.log(JSON.stringify({ runId, synthetic, aiEnv, webOrigin, apiOrigin, evidenceDirectory: paths.evidenceDirectory }, null, 2));
 }
 
 async function check(name, action) {
@@ -977,7 +1005,7 @@ async function listRuns() {
 
 const HELP = `使い方: node scripts/verify-app.mjs <command> [options]
 
-  launch     [--run-id ID] [--api-port 18787] [--web-port 15173] [--synthetic]
+  launch     [--run-id ID] [--api-port 18787] [--web-port 15173] [--synthetic | --ai-env]
   doctor     [--run-id ID]
   seed-user  [--run-id ID] [--email E] [--password P] [--name N] [--verified] [--garden 園名] [--role owner|admin|member]
   run        <scenario> [--run-id ID] [--viewport 320x640] [--as EMAIL]
@@ -987,6 +1015,7 @@ const HELP = `使い方: node scripts/verify-app.mjs <command> [options]
   list
 
 --synthetic は確認メールと招待をrun専用のローカル受信箱へ書き、${SYNTHETIC_FEATURES.join("・")} を合成Providerで実行できるようにする。
+--ai-env は deploy と同じ入口のまま、呼び出し元の環境変数 ${AI_ENV_NAMES.join("・")} をAPIへ渡してAI生成を受け付ける。
 suite は合成モードで起動し、owner を seed して全シナリオを順に回し、必ず cleanup する。1本でも失敗したら終了コード 1。CI の Drive scenarios はこれを使う。
 report は run の証跡と pnpm verify のログから PR 本文の「検証成果物」を Markdown で標準出力へ出す。追加・変更したテストは --base（既定は origin/main）との merge-base からの差分で出す。verify は実行しない。
 --run-id を省略すると最新の run を使う。証跡は ${runsDirectory}/<run>/evidence/ に残り、cleanup では消さない。`;

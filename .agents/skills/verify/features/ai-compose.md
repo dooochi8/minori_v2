@@ -43,6 +43,7 @@ Preconditions:
 - **生成後の下書きカードの見た目。** `launch --synthetic` のあと `node scripts/verify-app.mjs run ai-draft-editor-layout`（シナリオが自分の園の owner を作るので、既定の利用者の AI結果に生成を残さない）。mail・seisaku・youroku で生成した後、幅 1280・390・320px で「下書きの編集と保存」が同じ画面の生成カードと左右・左の余白・見出しの大きさで揃い、「〇〇をコピー」と入力欄が6px以上離れ、操作ボタン同士はほかのカードのボタン列と同じ12px、件名・タイトル・時間の欄は短い値なら1行の高さ（64px以下）、長い値（改行入り）では欄が伸びて全文が見える。幅ごとにカードの上端とボタン列、最後に長い値の欄のスクリーンショットを残す。
 - **ナビの選択と戻り先。** `node scripts/verify-app.mjs run ai-compose-return`（`--viewport 320x640` でも同じ）。5つの入力画面でナビの「ホーム」が選択中で、「← ホームへ戻る」で「おかえりなさい。」に戻る。AI結果の詳細から開いたメール返信の「AI結果」選択、「← AI結果の詳細へ戻る」を押して元の結果に戻ること、下書きを開いたあとはホームに戻ることは `ai-mail-source-import` が確かめる。
 - **劇脚本の生成と編集。** 同じ前提で `node scripts/verify-app.mjs run ai-geki-generate`。学年「年少（3歳児）」、人数6、長さ「5分程度」とテーマを入れて確認し、「劇脚本を生成」を押すと、題名「よいしょ、おおきなかぶ」、配役一覧（おじいさん・いぬ・ねずみ）、2つの場面が出る。題名を編集して「役を足す」で役「かぶ」を足すと、人数の不一致（7人と6人）と出番のない役の注意が出る。ナビ「ホーム」で破棄の確認が出て「編集を続ける」で残り、「劇脚本を再生成」で新しい run の下書きに置き換わる。
+- **ぬりえ・イラストの画像生成。** `launch --synthetic`（または `docs/cloudflare-development.md` の「AI生成の受付と実行」にある `nurie`・`illust` の設定で `launch --ai-env`）し、確認済み・園ありの利用者で `node scripts/verify-app.mjs run ai-image-generate`（`--viewport 320x640` でも同じ）。nurie・illust とも、題材を入力して確認すると生成ボタンが押せ（「（準備中）」ではない）、生成すると受付202のあと保存した画像が 1024×1024 で表示され、「PNGをダウンロード」で `minori-image.png`（PNG）が保存される。「別のぬりえを生成」「別のイラストを生成」は元の Run を親にした別の Run になり、`runs` に4件が並び、`run` でも画像が出る。画像は合成の Gemini 応答（白い PNG）で、品質の証跡にしない。
 - **見出しと注意書き、最初の入力欄。** `node scripts/verify-app.mjs run ai-compose-first-field --viewport 320x640`。5つの入力画面とも、見出しの下に1行の要点だけを出す閉じた注意書き（`details`）が1つあり、園カードの高さを除くと、最初の入力欄（mail「受信したメール」、seisaku「素材」、nurie「テーマ」、illust「内容」、youroku「学年」）の上端がモバイルナビより上にある。mail の注意書きの要点を押すと詳細が開く。園カードの高さは別イシューで扱うため除いて測る。
 - **押せないボタンの見た目。** `launch`（`--synthetic` では mail の確認前の生成ボタンを見る）と `seed-user --verified --garden 検証ひまわり園 --role owner` のあと `node scripts/verify-app.mjs run disabled-buttons`。設定でライトとダークを選び、それぞれで `mail › ボタン「返信文面を生成（準備中）」` と、画像を選ぶ前の `image-prep › ボタン「この園へアップロード」`「選択を解除」、唯一の owner の `members › ボタン「退会」`、ホームの AI App カードの「準備中」（あれば）が、透明度で薄めない灰色の面と破線の輪郭（`--app-disabled-*`）になり、押せる主ボタン「確認へ進む」と違う面の色で、文字と面のコントラストが4.5:1以上であることを確かめる。
   - ライトでは、押したときの縮みも確かめる。マウスを押したまま離す前に対象の外へ動かし、対象に click が届かないことを確かめる。押す処理は `scenarios/support/press.mjs` を `button-press` と共有する。
@@ -55,7 +56,7 @@ Preconditions:
 
 ## Gotchas
 
-- 通常の `launch` では `runnable` が false のため、実行の成功は画面から確かめられない。`--synthetic` のrunだけ `mail`・`seisaku`・`youroku`・`geki` が実行でき、出力は機能ごとの固定の合成文面（contracts の各 FIXTURES の1件目）。品質や実Providerの挙動の証跡にしない。画像の App（nurie、illust）と renraku の実行は未対応。
+- 通常の `launch` では `runnable` が false のため、実行の成功は画面から確かめられない。`--synthetic` のrunでは `mail`・`seisaku`・`youroku`・`geki`・`nurie`・`illust` が実行できる。テキストの出力は機能ごとの固定の合成文面（contracts の各 FIXTURES の1件目）、画像は Gemini 画像 Adapter に合成の Gemini 応答（白い 1024×1024 の PNG）を返した結果。品質や実Providerの挙動の証跡にしない。`--ai-env` でも合成Providerを設定すれば同じく実行できる。renraku の実行は未対応。
 - 実Provider・実費の呼び出しはしない。ローカルの API には Provider の鍵を設定しない。
 - 離脱確認はブラウザの `beforeunload` とアプリ内ダイアログの2種類がある。`page.goto` での移動は前者を起こす。アプリ内ダイアログは `garden-switch-leave` で確かめる（ナビのリンクで移動する）。
 - 合成Providerのメール出力は件名と本文に分かれた形なので、「確認済みの元出力」は「件名と本文の下書きを開く」を出す。分かれていない古い形の結果で出る「元出力を本文欄へ入れる」と、本文があるときにそれを押せなくする表示は、合成モードでは作れず未対応。

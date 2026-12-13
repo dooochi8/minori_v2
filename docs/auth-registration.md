@@ -18,6 +18,7 @@ HIRANO-386では、Better Auth `1.7.5`のメール＋パスワード登録をClo
 - `resend`: `apps/api/src/resend-email.ts`が`https://api.resend.com/emails`へ1通ずつ送る。API keyはWorker Secret `RESEND_API_KEY`、送信元はvar `AUTH_EMAIL_FROM`。登録応答は`emailDelivery: "email"`になる。keyか送信元が欠けていれば、宛先に関係なく`unavailable`と同じ動きにする（画面は送信済みと表示しない）。
 - `unavailable`・`resend`以外の値は`scripts/cloudflare-dev.mjs`の検査でdeploy前に止める。Worker側でも`unavailable`として扱う。
 - Resendが2xx以外を返す、通信に失敗する、10秒で応答しないときは送信失敗として扱い、確認リンクを有効にしない。登録は汎用の`202`、再送は汎用の`200 accepted`を返し、未登録・確認済み・送信失敗を応答から区別できないようにする。エラーは固定文言とHTTP statusだけにし、keyや応答本文をログへ出さない。
+- 園への招待メールも同じ設定で送る（HIRANO-670）。`AUTH_EMAIL_DELIVERY=resend`で、key・送信元がそろい、`AUTH_TRUSTED_ORIGIN`がhttp(s)のURLのときだけ、Workerが招待の作成・再送にResendの送信をつなぐ。どれかが欠けると作成・再送は今までどおり`503 INVITATION_UNAVAILABLE`で、招待を作らない。リンクは`<AUTH_TRUSTED_ORIGIN>/invitation/<招待ID>#token=<Token>`。リンクのoriginはリクエストのHostを信用せず設定値から作り、信頼判定（`APP_ENV=development`のときだけ使う）と違って、どの環境でもこの値を使う。Resendが4xxを返したら配送状態は`failed`、4xx以外の2xxでない応答・通信失敗・10秒の無応答は届いたか分からないので`unknown`にし、どちらも応答は`503`。ログには`invitation_email_not_sent`と結果の種類・HTTP statusだけを出し、Token・key・宛先・応答本文は出さない。
 - Resend無料枠は1日100通・月3,000通。独自ドメインを検証しない間は`onboarding@resend.dev`から、Resendに登録したアドレス宛てにしか届かない。
 
 試験だけは外部通信をしないfake delivery adapterを注入し、合成メールアドレスへ生成される確認URLをメモリまたはテスト専用local D1へ捕捉する。テスト用Workerは`wrangler.test.jsonc`の`do-not-deploy` bundleに分離する。token、URL、password、Session cookieはログへ出さない。
