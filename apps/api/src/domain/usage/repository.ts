@@ -386,6 +386,16 @@ export class D1UsageRepository {
     return stored === null ? null : decodeStoredReservation(stored);
   }
 
+  async getReservationForRun(runId: string, organizationId: string): Promise<UsageReservation | null> {
+    const stored = await this.#database
+      .prepare(
+        "SELECT id, source_event_key, source_event_fingerprint, run_id, state_json, version, status FROM quota_reservations WHERE run_id = ?1 AND organization_id = ?2",
+      )
+      .bind(runId, organizationId)
+      .first<StoredReservationRow>();
+    return stored === null ? null : decodeStoredReservation(stored);
+  }
+
   async getBalance(key: QuotaBalanceKey): Promise<QuotaBalance | null> {
     const row = await this.#database
       .prepare(

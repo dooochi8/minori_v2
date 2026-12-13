@@ -79,8 +79,8 @@ import {
   createAiAcceptanceRouter,
   type AiAcceptanceServerConfig,
 } from "./transport/ai-runs/acceptance-router.js";
-import { readAiWorkerRuntime, WORKER_AI_DISPATCH_BATCHES } from "./transport/ai-runs/worker-runtime.js";
-import type { WorkerAiDispatchSummary } from "./domain/ai/worker-dispatch.js";
+import { readAiWorkerRuntime } from "./transport/ai-runs/worker-runtime.js";
+import { WORKER_AI_DISPATCH_BATCHES, type WorkerAiDispatchSummary } from "./domain/ai/worker-dispatch.js";
 import { createResendVerificationEmailSender, isResendConfigured } from "./resend-email.js";
 import { registerTwoFactorRoutes } from "./two-factor-routes.js";
 
@@ -176,16 +176,8 @@ function publishedAcceptance(
 
 function dispatchAccepted(dispatch: (bindings: CloudflareBindings) => Promise<WorkerAiDispatchSummary>) {
   return (context: Context<AppEnvironment>) => {
-    try {
-      context.executionCtx.waitUntil(logDispatch(dispatch(context.env)));
-    } catch (error) {
-      logDispatchFailure(error);
-    }
+    context.executionCtx.waitUntil(logDispatch(dispatch(context.env)));
   };
-}
-
-function logDispatchFailure(error: unknown) {
-  console.warn(JSON.stringify({ event: "ai_dispatch_failed", error: error instanceof Error ? error.name : "unknown" }));
 }
 
 async function logDispatch(dispatch: Promise<WorkerAiDispatchSummary>): Promise<void> {
@@ -193,7 +185,7 @@ async function logDispatch(dispatch: Promise<WorkerAiDispatchSummary>): Promise<
     const summary = await dispatch;
     if (summary.candidates > 0) console.info(JSON.stringify({ event: "ai_dispatch", ...summary }));
   } catch (error) {
-    logDispatchFailure(error);
+    console.warn(JSON.stringify({ event: "ai_dispatch_failed", error: error instanceof Error ? error.name : "unknown" }));
   }
 }
 

@@ -126,9 +126,9 @@ deployしたWorkerは、次の2つがそろって正しいときだけAI生成�
 
 Providerは`providerId`で選ぶ。今あるのは合成Provider`synthetic`だけで、`APP_ENV=development`のときだけ使える。固定の見本文を返し、外部へ通信せず課金もしない。実Providerは別イシューで足す。
 
-受付（202）のあと、同じWorkerが`waitUntil`で実行（dispatch）する。1回の受付で処理するのは最大10件（1回分）で、毎時のcronは最大50件まで処理する。実行を始める前に止まったRun（`waitUntil`が打ち切られた等）は、次の毎時cronが実行する。Providerを呼んでいる途中で止まったRunは、リースの期限後に結果不明（unknown）になり、再実行しない。
+受付（202）のあと、同じWorkerが`waitUntil`で実行（dispatch）する。1回の受付で処理するのは最大10件（1回分）で、毎時のcronは最大50件まで処理する。実行を始める前に止まったRun（`waitUntil`が打ち切られた等）は、次の毎時cronが実行する。Providerを呼んでいる途中で止まったRunは、リースの期限後に結果不明（unknown）になり、再実行しない。`waitUntil`が応答の後に動ける時間には上限があるため、実Providerをつなぐとき（HIRANO-610）は受付後の1回分の件数を見直す。
 
-成功したRunは、受付時に予約したクレジットをそのまま消費する（受付後に`reservedUserCredits`を変えても、受付済みのRunには効かない）。受付後に機能を設定から外すと、受付済みのRunはProviderを呼ばずに予約を返す。設定がない・不正な間は、cronも受付済みのRunを実行せず、Runは予約を持ったまま待つ。結果の保存期限は園の会話保持期間に従う。実行の件数は`ai_dispatch`、失敗は`ai_dispatch_failed`としてログに出す（本文は出さない）。
+成功したRunは、受付時に予約したクレジットをそのまま消費する（受付後に`reservedUserCredits`を変えても、受付済みのRunには効かない）。受付後に機能を`AI_FEATURE_CONFIG`から外すか、Providerを許されないものに変えると、受付済みのRunはProviderを呼ばずに失敗になり、予約を返す。`AI_PUBLISHED_FEATURES`から外すだけなら新しい受付が止まるだけで、受付済みのRunは最後まで実行する。設定がない・不正な間は、cronも受付済みのRunを実行せず、Runは予約を持ったまま待つ。結果の保存期限は園の会話保持期間に従う。実行の件数は`ai_dispatch`、失敗は`ai_dispatch_failed`としてログに出す（本文は出さない）。
 
 2つは秘密情報ではないので、Wranglerの`vars`に文字列で書く。`secrets.required`を宣言しているため、Wranglerは`.dev.vars`から宣言外の名前を読まない。`AI_FEATURE_CONFIG`をJSONのオブジェクトのまま書くと文字列にならず、受付は閉じたままになる。deployでは手順5で置換する作業ツリーのconfigのdevelopment `vars`へ足し、コミットしない。設定があるのに不正なとき、Workerは`ai_worker_config_invalid`を警告ログに出す。
 

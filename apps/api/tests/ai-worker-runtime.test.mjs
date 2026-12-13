@@ -153,16 +153,53 @@ test("deployするWorker：受付後に予約クレジットの設定を変え�
   assert.deepEqual(await fixture.runState(runId), { run: "succeeded", reservation: "settled", reserved: 2, consumed: 2 });
 });
 
-test("deployするWorker：受付後に機能の設定を消すと、Providerを呼ばずに予約を返し、消費しない", async (t) => {
+test("deployするWorker：受付後に機能の設定を消すと、Providerを呼ばずにRunを失敗にして予約を返す", async (t) => {
   const fixture = await createWorkerFixture(t, { AI_PUBLISHED_FEATURES: "mail", AI_FEATURE_CONFIG: ALL_CONFIG });
   const cookie = await fixture.addOwner("worker-ai-removed@example.test");
   const runId = await fixture.acceptWithoutDispatch("mail", cookie, "worker-ai-removed-0001");
   await fixture.scheduled({ ...fixture.env, AI_PUBLISHED_FEATURES: "seisaku", AI_FEATURE_CONFIG: JSON.stringify({ seisaku: featureConfig() }) });
-  const state = await fixture.runState(runId);
-  assert.notEqual(state.run, "succeeded");
-  assert.equal(state.consumed, 0);
+  assert.deepEqual(await fixture.runState(runId), { run: "failed", reservation: "released", reserved: 2, consumed: 0 });
   const attempts = await fixture.database.prepare("SELECT provider_request_id FROM ai_attempts WHERE run_id = ?").bind(runId).all();
   assert.deepEqual(attempts.results.map((row) => row.provider_request_id), [null]);
+});
+
+test("deployするWorker：設定から外した機能のRunが10件以上たまっても、新しいRunは実行される", async (t) => {
+  const fixture = await createWorkerFixture(t, { AI_PUBLISHED_FEATURES: "mail,seisaku", AI_FEATURE_CONFIG: ALL_CONFIG });
+  const cookie = await fixture.addOwner("worker-ai-starve@example.test");
+  const stale = [];
+  for (let index = 0; index < 11; index += 1) {
+    stale.push(await fixture.acceptWithoutDispatch("seisaku", cookie, `worker-ai-starve-${String(index).padStart(4, "0")}`));
+  }
+  const mailOnly = { ...fixture.env, AI_PUBLISHED_FEATURES: "mail", AI_FEATURE_CONFIG: JSON.stringify({ mail: featureConfig() }) };
+  const runId = await fixture.acceptWithoutDispatch("mail", cookie, "worker-ai-starve-mail-0001", mailOnly);
+  await fixture.scheduled(mailOnly);
+  assert.deepEqual(await fixture.runState(runId), { run: "succeeded", reservation: "settled", reserved: 2, consumed: 2 });
+  for (const staleRunId of stale) {
+    assert.deepEqual(await fixture.runState(staleRunId), { run: "failed", reservation: "released", reserved: 2, consumed: 0 });
+  }
+});
+
+test("deployするWorker：公開だけを外して設定を残した機能は、受付済みのRunを最後まで実行する", async (t) => {
+  const fixture = await createWorkerFixture(t, { AI_PUBLISHED_FEATURES: "mail", AI_FEATURE_CONFIG: ALL_CONFIG });
+  const cookie = await fixture.addOwner("worker-ai-unpublish@example.test");
+  const runId = await fixture.acceptWithoutDispatch("mail", cookie, "worker-ai-unpublish-0001");
+  await fixture.scheduled({ ...fixture.env, AI_PUBLISHED_FEATURES: "seisaku" });
+  assert.deepEqual(await fixture.runState(runId), { run: "succeeded", reservation: "settled", reserved: 2, consumed: 2 });
+});
+
+test("deployするWorker：再生成の受付後もWorkerの中で実行する", async (t) => {
+  const fixture = await createWorkerFixture(t, { AI_PUBLISHED_FEATURES: "mail", AI_FEATURE_CONFIG: ALL_CONFIG });
+  const cookie = await fixture.addOwner("worker-ai-regenerate@example.test");
+  const accepted = await fixture.call(runsPath, { cookie, key: "worker-ai-regen-parent-0001", body: { feature_id: "mail", input: TEXT_FEATURES.mail.input, file_ids: [] } });
+  assert.equal(accepted.status, 202);
+  const { run_id: parentRunId } = await accepted.json();
+  await fixture.settle();
+  const regenerated = await fixture.call(`/api/v1/ai-runs/${parentRunId}/regenerations`, { cookie, key: "worker-ai-regen-child-0001", body: {} });
+  assert.equal(regenerated.status, 202, await regenerated.clone().text());
+  const { run_id: childRunId, parent_run_id: parent } = await regenerated.json();
+  assert.equal(parent, parentRunId);
+  await fixture.settle();
+  assert.deepEqual(await fixture.runState(childRunId), { run: "succeeded", reservation: "settled", reserved: 2, consumed: 2 });
 });
 
 test("deployするWorker：受付後に設定が不正になると、定期実行は受付済みのRunを実行しない", async (t) => {

@@ -272,7 +272,7 @@ function authorizationResponse(
   );
 }
 
-export function isAiAcceptanceFeatureConfig(config: unknown): config is AiAcceptanceFeatureConfig {
+function configIsValid(config: unknown): config is AiAcceptanceFeatureConfig {
   if (!isRecord(config)) return false;
   const {
     providerId,
@@ -297,6 +297,27 @@ export function isAiAcceptanceFeatureConfig(config: unknown): config is AiAccept
     isNonnegativeSafeInteger(providerCostJpyMicrosLimit) &&
     providerCostJpyMicrosLimit >= reservedProviderCostJpyMicros
   );
+}
+
+const FEATURE_CONFIG_KEYS: readonly string[] = [
+  "providerId",
+  "modelId",
+  "userCreditUnit",
+  "reservedUserCredits",
+  "reservedProviderCostJpyMicros",
+  "userCreditLimit",
+  "providerCostJpyMicrosLimit",
+];
+
+export function parseAiAcceptanceFeatureConfig(
+  value: unknown,
+  validateInput: AiAcceptanceFeatureConfig["validateInput"],
+): AiAcceptanceFeatureConfig | null {
+  if (!isRecord(value)) return null;
+  const keys = Object.keys(value);
+  if (keys.length !== FEATURE_CONFIG_KEYS.length || !FEATURE_CONFIG_KEYS.every((key) => keys.includes(key))) return null;
+  const config = { ...value, validateInput };
+  return configIsValid(config) ? config : null;
 }
 
 function isNonnegativeSafeInteger(value: unknown): value is number {
@@ -398,7 +419,7 @@ export function createAiAcceptanceRouter(
     }
 
     const featureConfig = options.serverConfig.features[parsedBody.featureId];
-    if (featureConfig === undefined || !isAiAcceptanceFeatureConfig(featureConfig)) {
+    if (featureConfig === undefined || !configIsValid(featureConfig)) {
       return response(
         context,
         errorBody("AI_UNAVAILABLE", "このAI機能は現在利用できません。"),
@@ -468,8 +489,9 @@ export function createAiAcceptanceRouter(
       );
     }
 
+    let accepted: Awaited<ReturnType<ReturnType<typeof createDurableAiRepository>["acceptRun"]>>;
     try {
-      const accepted = await createDurableAiRepository(context.env.DB).acceptRun({
+      accepted = await createDurableAiRepository(context.env.DB).acceptRun({
         organizationId,
         userId: verifiedSession.userId,
         featureId: parsedBody.featureId,
@@ -496,17 +518,6 @@ export function createAiAcceptanceRouter(
           },
         },
       });
-      return response(
-        context,
-        {
-          run_id: accepted.run.id,
-          conversation_id: null,
-          turn_id: null,
-          parent_run_id: accepted.run.parentRunId,
-          status: accepted.run.status,
-        },
-        202,
-      );
     } catch (error) {
       if (error instanceof DurableAiRepositoryError) {
         if (error.code === "IDEMPOTENCY_PAYLOAD_CONFLICT") {
@@ -544,17 +555,23 @@ export function createAiAcceptanceRouter(
         503,
       );
     }
+    options.onAccepted?.(context);
+    return response(
+      context,
+      {
+        run_id: accepted.run.id,
+        conversation_id: null,
+        turn_id: null,
+        parent_run_id: accepted.run.parentRunId,
+        status: accepted.run.status,
+      },
+      202,
+    );
   };
 
-  const notifyAccepted = (context: Context<AppEnvironment>, accepted: Response) => {
-    if (accepted.status === 202) options.onAccepted?.(context);
-    return accepted;
-  };
+  router.post("/organizations/:organizationId/ai-runs", (context) => acceptRun(context, context.req.param("organizationId"), context.req.raw));
 
-  router.post("/organizations/:organizationId/ai-runs", async (context) =>
-    notifyAccepted(context, await acceptRun(context, context.req.param("organizationId"), context.req.raw)));
-
-  const acceptRegeneration = async (context: Context<AppEnvironment>) => {
+  router.post("/ai-runs/:runId/regenerations", async (context) => {
     const runId = context.req.param("runId");
     if (!isIdentifier(runId)) return response(context, errorBody("INVALID_REQUEST", "入力内容を確認してください。"), 400);
     try {
@@ -568,7 +585,7 @@ export function createAiAcceptanceRouter(
       const authorization = await readAiAuthorizationSnapshot(context.env.DB, { sessionId: session.sessionId, userId: session.userId, organizationId: parent.organizationId, nowEpochMs });
       if (!authorization.ok) return authorizationResponse(context, authorization.reason);
       const featureId = parseFeatureId(parent.featureId);
-      if (featureId === null || !isRecord(options.serverConfig) || !isRecord(options.serverConfig.features) || !isAiAcceptanceFeatureConfig(options.serverConfig.features[featureId])) return response(context, errorBody("AI_UNAVAILABLE", "このAI機能は現在利用できません。"), 503);
+      if (featureId === null || !isRecord(options.serverConfig) || !isRecord(options.serverConfig.features) || !configIsValid(options.serverConfig.features[featureId])) return response(context, errorBody("AI_UNAVAILABLE", "このAI機能は現在利用できません。"), 503);
       const body: unknown = await options.readJson(context.req.raw);
       if (!isRecord(body) || Object.keys(body).some((key) => key !== "input_override") || (body.input_override !== undefined && (!isRecord(body.input_override) || !isJsonValue(body.input_override, 0, true)))) return response(context, errorBody("INVALID_REQUEST", "入力内容を確認してください。"), 400);
       const idempotencyKey = context.req.header("idempotency-key") ?? null;
@@ -592,9 +609,7 @@ export function createAiAcceptanceRouter(
     } catch {
       return response(context, errorBody("AI_UNAVAILABLE", "AI受付を現在利用できません。"), 503);
     }
-  };
-
-  router.post("/ai-runs/:runId/regenerations", async (context) => notifyAccepted(context, await acceptRegeneration(context)));
+  });
 
   return router;
 }

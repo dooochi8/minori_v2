@@ -378,6 +378,7 @@ async function launch(options) {
     runId,
     synthetic,
     aiEnv,
+    aiAvailable: synthetic || aiEnv,
     startedAt: new Date().toISOString(),
     git: gitState(),
     ports,
@@ -1001,7 +1002,7 @@ const HELP = `使い方: node scripts/verify-app.mjs <command> [options]
   list
 
 --synthetic は確認メールと招待をrun専用のローカル受信箱へ書き、${SYNTHETIC_FEATURES.join("・")} を合成Providerで実行できるようにする。
---ai-env は deploy と同じ入口のまま、呼び出し元の環境変数 ${AI_ENV_NAMES.join("・")} をAPIへ渡してAI生成を受け付ける（書式は docs/cloudflare-development.md）。
+--ai-env は deploy と同じ入口のまま、呼び出し元の環境変数 ${AI_ENV_NAMES.join("・")} をAPIへ渡してAI生成を受け付ける。
 suite は合成モードで起動し、owner を seed して全シナリオを順に回し、必ず cleanup する。1本でも失敗したら終了コード 1。CI の Drive scenarios はこれを使う。
 report は run の証跡と pnpm verify のログから PR 本文の「検証成果物」を Markdown で標準出力へ出す。追加・変更したテストは --base（既定は origin/main）との merge-base からの差分で出す。verify は実行しない。
 --run-id を省略すると最新の run を使う。証跡は ${runsDirectory}/<run>/evidence/ に残り、cleanup では消さない。`;

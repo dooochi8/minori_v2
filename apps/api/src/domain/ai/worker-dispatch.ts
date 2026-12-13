@@ -1,4 +1,5 @@
 import type { ProviderCostQuote } from "../usage/index.js";
+import { createD1UsageRepository } from "../usage/repository.js";
 import { readConversationRetention } from "../retention/conversation-retention.js";
 import {
   runLocalAiDispatchWorker,
@@ -12,13 +13,15 @@ const LEASE_MS = 120_000;
 const MAX_OUTPUT_TOKENS = 1_024;
 
 export const WORKER_AI_DISPATCH_BATCHES = { afterAcceptance: 1, scheduled: 5 } as const;
+export type WorkerAiDispatchBatches = (typeof WORKER_AI_DISPATCH_BATCHES)[keyof typeof WORKER_AI_DISPATCH_BATCHES];
 
 export interface WorkerAiDispatchOptions {
   readonly database: D1Database;
   readonly bucket?: R2Bucket;
-  readonly maxBatches: (typeof WORKER_AI_DISPATCH_BATCHES)[keyof typeof WORKER_AI_DISPATCH_BATCHES];
+  readonly maxBatches: WorkerAiDispatchBatches;
   readonly provider: (context: LocalSyntheticProviderContext) => ProviderAdapter;
   readonly providerCost: (context: LocalSyntheticProviderContext) => ProviderCostQuote;
+  readonly runnable: (context: LocalSyntheticProviderContext) => boolean;
 }
 
 export interface WorkerAiDispatchSummary {
@@ -30,12 +33,9 @@ const OUTCOMES: readonly LocalDispatchOutcome[] = ["completed", "failed", "unkno
 const PROGRESS_OUTCOMES: readonly LocalDispatchOutcome[] = ["completed", "failed", "unknown"];
 
 async function reservedUserCredits(database: D1Database, context: LocalSyntheticProviderContext): Promise<number> {
-  const reservation = await database
-    .prepare("SELECT reserved_user_credits FROM quota_reservations WHERE run_id = ?1 AND organization_id = ?2")
-    .bind(context.runId, context.organizationId)
-    .first<{ reserved_user_credits: number }>();
+  const reservation = await createD1UsageRepository(database).getReservationForRun(context.runId, context.organizationId);
   if (reservation === null) throw new Error("AI_RESERVATION_NOT_FOUND");
-  return reservation.reserved_user_credits;
+  return reservation.reservedUserCredits;
 }
 
 export async function runWorkerAiDispatch(options: WorkerAiDispatchOptions): Promise<WorkerAiDispatchSummary> {
@@ -53,6 +53,7 @@ export async function runWorkerAiDispatch(options: WorkerAiDispatchOptions): Pro
       maxOutputTokens: MAX_OUTPUT_TOKENS,
       provider: options.provider,
       providerCost: options.providerCost,
+      runnable: options.runnable,
       consumedUserCredits: (context) => reservedUserCredits(options.database, context),
       resultRetentionExpiresAt: async (context) =>
         (await readConversationRetention(options.database, context.organizationId, Date.parse(context.now))).expiresAt,

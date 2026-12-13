@@ -80,6 +80,7 @@ export interface LocalAiDispatchWorkerOptions {
     | ProviderAdapter
     | ((context: LocalSyntheticProviderContext) => ProviderAdapter);
   readonly requiredCapabilities?: ReadonlySet<ProviderCapability>;
+  readonly runnable?: (context: LocalSyntheticProviderContext) => boolean;
 }
 
 export interface LocalDispatchRecord {
@@ -279,14 +280,13 @@ async function processCandidate(
     return releaseBeforeProvider(repository, claim, options, "run_scope_changed");
   }
 
+  const providerContext = dispatchContext(executionRun, claim.attempt);
+  if (options.runnable !== undefined && !isRunnable(options.runnable, providerContext)) {
+    return failUnrunnableBeforeProvider(repository, claim, executionRun, options, "run_not_runnable");
+  }
   const imageFeature = executionRun.featureId === "nurie" || executionRun.featureId === "illust";
   if (imageFeature && options.bucket === undefined) return releaseBeforeProvider(repository, claim, options, "image_storage_not_configured");
-  const provider = resolveProvider(options.provider, {
-    runId: executionRun.id,
-    organizationId: executionRun.organizationId,
-    featureId: executionRun.featureId,
-    attempt: claim.attempt,
-  });
+  const provider = resolveProvider(options.provider, providerContext);
   if (
     provider === null ||
     provider.id !== claim.attempt.providerId ||
@@ -476,10 +476,7 @@ async function processCandidate(
     const retentionPolicyNow = options.now();
     const resultRetentionExpiresAt = await safeRetentionExpiry(options, {
       now: retentionPolicyNow,
-      runId: afterProviderRun.id,
-      organizationId: afterProviderRun.organizationId,
-      featureId: afterProviderRun.featureId,
-      attempt: claim.attempt,
+      ...dispatchContext(afterProviderRun, claim.attempt),
       inputJson: durableInput.inputJson,
     });
     if (resultRetentionExpiresAt === null) {
@@ -551,10 +548,7 @@ async function processCandidate(
     }
     const usage = resolveProviderUsage(options.providerCost, {
       now: finalizationNow,
-      runId: latestRun.id,
-      organizationId: latestRun.organizationId,
-      featureId: latestRun.featureId,
-      attempt: claim.attempt,
+      ...dispatchContext(latestRun, claim.attempt),
       inputJson: durableInput.inputJson,
     });
     let finalized: boolean;
@@ -587,10 +581,7 @@ async function processCandidate(
   const providerRequestId = normalized.providerRequestId ?? null;
   const usage = resolveProviderUsage(options.providerCost, {
     now: finalizationNow,
-    runId: afterProviderRun.id,
-    organizationId: afterProviderRun.organizationId,
-    featureId: afterProviderRun.featureId,
-    attempt: claim.attempt,
+    ...dispatchContext(afterProviderRun, claim.attempt),
     inputJson: durableInput.inputJson,
   });
   let failed: boolean;
@@ -641,12 +632,7 @@ async function finalizeResult(
     : { reference: `local-result:${run.id}:${claim.attempt.id}`, content: output, retentionExpiresAt };
   const consumedUserCredits = imageFeature
     ? IMAGE_GENERATION_POLICY.successImageCredits
-    : await resolveConsumedUserCredits(options.consumedUserCredits, {
-        runId: run.id,
-        organizationId: run.organizationId,
-        featureId: run.featureId,
-        attempt: claim.attempt,
-      });
+    : await resolveConsumedUserCredits(options.consumedUserCredits, dispatchContext(run, claim.attempt));
   const clockReadAfterStorageRace = options.now();
   return repository.finalizeDispatch({
     dispatchKey: claim.dispatch.dispatchKey,
@@ -745,6 +731,42 @@ async function releaseCancelledBeforeProvider(
   }
   return released
     ? { dispatchKey: claim.dispatch.dispatchKey, runId: claim.dispatch.runId, outcome: "released", reason }
+    : recoverLostLease(repository, claim, options, `${reason}:lease_changed`);
+}
+
+function isRunnable(
+  runnable: NonNullable<LocalAiDispatchWorkerOptions["runnable"]>,
+  context: LocalSyntheticProviderContext,
+): boolean {
+  try {
+    return runnable(context) === true;
+  } catch {
+    return false;
+  }
+}
+
+async function failUnrunnableBeforeProvider(
+  repository: ReturnType<typeof createDurableAiRepository>,
+  claim: DispatchClaim,
+  run: AiRun,
+  options: LocalAiDispatchWorkerOptions,
+  reason: string,
+): Promise<LocalDispatchRecord> {
+  const now = options.now();
+  let finalized: boolean;
+  try {
+    finalized = await repository.finalizeDispatch({
+      dispatchKey: claim.dispatch.dispatchKey,
+      claimToken: claim.claimToken,
+      now,
+      outcome: { kind: "failed", code: "unsupported_model" },
+      usageEvent: releaseUsageEvent(run, claim.attempt, now, null, noProviderUsage(claim.attempt), "failed"),
+    });
+  } catch (error) {
+    return { dispatchKey: claim.dispatch.dispatchKey, runId: claim.dispatch.runId, outcome: "error", reason: `${reason}:${safeReason(error)}` };
+  }
+  return finalized
+    ? { dispatchKey: claim.dispatch.dispatchKey, runId: claim.dispatch.runId, outcome: "failed", reason }
     : recoverLostLease(repository, claim, options, `${reason}:lease_changed`);
 }
 
@@ -1089,11 +1111,17 @@ function validateOptions(options: LocalAiDispatchWorkerOptions): void {
   }
 }
 
+function dispatchContext(run: AiRun, attempt: DurableAttempt): LocalSyntheticProviderContext {
+  return { runId: run.id, organizationId: run.organizationId, featureId: run.featureId, attempt };
+}
+
 async function resolveConsumedUserCredits(
   consumed: LocalAiDispatchWorkerOptions["consumedUserCredits"],
   context: LocalSyntheticProviderContext,
 ): Promise<number> {
-  return typeof consumed === "function" ? consumed(context) : consumed;
+  const credits = typeof consumed === "function" ? await consumed(context) : consumed;
+  if (!Number.isSafeInteger(credits) || credits < 0) throw new Error("consumedUserCredits must be a non-negative safe integer");
+  return credits;
 }
 
 function safeReason(error: unknown): string {
