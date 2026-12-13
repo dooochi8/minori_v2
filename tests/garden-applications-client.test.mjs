@@ -43,7 +43,10 @@ test("申請の入力は4項目だけを受け、空白・都道府県以外・�
   assert.equal(validateOrganizationApplicationInput({ ...valid, prefecture: "大阪" }).reason, "invalid_prefecture");
   assert.equal(validateOrganizationApplicationInput({ ...valid, organization_name: "園\u0000" }).reason, "invalid_organization_name");
   assert.equal(validateOrganizationApplicationInput({ ...valid, applicant_role: "園長 " }).reason, "invalid_applicant_role");
-  assert.equal(validateOrganizationApplicationInput({ ...valid, contact_email: "a@b" }).reason, "invalid_contact_email");
+  for (const contact_email of ["a@b", "a@example..com", "a@.example.com", "a@example.com.", ".a@example.com", "a..b@example.com"]) {
+    assert.equal(validateOrganizationApplicationInput({ ...valid, contact_email }).reason, "invalid_contact_email", contact_email);
+  }
+  assert.equal(validateOrganizationApplicationInput({ ...valid, contact_email: "first.last+tag@mail.example.co.jp" }).ok, true);
   assert.equal(validateOrganizationApplicationInput({ ...valid, phone: "0000" }).reason, "invalid_shape");
   assert.equal(validateRejectionReason({ reason: "1行目\n2行目" }).ok, true);
   assert.equal(validateRejectionReason({ reason: "\u0007" }).ok, false);

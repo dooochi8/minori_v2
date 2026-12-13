@@ -98,7 +98,7 @@ export type RejectionReasonValidation =
 type UnknownRecord = Readonly<Record<string, unknown>>;
 
 const INVISIBLE_OR_CONTROL = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
-const EMAIL_SHAPE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/u;
+const EMAIL_SHAPE = /^[^@\s.]+(?:\.[^@\s.]+)*@[^@\s.]+(?:\.[^@\s.]+)+$/u;
 const PREFECTURES: ReadonlySet<string> = new Set(JAPANESE_PREFECTURES);
 const INPUT_KEYS = ["organization_name", "prefecture", "applicant_role", "contact_email"] as const;
 
