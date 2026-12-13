@@ -9,12 +9,19 @@ export interface AiRunHistoryFilter {
   readonly feature: AiFeatureId | null;
   readonly from: UtcInstant | null;
   readonly to: UtcInstant | null;
+  readonly archived: boolean;
 }
 
 export interface AiRunHistoryFilterInput {
   readonly feature: string | null;
   readonly from: string | null;
   readonly to: string | null;
+  readonly archived: string | null;
+}
+
+function parseArchived(value: string | null): boolean | undefined {
+  if (value === null || value === "false") return false;
+  return value === "true" ? true : undefined;
 }
 
 function hasValidFields(match: RegExpExecArray): boolean {
@@ -48,23 +55,26 @@ export function parseAiRunHistoryFilter(input: AiRunHistoryFilterInput): AiRunHi
   const feature = input.feature === null ? null : isAiFeatureId(input.feature) ? input.feature : undefined;
   const from = parseUtcInstant(input.from);
   const to = parseUtcInstant(input.to);
-  if (feature === undefined || from === undefined || to === undefined) return null;
+  const archived = parseArchived(input.archived);
+  if (feature === undefined || from === undefined || to === undefined || archived === undefined) return null;
   if (from !== null && to !== null && from >= to) return null;
-  return { feature, from, to };
+  return { feature, from, to, archived };
 }
 
 export function sameAiRunHistoryFilter(
-  left: { readonly feature: unknown; readonly from: unknown; readonly to: unknown },
+  left: { readonly feature: unknown; readonly from: unknown; readonly to: unknown; readonly archived: unknown },
   right: AiRunHistoryFilter,
 ): boolean {
-  return left.feature === right.feature && left.from === right.from && left.to === right.to;
+  return left.feature === right.feature && left.from === right.from && left.to === right.to &&
+    left.archived === right.archived;
 }
 
 export function matchesAiRunHistoryFilter(
-  item: { readonly featureId: string; readonly updatedAt: string },
+  item: { readonly featureId: string; readonly updatedAt: string; readonly archived: boolean },
   filter: AiRunHistoryFilter,
 ): boolean {
   return (
+    item.archived === filter.archived &&
     (filter.feature === null || item.featureId === filter.feature) &&
     (filter.from === null || item.updatedAt >= filter.from) &&
     (filter.to === null || item.updatedAt < filter.to)
