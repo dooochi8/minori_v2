@@ -9,7 +9,7 @@ screens: login, register, verify-email, legal
 
 ## Sub-features
 
-- `auth-register` 登録フォームで確認待ちアカウントを作り、受付を `role=status` で示す。
+- `auth-register` 登録フォームでアカウントを作り（メール確認待ち）、受付を `role=status` で示す。
 - `auth-register-signed-in` ログイン済みで `/register` を開くと、登録フォームを出さず、小見出し「ログイン中」・見出し「（お名前）さん」・メールアドレスとリンク「ホームへ進む」、ログアウトはリンク「ログイン画面」で行う案内を出す。ログイン状態の確認中は `role=status` に「ログイン状態を確認しています…」。同意待ちのSessionでは小見出し「同意待ち」・見出し「ログインしています」と、ホームで同意すると使える旨を出す（単体試験 `tests/register-signed-in.test.mjs` で確認）。
 - `auth-register-invalid` 不正なメール形式を `role=alert` で拒否し、受付を出さない。
 - `auth-login-unverified` 未確認アカウントのログインを403で拒否し、Cookie を発行しない。
