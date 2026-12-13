@@ -258,6 +258,8 @@ test("履歴の行は付けたタイトルとピン留めの印を出し、操�
   assert.match(expired, /保持期間が過ぎた結果です。タイトルは付けられません。/u);
   const failed = render(createElement(HistoryEntryActions, { item: item("run-5", { status: "failed", resultReference: null, settlementStatus: "not_started", resultAvailable: false }), onChange: async () => ({ kind: "invalid" }) }));
   assert.doesNotMatch(failed, /保持期間が過ぎた/u, "結果のない実行には期限の説明を出さない");
+  const unsettled = render(createElement(HistoryEntryActions, { item: item("run-6", { settlementStatus: "not_started", resultAvailable: false }), onChange: async () => ({ kind: "invalid" }) }));
+  assert.doesNotMatch(unsettled, /保持期間が過ぎた/u, "精算前の結果を期限切れと言わない");
   assert.match(expired, />ピン留め</u);
   assert.match(expired, />アーカイブ</u);
 });

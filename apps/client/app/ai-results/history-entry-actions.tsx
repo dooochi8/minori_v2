@@ -129,7 +129,7 @@ export function HistoryEntryActions({
           </button>
         </div>
       )}
-      {!item.resultAvailable && item.status === "succeeded" ? (
+      {!item.resultAvailable && item.status === "succeeded" && item.settlementStatus !== "not_started" ? (
         <p className="ai-history-entry__note">保持期間が過ぎた結果です。タイトルは付けられません。</p>
       ) : null}
       {error !== null ? <p id={errorId} className="ai-history-entry__error" role="alert">{error}</p> : null}

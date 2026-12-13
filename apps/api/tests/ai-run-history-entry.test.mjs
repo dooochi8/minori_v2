@@ -367,7 +367,7 @@ test("定期処理は期限を過ぎたタイトルをDBから消し、ほかの
     { run_id: "run-pinned", title: null, pinned_at: NOW, archived_at: null },
   ]);
   assert.deepEqual(await purgeExpiredHistoryTitles(database, Date.parse("2026-12-20T00:00:00.000Z")), { cleared: 0, rounds: 1 }, "再実行しても同じ状態");
-  assert.deepEqual(await purgeExpiredHistoryTitles(database, Date.parse("2027-02-01T00:00:00.000Z"), { rows: 0, rounds: 1 }), { cleared: 0, rounds: 1 }, "上限0では何も消さない");
+  await assert.rejects(purgeExpiredHistoryTitles(database, Date.parse("2027-02-01T00:00:00.000Z"), { rows: 0, rounds: 1 }), RangeError, "上限0は受け付けない");
 });
 
 const DAY_MS = 86_400_000;
@@ -461,11 +461,13 @@ test("毎時の定期処理は保持期間の適用に失敗してもタイト�
   assert.deepEqual(await preferenceRows(database), []);
 
   await change(entries, "run-a", { pinned: true });
+  let prepared = 0;
   const failing = new Proxy(database, {
     get(target, property) {
       if (property === "prepare") {
         return (query) => {
-          if (query.includes("organization_retention_policies") && query.includes("pending_effective_at <=")) throw new Error("policy store down");
+          prepared += 1;
+          if (prepared === 1) throw new Error("policy store down");
           return target.prepare(query);
         };
       }
