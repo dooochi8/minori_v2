@@ -1,6 +1,7 @@
 export * from "./features.js";
 export * from "./feature-manifest.js";
 export * from "./image-generation.js";
+export { encodeWhitePngBase64 } from "./png-output.js";
 export * from "./mail-reply.js";
 export * from "./seisaku.js";
 export * from "./nurie.js";
