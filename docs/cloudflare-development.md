@@ -19,7 +19,8 @@ HIRANO-383は、固定のCloudflare仮URLでWeb・APIを検証するための開
 | D1 binding / 候補名 | `DB` / `minori-v2-dev` |
 | R2 binding / 候補名 | `FILES` / `minori-v2-dev-files` |
 | 必須Worker Secret | `AUTH_SECRET` |
-| 任意Worker Secret | `RESEND_API_KEY`（`AUTH_EMAIL_DELIVERY=resend`のときだけ使う） |
+| 任意Worker Secret | `RESEND_API_KEY`（`AUTH_EMAIL_DELIVERY=resend`のときだけ使う）、`GEMINI_API_KEY`（AI生成の Gemini。下の「AI生成の受付と実行」） |
+| 任意のAI受付設定 | `AI_PUBLISHED_FEATURES`・`AI_FEATURE_CONFIG`（下の「AI生成の受付と実行」。どちらかがない・不正なら全機能を受け付けない） |
 | 非Secret | `APP_ENV=development`、`AUTH_EMAIL_DELIVERY=unavailable`（deploy時に`resend`へ置換できる）、`AUTH_EMAIL_FROM=minori <onboarding@resend.dev>`、`AUTH_TRUSTED_ORIGIN`（リポジトリは`http://localhost:5173`。deploy時だけ作業ツリーで固定URLへ置換） |
 
 `account_id`とD1 `database_id`は意図的に`REPLACE_WITH_...`のままにしている（実値は「開発環境のdeploy手順」の手順5のとおり作業ツリーだけで置換し、コミットしない）。`scripts/cloudflare-dev.mjs`は、このプレースホルダ、Web build、binding、routingを検査し、未確定状態でdry-runまたはdeployへ進まない。
@@ -112,7 +113,59 @@ pnpm --filter @minori/api exec wrangler secret put RESEND_API_KEY --config wrang
 4. deploy手順5で置換する作業ツリーのconfigで、developmentの`AUTH_EMAIL_DELIVERY`も`resend`へ置換する。この行もコミットしない。
 5. deploy後、固定URLで自分のResend登録アドレスを使って登録し、確認メールが届いてリンクから確認できることを見る。
 
+同じ設定で園への招待メールも送られる（HIRANO-670）。招待リンクは`AUTH_TRUSTED_ORIGIN`から作るので、`resend`のままdeploy手順5の固定URLへの置換を忘れると、メールのリンクが`http://localhost:5173`を指してしまうので、`scripts/cloudflare-dev.mjs`のdeploy前検査が`AUTH_TRUSTED_ORIGIN`がhttpsでないことを理由に止める。
+
 独自ドメインを検証しない間は、Resendに登録したアドレス宛てにしか届かない。T-AUTH-01の20回試験（HIRANO-626）で別のアドレスが要るため、ドメインをResendで検証して`AUTH_EMAIL_FROM`をそのドメインのアドレスへ変える（HIRANO-625）。
+
+### AI生成の受付と実行
+
+deployしたWorkerは、次の2つがそろって正しいときだけAI生成を受け付ける。どちらかがない、または1か所でも不正なら、全機能が準備中のまま受付を拒否し、Runもクレジットの予約も作らない。
+
+| 名前 | 中身 |
+|---|---|
+| `AI_PUBLISHED_FEATURES` | 公開する機能のカンマ区切り。今は`mail`・`seisaku`・`youroku`・`nurie`・`illust`だけ。例：`mail,seisaku,youroku` |
+| `AI_FEATURE_CONFIG` | 機能ごとの受付設定のJSON文字列。キーは機能、値は`providerId`・`modelId`・`userCreditUnit`・`reservedUserCredits`・`reservedProviderCostJpyMicros`・`userCreditLimit`・`providerCostJpyMicrosLimit`の7項目ちょうど。公開する機能はすべて設定が要る |
+
+Providerは`providerId`で選ぶ。今あるのは次の2つで、どちらも`APP_ENV=development`のときだけ使える。
+
+| `providerId` | 使える機能 | 中身 |
+|---|---|---|
+| `synthetic` | 5機能すべて | 外部へ通信せず課金もしない。テキスト3機能は固定の見本文を返す。`nurie`・`illust`は画像用の Gemini Adapter に合成の Gemini 応答（白い 1024×1024 の PNG）を返して通す |
+| `gemini` | `nurie`・`illust` | 実際の Gemini API を呼ぶ。Worker Secret `GEMINI_API_KEY` が設定されていて形が正しいときだけ使える。実 API の呼び出しは費用の承認後だけ（HIRANO-610） |
+
+テキスト用の Gemini Adapter（`createGeminiTextAdapter`、HIRANO-668。契約は `docs/verification/hirano668-gemini-text-adapter.md`）はあるが、`providerId: gemini` でテキスト機能を受け付ける配線と原価見積もりはまだない。
+
+`nurie`・`illust`の設定は、`modelId`を`gemini-3.1-flash-image`、`userCreditUnit`を`image_credit`、`reservedUserCredits`を`1`にする（contracts の`IMAGE_GENERATION_POLICY`）。テキスト機能に`image_credit`は使えない。成功1回で画像クレジットを1つ消費し、再生成は別のRunになる。画像はR2の`FILES`へ保存するため、`FILES`がないWorkerでは画像の機能を設定に入れると全機能が閉じる。
+
+各機能の`reservedProviderCostJpyMicros`は、そのProviderの1回分の原価見積もり以上でないと設定が不正になる。`gemini`の見積もりは、価格表`IMAGE_GENERATION_USD_PRICING`の上限トークン数に仮の為替（1ドル150円、`provisional-150-jpy-per-usd`）を掛けた値（46,694,400 JPY micros、約47円）で、`pricing_version`に`-max-estimate`を付けて記録する。実際の使用量と為替の扱いは HIRANO-610 で本人が決める。実Geminiの1件は数十秒かかり得るため、受付後の`waitUntil`の件数と時間も HIRANO-610 で見直す。
+
+`GEMINI_API_KEY`は秘密情報なので`vars`に書かず、Worker Secret として登録する（本人の操作）：
+
+```bash
+pnpm --filter @minori/api exec wrangler secret put GEMINI_API_KEY --config wrangler.dev.jsonc --env development
+```
+
+受付（202）のあと、同じWorkerが`waitUntil`で実行（dispatch）する。1回の受付で処理するのは最大10件（1回分）で、毎時のcronは最大50件まで処理する。実行を始める前に止まったRun（`waitUntil`が打ち切られた等）は、次の毎時cronが実行する。Providerを呼んでいる途中で止まったRunは、リースの期限後に結果不明（unknown）になり、再実行しない。`waitUntil`が応答の後に動ける時間には上限があるため、実Providerをつなぐとき（HIRANO-610）は受付後の1回分の件数を見直す。
+
+成功したRunは、受付時に予約したクレジットをそのまま消費する（受付後に`reservedUserCredits`を変えても、受付済みのRunには効かない）。受付後に機能を`AI_FEATURE_CONFIG`から外すか、Providerを許されないものに変えると、受付済みのRunはProviderを呼ばずに失敗になり、予約を返す。`AI_PUBLISHED_FEATURES`から外すだけなら新しい受付が止まるだけで、受付済みのRunは最後まで実行する。設定がない・不正な間は、cronも受付済みのRunを実行せず、Runは予約を持ったまま待つ。結果の保存期限は園の会話保持期間に従う。実行の件数は`ai_dispatch`、失敗は`ai_dispatch_failed`としてログに出す（本文は出さない）。
+
+2つは秘密情報ではないので、Wranglerの`vars`に文字列で書く。`secrets.required`を宣言しているため、Wranglerは`.dev.vars`から宣言外の名前を読まない。`AI_FEATURE_CONFIG`をJSONのオブジェクトのまま書くと文字列にならず、受付は閉じたままになる。deployでは手順5で置換する作業ツリーのconfigのdevelopment `vars`へ足し、コミットしない。設定があるのに不正なとき、Workerは`ai_worker_config_invalid`を警告ログに出す。
+
+ローカルでは、呼び出し元の環境変数から渡して`pnpm drive launch --ai-env`で起動する（deployと同じ`src/index.ts`の入口を使う）：
+
+```bash
+C='{"providerId":"synthetic","modelId":"synthetic-text","userCreditUnit":"generation_credit","reservedUserCredits":1,"reservedProviderCostJpyMicros":100,"userCreditLimit":100,"providerCostJpyMicrosLimit":100000}'
+AI_PUBLISHED_FEATURES=mail,seisaku,youroku AI_FEATURE_CONFIG="{\"mail\":$C,\"seisaku\":$C,\"youroku\":$C}" pnpm drive launch --ai-env
+```
+
+ぬりえ・イラストを合成の Gemini 応答で通すとき：
+
+```bash
+I='{"providerId":"synthetic","modelId":"gemini-3.1-flash-image","userCreditUnit":"image_credit","reservedUserCredits":1,"reservedProviderCostJpyMicros":50000000,"userCreditLimit":100,"providerCostJpyMicrosLimit":5000000000}'
+AI_PUBLISHED_FEATURES=nurie,illust AI_FEATURE_CONFIG="{\"nurie\":$I,\"illust\":$I}" pnpm drive launch --ai-env
+```
+
+公開する機能と、機能ごとのクレジット・原価上限は、公開前に本人が決める。
 
 ### remote D1 migration（許可後のみ）
 
@@ -135,7 +188,7 @@ pnpm --filter @minori/api exec wrangler d1 execute minori-v2-dev --config wrangl
 | Web・ログイン画面 | 表示可能。画面表示はログイン成功ではない |
 | `/api/health` | 200 JSON。DB/メールの受入成功を意味しない |
 | 存在しない`/api/*`、AASA | 404、SPAへfallbackしない。AASAは未実装 |
-| 未ログインの`/api/auth/get-session` | 401、認証済み情報を返さない |
+| 未ログインの`/api/auth/get-session` | 200 `{"status":"signed_out"}`、認証済み情報を返さない（HIRANO-658。2026-12-09の記録は変更前の401） |
 | 登録→メール確認→ログイン | Resendを有効化したdeployで、自分宛て1通の到達と確認をHIRANO-387に記録する。20回試験はHIRANO-626（T-AUTH-01） |
 | 園・AI・R2の機能全体、実機 | resourceの存在や画面表示だけで合格にしない。各Issueの残試験で管理 |
 

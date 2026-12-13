@@ -31,6 +31,8 @@ export const GEKI_RULES = [
 
 export const GEKI_OUTPUT_FIELDS = ["title", "synopsis", "cast", "scenes", "staging_notes"] as const;
 
+export type GekiOutputField = (typeof GEKI_OUTPUT_FIELDS)[number];
+
 export const GEKI_STAGING_FIELDS = ["props", "costumes", "songs", "movement"] as const;
 
 export type GekiStagingField = (typeof GEKI_STAGING_FIELDS)[number];
@@ -68,6 +70,59 @@ export interface GekiDraft {
   readonly cast: readonly GekiCastRole[];
   readonly scenes: readonly GekiScene[];
   readonly staging_notes: GekiStagingNotes;
+}
+
+export interface GekiScriptLike {
+  readonly title: string;
+  readonly synopsis: string;
+  readonly cast: readonly { readonly role: string; readonly count: number | string; readonly description: string }[];
+  readonly scenes: readonly { readonly narration: string; readonly lines: readonly { readonly role: string; readonly text: string }[] }[];
+  readonly staging_notes: GekiStagingNotes;
+}
+
+export const GEKI_SECTION_LABELS: Readonly<Record<GekiOutputField, string>> = {
+  title: "題名",
+  synopsis: "あらすじ",
+  cast: "配役一覧",
+  scenes: "台本",
+  staging_notes: "演出・準備のメモ",
+};
+
+export const GEKI_STAGING_LABELS: Readonly<Record<GekiStagingField, string>> = {
+  props: "小道具",
+  costumes: "衣装",
+  songs: "歌",
+  movement: "動き",
+};
+
+function gekiCastText(script: GekiScriptLike): string {
+  return script.cast.map(({ role: castName, count, description }) => `${castName}（${count}人）：${description}`).join("\n");
+}
+
+function gekiScenesText(script: GekiScriptLike): string {
+  return script.scenes.map((scene, index) => [
+    `【場面${index + 1}】`,
+    ...(scene.narration.trim().length === 0 ? [] : [`ナレーション：${scene.narration}`]),
+    ...scene.lines.map(({ role: speaker, text }) => `${speaker}「${text}」`),
+  ].join("\n")).join("\n\n");
+}
+
+function gekiStagingText(script: GekiScriptLike): string {
+  return GEKI_STAGING_FIELDS.map((field) => `${GEKI_STAGING_LABELS[field]}：${script.staging_notes[field]}`).join("\n");
+}
+
+export function gekiSectionText(script: GekiScriptLike, section: GekiOutputField): string {
+  switch (section) {
+    case "title": return script.title;
+    case "synopsis": return script.synopsis;
+    case "cast": return gekiCastText(script);
+    case "scenes": return gekiScenesText(script);
+    case "staging_notes": return gekiStagingText(script);
+  }
+}
+
+export function gekiScriptText(script: GekiScriptLike): string {
+  return GEKI_OUTPUT_FIELDS.map((section) => `■${GEKI_SECTION_LABELS[section]}\n${gekiSectionText(script, section)}`).join("\n\n");
 }
 
 export interface GekiFixture {
@@ -231,6 +286,11 @@ function childrenCount(value: unknown): number | null {
   return value;
 }
 
+export function parseGekiHeadcount(text: string): number | null {
+  const normalized = text.normalize("NFKC").trim();
+  return /^\d{1,3}$/u.test(normalized) ? childrenCount(Number(normalized)) : null;
+}
+
 function choice<T extends string>(options: readonly T[], value: unknown): T | null {
   if (typeof value !== "string") return null;
   return options.find((option) => option === value) ?? null;
@@ -358,7 +418,7 @@ function isEmptyOutput(value: Record<string, unknown>): boolean {
     && GEKI_STAGING_FIELDS.every((field) => isBlankText(stagingNotes[field]));
 }
 
-export function gekiCastingIssues(draft: GekiDraft, input: GekiInput): readonly GekiCastingIssue[] {
+export function gekiCastingIssues(draft: GekiDraft, input: Pick<GekiInput, "childrenCount">): readonly GekiCastingIssue[] {
   const roles = draft.cast.map((entry) => entry.role);
   const roleSet = new Set(roles);
   const total = draft.cast.reduce((sum, entry) => sum + entry.count, 0);

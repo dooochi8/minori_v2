@@ -2,10 +2,11 @@ import { Link } from "react-router";
 import { AppFrame, SessionEntry, SignOutButton } from "../app-shell";
 import { ConsentSettingsCard } from "../consent/components";
 import { RetentionSettingsCard } from "../retention/components";
+import { TwoFactorSettingsCard } from "../two-factor/components";
 import { useSession, useThemePreference } from "../app-shell-hooks";
 import type { ThemePreference } from "../app-shell-model";
 import { useGardens } from "../garden-hooks";
-import { shellGardenStatus } from "../garden-model";
+import { canManageAnyGarden, selectedOwnedGarden } from "../garden-model";
 import { MANAGER_ROLES_LABEL } from "../role-labels";
 
 export function meta() {
@@ -33,16 +34,13 @@ export default function Settings() {
     return <SessionEntry state={session.state} refresh={session.refresh} />;
   }
   const gardenState = gardens.state;
-  const selectedGarden = gardenState.kind === "ready"
-    ? gardenState.gardens.find((garden) => garden.id === gardenState.selectedGardenId)
-    : undefined;
-  const ownedGarden = selectedGarden?.role === "owner" ? selectedGarden : undefined;
+  const ownedGarden = selectedOwnedGarden(gardenState);
 
   return (
     <AppFrame
       active="settings"
       user={session.state.session.user}
-      gardenStatus={shellGardenStatus(gardens.state)}
+      gardenState={gardenState}
       onUserAction={session.recordActivity}
     >
       <header className="settings-heading">
@@ -51,7 +49,7 @@ export default function Settings() {
       </header>
 
       <div className="settings-grid">
-        {gardens.state.kind === "ready" && gardens.state.gardens.some((garden) => garden.role === "owner" || garden.role === "admin") ? (
+        {canManageAnyGarden(gardenState) ? (
           <section className="settings-card" aria-labelledby="usage-settings-title">
             <p className="settings-card__icon" aria-hidden="true">枠</p>
             <div>
@@ -101,6 +99,8 @@ export default function Settings() {
             <p className="settings-note">テーマ設定はこの端末に保存します。ログイン情報は、画面のプログラムからは読み取れない形でこのブラウザに保持します。</p>
           </div>
         </section>
+
+        <TwoFactorSettingsCard key={session.state.session.user.id} onUnauthorized={session.refresh} />
 
         <ConsentSettingsCard userId={session.state.session.user.id} onSignedOut={session.markSignedOut} />
 

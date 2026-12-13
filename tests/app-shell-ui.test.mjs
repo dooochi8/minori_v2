@@ -32,7 +32,8 @@ test("園の管理とAI結果へdesktop/mobile両方から移動できる", () =
   }
   assert.match(shell, /members: "園の管理"/u);
   assert.match(shell, /runs: "AI結果"/u);
-  assert.match(styles, /\.bottom-navigation\s*\{[^}]*grid-template-columns: repeat\(5, minmax\(0, 1fr\)\)/u);
+  assert.match(styles, /\.bottom-navigation\s*\{[^}]*grid-auto-columns:\s*minmax\(0, 1fr\)/u);
+  assert.match(styles, /\.bottom-navigation\s*\{[^}]*grid-auto-flow:\s*column/u);
 });
 
 test("ログイン済みの/loginはホームへ進むリンクを主操作にし、ログアウトは副ボタンにする", () => {
@@ -101,9 +102,8 @@ test("ホームのAI Appカードはカタログのhrefだけを描き、準備�
   assert.match(routes, /route\("ai\/nurie", "routes\/nurie\.tsx"\)/u);
   assert.match(routes, /route\("ai\/illust", "routes\/illust\.tsx"\)/u);
   assert.match(routes, /route\("ai\/youroku", "routes\/youroku\.tsx"\)/u);
-  for (const path of ["ai/unlimited", "ai/geki"]) {
-    assert.doesNotMatch(routes, new RegExp(`route\\("${path}"`, "u"));
-  }
+  assert.match(routes, /route\("ai\/geki", "routes\/geki\.tsx"\)/u);
+  assert.doesNotMatch(routes, /route\("ai\/unlimited"/u);
 });
 
 test("ブラウザ永続化はテーマ設定だけに限定する", () => {

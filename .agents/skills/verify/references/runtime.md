@@ -17,7 +17,7 @@ node scripts/verify-app.mjs launch --api-port 18788 --web-port 15174
 
 - run ごとに `.artifacts/verify-app/<runId>/` を作る。`state/` に wrangler 設定、run専用の `AUTH_SECRET`、ローカルD1/R2を置き、migration を適用してから `wrangler dev --local` と `react-router dev` を別プロセスグループで起動する。
 - 既存の `.dev.vars.development`、開発用D1、remote の D1/R2 は使わない。メール配送は `unavailable`。
-- `--synthetic` を付けると、run専用のWorker入口（`state/synthetic-entry.mjs`）を生成して起動する。入口は `apps/api` の `createApp` に、確認メールと招待の配送先としてローカルD1の受信箱 `verify_app_outbox` を、`mail`・`seisaku`・`youroku` の実行に合成Providerとローカルのdispatch workerを差し込む。合成Providerは機能ごとに modelId（`synthetic-<機能>`）を分け、その機能の固定の文面を返す。`apps/api` のコード、本番の入口、本番の設定、秘密情報は変えない。生成した入口は cleanup で消える。
+- `--synthetic` を付けると、run専用のWorker入口（`state/synthetic-entry.mjs`）を生成して起動する。入口は `apps/api` の `createApp` に、確認メールと招待の配送先としてローカルD1の受信箱 `verify_app_outbox` を、`mail`・`seisaku`・`youroku`・`geki` の実行に合成Providerとローカルのdispatch workerを差し込む。合成Providerは機能ごとに modelId（`synthetic-<機能>`）を分け、その機能の固定の文面を返す。`apps/api` のコード、本番の入口、本番の設定、秘密情報は変えない。生成した入口は cleanup で消える。
 - 準備完了の判定は `GET /api/health` が 200 かつ Web の `/` が 200。120秒で応答がなければ自分で cleanup して失敗する。
 - ポートが使用中なら起動しない。他人やほかの run のインスタンスを操作しないため。
 
@@ -57,6 +57,7 @@ node scripts/verify-app.mjs run <シナリオ名|ファイル.mjs> [--viewport 3
 | `registerVerified({ name, email, password })` | `--synthetic` のrunで、画面から登録し、受信箱の確認リンクで確認してログインする |
 | `expect(条件, 文言)` | 条件が偽なら失敗にする |
 | `seed(options)`、`joinGarden(利用者, { garden, role })`、`addMember(利用者, 園, 役割)` | シナリオの中で利用者を作る、その利用者の新しい園を作る、既存の園（`seed` の戻り値の `garden`）へ所属を足す |
+| `grantOperator(利用者)` | その利用者を運営者表（`platform_operators`）に入れる。`/ops` の検証に使う |
 | `outbox(種類, 宛先)` | `--synthetic` のrunで、受信箱の最新のリンク（`verification` または `invitation`）を相対URLで返す |
 | `run`、`options` | `run.json` の内容とコマンドの引数 |
 

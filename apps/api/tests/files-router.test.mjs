@@ -30,6 +30,7 @@ const MIGRATIONS = [
   "0012_grey_exiles.sql",
   "0013_motionless_gladiator.sql",
   "0015_salty_jean_grey.sql",
+  "0025_two-factor.sql",
 ];
 
 async function applyMigrations(database) {

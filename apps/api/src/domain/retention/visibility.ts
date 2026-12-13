@@ -18,6 +18,10 @@ export function liveConversationRow(alias: string, nowParameter: string): string
           AND ${expiry} <= retention_clock.at))`;
 }
 
+export function liveConversationRowAt(alias: string, now: string): SqlFragment {
+  return { text: liveConversationRow(alias, "?"), bindings: [now] };
+}
+
 export interface RetentionDecision {
   readonly organizationId: string;
   readonly days: ConversationRetentionDays;

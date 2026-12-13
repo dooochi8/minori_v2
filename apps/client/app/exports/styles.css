@@ -1,0 +1,55 @@
+.export-panel {
+  display: grid;
+  gap: 0.85rem;
+  margin-top: 1.5rem;
+  padding: 1.2rem;
+  border: 1px solid var(--app-line);
+  border-radius: 1.2rem;
+  background: var(--app-surface);
+  box-shadow: var(--app-card-shadow);
+}
+
+.export-panel h2 {
+  margin: 0;
+  color: var(--app-ink);
+  font-family: var(--font-primary);
+  font-size: 1.3rem;
+}
+
+.export-panel__description,
+.export-panel__message {
+  margin: 0;
+  color: var(--app-muted);
+  line-height: 1.7;
+}
+
+.export-panel__formats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.export-panel__formats legend {
+  margin-bottom: 0.25rem;
+  padding: 0;
+  color: var(--app-ink);
+  font-weight: 700;
+}
+
+.export-panel__format {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  margin-top: 0;
+  font-size: 0.9rem;
+  font-weight: 400;
+}
+
+.export-panel .secondary-button {
+  justify-self: start;
+  width: auto;
+}

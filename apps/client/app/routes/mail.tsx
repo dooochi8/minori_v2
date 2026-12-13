@@ -6,7 +6,7 @@ import { ComposeHeading } from "../compose-heading";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
-import { shellGardenStatus, type GardenState } from "../garden-model";
+import type { GardenState } from "../garden-model";
 import { MailComposeForm } from "../mail-compose/components";
 import { mailComposeReturn, mailResultScopeInvalid } from "../mail-compose/generation-model";
 import { useMailGardenChoice } from "../mail-compose/garden-choice";
@@ -67,12 +67,12 @@ export default function Mail() {
     <AppFrame
       active={composeReturn.navigation}
       user={user}
-      gardenStatus={shellGardenStatus(gardens.state)}
+      gardenState={gardens.state}
       onUserAction={session.recordActivity}
     >
       <div className="mail-compose-page">
         <ComposeHeading
-          back={composeReturn.navigation === "runs" ? { to: composeReturn.to, label: "← AI結果の詳細へ戻る" } : { to: "/", label: "← ホームへ戻る" }}
+          back={composeReturn.navigation === "runs" ? { destination: "AI結果の詳細", to: composeReturn.to } : { destination: "ホーム" }}
           title={["メール返信を", "整える"]}
           lede="受信メールと返信の要点を確認し、件名と本文の下書きを整えます。"
           notice={{

@@ -1,4 +1,4 @@
-import { CORE6_FEATURE_IDS, type Core6FeatureId } from "@minori/contracts";
+import { isCore6FeatureId, type Core6FeatureId } from "@minori/contracts";
 
 import { isApiIdentifier } from "./api-identifier.js";
 import { readBoundedJson } from "./bounded-json.js";
@@ -18,8 +18,6 @@ type FeatureRequest = (input: RequestInfo | URL, init?: RequestInit) => Promise<
 
 const limits = { maxBytes: 16 * 1024, tooLargeError: "FEATURES_RESPONSE_TOO_LARGE", missingBodyError: "FEATURES_RESPONSE_MISSING" };
 const MAX_FEATURES = 20;
-const CORE6_IDS: ReadonlySet<string> = new Set(CORE6_FEATURE_IDS);
-const isCore6FeatureId = (id: string): id is Core6FeatureId => CORE6_IDS.has(id);
 
 function parseFeatures(body: unknown): ReadonlySet<Core6FeatureId> | null {
   if (!Array.isArray(body) || body.length > MAX_FEATURES) return null;

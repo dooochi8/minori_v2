@@ -6,7 +6,6 @@ import { Link, useLocation, useParams } from "react-router";
 import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
-import { shellGardenStatus } from "../garden-model";
 import { useInvitationAcceptance } from "../invitations/hooks";
 import {
   invitationNavigationStamp,
@@ -154,7 +153,7 @@ export default function Invitation() {
     <AppFrame
       active="invitation"
       user={user}
-      gardenStatus={shellGardenStatus(gardens.state)}
+      gardenState={gardens.state}
       onUserAction={session.recordActivity}
     >
       {token === null || invitationId.length === 0 ? (

@@ -22,6 +22,7 @@ export default async function gardenInvitationManage({ page, run, step, login, l
     const status = (await created).status();
     expect(status === 201, `招待APIは201を返すはず: ${status}`);
     await row(email).getByText("配送済み", { exact: true }).waitFor();
+    await page.getByRole("status").filter({ hasText: `${email} に招待を送信しました。` }).waitFor();
   };
 
   expect(await login(owner) === 200, "owner のログインに失敗した");
@@ -31,6 +32,17 @@ export default async function gardenInvitationManage({ page, run, step, login, l
 
   await invite(invitee.email);
   const firstLink = await outbox("invitation", invitee.email);
+  await step("members › ボタン「招待を送信」→ 宛先つきの送信完了", { screen: "members" });
+
+  await page.getByLabel("招待先メールアドレス", { exact: true }).fill(invitee.email);
+  const duplicate = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/invitations") && response.request().method() === "POST");
+  await page.getByRole("button", { name: "招待を送信", exact: true }).click();
+  const duplicateStatus = (await duplicate).status();
+  expect(duplicateStatus === 409, `招待中の宛先への再招待は409のはず: ${duplicateStatus}`);
+  await page.getByRole("alert").filter({ hasText: `${invitee.email} にはすでに招待中です。招待履歴の「再送」から送り直してください。` }).waitFor();
+  expect(await history.getByRole("listitem").filter({ hasText: invitee.email }).count() === 1, "再招待で招待履歴の行を増やしてはいけない");
+  expect(await outbox("invitation", invitee.email) === firstLink, "再招待で新しい招待リンクを送ってはいけない");
+  await step("members › 招待中の宛先へボタン「招待を送信」→ すでに招待中の案内", { screen: "members" });
   const sentAt = Date.now();
   await row(invitee.email).getByRole("button", { name: "再送", exact: true }).click();
   await row(invitee.email).getByRole("alert").filter({ hasText: "再送間隔が短すぎます。しばらく待ってください。" }).waitFor();
@@ -47,7 +59,7 @@ export default async function gardenInvitationManage({ page, run, step, login, l
   const revokeStatus = (await revoked).status();
   expect(revokeStatus === 200, `取消APIは200を返すはず: ${revokeStatus}`);
   await row(revokedEmail).getByText(/ · 取消済み · /u).waitFor();
-  await row(revokedEmail).getByRole("status").filter({ hasText: "操作を反映しました。" }).waitFor();
+  await row(revokedEmail).getByRole("status").filter({ hasText: `${revokedEmail} への招待を取り消しました。` }).waitFor();
   expect(await row(revokedEmail).getByRole("button", { name: "再送", exact: true }).isDisabled(), "取り消した招待は再送できないはず");
   await step("members › ボタン「取消」（中止のあと確定）→ 取消済み", { screen: "members" });
 
@@ -56,7 +68,7 @@ export default async function gardenInvitationManage({ page, run, step, login, l
   await row(invitee.email).getByRole("button", { name: "再送", exact: true }).click();
   const resendStatus = (await resent).status();
   expect(resendStatus === 202, `再送APIは202を返すはず: ${resendStatus}`);
-  await row(invitee.email).getByRole("status").filter({ hasText: "操作を反映しました。" }).waitFor();
+  await row(invitee.email).getByRole("status").filter({ hasText: `${invitee.email} に招待を再送しました。` }).waitFor();
   const secondLink = await outbox("invitation", invitee.email);
   expect(secondLink !== firstLink, "再送で新しい招待リンクが届くはず");
   await step("members › ボタン「再送」（間隔のあと）→ 新しい招待リンク", { screen: "members" });

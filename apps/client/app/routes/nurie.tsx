@@ -6,7 +6,7 @@ import { ComposeHeading } from "../compose-heading";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
-import { shellGardenStatus, type GardenState } from "../garden-model";
+import type { GardenState } from "../garden-model";
 import { useImageRunGardenChoice } from "../image-generation/garden-choice";
 import { NurieComposeForm } from "../nurie-compose/components";
 import { useLocation, useSearchParams } from "react-router";
@@ -61,12 +61,12 @@ export default function Nurie() {
     <AppFrame
       active="home"
       user={user}
-      gardenStatus={shellGardenStatus(gardenState)}
+      gardenState={gardenState}
       onUserAction={session.recordActivity}
     >
       <div className="nurie-compose-page">
         <ComposeHeading
-          back={{ to: "/", label: "← ホームへ戻る" }}
+          back={{ destination: "ホーム" }}
           title={["ぬりえを", "整える"]}
           lede="テーマと対象年齢を入力して、ぬりえの下書きを整えます。"
           notice={{

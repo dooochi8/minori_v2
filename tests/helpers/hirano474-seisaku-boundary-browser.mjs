@@ -348,10 +348,10 @@ try {
         const body = fault === "unknown429" ? Buffer.from(JSON.stringify({ code: "UNRECOGNIZED", message: "異なる拒否" })) : fault === "malformed429" ? Buffer.from("{broken") : realBody;
         responseBodies.set(route.request(), body); await route.fulfill({ response, body });
       });
-      const unauthorized = fault === "after-auth401" ? page.waitForResponse((response) => response.status() === 401 && new URL(response.url()).pathname === "/api/auth/get-session") : null;
-      if (unauthorized) void unauthorized.catch(() => undefined);
+      const signedOutProbe = fault === "after-auth401" ? page.waitForResponse(async (response) => new URL(response.url()).pathname === "/api/auth/get-session" && response.status() === 200 && (await response.json()).status === "signed_out") : null;
+      if (signedOutProbe) void signedOutProbe.catch(() => undefined);
       await page.getByRole("button", { name: "製作レシピを生成", exact: true }).click();
-      if (unauthorized) { assert.equal((await unauthorized).status(), 401); await page.getByRole("link", { name: "ログイン", exact: true }).waitFor(); }
+      if (signedOutProbe) { await signedOutProbe; await page.getByRole("link", { name: "ログイン", exact: true }).waitFor(); }
       else await page.getByText("受付の結果を確認できません。重複を避けるため、もう一度生成する操作を止めています。", { exact: true }).waitFor();
       assert.equal(realStatus, 429); assert.equal(posts.length, 1); assert.equal(new URL(page.url()).searchParams.get("runId"), null);
       assert.equal(await page.getByRole("region", { name: "下書きの編集と保存", exact: true }).count(), 0);

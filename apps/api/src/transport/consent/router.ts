@@ -8,6 +8,7 @@ import {
   withdrawConsent,
 } from "../../domain/consent/records.js";
 import type { VerifiedSession, VerifiedSessionResolver } from "../../session-state.js";
+import { hasIdempotencyKeyShape } from "../request-body.js";
 
 type AppEnvironment = { Bindings: CloudflareBindings };
 
@@ -22,7 +23,6 @@ export interface ConsentRouterOptions {
   ) => Promise<Headers>;
 }
 
-const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{15,127}$/u;
 const CONSENT_ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/u;
 const NO_STORE = { "cache-control": "no-store", pragma: "no-cache" } as const;
 
@@ -59,7 +59,7 @@ function rejectUntrustedMutation(
   if (!options.isTrustedOrigin(context.req.raw, context.env)) {
     return errorResponse(context, 403, "UNTRUSTED_ORIGIN", "この送信元からは同意を変更できません。");
   }
-  if (!IDEMPOTENCY_KEY_PATTERN.test(context.req.header("Idempotency-Key") ?? "")) {
+  if (!hasIdempotencyKeyShape(context.req.header("Idempotency-Key"))) {
     return errorResponse(context, 400, "INVALID_REQUEST", "Idempotency-Key を確認してください。");
   }
   return null;

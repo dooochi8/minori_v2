@@ -1,6 +1,7 @@
 import {
   isAuthenticatedSessionResponse,
   isPublicApiError,
+  isTwoFactorRequiredResponse,
   REGISTRATION_LIMITS,
   validateSignInInput,
   type AuthenticatedSessionResponse,
@@ -19,11 +20,13 @@ import {
   type OfflineDraftLifecycleTicket,
 } from "../offline-lifecycle";
 import { PhraseText } from "../phrase-text";
+import { TwoFactorSignInStep } from "../two-factor/components";
 
 type AuthState =
   | { kind: "restoring" }
   | { kind: "signed_out"; message?: string }
   | { kind: "submitting" }
+  | { kind: "two_factor"; ticket: OfflineDraftLifecycleTicket }
   | { kind: "cleanup_failed"; message: string }
   | { kind: "error"; message: string }
   | { kind: "consent_required" }
@@ -207,6 +210,11 @@ export default function Login() {
       });
       const body: unknown = await response.json();
       if (!isCurrentOperation(operation)) return;
+      if (response.ok && isTwoFactorRequiredResponse(body)) {
+        setPassword("");
+        setAuthState({ kind: "two_factor", ticket });
+        return;
+      }
       if (!response.ok || !isAuthenticatedSessionResponse(body)) {
         setAuthState({
           kind: "error",
@@ -216,23 +224,42 @@ export default function Login() {
         });
         return;
       }
-      const restored = await restoreSession(fetch);
-      if (!isCurrentOperation(operation)) return;
-      if (restored.kind === "consent_required") {
-        setPassword("");
-        setAuthState(restored);
-        return;
-      }
-      if (restored.kind !== "authenticated") {
-        setAuthState({ kind: "error", message: "ログイン状態を確認できませんでした。再度お試しください。" });
-        return;
-      }
-      if (!(await activateSession(restored.session, operation, ticket))) return;
-      setPassword("");
+      await completeSignIn(operation, ticket);
     } catch {
       if (!isCurrentOperation(operation)) return;
       setAuthState({ kind: "error", message: "通信できませんでした。接続を確認してください。" });
     }
+  }
+
+  async function completeSignIn(operation: number, ticket: OfflineDraftLifecycleTicket): Promise<void> {
+    const restored = await restoreSession(fetch);
+    if (!isCurrentOperation(operation)) return;
+    if (restored.kind === "consent_required") {
+      setPassword("");
+      setAuthState(restored);
+      return;
+    }
+    if (restored.kind !== "authenticated") {
+      setAuthState({ kind: "error", message: "ログイン状態を確認できませんでした。再度お試しください。" });
+      return;
+    }
+    if (!(await activateSession(restored.session, operation, ticket))) return;
+    setPassword("");
+  }
+
+  async function completeTwoFactor(ticket: OfflineDraftLifecycleTicket): Promise<void> {
+    const operation = beginOperation();
+    try {
+      await completeSignIn(operation, ticket);
+    } catch {
+      if (!isCurrentOperation(operation)) return;
+      setAuthState({ kind: "error", message: "通信できませんでした。接続を確認してください。" });
+    }
+  }
+
+  function restartSignIn(message?: string): void {
+    beginOperation();
+    setAuthState(message === undefined ? { kind: "signed_out" } : { kind: "error", message });
   }
 
   async function signOut() {
@@ -376,6 +403,11 @@ export default function Login() {
               <button className="secondary-button" type="submit" disabled={busy || reauthPassword.length < REGISTRATION_LIMITS.passwordMinLength}>すべての端末からログアウト</button>
             </form>
           </div>
+        ) : authState.kind === "two_factor" ? (
+          <TwoFactorSignInStep
+            onVerified={() => completeTwoFactor(authState.ticket)}
+            onRestart={restartSignIn}
+          />
         ) : authState.kind === "cleanup_failed" ? (
           <div className="session-restoring">
             <h2 id="login-title">端末の下書きを確認できません</h2>

@@ -1,6 +1,7 @@
 export * from "./features.js";
 export * from "./feature-manifest.js";
 export * from "./image-generation.js";
+export { encodeWhitePngBase64 } from "./png-output.js";
 export * from "./mail-reply.js";
 export * from "./seisaku.js";
 export * from "./nurie.js";
@@ -10,6 +11,12 @@ export * from "./geki.js";
 export * from "./usage.js";
 export * from "./consent.js";
 export * from "./retention.js";
+export * from "./export.js";
+export * from "./ops.js";
+export * from "./wire.js";
+export * from "./two-factor.js";
+export * from "./labels.js";
+export * from "./home-preferences.js";
 
 import { CURRENT_CONSENT_VERSIONS, isCurrentConsentVersions, type ConsentVersions } from "./consent.js";
 
@@ -235,6 +242,23 @@ export function validateSignInInput(input: unknown): SignInInput | null {
   return { email, password };
 }
 
+export interface ReauthenticationInput {
+  password: string;
+}
+
+export function validateReauthenticationInput(input: unknown): ReauthenticationInput | null {
+  if (typeof input !== "object" || input === null) return null;
+  const password = (input as { password?: unknown }).password;
+  if (
+    typeof password !== "string" ||
+    password.length < REGISTRATION_LIMITS.passwordMinLength ||
+    password.length > REGISTRATION_LIMITS.passwordMaxLength
+  ) {
+    return null;
+  }
+  return { password };
+}
+
 export function isAuthenticatedSessionResponse(
   value: unknown,
 ): value is AuthenticatedSessionResponse {
@@ -250,6 +274,10 @@ export function isAuthenticatedSessionResponse(
     typeof user.name === "string" &&
     typeof user.email === "string"
   );
+}
+
+export function isSignedOutResponse(value: unknown): value is SignedOutResponse {
+  return typeof value === "object" && value !== null && "status" in value && value.status === "signed_out";
 }
 
 export function validateVerificationEmailRequest(
@@ -293,4 +321,5 @@ export function isEmailVerificationResponse(
 }
 
 export * from "./text-generation.js";
+export * from "./text-run.js";
 export * from "./artifact.js";

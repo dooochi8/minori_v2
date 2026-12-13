@@ -54,6 +54,10 @@ function bindingByName(bindings, name) {
   return bindings.find((binding) => binding.binding === name);
 }
 
+function isHttpsOrigin(value) {
+  return typeof value === "string" && URL.canParse(value) && new URL(value).protocol === "https:";
+}
+
 export function validateDevelopmentConfig(
   config,
   { requireResolvedIds = false } = {},
@@ -124,6 +128,10 @@ export function validateDevelopmentConfig(
 
   if (requireResolvedIds) {
     assertResolvedCloudflareIds(config.account_id, database.database_id);
+    assert(
+      environment.vars.AUTH_EMAIL_DELIVERY !== "resend" || isHttpsOrigin(environment.vars.AUTH_TRUSTED_ORIGIN),
+      "AUTH_EMAIL_DELIVERYがresendのときは、AUTH_TRUSTED_ORIGINをhttpsの固定URLへ置換してください（招待メールのリンクに使う）",
+    );
   }
 
   return { database, bucket, environment };

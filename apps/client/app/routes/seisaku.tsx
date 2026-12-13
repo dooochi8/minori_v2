@@ -6,7 +6,7 @@ import { ComposeHeading } from "../compose-heading";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
-import { shellGardenStatus, type GardenState } from "../garden-model";
+import type { GardenState } from "../garden-model";
 import { SeisakuComposeForm } from "../seisaku-compose/components";
 import { useLocation, useSearchParams } from "react-router";
 import { useTextRunGardenChoice } from "../text-generation/garden-choice";
@@ -59,12 +59,12 @@ export default function Seisaku() {
     <AppFrame
       active="home"
       user={user}
-      gardenStatus={shellGardenStatus(gardenState)}
+      gardenState={gardenState}
       onUserAction={session.recordActivity}
     >
       <div className="seisaku-compose-page">
         <ComposeHeading
-          back={{ to: "/", label: "← ホームへ戻る" }}
+          back={{ destination: "ホーム" }}
           title={["製作レシピを", "整える"]}
           lede="素材、対象年齢、季節をもとに、レシピの下書きを整えます。"
           notice={{
