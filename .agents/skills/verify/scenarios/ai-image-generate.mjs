@@ -31,7 +31,7 @@ const APPS = [
 ];
 
 export default async function aiImageGenerate({ page, run, step, login, account, options, expect }) {
-  expect(run.aiEnv === true, "`launch --ai-env` で nurie・illust を合成Providerで公開した run が必要");
+  expect(run.aiAvailable === true, "`launch --synthetic`、または nurie・illust を合成Providerで公開した `launch --ai-env` の run が必要");
   const user = account(options.as);
   expect(user.verified && user.garden, "seed-user --verified --garden <園名> で作った利用者が必要");
   expect(await login(user) === 200, "ログインに失敗した");
