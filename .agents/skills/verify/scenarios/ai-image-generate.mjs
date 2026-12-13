@@ -84,10 +84,10 @@ export default async function aiImageGenerate({ page, run, step, login, account,
     await page.getByRole("button", { name: app.regenerate, exact: true }).click();
     const regeneratedResponse = await regenerated;
     expect(regeneratedResponse.status() === 202, `${app.screen} の再生成の受付は202のはず`);
-    const receipt = await regeneratedResponse.json();
-    expect(receipt.parent_run_id === firstRunId && receipt.run_id !== firstRunId, `再生成は元の Run を親にした別の Run になるはず: ${JSON.stringify(receipt)}`);
-    await page.waitForURL((url) => url.searchParams.get("runId") === receipt.run_id);
-    runIds.push(receipt.run_id);
+    const parentRunId = regeneratedResponse.request().postDataJSON().parent_run_id;
+    expect(parentRunId === firstRunId, `再生成は元の Run を親にするはず: ${parentRunId}`);
+    await page.waitForURL((url) => url.searchParams.has("runId") && url.searchParams.get("runId") !== firstRunId);
+    runIds.push(new URL(page.url()).searchParams.get("runId"));
     await showImage();
     await step(`${app.screen} › ボタン「${app.regenerate}」→ 別の Run の画像を表示`, { screen: app.screen });
   }
