@@ -650,7 +650,7 @@ async function runScenario(name, options) {
     await page.getByLabel("メールアドレス", { exact: true }).fill(email);
     await page.getByLabel("パスワード", { exact: true }).fill(password);
     await page.getByRole("checkbox", { name: "利用規約とプライバシーポリシーに同意します" }).check();
-    await page.getByRole("button", { name: "確認待ちアカウントを作成", exact: true }).click();
+    await page.getByRole("button", { name: "アカウントを作成", exact: true }).click();
     await page.getByRole("status").filter({ hasText: "登録を受け付けました" }).waitFor();
     await page.goto(await latestOutboxUrl(run, "verification", email));
     await page.getByRole("button", { name: "メールアドレスを確認する", exact: true }).click();

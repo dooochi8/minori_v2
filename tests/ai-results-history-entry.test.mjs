@@ -25,7 +25,7 @@ function item(runId, overrides = {}) {
   return {
     runId, organizationId: "garden-a", userId: "user-a", featureId: "mail",
     status: "succeeded", settlementStatus: "settled", resultReference: `result-${runId}`,
-    updatedAt: "2026-10-02T01:00:00.000Z", title: null, resultAvailable: true, pinned: false, archived: false,
+    summary: null, updatedAt: "2026-10-02T01:00:00.000Z", title: null, resultAvailable: true, pinned: false, archived: false,
     ...overrides,
   };
 }

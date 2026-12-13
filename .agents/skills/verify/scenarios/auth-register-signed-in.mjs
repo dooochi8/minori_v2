@@ -12,7 +12,7 @@ export default async function authRegisterSignedIn({ page, step, login, account,
   await panel.getByText("ログイン中", { exact: true }).waitFor();
   await panel.getByText(user.email, { exact: true }).waitFor();
   expect(await page.getByRole("heading", { name: "アカウントを作成", exact: true }).count() === 0, "ログイン済みなのに登録フォームが出ている");
-  expect(await page.getByRole("button", { name: "確認待ちアカウントを作成", exact: true }).count() === 0, "ログイン済みなのに登録ボタンが出ている");
+  expect(await page.getByRole("button", { name: "アカウントを作成", exact: true }).count() === 0, "ログイン済みなのに登録ボタンが出ている");
   expect(await panel.getByRole("link", { name: "ログイン画面", exact: true }).getAttribute("href") === "/login", "ログアウトの案内が /login を指していない");
   await step("ログイン済みで /register を開く → ログイン中の案内を表示", { screen: "register" });
 

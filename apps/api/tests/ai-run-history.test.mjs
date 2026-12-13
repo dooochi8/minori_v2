@@ -16,7 +16,9 @@ import {
 const MIGRATIONS = [
   "0007_rich_sharon_carter.sql",
   "0009_magenta_adam_destine.sql",
+  "0011_goofy_wrecker.sql",
   "0013_motionless_gladiator.sql",
+  "0016_classy_shotgun.sql",
   "0017_image_artifacts.sql",
   "0023_organization-retention-policies.sql",
   "0028_ai-run-history-preferences.sql",
@@ -64,6 +66,24 @@ function insertRun(database, {
     .run();
 }
 
+function insertInput(database, {
+  runId,
+  organizationId = "garden-a",
+  userId = "user-a",
+  inputJson,
+  retentionExpiresAt = "2027-09-28T00:00:00.000Z",
+  createdAt = "2026-09-28T00:00:00.000Z",
+}) {
+  return database.prepare(`INSERT INTO ai_run_inputs
+    (run_id, organization_id, user_id, input_json, retention_expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)`)
+    .bind(runId, organizationId, userId, inputJson, retentionExpiresAt, createdAt)
+    .run();
+}
+
+function storedInput(featureId, input) {
+  return JSON.stringify({ feature_id: featureId, file_ids: [], input });
+}
+
 test("履歴routerはSession・現所属・本人scopeを再確認し、projection以外を返さない", async () => {
   const calls = [];
   const app = createAiRunHistoryRouter({
@@ -74,7 +94,7 @@ test("履歴routerはSession・現所属・本人scopeを再確認し、projecti
           items: [{
             runId: "run-1", organizationId: "garden-a", userId: "user-a", featureId: "mail",
             status: "queued", settlementStatus: "not_started", resultReference: null,
-            updatedAt: "2026-09-28T00:00:00.000Z", ...UNNAMED,
+            summary: null, updatedAt: "2026-09-28T00:00:00.000Z", ...UNNAMED,
           }],
           nextCursor: null,
         };
@@ -94,7 +114,7 @@ test("履歴routerはSession・現所属・本人scopeを再確認し、projecti
     items: [{
       runId: "run-1", organizationId: "garden-a", userId: "user-a", featureId: "mail",
       status: "queued", settlementStatus: "not_started", resultReference: null,
-      updatedAt: "2026-09-28T00:00:00.000Z", ...UNNAMED,
+      summary: null, updatedAt: "2026-09-28T00:00:00.000Z", ...UNNAMED,
     }],
     nextCursor: null,
   });
@@ -265,7 +285,7 @@ test("routerは条件をrepositoryへ渡し、他人・他園・条件外の行�
   const item = {
     runId: "run-1", organizationId: "garden-a", userId: "user-a", featureId: "nurie",
     status: "succeeded", settlementStatus: "settled", resultReference: "result-1",
-    updatedAt: "2026-10-01T15:00:00.000Z", ...UNNAMED,
+    summary: "うさぎ / 3〜4歳", updatedAt: "2026-10-01T15:00:00.000Z", ...UNNAMED,
   };
   let served = [item];
   const app = createAiRunHistoryRouter({
@@ -335,4 +355,84 @@ test("以前の形式（v1、条件なしのv2）のcursorは、条件なしの�
   const filteredV2 = encode({ v: 2, updatedAt: "2026-10-02T03:00:00.000Z", runId: "run-a", featureId: "mail", from: null, to: null });
   assert.equal((await app.request(`/organizations/garden-a/ai-runs?feature=mail&cursor=${filteredV2}`)).status, 400);
   assert.equal((await app.request(`/organizations/garden-a/ai-runs?cursor=${filteredV2}`)).status, 400);
+});
+
+test("D1履歴repositoryは本人の保持期限内の入力から見出しを作り、期限切れ・他人の入力・読めない入力は見出しにしない", async (t) => {
+  const database = await createDatabase(t);
+  const now = "2026-10-01T00:00:00.000Z";
+  const updatedAt = "2026-09-28T00:00:00.000Z";
+  for (const run of [
+    { id: "run-live", featureId: "seisaku" },
+    { id: "run-same-app", featureId: "seisaku" },
+    { id: "run-expired", featureId: "mail" },
+    { id: "run-no-input", featureId: "mail" },
+    { id: "run-foreign-input", featureId: "mail" },
+    { id: "run-broken", featureId: "mail" },
+    { id: "run-not-object", featureId: "mail" },
+    { id: "run-long", featureId: "illust" },
+  ]) {
+    await insertRun(database, { ...run, updatedAt });
+  }
+  await insertInput(database, { runId: "run-live", inputJson: storedInput("seisaku", { season: "秋", source_materials: "落ち葉、画用紙、のり", target_age: "3〜4歳" }) });
+  await insertInput(database, { runId: "run-same-app", inputJson: storedInput("seisaku", { season: "冬", source_materials: "紙コップ、毛糸", target_age: "5歳" }) });
+  await insertInput(database, { runId: "run-expired", inputJson: storedInput("mail", { reply_points: "期限切れ" }), retentionExpiresAt: now });
+  await insertInput(database, { runId: "run-foreign-input", userId: "user-b", inputJson: storedInput("mail", { reply_points: "他人の入力" }) });
+  await insertInput(database, { runId: "run-broken", inputJson: "{broken" });
+  await insertInput(database, { runId: "run-not-object", inputJson: JSON.stringify({ feature_id: "mail", input: "本文" }) });
+  await insertInput(database, { runId: "run-long", inputJson: storedInput("illust", { content: "あ".repeat(4096), style: "水彩" }) });
+  await insertRun(database, { id: "run-policy-garden", organizationId: "garden-short", featureId: "mail", updatedAt });
+  await insertInput(database, { runId: "run-policy-garden", organizationId: "garden-short", inputJson: storedInput("mail", { reply_points: "保持短縮で期限切れ" }), createdAt: "2026-08-01T00:00:00.000Z" });
+  await database.prepare("CREATE TABLE organization (id TEXT PRIMARY KEY NOT NULL)").run();
+  await database.prepare("INSERT INTO organization (id) VALUES ('garden-short')").run();
+  await database.prepare(`INSERT INTO organization_retention_policies
+    (organization_id, conversation_days, pending_days, pending_effective_at, pending_requested_at, pending_requested_by_user_id, version, updated_at)
+    VALUES ('garden-short', 365, 30, '2026-09-30T00:00:00.000Z', '2026-09-01T00:00:00.000Z', 'user-a', 1, '2026-09-01T00:00:00.000Z')`)
+    .run();
+
+  const repository = createDurableAiRunHistoryRepository({ database, now: () => now });
+  const page = await repository.listRuns({ organizationId: "garden-a", userId: "user-a", limit: 20, cursor: null, filter: NO_FILTER });
+  const summaries = Object.fromEntries(page.items.map((item) => [item.runId, item.summary]));
+  assert.deepEqual(summaries, {
+    "run-live": "落ち葉、画用紙、のり / 3〜4歳 / 秋",
+    "run-same-app": "紙コップ、毛糸 / 5歳 / 冬",
+    "run-expired": null,
+    "run-no-input": null,
+    "run-foreign-input": null,
+    "run-broken": null,
+    "run-not-object": null,
+    "run-long": `${"あ".repeat(79)}…`,
+  });
+  const shortened = await repository.listRuns({ organizationId: "garden-short", userId: "user-a", limit: 20, cursor: null, filter: NO_FILTER });
+  assert.deepEqual(shortened.items.map((item) => [item.runId, item.summary]), [["run-policy-garden", null]]);
+  await assert.rejects(
+    createDurableAiRunHistoryRepository({ database, now: () => "2026-10-01" }).listRuns({ organizationId: "garden-a", userId: "user-a", limit: 20, cursor: null, filter: NO_FILTER }),
+    /clock/u,
+  );
+});
+
+test("履歴routerは見出しを本人の項目として返し、上限を超える見出しはfail closedする", async () => {
+  const item = {
+    runId: "run-1",
+    organizationId: "garden-a",
+    userId: "user-a",
+    featureId: "seisaku",
+    status: "succeeded",
+    settlementStatus: "settled",
+    resultReference: "artifact-1",
+    updatedAt: "2026-09-28T00:00:00.000Z",
+    ...UNNAMED,
+  };
+  const router = (summary) => createAiRunHistoryRouter({
+    repository: { async listRuns() { return { items: [summary === undefined ? item : { ...item, summary }], nextCursor: null }; } },
+    getVerifiedSession: async () => ({ sessionId: "session-a", userId: "user-a" }),
+    authorizeOrganizationAccess: async () => true,
+  });
+  const ready = await router("落ち葉、画用紙、のり / 3〜4歳 / 秋").request("/organizations/garden-a/ai-runs");
+  assert.equal(ready.status, 200);
+  assert.equal((await ready.json()).items[0].summary, "落ち葉、画用紙、のり / 3〜4歳 / 秋");
+  const empty = await router(null).request("/organizations/garden-a/ai-runs");
+  assert.equal((await empty.json()).items[0].summary, null);
+  for (const invalid of ["あ".repeat(81), "", 42, undefined]) {
+    assert.equal((await router(invalid).request("/organizations/garden-a/ai-runs")).status, 503, String(invalid));
+  }
 });
