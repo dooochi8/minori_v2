@@ -120,7 +120,7 @@ export const AI_RUN_HISTORY_ERROR_MESSAGE =
 export const AI_RUN_DETAIL_ERROR_MESSAGE =
   "AI結果を取得できませんでした。時間をおいて再度お試しください。";
 
-export interface AiRunHistoryItem {
+interface AiRunHistoryItemFields {
   readonly runId: string;
   readonly organizationId: string;
   readonly userId: string;
@@ -129,11 +129,14 @@ export interface AiRunHistoryItem {
   readonly settlementStatus: AiRunSettlementStatus;
   readonly resultReference: string | null;
   readonly updatedAt: string;
-  readonly title: string | null;
-  readonly resultAvailable: boolean;
   readonly pinned: boolean;
   readonly archived: boolean;
 }
+
+export type AiRunHistoryItem = AiRunHistoryItemFields & (
+  | { readonly resultAvailable: true; readonly title: string | null }
+  | { readonly resultAvailable: false; readonly title: null }
+);
 
 export interface AiRunHistoryPage {
   readonly organizationId: string;
@@ -332,7 +335,7 @@ export function parseAiRunHistoryItem(value: unknown): AiRunHistoryItem | null {
   ) {
     return null;
   }
-  return {
+  const fields = {
     runId: item.runId,
     organizationId: item.organizationId,
     userId: item.userId,
@@ -341,11 +344,12 @@ export function parseAiRunHistoryItem(value: unknown): AiRunHistoryItem | null {
     settlementStatus: item.settlementStatus,
     resultReference: item.resultReference,
     updatedAt: item.updatedAt,
-    title: item.title,
-    resultAvailable: item.resultAvailable,
     pinned: item.pinned,
     archived: item.archived,
   };
+  return item.resultAvailable
+    ? { ...fields, resultAvailable: true, title: item.title }
+    : { ...fields, resultAvailable: false, title: null };
 }
 
 export function parseAiRunHistoryResponse(

@@ -164,9 +164,17 @@ export function useAiRunHistory(options: HistoryOptions) {
   ): Promise<AiRunHistoryEntryUpdateResult> => {
     const result = await updateAiRunHistoryEntry(request, item, change);
     if (result.kind === "unauthorized") onUnauthorized.current?.();
-    if (result.kind !== "ready" || latestKey.current !== key) return result;
+    if (latestKey.current !== key) return result;
     const current = read(key);
     if (current?.kind !== "ready") return result;
+    if (result.kind === "title_unavailable") {
+      const expired = current.page.items.map((entry): AiRunHistoryItem => (
+        entry.runId === item.runId ? { ...entry, resultAvailable: false, title: null } : entry
+      ));
+      publish(key, { ...current, page: { ...current.page, items: expired } });
+      return result;
+    }
+    if (result.kind !== "ready") return result;
     const replaced = result.item.archived === filter.archived
       ? current.page.items.map((entry) => (entry.runId === result.item.runId ? result.item : entry))
       : current.page.items.filter((entry) => entry.runId !== result.item.runId);

@@ -42,6 +42,7 @@ export function HistoryEntryActions({
       setDraft(result.item.title ?? "");
       return;
     }
+    if (result.kind === "title_unavailable") setMode("returning");
     setError(failureMessage(result.kind));
   };
 
@@ -111,6 +112,7 @@ export function HistoryEntryActions({
             className="secondary-button"
             type="button"
             disabled={pending}
+            autoFocus={mode === "returning" && !item.resultAvailable}
             aria-label={item.pinned ? `${name}のピン留めを外す` : `${name}をピン留め`}
             onClick={() => void submit({ pinned: !item.pinned })}
           >
@@ -127,6 +129,9 @@ export function HistoryEntryActions({
           </button>
         </div>
       )}
+      {!item.resultAvailable && item.status === "succeeded" ? (
+        <p className="ai-history-entry__note">保持期間が過ぎた結果です。タイトルは付けられません。</p>
+      ) : null}
       {error !== null ? <p id={errorId} className="ai-history-entry__error" role="alert">{error}</p> : null}
     </div>
   );

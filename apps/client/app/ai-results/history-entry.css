@@ -43,6 +43,12 @@
   overflow-wrap: anywhere;
 }
 
+.ai-history-entry__note {
+  margin: 0.5rem 0 0;
+  color: var(--app-muted);
+  font-size: 0.875rem;
+}
+
 .ai-history-entry__notice {
   margin: 0 0 0.6rem;
   color: var(--app-muted);

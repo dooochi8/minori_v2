@@ -109,6 +109,20 @@ async function mountHistory(request, filter = NO_FILTER) {
   };
 }
 
+test("タイトルが409（保持期間切れ）で拒否されたら、その行を期限切れとして置き換え、読み直さない", async () => {
+  const server = recordingServer((url, init) => (init.method === "PATCH" ? json({ code: "HISTORY_TITLE_UNAVAILABLE" }, 409) : page([item("run-1", { title: "古い名前" }), item("run-2")])));
+  const view = await mountHistory(server.request);
+  let result = null;
+  await act(async () => { result = await view.current().updateEntry(item("run-1", { title: "古い名前" }), { title: "新しい名前" }); });
+  assert.deepEqual(result, { kind: "title_unavailable" });
+  assert.deepEqual(view.current().state.page.items.map(({ runId, title, resultAvailable }) => ({ runId, title, resultAvailable })), [
+    { runId: "run-1", title: null, resultAvailable: false },
+    { runId: "run-2", title: null, resultAvailable: true },
+  ]);
+  assert.equal(server.calls.filter((call) => call.method === "GET").length, 1);
+  await view.unmount();
+});
+
 test("タイトルの変更はその行だけを置き換え、アーカイブは通常の一覧から外し、ピン留めは並びを読み直す", async () => {
   const listed = [item("run-1"), item("run-2"), item("run-3")];
   let patched = null;
@@ -241,6 +255,9 @@ test("履歴の行は付けたタイトルとピン留めの印を出し、操�
 
   const expired = render(createElement(HistoryEntryActions, { item: item("run-4", { resultAvailable: false }), onChange: async () => ({ kind: "invalid" }) }));
   assert.doesNotMatch(expired, /タイトルを変更/u, "結果の保持期間が過ぎた行にはタイトルを付けさせない");
+  assert.match(expired, /保持期間が過ぎた結果です。タイトルは付けられません。/u);
+  const failed = render(createElement(HistoryEntryActions, { item: item("run-5", { status: "failed", resultReference: null, settlementStatus: "not_started", resultAvailable: false }), onChange: async () => ({ kind: "invalid" }) }));
+  assert.doesNotMatch(failed, /保持期間が過ぎた/u, "結果のない実行には期限の説明を出さない");
   assert.match(expired, />ピン留め</u);
   assert.match(expired, />アーカイブ</u);
 });

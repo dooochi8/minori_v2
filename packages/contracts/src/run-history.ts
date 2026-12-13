@@ -1,5 +1,7 @@
 export const AI_RUN_HISTORY_TITLE_MAX_LENGTH = 80;
 
+export const AI_RUN_HISTORY_TITLE_UNAVAILABLE_MESSAGE = "保持期間が過ぎた結果や、結果のない実行にはタイトルを付けられません。";
+
 const INVISIBLE_CHARACTER = /\p{Cc}|(?!\u200D)\p{Cf}/u;
 
 export function isAiRunHistoryTitle(value: string): boolean {

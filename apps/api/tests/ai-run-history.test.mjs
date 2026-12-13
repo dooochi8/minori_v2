@@ -14,6 +14,7 @@ import {
 } from "../dist/transport/ai-runs/history-cursor.js";
 
 const MIGRATIONS = [
+  "0007_rich_sharon_carter.sql",
   "0009_magenta_adam_destine.sql",
   "0013_motionless_gladiator.sql",
   "0017_image_artifacts.sql",

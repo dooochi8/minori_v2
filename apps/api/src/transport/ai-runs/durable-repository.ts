@@ -76,8 +76,7 @@ export interface StoredHistoryRunRow {
 }
 
 export function historyItemFrom(nowParameter: string): string {
-  const resultLive = liveRunResult("run", nowParameter);
-  return `SELECT run.id, run.organization_id, run.user_id, run.feature_id, run.status, run.settlement_status, run.result_reference, run.updated_at, CASE WHEN preference.title IS NOT NULL AND ${resultLive} THEN preference.title END AS title, ${resultLive} AS result_available, (preference.pinned_at IS NOT NULL) AS pinned, (preference.archived_at IS NOT NULL) AS archived FROM ai_runs AS run LEFT JOIN ai_run_history_preferences AS preference ON preference.run_id = run.id AND preference.organization_id = run.organization_id AND preference.user_id = run.user_id`;
+  return `SELECT run.id, run.organization_id, run.user_id, run.feature_id, run.status, run.settlement_status, run.result_reference, run.updated_at, preference.title, ${liveRunResult("run", nowParameter)} AS result_available, (preference.pinned_at IS NOT NULL) AS pinned, (preference.archived_at IS NOT NULL) AS archived FROM ai_runs AS run LEFT JOIN ai_run_history_preferences AS preference ON preference.run_id = run.id AND preference.organization_id = run.organization_id AND preference.user_id = run.user_id`;
 }
 
 function isStoredFlag(value: unknown): value is 0 | 1 {
@@ -206,14 +205,13 @@ export function decodeHistoryItem(row: StoredHistoryRunRow): AiRunHistoryItem {
       (row.result_reference.length === 0 || row.result_reference.length > MAX_RESULT_REFERENCE_LENGTH)) ||
     (row.title !== null && (typeof row.title !== "string" || !isAiRunHistoryTitle(row.title))) ||
     !isStoredFlag(row.result_available) ||
-    (row.result_available === 0 && row.title !== null) ||
     !isStoredFlag(row.pinned) ||
     !isStoredFlag(row.archived)
   ) {
     throw new Error("stored AI Run history row is invalid");
   }
   assertCanonicalUtc(row.updated_at);
-  return {
+  const fields = {
     runId: row.id,
     organizationId: row.organization_id,
     userId: row.user_id,
@@ -222,11 +220,12 @@ export function decodeHistoryItem(row: StoredHistoryRunRow): AiRunHistoryItem {
     settlementStatus: row.settlement_status as AiRun["settlementStatus"],
     resultReference: row.result_reference,
     updatedAt: row.updated_at,
-    title: row.title,
-    resultAvailable: row.result_available === 1,
     pinned: row.pinned === 1,
     archived: row.archived === 1,
   };
+  return row.result_available === 1
+    ? { ...fields, resultAvailable: true, title: row.title }
+    : { ...fields, resultAvailable: false, title: null };
 }
 
 export function createDurableAiRunReadRepository(

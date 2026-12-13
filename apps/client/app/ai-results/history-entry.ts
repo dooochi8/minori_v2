@@ -1,4 +1,5 @@
 import {
+  AI_RUN_HISTORY_TITLE_UNAVAILABLE_MESSAGE,
   aiRunHistoryTitleRule,
   normalizeAiRunHistoryTitle,
   type AiRunHistoryEntryChange,
@@ -74,7 +75,7 @@ export async function updateAiRunHistoryEntry(
 export function failureMessage(kind: AiRunHistoryEntryFailure): string {
   switch (kind) {
     case "invalid_title": return aiRunHistoryTitleRule();
-    case "title_unavailable": return "保持期間が過ぎた結果や、結果のない実行にはタイトルを付けられません。";
+    case "title_unavailable": return AI_RUN_HISTORY_TITLE_UNAVAILABLE_MESSAGE;
     case "unauthorized": return "ログインの有効期限が切れています。再度ログインしてください。";
     case "not_found": return "この結果は見つかりませんでした。履歴を読み直してください。";
     case "unavailable": return "いまは変更できません。時間をおいてもう一度お試しください。";

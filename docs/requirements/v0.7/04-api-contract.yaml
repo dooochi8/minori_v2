@@ -2481,7 +2481,7 @@ components:
           description: 結果が保持期間内（resultAvailableがtrue）のときだけ返す。期限が来たら、結果と同じ時点でnullになる。
         resultAvailable:
           type: boolean
-          description: このRunの結果が保持期間内にあるか。園の保持期間の短縮予約が有効になった場合も、結果と同じ判定にする。falseのRunにはタイトルを付けられない。
+          description: このRunの結果が保持期間内にあるか。getRunで結果を返すかと同じ判定（園の保持期間の短縮予約、画像はファイルの削除と期限を含む）。falseのRunにはタイトルを付けられない。
         pinned:
           type: boolean
         archived:

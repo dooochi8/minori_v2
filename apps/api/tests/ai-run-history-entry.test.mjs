@@ -8,10 +8,12 @@ import { createAiRunHistoryEntryRouter } from "../dist/transport/ai-runs/history
 import { createDurableAiRunHistoryRepository } from "../dist/transport/ai-runs/durable-repository.js";
 import { createDurableAiRunHistoryEntryRepository } from "../dist/transport/ai-runs/durable-history-entry.js";
 import { purgeExpiredHistoryTitles } from "../dist/domain/retention/history-titles.js";
+import { runScheduledRetention } from "../dist/transport/retention/scheduled.js";
 import { parseAiRunHistoryEntryChange } from "@minori/contracts";
 
 const MIGRATIONS = [
   "0003_better-auth-organization.sql",
+  "0007_rich_sharon_carter.sql",
   "0009_magenta_adam_destine.sql",
   "0013_motionless_gladiator.sql",
   "0017_image_artifacts.sql",
@@ -211,8 +213,8 @@ test("本人以外・他園・存在しないRunは404で、何も変えない",
     }
   }
   assert.deepEqual(await preferenceRows(database), []);
-  assert.equal(await change(entries, "run-other-user", { pinned: true }), null, "repositoryも本人と園で限定する");
-  assert.equal(await entries.updateEntry({ runId: "run-mine", organizationId: "garden-b", userId: "user-a", change: { pinned: true }, now: NOW }), null);
+  assert.deepEqual(await change(entries, "run-other-user", { pinned: true }), { kind: "not_found" }, "repositoryも本人と園で限定する");
+  assert.deepEqual(await entries.updateEntry({ runId: "run-mine", organizationId: "garden-b", userId: "user-a", change: { pinned: true }, now: NOW }), { kind: "not_found" });
   assert.deepEqual(await preferenceRows(database), []);
 
   const leftGarden = entryApp(entries, { authorizeOrganizationAccess: async () => false });
@@ -237,7 +239,7 @@ test("PATCHは送信元・Session・本文を検査し、repositoryの異常は5
   assert.equal((await patch(entryApp(broken), "run-a", { pinned: true })).status, 503);
   const foreign = {
     async findOwnedEntry() { return { runId: "run-a", organizationId: "garden-a", userId: "user-a" }; },
-    async updateEntry() { return { runId: "run-a", organizationId: "garden-a", userId: "user-b" }; },
+    async updateEntry() { return { kind: "updated", item: { runId: "run-a", organizationId: "garden-a", userId: "user-b" } }; },
   };
   assert.equal((await patch(entryApp(foreign), "run-a", { pinned: true })).status, 503, "他人の行を返す repository は応答に出さない");
 });
@@ -358,12 +360,120 @@ test("定期処理は期限を過ぎたタイトルをDBから消し、ほかの
   await change(entries, "run-pinned", { title: "消える1", pinned: true });
   await change(entries, "run-plain", { title: "消える2" });
 
-  assert.deepEqual(await purgeExpiredHistoryTitles(database, Date.parse("2026-12-19T23:59:59.000Z")), { cleared: 0 });
-  assert.deepEqual(await purgeExpiredHistoryTitles(database, Date.parse("2026-12-20T00:00:00.000Z")), { cleared: 2 });
+  assert.deepEqual(await purgeExpiredHistoryTitles(database, Date.parse("2026-12-19T23:59:59.000Z")), { cleared: 0, rounds: 1 });
+  assert.deepEqual(await purgeExpiredHistoryTitles(database, Date.parse("2026-12-20T00:00:00.000Z")), { cleared: 2, rounds: 1 });
   assert.deepEqual(await preferenceRows(database), [
     { run_id: "run-live", title: "残る", pinned_at: null, archived_at: null },
     { run_id: "run-pinned", title: null, pinned_at: NOW, archived_at: null },
   ]);
-  assert.deepEqual(await purgeExpiredHistoryTitles(database, Date.parse("2026-12-20T00:00:00.000Z")), { cleared: 0 }, "再実行しても同じ状態");
-  assert.deepEqual(await purgeExpiredHistoryTitles(database, Date.parse("2027-02-01T00:00:00.000Z"), 0), { cleared: 0 }, "上限0では何も消さない");
+  assert.deepEqual(await purgeExpiredHistoryTitles(database, Date.parse("2026-12-20T00:00:00.000Z")), { cleared: 0, rounds: 1 }, "再実行しても同じ状態");
+  assert.deepEqual(await purgeExpiredHistoryTitles(database, Date.parse("2027-02-01T00:00:00.000Z"), { rows: 0, rounds: 1 }), { cleared: 0, rounds: 1 }, "上限0では何も消さない");
+});
+
+const DAY_MS = 86_400_000;
+
+async function seedOwners(database) {
+  await database.prepare("INSERT INTO organization (id, name, slug, created_at) VALUES ('garden-a', 'A園', 'garden-a', 0)").run();
+  await database.prepare("INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('user-a', 'A', 'a@example.test', 1, 1, 1)").run();
+}
+
+async function insertImageRun(database, { id, fileStatus = "ready", fileExpiresAt = RESULT_EXPIRES_AT, artifactExpiresAt = RESULT_EXPIRES_AT }) {
+  const reference = `artifact:${id}`;
+  await database.prepare(`INSERT INTO ai_runs
+    (id, organization_id, user_id, feature_id, operation, idempotency_key, payload_fingerprint, status, settlement_status, result_reference, created_at, updated_at)
+    VALUES (?, 'garden-a', 'user-a', 'nurie', ?, ?, ?, 'succeeded', 'settled', ?, '2026-10-02T00:00:00.000Z', '2026-10-02T00:00:00.000Z')`)
+    .bind(id, `op-${id}`, `key-${id}`, `fingerprint-${id}`, reference).run();
+  const createdMs = Date.parse("2026-10-02T00:00:00.000Z");
+  await database.prepare(`INSERT INTO private_files
+    (id, object_key, organization_id, owner_user_id, status, extension, content_type, max_bytes, upload_expires_at_ms, retention_expires_at_ms, object_version, object_etag, size_bytes, sha256, revision, created_at_ms, updated_at_ms, deleted_at_ms)
+    VALUES (?, ?, 'garden-a', 'user-a', ?, 'png', 'image/png', 1024, ?, ?, 'v1', 'etag', 10, ?, 1, ?, ?, ?)`)
+    .bind(`file-${id}`, `objects/${id}`, fileStatus, createdMs + DAY_MS, Date.parse(fileExpiresAt), "a".repeat(64), createdMs, createdMs, fileStatus === "deleted" ? createdMs : null).run();
+  await database.prepare(`INSERT INTO artifacts
+    (id, run_id, organization_id, user_id, kind, file_id, content_type, width, height, byte_length, retention_expires_at, created_at)
+    VALUES (?, ?, 'garden-a', 'user-a', 'image', ?, 'image/png', 1024, 1024, 10, ?, '2026-10-02T00:00:00.000Z')`)
+    .bind(reference, id, `file-${id}`, artifactExpiresAt).run();
+}
+
+test("画像の結果は詳細表示と同じく、ファイルがreadyで期限内のときだけタイトルを付けられ、表示する", async (t) => {
+  const database = await createDatabase(t);
+  await seedOwners(database);
+  await insertImageRun(database, { id: "image-ready" });
+  await insertImageRun(database, { id: "image-deleted", fileStatus: "deleted" });
+  await insertImageRun(database, { id: "image-file-expired", fileExpiresAt: "2026-12-11T00:00:00.000Z" });
+  await insertImageRun(database, { id: "image-artifact-expired", artifactExpiresAt: "2026-12-11T00:00:00.000Z" });
+  const entries = createDurableAiRunHistoryEntryRepository({ database });
+  const app = entryApp(entries);
+  const named = await patch(app, "image-ready", { title: "ぬりえ" });
+  assert.equal(named.status, 200);
+  assert.deepEqual(await named.json().then(({ title, resultAvailable }) => ({ title, resultAvailable })), { title: "ぬりえ", resultAvailable: true });
+  for (const runId of ["image-deleted", "image-file-expired", "image-artifact-expired"]) {
+    const rejected = await patch(app, runId, { title: "ぬりえ" });
+    assert.equal(rejected.status, 409, runId);
+  }
+  await database.prepare("UPDATE private_files SET status = 'deleted', deleted_at_ms = created_at_ms WHERE id = 'file-image-ready'").run();
+  const history = createDurableAiRunHistoryRepository({ database, now: () => NOW });
+  const item = (await history.listRuns({ organizationId: "garden-a", userId: "user-a", limit: 10, cursor: null, filter: NO_FILTER })).items.find((entry) => entry.runId === "image-ready");
+  assert.deepEqual([item.title, item.resultAvailable], [null, false], "ファイルを消すとタイトルも見えなくなる");
+  assert.deepEqual(await purgeExpiredHistoryTitles(database, Date.parse(NOW)), { cleared: 1, rounds: 1 });
+});
+
+test("期限切れの他人・他園のRunへのタイトルは409ではなく404で、存在を漏らさない", async (t) => {
+  const { entries } = await seed(t, [
+    { id: "run-other-user", userId: "user-b", updatedAt: "2026-10-02T03:00:00.000Z", resultExpiresAt: "2026-12-11T00:00:00.000Z" },
+    { id: "run-other-garden", organizationId: "garden-b", updatedAt: "2026-10-02T02:00:00.000Z", resultExpiresAt: "2026-12-11T00:00:00.000Z" },
+  ]);
+  for (const runId of ["run-other-user", "run-other-garden"]) {
+    assert.equal((await patch(entryApp(entries), runId, { title: "のぞき見" })).status, 404, runId);
+  }
+});
+
+test("期限切れのRunへタイトルとピン留めを同時に送ると409で、ピン留めも変えない", async (t) => {
+  const { database, entries } = await seed(t, [{ id: "run-a", updatedAt: "2026-10-02T03:00:00.000Z", resultExpiresAt: "2026-12-11T00:00:00.000Z" }]);
+  assert.deepEqual(await change(entries, "run-a", { title: "遅すぎる", pinned: true }), { kind: "title_unavailable" });
+  assert.deepEqual(await preferenceRows(database), []);
+});
+
+test("定期処理は短縮予約だけで期限が来たタイトルも消し、上限ごとに繰り返す", async (t) => {
+  const { database, entries } = await seed(t, [
+    { id: "run-a", updatedAt: "2026-11-01T00:00:00.000Z" },
+    { id: "run-b", updatedAt: "2026-11-01T00:00:01.000Z" },
+    { id: "run-c", updatedAt: "2026-11-01T00:00:02.000Z" },
+  ]);
+  for (const runId of ["run-a", "run-b", "run-c"]) await change(entries, runId, { title: `題-${runId}` });
+  await database.prepare("INSERT INTO organization (id, name, slug, created_at) VALUES ('garden-a', 'A園', 'garden-a', 0)").run();
+  await database.prepare(`INSERT INTO organization_retention_policies
+    (organization_id, conversation_days, pending_days, pending_effective_at, pending_requested_at, pending_requested_by_user_id, version, updated_at)
+    VALUES ('garden-a', 90, 30, '2026-12-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z', 'owner-a', 2, '2026-11-01T00:00:00.000Z')`).run();
+  assert.deepEqual(await purgeExpiredHistoryTitles(database, Date.parse(NOW), { rows: 1, rounds: 2 }), { cleared: 2, rounds: 2 });
+  assert.deepEqual((await preferenceRows(database)).map((row) => row.run_id), ["run-c"], "run_id順に上限まで消す");
+  assert.deepEqual(await purgeExpiredHistoryTitles(database, Date.parse(NOW), { rows: 1, rounds: 5 }), { cleared: 1, rounds: 2 });
+  assert.deepEqual(await preferenceRows(database), []);
+});
+
+test("毎時の定期処理は保持期間の適用に失敗してもタイトルを消し、失敗はあとで投げる", async (t) => {
+  const { database, entries } = await seed(t, [{ id: "run-a", updatedAt: "2026-10-02T03:00:00.000Z", resultExpiresAt: "2026-12-20T00:00:00.000Z" }]);
+  await change(entries, "run-a", { title: "消える" });
+  const logs = [];
+  t.mock.method(console, "info", (line) => logs.push(JSON.parse(line)));
+  t.mock.method(console, "error", (line) => logs.push(JSON.parse(line)));
+  await runScheduledRetention({ DB: database }, Date.parse("2026-12-20T00:00:00.000Z"));
+  assert.deepEqual(logs.find((entry) => entry.event === "retention.history_titles"), { event: "retention.history_titles", cleared: 1, rounds: 1 });
+  assert.deepEqual(await preferenceRows(database), []);
+
+  await change(entries, "run-a", { pinned: true });
+  const failing = new Proxy(database, {
+    get(target, property) {
+      if (property === "prepare") {
+        return (query) => {
+          if (query.includes("organization_retention_policies") && query.includes("pending_effective_at <=")) throw new Error("policy store down");
+          return target.prepare(query);
+        };
+      }
+      const value = Reflect.get(target, property);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+  logs.length = 0;
+  await assert.rejects(runScheduledRetention({ DB: failing }, Date.parse("2026-12-20T00:00:00.000Z")), /policy store down/u);
+  assert.deepEqual(logs.map((entry) => entry.event), ["retention.scheduled", "retention.history_titles"]);
 });

@@ -110,7 +110,7 @@ export interface AiRunRouterDependencies {
   readonly authorizeRunAccess: (input: RunAccessInput) => Promise<boolean>;
 }
 
-export interface AiRunHistoryItem {
+interface AiRunHistoryItemFields {
   readonly runId: string;
   readonly organizationId: string;
   readonly userId: string;
@@ -119,11 +119,14 @@ export interface AiRunHistoryItem {
   readonly settlementStatus: AiRun["settlementStatus"];
   readonly resultReference: string | null;
   readonly updatedAt: string;
-  readonly title: string | null;
-  readonly resultAvailable: boolean;
   readonly pinned: boolean;
   readonly archived: boolean;
 }
+
+export type AiRunHistoryItem = AiRunHistoryItemFields & (
+  | { readonly resultAvailable: true; readonly title: string | null }
+  | { readonly resultAvailable: false; readonly title: null }
+);
 
 export interface AiRunHistoryListInput {
   readonly organizationId: string;

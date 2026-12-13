@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 
 import {
+  AI_RUN_HISTORY_TITLE_UNAVAILABLE_MESSAGE,
   aiRunHistoryTitleRule,
   parseAiRunHistoryEntryChange,
   type AiRunHistoryEntryChange,
@@ -22,7 +23,7 @@ const ENTRY_ERROR_MESSAGES = {
   VERIFIED_SESSION_REQUIRED: "ログインが必要です。",
   INVALID_HISTORY_ENTRY_CHANGE: `変更内容を確認してください。${aiRunHistoryTitleRule()}`,
   RUN_NOT_FOUND: "実行結果が見つかりません。",
-  HISTORY_TITLE_UNAVAILABLE: "保持期間が過ぎた結果や、結果のない実行にはタイトルを付けられません。",
+  HISTORY_TITLE_UNAVAILABLE: AI_RUN_HISTORY_TITLE_UNAVAILABLE_MESSAGE,
   HISTORY_ENTRY_UNAVAILABLE: "履歴を現在変更できません。",
 } as const;
 
@@ -44,9 +45,14 @@ export interface AiRunHistoryEntryUpdate {
   readonly now: string;
 }
 
+export type AiRunHistoryEntryUpdateResult =
+  | { readonly kind: "updated"; readonly item: AiRunHistoryItem }
+  | { readonly kind: "not_found" }
+  | { readonly kind: "title_unavailable" };
+
 export interface AiRunHistoryEntryRepository {
   findOwnedEntry(input: AiRunHistoryEntryLookup): Promise<AiRunHistoryItem | null>;
-  updateEntry(input: AiRunHistoryEntryUpdate): Promise<AiRunHistoryItem | null>;
+  updateEntry(input: AiRunHistoryEntryUpdate): Promise<AiRunHistoryEntryUpdateResult>;
 }
 
 export interface AiRunHistoryEntryRouterDependencies {
@@ -133,9 +139,6 @@ export function createAiRunHistoryEntryRouter(
         organizationId: owned.organizationId,
       });
       if (authorized !== true) return errorResponse("RUN_NOT_FOUND", 404);
-      if (typeof change.title === "string" && !owned.resultAvailable) {
-        return errorResponse("HISTORY_TITLE_UNAVAILABLE", 409);
-      }
       const updated = await repository.updateEntry({
         runId,
         organizationId: owned.organizationId,
@@ -143,16 +146,18 @@ export function createAiRunHistoryEntryRouter(
         change,
         now,
       });
-      if (updated === null) return errorResponse("RUN_NOT_FOUND", 404);
+      if (updated.kind === "not_found") return errorResponse("RUN_NOT_FOUND", 404);
+      if (updated.kind === "title_unavailable") return errorResponse("HISTORY_TITLE_UNAVAILABLE", 409);
+      const item = updated.item;
       if (
-        !isHistoryItem(updated) ||
-        updated.runId !== runId ||
-        updated.userId !== session.userId ||
-        updated.organizationId !== owned.organizationId
+        !isHistoryItem(item) ||
+        item.runId !== runId ||
+        item.userId !== session.userId ||
+        item.organizationId !== owned.organizationId
       ) {
         return errorResponse("HISTORY_ENTRY_UNAVAILABLE", 503);
       }
-      return jsonResponse(updated, 200);
+      return jsonResponse(item, 200);
     } catch {
       return errorResponse("HISTORY_ENTRY_UNAVAILABLE", 503);
     }
