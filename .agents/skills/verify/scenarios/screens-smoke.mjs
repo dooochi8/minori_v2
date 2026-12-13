@@ -5,7 +5,7 @@ export const feature = "screens";
 export const screens = [];
 
 export function smokeTargets(map) {
-  return map.screens.filter((screen) => !screen.path.includes(":"));
+  return map.screens.filter((screen) => !/[:*]/u.test(screen.path));
 }
 
 export default async function screensSmoke({ page, run, step, login, account, options, expect }) {
@@ -13,7 +13,7 @@ export default async function screensSmoke({ page, run, step, login, account, op
   const user = account(options.as);
   expect(user.verified, "seed-user --verified で作った利用者が必要");
   expect(await login(user) === 200, "ログインに失敗した");
-  await page.getByText("SIGNED IN", { exact: true }).waitFor();
+  await page.getByText("ログイン中", { exact: true }).waitFor();
   const mismatches = [];
   for (const screen of smokeTargets(map)) {
     await page.goto(screen.path);

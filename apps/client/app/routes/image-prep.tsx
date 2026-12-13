@@ -1,12 +1,14 @@
-import { Link, useLocation } from "react-router";
+import { useLocation } from "react-router";
 import { usePlainGardenChoice } from "../plain-garden-choice";
 import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
-import { shellGardenStatus } from "../garden-model";
 import { GardenSelector } from "../garden-selector";
 import { ImageUploadPanel } from "../file-upload/components";
+import { IMAGE_PREP_PURPOSE } from "../file-upload/purpose";
+import { PhraseText } from "../phrase-text";
 import "../file-upload/styles.css";
+import { BackLink } from "../back-link";
 
 export function meta() {
   return [{ title: "画像を準備 | minori" }, { name: "description", content: "画像ファイルの選択とアップロード準備" }];
@@ -20,12 +22,12 @@ export default function ImagePrep() {
   const plainGarden = usePlainGardenChoice(gardens, location);
   if (session.state.kind !== "authenticated") return <SessionEntry state={session.state} refresh={session.refresh} />;
   return <AppFrame active="home" user={session.state.session.user}
-    gardenStatus={shellGardenStatus(gardens.state)} onUserAction={session.recordActivity}>
+    gardenState={gardens.state} onUserAction={session.recordActivity}>
     <div className="file-upload-page">
       <header className="settings-heading">
-        <Link to="/">← ホームへ戻る</Link>
-        <p className="eyebrow">画像</p><h1>画像を準備する</h1>
-        <p>画像の選択とアップロードの準備画面です。AI相談・生成・検索・課金はまだ行いません。サーバー未設定時はアップロードできません。</p>
+        <BackLink destination="ホーム" />
+        <p className="eyebrow">画像</p><h1><PhraseText phrases={["画像を", "準備する"]} /></h1>
+        <p>{IMAGE_PREP_PURPOSE}</p>
       </header>
       {gardens.state.kind === "ready" ? <ImageUploadPanel
         key={JSON.stringify([userId, gardens.state.selectedGardenId])}

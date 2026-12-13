@@ -1,11 +1,16 @@
 import { SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from "../session-deadlines.js";
+import {
+  EMAIL_MAX_LENGTH,
+  fingerprint,
+  hasControlCharacter,
+  normalizeEmail,
+  sha256,
+} from "./input-validation.js";
 import type { TenantRole } from "./policy.js";
-
-const encoder = new TextEncoder();
 
 export const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1_000;
 export const INVITATION_RESEND_INTERVAL_MS = 60 * 1_000;
-export const INVITATION_EMAIL_MAX_LENGTH = 254;
+export const INVITATION_EMAIL_MAX_LENGTH = EMAIL_MAX_LENGTH;
 export const INVITATION_TOKEN_MAX_LENGTH = 512;
 
 const roles = new Set<TenantRole>(["admin", "member"]);
@@ -78,6 +83,7 @@ type InvitationFailureReason =
   | "invitation_expired"
   | "invitation_revoked"
   | "invitation_accepted"
+  | "already_invited"
   | "already_member"
   | "operation_conflict"
   | "rate_limited"
@@ -154,29 +160,9 @@ function validStatus(value: unknown): value is InvitationStatus {
   return value === "pending" || value === "accepted" || value === "expired" || value === "revoked";
 }
 
-function normalizeEmail(value: unknown): string | null {
-  if (
-    typeof value !== "string" ||
-    value.length === 0 ||
-    value.length > INVITATION_EMAIL_MAX_LENGTH ||
-    value.trim() !== value ||
-    /\s/u.test(value) ||
-    !/^[^@]+@[^@]+\.[^@]+$/u.test(value)
-  ) return null;
-  return value.toLowerCase();
-}
-
 function validToken(value: unknown): value is string {
   return typeof value === "string" && value.length > 0 && value.length <= INVITATION_TOKEN_MAX_LENGTH &&
     value.trim() === value && !hasControlCharacter(value);
-}
-
-function hasControlCharacter(value: string): boolean {
-  for (const character of value) {
-    const code = character.charCodeAt(0);
-    if (code <= 31 || code === 127) return true;
-  }
-  return false;
 }
 
 function validBase(request: InvitationMutationBase, nowEpochMs: number): boolean {
@@ -192,18 +178,6 @@ function publicInvitation(row: InvitationRow, deliveryStatus?: InvitationDeliver
     expiresAtEpochMs: row.expires_at_ms,
   };
   return deliveryStatus === undefined ? base : { ...base, deliveryStatus };
-}
-
-function hex(bytes: Uint8Array): string {
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
-async function sha256(value: string): Promise<string> {
-  return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(value))));
-}
-
-async function fingerprint(parts: readonly string[]): Promise<string> {
-  return sha256(JSON.stringify(parts));
 }
 
 function randomToken(): string {
@@ -661,6 +635,36 @@ async function readExistingMember(
   return "member";
 }
 
+function expireLapsedPendingStatement(
+  database: D1Database,
+  organizationId: string,
+  email: string,
+  nowEpochMs: number,
+): D1PreparedStatement {
+  return database
+    .prepare(
+      `UPDATE tenant_invitations SET status = 'expired', updated_at_ms = ?
+       WHERE organization_id = ? AND recipient_email = ? AND status = 'pending' AND expires_at_ms <= ?`,
+    )
+    .bind(nowEpochMs, organizationId, email, nowEpochMs);
+}
+
+async function hasPendingInvitation(
+  database: D1Database,
+  organizationId: string,
+  email: string,
+): Promise<boolean> {
+  const row = await database
+    .prepare(
+      `SELECT id FROM tenant_invitations
+       WHERE organization_id = ? AND recipient_email = ? AND status = 'pending'
+       LIMIT 1`,
+    )
+    .bind(organizationId, email)
+    .first<{ id: string }>();
+  return row !== null;
+}
+
 async function latestDelivery(
   database: D1Database,
   invitationId: string,
@@ -706,15 +710,6 @@ export async function createInvitation(
   const existingMember = await readExistingMember(database, request.organizationId, email);
   if (existingMember === "invalid") return { ok: false, reason: "state_invalid" };
   if (existingMember === "member") return { ok: false, reason: "already_member" };
-  const existingInvitation = await database
-    .prepare(
-      `SELECT id, status FROM tenant_invitations
-       WHERE organization_id = ? AND recipient_email = ? AND status = 'pending'
-       LIMIT 1`,
-    )
-    .bind(request.organizationId, email)
-    .first<{ id: string; status: string }>();
-  if (existingInvitation !== null) return { ok: false, reason: "operation_conflict" };
 
   const invitationId = crypto.randomUUID();
   const token = randomToken();
@@ -732,6 +727,7 @@ export async function createInvitation(
         nowEpochMs,
         email,
       ),
+      expireLapsedPendingStatement(database, request.organizationId, email, nowEpochMs),
       database.prepare(
         `INSERT INTO tenant_invitations
          (id, organization_id, recipient_email, role, status, token_hash,
@@ -772,7 +768,11 @@ export async function createInvitation(
     if (retry !== null) {
       return replayOperation(database, retry, "create", retry.invitation_id, request.organizationId, request.actorUserId, payloadHash, nowEpochMs);
     }
-    return { ok: false, reason: "operation_conflict" };
+    const reauthorization = await authorizeManager(database, request, request.organizationId, nowEpochMs);
+    if (reauthorization !== null) return reauthorization;
+    return await hasPendingInvitation(database, request.organizationId, email)
+      ? { ok: false, reason: "already_invited" }
+      : { ok: false, reason: "operation_conflict" };
   }
 
   const invitation: InvitationRow = {

@@ -8,14 +8,21 @@ minori_v2 でエージェントの変更を証明する手段の一覧。dev-bas
 
 | 手段 | 状態 | 実行コマンド | 根拠 |
 |---|---|---|---|
-| harness-check | 導入済み | `pnpm check:harness` | 10 rules passed。baseline に残る違反は code-comment の 51ファイル・314件だけで、ほかのルールは0件。code-comment は本文単位で固定している（HIRANO-524） |
-| ルールの自己検査 | 導入済み | `node scripts/harness-check.mjs --self-test` | 10 rules caught their bad examples and spared their good ones |
+| harness-check | 導入済み | `pnpm check:harness` | 14 rules passed。baseline に残る違反は code-comment の 51ファイル・312件だけで、ほかのルールは0件。code-comment は本文単位で固定している（HIRANO-524）。テストファイル（`tests/`、`apps/*/tests/`、`packages/*/tests/` の `*.test.mjs`）は `test-weakening` だけが見て、`.skip`・`.only`・`.todo` と `{ skip: … }` などの指定を止める（HIRANO-550） |
+| ルールの自己検査 | 導入済み | `node scripts/harness-check.mjs --self-test` | 14 rules caught their bad examples and spared their good ones |
 | 型チェック | 導入済み | `pnpm typecheck` | `pnpm verify` と CI の static ジョブで成功 |
 | lint | 導入済み | `pnpm lint`（`oxlint --deny-warnings .`） | react プラグインの例外はアプリのファイルから全部外した。戻すと `tests/oxlint-config.test.mjs` が落ちる（HIRANO-523） |
 | 依存の境界 | 導入済み | `pnpm check:boundaries` | `pnpm verify` と CI で成功 |
-| 単体テスト | 導入済み | `pnpm test` | root 767、API 368、DB 16 件がすべて成功。CI の API tests は3つに分けて並列で回す（HIRANO-528） |
+| 単体テスト | 導入済み | `pnpm test` | root 951、API 504、DB 16 件がすべて成功（2026-12-08 JST）。CI の API tests は3つに分けて並列で回す（HIRANO-528） |
+| テスト件数の下限 | 導入済み | `pnpm test:root`・`test:api`・`test:db`（`node scripts/test-floor.mjs`） | 各 suite の成功件数を [test-floor.json](../test-floor.json) の下限（root 951、API 504、DB 16）と比べ、下回るか skip・todo が1件でもあれば失敗する。CI は root と DB で効き、API は shard に分けるので `pnpm verify` で効く（HIRANO-550）。手順は下の「テスト件数の下限」 |
 | push 前の検査 | 導入済み | `.githooks/pre-push`（`node scripts/pre-push.mjs`） | lint、境界、harness、型の4件が通らないと push できない（HIRANO-513） |
 | 複製先との版のずれ | 導入済み | dev-base の `node scripts/harness-drift.mjs` | 4リポジトリの harness-check が同じ版で、各リポジトリの設定で自己検査が通る（HIRANO-519） |
+
+### テスト件数の下限
+
+- 上げる：テストを足して成功件数が下限を超えると、検査が `node scripts/test-floor.mjs --raise <suite> <件数>` を示す。テストを足した PR で実行し、`test-floor.json` の差分を載せて人間のレビューで確かめる。`--raise` は下限を上げるだけで、同じ値や低い値には変えない。超えただけでは失敗にしない（並行する PR が同じファイルで衝突し続けるのを避けるため）。そのため、上げ忘れた分は、次に上げるまでテストを消しても検査を通る。
+- 下げる：重複したテストをまとめた、機能を消したなど、件数を減らす正当な理由があるときだけ、`test-floor.json` の値を手で下げる。PR 本文に、減った件数、消したテストの名前、理由を書き、人間の承認を受けてからマージする。テストが落ちる、遅い、環境がないことは理由にしない。
+- 外す：`skip`・`todo` は件数の検査でも失敗にする。実行できないテストは外さずに人間へ報告する。
 
 ## 段階2：検証
 
@@ -59,22 +66,47 @@ minori_v2 でエージェントの変更を証明する手段の一覧。dev-bas
 
 ## 段階3の前提条件の照合
 
-dev-base の `docs/harness-phase3.md` の前提条件に対する、2026-11-22 時点の状態。
+dev-base の `docs/harness-phase3.md` の前提条件に対する、2026-11-22 時点の状態。「検証が決定論的である」の行は観測期間の終了後の 2026-12-11、人間のレビューの行は Codex の解約に合わせて 2026-12-03 に更新した。
 
 | 前提 | 状態 |
 |---|---|
 | 段階1の検査が CI の必須チェックになっている | 一部。CI では全部回っている。ブランチ保護の必須チェックの設定は所有者が持ち、この文書からは確かめていない |
 | baseline が縮み続けている | 満たす。raw-effect は 11 → 0、lint の例外はアプリから全廃、code-comment は 397 → 314 |
 | 段階2の完了条件を満たしている | 満たす。上の表の3行がすべて「満たす」 |
-| 検証が決定論的である | 様子見。2026-11-21 に API tests が制限時間で打ち切られた（テストの失敗ではない）。3並列に分けて解消したので、しばらく再発しないかを見る |
-| エージェントのPRが人間のレビューで大きく直されていない | 満たす。直近の Codex の指摘は少数で、出たものは修正とテスト、またはルールに変えた |
+| 検証が決定論的である | 満たす（観測期間 2026-11-21〜12-06 JST、HIRANO-537）。main に入ったコードで出た flaky は 0 回、分割後の打ち切りも 0 回。ただし PR で追加中の drive シナリオが、画面遷移のあとに応答本文を読む書き方で、タイミング次第で落ちる失敗（flaky 型）を2つの PR で計4回出した。どちらも PR の中で直してからマージした。同じ誤りの2回目なので、検査で止めるルールが未了の課題として残る。内訳は下の「決定論性の観測」 |
+| エージェントのPRが人間のレビューで大きく直されていない | 様子見。これまでの「満たす」は Codex（別モデルの自動レビュー、2026-12-02 の解約で終了）の指摘が少数だったことを根拠にしていた。Codex も thermos や Opus のサブエージェントと同じくエージェントの実行で、人間のレビューには数えない。以後は所有者のレビューで、直された量と `mistake-to-rule` で仕組みに変えた割合を見る。判定する時点は所有者が決める |
 | 秘密情報と権限が分かれている | 満たす。クラウド環境に本番の鍵はない。合成モードは外部へ送信しない |
 
 自動マージ（段階3c）は、上の「一部」と「様子見」が解消し、所有者が明示的に決めてから始める。
+
+### 決定論性の観測（HIRANO-537）
+
+対象は 2026-11-21〜12-06 JST の CI（`.github/workflows/ci.yml`）の全 127 回で、GitHub Actions の API で集計した。CI は pull_request でだけ動き、main への push では動かない。
+
+- draft の PR で全ジョブが skipped になった 60 回を除くと 67 回。HIRANO-528 で API tests を3分割する前が 3 回（成功 2、API tests の 15 分打ち切り 1）、分割後が 64 回（成功 53、失敗 5、cancelled 6）。
+- 失敗 5 回のうち 4 回は flaky 型。PR で追加中のシナリオが、リンクやボタンで画面が遷移したあとに `waitForResponse` の応答本文を `response.json()` で読み、「Response body is not available for a response that was navigated away from」で落ちた。
+  - HIRANO-565 の `shared-artifacts-visibility` が 3 回。同じ SHA（9ece14f）の 2 回でも落ちた行が違い（91 行と 115 行）、もう 1 回は 44 行で落ちた。本文を `fetch` で取り直す形に直してから #279 でマージした。
+  - HIRANO-589 の `usage-empty` が 1 回。同じ形に直してから #295 でマージした。
+  - 2026-12-11 の main のシナリオには、遷移のあとに応答本文を読む書き方は残っていない。
+- 残る 1 回は決定的な失敗。HIRANO-583 の `disabled-buttons` が、合成モードの run では確かめられない条件を求めていた。シナリオを直して通った。
+- cancelled 6 回はすべて `concurrency.cancel-in-progress` で、同じ PR の次の実行が成功している。
+- 再実行で通った実行は 1 回だけ。2026-11-22 の PR #263 で、Actions の利用枠・支払いが原因でジョブが始まらなかったもので、テストの非決定性ではない。
+- 分割後の実行で成功したジョブの所要時間（分、最短〜中央値〜最長）は次のとおり。上限は API tests (n/3) と Drive scenarios が 15 分、ほかは 10 分（shard の結果を確かめるだけの集約ジョブ「API tests」は 5 分。2026-12-12 の HIRANO-650 で廃止し、判定は CI result に移した）。最長は API tests (2/3) の 9.2 分で、上限の約6割。Drive scenarios はシナリオの追加で伸び、12/5 以降は 5〜7.5 分（中心は 7 分前後）。
+
+| ジョブ | 最短〜中央値〜最長 |
+|---|---|
+| API tests (1/3) | 3.6〜4.7〜6.2 |
+| API tests (2/3) | 3.7〜5.1〜9.2 |
+| API tests (3/3) | 3.4〜4.6〜5.5 |
+| DB tests | 2.5〜3.8〜4.4 |
+| Drive scenarios | 1.6〜5.2〜7.7 |
+| Root tests | 0.8〜1.2〜1.7 |
+| Lint, boundaries, guardrails, and typecheck | 0.6〜0.8〜3.8 |
+| Build Web and API workspaces | 0.6〜0.8〜0.9 |
 
 ## 未検証・対象外
 
 - **実環境**: 実メールの到達、実 Provider の呼び出しと品質、実際の課金、remote の D1/R2、本番への反映。どれも合成モードとローカルの範囲外で、別の受入の Gate で扱う（HIRANO-421 の対象外の欄）。
 - **ブラウザと端末**: Safari、Edge、iOS の実機、VoiceOver、OS の文字拡大。drive は Chromium だけを使う。
-- **シナリオがまだない操作**: 招待の期限切れ・別メール（再送・取消は `garden-invitation-manage`、履歴からの明示取込は `ai-mail-source-import`、園の切替と離脱確認は `garden-switch-leave` で回す）、分かれていない古い形のメール結果の取込、AI 履歴の絞込とページング（HIRANO-421 の対応表を参照）。狭い画面と200%の文字は `layout-reflow` で回す。
+- **シナリオがまだない操作**: 招待の期限切れ・別メール（再送・取消は `garden-invitation-manage`、履歴からの明示取込は `ai-mail-source-import`、園の切替と離脱確認は `garden-switch-leave` で回す）、分かれていない古い形のメール結果の取込、AI 履歴の絞込とページング（HIRANO-421 の対応表を参照）。狭い画面と200%の文字は `layout-reflow` で回す。見出しの改行で文字が孤立しないことは `heading-line-break` で回す。
 - **合成モードで実行できない App**: 画像の nurie・illust と renraku。入力と確認の画面までは `screens-smoke` で確かめる。

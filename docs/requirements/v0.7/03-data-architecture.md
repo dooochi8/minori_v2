@@ -20,7 +20,7 @@
 | organization_applications | 申請4項目、状態、決定者、理由。園承認の履歴 | P1 |
 | tenant_invitations | 園、宛先、role（admin／member）、7日期限、状態（pending／accepted／expired／revoked）、Token hash／version、招待者。Better Authのinvitation表は使わない | P0 |
 | tenant_invitation_deliveries | 招待、送信版、要求ID UNIQUE、queued／sent／failed／unknown、Provider ID | P0 |
-| user_preferences | ユーザー設定、最終選択園。認可を代替しない | P0 |
+| user_preferences | ユーザー設定、最終選択園。認可を代替しない。ホームのAppのお気に入りと並び（home_favorite_app_ids、JSON配列、REQ-UX-02、CR-017）。ユーザー削除で連鎖して消える | P0 |
 | organization_settings | データ種別別保持、機能設定、変更日・発効日 | P1 |
 | conversations | 園、owner user、feature、title、保持期限、削除状態 | P0 |
 | turns | 会話、user message、client operation、Idempotency hash、作成日時 | P0 |
@@ -60,7 +60,7 @@ P0で必要ないテーブルは、論理設計があるだけでMigrationへ先
 
 最後のowner保護と移譲は同時操作で破れない制約にする。最後のownerのアカウント削除は受け付けない（D-8-2 仮決定A、2026-10-10）。先にownerを移すか、園を削除する。アカウント削除から園の削除へは連鎖させない。役割変更・退園時はSessionのアクティブ園表示だけでなく、API、SSE、ファイル、Export、共有、検索にも失効を反映する。
 
-所属の書込みはアプリの原子的service（ロール変更・退園・招待受諾）だけが行い、Better Auth Organization pluginの書込みルートは閉じる。owner移譲は「別メンバーをownerへ昇格→自分を降格」の2操作で行い、ownerは複数でもよい（D-3-2 仮決定A、2026-10-09）。各操作は操作ID UNIQUEのmembership_eventsで冪等化する。最後のowner保護は、owner数を条件にした更新とCHECK guardを同じD1 batchへ入れて実現する。退園時は現在所属行を物理削除し、membership_eventsのleftと本文なし監査は同じbatchで残す（D-3-5 仮決定A、2026-10-09）。Phase 0の最初のownerは、監査行つきの運営CLIで作る（D-3-10 仮決定A、2026-10-10）。`scripts/` にそのスクリプトはまだない。利用者による園作成は許可しない。
+所属の書込みはアプリの原子的service（ロール変更・退園・招待受諾）だけが行い、Better Auth Organization pluginの書込みルートは閉じる。owner移譲は「別メンバーをownerへ昇格→自分を降格」の2操作で行い、ownerは複数でもよい（D-3-2 仮決定A、2026-10-09）。各操作は操作ID UNIQUEのmembership_eventsで冪等化する。最後のowner保護は、owner数を条件にした更新とCHECK guardを同じD1 batchへ入れて実現する。退園時は現在所属行を物理削除し、membership_eventsのleftと本文なし監査は同じbatchで残す（D-3-5 仮決定A、2026-10-09）。Phase 0の最初のownerは、監査行つきの運営CLIで作る（D-3-10 仮決定A、2026-10-10）。スクリプトは `scripts/bootstrap-owner.mjs`（HIRANO-562、手順は [owner-bootstrap.md](../../owner-bootstrap.md)）。利用者による園作成は許可しない。
 
 園間コピー・移動の機能は設けない。データのorganization_idは作成時に固定し、変更しない。
 
@@ -80,7 +80,7 @@ Phase 0のテキストAI（メール返信のフォーム実行）は、確定�
 
 AI原文は生成結果として不変にする。下書きは楽観的排他制御のrevisionを持ち、複数端末更新で黙って上書きしない。明示保存時に新しい版を作り、直近20版へ整理する。自動下書き保存は現在版更新とし、入力ごとの無制限履歴を作らない。saveDraftのcreate_versionがfalseのときはこの更新であり、20版を消費しない。trueのときだけ版を作る。保存した版は現在の下書きへ戻せる。戻す操作は版を消費しない。
 
-unlimitedの回答はartifactsにしない。共有と編集の対象はフォーム型（mail、seisaku、nurie、illust、youroku）だけである（D-9-2 仮決定A、2026-10-10）。
+unlimitedの回答はartifactsにしない。共有と編集の対象はフォーム型（[core6](05-ai-feature-specs/core6.md)の表でUIがformの機能）だけである（D-9-2 仮決定A、2026-10-10）。
 
 共有は本文・画像参照・見える範囲をsnapshotへ固定する。共有元は今の下書きで、未保存の内容を含む。保存済みの版だけには限らない。draft_revisionが現在の下書きと食い違えば共有せず409を返す。共有はsnapshotのコピーであり、版を消費しない（D-9-1 仮決定A、2026-10-10）。画像は独立R2 keyにコピーするか参照カウントで寿命を分離し、元の個人会話削除だけで共有画像が壊れない。実装方式はPoC後に決める。
 

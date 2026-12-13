@@ -6,7 +6,17 @@ import {
   outcomeMatchesRunStatus,
 } from "../../domain/ai/outcome.js";
 import { RUN_STATUSES, type AiRun } from "../../domain/ai/run.js";
+import type {
+  RunCancellation,
+  RunCancellationResult,
+} from "../../domain/ai/run-cancellation.js";
+import { isCanonicalUtc } from "./canonical-utc.js";
 import { decodeAiRunHistoryCursor } from "./history-cursor.js";
+import {
+  matchesAiRunHistoryFilter,
+  parseAiRunHistoryFilter,
+  type AiRunHistoryFilter,
+} from "./history-filter.js";
 
 const MAX_RUN_ID_LENGTH = 128;
 const DEFAULT_HISTORY_LIMIT = 20;
@@ -42,6 +52,12 @@ const RUN_ERROR_MESSAGES = {
   RUN_EVENTS_INVALID: "実行結果を現在取得できません。",
   RUN_EVENT_TOO_LARGE: "実行結果を現在取得できません。",
   RUN_PAYLOAD_TOO_LARGE: "実行結果を現在取得できません。",
+  UNTRUSTED_ORIGIN: "この送信元からは取り消せません。",
+  VERIFIED_SESSION_REQUIRED: "ログインが必要です。",
+  INVALID_IDEMPOTENCY_KEY: "Idempotency-Keyを確認してください。",
+  IDEMPOTENCY_CONFLICT: "同じキーで別の実行は取り消せません。",
+  RUN_SETTLEMENT_IN_PROGRESS: "結果を確認中のため、いまは取り消せません。",
+  RUN_CANCEL_UNAVAILABLE: "取り消しを現在受け付けられません。",
 } as const;
 
 type RunErrorCode = keyof typeof RUN_ERROR_MESSAGES;
@@ -109,6 +125,7 @@ export interface AiRunHistoryListInput {
   readonly userId: string;
   readonly limit: number;
   readonly cursor: string | null;
+  readonly filter: AiRunHistoryFilter;
 }
 
 export interface AiRunHistoryPage {
@@ -150,34 +167,43 @@ function isValidRunId(runId: string): boolean {
   );
 }
 
-function isCanonicalUtc(value: unknown): value is string {
-  return (
-    typeof value === "string" &&
-    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(value) &&
-    Number.isFinite(Date.parse(value)) &&
-    new Date(Date.parse(value)).toISOString() === value
-  );
+interface HistoryQuery {
+  readonly limit: number;
+  readonly cursor: string | null;
+  readonly filter: AiRunHistoryFilter;
 }
 
-function parseHistoryQuery(request: Request):
-  | { readonly limit: number; readonly cursor: string | null }
-  | null {
+function singleParam(url: URL, name: string): string | null | undefined {
+  const values = url.searchParams.getAll(name);
+  if (values.length > 1) return undefined;
+  return values[0] ?? null;
+}
+
+function parseHistoryQuery(request: Request): HistoryQuery | null {
   const url = new URL(request.url);
-  const limitValues = url.searchParams.getAll("limit");
-  const cursorValues = url.searchParams.getAll("cursor");
-  if (limitValues.length > 1 || cursorValues.length > 1) return null;
-  const rawLimit = limitValues[0] ?? String(DEFAULT_HISTORY_LIMIT);
-  if (!/^(?:[1-9]|1[0-9]|20)$/u.test(rawLimit)) return null;
-  const limit = Number(rawLimit);
-  const cursor = cursorValues[0] ?? null;
+  const rawLimit = singleParam(url, "limit");
+  const cursor = singleParam(url, "cursor");
+  const feature = singleParam(url, "feature");
+  const from = singleParam(url, "from");
+  const to = singleParam(url, "to");
   if (
-    (cursor !== null &&
-      (cursor.length === 0 || cursor.length > MAX_HISTORY_CURSOR_LENGTH ||
-        decodeAiRunHistoryCursor(cursor) === null))
+    rawLimit === undefined || cursor === undefined || feature === undefined ||
+    from === undefined || to === undefined
   ) {
     return null;
   }
-  return { limit, cursor };
+  const limitText = rawLimit ?? String(DEFAULT_HISTORY_LIMIT);
+  if (!/^(?:[1-9]|1[0-9]|20)$/u.test(limitText)) return null;
+  const filter = parseAiRunHistoryFilter({ feature, from, to });
+  if (filter === null) return null;
+  if (
+    cursor !== null &&
+    (cursor.length === 0 || cursor.length > MAX_HISTORY_CURSOR_LENGTH ||
+      decodeAiRunHistoryCursor(cursor, filter) === null)
+  ) {
+    return null;
+  }
+  return { limit: Number(limitText), cursor, filter };
 }
 
 function isHistoryItem(value: unknown): value is AiRunHistoryItem {
@@ -203,25 +229,30 @@ function isHistoryPage(
   value: unknown,
   organizationId: string,
   userId: string,
-  limit: number,
+  query: HistoryQuery,
 ): value is AiRunHistoryPage {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   const page = value as Partial<AiRunHistoryPage>;
   if (
     !Array.isArray(page.items) ||
-    page.items.length > limit ||
+    page.items.length > query.limit ||
     !page.items.every((item) => isHistoryItem(item)) ||
     (page.nextCursor !== null &&
       (typeof page.nextCursor !== "string" ||
         page.nextCursor.length === 0 ||
         page.nextCursor.length > MAX_HISTORY_CURSOR_LENGTH ||
-        decodeAiRunHistoryCursor(page.nextCursor) === null))
+        decodeAiRunHistoryCursor(page.nextCursor, query.filter) === null))
   ) {
     return false;
   }
   const seenRunIds = new Set<string>();
   return page.items.every((item) => {
-    if (item.organizationId !== organizationId || item.userId !== userId || seenRunIds.has(item.runId)) {
+    if (
+      item.organizationId !== organizationId ||
+      item.userId !== userId ||
+      seenRunIds.has(item.runId) ||
+      !matchesAiRunHistoryFilter(item, query.filter)
+    ) {
       return false;
     }
     seenRunIds.add(item.runId);
@@ -338,7 +369,7 @@ type RunReadResult =
   | { readonly kind: "unavailable" };
 
 function openAiRunRepository(
-  dependencies: AiRunRouterDependencies,
+  dependencies: Pick<AiRunRouterDependencies, "repository">,
   bindings: CloudflareBindings,
 ): AiRunRepository {
   const { repository } = dependencies;
@@ -645,16 +676,147 @@ export function createAiRunRouter(dependencies: AiRunRouterDependencies): Hono<A
       return errorResponse("RUN_ACCESS_DENIED", 403);
     }
 
-    const projected = projectResult(record);
-    if (projected.kind === "too_large") {
-      return errorResponse("RUN_PAYLOAD_TOO_LARGE", 500);
-    }
-    if (projected.kind === "invalid") {
-      return errorResponse("RUN_RECORD_INVALID", 500);
-    }
-    const result = projected.kind === "ready" ? projected.result : null;
+    return runResponse(record, 200);
+  });
 
-    return jsonResponse(publicRun(record, result));
+  return app;
+}
+
+function runResponse(record: StoredAiRun, status: 200 | 202): Response {
+  const projected = projectResult(record);
+  if (projected.kind === "too_large") {
+    return errorResponse("RUN_PAYLOAD_TOO_LARGE", 500);
+  }
+  if (projected.kind === "invalid") {
+    return errorResponse("RUN_RECORD_INVALID", 500);
+  }
+  const result = projected.kind === "ready" ? projected.result : null;
+  return jsonResponse(publicRun(record, result), status);
+}
+
+export interface AiRunCancelRouterDependencies {
+  readonly repository:
+    | AiRunRepository
+    | ((bindings: CloudflareBindings) => AiRunRepository);
+  readonly cancellation:
+    | RunCancellation
+    | ((bindings: CloudflareBindings) => RunCancellation);
+  readonly getVerifiedSession: (
+    request: Request,
+    bindings: CloudflareBindings,
+  ) => Promise<{ sessionId: string; userId: string } | null>;
+  readonly isTrustedOrigin: (request: Request, bindings: CloudflareBindings) => boolean;
+  readonly authorizeOrganizationAccess: (
+    input: AiRunHistoryAuthorizationInput,
+  ) => Promise<boolean>;
+  readonly now?: () => string;
+}
+
+function isValidIdempotencyKey(value: string | null): value is string {
+  return (
+    value !== null &&
+    value.length >= 16 &&
+    value.length <= MAX_RUN_ID_LENGTH &&
+    /^[A-Za-z0-9][A-Za-z0-9._:-]*$/u.test(value)
+  );
+}
+
+function openRunCancellation(
+  dependencies: AiRunCancelRouterDependencies,
+  bindings: CloudflareBindings,
+): RunCancellation {
+  const { cancellation } = dependencies;
+  return typeof cancellation === "function" ? cancellation(bindings) : cancellation;
+}
+
+function isOwnedBy(record: unknown, userId: string): boolean {
+  if (typeof record !== "object" || record === null || !("run" in record)) return false;
+  const { run } = record;
+  return typeof run === "object" && run !== null && "userId" in run && run.userId === userId;
+}
+
+async function readOwnedRun(
+  repository: AiRunRepository,
+  runId: string,
+  userId: string,
+): Promise<Response | StoredAiRun> {
+  const read = await readRun(repository, runId, { afterSequence: 0, eventLimit: 0 });
+  if (read.kind === "unavailable") return errorResponse("RUN_REPOSITORY_UNAVAILABLE", 503);
+  if (read.kind === "not_found" || !isOwnedBy(read.record, userId)) {
+    return errorResponse("RUN_NOT_FOUND", 404);
+  }
+  if (!isStoredAiRun(read.record, runId)) return errorResponse("RUN_RECORD_INVALID", 500);
+  return read.record;
+}
+
+export function createAiRunCancelRouter(
+  dependencies: AiRunCancelRouterDependencies,
+): Hono<AppEnvironment> {
+  const app = new Hono<AppEnvironment>();
+
+  app.post("/:runId/cancel", async (context) => {
+    const runId = context.req.param("runId");
+    if (!isValidRunId(runId)) {
+      return errorResponse("INVALID_RUN_ID", 400);
+    }
+    const request = context.req.raw;
+    if (dependencies.isTrustedOrigin(request, context.env) !== true) {
+      return errorResponse("UNTRUSTED_ORIGIN", 403);
+    }
+    let session: { sessionId: string; userId: string } | null;
+    try {
+      session = await dependencies.getVerifiedSession(request, context.env);
+    } catch {
+      return errorResponse("RUN_CANCEL_UNAVAILABLE", 503);
+    }
+    if (session === null) {
+      return errorResponse("VERIFIED_SESSION_REQUIRED", 401);
+    }
+    const idempotencyKey = request.headers.get("idempotency-key");
+    if (!isValidIdempotencyKey(idempotencyKey)) {
+      return errorResponse("INVALID_IDEMPOTENCY_KEY", 400);
+    }
+
+    const repository = openAiRunRepository(dependencies, context.env);
+    const owned = await readOwnedRun(repository, runId, session.userId);
+    if (owned instanceof Response) return owned;
+    let authorized: boolean;
+    try {
+      authorized = await dependencies.authorizeOrganizationAccess({
+        request,
+        bindings: context.env,
+        sessionId: session.sessionId,
+        userId: session.userId,
+        organizationId: owned.run.organizationId,
+      });
+    } catch {
+      return errorResponse("RUN_CANCEL_UNAVAILABLE", 503);
+    }
+    if (authorized !== true) {
+      return errorResponse("RUN_NOT_FOUND", 404);
+    }
+
+    let cancelled: RunCancellationResult;
+    try {
+      cancelled = await openRunCancellation(dependencies, context.env).cancel({
+        runId,
+        organizationId: owned.run.organizationId,
+        userId: session.userId,
+        idempotencyKey,
+        now: dependencies.now?.() ?? new Date().toISOString(),
+      });
+    } catch {
+      return errorResponse("RUN_CANCEL_UNAVAILABLE", 503);
+    }
+    if (cancelled.kind === "not_found") return errorResponse("RUN_NOT_FOUND", 404);
+    if (cancelled.kind === "idempotency_conflict") return errorResponse("IDEMPOTENCY_CONFLICT", 409);
+    if (cancelled.kind === "settlement_in_progress") {
+      return errorResponse("RUN_SETTLEMENT_IN_PROGRESS", 409);
+    }
+
+    const current = await readOwnedRun(repository, runId, session.userId);
+    if (current instanceof Response) return current;
+    return runResponse(current, 202);
   });
 
   return app;
@@ -717,6 +879,7 @@ export function createAiRunHistoryRouter(
         userId: verified.userId,
         limit: query.limit,
         cursor: query.cursor,
+        filter: query.filter,
       });
     } catch {
       return jsonResponse({ code: "history_unavailable" }, 503);
@@ -735,7 +898,7 @@ export function createAiRunHistoryRouter(
     if (authorized !== true) {
       return jsonResponse({ code: "history_access_denied" }, 403);
     }
-    if (!isHistoryPage(page, organizationId, verified.userId, query.limit)) {
+    if (!isHistoryPage(page, organizationId, verified.userId, query)) {
       return jsonResponse({ code: "history_unavailable" }, 503);
     }
 

@@ -107,7 +107,6 @@
       "/** Production finalization requires the complete tenant lifecycle schema. */": 1,
       "/** Server-resolved current organization scope; never take this from the Run body. */": 1,
       "/** Server-resolved current user scope; never take this from the Run body. */": 1,
-      "/** Server-selected retention expiry for the private request payload. */": 1,
       "/** Snapshot repeated by the atomic D1 authorization guard. */": 1,
       "/** The API boundary must derive this fingerprint from the authenticated request payload. */": 1,
       "/** Trusted server clock sampled at the final atomic Usage statement boundary. */": 1,
@@ -204,7 +203,6 @@
     },
     "apps/api/src/index.ts": {
       "/** Server-only dependencies. The default app does not enable unsigned uploads. */": 1,
-      "// Projection corruption is retryable; do not revoke a valid session.": 1,
       "// Two Illust fields of 4096 code points can occupy 98,304 bytes as escaped surrogate pairs.": 1
     },
     "apps/api/src/transport/ai-runs/acceptance-router.ts": {
@@ -264,7 +262,6 @@
       "// text forms or infer upload permission from an arbitrary feature_id.": 1
     },
     "apps/api/src/transport/tenancy/invitation-router.ts": {
-      "/** Fake/local delivery in tests; production wiring must provide the adapter explicitly. */": 1,
       "/** Parent-owned bounded JSON reader (the default app caps it at 4 KiB). */": 1
     },
     "apps/api/src/transport/tenancy/management-router.ts": {
@@ -358,9 +355,6 @@
       "/* 残存キーがある間は次のPOSTを閉じる。 */": 2,
       "/* 確認済み受付は維持し、残存キーで新しいPOSTだけを閉じる。 */": 1,
       "// 受付不明の再確認には同じキーと同じ本文が必要。本文は個人情報を含み得るため端末へ保存せず、このタブのメモリだけに置く。": 1
-    },
-    "apps/client/app/usage/model.ts": {
-      "/** Keep micro-yen precision, including nonzero amounts smaller than one yen. */": 1
     },
     "packages/contracts/src/index.ts": {
       "/** Stable database user identifier. Never a token or session secret. */": 1

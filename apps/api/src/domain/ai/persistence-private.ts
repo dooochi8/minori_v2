@@ -1,4 +1,4 @@
-import { IMAGE_GENERATION_POLICY } from "@minori/contracts";
+import { IMAGE_GENERATION_POLICY, isConversationRetentionDays } from "@minori/contracts";
 
 import {
   isDispatchRunOutcome,
@@ -13,6 +13,7 @@ import type {
 } from "../usage/index.js";
 import { SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from "../session-deadlines.js";
 import type { AiAuthorizationSnapshot } from "./authorization.js";
+import { liveConversationRow } from "../retention/visibility.js";
 import type {
   AiRunResultInput,
   DispatchLeaseInput,
@@ -154,21 +155,25 @@ export function validateAcceptanceInput(input: DurableRunAcceptanceInput): void 
   if (input.regenerationRequestFingerprint !== undefined && (input.parentRunId === undefined || !/^[a-f0-9]{64}$/u.test(input.regenerationRequestFingerprint))) throw new DurableAiRepositoryError("INVALID_INPUT", "regeneration request fingerprint is invalid");
   assertUtcTimestamp(input.acceptedAt, "acceptedAt");
   const hasInputJson = input.inputJson !== undefined;
-  const hasInputRetention = input.inputRetentionExpiresAt !== undefined;
+  const hasInputRetention = input.inputRetention !== undefined;
   if (hasInputJson !== hasInputRetention) {
     throw new DurableAiRepositoryError(
       "INVALID_INPUT",
-      "inputJson and inputRetentionExpiresAt must be provided together",
+      "inputJson and inputRetention must be provided together",
     );
   }
-  if (hasInputJson && hasInputRetention) {
+  if (input.inputJson !== undefined && input.inputRetention !== undefined) {
     assertDurableInputJson(input.inputJson, input.featureId === "nurie" || input.featureId === "illust" ? IMAGE_GENERATION_POLICY.maxPromptBytes : MAX_DURABLE_INPUT_BYTES);
-    assertUtcTimestamp(input.inputRetentionExpiresAt, "inputRetentionExpiresAt");
-    if (Date.parse(input.inputRetentionExpiresAt) <= Date.parse(input.acceptedAt)) {
+    assertUtcTimestamp(input.inputRetention.expiresAt, "inputRetention.expiresAt");
+    if (Date.parse(input.inputRetention.expiresAt) <= Date.parse(input.acceptedAt)) {
       throw new DurableAiRepositoryError(
         "INVALID_INPUT",
-        "inputRetentionExpiresAt must be after acceptedAt",
+        "inputRetention.expiresAt must be after acceptedAt",
       );
+    }
+    assertUtcTimestamp(input.inputRetention.decidedAt, "inputRetention.decidedAt");
+    if (!isConversationRetentionDays(input.inputRetention.days)) {
+      throw new DurableAiRepositoryError("INVALID_INPUT", "inputRetention.days is invalid");
     }
   }
   if (input.authorization !== undefined) {
@@ -318,6 +323,24 @@ export function authorizationGuardStatement(
       snapshot.memberId,
       snapshot.membershipStateVersion,
     );
+}
+
+export function roleGuardStatement(
+  database: D1Database,
+  guardId: string,
+  snapshot: AiAuthorizationSnapshot,
+  roles: readonly string[],
+): D1PreparedStatement {
+  return database
+    .prepare(
+      `INSERT INTO tenant_transaction_guards (id, assertion)
+       SELECT ?1, CASE WHEN EXISTS (
+         SELECT 1 FROM member
+          WHERE id = ?2 AND organization_id = ?3 AND user_id = ?4
+            AND role IN (SELECT value FROM json_each(?5))
+       ) THEN 1 ELSE 0 END`,
+    )
+    .bind(guardId, snapshot.memberId, snapshot.organizationId, snapshot.userId, JSON.stringify(roles));
 }
 
 export function isAuthorizationGuardFailure(error: unknown): boolean {
@@ -675,7 +698,7 @@ export function releaseCancelledDispatchStatements(
       .bind(input.now, input.run.id),
     database
       .prepare(
-        "INSERT INTO ai_run_events (id, run_id, sequence, type, status, payload_json, created_at) SELECT ?1, ?2, COALESCE(MAX(sequence), 0) + 1, 'cancelled', 'cancelled', '{}', ?3 FROM ai_run_events WHERE run_id = ?2",
+        "INSERT INTO ai_run_events (id, run_id, sequence, type, status, payload_json, created_at) SELECT ?1, ?2, next_sequence, 'cancelled', 'cancelled', '{}', ?3 FROM (SELECT COALESCE(MAX(sequence), 0) + 1 AS next_sequence FROM ai_run_events WHERE run_id = ?2) WHERE NOT EXISTS (SELECT 1 FROM ai_run_events WHERE run_id = ?2 AND type = 'cancelled')",
       )
       .bind(`${input.run.id}:event:${crypto.randomUUID()}`, input.run.id, input.now),
     database
@@ -782,7 +805,7 @@ export function finalizeDispatchStatements(
                  WHERE input_state.run_id = r.id
                    AND input_state.organization_id = r.organization_id
                    AND input_state.user_id = r.user_id
-                   AND input_state.retention_expires_at > ?5
+                   AND ${liveConversationRow("input_state", "?5")}
               )`
     : "";
   const resultRetentionPredicate = input.result !== undefined
@@ -894,7 +917,7 @@ export function finalizeDispatchStatements(
   statements.push(
     database
       .prepare(
-        "INSERT INTO ai_run_events (id, run_id, sequence, type, status, payload_json, created_at) SELECT ?1, ?2, COALESCE(MAX(sequence), 0) + 1, ?3, ?4, '{}', ?5 FROM ai_run_events WHERE run_id = ?2",
+        "INSERT INTO ai_run_events (id, run_id, sequence, type, status, payload_json, created_at) SELECT ?1, ?2, next_sequence, ?3, ?4, '{}', ?5 FROM (SELECT COALESCE(MAX(sequence), 0) + 1 AS next_sequence FROM ai_run_events WHERE run_id = ?2) WHERE ?3 != 'cancelled' OR NOT EXISTS (SELECT 1 FROM ai_run_events WHERE run_id = ?2 AND type = 'cancelled')",
       )
       .bind(`${input.run.id}:event:${crypto.randomUUID()}`, input.run.id, eventType, eventStatus, input.now),
   );

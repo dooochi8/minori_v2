@@ -1,8 +1,8 @@
 # pstack-claudeの出典
 
 - Repository: https://github.com/michael-denyer/pstack-claude
-- Commit: `b1f7a460cc52eecc2d913313a307d6e22bb440ff`
-- Version: `0.9.63`
+- Commit: `9f54600a9446925935fd23ce4454272769a2b9d2`
+- Version: `0.9.185`
 - Source: `plugins/pstack/skills/show-me-your-work/`
 - License: [MIT](LICENSE-pstack)。cursor-team-kit由来部分は[同梱ライセンス](LICENSE-cursor-team-kit)。
 

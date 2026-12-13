@@ -14,20 +14,25 @@ test("設定と下部ナビは文字拡大に追従する44px相当の最小操�
   assert.match(block("\\.bottom-navigation a"), /min-height:\s*2\.75rem/u);
 });
 
-test("ホームは挨拶と名前の階層を分け、準備中の案内と機能の見出しを維持する", () => {
+test("ホームは挨拶と名前の階層を分け、機能の見出しを維持する", () => {
   assert.match(home, /className="home-hero__name"/u);
   assert.match(styles, /\.home-hero h1\s*\{[^}]*font-size:\s*clamp\(1\.5rem, 3vw, 2\.25rem\)/u);
   assert.match(styles, /\.home-hero__name\s*\{[^}]*overflow-wrap:\s*anywhere/u);
-  assert.match(home, /AI Appは接続準備中です。現在は実行できません。/u);
   assert.match(home, /aria-labelledby="apps-title"/u);
 });
 
 test("補足文は13px相当以上、園選択は16px相当を保ち、長い内容を折り返す", () => {
-  for (const selector of ["\\.theme-option small", "\\.settings-note", "\\.coming-soon", "\\.bottom-navigation a"]) {
+  for (const selector of ["\\.theme-option small", "\\.settings-note", "\\.ai-app-card__status", "\\.bottom-navigation a"]) {
     const block = [...styles.matchAll(new RegExp(`${selector}\\s*\\{([^}]+)\\}`, "gu"))].map(match => match[1]).join(" ");
     assert.match(block, /font-size:\s*0\.8125rem/u);
   }
   assert.match(garden, /\.garden-panel__field select\s*\{[^}]*font-size:\s*1rem/u);
   assert.match(garden, /overflow-wrap:\s*anywhere/u);
   assert.match(styles, /@media \(max-width: 32rem\)\s*\{\s*\.app-topbar\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) auto/u);
+});
+
+test("ホームの告知に、意味の伝わらない漢字の飾りの印を出さない", () => {
+  const note = home.slice(home.indexOf('className="home-hero__note"'), home.indexOf("</section>"));
+  assert.doesNotMatch(note, /<(\w+)[^>]*aria-hidden="true"[^>]*>\s*\p{Script=Han}{1,2}\s*<\/\1>/u);
+  assert.doesNotMatch(styles, /\.home-hero__note > /u);
 });

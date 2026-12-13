@@ -48,3 +48,14 @@ HIRANO-417でcommit `d16ebe60d09a5ba2afcb7054ede9d0a10c9f6128` に固定し、�
 HIRANO-427でdev-base commit `ea9feaaf42350477a5cfded23dd1de64a29e9397` のpstack構成を移植。上流は `michael-denyer/pstack-claude` のversion `0.9.63` / commit `b1f7a460cc52eecc2d913313a307d6e22bb440ff`。54スキル・23playbook・参照・補助スクリプト・MIT/NOTICEを保持しました。
 
 保存先はminoriの `.agents/skills` 正本とClaude相対リンクを維持。poteto-modeを標準入口にし、dev-baseを接続、tddを切り替え、既存入口を履歴保存。既存Linear CLI・verify・ECC・Emil・モデル設定を保持し、計86スキル。[固定manifest](pstack-manifest.json) と [採用判断・検証・制限](pstack-adoption.md) を参照。個人設定やnative plugin/hooksはコピーしていません。
+
+2026-12-11に上流 `michael-denyer/pstack-claude` のversion `0.9.185` / commit `9f54600a9446925935fd23ce4454272769a2b9d2` から直接再取り込みしました（前回は2026-12-02の0.9.163）。69スキル・22playbook・plugin agent定義4件・MIT（pstack、cursor-team-kit、thermos）/NOTICEを保持し、計103スキル。手順は `scripts/import_pstack.py` と [採用記録](pstack-adoption.md)。
+
+## Matt Pocock skills を Claude Code から参照（2026-12-12 JST）
+
+HIRANO-648で、`.cursor/skills/<name>/SKILL.md` を持つスキルも `scripts/sync-skills.sh` が `.claude/skills/<name>` → `../../.cursor/skills/<name>` のリンクで参照するようにしました。同名なら pstack（`.agents/skills`）を優先し、`.cursor` 側はリンクしません。重なる6本（grill-me、grilling、improve-codebase-architecture、prototype、tdd、teach）を除く21本が加わり、Claude Code から計124スキル（pstack 0.9.185 の103本を含む）。導入元は `.cursor/skills/skills-lock.json`（`mattpocock/skills`）、ライセンスは `.cursor/skills/LICENSE`。
+
+- `.cursor/skills` 直下のファイル（`LICENSE`、`skills-lock.json`）と SKILL.md の無いディレクトリはスキルとして扱わずに飛ばす。21本が揃っていることは `tests/skills.test.mjs` が `skills-lock.json` と照合する。`.cursor/skills` はコピー導入だけに対応し、シンボリックリンクがあれば同期を止める。
+- `code-review` は Claude Code 組み込みの `/code-review` と同名で、このリポジトリではプロジェクトのスキル（Matt Pocock 版）が呼ばれる想定。
+- Matt Pocock skills が同名のスキル（tdd、grilling など）を呼ぶと、Claude Code では pstack 版が動く。
+- 起票先などスキルの手順が AGENTS.md と食い違うときは AGENTS.md を優先する（実装イシューは Linear、新規の GitHub Issue は作らない）。

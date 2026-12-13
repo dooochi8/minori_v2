@@ -4,6 +4,7 @@ import {
 } from "@minori/contracts";
 import { useState } from "react";
 import { useSearchParams } from "react-router";
+import { PhraseText } from "../phrase-text";
 
 type VerificationState =
   | { kind: "ready" }
@@ -64,9 +65,8 @@ export default function VerifyEmail() {
         <a className="brand brand--compact" href="/">
           minori
         </a>
-        <p className="eyebrow">EMAIL VERIFICATION</p>
         <h1 id="verify-title" className="verification-title">
-          メールアドレスを確認
+          <PhraseText phrases={["メールアドレスを", "確認"]} />
         </h1>
 
         {!hasLink ? (

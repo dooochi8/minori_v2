@@ -2,13 +2,14 @@ import "../nurie-compose/styles.css";
 import "../ai-results/results.css";
 
 import { AppFrame, SessionEntry } from "../app-shell";
+import { ComposeHeading } from "../compose-heading";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
-import { shellGardenStatus, type GardenState } from "../garden-model";
+import type { GardenState } from "../garden-model";
 import { useImageRunGardenChoice } from "../image-generation/garden-choice";
 import { NurieComposeForm } from "../nurie-compose/components";
-import { Link, useLocation, useSearchParams } from "react-router";
+import { useLocation, useSearchParams } from "react-router";
 
 export function meta() {
   return [
@@ -58,19 +59,21 @@ export default function Nurie() {
 
   return (
     <AppFrame
-      active="runs"
+      active="home"
       user={user}
-      gardenStatus={shellGardenStatus(gardenState)}
+      gardenState={gardenState}
       onUserAction={session.recordActivity}
     >
       <div className="nurie-compose-page">
-        <header className="nurie-compose-heading">
-          <Link className="nurie-compose-back" to="/runs">← AI結果へ戻る</Link>
-          <p className="eyebrow">NURIE</p>
-          <h1>ぬりえを整える</h1>
-          <p>テーマと対象年齢を入力して、ぬりえの下書きを整えます。利用可能な状態を確認してから生成できます。</p>
-
-        </header>
+        <ComposeHeading
+          back={{ destination: "ホーム" }}
+          title={["ぬりえを", "整える"]}
+          lede="テーマと対象年齢を入力して、ぬりえの下書きを整えます。"
+          notice={{
+            summary: "AIの出力は下書きです",
+            details: "利用可能な状態を確認してから生成できます。生成した画像は、使う前に人が確認してください。",
+          }}
+        />
 
         {gardenState.kind === "ready" ? (
           <NurieComposeForm

@@ -6,6 +6,7 @@ export const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.met
 export const clientAppDirectory = "apps/client/app";
 export const routesFile = `${clientAppDirectory}/routes.ts`;
 export const shellFile = `${clientAppDirectory}/app-shell.tsx`;
+export const backLinkFile = `${clientAppDirectory}/back-link.tsx`;
 export const recipesDirectory = ".agents/skills/verify/features";
 export const outputJson = "docs/harness/feature-map.json";
 export const outputMarkdown = "docs/harness/feature-map.md";
@@ -16,16 +17,39 @@ const TEXT_TAGS = {
   labels: ["label", "legend"],
 };
 
-export function parseRoutes(source) {
+const developmentRoutesBlock = /^const developmentRoutes = \[\n([\s\S]*?)^\];$/mu;
+const developmentRoutesSpread = "...(import.meta.env.DEV ? developmentRoutes : [])";
+
+const AVAILABILITY_NOTES = Object.freeze({
+  always: null,
+  "development-only": Object.freeze({ label: "開発ビルドのみ", detail: "本番ビルドでは未登録で、ページが見つからない画面になる" }),
+});
+
+function availabilityNote(screen) {
+  return AVAILABILITY_NOTES[screen.availability];
+}
+
+function routesIn(source, availability) {
   const routes = [];
   const pattern = /\b(index|route)\(\s*(?:"([^"]*)"\s*,\s*)?"([^"]+)"\s*\)/gu;
   for (const match of source.matchAll(pattern)) {
     const [, kind, routePath, modulePath] = match;
     if (kind === "route" && routePath === undefined) continue;
     const pathname = kind === "index" ? "/" : `/${routePath}`;
-    routes.push({ path: pathname, module: modulePath, id: path.basename(modulePath).replace(/\.[jt]sx?$/u, "") });
+    routes.push({ path: pathname, module: modulePath, id: path.basename(modulePath).replace(/\.[jt]sx?$/u, ""), availability });
   }
   return routes;
+}
+
+export function parseRoutes(source) {
+  const block = source.match(developmentRoutesBlock);
+  const rest = block ? source.replace(block[0], "") : source;
+  const environmentUses = rest.split("import.meta.env").length - 1;
+  const spreadUses = rest.split(developmentRoutesSpread).length - 1;
+  if (environmentUses !== spreadUses || spreadUses !== (block ? 1 : 0)) {
+    throw new Error(`routes.ts で import.meta.env を使えるのは developmentRoutes を ${developmentRoutesSpread} で1回だけ展開する形だけ`);
+  }
+  return [...routesIn(rest, "always"), ...(block ? routesIn(block[1], "development-only") : [])];
 }
 
 function collapse(text) {
@@ -85,6 +109,26 @@ function skipControl(source, index) {
   return close < 0 ? null : close + name.length + 2;
 }
 
+function parsePhraseLiteral(elements) {
+  try {
+    const phrases = JSON.parse(`[${elements.replace(/,\s*$/u, "")}]`);
+    return phrases.every((phrase) => typeof phrase === "string") ? phrases : null;
+  } catch {
+    return null;
+  }
+}
+
+function phraseTextElement(source, index) {
+  if (!/^<PhraseText[\s/]/u.test(source.slice(index, index + 12))) return null;
+  const end = openingTagEnd(source, index + 1);
+  if (end < 0) return null;
+  const literal = /\bphrases=\{\[(.*)\]\}/su.exec(source.slice(index, end));
+  if (!literal) return { text: "", end };
+  const phrases = parsePhraseLiteral(literal[1]);
+  if (phrases === null) throw new Error(`PhraseText の phrases は二重引用符の文字列だけの配列で書く: ${literal[0]}`);
+  return { text: phrases.join(""), end };
+}
+
 function elementText(source, tag, start) {
   const segments = [];
   let buffer = "";
@@ -104,6 +148,13 @@ function elementText(source, tag, start) {
     }
     if (character !== "<") {
       buffer += character;
+      continue;
+    }
+    const phrased = phraseTextElement(source, index);
+    if (phrased !== null) {
+      if (phrased.text) buffer += phrased.text;
+      else flush();
+      index = phrased.end;
       continue;
     }
     flush();
@@ -139,13 +190,23 @@ export function staticTexts(source, tag) {
   return texts;
 }
 
-export function extractUi(source) {
+export function parseBackLinkPaths(source) {
+  const table = source.match(/^const FIXED_BACK_LINK_PATHS\b[^=]*= \{\n([\s\S]*?)^\};$/mu);
+  if (!table) throw new Error(`${backLinkFile} の FIXED_BACK_LINK_PATHS を読めない`);
+  return Object.fromEntries([...table[1].matchAll(/^\s*"?([^":\s]+)"?:\s*"(\/[^"]*)",?$/gmu)].map(([, destination, to]) => [destination, to]));
+}
+
+export function extractUi(source, backLinkPaths = {}) {
   const ui = {};
   for (const [key, tags] of Object.entries(TEXT_TAGS)) {
     ui[key] = unique(tags.flatMap((tag) => staticTexts(source, tag)));
   }
   ui.ariaLabels = unique([...source.matchAll(/aria-label="([^"]+)"/gu)].map((match) => match[1]));
-  ui.links = unique([...source.matchAll(/\b(?:to|href)="(\/[^"#?]*)/gu)].map((match) => match[1]));
+  const backLinks = [...source.matchAll(/\bdestination(?:=|:\s*)"([^"]+)"/gu)]
+    .map((match) => match[1])
+    .filter((destination) => Object.hasOwn(backLinkPaths, destination))
+    .map((destination) => backLinkPaths[destination]);
+  ui.links = unique([...[...source.matchAll(/\b(?:to|href)(?:=|:\s*)"(\/[^"#?]*)/gu)].map((match) => match[1]), ...backLinks]);
   return ui;
 }
 
@@ -204,9 +265,12 @@ export function parseNavigation(source) {
   const pattern = /<nav\b[^>]*aria-label="([^"]+)"[^>]*>([\s\S]*?)<\/nav>/gu;
   for (const [, name, body] of source.matchAll(pattern)) {
     const items = [];
+    let previousEnd = 0;
     for (const link of body.matchAll(/to="([^"]+)"[\s\S]*?>([\s\S]*?)<\/SessionActivityLink>/gu)) {
       const label = collapse(link[2].replace(/<span aria-hidden="true">[^<]*<\/span>/gu, "").replace(/<[^>]+>/gu, ""));
-      items.push({ label, to: link[1] });
+      const managersOnly = body.slice(previousEnd, link.index).replace(/<SessionActivityLink\s*$/u, "").trimEnd().endsWith("{canManageGarden ? (");
+      items.push(managersOnly ? { label, to: link[1], audience: "園長・副管理者のみ" } : { label, to: link[1] });
+      previousEnd = link.index + link[0].length;
     }
     navigations.push({ name, items });
   }
@@ -276,6 +340,7 @@ async function loadRecipes(root) {
 export async function buildFeatureMap(root = repositoryRoot) {
   const routes = parseRoutes(await readFile(path.join(root, routesFile), "utf8"));
   const shellSource = await readFile(path.join(root, shellFile), "utf8");
+  const backLinkPaths = parseBackLinkPaths(await readFile(path.join(root, backLinkFile), "utf8"));
   const manifest = await loadManifest(root);
   const recipes = await loadRecipes(root);
 
@@ -301,20 +366,21 @@ export async function buildFeatureMap(root = repositoryRoot) {
     return {
       id: route.id,
       path: route.path,
+      availability: route.availability,
       module: entryFile,
       ...extractMeta(modules.get(entryFile)),
       features: manifest.filter((entry) => entry.route === route.path).map((entry) => entry.featureId),
       recipes: recipes.filter((recipe) => recipe.screens.includes(route.id)).map((recipe) => recipe.file),
       components: owned.filter((file) => file !== entryFile).sort(),
       sharedComponents: [...modules.keys()].filter((file) => sharedFiles.includes(file)).sort(),
-      ui: mergeUi(owned.map((file) => extractUi(modules.get(file)))),
+      ui: mergeUi(owned.map((file) => extractUi(modules.get(file), backLinkPaths))),
     };
   });
 
   const shared = sharedFiles.sort().map((file) => ({
     module: file,
     usedBy: [...usage.get(file)].sort(),
-    ui: extractUi(moduleText.get(file)),
+    ui: extractUi(moduleText.get(file), backLinkPaths),
   }));
 
   const screenPaths = new Set(screens.map((screen) => screen.path));
@@ -369,12 +435,12 @@ export function renderMarkdown(map) {
     "",
     "| 画面ID | パス | タイトル | Manifest | 検証レシピ |",
     "|---|---|---|---|---|",
-    ...map.screens.map((screen) => `| \`${screen.id}\` | \`${screen.path}\` | ${cell(screen.title ?? "—")} | ${list(screen.features)} | ${screen.recipes.map((file) => `[${path.posix.basename(file, ".md")}](${relativeLink(outputMarkdown, file)})`).join("、") || "—"} |`),
+    ...map.screens.map((screen) => `| \`${screen.id}\` | \`${screen.path}\`${availabilityNote(screen) ? `（${availabilityNote(screen).label}）` : ""} | ${cell(screen.title ?? "—")} | ${list(screen.features)} | ${screen.recipes.map((file) => `[${path.posix.basename(file, ".md")}](${relativeLink(outputMarkdown, file)})`).join("、") || "—"} |`),
     "",
     "## ナビゲーション",
     "",
     ...map.navigation.flatMap((navigation) => [
-      `- ${navigation.name}: ${navigation.items.map((item) => `「${item.label}」→ \`${item.to}\``).join("、")}`,
+      `- ${navigation.name}: ${navigation.items.map((item) => `「${item.label}」→ \`${item.to}\`${item.audience ? `（${item.audience}）` : ""}`).join("、")}`,
     ]),
     "",
     "## Feature Manifest",
@@ -395,6 +461,7 @@ export function renderMarkdown(map) {
       `### \`${screen.id}\` — ${screen.title ?? screen.path}`,
       "",
       `- パス: \`${screen.path}\``,
+      ...(availabilityNote(screen) ? [`- 公開範囲: ${availabilityNote(screen).label}（${availabilityNote(screen).detail}）`] : []),
       `- 説明: ${screen.description ?? "—"}`,
       `- モジュール: \`${screen.module}\``,
       `- 専用部品: ${list(screen.components)}`,

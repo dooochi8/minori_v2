@@ -1,13 +1,16 @@
 import {
   isAuthenticatedSessionResponse,
   isPublicApiError,
+  isTwoFactorRequiredResponse,
   REGISTRATION_LIMITS,
   validateSignInInput,
   type AuthenticatedSessionResponse,
 } from "@minori/contracts";
 import { useRef, useState, type FormEvent } from "react";
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
-import { resetSharedSessionActivityTracker } from "../app-shell-model";
+import { resetSharedSessionActivityTracker, restoreSession } from "../app-shell-model";
+import { SignOutButton } from "../app-shell";
+import { ConsentGate } from "../consent/components";
 import {
   OFFLINE_CLEANUP_ERROR_MESSAGE,
   cleanupSucceeded,
@@ -16,13 +19,17 @@ import {
   ticketSucceeded,
   type OfflineDraftLifecycleTicket,
 } from "../offline-lifecycle";
+import { PhraseText } from "../phrase-text";
+import { TwoFactorSignInStep } from "../two-factor/components";
 
 type AuthState =
   | { kind: "restoring" }
   | { kind: "signed_out"; message?: string }
   | { kind: "submitting" }
+  | { kind: "two_factor"; ticket: OfflineDraftLifecycleTicket }
   | { kind: "cleanup_failed"; message: string }
   | { kind: "error"; message: string }
+  | { kind: "consent_required" }
   | {
       kind: "authenticated";
       session: AuthenticatedSessionResponse;
@@ -136,26 +143,21 @@ export default function Login() {
     try {
       const ticket = await captureRequestTicket(operation);
       if (ticket === null || signal.aborted) return;
-      const response = await fetch("/api/auth/get-session", {
-        credentials: "same-origin",
-        signal,
-      });
+      const restored = await restoreSession(fetch, signal);
       if (!isCurrentOperation(operation) || signal.aborted) return;
-      if (response.status === 401) {
-        await clearLocalDrafts(operation, undefined, undefined, ticket);
-        return;
+      switch (restored.kind) {
+        case "signed_out":
+          await clearLocalDrafts(operation, undefined, undefined, ticket);
+          return;
+        case "authenticated":
+          await activateSession(restored.session, operation, ticket);
+          return;
+        case "consent_required":
+          setAuthState(restored);
+          return;
+        default:
+          setAuthState({ kind: "error", message: "ログイン状態を確認できませんでした。再度お試しください。" });
       }
-      if (!response.ok) {
-        setAuthState({ kind: "error", message: "Sessionを確認できませんでした。再度お試しください。" });
-        return;
-      }
-      const body: unknown = await response.json();
-      if (!isCurrentOperation(operation) || signal.aborted) return;
-      if (!isAuthenticatedSessionResponse(body)) {
-        setAuthState({ kind: "error", message: "Sessionを確認できませんでした。再度お試しください。" });
-        return;
-      }
-      await activateSession(body, operation, ticket);
     } catch (error) {
       if (
         !isCurrentOperation(operation) ||
@@ -164,7 +166,7 @@ export default function Login() {
       ) {
         return;
       }
-      setAuthState({ kind: "error", message: "Sessionを確認できませんでした。再度お試しください。" });
+      setAuthState({ kind: "error", message: "ログイン状態を確認できませんでした。再度お試しください。" });
     }
   }
 
@@ -208,6 +210,11 @@ export default function Login() {
       });
       const body: unknown = await response.json();
       if (!isCurrentOperation(operation)) return;
+      if (response.ok && isTwoFactorRequiredResponse(body)) {
+        setPassword("");
+        setAuthState({ kind: "two_factor", ticket });
+        return;
+      }
       if (!response.ok || !isAuthenticatedSessionResponse(body)) {
         setAuthState({
           kind: "error",
@@ -217,12 +224,42 @@ export default function Login() {
         });
         return;
       }
-      if (!(await activateSession(body, operation, ticket))) return;
-      setPassword("");
+      await completeSignIn(operation, ticket);
     } catch {
       if (!isCurrentOperation(operation)) return;
       setAuthState({ kind: "error", message: "通信できませんでした。接続を確認してください。" });
     }
+  }
+
+  async function completeSignIn(operation: number, ticket: OfflineDraftLifecycleTicket): Promise<void> {
+    const restored = await restoreSession(fetch);
+    if (!isCurrentOperation(operation)) return;
+    if (restored.kind === "consent_required") {
+      setPassword("");
+      setAuthState(restored);
+      return;
+    }
+    if (restored.kind !== "authenticated") {
+      setAuthState({ kind: "error", message: "ログイン状態を確認できませんでした。再度お試しください。" });
+      return;
+    }
+    if (!(await activateSession(restored.session, operation, ticket))) return;
+    setPassword("");
+  }
+
+  async function completeTwoFactor(ticket: OfflineDraftLifecycleTicket): Promise<void> {
+    const operation = beginOperation();
+    try {
+      await completeSignIn(operation, ticket);
+    } catch {
+      if (!isCurrentOperation(operation)) return;
+      setAuthState({ kind: "error", message: "通信できませんでした。接続を確認してください。" });
+    }
+  }
+
+  function restartSignIn(message?: string): void {
+    beginOperation();
+    setAuthState(message === undefined ? { kind: "signed_out" } : { kind: "error", message });
   }
 
   async function signOut() {
@@ -313,6 +350,15 @@ export default function Login() {
     retrySessionRestore();
   }
 
+  if (authState.kind === "consent_required") {
+    return (
+      <ConsentGate
+        onRecorded={retrySessionRestore}
+        signOut={<SignOutButton onSignedOut={(message, ticket) => clearLocalDrafts(beginOperation(), message, undefined, ticket)} />}
+      />
+    );
+  }
+
   const busy =
     authState.kind === "submitting" ||
     (authState.kind === "authenticated" && authState.busy === true);
@@ -321,28 +367,27 @@ export default function Login() {
     <main className="registration-shell login-shell">
       <section className="registration-intro" aria-labelledby="page-title">
         <a className="brand" href="/">minori</a>
-        <p className="eyebrow">WELCOME BACK</p>
-        <h1 id="page-title">ことばを育てる場所へ、<span>おかえりなさい。</span></h1>
-        <p className="lede">確認済みのメールアドレスでログインしてください。SessionはこのブラウザのHttpOnly Cookieで安全に復元します。</p>
+        <h1 id="page-title"><PhraseText phrases={["ことばを", "育てる", "場所へ、"]} /><span><PhraseText phrases={["おかえり", "なさい。"]} /></span></h1>
+        <p className="lede">確認済みのメールアドレスでログインしてください。ログイン状態はこのブラウザに安全に保持します。</p>
       </section>
 
       <section className="registration-panel" aria-labelledby="login-title">
         {authState.kind === "restoring" ? (
           <div className="session-restoring" role="status" aria-live="polite">
-            <p className="step-label">SESSION</p>
             <h2 id="login-title">ログイン状態を確認しています…</h2>
           </div>
         ) : authState.kind === "authenticated" ? (
           <div className="session-panel">
-            <p className="step-label">SIGNED IN</p>
+            <p className="step-label">ログイン中</p>
             <h2 id="login-title">{authState.session.user.name}さん</h2>
             <p className="session-email">{authState.session.user.email}</p>
             {authState.message ? (
               <p className="form-message form-message--error" role="alert">{authState.message}</p>
             ) : null}
-            <button type="button" onClick={signOut} disabled={busy}>この端末からログアウト</button>
+            <a className="primary-link session-home-link" href="/">ホームへ進む</a>
+            <button className="secondary-button" type="button" onClick={signOut} disabled={busy}>この端末からログアウト</button>
             <form className="revoke-form" onSubmit={revokeAll}>
-              <label htmlFor="reauth-password">すべての端末からログアウト</label>
+              <label htmlFor="reauth-password">現在のパスワード</label>
               <p>重要な操作のため、現在のパスワードを再入力してください。</p>
               <input
                 id="reauth-password"
@@ -355,12 +400,16 @@ export default function Login() {
                 disabled={busy}
                 required
               />
-              <button className="secondary-button" type="submit" disabled={busy || reauthPassword.length < REGISTRATION_LIMITS.passwordMinLength}>すべてのSessionを失効</button>
+              <button className="secondary-button" type="submit" disabled={busy || reauthPassword.length < REGISTRATION_LIMITS.passwordMinLength}>すべての端末からログアウト</button>
             </form>
           </div>
+        ) : authState.kind === "two_factor" ? (
+          <TwoFactorSignInStep
+            onVerified={() => completeTwoFactor(authState.ticket)}
+            onRestart={restartSignIn}
+          />
         ) : authState.kind === "cleanup_failed" ? (
           <div className="session-restoring">
-            <p className="step-label">LOCAL CLEANUP</p>
             <h2 id="login-title">端末の下書きを確認できません</h2>
             <p className="form-message form-message--error" role="alert">{authState.message}</p>
             <button type="button" onClick={retryCleanup}>もう一度確認する</button>
@@ -369,7 +418,6 @@ export default function Login() {
         ) : (
           <>
             <div className="panel-heading">
-              <p className="step-label">ACCOUNT</p>
               <h2 id="login-title">ログイン</h2>
               <p>メール確認が完了したアカウントを利用できます。</p>
             </div>

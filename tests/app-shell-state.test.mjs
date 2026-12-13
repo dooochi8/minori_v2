@@ -10,12 +10,14 @@ import {
   THEME_STORAGE_KEY,
   createSessionActivityTracker,
   createSessionAttemptGuard,
+  createThemeStore,
   getSharedSessionActivityTracker,
   normalizeTheme,
   readThemePreference,
   resetSharedSessionActivityTracker,
   restoreSession,
   shouldApplySessionActivityResult,
+  themeBeforeScriptsSource,
   writeThemePreference,
 } from "../apps/client/app/app-shell-model.ts";
 
@@ -48,6 +50,11 @@ test("Session復元は認証済み、未認証、応答失敗、通信失敗を�
   );
 
   assert.deepEqual(
+    await restoreSession(async () => new Response(JSON.stringify({ status: "signed_out" }), { status: 200 })),
+    { kind: "signed_out" },
+  );
+
+  assert.deepEqual(
     await restoreSession(async () => new Response("{}", { status: 401 })),
     { kind: "signed_out" },
   );
@@ -56,7 +63,7 @@ test("Session復元は認証済み、未認証、応答失敗、通信失敗を�
     await restoreSession(async () => new Response("{}", { status: 503 })),
     {
       kind: "error",
-      message: "Sessionを確認できませんでした。接続を確認して再度お試しください。",
+      message: "ログイン状態を確認できませんでした。接続を確認して再度お試しください。",
     },
   );
 
@@ -66,7 +73,7 @@ test("Session復元は認証済み、未認証、応答失敗、通信失敗を�
     }),
     {
       kind: "error",
-      message: "Sessionを確認できませんでした。接続を確認して再度お試しください。",
+      message: "ログイン状態を確認できませんでした。接続を確認して再度お試しください。",
     },
   );
 });
@@ -76,7 +83,7 @@ test("不正な200応答を認証済みとして扱わない", async () => {
     await restoreSession(async () => new Response(JSON.stringify({ status: "authenticated" }), { status: 200 })),
     {
       kind: "error",
-      message: "Sessionを確認できませんでした。接続を確認して再度お試しください。",
+      message: "ログイン状態を確認できませんでした。接続を確認して再度お試しください。",
     },
   );
 });
@@ -89,7 +96,7 @@ test("不変user.idのないSession応答は認証済みとして扱わない", 
     }), { status: 200 })),
     {
       kind: "error",
-      message: "Sessionを確認できませんでした。接続を確認して再度お試しください。",
+      message: "ログイン状態を確認できませんでした。接続を確認して再度お試しください。",
     },
   );
 });
@@ -308,14 +315,15 @@ test("園状態は未接続、空、失敗、取得済みを別の案内にす�
 
 test("AI Appの入口はカタログのhrefだけで、未接続の機能はhrefを持たない", () => {
   assert.deepEqual(
-    AI_APPS.map((app) => [app.id, app.availability, app.href]),
+    AI_APPS.map((app) => [app.id, app.href]),
     [
-      ["mail", "coming_soon", "/ai/mail"],
-      ["seisaku", "coming_soon", "/ai/seisaku"],
-      ["nurie", "coming_soon", "/ai/nurie"],
-      ["illust", "coming_soon", "/ai/illust"],
-      ["unlimited", "coming_soon", null],
-      ["youroku", "coming_soon", "/ai/youroku"],
+      ["mail", "/ai/mail"],
+      ["seisaku", "/ai/seisaku"],
+      ["nurie", "/ai/nurie"],
+      ["illust", "/ai/illust"],
+      ["unlimited", null],
+      ["youroku", "/ai/youroku"],
+      ["geki", null],
     ],
   );
 });
@@ -329,7 +337,7 @@ const homeRoute = await readFile(
   "utf8",
 );
 
-test("ホームの機能名は機能カタログの6名と一致し、説明文は古い機能名を含まない限り残す", () => {
+test("ホームの機能名は機能カタログの7名と一致し、説明文は古い機能名を含まない限り残す", () => {
   assert.deepEqual(
     AI_APPS.map((app) => [app.id, app.name]),
     CORE6_FEATURES.map((feature) => [feature.id, feature.name]),
@@ -343,10 +351,11 @@ test("ホームの機能名は機能カタログの6名と一致し、説明文�
       ["illust", "イラスト", "保育で使えるオリジナル画像を作ります。"],
       ["unlimited", "minori AI", "日々の相談や調べものを支えます。"],
       ["youroku", "指導要録", "記録をもとに文案と校正結果を作ります。"],
+      ["geki", "劇脚本メーカー", "人数と学年に合わせた劇の台本を作ります。"],
     ],
   );
   assert.match(homeRoute, /<h3>\{app\.name\}<\/h3>/u);
-  assert.doesNotMatch(appShellModel, /メール作成|製作アイデア|メール返信|製作レシピ|指導要録|minori AI/u);
+  assert.doesNotMatch(appShellModel, /メール作成|製作アイデア|メール返信|製作レシピ|指導要録|minori AI|劇脚本メーカー/u);
   assert.doesNotMatch(homeRoute, /メール作成|製作アイデア/u);
 });
 
@@ -361,6 +370,58 @@ test("テーマ保存は許可値だけを受け入れる", () => {
   assert.equal(readThemePreference(() => ({ getItem: () => { throw new Error("blocked"); } })), "system");
   assert.equal(writeThemePreference(() => ({ setItem: () => {} }), "light"), true);
   assert.equal(writeThemePreference(() => ({ setItem: () => { throw new Error("full"); } }), "light"), false);
+});
+
+test("テーマのストアは保存値を1度だけ読み、変更をすべての購読者へ同じ値で伝える", () => {
+  const saved = new Map([[THEME_STORAGE_KEY, "dark"]]);
+  let reads = 0;
+  const store = createThemeStore(() => ({
+    getItem: (key) => {
+      reads += 1;
+      return saved.get(key) ?? null;
+    },
+    setItem: (key, value) => saved.set(key, value),
+  }));
+  const seen = [];
+  const stopLayout = store.subscribe(() => seen.push(["layout", store.get()]));
+  const stopSettings = store.subscribe(() => seen.push(["settings", store.get()]));
+
+  assert.equal(store.get(), "dark");
+  assert.equal(store.get(), "dark");
+  assert.equal(reads, 1);
+
+  store.set("light");
+  assert.equal(saved.get(THEME_STORAGE_KEY), "light");
+  assert.deepEqual(seen, [["layout", "light"], ["settings", "light"]]);
+
+  stopSettings();
+  store.set("system");
+  assert.deepEqual(seen.at(-1), ["layout", "system"]);
+  assert.equal(seen.length, 3);
+  stopLayout();
+});
+
+test("テーマを保存できない端末でも、選んだテーマをこの起動中は保つ", () => {
+  const store = createThemeStore(() => {
+    throw new DOMException("blocked", "SecurityError");
+  });
+  assert.equal(store.get(), "system");
+  store.set("dark");
+  assert.equal(store.get(), "dark");
+});
+
+test("描画前のテーマ適用は保存値を許可された値だけ当て、読めなければsystemにする", () => {
+  const run = (getItem) => {
+    const documentElement = { dataset: {} };
+    new Function("window", "document", themeBeforeScriptsSource())({ localStorage: { getItem } }, { documentElement });
+    return documentElement.dataset.theme;
+  };
+  assert.equal(run((key) => (key === THEME_STORAGE_KEY ? "light" : null)), "light");
+  assert.equal(run((key) => (key === THEME_STORAGE_KEY ? "dark" : null)), "dark");
+  assert.equal(run(() => "system"), "system");
+  assert.equal(run(() => null), "system");
+  assert.equal(run(() => "\"><script>"), "system");
+  assert.equal(run(() => { throw new DOMException("blocked", "SecurityError"); }), "system");
 });
 
 test("Storage getter自体が失敗してもテーマ読取と保存を画面へthrowしない", () => {

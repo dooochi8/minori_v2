@@ -1,5 +1,6 @@
 import { decodeTextDraft, type MailReplyDraft } from "@minori/contracts";
 
+import { aiRunDetailPath } from "../ai-results/paths.js";
 import { selectGarden, type GardenState } from "../garden-model.js";
 import type { TextRunState } from "../text-generation/hooks";
 
@@ -50,6 +51,19 @@ export function attachMailSource(edit: MailManualEdit, content: string): MailMan
   return edit.draft.body.length === 0 ? editMailManualField(edit, "body", content) : edit;
 }
 
+export type MailManualToggle = "hidden" | "available" | "locked";
+
+export interface MailManualEditor {
+  readonly visible: boolean;
+  readonly toggle: MailManualToggle;
+}
+
+export function mailManualEditor(state: Readonly<{ active: boolean; open: boolean; hasContent: boolean }>): MailManualEditor {
+  if (!state.active) return { visible: false, toggle: "hidden" };
+  if (state.hasContent) return { visible: true, toggle: "locked" };
+  return { visible: state.open, toggle: "available" };
+}
+
 export interface MailArtifact {
   readonly runId: string;
   readonly artifactId: string;
@@ -84,4 +98,14 @@ export function mailResultScopeInvalid(state: GardenState, params: URLSearchPara
   if ((!params.has("runId") && !params.has("sourceRunId")) || state.kind !== "ready") return false;
   const organizationId = params.get("organizationId");
   return !organizationId || !state.gardens.some((garden) => garden.id === organizationId);
+}
+
+export type MailComposeReturn =
+  | Readonly<{ navigation: "home" }>
+  | Readonly<{ navigation: "runs"; to: string }>;
+
+export function mailComposeReturn(state: GardenState, params: URLSearchParams): MailComposeReturn {
+  const runId = params.get("sourceRunId") ?? "";
+  if (runId.length === 0 || state.kind !== "ready" || mailResultScopeInvalid(state, params)) return { navigation: "home" };
+  return { navigation: "runs", to: aiRunDetailPath(runId, params.get("organizationId") ?? "") };
 }

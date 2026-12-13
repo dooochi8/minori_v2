@@ -2,33 +2,14 @@
   min-width: 0;
 }
 
-.nurie-compose-heading {
-  max-width: 56rem;
-}
-
-.nurie-compose-heading h1 {
-  max-width: none;
-}
-
-.nurie-compose-heading > p:last-child {
-  max-width: 42rem;
-  margin: 1rem 0 0;
-  color: var(--app-muted);
-  line-height: 1.75;
-}
-
 .nurie-compose-policy {
+  min-width: 0;
   max-width: 56rem;
-  margin-top: 1.25rem;
   padding: 1rem 1.15rem;
   border: 1px solid color-mix(in srgb, var(--app-warm) 34%, var(--app-line));
   border-left: 0.3rem solid var(--app-warm);
   border-radius: 0.95rem;
   background: var(--app-surface-soft);
-}
-
-.nurie-compose-policy .step-label {
-  margin-bottom: 0.45rem;
 }
 
 .nurie-compose-policy h2 {
@@ -45,9 +26,9 @@
   line-height: 1.65;
 }
 
-.nurie-compose-back {
+.nurie-compose-history-link {
   display: inline-block;
-  margin-bottom: 1.7rem;
+  margin: 1rem 0 0;
   color: var(--app-link);
   font-size: 0.82rem;
   font-weight: 750;
@@ -56,7 +37,7 @@
 
 .nurie-compose-form {
   max-width: 56rem;
-  margin-top: 1.8rem;
+  margin-top: 1.25rem;
   display: grid;
   gap: 1rem;
 }
@@ -65,9 +46,9 @@
 .nurie-compose-source,
 .nurie-compose-submit-card {
   min-width: 0;
-  padding: clamp(1.1rem, 3vw, 1.65rem);
+  padding: var(--compose-card-padding);
   border: 1px solid var(--app-line);
-  border-radius: 1.25rem;
+  border-radius: var(--compose-card-radius);
   background: var(--app-surface);
   box-shadow: var(--app-shadow);
 }
@@ -86,7 +67,7 @@
   margin: 0;
   color: var(--app-ink);
   font-family: var(--font-primary);
-  font-size: 1.3rem;
+  font-size: var(--compose-heading-size);
 }
 
 .nurie-compose-badge {
@@ -258,7 +239,7 @@
 
 .nurie-compose-copy,
 .nurie-compose-secondary {
-  min-height: 2.75rem;
+  min-height: var(--app-button-secondary-min-height);
   margin: 0;
   padding: 0.55rem 0.75rem;
   border: 1px solid var(--app-line);
@@ -269,12 +250,6 @@
   font-size: 0.8125rem;
   font-weight: 750;
   transition: transform 160ms ease-out, border-color 140ms ease, background-color 140ms ease;
-}
-
-.nurie-compose-copy:disabled,
-.nurie-compose-secondary:disabled {
-  cursor: not-allowed;
-  opacity: 0.58;
 }
 
 .nurie-compose-secondary {
@@ -295,9 +270,9 @@
   margin-top: 0;
 }
 
-.nurie-compose-copy:active,
-.nurie-compose-secondary:active,
-.nurie-compose-generate:active {
+.nurie-compose-copy:active:not(:disabled):not([aria-disabled="true"]),
+.nurie-compose-secondary:active:not(:disabled):not([aria-disabled="true"]),
+.nurie-compose-generate:active:not(:disabled):not([aria-disabled="true"]) {
   transform: scale(0.97);
 }
 
@@ -319,10 +294,7 @@
 }
 
 .nurie-compose-generate {
-  min-width: min(100%, 13rem);
-  min-height: 2.9rem;
   margin: 0;
-  padding: 0.65rem 0.85rem;
   border-radius: 0.8rem;
   color: var(--app-on-accent);
   background: var(--app-accent-strong);
@@ -330,14 +302,9 @@
   transition: transform 160ms ease-out, background-color 140ms ease;
 }
 
-.nurie-compose-generate:disabled {
-  cursor: not-allowed;
-  opacity: 0.56;
-}
-
 .nurie-leave-dialog {
-  width: min(30rem, calc(100% - 2rem));
-  max-height: calc(100dvh - 2rem);
+  width: min(30rem, var(--app-dialog-max-width));
+  max-height: var(--app-dialog-max-height);
   box-sizing: border-box;
   overflow: auto;
   padding: clamp(1rem, 4vw, 1.5rem);
@@ -435,10 +402,6 @@
     display: grid;
   }
 
-  .nurie-compose-generate {
-    width: 100%;
-  }
-
   .nurie-compose-source__heading {
     display: grid;
   }
@@ -457,9 +420,9 @@
     transition-duration: 0.01ms;
   }
 
-  .nurie-compose-copy:active,
-  .nurie-compose-secondary:active,
-  .nurie-compose-generate:active {
+  .nurie-compose-copy:active:not(:disabled):not([aria-disabled="true"]),
+  .nurie-compose-secondary:active:not(:disabled):not([aria-disabled="true"]),
+  .nurie-compose-generate:active:not(:disabled):not([aria-disabled="true"]) {
     transform: none;
   }
 }
@@ -467,5 +430,4 @@
 .nurie-compose-result { display: grid; gap: 1rem; max-width: 56rem; margin-top: 1.5rem; }
 .nurie-compose-result:empty { display: none; }
 .nurie-compose-result > .nurie-compose-copy { justify-self: start; }
-.nurie-compose-result .nurie-compose-back { margin: 1rem 0 0; }
 .nurie-compose-field textarea:disabled, .nurie-compose-field select:disabled { cursor: wait; opacity: 0.7; }

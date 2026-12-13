@@ -3,20 +3,20 @@ import { randomUUID } from "node:crypto";
 export const feature = "garden-admin";
 export const screens = ["members", "login", "invitation", "home"];
 
-export default async function gardenInvitationAccept({ page, run, step, login, outbox, expect }) {
+export default async function gardenInvitationAccept({ page, run, step, login, logout, registerVerified, outbox, expect }) {
   expect(run.synthetic, "`launch --synthetic` で起動した run が必要");
   const owner = run.seeded.findLast((record) => record.verified && record.garden?.role === "owner");
   expect(owner, "seed-user --verified --garden <園名> --role owner で作った owner が必要");
   const invitee = { email: `invitee-${randomUUID()}@example.invalid`, password: "verify-only-password-123" };
 
   expect(await login(owner) === 200, "owner のログインに失敗した");
-  await page.getByText("SIGNED IN", { exact: true }).waitFor();
+  await page.getByText("ログイン中", { exact: true }).waitFor();
   await page.goto("/members");
   await page.getByRole("heading", { name: "メンバーを招待", exact: true }).waitFor();
   await step("owner で members を開く", { screen: "members" });
 
   await page.getByLabel("招待先メールアドレス", { exact: true }).fill(invitee.email);
-  await page.getByRole("combobox", { name: "付与するRole", exact: true }).selectOption("member");
+  await page.getByRole("combobox", { name: "付与する役割", exact: true }).selectOption("member");
   const invitation = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/invitations") && response.request().method() === "POST");
   await page.getByRole("button", { name: "招待を送信", exact: true }).click();
   const invitationStatus = (await invitation).status();
@@ -25,22 +25,10 @@ export default async function gardenInvitationAccept({ page, run, step, login, o
   await sent.getByText("配送済み", { exact: true }).waitFor();
   await step("members › ボタン「招待を送信」→ 招待履歴に配送済み", { screen: "members" });
 
-  await page.goto("/login");
-  await page.getByRole("button", { name: "この端末からログアウト", exact: true }).click();
-  await page.getByRole("button", { name: "ログイン", exact: true }).waitFor();
+  await logout();
   await step("login › ボタン「この端末からログアウト」→ owner を終える", { screen: "login" });
 
-  await page.goto("/register");
-  await page.getByLabel("お名前", { exact: true }).fill("招待された職員");
-  await page.getByLabel("メールアドレス", { exact: true }).fill(invitee.email);
-  await page.getByLabel("パスワード", { exact: true }).fill(invitee.password);
-  await page.getByRole("button", { name: "確認待ちアカウントを作成", exact: true }).click();
-  await page.getByRole("status").filter({ hasText: "登録を受け付けました" }).waitFor();
-  await page.goto(await outbox("verification", invitee.email));
-  await page.getByRole("button", { name: "メールアドレスを確認する", exact: true }).click();
-  await page.getByRole("status").filter({ hasText: "確認が完了しました" }).waitFor();
-  expect(await login(invitee) === 200, "招待先のログインに失敗した");
-  await page.getByText("SIGNED IN", { exact: true }).waitFor();
+  await registerVerified({ name: "招待された職員", ...invitee });
   await step("招待先で登録・メール確認・ログイン", { screen: "login" });
 
   const link = await outbox("invitation", invitee.email);

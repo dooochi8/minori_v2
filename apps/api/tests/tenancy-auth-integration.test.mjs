@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { CURRENT_CONSENT_VERSIONS as consents } from "@minori/contracts";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
@@ -34,6 +35,8 @@ async function createFixture(t) {
     "0004_email-verification-challenges.sql",
     "0005_quick_wallflower.sql",
     "0008_auth-email-rate-limits.sql",
+    "0022_consent-records.sql",
+    "0025_two-factor.sql",
   ]) {
     const migration = await readFile(new URL(`../../../packages/db/drizzle/${file}`, import.meta.url), "utf8");
     for (const statement of migration.split("--> statement-breakpoint")) {
@@ -61,7 +64,7 @@ async function createFixture(t) {
     }), undefined, bindings);
   }
   async function signIn(email) {
-    const registration = await call("/api/auth/sign-up/email", { body: { name: "園接続テスト", email, password } });
+    const registration = await call("/api/auth/sign-up/email", { body: { name: "園接続テスト", email, password, consents } });
     assert.equal(registration.status, 202);
     const token = new URL(deliveries.at(-1).verificationUrl).searchParams.get("token");
     const verified = await call("/api/auth/verify-email", { body: { token, returnTo: "/login" } });

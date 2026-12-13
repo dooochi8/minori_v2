@@ -20,7 +20,6 @@ const { useScheduledTask } = await import(`${platform}/use-scheduled-task.js`);
 const { createObjectUrlRegistry, useObjectUrls } = await import(`${platform}/use-object-urls.js`);
 const { useIsMounted } = await import(`${platform}/use-is-mounted.js`);
 const { useCommittedValue } = await import(`${platform}/use-committed-value.js`);
-const { useDocumentDataset } = await import(`${platform}/use-document-dataset.js`);
 const { useUnmount } = await import(`${platform}/use-unmount.js`);
 const { useHandlerState } = await import(`${platform}/use-handler-state.js`);
 
@@ -330,19 +329,6 @@ test("useCommittedValueはcommitされた値だけを示し、unmountでnullに�
   assert.equal(committed.current, "b");
   await view.unmount();
   assert.equal(committed.current, null);
-});
-
-test("useDocumentDatasetはhtml要素のdata属性へ値を反映する", async () => {
-  document.documentElement.dataset = {};
-  const view = mount(({ value }) => {
-    useDocumentDataset("theme", value);
-    return null;
-  });
-  await view.update({ value: "dark" });
-  assert.equal(document.documentElement.dataset.theme, "dark");
-  await view.update({ value: "light" });
-  assert.equal(document.documentElement.dataset.theme, "light");
-  await view.unmount();
 });
 
 test("useUnmountは再描画では呼ばず、unmountで最新の後片付けを一度だけ呼ぶ", async () => {

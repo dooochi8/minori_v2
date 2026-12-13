@@ -8,7 +8,8 @@ export const MANAGEMENT_RESPONSE_MAX_BYTES = 128 * 1024;
 export const MANAGEMENT_FETCH_ERROR_MESSAGE =
   "園の管理情報を取得できませんでした。時間をおいて再度お試しください。";
 
-export type ManagementRole = "owner" | "admin" | "member";
+export const MANAGEMENT_ROLES = ["owner", "admin", "member"] as const;
+export type ManagementRole = (typeof MANAGEMENT_ROLES)[number];
 export type InvitationRole = "admin" | "member";
 export type MembershipStatus = "active" | "suspended";
 export type InvitationStatus = "pending" | "accepted" | "expired" | "revoked";
@@ -46,11 +47,28 @@ export type ManagementFetchResult =
   | Readonly<{ kind: "identity_mismatch" }>
   | Readonly<{ kind: "failed"; message: string }>;
 
+const MANAGEMENT_CONFLICT_STATES = [
+  "expired",
+  "wrong_email",
+  "invalid_or_wrong_account",
+  "already_member",
+  "already_invited",
+  "revoked",
+  "accepted",
+  "unknown",
+] as const;
+
+export type ManagementConflictState = (typeof MANAGEMENT_CONFLICT_STATES)[number];
+
+function managementConflictState(value: unknown): ManagementConflictState {
+  return MANAGEMENT_CONFLICT_STATES.find((state) => state === value) ?? "unknown";
+}
+
 export type MutationResult =
   | Readonly<{ kind: "ok"; replayed?: boolean }>
   | Readonly<{ kind: "unauthorized" }>
   | Readonly<{ kind: "forbidden" }>
-  | Readonly<{ kind: "conflict"; state?: "expired" | "wrong_email" | "invalid_or_wrong_account" | "already_member" | "revoked" | "accepted" | "unknown" }>
+  | Readonly<{ kind: "conflict"; state?: ManagementConflictState }>
   | Readonly<{ kind: "rate_limited" }>
   | Readonly<{ kind: "delivery_unavailable" }>
   | Readonly<{ kind: "unavailable" }>
@@ -86,7 +104,11 @@ function hasSensitiveTokenField(value: Record<string, unknown>): boolean {
 }
 
 function isManagementRole(value: unknown): value is ManagementRole {
-  return value === "owner" || value === "admin" || value === "member";
+  return MANAGEMENT_ROLES.some((role) => role === value);
+}
+
+export function parseManagementRole(value: unknown): ManagementRole | null {
+  return isManagementRole(value) ? value : null;
 }
 
 function isInvitationRole(value: unknown): value is InvitationRole {
@@ -346,13 +368,7 @@ async function postMutation(
         : { kind: "forbidden" };
     }
     if (response.status === 409) {
-      const state = payload.state;
-      return {
-        kind: "conflict",
-        state: state === "expired" || state === "wrong_email" || state === "invalid_or_wrong_account" || state === "already_member" || state === "revoked" || state === "accepted"
-          ? state
-          : "unknown",
-      };
+      return { kind: "conflict", state: managementConflictState(payload.state) };
     }
     if (response.status === 429) return { kind: "rate_limited" };
     if (response.status === 503) {

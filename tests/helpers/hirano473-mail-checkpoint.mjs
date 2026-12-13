@@ -21,14 +21,14 @@ const page = await context.newPage(), video = page.video();
 page.on("dialog", dialog => dialog.type() === "beforeunload" ? dialog.accept() : dialog.dismiss());
 const note = (name, values = {}) => { result.steps.push({ name, ...values }); console.log(JSON.stringify({ step: name, ...values })); };
 const heading = name => page.getByRole("heading", { name, exact: true }).waitFor();
-const editor = () => page.locator(".mail-compose-persistent");
+const editor = () => page.locator("section[aria-label='下書きの編集と保存']");
 const field = name => editor().getByLabel(name, { exact: false });
 const generate = () => page.getByRole("button", { name: new URL(page.url()).searchParams.has("runId") ? "返信文面を再生成" : "返信文面を生成", exact: true });
 const posts = () => result.http.filter(r => r.method === "POST" && /\/(ai-runs|regenerations)$/.test(r.path));
 page.on("response", response => { const pathname = new URL(response.url()).pathname; if (pathname.startsWith("/api/v1/")) result.http.push({ path: pathname, method: response.request().method(), status: response.status() }); });
 const headers = () => ({ origin, "x-minori-organization-id": result.gardenId });
 const get = async pathname => { const response = await context.request.get(origin + pathname, { headers: headers() }); assert.equal(response.status(), 200); return response.json(); };
-const values = async expected => { await page.waitForFunction(value => { const fields = document.querySelectorAll(".mail-compose-persistent textarea"); return fields[0]?.value === value.subject && fields[1]?.value === value.body; }, expected); };
+const values = async expected => { await page.waitForFunction(value => { const fields = document.querySelectorAll("section[aria-label='下書きの編集と保存'] textarea"); return fields[0]?.value === value.subject && fields[1]?.value === value.body; }, expected); };
 const saved = () => editor().getByText("下書きを保存しました。", { exact: true }).waitFor();
 const saveValue = async (draftId, value) => {
   let actual; const deadline = Date.now() + 120000;
@@ -47,7 +47,7 @@ const confirm = async () => {
   await page.locator("#mail-tone").selectOption("ビジネス（敬語）"); await page.locator("#mail-language").selectOption("日本語");
   await page.getByRole("button", { name: "確認へ進む", exact: true }).click(); await page.getByRole("button", { name: "確認して続ける", exact: true }).click(); await heading("入力内容を確認しました");
 };
-const capture = () => page.evaluate(() => ({ url: location.href, inputs: ["mail-original-email", "mail-reply-points", "mail-tone", "mail-language", "mail-subject", "mail-body"].map(id => ({ id, value: document.getElementById(id)?.value ?? null })), draft: [...document.querySelectorAll(".mail-compose-persistent textarea")].map(e => e.value) }));
+const capture = () => page.evaluate(() => ({ url: location.href, inputs: ["mail-original-email", "mail-reply-points", "mail-tone", "mail-language", "mail-subject", "mail-body"].map(id => ({ id, value: document.getElementById(id)?.value ?? null })), draft: [...document.querySelectorAll("section[aria-label='下書きの編集と保存'] textarea")].map(e => e.value) }));
 const start = async () => { await generate().click(); await heading("編集内容を引き継ぎますか？"); await page.getByRole("button", { name: "編集を引き継いで生成", exact: true }).click(); };
 const hold = async (pattern, method, expectedStatus, beforeFetch = false) => {
   let release, reached; const waiting = new Promise(resolve => { release = resolve; }); const ready = new Promise(resolve => { reached = resolve; }); let used = false; const observed = {};
@@ -60,7 +60,7 @@ try {
   await page.goto(origin + "/login"); await page.getByLabel("メールアドレス", { exact: true }).fill("owner@example.test"); await page.getByLabel("パスワード", { exact: true }).fill("local-only-preview-password"); await page.getByRole("button", { name: "ログイン", exact: true }).click(); await heading("プレビュー園長さん");
   await page.goto(origin + "/ai/mail"); await heading("返信の材料を入力"); const gardens = page.getByLabel("利用する園を選択", { exact: false }); await gardens.waitFor(); const options = await gardens.locator("option").evaluateAll(entries => entries.map(e => e.value)); result.gardenId = options[1]; assert.ok(result.gardenId); await gardens.selectOption(result.gardenId);
   await confirm();
-  const initial = { subject: "", body: " \n受付後も保持する合成本文🌱\n  " }; await page.locator("#mail-subject").fill(initial.subject); await page.locator("#mail-body").fill(initial.body);
+  const initial = { subject: "", body: " \n受付後も保持する合成本文🌱\n  " }; await page.getByRole("button", { name: "件名と本文を自分で書く", exact: true }).click(); await page.locator("#mail-subject").fill(initial.subject); await page.locator("#mail-body").fill(initial.body);
   note("initial-manual-values-confirmed", { value: initial });
   if (quota) {
     await start(); await values(initial); await saved(); result.initialRunId = new URL(page.url()).searchParams.get("runId"); const parent = await document(result.initialRunId); result.parentDraftId = parent.id;

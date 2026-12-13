@@ -1,0 +1,102 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import { TEXT_FIELD_LABELS, TEXT_FIELDS } from "../packages/contracts/dist/text-generation.js";
+import { textResultView } from "../packages/contracts/dist/text-run.js";
+import { TextResultBody } from "../apps/client/dist/types/app/text-result/components.js";
+
+const clientRequire = createRequire(new URL("../apps/client/package.json", import.meta.url));
+const { createElement } = clientRequire("react");
+const { renderToStaticMarkup } = clientRequire("react-dom/server");
+
+const render = (featureId, content) => renderToStaticMarkup(createElement(TextResultBody, { featureId, content }));
+const textOf = (html) => html.replace(/<[^>]+>/gu, " ");
+
+const samples = {
+  mail: { subject: "園庭開放の中止について", body: "園庭開放の中止を了解しました。\n振替日は決まってから案内します。" },
+  escaped: { subject: "<b>開放</b> & 中止", body: "a < b & c > d" },
+  seisaku: Object.fromEntries(TEXT_FIELDS.seisaku.map((field) => [field, `製作の${field}`])),
+  youroku: Object.fromEntries(TEXT_FIELDS.youroku.map((field) => [field, `要録の${field}`])),
+};
+
+test("3機能の本文を、機能ごとの見出しと値の組で表示しJSONを出さない", () => {
+  for (const featureId of ["mail", "seisaku", "youroku"]) {
+    const value = samples[featureId];
+    const html = render(featureId, JSON.stringify(value));
+    for (const field of TEXT_FIELDS[featureId]) {
+      assert.match(html, new RegExp(`<dt>${TEXT_FIELD_LABELS[featureId][field]}</dt>`, "u"));
+      assert.ok(textOf(html).includes(value[field]), `${featureId}.${field} の値が出る`);
+    }
+    assert.doesNotMatch(html, /[{}]|&quot;/u, `${featureId} はJSONの記号を出さない`);
+    assert.doesNotMatch(html, new RegExp(TEXT_FIELDS[featureId].map((field) => `>${field}<`).join("|"), "u"), "内部の項目名を見出しにしない");
+  }
+});
+
+test("本文の記号はHTMLとして解釈せず文字として出す", () => {
+  const html = render("mail", JSON.stringify(samples.escaped));
+  assert.ok(html.includes("<dd>&lt;b&gt;開放&lt;/b&gt; &amp; 中止</dd>"));
+  assert.ok(html.includes("<dd>a &lt; b &amp; c &gt; d</dd>"));
+  assert.doesNotMatch(html, /<b>/u);
+});
+
+test("メール返信は件名・本文の順で、改行を保つ欄に出す", () => {
+  const html = render("mail", JSON.stringify({ body: samples.mail.body, subject: samples.mail.subject }));
+  assert.ok(html.indexOf("<dt>件名</dt>") < html.indexOf("<dt>本文</dt>"));
+  assert.ok(html.includes("園庭開放の中止を了解しました。\n振替日"));
+  assert.deepEqual(textResultView("mail", JSON.stringify(samples.mail)), {
+    kind: "sections",
+    sections: [
+      { field: "subject", label: "件名", value: samples.mail.subject },
+      { field: "body", label: "本文", value: samples.mail.body },
+    ],
+  });
+});
+
+test("項目の欠け・余分・壊れたJSON・未知の機能は「表示できない形式です」にし、元の本文を出さない", () => {
+  const cases = [
+    ["mail", JSON.stringify({ subject: "件名だけ" })],
+    ["mail", JSON.stringify({ ...samples.mail, extra: "余分" })],
+    ["mail", JSON.stringify({ subject: 1, body: "数値の件名" })],
+    ["mail", "{\"subject\":"],
+    ["mail", "ただの文字列"],
+    ["youroku", JSON.stringify(samples.mail)],
+    ["nurie", JSON.stringify(samples.mail)],
+    ["unknown-feature", JSON.stringify(samples.mail)],
+  ];
+  for (const [featureId, content] of cases) {
+    assert.deepEqual(textResultView(featureId, content), { kind: "unreadable" }, `${featureId}: ${content}`);
+    const html = render(featureId, content);
+    assert.match(html, /表示できない形式です/u);
+    assert.doesNotMatch(html, /件名だけ|余分|数値の件名|ただの文字列|園庭開放|[{}]|&quot;/u);
+  }
+});
+
+test("各機能の項目名の対応は契約の項目と過不足なく一致し、入力画面と共有する", async () => {
+  for (const featureId of Object.keys(TEXT_FIELDS)) {
+    assert.deepEqual(Object.keys(TEXT_FIELD_LABELS[featureId]), [...TEXT_FIELDS[featureId]]);
+  }
+  assert.deepEqual(Object.values(TEXT_FIELD_LABELS.mail), ["件名", "本文"]);
+  assert.deepEqual(Object.values(TEXT_FIELD_LABELS.seisaku), ["タイトル", "材料", "準備", "手順", "時間", "ねらい", "安全注意", "遊び方", "アレンジ"]);
+  assert.deepEqual(Object.values(TEXT_FIELD_LABELS.youroku), ["文案", "注意点", "修正候補"]);
+  const [mail, seisaku, youroku, editor] = await Promise.all([
+    ...["mail", "seisaku", "youroku"].map((name) => readFile(new URL(`../apps/client/app/${name}-compose/components.tsx`, import.meta.url), "utf8")),
+    readFile(new URL("../apps/client/app/shared-form/persistent-editor.tsx", import.meta.url), "utf8"),
+  ]);
+  assert.match(editor, /TEXT_FIELD_LABELS\[client\.scope\.featureId\]/u);
+  assert.doesNotMatch(editor, /\?\? field\b/u);
+  assert.match(seisaku, /TEXT_FIELD_LABELS\.seisaku\[/u);
+  assert.match(youroku, /TEXT_FIELD_LABELS\.youroku\[/u);
+  assert.doesNotMatch(`${mail}\n${seisaku}\n${youroku}`, /fieldLabels=|OUTPUT_LABELS = \{/u);
+});
+
+test("AI結果の詳細と共有の確認は同じ部品で表示し、参照IDと共有IDを出さない", async () => {
+  const [detail, editor] = await Promise.all([
+    readFile(new URL("../apps/client/app/ai-results/components.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../apps/client/app/shared-form/persistent-editor.tsx", import.meta.url), "utf8"),
+  ]);
+  assert.match(detail, /<TextResultBody featureId=\{run\.featureId\}/u);
+  assert.doesNotMatch(detail, /run\.result\.reference|>\{run\.result\.content\}</u);
+  assert.match(editor, /<TextResultBody featureId=\{client\.scope\.featureId\}/u);
+  assert.doesNotMatch(editor, /\{value\.snapshot\.id\}|>\{value\.snapshot\.content\}<|共有ID/u);
+});

@@ -9,7 +9,7 @@ export default async function gardenSwitchLeave({ page, step, login, seed, joinG
   const user = await seed({ verified: true, garden: OWNED, role: "owner" });
   const joined = joinGarden(user, { garden: JOINED, role: "member" });
   expect(await login(user) === 200, "2つの園に所属する利用者のログインに失敗した");
-  await page.getByText("SIGNED IN", { exact: true }).waitFor();
+  await page.getByText("ログイン中", { exact: true }).waitFor();
 
   const gardenPanel = page.getByRole("region", { name: "所属する園" });
   const gardenSelect = gardenPanel.getByRole("combobox", { name: "利用する園を選択" });
@@ -19,7 +19,7 @@ export default async function gardenSwitchLeave({ page, step, login, seed, joinG
   await gardenSelect.waitFor();
   expect(await gardenSelect.getByRole("option").count() === 2, "所属する2つの園を選べるはず");
   await gardenSelect.selectOption(user.garden.organizationId);
-  await gardenPanel.getByText("owner", { exact: true }).waitFor();
+  await gardenPanel.getByText("園長（管理者）", { exact: true }).waitFor();
   await step("home › 「利用する園を選択」で owner の園", { screen: "home" });
 
   await page.getByRole("navigation").filter({ visible: true }).getByRole("link", { name: "園の管理", exact: true }).click();
@@ -28,7 +28,7 @@ export default async function gardenSwitchLeave({ page, step, login, seed, joinG
   await step("members › owner の園では管理画面", { screen: "members" });
 
   await gardenSelect.selectOption(joined.organizationId);
-  await page.getByRole("alert").filter({ hasText: "園の管理画面はownerまたはadminのみ利用できます。" }).waitFor();
+  await page.getByRole("alert").filter({ hasText: "園の管理画面は園長（管理者）と副管理者のみ利用できます。" }).waitFor();
   expect(await page.getByRole("heading", { name: "メンバーを招待", exact: true }).count() === 0, "member の園では招待の操作を見せないはず");
   await step("members › 「利用する園を選択」で member の園 → 管理画面を見せない", { screen: "members" });
 
@@ -53,7 +53,7 @@ export default async function gardenSwitchLeave({ page, step, login, seed, joinG
   await gardenSelect.selectOption(joined.organizationId);
   await leaveDialog.getByRole("button", { name: "破棄して園を切り替える", exact: true }).click();
   await leaveDialog.waitFor({ state: "hidden" });
-  await gardenPanel.getByText("member", { exact: true }).waitFor();
+  await gardenPanel.getByText("職員", { exact: true }).waitFor();
   await originalEmail.waitFor();
   expect(await originalEmail.inputValue() === "", "破棄して園を切り替えると入力は消えるはず");
   await step("mail › ボタン「破棄して園を切り替える」→ member の園で入力が空", { screen: "mail" });

@@ -2,12 +2,13 @@ import "../mail-compose/styles.css";
 import "../shared-form/styles.css";
 
 import { AppFrame, SessionEntry } from "../app-shell";
+import { ComposeHeading } from "../compose-heading";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
-import { shellGardenStatus, type GardenState } from "../garden-model";
+import type { GardenState } from "../garden-model";
 import { MailComposeForm } from "../mail-compose/components";
-import { mailResultScopeInvalid } from "../mail-compose/generation-model";
+import { mailComposeReturn, mailResultScopeInvalid } from "../mail-compose/generation-model";
 import { useMailGardenChoice } from "../mail-compose/garden-choice";
 import { useLocation, useSearchParams, Link } from "react-router";
 
@@ -43,6 +44,7 @@ export default function Mail() {
   const selectedGardenId = gardenState.kind === "ready" ? gardenState.selectedGardenId : "";
   const runScopeInvalid = mailResultScopeInvalid(gardenState, searchParams);
   const sourceScopeReady = sourceRunId.length > 0 && sourceOrganizationId.length > 0 && selectedGardenId === sourceOrganizationId;
+  const composeReturn = mailComposeReturn(gardenState, searchParams);
   const scopeKey = JSON.stringify([user?.id ?? "", selectedGardenId, sourceRunId, sourceRunId ? sourceOrganizationId : ""]);
 
   function chooseGarden(gardenId: string) {
@@ -63,23 +65,21 @@ export default function Mail() {
 
   return (
     <AppFrame
-      active="runs"
+      active={composeReturn.navigation}
       user={user}
-      gardenStatus={shellGardenStatus(gardens.state)}
+      gardenState={gardens.state}
       onUserAction={session.recordActivity}
     >
       <div className="mail-compose-page">
-        <header className="mail-compose-heading">
-          <Link className="mail-compose-back" to="/runs">← AI結果へ戻る</Link>
-          <p className="eyebrow">MAIL REPLY</p>
-          <h1>メール返信を整える</h1>
-          <p>受信メールと返信の要点を確認し、件名と本文の下書きを整えます。メールは送信しません。</p>
-          <section className="mail-compose-policy" aria-labelledby="mail-policy-title">
-            <p className="step-label">CURRENT LIMITS</p>
-            <h2 id="mail-policy-title">作成した文面は送信前に確認してください</h2>
-            <p className="mail-compose-policy__text">生成できる環境でのみ下書きを作成できます。入力材料と生成前の手動編集は再読み込みで失われます。生成後の下書きは自動保存され、同じ結果から再開できます。</p>
-          </section>
-        </header>
+        <ComposeHeading
+          back={composeReturn.navigation === "runs" ? { destination: "AI結果の詳細", to: composeReturn.to } : { destination: "ホーム" }}
+          title={["メール返信を", "整える"]}
+          lede="受信メールと返信の要点を確認し、件名と本文の下書きを整えます。"
+          notice={{
+            summary: "送信前に文面を確認してください",
+            details: "メールは送信しません。作成した文面は送信前に確認してください。生成できる環境でのみ下書きを作成できます。入力材料と生成前の手動編集は再読み込みで失われます。生成後の下書きは自動保存され、同じ結果から再開できます。",
+          }}
+        />
 
         {runScopeInvalid ? (
           <p className="form-message form-message--error" role="alert">この結果の園を確認できません。所属する園のメール画面から開き直してください。<Link to="/ai/mail">メール入力を開く</Link></p>

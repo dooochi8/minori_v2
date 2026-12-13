@@ -9,6 +9,7 @@
     {
       "id": "home",
       "path": "/",
+      "availability": "always",
       "module": "apps/client/app/routes/home.tsx",
       "title": "ホーム | minori",
       "description": "minoriのAI Appホーム",
@@ -16,17 +17,23 @@
       "recipes": [
         ".agents/skills/verify/features/home-shell.md"
       ],
-      "components": [],
+      "components": [
+        "apps/client/app/home-favorites/components.tsx"
+      ],
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
-        "apps/client/app/garden-selector.tsx"
+        "apps/client/app/consent/components.tsx",
+        "apps/client/app/garden-selector.tsx",
+        "apps/client/app/phrase-text.tsx"
       ],
       "ui": {
         "headings": [
           "おかえりなさい。",
+          "画像の準備",
           "使いたいサポートを選ぶ"
         ],
         "buttons": [
+          "お気に入り",
           "準備中"
         ],
         "labels": [],
@@ -39,6 +46,7 @@
     {
       "id": "login",
       "path": "/login",
+      "availability": "always",
       "module": "apps/client/app/routes/login.tsx",
       "title": "ログイン | minori",
       "description": "minoriへ安全にログインします",
@@ -47,7 +55,12 @@
         ".agents/skills/verify/features/auth.md"
       ],
       "components": [],
-      "sharedComponents": [],
+      "sharedComponents": [
+        "apps/client/app/app-shell.tsx",
+        "apps/client/app/consent/components.tsx",
+        "apps/client/app/phrase-text.tsx",
+        "apps/client/app/two-factor/components.tsx"
+      ],
       "ui": {
         "headings": [
           "ことばを育てる場所へ、 おかえりなさい。",
@@ -58,13 +71,13 @@
         ],
         "buttons": [
           "この端末からログアウト",
-          "すべてのSessionを失効",
+          "すべての端末からログアウト",
           "もう一度確認する"
         ],
         "labels": [
-          "すべての端末からログアウト",
           "パスワード",
-          "メールアドレス"
+          "メールアドレス",
+          "現在のパスワード"
         ],
         "ariaLabels": [],
         "links": [
@@ -77,6 +90,7 @@
     {
       "id": "register",
       "path": "/register",
+      "availability": "always",
       "module": "apps/client/app/routes/register.tsx",
       "title": "アカウント登録 | minori",
       "description": "minoriのメールアドレスとパスワードによるアカウント登録",
@@ -85,10 +99,16 @@
         ".agents/skills/verify/features/auth.md"
       ],
       "components": [],
-      "sharedComponents": [],
+      "sharedComponents": [
+        "apps/client/app/consent/components.tsx",
+        "apps/client/app/phrase-text.tsx"
+      ],
       "ui": {
         "headings": [
           "アカウントを作成",
+          "さん",
+          "ログインしています",
+          "ログイン状態を確認しています…",
           "毎日のことばを、 安心して育てる。"
         ],
         "buttons": [
@@ -97,7 +117,8 @@
         "labels": [
           "お名前",
           "パスワード",
-          "メールアドレス"
+          "メールアドレス",
+          "利用規約とプライバシーポリシー"
         ],
         "ariaLabels": [],
         "links": [
@@ -109,27 +130,38 @@
     {
       "id": "settings",
       "path": "/settings",
+      "availability": "always",
       "module": "apps/client/app/routes/settings.tsx",
       "title": "設定 | minori",
-      "description": "minoriの表示とSessionの設定",
+      "description": "minoriの表示とログイン状態の設定",
       "features": [],
       "recipes": [
         ".agents/skills/verify/features/settings-usage.md"
       ],
-      "components": [],
+      "components": [
+        "apps/client/app/retention/components.tsx"
+      ],
       "sharedComponents": [
-        "apps/client/app/app-shell.tsx"
+        "apps/client/app/app-shell.tsx",
+        "apps/client/app/consent/components.tsx",
+        "apps/client/app/phrase-text.tsx",
+        "apps/client/app/two-factor/components.tsx"
       ],
       "ui": {
         "headings": [
           "プロフィール",
           "ログアウト",
           "園の利用状況",
+          "会話の保持期間",
           "設定",
           "表示テーマ"
         ],
-        "buttons": [],
+        "buttons": [
+          "もう一度取得する",
+          "やめる"
+        ],
         "labels": [
+          "新しい保持期間",
           "表示テーマを選択"
         ],
         "ariaLabels": [],
@@ -141,6 +173,7 @@
     {
       "id": "usage",
       "path": "/usage",
+      "availability": "always",
       "module": "apps/client/app/routes/usage.tsx",
       "title": "利用状況 | minori",
       "description": "園の当月の利用枠と原価の記録",
@@ -148,16 +181,21 @@
       "recipes": [
         ".agents/skills/verify/features/settings-usage.md"
       ],
-      "components": [],
+      "components": [
+        "apps/client/app/usage/record.tsx"
+      ],
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
-        "apps/client/app/garden-selector.tsx"
+        "apps/client/app/back-link.tsx",
+        "apps/client/app/consent/components.tsx",
+        "apps/client/app/garden-selector.tsx",
+        "apps/client/app/phrase-text.tsx"
       ],
       "ui": {
         "headings": [
-          "この月の利用枠の記録はまだありません",
-          "の記録",
-          "原価・予約予算",
+          "この園では今月まだ AI App が使われていません",
+          "原価",
+          "年 月の記録",
           "利用者クレジット",
           "利用状況"
         ],
@@ -168,6 +206,7 @@
         "labels": [],
         "ariaLabels": [],
         "links": [
+          "/",
           "/settings"
         ]
       }
@@ -175,6 +214,7 @@
     {
       "id": "members",
       "path": "/members",
+      "availability": "always",
       "module": "apps/client/app/routes/members.tsx",
       "title": "園の管理 | minori",
       "description": "minoriの園メンバーと招待の管理",
@@ -185,7 +225,10 @@
       "components": [],
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
-        "apps/client/app/garden-selector.tsx"
+        "apps/client/app/consent/components.tsx",
+        "apps/client/app/exports/export-panel.tsx",
+        "apps/client/app/garden-selector.tsx",
+        "apps/client/app/phrase-text.tsx"
       ],
       "ui": {
         "headings": [
@@ -198,17 +241,60 @@
           "もう一度確認する"
         ],
         "labels": [
-          "さんのRole",
+          "さんの役割",
           "招待先メールアドレス",
-          "付与するRole"
+          "付与する役割"
         ],
         "ariaLabels": [],
         "links": []
       }
     },
     {
+      "id": "ops",
+      "path": "/ops",
+      "availability": "always",
+      "module": "apps/client/app/routes/ops.tsx",
+      "title": "ページが見つかりません | minori",
+      "description": null,
+      "features": [],
+      "recipes": [
+        ".agents/skills/verify/features/ops-console.md"
+      ],
+      "components": [
+        "apps/client/app/ops/overview.tsx"
+      ],
+      "sharedComponents": [
+        "apps/client/app/ai-results/components.tsx",
+        "apps/client/app/back-link.tsx",
+        "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/phrase-text.tsx",
+        "apps/client/app/route-fallback.tsx",
+        "apps/client/app/text-result/components.tsx"
+      ],
+      "ui": {
+        "headings": [
+          "エラー分類（ ）",
+          "ユーザーと所属",
+          "運営",
+          "運営画面の情報を取得できません",
+          "園",
+          "監査ログ"
+        ],
+        "buttons": [
+          "もう一度取得する",
+          "最新の情報を取得"
+        ],
+        "labels": [],
+        "ariaLabels": [],
+        "links": [
+          "/"
+        ]
+      }
+    },
+    {
       "id": "invitation",
       "path": "/invitation/:invitationId",
+      "availability": "always",
       "module": "apps/client/app/routes/invitation.tsx",
       "title": "園への招待 | minori",
       "description": "minoriの園への招待を確認",
@@ -218,13 +304,15 @@
       ],
       "components": [],
       "sharedComponents": [
-        "apps/client/app/app-shell.tsx"
+        "apps/client/app/app-shell.tsx",
+        "apps/client/app/consent/components.tsx",
+        "apps/client/app/phrase-text.tsx"
       ],
       "ui": {
         "headings": [
           "園への招待があります",
           "園への招待を確認",
-          "招待Tokenを確認できません"
+          "招待リンクを確認できません"
         ],
         "buttons": [
           "もう一度確認する",
@@ -242,6 +330,7 @@
     {
       "id": "mail",
       "path": "/ai/mail",
+      "availability": "always",
       "module": "apps/client/app/routes/mail.tsx",
       "title": "メール返信 | minori",
       "description": "メール返信の材料入力と手動編集",
@@ -258,12 +347,15 @@
       ],
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/back-link.tsx",
+        "apps/client/app/compose-heading.tsx",
+        "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/phrase-text.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx"
       ],
       "ui": {
         "headings": [
-          "メール返信を整える",
           "確認済みの元出力",
           "件名",
           "件名と本文を編集",
@@ -271,7 +363,6 @@
           "元のAI結果を表示できません",
           "元の結果は現在の園では表示しません",
           "個人情報の確認",
-          "作成した文面は送信前に確認してください",
           "受付済みの返信文面を確認できません",
           "生成した返信文面",
           "入力内容を破棄しますか？",
@@ -286,6 +377,7 @@
           "園情報を再確認する",
           "確認して続ける",
           "確認へ進む",
+          "件名と本文を自分で書く",
           "件名をコピー",
           "元の結果を再取得する",
           "元出力を本文欄へ入れる",
@@ -311,14 +403,15 @@
           "この画面で保持している編集"
         ],
         "links": [
-          "/ai/mail",
-          "/runs"
+          "/",
+          "/ai/mail"
         ]
       }
     },
     {
       "id": "seisaku",
       "path": "/ai/seisaku",
+      "availability": "always",
       "module": "apps/client/app/routes/seisaku.tsx",
       "title": "製作レシピ | minori",
       "description": "製作レシピの材料入力と下書き編集",
@@ -334,19 +427,21 @@
       ],
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/back-link.tsx",
+        "apps/client/app/compose-heading.tsx",
+        "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/phrase-text.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx"
       ],
       "ui": {
         "headings": [
-          "AIの出力は下書きです",
           "レシピを編集",
           "個人情報の確認",
           "受付不明を解除しますか？",
           "生成結果",
           "製作の材料を入力",
           "製作レシピの生成",
-          "製作レシピを整える",
           "入力を確認しました",
           "入力内容を破棄しますか？"
         ],
@@ -369,13 +464,14 @@
         ],
         "ariaLabels": [],
         "links": [
-          "/runs"
+          "/"
         ]
       }
     },
     {
       "id": "nurie",
       "path": "/ai/nurie",
+      "availability": "always",
       "module": "apps/client/app/routes/nurie.tsx",
       "title": "ぬりえ | minori",
       "description": "ぬりえのテーマ入力と確認",
@@ -392,14 +488,18 @@
       "sharedComponents": [
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/back-link.tsx",
+        "apps/client/app/compose-heading.tsx",
+        "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
-        "apps/client/app/image-generation/components.tsx"
+        "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/phrase-text.tsx",
+        "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
         "headings": [
           "ぬりえの生成",
           "ぬりえの題材を入力",
-          "ぬりえを整える",
           "個人情報の確認",
           "入力内容を確認しました",
           "入力内容を破棄しますか？"
@@ -418,6 +518,7 @@
         ],
         "ariaLabels": [],
         "links": [
+          "/",
           "/runs"
         ]
       }
@@ -425,6 +526,7 @@
     {
       "id": "illust",
       "path": "/ai/illust",
+      "availability": "always",
       "module": "apps/client/app/routes/illust.tsx",
       "title": "イラスト | minori",
       "description": "イラストの内容と画風の入力と確認",
@@ -441,14 +543,18 @@
       "sharedComponents": [
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/back-link.tsx",
+        "apps/client/app/compose-heading.tsx",
+        "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
-        "apps/client/app/image-generation/components.tsx"
+        "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/phrase-text.tsx",
+        "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
         "headings": [
           "イラストの生成",
           "イラストの題材を入力",
-          "イラストを整える",
           "個人情報の確認",
           "入力内容を確認しました",
           "入力内容を破棄しますか？",
@@ -468,6 +574,7 @@
         ],
         "ariaLabels": [],
         "links": [
+          "/",
           "/runs"
         ]
       }
@@ -475,6 +582,7 @@
     {
       "id": "youroku",
       "path": "/ai/youroku",
+      "availability": "always",
       "module": "apps/client/app/routes/youroku.tsx",
       "title": "指導要録 | minori",
       "description": "指導要録の文案と校正を下書きとして整える",
@@ -490,7 +598,11 @@
       ],
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/back-link.tsx",
+        "apps/client/app/compose-heading.tsx",
+        "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/phrase-text.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx"
       ],
       "ui": {
@@ -500,8 +612,6 @@
           "個人情報の確認",
           "指導要録の材料を入力",
           "指導要録の生成",
-          "指導要録を整える",
-          "生成前に内容を確認します",
           "入力内容を破棄しますか？",
           "文案と校正を編集"
         ],
@@ -527,13 +637,356 @@
           "受付不明の確認"
         ],
         "links": [
-          "/runs"
+          "/"
         ]
+      }
+    },
+    {
+      "id": "geki",
+      "path": "/ai/geki",
+      "availability": "always",
+      "module": "apps/client/app/routes/geki.tsx",
+      "title": "劇脚本メーカー | minori",
+      "description": "劇脚本の条件入力と台本の下書き編集",
+      "features": [
+        "geki"
+      ],
+      "recipes": [
+        ".agents/skills/verify/features/ai-compose.md"
+      ],
+      "components": [
+        "apps/client/app/geki-compose/components.tsx",
+        "apps/client/app/geki-compose/navigation-guard.tsx",
+        "apps/client/app/geki-compose/recovery-dialog.tsx",
+        "apps/client/app/geki-compose/script-editor.tsx"
+      ],
+      "sharedComponents": [
+        "apps/client/app/app-shell.tsx",
+        "apps/client/app/back-link.tsx",
+        "apps/client/app/compose-heading.tsx",
+        "apps/client/app/consent/components.tsx",
+        "apps/client/app/garden-selector.tsx",
+        "apps/client/app/phrase-text.tsx"
+      ],
+      "ui": {
+        "headings": [
+          "劇の条件を入力",
+          "劇脚本の生成",
+          "個人情報の確認",
+          "受付不明を解除しますか？",
+          "生成結果",
+          "台本を編集",
+          "入力を確認しました",
+          "入力内容を破棄しますか？"
+        ],
+        "buttons": [
+          "このセリフを消す",
+          "この場面を消す",
+          "この役を外す",
+          "セリフを足す",
+          "をコピー",
+          "解除する",
+          "解除せず戻る",
+          "確認して続ける",
+          "確認へ進む",
+          "実行状況を再確認",
+          "受付状況を確認",
+          "受付不明を解除",
+          "場面を足す",
+          "台本全体をコピー",
+          "入力に戻る",
+          "編集を続ける",
+          "役を足す"
+        ],
+        "labels": [
+          "セリフ",
+          "ナレーション",
+          "学年 必須",
+          "子どもの人数 必須 1〜40人。配役の合計をこの人数に合わせます。",
+          "人数",
+          "台本の長さ 必須",
+          "配役の希望 任意",
+          "物語のテーマ 必須 作品名を書いても、原作のセリフや歌詞は写さず独自の展開にします。",
+          "補足 任意",
+          "役の説明",
+          "役名"
+        ],
+        "ariaLabels": [],
+        "links": [
+          "/"
+        ]
+      }
+    },
+    {
+      "id": "image-prep",
+      "path": "/image-prep",
+      "availability": "always",
+      "module": "apps/client/app/routes/image-prep.tsx",
+      "title": "画像を準備 | minori",
+      "description": "画像ファイルの選択とアップロード準備",
+      "features": [],
+      "recipes": [
+        ".agents/skills/verify/features/ai-compose.md"
+      ],
+      "components": [
+        "apps/client/app/file-upload/components.tsx"
+      ],
+      "sharedComponents": [
+        "apps/client/app/app-shell.tsx",
+        "apps/client/app/back-link.tsx",
+        "apps/client/app/consent/components.tsx",
+        "apps/client/app/garden-selector.tsx",
+        "apps/client/app/phrase-text.tsx"
+      ],
+      "ui": {
+        "headings": [
+          "1枚の画像を準備する",
+          "画像を準備する"
+        ],
+        "buttons": [],
+        "labels": [
+          "PNG画像を選ぶ"
+        ],
+        "ariaLabels": [],
+        "links": [
+          "/"
+        ]
+      }
+    },
+    {
+      "id": "runs",
+      "path": "/runs",
+      "availability": "always",
+      "module": "apps/client/app/routes/runs.tsx",
+      "title": "AI結果 | minori",
+      "description": "本人が実行したAI Appの結果履歴",
+      "features": [],
+      "recipes": [
+        ".agents/skills/verify/features/ai-results.md"
+      ],
+      "components": [
+        "apps/client/app/ai-results/history-filters.tsx"
+      ],
+      "sharedComponents": [
+        "apps/client/app/ai-results/components.tsx",
+        "apps/client/app/app-shell.tsx",
+        "apps/client/app/back-link.tsx",
+        "apps/client/app/consent/components.tsx",
+        "apps/client/app/exports/export-panel.tsx",
+        "apps/client/app/garden-selector.tsx",
+        "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/phrase-text.tsx",
+        "apps/client/app/text-result/components.tsx"
+      ],
+      "ui": {
+        "headings": [
+          "AI結果",
+          "最近の実行"
+        ],
+        "buttons": [
+          "もう一度取得する",
+          "絞り込みを解除",
+          "最新の履歴を取得"
+        ],
+        "labels": [
+          "AI App",
+          "開始日",
+          "終了日",
+          "処理状態",
+          "履歴を絞り込む"
+        ],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
+      "id": "run",
+      "path": "/runs/:runId",
+      "availability": "always",
+      "module": "apps/client/app/routes/run.tsx",
+      "title": "AI結果の詳細 | minori",
+      "description": "本人が実行したAI App結果の詳細",
+      "features": [],
+      "recipes": [
+        ".agents/skills/verify/features/ai-results.md"
+      ],
+      "components": [],
+      "sharedComponents": [
+        "apps/client/app/ai-results/components.tsx",
+        "apps/client/app/app-shell.tsx",
+        "apps/client/app/back-link.tsx",
+        "apps/client/app/consent/components.tsx",
+        "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/phrase-text.tsx",
+        "apps/client/app/text-result/components.tsx"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [
+          "もう一度取得する",
+          "園情報を再取得する"
+        ],
+        "labels": [],
+        "ariaLabels": [
+          "対象の園"
+        ],
+        "links": []
+      }
+    },
+    {
+      "id": "shared",
+      "path": "/shared",
+      "availability": "always",
+      "module": "apps/client/app/routes/shared.tsx",
+      "title": "園の共有 | minori",
+      "description": "園内で共有された成果物の一覧",
+      "features": [],
+      "recipes": [
+        ".agents/skills/verify/features/shared-artifacts.md"
+      ],
+      "components": [],
+      "sharedComponents": [
+        "apps/client/app/ai-results/components.tsx",
+        "apps/client/app/app-shell.tsx",
+        "apps/client/app/back-link.tsx",
+        "apps/client/app/consent/components.tsx",
+        "apps/client/app/garden-selector.tsx",
+        "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/phrase-text.tsx",
+        "apps/client/app/shared-artifacts/components.tsx",
+        "apps/client/app/text-result/components.tsx"
+      ],
+      "ui": {
+        "headings": [
+          "園の共有",
+          "共有された成果物"
+        ],
+        "buttons": [
+          "もう一度取得する"
+        ],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
+      "id": "shared-artifact",
+      "path": "/shared/:shareId",
+      "availability": "always",
+      "module": "apps/client/app/routes/shared-artifact.tsx",
+      "title": "共有された成果物 | minori",
+      "description": "園内で共有された成果物の内容",
+      "features": [],
+      "recipes": [
+        ".agents/skills/verify/features/shared-artifacts.md"
+      ],
+      "components": [],
+      "sharedComponents": [
+        "apps/client/app/ai-results/components.tsx",
+        "apps/client/app/app-shell.tsx",
+        "apps/client/app/back-link.tsx",
+        "apps/client/app/consent/components.tsx",
+        "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/phrase-text.tsx",
+        "apps/client/app/shared-artifacts/components.tsx",
+        "apps/client/app/text-result/components.tsx"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [
+          "もう一度取得する",
+          "園情報を再取得する"
+        ],
+        "labels": [],
+        "ariaLabels": [
+          "対象の園"
+        ],
+        "links": []
+      }
+    },
+    {
+      "id": "verify-email",
+      "path": "/verify-email",
+      "availability": "always",
+      "module": "apps/client/app/routes/verify-email.tsx",
+      "title": "メールアドレスの確認 | minori",
+      "description": "minoriの登録メールアドレスを確認します",
+      "features": [],
+      "recipes": [
+        ".agents/skills/verify/features/auth.md"
+      ],
+      "components": [],
+      "sharedComponents": [
+        "apps/client/app/phrase-text.tsx"
+      ],
+      "ui": {
+        "headings": [
+          "メールアドレスを確認",
+          "確認が完了しました"
+        ],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": [
+          "/"
+        ]
+      }
+    },
+    {
+      "id": "legal",
+      "path": "/legal/:document",
+      "availability": "always",
+      "module": "apps/client/app/routes/legal.tsx",
+      "title": "利用規約とプライバシーポリシー | minori",
+      "description": "minoriの利用規約とプライバシーポリシー（仮の文書）",
+      "features": [],
+      "recipes": [
+        ".agents/skills/verify/features/auth.md"
+      ],
+      "components": [],
+      "sharedComponents": [
+        "apps/client/app/phrase-text.tsx"
+      ],
+      "ui": {
+        "headings": [
+          "文書が見つかりません"
+        ],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": [
+          "/"
+        ]
+      }
+    },
+    {
+      "id": "not-found",
+      "path": "/*",
+      "availability": "always",
+      "module": "apps/client/app/routes/not-found.tsx",
+      "title": "ページが見つかりません | minori",
+      "description": null,
+      "features": [],
+      "recipes": [
+        ".agents/skills/verify/features/home-shell.md"
+      ],
+      "components": [],
+      "sharedComponents": [
+        "apps/client/app/phrase-text.tsx",
+        "apps/client/app/route-fallback.tsx"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
       }
     },
     {
       "id": "shared-form",
       "path": "/ai/shared-form",
+      "availability": "development-only",
       "module": "apps/client/app/routes/shared-form.tsx",
       "title": "共通フォーム | minori",
       "description": "フォーム型AIの共通画面。実行と送信はしません。",
@@ -545,7 +998,10 @@
         "apps/client/app/shared-form/components.tsx",
         "apps/client/app/shared-form/version-panel.tsx"
       ],
-      "sharedComponents": [],
+      "sharedComponents": [
+        "apps/client/app/back-link.tsx",
+        "apps/client/app/phrase-text.tsx"
+      ],
       "ui": {
         "headings": [
           "フォームの共通画面",
@@ -566,137 +1022,12 @@
           "版として保存"
         ],
         "labels": [
-          "ownerとadmin",
           "いまの下書き",
           "園の全員",
           "画面確認用の合成結果",
           "共有する範囲",
           "入力"
         ],
-        "ariaLabels": [],
-        "links": [
-          "/"
-        ]
-      }
-    },
-    {
-      "id": "image-prep",
-      "path": "/image-prep",
-      "module": "apps/client/app/routes/image-prep.tsx",
-      "title": "画像を準備 | minori",
-      "description": "画像ファイルの選択とアップロード準備",
-      "features": [],
-      "recipes": [
-        ".agents/skills/verify/features/ai-compose.md"
-      ],
-      "components": [
-        "apps/client/app/file-upload/components.tsx"
-      ],
-      "sharedComponents": [
-        "apps/client/app/app-shell.tsx",
-        "apps/client/app/garden-selector.tsx"
-      ],
-      "ui": {
-        "headings": [
-          "1枚の画像を準備する",
-          "画像を準備する"
-        ],
-        "buttons": [],
-        "labels": [
-          "PNG画像を選ぶ"
-        ],
-        "ariaLabels": [],
-        "links": [
-          "/"
-        ]
-      }
-    },
-    {
-      "id": "runs",
-      "path": "/runs",
-      "module": "apps/client/app/routes/runs.tsx",
-      "title": "AI結果 | minori",
-      "description": "本人が実行したAI Appの結果履歴",
-      "features": [],
-      "recipes": [
-        ".agents/skills/verify/features/ai-results.md"
-      ],
-      "components": [
-        "apps/client/app/ai-results/history-filters.tsx"
-      ],
-      "sharedComponents": [
-        "apps/client/app/ai-results/components.tsx",
-        "apps/client/app/app-shell.tsx",
-        "apps/client/app/garden-selector.tsx",
-        "apps/client/app/image-generation/components.tsx"
-      ],
-      "ui": {
-        "headings": [
-          "AI結果",
-          "最近の実行"
-        ],
-        "buttons": [
-          "もう一度取得する",
-          "絞り込みを解除",
-          "最新の履歴を取得"
-        ],
-        "labels": [
-          "AI App",
-          "処理状態",
-          "履歴を絞り込む"
-        ],
-        "ariaLabels": [],
-        "links": []
-      }
-    },
-    {
-      "id": "run",
-      "path": "/runs/:runId",
-      "module": "apps/client/app/routes/run.tsx",
-      "title": "AI結果の詳細 | minori",
-      "description": "本人が実行したAI App結果の詳細",
-      "features": [],
-      "recipes": [
-        ".agents/skills/verify/features/ai-results.md"
-      ],
-      "components": [],
-      "sharedComponents": [
-        "apps/client/app/ai-results/components.tsx",
-        "apps/client/app/app-shell.tsx",
-        "apps/client/app/image-generation/components.tsx"
-      ],
-      "ui": {
-        "headings": [],
-        "buttons": [
-          "もう一度取得する",
-          "園情報を再取得する"
-        ],
-        "labels": [],
-        "ariaLabels": [
-          "対象の園"
-        ],
-        "links": []
-      }
-    },
-    {
-      "id": "verify-email",
-      "path": "/verify-email",
-      "module": "apps/client/app/routes/verify-email.tsx",
-      "title": "メールアドレスの確認 | minori",
-      "description": "minoriの登録メールアドレスを確認します",
-      "features": [],
-      "recipes": [
-        ".agents/skills/verify/features/auth.md"
-      ],
-      "components": [],
-      "sharedComponents": [],
-      "ui": {
-        "headings": [
-          "メールアドレスを確認",
-          "確認が完了しました"
-        ],
-        "buttons": [],
-        "labels": [],
         "ariaLabels": [],
         "links": [
           "/"
@@ -714,11 +1045,16 @@
         },
         {
           "label": "園の管理",
-          "to": "/members"
+          "to": "/members",
+          "audience": "園長・副管理者のみ"
         },
         {
           "label": "AI結果",
           "to": "/runs"
+        },
+        {
+          "label": "園の共有",
+          "to": "/shared"
         },
         {
           "label": "設定",
@@ -735,11 +1071,16 @@
         },
         {
           "label": "園の管理",
-          "to": "/members"
+          "to": "/members",
+          "audience": "園長・副管理者のみ"
         },
         {
           "label": "AI結果",
           "to": "/runs"
+        },
+        {
+          "label": "園の共有",
+          "to": "/shared"
         },
         {
           "label": "設定",
@@ -754,8 +1095,11 @@
       "usedBy": [
         "illust",
         "nurie",
+        "ops",
         "run",
-        "runs"
+        "runs",
+        "shared",
+        "shared-artifact"
       ],
       "ui": {
         "headings": [
@@ -767,6 +1111,7 @@
           "AI実行履歴"
         ],
         "links": [
+          "/",
           "/runs"
         ]
       }
@@ -774,10 +1119,12 @@
     {
       "module": "apps/client/app/app-shell.tsx",
       "usedBy": [
+        "geki",
         "home",
         "illust",
         "image-prep",
         "invitation",
+        "login",
         "mail",
         "members",
         "nurie",
@@ -785,6 +1132,8 @@
         "runs",
         "seisaku",
         "settings",
+        "shared",
+        "shared-artifact",
         "usage",
         "youroku"
       ],
@@ -811,13 +1160,113 @@
           "/members",
           "/register",
           "/runs",
-          "/settings"
+          "/settings",
+          "/shared"
         ]
+      }
+    },
+    {
+      "module": "apps/client/app/back-link.tsx",
+      "usedBy": [
+        "geki",
+        "illust",
+        "image-prep",
+        "mail",
+        "nurie",
+        "ops",
+        "run",
+        "runs",
+        "seisaku",
+        "shared",
+        "shared-artifact",
+        "shared-form",
+        "usage",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/compose-heading.tsx",
+      "usedBy": [
+        "geki",
+        "illust",
+        "mail",
+        "nurie",
+        "seisaku",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/consent/components.tsx",
+      "usedBy": [
+        "geki",
+        "home",
+        "illust",
+        "image-prep",
+        "invitation",
+        "login",
+        "mail",
+        "members",
+        "nurie",
+        "register",
+        "run",
+        "runs",
+        "seisaku",
+        "settings",
+        "shared",
+        "shared-artifact",
+        "usage",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [
+          "利用規約とプライバシー",
+          "利用規約とプライバシーポリシーへの同意"
+        ],
+        "buttons": [
+          "やめる",
+          "撤回してログアウト"
+        ],
+        "labels": [],
+        "ariaLabels": [],
+        "links": [
+          "/"
+        ]
+      }
+    },
+    {
+      "module": "apps/client/app/exports/export-panel.tsx",
+      "usedBy": [
+        "members",
+        "runs"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [
+          "ファイルの形式"
+        ],
+        "ariaLabels": [],
+        "links": []
       }
     },
     {
       "module": "apps/client/app/garden-selector.tsx",
       "usedBy": [
+        "geki",
         "home",
         "illust",
         "image-prep",
@@ -826,6 +1275,7 @@
         "nurie",
         "runs",
         "seisaku",
+        "shared",
         "usage",
         "youroku"
       ],
@@ -839,7 +1289,9 @@
         "labels": [
           "利用する園を選択"
         ],
-        "ariaLabels": [],
+        "ariaLabels": [
+          "所属する園"
+        ],
         "links": []
       }
     },
@@ -848,8 +1300,11 @@
       "usedBy": [
         "illust",
         "nurie",
+        "ops",
         "run",
-        "runs"
+        "runs",
+        "shared",
+        "shared-artifact"
       ],
       "ui": {
         "headings": [],
@@ -859,6 +1314,84 @@
         "labels": [],
         "ariaLabels": [],
         "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/phrase-text.tsx",
+      "usedBy": [
+        "geki",
+        "home",
+        "illust",
+        "image-prep",
+        "invitation",
+        "legal",
+        "login",
+        "mail",
+        "members",
+        "not-found",
+        "nurie",
+        "ops",
+        "register",
+        "run",
+        "runs",
+        "seisaku",
+        "settings",
+        "shared",
+        "shared-artifact",
+        "shared-form",
+        "usage",
+        "verify-email",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/route-fallback.tsx",
+      "usedBy": [
+        "not-found",
+        "ops"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": [
+          "/"
+        ]
+      }
+    },
+    {
+      "module": "apps/client/app/shared-artifacts/components.tsx",
+      "usedBy": [
+        "shared",
+        "shared-artifact"
+      ],
+      "ui": {
+        "headings": [
+          "共有された内容",
+          "共有の解除"
+        ],
+        "buttons": [
+          "すべてコピー",
+          "やめる",
+          "をコピー",
+          "共有を解除"
+        ],
+        "labels": [],
+        "ariaLabels": [
+          "コピー",
+          "園の共有一覧"
+        ],
+        "links": [
+          "/shared"
+        ]
       }
     },
     {
@@ -889,6 +1422,52 @@
           "下書きの編集と保存",
           "共有snapshot",
           "再読込前の未保存の編集"
+        ],
+        "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/text-result/components.tsx",
+      "usedBy": [
+        "illust",
+        "nurie",
+        "ops",
+        "run",
+        "runs",
+        "shared",
+        "shared-artifact"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/two-factor/components.tsx",
+      "usedBy": [
+        "login",
+        "settings"
+      ],
+      "ui": {
+        "headings": [
+          "2段階認証"
+        ],
+        "buttons": [
+          "メールアドレスの入力に戻る",
+          "もう一度取得する",
+          "やめる"
+        ],
+        "labels": [
+          "回復コード（例: abcde-12345）",
+          "現在のパスワード",
+          "認証アプリの6桁のコード"
+        ],
+        "ariaLabels": [
+          "回復コード",
+          "設定キー"
         ],
         "links": []
       }
@@ -942,6 +1521,14 @@
       "uiType": "form",
       "runnable": false,
       "screen": "youroku"
+    },
+    {
+      "featureId": "geki",
+      "name": "劇脚本メーカー",
+      "route": "/ai/geki",
+      "uiType": "form",
+      "runnable": false,
+      "screen": "geki"
     }
   ],
   "recipes": [
@@ -955,6 +1542,7 @@
         "nurie",
         "illust",
         "youroku",
+        "geki",
         "shared-form",
         "image-prep"
       ]
@@ -971,11 +1559,12 @@
     {
       "file": ".agents/skills/verify/features/auth.md",
       "feature": "auth",
-      "title": "認証（登録・メール確認・ログイン）",
+      "title": "認証（登録・メール確認・ログイン・規約同意）",
       "screens": [
         "login",
         "register",
-        "verify-email"
+        "verify-email",
+        "legal"
       ]
     },
     {
@@ -992,7 +1581,16 @@
       "feature": "home-shell",
       "title": "ホームとアプリの枠",
       "screens": [
-        "home"
+        "home",
+        "not-found"
+      ]
+    },
+    {
+      "file": ".agents/skills/verify/features/ops-console.md",
+      "feature": "ops-console",
+      "title": "運営画面",
+      "screens": [
+        "ops"
       ]
     },
     {
@@ -1002,6 +1600,15 @@
       "screens": [
         "settings",
         "usage"
+      ]
+    },
+    {
+      "file": ".agents/skills/verify/features/shared-artifacts.md",
+      "feature": "shared-artifacts",
+      "title": "園の共有（一覧と詳細）",
+      "screens": [
+        "shared",
+        "shared-artifact"
       ]
     }
   ],

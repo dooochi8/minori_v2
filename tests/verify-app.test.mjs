@@ -8,10 +8,13 @@ import { pathToFileURL } from "node:url";
 
 import { loadDevelopmentConfig } from "../scripts/cloudflare-dev.mjs";
 import {
+  AUTH_RATE_LIMIT_RESET,
   DEFAULT_PORTS,
   OUTBOX_KINDS,
   ROLES,
   SYNTHETIC_FEATURES,
+  accountQuery,
+  normalizeEmail,
   doctorChecks,
   evidenceUrl,
   loadPlaywright,
@@ -33,10 +36,12 @@ import {
   wranglerCommand,
   runPaths,
   scenariosDirectory,
+  membershipStatements,
   seedStatements,
   summarizeVerifyLog,
   syntheticEntrySource,
   verifySteps,
+  aiEnvVars,
 } from "../scripts/verify-app.mjs";
 import { smokeTargets } from "../.agents/skills/verify/scenarios/screens-smoke.mjs";
 
@@ -103,6 +108,15 @@ test("前提データのSQLは値をエスケープし、未知の役割を拒�
   assert.deepEqual(ROLES, ["owner", "admin", "member"]);
 });
 
+test("既存の園へ所属を足すSQLは園を作らず、値をエスケープして未知の役割を拒否する", () => {
+  const statements = membershipStatements({ email: "o'neil@example.invalid", role: "member", organizationId: "org-'1", memberId: "mem-2", now: 2 });
+  assert.equal(statements.length, 2);
+  assert.ok(statements[0].startsWith("INSERT INTO member ") && statements[1].startsWith("INSERT INTO membership_states "));
+  assert.ok(statements.every((statement) => statement.includes("'org-''1'") && statement.includes("'o''neil@example.invalid'")));
+  assert.ok(!statements.some((statement) => statement.includes("INSERT INTO organization")));
+  assert.throws(() => membershipStatements({ email: "a", role: "root", organizationId: "org", memberId: "m", now: 1 }), /owner \/ admin \/ member/u);
+});
+
 test("cleanup 済みの run は doctor が操作対象として認めない", async () => {
   const results = await doctorChecks({
     runId: "r1",
@@ -162,8 +176,8 @@ test("スモークはパラメータ付きの画面を開かない", async () =>
   const map = JSON.parse(await readFile(path.join(repositoryRoot, "docs/harness/feature-map.json"), "utf8"));
   const targets = smokeTargets(map);
   assert.ok(targets.length > 0);
-  assert.equal(targets.some((screen) => screen.path.includes(":")), false);
-  assert.equal(targets.length, map.screens.filter((screen) => !screen.path.includes(":")).length);
+  assert.equal(targets.some((screen) => /[:*]/u.test(screen.path)), false);
+  assert.equal(targets.length, map.screens.filter((screen) => !/[:*]/u.test(screen.path)).length);
 });
 
 test("launch は run.json を書いてから設定と秘密値を作り、その後の失敗はすべて cleanup で片付ける", async () => {
@@ -207,7 +221,27 @@ test("合成モードの入口は構文が正しく、外部へ送らず、受�
   assert.match(source, /verify-app-synthetic/u);
   assert.doesNotMatch(source, /\bfetch\(\s*["'`]http/u);
   assert.doesNotMatch(source, /API_KEY|SECRET|process\.env/u);
-  assert.deepEqual(SYNTHETIC_FEATURES, ["mail", "seisaku", "youroku"]);
+  assert.deepEqual(SYNTHETIC_FEATURES, ["mail", "seisaku", "youroku", "geki", "nurie", "illust"]);
+});
+
+test("seed の確認は宛先をエスケープして利用者の件数を数える", () => {
+  assert.equal(accountQuery("o'neil@example.invalid"), "SELECT COUNT(*) AS accounts FROM user WHERE email = 'o''neil@example.invalid';");
+});
+
+test("seed のメールは API と同じく前後の空白を除いて小文字にそろえ、値のない指定を拒否する", () => {
+  assert.equal(normalizeEmail(" Foo@Example.Invalid "), "foo@example.invalid");
+  assert.throws(() => normalizeEmail(true), /--email/u);
+  assert.throws(() => normalizeEmail("  "), /--email/u);
+});
+
+test("シナリオ前の初期化は、マイグレーションが作る登録の回数表を空にする", async () => {
+  const [, table] = /^DELETE FROM (\w+);$/u.exec(AUTH_RATE_LIMIT_RESET) ?? [];
+  const directory = path.join(repositoryRoot, "packages/db/drizzle");
+  const migrations = await Promise.all((await readdir(directory)).filter((file) => file.endsWith(".sql")).sort().map((file) => readFile(path.join(directory, file), "utf8")));
+  const schema = migrations.join("\n");
+  assert.match(schema, new RegExp(`CREATE TABLE [\`"]?${table}[\`"]? `, "u"));
+  assert.doesNotMatch(schema, new RegExp(`(DROP TABLE|RENAME TO) [\`"]?${table}[\`"]?`, "u"));
+  assert.equal(table, "auth_rate_limit_counters");
 });
 
 test("受信箱の読み取りは種類を限定し、宛先をエスケープして最新の1件だけを返す", () => {
@@ -237,7 +271,7 @@ test("証跡のURLは確認Tokenを残さない", () => {
 });
 
 test("合成モードが必要なシナリオは、通常の run では理由を示して止まる", async () => {
-  for (const name of ["auth-verify-email", "garden-invitation-accept", "garden-invitation-manage", "ai-mail-generate", "ai-mail-regenerate", "ai-mail-source-import", "ai-seisaku-regenerate", "ai-youroku-regenerate"]) {
+  for (const name of ["auth-verify-email", "garden-invitation-accept", "garden-invitation-manage", "ai-mail-generate", "ai-mail-regenerate", "ai-mail-source-import", "ai-seisaku-regenerate", "ai-youroku-regenerate", "ai-geki-generate"]) {
     const scenario = await import(pathToFileURL(path.join(repositoryRoot, scenariosDirectory, `${name}.mjs`)).href);
     await assert.rejects(
       scenario.default({ run: { synthetic: false, seeded: [] }, expect: (condition, message) => { if (!condition) throw new Error(message); } }),
@@ -570,4 +604,19 @@ test("suite はシナリオのディレクトリにある全シナリオを名�
   assert.deepEqual(names, [...names].sort());
   for (const name of ["ai-mail-generate", "auth-verify-email", "garden-invitation-accept", "screens-smoke"]) assert.ok(names.includes(name), name);
   assert.deepEqual({ ...SUITE_OWNER }, { verified: true, garden: "検証ひまわり園", role: "owner" });
+});
+
+test("--ai-env は呼び出し元のAI受付設定だけをAPIの vars へ渡し、足りないときは起動しない", async () => {
+  const config = JSON.stringify({ mail: { providerId: "synthetic" } });
+  const aiVars = aiEnvVars({ AI_PUBLISHED_FEATURES: "mail", AI_FEATURE_CONFIG: config, OTHER: "x" });
+  assert.deepEqual(aiVars, { AI_PUBLISHED_FEATURES: "mail", AI_FEATURE_CONFIG: config });
+  const local = localApiConfig(await loadDevelopmentConfig(), { webOrigin: "http://localhost:15174", assetsDirectory: "/tmp/assets", aiVars, root: "/repo" });
+  assert.equal(local.main, "/repo/apps/api/src/index.ts");
+  assert.equal(local.env.development.vars.AI_PUBLISHED_FEATURES, "mail");
+  assert.equal(local.env.development.vars.AI_FEATURE_CONFIG, config);
+  const closed = localApiConfig(await loadDevelopmentConfig(), { webOrigin: "http://localhost:15174", assetsDirectory: "/tmp/assets", root: "/repo" });
+  assert.equal("AI_PUBLISHED_FEATURES" in closed.env.development.vars, false);
+  for (const environment of [{ AI_PUBLISHED_FEATURES: "mail" }, { AI_PUBLISHED_FEATURES: "", AI_FEATURE_CONFIG: config }]) {
+    assert.throws(() => aiEnvVars(environment), /--ai-env/u);
+  }
 });

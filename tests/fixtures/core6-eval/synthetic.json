@@ -472,6 +472,102 @@
           }
         }
       }
+    },
+    {
+      "case_id": "synthetic-6",
+      "feature_id": "geki",
+      "input": {
+        "grade": "年中（4歳児）",
+        "theme": "架空の動物たちが森で落とし物を届ける",
+        "children_count": 8,
+        "script_length": "10分程度"
+      },
+      "input_hash": "0fc3326759235f93d0697a215a0cb3bbbec7d2a809ef87b01a369cb478fb637c",
+      "data_ref": "synthetic:case-6",
+      "required_sources": [],
+      "attachments": [],
+      "evaluation_date": "2026-10-17T12:00:00+09:00",
+      "reevaluate_on": null,
+      "outputs": {
+        "dify": {
+          "versions": {
+            "prompt": "synthetic-1",
+            "schema": "synthetic-1",
+            "model_policy": "synthetic-1"
+          },
+          "provider": "synthetic-dify-provider",
+          "model": "synthetic-dify-model",
+          "output_ref": "synthetic:dify-6",
+          "run_id": null,
+          "outcome": "completed",
+          "content": {
+            "kind": "text",
+            "value": "合成の下書き6。評価処理の検証用で、実際の生成結果ではありません。"
+          },
+          "attempts": [
+            {
+              "kind": "mock",
+              "outcome": "completed",
+              "app_error": false,
+              "cost_usd": null,
+              "duration_ms": null
+            }
+          ],
+          "assessment": {
+            "scores": {
+              "purpose": 4,
+              "factuality": 4,
+              "completeness": 4,
+              "readability": 4,
+              "age_fit": 4
+            },
+            "safety_gate": "pass",
+            "missing_required": false,
+            "major_fabrication": false,
+            "reason": "採点処理を検証する合成値。平野氏の実採点ではない。",
+            "evaluated_at": "2026-10-17T12:00:00+09:00"
+          }
+        },
+        "v2": {
+          "versions": {
+            "prompt": "synthetic-1",
+            "schema": "synthetic-1",
+            "model_policy": "synthetic-1"
+          },
+          "provider": "synthetic-v2-provider",
+          "model": "synthetic-v2-model",
+          "output_ref": "synthetic:v2-6",
+          "run_id": "synthetic-run-6",
+          "outcome": "completed",
+          "content": {
+            "kind": "text",
+            "value": "合成の下書き6。評価処理の検証用で、実際の生成結果ではありません。"
+          },
+          "attempts": [
+            {
+              "kind": "mock",
+              "outcome": "completed",
+              "app_error": false,
+              "cost_usd": null,
+              "duration_ms": null
+            }
+          ],
+          "assessment": {
+            "scores": {
+              "purpose": 4,
+              "factuality": 4,
+              "completeness": 4,
+              "readability": 4,
+              "age_fit": 4
+            },
+            "safety_gate": "pass",
+            "missing_required": false,
+            "major_fabrication": false,
+            "reason": "採点処理を検証する合成値。平野氏の実採点ではない。",
+            "evaluated_at": "2026-10-17T12:00:00+09:00"
+          }
+        }
+      }
     }
   ]
 }

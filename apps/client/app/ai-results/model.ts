@@ -33,8 +33,59 @@ export const AI_RUN_FEATURE_IDS = [
   "nurie",
   "illust",
   "youroku",
+  "geki",
 ] as const;
 export type AiRunFeatureId = (typeof AI_RUN_FEATURE_IDS)[number];
+
+export interface AiRunHistoryFilter {
+  readonly feature: AiRunFeatureId | null;
+  readonly from: string | null;
+  readonly to: string | null;
+}
+
+export const NO_AI_RUN_HISTORY_FILTER: AiRunHistoryFilter = { feature: null, from: null, to: null };
+
+export function hasAiRunHistoryFilter(filter: AiRunHistoryFilter): boolean {
+  return filter.feature !== null || filter.from !== null || filter.to !== null;
+}
+
+export const AI_RUN_HISTORY_EARLIEST_DATE = "2000-01-01";
+
+function isHistoryDate(value: string | null): boolean {
+  if (value === null) return true;
+  if (!/^\d{4}-\d{2}-\d{2}$/u.test(value) || value < AI_RUN_HISTORY_EARLIEST_DATE) return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function jstDayStartUtc(date: string, dayOffset: number): string {
+  return new Date(Date.parse(`${date}T00:00:00.000Z`) + dayOffset * DAY_MS - JST_OFFSET_MS).toISOString();
+}
+
+export interface AiRunHistoryQuery {
+  readonly feature: AiRunFeatureId | null;
+  readonly from: string | null;
+  readonly to: string | null;
+}
+
+export function toAiRunHistoryQuery(filter: AiRunHistoryFilter): AiRunHistoryQuery {
+  return {
+    feature: filter.feature,
+    from: filter.from === null ? null : jstDayStartUtc(filter.from, 0),
+    to: filter.to === null ? null : jstDayStartUtc(filter.to, 1),
+  };
+}
+
+export function isAiRunHistoryPeriodValid(filter: AiRunHistoryFilter): boolean {
+  return (
+    isHistoryDate(filter.from) &&
+    isHistoryDate(filter.to) &&
+    (filter.from === null || filter.to === null || filter.from <= filter.to)
+  );
+}
 
 export const AI_RUN_STATUSES = [
   "queued",
@@ -45,6 +96,12 @@ export const AI_RUN_STATUSES = [
   "cancelled",
 ] as const;
 export type AiRunStatus = (typeof AI_RUN_STATUSES)[number];
+
+export type AiRunTerminalStatus = "succeeded" | "failed" | "cancelled";
+
+export function isTerminalAiRunStatus(status: AiRunStatus): status is AiRunTerminalStatus {
+  return status === "succeeded" || status === "failed" || status === "cancelled";
+}
 
 export const AI_RUN_SETTLEMENT_STATUSES = [
   "not_started",
@@ -413,9 +470,10 @@ export async function fetchAiRunHistory(
   request: AiRunRequest = fetch,
   organizationId: string,
   userId: string,
-  cursor?: string | null,
+  query: { readonly filter?: AiRunHistoryFilter; readonly cursor?: string | null } = {},
   signal?: AbortSignal,
 ): Promise<AiRunHistoryFetchResult> {
+  const { filter = NO_AI_RUN_HISTORY_FILTER, cursor = null } = query;
   if (!isIdentifier(organizationId) || !isIdentifier(userId)) {
     return { kind: "identity_unavailable" };
   }
@@ -424,7 +482,10 @@ export async function fetchAiRunHistory(
     "http://minori.invalid",
   );
   url.searchParams.set("limit", String(AI_RUN_HISTORY_LIMIT));
-  if (cursor !== undefined && cursor !== null) url.searchParams.set("cursor", cursor);
+  for (const [name, value] of Object.entries(toAiRunHistoryQuery(filter))) {
+    if (value !== null) url.searchParams.set(name, value);
+  }
+  if (cursor !== null) url.searchParams.set("cursor", cursor);
   try {
     const response = await request(`${url.pathname}${url.search}`, {
       method: "GET",
@@ -542,7 +603,7 @@ async function consumeSse(
         }
         lastSequence = event.sequence;
         onEvent?.(event);
-        if (event.status === "succeeded" || event.status === "failed" || event.status === "cancelled") {
+        if (isTerminalAiRunStatus(event.status)) {
           return { kind: "terminal", lastSequence };
         }
         separator = buffer.indexOf("\n\n");

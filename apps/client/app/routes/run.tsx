@@ -1,12 +1,14 @@
+import "../text-result/styles.css";
 import "../ai-results/results.css";
 
 import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
-import { shellGardenStatus } from "../garden-model";
-import { AiResultMessage, RunDetailView } from "../ai-results/components";
-import { useAiRunDetail } from "../ai-results/hooks";
+import { AiResultMessage, RunDetailHeading, RunDetailView } from "../ai-results/components";
+import { resolveRunDetailGarden } from "../ai-results/detail-garden";
+import { useAiRunDetail, type AiRunPageError } from "../ai-results/hooks";
 import { useParams, useSearchParams } from "react-router";
+import { ROLE_LABELS } from "../role-labels";
 
 export function meta() {
   return [
@@ -15,15 +17,24 @@ export function meta() {
   ];
 }
 
-function detailErrorTitle(reason: string): string {
-  switch (reason) {
-    case "unauthorized": return "Sessionの有効期限が切れています";
-    case "forbidden": return "このAI結果を表示する権限がありません";
-    case "not_found": return "AI結果が見つかりません";
-    case "unavailable": return "AI結果に接続できません";
-    case "identity_mismatch": return "現在のSessionと結果の主体が一致しません";
-    default: return "AI結果を表示できません";
-  }
+const DETAIL_ERROR_COPY = {
+  unauthorized: { title: "ログインの有効期限が切れています", hint: "もう一度ログインすると確認できます。", retry: false },
+  forbidden: { title: "このAI結果を見る権限がありません", hint: "自分が実行したAI結果だけを表示できます。", retry: false },
+  not_found: { title: "AI結果が見つかりません", hint: "一覧から選び直してください。", retry: false },
+  unavailable: { title: "AI結果に接続できません", hint: "接続を確認して、もう一度お試しください。", retry: true },
+  identity_mismatch: { title: "現在の園・アカウントとこの結果が一致しません", hint: "ログインし直してから、一覧から開いてください。", retry: false },
+  identity_unavailable: { title: "ログイン中のアカウントを確認できません", hint: "接続を確認して、もう一度お試しください。", retry: true },
+  invalid: { title: "AI結果を表示できません", hint: "接続を確認して、もう一度お試しください。", retry: true },
+} as const satisfies Record<AiRunPageError, { readonly title: string; readonly hint: string; readonly retry: boolean }>;
+
+function DetailErrorMessage({ reason, onRetry }: { readonly reason: AiRunPageError; readonly onRetry: () => void }) {
+  const copy = DETAIL_ERROR_COPY[reason];
+  return (
+    <AiResultMessage title={copy.title} tone="error">
+      <span>{copy.hint}</span>
+      {copy.retry ? <button className="secondary-button" type="button" onClick={onRetry}>もう一度取得する</button> : null}
+    </AiResultMessage>
+  );
 }
 
 export default function Run() {
@@ -37,16 +48,14 @@ export default function Run() {
   const [searchParams] = useSearchParams();
   const requestedOrganizationId = searchParams.get("organizationId") ?? "";
   const userId = session.state.kind === "authenticated" ? session.state.session.user.id : "";
-  const organizationIsMember = gardens.state.kind === "ready" && gardens.state.gardens.some(
-    (garden) => garden.id === requestedOrganizationId,
-  );
-  const targetGarden = gardens.state.kind === "ready"
-    ? gardens.state.gardens.find((garden) => garden.id === requestedOrganizationId)
-    : undefined;
+  const detailGarden = gardens.state.kind === "ready"
+    ? resolveRunDetailGarden(gardens.state.gardens, requestedOrganizationId)
+    : null;
+  const targetGarden = detailGarden?.kind === "member" ? detailGarden.garden : null;
   const detail = useAiRunDetail({
-    enabled: session.state.kind === "authenticated" && organizationIsMember,
+    enabled: session.state.kind === "authenticated" && targetGarden !== null,
     runId,
-    organizationId: requestedOrganizationId,
+    organizationId: targetGarden?.id ?? "",
     userId,
     onUnauthorized: session.refresh,
   });
@@ -55,23 +64,30 @@ export default function Run() {
     return <SessionEntry state={session.state} refresh={session.refresh} />;
   }
 
+  const gardenContext = targetGarden ? (
+    <section className="ai-results-detail-context" aria-label="対象の園">
+      <p className="step-label">対象の園</p>
+      <strong>{targetGarden.name}</strong>
+      <span>{ROLE_LABELS[targetGarden.role]} · 現在の所属を確認済み</span>
+    </section>
+  ) : null;
+
   return (
     <AppFrame
       active="runs"
       user={session.state.session.user}
-      gardenStatus={shellGardenStatus(gardens.state)}
+      gardenState={gardens.state}
       onUserAction={session.recordActivity}
     >
       <div className="ai-results-page">
-        {targetGarden ? (
-          <section className="ai-results-detail-context" aria-label="対象の園">
-            <p className="step-label">GARDEN CONTEXT</p>
-            <strong>{targetGarden.name}</strong>
-            <span>{targetGarden.role} · 現在の所属を確認済み</span>
-          </section>
-        ) : null}
+        {targetGarden !== null && detail.state.kind === "ready" ? null : (
+          <>
+            <RunDetailHeading title="AI結果の詳細" />
+            {gardenContext}
+          </>
+        )}
         {gardens.state.kind === "loading" ? (
-          <AiResultMessage title="園のSessionを確認しています…" />
+          <AiResultMessage title="園の情報を確認しています…" />
         ) : gardens.state.kind === "failed" ? (
           <AiResultMessage title="園情報を確認できません" tone="error">
             <span>接続を確認して、もう一度お試しください。</span>
@@ -81,23 +97,25 @@ export default function Run() {
           <AiResultMessage title="所属している園がありません" tone="error">現在所属している園のAI結果だけを表示できます。</AiResultMessage>
         ) : gardens.state.kind === "unconnected" ? (
           <AiResultMessage title="園情報の接続準備中です">現在はAI結果を確認できません。</AiResultMessage>
-        ) : !requestedOrganizationId ? (
-          <AiResultMessage title="表示する園を確認できません" tone="error">
-            履歴画面からAI結果を選択してください。
+        ) : detailGarden?.kind === "unspecified" ? (
+          <AiResultMessage title="どの園のAI結果か分かりません" tone="error">
+            AI結果の一覧から、見たい結果を選び直してください。
           </AiResultMessage>
-        ) : !organizationIsMember ? (
-          <AiResultMessage title="この園のAI結果を表示できません" tone="error">
+        ) : detailGarden?.kind === "not_member" ? (
+          <AiResultMessage title="この園のAI結果は表示できません" tone="error">
             現在所属している園の結果だけを表示できます。
           </AiResultMessage>
         ) : detail.state.kind === "loading" ? (
           <AiResultMessage title="AI結果を読み込んでいます…" />
         ) : detail.state.kind === "error" ? (
-          <AiResultMessage title={detailErrorTitle(detail.state.reason)} tone="error">
-            <span>{detail.state.reason === "not_found" ? "履歴から選び直してください。" : "接続を確認して、もう一度お試しください。"}</span>
-            {detail.state.reason !== "not_found" ? <button className="secondary-button" type="button" onClick={detail.refresh}>もう一度取得する</button> : null}
-          </AiResultMessage>
+          <DetailErrorMessage reason={detail.state.reason} onRetry={detail.refresh} />
         ) : (
-          <RunDetailView run={detail.state.run} observing={detail.state.observing} />
+          <RunDetailView
+            run={detail.state.run}
+            observing={detail.state.observing}
+            refresh={{ onRefresh: detail.refresh, refreshing: detail.state.refreshing }}
+            context={gardenContext}
+          />
         )}
       </div>
     </AppFrame>

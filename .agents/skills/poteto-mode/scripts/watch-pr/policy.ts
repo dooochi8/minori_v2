@@ -1,8 +1,9 @@
-import { landingRevision, sameLandingRevision } from "./landing.ts";
+import { resolveHeadChecks, type CancelConfirmer } from "./head-checks.ts";
+import { landingRevision } from "./landing.ts";
 import {
   ChecksUnavailable,
   WatcherQueryError,
-  resolveChecks,
+  resolveReviewThreads,
 } from "./github.ts";
 import { DeadlineExceeded, type WatchDeadline } from "./deadline.ts";
 import type * as T from "./types.ts";
@@ -56,36 +57,191 @@ async function mergeAssessment(
     }),
   };
 }
-// Right after a push the head rollup is null until the first check registers.
-// An earlier commit that reported checks, or mergeability GitHub is still
-// computing, means the head has not reported yet.
+type OpenFacts = Extract<T.PullRequestFacts, { readonly state: "OPEN" }>;
+function hasMergeConflict(facts: OpenFacts): boolean {
+  return (
+    facts.mergeable === "CONFLICTING" ||
+    facts.mergeStateStatus === "DIRTY" ||
+    facts.mergeStateStatus === "CONFLICTING"
+  );
+}
+export type NoChecksConfirmer = (
+  head: Pick<OpenFacts, "context" | "headRefOid">
+) => boolean;
+// GitHub registers a fresh head's checks seconds after the push, during which
+// every read matches a repository with no CI. Across 67 pushes measured in six
+// repositories the first check appeared within 9 seconds.
+export const NO_CHECKS_CONFIRM_SECONDS = 60;
+export function noChecksConfirmer(
+  clock: Pick<WatchClock, "now">
+): NoChecksConfirmer {
+  const firstSeen = new Map<
+    T.PrNumber,
+    { readonly headRefOid: string; readonly at: number }
+  >();
+  return (head) => {
+    const now = clock.now();
+    const prior = firstSeen.get(head.context.number);
+    if (prior?.headRefOid === head.headRefOid)
+      return now - prior.at >= NO_CHECKS_CONFIRM_SECONDS;
+    firstSeen.set(head.context.number, {
+      headRefOid: head.headRefOid,
+      at: now,
+    });
+    return false;
+  };
+}
+const neverConfirms: NoChecksConfirmer = () => false;
+export type { CancelConfirmer };
+// GitHub's actions/runs?head_sha= listing can lag several seconds behind a new
+// cancel-in-progress replacement run (#718). Hold an unfollowed cancelled run
+// pending across polls for this window before failing the watch on it.
+export const CANCEL_CONFIRM_SECONDS = 15;
+export function cancelConfirmer(
+  clock: Pick<WatchClock, "now">
+): CancelConfirmer {
+  const firstSeen = new Map<
+    T.PrNumber,
+    { readonly headRefOid: string; readonly entries: Map<string, number> }
+  >();
+  return {
+    isActive(head, cancelId) {
+      const prior = firstSeen.get(head.context.number);
+      return (
+        prior?.headRefOid === head.headRefOid && prior.entries.has(cancelId)
+      );
+    },
+    isConfirmed(head, cancelId) {
+      const prior = firstSeen.get(head.context.number);
+      if (prior?.headRefOid !== head.headRefOid) return false;
+      const seenAt = prior.entries.get(cancelId);
+      return (
+        seenAt !== undefined && clock.now() - seenAt >= CANCEL_CONFIRM_SECONDS
+      );
+    },
+    observe(head, activeCancelIds) {
+      if (activeCancelIds.size === 0) {
+        firstSeen.delete(head.context.number);
+        return;
+      }
+      const now = clock.now();
+      const prior = firstSeen.get(head.context.number);
+      const entries = new Map<string, number>();
+      for (const cancelId of activeCancelIds) {
+        const seenAt =
+          prior?.headRefOid === head.headRefOid
+            ? prior.entries.get(cancelId)
+            : undefined;
+        entries.set(cancelId, seenAt ?? now);
+      }
+      firstSeen.set(head.context.number, {
+        headRefOid: head.headRefOid,
+        entries,
+      });
+    },
+  };
+}
 async function noChecksCi(
   reader: T.GitHubReader,
-  facts: T.PullRequestFacts
-): Promise<T.CiNone> {
+  facts: OpenFacts,
+  queuedWithoutRuns: readonly T.SuiteApp[],
+  confirmNoChecks = neverConfirms
+): Promise<T.CiNone | T.CiUnreported> {
   const merge = await mergeAssessment(reader, facts);
-  if (merge.anyCommitReported || merge.github.kind === "refused")
-    throw new ChecksUnavailable(
-      `no checks reported on head ${facts.headRefOid}, but a commit on this PR has reported checks`
-    );
-  if (facts.mergeable === "UNKNOWN")
-    throw new ChecksUnavailable(
-      `no checks reported on head ${facts.headRefOid}, and GitHub has not computed mergeability yet`
-    );
-  return {
-    kind: "ci-none",
+  const none = {
     failed: [],
     pending: [],
     hadPreviousPassingCi: false,
-    github: merge.github,
-  };
+  } as const;
+  if (merge.anyCommitReported || merge.github.kind === "refused") {
+    if (merge.github.headRollupState === null && hasMergeConflict(facts))
+      return {
+        ...none,
+        kind: "ci-unreported",
+        hadPreviousPassingCi: merge.hadPreviousPassingCi,
+      };
+    throw new ChecksUnavailable(
+      `no checks reported on head ${facts.headRefOid}, but a commit on this PR has reported checks`
+    );
+  }
+  return confirmNoChecks(facts)
+    ? { ...none, kind: "ci-none", github: merge.github, queuedWithoutRuns }
+    : { ...none, kind: "ci-unreported" };
 }
-async function reportedCi(
-  reader: T.GitHubReader,
-  facts: T.PullRequestFacts,
-  checks: T.ReportedChecks,
-  pendingHistory: "include" | "omit"
-): Promise<T.CiState> {
+const AUTOMATION_TOKENS = [
+  "bugbot",
+  "security review",
+  "pr review automation",
+  "review automation",
+] as const;
+const VERDICT_FACTS: Record<
+  Exclude<keyof T.PullRequestFacts, "context">,
+  true
+> = {
+  state: true,
+  mergedAt: true,
+  isDraft: true,
+  mergeable: true,
+  mergeStateStatus: true,
+  reviewDecision: true,
+  headRefOid: true,
+  headRefName: true,
+  baseRefName: true,
+  baseRefOid: true,
+};
+const mergeabilityUnknown = (facts: T.PullRequestFacts): boolean =>
+  facts.mergeable === "UNKNOWN" || facts.mergeStateStatus === "UNKNOWN";
+// GitHub may compute either field between reads. Ignore only the field
+// whose original value was unknown.
+const COMPUTED_ON_DEMAND: ReadonlySet<string> = new Set([
+  "mergeable",
+  "mergeStateStatus",
+]);
+const changedFacts = (
+  before: T.PullRequestFacts,
+  after: T.PullRequestFacts
+): string[] =>
+  (Object.keys(VERDICT_FACTS) as (keyof typeof VERDICT_FACTS)[])
+    .filter((fact) => before[fact] !== after[fact])
+    .filter(
+      (fact) => !(before[fact] === "UNKNOWN" && COMPUTED_ON_DEMAND.has(fact))
+    )
+    .map((fact) => `${fact} ${before[fact]} -> ${after[fact]}`);
+export async function readSnapshot(args: {
+  readonly reader: T.GitHubReader;
+  readonly context: T.PrContext;
+  readonly pendingHistory: "include" | "omit";
+  readonly allowDraft: boolean;
+  readonly confirmNoChecks?: NoChecksConfirmer;
+  readonly confirmCancel?: CancelConfirmer;
+  readonly expectedApps?: readonly string[];
+  readonly expectedHead?: string;
+}): Promise<T.PrSnapshot> {
+  const facts = await args.reader.pullRequest(args.context);
+  if (facts.state === "MERGED" || facts.mergedAt !== null)
+    return { kind: "merged", context: args.context, facts };
+  if (facts.state === "CLOSED")
+    return { kind: "closed", context: args.context, facts };
+  // For about 2 s after a push, GitHub still reports the previous head with
+  // that head's merge state and checks.
+  if (
+    args.expectedHead !== undefined &&
+    !facts.headRefOid.startsWith(args.expectedHead)
+  )
+    throw new WatcherQueryError({
+      kind: "snapshot-changed",
+      retryable: true,
+      detail: `GitHub reports head ${facts.headRefOid}, not the expected head ${args.expectedHead}`,
+    });
+  const [threads, checks] = await Promise.all([
+    resolveReviewThreads(args.reader, args.context),
+    resolveHeadChecks(
+      args.reader,
+      facts,
+      args.expectedApps,
+      args.confirmCancel
+    ),
+  ]);
   const failed = nonEmpty(
     checks.checks.filter(
       (check): check is T.FailedCheck => check.kind === "failed"
@@ -96,8 +252,21 @@ async function reportedCi(
       (check): check is T.PendingCheck => check.kind === "pending"
     )
   );
-  if (failed === null && pending !== null && pendingHistory === "omit")
-    return {
+  const observedCancelIds = new Set(checks.unfollowedCancelIds);
+  let ci: T.CiState;
+  if (checks.kind === "no-checks")
+    ci = await noChecksCi(
+      args.reader,
+      facts,
+      checks.queuedWithoutRuns,
+      args.confirmNoChecks
+    );
+  else if (
+    failed === null &&
+    pending !== null &&
+    args.pendingHistory === "omit"
+  )
+    ci = {
       kind: "ci-pending",
       source: checks.source,
       all: checks.checks,
@@ -105,92 +274,145 @@ async function reportedCi(
       pending,
       hadPreviousPassingCi: false,
     };
-  const merge = await mergeAssessment(reader, facts);
-  const base = {
-    source: checks.source,
-    all: checks.checks,
-    hadPreviousPassingCi: merge.hadPreviousPassingCi,
-  };
-  if (failed !== null)
-    return {
-      ...base,
-      kind: "ci-failing",
-      failed,
-      pending: pending ?? [],
-      github: merge.github,
+  else {
+    const merge = await mergeAssessment(args.reader, facts);
+    const base = {
+      source: checks.source,
+      all: checks.checks,
+      hadPreviousPassingCi: merge.hadPreviousPassingCi,
     };
-  if (merge.github.kind === "refused")
-    return {
-      ...base,
-      kind: "ci-github-rejected",
-      failed: [],
-      pending: pending ?? [],
-      github: merge.github,
-    };
-  if (pending !== null)
-    return { ...base, kind: "ci-pending", failed: [], pending };
-  return {
-    ...base,
-    kind: "ci-clean",
-    failed: [],
-    pending: [],
-    github: merge.github,
-  };
-}
-const AUTOMATION_TOKENS = [
-  "bugbot",
-  "security review",
-  "pr review automation",
-  "review automation",
-] as const;
-export async function readSnapshot(args: {
-  readonly reader: T.GitHubReader;
-  readonly context: T.PrContext;
-  readonly pendingHistory: "include" | "omit";
-  readonly allowDraft: boolean;
-}): Promise<T.PrSnapshot> {
-  const facts = await args.reader.pullRequest(args.context);
-  if (facts.state === "MERGED" || facts.mergedAt !== null)
-    return { kind: "merged", context: args.context, facts };
-  if (facts.state === "CLOSED")
-    return { kind: "closed", context: args.context, facts };
-  const [threads, checks] = await Promise.all([
-    args.reader.reviewThreads(args.context),
-    resolveChecks(args.reader, args.context),
-  ]);
-  const ci =
-    checks.kind === "no-checks"
-      ? await noChecksCi(args.reader, facts)
-      : await reportedCi(args.reader, facts, checks, args.pendingHistory);
-  const revision = await args.reader.revision(args.context);
-  if (!sameLandingRevision(facts, revision))
+    if (failed !== null)
+      ci = {
+        ...base,
+        kind: "ci-failing",
+        failed,
+        pending: pending ?? [],
+        github: merge.github,
+      };
+    else if (
+      pending !== null &&
+      merge.github.kind === "refused" &&
+      merge.github.headRollupState === "FAILURE" &&
+      pending.some((check) => check.reportedState === "CANCELLED")
+    ) {
+      // A held-pending cancelled check can itself make the rollup FAILURE,
+      // but check zero-run suites before deferring so an independent approval
+      // gate or startup_failure is not masked behind a stuck follower.
+      const suites = await args.reader.unsettledSuites(
+        facts.context,
+        facts.headRefOid,
+        checks.kind,
+        args.expectedApps ?? []
+      );
+      const suiteFailed = nonEmpty(
+        suites.checks.filter(
+          (check): check is T.FailedCheck & T.SuiteCheck =>
+            check.kind === "failed"
+        )
+      );
+      ci =
+        suiteFailed !== null
+          ? {
+              ...base,
+              all: [...checks.checks, ...suites.checks],
+              kind: "ci-failing",
+              failed: suiteFailed,
+              pending,
+              github: merge.github,
+            }
+          : { ...base, kind: "ci-pending", failed: [], pending };
+    } else if (
+      pending === null &&
+      merge.github.kind === "refused" &&
+      merge.github.headRollupState === "FAILURE" &&
+      (checks.replacedCancels.length > 0 ||
+        args.confirmCancel?.isActive(facts, "replaced-rollup") === true)
+    ) {
+      // A replaced cancel dropped beside an unrelated passing check can still
+      // lag in GitHub's commit rollup even after the cancelled row disappears
+      // from gh pr checks. Confirm across polls before failing as
+      // ci-github-rejected (suites were already read by resolveHeadChecks).
+      observedCancelIds.add("replaced-rollup");
+      const waiting =
+        args.confirmCancel !== undefined &&
+        !args.confirmCancel.isConfirmed(facts, "replaced-rollup")
+          ? (nonEmpty(
+              checks.replacedCancels.map(
+                (check): T.PendingCheck => ({
+                  ...check,
+                  kind: "pending",
+                  description:
+                    "cancelled check replaced; waiting for commit rollup to update",
+                })
+              )
+            ) ?? [
+              {
+                kind: "pending" as const,
+                name: "commit rollup",
+                reportedState: "CANCELLED",
+                description:
+                  "waiting for commit rollup to update after replaced cancel",
+                link: "",
+                workflow: "",
+              },
+            ])
+          : null;
+      ci =
+        waiting !== null
+          ? { ...base, kind: "ci-pending", failed: [], pending: waiting }
+          : {
+              ...base,
+              kind: "ci-github-rejected",
+              failed: [],
+              pending: [],
+              github: merge.github,
+            };
+    } else if (merge.github.kind === "refused")
+      ci = {
+        ...base,
+        kind: "ci-github-rejected",
+        failed: [],
+        pending: pending ?? [],
+        github: merge.github,
+      };
+    else if (pending !== null)
+      ci = { ...base, kind: "ci-pending", failed: [], pending };
+    else
+      ci = {
+        ...base,
+        kind: "ci-clean",
+        failed: [],
+        pending: [],
+        github: merge.github,
+        queuedWithoutRuns: checks.queuedWithoutRuns,
+      };
+  }
+  const factsAfterChecks = await args.reader.pullRequest(args.context);
+  const changed = changedFacts(facts, factsAfterChecks);
+  if (changed.length > 0)
     throw new WatcherQueryError({
       kind: "snapshot-changed",
       retryable: true,
-      detail: `PR head or destination changed while collecting ${facts.headRefOid} against ${facts.baseRefName}`,
+      detail: `PR changed while collecting ${facts.headRefOid} against ${facts.baseRefName}: ${changed.join(", ")}`,
     });
+  args.confirmCancel?.observe(facts, observedCancelIds);
   return {
     kind: "open",
     context: args.context,
     facts,
     threads,
     ci,
-    reviewAutomationRunning:
-      checks.kind === "reported" &&
-      checks.checks.some(
-        (check) =>
-          check.kind === "pending" &&
-          AUTOMATION_TOKENS.some((token) =>
-            check.name.toLowerCase().includes(token)
-          )
-      ),
+    reviewAutomationRunning: checks.checks.some(
+      (check) =>
+        check.kind === "pending" &&
+        AUTOMATION_TOKENS.some((token) =>
+          check.name.toLowerCase().includes(token)
+        )
+    ),
   };
 }
 const conflictBlocker = (row: T.PrSnapshot): T.MergeBlocker | null =>
-  row.kind === "open" &&
-  (row.facts.mergeable === "CONFLICTING" ||
-    row.facts.mergeStateStatus === "DIRTY" ||
-    row.facts.mergeStateStatus === "CONFLICTING")
+  row.kind === "open" && hasMergeConflict(row.facts)
     ? { kind: "merge-conflicts", pr: row.context, facts: row.facts }
     : null;
 function threadBlocker(row: T.PrSnapshot): T.MergeBlocker | null {
@@ -214,13 +436,25 @@ function gateReason(
   if (row.facts.isDraft && !allowDraft) return "draft-pr";
   if (row.facts.reviewDecision === "CHANGES_REQUESTED")
     return "changes-requested";
+  // BEHIND means the base requires an up-to-date head. Updating the branch
+  // restarts its checks and can dismiss an approval, so this comes before a
+  // required review and does not wait for the current checks.
+  if (row.facts.mergeStateStatus === "BEHIND") return "behind-base";
   if (row.facts.reviewDecision === "REVIEW_REQUIRED") return "review-required";
   // BLOCKED with clean CI is some other branch protection rule, such as signed
   // commits or a required check that never reported. GitHub will not merge it.
   return row.facts.mergeStateStatus === "BLOCKED" ? "merge-blocked" : null;
 }
-// Gates that pending checks can still explain wait for the checks first.
-const DEFERRED_WHILE_PENDING: ReadonlySet<T.MergeGateReason> = new Set([
+function waitReason(row: T.PrSnapshot): T.WaitReason | null {
+  if (row.kind !== "open") return null;
+  if (row.ci.kind === "ci-pending")
+    return { kind: "pending-checks", pending: row.ci.pending };
+  if (row.ci.kind === "ci-unreported") return { kind: "checks-unreported" };
+  return mergeabilityUnknown(row.facts)
+    ? { kind: "mergeability-unknown" }
+    : null;
+}
+const DEFERRED_WHILE_WAITING: ReadonlySet<T.MergeGateReason> = new Set([
   "draft-pr",
   "review-required",
   "merge-blocked",
@@ -231,12 +465,13 @@ function gateBlocker(
 ): T.MergeBlocker | null {
   const reason = gateReason(row, allowDraft);
   return reason === null ||
-    (DEFERRED_WHILE_PENDING.has(reason) &&
-      row.kind === "open" &&
-      row.ci.kind === "ci-pending")
+    (DEFERRED_WHILE_WAITING.has(reason) && waitReason(row) !== null)
     ? null
     : { kind: "merge-gate", pr: row.context, reason };
 }
+// Indexed by the fact itself, so a proof compiles only where the guard below
+// has narrowed mergeable to MERGEABLE.
+const CLEAR_ONLY_WHEN = { MERGEABLE: "clear" } as const;
 function readyContribution(
   row: T.PrSnapshot,
   allowDraft: boolean
@@ -251,6 +486,7 @@ function readyContribution(
     row.kind !== "open" ||
     (row.ci.kind !== "ci-clean" && row.ci.kind !== "ci-none") ||
     row.threads.length !== 0 ||
+    row.facts.mergeable !== "MERGEABLE" ||
     conflictBlocker(row) !== null ||
     gateReason(row, allowDraft) !== null
   )
@@ -266,7 +502,7 @@ function readyContribution(
     context: row.context,
     proof: {
       revision: landingRevision(row.facts),
-      mergeability: "clear",
+      mergeability: CLEAR_ONLY_WHEN[row.facts.mergeable],
       threads: [],
       ci: row.ci,
       gate: {
@@ -288,8 +524,9 @@ export function classifyPr(
     gateBlocker(row, allowDraft),
   ])
     if (blocker !== null) return { kind: "blocker", blocker };
-  if (row.kind === "open" && row.ci.kind === "ci-pending")
-    return { kind: "waiting", frontier: row.context, pending: row.ci.pending };
+  const wait = waitReason(row);
+  if (wait !== null)
+    return { kind: "waiting", frontier: row.context, reason: wait };
   const ready = readyContribution(row, allowDraft);
   if (ready === null) throw new Error("snapshot has no classified decision");
   return ready.kind === "merged-pr"
@@ -309,13 +546,11 @@ export function selectTierMajorStackDecision(
     const blocker = gateBlocker(row, allowDraft);
     if (blocker !== null) return { kind: "blocker", blocker };
   }
-  for (const row of rows)
-    if (row.kind === "open" && row.ci.kind === "ci-pending")
-      return {
-        kind: "waiting",
-        frontier: row.context,
-        pending: row.ci.pending,
-      };
+  for (const row of rows) {
+    const wait = waitReason(row);
+    if (wait !== null)
+      return { kind: "waiting", frontier: row.context, reason: wait };
+  }
   const prs = nonEmpty(
     rows
       .map((row) => readyContribution(row, allowDraft))
@@ -497,6 +732,13 @@ export async function runSimple(args: {
   readonly options: T.PollingOptions;
 }): Promise<T.TerminalVerdict> {
   const stamp = verdictFactory(args.dependencies.clock, args.mode);
+  const confirmNoChecks = noChecksConfirmer(args.dependencies.clock);
+  const confirmCancel = args.statusOnly
+    ? undefined
+    : cancelConfirmer(args.dependencies.clock);
+  // --head waits out GitHub's lag after a push. Once a read has reported that
+  // head, the watch follows the PR, later pushes included.
+  let expectedHead = args.options.expectedHead;
   const step = async (): Promise<StepResult<T.TerminalVerdict>> => {
     const rows: T.PrSnapshot[] = [];
     for (const context of args.contexts)
@@ -506,8 +748,13 @@ export async function runSimple(args: {
           context,
           pendingHistory: "include",
           allowDraft: args.options.allowDraft,
+          confirmNoChecks,
+          confirmCancel,
+          expectedApps: args.options.expectedApps,
+          expectedHead,
         })
       );
+    expectedHead = undefined;
     const complete = nonEmpty(rows);
     if (complete === null) throw new Error("watch context cannot be empty");
     if (args.statusOnly)
@@ -570,7 +817,7 @@ export async function runSimple(args: {
         kind: "WAITING",
         terminal: false,
         frontier: decision.frontier,
-        reason: { kind: "pending-checks", pending: decision.pending },
+        reason: decision.reason,
       })
     );
     return {
@@ -581,7 +828,7 @@ export async function runSimple(args: {
           kind: "TIMEOUT",
           terminal: true,
           exitCode: 5,
-          reason: { kind: "pending-checks", pending: decision.pending },
+          reason: decision.reason,
         }),
     };
   };
@@ -701,10 +948,7 @@ export type QueueEvaluation =
       readonly state: QueueState;
       readonly frontier: T.PrContext;
       readonly reason:
-        | {
-            readonly kind: "pending-checks";
-            readonly pending: T.NonEmpty<T.PendingCheck>;
-          }
+        | T.WaitReason
         | { readonly kind: "merge-queue"; readonly unmergedCount: number };
       readonly emit: boolean;
     };
@@ -744,23 +988,22 @@ export function evaluateQueue(
       frontier,
       remaining: active.length,
     };
-  const row = rows[0];
-  const pending =
-    row.kind === "open" && row.ci.kind === "ci-pending" ? row.ci.pending : null;
-  const reason =
-    pending === null
-      ? ({ kind: "merge-queue", unmergedCount: active.length } as const)
-      : ({ kind: "pending-checks", pending } as const);
-  const key =
+  const reason = waitReason(rows[0]) ?? {
+    kind: "merge-queue" as const,
+    unmergedCount: active.length,
+  };
+  const waitKey =
     reason.kind === "pending-checks"
       ? `pending:${frontier.number}:${reason.pending.length}`
-      : `queue:${frontier.number}:${reason.unmergedCount}`;
+      : reason.kind === "merge-queue"
+        ? `queue:${frontier.number}:${reason.unmergedCount}`
+        : `${reason.kind}:${frontier.number}`;
   return {
     kind: "waiting",
-    state: { ...state, frontier, lastWaitKey: key },
+    state: { ...state, frontier, lastWaitKey: waitKey },
     frontier,
     reason,
-    emit: state.lastWaitKey !== key,
+    emit: state.lastWaitKey !== waitKey,
   };
 }
 export async function runQueued(args: {
@@ -770,6 +1013,8 @@ export async function runQueued(args: {
 }): Promise<T.QueueTerminalVerdict> {
   let state = createQueueState(args.contexts, args.dependencies.clock.now());
   const stamp = verdictFactory(args.dependencies.clock, "queued-stack");
+  const confirmNoChecks = noChecksConfirmer(args.dependencies.clock);
+  const confirmCancel = cancelConfirmer(args.dependencies.clock);
   args.dependencies.emit(
     stamp({ kind: "QUEUE", terminal: false, queue: args.contexts })
   );
@@ -799,6 +1044,9 @@ export async function runQueued(args: {
       context,
       pendingHistory: "omit",
       allowDraft: args.options.allowDraft,
+      confirmNoChecks,
+      confirmCancel,
+      expectedApps: args.options.expectedApps,
     });
     const applied = applyQueueSnapshot(
       state,

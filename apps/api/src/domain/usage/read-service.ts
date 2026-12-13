@@ -12,7 +12,7 @@ import {
   type ManagementReadFailureReason,
   type ManagementVerifiedSession,
 } from "../tenancy/management-read-service.js";
-import { createJstMonthlyPeriod } from "./index.js";
+import { currentJstMonthlyPeriod } from "./index.js";
 
 type ReadUsageResult =
   | Readonly<{ ok: true; usage: OrganizationUsage }>
@@ -36,8 +36,7 @@ export async function readOrganizationUsage(
 ): Promise<ReadUsageResult> {
   const denied = await checkManagementReadAccess(database, session, organizationId, nowEpochMs);
   if (denied !== null) return { ok: false, reason: denied };
-  const jst = new Date(nowEpochMs + 9 * 60 * 60 * 1000);
-  const period = createJstMonthlyPeriod(jst.getUTCFullYear(), jst.getUTCMonth() + 1);
+  const period = currentJstMonthlyPeriod(nowEpochMs);
   const result = await database.prepare(
     `SELECT CASE WHEN user_id IS NULL THEN NULL ELSE substr(user_id, 1, 129) END AS user_id,
             substr(feature_id, 1, 129) AS feature_id,

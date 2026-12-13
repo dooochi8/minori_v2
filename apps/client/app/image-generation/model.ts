@@ -1,5 +1,7 @@
 import { selectGarden, type GardenState } from "../garden-model.js";
 import { readBoundedJson } from "../bounded-json.js";
+import type { FeatureAvailability } from "../feature-availability.js";
+import { isApiIdentifier } from "../api-identifier.js";
 import type { AiRunRecord, AiRunRequest } from "../ai-results/model.js";
 
 export type ImageFeatureId = "nurie" | "illust";
@@ -14,10 +16,9 @@ export type ImageGenerationState =
   | Readonly<{ kind: "failed"; message: string }>;
 
 const limits = { maxBytes: 16 * 1024, tooLargeError: "IMAGE_RESPONSE_TOO_LARGE", missingBodyError: "IMAGE_RESPONSE_MISSING" };
-const identifier = (value: unknown): value is string => typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u.test(value);
 
 export function imageFileUrl(fileId: string, download = false): string {
-  if (!identifier(fileId)) throw new Error("INVALID_IMAGE_FILE_ID");
+  if (!isApiIdentifier(fileId)) throw new Error("INVALID_IMAGE_FILE_ID");
   return `/api/v1/files/${encodeURIComponent(fileId)}/content${download ? "?download=1" : ""}`;
 }
 
@@ -38,25 +39,10 @@ export function imageGenerationAction(state: ImageGenerationState, runId: string
   return null;
 }
 
-export async function fetchImageAvailability(
-  request: AiRunRequest, featureId: ImageFeatureId, signal?: AbortSignal,
-): Promise<ImageAvailability | "unauthorized"> {
-  try {
-    const response = await request("/api/v1/features", { credentials: "same-origin", ...(signal ? { signal } : {}) });
-    if (response.status === 401) return "unauthorized";
-    if (!response.ok) return "error";
-    const body: unknown = await readBoundedJson(response, limits);
-    if (!Array.isArray(body) || body.length > 20 || !body.every((entry: unknown) =>
-      typeof entry === "object" && entry !== null && !Array.isArray(entry) &&
-      identifier((entry as Record<string, unknown>).id) && typeof (entry as Record<string, unknown>).available === "boolean")) return "error";
-    const entries = body as Array<{ id: string; available: boolean }>;
-    if (new Set(entries.map((entry) => entry.id)).size !== entries.length) return "error";
-    const entry = entries.find((item) => item.id === featureId);
-    return entry?.available === true ? "available" : "unavailable";
-  } catch (error) {
-    if (signal?.aborted) throw error;
-    return "error";
-  }
+export function imageAvailability(features: FeatureAvailability, retrying: boolean, featureId: ImageFeatureId): ImageAvailability {
+  if (features.kind === "loading" || retrying) return "loading";
+  if (features.kind === "failed") return "error";
+  return features.available.has(featureId) ? "available" : "unavailable";
 }
 
 export type ImageSubmission =
@@ -74,8 +60,8 @@ export async function submitImageRun(options: {
   readonly parentRunId?: string;
   readonly signal?: AbortSignal;
 }): Promise<ImageSubmission> {
-  if (!identifier(options.organizationId) || !identifier(options.idempotencyKey) ||
-      (options.parentRunId !== undefined && !identifier(options.parentRunId))) {
+  if (!isApiIdentifier(options.organizationId) || !isApiIdentifier(options.idempotencyKey) ||
+      (options.parentRunId !== undefined && !isApiIdentifier(options.parentRunId))) {
     return { kind: "rejected", message: "園と実行情報を確認してください。" };
   }
   try {
@@ -92,7 +78,7 @@ export async function submitImageRun(options: {
       const body: unknown = await readBoundedJson(response, limits);
       if (typeof body !== "object" || body === null || Array.isArray(body)) return { kind: "unknown" };
       const receipt = body as Record<string, unknown>;
-      if (!identifier(receipt.run_id) || !["queued", "running", "streaming", "succeeded", "failed", "cancelled"].includes(String(receipt.status)) ||
+      if (!isApiIdentifier(receipt.run_id) || !["queued", "running", "streaming", "succeeded", "failed", "cancelled"].includes(String(receipt.status)) ||
           receipt.parent_run_id !== (options.parentRunId ?? null)) return { kind: "unknown" };
       return { kind: "accepted", runId: receipt.run_id };
     }

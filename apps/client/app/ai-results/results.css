@@ -31,7 +31,7 @@
 }
 
 .ai-results-detail-context {
-  margin-bottom: 2.2rem;
+  margin: 1.5rem 0 2.2rem;
   padding: 0.9rem 1rem;
   border: 1px solid var(--app-line);
   border-radius: 0.95rem;
@@ -206,6 +206,13 @@
   line-height: 1.7;
 }
 
+.ai-results-message > .ai-results-message__action {
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 1rem;
+  padding: 0 1.25rem;
+}
+
 .ai-results-message__body button {
   width: auto;
   min-height: 2.75rem;
@@ -221,7 +228,7 @@
   max-width: 48rem;
 }
 
-.ai-results-back {
+.ai-results-edit-link {
   min-height: 2.75rem;
   padding: 0.55rem 0;
   display: inline-flex;
@@ -278,41 +285,21 @@
   border-bottom: 1px solid var(--app-line);
 }
 
-.ai-results-content__heading .step-label {
-  margin-bottom: 0.35rem;
-}
-
 .ai-results-content__heading h2 {
   margin: 0;
   font-family: var(--font-primary);
   font-size: 1.35rem;
 }
 
-.ai-results-content__heading > span {
-  display: block;
-  margin-top: 0.42rem;
-  overflow-wrap: anywhere;
-  color: var(--app-muted);
-  font-size: 0.8125rem;
-}
-
-.ai-results-content pre {
-  max-width: 100%;
-  margin: 0;
+.ai-results-content .text-result {
   padding: 1.35rem 1.25rem;
-  overflow: auto;
-  color: var(--app-ink);
-  font: inherit;
-  font-size: 0.92rem;
-  line-height: 1.85;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 .ai-results-history__link:focus-visible,
-.ai-results-back:focus-visible,
+.ai-results-edit-link:focus-visible,
 .ai-results-more:focus-visible,
-.ai-results-message__body button:focus-visible {
+.ai-results-message__body button:focus-visible,
+.ai-results-message > button.ai-results-message__action:focus-visible {
   outline: 0.2rem solid var(--app-focus);
   outline-offset: 0.2rem;
 }
@@ -321,12 +308,6 @@
 .ai-results-more:active:not(:disabled),
 .ai-results-message__body button:active:not(:disabled) {
   background: var(--app-surface-soft);
-}
-
-.ai-results-more:disabled,
-.ai-results-message__body button:disabled {
-  cursor: not-allowed;
-  opacity: 0.58;
 }
 
 @media (hover: hover) and (pointer: fine) {

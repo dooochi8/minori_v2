@@ -9,6 +9,7 @@ import {
   extractUi,
   outputJson,
   outputMarkdown,
+  parseBackLinkPaths,
   parseNavigation,
   parseRecipe,
   parseRoutes,
@@ -45,16 +46,47 @@ test("Feature Manifest の各機能を画面へ対応づけ、画面がない機
   }
 });
 
-test("ナビゲーションは幅別の2つを同じ4項目で持つ", () => {
+test("ナビゲーションは幅別の2つを同じ5項目で持ち、「園の管理」は園長・副管理者だけに出す", () => {
   assert.deepEqual(map.navigation.map((navigation) => navigation.name), ["メインナビゲーション", "モバイルナビゲーション"]);
   for (const navigation of map.navigation) {
     assert.deepEqual(navigation.items, [
       { label: "ホーム", to: "/" },
-      { label: "園の管理", to: "/members" },
+      { label: "園の管理", to: "/members", audience: "園長・副管理者のみ" },
       { label: "AI結果", to: "/runs" },
+      { label: "園の共有", to: "/shared" },
       { label: "設定", to: "/settings" },
     ]);
   }
+});
+
+test("developmentRoutes に入れたルートはすべて開発ビルドのみ、ほかは常に出す画面になる", () => {
+  const routes = parseRoutes(`const developmentRoutes = [
+  route("ai/sample", "routes/sample.tsx"),
+  route("ai/other", "routes/other.tsx"),
+];
+
+export default [
+  index("routes/home.tsx"),
+  ...(import.meta.env.DEV ? developmentRoutes : []),
+  route("login", "routes/login.tsx"),
+];`);
+  assert.deepEqual(routes.map(({ id, availability }) => [id, availability]), [
+    ["home", "always"], ["login", "always"], ["sample", "development-only"], ["other", "development-only"],
+  ]);
+});
+
+test("routes.ts の import.meta.env が developmentRoutes の展開以外の形なら読み取りを止める", () => {
+  const unsupported = [
+    `export default [...(import.meta.env.DEV ? [route("a", "routes/a.tsx")] : [])];`,
+    `export default [...(!import.meta.env.DEV ? [route("a", "routes/a.tsx")] : [])];`,
+    `const developmentRoutes = [\n  route("a", "routes/a.tsx"),\n];\n\nexport default [...(import.meta.env.PROD ? [] : developmentRoutes)];`,
+    `const developmentRoutes = [\n  route("a", "routes/a.tsx"),\n];\n\nexport default [index("routes/home.tsx")];`,
+  ];
+  for (const source of unsupported) assert.throws(() => parseRoutes(source), /developmentRoutes/u, source);
+});
+
+test("本番ビルドに出さない画面は画面確認用の共通フォームだけ", () => {
+  assert.deepEqual(map.screens.filter((screen) => screen.availability !== "always").map((screen) => screen.id), ["shared-form"]);
 });
 
 test("ルートを追加すると担当レシピのない画面として検出し、削除するとレシピの参照切れを検出する", () => {
@@ -103,6 +135,19 @@ test("静的な見出し・ボタン・ラベル・aria-label・リンクだけ�
   });
 });
 
+test("操作の定数に書いた行き先 to: '/…' もリンクとして抽出する", () => {
+  const ui = extractUi(`const BACK = { label: "戻る", to: "/shared" };\nconst CHOOSE = { label: "選ぶ", to: "/#apps-title" };`);
+  assert.deepEqual(ui.links, ["/", "/shared"]);
+});
+
+test("戻るリンクは行き先の名前を back-link.tsx の表でパスにしてリンクとして抽出する", () => {
+  const paths = parseBackLinkPaths(`const FIXED_BACK_LINK_PATHS: { readonly [D in X]: string } = {\n  ホーム: "/",\n  設定: "/settings",\n};\n`);
+  assert.deepEqual(paths, { ホーム: "/", 設定: "/settings" });
+  const ui = extractUi(`<BackLink destination="設定" />\nback={{ destination: "ホーム" }}\n<BackLink destination="AI結果の詳細" to={detail} />\nconst d = { destination: "garden" };`, paths);
+  assert.deepEqual([...ui.links].sort(), ["/", "/settings"]);
+  assert.throws(() => parseBackLinkPaths("export function BackLink() {}"), /FIXED_BACK_LINK_PATHS/u);
+});
+
 test("ナビゲーションのラベルは装飾記号を除いて読む", () => {
   const navigation = parseNavigation(`<nav className="x" aria-label="下"><SessionActivityLink to="/" onUserAction={f}><span aria-hidden="true">⌂</span><span className="l">ホーム</span></SessionActivityLink></nav>`);
   assert.deepEqual(navigation, [{ name: "下", items: [{ label: "ホーム", to: "/" }] }]);
@@ -135,6 +180,20 @@ test("子要素の中の静的テキストも名前として抽出し、式は�
   assert.deepEqual(ui.labels, ["受信したメール 必須 相手から届いたメール本文を貼り付けます。", "付与するRole"]);
   assert.deepEqual(ui.headings, ["ことばを育てる場所へ、 おかえりなさい。"]);
   assert.deepEqual(ui.buttons, ["⌂ ホーム"]);
+});
+
+test("文節で区切った見出しは文節をつないだ名前として抽出し、文節が式なら除く", () => {
+  const ui = extractUi(`
+    <h1 id="page-title"><PhraseText phrases={["ことばを", "育てる", "場所へ、"]} /><span><PhraseText phrases={["おかえり", "なさい。"]} /></span></h1>
+    <h2>見出し<PhraseText phrases={TITLE_PHRASES[kind]} /></h2>
+  `);
+  assert.deepEqual(ui.headings, ["ことばを育てる場所へ、 おかえりなさい。", "見出し"]);
+});
+
+test("文節は前後の地の文とつなげ、文字列でない文節は機能マップを作らずに失敗する", () => {
+  assert.deepEqual(extractUi(`<h1>前<PhraseText phrases={["中, ", "[後]"]} />続き</h1>`).headings, ["前中, [後]続き"]);
+  assert.deepEqual(extractUi(`<h1>前<PhraseText phrases={TITLE_PHRASES[kind]} />後</h1>`).headings, ["前 後"]);
+  assert.throws(() => extractUi(`<h1><PhraseText phrases={['単引用符']} /></h1>`), /二重引用符/u);
 });
 
 test("機能マップは mail 画面の入力ラベル「受信したメール」を載せる", () => {

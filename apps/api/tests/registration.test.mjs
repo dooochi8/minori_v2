@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { CURRENT_CONSENT_VERSIONS as consents } from "@minori/contracts";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
@@ -25,6 +26,8 @@ const authMigrationNames = [
   "0004_email-verification-challenges.sql",
   "0005_quick_wallflower.sql",
   "0008_auth-email-rate-limits.sql",
+  "0022_consent-records.sql",
+  "0025_two-factor.sql",
 ];
 
 async function applyAuthMigrations(database) {
@@ -180,6 +183,7 @@ test("registration creates only an unverified user and keeps protected routes cl
     name: "Test Teacher",
     email: "teacher386@example.test",
     password,
+    consents,
   };
   const response = await fixture.app.request(
     postJson("/api/auth/sign-up/email", input),
@@ -240,6 +244,17 @@ test("registration creates only an unverified user and keeps protected routes cl
     .prepare("SELECT COUNT(*) AS count FROM user")
     .first();
   assert.equal(userCount.count, 1);
+  const consentRows = await fixture.database
+    .prepare("SELECT * FROM consent_records ORDER BY resource_scope")
+    .all();
+  assert.deepEqual(
+    consentRows.results.map(({ id: _id, recorded_at_ms: _recordedAt, ...row }) => row),
+    [
+      { user_id: user.id, purpose: "terms_privacy", resource_scope: "privacy", consent_version: consents.privacy, withdrawn_at_ms: null },
+      { user_id: user.id, purpose: "terms_privacy", resource_scope: "terms", consent_version: consents.terms, withdrawn_at_ms: null },
+    ],
+  );
+  assert.ok(consentRows.results.every((row) => Number.isSafeInteger(row.recorded_at_ms)));
 
   const auth = createAuthRuntime(fixture.bindings, {
     sendVerificationEmail: async (delivery) => {
@@ -424,6 +439,33 @@ test("public validation, origin checks and unavailable resend fail safely", asyn
     0,
   );
 
+  for (const missingConsent of [
+    undefined,
+    { terms: consents.terms },
+    { terms: "2000-01-01", privacy: consents.privacy },
+    { terms: true, privacy: true },
+  ]) {
+    const rejected = await fixture.app.request(
+      postJson("/api/auth/sign-up/email", {
+        name: "Consent Teacher",
+        email: "consent386@example.test",
+        password,
+        ...(missingConsent === undefined ? {} : { consents: missingConsent }),
+      }),
+      undefined,
+      fixture.bindings,
+    );
+    assert.equal(rejected.status, 400);
+    assert.deepEqual(await rejected.json(), {
+      code: "INVALID_REGISTRATION",
+      message: "利用規約とプライバシーポリシーの最新版に同意してください。",
+    });
+  }
+  assert.equal(
+    (await fixture.database.prepare("SELECT COUNT(*) AS count FROM user").first()).count,
+    0,
+  );
+
   const wrongOrigin = await fixture.app.request(
     new Request(`${origin}/api/auth/sign-up/email`, {
       method: "POST",
@@ -446,6 +488,7 @@ test("public validation, origin checks and unavailable resend fail safely", asyn
     name: "Proxy Teacher",
     email: "proxy386@example.test",
     password,
+    consents,
   });
   const proxyRequest = () =>
     new Request("http://127.0.0.1:8787/api/auth/sign-up/email", {
@@ -516,6 +559,7 @@ test("resend rotates the active generation even within the same second and expir
       name: "Resend Teacher",
       email,
       password,
+      consents,
     }),
     undefined,
     fixture.bindings,
@@ -576,6 +620,7 @@ test("simultaneous confirmation has one winner and response loss cannot replay",
       name: "Race Teacher",
       email,
       password,
+      consents,
     }),
     undefined,
     fixture.bindings,
@@ -617,6 +662,7 @@ test("user binding mismatch aborts and rolls back challenge consumption", async 
       name: "Rollback Teacher",
       email,
       password,
+      consents,
     }),
     undefined,
     fixture.bindings,
@@ -660,6 +706,7 @@ test("delivery failure preserves the prior active link", async (t) => {
       name: "Delivery Teacher",
       email,
       password,
+      consents,
     }),
     undefined,
     fixture.bindings,
@@ -673,7 +720,8 @@ test("delivery failure preserves the prior active link", async (t) => {
       fixture.bindings,
     ),
   );
-  assert.ok(failedResend.status >= 400);
+  assert.equal(failedResend.status, 200);
+  assert.deepEqual(await failedResend.json(), { status: "accepted" });
 
   const priorStillWorks = await fixture.app.request(
     verifyRequest(priorDelivery),
@@ -702,6 +750,7 @@ test("a pending resend cannot reactivate after the prior link verifies", async (
       name: "Resend Race Teacher",
       email,
       password,
+      consents,
     }),
     undefined,
     fixture.bindings,
@@ -723,7 +772,8 @@ test("a pending resend cannot reactivate after the prior link verifies", async (
   assert.equal(verified.status, 200);
   releaseDelivery();
   const resend = await withoutExpectedServerError(() => resendPromise);
-  assert.ok(resend.status >= 400);
+  assert.equal(resend.status, 200);
+  assert.deepEqual(await resend.json(), { status: "accepted" });
 
   const pendingRejected = await fixture.app.request(
     verifyRequest(pendingDelivery),
@@ -750,6 +800,7 @@ test("concurrent resends keep only the newest pending generation active", async 
       name: "Concurrent Resend",
       email,
       password,
+      consents,
     }),
     undefined,
     fixture.bindings,
@@ -775,7 +826,8 @@ test("concurrent resends keep only the newest pending generation active", async 
   assert.equal((await secondResend).status, 200);
   releases[0]();
   const firstResponse = await withoutExpectedServerError(() => firstResend);
-  assert.ok(firstResponse.status >= 400);
+  assert.equal(firstResponse.status, 200);
+  assert.deepEqual(await firstResponse.json(), { status: "accepted" });
 
   for (const invalidDelivery of [initialDelivery, firstResendDelivery]) {
     const rejected = await fixture.app.request(
@@ -804,7 +856,7 @@ test("email and trusted source rate limits reject without revealing state or sen
   const registration = await fixture.app.request(
     postJson(
       "/api/auth/sign-up/email",
-      { name: "Rate Limit Teacher", email, password },
+      { name: "Rate Limit Teacher", email, password, consents },
       headers,
     ),
     undefined,
@@ -849,6 +901,7 @@ test("email and trusted source rate limits reject without revealing state or sen
           name: `Source ${index}`,
           email: `source-${index}@example.test`,
           password,
+          consents,
         },
         sourceHeaders,
       ),
@@ -860,7 +913,7 @@ test("email and trusted source rate limits reject without revealing state or sen
   const sourceLimited = await fixture.app.request(
     postJson(
       "/api/auth/sign-up/email",
-      { name: "Source Blocked", email: "source-blocked@example.test", password },
+      { name: "Source Blocked", email: "source-blocked@example.test", password, consents },
       { ...sourceHeaders, "x-forwarded-for": "198.51.100.42" },
     ),
     undefined,
@@ -917,7 +970,7 @@ test("valid unknown and verified email requests share the generic acceptance res
   const registration = await fixture.app.request(
     postJson(
       "/api/auth/sign-up/email",
-      { name: "Verified State", email, password },
+      { name: "Verified State", email, password, consents },
       headers,
     ),
     undefined,
@@ -942,7 +995,7 @@ test("valid unknown and verified email requests share the generic acceptance res
   const duplicate = await fixture.app.request(
     postJson(
       "/api/auth/sign-up/email",
-      { name: "Verified State Again", email: email.toUpperCase(), password },
+      { name: "Verified State Again", email: email.toUpperCase(), password, consents },
       headers,
     ),
     undefined,
@@ -1196,6 +1249,7 @@ test("cleanup failure fails closed before invoking the delivery adapter", async 
         name: "Unavailable Limiter",
         email: "unavailable-rate-limit@example.test",
         password,
+        consents,
       },
       { "cf-connecting-ip": "203.0.113.9" },
     ),
@@ -1250,6 +1304,7 @@ test("registration body limit stops streaming input before buffering the full bo
     name: "Boundary",
     email: "boundary@example.test",
     password,
+    consents,
     pad: "",
   });
   const exactBody = prefix.replace('""}', `"${"x".repeat(4_096 - prefix.length)}"}`);
@@ -1313,6 +1368,7 @@ test("Wrangler bundle runs registration inside workerd with local D1", async (t)
       name: "Workerd Teacher",
       email: "workerd386@example.test",
       password,
+      consents,
       }),
     },
   );
@@ -1378,7 +1434,7 @@ test("test-delivery Wrangler bundle verifies exactly once inside workerd with lo
     {
       method: "POST",
       headers: { "content-type": "application/json", origin },
-      body: JSON.stringify({ name: "Workerd Verify", email, password }),
+      body: JSON.stringify({ name: "Workerd Verify", email, password, consents }),
     },
   );
   assert.equal(registration.status, 202);

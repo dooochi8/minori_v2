@@ -112,12 +112,12 @@ export function SharedForm({
         </button>
       ) : null}
       {state.error !== null ? <p className="form-message form-message--error" role="alert">{state.error}</p> : null}
-      {state.phase === "input" ? <button type="submit">確認へ進む</button> : null}
+      {state.phase === "input" ? <button className="form-primary-button" type="submit">確認へ進む</button> : null}
       {state.phase === "privacy" ? (
         <section className="shared-form-panel shared-form-panel--privacy" aria-labelledby="shared-form-privacy">
           <h2 id="shared-form-privacy">個人情報の確認</h2>
           <p>入力に個人情報が含まれるときは、実行前に確認します。この画面は外部へ送信しません。</p>
-          <button type="submit">確認して続ける</button>
+          <button className="form-primary-button" type="submit">確認して続ける</button>
           <button className="secondary-button" type="button" onClick={() => dispatch({ type: "back" })}>入力に戻る</button>
         </section>
       ) : null}

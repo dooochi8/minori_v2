@@ -182,6 +182,11 @@ export function createJstMonthlyPeriod(year: number, month: number): JstMonthlyP
   };
 }
 
+export function currentJstMonthlyPeriod(nowEpochMs: number): JstMonthlyPeriod {
+  const jst = new Date(nowEpochMs + 9 * 60 * 60 * 1000);
+  return createJstMonthlyPeriod(jst.getUTCFullYear(), jst.getUTCMonth() + 1);
+}
+
 export function calculateProviderCost(input: ProviderCostInput): ProviderCostQuote {
   if (!isRecord(input)) invalid("provider cost input must be an object");
   assertNonEmpty("providerId", input.providerId);

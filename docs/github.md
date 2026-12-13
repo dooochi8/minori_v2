@@ -22,6 +22,36 @@ PR本文には対応する Linear イシュー ID（例 `HIRANO-123`）を書き
 
 書込の前に対象を読み、書いたあと同じ対象を読み戻します。結果が不明なら現在値を調べ、反映済みの操作を盲目的に再試行しない。上限や権限エラーで取得できない情報を「なし」にしません。
 
+## CI
+
+`.github/workflows/ci.yml` は PR で動く。draft の間は何も動かない。Actions の分数を抑えるため、重いジョブ（API tests の3分割、DB tests、Drive scenarios）は常には動かさない（HIRANO-650）。
+
+| ジョブ | 動くとき |
+|---|---|
+| Plan heavy jobs | draft でない PR の毎回。マージコミットの差分とイベントから、重いジョブを `none`（文書だけで要らない）、`deferred`（要るが今回は動かさない）、`run`（動かす）のどれにするかを決める（`scripts/ci-plan.mjs`） |
+| Lint, typecheck, root tests, and build | draft でない PR の毎回。途中の検査が落ちても残りの検査の結果を出す |
+| API tests (1〜3/3)、DB tests、Drive scenarios | 重いジョブが要り、かつ ready_for_review のときか、PR に `full-ci` ラベルが付いているとき |
+| CI result | draft でない PR の毎回。マージの判定に使う唯一のチェック |
+
+- 「CI 緑」は、最新のコミットで `CI result` が成功していることを指す。重いジョブが要るのに動いていないとき、`CI result` は `full-ci` ラベルを求めて失敗する。軽いジョブだけでは緑にならない。
+- 途中の push では軽いジョブだけが動き、`CI result` は赤になる。マージの前に `full-ci` ラベルを付けると、そのコミットで重いジョブが動く。ラベルを付けたあとの push では、重いジョブが要る変更なら毎回重いジョブも動く。draft を外したときも一度動く。最初から draft でなく作った PR も、マージの前にラベルが要る。
+- 文書だけの変更（`docs/` とリポジトリ直下の `.md`。ただし `docs/harness/`、`.agents/`、`.claude/` は重いジョブが読むので除く）では重いジョブは要らず、軽いジョブが成功すれば `CI result` は緑になる。`.md` を読むハーネスの検査と Root tests は軽いジョブで毎回動く。
+- `paths-ignore` は使わない。文書だけの PR で `CI result` そのものが作られず、必須チェックにしたときに Pending のまま残るうえ、`.md` を読む検査も外れるため。
+- `CI result` が `full-ci` ラベルを求めて失敗しているだけなら、コードを直さずラベルを付ける。
+- `full-ci` 以外のラベルを付けても CI は1回走る（進行中の実行は取り消さない）。`full-ci` が付いている PR では重いジョブも走り直す。このイベントでジョブを skip しないのは、skip した `CI result` が同じコミットの最新の結果として残り、必須チェックでは合格として扱われるため。
+- 重いジョブが読む文書は、重いジョブの試験・アプリ・設定・入口スクリプトから `docs/` を参照する文字列を拾う試験（`tests/ci-plan.test.mjs`）で、文書扱いから外れていることを確かめる。拾えるのは `docs/` を含む文字列だけで、パスを組み立てて読む場合やリポジトリ直下の `.md` を読む場合は拾えない。そのときは `HEAVY_READ_PREFIXES` に足す。
+- 判定は PR 側の `scripts/ci-plan.mjs` と `.github/workflows/ci.yml` で決まる。この2つを変える PR は、レビューで判定の条件が弱まっていないかを確かめる。
+- main にブランチ保護と ruleset は設定されていない（2026-12-12 JST に `GET branches/main` で `protected: false`、`GET rulesets` で `[]` を確認）。必須チェックを設定するなら `CI result` だけを指定すれば足りる。設定の変更は人間が決める。
+
+## レビュー
+
+PR を出したら、マージの前に次の2つのレビューを行う。指摘は Low・Nit も含めてすべて根拠と照合する。採用したものは同じブランチの追加コミットで直し、採らないものは理由を残す。指摘と対応は PR 本文かコメントに書く。PR に付いた Thermos 等のレビュー指摘も同じ扱いで確認する。
+
+1. [thermos](../.agents/skills/thermos/SKILL.md) の自己レビュー（thermo-nuclear-review と code-quality の2観点）。
+2. Agent ツールで `model` に `opus` を指定したサブエージェント（Opus 5.5）のレビュー。差分、対応する Linear イシューの受け入れ条件と「対象外」、関係する規約を渡し、読み取りだけで指摘を返させる。`opus` の指定は所有者の指定（2026-12-03、HIRANO-568）で、[実行対応](../.agents/skills/poteto-mode/references/runtime.md) の「モデルを固定しない」の例外にあたる。Agent ツールで `opus` を指定できない環境（Codex など）では、別のモデルで代わりにせず、未実施として PR と Linear イシューに書く。
+
+どちらもエージェントの実行であり、人間のレビューの代わりには数えない。セッションと同じモデルなら同一モデルの独立レビューとして報告し、別モデルのレビューとは呼ばない。マージの承認条件はこの節では変えない。Codex（chatgpt-codex-connector）のレビューは 2026-12-02 の解約で終わったので待たない。PR に Codex の失敗や上限の自動コメントが付いても、レビューの結果として扱わない。
+
 ## 検証成果物
 
 PR本文の「検証成果物」に、エージェントや作成者が実際に動かして得た結果を置く。レビュアーはコードより先にここを見て、気になった箇所だけ差分を読む。形は [PRテンプレート](../.github/PULL_REQUEST_TEMPLATE.md) と同じで、該当しない項目は「なし（理由）」と書く。実行していない検査を成功として書かない。
@@ -72,7 +102,7 @@ node scripts/stack-sync.mjs --branch codex/issue-225-next --merged <前の PR �
 - `docs/requirements/v0.6/`、過去のHIRANO検証証跡、vendor原文・manifest・hash・licenseは履歴として維持する。
 - `scripts/linear` は認証・通信前に終了64で拒否する。実装イシューの読み書きは [Linear手順](linear.md) の Linear MCP または Linear 公式の手順を使う。ラッパは復活させない。
 - 既存の GitHub Issue を API・CLI・スクリプト・MCP等の自動化経由で削除しない。追跡先の変更を理由に close しない。本人が既存 Issue の取りやめを明示したときだけ、理由をコメントして読み戻し、`gh issue close N --repo dooochi8/minori_v2 --reason "not planned"` のあと読み戻す。完全削除はユーザー本人が GitHub UI で行う。
-- GitHub Free・追加予算0、PR経由、main直接push禁止を維持する。既存のmerge・deploy・実費利用の承認条件は変更しない。秘密情報はコミットしない。tokenのscope追加、ActionsによるProject同期、有料アプリは要求・導入しない。
+- GitHub Pro（2026-11-23から）、PR経由、main直接push禁止を維持する。Actions の spending limit は $5、それ以外の追加予算は0とする。既存のmerge・deploy・実費利用の承認条件は変更しない。秘密情報はコミットしない。tokenのscope追加、ActionsによるProject同期、有料アプリは要求・導入しない。
 
 ## ローカル検査
 

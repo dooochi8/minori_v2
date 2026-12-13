@@ -42,6 +42,7 @@ export const auditLogs = sqliteTable(
       "audit_logs_target_pair",
       sql`(${table.targetType} IS NULL AND ${table.targetId} IS NULL) OR (${table.targetType} IS NOT NULL AND ${table.targetId} IS NOT NULL AND length(trim(${table.targetType})) > 0 AND length(trim(${table.targetId})) > 0)`,
     ),
+    index("audit_logs_created_at_idx").on(table.createdAtMs),
     index("audit_logs_organization_created_at_idx").on(
       table.organizationId,
       table.createdAtMs,
@@ -625,6 +626,7 @@ export const aiRuns = sqliteTable(
       table.organizationId,
       table.updatedAt,
     ),
+    index("ai_runs_created_at_idx").on(table.createdAt),
     check(
       "ai_runs_identifiers_nonempty",
       sql`length(trim(${table.id})) > 0 AND length(trim(${table.organizationId})) > 0 AND length(trim(${table.userId})) > 0 AND length(trim(${table.featureId})) > 0 AND length(trim(${table.operation})) > 0 AND length(trim(${table.idempotencyKey})) > 0 AND length(trim(${table.payloadFingerprint})) > 0 AND length(trim(${table.createdAt})) > 0 AND length(trim(${table.updatedAt})) > 0`,
@@ -1160,3 +1162,99 @@ export const contentTransactionGuards = sqliteTable("content_transaction_guards"
   id: text("id").primaryKey(),
   assertion: integer("assertion").notNull(),
 }, (table) => [check("content_transaction_guards_assertion", sql`${table.assertion} = 1`)]);
+
+export const consentRecords = sqliteTable("consent_records", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  purpose: text("purpose").notNull(),
+  resourceScope: text("resource_scope").notNull(),
+  consentVersion: text("consent_version").notNull(),
+  recordedAtMs: integer("recorded_at_ms").notNull(),
+  withdrawnAtMs: integer("withdrawn_at_ms"),
+}, (table) => [
+  index("consent_records_user_idx").on(table.userId, table.purpose, table.resourceScope),
+  uniqueIndex("consent_records_active_unique")
+    .on(table.userId, table.purpose, table.resourceScope, table.consentVersion)
+    .where(sql`${table.withdrawnAtMs} IS NULL`),
+  check("consent_records_purpose", sql`${table.purpose} IN ('terms_privacy', 'child_photo', 'recording', 'quality_improvement', 'support_view')`),
+  check("consent_records_scope", sql`length(${table.resourceScope}) BETWEEN 1 AND 128`),
+  check("consent_records_version", sql`length(${table.consentVersion}) BETWEEN 1 AND 64`),
+  check("consent_records_timestamps", sql`typeof(${table.recordedAtMs}) = 'integer' AND ${table.recordedAtMs} >= 0 AND (${table.withdrawnAtMs} IS NULL OR (typeof(${table.withdrawnAtMs}) = 'integer' AND ${table.withdrawnAtMs} >= ${table.recordedAtMs}))`),
+]);
+
+export const organizationRetentionPolicies = sqliteTable("organization_retention_policies", {
+  organizationId: text("organization_id").primaryKey().references(() => organization.id, { onDelete: "cascade" }),
+  conversationDays: integer("conversation_days").notNull(),
+  pendingDays: integer("pending_days"),
+  pendingEffectiveAt: text("pending_effective_at"),
+  pendingRequestedAt: text("pending_requested_at"),
+  pendingRequestedByUserId: text("pending_requested_by_user_id"),
+  version: integer("version").notNull(),
+  updatedAt: text("updated_at").notNull(),
+}, (table) => [
+  check("organization_retention_policies_days", sql`${table.conversationDays} IN (30, 90, 180, 365, 730)`),
+  check("organization_retention_policies_version", sql`typeof(${table.version}) = 'integer' AND ${table.version} >= 1 AND length(${table.updatedAt}) = 24`),
+  check(
+    "organization_retention_policies_pending",
+    sql`(${table.pendingDays} IS NULL AND ${table.pendingEffectiveAt} IS NULL AND ${table.pendingRequestedAt} IS NULL AND ${table.pendingRequestedByUserId} IS NULL) OR (${table.pendingDays} IN (30, 90, 180, 365, 730) AND ${table.pendingDays} <> ${table.conversationDays} AND length(${table.pendingEffectiveAt}) = 24 AND length(${table.pendingRequestedAt}) = 24 AND ${table.pendingEffectiveAt} > ${table.pendingRequestedAt} AND length(trim(${table.pendingRequestedByUserId})) > 0)`,
+  ),
+]);
+
+export const exportJobs = sqliteTable("export_jobs", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  memberId: text("member_id").notNull(),
+  membershipStateVersion: integer("membership_state_version").notNull(),
+  scope: text("scope").notNull(),
+  format: text("format").notNull(),
+  idempotencyKey: text("idempotency_key").notNull(),
+  payloadFingerprint: text("payload_fingerprint").notNull(),
+  createdAt: text("created_at").notNull(),
+  expiresAt: text("expires_at").notNull(),
+}, (table) => [
+  uniqueIndex("export_jobs_idempotency_unique").on(table.userId, table.idempotencyKey),
+  index("export_jobs_user_expires_idx").on(table.userId, table.expiresAt),
+  check("export_jobs_scope", sql`${table.scope} IN ('own_history', 'organization_management')`),
+  check("export_jobs_format", sql`${table.format} IN ('json', 'markdown')`),
+  check("export_jobs_identifiers", sql`length(trim(${table.memberId})) > 0 AND ${table.membershipStateVersion} >= 0 AND length(${table.idempotencyKey}) BETWEEN 16 AND 128 AND length(${table.payloadFingerprint}) = 64`),
+  check("export_jobs_expiry", sql`length(${table.createdAt}) = 24 AND length(${table.expiresAt}) = 24 AND ${table.expiresAt} > ${table.createdAt}`),
+]);
+
+export const twoFactorUsedCodes = sqliteTable("two_factor_used_codes", {
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  codeDigest: text("code_digest").notNull(),
+  expiresAtMs: integer("expires_at_ms").notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.userId, table.codeDigest] }),
+  check("two_factor_used_codes_digest", sql`length(${table.codeDigest}) = 64`),
+  check("two_factor_used_codes_expiry", sql`typeof(${table.expiresAtMs}) = 'integer' AND ${table.expiresAtMs} > 0`),
+]);
+
+export const platformOperators = sqliteTable("platform_operators", {
+  userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  createdAtMs: integer("created_at_ms").notNull(),
+}, (table) => [
+  check("platform_operators_created_at_ms", sql`typeof(${table.createdAtMs}) = 'integer' AND ${table.createdAtMs} >= 0`),
+]);
+
+export const operatorAuditLogs = sqliteTable("operator_audit_logs", {
+  id: text("id").primaryKey(),
+  operatorUserId: text("operator_user_id").notNull(),
+  action: text("action").notNull(),
+  createdAtMs: integer("created_at_ms").notNull(),
+}, (table) => [
+  index("operator_audit_logs_created_at_idx").on(table.createdAtMs),
+  check("operator_audit_logs_operator_user_id_nonempty", sql`length(trim(${table.operatorUserId})) > 0`),
+  check("operator_audit_logs_action", sql`${table.action} IN ('ops.overview.view')`),
+  check("operator_audit_logs_created_at_ms", sql`typeof(${table.createdAtMs}) = 'integer' AND ${table.createdAtMs} >= 0`),
+]);
+
+export const userPreferences = sqliteTable("user_preferences", {
+  userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  homeFavoriteAppIds: text("home_favorite_app_ids").notNull(),
+  updatedAt: text("updated_at").notNull(),
+}, (table) => [
+  check("user_preferences_home_favorites_json", sql`json_valid(${table.homeFavoriteAppIds}) AND json_type(${table.homeFavoriteAppIds}) = 'array'`),
+  check("user_preferences_updated_at", sql`length(${table.updatedAt}) = 24`),
+]);

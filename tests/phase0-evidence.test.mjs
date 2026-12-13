@@ -103,6 +103,7 @@ test("depth=1 cloneでは履歴不足・基点後候補・存在しないcommit�
     ]);
 
     assert.ok(historyErrors.some((error) => error.includes("履歴不足")));
+    assert.ok(historyErrors.some((error) => error.includes("git fetch --unshallow")));
     assert.ok(afterErrors.length > 0);
     assert.ok(afterErrors.some((error) => error.includes("履歴不足")));
     assert.ok(unknownErrors.some((error) => error.includes("不明commit")));

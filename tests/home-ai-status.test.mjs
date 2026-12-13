@@ -1,0 +1,99 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { AI_APPS } from "../apps/client/dist/types/app/app-shell-model.js";
+import { fetchFeatureAvailability } from "../apps/client/dist/types/app/feature-availability.js";
+import { homeAiStatus, HOME_APP_READINESS_LABEL } from "../apps/client/dist/types/app/home-ai-status.js";
+
+const ready = (...ids) => ({ kind: "ready", available: new Set(ids) });
+const ALL_RUNNABLE = ["mail", "seisaku", "nurie", "illust", "unlimited", "youroku", "geki"];
+const appsWithInput = AI_APPS.map((app) => ({ ...app, href: app.href ?? `/ai/${app.id}` }));
+const readinessOf = (status) => status.apps.map(({ app, readiness }) => [app.id, readiness]);
+
+test("カードの札は状態ごとに利用者向けの言葉で出す", () => {
+  assert.deepEqual(HOME_APP_READINESS_LABEL, {
+    generatable: "生成できます", input_only: "入力のみ", input_open: "入力画面あり", garden_required: "園の確認が必要", coming_soon: "準備中",
+  });
+});
+
+test("全Appが入力画面を持ち、生成でき、園が選ばれているときは告知を出さない", () => {
+  const status = homeAiStatus(appsWithInput, ready(...ALL_RUNNABLE), "ready");
+  assert.equal(status.notice, null);
+  assert.ok(status.apps.every(({ readiness }) => readiness === "generatable"));
+});
+
+test("どのAppも生成できないときは、入力だけ開けるAppと準備中のAppを名前で分けて伝える", () => {
+  const status = homeAiStatus(AI_APPS, ready(), "ready");
+  assert.deepEqual(status.notice, {
+    kind: "generation_pending",
+    title: "AI Appの生成は準備中です",
+    body: "メール返信、製作レシピ、ぬりえ、イラスト、指導要録は入力画面を開けますが、まだ結果を生成できません。minori AI、劇脚本メーカーは準備中で、まだ開けません。",
+  });
+  assert.deepEqual(readinessOf(status), [
+    ["mail", "input_only"], ["seisaku", "input_only"], ["nurie", "input_only"],
+    ["illust", "input_only"], ["unlimited", "coming_soon"], ["youroku", "input_only"], ["geki", "coming_soon"],
+  ]);
+});
+
+test("一部だけ生成できるときは、生成できないAppだけを挙げる", () => {
+  const status = homeAiStatus(appsWithInput, ready("mail", "seisaku", "nurie", "illust", "unlimited", "geki"), "ready");
+  assert.deepEqual(status.notice, {
+    kind: "generation_pending",
+    title: "生成の準備中のAppがあります",
+    body: "指導要録は入力画面を開けますが、まだ結果を生成できません。",
+  });
+});
+
+test("入力画面のないAppは、サーバーが生成できると返しても準備中として扱う", () => {
+  const status = homeAiStatus(AI_APPS, ready(...ALL_RUNNABLE), "ready");
+  assert.equal(status.apps.find(({ app }) => app.id === "unlimited").readiness, "coming_soon");
+  assert.equal(status.apps.find(({ app }) => app.id === "geki").readiness, "coming_soon");
+  assert.equal(status.notice.body, "minori AI、劇脚本メーカーは準備中で、まだ開けません。");
+});
+
+test("園がない・未接続・取得失敗のときは、機能の公開状態によらず全カードを園の確認待ちにし、実行できないと伝える", () => {
+  for (const garden of ["empty", "unconnected", "failed"]) {
+    for (const features of [ready(...ALL_RUNNABLE), ready("mail"), ready(), { kind: "failed" }, { kind: "loading" }]) {
+      const status = homeAiStatus(appsWithInput, features, garden);
+      assert.equal(status.notice.kind, "garden_required");
+      assert.match(status.notice.body, /所属する園/u);
+      assert.ok(status.apps.every(({ readiness }) => readiness === "garden_required"));
+    }
+  }
+});
+
+test("状態の取得に失敗したときは、生成の可否が分からないことと入力はできることを伝える", () => {
+  const status = homeAiStatus(AI_APPS, { kind: "failed" }, "ready");
+  assert.equal(status.notice.kind, "status_failed");
+  assert.match(status.notice.body, /入力画面のあるAppは開けます/u);
+  assert.deepEqual(readinessOf(status).map(([, readiness]) => readiness), ["input_open", "input_open", "input_open", "input_open", "coming_soon", "input_open", "coming_soon"]);
+});
+
+test("確認中は告知を出さず、矛盾する表示を一瞬も出さない", () => {
+  assert.equal(homeAiStatus(AI_APPS, { kind: "loading" }, "ready").notice, null);
+  assert.equal(homeAiStatus(AI_APPS, ready(), "loading").notice, null);
+  assert.deepEqual(readinessOf(homeAiStatus(AI_APPS, { kind: "loading" }, "ready")).map(([, readiness]) => readiness),
+    ["input_open", "input_open", "input_open", "input_open", "coming_soon", "input_open", "coming_soon"]);
+  assert.deepEqual(readinessOf(homeAiStatus(appsWithInput, ready(...ALL_RUNNABLE), "loading")).map(([, readiness]) => readiness),
+    ["input_open", "input_open", "input_open", "input_open", "input_open", "input_open", "input_open"]);
+});
+
+test("機能一覧はサーバーの明示trueだけを生成可能にし、不正な応答・401・通信失敗を区別する", async () => {
+  const respond = (body, init) => async (url, options) => {
+    assert.equal(url, "/api/v1/features");
+    assert.equal(options.credentials, "same-origin");
+    return Response.json(body, init);
+  };
+  const okResult = await fetchFeatureAvailability(respond([{ id: "mail", available: true }, { id: "nurie", available: false }, { id: "future-app", available: true }]));
+  assert.equal(okResult.kind, "ready");
+  assert.deepEqual([...okResult.available], ["mail"]);
+  for (const body of [[{ id: "mail", available: "true" }], [{ id: "mail", available: true }, { id: "mail", available: false }], { features: [] }, [{ id: "mail" }], [null], Array.from({ length: 21 }, (_, index) => ({ id: `f${index}`, available: false }))]) {
+    assert.deepEqual(await fetchFeatureAvailability(respond(body)), { kind: "failed" });
+  }
+  assert.deepEqual(await fetchFeatureAvailability(respond({ code: "VERIFIED_SESSION_REQUIRED" }, { status: 401 })), { kind: "unauthorized" });
+  assert.deepEqual(await fetchFeatureAvailability(respond({}, { status: 500 })), { kind: "failed" });
+  assert.deepEqual(await fetchFeatureAvailability(async () => { throw new Error("offline"); }), { kind: "failed" });
+  const controller = new AbortController();
+  controller.abort();
+  await assert.rejects(fetchFeatureAvailability(async () => { throw new DOMException("aborted", "AbortError"); }, controller.signal));
+});

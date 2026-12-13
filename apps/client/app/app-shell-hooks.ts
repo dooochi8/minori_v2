@@ -1,13 +1,13 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState, useSyncExternalStore } from "react";
 
 import {
   createSessionAttemptGuard,
+  createThemeStore,
   getSharedSessionActivityTracker,
-  readThemePreference,
   resetSharedSessionActivityTracker,
+  SESSION_ERROR_MESSAGE,
   restoreSession,
   shouldApplySessionActivityResult,
-  writeThemePreference,
   type SessionActivityResult,
   type SessionState,
   type ThemePreference,
@@ -21,7 +21,6 @@ import {
   type OfflineDraftLifecycleTicket,
 } from "./offline-lifecycle";
 import { scheduleAfter } from "./platform/scheduler.js";
-import { useDocumentDataset } from "./platform/use-document-dataset.js";
 import { useKeyedSubscription } from "./platform/use-keyed-subscription.js";
 
 export function useSession() {
@@ -115,7 +114,7 @@ export function useSession() {
       ) {
         setState({
           kind: "error",
-          message: "Sessionを確認できませんでした。接続を確認して再度お試しください。",
+          message: SESSION_ERROR_MESSAGE,
         });
       }
     });
@@ -162,7 +161,7 @@ export function useSession() {
       tracker.isGenerationCurrent(trackerGeneration),
     )) {
       markSignedOut(
-        "Sessionの有効期限が切れました。ログインし直してください。",
+        "ログインの有効期限が切れました。ログインし直してください。",
         captured.ticket,
       );
     }
@@ -181,19 +180,13 @@ export function useSession() {
   return { state, refresh, markSignedOut, recordActivity };
 }
 
+const sharedThemeStore = createThemeStore(() => window.localStorage);
+
+function themeBeforeHydration(): ThemePreference {
+  return "system";
+}
+
 export function useThemePreference() {
-  const [theme, setThemeState] = useState<ThemePreference>(() =>
-    typeof window === "undefined"
-      ? "system"
-      : readThemePreference(() => window.localStorage),
-  );
-
-  useDocumentDataset("theme", theme);
-
-  const setTheme = useCallback((next: ThemePreference) => {
-    setThemeState(next);
-    writeThemePreference(() => window.localStorage, next);
-  }, []);
-
-  return { theme, setTheme };
+  const theme = useSyncExternalStore(sharedThemeStore.subscribe, sharedThemeStore.get, themeBeforeHydration);
+  return { theme, setTheme: sharedThemeStore.set };
 }

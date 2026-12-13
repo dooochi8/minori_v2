@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { access, chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 import {
   assertDeployReady,
   developmentContract,
   loadDevelopmentConfig,
+  resolveWranglerEntry,
   validateDevelopmentConfig,
 } from "../scripts/cloudflare-dev.mjs";
 
@@ -19,9 +22,24 @@ test("development config keeps Worker, D1 and R2 isolated", async () => {
   assert.equal(database.database_name, developmentContract.databaseName);
   assert.equal(bucket.bucket_name, developmentContract.bucketName);
   assert.deepEqual(environment.secrets, { required: ["AUTH_SECRET"] });
+  assert.deepEqual(environment.triggers, { crons: ["0 * * * *"] });
   assert.equal(environment.vars.AUTH_SECRET, undefined);
   assert.equal(environment.vars.AUTH_TRUSTED_ORIGIN, "http://localhost:5173");
+  assert.equal(environment.vars.AUTH_EMAIL_DELIVERY, "unavailable");
   assert.equal(config.observability.redact_query_string, true);
+});
+
+test("development email delivery accepts only unavailable or resend", async () => {
+  for (const mode of ["unavailable", "resend"]) {
+    const config = await loadDevelopmentConfig();
+    config.env.development.vars.AUTH_EMAIL_DELIVERY = mode;
+    assert.doesNotThrow(() => validateDevelopmentConfig(config), mode);
+  }
+  for (const mode of [undefined, "Resend", "test-only", "smtp"]) {
+    const config = await loadDevelopmentConfig();
+    config.env.development.vars.AUTH_EMAIL_DELIVERY = mode;
+    assert.throws(() => validateDevelopmentConfig(config), /AUTH_EMAIL_DELIVERY/u, String(mode));
+  }
 });
 
 test("all standard Worker configs redact verification-link query strings", async () => {
@@ -94,6 +112,28 @@ test("resolved Cloudflare ID formats pass preflight validation", async () => {
   assert.doesNotThrow(() =>
     validateDevelopmentConfig(config, { requireResolvedIds: true }),
   );
+});
+
+test("deploy preflight rejects resend delivery whose invitation links would not use an https origin", async () => {
+  const config = await loadDevelopmentConfig();
+  config.account_id = "0123456789abcdef0123456789abcdef";
+  config.env.development.d1_databases[0].database_id =
+    "123e4567-e89b-42d3-a456-426614174000";
+  config.env.development.vars.AUTH_EMAIL_DELIVERY = "resend";
+
+  for (const origin of [undefined, "", "not a url", "http://localhost:5173"]) {
+    config.env.development.vars.AUTH_TRUSTED_ORIGIN = origin;
+    assert.throws(
+      () => validateDevelopmentConfig(config, { requireResolvedIds: true }),
+      /AUTH_TRUSTED_ORIGIN/u,
+      String(origin),
+    );
+  }
+  config.env.development.vars.AUTH_TRUSTED_ORIGIN = "https://minori-v2-dev.dooochi.workers.dev";
+  assert.doesNotThrow(() => validateDevelopmentConfig(config, { requireResolvedIds: true }));
+  config.env.development.vars.AUTH_EMAIL_DELIVERY = "unavailable";
+  config.env.development.vars.AUTH_TRUSTED_ORIGIN = "http://localhost:5173";
+  assert.doesNotThrow(() => validateDevelopmentConfig(config, { requireResolvedIds: true }));
 });
 
 test("local development cannot silently use remote D1 or R2", async () => {
@@ -224,6 +264,62 @@ test("preflight rejects reordered and duplicated remote migration history", asyn
     runReadCommand: async (args) => JSON.stringify(args[0] === "secret" ? registeredSecrets :
       [{ success: true, results: [{ name: "0000_fixture.sql" }, { name: "0001_next.sql" }] }]),
   });
+});
+
+const apiDirectory = path.resolve(fileURLToPath(new URL("../apps/api", import.meta.url)));
+
+async function fakeWranglerOutputs(t, directory, accountId) {
+  const responseDirectory = path.join(directory, "responses");
+  await mkdir(responseDirectory);
+  await writeFile(path.join(responseDirectory, "secret.json"), JSON.stringify(registeredSecrets));
+  await writeFile(path.join(responseDirectory, "d1.json"), JSON.stringify(appliedMigrations));
+  const binDirectory = path.join(directory, "bin");
+  await mkdir(binDirectory);
+  const fakePnpm = path.join(binDirectory, "pnpm");
+  await writeFile(fakePnpm, [
+    "#!/bin/sh",
+    'echo "Scope: all 7 workspace projects"',
+    'echo "Lockfile is up to date, resolution step is skipped"',
+    'for arg in "$@"; do',
+    `  case "$arg" in secret|d1) exec cat "${responseDirectory}/$arg.json" ;; esac`,
+    "done",
+    "exit 1",
+    "",
+  ].join("\n"));
+  await chmod(fakePnpm, 0o755);
+  const wranglerEntry = path.join(directory, "fake-wrangler.mjs");
+  await writeFile(wranglerEntry, [
+    'import { readFileSync } from "node:fs";',
+    'import path from "node:path";',
+    `if (process.cwd() !== ${JSON.stringify(apiDirectory)}) process.exit(2);`,
+    `if (process.env.CLOUDFLARE_ACCOUNT_ID !== ${JSON.stringify(accountId)} || process.env.CI !== "true") process.exit(3);`,
+    `process.stdout.write(readFileSync(path.join(${JSON.stringify(responseDirectory)}, \`\${process.argv[2]}.json\`)));`,
+    "",
+  ].join("\n"));
+  const originalPath = process.env.PATH;
+  process.env.PATH = [binDirectory, originalPath].filter(Boolean).join(path.delimiter);
+  t.after(() => {
+    if (originalPath === undefined) delete process.env.PATH;
+    else process.env.PATH = originalPath;
+  });
+  return { wranglerEntry };
+}
+
+test("preflight reads Wrangler output only, even when pnpm would print install logs first", async (t) => {
+  const { filePath, directory, config } = await deploymentFixture(t);
+  const { wranglerEntry } = await fakeWranglerOutputs(t, directory, config.account_id);
+  assert.deepEqual(await assertDeployReady(filePath, { wranglerEntry }), config);
+});
+
+test("the installed Wrangler entry resolves from apps/api and runs without pnpm", async () => {
+  const entry = resolveWranglerEntry();
+  await access(entry);
+  const version = await new Promise((resolve, reject) => {
+    execFile(process.execPath, [entry, "--version"], { cwd: apiDirectory, encoding: "utf8", timeout: 30_000,
+      env: { ...process.env, WRANGLER_SEND_METRICS: "false" } },
+    (error, stdout) => (error ? reject(error) : resolve(stdout)));
+  });
+  assert.match(version, /\d+\.\d+\.\d+/u);
 });
 
 test("local config, Assets and migration layout errors prevent all remote reads", async (t) => {

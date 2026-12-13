@@ -1,5 +1,9 @@
 import { type RouteConfig, index, route } from "@react-router/dev/routes";
 
+const developmentRoutes = [
+  route("ai/shared-form", "routes/shared-form.tsx"),
+];
+
 export default [
   index("routes/home.tsx"),
   route("login", "routes/login.tsx"),
@@ -7,15 +11,21 @@ export default [
   route("settings", "routes/settings.tsx"),
   route("usage", "routes/usage.tsx"),
   route("members", "routes/members.tsx"),
+  route("ops", "routes/ops.tsx"),
   route("invitation/:invitationId", "routes/invitation.tsx"),
   route("ai/mail", "routes/mail.tsx"),
   route("ai/seisaku", "routes/seisaku.tsx"),
   route("ai/nurie", "routes/nurie.tsx"),
   route("ai/illust", "routes/illust.tsx"),
   route("ai/youroku", "routes/youroku.tsx"),
-  route("ai/shared-form", "routes/shared-form.tsx"),
+  route("ai/geki", "routes/geki.tsx"),
+  ...(import.meta.env.DEV ? developmentRoutes : []),
   route("image-prep", "routes/image-prep.tsx"),
   route("runs", "routes/runs.tsx"),
   route("runs/:runId", "routes/run.tsx"),
+  route("shared", "routes/shared.tsx"),
+  route("shared/:shareId", "routes/shared-artifact.tsx"),
   route("verify-email", "routes/verify-email.tsx"),
+  route("legal/:document", "routes/legal.tsx"),
+  route("*", "routes/not-found.tsx"),
 ] satisfies RouteConfig;

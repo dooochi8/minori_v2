@@ -58,10 +58,11 @@ export async function fetchOrganizationUsage(
   return { kind: "ready", usage: value };
 }
 
-/** Keep micro-yen precision, including nonzero amounts smaller than one yen. */
+const MICROS_PER_YEN = 1_000_000;
+
 export function formatUsageYen(micros: number | null): string {
   if (micros === null) return "記録なし";
-  const whole = Math.floor(micros / 1_000_000).toLocaleString("ja-JP");
-  const fraction = String(micros % 1_000_000).padStart(6, "0").replace(/0+$/u, "");
-  return `${whole}${fraction ? `.${fraction}` : ""} 円`;
+  if (micros > 0 && micros < MICROS_PER_YEN) return "1 円未満";
+  const yen = Math.round(micros / MICROS_PER_YEN).toLocaleString("ja-JP");
+  return micros % MICROS_PER_YEN === 0 ? `${yen} 円` : `約 ${yen} 円`;
 }

@@ -52,6 +52,8 @@ async function createFixture(t) {
     "0014_easy_ted_forrester.sql",
     "0017_image_artifacts.sql",
     "0018_fair_dexter_bennett.sql",
+    "0023_organization-retention-policies.sql",
+    "0025_two-factor.sql",
   ]) {
     const migration = await readFile(
       new URL(`../../../packages/db/drizzle/${file}`, import.meta.url),
@@ -111,7 +113,7 @@ function acceptance(overrides = {}) {
     providerId: "provider-test",
     modelId: "model-test",
     inputJson: '{"feature_id":"mail","input":{"body":"hello"}}',
-    inputRetentionExpiresAt: RETENTION,
+    inputRetention: { expiresAt: RETENTION, days: 365, decidedAt: "2027-01-01T00:00:00.000Z" },
     usage: {
       userCreditLimit: 10,
       providerCostJpyMicrosLimit: 1_000,

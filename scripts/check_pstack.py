@@ -9,15 +9,17 @@ import sys
 
 ROOT = Path(__file__).resolve().parent.parent
 LINK = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
-SOURCE_MANIFEST = "docs/third-party/pstack-claude/dev-base-manifest.json"
-SOURCE_DIGEST = "5c0008742ef2002560726036cd6f33bf0b83b55da15f78e6e1cc56431a27d6e2"
+SOURCE_MANIFEST = "docs/third-party/pstack-claude/upstream-manifest.json"
+SOURCE_DIGEST = "66284a117bbbcd1d976c34a810c171b33687f224b157bcdc72c28d61faf53a30"
 EXECUTABLES = {
-    ".agents/skills/poteto-mode/scripts/orch/orch.ts",
     ".agents/skills/poteto-mode/scripts/watch-pr/ship-pr",
     ".agents/skills/poteto-mode/scripts/watch-pr/watch-pr",
     ".agents/skills/poteto-mode/scripts/worktree-audit.mjs",
     ".agents/skills/reflect/scripts/find-transcript.mjs",
+    ".agents/skills/setup-pstack/scripts/check-sheet.sh",
     ".agents/skills/show-me-your-work/scripts/log.sh",
+    ".agents/skills/statechart/scripts/statechart",
+    ".agents/skills/statechart/scripts/test/java.ts",
 }
 ADAPTERS = {
     ".agents/skills/poteto-mode/references/runtime.md",
@@ -113,7 +115,7 @@ def check(root, trusted_digest=SOURCE_DIGEST):
             continue
         allowed = paths | ADAPTERS | {
             f".agents/skills/{name}/{filename}"
-            for filename in ("SKILL.md", "UPSTREAM.md", "LICENSE-pstack", "LICENSE-cursor-team-kit")
+            for filename in ("SKILL.md", "UPSTREAM.md", "LICENSE-pstack", "LICENSE-cursor-team-kit", "LICENSE-thermos")
         }
         for item in package.rglob("*"):
             if any(part in RUNTIME_DIRS for part in item.relative_to(package).parts):

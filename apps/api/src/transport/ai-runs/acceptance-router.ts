@@ -6,13 +6,13 @@ import {
   createDurableAiRepository,
   DurableAiRepositoryError,
 } from "../../domain/ai/index.js";
+import { isAiFeatureId, type AiFeatureId } from "../../domain/ai/feature.js";
+import { advanceDueConversationRetentionThenRead, type ConversationRetentionStamp } from "../../domain/retention/conversation-retention.js";
 import { UsageRepositoryError } from "../../domain/usage/repository.js";
 import { createJstMonthlyPeriod } from "../../domain/usage/index.js";
 
 type AppEnvironment = { Bindings: CloudflareBindings };
 
-const FEATURE_IDS = ["mail", "seisaku", "nurie", "illust", "youroku"] as const;
-const RETENTION_DAYS = [30, 90, 180, 365, 730] as const;
 const MAX_IDENTIFIER_LENGTH = 128;
 const MAX_INPUT_DEPTH = 8;
 const MAX_INPUT_KEYS_PER_OBJECT = 64;
@@ -47,7 +47,7 @@ const RESERVED_INPUT_KEYS = new Set([
   "userid",
 ]);
 
-export type AiFeatureId = (typeof FEATURE_IDS)[number];
+export type { AiFeatureId };
 
 export interface AiAcceptanceFeatureConfig {
   readonly providerId: string;
@@ -63,7 +63,6 @@ export interface AiAcceptanceFeatureConfig {
 
 export interface AiAcceptanceServerConfig {
   readonly features: Partial<Record<AiFeatureId, AiAcceptanceFeatureConfig>>;
-  readonly retentionDays?: (typeof RETENTION_DAYS)[number];
 }
 
 export interface AiAcceptanceRouterOptions {
@@ -79,6 +78,7 @@ export interface AiAcceptanceRouterOptions {
   /** Missing configuration intentionally makes this route unavailable (503). */
   readonly serverConfig?: AiAcceptanceServerConfig;
   readonly now?: () => number;
+  readonly onAccepted?: (context: Context<AppEnvironment>) => void;
 }
 
 interface ParsedBody {
@@ -167,9 +167,7 @@ function canonicalJson(value: unknown): string {
 }
 
 function parseFeatureId(value: unknown): AiFeatureId | null {
-  return typeof value === "string" && FEATURE_IDS.includes(value as AiFeatureId)
-    ? (value as AiFeatureId)
-    : null;
+  return isAiFeatureId(value) ? value : null;
 }
 
 function parseBody(value: unknown): ParsedBody | null {
@@ -301,6 +299,27 @@ function configIsValid(config: unknown): config is AiAcceptanceFeatureConfig {
   );
 }
 
+const FEATURE_CONFIG_KEYS: readonly string[] = [
+  "providerId",
+  "modelId",
+  "userCreditUnit",
+  "reservedUserCredits",
+  "reservedProviderCostJpyMicros",
+  "userCreditLimit",
+  "providerCostJpyMicrosLimit",
+];
+
+export function parseAiAcceptanceFeatureConfig(
+  value: unknown,
+  validateInput: AiAcceptanceFeatureConfig["validateInput"],
+): AiAcceptanceFeatureConfig | null {
+  if (!isRecord(value)) return null;
+  const keys = Object.keys(value);
+  if (keys.length !== FEATURE_CONFIG_KEYS.length || !FEATURE_CONFIG_KEYS.every((key) => keys.includes(key))) return null;
+  const config = { ...value, validateInput };
+  return configIsValid(config) ? config : null;
+}
+
 function isNonnegativeSafeInteger(value: unknown): value is number {
   return Number.isSafeInteger(value) && (value as number) >= 0;
 }
@@ -430,18 +449,6 @@ export function createAiAcceptanceRouter(
       );
     }
     const acceptedAt = new Date(nowEpochMs).toISOString();
-    const retentionDays = options.serverConfig.retentionDays ?? 365;
-    if (!RETENTION_DAYS.includes(retentionDays)) {
-      return response(
-        context,
-        errorBody("AI_UNAVAILABLE", "AI受付を現在利用できません。"),
-        503,
-      );
-    }
-    const inputRetentionExpiresAt = new Date(
-      nowEpochMs + retentionDays * 24 * 60 * 60 * 1_000,
-    ).toISOString();
-
     let authorization: AiAuthorizationSnapshot;
     try {
       const checked = await readAiAuthorizationSnapshot(context.env.DB, {
@@ -452,6 +459,17 @@ export function createAiAcceptanceRouter(
       });
       if (!checked.ok) return authorizationResponse(context, checked.reason);
       authorization = checked.snapshot;
+    } catch {
+      return response(
+        context,
+        errorBody("AI_UNAVAILABLE", "AI受付を現在利用できません。"),
+        503,
+      );
+    }
+
+    let inputRetention: ConversationRetentionStamp;
+    try {
+      inputRetention = await advanceDueConversationRetentionThenRead(context.env.DB, organizationId, nowEpochMs);
     } catch {
       return response(
         context,
@@ -471,8 +489,9 @@ export function createAiAcceptanceRouter(
       );
     }
 
+    let accepted: Awaited<ReturnType<ReturnType<typeof createDurableAiRepository>["acceptRun"]>>;
     try {
-      const accepted = await createDurableAiRepository(context.env.DB).acceptRun({
+      accepted = await createDurableAiRepository(context.env.DB).acceptRun({
         organizationId,
         userId: verifiedSession.userId,
         featureId: parsedBody.featureId,
@@ -485,7 +504,7 @@ export function createAiAcceptanceRouter(
         providerId: featureConfig.providerId,
         modelId: featureConfig.modelId,
         inputJson: parsedBody.canonicalJson,
-        inputRetentionExpiresAt,
+        inputRetention,
         authorization,
         usage: {
           userCreditLimit: featureConfig.userCreditLimit,
@@ -499,17 +518,6 @@ export function createAiAcceptanceRouter(
           },
         },
       });
-      return response(
-        context,
-        {
-          run_id: accepted.run.id,
-          conversation_id: null,
-          turn_id: null,
-          parent_run_id: accepted.run.parentRunId,
-          status: accepted.run.status,
-        },
-        202,
-      );
     } catch (error) {
       if (error instanceof DurableAiRepositoryError) {
         if (error.code === "IDEMPOTENCY_PAYLOAD_CONFLICT") {
@@ -547,6 +555,18 @@ export function createAiAcceptanceRouter(
         503,
       );
     }
+    options.onAccepted?.(context);
+    return response(
+      context,
+      {
+        run_id: accepted.run.id,
+        conversation_id: null,
+        turn_id: null,
+        parent_run_id: accepted.run.parentRunId,
+        status: accepted.run.status,
+      },
+      202,
+    );
   };
 
   router.post("/organizations/:organizationId/ai-runs", (context) => acceptRun(context, context.req.param("organizationId"), context.req.raw));

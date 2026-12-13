@@ -17,9 +17,9 @@ await context.route("**/*", (route) => new URL(route.request().url()).origin ===
 const page = await context.newPage(), video = page.video(); page.on("dialog", (dialog) => dialog.accept());
 let posts = 0; page.on("request", (request) => { if (request.method() === "POST" && /\/(ai-runs|regenerations)$/.test(new URL(request.url()).pathname)) posts++; });
 const note = (name, values = {}) => { result.steps.push({ name, ...values }); console.log(name); };
-const editor = () => page.locator(".mail-compose-persistent");
+const editor = () => page.locator("section[aria-label='下書きの編集と保存']");
 const fields = async (value) => {
-  await page.waitForFunction((expected) => { const entries = document.querySelectorAll(".mail-compose-persistent textarea"); return entries[0]?.value === expected.subject && entries[1]?.value === expected.body; }, value);
+  await page.waitForFunction((expected) => { const entries = document.querySelectorAll("section[aria-label='下書きの編集と保存'] textarea"); return entries[0]?.value === expected.subject && entries[1]?.value === expected.body; }, value);
 };
 const actualDraft = async (id) => {
   const response = await context.request.get(`${prior.origin}/api/v1/drafts/${id}`, { headers: { origin: prior.origin, "x-minori-organization-id": prior.gardenId } });
@@ -30,7 +30,7 @@ try {
   await page.getByRole("button", { name: "ログイン", exact: true }).click(); await page.getByRole("heading", { name: "プレビュー園長さん", exact: true }).waitFor();
   await page.goto(`${prior.origin}/ai/mail?organizationId=${prior.gardenId}`); await page.getByLabel("利用する園を選択", { exact: false }).selectOption(prior.gardenId);
   const manual = { subject: "  受付前失敗後も保持🌱  ", body: "\n受付前失敗後の手動本文\n" }; assert.ok(manual.body.includes("\n"));
-  await page.locator("#mail-subject").fill(manual.subject); await page.locator("#mail-body").fill(manual.body);
+  await page.getByRole("button", { name: "件名と本文を自分で書く", exact: true }).click(); await page.locator("#mail-subject").fill(manual.subject); await page.locator("#mail-body").fill(manual.body);
   await page.locator("#mail-original-email").fill("園庭開放は中止です。振替日は未定です。"); await page.locator("#mail-reply-points").fill("了解した。振替日が決まってから案内する。");
   await page.getByRole("button", { name: "確認へ進む", exact: true }).click(); await page.getByRole("button", { name: "確認して続ける", exact: true }).click();
   await page.getByRole("heading", { name: "入力内容を確認しました", exact: true }).waitFor();

@@ -4,25 +4,56 @@ HIRANO-427。通常の開発は `poteto-mode` が依頼に合うplaybookを選�
 
 ## 固定した移植元
 
-- dev-base [PR #5](https://github.com/dooochi8/dev-base/pull/5)、commit `ea9feaaf42350477a5cfded23dd1de64a29e9397`。
-- pstack-claude [michael-denyer/pstack-claude](https://github.com/michael-denyer/pstack-claude)、version `0.9.63`、commit `b1f7a460cc52eecc2d913313a307d6e22bb440ff`。
-- 移植日 2026-10-03 JST。元の作者はLauren Tan、移植と追加はMichael Denyer、cursor-team-kit由来部分はCursor。
-- [MIT](third-party/pstack-claude/LICENSE)、[cursor-team-kitのMIT](third-party/pstack-claude/LICENSE-cursor-team-kit)、[NOTICE](third-party/pstack-claude/NOTICE.md)、[技能別の出典](third-party/pstack-claude/NOTICE-skills.md)。
+- pstack-claude [michael-denyer/pstack-claude](https://github.com/michael-denyer/pstack-claude)、version `0.9.185`、commit `9f54600a9446925935fd23ce4454272769a2b9d2`。2026-12-11 JST に上流から直接取り込んだ。
+- 初回（HIRANO-427、2026-10-03 JST）は dev-base [PR #5](https://github.com/dooochi8/dev-base/pull/5) 経由で version `0.9.63`（commit `b1f7a460cc52eecc2d913313a307d6e22bb440ff`）を移植した。この節より下の「作業記録と検証の限界」はその当時の記録。
+- 元の作者はLauren Tan、移植と追加はMichael Denyer、cursor-team-kit由来部分とthermos由来部分はCursor。
+- [MIT](third-party/pstack-claude/LICENSE)、[cursor-team-kitのMIT](third-party/pstack-claude/LICENSE-cursor-team-kit)、[thermosのMIT](third-party/pstack-claude/LICENSE-thermos)、[NOTICE](third-party/pstack-claude/NOTICE.md)、[技能別の出典](third-party/pstack-claude/NOTICE-skills.md)。
 
-54スキル・23playbook・154原文ファイルと112ライセンス等を保持する。[manifest](pstack-manifest.json) の `source` とSHA256はdev-baseから保持し、保存先 `path` だけをminoriの正本配置へ変更した。日本語入口と実行対応は移植部分。
+69スキル・22playbook・714原文ファイル（plugin agent定義4件を含む）と146ライセンス等を保持する。[manifest](pstack-manifest.json) と信頼アンカー [upstream-manifest.json](third-party/pstack-claude/upstream-manifest.json) は `scripts/import_pstack.py` が上流の固定commitから生成する。日本語入口と実行対応は移植部分。
+
+### 0.9.185への更新（2026-12-11、HIRANO-631）
+
+- 0.9.163から0.9.185までを固定commit `9f54600a9446925935fd23ce4454272769a2b9d2` から取り込んだ。上流のリリースに壊れる変更の記載はない。
+- 追加した1スキル: `no-prose`。日本語入口を追加した。上流のNOTICEにも同スキルの出典行が加わった。ライセンス本文3件は変更なし。
+- 原文の追加は104ファイル（`no-prose` の原文、`statechart` のLean証明図の補助スクリプトと試験資料、`watch-pr` の再生試験等、`reflect/scripts/index-transcript.mjs`、Vibe・Freehand向けの対応表）。消えた原文はない。実行権限のあるファイルは前回と同じ8件で、`EXECUTABLES` は変えていない。
+- `cloud-session-pr-reads.md` に、`gh pr create` が拒否されたときにpushしてRESTでPRを開く手順が入った。[実行対応](../.agents/skills/poteto-mode/references/runtime.md) の既存の参照から読める。
+- `statechart` のLean・bun依存と `watch-pr` の再生試験の依存は導入していない。Lean補助スクリプトと再生試験は既存の `.eslintignore` の除外範囲に入る。`reflect/scripts/index-transcript.mjs` は除外範囲の外でoxlintの対象だが、違反はない。
+- 上流の入口の説明が変わった `statechart`（Lean 4の証明検査を追加）と `benchmark-checklist`（他者が測った数値を伝える時を追加）は、日本語入口の説明も合わせた。
+- `scripts/import_pstack.py` が書く各スキルの `UPSTREAM.md` は、上流に付属資料がないスキル（`no-prose` や原則群など）では「付属資料・スクリプトも保持し」と書かないようにした。
+
+### 0.9.163への更新（2026-12-02）
+
+- 追加した14スキル: `benchmark-checklist`、`correct`、`create-formal-verification-skill`、`in-your-own-words`、`ketchup`、`ketchup-video`、`maintain-formal-verification-skill`、`poteto-help`、`principle-explain-the-number`、`reframe`、`sharpen`、`statechart`、`thermo-nuclear-review`、`thermos`。日本語入口を追加した。
+- 上流で消えた原文（`orchestrate` playbook、`orch/`、`check-plan.mjs`、architect・how・interrogate・whyの旧references等）は削除した。既存スキルの日本語入口はそのまま使える。
+- 上流のplugin agent定義（`poteto-agent`、`comment-sicko`、thermo-nuclear系2件）を `.agents/skills/poteto-mode/references/plugin-agents/` に原文で保持した。専用タイプとしては登録せず、[実行対応](../.agents/skills/poteto-mode/references/runtime.md) で通常エージェントへの読み替えを定める。kashira の Thermos レビューと同じ手順を `thermos` で手元でも実行できる。
+- 上流の新しい原文 `poteto-mode/worker.md`（エージェント起動時に最初に読ませる）と、クラウドセッションでのPR読取手順 `cloud-session-pr-reads.md` を実行対応から参照した。
+- `statechart` の補助スクリプト（bun・Java TLC）は原文を保持するが、依存は導入していない。アプリlintから分離した。
+- 信頼アンカーは dev-base のmanifestではなく、上流から直接生成した `upstream-manifest.json`。`check_pstack.py` の `SOURCE_DIGEST` と `EXECUTABLES` は生成時の出力を見て手で更新する（生成器だけで信頼アンカーを書き換えない）。
+- `check-playbooks.mjs` は上流でプロジェクト側の `.agents/playbooks` を検査する形に変わった。minori_v2には該当がないため「No project playbooks to check」で終了コード0になる。
+
+### 更新手順
+
+```bash
+git clone https://github.com/michael-denyer/pstack-claude /tmp/pstack-claude
+python3 scripts/import_pstack.py /tmp/pstack-claude <commit>
+bash scripts/sync-skills.sh
+python3 scripts/check_pstack.py
+```
+
+上流に新しいスキルがある場合、生成器は日本語入口 `.agents/skills/<name>/SKILL.md` がないと止まる。入口を書いてから再実行する。出力された `SOURCE_DIGEST` と `EXECUTABLES` を差分レビューの上で `scripts/check_pstack.py` に反映し、`tests/pstack.test.mjs` と `tests/skills.test.mjs` の件数を更新する。
 
 ## minori固有の判断
 
 | 対象 | 採用する構成 |
 |---|---|
-| 正本とClaude | `.agents/skills/<name>/` 正本、`.claude/skills/<name>` は相対リンク。dev-baseのトップレベル正本・生成コピー方式は移植しない |
+| 正本とClaude | `.agents/skills/<name>/` 正本、`.claude/skills/<name>` は相対リンク（`.cursor/skills` の扱いは [スキル一覧](skills.md#配置と検査)）。dev-baseのトップレベル正本・生成コピー方式は移植しない |
 | 開発の入口 | [poteto-mode](../.agents/skills/poteto-mode/SKILL.md)。AGENTS.mdとCLAUDE.mdから接続。全工程を毎回強制しない |
-| 既存スキル | 33本のうち `tdd` だけpstack入口へ切替。旧minori入口は `tdd/references/legacy-minori-v2.md` に履歴として保持。合計86本 |
+| 既存スキル | 33本のうち `tdd` だけpstack入口へ切替。旧minori入口は `tdd/references/legacy-minori-v2.md` に履歴として保持。0.9.185更新後はpstack69本と既存34本で計103本 |
 | 追跡 | 実装イシューは Linear プロジェクト minori_v2。PR・CI・レビュー・マージは GitHub で、native gh に `--repo dooochi8/minori_v2` を付ける。共有 GitHub Project #3 は実装進捗の正本にしない。読み取りだけでは起票せず、既存 Issue を自動削除しない |
 | 検証・設計・UI | 既存verify・ECC・Emil・要件v0.6を保持。明示呼び出し専用スキルの条件も維持 |
 | モデルと担当 | セッションのモデル・推論量とユーザーの指定を優先。専用plugin agentは未登録。許可された通常担当へ所有範囲を渡す |
 | 個人設定 | `.pstack-models.md` はGit管理外。依頼がある場合だけ対象プロジェクトへ設定し、dev-baseの個人設定・認証情報・履歴をコピーしない |
-| 対象外 | native plugin/hooks、Codex slash stub、Pi拡張、グローバル設定、project-start、新規アプリ機能、依存変更、merge/deploy |
+| 対象外 | native plugin/hooks（plugin agent定義は原文だけ保持）、Codex slash stub、Pi拡張、グローバル設定、project-start、新規アプリ機能、依存変更、merge/deploy |
 
 上流原文を読む前に [実行対応](../.agents/skills/poteto-mode/references/runtime.md) を適用する。原文のツール名、モデル名、外部書込、自動マージ例は権限や利用可能性の保証ではない。
 
@@ -33,8 +64,8 @@ HIRANO-427。通常の開発は `poteto-mode` が依頼に合うplaybookを選�
 | 対象 | 必要なもの |
 |---|---|
 | 同期・ハッシュ・配置の検査 | Bash、Python 3、Node.js。既存pnpm test/CIからも完全性検査と隔離試験を実行 |
-| check-playbooks / check-plan等のmjs | Node.jsと対象のローカルデータ |
-| orchestrator / watch-pr等のTypeScript | bun。実PR操作にはgh認証、上流のstack操作にはgt等 |
+| check-playbooks等のmjs | Node.jsと対象のローカルデータ |
+| watch-pr / ship-pr / statechart等のTypeScript | bun（statechartはJava TLCも）。実PR操作にはgh認証、上流のstack操作にはgt等 |
 | UIや外部サービスの実操作 | セッションで利用可能な操作ツールと対象への権限 |
 
 通常の開発のために全依存を一括導入しない。アプリE2Eは実装後にまとめる既存方針を維持し、今回のスキル導入でアプリE2Eを起動しない。
@@ -52,11 +83,11 @@ pnpm verify
 
 同期は不足リンクだけを作り、衝突を上書きしない。Pythonの完全性検査は原文・ライセンスの改変、参照切れ、範囲外のmanifest、Claudeリンクの欠落・不正を検出する。固定元のmanifestを別のハッシュ付きアンカーとして保持し、原文と移植先manifestの同時変更、未登録ファイル、実行権限の変更も拒否する。入口の原文/runtime参照と、runtimeのAGENTS/GitHub/verify/Codex参照は必須。
 
-これはファイルと参照構造の検査であり、指示の意味や実際の挙動を保証するものではない。アンカーや検査コード自体の更新にも差分レビューが必要。固定原文のpoteto-mode補助スクリプトだけを `.eslintignore` でアプリlintから分離し、原文ハッシュで検査する。アプリのlintと既存必須検査は維持する。依存物・認証情報をskillsへコピーしない。
+これはファイルと参照構造の検査であり、指示の意味や実際の挙動を保証するものではない。アンカーや検査コード自体の更新にも差分レビューが必要。固定原文の補助スクリプト（poteto-mode・statechart）を `.eslintignore` でアプリlintから分離し、原文ハッシュで検査する。アプリのlintと既存必須検査は維持する。依存物・認証情報をskillsへコピーしない。
 
 更新は新しい固定commitの原文・付属資料・依存・NOTICEを比較してから行う。原文やテストを弱めたり、manifestのハッシュだけを変更したりして合格にしない。日本語入口・runtime・同期・シナリオも確認する。更新生成器・全ランタイムを導入したとは扱わない。
 
-## 作業記録と検証の限界
+## 作業記録と検証の限界（HIRANO-427当時、0.9.63）
 
 1. 既存PR #29のHEAD `b2c857f` を専用worktreeの基点にした。元のdirty checkoutは変更しない。
 2. HIRANO-417で既に導入済みのEmil全13本と既存33スキルの資料を、別コミット `4cf2da1` として保持。基盤21本・既存33本の配置試験はそれぞれ10件成功。

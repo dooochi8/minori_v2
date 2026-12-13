@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { CURRENT_CONSENT_VERSIONS as consents } from "@minori/contracts";
 import { readFile, readdir } from "node:fs/promises";
 import test from "node:test";
 
@@ -65,7 +66,7 @@ async function createFixture(t, serviceOptions = {}) {
     }), undefined, bindings);
   }
   async function signIn(email) {
-    const registration = await call("/api/auth/sign-up/email", { body: { name: "API結合テスト", email, password } });
+    const registration = await call("/api/auth/sign-up/email", { body: { name: "API結合テスト", email, password, consents } });
     assert.equal(registration.status, 202);
     const token = new URL(deliveries.at(-1).verificationUrl).searchParams.get("token");
     assert.equal((await call("/api/auth/verify-email", { body: { token, returnTo: "/login" } })).status, 200);
@@ -609,6 +610,7 @@ test("実Cookieで接続したAI受付と署名アップロードは未設定時
     { id: "illust", name: "イラスト", available: false, ui_type: "form" },
     { id: "unlimited", name: "minori AI", available: false, ui_type: "chat" },
     { id: "youroku", name: "指導要録", available: false, ui_type: "form" },
+    { id: "geki", name: "劇脚本メーカー", available: false, ui_type: "form" },
   ]);
   await fixture.database.prepare("DELETE FROM user_account_states WHERE user_id = ?").bind(alice.userId).run();
   for (const [path, body] of requests) {

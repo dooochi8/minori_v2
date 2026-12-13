@@ -62,6 +62,18 @@ export function shellGardenStatus(
   }
 }
 
+const MANAGER_ROLES: readonly GardenRole[] = ["owner", "admin"];
+
+export function canManageAnyGarden(state: GardenState): boolean {
+  return state.kind === "ready" && state.gardens.some((garden) => MANAGER_ROLES.includes(garden.role));
+}
+
+export function selectedOwnedGarden(state: GardenState): GardenSummary | undefined {
+  if (state.kind !== "ready") return undefined;
+  const selected = state.gardens.find((garden) => garden.id === state.selectedGardenId);
+  return selected?.role === "owner" ? selected : undefined;
+}
+
 export const GARDEN_FETCH_ERROR_MESSAGE =
   "園情報を取得できませんでした。時間をおいて再度お試しください。";
 
@@ -189,7 +201,7 @@ export function toGardenState(
   }
   if (result.kind === "unconnected") return { kind: "unconnected" };
   if (result.kind === "failed") return result;
-  if (result.kind === "unauthorized") return { kind: "failed", message: "Sessionの有効期限が切れました。ログインし直してください。" };
+  if (result.kind === "unauthorized") return { kind: "failed", message: "ログインの有効期限が切れました。ログインし直してください。" };
   if (result.kind === "identity_unavailable" || result.kind === "identity_mismatch") {
     return { kind: "failed", message: GARDEN_FETCH_ERROR_MESSAGE };
   }

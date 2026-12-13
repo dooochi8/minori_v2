@@ -9,7 +9,7 @@ export default async function aiMailRegenerate({ page, run, step, login, account
   const user = account(options.as);
   expect(user.verified && user.garden, "seed-user --verified --garden <園名> で作った利用者が必要");
   expect(await login(user) === 200, "ログインに失敗した");
-  await page.getByText("SIGNED IN", { exact: true }).waitFor();
+  await page.getByText("ログイン中", { exact: true }).waitFor();
 
   const editor = page.getByRole("region", { name: "下書きの編集と保存" });
   const subjectField = editor.getByRole("textbox", { name: "件名", exact: true });

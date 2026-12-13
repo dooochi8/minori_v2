@@ -1,0 +1,89 @@
+.two-factor-panel,
+.two-factor-form {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.two-factor-panel .secondary-button {
+  justify-self: start;
+  width: auto;
+}
+
+.two-factor-steps {
+  display: grid;
+  gap: 1.25rem;
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.two-factor-steps > li {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.two-factor-key code,
+.two-factor-recovery code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.04em;
+  overflow-wrap: anywhere;
+}
+
+.two-factor-key {
+  border-left: 3px solid var(--app-warm);
+  padding: 0.5rem 0 0.5rem 0.75rem;
+  font-size: 1.05rem;
+}
+
+.two-factor-recovery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.two-factor-recovery li {
+  border: 1px solid var(--app-line);
+  border-radius: 0.5rem;
+  padding: 0.5rem;
+  text-align: center;
+}
+
+.two-factor-code {
+  max-width: 12rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.12em;
+}
+
+.two-factor-actions,
+.two-factor-alternatives {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+}
+
+.two-factor-alternatives {
+  margin-top: 0.5rem;
+}
+
+.two-factor-alternatives .secondary-button {
+  width: auto;
+  padding: 0 1rem;
+}
+
+.two-factor-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 1rem;
+  font-weight: 750;
+  text-decoration: none;
+  border-radius: 0.9rem;
+}
+
+.two-factor-actions button,
+.two-factor-actions .secondary-button {
+  margin: 0;
+}

@@ -1,16 +1,16 @@
 export const feature = "ai-compose";
-export const screens = ["youroku"];
+export const screens = ["youroku", "runs", "run"];
 
 const GENERATED_DRAFT = "年長。積み木で長い道を作り、隣の友達に通してよいと声をかけた。去年は積み木を一人で積んで崩していた。";
 const MANUAL_DRAFT = "年長。積み木の道を友達と共有した（生成前に入力）。";
 const EDITED_DRAFT = "年長。積み木で長い道を作り、友達に通ってよいと伝えた。";
 
 export default async function aiYourokuRegenerate({ page, run, step, login, account, options, expect }) {
-  expect(run.synthetic, "`launch --synthetic` で起動した run が必要");
+  expect(run.aiAvailable === true, "`launch --synthetic` か `launch --ai-env` で起動した run が必要");
   const user = account(options.as);
   expect(user.verified && user.garden, "seed-user --verified --garden <園名> で作った利用者が必要");
   expect(await login(user) === 200, "ログインに失敗した");
-  await page.getByText("SIGNED IN", { exact: true }).waitFor();
+  await page.getByText("ログイン中", { exact: true }).waitFor();
 
   const editor = page.getByRole("region", { name: "下書きの編集と保存" });
   const draftField = editor.getByRole("textbox", { name: "文案", exact: true });
@@ -65,4 +65,29 @@ export default async function aiYourokuRegenerate({ page, run, step, login, acco
   expect(![firstRunId, inheritedRunId].includes(currentRunId()), "引き継がない再生成は3つ目の run になるはず");
   expect(await draftField.inputValue() === GENERATED_DRAFT, `引き継がない再生成の下書きは生成した文案のはず: ${await draftField.inputValue()}`);
   await step("youroku › 引き継がずに「指導要録を再生成」→ 生成した文案の下書き", { screen: "youroku" });
+
+  const share = page.waitForResponse((response) => /\/artifacts\/[^/]+\/shares$/u.test(new URL(response.url()).pathname) && response.request().method() === "POST");
+  await editor.getByRole("button", { name: "園内に共有", exact: true }).click();
+  const shareResponse = await share;
+  expect(shareResponse.ok(), `共有の応答は成功のはず: ${shareResponse.status()}`);
+  const shared = editor.getByRole("region", { name: "共有snapshot" });
+  await shared.waitFor();
+  const sharedTerms = (await shared.getByRole("term").allTextContents()).join("/");
+  expect(sharedTerms === "文案/注意点/修正候補", `共有の確認欄は指導要録の項目名で表示するはず: ${sharedTerms}`);
+  const sharedText = await shared.textContent();
+  expect(sharedText.includes(GENERATED_DRAFT) && !/[{}]|共有ID|"\w+":/u.test(sharedText), `共有の確認欄にJSONや共有IDを出さないはず: ${sharedText}`);
+  await step("youroku › ボタン「園内に共有」→ 共有した内容を項目ごとに確認", { screen: "youroku" });
+  await editor.getByRole("button", { name: "共有を解除", exact: true }).click();
+  await shared.waitFor({ state: "detached" });
+
+  await page.goto("/runs");
+  await page.getByRole("list", { name: "AI実行履歴" }).getByRole("link").first().click();
+  await page.waitForURL((url) => url.pathname.startsWith("/runs/"));
+  const result = page.getByRole("region", { name: "結果本文" });
+  await result.waitFor({ timeout: 60_000 });
+  const resultTerms = (await result.getByRole("term").allTextContents()).join("/");
+  expect(resultTerms === "文案/注意点/修正候補", `結果本文は指導要録の項目名で表示するはず: ${resultTerms}`);
+  const content = await result.textContent();
+  expect(content.includes(GENERATED_DRAFT) && !/[{}]|local-result:|"\w+":/u.test(content), `結果本文にJSONや内部の参照IDを出さないはず: ${content}`);
+  await step("履歴の最新項目 → run の結果本文を項目ごとに確認", { screen: "run" });
 }

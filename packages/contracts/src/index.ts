@@ -1,12 +1,24 @@
 export * from "./features.js";
 export * from "./feature-manifest.js";
 export * from "./image-generation.js";
+export { encodeWhitePngBase64 } from "./png-output.js";
 export * from "./mail-reply.js";
 export * from "./seisaku.js";
 export * from "./nurie.js";
 export * from "./illust.js";
 export * from "./youroku.js";
+export * from "./geki.js";
 export * from "./usage.js";
+export * from "./consent.js";
+export * from "./retention.js";
+export * from "./export.js";
+export * from "./ops.js";
+export * from "./wire.js";
+export * from "./two-factor.js";
+export * from "./labels.js";
+export * from "./home-preferences.js";
+
+import { CURRENT_CONSENT_VERSIONS, isCurrentConsentVersions, type ConsentVersions } from "./consent.js";
 
 export const HEALTH_CONTRACT_VERSION = 1 as const;
 
@@ -46,10 +58,14 @@ export const REGISTRATION_LIMITS = {
   passwordMaxLength: 128,
 } as const;
 
-export interface RegistrationInput {
+export interface RegistrationCredentials {
   name: string;
   email: string;
   password: string;
+}
+
+export interface RegistrationInput extends RegistrationCredentials {
+  consents: ConsentVersions;
 }
 
 export type RegistrationField = keyof RegistrationInput;
@@ -64,7 +80,7 @@ export type RegistrationValidationResult =
 
 export interface RegistrationAcceptedResponse {
   status: "verification_required";
-  emailDelivery: "unavailable" | "test-only";
+  emailDelivery: "unavailable" | "test-only" | "email";
   resendAvailable: boolean;
   message: string;
 }
@@ -167,7 +183,18 @@ export function validateRegistrationInput(
     };
   }
 
-  return { ok: true, value: { name, email, password } };
+  if (!isCurrentConsentVersions(candidate.consents)) {
+    return {
+      ok: false,
+      field: "consents",
+      message: "利用規約とプライバシーポリシーの最新版に同意してください。",
+    };
+  }
+
+  return {
+    ok: true,
+    value: { name, email, password, consents: CURRENT_CONSENT_VERSIONS },
+  };
 }
 
 export function isRegistrationAcceptedResponse(
@@ -178,7 +205,8 @@ export function isRegistrationAcceptedResponse(
   return (
     candidate.status === "verification_required" &&
     (candidate.emailDelivery === "unavailable" ||
-      candidate.emailDelivery === "test-only") &&
+      candidate.emailDelivery === "test-only" ||
+      candidate.emailDelivery === "email") &&
     typeof candidate.resendAvailable === "boolean" &&
     typeof candidate.message === "string"
   );
@@ -214,6 +242,23 @@ export function validateSignInInput(input: unknown): SignInInput | null {
   return { email, password };
 }
 
+export interface ReauthenticationInput {
+  password: string;
+}
+
+export function validateReauthenticationInput(input: unknown): ReauthenticationInput | null {
+  if (typeof input !== "object" || input === null) return null;
+  const password = (input as { password?: unknown }).password;
+  if (
+    typeof password !== "string" ||
+    password.length < REGISTRATION_LIMITS.passwordMinLength ||
+    password.length > REGISTRATION_LIMITS.passwordMaxLength
+  ) {
+    return null;
+  }
+  return { password };
+}
+
 export function isAuthenticatedSessionResponse(
   value: unknown,
 ): value is AuthenticatedSessionResponse {
@@ -229,6 +274,10 @@ export function isAuthenticatedSessionResponse(
     typeof user.name === "string" &&
     typeof user.email === "string"
   );
+}
+
+export function isSignedOutResponse(value: unknown): value is SignedOutResponse {
+  return typeof value === "object" && value !== null && "status" in value && value.status === "signed_out";
 }
 
 export function validateVerificationEmailRequest(
@@ -272,3 +321,5 @@ export function isEmailVerificationResponse(
 }
 
 export * from "./text-generation.js";
+export * from "./text-run.js";
+export * from "./artifact.js";

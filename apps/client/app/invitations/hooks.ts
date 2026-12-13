@@ -52,7 +52,7 @@ function toState(result: ManagementFetchResult): ManagementState {
   if (result.kind === "forbidden") return { kind: "forbidden" };
   if (result.kind === "unavailable") return { kind: "failed", message: MANAGEMENT_UNAVAILABLE_MESSAGE };
   if (result.kind === "unauthorized" || result.kind === "identity_mismatch") {
-    return { kind: "failed", message: "Sessionの有効期限が切れました。ログインし直してください。" };
+    return { kind: "failed", message: "ログインの有効期限が切れました。ログインし直してください。" };
   }
   return { kind: "failed", message: result.message };
 }
@@ -150,11 +150,19 @@ export function useManagement(options: UseManagementOptions) {
     const promise = (async () => {
       const result = await action(operationId);
       if (epoch !== operationEpochRef.current) return { kind: "stale" } as const;
-      if (result.kind === "ok") {
-        operationIdsRef.current.delete(key);
-        load("keep_current");
+      switch (result.kind) {
+        case "ok":
+        case "forbidden":
+          operationIdsRef.current.delete(key);
+          load("keep_current");
+          break;
+        case "conflict":
+          if (result.state === "already_invited") load("keep_current");
+          break;
+        case "unauthorized":
+          onUnauthorized.current?.();
+          break;
       }
-      if (result.kind === "unauthorized") onUnauthorized.current?.();
       return result;
     })().finally(() => {
       if (

@@ -78,6 +78,10 @@ function validIdentifier(value: unknown, maxLength = ORGANIZATION_IDENTIFIER_MAX
     value.trim() === value;
 }
 
+function characterCount(value: string): number {
+  return [...value].length;
+}
+
 function validTimestamp(value: unknown): value is number {
   return Number.isSafeInteger(value) && (value as number) >= 0;
 }
@@ -155,7 +159,7 @@ function readOrganizationSummary(
     row.organization_id !== row.member_organization_id ||
     !validIdentifier(row.organization_name, ORGANIZATION_NAME_MAX_LENGTH) ||
     !validFieldLength(row.organization_name_length, ORGANIZATION_NAME_MAX_LENGTH) ||
-    row.organization_name.length !== row.organization_name_length ||
+    characterCount(row.organization_name) !== row.organization_name_length ||
     !validIdentifier(row.organization_slug, ORGANIZATION_SLUG_MAX_LENGTH) ||
     !validFieldLength(row.organization_slug_length, ORGANIZATION_SLUG_MAX_LENGTH) ||
     row.organization_slug.length !== row.organization_slug_length ||

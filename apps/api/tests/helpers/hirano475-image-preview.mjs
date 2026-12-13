@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { CURRENT_CONSENT_VERSIONS as consents } from "@minori/contracts";
 import { createServer } from "node:http";
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
@@ -6,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { once } from "node:events";
 import { createHash } from "node:crypto";
 import { Miniflare } from "miniflare";
-import { IMAGE_GENERATION_POLICY, imageGenerationReservationUsdMicros, parseNurieInput, parseIllustInput, publishFeatures } from "@minori/contracts";
+import { IMAGE_GENERATION_POLICY, IMAGE_GENERATION_PROVISIONAL_FX, imageGenerationReservationUsdMicros, parseNurieInput, parseIllustInput, publishFeatures } from "@minori/contracts";
 import { createApp } from "../../dist/index.js";
 import { runLocalAiDispatchWorker } from "../../dist/domain/ai/dispatch-worker.js";
 import { createGeminiImageAdapter } from "../../dist/domain/ai/gemini-image-adapter.js";
@@ -35,7 +36,7 @@ for (const file of (await readdir(migrations)).filter((entry) => entry.endsWith(
   }
 }
 const verificationDeliveries = [];
-const reservedProviderCostJpyMicros = imageGenerationReservationUsdMicros() * 150;
+const reservedProviderCostJpyMicros = imageGenerationReservationUsdMicros() * IMAGE_GENERATION_PROVISIONAL_FX.jpyPerUsd;
 const userCreditLimit = process.argv.includes("--two-image-limit") ? 2 : 100;
 const featureConfig = (parse) => ({
   providerId: IMAGE_GENERATION_POLICY.providerId,
@@ -126,7 +127,7 @@ async function call(url, { method, body, cookie, headers: extra = {} } = {}) {
   }), undefined, bindings);
 }
 async function addUser(email, displayName) {
-  const registered = await call("/api/auth/sign-up/email", { body: { name: displayName, email, password } });
+  const registered = await call("/api/auth/sign-up/email", { body: { name: displayName, email, password, consents } });
   assert.equal(registered.status, 202);
   const token = new URL(verificationDeliveries.at(-1).verificationUrl).searchParams.get("token");
   assert.equal((await call("/api/auth/verify-email", { body: { token, returnTo: "/login" } })).status, 200);

@@ -25,10 +25,12 @@ test("設定は44px相当、下部ナビは44px下限と列幅内の文字拡大
   assert.match(block(styles, "\\.bottom-navigation__label"), /min-height:\s*2\.4375rem/u);
   assert.match(block(styles, "\\.app-shell"), /padding-bottom:\s*calc\(var\(--bottom-navigation-size\)[^;]+safe-area-inset-bottom/u);
   assert.match(block(styles, "\\.bottom-navigation"), /min-height:\s*calc\(var\(--bottom-navigation-size\)[^;]+safe-area-inset-bottom/u);
-  assert.match(block(styles, "\\.bottom-navigation"), /grid-template-columns:\s*repeat\(4, minmax\(0, 1fr\)\)/u);
+  assert.match(block(styles, "\\.bottom-navigation"), /grid-auto-columns:\s*minmax\(0, 1fr\)/u);
+  assert.match(block(styles, "\\.bottom-navigation"), /grid-auto-flow:\s*column/u);
   assert.match(shell, /bottom-navigation__label">ホーム/u);
   assert.match(shell, /bottom-navigation__label">園の管理/u);
   assert.match(shell, /bottom-navigation__label">AI結果/u);
+  assert.match(shell, /bottom-navigation__label">園の共有/u);
   assert.match(shell, /bottom-navigation__label">設定/u);
 });
 
@@ -40,7 +42,7 @@ test("見出しと件数は狭幅で折り返す", () => {
   assert.match(block(styles, "\\.settings-heading h1,\\s*\\.session-entry h1"), /overflow-wrap:\s*anywhere/u);
   assert.match(block(styles, "\\.settings-heading h1,\\s*\\.session-entry h1"), /color:\s*var\(--app-heading\)/u);
   assert.match(block(styles, "\\.ai-app-card__topline"), /flex-wrap:\s*wrap/u);
-  assert.match(block(styles, "\\.coming-soon"), /overflow-wrap:\s*anywhere/u);
+  assert.match(block(styles, "\\.ai-app-card__status"), /overflow-wrap:\s*anywhere/u);
   assert.match(block(invitationStyles, "\\.invitation-card__heading"), /flex-wrap:\s*wrap/u);
   assert.match(block(invitationStyles, "\\.invitation-card__heading > div"), /min-width:\s*0/u);
   assert.match(block(invitationStyles, "\\.invitation-card h1"), /overflow-wrap:\s*anywhere/u);

@@ -1,5 +1,9 @@
 import {
+  CONSENT_REQUIRED_CODE,
   CORE6_FEATURES,
+  isAuthenticatedSessionResponse,
+  isPublicApiError,
+  isSignedOutResponse,
   type AuthenticatedSessionResponse,
   type Core6FeatureId,
 } from "@minori/contracts";
@@ -9,6 +13,7 @@ export type SessionState =
   | { kind: "signed_out"; message?: string }
   | { kind: "cleanup_failed"; message: string }
   | { kind: "error"; message: string }
+  | { kind: "consent_required" }
   | { kind: "authenticated"; session: AuthenticatedSessionResponse };
 
 export type SessionRequest = (
@@ -218,25 +223,8 @@ export function createSessionAttemptGuard() {
   };
 }
 
-const SESSION_ERROR_MESSAGE =
-  "Sessionを確認できませんでした。接続を確認して再度お試しください。";
-
-function isAuthenticatedSession(
-  value: unknown,
-): value is AuthenticatedSessionResponse {
-  if (typeof value !== "object" || value === null) return false;
-  const candidate = value as Partial<AuthenticatedSessionResponse>;
-  const user = candidate.user;
-  return (
-    candidate.status === "authenticated" &&
-    typeof user === "object" &&
-    user !== null &&
-    typeof user.id === "string" &&
-    user.id.length > 0 &&
-    typeof user.name === "string" &&
-    typeof user.email === "string"
-  );
-}
+export const SESSION_ERROR_MESSAGE =
+  "ログイン状態を確認できませんでした。接続を確認して再度お試しください。";
 
 export async function restoreSession(
   request: SessionRequest = fetch,
@@ -249,11 +237,18 @@ export async function restoreSession(
     };
     const response = await request("/api/auth/get-session", init);
     if (response.status === 401) return { kind: "signed_out" };
+    if (response.status === 403) {
+      const body: unknown = await response.json();
+      return isPublicApiError(body) && body.code === CONSENT_REQUIRED_CODE
+        ? { kind: "consent_required" }
+        : { kind: "error", message: SESSION_ERROR_MESSAGE };
+    }
     if (!response.ok) {
       return { kind: "error", message: SESSION_ERROR_MESSAGE };
     }
     const body: unknown = await response.json();
-    return isAuthenticatedSession(body)
+    if (isSignedOutResponse(body)) return { kind: "signed_out" };
+    return isAuthenticatedSessionResponse(body)
       ? { kind: "authenticated", session: body }
       : { kind: "error", message: SESSION_ERROR_MESSAGE };
   } catch (error) {
@@ -317,6 +312,11 @@ const AI_APP_PRESENTATION = {
     mark: "▤",
     href: "/ai/youroku",
   },
+  geki: {
+    description: "人数と学年に合わせた劇の台本を作ります。",
+    mark: "◎",
+    href: null,
+  },
 } as const satisfies Record<
   Core6FeatureId,
   {
@@ -334,7 +334,6 @@ export const AI_APPS = CORE6_FEATURES.map((feature) => {
     description: presentation.description,
     mark: presentation.mark,
     href: presentation.href,
-    availability: "coming_soon" as const,
   };
 });
 
@@ -371,4 +370,37 @@ export function writeThemePreference(
   } catch {
     return false;
   }
+}
+
+export function themeBeforeScriptsSource(): string {
+  const allowed = JSON.stringify(["light", "dark", "system"] satisfies ThemePreference[]);
+  return `try{var t=window.localStorage.getItem(${JSON.stringify(THEME_STORAGE_KEY)});document.documentElement.dataset.theme=${allowed}.indexOf(t)<0?"system":t}catch(e){document.documentElement.dataset.theme="system"}`;
+}
+
+export type ThemeStore = {
+  readonly get: () => ThemePreference;
+  readonly set: (theme: ThemePreference) => void;
+  readonly subscribe: (listener: () => void) => () => void;
+};
+
+export function createThemeStore(getStorage: ThemeStorageAccessor): ThemeStore {
+  let current: ThemePreference | null = null;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => {
+      current ??= readThemePreference(getStorage);
+      return current;
+    },
+    set: (theme) => {
+      current = theme;
+      writeThemePreference(getStorage, theme);
+      for (const listener of listeners) listener();
+    },
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
 }

@@ -29,9 +29,13 @@
       "name": "minori-v2-dev",
       "workers_dev": true,
       "preview_urls": false,
+      "triggers": {
+        "crons": ["0 * * * *"]
+      },
       "vars": {
         "APP_ENV": "development",
         "AUTH_EMAIL_DELIVERY": "unavailable",
+        "AUTH_EMAIL_FROM": "minori <onboarding@resend.dev>",
         "AUTH_TRUSTED_ORIGIN": "http://localhost:5173"
       },
       "secrets": {
