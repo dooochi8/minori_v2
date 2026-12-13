@@ -221,7 +221,7 @@ test("合成モードの入口は構文が正しく、外部へ送らず、受�
   assert.match(source, /verify-app-synthetic/u);
   assert.doesNotMatch(source, /\bfetch\(\s*["'`]http/u);
   assert.doesNotMatch(source, /API_KEY|SECRET|process\.env/u);
-  assert.deepEqual(SYNTHETIC_FEATURES, ["mail", "seisaku", "youroku", "geki"]);
+  assert.deepEqual(SYNTHETIC_FEATURES, ["mail", "seisaku", "youroku", "geki", "nurie", "illust"]);
 });
 
 test("seed の確認は宛先をエスケープして利用者の件数を数える", () => {

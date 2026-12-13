@@ -78,14 +78,16 @@ export function localApiConfig(config, { webOrigin, assetsDirectory, syntheticEn
 }
 
 export const SYNTHETIC_PROVIDER = Object.freeze({ providerId: "verify-app-synthetic", modelIdPrefix: "synthetic-" });
-export const SYNTHETIC_FEATURES = Object.freeze(["mail", "seisaku", "youroku", "geki"]);
+export const SYNTHETIC_FEATURES = Object.freeze(["mail", "seisaku", "youroku", "geki", "nurie", "illust"]);
 export const OUTBOX_KINDS = Object.freeze(["verification", "invitation"]);
 
 export function syntheticEntrySource({ root = repositoryRoot } = {}) {
   const module = (relative) => JSON.stringify(path.join(root, relative));
   return `import { createApp } from ${module("apps/api/src/index.ts")};
 import { runLocalAiDispatchWorker } from ${module("apps/api/src/domain/ai/dispatch-worker.ts")};
-import { GEKI_FIXTURES, MAIL_REPLY_FIXTURES, SEISAKU_FIXTURES, YOUROKU_FIXTURES, parseGekiInput, parseMailInput, parseSeisakuInput, parseYourokuInput, publishFeatures } from ${module("packages/contracts/dist/index.js")};
+import { createGeminiImageAdapter } from ${module("apps/api/src/domain/ai/gemini-image-adapter.ts")};
+import { syntheticGeminiImageFetch } from ${module("apps/api/src/domain/ai/synthetic-gemini-image.ts")};
+import { GEKI_FIXTURES, IMAGE_GENERATION_POLICY, MAIL_REPLY_FIXTURES, SEISAKU_FIXTURES, YOUROKU_FIXTURES, parseGekiInput, parseIllustInput, parseMailInput, parseNurieInput, parseSeisakuInput, parseYourokuInput, publishFeatures } from ${module("packages/contracts/dist/index.js")};
 
 const PROVIDER_ID = ${JSON.stringify(SYNTHETIC_PROVIDER.providerId)};
 const MODEL_ID_PREFIX = ${JSON.stringify(SYNTHETIC_PROVIDER.modelIdPrefix)};
@@ -94,6 +96,10 @@ const FEATURES = {
   seisaku: { output: SEISAKU_FIXTURES[0].draft, validateInput: (input) => parseSeisakuInput(input).kind === "accepted" },
   youroku: { output: YOUROKU_FIXTURES[0].draft, validateInput: (input) => parseYourokuInput(input).kind === "accepted" },
   geki: { output: GEKI_FIXTURES[0].draft, validateInput: (input) => parseGekiInput(input).kind === "accepted" },
+};
+const IMAGE_FEATURES = {
+  nurie: { validateInput: (input) => parseNurieInput(input).kind === "accepted" },
+  illust: { validateInput: (input) => parseIllustInput(input).kind === "accepted" },
 };
 const featureOf = (modelId) => FEATURES[modelId.slice(MODEL_ID_PREFIX.length)];
 const DISPATCH_BATCH = 10;
@@ -109,7 +115,9 @@ function relativeUrl(value) {
   return url.pathname + url.search;
 }
 
-const provider = ({ attempt }) => ({
+const provider = ({ featureId, attempt }) => Object.hasOwn(IMAGE_FEATURES, featureId)
+  ? createGeminiImageAdapter({ providerId: PROVIDER_ID, apiKey: "synthetic", modelId: attempt.modelId, fetch: syntheticGeminiImageFetch, timeoutMs: 60000 })
+  : ({
   id: PROVIDER_ID,
   modelId: attempt.modelId,
   capabilities: new Set(["text"]),
@@ -125,11 +133,11 @@ const providerCost = ({ attempt }) => ({
   nativeCostMicros: 1, jpyCostMicros: 1,
 });
 
-async function dispatch(database) {
+async function dispatch(database, bucket) {
   let report;
   do {
     report = await runLocalAiDispatchWorker({
-      database, provider, providerCost, now: () => new Date().toISOString(), maxCandidates: DISPATCH_BATCH, leaseDurationMs: 120000,
+      database, bucket, provider, providerCost, now: () => new Date().toISOString(), maxCandidates: DISPATCH_BATCH, leaseDurationMs: 120000,
       maxOutputTokens: 1024, consumedUserCredits: 1, resultRetentionExpiresAt: () => new Date(Date.now() + 86400000).toISOString(),
     });
   } while (report.candidates === DISPATCH_BATCH);
@@ -139,7 +147,11 @@ const aiAcceptance = {
   features: Object.fromEntries(Object.entries(FEATURES).map(([featureId, feature]) => [featureId, {
     providerId: PROVIDER_ID, modelId: MODEL_ID_PREFIX + featureId, userCreditUnit: "generation_credit", reservedUserCredits: 1, reservedProviderCostJpyMicros: 100,
     userCreditLimit: 1000, providerCostJpyMicrosLimit: 100000, validateInput: feature.validateInput,
-  }])),
+  }]).concat(Object.entries(IMAGE_FEATURES).map(([featureId, feature]) => [featureId, {
+    providerId: PROVIDER_ID, modelId: IMAGE_GENERATION_POLICY.modelId, userCreditUnit: IMAGE_GENERATION_POLICY.userCreditUnit,
+    reservedUserCredits: IMAGE_GENERATION_POLICY.successImageCredits, reservedProviderCostJpyMicros: 100,
+    userCreditLimit: 1000, providerCostJpyMicrosLimit: 100000, validateInput: feature.validateInput,
+  }]))),
 };
 
 export default {
@@ -147,7 +159,7 @@ export default {
     const app = createApp(
       { sendVerificationEmail: (delivery, { database }) => deliver(database, "verification", delivery.to, relativeUrl(delivery.verificationUrl)) },
       {
-        featureManifest: publishFeatures(Object.keys(FEATURES)),
+        featureManifest: publishFeatures([...Object.keys(FEATURES), ...Object.keys(IMAGE_FEATURES)]),
         aiAcceptance,
         invitations: {
           deliverInvitation: (delivery) => deliver(env.DB, "invitation", delivery.email, \`/invitation/\${encodeURIComponent(delivery.invitationId)}#token=\${encodeURIComponent(delivery.token)}\`),
@@ -156,7 +168,7 @@ export default {
     );
     const response = await app.fetch(request, env, context);
     if (request.method === "POST" && response.status === 202 && DISPATCH_SUFFIXES.some((suffix) => new URL(request.url).pathname.endsWith(suffix))) {
-      context.waitUntil(dispatch(env.DB));
+      context.waitUntil(dispatch(env.DB, env.FILES));
     }
     return response;
   },
