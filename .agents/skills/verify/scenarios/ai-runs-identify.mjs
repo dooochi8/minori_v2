@@ -80,6 +80,6 @@ export default async function aiRunsIdentify({ page, context, run, step, login, 
   expect(foreignDetail.status === 403 || foreignDetail.status === 404, `同僚は実行者の詳細を取得できないはず: ${foreignDetail.status}`);
   expect(!foreignDetail.text.includes(FIRST.materials) && !foreignList.text.includes(FIRST.materials), "同僚への応答に実行者の入力が含まれてはいけない");
   await page.goto("/runs");
-  await page.getByText("まだAI結果がありません", { exact: true }).waitFor();
+  await page.getByText("表示中のAI結果はありません", { exact: true }).waitFor();
   await step("runs › 同じ園の同僚には実行者の結果も入力の見出しも出ない", { screen: "runs" });
 }
