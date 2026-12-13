@@ -178,7 +178,7 @@
     {
       "id": "linear-auto-done",
       "class": "judgment",
-      "text": "- Linear は、PR タイトルにイシュー ID がある PR がマージされると、GitHub 連携で自動的に Done になる。PR がイシューの完了条件をすべて満たすときだけ、タイトルに `(HIRANO-123)` を書く。実環境確認や人の受入など、PR の外に完了条件が残るときは、タイトルに ID を入れず（ブランチ名は `codex/issue-123-…` のままでよい。Linear が結び付ける `hirano-123` の形はブランチ名に入れない）、本文に `Part of HIRANO-123` と書く。この書き方ならマージしても状態は変わらない。どちらの場合も、マージ後に同じイシューの状態を読み戻す。"
+      "text": "- Linear は、PR タイトルにイシュー ID がある PR がマージされると、GitHub 連携で自動的に Done になる。PR がイシューの完了条件をすべて満たすときだけ、タイトルに `(HIRANO-123)` を書く。実環境確認や人の受入など、PR の外に完了条件が残るときは、タイトルに ID を入れず（ブランチ名は `codex/issue-123-…` のままでよい。Linear が結び付ける `hirano-123` の形はブランチ名に入れない）、本文に `Part of HIRANO-123` と書く。どちらの場合も、マージ後に同じイシューの状態を読み戻す。"
     },
     {
       "id": "refs-not-closes",
@@ -223,7 +223,7 @@
     {
       "id": "mistakes-to-rules",
       "class": "judgment",
-      "text": "3. **ミスをルールにする。** エージェントが誤用しやすいパターンや繰り返すミスに気づいたら、自然言語の注意書きではなく、lintルール・型制約・`harness.config.json` のルールで機械的に防ぐ案を人間に提案する。同じレビュー指摘が2回目になったら、`mistake-to-rule` スキルでルールにする。"
+      "text": "3. **ミスをルールにする。** エージェントが誤用しやすいパターンや繰り返すミスに気づいたら、自然言語の注意書きではなく、lintルール・型制約・`harness.config.json` のルールで機械的に防ぐ案を人間に提案する。レビュー指摘を直したら `docs/harness/mistakes.md` に記録し、同じ分類キーが2回目になったら `mistake-to-rule` スキルでルールにする。"
     },
     {
       "id": "linear-cli-retired",
@@ -415,6 +415,13 @@
       "id": "agent-skills-domain-docs",
       "class": "judgment",
       "text": "- Domain docs: single-context（ルートの `GLOSSARY.md` と `docs/adr/`）。`docs/agents/domain.md`。"
+    },
+    {
+      "id": "part-of-keeps-status",
+      "class": "restates",
+      "removedText": "この書き方ならマージしても状態は変わらない。",
+      "source": "docs/linear.md",
+      "sourceAnchor": "この書き方ならマージしても状態は変わりません。"
     }
   ],
   "maxBytes": 8200

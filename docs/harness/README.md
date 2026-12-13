@@ -19,6 +19,7 @@
 | モデル検査の提案 | [model-checking.md](model-checking.md) | TLA+ 等の費用対効果と段階（未実装） | — |
 | テスト件数の下限 | [test-floor.json](../../test-floor.json)、`scripts/test-floor.mjs` | `pnpm test:root`・`test:api`・`test:db` の成功件数を下限と比べ、下回るか skip・todo があれば失敗する（手順は [verification.md](../verification.md#テスト件数の下限)） | `tests/test-floor.test.mjs` |
 | エージェント向け文書の棚卸し | [agent-claims.json](agent-claims.json)、`scripts/agent-text-inventory.mjs`（`.artifacts/agent-text-inventory/` に表を書く） | AGENTS.md の文ごとの分類と検査先、文書・スキルのバイト数と静的な到達性 | `tests/agent-rules.test.mjs` |
+| 指摘の台帳 | [mistakes.md](mistakes.md) | レビュー指摘と繰り返すミスを分類キーで記録し、2回目で `mistake-to-rule` を起動する | `scripts/mistakes-check.mjs`（`tests/mistakes-check.test.mjs`） |
 
 ## 流れ
 
