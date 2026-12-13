@@ -79,6 +79,7 @@ import {
   createAiAcceptanceRouter,
   type AiAcceptanceServerConfig,
 } from "./transport/ai-runs/acceptance-router.js";
+import { readAiWorkerRuntime } from "./transport/ai-runs/worker-runtime.js";
 import { createResendVerificationEmailSender, isResendConfigured } from "./resend-email.js";
 import { registerTwoFactorRoutes } from "./two-factor-routes.js";
 
@@ -87,6 +88,7 @@ type AppEnvironment = { Bindings: CloudflareBindings };
 /** Server-only dependencies. The default app does not enable unsigned uploads. */
 export interface AppServiceOptions {
   readonly aiAcceptance?: AiAcceptanceServerConfig;
+  readonly aiDispatch?: (bindings: CloudflareBindings) => Promise<void>;
   readonly featureManifest?: readonly FeatureManifest[];
   readonly invitations?: Pick<InvitationRouterOptions, "deliverInvitation">;
   readonly files?: Pick<
@@ -169,6 +171,20 @@ function publishedAcceptance(
   }
   if (Object.keys(features).length === 0) return undefined;
   return { ...config, features };
+}
+
+function dispatchAccepted(dispatch: (bindings: CloudflareBindings) => Promise<void>) {
+  return (context: Context<AppEnvironment>) => {
+    context.executionCtx.waitUntil(logDispatchFailure(dispatch(context.env)));
+  };
+}
+
+async function logDispatchFailure(dispatch: Promise<void>): Promise<void> {
+  try {
+    await dispatch;
+  } catch (error) {
+    console.warn(JSON.stringify({ event: "ai_dispatch_failed", error: error instanceof Error ? error.name : "unknown" }));
+  }
 }
 
 export function createApp(options: AuthRuntimeOptions = {}, services: AppServiceOptions = {}) {
@@ -645,6 +661,7 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
     ...(acceptance === undefined ? {} : { serverConfig: acceptance }),
     ...serviceBoundary,
     readJson: (request) => readBoundedJson(request, MAX_AI_REQUEST_BODY_BYTES),
+    ...(services.aiDispatch === undefined ? {} : { onAccepted: dispatchAccepted(services.aiDispatch) }),
   }));
 
   app.on("GET", "/api/v1/organizations/:organizationId/ai-runs", async (context, next) => {
@@ -755,16 +772,36 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
 
 export const app = createApp();
 
-const resendApp = createApp({
+const resendOptions: AuthRuntimeOptions = {
   sendVerificationEmail: createResendVerificationEmailSender((input, init) => fetch(input, init)),
   verificationEmailChannel: "email",
-});
+};
+
+const workerApps = new Map<string, ReturnType<typeof createApp>>();
+
+function workerApp(env: CloudflareBindings) {
+  const resend = isResendConfigured(env);
+  const key = JSON.stringify([resend, env.APP_ENV, env.AI_PUBLISHED_FEATURES ?? null, env.AI_FEATURE_CONFIG ?? null]);
+  const cached = workerApps.get(key);
+  if (cached !== undefined) return cached;
+  const ai = readAiWorkerRuntime(env);
+  if (ai === undefined && (env.AI_PUBLISHED_FEATURES !== undefined || env.AI_FEATURE_CONFIG !== undefined)) {
+    console.warn(JSON.stringify({ event: "ai_worker_config_invalid" }));
+  }
+  const created = createApp(
+    resend ? resendOptions : {},
+    ai === undefined ? {} : { featureManifest: ai.featureManifest, aiAcceptance: ai.acceptance, aiDispatch: ai.dispatch },
+  );
+  workerApps.set(key, created);
+  return created;
+}
 
 export default {
-  fetch: (request, env, context) =>
-    (isResendConfigured(env) ? resendApp : app).fetch(request, env, context),
+  fetch: (request, env, context) => workerApp(env).fetch(request, env, context),
   scheduled(controller, env, context) {
     context.waitUntil(runScheduledRetention(env, controller.scheduledTime));
+    const ai = readAiWorkerRuntime(env);
+    if (ai !== undefined) context.waitUntil(logDispatchFailure(ai.dispatch(env)));
   },
 } satisfies ExportedHandler<CloudflareBindings>;
 
