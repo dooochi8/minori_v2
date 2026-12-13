@@ -11,6 +11,7 @@ screens: runs, run
 
 - `runs-list` 見出し「AI結果」「最近の実行」の一覧。ボタン「最新の履歴を取得」。
 - `runs-filter` AI App・開始日・終了日・処理状態の絞り込みとボタン「絞り込みを解除」。AI App と期間はサーバーへ問い合わせ、処理状態は読込済みの範囲を絞り込む。開始日が終了日より後なら問い合わせずに「期間を確認してください」を出す。
+- `runs-organize` 各行のボタン「タイトルを変更」「ピン留め」「アーカイブ」と、表示する履歴（通常の履歴・アーカイブ）の選択。タイトルは1〜80文字、ピン留めは先頭に更新順で並び、外すと元の位置に戻る。アーカイブは通常の一覧から外れ、「アーカイブから戻す」で戻る。
 - `runs-empty` 履歴が0件のときの「まだAI結果がありません」と、ホームへ進むリンク「ホームでAI Appを選ぶ」。失敗時の「もう一度取得する」。
 - `runs-export` 見出し「自分の履歴を書き出す」と形式（Markdown・JSON）とボタン「書き出す」。選んだ園の本人の実行・結果・下書き・自分の共有をファイルに保存する。シナリオは `data-export`（[garden-admin](garden-admin.md)）。
 - `run-detail` `/runs/:runId` の詳細。園の確認（`aria-label="対象の園"`）と「園情報を再取得する」。園の指定（`organizationId`）がなく所属が1園なら、その園で開く。結果を出せない状態（園の指定なし・所属外・結果なし・権限なし・接続失敗）でも、見出し「AI結果の詳細」とリンク「← AI結果の一覧へ戻る」を出す。
@@ -30,6 +31,8 @@ Preconditions:
 - **一覧と詳細。** `launch --synthetic` のrunで `node scripts/verify-app.mjs run ai-mail-generate`。生成した実行が `runs` の「AI実行履歴」に並び、項目から `run` を開くと「結果本文」に合成Providerの出力が「件名」「本文」の見出しつきで出る。JSONの記号と内部の参照ID（`local-result:…`）は出ない。通常の `launch` では実行を作れないため、`run` 画面は未対応と報告する。
 - **詳細のエラーからの復帰。** `node scripts/verify-app.mjs run ai-run-detail-recovery`。シナリオが利用者と園を作り、存在しない結果を園の指定なし（所属1園・2園）と所属外の園の指定で開き、どの状態からも「← AI結果の一覧へ戻る」で `runs` に戻れることを確かめる。
 - **絞り込み。** `launch --synthetic` のrunで `node scripts/verify-app.mjs run ai-runs-filter`。メールを1件生成してから `runs` で AI App と期間を変え、履歴の問い合わせ（`GET …/ai-runs`）に `feature`・`from`・`to`（JSTの0時をUTCで表したdate-time）が付くこと、0件の表示、期間の順序の誤り、解除を確かめる。
+
+- **タイトル・ピン留め・アーカイブ。** `launch --synthetic` のrunで `node scripts/verify-app.mjs run ai-runs-organize`。メールを2件生成し、空白だけのタイトルは送らずに止まること、タイトルの保存、2件目のピン留めで先頭へ移り外すと元の順に戻ること、アーカイブで通常の一覧から消え「アーカイブ」の表示（`archived=true`）に並び、戻すと元の位置に戻ることを確かめる。
 
 ## Gotchas
 

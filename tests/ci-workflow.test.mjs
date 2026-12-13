@@ -1,19 +1,31 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { FULL_CI_LABEL, HEAVY, HEAVY_JOBS } from "../scripts/ci-plan.mjs";
 
 function jobBlocks(source) {
   const jobsSection = source.slice(source.indexOf("\njobs:\n"));
-  return [...jobsSection.matchAll(/^ {2}([a-z-]+):\n((?: {4}.*\n|\n)+)/gmu)].map(([, name, body]) => ({ name, body }));
+  return [...jobsSection.matchAll(/^ {2}([^\s:]+):\n((?: {4}.*\n|\n)+)/gmu)].map(([, name, body]) => ({ name, body }));
 }
 
 const workflowUrl = new URL("../.github/workflows/ci.yml", import.meta.url);
 const workflow = await readFile(workflowUrl, "utf8");
 
-test("CI runs every required gate for pull requests", () => {
-  assert.match(workflow, /^\s{2}pull_request:\s*$/mu);
+test("CI は PR の毎回の push と main への push で始まる", () => {
+  const triggers = /^on:\n((?: {2}.*\n)+)/mu.exec(workflow)[1];
+  assert.equal(triggers, "  pull_request:\n  push:\n    branches: [main]\n");
+});
 
+test("ジョブやステップを条件で省くのは、check が install の失敗後を止める条件と CI result の always だけ", () => {
+  const conditions = [...workflow.matchAll(/^ +(?:- )?if: (.+)$/gmu)].map(([, condition]) => condition);
+  const afterInstall = "${{ !cancelled() && steps.install.outcome == 'success' }}";
+  assert.deepEqual(conditions, [...Array.from({ length: 6 }, () => afterInstall), "always()"]);
+});
+
+test("同じ PR（または main）の古い実行を取り消す", () => {
+  assert.match(workflow, /^concurrency:\n {2}group: ci-\$\{\{ github\.workflow \}\}-\$\{\{ github\.event\.pull_request\.number \|\| github\.ref \}\}\n {2}cancel-in-progress: true\n/mu);
+});
+
+test("CI runs every required gate", () => {
   for (const command of [
     "pnpm install --frozen-lockfile",
     "pnpm lint",
@@ -49,35 +61,35 @@ test("CI pins every third-party action to an immutable commit", () => {
   }
 });
 
-test("CI は軽いジョブを1つにまとめ、重いジョブは plan が求めたときだけ動かし、判定を CI result に集める", () => {
+test("CI は全部のジョブを待ちなしで並列に動かし、判定を CI result に集める", () => {
   const jobs = jobBlocks(workflow);
   const names = jobs.map(({ name }) => name);
-  assert.deepEqual(names, ["plan", "check", "test-api", "drive", "test-db", "result"]);
+  assert.deepEqual(names, ["check", "test-api", "drive", "test-db", "result"]);
   const job = (name) => jobs.find((candidate) => candidate.name === name).body;
-  for (const { name, body } of jobs) assert.match(body, /timeout-minutes: \d+/u, name);
-  for (const name of ["plan", "check", "result"]) {
-    assert.match(job(name), /github\.event\.pull_request\.draft == false/u, `${name} は draft では動かさない`);
-  }
-  assert.doesNotMatch(job("plan"), /needs:/u);
-  assert.doesNotMatch(job("check"), /needs:/u, "軽いジョブは plan を待たずに始める");
-  for (const name of ["check", ...HEAVY_JOBS]) {
+  const judged = names.filter((name) => name !== "result");
+  for (const name of judged) {
+    assert.doesNotMatch(job(name), /^ {4}(?:needs|if):/mu, `${name} は条件も待ちもなく始める`);
     assert.match(job(name), /run: pnpm install --frozen-lockfile/u, name);
-  }
-  for (const name of HEAVY_JOBS) {
-    assert.match(job(name), /needs: plan\n/u, name);
-    assert.match(job(name), new RegExp(`if: needs\\.plan\\.outputs\\.heavy == '${HEAVY.run}'\\n`, "u"), name);
   }
 
   const result = job("result");
   assert.match(result, /name: CI result\n/u);
-  const needs = /needs: \[([a-z, -]+)\]\n/u.exec(result);
+  const needs = /needs: \[([^\]]+)\]\n/u.exec(result);
   assert.ok(needs, "result は needs を一覧で持つ");
-  assert.deepEqual(new Set(needs[1].split(", ")), new Set(names.filter((name) => name !== "result")), "CI result はほかの全ジョブを判定する");
-  assert.match(result, /if: always\(\) && github\.event\.pull_request\.draft == false\n/u);
+  assert.deepEqual(new Set(needs[1].split(", ")), new Set(judged), "CI result はほかの全ジョブを判定する");
+  assert.match(result, /^ {4}if: always\(\)\n/mu);
   assert.match(result, /CI_NEEDS: \$\{\{ toJSON\(needs\) \}\}\n/u);
-  assert.match(result, /CI_HEAVY: \$\{\{ needs\.plan\.outputs\.heavy \}\}\n/u);
-  assert.match(result, /run: node scripts\/ci-plan\.mjs result\n/u);
+  assert.match(result, /run: node scripts\/ci-result\.mjs\n/u);
   assert.doesNotMatch(result, /pnpm install/u, "判定だけのジョブは依存を入れない");
+});
+
+test("全部のジョブは ubuntu-latest で、上限時間つきで動く", () => {
+  const jobs = jobBlocks(workflow);
+  assert.equal(jobs.length, [...workflow.slice(workflow.indexOf("\njobs:\n")).matchAll(/^ {2}\S/gmu)].length, "jobBlocks が全部のジョブを拾う");
+  for (const { name, body } of jobs) {
+    assert.match(body, /^ {4}timeout-minutes: \d+\n/mu, name);
+    assert.match(body, /^ {4}runs-on: ubuntu-latest\n/mu, name);
+  }
 });
 
 test("check は Build が typegen 済みの状態を前提にする順で回し、途中の失敗でも残りの検査の結果を出す", () => {
@@ -90,24 +102,6 @@ test("check は Build が typegen 済みの状態を前提にする順で回し�
   for (const command of steps) {
     assert.match(check, new RegExp(`if: \\$\\{\\{ !cancelled\\(\\) && steps\\.install\\.outcome == 'success' \\}\\}\\n\\s+run: ${command}\\n`, "u"), command);
   }
-});
-
-test("plan は PR のマージコミットの差分とイベントから重いジョブの扱いを決める", () => {
-  const plan = jobBlocks(workflow).find((job) => job.name === "plan").body;
-  assert.match(plan, /fetch-depth: 2\n/u, "HEAD^1 との差分にマージコミットの親が要る");
-  assert.match(plan, /run: node scripts\/ci-plan\.mjs plan\n/u);
-  assert.match(plan, /heavy: \$\{\{ steps\.plan\.outputs\.heavy \}\}\n/u);
-  assert.doesNotMatch(plan, /pnpm install/u);
-});
-
-test("full-ci ラベルを付けたときと ready_for_review でも CI が始まり、ほかのラベルでは進行中の実行を取り消さない", () => {
-  assert.match(workflow, /types: \[opened, synchronize, reopened, ready_for_review, labeled\]\n/u);
-  assert.match(workflow, /cancel-in-progress: true\n/u);
-  const group = /^ {2}group: (.+)$/mu.exec(workflow)[1];
-  assert.equal(
-    group,
-    `ci-\${{ github.workflow }}-\${{ github.event.pull_request.number }}\${{ github.event.action == 'labeled' && github.event.label.name != '${FULL_CI_LABEL}' && format('-label-{0}', github.run_id) || '' }}`,
-  );
 });
 
 test("完全履歴は Phase 0 証跡の検査を回す check ジョブだけが取得する", () => {

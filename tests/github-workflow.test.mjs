@@ -184,6 +184,6 @@ test("PR と Linear の結び方は、マージで自動的に Done になる連
   assert.match(agents, /自動的に Done/u);
   assert.match(agents, /タイトルに `\(HIRANO-123\)`/u);
   assert.match(agents, /`hirano-123` の形はブランチ名に入れない/u);
-  assert.match(agents, /同じレビュー指摘が2回目になったら、`mistake-to-rule`/u);
+  assert.match(agents, /`docs\/harness\/mistakes\.md` に記録し、同じ分類キーが2回目になったら `mistake-to-rule`/u);
   assert.match(await read(".agents/skills/github-workflow/SKILL.md"), /指摘の台帳\]\(\.\.\/\.\.\/\.\.\/docs\/harness\/mistakes\.md\).*同じ分類キーが2回目.*`mistake-to-rule`/u);
 });

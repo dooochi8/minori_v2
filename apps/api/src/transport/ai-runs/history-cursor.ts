@@ -1,27 +1,48 @@
 import { isCanonicalUtc } from "./canonical-utc.js";
 import { sameAiRunHistoryFilter, type AiRunHistoryFilter } from "./history-filter.js";
 
-const CURSOR_VERSION = 3;
-const NO_FILTER_FIELDS = { feature: null, from: null, to: null } as const;
+const CURSOR_VERSION = 4;
+const NO_FILTER_FIELDS = { feature: null, from: null, to: null, archived: false } as const;
 
 interface CursorFields {
   readonly v?: unknown;
   readonly updatedAt?: unknown;
   readonly runId?: unknown;
+  readonly pinned?: unknown;
   readonly feature?: unknown;
   readonly featureId?: unknown;
   readonly from?: unknown;
   readonly to?: unknown;
+  readonly archived?: unknown;
 }
 
-function filterFields(candidate: CursorFields): { feature: unknown; from: unknown; to: unknown } | null {
+interface CursorFilterFields {
+  readonly feature: unknown;
+  readonly from: unknown;
+  readonly to: unknown;
+  readonly archived: unknown;
+}
+
+interface CursorPosition {
+  readonly filter: CursorFilterFields;
+  readonly pinned: unknown;
+}
+
+function cursorPosition(candidate: CursorFields): CursorPosition | null {
   switch (candidate.v) {
     case 1:
-      return NO_FILTER_FIELDS;
+      return { filter: NO_FILTER_FIELDS, pinned: false };
     case 2:
-      return candidate.featureId === null && candidate.from === null && candidate.to === null ? NO_FILTER_FIELDS : null;
+      return candidate.featureId === null && candidate.from === null && candidate.to === null
+        ? { filter: NO_FILTER_FIELDS, pinned: false }
+        : null;
+    case 3:
+      return { filter: { feature: candidate.feature, from: candidate.from, to: candidate.to, archived: false }, pinned: false };
     case CURSOR_VERSION:
-      return { feature: candidate.feature, from: candidate.from, to: candidate.to };
+      return {
+        filter: { feature: candidate.feature, from: candidate.from, to: candidate.to, archived: candidate.archived },
+        pinned: candidate.pinned,
+      };
     default:
       return null;
   }
@@ -31,6 +52,7 @@ const MAX_RUN_ID_LENGTH = 128;
 const MAX_CURSOR_LENGTH = 512;
 
 export interface AiRunHistoryCursor {
+  readonly pinned: boolean;
   readonly updatedAt: string;
   readonly runId: string;
   readonly filter: AiRunHistoryFilter;
@@ -70,11 +92,13 @@ export function encodeAiRunHistoryCursor(cursor: AiRunHistoryCursor): string {
   }
   const encoded = encodeBase64Url(JSON.stringify({
     v: CURSOR_VERSION,
+    pinned: cursor.pinned,
     updatedAt: cursor.updatedAt,
     runId: cursor.runId,
     feature: cursor.filter.feature,
     from: cursor.filter.from,
     to: cursor.filter.to,
+    archived: cursor.filter.archived,
   }));
   if (encoded.length > MAX_CURSOR_LENGTH) {
     throw new Error("AI Run history cursor is too large");
@@ -95,16 +119,22 @@ export function decodeAiRunHistoryCursor(
     const parsed: unknown = JSON.parse(decoded);
     if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
     const candidate: CursorFields = parsed;
-    const filter = filterFields(candidate);
+    const position = cursorPosition(candidate);
     if (
-      filter === null ||
+      position === null ||
+      typeof position.pinned !== "boolean" ||
       !isCanonicalUtc(candidate.updatedAt) ||
       !isRunId(candidate.runId) ||
-      !sameAiRunHistoryFilter(filter, expectedFilter)
+      !sameAiRunHistoryFilter(position.filter, expectedFilter)
     ) {
       return null;
     }
-    return { updatedAt: candidate.updatedAt, runId: candidate.runId, filter: expectedFilter };
+    return {
+      pinned: position.pinned,
+      updatedAt: candidate.updatedAt,
+      runId: candidate.runId,
+      filter: expectedFilter,
+    };
   } catch {
     return null;
   }

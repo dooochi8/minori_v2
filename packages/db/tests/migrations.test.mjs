@@ -55,6 +55,7 @@ const migrationNames = [
   "0025_two-factor.sql",
   "0026_platform-operators.sql",
   "0027_user-preferences.sql",
+  "0028_ai-run-history-preferences.sql",
 ];
 
 function run(command, args, options = {}) {

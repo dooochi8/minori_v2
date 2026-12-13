@@ -28,6 +28,7 @@
 | ai_runs | 園、本人、feature、turn任意、parent run任意、6状態、各version、結果参照、outcome（終端時）、settlement_status | P0 |
 | ai_run_inputs | Run（1:1）、園、本人、入力本文（canonical JSON）、保持期限。event・監査・ログ・RunReceiptへ複製しない | P0 |
 | ai_run_results | Run（1:1）、園、本人、result reference、確定本文（64KiB以下）、保持期限。取得ごとにRun・園・本人・期限を再検査 | P0 |
+| ai_run_history_preferences | Run（1:1）、園、本人、本人が付けたタイトル（1〜80文字）、ピン留め日時、アーカイブ日時。タイトルはRunの結果の保持期限と同じ時点で見えなくなり、毎時の定期処理でNULLに戻す（ほかの整理がない行は消す）。Runのupdated_atは変えない（REQ-UX-01、CR-016） | P1 |
 | ai_attempts | run、attempt number、Provider・model、Provider request ID、status、usage status | P0 |
 | run_events／checkpoints | run、seq、event type、状態・必要なCheckpoint、保持期限 | P0 |
 | dispatch_outbox | run、dispatch key UNIQUE、状態、attempt count、lease | P0・実行方式選定 |

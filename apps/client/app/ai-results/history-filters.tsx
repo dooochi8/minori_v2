@@ -1,6 +1,8 @@
 import { useState } from "react";
 
-import { AiResultMessage, featureLabel, HistoryList } from "./components";
+import { AiResultMessage, CHOOSE_AI_APP_ACTION, featureLabel, HistoryList } from "./components";
+import { changeNotice } from "./history-entry";
+import { HistoryEntryActions, type ChangeHistoryEntry } from "./history-entry-actions";
 import {
   AI_RUN_FEATURE_IDS,
   AI_RUN_HISTORY_EARLIEST_DATE,
@@ -57,6 +59,7 @@ export interface HistoryFilters {
   readonly setFeature: (value: string) => void;
   readonly setFrom: (value: string) => void;
   readonly setTo: (value: string) => void;
+  readonly setArchived: (value: string) => void;
   readonly setState: (value: string) => void;
   readonly clear: () => void;
 }
@@ -68,10 +71,11 @@ export function useHistoryFilters(): HistoryFilters {
   return {
     server: values.server,
     state: values.state,
-    active: hasAiRunHistoryFilter(values.server) || values.state !== "all",
+    active: hasAiRunHistoryFilter(values.server) || values.server.archived || values.state !== "all",
     setFeature: (value) => setServer({ feature: featureFromOption(value) }),
     setFrom: (value) => setServer({ from: dateFromInput(value) }),
     setTo: (value) => setServer({ to: dateFromInput(value) }),
+    setArchived: (value) => setServer({ archived: value === "archived" }),
     setState: (value) => {
       const option = STATE_FILTERS.find((item) => item.value === value);
       if (option) setValues((current) => ({ ...current, state: option.value }));
@@ -93,6 +97,13 @@ export function HistoryFilterControls({
     <fieldset className="ai-history-filters">
       <legend>履歴を絞り込む</legend>
       <div className="ai-history-filters__fields">
+        <label htmlFor="history-view">
+          表示する履歴
+          <select id="history-view" value={filters.server.archived ? "archived" : "active"} onChange={(event) => filters.setArchived(event.target.value)}>
+            <option value="active">通常の履歴</option>
+            <option value="archived">アーカイブ</option>
+          </select>
+        </label>
         <label htmlFor="history-feature">
           AI App
           <select id="history-feature" value={filters.server.feature ?? "all"} onChange={(event) => filters.setFeature(event.target.value)}>
@@ -141,9 +152,11 @@ export function HistoryFilterControls({
 }
 
 function scopeText(page: AiRunHistoryPage, filters: HistoryFilters, shown: number): string {
+  const view = filters.server.archived ? "アーカイブした結果だけを、" : "";
+  const order = "ピン留めした結果を先頭にして新しい順に表示しています。";
   const server = hasAiRunHistoryFilter(filters.server)
-    ? "AI App・期間の条件に合う結果を、新しい順に表示しています。"
-    : "新しい順に表示しています。";
+    ? `${view}AI App・期間の条件に合う結果を、${order}`
+    : `${view}${order}`;
   const state = filters.state === "all"
     ? ""
     : `処理状態は読み込み済み ${page.items.length} 件の中から絞り込み、${shown} 件が該当します。`;
@@ -158,20 +171,45 @@ export function FilteredHistory({
   filters,
   loadingMore,
   onLoadMore,
+  onChangeEntry,
 }: {
   readonly page: AiRunHistoryPage;
   readonly filters: HistoryFilters;
   readonly loadingMore: boolean;
   readonly onLoadMore: () => void;
+  readonly onChangeEntry: ChangeHistoryEntry;
 }) {
+  const [notice, setNotice] = useState("");
   const filtered = page.items.filter((item) => matchesState(item, filters.state));
+  const changeEntry: ChangeHistoryEntry = async (item, change) => {
+    const result = await onChangeEntry(item, change);
+    setNotice(result.kind === "ready" ? changeNotice(result.item.title ?? featureLabel(result.item.featureId), change) : "");
+    return result;
+  };
+  const exhausted = page.items.length === 0 && page.nextCursor === null;
+  const noticeRegion = <p className="ai-history-entry__notice" role="status">{notice}</p>;
 
-  if (page.items.length === 0 && hasAiRunHistoryFilter(filters.server)) {
+  if (exhausted && filters.server.archived && !hasAiRunHistoryFilter(filters.server)) {
     return (
-      <AiResultMessage title="条件に合うAI結果がありません">
-        <span>AI App や期間を変えるか、絞り込みを解除してください。</span>
-        <button className="secondary-button" type="button" onClick={filters.clear}>絞り込みを解除</button>
-      </AiResultMessage>
+      <>
+        {noticeRegion}
+        <AiResultMessage title="アーカイブした結果はありません">
+          <span>通常の履歴で「アーカイブ」を押すと、ここへ移ります。</span>
+          <button className="secondary-button" type="button" onClick={() => filters.setArchived("active")}>通常の履歴を表示</button>
+        </AiResultMessage>
+      </>
+    );
+  }
+
+  if (exhausted && hasAiRunHistoryFilter(filters.server)) {
+    return (
+      <>
+        {noticeRegion}
+        <AiResultMessage title="条件に合うAI結果がありません">
+          <span>AI App や期間を変えるか、絞り込みを解除してください。</span>
+          <button className="secondary-button" type="button" onClick={filters.clear}>絞り込みを解除</button>
+        </AiResultMessage>
+      </>
     );
   }
 
@@ -180,15 +218,36 @@ export function FilteredHistory({
       <p className="ai-history-filters__scope" role="status">
         {scopeText(page, filters, filtered.length)}
       </p>
+      {noticeRegion}
 
-      {filtered.length === 0 && page.items.length > 0 ? (
+      {page.items.length === 0 && page.nextCursor !== null ? (
+        <AiResultMessage title="読み込み済みの結果は、すべて別の一覧へ移しました">
+          続きの履歴は、下のボタンから確認できます。
+        </AiResultMessage>
+      ) : exhausted ? (
+        <AiResultMessage title="表示中のAI結果はありません" action={CHOOSE_AI_APP_ACTION}>
+          AI Appを実行すると、ここに本人の履歴だけが表示されます。アーカイブした結果は、下のボタンから確認できます。
+        </AiResultMessage>
+      ) : filtered.length === 0 && page.items.length > 0 ? (
         <AiResultMessage title="読み込み済みの履歴に該当する処理状態の結果がありません">
           処理状態の絞り込みを変更してください。
           {page.nextCursor !== null ? "続きの履歴は、下のボタンから確認できます。" : null}
         </AiResultMessage>
       ) : (
-        <HistoryList items={filtered} nextCursor={null} loadingMore={loadingMore} onLoadMore={onLoadMore} />
+        <HistoryList
+          items={filtered}
+          nextCursor={null}
+          loadingMore={loadingMore}
+          onLoadMore={onLoadMore}
+          renderActions={(item) => <HistoryEntryActions item={item} onChange={changeEntry} />}
+        />
       )}
+
+      {exhausted ? (
+        <button className="secondary-button ai-history-filters__archive" type="button" onClick={() => filters.setArchived("archived")}>
+          アーカイブした結果を表示
+        </button>
+      ) : null}
 
       {page.nextCursor !== null ? (
         <button className="ai-results-more" type="button" onClick={onLoadMore} disabled={loadingMore}>
