@@ -21,6 +21,8 @@ PATH=/Users/norihitohirano/.nvm/versions/node/v24.11.0/bin:$PATH \
 
 ## 実createAppとブラウザCookie jarの試験
 
+HIRANO-658 以降、製品の`createApp`はログアウト後と上流で失効したSessionの`get-session`へ200 `{"status":"signed_out"}`を返す。`runtime-browser.mjs`は変更前の401を期待したままなので、回し直すときはその2か所を読み替える。
+
 `runtime-fixture.mjs`は製品の`createApp`とBetter Authを変更せず、使い捨てMiniflare D1で起動する。確認メール配送だけをメモリ捕捉に置き換える。制御用の認証bypass APIは作らない。
 `runtime-browser.mjs`は専用persistent Chromium profileで登録、確認、ログイン、Session確認、reload、新規page、ブラウザ終了と再起動、logout、D1期限注入、Origin負例を試験する。ブラウザのCookieを`addCookies`や手動`Cookie`ヘッダーで設定しない。別枠のNode負例と旧Cookie再送だけは明示Cookieを使う。
 `runtime-checks.mjs`は観測したcross-origin GETのCookie付き200とJS読取り拒否を合わせて判定し、browser記録終了に失敗してもfixture停止を試行する。判定・停止の負例は`node --test poc/ios-auth/cookie/runtime-checks.test.mjs`で実行する。

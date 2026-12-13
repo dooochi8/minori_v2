@@ -1,4 +1,4 @@
-import type { AuthenticatedSessionResponse, PublicApiError } from "@minori/contracts";
+import type { AuthenticatedSessionResponse, PublicApiError, SignedOutResponse } from "@minori/contracts";
 
 import type { AuthRuntime } from "./auth.js";
 import { readBoundedJson as readBoundedJsonBody } from "./transport/request-body.js";
@@ -51,6 +51,7 @@ export function authRequestFrom(
 }
 
 export const NO_STORE_HEADERS = { "cache-control": "no-store", pragma: "no-cache" } as const;
+export const SIGNED_OUT_RESPONSE = { status: "signed_out" } as const satisfies SignedOutResponse;
 
 const SESSION_COOKIE_SUFFIX = "better-auth.session_token";
 

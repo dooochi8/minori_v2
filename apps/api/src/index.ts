@@ -9,7 +9,6 @@ import {
   type FeatureManifest,
   type PublicApiError,
   type RegistrationAcceptedResponse,
-  type SignedOutResponse,
   type TwoFactorRequiredResponse,
   type VerificationEmailAcceptedResponse,
   validateEmailVerificationInput,
@@ -42,6 +41,7 @@ import {
   hasActiveAccount,
   hasActiveAccountByEmail,
   resolveSession,
+  SessionUnavailableError,
 } from "./session-state.js";
 import { CONSENT_REQUIRED_MESSAGE, createConsentGate } from "./transport/consent/gate.js";
 import { createConsentRouter } from "./transport/consent/router.js";
@@ -58,6 +58,7 @@ import {
   readBoundedJson,
   NO_STORE_HEADERS,
   parseSignInUpstream,
+  SIGNED_OUT_RESPONSE,
 } from "./auth-http.js";
 import { createRetentionRouter } from "./transport/retention/router.js";
 import { runScheduledRetention } from "./transport/retention/scheduled.js";
@@ -213,12 +214,15 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
 
   app.onError((error, context) => {
     const code =
-      error instanceof Error && error.message === "AUTH_RUNTIME_UNAVAILABLE"
-        ? "AUTH_RUNTIME_UNAVAILABLE"
-        : "INTERNAL_ERROR";
+      error instanceof SessionUnavailableError
+        ? error.code
+        : error instanceof Error && error.message === "AUTH_RUNTIME_UNAVAILABLE"
+          ? "AUTH_RUNTIME_UNAVAILABLE"
+          : "INTERNAL_ERROR";
     return context.json(
       errorBody(code, "認証サービスを現在利用できません。"),
       503,
+      NO_STORE_HEADERS,
     );
   });
 
@@ -499,10 +503,7 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
     const resolution = await resolveSession(auth, context.req.raw, context.env.DB);
     switch (resolution.kind) {
       case "signed_out":
-        return context.json(
-          errorBody("AUTHENTICATED_SESSION_REQUIRED", "ログインが必要です。"),
-          401,
-        );
+        return context.json(SIGNED_OUT_RESPONSE, 200, NO_STORE_HEADERS);
       case "inactive":
         return new Response(
           JSON.stringify(errorBody("ACCOUNT_UNAVAILABLE", "このアカウントは利用できません。")),
@@ -626,8 +627,7 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
     if (!upstream.ok) {
       return context.json(errorBody("SIGN_OUT_FAILED", "ログアウトできませんでした。"), 503);
     }
-    const response: SignedOutResponse = { status: "signed_out" };
-    return new Response(JSON.stringify(response), {
+    return new Response(JSON.stringify(SIGNED_OUT_RESPONSE), {
       status: 200,
       headers: copySetCookie(upstream, new Headers({ "content-type": "application/json" })),
     });

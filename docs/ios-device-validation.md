@@ -165,6 +165,8 @@ iPhone 17 Pro Simulator / iOS 26.2、Xcode 26.2、Capacitor 8.5.2で、`pnpm dri
 | ログアウト | 「ログアウトしました。」を表示し、再起動後もログイン前の画面になった | `POST /api/auth/sign-out` が200、続く `GET /api/auth/get-session` が401。`Cookies.binarycookies` が消え、D1の該当Sessionも消えた |
 | ストリーミング応答 | 未確認 | AI Appの生成が準備中で、ストリーミングする経路がまだない |
 
+HIRANO-658 以降、ログアウト後の `GET /api/auth/get-session` は401ではなく200 `{"status":"signed_out"}`を返す。上の表は変更前の記録である。
+
 確認中に分かったこと:
 
 - `localhost` は先にIPv6の `::1` へ解決される。Webが `127.0.0.1` だけで待ち受けていると、最初の表示まで数十秒かかる。`::1` でも待ち受けるか、`http://127.0.0.1:<port>` を使う。どちらのオリジンにしても `AUTH_TRUSTED_ORIGIN` を合わせる。

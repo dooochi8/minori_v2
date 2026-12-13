@@ -277,6 +277,10 @@ export function isAuthenticatedSessionResponse(
   );
 }
 
+export function isSignedOutResponse(value: unknown): value is SignedOutResponse {
+  return typeof value === "object" && value !== null && "status" in value && value.status === "signed_out";
+}
+
 export function validateVerificationEmailRequest(
   input: unknown,
 ): VerificationEmailRequest | null {
