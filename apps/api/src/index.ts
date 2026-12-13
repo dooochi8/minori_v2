@@ -807,18 +807,16 @@ function workerApp(env: CloudflareBindings) {
   const cached = workerApps.get(key);
   if (cached !== undefined) return cached;
   const ai = readConfiguredAiWorkerRuntime(env);
+  const aiServices: AppServiceOptions = ai === undefined
+    ? {}
+    : {
+        featureManifest: ai.featureManifest,
+        aiAcceptance: ai.acceptance,
+        aiDispatch: (bindings) => ai.dispatch(bindings, WORKER_AI_DISPATCH_BATCHES.afterAcceptance),
+      };
   const created = createApp(
     resend ? resendOptions : {},
-    {
-      ...(resendInvitations ? resendInvitationServices : {}),
-      ...(ai === undefined
-        ? {}
-        : {
-            featureManifest: ai.featureManifest,
-            aiAcceptance: ai.acceptance,
-            aiDispatch: (bindings: CloudflareBindings) => ai.dispatch(bindings, WORKER_AI_DISPATCH_BATCHES.afterAcceptance),
-          }),
-    },
+    resendInvitations ? { ...resendInvitationServices, ...aiServices } : aiServices,
   );
   workerApps.set(key, created);
   return created;

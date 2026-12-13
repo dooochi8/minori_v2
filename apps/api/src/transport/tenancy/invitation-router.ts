@@ -4,6 +4,7 @@ import {
   acceptInvitation,
   createInvitation,
   type InvitationDelivery,
+  type InvitationDeliverySender,
   type InvitationMutationResult,
   resendInvitation,
   revokeInvitation,
@@ -42,6 +43,15 @@ export interface InvitationRouterOptions {
   readonly readBody: (request: Request) => Promise<RequestBody>;
   readonly deliverInvitation?: InvitationDeliveryAdapter;
   readonly now?: () => number;
+}
+
+function deliverySender(
+  context: Context<AppEnvironment>,
+  options: InvitationRouterOptions,
+): InvitationDeliverySender | undefined {
+  const deliverInvitation = options.deliverInvitation;
+  if (deliverInvitation === undefined) return undefined;
+  return (delivery) => deliverInvitation(delivery, { bindings: context.env });
 }
 
 function errorBody(code: string, message: string): Readonly<{ code: string; message: string }> {
@@ -303,8 +313,8 @@ export function createInvitationRouter(options: InvitationRouterOptions): Hono<A
     }
     const nowEpochMs = readNow(options);
     if (nowEpochMs === null) return jsonResponse(context, errorBody("INVITATION_UNAVAILABLE", "招待機能を現在利用できません。"), 503);
-    const deliverInvitation = options.deliverInvitation;
-    if (deliverInvitation === undefined) {
+    const sender = deliverySender(context, options);
+    if (sender === undefined) {
       return jsonResponse(context, errorBody("INVITATION_UNAVAILABLE", "招待機能を現在利用できません。"), 503);
     }
     try {
@@ -321,7 +331,7 @@ export function createInvitationRouter(options: InvitationRouterOptions): Hono<A
             role: rawBody.role,
             nowEpochMs,
           },
-          (delivery) => deliverInvitation(delivery, { bindings: context.env }),
+          sender,
         ),
         201,
       );
@@ -345,8 +355,8 @@ export function createInvitationRouter(options: InvitationRouterOptions): Hono<A
     if (session instanceof Response) return session;
     const nowEpochMs = readNow(options);
     if (nowEpochMs === null) return jsonResponse(context, errorBody("INVITATION_UNAVAILABLE", "招待機能を現在利用できません。"), 503);
-    const deliverInvitation = options.deliverInvitation;
-    if (deliverInvitation === undefined) {
+    const sender = deliverySender(context, options);
+    if (sender === undefined) {
       return jsonResponse(context, errorBody("INVITATION_UNAVAILABLE", "招待機能を現在利用できません。"), 503);
     }
     try {
@@ -355,7 +365,7 @@ export function createInvitationRouter(options: InvitationRouterOptions): Hono<A
         await resendInvitation(
           context.env.DB,
           { sessionId: session.sessionId, actorUserId: session.userId, invitationId, operationId, nowEpochMs },
-          (delivery) => deliverInvitation(delivery, { bindings: context.env }),
+          sender,
         ),
         202,
       );

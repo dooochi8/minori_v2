@@ -1,10 +1,7 @@
 import assert from "node:assert/strict";
 import { CURRENT_CONSENT_VERSIONS as consents } from "@minori/contracts";
-import { readFile, readdir } from "node:fs/promises";
 import test from "node:test";
 import { format } from "node:util";
-
-import { Miniflare } from "miniflare";
 
 import worker from "../dist/index.js";
 import { InvitationDeliveryUnknownError } from "../dist/domain/tenancy/invitation-service.js";
@@ -13,6 +10,7 @@ import {
   RESEND_EMAILS_ENDPOINT,
   createResendInvitationEmailSender,
 } from "../dist/resend-email.js";
+import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
 
 const origin = "http://minori.test";
 const trustedOrigin = "http://localhost:5173";
@@ -94,6 +92,7 @@ test("Resend invitation sender posts one email whose link opens the invitation s
   assert.equal(link.search, "");
   assert.equal(tokenFrom(link), delivery.token);
   assert.match(body.text, /2026年12月20日 12:00/u);
+  assert.match(body.text, /いちばん新しいメールのリンク/u);
   assert.doesNotMatch(body.text, new RegExp(apiKey, "u"));
 });
 
@@ -116,30 +115,46 @@ test("Resend invitation sender refuses to send when a setting is missing", async
   }
 });
 
-test("a Resend 4xx is a known failure and anything else is an unknown outcome", async (t) => {
+const deliverySecrets = new RegExp(`${apiKey}|${delivery.token}`, "u");
+
+function recordWarnings(t) {
   const warnings = [];
   t.mock.method(console, "warn", (...values) => { warnings.push(format(...values)); });
-  const secrets = new RegExp(`${apiKey}|${delivery.token}`, "u");
-  for (const status of [400, 401, 403, 422, 429]) {
+  return warnings;
+}
+
+test("a Resend 4xx is a known failure that names only the status", async (t) => {
+  const warnings = recordWarnings(t);
+  const statuses = [400, 401, 403, 422, 429];
+  for (const status of statuses) {
     const stub = recordingFetch();
-    stub.state.respond = () => new Response("{}", { status });
+    stub.state.respond = () => new Response(JSON.stringify({ message: `echo ${apiKey}` }), { status });
     await assert.rejects(
       createResendInvitationEmailSender(stub.send)(delivery, { bindings: bindingsWith({}) }),
       (error) => {
         assert.equal(error instanceof InvitationDeliveryUnknownError, false);
         assert.equal(error.message, `EMAIL_DELIVERY_FAILED_${status}`);
-        assert.doesNotMatch(String(error.stack), secrets);
+        assert.doesNotMatch(String(error.stack), deliverySecrets);
         return true;
       },
     );
   }
+  assert.deepEqual(
+    warnings.map((warning) => JSON.parse(warning)),
+    statuses.map((status) => ({ event: "invitation_email_not_sent", outcome: { kind: "rejected", status } })),
+  );
+});
+
+test("a Resend 5xx, a network failure and a timeout are unknown outcomes", async (t) => {
+  const warnings = recordWarnings(t);
   const leaking = new TypeError(`invalid header value "Bearer ${apiKey}" for ${delivery.token}`);
-  for (const respond of [
-    () => new Response("{}", { status: 500 }),
-    () => new Response("{}", { status: 503 }),
-    () => { throw leaking; },
-    () => { throw new DOMException("timed out", "TimeoutError"); },
-  ]) {
+  const cases = [
+    [() => new Response("{}", { status: 500 }), { kind: "rejected", status: 500 }],
+    [() => new Response("{}", { status: 503 }), { kind: "rejected", status: 503 }],
+    [() => { throw leaking; }, { kind: "unreachable" }],
+    [() => { throw new DOMException("timed out", "TimeoutError"); }, { kind: "unreachable" }],
+  ];
+  for (const [respond] of cases) {
     const stub = recordingFetch();
     stub.state.respond = respond;
     await assert.rejects(
@@ -147,60 +162,29 @@ test("a Resend 4xx is a known failure and anything else is an unknown outcome", 
       (error) => {
         assert.ok(error instanceof InvitationDeliveryUnknownError);
         assert.equal(error.cause, undefined);
-        assert.doesNotMatch(String(error.stack), secrets);
+        assert.doesNotMatch(String(error.stack), deliverySecrets);
         return true;
       },
     );
   }
-  assert.equal(warnings.length, 9);
-  assert.deepEqual(JSON.parse(warnings[0]), { event: "invitation_email_not_sent", outcome: { kind: "rejected", status: 400 } });
-  assert.deepEqual(JSON.parse(warnings.at(-1)), { event: "invitation_email_not_sent", outcome: { kind: "unreachable" } });
-  for (const warning of warnings) assert.doesNotMatch(warning, secrets);
+  assert.deepEqual(
+    warnings.map((warning) => JSON.parse(warning)),
+    cases.map(([, outcome]) => ({ event: "invitation_email_not_sent", outcome })),
+  );
+  for (const warning of warnings) assert.doesNotMatch(warning, deliverySecrets);
 });
 
 async function createFixture(t, overrides = {}) {
-  const name = `resend-invitation-${crypto.randomUUID()}`;
-  const miniflare = new Miniflare({
-    workers: [{
-      config: {
-        name,
-        type: "worker",
-        compatibilityDate: "2026-09-22",
-        compatibilityFlags: ["nodejs_compat"],
-        manifest: {
-          mainModule: "index.js",
-          modulesRoot: process.cwd(),
-          modules: { "index.js": { type: "esm", contents: "export default { fetch() { return new Response('ok') } }" } },
-        },
-        env: { DB: { type: "d1", name } },
-      },
-    }],
-  });
-  t.after(() => miniflare.dispose());
-  const database = await miniflare.getD1Database("DB");
-  const migrationDirectory = new URL("../../../packages/db/drizzle/", import.meta.url);
-  for (const file of (await readdir(migrationDirectory)).filter((value) => value.endsWith(".sql")).sort()) {
-    const migration = await readFile(new URL(file, migrationDirectory), "utf8");
-    for (const statement of migration.split("--> statement-breakpoint")) {
-      if (statement.trim()) await database.prepare(statement).run();
-    }
-  }
+  const { database } = await createMigratedLocalStorage(t, "resend-invitation");
 
   const stub = recordingFetch();
-  const originalFetch = globalThis.fetch;
-  globalThis.fetch = stub.send;
+  t.mock.method(globalThis, "fetch", stub.send);
   const observed = [];
-  const originalConsole = {};
   for (const level of ["log", "info", "warn", "error", "debug"]) {
-    originalConsole[level] = console[level];
-    console[level] = (...values) => { observed.push(format(...values)); };
+    t.mock.method(console, level, (...values) => { observed.push(format(...values)); });
   }
-  t.after(() => {
-    globalThis.fetch = originalFetch;
-    Object.assign(console, originalConsole);
-  });
 
-  const signedInBindings = bindingsWith(database);
+  const configuredBindings = bindingsWith(database);
   const bindings = bindingsWith(database, overrides);
   async function call(path, { method, body, cookie, operationId, env = bindings } = {}) {
     const headers = new Headers({ origin });
@@ -216,23 +200,23 @@ async function createFixture(t, overrides = {}) {
     observed.push(text, JSON.stringify([...response.headers]));
     return { status: response.status, body: text.length > 0 ? JSON.parse(text) : null };
   }
-  async function signIn(email) {
+  async function registerAndSignIn(email) {
     const registration = await call("/api/auth/sign-up/email", {
       body: { name: "招待メール試験", email, password, consents },
-      env: signedInBindings,
+      env: configuredBindings,
     });
     assert.equal(registration.status, 202);
     const verificationUrl = linkFrom(JSON.parse(stub.calls.at(-1).init.body).text);
     const verified = await call("/api/auth/verify-email", {
       body: { token: verificationUrl.searchParams.get("token"), returnTo: "/login" },
-      env: signedInBindings,
+      env: configuredBindings,
     });
     assert.equal(verified.status, 200);
     const response = await worker.fetch(new Request(`${origin}/api/auth/sign-in/email`, {
       method: "POST",
       headers: { origin, "content-type": "application/json" },
       body: JSON.stringify({ email, password }),
-    }), signedInBindings, workerContext);
+    }), configuredBindings, workerContext);
     assert.equal(response.status, 200);
     const cookie = response.headers.get("set-cookie")?.split(";")[0];
     assert.ok(cookie);
@@ -258,15 +242,15 @@ async function createFixture(t, overrides = {}) {
   async function count(table) {
     return (await database.prepare(`SELECT COUNT(*) AS count FROM ${table}`).first()).count;
   }
-  return { database, stub, observed, call, signIn, joinAsOwner, deliveryStatuses, count };
+  return { database, stub, observed, call, registerAndSignIn, joinAsOwner, deliveryStatuses, count };
 }
 
 const invitationsPath = `/api/v1/organizations/${organizationId}/invitations`;
 
 test("the worker sends one Resend email per create and resend, and the emailed link is accepted", async (t) => {
   const fixture = await createFixture(t);
-  const owner = await fixture.signIn("owner670@example.test");
-  const recipient = await fixture.signIn("recipient670@example.test");
+  const owner = await fixture.registerAndSignIn("owner670@example.test");
+  const recipient = await fixture.registerAndSignIn("recipient670@example.test");
   await fixture.joinAsOwner(owner.userId);
   const before = fixture.stub.calls.length;
 
@@ -334,7 +318,7 @@ test("the worker sends one Resend email per create and resend, and the emailed l
 
 test("the worker records a Resend rejection as failed and an unreachable Resend as unknown", async (t) => {
   const fixture = await createFixture(t);
-  const owner = await fixture.signIn("owner-failed670@example.test");
+  const owner = await fixture.registerAndSignIn("owner-failed670@example.test");
   await fixture.joinAsOwner(owner.userId);
   const tokens = [];
   const leaking = new TypeError(`invalid header value "Bearer ${apiKey}"`);
@@ -377,7 +361,7 @@ for (const [label, overrides] of [
 ]) {
   test(`the worker answers 503 and creates no invitation when Resend is not set up (${label})`, async (t) => {
     const fixture = await createFixture(t, overrides);
-    const owner = await fixture.signIn(`owner-${label}670@example.test`);
+    const owner = await fixture.registerAndSignIn(`owner-${label}670@example.test`);
     await fixture.joinAsOwner(owner.userId);
     const before = fixture.stub.calls.length;
 

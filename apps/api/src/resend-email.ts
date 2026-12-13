@@ -1,4 +1,5 @@
 import type { VerificationEmailDelivery, VerificationEmailSender } from "./auth.js";
+import { invitationPath } from "./domain/tenancy/invitation-link.js";
 import {
   InvitationDeliveryUnknownError,
   type InvitationDelivery,
@@ -27,10 +28,11 @@ interface ResendEmail {
   readonly text: string;
 }
 
-type ResendOutcome =
-  | { readonly kind: "sent" }
+type ResendFailure =
   | { readonly kind: "rejected"; readonly status: number }
   | { readonly kind: "unreachable" };
+
+type ResendOutcome = { readonly kind: "sent" } | ResendFailure;
 
 function resendSettings(bindings: CloudflareBindings): ResendSettings | undefined {
   if (bindings.AUTH_EMAIL_DELIVERY !== "resend") return undefined;
@@ -85,8 +87,18 @@ async function postResendEmail(
   } catch {
     return { kind: "unreachable" };
   }
-  await response.body?.cancel();
+  await response.body?.cancel().catch(() => undefined);
   return response.ok ? { kind: "sent" } : { kind: "rejected", status: response.status };
+}
+
+function resendFailureError(failure: ResendFailure): Error {
+  return new Error(
+    failure.kind === "rejected" ? `EMAIL_DELIVERY_FAILED_${failure.status}` : "EMAIL_DELIVERY_FAILED_NETWORK",
+  );
+}
+
+function refusedByResend(failure: ResendFailure): boolean {
+  return failure.kind === "rejected" && failure.status >= 400 && failure.status < 500;
 }
 
 export function verificationEmailText(delivery: VerificationEmailDelivery): string {
@@ -113,8 +125,7 @@ export function createResendVerificationEmailSender(
       subject: VERIFICATION_EMAIL_SUBJECT,
       text: verificationEmailText(delivery),
     });
-    if (outcome.kind === "unreachable") throw new Error("EMAIL_DELIVERY_FAILED_NETWORK");
-    if (outcome.kind === "rejected") throw new Error(`EMAIL_DELIVERY_FAILED_${outcome.status}`);
+    if (outcome.kind !== "sent") throw resendFailureError(outcome);
   };
 }
 
@@ -128,20 +139,15 @@ const invitationExpiryFormat = new Intl.DateTimeFormat("ja-JP", {
   hourCycle: "h23",
 });
 
-export function invitationUrl(origin: string, delivery: InvitationDelivery): string {
-  const url = new URL(`/invitation/${encodeURIComponent(delivery.invitationId)}`, origin);
-  url.hash = new URLSearchParams({ token: delivery.token }).toString();
-  return url.toString();
-}
-
 export function invitationEmailText(origin: string, delivery: InvitationDelivery): string {
   return [
     "minori の園に招待されました。",
     "",
     "このメールアドレスで minori にログイン（はじめての方は登録とメール確認）してから、次のリンクを開いて「招待を受け入れる」を押してください。",
-    invitationUrl(origin, delivery),
+    new URL(invitationPath(delivery), origin).toString(),
     "",
     `リンクの有効期限は${invitationExpiryFormat.format(delivery.expiresAtEpochMs)}（日本時間）です。期限が切れたら、園の管理者に再送を頼んでください。`,
+    "招待が再送されると、以前のメールのリンクは使えなくなります。いちばん新しいメールのリンクを開いてください。",
     "このリンクは招待された方だけのものです。ほかの人に転送しないでください。",
     "このメールに心当たりがない場合は、何もせずに削除してください。",
   ].join("\n");
@@ -160,9 +166,7 @@ export function createResendInvitationEmailSender(
     });
     if (outcome.kind === "sent") return;
     console.warn(JSON.stringify({ event: "invitation_email_not_sent", outcome }));
-    if (outcome.kind === "rejected" && outcome.status >= 400 && outcome.status < 500) {
-      throw new Error(`EMAIL_DELIVERY_FAILED_${outcome.status}`);
-    }
+    if (refusedByResend(outcome)) throw resendFailureError(outcome);
     throw new InvitationDeliveryUnknownError();
   };
 }
