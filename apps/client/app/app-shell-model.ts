@@ -2,6 +2,7 @@ import {
   CONSENT_REQUIRED_CODE,
   CORE6_FEATURES,
   isPublicApiError,
+  isSignedOutResponse,
   type AuthenticatedSessionResponse,
   type Core6FeatureId,
 } from "@minori/contracts";
@@ -262,6 +263,7 @@ export async function restoreSession(
       return { kind: "error", message: SESSION_ERROR_MESSAGE };
     }
     const body: unknown = await response.json();
+    if (isSignedOutResponse(body)) return { kind: "signed_out" };
     return isAuthenticatedSession(body)
       ? { kind: "authenticated", session: body }
       : { kind: "error", message: SESSION_ERROR_MESSAGE };

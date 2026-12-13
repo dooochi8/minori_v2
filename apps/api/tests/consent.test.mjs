@@ -172,8 +172,11 @@ test("withdrawing logs out everywhere and blocks the API until the user agrees a
     (await fixture.database.prepare("SELECT COUNT(*) AS count FROM session WHERE user_id = ?").bind(userId).first()).count,
     0,
   );
-  assert.equal((await fixture.call("/api/auth/get-session", { cookie })).status, 401);
-  assert.equal((await fixture.call("/api/auth/get-session", { cookie: secondDevice })).status, 401);
+  for (const revoked of [cookie, secondDevice]) {
+    const session = await fixture.call("/api/auth/get-session", { cookie: revoked });
+    assert.equal(session.status, 200);
+    assert.deepEqual(await session.json(), { status: "signed_out" });
+  }
 
   const account = await fixture.database.prepare("SELECT status FROM user_account_states WHERE user_id = ?").bind(userId).first();
   assert.equal(account.status, "active");

@@ -72,6 +72,11 @@ function request(path, { body, cookie, method = body ? "POST" : "GET", requestOr
   return new Request(`${origin}${path}`, init);
 }
 
+async function assertSignedOut(response) {
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { status: "signed_out" });
+}
+
 async function createVerifiedUser(fixture, email) {
   const registration = await fixture.app.request(
     request("/api/auth/sign-up/email", {
@@ -151,8 +156,7 @@ test("verified user signs in, restores the session, and signs out without exposi
     undefined,
     fixture.bindings,
   );
-  assert.equal(rejected.status, 200);
-  assert.deepEqual(await rejected.json(), { status: "signed_out" });
+  await assertSignedOut(rejected);
 });
 
 test("get-session reports a visitor without a session as signed out, not as an error", async (t) => {
@@ -165,8 +169,7 @@ test("get-session reports a visitor without a session as signed out, not as an e
       undefined,
       fixture.bindings,
     );
-    assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { status: "signed_out" });
+    await assertSignedOut(response);
     assert.equal(response.headers.get("cache-control"), "no-store");
     assert.equal(response.headers.get("set-cookie"), null);
   }
@@ -282,7 +285,7 @@ test("session polling does not count as activity and idle and absolute boundarie
     undefined,
     fixture.bindings,
   );
-  assert.equal(idleExpired.status, 401);
+  await assertSignedOut(idleExpired);
   assert.equal(
     (await fixture.database.prepare("SELECT COUNT(*) AS count FROM session").first()).count,
     0,
@@ -394,7 +397,7 @@ test("revoke-all requires the current password and invalidates every session", a
       undefined,
       fixture.bindings,
     );
-    assert.equal(restore.status, 401);
+    await assertSignedOut(restore);
   }
 });
 
@@ -494,7 +497,7 @@ test("inactive sign-in revokes older device sessions before an account can react
       undefined,
       fixture.bindings,
     );
-    assert.equal(restored.status, 401);
+    await assertSignedOut(restored);
   }
 });
 

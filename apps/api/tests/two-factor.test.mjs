@@ -101,6 +101,11 @@ async function createFixture(t) {
   return { database, call, register, signIn, enroll, sessionCount };
 }
 
+async function assertSignedOut(response) {
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { status: "signed_out" });
+}
+
 async function errorCode(response) {
   return (await response.json()).code;
 }
@@ -162,7 +167,7 @@ test("T-AUTH-04 有効な人はパスワードの後に6桁コードを求めら
   assert.equal(jar.has(sessionCookieName), false);
   assert.equal(jar.has(challengeCookieName), true);
   assert.equal(await fixture.sessionCount(userId), before);
-  assert.equal((await fixture.call("/api/auth/get-session", { jar })).status, 401);
+  await assertSignedOut(await fixture.call("/api/auth/get-session", { jar }));
 
   const malformed = await fixture.call("/api/auth/two-factor/verify-totp", { body: { code: "12345" }, jar });
   assert.equal(malformed.status, 400);
@@ -215,8 +220,7 @@ test("T-AUTH-04 有効化を確認すると、ほかの Session は失効し、�
   await fixture.enroll(jar);
   assert.equal(await fixture.sessionCount(userId), 1);
   assert.equal((await fixture.call("/api/auth/get-session", { jar })).status, 200);
-  const otherSession = await fixture.call("/api/auth/get-session", { jar: other.jar });
-  assert.equal(otherSession.status, 401);
+  await assertSignedOut(await fixture.call("/api/auth/get-session", { jar: other.jar }));
 });
 
 test("T-AUTH-04 本人が再認証して無効にすると、ほかの Session は失効し、この端末だけ残る", async (t) => {
@@ -237,7 +241,7 @@ test("T-AUTH-04 本人が再認証して無効にすると、ほかの Session �
   assert.deepEqual(await disabled.json(), { status: "disabled" });
   assert.equal(await fixture.sessionCount(userId), 1);
   assert.equal((await fixture.call("/api/auth/get-session", { jar })).status, 200);
-  assert.equal((await fixture.call("/api/auth/get-session", { jar: other.jar })).status, 401);
+  await assertSignedOut(await fixture.call("/api/auth/get-session", { jar: other.jar }));
   assert.deepEqual(await (await fixture.call("/api/auth/two-factor/status", { jar })).json(), { enabled: false });
   assert.equal(await fixture.database.prepare("SELECT COUNT(*) AS count FROM two_factor WHERE user_id = ?").bind(userId).first("count"), 0);
 
