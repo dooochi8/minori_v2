@@ -84,6 +84,7 @@ export const OUTBOX_KINDS = Object.freeze(["verification", "invitation"]);
 export function syntheticEntrySource({ root = repositoryRoot } = {}) {
   const module = (relative) => JSON.stringify(path.join(root, relative));
   return `import { createApp } from ${module("apps/api/src/index.ts")};
+import { invitationPath } from ${module("apps/api/src/domain/tenancy/invitation-link.ts")};
 import { runLocalAiDispatchWorker } from ${module("apps/api/src/domain/ai/dispatch-worker.ts")};
 import { createGeminiImageAdapter } from ${module("apps/api/src/domain/ai/gemini-image-adapter.ts")};
 import { syntheticGeminiImageFetch } from ${module("apps/api/src/domain/ai/synthetic-gemini-image.ts")};
@@ -162,7 +163,7 @@ export default {
         featureManifest: publishFeatures([...Object.keys(FEATURES), ...Object.keys(IMAGE_FEATURES)]),
         aiAcceptance,
         invitations: {
-          deliverInvitation: (delivery) => deliver(env.DB, "invitation", delivery.email, \`/invitation/\${encodeURIComponent(delivery.invitationId)}#token=\${encodeURIComponent(delivery.token)}\`),
+          deliverInvitation: (delivery, { bindings }) => deliver(bindings.DB, "invitation", delivery.email, invitationPath(delivery)),
         },
       },
     );
