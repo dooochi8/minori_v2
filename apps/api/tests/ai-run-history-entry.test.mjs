@@ -15,7 +15,9 @@ const MIGRATIONS = [
   "0003_better-auth-organization.sql",
   "0007_rich_sharon_carter.sql",
   "0009_magenta_adam_destine.sql",
+  "0011_goofy_wrecker.sql",
   "0013_motionless_gladiator.sql",
+  "0016_classy_shotgun.sql",
   "0017_image_artifacts.sql",
   "0023_organization-retention-policies.sql",
   "0028_ai-run-history-preferences.sql",
@@ -139,7 +141,7 @@ test("本人はタイトル変更・ピン留め・解除・アーカイブ・�
   assert.equal(renamed.status, 200);
   assert.deepEqual(await renamed.json(), {
     runId: "run-c", organizationId: "garden-a", userId: "user-a", featureId: "mail",
-    status: "succeeded", settlementStatus: "settled", resultReference: "result-run-c",
+    status: "succeeded", settlementStatus: "settled", resultReference: "result-run-c", summary: null,
     updatedAt: "2026-10-02T01:00:00.000Z", title: "運動会のお知らせ", resultAvailable: true, pinned: false, archived: false,
   });
   assert.equal(renamed.headers.get("cache-control"), "no-store");
@@ -192,7 +194,7 @@ test("絵文字80文字のタイトルはDBの上限（length() <= 80）にも�
   const unchanged = await patch(app, "run-a", { pinned: false });
   assert.deepEqual(await unchanged.json(), {
     runId: "run-a", organizationId: "garden-a", userId: "user-a", featureId: "mail",
-    status: "succeeded", settlementStatus: "settled", resultReference: "result-run-a",
+    status: "succeeded", settlementStatus: "settled", resultReference: "result-run-a", summary: null,
     updatedAt: "2026-10-02T03:00:00.000Z", title: null, resultAvailable: true, pinned: false, archived: false,
   });
   assert.deepEqual(await preferenceRows(database), [], "何も変わらない変更で空の行を作らない");

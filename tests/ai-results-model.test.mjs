@@ -24,6 +24,7 @@ function historyItem(overrides = {}) {
     status: "succeeded",
     settlementStatus: "settled",
     resultReference: "artifact-1",
+    summary: null,
     updatedAt,
     title: null,
     resultAvailable: true,
@@ -121,13 +122,14 @@ test("履歴・詳細fetchはsame-origin credentialsとserver identityを使う"
     return new Response(JSON.stringify({
       run_id: "run-1", organization_id: "garden-a", feature_id: "mail",
       status: "failed", settlement_status: "not_started", outcome: { kind: "completed", code: null }, result: null,
+      updated_at: updatedAt, input: null,
     }), { status: 200 });
   };
   assert.deepEqual((await fetchAiRunHistory(request, "garden-a", "user-a")).kind, "ready");
   assert.deepEqual((await fetchAiRun(request, "run-1", "garden-a", "user-a")).kind, "ready");
   assert.match(calls[0].input, /^\/api\/v1\/organizations\/garden-a\/ai-runs\?limit=20$/u);
   assert.equal(calls[0].init.credentials, "same-origin");
-  assert.equal(calls[1].input, "/api/v1/ai-runs/run-1");
+  assert.equal(calls[1].input, "/api/v1/ai-runs/run-1?include=detail");
   assert.equal(calls[1].init.credentials, "same-origin");
   assert.deepEqual(await fetchAiRunHistory(request, "", "user-a"), { kind: "identity_unavailable" });
   await fetchAiRunHistory(request, "garden-a", "user-a", { filter: { feature: "nurie", from: "2026-10-01", to: "2026-10-02", archived: false }, cursor: "cursor-1" });

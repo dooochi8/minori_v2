@@ -16,7 +16,7 @@ function item(runId, organizationId = "garden-a", featureId = "mail") {
   return {
     runId, organizationId, userId: "user-a", featureId,
     status: "succeeded", settlementStatus: "settled", resultReference: `result-${runId}`,
-    updatedAt: "2026-10-02T01:00:00.000Z",
+    summary: null, updatedAt: "2026-10-02T01:00:00.000Z",
     title: null, resultAvailable: true, pinned: false, archived: false,
   };
 }

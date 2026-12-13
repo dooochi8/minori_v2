@@ -458,7 +458,7 @@ paths:
     get:
       operationId: getRun
       summary: 状態・最終結果
-      description: 本人所有・所属・削除を検査。取得で生成を再実行しない。応答のプロパティ名はsnake_case（run_id、organization_id、feature_id、settlement_status、outcome）。camelCaseは契約に合わない（D-4-4 仮決定A、2026-10-09）。
+      description: 本人所有・所属・削除を検査。取得で生成を再実行しない。応答のプロパティ名はsnake_case（run_id、organization_id、feature_id、settlement_status、outcome）。camelCaseは契約に合わない（D-4-4 仮決定A、2026-10-09）。include=detail を付けたときだけ、updated_at と input を応答に足す（CR-018）。ほかの値と重複した include は無視する。
       responses:
         '200':
           description: 成功
@@ -486,6 +486,13 @@ paths:
         required: true
         schema:
           type: string
+      - name: include
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - detail
     patch:
       operationId: updateRunHistoryEntry
       summary: 履歴のタイトル変更・ピン留め・アーカイブ
@@ -2438,6 +2445,7 @@ components:
       - status
       - settlementStatus
       - resultReference
+      - summary
       - updatedAt
       - title
       - resultAvailable
@@ -2469,6 +2477,13 @@ components:
           type:
           - string
           - 'null'
+        summary:
+          type:
+          - string
+          - 'null'
+          minLength: 1
+          maxLength: 80
+          description: 同じ機能の実行を見分けるための見出し。本人がそのRunへ送った入力（ai_run_inputs）の一部を、機能ごとに決めた欄から作る（80文字まで。超えたら末尾を…にする）。入力の保持期限切れ・削除済み・読めない入力はnull。結果本文と他人の入力は使わない（CR-018）。
         updatedAt:
           type: string
           format: date-time
@@ -2536,6 +2551,15 @@ components:
                 - fallback_authorization_unknown
                 - null
             additionalProperties: false
+          updated_at:
+            type: string
+            format: date-time
+            description: getRunへ include=detail を付けたときだけ返す。Runの最終更新日時（CR-018）。
+          input:
+            type:
+            - object
+            - 'null'
+            description: getRunへ include=detail を付けたときだけ返す。本人がそのRunへ送った入力（受付時のinput）。resultと同じ認可（本人所有・所属）を通ったときだけ返す。保持期限切れ・削除済み・読めない入力はnull。内部Promptや他人の入力を返さない（CR-018）。
           result:
             type:
             - object

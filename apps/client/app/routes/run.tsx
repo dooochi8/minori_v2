@@ -112,6 +112,7 @@ export default function Run() {
         ) : (
           <RunDetailView
             run={detail.state.run}
+            detail={detail.state.detail}
             observing={detail.state.observing}
             refresh={{ onRefresh: detail.refresh, refreshing: detail.state.refreshing }}
             context={gardenContext}

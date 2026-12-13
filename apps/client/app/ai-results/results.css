@@ -137,6 +137,16 @@
   white-space: nowrap;
 }
 
+.ai-results-history__body .ai-results-history__summary {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--app-ink);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 .ai-results-history__body span,
 .ai-results-history__meta {
   color: var(--app-muted);
@@ -247,7 +257,6 @@
   padding: 0.55rem 0;
   display: inline-flex;
   align-items: center;
-  margin-bottom: 1.7rem;
   color: var(--app-link);
   font-size: 0.8125rem;
   font-weight: 750;
@@ -262,6 +271,15 @@
   color: var(--app-muted);
   font-size: 0.84rem;
   font-weight: 750;
+}
+
+.ai-results-detail__updated {
+  margin: 0.45rem 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  color: var(--app-muted);
+  font-size: 0.8125rem;
 }
 
 .ai-results-status-dot {

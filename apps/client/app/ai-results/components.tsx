@@ -1,18 +1,20 @@
+import { isTextRunFeatureId, runInputView, type RunInputView, type TextRunFeatureId } from "@minori/contracts";
 import { Link } from "react-router";
 import type { ReactNode } from "react";
 
 import { SavedImageResult } from "../image-generation/components";
-import { TextResultBody } from "../text-result/components";
+import { TextResultBody, TextResultSections } from "../text-result/components";
 
 import { AI_APPS } from "../app-shell-model";
 
 import type {
+  AiRunDetail,
   AiRunHistoryItem,
   AiRunRecord,
   AiRunStatus,
 } from "./model";
-import { formatAiRunUpdatedAt } from "./model";
-import { aiMailSourcePath, aiRunDetailPath } from "./paths";
+import { formatAiRunDetailUpdatedAt, formatAiRunUpdatedAt } from "./model";
+import { aiComposeRunPath, aiMailSourcePath, aiRunDetailPath } from "./paths";
 import { BackLink } from "../back-link";
 
 export const FEATURE_LABELS: Record<string, string> = Object.fromEntries(
@@ -112,6 +114,7 @@ export function HistoryItemCard({
         <span className="ai-results-history__icon" aria-hidden="true">▤</span>
         <span className="ai-results-history__body">
           <strong>{item.title ?? featureLabel(item.featureId)}</strong>
+          {item.summary === null ? null : <span className="ai-results-history__summary">{item.summary}</span>}
           <span>
             {item.pinned ? <span className="ai-results-history__badge">ピン留め</span> : null}
             {detail}
@@ -239,13 +242,61 @@ export function RunDetailHeading({
   );
 }
 
+interface RunFollowUp {
+  readonly label: string;
+  readonly to: (runId: string, organizationId: string) => string;
+}
+
+function composeRunPath(featureId: TextRunFeatureId): RunFollowUp["to"] {
+  return (runId, organizationId) => aiComposeRunPath(featureId, runId, organizationId);
+}
+
+const DRAFT_AND_SHARE_LABEL = "下書きの編集・共有へ進む";
+const EDIT_RESULT_LABEL = "この結果を編集する";
+
+const RUN_FOLLOW_UPS: Readonly<Record<TextRunFeatureId, RunFollowUp>> = {
+  mail: { label: EDIT_RESULT_LABEL, to: aiMailSourcePath },
+  seisaku: { label: DRAFT_AND_SHARE_LABEL, to: composeRunPath("seisaku") },
+  youroku: { label: DRAFT_AND_SHARE_LABEL, to: composeRunPath("youroku") },
+  geki: { label: EDIT_RESULT_LABEL, to: composeRunPath("geki") },
+};
+
+const RUN_INPUT_NOTICES: Readonly<Record<Exclude<RunInputView["kind"], "sections">, string>> = {
+  missing: "入力内容は残っていません。保持期限を過ぎると表示できなくなります。",
+  unsupported: "このアプリの入力内容の表示には対応していません。",
+  unreadable: "この入力内容は表示できない形式です。",
+};
+
+function runFollowUp(run: AiRunRecord): RunFollowUp | null {
+  if (run.status !== "succeeded" || run.settlementStatus !== "settled" || run.result === null) return null;
+  return isTextRunFeatureId(run.featureId) ? RUN_FOLLOW_UPS[run.featureId] : null;
+}
+
+function RunInput({ featureId, input }: { readonly featureId: string; readonly input: AiRunDetail["input"] }) {
+  const view = runInputView(featureId, input);
+  return (
+    <section className="ai-results-content" aria-labelledby="ai-result-input-title">
+      <div className="ai-results-content__heading">
+        <h2 id="ai-result-input-title">入力内容</h2>
+      </div>
+      {view.kind === "sections" ? (
+        <TextResultSections sections={view.sections} />
+      ) : (
+        <p className="text-result text-result--unreadable">{RUN_INPUT_NOTICES[view.kind]}</p>
+      )}
+    </section>
+  );
+}
+
 export function RunDetailView({
   run,
+  detail,
   observing,
   refresh,
   context,
 }: {
   readonly run: AiRunRecord;
+  readonly detail: AiRunDetail;
   readonly observing: boolean;
   readonly refresh: AiRunRefreshAction;
   readonly context: ReactNode;
@@ -255,6 +306,7 @@ export function RunDetailView({
       ? "精算待ち"
       : statusLabel(run.status)
   );
+  const followUp = runFollowUp(run);
   return (
     <>
       <RunDetailHeading title={featureLabel(run.featureId)}>
@@ -263,17 +315,19 @@ export function RunDetailView({
           {detailStatus}
           {observing ? <span className="ai-results-detail__observing">状態を確認中</span> : null}
         </p>
+        <p className="ai-results-detail__updated">
+          更新日時
+          <time dateTime={detail.updatedAt}>{formatAiRunDetailUpdatedAt(detail.updatedAt)}</time>
+        </p>
       </RunDetailHeading>
       {context}
       <RunStateSummary run={run} refresh={observing ? undefined : refresh} />
-      {run.featureId === "mail" && run.status === "succeeded" && run.settlementStatus === "settled" && run.result !== null ? (
-        <Link
-          className="ai-results-edit-link"
-          to={aiMailSourcePath(run.runId, run.organizationId)}
-        >
-          この結果を編集する
+      {followUp === null ? null : (
+        <Link className="ai-results-edit-link" to={followUp.to(run.runId, run.organizationId)}>
+          {followUp.label}
         </Link>
-      ) : null}
+      )}
+      <RunInput featureId={run.featureId} input={detail.input} />
     </>
   );
 }
