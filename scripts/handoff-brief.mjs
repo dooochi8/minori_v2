@@ -12,6 +12,8 @@ export const KNOWN_KEYS = Object.freeze([
 
 const REQUIRED = Object.freeze(["repo", "issue", "slug", "title", "goal", "paths", "pr", "completion", "runtimeEvidence", "undraft", "approvedAt"]);
 
+const MERGE_CONDITIONS = "マージの条件：thermos の自己レビューと Opus のレビュー役（Agent ツールで model に opus を指定したサブエージェント）の指摘を Low・Nit まで解消し（採らない指摘は理由を PR に残す）、直したあと `pnpm verify` をやり直し、最新コミットの `CI result` が緑であること。1つでも欠けたら Draft のまま止まり、欠けた条件を PR に書く。";
+
 function isStringList(value) {
   return Array.isArray(value) && value.every((item) => typeof item === "string" && item !== "");
 }
@@ -27,7 +29,7 @@ export function branchOf(spec) {
 export function validate(spec, files = []) {
   const problems = [];
   for (const key of Object.keys(spec)) {
-    if (key === "merge" || key === "autoMerge") problems.push(`${key}: マージと自動マージは依頼で許可できない。人が行う。`);
+    if (key === "merge" || key === "autoMerge") problems.push(`${key}: マージの条件は依頼ごとに変えられない。条件は docs/github.md の「マージ」。Draft のまま残すなら undraft: false を書く。`);
     else if (!KNOWN_KEYS.includes(key)) problems.push(`${key}: 知らない項目。綴りを確かめる（使える項目: ${KNOWN_KEYS.join(", ")}）。`);
   }
   for (const key of REQUIRED) {
@@ -79,18 +81,20 @@ export function render(spec) {
     `## 目的\n${spec.goal}`,
     `## 守ること\n${list([
       `ブランチ：\`${branch}\`。${pr}`,
-      "main や下の PR の変更は merge で取り込む。rebase、amend、force push はしない。",
+      "PR は Draft で作る。main や下の PR の変更は merge で取り込む。rebase、amend、force push はしない。",
       `変更予定パス：${spec.paths.map((path) => `\`${path}\``).join("、")}。`,
       parallel,
       `直列にするパス（${SERIAL_PATHS.map((path) => `\`${path}\``).join("、")}）は、変更予定パスにない限り触らない。`,
       "`pnpm verify` を通す。shallow clone なら先に `git fetch --unshallow`。新しいコードコメントは書かない。",
       `ランタイム検証：${spec.runtimeEvidence}`,
       linking,
+      "仕様・範囲・優先度の判断が要るときは、推測で進めず、論点と選択肢を書いて止まる。親セッションが所有者に聞き、答えをそのまま返す。",
       ...(spec.notes ?? []),
     ])}`,
     `## 許可の範囲（所有者が ${spec.approvedAt} に許可済み）\n${list([
-      `してよいこと：PR の作成、Linear の状態を In Review にすること${spec.undraft ? "、CI がすべて成功したら Draft を外すこと" : ""}。`,
-      `してはいけないこと：マージ、自動マージ、承認条件や GitHub 設定の変更、追加予算や外部への送信が発生すること${spec.undraft ? "" : "、Draft を外すこと"}。`,
+      `してよいこと：PR の作成、Linear の状態を In Review にすること${spec.undraft ? "、下のマージの条件をすべて満たしたら Draft を外して squash マージすること（指摘の解消と verify のやり直しが済んでいれば、squash の自動マージの予約でもよい）" : ""}。`,
+      ...(spec.undraft ? [MERGE_CONDITIONS] : []),
+      `してはいけないこと：${spec.undraft ? "条件を満たさないままのマージ" : "Draft を外すこと、マージ、自動マージの予約"}、main への直接 push、承認条件や GitHub 設定の変更、追加予算や外部への送信が発生すること。`,
       ...decisions,
     ])}`,
     `## 終わり方\n${list([

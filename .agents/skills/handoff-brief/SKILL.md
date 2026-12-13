@@ -1,6 +1,6 @@
 ---
 name: handoff-brief
-description: 別のクラウドセッションへ minori_v2 の実装イシューを渡す最初の依頼文を、必要な条件を漏らさずに作る。create_session や send_message で作業を渡す前、2並列運用でイシューを割り当てる前に使う。
+description: 別のクラウドセッションへ minori_v2 の実装イシューを渡す最初の依頼文を、必要な条件を漏らさずに作る。create_session や send_message で作業を渡す前、並列運用（最大3本）でイシューを割り当てる前に使う。
 ---
 
 # 別セッションへの依頼文を作る
@@ -25,11 +25,11 @@ description: 別のクラウドセッションへ minori_v2 の実装イシュ�
 | `pr` | `{"strategy":"single"}`、または `{"strategy":"stacked","base":"<下のブランチ>"}` |
 | `completion` | PR で完了条件をすべて満たすなら `complete`（タイトルに ID）。残るなら `partial` と `remaining`（本文に `Part of`） |
 | `runtimeEvidence` | 実際に動かして示すこと。画面の変更がないなら、その旨と代わりの確かめ方 |
-| `undraft` | CI が成功したら Draft を外してよいか |
+| `undraft` | マージの条件を満たしたら、Draft を外して squash マージしてよいか。`false` なら Draft のまま残し、マージしない |
 | `approvedAt` | 所有者がこの依頼を許可した日（JST） |
 | `ownerDecisions` | 転送する所有者の判断。「所有者本人の回答」として出力される |
 | `notes` | イシュー固有の注意（任意） |
 
-マージと自動マージは、項目にしても許可できない（`merge` を書くと `✖`）。依頼文には、マージしないこと、PR を作ったらすぐ見張ること、親セッションへ時刻を知らせることが必ず入る。
+マージの条件は [GitHub手順の「マージ」](../../../docs/github.md#マージ) で決まっていて、依頼ごとには変えられない（`merge` や `autoMerge` を書くと `✖`）。`undraft: true` の依頼文には、その条件（thermos と Opus のレビュー役の指摘を Low・Nit まで解消、verify のやり直し、最新コミットの `CI result` が緑）と、満たしたら Draft を外して squash マージしてよいことが入る。`undraft: false` の依頼文には、Draft を外さずマージしないことが入る。どちらにも、判断が要るときは論点と選択肢を書いて止まること、PR を作ったらすぐ見張ること、親セッションへ時刻を知らせることが必ず入る。
 
-出力の形は `tests/handoff-brief.test.mjs` が固定している。依頼に入れる項目を変えるときは、スクリプトと試験を一緒に変える。手順の背景は [2並列の運用](../../../docs/harness/parallel-sessions.md)。
+出力の形は `tests/handoff-brief.test.mjs` が固定している。依頼に入れる項目を変えるときは、スクリプトと試験を一緒に変える。手順の背景は [並列の運用](../../../docs/harness/parallel-sessions.md)。

@@ -20,7 +20,9 @@ test("スキルの例は検査を通り、依頼に必要な項目をすべて�
     "dooochi8/minori_v2", "HIRANO-512", "`codex/issue-512-stack-sync`", "1イシュー1PR。base は main。",
     "merge で取り込む。rebase、amend、force push はしない", "`scripts/stack-sync.mjs`", "HIRANO-516 が別のセッションで同時に進んでいる",
     "`harness-baseline.json`", "`pnpm verify` を通す", "ランタイム検証：", "PR タイトルの末尾に `(HIRANO-512)`",
-    "所有者が 2026-11-16 に許可済み", "CI がすべて成功したら Draft を外すこと", "してはいけないこと：マージ、自動マージ",
+    "所有者が 2026-11-16 に許可済み", "PR は Draft で作る", "マージの条件をすべて満たしたら Draft を外して squash マージすること",
+    "マージの条件：", "thermos の自己レビュー", "Opus のレビュー役", "Low・Nit まで", "`pnpm verify` をやり直し", "最新コミットの `CI result` が緑",
+    "してはいけないこと：条件を満たさないままのマージ", "論点と選択肢を書いて止まる",
     "subscribe_pr_activity", "読み戻す", "send_message", "CI が成功した時刻",
   ]) assert.ok(out.includes(required), required);
 });
@@ -33,9 +35,9 @@ test("欠けた必須項目を、項目名つきで全部指摘する", () => {
   }
 });
 
-test("マージの許可、知らない項目、形の誤りを拒む", () => {
+test("マージの条件を変える項目、知らない項目、形の誤りを拒む", () => {
   const problems = validate({ ...example, merge: true, undraf: true, issue: "512", slug: "Stack Sync", approvedAt: "11/16", undraft: "yes" }, files);
-  assert.ok(problems.some((problem) => problem.startsWith("merge: マージと自動マージは依頼で許可できない")));
+  assert.ok(problems.some((problem) => problem.startsWith("merge: マージの条件は依頼ごとに変えられない")));
   assert.ok(problems.some((problem) => problem.startsWith("undraf: 知らない項目")));
   assert.ok(problems.some((problem) => problem.startsWith("issue: HIRANO-123 の形")));
   assert.ok(problems.some((problem) => problem.startsWith("slug:")));
@@ -75,11 +77,20 @@ test("積み重ねる PR は base を求め、stack-sync での追従を書く",
   assert.equal(branchOf(stacked), "codex/issue-512-stack-sync");
 });
 
-test("Draft を外す許可がなければ、外さないことを書く。所有者の判断は本人の回答として出す", () => {
+test("Draft を外す許可がなければ、Draft のまま残してマージしないことを書く。所有者の判断は本人の回答として出す", () => {
   const text = render({ ...example, undraft: false, ownerDecisions: ["2026-11-16 21:00 JST、範囲を mail に限ってよい"] });
-  assert.match(text, /Draft を外すこと。$/mu);
-  assert.doesNotMatch(text, /CI がすべて成功したら Draft を外すこと/u);
+  assert.match(text, /してはいけないこと：Draft を外すこと、マージ、自動マージの予約、/u);
+  assert.doesNotMatch(text, /Draft を外して squash マージすること/u);
+  assert.doesNotMatch(text, /マージの条件：/u);
   assert.match(text, /所有者本人の回答：2026-11-16 21:00 JST、範囲を mail に限ってよい/u);
+});
+
+test("古い運用の文（マージは人が行う、CI の成功だけで Draft を外す）を出さない", () => {
+  for (const spec of [example, { ...example, undraft: false }]) {
+    const text = render(spec);
+    assert.doesNotMatch(text, /人が行う/u);
+    assert.doesNotMatch(text, /CI がすべて成功したら Draft を外す/u);
+  }
 });
 
 test("引数がなければ使い方を出して 2 を返す", () => {
