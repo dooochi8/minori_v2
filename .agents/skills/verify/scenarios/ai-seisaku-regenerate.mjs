@@ -6,7 +6,7 @@ const MANUAL_TITLE = "落ち葉の貼り絵（生成前に入力）";
 const EDITED_TITLE = "落ち葉と木の実の貼り絵";
 
 export default async function aiSeisakuRegenerate({ page, run, step, login, account, options, expect }) {
-  expect(run.synthetic, "`launch --synthetic` で起動した run が必要");
+  expect(run.aiAvailable === true, "`launch --synthetic` か `launch --ai-env` で起動した run が必要");
   const user = account(options.as);
   expect(user.verified && user.garden, "seed-user --verified --garden <園名> で作った利用者が必要");
   expect(await login(user) === 200, "ログインに失敗した");

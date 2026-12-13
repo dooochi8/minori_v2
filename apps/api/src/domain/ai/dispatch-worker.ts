@@ -45,6 +45,8 @@ export type LocalDispatchOutcome =
 
 export interface LocalSyntheticProviderContext {
   readonly runId: string;
+  readonly organizationId: string;
+  readonly featureId: string;
   readonly attempt: DurableAttempt;
 }
 
@@ -64,7 +66,7 @@ export interface LocalAiDispatchWorkerOptions {
   readonly maxCandidates: number;
   readonly leaseDurationMs: number;
   readonly maxOutputTokens: number;
-  readonly consumedUserCredits: number;
+  readonly consumedUserCredits: number | ((context: LocalSyntheticProviderContext) => number | Promise<number>);
   /** A server-selected result retention expiry; never inferred by the worker. */
   readonly resultRetentionExpiresAt: (
     context: LocalDispatchContext,
@@ -78,6 +80,7 @@ export interface LocalAiDispatchWorkerOptions {
     | ProviderAdapter
     | ((context: LocalSyntheticProviderContext) => ProviderAdapter);
   readonly requiredCapabilities?: ReadonlySet<ProviderCapability>;
+  readonly runnable?: (context: LocalSyntheticProviderContext) => boolean;
 }
 
 export interface LocalDispatchRecord {
@@ -277,12 +280,13 @@ async function processCandidate(
     return releaseBeforeProvider(repository, claim, options, "run_scope_changed");
   }
 
+  const providerContext = dispatchContext(executionRun, claim.attempt);
+  if (options.runnable !== undefined && !isRunnable(options.runnable, providerContext)) {
+    return failUnrunnableBeforeProvider(repository, claim, executionRun, options, "run_not_runnable");
+  }
   const imageFeature = executionRun.featureId === "nurie" || executionRun.featureId === "illust";
   if (imageFeature && options.bucket === undefined) return releaseBeforeProvider(repository, claim, options, "image_storage_not_configured");
-  const provider = resolveProvider(options.provider, {
-    runId: executionRun.id,
-    attempt: claim.attempt,
-  });
+  const provider = resolveProvider(options.provider, providerContext);
   if (
     provider === null ||
     provider.id !== claim.attempt.providerId ||
@@ -472,8 +476,7 @@ async function processCandidate(
     const retentionPolicyNow = options.now();
     const resultRetentionExpiresAt = await safeRetentionExpiry(options, {
       now: retentionPolicyNow,
-      runId: afterProviderRun.id,
-      attempt: claim.attempt,
+      ...dispatchContext(afterProviderRun, claim.attempt),
       inputJson: durableInput.inputJson,
     });
     if (resultRetentionExpiresAt === null) {
@@ -545,8 +548,7 @@ async function processCandidate(
     }
     const usage = resolveProviderUsage(options.providerCost, {
       now: finalizationNow,
-      runId: latestRun.id,
-      attempt: claim.attempt,
+      ...dispatchContext(latestRun, claim.attempt),
       inputJson: durableInput.inputJson,
     });
     let finalized: boolean;
@@ -579,8 +581,7 @@ async function processCandidate(
   const providerRequestId = normalized.providerRequestId ?? null;
   const usage = resolveProviderUsage(options.providerCost, {
     now: finalizationNow,
-    runId: afterProviderRun.id,
-    attempt: claim.attempt,
+    ...dispatchContext(afterProviderRun, claim.attempt),
     inputJson: durableInput.inputJson,
   });
   let failed: boolean;
@@ -629,6 +630,9 @@ async function finalizeResult(
   const result = imageFeature
     ? await storeGeneratedImage({ database: options.database, bucket: requireImageBucket(options.bucket), run, output, retentionExpiresAt, now })
     : { reference: `local-result:${run.id}:${claim.attempt.id}`, content: output, retentionExpiresAt };
+  const consumedUserCredits = imageFeature
+    ? IMAGE_GENERATION_POLICY.successImageCredits
+    : await resolveConsumedUserCredits(options.consumedUserCredits, dispatchContext(run, claim.attempt));
   const clockReadAfterStorageRace = options.now();
   return repository.finalizeDispatch({
     dispatchKey: claim.dispatch.dispatchKey,
@@ -644,7 +648,7 @@ async function finalizeResult(
       now,
       providerRequestId,
       providerUsage,
-      imageFeature ? IMAGE_GENERATION_POLICY.successImageCredits : options.consumedUserCredits,
+      consumedUserCredits,
     ),
   });
 }
@@ -727,6 +731,42 @@ async function releaseCancelledBeforeProvider(
   }
   return released
     ? { dispatchKey: claim.dispatch.dispatchKey, runId: claim.dispatch.runId, outcome: "released", reason }
+    : recoverLostLease(repository, claim, options, `${reason}:lease_changed`);
+}
+
+function isRunnable(
+  runnable: NonNullable<LocalAiDispatchWorkerOptions["runnable"]>,
+  context: LocalSyntheticProviderContext,
+): boolean {
+  try {
+    return runnable(context) === true;
+  } catch {
+    return false;
+  }
+}
+
+async function failUnrunnableBeforeProvider(
+  repository: ReturnType<typeof createDurableAiRepository>,
+  claim: DispatchClaim,
+  run: AiRun,
+  options: LocalAiDispatchWorkerOptions,
+  reason: string,
+): Promise<LocalDispatchRecord> {
+  const now = options.now();
+  let finalized: boolean;
+  try {
+    finalized = await repository.finalizeDispatch({
+      dispatchKey: claim.dispatch.dispatchKey,
+      claimToken: claim.claimToken,
+      now,
+      outcome: { kind: "failed", code: "unsupported_model" },
+      usageEvent: releaseUsageEvent(run, claim.attempt, now, null, noProviderUsage(claim.attempt), "failed"),
+    });
+  } catch (error) {
+    return { dispatchKey: claim.dispatch.dispatchKey, runId: claim.dispatch.runId, outcome: "error", reason: `${reason}:${safeReason(error)}` };
+  }
+  return finalized
+    ? { dispatchKey: claim.dispatch.dispatchKey, runId: claim.dispatch.runId, outcome: "failed", reason }
     : recoverLostLease(repository, claim, options, `${reason}:lease_changed`);
 }
 
@@ -1059,13 +1099,29 @@ function validateOptions(options: LocalAiDispatchWorkerOptions): void {
   if (!Number.isSafeInteger(options.maxOutputTokens) || options.maxOutputTokens < 1 || options.maxOutputTokens > MAX_OUTPUT_TOKENS) {
     throw new Error(`maxOutputTokens must be between 1 and ${MAX_OUTPUT_TOKENS}`);
   }
-  if (!Number.isSafeInteger(options.consumedUserCredits) || options.consumedUserCredits < 0) {
+  if (
+    typeof options.consumedUserCredits !== "function" &&
+    (!Number.isSafeInteger(options.consumedUserCredits) || options.consumedUserCredits < 0)
+  ) {
     throw new Error("consumedUserCredits must be a non-negative safe integer");
   }
   const required = options.requiredCapabilities ?? new Set<ProviderCapability>(["text"]);
   for (const capability of required) {
     if (!PROVIDER_CAPABILITIES.includes(capability)) throw new Error("requiredCapabilities is invalid");
   }
+}
+
+function dispatchContext(run: AiRun, attempt: DurableAttempt): LocalSyntheticProviderContext {
+  return { runId: run.id, organizationId: run.organizationId, featureId: run.featureId, attempt };
+}
+
+async function resolveConsumedUserCredits(
+  consumed: LocalAiDispatchWorkerOptions["consumedUserCredits"],
+  context: LocalSyntheticProviderContext,
+): Promise<number> {
+  const credits = typeof consumed === "function" ? await consumed(context) : consumed;
+  if (!Number.isSafeInteger(credits) || credits < 0) throw new Error("consumedUserCredits must be a non-negative safe integer");
+  return credits;
 }
 
 function safeReason(error: unknown): string {

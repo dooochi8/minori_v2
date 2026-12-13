@@ -2,7 +2,7 @@ export const feature = "ai-compose";
 export const screens = ["mail", "runs", "run"];
 
 export default async function aiMailGenerate({ page, run, step, login, account, options, expect }) {
-  expect(run.synthetic, "`launch --synthetic` で起動した run が必要");
+  expect(run.aiAvailable === true, "`launch --synthetic` か `launch --ai-env` で起動した run が必要");
   const user = account(options.as);
   expect(user.verified && user.garden, "seed-user --verified --garden <園名> で作った利用者が必要");
   const fixture = {

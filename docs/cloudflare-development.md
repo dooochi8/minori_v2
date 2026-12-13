@@ -20,6 +20,7 @@ HIRANO-383は、固定のCloudflare仮URLでWeb・APIを検証するための開
 | R2 binding / 候補名 | `FILES` / `minori-v2-dev-files` |
 | 必須Worker Secret | `AUTH_SECRET` |
 | 任意Worker Secret | `RESEND_API_KEY`（`AUTH_EMAIL_DELIVERY=resend`のときだけ使う） |
+| 任意のAI受付設定 | `AI_PUBLISHED_FEATURES`・`AI_FEATURE_CONFIG`（下の「AI生成の受付と実行」。どちらかがない・不正なら全機能を受け付けない） |
 | 非Secret | `APP_ENV=development`、`AUTH_EMAIL_DELIVERY=unavailable`（deploy時に`resend`へ置換できる）、`AUTH_EMAIL_FROM=minori <onboarding@resend.dev>`、`AUTH_TRUSTED_ORIGIN`（リポジトリは`http://localhost:5173`。deploy時だけ作業ツリーで固定URLへ置換） |
 
 `account_id`とD1 `database_id`は意図的に`REPLACE_WITH_...`のままにしている（実値は「開発環境のdeploy手順」の手順5のとおり作業ツリーだけで置換し、コミットしない）。`scripts/cloudflare-dev.mjs`は、このプレースホルダ、Web build、binding、routingを検査し、未確定状態でdry-runまたはdeployへ進まない。
@@ -113,6 +114,32 @@ pnpm --filter @minori/api exec wrangler secret put RESEND_API_KEY --config wrang
 5. deploy後、固定URLで自分のResend登録アドレスを使って登録し、確認メールが届いてリンクから確認できることを見る。
 
 独自ドメインを検証しない間は、Resendに登録したアドレス宛てにしか届かない。T-AUTH-01の20回試験（HIRANO-626）で別のアドレスが要るため、ドメインをResendで検証して`AUTH_EMAIL_FROM`をそのドメインのアドレスへ変える（HIRANO-625）。
+
+### AI生成の受付と実行
+
+deployしたWorkerは、次の2つがそろって正しいときだけAI生成を受け付ける。どちらかがない、または1か所でも不正なら、全機能が準備中のまま受付を拒否し、Runもクレジットの予約も作らない。
+
+| 名前 | 中身 |
+|---|---|
+| `AI_PUBLISHED_FEATURES` | 公開する機能のカンマ区切り。今は`mail`・`seisaku`・`youroku`だけ。例：`mail,seisaku,youroku` |
+| `AI_FEATURE_CONFIG` | 機能ごとの受付設定のJSON文字列。キーは機能、値は`providerId`・`modelId`・`userCreditUnit`・`reservedUserCredits`・`reservedProviderCostJpyMicros`・`userCreditLimit`・`providerCostJpyMicrosLimit`の7項目ちょうど。公開する機能はすべて設定が要る |
+
+Providerは`providerId`で選ぶ。今あるのは合成Provider`synthetic`だけで、`APP_ENV=development`のときだけ使える。固定の見本文を返し、外部へ通信せず課金もしない。実Providerは別イシューで足す。
+
+受付（202）のあと、同じWorkerが`waitUntil`で実行（dispatch）する。1回の受付で処理するのは最大10件（1回分）で、毎時のcronは最大50件まで処理する。実行を始める前に止まったRun（`waitUntil`が打ち切られた等）は、次の毎時cronが実行する。Providerを呼んでいる途中で止まったRunは、リースの期限後に結果不明（unknown）になり、再実行しない。`waitUntil`が応答の後に動ける時間には上限があるため、実Providerをつなぐとき（HIRANO-610）は受付後の1回分の件数を見直す。
+
+成功したRunは、受付時に予約したクレジットをそのまま消費する（受付後に`reservedUserCredits`を変えても、受付済みのRunには効かない）。受付後に機能を`AI_FEATURE_CONFIG`から外すか、Providerを許されないものに変えると、受付済みのRunはProviderを呼ばずに失敗になり、予約を返す。`AI_PUBLISHED_FEATURES`から外すだけなら新しい受付が止まるだけで、受付済みのRunは最後まで実行する。設定がない・不正な間は、cronも受付済みのRunを実行せず、Runは予約を持ったまま待つ。結果の保存期限は園の会話保持期間に従う。実行の件数は`ai_dispatch`、失敗は`ai_dispatch_failed`としてログに出す（本文は出さない）。
+
+2つは秘密情報ではないので、Wranglerの`vars`に文字列で書く。`secrets.required`を宣言しているため、Wranglerは`.dev.vars`から宣言外の名前を読まない。`AI_FEATURE_CONFIG`をJSONのオブジェクトのまま書くと文字列にならず、受付は閉じたままになる。deployでは手順5で置換する作業ツリーのconfigのdevelopment `vars`へ足し、コミットしない。設定があるのに不正なとき、Workerは`ai_worker_config_invalid`を警告ログに出す。
+
+ローカルでは、呼び出し元の環境変数から渡して`pnpm drive launch --ai-env`で起動する（deployと同じ`src/index.ts`の入口を使う）：
+
+```bash
+C='{"providerId":"synthetic","modelId":"synthetic-text","userCreditUnit":"generation_credit","reservedUserCredits":1,"reservedProviderCostJpyMicros":100,"userCreditLimit":100,"providerCostJpyMicrosLimit":100000}'
+AI_PUBLISHED_FEATURES=mail,seisaku,youroku AI_FEATURE_CONFIG="{\"mail\":$C,\"seisaku\":$C,\"youroku\":$C}" pnpm drive launch --ai-env
+```
+
+公開する機能と、機能ごとのクレジット・原価上限は、公開前に本人が決める。
 
 ### remote D1 migration（許可後のみ）
 

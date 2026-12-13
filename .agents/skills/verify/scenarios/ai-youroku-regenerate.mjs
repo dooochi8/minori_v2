@@ -6,7 +6,7 @@ const MANUAL_DRAFT = "年長。積み木の道を友達と共有した（生成�
 const EDITED_DRAFT = "年長。積み木で長い道を作り、友達に通ってよいと伝えた。";
 
 export default async function aiYourokuRegenerate({ page, run, step, login, account, options, expect }) {
-  expect(run.synthetic, "`launch --synthetic` で起動した run が必要");
+  expect(run.aiAvailable === true, "`launch --synthetic` か `launch --ai-env` で起動した run が必要");
   const user = account(options.as);
   expect(user.verified && user.garden, "seed-user --verified --garden <園名> で作った利用者が必要");
   expect(await login(user) === 200, "ログインに失敗した");
