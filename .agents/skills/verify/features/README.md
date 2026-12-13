@@ -70,6 +70,7 @@
 | `heading-line-break` | 全画面 | 確認済み・園あり | ログイン前の画面（ログイン・登録・メール確認・利用規約・プライバシーポリシー・一致しないURL）、パラメータなしの全画面、`/ai/unlimited` の h1・h2・h3 を幅 1280px・768px・320px で開き、そのままと `word-break: auto-phrase` なしの2通りで、1文字だけの行と行頭禁則（「ー」・小書きかな・句読点・閉じ括弧）がない。同意画面と招待の見出しは対象外 |
 | `heading-phrase-breaks` | 大きな見出しのある画面 | 確認済み・園あり | 大きな見出し（login・register・verify-email・legal・home・AI App の入力画面・image-prep・shared-form）が、幅 1280・768・320px で `PhraseText` の文節の区切りだけで折れる。iOS と同じ条件にするため `word-break: auto-phrase` を外して測る。legal は見出しが文書名と同じことも確かめる |
 | `theme-signed-out` | auth | 確認済み | OS ダーク・テーマ system でログイン前の4画面とログイン後のホームが同じ暗い配色、設定の「ライト」「ダーク」がその場と OS と逆のログイン前画面に効く |
+| `auth-signed-out-quiet` | auth | なし（シナリオが確認済みの利用者を作る） | 未ログインで `/login`・`/register`・`/verify-email`・`/legal/terms`・`/`・`/ai/mail`・`/settings` を開いてもコンソールエラーと 4xx が 0 件、`get-session` は未ログインで 200 `signed_out`・ログイン後は `authenticated`、ログアウト後のホームも 0 件 |
 | `auth-verify-email` | auth | `--synthetic` | 登録202、受信箱の確認リンクで確認200、確認だけでは Cookie なし、再利用は拒否、確認後ログイン200 |
 | `garden-invitation-manage` | garden-admin | `--synthetic`、確認済み owner・園あり | 送信直後の再送は拒否、取消の確認ダイアログの中止と確定、間隔後の再送で新しいリンク、古いリンクは拒否・新しいリンクで受け入れ、member には管理画面を見せない（約80秒） |
 | `garden-owner-transfer` | garden-admin | `--synthetic`（シナリオが owner と園を作る） | 最後の owner の降格・退会は画面で理由つきで止まりAPIも403、招待した職員を owner に昇格（確認ダイアログの中止と確定）、自分を admin に降格して一覧と所属する園を読み込み直す、admin には owner の選択肢を出さない、移譲先が最後の owner として止まる |

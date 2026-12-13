@@ -50,6 +50,11 @@ test("Session復元は認証済み、未認証、応答失敗、通信失敗を�
   );
 
   assert.deepEqual(
+    await restoreSession(async () => new Response(JSON.stringify({ status: "signed_out" }), { status: 200 })),
+    { kind: "signed_out" },
+  );
+
+  assert.deepEqual(
     await restoreSession(async () => new Response("{}", { status: 401 })),
     { kind: "signed_out" },
   );

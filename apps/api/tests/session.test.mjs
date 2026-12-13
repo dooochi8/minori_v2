@@ -151,7 +151,25 @@ test("verified user signs in, restores the session, and signs out without exposi
     undefined,
     fixture.bindings,
   );
-  assert.equal(rejected.status, 401);
+  assert.equal(rejected.status, 200);
+  assert.deepEqual(await rejected.json(), { status: "signed_out" });
+});
+
+test("get-session reports a visitor without a session as signed out, not as an error", async (t) => {
+  const fixture = await createFixture();
+  t.after(() => fixture.miniflare.dispose());
+
+  for (const cookie of [undefined, "better-auth.session_token=unknown.signature"]) {
+    const response = await fixture.app.request(
+      request("/api/auth/get-session", { cookie }),
+      undefined,
+      fixture.bindings,
+    );
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { status: "signed_out" });
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.equal(response.headers.get("set-cookie"), null);
+  }
 });
 
 test("session mutations reject a mismatched origin without changing sessions", async (t) => {
