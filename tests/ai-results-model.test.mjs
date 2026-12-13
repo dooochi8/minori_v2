@@ -26,6 +26,7 @@ function historyItem(overrides = {}) {
     resultReference: "artifact-1",
     updatedAt,
     title: null,
+    resultAvailable: true,
     pinned: false,
     archived: false,
     ...overrides,
@@ -65,7 +66,7 @@ test("履歴projectionは本人・園の一致とbounded itemsを要求する", 
   assert.equal(parseAiRunHistoryResponse({ ...page, items: [historyItem({ updatedAt: "2026-09-28T00:00:00.0000Z" })] }, "garden-a", "user-a"), null);
   const named = { ...page, items: [historyItem({ title: "運動会のお知らせ", pinned: true, archived: true })] };
   assert.deepEqual(parseAiRunHistoryResponse(named, "garden-a", "user-a"), named);
-  for (const broken of [{ title: "" }, { title: " 空白 " }, { title: "あ".repeat(81) }, { title: 1 }, { pinned: "true" }, { archived: undefined }]) {
+  for (const broken of [{ title: "" }, { title: " 空白 " }, { title: "あ".repeat(81) }, { title: 1 }, { pinned: "true" }, { archived: undefined }, { resultAvailable: undefined }, { title: "期限切れ", resultAvailable: false }]) {
     assert.equal(parseAiRunHistoryResponse({ ...page, items: [historyItem(broken)] }, "garden-a", "user-a"), null, JSON.stringify(broken));
   }
 });

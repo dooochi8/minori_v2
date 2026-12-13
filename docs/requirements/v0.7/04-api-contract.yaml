@@ -489,7 +489,7 @@ paths:
     patch:
       operationId: updateRunHistoryEntry
       summary: 履歴のタイトル変更・ピン留め・アーカイブ
-      description: 本人のRunだけを変更する。title（文字列で名前を付ける、nullで名前を外す）、pinned、archivedのうち1つ以上を送る。titleは前後の空白を除いてから1〜80文字・制御文字と書式文字（U+200Dを除く）なしを検査し、空や長すぎる値は400。未知のキー、空の本文、型違いも400。本人以外・他園・存在しないRunは404で、何も変えない。現在所属していない園のRunも404（読み取りの認可と同じ）。信頼できないOriginは403、未ログインは401。Runの状態とupdated_atは変えない。アーカイブしてもピン留めは外さない（アーカイブの一覧でも先頭に並ぶ）。title・pinned・archivedがすべて未設定に戻った行は残さない。共有物（スナップショット）のタイトルは変えない（REQ-CONTENT-03）。応答は変更後の履歴の1件（listRunsの1件と同じ形）。エラー本文はErrorスキーマ（code：INVALID_RUN_ID、UNTRUSTED_ORIGIN、VERIFIED_SESSION_REQUIRED、INVALID_HISTORY_ENTRY_CHANGE、RUN_NOT_FOUND、HISTORY_ENTRY_UNAVAILABLE）（CR-016、HIRANO-632）。
+      description: 本人のRunだけを変更する。title（文字列で名前を付ける、nullで名前を外す）、pinned、archivedのうち1つ以上を送る。titleは前後の空白を除いてから1〜80文字・制御文字と書式文字（U+200Dを除く）なしを検査し、空や長すぎる値は400。未知のキー、空の本文、型違いも400。本人以外・他園・存在しないRunは404で、何も変えない。現在所属していない園のRunも404（読み取りの認可と同じ）。信頼できないOriginは403、未ログインは401。Runの状態とupdated_atは変えない。アーカイブしてもピン留めは外さない（アーカイブの一覧でも先頭に並ぶ）。title・pinned・archivedがすべて未設定に戻った行は残さない。共有物（スナップショット）のタイトルは変えない（REQ-CONTENT-03）。付けたタイトルは結果の保持期間と同じ時点で見えなくなり、定期処理でDBからも消す。結果の保持期間が過ぎたRunや結果のないRunへ文字列のtitleを送ると409（HISTORY_TITLE_UNAVAILABLE）で、何も変えない。titleのnullとpinned・archivedは結果がなくても受け付ける。応答は変更後の履歴の1件（listRunsの1件と同じ形）。エラー本文はErrorスキーマ（code：INVALID_RUN_ID、UNTRUSTED_ORIGIN、VERIFIED_SESSION_REQUIRED、INVALID_HISTORY_ENTRY_CHANGE、RUN_NOT_FOUND、HISTORY_TITLE_UNAVAILABLE、HISTORY_ENTRY_UNAVAILABLE）（CR-016、HIRANO-632）。
       parameters:
       - name: runId
         in: path
@@ -529,6 +529,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '503':
           $ref: '#/components/responses/Unavailable'
   /ai-runs/{runId}/events:
@@ -2438,6 +2440,7 @@ components:
       - resultReference
       - updatedAt
       - title
+      - resultAvailable
       - pinned
       - archived
       properties:
@@ -2475,6 +2478,10 @@ components:
           - 'null'
           minLength: 1
           maxLength: 80
+          description: 結果が保持期間内（resultAvailableがtrue）のときだけ返す。期限が来たら、結果と同じ時点でnullになる。
+        resultAvailable:
+          type: boolean
+          description: このRunの結果が保持期間内にあるか。園の保持期間の短縮予約が有効になった場合も、結果と同じ判定にする。falseのRunにはタイトルを付けられない。
         pinned:
           type: boolean
         archived:

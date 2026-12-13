@@ -7,12 +7,21 @@ import { createAiRunHistoryRouter } from "../dist/transport/ai-runs/router.js";
 import { createAiRunHistoryEntryRouter } from "../dist/transport/ai-runs/history-entry-router.js";
 import { createDurableAiRunHistoryRepository } from "../dist/transport/ai-runs/durable-repository.js";
 import { createDurableAiRunHistoryEntryRepository } from "../dist/transport/ai-runs/durable-history-entry.js";
+import { purgeExpiredHistoryTitles } from "../dist/domain/retention/history-titles.js";
 import { parseAiRunHistoryEntryChange } from "@minori/contracts";
 
-const MIGRATIONS = ["0009_magenta_adam_destine.sql", "0028_ai-run-history-preferences.sql"];
+const MIGRATIONS = [
+  "0003_better-auth-organization.sql",
+  "0009_magenta_adam_destine.sql",
+  "0013_motionless_gladiator.sql",
+  "0017_image_artifacts.sql",
+  "0023_organization-retention-policies.sql",
+  "0028_ai-run-history-preferences.sql",
+];
 const NO_FILTER = { feature: null, from: null, to: null, archived: false };
 const ARCHIVED = { ...NO_FILTER, archived: true };
 const NOW = "2026-12-12T00:00:00.000Z";
+const RESULT_EXPIRES_AT = "2027-01-01T00:00:00.000Z";
 
 async function createDatabase(t) {
   const name = `ai-history-entry-${crypto.randomUUID()}`;
@@ -36,11 +45,18 @@ async function createDatabase(t) {
   return database;
 }
 
-function insertRun(database, { id, organizationId = "garden-a", userId = "user-a", featureId = "mail", updatedAt }) {
-  return database.prepare(`INSERT INTO ai_runs
+async function insertRun(database, { id, organizationId = "garden-a", userId = "user-a", featureId = "mail", updatedAt, resultExpiresAt = RESULT_EXPIRES_AT }) {
+  const resultReference = resultExpiresAt === null ? null : `result-${id}`;
+  await database.prepare(`INSERT INTO ai_runs
     (id, organization_id, user_id, feature_id, operation, idempotency_key, payload_fingerprint, status, settlement_status, result_reference, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', 'not_started', NULL, ?, ?)`)
-    .bind(id, organizationId, userId, featureId, `op-${id}`, `key-${id}`, `fingerprint-${id}`, updatedAt, updatedAt)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .bind(id, organizationId, userId, featureId, `op-${id}`, `key-${id}`, `fingerprint-${id}`,
+      resultReference === null ? "failed" : "succeeded", resultReference === null ? "not_started" : "settled", resultReference, updatedAt, updatedAt)
+    .run();
+  if (resultReference === null) return;
+  await database.prepare(`INSERT INTO ai_run_results (run_id, organization_id, user_id, result_reference, content, retention_expires_at, created_at)
+    VALUES (?, ?, ?, ?, '本文', ?, ?)`)
+    .bind(id, organizationId, userId, resultReference, resultExpiresAt, updatedAt)
     .run();
 }
 
@@ -121,8 +137,8 @@ test("本人はタイトル変更・ピン留め・解除・アーカイブ・�
   assert.equal(renamed.status, 200);
   assert.deepEqual(await renamed.json(), {
     runId: "run-c", organizationId: "garden-a", userId: "user-a", featureId: "mail",
-    status: "queued", settlementStatus: "not_started", resultReference: null,
-    updatedAt: "2026-10-02T01:00:00.000Z", title: "運動会のお知らせ", pinned: false, archived: false,
+    status: "succeeded", settlementStatus: "settled", resultReference: "result-run-c",
+    updatedAt: "2026-10-02T01:00:00.000Z", title: "運動会のお知らせ", resultAvailable: true, pinned: false, archived: false,
   });
   assert.equal(renamed.headers.get("cache-control"), "no-store");
 
@@ -174,8 +190,8 @@ test("絵文字80文字のタイトルはDBの上限（length() <= 80）にも�
   const unchanged = await patch(app, "run-a", { pinned: false });
   assert.deepEqual(await unchanged.json(), {
     runId: "run-a", organizationId: "garden-a", userId: "user-a", featureId: "mail",
-    status: "queued", settlementStatus: "not_started", resultReference: null,
-    updatedAt: "2026-10-02T03:00:00.000Z", title: null, pinned: false, archived: false,
+    status: "succeeded", settlementStatus: "settled", resultReference: "result-run-a",
+    updatedAt: "2026-10-02T03:00:00.000Z", title: null, resultAvailable: true, pinned: false, archived: false,
   });
   assert.deepEqual(await preferenceRows(database), [], "何も変わらない変更で空の行を作らない");
 });
@@ -292,4 +308,62 @@ test("cursorは一覧の種類（通常・アーカイブ）を含み、種類�
   await change(entries, "run-b", { archived: true });
   const archived = await (await app.request("/organizations/garden-a/ai-runs?archived=true")).json();
   assert.deepEqual(archived.items.map((item) => [item.runId, item.archived]), [["run-b", true]]);
+});
+
+test("付けたタイトルは結果の保持期限が来た時点で見えなくなり、期限後や結果のないRunには付けられない（409）", async (t) => {
+  const { database, entries } = await seed(t, [
+    { id: "run-live", updatedAt: "2026-10-02T03:00:00.000Z" },
+    { id: "run-expiring", updatedAt: "2026-10-02T02:00:00.000Z", resultExpiresAt: "2026-12-12T00:00:01.000Z" },
+    { id: "run-expired", updatedAt: "2026-10-02T01:00:00.000Z", resultExpiresAt: "2026-12-11T00:00:00.000Z" },
+    { id: "run-failed", updatedAt: "2026-10-02T00:00:00.000Z", resultExpiresAt: null },
+  ]);
+  const app = entryApp(entries);
+  assert.equal((await patch(app, "run-expiring", { title: "参観日", pinned: true })).status, 200);
+
+  for (const runId of ["run-expired", "run-failed"]) {
+    const rejected = await patch(app, runId, { title: "付けられない", pinned: true });
+    assert.equal(rejected.status, 409, runId);
+    assert.equal((await rejected.json()).code, "HISTORY_TITLE_UNAVAILABLE");
+    const pinned = await patch(app, runId, { pinned: true });
+    assert.equal(pinned.status, 200, "タイトル以外の整理は結果がなくてもできる");
+    assert.deepEqual(await pinned.json().then(({ title, resultAvailable, pinned }) => ({ title, resultAvailable, pinned })), { title: null, resultAvailable: false, pinned: true });
+  }
+
+  const later = createDurableAiRunHistoryRepository({ database, now: () => "2026-12-12T00:00:01.000Z" });
+  const items = (await later.listRuns({ organizationId: "garden-a", userId: "user-a", limit: 10, cursor: null, filter: NO_FILTER })).items;
+  const expiring = items.find((item) => item.runId === "run-expiring");
+  assert.deepEqual([expiring.title, expiring.resultAvailable, expiring.pinned], [null, false, true], "期限と同時に消え、ピン留めは残る");
+  const laterApp = entryApp(entries, { now: () => "2026-12-12T00:00:01.000Z" });
+  assert.equal((await patch(laterApp, "run-expiring", { title: "付け直し" })).status, 409);
+});
+
+test("園の保持期間を短くする予約が有効になると、短い期限を過ぎた結果のタイトルも同時に見えなくなる", async (t) => {
+  const { database, history, entries } = await seed(t, [{ id: "run-a", updatedAt: "2026-11-01T00:00:00.000Z" }]);
+  await change(entries, "run-a", { title: "遠足" });
+  await database.prepare("INSERT INTO organization (id, name, slug, created_at) VALUES ('garden-a', 'A園', 'garden-a', 0)").run();
+  await database.prepare(`INSERT INTO organization_retention_policies
+    (organization_id, conversation_days, pending_days, pending_effective_at, pending_requested_at, pending_requested_by_user_id, version, updated_at)
+    VALUES ('garden-a', 90, 30, '2026-12-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z', 'owner-a', 2, '2026-11-01T00:00:00.000Z')`).run();
+  const item = (await history.listRuns({ organizationId: "garden-a", userId: "user-a", limit: 1, cursor: null, filter: NO_FILTER })).items[0];
+  assert.deepEqual([item.title, item.resultAvailable], [null, false]);
+});
+
+test("定期処理は期限を過ぎたタイトルをDBから消し、ほかの整理がない行は残さない", async (t) => {
+  const { database, entries } = await seed(t, [
+    { id: "run-live", updatedAt: "2026-10-02T03:00:00.000Z" },
+    { id: "run-pinned", updatedAt: "2026-10-02T02:00:00.000Z", resultExpiresAt: "2026-12-20T00:00:00.000Z" },
+    { id: "run-plain", updatedAt: "2026-10-02T01:00:00.000Z", resultExpiresAt: "2026-12-20T00:00:00.000Z" },
+  ]);
+  await change(entries, "run-live", { title: "残る" });
+  await change(entries, "run-pinned", { title: "消える1", pinned: true });
+  await change(entries, "run-plain", { title: "消える2" });
+
+  assert.deepEqual(await purgeExpiredHistoryTitles(database, Date.parse("2026-12-19T23:59:59.000Z")), { cleared: 0 });
+  assert.deepEqual(await purgeExpiredHistoryTitles(database, Date.parse("2026-12-20T00:00:00.000Z")), { cleared: 2 });
+  assert.deepEqual(await preferenceRows(database), [
+    { run_id: "run-live", title: "残る", pinned_at: null, archived_at: null },
+    { run_id: "run-pinned", title: null, pinned_at: NOW, archived_at: null },
+  ]);
+  assert.deepEqual(await purgeExpiredHistoryTitles(database, Date.parse("2026-12-20T00:00:00.000Z")), { cleared: 0 }, "再実行しても同じ状態");
+  assert.deepEqual(await purgeExpiredHistoryTitles(database, Date.parse("2027-02-01T00:00:00.000Z"), 0), { cleared: 0 }, "上限0では何も消さない");
 });

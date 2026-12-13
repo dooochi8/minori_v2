@@ -25,7 +25,7 @@ function item(runId, overrides = {}) {
   return {
     runId, organizationId: "garden-a", userId: "user-a", featureId: "mail",
     status: "succeeded", settlementStatus: "settled", resultReference: `result-${runId}`,
-    updatedAt: "2026-10-02T01:00:00.000Z", title: null, pinned: false, archived: false,
+    updatedAt: "2026-10-02T01:00:00.000Z", title: null, resultAvailable: true, pinned: false, archived: false,
     ...overrides,
   };
 }
@@ -74,6 +74,8 @@ test("空・長すぎるタイトルは送らずに止め、サーバーの拒�
   for (const [status, change, kind] of [
     [400, { title: "正しい形" }, "invalid_title"],
     [400, { pinned: true }, "invalid"],
+    [409, { title: "期限切れ" }, "title_unavailable"],
+    [409, { pinned: true }, "invalid"],
     [401, { pinned: true }, "unauthorized"],
     [404, { archived: true }, "not_found"],
     [503, { archived: true }, "unavailable"],
@@ -236,6 +238,11 @@ test("履歴の行は付けたタイトルとピン留めの印を出し、操�
 
   const archived = render(createElement(HistoryEntryActions, { item: item("run-3", { archived: true }), onChange: async () => ({ kind: "invalid" }) }));
   assert.match(archived, />アーカイブから戻す</u);
+
+  const expired = render(createElement(HistoryEntryActions, { item: item("run-4", { resultAvailable: false }), onChange: async () => ({ kind: "invalid" }) }));
+  assert.doesNotMatch(expired, /タイトルを変更/u, "結果の保持期間が過ぎた行にはタイトルを付けさせない");
+  assert.match(expired, />ピン留め</u);
+  assert.match(expired, />アーカイブ</u);
 });
 
 test("表示する履歴の選択でアーカイブへ切り替えられ、0件のときは通常の履歴へ戻る導線を出す", () => {

@@ -18,6 +18,7 @@ const ENTRY_RESPONSE_LIMITS = {
 export type AiRunHistoryEntryUpdateResult =
   | Readonly<{ kind: "ready"; item: AiRunHistoryItem }>
   | Readonly<{ kind: "invalid_title" }>
+  | Readonly<{ kind: "title_unavailable" }>
   | Readonly<{ kind: "unauthorized" }>
   | Readonly<{ kind: "not_found" }>
   | Readonly<{ kind: "unavailable" }>
@@ -33,6 +34,7 @@ function requestBody(change: AiRunHistoryEntryChange): AiRunHistoryEntryChange |
 
 function failure(status: number, titleSent: boolean): AiRunHistoryEntryUpdateResult {
   if (status === 400 && titleSent) return { kind: "invalid_title" };
+  if (status === 409 && titleSent) return { kind: "title_unavailable" };
   if (status === 401) return { kind: "unauthorized" };
   if (status === 404) return { kind: "not_found" };
   if (status === 503) return { kind: "unavailable" };
@@ -72,6 +74,7 @@ export async function updateAiRunHistoryEntry(
 export function failureMessage(kind: AiRunHistoryEntryFailure): string {
   switch (kind) {
     case "invalid_title": return aiRunHistoryTitleRule();
+    case "title_unavailable": return "保持期間が過ぎた結果や、結果のない実行にはタイトルを付けられません。";
     case "unauthorized": return "ログインの有効期限が切れています。再度ログインしてください。";
     case "not_found": return "この結果は見つかりませんでした。履歴を読み直してください。";
     case "unavailable": return "いまは変更できません。時間をおいてもう一度お試しください。";

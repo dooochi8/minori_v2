@@ -7,16 +7,17 @@ import type {
 } from "./history-entry-router.js";
 import {
   decodeHistoryItem,
-  HISTORY_ITEM_FROM,
+  historyItemFrom,
   type StoredHistoryRunRow,
 } from "./durable-repository.js";
+import { liveRunResult } from "../../domain/retention/visibility.js";
 
 export interface DurableAiRunHistoryEntryRepositoryOptions {
   readonly database: D1Database;
 }
 
 const UPSERT_PREFERENCE = `INSERT INTO ai_run_history_preferences (run_id, organization_id, user_id, title, pinned_at, archived_at, updated_at)
-SELECT run.id, run.organization_id, run.user_id, ?4, CASE WHEN ?6 = 1 THEN ?8 END, CASE WHEN ?7 = 1 THEN ?8 END, ?8
+SELECT run.id, run.organization_id, run.user_id, CASE WHEN ?4 IS NOT NULL AND ${liveRunResult("run", "?8")} THEN ?4 END, CASE WHEN ?6 = 1 THEN ?8 END, CASE WHEN ?7 = 1 THEN ?8 END, ?8
 FROM ai_runs AS run WHERE run.id = ?1 AND run.organization_id = ?2 AND run.user_id = ?3
 ON CONFLICT(run_id) DO UPDATE SET
   title = CASE WHEN ?5 = 1 THEN excluded.title ELSE ai_run_history_preferences.title END,
@@ -53,9 +54,10 @@ export function createDurableAiRunHistoryEntryRepository(
     async findOwnedEntry(input: AiRunHistoryEntryLookup): Promise<AiRunHistoryItem | null> {
       assertIdentifier(input.runId, "run");
       assertIdentifier(input.userId, "user");
+      if (!isCanonicalUtc(input.now)) throw new Error("AI Run history clock is invalid");
       const result = await options.database
-        .prepare(`${HISTORY_ITEM_FROM} WHERE run.id = ?1 AND run.user_id = ?2`)
-        .bind(input.runId, input.userId)
+        .prepare(`${historyItemFrom("?3")} WHERE run.id = ?1 AND run.user_id = ?2`)
+        .bind(input.runId, input.userId, input.now)
         .all<StoredHistoryRunRow>();
       const row = firstRow(result);
       return row === null ? null : decodeHistoryItem(row);
@@ -81,8 +83,8 @@ export function createDurableAiRunHistoryEntryRepository(
           .prepare(DELETE_EMPTY_PREFERENCE)
           .bind(input.runId, input.organizationId, input.userId),
         options.database
-          .prepare(`${HISTORY_ITEM_FROM} WHERE run.id = ?1 AND run.organization_id = ?2 AND run.user_id = ?3`)
-          .bind(input.runId, input.organizationId, input.userId),
+          .prepare(`${historyItemFrom("?4")} WHERE run.id = ?1 AND run.organization_id = ?2 AND run.user_id = ?3`)
+          .bind(input.runId, input.organizationId, input.userId, input.now),
       ]);
       const row = firstRow(read);
       return row === null ? null : decodeHistoryItem(row);

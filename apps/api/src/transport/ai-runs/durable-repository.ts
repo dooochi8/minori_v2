@@ -16,7 +16,7 @@ import {
   encodeAiRunHistoryCursor,
 } from "./history-cursor.js";
 import { isCanonicalUtc } from "./canonical-utc.js";
-import { liveConversationRow } from "../../domain/retention/visibility.js";
+import { liveConversationRow, liveRunResult } from "../../domain/retention/visibility.js";
 
 const MAX_EVENT_LIMIT = 1_001;
 const MAX_HISTORY_LIMIT = 20;
@@ -70,12 +70,15 @@ export interface StoredHistoryRunRow {
   readonly result_reference: string | null;
   readonly updated_at: string;
   readonly title: string | null;
+  readonly result_available: number;
   readonly pinned: number;
   readonly archived: number;
 }
 
-export const HISTORY_ITEM_FROM =
-  "SELECT run.id, run.organization_id, run.user_id, run.feature_id, run.status, run.settlement_status, run.result_reference, run.updated_at, preference.title, (preference.pinned_at IS NOT NULL) AS pinned, (preference.archived_at IS NOT NULL) AS archived FROM ai_runs AS run LEFT JOIN ai_run_history_preferences AS preference ON preference.run_id = run.id AND preference.organization_id = run.organization_id AND preference.user_id = run.user_id";
+export function historyItemFrom(nowParameter: string): string {
+  const resultLive = liveRunResult("run", nowParameter);
+  return `SELECT run.id, run.organization_id, run.user_id, run.feature_id, run.status, run.settlement_status, run.result_reference, run.updated_at, CASE WHEN preference.title IS NOT NULL AND ${resultLive} THEN preference.title END AS title, ${resultLive} AS result_available, (preference.pinned_at IS NOT NULL) AS pinned, (preference.archived_at IS NOT NULL) AS archived FROM ai_runs AS run LEFT JOIN ai_run_history_preferences AS preference ON preference.run_id = run.id AND preference.organization_id = run.organization_id AND preference.user_id = run.user_id`;
+}
 
 function isStoredFlag(value: unknown): value is 0 | 1 {
   return value === 0 || value === 1;
@@ -202,6 +205,8 @@ export function decodeHistoryItem(row: StoredHistoryRunRow): AiRunHistoryItem {
     (row.result_reference !== null &&
       (row.result_reference.length === 0 || row.result_reference.length > MAX_RESULT_REFERENCE_LENGTH)) ||
     (row.title !== null && (typeof row.title !== "string" || !isAiRunHistoryTitle(row.title))) ||
+    !isStoredFlag(row.result_available) ||
+    (row.result_available === 0 && row.title !== null) ||
     !isStoredFlag(row.pinned) ||
     !isStoredFlag(row.archived)
   ) {
@@ -218,6 +223,7 @@ export function decodeHistoryItem(row: StoredHistoryRunRow): AiRunHistoryItem {
     resultReference: row.result_reference,
     updatedAt: row.updated_at,
     title: row.title,
+    resultAvailable: row.result_available === 1,
     pinned: row.pinned === 1,
     archived: row.archived === 1,
   };
@@ -353,11 +359,13 @@ export function createDurableAiRunReadRepository(
 
 export interface DurableAiRunHistoryRepositoryOptions {
   readonly database: D1Database;
+  readonly now?: () => string;
 }
 
 export function createDurableAiRunHistoryRepository(
   options: DurableAiRunHistoryRepositoryOptions,
 ): AiRunHistoryRepository {
+  const now = options.now ?? (() => new Date().toISOString());
   return {
     async listRuns(input: AiRunHistoryListInput): Promise<AiRunHistoryPage> {
       if (
@@ -378,9 +386,11 @@ export function createDurableAiRunHistoryRepository(
         throw new Error("AI Run history cursor is invalid");
       }
       const limit = input.limit + 1;
+      const historyNow = now();
+      assertCanonicalUtc(historyNow);
       const query = options.database
         .prepare(
-          `${HISTORY_ITEM_FROM} WHERE run.organization_id = ?1 AND run.user_id = ?2 AND (?3 IS NULL OR run.feature_id = ?3) AND (?4 IS NULL OR run.updated_at >= ?4) AND (?5 IS NULL OR run.updated_at < ?5) AND (preference.archived_at IS NOT NULL) = ?9 AND (?6 IS NULL OR (preference.pinned_at IS NOT NULL) < ?10 OR ((preference.pinned_at IS NOT NULL) = ?10 AND (run.updated_at < ?6 OR (run.updated_at = ?6 AND run.id < ?7)))) ORDER BY (preference.pinned_at IS NOT NULL) DESC, run.updated_at DESC, run.id DESC LIMIT ?8`,
+          `${historyItemFrom("?11")} WHERE run.organization_id = ?1 AND run.user_id = ?2 AND (?3 IS NULL OR run.feature_id = ?3) AND (?4 IS NULL OR run.updated_at >= ?4) AND (?5 IS NULL OR run.updated_at < ?5) AND (preference.archived_at IS NOT NULL) = ?9 AND (?6 IS NULL OR (preference.pinned_at IS NOT NULL) < ?10 OR ((preference.pinned_at IS NOT NULL) = ?10 AND (run.updated_at < ?6 OR (run.updated_at = ?6 AND run.id < ?7)))) ORDER BY (preference.pinned_at IS NOT NULL) DESC, run.updated_at DESC, run.id DESC LIMIT ?8`,
         )
         .bind(
           input.organizationId,
@@ -393,6 +403,7 @@ export function createDurableAiRunHistoryRepository(
           limit,
           input.filter.archived ? 1 : 0,
           cursor?.pinned === true ? 1 : 0,
+          historyNow,
         );
       const result = await query.all<StoredHistoryRunRow>();
       if (result.success !== true || !Array.isArray(result.results)) {

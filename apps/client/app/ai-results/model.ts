@@ -130,6 +130,7 @@ export interface AiRunHistoryItem {
   readonly resultReference: string | null;
   readonly updatedAt: string;
   readonly title: string | null;
+  readonly resultAvailable: boolean;
   readonly pinned: boolean;
   readonly archived: boolean;
 }
@@ -324,7 +325,8 @@ export function parseAiRunHistoryItem(value: unknown): AiRunHistoryItem | null {
     !isSettlementStatus(item.settlementStatus) ||
     (item.resultReference !== null && !isIdentifier(item.resultReference, 256)) ||
     !isCanonicalUtc(item.updatedAt) ||
-    (item.title !== null && (typeof item.title !== "string" || !isAiRunHistoryTitle(item.title))) ||
+    typeof item.resultAvailable !== "boolean" ||
+    (item.title !== null && (!item.resultAvailable || typeof item.title !== "string" || !isAiRunHistoryTitle(item.title))) ||
     typeof item.pinned !== "boolean" ||
     typeof item.archived !== "boolean"
   ) {
@@ -340,6 +342,7 @@ export function parseAiRunHistoryItem(value: unknown): AiRunHistoryItem | null {
     resultReference: item.resultReference,
     updatedAt: item.updatedAt,
     title: item.title,
+    resultAvailable: item.resultAvailable,
     pinned: item.pinned,
     archived: item.archived,
   };

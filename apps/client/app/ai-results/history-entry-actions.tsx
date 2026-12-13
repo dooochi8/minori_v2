@@ -95,16 +95,18 @@ export function HistoryEntryActions({
         </form>
       ) : (
         <div className="ai-history-entry__buttons">
-          <button
-            className="secondary-button"
-            type="button"
-            disabled={pending}
-            autoFocus={mode === "returning"}
-            aria-label={`${name}のタイトルを変更`}
-            onClick={startRenaming}
-          >
-            タイトルを変更
-          </button>
+          {item.resultAvailable ? (
+            <button
+              className="secondary-button"
+              type="button"
+              disabled={pending}
+              autoFocus={mode === "returning"}
+              aria-label={`${name}のタイトルを変更`}
+              onClick={startRenaming}
+            >
+              タイトルを変更
+            </button>
+          ) : null}
           <button
             className="secondary-button"
             type="button"

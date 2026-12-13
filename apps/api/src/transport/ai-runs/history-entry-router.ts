@@ -22,6 +22,7 @@ const ENTRY_ERROR_MESSAGES = {
   VERIFIED_SESSION_REQUIRED: "ログインが必要です。",
   INVALID_HISTORY_ENTRY_CHANGE: `変更内容を確認してください。${aiRunHistoryTitleRule()}`,
   RUN_NOT_FOUND: "実行結果が見つかりません。",
+  HISTORY_TITLE_UNAVAILABLE: "保持期間が過ぎた結果や、結果のない実行にはタイトルを付けられません。",
   HISTORY_ENTRY_UNAVAILABLE: "履歴を現在変更できません。",
 } as const;
 
@@ -32,6 +33,7 @@ type AppEnvironment = { Bindings: CloudflareBindings };
 export interface AiRunHistoryEntryLookup {
   readonly runId: string;
   readonly userId: string;
+  readonly now: string;
 }
 
 export interface AiRunHistoryEntryUpdate {
@@ -119,8 +121,9 @@ export function createAiRunHistoryEntryRouter(
     if (change === null) return errorResponse("INVALID_HISTORY_ENTRY_CHANGE", 400);
 
     const repository = openRepository(dependencies, context.env);
+    const now = dependencies.now?.() ?? new Date().toISOString();
     try {
-      const owned = await repository.findOwnedEntry({ runId, userId: session.userId });
+      const owned = await repository.findOwnedEntry({ runId, userId: session.userId, now });
       if (owned === null) return errorResponse("RUN_NOT_FOUND", 404);
       const authorized = await dependencies.authorizeOrganizationAccess({
         request,
@@ -130,12 +133,15 @@ export function createAiRunHistoryEntryRouter(
         organizationId: owned.organizationId,
       });
       if (authorized !== true) return errorResponse("RUN_NOT_FOUND", 404);
+      if (typeof change.title === "string" && !owned.resultAvailable) {
+        return errorResponse("HISTORY_TITLE_UNAVAILABLE", 409);
+      }
       const updated = await repository.updateEntry({
         runId,
         organizationId: owned.organizationId,
         userId: session.userId,
         change,
-        now: dependencies.now?.() ?? new Date().toISOString(),
+        now,
       });
       if (updated === null) return errorResponse("RUN_NOT_FOUND", 404);
       if (

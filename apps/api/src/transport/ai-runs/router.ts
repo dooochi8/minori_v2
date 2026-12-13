@@ -120,6 +120,7 @@ export interface AiRunHistoryItem {
   readonly resultReference: string | null;
   readonly updatedAt: string;
   readonly title: string | null;
+  readonly resultAvailable: boolean;
   readonly pinned: boolean;
   readonly archived: boolean;
 }
@@ -227,7 +228,8 @@ export function isHistoryItem(value: unknown): value is AiRunHistoryItem {
       item.resultReference.length <= MAX_RESULT_REFERENCE_LENGTH
     )) &&
     isCanonicalUtc(item.updatedAt) &&
-    (item.title === null || (typeof item.title === "string" && isAiRunHistoryTitle(item.title))) &&
+    typeof item.resultAvailable === "boolean" &&
+    (item.title === null || (item.resultAvailable && typeof item.title === "string" && isAiRunHistoryTitle(item.title))) &&
     typeof item.pinned === "boolean" &&
     typeof item.archived === "boolean"
   );

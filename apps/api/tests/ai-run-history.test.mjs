@@ -13,7 +13,13 @@ import {
   decodeAiRunHistoryCursor,
 } from "../dist/transport/ai-runs/history-cursor.js";
 
-const MIGRATIONS = ["0009_magenta_adam_destine.sql", "0028_ai-run-history-preferences.sql"];
+const MIGRATIONS = [
+  "0009_magenta_adam_destine.sql",
+  "0013_motionless_gladiator.sql",
+  "0017_image_artifacts.sql",
+  "0023_organization-retention-policies.sql",
+  "0028_ai-run-history-preferences.sql",
+];
 
 async function createDatabase(t) {
   const name = `ai-history-${crypto.randomUUID()}`;
@@ -38,7 +44,7 @@ async function createDatabase(t) {
 }
 
 const NO_FILTER = { feature: null, from: null, to: null, archived: false };
-const UNNAMED = { title: null, pinned: false, archived: false };
+const UNNAMED = { title: null, resultAvailable: false, pinned: false, archived: false };
 
 function insertRun(database, {
   id,
