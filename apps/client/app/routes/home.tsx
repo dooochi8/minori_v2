@@ -5,14 +5,18 @@ import { HOME_APP_READINESS_LABEL, homeAiStatus } from "../home-ai-status";
 import { useFeatureAvailability } from "../feature-availability-hooks";
 import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
-import { shellGardenStatus } from "../garden-model";
 import { usePlainGardenChoice } from "../plain-garden-choice";
 import { useRef } from "react";
 import { Link, useLocation } from "react-router";
 import { useFocusOnChange } from "../platform/use-focus-on-change";
 import { IMAGE_PREP_PURPOSE } from "../file-upload/purpose";
 import { PhraseText } from "../phrase-text";
+import { FavoriteControls, HomeFavoritesStatus, favoriteControlId, type FavoriteControl } from "../home-favorites/components";
+import { useHomeFavorites } from "../home-favorites/hooks";
+import { orderHomeApps, type MoveDirection } from "../home-favorites/model";
+import type { Core6FeatureId } from "@minori/contracts";
 import "../file-upload/styles.css";
+import "../home-favorites/styles.css";
 
 export function meta() {
   return [
@@ -33,7 +37,23 @@ export default function Home() {
   const focusAfterRetry = useRef(false);
   const location = useLocation();
   const plainGarden = usePlainGardenChoice(gardens, location);
-  const aiStatus = homeAiStatus(AI_APPS, features.state, gardens.state.kind);
+  const favorites = useHomeFavorites(identity);
+  const aiStatus = homeAiStatus(orderHomeApps(AI_APPS, favorites.favorites), features.state, gardens.state.kind);
+  const focusAfterReorder = useRef<{ id: Core6FeatureId; control: FavoriteControl } | null>(null);
+  const favoritesSaving = favorites.state.kind === "ready" && favorites.state.saving;
+  useFocusOnChange(`${favorites.favorites.join(",")}|${String(favoritesSaving)}`, () => {
+    const target = focusAfterReorder.current;
+    if (!favoritesSaving) focusAfterReorder.current = null;
+    return target === null ? null : document.getElementById(favoriteControlId(target.id, target.control));
+  });
+  const toggleFavorite = (id: Core6FeatureId) => {
+    focusAfterReorder.current = { id, control: "toggle" };
+    favorites.toggle(id);
+  };
+  const moveFavorite = (id: Core6FeatureId, direction: MoveDirection) => {
+    focusAfterReorder.current = { id, control: direction };
+    favorites.move(id, direction);
+  };
   useFocusOnChange(features.retrying ? "retrying" : aiStatus.notice?.kind ?? "none", () => {
     if (!focusAfterRetry.current || features.retrying) return null;
     focusAfterRetry.current = false;
@@ -54,12 +74,11 @@ export default function Home() {
     <AppFrame
       active="home"
       user={session.state.session.user}
-      gardenStatus={shellGardenStatus(gardens.state)}
+      gardenState={gardens.state}
       onUserAction={session.recordActivity}
     >
       <section className="home-hero" aria-labelledby="home-title">
         <div>
-          <p className="eyebrow">MINORI WORKSPACE</p>
           <h1 id="home-title"><PhraseText phrases={["おかえり", "なさい。"]} /><span className="home-hero__name">{session.state.session.user.name}</span></h1>
           <p className="home-hero__lead">保育のことばとアイデアを、ひとつずつ育てる場所です。</p>
         </div>
@@ -85,11 +104,11 @@ export default function Home() {
       <section className="app-section home-apps" aria-labelledby="apps-title">
         <div className="section-heading">
           <div>
-            <p className="step-label">AI APPS</p>
             <h2 id="apps-title" tabIndex={-1}>使いたいサポートを選ぶ</h2>
           </div>
           <span className="section-count">{AI_APPS.length} Apps</span>
         </div>
+        <HomeFavoritesStatus state={favorites.state} />
         <div className="ai-app-grid">
           {aiStatus.apps.map(({ app, readiness }) => (
             <article className={`ai-app-card ai-app-card--${app.id}`} key={app.id}>
@@ -104,6 +123,7 @@ export default function Home() {
               ) : (
                 <Link className="ai-app-card__action" to={app.href}>入力画面を開く</Link>
               )}
+              <FavoriteControls app={app} favorites={favorites.favorites} state={favorites.state} onToggle={toggleFavorite} onMove={moveFavorite} />
             </article>
           ))}
         </div>

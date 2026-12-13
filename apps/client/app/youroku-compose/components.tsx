@@ -2,8 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import { useUnmount } from "../platform/use-unmount.js";
 
-import { TEXT_FIELD_LABELS } from "../text-result/model";
-import { YOUROKU_GRADES, YOUROKU_OUTPUT_FIELDS, parseYourokuInput, yourokuInputToWire, YOUROKU_TEXT_MAX_LENGTH, type YourokuOutputField } from "@minori/contracts";
+import { TEXT_FIELD_LABELS, YOUROKU_GRADES, YOUROKU_OUTPUT_FIELDS, parseYourokuInput, yourokuInputToWire, YOUROKU_TEXT_MAX_LENGTH, type YourokuOutputField } from "@minori/contracts";
 
 import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
@@ -188,7 +187,6 @@ export function YourokuComposeForm({
         <section className="youroku-compose-card youroku-compose-card--inputs" aria-labelledby="youroku-input-title">
           <div className="youroku-compose-card__heading">
             <div>
-              <p className="step-label">YOUROKU</p>
               <h2 id="youroku-input-title">指導要録の材料を入力</h2>
             </div>
             <span className="youroku-compose-badge">下書き</span>
@@ -239,7 +237,7 @@ export function YourokuComposeForm({
           </label>
 
           <p className="youroku-compose-privacy" id="youroku-privacy-note">
-            生成前に個人情報と事実を確認してください。生成後の文案と校正は自動保存されます。保存した版は明示的に残せます。入力した材料と生成前の手動編集は、この画面を離れると失われます。Session失効時は安全のため表示を閉じます。個人情報は必要最小限にしてください。人の確認前は下書きです。完成や提出済みにはしません。
+            生成前に個人情報と事実を確認してください。生成後の文案と校正は自動保存されます。保存した版は明示的に残せます。入力した材料と生成前の手動編集は、この画面を離れると失われます。ログインが切れたときは安全のため表示を閉じます。個人情報は必要最小限にしてください。人の確認前は下書きです。完成や提出済みにはしません。
           </p>
           {check.error !== null ? <p className="form-message form-message--error" role="alert">{check.error}</p> : null}
           {check.phase === "input" ? (
@@ -262,7 +260,6 @@ export function YourokuComposeForm({
           <section className="youroku-compose-card" aria-labelledby="youroku-privacy-title">
             <div className="youroku-compose-card__heading">
               <div>
-                <p className="step-label">PRIVACY</p>
                 <h2 id="youroku-privacy-title">個人情報の確認</h2>
               </div>
             </div>
@@ -282,7 +279,6 @@ export function YourokuComposeForm({
           <section className="youroku-compose-card" role="status" aria-labelledby="youroku-unpublished-title">
             <div className="youroku-compose-card__heading">
               <div>
-                <p className="step-label">UNPUBLISHED</p>
                 <h2 id="youroku-unpublished-title">この機能はまだ公開されていません</h2>
               </div>
             </div>
@@ -326,16 +322,13 @@ export function YourokuComposeForm({
         ) : null}
 
         {persistent.target ? (
-          <div className="shared-form youroku-persistent-editor">
-            <fieldset disabled={generation.busy && generation.state.kind !== "acceptance_unknown" && submission?.kind !== "quota_rejected"} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+          <fieldset className="text-draft-editor-frame" disabled={generation.busy && generation.state.kind !== "acceptance_unknown" && submission?.kind !== "quota_rejected"}>
             <PersistentTextEditor target={persistent.target} {...(persistent.initialDraft ? { initialDraft: persistent.initialDraft } : {})} onChange={persistent.onChange} copyFields={YOUROKU_OUTPUT_FIELDS}
               onUnauthorized={() => { setAccessLost(true); copyControllerRef.current?.invalidate(); onUnauthorized(); }} />
-            </fieldset>
-          </div>
+          </fieldset>
         ) : <section className="youroku-compose-card" aria-labelledby="youroku-edit-title">
           <div className="youroku-compose-card__heading">
             <div>
-              <p className="step-label">MANUAL EDIT</p>
               <h2 id="youroku-edit-title">文案と校正を編集</h2>
             </div>
             <span className="youroku-compose-badge">未確認</span>
@@ -368,7 +361,6 @@ export function YourokuComposeForm({
 
         <section className="youroku-compose-submit-card" aria-labelledby="youroku-generate-title">
           <div>
-            <p className="step-label">GENERATION</p>
             <h2 id="youroku-generate-title">指導要録の生成</h2>
             <p id="youroku-generation-note">文案・注意点・修正候補を一度に生成します。人の確認前は下書きです。現在の3欄を引き継ぐと、保存済みの編集内容も次の下書きに保持します。</p>
             <label className="youroku-inherit-choice"><input type="checkbox" checked={keepEditing} disabled={generation.busy || generation.state.kind === "observation_failed"} onChange={(event) => { setKeepEditing(event.target.checked); setOversizedField(null); }} />現在の3欄を次の生成に引き継ぐ</label>

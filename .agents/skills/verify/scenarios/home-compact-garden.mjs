@@ -57,7 +57,7 @@ async function answerAllUnavailable(route) {
 export default async function homeCompactGarden({ page, step, login, seed, expect }) {
   const user = await seed({ verified: true, garden: GARDEN, role: "owner" });
   expect(await login(user) === 200, "園が1つの利用者のログインに失敗した");
-  await page.getByText("SIGNED IN", { exact: true }).waitFor();
+  await page.getByText("ログイン中", { exact: true }).waitFor();
 
   for (const featureCase of FEATURE_CASES) {
     if (featureCase.allUnavailable) await page.route(FEATURES_ROUTE, answerAllUnavailable);

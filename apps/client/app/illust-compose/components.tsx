@@ -76,7 +76,6 @@ export function IllustComposeForm({
         <section className="illust-compose-card illust-compose-card--inputs" aria-labelledby="illust-input-title">
           <div className="illust-compose-card__heading">
             <div>
-              <p className="step-label">ILLUST</p>
               <h2 id="illust-input-title">イラストの題材を入力</h2>
             </div>
             <span className="illust-compose-badge">下書き</span>
@@ -119,7 +118,7 @@ export function IllustComposeForm({
           </label>
 
           <p className="illust-compose-privacy" id="illust-privacy-note">
-            入力内容は確認後、生成時に送信します。入力はURLやブラウザストレージへ保存せず、ページ・園・Sessionを切り替えると失われます。保存した生成結果は実行履歴から再取得できます。入力がある間の画面移動・園切替は破棄前に確認します。児童の氏名や顔など、個人を特定する情報は入力しないでください。
+            入力内容は確認後、生成時に送信します。入力はURLやブラウザストレージへ保存せず、ページ・園・ログイン状態を切り替えると失われます。保存した生成結果はAI結果の履歴から再取得できます。入力がある間の画面移動・園切替は破棄前に確認します。児童の氏名や顔など、個人を特定する情報は入力しないでください。
           </p>
           {check.error !== null ? <p id="illust-input-error" className="form-message form-message--error" role="alert">{check.error.message}</p> : null}
           {check.phase === "input" ? (
@@ -143,7 +142,6 @@ export function IllustComposeForm({
           <section className="illust-compose-card" aria-labelledby="illust-privacy-title">
             <div className="illust-compose-card__heading">
               <div>
-                <p className="step-label">PRIVACY</p>
                 <h2 ref={privacyTitleRef} tabIndex={-1} id="illust-privacy-title">個人情報の確認</h2>
               </div>
             </div>
@@ -163,7 +161,6 @@ export function IllustComposeForm({
           <section className="illust-compose-card" role="status" aria-labelledby="illust-confirmed-title">
             <div className="illust-compose-card__heading">
               <div>
-                <p className="step-label">CONFIRMED INPUT</p>
                 <h2 ref={confirmedTitleRef} tabIndex={-1} id="illust-confirmed-title">入力内容を確認しました</h2>
               </div>
             </div>
@@ -177,7 +174,6 @@ export function IllustComposeForm({
         ) : null}
 
         <section className="illust-compose-policy" aria-labelledby="illust-availability-title">
-          <p className="step-label">GENERATION</p>
           <h2 id="illust-availability-title">{generation.availability === "available" ? "確認してから、イラストを1枚生成します" : generation.availability === "loading" ? "利用できる状態か確認しています…" : generation.availability === "unavailable" ? "この機能はまだ公開されていません" : "利用できる状態か確認できません"}</h2>
           <p className="illust-compose-policy__text">{generation.availability === "available" ? "内容と画風からイラストの下書きを作成します。保存した画像を確認し、PNGでダウンロードできます。" : "入力と個人情報の確認まで進められます。利用可能と確認できるまで生成は始まりません。"}</p>
           {generation.availability === "error" ? <button className="illust-compose-copy" type="button" onClick={generation.refreshAvailability}>利用状態を再確認</button> : null}
@@ -185,7 +181,6 @@ export function IllustComposeForm({
 
         <section className="illust-compose-submit-card" aria-labelledby="illust-generate-title">
           <div>
-            <p className="step-label">GENERATION</p>
             <h2 id="illust-generate-title">イラストの生成</h2>
             <p id="illust-generation-note">{generation.busy ? "生成結果を確認しています。重複して送信しないで、このままお待ちください。" : needsRunCheck ? "同じ入力を再送せず、状態やAI結果の履歴を確認してください。入力内容は保持しています。" : canRegenerate ? "再生成は別の実行として記録され、成功時に画像枠を1枚分使います。元の保存画像は実行履歴から確認できます。" : "入力と個人情報の確認後に実行できます。成功時に画像枠を1枚分使います。生成した画像は利用前に確認してください。"}</p>
           </div>
@@ -204,7 +199,7 @@ export function IllustComposeForm({
         </> : null}
         {generation.state.kind === "unknown" ? <AiResultMessage title="実行の成否を確認できません">同じ入力を再送せず、状態やAI結果の履歴を確認してください。
           {generation.state.runId !== null ? <button className="illust-compose-copy" type="button" onClick={generation.refresh}>状態を再確認</button> : null}
-          <Link className="illust-compose-back" to="/runs">AI結果の履歴を開く</Link>
+          <Link className="illust-compose-history-link" to="/runs">AI結果の履歴を開く</Link>
         </AiResultMessage> : null}
         {generation.state.kind === "failed" ? <AiResultMessage title="生成を開始できませんでした" tone="error">{generation.state.message}
           {generation.runId === null ? null : <><p>元の実行状態を再確認してから、再生成してください。入力内容は保持しています。</p><button className="illust-compose-copy" type="button" onClick={generation.refresh}>状態を再確認</button></>}

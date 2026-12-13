@@ -1,0 +1,43 @@
+# 運営画面（/ops）
+
+運営（平野）が、本文を見ずに園・ユーザー・利用状況・エラー・監査を確かめる読み取り専用の画面（REQ-OPS-01、REQ-OPS-02、HIRANO-635）。園の owner・admin とは別の権限で、運営者表に入っている本人だけが使える。
+
+## 運営者の判定
+
+- 運営者は D1 の `platform_operators`（`user_id`、`created_at_ms`）で決める。画面からは足せない。
+- `GET /api/v1/ops/overview` は、次をすべて満たすときだけ 200 を返す。1つでも欠ければ、未ログインを含めて 404 `NOT_FOUND` で、運営画面があることも見せない。
+  - ログインが有効（期限、14日の無操作、30日の絶対期限）で、メール確認済み
+  - アカウントの状態が `active`
+  - 本人が `platform_operators` にいる
+- 運営者と確かめる前に起きた障害も 404 にする（存在を見せない）。確かめた後の障害は 503 `OPS_UNAVAILABLE`。
+- 応答を作り終えた後にもう一度判定し、途中で外れたら返さない。
+
+## 運営者を足す・外す
+
+利用者は先にアプリで登録し、メール確認を済ませておく。利用者 ID は `user` 表で確かめる。
+
+```bash
+pnpm --filter @minori/api exec wrangler d1 execute minori-v2-dev --config wrangler.dev.jsonc --env development --local \
+  --command "INSERT INTO platform_operators (user_id, created_at_ms) VALUES ('<user id>', $(date +%s000));"
+```
+
+外すときは同じ表から行を消す（`DELETE FROM platform_operators WHERE user_id = '<user id>';`）。リモートの D1 に対しては `--local` の代わりに `--remote` を使う。リモートへの書込みは本人が行う。
+
+## 画面に出すもの・出さないもの
+
+| 区域 | 出すもの |
+|---|---|
+| 園 | 新しい順。園名と ID、状態、有効なメンバー数、当月（JST）の推定原価と処理中の分 |
+| ユーザーと所属 | 登録の新しい順。メールアドレスと ID、アカウントの状態、メール確認、所属（園・役割・状態）。名前は出さない |
+| エラー分類 | 当月の AI 実行のうち、失敗・拒否・空の出力の件数を AI App と分類コードごとに |
+| 監査ログ | 園の監査（`audit_logs`）と運営の閲覧（`operator_audit_logs`）を新しい順に100件。`result` が JSON の行（書き出し・保持期間・共有の解除）は `status` だけを出し、解除の理由などほかの欄は出さない |
+
+- 入力・結果・下書き・共有物の本文、ファイル名、Token は返さない。T-LOG-01（`apps/api/tests/no-body-observation.test.mjs`）が運営画面の応答も走査する。
+- 件数には転送の上限がある（園・ユーザー各200、所属2000、エラー分類200種類）。超えたら新しい順（エラー分類は件数の多い順）に上限まで返し、画面に「表示しています」と出す。応答が 1MiB を超えるときは 503。
+- 形が想定と違う行（空の園名、識別子の形でない ID など）はその行だけ外し、`skipped_rows` の件数を画面に出す。1行の異常で画面全体を止めない。
+- 情報を返すたびに、返す直前に `operator_audit_logs` へ `ops.overview.view` を1行残す。記録できなければ情報を返さない（503）。運営者でなくなった・読み込みに失敗した要求は記録しない。
+- 機能の ON/OFF、一時追加枠、園新設の承認、サポート閲覧は別イシュー（HIRANO-636〜638）。本番の Prompt・モデル・安全設定は画面から編集しない。
+
+## API 契約
+
+`GET /ops/overview` は 04-api-contract.yaml にまだ入れていない。運営者だけの内部 API として `tests/api-contract-routes.allowlist.json` の `implementationOnly` に理由つきで置いている。契約へ入れるかは、運営の書込み操作（HIRANO-636）と合わせて決める。

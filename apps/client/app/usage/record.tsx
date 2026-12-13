@@ -1,20 +1,18 @@
 import { Link } from "react-router";
-import { USAGE_PROVIDER_COST_UNIT, type OrganizationUsage, type UsageBalance } from "@minori/contracts";
+import { CORE6_FEATURES, USAGE_PROVIDER_COST_UNIT, type OrganizationUsage, type UsageBalance } from "@minori/contracts";
 
 import { formatUsageYen } from "./model";
+import { MANAGER_ROLES_LABEL } from "../role-labels";
 
-const featureNames: Record<string, string> = {
-  mail: "メール作成", seisaku: "制作案", nurie: "ぬりえ", illust: "イラスト", youroku: "要録",
-};
+const featureName = (featureId: string) => CORE6_FEATURES.find((feature) => feature.id === featureId)?.name ?? "AI App";
 
 function BalanceCard({ balance, userId }: { balance: UsageBalance; userId: string }) {
   const cost = balance.unit === USAGE_PROVIDER_COST_UNIT;
   const format = (value: number) => cost ? formatUsageYen(value) : value.toLocaleString("ja-JP");
   return (
     <li className="usage-card">
-      <h3>{Object.hasOwn(featureNames, balance.feature_id) ? featureNames[balance.feature_id] : balance.feature_id}</h3>
+      <h3>{featureName(balance.feature_id)}</h3>
       <p className="usage-scope">{balance.user_id === null ? "園共通" : balance.user_id === userId ? "あなた" : `ユーザーID: ${balance.user_id}`}</p>
-      {!cost ? <p className="usage-note">単位: {balance.unit}</p> : null}
       <dl className="usage-amounts">
         <div><dt>{cost ? "上限" : "利用枠"}</dt><dd>{format(balance.limit_amount)}</dd></div>
         <div><dt>{cost ? "使用済み（見込み）" : "使用済み"}</dt><dd>{format(balance.consumed_amount)}</dd></div>
@@ -83,7 +81,7 @@ export function UsageUnavailable({ forbidden, onRetry }: { forbidden: boolean; o
   return (
     <section className="usage-message" aria-labelledby="usage-error-title">
       <h2 id="usage-error-title" role="alert">{forbidden ? "この園の利用状況を表示する権限がありません" : "利用状況を取得できません"}</h2>
-      <p>{forbidden ? "ownerまたはadminの権限が必要です。園の選択と所属状態を確認してください。" : "時間をおいて、もう一度取得してください。"}</p>
+      <p>{forbidden ? `${MANAGER_ROLES_LABEL}の権限が必要です。園の選択と所属状態を確認してください。` : "時間をおいて、もう一度取得してください。"}</p>
       <button type="button" className="secondary-button" onClick={onRetry}>もう一度取得する</button>
     </section>
   );

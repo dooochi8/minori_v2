@@ -17,7 +17,9 @@
       "recipes": [
         ".agents/skills/verify/features/home-shell.md"
       ],
-      "components": [],
+      "components": [
+        "apps/client/app/home-favorites/components.tsx"
+      ],
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
@@ -31,6 +33,7 @@
           "使いたいサポートを選ぶ"
         ],
         "buttons": [
+          "お気に入り",
           "準備中"
         ],
         "labels": [],
@@ -55,7 +58,8 @@
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
-        "apps/client/app/phrase-text.tsx"
+        "apps/client/app/phrase-text.tsx",
+        "apps/client/app/two-factor/components.tsx"
       ],
       "ui": {
         "headings": [
@@ -67,13 +71,13 @@
         ],
         "buttons": [
           "この端末からログアウト",
-          "すべてのSessionを失効",
+          "すべての端末からログアウト",
           "もう一度確認する"
         ],
         "labels": [
-          "すべての端末からログアウト",
           "パスワード",
-          "メールアドレス"
+          "メールアドレス",
+          "現在のパスワード"
         ],
         "ariaLabels": [],
         "links": [
@@ -129,7 +133,7 @@
       "availability": "always",
       "module": "apps/client/app/routes/settings.tsx",
       "title": "設定 | minori",
-      "description": "minoriの表示とSessionの設定",
+      "description": "minoriの表示とログイン状態の設定",
       "features": [],
       "recipes": [
         ".agents/skills/verify/features/settings-usage.md"
@@ -140,7 +144,8 @@
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
-        "apps/client/app/phrase-text.tsx"
+        "apps/client/app/phrase-text.tsx",
+        "apps/client/app/two-factor/components.tsx"
       ],
       "ui": {
         "headings": [
@@ -181,6 +186,7 @@
       ],
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/back-link.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/phrase-text.tsx"
@@ -220,6 +226,7 @@
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
+        "apps/client/app/exports/export-panel.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/phrase-text.tsx"
       ],
@@ -234,12 +241,54 @@
           "もう一度確認する"
         ],
         "labels": [
-          "さんのRole",
+          "さんの役割",
           "招待先メールアドレス",
-          "付与するRole"
+          "付与する役割"
         ],
         "ariaLabels": [],
         "links": []
+      }
+    },
+    {
+      "id": "ops",
+      "path": "/ops",
+      "availability": "always",
+      "module": "apps/client/app/routes/ops.tsx",
+      "title": "ページが見つかりません | minori",
+      "description": null,
+      "features": [],
+      "recipes": [
+        ".agents/skills/verify/features/ops-console.md"
+      ],
+      "components": [
+        "apps/client/app/ops/overview.tsx"
+      ],
+      "sharedComponents": [
+        "apps/client/app/ai-results/components.tsx",
+        "apps/client/app/back-link.tsx",
+        "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/phrase-text.tsx",
+        "apps/client/app/route-fallback.tsx",
+        "apps/client/app/text-result/components.tsx"
+      ],
+      "ui": {
+        "headings": [
+          "エラー分類（ ）",
+          "ユーザーと所属",
+          "運営",
+          "運営画面の情報を取得できません",
+          "園",
+          "監査ログ"
+        ],
+        "buttons": [
+          "もう一度取得する",
+          "最新の情報を取得"
+        ],
+        "labels": [],
+        "ariaLabels": [],
+        "links": [
+          "/"
+        ]
       }
     },
     {
@@ -263,7 +312,7 @@
         "headings": [
           "園への招待があります",
           "園への招待を確認",
-          "招待Tokenを確認できません"
+          "招待リンクを確認できません"
         ],
         "buttons": [
           "もう一度確認する",
@@ -298,6 +347,7 @@
       ],
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/back-link.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
@@ -353,6 +403,7 @@
           "この画面で保持している編集"
         ],
         "links": [
+          "/",
           "/ai/mail"
         ]
       }
@@ -376,6 +427,7 @@
       ],
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/back-link.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
@@ -411,7 +463,9 @@
           "対象年齢 必須 レシピはこの年齢の前提を守ります。"
         ],
         "ariaLabels": [],
-        "links": []
+        "links": [
+          "/"
+        ]
       }
     },
     {
@@ -434,6 +488,7 @@
       "sharedComponents": [
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/back-link.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
@@ -463,6 +518,7 @@
         ],
         "ariaLabels": [],
         "links": [
+          "/",
           "/runs"
         ]
       }
@@ -487,6 +543,7 @@
       "sharedComponents": [
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/back-link.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
@@ -517,6 +574,7 @@
         ],
         "ariaLabels": [],
         "links": [
+          "/",
           "/runs"
         ]
       }
@@ -540,6 +598,7 @@
       ],
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/back-link.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
@@ -577,7 +636,85 @@
           "受付情報の解除",
           "受付不明の確認"
         ],
-        "links": []
+        "links": [
+          "/"
+        ]
+      }
+    },
+    {
+      "id": "geki",
+      "path": "/ai/geki",
+      "availability": "always",
+      "module": "apps/client/app/routes/geki.tsx",
+      "title": "劇脚本メーカー | minori",
+      "description": "劇脚本の条件入力と台本の下書き編集",
+      "features": [
+        "geki"
+      ],
+      "recipes": [
+        ".agents/skills/verify/features/ai-compose.md"
+      ],
+      "components": [
+        "apps/client/app/geki-compose/components.tsx",
+        "apps/client/app/geki-compose/navigation-guard.tsx",
+        "apps/client/app/geki-compose/recovery-dialog.tsx",
+        "apps/client/app/geki-compose/script-editor.tsx"
+      ],
+      "sharedComponents": [
+        "apps/client/app/app-shell.tsx",
+        "apps/client/app/back-link.tsx",
+        "apps/client/app/compose-heading.tsx",
+        "apps/client/app/consent/components.tsx",
+        "apps/client/app/garden-selector.tsx",
+        "apps/client/app/phrase-text.tsx"
+      ],
+      "ui": {
+        "headings": [
+          "劇の条件を入力",
+          "劇脚本の生成",
+          "個人情報の確認",
+          "受付不明を解除しますか？",
+          "生成結果",
+          "台本を編集",
+          "入力を確認しました",
+          "入力内容を破棄しますか？"
+        ],
+        "buttons": [
+          "このセリフを消す",
+          "この場面を消す",
+          "この役を外す",
+          "セリフを足す",
+          "をコピー",
+          "解除する",
+          "解除せず戻る",
+          "確認して続ける",
+          "確認へ進む",
+          "実行状況を再確認",
+          "受付状況を確認",
+          "受付不明を解除",
+          "場面を足す",
+          "台本全体をコピー",
+          "入力に戻る",
+          "編集を続ける",
+          "役を足す"
+        ],
+        "labels": [
+          "セリフ",
+          "ナレーション",
+          "学年 必須",
+          "子どもの人数 必須 1〜40人。配役の合計をこの人数に合わせます。",
+          "人数",
+          "台本の長さ 必須",
+          "配役の希望 任意",
+          "物語のテーマ 必須 作品名を書いても、原作のセリフや歌詞は写さず独自の展開にします。",
+          "補足 任意",
+          "役の説明",
+          "役名"
+        ],
+        "ariaLabels": [],
+        "links": [
+          "/"
+        ]
       }
     },
     {
@@ -596,6 +733,7 @@
       ],
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/back-link.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/phrase-text.tsx"
@@ -632,7 +770,9 @@
       "sharedComponents": [
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/back-link.tsx",
         "apps/client/app/consent/components.tsx",
+        "apps/client/app/exports/export-panel.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/image-generation/components.tsx",
         "apps/client/app/phrase-text.tsx",
@@ -674,6 +814,7 @@
       "sharedComponents": [
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/back-link.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/image-generation/components.tsx",
         "apps/client/app/phrase-text.tsx",
@@ -707,6 +848,7 @@
       "sharedComponents": [
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/back-link.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/image-generation/components.tsx",
@@ -742,6 +884,7 @@
       "sharedComponents": [
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/app-shell.tsx",
+        "apps/client/app/back-link.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/image-generation/components.tsx",
         "apps/client/app/phrase-text.tsx",
@@ -758,9 +901,7 @@
         "ariaLabels": [
           "対象の園"
         ],
-        "links": [
-          "/shared"
-        ]
+        "links": []
       }
     },
     {
@@ -829,20 +970,17 @@
       "recipes": [
         ".agents/skills/verify/features/home-shell.md"
       ],
-      "components": [
-        "apps/client/app/route-fallback.tsx"
-      ],
+      "components": [],
       "sharedComponents": [
-        "apps/client/app/phrase-text.tsx"
+        "apps/client/app/phrase-text.tsx",
+        "apps/client/app/route-fallback.tsx"
       ],
       "ui": {
         "headings": [],
         "buttons": [],
         "labels": [],
         "ariaLabels": [],
-        "links": [
-          "/"
-        ]
+        "links": []
       }
     },
     {
@@ -861,6 +999,7 @@
         "apps/client/app/shared-form/version-panel.tsx"
       ],
       "sharedComponents": [
+        "apps/client/app/back-link.tsx",
         "apps/client/app/phrase-text.tsx"
       ],
       "ui": {
@@ -883,7 +1022,6 @@
           "版として保存"
         ],
         "labels": [
-          "ownerとadmin",
           "いまの下書き",
           "園の全員",
           "画面確認用の合成結果",
@@ -907,7 +1045,8 @@
         },
         {
           "label": "園の管理",
-          "to": "/members"
+          "to": "/members",
+          "audience": "園長・副管理者のみ"
         },
         {
           "label": "AI結果",
@@ -932,7 +1071,8 @@
         },
         {
           "label": "園の管理",
-          "to": "/members"
+          "to": "/members",
+          "audience": "園長・副管理者のみ"
         },
         {
           "label": "AI結果",
@@ -955,6 +1095,7 @@
       "usedBy": [
         "illust",
         "nurie",
+        "ops",
         "run",
         "runs",
         "shared",
@@ -970,6 +1111,7 @@
           "AI実行履歴"
         ],
         "links": [
+          "/",
           "/runs"
         ]
       }
@@ -977,6 +1119,7 @@
     {
       "module": "apps/client/app/app-shell.tsx",
       "usedBy": [
+        "geki",
         "home",
         "illust",
         "image-prep",
@@ -1023,8 +1166,35 @@
       }
     },
     {
+      "module": "apps/client/app/back-link.tsx",
+      "usedBy": [
+        "geki",
+        "illust",
+        "image-prep",
+        "mail",
+        "nurie",
+        "ops",
+        "run",
+        "runs",
+        "seisaku",
+        "shared",
+        "shared-artifact",
+        "shared-form",
+        "usage",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
       "module": "apps/client/app/compose-heading.tsx",
       "usedBy": [
+        "geki",
         "illust",
         "mail",
         "nurie",
@@ -1042,6 +1212,7 @@
     {
       "module": "apps/client/app/consent/components.tsx",
       "usedBy": [
+        "geki",
         "home",
         "illust",
         "image-prep",
@@ -1077,8 +1248,25 @@
       }
     },
     {
+      "module": "apps/client/app/exports/export-panel.tsx",
+      "usedBy": [
+        "members",
+        "runs"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [
+          "ファイルの形式"
+        ],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
       "module": "apps/client/app/garden-selector.tsx",
       "usedBy": [
+        "geki",
         "home",
         "illust",
         "image-prep",
@@ -1112,6 +1300,7 @@
       "usedBy": [
         "illust",
         "nurie",
+        "ops",
         "run",
         "runs",
         "shared",
@@ -1130,6 +1319,7 @@
     {
       "module": "apps/client/app/phrase-text.tsx",
       "usedBy": [
+        "geki",
         "home",
         "illust",
         "image-prep",
@@ -1140,6 +1330,7 @@
         "members",
         "not-found",
         "nurie",
+        "ops",
         "register",
         "run",
         "runs",
@@ -1158,6 +1349,22 @@
         "labels": [],
         "ariaLabels": [],
         "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/route-fallback.tsx",
+      "usedBy": [
+        "not-found",
+        "ops"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": [
+          "/"
+        ]
       }
     },
     {
@@ -1224,6 +1431,7 @@
       "usedBy": [
         "illust",
         "nurie",
+        "ops",
         "run",
         "runs",
         "shared",
@@ -1234,6 +1442,33 @@
         "buttons": [],
         "labels": [],
         "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/two-factor/components.tsx",
+      "usedBy": [
+        "login",
+        "settings"
+      ],
+      "ui": {
+        "headings": [
+          "2段階認証"
+        ],
+        "buttons": [
+          "メールアドレスの入力に戻る",
+          "もう一度取得する",
+          "やめる"
+        ],
+        "labels": [
+          "回復コード（例: abcde-12345）",
+          "現在のパスワード",
+          "認証アプリの6桁のコード"
+        ],
+        "ariaLabels": [
+          "回復コード",
+          "設定キー"
+        ],
         "links": []
       }
     }
@@ -1286,6 +1521,14 @@
       "uiType": "form",
       "runnable": false,
       "screen": "youroku"
+    },
+    {
+      "featureId": "geki",
+      "name": "劇脚本メーカー",
+      "route": "/ai/geki",
+      "uiType": "form",
+      "runnable": false,
+      "screen": "geki"
     }
   ],
   "recipes": [
@@ -1299,6 +1542,7 @@
         "nurie",
         "illust",
         "youroku",
+        "geki",
         "shared-form",
         "image-prep"
       ]
@@ -1339,6 +1583,14 @@
       "screens": [
         "home",
         "not-found"
+      ]
+    },
+    {
+      "file": ".agents/skills/verify/features/ops-console.md",
+      "feature": "ops-console",
+      "title": "運営画面",
+      "screens": [
+        "ops"
       ]
     },
     {

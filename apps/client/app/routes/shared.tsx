@@ -5,7 +5,6 @@ import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
-import { shellGardenStatus } from "../garden-model";
 import { AiResultMessage } from "../ai-results/components";
 import { SharedArtifactList, sharedArtifactErrorCopy } from "../shared-artifacts/components";
 import { useSharedArtifactList } from "../shared-artifacts/hooks";
@@ -41,13 +40,12 @@ export default function Shared() {
     <AppFrame
       active="shared"
       user={session.state.session.user}
-      gardenStatus={shellGardenStatus(gardens.state)}
+      gardenState={gardens.state}
       onUserAction={session.recordActivity}
     >
       <div className="ai-results-page">
         <header className="ai-results-heading">
           <div>
-            <p className="eyebrow">SHARED IN GARDEN</p>
             <h1>園の共有</h1>
             <p>表示中の園で共有された成果物を、新しい順に確認できます。</p>
           </div>

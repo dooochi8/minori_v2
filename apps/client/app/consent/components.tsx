@@ -18,7 +18,7 @@ import {
 import { PhraseText } from "../phrase-text";
 import "./styles.css";
 
-const SESSION_EXPIRED_MESSAGE = "Sessionの有効期限が切れました。ログインし直してください。";
+const SESSION_EXPIRED_MESSAGE = "ログインの有効期限が切れました。ログインし直してください。";
 
 type MarkSignedOut = (message: string, ticket?: OfflineDraftLifecycleTicket) => Promise<boolean>;
 
@@ -99,7 +99,6 @@ export function ConsentGate({
     <main className="session-entry" aria-labelledby="consent-title">
       <section className="session-entry__card consent-gate">
         <a className="brand brand--compact" href="/">minori</a>
-        <p className="step-label">CONSENT</p>
         <h1 id="consent-title"><PhraseText phrases={["利用規約と", "プライバシー", "ポリシーへの", "同意"]} /></h1>
         <p>続けて使うには、次の文書の最新版に同意してください。同意するまで、AIの実行などの操作はできません。</p>
         <form onSubmit={submit} noValidate>
@@ -181,7 +180,6 @@ export function ConsentSettingsCard({
     <section className="settings-card" aria-labelledby="consent-settings-title">
       <p className="settings-card__icon" aria-hidden="true">約</p>
       <div>
-        <p className="step-label">CONSENT</p>
         <h2 id="consent-settings-title">利用規約とプライバシー</h2>
         <p>同意した文書の版と日時です。同意を撤回すると、すべての端末からログアウトし、再び同意するまで使えなくなります。アカウントとデータは残ります。</p>
         {state.kind === "loading" ? <p className="settings-note" role="status">同意の記録を確認しています…</p> : null}

@@ -6,7 +6,7 @@ import { ComposeHeading } from "../compose-heading";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
-import { shellGardenStatus, type GardenState } from "../garden-model";
+import type { GardenState } from "../garden-model";
 import { YourokuComposeForm } from "../youroku-compose/components";
 import { useLocation, useSearchParams } from "react-router";
 import { useTextRunGardenChoice } from "../text-generation/garden-choice";
@@ -59,13 +59,12 @@ export default function Youroku() {
     <AppFrame
       active="home"
       user={user}
-      gardenStatus={shellGardenStatus(gardenState)}
+      gardenState={gardenState}
       onUserAction={session.recordActivity}
     >
       <div className="youroku-compose-page">
         <ComposeHeading
-          back={{ to: "/", label: "← ホームへ戻る" }}
-          eyebrow="YOUROKU"
+          back={{ destination: "ホーム" }}
           title={["指導要録を", "整える"]}
           lede="学年と今年のエピソード、任意の前年度記録を入力し、文案と校正を整えます。"
           notice={{

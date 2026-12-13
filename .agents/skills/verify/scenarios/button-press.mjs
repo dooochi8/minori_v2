@@ -64,7 +64,7 @@ export default async function buttonPress({ page, step, login, account, options,
   expect(user.verified, "seed-user --verified で作った利用者が必要");
   expect(await login(user) === 200, "ログインに失敗した");
   await page.goto("/login");
-  await page.getByText("SIGNED IN", { exact: true }).waitFor();
+  await page.getByText("ログイン中", { exact: true }).waitFor();
   const goHome = page.getByRole("link", { name: "ホームへ進む" });
   await goHome.waitFor();
   expect(await goHome.evaluate((element) => element.closest(".session-entry") === null), "login › リンク「ホームへ進む」が .session-entry の中にあり、primary-link の規則を確かめられない");

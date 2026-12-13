@@ -6,6 +6,7 @@ export const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.met
 export const clientAppDirectory = "apps/client/app";
 export const routesFile = `${clientAppDirectory}/routes.ts`;
 export const shellFile = `${clientAppDirectory}/app-shell.tsx`;
+export const backLinkFile = `${clientAppDirectory}/back-link.tsx`;
 export const recipesDirectory = ".agents/skills/verify/features";
 export const outputJson = "docs/harness/feature-map.json";
 export const outputMarkdown = "docs/harness/feature-map.md";
@@ -189,13 +190,23 @@ export function staticTexts(source, tag) {
   return texts;
 }
 
-export function extractUi(source) {
+export function parseBackLinkPaths(source) {
+  const table = source.match(/^const FIXED_BACK_LINK_PATHS\b[^=]*= \{\n([\s\S]*?)^\};$/mu);
+  if (!table) throw new Error(`${backLinkFile} の FIXED_BACK_LINK_PATHS を読めない`);
+  return Object.fromEntries([...table[1].matchAll(/^\s*"?([^":\s]+)"?:\s*"(\/[^"]*)",?$/gmu)].map(([, destination, to]) => [destination, to]));
+}
+
+export function extractUi(source, backLinkPaths = {}) {
   const ui = {};
   for (const [key, tags] of Object.entries(TEXT_TAGS)) {
     ui[key] = unique(tags.flatMap((tag) => staticTexts(source, tag)));
   }
   ui.ariaLabels = unique([...source.matchAll(/aria-label="([^"]+)"/gu)].map((match) => match[1]));
-  ui.links = unique([...source.matchAll(/\b(?:to|href)="(\/[^"#?]*)/gu)].map((match) => match[1]));
+  const backLinks = [...source.matchAll(/\bdestination(?:=|:\s*)"([^"]+)"/gu)]
+    .map((match) => match[1])
+    .filter((destination) => Object.hasOwn(backLinkPaths, destination))
+    .map((destination) => backLinkPaths[destination]);
+  ui.links = unique([...[...source.matchAll(/\b(?:to|href)(?:=|:\s*)"(\/[^"#?]*)/gu)].map((match) => match[1]), ...backLinks]);
   return ui;
 }
 
@@ -254,9 +265,12 @@ export function parseNavigation(source) {
   const pattern = /<nav\b[^>]*aria-label="([^"]+)"[^>]*>([\s\S]*?)<\/nav>/gu;
   for (const [, name, body] of source.matchAll(pattern)) {
     const items = [];
+    let previousEnd = 0;
     for (const link of body.matchAll(/to="([^"]+)"[\s\S]*?>([\s\S]*?)<\/SessionActivityLink>/gu)) {
       const label = collapse(link[2].replace(/<span aria-hidden="true">[^<]*<\/span>/gu, "").replace(/<[^>]+>/gu, ""));
-      items.push({ label, to: link[1] });
+      const managersOnly = body.slice(previousEnd, link.index).replace(/<SessionActivityLink\s*$/u, "").trimEnd().endsWith("{canManageGarden ? (");
+      items.push(managersOnly ? { label, to: link[1], audience: "園長・副管理者のみ" } : { label, to: link[1] });
+      previousEnd = link.index + link[0].length;
     }
     navigations.push({ name, items });
   }
@@ -326,6 +340,7 @@ async function loadRecipes(root) {
 export async function buildFeatureMap(root = repositoryRoot) {
   const routes = parseRoutes(await readFile(path.join(root, routesFile), "utf8"));
   const shellSource = await readFile(path.join(root, shellFile), "utf8");
+  const backLinkPaths = parseBackLinkPaths(await readFile(path.join(root, backLinkFile), "utf8"));
   const manifest = await loadManifest(root);
   const recipes = await loadRecipes(root);
 
@@ -358,14 +373,14 @@ export async function buildFeatureMap(root = repositoryRoot) {
       recipes: recipes.filter((recipe) => recipe.screens.includes(route.id)).map((recipe) => recipe.file),
       components: owned.filter((file) => file !== entryFile).sort(),
       sharedComponents: [...modules.keys()].filter((file) => sharedFiles.includes(file)).sort(),
-      ui: mergeUi(owned.map((file) => extractUi(modules.get(file)))),
+      ui: mergeUi(owned.map((file) => extractUi(modules.get(file), backLinkPaths))),
     };
   });
 
   const shared = sharedFiles.sort().map((file) => ({
     module: file,
     usedBy: [...usage.get(file)].sort(),
-    ui: extractUi(moduleText.get(file)),
+    ui: extractUi(moduleText.get(file), backLinkPaths),
   }));
 
   const screenPaths = new Set(screens.map((screen) => screen.path));
@@ -425,7 +440,7 @@ export function renderMarkdown(map) {
     "## ナビゲーション",
     "",
     ...map.navigation.flatMap((navigation) => [
-      `- ${navigation.name}: ${navigation.items.map((item) => `「${item.label}」→ \`${item.to}\``).join("、")}`,
+      `- ${navigation.name}: ${navigation.items.map((item) => `「${item.label}」→ \`${item.to}\`${item.audience ? `（${item.audience}）` : ""}`).join("、")}`,
     ]),
     "",
     "## Feature Manifest",

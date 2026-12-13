@@ -3,15 +3,15 @@ import "../usage/styles.css";
 import { useState } from "react";
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import { useLatest } from "../platform/use-latest.js";
-import { Link } from "react-router";
 
 import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
-import { shellGardenStatus } from "../garden-model";
 import { GardenSelector } from "../garden-selector";
 import { fetchOrganizationUsage, type UsageFetchResult } from "../usage/model";
 import { UsageRecord, UsageUnavailable } from "../usage/record";
+import { MANAGER_ROLES_LABEL } from "../role-labels";
+import { BackLink } from "../back-link";
 
 export function meta() {
   return [
@@ -60,17 +60,17 @@ export default function Usage() {
     : undefined;
   return (
     <AppFrame active="settings" user={session.state.session.user}
-      gardenStatus={shellGardenStatus(gardens.state)}
+      gardenState={gardens.state}
       onUserAction={session.recordActivity}>
       <div className="usage-page">
         <header className="settings-heading">
-          <Link to="/settings" className="usage-back">設定に戻る</Link>
-          <p className="eyebrow">USAGE</p><h1>利用状況</h1>
-          <p>園のowner・admin向けに、当月の利用枠と原価の記録を表示します。</p>
+          <BackLink destination="設定" />
+          <h1>利用状況</h1>
+          <p>{MANAGER_ROLES_LABEL}向けに、当月の利用枠と原価の記録を表示します。</p>
         </header>
         <GardenSelector state={gardens.state} onSelect={gardens.choose} onRetry={gardens.refresh} />
         {selected ? selected.role === "member" ? (
-          <p className="usage-message">この園の利用状況はowner・adminのみ確認できます。別の園を選ぶか、園の管理者にご確認ください。</p>
+          <p className="usage-message">この園の利用状況は{MANAGER_ROLES_LABEL}のみ確認できます。別の園を選ぶか、{MANAGER_ROLES_LABEL}にご確認ください。</p>
         ) : (
           <UsagePanel key={JSON.stringify([userId, selected.id, selected.role])}
             organizationId={selected.id} userId={userId} onUnauthorized={session.refresh} />

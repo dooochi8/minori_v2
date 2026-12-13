@@ -5,7 +5,7 @@ screens: login, register, verify-email, legal
 
 # 認証（登録・メール確認・ログイン・規約同意）
 
-利用者はメールアドレスとパスワードでアカウントを作り、利用規約とプライバシーポリシーに同意し、メール確認のあとログインする。同意を撤回するとログアウトし、再び同意するまで同意画面より先へ進めない。未確認のアカウントはログインできず、Session Cookie も発行されない。ログイン済みのブラウザで `/login` を開くと、ログアウトと全Session失効の操作が出る。ログイン済みのブラウザで `/register` を開くと、登録フォームの代わりにログイン中の案内が出る。
+利用者はメールアドレスとパスワードでアカウントを作り、利用規約とプライバシーポリシーに同意し、メール確認のあとログインする。同意を撤回するとログアウトし、再び同意するまで同意画面より先へ進めない。未確認のアカウントはログインできず、Session Cookie も発行されない。ログイン済みのブラウザで `/login` を開くと、「この端末からログアウト」と「すべての端末からログアウト」の操作が出る。ログイン済みのブラウザで `/register` を開くと、登録フォームの代わりにログイン中の案内が出る。
 
 ## Sub-features
 
@@ -13,13 +13,15 @@ screens: login, register, verify-email, legal
 - `auth-register-signed-in` ログイン済みで `/register` を開くと、登録フォームを出さず、小見出し「ログイン中」・見出し「（お名前）さん」・メールアドレスとリンク「ホームへ進む」、ログアウトはリンク「ログイン画面」で行う案内を出す。ログイン状態の確認中は `role=status` に「ログイン状態を確認しています…」。同意待ちのSessionでは小見出し「同意待ち」・見出し「ログインしています」と、ホームで同意すると使える旨を出す（単体試験 `tests/register-signed-in.test.mjs` で確認）。
 - `auth-register-invalid` 不正なメール形式を `role=alert` で拒否し、受付を出さない。
 - `auth-login-unverified` 未確認アカウントのログインを403で拒否し、Cookie を発行しない。
-- `auth-login` 確認済みアカウントでログインし、`/login` に「SIGNED IN」とお名前を表示する。主ボタンのリンク「ホームへ進む」で `/` を開く。
-- `auth-signout` 「この端末からログアウト」「すべてのSessionを失効」でSessionを終える。
+- `auth-login` 確認済みアカウントでログインし、`/login` に「ログイン中」とお名前を表示する。主ボタンのリンク「ホームへ進む」で `/` を開く。
+- `auth-signout` 「この端末からログアウト」「すべての端末からログアウト」でログイン状態を終える。
 - `auth-verify-email` 確認リンクの `/verify-email` で確認を完了する。
 - `auth-consent-register` 登録フォームの同意チェック（既定は未選択）がないと登録できない。同意した文書の種類・版・日時を記録する。
 - `auth-consent-withdraw` `/settings` のカード「利用規約とプライバシー」で同意を撤回すると、全端末からログアウトする。
 - `auth-consent-again` 同意のない利用者がログインすると同意画面を出し、同意するまで `/api/v1` を403（`CONSENT_REQUIRED`）で止める。文書の版が上がったときも同じ。
+- `auth-two-factor` `/settings` のカード「2段階認証」で、現在のパスワードを入れて設定キーと回復コード10個を出し、認証アプリの6桁のコードで有効にする。有効な人はログインのときパスワードのあとに6桁コード（または回復コード）を求められ、コードを確かめるまで Session Cookie は出ない。無効にするとほかの端末はログアウトする。
 - `auth-theme` ログイン前の画面にも保存したテーマ（なければ system）を当て、ログインの前後で配色を変えない。
+- `auth-signed-out-quiet` 未ログインで画面を開いても、ログイン状態の確認（`GET /api/auth/get-session`）は 200 `signed_out` を返し、コンソールエラーと 400 以上の応答を出さない。
 
 ## How to get to it (user POV)
 
@@ -38,16 +40,19 @@ Preconditions:
 
 - **登録と未確認拒否。** `node scripts/verify-app.mjs run auth-register-unverified`。`register › ボタン「確認待ちアカウントを作成」`で登録API 202、`role=status` に「登録を受け付けました」。続く `login › ボタン「ログイン」`で403、`role=alert` が出て、名前に `session` を含む Cookie が0件。
 - **ログイン済みの登録画面。** `seed-user --verified` のあと `node scripts/verify-app.mjs run auth-register-signed-in`。`/register` に小見出し「ログイン中」と見出し「（お名前）さん」・メールアドレスが出て、見出し「アカウントを作成」とボタン「確認待ちアカウントを作成」は0件。リンク「ホームへ進む」で `/` の「おかえりなさい。」を開く。
-- **確認済みログイン。** `seed-user --verified` のあと `node scripts/verify-app.mjs run home-signed-in`。ログインAPI 200、`/login` に「SIGNED IN」が出る。
+- **確認済みログイン。** `seed-user --verified` のあと `node scripts/verify-app.mjs run home-signed-in`。ログインAPI 200、`/login` に「ログイン中」が出る。
 - **メール確認。** `node scripts/verify-app.mjs launch --synthetic` のあと `node scripts/verify-app.mjs run auth-verify-email`。`register › ボタン「確認待ちアカウントを作成」`で202。受信箱の確認リンクで `verify-email › ボタン「メールアドレスを確認する」`を押すと200、`role=status` に「確認が完了しました」、Session Cookie は0件。同じTokenの再利用は4xx。続く `login › ボタン「ログイン」`で200。
 - **規約同意と撤回。** `node scripts/verify-app.mjs launch --synthetic` のあと `node scripts/verify-app.mjs run auth-consent`。チェック「利用規約とプライバシーポリシーに同意します」は未選択で始まり、同意して登録すると202。`/settings` のカードに2件の「…に同意」が出る。「同意を撤回」→「撤回してログアウト」で撤回API 200、`role=status` に「同意を撤回したため、ログアウトしました。」、Session Cookie は0件。再ログインで見出し「利用規約とプライバシーポリシーへの同意」が出て `/api/v1/features` は403。「同意して続ける」のあと200に戻る。
+- **2段階認証。** `node scripts/verify-app.mjs run auth-two-factor`。利用者は自分で seed する。カード「2段階認証」は「無効」で始まり、パスワードを入れて「2段階認証を設定する」で設定キー（base32）と回復コード10個とリンク「この端末の認証アプリで開く」（otpauth）が出る。違うコードは `role=alert`、正しいコードで `role=status` に「2段階認証を有効にしました」。ログアウトして `login` すると見出し「2段階認証」が出て Session Cookie は0件。正しいコードか回復コードで「ログイン中」。最後に無効にする。
 - **ログイン前のテーマ。** `seed-user --verified` のあと `node scripts/verify-app.mjs run theme-signed-out`。OS ダーク・テーマ system で `/login`・`/register`・`/verify-email`・`/legal/terms` の `--app-bg` が `#251F1C`、ログイン後のホームも同じ。`/settings` で「ライト」を選ぶとその場と OS ダークの `/register` が `#FAF8F5`、OS ライトで「ダーク」を選ぶと `/legal/privacy` が `#251F1C`。
+- **未ログインの静かさ。** `node scripts/verify-app.mjs run auth-signed-out-quiet`。利用者は自分で seed する。未ログインで `/login`・`/register`・`/verify-email`・`/legal/terms`・`/`・`/ai/mail`・`/settings` を開き、各画面の `get-session`（`/verify-email` と `/legal/terms` は呼ばない）が 200 `{"status":"signed_out"}`、ログイン後は 200 `authenticated`。ログアウト後のホームまで通して、コンソールエラーと 400 以上の応答が 0 件。
 - **不正なメール。** シナリオは未作成。`/register` で `getByLabel("メールアドレス")` に `invalid-email` を入れて送信すると、`role=alert` が「メールアドレスの形式を確認してください。」になり、`role=status` は0件。
 
 ## Gotchas
 
 - ログインに成功しても `/login` から自動では移動しない。ホームへはリンク「minori」で進む。
 - 未確認ログインの403はブラウザのコンソールに「Failed to load resource」として出る。コンソールエラー件数だけで失敗と判断しない。
+- `get-session` が 401 を返すのは、サーバーの期限検査（14日 idle・30日絶対）か停止の検出に当たった要求だけで、そのとき Cookie を消す。
 - メール確認は通常の `launch`（配送 `unavailable`）では完了できない。`--synthetic` のrunだけが受信箱に確認リンクを書く。`seed-user --verified` はローカルD1を直接更新する前提データであり、`auth-verify-email` の証跡にしない。
 - 確認リンクのTokenは1回だけ使える。シナリオを途中からやり直すときは新しい利用者で登録する。証跡のURLではTokenを `redacted` に置き換える。
 - 同意のチェックを外したまま送信すると、`role=alert` に「利用規約とプライバシーポリシーの最新版に同意してください。」が出て、登録APIは呼ばれない。登録のシナリオでは送信前にチェックする。

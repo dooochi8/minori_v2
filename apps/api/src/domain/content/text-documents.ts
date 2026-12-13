@@ -1,15 +1,19 @@
 import {
+  TEXT_FEATURE_IDS,
   decodeTextDraft,
   isTextFeatureId,
   type TextDocument,
   type TextFeatureId,
   type TextShare,
+  type TextShareAuthor,
   type TextShareVisibility,
   type TextVersion,
+  type Artifact,
 } from "@minori/contracts";
 
 import { readAiAuthorizationSnapshot, type AiAuthorizationSnapshot } from "../ai/authorization.js";
 import { authorizationGuardStatement } from "../ai/persistence-private.js";
+import { settledRun } from "../ai/readable-run.js";
 import { advanceDueConversationRetentionThenRead } from "../retention/conversation-retention.js";
 import { liveConversationRow, retentionDaysStillEffective } from "../retention/visibility.js";
 
@@ -57,19 +61,44 @@ function textVersionFromRow(row: unknown): TextVersion | null {
   if (typeof version !== "number" || typeof text !== "string" || typeof savedAt !== "string") return null;
   return { version, text, saved_at: savedAt };
 }
+const TEXT_FEATURE_SQL = TEXT_FEATURE_IDS.map((id) => `'${id}'`).join(", ");
+function artifactOrganizationFromRow(row: unknown): string | null {
+  if (typeof row !== "object" || row === null || !("organization_id" in row) || typeof row.organization_id !== "string") return null;
+  return row.organization_id;
+}
+function artifactFromRow(row: unknown): Artifact | null {
+  if (typeof row !== "object" || row === null || !("id" in row) || !("organization_id" in row) || !("kind" in row) ||
+    !("content" in row) || !("file_id" in row) || !("feature_id" in row)) return null;
+  const { id, organization_id: organizationId, kind, content, file_id: fileId, feature_id: featureId } = row;
+  if (typeof id !== "string" || typeof organizationId !== "string") return null;
+  if (kind === "image" && content === null && typeof fileId === "string") return { id, organization_id: organizationId, kind, content, file_id: fileId };
+  if (kind !== "text" || fileId !== null || typeof content !== "string" || !isTextFeatureId(featureId) || decodeTextDraft(featureId, content) === null) return null;
+  return { id, organization_id: organizationId, kind, content, file_id: fileId };
+}
+export interface ShareAuthorColumns {
+  readonly author_user_id: string | null;
+  readonly author_member_id: string;
+  readonly author_current_member_id: string | null;
+  readonly author_name: string | null;
+}
+export function shareAuthor(row: ShareAuthorColumns): TextShareAuthor {
+  const kind = row.author_user_id === null ? "deleted" : row.author_current_member_id === row.author_member_id ? "active" : "left";
+  return { kind, name: kind === "active" ? row.author_name : null };
+}
 function share(row: ShareRow, viewer: ShareViewer): TextShare {
   if (!isTextFeatureId(row.feature_id) || decodeTextDraft(row.feature_id, row.text) === null) fail(503, "CONTENT_UNAVAILABLE");
-  const kind = row.author_user_id === null ? "deleted" : row.author_current_member_id === row.author_member_id ? "active" : "left";
+  const author = shareAuthor(row);
+  const { kind } = author;
   return {
     id: row.id, organization_id: row.organization_id, feature_id: row.feature_id, visibility: row.visibility, status: row.status,
     content: row.status === "active" ? row.text : null, file_ids: [],
-    author_display: { kind, name: kind === "active" ? row.author_name : null },
+    author_display: author,
     viewer_is_author: row.status === "active" && kind === "active" && row.author_user_id === viewer.userId && row.author_member_id === viewer.memberId,
     created_at: row.created_at, retention_expires_at: row.retention_expires_at,
   };
 }
 
-const SHARE_SELECT = `SELECT s.*, author.name AS author_name,
+export const SHARE_SELECT = `SELECT s.*, author.name AS author_name,
   CASE WHEN author_state.status = 'active' THEN author_membership.id ELSE NULL END AS author_current_member_id
   FROM shared_artifacts s
   LEFT JOIN user author ON author.id = s.author_user_id
@@ -165,8 +194,7 @@ export class TextDocumentsRepository {
       FROM ai_run_results rr JOIN ai_runs r ON r.id = rr.run_id
       WHERE rr.result_reference = ? AND rr.user_id = ? AND r.user_id = rr.user_id
         AND r.organization_id = rr.organization_id AND r.result_reference = rr.result_reference
-        AND r.status = 'succeeded' AND r.settlement_status IN ('settled', 'reconciliation_pending')
-        AND ${liveConversationRow("rr", "?")} LIMIT 2`).bind(artifactId, this.principal.userId, this.now).all<SourceRow>();
+        AND ${settledRun("r")} AND ${liveConversationRow("rr", "?")} LIMIT 2`).bind(artifactId, this.principal.userId, this.now).all<SourceRow>();
     const [row] = rows.results;
     if (rows.results.length !== 1 || row === undefined) {
       const image = await this.database.prepare("SELECT organization_id FROM artifacts WHERE id = ? AND user_id = ? AND retention_expires_at > ?")
@@ -177,6 +205,38 @@ export class TextDocumentsRepository {
     if (!isTextFeatureId(row.feature_id)) fail(400, "TEXT_FEATURE_REQUIRED");
     if (decodeTextDraft(row.feature_id, row.text) === null) fail(503, "CONTENT_UNAVAILABLE");
     return row;
+  }
+
+  private ownedArtifactStatement(artifactId: string, userId: string): D1PreparedStatement {
+    return this.database.prepare(`SELECT rr.result_reference AS id, rr.organization_id, 'text' AS kind, rr.content, NULL AS file_id, r.feature_id
+      FROM ai_run_results rr JOIN ai_runs r ON r.id = rr.run_id
+      WHERE rr.result_reference = ?1 AND rr.user_id = ?2 AND rr.organization_id = ?3 AND r.user_id = rr.user_id
+        AND r.organization_id = rr.organization_id AND r.result_reference = rr.result_reference
+        AND r.feature_id IN (${TEXT_FEATURE_SQL}) AND ${settledRun("r")} AND ${liveConversationRow("rr", "?4")}
+      UNION ALL
+      SELECT ar.id, ar.organization_id, 'image' AS kind, NULL AS content, ar.file_id, r.feature_id
+      FROM artifacts ar JOIN ai_runs r ON r.id = ar.run_id
+      JOIN private_files pf ON pf.id = ar.file_id AND pf.organization_id = ar.organization_id AND pf.owner_user_id = ar.user_id
+      WHERE ar.id = ?1 AND ar.user_id = ?2 AND ar.organization_id = ?3 AND ar.kind = 'image' AND ar.content_type = 'image/png'
+        AND r.user_id = ar.user_id AND r.organization_id = ar.organization_id AND r.result_reference = ar.id AND ${settledRun("r")}
+        AND ar.retention_expires_at > ?4 AND pf.status = 'ready' AND pf.retention_expires_at_ms > ?5
+      LIMIT 2`).bind(artifactId, userId, this.selectedOrganizationId, this.now, this.nowEpochMs);
+  }
+
+  async getArtifact(artifactId: string): Promise<Artifact> {
+    const located = await this.ownedArtifactStatement(artifactId, this.principal.userId).all();
+    const [candidate] = located.results;
+    if (located.results.length !== 1) fail(404, "CONTENT_NOT_FOUND");
+    const organizationId = artifactOrganizationFromRow(candidate);
+    if (organizationId === null) fail(503, "CONTENT_UNAVAILABLE");
+    const auth = await this.authorization(organizationId);
+    const [guarded] = await this.protectedBatch(auth, [this.ownedArtifactStatement(artifactId, auth.userId)]);
+    if (guarded === undefined) fail(503, "CONTENT_UNAVAILABLE");
+    const [row] = guarded.results;
+    if (guarded.results.length !== 1) fail(404, "CONTENT_NOT_FOUND");
+    const artifact = artifactFromRow(row);
+    if (artifact === null) fail(503, "CONTENT_UNAVAILABLE");
+    return artifact;
   }
 
   private async ownedDraft(draftId: string): Promise<DraftRow> {
@@ -200,8 +260,8 @@ export class TextDocumentsRepository {
         .bind(source.run_id, auth.userId).first<DraftRow>();
       const sourceGuard = this.assertion(`EXISTS (SELECT 1 FROM ai_run_results rr JOIN ai_runs r ON r.id = rr.run_id
         WHERE rr.run_id = ? AND rr.organization_id = ? AND rr.user_id = ? AND rr.result_reference = ?
-        AND rr.retention_expires_at = ? AND ${liveConversationRow("rr", "?")} AND r.status = 'succeeded' AND r.result_reference = rr.result_reference
-        AND r.settlement_status IN ('settled', 'reconciliation_pending'))`, [source.run_id, auth.organizationId, auth.userId, artifactId, source.retention_expires_at, this.now]);
+        AND rr.retention_expires_at = ? AND ${liveConversationRow("rr", "?")} AND r.result_reference = rr.result_reference
+        AND ${settledRun("r")})`, [source.run_id, auth.organizationId, auth.userId, artifactId, source.retention_expires_at, this.now]);
       if (existing) {
         const stable = this.assertion(`EXISTS (SELECT 1 FROM drafts WHERE id = ? AND revision = ? AND ${liveConversationRow("drafts", "?")})`, [existing.id, existing.revision, this.now]);
         return { statements: [...sourceGuard, ...stable], reply: { status: 201, body: document(existing) } };

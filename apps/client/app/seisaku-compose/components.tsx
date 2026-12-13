@@ -6,8 +6,7 @@ import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import { useUnmount } from "../platform/use-unmount.js";
 import { useLocation } from "react-router";
 
-import { TEXT_FIELD_LABELS } from "../text-result/model";
-import { parseSeisakuInput, seisakuInputToWire, SEISAKU_OUTPUT_FIELDS, type SeisakuOutputField } from "@minori/contracts";
+import { TEXT_FIELD_LABELS, TEXT_SINGLE_LINE_INPUT_FIELDS, parseSeisakuInput, seisakuInputToWire, SEISAKU_OUTPUT_FIELDS, type SeisakuOutputField } from "@minori/contracts";
 
 import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
@@ -297,7 +296,6 @@ export function SeisakuComposeForm({
         <section className="seisaku-compose-card seisaku-compose-card--inputs" aria-labelledby="seisaku-input-title">
           <div className="seisaku-compose-card__heading">
             <div>
-              <p className="step-label">SEISAKU</p>
               <h2 id="seisaku-input-title">製作の材料を入力</h2>
             </div>
             <span className="seisaku-compose-badge">下書き</span>
@@ -372,7 +370,6 @@ export function SeisakuComposeForm({
           <section className="seisaku-compose-card" aria-labelledby="seisaku-privacy-title">
             <div className="seisaku-compose-card__heading">
               <div>
-                <p className="step-label">PRIVACY</p>
                 <h2 id="seisaku-privacy-title">個人情報の確認</h2>
               </div>
             </div>
@@ -426,14 +423,13 @@ export function SeisakuComposeForm({
         ) : null}
 
         {target !== null ? (
-          <fieldset className="shared-form seisaku-persistent-editor" disabled={generation.busy || launching}>
+          <fieldset className="text-draft-editor-frame" disabled={generation.busy || launching}>
             <PersistentTextEditor target={target} {...(initialDraft === undefined ? {} : { initialDraft })} onChange={editorChanged} copyFields={SEISAKU_OUTPUT_FIELDS} onUnauthorized={onUnauthorized} />
           </fieldset>
         ) : generation.runId === null ? (
         <section className="seisaku-compose-card" aria-labelledby="seisaku-edit-title">
           <div className="seisaku-compose-card__heading">
             <div>
-              <p className="step-label">DRAFT</p>
               <h2 id="seisaku-edit-title">レシピを編集</h2>
             </div>
             <span className="seisaku-compose-badge">下書き</span>
@@ -447,7 +443,7 @@ export function SeisakuComposeForm({
                   {TEXT_FIELD_LABELS.seisaku[field]}をコピー
                 </button>
               </div>
-              {field === "duration" || field === "title" ? (
+              {TEXT_SINGLE_LINE_INPUT_FIELDS.seisaku.includes(field) ? (
                 <input
                   id={`seisaku-${field}`}
                   type="text"
@@ -480,7 +476,6 @@ export function SeisakuComposeForm({
         {target === null && generation.runId !== null && handoff.kind === "accepted" && handoff.value !== null && handoff.receipt.target.runId === generation.runId ? <p className="seisaku-compose-privacy" role="status">編集内容はこの画面で保持しています。次の生成に引き継ぎます。未保存の内容は、再読み込みすると失われます。</p> : null}
         <section className="seisaku-compose-submit-card" aria-labelledby="seisaku-generate-title">
           <div>
-            <p className="step-label">GENERATION</p>
             <h2 id="seisaku-generate-title">製作レシピの生成</h2>
             <p id="seisaku-generation-note">確認した素材・対象年齢・季節を送信します。再生成時は現在の編集内容を新しい下書きへ引き継ぎます。AIの原文は別に確認できます。</p>
             {view.kind === "draft" && !editorIdle ? <p role="status">保存済みの編集を確認してから再生成できます。下書きを取得できない場合は「保存内容を再読込」を押してください。</p> : null}

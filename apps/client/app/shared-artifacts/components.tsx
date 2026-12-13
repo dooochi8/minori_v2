@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import type { ActiveTextShare } from "@minori/contracts";
 
 import { AiResultMessage, CHOOSE_AI_APP_ACTION, featureLabel } from "../ai-results/components";
 import { TextResultBody, TextResultSections } from "../text-result/components";
-import type { TextResultView } from "../text-result/model";
+import type { TextResultView } from "@minori/contracts";
 
 import {
   formatSharedAt,
@@ -16,12 +16,13 @@ import {
   type SharedArtifactError,
   type SharedArtifactRevokeError,
 } from "./model";
+import { BackLink } from "../back-link";
 
 type SharedArtifactSubject = "list" | "detail";
 
 const UNREACHABLE_COPY = { title: "園の共有に接続できません", hint: "接続を確認して、もう一度お試しください。" };
 const UNREADABLE_COPY = { title: "園の共有を表示できません", hint: "接続を確認して、もう一度お試しください。" };
-const EXPIRED_COPY = { title: "Sessionの有効期限が切れています", hint: "再度ログインすると確認できます。" };
+const EXPIRED_COPY = { title: "ログインの有効期限が切れています", hint: "再度ログインすると確認できます。" };
 const LIST_DENIED_COPY = { title: "この園の共有を表示する権限がありません", hint: "現在所属している園の共有だけを表示できます。" };
 
 const ERROR_COPY: { readonly [Subject in SharedArtifactSubject]: { readonly [Reason in SharedArtifactError]: { readonly title: string; readonly hint: string } } } = {
@@ -132,7 +133,7 @@ function CopyActions({ view }: { readonly view: Extract<TextResultView, { kind: 
 
 function revokeErrorMessage(reason: SharedArtifactRevokeError): string {
   switch (reason) {
-    case "unauthorized": return "Sessionの有効期限が切れています。再度ログインしてください。";
+    case "unauthorized": return "ログインの有効期限が切れています。再度ログインしてください。";
     case "forbidden":
     case "not_found": return "この共有は解除できません。すでに解除されたか、解除の権限がありません。";
     case "conflict":
@@ -171,6 +172,22 @@ function RevokeControl({
   );
 }
 
+export function SharedArtifactHeading({
+  title,
+  children,
+}: {
+  readonly title: string;
+  readonly children?: ReactNode;
+}) {
+  return (
+    <header className="ai-results-detail__heading">
+      <BackLink destination="園の共有" />
+      <h1>{title}</h1>
+      {children}
+    </header>
+  );
+}
+
 export function SharedArtifactDetail({
   share,
   revoking,
@@ -185,20 +202,16 @@ export function SharedArtifactDetail({
   const view = sharedArtifactView(share);
   return (
     <>
-      <header className="ai-results-detail__heading">
-        <Link className="ai-results-back" to="/shared">← 園の共有へ戻る</Link>
-        <p className="eyebrow">SHARED IN GARDEN</p>
-        <h1>{featureLabel(share.feature_id)}</h1>
+      <SharedArtifactHeading title={featureLabel(share.feature_id)}>
         <div className="ai-results-detail__status">
           <SharedArtifactMeta share={share} />
         </div>
         <p className="shared-artifacts-detail__date">
           共有日時 <time dateTime={share.created_at}>{formatSharedAt(share.created_at)}</time>
         </p>
-      </header>
+      </SharedArtifactHeading>
       <section className="ai-results-content" aria-labelledby="shared-artifact-content-title">
         <div className="ai-results-content__heading">
-          <p className="step-label">SHARED COPY</p>
           <h2 id="shared-artifact-content-title">共有された内容</h2>
         </div>
         {view.kind === "sections" ? (

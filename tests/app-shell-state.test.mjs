@@ -50,6 +50,11 @@ test("Session復元は認証済み、未認証、応答失敗、通信失敗を�
   );
 
   assert.deepEqual(
+    await restoreSession(async () => new Response(JSON.stringify({ status: "signed_out" }), { status: 200 })),
+    { kind: "signed_out" },
+  );
+
+  assert.deepEqual(
     await restoreSession(async () => new Response("{}", { status: 401 })),
     { kind: "signed_out" },
   );
@@ -58,7 +63,7 @@ test("Session復元は認証済み、未認証、応答失敗、通信失敗を�
     await restoreSession(async () => new Response("{}", { status: 503 })),
     {
       kind: "error",
-      message: "Sessionを確認できませんでした。接続を確認して再度お試しください。",
+      message: "ログイン状態を確認できませんでした。接続を確認して再度お試しください。",
     },
   );
 
@@ -68,7 +73,7 @@ test("Session復元は認証済み、未認証、応答失敗、通信失敗を�
     }),
     {
       kind: "error",
-      message: "Sessionを確認できませんでした。接続を確認して再度お試しください。",
+      message: "ログイン状態を確認できませんでした。接続を確認して再度お試しください。",
     },
   );
 });
@@ -78,7 +83,7 @@ test("不正な200応答を認証済みとして扱わない", async () => {
     await restoreSession(async () => new Response(JSON.stringify({ status: "authenticated" }), { status: 200 })),
     {
       kind: "error",
-      message: "Sessionを確認できませんでした。接続を確認して再度お試しください。",
+      message: "ログイン状態を確認できませんでした。接続を確認して再度お試しください。",
     },
   );
 });
@@ -91,7 +96,7 @@ test("不変user.idのないSession応答は認証済みとして扱わない", 
     }), { status: 200 })),
     {
       kind: "error",
-      message: "Sessionを確認できませんでした。接続を確認して再度お試しください。",
+      message: "ログイン状態を確認できませんでした。接続を確認して再度お試しください。",
     },
   );
 });
@@ -318,6 +323,7 @@ test("AI Appの入口はカタログのhrefだけで、未接続の機能はhref
       ["illust", "/ai/illust"],
       ["unlimited", null],
       ["youroku", "/ai/youroku"],
+      ["geki", null],
     ],
   );
 });
@@ -331,7 +337,7 @@ const homeRoute = await readFile(
   "utf8",
 );
 
-test("ホームの機能名は機能カタログの6名と一致し、説明文は古い機能名を含まない限り残す", () => {
+test("ホームの機能名は機能カタログの7名と一致し、説明文は古い機能名を含まない限り残す", () => {
   assert.deepEqual(
     AI_APPS.map((app) => [app.id, app.name]),
     CORE6_FEATURES.map((feature) => [feature.id, feature.name]),
@@ -345,10 +351,11 @@ test("ホームの機能名は機能カタログの6名と一致し、説明文�
       ["illust", "イラスト", "保育で使えるオリジナル画像を作ります。"],
       ["unlimited", "minori AI", "日々の相談や調べものを支えます。"],
       ["youroku", "指導要録", "記録をもとに文案と校正結果を作ります。"],
+      ["geki", "劇脚本メーカー", "人数と学年に合わせた劇の台本を作ります。"],
     ],
   );
   assert.match(homeRoute, /<h3>\{app\.name\}<\/h3>/u);
-  assert.doesNotMatch(appShellModel, /メール作成|製作アイデア|メール返信|製作レシピ|指導要録|minori AI/u);
+  assert.doesNotMatch(appShellModel, /メール作成|製作アイデア|メール返信|製作レシピ|指導要録|minori AI|劇脚本メーカー/u);
   assert.doesNotMatch(homeRoute, /メール作成|製作アイデア/u);
 });
 

@@ -8,9 +8,9 @@
 
 - `node scripts/verify-app.mjs launch` で起動し、`doctor` がすべて OK。ほかの人や別runのインスタンスは操作しない。
 - ローカルD1/R2はrun専用の使い捨て。メール配送は `unavailable`、実Provider・実費・remote環境には接続しない。
-- メール確認・招待の受け入れ・AI実行の成功は `launch --synthetic` で起動したrunで確かめる。確認メールと招待はrun専用のローカル受信箱（D1の `verify_app_outbox`）に書かれ、シナリオの `outbox(種類, 宛先)` で読む。合成Providerで実行できるのは `mail`・`seisaku`・`youroku` で、画像の App（`nurie`・`illust`）と renraku は実行できない。外部への送信・実費は発生しない。
+- メール確認・招待の受け入れ・AI実行の成功は `launch --synthetic` で起動したrunで確かめる。確認メールと招待はrun専用のローカル受信箱（D1の `verify_app_outbox`）に書かれ、シナリオの `outbox(種類, 宛先)` で読む。合成Providerで実行できるのは `mail`・`seisaku`・`youroku`・`geki`・`nurie`・`illust` で、画像は合成の Gemini 応答（白い PNG）を R2 に保存する。renraku は実行できない。外部への送信・実費は発生しない。
 - 確認済みの利用者と園は `seed-user --verified --garden <園名> --role <owner|admin|member>` で作る。これは前提データで、登録やメール確認の証跡にしない。
-- シナリオの中でも、`seed({ verified, garden, role })` で利用者を、`joinGarden(利用者, { garden, role })` でその利用者の別の園を作れる。run の既定の利用者（`account()` が返す人）には加えないので、ほかのシナリオに影響しない。同じ園に2人目を入れるときは `addMember(利用者, 園, 役割)` を使う（園は `seed` の戻り値の `garden`）。
+- シナリオの中でも、`seed({ verified, garden, role })` で利用者を、`joinGarden(利用者, { garden, role })` でその利用者の別の園を作れる。run の既定の利用者（`account()` が返す人）には加えないので、ほかのシナリオに影響しない。同じ園に2人目を入れるときは `addMember(利用者, 園, 役割)` を使う（園は `seed` の戻り値の `garden`）。運営画面の検証では `grantOperator(利用者)` でその利用者を運営者表に入れる。
 
 ## 操作の約束
 
@@ -38,11 +38,12 @@
 
 - [認証](./auth.md) 登録、未確認の拒否、ログイン、ログアウト、メール確認、規約同意と撤回。
 - [ホームとアプリの枠](./home-shell.md) ホーム、園の選択、AI Appカード、ナビゲーション。
-- [園の管理と招待](./garden-admin.md) メンバー、招待の送信・再送・取消・受け入れ。
+- [園の管理と招待](./garden-admin.md) メンバー、招待の送信・再送・取消・受け入れ、データの書き出し。
 - [AI App の入力画面](./ai-compose.md) Core 6 の入力・確認・編集。
 - [AI結果](./ai-results.md) 履歴、絞り込み、詳細。
 - [園の共有](./shared-artifacts.md) 共有物の一覧、公開範囲、詳細とコピー、作成者の解除。
 - [設定と利用状況](./settings-usage.md) プロフィール、テーマ、ログアウト、当月の利用状況、会話の保持期間の変更。
+- [運営画面](./ops-console.md) 運営者だけが見る園・ユーザーと所属・推定原価・エラー分類・監査ログ。運営者以外には404。
 
 ## シナリオ
 
@@ -53,17 +54,23 @@
 | `auth-register-unverified` | auth | なし | 同意なしの登録を拒否、同意して登録202、未確認ログイン403、Session Cookie 0件 |
 | `auth-register-signed-in` | auth | 確認済み | ログイン済みの `/register` で小見出し「ログイン中」と見出し「（お名前）さん」、登録フォーム0件、ログアウトは「ログイン画面」へ案内、「ホームへ進む」で home |
 | `auth-consent` | auth | `--synthetic` | 同意チェックは未選択で始まる、同意して登録202、設定に同意2件、撤回でログアウトし Cookie 0件、再ログインで同意画面と `/api/v1` 403、同意後に200 |
+| `auth-two-factor` | auth | なし（シナリオが確認済みの利用者を作る） | 設定のカード「2段階認証」で再認証して設定キーと回復コード10個、違うコードは拒否・正しいコードで有効、ログインはパスワードのあと6桁コードを求めて Session Cookie 0件、正しいコード・回復コードで「ログイン中」、パスワードで無効にする |
 | `home-signed-in` | home-shell | 確認済み・園あり | ログイン200、ホームの園名、区画「画像の準備」から image-prep へ移って戻る、ナビで設定へ |
+| `home-favorites` | home-shell | 確認済み | カードの「お気に入り」で先頭にまとまり、準備中のAppもお気に入りにできてボタン「準備中」は押せないまま、キーボードの「前へ移動」で並べ替えてフォーカスが残る、保存の失敗で元の並びに戻して知らせフォーカスが残る、再読み込み後も並びを保つ、外すといつもの並びに戻り保存も空になる |
+| `back-link` | home-shell | なし（シナリオが園の owner を作る） | `mail`・`usage`・`image-prep`・`shared-form`・`run`・`shared-artifact` のライト・ダークで見出しの上に「← 〇〇へ戻る」が1つ、共通の部品・`--app-link` の色・同じ大きさ、文字の下端から次の要素まで 0.9rem±2px で画面間の差が1px以内、押せる範囲が高さ44px以上で次の要素にかぶらない、押すと戻り先（ホーム・設定・AI結果の一覧・園の共有）へ戻る |
 | `home-compact-garden` | home-shell | なし（シナリオが園1つの利用者を作る） | 320px と 1280px のホームで、園は見出しも切替もない1行（高さが2行未満）で出て、最初の AI App のカード名が最初の画面に入る。320px では告知「生成の準備中のAppがあります」を外して測る（告知が出ている状態の圧縮は HIRANO-600）。320px の mail でも園は1行 |
+| `launch-intro` | home-shell | なし（ログイン前の `/` で確かめる） | 初回の起動で A（演出の前にホームが見えるフレームがない、演出中は下の画面が inert、フォーカスは演出の枠）、60px の遅い引きは元に戻る、速い上スワイプで飛んで閉じて既読、同じ起動の再読み込みでは出ない、2回目の起動で C が操作なしで約1秒で閉じる（フォーカスは動かさない）、表示から400ms後の C の「スキップ」は 200ms のフェード、A の Escape・タップ・「スキップ」、押している間のマークと「スキップ」に全体の button の色と縮みが付かない、reduced-motion の C・A は光の広がりとマークの動きを止めて 200ms の切り替え、`/login` で起動したら出ない |
 | `unmatched-url` | home-shell | 確認済み | 未ログイン・ログイン後の一致しないURLで「ページが見つかりません」と「ホームへ戻る」、`/ai/unlimited` は準備中、利用者の情報を出さない |
 | `button-press` | home-shell | 確認済み | `login` のボタン「ログイン」と、ログイン後の `login` のリンク「ホームへ進む」（`primary-link`、`.session-entry` の外）を押している間だけ `scale(0.97)` になり離すと戻る。transform の動きはナビと同じ 120ms `cubic-bezier(0.23, 1, 0.32, 1)`（`not-found` の「ホームへ戻る」も同じ動き）。reduced-motion と無効なボタン（`home` の「準備中」を、`disabled` と `aria-disabled="true"` の両方・`disabled` だけ・`aria-disabled` だけにしたもの）は `:active` になっても縮まない |
 | `usage-empty` | settings-usage | 確認済み（シナリオが記録のない園の owner を作る） | 設定から利用状況へ進み、APIは200で記録なし、「この園では今月まだ AI App が使われていません」と説明を出し、クレジットの見出しや金額の欄を出さない、「AI App を選ぶ」でホームへ進む |
+| `usage-recorded` | settings-usage | `--synthetic`・確認済み・園の owner | mail で1回生成してから利用状況を開き、APIで mail の原価が精算され合計が1円未満であることを確かめ、クレジットと原価の両方にホームと同じ「メール返信」を出す、`generation_credit` などの内部名と「単位:」を出さない、合成Providerの原価は「1 円未満」で小数の円を出さない |
 | `screens-smoke` | 全画面 | 確認済み・園あり | パラメータなしの全画面のタイトルが機能マップと一致 |
 | `layout-reflow` | 全画面 | 確認済み・園あり | パラメータなしの全画面が、320px（文字100%）、1280px・640px・320px（文字200%）で横にはみ出さない。文字の大きさはブラウザの既定の文字サイズ（CDP `Page.setFontSizes`）で変える |
 | `safe-area` | ログイン前の4画面・home・settings・mail | 確認済み・園あり | CDP `Emulation.setSafeAreaInsetsOverride` で iPhone 17 Pro の縦（402×874、上 62px・下 34px）と横（874×402、左右 62px・下 21px）をかけ、リンク・ボタン・入力・見出し・本文・画像が上と左右のセーフエリアに、固定表示（下部ナビ）が下のセーフエリアに入らない。「本文へ移動」はフォーカス前は画面の外、フォーカス後は上のセーフエリアの下に出る。mail で入力したままナビ「ホーム」を押した確認ダイアログも四方のセーフエリアの内側に出る。境界は 0.5px まで許す |
 | `heading-line-break` | 全画面 | 確認済み・園あり | ログイン前の画面（ログイン・登録・メール確認・利用規約・プライバシーポリシー・一致しないURL）、パラメータなしの全画面、`/ai/unlimited` の h1・h2・h3 を幅 1280px・768px・320px で開き、そのままと `word-break: auto-phrase` なしの2通りで、1文字だけの行と行頭禁則（「ー」・小書きかな・句読点・閉じ括弧）がない。同意画面と招待の見出しは対象外 |
 | `heading-phrase-breaks` | 大きな見出しのある画面 | 確認済み・園あり | 大きな見出し（login・register・verify-email・legal・home・AI App の入力画面・image-prep・shared-form）が、幅 1280・768・320px で `PhraseText` の文節の区切りだけで折れる。iOS と同じ条件にするため `word-break: auto-phrase` を外して測る。legal は見出しが文書名と同じことも確かめる |
 | `theme-signed-out` | auth | 確認済み | OS ダーク・テーマ system でログイン前の4画面とログイン後のホームが同じ暗い配色、設定の「ライト」「ダーク」がその場と OS と逆のログイン前画面に効く |
+| `auth-signed-out-quiet` | auth | なし（シナリオが確認済みの利用者を作る） | 未ログインで `/login`・`/register`・`/verify-email`・`/legal/terms`・`/`・`/ai/mail`・`/settings` を開くたびに `get-session` が 200 `signed_out` で、コンソールエラーと 400 以上の応答が通して 0 件、ログイン後は `authenticated`、ログアウト後のホームも 0 件 |
 | `auth-verify-email` | auth | `--synthetic` | 登録202、受信箱の確認リンクで確認200、確認だけでは Cookie なし、再利用は拒否、確認後ログイン200 |
 | `garden-invitation-manage` | garden-admin | `--synthetic`、確認済み owner・園あり | 送信直後の再送は拒否、取消の確認ダイアログの中止と確定、間隔後の再送で新しいリンク、古いリンクは拒否・新しいリンクで受け入れ、member には管理画面を見せない（約80秒） |
 | `garden-owner-transfer` | garden-admin | `--synthetic`（シナリオが owner と園を作る） | 最後の owner の降格・退会は画面で理由つきで止まりAPIも403、招待した職員を owner に昇格（確認ダイアログの中止と確定）、自分を admin に降格して一覧と所属する園を読み込み直す、admin には owner の選択肢を出さない、移譲先が最後の owner として止まる |
@@ -72,16 +79,22 @@
 | `ai-mail-order` | ai-compose | 確認済み・園あり（`--synthetic` なら生成ありも） | 手動の編集欄は最初は閉じていて「件名と本文を自分で書く」がある、確認のすぐ下に「返信文面の生成」、生成なしの run では準備中の説明と押せない生成ボタン・開いた手動の編集欄が生成の下に出て、内容がある間は閉じられない、`--synthetic` では生成の下に「生成した返信文面」とその下に下書きの編集が並ぶ |
 | `ai-seisaku-regenerate` | ai-compose | `--synthetic`、確認済み・園あり | 生成前のタイトルを下書きへ引き継ぐ、合成Providerの原文、下書きのタイトルを編集して自動保存、再生成で新しい run の下書きに編集を引き継ぐ、「園内に共有」の確認欄と最新の run の結果本文を9項目の見出しで表示しJSONや内部IDを出さない（共有は解除して終える） |
 | `ai-youroku-regenerate` | ai-compose | `--synthetic`、確認済み・園あり | 引き継ぎを選んだ生成で生成前の文案を下書きへ、合成Providerの元AI出力、編集して自動保存、引き継いだ再生成で編集を保持、引き継がない再生成で生成した文案、「園内に共有」の確認欄と最新の run の結果本文を3項目の見出しで表示しJSONや内部IDを出さない（共有は解除して終える） |
+| `ai-geki-generate` | ai-compose | `--synthetic`、確認済み・園あり | 学年・人数6・長さ・テーマを確認して生成、受付202、題名・配役一覧（3役）・2つの場面を項目ごとに表示し配役の注意なし、題名の編集と「役を足す」で役を足すと人数の不一致と出番のない役の注意、ナビ「ホーム」で破棄の確認と「編集を続ける」で編集が残る、再生成で新しい run の下書きに置き換わる |
+| `ai-image-generate` | ai-compose | `--synthetic`（または nurie・illust を合成Providerで公開した `--ai-env`）、確認済み・園あり | nurie・illust とも入力→確認で生成ボタンが押せる、受付202、保存した画像を 1024×1024 で表示、「PNGをダウンロード」で PNG を保存、再生成は元の Run を親にした別の Run、`runs` に4件、`run` で画像を表示 |
 | `ai-mail-source-import` | ai-compose | `--synthetic`、確認済み・園あり | 生成した下書きの件名を編集して自動保存、`run` の「この結果を編集する」で mail に確認済みの元出力（下書きはまだ開かない、ナビ「AI結果」が選択中）、「← AI結果の詳細へ戻る」で元の `run` に戻る、「件名と本文の下書きを開く」で保存した編集のままの下書き（ナビ「ホーム」、「← ホームへ戻る」） |
 | `shared-form-choices` | ai-compose | なし（開発ビルドの画面なので `pnpm drive` の dev サーバで開く） | 幅 1280・320px で `/ai/shared-form` の合成結果の選択肢4つと、下書き後の「共有する範囲」の選択肢2つが、それぞれ1行で枠に収まり（画面も横にはみ出さない）、押せる高さが44px以上 |
 | `ai-compose-return` | ai-compose | 確認済み | 5つの入力画面でナビ「ホーム」が選択中、「← AI結果へ戻る」はなく、「← ホームへ戻る」でホームに戻る |
 | `ai-compose-first-field` | ai-compose | 確認済み・園あり | 5つの入力画面の見出しの下に、閉じた折りたたみの注意書きが1つ、幅 320×640 で園カードの高さを除くと最初の入力欄の上端がモバイルナビより上、mail の注意書きの要点を押すと詳細が開く |
 | `disabled-buttons` | ai-compose | 確認済み・園あり（`--synthetic` でも可） | ライトとダークで、`mail` の生成ボタン（生成なしの run では確認後の「返信文面を生成（準備中）」、`--synthetic` では確認前の「返信文面を生成」）と画像を選ぶ前の `image-prep` の「この園へアップロード」「選択を解除」、唯一の owner の `members` の「退会」、`home` の「準備中」（あれば）が、不透明な灰色の面と破線の輪郭で、押せる主ボタンと違う色、文字と面が4.5:1以上。ライトでは、押せる部品ボタン `mail` の「確認へ進む」は押している間 `scale(0.97)` になり、無効な `mail` の生成ボタンと `members` の「退会」は押しても縮まない |
 | `form-button-size` | ai-compose | 確認済み・園あり | 幅 1280・320px で、5つの入力画面の「確認へ進む」と生成ボタン、`mail` の「確認して続ける」、`shared-form` の「確認へ進む」「確認して続ける」が高さ48px以上（幅1280では208px以上、幅320では横幅いっぱい。値は `:root` の変数から読む）、副ボタン（`mail`「入力に戻る」「件名と本文を自分で書く」、`shared-form`「新しく作成」）は高さ44px以上の文字幅で主ボタンの最小幅まで広がらない |
+| `staff-navigation` | home-shell | なし（シナリオが同じ園の owner・admin・member を作る） | member のナビに「園の管理」がなく、設定に「利用状況を確認する」と「会話の保持期間」がない、admin はナビ「園の管理」と利用状況があり保持期間はない、owner は3つともある |
 | `garden-switch-leave` | home-shell | なし（シナリオが2つの園に所属する利用者を作る） | 「利用する園を選択」で園を切り替え、画面を移っても選んだ園のまま、member の園では管理画面を見せない、入力中の園の切替とナビ移動で確認ダイアログ、「編集を続ける」で入力と園はそのまま、破棄すると切り替わる・移動する |
 | `ai-mail-regenerate` | ai-compose | `--synthetic`、確認済み・園あり | 下書きの件名を編集して自動保存、「編集を引き継いで生成」で新しい run に編集を引き継ぐ、「以前の結果の編集へ戻る」で保存済み下書き、「新しい生成結果を使う」で生成した件名 |
 | `ai-runs-filter` | ai-results | `--synthetic`、確認済み・園あり | メールを1件生成、`runs` の条件なしの問い合わせは `limit` だけ、AI App「製作レシピ」でサーバーへ `feature` を送り0件の表示、「メール返信」と今日の開始日で実行が並ぶ、明日の開始日で0件、開始日が終了日より後なら問い合わせずに「期間を確認してください」、「絞り込みを解除」で条件なしに戻る |
-| `ai-run-detail-recovery` | ai-results | なし（シナリオが利用者と園を作る） | 園の指定なしの `run` は所属1園ならその園で問い合わせ（存在しない結果は404で「AI結果が見つかりません」、再取得ボタンなし）、所属していない園の指定で「この園のAI結果は表示できません」、所属2園で「どの園のAI結果か分かりません」、どの状態でも見出し「AI結果の詳細」と「← AI結果の一覧へ」で `runs` に戻る |
-| `shared-artifacts-visibility` | shared-artifacts | `--synthetic`（シナリオが同じ園の owner と member を作る） | owner の「管理者に共有」と member の「園内に共有」、member の一覧にはサーバーが園全員の1件だけを返す、owner には2件、詳細は件名・本文の見出しでJSONや内部ID・AI結果へのリンクを出さない、「件名をコピー」、owner は他人の共有を解除できない、member の解除で両者の一覧から消える |
+| `ai-run-detail-recovery` | ai-results | なし（シナリオが利用者と園を作る） | 園の指定なしの `run` は所属1園ならその園で問い合わせ（存在しない結果は404で「AI結果が見つかりません」、再取得ボタンなし）、所属していない園の指定で「この園のAI結果は表示できません」、所属2園で「どの園のAI結果か分かりません」、どの状態でも見出し「AI結果の詳細」と「← AI結果の一覧へ戻る」で `runs` に戻る |
+| `shared-artifacts-visibility` | shared-artifacts | `--synthetic`（シナリオが同じ園の owner と member を作る） | owner の「管理者に共有」と member の「園内に共有」、member の一覧にはサーバーが園全員の1件だけを返す、owner には2件、詳細は件名・本文の見出しでJSONや内部ID・AI結果へのリンクを出さない、「件名をコピー」、owner は他人の共有を解除できない、member の解除後も見出し「共有された成果物」と「← 園の共有へ戻る」が出て `shared` に戻れ、両者の一覧から消える |
 | `retention-change` | settings-usage | `--synthetic`（シナリオが同じ園の owner と member を作る） | owner が「会話の保持期間」で30日を選び「影響を確認する」→「この内容で変更を予約」で予約中の表示（現在は365日のまま）、member の設定には変更欄がなく `PATCH` は403、owner の「予約を取り消す」で取消 |
+| `data-export` | garden-admin | なし（シナリオが同じ園の owner・admin・member を作る） | member が `runs` の「自分の履歴を書き出す」で Markdown を保存（ファイル名と見出し）、owner が `members` の「園の管理データを書き出す」で JSON を保存（園名とメンバー3人）、admin には書き出しの欄がなく `POST /api/v1/exports` は403 |
+| `ops-overview` | ops-console | なし（シナリオが owner と運営者を作り、運営者は `grantOperator` で運営者表に入れる） | 未ログインと owner の `/ops` は「ページが見つかりません」で `GET /api/v1/ops/overview` は404、運営者は区域「園」「ユーザーと所属」・見出し「エラー分類」・区域「監査ログ」を見られ、「最新の情報を取得」で前回の閲覧の `ops.overview.view` が1行増える |
+| `ai-draft-editor-layout` | ai-compose | `--synthetic`（シナリオが自分の園の owner を作り、ほかのシナリオの履歴に生成を残さない） | mail・seisaku・youroku で生成した後、幅 1280・390・320px で「下書きの編集と保存」の左右と左の余白、見出し「下書き」の大きさが同じ画面の生成カード（「返信文面の生成」など）と揃い、各欄の「〇〇をコピー」と入力欄が6px以上離れ、操作ボタン（「版を保存」「コピー」「園内に共有」「管理者に共有」）同士はほかのカードのボタン列と同じ12px、件名・タイトル・時間の欄は短い値で高さ64px以下（1行）、長い値（改行入り）では欄が伸びて隠れない |
 | `ai-mail-privacy-hints` | ai-compose | 確認済み・園あり（`--synthetic` でも可） | 名前・電話番号・メールアドレスらしい入力で「確認へ進む」と、個人情報の確認に種類ごとの案内が伏せ字つきで出て（元の文字は見えない）、「確認して続ける」は押せる、確認の表示まで API への送信がない。日付・時刻・金額・年齢だけの入力では案内を出さず、今までの文言だけ |

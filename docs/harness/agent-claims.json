@@ -116,6 +116,11 @@
       "text": "- スキルの導入は、そのスキルの対話・評価・UI変更を開始する指示ではない。"
     },
     {
+      "id": "skill-name-precedence",
+      "class": "judgment",
+      "text": "- 同名のスキルは `.agents/skills`（pstack）を `.cursor/skills` より優先する。"
+    },
+    {
       "id": "proceed-without-reconfirming",
       "class": "judgment",
       "text": "- 依頼された実装・検証と、それに起因する修正まで進める。通常の実装判断やローカル検査の継続を再確認しない。結果を変える未確定の業務判断や未許可の不可逆操作だけ確認し、独立した作業は続ける。"
@@ -412,5 +417,5 @@
       "text": "- Domain docs: single-context（ルートの `GLOSSARY.md` と `docs/adr/`）。`docs/agents/domain.md`。"
     }
   ],
-  "maxBytes": 8100
+  "maxBytes": 8200
 }

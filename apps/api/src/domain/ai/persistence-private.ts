@@ -325,6 +325,24 @@ export function authorizationGuardStatement(
     );
 }
 
+export function roleGuardStatement(
+  database: D1Database,
+  guardId: string,
+  snapshot: AiAuthorizationSnapshot,
+  roles: readonly string[],
+): D1PreparedStatement {
+  return database
+    .prepare(
+      `INSERT INTO tenant_transaction_guards (id, assertion)
+       SELECT ?1, CASE WHEN EXISTS (
+         SELECT 1 FROM member
+          WHERE id = ?2 AND organization_id = ?3 AND user_id = ?4
+            AND role IN (SELECT value FROM json_each(?5))
+       ) THEN 1 ELSE 0 END`,
+    )
+    .bind(guardId, snapshot.memberId, snapshot.organizationId, snapshot.userId, JSON.stringify(roles));
+}
+
 export function isAuthorizationGuardFailure(error: unknown): boolean {
   return error instanceof Error && error.message.includes("tenant_transaction_guards");
 }
@@ -680,7 +698,7 @@ export function releaseCancelledDispatchStatements(
       .bind(input.now, input.run.id),
     database
       .prepare(
-        "INSERT INTO ai_run_events (id, run_id, sequence, type, status, payload_json, created_at) SELECT ?1, ?2, COALESCE(MAX(sequence), 0) + 1, 'cancelled', 'cancelled', '{}', ?3 FROM ai_run_events WHERE run_id = ?2",
+        "INSERT INTO ai_run_events (id, run_id, sequence, type, status, payload_json, created_at) SELECT ?1, ?2, next_sequence, 'cancelled', 'cancelled', '{}', ?3 FROM (SELECT COALESCE(MAX(sequence), 0) + 1 AS next_sequence FROM ai_run_events WHERE run_id = ?2) WHERE NOT EXISTS (SELECT 1 FROM ai_run_events WHERE run_id = ?2 AND type = 'cancelled')",
       )
       .bind(`${input.run.id}:event:${crypto.randomUUID()}`, input.run.id, input.now),
     database
@@ -899,7 +917,7 @@ export function finalizeDispatchStatements(
   statements.push(
     database
       .prepare(
-        "INSERT INTO ai_run_events (id, run_id, sequence, type, status, payload_json, created_at) SELECT ?1, ?2, COALESCE(MAX(sequence), 0) + 1, ?3, ?4, '{}', ?5 FROM ai_run_events WHERE run_id = ?2",
+        "INSERT INTO ai_run_events (id, run_id, sequence, type, status, payload_json, created_at) SELECT ?1, ?2, next_sequence, ?3, ?4, '{}', ?5 FROM (SELECT COALESCE(MAX(sequence), 0) + 1 AS next_sequence FROM ai_run_events WHERE run_id = ?2) WHERE ?3 != 'cancelled' OR NOT EXISTS (SELECT 1 FROM ai_run_events WHERE run_id = ?2 AND type = 'cancelled')",
       )
       .bind(`${input.run.id}:event:${crypto.randomUUID()}`, input.run.id, eventType, eventStatus, input.now),
   );

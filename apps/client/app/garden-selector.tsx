@@ -1,15 +1,7 @@
 import "./garden.css";
 
-import {
-  type GardenRole,
-  type GardenState,
-} from "./garden-model";
-
-const ROLE_LABELS: Record<GardenRole, string> = {
-  owner: "owner",
-  admin: "admin",
-  member: "member",
-};
+import { type GardenState } from "./garden-model";
+import { ROLE_LABELS } from "./role-labels";
 
 export interface GardenSelectorProps {
   readonly state: GardenState;
@@ -37,7 +29,7 @@ export function GardenSelector({ state, onSelect, onRetry }: GardenSelectorProps
     return (
       <section className="garden-panel garden-panel--compact" aria-label="所属する園">
         <p className="garden-panel__line">
-          <span>表示中の園</span>
+          <span className="garden-panel__label">表示中の園</span>
           <strong>{selectedGarden.name}</strong>
           <span>{ROLE_LABELS[selectedGarden.role]}</span>
         </p>
@@ -49,7 +41,6 @@ export function GardenSelector({ state, onSelect, onRetry }: GardenSelectorProps
     <section className="garden-panel" aria-labelledby="garden-panel-title">
       <div className="garden-panel__heading">
         <div>
-          <p className="step-label">YOUR GARDEN</p>
           <h2 id="garden-panel-title">所属する園</h2>
         </div>
       </div>
@@ -89,7 +80,7 @@ export function GardenSelector({ state, onSelect, onRetry }: GardenSelectorProps
           <div className="garden-panel__selected" aria-live="polite">
             <div>
               <strong>{selectedGarden?.name ?? "園を選択してください"}</strong>
-              <span>{ROLE_LABELS[selectedGarden?.role ?? "member"]}</span>
+              {selectedGarden ? <span>{ROLE_LABELS[selectedGarden.role]}</span> : null}
             </div>
             <small>表示中の園</small>
           </div>

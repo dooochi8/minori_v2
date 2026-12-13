@@ -12,7 +12,14 @@ HIRANO-386では、Better Auth `1.7.5`のメール＋パスワード登録をClo
 
 ## メール配送
 
-実メールproviderは未設定である。通常runtimeには`sendVerificationEmail`を渡さず、画面は確認メールを「送信済み」と表示しない。再送入口は`503 EMAIL_DELIVERY_UNAVAILABLE`を返す。
+実メールproviderはResend（無料枠、2026-12-09 JST本人決定、HIRANO-624）。Workerの`AUTH_EMAIL_DELIVERY`で切り替える。
+
+- `unavailable`（リポジトリの既定）: `sendVerificationEmail`を渡さない。画面は確認メールを「送信済み」と表示せず、再送入口は`503 EMAIL_DELIVERY_UNAVAILABLE`を返す。
+- `resend`: `apps/api/src/resend-email.ts`が`https://api.resend.com/emails`へ1通ずつ送る。API keyはWorker Secret `RESEND_API_KEY`、送信元はvar `AUTH_EMAIL_FROM`。登録応答は`emailDelivery: "email"`になる。keyか送信元が欠けていれば、宛先に関係なく`unavailable`と同じ動きにする（画面は送信済みと表示しない）。
+- `unavailable`・`resend`以外の値は`scripts/cloudflare-dev.mjs`の検査でdeploy前に止める。Worker側でも`unavailable`として扱う。
+- Resendが2xx以外を返す、通信に失敗する、10秒で応答しないときは送信失敗として扱い、確認リンクを有効にしない。登録は汎用の`202`、再送は汎用の`200 accepted`を返し、未登録・確認済み・送信失敗を応答から区別できないようにする。エラーは固定文言とHTTP statusだけにし、keyや応答本文をログへ出さない。
+- 園への招待メールも同じ設定で送る（HIRANO-670）。`AUTH_EMAIL_DELIVERY=resend`で、key・送信元がそろい、`AUTH_TRUSTED_ORIGIN`がhttp(s)のURLのときだけ、Workerが招待の作成・再送にResendの送信をつなぐ。どれかが欠けると作成・再送は今までどおり`503 INVITATION_UNAVAILABLE`で、招待を作らない。リンクは`<AUTH_TRUSTED_ORIGIN>/invitation/<招待ID>#token=<Token>`。リンクのoriginはリクエストのHostを信用せず設定値から作り、信頼判定（`APP_ENV=development`のときだけ使う）と違って、どの環境でもこの値を使う。Resendが4xxを返したら配送状態は`failed`、4xx以外の2xxでない応答・通信失敗・10秒の無応答は届いたか分からないので`unknown`にし、どちらも応答は`503`。ログには`invitation_email_not_sent`と結果の種類・HTTP statusだけを出し、Token・key・宛先・応答本文は出さない。
+- Resend無料枠は1日100通・月3,000通。独自ドメインを検証しない間は`onboarding@resend.dev`から、Resendに登録したアドレス宛てにしか届かない。
 
 試験だけは外部通信をしないfake delivery adapterを注入し、合成メールアドレスへ生成される確認URLをメモリまたはテスト専用local D1へ捕捉する。テスト用Workerは`wrangler.test.jsonc`の`do-not-deploy` bundleに分離する。token、URL、password、Session cookieはログへ出さない。
 
@@ -49,6 +56,8 @@ challenge消費と`user.email_verified`更新は同じD1 transactionで行う。
 wrangler secret put AUTH_SECRET
 ```
 
+確認メールをResendで送るときだけ`RESEND_API_KEY`も登録する（手順は`docs/cloudflare-development.md`の「確認メール（Resend）の有効化」）。ローカルの`pnpm dev:api`は既定の`unavailable`のままで、実メールを送らない。
+
 通常のローカル起動とWorker dry-runは、どちらも`wrangler.dev.jsonc`の`development`環境を使う。D1／R2は`remote: false`のため、`pnpm dev:api`からremote resourceへ接続しない。ローカルD1へmigrationを適用後、別terminalの`pnpm dev:web`から`/api` proxy経由で登録を試せる。
 
 Node上でHonoとD1を組み合わせる試験に加えて、Wranglerが生成した実Worker bundleをworkerd上のMiniflareで起動し、登録202、未確認user、Session非作成まで検証する。
@@ -58,6 +67,8 @@ Node上でHonoとD1を組み合わせる試験に加えて、Wranglerが生成�
 WebはBetter AuthのHttpOnly／SameSite Cookieを利用し、`localStorage`や`sessionStorage`へtokenを保存しない。`POST /api/auth/sign-in/email`、`POST /api/auth/sign-out`、`POST /api/auth/session/activity`、`POST /api/auth/revoke-all`は同一Originを必須とし、developmentだけ設定済み`http://localhost:5173`を許可する。入力本文は共通の4096-byte上限で読み取る。
 
 Session Cookieの最大期間は初回認証から30日で、Better Authのrolling refreshは`disableSessionRefresh`で停止する。サーバーは既存`session.created_at`から30日絶対期限、`session.updated_at`から14日idle期限を毎回検査し、境界時点で失効させる。`GET /api/auth/get-session`とページ再読込・自動pollは`updated_at`を更新しない。明示的な利用者操作だけが`POST /api/auth/session/activity`を呼び、条件付きUPDATEでidle起点を更新する。削除済みSessionをINSERTやupsertで復活させない。
+
+`GET /api/auth/get-session`は、有効なSessionがない訪問者（Cookieなし、ログアウト後、失効済みCookie）へ200 `{"status":"signed_out"}`を返す。未ログインは正常な状態であり、ブラウザのコンソールと監視へエラーとして残さない（HIRANO-658）。サーバーの期限検査（14日idle・30日絶対）か停止の検出に当たった要求だけは401でCookieを消し、保護APIの401も変えない。
 
 `POST /api/auth/revoke-all`は、Sessionの作成時刻に基づく任意のfreshness時間を認可根拠にせず、現在のcredential passwordをその場で再照合した場合だけ同一userの全Sessionを削除する。単端末ログアウトと全端末失効はCookieも期限切れにする。Cookie cacheは有効化せず、DB削除後の旧Cookie再利用を拒否する。
 

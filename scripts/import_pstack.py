@@ -46,7 +46,7 @@ def destination(source_path):
     return f"{skill}/{relative}"
 
 
-def upstream_note(skill, commit, version):
+def upstream_note(skill, commit, version, has_attachments):
     license_line = "- License: [MIT](LICENSE-pstack)。cursor-team-kit由来部分は[同梱ライセンス](LICENSE-cursor-team-kit)。"
     if skill in THERMOS_SKILLS:
         license_line += "thermos由来部分は[同梱ライセンス](LICENSE-thermos)。"
@@ -59,8 +59,9 @@ def upstream_note(skill, commit, version):
         f"- Source: `{SKILLS_PREFIX}{skill}/`",
         license_line,
         "",
-        "元の入口は [UPSTREAM-SKILL.md](UPSTREAM-SKILL.md) に無改変で保持。付属資料・スクリプトも保持し、"
-        "日本語の入口と [実行対応](../poteto-mode/references/runtime.md) を追加した。"
+        "元の入口は [UPSTREAM-SKILL.md](UPSTREAM-SKILL.md) に無改変で保持。"
+        + ("付属資料・スクリプトも保持し、" if has_attachments else "")
+        + "日本語の入口と [実行対応](../poteto-mode/references/runtime.md) を追加した。"
         "全採用ファイルのハッシュと範囲は リポジトリルートの `docs/pstack-adoption.md` と `docs/pstack-manifest.json`で検査する。",
         "",
     ])
@@ -127,7 +128,9 @@ def run(source, commit, root):
         for name, target in copies:
             digest = write_blob(source, commit, name, skills_root / skill / target, False)
             license_files.append({"path": f"{skill}/{target}", "sha256": digest})
-        (skills_root / skill / "UPSTREAM.md").write_text(upstream_note(skill, commit, version))
+        has_attachments = any(p.startswith(f"{SKILLS_PREFIX}{skill}/") and p != f"{SKILLS_PREFIX}{skill}/SKILL.md"
+                              for p in selected)
+        (skills_root / skill / "UPSTREAM.md").write_text(upstream_note(skill, commit, version, has_attachments))
 
     for directory in sorted(skills_root.rglob("*"), reverse=True):
         if directory.is_dir() and not directory.is_symlink() and not any(directory.iterdir()):

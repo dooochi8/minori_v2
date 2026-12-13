@@ -4,11 +4,11 @@ import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
-import { shellGardenStatus } from "../garden-model";
 import { AiResultMessage } from "../ai-results/components";
 import { FilteredHistory, HistoryFilterControls, useHistoryFilters } from "../ai-results/history-filters";
 import { useAiRunHistory } from "../ai-results/hooks";
 import { isAiRunHistoryPeriodValid } from "../ai-results/model";
+import { ExportPanel } from "../exports/export-panel";
 
 export function meta() {
   return [
@@ -20,9 +20,9 @@ export function meta() {
 function historyErrorTitle(reason: string): string {
   switch (reason) {
     case "forbidden": return "この園のAI結果を表示できません";
-    case "unauthorized": return "Sessionの有効期限が切れています";
+    case "unauthorized": return "ログインの有効期限が切れています";
     case "unavailable": return "AI結果に接続できません";
-    case "identity_mismatch": return "現在のSessionと結果の主体が一致しません";
+    case "identity_mismatch": return "現在の園・アカウントとこの結果が一致しません";
     default: return "AI結果を取得できません";
   }
 }
@@ -44,13 +44,12 @@ export default function Runs() {
     <AppFrame
       active="runs"
       user={session.state.session.user}
-      gardenStatus={shellGardenStatus(gardens.state)}
+      gardenState={gardens.state}
       onUserAction={session.recordActivity}
     >
       <div className="ai-results-page">
         <header className="ai-results-heading">
           <div>
-            <p className="eyebrow">YOUR AI RUNS</p>
             <h1>AI結果</h1>
             <p>現在所属している園で、あなたが実行した結果だけを確認できます。</p>
           </div>
@@ -61,12 +60,22 @@ export default function Runs() {
         </div>
 
         {gardens.state.kind === "ready" ? (
-          <RunsHistory
-            key={JSON.stringify([userId, selectedGardenId])}
-            organizationId={selectedGardenId}
-            userId={userId}
-            onUnauthorized={session.refresh}
-          />
+          <>
+            <RunsHistory
+              key={JSON.stringify([userId, selectedGardenId])}
+              organizationId={selectedGardenId}
+              userId={userId}
+              onUnauthorized={session.refresh}
+            />
+            <ExportPanel
+              key={JSON.stringify(["export", userId, selectedGardenId])}
+              organizationId={selectedGardenId}
+              scope="own_history"
+              title="自分の履歴を書き出す"
+              description="この園であなたが実行したAIの結果、下書き、自分が共有した内容をファイルに保存します。保持期限が切れたものは含まれません。"
+              onUnauthorized={session.refresh}
+            />
+          </>
         ) : null}
       </div>
     </AppFrame>

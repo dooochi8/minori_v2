@@ -6,7 +6,7 @@ export default async function homeSignedIn({ page, step, login, account, options
   expect(user.verified, "seed-user --verified で作った利用者が必要");
   const status = await login(user);
   expect(status === 200, `ログインAPIは200を返すはず: ${status}`);
-  await page.getByText("SIGNED IN", { exact: true }).waitFor();
+  await page.getByText("ログイン中", { exact: true }).waitFor();
   await step("login › ボタン「ログイン」→ ログイン済みを表示", { screen: "login" });
 
   await page.getByRole("link", { name: "minori", exact: true }).first().click();

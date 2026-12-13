@@ -78,6 +78,7 @@ export interface AiAcceptanceRouterOptions {
   /** Missing configuration intentionally makes this route unavailable (503). */
   readonly serverConfig?: AiAcceptanceServerConfig;
   readonly now?: () => number;
+  readonly onAccepted?: (context: Context<AppEnvironment>) => void;
 }
 
 interface ParsedBody {
@@ -298,6 +299,27 @@ function configIsValid(config: unknown): config is AiAcceptanceFeatureConfig {
   );
 }
 
+const FEATURE_CONFIG_KEYS: readonly string[] = [
+  "providerId",
+  "modelId",
+  "userCreditUnit",
+  "reservedUserCredits",
+  "reservedProviderCostJpyMicros",
+  "userCreditLimit",
+  "providerCostJpyMicrosLimit",
+];
+
+export function parseAiAcceptanceFeatureConfig(
+  value: unknown,
+  validateInput: AiAcceptanceFeatureConfig["validateInput"],
+): AiAcceptanceFeatureConfig | null {
+  if (!isRecord(value)) return null;
+  const keys = Object.keys(value);
+  if (keys.length !== FEATURE_CONFIG_KEYS.length || !FEATURE_CONFIG_KEYS.every((key) => keys.includes(key))) return null;
+  const config = { ...value, validateInput };
+  return configIsValid(config) ? config : null;
+}
+
 function isNonnegativeSafeInteger(value: unknown): value is number {
   return Number.isSafeInteger(value) && (value as number) >= 0;
 }
@@ -467,8 +489,9 @@ export function createAiAcceptanceRouter(
       );
     }
 
+    let accepted: Awaited<ReturnType<ReturnType<typeof createDurableAiRepository>["acceptRun"]>>;
     try {
-      const accepted = await createDurableAiRepository(context.env.DB).acceptRun({
+      accepted = await createDurableAiRepository(context.env.DB).acceptRun({
         organizationId,
         userId: verifiedSession.userId,
         featureId: parsedBody.featureId,
@@ -495,17 +518,6 @@ export function createAiAcceptanceRouter(
           },
         },
       });
-      return response(
-        context,
-        {
-          run_id: accepted.run.id,
-          conversation_id: null,
-          turn_id: null,
-          parent_run_id: accepted.run.parentRunId,
-          status: accepted.run.status,
-        },
-        202,
-      );
     } catch (error) {
       if (error instanceof DurableAiRepositoryError) {
         if (error.code === "IDEMPOTENCY_PAYLOAD_CONFLICT") {
@@ -543,6 +555,18 @@ export function createAiAcceptanceRouter(
         503,
       );
     }
+    options.onAccepted?.(context);
+    return response(
+      context,
+      {
+        run_id: accepted.run.id,
+        conversation_id: null,
+        turn_id: null,
+        parent_run_id: accepted.run.parentRunId,
+        status: accepted.run.status,
+      },
+      202,
+    );
   };
 
   router.post("/organizations/:organizationId/ai-runs", (context) => acceptRun(context, context.req.param("organizationId"), context.req.raw));

@@ -6,7 +6,7 @@ import { ComposeHeading } from "../compose-heading";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
-import { shellGardenStatus, type GardenState } from "../garden-model";
+import type { GardenState } from "../garden-model";
 import { IllustComposeForm } from "../illust-compose/components";
 import { useImageRunGardenChoice } from "../image-generation/garden-choice";
 import { useLocation, useSearchParams } from "react-router";
@@ -61,13 +61,12 @@ export default function Illust() {
     <AppFrame
       active="home"
       user={user}
-      gardenStatus={shellGardenStatus(gardenState)}
+      gardenState={gardenState}
       onUserAction={session.recordActivity}
     >
       <div className="illust-compose-page">
         <ComposeHeading
-          back={{ to: "/", label: "← ホームへ戻る" }}
-          eyebrow="ILLUST"
+          back={{ destination: "ホーム" }}
           title={["イラストを", "整える"]}
           lede="内容と画風を入力して、イラストの下書きを整えます。"
           notice={{

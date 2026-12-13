@@ -74,7 +74,7 @@ function copyStateMessage(state: CopyState | null): string | null {
 function sourceErrorMessage(reason: AiRunPageError): string {
   switch (reason) {
     case "unauthorized":
-      return "Sessionの有効期限が切れたため、元の結果を確認できません。";
+      return "ログインの有効期限が切れたため、元の結果を確認できません。";
     case "forbidden":
     case "identity_mismatch":
       return "現在の本人・園の範囲では元の結果を確認できません。";
@@ -119,7 +119,6 @@ function MailSourcePanel({
   if (!enabled) {
     return (
       <section className="mail-compose-source mail-compose-source--notice" aria-live="polite">
-        <p className="step-label">SOURCE RESULT</p>
         <h2>元の結果は現在の園では表示しません</h2>
         <p>元の園を上の「所属する園」から選ぶと、本人の確認済み結果だけを再取得します。園を切り替えた本文はこの画面へ持ち込みません。</p>
       </section>
@@ -129,7 +128,6 @@ function MailSourcePanel({
   if (detail.state.kind === "loading") {
     return (
       <section className="mail-compose-source mail-compose-source--notice" role="status" aria-live="polite">
-        <p className="step-label">SOURCE RESULT</p>
         <h2>元のAI結果を確認しています…</h2>
       </section>
     );
@@ -138,7 +136,6 @@ function MailSourcePanel({
   if (detail.state.kind === "error") {
     return (
       <section className="mail-compose-source mail-compose-source--notice mail-compose-source--error" role="alert">
-        <p className="step-label">SOURCE RESULT</p>
         <h2>元のAI結果を表示できません</h2>
         <p>{sourceErrorMessage(detail.state.reason)}</p>
         {detail.state.reason !== "not_found" ? (
@@ -157,7 +154,6 @@ function MailSourcePanel({
   if (run.featureId !== "mail" || run.status !== "succeeded" || !confirmed || source === null || source.kind === "image") {
     return (
       <section className="mail-compose-source mail-compose-source--notice mail-compose-source--error" role="alert">
-        <p className="step-label">SOURCE RESULT</p>
         <h2>編集できる確定メール結果ではありません</h2>
         <p>本人・現在の園に紐づく、確定したメール結果だけを編集元として扱います。</p>
       </section>
@@ -168,7 +164,6 @@ function MailSourcePanel({
     <section className="mail-compose-source" aria-labelledby="mail-source-title">
       <div className="mail-compose-source__heading">
         <div>
-          <p className="step-label">CONFIRMED SOURCE</p>
           <h2 id="mail-source-title">確認済みの元出力</h2>
         </div>
         <span>{source.reference}</span>
@@ -403,7 +398,6 @@ export function MailComposeForm({
       <section className="mail-compose-card mail-compose-card--inputs" aria-labelledby="mail-input-title">
         <div className="mail-compose-card__heading">
           <div>
-            <p className="step-label">MAIL REPLY</p>
             <h2 id="mail-input-title">返信の材料を入力</h2>
           </div>
           <span className="mail-compose-badge">下書き</span>
@@ -465,7 +459,7 @@ export function MailComposeForm({
         </div>
 
         <p className="mail-compose-privacy" id="mail-privacy-note">
-          生成を実行すると、入力した材料を処理に送信します。入力材料と生成前の手動編集は再読み込みで失われます。生成後の下書きは自動保存し、同じ結果から再取得できます。画面移動・園切替は確認し、Session失効時は安全のため画面の内容を破棄します。個人情報は必要最小限にしてください。
+          生成を実行すると、入力した材料を処理に送信します。入力材料と生成前の手動編集は再読み込みで失われます。生成後の下書きは自動保存し、同じ結果から再取得できます。画面移動・園切替は確認し、ログインが切れたときは安全のため画面の内容を破棄します。個人情報は必要最小限にしてください。
         </p>
         {check.error !== null ? <p className="form-message form-message--error" role="alert">{check.error}</p> : null}
         {check.phase === "input" ? (
@@ -488,7 +482,6 @@ export function MailComposeForm({
         <section className="mail-compose-card" aria-labelledby="mail-privacy-title">
           <div className="mail-compose-card__heading">
             <div>
-              <p className="step-label">PRIVACY</p>
               <h2 id="mail-privacy-title">個人情報の確認</h2>
             </div>
           </div>
@@ -510,7 +503,6 @@ export function MailComposeForm({
         <section className="mail-compose-card" role="status" aria-labelledby="mail-unpublished-title">
           <div className="mail-compose-card__heading">
             <div>
-              <p className="step-label">UNPUBLISHED</p>
               <h2 id="mail-unpublished-title">{generation.available ? "入力内容を確認しました" : "この機能はまだ公開されていません"}</h2>
             </div>
           </div>
@@ -525,7 +517,6 @@ export function MailComposeForm({
 
       <section className="mail-compose-submit-card" aria-labelledby="mail-generate-title">
         <div>
-          <p className="step-label">GENERATION</p>
           <h2 id="mail-generate-title">返信文面の生成</h2>
           <p id="mail-generation-note">{generation.available ? "確認後に下書きを作成します。再生成しても前の結果の下書きは残ります。生成後の下書きでは、版の保存・復元と共有ができます。" : `この環境ではまだ生成できません（準備中）。${manualHint}`}</p>
         </div>
@@ -541,7 +532,7 @@ export function MailComposeForm({
       {submissionMessage ? <p role="alert">{submissionMessage}</p> : null}
 
       {editorNeedsSave && readyEditor !== null && !readyEditor.dirty ? <p role="status">編集を元に戻した場合は「版を保存」で確定してから、別の結果へ移動・再生成してください。</p> : null}
-      {editorTarget !== null ? <fieldset className="shared-form mail-compose-persistent" disabled={generation.busy}>
+      {editorTarget !== null ? <fieldset className="text-draft-editor-frame" disabled={generation.busy}>
         <PersistentTextEditor target={editorTarget} {...(seed ? { initialDraft: seed } : {})} copyFields={["subject", "body"]} onUnauthorized={revoke} onChange={(state) => {
           if (state.target !== editorTarget) return;
           const needsSave = mailEditorNeedsSave(editorStateRef.current, state, editorNeedsSaveRef.current);
@@ -581,7 +572,6 @@ export function MailComposeForm({
       {manualEditor.visible ? <fieldset id="mail-manual-edit" className="mail-compose-card" aria-labelledby="mail-edit-title" disabled={generation.busy}>
         <div className="mail-compose-card__heading">
           <div>
-            <p className="step-label">MANUAL EDIT</p>
             <h2 id="mail-edit-title">件名と本文を編集</h2>
           </div>
           <span className="mail-compose-badge">手動</span>

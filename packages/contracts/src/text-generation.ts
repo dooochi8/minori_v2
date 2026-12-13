@@ -13,13 +13,37 @@ export const TEXT_FIELDS = {
   seisaku: ["title", "materials", "preparation", "steps", "duration", "aim", "safety_notes", "how_to_play", "arrangement"],
   youroku: ["draft", "cautions", "revision_candidates"],
 } as const;
+type FieldLabels<F extends TextFeatureId> = { readonly [Field in (typeof TEXT_FIELDS)[F][number]]: string };
+
+export const TEXT_FIELD_LABELS: { readonly [F in TextFeatureId]: FieldLabels<F> } = {
+  mail: { subject: "件名", body: "本文" },
+  seisaku: {
+    title: "タイトル",
+    materials: "材料",
+    preparation: "準備",
+    steps: "手順",
+    duration: "時間",
+    aim: "ねらい",
+    safety_notes: "安全注意",
+    how_to_play: "遊び方",
+    arrangement: "アレンジ",
+  },
+  youroku: { draft: "文案", cautions: "注意点", revision_candidates: "修正候補" },
+};
+
+export const TEXT_SINGLE_LINE_INPUT_FIELDS: { readonly [F in TextFeatureId]: readonly (typeof TEXT_FIELDS)[F][number][] } = {
+  mail: ["subject"],
+  seisaku: ["title", "duration"],
+  youroku: [],
+};
+
 export function isTextFeatureId(value: unknown): value is TextFeatureId {
   return typeof value === "string" && TEXT_FEATURE_IDS.some((id) => id === value);
 }
 
 export type TextDraftFields = Readonly<Record<string, string>>;
 const TEXT_DRAFT_FIELD_MAX_CHARACTERS = 4096;
-function parseTextDraftJson(text: string): unknown {
+export function parseTextDraftJson(text: string): unknown {
   if (new TextEncoder().encode(text).byteLength > TEXT_CONTENT_MAX_BYTES) return null;
   try { return JSON.parse(text); } catch { return null; }
 }

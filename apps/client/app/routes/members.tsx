@@ -5,17 +5,17 @@ import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
-import { shellGardenStatus } from "../garden-model";
 import {
   MANAGEMENT_ROLES,
   parseManagementRole,
   type InvitationRole,
+  type InvitationStatus,
+  type ManagementInvitation,
   type ManagementMember,
   type ManagementRole,
   type MutationResult,
 } from "../invitations/model";
 import {
-  MEMBER_FORBIDDEN_MESSAGE,
   activeOwnerCount,
   lockReasons,
   memberControls,
@@ -24,6 +24,9 @@ import {
   type MemberControls,
 } from "../invitations/member-controls";
 import { useManagement, type ManagementState } from "../invitations/hooks";
+import { invitationMutationMessage, memberMutationMessage, type MutationMessage } from "../invitations/mutation-message";
+import { MANAGER_ROLES_LABEL, ROLE_LABELS } from "../role-labels";
+import { ExportPanel } from "../exports/export-panel";
 
 export function meta() {
   return [
@@ -32,35 +35,21 @@ export function meta() {
   ];
 }
 
+const INVITATION_STATUS_LABELS: Readonly<Record<InvitationStatus, string>> = {
+  pending: "受け入れ待ち",
+  accepted: "受け入れ済み",
+  expired: "期限切れ",
+  revoked: "取消済み",
+};
+
 const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/u;
-
-function mutationMessage(result: MutationResult): { kind: "ok" | "error"; text: string } {
-  switch (result.kind) {
-    case "ok": return { kind: "ok", text: result.replayed ? "前回の操作結果を反映しました。" : "操作を反映しました。" };
-    case "unauthorized": return { kind: "error", text: "Sessionの有効期限が切れました。ログインし直してください。" };
-    case "forbidden": return { kind: "error", text: "この操作を行う権限がありません。" };
-    case "conflict":
-      if (result.state === "already_member") return { kind: "error", text: "このメールアドレスはすでに所属しています。" };
-      if (result.state === "expired") return { kind: "error", text: "招待の期限が切れています。" };
-      return { kind: "error", text: "状態が変わったため操作できません。最新情報を確認してください。" };
-    case "rate_limited": return { kind: "error", text: "再送間隔が短すぎます。しばらく待ってください。" };
-    case "delivery_unavailable": return { kind: "error", text: "配送設定が未接続のため、招待を送信できません。" };
-    case "unavailable": return { kind: "error", text: "所属情報を現在利用できません。" };
-    case "stale": return { kind: "error", text: "園またはSessionが切り替わったため結果を破棄しました。" };
-    case "failed": return { kind: "error", text: result.message };
-  }
-}
-
-function memberMutationMessage(result: MutationResult): { kind: "ok" | "error"; text: string } {
-  return result.kind === "forbidden" ? { kind: "error", text: MEMBER_FORBIDDEN_MESSAGE } : mutationMessage(result);
-}
 
 function ManagementStatus({ state, onRetry }: { state: ManagementState; onRetry: () => void }) {
   if (state.kind === "loading") {
     return <div className="management-status" role="status" aria-live="polite"><p>園の管理情報を確認しています…</p></div>;
   }
   if (state.kind === "forbidden") {
-    return <div className="management-status management-status--error" role="alert"><p>園の管理画面はownerまたはadminのみ利用できます。</p></div>;
+    return <div className="management-status management-status--error" role="alert"><p>園の管理画面は{MANAGER_ROLES_LABEL}のみ利用できます。</p></div>;
   }
   if (state.kind === "failed") {
     return <div className="management-status management-status--error" role="alert"><p>{state.message}</p><button type="button" onClick={onRetry}>もう一度確認する</button></div>;
@@ -80,7 +69,7 @@ function InvitationForm({
 }) {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<InvitationRole>("member");
-  const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [message, setMessage] = useState<MutationMessage | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const submissionSequenceRef = useRef(0);
   const submissionRef = useRef<{ id: number; email: string; role: InvitationRole } | null>(null);
@@ -114,7 +103,7 @@ function InvitationForm({
       const result = await onCreate(submission.email, submission.role);
       const inputStillMatches = emailValueRef.current.trim().toLowerCase() === submission.email && roleValueRef.current === submission.role;
       if (submissionRef.current?.id !== submission.id || !inputStillMatches) return;
-      const next = mutationMessage(result);
+      const next = invitationMutationMessage({ kind: "create", email: submission.email }, result);
       setMessage(next);
       if (next.kind === "ok") {
         emailValueRef.current = "";
@@ -131,7 +120,6 @@ function InvitationForm({
   return (
     <form className="management-invite-form" onSubmit={submit} noValidate>
       <div>
-        <p className="step-label">INVITE A MEMBER</p>
         <h2>メンバーを招待</h2>
       </div>
       <label className="management-field">
@@ -150,17 +138,17 @@ function InvitationForm({
         />
       </label>
       <label className="management-field">
-        <span>付与するRole</span>
+        <span>付与する役割</span>
         <select value={role} onChange={(event) => {
           const nextRole = event.currentTarget.value as InvitationRole;
           roleValueRef.current = nextRole;
           setRole(nextRole);
         }} disabled={busy}>
-          <option value="member">member</option>
-          <option value="admin">admin</option>
+          <option value="member">{ROLE_LABELS.member}</option>
+          <option value="admin">{ROLE_LABELS.admin}</option>
         </select>
       </label>
-      <p className="management-form-note">招待は7日間有効です。再送すると前のTokenは無効になります。</p>
+      <p className="management-form-note">招待は7日間有効です。再送すると前の招待リンクは使えなくなります。</p>
       {message ? <p className={`management-form-message${message.kind === "error" ? " management-form-message--error" : ""}`} role={message.kind === "error" ? "alert" : "status"}>{message.text}</p> : null}
       <button type="submit" disabled={busy}>{busy ? "送信しています…" : "招待を送信"}</button>
     </form>
@@ -182,7 +170,7 @@ function MemberRow({
   onExit: (membershipId: string) => Promise<MutationResult>;
   pending: (key: string) => boolean;
 }) {
-  const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [message, setMessage] = useState<MutationMessage | null>(null);
   const roleKey = `role:${member.membershipId}:`;
   const roleBusy = MANAGEMENT_ROLES.some((role) => pending(`${roleKey}${role}`));
   const exitKey = `exit:${member.membershipId}`;
@@ -215,9 +203,9 @@ function MemberRow({
         {message ? <span className={message.kind === "error" ? "management-form-message--error" : "management-form-message"} role={message.kind === "error" ? "alert" : "status"}>{message.text}</span> : null}
       </div>
       <label className="management-field">
-        <span className="sr-only">{member.name}さんのRole</span>
+        <span className="sr-only">{member.name}さんの役割</span>
         <select value={member.role} onChange={(event) => void changeRole(parseManagementRole(event.currentTarget.value) ?? member.role)} disabled={controls.role.kind !== "editable" || roleBusy} aria-describedby={describedBy}>
-          {roleOptions.map((role) => <option key={role} value={role}>{role}</option>)}
+          {roleOptions.map((role) => <option key={role} value={role}>{ROLE_LABELS[role]}</option>)}
         </select>
       </label>
       <div className="management-row__actions">
@@ -233,29 +221,29 @@ function InvitationRow({
   onRevoke,
   pending,
 }: {
-  invitation: { id: string; email: string; role: InvitationRole; status: string; expiresAt: string; deliveryStatus?: string };
+  invitation: ManagementInvitation;
   onResend: (id: string) => Promise<MutationResult>;
   onRevoke: (id: string) => Promise<MutationResult>;
   pending: (key: string) => boolean;
 }) {
-  const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [message, setMessage] = useState<MutationMessage | null>(null);
   const resendKey = `resend:${invitation.id}`;
   const revokeKey = `revoke:${invitation.id}`;
   async function resend() {
     const result = await onResend(invitation.id);
-    setMessage(mutationMessage(result));
+    setMessage(invitationMutationMessage({ kind: "resend", email: invitation.email }, result));
   }
   async function revoke() {
     if (!window.confirm("この招待を取り消しますか？受諾できなくなります。")) return;
     const result = await onRevoke(invitation.id);
-    setMessage(mutationMessage(result));
+    setMessage(invitationMutationMessage({ kind: "revoke", email: invitation.email }, result));
   }
   const expires = new Date(invitation.expiresAt).toLocaleDateString("ja-JP", { timeZone: "Asia/Tokyo" });
   return (
     <li className="management-row management-invitation-row">
       <div className="management-row__identity">
         <strong>{invitation.email}</strong>
-        <span>{invitation.role} · {invitation.status} · {expires}まで</span>
+        <span>{ROLE_LABELS[invitation.role]} · {INVITATION_STATUS_LABELS[invitation.status]} · {expires}まで</span>
         {message ? <span className={message.kind === "error" ? "management-form-message--error" : "management-form-message"} role={message.kind === "error" ? "alert" : "status"}>{message.text}</span> : null}
       </div>
       <span className={`management-badge${invitation.deliveryStatus === "failed" ? " management-badge--failed" : ""}`}>{invitation.deliveryStatus === "failed" ? "配送失敗" : invitation.deliveryStatus === "sent" ? "配送済み" : invitation.deliveryStatus === "queued" ? "配送待ち" : "配送状況未確認"}</span>
@@ -306,12 +294,11 @@ export default function Members() {
     <AppFrame
       active="members"
       user={user}
-      gardenStatus={shellGardenStatus(gardens.state)}
+      gardenState={gardens.state}
       onUserAction={session.recordActivity}
     >
       <div className="management-page">
         <header className="management-heading">
-          <p className="eyebrow">GARDEN MANAGEMENT</p>
           <h1>園の管理</h1>
           <p>所属メンバーと招待を確認します。</p>
         </header>
@@ -325,7 +312,7 @@ export default function Members() {
 
             <section className="management-card" aria-labelledby="members-title">
               <div className="management-card__heading">
-                <div><p className="step-label">CURRENT MEMBERS</p><h2 id="members-title">メンバー</h2></div>
+                <div><h2 id="members-title">メンバー</h2></div>
                 <span className="management-count">{data.members.length}人</span>
               </div>
               {data.members.length === 0 ? <p className="management-list__empty">現在のメンバーはいません。</p> : (
@@ -337,7 +324,7 @@ export default function Members() {
 
             <section className="management-list" aria-labelledby="invitations-title">
               <div className="management-list__heading">
-                <div><p className="step-label">INVITATIONS</p><h2 id="invitations-title">招待履歴</h2></div>
+                <div><h2 id="invitations-title">招待履歴</h2></div>
                 <span className="management-count">{data.invitations.length}件</span>
               </div>
               {data.invitations.length === 0 ? <p className="management-list__empty">現在有効な招待はありません。</p> : (
@@ -347,6 +334,17 @@ export default function Members() {
               )}
             </section>
           </div>
+        ) : null}
+
+        {management.state.kind === "ready" && viewer === "owner" && selectedGarden !== undefined ? (
+          <ExportPanel
+            key={JSON.stringify(["export", user.id, selectedGarden.id])}
+            organizationId={selectedGarden.id}
+            scope="organization_management"
+            title="園の管理データを書き出す"
+            description={`メンバー、受け入れ待ちの招待、保持期間、園で共有された内容をファイルに保存します。職員が共有していない下書きや結果は含まれません。書き出せるのは${ROLE_LABELS.owner}だけです。`}
+            onUnauthorized={session.refresh}
+          />
         ) : null}
       </div>
     </AppFrame>

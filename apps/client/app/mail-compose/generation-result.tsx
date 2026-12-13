@@ -1,7 +1,7 @@
 import type { MailRunObservation } from "./generation-model";
 
 const errorMessages: Readonly<Record<string, string>> = {
-  unauthorized: "Sessionを確認できません。ログインし直してください。",
+  unauthorized: "ログイン状態を確認できません。ログインし直してください。",
   forbidden: "現在の本人・園ではこの結果を表示できません。",
   not_found: "この結果は見つからないか、保持期限が過ぎています。",
   conflict: "同じ操作の受付状態と一致しません。結果を確認してから開き直してください。",
@@ -20,7 +20,6 @@ export function MailGenerationResult({ observation, onRetryObservation, unknownR
   if (observation.kind === "completed") {
     return (
       <section className="mail-compose-source" aria-labelledby="mail-generated-title">
-        <p className="step-label">AI DRAFT</p>
         <h2 id="mail-generated-title">生成した返信文面</h2>
         <p>AIの元出力です。下の編集欄を変更しても、この元出力は変わりません。</p>
         {observation.settlementPending ? <p role="status">文面は取得できています。利用量の確認は続いています。</p> : null}
