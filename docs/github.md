@@ -24,24 +24,21 @@ PR本文には対応する Linear イシュー ID（例 `HIRANO-123`）を書き
 
 ## CI
 
-`.github/workflows/ci.yml` は PR で動く。draft の間は何も動かない。Actions の分数を抑えるため、重いジョブ（API tests の3分割、DB tests、Drive scenarios）は常には動かさない（HIRANO-650）。
+`.github/workflows/ci.yml` は、PR の毎回の push（draft 中を含む）と main への push で、全部のジョブを動かす。ジョブを条件で分ける仕組み（draft のスキップ、ラベル、文書だけの変更の判定）は持たない（HIRANO-676）。ランナーは `ubuntu-latest` だけを使う。
 
-| ジョブ | 動くとき |
+| ジョブ | 内容 |
 |---|---|
-| Plan heavy jobs | draft でない PR の毎回。マージコミットの差分とイベントから、重いジョブを `none`（文書だけで要らない）、`deferred`（要るが今回は動かさない）、`run`（動かす）のどれにするかを決める（`scripts/ci-plan.mjs`） |
-| Lint, typecheck, root tests, and build | draft でない PR の毎回。途中の検査が落ちても残りの検査の結果を出す |
-| API tests (1〜3/3)、DB tests、Drive scenarios | 重いジョブが要り、かつ ready_for_review のときか、PR に `full-ci` ラベルが付いているとき |
-| CI result | draft でない PR の毎回。マージの判定に使う唯一のチェック |
+| Lint, typecheck, root tests, and build | 途中の検査が落ちても残りの検査の結果を出す |
+| API tests (1〜3/3) | API の試験を3分割で回す |
+| DB tests | DB の試験 |
+| Drive scenarios | 合成モードの全シナリオを Chromium で回す |
+| CI result | ほかの全ジョブの成功を求める。マージの判定に使う唯一のチェック（`scripts/ci-result.mjs`） |
 
-- 「CI 緑」は、最新のコミットで `CI result` が成功していることを指す。重いジョブが要るのに動いていないとき、`CI result` は `full-ci` ラベルを求めて失敗する。軽いジョブだけでは緑にならない。
-- 途中の push では軽いジョブだけが動き、`CI result` は赤になる。マージの前に `full-ci` ラベルを付けると、そのコミットで重いジョブが動く。ラベルを付けたあとの push では、重いジョブが要る変更なら毎回重いジョブも動く。draft を外したときも一度動く。最初から draft でなく作った PR も、マージの前にラベルが要る。
-- 文書だけの変更（`docs/` とリポジトリ直下の `.md`。ただし `docs/harness/`、`.agents/`、`.claude/` は重いジョブが読むので除く）では重いジョブは要らず、軽いジョブが成功すれば `CI result` は緑になる。`.md` を読むハーネスの検査と Root tests は軽いジョブで毎回動く。
-- `paths-ignore` は使わない。文書だけの PR で `CI result` そのものが作られず、必須チェックにしたときに Pending のまま残るうえ、`.md` を読む検査も外れるため。
-- `CI result` が `full-ci` ラベルを求めて失敗しているだけなら、コードを直さずラベルを付ける。
-- `full-ci` 以外のラベルを付けても CI は1回走る（進行中の実行は取り消さない）。`full-ci` が付いている PR では重いジョブも走り直す。このイベントでジョブを skip しないのは、skip した `CI result` が同じコミットの最新の結果として残り、必須チェックでは合格として扱われるため。
-- 重いジョブが読む文書は、重いジョブの試験・アプリ・設定・入口スクリプトから `docs/` を参照する文字列を拾う試験（`tests/ci-plan.test.mjs`）で、文書扱いから外れていることを確かめる。拾えるのは `docs/` を含む文字列だけで、パスを組み立てて読む場合やリポジトリ直下の `.md` を読む場合は拾えない。そのときは `HEAVY_READ_PREFIXES` に足す。
-- 判定は PR 側の `scripts/ci-plan.mjs` と `.github/workflows/ci.yml` で決まる。この2つを変える PR は、レビューで判定の条件が弱まっていないかを確かめる。
-- main にブランチ保護と ruleset は設定されていない（2026-12-12 JST に `GET branches/main` で `protected: false`、`GET rulesets` で `[]` を確認）。必須チェックを設定するなら `CI result` だけを指定すれば足りる。設定の変更は人間が決める。
+- 「CI 緑」は、最新のコミットで `CI result` が成功していることを指す。ほかのジョブが1つでも失敗・取り消し・skip なら `CI result` は失敗する。
+- 同じ PR（または main）に新しい push があると、進行中の古い実行は取り消される。取り消された実行の `CI result` は失敗になるが、判定に使うのは最新のコミットの結果だけ。
+- `paths-ignore` は使わない。文書だけの PR で `CI result` そのものが作られず、必須チェックが Pending のまま残るうえ、`.md` を読む検査も外れるため。
+- 判定は PR 側の `scripts/ci-result.mjs` と `.github/workflows/ci.yml` で決まる。この2つを変える PR は、レビューで判定の条件が弱まっていないかを確かめる。`CI result` が必須とするジョブと workflow のジョブの一致は `tests/ci-workflow.test.mjs` が確かめる。
+- main には ruleset「main protection」がある（2026-12-13 JST に `GET rulesets/29399906` で確認）。PR が必須で、必須チェックは `CI result`、force push と削除は禁止。自動マージ（`allow_auto_merge`）は有効。設定の変更は人間が決める。
 
 ## レビュー
 
