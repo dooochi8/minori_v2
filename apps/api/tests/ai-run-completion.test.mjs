@@ -326,6 +326,12 @@ test("durable completion commits provider result, Usage settlement, and GET/SSE 
     .request(new Request(`https://minori.test/${accepted.run.id}?include=detail`), undefined, env);
   assert.equal(denied.status, 403);
   assert.doesNotMatch(await denied.text(), /hello/u);
+  const withoutDetail = createAiRunRouter({
+    repository: { getRun: (runId, readOptions) => readRepository.getRun(runId, { afterSequence: readOptions.afterSequence, eventLimit: readOptions.eventLimit }) },
+    authorizeRunAccess: async () => true,
+  });
+  assert.equal((await withoutDetail.request(new Request(`https://minori.test/${accepted.run.id}?include=detail`), undefined, env)).status, 500);
+  assert.equal((await withoutDetail.request(new Request(`https://minori.test/${accepted.run.id}`), undefined, env)).status, 200);
 
   const expiredInput = createAiRunRouter({
     repository: createDurableAiRunReadRepository({ database, now: () => RETENTION }),

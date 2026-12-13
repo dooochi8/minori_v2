@@ -1,4 +1,4 @@
-import { runInputSections } from "@minori/contracts";
+import { isTextRunFeatureId, runInputView, type RunInputView, type TextRunFeatureId } from "@minori/contracts";
 import { Link } from "react-router";
 import type { ReactNode } from "react";
 
@@ -234,34 +234,42 @@ interface RunFollowUp {
   readonly to: (runId: string, organizationId: string) => string;
 }
 
+function composeRunPath(featureId: TextRunFeatureId): RunFollowUp["to"] {
+  return (runId, organizationId) => aiComposeRunPath(featureId, runId, organizationId);
+}
+
 const DRAFT_AND_SHARE_LABEL = "下書きの編集・共有へ進む";
 const EDIT_RESULT_LABEL = "この結果を編集する";
 
-const RUN_FOLLOW_UPS: ReadonlyMap<string, RunFollowUp> = new Map([
-  ["mail", { label: EDIT_RESULT_LABEL, to: aiMailSourcePath }],
-  ["seisaku", { label: DRAFT_AND_SHARE_LABEL, to: (runId, organizationId) => aiComposeRunPath("/ai/seisaku", runId, organizationId) }],
-  ["youroku", { label: DRAFT_AND_SHARE_LABEL, to: (runId, organizationId) => aiComposeRunPath("/ai/youroku", runId, organizationId) }],
-  ["geki", { label: EDIT_RESULT_LABEL, to: (runId, organizationId) => aiComposeRunPath("/ai/geki", runId, organizationId) }],
-]);
+const RUN_FOLLOW_UPS: Readonly<Record<TextRunFeatureId, RunFollowUp>> = {
+  mail: { label: EDIT_RESULT_LABEL, to: aiMailSourcePath },
+  seisaku: { label: DRAFT_AND_SHARE_LABEL, to: composeRunPath("seisaku") },
+  youroku: { label: DRAFT_AND_SHARE_LABEL, to: composeRunPath("youroku") },
+  geki: { label: EDIT_RESULT_LABEL, to: composeRunPath("geki") },
+};
+
+const RUN_INPUT_NOTICES: Readonly<Record<Exclude<RunInputView["kind"], "sections">, string>> = {
+  missing: "入力内容は残っていません。保持期限を過ぎると表示できなくなります。",
+  unsupported: "このアプリの入力内容の表示には対応していません。",
+  unreadable: "この入力内容は表示できない形式です。",
+};
 
 function runFollowUp(run: AiRunRecord): RunFollowUp | null {
   if (run.status !== "succeeded" || run.settlementStatus !== "settled" || run.result === null) return null;
-  return RUN_FOLLOW_UPS.get(run.featureId) ?? null;
+  return isTextRunFeatureId(run.featureId) ? RUN_FOLLOW_UPS[run.featureId] : null;
 }
 
 function RunInput({ featureId, input }: { readonly featureId: string; readonly input: AiRunDetail["input"] }) {
-  const sections = runInputSections(featureId, input);
+  const view = runInputView(featureId, input);
   return (
     <section className="ai-results-content" aria-labelledby="ai-result-input-title">
       <div className="ai-results-content__heading">
         <h2 id="ai-result-input-title">入力内容</h2>
       </div>
-      {sections.length > 0 ? (
-        <TextResultSections sections={sections} />
+      {view.kind === "sections" ? (
+        <TextResultSections sections={view.sections} />
       ) : (
-        <p className="text-result text-result--unreadable">
-          {input === null ? "入力内容は残っていません。保持期限を過ぎると表示できなくなります。" : "この入力内容は表示できない形式です。"}
-        </p>
+        <p className="text-result text-result--unreadable">{RUN_INPUT_NOTICES[view.kind]}</p>
       )}
     </section>
   );

@@ -1,4 +1,4 @@
-import { isRunInputSummary } from "@minori/contracts";
+import { isRunInputSummary, parseRunInputRecord, type RunInputRecord } from "@minori/contracts";
 
 import { readBoundedJson } from "../bounded-json.js";
 import { waitFor } from "../platform/scheduler.js";
@@ -17,29 +17,24 @@ export const AI_RUN_RESULT_MAX_BYTES = 256 * 1024;
 export const AI_RUN_SSE_MAX_RECONNECTS = 3;
 export const AI_RUN_SSE_BACKOFF_MS = [200, 400, 800] as const;
 
-export function formatAiRunUpdatedAt(value: string): string {
-  const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) return "更新日時を確認できません";
+function formatJstDateTime(value: string, date: Pick<Intl.DateTimeFormatOptions, "year" | "month">): string {
+  const instant = new Date(value);
+  if (!Number.isFinite(instant.getTime())) return "更新日時を確認できません";
   return new Intl.DateTimeFormat("ja-JP", {
-    month: "numeric",
+    ...date,
     day: "numeric",
     hour: "2-digit",
     minute: "2-digit",
     timeZone: "Asia/Tokyo",
-  }).format(date);
+  }).format(instant);
+}
+
+export function formatAiRunUpdatedAt(value: string): string {
+  return formatJstDateTime(value, { month: "numeric" });
 }
 
 export function formatAiRunDetailUpdatedAt(value: string): string {
-  const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) return "更新日時を確認できません";
-  return new Intl.DateTimeFormat("ja-JP", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: "Asia/Tokyo",
-  }).format(date);
+  return formatJstDateTime(value, { year: "numeric", month: "long" });
 }
 
 export const AI_RUN_FEATURE_IDS = [
@@ -186,7 +181,7 @@ export interface AiRunRecord {
 
 export interface AiRunDetail {
   readonly updatedAt: string;
-  readonly input: Readonly<Record<string, unknown>> | null;
+  readonly input: RunInputRecord | null;
 }
 
 export type AiRunIdentityMismatch = Readonly<{ kind: "identity_mismatch" }>;
@@ -492,8 +487,10 @@ export function parseAiRunResponse(
 export function parseAiRunDetail(value: unknown): AiRunDetail | null {
   if (typeof value !== "object" || value === null || !("updated_at" in value) || !("input" in value)) return null;
   const { updated_at: updatedAt, input } = value;
-  if (!isCanonicalUtc(updatedAt) || typeof input !== "object" || Array.isArray(input)) return null;
-  return { updatedAt, input: input === null ? null : { ...input } };
+  if (!isCanonicalUtc(updatedAt)) return null;
+  if (input === null) return { updatedAt, input: null };
+  const record = parseRunInputRecord(input);
+  return record === null ? null : { updatedAt, input: record };
 }
 
 export async function fetchAiRunHistory(

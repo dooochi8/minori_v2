@@ -529,6 +529,7 @@ paths:
         in: query
         required: false
         schema:
+          type: string
           enum:
           - detail
   /ai-runs/{runId}/events:

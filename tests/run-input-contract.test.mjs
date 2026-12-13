@@ -4,8 +4,10 @@ import test from "node:test";
 import {
   RUN_INPUT_SUMMARY_MAX_LENGTH,
   isRunInputSummary,
+  parseRunInputRecord,
   runInputSections,
   runInputSummary,
+  runInputView,
 } from "../packages/contracts/dist/index.js";
 
 test("入力の見出しは App ごとに、同じ App の実行を見分けられる欄から作る", () => {
@@ -34,6 +36,22 @@ test("入力の見出しは改行を詰め、上限を超えたら末尾を省�
   const emoji = runInputSummary("illust", { content: "🌻".repeat(200), style: "線画" });
   assert.equal([...emoji].length, RUN_INPUT_SUMMARY_MAX_LENGTH);
   assert.equal(isRunInputSummary(emoji), true);
+  const family = "👨‍👩‍👧";
+  const families = runInputSummary("illust", { content: family.repeat(40) });
+  assert.equal(families, `${family.repeat(15)}…`);
+  assert.equal(isRunInputSummary(families), true);
+});
+
+test("入力内容の表示は、残っていない・対応していない App・読めない形を区別する", () => {
+  assert.deepEqual(runInputView("nurie", { theme: "うさぎ" }), { kind: "sections", sections: [{ field: "theme", label: "テーマ", value: "うさぎ" }] });
+  assert.deepEqual(runInputView("nurie", null), { kind: "missing" });
+  assert.deepEqual(runInputView("unlimited", { content: "砂場" }), { kind: "unsupported" });
+  assert.deepEqual(runInputView("nurie", { unknown_field: "x" }), { kind: "unreadable" });
+});
+
+test("入力はオブジェクトだけを受け付け、配列・文字列・null を受け付けない", () => {
+  assert.deepEqual(parseRunInputRecord({ theme: "うさぎ" }), { theme: "うさぎ" });
+  for (const value of [null, ["うさぎ"], "うさぎ", 1, undefined]) assert.equal(parseRunInputRecord(value), null);
 });
 
 test("見出しにできる欄がない入力と知らない App は null にする", () => {

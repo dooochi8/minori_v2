@@ -1,4 +1,4 @@
-import { isRunInputSummary } from "@minori/contracts";
+import { isRunInputSummary, type RunInputRecord } from "@minori/contracts";
 import { Hono } from "hono";
 
 import { observeRunEvents, type RunEvent } from "../../domain/ai/events.js";
@@ -77,7 +77,7 @@ export interface PublicImageResult {
 
 export interface AiRunDetail {
   readonly updatedAt: string;
-  readonly input: Readonly<Record<string, unknown>> | null;
+  readonly input: RunInputRecord | null;
 }
 
 export interface StoredAiRun {
@@ -678,10 +678,11 @@ export function createAiRunRouter(dependencies: AiRunRouterDependencies): Hono<A
       return errorResponse("INVALID_RUN_ID", 400);
     }
 
+    const detailRequested = singleParam(new URL(context.req.url), "include") === "detail";
     const read = await readRun(repository, runId, {
       afterSequence: 0,
       eventLimit: 0,
-      ...(singleParam(new URL(context.req.url), "include") === "detail" ? { detail: true } : {}),
+      ...(detailRequested ? { detail: true } : {}),
     });
     if (read.kind === "unavailable") {
       return errorResponse("RUN_REPOSITORY_UNAVAILABLE", 503);
@@ -690,7 +691,7 @@ export function createAiRunRouter(dependencies: AiRunRouterDependencies): Hono<A
       return errorResponse("RUN_NOT_FOUND", 404);
     }
     const record = read.record;
-    if (!isStoredAiRun(record, runId)) {
+    if (!isStoredAiRun(record, runId) || (detailRequested && record.detail === undefined)) {
       return errorResponse("RUN_RECORD_INVALID", 500);
     }
     if (!(await isAuthorized(dependencies, context.req.raw, record.run, context.env))) {

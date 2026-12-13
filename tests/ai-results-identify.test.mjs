@@ -106,6 +106,7 @@ test("詳細は更新日時と入力内容をフォームのラベルで出す",
 test("詳細は入力が残っていないときと読めないときを区別して伝える", () => {
   assert.match(text(renderDetail({}, { input: null })), /入力内容は残っていません。保持期限を過ぎると表示できなくなります。/u);
   assert.match(text(renderDetail({}, { input: { unknown_field: "x" } })), /この入力内容は表示できない形式です。/u);
+  assert.match(text(renderDetail({ featureId: "unlimited" }, { input: { content: "x" } })), /このアプリの入力内容の表示には対応していません。/u);
   assert.match(text(renderDetail({ status: "failed", settlementStatus: "not_started", result: null, outcome: { kind: "failed", code: "temporary_failure" } })), /素材 落ち葉、画用紙、のり/u);
 });
 
