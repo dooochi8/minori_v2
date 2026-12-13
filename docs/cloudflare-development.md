@@ -19,7 +19,7 @@ HIRANO-383は、固定のCloudflare仮URLでWeb・APIを検証するための開
 | D1 binding / 候補名 | `DB` / `minori-v2-dev` |
 | R2 binding / 候補名 | `FILES` / `minori-v2-dev-files` |
 | 必須Worker Secret | `AUTH_SECRET` |
-| 任意Worker Secret | `RESEND_API_KEY`（`AUTH_EMAIL_DELIVERY=resend`のときだけ使う） |
+| 任意Worker Secret | `RESEND_API_KEY`（`AUTH_EMAIL_DELIVERY=resend`のときだけ使う）、`GEMINI_API_KEY`（テキスト生成の Gemini Adapter。未設定なら生成しない。接続は HIRANO-667） |
 | 非Secret | `APP_ENV=development`、`AUTH_EMAIL_DELIVERY=unavailable`（deploy時に`resend`へ置換できる）、`AUTH_EMAIL_FROM=minori <onboarding@resend.dev>`、`AUTH_TRUSTED_ORIGIN`（リポジトリは`http://localhost:5173`。deploy時だけ作業ツリーで固定URLへ置換） |
 
 `account_id`とD1 `database_id`は意図的に`REPLACE_WITH_...`のままにしている（実値は「開発環境のdeploy手順」の手順5のとおり作業ツリーだけで置換し、コミットしない）。`scripts/cloudflare-dev.mjs`は、このプレースホルダ、Web build、binding、routingを検査し、未確定状態でdry-runまたはdeployへ進まない。

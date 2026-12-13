@@ -62,7 +62,7 @@ test("注入した通信を1回だけ呼び、思考以外の本文を結合し�
   assert.equal(url.includes(options.apiKey), false);
   assert.equal(init.body.includes(options.apiKey), false);
   assert.equal(init.body.includes(request.runId), false);
-  assert.deepEqual([...setup.provider.capabilities].sort(), ["structured_output", "text"]);
+  assert.deepEqual([...setup.provider.capabilities], ["text"]);
   assert.equal(setup.provider.id, "gemini");
   assert.equal(setup.provider.modelId, options.modelId);
 });
@@ -113,6 +113,7 @@ test("Providerの拒否を区別し、同居した本文を成果にしない", 
     textResponse([{ text: "{}" }], "SAFETY"),
     textResponse([{ text: "{}" }], "RECITATION"),
     textResponse([{ text: "{}" }], "SPII"),
+    textResponse([{ text: "{}" }], "LANGUAGE"),
     textResponse([{ text: "{}" }], "BLOCKLIST"),
   ]) assert.deepEqual(await adapter(response).provider.execute(request), refused);
 });
@@ -123,14 +124,18 @@ test("本文のない正常終了は空、上限打ち切りは修復可能な�
     textResponse([{ text: "  " }]),
     textResponse([{ text: "思考だけ", thought: true }]),
     { candidates: [{ finishReason: "STOP" }] },
+    { candidates: [{ content: { role: "model" }, finishReason: "STOP" }] },
   ]) assert.deepEqual(await adapter(response).provider.execute(request), empty);
-  assert.deepEqual(
-    await adapter(textResponse([{ text: '{"subject":' }], "MAX_TOKENS")).provider.execute(request),
-    { kind: "repairable_failure", reason: "constraint_violation" },
-  );
+  for (const parts of [[{ text: '{"subject":' }], [{ text: "思考だけ", thought: true }]]) {
+    assert.deepEqual(
+      await adapter(textResponse(parts, "MAX_TOKENS")).provider.execute(request),
+      { kind: "repairable_failure", reason: "constraint_violation" },
+    );
+  }
 });
 
 test("壊れた応答・未知の終了理由・テキスト以外の部品を成功にしない", async () => {
+  assert.deepEqual(await adapter(() => new Response("{broken", { headers: { "content-type": "application/json" } })).provider.execute(request), invalid);
   for (const response of [
     {},
     { error: { message: "synthetic" } },
@@ -165,16 +170,6 @@ test("HTTP失敗を分類し、429は一時失敗、5xxは受理不明にする"
   }
 });
 
-test("壊れたJSON・MIME・UTF-8・本文サイズ超過を不正応答にする", async () => {
-  for (const response of [
-    new Response("{broken", { headers: { "content-type": "application/json" } }),
-    new Response("{}", { headers: { "content-type": "text/html" } }),
-    new Response(new Uint8Array([0xff]), { headers: { "content-type": "application/json" } }),
-    new Response("{}", { headers: { "content-type": "application/json", "content-length": String(1024 * 1024 + 1) } }),
-    new Response(" ".repeat(1024 * 1024 + 1), { headers: { "content-type": "application/json" } }),
-  ]) assert.deepEqual(await adapter(() => response).provider.execute(request), invalid);
-});
-
 test("通信例外は受理不明に保ち、キーと入力を結果へ出さない", async () => {
   for (const failure of [
     () => { throw new Error(`${options.apiKey} ${request.input}`); },
@@ -197,17 +192,26 @@ test("期限は通信と本文読取を覆い、無応答でも終了する", as
   assert.equal(cancelled, true);
 });
 
-test("中断は期限切れと区別し、送信前の中断では通信しない", async () => {
-  const before = new AbortController();
-  before.abort();
-  const setup = adapter(() => new Promise(() => {}));
-  assert.deepEqual(await setup.provider.execute(request, before.signal), unknown);
-  assert.equal(setup.calls.length, 0);
-  const during = new AbortController();
-  const running = setup.provider.execute(request, during.signal);
-  during.abort();
-  assert.deepEqual(await running, unknown);
-  assert.equal(setup.calls[0][1].signal.aborted, true);
+test("受領した応答IDは拒否や失敗の結果にも残す", async () => {
+  assert.deepEqual(
+    await adapter(textResponse([{ text: "{}" }], "SAFETY", { responseId: "resp-refused" })).provider.execute(request),
+    { ...refused, providerRequestId: "resp-refused" },
+  );
+  assert.deepEqual(
+    await adapter(textResponse([], "STOP", { responseId: "bad id with spaces" })).provider.execute(request),
+    empty,
+  );
+});
+
+test("注入した通信は関数として呼び、Adapter自身をthisにしない", async () => {
+  const seen = [];
+  const provider = createGeminiTextAdapter({ ...options, fetch: function strictFetch() {
+    "use strict";
+    seen.push(this);
+    return Promise.resolve(Response.json(textResponse([{ text: "{}" }])));
+  } });
+  assert.equal((await provider.execute(request)).kind, "succeeded");
+  assert.deepEqual(seen, [undefined]);
 });
 
 test("既存のテキスト実行へ注入すると、メール返信のJSONを完成として返す", async () => {

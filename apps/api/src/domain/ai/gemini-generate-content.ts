@@ -1,21 +1,45 @@
 import { scheduleAfter, type CancelScheduled } from "../../platform/scheduler.js";
 
-import type { ProviderAcceptanceUnknownCode, ProviderRequest, ProviderResult } from "./provider.js";
+import {
+  optionalProviderRequestId, type ProviderAcceptanceUnknownCode, type ProviderRequest, type ProviderResult,
+} from "./provider.js";
 
 export type GeminiFetch = (url: string, init: RequestInit) => Promise<Response>;
 
-export interface GeminiTransport {
+interface GeminiConnection {
   readonly apiKey: string;
   readonly modelId: string;
   readonly fetch: GeminiFetch;
   readonly timeoutMs: number;
-  readonly maxResponseBytes: number;
 }
 
-export type GeminiDecode = (value: unknown) => ProviderResult | Promise<ProviderResult>;
+interface GeminiTransport extends GeminiConnection {
+  readonly maxResponseBytes: number;
+  readonly maxInputBytes: number;
+}
 
-const PROVIDER_REQUEST_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
+export type GeminiOutputConfig =
+  | { readonly responseMimeType: "application/json" }
+  | {
+      readonly responseModalities: readonly ["TEXT", "IMAGE"];
+      readonly imageConfig: { readonly aspectRatio: string; readonly imageSize: string };
+    };
+
+export interface GeminiCandidate {
+  readonly finishReason: string;
+  readonly content: "absent" | readonly Record<string, unknown>[];
+}
+
+type GeminiDecode = (candidate: GeminiCandidate) => ProviderResult | Promise<ProviderResult>;
+
+interface GeminiGenerateContent {
+  readonly modelId: string;
+  generate(request: ProviderRequest, output: GeminiOutputConfig, decode: GeminiDecode, signal?: AbortSignal): Promise<ProviderResult>;
+}
+
+const REFUSAL_REASONS = new Set(["SAFETY", "RECITATION", "LANGUAGE", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII"]);
 const PROMPT_BLOCK_REASONS = new Set(["SAFETY", "OTHER", "BLOCKLIST", "PROHIBITED_CONTENT", "IMAGE_SAFETY"]);
+const NON_TEXT_PART_KEYS = ["fileData", "functionCall", "functionResponse", "executableCode", "codeExecutionResult"];
 
 export function unknownResult(errorCode: ProviderAcceptanceUnknownCode): ProviderResult {
   return { kind: "acceptance_unknown", errorCode };
@@ -25,15 +49,33 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-export function isGeminiApiKey(value: unknown): value is string {
-  return typeof value === "string" && /^[A-Za-z0-9_-]{1,256}$/u.test(value);
+export function hasNonTextPayload(part: Record<string, unknown>): boolean {
+  return NON_TEXT_PART_KEYS.some((key) => part[key] !== undefined);
 }
 
-export function isGeminiTimeout(value: unknown): value is number {
-  return Number.isSafeInteger(value) && typeof value === "number" && value >= 1 && value <= 300_000;
+export function createGeminiGenerateContent(
+  connection: GeminiConnection,
+  limits: { readonly maxInputBytes: number; readonly maxResponseBytes: number },
+): GeminiGenerateContent | undefined {
+  const { apiKey, modelId, fetch, timeoutMs } = connection;
+  if (
+    typeof apiKey !== "string" || !/^[A-Za-z0-9_-]{1,256}$/u.test(apiKey) || typeof fetch !== "function" ||
+    !Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 300_000
+  ) return undefined;
+  const transport: GeminiTransport = { apiKey, modelId, fetch, timeoutMs, ...limits };
+  return {
+    modelId,
+    async generate(request, output, decode, signal) {
+      if (!isValidRequest(request, transport.maxInputBytes)) return { kind: "permanent_failure", errorCode: "invalid_request" };
+      return generateContent(transport, {
+        contents: [{ role: "user", parts: [{ text: request.input }] }],
+        generationConfig: { candidateCount: 1, maxOutputTokens: request.maxOutputTokens, ...output },
+      }, decode, signal);
+    },
+  };
 }
 
-export function isValidGeminiRequest(request: ProviderRequest, maxInputBytes: number): boolean {
+function isValidRequest(request: ProviderRequest, maxInputBytes: number): boolean {
   return (
     typeof request.input === "string" && request.input.trim().length > 0 &&
     new TextEncoder().encode(request.input).byteLength <= maxInputBytes &&
@@ -42,7 +84,7 @@ export function isValidGeminiRequest(request: ProviderRequest, maxInputBytes: nu
   );
 }
 
-export function decodePromptFeedback(value: Record<string, unknown>): ProviderResult | undefined {
+function decodePromptFeedback(value: Record<string, unknown>): ProviderResult | undefined {
   if (value.promptFeedback === undefined) return undefined;
   if (!isRecord(value.promptFeedback)) return unknownResult("provider_result_invalid");
   const block = value.promptFeedback.blockReason;
@@ -53,6 +95,34 @@ export function decodePromptFeedback(value: Record<string, unknown>): ProviderRe
     return unknownResult("provider_result_invalid");
   }
   return undefined;
+}
+
+async function decodeEnvelope(value: unknown, decode: GeminiDecode): Promise<ProviderResult> {
+  if (!isRecord(value) || value.error !== undefined) return unknownResult("provider_result_invalid");
+  const blocked = decodePromptFeedback(value);
+  if (blocked !== undefined) return blocked;
+  if (!Array.isArray(value.candidates) || value.candidates.length !== 1) {
+    return unknownResult("provider_result_invalid");
+  }
+  const candidate: unknown = value.candidates[0];
+  if (!isRecord(candidate) || typeof candidate.finishReason !== "string") {
+    return unknownResult("provider_result_invalid");
+  }
+  const { finishReason } = candidate;
+  if (REFUSAL_REASONS.has(finishReason)) return { kind: "refused", refusalCode: "provider_refusal" };
+  if (candidate.content === undefined) return decode({ finishReason, content: "absent" });
+  if (!isRecord(candidate.content)) return unknownResult("provider_result_invalid");
+  if (candidate.content.parts === undefined) return decode({ finishReason, content: "absent" });
+  if (!Array.isArray(candidate.content.parts)) return unknownResult("provider_result_invalid");
+  const rawParts: unknown[] = candidate.content.parts;
+  const parts: Record<string, unknown>[] = [];
+  for (const part of rawParts) {
+    if (!isRecord(part) || (part.thought !== undefined && typeof part.thought !== "boolean")) {
+      return unknownResult("provider_result_invalid");
+    }
+    if (part.thought !== true) parts.push(part);
+  }
+  return decode({ finishReason, content: parts });
 }
 
 function httpFailure(status: number): ProviderResult {
@@ -124,11 +194,10 @@ async function readResponse(
   }
   try {
     const value: unknown = JSON.parse(body);
-    if (isRecord(value) && typeof value.responseId === "string" && PROVIDER_REQUEST_ID_PATTERN.test(value.responseId)) {
-      onRequestId(value.responseId);
-    }
+    const { providerRequestId } = optionalProviderRequestId(isRecord(value) ? value.responseId : undefined);
+    if (providerRequestId !== undefined) onRequestId(providerRequestId);
     if (signal.aborted || performance.now() >= deadline) return unknownResult("provider_timeout");
-    const result = await decode(value);
+    const result = await decodeEnvelope(value, decode);
     if (signal.aborted || performance.now() >= deadline) return unknownResult("provider_timeout");
     return result;
   } catch {
@@ -136,7 +205,7 @@ async function readResponse(
   }
 }
 
-export async function generateContent(
+async function generateContent(
   transport: GeminiTransport,
   requestBody: unknown,
   decode: GeminiDecode,
@@ -160,9 +229,10 @@ export async function generateContent(
       controller.abort();
     });
   });
+  const send = transport.fetch;
   const operation = async (): Promise<ProviderResult> => {
     try {
-      const response = await transport.fetch(url, {
+      const response = await send(url, {
         method: "POST",
         headers: { "content-type": "application/json", "x-goog-api-key": transport.apiKey },
         redirect: "error",

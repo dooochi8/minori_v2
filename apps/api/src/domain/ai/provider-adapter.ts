@@ -1,5 +1,6 @@
 import {
   normalizeProviderResult,
+  unconfiguredProviderAdapter,
   type ProviderAdapter,
   type ProviderCapability,
   type ProviderRequest,
@@ -48,13 +49,5 @@ export function createProviderAdapter(
   options: CiMockAdapterOptions = {},
 ): ProviderAdapter {
   if (family === "mock") return createCiMockAdapter(options);
-  const modelId = options.modelId ?? "unconfigured";
-  return {
-    id: family,
-    modelId,
-    capabilities: new Set<ProviderCapability>(),
-    async execute(_request: ProviderRequest): Promise<ProviderResult> {
-      return { kind: "permanent_failure", errorCode: "provider_permanent_failure" };
-    },
-  };
+  return unconfiguredProviderAdapter(family, options.modelId ?? "unconfigured");
 }
