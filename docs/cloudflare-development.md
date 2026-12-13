@@ -188,7 +188,7 @@ pnpm --filter @minori/api exec wrangler d1 execute minori-v2-dev --config wrangl
 | Web・ログイン画面 | 表示可能。画面表示はログイン成功ではない |
 | `/api/health` | 200 JSON。DB/メールの受入成功を意味しない |
 | 存在しない`/api/*`、AASA | 404、SPAへfallbackしない。AASAは未実装 |
-| 未ログインの`/api/auth/get-session` | 401、認証済み情報を返さない |
+| 未ログインの`/api/auth/get-session` | 200 `{"status":"signed_out"}`、認証済み情報を返さない（HIRANO-658。2026-12-09の記録は変更前の401） |
 | 登録→メール確認→ログイン | Resendを有効化したdeployで、自分宛て1通の到達と確認をHIRANO-387に記録する。20回試験はHIRANO-626（T-AUTH-01） |
 | 園・AI・R2の機能全体、実機 | resourceの存在や画面表示だけで合格にしない。各Issueの残試験で管理 |
 

@@ -6,6 +6,7 @@ import test from "node:test";
 import { Miniflare } from "miniflare";
 
 import { createApp } from "../dist/index.js";
+import { assertAuthenticated, assertSessionRejected, assertSignedOut } from "./helpers/session-assertions.mjs";
 
 const origin = "http://minori.test";
 const secret = "test-only-auth-secret-with-at-least-32-characters";
@@ -151,7 +152,23 @@ test("verified user signs in, restores the session, and signs out without exposi
     undefined,
     fixture.bindings,
   );
-  assert.equal(rejected.status, 401);
+  await assertSignedOut(rejected);
+});
+
+test("get-session reports a visitor without a session as signed out, not as an error", async (t) => {
+  const fixture = await createFixture();
+  t.after(() => fixture.miniflare.dispose());
+
+  for (const cookie of [undefined, "better-auth.session_token=unknown.signature"]) {
+    const response = await fixture.app.request(
+      request("/api/auth/get-session", { cookie }),
+      undefined,
+      fixture.bindings,
+    );
+    await assertSignedOut(response);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.equal(response.headers.get("set-cookie"), null);
+  }
 });
 
 test("session mutations reject a mismatched origin without changing sessions", async (t) => {
@@ -227,7 +244,7 @@ test("session polling does not count as activity and idle and absolute boundarie
       undefined,
       fixture.bindings,
     );
-    assert.equal(poll.status, 200);
+    await assertAuthenticated(poll);
   }
   const afterPoll = await fixture.database
     .prepare("SELECT updated_at FROM session WHERE id = ?")
@@ -247,7 +264,7 @@ test("session polling does not count as activity and idle and absolute boundarie
     undefined,
     fixture.bindings,
   );
-  assert.equal(validBeforeIdleBoundary.status, 200);
+  await assertAuthenticated(validBeforeIdleBoundary);
 
   await fixture.database
     .prepare("UPDATE session SET updated_at = ? WHERE id = ?")
@@ -264,7 +281,7 @@ test("session polling does not count as activity and idle and absolute boundarie
     undefined,
     fixture.bindings,
   );
-  assert.equal(idleExpired.status, 401);
+  await assertSignedOut(idleExpired);
   assert.equal(
     (await fixture.database.prepare("SELECT COUNT(*) AS count FROM session").first()).count,
     0,
@@ -287,7 +304,7 @@ test("session polling does not count as activity and idle and absolute boundarie
     undefined,
     fixture.bindings,
   );
-  assert.equal(validBeforeAbsoluteBoundary.status, 200);
+  await assertAuthenticated(validBeforeAbsoluteBoundary);
   await fixture.database
     .prepare("UPDATE session SET created_at = ?, updated_at = ? WHERE id = ?")
     .bind(Date.now() - thirtyDaysMs, Date.now(), current.id)
@@ -297,7 +314,7 @@ test("session polling does not count as activity and idle and absolute boundarie
     undefined,
     fixture.bindings,
   );
-  assert.equal(absoluteExpired.status, 401);
+  await assertSessionRejected(absoluteExpired, "SESSION_EXPIRED");
 });
 
 test("explicit activity extends idle use but cannot recreate a revoked session", async (t) => {
@@ -376,7 +393,7 @@ test("revoke-all requires the current password and invalidates every session", a
       undefined,
       fixture.bindings,
     );
-    assert.equal(restore.status, 401);
+    await assertSignedOut(restore);
   }
 });
 
@@ -476,7 +493,7 @@ test("inactive sign-in revokes older device sessions before an account can react
       undefined,
       fixture.bindings,
     );
-    assert.equal(restored.status, 401);
+    await assertSignedOut(restored);
   }
 });
 
@@ -509,7 +526,7 @@ test("an expired device activity cannot revoke another active device", async (t)
     undefined,
     fixture.bindings,
   );
-  assert.equal(restored.status, 200);
+  await assertAuthenticated(restored);
 });
 
 test("an expired device cannot revoke another active device with a wrong password", async (t) => {
@@ -544,7 +561,7 @@ test("an expired device cannot revoke another active device with a wrong passwor
     undefined,
     fixture.bindings,
   );
-  assert.equal(restored.status, 200);
+  await assertAuthenticated(restored);
 });
 
 test("inactive account cleanup takes precedence over an expired presented session", async (t) => {
@@ -570,7 +587,7 @@ test("inactive account cleanup takes precedence over an expired presented sessio
     undefined,
     fixture.bindings,
   );
-  assert.equal(rejected.status, 401);
+  await assertSessionRejected(rejected, "ACCOUNT_UNAVAILABLE");
   assert.equal(
     (await fixture.database.prepare("SELECT COUNT(*) AS count FROM session").first()).count,
     0,
@@ -592,7 +609,7 @@ test("twenty synthetic verified users complete sign-in, restore, and sign-out", 
       undefined,
       fixture.bindings,
     );
-    assert.equal(restored.status, 200, `flow ${index} restored`);
+    await assertAuthenticated(restored, `flow ${index} restored`);
 
     const signedOut = await fixture.app.request(
       request("/api/auth/sign-out", { body: {}, cookie }),

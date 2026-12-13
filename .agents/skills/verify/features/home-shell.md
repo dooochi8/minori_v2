@@ -58,6 +58,6 @@ Preconditions:
 - 園を seed しないと「所属している園がありません」になる。園の seed には `organization`・`member` に加えて `organization_states`・`membership_states` が必要で、`seed-user --garden` が全部入れる。
 - 2つのナビは幅で出し分ける。`getByRole("navigation")` は表示中のものに絞る（`filter({ visible: true })`）。
 - 全ページのスクリーンショットでは、サイドバーの背景が最初の画面の高さで切れ、モバイルの固定ナビが画像の途中に写る。固定要素の見た目は `step(名前, { fullPage: false })` で画面内だけを撮って確かめる。
-- ログイン前の画面ではSession確認の401がコンソールに1件出る。想定どおりの応答で、失敗ではない。
+- ログイン前の画面でもSession確認（`get-session`）は200 `signed_out` で、コンソールエラーは出ない（HIRANO-658）。401が出たら回帰として扱う。
 - ヘッドレス Chromium の CDP タッチ（`Input.dispatchTouchEvent`、`Input.synthesizeTapGesture`）では `:active` が付かず、押したときの縮みを確かめられない。`button-press` はマウスで押す。タッチでの押し心地は実機で見る。
 - 文字200%は、CDP の `Page.setFontSizes` でブラウザの既定の文字サイズを変えて作る。`html` の `font-size` を書き換えると `rem` の media query が切り替わらず、実際より悪く出る。OS の文字拡大や Safari の文字サイズの証跡にはしない。
