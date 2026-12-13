@@ -63,7 +63,15 @@
   overflow-wrap: anywhere;
 }
 
+.ai-history-filters__archive {
+  width: auto;
+  min-height: 2.75rem;
+  margin: 0.85rem 0 0;
+  padding-inline: 0.9rem;
+}
+
 @media (max-width: 32rem) {
   .ai-history-filters__fields { grid-template-columns: minmax(0, 1fr); }
-  .ai-history-filters__actions button { width: 100%; }
+  .ai-history-filters__actions button,
+  .ai-history-filters__archive { width: 100%; }
 }

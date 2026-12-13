@@ -27,6 +27,10 @@ function historyItem(overrides = {}) {
     resultReference: "artifact-1",
     summary: "落ち葉、画用紙、のり / 3〜4歳 / 秋",
     updatedAt: "2026-12-13T05:13:00.000Z",
+    title: null,
+    resultAvailable: true,
+    pinned: false,
+    archived: false,
     ...overrides,
   };
 }
@@ -67,6 +71,7 @@ test("一覧の行は同じ App の実行を入力の見出しで見分けられ
       historyItem(),
       historyItem({ runId: "run-2", summary: "紙コップ、毛糸 / 5歳 / 冬" }),
       historyItem({ runId: "run-3", summary: null }),
+      historyItem({ runId: "run-4", title: "秋の製作", pinned: true }),
     ],
     nextCursor: null,
     loadingMore: false,
@@ -77,10 +82,12 @@ test("一覧の行は同じ App の実行を入力の見出しで見分けられ
     "/runs/run-1?organizationId=garden-a",
     "/runs/run-2?organizationId=garden-a",
     "/runs/run-3?organizationId=garden-a",
+    "/runs/run-4?organizationId=garden-a",
   ]);
   assert.match(rows[0].text, /製作レシピ 落ち葉、画用紙、のり \/ 3〜4歳 \/ 秋 完了 12\/13 14:13/u);
   assert.match(rows[1].text, /製作レシピ 紙コップ、毛糸 \/ 5歳 \/ 冬 完了/u);
   assert.match(rows[2].text, /^▤ 製作レシピ 完了 12\/13 14:13/u);
+  assert.match(rows[3].text, /秋の製作 落ち葉、画用紙、のり \/ 3〜4歳 \/ 秋 ピン留め ?製作レシピ・完了/u);
   assert.notEqual(rows[0].text, rows[1].text);
 });
 

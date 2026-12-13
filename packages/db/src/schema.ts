@@ -678,6 +678,39 @@ export const aiRunInputs = sqliteTable(
   ],
 );
 
+export const aiRunHistoryPreferences = sqliteTable(
+  "ai_run_history_preferences",
+  {
+    runId: text("run_id")
+      .primaryKey()
+      .references(() => aiRuns.id, { onDelete: "cascade" }),
+    organizationId: text("organization_id").notNull(),
+    userId: text("user_id").notNull(),
+    title: text("title"),
+    pinnedAt: text("pinned_at"),
+    archivedAt: text("archived_at"),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    index("ai_run_history_preferences_owner_idx").on(
+      table.organizationId,
+      table.userId,
+    ),
+    check(
+      "ai_run_history_preferences_identifiers_nonempty",
+      sql`length(trim(${table.runId})) > 0 AND length(trim(${table.organizationId})) > 0 AND length(trim(${table.userId})) > 0`,
+    ),
+    check(
+      "ai_run_history_preferences_title",
+      sql`${table.title} IS NULL OR (length(trim(${table.title})) > 0 AND length(${table.title}) <= 80 AND ${table.title} = trim(${table.title}))`,
+    ),
+    check(
+      "ai_run_history_preferences_instants",
+      sql`length(${table.updatedAt}) = 24 AND (${table.pinnedAt} IS NULL OR length(${table.pinnedAt}) = 24) AND (${table.archivedAt} IS NULL OR length(${table.archivedAt}) = 24)`,
+    ),
+  ],
+);
+
 export const aiRunResults = sqliteTable(
   "ai_run_results",
   {

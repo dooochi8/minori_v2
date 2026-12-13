@@ -1,4 +1,4 @@
-import { isRunInputSummary, type RunInputRecord } from "@minori/contracts";
+import { isAiRunHistoryTitle, isRunInputSummary, type RunInputRecord } from "@minori/contracts";
 import { Hono } from "hono";
 
 import { observeRunEvents, type RunEvent } from "../../domain/ai/events.js";
@@ -117,7 +117,7 @@ export interface AiRunRouterDependencies {
   readonly authorizeRunAccess: (input: RunAccessInput) => Promise<boolean>;
 }
 
-export interface AiRunHistoryItem {
+interface AiRunHistoryItemFields {
   readonly runId: string;
   readonly organizationId: string;
   readonly userId: string;
@@ -127,7 +127,14 @@ export interface AiRunHistoryItem {
   readonly resultReference: string | null;
   readonly summary: string | null;
   readonly updatedAt: string;
+  readonly pinned: boolean;
+  readonly archived: boolean;
 }
+
+export type AiRunHistoryItem = AiRunHistoryItemFields & (
+  | { readonly resultAvailable: true; readonly title: string | null }
+  | { readonly resultAvailable: false; readonly title: null }
+);
 
 export interface AiRunHistoryListInput {
   readonly organizationId: string;
@@ -168,7 +175,7 @@ export interface AiRunHistoryRouterDependencies {
   ) => Promise<boolean>;
 }
 
-function isValidRunId(runId: string): boolean {
+export function isValidRunId(runId: string): boolean {
   return (
     runId.length > 0 &&
     runId.length <= MAX_RUN_ID_LENGTH &&
@@ -195,15 +202,16 @@ function parseHistoryQuery(request: Request): HistoryQuery | null {
   const feature = singleParam(url, "feature");
   const from = singleParam(url, "from");
   const to = singleParam(url, "to");
+  const archived = singleParam(url, "archived");
   if (
     rawLimit === undefined || cursor === undefined || feature === undefined ||
-    from === undefined || to === undefined
+    from === undefined || to === undefined || archived === undefined
   ) {
     return null;
   }
   const limitText = rawLimit ?? String(DEFAULT_HISTORY_LIMIT);
   if (!/^(?:[1-9]|1[0-9]|20)$/u.test(limitText)) return null;
-  const filter = parseAiRunHistoryFilter({ feature, from, to });
+  const filter = parseAiRunHistoryFilter({ feature, from, to, archived });
   if (filter === null) return null;
   if (
     cursor !== null &&
@@ -215,7 +223,7 @@ function parseHistoryQuery(request: Request): HistoryQuery | null {
   return { limit: Number(limitText), cursor, filter };
 }
 
-function isHistoryItem(value: unknown): value is AiRunHistoryItem {
+export function isHistoryItem(value: unknown): value is AiRunHistoryItem {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   const item = value as Partial<AiRunHistoryItem>;
   return (
@@ -231,7 +239,11 @@ function isHistoryItem(value: unknown): value is AiRunHistoryItem {
       item.resultReference.length <= MAX_RESULT_REFERENCE_LENGTH
     )) &&
     (item.summary === null || isRunInputSummary(item.summary)) &&
-    isCanonicalUtc(item.updatedAt)
+    isCanonicalUtc(item.updatedAt) &&
+    typeof item.resultAvailable === "boolean" &&
+    (item.title === null || (item.resultAvailable && typeof item.title === "string" && isAiRunHistoryTitle(item.title))) &&
+    typeof item.pinned === "boolean" &&
+    typeof item.archived === "boolean"
   );
 }
 

@@ -1,4 +1,4 @@
-import { isRunInputSummary, parseRunInputRecord, type RunInputRecord } from "@minori/contracts";
+import { isAiRunHistoryTitle, isRunInputSummary, parseRunInputRecord, type RunInputRecord } from "@minori/contracts";
 
 import { readBoundedJson } from "../bounded-json.js";
 import { waitFor } from "../platform/scheduler.js";
@@ -51,9 +51,10 @@ export interface AiRunHistoryFilter {
   readonly feature: AiRunFeatureId | null;
   readonly from: string | null;
   readonly to: string | null;
+  readonly archived: boolean;
 }
 
-export const NO_AI_RUN_HISTORY_FILTER: AiRunHistoryFilter = { feature: null, from: null, to: null };
+export const NO_AI_RUN_HISTORY_FILTER: AiRunHistoryFilter = { feature: null, from: null, to: null, archived: false };
 
 export function hasAiRunHistoryFilter(filter: AiRunHistoryFilter): boolean {
   return filter.feature !== null || filter.from !== null || filter.to !== null;
@@ -79,6 +80,7 @@ export interface AiRunHistoryQuery {
   readonly feature: AiRunFeatureId | null;
   readonly from: string | null;
   readonly to: string | null;
+  readonly archived: "true" | null;
 }
 
 export function toAiRunHistoryQuery(filter: AiRunHistoryFilter): AiRunHistoryQuery {
@@ -86,6 +88,7 @@ export function toAiRunHistoryQuery(filter: AiRunHistoryFilter): AiRunHistoryQue
     feature: filter.feature,
     from: filter.from === null ? null : jstDayStartUtc(filter.from, 0),
     to: filter.to === null ? null : jstDayStartUtc(filter.to, 1),
+    archived: filter.archived ? "true" : null,
   };
 }
 
@@ -125,7 +128,7 @@ export const AI_RUN_HISTORY_ERROR_MESSAGE =
 export const AI_RUN_DETAIL_ERROR_MESSAGE =
   "AI結果を取得できませんでした。時間をおいて再度お試しください。";
 
-export interface AiRunHistoryItem {
+interface AiRunHistoryItemFields {
   readonly runId: string;
   readonly organizationId: string;
   readonly userId: string;
@@ -135,7 +138,14 @@ export interface AiRunHistoryItem {
   readonly resultReference: string | null;
   readonly summary: string | null;
   readonly updatedAt: string;
+  readonly pinned: boolean;
+  readonly archived: boolean;
 }
+
+export type AiRunHistoryItem = AiRunHistoryItemFields & (
+  | { readonly resultAvailable: true; readonly title: string | null }
+  | { readonly resultAvailable: false; readonly title: null }
+);
 
 export interface AiRunHistoryPage {
   readonly organizationId: string;
@@ -313,7 +323,14 @@ function responseResult(response: Response): Exclude<
   return response.ok ? null : { kind: "invalid" };
 }
 
-function parseHistoryItem(value: unknown): AiRunHistoryItem | null {
+export function compareAiRunHistoryItems(left: AiRunHistoryItem, right: AiRunHistoryItem): number {
+  if (left.pinned !== right.pinned) return left.pinned ? -1 : 1;
+  if (left.updatedAt !== right.updatedAt) return left.updatedAt > right.updatedAt ? -1 : 1;
+  if (left.runId === right.runId) return 0;
+  return left.runId > right.runId ? -1 : 1;
+}
+
+export function parseAiRunHistoryItem(value: unknown): AiRunHistoryItem | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   const item = value as Partial<AiRunHistoryItem>;
   if (
@@ -325,11 +342,15 @@ function parseHistoryItem(value: unknown): AiRunHistoryItem | null {
     !isSettlementStatus(item.settlementStatus) ||
     (item.resultReference !== null && !isIdentifier(item.resultReference, 256)) ||
     (item.summary !== null && !isRunInputSummary(item.summary)) ||
-    !isCanonicalUtc(item.updatedAt)
+    !isCanonicalUtc(item.updatedAt) ||
+    typeof item.resultAvailable !== "boolean" ||
+    (item.title !== null && (!item.resultAvailable || typeof item.title !== "string" || !isAiRunHistoryTitle(item.title))) ||
+    typeof item.pinned !== "boolean" ||
+    typeof item.archived !== "boolean"
   ) {
     return null;
   }
-  return {
+  const fields = {
     runId: item.runId,
     organizationId: item.organizationId,
     userId: item.userId,
@@ -339,7 +360,12 @@ function parseHistoryItem(value: unknown): AiRunHistoryItem | null {
     resultReference: item.resultReference,
     summary: item.summary,
     updatedAt: item.updatedAt,
+    pinned: item.pinned,
+    archived: item.archived,
   };
+  return item.resultAvailable
+    ? { ...fields, resultAvailable: true, title: item.title }
+    : { ...fields, resultAvailable: false, title: null };
 }
 
 export function parseAiRunHistoryResponse(
@@ -372,7 +398,7 @@ export function parseAiRunHistoryResponse(
   ) {
     return null;
   }
-  const items = body.items.map(parseHistoryItem);
+  const items = body.items.map(parseAiRunHistoryItem);
   if (items.some((item) => item === null)) return null;
   const parsedItems = items as AiRunHistoryItem[];
   const runIds = new Set<string>();
