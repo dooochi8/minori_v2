@@ -1,10 +1,9 @@
 import "../ops/styles.css";
-import "../garden-applications/styles.css";
 
 import { useState } from "react";
 
 import { useSession } from "../app-shell-hooks";
-import { OpsApplicationsSection } from "../garden-applications/ops-panel";
+import { OpsApplicationsSection } from "../ops/applications";
 import { fetchOpsOverview, type OpsOverviewResult } from "../ops/model";
 import { OpsOverviewView } from "../ops/overview";
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";

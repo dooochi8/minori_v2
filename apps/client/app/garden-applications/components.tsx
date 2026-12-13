@@ -1,17 +1,17 @@
 import {
   JAPANESE_PREFECTURES,
+  ORGANIZATION_APPLICATION_EMAIL_MAX_LENGTH,
+  ORGANIZATION_APPLICATION_INPUT_MESSAGES,
   ORGANIZATION_APPLICATION_NAME_MAX_LENGTH,
   ORGANIZATION_APPLICATION_ROLE_MAX_LENGTH,
-  ORGANIZATION_APPLICATION_EMAIL_MAX_LENGTH,
   validateOrganizationApplicationInput,
-  type MyOrganizationApplications,
   type OrganizationApplication,
 } from "@minori/contracts";
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router";
 
-import { formatOpsTimestamp } from "../ops/model";
-import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
+import { formatJstDateTime } from "../jst-time";
+import { useReloadableResource } from "../platform/use-reloadable-resource.js";
 import {
   APPLICATION_STATUS_LABELS,
   fetchMyApplications,
@@ -22,35 +22,23 @@ import {
 } from "./model";
 
 const SUBMIT_UNAVAILABLE: SubmitApplicationResult = { kind: "unavailable" };
+const LOAD_UNAVAILABLE: MyApplicationsResult = { kind: "unavailable" };
+const STALE_REFUSAL_CODES: ReadonlySet<string> = new Set([
+  "ORGANIZATION_APPLICATION_PENDING",
+  "ORGANIZATION_APPLICATIONS_CLOSED",
+]);
 
-const FIELD_MESSAGES = {
-  invalid_shape: "入力内容を確認してください。",
-  invalid_organization_name: "園名を256文字以内で入力してください。",
-  invalid_prefecture: "都道府県を選んでください。",
-  invalid_applicant_role: "申請者の役職を40文字以内で入力してください。",
-  invalid_contact_email: "連絡先のメールアドレスを確認してください。",
-} as const;
+type Draft = Readonly<{
+  organization_name: string;
+  prefecture: string;
+  applicant_role: string;
+  contact_email: string;
+}>;
 
-type LoadState = MyApplicationsResult | Readonly<{ kind: "loading" }>;
+const EMPTY_DRAFT: Draft = { organization_name: "", prefecture: "", applicant_role: "", contact_email: "" };
 
 function useMyApplications(identityKey: string) {
-  const [state, setState] = useState<LoadState>({ kind: "loading" });
-  const [attempt, setAttempt] = useState(0);
-  useKeyedSubscription(`${identityKey}:${attempt}`, (signal) => {
-    void fetchMyApplications(signal).then((result) => {
-      if (!signal.aborted) setState(result);
-    }).catch(() => {
-      if (!signal.aborted) setState({ kind: "unavailable" });
-    });
-  });
-  return {
-    state,
-    replace: (value: MyOrganizationApplications) => setState({ kind: "ready", value }),
-    reload: () => {
-      setState({ kind: "loading" });
-      setAttempt((value) => value + 1);
-    },
-  };
+  return useReloadableResource(identityKey, fetchMyApplications, () => LOAD_UNAVAILABLE);
 }
 
 function ApplicationList({ applications }: { applications: readonly OrganizationApplication[] }) {
@@ -68,11 +56,13 @@ function ApplicationList({ applications }: { applications: readonly Organization
               </span>
             </p>
             <p className="garden-application__meta">
-              {application.prefecture}・申請日 {formatOpsTimestamp(application.created_at)}
+              {application.prefecture}・申請日 {formatJstDateTime(application.created_at)}
             </p>
             {application.status === "pending" ? <p>運営が確認しています。結果はこの画面で確認できます。</p> : null}
             {application.status === "approved" ? <p>園ができました。<Link className="text-link" to="/">ホームから園を選んで使い始められます。</Link></p> : null}
-            {application.status === "rejected" ? <p>却下の理由：{application.rejection_reason}</p> : null}
+            {application.status === "rejected" ? (
+              <p>却下の理由：<span className="garden-application__reason">{application.rejection_reason}</span></p>
+            ) : null}
           </li>
         ))}
       </ul>
@@ -80,28 +70,31 @@ function ApplicationList({ applications }: { applications: readonly Organization
   );
 }
 
-function ApplicationForm({ onSubmitted, onUnauthorized }: {
+function ApplicationForm({ onSubmitted, onUnauthorized, onStale }: {
   onSubmitted: (application: OrganizationApplication) => void;
   onUnauthorized: () => void;
+  onStale: () => void;
 }) {
-  const [organizationName, setOrganizationName] = useState("");
-  const [prefecture, setPrefecture] = useState("");
-  const [applicantRole, setApplicantRole] = useState("");
-  const [contactEmail, setContactEmail] = useState("");
+  const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
 
+  const update = (field: keyof Draft) => (value: string) => {
+    setDraft((current) => ({ ...current, [field]: value }));
+    setError(null);
+  };
+
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const validation = validateOrganizationApplicationInput({
-      organization_name: organizationName.trim(),
-      prefecture,
-      applicant_role: applicantRole.trim(),
-      contact_email: contactEmail.trim(),
+      organization_name: draft.organization_name.trim(),
+      prefecture: draft.prefecture,
+      applicant_role: draft.applicant_role.trim(),
+      contact_email: draft.contact_email.trim(),
     });
     if (!validation.ok) {
-      setError(FIELD_MESSAGES[validation.reason]);
+      setError(ORGANIZATION_APPLICATION_INPUT_MESSAGES[validation.reason]);
       return;
     }
     setSubmitting(true);
@@ -113,7 +106,9 @@ function ApplicationForm({ onSubmitted, onUnauthorized }: {
         onSubmitted(result.application);
       } else if (result.kind === "unauthorized") {
         onUnauthorized();
-      } else if (result.kind === "rejected") {
+      } else if (result.kind === "refused" && STALE_REFUSAL_CODES.has(result.code)) {
+        onStale();
+      } else if (result.kind === "refused") {
         setError(result.message);
       } else {
         setError("申請を送れませんでした。時間をおいて、もう一度送ってください。");
@@ -129,8 +124,8 @@ function ApplicationForm({ onSubmitted, onUnauthorized }: {
         type="text"
         autoComplete="organization"
         maxLength={ORGANIZATION_APPLICATION_NAME_MAX_LENGTH}
-        value={organizationName}
-        onChange={(event) => { setOrganizationName(event.target.value); setError(null); }}
+        value={draft.organization_name}
+        onChange={(event) => update("organization_name")(event.target.value)}
         placeholder="例：ひまわり保育園"
         disabled={submitting}
         required
@@ -138,8 +133,8 @@ function ApplicationForm({ onSubmitted, onUnauthorized }: {
       <label htmlFor="garden-application-prefecture">都道府県</label>
       <select
         id="garden-application-prefecture"
-        value={prefecture}
-        onChange={(event) => { setPrefecture(event.target.value); setError(null); }}
+        value={draft.prefecture}
+        onChange={(event) => update("prefecture")(event.target.value)}
         disabled={submitting}
         required
       >
@@ -152,8 +147,8 @@ function ApplicationForm({ onSubmitted, onUnauthorized }: {
         type="text"
         autoComplete="organization-title"
         maxLength={ORGANIZATION_APPLICATION_ROLE_MAX_LENGTH}
-        value={applicantRole}
-        onChange={(event) => { setApplicantRole(event.target.value); setError(null); }}
+        value={draft.applicant_role}
+        onChange={(event) => update("applicant_role")(event.target.value)}
         placeholder="例：園長、主任"
         disabled={submitting}
         required
@@ -164,13 +159,13 @@ function ApplicationForm({ onSubmitted, onUnauthorized }: {
         type="email"
         autoComplete="email"
         maxLength={ORGANIZATION_APPLICATION_EMAIL_MAX_LENGTH}
-        value={contactEmail}
-        onChange={(event) => { setContactEmail(event.target.value); setError(null); }}
+        value={draft.contact_email}
+        onChange={(event) => update("contact_email")(event.target.value)}
         placeholder="you@example.com"
         disabled={submitting}
         required
       />
-      <p className="garden-application__note">住所・電話番号・在籍の証明書は不要です。運営が内容を確認し、承認するとあなたが管理者（owner）の園ができます。</p>
+      <p className="garden-application__note">住所・電話番号・在籍の証明書は不要です。運営が内容を確認し、承認するとあなたが管理者の園ができます。</p>
       {error !== null ? <p className="form-message form-message--error" role="alert">{error}</p> : null}
       <button type="submit" disabled={submitting}>{submitting ? "送っています…" : "申請する"}</button>
     </form>
@@ -201,8 +196,12 @@ export function GardenApplicationPanel({ identityKey, onUnauthorized }: { identi
       ) : null}
       {value.accepting && !pending ? (
         <ApplicationForm
-          onSubmitted={(application) => applications.replace({ ...value, applications: [application, ...value.applications] })}
+          onSubmitted={(application) => applications.replace({
+            kind: "ready",
+            value: { ...value, applications: [application, ...value.applications] },
+          })}
           onUnauthorized={onUnauthorized}
+          onStale={applications.reload}
         />
       ) : null}
       <ApplicationList applications={value.applications} />
@@ -211,12 +210,8 @@ export function GardenApplicationPanel({ identityKey, onUnauthorized }: { identi
 }
 
 export function GardenApplicationEntry({ identityKey }: { identityKey: string }) {
-  const [visible, setVisible] = useState(false);
-  useKeyedSubscription(identityKey, (signal) => {
-    void fetchMyApplications(signal).then((result) => {
-      if (!signal.aborted) setVisible(result.kind === "ready" && (result.value.accepting || result.value.applications.length > 0));
-    }).catch(() => undefined);
-  });
-  if (!visible) return null;
+  const { state } = useMyApplications(identityKey);
+  if (state.kind !== "ready") return null;
+  if (!state.value.accepting && state.value.applications.length === 0) return null;
   return <p><Link className="text-link" to="/garden-application">自分の園を作るには、園の新設を申請できます</Link></p>;
 }

@@ -1,12 +1,11 @@
 import {
   ORGANIZATION_APPLICATION_REJECTION_REASON_MAX_LENGTH,
-  validateOrganizationApplicationRejection,
+  REJECTION_REASON_MESSAGE,
+  validateRejectionReason,
   type OpsOrganizationApplication,
 } from "@minori/contracts";
 import { useState } from "react";
 
-import { formatOpsTimestamp } from "../ops/model";
-import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import {
   APPLICATION_STATUS_LABELS,
   decideApplication,
@@ -14,14 +13,22 @@ import {
   type ApplicationDecision,
   type DecideApplicationResult,
   type OpsApplicationsResult,
-} from "./model";
+} from "../garden-applications/model";
+import { formatJstDateTime } from "../jst-time";
+import { useReloadableResource } from "../platform/use-reloadable-resource.js";
 
-type ListState = OpsApplicationsResult | Readonly<{ kind: "loading" }>;
+const LIST_UNAVAILABLE: OpsApplicationsResult = { kind: "unavailable" };
 const DECISION_UNAVAILABLE: DecideApplicationResult = { kind: "unavailable" };
+const STALE_DECISION_CODES: ReadonlySet<string> = new Set(["ORGANIZATION_APPLICATION_DECIDED"]);
 
-function PendingDecision({ application, onDecided }: { application: OpsOrganizationApplication; onDecided: () => void }) {
+function PendingDecision({ application, onDecided, onStale }: {
+  application: OpsOrganizationApplication;
+  onDecided: (decided: OpsOrganizationApplication) => void;
+  onStale: () => void;
+}) {
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
+  const [confirmingApproval, setConfirmingApproval] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const reasonId = `ops-application-reason-${application.id}`;
 
@@ -30,16 +37,18 @@ function PendingDecision({ application, onDecided }: { application: OpsOrganizat
     setError(null);
     void decideApplication(application.id, decision).catch(() => DECISION_UNAVAILABLE).then((result) => {
       setBusy(false);
-      if (result.kind === "decided") onDecided();
-      else if (result.kind === "rejected") setError(result.message);
+      setConfirmingApproval(false);
+      if (result.kind === "decided") onDecided(result.application);
+      else if (result.kind === "refused" && STALE_DECISION_CODES.has(result.code)) onStale();
+      else if (result.kind === "refused") setError(result.message);
       else if (result.kind === "not_found") setError("申請が見つからないか、運営者として確認できません。読み込み直してください。");
       else setError("操作を完了できませんでした。時間をおいて、もう一度操作してください。");
     });
   };
   const reject = () => {
-    const validation = validateOrganizationApplicationRejection({ reason });
+    const validation = validateRejectionReason({ reason });
     if (!validation.ok) {
-      setError("却下の理由を500文字以内で入力してください。");
+      setError(REJECTION_REASON_MESSAGE);
       return;
     }
     run({ action: "reject", reason: validation.value.reason });
@@ -52,31 +61,37 @@ function PendingDecision({ application, onDecided }: { application: OpsOrganizat
         id={reasonId}
         value={reason}
         maxLength={ORGANIZATION_APPLICATION_REJECTION_REASON_MAX_LENGTH}
-        onChange={(event) => setReason(event.target.value)}
+        onChange={(event) => { setReason(event.target.value); setError(null); }}
         disabled={busy}
       />
-      <div className="ops-decision__actions">
-        <button type="button" disabled={busy} onClick={() => run({ action: "approve" })}>承認して園を作る</button>
-        <button className="secondary-button" type="button" disabled={busy} onClick={reject}>却下する</button>
-      </div>
+      {confirmingApproval ? (
+        <div className="ops-decision__actions" role="group" aria-label="承認の確認">
+          <p className="ops-note">「{application.organization_name}」を作り、申請者を管理者にします。取り消せません。</p>
+          <button type="button" disabled={busy} onClick={() => run({ action: "approve" })}>承認を確定する</button>
+          <button className="secondary-button" type="button" disabled={busy} onClick={() => setConfirmingApproval(false)}>やめる</button>
+        </div>
+      ) : (
+        <div className="ops-decision__actions">
+          <button type="button" disabled={busy} onClick={() => { setError(null); setConfirmingApproval(true); }}>承認して園を作る</button>
+          <button className="secondary-button" type="button" disabled={busy} onClick={reject}>却下する</button>
+        </div>
+      )}
       {error !== null ? <p className="form-message form-message--error" role="alert">{error}</p> : null}
     </div>
   );
 }
 
 export function OpsApplicationsSection() {
-  const [state, setState] = useState<ListState>({ kind: "loading" });
-  const [attempt, setAttempt] = useState(0);
-  useKeyedSubscription(String(attempt), (signal) => {
-    void fetchOpsApplications(signal).then((result) => {
-      if (!signal.aborted) setState(result);
-    }).catch(() => {
-      if (!signal.aborted) setState({ kind: "unavailable" });
+  const { state, reload, replace } = useReloadableResource("ops-applications", fetchOpsApplications, () => LIST_UNAVAILABLE);
+  const decided = (application: OpsOrganizationApplication) => {
+    if (state.kind !== "ready") return;
+    replace({
+      kind: "ready",
+      value: {
+        ...state.value,
+        applications: state.value.applications.map((item) => (item.id === application.id ? application : item)),
+      },
     });
-  });
-  const reload = () => {
-    setState({ kind: "loading" });
-    setAttempt((value) => value + 1);
   };
 
   return (
@@ -104,7 +119,7 @@ export function OpsApplicationsSection() {
                 <tr key={application.id}>
                   <th scope="row">
                     {application.organization_name}
-                    <span className="ops-id">{application.prefecture}・申請 {formatOpsTimestamp(application.created_at)}</span>
+                    <span className="ops-id">{application.prefecture}・申請 {formatJstDateTime(application.created_at)}</span>
                   </th>
                   <td>
                     {application.applicant_role}
@@ -113,9 +128,11 @@ export function OpsApplicationsSection() {
                   </td>
                   <td>{APPLICATION_STATUS_LABELS[application.status]}</td>
                   <td>
-                    {application.status === "pending" ? <PendingDecision application={application} onDecided={reload} /> : null}
-                    {application.status === "approved" ? <span className="ops-id">園 {application.organization_id}・{formatOpsTimestamp(application.decided_at)}</span> : null}
-                    {application.status === "rejected" ? <span>{application.rejection_reason}<span className="ops-id">{formatOpsTimestamp(application.decided_at)}</span></span> : null}
+                    {application.status === "pending" ? <PendingDecision application={application} onDecided={decided} onStale={reload} /> : null}
+                    {application.status === "approved" ? <span className="ops-id">園 {application.organization_id}・{formatJstDateTime(application.decided_at)}</span> : null}
+                    {application.status === "rejected" ? (
+                      <span><span className="ops-reason">{application.rejection_reason}</span><span className="ops-id">{formatJstDateTime(application.decided_at)}</span></span>
+                    ) : null}
                   </td>
                 </tr>
               ))}

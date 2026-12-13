@@ -4,6 +4,7 @@ import { AI_APPS } from "../app-shell-model";
 import { HOME_APP_READINESS_LABEL, homeAiStatus } from "../home-ai-status";
 import { useFeatureAvailability } from "../feature-availability-hooks";
 import { useGardens } from "../garden-hooks";
+import { GardenApplicationEntry } from "../garden-applications/components";
 import { GardenSelector } from "../garden-selector";
 import { usePlainGardenChoice } from "../plain-garden-choice";
 import { useRef } from "react";
@@ -99,7 +100,7 @@ export default function Home() {
         state={gardens.state}
         onSelect={plainGarden.chooseGarden}
         onRetry={gardens.refresh}
-        applicationIdentityKey={session.state.session.user.id}
+        emptyAction={<GardenApplicationEntry identityKey={session.state.session.user.id} />}
       />
 
       <section className="app-section home-apps" aria-labelledby="apps-title">

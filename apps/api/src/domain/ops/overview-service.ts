@@ -23,6 +23,7 @@ import {
 
 import { SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from "../session-deadlines.js";
 import { currentJstMonthlyPeriod, type JstMonthlyPeriod } from "../usage/index.js";
+import { OPERATOR_AUDIT_ACTIONS, recordOperatorAudit } from "./operator-audit.js";
 
 const IDENTIFIER_MAX_LENGTH = 128;
 const STATUS_MAX_LENGTH = 16;
@@ -317,9 +318,5 @@ export async function buildOpsOverview(database: D1Database, operatorUserId: str
 }
 
 export async function recordOverviewView(database: D1Database, operatorUserId: string, nowEpochMs: number): Promise<void> {
-  const result = await database.prepare(
-    `INSERT INTO operator_audit_logs (id, operator_user_id, action, created_at_ms)
-     VALUES (?, ?, 'ops.overview.view', ?)`,
-  ).bind(crypto.randomUUID(), operatorUserId, nowEpochMs).run();
-  if (!result.success) throw new Error("operator audit unavailable");
+  await recordOperatorAudit(database, { operatorUserId, action: OPERATOR_AUDIT_ACTIONS.overviewView, target: null, nowEpochMs });
 }

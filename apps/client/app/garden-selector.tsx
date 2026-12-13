@@ -1,6 +1,7 @@
 import "./garden.css";
 
-import { GardenApplicationEntry } from "./garden-applications/components";
+import { type ReactNode } from "react";
+
 import { type GardenState } from "./garden-model";
 import { ROLE_LABELS } from "./role-labels";
 
@@ -8,10 +9,10 @@ export interface GardenSelectorProps {
   readonly state: GardenState;
   readonly onSelect: (gardenId: string) => void;
   readonly onRetry: () => void;
-  readonly applicationIdentityKey?: string;
+  readonly emptyAction?: ReactNode;
 }
 
-export function GardenSelector({ state, onSelect, onRetry, applicationIdentityKey }: GardenSelectorProps) {
+export function GardenSelector({ state, onSelect, onRetry, emptyAction }: GardenSelectorProps) {
   if (state.kind === "loading") {
     return (
       <section className="garden-panel garden-panel--compact" aria-label="所属する園">
@@ -56,7 +57,7 @@ export function GardenSelector({ state, onSelect, onRetry, applicationIdentityKe
       {state.kind === "empty" ? (
         <div className="garden-panel__status" role="status" aria-live="polite">
           <p>現在所属している園はありません。招待を確認してください。</p>
-          {applicationIdentityKey === undefined ? null : <GardenApplicationEntry identityKey={applicationIdentityKey} />}
+          {emptyAction}
         </div>
       ) : null}
 

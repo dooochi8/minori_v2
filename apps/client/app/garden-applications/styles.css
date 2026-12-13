@@ -10,8 +10,5 @@
 .garden-application__item p { margin: 0.25rem 0; }
 .garden-application__status { display: inline-block; margin-left: 0.75rem; padding: 0.1rem 0.6rem; border-radius: 999px; border: 1px solid var(--app-line); font-size: 0.8125rem; white-space: nowrap; }
 .garden-application__status--approved { border-color: var(--app-accent); }
-.ops-decision { display: grid; gap: 0.5rem; min-width: 14rem; }
-.ops-decision__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-.ops-decision__actions button { width: auto; margin: 0; padding: 0.5rem 0.9rem; }
-.garden-application__form select, .ops-decision textarea { width: 100%; min-height: 3.25rem; padding: 0.7rem 0.9rem; border: 1px solid var(--app-control-line); border-radius: 0.8rem; color: var(--app-ink); background: var(--app-surface); font-size: 1rem; }
-.ops-decision textarea { min-height: 4.5rem; resize: vertical; }
+.garden-application__form select { width: 100%; min-height: 3.25rem; padding: 0.7rem 0.9rem; border: 1px solid var(--app-control-line); border-radius: 0.8rem; color: var(--app-ink); background: var(--app-surface); font-size: 1rem; }
+.garden-application__reason { white-space: pre-wrap; }

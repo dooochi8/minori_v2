@@ -8,7 +8,7 @@
     { "operation": "POST /support-access-grants", "reason": "サポート閲覧許可 API は未実装。" },
     { "operation": "DELETE /support-access-grants/{grantId}", "reason": "サポート閲覧許可 API は未実装。" },
     { "operation": "POST /deletion-requests", "reason": "削除依頼 API は未実装。" },
-    { "operation": "POST /deletion-requests/{applicationId}/cancel", "reason": "削除依頼 API は未実装。" }
+    { "operation": "POST /deletion-requests/{requestId}/cancel", "reason": "削除依頼 API は未実装。" }
   ],
   "implementationOnly": [
     { "operation": "GET /organizations", "reason": "所属園の一覧。契約へ入れるかは未決定。" },

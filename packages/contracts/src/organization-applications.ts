@@ -9,6 +9,7 @@ export const ORGANIZATION_APPLICATION_EMAIL_MAX_LENGTH = 254;
 export const ORGANIZATION_APPLICATION_REJECTION_REASON_MAX_LENGTH = 500;
 export const ORGANIZATION_APPLICATIONS_MINE_MAX_ITEMS = 20;
 export const OPS_ORGANIZATION_APPLICATIONS_MAX_ITEMS = 100;
+export const ORGANIZATION_APPLICATIONS_RESPONSE_MAX_BYTES = 512 * 1024;
 
 export const JAPANESE_PREFECTURES = [
   "北海道", "青森県", "岩手県", "宮城県", "秋田県", "山形県", "福島県",
@@ -79,7 +80,7 @@ export interface OrganizationApplicationRejectionInput {
   readonly reason: string;
 }
 
-export type OrganizationApplicationInputRejection =
+export type OrganizationApplicationInputError =
   | "invalid_shape"
   | "invalid_organization_name"
   | "invalid_prefecture"
@@ -88,9 +89,9 @@ export type OrganizationApplicationInputRejection =
 
 export type OrganizationApplicationValidation =
   | { readonly ok: true; readonly value: OrganizationApplicationInput }
-  | { readonly ok: false; readonly reason: OrganizationApplicationInputRejection };
+  | { readonly ok: false; readonly reason: OrganizationApplicationInputError };
 
-export type OrganizationApplicationRejectionValidation =
+export type RejectionReasonValidation =
   | { readonly ok: true; readonly value: OrganizationApplicationRejectionInput }
   | { readonly ok: false };
 
@@ -113,16 +114,22 @@ export function isJapanesePrefecture(value: unknown): value is JapanesePrefectur
   return typeof value === "string" && PREFECTURES.has(value);
 }
 
+function codePointLength(value: string): number {
+  return [...value].length;
+}
+
 function normalizedSingleLine(value: unknown, maxLength: number): string | null {
   if (typeof value !== "string") return null;
   const text = value.normalize("NFC");
-  if (text.length === 0 || text.length > maxLength || text.trim() !== text || INVISIBLE_OR_CONTROL.test(text)) return null;
+  const length = codePointLength(text);
+  if (length === 0 || length > maxLength || text.trim() !== text || INVISIBLE_OR_CONTROL.test(text)) return null;
   return text;
 }
 
 function normalizedEmail(value: unknown): string | null {
-  if (typeof value !== "string" || value.length > ORGANIZATION_APPLICATION_EMAIL_MAX_LENGTH || !EMAIL_SHAPE.test(value)) return null;
-  return value.toLowerCase();
+  if (typeof value !== "string" || INVISIBLE_OR_CONTROL.test(value) || !EMAIL_SHAPE.test(value)) return null;
+  const email = value.toLowerCase();
+  return codePointLength(email) > ORGANIZATION_APPLICATION_EMAIL_MAX_LENGTH ? null : email;
 }
 
 export function validateOrganizationApplicationInput(value: unknown): OrganizationApplicationValidation {
@@ -145,11 +152,12 @@ export function validateOrganizationApplicationInput(value: unknown): Organizati
   };
 }
 
-export function validateOrganizationApplicationRejection(value: unknown): OrganizationApplicationRejectionValidation {
+export function validateRejectionReason(value: unknown): RejectionReasonValidation {
   if (!isRecord(value) || !hasExactKeys(value, ["reason"]) || typeof value.reason !== "string") return { ok: false };
   const reason = value.reason.normalize("NFC").trim();
   const withoutLineBreaks = reason.replace(/\r?\n/gu, "");
-  if (reason.length === 0 || reason.length > ORGANIZATION_APPLICATION_REJECTION_REASON_MAX_LENGTH ||
+  const length = codePointLength(reason);
+  if (length === 0 || length > ORGANIZATION_APPLICATION_REJECTION_REASON_MAX_LENGTH ||
     INVISIBLE_OR_CONTROL.test(withoutLineBreaks)) return { ok: false };
   return { ok: true, value: { reason } };
 }
@@ -166,7 +174,7 @@ function hasDecision(value: UnknownRecord): boolean {
     return isUtcTimestamp(value.decided_at) && isApiIdentifier(value.organization_id) && value.rejection_reason === null;
   }
   return value.status === "rejected" && isUtcTimestamp(value.decided_at) && value.organization_id === null &&
-    validateOrganizationApplicationRejection({ reason: value.rejection_reason }).ok;
+    validateRejectionReason({ reason: value.rejection_reason }).ok;
 }
 
 const APPLICATION_KEYS = [
@@ -202,3 +210,13 @@ export function isOpsOrganizationApplications(value: unknown): value is OpsOrgan
     Array.isArray(value.applications) && value.applications.length <= OPS_ORGANIZATION_APPLICATIONS_MAX_ITEMS &&
     value.applications.every(isOpsOrganizationApplication);
 }
+
+export const ORGANIZATION_APPLICATION_INPUT_MESSAGES: Readonly<Record<OrganizationApplicationInputError, string>> = {
+  invalid_shape: "入力内容を確認してください。",
+  invalid_organization_name: `園名を${ORGANIZATION_APPLICATION_NAME_MAX_LENGTH}文字以内で入力してください。`,
+  invalid_prefecture: "都道府県を選んでください。",
+  invalid_applicant_role: `申請者の役職を${ORGANIZATION_APPLICATION_ROLE_MAX_LENGTH}文字以内で入力してください。`,
+  invalid_contact_email: "連絡先のメールアドレスを確認してください。",
+};
+
+export const REJECTION_REASON_MESSAGE = `却下の理由を${ORGANIZATION_APPLICATION_REJECTION_REASON_MAX_LENGTH}文字以内で入力してください。`;

@@ -6,6 +6,7 @@ import {
   isPublicApiError,
   OPS_ORGANIZATION_APPLICATIONS_PATH,
   ORGANIZATION_APPLICATIONS_PATH,
+  ORGANIZATION_APPLICATIONS_RESPONSE_MAX_BYTES,
   type MyOrganizationApplications,
   type OpsOrganizationApplication,
   type OpsOrganizationApplications,
@@ -18,7 +19,7 @@ import { readBoundedJson } from "../bounded-json.js";
 export type GardenApplicationRequest = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
 const LIMITS = {
-  maxBytes: 256 * 1024,
+  maxBytes: ORGANIZATION_APPLICATIONS_RESPONSE_MAX_BYTES,
   tooLargeError: "ORGANIZATION_APPLICATION_RESPONSE_TOO_LARGE",
   missingBodyError: "ORGANIZATION_APPLICATION_RESPONSE_MISSING",
 };
@@ -30,7 +31,7 @@ export type MyApplicationsResult =
 
 export type SubmitApplicationResult =
   | Readonly<{ kind: "submitted"; application: OrganizationApplication }>
-  | Readonly<{ kind: "rejected"; message: string }>
+  | Readonly<{ kind: "refused"; code: string; message: string }>
   | Readonly<{ kind: "unauthorized" }>
   | Readonly<{ kind: "unavailable" }>;
 
@@ -41,7 +42,7 @@ export type OpsApplicationsResult =
 
 export type DecideApplicationResult =
   | Readonly<{ kind: "decided"; application: OpsOrganizationApplication }>
-  | Readonly<{ kind: "rejected"; message: string }>
+  | Readonly<{ kind: "refused"; code: string; message: string }>
   | Readonly<{ kind: "not_found" }>
   | Readonly<{ kind: "unavailable" }>;
 
@@ -56,14 +57,17 @@ const DECISION_REJECTION_CODES: ReadonlySet<string> = new Set([
   "INVALID_REJECTION_REASON",
   "ORGANIZATION_APPLICATION_DECIDED",
   "ORGANIZATION_APPLICATION_APPLICANT_UNAVAILABLE",
+  "ORGANIZATION_APPLICATION_OWN",
 ]);
 
 async function readBody(response: Response): Promise<unknown> {
   return readBoundedJson(response, LIMITS).catch(() => null);
 }
 
-function rejectionMessage(body: unknown, codes: ReadonlySet<string>): string | null {
-  return isPublicApiError(body) && codes.has(body.code) ? body.message : null;
+type Refusal = Readonly<{ kind: "refused"; code: string; message: string }>;
+
+function refusal(body: unknown, codes: ReadonlySet<string>): Refusal | null {
+  return isPublicApiError(body) && codes.has(body.code) ? { kind: "refused", code: body.code, message: body.message } : null;
 }
 
 const GET_INIT: RequestInit = { method: "GET", credentials: "same-origin", cache: "no-store" };
@@ -93,8 +97,7 @@ export async function submitApplication(
   const body = await readBody(response);
   if (response.status === 201 && isOrganizationApplication(body)) return { kind: "submitted", application: body };
   if (response.status === 401) return { kind: "unauthorized" };
-  const message = rejectionMessage(body, SUBMIT_REJECTION_CODES);
-  return message === null ? { kind: "unavailable" } : { kind: "rejected", message };
+  return refusal(body, SUBMIT_REJECTION_CODES) ?? { kind: "unavailable" };
 }
 
 export async function fetchOpsApplications(
@@ -131,8 +134,8 @@ export async function decideApplication(
   if (response.ok && isOpsOrganizationApplication(body) && body.id === applicationId) {
     return { kind: "decided", application: body };
   }
-  const message = rejectionMessage(body, DECISION_REJECTION_CODES);
-  if (message !== null) return { kind: "rejected", message };
+  const refused = refusal(body, DECISION_REJECTION_CODES);
+  if (refused !== null) return refused;
   return response.status === 404 ? { kind: "not_found" } : { kind: "unavailable" };
 }
 

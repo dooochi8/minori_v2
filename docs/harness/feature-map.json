@@ -190,7 +190,6 @@
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/consent/components.tsx",
-        "apps/client/app/garden-applications/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/phrase-text.tsx"
       ],
@@ -230,7 +229,6 @@
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/exports/export-panel.tsx",
-        "apps/client/app/garden-applications/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/phrase-text.tsx"
       ],
@@ -266,7 +264,7 @@
         ".agents/skills/verify/features/ops-console.md"
       ],
       "components": [
-        "apps/client/app/garden-applications/ops-panel.tsx",
+        "apps/client/app/ops/applications.tsx",
         "apps/client/app/ops/overview.tsx"
       ],
       "sharedComponents": [
@@ -289,14 +287,18 @@
         ],
         "buttons": [
           "もう一度取得する",
+          "やめる",
           "却下する",
           "最新の情報を取得",
-          "承認して園を作る"
+          "承認して園を作る",
+          "承認を確定する"
         ],
         "labels": [
           "却下するときの理由（申請者に表示します）"
         ],
-        "ariaLabels": [],
+        "ariaLabels": [
+          "承認の確認"
+        ],
         "links": [
           "/"
         ]
@@ -389,7 +391,6 @@
         "apps/client/app/back-link.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/consent/components.tsx",
-        "apps/client/app/garden-applications/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx"
@@ -470,7 +471,6 @@
         "apps/client/app/back-link.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/consent/components.tsx",
-        "apps/client/app/garden-applications/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx"
@@ -532,7 +532,6 @@
         "apps/client/app/back-link.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/consent/components.tsx",
-        "apps/client/app/garden-applications/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/image-generation/components.tsx",
         "apps/client/app/phrase-text.tsx",
@@ -588,7 +587,6 @@
         "apps/client/app/back-link.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/consent/components.tsx",
-        "apps/client/app/garden-applications/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/image-generation/components.tsx",
         "apps/client/app/phrase-text.tsx",
@@ -644,7 +642,6 @@
         "apps/client/app/back-link.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/consent/components.tsx",
-        "apps/client/app/garden-applications/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx"
@@ -709,7 +706,6 @@
         "apps/client/app/back-link.tsx",
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/consent/components.tsx",
-        "apps/client/app/garden-applications/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/phrase-text.tsx"
       ],
@@ -780,7 +776,6 @@
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/consent/components.tsx",
-        "apps/client/app/garden-applications/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/phrase-text.tsx"
       ],
@@ -820,7 +815,6 @@
         "apps/client/app/back-link.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/exports/export-panel.tsx",
-        "apps/client/app/garden-applications/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/image-generation/components.tsx",
         "apps/client/app/phrase-text.tsx",
@@ -904,7 +898,6 @@
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/consent/components.tsx",
-        "apps/client/app/garden-applications/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/image-generation/components.tsx",
         "apps/client/app/phrase-text.tsx",
@@ -1325,18 +1318,7 @@
       "module": "apps/client/app/garden-applications/components.tsx",
       "usedBy": [
         "garden-application",
-        "geki",
-        "home",
-        "illust",
-        "image-prep",
-        "mail",
-        "members",
-        "nurie",
-        "runs",
-        "seisaku",
-        "shared",
-        "usage",
-        "youroku"
+        "home"
       ],
       "ui": {
         "headings": [

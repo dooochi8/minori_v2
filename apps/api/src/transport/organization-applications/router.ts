@@ -1,4 +1,4 @@
-import { validateOrganizationApplicationInput, type OrganizationApplicationInputRejection } from "@minori/contracts";
+import { ORGANIZATION_APPLICATION_INPUT_MESSAGES, validateOrganizationApplicationInput } from "@minori/contracts";
 import { Hono, type Context } from "hono";
 
 import {
@@ -20,14 +20,6 @@ export interface OrganizationApplicationsRouterOptions {
 
 const PATH = "/organization-applications";
 const NO_STORE = { "cache-control": "no-store", pragma: "no-cache" } as const;
-
-const REJECTION_MESSAGES: Readonly<Record<OrganizationApplicationInputRejection, string>> = {
-  invalid_shape: "入力内容を確認してください。",
-  invalid_organization_name: "園名を256文字以内で入力してください。",
-  invalid_prefecture: "都道府県を選んでください。",
-  invalid_applicant_role: "申請者の役職を40文字以内で入力してください。",
-  invalid_contact_email: "連絡先のメールアドレスを確認してください。",
-};
 
 type ErrorStatus = 400 | 401 | 403 | 409 | 503;
 
@@ -70,7 +62,7 @@ export function createOrganizationApplicationsRouter(options: OrganizationApplic
         return errorResponse(context, 403, "UNTRUSTED_ORIGIN", "この送信元からは申請できません。");
       }
       const idempotencyKey = context.req.header("Idempotency-Key");
-      if (idempotencyKey === undefined || !hasIdempotencyKeyShape(idempotencyKey)) {
+      if (!hasIdempotencyKeyShape(idempotencyKey)) {
         return errorResponse(context, 400, "INVALID_REQUEST", "Idempotency-Key を確認してください。");
       }
       const session = await resolveSession(context, options);
@@ -86,7 +78,7 @@ export function createOrganizationApplicationsRouter(options: OrganizationApplic
       }
       const validation = validateOrganizationApplicationInput(input);
       if (!validation.ok) {
-        return errorResponse(context, 400, "INVALID_ORGANIZATION_APPLICATION", REJECTION_MESSAGES[validation.reason]);
+        return errorResponse(context, 400, "INVALID_ORGANIZATION_APPLICATION", ORGANIZATION_APPLICATION_INPUT_MESSAGES[validation.reason]);
       }
       const result = await submitOrganizationApplication(context.env.DB, session.userId, idempotencyKey, validation.value, now());
       if (result.kind === "pending_exists") {

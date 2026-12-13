@@ -2988,42 +2988,107 @@ components:
           format: email
           maxLength: 254
     OrganizationApplication:
-      allOf:
-      - $ref: '#/components/schemas/OrganizationApplicationInput'
-      - type: object
-        description: 園の新設申請。pendingは審査中、approvedは承認済みでorganization_idを持つ、rejectedは却下でrejection_reason（1〜500文字）を持つ（CR-019）。
-        required:
-        - id
-        - status
-        - created_at
-        - decided_at
-        - organization_id
-        - rejection_reason
-        properties:
-          id:
-            type: string
-          status:
-            enum:
-            - pending
-            - approved
-            - rejected
-          created_at:
-            type: string
-            format: date-time
-          decided_at:
-            type:
-            - string
-            - 'null'
-            format: date-time
-          organization_id:
-            type:
-            - string
-            - 'null'
-          rejection_reason:
-            type:
-            - string
-            - 'null'
-            maxLength: 500
+      type: object
+      description: 園の新設申請（CR-019）。pendingはdecided_at・organization_id・rejection_reasonがすべてnull。approvedはdecided_atとorganization_id（作った園）を持ちrejection_reasonはnull。rejectedはdecided_atとrejection_reason（1〜500文字、申請者に表示）を持ちorganization_idはnull。運営の一覧（実装側の操作）はこれにapplicant_user_idを足した形。
+      additionalProperties: false
+      required:
+      - id
+      - status
+      - organization_name
+      - prefecture
+      - applicant_role
+      - contact_email
+      - created_at
+      - decided_at
+      - organization_id
+      - rejection_reason
+      properties:
+        id:
+          type: string
+        status:
+          enum:
+          - pending
+          - approved
+          - rejected
+        organization_name:
+          type: string
+          minLength: 1
+          maxLength: 256
+        prefecture:
+          enum:
+          - 北海道
+          - 青森県
+          - 岩手県
+          - 宮城県
+          - 秋田県
+          - 山形県
+          - 福島県
+          - 茨城県
+          - 栃木県
+          - 群馬県
+          - 埼玉県
+          - 千葉県
+          - 東京都
+          - 神奈川県
+          - 新潟県
+          - 富山県
+          - 石川県
+          - 福井県
+          - 山梨県
+          - 長野県
+          - 岐阜県
+          - 静岡県
+          - 愛知県
+          - 三重県
+          - 滋賀県
+          - 京都府
+          - 大阪府
+          - 兵庫県
+          - 奈良県
+          - 和歌山県
+          - 鳥取県
+          - 島根県
+          - 岡山県
+          - 広島県
+          - 山口県
+          - 徳島県
+          - 香川県
+          - 愛媛県
+          - 高知県
+          - 福岡県
+          - 佐賀県
+          - 長崎県
+          - 熊本県
+          - 大分県
+          - 宮崎県
+          - 鹿児島県
+          - 沖縄県
+        applicant_role:
+          type: string
+          minLength: 1
+          maxLength: 40
+        contact_email:
+          type: string
+          format: email
+          maxLength: 254
+        created_at:
+          type: string
+          format: date-time
+        decided_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        organization_id:
+          type:
+          - string
+          - 'null'
+        rejection_reason:
+          type:
+          - string
+          - 'null'
+          minLength: 1
+          maxLength: 500
   parameters:
     TextOrganizationScope:
       name: X-Minori-Organization-Id

@@ -11,7 +11,8 @@ import type {
 import { featureLabel } from "../ai-results/components";
 import { ROLE_LABELS } from "../role-labels";
 import { formatUsageYen } from "../usage/model";
-import { formatOpsPeriod, formatOpsTimestamp } from "./model";
+import { formatJstDateTime } from "../jst-time";
+import { formatOpsPeriod } from "./model";
 
 const LIFECYCLE_LABELS: Readonly<Record<OpsLifecycleStatus, string>> = {
   active: "有効",
@@ -146,7 +147,7 @@ function AuditSection({ logs, organizationNames }: { logs: readonly OpsAuditLog[
           <tbody>
             {logs.map((log) => (
               <tr key={JSON.stringify([log.scope, log.id])}>
-                <td className="ops-number">{formatOpsTimestamp(log.created_at)}</td>
+                <td className="ops-number">{formatJstDateTime(log.created_at)}</td>
                 <td>{log.scope === "operator" ? "運営" : organizationNames.get(log.organization_id) ?? log.organization_id}</td>
                 <td><span className="ops-id">{log.actor_user_id ?? "システム"}</span></td>
                 <td><code>{log.action}</code></td>
@@ -166,7 +167,7 @@ export function OpsOverviewView({ overview, onRefresh }: { overview: OpsOverview
   return (
     <>
       <div className="ops-toolbar">
-        <p className="ops-note">{formatOpsTimestamp(overview.as_of)} 時点（日本時間）</p>
+        <p className="ops-note">{formatJstDateTime(overview.as_of)} 時点（日本時間）</p>
         <button type="button" className="secondary-button" onClick={onRefresh}>最新の情報を取得</button>
       </div>
       <OrganizationsSection organizations={overview.organizations} truncated={overview.organizations_truncated} />

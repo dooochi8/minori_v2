@@ -41,9 +41,10 @@ pnpm --filter @minori/api exec wrangler d1 execute minori-v2-dev --config wrangl
 ## 園の新設申請（HIRANO-638）
 
 - 区域「園の新設申請」に、審査中を古い順に先に、決定済みを新しい順に100件まで出す。園名・都道府県・申請日、申請者の役職・連絡先メール・利用者 ID。
-- 「承認して園を作る」で、申請の園名で園を作り、申請者を owner にする。申請者が停止・削除・メール未確認なら承認できない（409）。同時に承認しても園は1つだけできる。
+- 「承認して園を作る」を押すと確認が出て、「承認を確定する」で申請の園名で園を作り、申請者を owner にする。申請者が停止・削除・メール未確認なら承認できない（409）。運営者自身の申請は承認も却下もできない（409 `ORGANIZATION_APPLICATION_OWN`）。同時に承認しても園は1つだけできる。
+- 承認・却下には Idempotency-Key を使わない。二度目の操作は、すでに決まった申請として 409 `ORGANIZATION_APPLICATION_DECIDED` になり、画面は一覧を読み直す。
 - 「却下する」は理由（1〜500文字）が必須で、理由は申請者の画面に出る。監査ログには理由を入れない。
-- 承認は園の監査（`organization.application_approved`）と運営の監査（`ops.organization_application.approve`）に、却下は運営の監査（`ops.organization_application.reject`）に、対象の申請 ID つきで残る。
+- 承認は園の監査（`organization.application_approved`）と運営の監査（`ops.organization_application.approve`）に、却下は運営の監査（`ops.organization_application.reject`）に、対象の申請 ID つきで残る。一覧を取得するたびに `ops.organization_application.list` が1行残る（承認・却下の後は一覧を取り直さず、その行だけ差し替える）。概要の表は承認・却下では更新せず、「最新の情報を取得」で取り直す。
 - 一般の申請は Worker の変数 `ORGANIZATION_APPLICATIONS` が `open` のときだけ受け付ける。未設定・ほかの値なら受け付けない（ベータは完全招待制）。開けるかは外部公開のときに本人が決める。ローカルの verify-app の `launch` だけは開いている。
 - 承認・却下のメール通知はない。申請者は `/garden-application` で結果を見る。
 

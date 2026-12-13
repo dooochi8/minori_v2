@@ -1283,7 +1283,7 @@ export const operatorAuditLogs = sqliteTable("operator_audit_logs", {
   check("operator_audit_logs_operator_user_id_nonempty", sql`length(trim(${table.operatorUserId})) > 0`),
   check(
     "operator_audit_logs_action_target",
-    sql`(${table.action} = 'ops.overview.view' AND ${table.targetType} IS NULL AND ${table.targetId} IS NULL) OR (${table.action} IN ('ops.organization_application.approve', 'ops.organization_application.reject') AND ${table.targetType} = 'organization_application' AND length(trim(${table.targetId})) > 0)`,
+    sql`(${table.action} IN ('ops.overview.view', 'ops.organization_application.list') AND ${table.targetType} IS NULL AND ${table.targetId} IS NULL) OR (${table.action} IN ('ops.organization_application.approve', 'ops.organization_application.reject') AND ${table.targetType} = 'organization_application' AND length(trim(${table.targetId})) > 0)`,
   ),
   check("operator_audit_logs_created_at_ms", sql`typeof(${table.createdAtMs}) = 'integer' AND ${table.createdAtMs} >= 0`),
 ]);
@@ -1308,7 +1308,7 @@ export const organizationApplications = sqliteTable("organization_applications",
   contactEmail: text("contact_email").notNull(),
   status: text("status").notNull(),
   rejectionReason: text("rejection_reason"),
-  organizationId: text("organization_id").references(() => organization.id, { onDelete: "set null" }),
+  organizationId: text("organization_id").references(() => organization.id, { onDelete: "restrict" }),
   decidedByUserId: text("decided_by_user_id"),
   decidedAtMs: integer("decided_at_ms"),
   createdAtMs: integer("created_at_ms").notNull(),
@@ -1320,8 +1320,8 @@ export const organizationApplications = sqliteTable("organization_applications",
   check("organization_applications_text_nonempty", sql`length(trim(${table.organizationName})) > 0 AND length(trim(${table.prefecture})) > 0 AND length(trim(${table.applicantRole})) > 0 AND length(trim(${table.contactEmail})) > 0 AND length(${table.payloadHash}) = 64`),
   check(
     "organization_applications_decision",
-    sql`(${table.status} = 'pending' AND ${table.rejectionReason} IS NULL AND ${table.decidedByUserId} IS NULL AND ${table.decidedAtMs} IS NULL)
-      OR (${table.status} = 'approved' AND ${table.rejectionReason} IS NULL AND ${table.decidedByUserId} IS NOT NULL AND ${table.decidedAtMs} IS NOT NULL)
+    sql`(${table.status} = 'pending' AND ${table.organizationId} IS NULL AND ${table.rejectionReason} IS NULL AND ${table.decidedByUserId} IS NULL AND ${table.decidedAtMs} IS NULL)
+      OR (${table.status} = 'approved' AND ${table.organizationId} IS NOT NULL AND ${table.rejectionReason} IS NULL AND ${table.decidedByUserId} IS NOT NULL AND ${table.decidedAtMs} IS NOT NULL)
       OR (${table.status} = 'rejected' AND length(trim(${table.rejectionReason})) > 0 AND ${table.organizationId} IS NULL AND ${table.decidedByUserId} IS NOT NULL AND ${table.decidedAtMs} IS NOT NULL)`,
   ),
   check("organization_applications_created_at_ms", sql`typeof(${table.createdAtMs}) = 'integer' AND ${table.createdAtMs} >= 0`),

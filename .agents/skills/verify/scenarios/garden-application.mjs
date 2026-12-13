@@ -38,8 +38,12 @@ export default async function gardenApplication({ page, context, step, login, se
   await step("ops › 運営画面の「園の新設申請」に審査中の申請が出る", { screen: "ops" });
 
   await row.getByRole("button", { name: "承認して園を作る", exact: true }).click();
+  await row.getByRole("button", { name: "承認を確定する", exact: true }).waitFor();
+  await step("ops › 「承認して園を作る」で確認が出る", { screen: "ops" });
+
+  await row.getByRole("button", { name: "承認を確定する", exact: true }).click();
   await row.getByRole("cell", { name: "承認済み", exact: true }).waitFor();
-  await step("ops › 「承認して園を作る」で承認済みになる", { screen: "ops" });
+  await step("ops › 「承認を確定する」で承認済みになる", { screen: "ops" });
 
   await context.clearCookies();
   expect(await login(applicant) === 200, "申請者の再ログインに失敗した");

@@ -5,7 +5,7 @@ import {
   isMyOrganizationApplications,
   isOpsOrganizationApplication,
   validateOrganizationApplicationInput,
-  validateOrganizationApplicationRejection,
+  validateRejectionReason,
 } from "../packages/contracts/dist/index.js";
 import {
   decideApplication,
@@ -45,8 +45,8 @@ test("申請の入力は4項目だけを受け、空白・都道府県以外・�
   assert.equal(validateOrganizationApplicationInput({ ...valid, applicant_role: "園長 " }).reason, "invalid_applicant_role");
   assert.equal(validateOrganizationApplicationInput({ ...valid, contact_email: "a@b" }).reason, "invalid_contact_email");
   assert.equal(validateOrganizationApplicationInput({ ...valid, phone: "0000" }).reason, "invalid_shape");
-  assert.equal(validateOrganizationApplicationRejection({ reason: "1行目\n2行目" }).ok, true);
-  assert.equal(validateOrganizationApplicationRejection({ reason: "\u0007" }).ok, false);
+  assert.equal(validateRejectionReason({ reason: "1行目\n2行目" }).ok, true);
+  assert.equal(validateRejectionReason({ reason: "\u0007" }).ok, false);
 });
 
 test("本人の申請一覧と運営の一覧は決まった形だけを受け取る", async () => {
@@ -72,7 +72,7 @@ test("申請と決定は Idempotency-Key と理由を送り、サーバーの案
   assert.deepEqual(JSON.parse(created.calls[0].init.body), input);
 
   const pending = recorder(() => json(409, { code: "ORGANIZATION_APPLICATION_PENDING", message: "審査中の申請があります。" }));
-  assert.deepEqual(await submitApplication(input, "org-application-key-0002", pending.request), { kind: "rejected", message: "審査中の申請があります。" });
+  assert.deepEqual(await submitApplication(input, "org-application-key-0002", pending.request), { kind: "refused", code: "ORGANIZATION_APPLICATION_PENDING", message: "審査中の申請があります。" });
   const unknown = recorder(() => json(409, { code: "SOMETHING_ELSE", message: "内部の文言" }));
   assert.deepEqual(await submitApplication(input, "org-application-key-0003", unknown.request), { kind: "unavailable" });
 
@@ -84,5 +84,5 @@ test("申請と決定は Idempotency-Key と理由を送り、サーバーの案
   const other = recorder(() => json(200, { ...REJECTED, applicant_user_id: "user-1" }));
   assert.equal((await decideApplication("application-1", { action: "approve" }, other.request)).kind, "unavailable");
   const decided = recorder(() => json(409, { code: "ORGANIZATION_APPLICATION_DECIDED", message: "この申請はすでに承認または却下されています。" }));
-  assert.deepEqual(await decideApplication("application-1", { action: "approve" }, decided.request), { kind: "rejected", message: "この申請はすでに承認または却下されています。" });
+  assert.deepEqual(await decideApplication("application-1", { action: "approve" }, decided.request), { kind: "refused", code: "ORGANIZATION_APPLICATION_DECIDED", message: "この申請はすでに承認または却下されています。" });
 });

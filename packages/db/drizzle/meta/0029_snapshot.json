@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "d853a97e-9af1-4047-bfa0-2af77e2a3513",
+  "id": "7b9affb7-7376-4c8b-8546-cc1fb45608f0",
   "prevId": "93d132fb-2d56-454d-af55-981e8cfc9ff1",
   "tables": {
     "ai_attempts": {
@@ -2676,7 +2676,7 @@
         },
         "operator_audit_logs_action_target": {
           "name": "operator_audit_logs_action_target",
-          "value": "(\"operator_audit_logs\".\"action\" = 'ops.overview.view' AND \"operator_audit_logs\".\"target_type\" IS NULL AND \"operator_audit_logs\".\"target_id\" IS NULL) OR (\"operator_audit_logs\".\"action\" IN ('ops.organization_application.approve', 'ops.organization_application.reject') AND \"operator_audit_logs\".\"target_type\" = 'organization_application' AND length(trim(\"operator_audit_logs\".\"target_id\")) > 0)"
+          "value": "(\"operator_audit_logs\".\"action\" IN ('ops.overview.view', 'ops.organization_application.list') AND \"operator_audit_logs\".\"target_type\" IS NULL AND \"operator_audit_logs\".\"target_id\" IS NULL) OR (\"operator_audit_logs\".\"action\" IN ('ops.organization_application.approve', 'ops.organization_application.reject') AND \"operator_audit_logs\".\"target_type\" = 'organization_application' AND length(trim(\"operator_audit_logs\".\"target_id\")) > 0)"
         },
         "operator_audit_logs_created_at_ms": {
           "name": "operator_audit_logs_created_at_ms",
@@ -2844,7 +2844,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
+          "onDelete": "restrict",
           "onUpdate": "no action"
         }
       },
@@ -2857,7 +2857,7 @@
         },
         "organization_applications_decision": {
           "name": "organization_applications_decision",
-          "value": "(\"organization_applications\".\"status\" = 'pending' AND \"organization_applications\".\"rejection_reason\" IS NULL AND \"organization_applications\".\"decided_by_user_id\" IS NULL AND \"organization_applications\".\"decided_at_ms\" IS NULL)\n      OR (\"organization_applications\".\"status\" = 'approved' AND \"organization_applications\".\"rejection_reason\" IS NULL AND \"organization_applications\".\"decided_by_user_id\" IS NOT NULL AND \"organization_applications\".\"decided_at_ms\" IS NOT NULL)\n      OR (\"organization_applications\".\"status\" = 'rejected' AND length(trim(\"organization_applications\".\"rejection_reason\")) > 0 AND \"organization_applications\".\"organization_id\" IS NULL AND \"organization_applications\".\"decided_by_user_id\" IS NOT NULL AND \"organization_applications\".\"decided_at_ms\" IS NOT NULL)"
+          "value": "(\"organization_applications\".\"status\" = 'pending' AND \"organization_applications\".\"organization_id\" IS NULL AND \"organization_applications\".\"rejection_reason\" IS NULL AND \"organization_applications\".\"decided_by_user_id\" IS NULL AND \"organization_applications\".\"decided_at_ms\" IS NULL)\n      OR (\"organization_applications\".\"status\" = 'approved' AND \"organization_applications\".\"organization_id\" IS NOT NULL AND \"organization_applications\".\"rejection_reason\" IS NULL AND \"organization_applications\".\"decided_by_user_id\" IS NOT NULL AND \"organization_applications\".\"decided_at_ms\" IS NOT NULL)\n      OR (\"organization_applications\".\"status\" = 'rejected' AND length(trim(\"organization_applications\".\"rejection_reason\")) > 0 AND \"organization_applications\".\"organization_id\" IS NULL AND \"organization_applications\".\"decided_by_user_id\" IS NOT NULL AND \"organization_applications\".\"decided_at_ms\" IS NOT NULL)"
         },
         "organization_applications_created_at_ms": {
           "name": "organization_applications_created_at_ms",

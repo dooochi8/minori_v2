@@ -70,7 +70,7 @@ export interface OpsOperatorAuditLog extends OpsAuditLogBase {
   readonly scope: "operator";
   readonly organization_id: null;
   readonly actor_user_id: string;
-  readonly target_type: string | null;
+  readonly target_type: "organization_application" | null;
   readonly target_id: string | null;
   readonly result: null;
 }
@@ -164,7 +164,7 @@ export function isOpsAuditLog(value: unknown): value is OpsAuditLog {
   const scopeShape = value.scope === "organization"
     ? isApiIdentifier(value.organization_id)
     : value.scope === "operator" && value.organization_id === null && isApiIdentifier(value.actor_user_id) &&
-      value.result === null;
+      (value.target_type === null || value.target_type === "organization_application") && value.result === null;
   return scopeShape && isApiIdentifier(value.id) && isNullableIdentifier(value.actor_user_id) &&
     isApiIdentifier(value.action) && isNullableIdentifier(value.target_type) && isNullableIdentifier(value.target_id) &&
     (value.target_type === null) === (value.target_id === null) &&

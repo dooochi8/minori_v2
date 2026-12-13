@@ -51,6 +51,6 @@ export async function readBoundedJson(request: Request, maxBytes: number): Promi
 
 const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{15,127}$/u;
 
-export function hasIdempotencyKeyShape(value: string | undefined): boolean {
+export function hasIdempotencyKeyShape(value: string | undefined): value is string {
   return IDEMPOTENCY_KEY_PATTERN.test(value ?? "");
 }

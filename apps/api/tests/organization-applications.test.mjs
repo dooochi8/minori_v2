@@ -142,6 +142,9 @@ test("申請→承認で園ができ、申請者が owner になり、承認が�
   assert.ok(isOpsOrganizationApplications(listed));
   assert.equal(listed.applications[0].id, pending.id);
   assert.equal(listed.applications[0].applicant_user_id, applicantId);
+  assert.equal(await count(fixture,
+    "SELECT COUNT(*) AS count FROM operator_audit_logs WHERE operator_user_id = ? AND action = 'ops.organization_application.list' AND target_type IS NULL AND target_id IS NULL",
+    operator.userId), 1);
 
   const approved = await decide(fixture, operator.cookie, pending.id, "approve");
   assert.equal(approved.status, 200);
@@ -331,4 +334,21 @@ test("申請はアカウントの削除で一緒に消える", async (t) => {
   assert.equal((await submit(fixture, applicant)).status, 201);
   await fixture.database.prepare("DELETE FROM user WHERE id = ?").bind(applicantId).run();
   assert.equal(await count(fixture, "SELECT COUNT(*) AS count FROM organization_applications"), 0);
+});
+
+test("運営者は自分の申請を承認も却下もできない", async (t) => {
+  const fixture = await createFixture(t);
+  const operator = await registerOperator(fixture, "operator-self638@example.test");
+  const own = await (await submit(fixture, operator.cookie)).json();
+
+  for (const action of ["approve", "reject"]) {
+    const refused = await decide(fixture, operator.cookie, own.id, action);
+    assert.equal(refused.status, 409);
+    assert.equal((await refused.json()).code, "ORGANIZATION_APPLICATION_OWN");
+  }
+  assert.equal(await count(fixture, "SELECT COUNT(*) AS count FROM organization"), 0);
+  assert.equal(await count(fixture, "SELECT COUNT(*) AS count FROM organization_applications WHERE status = 'pending'"), 1);
+
+  const other = await registerOperator(fixture, "operator-other638@example.test");
+  assert.equal((await decide(fixture, other.cookie, own.id, "approve")).status, 200);
 });
