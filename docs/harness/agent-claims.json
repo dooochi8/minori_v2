@@ -53,13 +53,17 @@
     },
     {
       "id": "blog-out-of-scope",
-      "class": "judgment",
-      "text": "- ブログ記事制作の Issue はこのリポジトリの対象外。記事は `dooochi8/dooochi-blog` の GitHub Issues（1記事1Issue）。"
+      "class": "restates",
+      "removedText": "ブログ記事制作の Issue はこのリポジトリの対象外。記事は `dooochi8/dooochi-blog` の GitHub Issues（1記事1Issue）。",
+      "source": "docs/linear.md",
+      "sourceAnchor": "記事は `dooochi8/dooochi-blog` の GitHub Issues（1記事1Issue）で扱います。"
     },
     {
       "id": "notion-personal",
-      "class": "judgment",
-      "text": "- 新しい個人の日常タスクは Notion に追加する。個人の日常タスクの正本は Notion とする。"
+      "class": "restates",
+      "removedText": "新しい個人の日常タスクは Notion に追加する。個人の日常タスクの正本は Notion とする。",
+      "source": "docs/github.md",
+      "sourceAnchor": "新しい個人の日常タスクも Notion に追加します。"
     },
     {
       "id": "obsidian-notes",
@@ -396,6 +400,21 @@
       "removedText": "全13本の用途と呼び出しは `docs/emil-skills.md`。",
       "source": "docs/emil-skills.md",
       "sourceAnchor": "全13本を収録"
+    },
+    {
+      "id": "agent-skills-issue-tracker",
+      "class": "judgment",
+      "text": "- Issue tracker: Linear。`docs/agents/issue-tracker.md`。"
+    },
+    {
+      "id": "agent-skills-triage-labels",
+      "class": "judgment",
+      "text": "- Triage labels: 既定の5ラベル。`docs/agents/triage-labels.md`。"
+    },
+    {
+      "id": "agent-skills-domain-docs",
+      "class": "judgment",
+      "text": "- Domain docs: single-context（ルートの `GLOSSARY.md` と `docs/adr/`）。`docs/agents/domain.md`。"
     }
   ],
   "maxBytes": 8200
