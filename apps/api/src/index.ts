@@ -79,7 +79,7 @@ import {
   createAiAcceptanceRouter,
   type AiAcceptanceServerConfig,
 } from "./transport/ai-runs/acceptance-router.js";
-import { readAiWorkerRuntime } from "./transport/ai-runs/worker-runtime.js";
+import { aiWorkerRuntimeKey, readAiWorkerRuntime } from "./transport/ai-runs/worker-runtime.js";
 import { WORKER_AI_DISPATCH_BATCHES, type WorkerAiDispatchSummary } from "./domain/ai/worker-dispatch.js";
 import { createResendVerificationEmailSender, isResendConfigured } from "./resend-email.js";
 import { registerTwoFactorRoutes } from "./two-factor-routes.js";
@@ -791,7 +791,7 @@ const workerApps = new Map<string, ReturnType<typeof createApp>>();
 
 function workerApp(env: CloudflareBindings) {
   const resend = isResendConfigured(env);
-  const key = JSON.stringify([resend, env.APP_ENV, env.AI_PUBLISHED_FEATURES ?? null, env.AI_FEATURE_CONFIG ?? null]);
+  const key = JSON.stringify([resend, aiWorkerRuntimeKey(env)]);
   const cached = workerApps.get(key);
   if (cached !== undefined) return cached;
   const ai = readConfiguredAiWorkerRuntime(env);

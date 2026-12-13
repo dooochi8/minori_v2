@@ -7,10 +7,13 @@ import {
   type WorkerAiDispatchSummary,
 } from "../../domain/ai/worker-dispatch.js";
 import {
+  isUsableGeminiApiKey,
   isWorkerFeatureId,
+  workerFeatureAcceptsCharge,
   workerProviderFor,
   WORKER_FEATURES,
   type WorkerFeatureId,
+  type WorkerProviderEnvironment,
 } from "../../domain/ai/worker-providers.js";
 import {
   parseAiAcceptanceFeatureConfig,
@@ -45,7 +48,11 @@ function parsePublishedFeatures(value: string | undefined): readonly WorkerFeatu
   return featureIds.every(isWorkerFeatureId) ? featureIds : null;
 }
 
-function parseFeatureConfigs(value: string | undefined, appEnvironment: string): WorkerFeatureConfigs | null {
+function parseFeatureConfigs(
+  value: string | undefined,
+  environment: WorkerProviderEnvironment,
+  imageStorage: boolean,
+): WorkerFeatureConfigs | null {
   if (value === undefined) return null;
   const parsed = parseJson(value);
   if (!isRecord(parsed)) return null;
@@ -53,16 +60,18 @@ function parseFeatureConfigs(value: string | undefined, appEnvironment: string):
   for (const [featureId, entry] of Object.entries(parsed)) {
     if (!isWorkerFeatureId(featureId)) return null;
     const config = parseAiAcceptanceFeatureConfig(entry, WORKER_FEATURES[featureId].validateInput);
-    if (config === null || workerProviderFor(config.providerId, appEnvironment) === undefined) return null;
+    if (config === null || !workerFeatureAcceptsCharge(featureId, config)) return null;
+    if (WORKER_FEATURES[featureId].capability === "image" && !imageStorage) return null;
+    if (workerProviderFor(config.providerId, featureId, environment) === undefined) return null;
     configs[featureId] = config;
   }
   return configs;
 }
 
-function createDispatch(dispatchableFeatures: WorkerFeatureConfigs, appEnvironment: string): AiWorkerRuntime["dispatch"] {
+function createDispatch(dispatchableFeatures: WorkerFeatureConfigs, environment: WorkerProviderEnvironment): AiWorkerRuntime["dispatch"] {
   const resolve = (context: LocalSyntheticProviderContext) => {
     if (!isWorkerFeatureId(context.featureId) || dispatchableFeatures[context.featureId] === undefined) return undefined;
-    const provider = workerProviderFor(context.attempt.providerId, appEnvironment);
+    const provider = workerProviderFor(context.attempt.providerId, context.featureId, environment);
     if (provider === undefined) return undefined;
     return { provider, target: { featureId: context.featureId, providerId: context.attempt.providerId, modelId: context.attempt.modelId } };
   };
@@ -88,9 +97,24 @@ function createDispatch(dispatchableFeatures: WorkerFeatureConfigs, appEnvironme
     });
 }
 
+function hasImageStorage(bindings: CloudflareBindings): boolean {
+  return isRecord(bindings.FILES);
+}
+
+export function aiWorkerRuntimeKey(bindings: CloudflareBindings): string {
+  return JSON.stringify([
+    bindings.APP_ENV,
+    bindings.AI_PUBLISHED_FEATURES ?? null,
+    bindings.AI_FEATURE_CONFIG ?? null,
+    isUsableGeminiApiKey(bindings.GEMINI_API_KEY),
+    hasImageStorage(bindings),
+  ]);
+}
+
 export function readAiWorkerRuntime(bindings: CloudflareBindings): AiWorkerRuntime | undefined {
+  const environment: WorkerProviderEnvironment = { appEnvironment: bindings.APP_ENV, geminiApiKey: bindings.GEMINI_API_KEY };
   const published = parsePublishedFeatures(bindings.AI_PUBLISHED_FEATURES);
-  const configs = parseFeatureConfigs(bindings.AI_FEATURE_CONFIG, bindings.APP_ENV);
+  const configs = parseFeatureConfigs(bindings.AI_FEATURE_CONFIG, environment, hasImageStorage(bindings));
   if (published === null || configs === null) return undefined;
   const acceptedFeatures: WorkerFeatureConfigs = {};
   for (const featureId of published) {
@@ -101,6 +125,6 @@ export function readAiWorkerRuntime(bindings: CloudflareBindings): AiWorkerRunti
   return {
     featureManifest: publishFeatures(published),
     acceptance: { features: acceptedFeatures },
-    dispatch: createDispatch(configs, bindings.APP_ENV),
+    dispatch: createDispatch(configs, environment),
   };
 }

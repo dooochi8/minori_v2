@@ -8,7 +8,7 @@
 
 - `node scripts/verify-app.mjs launch` で起動し、`doctor` がすべて OK。ほかの人や別runのインスタンスは操作しない。
 - ローカルD1/R2はrun専用の使い捨て。メール配送は `unavailable`、実Provider・実費・remote環境には接続しない。
-- メール確認・招待の受け入れ・AI実行の成功は `launch --synthetic` で起動したrunで確かめる。確認メールと招待はrun専用のローカル受信箱（D1の `verify_app_outbox`）に書かれ、シナリオの `outbox(種類, 宛先)` で読む。合成Providerで実行できるのは `mail`・`seisaku`・`youroku`・`geki` で、画像の App（`nurie`・`illust`）と renraku は実行できない。外部への送信・実費は発生しない。
+- メール確認・招待の受け入れ・AI実行の成功は `launch --synthetic` で起動したrunで確かめる。確認メールと招待はrun専用のローカル受信箱（D1の `verify_app_outbox`）に書かれ、シナリオの `outbox(種類, 宛先)` で読む。合成Providerで実行できるのは `mail`・`seisaku`・`youroku`・`geki` で、画像の App（`nurie`・`illust`）は `launch --ai-env` で合成Providerを設定したrunだけ実行できる。renraku は実行できない。外部への送信・実費は発生しない。
 - 確認済みの利用者と園は `seed-user --verified --garden <園名> --role <owner|admin|member>` で作る。これは前提データで、登録やメール確認の証跡にしない。
 - シナリオの中でも、`seed({ verified, garden, role })` で利用者を、`joinGarden(利用者, { garden, role })` でその利用者の別の園を作れる。run の既定の利用者（`account()` が返す人）には加えないので、ほかのシナリオに影響しない。同じ園に2人目を入れるときは `addMember(利用者, 園, 役割)` を使う（園は `seed` の戻り値の `garden`）。運営画面の検証では `grantOperator(利用者)` でその利用者を運営者表に入れる。
 
@@ -79,6 +79,7 @@
 | `ai-seisaku-regenerate` | ai-compose | `--synthetic`、確認済み・園あり | 生成前のタイトルを下書きへ引き継ぐ、合成Providerの原文、下書きのタイトルを編集して自動保存、再生成で新しい run の下書きに編集を引き継ぐ、「園内に共有」の確認欄と最新の run の結果本文を9項目の見出しで表示しJSONや内部IDを出さない（共有は解除して終える） |
 | `ai-youroku-regenerate` | ai-compose | `--synthetic`、確認済み・園あり | 引き継ぎを選んだ生成で生成前の文案を下書きへ、合成Providerの元AI出力、編集して自動保存、引き継いだ再生成で編集を保持、引き継がない再生成で生成した文案、「園内に共有」の確認欄と最新の run の結果本文を3項目の見出しで表示しJSONや内部IDを出さない（共有は解除して終える） |
 | `ai-geki-generate` | ai-compose | `--synthetic`、確認済み・園あり | 学年・人数6・長さ・テーマを確認して生成、受付202、題名・配役一覧（3役）・2つの場面を項目ごとに表示し配役の注意なし、題名の編集と「役を足す」で役を足すと人数の不一致と出番のない役の注意、ナビ「ホーム」で破棄の確認と「編集を続ける」で編集が残る、再生成で新しい run の下書きに置き換わる |
+| `ai-image-generate` | ai-compose | `--ai-env`（nurie・illust を合成Providerで公開）、確認済み・園あり | nurie・illust とも入力→確認で生成ボタンが押せる、受付202、保存した画像を 1024×1024 で表示、「PNGをダウンロード」で PNG を保存、再生成は元の Run を親にした別の Run、`runs` に4件、`run` で画像を表示 |
 | `ai-mail-source-import` | ai-compose | `--synthetic`、確認済み・園あり | 生成した下書きの件名を編集して自動保存、`run` の「この結果を編集する」で mail に確認済みの元出力（下書きはまだ開かない、ナビ「AI結果」が選択中）、「← AI結果の詳細へ戻る」で元の `run` に戻る、「件名と本文の下書きを開く」で保存した編集のままの下書き（ナビ「ホーム」、「← ホームへ戻る」） |
 | `shared-form-choices` | ai-compose | なし（開発ビルドの画面なので `pnpm drive` の dev サーバで開く） | 幅 1280・320px で `/ai/shared-form` の合成結果の選択肢4つと、下書き後の「共有する範囲」の選択肢2つが、それぞれ1行で枠に収まり（画面も横にはみ出さない）、押せる高さが44px以上 |
 | `ai-compose-return` | ai-compose | 確認済み | 5つの入力画面でナビ「ホーム」が選択中、「← AI結果へ戻る」はなく、「← ホームへ戻る」でホームに戻る |
