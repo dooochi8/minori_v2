@@ -20,10 +20,11 @@ test("スキルの例は検査を通り、依頼に必要な項目をすべて�
     "dooochi8/minori_v2", "HIRANO-512", "`codex/issue-512-stack-sync`", "1イシュー1PR。base は main。",
     "merge で取り込む。rebase、amend、force push はしない", "`scripts/stack-sync.mjs`", "HIRANO-516 が別のセッションで同時に進んでいる",
     "`harness-baseline.json`", "`pnpm verify` を通す", "ランタイム検証：", "PR タイトルの末尾に `(HIRANO-512)`",
-    "所有者が 2026-11-16 に許可済み", "PR は Draft で作る", "マージの条件をすべて満たしたら Draft を外して squash マージすること",
-    "マージの条件：", "thermos の自己レビュー", "Opus のレビュー役", "Low・Nit まで", "`pnpm verify` をやり直し", "最新コミットの `CI result` が緑",
-    "してはいけないこと：条件を満たさないままのマージ", "論点と選択肢を書いて止まる",
-    "subscribe_pr_activity", "読み戻す", "send_message", "CI が成功した時刻",
+    "所有者が 2026-12-12 に許可済み", "PR は Draft で作る", "Draft のまま、thermos の自己レビュー", "Opus のレビュー役", "security-review",
+    "Low・Nit まで", "`pnpm verify` をやり直す", "下の条件で Draft を外して squash マージすること", "Draft を外す条件：",
+    "マージの条件：", "最新コミットの `CI result` が緑", "予約を取り消してから push する",
+    "してはいけないこと：条件を満たさないままのマージ", "論点と選択肢を親セッションへ send_message で知らせて止まる",
+    "subscribe_pr_activity", "読み戻す", "send_message", "CI が成功した時刻", "マージした時刻",
   ]) assert.ok(out.includes(required), required);
 });
 
@@ -70,6 +71,19 @@ test("並列の相手と変更予定パスが重なれば止める", () => {
   assert.ok(validate(overlap, files).some((problem) => problem.includes("docs/github.md")));
 });
 
+test("並列の相手が複数なら、全部と照合して全部を依頼文に出す", () => {
+  const second = { issue: "HIRANO-517", paths: ["scripts/drive-report.mjs"] };
+  const both = { ...example, parallelWith: [example.parallelWith, second] };
+  assert.deepEqual(validate(both, files), []);
+  const text = render(both);
+  assert.match(text, /HIRANO-516 が別のセッションで同時に進んでいる/u);
+  assert.match(text, /HIRANO-517 が別のセッションで同時に進んでいる/u);
+  assert.match(text, /--b "scripts\/drive-report\.mjs"/u);
+  const overlap = validate({ ...example, parallelWith: [example.parallelWith, { issue: "HIRANO-517", paths: ["docs/github.md"] }] }, files);
+  assert.ok(overlap.some((problem) => problem.startsWith("parallelWith: ") && problem.includes("docs/github.md")));
+  assert.ok(validate({ ...example, parallelWith: [] }, files).some((problem) => problem.startsWith("parallelWith: issue と paths")));
+});
+
 test("積み重ねる PR は base を求め、stack-sync での追従を書く", () => {
   assert.ok(validate({ ...example, pr: { strategy: "stacked" } }, files).some((problem) => problem.startsWith("pr.base:")));
   const stacked = { ...example, pr: { strategy: "stacked", base: "codex/issue-511-base" } };
@@ -82,6 +96,8 @@ test("Draft を外す許可がなければ、Draft のまま残してマージ�
   assert.match(text, /してはいけないこと：Draft を外すこと、マージ、自動マージの予約、/u);
   assert.doesNotMatch(text, /Draft を外して squash マージすること/u);
   assert.doesNotMatch(text, /マージの条件：/u);
+  assert.doesNotMatch(text, /マージした時刻/u);
+  assert.match(text, /Draft のまま、thermos の自己レビュー/u);
   assert.match(text, /所有者本人の回答：2026-11-16 21:00 JST、範囲を mail に限ってよい/u);
 });
 

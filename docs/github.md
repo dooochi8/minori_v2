@@ -24,7 +24,7 @@ PR本文には対応する Linear イシュー ID（例 `HIRANO-123`）を書き
 
 ## CI
 
-`.github/workflows/ci.yml` は、PR の毎回の push（draft 中を含む）と main への push で、全部のジョブを動かす。draft やラベルでジョブを省く仕組みは持たない（HIRANO-676）。ランナーは `ubuntu-latest` だけを使う。2026-12-13 にリポジトリを公開にした。公開リポジトリで標準ランナーだけを使うので、Actions の分数は無料。大きいランナー（larger runners）は有料なので使わない。
+`.github/workflows/ci.yml` は、PR の毎回の push（Draft 中を含む）と main への push で、全部のジョブを動かす。Draft やラベルでジョブを省く仕組みは持たない（HIRANO-676）。ランナーは `ubuntu-latest` だけを使う。2026-12-13 にリポジトリを公開にした。公開リポジトリで標準ランナーだけを使うので、Actions の分数は無料。大きいランナー（larger runners）は有料なので使わない。
 
 | ジョブ | 内容 |
 |---|---|
@@ -51,35 +51,35 @@ PR は Draft で出し、Draft のまま次の2つのレビューを行う。指
 
 認証・認可・外部入力・秘密情報・決済を変える PR は、[security-review](../.agents/skills/security-review/SKILL.md) も行い、指摘を同じ扱いで確認する。
 
-指摘を直したら `CI=true pnpm verify` をやり直す。
+指摘を直したら `pnpm verify` をやり直す。
 
-どちらもエージェントの実行であり、人間のレビューの代わりには数えない。セッションと同じモデルなら同一モデルの独立レビューとして報告し、別モデルのレビューとは呼ばない。マージの条件は次の「マージ」の節で決める。Codex（chatgpt-codex-connector）のレビューは 2026-12-02 の解約で終わったので待たない。PR に Codex の失敗や上限の自動コメントが付いても、レビューの結果として扱わない。
+上の2つのレビューはエージェントの実行であり、人間のレビューの代わりには数えない。セッションと同じモデルなら同一モデルの独立レビューとして報告し、別モデルのレビューとは呼ばない。マージの条件は次の「マージ」の節で決める。Codex（chatgpt-codex-connector）のレビューは 2026-12-02 の解約で終わったので待たない。PR に Codex の失敗や上限の自動コメントが付いても、レビューの結果として扱わない。
 
 ## マージ
 
 PR は次の順で進める。順番を入れ替えない。
 
 1. Draft で PR を作る。
-2. Draft のまま、上の「レビュー」を行う（thermos、Opus のレビュー役、該当すれば security-review）。
+2. Draft のまま、上の「レビュー」を行う（thermos、Opus のレビュー役、該当する PR は security-review）。
 3. 指摘を Low・Nit まで、同じブランチの追加コミットで直す。採らない指摘は理由を PR に残す。
-4. 直したあと `CI=true pnpm verify` をやり直し、終了コードとテスト件数を PR 本文に書く。
+4. 直したあと `pnpm verify` をやり直し、終了コードとテスト件数を PR 本文に書く。
 5. Draft を外す。
 6. 最新コミットの `CI result` が緑になったら、squash でマージする。
 
-所有者の決定（2026-12-12）で、Claude は次の条件をすべて満たした PR を、自分で Draft を外して squash マージする。
+所有者の決定（2026-12-12）で、Claude は自分の PR を、次の条件で Draft から外し、squash でマージする。
 
-- 自己レビュー（thermos）と Opus のレビュー役の指摘が、すべて解消している（直したか、採らない理由を PR に残した）。
-- 指摘を直したあとの `CI=true pnpm verify` が通っている。
-- 最新コミットの `CI result` が緑である。
+- Draft を外す条件：レビューの指摘がすべて解消していて（直したか、採らない理由を PR に残した）、直したあとの `pnpm verify` が通っている。レビューは、thermos の自己レビューと Opus のレビュー役。認証・認可・外部入力・秘密情報・決済を変える PR は security-review も含む。
+- マージの条件：Draft を外す条件を満たしたうえで、最新コミットの `CI result` が緑である。
 
 そのほかの決まり：
 
-- 5 のあとは、CI を待たずに squash の自動マージを予約してよい。`CI result` は main の必須チェックなので、緑になるまでマージされない。
-- Draft を外したあとに push したら、4 からやり直す。判定に使うのは、その push のあとの最新コミットの `CI result`。
-- 条件が1つでも欠けたらマージしない。Draft のまま残し、欠けた条件を PR に書く。Opus のレビュー役を起動できない環境は、レビューが未実施なので条件を満たさない。
+- base が main の PR は、Draft を外したあと、CI を待たずに squash の自動マージを予約してよい（所有者の指示、2026-12-13）。`CI result` は main の必須チェックなので、緑になるまでマージされない。base が main でない PR（積み重ねた PR）には必須チェックがないので、予約しない。下の PR がマージされ、base が main になってから進める。
+- Draft を外したあとに直す必要が出たら、自動マージの予約を取り消してから push し、verify のやり直しから進め直す。判定に使うのは、その push のあとの最新コミットの `CI result`。
+- Draft を外す条件が欠けたら、Draft のまま残し、欠けた条件を PR に書く。Opus のレビュー役を起動できない環境は、レビューが未実施なので条件を満たさない。
 - CI が落ちたら原因を読んで直す。コードと関係のない失敗（runner が起動しないなど）は直そうとせず、PR に書いて所有者に知らせる。
 - 仕様・範囲・優先度の判断や所有者の確認が要る PR は、論点と選択肢を書いて止まり、答えを待つ。
-- main への直接 push、force push、ruleset や自動マージなどの設定の変更はしない。deploy と実費利用の承認条件は、この節では変えない。
+- main への直接 push と force push はしない。リポジトリの設定（ruleset、`allow_auto_merge` など）は変えない。deploy と実費利用の承認条件は、この節では変えない。
+- クラウドセッションでは `gh pr` が使えない。Draft の PR は `gh api repos/dooochi8/minori_v2/pulls` に `-F draft=true` を付けて作る。Draft は `gh api -X POST repos/dooochi8/minori_v2/pulls/N/ccr/ready_for_review` で外し、自動マージは `gh api -X PUT repos/dooochi8/minori_v2/pulls/N/ccr/auto_merge -f merge_method=squash` で予約する。
 - Claude がマージした変更を戻すときは、[リリースの「Claude がマージした変更を revert したとき」](release.md#claude-がマージした変更を-revert-したとき) に従う。
 
 ## 検証成果物
@@ -132,7 +132,7 @@ node scripts/stack-sync.mjs --branch codex/issue-225-next --merged <前の PR �
 - `docs/requirements/v0.6/`、過去のHIRANO検証証跡、vendor原文・manifest・hash・licenseは履歴として維持する。
 - `scripts/linear` は認証・通信前に終了64で拒否する。実装イシューの読み書きは [Linear手順](linear.md) の Linear MCP または Linear 公式の手順を使う。ラッパは復活させない。
 - 既存の GitHub Issue を API・CLI・スクリプト・MCP等の自動化経由で削除しない。追跡先の変更を理由に close しない。本人が既存 Issue の取りやめを明示したときだけ、理由をコメントして読み戻し、`gh issue close N --repo dooochi8/minori_v2 --reason "not planned"` のあと読み戻す。完全削除はユーザー本人が GitHub UI で行う。
-- GitHub Pro（2026-11-23から）、PR経由、main直接push禁止を維持する。公開リポジトリで標準ランナーだけを使うので、Actions の分数は無料。大きいランナー（larger runners）は有料なので使わない。アカウントの支出上限は、private リポジトリや larger runners を使うときだけ効く。追加予算は0とする。マージの条件は「[マージ](#マージ)」の節のとおりで、deploy・実費利用の既存の承認条件は変更しない。秘密情報はコミットしない。tokenのscope追加、ActionsによるProject同期、有料アプリは要求・導入しない。
+- GitHub Pro（2026-11-23から）、PR経由、main直接push禁止を維持する。Actions は larger runners を使わない（理由は「[CI](#ci)」の節）。アカウントの支出上限は、private リポジトリや larger runners を使うときだけ効く。追加予算は0とする。マージの条件は「[マージ](#マージ)」の節のとおりで、deploy・実費利用の既存の承認条件は変更しない。秘密情報はコミットしない。tokenのscope追加、ActionsによるProject同期、有料アプリは要求・導入しない。
 
 ## ローカル検査
 

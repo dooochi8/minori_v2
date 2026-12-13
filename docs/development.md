@@ -3,10 +3,10 @@
 ## Repository settings
 
 - GitHub repositoryは public（2026-12-13 に公開。それまでは private）。
-- 実装イシューは [Linear](linear.md)、PR・CI・レビュー・マージは [GitHub](github.md)。GitHub Pro（2026-11-23から）を維持する。公開リポジトリで標準ランナーだけを使うので、Actions の分数は無料。大きいランナー（larger runners）は有料なので使わない。追加予算は0とする。共有 GitHub Project #3 は実装進捗の正本にしない。
+- 実装イシューは [Linear](linear.md)、PR・CI・レビュー・マージは [GitHub](github.md)。GitHub Pro（2026-11-23から）を維持する。Actions は larger runners を使わない（理由は [GitHub手順の CI](github.md#ci)）。追加予算は0とする。共有 GitHub Project #3 は実装進捗の正本にしない。
 - merge commitは無効、squash mergeとrebase mergeは有効。
 - マージ後の作業ブランチは自動削除する。
-- GitHub Pro では private repository にも branch protection と ruleset を設定できる。main ブランチには、2026-11-24 18:33 JST の時点でどちらも未設定だった。読み取り結果は `GET branches/main/protection` が 404「Branch not protected」、`GET rulesets` が 200 で `[]`。設定の有無にかかわらず、`AGENTS.md` の「初期セットアップ以外はPR経由」と main への直接push禁止を運用ルールとして守る。
+- main ブランチの保護（ruleset「main protection」、必須チェック `CI result`）の現在の設定は [GitHub手順の CI](github.md#ci) に書く。設定の有無にかかわらず、`AGENTS.md` の「初期セットアップ以外はPR経由」と main への直接push禁止を運用ルールとして守る。
 
 ## Before implementation
 

@@ -156,14 +156,34 @@ test("GitHub のプランを書く現行の指示は、GitHub Pro と、larger r
     assert.doesNotMatch(content, /spending limit/u, relative);
     assert.doesNotMatch(content, /GitHub Free/u, relative);
   }
-  for (const relative of documents.slice(1)) {
-    assert.match(await read(relative), /公開リポジトリで標準ランナーだけを使うので、Actions の分数は無料/u, relative);
-  }
+  assert.match(await read("docs/github.md"), /公開リポジトリで標準ランナーだけを使うので、Actions の分数は無料/u);
   const factory = await read("docs/harness/factory.md");
   assert.match(factory, /GitHub Pro/u);
   assert.match(factory, /2026-11-24 時点では未設定/u);
   assert.doesNotMatch(factory, /branch protection を設定できないため/u);
   assert.doesNotMatch(factory, /プラン変更（追加予算が必要）/u);
+});
+
+test("並列とマージの現行の手順は、並列2本・人のマージ・CI より先のレビューなしの Draft 解除に戻らない", async () => {
+  const documents = [
+    "docs/github.md",
+    "docs/harness/parallel-sessions.md",
+    "docs/harness/README.md",
+    ".agents/skills/handoff-brief/SKILL.md",
+    ".agents/skills/github-workflow/SKILL.md",
+  ];
+  for (const relative of documents) {
+    const content = await read(relative);
+    assert.doesNotMatch(content, /2並列|並列数は2|マージは人が行う|マージの承認条件はこの節では変えない|CI がすべて成功したら Draft を外す/u, relative);
+  }
+  const github = await read("docs/github.md");
+  const merge = github.slice(github.indexOf("\n## マージ\n"), github.indexOf("\n## 検証成果物\n"));
+  const order = ["Draft で PR を作る", "Draft のまま、上の「レビュー」を行う", "`pnpm verify` をやり直し", "Draft を外す。", "`CI result` が緑になったら、squash でマージする"];
+  const positions = order.map((step) => merge.indexOf(step));
+  assert.ok(positions.every((position) => position >= 0), `docs/github.md のマージ節に手順が揃っていない: ${positions}`);
+  assert.deepEqual(positions, positions.toSorted((left, right) => left - right));
+  assert.match(merge, /security-review/u);
+  assert.match(await read("docs/harness/parallel-sessions.md"), /最大3本/u);
 });
 
 test("PR と Linear の結び方は、マージで自動的に Done になる連携に合わせる", async () => {
