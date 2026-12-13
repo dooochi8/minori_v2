@@ -113,14 +113,20 @@ export async function hasActiveAccountByEmail(database: D1Database, email: strin
   return state?.status === "active";
 }
 
-export const SESSION_UNAVAILABLE = "SESSION_UNAVAILABLE";
+export class SessionUnavailableError extends Error {
+  readonly code = "SESSION_UNAVAILABLE";
+
+  constructor() {
+    super("SESSION_UNAVAILABLE");
+  }
+}
 
 async function readAuthenticatedUpstream(
   auth: AuthRuntime,
   request: Request,
 ): Promise<AuthenticatedUpstream | null> {
   const upstream = await auth.handler(getSessionRequest(request));
-  if (!upstream.ok) throw new Error(SESSION_UNAVAILABLE);
+  if (!upstream.ok) throw new SessionUnavailableError();
   return authenticatedUpstream(await upstream.json());
 }
 

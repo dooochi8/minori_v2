@@ -179,38 +179,32 @@ test("a session check that fails is reported as 503, not as a signed-out visitor
   const cookie = await signIn(fixture, email);
   await fixture.database.prepare("ALTER TABLE session RENAME TO session_unreachable").run();
 
-  const restored = await fixture.app.request(
+  const unavailable = await fixture.app.request(
     request("/api/auth/get-session", { cookie }),
     undefined,
     fixture.bindings,
   );
-  assert.equal(restored.status, 503);
-  assert.equal((await restored.json()).code, "SESSION_UNAVAILABLE");
-  assert.equal(restored.headers.get("cache-control"), "no-store");
-  assert.equal(restored.headers.get("set-cookie"), null);
+  assert.equal(unavailable.status, 503);
+  assert.equal((await unavailable.json()).code, "SESSION_UNAVAILABLE");
+  assert.equal(unavailable.headers.get("cache-control"), "no-store");
+  assert.equal(unavailable.headers.get("set-cookie"), null);
 
-  const activity = await fixture.app.request(
-    request("/api/auth/session/activity", { body: {}, cookie }),
-    undefined,
-    fixture.bindings,
-  );
-  assert.equal(activity.status, 503);
-  assert.equal((await activity.json()).code, "SESSION_UNAVAILABLE");
-
-  const revoked = await fixture.app.request(
-    request("/api/auth/revoke-all", { body: { password }, cookie }),
-    undefined,
-    fixture.bindings,
-  );
-  assert.equal(revoked.status, 503);
-  assert.equal((await revoked.json()).code, "SESSION_UNAVAILABLE");
-
-  const features = await fixture.app.request(
-    request("/api/v1/features", { cookie }),
-    undefined,
-    fixture.bindings,
-  );
-  assert.equal(features.status, 503);
+  for (const [path, body] of [
+    ["/api/auth/session/activity", {}],
+    ["/api/auth/revoke-all", { password }],
+    ["/api/auth/two-factor/status", undefined],
+    ["/api/auth/two-factor/verify-totp", { code: "123456" }],
+    ["/api/auth/organization/list", undefined],
+    ["/api/v1/features", undefined],
+  ]) {
+    const response = await fixture.app.request(
+      request(path, { body, cookie }),
+      undefined,
+      fixture.bindings,
+    );
+    assert.equal(response.status, 503, path);
+    assert.equal((await response.json()).code, "SESSION_UNAVAILABLE", path);
+  }
 
   await fixture.database.prepare("ALTER TABLE session_unreachable RENAME TO session").run();
   const recovered = await fixture.app.request(

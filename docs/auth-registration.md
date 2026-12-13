@@ -70,7 +70,7 @@ Session Cookieの最大期間は初回認証から30日で、Better Authのrolli
 
 `GET /api/auth/get-session`は、有効なSessionがない訪問者（Cookieなし、ログアウト後、失効済みCookie）へ200 `{"status":"signed_out"}`を返す。未ログインは正常な状態であり、ブラウザのコンソールと監視へエラーとして残さない（HIRANO-658）。サーバーの期限検査（14日idle・30日絶対）か停止の検出に当たった要求だけは401でCookieを消し、保護APIの401も変えない。
 
-Sessionの確認そのものに失敗したとき（Better Authのhandlerが成功以外を返す。D1の障害など）は、未ログインと区別して503 `SESSION_UNAVAILABLE`を返し、Cookieは消さない。get-session、activity、revoke-all、二要素の各入口は同じ503になる。`/api/v1`の保護APIは同意ゲートが503 `CONSENT_UNAVAILABLE`で止める（HIRANO-674）。
+Sessionの確認そのものに失敗したとき（Better Authのhandlerが成功以外を返す。D1の障害など）は、未ログインと区別して503 `SESSION_UNAVAILABLE`を返し、Cookieは消さない。get-session、activity、revoke-all、二要素の各入口、`/api/auth/organization/*`、`/api/v1`の保護APIは同じ503になる。同意API（`/api/v1/consents`配下）だけは自前の503 `CONSENT_UNAVAILABLE`を返す（HIRANO-674）。
 
 `POST /api/auth/revoke-all`は、Sessionの作成時刻に基づく任意のfreshness時間を認可根拠にせず、現在のcredential passwordをその場で再照合した場合だけ同一userの全Sessionを削除する。単端末ログアウトと全端末失効はCookieも期限切れにする。Cookie cacheは有効化せず、DB削除後の旧Cookie再利用を拒否する。
 
