@@ -5,16 +5,16 @@ description: minori_v2のPR・CI・レビュー（Thermosを含む）・マー�
 
 # GitHubのPR・CI・レビュー・マージ
 
-最初に [リポジトリ規約](../../../AGENTS.md) と [GitHub手順](../../../docs/github.md) を読む。実装イシューの正本は [Linear手順](../../../docs/linear.md)。ワークスペース `dooochi`、チーム `hirano`、プロジェクト [minori_v2](https://linear.app/dooochi/project/minori-v2-30a272d6c662)。PR、CI、レビュー（Thermos を含む）、マージは GitHub `dooochi8/minori_v2`。共有 GitHub Project #3 は実装進捗の正本にしない。新規の実装 GitHub Issue は作らない。GitHub Pro を維持し、Actions の上限 $5 以外の追加予算は0とする。
+最初に [リポジトリ規約](../../../AGENTS.md) と [GitHub手順](../../../docs/github.md) を読む。実装イシューの正本は [Linear手順](../../../docs/linear.md)。ワークスペース `dooochi`、チーム `hirano`、プロジェクト [minori_v2](https://linear.app/dooochi/project/minori-v2-30a272d6c662)。PR、CI、レビュー（Thermos を含む）、マージは GitHub `dooochi8/minori_v2`。共有 GitHub Project #3 は実装進捗の正本にしない。新規の実装 GitHub Issue は作らない。GitHub Pro を維持する。Actions は larger runners を使わない（理由は [GitHub手順のCI](../../../docs/github.md#ci)）。追加予算は0とする。
 
 既存認証の native `gh` を使い、PRの全コマンドに `--repo dooochi8/minori_v2` を明示する。本文は `--body-file`。新しいwrapper/API、tokenの追加scope、Actionsや有料アプリによる同期は導入しない。
 
 1. 実装イシューは Linear で同じ成果を確認する。説明・相談・読み取りだけのレビューでは自動起票しない。起票、状態更新、結果記録は `docs/linear.md`。
 2. コードやスキルを変更して成果を提示する時、`codex/issue-N-short-slug` のブランチまたは独立worktreeから PR を作る。本文に対応する Linear イシュー ID（例 `HIRANO-123`）、目的、変更、検証、画面変更、残課題を書く。
 3. `gh pr create --repo dooochi8/minori_v2 --title "成果" --body-file /tmp/minori-pr.md` で作成し、返った番号を `gh pr view N --repo dooochi8/minori_v2 --comments` で読み戻す。
-4. 既存の GitHub Issue に触れる PR は、受入完了まで `Refs #N` とする。`Closes` / `Fixes` / `Resolves` は使わない。PR のマージで既存 GitHub Issue を close しない。Linear は、タイトルにイシュー ID がある PR のマージで自動的に Done になる。PR の外に完了条件が残るときは、タイトルに ID を入れず（ブランチ名は `codex/issue-123-…` のままでよい。Linear が結び付ける `hirano-123` の形はブランチ名に入れない）、本文に `Part of HIRANO-123` と書く。既存のmerge・deploy・実費利用の承認条件は変更しない。
-5. CIの結果は GitHub Actions を見る。Actions が実行されていないとき、手元の検査を Actions の成功として扱わない。マージの判定は最新コミットの `CI result` で行う。CI は PR の毎回の push（draft 中を含む）と main への push で全部のジョブを回す。詳しくは [GitHub手順のCI](../../../docs/github.md#ci)。
-6. PR を出したら、thermos の自己レビューと、Agent ツールで `model` に `opus` を指定したサブエージェント（Opus 5.5）のレビューを行う。手順は [GitHub手順のレビュー](../../../docs/github.md#レビュー)。Codex のレビューは解約で終わったので待たない。指摘は Low・Nit も含めて根拠と照合し、採用したものは同じ PR で直し、採らないものは理由を残す。PR に付いた Thermos 等のレビュー指摘も同じ扱いで確認する。直した指摘は同じ PR で [指摘の台帳](../../../docs/harness/mistakes.md) に1行足す。同じ分類キーが2回目（別の PR を含む）なら、直すだけで終えず `mistake-to-rule` で型・lint・harness のルールにする（台帳の検査が、2回目を `記録` のまま残すと失敗させる）。
+4. 既存の GitHub Issue に触れる PR は、受入完了まで `Refs #N` とする。`Closes` / `Fixes` / `Resolves` は使わない。PR のマージで既存 GitHub Issue を close しない。Linear は、タイトルにイシュー ID がある PR のマージで自動的に Done になる。PR の外に完了条件が残るときは、タイトルに ID を入れず（ブランチ名は `codex/issue-123-…` のままでよい。Linear が結び付ける `hirano-123` の形はブランチ名に入れない）、本文に `Part of HIRANO-123` と書く。既存のmerge・deploy・実費利用の承認条件は変更しない。マージの条件は [GitHub手順のマージ](../../../docs/github.md#マージ)。
+5. CIの結果は GitHub Actions を見る。Actions が実行されていないとき、手元の検査を Actions の成功として扱わない。マージの判定は最新コミットの `CI result` で行う。CI は PR の毎回の push（Draft 中を含む）と main への push で全部のジョブを回す。詳しくは [GitHub手順のCI](../../../docs/github.md#ci)。
+6. PR は Draft で出し、Draft のまま、thermos の自己レビューと、Agent ツールで `model` に `opus` を指定したサブエージェント（Opus 5.5）のレビューを行う。手順は [GitHub手順のレビュー](../../../docs/github.md#レビュー)。Codex のレビューは解約で終わったので待たない。指摘は Low・Nit も含めて根拠と照合し、採用したものは同じ PR で直し、採らないものは理由を残す。PR に付いた Thermos 等のレビュー指摘も同じ扱いで確認する。認証・認可・外部入力・秘密情報・決済の変更は `security-review` も行う。直した指摘は同じ PR で [指摘の台帳](../../../docs/harness/mistakes.md) に1行足す。同じ分類キーが2回目（別の PR を含む）なら、直すだけで終えず `mistake-to-rule` で型・lint・harness のルールにする（台帳の検査が、2回目を `記録` のまま残すと失敗させる）。
 7. 変更・検証・未達・成果物は Linear イシューに記録して読み戻す。PRにも検証結果を残す。
 
 書込の結果が不明なら、現在の PR または Linear イシューを先に取得し、反映済みかを確かめる。盲目的に再試行しない。

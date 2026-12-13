@@ -48,7 +48,7 @@
 - PR本文には対応する Linear イシュー ID（例 `HIRANO-123`）を書き、PR テンプレートの項目を埋める。
 - Linear は、PR タイトルにイシュー ID がある PR がマージされると、GitHub 連携で自動的に Done になる。PR がイシューの完了条件をすべて満たすときだけ、タイトルに `(HIRANO-123)` を書く。実環境確認や人の受入など、PR の外に完了条件が残るときは、タイトルに ID を入れず（ブランチ名は `codex/issue-123-…` のままでよい。Linear が結び付ける `hirano-123` の形はブランチ名に入れない）、本文に `Part of HIRANO-123` と書く。どちらの場合も、マージ後に同じイシューの状態を読み戻す。
 - 既存の GitHub Issue に触れる PR は、受入完了まで `Refs #N` を使い、自動closeキーワードを使わない。PR のマージで既存 GitHub Issue を close しない。
-- 初期セットアップ以外で `main` へ直接pushしない。push 前のフックを回避しない。GitHub Pro を維持し、Actions の上限 $5 以外の追加予算は0とし、既存のmerge・deploy・実費利用の承認条件は変更しない。
+- 初期セットアップ以外で `main` へ直接pushしない。push 前のフックを回避しない。GitHub Pro を維持し、larger runners を使わず、追加予算は0とし、既存のmerge・deploy・実費利用の承認条件は変更しない。
 
 ## Implementation and verification
 
