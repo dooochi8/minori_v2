@@ -1,11 +1,10 @@
-import { fingerprint, normalizeEmail, sha256 } from "./input-validation.js";
+import { fingerprint, normalizeEmail } from "./input-validation.js";
 import { ORGANIZATION_NAME_MAX_LENGTH } from "./organization-service.js";
+import { organizationSlugFor, ownedOrganizationStatements } from "./owned-organization.js";
 
 const operationIdPattern = /^[A-Za-z0-9][A-Za-z0-9._:-]{15,127}$/u;
 const invisibleOrControlCharacter = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 const receiptOperationIdPrefix = "bootstrap:";
-const slugPrefix = "garden-";
-const slugHashLength = 20;
 export const OWNER_BOOTSTRAP_AUDIT_ACTION = "membership.owner_bootstrapped";
 
 export const BOOTSTRAP_OWNER_REASONS = [
@@ -212,8 +211,7 @@ export async function bootstrapOrganizationOwner(
   const organizationId = crypto.randomUUID();
   const memberId = crypto.randomUUID();
   const guardId = crypto.randomUUID();
-  const organizationSlug = `${slugPrefix}${(await sha256(request.receiptOperationId)).slice(0, slugHashLength)}`;
-  const now = request.nowEpochMs;
+  const organizationSlug = await organizationSlugFor(request.receiptOperationId);
 
   try {
     await database.batch([
@@ -223,49 +221,18 @@ export async function bootstrapOrganizationOwner(
            VALUES (?, CASE WHEN ${verifiedOwnerPredicate} AND NOT ${existingOwnerPredicate} THEN 1 ELSE 0 END)`,
         )
         .bind(guardId, owner.userId, request.ownerEmail, owner.userId, request.organizationName),
-      database
-        .prepare("INSERT INTO organization (id, name, slug, created_at) VALUES (?, ?, ?, ?)")
-        .bind(organizationId, request.organizationName, organizationSlug, now),
-      database
-        .prepare(
-          `INSERT INTO organization_states (organization_id, status, version, created_at_ms, updated_at_ms)
-           VALUES (?, 'active', 1, ?, ?)`,
-        )
-        .bind(organizationId, now, now),
-      database
-        .prepare("INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES (?, ?, ?, 'owner', ?)")
-        .bind(memberId, organizationId, owner.userId, now),
-      database
-        .prepare(
-          `INSERT INTO membership_states (member_id, organization_id, user_id, status, version, created_at_ms, updated_at_ms)
-           VALUES (?, ?, ?, 'active', 1, ?, ?)`,
-        )
-        .bind(memberId, organizationId, owner.userId, now, now),
-      database
-        .prepare(
-          `INSERT INTO membership_events
-             (id, operation_id, payload_hash, organization_id, subject_user_id,
-              actor_user_id, member_id_snapshot, event_type, previous_status,
-              next_status, previous_role, next_role, occurred_at_ms, recorded_at_ms)
-           VALUES (?, ?, ?, ?, ?, NULL, ?, 'joined', NULL, 'active', NULL, 'owner', ?, ?)`,
-        )
-        .bind(
-          crypto.randomUUID(),
-          request.receiptOperationId,
-          payloadHash,
-          organizationId,
-          owner.userId,
-          memberId,
-          now,
-          now,
-        ),
-      database
-        .prepare(
-          `INSERT INTO audit_logs
-             (id, organization_id, actor_user_id, action, target_type, target_id, result, created_at_ms)
-           VALUES (?, ?, NULL, ?, 'membership', ?, 'success', ?)`,
-        )
-        .bind(crypto.randomUUID(), organizationId, OWNER_BOOTSTRAP_AUDIT_ACTION, memberId, now),
+      ...ownedOrganizationStatements(database, {
+        organizationId,
+        memberId,
+        name: request.organizationName,
+        slug: organizationSlug,
+        ownerUserId: owner.userId,
+        actorUserId: null,
+        operationId: request.receiptOperationId,
+        payloadHash,
+        audit: { action: OWNER_BOOTSTRAP_AUDIT_ACTION, targetType: "membership", targetId: memberId },
+        nowEpochMs: request.nowEpochMs,
+      }),
       database.prepare("DELETE FROM tenant_transaction_guards WHERE id = ?").bind(guardId),
     ]);
   } catch (error) {

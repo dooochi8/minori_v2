@@ -68,6 +68,7 @@ export function localApiConfig(config, { webOrigin, assetsDirectory, syntheticEn
   local.observability.enabled = false;
   local.env.development.vars.AUTH_TRUSTED_ORIGIN = webOrigin;
   local.env.development.vars.AUTH_EMAIL_DELIVERY = syntheticEntry ? "test-only" : "unavailable";
+  local.env.development.vars.ORGANIZATION_APPLICATIONS = "open";
   Object.assign(local.env.development.vars, aiVars);
   const database = local.env.development.d1_databases[0];
   database.database_id = "00000000-0000-4000-8000-000000000001";

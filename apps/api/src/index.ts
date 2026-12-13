@@ -68,6 +68,7 @@ import { createManagementReadRouter } from "./transport/tenancy/management-route
 import { createUsageRouter } from "./transport/usage/router.js";
 import { createExportRouter } from "./transport/export/router.js";
 import { createOpsRouter } from "./transport/ops/router.js";
+import { createOrganizationApplicationsRouter } from "./transport/organization-applications/router.js";
 import { createInvitationRouter, type InvitationRouterOptions } from "./transport/tenancy/invitation-router.js";
 import { createFilesRouter, type FilesRouterOptions } from "./transport/files/router.js";
 import { createR2FileUploadDependencies } from "./transport/files/upload-dependencies.js";
@@ -665,6 +666,7 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
   app.route("/api/v1", createExportRouter(serviceBoundary));
   app.route("/api/v1", createOpsRouter(serviceBoundary));
   app.route("/api/v1", createPreferencesRouter(serviceBoundary));
+  app.route("/api/v1", createOrganizationApplicationsRouter(serviceBoundary));
   app.route("/api/v1", createInvitationRouter({
     ...services.invitations,
     ...serviceBoundary,

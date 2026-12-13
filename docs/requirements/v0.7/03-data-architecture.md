@@ -17,7 +17,7 @@
 | Auth User／Session／Account／Verification | Better Auth生成Schema。通常Sessionは確認済み本人のみ | P0 |
 | Organization／Current Membership | Better Authのorganization・member行＋organization_states・membership_states（active／suspended）・user_account_states。園×本人で有効所属は一つ | P0 |
 | membership_events | joined／role_changed／left／rejoined、actor、対象、時刻、操作ID UNIQUE | P0 |
-| organization_applications | 申請4項目、状態、決定者、理由。園承認の履歴 | P1 |
+| organization_applications | 申請者（user、削除で連鎖して消える）、申請4項目（園名、都道府県、申請者の役職、連絡先メール）、状態（pending／approved／rejected）、決定者・決定日時、却下の理由、承認で作った園。審査中は1人1件（部分UNIQUE）、本人×Idempotency-Key UNIQUE。承認は申請の状態の確認・園と owner の作成・監査を1つのbatchで行う（REQ-ORG-01、CR-019） | P1 |
 | tenant_invitations | 園、宛先、role（admin／member）、7日期限、状態（pending／accepted／expired／revoked）、Token hash／version、招待者。Better Authのinvitation表は使わない | P0 |
 | tenant_invitation_deliveries | 招待、送信版、要求ID UNIQUE、queued／sent／failed／unknown、Provider ID | P0 |
 | user_preferences | ユーザー設定、最終選択園。認可を代替しない。ホームのAppのお気に入りと並び（home_favorite_app_ids、JSON配列、REQ-UX-02、CR-017）。ユーザー削除で連鎖して消える | P0 |
