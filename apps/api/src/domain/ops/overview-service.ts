@@ -262,8 +262,8 @@ async function readAuditLogs(database: D1Database): Promise<Section<OpsAuditLog>
                   NULL,
                   substr(operator_user_id, 1, ${IDENTIFIER_MAX_LENGTH + 1}),
                   substr(action, 1, ${IDENTIFIER_MAX_LENGTH + 1}),
-                  NULL,
-                  NULL,
+                  substr(target_type, 1, ${IDENTIFIER_MAX_LENGTH + 1}),
+                  substr(target_id, 1, ${IDENTIFIER_MAX_LENGTH + 1}),
                   NULL,
                   created_at_ms
              FROM operator_audit_logs

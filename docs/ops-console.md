@@ -1,6 +1,6 @@
 # 運営画面（/ops）
 
-運営（平野）が、本文を見ずに園・ユーザー・利用状況・エラー・監査を確かめる読み取り専用の画面（REQ-OPS-01、REQ-OPS-02、HIRANO-635）。園の owner・admin とは別の権限で、運営者表に入っている本人だけが使える。
+運営（平野）が、本文を見ずに園・ユーザー・利用状況・エラー・監査を確かめる画面（REQ-OPS-01、REQ-OPS-02、HIRANO-635）。書込みは園の新設申請の承認・却下（HIRANO-638）だけ。園の owner・admin とは別の権限で、運営者表に入っている本人だけが使える。
 
 ## 運営者の判定
 
@@ -36,8 +36,17 @@ pnpm --filter @minori/api exec wrangler d1 execute minori-v2-dev --config wrangl
 - 件数には転送の上限がある（園・ユーザー各200、所属2000、エラー分類200種類）。超えたら新しい順（エラー分類は件数の多い順）に上限まで返し、画面に「表示しています」と出す。応答が 1MiB を超えるときは 503。
 - 形が想定と違う行（空の園名、識別子の形でない ID など）はその行だけ外し、`skipped_rows` の件数を画面に出す。1行の異常で画面全体を止めない。
 - 情報を返すたびに、返す直前に `operator_audit_logs` へ `ops.overview.view` を1行残す。記録できなければ情報を返さない（503）。運営者でなくなった・読み込みに失敗した要求は記録しない。
-- 機能の ON/OFF、一時追加枠、園新設の承認、サポート閲覧は別イシュー（HIRANO-636〜638）。本番の Prompt・モデル・安全設定は画面から編集しない。
+- 機能の ON/OFF、一時追加枠、サポート閲覧は別イシュー（HIRANO-636・637）。本番の Prompt・モデル・安全設定は画面から編集しない。
+
+## 園の新設申請（HIRANO-638）
+
+- 区域「園の新設申請」に、審査中を古い順に先に、決定済みを新しい順に100件まで出す。園名・都道府県・申請日、申請者の役職・連絡先メール・利用者 ID。
+- 「承認して園を作る」で、申請の園名で園を作り、申請者を owner にする。申請者が停止・削除・メール未確認なら承認できない（409）。同時に承認しても園は1つだけできる。
+- 「却下する」は理由（1〜500文字）が必須で、理由は申請者の画面に出る。監査ログには理由を入れない。
+- 承認は園の監査（`organization.application_approved`）と運営の監査（`ops.organization_application.approve`）に、却下は運営の監査（`ops.organization_application.reject`）に、対象の申請 ID つきで残る。
+- 一般の申請は Worker の変数 `ORGANIZATION_APPLICATIONS` が `open` のときだけ受け付ける。未設定・ほかの値なら受け付けない（ベータは完全招待制）。開けるかは外部公開のときに本人が決める。ローカルの verify-app の `launch` だけは開いている。
+- 承認・却下のメール通知はない。申請者は `/garden-application` で結果を見る。
 
 ## API 契約
 
-`GET /ops/overview` は 04-api-contract.yaml にまだ入れていない。運営者だけの内部 API として `tests/api-contract-routes.allowlist.json` の `implementationOnly` に理由つきで置いている。契約へ入れるかは、運営の書込み操作（HIRANO-636）と合わせて決める。
+`GET /ops/overview` と `/ops/organization-applications` の3操作は 04-api-contract.yaml にまだ入れていない。運営者だけの内部 API として `tests/api-contract-routes.allowlist.json` の `implementationOnly` に理由つきで置いている。契約へ入れるかは、運営の書込み操作（HIRANO-636）と合わせて決める。

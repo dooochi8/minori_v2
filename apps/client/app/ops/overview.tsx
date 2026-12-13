@@ -176,7 +176,7 @@ export function OpsOverviewView({ overview, onRefresh }: { overview: OpsOverview
       ) : null}
       <ErrorsSection errors={overview.errors} truncated={overview.errors_truncated} period={overview.period} />
       <AuditSection logs={overview.audit_logs} organizationNames={organizationNames} />
-      <p className="ops-note">この画面は見るだけです。機能の ON/OFF、利用枠、本番の Prompt・モデル・安全設定はここでは変えられません。</p>
+      <p className="ops-note">この画面で変えられるのは園の新設申請の承認・却下だけです。機能の ON/OFF、利用枠、本番の Prompt・モデル・安全設定はここでは変えられません。</p>
     </>
   );
 }

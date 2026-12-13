@@ -99,6 +99,7 @@ export default function Home() {
         state={gardens.state}
         onSelect={plainGarden.chooseGarden}
         onRetry={gardens.refresh}
+        applicationIdentityKey={session.state.session.user.id}
       />
 
       <section className="app-section home-apps" aria-labelledby="apps-title">

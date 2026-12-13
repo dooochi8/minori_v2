@@ -1275,11 +1275,16 @@ export const operatorAuditLogs = sqliteTable("operator_audit_logs", {
   id: text("id").primaryKey(),
   operatorUserId: text("operator_user_id").notNull(),
   action: text("action").notNull(),
+  targetType: text("target_type"),
+  targetId: text("target_id"),
   createdAtMs: integer("created_at_ms").notNull(),
 }, (table) => [
   index("operator_audit_logs_created_at_idx").on(table.createdAtMs),
   check("operator_audit_logs_operator_user_id_nonempty", sql`length(trim(${table.operatorUserId})) > 0`),
-  check("operator_audit_logs_action", sql`${table.action} IN ('ops.overview.view')`),
+  check(
+    "operator_audit_logs_action_target",
+    sql`(${table.action} = 'ops.overview.view' AND ${table.targetType} IS NULL AND ${table.targetId} IS NULL) OR (${table.action} IN ('ops.organization_application.approve', 'ops.organization_application.reject') AND ${table.targetType} = 'organization_application' AND length(trim(${table.targetId})) > 0)`,
+  ),
   check("operator_audit_logs_created_at_ms", sql`typeof(${table.createdAtMs}) = 'integer' AND ${table.createdAtMs} >= 0`),
 ]);
 
@@ -1290,4 +1295,34 @@ export const userPreferences = sqliteTable("user_preferences", {
 }, (table) => [
   check("user_preferences_home_favorites_json", sql`json_valid(${table.homeFavoriteAppIds}) AND json_type(${table.homeFavoriteAppIds}) = 'array'`),
   check("user_preferences_updated_at", sql`length(${table.updatedAt}) = 24`),
+]);
+
+export const organizationApplications = sqliteTable("organization_applications", {
+  id: text("id").primaryKey(),
+  applicantUserId: text("applicant_user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  idempotencyKey: text("idempotency_key").notNull(),
+  payloadHash: text("payload_hash").notNull(),
+  organizationName: text("organization_name").notNull(),
+  prefecture: text("prefecture").notNull(),
+  applicantRole: text("applicant_role").notNull(),
+  contactEmail: text("contact_email").notNull(),
+  status: text("status").notNull(),
+  rejectionReason: text("rejection_reason"),
+  organizationId: text("organization_id").references(() => organization.id, { onDelete: "set null" }),
+  decidedByUserId: text("decided_by_user_id"),
+  decidedAtMs: integer("decided_at_ms"),
+  createdAtMs: integer("created_at_ms").notNull(),
+}, (table) => [
+  uniqueIndex("organization_applications_applicant_key_unique").on(table.applicantUserId, table.idempotencyKey),
+  uniqueIndex("organization_applications_one_pending_unique").on(table.applicantUserId).where(sql`${table.status} = 'pending'`),
+  index("organization_applications_applicant_created_idx").on(table.applicantUserId, table.createdAtMs),
+  index("organization_applications_status_created_idx").on(table.status, table.createdAtMs),
+  check("organization_applications_text_nonempty", sql`length(trim(${table.organizationName})) > 0 AND length(trim(${table.prefecture})) > 0 AND length(trim(${table.applicantRole})) > 0 AND length(trim(${table.contactEmail})) > 0 AND length(${table.payloadHash}) = 64`),
+  check(
+    "organization_applications_decision",
+    sql`(${table.status} = 'pending' AND ${table.rejectionReason} IS NULL AND ${table.decidedByUserId} IS NULL AND ${table.decidedAtMs} IS NULL)
+      OR (${table.status} = 'approved' AND ${table.rejectionReason} IS NULL AND ${table.decidedByUserId} IS NOT NULL AND ${table.decidedAtMs} IS NOT NULL)
+      OR (${table.status} = 'rejected' AND length(trim(${table.rejectionReason})) > 0 AND ${table.organizationId} IS NULL AND ${table.decidedByUserId} IS NOT NULL AND ${table.decidedAtMs} IS NOT NULL)`,
+  ),
+  check("organization_applications_created_at_ms", sql`typeof(${table.createdAtMs}) = 'integer' AND ${table.createdAtMs} >= 0`),
 ]);

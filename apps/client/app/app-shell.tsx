@@ -91,7 +91,7 @@ export function SessionEntry({ state, refresh }: SessionControls) {
 }
 
 type AppFrameProps = {
-  active: "home" | "members" | "runs" | "shared" | "settings" | "invitation";
+  active: "home" | "members" | "runs" | "shared" | "settings" | "invitation" | "garden-application";
   user: { id: string; name: string; email: string };
   children: ReactNode;
   gardenState: GardenState;
@@ -105,6 +105,7 @@ const SHELL_TITLE = {
   shared: "園の共有",
   settings: "設定",
   invitation: "招待",
+  "garden-application": "園の新設申請",
 } as const;
 
 type SessionActivityLinkProps = {

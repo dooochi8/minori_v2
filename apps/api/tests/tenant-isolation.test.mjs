@@ -67,6 +67,11 @@ const exemptRoutes = new Map([
   ["PUT /api/v1/user-preferences/home-apps", "本人のホームのお気に入りだけを書き換える。園に結び付かない（他人の設定を書けないことは home-app-preferences.test.mjs で試す）"],
   ["GET /api/v1/features", "園に結び付かない公開の機能一覧"],
   ["GET /api/v1/ops/overview", "運営者表の本人だけが読む運営画面。園の owner・admin・一般には 404（ops-overview.test.mjs と T-LOG-01 で試す）"],
+  ["GET /api/v1/organization-applications", "本人の園の新設申請だけを返す。園に結び付かない（organization-applications.test.mjs で試す）"],
+  ["POST /api/v1/organization-applications", "本人の名前で園の新設を申請する。園に結び付かない（organization-applications.test.mjs で試す）"],
+  ["GET /api/v1/ops/organization-applications", "運営者表の本人だけが読む申請の一覧。運営者以外には 404（organization-applications.test.mjs で試す）"],
+  ["POST /api/v1/ops/organization-applications/:applicationId/approve", "運営者だけが承認し、申請者を owner にした園を作る。運営者以外には 404（organization-applications.test.mjs で試す）"],
+  ["POST /api/v1/ops/organization-applications/:applicationId/reject", "運営者だけが理由つきで却下する。運営者以外には 404（organization-applications.test.mjs で試す）"],
 ]);
 
 const orgHeader = (organizationId) => ({ "x-minori-organization-id": organizationId });
