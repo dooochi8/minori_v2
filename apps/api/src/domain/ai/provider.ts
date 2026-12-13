@@ -92,6 +92,17 @@ export interface ProviderAdapter {
   execute(request: ProviderRequest, signal?: AbortSignal): Promise<ProviderResult>;
 }
 
+export function unconfiguredProviderAdapter(id: string, modelId: string): ProviderAdapter {
+  return {
+    id,
+    modelId,
+    capabilities: new Set<ProviderCapability>(),
+    async execute(): Promise<ProviderResult> {
+      return { kind: "permanent_failure", errorCode: "provider_permanent_failure" };
+    },
+  };
+}
+
 export function missingCapabilities(
   provider: ProviderAdapter,
   required: ReadonlySet<ProviderCapability>,
@@ -105,7 +116,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
-function optionalProviderRequestId(
+export function optionalProviderRequestId(
   value: unknown,
 ): { readonly providerRequestId?: string } {
   return typeof value === "string" && PROVIDER_REQUEST_ID_PATTERN.test(value)

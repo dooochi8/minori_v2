@@ -5,6 +5,9 @@ AUTH_SECRET=
 # Resend を試すときだけ AUTH_EMAIL_DELIVERY=resend と一緒に設定する。
 RESEND_API_KEY=
 
+# テキスト生成の Gemini API キー。空欄なら Provider を呼ばない。実 API の呼出は費用の承認後だけ。
+GEMINI_API_KEY=
+
 # 署名PUTは下記すべての承認済み設定がある場合だけ有効。空欄のままなら503。
 # 今回のローカル検証は合成値をテスト内だけで使う。実キー生成／登録は別承認。
 # bucketはFILES bindingと同じ非公開R2 bucketであることを実環境Gateで照合する。

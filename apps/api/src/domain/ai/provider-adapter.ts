@@ -1,5 +1,6 @@
 import {
   normalizeProviderResult,
+  unconfiguredProviderAdapter,
   type ProviderAdapter,
   type ProviderCapability,
   type ProviderRequest,
@@ -8,6 +9,8 @@ import {
 
 export { createGeminiImageAdapter } from "./gemini-image-adapter.js";
 export type { GeminiImageAdapter, GeminiImageAdapterOptions } from "./gemini-image-adapter.js";
+export { createGeminiTextAdapter } from "./gemini-text-adapter.js";
+export type { GeminiTextAdapterOptions } from "./gemini-text-adapter.js";
 
 export const PRODUCT_PROVIDER_FAMILIES = ["gemini", "claude"] as const;
 
@@ -46,13 +49,5 @@ export function createProviderAdapter(
   options: CiMockAdapterOptions = {},
 ): ProviderAdapter {
   if (family === "mock") return createCiMockAdapter(options);
-  const modelId = options.modelId ?? "unconfigured";
-  return {
-    id: family,
-    modelId,
-    capabilities: new Set<ProviderCapability>(),
-    async execute(_request: ProviderRequest): Promise<ProviderResult> {
-      return { kind: "permanent_failure", errorCode: "provider_permanent_failure" };
-    },
-  };
+  return unconfiguredProviderAdapter(family, options.modelId ?? "unconfigured");
 }
