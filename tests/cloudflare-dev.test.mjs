@@ -114,6 +114,28 @@ test("resolved Cloudflare ID formats pass preflight validation", async () => {
   );
 });
 
+test("deploy preflight rejects resend delivery whose invitation links would not use an https origin", async () => {
+  const config = await loadDevelopmentConfig();
+  config.account_id = "0123456789abcdef0123456789abcdef";
+  config.env.development.d1_databases[0].database_id =
+    "123e4567-e89b-42d3-a456-426614174000";
+  config.env.development.vars.AUTH_EMAIL_DELIVERY = "resend";
+
+  for (const origin of [undefined, "", "not a url", "http://localhost:5173"]) {
+    config.env.development.vars.AUTH_TRUSTED_ORIGIN = origin;
+    assert.throws(
+      () => validateDevelopmentConfig(config, { requireResolvedIds: true }),
+      /AUTH_TRUSTED_ORIGIN/u,
+      String(origin),
+    );
+  }
+  config.env.development.vars.AUTH_TRUSTED_ORIGIN = "https://minori-v2-dev.dooochi.workers.dev";
+  assert.doesNotThrow(() => validateDevelopmentConfig(config, { requireResolvedIds: true }));
+  config.env.development.vars.AUTH_EMAIL_DELIVERY = "unavailable";
+  config.env.development.vars.AUTH_TRUSTED_ORIGIN = "http://localhost:5173";
+  assert.doesNotThrow(() => validateDevelopmentConfig(config, { requireResolvedIds: true }));
+});
+
 test("local development cannot silently use remote D1 or R2", async () => {
   const config = await loadDevelopmentConfig();
   config.env.development.d1_databases[0].remote = true;
