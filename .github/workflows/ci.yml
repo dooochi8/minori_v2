@@ -134,7 +134,7 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
-      - name: Require every job this commit needs
+      - name: Require every job to succeed
         env:
           CI_NEEDS: ${{ toJSON(needs) }}
         run: node scripts/ci-result.mjs

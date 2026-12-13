@@ -24,21 +24,23 @@ PR本文には対応する Linear イシュー ID（例 `HIRANO-123`）を書き
 
 ## CI
 
-`.github/workflows/ci.yml` は、PR の毎回の push（draft 中を含む）と main への push で、全部のジョブを動かす。ジョブを条件で分ける仕組み（draft のスキップ、ラベル、文書だけの変更の判定）は持たない（HIRANO-676）。ランナーは `ubuntu-latest` だけを使う。
+`.github/workflows/ci.yml` は、PR の毎回の push（draft 中を含む）と main への push で、全部のジョブを動かす。draft やラベルでジョブを省く仕組みは持たない（HIRANO-676）。ランナーは `ubuntu-latest` だけを使う。
 
 | ジョブ | 内容 |
 |---|---|
-| Lint, typecheck, root tests, and build | 途中の検査が落ちても残りの検査の結果を出す |
+| Lint, typecheck, root tests, and build | lint・境界・ハーネス・型・Root tests・build。途中の検査が落ちても残りの検査の結果を出す |
 | API tests (1〜3/3) | API の試験を3分割で回す |
 | DB tests | DB の試験 |
 | Drive scenarios | 合成モードの全シナリオを Chromium で回す |
 | CI result | ほかの全ジョブの成功を求める。マージの判定に使う唯一のチェック（`scripts/ci-result.mjs`） |
 
-- 「CI 緑」は、最新のコミットで `CI result` が成功していることを指す。ほかのジョブが1つでも失敗・取り消し・skip なら `CI result` は失敗する。
-- 同じ PR（または main）に新しい push があると、進行中の古い実行は取り消される。取り消された実行の `CI result` は失敗になるが、判定に使うのは最新のコミットの結果だけ。
-- `paths-ignore` は使わない。文書だけの PR で `CI result` そのものが作られず、必須チェックが Pending のまま残るうえ、`.md` を読む検査も外れるため。
-- 判定は PR 側の `scripts/ci-result.mjs` と `.github/workflows/ci.yml` で決まる。この2つを変える PR は、レビューで判定の条件が弱まっていないかを確かめる。`CI result` が必須とするジョブと workflow のジョブの一致は `tests/ci-workflow.test.mjs` が確かめる。
-- main には ruleset「main protection」がある（2026-12-13 JST に `GET rulesets/29399906` で確認）。PR が必須で、必須チェックは `CI result`、force push と削除は禁止。自動マージ（`allow_auto_merge`）は有効。設定の変更は人間が決める。
+- 「CI 緑」は、最新のコミットで `CI result` が成功していることを指す。ほかのジョブが1つでも成功以外（失敗・取り消し・skip など）なら `CI result` は失敗する。
+- 同じ PR に新しい push があると、進行中の古い実行は取り消される。main でも同じで、続けてマージすると先のコミットの実行は取り消される。取り消された実行の `CI result` は失敗（または取り消し）として古いコミットに残るが、判定に使うのは最新のコミットの結果だけ。
+- `CI result` は `if: always()` で必ず動かす。skip した `CI result` は必須チェックで合格として扱われるため、取り消しのときに skip になる条件（`!cancelled()` など）を付けない。
+- `paths-ignore` と文書だけの変更の判定は使わない。`CI result` そのものが作られないと必須チェックが Pending のまま残るうえ、`.md` を読む検査も外れるため。
+- 競合のある PR では workflow が始まらず、`CI result` は Pending のまま残る。競合を解消して push すると動く。
+- 判定は PR 側の `scripts/ci-result.mjs` と `.github/workflows/ci.yml` で決まる。この2つを変える PR は、レビューで判定の条件が弱まっていないかを確かめる。`CI result` の `needs` が全ジョブを含むことと、ジョブやステップを省く条件が増えていないことは `tests/ci-workflow.test.mjs` が確かめる。
+- main には ruleset「main protection」がある（2026-12-13 JST に `GET rulesets/29399906` で確認）。PR が必須で、必須チェックは `CI result`、force push と削除は禁止。最新の main への追従は必須にしていない（strict でない）ので、マージ後の組み合わせは main への push の実行で確かめる。自動マージは有効（同日 `GET repos/dooochi8/minori_v2` の `allow_auto_merge`）。設定の変更は人間が決める。
 
 ## レビュー
 

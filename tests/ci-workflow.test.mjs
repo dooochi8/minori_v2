@@ -1,20 +1,24 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { REQUIRED_JOBS } from "../scripts/ci-result.mjs";
 
 function jobBlocks(source) {
   const jobsSection = source.slice(source.indexOf("\njobs:\n"));
-  return [...jobsSection.matchAll(/^ {2}([a-z-]+):\n((?: {4}.*\n|\n)+)/gmu)].map(([, name, body]) => ({ name, body }));
+  return [...jobsSection.matchAll(/^ {2}([^\s:]+):\n((?: {4}.*\n|\n)+)/gmu)].map(([, name, body]) => ({ name, body }));
 }
 
 const workflowUrl = new URL("../.github/workflows/ci.yml", import.meta.url);
 const workflow = await readFile(workflowUrl, "utf8");
 
-test("CI は PR の毎回の push と main への push で始まり、draft やラベルで分岐しない", () => {
+test("CI は PR の毎回の push と main への push で始まる", () => {
   const triggers = /^on:\n((?: {2}.*\n)+)/mu.exec(workflow)[1];
   assert.equal(triggers, "  pull_request:\n  push:\n    branches: [main]\n");
-  assert.doesNotMatch(workflow, /draft|label/u);
+});
+
+test("ジョブやステップを条件で省くのは、check が install の失敗後を止める条件と CI result の always だけ", () => {
+  const conditions = [...workflow.matchAll(/^ +(?:- )?if: (.+)$/gmu)].map(([, condition]) => condition);
+  const afterInstall = "${{ !cancelled() && steps.install.outcome == 'success' }}";
+  assert.deepEqual(conditions, [...Array.from({ length: 6 }, () => afterInstall), "always()"]);
 });
 
 test("同じ PR（または main）の古い実行を取り消す", () => {
@@ -57,30 +61,35 @@ test("CI pins every third-party action to an immutable commit", () => {
   }
 });
 
-test("CI は全部のジョブを条件なしで並列に動かし、判定を CI result に集める", () => {
+test("CI は全部のジョブを待ちなしで並列に動かし、判定を CI result に集める", () => {
   const jobs = jobBlocks(workflow);
   const names = jobs.map(({ name }) => name);
   assert.deepEqual(names, ["check", "test-api", "drive", "test-db", "result"]);
   const job = (name) => jobs.find((candidate) => candidate.name === name).body;
-  for (const { name, body } of jobs) {
-    assert.match(body, /timeout-minutes: \d+/u, name);
-    assert.match(body, /runs-on: ubuntu-latest\n/u, name);
-  }
-  assert.deepEqual(new Set(REQUIRED_JOBS), new Set(names.filter((name) => name !== "result")), "CI result が必須とするジョブは workflow のジョブと一致させる");
-  for (const name of REQUIRED_JOBS) {
+  const judged = names.filter((name) => name !== "result");
+  for (const name of judged) {
     assert.doesNotMatch(job(name), /^ {4}(?:needs|if):/mu, `${name} は条件も待ちもなく始める`);
     assert.match(job(name), /run: pnpm install --frozen-lockfile/u, name);
   }
 
   const result = job("result");
   assert.match(result, /name: CI result\n/u);
-  const needs = /needs: \[([a-z, -]+)\]\n/u.exec(result);
+  const needs = /needs: \[([^\]]+)\]\n/u.exec(result);
   assert.ok(needs, "result は needs を一覧で持つ");
-  assert.deepEqual(new Set(needs[1].split(", ")), new Set(REQUIRED_JOBS), "CI result はほかの全ジョブを判定する");
+  assert.deepEqual(new Set(needs[1].split(", ")), new Set(judged), "CI result はほかの全ジョブを判定する");
   assert.match(result, /^ {4}if: always\(\)\n/mu);
   assert.match(result, /CI_NEEDS: \$\{\{ toJSON\(needs\) \}\}\n/u);
   assert.match(result, /run: node scripts\/ci-result\.mjs\n/u);
   assert.doesNotMatch(result, /pnpm install/u, "判定だけのジョブは依存を入れない");
+});
+
+test("全部のジョブは ubuntu-latest で、上限時間つきで動く", () => {
+  const jobs = jobBlocks(workflow);
+  assert.equal(jobs.length, [...workflow.slice(workflow.indexOf("\njobs:\n")).matchAll(/^ {2}\S/gmu)].length, "jobBlocks が全部のジョブを拾う");
+  for (const { name, body } of jobs) {
+    assert.match(body, /^ {4}timeout-minutes: \d+\n/mu, name);
+    assert.match(body, /^ {4}runs-on: ubuntu-latest\n/mu, name);
+  }
 });
 
 test("check は Build が typegen 済みの状態を前提にする順で回し、途中の失敗でも残りの検査の結果を出す", () => {
