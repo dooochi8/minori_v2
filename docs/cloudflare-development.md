@@ -19,7 +19,7 @@ HIRANO-383は、固定のCloudflare仮URLでWeb・APIを検証するための開
 | D1 binding / 候補名 | `DB` / `minori-v2-dev` |
 | R2 binding / 候補名 | `FILES` / `minori-v2-dev-files` |
 | 必須Worker Secret | `AUTH_SECRET` |
-| 任意Worker Secret | `RESEND_API_KEY`（`AUTH_EMAIL_DELIVERY=resend`のときだけ使う） |
+| 任意Worker Secret | `RESEND_API_KEY`（`AUTH_EMAIL_DELIVERY=resend`のときだけ使う）、`GEMINI_API_KEY`（AI生成の Gemini。下の「AI生成の受付と実行」） |
 | 任意のAI受付設定 | `AI_PUBLISHED_FEATURES`・`AI_FEATURE_CONFIG`（下の「AI生成の受付と実行」。どちらかがない・不正なら全機能を受け付けない） |
 | 非Secret | `APP_ENV=development`、`AUTH_EMAIL_DELIVERY=unavailable`（deploy時に`resend`へ置換できる）、`AUTH_EMAIL_FROM=minori <onboarding@resend.dev>`、`AUTH_TRUSTED_ORIGIN`（リポジトリは`http://localhost:5173`。deploy時だけ作業ツリーで固定URLへ置換） |
 
@@ -132,6 +132,8 @@ Providerは`providerId`で選ぶ。今あるのは次の2つで、どちらも`A
 |---|---|---|
 | `synthetic` | 5機能すべて | 外部へ通信せず課金もしない。テキスト3機能は固定の見本文を返す。`nurie`・`illust`は画像用の Gemini Adapter に合成の Gemini 応答（白い 1024×1024 の PNG）を返して通す |
 | `gemini` | `nurie`・`illust` | 実際の Gemini API を呼ぶ。Worker Secret `GEMINI_API_KEY` が設定されていて形が正しいときだけ使える。実 API の呼び出しは費用の承認後だけ（HIRANO-610） |
+
+テキスト用の Gemini Adapter（`createGeminiTextAdapter`、HIRANO-668。契約は `docs/verification/hirano668-gemini-text-adapter.md`）はあるが、`providerId: gemini` でテキスト機能を受け付ける配線と原価見積もりはまだない。
 
 `nurie`・`illust`の設定は、`modelId`を`gemini-3.1-flash-image`、`userCreditUnit`を`image_credit`、`reservedUserCredits`を`1`にする（contracts の`IMAGE_GENERATION_POLICY`）。テキスト機能に`image_credit`は使えない。成功1回で画像クレジットを1つ消費し、再生成は別のRunになる。画像はR2の`FILES`へ保存するため、`FILES`がないWorkerでは画像の機能を設定に入れると全機能が閉じる。
 
