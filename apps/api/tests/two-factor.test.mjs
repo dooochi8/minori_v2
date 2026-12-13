@@ -6,6 +6,7 @@ import { CURRENT_CONSENT_VERSIONS as consents, TWO_FACTOR_LIMITS } from "@minori
 import { createApp } from "../dist/index.js";
 import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
 import { secretFrom, TOTP_PERIOD_MS as PERIOD_MS, totpAt, wrongCode } from "./helpers/totp.mjs";
+import { assertAuthenticated, assertSignedOut } from "./helpers/session-assertions.mjs";
 
 const origin = "http://minori.test";
 const password = "safe-test-password-634";
@@ -101,11 +102,6 @@ async function createFixture(t) {
   return { database, call, register, signIn, enroll, sessionCount };
 }
 
-async function assertSignedOut(response) {
-  assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { status: "signed_out" });
-}
-
 async function errorCode(response) {
   return (await response.json()).code;
 }
@@ -183,7 +179,7 @@ test("T-AUTH-04 有効な人はパスワードの後に6桁コードを求めら
   assert.doesNotMatch(JSON.stringify(signedIn), /token/iu);
   assert.equal(jar.has(sessionCookieName), true);
   assert.equal(jar.has(challengeCookieName), false);
-  assert.equal((await fixture.call("/api/auth/get-session", { jar })).status, 200);
+  await assertAuthenticated(await fixture.call("/api/auth/get-session", { jar }));
 
   const whileSignedIn = await fixture.call("/api/auth/two-factor/verify-totp", { body: { code: totpAt(secret, Date.now()) }, jar });
   assert.equal(whileSignedIn.status, 409);
@@ -219,7 +215,7 @@ test("T-AUTH-04 有効化を確認すると、ほかの Session は失効し、�
 
   await fixture.enroll(jar);
   assert.equal(await fixture.sessionCount(userId), 1);
-  assert.equal((await fixture.call("/api/auth/get-session", { jar })).status, 200);
+  await assertAuthenticated(await fixture.call("/api/auth/get-session", { jar }));
   await assertSignedOut(await fixture.call("/api/auth/get-session", { jar: other.jar }));
 });
 
@@ -240,7 +236,7 @@ test("T-AUTH-04 本人が再認証して無効にすると、ほかの Session �
   assert.equal(disabled.status, 200);
   assert.deepEqual(await disabled.json(), { status: "disabled" });
   assert.equal(await fixture.sessionCount(userId), 1);
-  assert.equal((await fixture.call("/api/auth/get-session", { jar })).status, 200);
+  await assertAuthenticated(await fixture.call("/api/auth/get-session", { jar }));
   await assertSignedOut(await fixture.call("/api/auth/get-session", { jar: other.jar }));
   assert.deepEqual(await (await fixture.call("/api/auth/two-factor/status", { jar })).json(), { enabled: false });
   assert.equal(await fixture.database.prepare("SELECT COUNT(*) AS count FROM two_factor WHERE user_id = ?").bind(userId).first("count"), 0);
@@ -386,7 +382,7 @@ test("T-AUTH-04 有効化の確認と無効化で Session の作成日時は変�
   assert.equal(await fixture.database.prepare("SELECT created_at FROM session WHERE user_id = ?").bind(userId).first("created_at"), backdated);
   assert.equal((await fixture.call("/api/auth/two-factor/disable", { body: { password }, jar })).status, 200);
   assert.equal(await fixture.database.prepare("SELECT created_at FROM session WHERE user_id = ?").bind(userId).first("created_at"), backdated);
-  assert.equal((await fixture.call("/api/auth/get-session", { jar })).status, 200);
+  await assertAuthenticated(await fixture.call("/api/auth/get-session", { jar }));
 });
 
 test("T-AUTH-04 停止中のアカウントは、パスワードの後でも2段階目の後でもログインできず、Session Cookie を残さない", async (t) => {

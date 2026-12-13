@@ -1,6 +1,7 @@
 import {
   CONSENT_REQUIRED_CODE,
   CORE6_FEATURES,
+  isAuthenticatedSessionResponse,
   isPublicApiError,
   isSignedOutResponse,
   type AuthenticatedSessionResponse,
@@ -225,23 +226,6 @@ export function createSessionAttemptGuard() {
 export const SESSION_ERROR_MESSAGE =
   "ログイン状態を確認できませんでした。接続を確認して再度お試しください。";
 
-function isAuthenticatedSession(
-  value: unknown,
-): value is AuthenticatedSessionResponse {
-  if (typeof value !== "object" || value === null) return false;
-  const candidate = value as Partial<AuthenticatedSessionResponse>;
-  const user = candidate.user;
-  return (
-    candidate.status === "authenticated" &&
-    typeof user === "object" &&
-    user !== null &&
-    typeof user.id === "string" &&
-    user.id.length > 0 &&
-    typeof user.name === "string" &&
-    typeof user.email === "string"
-  );
-}
-
 export async function restoreSession(
   request: SessionRequest = fetch,
   signal?: AbortSignal,
@@ -264,7 +248,7 @@ export async function restoreSession(
     }
     const body: unknown = await response.json();
     if (isSignedOutResponse(body)) return { kind: "signed_out" };
-    return isAuthenticatedSession(body)
+    return isAuthenticatedSessionResponse(body)
       ? { kind: "authenticated", session: body }
       : { kind: "error", message: SESSION_ERROR_MESSAGE };
   } catch (error) {

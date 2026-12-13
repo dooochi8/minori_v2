@@ -9,6 +9,7 @@ import { Hono } from "hono";
 
 import { createApp } from "../dist/index.js";
 import { createConsentGate } from "../dist/transport/consent/gate.js";
+import { assertAuthenticated, assertSignedOut } from "./helpers/session-assertions.mjs";
 
 const origin = "http://minori.test";
 const secret = "test-only-auth-secret-with-at-least-32-characters";
@@ -115,7 +116,7 @@ test("registration consent is listed only to its owner and opens the normal API"
   const cookie = await signIn(fixture, "owner563@example.test");
   const otherCookie = await signIn(fixture, "other563@example.test");
 
-  assert.equal((await fixture.call("/api/auth/get-session", { cookie })).status, 200);
+  await assertAuthenticated(await fixture.call("/api/auth/get-session", { cookie }));
   assert.equal((await fixture.call("/api/v1/features", { cookie })).status, 200);
 
   const listed = await fixture.call("/api/v1/consents", { cookie });
@@ -173,9 +174,7 @@ test("withdrawing logs out everywhere and blocks the API until the user agrees a
     0,
   );
   for (const revoked of [cookie, secondDevice]) {
-    const session = await fixture.call("/api/auth/get-session", { cookie: revoked });
-    assert.equal(session.status, 200);
-    assert.deepEqual(await session.json(), { status: "signed_out" });
+    await assertSignedOut(await fixture.call("/api/auth/get-session", { cookie: revoked }));
   }
 
   const account = await fixture.database.prepare("SELECT status FROM user_account_states WHERE user_id = ?").bind(userId).first();
@@ -193,7 +192,7 @@ test("withdrawing logs out everywhere and blocks the API until the user agrees a
   const agreedTerms = await fixture.call("/api/v1/consents", { cookie: returning, body: termsBody() });
   assert.equal(agreedTerms.status, 201);
   assert.notEqual((await agreedTerms.json()).id, terms.id);
-  assert.equal((await fixture.call("/api/auth/get-session", { cookie: returning })).status, 200);
+  await assertAuthenticated(await fixture.call("/api/auth/get-session", { cookie: returning }));
   assert.equal((await fixture.call("/api/v1/features", { cookie: returning })).status, 200);
 
   const history = await fixture.database
@@ -210,7 +209,7 @@ test("withdrawing logs out everywhere and blocks the API until the user agrees a
   assert.equal(repeatWithdraw.status, 200);
   assert.equal((await repeatWithdraw.json()).withdrawn_at, withdrawnBody.withdrawn_at);
   assert.equal(repeatWithdraw.headers.get("set-cookie"), null);
-  assert.equal((await fixture.call("/api/auth/get-session", { cookie: returning })).status, 200);
+  await assertAuthenticated(await fixture.call("/api/auth/get-session", { cookie: returning }));
 });
 
 test("a newer document version requires consent again on the next login", async (t) => {
@@ -245,7 +244,7 @@ test("a newer document version requires consent again on the next login", async 
   assert.equal((await fixture.call("/api/auth/get-session", { cookie })).status, 403);
 
   assert.equal((await fixture.call("/api/v1/consents", { cookie, body: privacyBody() })).status, 201);
-  assert.equal((await fixture.call("/api/auth/get-session", { cookie })).status, 200);
+  await assertAuthenticated(await fixture.call("/api/auth/get-session", { cookie }));
   assert.equal((await fixture.call("/api/v1/features", { cookie })).status, 200);
 });
 

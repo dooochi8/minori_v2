@@ -67,7 +67,7 @@ WebはBetter AuthのHttpOnly／SameSite Cookieを利用し、`localStorage`や`s
 
 Session Cookieの最大期間は初回認証から30日で、Better Authのrolling refreshは`disableSessionRefresh`で停止する。サーバーは既存`session.created_at`から30日絶対期限、`session.updated_at`から14日idle期限を毎回検査し、境界時点で失効させる。`GET /api/auth/get-session`とページ再読込・自動pollは`updated_at`を更新しない。明示的な利用者操作だけが`POST /api/auth/session/activity`を呼び、条件付きUPDATEでidle起点を更新する。削除済みSessionをINSERTやupsertで復活させない。
 
-`GET /api/auth/get-session`は、有効なSessionがない訪問者（Cookieなし、ログアウト後、失効済みCookie）へ200 `{"status":"signed_out"}`を返す。未ログインは正常な状態であり、ブラウザのコンソールと監視へエラーとして残さない（HIRANO-658）。期限切れ・停止中のSessionを検出した要求だけは401でCookieを消し、保護APIの401も変えない。
+`GET /api/auth/get-session`は、有効なSessionがない訪問者（Cookieなし、ログアウト後、失効済みCookie）へ200 `{"status":"signed_out"}`を返す。未ログインは正常な状態であり、ブラウザのコンソールと監視へエラーとして残さない（HIRANO-658）。サーバーの期限検査（14日idle・30日絶対）か停止の検出に当たった要求だけは401でCookieを消し、保護APIの401も変えない。
 
 `POST /api/auth/revoke-all`は、Sessionの作成時刻に基づく任意のfreshness時間を認可根拠にせず、現在のcredential passwordをその場で再照合した場合だけ同一userの全Sessionを削除する。単端末ログアウトと全端末失効はCookieも期限切れにする。Cookie cacheは有効化せず、DB削除後の旧Cookie再利用を拒否する。
 
