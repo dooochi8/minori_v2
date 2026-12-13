@@ -220,7 +220,7 @@ function RegistrationForm() {
         <button type="submit" disabled={submission.kind === "submitting"}>
           {submission.kind === "submitting"
             ? "安全に登録しています…"
-            : "確認待ちアカウントを作成"}
+            : "アカウントを作成"}
         </button>
       </form>
 
