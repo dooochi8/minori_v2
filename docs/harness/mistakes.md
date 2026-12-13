@@ -1,11 +1,11 @@
 # 指摘の台帳
 
-レビュー（Thermos・Codex・人間）で受けた指摘と、エージェントが繰り返したミスを1件1行で記録する。同じ分類キーが2回目になった時点で `mistake-to-rule`（[スキル](../../.agents/skills/mistake-to-rule/SKILL.md)）を起動し、型・lint・`harness.config.json` のルール・試験へ変える。2回目の判定を人の記憶に頼らないための台帳で、形式と2回目の扱いは `scripts/mistakes-check.mjs` が検査する（`tests/mistakes-check.test.mjs` 経由で `pnpm verify` に含まれる）。
+レビュー（thermos の自己レビュー、Opus のサブエージェント、PR に付く Thermos、人間）で受けた指摘と、エージェントが繰り返したミスを1件1行で記録する。同じ分類キーが2回目になった時点で `mistake-to-rule`（[スキル](../../.agents/skills/mistake-to-rule/SKILL.md)）を起動し、型・lint・`harness.config.json` のルール・試験へ変える。2回目の判定を人の記憶に頼らないための台帳で、形式と2回目の扱いは `scripts/mistakes-check.mjs` が検査する（`tests/mistakes-check.test.mjs` 経由で `pnpm verify` に含まれる）。
 
 ## 書き方
 
-- 指摘を直したら、同じ PR でこの表の末尾に1行足す。日付の古い順に並べる。日付は JST。
-- 出典: PR（`#252`、別リポジトリは `dooochi8/dev-base#12`）か Linear イシュー（`HIRANO-521`）。
+- 指摘を直したら、同じ PR で「台帳」の表の末尾に1行足す。表の外に書いた行は検査が失敗させる。日付の古い順に並べる。日付は JST。
+- 出典: PR（`#252`、別リポジトリは `dooochi8/dev-base#12`）か Linear イシュー（`HIRANO-521`）のどちらか1つだけを書く。誰のレビューかは指摘の欄に書く。
 - 分類キー: 該当する `harness.config.json` のルールがあれば、そのルール ID（例 `raw-timer`、`request-body-presence`）を使う。ルールがまだない誤りだけ、短い英語のキー（小文字英数字とハイフン）を新しく付け、ルール化したらそのルール ID と同じ名前にそろえる。同じ誤りには同じキーを使う。迷ったら既存の行のキーを探す。
 - 指摘: 何が誤りかを1文で。`|` は使わない。
 - 状態:
@@ -21,8 +21,12 @@
 
 | 日付 | 出典 | 分類キー | 指摘 | 状態 |
 |---|---|---|---|---|
-| 2026-11-18 | dooochi8/minori_v2#246 | code-comment | baseline を件数で比べているため、残したコメントを消して別のコメントを書いても通る（Codex レビュー） | ルール化 HIRANO-524 |
+| 2026-11-18 | #246 | code-comment | baseline を件数で比べているため、残したコメントを消して別のコメントを書いても通る（Codex レビュー） | ルール化 HIRANO-524 |
 | 2026-11-19 | HIRANO-521 | request-body-presence | 本文なしの POST を `request.body === null` で判定し、Worker では空のストリームが渡るため 400 になる。同じ書き方が3つの router にあった | ルール化 HIRANO-526 |
+| 2026-12-13 | #270 | checker-skips-unparsed-lines | 台帳の検査が表の後ろの節や文章を挟んだ後ろの行を読み飛ばし、2回目を `記録` のまま書けた（Opus のレビュー） | 記録 |
+| 2026-12-13 | #270 | unanchored-pattern | 出典の正規表現が全体一致でなく、前後に別の文字があっても通った（Opus のレビュー） | 記録 |
+| 2026-12-13 | #270 | date-shape-only | 日付を形だけで確かめ、実在しない日（2026-13-45）が通った（Opus のレビュー） | 記録 |
+| 2026-12-13 | #270 | retired-tool-in-docs | 解約済みの Codex を現行のレビューの出どころとして文書に書いた（Opus のレビュー） | 記録 |
 
 ## 集計できていない範囲
 
