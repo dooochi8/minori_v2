@@ -81,7 +81,12 @@ import {
 } from "./transport/ai-runs/acceptance-router.js";
 import { aiWorkerRuntimeKey, readAiWorkerRuntime } from "./transport/ai-runs/worker-runtime.js";
 import { WORKER_AI_DISPATCH_BATCHES, type WorkerAiDispatchSummary } from "./domain/ai/worker-dispatch.js";
-import { createResendVerificationEmailSender, isResendConfigured } from "./resend-email.js";
+import {
+  createResendInvitationEmailSender,
+  createResendVerificationEmailSender,
+  isResendConfigured,
+  isResendInvitationConfigured,
+} from "./resend-email.js";
 import { registerTwoFactorRoutes } from "./two-factor-routes.js";
 
 type AppEnvironment = { Bindings: CloudflareBindings };
@@ -774,9 +779,15 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
 
 export const app = createApp();
 
+const sendToResend: typeof fetch = (input, init) => fetch(input, init);
+
 const resendOptions: AuthRuntimeOptions = {
-  sendVerificationEmail: createResendVerificationEmailSender((input, init) => fetch(input, init)),
+  sendVerificationEmail: createResendVerificationEmailSender(sendToResend),
   verificationEmailChannel: "email",
+};
+
+const resendInvitationServices: AppServiceOptions = {
+  invitations: { deliverInvitation: createResendInvitationEmailSender(sendToResend) },
 };
 
 function readConfiguredAiWorkerRuntime(env: CloudflareBindings) {
@@ -791,19 +802,23 @@ const workerApps = new Map<string, ReturnType<typeof createApp>>();
 
 function workerApp(env: CloudflareBindings) {
   const resend = isResendConfigured(env);
-  const key = JSON.stringify([resend, aiWorkerRuntimeKey(env)]);
+  const resendInvitations = isResendInvitationConfigured(env);
+  const key = JSON.stringify([resend, resendInvitations, aiWorkerRuntimeKey(env)]);
   const cached = workerApps.get(key);
   if (cached !== undefined) return cached;
   const ai = readConfiguredAiWorkerRuntime(env);
   const created = createApp(
     resend ? resendOptions : {},
-    ai === undefined
-      ? {}
-      : {
-          featureManifest: ai.featureManifest,
-          aiAcceptance: ai.acceptance,
-          aiDispatch: (bindings) => ai.dispatch(bindings, WORKER_AI_DISPATCH_BATCHES.afterAcceptance),
-        },
+    {
+      ...(resendInvitations ? resendInvitationServices : {}),
+      ...(ai === undefined
+        ? {}
+        : {
+            featureManifest: ai.featureManifest,
+            aiAcceptance: ai.acceptance,
+            aiDispatch: (bindings: CloudflareBindings) => ai.dispatch(bindings, WORKER_AI_DISPATCH_BATCHES.afterAcceptance),
+          }),
+    },
   );
   workerApps.set(key, created);
   return created;

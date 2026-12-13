@@ -3,7 +3,7 @@ import { Hono, type Context } from "hono";
 import {
   acceptInvitation,
   createInvitation,
-  type InvitationDeliverySender,
+  type InvitationDelivery,
   type InvitationMutationResult,
   resendInvitation,
   revokeInvitation,
@@ -23,6 +23,11 @@ export interface InvitationVerifiedSession {
   readonly userId: string;
 }
 
+export type InvitationDeliveryAdapter = (
+  delivery: InvitationDelivery,
+  context: { readonly bindings: CloudflareBindings },
+) => Promise<void>;
+
 export interface InvitationRouterOptions {
   readonly getVerifiedSession: (
     request: Request,
@@ -35,8 +40,7 @@ export interface InvitationRouterOptions {
   /** Parent-owned bounded JSON reader (the default app caps it at 4 KiB). */
   readonly readJson: (request: Request) => Promise<unknown>;
   readonly readBody: (request: Request) => Promise<RequestBody>;
-  /** Fake/local delivery in tests; production wiring must provide the adapter explicitly. */
-  readonly deliverInvitation?: InvitationDeliverySender;
+  readonly deliverInvitation?: InvitationDeliveryAdapter;
   readonly now?: () => number;
 }
 
@@ -317,7 +321,7 @@ export function createInvitationRouter(options: InvitationRouterOptions): Hono<A
             role: rawBody.role,
             nowEpochMs,
           },
-          deliverInvitation,
+          (delivery) => deliverInvitation(delivery, { bindings: context.env }),
         ),
         201,
       );
@@ -351,7 +355,7 @@ export function createInvitationRouter(options: InvitationRouterOptions): Hono<A
         await resendInvitation(
           context.env.DB,
           { sessionId: session.sessionId, actorUserId: session.userId, invitationId, operationId, nowEpochMs },
-          deliverInvitation,
+          (delivery) => deliverInvitation(delivery, { bindings: context.env }),
         ),
         202,
       );

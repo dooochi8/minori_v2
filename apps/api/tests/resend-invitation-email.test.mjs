@@ -116,7 +116,9 @@ test("Resend invitation sender refuses to send when a setting is missing", async
   }
 });
 
-test("a Resend 4xx is a known failure and anything else is an unknown outcome", async () => {
+test("a Resend 4xx is a known failure and anything else is an unknown outcome", async (t) => {
+  const warnings = [];
+  t.mock.method(console, "warn", (...values) => { warnings.push(format(...values)); });
   const secrets = new RegExp(`${apiKey}|${delivery.token}`, "u");
   for (const status of [400, 401, 403, 422, 429]) {
     const stub = recordingFetch();
@@ -150,6 +152,10 @@ test("a Resend 4xx is a known failure and anything else is an unknown outcome", 
       },
     );
   }
+  assert.equal(warnings.length, 9);
+  assert.deepEqual(JSON.parse(warnings[0]), { event: "invitation_email_not_sent", outcome: { kind: "rejected", status: 400 } });
+  assert.deepEqual(JSON.parse(warnings.at(-1)), { event: "invitation_email_not_sent", outcome: { kind: "unreachable" } });
+  for (const warning of warnings) assert.doesNotMatch(warning, secrets);
 });
 
 async function createFixture(t, overrides = {}) {

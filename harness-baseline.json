@@ -262,7 +262,6 @@
       "// text forms or infer upload permission from an arbitrary feature_id.": 1
     },
     "apps/api/src/transport/tenancy/invitation-router.ts": {
-      "/** Fake/local delivery in tests; production wiring must provide the adapter explicitly. */": 1,
       "/** Parent-owned bounded JSON reader (the default app caps it at 4 KiB). */": 1
     },
     "apps/api/src/transport/tenancy/management-router.ts": {
