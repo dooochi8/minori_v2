@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { once } from "node:events";
 import { createHash } from "node:crypto";
 import { Miniflare } from "miniflare";
-import { IMAGE_GENERATION_POLICY, imageGenerationReservationUsdMicros, parseNurieInput, parseIllustInput, publishFeatures } from "@minori/contracts";
+import { IMAGE_GENERATION_POLICY, IMAGE_GENERATION_PROVISIONAL_FX, imageGenerationReservationUsdMicros, parseNurieInput, parseIllustInput, publishFeatures } from "@minori/contracts";
 import { createApp } from "../../dist/index.js";
 import { runLocalAiDispatchWorker } from "../../dist/domain/ai/dispatch-worker.js";
 import { createGeminiImageAdapter } from "../../dist/domain/ai/gemini-image-adapter.js";
@@ -36,7 +36,7 @@ for (const file of (await readdir(migrations)).filter((entry) => entry.endsWith(
   }
 }
 const verificationDeliveries = [];
-const reservedProviderCostJpyMicros = imageGenerationReservationUsdMicros() * 150;
+const reservedProviderCostJpyMicros = imageGenerationReservationUsdMicros() * IMAGE_GENERATION_PROVISIONAL_FX.jpyPerUsd;
 const userCreditLimit = process.argv.includes("--two-image-limit") ? 2 : 100;
 const featureConfig = (parse) => ({
   providerId: IMAGE_GENERATION_POLICY.providerId,

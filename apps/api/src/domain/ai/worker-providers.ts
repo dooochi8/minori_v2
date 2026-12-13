@@ -1,9 +1,11 @@
 import {
   IMAGE_GENERATION_POLICY,
+  IMAGE_GENERATION_PROVISIONAL_FX,
   IMAGE_GENERATION_USD_PRICING,
   MAIL_REPLY_FIXTURES,
   SEISAKU_FIXTURES,
   YOUROKU_FIXTURES,
+  imageGenerationMaxUsageLines,
   parseIllustInput,
   parseMailInput,
   parseNurieInput,
@@ -13,13 +15,26 @@ import {
 } from "@minori/contracts";
 
 import { calculateProviderCost, type ProviderCostQuote } from "../usage/index.js";
-import { createGeminiImageAdapter, type GeminiImageAdapterOptions } from "./gemini-image-adapter.js";
+import { createGeminiImageAdapter, isUsableGeminiApiKey, type GeminiImageAdapterOptions } from "./gemini-image-adapter.js";
 import type { ProviderAdapter, ProviderCapability } from "./provider.js";
 import { syntheticGeminiImageFetch } from "./synthetic-gemini-image.js";
 
-type WorkerFeature =
-  | { readonly capability: "text"; readonly validateInput: (input: Readonly<Record<string, unknown>>) => boolean; readonly syntheticOutput: unknown }
-  | { readonly capability: "image"; readonly validateInput: (input: Readonly<Record<string, unknown>>) => boolean };
+export interface WorkerFeatureCharge {
+  readonly modelId: string;
+  readonly userCreditUnit: string;
+  readonly reservedUserCredits: number;
+}
+
+const IMAGE_CHARGE: WorkerFeatureCharge = {
+  modelId: IMAGE_GENERATION_POLICY.modelId,
+  userCreditUnit: IMAGE_GENERATION_POLICY.userCreditUnit,
+  reservedUserCredits: IMAGE_GENERATION_POLICY.successImageCredits,
+};
+
+type WorkerFeature = { readonly validateInput: (input: Readonly<Record<string, unknown>>) => boolean } & (
+  | { readonly capability: "text"; readonly syntheticOutput: unknown }
+  | { readonly capability: "image"; readonly charge: WorkerFeatureCharge }
+);
 
 export const WORKER_FEATURES = {
   mail: {
@@ -40,10 +55,12 @@ export const WORKER_FEATURES = {
   nurie: {
     capability: "image",
     validateInput: (input) => parseNurieInput(input).kind === "accepted",
+    charge: IMAGE_CHARGE,
   },
   illust: {
     capability: "image",
     validateInput: (input) => parseIllustInput(input).kind === "accepted",
+    charge: IMAGE_CHARGE,
   },
 } as const satisfies Partial<Record<Core6FeatureId, WorkerFeature>>;
 
@@ -53,20 +70,13 @@ export function isWorkerFeatureId(value: string): value is WorkerFeatureId {
   return Object.hasOwn(WORKER_FEATURES, value);
 }
 
-export const IMAGE_CREDIT_UNIT = "image_credit";
-
-export interface WorkerFeatureCharge {
-  readonly modelId: string;
-  readonly userCreditUnit: string;
-  readonly reservedUserCredits: number;
-}
-
 export function workerFeatureAcceptsCharge(featureId: WorkerFeatureId, charge: WorkerFeatureCharge): boolean {
-  if (WORKER_FEATURES[featureId].capability === "text") return true;
+  const feature: WorkerFeature = WORKER_FEATURES[featureId];
+  if (feature.capability === "text") return charge.userCreditUnit !== IMAGE_CHARGE.userCreditUnit;
   return (
-    charge.modelId === IMAGE_GENERATION_POLICY.modelId &&
-    charge.userCreditUnit === IMAGE_CREDIT_UNIT &&
-    charge.reservedUserCredits === IMAGE_GENERATION_POLICY.successImageCredits
+    charge.modelId === feature.charge.modelId &&
+    charge.userCreditUnit === feature.charge.userCreditUnit &&
+    charge.reservedUserCredits === feature.charge.reservedUserCredits
   );
 }
 
@@ -79,6 +89,7 @@ export interface WorkerProviderTarget {
 export interface WorkerProviderEnvironment {
   readonly appEnvironment: string;
   readonly geminiApiKey: string | undefined;
+  readonly imageStorage: boolean;
 }
 
 export interface WorkerProvider {
@@ -86,22 +97,22 @@ export interface WorkerProvider {
   readonly quote: (target: WorkerProviderTarget) => ProviderCostQuote;
 }
 
+type WorkerProvidersByCapability = Partial<Record<ProviderCapability, WorkerProvider>>;
+
 interface WorkerProviderDefinition {
   readonly appEnvironments: readonly string[];
-  readonly capabilities: ReadonlySet<ProviderCapability>;
-  readonly configure: (environment: WorkerProviderEnvironment) => WorkerProvider | undefined;
+  readonly configure: (environment: WorkerProviderEnvironment) => WorkerProvidersByCapability;
 }
 
 const GEMINI_IMAGE_TIMEOUT_MS = 90_000;
-const GEMINI_API_KEY_PATTERN = /^[A-Za-z0-9_-]{1,256}$/u;
 const SYNTHETIC_TEXT_CAPABILITIES: ReadonlySet<ProviderCapability> = new Set(["text"]);
 
-export function isUsableGeminiApiKey(value: string | undefined): value is string {
-  return value !== undefined && GEMINI_API_KEY_PATTERN.test(value);
-}
-
-function geminiImageAdapter(providerId: string, modelId: string, apiKey: string, send: GeminiImageAdapterOptions["fetch"]): ProviderAdapter {
-  return { ...createGeminiImageAdapter({ apiKey, modelId, fetch: send, timeoutMs: GEMINI_IMAGE_TIMEOUT_MS }), id: providerId };
+function geminiImageProvider(apiKey: string, send: GeminiImageAdapterOptions["fetch"], quote: WorkerProvider["quote"]): WorkerProvider {
+  return {
+    createAdapter: ({ providerId, modelId }) =>
+      createGeminiImageAdapter({ providerId, apiKey, modelId, fetch: send, timeoutMs: GEMINI_IMAGE_TIMEOUT_MS }),
+    quote,
+  };
 }
 
 function syntheticQuote({ providerId, modelId }: WorkerProviderTarget): ProviderCostQuote {
@@ -119,70 +130,61 @@ function syntheticQuote({ providerId, modelId }: WorkerProviderTarget): Provider
   };
 }
 
-const PROVISIONAL_JPY_PER_USD = { version: "provisional-150-jpy-per-usd", jpyPerUsd: 150 } as const;
-
-function geminiImageQuote({ providerId, modelId }: WorkerProviderTarget): ProviderCostQuote {
-  const pricing = IMAGE_GENERATION_USD_PRICING;
+function geminiImageMaxQuote({ providerId, modelId }: WorkerProviderTarget): ProviderCostQuote {
   return calculateProviderCost({
     providerId,
     modelId,
     currency: "USD",
-    pricingVersion: pricing.version,
-    fxVersion: PROVISIONAL_JPY_PER_USD.version,
-    fxNumeratorJpyMicros: PROVISIONAL_JPY_PER_USD.jpyPerUsd,
+    pricingVersion: `${IMAGE_GENERATION_USD_PRICING.version}-max-estimate`,
+    fxVersion: IMAGE_GENERATION_PROVISIONAL_FX.version,
+    fxNumeratorJpyMicros: IMAGE_GENERATION_PROVISIONAL_FX.jpyPerUsd,
     fxDenominatorNativeMicros: 1,
-    usageLines: [
-      { unitType: "input_token_max", quantity: IMAGE_GENERATION_POLICY.maxInputTokens, rateNumeratorNativeMicros: pricing.inputUsdMicros, rateDenominatorUnits: pricing.rateDenominatorTokens },
-      { unitType: "image_output_token_max", quantity: IMAGE_GENERATION_POLICY.maxOutputTokens, rateNumeratorNativeMicros: pricing.imageUsdMicros, rateDenominatorUnits: pricing.rateDenominatorTokens },
-    ],
+    usageLines: imageGenerationMaxUsageLines(),
   });
 }
+
+const SYNTHETIC_TEXT: WorkerProvider = {
+  createAdapter: ({ featureId, providerId, modelId }) => ({
+    id: providerId,
+    modelId,
+    capabilities: SYNTHETIC_TEXT_CAPABILITIES,
+    async execute(request) {
+      const feature: WorkerFeature = WORKER_FEATURES[featureId];
+      if (feature.capability !== "text") return { kind: "permanent_failure", errorCode: "invalid_request" };
+      return {
+        kind: "succeeded",
+        delivery: "complete",
+        output: JSON.stringify(feature.syntheticOutput),
+        providerRequestId: `synthetic:${request.runId}:${request.attemptNumber}`,
+      };
+    },
+  }),
+  quote: syntheticQuote,
+};
+
+const SYNTHETIC_IMAGE = geminiImageProvider("synthetic", syntheticGeminiImageFetch, syntheticQuote);
 
 const WORKER_PROVIDERS: ReadonlyMap<string, WorkerProviderDefinition> = new Map([
   ["synthetic", {
     appEnvironments: ["development"],
-    capabilities: new Set<ProviderCapability>(["text", "image"]),
-    configure: () => ({
-      createAdapter: ({ featureId, providerId, modelId }) => {
-        const feature = WORKER_FEATURES[featureId];
-        if (feature.capability === "image") return geminiImageAdapter(providerId, modelId, "synthetic", syntheticGeminiImageFetch);
-        return {
-          id: providerId,
-          modelId,
-          capabilities: SYNTHETIC_TEXT_CAPABILITIES,
-          async execute(request) {
-            return {
-              kind: "succeeded",
-              delivery: "complete",
-              output: JSON.stringify(feature.syntheticOutput),
-              providerRequestId: `synthetic:${request.runId}:${request.attemptNumber}`,
-            };
-          },
-        };
-      },
-      quote: syntheticQuote,
-    }),
+    configure: ({ imageStorage }) => (imageStorage ? { text: SYNTHETIC_TEXT, image: SYNTHETIC_IMAGE } : { text: SYNTHETIC_TEXT }),
   }],
   ["gemini", {
     appEnvironments: ["development"],
-    capabilities: new Set<ProviderCapability>(["image"]),
-    configure: ({ geminiApiKey }) => {
-      if (!isUsableGeminiApiKey(geminiApiKey)) return undefined;
-      return {
-        createAdapter: ({ providerId, modelId }) => geminiImageAdapter(providerId, modelId, geminiApiKey, (url, init) => fetch(url, init)),
-        quote: geminiImageQuote,
-      };
-    },
+    configure: ({ geminiApiKey, imageStorage }) =>
+      imageStorage && isUsableGeminiApiKey(geminiApiKey)
+        ? { image: geminiImageProvider(geminiApiKey, (url, init) => fetch(url, init), geminiImageMaxQuote) }
+        : {},
   }],
 ]);
 
-export function workerProviderFor(
-  providerId: unknown,
-  featureId: WorkerFeatureId,
-  environment: WorkerProviderEnvironment,
-): WorkerProvider | undefined {
-  const definition = typeof providerId === "string" ? WORKER_PROVIDERS.get(providerId) : undefined;
-  if (definition === undefined || !definition.appEnvironments.includes(environment.appEnvironment)) return undefined;
-  if (!definition.capabilities.has(WORKER_FEATURES[featureId].capability)) return undefined;
-  return definition.configure(environment);
+export type WorkerProviderResolver = (providerId: unknown, featureId: WorkerFeatureId) => WorkerProvider | undefined;
+
+export function createWorkerProviderResolver(environment: WorkerProviderEnvironment): WorkerProviderResolver {
+  const configured = new Map<string, WorkerProvidersByCapability>();
+  for (const [providerId, definition] of WORKER_PROVIDERS) {
+    if (definition.appEnvironments.includes(environment.appEnvironment)) configured.set(providerId, definition.configure(environment));
+  }
+  return (providerId, featureId) =>
+    typeof providerId === "string" ? configured.get(providerId)?.[WORKER_FEATURES[featureId].capability] : undefined;
 }

@@ -79,7 +79,7 @@ export default async function aiImageGenerate({ page, run, step, login, account,
     await image.getByText("ダウンロードを開始しました。", { exact: true }).waitFor();
     await step(`${app.screen} › ボタン「PNGをダウンロード」→ PNGを保存`, { screen: app.screen });
 
-    const firstRunId = new URL(page.url()).searchParams.get("runId");
+    const firstRunId = runIds.at(-1);
     const regenerated = acceptance("/ai-runs");
     await page.getByRole("button", { name: app.regenerate, exact: true }).click();
     const regeneratedResponse = await regenerated;

@@ -241,3 +241,54 @@ export async function parsePngOutput(value: string): Promise<PngOutputParse> {
     image: { pngBase64: value, byteLength: bytes.length, width: data.width, height: data.height },
   };
 }
+
+const PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
+
+function joinBytes(parts: readonly Uint8Array[]): Uint8Array<ArrayBuffer> {
+  const joined = new Uint8Array(parts.reduce((total, part) => total + part.byteLength, 0));
+  let offset = 0;
+  for (const part of parts) {
+    joined.set(part, offset);
+    offset += part.byteLength;
+  }
+  return joined;
+}
+
+function pngChunk(type: string, data: Uint8Array): Uint8Array<ArrayBuffer> {
+  const typed = joinBytes([new TextEncoder().encode(type), data]);
+  const frame = new Uint8Array(12 + data.byteLength);
+  const view = new DataView(frame.buffer);
+  view.setUint32(0, data.byteLength);
+  frame.set(typed, 4);
+  view.setUint32(8 + data.byteLength, crc32(typed));
+  return frame;
+}
+
+async function zlibDeflate(bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> {
+  const compressed = new Blob([bytes]).stream().pipeThrough(new CompressionStream("deflate"));
+  return new Uint8Array(await new Response(compressed).arrayBuffer());
+}
+
+function encodeBase64(bytes: Uint8Array): string {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+
+export async function encodeWhitePngBase64(width: number, height: number): Promise<string> {
+  const header = new Uint8Array(13);
+  const view = new DataView(header.buffer);
+  view.setUint32(0, width);
+  view.setUint32(4, height);
+  header[8] = 8;
+  header[9] = 2;
+  const rowLength = 1 + width * 3;
+  const pixels = new Uint8Array(rowLength * height).fill(255);
+  for (let row = 0; row < height; row += 1) pixels[row * rowLength] = 0;
+  return encodeBase64(joinBytes([
+    new Uint8Array(PNG_SIGNATURE),
+    pngChunk("IHDR", header),
+    pngChunk("IDAT", await zlibDeflate(pixels)),
+    pngChunk("IEND", new Uint8Array(0)),
+  ]));
+}

@@ -4,6 +4,7 @@ import { IMAGE_GENERATION_POLICY, CORE6_IMAGE_OUTPUT, NURIE_PNG_BASE64_MAX_LENGT
 import type { ProviderAdapter, ProviderRequest, ProviderResult } from "./provider.js";
 
 export interface GeminiImageAdapterOptions {
+  readonly providerId?: string;
   readonly apiKey: string;
   readonly modelId: string;
   readonly fetch: (url: string, init: RequestInit) => Promise<Response>;
@@ -173,16 +174,20 @@ async function readResponse(
   }
 }
 
+export function isUsableGeminiApiKey(value: unknown): value is string {
+  return typeof value === "string" && /^[A-Za-z0-9_-]{1,256}$/u.test(value);
+}
+
 export function createGeminiImageAdapter(options: GeminiImageAdapterOptions): GeminiImageAdapter {
-  const { apiKey, modelId, fetch: send, timeoutMs } = options;
+  const { providerId = "gemini", apiKey, modelId, fetch: send, timeoutMs } = options;
   if (
-    typeof apiKey !== "string" || !/^[A-Za-z0-9_-]{1,256}$/u.test(apiKey) ||
+    !isUsableGeminiApiKey(apiKey) ||
     !SUPPORTED_MODELS.has(modelId) ||
     typeof send !== "function" || !Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 300_000
   ) throw new Error("invalid_gemini_image_configuration");
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent`;
   return {
-    id: "gemini",
+    id: providerId,
     modelId,
     capabilities: new Set(["image"]),
     async execute(request, signal): Promise<ProviderResult> {

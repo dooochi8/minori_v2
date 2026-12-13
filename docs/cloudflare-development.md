@@ -131,7 +131,9 @@ Providerは`providerId`で選ぶ。今あるのは次の2つで、どちらも`A
 | `synthetic` | 5機能すべて | 外部へ通信せず課金もしない。テキスト3機能は固定の見本文を返す。`nurie`・`illust`は画像用の Gemini Adapter に合成の Gemini 応答（白い 1024×1024 の PNG）を返して通す |
 | `gemini` | `nurie`・`illust` | 実際の Gemini API を呼ぶ。Worker Secret `GEMINI_API_KEY` が設定されていて形が正しいときだけ使える。実 API の呼び出しは費用の承認後だけ（HIRANO-610） |
 
-`nurie`・`illust`の設定は、`modelId`を`gemini-3.1-flash-image`（contracts の`IMAGE_GENERATION_POLICY.modelId`）、`userCreditUnit`を`image_credit`、`reservedUserCredits`を`1`にする。成功1回で画像クレジットを1つ消費し、再生成は別のRunになる。画像はR2の`FILES`へ保存するため、`FILES`がないWorkerでは画像の機能を設定に入れると全機能が閉じる。`gemini`の原価見積もりは、価格表`IMAGE_GENERATION_USD_PRICING`の上限トークン数に、仮の為替（1ドル150円、`provisional-150-jpy-per-usd`）を掛けた値（約47円）で記録する。`reservedProviderCostJpyMicros`はこれ以上にする。為替の扱いは HIRANO-610 で本人が決める。
+`nurie`・`illust`の設定は、`modelId`を`gemini-3.1-flash-image`、`userCreditUnit`を`image_credit`、`reservedUserCredits`を`1`にする（contracts の`IMAGE_GENERATION_POLICY`）。テキスト機能に`image_credit`は使えない。成功1回で画像クレジットを1つ消費し、再生成は別のRunになる。画像はR2の`FILES`へ保存するため、`FILES`がないWorkerでは画像の機能を設定に入れると全機能が閉じる。
+
+各機能の`reservedProviderCostJpyMicros`は、そのProviderの1回分の原価見積もり以上でないと設定が不正になる。`gemini`の見積もりは、価格表`IMAGE_GENERATION_USD_PRICING`の上限トークン数に仮の為替（1ドル150円、`provisional-150-jpy-per-usd`）を掛けた値（46,694,400 JPY micros、約47円）で、`pricing_version`に`-max-estimate`を付けて記録する。実際の使用量と為替の扱いは HIRANO-610 で本人が決める。実Geminiの1件は数十秒かかり得るため、受付後の`waitUntil`の件数と時間も HIRANO-610 で見直す。
 
 `GEMINI_API_KEY`は秘密情報なので`vars`に書かず、Worker Secret として登録する（本人の操作）：
 

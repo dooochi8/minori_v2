@@ -18,6 +18,7 @@ import {
 
 import worker, { createApp } from "../dist/index.js";
 import { readAiWorkerRuntime } from "../dist/transport/ai-runs/worker-runtime.js";
+import { syntheticGeminiImageFetch } from "../dist/domain/ai/synthetic-gemini-image.js";
 import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
 
 const origin = "http://minori.test";
@@ -46,9 +47,25 @@ const IMAGE_FEATURES = {
   illust: { input: illustInputToWire(ILLUST_FIXTURES[0].input) },
 };
 
+const IMAGE_CREDIT_UNIT = IMAGE_GENERATION_POLICY.userCreditUnit;
+const PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
+const GEMINI_KEY = "test-only-gemini-key";
+const GEMINI_IMAGE_MAX_COST_JPY_MICROS = 46_694_400;
+
+function stubFetch(t, handler) {
+  const requests = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    requests.push({ url: String(url), key: new Headers(init?.headers).get("x-goog-api-key") });
+    return handler(url, init);
+  };
+  t.after(() => { globalThis.fetch = originalFetch; });
+  return requests;
+}
+
 function imageConfig(overrides = {}) {
   return featureConfig({
-    modelId: IMAGE_GENERATION_POLICY.modelId, userCreditUnit: "image_credit", reservedUserCredits: 1,
+    modelId: IMAGE_GENERATION_POLICY.modelId, userCreditUnit: IMAGE_CREDIT_UNIT, reservedUserCredits: IMAGE_GENERATION_POLICY.successImageCredits,
     reservedProviderCostJpyMicros: 50_000_000, providerCostJpyMicrosLimit: 5_000_000_000,
     ...overrides,
   });
@@ -256,7 +273,8 @@ const closedCases = {
   "公開機能が重複している": { AI_PUBLISHED_FEATURES: "mail,mail", AI_FEATURE_CONFIG: ALL_CONFIG },
   "設定に対象外の機能がある": { AI_PUBLISHED_FEATURES: "mail", AI_FEATURE_CONFIG: JSON.stringify({ mail: featureConfig(), geki: featureConfig() }) },
   "未知のProviderを指定した": { AI_PUBLISHED_FEATURES: "mail", AI_FEATURE_CONFIG: JSON.stringify({ mail: featureConfig({ providerId: "unknown-provider" }) }) },
-  "テキスト機能に画像専用のProviderを指定した": { GEMINI_API_KEY: "test-only-gemini-key", AI_PUBLISHED_FEATURES: "mail", AI_FEATURE_CONFIG: JSON.stringify({ mail: featureConfig({ providerId: "gemini" }) }) },
+  "テキスト機能に画像クレジットを指定した": { AI_PUBLISHED_FEATURES: "mail", AI_FEATURE_CONFIG: JSON.stringify({ mail: featureConfig({ userCreditUnit: IMAGE_CREDIT_UNIT }) }) },
+  "テキスト機能に画像専用のProviderを指定した": { GEMINI_API_KEY: GEMINI_KEY, AI_PUBLISHED_FEATURES: "mail", AI_FEATURE_CONFIG: JSON.stringify({ mail: featureConfig({ providerId: "gemini" }) }) },
   "Providerにオブジェクトの組み込み名を指定した": { AI_PUBLISHED_FEATURES: "mail", AI_FEATURE_CONFIG: JSON.stringify({ mail: featureConfig({ providerId: "constructor" }) }) },
   "原価上限が予約より小さい": { AI_PUBLISHED_FEATURES: "mail", AI_FEATURE_CONFIG: JSON.stringify({ mail: featureConfig({ providerCostJpyMicrosLimit: 1 }) }) },
   "クレジットが負の": { AI_PUBLISHED_FEATURES: "mail", AI_FEATURE_CONFIG: JSON.stringify({ mail: featureConfig({ reservedUserCredits: -1 }) }) },
@@ -300,14 +318,14 @@ test("deployするWorker：合成のGemini応答で、ぬりえ・イラスト�
     assert.equal(shown.headers.get("content-type"), "image/png");
     const bytes = new Uint8Array(await shown.arrayBuffer());
     assert.equal(bytes.byteLength, run.result.byte_length);
-    assert.deepEqual([...bytes.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+    assert.deepEqual([...bytes.subarray(0, 8)], PNG_SIGNATURE);
     const downloaded = await fixture.call(`/api/v1/files/${run.result.file_id}/content?download=1`, { cookie });
     assert.equal(downloaded.status, 200);
     assert.match(downloaded.headers.get("content-disposition"), /^attachment; filename=".+\.png"$/u);
 
     assert.deepEqual(await fixture.runState(runId), { run: "succeeded", reservation: "settled", reserved: 1, consumed: 1 });
     const unit = await fixture.database.prepare("SELECT user_credit_unit FROM quota_reservations WHERE run_id = ?").bind(runId).first();
-    assert.equal(unit.user_credit_unit, "image_credit");
+    assert.equal(unit.user_credit_unit, IMAGE_CREDIT_UNIT);
   }
 });
 
@@ -333,36 +351,69 @@ test("deployするWorker：ぬりえの再生成は別のRunになり、元の�
   assert.equal(new Set(files.results.map((row) => row.file_id)).size, 2);
 });
 
-test("deployするWorker：GeminiのキーがあるときだけGemini Providerで受け付け、キーはGeminiへの要求の見出しにだけ渡す", async (t) => {
-  const key = "test-only-gemini-key";
-  const geminiConfig = JSON.stringify({ nurie: imageConfig({ providerId: "gemini" }) });
-  const fixture = await createWorkerFixture(t, { GEMINI_API_KEY: key, AI_PUBLISHED_FEATURES: "nurie", AI_FEATURE_CONFIG: geminiConfig });
+test("deployするWorker：GeminiのキーがあるときだけGemini Providerで受け付け、キーは要求の見出しにだけ渡し、成功で画像クレジット1と上限見積もりの原価を記録する", async (t) => {
+  const geminiConfig = JSON.stringify({ nurie: imageConfig({ providerId: "gemini" }), illust: imageConfig({ providerId: "gemini" }) });
+  const fixture = await createWorkerFixture(t, { GEMINI_API_KEY: GEMINI_KEY, AI_PUBLISHED_FEATURES: IMAGE_PUBLISHED, AI_FEATURE_CONFIG: geminiConfig });
   const cookie = await fixture.addOwner("worker-ai-gemini@example.test");
-  assert.deepEqual(await fixture.available(cookie), ["nurie"]);
+  assert.deepEqual(await fixture.available(cookie), ["illust", "nurie"]);
+  const requests = stubFetch(t, (url, init) => syntheticGeminiImageFetch(String(url), init));
 
-  const requests = [];
-  const originalFetch = globalThis.fetch;
-  globalThis.fetch = async (url, init) => {
-    requests.push({ url: String(url), key: new Headers(init.headers).get("x-goog-api-key") });
-    return new Response("synthetic outage", { status: 503 });
-  };
-  t.after(() => { globalThis.fetch = originalFetch; });
+  for (const featureId of Object.keys(IMAGE_FEATURES)) {
+    const accepted = await fixture.call(runsPath, { cookie, key: `worker-ai-gemini-${featureId}-01`, body: { feature_id: featureId, input: IMAGE_FEATURES[featureId].input, file_ids: [] } });
+    assert.equal(accepted.status, 202, await accepted.clone().text());
+    const { run_id: runId } = await accepted.json();
+    await fixture.settle();
+    const run = await (await fixture.call(`/api/v1/ai-runs/${runId}`, { cookie })).json();
+    assert.ok(!JSON.stringify(run).includes(GEMINI_KEY), JSON.stringify(run));
+    assert.deepEqual(await fixture.runState(runId), { run: "succeeded", reservation: "settled", reserved: 1, consumed: 1 });
+    const cost = await fixture.database.prepare("SELECT provider_id, model_id, pricing_version, fx_version, jpy_cost_micros FROM usage_ledger WHERE run_id = ? AND kind = 'provider_cost'").bind(runId).first();
+    assert.deepEqual({ ...cost }, {
+      provider_id: "gemini", model_id: IMAGE_GENERATION_POLICY.modelId, pricing_version: "google-standard-2026-10-17-max-estimate",
+      fx_version: "provisional-150-jpy-per-usd", jpy_cost_micros: GEMINI_IMAGE_MAX_COST_JPY_MICROS,
+    });
+  }
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${IMAGE_GENERATION_POLICY.modelId}:generateContent`;
+  assert.deepEqual(requests, [{ url: endpoint, key: GEMINI_KEY }, { url: endpoint, key: GEMINI_KEY }]);
+});
 
-  const accepted = await fixture.call(runsPath, { cookie, key: "worker-ai-gemini-0001", body: { feature_id: "nurie", input: IMAGE_FEATURES.nurie.input, file_ids: [] } });
-  assert.equal(accepted.status, 202, await accepted.clone().text());
+test("deployするWorker：Geminiが失敗を返したぬりえは、画像クレジットを消費しない", async (t) => {
+  const fixture = await createWorkerFixture(t, { GEMINI_API_KEY: GEMINI_KEY, AI_PUBLISHED_FEATURES: "nurie", AI_FEATURE_CONFIG: JSON.stringify({ nurie: imageConfig({ providerId: "gemini" }) }) });
+  const cookie = await fixture.addOwner("worker-ai-gemini-failed@example.test");
+  stubFetch(t, () => new Response("synthetic invalid request", { status: 400 }));
+  const accepted = await fixture.call(runsPath, { cookie, key: "worker-ai-gemini-failed-01", body: { feature_id: "nurie", input: IMAGE_FEATURES.nurie.input, file_ids: [] } });
+  assert.equal(accepted.status, 202);
   const { run_id: runId } = await accepted.json();
   await fixture.settle();
-  globalThis.fetch = originalFetch;
+  const state = await fixture.runState(runId);
+  assert.equal(state.run, "failed");
+  assert.equal(state.consumed, 0);
+});
 
-  assert.deepEqual(requests, [{ url: `https://generativelanguage.googleapis.com/v1beta/models/${IMAGE_GENERATION_POLICY.modelId}:generateContent`, key }]);
-  const run = await (await fixture.call(`/api/v1/ai-runs/${runId}`, { cookie })).json();
-  assert.ok(!JSON.stringify(run).includes(key), JSON.stringify(run));
-  const attempt = await fixture.database.prepare("SELECT provider_id, model_id FROM ai_attempts WHERE run_id = ?").bind(runId).first();
-  assert.deepEqual({ ...attempt }, { provider_id: "gemini", model_id: IMAGE_GENERATION_POLICY.modelId });
+test("deployするWorker：受付後に画像の保存先（R2）がなくなると、受付済みのぬりえを実行せず、クレジットも消費しない", async (t) => {
+  const fixture = await createWorkerFixture(t, { AI_PUBLISHED_FEATURES: "nurie", AI_FEATURE_CONFIG: JSON.stringify({ nurie: imageConfig() }) });
+  const cookie = await fixture.addOwner("worker-ai-image-no-r2@example.test");
+  const runId = await fixture.acceptWithoutDispatch("nurie", cookie, "worker-ai-image-no-r2-0001");
+  await fixture.scheduled({ ...fixture.env, FILES: undefined });
+  assert.deepEqual(await fixture.runState(runId), { run: "queued", reservation: "pending", reserved: 1, consumed: 0 });
+  const artifacts = await fixture.database.prepare("SELECT COUNT(*) AS n FROM artifacts WHERE run_id = ?").bind(runId).first();
+  assert.equal(artifacts.n, 0);
+});
+
+test("deployするWorker：画像の保存先（R2）がないWorkerに画像の機能を設定すると、テキストの機能も含めて受付が閉じる", async (t) => {
+  const fixture = await createWorkerFixture(t, {
+    FILES: undefined, AI_PUBLISHED_FEATURES: "mail,nurie",
+    AI_FEATURE_CONFIG: JSON.stringify({ mail: featureConfig(), nurie: imageConfig() }),
+  });
+  const cookie = await fixture.addOwner("worker-ai-image-no-r2-all@example.test");
+  assert.deepEqual(await fixture.available(cookie), []);
+  const response = await fixture.call(runsPath, { cookie, key: "worker-ai-image-no-r2-mail-01", body: { feature_id: "mail", input: TEXT_FEATURES.mail.input, file_ids: [] } });
+  assert.equal(response.status, 503);
+  assert.deepEqual(await fixture.counts(), { runs: 0, reservations: 0 });
 });
 
 const imageClosedCases = {
   "Geminiのキーが未設定の": { AI_FEATURE_CONFIG: JSON.stringify({ nurie: imageConfig({ providerId: "gemini" }) }) },
+  "Geminiの予約原価が上限見積もりより小さい": { GEMINI_API_KEY: GEMINI_KEY, AI_FEATURE_CONFIG: JSON.stringify({ nurie: imageConfig({ providerId: "gemini", reservedProviderCostJpyMicros: GEMINI_IMAGE_MAX_COST_JPY_MICROS - 1 }) }) },
   "Geminiのキーが空の": { GEMINI_API_KEY: "", AI_FEATURE_CONFIG: JSON.stringify({ nurie: imageConfig({ providerId: "gemini" }) }) },
   "Geminiのキーの形が不正な": { GEMINI_API_KEY: "bad key!", AI_FEATURE_CONFIG: JSON.stringify({ nurie: imageConfig({ providerId: "gemini" }) }) },
   "画像の保存先（R2）がない": { FILES: undefined, AI_FEATURE_CONFIG: JSON.stringify({ nurie: imageConfig() }) },
@@ -375,13 +426,7 @@ for (const [name, aiVars] of Object.entries(imageClosedCases)) {
   test(`deployするWorker：${name}ときは、ぬりえの受付が閉じたままで、Providerを呼ばず、Runもクレジットの予約も作らない`, async (t) => {
     const fixture = await createWorkerFixture(t, { AI_PUBLISHED_FEATURES: "nurie", ...aiVars });
     const cookie = await fixture.addOwner("worker-ai-image-closed@example.test");
-    const requests = [];
-    const originalFetch = globalThis.fetch;
-    globalThis.fetch = async (url) => {
-      requests.push(String(url));
-      return new Response("unexpected", { status: 500 });
-    };
-    t.after(() => { globalThis.fetch = originalFetch; });
+    const requests = stubFetch(t, () => new Response("unexpected", { status: 500 }));
     assert.deepEqual(await fixture.available(cookie), []);
     const response = await fixture.call(runsPath, { cookie, key: "worker-ai-image-closed-0001", body: { feature_id: "nurie", input: IMAGE_FEATURES.nurie.input, file_ids: [] } });
     assert.equal(response.status, 503);
