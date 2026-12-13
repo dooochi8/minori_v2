@@ -171,6 +171,50 @@ test("get-session reports a visitor without a session as signed out, not as an e
   }
 });
 
+test("a session check that fails is reported as 503, not as a signed-out visitor", async (t) => {
+  const fixture = await createFixture();
+  t.after(() => fixture.miniflare.dispose());
+  const email = "session674@example.test";
+  await createVerifiedUser(fixture, email);
+  const cookie = await signIn(fixture, email);
+  await fixture.database.prepare("ALTER TABLE session RENAME TO session_unreachable").run();
+
+  const unavailable = await fixture.app.request(
+    request("/api/auth/get-session", { cookie }),
+    undefined,
+    fixture.bindings,
+  );
+  assert.equal(unavailable.status, 503);
+  assert.equal((await unavailable.json()).code, "SESSION_UNAVAILABLE");
+  assert.equal(unavailable.headers.get("cache-control"), "no-store");
+  assert.equal(unavailable.headers.get("set-cookie"), null);
+
+  for (const [path, body] of [
+    ["/api/auth/session/activity", {}],
+    ["/api/auth/revoke-all", { password }],
+    ["/api/auth/two-factor/status", undefined],
+    ["/api/auth/two-factor/verify-totp", { code: "123456" }],
+    ["/api/auth/organization/list", undefined],
+    ["/api/v1/features", undefined],
+  ]) {
+    const response = await fixture.app.request(
+      request(path, { body, cookie }),
+      undefined,
+      fixture.bindings,
+    );
+    assert.equal(response.status, 503, path);
+    assert.equal((await response.json()).code, "SESSION_UNAVAILABLE", path);
+  }
+
+  await fixture.database.prepare("ALTER TABLE session_unreachable RENAME TO session").run();
+  const recovered = await fixture.app.request(
+    request("/api/auth/get-session", { cookie }),
+    undefined,
+    fixture.bindings,
+  );
+  await assertAuthenticated(recovered, "the session survives the outage");
+});
+
 test("session mutations reject a mismatched origin without changing sessions", async (t) => {
   const fixture = await createFixture();
   t.after(() => fixture.miniflare.dispose());
