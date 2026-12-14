@@ -34,7 +34,7 @@ function OpsPanel({ operatorUserId }: { operatorUserId: string }) {
   return (
     <main id="main-content" className="ops-page" aria-labelledby="ops-title">
       <title>運営 | minori</title>
-      <a className="brand brand--compact" href="/">minori</a>
+      <a className="brand brand--compact touch-target" href="/">minori</a>
       <h1 id="ops-title">運営</h1>
       <p className="ops-note">園の新設申請を審査し、園・ユーザー・利用状況・エラー・監査を本文なしで確かめる画面です。</p>
       {state.kind === "ready" ? <OpsApplicationsSection /> : null}

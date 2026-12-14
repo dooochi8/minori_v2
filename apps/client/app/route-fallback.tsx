@@ -34,7 +34,7 @@ export function UnmatchedScreen({ page }: { page: UnmatchedPage }) {
   return (
     <main className="session-entry" aria-labelledby="fallback-title">
       <section className="session-entry__card">
-        <a className="brand brand--compact" href="/">minori</a>
+        <a className="brand brand--compact touch-target" href="/">minori</a>
         <h1 id="fallback-title"><PhraseText phrases={unmatchedPageHeadingPhrases(page)} /></h1>
         <p>
           {page.kind === "coming_soon"

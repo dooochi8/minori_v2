@@ -300,7 +300,7 @@ export default function Register() {
   return (
     <main className="registration-shell">
       <section className="registration-intro" aria-labelledby="page-title">
-        <a className="brand" href="/">
+        <a className="brand touch-target" href="/">
           minori
         </a>
         <p className="eyebrow">はじめの一歩</p>

@@ -301,7 +301,7 @@ export function YourokuComposeForm({
         </section> : null}
         {generation.unknownRecovery === "discard" ? <section className="youroku-compose-card" aria-label="受付情報の解除">
           <p role="alert">送信した本文がこの画面に残っていないため、受付を確認できません。解除はサーバーの実行を取り消しません。前回が受付済みの場合、もう一度生成すると重複実行になる可能性があります。</p>
-          <label><input type="checkbox" checked={discardAcknowledged} disabled={recovering} onChange={(event) => setDiscardAcknowledged(event.target.checked)} />重複実行の可能性を理解しました</label>
+          <label className="youroku-discard-choice"><input type="checkbox" checked={discardAcknowledged} disabled={recovering} onChange={(event) => setDiscardAcknowledged(event.target.checked)} />重複実行の可能性を理解しました</label>
           <button className="youroku-compose-secondary" type="button" disabled={recovering || !discardAcknowledged || !persistent.ready} onClick={discardUnknown}>受付情報を解除</button>
           {discardFailed ? <p role="alert">端末の受付情報を解除できません。端末の保存状態を確認してください。</p> : null}
         </section> : null}

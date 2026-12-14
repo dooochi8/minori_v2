@@ -35,7 +35,7 @@ export default function Legal() {
   return (
     <main className="session-entry" aria-labelledby="legal-title">
       <article className="session-entry__card legal-document">
-        <a className="brand brand--compact" href="/">minori</a>
+        <a className="brand brand--compact touch-target" href="/">minori</a>
         {isConsentDocumentKind(kind) ? (
           <>
             <p className="step-label">{CONSENT_DOCUMENTS[kind].version} 版</p>

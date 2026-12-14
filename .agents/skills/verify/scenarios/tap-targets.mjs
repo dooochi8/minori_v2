@@ -5,17 +5,23 @@ const WIDTHS = Object.freeze([320, 390, 1280]);
 const TOUCH_FLOOR = 44;
 const INLINE_FLOOR = 24;
 
+const SESSION_ROUTE = "**/api/auth/get-session";
+const SESSION_UNAVAILABLE = Object.freeze({ status: 503, contentType: "application/json", body: JSON.stringify({ code: "UNAVAILABLE", message: "unavailable" }) });
+
+const link = (page, name) => page.getByRole("link", { name, exact: true });
+const logo = (page) => page.getByRole("link", { name: /^minori( ホーム)?$/u }).filter({ visible: true });
+
 const SIGNED_OUT = Object.freeze([
   {
     screen: "register",
     path: "/register",
     ready: (page) => page.getByRole("button", { name: "アカウントを作成", exact: true }),
     targets: (page) => [
-      { name: "ロゴ", locator: page.getByRole("link", { name: "minori", exact: true }), floor: TOUCH_FLOOR },
-      { name: "利用規約", locator: page.getByRole("link", { name: "利用規約", exact: true }), floor: TOUCH_FLOOR },
-      { name: "プライバシーポリシー", locator: page.getByRole("link", { name: "プライバシーポリシー", exact: true }), floor: TOUCH_FLOOR },
+      { name: "ロゴ", locator: logo(page), floor: TOUCH_FLOOR },
+      { name: "利用規約", locator: link(page, "利用規約"), floor: TOUCH_FLOOR },
+      { name: "プライバシーポリシー", locator: link(page, "プライバシーポリシー"), floor: TOUCH_FLOOR },
       { name: "同意のチェック", locator: page.getByRole("checkbox"), floor: TOUCH_FLOOR },
-      { name: "本文内リンク「ログイン」", locator: page.getByRole("link", { name: "ログイン", exact: true }), floor: INLINE_FLOOR },
+      { name: "本文内リンク「ログイン」", locator: link(page, "ログイン"), floor: INLINE_FLOOR },
     ],
   },
   {
@@ -23,18 +29,28 @@ const SIGNED_OUT = Object.freeze([
     path: "/login",
     ready: (page) => page.getByRole("button", { name: "ログイン", exact: true }),
     targets: (page) => [
-      { name: "ロゴ", locator: page.getByRole("link", { name: "minori", exact: true }), floor: TOUCH_FLOOR },
-      { name: "本文内リンク「新規登録」", locator: page.getByRole("link", { name: "新規登録", exact: true }), floor: INLINE_FLOOR },
+      { name: "ロゴ", locator: logo(page), floor: TOUCH_FLOOR },
+      { name: "本文内リンク「新規登録」", locator: link(page, "新規登録"), floor: INLINE_FLOOR },
     ],
   },
   {
     screen: "legal",
     path: "/legal/unknown",
-    ready: (page) => page.getByRole("link", { name: "プライバシーポリシー", exact: true }),
+    ready: (page) => link(page, "プライバシーポリシー"),
     targets: (page) => [
-      { name: "ロゴ", locator: page.getByRole("link", { name: "minori", exact: true }), floor: TOUCH_FLOOR },
-      { name: "本文内リンク「利用規約」", locator: page.getByRole("link", { name: "利用規約", exact: true }), floor: INLINE_FLOOR },
-      { name: "本文内リンク「プライバシーポリシー」", locator: page.getByRole("link", { name: "プライバシーポリシー", exact: true }), floor: INLINE_FLOOR },
+      { name: "ロゴ", locator: logo(page), floor: TOUCH_FLOOR },
+      { name: "本文内リンク「利用規約」", locator: link(page, "利用規約"), floor: INLINE_FLOOR },
+      { name: "本文内リンク「プライバシーポリシー」", locator: link(page, "プライバシーポリシー"), floor: INLINE_FLOOR },
+    ],
+  },
+  {
+    screen: "home",
+    path: "/",
+    session: SESSION_UNAVAILABLE,
+    ready: (page) => page.getByRole("heading", { name: "ログイン状態を確認できません" }),
+    targets: (page) => [
+      { name: "ロゴ", locator: logo(page), floor: TOUCH_FLOOR },
+      { name: "リンク「ログイン画面を開く」", locator: link(page, "ログイン画面を開く"), floor: TOUCH_FLOOR },
     ],
   },
 ]);
@@ -45,7 +61,7 @@ const SIGNED_IN = Object.freeze([
     path: "/",
     ready: (page) => page.getByRole("navigation", { name: /メインナビゲーション|モバイルナビゲーション/u }).filter({ visible: true }),
     targets: (page) => [
-      { name: "ロゴ", locator: page.getByRole("link", { name: /^minori( ホーム)?$/u }).filter({ visible: true }), floor: TOUCH_FLOOR },
+      { name: "ロゴ", locator: logo(page), floor: TOUCH_FLOOR },
     ],
   },
   {
@@ -53,17 +69,17 @@ const SIGNED_IN = Object.freeze([
     path: "/settings",
     ready: (page) => page.getByText(/に同意$/u).first(),
     targets: (page) => [
-      { name: "利用規約", locator: page.getByRole("link", { name: "利用規約", exact: true }), floor: TOUCH_FLOOR },
-      { name: "プライバシーポリシー", locator: page.getByRole("link", { name: "プライバシーポリシー", exact: true }), floor: TOUCH_FLOOR },
+      { name: "利用規約", locator: link(page, "利用規約"), floor: TOUCH_FLOOR },
+      { name: "プライバシーポリシー", locator: link(page, "プライバシーポリシー"), floor: TOUCH_FLOOR },
       { name: "表示テーマ「ライト」", locator: page.getByRole("radio", { name: /^ライト/u }), floor: TOUCH_FLOOR },
     ],
   },
   {
     screen: "register",
     path: "/register",
-    ready: (page) => page.getByRole("link", { name: "ホームへ進む", exact: true }),
+    ready: (page) => link(page, "ホームへ進む"),
     targets: (page) => [
-      { name: "本文内リンク「ログイン画面」", locator: page.getByRole("link", { name: "ログイン画面", exact: true }), floor: INLINE_FLOOR },
+      { name: "本文内リンク「ログイン画面」", locator: link(page, "ログイン画面"), floor: INLINE_FLOOR },
     ],
   },
   {
@@ -122,6 +138,7 @@ function pageProblems(page) {
     const hitAreas = (control) => {
       const after = getComputedStyle(control, "::after");
       if (after.content !== "none" && after.position === "absolute") {
+        if (after.transform === "none") return null;
         const box = control.getBoundingClientRect();
         const width = parseFloat(after.width);
         const height = parseFloat(after.height);
@@ -132,18 +149,23 @@ function pageProblems(page) {
       return [...control.getClientRects()];
     };
     const overlaps = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
+    const found = new Set();
     for (const control of controls) {
       const areas = hitAreas(control);
+      if (areas === null) {
+        found.add(`「${name(control)}」の ::after が中心に置かれていないため測れない`);
+        continue;
+      }
       for (const other of controls) {
         if (other === control || other.contains(control) || control.contains(other)) continue;
         if (control.labels?.[0]?.contains(other) || other.labels?.[0]?.contains(control)) continue;
         const otherBoxes = [...other.getClientRects()];
         if (areas.some((area) => otherBoxes.some((box) => overlaps(area, box)))) {
-          problems.push(`「${name(control)}」の当たり判定が「${name(other)}」に重なる`);
+          found.add(`「${name(control)}」の当たり判定が「${name(other)}」に重なる`);
         }
       }
     }
-    return problems;
+    return [...problems, ...found];
   });
 }
 
@@ -154,10 +176,13 @@ function targetProblems(name, extent, floor) {
   return problems;
 }
 
-async function measureScreen({ page, step, expect }, entry, width, problems) {
+async function measureScreen({ page, step, expect }, entry, width) {
+  const answer = (route) => route.fulfill(entry.session);
+  if (entry.session) await page.route(SESSION_ROUTE, answer);
   await page.goto(entry.path);
   await entry.ready(page).waitFor();
   await page.evaluate(() => document.fonts.ready);
+  const problems = [];
   const rows = [];
   for (const target of entry.targets(page)) {
     const count = await target.locator.count();
@@ -167,7 +192,10 @@ async function measureScreen({ page, step, expect }, entry, width, problems) {
     rows.push(`${target.name} ${extent.width}×${extent.height}px（要素の箱 ${extent.visual.width}×${extent.visual.height}px）`);
   }
   for (const problem of await pageProblems(page)) problems.push(`幅${width} ${entry.screen}: ${problem}`);
-  await step(`幅 ${width}px：${entry.screen} › ${rows.join("、")}`, { screen: entry.screen, fullPage: true });
+  const label = entry.session ? `get-session ${entry.session.status} の ${entry.screen}` : entry.screen;
+  await step(`幅 ${width}px：${label} › ${rows.join("、")}`, { screen: entry.screen, fullPage: true });
+  if (entry.session) await page.unroute(SESSION_ROUTE, answer);
+  return problems;
 }
 
 export default async function tapTargets(context) {
@@ -177,9 +205,9 @@ export default async function tapTargets(context) {
   const problems = [];
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: width < 1280 ? 844 : 800 });
-    for (const entry of SIGNED_OUT) await measureScreen(context, entry, width, problems);
+    for (const entry of SIGNED_OUT) problems.push(...await measureScreen(context, entry, width));
     expect(await login(user) === 200, "ログインに失敗した");
-    for (const entry of SIGNED_IN) await measureScreen(context, entry, width, problems);
+    for (const entry of SIGNED_IN) problems.push(...await measureScreen(context, entry, width));
     await logout();
   }
   expect(problems.length === 0, `タップ領域が足りない:\n${problems.join("\n")}`);
