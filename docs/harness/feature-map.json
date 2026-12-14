@@ -385,6 +385,7 @@
       ],
       "components": [
         "apps/client/app/mail-compose/components.tsx",
+        "apps/client/app/mail-compose/generation-notice.tsx",
         "apps/client/app/mail-compose/generation-result.tsx",
         "apps/client/app/mail-compose/navigation-guard.tsx"
       ],
@@ -423,10 +424,7 @@
           "件名をコピー",
           "元の結果を再取得する",
           "元出力を本文欄へ入れる",
-          "実行結果を再確認",
-          "重複の可能性を確認して受付不明を解除",
           "新しい生成結果を使う",
-          "同じ内容で受付を確認",
           "入力に戻る",
           "編集を引き継いで生成",
           "編集を続ける",
@@ -1383,9 +1381,7 @@
       ],
       "ui": {
         "headings": [],
-        "buttons": [
-          "利用状態を再確認"
-        ],
+        "buttons": [],
         "labels": [],
         "ariaLabels": [],
         "links": []
