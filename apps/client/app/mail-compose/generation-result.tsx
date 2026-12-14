@@ -1,9 +1,10 @@
+import type { Ref } from "react";
+
 import { mailGenerationNotice, type MailRunObservation } from "./generation-model";
 
-export const MAIL_GENERATION_NOTICE_TITLE_ID = "mail-generation-notice-title";
-
-export function MailGenerationResult({ observation, onRetryObservation, unknownRecovery, recoveryPending, onConfirmUnknown, onDiscardUnknown }: {
+export function MailGenerationResult({ observation, noticeRef, onRetryObservation, unknownRecovery, recoveryPending, onConfirmUnknown, onDiscardUnknown }: {
   readonly observation: MailRunObservation;
+  readonly noticeRef: Ref<HTMLElement>;
   readonly onRetryObservation: () => void;
   readonly unknownRecovery: "confirm" | "discard" | null;
   readonly recoveryPending: boolean;
@@ -27,14 +28,11 @@ export function MailGenerationResult({ observation, onRetryObservation, unknownR
   }
   const notice = mailGenerationNotice(observation);
   if (notice === null) return null;
-  const heading = <h2 id={MAIL_GENERATION_NOTICE_TITLE_ID} tabIndex={-1}>{notice.title}</h2>;
-  if (observation.kind === "observation_failed") return <section className="mail-compose-source mail-compose-source--notice mail-compose-source--error" role="alert">
-    {heading}<p>{notice.message}</p>
-    <button className="mail-compose-secondary" type="button" onClick={onRetryObservation}>実行結果を再確認</button>
-  </section>;
   return (
-    <section className={`mail-compose-source mail-compose-source--notice${notice.urgent ? " mail-compose-source--error" : ""}`} role={notice.urgent ? "alert" : "status"} aria-live="polite">
-      {heading}<p>{notice.message}</p>
+    <section ref={noticeRef} tabIndex={-1} className={`mail-compose-source mail-compose-source--notice${notice.needsAttention ? " mail-compose-source--error" : ""}`} role={notice.needsAttention ? "alert" : "status"}
+      aria-live={notice.needsAttention ? undefined : "polite"}>
+      <h2>{notice.title}</h2><p>{notice.message}</p>
+      {observation.kind === "observation_failed" ? <button className="mail-compose-secondary" type="button" onClick={onRetryObservation}>実行結果を再確認</button> : null}
       {observation.kind === "acceptance_unknown" && unknownRecovery === "confirm" ? <>
         <p>下のボタンで、同じ内容の依頼が受け付けられたかを確かめます。新しくは生成しません。</p>
         <button className="mail-compose-secondary" type="button" disabled={recoveryPending} onClick={onConfirmUnknown}>同じ内容で受付を確認</button>

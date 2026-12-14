@@ -42,6 +42,7 @@ export default async function aiMailGenerateError({ page, run, step, login, acco
     const box = await notice.boundingBox();
     const viewport = page.viewportSize();
     expect(box !== null && box.y >= 0 && box.y + Math.min(box.height, 120) <= viewport.height, `生成のエラーは画面内に見えるはず: ${JSON.stringify({ box, viewport })}`);
+    expect(await notice.evaluate((element) => element === document.activeElement), "生成のエラーの通知へフォーカスが移るはず");
     return notice;
   }
 
@@ -56,6 +57,9 @@ export default async function aiMailGenerateError({ page, run, step, login, acco
   const unknownText = await unknown.textContent();
   expect(unknownText.includes("二重に作らないよう") && unknownText !== failedText, `受付不明は処理の失敗と別の文言のはず: ${unknownText}`);
   const actions = await unknown.getByRole("button").allTextContents();
+  const action = await unknown.getByRole("button", { name: "同じ内容で受付を確認", exact: true }).boundingBox();
+  const viewport = page.viewportSize();
+  expect(action !== null && action.y >= 0 && action.y + action.height <= viewport.height, `受付不明の操作ボタンも画面内に見えるはず: ${JSON.stringify({ action, viewport })}`);
   expect(actions.join("/") === "同じ内容で受付を確認", `受付不明では同じ内容での確認だけを案内するはず: ${actions}`);
   expect(await page.getByRole("button", { name: "返信文面を再生成", exact: true }).isDisabled(), "受付不明のあいだは新しい生成を止めるはず");
   expect(posts.join(",") === "fail-run,server-error", `生成のPOSTは各1回だけのはず: ${posts}`);
