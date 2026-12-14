@@ -3,7 +3,7 @@ import "../invitations/styles.css";
 import { useRef, useState } from "react";
 import { useKeyedLayoutSubscription } from "../platform/use-keyed-subscription.js";
 import { Link, useLocation, useParams } from "react-router";
-import { AppFrame, SessionEntry } from "../app-shell";
+import { AppFrame, SessionEntry, signedOutOnly } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
 import { useInvitationAcceptance } from "../invitations/hooks";
@@ -93,6 +93,13 @@ function SignedOutInvitation({ hasToken }: { hasToken: boolean }) {
   );
 }
 
+export function invitationSessionEntry(
+  controls: Parameters<typeof signedOutOnly>[0],
+  hasToken: boolean,
+) {
+  return signedOutOnly(controls, () => <SignedOutInvitation hasToken={hasToken} />);
+}
+
 function removeTokenFragmentKeepingRouterHistoryState() {
   window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
 }
@@ -107,11 +114,9 @@ export default function Invitation() {
   const fragmentRead = fragment !== null && fragment.pathname === location.pathname;
   const token = fragmentRead ? fragment.token : null;
   const session = useSession();
-  const user = session.state.kind === "authenticated" ? session.state.session.user : null;
-  const authenticated = user !== null;
   const gardens = useGardens({
-    enabled: authenticated,
-    identityKey: user?.id ?? "",
+    enabled: session.state.kind === "authenticated",
+    identityKey: session.state.kind === "authenticated" ? session.state.session.user.id : "",
     onUnauthorized: session.refresh,
   });
 
@@ -141,10 +146,13 @@ export default function Invitation() {
     window.addEventListener("hashchange", captureOnlyLatestLink, { signal });
   });
 
-  if (session.state.kind === "restoring") return <SessionEntry state={session.state} refresh={session.refresh} />;
-  if (!authenticated || user === null) {
-    return <SignedOutInvitation hasToken={fragmentRead && token !== null && invitationId.length > 0} />;
+  if (session.state.kind !== "authenticated") {
+    return invitationSessionEntry(
+      { state: session.state, refresh: session.refresh },
+      fragmentRead && token !== null && invitationId.length > 0,
+    );
   }
+  const { user } = session.state.session;
   if (!fragmentRead) {
     return <SessionEntry state={{ kind: "restoring" }} refresh={session.refresh} />;
   }
