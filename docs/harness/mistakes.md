@@ -29,6 +29,9 @@
 | 2026-12-13 | #270 | retired-tool-in-docs | 解約済みの Codex を現行のレビューの出どころとして文書に書いた（Opus のレビュー） | 記録 |
 | 2026-12-13 | #365 | missing-symmetric-guard | 運営者の自分の申請を承認では拒否したが、却下では拒否していなかった（Opus のレビューと追加試験） | 記録 |
 | 2026-12-13 | #365 | loose-email-shape | 連絡先メールの正規表現が空のドメインラベル（example..com）を通した（Codex のレビュー） | 記録 |
+| 2026-12-14 | HIRANO-680 | session-failure-as-signed-out | 招待画面が user の有無だけで分岐し、Session の確認失敗・後片付け失敗・同意待ちでも未ログイン向けの案内を出した。HIRANO-674 と同種（samwise のレビュー） | ルール化 HIRANO-680 |
+| 2026-12-14 | HIRANO-680 | vacuous-assertion | 見出しを確かめる正規表現が PhraseText の出力に一致せず、試験は本文の別の文言だけで通っていた（Opus のレビュー） | 記録 |
+| 2026-12-14 | HIRANO-680 | heuristic-guard-over-type | 未ログイン画面を出す条件を型で強制せず、名前と分岐の推論だけで守ったため、早期 return の後ろの画面を見逃した（thermos のレビュー） | 記録 |
 
 ## 集計できていない範囲
 

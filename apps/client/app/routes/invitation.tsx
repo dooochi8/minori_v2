@@ -7,6 +7,7 @@ import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
 import { useInvitationAcceptance } from "../invitations/hooks";
+import { invitationSessionEntry } from "../invitations/signed-out";
 import {
   invitationNavigationStamp,
   readInvitationTokenFromFragment,
@@ -68,31 +69,6 @@ function InvitationCard({
   );
 }
 
-function SignedOutInvitation({ hasToken }: { hasToken: boolean }) {
-  return (
-    <main className="session-entry" aria-labelledby="invitation-title">
-      <section className="session-entry__card">
-        <a className="brand brand--compact" href="/">minori</a>
-        <h1 id="invitation-title"><PhraseText phrases={["園への", "招待が", "あります"]} /></h1>
-        {hasToken ? (
-          <>
-            <p>ログイン後に招待を受け入れます。招待リンクの内容はログイン・登録の画面へ引き渡さず、保存もしません。</p>
-            <ol>
-              <li>招待先のメールアドレスでログインまたは登録し、メール確認を完了する</li>
-              <li>ログイン後、元の最新招待メールをもう一度開く（この画面からの自動復帰は行いません）</li>
-              <li>招待画面で「招待を受け入れる」を明示的に押す</li>
-            </ol>
-          </>
-        ) : <p className="form-message form-message--error" role="alert">招待リンクを確認できません。最新の招待メールのリンクを開き直してください。</p>}
-        <div className="session-entry__actions">
-          <a className="primary-link" href="/login">ログイン</a>
-          <a className="secondary-link" href="/register">アカウントを作成</a>
-        </div>
-      </section>
-    </main>
-  );
-}
-
 function removeTokenFragmentKeepingRouterHistoryState() {
   window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
 }
@@ -107,11 +83,10 @@ export default function Invitation() {
   const fragmentRead = fragment !== null && fragment.pathname === location.pathname;
   const token = fragmentRead ? fragment.token : null;
   const session = useSession();
-  const user = session.state.kind === "authenticated" ? session.state.session.user : null;
-  const authenticated = user !== null;
+  const signedInUserId = session.state.kind === "authenticated" ? session.state.session.user.id : null;
   const gardens = useGardens({
-    enabled: authenticated,
-    identityKey: user?.id ?? "",
+    enabled: signedInUserId !== null,
+    identityKey: signedInUserId ?? "",
     onUnauthorized: session.refresh,
   });
 
@@ -141,10 +116,13 @@ export default function Invitation() {
     window.addEventListener("hashchange", captureOnlyLatestLink, { signal });
   });
 
-  if (session.state.kind === "restoring") return <SessionEntry state={session.state} refresh={session.refresh} />;
-  if (!authenticated || user === null) {
-    return <SignedOutInvitation hasToken={fragmentRead && token !== null && invitationId.length > 0} />;
+  if (session.state.kind !== "authenticated") {
+    return invitationSessionEntry(
+      { state: session.state, refresh: session.refresh },
+      fragmentRead && token !== null && invitationId.length > 0,
+    );
   }
+  const { user } = session.state.session;
   if (!fragmentRead) {
     return <SessionEntry state={{ kind: "restoring" }} refresh={session.refresh} />;
   }

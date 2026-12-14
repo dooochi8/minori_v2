@@ -167,7 +167,7 @@
 - パス: `/invitation/:invitationId`
 - 説明: minoriの園への招待を確認
 - モジュール: `apps/client/app/routes/invitation.tsx`
-- 専用部品: —
+- 専用部品: `apps/client/app/invitations/signed-out.tsx`
 - 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/phrase-text.tsx`
 - 見出し: `園への招待があります`、`園への招待を確認`、`招待リンクを確認できません`
 - ボタン: `もう一度確認する`、`招待を受け入れる`

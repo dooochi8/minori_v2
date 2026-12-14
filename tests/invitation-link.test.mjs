@@ -84,8 +84,9 @@ test("受諾の401・409・過大応答は成功へ混ぜない", async () => {
 });
 
 test("同一タブの再送リンクはメモリへ取り込み、保存や自動受諾をしない", async () => {
-  const [route, hooks, routes] = await Promise.all([
+  const [route, signedOut, hooks, routes] = await Promise.all([
     readFile(new URL("../apps/client/app/routes/invitation.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../apps/client/app/invitations/signed-out.tsx", import.meta.url), "utf8"),
     readFile(new URL("../apps/client/app/invitations/hooks.ts", import.meta.url), "utf8"),
     readFile(new URL("../apps/client/app/routes.ts", import.meta.url), "utf8"),
   ]);
@@ -95,8 +96,9 @@ test("同一タブの再送リンクはメモリへ取り込み、保存や自�
   assert.match(route, /history\.replaceState/u);
   assert.match(route, /hashchange/u);
   assert.match(route, /shouldReadInvitationFragment/u);
-  assert.match(route, /元の最新招待メールをもう一度開く/u);
-  assert.match(route, /自動復帰は行いません/u);
+  assert.doesNotMatch(signedOut, /localStorage|sessionStorage|returnTo|searchParams/u);
+  assert.match(signedOut, /元の最新招待メールをもう一度開く/u);
+  assert.match(signedOut, /自動復帰は行いません/u);
   assert.match(route, /key=\{JSON\.stringify\(\[invitationId, user\.id, fragment\?\.revision\]\)\}/u);
   assert.doesNotMatch(route, /(useEffect|useLayoutEffect|useKeyed\w*Subscription)\([\s\S]*\.accept\(/u);
   assert.match(route, /onClick=\{\(\) => void acceptance\.accept\(\)\}/u);

@@ -343,7 +343,9 @@
       "recipes": [
         ".agents/skills/verify/features/garden-admin.md"
       ],
-      "components": [],
+      "components": [
+        "apps/client/app/invitations/signed-out.tsx"
+      ],
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",

@@ -21,6 +21,7 @@ screens: login, register, verify-email, legal
 - `auth-consent-again` 同意のない利用者がログインすると同意画面を出し、同意するまで `/api/v1` を403（`CONSENT_REQUIRED`）で止める。文書の版が上がったときも同じ。
 - `auth-two-factor` `/settings` のカード「2段階認証」で、現在のパスワードを入れて設定キーと回復コード10個を出し、認証アプリの6桁のコードで有効にする。有効な人はログインのときパスワードのあとに6桁コード（または回復コード）を求められ、コードを確かめるまで Session Cookie は出ない。無効にするとほかの端末はログアウトする。
 - `auth-theme` ログイン前の画面にも保存したテーマ（なければ system）を当て、ログインの前後で配色を変えない。
+- `auth-invitation-session-check` 招待画面は、ログイン状態を確認できない・同意待ちのとき未ログイン向けの案内を出さず、確認失敗の表示か同意画面を出す。未ログインのときだけログイン・登録へ案内する。
 - `auth-signed-out-quiet` 未ログインで画面を開いても、ログイン状態の確認（`GET /api/auth/get-session`）は 200 `signed_out` を返し、コンソールエラーと 400 以上の応答を出さない。
 
 ## How to get to it (user POV)
@@ -45,6 +46,7 @@ Preconditions:
 - **規約同意と撤回。** `node scripts/verify-app.mjs launch --synthetic` のあと `node scripts/verify-app.mjs run auth-consent`。チェック「利用規約とプライバシーポリシーに同意します」は未選択で始まり、同意して登録すると202。`/settings` のカードに2件の「…に同意」が出る。「同意を撤回」→「撤回してログアウト」で撤回API 200、`role=status` に「同意を撤回したため、ログアウトしました。」、Session Cookie は0件。再ログインで見出し「利用規約とプライバシーポリシーへの同意」が出て `/api/v1/features` は403。「同意して続ける」のあと200に戻る。
 - **2段階認証。** `node scripts/verify-app.mjs run auth-two-factor`。利用者は自分で seed する。カード「2段階認証」は「無効」で始まり、パスワードを入れて「2段階認証を設定する」で設定キー（base32）と回復コード10個とリンク「この端末の認証アプリで開く」（otpauth）が出る。違うコードは `role=alert`、正しいコードで `role=status` に「2段階認証を有効にしました」。ログアウトして `login` すると見出し「2段階認証」が出て Session Cookie は0件。正しいコードか回復コードで「ログイン中」。最後に無効にする。
 - **ログイン前のテーマ。** `seed-user --verified` のあと `node scripts/verify-app.mjs run theme-signed-out`。OS ダーク・テーマ system で `/login`・`/register`・`/verify-email`・`/legal/terms` の `--app-bg` が `#251F1C`、ログイン後のホームも同じ。`/settings` で「ライト」を選ぶとその場と OS ダークの `/register` が `#FAF8F5`、OS ライトで「ダーク」を選ぶと `/legal/privacy` が `#251F1C`。
+- **招待画面のログイン状態。** `node scripts/verify-app.mjs run auth-invitation-session-check`。利用者は要らない。`get-session` を 503 にして `/invitation/<ID>#token=…` を開くと見出し「ログイン状態を確認できません」、403 `CONSENT_REQUIRED` では見出し「利用規約とプライバシーポリシーへの同意」で、どちらも見出し「園への招待があります」は 0 件で、URL に Token は残らない。応答を戻すと 200 `signed_out` で見出し「園への招待があります」とリンク「ログイン」が出て、URL に Token は残らない。
 - **未ログインの静かさ。** `node scripts/verify-app.mjs run auth-signed-out-quiet`。利用者は自分で seed する。未ログインで `/login`・`/register`・`/verify-email`・`/legal/terms`・`/`・`/ai/mail`・`/settings` を開き、各画面の `get-session`（`/verify-email` と `/legal/terms` は呼ばない）が 200 `{"status":"signed_out"}`、ログイン後は 200 `authenticated`。ログアウト後のホームまで通して、コンソールエラーと 400 以上の応答が 0 件。
 - **不正なメール。** シナリオは未作成。`/register` で `getByLabel("メールアドレス")` に `invalid-email` を入れて送信すると、`role=alert` が「メールアドレスの形式を確認してください。」になり、`role=status` は0件。
 
