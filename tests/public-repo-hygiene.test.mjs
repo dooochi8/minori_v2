@@ -16,7 +16,7 @@ const WORKERS = "アカウントのサブドメインを含む workers.dev の U
 const LEAK_PATTERNS = [
   {
     kind: HOME,
-    pattern: /(?<![\w.])(?:\/Users|\/home)\/(?!(?:you|me|Shared)(?![\w.-]))[A-Za-z0-9._-]+|\b[A-Za-z]:\\Users\\(?!Public\\)[A-Za-z0-9._ -]+\\/gu,
+    pattern: /(?<![\w.])(?:\/Users|\/home)\/(?!(?:you|me|Shared)(?![\w.-]))[A-Za-z0-9._-]+|\b[A-Za-z]:\\Users\\(?!(?:Public|you)(?![\w.-]))[A-Za-z0-9._-]+/gu,
   },
   {
     kind: WORKERS,
@@ -56,11 +56,12 @@ test("端末のホームの絶対パスを、末尾の区切りの有無や OS �
   assert.deepEqual(kindsIn(sample("cd /Users/", "someone")), [HOME]);
   assert.deepEqual(kindsIn(sample("`/home/", "someone", "`")), [HOME]);
   assert.deepEqual(kindsIn(sample("C:\\Users\\", "someone", "\\dev")), [HOME]);
+  assert.deepEqual(kindsIn(sample("cd C:\\Users\\", "someone")), [HOME]);
   assert.deepEqual(kindsIn(sample("file:///Users/", "someone", "/a.mjs")), [HOME]);
 });
 
 test("例示用のホームや、ホームでないパスは見逃す", () => {
-  for (const text of ["PATH=$HOME/.nvm/bin", "cd ~/dev", "cd /Users/you/dev", "/home/me/.config/git/hooks", "/Users/Shared/x", "https://github.com/users/owner/projects/3", "/api/home/settings", "Core5/home/settings"]) {
+  for (const text of ["PATH=$HOME/.nvm/bin", "cd ~/dev", "cd /Users/you/dev", "/home/me/.config/git/hooks", "/Users/Shared/x", "C:\\Users\\Public\\x", "C:\\Users\\you\\dev", "https://github.com/users/owner/projects/3", "/api/home/settings", "Core5/home/settings"]) {
     assert.deepEqual(kindsIn(text), [], text);
   }
 });
