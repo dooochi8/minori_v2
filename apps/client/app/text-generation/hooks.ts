@@ -21,6 +21,8 @@ export interface TextRunReceipt<F extends TextRunFeatureId = TextRunFeatureId, C
 }
 export const TEXT_RUN_GARDEN_MISMATCH = "園と実行結果が一致しません。";
 const TEXT_RUN_ACCESS_DENIED_REASONS: readonly string[] = ["unauthorized", "forbidden", "not_found", TEXT_RUN_GARDEN_MISMATCH];
+export type TextUnknownRecovery = "confirm" | "discard";
+
 export function textRunAccessDenied(reason: string): boolean {
   return TEXT_RUN_ACCESS_DENIED_REASONS.includes(reason);
 }
@@ -299,10 +301,11 @@ function useTextRunGeneration<F extends TextRunFeatureId, C extends TextRunClien
     settle(selection);
     return true;
   }
+  const unknownRecovery: TextUnknownRecovery | null = state.kind !== "acceptance_unknown" || session.request !== null ? null : session.pendingRequest !== null && session.pendingRequest.ownerSelection === selection && session.pendingRequest.key === session.pendingKey ? "confirm" : "discard";
   return { client, state, runId, available: availability.session === session && availability.available,
     busy: session.sending || session.pendingKey !== null || state.kind === "acceptance_unknown" || state.kind === "loading" || state.kind === "submitting" || (state.kind === "ready" && (state.submission?.kind === "submitting" || !["succeeded", "failed", "cancelled"].includes(state.run.status))),
     submit: (input: Readonly<Record<string, unknown>>, sendOptions?: TextSubmissionOptions<F, C>) => send(input, false, sendOptions),
     regenerate: (input: Readonly<Record<string, unknown>>, sendOptions?: TextSubmissionOptions<F, C>) => send(input, true, sendOptions), retryObservation,
-    unknownRecovery: state.kind !== "acceptance_unknown" || session.request !== null ? null : session.pendingRequest !== null && session.pendingRequest.ownerSelection === selection && session.pendingRequest.key === session.pendingKey ? "confirm" as const : "discard" as const,
+    unknownRecovery,
     confirmUnknown, discardUnknown };
 }

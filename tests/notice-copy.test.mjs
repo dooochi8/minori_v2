@@ -48,6 +48,22 @@ test("文言を状態ごとの表から出す通知コンポーネントは通�
   assert.deepEqual(findNoticeCopyViolations(source, "x-notice.tsx"), []);
 });
 
+test("通知コンポーネントが値を読む相対 import は copy モジュールだけにし、型と CSS は許す", () => {
+  const source = [
+    'import { Fragment, type Ref } from "react";',
+    'import type { Kind } from "./model";',
+    'import { type Other, type More } from "../shared/model";',
+    'import { noticeCopy } from "../feature/copy";',
+    'import "./styles.css";',
+    'import { RETRY_MESSAGE } from "./model";',
+    'import * as labels from "./labels";',
+  ].join("\n");
+  assert.deepEqual(findNoticeCopyViolations(source, "x-notice.tsx").map(({ line, text }) => ({ line, text })), [
+    { line: 6, text: "./model" },
+    { line: 7, text: "./labels" },
+  ]);
+});
+
 test("通知コンポーネントは apps/client/app の *-notice.tsx で、試験と型の生成物は含めない", () => {
   assert.equal(isNoticeComponent("apps/client/app/image-generation/availability-notice.tsx"), true);
   assert.equal(isNoticeComponent("apps/client/app/mail-compose/generation-notice.tsx"), true);
@@ -80,6 +96,6 @@ test("リポジトリの通知コンポーネントは、どれも文言を状�
   }
   for (const { path: file, source } of files) {
     assert.deepEqual(findNoticeCopyViolations(source, file), [],
-      `${file} に日本語の文言を直書きしない。状態の種類ごとの表（Record<Kind, Copy> を satisfies で確かめる）か、すべての種類を switch で返す関数に置き、そこから読む`);
+      `${file} に日本語の文言を直書きしない。文言は同じ機能の copy.ts に、状態の種類ごとの表（Record<Kind, Copy> を satisfies で確かめる）か、すべての種類を switch で返す関数として置き、そこから読む`);
   }
 });

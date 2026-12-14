@@ -5,7 +5,8 @@ import { ILLUST_TEXT_MAX_LENGTH } from "@minori/contracts";
 import { AiResultMessage, RunStateSummary } from "../ai-results/components";
 import { ImageAvailabilityNotice } from "../image-generation/availability-notice";
 import { useImageGeneration } from "../image-generation/hooks";
-import { imageGenerationGuide, imageGenerationSituation } from "../image-generation/copy";
+import { imageGenerationGuide } from "../image-generation/copy";
+import { imageGenerationSituation } from "../image-generation/model";
 
 import { GardenSelector } from "../garden-selector";
 import { useFocusOnChange } from "../platform/use-focus-on-change.js";

@@ -15,8 +15,8 @@ import { attachMailSource, createMailManualEdit, editMailManualField, mailManual
 import { PersistentTextEditor, useTextEditorTarget, type TextEditorState } from "../shared-form/persistent-editor";
 import { manualKeptInDraft, useGeneratedMaterials } from "../shared-form/generated-materials";
 import { mailEditorCanSwitch, mailEditorSeed, mailEditorNeedsSave, mailAcceptanceNavigation, reconcileMailAttempt, type MailGenerationAttempt } from "./editor-handoff";
-import { MailRequestRejection } from "./generation-notice";
-import { MailGenerationResult } from "./generation-result";
+import { MailRequestRejection, MailRunNotice } from "./generation-notice";
+import { MailGeneratedSource } from "./generated-source";
 
 import { useAiRunDetail, type AiRunPageError } from "../ai-results/hooks";
 import { GardenSelector } from "../garden-selector";
@@ -552,9 +552,10 @@ export function MailComposeForm({
         </button>
       </section>
 
-      <MailGenerationResult observation={observation} noticeRef={noticeRegion} onRetryObservation={generation.retryObservation}
-        unknownRecovery={generation.unknownRecovery} recoveryPending={recoveryPending}
-        onConfirmUnknown={() => { void confirmUnknown(); }} onDiscardUnknown={discardUnknown} />
+      {observation.kind === "completed" ? <MailGeneratedSource original={observation.original} settlementPending={observation.settlementPending} />
+        : <MailRunNotice observation={observation} noticeRef={noticeRegion} onRetryObservation={generation.retryObservation}
+          unknownRecovery={generation.unknownRecovery} recoveryPending={recoveryPending}
+          onConfirmUnknown={() => { void confirmUnknown(); }} onDiscardUnknown={discardUnknown} />}
       {submission?.kind === "quota_rejected" ? <p role="alert">利用枠を超えています。入力と現在の下書きは保持しています。{submission.retry === "explicit" ? "利用枠を確認した後、生成ボタンから明示的に再試行できます。" : MAIL_RETRY_STORAGE_BLOCKED}</p> : null}
       {requestRejection !== null ? <MailRequestRejection notice={requestRejection} noticeRef={rejectionRegion} /> : null}
       {submissionMessage ? <p role="alert">{submissionMessage}</p> : null}

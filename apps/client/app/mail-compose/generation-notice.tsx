@@ -1,13 +1,14 @@
 import { Fragment, type Ref } from "react";
 
-import { mailGenerationNotice, mailNoticeAction, type MailRequestRejectionNotice, type MailUnknownRecovery } from "./copy";
+import type { TextUnknownRecovery } from "../text-generation/hooks";
+import { mailGenerationNotice, mailNoticeAction, type MailRequestRejectionNotice } from "./copy";
 import type { MailRunObservation } from "./generation-model";
 
 export function MailRunNotice({ observation, noticeRef, onRetryObservation, unknownRecovery, recoveryPending, onConfirmUnknown, onDiscardUnknown }: {
   readonly observation: MailRunObservation;
   readonly noticeRef: Ref<HTMLElement>;
   readonly onRetryObservation: () => void;
-  readonly unknownRecovery: MailUnknownRecovery | null;
+  readonly unknownRecovery: TextUnknownRecovery | null;
   readonly recoveryPending: boolean;
   readonly onConfirmUnknown: () => void;
   readonly onDiscardUnknown: () => void;

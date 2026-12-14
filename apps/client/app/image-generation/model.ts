@@ -46,6 +46,23 @@ export function imageAvailability(features: FeatureAvailability, retrying: boole
   return features.available.has(featureId) ? "available" : "unavailable";
 }
 
+export type ImageGenerationSituation = "busy" | "run_check" | "checking" | "unavailable" | "error" | "regenerate" | "submit";
+
+export function imageGenerationSituation(state: Readonly<{ busy: boolean; runCheck: boolean; availability: ImageAvailability; canRegenerate: boolean }>): ImageGenerationSituation {
+  if (state.busy) return "busy";
+  if (state.runCheck) return "run_check";
+  switch (state.availability) {
+    case "loading":
+    case "retrying":
+      return "checking";
+    case "unavailable":
+    case "error":
+      return state.availability;
+    case "available":
+      return state.canRegenerate ? "regenerate" : "submit";
+  }
+}
+
 export type ImageSubmission =
   | Readonly<{ kind: "accepted"; runId: string }>
   | Readonly<{ kind: "unknown" }>

@@ -180,7 +180,7 @@
 - パス: `/ai/mail`
 - 説明: メール返信の材料入力と手動編集
 - モジュール: `apps/client/app/routes/mail.tsx`
-- 専用部品: `apps/client/app/mail-compose/components.tsx`、`apps/client/app/mail-compose/copy.ts`、`apps/client/app/mail-compose/generation-notice.tsx`、`apps/client/app/mail-compose/generation-result.tsx`、`apps/client/app/mail-compose/navigation-guard.tsx`
+- 専用部品: `apps/client/app/mail-compose/components.tsx`、`apps/client/app/mail-compose/copy.ts`、`apps/client/app/mail-compose/generated-source.tsx`、`apps/client/app/mail-compose/generation-notice.tsx`、`apps/client/app/mail-compose/navigation-guard.tsx`
 - 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/compose-heading.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/shared-form/persistent-editor.tsx`
 - 見出し: `確認済みの元出力`、`件名`、`件名と本文を編集`、`元のAI結果を確認しています…`、`元のAI結果を表示できません`、`元の結果は現在の園では表示しません`、`個人情報の確認`、`生成した返信文面`、`入力内容を破棄しますか？`、`編集できる確定メール結果ではありません`、`編集内容を引き継ぎますか？`、`返信の材料を入力`、`返信文面の生成`、`本文`、`利用権限を確認できません`
 - ボタン: `園情報を再確認する`、`確認して続ける`、`確認へ進む`、`件名と本文を自分で書く`、`件名をコピー`、`元の結果を再取得する`、`元出力を本文欄へ入れる`、`実行結果を再確認`、`重複の可能性を確認して受付不明を解除`、`新しい生成結果を使う`、`同じ内容で受付を確認`、`入力に戻る`、`編集を引き継いで生成`、`編集を続ける`、`本文をコピー`、`戻る`

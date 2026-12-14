@@ -1,4 +1,4 @@
-import type { TextRequestRejection } from "../text-generation/hooks";
+import type { TextRequestRejection, TextUnknownRecovery } from "../text-generation/hooks";
 import type { MailRunObservation } from "./generation-model";
 
 export interface MailGenerationNotice {
@@ -43,20 +43,18 @@ export function mailGenerationNotice(observation: MailRunObservation): MailGener
   }
 }
 
-export type MailUnknownRecovery = "confirm" | "discard";
-
 export type MailNoticeAction =
   | Readonly<{ kind: "retry_observation"; button: string }>
-  | Readonly<{ kind: "unknown_recovery"; recovery: MailUnknownRecovery; guide: string; button: string }>;
+  | Readonly<{ kind: "unknown_recovery"; recovery: TextUnknownRecovery; guide: string; button: string }>;
 
 const RETRY_OBSERVATION_BUTTON = "実行結果を再確認";
 
 const unknownRecoveryGuides = {
   confirm: { guide: "下のボタンで、同じ内容の依頼が受け付けられたかを確かめます。新しくは生成しません。", button: "同じ内容で受付を確認" },
   discard: { guide: "再読み込みなどで依頼の内容が消えたため、ここでは確かめられません。AI結果の一覧で確認してください。解除すると生成ボタンが使えますが、前の依頼と重なることがあります。", button: "重複の可能性を確認して受付不明を解除" },
-} as const satisfies Record<MailUnknownRecovery, Readonly<{ guide: string; button: string }>>;
+} as const satisfies Record<TextUnknownRecovery, Readonly<{ guide: string; button: string }>>;
 
-export function mailNoticeAction(observation: MailRunObservation, unknownRecovery: MailUnknownRecovery | null): MailNoticeAction | null {
+export function mailNoticeAction(observation: MailRunObservation, unknownRecovery: TextUnknownRecovery | null): MailNoticeAction | null {
   switch (observation.kind) {
     case "observation_failed":
       return { kind: "retry_observation", button: RETRY_OBSERVATION_BUTTON };

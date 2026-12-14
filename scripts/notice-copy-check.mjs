@@ -24,10 +24,28 @@ function literalText(node) {
   return null;
 }
 
+function bringsValuesFromNonCopyModule(node, specifier) {
+  if (!specifier.startsWith(".") || specifier.endsWith(".css") || path.posix.basename(specifier) === "copy") return false;
+  const clause = node.importClause;
+  if (clause === undefined || clause.isTypeOnly) return false;
+  if (clause.name !== undefined) return true;
+  const bindings = clause.namedBindings;
+  if (bindings === undefined) return false;
+  return ts.isNamespaceImport(bindings) || bindings.elements.some((element) => !element.isTypeOnly);
+}
+
 export function findNoticeCopyViolations(source, fileName) {
   const sourceFile = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const violations = [];
   const visit = (node) => {
+    if (ts.isImportDeclaration(node)) {
+      const specifier = node.moduleSpecifier.text;
+      if (bringsValuesFromNonCopyModule(node, specifier)) {
+        const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
+        violations.push({ file: fileName, line: line + 1, text: specifier });
+      }
+      return;
+    }
     if (ts.isLiteralTypeNode(node)) return;
     const text = literalText(node);
     if (text !== null && japanese.test(text)) {

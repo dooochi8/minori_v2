@@ -1,23 +1,23 @@
-import type { ImageAvailability, ImageFeatureId } from "./model";
+import type { ImageAvailability, ImageFeatureId, ImageGenerationSituation } from "./model";
 
 export type ImageAvailabilityNoticeKind = Exclude<ImageAvailability, "available" | "loading">;
 
 export type ImageAvailabilityNoticeCopy =
   | Readonly<{ layout: "message"; title: string; message: string }>
-  | Readonly<{ layout: "retry"; title: string; retryButton: string }>;
+  | Readonly<{ layout: "retry"; title: string; retryButton: string; retryPending: boolean }>;
 
 const RETRY_AVAILABILITY_BUTTON = "利用状態を再確認";
 
 const availabilityNotices = {
   nurie: {
     unavailable: { layout: "message", title: "ぬりえはまだ生成できません。", message: "入力と確認までは進められます。" },
-    error: { layout: "retry", title: "生成できるか確認できません。", retryButton: RETRY_AVAILABILITY_BUTTON },
-    retrying: { layout: "retry", title: "生成できるか確認しています…", retryButton: RETRY_AVAILABILITY_BUTTON },
+    error: { layout: "retry", title: "生成できるか確認できません。", retryButton: RETRY_AVAILABILITY_BUTTON, retryPending: false },
+    retrying: { layout: "retry", title: "生成できるか確認しています…", retryButton: RETRY_AVAILABILITY_BUTTON, retryPending: true },
   },
   illust: {
     unavailable: { layout: "message", title: "イラストはまだ生成できません。", message: "入力と確認までは進められます。" },
-    error: { layout: "retry", title: "生成できるか確認できません。", retryButton: RETRY_AVAILABILITY_BUTTON },
-    retrying: { layout: "retry", title: "生成できるか確認しています…", retryButton: RETRY_AVAILABILITY_BUTTON },
+    error: { layout: "retry", title: "生成できるか確認できません。", retryButton: RETRY_AVAILABILITY_BUTTON, retryPending: false },
+    retrying: { layout: "retry", title: "生成できるか確認しています…", retryButton: RETRY_AVAILABILITY_BUTTON, retryPending: true },
   },
 } as const satisfies Record<ImageFeatureId, Record<ImageAvailabilityNoticeKind, ImageAvailabilityNoticeCopy>>;
 
@@ -30,23 +30,6 @@ export function imageAvailabilityNotice(featureId: ImageFeatureId, availability:
     case "error":
     case "retrying":
       return availabilityNotices[featureId][availability];
-  }
-}
-
-export type ImageGenerationSituation = "busy" | "run_check" | "checking" | "unavailable" | "error" | "regenerate" | "submit";
-
-export function imageGenerationSituation(state: Readonly<{ busy: boolean; runCheck: boolean; availability: ImageAvailability; canRegenerate: boolean }>): ImageGenerationSituation {
-  if (state.busy) return "busy";
-  if (state.runCheck) return "run_check";
-  switch (state.availability) {
-    case "loading":
-    case "retrying":
-      return "checking";
-    case "unavailable":
-    case "error":
-      return state.availability;
-    case "available":
-      return state.canRegenerate ? "regenerate" : "submit";
   }
 }
 

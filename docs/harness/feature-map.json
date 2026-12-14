@@ -386,8 +386,8 @@
       "components": [
         "apps/client/app/mail-compose/components.tsx",
         "apps/client/app/mail-compose/copy.ts",
+        "apps/client/app/mail-compose/generated-source.tsx",
         "apps/client/app/mail-compose/generation-notice.tsx",
-        "apps/client/app/mail-compose/generation-result.tsx",
         "apps/client/app/mail-compose/navigation-guard.tsx"
       ],
       "sharedComponents": [

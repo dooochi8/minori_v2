@@ -21,7 +21,7 @@ export function ImageAvailabilityNotice({ featureId, availability, onRetry }: Im
   return (
     <div className="image-availability-notice image-availability-notice--retry" role="status">
       <p><strong>{notice.title}</strong></p>
-      <button type="button" onClick={onRetry} aria-disabled={availability === "retrying"}>{notice.retryButton}</button>
+      <button type="button" onClick={onRetry} aria-disabled={notice.retryPending}>{notice.retryButton}</button>
     </div>
   );
 }

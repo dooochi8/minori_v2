@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseAiRunResponse } from "../apps/client/dist/types/app/ai-results/model.js";
-import { imageAvailabilityNotice, imageGenerationGuide, imageGenerationSituation } from "../apps/client/dist/types/app/image-generation/copy.js";
-import { canRegenerateImageRun, imageAvailability, imageFileUrl, imageGenerationAction, submitImageRun, selectImageRunGarden } from "../apps/client/dist/types/app/image-generation/model.js";
+import { imageAvailabilityNotice, imageGenerationGuide } from "../apps/client/dist/types/app/image-generation/copy.js";
+import { canRegenerateImageRun, imageAvailability, imageFileUrl, imageGenerationSituation, imageGenerationAction, submitImageRun, selectImageRunGarden } from "../apps/client/dist/types/app/image-generation/model.js";
 
 const image = { reference: "artifact-1", kind: "image", file_id: "file-1", content_type: "image/png", width: 1024, height: 1024, byte_length: 512 };
 const wire = { run_id: "run-1", organization_id: "garden-a", feature_id: "nurie", status: "succeeded", settlement_status: "settled", outcome: { kind: "completed", code: null }, artifact_ids: ["artifact-1"], result: image };
