@@ -65,7 +65,7 @@ export default async function aiRunsIdentify({ page, context, run, step, login, 
   await followUp.click();
   await page.waitForURL((url) => url.pathname === "/ai/seisaku" && url.searchParams.get("runId") === firstRunId && url.searchParams.get("organizationId") === organizationId);
   const editor = page.getByRole("region", { name: "下書きの編集と保存" });
-  await editor.getByText(/^下書き revision \d+・/u).waitFor({ timeout: 60_000 });
+  await editor.getByText(/^下書き 改訂 \d+・/u).waitFor({ timeout: 60_000 });
   for (const name of ["版を保存", "園内に共有", "管理者に共有"]) {
     expect(await editor.getByRole("button", { name, exact: true }).count() === 1, `下書きの編集に「${name}」があるはず`);
   }

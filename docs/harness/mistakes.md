@@ -39,6 +39,13 @@
 | 2026-12-14 | HIRANO-681 | guard-misses-equivalent-forms | ソース文字列の検査が、別名で import した assert・t.assert、オブジェクトに入れたソース、ローカルの helper に渡したソース、CSS を除く否定のフィルタを数えなかった（thermos のレビュー） | 文章のみ: 構文木での値の追跡は近似で、書き方を網羅する機械化はできない。数えない書き方は docs/verification.md に書いた |
 | 2026-12-14 | HIRANO-681 | docs-contradicts-check | 文書は検査関数に渡した結果を数えないと書いたが、読み込みと検査をまとめた helper を読み込み関数として数えた（thermos のレビュー） | ルール化 HIRANO-681 |
 | 2026-12-14 | HIRANO-681 | docs-contradicts-check | 引数から付いた印が helper の中の変数に残り、ソースにも使う変換 helper の戻り値をすべてソースとして数えた（Opus の最終レビュー） | ルール化 HIRANO-681 |
+| 2026-12-14 | #373 | copy-change-missed-references | 画面の文言を変えたとき、旧文言を待つ drive シナリオ4本（.agents/skills/verify/scenarios）と検証手順の説明を検索から漏らした（Opus のレビュー） | 記録 |
+| 2026-12-14 | #373 | split-domain-term | 同じ revision を下書きエディタでは新しい語（稿）、版の操作欄では既存の「改訂」と呼び分けた（Opus のレビュー） | 一回限り |
+| 2026-12-14 | #375 | conflated-state-kinds | 受付不明の文言を1つの kind に付けたが、その kind は受付済みの精算待ちも含み、受付済みの run にも「受付されたか分からない」と出た（Opus と thermos のレビュー） | 記録 |
+| 2026-12-14 | #375 | stale-intent-flag | 通知へのフォーカス移動の目印を依頼の開始で立て、表示が変わらずに終わる経路（送信前の拒否・利用枠超過）で戻していなかった（Opus と thermos のレビュー） | 記録 |
+| 2026-12-14 | #375 | copy-assumes-context | 「入力はそのまま残っています」を、URL から失敗した run を開き直して入力が空の場合にも出した（Opus のレビュー） | 記録 |
+| 2026-12-14 | #375 | docs-claims-unverified-behavior | 検証レシピに「見出しへフォーカスが移る」と書いたが、シナリオはフォーカスも操作ボタンの位置も確かめていなかった（Opus と thermos のレビュー） | 記録 |
+| 2026-12-14 | #375 | copy-assumes-context | 失敗した run の精算が未確定（reconciliation_pending）でも「もう一度生成してください」と案内したが、API はその run を親にした再生成を拒否する（Codex のレビュー） | 文章のみ: 文言が成り立つ状態かは判断が要り機械化できない。通知の文言は観測の kind ごとの関数にまとめ、状態ごとの試験で確かめる |
 
 ## 集計できていない範囲
 
