@@ -146,6 +146,23 @@ test("ソースを構文木や検査関数に渡した結果を調べる assert 
   assert.deepEqual(sourceAssertionLines(text), []);
 });
 
+test("ソースにも使う変換 helper、オブジェクトや組の別の値、lint コマンドの出力は数えない", () => {
+  const text = testFile(
+    `const source = await ${read("routes/home.tsx")};`,
+    String.raw`function normalize(text) { const squeezed = text.replace(/\s+/gu, " "); return squeezed; }`,
+    "assert.match(normalize(source), /ホーム/u);",
+    `assert.equal(normalize(render()), "<div>x</div>");`,
+    `const fixture = { src: source, expected: "<p>x</p>" };`,
+    "assert.equal(render(), fixture.expected);",
+    "assert.match(fixture.src, /ホーム/u);",
+    `for (const [name, value] of [["home", source], ["other", "plain"]]) assert.ok(name);`,
+    `const lintOutput = execFileSync("pnpm", ["exec", "oxlint", "apps/client/app"], { encoding: "utf8" });`,
+    `assert.equal(lintOutput, "");`,
+    `assert.match(execSync("cat apps/client/app/routes/run.tsx", { encoding: "utf8" }), /run/u);`,
+  );
+  assert.deepEqual(sourceAssertionLines(text), [lineOf(7), lineOf(11)]);
+});
+
 test("path.join の分割・基準 URL・git show でアプリのソースを読んでも数える", () => {
   const text = testFile(
     `import path from "node:path";`,

@@ -7,7 +7,8 @@ import ts from "typescript";
 export const allowlistPath = "tests/source-assertions.allowlist.json";
 
 const clientSourceDirectory = "apps/client/app";
-const clientSourcePath = new RegExp(`(^|[/:])${clientSourceDirectory.replaceAll("/", "\\/")}(/|$)`, "u");
+const clientSourcePath = new RegExp(`(^|[/:\\s"'])${clientSourceDirectory.replaceAll("/", "\\/")}(/|$)`, "u");
+const contentCommand = /^(git[/\s]+show|cat)[/\s]/u;
 const stylesheetPath = /\.css$/u;
 const repositoryRoot = fileURLToPath(new URL("../", import.meta.url));
 const testRoots = ["tests", "apps", "packages"];
@@ -106,7 +107,10 @@ function readTarget(node, context) {
   if (!ts.isCallExpression(node) || node.arguments.length === 0) return null;
   const name = calleeName(node.expression);
   if (readCallees.has(name)) return stripRelativeSegments(pathHint(node.arguments[0], context));
-  if (commandCallees.has(name)) return stripRelativeSegments(joinHints([...node.arguments], context));
+  if (commandCallees.has(name)) {
+    const command = joinHints([...node.arguments], context);
+    return contentCommand.test(command) ? stripRelativeSegments(command) : null;
+  }
   return null;
 }
 
@@ -137,14 +141,25 @@ function returnedExpressions(fn) {
   return returned;
 }
 
-function parameterSymbols(fn, checker) {
-  return new Set(fn.parameters.flatMap((parameter) => bindingIdentifiers(parameter.name)).map((identifier) => checker.getSymbolAtLocation(identifier)));
+function declaredInside(symbol, fn) {
+  return (symbol.declarations ?? []).some((declaration) => declaration.getSourceFile() === fn.getSourceFile()
+    && declaration.pos >= fn.pos && declaration.end <= fn.end);
 }
 
 function returnsSource(fn, context) {
-  const ownParameters = parameterSymbols(fn, context.checker);
-  const sources = new Set([...context.sources].filter((symbol) => !ownParameters.has(symbol)));
-  return returnedExpressions(fn).some((expression) => isTainted(expression, { ...context, sources }));
+  if (!fn.body) return false;
+  const sources = new Set([...context.sources].filter((symbol) => !declaredInside(symbol, fn)));
+  const local = { ...context, sources };
+  let grew = true;
+  while (grew) {
+    grew = false;
+    walk(fn.body, (node) => {
+      for (const { name, initializer, carriesPath } of bindingsOf(node, context.checker)) {
+        if (carriesPath && isTainted(initializer, local)) grew = addSymbols(sources, bindingIdentifiers(name), context.checker) || grew;
+      }
+    });
+  }
+  return returnedExpressions(fn).some((expression) => isTainted(expression, local));
 }
 
 function isTaintedCall(node, context) {
@@ -159,8 +174,21 @@ function isTaintedCall(node, context) {
   return taintPreservingCalls.has(name) && args.some((argument) => isTainted(argument, context));
 }
 
+function objectLiteralProperty(node, checker) {
+  if (!ts.isPropertyAccessExpression(node) || !ts.isIdentifier(node.expression)) return null;
+  const declaration = symbolOf(checker, node.expression)?.valueDeclaration;
+  if (declaration === undefined || !ts.isVariableDeclaration(declaration) || !declaration.initializer
+    || !ts.isObjectLiteralExpression(declaration.initializer)) return null;
+  const property = declaration.initializer.properties.find((candidate) => candidate.name && ts.isIdentifier(candidate.name) && candidate.name.text === node.name.text);
+  if (property === undefined) return null;
+  if (ts.isPropertyAssignment(property)) return property.initializer;
+  return ts.isShorthandPropertyAssignment(property) ? property.name : null;
+}
+
 function isTainted(node, context) {
   if (ts.isIdentifier(node)) return context.sources.has(symbolOf(context.checker, node));
+  const property = objectLiteralProperty(node, context.checker);
+  if (property !== null) return isTainted(property, context);
   if (passThroughExpressions.some((guard) => guard(node))) return isTainted(node.expression, context);
   if (ts.isPrefixUnaryExpression(node)) return isTainted(node.operand, context);
   if (ts.isTemplateExpression(node)) return node.templateSpans.some((span) => isTainted(span.expression, context));
@@ -211,7 +239,14 @@ function bindingsOf(node, checker) {
   if (ts.isVariableDeclaration(node) && node.initializer) return pairedBindings(node.name, node.initializer);
   if (isAssignment(node)) return [{ name: node.left, initializer: node.right, carriesPath: true }];
   if (ts.isForOfStatement(node) && ts.isVariableDeclarationList(node.initializer)) {
-    return node.initializer.declarations.map((declaration) => ({ name: declaration.name, initializer: node.expression, carriesPath: true }));
+    const rows = ts.isArrayLiteralExpression(node.expression) && node.expression.elements.every(ts.isArrayLiteralExpression)
+      ? node.expression.elements
+      : null;
+    return node.initializer.declarations.flatMap((declaration) => (
+      rows !== null && ts.isArrayBindingPattern(declaration.name)
+        ? rows.flatMap((row) => pairedBindings(declaration.name, row))
+        : [{ name: declaration.name, initializer: node.expression, carriesPath: true }]
+    ));
   }
   if (!ts.isCallExpression(node)) return [];
   if (ts.isPropertyAccessExpression(node.expression) && iterationMethods.has(node.expression.name.text)) {
