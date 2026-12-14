@@ -385,7 +385,9 @@
       ],
       "components": [
         "apps/client/app/mail-compose/components.tsx",
-        "apps/client/app/mail-compose/generation-result.tsx",
+        "apps/client/app/mail-compose/copy.ts",
+        "apps/client/app/mail-compose/generated-source.tsx",
+        "apps/client/app/mail-compose/generation-notice.tsx",
         "apps/client/app/mail-compose/navigation-guard.tsx"
       ],
       "sharedComponents": [
@@ -536,6 +538,7 @@
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/image-generation/availability-notice.tsx",
         "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/image-generation/copy.ts",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
@@ -592,6 +595,7 @@
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/image-generation/availability-notice.tsx",
         "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/image-generation/copy.ts",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
@@ -1383,9 +1387,7 @@
       ],
       "ui": {
         "headings": [],
-        "buttons": [
-          "利用状態を再確認"
-        ],
+        "buttons": [],
         "labels": [],
         "ariaLabels": [],
         "links": []
@@ -1406,6 +1408,33 @@
         "headings": [],
         "buttons": [
           "画像を再読込"
+        ],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/image-generation/copy.ts",
+      "usedBy": [
+        "illust",
+        "nurie"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [
+          "イラストを生成",
+          "イラストを生成（準備中）",
+          "ぬりえを生成",
+          "ぬりえを生成（準備中）",
+          "実行状態の確認が必要です",
+          "状態の再確認が必要です",
+          "生成しています…",
+          "生成できるか確認中…",
+          "生成結果を確認中…",
+          "別のイラストを生成",
+          "別のぬりえを生成",
+          "利用状態を再確認"
         ],
         "labels": [],
         "ariaLabels": [],

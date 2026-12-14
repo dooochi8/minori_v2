@@ -22,7 +22,6 @@ test("イラスト入力は内容と画風を受け、共通clientの利用可�
   for (const value of [
     "illust-content",
     "illust-style",
-    "イラストを生成（準備中）",
   ]) {
     assert.equal(components.includes(value), true, value);
   }

@@ -59,7 +59,7 @@ test("画面は入力→確認→生成→結果の編集の順に並び、手�
     'id="mail-privacy-title"',
     'id="mail-unpublished-title"',
     'id="mail-generate-title"',
-    "<MailGenerationResult",
+    "<MailGeneratedSource",
     "<PersistentTextEditor",
     "<MailSourcePanel",
     'id="mail-manual-edit"',
