@@ -59,5 +59,5 @@ Preconditions:
 
 - 通常の `launch` では `runnable` が false のため、実行の成功は画面から確かめられない。`--synthetic` のrunでは `mail`・`seisaku`・`youroku`・`geki`・`nurie`・`illust` が実行できる。テキストの出力は機能ごとの固定の合成文面（contracts の各 FIXTURES の1件目）、画像は Gemini 画像 Adapter に合成の Gemini 応答（白い 1024×1024 の PNG）を返した結果。品質や実Providerの挙動の証跡にしない。`--ai-env` でも合成Providerを設定すれば同じく実行できる。renraku の実行は未対応。
 - 実Provider・実費の呼び出しはしない。ローカルの API には Provider の鍵を設定しない。
-- 離脱確認はブラウザの `beforeunload` とアプリ内ダイアログの2種類がある。`page.goto` での移動は前者を起こす。アプリ内ダイアログは `garden-switch-leave` で確かめる（ナビのリンクで移動する）。
+- 離脱確認はブラウザの `beforeunload` とアプリ内ダイアログの2種類がある。`page.goto` での移動は前者を起こす。アプリ内ダイアログは `garden-switch-leave` で確かめる（ナビのリンクで移動する）。生成した下書きを保存し、材料が生成時のままなら、mail・seisaku・youroku はどちらの確認も出さない。保存後に材料を書き換えると両方出る。これは `ai-compose-saved-leave` で確かめる。
 - 合成Providerのメール出力は件名と本文に分かれた形なので、「確認済みの元出力」は「件名と本文の下書きを開く」を出す。分かれていない古い形の結果で出る「元出力を本文欄へ入れる」と、本文があるときにそれを押せなくする表示は、合成モードでは作れず未対応。
