@@ -34,6 +34,8 @@
 | 2026-12-14 | HIRANO-680 | heuristic-guard-over-type | 未ログイン画面を出す条件を型で強制せず、名前と分岐の推論だけで守ったため、早期 return の後ろの画面を見逃した（thermos のレビュー） | 記録 |
 | 2026-12-14 | HIRANO-686 | ambient-env-default | test-floor の run() が引数の既定値で GITHUB_OUTPUT を読み、CI では「書き先がない」試験が通らず、check ジョブの出力ファイルも汚す形だった（Opus のレビュー） | 記録 |
 | 2026-12-14 | HIRANO-686 | mode-flag-scatter | shard の有無を run() の3か所で同じフラグとして分岐し、未読・skip の判定も judge から写していた（thermos のレビュー） | 記録 |
+| 2026-12-14 | HIRANO-681 | guard-misses-equivalent-forms | ソース文字列の検査が assert.match と文字列の apps/client/app だけを見て、includes での判定、path.join の分割、別ファイルの helper 経由の読み込みを数えなかった（Opus のレビュー） | 記録 |
+| 2026-12-14 | HIRANO-681 | docs-contradicts-check | 文書は CSS を数えないと書いたが、readdir で CSS に絞った読み込みを数えて許可リストに入れていた（Opus のレビュー） | 記録 |
 
 ## 集計できていない範囲
 
