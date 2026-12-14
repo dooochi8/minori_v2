@@ -10,6 +10,7 @@ minori_v2 でエージェントの変更を証明する手段の一覧。dev-bas
 |---|---|---|---|
 | harness-check | 導入済み | `pnpm check:harness` | 14 rules passed。baseline に残る違反は code-comment の 51ファイル・312件だけで、ほかのルールは0件。code-comment は本文単位で固定している（HIRANO-524）。テストファイル（`tests/`、`apps/*/tests/`、`packages/*/tests/` の `*.test.mjs`）は `test-weakening` だけが見て、`.skip`・`.only`・`.todo` と `{ skip: … }` などの指定を止める（HIRANO-550） |
 | ルールの自己検査 | 導入済み | `node scripts/harness-check.mjs --self-test` | 14 rules caught their bad examples and spared their good ones |
+| 画面文言の変更の取り残し | 導入済み | `pnpm check:copy-orphans`（`node scripts/copy-orphans.mjs`。`pnpm verify` に含まれる。CI では走らない） | main との分岐点から変わった `apps/client/**/*.tsx` で消えた画面文言が `.agents/skills/verify/`・`docs/`・`tests/` に残ると、ファイルと行を出して失敗する。#373 で drive シナリオ4本に旧文言が残った事例を試験で再現した（`tests/copy-orphans.test.mjs`）。手順は下の「画面文言の取り残し」 |
 | 型チェック | 導入済み | `pnpm typecheck` | `pnpm verify` と CI の static ジョブで成功 |
 | lint | 導入済み | `pnpm lint`（`oxlint --deny-warnings .`） | react プラグインの例外はアプリのファイルから全部外した。戻すと `tests/oxlint-config.test.mjs` が落ちる（HIRANO-523） |
 | 依存の境界 | 導入済み | `pnpm check:boundaries` | `pnpm verify` と CI で成功 |
@@ -39,6 +40,16 @@ minori_v2 でエージェントの変更を証明する手段の一覧。dev-bas
 - 下げる：既存のテストを描画や drive に書き換えて件数が減ったら、`node scripts/source-assertions.mjs --write` で上限を今の件数まで下げる。`--write` は下げるだけで、上げることも、ファイルを足すこともしない。上限を超えたファイルがあるときは書き込まずに失敗する。
 - 下げ忘れ：件数が減っただけでは失敗にしない（テスト件数の下限と同じく、並行する PR の衝突を避けるため）。そのため、下げ忘れた分は、次に下げるまで同じファイルで増やしても検査を通る。
 - 検査は構文木で値の流れをたどる近似で、すべての書き方を捕まえるわけではない。別名を付けた `readFile` や `createReadStream`、条件分岐の中の `assert.fail()`、ほかのファイルを経由した再 export などは数えない。数える書き方と数えない書き方は `tests/source-assertions.test.mjs` が固定する。逆に、ソースを入れた変数へ後から描画結果を代入し直したときなど、ソースでない値を数えることもある。そのときは変数を分ける。
+
+### 画面文言の取り残し
+
+`scripts/copy-orphans.mjs` は、`origin/main` との分岐点と作業ツリー（コミット前の変更を含む）を比べ、変わった `apps/client/**/*.tsx` の分岐点の版から画面文言を取り出す。画面文言は、JSX のテキストと、要素の子の式で表示する文字列（条件式の枝、`&&`・`||`・`??` の右辺）で、空白を詰めて4文字以上のもの。そのうち、空白を詰めた今の `apps/client/**/*.{ts,tsx}` のどこにも部分文字列として無い文言を、`.agents/skills/verify/`・`docs/`・`tests/` の追跡中と未追跡（ignore を除く）のファイルから行ごとに探す。`.ts` の定数へ移しただけの文言は消えた扱いにしない。
+
+- 見つかったら「古い文言『X』が path:line に残っています。新しい文言に直してください」と出して失敗する。シナリオの待ち合わせ、検証レシピ、試験の期待値を新しい文言に直す。
+- 旧文言を記録として残す文書は探さない：`docs/harness/mistakes.md`、`docs/verification/`、`docs/requirements/v0.6/`、`docs/requirements/` の `*change-log*`。
+- 数えない書き方：属性の値（`aria-label`・`placeholder` など）、埋め込みのあるテンプレート文字列、定数を `{LABEL}` で表示する書き方、比較や関数の引数の文字列。JSX の実体参照（`&nbsp;` など）は表示の文字に戻さない。
+- 見逃す場合：新しい文言や別の箇所の文字列が旧文言を部分文字列として含むとき、正規表現で記号をエスケープした箇所、文言を分割して書いた箇所。
+- `origin/main` が無いなど git が失敗したときは、理由と `git fetch origin main` の案内を出して失敗する。
 
 ## 段階2：検証
 
