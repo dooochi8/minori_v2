@@ -64,7 +64,7 @@ function signedOutBranchViolations(fileName, sourceText) {
         if (tag !== "SessionEntry") report(node, `user の有無で <${tag}> へ分岐している`);
       }
     }
-    if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) && /^SignedOut/u.test(node.tagName.getText()) && !insideSignedOutOnly(node)) {
+    if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) && node.tagName.getText().startsWith("SignedOut") && !insideSignedOutOnly(node)) {
       report(node, `<${node.tagName.getText()}> を signedOutOnly の外で出している`);
     }
     ts.forEachChild(node, visit);
