@@ -169,7 +169,7 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
     {failed ? <p role="alert">{error.message}</p> : copyError?.target === target ? <p role="alert">{copyError.message}</p> : null}
     {leaveSaveNotice?.target === target ? <p role="status">前回、画面を離れる直前の編集を保存できなかった可能性があります。内容を確認してください。</p> : null}
     {value !== null && fields !== null ? <>
-      <p>下書き 第{value.document.revision}稿・保存した版 {value.versions.length}/20</p>
+      <p>下書き 改訂 {value.document.revision}・保存した版 {value.versions.length}/20</p>
       {TEXT_FIELDS[client.scope.featureId].map((field) => <div key={field} className="text-draft-editor__field">
         <div className="text-draft-editor__label"><label htmlFor={`${fieldIdPrefix}-${field}`}>{labels[field]}</label>
           {(copyFields as readonly string[]).includes(field) ? <button type="button" disabled={busy || Boolean(failed)} onClick={() => { void act("copy", field as TextField<F>); }}>{labels[field]}をコピー</button> : null}

@@ -45,7 +45,7 @@ try {
   await page.getByRole("button", { name: "返信文面を生成", exact: true }).click(); await page.getByRole("heading", { name: "編集内容を引き継ぎますか？", exact: true }).waitFor();
   await page.getByRole("button", { name: "編集を引き継いで生成", exact: true }).click(); await fields(retry);
   result.runId = new URL(page.url()).searchParams.get("runId"); assert.ok(result.runId); assert.equal(posts, 1);
-  const ready = await editor().getByText(/^下書き 第\d+稿・保存した版/u).textContent(); assert.ok(ready);
+  const ready = await editor().getByText(/^下書き 改訂 \d+・保存した版/u).textContent(); assert.ok(ready);
   const draftResponse = await context.request.get(`${prior.origin}/api/v1/ai-runs/${result.runId}`, { headers: { origin: prior.origin, "x-minori-organization-id": prior.gardenId } }); assert.equal(draftResponse.status(), 200);
   const run = await draftResponse.json(); result.artifactId = run.result.reference;
   const open = await context.request.post(`${prior.origin}/api/v1/artifacts/${encodeURIComponent(result.artifactId)}/drafts`, { headers: { origin: prior.origin, "x-minori-organization-id": prior.gardenId, "idempotency-key": crypto.randomUUID() } }); assert.equal(open.status(), 201); result.draftId = (await open.json()).id;

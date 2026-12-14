@@ -113,9 +113,9 @@ export default async function aiDraftEditorLayout({ page, run, step, login, seed
     expect((await acceptance).status() === 202, `${entry.screen}: 生成の受付は202のはず`);
     await editor.getByText("下書きを保存しました。", { exact: true }).waitFor({ timeout: 60_000 });
     if (await editor.getByRole("alert").count() > 0) expect(false, `${entry.screen}: 下書きエディタにエラーが出ている: ${await editor.textContent()}`);
-    const revisionLine = await editor.getByText(/^下書き 第\d+稿・保存した版 \d+\/20$/u).count();
-    expect(revisionLine === 1, `${entry.screen}: 下書きの版の表示が「下書き 第N稿・保存した版 N/20」になっていない: ${await editor.textContent()}`);
-    expect(!/revision/iu.test(await editor.textContent()), `${entry.screen}: 下書きエディタに英語の revision が出ている`);
+    const editorText = await editor.textContent();
+    expect(await editor.getByText(/^下書き 改訂 \d+・保存した版 \d+\/20$/u).count() === 1, `${entry.screen}: 下書きの版の表示が「下書き 改訂 N・保存した版 N/20」になっていない: ${editorText}`);
+    expect(!/revision/iu.test(editorText), `${entry.screen}: 下書きエディタに英語の revision が出ている`);
     const card = page.getByRole("region", { name: entry.card, exact: true });
 
     for (const width of WIDTHS) {

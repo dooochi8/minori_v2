@@ -34,6 +34,8 @@
 | 2026-12-14 | HIRANO-680 | heuristic-guard-over-type | 未ログイン画面を出す条件を型で強制せず、名前と分岐の推論だけで守ったため、早期 return の後ろの画面を見逃した（thermos のレビュー） | 記録 |
 | 2026-12-14 | HIRANO-686 | ambient-env-default | test-floor の run() が引数の既定値で GITHUB_OUTPUT を読み、CI では「書き先がない」試験が通らず、check ジョブの出力ファイルも汚す形だった（Opus のレビュー） | 記録 |
 | 2026-12-14 | HIRANO-686 | mode-flag-scatter | shard の有無を run() の3か所で同じフラグとして分岐し、未読・skip の判定も judge から写していた（thermos のレビュー） | 記録 |
+| 2026-12-14 | #373 | copy-change-missed-references | 画面の文言を変えたとき、旧文言を待つ drive シナリオ4本（.agents/skills/verify/scenarios）と検証手順の説明を検索から漏らした（Opus のレビュー） | 記録 |
+| 2026-12-14 | #373 | split-domain-term | 同じ revision を下書きエディタでは新しい語（稿）、版の操作欄では既存の「改訂」と呼び分けた（Opus のレビュー） | 一回限り |
 
 ## 集計できていない範囲
 
