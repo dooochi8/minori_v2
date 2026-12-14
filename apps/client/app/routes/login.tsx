@@ -366,7 +366,7 @@ export default function Login() {
   return (
     <main className="registration-shell login-shell">
       <section className="registration-intro" aria-labelledby="page-title">
-        <a className="brand" href="/">minori</a>
+        <a className="brand touch-target" href="/">minori</a>
         <h1 id="page-title"><PhraseText phrases={["ことばを", "育てる", "場所へ、"]} /><span><PhraseText phrases={["おかえり", "なさい。"]} /></span></h1>
         <p className="lede">確認済みのメールアドレスでログインしてください。ログイン状態はこのブラウザに安全に保持します。</p>
       </section>

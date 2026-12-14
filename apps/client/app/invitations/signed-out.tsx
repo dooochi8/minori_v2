@@ -5,7 +5,7 @@ function SignedOutInvitation({ session, hasToken }: { session: SignedOutSession;
   return (
     <main className="session-entry" aria-labelledby="invitation-title">
       <section className="session-entry__card">
-        <a className="brand brand--compact" href="/">minori</a>
+        <a className="brand brand--compact touch-target" href="/">minori</a>
         <h1 id="invitation-title"><PhraseText phrases={["園への", "招待が", "あります"]} /></h1>
         {session.message ? <p className="form-message form-message--accepted" role="status">{session.message}</p> : null}
         {hasToken ? (

@@ -51,7 +51,7 @@ export function SessionEntry({ state, refresh }: SessionControls) {
     return (
       <main className="session-entry" aria-labelledby="session-title">
         <section className="session-entry__card">
-          <a className="brand brand--compact" href="/">minori</a>
+          <a className="brand brand--compact touch-target" href="/">minori</a>
           <h1 id="session-title"><PhraseText phrases={["ログイン状態を", "確認できません"]} /></h1>
           <p className="form-message form-message--error" role="alert">{state.message}</p>
           <button type="button" onClick={refresh}>もう一度確認する</button>
@@ -65,7 +65,7 @@ export function SessionEntry({ state, refresh }: SessionControls) {
     return (
       <main className="session-entry" aria-labelledby="session-title">
         <section className="session-entry__card">
-          <a className="brand brand--compact" href="/">minori</a>
+          <a className="brand brand--compact touch-target" href="/">minori</a>
           <h1 id="session-title"><PhraseText phrases={["端末の", "下書きを", "確認できません"]} /></h1>
           <p className="form-message form-message--error" role="alert">{state.message}</p>
           <button type="button" onClick={refresh}>もう一度確認する</button>
@@ -88,7 +88,7 @@ export function SessionEntry({ state, refresh }: SessionControls) {
     return (
       <main className="session-entry" aria-labelledby="session-title">
         <section className="session-entry__card">
-          <a className="brand brand--compact" href="/">minori</a>
+          <a className="brand brand--compact touch-target" href="/">minori</a>
           <h1 id="session-title"><PhraseText phrases={["毎日の", "ことばを、", "安心して", "育てる。"]} /></h1>
           <p>ホームを利用するには、確認済みのメールアドレスでログインしてください。</p>
           {state.message ? <p className="form-message form-message--accepted" role="status">{state.message}</p> : null}
@@ -167,7 +167,7 @@ export function AppFrame({
     <div className="app-shell">
       <a className="skip-link" href="#main-content">本文へ移動</a>
       <aside className="app-sidebar">
-        <SessionActivityLink className="app-brand" to="/" aria-label="minori ホーム" onUserAction={onUserAction}>minori</SessionActivityLink>
+        <SessionActivityLink className="app-brand touch-target" to="/" aria-label="minori ホーム" onUserAction={onUserAction}>minori</SessionActivityLink>
         <div className={`garden-status garden-status--${gardenStatus}`}>
           <span className="garden-status__mark" aria-hidden="true" />
           <div>
@@ -201,7 +201,7 @@ export function AppFrame({
       </aside>
       <div className="app-workspace">
         <header className="app-topbar">
-          <SessionActivityLink className="app-brand app-brand--mobile" to="/" onUserAction={onUserAction}>minori</SessionActivityLink>
+          <SessionActivityLink className="app-brand app-brand--mobile touch-target" to="/" onUserAction={onUserAction}>minori</SessionActivityLink>
           <p>{SHELL_TITLE[active]}</p>
           <SessionActivityLink className="topbar-settings" to="/settings" aria-label="設定を開く" onUserAction={onUserAction}>⚙</SessionActivityLink>
         </header>

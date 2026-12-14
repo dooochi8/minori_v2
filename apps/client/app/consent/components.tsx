@@ -27,7 +27,7 @@ export function ConsentDocumentLinks() {
     <ul className="consent-documents">
       {CONSENT_DOCUMENT_KINDS.map((kind) => (
         <li key={kind}>
-          <a href={CONSENT_DOCUMENTS[kind].path} target="_blank" rel="noreferrer">{CONSENT_DOCUMENTS[kind].title}</a>
+          <a className="touch-target" href={CONSENT_DOCUMENTS[kind].path} target="_blank" rel="noreferrer">{CONSENT_DOCUMENTS[kind].title}</a>
           <span>{CONSENT_DOCUMENTS[kind].version} 版</span>
         </li>
       ))}
@@ -98,7 +98,7 @@ export function ConsentGate({
   return (
     <main className="session-entry" aria-labelledby="consent-title">
       <section className="session-entry__card consent-gate">
-        <a className="brand brand--compact" href="/">minori</a>
+        <a className="brand brand--compact touch-target" href="/">minori</a>
         <h1 id="consent-title"><PhraseText phrases={["利用規約と", "プライバシー", "ポリシーへの", "同意"]} /></h1>
         <p>続けて使うには、次の文書の最新版に同意してください。同意するまで、AIの実行などの操作はできません。</p>
         <form onSubmit={submit} noValidate>
@@ -191,7 +191,7 @@ export function ConsentSettingsCard({
             {currentConsentRows(state.consents).map(({ document, record }) => (
               <li key={document.kind}>
                 <div>
-                  <a href={document.path} target="_blank" rel="noreferrer">{document.title}</a>
+                  <a className="touch-target" href={document.path} target="_blank" rel="noreferrer">{document.title}</a>
                   <span>{document.version} 版</span>
                   <span>{record === null ? "未同意" : `${formatConsentDate(record.recorded_at)} に同意`}</span>
                 </div>

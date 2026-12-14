@@ -62,7 +62,7 @@ export default function VerifyEmail() {
   return (
     <main className="verification-shell">
       <section className="verification-card" aria-labelledby="verify-title">
-        <a className="brand brand--compact" href="/">
+        <a className="brand brand--compact touch-target" href="/">
           minori
         </a>
         <h1 id="verify-title" className="verification-title">
