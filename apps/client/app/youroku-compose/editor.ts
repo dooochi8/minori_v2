@@ -59,12 +59,14 @@ export function useYourokuPersistentDraft(client: TextClient<"youroku">, runId: 
     if (attempt !== null) setInheritance(attempt);
     return attempt;
   }
-  function onAccepted(attempt: YourokuInheritance, receipt: TextRunReceipt<"youroku">) {
+  function onAccepted(attempt: YourokuInheritance, receipt: TextRunReceipt<"youroku">): boolean {
     const current = latestInheritance.current;
     const next = acceptYourokuInheritance(current, attempt, receipt, {
       client: liveRun.current.client, runId: liveRun.current.runId, target: liveTarget.current, editor: latestEditor.current, manualEdits: latestManual.current,
     }, client);
-    if (next !== current) setInheritance(next);
+    if (next === current) return false;
+    setInheritance(next);
+    return true;
   }
   function cancelPreparation(attempt: YourokuInheritance) {
     const current = latestInheritance.current;
