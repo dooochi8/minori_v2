@@ -17,6 +17,8 @@ const TEXT_TAGS = {
   labels: ["label", "legend"],
 };
 
+const copyButtonPattern = /(?:\b[A-Z][A-Z_]*_BUTTON\s*=|\b[a-z][A-Za-z]*[bB]utton:|\bbutton:)\s*"([^"]+)"/gu;
+
 const developmentRoutesBlock = /^const developmentRoutes = \[\n([\s\S]*?)^\];$/mu;
 const developmentRoutesSpread = "...(import.meta.env.DEV ? developmentRoutes : [])";
 
@@ -201,6 +203,7 @@ export function extractUi(source, backLinkPaths = {}) {
   for (const [key, tags] of Object.entries(TEXT_TAGS)) {
     ui[key] = unique(tags.flatMap((tag) => staticTexts(source, tag)));
   }
+  ui.buttons = unique([...ui.buttons, ...[...source.matchAll(copyButtonPattern)].map((match) => match[1])]);
   ui.ariaLabels = unique([...source.matchAll(/aria-label="([^"]+)"/gu)].map((match) => match[1]));
   const backLinks = [...source.matchAll(/\bdestination(?:=|:\s*)"([^"]+)"/gu)]
     .map((match) => match[1])
@@ -236,6 +239,10 @@ async function resolveModule(root, fromFile, specifier) {
   return null;
 }
 
+function isUiModule(file) {
+  return file.endsWith(".tsx") || path.posix.basename(file) === "copy.ts";
+}
+
 async function uiModulesOf(root, entryFile, entryText) {
   const visited = new Map([[entryFile, entryText]]);
   const queue = [[entryFile, entryText]];
@@ -243,7 +250,7 @@ async function uiModulesOf(root, entryFile, entryText) {
     const [file, text] = queue.shift();
     for (const specifier of relativeImports(text)) {
       const resolved = await resolveModule(root, file, specifier);
-      if (!resolved || !resolved.file.endsWith(".tsx") || visited.has(resolved.file)) continue;
+      if (!resolved || !isUiModule(resolved.file) || visited.has(resolved.file)) continue;
       visited.set(resolved.file, resolved.text);
       queue.push([resolved.file, resolved.text]);
     }

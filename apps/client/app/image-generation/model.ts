@@ -46,13 +46,20 @@ export function imageAvailability(features: FeatureAvailability, retrying: boole
   return features.available.has(featureId) ? "available" : "unavailable";
 }
 
-export function imageAvailabilityNote(availability: ImageAvailability): string | null {
-  switch (availability) {
-    case "available": return null;
-    case "unavailable": return "この機能はまだ公開されていないため、生成できません。入力と確認までは進められます。";
-    case "error": return "生成できるか確認できません。上の「利用状態を再確認」から確かめてください。";
+export type ImageGenerationSituation = "busy" | "run_check" | "checking" | "unavailable" | "error" | "regenerate" | "submit";
+
+export function imageGenerationSituation(state: Readonly<{ busy: boolean; runCheck: boolean; availability: ImageAvailability; canRegenerate: boolean }>): ImageGenerationSituation {
+  if (state.busy) return "busy";
+  if (state.runCheck) return "run_check";
+  switch (state.availability) {
     case "loading":
-    case "retrying": return "生成できるか確認しています。";
+    case "retrying":
+      return "checking";
+    case "unavailable":
+    case "error":
+      return state.availability;
+    case "available":
+      return state.canRegenerate ? "regenerate" : "submit";
   }
 }
 

@@ -5,7 +5,8 @@ import { ILLUST_TEXT_MAX_LENGTH } from "@minori/contracts";
 import { AiResultMessage, RunStateSummary } from "../ai-results/components";
 import { ImageAvailabilityNotice } from "../image-generation/availability-notice";
 import { useImageGeneration } from "../image-generation/hooks";
-import { imageAvailabilityNote } from "../image-generation/model";
+import { imageGenerationGuide } from "../image-generation/copy";
+import { imageGenerationSituation } from "../image-generation/model";
 
 import { GardenSelector } from "../garden-selector";
 import { useFocusOnChange } from "../platform/use-focus-on-change.js";
@@ -41,6 +42,7 @@ export function IllustComposeForm({
   const canGenerate = generation.availability === "available" && check.phase === "ready" &&
     !generation.busy && generation.action !== null;
   const needsRunCheck = !generation.busy && generation.action === null && generation.state.kind !== "idle";
+  const generationGuide = imageGenerationGuide("illust", imageGenerationSituation({ busy: generation.busy, runCheck: needsRunCheck, availability: generation.availability, canRegenerate }));
 
   useFocusOnChange(check, () => {
     if (check.error !== null) return check.error.field === "style" ? styleRef.current : contentRef.current;
@@ -186,10 +188,10 @@ export function IllustComposeForm({
         <section className="illust-compose-submit-card" aria-labelledby="illust-generate-title">
           <div>
             <h2 id="illust-generate-title">イラストの生成</h2>
-            <p id="illust-generation-note">{generation.busy ? "生成結果を確認しています。重複して送信しないで、このままお待ちください。" : needsRunCheck ? "同じ入力を再送せず、状態やAI結果の履歴を確認してください。入力内容は保持しています。" : imageAvailabilityNote(generation.availability) ?? (canRegenerate ? "再生成は別の実行として記録され、成功時に画像枠を1枚分使います。元の保存画像は実行履歴から確認できます。" : "入力と個人情報の確認後に実行できます。成功時に画像枠を1枚分使います。生成した画像は利用前に確認してください。")}</p>
+            <p id="illust-generation-note">{generationGuide.note}</p>
           </div>
           <button className="illust-compose-generate form-primary-button" type="submit" disabled={!canGenerate} aria-disabled={!canGenerate} aria-describedby="illust-generation-note">
-            {generation.busy ? "生成結果を確認中…" : needsRunCheck ? "実行状態の確認が必要です" : generation.availability === "loading" || generation.availability === "retrying" ? "生成できるか確認中…" : generation.availability !== "available" ? "イラストを生成（準備中）" : canRegenerate ? "別のイラストを生成" : "イラストを生成"}
+            {generationGuide.button}
           </button>
         </section>
       </form>
