@@ -216,6 +216,22 @@ h1, h2, h3 {
 
 .brand--compact { margin-bottom: 3rem; }
 
+.brand,
+.app-brand,
+.touch-target { position: relative; }
+
+.brand::after,
+.app-brand::after,
+.touch-target::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, 2.75rem);
+  height: max(100%, 2.75rem);
+  transform: translate(-50%, -50%);
+}
+
 .eyebrow,
 .step-label {
   margin: 0 0 0.9rem;
@@ -495,6 +511,8 @@ input:disabled {
 
 .availability-note a,
 .session-email { color: var(--app-link); }
+
+:where(p) a:not([class]) { position: relative; padding-block: max(0px, (1.5rem - 1em) / 2); }
 
 .session-restoring { min-height: 12rem; }
 

@@ -395,4 +395,7 @@
   }
 }
 
-.youroku-inherit-choice { display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; }
+.youroku-inherit-choice,
+.youroku-compose-card > label:has(> input[type="checkbox"]) { min-height: 2.75rem; display: flex; align-items: center; gap: 0.5rem; }
+
+.youroku-inherit-choice { font-size: 0.85rem; }
