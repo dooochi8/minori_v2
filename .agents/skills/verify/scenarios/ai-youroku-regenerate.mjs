@@ -17,7 +17,7 @@ export default async function aiYourokuRegenerate({ page, run, step, login, acco
   const keepEditing = page.getByRole("checkbox", { name: "現在の3欄を次の生成に引き継ぐ", exact: true });
   const currentRunId = () => new URL(page.url()).searchParams.get("runId");
   const waitDraft = async (revision) => {
-    await editor.getByText(new RegExp(`^下書き revision ${revision}・`, "u")).waitFor({ timeout: 60_000 });
+    await editor.getByText(new RegExp(`^下書き 改訂 ${revision}・`, "u")).waitFor({ timeout: 60_000 });
     await editor.getByText("下書きを保存しました。", { exact: true }).waitFor({ timeout: 30_000 });
     expect(await editor.getByRole("alert").count() === 0, `下書きエディタにエラーが出ている: ${await editor.textContent()}`);
   };
