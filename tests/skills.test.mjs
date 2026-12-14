@@ -104,7 +104,6 @@ test("supporting references, scripts, licenses and repository guides are include
     ".agents/skills/smart-docs/LICENSE",
     "docs/workflows.md", "docs/skill-sources.md", "docs/skills.md",
     "docs/codex.md", "docs/ecc-adoption.md", "docs/third-party/ecc/LICENSE",
-    ".codex/config.toml",
     ".agents/skills/search-first/UPSTREAM.md", ".agents/skills/search-first/LICENSE",
     ".agents/skills/security-review/UPSTREAM.md", ".agents/skills/security-review/LICENSE",
     ".agents/skills/verify/UPSTREAM.md", ".agents/skills/verify/LICENSE",

@@ -47,7 +47,7 @@ PR本文には対応する Linear イシュー ID（例 `HIRANO-123`）を書き
 PR は Draft で出し、Draft のまま次の2つのレビューを行う。指摘は Low・Nit も含めてすべて根拠と照合する。採用したものは同じブランチの追加コミットで直し、採らないものは理由を残す。指摘と対応は PR 本文かコメントに書く。PR に付いた Thermos 等のレビュー指摘も同じ扱いで確認する。
 
 1. [thermos](../.agents/skills/thermos/SKILL.md) の自己レビュー（thermo-nuclear-review と code-quality の2観点）。
-2. Agent ツールで `model` に `opus` を指定したサブエージェント（Opus 5.5）のレビュー。差分、対応する Linear イシューの受け入れ条件と「対象外」、関係する規約を渡し、読み取りだけで指摘を返させる。`opus` の指定は所有者の指定（2026-12-03、HIRANO-568）で、[実行対応](../.agents/skills/poteto-mode/references/runtime.md) の「モデルを固定しない」の例外にあたる。Agent ツールで `opus` を指定できない環境（Codex など）では、別のモデルで代わりにせず、未実施として PR と Linear イシューに書く。
+2. Agent ツールで `model` に `opus` を指定したサブエージェント（Opus 5.5）のレビュー。差分、対応する Linear イシューの受け入れ条件と「対象外」、関係する規約を渡し、読み取りだけで指摘を返させる。`opus` の指定は所有者の指定（2026-12-03、HIRANO-568）で、[実行対応](../.agents/skills/poteto-mode/references/runtime.md) の「モデルを固定しない」の例外にあたる。Agent ツールで `opus` を指定できない環境では、別のモデルで代わりにせず、未実施として PR と Linear イシューに書く。
 
 認証・認可・外部入力・秘密情報・決済を変える PR は、[security-review](../.agents/skills/security-review/SKILL.md) も行い、指摘を同じ扱いで確認する。
 

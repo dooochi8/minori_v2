@@ -1,6 +1,6 @@
 # minori_v2の開発支援スキル
 
-通常の開発は `poteto-mode` を標準入口にします。pstack69本（2026-12-11に0.9.185へ更新）と既存34本を合わせて計103本です（`tdd` はpstack入口へ切替）。グローバル環境へのインストールやアプリへの依存追加は不要です。開発用Codexの既定は [GPT-6 Astra / xhigh](codex.md)。ユーザーのモデル・推論量指定を優先し、手順と完了条件は共通です。
+通常の開発は `poteto-mode` を標準入口にします。pstack69本（2026-12-11に0.9.185へ更新）と既存34本を合わせて計103本です（`tdd` はpstack入口へ切替）。グローバル環境へのインストールやアプリへの依存追加は不要です。Codexは[退役済み](codex.md)です。
 
 ## 使い分け
 
@@ -35,7 +35,7 @@
 | `smart-docs` | コードを根拠に構成・主要フローを文書化 |
 | `empirical-prompt-tuning` | 独立実行の証拠を使って指示文を評価・改善 |
 
-Codexでは `$plan-eng-review`、Claudeでは `/plan-eng-review` のように指定します。一覧に出ない既存セッションでは新しいセッションを開始してください。必要なら `.agents/skills/plan-eng-review/SKILL.md` のように対象ファイルを明示できます。
+Claude Codeでは `/plan-eng-review` のように指定します。一覧に出ない既存セッションでは新しいセッションを開始してください。必要なら `.agents/skills/plan-eng-review/SKILL.md` のように対象ファイルを明示できます。
 
 導入だけではスキル内の対話・反復評価や画面変更を開始しません。レビュー依頼と実装依頼を区別し、常に [AGENTS.md](../AGENTS.md) と [要件基準点](requirements/v0.7/README.md) を優先します。
 

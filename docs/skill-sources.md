@@ -37,6 +37,8 @@ HIRANO-413で、dev-base commit `5d48e37aa86181ea0014724be152441e4937a823`（HIR
 - 同日の追加依頼で `low` / `medium` / `high` / `xhigh` / `max` をCLI/UIで選ぶ手順を整備。既定はxhighを維持し、全段階で共通の手順を適用する。
 - minori_v2専用の `linear-workflow`、既存の同期スクリプト、他のスキルは維持。`project-start` は導入しない。
 
+その後、Codexの設定と推論量の手順はHIRANO-685で[退役](codex.md)した。
+
 ECCの固定commit・対応表・利用条件は [ECCの採用範囲](ecc-adoption.md) を参照してください。元のdev-baseやグローバル設定を変更する処理はありません。
 
 ## Emil全13本への拡張（2026-09-28 JST）
