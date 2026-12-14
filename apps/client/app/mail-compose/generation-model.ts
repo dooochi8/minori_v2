@@ -29,7 +29,7 @@ export function observeMailRun(state: TextRunState<"mail">, runId: string | null
     if (run.outcome?.kind !== "completed" || original === null || original.subject.trim().length === 0 || original.body.trim().length === 0 || !["settled", "reconciliation_pending"].includes(run.settlementStatus)) return { kind: "error", reason: "invalid" };
     return { kind: "completed", runId: run.runId, reference: result.reference, original, settlementPending: run.settlementStatus === "reconciliation_pending" };
   }
-  if (run.outcome === null && run.settlementStatus === "reconciliation_pending") return { kind: "settlement_unknown", runId: run.runId };
+  if (run.settlementStatus === "reconciliation_pending") return { kind: "settlement_unknown", runId: run.runId };
   if (run.outcome !== null && ["failed", "cancelled"].includes(run.status) && run.outcome.kind !== "completed") return { kind: run.outcome.kind, runId: run.runId };
   if (["queued", "running", "streaming"].includes(run.status)) return { kind: "waiting", runId };
   return { kind: "error", reason: "invalid" };
@@ -63,7 +63,7 @@ export function mailGenerationNotice(observation: MailRunObservation): MailGener
     case "acceptance_unknown":
       return { title: "受付されたか確認できません", message: "正しい応答を受け取れなかったため、生成が受け付けられたか分かりません。二重に作らないよう、生成ボタンを止めています。", needsAttention: true };
     case "settlement_unknown":
-      return { title: "受付済みの処理結果を確認できません", message: "生成は受け付けられています。結果が確定するまで、二重に作らないよう生成ボタンを止めています。", needsAttention: true };
+      return { title: "受付済みの処理結果を確認できません", message: "生成は受け付けられています。結果の確定を待つあいだ、二重に作らないよう生成ボタンを止めています。しばらくしてから画面を開き直してください。", needsAttention: true };
     case "empty":
       return { title: "返信文面は空の結果でした", message: RETRY_AFTER_SETTLED, needsAttention: true };
     case "refused":

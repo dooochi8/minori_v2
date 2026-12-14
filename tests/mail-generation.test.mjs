@@ -38,6 +38,10 @@ test("empty・refused・failed・cancelled・受付不明を完成と区別す�
   }
   const unknown = observe(run("mail-one", { status: "running", result: null, outcome: null, settlementStatus: "reconciliation_pending" }));
   assert.deepEqual(unknown, { kind: "settlement_unknown", runId: "mail-one" });
+  for (const kind of ["failed", "cancelled"]) {
+    const pending = observe(run("mail-one", { status: kind, result: null, outcome: { kind, code: null }, settlementStatus: "reconciliation_pending" }));
+    assert.deepEqual(pending, { kind: "settlement_unknown", runId: "mail-one" }, kind);
+  }
   assert.equal(observeMailRun({ kind: "acceptance_unknown" }, null).kind, "acceptance_unknown");
   assert.deepEqual(observeMailRun({ kind: "acceptance_unknown" }, "mail-parent"), { kind: "acceptance_unknown", runId: "mail-parent" });
   assert.equal(observe(run("mail-one", { status: "queued", result: null, outcome: null, settlementStatus: "not_started" })).kind, "waiting");
