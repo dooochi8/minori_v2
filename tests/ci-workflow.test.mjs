@@ -33,11 +33,11 @@ test("CI runs every required gate", () => {
     "pnpm check:harness",
     "pnpm typecheck",
     "pnpm test:root",
-    "pnpm test:api",
+    "node scripts/test-floor.mjs api --shard \"$API_TEST_SHARD\" -- pnpm test:api:shard",
     "pnpm test:db",
     "pnpm build",
   ]) {
-    assert.match(workflow, new RegExp(`run: ${command.replaceAll(" ", "\\s")}`, "u"));
+    assert.ok(workflow.includes(`run: ${command}\n`), command);
   }
 
   assert.doesNotMatch(workflow, /continue-on-error:/u);
@@ -131,7 +131,10 @@ test("API tests は Node の test-shard で分け、shard の失敗を隠さな�
   assert.deepEqual(indexes, indexes.map((_, index) => index + 1), "shard は 1 から順に抜けなく並べる");
   assert.match(shards, new RegExp(`API_TEST_SHARD: \\$\\{\\{ matrix\\.shard \\}\\}/${indexes.length}\\n`, "u"), "総数は matrix の数と一致させる");
   assert.match(shards, /fail-fast: false/u);
-  assert.match(shards, /run: pnpm test:api:shard/u);
+  assert.match(shards, /id: api\n(?: {8}.*\n)*? {8}run: node scripts\/test-floor\.mjs api --shard "\$API_TEST_SHARD" -- pnpm test:api:shard\n/u, "各 shard は件数を test-floor で GITHUB_OUTPUT に書く");
+  const outputs = /^ {4}outputs:\n((?: {6}.*\n)+)/mu.exec(shards);
+  assert.ok(outputs, "test-api は shard の件数を outputs で CI result へ渡す");
+  assert.equal(outputs[1], indexes.map((index) => `      api_shard_${index}: \${{ steps.api.outputs.api_shard_${index} }}\n`).join(""), "outputs は matrix の全 shard を並べる");
   const { scripts } = JSON.parse(await readFile(new URL("../apps/api/package.json", import.meta.url), "utf8"));
   assert.equal(scripts.test, "pnpm build:test-workers && node --test tests/*.test.mjs");
   assert.equal(scripts["test:shard"], 'pnpm build:test-workers && node --test --test-shard="$API_TEST_SHARD" tests/*.test.mjs');
