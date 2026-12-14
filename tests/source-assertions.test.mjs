@@ -91,11 +91,11 @@ test("同じ名前でも、別の関数の中で描画結果に付けた変数�
   const text = testFile(
     `test("source", async () => {`,
     `  const page = await ${read("routes/home.tsx")};`,
-    "  assert.match(page, /home/u);",
+    "  assert.match(page, /ホーム/u);",
     "});",
     `test("rendered", () => {`,
     "  const page = render();",
-    "  assert.match(page, /home/u);",
+    "  assert.match(page, /ホーム/u);",
     "});",
     `const [mail] = await Promise.all([${read("mail-compose/components.tsx")}]);`,
     `const samples = { mail: "件名" };`,
@@ -154,7 +154,7 @@ test("path.join の分割・基準 URL・git show でアプリのソースを読
     `const based = readFileSync(new URL("app/routes/home.tsx", clientRoot), "utf8");`,
     'const committed = execFileSync("git", ["show", `${head}:apps/client/app/routes/run.tsx`], { encoding: "utf8" });',
     "assert.match(joined, /login/u);",
-    "assert.match(based, /home/u);",
+    "assert.match(based, /ホーム/u);",
     "assert.equal(committed, joined);",
   );
   assert.deepEqual(sourceAssertionLines(text), [lineOf(6), lineOf(7), lineOf(8)]);
@@ -188,7 +188,7 @@ test("別ファイルの helper が export した読み込み関数を、名前�
     `import assert from "node:assert/strict";`,
     `import { readClientSource as read, readJson } from "./helpers/source.mjs";`,
     `import * as helpers from "./helpers/source.mjs";`,
-    `assert.match(await read("routes/home.tsx"), /home/u);`,
+    `assert.match(await read("routes/home.tsx"), /ホーム/u);`,
     `assert.match(await helpers.route("run.tsx"), /run/u);`,
     `assert.match(await readJson("package.json"), /react/u);`,
   );
