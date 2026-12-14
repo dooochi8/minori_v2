@@ -80,6 +80,7 @@ export function useYourokuPersistentDraft(client: TextClient<"youroku">, runId: 
     return yourokuRunChangeAllowed(latestInheritance.current, currentSearch, nextSearch, action);
   }
   const currentState = state?.target === target ? state : null;
+  const savedState = target !== null && currentState?.kind === "ready" && currentState.operation === null && !currentState.dirty ? currentState : null;
   return { source, target, initialDraft, onChange, prepare, onAccepted, settle, allowRunChange, idle, canNavigate, cancelPreparation,
     pendingAttempt: pending?.receipt === null ? pending : null,
     inheritsManual: yourokuInheritsManual(pending, runState),
@@ -87,6 +88,6 @@ export function useYourokuPersistentDraft(client: TextClient<"youroku">, runId: 
     discard: () => { setInheritance(null); },
     ready: target === null || (currentState?.kind === "ready" && currentState.operation === null),
     dirty: currentState?.kind === "ready" && currentState.dirty,
-    savedDraftRunId: result.kind === "completed" && target !== null && currentState?.kind === "ready" && currentState.operation === null && !currentState.dirty
-      ? result.source.runId : null };
+    savedDraftRunId: result.kind === "completed" && savedState !== null ? result.source.runId : null,
+    savedDraft: result.kind === "completed" ? savedState?.value ?? null : null };
 }

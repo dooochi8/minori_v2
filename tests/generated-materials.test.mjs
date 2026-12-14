@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { manualValueInDraft, materialsDifferFromSavedDraft } from "../apps/client/dist/types/app/shared-form/generated-materials.js";
+import { manualKeptInDraft, materialsDifferFromSavedDraft } from "../apps/client/dist/types/app/shared-form/generated-materials.js";
 
 const generatedFrom = { runId: "run-one", materials: { originalEmail: "園庭開放は中止です。", replyPoints: "了解した。", tone: "" } };
 
@@ -28,16 +28,21 @@ test("下書きを保存していない、または別の実行の下書きを�
   assert.equal(materialsDifferFromSavedDraft({ ...generatedFrom.materials }, generatedFrom, "run-two"), true);
 });
 
-test("生成前の手書きは、下書きへ引き継いだか、前に引き継いだものと同じときだけ下書きに入ったとみなす", () => {
-  assert.equal(manualValueInDraft("手書きの件名", true, undefined), "手書きの件名");
-  assert.equal(manualValueInDraft("手書きの件名", false, undefined), "");
-  assert.equal(manualValueInDraft("手書きの件名", false, ""), "");
-  assert.equal(manualValueInDraft("手書きの件名", false, "手書きの件名"), "手書きの件名");
-  assert.equal(manualValueInDraft("書き直した件名", false, "手書きの件名"), "");
+const fields = ["subject", "body"];
+
+test("生成前の手書きがなければ、下書きの有無にかかわらず失うものはない", () => {
+  assert.equal(manualKeptInDraft({ subject: "", body: "" }, null, fields), true);
 });
 
-test("引き継がなかった手書きが残っていると、下書きを保存しても保存待ちのまま", () => {
-  const current = { ...generatedFrom.materials, subject: "手書きの件名" };
-  const recorded = { runId: "run-one", materials: { ...generatedFrom.materials, subject: manualValueInDraft("手書きの件名", false, undefined) } };
-  assert.equal(materialsDifferFromSavedDraft(current, recorded, "run-one"), true);
+test("生成前の手書きは、保存済みの下書きに同じ文面が残っているときだけ保存済みとみなす", () => {
+  const manual = { subject: "手書きの件名", body: "" };
+  assert.equal(manualKeptInDraft(manual, { subject: "手書きの件名", body: "AIの本文" }, fields), true);
+  assert.equal(manualKeptInDraft(manual, { subject: "AIの件名", body: "AIの本文" }, fields), false);
+  assert.equal(manualKeptInDraft(manual, null, fields), false);
+});
+
+test("引き継いだ手書きを下書きで書き換えて保存したら、手書きは保存待ちに戻る", () => {
+  const manual = { subject: "手書きの件名", body: "手書きの本文" };
+  assert.equal(manualKeptInDraft(manual, { ...manual }, fields), true);
+  assert.equal(manualKeptInDraft(manual, { ...manual, subject: "別の件名" }, fields), false);
 });

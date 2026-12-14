@@ -8,7 +8,7 @@ import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
 import { createYourokuCopyController, createYourokuEditorState, presentYourokuRun, reduceYourokuEditor, yourokuEditingDraft, yourokuOversizedField } from "./model";
 import { PersistentTextEditor } from "../shared-form/persistent-editor";
-import { manualValueInDraft, useGeneratedMaterials } from "../shared-form/generated-materials";
+import { manualKeptInDraft, useGeneratedMaterials } from "../shared-form/generated-materials";
 import { useYourokuPersistentDraft } from "./editor";
 import { useTextGeneration, type TextRunReceipt } from "../text-generation/hooks";
 import { YourokuLeaveDialog, useYourokuNavigationGuard } from "./navigation-guard";
@@ -73,11 +73,11 @@ export function YourokuComposeForm({
   const terminal = generation.state.kind === "ready" && ["succeeded", "failed", "cancelled"].includes(generation.state.run.status) && generation.state.run.outcome !== null;
   const canGenerate = persistent.ready && generation.available && !generation.busy && (generation.state.kind === "idle" || terminal);
   const submission = generation.state.kind === "idle" || generation.state.kind === "ready" ? generation.state.submission : undefined;
-  const materials = useGeneratedMaterials({ grade, episode, priorRecord, ...draft });
+  const materials = useGeneratedMaterials({ grade, episode, priorRecord });
   const navigation = useYourokuNavigationGuard({
     locked: !persistent.navigationReady || recovering,
     canLeave: () => !recoveryBusy.current && persistent.canNavigate(),
-    hasUnsavedWork: persistent.dirty || materials.differFromSavedDraft(persistent.savedDraftRunId),
+    hasUnsavedWork: persistent.dirty || materials.differFromSavedDraft(persistent.savedDraftRunId) || !manualKeptInDraft(draft, persistent.savedDraft, YOUROKU_OUTPUT_FIELDS),
     selectedGardenId: gardenState.selectedGardenId,
     allowRunChange: persistent.allowRunChange,
     onSelectGarden,
@@ -102,14 +102,7 @@ export function YourokuComposeForm({
     const input = { ...yourokuInputToWire(parsed.value) };
     setStorageUnavailable(false);
     const options = { onAccepted: (receipt: TextRunReceipt<"youroku">) => {
-      const accepted = persistent.onAccepted(attempt, receipt);
-      if (accepted === null) return;
-      const manualInherited = accepted.keepEditing && accepted.fromTarget === null;
-      const previous = materials.previous;
-      materials.recordGeneratedFrom(receipt.target.runId, { grade, episode, priorRecord,
-        draft: manualValueInDraft(draft.draft, manualInherited, previous?.draft),
-        cautions: manualValueInDraft(draft.cautions, manualInherited, previous?.cautions),
-        revision_candidates: manualValueInDraft(draft.revision_candidates, manualInherited, previous?.revision_candidates) });
+      if (persistent.onAccepted(attempt, receipt) !== null) materials.recordGeneratedFrom(receipt.target.runId, { grade, episode, priorRecord });
     } };
     const submitted = generation.runId === null ? await generation.submit(input, options) : await generation.regenerate(input, options);
     persistent.settle(attempt, submitted);

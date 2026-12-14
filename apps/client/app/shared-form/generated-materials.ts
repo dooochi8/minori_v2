@@ -13,14 +13,13 @@ export function materialsDifferFromSavedDraft<T extends Materials>(current: T, g
   return generatedFrom === null || generatedFrom.runId !== savedDraftRunId || entries.some(([key, value]) => value !== generatedFrom.materials[key]);
 }
 
-export function manualValueInDraft(value: string, inherited: boolean, previouslyInDraft: string | undefined): string {
-  return inherited || value === previouslyInDraft ? value : "";
+export function manualKeptInDraft<K extends string>(manual: Readonly<Record<K, string>>, savedDraft: Readonly<Record<K, string>> | null, fields: readonly K[]): boolean {
+  return fields.every((field) => manual[field].length === 0 || savedDraft?.[field] === manual[field]);
 }
 
 export function useGeneratedMaterials<T extends Materials>(current: T) {
   const [generatedFrom, setGeneratedFrom] = useState<GeneratedFrom<T> | null>(null);
   return {
-    previous: generatedFrom?.materials ?? null,
     recordGeneratedFrom: (runId: string, materials: T) => setGeneratedFrom({ runId, materials }),
     differFromSavedDraft: (savedDraftRunId: string | null) => materialsDifferFromSavedDraft(current, generatedFrom, savedDraftRunId),
   };
