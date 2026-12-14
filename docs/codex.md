@@ -1,68 +1,9 @@
-# GPT-6 Astraで開発する
+# Codex（退役済み）
 
-minori_v2のCodex既定は `.codex/config.toml` の `gpt-6-astra` / `xhigh`。計画・実装・検証を同じ環境で完了することを標準にする。これは既存環境の推論量を維持する運用上の選択で、全タスクで最速・最適と評価した結果ではない。
+minori_v2 の開発で Codex（GPT-6 Astra）は使っていない。2026-12-02 に解約し、2026-12-13 に本人がこの方針を確認した。現在の開発は Claude Code で行い、入口は [poteto-mode](../.agents/skills/poteto-mode/SKILL.md)、手順は [スキルの組み合わせ](workflows.md) を読む。
 
-## 設定の使い方
+HIRANO-685 で、Codex 用のプロジェクト設定 `.codex/config.toml`（`gpt-6-astra` / `xhigh`）と、CLI・アプリでのモデルと推論量の選び方の説明を削除した。以前の内容は `git log -- docs/codex.md .codex/config.toml` で見られる。
 
-信頼済みプロジェクトではCodexが `.codex/config.toml` を読み込む。信頼状態や組織の管理設定によっては適用されない。CLIの明示指定やアプリで選択したモデル・推論設定がある場合はそちらを確認する。既存のチャットのモデルを、このファイルの追加だけで変更したとは扱わない。
+このファイルにあった「長い作業の再開」は、Codex に依存しない手順なので [workflows.md の長い作業の再開](workflows.md#長い作業の再開) へ移した。このファイルは退役の記録として残す。
 
-Astraの `low` / `medium` / `high` / `xhigh` / `max` の5段階に対応する。ECC由来の手順・スキル・完了条件は全段階で共通とし、ユーザーが明示した推論量を尊重する。既定の `xhigh` に戻すためだけの設定変更や再起動は行わない。
-
-プロジェクトディレクトリで、CLIのモデルと推論量を明示して起動する:
-
-| 推論量 | 起動コマンド |
-| --- | --- |
-| low | `codex -m gpt-6-astra -c 'model_reasoning_effort="low"'` |
-| medium | `codex -m gpt-6-astra -c 'model_reasoning_effort="medium"'` |
-| high | `codex -m gpt-6-astra -c 'model_reasoning_effort="high"'` |
-| xhigh | `codex -m gpt-6-astra -c 'model_reasoning_effort="xhigh"'` |
-| max | `codex -m gpt-6-astra -c 'model_reasoning_effort="max"'` |
-
-指定した推論量はその起動に適用され、リポジトリやグローバルの設定ファイルを書き換えない。明示指定がない場合は、信頼済みプロジェクトで `codex` を起動すると既定の `xhigh` を使う。
-
-[Codexの設定仕様](https://learn.chatgpt.com/docs/config-file/config-reference)では、プロジェクト内の `.codex/config.toml` に書いた `profile` / `profiles` は無視される。このリポジトリにはそれらを置かず、CLIの明示指定を使う。
-
-アプリではモデルをGPT-6 Astraにし、画面に表示される推論量から選ぶ。リポジトリの設定によってアプリの選択肢が増えるわけではない。選択肢がない場合は利用環境・アカウントの対応状況を確認する。Astraが使えない環境では、使えるモデルと要件を確認し、別モデルを黙って選ばない。
-
-モデル設定だけを同梱し、権限、承認、MCP、通知、hooks、グローバル設定は変更しない。Codexの認証・履歴・その他ローカルファイルはこのリポジトリへ持ち込まない。設定ファイル自体にも認証情報・個人の絶対パスを追記しない。
-
-これは開発支援用の設定であり、製品アプリのAIプロバイダ・モデル・採用技術や既存のPhase 0判定を変更するものではない。
-
-## 指示とスキル
-
-通常の開発は [poteto-mode](../.agents/skills/poteto-mode/SKILL.md) が必要なplaybookを選びます。pstackの固定モデル名より、現在のセッションとユーザー指定を優先します。[採用範囲](pstack-adoption.md) のskills-only構成であり、専用agent/hooksや全補助ランタイムは登録・導入していません。
-
-依頼には目的、対象、制約、完了条件を示す。AGENTS.mdは共通の境界、スキルはその作業で必要な手順を持つ。単純な修正でPRD・全体マップ・引継ぎを作る必要はない。
-
-- 新しい依存・連携・共通機能を足す時は `search-first`。
-- 振る舞いの変更・バグ再現には既存の `tdd` / `debug`。
-- 認証・入力・秘密情報等の境界を変える時は `security-review`。
-- 完了判断は `verify`。必要な検証が通ったら、同じ検査を繰り返さず成果を提示する。
-
-別モデルへの実装委譲や固定人数のエージェント起動は不要。委譲する時は依頼と実行環境の条件を確認し、所有ファイル・成果・依存関係を分ける。同じファイルへの書込を並列化しない。
-
-## 長い作業の再開
-
-中断・引継ぎ・コンテキスト整理が必要になったら、既存のIssueや実装メモへ次の事実だけ残す。通常の小さな修正で追加ファイルを作らない。
-
-```markdown
-目的・受入条件:
-Issue / branch / 作業ディレクトリ:
-変更したものと現在の差分:
-確定した判断・禁止事項:
-検証したコマンド・結果・対象リビジョン:
-未検証・失敗・保留の理由:
-次の一手・必要な入力:
-```
-
-再開時は記録と現在のGit状態・対象ファイルを照合する。作業中の出力や未検証の結果を完了と読み替えない。秘密情報や会話全体を保存せず、自動的な記憶の書換え、学習用送信、定時の強制圧縮は導入しない。
-
-## 根拠と検証の限界
-
-2026-09-27に確認したOpenAIの一次資料:
-
-- [GPT-6 Astra](https://developers.openai.com/api/docs/models/gpt-6-astra): モデルIDと推論設定。
-- [Codex設定リファレンス](https://learn.chatgpt.com/docs/config-file/config-reference): モデル・推論量・プロファイルの設定。
-- [Astra向けのスキルと指示の見直し](https://developers.openai.com/blog/rethinking-skills-and-prompts-for-gpt-6-astra): 短く正確な起動条件、必要な資料だけ読む構成、明確な作業範囲と完了条件。
-
-設定の構文・読込と複製試験は、モデルの実応答・アカウントでの利用可否・全スキルの自動発動を保証しない。実タスクの性能差を測る場合は、同じ受入条件の代表タスクで変更前後を別途比較する。
+ブランチ名の `codex/issue-N-slug` は形式の名前として残っている。Codex を使う意味ではない。過去の検証記録やレビュー記録にある Codex の記述は、当時の事実として残す。
