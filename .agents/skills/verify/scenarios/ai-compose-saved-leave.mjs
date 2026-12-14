@@ -35,10 +35,9 @@ const FEATURES = [
   },
 ];
 
-export default async function aiComposeSavedLeave({ page, run, step, login, account, options, expect }) {
+export default async function aiComposeSavedLeave({ page, run, step, login, seed, expect }) {
   expect(run.aiAvailable === true, "`launch --synthetic` か `launch --ai-env` で起動した run が必要");
-  const user = account(options.as);
-  expect(user.verified && user.garden, "seed-user --verified --garden <園名> で作った利用者が必要");
+  const user = await seed({ verified: true, garden: "検証もみじ園", role: "owner", name: "検証 離脱確認" });
   expect(await login(user) === 200, "ログインに失敗した");
   await page.getByText("ログイン中", { exact: true }).waitFor();
 
