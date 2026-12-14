@@ -36,7 +36,7 @@ if (mode === 'source') {
     dirty: execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }).trim(),
     node: process.version,
     swift: execFileSync('xcrun', ['swift', '--version'], { cwd: root, encoding: 'utf8',
-      env: { ...process.env, DEVELOPER_DIR: `${process.env.HOME}/Downloads/Xcode.app/Contents/Developer` } }).trim(),
+      env: { ...process.env, DEVELOPER_DIR: process.env.DEVELOPER_DIR ?? `${process.env.HOME}/Downloads/Xcode.app/Contents/Developer` } }).trim(),
     files: await Promise.all(sources.map(describe)),
   };
   await writeFile(path.join(output, 'source.json'), JSON.stringify(receipt, null, 2));

@@ -15,7 +15,7 @@ HIRANO-383は、固定のCloudflare仮URLでWeb・APIを検証するための開
 | Wrangler config | `apps/api/wrangler.dev.jsonc` |
 | Environment | `development` |
 | Worker | `minori-v2-dev` |
-| 固定URL | `https://minori-v2-dev.<account-subdomain>.workers.dev`（実際のサブドメインはCloudflareダッシュボードのWorkers設定か`wrangler deploy`の出力で確かめる。公開リポジトリには書かない） |
+| 固定URL | `https://minori-v2-dev.<account-subdomain>.workers.dev`（実際のサブドメインはCloudflareダッシュボードのWorkers設定か`wrangler deploy`の出力で確かめる。URLはWorker名とアカウント名から推測できるので、URLを伏せることを守りの前提にしない） |
 | D1 binding / 候補名 | `DB` / `minori-v2-dev` |
 | R2 binding / 候補名 | `FILES` / `minori-v2-dev-files` |
 | 必須Worker Secret | `AUTH_SECRET` |

@@ -45,6 +45,7 @@ Node HTTPS試験はブラウザjarとは別で、手動Cookieを送る。`sessio
 初期の直接`tsc -b`は生成済みCloudflare型がなく失敗した。標準`pnpm verify`のtypegenを使い、製品コードは変更しない。
 `run-04/report.json`は新規pageとmaskしたD1行の記録も含めて成功した。その版の独立2レビューで、GET200の観測を成功条件へ入れることと、動画終了失敗時にもfixtureを停止することの2点を指摘された。原本は保持し、両方を修正した。
 修正後の`run-05/report.json`も全実動作が成功した。実行コードのSHA-256はrunner `b1f47402b2ac32f73c7083ba1e325465f05f3dd5f1519daa2a2c803b1d58a676`、fixture `8e6364ca83261711c93bc152befab6d7da8a34de6b0aeba66bf347a39b18554b`、判定module `506d40b86436e8893758a14ecd03d00b674d273e22eb406c9f292a4a57361ac5`である。
+2026-12-14 JST（HIRANO-677）、公開リポジトリ化に合わせて runner の既定パス2行（Playwright と Chromium の場所）を端末のユーザー名から `$HOME` 起点へ一般化した。上の runner の SHA-256 は変更前（main e88ab1b 以前）の版のもので、`run-05` はその版で実行した。一般化後の runner の SHA-256 は `55a3e0daad9df2c23c798c401dd8d766989d0c3f86a1dd4963264e5eb06a5cde`。判定と処理は変えていない。
 新しい判定・cleanup単体試験4/4はGET401、403、500、欠落、Cookie欠落、Origin相違の誤合格と、終了処理の失敗を検出した。これは故障注入の単体試験であり、実ブラウザ動作の代替ではない。旧Node専用harnessは9/9成功したが、これも今回のbrowser成功とは別の試験である。
 `fault-video-01`は実ブラウザを終了した後の動画path取得失敗を注入し、意図したexit 1、`ok:false`、記録終了失敗を保存した。fixture停止は継続し、HTTPS server停止・Miniflare disposeと5990/5991の解放を確認した。これは注入した失敗を成功扱いせず保存できることの検査であり、自然障害の再現ではない。
 

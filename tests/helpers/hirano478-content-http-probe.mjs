@@ -28,7 +28,7 @@ const report = {
   outcome: "running",
   startedAt: new Date().toISOString(),
   source: {
-    readOnlyRepository: `${process.env.HOME}/.codex/worktrees/hirano-478-youroku-flow/minori_v2`,
+    readOnlyRepository: "~/.codex/worktrees/hirano-478-youroku-flow/minori_v2",
     authorInputSha: "ae2be01aaf9bdf6fc018a410b97032a656bd58f9",
     authorContractSha: "2ee17759bfd3067d7985f94784edc38deedd91b1",
     executionCheckout,
