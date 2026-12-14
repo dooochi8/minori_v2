@@ -1,3 +1,3 @@
 #!/usr/bin/env bash
-printf '%s\n' 'Linear開発運用は退役しました。docs/github.md と github-workflow を使い、native ghに --repo dooochi8/minori_v2 を指定してください。認証・通信は実行していません。' >&2
+printf '%s\n' 'scripts/linear は退役しました。実装イシューの読み書きは docs/linear.md に従い、Linear MCP または Linear 公式の手順を使ってください。認証・通信は実行していません。' >&2
 exit 64
