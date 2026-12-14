@@ -14,7 +14,7 @@ export type UsageFetchResult =
 const USAGE_RESPONSE_LIMITS = {
   maxBytes: USAGE_RESPONSE_MAX_BYTES,
   tooLargeError: "USAGE_RESPONSE_TOO_LARGE",
-  missingBodyError: "USAGE_RESPONSE_INVALID",
+  missingBodyError: "USAGE_RESPONSE_BODY_MISSING",
 };
 
 export async function fetchOrganizationUsage(

@@ -34,6 +34,9 @@
 | 2026-12-14 | HIRANO-680 | heuristic-guard-over-type | 未ログイン画面を出す条件を型で強制せず、名前と分岐の推論だけで守ったため、早期 return の後ろの画面を見逃した（thermos のレビュー） | 記録 |
 | 2026-12-14 | HIRANO-686 | ambient-env-default | test-floor の run() が引数の既定値で GITHUB_OUTPUT を読み、CI では「書き先がない」試験が通らず、check ジョブの出力ファイルも汚す形だった（Opus のレビュー） | 記録 |
 | 2026-12-14 | HIRANO-686 | mode-flag-scatter | shard の有無を run() の3か所で同じフラグとして分岐し、未読・skip の判定も judge から写していた（thermos のレビュー） | 記録 |
+| 2026-12-14 | #370 | vacuous-regression-test | content-length 超過の試験が本文を無限に返すため、事前判定を消しても読み取り側の上限で同じ取り消しが起き、試験が通った（Opus のレビュー） | 記録 |
+| 2026-12-14 | #370 | json-type-assertion | 書き換えた行で、読み取った JSON を `as { code?: unknown }` で object と決めつけていた（thermos と Opus のレビュー） | 記録 |
+| 2026-12-14 | #370 | presence-not-count-scan | getReader の検査がファイル単位の有無だけを見ており、例外のファイルに2つ目の読み取りを足しても通った（thermos と Opus のレビュー） | 記録 |
 
 ## 集計できていない範囲
 

@@ -8,7 +8,16 @@ export type UploadPhase = "checking" | "initializing" | "uploading" | "verifying
 export type UploadFailure = "invalid" | "unauthorized" | "forbidden" | "unavailable" | "expired" | "rejected" | "failed" | "aborted" | "busy";
 export type UploadResult = { readonly kind: "ready"; readonly fileId: string } | { readonly kind: UploadFailure };
 interface Grant { fileId: string; url: string; expiresAt: number }
-const RESPONSE_LIMITS = { maxBytes: 8192, tooLargeError: "INVALID_RESPONSE", missingBodyError: "INVALID_RESPONSE" };
+export const UPLOAD_RESPONSE_MAX_BYTES = 8192;
+const UPLOAD_RESPONSE_LIMITS = {
+  maxBytes: UPLOAD_RESPONSE_MAX_BYTES,
+  tooLargeError: "INVALID_RESPONSE",
+  missingBodyError: "INVALID_RESPONSE",
+};
+
+function responseField(value: unknown, key: string): unknown {
+  return typeof value === "object" && value !== null ? Reflect.get(value, key) : undefined;
+}
 
 
 export function pngSelectionError(file: File): string | null {
@@ -43,9 +52,9 @@ async function responseFailure(response: Response): Promise<UploadFailure | null
   if (response.status === 403) return "forbidden";
   if (response.status === 503) return "unavailable";
   if (response.status === 409) {
-    const value = await readBoundedJson(response, RESPONSE_LIMITS) as { code?: unknown };
-    if (value?.code === "UPLOAD_EXPIRED" || value?.code === "FILE_RETENTION_EXPIRED") return "expired";
-    if (value?.code === "FILE_REJECTED") return "rejected";
+    const code = responseField(await readBoundedJson(response, UPLOAD_RESPONSE_LIMITS), "code");
+    if (code === "UPLOAD_EXPIRED" || code === "FILE_RETENTION_EXPIRED") return "expired";
+    if (code === "FILE_REJECTED") return "rejected";
     return "failed";
   }
   return response.ok ? null : "failed";
@@ -101,7 +110,7 @@ export function createPngUpload(options: {
           const failure = await responseFailure(response);
           signal.throwIfAborted();
           if (failure) return { kind: failure };
-          grant = parseGrant(await readBoundedJson(response, RESPONSE_LIMITS), userId, organizationId, now());
+          grant = parseGrant(await readBoundedJson(response, UPLOAD_RESPONSE_LIMITS), userId, organizationId, now());
           signal.throwIfAborted();
           if (!grant) return { kind: "invalid" };
         }
@@ -129,9 +138,9 @@ export function createPngUpload(options: {
         const failure = await responseFailure(response);
         signal.throwIfAborted();
         if (failure) return { kind: failure };
-        const value = await readBoundedJson(response, RESPONSE_LIMITS) as { file_id?: unknown; status?: unknown };
+        const value = await readBoundedJson(response, UPLOAD_RESPONSE_LIMITS);
         signal.throwIfAborted();
-        if (value?.file_id !== grant.fileId || value?.status !== "ready") return { kind: "invalid" };
+        if (responseField(value, "file_id") !== grant.fileId || responseField(value, "status") !== "ready") return { kind: "invalid" };
         return { kind: "ready", fileId: grant.fileId };
       } catch {
         return { kind: signal.aborted ? "aborted" : "failed" };
