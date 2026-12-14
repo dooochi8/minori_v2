@@ -5,7 +5,7 @@ import { Link } from "react-router";
 import { AiResultMessage, RunStateSummary } from "../ai-results/components";
 import { ImageAvailabilityNotice } from "../image-generation/availability-notice";
 import { useImageGeneration } from "../image-generation/hooks";
-import { imageAvailabilityNote } from "../image-generation/model";
+import { imageGenerationGuide, imageGenerationSituation } from "../image-generation/copy";
 
 import { NURIE_AGES, NURIE_TEXT_MAX_LENGTH } from "@minori/contracts";
 
@@ -34,6 +34,7 @@ export function NurieComposeForm({
     ...(onUnauthorized ? { onUnauthorized } : {}) });
   const canRegenerate = generation.action === "regenerate";
   const needsRefresh = generation.state.kind === "failed" && generation.runId !== null;
+  const generationGuide = imageGenerationGuide("nurie", imageGenerationSituation({ busy: generation.busy, runCheck: needsRefresh, availability: generation.availability, canRegenerate }));
   const canGenerate = generation.availability === "available" && check.phase === "ready" &&
     !generation.busy && generation.action !== null;
   const navigation = useNurieNavigationGuard({
@@ -154,10 +155,10 @@ export function NurieComposeForm({
         <section className="nurie-compose-submit-card" aria-labelledby="nurie-generate-title">
           <div>
             <h2 id="nurie-generate-title">ぬりえの生成</h2>
-            <p id="nurie-generation-note">{generation.busy ? "生成結果を確認しています。重複して送信しないで、このままお待ちください。" : needsRefresh ? "下の「状態を再確認」で元の実行を確認してから、再生成してください。入力内容は保持しています。" : imageAvailabilityNote(generation.availability) ?? (canRegenerate ? "同じテーマや変更した内容で、別の画像を生成できます。再生成は新しい実行として記録されます。" : "入力と個人情報の確認後に実行できます。生成した画像の内容を必ず確認してください。")}</p>
+            <p id="nurie-generation-note">{generationGuide.note}</p>
           </div>
           <button className="nurie-compose-generate form-primary-button" type="submit" disabled={!canGenerate} aria-disabled={!canGenerate} aria-describedby="nurie-generation-note">
-            {generation.busy ? "生成しています…" : needsRefresh ? "状態の再確認が必要です" : generation.availability === "loading" || generation.availability === "retrying" ? "生成できるか確認中…" : generation.availability !== "available" ? "ぬりえを生成（準備中）" : canRegenerate ? "別のぬりえを生成" : "ぬりえを生成"}
+            {generationGuide.action}
           </button>
         </section>
       </form>

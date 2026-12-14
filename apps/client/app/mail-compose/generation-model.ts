@@ -77,6 +77,23 @@ export function mailGenerationNotice(observation: MailRunObservation): MailGener
   }
 }
 
+export type MailUnknownRecovery = "confirm" | "discard";
+
+export type MailNoticeAction =
+  | Readonly<{ kind: "retry_observation"; label: string }>
+  | Readonly<{ kind: "confirm_unknown" | "discard_unknown"; guide: string; label: string }>;
+
+const unknownRecoveryActions = {
+  confirm: { kind: "confirm_unknown", guide: "下のボタンで、同じ内容の依頼が受け付けられたかを確かめます。新しくは生成しません。", label: "同じ内容で受付を確認" },
+  discard: { kind: "discard_unknown", guide: "再読み込みなどで依頼の内容が消えたため、ここでは確かめられません。AI結果の一覧で確認してください。解除すると生成ボタンが使えますが、前の依頼と重なることがあります。", label: "重複の可能性を確認して受付不明を解除" },
+} as const satisfies Record<MailUnknownRecovery, MailNoticeAction>;
+
+export function mailNoticeAction(observation: MailRunObservation, unknownRecovery: MailUnknownRecovery | null): MailNoticeAction | null {
+  if (observation.kind === "observation_failed") return { kind: "retry_observation", label: "実行結果を再確認" };
+  if (observation.kind === "acceptance_unknown" && unknownRecovery !== null) return unknownRecoveryActions[unknownRecovery];
+  return null;
+}
+
 export const MAIL_RETRY_STORAGE_BLOCKED = "受付情報を消去できないため、再試行を停止しています。";
 
 const requestRejectionGuides: Readonly<Record<TextRequestRejection["reason"], Readonly<{ cause: string; next: string }>>> = {

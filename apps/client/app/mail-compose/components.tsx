@@ -14,6 +14,7 @@ import { attachMailSource, createMailManualEdit, editMailManualField, mailGenera
 import { PersistentTextEditor, useTextEditorTarget, type TextEditorState } from "../shared-form/persistent-editor";
 import { manualKeptInDraft, useGeneratedMaterials } from "../shared-form/generated-materials";
 import { mailEditorCanSwitch, mailEditorSeed, mailEditorNeedsSave, mailAcceptanceNavigation, reconcileMailAttempt, type MailGenerationAttempt } from "./editor-handoff";
+import { MailRequestRejection } from "./generation-notice";
 import { MailGenerationResult } from "./generation-result";
 
 import { useAiRunDetail, type AiRunPageError } from "../ai-results/hooks";
@@ -554,9 +555,7 @@ export function MailComposeForm({
         unknownRecovery={generation.unknownRecovery} recoveryPending={recoveryPending}
         onConfirmUnknown={() => { void confirmUnknown(); }} onDiscardUnknown={discardUnknown} />
       {submission?.kind === "quota_rejected" ? <p role="alert">利用枠を超えています。入力と現在の下書きは保持しています。{submission.retry === "explicit" ? "利用枠を確認した後、生成ボタンから明示的に再試行できます。" : MAIL_RETRY_STORAGE_BLOCKED}</p> : null}
-      {requestRejection !== null ? <section ref={rejectionRegion} tabIndex={-1} className="mail-compose-source mail-compose-source--notice mail-compose-source--error" role="alert">
-        <h2>{requestRejection.title}</h2><p>{requestRejection.message}</p>
-      </section> : null}
+      {requestRejection !== null ? <MailRequestRejection notice={requestRejection} noticeRef={rejectionRegion} /> : null}
       {submissionMessage ? <p role="alert">{submissionMessage}</p> : null}
 
       {editorNeedsSave && readyEditor !== null && !readyEditor.dirty ? <p role="status">編集を元に戻した場合は「版を保存」で確定してから、別の結果へ移動・再生成してください。</p> : null}

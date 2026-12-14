@@ -15,7 +15,7 @@
     "tests/invitation-ui.test.mjs": 15,
     "tests/mail-compose-ui.test.mjs": 41,
     "tests/mail-garden-choice.test.mjs": 2,
-    "tests/nurie-compose-ui.test.mjs": 30,
+    "tests/nurie-compose-ui.test.mjs": 28,
     "tests/offline-lifecycle.test.mjs": 5,
     "tests/persistent-text-editor.test.mjs": 6,
     "tests/plain-garden-choice.test.mjs": 2,

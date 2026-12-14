@@ -46,16 +46,6 @@ export function imageAvailability(features: FeatureAvailability, retrying: boole
   return features.available.has(featureId) ? "available" : "unavailable";
 }
 
-export function imageAvailabilityNote(availability: ImageAvailability): string | null {
-  switch (availability) {
-    case "available": return null;
-    case "unavailable": return "この機能はまだ公開されていないため、生成できません。入力と確認までは進められます。";
-    case "error": return "生成できるか確認できません。上の「利用状態を再確認」から確かめてください。";
-    case "loading":
-    case "retrying": return "生成できるか確認しています。";
-  }
-}
-
 export type ImageSubmission =
   | Readonly<{ kind: "accepted"; runId: string }>
   | Readonly<{ kind: "unknown" }>
