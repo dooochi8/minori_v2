@@ -5,22 +5,34 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import ts from "typescript";
 
 export const allowlistPath = "tests/source-assertions.allowlist.json";
-const clientSourceDirectory = "apps/client/app";
 
+const clientSourceDirectory = "apps/client/app";
+const clientSourcePath = new RegExp(`(^|[/:])${clientSourceDirectory.replaceAll("/", "\\/")}(/|$)`, "u");
+const stylesheetPath = /\.css$/u;
 const repositoryRoot = fileURLToPath(new URL("../", import.meta.url));
 const testRoots = ["tests", "apps", "packages"];
 const testFilePattern = /\.[cm]?[jt]s$/u;
+const typeScriptFilePattern = /\.[cm]?ts$/u;
 const skippedDirectories = new Set(["node_modules", "dist", "build", ".react-router", ".wrangler"]);
-const clientSourcePath = /(^|[/:])apps\/client\/app(\/|$)/u;
-const stylesheetPath = /\.css\b/u;
-const scriptPath = /\.[cm]?tsx?\b/u;
-const readCallees = new Set(["readFile", "readFileSync", "execFileSync", "execSync"]);
-const textAssertionCallees = new Set(["match", "doesNotMatch"]);
+const assertModules = new Set(["assert", "assert/strict", "node:assert", "node:assert/strict"]);
+const readCallees = new Set(["readFile", "readFileSync"]);
+const commandCallees = new Set(["execFileSync", "execSync"]);
+const pathJoinCallees = new Set(["join", "resolve"]);
+const textAssertions = new Set(["match", "doesNotMatch"]);
 const iterationMethods = new Set(["map", "flatMap", "filter", "forEach", "find", "some", "every", "reduce"]);
-const wrappingCalls = new Set(["all", "allSettled", "resolve", "entries", "values", "fromEntries", "from"]);
-const wrappingConstructors = new Set(["Set", "Map"]);
+const taintPreservingCalls = new Set(["all", "allSettled", "resolve", "entries", "values", "fromEntries", "from"]);
+const taintPreservingConstructors = new Set(["Set", "Map"]);
 const regexMethods = new Set(["test", "exec"]);
-const valueLimitPasses = 10;
+const passThroughExpressions = [
+  ts.isAwaitExpression,
+  ts.isParenthesizedExpression,
+  ts.isSpreadElement,
+  ts.isNonNullExpression,
+  ts.isAsExpression,
+  ts.isSatisfiesExpression,
+  ts.isPropertyAccessExpression,
+  ts.isElementAccessExpression,
+];
 
 function calleeName(expression) {
   if (ts.isIdentifier(expression)) return expression.text;
@@ -33,9 +45,8 @@ function walk(node, visit) {
   ts.forEachChild(node, (child) => walk(child, visit));
 }
 
-function some(node, predicate) {
-  if (predicate(node)) return true;
-  return ts.forEachChild(node, (child) => some(child, predicate)) === true;
+function isFunctionLike(node) {
+  return ts.isArrowFunction(node) || ts.isFunctionExpression(node) || ts.isFunctionDeclaration(node);
 }
 
 function bindingIdentifiers(name) {
@@ -50,76 +61,120 @@ function symbolOf(checker, identifier) {
   return checker.getSymbolAtLocation(identifier);
 }
 
-function normalizePath(text) {
+function stripRelativeSegments(text) {
   return text.split("/").filter((segment) => segment !== "" && segment !== "." && segment !== "..").join("/");
 }
 
-function pathText(node, context) {
+function joinHints(nodes, context) {
+  return nodes.map((node) => pathHint(node, context)).filter((hint) => hint !== "").join("/");
+}
+
+function filterSuffix(call) {
+  const [predicate] = call.arguments;
+  if (predicate === undefined || !isFunctionLike(predicate) || !ts.isCallExpression(predicate.body)) return "";
+  const { body } = predicate;
+  return calleeName(body.expression) === "endsWith" && body.arguments.length === 1 && ts.isStringLiteral(body.arguments[0])
+    ? `/*${body.arguments[0].text}`
+    : "";
+}
+
+function pathHint(node, context) {
   if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;
   if (ts.isTemplateExpression(node)) {
-    return node.head.text + node.templateSpans.map((span) => pathText(span.expression, context) + span.literal.text).join("");
+    return node.head.text + node.templateSpans.map((span) => pathHint(span.expression, context) + span.literal.text).join("");
   }
-  if (ts.isIdentifier(node)) return context.values.get(symbolOf(context.checker, node)) ?? "";
+  if (ts.isIdentifier(node)) return context.pathHints.get(symbolOf(context.checker, node)) ?? "";
+  if (ts.isAwaitExpression(node) || ts.isParenthesizedExpression(node)) return pathHint(node.expression, context);
+  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+    return pathHint(node.left, context) + pathHint(node.right, context);
+  }
+  if (ts.isArrayLiteralExpression(node)) return joinHints([...node.elements], context);
   if (ts.isNewExpression(node) && calleeName(node.expression) === "URL" && node.arguments?.length === 2) {
-    return `${pathText(node.arguments[1], context)}/${pathText(node.arguments[0], context)}`;
+    return joinHints([node.arguments[1], node.arguments[0]], context);
   }
-  const parts = [];
-  ts.forEachChild(node, (child) => {
-    const text = pathText(child, context);
-    if (text !== "") parts.push(text);
-  });
-  return parts.join("/");
-}
-
-function joinedPath(nodes, context) {
-  return normalizePath(nodes.map((node) => pathText(node, context)).join("/"));
-}
-
-function isStylesheet(text) {
-  return stylesheetPath.test(text) && !scriptPath.test(text);
-}
-
-function namesClientCode(nodes, context) {
-  const text = joinedPath(nodes, context);
-  return clientSourcePath.test(text) && !isStylesheet(text);
-}
-
-function isClientRead(node, context) {
-  if (!ts.isCallExpression(node)) return false;
+  if (!ts.isCallExpression(node)) return "";
   const name = calleeName(node.expression);
-  if (name !== null && readCallees.has(name)) return node.arguments.length > 0 && namesClientCode([...node.arguments], context);
-  return ts.isIdentifier(node.expression) && context.readers.has(symbolOf(context.checker, node.expression))
-    && !isStylesheet(joinedPath([...node.arguments], context));
+  if (pathJoinCallees.has(name)) return joinHints([...node.arguments], context);
+  if (name === "readdir" && node.arguments.length > 0) return pathHint(node.arguments[0], context);
+  if (name === "filter" && ts.isPropertyAccessExpression(node.expression)) {
+    return pathHint(node.expression.expression, context) + filterSuffix(node);
+  }
+  return "";
 }
 
-function containsClientRead(node, context) {
-  return some(node, (child) => isClientRead(child, context));
+function readTarget(node, context) {
+  if (!ts.isCallExpression(node) || node.arguments.length === 0) return null;
+  const name = calleeName(node.expression);
+  if (readCallees.has(name)) return stripRelativeSegments(pathHint(node.arguments[0], context));
+  if (commandCallees.has(name)) return stripRelativeSegments(joinHints([...node.arguments], context));
+  return null;
+}
+
+function isDirectClientRead(node, context) {
+  const target = readTarget(node, context);
+  return target !== null && clientSourcePath.test(target) && !stylesheetPath.test(target);
+}
+
+function isReaderCall(node, context) {
+  if (!ts.isCallExpression(node)) return false;
+  const { expression } = node;
+  const isReader = ts.isIdentifier(expression)
+    ? context.readers.has(symbolOf(context.checker, expression))
+    : ts.isPropertyAccessExpression(expression) && ts.isIdentifier(expression.expression)
+      && (context.namespaceReaders.get(symbolOf(context.checker, expression.expression))?.has(expression.name.text) ?? false);
+  return isReader && !stylesheetPath.test(stripRelativeSegments(joinHints([...node.arguments], context)));
+}
+
+function returnedExpressions(fn) {
+  if (!fn.body) return [];
+  if (!ts.isBlock(fn.body)) return [fn.body];
+  const returned = [];
+  const visit = (node) => {
+    if (ts.isReturnStatement(node) && node.expression) returned.push(node.expression);
+    if (!isFunctionLike(node)) ts.forEachChild(node, visit);
+  };
+  ts.forEachChild(fn.body, visit);
+  return returned;
+}
+
+function parameterSymbols(fn, checker) {
+  return new Set(fn.parameters.flatMap((parameter) => bindingIdentifiers(parameter.name)).map((identifier) => checker.getSymbolAtLocation(identifier)));
+}
+
+function returnsSource(fn, context) {
+  const ownParameters = parameterSymbols(fn, context.checker);
+  const sources = new Set([...context.sources].filter((symbol) => !ownParameters.has(symbol)));
+  return returnedExpressions(fn).some((expression) => isTainted(expression, { ...context, sources }));
+}
+
+function isTaintedCall(node, context) {
+  if (isDirectClientRead(node, context) || isReaderCall(node, context)) return true;
+  const name = calleeName(node.expression);
+  const { arguments: args } = node;
+  if (ts.isPropertyAccessExpression(node.expression)) {
+    if (isTainted(node.expression.expression, context)) return true;
+    if (regexMethods.has(name) && args.some((argument) => isTainted(argument, context))) return true;
+    if (iterationMethods.has(name) && args.some((argument) => isFunctionLike(argument) && returnsSource(argument, context))) return true;
+  }
+  return taintPreservingCalls.has(name) && args.some((argument) => isTainted(argument, context));
 }
 
 function isTainted(node, context) {
   if (ts.isIdentifier(node)) return context.sources.has(symbolOf(context.checker, node));
-  if (ts.isAwaitExpression(node) || ts.isParenthesizedExpression(node) || ts.isSpreadElement(node) || ts.isNonNullExpression(node)
-    || ts.isAsExpression(node) || ts.isSatisfiesExpression(node)) {
-    return isTainted(node.expression, context);
-  }
-  if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) return isTainted(node.expression, context);
+  if (passThroughExpressions.some((guard) => guard(node))) return isTainted(node.expression, context);
+  if (ts.isPrefixUnaryExpression(node)) return isTainted(node.operand, context);
   if (ts.isTemplateExpression(node)) return node.templateSpans.some((span) => isTainted(span.expression, context));
   if (ts.isBinaryExpression(node)) return isTainted(node.left, context) || isTainted(node.right, context);
   if (ts.isConditionalExpression(node)) return isTainted(node.whenTrue, context) || isTainted(node.whenFalse, context);
-  if (ts.isPrefixUnaryExpression(node)) return isTainted(node.operand, context);
   if (ts.isArrayLiteralExpression(node)) return node.elements.some((element) => isTainted(element, context));
+  if (ts.isObjectLiteralExpression(node)) {
+    return node.properties.some((property) => (ts.isPropertyAssignment(property) && isTainted(property.initializer, context))
+      || (ts.isShorthandPropertyAssignment(property) && isTainted(property.name, context)));
+  }
   if (ts.isNewExpression(node)) {
-    return wrappingConstructors.has(calleeName(node.expression)) && (node.arguments ?? []).some((argument) => isTainted(argument, context));
+    return taintPreservingConstructors.has(calleeName(node.expression)) && (node.arguments ?? []).some((argument) => isTainted(argument, context));
   }
-  if (!ts.isCallExpression(node)) return false;
-  if (isClientRead(node, context)) return true;
-  const name = calleeName(node.expression);
-  if (ts.isPropertyAccessExpression(node.expression)) {
-    if (isTainted(node.expression.expression, context)) return true;
-    if (regexMethods.has(name) && node.arguments.some((argument) => isTainted(argument, context))) return true;
-    if (iterationMethods.has(name) && node.arguments.some((argument) => (ts.isArrowFunction(argument) || ts.isFunctionExpression(argument)) && containsClientRead(argument.body, context))) return true;
-  }
-  return wrappingCalls.has(name) && node.arguments.some((argument) => isTainted(argument, context));
+  return ts.isCallExpression(node) && isTaintedCall(node, context);
 }
 
 function arrayElements(expression) {
@@ -132,23 +187,43 @@ function arrayElements(expression) {
 
 function pairedBindings(name, initializer) {
   const elements = ts.isArrayBindingPattern(name) ? arrayElements(initializer) : null;
-  if (elements === null) return [[name, initializer]];
+  if (elements === null) return [{ name, initializer, carriesPath: true }];
   return name.elements.flatMap((element, index) => (
-    ts.isOmittedExpression(element) || element.dotDotDotToken || index >= elements.length ? [] : [[element.name, elements[index]]]
+    ts.isOmittedExpression(element) || element.dotDotDotToken || index >= elements.length
+      ? []
+      : [{ name: element.name, initializer: elements[index], carriesPath: true }]
   ));
 }
 
-function functionNameIdentifier(node) {
-  if (ts.isFunctionDeclaration(node) && node.name) return node.name;
-  if ((ts.isArrowFunction(node) || ts.isFunctionExpression(node))
-    && ts.isVariableDeclaration(node.parent) && ts.isIdentifier(node.parent.name)) return node.parent.name;
-  return null;
+function declaredFunction(identifier, checker) {
+  const declaration = symbolOf(checker, identifier)?.valueDeclaration;
+  if (declaration === undefined) return null;
+  if (ts.isFunctionDeclaration(declaration)) return declaration;
+  return ts.isVariableDeclaration(declaration) && declaration.initializer && isFunctionLike(declaration.initializer) ? declaration.initializer : null;
 }
 
-function isExported(node) {
-  const statement = ts.isFunctionDeclaration(node) ? node : node.parent?.parent?.parent;
-  return statement !== undefined && ts.canHaveModifiers(statement)
-    && (ts.getModifiers(statement) ?? []).some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword);
+function isAssignment(node) {
+  return ts.isBinaryExpression(node) && ts.isIdentifier(node.left)
+    && node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && node.operatorToken.kind <= ts.SyntaxKind.LastAssignment;
+}
+
+function bindingsOf(node, checker) {
+  if (ts.isVariableDeclaration(node) && node.initializer) return pairedBindings(node.name, node.initializer);
+  if (isAssignment(node)) return [{ name: node.left, initializer: node.right, carriesPath: true }];
+  if (ts.isForOfStatement(node) && ts.isVariableDeclarationList(node.initializer)) {
+    return node.initializer.declarations.map((declaration) => ({ name: declaration.name, initializer: node.expression, carriesPath: true }));
+  }
+  if (!ts.isCallExpression(node)) return [];
+  if (ts.isPropertyAccessExpression(node.expression) && iterationMethods.has(node.expression.name.text)) {
+    return node.arguments.filter(isFunctionLike).flatMap((argument) => argument.parameters.map((parameter) => (
+      { name: parameter.name, initializer: node.expression.expression, carriesPath: true }
+    )));
+  }
+  const fn = ts.isIdentifier(node.expression) ? declaredFunction(node.expression, checker) : null;
+  if (fn === null) return [];
+  return fn.parameters.flatMap((parameter, index) => (
+    index < node.arguments.length ? [{ name: parameter.name, initializer: node.arguments[index], carriesPath: false }] : []
+  ));
 }
 
 function addSymbols(target, identifiers, checker) {
@@ -163,70 +238,71 @@ function addSymbols(target, identifiers, checker) {
   return grew;
 }
 
-function setValues(context, identifiers, value) {
+function addPathHints(context, identifiers, hint) {
   let grew = false;
-  if (value === "") return grew;
+  if (hint === "") return grew;
   for (const identifier of identifiers) {
     const symbol = context.checker.getSymbolAtLocation(identifier);
-    if (symbol !== undefined && context.values.get(symbol) !== value) {
-      context.values.set(symbol, value);
+    if (symbol !== undefined && !context.pathHints.has(symbol)) {
+      context.pathHints.set(symbol, hint);
       grew = true;
     }
   }
   return grew;
 }
 
-function bindingsOf(node) {
-  if (ts.isVariableDeclaration(node) && node.initializer) return pairedBindings(node.name, node.initializer);
-  if (ts.isForOfStatement(node) && ts.isVariableDeclarationList(node.initializer)) {
-    return node.initializer.declarations.map((declaration) => [declaration.name, node.expression]);
-  }
-  if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && iterationMethods.has(node.expression.name.text)) {
-    return node.arguments
-      .filter((argument) => ts.isArrowFunction(argument) || ts.isFunctionExpression(argument))
-      .flatMap((argument) => argument.parameters.map((parameter) => [parameter.name, node.expression.expression]));
-  }
-  return [];
-}
-
-function propagateValues(context) {
+function propagatePathHints(context) {
   let grew = false;
   walk(context.sourceFile, (node) => {
-    for (const [name, initializer] of bindingsOf(node)) grew = setValues(context, bindingIdentifiers(name), pathText(initializer, context)) || grew;
+    for (const { name, initializer, carriesPath } of bindingsOf(node, context.checker)) {
+      if (carriesPath) grew = addPathHints(context, bindingIdentifiers(name), pathHint(initializer, context)) || grew;
+    }
   });
   return grew;
+}
+
+function functionNameIdentifier(node) {
+  if (ts.isFunctionDeclaration(node) && node.name) return node.name;
+  if ((ts.isArrowFunction(node) || ts.isFunctionExpression(node))
+    && ts.isVariableDeclaration(node.parent) && ts.isIdentifier(node.parent.name)) return node.parent.name;
+  return null;
 }
 
 function propagateTaint(context) {
   const { checker } = context;
   let grew = false;
   walk(context.sourceFile, (node) => {
-    for (const [name, initializer] of bindingsOf(node)) {
+    for (const { name, initializer } of bindingsOf(node, checker)) {
       if (isTainted(initializer, context)) grew = addSymbols(context.sources, bindingIdentifiers(name), checker) || grew;
     }
-    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isIdentifier(node.left)
-      && isTainted(node.right, context)) {
-      grew = addSymbols(context.sources, [node.left], checker) || grew;
-    }
     const name = functionNameIdentifier(node);
-    if (name !== null && node.body && containsClientRead(node.body, context)) grew = addSymbols(context.readers, [name], checker) || grew;
+    if (name !== null && returnsSource(node, context)) grew = addSymbols(context.readers, [name], checker) || grew;
   });
   return grew;
 }
 
-function importedReaders(context, resolveExportedReaders) {
+function addImports(context, resolveExportedReaders) {
   for (const statement of context.sourceFile.statements) {
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
-    const bindings = statement.importClause?.namedBindings;
-    if (!bindings || !ts.isNamedImports(bindings)) continue;
-    const exported = resolveExportedReaders(statement.moduleSpecifier.text);
-    const locals = bindings.elements.filter((element) => exported.has((element.propertyName ?? element.name).text)).map((element) => element.name);
-    addSymbols(context.readers, locals, context.checker);
+    const specifier = statement.moduleSpecifier.text;
+    const clause = statement.importClause;
+    if (!clause) continue;
+    const named = clause.namedBindings && ts.isNamedImports(clause.namedBindings) ? clause.namedBindings.elements : [];
+    const namespace = clause.namedBindings && ts.isNamespaceImport(clause.namedBindings) ? clause.namedBindings.name : null;
+    if (assertModules.has(specifier)) {
+      for (const identifier of [clause.name, namespace].filter(Boolean)) context.assertNames.set(symbolOf(context.checker, identifier), null);
+      for (const element of named) context.assertNames.set(symbolOf(context.checker, element.name), (element.propertyName ?? element.name).text);
+      continue;
+    }
+    const exported = resolveExportedReaders(specifier);
+    if (exported.size === 0) continue;
+    addSymbols(context.readers, named.filter((element) => exported.has((element.propertyName ?? element.name).text)).map((element) => element.name), context.checker);
+    if (namespace !== null) context.namespaceReaders.set(symbolOf(context.checker, namespace), exported);
   }
 }
 
-function analyze(text, fileName, resolveExportedReaders) {
-  const sourceFile = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true, fileName.endsWith("ts") ? ts.ScriptKind.TS : ts.ScriptKind.JS);
+function singleFileChecker(sourceFile) {
+  const fileName = sourceFile.fileName;
   const host = {
     fileExists: (name) => name === fileName,
     getCanonicalFileName: (name) => name,
@@ -238,23 +314,48 @@ function analyze(text, fileName, resolveExportedReaders) {
     useCaseSensitiveFileNames: () => true,
     writeFile: () => undefined,
   };
-  const program = ts.createProgram({ rootNames: [fileName], options: { allowJs: true, noLib: true, noResolve: true, types: [] }, host });
-  const context = { sourceFile, checker: program.getTypeChecker(), values: new Map(), sources: new Set(), readers: new Set() };
-  importedReaders(context, resolveExportedReaders);
-  for (let pass = 0; pass < valueLimitPasses && propagateValues(context); pass += 1);
+  return ts.createProgram({ rootNames: [fileName], options: { allowJs: true, noLib: true, noResolve: true, types: [] }, host }).getTypeChecker();
+}
+
+function analyze(text, fileName, resolveExportedReaders) {
+  const scriptKind = typeScriptFilePattern.test(fileName) ? ts.ScriptKind.TS : ts.ScriptKind.JS;
+  const sourceFile = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true, scriptKind);
+  const context = {
+    sourceFile,
+    checker: singleFileChecker(sourceFile),
+    pathHints: new Map(),
+    sources: new Set(),
+    readers: new Set(),
+    namespaceReaders: new Map(),
+    assertNames: new Map(),
+  };
+  addImports(context, resolveExportedReaders);
+  while (propagatePathHints(context));
   while (propagateTaint(context));
   return context;
 }
 
-function isAssertion(callee) {
-  if (ts.isIdentifier(callee)) return callee.text === "assert" || textAssertionCallees.has(callee.text) || callee.text === "ok";
-  return ts.isPropertyAccessExpression(callee) && ts.isIdentifier(callee.expression) && callee.expression.text === "assert";
+function assertionMethod(callee, context) {
+  if (ts.isIdentifier(callee)) {
+    const symbol = symbolOf(context.checker, callee);
+    if (!context.assertNames.has(symbol)) return null;
+    return context.assertNames.get(symbol) ?? "ok";
+  }
+  if (!ts.isPropertyAccessExpression(callee)) return null;
+  const receiver = callee.expression;
+  const isAssertReceiver = ts.isIdentifier(receiver)
+    ? context.assertNames.has(symbolOf(context.checker, receiver))
+    : ts.isPropertyAccessExpression(receiver) && receiver.name.text === "assert";
+  return isAssertReceiver ? callee.name.text : null;
 }
 
 function inspectsSourceText(node, context) {
-  if (!ts.isCallExpression(node) || node.arguments.length === 0 || !isAssertion(node.expression)) return false;
-  if (textAssertionCallees.has(calleeName(node.expression))) return isTainted(node.arguments[0], context);
-  return node.arguments.slice(0, 2).some((argument) => isTainted(argument, context));
+  if (!ts.isCallExpression(node) || node.arguments.length === 0) return false;
+  const method = assertionMethod(node.expression, context);
+  if (method === null) return false;
+  if (textAssertions.has(method)) return isTainted(node.arguments[0], context);
+  const comparedArguments = node.arguments.slice(0, 2);
+  return comparedArguments.some((argument) => isTainted(argument, context));
 }
 
 const noImportedReaders = () => new Set();
@@ -270,11 +371,14 @@ export function sourceAssertionLines(text, { fileName = "test.mjs", resolveExpor
 
 export function exportedReaders(text, { fileName = "helper.mjs", resolveExportedReaders = noImportedReaders } = {}) {
   const context = analyze(text, fileName, resolveExportedReaders);
+  const moduleSymbol = context.checker.getSymbolAtLocation(context.sourceFile);
+  if (moduleSymbol === undefined) return new Set();
+  const readerDeclarations = new Set([...context.readers].flatMap((symbol) => symbol.declarations ?? []));
   const names = new Set();
-  walk(context.sourceFile, (node) => {
-    const name = functionNameIdentifier(node);
-    if (name !== null && isExported(node) && context.readers.has(context.checker.getSymbolAtLocation(name))) names.add(name.text);
-  });
+  for (const exported of context.checker.getExportsOfModule(moduleSymbol)) {
+    const target = exported.flags & ts.SymbolFlags.Alias ? context.checker.getAliasedSymbol(exported) : exported;
+    if ((target.declarations ?? []).some((declaration) => readerDeclarations.has(declaration))) names.add(exported.name);
+  }
   return names;
 }
 
@@ -288,19 +392,23 @@ async function testFiles(directory) {
   return nested.flat();
 }
 
-export async function collectSourceAssertions() {
+async function collectSourceAssertions() {
   const files = (await Promise.all(testRoots.map((root) => testFiles(root)))).flat().sort();
   const texts = new Map(await Promise.all(files.map(async (file) => [file, await readFile(path.join(repositoryRoot, file), "utf8")])));
-  const readerCache = new Map();
-  const resolverFor = (file) => (specifier) => {
-    const target = specifier.startsWith(".") ? path.posix.join(path.posix.dirname(file), specifier) : null;
-    if (target === null || !texts.has(target)) return new Set();
-    if (!readerCache.has(target)) {
-      readerCache.set(target, new Set());
-      readerCache.set(target, exportedReaders(texts.get(target), { fileName: target, resolveExportedReaders: resolverFor(target) }));
+  const exportedReadersByFile = new Map();
+  const resolving = new Set();
+  const exportedReadersOf = (file) => {
+    if (resolving.has(file) || !texts.has(file)) return new Set();
+    if (!exportedReadersByFile.has(file)) {
+      resolving.add(file);
+      exportedReadersByFile.set(file, exportedReaders(texts.get(file), { fileName: file, resolveExportedReaders: resolverFor(file) }));
+      resolving.delete(file);
     }
-    return readerCache.get(target);
+    return exportedReadersByFile.get(file);
   };
+  const resolverFor = (file) => (specifier) => (
+    specifier.startsWith(".") ? exportedReadersOf(path.posix.join(path.posix.dirname(file), specifier)) : new Set()
+  );
   const found = new Map();
   for (const [file, text] of texts) {
     const lines = sourceAssertionLines(text, { fileName: file, resolveExportedReaders: resolverFor(file) });
@@ -348,16 +456,21 @@ export function loweredAllowlist({ found, limits }) {
   return { files };
 }
 
-export async function readAllowlistValue() {
+async function readAllowlistValue() {
   return JSON.parse(await readFile(path.join(repositoryRoot, allowlistPath), "utf8"));
 }
 
-async function main(argv) {
+export async function checkRepository() {
   const [found, value] = await Promise.all([collectSourceAssertions(), readAllowlistValue()]);
   const { limits, problems: shapeProblems } = parseAllowlist(value);
   const { problems, lowerable } = compareCounts({ found, limits });
-  for (const problem of [...shapeProblems, ...problems]) console.error(problem);
-  if (shapeProblems.length > 0 || problems.length > 0) return 1;
+  return { found, limits, problems: [...shapeProblems, ...problems], lowerable };
+}
+
+async function main(argv) {
+  const { found, limits, problems, lowerable } = await checkRepository();
+  for (const problem of problems) console.error(problem);
+  if (problems.length > 0) return 1;
   if (argv.includes("--write")) {
     await writeFile(path.join(repositoryRoot, allowlistPath), `${JSON.stringify(loweredAllowlist({ found, limits }), null, 2)}\n`);
     console.log(`${allowlistPath} の上限を今の件数まで下げた。上げることはしない`);

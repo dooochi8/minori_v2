@@ -13,7 +13,7 @@
     "tests/image-garden-choice.test.mjs": 2,
     "tests/invitation-link.test.mjs": 15,
     "tests/invitation-ui.test.mjs": 15,
-    "tests/mail-compose-ui.test.mjs": 39,
+    "tests/mail-compose-ui.test.mjs": 41,
     "tests/mail-garden-choice.test.mjs": 2,
     "tests/nurie-compose-ui.test.mjs": 31,
     "tests/offline-lifecycle.test.mjs": 5,
