@@ -4,8 +4,9 @@ import test from "node:test";
 import { MAIL_REPLY_FIXTURES } from "../packages/contracts/dist/index.js";
 import {
   attachMailSource, createMailManualEdit, editMailManualField,
-  mailGenerationNotice, mailRunLocation, mailSubmissionChangesNotice, mailSourceLocation, observeMailRun, rememberMailArtifact, selectMailGarden, mailResultScopeInvalid,
+  mailGenerationNotice, mailRequestRejectionNotice, mailRunLocation, mailSubmissionChangesNotice, mailSourceLocation, observeMailRun, rememberMailArtifact, selectMailGarden, mailResultScopeInvalid,
 } from "../apps/client/dist/types/app/mail-compose/generation-model.js";
+import { classifyTextSubmissionFailure } from "../apps/client/dist/types/app/text-generation/hooks.js";
 import { mailNavigationClearsResult, mailNavigationDiscardsInput } from "../apps/client/dist/types/app/mail-compose/model.js";
 
 const original = MAIL_REPLY_FIXTURES[0].draft;
@@ -175,4 +176,36 @@ test("生成の依頼が送信前に止まったときだけ、通知は変わ�
   assert.equal(mailSubmissionChangesNotice({ kind: "accepted", receipt: {} }), true);
   assert.equal(mailSubmissionChangesNotice({ kind: "quota_rejected", reason: "quota_exceeded", retry: "explicit" }), false);
   assert.equal(mailSubmissionChangesNotice({ kind: "superseded" }), false);
+  assert.equal(mailSubmissionChangesNotice({ kind: "request_rejected", reason: "invalid", retry: "explicit" }), false);
+});
+
+test("生成の依頼が受付されなかったときは、閲覧の失敗・受付不明と別の見出しで、生成していないことと次の操作を伝える", () => {
+  const viewing = mailGenerationNotice({ kind: "error", reason: "invalid" });
+  const unknown = mailGenerationNotice({ kind: "acceptance_unknown", runId: null });
+  for (const reason of ["invalid", "conflict", "not_found", "unavailable"]) {
+    const notice = mailRequestRejectionNotice({ kind: "request_rejected", reason, retry: "explicit" });
+    assert.equal(notice.title, "生成の依頼は受け付けられませんでした", reason);
+    assert.notEqual(notice.title, viewing.title, reason);
+    assert.notEqual(notice.title, unknown.title, reason);
+    assert.match(notice.message, /生成していません/u, reason);
+    assert.match(notice.message, /入力はそのまま残っています/u, reason);
+    assert.match(notice.message, /もう一度生成/u, reason);
+    assert.doesNotMatch(notice.message, /表示できません|二重/u, reason);
+  }
+  const blocked = mailRequestRejectionNotice({ kind: "request_rejected", reason: "invalid", retry: "storage_blocked" });
+  assert.match(blocked.message, /生成していません/u);
+  assert.doesNotMatch(blocked.message, /もう一度生成/u);
+  assert.match(blocked.message, /再試行を停止/u);
+});
+
+test("受付されなかった失敗だけを入力を保つ通知にし、受付不明・権限の失敗・受付の再確認・他画面の既定は変えない", () => {
+  const classify = (reason, overrides = {}) => classifyTextSubmissionFailure({ reason, mutationMayHaveCommitted: false, delivery: "first", handling: "keep_input", ...overrides });
+  for (const reason of ["invalid", "conflict", "not_found", "unavailable"]) {
+    assert.deepEqual(classify(reason), { kind: "request_rejected", reason }, reason);
+    assert.deepEqual(classify(reason, { delivery: "confirmation" }), { kind: "error", reason }, `${reason}: 受付不明の再確認では再送を開かない`);
+    assert.deepEqual(classify(reason, { handling: "error" }), { kind: "error", reason }, `${reason}: 既定の画面は従来どおり`);
+    assert.deepEqual(classify(reason, { mutationMayHaveCommitted: true }), { kind: "acceptance_unknown" }, `${reason}: 受付済みの可能性があれば受付不明`);
+  }
+  for (const reason of ["unauthorized", "forbidden"]) assert.deepEqual(classify(reason), { kind: "error", reason }, reason);
+  for (const delivery of ["first", "confirmation"]) assert.deepEqual(classify("unknown", { delivery }), { kind: "acceptance_unknown" }, delivery);
 });

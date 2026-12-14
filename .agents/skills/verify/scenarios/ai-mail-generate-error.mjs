@@ -11,11 +11,12 @@ export default async function aiMailGenerateError({ page, run, step, login, acco
   await page.getByText("ログイン中", { exact: true }).waitFor();
 
   const posts = [];
-  let acceptance = "fail-run";
+  let acceptance = "rejected";
   await page.route(/\/api\/v1\/(organizations\/[^/]+\/ai-runs|ai-runs\/[^/]+\/regenerations)$/u, (route) => {
     if (route.request().method() !== "POST") return route.continue();
     posts.push(acceptance);
     if (acceptance === "fail-run") return route.continue();
+    if (acceptance === "rejected") return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ code: "INVALID_FEATURE_INPUT", message: "検証用の受付拒否" }) });
     return route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ code: "INTERNAL", message: "検証用の失敗" }) });
   });
   await page.route(/\/api\/v1\/ai-runs\/[^/]+$/u, async (route) => {
@@ -46,11 +47,27 @@ export default async function aiMailGenerateError({ page, run, step, login, acco
     return notice;
   }
 
+  async function expectRejected(button) {
+    const rejected = await generateUntilNotice(button, "生成の依頼は受け付けられませんでした");
+    const text = await rejected.textContent();
+    expect(text.includes("生成していません") && !/表示できません|二重/u.test(text), `受付拒否は閲覧の失敗や受付不明と別の文言のはず: ${text}`);
+    expect(await page.getByRole("button", { name: button, exact: true }).isEnabled(), "受付されなかったあとは、もう一度生成できるはず");
+    expect(await page.getByLabel("受信したメール").inputValue() === fixture.originalEmail && await page.getByLabel("返信で伝える要点").inputValue() === fixture.replyPoints, "受付されなかったあとも入力は残るはず");
+  }
+
+  await expectRejected("返信文面を生成");
+  await step("mail › 生成のPOSTが400 → 受付されなかった通知が画面内に出て、入力を保ったまま生成できる", { screen: "mail" });
+
+  acceptance = "fail-run";
   const failed = await generateUntilNotice("返信文面を生成", "返信文面を作成できませんでした");
   const failedText = await failed.textContent();
   expect(!/受付|二重/u.test(failedText) && failedText.includes("もう一度生成"), `処理の失敗には再生成の案内だけを出すはず: ${failedText}`);
   expect(await page.getByRole("button", { name: "返信文面を再生成", exact: true }).isEnabled(), "処理が失敗したあとは、もう一度生成できるはず");
   await step("mail › 生成の処理が失敗 → 作成できなかった通知が画面内に出て、再生成できる", { screen: "mail" });
+
+  acceptance = "rejected";
+  await expectRejected("返信文面を再生成");
+  await step("mail › 再生成のPOSTが400 → 受付されなかった通知が出て、前の結果を保ったまま再生成できる", { screen: "mail" });
 
   acceptance = "server-error";
   const unknown = await generateUntilNotice("返信文面を再生成", "受付されたか確認できません");
@@ -62,6 +79,6 @@ export default async function aiMailGenerateError({ page, run, step, login, acco
   expect(action !== null && action.y >= 0 && action.y + action.height <= viewport.height, `受付不明の操作ボタンも画面内に見えるはず: ${JSON.stringify({ action, viewport })}`);
   expect(actions.join("/") === "同じ内容で受付を確認", `受付不明では同じ内容での確認だけを案内するはず: ${actions}`);
   expect(await page.getByRole("button", { name: "返信文面を再生成", exact: true }).isDisabled(), "受付不明のあいだは新しい生成を止めるはず");
-  expect(posts.join(",") === "fail-run,server-error", `生成のPOSTは各1回だけのはず: ${posts}`);
+  expect(posts.join(",") === "rejected,fail-run,rejected,server-error", `生成のPOSTは各1回だけのはず: ${posts}`);
   await step("mail › 生成APIが500 → 受付不明の通知が画面内に出て、新しい生成は止まる", { screen: "mail" });
 }
