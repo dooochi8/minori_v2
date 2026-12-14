@@ -5,7 +5,7 @@ const SESSION_ROUTE = "**/api/auth/get-session";
 const invitationLink = (invitationId) => `/invitation/${invitationId}#token=verify-only-token`;
 const SIGNED_OUT_HEADING = "園への招待があります";
 
-const SESSION_FAILURES = Object.freeze([
+const SESSION_FAILURES = [
   {
     kind: "error",
     answer: { status: 503, contentType: "application/json", body: JSON.stringify({ code: "UNAVAILABLE", message: "unavailable" }) },
@@ -16,7 +16,7 @@ const SESSION_FAILURES = Object.freeze([
     answer: { status: 403, contentType: "application/json", body: JSON.stringify({ code: "CONSENT_REQUIRED", message: "consent required" }) },
     heading: "利用規約とプライバシーポリシーへの同意",
   },
-]);
+];
 
 export default async function authInvitationSessionCheck({ page, step, expect }) {
   for (const failure of SESSION_FAILURES) {

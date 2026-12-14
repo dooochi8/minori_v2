@@ -20,7 +20,7 @@ type SessionControls = {
   refresh: () => void;
 };
 
-type SignedOutSession = Extract<SessionState, { kind: "signed_out" }>;
+export type SignedOutSession = Extract<SessionState, { kind: "signed_out" }>;
 
 export type SignedOutOnlyControls = {
   state: Exclude<SessionState, { kind: "authenticated" }>;
