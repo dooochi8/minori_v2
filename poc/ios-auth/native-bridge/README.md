@@ -30,14 +30,14 @@ explicit JS-facing DTO projection are implemented for each endpoint.
 Unit tests (integration explicitly skipped without the fixture runner):
 
 ```sh
-DEVELOPER_DIR=/Users/norihitohirano/Downloads/Xcode.app/Contents/Developer xcrun swift test
+DEVELOPER_DIR=$HOME/Downloads/Xcode.app/Contents/Developer xcrun swift test
 ```
 
 Real socket integration (Node 24 + Xcode, from this package directory):
 
 ```sh
-PATH=/Users/norihitohirano/.nvm/versions/node/v24.11.0/bin:$PATH \
-DEVELOPER_DIR=/Users/norihitohirano/Downloads/Xcode.app/Contents/Developer \
+PATH=$HOME/.nvm/versions/node/v24.11.0/bin:$PATH \
+DEVELOPER_DIR=$HOME/Downloads/Xcode.app/Contents/Developer \
 node scripts/run-transport.mjs
 ```
 

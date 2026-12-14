@@ -178,7 +178,7 @@ Cloudflare側はReadableStreamをそのままResponse bodyへ返し、`response.
 `poc/ios-auth/cookie/`に外部依存なしのNode HTTP harnessと自己テストを置いた。
 
 ```sh
-PATH=/Users/norihitohirano/.nvm/versions/node/v24.11.0/bin:$PATH \
+PATH=$HOME/.nvm/versions/node/v24.11.0/bin:$PATH \
   node --test poc/ios-auth/cookie/harness.test.mjs
 ```
 

@@ -10,7 +10,7 @@
 
 ## 固定入力
 
-- WT `/Users/norihitohirano/.codex/worktrees/hirano421-main-e2e/minori_v2`。
+- WT `~/.codex/worktrees/hirano421-main-e2e/minori_v2`。
 - 製品source `17e8a17a021d08a527d5086ec4854253194e68f7`。
 - 検査code commit `b7981181a1785dd84a2f4fe617f751acef346de2`。`git diff 17e8a17a021d08a527d5086ec4854253194e68f7 b7981181a1785dd84a2f4fe617f751acef346de2 -- docs/verification/hirano421-main-20261019` を対象とする。review中のREADME・結果文書の追加は対象codeへ混ぜない。
 - 原本 `docs/verification/hirano421-main-20261019/evidence/raw/integration-04/results.json`、SHA256 `e0d3ddee0d7fbd9674c58de6d71075b0b7911310faa1efd386ded8a2e6862663`。

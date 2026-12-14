@@ -129,7 +129,7 @@ test("deploy preflight rejects resend delivery whose invitation links would not 
       String(origin),
     );
   }
-  config.env.development.vars.AUTH_TRUSTED_ORIGIN = "https://minori-v2-dev.dooochi.workers.dev";
+  config.env.development.vars.AUTH_TRUSTED_ORIGIN = "https://minori-v2-dev.example.workers.dev";
   assert.doesNotThrow(() => validateDevelopmentConfig(config, { requireResolvedIds: true }));
   config.env.development.vars.AUTH_EMAIL_DELIVERY = "unavailable";
   config.env.development.vars.AUTH_TRUSTED_ORIGIN = "http://localhost:5173";

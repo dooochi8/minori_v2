@@ -5,7 +5,7 @@
 ## 固定入力と責任範囲
 
 - 製品基点は `17e8a17a021d08a527d5086ec4854253194e68f7`。開始時の専用worktree HEADと `git ls-remote origin refs/heads/main` が一致し、作業前差分なし。
-- 専用worktreeは `/Users/norihitohirano/.codex/worktrees/hirano421-main-e2e/minori_v2`。ブランチは `codex/HIRANO-421-main-core6-e2e`。
+- 専用worktreeは `~/.codex/worktrees/hirano421-main-e2e/minori_v2`。ブランチは `codex/HIRANO-421-main-core6-e2e`。
 - 書込対象は `docs/verification/hirano421-main-20261019/**` のみ。製品コード・正式migration・認証・共有依存・root設定は変更しない。
 - LinearはHIRANO-421、UUID `2a3d0ee1-8e10-4ab7-9088-148aa535a6ce`、Team hirano、Project minori_v2、開始時In Progress。全体Doneにしない。
 - 共有checkoutと旧session-activity worktreeは読取のみ。旧58ケース、PR #43の結果、未merge PR #125〜131を今回のmain成功へ転記しない。

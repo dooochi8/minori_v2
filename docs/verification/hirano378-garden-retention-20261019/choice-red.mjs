@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {mkdir,readFile,writeFile} from "node:fs/promises";
 import {createHash} from "node:crypto";
 import {execFileSync} from "node:child_process";
-import {chromium} from "/Users/norihitohirano/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs";
+const { chromium } = await import(`${process.env.HOME}/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs`);
 process.env.HIRANO378_PORT="6005";process.env.HIRANO378_HOOK_PROBE="1";
 const label=process.argv[2]??"red";assert.match(label,/^[a-z0-9-]+$/);const out=`/private/tmp/hirano378-choice-contract-20261019/${label}`;await mkdir(out,{recursive:true});
 const report={head:execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim(),surface:"isolated actual React hook; not consumer completion",cases:[]};

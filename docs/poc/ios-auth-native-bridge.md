@@ -134,15 +134,15 @@ Keychain harnessはmacOS test buildとiOS 16 Simulator target向けcompileの対
 
 ```sh
 cd poc/ios-auth/native-bridge
-DEVELOPER_DIR=/Users/norihitohirano/Downloads/Xcode.app/Contents/Developer xcrun swift test
+DEVELOPER_DIR=$HOME/Downloads/Xcode.app/Contents/Developer xcrun swift test
 ```
 
 iOS target向けcompile（runtimeは起動しない）:
 
 ```sh
 build_dir=$(mktemp -d /tmp/hirano391-ios-build.XXXXXX)
-ios_sdk=$(DEVELOPER_DIR=/Users/norihitohirano/Downloads/Xcode.app/Contents/Developer xcrun --sdk iphonesimulator --show-sdk-path)
-DEVELOPER_DIR=/Users/norihitohirano/Downloads/Xcode.app/Contents/Developer xcrun swift build \
+ios_sdk=$(DEVELOPER_DIR=$HOME/Downloads/Xcode.app/Contents/Developer xcrun --sdk iphonesimulator --show-sdk-path)
+DEVELOPER_DIR=$HOME/Downloads/Xcode.app/Contents/Developer xcrun swift build \
   --scratch-path "$build_dir" \
   --triple arm64-apple-ios16.0-simulator \
   -Xswiftc -sdk -Xswiftc "$ios_sdk"

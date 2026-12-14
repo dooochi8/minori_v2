@@ -13,8 +13,8 @@ Capacitor 8はiOS 15以上とXcode 26.0以上を要件としており、このpr
 このMacではglobalの `xcode-select` を変更せず、コマンド単位でXcode 26.2を指定する。
 
 ```bash
-export PATH=/Users/norihitohirano/.nvm/versions/node/v24.11.0/bin:$PATH
-export DEVELOPER_DIR=/Users/norihitohirano/Downloads/Xcode.app/Contents/Developer
+export PATH=$HOME/.nvm/versions/node/v24.11.0/bin:$PATH
+export DEVELOPER_DIR=$HOME/Downloads/Xcode.app/Contents/Developer
 python3 scripts/ios-preflight.py
 ```
 
@@ -35,8 +35,8 @@ Web bundleとnative projectを同期した後、iPhoneとiPadの各Simulatorでb
 build成功だけでは起動成功と数えない。
 
 ```bash
-export PATH=/Users/norihitohirano/.nvm/versions/node/v24.11.0/bin:$PATH
-export DEVELOPER_DIR=/Users/norihitohirano/Downloads/Xcode.app/Contents/Developer
+export PATH=$HOME/.nvm/versions/node/v24.11.0/bin:$PATH
+export DEVELOPER_DIR=$HOME/Downloads/Xcode.app/Contents/Developer
 pnpm build
 pnpm ios:sync
 

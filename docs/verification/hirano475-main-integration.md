@@ -37,7 +37,7 @@
 
 動画はPlaywrightの専用BrowserContextによる連続録画、無音、1280×900、10.88秒/272 frames。静止画の連結は行わない。白い合成PNGで保存経路を確認したもので、実AIの線画品質を確認した証拠ではない。WebMとMP4は同じframe数で、実ブラウザー再生はreadyState4・paused=false・currentTime>1・error=null。
 
-- MP4: `/Users/norihitohirano/.codex/visualizations/2026/10/17/01a147fe-5e26-7f33-b2aa-38c33c7d54c2/nurie-main-integration-a8df/continuous.mp4`
+- MP4: `~/.codex/visualizations/2026/10/17/01a147fe-5e26-7f33-b2aa-38c33c7d54c2/nurie-main-integration-a8df/continuous.mp4`
 - MP4 SHA-256: `5b1deeb79876b56301ac02b882b44777885374908485e3c0b22179d09a53ab29`
 - WebM SHA-256: `c283abfc29ed441385a961ca9c26b2d3ec5c7da7718d3aca93e9ea3907757f9d`
 - 同じdirectoryの`evidence.json`、`media-metadata.json`、`playback-check.json`、`download.png`、`restored.png`を保存した。動画はGitへ追加しない。PRへのGUI添付は調整担当の単独管理。

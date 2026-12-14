@@ -8,7 +8,7 @@
 - 基点main: `17e8a17a021d08a527d5086ec4854253194e68f7`。
 - 共有固定版: PR125 `98d9879641e3957b7be4ba949423514732985239`。通常merge `37323c6e853eaee10ae600acf82027166d94428e` の両親は旧製作 `27f227ae036914d2649f983ce43efb7dc776f746` と固定98。main着地は前提にしない。旧bc5の検査は下記の履歴として保全する。
 - 旧PR124 `73e7b734bc14f5e687b077253b54dbeb0919301a`は保全し、直接取り込んでいない。
-- 専用branch: `codex/HIRANO-474-seisaku-acceptance-recovery`。専用WT: `/Users/norihitohirano/.codex/worktrees/hirano-474-seisaku-flow/minori_v2`。
+- 専用branch: `codex/HIRANO-474-seisaku-acceptance-recovery`。専用WT: `~/.codex/worktrees/hirano-474-seisaku-flow/minori_v2`。
 - 変更は `apps/client/app/seisaku-compose/{components.tsx,generation-model.ts,navigation-guard.tsx}`、固有generation/UIテスト、固有recovery helper、この文書の7pathだけ。親が訂正した`app/`を正本とする。
 - 共有正本4pathは明示された98版の通常mergeだけで取り込み、直接修正していない。merge時に専有7pathは旧27fと一致、専有外1119blobは98と一致し、他consumer不変を照合した。既存PR128を同branchの通常pushで更新する。PR125依存・旧PR124保全を維持し、retarget・main mergeは行わない。
 
