@@ -26,8 +26,8 @@ for key in '' 'lin_api_test-retired-key'; do
     [[ "$status" -eq 64 ]] || { echo "expected refusal for $command, got $status" >&2; exit 1; }
     [[ ! -s "$test_root/out" ]] || { echo 'unexpected stdout' >&2; exit 1; }
     message=$(<"$test_root/err")
-    case "$message" in *docs/linear.md*'Linear MCP'*) ;; *) echo 'missing migration guidance' >&2; exit 1;; esac
-    case "$message" in *docs/github.md*) echo 'stale GitHub guidance' >&2; exit 1;; esac
+    [[ $message == *docs/linear.md* && $message == *'Linear MCP'* ]] || { echo 'missing Linear guidance' >&2; exit 1; }
+    [[ $message != *docs/github.md* ]] || { echo 'stale GitHub guidance' >&2; exit 1; }
     [[ ! -e "$REFUSAL_TRACE" ]] || { echo 'authentication/network/legacy helper called' >&2; exit 1; }
   done
 done
