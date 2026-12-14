@@ -1,7 +1,7 @@
 export const feature = "screens";
 export const screens = ["login", "register", "legal", "home", "settings", "youroku"];
 
-const WIDTHS = Object.freeze([320, 390]);
+const WIDTHS = Object.freeze([320, 390, 1280]);
 const TOUCH_FLOOR = 44;
 const INLINE_FLOOR = 24;
 
@@ -43,9 +43,9 @@ const SIGNED_IN = Object.freeze([
   {
     screen: "home",
     path: "/",
-    ready: (page) => page.getByRole("link", { name: "設定を開く", exact: true }),
+    ready: (page) => page.getByRole("navigation", { name: /メインナビゲーション|モバイルナビゲーション/u }).filter({ visible: true }),
     targets: (page) => [
-      { name: "ロゴ", locator: page.getByRole("banner").getByRole("link", { name: "minori", exact: true }), floor: TOUCH_FLOOR },
+      { name: "ロゴ", locator: page.getByRole("link", { name: /^minori( ホーム)?$/u }).filter({ visible: true }), floor: TOUCH_FLOOR },
     ],
   },
   {
@@ -105,28 +105,42 @@ function pageProblems(page) {
   return page.evaluate(() => {
     const problems = [];
     const root = document.documentElement;
-    if (root.scrollWidth > window.innerWidth) problems.push(`横溢れ ${root.scrollWidth}px / ${window.innerWidth}px`);
+    if (root.scrollWidth > root.clientWidth) problems.push(`横溢れ ${root.scrollWidth}px / ${root.clientWidth}px`);
     const pinned = (element) => {
       for (let node = element; node !== null; node = node.parentElement) {
         if (["fixed", "sticky"].includes(getComputedStyle(node).position)) return true;
       }
       return false;
     };
-    const controls = document.querySelectorAll("a[href], button, input, select, textarea, summary");
+    const visible = (element) => {
+      const box = element.getBoundingClientRect();
+      return box.width > 0 && box.height > 0 && getComputedStyle(element).visibility !== "hidden";
+    };
+    const name = (element) => (element.textContent || element.getAttribute("aria-label") || element.tagName).trim().slice(0, 20);
+    const controls = [...document.querySelectorAll("a[href], button, input, select, textarea, summary")]
+      .filter((control) => visible(control) && !pinned(control));
+    const hitAreas = (control) => {
+      const after = getComputedStyle(control, "::after");
+      if (after.content !== "none" && after.position === "absolute") {
+        const box = control.getBoundingClientRect();
+        const width = parseFloat(after.width);
+        const height = parseFloat(after.height);
+        const x = box.left + box.width / 2;
+        const y = box.top + box.height / 2;
+        return [{ left: x - width / 2, right: x + width / 2, top: y - height / 2, bottom: y + height / 2 }];
+      }
+      return [...control.getClientRects()];
+    };
+    const overlaps = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
     for (const control of controls) {
-      const box = control.getBoundingClientRect();
-      if (box.width === 0 || box.height === 0 || box.bottom < 0 || box.top > window.innerHeight) continue;
-      if (getComputedStyle(control).visibility === "hidden") continue;
-      const x = box.left + box.width / 2;
-      const y = box.top + box.height / 2;
-      if (x < 0 || x > window.innerWidth) continue;
-      const found = document.elementFromPoint(x, y);
-      if (found === null || control.contains(found) || found.contains(control)) continue;
-      const owner = control.labels?.[0];
-      if (owner !== undefined && owner.contains(found)) continue;
-      const covering = found.closest("a[href], button, label");
-      if (covering !== null && covering !== control && !pinned(covering)) {
-        problems.push(`「${(control.textContent || control.getAttribute("aria-label") || control.tagName).trim().slice(0, 20)}」の中心を「${covering.textContent.trim().slice(0, 20)}」の当たり判定が覆う`);
+      const areas = hitAreas(control);
+      for (const other of controls) {
+        if (other === control || other.contains(control) || control.contains(other)) continue;
+        if (control.labels?.[0]?.contains(other) || other.labels?.[0]?.contains(control)) continue;
+        const otherBoxes = [...other.getClientRects()];
+        if (areas.some((area) => otherBoxes.some((box) => overlaps(area, box)))) {
+          problems.push(`「${name(control)}」の当たり判定が「${name(other)}」に重なる`);
+        }
       }
     }
     return problems;
@@ -152,7 +166,6 @@ async function measureScreen({ page, step, expect }, entry, width, problems) {
     problems.push(...targetProblems(`幅${width} ${entry.screen} › ${target.name}`, extent, target.floor));
     rows.push(`${target.name} ${extent.width}×${extent.height}px（要素の箱 ${extent.visual.width}×${extent.visual.height}px）`);
   }
-  await page.evaluate(() => window.scrollTo(0, 0));
   for (const problem of await pageProblems(page)) problems.push(`幅${width} ${entry.screen}: ${problem}`);
   await step(`幅 ${width}px：${entry.screen} › ${rows.join("、")}`, { screen: entry.screen, fullPage: true });
 }
@@ -163,7 +176,7 @@ export default async function tapTargets(context) {
   expect(user.verified && user.garden, "seed-user --verified --garden <園名> で作った利用者が必要");
   const problems = [];
   for (const width of WIDTHS) {
-    await page.setViewportSize({ width, height: 844 });
+    await page.setViewportSize({ width, height: width < 1280 ? 844 : 800 });
     for (const entry of SIGNED_OUT) await measureScreen(context, entry, width, problems);
     expect(await login(user) === 200, "ログインに失敗した");
     for (const entry of SIGNED_IN) await measureScreen(context, entry, width, problems);

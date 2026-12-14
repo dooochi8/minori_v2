@@ -512,7 +512,7 @@ input:disabled {
 .availability-note a,
 .session-email { color: var(--app-link); }
 
-:where(p) a:not([class]) { position: relative; padding-block: max(0px, (1.5rem - 1em) / 2); }
+:where(p) a:is(:not([class]), .text-link) { position: relative; padding-block: max(0px, (1.5rem - 1em) / 2); }
 
 .session-restoring { min-height: 12rem; }
 
@@ -702,7 +702,7 @@ button.form-primary-button { width: fit-content; min-width: min(100%, var(--app-
 .session-entry .primary-link { color: var(--app-on-accent); background: var(--app-accent-strong); }
 .session-entry .session-entry__reload { border: 0; box-shadow: none; font: inherit; font-weight: 750; }
 .session-entry .secondary-link { border: 1px solid var(--app-focus); color: var(--app-ink); background: var(--app-surface-soft); }
-.session-entry .text-link { margin-top: 1rem; display: block; color: var(--app-link); font-size: 0.82rem; font-weight: 700; }
+.session-entry .text-link { width: fit-content; min-height: 2.75rem; margin-top: 0.5rem; display: flex; align-items: center; color: var(--app-link); font-size: 0.82rem; font-weight: 700; }
 .session-spinner { width: 2.2rem; height: 2.2rem; margin-bottom: 1.2rem; display: block; border: 0.2rem solid var(--app-line); border-top-color: var(--app-accent); border-radius: 50%; animation: session-spin 760ms linear infinite; }
 @keyframes session-spin { to { transform: rotate(360deg); } }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
