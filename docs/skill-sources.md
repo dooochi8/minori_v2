@@ -33,7 +33,7 @@ HIRANO-413で、dev-base commit `5d48e37aa86181ea0014724be152441e4937a823`（HIR
 
 - `search-first` / `security-review` を追加し、計21スキルに更新。
 - `dev-base` / `verify` / `review-diff` の対象部分を更新。verifyのECC出典・MITライセンスを保持。
-- Codexの `gpt-6-astra` / `xhigh` 設定と、長い作業の再開・必要な検証で完了する運用を追加。
+- Codexの `gpt-6-astra` / `xhigh` 設定と、長い作業の再開・必要な検証で完了する運用を追加。Codexの設定はHIRANO-685で削除し、再開の手順は [workflows.md](workflows.md#長い作業の再開) へ移した。
 - 同日の追加依頼で `low` / `medium` / `high` / `xhigh` / `max` をCLI/UIで選ぶ手順を整備。既定はxhighを維持し、全段階で共通の手順を適用する。
 - minori_v2専用の `linear-workflow`、既存の同期スクリプト、他のスキルは維持。`project-start` は導入しない。
 

@@ -317,18 +317,11 @@
       ]
     },
     {
-      "id": "codex-model-default",
-      "class": "restates",
-      "removedText": "開発用Codexのプロジェクト既定はGPT-6 Astra / xhigh。",
-      "source": ".codex/config.toml",
-      "sourceAnchor": "model = \"gpt-6-astra\""
-    },
-    {
-      "id": "codex-docs-pointer",
+      "id": "resume-docs-pointer",
       "class": "restates",
       "removedText": "モデル設定・長い作業の再開時は `docs/codex.md`",
-      "source": "docs/codex.md",
-      "sourceAnchor": "minori_v2のCodex既定"
+      "source": "docs/workflows.md",
+      "sourceAnchor": "## 長い作業の再開"
     },
     {
       "id": "pr-body-sections",

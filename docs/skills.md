@@ -35,7 +35,7 @@
 | `smart-docs` | コードを根拠に構成・主要フローを文書化 |
 | `empirical-prompt-tuning` | 独立実行の証拠を使って指示文を評価・改善 |
 
-Codexでは `$plan-eng-review`、Claudeでは `/plan-eng-review` のように指定します。一覧に出ない既存セッションでは新しいセッションを開始してください。必要なら `.agents/skills/plan-eng-review/SKILL.md` のように対象ファイルを明示できます。
+Claude Codeでは `/plan-eng-review` のように指定します。一覧に出ない既存セッションでは新しいセッションを開始してください。必要なら `.agents/skills/plan-eng-review/SKILL.md` のように対象ファイルを明示できます。
 
 導入だけではスキル内の対話・反復評価や画面変更を開始しません。レビュー依頼と実装依頼を区別し、常に [AGENTS.md](../AGENTS.md) と [要件基準点](requirements/v0.7/README.md) を優先します。
 
