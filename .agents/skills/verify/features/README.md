@@ -72,6 +72,7 @@
 | `heading-phrase-breaks` | 大きな見出しのある画面 | 確認済み・園あり | 大きな見出し（login・register・verify-email・legal・home・AI App の入力画面・image-prep・shared-form）が、幅 1280・768・320px で `PhraseText` の文節の区切りだけで折れる。iOS と同じ条件にするため `word-break: auto-phrase` を外して測る。legal は見出しが文書名と同じことも確かめる |
 | `theme-signed-out` | auth | 確認済み | OS ダーク・テーマ system でログイン前の4画面とログイン後のホームが同じ暗い配色、設定の「ライト」「ダーク」がその場と OS と逆のログイン前画面に効く |
 | `auth-invitation-session-check` | auth | なし | `get-session` を 503・403 `CONSENT_REQUIRED` にして招待リンクを開くと見出し「ログイン状態を確認できません」・同意画面で、未ログイン向けの招待案内は 0 件。未ログインでは見出し「園への招待があります」とリンク「ログイン」 |
+| `session-entry-actions` | auth | なし | 未ログインの `/invitation/<ID>`（Token なし）と `/` を幅 390・320・1280px で開き、リンク「ログイン」と「アカウントを作成」が同じ高さで、同じ行に並ぶときは上端も揃う |
 | `auth-signed-out-quiet` | auth | なし（シナリオが確認済みの利用者を作る） | 未ログインで `/login`・`/register`・`/verify-email`・`/legal/terms`・`/`・`/ai/mail`・`/settings` を開くたびに `get-session` が 200 `signed_out` で、コンソールエラーと 400 以上の応答が通して 0 件、ログイン後は `authenticated`、ログアウト後のホームも 0 件 |
 | `auth-verify-email` | auth | `--synthetic` | 登録202、受信箱の確認リンクで確認200、確認だけでは Cookie なし、再利用は拒否、確認後ログイン200 |
 | `garden-invitation-manage` | garden-admin | `--synthetic`、確認済み owner・園あり | 送信直後の再送は拒否、取消の確認ダイアログの中止と確定、間隔後の再送で新しいリンク、古いリンクは拒否・新しいリンクで受け入れ、member には管理画面を見せない（約80秒） |
@@ -102,5 +103,5 @@
 | `data-export` | garden-admin | なし（シナリオが同じ園の owner・admin・member を作る） | member が `runs` の「自分の履歴を書き出す」で Markdown を保存（ファイル名と見出し）、owner が `members` の「園の管理データを書き出す」で JSON を保存（園名とメンバー3人）、admin には書き出しの欄がなく `POST /api/v1/exports` は403 |
 | `ops-overview` | ops-console | なし（シナリオが owner と運営者を作り、運営者は `grantOperator` で運営者表に入れる） | 未ログインと owner の `/ops` は「ページが見つかりません」で `GET /api/v1/ops/overview` は404、運営者は区域「園」「ユーザーと所属」・見出し「エラー分類」・区域「監査ログ」を見られ、「最新の情報を取得」で前回の閲覧の `ops.overview.view` が1行増える |
 | `garden-application` | garden-application | なし（シナリオが申請者と運営者を作り、運営者は `grantOperator` で運営者表に入れる） | 園のない申請者のホームに申請への導線、空で送ると園名の案内、申請後は「審査中」でフォームが消え、運営者が `/ops` の区域「園の新設申請」で「承認して園を作る」と承認済みになり、申請者のホームに作られた園が出る |
-| `ai-draft-editor-layout` | ai-compose | `--synthetic`（シナリオが自分の園の owner を作り、ほかのシナリオの履歴に生成を残さない） | mail・seisaku・youroku で生成した後、幅 1280・390・320px で「下書きの編集と保存」の左右と左の余白、見出し「下書き」の大きさが同じ画面の生成カード（「返信文面の生成」など）と揃い、各欄の「〇〇をコピー」と入力欄が6px以上離れ、操作ボタン（「版を保存」「コピー」「園内に共有」「管理者に共有」）同士はほかのカードのボタン列と同じ12px、件名・タイトル・時間の欄は短い値で高さ64px以下（1行）、長い値（改行入り）では欄が伸びて隠れない |
+| `ai-draft-editor-layout` | ai-compose | `--synthetic`（シナリオが自分の園の owner を作り、ほかのシナリオの履歴に生成を残さない） | mail・seisaku・youroku で生成した後、版の表示が「下書き 改訂 N・保存した版 N/20」で英語の revision を含まず、幅 1280・390・320px で「下書きの編集と保存」の左右と左の余白、見出し「下書き」の大きさが同じ画面の生成カード（「返信文面の生成」など）と揃い、各欄の「〇〇をコピー」と入力欄が6px以上離れ、操作ボタン（「版を保存」「コピー」「園内に共有」「管理者に共有」）同士はほかのカードのボタン列と同じ12px、件名・タイトル・時間の欄は短い値で高さ64px以下（1行）、長い値（改行入り）では欄が伸びて隠れない |
 | `ai-mail-privacy-hints` | ai-compose | 確認済み・園あり（`--synthetic` でも可） | 名前・電話番号・メールアドレスらしい入力で「確認へ進む」と、個人情報の確認に種類ごとの案内が伏せ字つきで出て（元の文字は見えない）、「確認して続ける」は押せる、確認の表示まで API への送信がない。日付・時刻・金額・年齢だけの入力では案内を出さず、今までの文言だけ |
