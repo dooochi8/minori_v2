@@ -26,13 +26,18 @@ export default async function authInvitationSessionCheck({ page, step, expect })
     await page.getByRole("heading", { name: failure.heading }).waitFor();
     const signedOutHeadings = await page.getByRole("heading", { name: SIGNED_OUT_HEADING }).count();
     expect(signedOutHeadings === 0, `${failure.kind} で未ログイン向けの招待案内が出た`);
-    await page.unroute(SESSION_ROUTE, answer);
+    expect(new URL(page.url()).hash === "", `${failure.kind} で招待Tokenが URL に残った`);
     await step(`get-session を ${failure.answer.status} にして招待リンクを開く → 見出し「${failure.heading}」、未ログイン向けの案内は 0 件`, { screen: "invitation", fullPage: false });
+    await page.unroute(SESSION_ROUTE, answer);
   }
 
+  const session = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/auth/get-session");
   await page.goto(invitationLink("verify-only-signed-out"));
+  const sessionResponse = await session;
+  const sessionStatus = (await sessionResponse.json()).status ?? null;
+  expect(sessionResponse.status() === 200 && sessionStatus === "signed_out", `get-session が 200 signed_out でない: ${sessionResponse.status()} ${sessionStatus}`);
   await page.getByRole("heading", { name: SIGNED_OUT_HEADING }).waitFor();
   await page.getByRole("link", { name: "ログイン", exact: true }).waitFor();
   expect(new URL(page.url()).hash === "", "招待Tokenが URL に残ってはいけない");
-  await step(`未ログインで招待リンクを開く → 見出し「${SIGNED_OUT_HEADING}」とリンク「ログイン」`, { screen: "invitation", fullPage: false });
+  await step(`未ログインで招待リンクを開く → get-session は 200 signed_out、見出し「${SIGNED_OUT_HEADING}」とリンク「ログイン」`, { screen: "invitation", fullPage: false });
 }

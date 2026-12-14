@@ -22,8 +22,13 @@ type SessionControls = {
 
 type SignedOutSession = Extract<SessionState, { kind: "signed_out" }>;
 
+export type SignedOutOnlyControls = {
+  state: Exclude<SessionState, { kind: "authenticated" }>;
+  refresh: () => void;
+};
+
 export function signedOutOnly(
-  { state, refresh }: SessionControls & { state: Exclude<SessionState, { kind: "authenticated" }> },
+  { state, refresh }: SignedOutOnlyControls,
   renderSignedOut: (state: SignedOutSession) => ReactNode,
 ): ReactNode {
   return state.kind === "signed_out" ? renderSignedOut(state) : <SessionEntry state={state} refresh={refresh} />;

@@ -3,7 +3,7 @@ import "../invitations/styles.css";
 import { useRef, useState } from "react";
 import { useKeyedLayoutSubscription } from "../platform/use-keyed-subscription.js";
 import { Link, useLocation, useParams } from "react-router";
-import { AppFrame, SessionEntry, signedOutOnly } from "../app-shell";
+import { AppFrame, SessionEntry, signedOutOnly, type SignedOutOnlyControls } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
 import { useInvitationAcceptance } from "../invitations/hooks";
@@ -94,7 +94,7 @@ function SignedOutInvitation({ hasToken }: { hasToken: boolean }) {
 }
 
 export function invitationSessionEntry(
-  controls: Parameters<typeof signedOutOnly>[0],
+  controls: SignedOutOnlyControls,
   hasToken: boolean,
 ) {
   return signedOutOnly(controls, () => <SignedOutInvitation hasToken={hasToken} />);

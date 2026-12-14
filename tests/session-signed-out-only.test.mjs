@@ -12,28 +12,64 @@ const clientRequire = createRequire(new URL("../apps/client/package.json", impor
 const { renderToStaticMarkup } = clientRequire("react-dom/server");
 
 const routesDirectory = new URL("../apps/client/app/routes/", import.meta.url);
-const SIGNED_OUT_INVITATION = /招待が<\/span><span[^>]*>あります|ログイン後に招待を受け入れます/u;
+const SIGNED_OUT_INVITATION = /id="invitation-title"/u;
 
-function isUserNullCheck(node) {
-  return ts.isBinaryExpression(node) &&
-    [ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken].includes(node.operatorToken.kind) &&
-    [node.left, node.right].some((side) => ts.isIdentifier(side) && side.text === "user") &&
-    [node.left, node.right].some((side) => side.kind === ts.SyntaxKind.NullKeyword);
+const ABSENT_USER_BRANCH_TAGS = new Set(["SessionEntry", "UnmatchedScreen"]);
+const EQUALITY = new Set([ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken]);
+const INEQUALITY = new Set([ts.SyntaxKind.ExclamationEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken]);
+
+function isUserReference(node) {
+  return ts.isIdentifier(node) && (node.text === "user" || node.text === "authenticated");
 }
 
-function guardsOnUserPresence(condition) {
-  let found = false;
-  function visit(node) {
-    if (isUserNullCheck(node) || (ts.isIdentifier(node) && node.text === "authenticated")) found = true;
-    else ts.forEachChild(node, visit);
+function comparesToAbsentUser(left, right) {
+  return [left, right].some((side) => ts.isIdentifier(side) && side.text === "user") &&
+    [left, right].some((side) => side.kind === ts.SyntaxKind.NullKeyword || (ts.isIdentifier(side) && side.text === "undefined"));
+}
+
+function comparesToAuthenticatedKind(left, right) {
+  return [left, right].some((side) => ts.isPropertyAccessExpression(side) && /(?:^|\.)state\.kind$/u.test(side.getText())) &&
+    [left, right].some((side) => ts.isStringLiteral(side) && side.text === "authenticated");
+}
+
+function userAbsencePolarities(condition, negated = false, polarities = new Set()) {
+  if (ts.isParenthesizedExpression(condition)) return userAbsencePolarities(condition.expression, negated, polarities);
+  if (ts.isPrefixUnaryExpression(condition) && condition.operator === ts.SyntaxKind.ExclamationToken) {
+    return userAbsencePolarities(condition.operand, !negated, polarities);
   }
-  visit(condition);
-  return found;
+  if (isUserReference(condition)) polarities.add(negated ? "absent_when_true" : "absent_when_false");
+  if (ts.isBinaryExpression(condition)) {
+    const operator = condition.operatorToken.kind;
+    const equality = EQUALITY.has(operator);
+    if ((equality || INEQUALITY.has(operator)) && comparesToAbsentUser(condition.left, condition.right)) {
+      polarities.add(equality !== negated ? "absent_when_true" : "absent_when_false");
+    } else if ((equality || INEQUALITY.has(operator)) && comparesToAuthenticatedKind(condition.left, condition.right)) {
+      polarities.add(equality === negated ? "absent_when_true" : "absent_when_false");
+    } else if (operator === ts.SyntaxKind.AmpersandAmpersandToken || operator === ts.SyntaxKind.BarBarToken) {
+      userAbsencePolarities(condition.left, negated, polarities);
+      userAbsencePolarities(condition.right, negated, polarities);
+    }
+  }
+  return polarities;
+}
+
+function branchesOf(node) {
+  if (ts.isIfStatement(node)) return { condition: node.expression, whenTrue: node.thenStatement, whenFalse: node.elseStatement };
+  if (ts.isConditionalExpression(node)) return { condition: node.condition, whenTrue: node.whenTrue, whenFalse: node.whenFalse };
+  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken && jsxTagNames(node.right).length > 0) {
+    return { condition: node.left, whenTrue: node.right, whenFalse: undefined };
+  }
+  return null;
+}
+
+function isSignedOutOnlyCall(node) {
+  return ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "signedOutOnly";
 }
 
 function jsxTagNames(node) {
   const names = [];
   function visit(child) {
+    if (isSignedOutOnlyCall(child)) return;
     if (ts.isJsxOpeningElement(child) || ts.isJsxSelfClosingElement(child)) names.push(child.tagName.getText());
     ts.forEachChild(child, visit);
   }
@@ -43,7 +79,7 @@ function jsxTagNames(node) {
 
 function insideSignedOutOnly(node) {
   for (let current = node.parent; current; current = current.parent) {
-    if (ts.isCallExpression(current) && ts.isIdentifier(current.expression) && current.expression.text === "signedOutOnly") return true;
+    if (isSignedOutOnlyCall(current)) return true;
   }
   return false;
 }
@@ -56,12 +92,15 @@ function signedOutBranchViolations(fileName, sourceText) {
     violations.push(`${fileName}:${line + 1} ${message}`);
   }
   function visit(node) {
-    const branches = ts.isIfStatement(node)
-      ? [node.expression, node.thenStatement, node.elseStatement]
-      : ts.isConditionalExpression(node) ? [node.condition, node.whenTrue, node.whenFalse] : null;
-    if (branches && guardsOnUserPresence(branches[0])) {
-      for (const tag of branches.slice(1).flatMap(jsxTagNames)) {
-        if (tag !== "SessionEntry") report(node, `user の有無で <${tag}> へ分岐している`);
+    const branches = branchesOf(node);
+    if (branches) {
+      const polarities = userAbsencePolarities(branches.condition);
+      const absentBranches = [
+        polarities.has("absent_when_true") ? branches.whenTrue : undefined,
+        polarities.has("absent_when_false") ? branches.whenFalse : undefined,
+      ];
+      for (const tag of absentBranches.flatMap(jsxTagNames)) {
+        if (!ABSENT_USER_BRANCH_TAGS.has(tag)) report(node, `user が無い側の分岐で <${tag}> を出している`);
       }
     }
     if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) && node.tagName.getText().startsWith("SignedOut") && !insideSignedOutOnly(node)) {
@@ -96,19 +135,21 @@ test("Session の確認失敗では、再確認できる SessionEntry の表示�
     const html = renderToStaticMarkup(invitationSessionEntry({ state, refresh: () => undefined }, true));
     assert.match(html, new RegExp(state.message, "u"));
     assert.match(html, /もう一度確認する/u);
+    assert.match(html, /id="session-title"/u);
   }
 });
 
 test("未ログインのときだけ、招待画面はログイン・登録の案内を出す", () => {
   const withToken = renderToStaticMarkup(invitationSessionEntry({ state: { kind: "signed_out" }, refresh: () => undefined }, true));
   assert.match(withToken, SIGNED_OUT_INVITATION);
+  assert.match(withToken, /ログイン後に招待を受け入れます/u);
   assert.match(withToken, /href="\/login"/u);
   const withoutToken = renderToStaticMarkup(invitationSessionEntry({ state: { kind: "signed_out" }, refresh: () => undefined }, false));
   assert.match(withoutToken, /招待リンクを確認できません。最新の招待メール/u);
 });
 
-test("route は user の有無で未ログイン向け画面へ分岐せず、signedOutOnly を経由する", async () => {
-  const files = (await readdir(routesDirectory)).filter((name) => name.endsWith(".tsx"));
+test("route は user が無い側の分岐で未ログイン向け画面を出さず、signedOutOnly を経由する", async () => {
+  const files = (await readdir(routesDirectory, { recursive: true })).filter((name) => name.endsWith(".tsx"));
   assert.ok(files.length > 0);
   const violations = [];
   for (const name of files) {
@@ -117,30 +158,40 @@ test("route は user の有無で未ログイン向け画面へ分岐せず、si
   assert.deepEqual(violations, []);
 });
 
-test("検出器は user !== null や !authenticated による未ログイン画面への分岐を見つける", () => {
+test("検出器は user・authenticated・kind の比較による未ログイン画面への分岐を見つける", () => {
   const authenticatedFlag = `
     export default function Route() {
-      const user = session.state.kind === "authenticated" ? session.state.session.user : null;
       const authenticated = user !== null;
       if (!authenticated || user === null) return <SignedOutInvitation hasToken />;
       return <AppFrame user={user} />;
     }`;
-  assert.equal(signedOutBranchViolations("flag.tsx", authenticatedFlag).length, 2);
-
-  const ternaryOnUser = `
-    export default function Route() {
-      return user !== null ? <AppFrame user={user} /> : <GuestLanding />;
-    }`;
-  assert.deepEqual(signedOutBranchViolations("ternary.tsx", ternaryOnUser), [
-    "ternary.tsx:3 user の有無で <AppFrame> へ分岐している",
-    "ternary.tsx:3 user の有無で <GuestLanding> へ分岐している",
+  assert.deepEqual(signedOutBranchViolations("flag.tsx", authenticatedFlag), [
+    "flag.tsx:4 user が無い側の分岐で <SignedOutInvitation> を出している",
+    "flag.tsx:4 <SignedOutInvitation> を signedOutOnly の外で出している",
   ]);
 
-  const gatedByKind = `
+  const absentShapes = [
+    "if (session.state.kind !== \"authenticated\") return <GuestInvitation />;",
+    "return <main>{user === null && <GuestInvitation />}</main>;",
+    "if (!user) return <GuestInvitation />;",
+    "if (user == null) return <GuestInvitation />;",
+    "return user !== null ? <AppFrame user={user} /> : <GuestInvitation />;",
+    "if (session.state.kind === \"authenticated\") { return <AppFrame user={user} />; } else { return <GuestInvitation />; }",
+  ];
+  for (const shape of absentShapes) {
+    assert.deepEqual(
+      signedOutBranchViolations("shape.tsx", `export default function Route() {\n${shape}\n}`),
+      ["shape.tsx:2 user が無い側の分岐で <GuestInvitation> を出している"],
+      shape,
+    );
+  }
+
+  const allowed = `
     export default function Route() {
       if (session.state.kind !== "authenticated" || user === null) return <SessionEntry state={session.state} refresh={session.refresh} />;
       if (session.state.kind !== "authenticated") return signedOutOnly(session, () => <SignedOutInvitation hasToken />);
-      return <AppFrame user={user} />;
+      if (session.state.kind !== "authenticated") return <UnmatchedScreen page={{ kind: "not_found" }} />;
+      return <AppFrame user={user}>{user !== null ? <span>{user.name}</span> : null}</AppFrame>;
     }`;
-  assert.deepEqual(signedOutBranchViolations("gated.tsx", gatedByKind), []);
+  assert.deepEqual(signedOutBranchViolations("allowed.tsx", allowed), []);
 });
