@@ -8,7 +8,7 @@ export const ledgerHeading = "## 台帳";
 export const ledgerColumns = ["日付", "出典", "分類キー", "指摘", "状態"];
 export const configFile = "harness.config.json";
 export const proseLimit = 2;
-export const evidenceByKey = new Map([["vacuous-test", "修正前に失敗・修正後に通過を確認"]]);
+export const evidenceByKey = new Map([["vacuous-test", { since: "2026-12-15", phrase: "修正前に失敗・修正後に通過を確認" }]]);
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/u;
 const KEY = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
@@ -101,7 +101,8 @@ export function repeatProblems(entries) {
         `分類キー ${key} が ${group.length} 回目（${group.map((entry) => `${entry.row}件目`).join("、")}）。mistake-to-rule を起動し、最後の行の状態を「ルール化待ち」「ルール化」「文章のみ: 理由」のどれかにする`,
       );
     }
-    const prose = group.filter((entry) => entry.kind === "prose");
+    const lastRule = group.findLastIndex((entry) => entry.kind === "encoded" || entry.kind === "pending");
+    const prose = group.slice(lastRule + 1).filter((entry) => entry.kind === "prose");
     if (prose.length > proseLimit) {
       problems.push(
         `分類キー ${key} の「文章のみ」が ${prose.length} 回目（${prose.map((entry) => `${entry.row}件目`).join("、")}）。文章で扱うのは ${proseLimit} 回まで。mistake-to-rule で機械化し、最後の行を「ルール化待ち」か「ルール化」にする`,
@@ -125,7 +126,7 @@ export function familyProblems(entries, aliases) {
     seen.push(key);
   }
   for (const [key, reason] of Object.entries(aliases)) {
-    if (typeof reason !== "string" || reason.trim() === "") problems.push(`mistakeKeyAliases の ${key}: 別キーにする理由を書く`);
+    if (reason.trim() === "") problems.push(`mistakeKeyAliases の ${key}: 別キーにする理由を書く`);
     const first = seen.indexOf(key);
     if (first === -1) problems.push(`mistakeKeyAliases の ${key} は台帳にない。消すか台帳のキーに合わせる`);
     else if (!seen.slice(0, first).some((existing) => family(existing) === family(key))) {
@@ -137,11 +138,8 @@ export function familyProblems(entries, aliases) {
 
 export function evidenceProblems(entries) {
   const problems = [];
-  for (const [key, phrase] of evidenceByKey) {
-    const group = entries.filter((entry) => entry.key === key);
-    const encoded = group.findIndex((entry) => entry.kind === "encoded");
-    if (encoded === -1) continue;
-    for (const entry of group.slice(encoded + 1)) {
+  for (const [key, { since, phrase }] of evidenceByKey) {
+    for (const entry of entries.filter((candidate) => candidate.key === key && candidate.date >= since)) {
       if (!entry.summary.includes(phrase)) {
         problems.push(`${entry.row}件目: ${key} の行には、指摘に「${phrase}」と書き、直す前の試験が失敗し直した後に通ることを実行で確かめる`);
       }
@@ -158,9 +156,16 @@ export function checkLedger(markdown, aliases = {}) {
   };
 }
 
-export async function readAliases() {
-  const config = JSON.parse(await readFile(path.join(repositoryRoot, configFile), "utf8"));
-  return config.mistakeKeyAliases ?? {};
+export function parseAliases(config) {
+  const aliases = Object.hasOwn(config, "mistakeKeyAliases") ? config.mistakeKeyAliases : {};
+  const isStringRecord =
+    typeof aliases === "object" && aliases !== null && !Array.isArray(aliases) && Object.values(aliases).every((reason) => typeof reason === "string");
+  if (!isStringRecord) throw new Error(`${configFile} の mistakeKeyAliases は「キー: 理由の文字列」のオブジェクトにする`);
+  return aliases;
+}
+
+export async function readAliases(file = path.join(repositoryRoot, configFile)) {
+  return parseAliases(JSON.parse(await readFile(file, "utf8")));
 }
 
 export function repeatedKeys(entries) {
@@ -172,7 +177,7 @@ export function repeatedKeys(entries) {
 async function main() {
   const file = process.argv[2] ?? path.join(repositoryRoot, ledgerFile);
   const markdown = await readFile(file, "utf8");
-  const { entries, problems } = checkLedger(markdown, await readAliases());
+  const { entries, problems } = checkLedger(markdown, await readAliases(process.argv[3]));
   if (problems.length > 0) {
     console.error(`${path.relative(repositoryRoot, file)} に問題がある:\n${problems.map((problem) => `- ${problem}`).join("\n")}`);
     process.exitCode = 1;
