@@ -28,7 +28,7 @@ export default async function aiMailRegenerate({ page, run, step, login, account
     const status = (await acceptance).status();
     expect(status === 202, `再生成の受付は202のはず: ${status}`);
     await page.waitForURL((url) => url.searchParams.get("runId") !== before, { timeout: 30_000 });
-    await editor.getByText(/^下書き revision 1・/u).waitFor({ timeout: 60_000 });
+    await editor.getByText(/^下書き 改訂 1・/u).waitFor({ timeout: 60_000 });
     await waitSaved();
   };
 
@@ -55,7 +55,7 @@ export default async function aiMailRegenerate({ page, run, step, login, account
 
   await page.getByRole("navigation", { name: "この画面で保持している編集" }).getByRole("link", { name: `以前の結果の編集へ戻る（${firstRunId}）`, exact: true }).click();
   await page.waitForURL((url) => url.searchParams.get("runId") === firstRunId);
-  await editor.getByText(/^下書き revision 2・/u).waitFor({ timeout: 30_000 });
+  await editor.getByText(/^下書き 改訂 2・/u).waitFor({ timeout: 30_000 });
   await waitSaved();
   expect(await subjectField.inputValue() === EDITED_SUBJECT, `最初の run の下書きは保存した編集のはず: ${await subjectField.inputValue()}`);
   await step("mail › リンク「以前の結果の編集へ戻る」→ 最初の run の保存済み下書き", { screen: "mail" });

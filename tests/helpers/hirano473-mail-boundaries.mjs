@@ -117,7 +117,7 @@ try {
   await page.goto(prior.runUrl);
   await page.waitForFunction((id) => new URL(location.href).searchParams.get("runId") === id, prior.runId); old.release(); await values(inherited); await old.close();
   const returnedDraft = await readActual(`/api/v1/drafts/${prior.draftId}`);
-  await editor().getByText(new RegExp(`下書き revision ${returnedDraft.revision}・保存した版`)).waitFor();
+  await editor().getByText(new RegExp(`^下書き 改訂 ${returnedDraft.revision}・保存した版`)).waitFor();
   await saved();
   await new Promise((resolve) => setTimeout(resolve, 1000)); await clipboard("対象変更ではコピーしない"); note("explicit-browser-navigation-aborts-held-old-copy-without-clipboard-write", { httpStatus: old.status() });
   await page.evaluate(() => navigator.clipboard.writeText("401ではコピーしない"));

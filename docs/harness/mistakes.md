@@ -39,6 +39,8 @@
 | 2026-12-14 | HIRANO-681 | guard-misses-equivalent-forms | ソース文字列の検査が、別名で import した assert・t.assert、オブジェクトに入れたソース、ローカルの helper に渡したソース、CSS を除く否定のフィルタを数えなかった（thermos のレビュー） | 文章のみ: 構文木での値の追跡は近似で、書き方を網羅する機械化はできない。数えない書き方は docs/verification.md に書いた |
 | 2026-12-14 | HIRANO-681 | docs-contradicts-check | 文書は検査関数に渡した結果を数えないと書いたが、読み込みと検査をまとめた helper を読み込み関数として数えた（thermos のレビュー） | ルール化 HIRANO-681 |
 | 2026-12-14 | HIRANO-681 | docs-contradicts-check | 引数から付いた印が helper の中の変数に残り、ソースにも使う変換 helper の戻り値をすべてソースとして数えた（Opus の最終レビュー） | ルール化 HIRANO-681 |
+| 2026-12-14 | #373 | copy-change-missed-references | 画面の文言を変えたとき、旧文言を待つ drive シナリオ4本（.agents/skills/verify/scenarios）と検証手順の説明を検索から漏らした（Opus のレビュー） | 記録 |
+| 2026-12-14 | #373 | split-domain-term | 同じ revision を下書きエディタでは新しい語（稿）、版の操作欄では既存の「改訂」と呼び分けた（Opus のレビュー） | 一回限り |
 
 ## 集計できていない範囲
 
