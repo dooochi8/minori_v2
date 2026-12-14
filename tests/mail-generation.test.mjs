@@ -4,7 +4,7 @@ import test from "node:test";
 import { MAIL_REPLY_FIXTURES } from "../packages/contracts/dist/index.js";
 import {
   attachMailSource, createMailManualEdit, editMailManualField,
-  mailRunLocation, mailSourceLocation, observeMailRun, rememberMailArtifact, selectMailGarden, mailResultScopeInvalid,
+  mailGenerationNotice, mailRunLocation, mailSubmissionChangesNotice, mailSourceLocation, observeMailRun, rememberMailArtifact, selectMailGarden, mailResultScopeInvalid,
 } from "../apps/client/dist/types/app/mail-compose/generation-model.js";
 import { mailNavigationClearsResult, mailNavigationDiscardsInput } from "../apps/client/dist/types/app/mail-compose/model.js";
 
@@ -37,8 +37,13 @@ test("empty・refused・failed・cancelled・受付不明を完成と区別す�
     assert.deepEqual(rememberMailArtifact([], result), []);
   }
   const unknown = observe(run("mail-one", { status: "running", result: null, outcome: null, settlementStatus: "reconciliation_pending" }));
-  assert.equal(unknown.kind, "acceptance_unknown");
+  assert.deepEqual(unknown, { kind: "settlement_unknown", runId: "mail-one" });
+  for (const kind of ["failed", "cancelled"]) {
+    const pending = observe(run("mail-one", { status: kind, result: null, outcome: { kind, code: null }, settlementStatus: "reconciliation_pending" }));
+    assert.deepEqual(pending, { kind: "settlement_unknown", runId: "mail-one" }, kind);
+  }
   assert.equal(observeMailRun({ kind: "acceptance_unknown" }, null).kind, "acceptance_unknown");
+  assert.deepEqual(observeMailRun({ kind: "acceptance_unknown" }, "mail-parent"), { kind: "acceptance_unknown", runId: "mail-parent" });
   assert.equal(observe(run("mail-one", { status: "queued", result: null, outcome: null, settlementStatus: "not_started" })).kind, "waiting");
 });
 
@@ -131,4 +136,43 @@ test("受付済み結果の一時取得失敗は受付不明と分け、手動�
   const state = { kind: "observation_failed", target, reason: "unavailable" };
   assert.deepEqual(observeMailRun(state, "accepted-run"), { kind: "observation_failed", runId: "accepted-run" });
   assert.deepEqual(rememberMailArtifact([], observeMailRun(state, "accepted-run")), []);
+});
+
+test("生成の通知は、処理の失敗と受付不明を別の見出しと次の操作で伝え、結果待ちだけを控えめにする", () => {
+  const unknown = mailGenerationNotice({ kind: "acceptance_unknown", runId: null });
+  const failed = mailGenerationNotice({ kind: "failed", runId: "mail-one" });
+  assert.equal(unknown.title, "受付されたか確認できません");
+  assert.equal(failed.title, "返信文面を作成できませんでした");
+  assert.match(unknown.message, /二重/u);
+  assert.match(failed.message, /もう一度生成/u);
+  assert.doesNotMatch(failed.message, /受付|二重/u);
+  for (const kind of ["empty", "refused", "cancelled"]) {
+    const notice = mailGenerationNotice({ kind, runId: "mail-one" });
+    assert.equal(notice.needsAttention, true, kind);
+    assert.match(notice.message, /もう一度生成/u, kind);
+  }
+  assert.equal(unknown.needsAttention, true);
+  assert.equal(failed.needsAttention, true);
+  assert.equal(mailGenerationNotice({ kind: "observation_failed", runId: "mail-one" }).needsAttention, true);
+  assert.equal(mailGenerationNotice({ kind: "error", reason: "forbidden" }).needsAttention, true);
+  assert.equal(mailGenerationNotice({ kind: "waiting", runId: null }).needsAttention, false);
+  const settlement = mailGenerationNotice({ kind: "settlement_unknown", runId: "mail-one" });
+  assert.equal(settlement.title, "受付済みの処理結果を確認できません");
+  assert.match(settlement.message, /受け付けられています/u);
+  assert.equal(settlement.needsAttention, true);
+  assert.equal(mailGenerationNotice({ kind: "manual" }), null);
+  assert.equal(mailGenerationNotice(observe(run())), null);
+});
+
+test("生成の依頼が送信前に止まったときだけ、通知は変わらないと判定する", () => {
+  for (const reason of ["busy", "feature_unavailable", "invalid_parent", "run_selected", "not_ready", "storage_unavailable"]) {
+    assert.equal(mailSubmissionChangesNotice({ kind: "rejected", reason }), false, reason);
+  }
+  for (const reason of ["unauthorized", "forbidden", "conflict", "not_found", "invalid", "unavailable"]) {
+    assert.equal(mailSubmissionChangesNotice({ kind: "rejected", reason }), true, reason);
+  }
+  assert.equal(mailSubmissionChangesNotice({ kind: "acceptance_unknown" }), true);
+  assert.equal(mailSubmissionChangesNotice({ kind: "accepted", receipt: {} }), true);
+  assert.equal(mailSubmissionChangesNotice({ kind: "quota_rejected", reason: "quota_exceeded", retry: "explicit" }), false);
+  assert.equal(mailSubmissionChangesNotice({ kind: "superseded" }), false);
 });

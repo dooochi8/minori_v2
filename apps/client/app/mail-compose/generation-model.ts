@@ -2,7 +2,7 @@ import { decodeTextDraft, type MailReplyDraft } from "@minori/contracts";
 
 import { aiRunDetailPath } from "../ai-results/paths.js";
 import { selectGarden, type GardenState } from "../garden-model.js";
-import type { TextRunState } from "../text-generation/hooks";
+import type { TextRunState, TextSubmissionRejection, TextSubmissionResult } from "../text-generation/hooks";
 
 export type MailRunObservation =
   | Readonly<{ kind: "manual" }>
@@ -11,6 +11,7 @@ export type MailRunObservation =
   | Readonly<{ kind: "completed"; runId: string; reference: string; original: MailReplyDraft; settlementPending: boolean }>
   | Readonly<{ kind: "empty" | "refused" | "failed" | "cancelled"; runId: string }>
   | Readonly<{ kind: "acceptance_unknown"; runId: string | null }>
+  | Readonly<{ kind: "settlement_unknown"; runId: string }>
   | Readonly<{ kind: "error"; reason: string }>;
 
 export function observeMailRun(state: TextRunState<"mail">, runId: string | null): MailRunObservation {
@@ -28,10 +29,67 @@ export function observeMailRun(state: TextRunState<"mail">, runId: string | null
     if (run.outcome?.kind !== "completed" || original === null || original.subject.trim().length === 0 || original.body.trim().length === 0 || !["settled", "reconciliation_pending"].includes(run.settlementStatus)) return { kind: "error", reason: "invalid" };
     return { kind: "completed", runId: run.runId, reference: result.reference, original, settlementPending: run.settlementStatus === "reconciliation_pending" };
   }
-  if (run.outcome === null && run.settlementStatus === "reconciliation_pending") return { kind: "acceptance_unknown", runId };
+  if (run.settlementStatus === "reconciliation_pending") return { kind: "settlement_unknown", runId: run.runId };
   if (run.outcome !== null && ["failed", "cancelled"].includes(run.status) && run.outcome.kind !== "completed") return { kind: run.outcome.kind, runId: run.runId };
   if (["queued", "running", "streaming"].includes(run.status)) return { kind: "waiting", runId };
   return { kind: "error", reason: "invalid" };
+}
+
+export interface MailGenerationNotice {
+  readonly title: string;
+  readonly message: string;
+  readonly needsAttention: boolean;
+}
+
+const RETRY_AFTER_SETTLED = "材料を確認して、生成ボタンからもう一度生成してください。";
+
+const errorMessages: Readonly<Record<string, string>> = {
+  unauthorized: "ログイン状態を確認できません。ログインし直してください。",
+  forbidden: "現在の本人・園ではこの結果を表示できません。",
+  not_found: "この結果は見つからないか、保持期限が過ぎています。",
+  conflict: "同じ操作の受付状態と一致しません。結果を確認してから開き直してください。",
+  invalid: "件名と本文を確認できるメール結果ではありません。",
+};
+
+export function mailGenerationNotice(observation: MailRunObservation): MailGenerationNotice | null {
+  switch (observation.kind) {
+    case "manual":
+    case "completed":
+      return null;
+    case "waiting":
+      return { title: "返信文面の結果を確認しています…", message: "同じ操作を送り直さず、この結果を確認します。以前の編集は結果ごとに保持しています。", needsAttention: false };
+    case "observation_failed":
+      return { title: "受付済みの返信文面を確認できません", message: "生成は受け付けられています。同じ結果の取得だけを再確認し、新しい生成は行いません。", needsAttention: true };
+    case "acceptance_unknown":
+      return { title: "受付されたか確認できません", message: "正しい応答を受け取れなかったため、生成が受け付けられたか分かりません。二重に作らないよう、生成ボタンを止めています。", needsAttention: true };
+    case "settlement_unknown":
+      return { title: "受付済みの処理結果を確認できません", message: "生成は受け付けられています。結果の確定を待つあいだ、二重に作らないよう生成ボタンを止めています。しばらくしてから画面を開き直してください。", needsAttention: true };
+    case "empty":
+      return { title: "返信文面は空の結果でした", message: RETRY_AFTER_SETTLED, needsAttention: true };
+    case "refused":
+      return { title: "返信文面の作成が拒否されました", message: `材料の書き方を見直してください。${RETRY_AFTER_SETTLED}`, needsAttention: true };
+    case "cancelled":
+      return { title: "返信文面の作成は中止されました", message: RETRY_AFTER_SETTLED, needsAttention: true };
+    case "failed":
+      return { title: "返信文面を作成できませんでした", message: `処理が途中で失敗しました。${RETRY_AFTER_SETTLED}`, needsAttention: true };
+    case "error":
+      return { title: "メール結果を表示できません", message: errorMessages[observation.reason] ?? "接続または利用権限を確認できません。前の編集はこの画面内に保持しています。", needsAttention: true };
+  }
+}
+
+const REJECTIONS_BEFORE_REQUEST: ReadonlySet<TextSubmissionRejection> = new Set(["busy", "feature_unavailable", "invalid_parent", "run_selected", "not_ready", "storage_unavailable"]);
+
+export function mailSubmissionChangesNotice(result: TextSubmissionResult<"mail">): boolean {
+  switch (result.kind) {
+    case "accepted":
+    case "acceptance_unknown":
+      return true;
+    case "rejected":
+      return !REJECTIONS_BEFORE_REQUEST.has(result.reason);
+    case "quota_rejected":
+    case "superseded":
+      return false;
+  }
 }
 
 export interface MailManualEdit {
