@@ -6,6 +6,7 @@ import {
   attachMailSource, createMailManualEdit, editMailManualField,
   mailGenerationNotice, mailRequestRejectionNotice, mailRunLocation, mailSubmissionChangesNotice, mailSourceLocation, observeMailRun, rememberMailArtifact, selectMailGarden, mailResultScopeInvalid,
 } from "../apps/client/dist/types/app/mail-compose/generation-model.js";
+import { classifyTextSubmissionFailure } from "../apps/client/dist/types/app/text-generation/hooks.js";
 import { mailNavigationClearsResult, mailNavigationDiscardsInput } from "../apps/client/dist/types/app/mail-compose/model.js";
 
 const original = MAIL_REPLY_FIXTURES[0].draft;
@@ -195,4 +196,16 @@ test("生成の依頼が受付されなかったときは、閲覧の失敗・�
   assert.match(blocked.message, /生成していません/u);
   assert.doesNotMatch(blocked.message, /もう一度生成/u);
   assert.match(blocked.message, /再試行を停止/u);
+});
+
+test("受付されなかった失敗だけを入力を保つ通知にし、受付不明・権限の失敗・受付の再確認・他画面の既定は変えない", () => {
+  const classify = (reason, overrides = {}) => classifyTextSubmissionFailure({ reason, mutationMayHaveCommitted: false, delivery: "first", handling: "keep_input", ...overrides });
+  for (const reason of ["invalid", "conflict", "not_found", "unavailable"]) {
+    assert.deepEqual(classify(reason), { kind: "request_rejected", reason }, reason);
+    assert.deepEqual(classify(reason, { delivery: "confirmation" }), { kind: "error", reason }, `${reason}: 受付不明の再確認では再送を開かない`);
+    assert.deepEqual(classify(reason, { handling: "error" }), { kind: "error", reason }, `${reason}: 既定の画面は従来どおり`);
+    assert.deepEqual(classify(reason, { mutationMayHaveCommitted: true }), { kind: "acceptance_unknown" }, `${reason}: 受付済みの可能性があれば受付不明`);
+  }
+  for (const reason of ["unauthorized", "forbidden"]) assert.deepEqual(classify(reason), { kind: "error", reason }, reason);
+  for (const delivery of ["first", "confirmation"]) assert.deepEqual(classify("unknown", { delivery }), { kind: "acceptance_unknown" }, delivery);
 });

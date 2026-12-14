@@ -16,7 +16,7 @@ export default async function aiMailGenerateError({ page, run, step, login, acco
     if (route.request().method() !== "POST") return route.continue();
     posts.push(acceptance);
     if (acceptance === "fail-run") return route.continue();
-    if (acceptance === "rejected") return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ code: "VALIDATION_ERROR", message: "検証用の受付拒否" }) });
+    if (acceptance === "rejected") return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ code: "INVALID_FEATURE_INPUT", message: "検証用の受付拒否" }) });
     return route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ code: "INTERNAL", message: "検証用の失敗" }) });
   });
   await page.route(/\/api\/v1\/ai-runs\/[^/]+$/u, async (route) => {

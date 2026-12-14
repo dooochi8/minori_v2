@@ -77,16 +77,24 @@ export function mailGenerationNotice(observation: MailRunObservation): MailGener
   }
 }
 
-const requestRejectionCauses: Readonly<Record<TextRequestRejection["reason"], string>> = {
-  invalid: "依頼の内容を受け付けられなかったため、",
-  conflict: "同じ依頼の受付状態と食い違ったため、",
-  not_found: "園または元の結果が見つからないため、",
-  unavailable: "ログイン状態と園を確認できなかったため、",
+export const MAIL_RETRY_STORAGE_BLOCKED = "受付情報を消去できないため、再試行を停止しています。";
+
+const requestRejectionGuides: Readonly<Record<TextRequestRejection["reason"], Readonly<{ cause: string; next: string }>>> = {
+  invalid: { cause: "依頼の内容を受け付けられなかったため、", next: "材料を見直して、生成ボタンからもう一度生成してください。" },
+  conflict: { cause: "同じ依頼の受付状態と食い違ったため、", next: "生成ボタンからもう一度生成してください。" },
+  not_found: { cause: "園または元の結果が見つからないため、", next: "園を確認して、生成ボタンからもう一度生成してください。" },
+  unavailable: { cause: "ログイン状態と園を確認できなかったため、", next: "接続を確認して、生成ボタンからもう一度生成してください。" },
 };
 
-export function mailRequestRejectionNotice(rejection: TextRequestRejection): Omit<MailGenerationNotice, "needsAttention"> {
-  const next = rejection.retry === "explicit" ? "材料と園を確認して、生成ボタンからもう一度生成してください。" : "受付情報を消去できないため、再試行を停止しています。";
-  return { title: "生成の依頼は受け付けられませんでした", message: `${requestRejectionCauses[rejection.reason]}生成していません。入力はそのまま残っています。${next}` };
+export interface MailRequestRejectionNotice {
+  readonly title: string;
+  readonly message: string;
+}
+
+export function mailRequestRejectionNotice(rejection: TextRequestRejection): MailRequestRejectionNotice {
+  const guide = requestRejectionGuides[rejection.reason];
+  const next = rejection.retry === "explicit" ? guide.next : MAIL_RETRY_STORAGE_BLOCKED;
+  return { title: "生成の依頼は受け付けられませんでした", message: `${guide.cause}生成していません。入力はそのまま残っています。${next}` };
 }
 
 const REJECTIONS_BEFORE_REQUEST: ReadonlySet<TextSubmissionRejection> = new Set(["busy", "feature_unavailable", "invalid_parent", "run_selected", "not_ready", "storage_unavailable"]);
