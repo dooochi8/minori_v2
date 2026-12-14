@@ -12,6 +12,7 @@ import { useTextGeneration } from "../text-generation/hooks";
 import { TextClientError } from "../text-generation/client";
 import { attachMailSource, createMailManualEdit, editMailManualField, mailGenerationNotice, mailManualEditor, mailRequestRejectionNotice, MAIL_RETRY_STORAGE_BLOCKED, mailSubmissionChangesNotice, mailRunLocation, mailSourceLocation, observeMailRun, rememberMailArtifact, type MailArtifact } from "./generation-model";
 import { PersistentTextEditor, useTextEditorTarget, type TextEditorState } from "../shared-form/persistent-editor";
+import { inputAwaitsSave, type SettledInput } from "../shared-form/settled-input";
 import { mailEditorCanSwitch, mailEditorSeed, mailEditorNeedsSave, mailAcceptanceNavigation, reconcileMailAttempt, type MailGenerationAttempt } from "./editor-handoff";
 import { MailGenerationResult } from "./generation-result";
 
@@ -218,6 +219,7 @@ export function MailComposeForm({
   const editorStateRef = useRef<TextEditorState<"mail"> | null>(null);
   const [editorNeedsSave, setEditorNeedsSave] = useState(false);
   const editorNeedsSaveRef = useRef(false);
+  const [settledInput, setSettledInput] = useState<SettledInput | null>(null);
   const generationAttempt = useHandlerState<MailGenerationAttempt | null>(null);
   const setGenerationAttempt = generationAttempt.set;
   const requestPending = useRef(false);
@@ -288,8 +290,12 @@ export function MailComposeForm({
   const manualEditor = mailManualEditor({ active: manualActive, open: manualOpen, hasContent: manualHasContent });
   const manualHint = manualEditor.visible ? "件名と本文は下の編集欄で入力できます。" : "件名と本文は下の「件名と本文を自分で書く」から入力できます。";
 
+  const materials = [originalEmail, replyPoints, tone, language, subject, body];
+  const draftUnsaved = readyEditor !== null && !mailEditorCanSwitch(readyEditor, editorTarget, editorNeedsSave);
+  const savedDraftRunId = observation.kind === "completed" && readyEditor !== null && !draftUnsaved ? observation.runId : null;
+
   const navigation = useMailNavigationGuard({
-    hasInput: [originalEmail, replyPoints, tone, language, subject, body].some((value) => value.length > 0) || visibleArtifacts.length > 0,
+    hasInput: draftUnsaved || inputAwaitsSave(materials, settledInput, savedDraftRunId),
     selectedGardenId: gardenState.selectedGardenId,
     hasUnsavedDraft: () => activeTarget.current !== null && !mailEditorCanSwitch(editorStateRef.current, activeTarget.current, editorNeedsSaveRef.current),
     onSelectGarden,
@@ -341,6 +347,7 @@ export function MailComposeForm({
     const options = { onAccepted: (receipt: NonNullable<MailGenerationAttempt["receipt"]>) => {
       const latest = generationAttempt.latest.current;
       if (latest?.id !== attempt.id || receipt.target.client !== attempt.owner || receipt.parentRunId !== attempt.parentRunId) return;
+      setSettledInput({ runId: receipt.target.runId, values: materials });
       const current = editorStateRef.current;
       const value = attempt.source === null ? latestManualEdit.current.draft
         : current?.kind === "ready" && current.target === attempt.source && activeTarget.current === attempt.source ? current.value : null;
