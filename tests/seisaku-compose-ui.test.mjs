@@ -104,6 +104,6 @@ test("本文のない受付不明は重複警告と取消可能なdialogで明�
   assert.match(navigation, /前回の生成が受付済みだった場合、次の生成で重複して実行されることがあります/u);
   assert.match(navigation, /解除せず戻る/u);
   assert.match(navigation, /解除する/u);
-  assert.match(navigation, /if \(hasInput \|\| isNavigationLocked\(\)\)/u);
+  assert.match(navigation, /if \(hasUnsavedWork \|\| isNavigationLocked\(\)\)/u);
   assert.match(navigation, /else if \(pendingGardenId !== null\) \{\s+if \(isNavigationLocked\(\)\) return/u);
 });

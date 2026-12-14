@@ -7,7 +7,7 @@ import { useModalDialog } from "../platform/use-modal-dialog.js";
 import { yourokuNavigationDiscardsInput } from "./model";
 
 export function useYourokuNavigationGuard({
-  hasInput,
+  hasUnsavedWork,
   locked,
   canLeave,
   selectedGardenId,
@@ -15,7 +15,7 @@ export function useYourokuNavigationGuard({
   allowRunChange,
   onDiscard,
 }: {
-  readonly hasInput: boolean;
+  readonly hasUnsavedWork: boolean;
   readonly locked: boolean;
   readonly canLeave: () => boolean;
   readonly onDiscard: () => void;
@@ -26,16 +26,16 @@ export function useYourokuNavigationGuard({
   const [pendingGardenId, setPendingGardenId] = useState<string | null>(null);
   const committingGarden = useRef(false);
   const shouldBlock = useCallback<BlockerFunction>(({ currentLocation, nextLocation, historyAction }) => (
-    (hasInput || locked) && !committingGarden.current && yourokuNavigationDiscardsInput(currentLocation, nextLocation)
+    (hasUnsavedWork || locked) && !committingGarden.current && yourokuNavigationDiscardsInput(currentLocation, nextLocation)
       && !(currentLocation.pathname === nextLocation.pathname && allowRunChange(currentLocation.search, nextLocation.search, historyAction))
-  ), [hasInput, locked, allowRunChange]);
+  ), [hasUnsavedWork, locked, allowRunChange]);
   const blocker = useBlocker(shouldBlock);
 
-  useBeforeUnloadPrompt(hasInput);
+  useBeforeUnloadPrompt(hasUnsavedWork);
 
   function chooseGarden(gardenId: string) {
     if (gardenId === selectedGardenId) return;
-    if (hasInput || !canLeave()) {
+    if (hasUnsavedWork || !canLeave()) {
       setPendingGardenId(gardenId);
       return;
     }

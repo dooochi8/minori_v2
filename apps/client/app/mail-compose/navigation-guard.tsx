@@ -9,7 +9,7 @@ import { mailNavigationClearsResult, mailNavigationDiscardsInput } from "./model
 
 /** Mounted inside the identity/garden/source keyed editor, never above SessionEntry. */
 export function useMailNavigationGuard({
-  hasInput,
+  hasUnsavedWork,
   selectedGardenId,
   onSelectGarden,
   onNavigation,
@@ -17,7 +17,7 @@ export function useMailNavigationGuard({
   operationPending,
   allowNavigation,
 }: {
-  readonly hasInput: boolean;
+  readonly hasUnsavedWork: boolean;
   readonly selectedGardenId: string;
   readonly onSelectGarden: (gardenId: string) => void;
   readonly onNavigation?: BlockerFunction;
@@ -35,16 +35,16 @@ export function useMailNavigationGuard({
       return false;
     }
     return ((operationPending?.() || hasUnsavedDraft?.()) && mailNavigationChangesTarget(currentLocation, nextLocation)) ||
-      (hasInput && mailNavigationDiscardsInput(currentLocation, nextLocation, selectedGardenId));
-  }, [hasInput, selectedGardenId, onNavigation, hasUnsavedDraft, operationPending, allowNavigation]);
+      (hasUnsavedWork && mailNavigationDiscardsInput(currentLocation, nextLocation, selectedGardenId));
+  }, [hasUnsavedWork, selectedGardenId, onNavigation, hasUnsavedDraft, operationPending, allowNavigation]);
   const blocker = useBlocker(shouldBlock);
 
-  useBeforeUnloadPrompt(hasInput);
+  useBeforeUnloadPrompt(hasUnsavedWork);
 
   function chooseGarden(gardenId: string) {
     if (operationPending?.()) return;
     if (gardenId === selectedGardenId) return;
-    if (hasInput) {
+    if (hasUnsavedWork) {
       setPendingGardenId(gardenId);
       return;
     }
