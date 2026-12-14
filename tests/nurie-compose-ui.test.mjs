@@ -36,7 +36,6 @@ test("ぬりえ入力はテーマと3つの年齢を受け、サーバーavailab
   assert.match(components, /確認へ進む/u);
   assert.match(components, /個人情報の確認/u);
   assert.match(components, /確認して続ける/u);
-  assert.match(components, /この機能はまだ公開されていません/u);
   assert.match(components, /生成は始まりません/u);
   assert.match(components, /useImageGeneration/u);
   assert.match(components, /generation\.availability === "available"/u);

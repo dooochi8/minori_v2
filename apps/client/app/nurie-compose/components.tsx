@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 
 import { AiResultMessage, RunStateSummary } from "../ai-results/components";
+import { ImageAvailabilityNotice } from "../image-generation/availability-notice";
 import { useImageGeneration } from "../image-generation/hooks";
 
 import { NURIE_AGES, NURIE_TEXT_MAX_LENGTH } from "@minori/contracts";
@@ -56,6 +57,7 @@ export function NurieComposeForm({
     <>
       <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />
       <form className="nurie-compose-form" onSubmit={(event) => { event.preventDefault(); generate(); }} noValidate>
+        <ImageAvailabilityNotice feature="ぬりえ" availability={generation.availability} onRetry={generation.refreshAvailability} />
         <section className="nurie-compose-card nurie-compose-card--inputs" aria-labelledby="nurie-input-title">
           <div className="nurie-compose-card__heading">
             <div>
@@ -141,11 +143,12 @@ export function NurieComposeForm({
           </section>
         ) : null}
 
-        <section className="nurie-compose-policy" aria-labelledby="nurie-availability-title">
-          <h2 id="nurie-availability-title">{generation.availability === "available" ? "確認してから、ぬりえを1枚生成します" : generation.availability === "loading" ? "利用できる状態か確認しています…" : generation.availability === "unavailable" ? "この機能はまだ公開されていません" : "利用できる状態か確認できません"}</h2>
-          <p className="nurie-compose-policy__text">{generation.availability === "available" ? "対象年齢に合わせた白地の線画を作成します。生成画像は下書きとして確認し、PNGでダウンロードできます。" : "入力と個人情報の確認まで進められます。利用可能と確認できるまで生成は始まりません。"}</p>
-          {generation.availability === "error" ? <button className="nurie-compose-copy" type="button" onClick={generation.refreshAvailability}>利用状態を再確認</button> : null}
-        </section>
+        {generation.availability === "available" ? (
+          <section className="nurie-compose-policy" aria-labelledby="nurie-availability-title">
+            <h2 id="nurie-availability-title">確認してから、ぬりえを1枚生成します</h2>
+            <p className="nurie-compose-policy__text">対象年齢に合わせた白地の線画を作成します。生成画像は下書きとして確認し、PNGでダウンロードできます。</p>
+          </section>
+        ) : null}
 
         <section className="nurie-compose-submit-card" aria-labelledby="nurie-generate-title">
           <div>
