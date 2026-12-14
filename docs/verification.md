@@ -13,8 +13,9 @@ minori_v2 でエージェントの変更を証明する手段の一覧。dev-bas
 | 型チェック | 導入済み | `pnpm typecheck` | `pnpm verify` と CI の static ジョブで成功 |
 | lint | 導入済み | `pnpm lint`（`oxlint --deny-warnings .`） | react プラグインの例外はアプリのファイルから全部外した。戻すと `tests/oxlint-config.test.mjs` が落ちる（HIRANO-523） |
 | 依存の境界 | 導入済み | `pnpm check:boundaries` | `pnpm verify` と CI で成功 |
-| 単体テスト | 導入済み | `pnpm test` | root 1196、API 795、DB 16 件がすべて成功（2026-12-14 JST）。CI の API tests は3つに分けて並列で回す（HIRANO-528） |
-| テスト件数の下限 | 導入済み | `pnpm test:root`・`test:api`・`test:db`（`node scripts/test-floor.mjs`） | 各 suite の成功件数を [test-floor.json](../test-floor.json) の下限（root 1196、API 750、DB 16）と比べ、下回るか skip・todo が1件でもあれば失敗する。CI の API は3つの shard がそれぞれ `--shard` で件数を job output に書き、CI result ジョブ（`scripts/ci-result.mjs`）が合計を API の下限と比べる。shard の件数がそろわないときも失敗にする（HIRANO-550、HIRANO-686）。手順は下の「テスト件数の下限」 |
+| 単体テスト | 導入済み | `pnpm test` | root 1214、API 795、DB 16 件がすべて成功（2026-12-14 JST）。CI の API tests は3つに分けて並列で回す（HIRANO-528） |
+| テスト件数の下限 | 導入済み | `pnpm test:root`・`test:api`・`test:db`（`node scripts/test-floor.mjs`） | 各 suite の成功件数を [test-floor.json](../test-floor.json) の下限（root 1214、API 750、DB 16）と比べ、下回るか skip・todo が1件でもあれば失敗する。CI の API は3つの shard がそれぞれ `--shard` で件数を job output に書き、CI result ジョブ（`scripts/ci-result.mjs`）が合計を API の下限と比べる。shard の件数がそろわないときも失敗にする（HIRANO-550、HIRANO-686）。手順は下の「テスト件数の下限」 |
+| ソース文字列の assert の上限 | 導入済み | `node scripts/source-assertions.mjs`（`tests/source-assertions.test.mjs` 経由で `pnpm test` に含まれる） | アプリのソースを読んで文字列を assert で調べる箇所を、ファイルごとの許可リストで凍結した。上限（載っていないファイルは 0）を超えると失敗する（HIRANO-681）。手順は下の「画面のテスト」 |
 | push 前の検査 | 導入済み | `.githooks/pre-push`（`node scripts/pre-push.mjs`） | lint、境界、harness、型の4件が通らないと push できない（HIRANO-513） |
 | 複製先との版のずれ | 導入済み | dev-base の `node scripts/harness-drift.mjs` | 4リポジトリの harness-check が同じ版で、各リポジトリの設定で自己検査が通る（HIRANO-519） |
 
@@ -23,6 +24,21 @@ minori_v2 でエージェントの変更を証明する手段の一覧。dev-bas
 - 上げる：テストを足して成功件数が下限を超えると、検査が `node scripts/test-floor.mjs --raise <suite> <件数>` を示す。テストを足した PR で実行し、`test-floor.json` の差分を載せて人間のレビューで確かめる。`--raise` は下限を上げるだけで、同じ値や低い値には変えない。超えただけでは失敗にしない（並行する PR が同じファイルで衝突し続けるのを避けるため）。そのため、上げ忘れた分は、次に上げるまでテストを消しても検査を通る。
 - 下げる：重複したテストをまとめた、機能を消したなど、件数を減らす正当な理由があるときだけ、`test-floor.json` の値を手で下げる。PR 本文に、減った件数、消したテストの名前、理由を書き、人間の承認を受けてからマージする。テストが落ちる、遅い、環境がないことは理由にしない。
 - 外す：`skip`・`todo` は件数の検査でも失敗にする。実行できないテストは外さずに人間へ報告する。
+
+### 画面のテスト
+
+`apps/client/app` の画面・部品・フックの新しいテストは、ソースの文字列ではなく、利用者から見える振る舞いを確かめる（HIRANO-681）。
+
+- 部品とフック：`apps/client/dist/types/app/` のビルド結果を読み込み、`renderToStaticMarkup` で描画した HTML か、`tests/helpers/min-dom.mjs` の `installMinDom()` と `createRoot`・`act` で動かした DOM を調べる。例は `tests/ai-results-history-entry.test.mjs`。
+- 画面の遷移・通信・見た目：`.agents/skills/verify/scenarios/` の drive シナリオで、実際の画面を操作して確かめる。
+- ソース（`.ts`・`.tsx`）を読んで、その文字列を `assert.match`・`assert.doesNotMatch`、`includes`・`indexOf`・正規表現の `test` などで調べるテストは書かない。class 名の並び替えや書式の変更だけで落ち、振る舞いが壊れても通るため。CSS（`.css`）の値を調べるテストと、ソースを構文木や検査関数に渡した結果を調べるテスト（`tests/route-signed-out-branch.test.mjs` など）は対象外。
+
+`tests/source-assertions.test.mjs`（`scripts/source-assertions.mjs`）が、テストファイルごとに、アプリのソースを読んだ値を assert で調べている箇所を数える。数えた件数が [source-assertions.allowlist.json](../tests/source-assertions.allowlist.json) の上限（載っていないファイルは 0）を超えると、ファイル名と行番号を出して失敗する。既存の分は、この許可リストで凍結した。
+
+- 増やさない：上限を上げて通さない。許可リストの差分は PR のレビューで確かめる。
+- 下げる：既存のテストを描画や drive に書き換えて件数が減ったら、`node scripts/source-assertions.mjs --write` で上限を今の件数まで下げる。`--write` は下げるだけで、上げることも、ファイルを足すこともしない。上限を超えたファイルがあるときは書き込まずに失敗する。
+- 下げ忘れ：件数が減っただけでは失敗にしない（テスト件数の下限と同じく、並行する PR の衝突を避けるため）。そのため、下げ忘れた分は、次に下げるまで同じファイルで増やしても検査を通る。
+- 検査は構文木で値の流れをたどる近似で、すべての書き方を捕まえるわけではない。別名を付けた `readFile` や `createReadStream`、条件分岐の中の `assert.fail()`、ほかのファイルを経由した再 export などは数えない。数える書き方と数えない書き方は `tests/source-assertions.test.mjs` が固定する。逆に、ソースを入れた変数へ後から描画結果を代入し直したときなど、ソースでない値を数えることもある。そのときは変数を分ける。
 
 ## 段階2：検証
 
