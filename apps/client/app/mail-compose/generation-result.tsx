@@ -1,6 +1,7 @@
 import type { Ref } from "react";
 
-import type { MailRunObservation, MailUnknownRecovery } from "./generation-model";
+import type { MailUnknownRecovery } from "./copy";
+import type { MailRunObservation } from "./generation-model";
 import { MailRunNotice } from "./generation-notice";
 
 export function MailGenerationResult({ observation, noticeRef, onRetryObservation, unknownRecovery, recoveryPending, onConfirmUnknown, onDiscardUnknown }: {

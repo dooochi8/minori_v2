@@ -10,7 +10,8 @@ import { decodeTextDraft, mailInputToWire, parseMailInput } from "@minori/contra
 
 import { useTextGeneration } from "../text-generation/hooks";
 import { TextClientError } from "../text-generation/client";
-import { attachMailSource, createMailManualEdit, editMailManualField, mailGenerationNotice, mailManualEditor, mailRequestRejectionNotice, MAIL_RETRY_STORAGE_BLOCKED, mailSubmissionChangesNotice, mailRunLocation, mailSourceLocation, observeMailRun, rememberMailArtifact, type MailArtifact } from "./generation-model";
+import { mailGenerationNotice, mailRequestRejectionNotice, MAIL_RETRY_STORAGE_BLOCKED } from "./copy";
+import { attachMailSource, createMailManualEdit, editMailManualField, mailManualEditor, mailSubmissionChangesNotice, mailRunLocation, mailSourceLocation, observeMailRun, rememberMailArtifact, type MailArtifact } from "./generation-model";
 import { PersistentTextEditor, useTextEditorTarget, type TextEditorState } from "../shared-form/persistent-editor";
 import { manualKeptInDraft, useGeneratedMaterials } from "../shared-form/generated-materials";
 import { mailEditorCanSwitch, mailEditorSeed, mailEditorNeedsSave, mailAcceptanceNavigation, reconcileMailAttempt, type MailGenerationAttempt } from "./editor-handoff";

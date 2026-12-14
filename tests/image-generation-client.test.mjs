@@ -66,17 +66,17 @@ test("生成ボタンの説明とラベルは、公開前・取得失敗・確�
   for (const [featureId, name] of [["nurie", "ぬりえ"], ["illust", "イラスト"]]) {
     const guide = (situation) => imageGenerationGuide(featureId, situation);
     assert.match(guide("unavailable").note, /まだ公開されていないため、生成できません/u);
-    assert.equal(guide("unavailable").action, `${name}を生成（準備中）`);
+    assert.equal(guide("unavailable").button, `${name}を生成（準備中）`);
     assert.match(guide("error").note, /生成できるか確認できません/u);
-    assert.equal(guide("error").action, `${name}を生成（準備中）`);
-    assert.deepEqual(guide("checking"), { note: "生成できるか確認しています。", action: "生成できるか確認中…" });
+    assert.equal(guide("error").button, `${name}を生成（準備中）`);
+    assert.deepEqual(guide("checking"), { note: "生成できるか確認しています。", button: "生成できるか確認中…" });
     assert.match(guide("busy").note, /重複して送信しないで/u);
     assert.match(guide("run_check").note, /入力内容は保持しています/u);
-    assert.equal(guide("regenerate").action, `別の${name}を生成`);
-    assert.equal(guide("submit").action, `${name}を生成`);
+    assert.equal(guide("regenerate").button, `別の${name}を生成`);
+    assert.equal(guide("submit").button, `${name}を生成`);
   }
-  assert.equal(imageGenerationGuide("nurie", "run_check").action, "状態の再確認が必要です");
-  assert.equal(imageGenerationGuide("illust", "run_check").action, "実行状態の確認が必要です");
+  assert.equal(imageGenerationGuide("nurie", "run_check").button, "状態の再確認が必要です");
+  assert.equal(imageGenerationGuide("illust", "run_check").button, "実行状態の確認が必要です");
 });
 
 test("利用状態の通知は、公開中と最初の確認中には出さない", () => {

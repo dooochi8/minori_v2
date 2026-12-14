@@ -4,17 +4,23 @@ import ts from "typescript";
 
 const noticeDirectory = "apps/client/app";
 const noticeFile = /^apps\/client\/app\/(?:.+\/)?[^/]+-notice\.tsx$/u;
-const japanese = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}　-〿！-｠]/u;
+const japanese = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}　-〿ー！-｠]/u;
+const characterReference = /&#(?:x([0-9a-f]+)|(\d+));/giu;
 const skippedDirectories = new Set(["node_modules", "dist", "build", ".react-router"]);
 
 export function isNoticeComponent(file) {
   return noticeFile.test(file);
 }
 
+function decodeCharacterReferences(text) {
+  return text.replace(characterReference, (_, hex, decimal) => String.fromCodePoint(hex ? Number.parseInt(hex, 16) : Number(decimal)));
+}
+
 function literalText(node) {
-  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;
-  if (ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) return node.text;
-  if (ts.isJsxText(node)) return node.text.trim();
+  if (ts.isJsxText(node)) return decodeCharacterReferences(node.text.trim());
+  if (ts.isStringLiteral(node)) return ts.isJsxAttribute(node.parent) ? decodeCharacterReferences(node.text) : node.text;
+  if (ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) return node.text;
+  if (ts.isRegularExpressionLiteral(node)) return node.text;
   return null;
 }
 
@@ -22,6 +28,7 @@ export function findNoticeCopyViolations(source, fileName) {
   const sourceFile = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const violations = [];
   const visit = (node) => {
+    if (ts.isLiteralTypeNode(node)) return;
     const text = literalText(node);
     if (text !== null && japanese.test(text)) {
       const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));

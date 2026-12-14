@@ -4,8 +4,9 @@ import test from "node:test";
 import { MAIL_REPLY_FIXTURES } from "../packages/contracts/dist/index.js";
 import {
   attachMailSource, createMailManualEdit, editMailManualField,
-  mailGenerationNotice, mailNoticeAction, mailRequestRejectionNotice, mailRunLocation, mailSubmissionChangesNotice, mailSourceLocation, observeMailRun, rememberMailArtifact, selectMailGarden, mailResultScopeInvalid,
+  mailRunLocation, mailSubmissionChangesNotice, mailSourceLocation, observeMailRun, rememberMailArtifact, selectMailGarden, mailResultScopeInvalid,
 } from "../apps/client/dist/types/app/mail-compose/generation-model.js";
+import { mailGenerationNotice, mailNoticeAction, mailRequestRejectionNotice } from "../apps/client/dist/types/app/mail-compose/copy.js";
 import { classifyTextSubmissionFailure } from "../apps/client/dist/types/app/text-generation/hooks.js";
 import { mailNavigationClearsResult, mailNavigationDiscardsInput } from "../apps/client/dist/types/app/mail-compose/model.js";
 
@@ -166,13 +167,14 @@ test("生成の通知は、処理の失敗と受付不明を別の見出しと�
 });
 
 test("通知の操作は、受付済みの再確認と受付不明の確認・解除を状態ごとに分け、それ以外の通知には付けない", () => {
-  assert.deepEqual(mailNoticeAction({ kind: "observation_failed", runId: "mail-one" }, null), { kind: "retry_observation", label: "実行結果を再確認" });
+  assert.deepEqual(mailNoticeAction({ kind: "observation_failed", runId: "mail-one" }, null), { kind: "retry_observation", button: "実行結果を再確認" });
   const confirm = mailNoticeAction({ kind: "acceptance_unknown", runId: null }, "confirm");
-  assert.equal(confirm.kind, "confirm_unknown");
-  assert.equal(confirm.label, "同じ内容で受付を確認");
+  assert.equal(confirm.recovery, "confirm");
+  assert.equal(confirm.button, "同じ内容で受付を確認");
   assert.match(confirm.guide, /新しくは生成しません/u);
   const discard = mailNoticeAction({ kind: "acceptance_unknown", runId: null }, "discard");
-  assert.equal(discard.kind, "discard_unknown");
+  assert.equal(discard.recovery, "discard");
+  assert.equal(discard.button, "重複の可能性を確認して受付不明を解除");
   assert.match(discard.guide, /前の依頼と重なる/u);
   assert.equal(mailNoticeAction({ kind: "acceptance_unknown", runId: "mail-one" }, null), null);
   for (const observation of [{ kind: "waiting", runId: null }, { kind: "failed", runId: "mail-one" }, { kind: "settlement_unknown", runId: "mail-one" }]) {

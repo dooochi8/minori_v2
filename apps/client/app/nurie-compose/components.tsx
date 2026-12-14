@@ -158,7 +158,7 @@ export function NurieComposeForm({
             <p id="nurie-generation-note">{generationGuide.note}</p>
           </div>
           <button className="nurie-compose-generate form-primary-button" type="submit" disabled={!canGenerate} aria-disabled={!canGenerate} aria-describedby="nurie-generation-note">
-            {generationGuide.action}
+            {generationGuide.button}
           </button>
         </section>
       </form>
