@@ -4,7 +4,7 @@ import test from "node:test";
 import { MAIL_REPLY_FIXTURES } from "../packages/contracts/dist/index.js";
 import {
   attachMailSource, createMailManualEdit, editMailManualField,
-  mailRunLocation, mailSourceLocation, observeMailRun, rememberMailArtifact, selectMailGarden, mailResultScopeInvalid,
+  mailGenerationNotice, mailRunLocation, mailSourceLocation, observeMailRun, rememberMailArtifact, selectMailGarden, mailResultScopeInvalid,
 } from "../apps/client/dist/types/app/mail-compose/generation-model.js";
 import { mailNavigationClearsResult, mailNavigationDiscardsInput } from "../apps/client/dist/types/app/mail-compose/model.js";
 
@@ -131,4 +131,26 @@ test("受付済み結果の一時取得失敗は受付不明と分け、手動�
   const state = { kind: "observation_failed", target, reason: "unavailable" };
   assert.deepEqual(observeMailRun(state, "accepted-run"), { kind: "observation_failed", runId: "accepted-run" });
   assert.deepEqual(rememberMailArtifact([], observeMailRun(state, "accepted-run")), []);
+});
+
+test("生成の通知は、処理の失敗と受付不明を別の見出しと次の操作で伝え、結果待ちだけを控えめにする", () => {
+  const unknown = mailGenerationNotice({ kind: "acceptance_unknown", runId: null });
+  const failed = mailGenerationNotice({ kind: "failed", runId: "mail-one" });
+  assert.equal(unknown.title, "受付されたか確認できません");
+  assert.equal(failed.title, "返信文面を作成できませんでした");
+  assert.match(unknown.message, /二重/u);
+  assert.match(failed.message, /もう一度生成/u);
+  assert.doesNotMatch(failed.message, /受付|二重/u);
+  for (const kind of ["empty", "refused", "cancelled"]) {
+    const notice = mailGenerationNotice({ kind, runId: "mail-one" });
+    assert.equal(notice.urgent, true, kind);
+    assert.match(notice.message, /もう一度生成/u, kind);
+  }
+  assert.equal(unknown.urgent, true);
+  assert.equal(failed.urgent, true);
+  assert.equal(mailGenerationNotice({ kind: "observation_failed", runId: "mail-one" }).urgent, true);
+  assert.equal(mailGenerationNotice({ kind: "error", reason: "forbidden" }).urgent, true);
+  assert.equal(mailGenerationNotice({ kind: "waiting", runId: null }).urgent, false);
+  assert.equal(mailGenerationNotice({ kind: "manual" }), null);
+  assert.equal(mailGenerationNotice(observe(run())), null);
 });

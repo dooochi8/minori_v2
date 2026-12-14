@@ -61,8 +61,8 @@ async function inspectSSR() {
   const acceptedUnknown = inspect({ kind: "acceptance_unknown", runId: "synthetic-accepted-run" });
   const observed = inspect({ kind: "observation_failed", runId: "synthetic-accepted-run" });
   assert.equal(retries, 0, "Rendering must not perform recovery");
-  assert.match(unknown.html, /受付・処理結果を確認できません/u);
-  assert.match(unknown.html, /自動で再送しません/u);
+  assert.match(unknown.html, /受付されたか確認できません/u);
+  assert.match(unknown.html, /二重に作らないよう/u);
   assert.equal(acceptedUnknown.actions.length, 0, "A known Run's settlement uncertainty is not an acceptance recovery action");
   assert.equal(observed.actions.length, 1);
   assert.equal(text(observed.actions[0]), "実行結果を再確認");
@@ -152,7 +152,7 @@ async function captureBrowserLoss() {
     assert.equal(result.requests.length, 0); armed = true;
     await page.getByRole("button", { name: "返信文面を生成", exact: true }).click();
     await page.getByRole("button", { name: "編集を引き継いで生成", exact: true }).click();
-    await page.getByRole("heading", { name: "受付・処理結果を確認できません", exact: true }).waitFor();
+    await page.getByRole("heading", { name: "受付されたか確認できません", exact: true }).waitFor();
     assert.deepEqual(result.errors, []); assert.ok(result.loss); assert.ok(result.loss.key);
     assert.equal(new URL(page.url()).searchParams.get("runId"), null); assert.equal(result.requests.length, 1);
     result.manualFieldsMounted = await page.locator("#mail-subject").count();
@@ -160,7 +160,7 @@ async function captureBrowserLoss() {
       result.manualVisible = { subject: await page.locator("#mail-subject").inputValue(), body: await page.locator("#mail-body").inputValue() };
       assert.deepEqual(result.manualVisible, manual);
     }
-    const notice = page.getByRole("heading", { name: "受付・処理結果を確認できません", exact: true }).locator("..");
+    const notice = page.getByRole("heading", { name: "受付されたか確認できません", exact: true }).locator("..");
     result.unknownActions = await notice.getByRole("button").allTextContents();
     for (let attempt = 0; attempt < 120; attempt++) {
       const response = await context.request.get(origin.origin + "/api/v1/ai-runs/" + encodeURIComponent(result.loss.receipt.run_id), { headers: { origin: origin.origin, "x-minori-organization-id": result.gardenId } });

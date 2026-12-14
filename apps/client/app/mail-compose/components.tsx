@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
+import { useFocusOnChange } from "../platform/use-focus-on-change.js";
 import { useHandlerState } from "../platform/use-handler-state.js";
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import { useLatest } from "../platform/use-latest.js";
@@ -9,10 +10,10 @@ import { decodeTextDraft, mailInputToWire, parseMailInput } from "@minori/contra
 
 import { useTextGeneration } from "../text-generation/hooks";
 import { TextClientError } from "../text-generation/client";
-import { attachMailSource, createMailManualEdit, editMailManualField, mailManualEditor, mailRunLocation, mailSourceLocation, observeMailRun, rememberMailArtifact, type MailArtifact } from "./generation-model";
+import { attachMailSource, createMailManualEdit, editMailManualField, mailGenerationNotice, mailManualEditor, mailRunLocation, mailSourceLocation, observeMailRun, rememberMailArtifact, type MailArtifact } from "./generation-model";
 import { PersistentTextEditor, useTextEditorTarget, type TextEditorState } from "../shared-form/persistent-editor";
 import { mailEditorCanSwitch, mailEditorSeed, mailEditorNeedsSave, mailAcceptanceNavigation, reconcileMailAttempt, type MailGenerationAttempt } from "./editor-handoff";
-import { MailGenerationResult } from "./generation-result";
+import { MAIL_GENERATION_NOTICE_TITLE_ID, MailGenerationResult } from "./generation-result";
 
 import { useAiRunDetail, type AiRunPageError } from "../ai-results/hooks";
 import { GardenSelector } from "../garden-selector";
@@ -220,6 +221,7 @@ export function MailComposeForm({
   const generationAttempt = useHandlerState<MailGenerationAttempt | null>(null);
   const setGenerationAttempt = generationAttempt.set;
   const requestPending = useRef(false);
+  const revealNoticeAfterRequest = useRef(false);
   const [recoveryPending, setRecoveryPending] = useState(false);
   const [searchParams] = useSearchParams();
   const [check, setCheck] = useState(createMailCheckState);
@@ -240,6 +242,13 @@ export function MailComposeForm({
   const generation = useTextGeneration({ featureId: "mail", organizationId: gardenState.selectedGardenId, userId, onUnauthorized: revoke,
     onRunError: (reason) => { if (reason === "forbidden") revoke(); } });
   const observation = useMemo(() => observeMailRun(generation.state, generation.runId), [generation.state, generation.runId]);
+  useFocusOnChange(observation.kind, () => {
+    if (!revealNoticeAfterRequest.current) return null;
+    const notice = mailGenerationNotice(observation);
+    if (notice?.urgent === false) return null;
+    revealNoticeAfterRequest.current = false;
+    return notice === null ? null : document.getElementById(MAIL_GENERATION_NOTICE_TITLE_ID);
+  });
   const attempt = reconcileMailAttempt(generationAttempt.value, generation.client, generation.runId, generation.state, observation.kind);
   if (attempt !== generationAttempt.value) generationAttempt.adjustDuringRender(attempt);
   const attemptOwnsSelection = attempt !== null;
@@ -318,7 +327,7 @@ export function MailComposeForm({
     const input = { ...mailInputToWire(parsed.value) };
     const attempt: MailGenerationAttempt = { id: Symbol("mail-generation-attempt"), owner: generation.client, source: manualActive ? null : editorTarget,
       parentRunId: generation.runId, sourceSearch: searchParams.toString(), preserve, enteredResult: false, value: null, receipt: null };
-    requestPending.current = true; setRecoveryPending(true);
+    requestPending.current = true; revealNoticeAfterRequest.current = true; setRecoveryPending(true);
     generationAttempt.set(attempt);
     setChooseInheritance(false); setSubmissionMessage(null);
     const options = { onAccepted: (receipt: NonNullable<MailGenerationAttempt["receipt"]>) => {
@@ -344,7 +353,7 @@ export function MailComposeForm({
 
   async function confirmUnknown() {
     if (requestPending.current || generation.unknownRecovery !== "confirm") return;
-    requestPending.current = true; setRecoveryPending(true); setSubmissionMessage(null);
+    requestPending.current = true; revealNoticeAfterRequest.current = true; setRecoveryPending(true); setSubmissionMessage(null);
     const attempt = generationAttempt.latest.current;
     try { finishGeneration(attempt, await generation.confirmUnknown()); }
     finally { requestPending.current = false; setRecoveryPending(false); }

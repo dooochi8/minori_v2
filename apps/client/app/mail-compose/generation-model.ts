@@ -34,6 +34,46 @@ export function observeMailRun(state: TextRunState<"mail">, runId: string | null
   return { kind: "error", reason: "invalid" };
 }
 
+export interface MailGenerationNotice {
+  readonly title: string;
+  readonly message: string;
+  readonly urgent: boolean;
+}
+
+const RETRY_AFTER_SETTLED = "入力はそのまま残っています。生成ボタンからもう一度生成できます。";
+
+const errorMessages: Readonly<Record<string, string>> = {
+  unauthorized: "ログイン状態を確認できません。ログインし直してください。",
+  forbidden: "現在の本人・園ではこの結果を表示できません。",
+  not_found: "この結果は見つからないか、保持期限が過ぎています。",
+  conflict: "同じ操作の受付状態と一致しません。結果を確認してから開き直してください。",
+  invalid: "件名と本文を確認できるメール結果ではありません。",
+};
+
+export function mailGenerationNotice(observation: MailRunObservation): MailGenerationNotice | null {
+  switch (observation.kind) {
+    case "manual":
+    case "completed":
+      return null;
+    case "waiting":
+      return { title: "返信文面の結果を確認しています…", message: "同じ操作を送り直さず、この結果を確認します。以前の編集は結果ごとに保持しています。", urgent: false };
+    case "observation_failed":
+      return { title: "受付済みの返信文面を確認できません", message: "生成は受け付けられています。同じ結果の取得だけを再確認し、新しい生成は行いません。", urgent: true };
+    case "acceptance_unknown":
+      return { title: "受付されたか確認できません", message: "通信が途中で切れ、生成が受け付けられたか分かりません。二重に作らないよう、生成ボタンを止めています。", urgent: true };
+    case "empty":
+      return { title: "返信文面は空の結果でした", message: RETRY_AFTER_SETTLED, urgent: true };
+    case "refused":
+      return { title: "返信文面の作成が拒否されました", message: `材料の書き方を見直してください。${RETRY_AFTER_SETTLED}`, urgent: true };
+    case "cancelled":
+      return { title: "返信文面の作成は中止されました", message: RETRY_AFTER_SETTLED, urgent: true };
+    case "failed":
+      return { title: "返信文面を作成できませんでした", message: `処理が途中で失敗しました。${RETRY_AFTER_SETTLED}`, urgent: true };
+    case "error":
+      return { title: "メール結果を表示できません", message: errorMessages[observation.reason] ?? "接続または利用権限を確認できません。前の編集はこの画面内に保持しています。", urgent: true };
+  }
+}
+
 export interface MailManualEdit {
   readonly draft: MailReplyDraft;
   readonly revision: number;
