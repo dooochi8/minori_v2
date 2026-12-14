@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseAiRunResponse } from "../apps/client/dist/types/app/ai-results/model.js";
-import { canRegenerateImageRun, imageAvailability, imageFileUrl, imageGenerationAction, submitImageRun, selectImageRunGarden } from "../apps/client/dist/types/app/image-generation/model.js";
+import { canRegenerateImageRun, imageAvailability, imageAvailabilityNote, imageFileUrl, imageGenerationAction, submitImageRun, selectImageRunGarden } from "../apps/client/dist/types/app/image-generation/model.js";
 
 const image = { reference: "artifact-1", kind: "image", file_id: "file-1", content_type: "image/png", width: 1024, height: 1024, byte_length: 512 };
 const wire = { run_id: "run-1", organization_id: "garden-a", feature_id: "nurie", status: "succeeded", settlement_status: "settled", outcome: { kind: "completed", code: null }, artifact_ids: ["artifact-1"], result: image };
@@ -45,8 +45,16 @@ test("availabilityは機能一覧の明示的な公開だけを許可し、確�
   assert.equal(imageAvailability(ready("illust"), false, "nurie"), "unavailable");
   assert.equal(imageAvailability(ready(), false, "illust"), "unavailable");
   assert.equal(imageAvailability({ kind: "loading" }, false, "nurie"), "loading");
-  assert.equal(imageAvailability({ kind: "failed" }, true, "nurie"), "loading");
+  assert.equal(imageAvailability({ kind: "failed" }, true, "nurie"), "retrying");
   assert.equal(imageAvailability({ kind: "failed" }, false, "nurie"), "error");
+});
+
+test("生成ボタンの説明は、公開中だけ空にし、公開前・取得失敗・確認中はそれぞれの理由を伝える", () => {
+  assert.equal(imageAvailabilityNote("available"), null);
+  assert.match(imageAvailabilityNote("unavailable"), /まだ公開されていないため、生成できません/u);
+  assert.match(imageAvailabilityNote("error"), /生成できるか確認できません/u);
+  assert.equal(imageAvailabilityNote("loading"), "生成できるか確認しています。");
+  assert.equal(imageAvailabilityNote("retrying"), "生成できるか確認しています。");
 });
 
 test("POSTはrequestを関数として呼び、same-origin・固定key・再生成の親Runを渡す", async () => {

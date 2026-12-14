@@ -534,6 +534,7 @@
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/image-generation/availability-notice.tsx",
         "apps/client/app/image-generation/components.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/text-result/components.tsx"
@@ -542,6 +543,7 @@
         "headings": [
           "ぬりえの生成",
           "ぬりえの題材を入力",
+          "確認してから、ぬりえを1枚生成します",
           "個人情報の確認",
           "入力内容を確認しました",
           "入力内容を破棄しますか？"
@@ -551,8 +553,7 @@
           "確認へ進む",
           "状態を再確認",
           "入力に戻る",
-          "編集を続ける",
-          "利用状態を再確認"
+          "編集を続ける"
         ],
         "labels": [
           "テーマ 必須 描くものの名前だけを書きます。",
@@ -589,6 +590,7 @@
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/image-generation/availability-notice.tsx",
         "apps/client/app/image-generation/components.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/text-result/components.tsx"
@@ -597,6 +599,7 @@
         "headings": [
           "イラストの生成",
           "イラストの題材を入力",
+          "確認してから、イラストを1枚生成します",
           "個人情報の確認",
           "入力内容を確認しました",
           "入力内容を破棄しますか？",
@@ -607,8 +610,7 @@
           "確認へ進む",
           "状態を再確認",
           "入力に戻る",
-          "編集を続ける",
-          "利用状態を再確認"
+          "編集を続ける"
         ],
         "labels": [
           "画風 必須 色や線の雰囲気だけを書きます。",
@@ -1370,6 +1372,22 @@
         "ariaLabels": [
           "所属する園"
         ],
+        "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/image-generation/availability-notice.tsx",
+      "usedBy": [
+        "illust",
+        "nurie"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [
+          "利用状態を再確認"
+        ],
+        "labels": [],
+        "ariaLabels": [],
         "links": []
       }
     },

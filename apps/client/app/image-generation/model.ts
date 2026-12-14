@@ -6,7 +6,7 @@ import type { AiRunRecord, AiRunRequest } from "../ai-results/model.js";
 
 export type ImageFeatureId = "nurie" | "illust";
 export type ImageGenerationInput = Readonly<Record<string, string>>;
-export type ImageAvailability = "loading" | "available" | "unavailable" | "error";
+export type ImageAvailability = "loading" | "retrying" | "available" | "unavailable" | "error";
 export type ImageGenerationState =
   | Readonly<{ kind: "idle" }>
   | Readonly<{ kind: "submitting" }>
@@ -40,9 +40,20 @@ export function imageGenerationAction(state: ImageGenerationState, runId: string
 }
 
 export function imageAvailability(features: FeatureAvailability, retrying: boolean, featureId: ImageFeatureId): ImageAvailability {
-  if (features.kind === "loading" || retrying) return "loading";
+  if (features.kind === "loading") return "loading";
+  if (retrying) return "retrying";
   if (features.kind === "failed") return "error";
   return features.available.has(featureId) ? "available" : "unavailable";
+}
+
+export function imageAvailabilityNote(availability: ImageAvailability): string | null {
+  switch (availability) {
+    case "available": return null;
+    case "unavailable": return "この機能はまだ公開されていないため、生成できません。入力と確認までは進められます。";
+    case "error": return "生成できるか確認できません。上の「利用状態を再確認」から確かめてください。";
+    case "loading":
+    case "retrying": return "生成できるか確認しています。";
+  }
 }
 
 export type ImageSubmission =
