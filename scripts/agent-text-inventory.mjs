@@ -9,7 +9,7 @@ export const CLAIMS = "docs/harness/agent-claims.json";
 export const ALWAYS_LOADED = Object.freeze(["AGENTS.md", "CLAUDE.md"]);
 export const ENTRY_POINTS = Object.freeze([...ALWAYS_LOADED, "README.md"]);
 const ROOT_FILES = new Set(["AGENTS.md", "CLAUDE.md", "README.md"]);
-const SURFACE_PREFIXES = Object.freeze([".agents/skills/", ".cursor/skills/", ".codex/", ".github/ISSUE_TEMPLATE/", "templates/", "docs/"]);
+const SURFACE_PREFIXES = Object.freeze([".agents/skills/", ".cursor/skills/", ".github/ISSUE_TEMPLATE/", "templates/", "docs/"]);
 const PATH_TOKEN = /(?:\]\(|`|\s|^|["'(])((?:\.{1,2}\/)?[\w@.-]+(?:\/[\w@.-]+)*\.(?:md|mdc|json|mjs|js|ts|py|sh|toml|ya?ml|txt|tla|cfg)|(?:\.{1,2}\/)?(?:[\w@.-]+\/)*(?:LICENSE|NOTICE|UPSTREAM)(?:\.\w+)?)(?=[)`\s"'#:,]|$)/gmu;
 
 function trackedRegularFiles(root) {
@@ -151,7 +151,7 @@ export function renderMarkdown(rows, claims) {
     "| --- | ---: | ---: |",
     `| エージェント向けの文書・規則・スキル | ${rows.length} | ${sum(rows, (row) => row.bytes)} |`,
     `| 常に読み込まれる（${always.map((row) => row.file).join("・")}） | ${always.length} | ${sum(always, (row) => row.bytes)} |`,
-    `| 一覧に説明が載るスキル（Claude・Codex） | ${listed.length} | 説明 ${sum(listed, (row) => row.descriptionBytes)} |`,
+    `| 一覧に説明が載るスキル（Claude Code） | ${listed.length} | 説明 ${sum(listed, (row) => row.descriptionBytes)} |`,
     `| 一覧に説明が載るスキル（Cursor のみ） | ${listedCursor.length} | 説明 ${sum(listedCursor, (row) => row.descriptionBytes)} |`,
     `| 静的に到達しない | ${unreachable.length} | ${sum(unreachable, (row) => row.bytes)} |`,
     "",
