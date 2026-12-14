@@ -5,39 +5,17 @@ import {
   type OrganizationUsage,
 } from "@minori/contracts";
 
+import { readBoundedJson } from "../bounded-json.js";
+
 export type UsageFetchResult =
   | Readonly<{ kind: "ready"; usage: OrganizationUsage }>
   | Readonly<{ kind: "unauthorized" | "forbidden" | "unavailable" | "invalid" | "identity_mismatch" }>;
 
-async function readUsageJson(response: Response): Promise<unknown> {
-  if (Number(response.headers.get("content-length")) > USAGE_RESPONSE_MAX_BYTES || !response.body) {
-    throw new Error("USAGE_RESPONSE_INVALID");
-  }
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > USAGE_RESPONSE_MAX_BYTES) {
-        await reader.cancel().catch(() => undefined);
-        throw new Error("USAGE_RESPONSE_TOO_LARGE");
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  const bytes = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) as unknown;
-}
+const USAGE_RESPONSE_LIMITS = {
+  maxBytes: USAGE_RESPONSE_MAX_BYTES,
+  tooLargeError: "USAGE_RESPONSE_TOO_LARGE",
+  missingBodyError: "USAGE_RESPONSE_INVALID",
+};
 
 export async function fetchOrganizationUsage(
   organizationId: string,
@@ -52,7 +30,7 @@ export async function fetchOrganizationUsage(
   if (response.status === 401) return { kind: "unauthorized" };
   if (response.status === 403) return { kind: "forbidden" };
   if (!response.ok) return { kind: "unavailable" };
-  const value = await readUsageJson(response);
+  const value = await readBoundedJson(response, USAGE_RESPONSE_LIMITS);
   if (!isOrganizationUsage(value)) return { kind: "invalid" };
   if (value.user_id !== userId || value.organization_id !== organizationId) return { kind: "identity_mismatch" };
   return { kind: "ready", usage: value };

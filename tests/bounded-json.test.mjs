@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
+import { sep } from "node:path";
 import test from "node:test";
 
 import { readBoundedJson } from "../apps/client/app/bounded-json.ts";
@@ -146,4 +147,100 @@ test("園とAI結果は共有読み取りを呼び、ローカル定義を持た
   assert.match(ai, /maxBytes: AI_RUN_RESPONSE_MAX_BYTES/u);
   assert.doesNotMatch(garden, /function readBoundedJson/u);
   assert.doesNotMatch(ai, /function readBoundedJson/u);
+});
+
+const CLIENT_APP = new URL("../apps/client/app/", import.meta.url);
+
+async function clientSources() {
+  const entries = await readdir(CLIENT_APP, { recursive: true });
+  const paths = entries
+    .filter((entry) => /\.tsx?$/u.test(entry) && !entry.endsWith(".d.ts"))
+    .map((entry) => entry.split(sep).join("/"))
+    .sort();
+  return Promise.all(paths.map(async (path) => ({
+    path,
+    source: await readFile(new URL(path, CLIENT_APP), "utf8"),
+  })));
+}
+
+const NON_JSON_STREAM_READERS = new Map([
+  ["ai-results/model.ts", "AI 実行の SSE を区切りごとに読む"],
+  ["app-shell-model.ts", "Session 記録の応答本文を読み捨て、時間切れで取り消す"],
+  ["image-generation/components.tsx", "PNG の保存用に本文をバイトのまま読む"],
+]);
+
+test("getReader()はbounded-json.tsとJSONでない名前つきの読み取りだけが使う", async () => {
+  const users = (await clientSources())
+    .filter(({ source }) => source.includes(".getReader("))
+    .map(({ path }) => path);
+  assert.deepEqual(users, ["bounded-json.ts", ...NON_JSON_STREAM_READERS.keys()].sort());
+});
+
+function oversizedResponse(status, onCancel) {
+  return new Response(new ReadableStream({
+    pull(controller) {
+      controller.enqueue(new TextEncoder().encode("{}"));
+    },
+    cancel(reason) {
+      onCancel(reason);
+    },
+  }), { status, headers: { "content-type": "application/json", "content-length": String(16 * 1024 * 1024) } });
+}
+
+test("招待の受け入れはcontent-length超過の本文を取り消す", async () => {
+  const { acceptInvitation } = await import("../apps/client/dist/types/app/invitations/accept.js");
+  const reasons = [];
+  const result = await acceptInvitation(
+    async () => oversizedResponse(200, (reason) => reasons.push(reason)),
+    "inv-1",
+    "token",
+    "op-1",
+  );
+  assert.equal(result.kind, "failed");
+  assert.deepEqual(reasons, ["ACCEPT_RESPONSE_TOO_LARGE"]);
+});
+
+test("メンバーと招待の一覧はcontent-length超過の本文を取り消す", async () => {
+  const { fetchManagement } = await import("../apps/client/dist/types/app/invitations/model.js");
+  const reasons = [];
+  const result = await fetchManagement(
+    async () => oversizedResponse(200, (reason) => reasons.push(reason)),
+    "user-1",
+    "org-1",
+  );
+  assert.equal(result.kind, "failed");
+  assert.deepEqual(reasons, ["MANAGEMENT_RESPONSE_TOO_LARGE", "MANAGEMENT_RESPONSE_TOO_LARGE"]);
+});
+
+test("利用量はcontent-length超過の本文を取り消す", async () => {
+  const { fetchOrganizationUsage } = await import("../apps/client/dist/types/app/usage/model.js");
+  const reasons = [];
+  await assert.rejects(
+    () => fetchOrganizationUsage(
+      "org-1",
+      "user-1",
+      new AbortController().signal,
+      async () => oversizedResponse(200, (reason) => reasons.push(reason)),
+    ),
+    (error) => error instanceof Error && error.message === "USAGE_RESPONSE_TOO_LARGE",
+  );
+  assert.deepEqual(reasons, ["USAGE_RESPONSE_TOO_LARGE"]);
+});
+
+test("画像送信の初期化はcontent-length超過の本文を取り消す", async () => {
+  const { createPngUpload } = await import("../apps/client/dist/types/app/file-upload/model.js");
+  const bytes = new Uint8Array(57);
+  bytes.set([137, 80, 78, 71, 13, 10, 26, 10]);
+  bytes.set([0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0], 8);
+  const reasons = [];
+  const upload = createPngUpload({
+    file: new File([bytes], "sample.png", { type: "image/png" }),
+    userId: "user-1",
+    organizationId: "org-1",
+    request: async (path) => path === "/api/v1/organizations"
+      ? Response.json({ userId: "user-1", organizations: [{ id: "org-1", name: "合成園", slug: "garden", role: "member" }] })
+      : oversizedResponse(201, (reason) => reasons.push(reason)),
+  });
+  assert.deepEqual(await upload.run(new AbortController().signal), { kind: "failed" });
+  assert.deepEqual(reasons, ["INVALID_RESPONSE"]);
 });
