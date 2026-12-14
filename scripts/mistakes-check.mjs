@@ -6,14 +6,17 @@ export const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.met
 export const ledgerFile = "docs/harness/mistakes.md";
 export const ledgerHeading = "## 台帳";
 export const ledgerColumns = ["日付", "出典", "分類キー", "指摘", "状態"];
+export const configFile = "harness.config.json";
+export const proseLimit = 2;
+export const evidenceByKey = new Map([["vacuous-test", "修正前に失敗・修正後に通過を確認"]]);
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/u;
 const KEY = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 const SOURCE = /^(?:dooochi8\/[\w.-]+#\d+|#\d+|HIRANO-\d+)$/u;
 const STATES = [
   { kind: "recorded", pattern: /^記録$/u },
-  { kind: "encoded", pattern: /^ルール化 HIRANO-\d+$/u },
-  { kind: "pending", pattern: /^ルール化待ち HIRANO-\d+$/u },
+  { kind: "encoded", pattern: /^ルール化 (?:HIRANO-\d+|#\d+)$/u },
+  { kind: "pending", pattern: /^ルール化待ち (?:HIRANO-\d+|#\d+)$/u },
   { kind: "once", pattern: /^一回限り$/u },
   { kind: "prose", pattern: /^文章のみ: \S.*$/u },
 ];
@@ -75,7 +78,7 @@ export function parseLedger(markdown) {
     if (summary === "") problems.push(`${row}件目: 指摘の要約が空`);
     const kind = stateKind(state);
     if (kind === null) {
-      problems.push(`${row}件目: 状態は「記録」「ルール化 HIRANO-N」「ルール化待ち HIRANO-N」「一回限り」「文章のみ: 理由」のどれか`);
+      problems.push(`${row}件目: 状態は「記録」「ルール化 HIRANO-N か #N」「ルール化待ち HIRANO-N か #N」「一回限り」「文章のみ: 理由」のどれか`);
     }
     return { row, date, source, key, summary, state, kind };
   });
@@ -95,16 +98,69 @@ export function repeatProblems(entries) {
     const latest = group.at(-1);
     if (!RESOLVED_ON_REPEAT.has(latest.kind)) {
       problems.push(
-        `分類キー ${key} が ${group.length} 回目（${group.map((entry) => `${entry.row}件目`).join("、")}）。mistake-to-rule を起動し、最後の行の状態を「ルール化待ち HIRANO-N」「ルール化 HIRANO-N」「文章のみ: 理由」のどれかにする`,
+        `分類キー ${key} が ${group.length} 回目（${group.map((entry) => `${entry.row}件目`).join("、")}）。mistake-to-rule を起動し、最後の行の状態を「ルール化待ち」「ルール化」「文章のみ: 理由」のどれかにする`,
+      );
+    }
+    const prose = group.filter((entry) => entry.kind === "prose");
+    if (prose.length > proseLimit) {
+      problems.push(
+        `分類キー ${key} の「文章のみ」が ${prose.length} 回目（${prose.map((entry) => `${entry.row}件目`).join("、")}）。文章で扱うのは ${proseLimit} 回まで。mistake-to-rule で機械化し、最後の行を「ルール化待ち」か「ルール化」にする`,
       );
     }
   }
   return problems;
 }
 
-export function checkLedger(markdown) {
+const family = (key) => key.split("-")[0];
+
+export function familyProblems(entries, aliases) {
+  const problems = [];
+  const seen = [];
+  for (const { key } of entries) {
+    if (seen.includes(key)) continue;
+    const sibling = seen.find((existing) => family(existing) === family(key));
+    if (sibling !== undefined && !Object.hasOwn(aliases, key)) {
+      problems.push(`キー ${key} は既存の ${sibling} と同じ系統です。${sibling} を使うか、${configFile} の mistakeKeyAliases に理由を書いてください`);
+    }
+    seen.push(key);
+  }
+  for (const [key, reason] of Object.entries(aliases)) {
+    if (typeof reason !== "string" || reason.trim() === "") problems.push(`mistakeKeyAliases の ${key}: 別キーにする理由を書く`);
+    const first = seen.indexOf(key);
+    if (first === -1) problems.push(`mistakeKeyAliases の ${key} は台帳にない。消すか台帳のキーに合わせる`);
+    else if (!seen.slice(0, first).some((existing) => family(existing) === family(key))) {
+      problems.push(`mistakeKeyAliases の ${key} より前に同じ系統のキーがない。理由は後から現れた方のキーに書く`);
+    }
+  }
+  return problems;
+}
+
+export function evidenceProblems(entries) {
+  const problems = [];
+  for (const [key, phrase] of evidenceByKey) {
+    const group = entries.filter((entry) => entry.key === key);
+    const encoded = group.findIndex((entry) => entry.kind === "encoded");
+    if (encoded === -1) continue;
+    for (const entry of group.slice(encoded + 1)) {
+      if (!entry.summary.includes(phrase)) {
+        problems.push(`${entry.row}件目: ${key} の行には、指摘に「${phrase}」と書き、直す前の試験が失敗し直した後に通ることを実行で確かめる`);
+      }
+    }
+  }
+  return problems;
+}
+
+export function checkLedger(markdown, aliases = {}) {
   const { entries, problems } = parseLedger(markdown);
-  return { entries, problems: [...problems, ...repeatProblems(entries)] };
+  return {
+    entries,
+    problems: [...problems, ...repeatProblems(entries), ...familyProblems(entries, aliases), ...evidenceProblems(entries)],
+  };
+}
+
+export async function readAliases() {
+  const config = JSON.parse(await readFile(path.join(repositoryRoot, configFile), "utf8"));
+  return config.mistakeKeyAliases ?? {};
 }
 
 export function repeatedKeys(entries) {
@@ -116,7 +172,7 @@ export function repeatedKeys(entries) {
 async function main() {
   const file = process.argv[2] ?? path.join(repositoryRoot, ledgerFile);
   const markdown = await readFile(file, "utf8");
-  const { entries, problems } = checkLedger(markdown);
+  const { entries, problems } = checkLedger(markdown, await readAliases());
   if (problems.length > 0) {
     console.error(`${path.relative(repositoryRoot, file)} に問題がある:\n${problems.map((problem) => `- ${problem}`).join("\n")}`);
     process.exitCode = 1;

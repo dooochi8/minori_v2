@@ -5,13 +5,13 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { checkLedger, ledgerFile, repeatedKeys, repositoryRoot } from "../scripts/mistakes-check.mjs";
+import { checkLedger, ledgerFile, readAliases, repeatedKeys, repositoryRoot } from "../scripts/mistakes-check.mjs";
 
 const header = "## 台帳\n\n| 日付 | 出典 | 分類キー | 指摘 | 状態 |\n|---|---|---|---|---|\n";
 const ledger = (...rows) => `# 指摘の台帳\n\n${header}${rows.map((row) => `| ${row.join(" | ")} |`).join("\n")}\n`;
 
 test("コミット済みの台帳は検査を通る", async () => {
-  const { entries, problems } = checkLedger(await readFile(path.join(repositoryRoot, ledgerFile), "utf8"));
+  const { entries, problems } = checkLedger(await readFile(path.join(repositoryRoot, ledgerFile), "utf8"), await readAliases());
   assert.deepEqual(problems, []);
   assert.ok(entries.length > 0);
 });
@@ -42,7 +42,7 @@ test("2回目を一回限りにしても失敗する", () => {
 });
 
 test("2回目の最後の行をルール化待ち・ルール化・文章のみにすると通る", () => {
-  for (const state of ["ルール化待ち HIRANO-600", "ルール化 HIRANO-600", "文章のみ: 判断が要る"]) {
+  for (const state of ["ルール化待ち HIRANO-600", "ルール化 HIRANO-600", "ルール化待ち #380", "ルール化 #380", "文章のみ: 判断が要る"]) {
     const result = checkLedger(
       ledger(
         ["2026-11-20", "#260", "raw-timer", "setTimeout で順序を合わせた", "記録"],
@@ -77,13 +77,13 @@ test("形式の誤りを行番号つきで出す", () => {
     "1件目: 出典は PR（#N、別リポジトリは dooochi8/名前#N）か Linear イシュー（HIRANO-N）だけを書く",
     "1件目: 分類キーは小文字英数字とハイフン（harness.config.json のルール ID か短い英語）",
     "1件目: 指摘の要約が空",
-    "1件目: 状態は「記録」「ルール化 HIRANO-N」「ルール化待ち HIRANO-N」「一回限り」「文章のみ: 理由」のどれか",
+    "1件目: 状態は「記録」「ルール化 HIRANO-N か #N」「ルール化待ち HIRANO-N か #N」「一回限り」「文章のみ: 理由」のどれか",
     "2件目: 列が 4 個ある（5 個にする）",
   ]);
 });
 
 test("ルール化・ルール化待ちはイシュー ID を必須にし、文章のみは理由を必須にする", () => {
-  for (const state of ["ルール化", "ルール化待ち", "文章のみ", "文章のみ: ", "記録 (再)", "ルール化 HIRANO-600 済み"]) {
+  for (const state of ["ルール化", "ルール化待ち", "文章のみ", "文章のみ: ", "記録 (再)", "ルール化 HIRANO-600 済み", "ルール化 #380 済み", "ルール化待ち PR380"]) {
     const { problems } = checkLedger(ledger(["2026-11-20", "#260", "raw-timer", "setTimeout で順序を合わせた", state]));
     assert.equal(problems.length, 1, state);
     assert.match(problems[0], /状態は/u);
@@ -170,6 +170,74 @@ test("実在しない日付は失敗する", () => {
 test("指摘の中の | は列の数の誤りとして失敗する", () => {
   const { problems } = checkLedger(ledger(["2026-11-20", "#260", "raw-timer", "a \\| b を使った", "記録"]));
   assert.deepEqual(problems, ["1件目: 列が 6 個ある（5 個にする）"]);
+});
+
+const timer = (date, state) => [date, "#260", "raw-timer", "setTimeout で順序を合わせた", state];
+
+test("同じキーの文章のみが3回目になると失敗する", () => {
+  const { problems } = checkLedger(
+    ledger(
+      timer("2026-11-20", "記録"),
+      timer("2026-11-21", "文章のみ: 判断が要る"),
+      timer("2026-11-22", "文章のみ: 判断が要る"),
+      timer("2026-11-23", "文章のみ: 判断が要る"),
+    ),
+  );
+  assert.deepEqual(problems, [
+    "分類キー raw-timer の「文章のみ」が 3 回目（2件目、3件目、4件目）。文章で扱うのは 2 回まで。mistake-to-rule で機械化し、最後の行を「ルール化待ち」か「ルール化」にする",
+  ]);
+});
+
+test("文章のみが2回までなら通り、3回目をルール化待ちにすれば通る", () => {
+  const twice = [timer("2026-11-20", "記録"), timer("2026-11-21", "文章のみ: 判断が要る"), timer("2026-11-22", "文章のみ: 判断が要る")];
+  assert.deepEqual(checkLedger(ledger(...twice)).problems, []);
+  assert.deepEqual(checkLedger(ledger(...twice, timer("2026-11-23", "ルール化待ち #380"))).problems, []);
+});
+
+test("既存のキーと先頭の語が同じ新しいキーは失敗する", () => {
+  const { problems } = checkLedger(
+    ledger(
+      ["2026-11-20", "#260", "vacuous-assertion", "正規表現が出力に一致しない", "記録"],
+      ["2026-11-21", "#261", "vacuous-regression-test", "事前判定を消しても通る", "記録"],
+    ),
+  );
+  assert.deepEqual(problems, [
+    "キー vacuous-regression-test は既存の vacuous-assertion と同じ系統です。vacuous-assertion を使うか、harness.config.json の mistakeKeyAliases に理由を書いてください",
+  ]);
+});
+
+test("先頭の語が違うキーと、mistakeKeyAliases に理由のあるキーは通る", () => {
+  const rows = [
+    ["2026-11-20", "#260", "copy-change-missed-references", "旧文言の参照を検索から漏らした", "記録"],
+    ["2026-11-21", "#261", "copy-assumes-context", "成り立たない状態でも文言を出した", "記録"],
+    ["2026-11-22", "#262", "raw-timer", "setTimeout で順序を合わせた", "記録"],
+  ];
+  assert.deepEqual(checkLedger(ledger(...rows), { "copy-assumes-context": "参照漏れと文言の前提は別の誤り" }).problems, []);
+  assert.deepEqual(checkLedger(ledger(rows[0], rows[2])).problems, []);
+});
+
+test("mistakeKeyAliases は理由が空、台帳にないキー、系統の先頭のキーを失敗させる", () => {
+  const rows = [
+    ["2026-11-20", "#260", "copy-change-missed-references", "旧文言の参照を検索から漏らした", "記録"],
+    ["2026-11-21", "#261", "copy-assumes-context", "成り立たない状態でも文言を出した", "記録"],
+  ];
+  const aliases = { "copy-assumes-context": " ", "copy-change-missed-references": "先頭", "gone-key": "消えた" };
+  assert.deepEqual(checkLedger(ledger(...rows), aliases).problems, [
+    "mistakeKeyAliases の copy-assumes-context: 別キーにする理由を書く",
+    "mistakeKeyAliases の copy-change-missed-references より前に同じ系統のキーがない。理由は後から現れた方のキーに書く",
+    "mistakeKeyAliases の gone-key は台帳にない。消すか台帳のキーに合わせる",
+  ]);
+});
+
+test("ルール化した後の vacuous-test の行は、修正前に失敗・修正後に通過を確かめた記載がなければ失敗する", () => {
+  const vacuous = (date, summary, state) => [date, "#260", "vacuous-test", summary, state];
+  const encoded = [vacuous("2026-11-20", "見出しの照合が出力に一致しない", "記録"), vacuous("2026-11-21", "事前判定を消しても通る", "ルール化 #380")];
+  assert.deepEqual(checkLedger(ledger(...encoded)).problems, []);
+  assert.deepEqual(checkLedger(ledger(...encoded, vacuous("2026-11-22", "別の値だけで通った", "ルール化 #380"))).problems, [
+    "3件目: vacuous-test の行には、指摘に「修正前に失敗・修正後に通過を確認」と書き、直す前の試験が失敗し直した後に通ることを実行で確かめる",
+  ]);
+  const evidenced = vacuous("2026-11-22", "別の値だけで通った。修正前に失敗・修正後に通過を確認", "ルール化 #380");
+  assert.deepEqual(checkLedger(ledger(...encoded, evidenced)).problems, []);
 });
 
 test("CLI は台帳に問題がなければ 0、問題があれば 1 で終わる", async () => {
