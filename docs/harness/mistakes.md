@@ -46,6 +46,9 @@
 | 2026-12-14 | #375 | copy-assumes-context | 「入力はそのまま残っています」を、URL から失敗した run を開き直して入力が空の場合にも出した（Opus のレビュー） | 記録 |
 | 2026-12-14 | #375 | docs-claims-unverified-behavior | 検証レシピに「見出しへフォーカスが移る」と書いたが、シナリオはフォーカスも操作ボタンの位置も確かめていなかった（Opus と thermos のレビュー） | 記録 |
 | 2026-12-14 | #375 | copy-assumes-context | 失敗した run の精算が未確定（reconciliation_pending）でも「もう一度生成してください」と案内したが、API はその run を親にした再生成を拒否する（Codex のレビュー） | 文章のみ: 文言が成り立つ状態かは判断が要り機械化できない。通知の文言は観測の kind ごとの関数にまとめ、状態ごとの試験で確かめる |
+| 2026-12-14 | #370 | vacuous-regression-test | content-length 超過の試験が本文を無限に返すため、事前判定を消しても読み取り側の上限で同じ取り消しが起き、試験が通った（Opus のレビュー） | 記録 |
+| 2026-12-14 | #370 | json-type-assertion | 書き換えた行で、読み取った JSON を `as { code?: unknown }` で object と決めつけていた（thermos と Opus のレビュー） | 記録 |
+| 2026-12-14 | #370 | presence-not-count-scan | getReader の検査がファイル単位の有無だけを見ており、例外のファイルに2つ目の読み取りを足しても通った（thermos と Opus のレビュー） | 記録 |
 
 ## 集計できていない範囲
 

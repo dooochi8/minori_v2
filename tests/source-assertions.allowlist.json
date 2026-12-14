@@ -3,7 +3,7 @@
     "tests/ai-results-ui.test.mjs": 30,
     "tests/app-shell-state.test.mjs": 3,
     "tests/app-shell-ui.test.mjs": 60,
-    "tests/bounded-json.test.mjs": 10,
+    "tests/bounded-json.test.mjs": 1,
     "tests/enlarged-text-layout.test.mjs": 5,
     "tests/garden-model.test.mjs": 6,
     "tests/garden-ui.test.mjs": 22,

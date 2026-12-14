@@ -1,4 +1,11 @@
+import { readBoundedJson } from "../bounded-json.js";
+
 export const ACCEPT_RESPONSE_MAX_BYTES = 16 * 1024;
+const ACCEPT_RESPONSE_LIMITS = {
+  maxBytes: ACCEPT_RESPONSE_MAX_BYTES,
+  tooLargeError: "ACCEPT_RESPONSE_TOO_LARGE",
+  missingBodyError: "ACCEPT_RESPONSE_BODY_MISSING",
+};
 
 export type InvitationRequest = (
   input: RequestInfo | URL,
@@ -43,44 +50,9 @@ function conflictState(value: unknown): InvitationConflictState {
   return "unknown";
 }
 
-async function readBoundedJson(response: Response): Promise<unknown> {
-  const declaredLength = Number(response.headers.get("content-length"));
-  if (Number.isFinite(declaredLength) && declaredLength > ACCEPT_RESPONSE_MAX_BYTES) {
-    throw new Error("ACCEPT_RESPONSE_TOO_LARGE");
-  }
-  if (!response.body) throw new Error("ACCEPT_RESPONSE_BODY_MISSING");
-
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let receivedBytes = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      receivedBytes += value.byteLength;
-      if (receivedBytes > ACCEPT_RESPONSE_MAX_BYTES) {
-        await reader.cancel("ACCEPT_RESPONSE_TOO_LARGE").catch(() => undefined);
-        throw new Error("ACCEPT_RESPONSE_TOO_LARGE");
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-
-  const bytes = new Uint8Array(receivedBytes);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  return JSON.parse(text) as unknown;
-}
-
 async function readPayload(response: Response): Promise<Record<string, unknown> | null> {
   try {
-    const value = await readBoundedJson(response);
+    const value = await readBoundedJson(response, ACCEPT_RESPONSE_LIMITS);
     return isRecord(value) ? value : null;
   } catch {
     return null;
