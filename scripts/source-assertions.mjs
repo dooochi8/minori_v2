@@ -336,6 +336,27 @@ function addImports(context, resolveExportedReaders) {
   }
 }
 
+function requiredAssertModule(initializer) {
+  return ts.isCallExpression(initializer) && /^require$|Require$/u.test(calleeName(initializer.expression) ?? "")
+    && initializer.arguments.length === 1 && ts.isStringLiteral(initializer.arguments[0]) && assertModules.has(initializer.arguments[0].text);
+}
+
+function addRequiredAsserts(context) {
+  walk(context.sourceFile, (node) => {
+    if (!ts.isVariableDeclaration(node) || !node.initializer || !requiredAssertModule(node.initializer)) return;
+    if (ts.isIdentifier(node.name)) {
+      context.assertNames.set(symbolOf(context.checker, node.name), null);
+      return;
+    }
+    if (!ts.isObjectBindingPattern(node.name)) return;
+    for (const element of node.name.elements) {
+      if (!ts.isIdentifier(element.name)) continue;
+      const imported = element.propertyName && ts.isIdentifier(element.propertyName) ? element.propertyName.text : element.name.text;
+      context.assertNames.set(symbolOf(context.checker, element.name), imported === "strict" || imported === "default" ? null : imported);
+    }
+  });
+}
+
 function singleFileChecker(sourceFile) {
   const fileName = sourceFile.fileName;
   const host = {
@@ -365,6 +386,7 @@ function analyze(text, fileName, resolveExportedReaders) {
     assertNames: new Map(),
   };
   addImports(context, resolveExportedReaders);
+  addRequiredAsserts(context);
   while (propagatePathHints(context));
   while (propagateTaint(context));
   return context;

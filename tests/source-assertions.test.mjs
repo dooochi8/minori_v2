@@ -131,6 +131,19 @@ test("assert を別の名前で import しても、t.assert で呼んでも、�
   assert.deepEqual(sourceAssertionLines(text), [4, 5, 6, 7, 8]);
 });
 
+test("CommonJS の require で受け取った assert も数える", () => {
+  const text = lines(
+    `const assert = require("node:assert/strict");`,
+    `const { match, strict } = require("node:assert");`,
+    `const { readFileSync } = require("node:fs");`,
+    `const login = readFileSync(require.resolve("../apps/client/app/routes/login.tsx"), "utf8");`,
+    "assert.match(login, /a/u);",
+    "match(login, /b/u);",
+    "strict.doesNotMatch(login, /c/u);",
+  );
+  assert.deepEqual(sourceAssertionLines(text, { fileName: "tests/login.test.cjs" }), [5, 6, 7]);
+});
+
 test("ソースを構文木や検査関数に渡した結果を調べる assert は、helper にまとめても数えない", () => {
   const text = testFile(
     `const source = await ${read("routes/home.tsx")};`,
