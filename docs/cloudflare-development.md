@@ -4,7 +4,7 @@
 
 HIRANO-383は、固定のCloudflare仮URLでWeb・APIを検証するための開発環境を定義する。独自ドメイン、本番公開、本番データは対象外。
 
-2026-12-09 JST、本人のWranglerログイン後に開発環境を作成し、固定URL `https://minori-v2-dev.dooochi.workers.dev` へdeployした。deployしたのは、main 287558d に手順5の未コミットのconfig 3行（`account_id`・`database_id`・`AUTH_TRUSTED_ORIGIN`）を加えた作業ツリーである。結果は下の「2026-12-09 実環境deploy結果」に記録する。Workersは無料プランのままで、R2はStandardクラスの開発用バケットだけを作成した。
+2026-12-09 JST、本人のWranglerログイン後に開発環境を作成し、固定URL（`https://minori-v2-dev.<account-subdomain>.workers.dev`）へdeployした。deployしたのは、main 287558d に手順5の未コミットのconfig 3行（`account_id`・`database_id`・`AUTH_TRUSTED_ORIGIN`）を加えた作業ツリーである。結果は下の「2026-12-09 実環境deploy結果」に記録する。Workersは無料プランのままで、R2はStandardクラスの開発用バケットだけを作成した。
 
 登録→メール確認→ログインは、固定URL上では未確認（HIRANO-387）。確認メールはResendで送れるようになった（HIRANO-624）が、リポジトリの既定は`AUTH_EMAIL_DELIVERY=unavailable`のままで、deploy時に下の「確認メール（Resend）の有効化」で切り替える。
 
@@ -15,7 +15,7 @@ HIRANO-383は、固定のCloudflare仮URLでWeb・APIを検証するための開
 | Wrangler config | `apps/api/wrangler.dev.jsonc` |
 | Environment | `development` |
 | Worker | `minori-v2-dev` |
-| 固定URL | `https://minori-v2-dev.<account-subdomain>.workers.dev`（現在は`https://minori-v2-dev.dooochi.workers.dev`） |
+| 固定URL | `https://minori-v2-dev.<account-subdomain>.workers.dev`（実際のサブドメインはCloudflareダッシュボードのWorkers設定か`wrangler deploy`の出力で確かめる。URLはWorker名とアカウント名から推測できるので、URLを伏せることを守りの前提にしない） |
 | D1 binding / 候補名 | `DB` / `minori-v2-dev` |
 | R2 binding / 候補名 | `FILES` / `minori-v2-dev-files` |
 | 必須Worker Secret | `AUTH_SECRET` |

@@ -144,7 +144,7 @@ iOS shellは別のReact UIを持たず、`apps/client/build/client` をローカ
 
 ```bash
 pnpm ios:sync
-DEVELOPER_DIR=/Users/norihitohirano/Downloads/Xcode.app/Contents/Developer \
+DEVELOPER_DIR=$HOME/Downloads/Xcode.app/Contents/Developer \
   xcodebuild -workspace apps/ios/ios/App/App.xcworkspace \
   -scheme App -sdk iphonesimulator -configuration Debug \
   -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=26.2' \

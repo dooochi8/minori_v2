@@ -5,7 +5,7 @@
 2026-10-17 JSTに担当Issueを再取得し、Team `hirano`、Project `minori_v2`、状態 `In Progress` を読戻し確認した。
 
 - 開始版は `f1cd4a7e20744ae11987ff207c2eeee55da2e3b9`。
-- 専用worktreeは `/Users/norihitohirano/.codex/worktrees/hirano-478-youroku-flow/minori_v2`。
+- 専用worktreeは `~/.codex/worktrees/hirano-478-youroku-flow/minori_v2`。
 - ブランチは `codex/HIRANO-478-youroku-flow`。
 - 共有checkoutのmainは `30e886e719f2253e6b7b55176031fda7f1c91fac`。共有checkoutには書き込まない。
 - 対象は `youroku-compose`、`routes/youroku.tsx`、固有の実行関数・contract・試験・本検証記録だけ。
@@ -81,7 +81,7 @@ poteto-modeのFeature playbookを適用する。
 
 本チャットのruntime記録 `rollout-2026-10-17T19-03-20-01a14950-e52c-7d82-b83f-813f383075ba.jsonl` のturn_contextから、model `gpt-6.1-sol`、effort `xhigh` を照合した。これは要求設定の記録であり、内部推論深度の観測ではない。native子にも同じmodelとreasoning_effortを明示する。read-only役指示をOS強制サンドボックスと呼ばない。
 
-Nodeは `/Users/norihitohirano/.nvm/versions/node/v24.11.0/bin` をPATH先頭へ指定する。install、実行検査、ローカルfixtureは専用worktreeだけで行う。実Provider、実費、deploy、公開、本番データ変更、外部送信は行わない。実AI品質、本番のrunnable化、iOS実機は元Issueの残条件として記録する。
+Nodeは `~/.nvm/versions/node/v24.11.0/bin` をPATH先頭へ指定する。install、実行検査、ローカルfixtureは専用worktreeだけで行う。実Provider、実費、deploy、公開、本番データ変更、外部送信は行わない。実AI品質、本番のrunnable化、iOS実機は元Issueの残条件として記録する。
 
 ## Stage A checkpoint（2026-10-17 19:08 JST）
 

@@ -3,7 +3,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { chromium } from "/Users/norihitohirano/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs";
+const { chromium } = await import(`${process.env.HOME}/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs`);
 process.env.HIRANO378_PORT="6004";process.env.HIRANO378_HOOK_PROBE="1";
 const label=process.argv[2]??"hook-01";assert.match(label,/^[a-z0-9-]+$/u);const out=`/private/tmp/hirano378-garden-retention-20261019/${label}`;await mkdir(out,{recursive:true});
 const report={surface:"real React hook supplemental probe with real Session and HTTP; not ordinary SPA acceptance",cases:[]};let f,browser,context,page;

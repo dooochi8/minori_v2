@@ -33,7 +33,7 @@ expected: empty-garden
 保存先（動画はGitへ入れない）:
 
 ```text
-/Users/norihitohirano/.codex/visualizations/2026/10/17/01a147fe-5e26-7f33-b2aa-38c33c7d54c2/
+~/.codex/visualizations/2026/10/17/01a147fe-5e26-7f33-b2aa-38c33c7d54c2/
   nurie-multigarden-continuous.webm
   nurie-multigarden-continuous.mp4
   nurie-multigarden-evidence.json

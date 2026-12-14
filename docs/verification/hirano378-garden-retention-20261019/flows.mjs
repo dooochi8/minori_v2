@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { SEISAKU_FIXTURES, YOUROKU_FIXTURES, TEXT_FIELDS } from "../../../packages/contracts/dist/index.js";
-import { chromium } from "/Users/norihitohirano/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs";
+const { chromium } = await import(`${process.env.HOME}/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs`);
 process.env.HIRANO378_PORT="6004";process.env.HIRANO378_TEXT_MOCK="1";
 const root=fileURLToPath(new URL("../../../",import.meta.url));
 const label=process.argv[2]??"flows-01";assert.match(label,/^[a-z0-9-]+$/u);

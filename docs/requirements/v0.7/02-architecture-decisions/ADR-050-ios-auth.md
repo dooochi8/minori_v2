@@ -60,7 +60,7 @@ Better AuthのBearer pluginはCookieが使えないAPI等に慎重に利用す�
 ### 本採用までに残るもの
 
 - 3方式の同一条件による実機試験（HIRANO-390、391、392）。Cookie 方式も、第三者 Cookie 遮断が実機で起きるかを一度確かめる。
-- 前提のうち、実機での起動（HIRANO-389）は 2026-12-09 に iPhone 実機で Personal Team の signed build を起動できた（[ios-device-validation.md](../../../ios-device-validation.md)）。固定 URL（HIRANO-383）は同日に開発環境を `https://minori-v2-dev.dooochi.workers.dev` へ deploy した（[cloudflare-development.md](../../../cloudflare-development.md)）。どちらも認証は試していない。固定 URL 上の登録→メール確認→ログインは、メール配送が未設定（HIRANO-387）のため未確認である。
+- 前提のうち、実機での起動（HIRANO-389）は 2026-12-09 に iPhone 実機で Personal Team の signed build を起動できた（[ios-device-validation.md](../../../ios-device-validation.md)）。固定 URL（HIRANO-383）は同日に開発環境を `https://minori-v2-dev.<account-subdomain>.workers.dev` へ deploy した（[cloudflare-development.md](../../../cloudflare-development.md)）。どちらも認証は試していない。固定 URL 上の登録→メール確認→ログインは、メール配送が未設定（HIRANO-387）のため未確認である。
 - 08 の T-AUTH-02 の条件どおり、iOS 実機の正常系20回中20回（iPhone／iPad の記録を含む）と、長期 Token の JS 永続ストレージ・ログ・URL・解析イベント・crash report への保存0件を記録する。
 - 比較の結果、Native HTTP Bridge も安全に成立しなければ、iOS 配布を止め、代替（Expo など）を別 ADR で評価する。安全要件は下げない。
 

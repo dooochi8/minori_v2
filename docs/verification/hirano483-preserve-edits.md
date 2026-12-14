@@ -50,7 +50,7 @@ GitHub自動レビューのP2指摘を `docs/requirements/v0.7/04-api-contract.y
 ## 検査と再実行
 
 ```sh
-export PATH=/Users/norihitohirano/.nvm/versions/node/v24.11.0/bin:$PATH
+export PATH=$HOME/.nvm/versions/node/v24.11.0/bin:$PATH
 pnpm typecheck
 node --test tests/version-share.test.mjs tests/shared-form.test.mjs
 pnpm verify

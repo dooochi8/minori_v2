@@ -1,6 +1,6 @@
 # HIRANO-473 メール返信の接続・検証計画
 
-2026-10-17 JST。担当の専用worktreeは `/Users/norihitohirano/.codex/worktrees/hirano-473-mail-flow/minori_v2`、branchは `codex/HIRANO-473-mail-flow`。入力baseは `f1cd4a7e20744ae11987ff207c2eeee55da2e3b9`。origin/mainも同じSHAと再取得確認した。共有checkoutのlocal mainは `30e886e719f2253e6b7b55176031fda7f1c91fac` のままで、書き換えていない。
+2026-10-17 JST。担当の専用worktreeは `~/.codex/worktrees/hirano-473-mail-flow/minori_v2`、branchは `codex/HIRANO-473-mail-flow`。入力baseは `f1cd4a7e20744ae11987ff207c2eeee55da2e3b9`。origin/mainも同じSHAと再取得確認した。共有checkoutのlocal mainは `30e886e719f2253e6b7b55176031fda7f1c91fac` のままで、書き換えていない。
 
 ## 今回の範囲
 
@@ -70,7 +70,7 @@ HTTP受付と結果GETを通し、empty、refused、failed、acceptance_unknown�
 
 ## モデルと工程適用
 
-このチャットのランタイム記録 `/Users/norihitohirano/.codex/sessions/2026/10/17/rollout-2026-10-17T19-02-55-01a14950-81d1-7401-b3a6-0ad70f6af2d0.jsonl` のturn_contextはmodel `gpt-6.1-sol`、要求effort `xhigh`。内部で適用された推論深度は観測していない。読み取り担当はOS強制read-onlyを保証しない。
+このチャットのランタイム記録 `~/.codex/sessions/2026/10/17/rollout-2026-10-17T19-02-55-01a14950-81d1-7401-b3a6-0ad70f6af2d0.jsonl` のturn_contextはmodel `gpt-6.1-sol`、要求effort `xhigh`。内部で適用された推論深度は観測していない。読み取り担当はOS強制read-onlyを保証しない。
 
 poteto-mode、how、verify、security-review、search-first、model-the-domain、technical-writing、unslopを適用する。architectのSketchと実装照合は472契約受領後に実施する。共通依存は既存472成果を利用し、追加依存は導入しない。UIの設計・実装確認はplan-design-reviewとemil-design-engを対象の導線だけに適用する。rebase、force、PRのマージ、deploy、本番runnable化は明示の禁止に従い行わない。親が具体的に許可した472依存版だけを担当branchへ通常mergeできる。実Provider品質・本番・iOSは今回のローカル合格から推定しない。
 
@@ -81,7 +81,7 @@ poteto-mode、how、verify、security-review、search-first、model-the-domain�
 固定2bはRun/client/codec/loopback fixtureを実装している。Draft/Version/ShareSnapshot endpointとPersistentTextEditorは未実装のため利用しない。次の親指定checkpointを待つ。2bの既知CI失敗（旧8193文字上限期待）を473から共通試験の変更で隠さない。
 
 
-読み取り調査は `mail_source_grounding` が担当した。ランタイム記録 `/Users/norihitohirano/.codex/sessions/2026/10/17/rollout-2026-10-17T19-04-37-01a14952-0fbb-7161-833b-c161454e4a81.jsonl` のturn_contextは `gpt-6.1-sol/xhigh`。同担当のno-comments監査では、Stage Aの試験追加にコメント・抑制追加なし、削除候補0件、MUST KILLなしだった。独立した最終2レビューの代わりにはしない。
+読み取り調査は `mail_source_grounding` が担当した。ランタイム記録 `~/.codex/sessions/2026/10/17/rollout-2026-10-17T19-04-37-01a14952-0fbb-7161-833b-c161454e4a81.jsonl` のturn_contextは `gpt-6.1-sol/xhigh`。同担当のno-comments監査では、Stage Aの試験追加にコメント・抑制追加なし、削除候補0件、MUST KILLなしだった。独立した最終2レビューの代わりにはしない。
 
 固定2bの契約では共通executeTextFeature wrapperがattemptNumber、AbortSignal、providerRequestIdを扱う。executeMailReplyの既存署名を維持し、二重Provider呼出を追加しない。Stage Aでの署名不足という懸念はこの照合により解消した。
 

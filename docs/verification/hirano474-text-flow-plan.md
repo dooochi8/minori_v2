@@ -7,7 +7,7 @@
 - Issue: HIRANO-474（Team hirano / Project minori_v2）。2026-10-17に `./scripts/linear get --id HIRANO-474` で再取得し、In Progressへ更新・読戻し済み。
 - base: `f1cd4a7e20744ae11987ff207c2eeee55da2e3b9`。リモートmainも同じSHA。
 - branch: `codex/HIRANO-474-seisaku-flow`。
-- worktree: `/Users/norihitohirano/.codex/worktrees/hirano-474-seisaku-flow/minori_v2`。
+- worktree: `~/.codex/worktrees/hirano-474-seisaku-flow/minori_v2`。
 - 共有checkoutはHEAD `30e886e719f2253e6b7b55176031fda7f1c91fac` のまま読取専用。調整ストアには書かない。
 - 上流依存: HIRANO-472の固定API/client checkpointを未受領。架空API、自前永続store、未承認の共通exportは作らない。
 - 実行記録の `turn_context` は model=`gpt-6.1-sol`、effort=`xhigh`。要求と一致。これはランタイム記録の値であり、内部推論深度の観測ではない。
@@ -225,7 +225,7 @@ Stage G head43aba1b3138d824a7b52a3cc3c7629ce602e719eでpnpm verifyはexit0。基
 
 Stage Hの通常route通しも成功。非先頭園empty-garden、生成前seed→9欄編集→明示版→reload→復元→全体/9欄copy→共有直前flush/snapshot固定→21回保存/20版→共有解除→再生成/reload保持、390px overflowなし、生成POST2回。Run90cba8db-46b4-4612-a134-04e6bda9d125 / Draftcc0558e0-1773-49d2-bace-e71dc12db8fe、再生成Runc9618dc4-8916-4926-b580-5b6905e5d19c / Draft0fa5d2a2-6beb-4bd5-b073-4c584d413501、snapshot8fb74ecc-c239-4cc7-8eb3-04f614298d5f。同fixtureのstop改行で6表採取、disposed:true/exit0。Run26/result22/Draft21/版20/共有1/quota26、Provider26。通しの親子Run・園・9欄・原AI・snapshot本文/解除・20版と、境界の拒否/失敗・取消後再生成seed・コピー拒否後末尾空白・4096emojiをD1で照合した。検証script診断の余分なRunも同DBに含め、通しのPOST2とDB全26を混同しない。
 
-新連続動画は83.44秒/1280x800、currentTime1.016161/errorなしを実playerで確認。絶対pathは `/Users/norihitohirano/.codex/worktrees/hirano-474-seisaku-flow/minori_v2/tmp/hirano474-evidence/browser-stage-h-persistence-1/continuous-persistence.webm`、SHA-256 `efa2311a0c193394f93fd2105fb5c514d08b1dfb95434dd668ec2c7e845acb87`。録画はGitへ追加せず、親の配信添付枠待ち。原本stage-h-ui-green-manifest.json、stage-h-fixture-1-d1.json、stage-h-fixture-1-stop.json。browserの開始時head2d38696/dirty:trueは検証helperだけの変更であり、製品apps/packagesは2712237から不変をgit diffで確認した。fixtureは2712237/clean。最初の16成功＋取り直し1成功の合計17を保持するが、最初のsuite exit1を全件exit0へ書き換えない。
+新連続動画は83.44秒/1280x800、currentTime1.016161/errorなしを実playerで確認。pathは `~/.codex/worktrees/hirano-474-seisaku-flow/minori_v2/tmp/hirano474-evidence/browser-stage-h-persistence-1/continuous-persistence.webm`、SHA-256 `efa2311a0c193394f93fd2105fb5c514d08b1dfb95434dd668ec2c7e845acb87`。録画はGitへ追加せず、親の配信添付枠待ち。原本stage-h-ui-green-manifest.json、stage-h-fixture-1-d1.json、stage-h-fixture-1-stop.json。browserの開始時head2d38696/dirty:trueは検証helperだけの変更であり、製品apps/packagesは2712237から不変をgit diffで確認した。fixtureは2712237/clean。最初の16成功＋取り直し1成功の合計17を保持するが、最初のsuite exit1を全件exit0へ書き換えない。
 
 最終checkpointでは製品2712237の独立レビュー・実画面証拠を、製品不変の範囲で再利用する。新しいdocs/helper checkpointの全体pnpm verify/CIは別途実行し、結果と固定headを担当Issue/PRへ記録する。共有回復P1と実Provider等の元Issue残条件があるため、全体検査成功だけではDone/In Reviewにしない。
 
@@ -257,7 +257,7 @@ C: 正規quota_rejectedの初回/再生成で本文を保持し、explicitだけ
 
 通しRun `ec0913f8-4513-4786-a389-3db0c23e7062` / Draft `444becf5-ea12-473a-be7e-eda6b55a359e`、再生成Run `35a758ab-d74a-42ba-ae7b-1939e7b47eb6` / Draft `faa3f05e-130c-413d-b21c-b531eeac059b`、snapshot `9382e8cd-02a0-4a57-8a61-814a984326e1`。原本は専用worktreeの `tmp/hirano474-evidence/browser-stage-i-captured-boundaries/result.json`、`browser-stage-i-captured-persistence/result.json`、`stage-i-final-normal-capture.log`、`stage-i-final-normal-d1.json`、`stage-i-captured-d1-checks.json`。quota別D1は `stage-i-final-quota-baseline-d1.json` / `stage-i-final-quota-final-d1.json` / `stage-i-final-quota-compare.json`。
 
-最終連続動画は80.68秒/1280x800、終盤currentTime78.68を専有playerで実再生しerror:null。絶対path `/Users/norihitohirano/.codex/worktrees/hirano-474-seisaku-flow/minori_v2/tmp/hirano474-evidence/browser-stage-i-captured-persistence/continuous-persistence.webm`、SHA-256 `c1316c40bb98f00140b95777e71f13ad050a8339a315375dd529d446b2edc558`。`stage-i-captured-video-ready.json`に同D1・Run/Draft/共有IDと再生値を記録した。動画はGitへ追加していない。PR配信添付は親のGUI枠での確認が必要。
+最終連続動画は80.68秒/1280x800、終盤currentTime78.68を専有playerで実再生しerror:null。path `~/.codex/worktrees/hirano-474-seisaku-flow/minori_v2/tmp/hirano474-evidence/browser-stage-i-captured-persistence/continuous-persistence.webm`、SHA-256 `c1316c40bb98f00140b95777e71f13ad050a8339a315375dd529d446b2edc558`。`stage-i-captured-video-ready.json`に同D1・Run/Draft/共有IDと再生値を記録した。動画はGitへ追加していない。PR配信添付は親のGUI枠での確認が必要。
 
 旧red・脚本のlocator/応答取得/園再選択の失敗、stdin終了失敗、取得上限で欠けたD1出力は原本を保持した。欠けた出力はJSON parse可能でも完全なD1証拠へ使わず、全量保存方式で通常23境界と通しを再取得した。復元し忘れた旧破棄4条件はhelperへ戻し、全23件へ含めた。HTTP52項目だけは、5ef814b以降のAPI製品・packages・専用HTTP脚本が不変である実差分と同入力/環境を確認し、その限定範囲で再利用する。新UI/quotaの証拠へ代用しない。
 
