@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { constants } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const DEFAULT_FLOOR_PATH = fileURLToPath(new URL("../test-floor.json", import.meta.url));
 const ANSI_PATTERN = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "gu");
 const COUNTERS = ["tests", "pass", "fail", "cancelled", "skipped", "todo"];
-const FAILING_VERDICTS = new Set(["no-floor", "unreadable", "weakened", "below"]);
+const SHARD_SPEC = /^([1-9]\d*)\/([1-9]\d*)$/u;
 const SUITE_NAME = /^[a-z][a-z0-9-]*$/u;
 const FORWARDED_SIGNALS = ["SIGINT", "SIGTERM"];
 
@@ -23,33 +23,85 @@ export function parseSummary(output) {
   return summary;
 }
 
+const VERDICTS = {
+  "no-floor": { failing: true, reason: ({ suite }) => `${suite} の下限が test-floor.json にない。` },
+  unreadable: { failing: true, reason: ({ suite }) => `${suite} のテスト件数を出力から読めなかった。node --test の集計行（tests・pass・fail・cancelled・skipped・todo）が出ているか確かめる。` },
+  weakened: { failing: true, reason: ({ suite, summary }) => `${suite} で skip ${summary.skipped} 件・todo ${summary.todo} 件が実行されなかった。テストを外して通さない。` },
+  below: { failing: true, reason: ({ suite, limit, summary }) => `${suite} の成功 ${summary.pass} 件が下限 ${limit} 件を下回った。テストを消して通さない。減らす正当な理由があるなら docs/verification.md の手順で test-floor.json を下げ、理由を PR に書く。` },
+  above: { failing: false, reason: ({ suite, limit, summary }) => `${suite} の成功 ${summary.pass} 件（下限 ${limit} 件）。下限を上げるなら node scripts/test-floor.mjs --raise ${suite} ${summary.pass} を実行し、差分を PR に載せる。` },
+  equal: { failing: false, reason: ({ suite, limit, summary }) => `${suite} の成功 ${summary.pass} 件（下限 ${limit} 件）。` },
+  recorded: { failing: false, reason: ({ suite, limit, summary, shard }) => `${suite} の shard ${shard.spec} で成功 ${summary.pass} 件。${shard.total} つの shard の合計は CI result で下限 ${limit} 件と比べる。` },
+  "shard-unreadable": { failing: true, reason: ({ suite, names }) => `${suite} の shard の件数を job output（${names.join(", ")}）から読めなかった。値が {"shard":"番号/総数","summary":{...}} の JSON で、名前の番号と shard が合っているか確かめる。` },
+  "shards-incomplete": { failing: true, reason: ({ suite, specs }) => `${suite} の shard の件数がそろわない（${specs.join(", ") || "なし"}）。各 shard の --shard が GITHUB_OUTPUT に書いたか、ci.yml の outputs が全 shard を並べているか確かめる。一部の shard だけを再実行すると、前の実行の件数が残らないことがあるので、そのときはワークフロー全体を再実行する。` },
+};
+
+function inspect(suite, summary, limit) {
+  if (summary === null) return { verdict: "unreadable", suite, limit };
+  if (summary.skipped + summary.todo > 0) return { verdict: "weakened", suite, limit, summary };
+  return null;
+}
+
 export function judge(suite, summary, floor) {
   const limit = floor[suite];
   if (!Number.isInteger(limit)) return { verdict: "no-floor", suite };
-  if (summary === null) return { verdict: "unreadable", suite, limit };
-  const weakened = summary.skipped + summary.todo;
-  if (weakened > 0) return { verdict: "weakened", suite, limit, summary };
+  const rejected = inspect(suite, summary, limit);
+  if (rejected) return rejected;
   if (summary.pass < limit) return { verdict: "below", suite, limit, summary };
   if (summary.pass > limit) return { verdict: "above", suite, limit, summary };
   return { verdict: "equal", suite, limit, summary };
 }
 
+function parseShard(spec) {
+  const match = SHARD_SPEC.exec(spec ?? "");
+  if (!match) return null;
+  const [index, total] = [Number(match[1]), Number(match[2])];
+  return index <= total ? { spec, index, total } : null;
+}
+
+function judgeShard(suite, shard, summary, limit) {
+  return inspect(suite, summary, limit) ?? { verdict: "recorded", suite, limit, summary, shard };
+}
+
+function shardOutputPrefix(suite) {
+  return `${suite}_shard_`;
+}
+
+function parseShardRecord(suite, name, value) {
+  let record;
+  try {
+    record = JSON.parse(value);
+  } catch {
+    return null;
+  }
+  const shard = parseShard(record?.shard);
+  const summary = record?.summary;
+  if (shard === null || `${shardOutputPrefix(suite)}${shard.index}` !== name) return null;
+  if (COUNTERS.some((counter) => !Number.isInteger(summary?.[counter]) || summary[counter] < 0)) return null;
+  return { shard, summary };
+}
+
+export function judgeShardTotal(suite, outputs, floor) {
+  const limit = floor[suite];
+  if (!Number.isInteger(limit)) return { verdict: "no-floor", suite };
+  const parsed = Object.entries(outputs)
+    .filter(([name, value]) => name.startsWith(shardOutputPrefix(suite)) && value !== "")
+    .map(([name, value]) => ({ name, record: parseShardRecord(suite, name, value) }));
+  const names = parsed.filter(({ record }) => record === null).map(({ name }) => name);
+  if (names.length > 0) return { verdict: "shard-unreadable", suite, limit, names };
+  const records = parsed.map(({ record }) => record);
+  if (records.length === 0 || records.some(({ shard }) => shard.total !== records.length)) {
+    return { verdict: "shards-incomplete", suite, limit, specs: records.map(({ shard }) => shard.spec).toSorted() };
+  }
+  const summary = Object.fromEntries(COUNTERS.map((name) => [name, records.reduce((sum, record) => sum + record.summary[name], 0)]));
+  return judge(suite, summary, floor);
+}
+
 export function isFailing(result) {
-  return FAILING_VERDICTS.has(result.verdict);
+  return VERDICTS[result.verdict].failing;
 }
 
 export function explain(result) {
-  return `${isFailing(result) ? "✖ " : ""}test-floor: ${reason(result)}`;
-}
-
-function reason(result) {
-  const { verdict, suite, limit, summary } = result;
-  if (verdict === "no-floor") return `${suite} の下限が test-floor.json にない。`;
-  if (verdict === "unreadable") return `${suite} のテスト件数を出力から読めなかった。node --test の集計行（tests・pass・fail・cancelled・skipped・todo）が出ているか確かめる。`;
-  if (verdict === "weakened") return `${suite} で skip ${summary.skipped} 件・todo ${summary.todo} 件が実行されなかった。テストを外して通さない。`;
-  if (verdict === "below") return `${suite} の成功 ${summary.pass} 件が下限 ${limit} 件を下回った。テストを消して通さない。減らす正当な理由があるなら docs/verification.md の手順で test-floor.json を下げ、理由を PR に書く。`;
-  if (verdict === "above") return `${suite} の成功 ${summary.pass} 件（下限 ${limit} 件）。下限を上げるなら node scripts/test-floor.mjs --raise ${suite} ${summary.pass} を実行し、差分を PR に載せる。`;
-  return `${suite} の成功 ${summary.pass} 件（下限 ${limit} 件）。`;
+  return `${isFailing(result) ? "✖ " : ""}test-floor: ${VERDICTS[result.verdict].reason(result)}`;
 }
 
 export function raise(floor, suite, count) {
@@ -60,7 +112,7 @@ export function raise(floor, suite, count) {
   return { floor: { ...floor, [suite]: count } };
 }
 
-function readFloor(floorPath) {
+export function readFloor(floorPath = DEFAULT_FLOOR_PATH) {
   return JSON.parse(readFileSync(floorPath, "utf8"));
 }
 
@@ -104,7 +156,19 @@ function runCommand(command, args, cwd, echo) {
   });
 }
 
-export async function run(argv, { log = console.log, floorPath = DEFAULT_FLOOR_PATH, cwd = process.cwd(), echo = process.stdout } = {}) {
+function wholeSuite(suite, floor) {
+  return { judge: (summary) => judge(suite, summary, floor), record: () => {} };
+}
+
+function oneShard(suite, shard, limit, outputPath) {
+  if (!outputPath) return { refused: "--shard は件数を GITHUB_OUTPUT に書くが、GITHUB_OUTPUT がない。CI の外では --shard なしで全件を回す。" };
+  return {
+    judge: (summary) => judgeShard(suite, shard, summary, limit),
+    record: (summary) => appendFileSync(outputPath, `${shardOutputPrefix(suite)}${shard.index}=${JSON.stringify({ shard: shard.spec, summary })}\n`),
+  };
+}
+
+export async function run(argv, { log = console.log, floorPath = DEFAULT_FLOOR_PATH, cwd = process.cwd(), echo = process.stdout, outputPath } = {}) {
   if (argv[0] === "--raise") {
     const [, suite, rawCount] = argv;
     const count = Number(rawCount);
@@ -119,9 +183,11 @@ export async function run(argv, { log = console.log, floorPath = DEFAULT_FLOOR_P
   }
   const separator = argv.indexOf("--");
   const suite = argv[0];
+  const options = separator === -1 ? [] : argv.slice(1, separator);
   const command = separator === -1 ? [] : argv.slice(separator + 1);
-  if (!suite || suite.startsWith("-") || separator !== 1 || command.length === 0) {
-    log("使い方: node scripts/test-floor.mjs <suite> -- <テストのコマンド>... | node scripts/test-floor.mjs --raise <suite> <件数>");
+  const shard = options.length === 2 && options[0] === "--shard" ? parseShard(options[1]) : null;
+  if (!suite || !SUITE_NAME.test(suite) || (options.length > 0 && shard === null) || command.length === 0) {
+    log("使い方: node scripts/test-floor.mjs <suite> [--shard <番号>/<総数>] -- <テストのコマンド>... | node scripts/test-floor.mjs --raise <suite> <件数>");
     return 2;
   }
   const floor = readFloor(floorPath);
@@ -129,14 +195,22 @@ export async function run(argv, { log = console.log, floorPath = DEFAULT_FLOOR_P
     log(explain({ verdict: "no-floor", suite }));
     return 1;
   }
+  const mode = shard === null ? wholeSuite(suite, floor) : oneShard(suite, shard, floor[suite], outputPath);
+  if (mode.refused) {
+    log(`✖ test-floor: ${mode.refused}`);
+    return 1;
+  }
   const { code, output, error } = await runCommand(command[0], command.slice(1), cwd, echo);
   if (error) log(`✖ test-floor: ${command[0]} を起動できなかった（${error.message}）。`);
   if (code !== 0) return code;
-  const result = judge(suite, parseSummary(output), floor);
+  const summary = parseSummary(output);
+  const result = mode.judge(summary);
   log(explain(result));
-  return isFailing(result) ? 1 : 0;
+  if (isFailing(result)) return 1;
+  mode.record(summary);
+  return 0;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  process.exitCode = await run(process.argv.slice(2));
+  process.exitCode = await run(process.argv.slice(2), { outputPath: process.env.GITHUB_OUTPUT });
 }

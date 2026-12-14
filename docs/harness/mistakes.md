@@ -32,6 +32,8 @@
 | 2026-12-14 | HIRANO-680 | session-failure-as-signed-out | 招待画面が user の有無だけで分岐し、Session の確認失敗・後片付け失敗・同意待ちでも未ログイン向けの案内を出した。HIRANO-674 と同種（samwise のレビュー） | ルール化 HIRANO-680 |
 | 2026-12-14 | HIRANO-680 | vacuous-assertion | 見出しを確かめる正規表現が PhraseText の出力に一致せず、試験は本文の別の文言だけで通っていた（Opus のレビュー） | 記録 |
 | 2026-12-14 | HIRANO-680 | heuristic-guard-over-type | 未ログイン画面を出す条件を型で強制せず、名前と分岐の推論だけで守ったため、早期 return の後ろの画面を見逃した（thermos のレビュー） | 記録 |
+| 2026-12-14 | HIRANO-686 | ambient-env-default | test-floor の run() が引数の既定値で GITHUB_OUTPUT を読み、CI では「書き先がない」試験が通らず、check ジョブの出力ファイルも汚す形だった（Opus のレビュー） | 記録 |
+| 2026-12-14 | HIRANO-686 | mode-flag-scatter | shard の有無を run() の3か所で同じフラグとして分岐し、未読・skip の判定も judge から写していた（thermos のレビュー） | 記録 |
 
 ## 集計できていない範囲
 

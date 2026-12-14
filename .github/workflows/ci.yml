@@ -55,6 +55,10 @@ jobs:
     name: API tests (${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      api_shard_1: ${{ steps.api.outputs.api_shard_1 }}
+      api_shard_2: ${{ steps.api.outputs.api_shard_2 }}
+      api_shard_3: ${{ steps.api.outputs.api_shard_3 }}
     strategy:
       fail-fast: false
       matrix:
@@ -72,9 +76,10 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: API tests
+        id: api
         env:
           API_TEST_SHARD: ${{ matrix.shard }}/3
-        run: pnpm test:api:shard
+        run: node scripts/test-floor.mjs api --shard "$API_TEST_SHARD" -- pnpm test:api:shard
 
   drive:
     name: Drive scenarios
