@@ -7,8 +7,17 @@ import ts from "typescript";
 
 const BASE_REF = "origin/main";
 const MIN_LENGTH = 4;
-const CLIENT_SOURCES = ":(glob)apps/client/**/*.tsx";
-const REFERENCE_ROOTS = [".agents/skills/verify", "docs", "tests"];
+const CHANGED_SOURCES = [":(glob)apps/client/**/*.tsx"];
+const CURRENT_SOURCES = [":(glob)apps/client/**/*.tsx", ":(glob)apps/client/**/*.ts"];
+const REFERENCES = [
+  ".agents/skills/verify",
+  "docs",
+  "tests",
+  ":(exclude)docs/harness/mistakes.md",
+  ":(exclude)docs/verification/**",
+  ":(exclude)docs/requirements/v0.6/**",
+  ":(exclude,glob)docs/requirements/**/*change-log*",
+];
 const DISPLAYED_OPERATORS = new Set([
   ts.SyntaxKind.AmpersandAmpersandToken,
   ts.SyntaxKind.BarBarToken,
@@ -46,15 +55,21 @@ export function extractCopy(source, fileName) {
   return texts.map(normalize).filter((text) => [...text].length >= MIN_LENGTH);
 }
 
-function findOrphans({ removed, references }) {
-  return removed.flatMap((text) => references.flatMap(({ file, content }) =>
-    content.split("\n").flatMap((line, index) => (line.includes(text) ? [{ text, file, line: index + 1 }] : []))));
+export function findOrphans({ previousCopy, currentSources, references }) {
+  const current = currentSources.map(normalize).join("\n");
+  const removed = [...new Set(previousCopy)].filter((text) => !current.includes(text));
+  const orphans = removed.flatMap((text) => references.flatMap(({ file, lines }) =>
+    lines.flatMap((line, index) => (line.includes(text) ? [{ text, file, line: index + 1 }] : []))));
+  return { removed, orphans };
 }
+
+class GitFailure extends Error {}
 
 function gitIn(cwd) {
   return (...args) => {
     const result = spawnSync("git", args, { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-    return { ok: !result.error && result.status === 0, stdout: result.stdout ?? "" };
+    if (result.error || result.status !== 0) throw new GitFailure(`git ${args.join(" ")} が失敗した。${(result.stderr ?? "").trim()}`);
+    return result.stdout;
   };
 }
 
@@ -65,30 +80,33 @@ function readText(cwd, file) {
   return content.includes("\u0000") ? null : content;
 }
 
-export function run({ cwd = process.cwd(), log = console.log } = {}) {
+function collect(cwd) {
   const git = gitIn(cwd);
-  const base = git("merge-base", BASE_REF, "HEAD");
-  if (!base.ok) {
-    log(`copy-orphans: ${BASE_REF} との分岐点が分からない。git fetch origin main を実行してから再実行する。`);
+  const paths = (command, ...args) => git(command, "-z", ...args).split("\0").filter(Boolean);
+  const files = (pathspecs) => paths("ls-files", "--cached", "--others", "--exclude-standard", "--", ...pathspecs)
+    .flatMap((file) => {
+      const content = readText(cwd, file);
+      return content === null ? [] : [{ file, content }];
+    });
+  const mergeBase = git("merge-base", BASE_REF, "HEAD").trim();
+  const changed = paths("diff", "--name-only", "--no-renames", "--diff-filter=MD", mergeBase, "--", ...CHANGED_SOURCES);
+  return {
+    previousCopy: changed.flatMap((file) => extractCopy(git("show", `${mergeBase}:${file}`), file)),
+    currentSources: files(CURRENT_SOURCES).map(({ content }) => content),
+    references: files(REFERENCES).map(({ file, content }) => ({ file, lines: content.split("\n") })),
+  };
+}
+
+export function run({ cwd = process.cwd(), log = console.log } = {}) {
+  let collected;
+  try {
+    collected = collect(cwd);
+  } catch (error) {
+    if (!(error instanceof GitFailure)) throw error;
+    log(`copy-orphans: ${error.message} ${BASE_REF} が無いときは git fetch origin main を実行してから再実行する。`);
     return 1;
   }
-  const mergeBase = base.stdout.trim();
-  const output = (...args) => {
-    const { ok, stdout } = git(...args);
-    if (!ok) throw new Error(`copy-orphans: git ${args.join(" ")} が失敗した。`);
-    return stdout;
-  };
-  const lines = (...args) => output(...args).split("\n").filter(Boolean);
-  const changed = lines("diff", "--name-only", "--no-renames", "--diff-filter=MD", mergeBase, "--", CLIENT_SOURCES);
-  const tracked = (...pathspecs) => lines("ls-files", "--cached", "--others", "--exclude-standard", "--", ...pathspecs);
-  const currentClientSource = tracked(CLIENT_SOURCES).map((file) => readText(cwd, file) ?? "").join("\n");
-  const previousCopy = new Set(changed.flatMap((file) => extractCopy(output("show", `${mergeBase}:${file}`), file)));
-  const removed = [...previousCopy].filter((text) => !currentClientSource.includes(text));
-  const references = tracked(...REFERENCE_ROOTS).flatMap((file) => {
-    const content = readText(cwd, file);
-    return content === null ? [] : [{ file, content }];
-  });
-  const orphans = findOrphans({ removed, references });
+  const { removed, orphans } = findOrphans(collected);
   if (orphans.length === 0) {
     log(`copy-orphans: main から消えた画面文言${removed.length}件のうち、検証手順・docs・tests に残るものはない。`);
     return 0;
