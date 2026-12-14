@@ -2,7 +2,7 @@ import { decodeTextDraft, type MailReplyDraft } from "@minori/contracts";
 
 import { aiRunDetailPath } from "../ai-results/paths.js";
 import { selectGarden, type GardenState } from "../garden-model.js";
-import type { TextRunState, TextSubmissionRejection, TextSubmissionResult } from "../text-generation/hooks";
+import type { TextRequestRejection, TextRunState, TextSubmissionRejection, TextSubmissionResult } from "../text-generation/hooks";
 
 export type MailRunObservation =
   | Readonly<{ kind: "manual" }>
@@ -77,6 +77,18 @@ export function mailGenerationNotice(observation: MailRunObservation): MailGener
   }
 }
 
+const requestRejectionCauses: Readonly<Record<TextRequestRejection["reason"], string>> = {
+  invalid: "依頼の内容を受け付けられなかったため、",
+  conflict: "同じ依頼の受付状態と食い違ったため、",
+  not_found: "園または元の結果が見つからないため、",
+  unavailable: "ログイン状態と園を確認できなかったため、",
+};
+
+export function mailRequestRejectionNotice(rejection: TextRequestRejection): Omit<MailGenerationNotice, "needsAttention"> {
+  const next = rejection.retry === "explicit" ? "材料と園を確認して、生成ボタンからもう一度生成してください。" : "受付情報を消去できないため、再試行を停止しています。";
+  return { title: "生成の依頼は受け付けられませんでした", message: `${requestRejectionCauses[rejection.reason]}生成していません。入力はそのまま残っています。${next}` };
+}
+
 const REJECTIONS_BEFORE_REQUEST: ReadonlySet<TextSubmissionRejection> = new Set(["busy", "feature_unavailable", "invalid_parent", "run_selected", "not_ready", "storage_unavailable"]);
 
 export function mailSubmissionChangesNotice(result: TextSubmissionResult<"mail">): boolean {
@@ -87,6 +99,7 @@ export function mailSubmissionChangesNotice(result: TextSubmissionResult<"mail">
     case "rejected":
       return !REJECTIONS_BEFORE_REQUEST.has(result.reason);
     case "quota_rejected":
+    case "request_rejected":
     case "superseded":
       return false;
   }
