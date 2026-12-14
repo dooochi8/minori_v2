@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-import { acceptInvitation } from "../apps/client/app/invitations/accept.ts";
-import { acceptanceViewForConflict } from "../apps/client/app/invitations/acceptance-view.ts";
+import { acceptInvitation } from "../apps/client/dist/types/app/invitations/accept.js";
+import { acceptanceViewForConflict } from "../apps/client/dist/types/app/invitations/acceptance-view.js";
 import {
   MANAGEMENT_LIST_MAX_ITEMS,
   MANAGEMENT_RESPONSE_MAX_BYTES,
@@ -13,8 +13,8 @@ import {
   parseManagementMembersResponse,
   resendInvitation,
   revokeInvitation,
-} from "../apps/client/app/invitations/model.ts";
-import { readInvitationTokenFromFragment } from "../apps/client/app/invitations/token.ts";
+} from "../apps/client/dist/types/app/invitations/model.js";
+import { readInvitationTokenFromFragment } from "../apps/client/dist/types/app/invitations/token.js";
 
 const identity = { userId: "user-a", organizationId: "garden-a" };
 const member = {

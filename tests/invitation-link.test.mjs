@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-import { ACCEPT_RESPONSE_MAX_BYTES, acceptInvitation } from "../apps/client/app/invitations/accept.ts";
-import { createOperationId } from "../apps/client/app/invitations/model.ts";
+import { ACCEPT_RESPONSE_MAX_BYTES, acceptInvitation } from "../apps/client/dist/types/app/invitations/accept.js";
+import { createOperationId } from "../apps/client/dist/types/app/invitations/model.js";
 import {
   invitationNavigationStamp,
   readInvitationTokenFromFragment,
   shouldReadInvitationFragment,
-} from "../apps/client/app/invitations/token.ts";
+} from "../apps/client/dist/types/app/invitations/token.js";
 
 test("招待Tokenはfragmentだけを読み、query・制御文字・過大値を拒否する", () => {
   assert.equal(readInvitationTokenFromFragment("#token=raw-token"), "raw-token");

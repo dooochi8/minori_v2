@@ -1,9 +1,16 @@
+import { readBoundedJson } from "../bounded-json.js";
+
 export const MEMBERS_PATH = "/api/v1/organizations";
 export const MANAGEMENT_LIST_MAX_ITEMS = 128;
 export const MANAGEMENT_IDENTIFIER_MAX_LENGTH = 128;
 export const MANAGEMENT_NAME_MAX_LENGTH = 256;
 export const MANAGEMENT_EMAIL_MAX_LENGTH = 254;
 export const MANAGEMENT_RESPONSE_MAX_BYTES = 128 * 1024;
+const MANAGEMENT_RESPONSE_LIMITS = {
+  maxBytes: MANAGEMENT_RESPONSE_MAX_BYTES,
+  tooLargeError: "MANAGEMENT_RESPONSE_TOO_LARGE",
+  missingBodyError: "MANAGEMENT_RESPONSE_BODY_MISSING",
+};
 
 export const MANAGEMENT_FETCH_ERROR_MESSAGE =
   "園の管理情報を取得できませんでした。時間をおいて再度お試しください。";
@@ -228,41 +235,9 @@ export function parseManagementInvitationsResponse(
   return { userId: candidate.userId, organizationId: candidate.organizationId, invitations };
 }
 
-async function readBoundedJson(response: Response): Promise<unknown> {
-  const declaredLength = Number(response.headers.get("content-length"));
-  if (Number.isFinite(declaredLength) && declaredLength > MANAGEMENT_RESPONSE_MAX_BYTES) {
-    throw new Error("MANAGEMENT_RESPONSE_TOO_LARGE");
-  }
-  if (!response.body) throw new Error("MANAGEMENT_RESPONSE_BODY_MISSING");
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let receivedBytes = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      receivedBytes += value.byteLength;
-      if (receivedBytes > MANAGEMENT_RESPONSE_MAX_BYTES) {
-        await reader.cancel("MANAGEMENT_RESPONSE_TOO_LARGE").catch(() => undefined);
-        throw new Error("MANAGEMENT_RESPONSE_TOO_LARGE");
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  const bytes = new Uint8Array(receivedBytes);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) as unknown;
-}
-
 async function readErrorBody(response: Response): Promise<Record<string, unknown>> {
   try {
-    const value = await readBoundedJson(response);
+    const value = await readBoundedJson(response, MANAGEMENT_RESPONSE_LIMITS);
     return typeof value === "object" && value !== null && !Array.isArray(value)
       ? value as Record<string, unknown>
       : {};
@@ -292,7 +267,7 @@ async function readList(
     if (response.status === 403) return { kind: "forbidden" };
     if (response.status === 503) return { kind: "unavailable" };
     if (!response.ok) return { kind: "failed" };
-    const value = await readBoundedJson(response);
+    const value = await readBoundedJson(response, MANAGEMENT_RESPONSE_LIMITS);
     if (path.endsWith("/members")) {
       const parsed = parseManagementMembersResponse(value, expectedUserId, expectedOrganizationId);
       return parsed === null ? { kind: "failed" } : { kind: "members", value: parsed };
