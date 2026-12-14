@@ -7,14 +7,14 @@ import { useModalDialog } from "../platform/use-modal-dialog.js";
 import { seisakuNavigationDiscardsInput } from "./model";
 
 export function useSeisakuNavigationGuard({
-  hasInput,
+  hasUnsavedWork,
   selectedGardenId,
   onSelectGarden,
   isNavigationLocked,
   isPlannedRunPush,
   onDiscard,
 }: {
-  readonly hasInput: boolean;
+  readonly hasUnsavedWork: boolean;
   readonly selectedGardenId: string;
   readonly onSelectGarden: (gardenId: string) => void;
   readonly isNavigationLocked: () => boolean;
@@ -25,15 +25,15 @@ export function useSeisakuNavigationGuard({
   const leavingGarden = useRef(false);
   const shouldBlock = useCallback<BlockerFunction>(({ currentLocation, nextLocation, historyAction }) => (
     !leavingGarden.current && !(historyAction === "PUSH" && isPlannedRunPush(currentLocation, nextLocation))
-      && (hasInput || isNavigationLocked()) && seisakuNavigationDiscardsInput(currentLocation, nextLocation)
-  ), [hasInput, isNavigationLocked, isPlannedRunPush]);
+      && (hasUnsavedWork || isNavigationLocked()) && seisakuNavigationDiscardsInput(currentLocation, nextLocation)
+  ), [hasUnsavedWork, isNavigationLocked, isPlannedRunPush]);
   const blocker = useBlocker(shouldBlock);
 
-  useBeforeUnloadPrompt(hasInput);
+  useBeforeUnloadPrompt(hasUnsavedWork);
 
   function chooseGarden(gardenId: string) {
     if (gardenId === selectedGardenId) return;
-    if (hasInput || isNavigationLocked()) {
+    if (hasUnsavedWork || isNavigationLocked()) {
       setPendingGardenId(gardenId);
       return;
     }

@@ -43,43 +43,51 @@ export default async function aiComposeSavedLeave({ page, run, step, login, acco
   await page.getByText("ログイン中", { exact: true }).waitFor();
 
   const prompts = [];
+  const unexpectedDialogs = [];
+  let stayOnPrompt = true;
   page.on("dialog", async (dialog) => {
+    if (dialog.type() !== "beforeunload") {
+      unexpectedDialogs.push(`${dialog.type()}: ${dialog.message()}`);
+      await dialog.dismiss();
+      return;
+    }
     prompts.push(dialog.type());
-    if (dialog.type() === "beforeunload") await dialog.dismiss();
+    if (stayOnPrompt) await dialog.dismiss();
     else await dialog.accept();
   });
   const reloadPrompts = async () => {
     prompts.length = 0;
-    await page.reload().catch(() => undefined);
+    await page.reload({ timeout: 15_000 }).catch((error) => {
+      if (prompts.length === 0) throw error;
+    });
     await page.waitForLoadState("load");
-    return prompts.filter((type) => type === "beforeunload").length;
+    return prompts.length;
   };
 
   const home = page.getByRole("navigation").getByRole("link", { name: "ホーム", exact: true }).first();
   const editor = page.getByRole("region", { name: "下書きの編集と保存" });
-  const generateAndSave = async (app, { beforeGenerate = async () => undefined, afterGenerate = async () => undefined } = {}) => {
+  const draftSaved = editor.getByText("下書きを保存しました。", { exact: true });
+  const openConfirmed = async (app) => {
     await page.goto(`/ai/${app.screen}`);
     await page.getByRole("heading", { name: app.heading, exact: true }).waitFor();
     await app.fill(page);
-    await beforeGenerate();
+  };
+  const confirmAndGenerate = async (app) => {
     await page.getByRole("button", { name: "確認へ進む", exact: true }).click();
     await page.getByRole("button", { name: "確認して続ける", exact: true }).click();
     await page.getByRole("button", { name: app.generate, exact: true }).click();
-    await afterGenerate();
-    await editor.getByText("下書きを保存しました。", { exact: true }).waitFor({ timeout: 60_000 });
+  };
+  const waitSavedRun = async (app) => {
+    await draftSaved.waitFor({ timeout: 60_000 });
     const runId = new URL(page.url()).searchParams.get("runId");
     expect(runId !== null, `${app.screen} の生成後は URL に runId が入るはず: ${page.url()}`);
     return runId;
   };
-  const leavesToHomeWithoutPrompt = async (label) => {
-    prompts.length = 0;
-    await home.click();
-    await page.waitForURL((url) => url.pathname === "/", { timeout: 10_000 });
-    expect(prompts.length === 0, `${label}: ホームへ移るとき確認は出ないはず: ${prompts.join(",")}`);
-  };
 
   for (const app of FEATURES) {
-    const runId = await generateAndSave(app);
+    await openConfirmed(app);
+    await confirmAndGenerate(app);
+    const runId = await waitSavedRun(app);
     const material = app.material(page);
     const original = await material.inputValue();
     await material.fill(`${original}（追記）`);
@@ -96,26 +104,40 @@ export default async function aiComposeSavedLeave({ page, run, step, login, acco
     await material.fill(original);
     expect(await reloadPrompts() === 0, `${app.screen} で下書きを保存し、材料も生成時のままなら、再読み込みで離脱の確認は出ないはず`);
     expect(new URL(page.url()).searchParams.get("runId") === runId, `${app.screen} の再読み込み後も同じ run を開いているはず: ${page.url()}`);
-    await editor.getByText("下書きを保存しました。", { exact: true }).or(editor.getByRole("textbox").first()).first().waitFor({ timeout: 60_000 });
+    await draftSaved.waitFor({ timeout: 60_000 });
     await step(`${app.screen} › 下書きを保存して再読み込み → 離脱の確認なし`, { screen: app.screen });
 
-    await generateAndSave(app);
-    await leavesToHomeWithoutPrompt(`${app.screen} の材料が残った保存済みの下書き`);
+    await openConfirmed(app);
+    await confirmAndGenerate(app);
+    await waitSavedRun(app);
+    prompts.length = 0;
+    await home.click();
+    await page.waitForURL((url) => url.pathname === "/", { timeout: 10_000 });
+    expect(prompts.length === 0, `${app.screen} の材料が残った保存済みの下書きからホームへ移るとき、確認は出ないはず`);
     await step(`${app.screen} › 材料が残った保存済みの下書きからナビ「ホーム」→ 確認なしでホーム`, { screen: "home" });
   }
 
-  const [mail] = FEATURES;
-  await generateAndSave(mail, {
-    beforeGenerate: async () => {
-      await page.getByRole("button", { name: "件名と本文を自分で書く", exact: true }).click();
-      await page.getByLabel("件名", { exact: true }).fill("手書きの件名");
-      await page.getByLabel("本文", { exact: true }).fill("手書きの本文");
-    },
-    afterGenerate: async () => {
-      await page.getByRole("dialog", { name: "編集内容を引き継ぎますか？" }).getByRole("button", { name: "新しい生成結果を使う", exact: true }).click();
-    },
-  });
+  const [mail, , youroku] = FEATURES;
+  await openConfirmed(mail);
+  await page.getByRole("button", { name: "件名と本文を自分で書く", exact: true }).click();
+  await page.getByLabel("件名", { exact: true }).fill("手書きの件名");
+  await page.getByLabel("本文", { exact: true }).fill("手書きの本文");
+  await confirmAndGenerate(mail);
+  await page.getByRole("dialog", { name: "編集内容を引き継ぎますか？" }).getByRole("button", { name: "新しい生成結果を使う", exact: true }).click();
+  await waitSavedRun(mail);
   expect(await reloadPrompts() === 1, "mail で生成前の手書きを下書きへ引き継がずに生成したら、再読み込みで離脱の確認が出るはず");
   await page.getByRole("link", { name: "生成前の手動編集へ戻る" }).waitFor();
   await step("mail › 引き継がなかった生成前の手書きがあると、保存後も再読み込みで確認が出る", { screen: "mail" });
+  stayOnPrompt = false;
+  await openConfirmed(youroku);
+  stayOnPrompt = true;
+
+  await page.getByRole("textbox", { name: "文案", exact: true }).fill("手書きの文案");
+  await page.getByRole("checkbox", { name: "現在の3欄を次の生成に引き継ぐ", exact: true }).uncheck();
+  await confirmAndGenerate(youroku);
+  await waitSavedRun(youroku);
+  expect(await reloadPrompts() === 1, "youroku で生成前の文案を引き継がずに生成したら、再読み込みで離脱の確認が出るはず");
+  await step("youroku › 引き継がなかった生成前の文案があると、保存後も再読み込みで確認が出る", { screen: "youroku" });
+
+  expect(unexpectedDialogs.length === 0, `離脱の確認のほかにダイアログが出た: ${unexpectedDialogs.join(" / ")}`);
 }

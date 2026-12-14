@@ -59,14 +59,14 @@ export function useYourokuPersistentDraft(client: TextClient<"youroku">, runId: 
     if (attempt !== null) setInheritance(attempt);
     return attempt;
   }
-  function onAccepted(attempt: YourokuInheritance, receipt: TextRunReceipt<"youroku">): boolean {
+  function onAccepted(attempt: YourokuInheritance, receipt: TextRunReceipt<"youroku">): YourokuInheritance | null {
     const current = latestInheritance.current;
     const next = acceptYourokuInheritance(current, attempt, receipt, {
       client: liveRun.current.client, runId: liveRun.current.runId, target: liveTarget.current, editor: latestEditor.current, manualEdits: latestManual.current,
     }, client);
-    if (next === current) return false;
+    if (next === current) return null;
     setInheritance(next);
-    return true;
+    return next;
   }
   function cancelPreparation(attempt: YourokuInheritance) {
     const current = latestInheritance.current;
@@ -86,5 +86,7 @@ export function useYourokuPersistentDraft(client: TextClient<"youroku">, runId: 
     navigationReady: target === null || currentState?.kind !== "ready" || currentState.operation === null,
     discard: () => { setInheritance(null); },
     ready: target === null || (currentState?.kind === "ready" && currentState.operation === null),
-    dirty: currentState?.kind === "ready" && currentState.dirty };
+    dirty: currentState?.kind === "ready" && currentState.dirty,
+    savedDraftRunId: result.kind === "completed" && target !== null && currentState?.kind === "ready" && currentState.operation === null && !currentState.dirty
+      ? result.source.runId : null };
 }

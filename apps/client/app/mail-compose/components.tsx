@@ -12,7 +12,7 @@ import { useTextGeneration } from "../text-generation/hooks";
 import { TextClientError } from "../text-generation/client";
 import { attachMailSource, createMailManualEdit, editMailManualField, mailGenerationNotice, mailManualEditor, mailRequestRejectionNotice, MAIL_RETRY_STORAGE_BLOCKED, mailSubmissionChangesNotice, mailRunLocation, mailSourceLocation, observeMailRun, rememberMailArtifact, type MailArtifact } from "./generation-model";
 import { PersistentTextEditor, useTextEditorTarget, type TextEditorState } from "../shared-form/persistent-editor";
-import { useSettledInput } from "../shared-form/settled-input";
+import { manualValueInDraft, useGeneratedMaterials } from "../shared-form/generated-materials";
 import { mailEditorCanSwitch, mailEditorSeed, mailEditorNeedsSave, mailAcceptanceNavigation, reconcileMailAttempt, type MailGenerationAttempt } from "./editor-handoff";
 import { MailGenerationResult } from "./generation-result";
 
@@ -289,12 +289,11 @@ export function MailComposeForm({
   const manualEditor = mailManualEditor({ active: manualActive, open: manualOpen, hasContent: manualHasContent });
   const manualHint = manualEditor.visible ? "件名と本文は下の編集欄で入力できます。" : "件名と本文は下の「件名と本文を自分で書く」から入力できます。";
 
-  const materials = useSettledInput([originalEmail, replyPoints, tone, language, subject, body]);
-  const draftUnsaved = editorTarget !== null && !mailEditorCanSwitch(editorState, editorTarget, editorNeedsSave);
-  const savedDraftRunId = observation.kind === "completed" && editorTarget !== null && !draftUnsaved ? observation.runId : null;
+  const materials = useGeneratedMaterials({ originalEmail, replyPoints, tone, language, subject, body });
+  const savedDraftRunId = observation.kind === "completed" && editorTarget !== null && editorCanSwitch ? observation.runId : null;
 
   const navigation = useMailNavigationGuard({
-    hasInput: draftUnsaved || materials.awaitsSave(savedDraftRunId),
+    hasUnsavedWork: !editorCanSwitch || materials.differFromSavedDraft(savedDraftRunId),
     selectedGardenId: gardenState.selectedGardenId,
     hasUnsavedDraft: () => activeTarget.current !== null && !mailEditorCanSwitch(editorStateRef.current, activeTarget.current, editorNeedsSaveRef.current),
     onSelectGarden,
@@ -350,8 +349,11 @@ export function MailComposeForm({
       const value = attempt.source === null ? latestManualEdit.current.draft
         : current?.kind === "ready" && current.target === attempt.source && activeTarget.current === attempt.source ? current.value : null;
       const inherited = attempt.preserve && value !== null && decodeTextDraft("mail", JSON.stringify(value)) !== null ? value : null;
+      const manual = latestManualEdit.current.draft;
       const manualInherited = attempt.source === null && inherited !== null;
-      materials.settle(receipt.target.runId, [originalEmail, replyPoints, tone, language, manualInherited ? subject : "", manualInherited ? body : ""]);
+      materials.recordGeneratedFrom(receipt.target.runId, { originalEmail, replyPoints, tone, language,
+        subject: manualValueInDraft(manual.subject, manualInherited, materials.previous?.subject),
+        body: manualValueInDraft(manual.body, manualInherited, materials.previous?.body) });
       generationAttempt.set({ ...latest, receipt, value: inherited });
     } };
     try {
