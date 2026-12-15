@@ -19,6 +19,8 @@ export default async function aiMailGenerate({ page, run, step, login, signedInH
   await step("mail の入力例が改行されて表示される", { screen: "mail" });
   await page.getByLabel("受信したメール").fill(fixture.input.originalEmail);
   await page.getByLabel("返信で伝える要点").fill(fixture.input.replyPoints);
+  expect(await page.getByLabel("受信したメール").inputValue() === fixture.input.originalEmail, "受信したメールに入れた材料が残っているはず");
+  expect(await page.getByLabel("返信で伝える要点").inputValue() === fixture.input.replyPoints, "返信で伝える要点に入れた材料が残っているはず");
   await step("mail に材料を入力", { screen: "mail" });
 
   await page.getByRole("button", { name: "確認へ進む", exact: true }).click();

@@ -20,6 +20,8 @@ export default async function gardenApplication({ page, context, step, login, si
   await page.getByLabel("都道府県", { exact: true }).selectOption("東京都");
   await page.getByLabel("あなたの役職", { exact: true }).fill("園長");
   await page.getByLabel("連絡先のメールアドレス", { exact: true }).fill(applicant.email);
+  expect(await page.getByLabel("都道府県", { exact: true }).inputValue() === "東京都", "都道府県で東京都を選べていない");
+  expect(await page.getByLabel("園名", { exact: true }).inputValue() === GARDEN, "園名の欄に入力した園名が入っていない");
   await step("garden-application › 園名・都道府県・役職・連絡先を入れる（空のまま送ると園名の案内が出る）", { screen: "garden-application" });
 
   await page.getByRole("button", { name: "申請する", exact: true }).click();

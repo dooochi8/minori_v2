@@ -42,6 +42,7 @@ export default async function aiYourokuRegenerate({ page, run, step, login, sign
   await page.getByRole("textbox", { name: "文案", exact: true }).fill(MANUAL_DRAFT);
   await page.getByRole("button", { name: "確認へ進む", exact: true }).click();
   await page.getByRole("button", { name: "確認して続ける", exact: true }).click();
+  await page.getByRole("button", { name: "指導要録を生成", exact: true }).waitFor();
   await step("youroku に材料と生成前の文案を入力して確認", { screen: "youroku" });
 
   await generate("指導要録を生成", "/ai-runs", true);
