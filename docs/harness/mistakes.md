@@ -133,6 +133,12 @@
 | 2026-12-15 | HIRANO-701 | guard-misses-equivalent-forms | 時計のルールが、new を付けない Date()、Date?.now、Date. now、new globalThis.Date()、型注釈つきの分割代入を見逃した（thermos と Opus のレビュー）。ルールに足し、悪例の試験を加えた | ルール化 HIRANO-701 |
 | 2026-12-15 | HIRANO-701 | claims-map-missing-rule | 新しい harness のルールを agent-claims.json の検査先の表に載せなかった（thermos と Opus のレビュー）。deterministic-constraints に足した | 記録 |
 | 2026-12-15 | HIRANO-701 | overgeneral-test-guidance | 文書とルールのメッセージに「試験は既存の注入口で時刻を固定する」と書いたが、注入口のない呼び出しが残っていた（thermos のレビュー）。注入口がなければ t.mock.timers を使うと書き直した | 一回限り |
+| 2026-12-15 | #405 | docs-contradicts-check | 受け入れ手順書の「計画の選び方」の表がスクリプトの規則を写していて、検証ドライバの範囲とレシピの README の扱いがすでに食い違っていた（thermos と Opus のレビュー） | 文章のみ: 表を消して規則の正本をスクリプトと試験に置いた。手順書と実装の写しの有無は機械で判定できない |
+| 2026-12-15 | #405 | untested-branch | 検証ドライバだけを変えると計画が「一括で回す」と「なし」を続けて出した。描画のその分岐に試験がなかった（thermos と Opus のレビュー） | ルール化待ち HIRANO-717 |
+| 2026-12-15 | #405 | forked-module-resolution | import の解決を feature-map と別に書き、`.js` 付きの指定の扱いが2か所で食い違った。feature-map 側は `.js` 付きの部品を拾えていなかった（thermos のレビュー） | 記録 |
+| 2026-12-15 | #405 | handwritten-dependency-list | 検証ドライバの一覧とシナリオの扱いを手で並べ、`cloudflare-dev.mjs`・`scenarios/support/`・client が使うパッケージ・CSS の変更でシナリオを選び漏らした（thermos と Opus のレビュー）。import をたどって求める形に直した | 記録 |
+| 2026-12-15 | #405 | underspecified-verdict-rules | 受け入れ判定の規則で、不合格と未確認が両方あるとき・CI が待ち状態のとき・CI の代わりの検査に drive が入らないときの扱いが決まっていなかった（thermos と Opus のレビュー） | 一回限り |
+| 2026-12-15 | #405 | tool-absent-at-target | 受け入れ計画のスクリプトを対象コミットの作業ツリーで動かす手順にしたため、このスクリプトより前のコミットやスクリプト自体を変える PR を判定できなかった（Opus のレビュー）。最新の main から `--head` で対象を読む形に直した | 一回限り |
 
 ## 集計できていない範囲
 

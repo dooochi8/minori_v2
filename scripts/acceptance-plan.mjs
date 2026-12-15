@@ -19,7 +19,7 @@ const FENCE = /^\s*(?:```|~~~)/u;
 const COLLAPSIBLE = /^>>>/u;
 const LIST_ITEM = /^(\s*)(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(.+?)\s*$/u;
 
-export const CATEGORIES = Object.freeze({
+const CATEGORIES = Object.freeze({
   screen: "画面",
   client: "画面を特定できない client",
   removed: "削除した client",
@@ -81,7 +81,7 @@ function specifiersOf(file, text) {
   return relativeImports(text, { styles: true });
 }
 
-export function importGraph(sources) {
+function importGraph(sources) {
   const files = new Set(sources.keys());
   const imports = new Map();
   const importers = new Map();
@@ -108,7 +108,7 @@ function reachable(starts, edges) {
   return seen;
 }
 
-export function packageUsers(sources) {
+function packageUsers(sources) {
   const users = new Map();
   for (const [file, text] of sources) {
     if (!file.startsWith(`${clientAppDirectory}/`)) continue;
