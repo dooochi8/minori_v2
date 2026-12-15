@@ -807,6 +807,7 @@
         ".agents/skills/verify/features/ai-results.md"
       ],
       "components": [
+        "apps/client/app/ai-results/feature-carousel.tsx",
         "apps/client/app/ai-results/history-entry-actions.tsx",
         "apps/client/app/ai-results/history-filters.tsx"
       ],
@@ -837,7 +838,7 @@
           "通常の履歴を表示"
         ],
         "labels": [
-          "AI App",
+          "AI App で絞り込む",
           "開始日",
           "終了日",
           "処理状態",
