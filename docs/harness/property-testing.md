@@ -19,14 +19,14 @@
 リリース前などの節目にだけ、試行回数を増やして回す（[fuzzing.md](fuzzing.md) の `prop`）。ふだんの `pnpm test` は回数を変えない。
 
 ```bash
-FUZZ_RUNS=100 node --test tests/ai-run-property.test.mjs tests/offline-draft-property.test.mjs
-(cd apps/api && FUZZ_RUNS=100 node --test tests/invitation-property.test.mjs)
-FUZZ_RUNS=100 FUZZ_SEED=-1234 node --test tests/offline-draft-property.test.mjs   # 失敗の表示の seed で再生する
+FUZZ_RUNS=100 node --test tests/ai-run-property.test.mjs tests/offline-draft-property.test.mjs apps/api/tests/invitation-property.test.mjs
+FUZZ_RUNS=100 FUZZ_SEED=-1234 node --test --test-name-pattern="再送が許可される" tests/offline-draft-property.test.mjs   # 失敗の表示の seed で1つのプロパティを再生する
 ```
 
-- 先に `pnpm typegen && pnpm exec tsc -b` で `dist` を作る。招待は `pnpm --filter @minori/api build:test-workers` も要る（`pnpm test` を一度通せば揃う）。
-- `FUZZ_RUNS` は各プロパティの `numRuns` に掛ける倍率（1〜1,000,000 の整数）。`FUZZ_SEED` を渡すと、ファイル内の全プロパティをその seed で回す。どちらも整数でなければ回す前に止まる。仕組みは `tests/helpers/fuzz-runs.mjs` の `fuzzOptions` で、新しいプロパティも `fc.assert(..., fuzzOptions({ numRuns }))` で書く。
-- 失敗すると fast-check が `{ seed: …, path: "…" }` と縮小後の反例を表示する。同じ `FUZZ_RUNS` と `FUZZ_SEED` で回すと同じ反例が出る。1つのプロパティだけを再生するときは `fc.assert` に `{ seed, path }` を渡す。招待の同時実行の反例は、D1 の呼び出しの順番（`schedulerFor()` の一覧）が表示される。
+- 先に `pnpm typegen && pnpm exec tsc -b` で `dist` を作る（`pnpm test` を一度通せば揃う）。
+- `FUZZ_RUNS` は各プロパティの `numRuns` に掛ける倍率（1〜10,000 の整数）。`FUZZ_SEED` を渡すと、その `node --test` で回る全プロパティをその seed で回す。どちらも整数でなければ回す前に止まる。仕組みは `tests/helpers/fuzz-runs.mjs` の `fuzzOptions` で、新しいプロパティも `fc.assert(..., fuzzOptions({ numRuns }))` で書く（`numRuns` を省くと止まる）。
+- 失敗すると fast-check が `{ seed: …, path: "…" }` と縮小後の反例を表示する。同じ `FUZZ_RUNS` と `FUZZ_SEED` で、`--test-name-pattern` でそのプロパティだけに絞って回すと同じ反例が出る。
+- 招待の同時実行は `tests/helpers/serialized-interleaving.mjs` が、D1 の呼び出しごとに `scheduler` の待ちを置き、全リクエストが待ちに着いてから1つずつ進める。どの順に進めるかは seed で決まる。反例には D1 の呼び出しの順番（`schedulerFor()` の一覧）が出る。1つのリクエストが D1 を同時に2つ呼ぶと、この前提が崩れるので失敗する。
 - `FUZZ_RUNS=100` の所要時間の目安（2026-12-15、クラウド環境）：AI実行 TIME_AI、オフライン下書き TIME_OFF、招待 TIME_INV。
 - 反例が出たら [fuzzing.md](fuzzing.md) の「反例の記録」と「起票」に従い、テストを弱めない。
 

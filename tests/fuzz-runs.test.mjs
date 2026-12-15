@@ -20,11 +20,17 @@ test("FUZZ_SEED を渡すと全プロパティを同じ seed で回す", () => {
 });
 
 test("倍率と seed が整数でなければ回す前に止める", () => {
-  for (const FUZZ_RUNS of ["0", "-1", "1.5", "abc", "1e3", " 2", "9007199254740993"]) {
+  for (const FUZZ_RUNS of ["0", "-1", "1.5", "abc", "1e3", " 2", "10001"]) {
     assert.throws(() => fuzzOptions({ numRuns: 10 }, { FUZZ_RUNS }), /FUZZ_RUNS/u, FUZZ_RUNS);
   }
   for (const FUZZ_SEED of ["x", "1.5", "4294967296", "-2147483649"]) {
     assert.throws(() => fuzzOptions({ numRuns: 10 }, { FUZZ_SEED }), /FUZZ_SEED/u, FUZZ_SEED);
+  }
+});
+
+test("numRuns を渡し忘れると試行0回で合格するので止める", () => {
+  for (const parameters of [{}, { examples: [[1]] }, { numRuns: 0 }, { numRuns: 1.5 }, { numRuns: "10" }]) {
+    assert.throws(() => fuzzOptions(parameters, { FUZZ_RUNS: "5" }), /numRuns/u, JSON.stringify(parameters));
   }
 });
 
