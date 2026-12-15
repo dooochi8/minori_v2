@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { SEISAKU_FIXTURES, SEISAKU_OUTPUT_FIELDS } from "../../packages/contracts/dist/index.js";
+import { loadPlaywright } from "../../scripts/verify-app.mjs";
 
 const [url, inputSHA, outputDirectory] = process.argv.slice(2);
 const origin = new URL(url).origin;
@@ -11,15 +11,12 @@ assert.equal(new URL(url).hostname, "127.0.0.1");
 assert.equal(new URL(url).protocol, "http:");
 assert.match(inputSHA, /^[a-f0-9]{40}$/u);
 assert.ok(path.isAbsolute(outputDirectory));
-const require = createRequire(import.meta.url);
-const packageRoot = `${process.env.HOME}/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules`;
-const { chromium } = require(`${packageRoot}/playwright`);
-const executablePath = `${process.env.HOME}/Library/Caches/ms-playwright/chromium_headless_shell-1234/chrome-headless-shell-mac-arm64/chrome-headless-shell`;
+const { chromium } = loadPlaywright();
 await mkdir(path.join(outputDirectory, "videos"), { recursive: true });
 const steps = [];
 const note = (name, value = {}) => { const item = { name, at: new Date().toISOString(), ...value }; steps.push(item); console.log(JSON.stringify(item)); };
 const report = { ok: false, inputSHA, origin, stage: "Run接続前半。保存・共有の検証ではない", recording: { continuous: true, montage: false, width: 1280, height: 800 }, steps };
-const browser = await chromium.launch({ headless: true, executablePath, slowMo: 60 });
+const browser = await chromium.launch({ headless: true, slowMo: 60 });
 let context;
 try {
   report.browserVersion = browser.version();
