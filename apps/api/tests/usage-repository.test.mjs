@@ -536,7 +536,7 @@ test("a ledger write failure rolls back reservation, receipt, and both balances"
   });
 });
 
-test("保存状態の providerCost は null か正しい見積もりのときだけ読み出し、配列や項目の欠けた・型の違う・合計の合わない形は壊れた状態として止める", async (t) => {
+test("保存状態の providerCost は null か正しい見積もりだけを読み出し、ほかは CORRUPT_STATE にする", async (t) => {
   const { database, repository } = await createFixture(t);
   const { reservationId } = reservation();
   await repository.reserve({
@@ -548,46 +548,71 @@ test("保存状態の providerCost は null か正しい見積もりのときだ
     .prepare("SELECT state_json FROM quota_reservations WHERE id = ?1")
     .bind(reservationId)
     .first();
-  const storeProviderCost = (providerCost) =>
+  const storeJsonAt = (path, value) =>
     database
-      .prepare(
-        "UPDATE quota_reservations SET state_json = json_set(?1, '$.providerCost', json(?2)) WHERE id = ?3",
-      )
-      .bind(original, JSON.stringify(providerCost), reservationId)
+      .prepare("UPDATE quota_reservations SET state_json = json_set(?1, ?2, json(?3)) WHERE id = ?4")
+      .bind(original, path, JSON.stringify(value), reservationId)
       .run();
-  const rejectsAsCorrupt = () =>
-    assert.rejects(
-      repository.getReservation(reservationId),
-      (error) => error instanceof UsageRepositoryError && error.code === "CORRUPT_STATE",
-    );
 
   assert.equal((await repository.getReservation(reservationId)).providerCost, null);
 
   const quote = cost();
-  await storeProviderCost(quote);
-  assert.deepEqual((await repository.getReservation(reservationId)).providerCost, quote);
-
-  const { jpyCostMicros: _missing, ...withoutJpyCost } = quote;
   const [line] = quote.usageLines;
-  for (const corrupt of [
-    [],
-    {},
-    withoutJpyCost,
-    { ...quote, providerId: 1 },
-    { ...quote, fxNumeratorJpyMicros: "3" },
-    { ...quote, usageLines: [] },
-    { ...quote, usageLines: [{ ...line, quantity: -1 }] },
-    { ...quote, jpyCostMicros: quote.jpyCostMicros + 1 },
-  ]) {
-    await storeProviderCost(corrupt);
-    await rejectsAsCorrupt();
+  const readable = [
+    ["正しい見積もり", quote],
+    ["余分なキーのある見積もり", { ...quote, note: "extra", usageLines: [{ ...line, note: "extra" }] }],
+  ];
+  for (const [name, providerCost] of readable) {
+    await storeJsonAt("$.providerCost", providerCost);
+    assert.deepEqual(
+      (await repository.getReservation(reservationId)).providerCost,
+      providerCost,
+      name,
+    );
   }
 
-  for (const path of ["$", "$.period", "$.processedSourceEvents[0]"]) {
-    await database
-      .prepare("UPDATE quota_reservations SET state_json = json_set(?1, ?2, json('[]')) WHERE id = ?3")
-      .bind(original, path, reservationId)
-      .run();
-    await rejectsAsCorrupt();
+  const { jpyCostMicros: _omitted, ...withoutJpyCost } = quote;
+  const corrupt = [
+    ["空の配列", []],
+    ["空のオブジェクト", {}],
+    ["jpyCostMicros の欠け", withoutJpyCost],
+    ["providerId が数値", { ...quote, providerId: 1 }],
+    ["providerId が空白", { ...quote, providerId: " " }],
+    ["fxNumeratorJpyMicros が文字列", { ...quote, fxNumeratorJpyMicros: "3" }],
+    ["usageLines が空", { ...quote, usageLines: [] }],
+    ["usageLines の行が null", { ...quote, usageLines: [null] }],
+    ["usageLines の数量が負", { ...quote, usageLines: [{ ...line, quantity: -1 }] }],
+    ["nativeCostMicros の不一致", { ...quote, nativeCostMicros: quote.nativeCostMicros + 1 }],
+    ["jpyCostMicros の不一致", { ...quote, jpyCostMicros: quote.jpyCostMicros + 1 }],
+    [
+      "計算が安全な整数を超える",
+      {
+        ...quote,
+        usageLines: [
+          {
+            ...line,
+            quantity: Number.MAX_SAFE_INTEGER,
+            rateNumeratorNativeMicros: Number.MAX_SAFE_INTEGER,
+            rateDenominatorUnits: 1,
+          },
+        ],
+      },
+    ],
+  ];
+  const corruptPaths = [
+    ["状態全体が配列", "$", []],
+    ["period が配列", "$.period", []],
+    ["受領記録が配列", "$.processedSourceEvents[0]", []],
+  ];
+  for (const [name, path, value] of [
+    ...corrupt.map(([name, providerCost]) => [name, "$.providerCost", providerCost]),
+    ...corruptPaths,
+  ]) {
+    await storeJsonAt(path, value);
+    await assert.rejects(
+      repository.getReservation(reservationId),
+      (error) => error instanceof UsageRepositoryError && error.code === "CORRUPT_STATE",
+      name,
+    );
   }
 });
