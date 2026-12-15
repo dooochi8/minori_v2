@@ -265,12 +265,13 @@ test("同時に届いた受け入れ・再送・取消をどの順に処理し�
       const actor = `${kind}#${position}`;
       const operation = CONCURRENT_OPERATIONS[kind];
       return interleaving.launch(actor, async () => {
+        const body = operation.body?.(tokens);
         const response = await call(environment, ids[operation.actor], operation.path(invitationId), {
           method: operation.method,
-          body: operation.body?.(tokens),
+          body,
           database: interleaving.database(environment.database, actor),
         });
-        return { kind, outcome: outcomeOf(response), body: response.body };
+        return { kind, token: body?.token, outcome: outcomeOf(response), body: response.body };
       });
     }));
 
@@ -283,12 +284,14 @@ test("同時に届いた受け入れ・再送・取消をどの順に処理し�
     const resent = succeeded("resend");
     const revoked = succeeded("revoke");
     const current = await observe(environment, ids);
-    assert.ok(succeeded(...operations) >= 1, `同時に届いた操作がすべて断られた: ${JSON.stringify(responses)}`);
+    assert.ok(responses.some((response) => response.outcome === CONCURRENT_OPERATIONS[response.kind].success), `同時に届いた操作がすべて断られた: ${JSON.stringify(responses)}`);
     assert.ok(accepted <= 1 && revoked <= 1, `受け入れ ${accepted} 件・取消 ${revoked} 件が成功した`);
     assert.equal(current.memberCount === 1, current.status === "accepted", "参加と招待の状態が食い違う");
     assert.equal(current.status === "accepted", accepted === 1, `受け入れの成功 ${accepted} 件と状態 ${current.status} が食い違う`);
     assert.equal(current.status === "revoked", revoked === 1, `取消の成功 ${revoked} 件と状態 ${current.status} が食い違う`);
-    assert.ok(!(succeeded("acceptIssued") === 1 && resent > 0), "最初のリンクでの受け入れと再送が両方成功した（再送で無効になったリンクで受け入れたか、受け入れの後に再送した）");
+    for (const response of responses.filter((candidate) => candidate.outcome === "200 accepted")) {
+      assert.equal(response.token, environment.deliveries.at(-1).token, "最新でないリンクで受け入れできたか、受け入れの後に再送できた");
+    }
     assert.equal(environment.deliveries.length - deliveriesBefore, resent, "再送の成功と送信の数が食い違う");
   }), concurrentRuns);
 });

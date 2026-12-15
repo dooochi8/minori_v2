@@ -1,5 +1,6 @@
 export function createSerializedInterleaving(scheduler) {
   const waiting = new Set();
+  const running = new Set();
   let live = 0;
   let onQuiescent = null;
   const settle = () => {
@@ -9,6 +10,7 @@ export function createSerializedInterleaving(scheduler) {
     resolve();
   };
   const gate = (actor, label) => {
+    if (!running.has(actor)) throw new Error(`${actor} は launch の外で D1 を呼んだ: ${label}`);
     if (waiting.has(actor)) throw new Error(`${actor} が D1 を同時に2つ呼んだ。1つずつ進める前提が崩れる: ${label}`);
     waiting.add(actor);
     const released = scheduler.schedule(Promise.resolve(), `${actor}: ${label}`, undefined, async (release) => {
@@ -34,11 +36,14 @@ export function createSerializedInterleaving(scheduler) {
     },
   });
   const launch = async (actor, task) => {
+    if (running.has(actor)) throw new Error(`${actor} を2回 launch した`);
+    running.add(actor);
     live += 1;
     try {
       await gate(actor, "start");
       return await task();
     } finally {
+      running.delete(actor);
       live -= 1;
       settle();
     }
