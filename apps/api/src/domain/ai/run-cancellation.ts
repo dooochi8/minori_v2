@@ -1,3 +1,5 @@
+import { isRecord } from "@minori/contracts";
+
 import { RUN_STATUSES, type AiRun } from "./run.js";
 
 const RUN_CANCEL_OPERATION = "cancel-run";
@@ -37,10 +39,6 @@ function onlyRow(result: D1Result<unknown> | undefined): unknown {
     throw new Error("AI Run cancellation query result is invalid");
   }
   return result.results[0] ?? null;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }
 
 function parseIdempotencyRow(value: unknown): IdempotencyRow | null {
