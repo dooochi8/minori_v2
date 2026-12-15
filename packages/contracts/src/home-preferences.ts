@@ -1,5 +1,6 @@
 import { CORE6_FEATURE_IDS } from "./feature-manifest.js";
 import type { Core6FeatureId } from "./features.js";
+import { isRecord } from "./record.js";
 
 export const HOME_APP_PREFERENCES_PATH = "/api/v1/user-preferences/home-apps";
 
@@ -22,10 +23,6 @@ const CORE6_IDS: ReadonlySet<string> = new Set(CORE6_FEATURE_IDS);
 
 export function isCore6FeatureId(value: unknown): value is Core6FeatureId {
   return typeof value === "string" && CORE6_IDS.has(value);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function validateFavoriteAppIds(value: unknown): HomeAppPreferencesValidation {

@@ -1,3 +1,5 @@
+import { isRecord } from "./record.js";
+
 export const SEISAKU_TEXT_MAX_LENGTH = 4096;
 
 export const SEISAKU_RULES = [
@@ -102,10 +104,6 @@ export const SEISAKU_OUTPUT_SCHEMA = {
 } as const;
 
 const INPUT_KEYS = new Set<string>(["season", "source_materials", "target_age"]);
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function textLength(value: string): number {
   return [...value].length;
