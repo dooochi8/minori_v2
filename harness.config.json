@@ -375,7 +375,7 @@
         "**/*.woff",
         "**/*.woff2"
       ],
-      "message": "鍵・トークンらしい値を直書きしない。本物なら値を貼り直さずに所有者へ知らせ、鍵を無効にする。値は Cloudflare の Secret か Git に入らない .dev.vars から読む。試験と文書のダミーは、鍵の形にならない短い値（\"test-token\"）か、`Bearer ${token}` のように変数で書く。.env.example と .dev.vars.example はキー名だけを書く。harness.config.json は悪例を置くので allow に入れている。",
+      "message": "鍵・トークンらしい値を直書きしない。コミットや push をしたなら、値を貼り直さずに所有者へ知らせ、鍵を無効にする。まだ Git に入れていない手元のファイルなら、.gitignore の対象（.env・.dev.vars）へ移す。値は Cloudflare の Secret か .dev.vars から読む。試験と文書のダミーは、鍵の形にならない短い値（\"test-token\"）か、`Bearer ${token}` のように変数で書く。.env.example と .dev.vars.example はキー名だけを書く。harness.config.json は悪例を置くので allow に入れている。",
       "examples": {
         "bad": [
           "const client = new OpenAI({ apiKey: \"sk-proj-Ab12Cd34Ef56Gh78Ij90Kl12\" });",

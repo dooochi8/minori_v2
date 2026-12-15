@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -182,7 +182,7 @@ const commentRule = repository.rules.find((rule) => rule.id === "code-comment");
 const secretConfig = { include: ["src/**/*.ts"], rules: [{ ...secretRule, message: "move the key to a secret store" }, { ...commentRule, include: ["src/**"] }] };
 
 function gitProject(tracked, untracked = {}) {
-  const root = project({ ...tracked, ".gitignore": ".env\n.dev.vars\n" }, secretConfig);
+  const root = project({ ...tracked, ".gitignore": ".env\n.dev.vars\nsrc/local.ts\n" }, secretConfig);
   symlinkSync("src", path.join(root, "linked-src"));
   execFileSync("git", ["init", "-q"], { cwd: root });
   execFileSync("git", ["add", "-A"], { cwd: root });
@@ -211,15 +211,15 @@ test("redact のルールが当たった行は、同じ行を見つけたほか�
   assert.ok(!output.includes("temporary"), output);
 });
 
-test("Git に入っていないファイルでも、redact のルールの形をした値はほかのルールの出力で伏せる", () => {
-  const { code, output } = check(gitProject({}, { "src/draft.ts": `// temporary ${fakeAwsKeyId}\n` }));
+test(".gitignore の対象で secret-literal が見ないファイルでも、redact のルールの形をした値はほかのルールの出力で伏せる", () => {
+  const { code, output } = check(gitProject({}, { "src/local.ts": `// temporary ${fakeAwsKeyId}\n` }));
   assert.equal(code, 1);
-  assert.match(output, /\[code-comment\] src\/draft\.ts/u);
+  assert.match(output, /\[code-comment\] src\/local\.ts/u);
   assert.doesNotMatch(output, /\[secret-literal\]/u);
   assert.ok(!output.includes(fakeAwsKeyId), output);
 });
 
-test("scope が repository のルールは Git が追跡する全ファイルを見て、Git に入らないファイルと追跡したリンクは見ない", () => {
+test("scope が repository のルールは Git に入る・入りうる全ファイルを見て、.gitignore の対象とリンクは見ない", () => {
   const value = `KEY=${fakeAwsKeyId}\n`;
   const root = gitProject(
     { ".env.example": value, "docs/setup.md": value, "infra/deploy.yml": value, "packages/db/drizzle/0001_seed.sql": value, "tests/a.test.mjs": value },
@@ -227,7 +227,7 @@ test("scope が repository のルールは Git が追跡する全ファイルを
   );
   const { output } = check(root);
   const reported = [...output.matchAll(/\[secret-literal\] (\S+):/gu)].map((match) => match[1]).toSorted();
-  assert.deepEqual(reported, [".env.example", "docs/setup.md", "infra/deploy.yml", "packages/db/drizzle/0001_seed.sql", "tests/a.test.mjs"]);
+  assert.deepEqual(reported, [".env.example", "docs/setup.md", "infra/deploy.yml", "notes/draft.md", "packages/db/drizzle/0001_seed.sql", "tests/a.test.mjs"]);
 });
 
 test("redact のルールは baseline にも値と行を記録しない", () => {
@@ -264,4 +264,55 @@ test("設定の scope・redact が不正なら、どのモードでも走らせ�
       assert.match(output, message);
     }
   }
+});
+
+test("redact のルールが当たったファイルは、ほかの行もほかのルールの出力で伏せる", () => {
+  const pem = [["-----BEGIN ", "PRIVATE KEY-----"].join(""), "// MIIEvQIBADANBgkqhkiG9w0BAQEFAASC", "-----END PRIVATE KEY-----"].join("\n");
+  const { code, output } = check(gitProject({ "src/fixture.ts": `export const pem = \`\n${pem}\n\`;\n` }));
+  assert.equal(code, 1);
+  assert.match(output, /\[code-comment\] src\/fixture\.ts/u);
+  assert.ok(!output.includes("MIIEvQ"), output);
+});
+
+test("追跡したまま作業ツリーから消したファイルがあっても、止まらずに検査する", () => {
+  const root = gitProject({ "docs/old.md": "old\n", "docs/setup.md": `KEY=${fakeAwsKeyId}\n` });
+  rmSync(path.join(root, "docs/old.md"));
+  const { code, output } = check(root);
+  assert.equal(code, 1);
+  assert.match(output, /\[secret-literal\] docs\/setup\.md/u);
+});
+
+test("scope が repository のルールは、Git の作業ツリーの外では理由を示して失敗する", () => {
+  const { code, output } = check(project({ "docs/setup.md": "ok\n" }, secretConfig));
+  assert.equal(code, 1);
+  assert.match(output, /scope: "repository" のルールは Git の作業ツリーで実行する/u);
+});
+
+test("--self-test の失敗表示は、ほかのルールの例でも redact のルールの形をした行を伏せる", () => {
+  const timer = { id: "raw-timer", pattern: "\\bsetTimeout\\s*\\(", include: ["src/**"], message: "m", examples: { bad: [`schedule("${fakeAwsKeyId}");`], good: ["schedule(run);"] } };
+  const { code, output } = check(project({}, { include: ["src/**"], rules: [secretRule, timer] }), "--self-test");
+  assert.equal(code, 1);
+  assert.match(output, /\[raw-timer\] misses bad example: #1/u);
+  assert.ok(!output.includes(fakeAwsKeyId), output);
+});
+
+test("ルールの設定の形が違えば、走らせずに失敗する", () => {
+  const timer = { id: "raw-timer", pattern: "\\bsetTimeout\\s*\\(", include: ["src/**"], message: "m", examples: { bad: ["setTimeout(run, 0);"], good: ["schedule(run);"] } };
+  const cases = [
+    [{ ...timer, baseline: "txt" }, /\[raw-timer\] baseline must be "text" or absent/u],
+    [{ ...timer, include: "src/**" }, /\[raw-timer\] include must be a list of globs/u],
+    [{ ...timer, allow: [1] }, /\[raw-timer\] allow must be a list of globs/u],
+    [{ ...timer, pattern: 1 }, /\[raw-timer\] pattern must be a string/u],
+    [{ ...timer, message: undefined }, /\[raw-timer\] message must be a string/u],
+    [{ ...timer, flags: 1 }, /\[raw-timer\] flags must be a string/u],
+  ];
+  for (const [rule, message] of cases) {
+    const { code, output } = check(project({ "src/a.ts": "ok\n" }, { include: ["src/**"], rules: [rule] }));
+    assert.equal(code, 1, message.source);
+    assert.match(output, message);
+  }
+});
+
+test("改行を含むファイル名も glob に当たる", () => {
+  assert.ok(globToRegExp("**").test("docs/a\nb.md"));
 });
