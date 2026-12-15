@@ -1,0 +1,34 @@
+:root {
+  --motion-fast: 100ms;
+  --motion-base: 200ms;
+  --motion-slow: 250ms;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@keyframes motion-rise {
+  from { opacity: 0; transform: translateY(0.5rem); }
+}
+
+@keyframes motion-lift {
+  from { opacity: 0; transform: translateY(0.75rem) scale(0.97); }
+}
+
+@keyframes motion-fade {
+  from { opacity: 0; }
+}
+
+.app-main {
+  animation: motion-fade var(--motion-fast) var(--ease-out) backwards;
+}
+
+dialog[open] {
+  animation: motion-lift var(--motion-base) var(--ease-out) backwards;
+}
+
+dialog[open]::backdrop {
+  animation: motion-fade var(--motion-base) var(--ease-out) backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog[open] { animation-name: motion-fade; }
+}
