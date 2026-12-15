@@ -397,7 +397,8 @@
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/phrase-text.tsx",
-        "apps/client/app/shared-form/persistent-editor.tsx"
+        "apps/client/app/shared-form/persistent-editor.tsx",
+        "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
         "headings": [
@@ -477,7 +478,8 @@
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/phrase-text.tsx",
-        "apps/client/app/shared-form/persistent-editor.tsx"
+        "apps/client/app/shared-form/persistent-editor.tsx",
+        "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
         "headings": [
@@ -646,7 +648,8 @@
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/phrase-text.tsx",
-        "apps/client/app/shared-form/persistent-editor.tsx"
+        "apps/client/app/shared-form/persistent-editor.tsx",
+        "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
         "headings": [
@@ -1568,12 +1571,15 @@
       "module": "apps/client/app/text-result/components.tsx",
       "usedBy": [
         "illust",
+        "mail",
         "nurie",
         "ops",
         "run",
         "runs",
+        "seisaku",
         "shared",
-        "shared-artifact"
+        "shared-artifact",
+        "youroku"
       ],
       "ui": {
         "headings": [],

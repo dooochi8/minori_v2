@@ -138,6 +138,16 @@
 | 2026-12-15 | HIRANO-702 | unconstrained-option-type | postAuth の body を object にし、endpoint と送る中身の組を型で縛らなかった（thermos と Opus のレビュー）。endpoint ごとの body の型の表で引くようにした | 文章のみ: 引数どうしの型の対応が要るかは API ごとの判断で、lint では見分けられない |
 | 2026-12-15 | HIRANO-702 | misleading-name | getSameOriginFile が任意の URL を受け、名前の「同一オリジン」を保証していなかった（thermos と Opus のレビュー）。引数を / で始まるパスの型にした | 一回限り |
 | 2026-12-15 | HIRANO-702 | rule-message-misdirects | raw-fetch の message が新しい通信を platform/api-client.ts に足すよう誘導し、各機能の model に request を注入する既存の形と食い違った（thermos のレビュー）。model に置く形を先に書き、postAuth の対象を列挙した | 一回限り |
+| 2026-12-15 | #405 | docs-contradicts-check | 受け入れ手順書の「計画の選び方」の表がスクリプトの規則を写していて、検証ドライバの範囲とレシピの README の扱いがすでに食い違っていた（thermos と Opus のレビュー） | 文章のみ: 表を消して規則の正本をスクリプトと試験に置いた。手順書と実装の写しの有無は機械で判定できない |
+| 2026-12-15 | #405 | untested-branch | 検証ドライバだけを変えると計画が「一括で回す」と「なし」を続けて出した。描画のその分岐に試験がなかった（thermos と Opus のレビュー） | ルール化待ち HIRANO-717 |
+| 2026-12-15 | #405 | forked-module-resolution | import の解決を feature-map と別に書き、`.js` 付きの指定の扱いが2か所で食い違った。feature-map 側は `.js` 付きの部品を拾えていなかった（thermos のレビュー） | 記録 |
+| 2026-12-15 | #405 | handwritten-dependency-list | 検証ドライバの一覧とシナリオの扱いを手で並べ、`cloudflare-dev.mjs`・`scenarios/support/`・client が使うパッケージ・CSS の変更でシナリオを選び漏らした（thermos と Opus のレビュー）。import をたどって求める形に直した | 記録 |
+| 2026-12-15 | #405 | underspecified-verdict-rules | 受け入れ判定の規則で、不合格と未確認が両方あるとき・CI が待ち状態のとき・CI の代わりの検査に drive が入らないときの扱いが決まっていなかった（thermos と Opus のレビュー） | 一回限り |
+| 2026-12-15 | #405 | tool-absent-at-target | 受け入れ計画のスクリプトを対象コミットの作業ツリーで動かす手順にしたため、このスクリプトより前のコミットやスクリプト自体を変える PR を判定できなかった（Opus のレビュー）。最新の main から `--head` で対象を読む形に直した | 一回限り |
+| 2026-12-15 | #405 | docs-contradicts-check | 受け入れ手順書が「条件の見出しの下の小見出しを含む」と「対象外は読まない」の両方を書き、条件の読み取りは小見出し「対象外」の下も読んでいた（Opus の再レビュー） | 文章のみ: 手順書の文と読み取りの規則の一致は機械で判定できない。小見出し「対象外」を読まない試験を足した |
+| 2026-12-15 | #405 | rename-drops-old-path | 変更ファイルを `--name-status` で読むとき改名の新しいパスだけを残し、元のシナリオや画面の影響を落とした（Opus の再レビュー） | 記録 |
+| 2026-12-15 | #405 | silent-none-fallback | client が使うパッケージの変更でどの画面にも届かないとき、一括にも API にも当たらず「画面に出る変更がない」になった（Opus の再レビュー） | 記録 |
+| 2026-12-15 | #405 | unmatched-fence-close | 条件の読み取りがコードブロックの区切りを種類と長さで照合せず、4つの ` の中の3つの ` で外に出たと扱った（Codex のレビュー）。修正前に失敗・修正後に通過を確認 | 記録 |
 | 2026-12-15 | #407 | duplicate-is-record | packages/features の IndexedDB 下書きストアが contracts の isRecord を使わず、同じ判定の isRecord を独自に定義していた（samwise の指摘、本人依頼）。既存の補助関数を写して持つ点で #385 の duplicated-ast-helpers と同じ型 | ルール化 #407 |
 | 2026-12-15 | #407 | raw-use-blocker | mail-compose/navigation-guard.tsx が compose-leave-guard を通さず useBlocker を直接 import していた（samwise の指摘、本人依頼）。ほかの画面で増えないようにしたが、このファイルは園の切り替え中に通す遷移と処理中の園選択の扱いが compose と違うため allow に残した | ルール化 #407 |
 
