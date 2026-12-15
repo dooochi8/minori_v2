@@ -12,7 +12,8 @@ import { NURIE_AGES, NURIE_TEXT_MAX_LENGTH } from "@minori/contracts";
 
 import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
-import { NurieLeaveDialog, useNurieNavigationGuard } from "./navigation-guard";
+import { ComposeLeaveDialog, useComposeLeaveGuard } from "../compose-leave-guard";
+import { nurieLeaveDialogCopy, nurieNavigationDiscardsInput } from "./model";
 import { createNurieCheckState, reduceNurieCheck } from "./phases";
 
 export function NurieComposeForm({
@@ -38,10 +39,11 @@ export function NurieComposeForm({
   const generationGuide = imageGenerationGuide("nurie", imageGenerationSituation({ busy: generation.busy, runCheck: needsRefresh, availability: generation.availability, canRegenerate }));
   const canGenerate = generation.availability === "available" && check.phase === "ready" &&
     !generation.busy && generation.action !== null;
-  const navigation = useNurieNavigationGuard({
+  const navigation = useComposeLeaveGuard({
     hasInput: theme.length > 0 || targetAge.length > 0,
     selectedGardenId: gardenState.selectedGardenId,
     onSelectGarden,
+    discardsInput: nurieNavigationDiscardsInput,
   });
 
   function editInput(apply: () => void) {
@@ -179,7 +181,7 @@ export function NurieComposeForm({
         </AiResultMessage> : null}
       </div>
       {navigation.pending !== null ? (
-        <NurieLeaveDialog destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} />
+        <ComposeLeaveDialog {...nurieLeaveDialogCopy} destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} />
       ) : null}
     </>
   );

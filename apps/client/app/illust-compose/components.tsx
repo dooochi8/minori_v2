@@ -11,7 +11,8 @@ import { imageGenerationSituation } from "../image-generation/model";
 import { GardenSelector } from "../garden-selector";
 import { useFocusOnChange } from "../platform/use-focus-on-change.js";
 import type { GardenState } from "../garden-model";
-import { IllustLeaveDialog, useIllustNavigationGuard } from "./navigation-guard";
+import { ComposeLeaveDialog, useComposeLeaveGuard } from "../compose-leave-guard";
+import { illustLeaveDialogCopy, illustNavigationDiscardsInput } from "./model";
 import { createIllustCheckState, reduceIllustCheck } from "./phases";
 
 export function IllustComposeForm({
@@ -50,10 +51,11 @@ export function IllustComposeForm({
     if (check.phase === "ready") return confirmedTitleRef.current;
     return null;
   });
-  const navigation = useIllustNavigationGuard({
+  const navigation = useComposeLeaveGuard({
     hasInput: content.length > 0 || style.length > 0,
     selectedGardenId: gardenState.selectedGardenId,
     onSelectGarden,
+    discardsInput: illustNavigationDiscardsInput,
   });
 
   function editInput(apply: () => void) {
@@ -212,7 +214,7 @@ export function IllustComposeForm({
         </AiResultMessage> : null}
       </div>
       {navigation.pending !== null ? (
-        <IllustLeaveDialog destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} />
+        <ComposeLeaveDialog {...illustLeaveDialogCopy} destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} />
       ) : null}
     </>
   );
