@@ -1,3 +1,4 @@
+import { isRecord } from "@minori/contracts";
 import {
   createJstMonthlyPeriod,
   JST_TIME_ZONE,
@@ -1105,10 +1106,6 @@ function isReservationStatus(value: string): value is ReservationStatus {
 
 function isProviderUsageState(value: string): value is ProviderUsageState {
   return value === "reserved" || value === "unknown" || value === "confirmed";
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 class ReconciliationStateError extends Error {}

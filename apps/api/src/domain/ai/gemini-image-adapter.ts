@@ -1,7 +1,7 @@
-import { IMAGE_GENERATION_POLICY, CORE6_IMAGE_OUTPUT, NURIE_PNG_BASE64_MAX_LENGTH, parseNurieOutput } from "@minori/contracts";
+import { IMAGE_GENERATION_POLICY, CORE6_IMAGE_OUTPUT, NURIE_PNG_BASE64_MAX_LENGTH, isRecord, parseNurieOutput } from "@minori/contracts";
 
 import {
-  createGeminiGenerateContent, hasNonTextPayload, isRecord, unknownResult,
+  createGeminiGenerateContent, hasNonTextPayload, unknownResult,
   type GeminiCandidate, type GeminiFetch, type GeminiOutputConfig,
 } from "./gemini-generate-content.js";
 import type { ProviderAdapter, ProviderRequest, ProviderResult } from "./provider.js";

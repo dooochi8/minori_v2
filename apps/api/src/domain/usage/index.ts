@@ -1,3 +1,5 @@
+import { isRecord } from "@minori/contracts";
+
 export const JST_TIME_ZONE = "Asia/Tokyo" as const;
 
 export type UsageDomainErrorCode =
@@ -680,10 +682,6 @@ function canonicalJson(value: unknown): string {
     .sort()
     .map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`)
     .join(",")}}`;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function invalid(message: string): never {

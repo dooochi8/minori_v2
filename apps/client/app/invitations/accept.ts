@@ -1,3 +1,4 @@
+import { isRecord } from "@minori/contracts";
 import { readBoundedJson } from "../bounded-json.js";
 
 export const ACCEPT_RESPONSE_MAX_BYTES = 16 * 1024;
@@ -38,10 +39,6 @@ const CONFLICT_STATES = [
   "revoked",
   "accepted",
 ] as const;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function conflictState(value: unknown): InvitationConflictState {
   for (const state of CONFLICT_STATES) {
