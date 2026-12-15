@@ -78,9 +78,9 @@
 | 2026-12-15 | #385 | duplicated-ast-helpers | 新しい検査が scripts/source-assertions.mjs と同じ構文木の補助関数（単一ファイルのチェッカー、walk など）を写して持った（thermos のレビュー） | 記録 |
 | 2026-12-15 | #384 | ratchet-dodge | 試験の import を一括置換したとき文字列検査の readFile の読み先まで dist に変わり、source-assertions の検出から外れたのを件数減とみなして allowlist を下げた（thermos と Opus のレビュー） | 記録 |
 | 2026-12-15 | #384 | guessed-size-limit | 同意一覧の上限を応答の実際の大きさを測らずに決め、1,000 件で超える値にしていた（thermos と Opus のレビュー） | 記録 |
-| 2026-12-15 | HIRANO-692 | model-imports-ui | React を含まない画面の model.ts が、hook と dialog の tsx から型と画面の文言を受け取り、依存の向きが UI へ逆流した（thermos の保守性・バグ担当と Opus） | 一回限り |
-| 2026-12-15 | HIRANO-692 | open-string-prefix | 共通 dialog のクラスと id の接頭辞を任意の string で受け、綴りを誤っても CSS が当たらないまま型を通る（thermos の保守性・バグ担当と Opus） | 一回限り |
-| 2026-12-15 | HIRANO-692 | redundant-location-type | 既存の場所の型と同じ形の型を新設し、しかも呼び出し側で使わなかった（thermos の保守性・バグ担当と Opus） | 一回限り |
+| 2026-12-15 | #390 | model-imports-ui | React を含まない画面の model.ts が、hook と dialog の tsx から型と画面の文言を受け取り、依存の向きが UI へ逆流した（thermos の保守性・バグ担当と Opus） | 一回限り |
+| 2026-12-15 | #390 | open-string-prefix | 共通 dialog のクラスと id の接頭辞を任意の string で受け、綴りを誤っても CSS が当たらないまま型を通る（thermos の保守性・バグ担当と Opus） | 一回限り |
+| 2026-12-15 | #390 | redundant-location-type | 既存の場所の型と同じ形の型を新設し、しかも呼び出し側で使わなかった（thermos の保守性・バグ担当と Opus） | 一回限り |
 
 ## 集計できていない範囲
 
