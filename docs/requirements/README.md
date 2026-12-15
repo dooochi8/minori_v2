@@ -11,7 +11,7 @@ minori v2の現行要件基準点は [`v0.7/`](./v0.7/README.md) です。`v0.6/
 - v0.6 validation: 81 decisions, 51 requirements, 158 local links, 27 OpenAPI operations
 - v0.7 validation（GitHub運用移行前の基準点）: 81 decisions, 33 provisional decisions, 51 requirements, 193 local links, 43 OpenAPI operations, 13 JSON Schema components, 360 local OpenAPI refs
 - `v0.6/SHA256SUMS.txt` の22ファイル（ディレクトリは自身を含め23ファイル）は取り込み前に一致確認済み
-- `v0.7/SHA256SUMS.txt` はv0.6と同じ形式で、自身を除く22ファイルを再計算した（ディレクトリは23ファイル）。`v0.7/` のファイルを変えたら、手で直さず `node scripts/requirements-checksums.mjs --write` で作り直す。一致は `tests/requirements-checksums.test.mjs`（`pnpm verify`）が検査する
+- `v0.7/SHA256SUMS.txt` はv0.6と同じ形式で、自身を除く22ファイルを再計算した（ディレクトリは23ファイル）。版のファイルを変えたら、手で直さず `node scripts/requirements-checksums.mjs --write docs/requirements/v0.7` のように版を指定して作り直す。`SHA256SUMS.txt` を持つすべての版の一致を `tests/requirements-checksums.test.mjs`（`pnpm verify`）が検査する。数えるのは git が無視しないファイルだけ
 
 `v0.6/` は過去時点の記述を直接書き換えません。`v0.7/` が現行の要件基準点です。要件を変更する場合は Linear イシュー、ADR、受入試験、変更理由を同時に更新し、次の版として保存します。
 
