@@ -24,7 +24,7 @@ screens: home, not-found
 
 ## How to get to it (user POV)
 
-- ログイン後にリンク「minori」（`aria-label="minori ホーム"`）を選ぶ。
+- ログインに成功すると自動でホームへ移る。ほかの画面からはリンク「minori」（`aria-label="minori ホーム"`）を選ぶ。
 - 任意の画面でナビの「ホーム」を選ぶ。
 - 未ログインで `/` を開くと、ホームの代わりにログイン・登録への入口が出る。
 - 存在しないURLを直接開く、または古いリンクを開くと `not-found` になる。

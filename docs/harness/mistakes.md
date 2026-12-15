@@ -85,6 +85,7 @@
 | 2026-12-15 | #389 | copy-change-missed-references | 動きを変えたのに、検証シナリオの step 名・screen と手順書の文言が古い画面（login）のまま残った（Opus のレビュー） | 文章のみ: step 名や手順書が新しい動きを正しく言い表しているかは意味の判断が要り、文字列の一致では検出できない |
 | 2026-12-15 | #389 | duplicate-state-shape | 同じ概念を状態では boolean、描画では文字列の型で持ち、既定値の引数に呼び出し側が暗に頼った（Opus のレビュー） | 記録 |
 | 2026-12-15 | #389 | test-router-gap | 試験の router に戻り先のルートがなく、合格しても 404 のログが出た（Opus のレビュー） | 一回限り |
+| 2026-12-15 | #389 | copy-change-missed-references | ホームへ自動で移るようにしたのに、ログイン画面のリンク「minori」を押す drive シナリオ（home-signed-in）と手順書の Gotchas を直し漏らし、CI の Drive scenarios が失敗した（CI） | 文章のみ: 動きの変更に伴う手順の見直しは意味の判断が要り、文字列の一致では検出できない |
 
 ## 集計できていない範囲
 

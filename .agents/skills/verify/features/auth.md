@@ -54,7 +54,7 @@ Preconditions:
 
 ## Gotchas
 
-- ログインに成功しても `/login` から自動では移動しない。ホームへはリンク「minori」で進む。
+- ログインに成功すると `/login` から `/` へ自動で移る（履歴は置き換え）。ログイン後すぐ別の画面を開く手順は、`signedInHome()` でホームの表示を待ってから `page.goto` する（遷移と重ならないように）。
 - 未確認ログインの403はブラウザのコンソールに「Failed to load resource」として出る。コンソールエラー件数だけで失敗と判断しない。
 - `get-session` が 401 を返すのは、サーバーの期限検査（14日 idle・30日絶対）か停止の検出に当たった要求だけで、そのとき Cookie を消す。
 - メール確認は通常の `launch`（配送 `unavailable`）では完了できない。`--synthetic` のrunだけが受信箱に確認リンクを書く。`seed-user --verified` はローカルD1を直接更新する前提データであり、`auth-verify-email` の証跡にしない。

@@ -7,13 +7,9 @@ export default async function homeSignedIn({ page, step, login, signedInHome, ac
   const status = await login(user);
   expect(status === 200, `ログインAPIは200を返すはず: ${status}`);
   await signedInHome();
-  await step("login › ボタン「ログイン」→ home へ自動で移る", { screen: "home" });
-
-  await page.getByRole("link", { name: "minori", exact: true }).first().click();
-  await page.waitForURL((url) => url.pathname === "/");
   await page.getByRole("heading", { name: /おかえりなさい。/u }).waitFor();
   if (user.garden) await page.getByText(user.garden.name).first().waitFor();
-  await step("リンク「minori」→ home を表示", { screen: "home" });
+  await step("login › ボタン「ログイン」→ home へ自動で移り、園名を表示", { screen: "home" });
 
   const features = await page.evaluate(async () => (await fetch("/api/v1/features", { credentials: "same-origin" })).json());
   expect(Array.isArray(features) && features.length > 0, `機能一覧を取得できない: ${JSON.stringify(features)}`);
