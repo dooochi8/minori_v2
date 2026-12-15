@@ -87,6 +87,12 @@ test("シナリオの補助モジュールを変えると、それを import す
   assert.deepEqual(result.removedScenarios, []);
 });
 
+test("名前を変えたシナリオは、新しい名前を選び、古い名前を削除として出す", () => {
+  const result = planAcceptance({ changes: parseNameStatus("R100\0.agents/skills/verify/scenarios/old-favorites.mjs\0.agents/skills/verify/scenarios/home-favorites.mjs\0"), screens, scenarios, sources });
+  assert.deepEqual(names(result), ["home-favorites"]);
+  assert.deepEqual(result.removedScenarios, ["old-favorites"]);
+});
+
 test("シナリオそのもの・レシピの変更、削除したシナリオ", () => {
   const result = planAcceptance({
     changes: [
@@ -120,6 +126,15 @@ test("client が import するパッケージの変更はその画面へ、ほ�
   assert.equal(used.files[0].category, "package");
   assert.deepEqual(used.affectedScreens, ["mail"]);
 
+  const unreached = planAcceptance({
+    changes: changed("packages/contracts/src/index.ts"),
+    screens,
+    scenarios,
+    sources: new Map([...sources, ["apps/client/app/entry.client.tsx", 'import { a } from "@minori/contracts";\n']]),
+  });
+  assert.equal(unreached.kind, "suite");
+  assert.deepEqual(unreached.suiteReasons, ["画面を特定できない、client が使うパッケージの変更がある"]);
+
   const server = plan("apps/api/src/domain/usage/index.ts", "packages/db/src/schema.ts");
   assert.equal(server.kind, "server-only");
   assert.match(render(server), /API・共通パッケージだけの変更/u);
@@ -141,14 +156,16 @@ test("条件の見出しの下の箇条書きを、小見出し・入れ子を�
   const body = [
     "## 目的", "- 目的の行は条件にしない",
     "## 完了条件", "- [ ] 悪例で失敗する", "  - 補足は親の行に含める", "* [x] verify が通る",
+    "### 対象外", "- 小見出しの対象外は読まない",
     "### 画面", "1. 小見出しの下も条件",
     "```bash", "# コードの中の見出し", "- コードの中の行", "```", "- コードの後の条件",
     "## 対象外", "- 対象外の行",
     "## 受入条件", "- 画面に | を含む行",
-    ">>> Agent notes", "- 折りたたみの中の行", ">>>",
+    ">>> Agent notes", "- 折りたたみの中の行", ">>>", "- 折りたたみの後の条件",
   ].join("\n");
-  assert.deepEqual(parseCriteria(body), ["悪例で失敗する / 補足は親の行に含める", "verify が通る", "小見出しの下も条件", "コードの後の条件", "画面に | を含む行"]);
+  assert.deepEqual(parseCriteria(body), ["悪例で失敗する / 補足は親の行に含める", "verify が通る", "小見出しの下も条件", "コードの後の条件", "画面に | を含む行", "折りたたみの後の条件"]);
   assert.deepEqual(parseCriteria("## 背景\n- なし\n"), []);
+  assert.deepEqual(parseCriteria("## 完了条件の補足\n- 似た名前の見出しは読まない\n"), []);
 });
 
 test("判定表と、対象コミットで回すコマンドを出す", () => {
@@ -170,6 +187,7 @@ test("判定表と、対象コミットで回すコマンドを出す", () => {
 test("git の -z 出力を読み、改名は新しいパス、削除は deleted、空白や日本語のパスもそのまま", () => {
   assert.deepEqual(parseNameStatus("M\0a b.ts\0R087\0old.tsx\0画面.tsx\0D\0gone.tsx\0"), [
     { file: "a b.ts", deleted: false },
+    { file: "old.tsx", deleted: true },
     { file: "画面.tsx", deleted: false },
     { file: "gone.tsx", deleted: true },
   ]);

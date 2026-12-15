@@ -13,7 +13,8 @@ const SOURCE_TREES = [clientAppDirectory, scenariosDirectory, "scripts"];
 const SOURCE_FILE = /\.(?:tsx?|mjs|css)$/u;
 const PACKAGE_IMPORT = /\bfrom\s+["']@minori\/([a-z-]+)/gu;
 const STYLE_IMPORT = /^\s*@import\s+["'](\.{1,2}\/[^"']+)["']/gmu;
-const CRITERIA_HEADING = /^(#{1,6})\s*(?:完了条件|受け入れ条件|受入条件|Acceptance criteria)/iu;
+const CRITERIA_HEADING = /^#{1,6}\s*(?:完了条件|受け入れ条件|受入条件|Acceptance criteria)\s*$/iu;
+const EXCLUDED_HEADING = /^#{1,6}\s*(?:対象外|背景|目的|Out of scope)\s*$/iu;
 const HEADING = /^(#{1,6})\s/u;
 const FENCE = /^\s*(?:```|~~~)/u;
 const COLLAPSIBLE = /^>>>/u;
@@ -34,24 +35,31 @@ const CATEGORIES = Object.freeze({
 export function parseCriteria(markdown) {
   const criteria = [];
   let depth = null;
+  let excludedDepth = null;
   let fenced = false;
+  let collapsed = false;
   let parentIndent = null;
   for (const line of markdown.split("\n")) {
     if (FENCE.test(line)) {
       fenced = !fenced;
       continue;
     }
-    if (fenced) continue;
+    if (COLLAPSIBLE.test(line)) {
+      collapsed = !collapsed;
+      continue;
+    }
+    if (fenced || collapsed) continue;
     const heading = HEADING.exec(line);
     if (heading) {
       const level = heading[1].length;
+      if (excludedDepth !== null && level <= excludedDepth) excludedDepth = null;
       if (CRITERIA_HEADING.test(line)) depth = level;
       else if (depth !== null && level <= depth) depth = null;
+      else if (depth !== null && excludedDepth === null && EXCLUDED_HEADING.test(line)) excludedDepth = level;
       parentIndent = null;
       continue;
     }
-    if (COLLAPSIBLE.test(line)) depth = null;
-    if (depth === null) continue;
+    if (depth === null || excludedDepth !== null) continue;
     const item = LIST_ITEM.exec(line);
     if (!item) continue;
     const indent = item[1].length;
@@ -70,6 +78,7 @@ export function parseNameStatus(output) {
   for (let index = 0; index < fields.length && fields[index] !== "";) {
     const status = fields[index];
     const renamed = status.startsWith("R") || status.startsWith("C");
+    if (renamed && status.startsWith("R")) changes.push({ file: fields[index + 1], deleted: true });
     changes.push({ file: fields[index + (renamed ? 2 : 1)], deleted: status.startsWith("D") });
     index += renamed ? 3 : 2;
   }
@@ -182,6 +191,7 @@ export function planAcceptance({ changes, screens, scenarios, sources }) {
 
   const suiteReasons = [];
   if (files.some((entry) => entry.category === "client")) suiteReasons.push("画面を特定できない client の変更がある");
+  if (files.some((entry) => entry.category === "package" && entry.screens.length === 0)) suiteReasons.push("画面を特定できない、client が使うパッケージの変更がある");
   if (files.some((entry) => entry.category === "driver")) suiteReasons.push("検証ドライバの変更がある");
   if (selected.size > LOCAL_SCENARIO_LIMIT) suiteReasons.push(`手元で回すシナリオが ${LOCAL_SCENARIO_LIMIT} 本を超える`);
   const chosen = [...selected.entries()]
