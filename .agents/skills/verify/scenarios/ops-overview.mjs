@@ -7,7 +7,7 @@ async function overviewStatus(page) {
   return page.evaluate(async () => (await fetch("/api/v1/ops/overview", { credentials: "same-origin", cache: "no-store" })).status);
 }
 
-export default async function opsOverview({ page, context, step, login, seed, grantOperator, expect }) {
+export default async function opsOverview({ page, context, step, login, signedInHome, seed, grantOperator, expect }) {
   await context.clearCookies();
   await page.goto("/ops");
   await page.getByRole("heading", { name: "ページが見つかりません", level: 1 }).waitFor();
@@ -16,6 +16,7 @@ export default async function opsOverview({ page, context, step, login, seed, gr
 
   const owner = await seed({ verified: true, garden: GARDEN, role: "owner", name: "検証 園長" });
   expect(await login(owner) === 200, "owner のログインに失敗した");
+  await signedInHome();
   await page.goto("/ops");
   await page.getByRole("heading", { name: "ページが見つかりません", level: 1 }).waitFor();
   expect(await overviewStatus(page) === 404, "owner の運営 API は404のはず");
@@ -26,6 +27,7 @@ export default async function opsOverview({ page, context, step, login, seed, gr
   grantOperator(operator);
   await context.clearCookies();
   expect(await login(operator) === 200, "運営者のログインに失敗した");
+  await signedInHome();
   await page.goto("/ops");
   await page.getByRole("heading", { name: "運営", exact: true, level: 1 }).waitFor();
   const organizations = page.getByRole("region", { name: "園" });

@@ -134,14 +134,14 @@ async function checkDevices(page, cdp, targets, step) {
   return intrusions;
 }
 
-export default async function safeArea({ page, context, step, login, account, options, expect }) {
+export default async function safeArea({ page, context, step, login, signedInHome, account, options, expect }) {
   const cdp = await context.newCDPSession(page);
   const intrusions = await checkDevices(page, cdp, SIGNED_OUT_SCREENS, step);
 
   const user = account(options.as);
   expect(user.verified && user.garden, "seed-user --verified --garden <園名> で作った利用者が必要");
   expect(await login(user) === 200, "ログインに失敗した");
-  await page.getByText("ログイン中", { exact: true }).waitFor();
+  await signedInHome();
   intrusions.push(...await checkDevices(page, cdp, SIGNED_IN_SCREENS, step));
   for (const device of DEVICES) {
     await applyDevice(page, cdp, device);

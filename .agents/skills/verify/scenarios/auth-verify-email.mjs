@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 
 export const feature = "auth";
-export const screens = ["register", "verify-email", "login"];
+export const screens = ["register", "verify-email", "login", "home"];
 
-export default async function authVerifyEmail({ page, context, run, step, login, outbox, expect }) {
+export default async function authVerifyEmail({ page, context, run, step, login, signedInHome, outbox, expect }) {
   expect(run.synthetic, "`launch --synthetic` で起動した run が必要");
   const user = { email: `verify-${randomUUID()}@example.invalid`, password: "verify-only-password-123" };
   await page.goto("/register");
@@ -38,6 +38,6 @@ export default async function authVerifyEmail({ page, context, run, step, login,
 
   const signInStatus = await login(user);
   expect(signInStatus === 200, `確認後のログインは200のはず: ${signInStatus}`);
-  await page.getByText("ログイン中", { exact: true }).waitFor();
-  await step("login › ボタン「ログイン」→ 確認済みとしてログイン", { screen: "login" });
+  await signedInHome();
+  await step("login › ボタン「ログイン」→ 確認済みとしてログインし home へ移る", { screen: "home" });
 }

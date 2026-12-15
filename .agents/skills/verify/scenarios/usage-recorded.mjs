@@ -1,12 +1,12 @@
 export const feature = "settings-usage";
 export const screens = ["mail", "usage"];
 
-export default async function usageRecorded({ page, run, step, login, account, options, expect }) {
+export default async function usageRecorded({ page, run, step, login, signedInHome, account, options, expect }) {
   expect(run.synthetic, "`launch --synthetic` で起動した run が必要");
   const owner = account(options.as);
   expect(owner.verified && owner.garden?.role === "owner", "seed-user --verified --garden <園名> --role owner で作った owner が必要");
   expect(await login(owner) === 200, "owner のログインに失敗した");
-  await page.getByText("ログイン中", { exact: true }).waitFor();
+  await signedInHome();
 
   await page.goto("/ai/mail");
   await page.getByRole("heading", { name: "返信の材料を入力", exact: true }).waitFor();

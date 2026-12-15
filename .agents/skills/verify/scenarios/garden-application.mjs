@@ -3,9 +3,10 @@ export const screens = ["home", "garden-application", "ops"];
 
 const GARDEN = "検証ひまわり保育園";
 
-export default async function gardenApplication({ page, context, step, login, seed, grantOperator, expect }) {
+export default async function gardenApplication({ page, context, step, login, signedInHome, seed, grantOperator, expect }) {
   const applicant = await seed({ verified: true, name: "検証 申請者" });
   expect(await login(applicant) === 200, "申請者のログインに失敗した");
+  await signedInHome();
   await page.goto("/");
   const entry = page.getByRole("link", { name: "自分の園を作るには、園の新設を申請できます" });
   await entry.waitFor();
@@ -31,6 +32,7 @@ export default async function gardenApplication({ page, context, step, login, se
   grantOperator(operator);
   await context.clearCookies();
   expect(await login(operator) === 200, "運営者のログインに失敗した");
+  await signedInHome();
   await page.goto("/ops");
   const applications = page.getByRole("region", { name: "園の新設申請" });
   const row = applications.getByRole("row").filter({ hasText: applicant.email });
@@ -47,6 +49,7 @@ export default async function gardenApplication({ page, context, step, login, se
 
   await context.clearCookies();
   expect(await login(applicant) === 200, "申請者の再ログインに失敗した");
+  await signedInHome();
   await page.goto("/garden-application");
   await page.getByRole("region", { name: "これまでの申請" }).getByText("承認済み", { exact: true }).first().waitFor();
   await page.goto("/");

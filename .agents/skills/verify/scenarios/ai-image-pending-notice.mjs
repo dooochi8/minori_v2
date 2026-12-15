@@ -39,11 +39,11 @@ async function gardenBlockHeight(page) {
   return garden.evaluate((element) => Math.round(element.getBoundingClientRect().height + parseFloat(getComputedStyle(element).marginTop)));
 }
 
-export default async function aiImagePendingNotice({ page, step, login, account, options, expect }) {
+export default async function aiImagePendingNotice({ page, step, login, signedInHome, account, options, expect }) {
   const user = account(options.as);
   expect(user.verified && user.garden, "seed-user --verified --garden <園名> で作った利用者が必要");
   expect(await login(user) === 200, "ログインに失敗した");
-  await page.getByText("ログイン中", { exact: true }).waitFor();
+  await signedInHome();
 
   for (const viewport of VIEWPORTS) {
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
