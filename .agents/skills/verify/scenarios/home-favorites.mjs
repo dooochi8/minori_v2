@@ -5,6 +5,9 @@ const HOME_APPS_ROUTE = "**/api/v1/user-preferences/home-apps";
 
 const cardNames = (page) => page.locator(".home-apps .ai-app-card h3").allInnerTexts();
 
+const saveSettled = (page) =>
+  page.getByRole("button", { name: "劇脚本メーカーをお気に入り" }).and(page.locator('[aria-disabled="false"]')).waitFor();
+
 export default async function homeFavorites({ page, step, login, signedInHome, account, options, expect }) {
   const user = account(options.as);
   expect(user.verified, "seed-user --verified で作った利用者が必要");
@@ -19,6 +22,7 @@ export default async function homeFavorites({ page, step, login, signedInHome, a
 
   await page.getByRole("button", { name: "劇脚本メーカーをお気に入り" }).click();
   await page.getByRole("button", { name: "劇脚本メーカーをお気に入り", pressed: true }).waitFor();
+  await saveSettled(page);
   await page.getByRole("button", { name: "指導要録をお気に入り" }).click();
   await page.getByRole("button", { name: "劇脚本メーカーを後ろへ移動" }).and(page.locator('[aria-disabled="false"]')).waitFor();
   const added = await cardNames(page);
@@ -31,6 +35,7 @@ export default async function homeFavorites({ page, step, login, signedInHome, a
 
   await page.getByRole("button", { name: "指導要録を前へ移動" }).focus();
   await page.keyboard.press("Enter");
+  await saveSettled(page);
   await page.getByRole("button", { name: "指導要録を前へ移動" }).and(page.locator('[aria-disabled="true"]')).waitFor();
   const focused = await page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
   expect(focused === "指導要録を前へ移動", `並べ替えたあともフォーカスが同じボタンに残るはず: ${focused}`);

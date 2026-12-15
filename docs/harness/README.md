@@ -51,6 +51,6 @@ flowchart LR
 ## 既知の制約
 
 - 通常の `launch` ではメール配送が `unavailable` で、AI App の `runnable` もすべて false。メール確認・招待の受け入れ・AI 実行は、`launch --synthetic` の run で画面から完了できる（確認メールと招待はローカルの受信箱へ、AI は mail・seisaku・youroku を固定の合成文面で実行）。実メール・実 Provider の証跡にはしない。
-- CI の Drive scenarios ジョブが、`pnpm drive:ci` で全シナリオを合成モードで回し、証跡を artifact `drive-evidence` に残す。失敗したシナリオは trace と動画つきで撮り直す。範囲と計測は [docs/verification.md](../verification.md) の「CI の drive 証跡」。
+- CI の Drive scenarios (N/2) ジョブが、`pnpm drive:ci --shard N/2` で全シナリオを2組に分けて合成モードで並列に回し、証跡を artifact `drive-evidence-N` に残す。失敗したシナリオは trace と動画つきで撮り直す。範囲と計測は [docs/verification.md](../verification.md) の「CI の drive 証跡」。
 - 画像の App（nurie、illust）と renraku は合成モードでも実行できない。Safari・実機・VoiceOver は対象外（HIRANO-421 と iOS の各イシュー）。
 - 段階1・2の導入状況と未検証の範囲は [docs/verification.md](../verification.md) に記録する。

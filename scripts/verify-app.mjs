@@ -8,7 +8,8 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { loadDevelopmentConfig, repositoryRoot, validateDevelopmentConfig } from "./cloudflare-dev.mjs";
 import { playScenario } from "./drive-checks.mjs";
-import { RETAKE_LIMIT, TRACE_FILE, createRecorder, recordingRequested, retakeFailures } from "./drive-recording.mjs";
+import { parseShard, scenariosForShard } from "./drive-shards.mjs";
+import { RETAKE_BUDGET_MS, RETAKE_LIMIT, TRACE_FILE, createRecorder, recordingRequested, retakeFailures } from "./drive-recording.mjs";
 
 export { repositoryRoot };
 
@@ -710,7 +711,7 @@ async function runScenario(name, options) {
   console.log(`${result.retakeOf ? "撮り直し " : ""}${result.status === "passed" ? "成功" : "失敗"}: ${path.relative(repositoryRoot, directory)}/summary.md`);
   if (result.status !== "passed") console.error(result.error);
   if (result.status !== "passed" && !result.retakeOf) process.exitCode = 1;
-  return { status: result.status, directory };
+  return { status: result.status, directory, durationMs: Date.parse(result.finishedAt) - Date.parse(result.startedAt) };
 }
 
 export async function listScenarioNames(root = repositoryRoot) {
@@ -721,8 +722,12 @@ export const SUITE_OWNER = Object.freeze({ verified: true, garden: "検証ひま
 
 async function suite(options) {
   const runId = options["run-id"] ?? newRunId();
-  const names = await listScenarioNames();
-  if (names.length === 0) throw new Error(`${scenariosDirectory}/ にシナリオがない`);
+  const shard = parseShard(options.shard);
+  const all = await listScenarioNames();
+  if (all.length === 0) throw new Error(`${scenariosDirectory}/ にシナリオがない`);
+  const { names, seconds } = scenariosForShard(all, shard);
+  if (names.length === 0) throw new Error(`shard ${options.shard} に割り当てたシナリオがない`);
+  if (shard !== null) console.log(`shard ${shard.index}/${shard.total}: 全 ${all.length} 本のうち ${names.length} 本（目安 ${Math.round(seconds)} 秒）`);
   const startedAt = Date.now();
   await launch({ ...options, "run-id": runId, synthetic: true });
   const results = [];
@@ -1035,14 +1040,14 @@ const HELP = `使い方: node scripts/verify-app.mjs <command> [options]
   seed-user  [--run-id ID] [--email E] [--password P] [--name N] [--verified] [--garden 園名] [--role owner|admin|member]
   run        <scenario> [--run-id ID] [--viewport 320x640] [--as EMAIL] [--record]
   report     [--run-id ID] [--verify-log FILE] [--verify-exit N] [--base origin/main]
-  suite      [--run-id ID] [--api-port 18787] [--web-port 15173]
+  suite      [--run-id ID] [--api-port 18787] [--web-port 15173] [--shard N/M]
   cleanup    [--run-id ID]
   list
 
 --synthetic は確認メールと招待をrun専用のローカル受信箱へ書き、${SYNTHETIC_FEATURES.join("・")} を合成Providerで実行できるようにする。
 --ai-env は deploy と同じ入口のまま、呼び出し元の環境変数 ${AI_ENV_NAMES.join("・")} をAPIへ渡してAI生成を受け付ける。
 --record は Playwright の trace（${TRACE_FILE}）と動画（video.webm）を証跡に足す。https://trace.playwright.dev に落とすか npx playwright show-trace <証跡>/${TRACE_FILE} で開く。trace と動画は入力値・Cookie・確認 Token を伏せずに含むので、合成モードの使い捨ての利用者以外で撮った証跡は共有しない。
-suite は合成モードで起動し、owner を seed して全シナリオを順に回し、必ず cleanup する。1本でも失敗したら終了コード 1。判定を出したあと、失敗したシナリオを ${RETAKE_LIMIT} 本まで --record で撮り直す（判定に使わない。開始から10分を過ぎたら省く）。CI の Drive scenarios はこれを使い、証跡を artifact に残す（docs/verification.md）。
+suite は合成モードで起動し、owner を seed して全シナリオを順に回し、必ず cleanup する。1本でも失敗したら終了コード 1。判定を出したあと、失敗したシナリオを ${RETAKE_LIMIT} 本まで --record で撮り直す（判定に使わない。撮り直しの目安が suite の開始から ${RETAKE_BUDGET_MS / 60000} 分の枠に収まらなければ省く）。--shard N/M は scripts/drive-durations.json の所要時間で全シナリオを M 組に均等に分け、N 組目だけを回す。CI の Drive scenarios (N/M) はこれを使い、証跡を artifact に残す（docs/verification.md）。
 report は run の証跡と pnpm verify のログから PR 本文の「検証成果物」を Markdown で標準出力へ出す。追加・変更したテストは --base（既定は origin/main）との merge-base からの差分で出す。verify は実行しない。
 --run-id を省略すると最新の run を使う。証跡は ${runsDirectory}/<run>/evidence/ に残り、cleanup では消さない。`;
 

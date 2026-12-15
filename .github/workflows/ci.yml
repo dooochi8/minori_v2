@@ -82,9 +82,13 @@ jobs:
         run: node scripts/test-floor.mjs api --shard "$API_TEST_SHARD" -- pnpm test:api:shard
 
   drive:
-    name: Drive scenarios
+    name: Drive scenarios (${{ matrix.shard }}/2)
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - name: Check out repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -106,12 +110,14 @@ jobs:
         run: pnpm typegen && pnpm exec tsc -b
       - name: Drive scenarios
         timeout-minutes: 13
-        run: pnpm drive:ci
+        env:
+          DRIVE_SHARD: ${{ matrix.shard }}/2
+        run: pnpm drive:ci --shard "$DRIVE_SHARD"
       - name: Upload drive evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: drive-evidence
+          name: drive-evidence-${{ matrix.shard }}
           path: .artifacts/verify-app/*/evidence/
           include-hidden-files: true
           if-no-files-found: warn
