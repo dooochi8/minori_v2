@@ -13,7 +13,7 @@ const { createRoot } = await import("../apps/client/node_modules/react-dom/clien
 const { useGardens } = await import("../apps/client/dist/types/app/garden-hooks.js");
 const { useImageRunGardenChoice } = await import("../apps/client/dist/types/app/image-generation/garden-choice.js");
 const { GARDEN_SELECTION_KEY, gardenSelection } = await import("../apps/client/dist/types/app/garden-selection.js");
-const { renderRoute } = await import("./helpers/route-render.mjs");
+const { renderGardenRoute } = await import("./helpers/garden-route.mjs");
 
 const USER = "user-1";
 const screens = [
@@ -68,13 +68,13 @@ function reloadSelected(storage, ids) {
 }
 
 for (const screen of screens) {
-  test(`${screen.name}の画面はURLの表示園を出し、内部の園を選び直すと保存してURLの園指定を外す`, async () => {
+  test(`${screen.name}の画面を描画し、URLの表示園を出して内部の園を選び直すと保存し、URLの園指定を外す`, async () => {
     gardenSelection.clear(USER);
     window.sessionStorage.clear();
     const { default: Screen } = await import(`../apps/client/dist/types/app/routes/${screen.route}.js`);
-    const view = await renderRoute(Screen, `${screen.pathname}?runId=run-1&organizationId=garden-b`, organizations(["garden-a", "garden-b"]));
+    const view = await renderGardenRoute(Screen, `${screen.pathname}?runId=run-1&organizationId=garden-b`, organizations(["garden-a", "garden-b"]));
     try {
-      assert.equal(view.shownGarden(), "garden-b");
+      assert.equal(view.shownGardenId(), "garden-b");
       assert.equal(storedGardenId(), null);
       await view.chooseGarden("garden-a");
       assert.equal(view.search(), "");

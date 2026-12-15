@@ -14,9 +14,10 @@ const { createRoot } = await import("../apps/client/node_modules/react-dom/clien
 const { useGardens } = await import("../apps/client/dist/types/app/garden-hooks.js");
 const { usePlainGardenChoice } = await import("../apps/client/dist/types/app/plain-garden-choice.js");
 const { GARDEN_SELECTION_KEY, gardenSelection } = await import("../apps/client/dist/types/app/garden-selection.js");
-const { renderRoute } = await import("./helpers/route-render.mjs");
+const { renderGardenRoute } = await import("./helpers/garden-route.mjs");
 
 const USER = "user-1";
+const CHOOSES_ONLY_THROUGH_PLAIN_GARDEN_CHOICE = /^(?![\s\S]*gardens\.choose)[\s\S]*usePlainGardenChoice\(gardens, location\)/u;
 const screens = [
   { name: "home", pathname: "/", route: "home" },
   { name: "image-prep", pathname: "/image-prep", route: "image-prep" },
@@ -69,18 +70,18 @@ function reloadSelected(storage, ids) {
 }
 
 for (const screen of screens) {
-  test(`${screen.name}のrouteはgardens.chooseを直接呼ばない`, async () => {
+  test(`${screen.name}のrouteは表示園の選択要求で確定する（表示園と内部の園が常に同じで、gardens.chooseを直接呼んでも挙動では区別できないため）`, async () => {
     const route = await readFile(new URL(`../apps/client/app/routes/${screen.route}.tsx`, import.meta.url), "utf8");
-    assert.doesNotMatch(route, /gardens\.choose/u);
+    assert.match(route, CHOOSES_ONLY_THROUGH_PLAIN_GARDEN_CHOICE);
   });
 
-  test(`${screen.name}の画面で園Bを選ぶと保存し、reload後もBのまま`, async () => {
+  test(`${screen.name}の画面を描画し、園Bを選ぶと保存してreload後もBのまま`, async () => {
     gardenSelection.clear(USER);
     window.sessionStorage.clear();
     const { default: Screen } = await import(`../apps/client/dist/types/app/routes/${screen.route}.js`);
-    const view = await renderRoute(Screen, screen.pathname, organizations(["garden-a", "garden-b"]));
+    const view = await renderGardenRoute(Screen, screen.pathname, organizations(["garden-a", "garden-b"]));
     try {
-      assert.equal(view.shownGarden(), "garden-a");
+      assert.equal(view.shownGardenId(), "garden-a");
       await view.chooseGarden("garden-b");
       assert.equal(storedGardenId(), "garden-b");
     } finally {

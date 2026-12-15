@@ -9,15 +9,16 @@ class NodeBase {
     this.listeners = new Map();
   }
 
-  addEventListener(type, listener) {
+  addEventListener(type, listener, options = false) {
     const list = this.listeners.get(type) ?? [];
-    list.push(listener);
+    list.push({ listener, capture: isCapture(options) });
     this.listeners.set(type, list);
   }
 
-  removeEventListener(type, listener) {
+  removeEventListener(type, listener, options = false) {
+    const capture = isCapture(options);
     const list = this.listeners.get(type) ?? [];
-    this.listeners.set(type, list.filter((item) => item !== listener));
+    this.listeners.set(type, list.filter((item) => item.listener !== listener || item.capture !== capture));
   }
 
   get firstChild() {
@@ -84,18 +85,56 @@ class NodeBase {
   }
 
   dispatchEvent(event) {
-    event.target ??= this;
-    for (let node = this; node !== null; node = node.parentNode) {
-      for (const listener of node.listeners.get(event.type) ?? []) listener.call(node, event);
+    event.target = this;
+    const path = [];
+    for (let node = this; node !== null; node = node.parentNode) path.push(node);
+    const invoke = (node, capture) => {
+      event.currentTarget = node;
+      for (const item of (node.listeners.get(event.type) ?? []).slice()) {
+        if (item.capture === capture) item.listener.call(node, event);
+      }
+    };
+    for (const node of path.slice().reverse()) {
+      if (event.propagationStopped) break;
+      invoke(node, true);
     }
+    for (const node of event.bubbles ? path : path.slice(0, 1)) {
+      if (event.propagationStopped) break;
+      invoke(node, false);
+    }
+    event.currentTarget = null;
     return !event.defaultPrevented;
   }
 }
 
-function descendants(node, tagName, found = []) {
+function isCapture(options) {
+  return typeof options === "boolean" ? options : options?.capture === true;
+}
+
+export class MinEvent {
+  constructor(type, { bubbles = false } = {}) {
+    this.type = type;
+    this.bubbles = bubbles;
+    this.target = null;
+    this.currentTarget = null;
+    this.defaultPrevented = false;
+    this.propagationStopped = false;
+    this.timeStamp = Date.now();
+  }
+
+  preventDefault() {
+    this.defaultPrevented = true;
+  }
+
+  stopPropagation() {
+    this.propagationStopped = true;
+  }
+}
+
+export function findAll(node, predicate, found = []) {
   for (const child of node.childNodes) {
-    if (child.tagName === tagName) found.push(child);
-    descendants(child, tagName, found);
+    if (child.nodeType === 1 && predicate(child)) found.push(child);
+    findAll(child, predicate, found);
   }
   return found;
 }
@@ -127,7 +166,7 @@ class Element extends NodeBase {
   }
 
   get options() {
-    return descendants(this, "OPTION");
+    return findAll(this, (node) => node.tagName === "OPTION");
   }
 
   focus() {}

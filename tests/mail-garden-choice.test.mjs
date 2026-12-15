@@ -14,7 +14,7 @@ const { useGardens } = await import("../apps/client/dist/types/app/garden-hooks.
 const { useMailGardenChoice } = await import("../apps/client/dist/types/app/mail-compose/garden-choice.js");
 const { GARDEN_SELECTION_KEY, gardenSelection } = await import("../apps/client/dist/types/app/garden-selection.js");
 const { default: Mail } = await import("../apps/client/dist/types/app/routes/mail.js");
-const { renderRoute } = await import("./helpers/route-render.mjs");
+const { renderGardenRoute } = await import("./helpers/garden-route.mjs");
 
 const USER = "user-1";
 const MAIL_LOCATION = Object.freeze({
@@ -86,12 +86,12 @@ function reloadSelected(storage, ids) {
   });
 }
 
-test("mailの画面はURLの表示園を出し、内部の園を選び直すと保存してURLの園指定を外す", async () => {
+test("mailの画面を描画し、URLの表示園を出して内部の園を選び直すと保存し、URLの園指定を外す", async () => {
   gardenSelection.clear(USER);
   window.sessionStorage.clear();
-  const view = await renderRoute(Mail, "/ai/mail?runId=run-1&organizationId=garden-b", organizations(["garden-a", "garden-b"]));
+  const view = await renderGardenRoute(Mail, "/ai/mail?runId=run-1&organizationId=garden-b", organizations(["garden-a", "garden-b"]));
   try {
-    assert.equal(view.shownGarden(), "garden-b");
+    assert.equal(view.shownGardenId(), "garden-b");
     assert.equal(storedGardenId(), null);
     await view.chooseGarden("garden-a");
     assert.equal(view.search(), "");
