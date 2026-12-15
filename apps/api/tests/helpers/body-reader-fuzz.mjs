@@ -59,18 +59,22 @@ function sameJson(left, right) {
 }
 
 function violatedRule({ reader, maxBytes }, bytes, header, outcome) {
-  const declared = Number(header);
-  const declaredTooLarge = header !== null && Number.isFinite(declared) && declared > maxBytes;
+  const wellFormedHeader = header === null || /^\d+$/u.test(header);
+  const declaredTooLarge = header !== null && wellFormedHeader && Number(header) > maxBytes;
   const actualTooLarge = bytes !== null && bytes.byteLength > maxBytes;
+  const mustReject = declaredTooLarge || actualTooLarge;
   const decoded = bytes === null ? null : decodeJson(bytes);
   if ("error" in outcome) {
     const message = outcome.error;
-    if (message === "AUTH_BODY_TOO_LARGE") return declaredTooLarge || actualTooLarge ? null : "上限以内の本文を AUTH_BODY_TOO_LARGE で断った";
-    if (actualTooLarge) return `上限を超えた本文に ${message} を返した`;
-    if (message === "AUTH_BODY_EMPTY") return reader === "readBoundedJson" && bytes?.byteLength === 0 ? null : "空でない本文を AUTH_BODY_EMPTY で断った";
+    if (message === "AUTH_BODY_TOO_LARGE") return mustReject || !wellFormedHeader ? null : "上限以内の本文を AUTH_BODY_TOO_LARGE で断った";
+    if (mustReject) return `上限を超えた本文に ${message} を返した`;
+    if (reader === "readBoundedBody" && (bytes === null || bytes.byteLength === 0)) return `本文なしに ${message} を返した`;
+    if (bytes === null) return message === "AUTH_BODY_INVALID" ? null : `本文なしに ${message} を返した`;
+    if (bytes.byteLength === 0) return message === "AUTH_BODY_EMPTY" ? null : `空の本文に ${message} を返した`;
+    if (message === "AUTH_BODY_EMPTY") return "空でない本文を AUTH_BODY_EMPTY で断った";
     return decoded === null ? null : "読める JSON を AUTH_BODY_INVALID で断った";
   }
-  if (declaredTooLarge || actualTooLarge) return "上限を超えた本文を受け付けた";
+  if (mustReject) return "上限を超えた本文を受け付けた";
   const empty = bytes === null || bytes.byteLength === 0;
   if (reader === "readBoundedJson") {
     if (empty) return "本文なしで値を返した";

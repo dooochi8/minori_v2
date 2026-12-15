@@ -12,3 +12,10 @@ export function assertLocalTarget(value) {
   }
   return url;
 }
+
+export class TargetUnreachableError extends Error {
+  constructor(origin, cause) {
+    super(`fuzz:api の実行先 ${origin} と通信できない: ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
+    this.name = "TargetUnreachableError";
+  }
+}

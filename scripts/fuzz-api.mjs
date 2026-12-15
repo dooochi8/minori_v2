@@ -2,7 +2,7 @@
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
-import { assertLocalTarget } from "../apps/api/tests/helpers/fuzz-target.mjs";
+import { TargetUnreachableError, assertLocalTarget } from "../apps/api/tests/helpers/fuzz-target.mjs";
 
 const DEFAULT_RUNS = 200;
 
@@ -68,18 +68,15 @@ async function main(argv) {
       if (!reader.ok) failed.push("reader");
     }
     if (options.only !== "reader") {
-      let http;
-      try {
-        const fixture = await createFuzzFixture({ cleanup: (dispose) => disposers.push(dispose), target: options.target });
-        http = await runApiFuzz({ fixture, runs: options.runs, seed: options.seed, path: options.path, known });
-      } catch (error) {
-        if (options.target === null) throw error;
-        console.error(`fuzz:api の実行先 ${options.target} との通信に失敗した: ${error instanceof Error ? error.message : String(error)}`);
-        return 2;
-      }
+      const fixture = await createFuzzFixture({ cleanup: (dispose) => disposers.push(dispose), target: options.target });
+      const http = await runApiFuzz({ fixture, runs: options.runs, seed: options.seed, path: options.path, known });
       report("http", http, options);
       if (!http.ok) failed.push("http");
     }
+  } catch (error) {
+    if (error instanceof TargetUnreachableError) console.error(error.message);
+    else console.error("fuzz:api が失敗を判定する前に止まった:", error);
+    return 2;
   } finally {
     for (const dispose of disposers.reverse()) await dispose();
   }

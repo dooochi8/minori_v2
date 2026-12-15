@@ -25,12 +25,12 @@
     "issue": "HIRANO-722"
   },
   {
-    "fingerprint": "api readBoundedBody;uncaught;body(invalid-json)",
+    "fingerprint": "api readBoundedBody;uncaught;body(invalid-utf8)",
     "detail": "決めたエラー以外を投げた: TypeError",
     "issue": "HIRANO-721"
   },
   {
-    "fingerprint": "api readBoundedJson;uncaught;body(invalid-json)",
+    "fingerprint": "api readBoundedJson;uncaught;body(invalid-utf8)",
     "detail": "決めたエラー以外を投げた: TypeError",
     "issue": "HIRANO-721"
   }

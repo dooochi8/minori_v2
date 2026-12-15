@@ -90,7 +90,7 @@ test("既知の一覧は対象と入力形と detail まで一致した失敗だ
   const result = await runBodyReaderFuzz({ runs: SMOKE_READER_RUNS, seed: SMOKE_SEED, readers: { readBoundedBody: alwaysTypeError, readBoundedJson: alwaysTypeError }, known });
   assert.equal(result.ok, false);
   assert.equal(result.token, "uncaught");
-  assert.notEqual(result.fingerprint.split(";").at(-1), "body(invalid-json)");
+  assert.notEqual(result.fingerprint.split(";").at(-1), "body(invalid-utf8)");
 });
 
 test("本文なしで JSON 必須ルートを壊した版をファザーが 5xx として検出し、seed と path で同じ反例を再生する", async (t) => {

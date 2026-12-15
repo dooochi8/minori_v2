@@ -59,7 +59,13 @@ export async function checkProperty({ arbitrary, examine, describe, runs, seed, 
   const knownHits = new Map();
   let lastFailure = null;
   const property = fc.asyncProperty(arbitrary, async (input) => {
-    const result = await examine(input);
+    let result;
+    try {
+      result = await examine(input);
+    } catch (error) {
+      lastFailure = null;
+      throw error;
+    }
     observed.push(result.observation);
     if (result.failure === null) return true;
     const key = knownKey(result.failure);

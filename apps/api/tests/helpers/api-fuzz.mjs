@@ -4,7 +4,7 @@ import fc from "fast-check";
 import { createApp } from "../../dist/index.js";
 import { OVERSIZED_JSON_BYTES, bodyBytes, bodyShape, fuzzText, invalidJsonText, invalidUtf8, jsonBody, nestedJson } from "./api-fuzz-bodies.mjs";
 import { checkProperty, fingerprint, loadKnownFailures, redact, valueShape } from "./fuzz-core.mjs";
-import { assertLocalTarget } from "./fuzz-target.mjs";
+import { TargetUnreachableError, assertLocalTarget } from "./fuzz-target.mjs";
 import { createMigratedLocalStorage } from "./local-d1-r2.mjs";
 
 const FUZZ_ORIGIN = "http://minori.test";
@@ -215,18 +215,15 @@ async function createInProcessFixture(cleanup, wrapApp) {
 
 async function createLoopbackFixture(target) {
   const url = assertLocalTarget(target);
-  try {
-    await fetch(new URL("/api/health", url), { redirect: "manual" });
-  } catch (error) {
-    throw new Error(`fuzz:api の実行先 ${url.origin} に接続できない: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
-  }
-  return {
-    inProcess: false,
-    origin: url.origin,
-    cookie: null,
-    secrets: {},
-    send: async (request) => ({ response: await fetch(request, { redirect: "manual" }), uncaught: null }),
+  const send = async (request) => {
+    try {
+      return { response: await fetch(request, { redirect: "manual" }), uncaught: null };
+    } catch (error) {
+      throw new TargetUnreachableError(url.origin, error);
+    }
   };
+  await send(new Request(new URL("/api/health", url)));
+  return { inProcess: false, origin: url.origin, cookie: null, secrets: {}, send };
 }
 
 export async function createFuzzFixture({ cleanup, target = null, wrapApp = (app) => app }) {
@@ -276,6 +273,11 @@ export async function runApiFuzz({ fixture, runs, seed, path, routes = routeCata
       if (failure === null) return { failure, observation };
       return { observation, failure: { ...failure, status, fingerprint: fingerprint({ prefix: "api", target, token: failure.token, input: httpInputShape(request) }) } };
     },
-    describe: (request) => redact({ method: request.route.method, path: requestPath(request), headers: request.headers, body: request.body }, fixture.secrets),
+    describe: (request) => redact({
+      method: request.route.method,
+      path: requestPath(request),
+      headers: fixture.inProcess ? request.headers : { ...request.headers, contentLength: null },
+      body: request.body,
+    }, fixture.secrets),
   });
 }

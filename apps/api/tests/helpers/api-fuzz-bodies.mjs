@@ -57,9 +57,19 @@ export function decodeJson(bytes) {
   }
 }
 
+function isUtf8(bytes) {
+  try {
+    new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function bodyShape(bytes) {
   if (bytes === null) return "body(missing)";
   if (bytes.byteLength === 0) return "body(string(empty))";
+  if (!isUtf8(bytes)) return "body(invalid-utf8)";
   const decoded = decodeJson(bytes);
   if (decoded === null) return "body(invalid-json)";
   const shape = valueShape(decoded.value);
