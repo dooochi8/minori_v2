@@ -1,3 +1,5 @@
+import { isRecord } from "@minori/contracts";
+
 import {
   applyUsageEvent,
   createUsageReservation,
@@ -789,7 +791,7 @@ function isReservationSnapshot(value: unknown): value is UsageReservation {
     Number.isSafeInteger(value.heldUserCredits) &&
     Number.isSafeInteger(value.heldProviderCostJpyMicros) &&
     Number.isSafeInteger(value.consumedUserCredits) &&
-    (value.providerCost === null || isRecord(value.providerCost)) &&
+    (value.providerCost === null || isObjectLike(value.providerCost)) &&
     (value.providerUsageState === "reserved" ||
       value.providerUsageState === "unknown" ||
       value.providerUsageState === "confirmed") &&
@@ -904,6 +906,6 @@ function nonNegativeSafeInteger(value: unknown, key: string): number {
   return value;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+function isObjectLike(value: unknown): value is object {
   return typeof value === "object" && value !== null;
 }

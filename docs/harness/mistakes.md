@@ -120,6 +120,7 @@
 | 2026-12-15 | HIRANO-707 | sentinel-collides-with-value | playScenario が捕まえた失敗を null で「失敗なし」と区別していたため、シナリオが null を投げると合格になった（Codex のレビュー）。捕まえたかどうかを別に持つ形にし、null と undefined で止まる試験を足した | 記録 |
 | 2026-12-15 | #339 | placeholder-config-in-command | rollback の手順を、account_id がプレースホルダのままのリポジトリの config で実行する形に書いた（Opus のレビュー） | 記録 |
 | 2026-12-15 | #339 | unstaged-only-diff-check | deploy 前の確認を `git diff --stat` で書き、staged の変更と未追跡のファイルが build に入っても config だけの変更と誤認する手順だった（Codex のレビュー） | 記録 |
+| 2026-12-15 | #400 | untested-branch | 置き換え前の挙動を固定する試験が、input-retention の readChanges と usage の保存状態全体という2つの呼び出しに配列を届けていなかった（thermos のバグ担当と Opus。untested-branch の4回目で、文章のみが続いたので機械化する） | ルール化待ち HIRANO-717 |
 
 ## 集計できていない範囲
 

@@ -1,3 +1,5 @@
+import { isRecord } from "@minori/contracts";
+
 export const TENANT_ROLES = Object.freeze(["owner", "admin", "member"] as const);
 
 export type TenantRole = (typeof TENANT_ROLES)[number];
@@ -95,10 +97,6 @@ function deny(reason: DenialReason): AuthorizationDecision {
 
 function isIdentifier(value: unknown): value is string {
   return typeof value === "string" && value.length > 0 && value.trim() === value;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }
 
 function isTenantRole(value: unknown): value is TenantRole {
