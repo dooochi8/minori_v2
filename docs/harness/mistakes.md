@@ -110,6 +110,7 @@
 | 2026-12-15 | #398 | stale-intent-flag | 離脱確認の共通 hook で、園切替の後の移動を止めない目印を立てたまま戻さず、切替が反映されないと以後の離脱確認が出なくなった（thermos の2本と Opus のレビュー） | ルール化待ち HIRANO-708 |
 | 2026-12-15 | #398 | untested-branch | 共通 hook に足した既定値（canLeave・onDiscard）と目印を使う illust・nurie の形と、園切替が反映されない経路の試験がなかった（thermos と Opus のレビュー） | 文章のみ: どの分岐が共通化で隠れるかは差分ごとの判断が要り機械化できない。5画面の hook の試験と変異の確認を足した |
 | 2026-12-15 | #398 | ambiguous-predicate-names | hook の引数 isLocked と canLeave が互いの否定に読め、seisaku は同じ値を否定して2回渡していた（thermos の保守性担当と Opus） | 一回限り |
+| 2026-12-15 | #400 | untested-branch | 置き換え前の挙動を固定する試験が、input-retention の readChanges と usage の保存状態全体という2つの呼び出しに配列を届けていなかった（thermos のバグ担当と Opus。untested-branch の4回目で、文章のみが続いたので機械化する） | ルール化待ち HIRANO-717 |
 
 ## 集計できていない範囲
 
