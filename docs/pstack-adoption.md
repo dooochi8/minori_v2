@@ -4,12 +4,20 @@ HIRANO-427。通常の開発は `poteto-mode` が依頼に合うplaybookを選�
 
 ## 固定した移植元
 
-- pstack-claude [michael-denyer/pstack-claude](https://github.com/michael-denyer/pstack-claude)、version `0.9.185`、commit `9f54600a9446925935fd23ce4454272769a2b9d2`。2026-12-11 JST に上流から直接取り込んだ。
+- pstack-claude [michael-denyer/pstack-claude](https://github.com/michael-denyer/pstack-claude)、version `0.9.188`、commit `843f044e93e711ab78a4dbbf617570ca0873f676`。2026-12-16 JST に上流から直接取り込んだ。
 - 初回（HIRANO-427、2026-10-03 JST）は dev-base [PR #5](https://github.com/dooochi8/dev-base/pull/5) 経由で version `0.9.63`（commit `b1f7a460cc52eecc2d913313a307d6e22bb440ff`）を移植した。この節より下の「作業記録と検証の限界」はその当時の記録。
 - 元の作者はLauren Tan、移植と追加はMichael Denyer、cursor-team-kit由来部分とthermos由来部分はCursor。
 - [MIT](third-party/pstack-claude/LICENSE)、[cursor-team-kitのMIT](third-party/pstack-claude/LICENSE-cursor-team-kit)、[thermosのMIT](third-party/pstack-claude/LICENSE-thermos)、[NOTICE](third-party/pstack-claude/NOTICE.md)、[技能別の出典](third-party/pstack-claude/NOTICE-skills.md)。
 
-69スキル・22playbook・714原文ファイル（plugin agent定義4件を含む）と146ライセンス等を保持する。[manifest](pstack-manifest.json) と信頼アンカー [upstream-manifest.json](third-party/pstack-claude/upstream-manifest.json) は `scripts/import_pstack.py` が上流の固定commitから生成する。日本語入口と実行対応は移植部分。
+69スキル・22playbook・716原文ファイル（plugin agent定義4件を含む）と146ライセンス等を保持する。[manifest](pstack-manifest.json) と信頼アンカー [upstream-manifest.json](third-party/pstack-claude/upstream-manifest.json) は `scripts/import_pstack.py` が上流の固定commitから生成する。日本語入口と実行対応は移植部分。
+
+### 0.9.188への更新（2026-12-16、HIRANO-726）
+
+- 0.9.186から0.9.188までを固定commit `843f044e93e711ab78a4dbbf617570ca0873f676` から取り込んだ。上流の `CHANGES.md` に壊れる変更の記載はない。挙動が変わるOMPの `poteto-agent` 呼び出しの拒否は、取り込まないOMP拡張の側の変更。上流のそれ以外の変更（OpenCodeの振り分け、Piのタブ、アイコン、TLA+のCI）もスキルの外で、取り込み対象外。
+- 新しいスキルはない。ライセンス本文3件とNOTICE・技能別の出典は変更なし。
+- 原文の追加は2ファイル（`poteto-mode/references/orca-seats.md`、`statechart/scripts/test/lean-case-tag-port.test.ts`）、変更は6ファイル（`omp-tools.md` のOMPのモデル指定、`statechart` のLean補助スクリプト3件と試験2件）。消えた原文はない。実行権限のあるファイルは前回と同じ8件で、`EXECUTABLES` は変えていない。
+- `orca-seats.md` は上流のSessionStart hookからだけ読まれるOrca連携の手順で、hookを登録しないこの移植では適用しない。[実行対応](../.agents/skills/poteto-mode/references/runtime.md) にそう書いた。Orca連携の設定はしていない。
+- `statechart` のLean修正（中断時に子プロセスまで止める、`toString` のような名前のケースタグの崩れ、`valueOf` のような名前のtoolchain指定の拒否）は原文のまま入る。Lean・bun依存は引き続き導入していない。追加の試験は、oxlintが読む既存の `.eslintignore` の除外範囲に入る。
 
 ### 0.9.185への更新（2026-12-11、HIRANO-631）
 
@@ -48,7 +56,7 @@ python3 scripts/check_pstack.py
 |---|---|
 | 正本とClaude | `.agents/skills/<name>/` 正本、`.claude/skills/<name>` は相対リンク（`.cursor/skills` の扱いは [スキル一覧](skills.md#配置と検査)）。dev-baseのトップレベル正本・生成コピー方式は移植しない |
 | 開発の入口 | [poteto-mode](../.agents/skills/poteto-mode/SKILL.md)。AGENTS.mdとCLAUDE.mdから接続。全工程を毎回強制しない |
-| 既存スキル | 33本のうち `tdd` だけpstack入口へ切替。旧minori入口は `tdd/references/legacy-minori-v2.md` に履歴として保持。0.9.185更新後はpstack69本と既存34本で計103本 |
+| 既存スキル | 33本のうち `tdd` だけpstack入口へ切替。旧minori入口は `tdd/references/legacy-minori-v2.md` に履歴として保持。0.9.188更新後もpstack69本と既存34本で計103本 |
 | 追跡 | 実装イシューは Linear プロジェクト minori_v2。PR・CI・レビュー・マージは GitHub で、native gh に `--repo dooochi8/minori_v2` を付ける。共有 GitHub Project #3 は実装進捗の正本にしない。読み取りだけでは起票せず、既存 Issue を自動削除しない |
 | 検証・設計・UI | 既存verify・ECC・Emil・要件v0.6を保持。明示呼び出し専用スキルの条件も維持 |
 | モデルと担当 | セッションのモデル・推論量とユーザーの指定を優先。専用plugin agentは未登録。許可された通常担当へ所有範囲を渡す |
