@@ -300,6 +300,7 @@ test("durable completion commits provider result, Usage settlement, and GET/SSE 
     run_id: accepted.run.id,
     status: "succeeded",
     organization_id: "org-completion",
+    user_id: "user-completion",
     feature_id: "mail",
     settlement_status: "settled",
     outcome: { kind: "completed", code: null },

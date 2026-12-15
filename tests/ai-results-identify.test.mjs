@@ -133,7 +133,7 @@ test("詳細から下書きの編集・共有へ進めるのは、精算済み�
 
 test("詳細の取得は include=detail を付け、更新日時と入力のない応答を受け付けない", async () => {
   const body = {
-    run_id: "run-1", organization_id: "garden-a", feature_id: "seisaku",
+    run_id: "run-1", organization_id: "garden-a", user_id: "user-a", feature_id: "seisaku",
     status: "failed", settlement_status: "not_started", outcome: null, result: null,
   };
   const calls = [];

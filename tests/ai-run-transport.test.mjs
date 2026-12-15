@@ -108,6 +108,7 @@ function publicRunBody(run, result) {
     run_id: run.id,
     status: run.status,
     organization_id: run.organizationId,
+    user_id: run.userId,
     feature_id: run.featureId,
     settlement_status: run.settlementStatus,
     outcome: run.outcome,
@@ -150,7 +151,7 @@ test("認可済みGETは永続Runの状態と確定結果を返す", async () =>
   assert.equal("runId" in body, false);
   assert.equal("settlementStatus" in body, false);
   assert.equal("userId" in body, false);
-  assert.equal("user_id" in body, false);
+  assert.equal(body.user_id, record.run.userId);
 });
 
 test("GET Runの本文はsnake_caseで、エラーはUPPER_SNAKEのcodeとrequest_idを返す", async () => {
@@ -170,6 +171,7 @@ test("GET Runの本文はsnake_caseで、エラーはUPPER_SNAKEのcodeとreques
     "run_id",
     "settlement_status",
     "status",
+    "user_id",
   ]);
   assert.equal(ok.run_id, "run-1");
   assert.equal(ok.organization_id, "org-a");

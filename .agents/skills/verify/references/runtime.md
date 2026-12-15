@@ -42,8 +42,10 @@ node scripts/verify-app.mjs seed-user --verified --garden 検証ひまわり園 
 ## Drive
 
 ```bash
-node scripts/verify-app.mjs run <シナリオ名|ファイル.mjs> [--viewport 320x640] [--as <email>]
+node scripts/verify-app.mjs run <シナリオ名|ファイル.mjs> [--viewport 320x640] [--as <email>] [--record]
 ```
+
+`--record` は Playwright の trace（`trace.zip`）と、開いたページごとの動画（`video.webm`、2枚目から `video-2.webm`）を証跡に足す。trace は https://trace.playwright.dev に落とすか `npx playwright show-trace <証跡>/trace.zip` で開く。trace と動画は入力値・Cookie・確認 Token を伏せずに含むので、合成モードの使い捨ての利用者以外で撮った証跡は共有しない。
 
 シナリオは `.agents/skills/verify/scenarios/` の ES module。既定の export は次を受け取る非同期関数で、`feature` と `screens` を名前付きで export する。
 
@@ -106,7 +108,8 @@ pnpm drive:ci   # node scripts/verify-app.mjs suite
 
 - 合成モードで起動し、`seed-user --verified --garden 検証ひまわり園 --role owner` 相当の owner を seed して、`scenarios/` の全シナリオを名前順に回す。最後に必ず cleanup する。
 - 1本でも失敗したら終了コード 1。結果の行は `シナリオ N 本: 成功 X / 失敗 Y（名前）`。
-- CI の「Drive scenarios」ジョブはこれを実行する。シナリオを足すと、CI でも自動で回る。合成モードが要らないシナリオも同じ run で回る。
+- 結果の行を出したあと、失敗したシナリオを3本まで `--record` で撮り直す。撮り直しは判定に使わず、`summary.md` に判定した実行の場所を書く。suite の開始から10分を過ぎたら撮り直しを省く。
+- CI の「Drive scenarios」ジョブはこれを実行し、成否にかかわらず証跡を artifact `drive-evidence` に残す（[docs/verification.md](../../../../docs/verification.md) の「CI の drive 証跡」）。シナリオを足すと、CI でも自動で回る。合成モードが要らないシナリオも同じ run で回る。
 
 ## 失敗したとき
 

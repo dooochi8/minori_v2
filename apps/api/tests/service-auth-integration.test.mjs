@@ -422,7 +422,7 @@ test("実CookieのAI結果GET/SSEは切断後も永続結果を返し、別本�
   assert.equal(firstBody.feature_id, "mail");
   assert.equal(firstBody.settlement_status, "settled");
   assert.equal(firstBody.runId, undefined);
-  assert.equal(firstBody.user_id, undefined);
+  assert.equal(firstBody.user_id, alice.userId);
   const stream = await fixture.call(`${path}/events`, { cookie: alice.cookie });
   assert.equal(stream.status, 200);
   const reader = stream.body.getReader();
