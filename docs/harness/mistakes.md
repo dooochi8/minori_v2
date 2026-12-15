@@ -78,6 +78,8 @@
 | 2026-12-15 | #385 | duplicated-ast-helpers | 新しい検査が scripts/source-assertions.mjs と同じ構文木の補助関数（単一ファイルのチェッカー、walk など）を写して持った（thermos のレビュー） | 記録 |
 | 2026-12-15 | #384 | ratchet-dodge | 試験の import を一括置換したとき文字列検査の readFile の読み先まで dist に変わり、source-assertions の検出から外れたのを件数減とみなして allowlist を下げた（thermos と Opus のレビュー） | 記録 |
 | 2026-12-15 | #384 | guessed-size-limit | 同意一覧の上限を応答の実際の大きさを測らずに決め、1,000 件で超える値にしていた（thermos と Opus のレビュー） | 記録 |
+| 2026-12-15 | #339 | placeholder-config-in-command | rollback の手順を、account_id がプレースホルダのままのリポジトリの config で実行する形に書いた（Opus のレビュー） | 記録 |
+| 2026-12-15 | #339 | unstaged-only-diff-check | deploy 前の確認を `git diff --stat` で書き、staged の変更と未追跡のファイルが build に入っても config だけの変更と誤認する手順だった（Codex のレビュー） | 記録 |
 
 ## 集計できていない範囲
 
