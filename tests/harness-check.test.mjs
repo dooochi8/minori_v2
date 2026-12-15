@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -14,9 +15,9 @@ const config = {
   ],
 };
 
-function project(files) {
+function project(files, projectConfig = config) {
   const root = mkdtempSync(path.join(tmpdir(), "harness-"));
-  writeFileSync(path.join(root, "harness.config.json"), JSON.stringify(config));
+  writeFileSync(path.join(root, "harness.config.json"), JSON.stringify(projectConfig));
   for (const [file, content] of Object.entries(files)) {
     mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
     writeFileSync(path.join(root, file), content);
@@ -164,37 +165,28 @@ test("--self-test は examples のないルールを失敗にする", () => {
   assert.match(output.join("\n"), /\[raw-timer\] needs examples\.bad and examples\.good/u);
 });
 
-test("リポジトリの全ルールが include を持ち、テストファイルを見るのは test-weakening と secret-literal だけ", () => {
+test("リポジトリの全ルールが include を持ち、テストファイルを見るのは test-weakening と repository 範囲のルールだけ", () => {
   const repository = JSON.parse(readFileSync(new URL("../harness.config.json", import.meta.url), "utf8"));
   const testFile = "tests/example.test.mjs";
   for (const rule of repository.rules) {
     assert.ok(Array.isArray(rule.include) && rule.include.length > 0, `${rule.id} に include がない`);
     const scansTests = rule.include.some((glob) => globToRegExp(glob).test(testFile));
-    assert.equal(scansTests, ["test-weakening", "secret-literal"].includes(rule.id), rule.id);
+    assert.equal(scansTests, rule.id === "test-weakening" || rule.scope === "repository", rule.id);
   }
 });
 
+const repository = JSON.parse(readFileSync(new URL("../harness.config.json", import.meta.url), "utf8"));
+const secretRule = repository.rules.find((rule) => rule.id === "secret-literal");
 const fakeAwsKeyId = ["AKIA", "IOSFODNN7EXAMPLE"].join("");
+const commentRule = repository.rules.find((rule) => rule.id === "code-comment");
+const secretConfig = { include: ["src/**/*.ts"], rules: [{ ...secretRule, message: "move the key to a secret store" }, { ...commentRule, include: ["src/**"] }] };
 
-function secretProject(files) {
-  const root = mkdtempSync(path.join(tmpdir(), "harness-secret-"));
-  writeFileSync(path.join(root, "harness.config.json"), JSON.stringify({
-    include: ["src/**/*.ts"],
-    rules: [
-      {
-        id: "secret-literal",
-        pattern: "\\bAKIA[0-9A-Z]{16}\\b",
-        scope: "repository",
-        redact: true,
-        include: ["src/**", "docs/**", "**/.env.example"],
-        exclude: ["**/.env"],
-        message: "move the key to a secret store",
-        examples: { bad: [`KEY=${fakeAwsKeyId}`], good: ["KEY="] },
-      },
-      { id: "raw-timer", pattern: "\\bsetTimeout\\s*\\(", include: ["src/**", "docs/**"], message: "use the scheduler", examples: { bad: ["setTimeout(run, 0);"], good: ["schedule(run);"] } },
-    ],
-  }));
-  for (const [file, content] of Object.entries(files)) {
+function gitProject(tracked, untracked = {}) {
+  const root = project({ ...tracked, ".gitignore": ".env\n.dev.vars\n" }, secretConfig);
+  symlinkSync("src", path.join(root, "linked-src"));
+  execFileSync("git", ["init", "-q"], { cwd: root });
+  execFileSync("git", ["add", "-A"], { cwd: root });
+  for (const [file, content] of Object.entries(untracked)) {
     mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
     writeFileSync(path.join(root, file), content);
   }
@@ -202,7 +194,7 @@ function secretProject(files) {
 }
 
 test("redact のルールは場所だけを出し、検出した値と行を表示しない", () => {
-  const { code, output } = check(secretProject({ "src/config.ts": `const key = "${fakeAwsKeyId}";\n` }));
+  const { code, output } = check(gitProject({ "src/config.ts": `const key = "${fakeAwsKeyId}";\n` }));
   assert.equal(code, 1);
   assert.match(output, /\[secret-literal\] src\/config\.ts: 1 found, 0 allowed/u);
   assert.match(output, /src\/config\.ts:1/u);
@@ -211,92 +203,65 @@ test("redact のルールは場所だけを出し、検出した値と行を表�
   assert.ok(!output.includes("const key"), output);
 });
 
-test("scope が repository のルールはトップレベルの include の外も見て、ほかのルールは見ない", () => {
-  const root = secretProject({
-    "docs/setup.md": `AWS_ACCESS_KEY_ID=${fakeAwsKeyId}\nsetTimeout(run, 0);\n`,
-    "apps/api/.env.example": `AWS_ACCESS_KEY_ID=${fakeAwsKeyId}\n`,
-  });
-  const { code, output } = check(root);
+test("redact のルールが当たった行は、同じ行を見つけたほかのルールの出力でも伏せる", () => {
+  const { code, output } = check(gitProject({ "src/config.ts": `// temporary ${fakeAwsKeyId}\n` }));
   assert.equal(code, 1);
-  assert.match(output, /\[secret-literal\] docs\/setup\.md/u);
-  assert.match(output, /\[secret-literal\] apps\/api\/\.env\.example/u);
-  assert.doesNotMatch(output, /raw-timer/u);
+  assert.match(output, /\[code-comment\] src\/config\.ts/u);
+  assert.ok(!output.includes(fakeAwsKeyId), output);
+  assert.ok(!output.includes("temporary"), output);
 });
 
-test("scope が repository のルールでも、自分の exclude に当たるファイルは見ない", () => {
-  assert.equal(check(secretProject({ "src/.env": `AWS_ACCESS_KEY_ID=${fakeAwsKeyId}\n` })).code, 0);
+test("Git に入っていないファイルでも、redact のルールの形をした値はほかのルールの出力で伏せる", () => {
+  const { code, output } = check(gitProject({}, { "src/draft.ts": `// temporary ${fakeAwsKeyId}\n` }));
+  assert.equal(code, 1);
+  assert.match(output, /\[code-comment\] src\/draft\.ts/u);
+  assert.doesNotMatch(output, /\[secret-literal\]/u);
+  assert.ok(!output.includes(fakeAwsKeyId), output);
+});
+
+test("scope が repository のルールは Git が追跡する全ファイルを見て、Git に入らないファイルと追跡したリンクは見ない", () => {
+  const value = `KEY=${fakeAwsKeyId}\n`;
+  const root = gitProject(
+    { ".env.example": value, "docs/setup.md": value, "infra/deploy.yml": value, "packages/db/drizzle/0001_seed.sql": value, "tests/a.test.mjs": value },
+    { ".env": value, "apps/api/.dev.vars": value, "notes/draft.md": value },
+  );
+  const { output } = check(root);
+  const reported = [...output.matchAll(/\[secret-literal\] (\S+):/gu)].map((match) => match[1]).toSorted();
+  assert.deepEqual(reported, [".env.example", "docs/setup.md", "infra/deploy.yml", "packages/db/drizzle/0001_seed.sql", "tests/a.test.mjs"]);
 });
 
 test("redact のルールは baseline にも値と行を記録しない", () => {
-  const root = secretProject({ "src/config.ts": `const key = "${fakeAwsKeyId}";\n` });
+  const root = gitProject({ "src/config.ts": `const key = "${fakeAwsKeyId}"; // ${fakeAwsKeyId}\n` });
   assert.equal(check(root, "--init").code, 0);
   const recorded = readFileSync(path.join(root, "harness-baseline.json"), "utf8");
   assert.ok(!recorded.includes(fakeAwsKeyId), recorded);
-  assert.deepEqual(JSON.parse(recorded)["secret-literal"], { "src/config.ts": 1 });
+  assert.deepEqual(JSON.parse(recorded)["secret-literal"], { "src/config.ts": 2 });
+  assert.deepEqual(JSON.parse(recorded)["code-comment"], { "src/config.ts": { "（値は表示しない）": 1 } });
 });
 
 test("--self-test は redact のルールの例を番号で示し、値を表示しない", () => {
-  const root = mkdtempSync(path.join(tmpdir(), "harness-secret-self-"));
-  writeFileSync(path.join(root, "harness.config.json"), JSON.stringify({
-    include: ["src/**"],
-    rules: [{ id: "secret-literal", pattern: "\\bAKIA[0-9A-Z]{16}\\b", redact: true, include: ["src/**"], message: "m", examples: { bad: [`KEY=${fakeAwsKeyId.toLowerCase()}`], good: [`KEY=${fakeAwsKeyId}`] } }],
-  }));
+  const rule = { ...secretRule, examples: { bad: [`KEY=${fakeAwsKeyId.toLowerCase()}`], good: [`KEY=${fakeAwsKeyId}`] } };
   const output = [];
-  assert.equal(run(["--root", root, "--self-test"], (line) => output.push(line)), 1);
+  assert.equal(run(["--root", project({}, { include: ["src/**"], rules: [rule] }), "--self-test"], (line) => output.push(line)), 1);
   const text = output.join("\n");
-  assert.match(text, /\[secret-literal\] misses bad example #1/u);
-  assert.match(text, /\[secret-literal\] flags good example #1/u);
+  assert.match(text, /\[secret-literal\] misses bad example: #1/u);
+  assert.match(text, /\[secret-literal\] flags good example: #1/u);
   assert.ok(!text.toLowerCase().includes(fakeAwsKeyId.toLowerCase()), text);
 });
 
-test("--self-test は知らない scope を失敗にする", () => {
-  const root = mkdtempSync(path.join(tmpdir(), "harness-scope-"));
-  writeFileSync(path.join(root, "harness.config.json"), JSON.stringify({
-    include: ["src/**"],
-    rules: [{ id: "raw-timer", pattern: "\\bsetTimeout\\s*\\(", scope: "repo", include: ["src/**"], message: "m", examples: { bad: ["setTimeout(run, 0);"], good: ["schedule(run);"] } }],
-  }));
-  const output = [];
-  assert.equal(run(["--root", root, "--self-test"], (line) => output.push(line)), 1);
-  assert.match(output.join("\n"), /\[raw-timer\] scope must be "repository" or absent/u);
-});
-
-test("secret-literal は設定・文書・試験・.env.example を見て、Git に入らない .env と .dev.vars は見ない", () => {
-  const repository = JSON.parse(readFileSync(new URL("../harness.config.json", import.meta.url), "utf8"));
-  const rule = repository.rules.find((candidate) => candidate.id === "secret-literal");
-  assert.equal(rule.scope, "repository");
-  assert.equal(rule.redact, true);
-  const scans = (file) => rule.include.some((glob) => globToRegExp(glob).test(file)) && !(rule.exclude ?? []).some((glob) => globToRegExp(glob).test(file));
-  for (const file of ["apps/api/src/index.ts", "apps/api/wrangler.jsonc", "apps/api/.dev.vars.example", "apps/client/fixtures/run.json", "docs/development.md", "tests/a.test.mjs", "scripts/drive.mjs", ".github/workflows/ci.yml", "package.json", "apps/ios/ios/App/App/Info.plist"]) {
-    assert.ok(scans(file), file);
-  }
-  for (const file of ["apps/api/.dev.vars", ".env", "apps/api/.env", ".artifacts/verify-app/summary.md", "docs/screens/home.png", "apps/ios/ios/App/App/public/assets/index.js"]) {
-    assert.ok(!scans(file), file);
-  }
-});
-
-test("secret-literal は代表的な鍵の形を捕まえ、試験用のダミーや鍵名だけの行を通す", () => {
-  const repository = JSON.parse(readFileSync(new URL("../harness.config.json", import.meta.url), "utf8"));
-  const pattern = new RegExp(repository.rules.find((rule) => rule.id === "secret-literal").pattern, "u");
-  const caught = [
-    ["sk-proj-", "Ab12Cd34Ef56Gh78Ij90Kl12"].join(""),
-    ["sk-ant-api03-", "Xy98Wv76Ut54Sr32Qp10"].join(""),
-    fakeAwsKeyId,
-    ["ASIA", "Y34FZKBOKMUTVV7A"].join(""),
-    ["-----BEGIN ", "RSA PRIVATE KEY-----"].join(""),
-    ["-----BEGIN ", "OPENSSH PRIVATE KEY-----"].join(""),
-    ["-----BEGIN ", "PRIVATE KEY-----"].join(""),
-    ["Authorization: Bearer ", "abc123def456ghi789jkl0"].join(""),
+test("設定の scope・redact が不正なら、どのモードでも走らせずに失敗する", () => {
+  const timer = { id: "raw-timer", pattern: "\\bsetTimeout\\s*\\(", include: ["src/**"], message: "m", examples: { bad: ["setTimeout(run, 0);"], good: ["schedule(run);"] } };
+  const cases = [
+    [{ ...timer, scope: "repo" }, /\[raw-timer\] scope must be "repository" or absent/u],
+    [{ ...timer, redact: "false" }, /\[raw-timer\] redact must be true, false or absent/u],
+    [{ ...timer, redact: true, baseline: "text" }, /\[raw-timer\] redact cannot be combined with "baseline": "text"/u],
   ];
-  for (const line of caught) assert.ok(pattern.test(line), `pattern misses example ${caught.indexOf(line) + 1}`);
-  for (const line of [
-    "OPENAI_API_KEY=",
-    "AWS_ACCESS_KEY_ID=",
-    "headers.set(\"Authorization\", `Bearer ${token}`);",
-    "headers: { authorization: \"Bearer test-token\" }",
-    "const className = \"sk-loading-skeleton-placeholder-row\";",
-    "-----BEGIN PUBLIC KEY-----",
-    "const id = \"AKIA\";",
-  ]) {
-    assert.ok(!pattern.test(line), line);
+  for (const [rule, message] of cases) {
+    const root = project({ "src/a.ts": "setTimeout(run, 0);\n" }, { include: ["src/**"], rules: [rule] });
+    for (const flags of [[], ["--self-test"], ["--init"]]) {
+      const { code, output } = check(root, ...flags);
+      assert.equal(code, 1, flags.join(" "));
+      assert.match(output, message);
+    }
   }
 });
