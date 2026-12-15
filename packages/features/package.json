@@ -16,5 +16,8 @@
       "default": "./dist/offline/index.js"
     }
   },
-  "types": "./dist/offline/index.d.ts"
+  "types": "./dist/offline/index.d.ts",
+  "dependencies": {
+    "@minori/contracts": "workspace:*"
+  }
 }

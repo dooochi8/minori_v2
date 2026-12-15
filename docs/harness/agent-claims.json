@@ -380,6 +380,8 @@
         "harness:raw-web-storage",
         "harness:raw-clock",
         "harness:raw-fetch",
+        "harness:duplicate-is-record",
+        "harness:raw-use-blocker",
         "harness:lint-suppression",
         "harness:type-escape",
         "tests/workspace-boundaries.test.mjs#current workspace keeps client-safe packages away from server packages"

@@ -259,6 +259,72 @@
       }
     },
     {
+      "id": "duplicate-is-record",
+      "pattern": "\\b(?:function(?:\\s*\\*\\s*|\\s+)|(?:const|let|var)\\s+)isRecord\\b",
+      "scope": "repository",
+      "include": [
+        "**/*.ts",
+        "**/*.tsx",
+        "**/*.mts",
+        "**/*.cts",
+        "**/*.js",
+        "**/*.jsx",
+        "**/*.mjs",
+        "**/*.cjs"
+      ],
+      "allow": [
+        "packages/contracts/src/record.ts",
+        ".agents/**",
+        "tests/harness-check.test.mjs"
+      ],
+      "message": "isRecord を定義し直さない。packages/contracts/src/record.ts の isRecord を import { isRecord } from \"@minori/contracts\" で使う。contracts に依存していないパッケージは package.json の dependencies に \"@minori/contracts\": \"workspace:*\" を、tsconfig.json の references に ../contracts（packages 配下の場合）を足す。配列も通す・Readonly でない形など判定が違うものは、isRecord ではなく違いを表す名前にする。照合は1行ごとで、Git に入る・入りうるコードのファイル（.ts・.tsx・.js・.mjs など）すべてを見る。.agents/ のスキル付属スクリプトは対象外。",
+      "examples": {
+        "bad": [
+          "function isRecord(value: unknown): value is Record<string, unknown> {",
+          "export function isRecord(value) {",
+          "const isRecord = (value: unknown): value is Record<string, unknown> =>",
+          "export const isRecord = (v: unknown) => typeof v === \"object\";",
+          "let isRecord = guard;",
+          "function* isRecord() {}"
+        ],
+        "good": [
+          "import { isRecord } from \"@minori/contracts\";",
+          "if (!isRecord(value) || typeof value.expiresAtMs !== \"number\") return false;",
+          "export { isRecord } from \"./record.js\";",
+          "function isRecordLike(value: unknown): value is object {",
+          "const isRecordList = values.every(isRecord);"
+        ]
+      }
+    },
+    {
+      "id": "raw-use-blocker",
+      "pattern": "(?<![\\w$])(?:unstable_)?useBlocker\\b",
+      "include": [
+        "apps/client/app/**/*.ts",
+        "apps/client/app/**/*.tsx"
+      ],
+      "allow": [
+        "apps/client/app/compose-leave-guard.tsx",
+        "apps/client/app/mail-compose/navigation-guard.tsx"
+      ],
+      "message": "画面で react-router の useBlocker を直接使って離脱ガードを作らない。入力のある作成画面は apps/client/app/compose-leave-guard.tsx の useComposeLeaveGuard と ComposeLeaveDialog を使う（園の切り替えの確認、beforeunload、ダイアログの文言がそろう）。useComposeLeaveGuard で表せない遷移の条件があるときは、新しい useBlocker を書かずに useComposeLeaveGuard の引数を増やす。メール作成の useMailNavigationGuard（mail-compose/navigation-guard.tsx）は、生成中の操作待ちや下書きの保存待ちで止める独自の条件があるため例外として許可している。",
+      "examples": {
+        "bad": [
+          "import { useBlocker } from \"react-router\";",
+          "import { useBlocker, type BlockerFunction } from \"react-router\";",
+          "const blocker = useBlocker(shouldBlock);",
+          "import { unstable_useBlocker as useLeaveBlocker } from \"react-router\";",
+          "const blocker = Router.useBlocker(shouldBlock);"
+        ],
+        "good": [
+          "const guard = useComposeLeaveGuard({ hasInput, selectedGardenId, onSelectGarden, discardsInput });",
+          "const navigation = useMailNavigationGuard({ hasUnsavedWork, selectedGardenId, onSelectGarden });",
+          "import { useNavigate, type BlockerFunction } from \"react-router\";",
+          "const blocker = useBlockerState();"
+        ]
+      }
+    },
+    {
       "id": "explicit-any",
       "pattern": "(:\\s*any\\b|\\bas\\s+any\\b|<\\s*any\\b|\\bany\\s*\\[\\]|[|&,=]\\s*any\\b(?!\\s*[:=(]))",
       "include": [
