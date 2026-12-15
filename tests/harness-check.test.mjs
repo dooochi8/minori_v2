@@ -317,3 +317,33 @@ test("ルールの設定の形が違えば、走らせずに失敗する", () =>
 test("改行を含むファイル名も glob に当たる", () => {
   assert.ok(globToRegExp("**").test("docs/a\nb.md"));
 });
+
+test("危険APIのルールは platform の外で使うと失敗し、platform の中と別名は通す", () => {
+  const ids = ["raw-random", "api-process-env", "raw-inner-html", "raw-web-storage"];
+  const rules = ids.map((id) => repository.rules.find((rule) => rule.id === id));
+  assert.deepEqual(rules.map((rule) => rule?.id), ids);
+  const files = {
+    "apps/client/app/token.ts": "export const token = Math.random();\n",
+    "packages/contracts/src/pick.ts": "export const pick = Math.random ();\n",
+    "apps/api/src/config.ts": "export const origin = process.env.ORIGIN;\n",
+    "apps/client/app/note.tsx": "export const Note = () => <div dangerouslySetInnerHTML={{ __html: html }} />;\n",
+    "apps/client/app/banner.ts": "banner.innerHTML = html;\nbanner.insertAdjacentHTML(\"beforeend\", html);\n",
+    "apps/client/app/draft.ts": "window.localStorage.setItem(key, value);\nsessionStorage.getItem(key);\n",
+    "apps/client/app/platform/web-storage.ts": "export const store = window.sessionStorage;\nexport const seed = Math.random();\n",
+    "apps/client/app/platform/script.tsx": "export const Script = () => <script dangerouslySetInnerHTML={{ __html: source }} />;\n",
+    "apps/api/src/platform/env.ts": "export const origin = process.env.ORIGIN;\n",
+    "apps/client/app/safe.ts": "const same = banner.innerHTML === html;\nconst id = crypto.randomUUID();\nconst storage: Pick<Storage, \"getItem\"> = webStorage(\"session\");\nconst env = c.env.ORIGIN;\n",
+    "apps/client/app/draft.test.ts": "sessionStorage.getItem(key);\n",
+  };
+  const { code, output } = check(project(files, { include: ["apps/*/app/**/*.ts", "apps/*/app/**/*.tsx", "apps/*/src/**/*.ts", "packages/*/src/**/*.ts"], exclude: ["**/*.test.ts"], rules }));
+  assert.equal(code, 1);
+  const reported = [...output.matchAll(/\[([a-z-]+)\] (\S+): (\d+) found/gu)].map(([, id, file, count]) => `${id} ${file} ${count}`).toSorted();
+  assert.deepEqual(reported, [
+    "api-process-env apps/api/src/config.ts 1",
+    "raw-inner-html apps/client/app/banner.ts 2",
+    "raw-inner-html apps/client/app/note.tsx 1",
+    "raw-random apps/client/app/token.ts 1",
+    "raw-random packages/contracts/src/pick.ts 1",
+    "raw-web-storage apps/client/app/draft.ts 2",
+  ]);
+});

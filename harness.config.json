@@ -67,6 +67,109 @@
       }
     },
     {
+      "id": "raw-random",
+      "pattern": "\\bMath\\.random\\s*\\(",
+      "include": [
+        "apps/*/app/**/*.ts",
+        "apps/*/app/**/*.tsx",
+        "apps/*/src/**/*.ts",
+        "apps/*/src/**/*.tsx",
+        "packages/*/src/**/*.ts",
+        "packages/*/src/**/*.tsx"
+      ],
+      "allow": [
+        "apps/client/app/platform/**",
+        "apps/api/src/platform/**"
+      ],
+      "message": "Math.random() を直接使わない。識別子は crypto.randomUUID()、秘密の値は crypto.getRandomValues() を使う。試験で値を決めたい乱数が仕様なら、apps/client/app/platform/ または apps/api/src/platform/ に名前付きの乱数源を作り、呼び出し側へ注入してテストする。",
+      "examples": {
+        "bad": [
+          "const id = Math.random().toString(36);",
+          "const delay = base * Math.random ();"
+        ],
+        "good": [
+          "const id = crypto.randomUUID();",
+          "const delay = base * random.next();"
+        ]
+      }
+    },
+    {
+      "id": "api-process-env",
+      "pattern": "\\bprocess\\.env\\b",
+      "include": [
+        "apps/api/src/**/*.ts",
+        "apps/api/src/**/*.tsx"
+      ],
+      "allow": [
+        "apps/api/src/platform/**"
+      ],
+      "message": "API で process.env を直接読まない。Workers の設定は env バインディング（CloudflareBindings）で受け取り、入口で解析して型の付いた値を渡す。実行環境の差を吸収する読み取りが本当に必要なら apps/api/src/platform/ に名前付きの関数を作り、テストする。",
+      "examples": {
+        "bad": [
+          "const origin = process.env.APP_ORIGIN;",
+          "if (process.env[\"NODE_ENV\"] === \"test\") {"
+        ],
+        "good": [
+          "const origin = env.APP_ORIGIN;",
+          "const config = parseConfig(c.env);"
+        ]
+      }
+    },
+    {
+      "id": "raw-inner-html",
+      "pattern": "(\\bdangerouslySetInnerHTML\\b|\\.(inner|outer)HTML\\s*\\+?=(?!=)|\\binsertAdjacentHTML\\s*\\()",
+      "include": [
+        "apps/*/app/**/*.ts",
+        "apps/*/app/**/*.tsx",
+        "apps/*/src/**/*.ts",
+        "apps/*/src/**/*.tsx",
+        "packages/*/src/**/*.ts",
+        "packages/*/src/**/*.tsx"
+      ],
+      "allow": [
+        "apps/client/app/platform/**"
+      ],
+      "message": "HTML の文字列を DOM に直接入れない。表示する内容は JSX の子要素として渡し、React にエスケープさせる。描画前に走らせるスクリプトのように文字列が仕様なら、apps/client/app/platform/ の名前付きコンポーネント（例: StoredDatasetScript）で中身を固定し、テストする。",
+      "examples": {
+        "bad": [
+          "<div dangerouslySetInnerHTML={{ __html: html }} />",
+          "banner.innerHTML = html;",
+          "list.insertAdjacentHTML(\"beforeend\", item);"
+        ],
+        "good": [
+          "<div>{text}</div>",
+          "const same = banner.innerHTML === html;",
+          "<StoredDatasetScript {...THEME_DATASET_SCRIPT} />"
+        ]
+      }
+    },
+    {
+      "id": "raw-web-storage",
+      "pattern": "\\b(localStorage|sessionStorage)\\b",
+      "include": [
+        "apps/*/app/**/*.ts",
+        "apps/*/app/**/*.tsx",
+        "apps/*/src/**/*.ts",
+        "apps/*/src/**/*.tsx",
+        "packages/*/src/**/*.ts",
+        "packages/*/src/**/*.tsx"
+      ],
+      "allow": [
+        "apps/client/app/platform/**"
+      ],
+      "message": "localStorage・sessionStorage を直接触らない。apps/client/app/platform/web-storage.ts の webStorage(\"local\" | \"session\") で取り出し、保存の失敗（SecurityError、容量超過）を呼び出し側で扱う。取り出す関数は注入できる形（例: createThemeStore(() => webStorage(\"local\"))）にして、試験で差し替える。",
+      "examples": {
+        "bad": [
+          "window.localStorage.setItem(key, value);",
+          "sessionStorage.getItem(receiptKey);"
+        ],
+        "good": [
+          "webStorage(\"session\").getItem(receiptKey);",
+          "type Store = Pick<Storage, \"getItem\" | \"setItem\">;"
+        ]
+      }
+    },
+    {
       "id": "explicit-any",
       "pattern": "(:\\s*any\\b|\\bas\\s+any\\b|<\\s*any\\b|\\bany\\s*\\[\\]|[|&,=]\\s*any\\b(?!\\s*[:=(]))",
       "include": [

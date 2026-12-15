@@ -1,3 +1,5 @@
+import { webStorage } from "../platform/web-storage.js";
+
 type LeaveSaveScope = {
   readonly userId: string;
   readonly organizationId: string;
@@ -16,7 +18,7 @@ function noticeStorage(storage?: LeaveSaveStorage): LeaveSaveStorage | null {
   if (storage) return storage;
   try {
     if (typeof window === "undefined") return null;
-    return window.sessionStorage;
+    return webStorage("session");
   } catch {
     return null;
   }

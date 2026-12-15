@@ -374,6 +374,10 @@
       "enforcedBy": [
         "harness:raw-effect",
         "harness:raw-timer",
+        "harness:raw-random",
+        "harness:api-process-env",
+        "harness:raw-inner-html",
+        "harness:raw-web-storage",
         "harness:lint-suppression",
         "harness:type-escape",
         "tests/workspace-boundaries.test.mjs#current workspace keeps client-safe packages away from server packages"

@@ -8,6 +8,7 @@ import {
   type Core6FeatureId,
 } from "@minori/contracts";
 import { readBoundedJson } from "./bounded-json.js";
+import type { StoredDatasetScriptOptions } from "./platform/stored-dataset-script.js";
 
 export type SessionState =
   | { kind: "restoring" }
@@ -350,7 +351,9 @@ export const AI_APPS = CORE6_FEATURES.map((feature) => {
   };
 });
 
-export type ThemePreference = "light" | "dark" | "system";
+export const THEME_PREFERENCES = ["light", "dark", "system"] as const;
+
+export type ThemePreference = (typeof THEME_PREFERENCES)[number];
 
 export const THEME_STORAGE_KEY = "minori:theme";
 
@@ -385,10 +388,12 @@ export function writeThemePreference(
   }
 }
 
-export function themeBeforeScriptsSource(): string {
-  const allowed = JSON.stringify(["light", "dark", "system"] satisfies ThemePreference[]);
-  return `try{var t=window.localStorage.getItem(${JSON.stringify(THEME_STORAGE_KEY)});document.documentElement.dataset.theme=${allowed}.indexOf(t)<0?"system":t}catch(e){document.documentElement.dataset.theme="system"}`;
-}
+export const THEME_DATASET_SCRIPT = {
+  storageKey: THEME_STORAGE_KEY,
+  datasetKey: "theme",
+  allowed: THEME_PREFERENCES,
+  fallback: "system",
+} as const satisfies StoredDatasetScriptOptions;
 
 export type ThemeStore = {
   readonly get: () => ThemePreference;

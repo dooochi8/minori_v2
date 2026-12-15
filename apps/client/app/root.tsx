@@ -8,8 +8,9 @@ import {
 } from "react-router";
 
 import { useThemePreference } from "./app-shell-hooks";
-import { themeBeforeScriptsSource } from "./app-shell-model";
+import { THEME_DATASET_SCRIPT } from "./app-shell-model";
 import { LaunchIntroBoundary } from "./launch-intro/launch-intro-boundary";
+import { StoredDatasetScript } from "./platform/stored-dataset-script";
 import { RenderErrorScreen } from "./render-error";
 import "./styles.css";
 
@@ -21,7 +22,7 @@ export function Layout({ children }: { children: ReactNode }) {
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-        <script dangerouslySetInnerHTML={{ __html: themeBeforeScriptsSource() }} />
+        <StoredDatasetScript {...THEME_DATASET_SCRIPT} />
         <Meta />
         <Links />
       </head>

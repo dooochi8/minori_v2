@@ -1,3 +1,5 @@
+import { webStorage } from "./platform/web-storage.js";
+
 export const GARDEN_SELECTION_KEY = "minori.garden-selection.v1";
 const MAX_BYTES = 2048;
 
@@ -24,7 +26,7 @@ function parse(raw: string | null): Selection | null {
 }
 
 export function createGardenSelectionStore(access: StorageAccessor = () =>
-  typeof window === "undefined" ? null : window.sessionStorage,
+  typeof window === "undefined" ? null : webStorage("session"),
 ) {
   let memory: Selection | null = null;
   let activeUserId: string | undefined;
