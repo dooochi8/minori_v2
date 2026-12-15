@@ -1,4 +1,5 @@
 import { isRecord } from "@minori/contracts";
+
 import { readBoundedJson } from "../bounded-json.js";
 
 export const ACCEPT_RESPONSE_MAX_BYTES = 16 * 1024;

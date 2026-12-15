@@ -1,4 +1,5 @@
 import { isRecord } from "@minori/contracts";
+
 import {
   createJstMonthlyPeriod,
   JST_TIME_ZONE,
