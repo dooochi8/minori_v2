@@ -133,6 +133,7 @@
 | 2026-12-15 | HIRANO-701 | guard-misses-equivalent-forms | 時計のルールが、new を付けない Date()、Date?.now、Date. now、new globalThis.Date()、型注釈つきの分割代入を見逃した（thermos と Opus のレビュー）。ルールに足し、悪例の試験を加えた | ルール化 HIRANO-701 |
 | 2026-12-15 | HIRANO-701 | claims-map-missing-rule | 新しい harness のルールを agent-claims.json の検査先の表に載せなかった（thermos と Opus のレビュー）。deterministic-constraints に足した | 記録 |
 | 2026-12-15 | HIRANO-701 | overgeneral-test-guidance | 文書とルールのメッセージに「試験は既存の注入口で時刻を固定する」と書いたが、注入口のない呼び出しが残っていた（thermos のレビュー）。注入口がなければ t.mock.timers を使うと書き直した | 一回限り |
+| 2026-12-15 | HIRANO-718 | untested-branch | providerCost の判定で、合計照合の native 側・行が null・空白の ID・桁あふれ・余分なキーを許す側の試験がなく、壊れ方ごとの名前もなかった（thermos と Opus のレビュー）。名前つきの表にして足し、native 側の照合を外すと落ちることを確かめた | ルール化待ち HIRANO-717 |
 | 2026-12-15 | #405 | docs-contradicts-check | 受け入れ手順書の「計画の選び方」の表がスクリプトの規則を写していて、検証ドライバの範囲とレシピの README の扱いがすでに食い違っていた（thermos と Opus のレビュー） | 文章のみ: 表を消して規則の正本をスクリプトと試験に置いた。手順書と実装の写しの有無は機械で判定できない |
 | 2026-12-15 | #405 | untested-branch | 検証ドライバだけを変えると計画が「一括で回す」と「なし」を続けて出した。描画のその分岐に試験がなかった（thermos と Opus のレビュー） | ルール化待ち HIRANO-717 |
 | 2026-12-15 | #405 | forked-module-resolution | import の解決を feature-map と別に書き、`.js` 付きの指定の扱いが2か所で食い違った。feature-map 側は `.js` 付きの部品を拾えていなかった（thermos のレビュー） | 記録 |
