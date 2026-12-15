@@ -1,18 +1,20 @@
 import assert from "node:assert/strict";
 import { register } from "node:module";
-import { readFile } from "node:fs/promises";
 import { Worker } from "node:worker_threads";
 import test from "node:test";
 
 import { installMinDom } from "./helpers/min-dom.mjs";
 
 register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
+register(new URL("./helpers/ignore-css.mjs", import.meta.url));
 const window = installMinDom();
 const { act, createElement } = await import("../apps/client/node_modules/react/index.js");
 const { createRoot } = await import("../apps/client/node_modules/react-dom/client.js");
 const { useGardens } = await import("../apps/client/dist/types/app/garden-hooks.js");
 const { useMailGardenChoice } = await import("../apps/client/dist/types/app/mail-compose/garden-choice.js");
 const { GARDEN_SELECTION_KEY, gardenSelection } = await import("../apps/client/dist/types/app/garden-selection.js");
+const { default: Mail } = await import("../apps/client/dist/types/app/routes/mail.js");
+const { renderRoute } = await import("./helpers/route-render.mjs");
 
 const USER = "user-1";
 const MAIL_LOCATION = Object.freeze({
@@ -84,10 +86,21 @@ function reloadSelected(storage, ids) {
   });
 }
 
-test("mailのrouteは表示園の選択要求で確定する", async () => {
-  const route = await readFile(new URL("../apps/client/app/routes/mail.tsx", import.meta.url), "utf8");
-  assert.match(route, /useMailGardenChoice\(gardens, searchParams, location\)/u);
-  assert.doesNotMatch(route, /gardens\.choose/u);
+test("mailの画面はURLの表示園を出し、内部の園を選び直すと保存してURLの園指定を外す", async () => {
+  gardenSelection.clear(USER);
+  window.sessionStorage.clear();
+  const view = await renderRoute(Mail, "/ai/mail?runId=run-1&organizationId=garden-b", organizations(["garden-a", "garden-b"]));
+  try {
+    assert.equal(view.shownGarden(), "garden-b");
+    assert.equal(storedGardenId(), null);
+    await view.chooseGarden("garden-a");
+    assert.equal(view.search(), "");
+    assert.equal(storedGardenId(), "garden-a");
+  } finally {
+    view.unmount();
+  }
+  const reloaded = await reloadSelected(window.sessionStorage.getItem(GARDEN_SELECTION_KEY), ["garden-b", "garden-a"]);
+  assert.equal(reloaded.selectedGardenId, "garden-a");
 });
 
 test("園Bを選んでreloadするとBのまま", async () => {

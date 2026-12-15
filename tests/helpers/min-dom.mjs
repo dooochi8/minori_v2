@@ -82,6 +82,22 @@ class NodeBase {
     }
     return false;
   }
+
+  dispatchEvent(event) {
+    event.target ??= this;
+    for (let node = this; node !== null; node = node.parentNode) {
+      for (const listener of [...(node.listeners.get(event.type) ?? [])]) listener.call(node, event);
+    }
+    return !event.defaultPrevented;
+  }
+}
+
+function descendants(node, tagName, found = []) {
+  for (const child of node.childNodes) {
+    if (child.tagName === tagName) found.push(child);
+    descendants(child, tagName, found);
+  }
+  return found;
 }
 
 class Element extends NodeBase {
@@ -108,6 +124,10 @@ class Element extends NodeBase {
 
   hasAttribute(name) {
     return this.attributes.has(name);
+  }
+
+  get options() {
+    return descendants(this, "OPTION");
   }
 
   focus() {}
