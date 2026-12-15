@@ -168,6 +168,7 @@
 | 2026-12-15 | #412 | floating-rejection | 同時実行の drive が Promise.all を await しないまま待ちを回し、途中の reject が unhandledRejection になって seed と反例が出なかった（thermos のバグ担当と Opus のレビュー）。Promise.allSettled で集めて最後に投げ直し、例外の単体試験を足した | 記録 |
 | 2026-12-15 | #412 | hang-without-timeout | 同時実行の「全員が待ちに着いた」判定が、1リクエストが D1 を同時に2つ呼ぶと永久に成り立たず、timeout もないので止まり続けうる（thermos 2本と Opus のレビュー）。同じリクエストの2つ目の待ちを例外にし、test に timeout を付け、単体試験を足した | 記録 |
 | 2026-12-15 | #412 | untested-branch | 同時実行の受け入れが最初のリンクだけを使い、再送後の最新リンクでの受け入れと競合の経路を試していなかった（Opus のレビュー）。最新リンクでの受け入れを操作に足した | ルール化待ち HIRANO-717 |
+| 2026-12-16 | #413 | wait-matches-busy-state | drive シナリオ home-favorites が、並べ替えの完了を、保存中にも同じ値になる `aria-disabled="true"` で待ち、PUT の途中で次の Enter を押してアプリに無視され、失敗の知らせを待って時間切れになった（main の CI）。並べ替えと保存の両方が済んだときだけ成り立つ状態を待つ形にし、PUT を遅らせて修正前に失敗・修正後に通過を確認した | 記録 |
 
 ## 集計できていない範囲
 

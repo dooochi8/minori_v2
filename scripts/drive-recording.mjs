@@ -3,7 +3,8 @@ import path from "node:path";
 
 export const TRACE_FILE = "trace.zip";
 export const RETAKE_LIMIT = 3;
-export const RETAKE_DEADLINE_MS = 10 * 60 * 1000;
+export const RETAKE_BUDGET_MS = 12 * 60 * 1000;
+export const RECORDING_OVERHEAD = 1.25;
 
 export function videoFile(index) {
   return index === 0 ? "video.webm" : `video-${index + 1}.webm`;
@@ -53,11 +54,16 @@ export function scenariosToRetake(results, limit = RETAKE_LIMIT) {
   return results.filter((result) => result.status !== "passed").slice(0, limit);
 }
 
-export async function retakeFailures(results, { retake, startedAt, now = Date.now, deadlineMs = RETAKE_DEADLINE_MS, log = console.log, limit = RETAKE_LIMIT }) {
+export function retakeEstimateMs(failed) {
+  return Math.ceil(failed.durationMs * RECORDING_OVERHEAD);
+}
+
+export async function retakeFailures(results, { retake, startedAt, now = Date.now, budgetMs = RETAKE_BUDGET_MS, log = console.log, limit = RETAKE_LIMIT }) {
   const retaken = [];
   for (const failed of scenariosToRetake(results, limit)) {
-    if (now() - startedAt > deadlineMs) {
-      log(`撮り直しを省く: ${failed.name}（suite の開始から ${Math.round(deadlineMs / 60000)} 分を過ぎた）`);
+    const estimateMs = retakeEstimateMs(failed);
+    if (now() - startedAt + estimateMs > budgetMs) {
+      log(`撮り直しを省く: ${failed.name}（目安 ${Math.ceil(estimateMs / 1000)} 秒の撮り直しが、suite の開始から ${Math.round(budgetMs / 1000)} 秒の枠に収まらない）`);
       continue;
     }
     log(`撮り直し: ${failed.name}（trace と動画つき。結果は判定に使わない）`);

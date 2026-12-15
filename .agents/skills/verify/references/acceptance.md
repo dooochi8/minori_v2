@@ -40,7 +40,7 @@ node scripts/acceptance-plan.mjs --head <対象コミット> --base <上の表�
 
 `scripts/acceptance-plan.mjs` は、起点との merge-base から対象コミットまでの変更ファイルを、対象コミットの[機能マップ](../../../../docs/harness/feature-map.md)の画面と、client・シナリオ・検証ドライバの import のつながりで対応づけ、手元で回すシナリオとそのコマンド、受け入れ条件の判定表の枠を出す。選んだ理由は表の「選んだ理由」列と、一括にした理由の文に出る。差分が空なら止まるので、表の `--base` を見直す。見る範囲は次の4つで全部とする。
 
-1. **CI**：対象コミットの check run `CI result` が成功している。`pnpm verify` 相当の検査と、Drive scenarios ジョブの全シナリオを含む。読み方は `gh api 'repos/dooochi8/minori_v2/commits/<sha>/check-runs?check_name=CI%20result' --jq '.check_runs | sort_by(.started_at) | last | .status, .conclusion, .html_url'`（再実行で複数あるときは最後に始まったものを使う）。`status` が `completed` でなければ、10分おきに読み直して最大30分待つ。
+1. **CI**：対象コミットの check run `CI result` が成功している。`pnpm verify` 相当の検査と、Drive scenarios (1〜2/2) ジョブの全シナリオを含む。読み方は `gh api 'repos/dooochi8/minori_v2/commits/<sha>/check-runs?check_name=CI%20result' --jq '.check_runs | sort_by(.started_at) | last | .status, .conclusion, .html_url'`（再実行で複数あるときは最後に始まったものを使う）。`status` が `completed` でなければ、10分おきに読み直して最大30分待つ。
 2. **手元のシナリオ**：計画が出したコマンドを対象コミットの作業ツリーで実行し、各 `summary.md` とスクリーンショットを読む。
 3. **条件が名指しするもの**：条件の行がシナリオ名や画面を名指ししていれば、計画になくても回す。
 4. **条件ごとの根拠**：判定表の各行に、根拠を1つ以上書く。根拠は、上の CI の結果、シナリオの step（`<シナリオ> の step N「…」`）、一時シナリオの証跡のどれか。一時シナリオはリポジトリの外に置き、コミットしない。コードの形や PR 本文の記載を問う条件だけは、対象コミットの差分（`git show --stat <sha>` など）や PR 本文の該当行を根拠にしてよい。
