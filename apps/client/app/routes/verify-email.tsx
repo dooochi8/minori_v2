@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useSearchParams } from "react-router";
 import { PhraseText } from "../phrase-text";
 import { readBoundedJson } from "../bounded-json.js";
+import { postAuth } from "../platform/api-client.js";
 
 const VERIFICATION_RESPONSE_LIMITS = {
   maxBytes: 32 * 1024,
@@ -40,12 +41,7 @@ export default function VerifyEmail() {
     if (!hasLink || state.kind === "submitting") return;
     setState({ kind: "submitting" });
     try {
-      const response = await fetch("/api/auth/verify-email", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ token, returnTo }),
-      });
+      const response = await postAuth("verify-email", { token, returnTo });
       const body = await readBoundedJson(response, VERIFICATION_RESPONSE_LIMITS);
       if (!response.ok || !isEmailVerificationResponse(body)) {
         setState({

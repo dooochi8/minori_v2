@@ -220,6 +220,45 @@
       }
     },
     {
+      "id": "raw-fetch",
+      "pattern": "((?<![\\w$.#])(?<!\\bfunction\\s+)fetch\\s*(\\?\\.\\s*)?\\(|(?<![\\w$.#])fetch\\s*\\.\\s*(call|apply|bind)\\b|(?<![\\w$.])(window|globalThis|self)\\s*(\\??\\.\\s*|(\\?\\.\\s*)?\\[\\s*[\"'`])fetch\\b|\\{[^}]*\\bfetch\\b[^}]*\\}\\s*=\\s*(window|globalThis|self)\\b|(?<![\\w$.#])(const|let|var)\\s+[\\w$]+\\s*(:[^=]*)?=[\\s(]*(0\\s*,\\s*)?fetch[\\s)]*[;,]?\\s*$|\\(\\s*(0\\s*,\\s*)?fetch\\s*\\)\\s*(\\?\\.\\s*)?\\(|\\bReflect\\s*\\.\\s*(apply|get)\\s*\\([^)]*(?<![\\w$.#])fetch\\b)",
+      "include": [
+        "apps/client/app/**/*.ts",
+        "apps/client/app/**/*.tsx"
+      ],
+      "allow": [
+        "apps/client/app/platform/**"
+      ],
+      "message": "client で fetch を直接呼ばない。各機能の通信は、その機能の model に request を注入できる形（request: XxxRequest = fetch、options.request ?? fetch）で置き、試験で request を差し替える（例: createOrganizationHttp、two-factor/model.ts）。認証の sign-up/email・send-verification-email・verify-email・sign-in/email・sign-out・revoke-all は apps/client/app/platform/api-client.ts の postAuth(endpoint, body)、保存ファイルの取得は getSameOriginFile(path, signal) を使う。fetch を別名の変数へ入れて呼ぶ書き方（const send = fetch;）も止める。照合は1行ごとなので、行をまたぐ書き方と文字列・コメントの中は区別しない。",
+      "examples": {
+        "bad": [
+          "const response = await fetch(\"/api/auth/sign-out\", init);",
+          "const response = await window.fetch(url);",
+          "const file = await globalThis[\"fetch\"](url);",
+          "const maybe = fetch?.(url);",
+          "const bound = fetch.bind(window);",
+          "const { fetch } = globalThis;",
+          "const send = fetch;",
+          "const indexed = globalThis?.[\"fetch\"](url);",
+          "const comma = await (0, fetch)(url);",
+          "const reflected = Reflect.apply(fetch, undefined, [url]);",
+          "const wrapped = (fetch);",
+          "const commaAlias = (0, fetch);"
+        ],
+        "good": [
+          "const response = await postAuth(\"sign-out\", {});",
+          "export function fetchGardens(request: GardenRequest = fetch, signal?: AbortSignal) {",
+          "const restored = await restoreSession(fetch, signal);",
+          "const response = await request(`/api/v1${path}`, init);",
+          "await refetch();",
+          "const result = await fetchAiRun(fetch, runId);",
+          "const request = options.request ?? fetch;",
+          "const cached = this.#fetch(url);",
+          "const nested = state.self.fetch(url);"
+        ]
+      }
+    },
+    {
       "id": "explicit-any",
       "pattern": "(:\\s*any\\b|\\bas\\s+any\\b|<\\s*any\\b|\\bany\\s*\\[\\]|[|&,=]\\s*any\\b(?!\\s*[:=(]))",
       "include": [

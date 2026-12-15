@@ -134,6 +134,10 @@
 | 2026-12-15 | HIRANO-701 | claims-map-missing-rule | 新しい harness のルールを agent-claims.json の検査先の表に載せなかった（thermos と Opus のレビュー）。deterministic-constraints に足した | 記録 |
 | 2026-12-15 | HIRANO-701 | overgeneral-test-guidance | 文書とルールのメッセージに「試験は既存の注入口で時刻を固定する」と書いたが、注入口のない呼び出しが残っていた（thermos のレビュー）。注入口がなければ t.mock.timers を使うと書き直した | 一回限り |
 | 2026-12-15 | HIRANO-718 | untested-branch | providerCost の判定で、合計照合の native 側・行が null・空白の ID・桁あふれ・余分なキーを許す側の試験がなく、壊れ方ごとの名前もなかった（thermos と Opus のレビュー）。名前つきの表にして足し、native 側の照合を外すと落ちることを確かめた | ルール化待ち HIRANO-717 |
+| 2026-12-15 | HIRANO-702 | guard-misses-equivalent-forms | raw-fetch のルールが、別名への代入（const send = fetch;）、(0, fetch)()、Reflect.apply(fetch)、globalThis?.["fetch"]、括弧付きの別名 (fetch)、self.fetch の試験の欠けを見逃した（thermos・Opus・Codex のレビュー）。正規表現と自己検査の悪例、リポジトリ側の試験に足した | ルール化 HIRANO-702 |
+| 2026-12-15 | HIRANO-702 | unconstrained-option-type | postAuth の body を object にし、endpoint と送る中身の組を型で縛らなかった（thermos と Opus のレビュー）。endpoint ごとの body の型の表で引くようにした | 文章のみ: 引数どうしの型の対応が要るかは API ごとの判断で、lint では見分けられない |
+| 2026-12-15 | HIRANO-702 | misleading-name | getSameOriginFile が任意の URL を受け、名前の「同一オリジン」を保証していなかった（thermos と Opus のレビュー）。引数を / で始まるパスの型にした | 一回限り |
+| 2026-12-15 | HIRANO-702 | rule-message-misdirects | raw-fetch の message が新しい通信を platform/api-client.ts に足すよう誘導し、各機能の model に request を注入する既存の形と食い違った（thermos のレビュー）。model に置く形を先に書き、postAuth の対象を列挙した | 一回限り |
 
 ## 集計できていない範囲
 

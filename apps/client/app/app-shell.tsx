@@ -14,6 +14,7 @@ import {
   type OfflineDraftLifecycleTicket,
 } from "./offline-lifecycle";
 import { PhraseText } from "./phrase-text";
+import { postAuth } from "./platform/api-client.js";
 
 type SessionControls = {
   state: SessionState;
@@ -239,12 +240,7 @@ export function SignOutButton({
         setState("error");
         return;
       }
-      const response = await fetch("/api/auth/sign-out", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "content-type": "application/json" },
-        body: "{}",
-      });
+      const response = await postAuth("sign-out", {});
       if (!response.ok) {
         if (response.status === 401) {
           const cleared = await onSignedOut(
