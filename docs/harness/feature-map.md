@@ -181,7 +181,7 @@
 - 説明: メール返信の材料入力と手動編集
 - モジュール: `apps/client/app/routes/mail.tsx`
 - 専用部品: `apps/client/app/mail-compose/components.tsx`、`apps/client/app/mail-compose/copy.ts`、`apps/client/app/mail-compose/generated-source.tsx`、`apps/client/app/mail-compose/generation-notice.tsx`、`apps/client/app/mail-compose/navigation-guard.tsx`
-- 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/compose-heading.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/shared-form/persistent-editor.tsx`
+- 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/compose-heading.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/shared-form/persistent-editor.tsx`、`apps/client/app/text-result/components.tsx`
 - 見出し: `確認済みの元出力`、`件名`、`件名と本文を編集`、`元のAI結果を確認しています…`、`元のAI結果を表示できません`、`元の結果は現在の園では表示しません`、`個人情報の確認`、`生成した返信文面`、`入力内容を破棄しますか？`、`編集できる確定メール結果ではありません`、`編集内容を引き継ぎますか？`、`返信の材料を入力`、`返信文面の生成`、`本文`、`利用権限を確認できません`
 - ボタン: `園情報を再確認する`、`確認して続ける`、`確認へ進む`、`件名と本文を自分で書く`、`件名をコピー`、`元の結果を再取得する`、`元出力を本文欄へ入れる`、`実行結果を再確認`、`重複の可能性を確認して受付不明を解除`、`新しい生成結果を使う`、`同じ内容で受付を確認`、`入力に戻る`、`編集を引き継いで生成`、`編集を続ける`、`本文をコピー`、`戻る`
 - ラベル: `件名`、`言語 作成したい言語を選択します。`、`受信したメール 必須 相手から届いたメール本文を貼り付けます。`、`文体・トーン 相手との関係や状況に合わせます。`、`返信で伝える要点 必須 「日程OK」「資料は明日送る」など、伝えたい内容を入力します。`、`本文`
@@ -194,7 +194,7 @@
 - 説明: 製作レシピの材料入力と下書き編集
 - モジュール: `apps/client/app/routes/seisaku.tsx`
 - 専用部品: `apps/client/app/seisaku-compose/components.tsx`、`apps/client/app/seisaku-compose/navigation-guard.tsx`
-- 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/compose-heading.tsx`、`apps/client/app/compose-leave-guard.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/shared-form/persistent-editor.tsx`
+- 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/compose-heading.tsx`、`apps/client/app/compose-leave-guard.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/shared-form/persistent-editor.tsx`、`apps/client/app/text-result/components.tsx`
 - 見出し: `レシピを編集`、`個人情報の確認`、`受付不明を解除しますか？`、`生成結果`、`製作の材料を入力`、`製作レシピの生成`、`入力を確認しました`
 - ボタン: `をコピー`、`解除する`、`解除せず戻る`、`確認して続ける`、`確認へ進む`、`実行状況を再確認`、`受付状況を確認`、`受付不明を解除`、`入力に戻る`
 - ラベル: `季節 必須 実施する季節を書きます。`、`素材 必須 園にある材料だけを書きます。`、`対象年齢 必須 レシピはこの年齢の前提を守ります。`
@@ -233,7 +233,7 @@
 - 説明: 指導要録の文案と校正を下書きとして整える
 - モジュール: `apps/client/app/routes/youroku.tsx`
 - 専用部品: `apps/client/app/youroku-compose/components.tsx`
-- 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/compose-heading.tsx`、`apps/client/app/compose-leave-guard.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/shared-form/persistent-editor.tsx`
+- 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/compose-heading.tsx`、`apps/client/app/compose-leave-guard.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/shared-form/persistent-editor.tsx`、`apps/client/app/text-result/components.tsx`
 - 見出し: `この機能はまだ公開されていません`、`元AI出力`、`個人情報の確認`、`指導要録の材料を入力`、`指導要録の生成`、`文案と校正を編集`
 - ボタン: `をコピー`、`確認して続ける`、`確認へ進む`、`実行結果を再確認`、`受付情報を解除`、`同じ内容で受付を確認`、`入力に戻る`
 - ラベル: `学年 必須 年少以前、年少、年中、年長から選びます。`、`現在の3欄を次の生成に引き継ぐ`、`今年のエピソード 必須 見た事実だけを書きます。足りないときは、あとで不足として残します。`、`重複実行の可能性を理解しました`、`前年度記録 任意 空欄のときは、昨年との違いを作りません。`
@@ -519,7 +519,7 @@
 
 ### `apps/client/app/text-result/components.tsx`
 
-- 使う画面: `illust`、`nurie`、`ops`、`run`、`runs`、`shared`、`shared-artifact`
+- 使う画面: `illust`、`mail`、`nurie`、`ops`、`run`、`runs`、`seisaku`、`shared`、`shared-artifact`、`youroku`
 - 見出し: —
 - ボタン: —
 - ラベル: —

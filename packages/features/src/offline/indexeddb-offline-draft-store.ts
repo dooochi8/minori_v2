@@ -1,3 +1,5 @@
+import { isRecord } from "@minori/contracts";
+
 import {
   OfflineDraftValidationError,
   offlineDraftStillLive,
@@ -108,10 +110,6 @@ interface GenerationRow {
 interface ActiveUserMarker {
   readonly userId: string | null;
   readonly markerGeneration: number;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function storedDraftExpired(value: unknown, nowMs: number): boolean {

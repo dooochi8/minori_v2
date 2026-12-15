@@ -4,6 +4,8 @@
 
 画面とUI要素の語彙は[機能マップ](../../../../docs/harness/feature-map.md)を正本とする。機能マップは `node scripts/feature-map.mjs --write` がコードから生成し、各レシピの front matter（`feature`、`screens`）も読み込む。全画面がいずれかのレシピに属することと、レシピが存在しない画面を参照しないことは `tests/feature-map.test.mjs` が検査する。
 
+PR の受け入れ判定で回すシナリオは、変更したファイルから `node scripts/acceptance-plan.mjs` が選ぶ（[受け入れ判定](../references/acceptance.md)）。
+
 ## 前提
 
 - `node scripts/verify-app.mjs launch` で起動し、`doctor` がすべて OK。ほかの人や別runのインスタンスは操作しない。

@@ -7,12 +7,14 @@ import {
   buildFeatureMap,
   coverageProblems,
   extractUi,
+  moduleCandidates,
   outputJson,
   outputMarkdown,
   parseBackLinkPaths,
   parseNavigation,
   parseRecipe,
   parseRoutes,
+  relativeImports,
   recipesDirectory,
   renderJson,
   renderMarkdown,
@@ -205,4 +207,13 @@ test("文節は前後の地の文とつなげ、文字列でない文節は機�
 test("機能マップは mail 画面の入力ラベル「受信したメール」を載せる", () => {
   const mail = map.screens.find((screen) => screen.id === "mail");
   assert.ok(mail.ui.labels.some((label) => label.startsWith("受信したメール")), JSON.stringify(mail.ui.labels));
+});
+
+test("import と再 export の相対パスを読み、.js 付きの指定も .ts・.tsx の候補にする", () => {
+  const source = 'import { a } from "./a.js";\nexport { b } from "../b";\nimport "./styles.css";\nimport { c } from "@minori/contracts";\n';
+  assert.deepEqual(relativeImports(source), ["./a.js", "../b"]);
+  assert.deepEqual(relativeImports(source, { styles: true }), ["./a.js", "../b", "./styles.css"]);
+  assert.deepEqual(moduleCandidates("apps/client/app/x/y.tsx", "./a.js"), [
+    "apps/client/app/x/a", "apps/client/app/x/a.tsx", "apps/client/app/x/a.ts", "apps/client/app/x/a/index.tsx", "apps/client/app/x/a/index.ts",
+  ]);
 });
