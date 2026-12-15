@@ -5,7 +5,7 @@ import { imageAvailabilityNotice, imageGenerationGuide } from "../apps/client/di
 import { canRegenerateImageRun, imageAvailability, imageFileUrl, imageGenerationSituation, imageGenerationAction, submitImageRun, selectImageRunGarden } from "../apps/client/dist/types/app/image-generation/model.js";
 
 const image = { reference: "artifact-1", kind: "image", file_id: "file-1", content_type: "image/png", width: 1024, height: 1024, byte_length: 512 };
-const wire = { run_id: "run-1", organization_id: "garden-a", feature_id: "nurie", status: "succeeded", settlement_status: "settled", outcome: { kind: "completed", code: null }, artifact_ids: ["artifact-1"], result: image };
+const wire = { run_id: "run-1", organization_id: "garden-a", user_id: "user-a", feature_id: "nurie", status: "succeeded", settlement_status: "settled", outcome: { kind: "completed", code: null }, artifact_ids: ["artifact-1"], result: image };
 const parse = (value) => parseAiRunResponse(value, "run-1", "garden-a", "user-a");
 
 test("保存画像はPNG metadataだけを読み、精算確認待ちでも保持する", () => {

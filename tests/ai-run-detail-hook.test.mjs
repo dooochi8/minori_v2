@@ -14,10 +14,11 @@ const RUN_ID = "run-1";
 const ORGANIZATION_ID = "garden-a";
 const USER_ID = "user-a";
 
-function runBody(status, settlementStatus = "not_started", updatedAt = "2026-12-13T05:13:00.000Z") {
+function runBody(status, settlementStatus = "not_started", updatedAt = "2026-12-13T05:13:00.000Z", userId = USER_ID) {
   return new Response(JSON.stringify({
     run_id: RUN_ID,
     organization_id: ORGANIZATION_ID,
+    user_id: userId,
     feature_id: "mail",
     status,
     settlement_status: settlementStatus,
@@ -82,6 +83,19 @@ async function waitUntil(view, predicate, timeoutMs = 5000) {
   }
   return view.current().state;
 }
+
+test("応答の本人が今の本人と違えば、結果を出さず identity_mismatch にして観測しない", async () => {
+  const server = stubFetch({ run: () => runBody("succeeded", "settled", undefined, "user-b"), events: () => sse([]) });
+  const view = await mountDetail();
+  try {
+    const state = await waitUntil(view, (current) => current.kind !== "loading");
+    assert.deepEqual(state, { kind: "error", reason: "identity_mismatch" });
+    assert.equal(server.calls.events, 0);
+  } finally {
+    await view.unmount();
+    server.restore();
+  }
+});
 
 test("SSE の再接続が尽きたら、非終端の実行を observing: false で示す", async () => {
   const server = stubFetch({ run: () => runBody("running"), events: () => sse([]) });

@@ -128,7 +128,7 @@ repositoryは重複sequenceを一意化した後のlogical event件数へ `event
 
 routerへmountした相対pathは次のとおり。
 
-- `GET /:runId`: Run状態、精算状態、参照IDと一致する確定結果だけを返す。本文のプロパティは `run_id`、`status`、`organization_id`、`feature_id`、`settlement_status`、`outcome`、`result` である。
+- `GET /:runId`: Run状態、精算状態、参照IDと一致する確定結果だけを返す。本文のプロパティは `run_id`、`status`、`organization_id`、`user_id`、`feature_id`、`settlement_status`、`outcome`、`result` である。
 - `GET /:runId/events`: `text/event-stream` でRunイベントを再送する。event dataのキーは `runId`、`sequence`、`type`、`status` のままである。
 
 SSEのcursorは `?cursor=` または標準の `Last-Event-ID` を使う。両方がある場合は同値を要求し、欠落時は0として先頭から返す。負数、小数、先頭ゼロ、非数、安全整数外、重複query、query/headerの競合は400、既知最大sequenceより未来は409とする。終端cursorと同値なら空streamを正常終了する。現段階ではevent retentionを行わず、cursor直後から最新sequenceまでの連続eventを要求する。完全に同じ重複イベントは1件へ畳み、sequence欠落または同一sequenceで内容が矛盾するrepositoryデータは500で拒否する。

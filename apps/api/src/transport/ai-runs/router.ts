@@ -372,6 +372,7 @@ interface PublicRun {
   readonly run_id: string;
   readonly status: AiRun["status"];
   readonly organization_id: string;
+  readonly user_id: string;
   readonly feature_id: string;
   readonly settlement_status: AiRun["settlementStatus"];
   readonly outcome: AiRun["outcome"];
@@ -386,6 +387,7 @@ function publicRun(record: StoredAiRun, result: StoredAiRun["result"]): PublicRu
     run_id: record.run.id,
     status: record.run.status,
     organization_id: record.run.organizationId,
+    user_id: record.run.userId,
     feature_id: record.run.featureId,
     settlement_status: record.run.settlementStatus,
     outcome: record.run.outcome,
