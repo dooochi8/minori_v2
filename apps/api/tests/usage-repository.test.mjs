@@ -536,7 +536,7 @@ test("a ledger write failure rolls back reservation, receipt, and both balances"
   });
 });
 
-test("isRecord の整理では保存状態の判定を変えない：providerCost は配列でも読み出す現状のまま、状態全体・period・受領記録が配列なら壊れた状態として止める", async (t) => {
+test("保存状態の providerCost は null か正しい見積もりのときだけ読み出し、配列や項目の欠けた・型の違う・合計の合わない形は壊れた状態として止める", async (t) => {
   const { database, repository } = await createFixture(t);
   const { reservationId } = reservation();
   await repository.reserve({
@@ -548,21 +548,46 @@ test("isRecord の整理では保存状態の判定を変えない：providerCos
     .prepare("SELECT state_json FROM quota_reservations WHERE id = ?1")
     .bind(reservationId)
     .first();
-  const replaceWithArray = (path) =>
+  const storeProviderCost = (providerCost) =>
     database
-      .prepare("UPDATE quota_reservations SET state_json = json_set(?1, ?2, json('[]')) WHERE id = ?3")
-      .bind(original, path, reservationId)
+      .prepare(
+        "UPDATE quota_reservations SET state_json = json_set(?1, '$.providerCost', json(?2)) WHERE id = ?3",
+      )
+      .bind(original, JSON.stringify(providerCost), reservationId)
       .run();
-
-  await replaceWithArray("$.providerCost");
-  const persisted = await repository.getReservation(reservationId);
-  assert.deepEqual(persisted.providerCost, []);
-
-  for (const path of ["$", "$.period", "$.processedSourceEvents[0]"]) {
-    await replaceWithArray(path);
-    await assert.rejects(
+  const rejectsAsCorrupt = () =>
+    assert.rejects(
       repository.getReservation(reservationId),
       (error) => error instanceof UsageRepositoryError && error.code === "CORRUPT_STATE",
     );
+
+  assert.equal((await repository.getReservation(reservationId)).providerCost, null);
+
+  const quote = cost();
+  await storeProviderCost(quote);
+  assert.deepEqual((await repository.getReservation(reservationId)).providerCost, quote);
+
+  const { jpyCostMicros: _missing, ...withoutJpyCost } = quote;
+  const [line] = quote.usageLines;
+  for (const corrupt of [
+    [],
+    {},
+    withoutJpyCost,
+    { ...quote, providerId: 1 },
+    { ...quote, fxNumeratorJpyMicros: "3" },
+    { ...quote, usageLines: [] },
+    { ...quote, usageLines: [{ ...line, quantity: -1 }] },
+    { ...quote, jpyCostMicros: quote.jpyCostMicros + 1 },
+  ]) {
+    await storeProviderCost(corrupt);
+    await rejectsAsCorrupt();
+  }
+
+  for (const path of ["$", "$.period", "$.processedSourceEvents[0]"]) {
+    await database
+      .prepare("UPDATE quota_reservations SET state_json = json_set(?1, ?2, json('[]')) WHERE id = ?3")
+      .bind(original, path, reservationId)
+      .run();
+    await rejectsAsCorrupt();
   }
 });

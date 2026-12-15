@@ -190,6 +190,20 @@ export function currentJstMonthlyPeriod(nowEpochMs: number): JstMonthlyPeriod {
 }
 
 export function calculateProviderCost(input: ProviderCostInput): ProviderCostQuote {
+  return quoteProviderCost(input);
+}
+
+export function isProviderCostQuote(value: unknown): value is ProviderCostQuote {
+  try {
+    assertProviderCost(value);
+    return true;
+  } catch (error) {
+    if (error instanceof UsageDomainError) return false;
+    throw error;
+  }
+}
+
+function quoteProviderCost(input: unknown): ProviderCostQuote {
   if (!isRecord(input)) invalid("provider cost input must be an object");
   assertNonEmpty("providerId", input.providerId);
   assertNonEmpty("modelId", input.modelId);
@@ -520,9 +534,9 @@ function providerCostEntry(
   };
 }
 
-function assertProviderCost(cost: ProviderCostQuote): void {
+function assertProviderCost(cost: unknown): asserts cost is ProviderCostQuote {
   if (!isRecord(cost)) invalid("provider cost must be an object");
-  const recalculated = calculateProviderCost(cost);
+  const recalculated = quoteProviderCost(cost);
   if (
     recalculated.nativeCostMicros !== cost.nativeCostMicros ||
     recalculated.jpyCostMicros !== cost.jpyCostMicros
