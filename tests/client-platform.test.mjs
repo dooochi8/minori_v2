@@ -395,7 +395,7 @@ test("StoredDatasetScriptは設定の文字列でscript要素を閉じられず�
   assert.equal(markup, `<script>${storedDatasetScriptSource(datasetScript)}</script>`);
 });
 
-test("postAuthは認証APIへ同一オリジンのJSONをPOSTし、応答と通信失敗をそのまま呼び出し側へ返す", async () => {
+test("postAuthは認証APIへ同一オリジンのJSONをPOSTし、sign-outは従来どおり{}を送り、応答と通信失敗をそのまま呼び出し側へ返す", async () => {
   const calls = [];
   const response = new Response("{}", { status: 401 });
   const result = await postAuth("sign-in/email", { email: "a@example.com", password: "p" }, async (input, init) => { calls.push({ input, init }); return response; });
@@ -418,7 +418,7 @@ test("postAuthは注入がなければ呼び出した時点のfetchを使う", a
   assert.deepEqual(seen, ["/api/auth/verify-email"]);
 });
 
-test("getSameOriginFileは同一オリジンの資格情報と中断の合図を付けてGETする", async () => {
+test("getSameOriginFileは同一オリジンのパスへ資格情報と中断の合図を付けてGETする", async () => {
   const controller = new AbortController();
   const response = new Response("png");
   const calls = [];

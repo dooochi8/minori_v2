@@ -1,14 +1,19 @@
-export type HttpRequest = (input: string, init: RequestInit) => Promise<Response>;
+import type { RegistrationInput, SignInInput } from "@minori/contracts";
 
-export type AuthEndpoint =
-  | "sign-up/email"
-  | "send-verification-email"
-  | "verify-email"
-  | "sign-in/email"
-  | "sign-out"
-  | "revoke-all";
+type ApiRequest = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
-export function postAuth(endpoint: AuthEndpoint, body: object, request: HttpRequest = fetch): Promise<Response> {
+interface AuthRequestBodies {
+  readonly "sign-up/email": RegistrationInput;
+  readonly "send-verification-email": { readonly email: string; readonly returnTo: string };
+  readonly "verify-email": { readonly token: string; readonly returnTo: string };
+  readonly "sign-in/email": SignInInput;
+  readonly "sign-out": Record<string, never>;
+  readonly "revoke-all": { readonly password: string };
+}
+
+export type AuthEndpoint = keyof AuthRequestBodies;
+
+export function postAuth<E extends AuthEndpoint>(endpoint: E, body: AuthRequestBodies[E], request: ApiRequest = fetch): Promise<Response> {
   return request(`/api/auth/${endpoint}`, {
     method: "POST",
     credentials: "same-origin",
@@ -17,6 +22,6 @@ export function postAuth(endpoint: AuthEndpoint, body: object, request: HttpRequ
   });
 }
 
-export function getSameOriginFile(url: string, signal: AbortSignal, request: HttpRequest = fetch): Promise<Response> {
-  return request(url, { credentials: "same-origin", signal });
+export function getSameOriginFile(path: `/${string}`, signal: AbortSignal, request: ApiRequest = fetch): Promise<Response> {
+  return request(path, { credentials: "same-origin", signal });
 }

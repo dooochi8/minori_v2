@@ -17,7 +17,7 @@ export type ImageGenerationState =
 
 const limits = { maxBytes: 16 * 1024, tooLargeError: "IMAGE_RESPONSE_TOO_LARGE", missingBodyError: "IMAGE_RESPONSE_MISSING" };
 
-export function imageFileUrl(fileId: string, download = false): string {
+export function imageFileUrl(fileId: string, download = false): `/api/v1/files/${string}` {
   if (!isApiIdentifier(fileId)) throw new Error("INVALID_IMAGE_FILE_ID");
   return `/api/v1/files/${encodeURIComponent(fileId)}/content${download ? "?download=1" : ""}`;
 }
