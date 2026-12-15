@@ -381,7 +381,7 @@ test("raw-fetch は client の platform の外で fetch を直接呼ぶ・別名
   const files = {
     "apps/client/app/routes/login.tsx": "const response = await fetch(\"/api/auth/sign-in/email\", init);\nconst other = await window.fetch(url);\nconst global = await globalThis[\"fetch\"](url);\n",
     "apps/client/app/legacy.ts": "const maybe = fetch?.(url);\nconst bound = fetch.bind(window);\nconst { fetch: request } = globalThis;\nconst spaced = await fetch (url);\nconst worker = await self.fetch(url);\nconst optional = await window?.fetch(url);\nconst called = fetch.call(window, url);\nconst applied = fetch.apply(window, [url]);\nconst { fetch: own } = self;\nconst indexed = await globalThis?.[\"fetch\"](url);\n",
-    "apps/client/app/alias.ts": "const send = fetch;\nlet typed: typeof fetch = fetch;\nconst comma = await (0, fetch)(url);\nconst wrapped = await (fetch)(url);\nconst reflected = Reflect.apply(fetch, undefined, [url]);\n",
+    "apps/client/app/alias.ts": "const send = fetch;\nlet typed: typeof fetch = fetch;\nconst comma = await (0, fetch)(url);\nconst wrapped = await (fetch)(url);\nconst reflected = Reflect.apply(fetch, undefined, [url]);\nconst parenthesized = (fetch);\nconst commaAlias = (0, fetch);\n",
     "apps/client/app/platform/api-client.ts": "export const postAuth = (request = fetch) => request(url);\nexport const raw = () => fetch(url);\n",
     "apps/client/app/garden-model.ts": "export function fetchGardens(request: GardenRequest = fetch) {}\nconst restored = await restoreSession(fetch, signal);\nawait refetch();\nconst run = await fetchAiRun(fetch, runId);\nconst response = await postAuth(\"sign-out\", {});\nconst request = options.request ?? fetch;\nconst cached = this.#fetch(url);\nconst nested = state.self.fetch(url);\nconst hooks = { request: fetch };\n",
     "apps/api/src/proxy.ts": "const response = await fetch(url);\n",
@@ -391,7 +391,7 @@ test("raw-fetch は client の platform の外で fetch を直接呼ぶ・別名
   assert.equal(code, 1);
   const reported = [...output.matchAll(/\[([a-z-]+)\] (\S+): (\d+) found/gu)].map(([, id, file, count]) => `${id} ${file} ${count}`).toSorted();
   assert.deepEqual(reported, [
-    "raw-fetch apps/client/app/alias.ts 5",
+    "raw-fetch apps/client/app/alias.ts 7",
     "raw-fetch apps/client/app/legacy.ts 10",
     "raw-fetch apps/client/app/routes/login.tsx 3",
   ]);

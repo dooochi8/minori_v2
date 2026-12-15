@@ -221,7 +221,7 @@
     },
     {
       "id": "raw-fetch",
-      "pattern": "((?<![\\w$.#])(?<!\\bfunction\\s+)fetch\\s*(\\?\\.\\s*)?\\(|(?<![\\w$.#])fetch\\s*\\.\\s*(call|apply|bind)\\b|(?<![\\w$.])(window|globalThis|self)\\s*(\\??\\.\\s*|(\\?\\.\\s*)?\\[\\s*[\"'`])fetch\\b|\\{[^}]*\\bfetch\\b[^}]*\\}\\s*=\\s*(window|globalThis|self)\\b|(?<![\\w$.#])(const|let|var)\\s+[\\w$]+\\s*(:[^=]*)?=\\s*fetch\\s*[;,)]?\\s*$|\\(\\s*(0\\s*,\\s*)?fetch\\s*\\)\\s*(\\?\\.\\s*)?\\(|\\bReflect\\s*\\.\\s*(apply|get)\\s*\\([^)]*(?<![\\w$.#])fetch\\b)",
+      "pattern": "((?<![\\w$.#])(?<!\\bfunction\\s+)fetch\\s*(\\?\\.\\s*)?\\(|(?<![\\w$.#])fetch\\s*\\.\\s*(call|apply|bind)\\b|(?<![\\w$.])(window|globalThis|self)\\s*(\\??\\.\\s*|(\\?\\.\\s*)?\\[\\s*[\"'`])fetch\\b|\\{[^}]*\\bfetch\\b[^}]*\\}\\s*=\\s*(window|globalThis|self)\\b|(?<![\\w$.#])(const|let|var)\\s+[\\w$]+\\s*(:[^=]*)?=[\\s(]*(0\\s*,\\s*)?fetch[\\s)]*[;,]?\\s*$|\\(\\s*(0\\s*,\\s*)?fetch\\s*\\)\\s*(\\?\\.\\s*)?\\(|\\bReflect\\s*\\.\\s*(apply|get)\\s*\\([^)]*(?<![\\w$.#])fetch\\b)",
       "include": [
         "apps/client/app/**/*.ts",
         "apps/client/app/**/*.tsx"
@@ -241,7 +241,9 @@
           "const send = fetch;",
           "const indexed = globalThis?.[\"fetch\"](url);",
           "const comma = await (0, fetch)(url);",
-          "const reflected = Reflect.apply(fetch, undefined, [url]);"
+          "const reflected = Reflect.apply(fetch, undefined, [url]);",
+          "const wrapped = (fetch);",
+          "const commaAlias = (0, fetch);"
         ],
         "good": [
           "const response = await postAuth(\"sign-out\", {});",
