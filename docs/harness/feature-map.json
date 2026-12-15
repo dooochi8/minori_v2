@@ -473,6 +473,7 @@
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/compose-heading.tsx",
+        "apps/client/app/compose-leave-guard.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/phrase-text.tsx",
@@ -486,8 +487,7 @@
           "生成結果",
           "製作の材料を入力",
           "製作レシピの生成",
-          "入力を確認しました",
-          "入力内容を破棄しますか？"
+          "入力を確認しました"
         ],
         "buttons": [
           "をコピー",
@@ -498,8 +498,7 @@
           "実行状況を再確認",
           "受付状況を確認",
           "受付不明を解除",
-          "入力に戻る",
-          "編集を続ける"
+          "入力に戻る"
         ],
         "labels": [
           "季節 必須 実施する季節を書きます。",
@@ -644,6 +643,7 @@
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/compose-heading.tsx",
+        "apps/client/app/compose-leave-guard.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/phrase-text.tsx",
@@ -656,7 +656,6 @@
           "個人情報の確認",
           "指導要録の材料を入力",
           "指導要録の生成",
-          "入力内容を破棄しますか？",
           "文案と校正を編集"
         ],
         "buttons": [
@@ -666,8 +665,7 @@
           "実行結果を再確認",
           "受付情報を解除",
           "同じ内容で受付を確認",
-          "入力に戻る",
-          "編集を続ける"
+          "入力に戻る"
         ],
         "labels": [
           "学年 必須 年少以前、年少、年中、年長から選びます。",
@@ -708,6 +706,7 @@
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/compose-heading.tsx",
+        "apps/client/app/compose-leave-guard.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/phrase-text.tsx"
@@ -720,8 +719,7 @@
           "受付不明を解除しますか？",
           "生成結果",
           "台本を編集",
-          "入力を確認しました",
-          "入力内容を破棄しますか？"
+          "入力を確認しました"
         ],
         "buttons": [
           "このセリフを消す",
@@ -739,7 +737,6 @@
           "場面を足す",
           "台本全体をコピー",
           "入力に戻る",
-          "編集を続ける",
           "役を足す"
         ],
         "labels": [
@@ -1265,8 +1262,11 @@
     {
       "module": "apps/client/app/compose-leave-guard.tsx",
       "usedBy": [
+        "geki",
         "illust",
-        "nurie"
+        "nurie",
+        "seisaku",
+        "youroku"
       ],
       "ui": {
         "headings": [

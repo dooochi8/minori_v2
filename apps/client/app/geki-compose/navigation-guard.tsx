@@ -1,10 +1,14 @@
-import { useCallback, useRef, useState } from "react";
-import { useBlocker, type BlockerFunction } from "react-router";
-
-import { useBeforeUnloadPrompt } from "../platform/use-before-unload-prompt.js";
-import { useModalDialog } from "../platform/use-modal-dialog.js";
-
+import { useComposeLeaveGuard } from "../compose-leave-guard";
 import { textRunNavigationDiscardsInput, type TextRunLocation } from "../text-generation/navigation.js";
+
+import type { ComposeLeaveDialogCopy } from "../compose-leave";
+
+export const gekiLeaveDialogCopy = {
+  prefix: "geki",
+  navigationLead: "この画面から移動すると",
+  discardedInput: "入力した条件と台本の編集",
+  afterDiscard: "劇脚本の下書きはまだ保存されません。必要な内容はコピーしてから移動してください。",
+} as const satisfies ComposeLeaveDialogCopy;
 
 export function useGekiNavigationGuard({
   hasInput,
@@ -19,86 +23,13 @@ export function useGekiNavigationGuard({
   readonly isPlannedRunPush: (current: TextRunLocation, next: TextRunLocation) => boolean;
   readonly onDiscard: () => void;
 }) {
-  const [pendingGardenId, setPendingGardenId] = useState<string | null>(null);
-  const leavingGarden = useRef(false);
-  const shouldBlock = useCallback<BlockerFunction>(({ currentLocation, nextLocation, historyAction }) => (
-    !leavingGarden.current && !(historyAction === "PUSH" && isPlannedRunPush(currentLocation, nextLocation))
-      && hasInput && textRunNavigationDiscardsInput(currentLocation, nextLocation)
-  ), [hasInput, isPlannedRunPush]);
-  const blocker = useBlocker(shouldBlock);
-
-  useBeforeUnloadPrompt(hasInput);
-
-  function chooseGarden(gardenId: string) {
-    if (gardenId === selectedGardenId) return;
-    if (hasInput) {
-      setPendingGardenId(gardenId);
-      return;
-    }
-    onSelectGarden(gardenId);
-  }
-
-  function stay() {
-    setPendingGardenId(null);
-    if (blocker.state === "blocked") blocker.reset();
-  }
-
-  function leave() {
-    if (blocker.state === "blocked") {
-      setPendingGardenId(null);
-      onDiscard();
-      blocker.proceed();
-    } else if (pendingGardenId !== null) {
-      setPendingGardenId(null);
-      leavingGarden.current = true;
-      onDiscard();
-      onSelectGarden(pendingGardenId);
-    }
-  }
-
-  return {
-    chooseGarden,
-    stay,
-    leave,
-    pending: blocker.state === "blocked" ? "navigation" as const
-      : pendingGardenId !== null ? "garden" as const : null,
-  };
-}
-
-export function GekiLeaveDialog({
-  destination,
-  onStay,
-  onLeave,
-}: {
-  readonly destination: "navigation" | "garden";
-  readonly onStay: () => void;
-  readonly onLeave: () => void;
-}) {
-  const { dialogRef, initialFocusRef: stayRef } = useModalDialog();
-
-  return (
-    <dialog
-      ref={dialogRef}
-      className="geki-leave-dialog"
-      aria-labelledby="geki-leave-title"
-      aria-describedby="geki-leave-description"
-      onCancel={(event) => {
-        event.preventDefault();
-        onStay();
-      }}
-    >
-      <h2 id="geki-leave-title">入力内容を破棄しますか？</h2>
-      <p id="geki-leave-description">
-        {destination === "garden" ? "園を切り替えると" : "この画面から移動すると"}、入力した条件と台本の編集が失われます。劇脚本の下書きはまだ保存されません。必要な内容はコピーしてから移動してください。
-      </p>
-      <div className="geki-leave-dialog__actions">
-        <button ref={stayRef} className="geki-leave-dialog__stay" type="button" onClick={onStay}>
-          編集を続ける
-        </button>
-        <button className="geki-leave-dialog__discard" type="button" onClick={onLeave}>
-          {destination === "garden" ? "破棄して園を切り替える" : "破棄して移動"}
-        </button>
-      </div>
-    </dialog>
-  );
+  return useComposeLeaveGuard({
+    hasInput,
+    selectedGardenId,
+    onSelectGarden,
+    discardsInput: (current, next, historyAction) => (
+      !(historyAction === "PUSH" && isPlannedRunPush(current, next)) && textRunNavigationDiscardsInput(current, next)
+    ),
+    onDiscard,
+  });
 }

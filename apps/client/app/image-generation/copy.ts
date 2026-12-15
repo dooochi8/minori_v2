@@ -23,8 +23,8 @@ const availabilityNotices = {
 } as const satisfies Record<ImageFeatureId, Record<ImageAvailabilityNoticeKind, ImageAvailabilityNoticeCopy>>;
 
 export const imageLeaveDialogCopy = {
-  nurie: { prefix: "nurie", discardedInput: "入力したテーマと対象年齢" },
-  illust: { prefix: "illust", discardedInput: "入力した内容と画風" },
+  nurie: { prefix: "nurie", navigationLead: "この編集画面から移動すると", discardedInput: "入力したテーマと対象年齢", afterDiscard: "自動保存はされません。" },
+  illust: { prefix: "illust", navigationLead: "この編集画面から移動すると", discardedInput: "入力した内容と画風", afterDiscard: "自動保存はされません。" },
 } as const satisfies { readonly [Feature in ImageFeatureId]: ComposeLeaveDialogCopy & { readonly prefix: Feature } };
 
 export function imageAvailabilityNotice(featureId: ImageFeatureId, availability: ImageAvailability): ImageAvailabilityNoticeCopy | null {

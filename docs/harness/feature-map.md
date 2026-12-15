@@ -194,9 +194,9 @@
 - 説明: 製作レシピの材料入力と下書き編集
 - モジュール: `apps/client/app/routes/seisaku.tsx`
 - 専用部品: `apps/client/app/seisaku-compose/components.tsx`、`apps/client/app/seisaku-compose/navigation-guard.tsx`
-- 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/compose-heading.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/shared-form/persistent-editor.tsx`
-- 見出し: `レシピを編集`、`個人情報の確認`、`受付不明を解除しますか？`、`生成結果`、`製作の材料を入力`、`製作レシピの生成`、`入力を確認しました`、`入力内容を破棄しますか？`
-- ボタン: `をコピー`、`解除する`、`解除せず戻る`、`確認して続ける`、`確認へ進む`、`実行状況を再確認`、`受付状況を確認`、`受付不明を解除`、`入力に戻る`、`編集を続ける`
+- 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/compose-heading.tsx`、`apps/client/app/compose-leave-guard.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/shared-form/persistent-editor.tsx`
+- 見出し: `レシピを編集`、`個人情報の確認`、`受付不明を解除しますか？`、`生成結果`、`製作の材料を入力`、`製作レシピの生成`、`入力を確認しました`
+- ボタン: `をコピー`、`解除する`、`解除せず戻る`、`確認して続ける`、`確認へ進む`、`実行状況を再確認`、`受付状況を確認`、`受付不明を解除`、`入力に戻る`
 - ラベル: `季節 必須 実施する季節を書きます。`、`素材 必須 園にある材料だけを書きます。`、`対象年齢 必須 レシピはこの年齢の前提を守ります。`
 - aria-label: —
 - リンク先: `/`
@@ -233,9 +233,9 @@
 - 説明: 指導要録の文案と校正を下書きとして整える
 - モジュール: `apps/client/app/routes/youroku.tsx`
 - 専用部品: `apps/client/app/youroku-compose/components.tsx`、`apps/client/app/youroku-compose/navigation-guard.tsx`
-- 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/compose-heading.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/shared-form/persistent-editor.tsx`
-- 見出し: `この機能はまだ公開されていません`、`元AI出力`、`個人情報の確認`、`指導要録の材料を入力`、`指導要録の生成`、`入力内容を破棄しますか？`、`文案と校正を編集`
-- ボタン: `をコピー`、`確認して続ける`、`確認へ進む`、`実行結果を再確認`、`受付情報を解除`、`同じ内容で受付を確認`、`入力に戻る`、`編集を続ける`
+- 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/compose-heading.tsx`、`apps/client/app/compose-leave-guard.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/shared-form/persistent-editor.tsx`
+- 見出し: `この機能はまだ公開されていません`、`元AI出力`、`個人情報の確認`、`指導要録の材料を入力`、`指導要録の生成`、`文案と校正を編集`
+- ボタン: `をコピー`、`確認して続ける`、`確認へ進む`、`実行結果を再確認`、`受付情報を解除`、`同じ内容で受付を確認`、`入力に戻る`
 - ラベル: `学年 必須 年少以前、年少、年中、年長から選びます。`、`現在の3欄を次の生成に引き継ぐ`、`今年のエピソード 必須 見た事実だけを書きます。足りないときは、あとで不足として残します。`、`重複実行の可能性を理解しました`、`前年度記録 任意 空欄のときは、昨年との違いを作りません。`
 - aria-label: `受付情報の解除`、`受付不明の確認`
 - リンク先: `/`
@@ -246,9 +246,9 @@
 - 説明: 劇脚本の条件入力と台本の下書き編集
 - モジュール: `apps/client/app/routes/geki.tsx`
 - 専用部品: `apps/client/app/geki-compose/components.tsx`、`apps/client/app/geki-compose/navigation-guard.tsx`、`apps/client/app/geki-compose/recovery-dialog.tsx`、`apps/client/app/geki-compose/script-editor.tsx`
-- 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/compose-heading.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/phrase-text.tsx`
-- 見出し: `劇の条件を入力`、`劇脚本の生成`、`個人情報の確認`、`受付不明を解除しますか？`、`生成結果`、`台本を編集`、`入力を確認しました`、`入力内容を破棄しますか？`
-- ボタン: `このセリフを消す`、`この場面を消す`、`この役を外す`、`セリフを足す`、`をコピー`、`解除する`、`解除せず戻る`、`確認して続ける`、`確認へ進む`、`実行状況を再確認`、`受付状況を確認`、`受付不明を解除`、`場面を足す`、`台本全体をコピー`、`入力に戻る`、`編集を続ける`、`役を足す`
+- 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/compose-heading.tsx`、`apps/client/app/compose-leave-guard.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/phrase-text.tsx`
+- 見出し: `劇の条件を入力`、`劇脚本の生成`、`個人情報の確認`、`受付不明を解除しますか？`、`生成結果`、`台本を編集`、`入力を確認しました`
+- ボタン: `このセリフを消す`、`この場面を消す`、`この役を外す`、`セリフを足す`、`をコピー`、`解除する`、`解除せず戻る`、`確認して続ける`、`確認へ進む`、`実行状況を再確認`、`受付状況を確認`、`受付不明を解除`、`場面を足す`、`台本全体をコピー`、`入力に戻る`、`役を足す`
 - ラベル: `セリフ`、`ナレーション`、`学年 必須`、`子どもの人数 必須 1〜40人。配役の合計をこの人数に合わせます。`、`人数`、`台本の長さ 必須`、`配役の希望 任意`、`物語のテーマ 必須 作品名を書いても、原作のセリフや歌詞は写さず独自の展開にします。`、`補足 任意`、`役の説明`、`役名`
 - aria-label: —
 - リンク先: `/`
@@ -411,7 +411,7 @@
 
 ### `apps/client/app/compose-leave-guard.tsx`
 
-- 使う画面: `illust`、`nurie`
+- 使う画面: `geki`、`illust`、`nurie`、`seisaku`、`youroku`
 - 見出し: `入力内容を破棄しますか？`
 - ボタン: `編集を続ける`
 - ラベル: —
