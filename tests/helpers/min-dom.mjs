@@ -86,7 +86,7 @@ class NodeBase {
   dispatchEvent(event) {
     event.target ??= this;
     for (let node = this; node !== null; node = node.parentNode) {
-      for (const listener of [...(node.listeners.get(event.type) ?? [])]) listener.call(node, event);
+      for (const listener of node.listeners.get(event.type) ?? []) listener.call(node, event);
     }
     return !event.defaultPrevented;
   }
