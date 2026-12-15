@@ -68,7 +68,7 @@
     },
     {
       "id": "raw-random",
-      "pattern": "(\\bMath\\s*(\\.|\\[\\s*[\"'`])random\\b|\\}\\s*=\\s*Math\\b)",
+      "pattern": "(\\bMath\\s*(\\.|\\[\\s*[\"'`])random\\b|\\{[^}]*\\brandom\\b[^}]*\\}\\s*=\\s*Math\\b)",
       "include": [
         "apps/*/app/**/*.ts",
         "apps/*/app/**/*.tsx",
@@ -92,13 +92,14 @@
         "good": [
           "const id = crypto.randomUUID();",
           "crypto.getRandomValues(new Uint32Array(1));",
-          "const max = Math.max(a, b);"
+          "const max = Math.max(a, b);",
+          "const { max, min } = Math;"
         ]
       }
     },
     {
       "id": "raw-process-env",
-      "pattern": "(\\bprocess\\s*(\\.|\\[\\s*[\"'`])env\\b|\\}\\s*=\\s*process\\b|[\"']node:process[\"'])",
+      "pattern": "(\\bprocess\\s*(\\.|\\[\\s*[\"'`])env\\b|\\{[^}]*\\benv\\b[^}]*\\}\\s*=\\s*process\\b|[\"'`]node:process[\"'`])",
       "include": [
         "apps/api/src/**/*.ts",
         "apps/api/src/**/*.tsx",
@@ -114,17 +115,19 @@
           "const origin = process.env.APP_ORIGIN;",
           "if (process.env[\"NODE_ENV\"] === \"test\") {",
           "const { env } = process;",
-          "import { env } from \"node:process\";"
+          "import { env } from \"node:process\";",
+          "const { env } = await import(`node:process`);"
         ],
         "good": [
           "const origin = context.env.AUTH_TRUSTED_ORIGIN;",
-          "export function createAuth(bindings: CloudflareBindings) {"
+          "export function createAuth(bindings: CloudflareBindings) {",
+          "const { argv } = process;"
         ]
       }
     },
     {
       "id": "raw-inner-html",
-      "pattern": "(\\bdangerouslySetInnerHTML\\b|\\.(inner|outer)HTML\\s*\\+?=(?!=)|[\"'](inner|outer)HTML[\"']|\\binsertAdjacentHTML\\s*\\(|\\bsetHTMLUnsafe\\s*\\(|\\bcreateContextualFragment\\s*\\(|\\bdocument\\.write(ln)?\\s*\\(|\\bsrc[dD]oc\\b)",
+      "pattern": "(\\bdangerouslySetInnerHTML\\b|\\.(inner|outer)HTML\\s*(\\+|\\|\\||&&|\\?\\?)?=(?!=)|[\"'](inner|outer)HTML[\"']|\\binsertAdjacentHTML\\s*\\(|\\bsetHTMLUnsafe\\s*\\(|\\bcreateContextualFragment\\s*\\(|\\bdocument\\.write(ln)?\\s*\\(|\\bsrc[dD]oc\\b)",
       "include": [
         "apps/*/app/**/*.ts",
         "apps/*/app/**/*.tsx",
@@ -145,7 +148,9 @@
           "el[\"innerHTML\"] = html;",
           "document.write(html);",
           "<iframe srcDoc={html} />",
-          "range.createContextualFragment(html);"
+          "range.createContextualFragment(html);",
+          "banner.innerHTML ||= markup;",
+          "banner.outerHTML ??= markup;"
         ],
         "good": [
           "<div>{text}</div>",
