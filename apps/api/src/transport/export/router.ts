@@ -3,6 +3,7 @@ import { Hono, type Context } from "hono";
 
 import { ExportError, ExportService, type ExportPrincipal, type ExportRequest } from "../../domain/export/export-service.js";
 import type { RequestBody } from "../request-body.js";
+import { systemClock } from "../../platform/clock.js";
 
 type Environment = { Bindings: CloudflareBindings };
 
@@ -61,7 +62,7 @@ export function createExportRouter(options: ExportRouterOptions): Hono<Environme
       if (!session || !isApiIdentifier(session.sessionId) || !isApiIdentifier(session.userId)) {
         return context.json({ code: "VERIFIED_SESSION_REQUIRED", message: ERROR_MESSAGES.VERIFIED_SESSION_REQUIRED }, 401);
       }
-      return await operation(new ExportService(context.env.DB, session, options.now?.() ?? Date.now()));
+      return await operation(new ExportService(context.env.DB, session, options.now?.() ?? systemClock.epochMs()));
     } catch (error) {
       if (error instanceof ExportError) return context.json({ code: error.code, message: ERROR_MESSAGES[error.code] }, error.status);
       return context.json({ code: "EXPORT_UNAVAILABLE", message: ERROR_MESSAGES.EXPORT_UNAVAILABLE }, 503);

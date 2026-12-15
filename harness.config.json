@@ -126,6 +126,33 @@
       }
     },
     {
+      "id": "raw-clock",
+      "pattern": "(\\bDate\\s*(\\.|\\[\\s*[\"'`])now\\b|\\bnew\\s+Date\\b\\s*(\\(\\s*\\)|(?![\\s(]))|\\{[^}]*\\bnow\\b[^}]*\\}\\s*=\\s*Date\\b)",
+      "include": [
+        "apps/api/src/**/*.ts",
+        "apps/api/src/**/*.tsx"
+      ],
+      "allow": [
+        "apps/api/src/platform/**"
+      ],
+      "message": "API で今の時刻を Date.now() や引数なしの new Date() で直接読まない。apps/api/src/platform/clock.ts の systemClock（epochMs / isoString）を使う。試験で時刻を固定したい処理は、既存の now の注入口（options.now、request.nowEpochMs など）で受け取り、既定値だけを systemClock にする。日時の文字列や数値の解析（new Date(value)、Date.parse）は対象外。",
+      "examples": {
+        "bad": [
+          "const now = Date.now();",
+          "const createdAt = new Date().toISOString();",
+          "const read = Date[\"now\"];",
+          "const { now } = Date;",
+          "const at = new Date;"
+        ],
+        "good": [
+          "const now = options.now?.() ?? systemClock.epochMs();",
+          "const createdAt = systemClock.isoString();",
+          "const expiresAt = new Date(expiresAtMs).toISOString();",
+          "const ms = Date.parse(value);"
+        ]
+      }
+    },
+    {
       "id": "raw-inner-html",
       "pattern": "(\\bdangerouslySetInnerHTML\\b|\\.(inner|outer)HTML\\s*(\\+|\\|\\||&&|\\?\\?)?=(?!=)|[\"'](inner|outer)HTML[\"']|\\binsertAdjacentHTML\\s*\\(|\\bsetHTMLUnsafe\\s*\\(|\\bcreateContextualFragment\\s*\\(|\\bdocument\\.write(ln)?\\s*\\(|\\bsrc[dD]oc\\b)",
       "include": [

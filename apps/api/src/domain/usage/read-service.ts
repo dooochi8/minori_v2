@@ -13,6 +13,7 @@ import {
   type ManagementVerifiedSession,
 } from "../tenancy/management-read-service.js";
 import { currentJstMonthlyPeriod } from "./index.js";
+import { systemClock } from "../../platform/clock.js";
 
 type ReadUsageResult =
   | Readonly<{ ok: true; usage: OrganizationUsage }>
@@ -32,7 +33,7 @@ export async function readOrganizationUsage(
   database: D1Database,
   session: ManagementVerifiedSession,
   organizationId: string,
-  nowEpochMs = Date.now(),
+  nowEpochMs = systemClock.epochMs(),
 ): Promise<ReadUsageResult> {
   const denied = await checkManagementReadAccess(database, session, organizationId, nowEpochMs);
   if (denied !== null) return { ok: false, reason: denied };

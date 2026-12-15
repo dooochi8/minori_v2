@@ -38,6 +38,7 @@ import {
   isTotpCodeUsed,
   readTwoFactorEnabled,
 } from "./two-factor-state.js";
+import { systemClock } from "./platform/clock.js";
 
 type AppEnvironment = { Bindings: CloudflareBindings };
 type AppContext = Context<AppEnvironment>;
@@ -154,7 +155,7 @@ async function completeSignInChallenge(
   if (resolution.kind === "active") return rejected(409, "ALREADY_SIGNED_IN");
   if (kind === "totp") {
     const userId = await challengedUserId(database, context.req.raw);
-    const use = { secret: context.env.AUTH_SECRET, code: validated.code, nowMs: Date.now() };
+    const use = { secret: context.env.AUTH_SECRET, code: validated.code, nowMs: systemClock.epochMs() };
     if (userId !== null && (await isTotpCodeUsed(database, { ...use, userId }))) {
       return rejected(401, "TWO_FACTOR_CODE_REUSED");
     }
@@ -180,7 +181,7 @@ async function completeSignInChallenge(
       secret: context.env.AUTH_SECRET,
       userId: signedIn.userId,
       code: validated.code,
-      nowMs: Date.now(),
+      nowMs: systemClock.epochMs(),
     }))
   ) {
     await deleteSessionByToken(database, signedIn.userId, signedIn.token);
@@ -270,7 +271,7 @@ export function registerTwoFactorRoutes(app: Hono<AppEnvironment>, options: Auth
       secret: context.env.AUTH_SECRET,
       userId: session.userId,
       code: validated.code,
-      nowMs: Date.now(),
+      nowMs: systemClock.epochMs(),
     });
     const body: TwoFactorStatusResponse = { enabled: true };
     return jsonResponse(body, 200, await rotatedSessionHeaders(database, session, upstream));

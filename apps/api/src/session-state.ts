@@ -2,6 +2,7 @@ import type { AuthenticatedSessionResponse } from "@minori/contracts";
 
 import type { AuthRuntime } from "./auth.js";
 import { SESSION_ABSOLUTE_SECONDS, SESSION_IDLE_SECONDS } from "./auth.js";
+import { systemClock } from "./platform/clock.js";
 
 export interface AuthenticatedUpstream {
   response: AuthenticatedSessionResponse;
@@ -74,7 +75,7 @@ export function getSessionRequest(source: Request): Request {
 }
 
 export function isWithinSessionDeadlines(session: AuthenticatedUpstream["session"]): boolean {
-  const now = Date.now();
+  const now = systemClock.epochMs();
   return (
     now < session.createdAtMs + SESSION_ABSOLUTE_SECONDS * 1_000 &&
     now < session.updatedAtMs + SESSION_IDLE_SECONDS * 1_000

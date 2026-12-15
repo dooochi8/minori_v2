@@ -92,6 +92,7 @@ import {
   isResendInvitationConfigured,
 } from "./resend-email.js";
 import { registerTwoFactorRoutes } from "./two-factor-routes.js";
+import { systemClock } from "./platform/clock.js";
 
 type AppEnvironment = { Bindings: CloudflareBindings };
 
@@ -120,7 +121,7 @@ function aiRunGatewayError(
 function authorizeAiOrganizationAccess(unavailableCode: string) {
   return async ({ sessionId, userId, organizationId, bindings }: AiRunHistoryAuthorizationInput): Promise<boolean> => {
     const access = await readAiAuthorizationSnapshot(bindings.DB, {
-      sessionId, userId, organizationId, nowEpochMs: Date.now(),
+      sessionId, userId, organizationId, nowEpochMs: systemClock.epochMs(),
     });
     if (!access.ok && access.reason === "state_invalid") throw new Error(unavailableCode);
     return access.ok;
@@ -544,7 +545,7 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
       return context.json(errorBody("AUTHENTICATED_SESSION_REQUIRED", "ログインが必要です。"), 401);
     }
     const { session } = resolution.authenticated;
-    const now = Date.now();
+    const now = systemClock.epochMs();
     const updated = await context.env.DB.prepare(
       `UPDATE session SET updated_at = ?
        WHERE id = ? AND user_id = ?
@@ -724,7 +725,7 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
         sessionId: verified.sessionId,
         userId: verified.userId,
         organizationId: run.organizationId,
-        nowEpochMs: Date.now(),
+        nowEpochMs: systemClock.epochMs(),
       });
       return access.ok;
     },

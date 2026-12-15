@@ -7,6 +7,7 @@ import {
   sha256,
 } from "./input-validation.js";
 import type { TenantRole } from "./policy.js";
+import { systemClock } from "../../platform/clock.js";
 
 export const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1_000;
 export const INVITATION_RESEND_INTERVAL_MS = 60 * 1_000;
@@ -685,7 +686,7 @@ export async function createInvitation(
   request: CreateInvitationRequest,
   sender: InvitationDeliverySender,
 ): Promise<InvitationMutationResult> {
-  const nowEpochMs = request.nowEpochMs ?? Date.now();
+  const nowEpochMs = request.nowEpochMs ?? systemClock.epochMs();
   const email = normalizeEmail(request.email);
   if (!validIdentifier(request.organizationId) || !validBase(request, nowEpochMs) ||
       email === null || !validRole(request.role)) return { ok: false, reason: "invalid_input" };
@@ -813,7 +814,7 @@ export async function resendInvitation(
   request: ResendInvitationRequest,
   sender: InvitationDeliverySender,
 ): Promise<InvitationMutationResult> {
-  const nowEpochMs = request.nowEpochMs ?? Date.now();
+  const nowEpochMs = request.nowEpochMs ?? systemClock.epochMs();
   if (!validIdentifier(request.invitationId) || !validBase(request, nowEpochMs)) return { ok: false, reason: "invalid_input" };
   const initial = await readInvitation(database, request.invitationId, nowEpochMs);
   if (!("id" in initial)) return initial;
@@ -917,7 +918,7 @@ export async function acceptInvitation(
   database: D1Database,
   request: AcceptInvitationRequest,
 ): Promise<InvitationMutationResult> {
-  const nowEpochMs = request.nowEpochMs ?? Date.now();
+  const nowEpochMs = request.nowEpochMs ?? systemClock.epochMs();
   if (!validIdentifier(request.invitationId) || !validToken(request.token) || !validBase(request, nowEpochMs)) return { ok: false, reason: "invalid_input" };
   const identity = await readIdentity(database, request, nowEpochMs);
   if (!("email" in identity)) return identity;
@@ -1032,7 +1033,7 @@ export async function revokeInvitation(
   database: D1Database,
   request: RevokeInvitationRequest,
 ): Promise<InvitationMutationResult> {
-  const nowEpochMs = request.nowEpochMs ?? Date.now();
+  const nowEpochMs = request.nowEpochMs ?? systemClock.epochMs();
   if (!validIdentifier(request.invitationId) || !validBase(request, nowEpochMs)) return { ok: false, reason: "invalid_input" };
   const initial = await readInvitation(database, request.invitationId, nowEpochMs);
   if (!("id" in initial)) return initial;

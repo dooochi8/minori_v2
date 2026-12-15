@@ -1,3 +1,5 @@
+import { systemClock } from "./platform/clock.js";
+
 export const EMAIL_VERIFICATION_TTL_SECONDS = 60 * 60;
 
 const encoder = new TextEncoder();
@@ -39,7 +41,7 @@ export async function stageEmailVerificationChallenge(
   database: D1Database,
   userId: string,
   email: string,
-  nowMs = Date.now(),
+  nowMs = systemClock.epochMs(),
 ): Promise<StagedEmailVerificationChallenge> {
   const token = createChallengeToken();
   const tokenHash = await hashToken(token);
@@ -154,7 +156,7 @@ export type ConsumeVerificationResult =
 export async function consumeEmailVerificationChallenge(
   database: D1Database,
   token: string,
-  nowMs = Date.now(),
+  nowMs = systemClock.epochMs(),
 ): Promise<ConsumeVerificationResult> {
   const tokenHash = await hashToken(token);
   const consumptionId = crypto.randomUUID();

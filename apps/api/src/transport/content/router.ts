@@ -7,6 +7,7 @@ import {
   type TextPrincipal,
 } from "../../domain/content/text-documents.js";
 import type { RequestBody } from "../request-body.js";
+import { systemClock } from "../../platform/clock.js";
 
 type Environment = { Bindings: CloudflareBindings };
 type HttpStatus = 200 | 201 | 400 | 401 | 403 | 404 | 409 | 503;
@@ -73,7 +74,7 @@ export function createTextDocumentsRouter(options: TextDocumentsRouterOptions) {
       }
       const organizationId = context.req.header("x-minori-organization-id");
       if (!identifier(organizationId)) invalid();
-      const repository = new TextDocumentsRepository(context.env.DB, session, options.now?.() ?? Date.now(), organizationId);
+      const repository = new TextDocumentsRepository(context.env.DB, session, options.now?.() ?? systemClock.epochMs(), organizationId);
       const result = await operation(repository);
       return context.json(result.body, result.status);
     } catch (error) {

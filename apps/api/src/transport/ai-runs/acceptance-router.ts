@@ -11,6 +11,7 @@ import { isAiFeatureId, type AiFeatureId } from "../../domain/ai/feature.js";
 import { advanceDueConversationRetentionThenRead, type ConversationRetentionStamp } from "../../domain/retention/conversation-retention.js";
 import { UsageRepositoryError } from "../../domain/usage/repository.js";
 import { createJstMonthlyPeriod } from "../../domain/usage/index.js";
+import { systemClock } from "../../platform/clock.js";
 
 type AppEnvironment = { Bindings: CloudflareBindings };
 
@@ -437,7 +438,7 @@ export function createAiAcceptanceRouter(
       );
     }
 
-    const nowEpochMs = options.now?.() ?? Date.now();
+    const nowEpochMs = options.now?.() ?? systemClock.epochMs();
     if (!validNow(nowEpochMs)) {
       return response(
         context,
@@ -578,7 +579,7 @@ export function createAiAcceptanceRouter(
       const repository = createDurableAiRepository(context.env.DB);
       const parent = await repository.getRun(runId);
       if (parent === null || parent.userId !== session.userId) return response(context, errorBody("RUN_NOT_FOUND", "実行結果が見つかりません。"), 404);
-      const nowEpochMs = options.now?.() ?? Date.now();
+      const nowEpochMs = options.now?.() ?? systemClock.epochMs();
       const authorization = await readAiAuthorizationSnapshot(context.env.DB, { sessionId: session.sessionId, userId: session.userId, organizationId: parent.organizationId, nowEpochMs });
       if (!authorization.ok) return authorizationResponse(context, authorization.reason);
       const featureId = parseFeatureId(parent.featureId);

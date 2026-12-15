@@ -8,6 +8,7 @@ import {
   type ListMembersResult,
   type MembershipMutationResult,
 } from "../../domain/tenancy/membership-service.js";
+import { systemClock } from "../../platform/clock.js";
 
 type AppEnvironment = { Bindings: CloudflareBindings };
 
@@ -113,7 +114,7 @@ function readPath(context: Context<AppEnvironment>): {
 
 function readServerNow(options: MembershipRouterOptions): number | null {
   try {
-    const nowEpochMs = options.now?.() ?? Date.now();
+    const nowEpochMs = options.now?.() ?? systemClock.epochMs();
     return Number.isSafeInteger(nowEpochMs) && nowEpochMs >= 0 ? nowEpochMs : null;
   } catch {
     return null;

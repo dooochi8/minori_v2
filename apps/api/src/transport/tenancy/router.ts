@@ -4,6 +4,7 @@ import {
   listUserOrganizations,
   type VerifiedTenantSession,
 } from "../../domain/tenancy/organization-service.js";
+import { systemClock } from "../../platform/clock.js";
 
 type AppEnvironment = { Bindings: CloudflareBindings };
 
@@ -69,7 +70,7 @@ export function createTenancyRouter(options: TenancyRouterOptions) {
       const listed = await listUserOrganizations(
         context.env.DB,
         verifiedSession,
-        options.now?.() ?? Date.now(),
+        options.now?.() ?? systemClock.epochMs(),
       );
       if (!listed.ok) {
         return context.json(

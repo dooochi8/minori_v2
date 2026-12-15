@@ -6,6 +6,7 @@ import {
   type AuthorizationDecision,
   type TenantRole,
 } from "./policy.js";
+import { systemClock } from "../../platform/clock.js";
 
 const encoder = new TextEncoder();
 const roles = new Set<TenantRole>(["owner", "admin", "member"]);
@@ -536,7 +537,7 @@ export async function changeMembershipRole(
   database: D1Database,
   request: ChangeMembershipRoleRequest,
 ): Promise<MembershipMutationResult> {
-  const nowEpochMs = request.nowEpochMs ?? Date.now();
+  const nowEpochMs = request.nowEpochMs ?? systemClock.epochMs();
   if (!validBase(request, nowEpochMs) || !roles.has(request.nextRole)) {
     return { ok: false, reason: "invalid_input" };
   }
@@ -689,7 +690,7 @@ export async function exitMembership(
   database: D1Database,
   request: ExitMembershipRequest,
 ): Promise<MembershipMutationResult> {
-  const nowEpochMs = request.nowEpochMs ?? Date.now();
+  const nowEpochMs = request.nowEpochMs ?? systemClock.epochMs();
   if (!validBase(request, nowEpochMs)) return { ok: false, reason: "invalid_input" };
   const payloadFingerprint = await fingerprint([
     "left",
@@ -1169,7 +1170,7 @@ export async function listMembers(
   database: D1Database,
   request: ListMembersRequest,
 ): Promise<ListMembersResult> {
-  const nowEpochMs = request.nowEpochMs ?? Date.now();
+  const nowEpochMs = request.nowEpochMs ?? systemClock.epochMs();
   if (
     !validListIdentifier(request.sessionId) ||
     !validListIdentifier(request.actorUserId) ||

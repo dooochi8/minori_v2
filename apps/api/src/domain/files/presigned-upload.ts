@@ -4,6 +4,7 @@ import {
   FileStorageError,
   type PresignedUploadIssuer,
 } from "./index.js";
+import { systemClock } from "../../platform/clock.js";
 
 export interface R2UploadConfiguration {
   readonly accountId: string;
@@ -52,7 +53,7 @@ export function createR2PresignedUploadIssuer(
   return {
     async issue(request) {
       try {
-        const now = options.now?.() ?? Date.now();
+        const now = options.now?.() ?? systemClock.epochMs();
         if (
           !Number.isSafeInteger(now) || now < 0 ||
           !canonicalPrivateKey(request.objectKey) || request.contentType !== "image/png" ||

@@ -1,3 +1,5 @@
+import { systemClock } from "./platform/clock.js";
+
 const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1_000;
 export const AUTH_RATE_LIMIT_CLEANUP_MAX_ROWS = 128;
 const RETAINED_RATE_LIMIT_WINDOWS = 3;
@@ -107,7 +109,7 @@ export async function consumeAuthEmailRateLimit({
   email,
   source,
   secret,
-  nowMs = Date.now(),
+  nowMs = systemClock.epochMs(),
 }: AuthRateLimitInput): Promise<AuthRateLimitResult> {
   const emailValue = email.trim().toLowerCase();
   const sourceValue = source.trim() || "unknown";

@@ -9,6 +9,7 @@ import {
   type PresignedUploadIssuer,
 } from "../../domain/files/index.js";
 import { readBoundedBody } from "../request-body.js";
+import { systemClock } from "../../platform/clock.js";
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const MAX_UPLOAD_WINDOW_MS = 15 * 60 * 1_000;
@@ -229,7 +230,7 @@ function parseIdempotencyKey(request: Request): string | null {
 function nowEpochMs(options: FilesRouterOptions): number | null {
   let value: number;
   try {
-    value = options.now?.() ?? Date.now();
+    value = options.now?.() ?? systemClock.epochMs();
   } catch {
     return null;
   }

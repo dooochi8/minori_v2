@@ -4,6 +4,7 @@ import { Hono, type Context } from "hono";
 import { readHomeAppPreferences, saveHomeAppPreferences } from "../../domain/preferences/home-apps.js";
 import type { VerifiedSession, VerifiedSessionResolver } from "../../session-state.js";
 import { hasIdempotencyKeyShape } from "../request-body.js";
+import { systemClock } from "../../platform/clock.js";
 
 type AppEnvironment = { Bindings: CloudflareBindings };
 
@@ -46,7 +47,7 @@ async function resolveSession(
 
 export function createPreferencesRouter(options: PreferencesRouterOptions) {
   const router = new Hono<AppEnvironment>();
-  const now = options.now ?? (() => new Date());
+  const now = options.now ?? (() => new Date(systemClock.epochMs()));
 
   router.get(HOME_APPS_PATH, async (context) => {
     try {

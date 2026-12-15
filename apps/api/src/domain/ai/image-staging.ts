@@ -1,3 +1,5 @@
+import { systemClock } from "../../platform/clock.js";
+
 export interface GeneratedImageCleanupCursor {
   readonly retentionExpiresAt: string;
   readonly runId: string;
@@ -62,7 +64,7 @@ export async function runGeneratedImageCleanup(
   dependencies: { readonly database: D1Database; readonly bucket: R2Bucket },
   request: GeneratedImageCleanupRequest = {},
 ): Promise<GeneratedImageCleanupResult> {
-  const now = request.now ?? new Date().toISOString();
+  const now = request.now ?? systemClock.isoString();
   const limit = request.limit ?? 100;
   const cursor = request.cursor ?? null;
   if (!isTimestamp(now) || !Number.isSafeInteger(limit) || limit < 1 || limit > 100 || (cursor !== null && (!isTimestamp(cursor.retentionExpiresAt) || typeof cursor.runId !== "string" || !cursor.runId))) throw new Error("generated_image_cleanup_invalid_input");
