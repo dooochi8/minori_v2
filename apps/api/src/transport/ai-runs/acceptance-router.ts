@@ -1,3 +1,4 @@
+import { isRecord } from "@minori/contracts";
 import { Hono, type Context } from "hono";
 
 import {
@@ -112,10 +113,6 @@ function isIdentifier(value: unknown): value is string {
     value.trim() === value &&
     /^[A-Za-z0-9][A-Za-z0-9._:-]*$/u.test(value)
   );
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function normalizedKey(value: string): string {

@@ -94,6 +94,19 @@
 | 2026-12-15 | #392 | unbounded-retry-time | 撮り直しに時間の締切がなく、CI のジョブの上限を超えると判定の行も証跡も残らなかった（thermos と Opus のレビュー） | 一回限り |
 | 2026-12-15 | #392 | premature-result-field | 保存する前に result へ trace と動画のファイル名を書き、保存に失敗してもないファイルを指していた（thermos と Opus のレビュー） | 一回限り |
 | 2026-12-15 | #392 | docs-claims-unverified-behavior | artifact の中身を「<run>/evidence/ を同じ構成で残す」と書いたが、zip の最上位の構成を確かめていなかった（Opus のレビュー） | 文章のみ: 文書の主張が実物と合うかは判断が要り機械化できない。確かめていない構成の記述を消した |
+| 2026-12-15 | #396 | secret-literal | 秘密情報のルールの対象を include の許可リストで並べ、追跡している drizzle の SQL やルートの .env.example を取りこぼし、逆に Git に入らない手元の .env や設定ファイルを読んで push を止める形だった（thermos 2本と Opus のレビュー） | ルール化 #396 |
+| 2026-12-15 | #396 | secret-literal | 値を伏せる処理がルール単位で、同じ行を code-comment など別のルールが見つけると値が行ごと出力・baseline に出た（thermos のレビュー） | ルール化 #396 |
+| 2026-12-15 | #396 | unvalidated-config-shape | ルールの scope の綴り違いを --self-test でしか止めず、redact の型と redact と text baseline の併用を確かめていなかった（thermos と Opus のレビュー）。ルールの全キーの型と値を走らせる前に確かめるようにした | ルール化 #396 |
+| 2026-12-15 | #396 | recompiled-glob | 走査の対象を広げたのに glob を照合のたびに正規表現へ作り直し、検査が約3倍遅くなった（thermos のレビュー） | 一回限り |
+| 2026-12-15 | #396 | secret-literal | 対象を git ls-files の追跡ファイルだけにしたため、まだ git add していない新しいファイルの鍵を commit 前の verify が見逃した（Opus の2回目のレビュー） | ルール化 #396 |
+| 2026-12-15 | #396 | secret-literal | 伏せる単位が行だったため、秘密鍵の本文の行をほかのルールが見つけると出力に出た（Opus の2回目のレビュー） | ルール化 #396 |
+| 2026-12-15 | HIRANO-706 | crlf-unreported | 一覧の検査が CRLF と BOM を行ごとの形の崩れと欠けとして二重に出し、原因の改行コードを示さなかった（Opus のレビュー） | 記録 |
+| 2026-12-15 | HIRANO-706 | irregular-entry-ignored | ファイルを集める処理がシンボリックリンクなど通常のファイルでないものを黙って外し、一覧にあれば「実在しない」と事実と違う報告をした（Opus のレビュー） | 記録 |
+| 2026-12-15 | HIRANO-706 | unhandled-missing-file | 一覧のファイルがないときに ENOENT のスタックトレースで落ち、作り方を示さなかった（Opus のレビュー） | 一回限り |
+| 2026-12-15 | HIRANO-706 | untested-branch | 検査スクリプトの終了コードの分岐（ずれで 1、一致で 0、知らない引数で 2）を試験していなかった（Opus のレビュー） | 文章のみ: 分岐ごとに試験があるかは網羅率を測らないと機械で判定できない。tdd の手順で、足した分岐ごとに失敗する試験を先に書く |
+| 2026-12-15 | HIRANO-706 | ignored-files-counted | 一覧を作る処理が作業ツリーを全部読み、.DS_Store など git が無視するファイルまで数えたため、案内どおり作り直すと CI で落ちる形だった（thermos のレビュー） | 記録 |
+| 2026-12-15 | HIRANO-706 | version-pinned-check | 検査の対象を v0.7 に固定し、次の版を切ると現行の基準点が黙って検査から外れる形だった。v0.6 の一致の主張も検査していなかった（thermos のレビュー） | 記録 |
+| 2026-12-15 | HIRANO-706 | layered-diagnostics | 対処が「作り直す」の1つなのに、行の形・重複・CRLF・並びを別々の分岐で診断し、同じ壊れ方を二重に報告する余地を作った（thermos のレビュー） | 一回限り |
 | 2026-12-15 | #398 | stale-intent-flag | 離脱確認の共通 hook で、園切替の後の移動を止めない目印を立てたまま戻さず、切替が反映されないと以後の離脱確認が出なくなった（thermos の2本と Opus のレビュー） | ルール化待ち HIRANO-708 |
 | 2026-12-15 | #398 | untested-branch | 共通 hook に足した既定値（canLeave・onDiscard）と目印を使う illust・nurie の形と、園切替が反映されない経路の試験がなかった（thermos と Opus のレビュー） | 文章のみ: どの分岐が共通化で隠れるかは差分ごとの判断が要り機械化できない。5画面の hook の試験と変異の確認を足した |
 | 2026-12-15 | #398 | ambiguous-predicate-names | hook の引数 isLocked と canLeave が互いの否定に読め、seisaku は同じ値を否定して2回渡していた（thermos の保守性担当と Opus） | 一回限り |

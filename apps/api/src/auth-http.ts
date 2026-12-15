@@ -1,4 +1,4 @@
-import type { AuthenticatedSessionResponse, PublicApiError, SignedOutResponse } from "@minori/contracts";
+import { isRecord, type AuthenticatedSessionResponse, type PublicApiError, type SignedOutResponse } from "@minori/contracts";
 
 import type { AuthRuntime } from "./auth.js";
 import { readBoundedJson as readBoundedJsonBody } from "./transport/request-body.js";
@@ -100,10 +100,6 @@ export interface SignedInUpstream {
   response: AuthenticatedSessionResponse;
   userId: string;
   token: string;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 export function signedInUpstream(value: unknown): SignedInUpstream | null {
