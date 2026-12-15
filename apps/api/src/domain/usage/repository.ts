@@ -3,6 +3,7 @@ import { isRecord } from "@minori/contracts";
 import {
   applyUsageEvent,
   createUsageReservation,
+  isProviderCostQuote,
   type CreateUsageReservationInput,
   type ProcessedSourceEvent,
   type UsageEvent,
@@ -791,7 +792,7 @@ function isReservationSnapshot(value: unknown): value is UsageReservation {
     Number.isSafeInteger(value.heldUserCredits) &&
     Number.isSafeInteger(value.heldProviderCostJpyMicros) &&
     Number.isSafeInteger(value.consumedUserCredits) &&
-    (value.providerCost === null || isObjectLike(value.providerCost)) &&
+    (value.providerCost === null || isProviderCostQuote(value.providerCost)) &&
     (value.providerUsageState === "reserved" ||
       value.providerUsageState === "unknown" ||
       value.providerUsageState === "confirmed") &&
@@ -904,8 +905,4 @@ function nonNegativeSafeInteger(value: unknown, key: string): number {
     );
   }
   return value;
-}
-
-function isObjectLike(value: unknown): value is object {
-  return typeof value === "object" && value !== null;
 }
