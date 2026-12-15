@@ -1,5 +1,5 @@
-import { isApiIdentifier, isUtcTimestamp } from "./wire.js";
 import { isRecord } from "./record.js";
+import { isApiIdentifier, isUtcTimestamp } from "./wire.js";
 
 export const OPS_ORGANIZATIONS_MAX_ITEMS = 200;
 export const OPS_USERS_MAX_ITEMS = 200;

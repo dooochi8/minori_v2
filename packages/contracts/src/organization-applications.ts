@@ -1,5 +1,5 @@
-import { isApiIdentifier, isUtcTimestamp } from "./wire.js";
 import { isRecord } from "./record.js";
+import { isApiIdentifier, isUtcTimestamp } from "./wire.js";
 
 export const ORGANIZATION_APPLICATIONS_PATH = "/api/v1/organization-applications";
 export const OPS_ORGANIZATION_APPLICATIONS_PATH = "/api/v1/ops/organization-applications";
