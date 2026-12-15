@@ -128,6 +128,9 @@
 | 2026-12-15 | HIRANO-551 | examples-name-missing-api | ルールの good 例に、リポジトリにない random.next() と parseConfig(c.env) を書いた（thermos のレビュー）。実在する形に直した | 記録 |
 | 2026-12-15 | HIRANO-551 | guard-misses-equivalent-forms | 危険APIのルールが、バッククォートの node:process の import と、innerHTML への論理代入（OR・AND・null 合体の代入）を見逃した（Codex のレビュー）。正規表現と自己検査の悪例に足した | ルール化 HIRANO-551 |
 | 2026-12-15 | HIRANO-551 | overbroad-pattern | 分割代入の検出が } = Math・} = process の全部に当たり、const { max } = Math のような正しい書き方も止めた（Codex のレビュー）。取り出す名前が random・env のときだけに絞り、良例に足した | 記録 |
+| 2026-12-15 | HIRANO-701 | guard-misses-equivalent-forms | 時計のルールが、new を付けない Date()、Date?.now、Date. now、new globalThis.Date()、型注釈つきの分割代入を見逃した（thermos と Opus のレビュー）。ルールに足し、悪例の試験を加えた | ルール化 HIRANO-701 |
+| 2026-12-15 | HIRANO-701 | claims-map-missing-rule | 新しい harness のルールを agent-claims.json の検査先の表に載せなかった（thermos と Opus のレビュー）。deterministic-constraints に足した | 記録 |
+| 2026-12-15 | HIRANO-701 | overgeneral-test-guidance | 文書とルールのメッセージに「試験は既存の注入口で時刻を固定する」と書いたが、注入口のない呼び出しが残っていた（thermos のレビュー）。注入口がなければ t.mock.timers を使うと書き直した | 一回限り |
 
 ## 集計できていない範囲
 
