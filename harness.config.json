@@ -6,6 +6,7 @@
     "apps/*/src/**/*.tsx",
     "packages/*/src/**/*.ts",
     "packages/*/src/**/*.tsx",
+    "apps/client/app/**/*.css",
     "tests/**/*.test.mjs",
     "apps/*/tests/**/*.test.mjs",
     "packages/*/tests/**/*.test.mjs"
@@ -702,6 +703,71 @@
           "const className = \"sk-loading-skeleton-placeholder-row\";",
           "-----BEGIN PUBLIC KEY-----",
           "const prefix = \"AKIA\";"
+        ]
+      }
+    },
+    {
+      "id": "raw-css-color",
+      "pattern": "(?<![\\w-])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\\b|\\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\\(|(?<=:[^;{}]*)\\b(?:white|black)\\b(?![\\w-])",
+      "include": [
+        "apps/client/app/**/*.css"
+      ],
+      "allow": [
+        "apps/client/app/tokens.css"
+      ],
+      "message": "CSS に生の色を書かない。apps/client/app/tokens.css の --color-* か、それを指す --app-* などのトークンを var() で使う。足りない色は tokens.css にトークンとして足し、ライトとダークの両方とコントラストの試験（tests/design-tokens.test.mjs）をそろえる。",
+      "examples": {
+        "bad": [
+          ".card { color: #3B2A20; }",
+          ".card { background: rgb(184 85 31 / 9%); }",
+          ".photo { background: white; }"
+        ],
+        "good": [
+          ".card { color: var(--app-ink); }",
+          ".card { background: color-mix(in srgb, var(--color-accent) 24%, transparent); }",
+          ".label { white-space: nowrap; }"
+        ]
+      }
+    },
+    {
+      "id": "raw-css-radius",
+      "pattern": "\\bborder(?:-(?:top|bottom|start|end)-(?:left|right|start|end))?-radius\\s*:(?!\\s*(?:var\\(--|0\\s*[;}]|inherit\\b))",
+      "include": [
+        "apps/client/app/**/*.css"
+      ],
+      "allow": [
+        "apps/client/app/tokens.css"
+      ],
+      "message": "CSS の角丸は生の値で書かない。tokens.css の --radius-card・--radius-control・--radius-small・--radius-pill・--radius-round を var() で使う。新しい形が要るときは tokens.css にトークンを足す。",
+      "examples": {
+        "bad": [
+          ".card { border-radius: 1.35rem; }",
+          ".chip { border-top-left-radius: 999px; }"
+        ],
+        "good": [
+          ".card { border-radius: var(--radius-card); }",
+          ".flat { border-radius: 0; }"
+        ]
+      }
+    },
+    {
+      "id": "raw-css-shadow",
+      "pattern": "\\b(?:box|text)-shadow\\s*:(?!\\s*(?:var\\(--|none\\b|inherit\\b))",
+      "include": [
+        "apps/client/app/**/*.css"
+      ],
+      "allow": [
+        "apps/client/app/tokens.css"
+      ],
+      "message": "CSS の影は生の値で書かない。tokens.css の --shadow-* や --ring-* を var() で使う。ダークでは影の濃さが変わるので、新しい影は tokens.css のライトとダークの両方に足す。",
+      "examples": {
+        "bad": [
+          ".card { box-shadow: 0 0.7rem 2.5rem rgb(93 78 71 / 5%); }",
+          ".title { text-shadow: 0 1px 0 var(--app-surface); }"
+        ],
+        "good": [
+          ".card { box-shadow: var(--shadow-card); }",
+          ".flat { box-shadow: none; }"
         ]
       }
     }

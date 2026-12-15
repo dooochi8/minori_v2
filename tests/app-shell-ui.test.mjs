@@ -3,13 +3,14 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { contrastRatio } from "./helpers/css-tokens.mjs";
 
-const [routes, home, settings, login, hooks, styles, model, shell, imagePrepRoute, imagePrepPurpose] = await Promise.all([
+const [routes, home, settings, login, hooks, styles, tokens, model, shell, imagePrepRoute, imagePrepPurpose] = await Promise.all([
   readFile(new URL("../apps/client/app/routes.ts", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/routes/home.tsx", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/routes/settings.tsx", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/routes/login.tsx", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/app-shell-hooks.ts", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/styles.css", import.meta.url), "utf8"),
+  readFile(new URL("../apps/client/app/tokens.css", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/app-shell-model.ts", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/app-shell.tsx", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/routes/image-prep.tsx", import.meta.url), "utf8"),
@@ -135,9 +136,9 @@ function cssColor(block, property, visited = new Set()) {
 }
 
 test("アプリシェルのlight/dark文字色は通常文字の4.5:1を満たす", () => {
-  const light = styles.match(/^:root\s*\{(?<block>[^}]+)\}/u)?.groups?.block ?? "";
-  const darkOverrides = styles.match(/html\[data-theme="dark"\]\s*\{(?<block>[^}]+)\}/u)?.groups?.block ?? "";
-  const systemOverrides = styles.match(/html\[data-theme="system"\]\s*\{(?<block>[^}]+)\}/u)?.groups?.block ?? "";
+  const light = tokens.match(/^:root\s*\{(?<block>[^}]+)\}/u)?.groups?.block ?? "";
+  const darkOverrides = tokens.match(/html\[data-theme="dark"\]\s*\{(?<block>[^}]+)\}/u)?.groups?.block ?? "";
+  const systemOverrides = tokens.match(/html\[data-theme="system"\]\s*\{(?<block>[^}]+)\}/u)?.groups?.block ?? "";
   assert.ok(darkOverrides.length > 0);
   assert.equal(systemOverrides.replace(/\s/gu, ""), darkOverrides.replace(/\s/gu, ""));
   const dark = `${light}\n${darkOverrides}`;
@@ -167,8 +168,11 @@ test("アプリシェルのlight/dark文字色は通常文字の4.5:1を満た�
         assert.ok(contrastRatio(cssColor(theme, foreground), cssColor(theme, background)) >= 4.5, `${foreground} on ${background}`);
       }
     }
-    for (const fill of ["--primary-main", "--primary-light", "--primary-dark", "--status-error", "--status-success", "--status-warning", "--app-danger-hover", "--app-danger-active"]) {
+    for (const fill of ["--primary-main", "--primary-light", "--primary-dark", "--status-success", "--status-warning"]) {
       assert.ok(contrastRatio(cssColor(theme, "--app-on-accent"), cssColor(theme, fill)) >= 4.5, `CTA/status on ${fill}`);
+    }
+    for (const fill of ["--app-danger", "--status-error", "--app-danger-hover", "--app-danger-active"]) {
+      assert.ok(contrastRatio(cssColor(theme, "--app-danger-ink"), cssColor(theme, fill)) >= 4.5, `danger on ${fill}`);
     }
     for (const [foreground, background] of [
       ["--app-success-ink", "--app-success-bg"], ["--app-error-ink", "--app-error-bg"],
@@ -190,7 +194,7 @@ test("アプリシェルのlight/dark文字色は通常文字の4.5:1を満た�
 test("テーマ選択と副導線に操作部の境界色を使い、危険操作はhoverとactiveもcoral系を保つ", () => {
   assert.match(styles, /\.theme-option span\s*\{[^}]*border:\s*1px solid var\(--app-control-line\)/u);
   assert.match(styles, /\.session-entry \.secondary-link\s*\{[^}]*border:\s*1px solid var\(--app-focus\)/u);
-  assert.match(styles, /\.danger-button\s*\{[^}]*background:\s*var\(--status-error\)/u);
+  assert.match(styles, /\.danger-button\s*\{[^}]*color:\s*var\(--app-danger-ink\);\s*background:\s*var\(--app-danger\)/u);
   assert.match(styles, /\.danger-button:hover:not\(:disabled\)\s*\{[^}]*background:\s*var\(--app-danger-hover\)/u);
   assert.match(styles, /\.danger-button:active:not\(:disabled\)\s*\{[^}]*background:\s*var\(--app-danger-active\)/u);
 });
