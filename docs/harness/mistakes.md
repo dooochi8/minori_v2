@@ -138,8 +138,8 @@
 | 2026-12-15 | HIRANO-702 | unconstrained-option-type | postAuth の body を object にし、endpoint と送る中身の組を型で縛らなかった（thermos と Opus のレビュー）。endpoint ごとの body の型の表で引くようにした | 文章のみ: 引数どうしの型の対応が要るかは API ごとの判断で、lint では見分けられない |
 | 2026-12-15 | HIRANO-702 | misleading-name | getSameOriginFile が任意の URL を受け、名前の「同一オリジン」を保証していなかった（thermos と Opus のレビュー）。引数を / で始まるパスの型にした | 一回限り |
 | 2026-12-15 | HIRANO-702 | rule-message-misdirects | raw-fetch の message が新しい通信を platform/api-client.ts に足すよう誘導し、各機能の model に request を注入する既存の形と食い違った（thermos のレビュー）。model に置く形を先に書き、postAuth の対象を列挙した | 一回限り |
-| 2026-12-15 | #407 | duplicate-is-record | packages/features の IndexedDB 下書きストアが contracts の isRecord を使わず、同じ判定の isRecord を独自に定義していた（samwise の指摘、本人依頼） | ルール化 #407 |
-| 2026-12-15 | #407 | raw-use-blocker | mail-compose/navigation-guard.tsx が compose-leave-guard を通さず useBlocker を直接 import していた（samwise の指摘、本人依頼。挙動が違うため allow に残した） | ルール化 #407 |
+| 2026-12-15 | #407 | duplicate-is-record | packages/features の IndexedDB 下書きストアが contracts の isRecord を使わず、同じ判定の isRecord を独自に定義していた（samwise の指摘、本人依頼）。既存の補助関数を写して持つ点で #385 の duplicated-ast-helpers と同じ型 | ルール化 #407 |
+| 2026-12-15 | #407 | raw-use-blocker | mail-compose/navigation-guard.tsx が compose-leave-guard を通さず useBlocker を直接 import していた（samwise の指摘、本人依頼）。ほかの画面で増えないようにしたが、このファイルは園の切り替え中に通す遷移と処理中の園選択の扱いが compose と違うため allow に残した | ルール化 #407 |
 
 ## 集計できていない範囲
 

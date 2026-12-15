@@ -397,18 +397,23 @@ test("raw-fetch は client の platform の外で fetch を直接呼ぶ・別名
   ]);
 });
 
+const guardName = ["is", "Record"].join("");
+
 test("duplicate-is-record は contracts の record.ts と .agents/ の外で isRecord を定義すると失敗し、import と呼び出しは通す", () => {
   const rule = repository.rules.find((candidate) => candidate.id === "duplicate-is-record");
   assert.equal(rule?.id, "duplicate-is-record");
+  const name = guardName;
   const root = project({
-    "packages/contracts/src/record.ts": "export function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {\n",
-    "packages/features/src/offline/store.ts": "import { isRecord } from \"@minori/contracts\";\nfunction isRecord(value: unknown): value is Record<string, unknown> {\n",
-    "apps/api/src/domain/guard.ts": "export const isRecord = (value: unknown) => typeof value === \"object\";\nlet isRecord = guard;\n",
-    "scripts/tool.mjs": "function* isRecord() {}\n",
-    "tests/helper.test.mjs": "const isRecord = (value) => value !== null;\n",
-    "apps/client/app/model.ts": "import { isRecord } from \"@minori/contracts\";\nconst ok = isRecord(value);\nfunction isRecordLike(value: unknown): value is object {\nexport { isRecord } from \"./record.js\";\n",
-    ".agents/skills/statechart/scripts/ir.ts": "export const isRecord = (v: unknown) => true;\n",
-    "docs/notes.md": "function isRecord(value) {}\n",
+    "packages/contracts/src/record.ts": `export function ${name}(value: unknown): value is Readonly<Record<string, unknown>> {\n`,
+    "packages/features/src/offline/store.ts": `import { ${name} } from "@minori/contracts";\nfunction ${name}(value: unknown): value is Record<string, unknown> {\n`,
+    "apps/api/src/domain/guard.ts": `export const ${name} = (value: unknown) => typeof value === "object";\nlet ${name} = guard;\nvar ready = true, ${name} = guard;\nimport { isPlainObject as ${name} } from "./guards.js";\n`,
+    "apps/client/app/guards.tsx": `class Guards {\n  static ${name}(value: unknown): value is Record<string, unknown> {\n  ${name}(value: unknown) {\n}\nconst guards = { ${name}: (value: unknown) => value !== null };\n`,
+    "packages/db/src/guard.cts": `const ${name} = (value) => value !== null;\n`,
+    "scripts/tool.mjs": `function* ${name}() {}\n`,
+    "tests/helper.test.mjs": `const ${name} = (value) => value !== null;\n`,
+    "apps/client/app/model.ts": `import { ${name} } from "@minori/contracts";\nconst ok = ${name}(value);\n    ${name}(value) &&\nif (${name}(value)) {\nfunction ${name}Like(value: unknown): value is object {\nexport { ${name} } from "./record.js";\n  ${name}(value: unknown): value is Record<string, unknown>;\nconst { ${name} } = contracts;\n`,
+    ".agents/skills/statechart/scripts/ir.ts": `export const ${name} = (v: unknown) => true;\n`,
+    "docs/notes.md": `function ${name}(value) {}\n`,
   }, { include: ["apps/*/src/**/*.ts"], rules: [rule] });
   execFileSync("git", ["init", "-q"], { cwd: root });
   execFileSync("git", ["add", "-A"], { cwd: root });
@@ -416,21 +421,23 @@ test("duplicate-is-record は contracts の record.ts と .agents/ の外で isR
   assert.equal(code, 1);
   const reported = [...output.matchAll(/\[([a-z-]+)\] (\S+): (\d+) found/gu)].map(([, id, file, count]) => `${id} ${file} ${count}`).toSorted();
   assert.deepEqual(reported, [
-    "duplicate-is-record apps/api/src/domain/guard.ts 2",
+    "duplicate-is-record apps/api/src/domain/guard.ts 4",
+    "duplicate-is-record apps/client/app/guards.tsx 3",
+    "duplicate-is-record packages/db/src/guard.cts 1",
     "duplicate-is-record packages/features/src/offline/store.ts 1",
     "duplicate-is-record scripts/tool.mjs 1",
     "duplicate-is-record tests/helper.test.mjs 1",
   ]);
 });
 
-test("raw-use-blocker は compose-leave-guard と mail の navigation-guard の外で useBlocker を使うと失敗し、ガードの呼び出しは通す", () => {
+test("raw-use-blocker は compose-leave-guard と mail の navigation-guard の外で useBlocker・usePrompt を使うと失敗し、ガードの呼び出しは通す", () => {
   const rule = repository.rules.find((candidate) => candidate.id === "raw-use-blocker");
   assert.equal(rule?.id, "raw-use-blocker");
   const files = {
     "apps/client/app/compose-leave-guard.tsx": "import { useBlocker } from \"react-router\";\nconst blocker = useBlocker(shouldBlock);\n",
     "apps/client/app/mail-compose/navigation-guard.tsx": "import { useBlocker } from \"react-router\";\nconst blocker = useBlocker(shouldBlock);\n",
     "apps/client/app/nurie/form.tsx": "import { useBlocker, type BlockerFunction } from \"react-router\";\nconst blocker = useBlocker(shouldBlock);\n",
-    "apps/client/app/illust/leave.ts": "import { unstable_useBlocker as useLeaveBlocker } from \"react-router\";\nconst blocker = Router.useBlocker(shouldBlock);\n",
+    "apps/client/app/illust/leave.ts": "import { unstable_useBlocker as useLeaveBlocker } from \"react-router\";\nconst blocker = Router.useBlocker(shouldBlock);\nimport { unstable_usePrompt } from \"react-router\";\n",
     "apps/client/app/mail-compose/editor.tsx": "const guard = useMailNavigationGuard({ hasUnsavedWork });\nconst state = useBlockerState();\n",
     "apps/client/app/routes/compose.tsx": "const guard = useComposeLeaveGuard({ hasInput, selectedGardenId, onSelectGarden, discardsInput });\n",
     "apps/api/src/router.ts": "const blocker = useBlocker(shouldBlock);\n",
@@ -439,7 +446,7 @@ test("raw-use-blocker は compose-leave-guard と mail の navigation-guard の�
   assert.equal(code, 1);
   const reported = [...output.matchAll(/\[([a-z-]+)\] (\S+): (\d+) found/gu)].map(([, id, file, count]) => `${id} ${file} ${count}`).toSorted();
   assert.deepEqual(reported, [
-    "raw-use-blocker apps/client/app/illust/leave.ts 2",
+    "raw-use-blocker apps/client/app/illust/leave.ts 3",
     "raw-use-blocker apps/client/app/nurie/form.tsx 2",
   ]);
 });
