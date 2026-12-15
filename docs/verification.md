@@ -9,7 +9,7 @@ minori_v2 でエージェントの変更を証明する手段の一覧。dev-bas
 | 手段 | 状態 | 実行コマンド | 根拠 |
 |---|---|---|---|
 | harness-check | 導入済み | `pnpm check:harness` | 15 rules passed。baseline に残る違反は code-comment の 51ファイル・312件と、vacuous-status-assertion の3ファイル・4件。code-comment は本文単位で固定している（HIRANO-524）。テストファイル（`tests/`、`apps/*/tests/`、`packages/*/tests/` の `*.test.mjs`）は `test-weakening` と `vacuous-status-assertion` が見る。前者は `.skip`・`.only`・`.todo` と `{ skip: … }` などの指定を止める（HIRANO-550）。後者は応答のステータスを否定（`!== 200`、`notEqual(…status, 200)`）や範囲（`>= 400`）だけで確かめる assert を止める（HIRANO-707） |
-| drive の判定0回の step | 導入済み | `pnpm drive run`・`pnpm drive:ci`（`scripts/drive-checks.mjs`、試験は `tests/drive-checks.test.mjs`） | step の前（前の step と最後の操作の後）に判定（`expect`・`expectNoProblems`・成功した `waitFor`・`waitForURL`・`waitForFunction`）が1つもなければ、そのシナリオを step 名つきで失敗にする。条件分岐や0件の繰り返しで判定が飛ばされた step も止まる。判定の中身が空振りしないかは見ない（HIRANO-707） |
+| drive の判定0回の step | 導入済み | `pnpm drive run`・`pnpm drive:ci`（`scripts/drive-checks.mjs`、試験は `tests/drive-checks.test.mjs`） | step の前（前の step と最後の操作の後）に判定（`expect`・`expectNoProblems`・成功した `waitFor`・`waitForURL`・`waitForFunction`）が1つもなければ、そのシナリオを step 名つきで失敗にする。条件分岐や0件の繰り返しで飛ばされた判定、操作より前に始めた待ち、別のページの Locator の待ちは数えない。判定の中身が空振りしないかは見ない（HIRANO-707） |
 | ルールの自己検査 | 導入済み | `node scripts/harness-check.mjs --self-test` | 15 rules caught their bad examples and spared their good ones |
 | 画面文言の変更の取り残し | 導入済み | `pnpm check:copy-orphans`（`node scripts/copy-orphans.mjs`。`pnpm verify` に含まれる。CI では走らない） | main との分岐点から変わった `apps/client/**/*.tsx` で消えた画面文言が `.agents/skills/verify/`・`docs/`・`tests/` に残ると、ファイルと行を出して失敗する。#373 で drive シナリオ4本に旧文言が残った事例を試験で再現した（`tests/copy-orphans.test.mjs`）。手順は下の「画面文言の取り残し」 |
 | 型チェック | 導入済み | `pnpm typecheck` | `pnpm verify` と CI の static ジョブで成功 |

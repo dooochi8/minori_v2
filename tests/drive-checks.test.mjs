@@ -3,47 +3,62 @@ import test from "node:test";
 
 import { COUNTED_ACTIONS, COUNTED_CHECKS, playScenario } from "../scripts/drive-checks.mjs";
 
-function fakeMethods(names, behaviour) {
-  return Object.fromEntries(names.map((name) => [name, behaviour(name)]));
-}
+const EXPECTED_ACTIONS = {
+  page: ["goto", "reload", "goBack", "goForward", "setViewportSize", "setContent", "emulateMedia", "click", "dblclick", "tap", "hover", "dragAndDrop", "focus", "fill", "type", "press", "check", "uncheck", "setChecked", "selectOption", "setInputFiles", "dispatchEvent"],
+  locator: ["click", "dblclick", "tap", "hover", "dragTo", "drop", "focus", "blur", "fill", "type", "pressSequentially", "press", "check", "uncheck", "setChecked", "selectOption", "selectText", "setInputFiles", "clear", "dispatchEvent", "scrollIntoViewIfNeeded"],
+  keyboard: ["down", "up", "press", "type", "insertText"],
+  mouse: ["click", "dblclick", "down", "up", "move", "wheel"],
+  touchscreen: ["tap"],
+};
+const EXPECTED_CHECKS = { page: ["waitForURL", "waitForFunction"], locator: ["waitFor", "waitForFunction"] };
 
-class FakeLocator {
-  constructor(selector) {
-    this.selector = selector;
-  }
-}
-for (const name of COUNTED_ACTIONS.locator) {
-  FakeLocator.prototype[name] = async function locatorAction() {
-    return `${name} ${this.selector}`;
-  };
-}
-FakeLocator.prototype.waitFor = async function waitFor({ state = "visible" } = {}) {
-  if (state === "never") throw new Error(`timeout ${this.selector}`);
-  return `waited ${this.selector}`;
+const echo = (name) => async function fakeMethod(...args) {
+  return [name, this.label, ...args].join(" ");
 };
 
-function fakePage() {
-  const page = {
-    url: "/",
-    locator: (selector) => new FakeLocator(selector),
-    async waitForResponse() {
-      return "response";
-    },
-    keyboard: fakeMethods(COUNTED_ACTIONS.keyboard, (name) => async () => name),
-    mouse: fakeMethods(COUNTED_ACTIONS.mouse, (name) => async () => name),
-  };
-  for (const name of COUNTED_ACTIONS.page) {
-    page[name] = async function pageAction() {
-      return `${name} ${this.url}`;
-    };
+class FakeLocator {
+  constructor(owner, selector) {
+    this.owner = owner;
+    this.label = selector;
   }
-  for (const name of COUNTED_CHECKS.page) {
-    page[name] = async function pageCheck() {
-      return `${name} ${this.url}`;
-    };
+
+  page() {
+    return this.owner;
   }
-  return page;
 }
+for (const name of [...EXPECTED_ACTIONS.locator, ...EXPECTED_CHECKS.locator]) FakeLocator.prototype[name] = echo(name);
+FakeLocator.prototype.waitFor = async function waitFor({ state = "visible", until = null } = {}) {
+  if (state === "never") throw new Error(`timeout ${this.label}`);
+  await until;
+  return `waitFor ${this.label} ${state}`;
+};
+
+class FakeInput {
+  constructor(label) {
+    this.label = label;
+  }
+}
+for (const name of [...EXPECTED_ACTIONS.keyboard, ...EXPECTED_ACTIONS.mouse, ...EXPECTED_ACTIONS.touchscreen]) FakeInput.prototype[name] = echo(name);
+
+class FakePage {
+  constructor(label = "/") {
+    this.label = label;
+    this.keyboard = new FakeInput("keyboard");
+    this.mouse = new FakeInput("mouse");
+    this.touchscreen = new FakeInput("touchscreen");
+  }
+
+  locator(selector) {
+    return new FakeLocator(this, selector);
+  }
+
+  async waitForResponse() {
+    return "response";
+  }
+}
+for (const name of [...EXPECTED_ACTIONS.page, ...EXPECTED_CHECKS.page]) FakePage.prototype[name] = echo(name);
+
+const fakePage = (label) => new FakePage(label);
 
 function recorder() {
   const steps = [];
@@ -84,17 +99,29 @@ test("expect は数えたうえで、偽なら止める", async () => {
   assert.equal(steps.length, 1);
 });
 
-for (const [target, names] of Object.entries(COUNTED_ACTIONS)) {
+test("操作と判定として数える一覧は決めたとおり", () => {
+  assert.deepEqual(COUNTED_ACTIONS, EXPECTED_ACTIONS);
+  assert.deepEqual(COUNTED_CHECKS, EXPECTED_CHECKS);
+});
+
+const ACT = {
+  page: (page, name) => page[name](),
+  locator: (page, name) => page.locator("button")[name](),
+  keyboard: (page, name) => page.keyboard[name](),
+  mouse: (page, name) => page.mouse[name](),
+  touchscreen: (page, name) => page.touchscreen[name](),
+};
+
+for (const [target, names] of Object.entries(EXPECTED_ACTIONS)) {
   for (const name of names) {
     test(`${target}.${name} の後の step には、それより前の判定を数えない`, async () => {
       const page = fakePage();
       const { steps, capture } = recorder();
-      const act = { page: () => page[name](), locator: () => page.locator("button")[name](), keyboard: () => page.keyboard[name](), mouse: () => page.mouse[name]() }[target];
       await assert.rejects(playScenario(page, {
         capture,
         run: async ({ step, expect }) => {
           expect(true, "操作の前の判定");
-          await act();
+          await ACT[target](page, name);
           await step("操作の後の画面", {});
         },
       }), /step「操作の後の画面」の前に/u);
@@ -104,29 +131,29 @@ for (const [target, names] of Object.entries(COUNTED_ACTIONS)) {
 }
 
 test("差し替えた操作と待ちも、元の this と引数で呼び、戻り値をそのまま返す", async () => {
-  const page = fakePage();
-  page.url = "/settings";
+  const page = fakePage("/settings");
   await playScenario(page, {
     capture: () => {},
     run: async ({ step }) => {
-      assert.equal(await page.goto("/x"), "goto /settings");
-      assert.equal(await page.locator("#save").click(), "click #save");
-      assert.equal(await page.locator("h1").waitFor(), "waited h1");
-      assert.equal(await page.waitForURL(), "waitForURL /settings");
-      assert.equal(await page.keyboard.press("Enter"), "press");
-      assert.equal(await page.locator("h2").waitFor(), "waited h2");
+      assert.equal(await page.goto("/x", "load"), "goto /settings /x load");
+      assert.equal(await page.locator("#save").click("left"), "click #save left");
+      assert.equal(await page.keyboard.press("Enter"), "press keyboard Enter");
+      assert.equal(await page.locator("h1").waitFor({ state: "attached" }), "waitFor h1 attached");
+      assert.equal(await page.waitForURL("/done"), "waitForURL /settings /done");
+      assert.equal(await page.locator("h2").waitForFunction("f"), "waitForFunction h2 f");
       await step("確かめた画面", {});
     },
   });
 });
 
-test("locator.waitFor・page.waitForURL・page.waitForFunction を成功したときだけ判定として数える", async () => {
+test("locator.waitFor・locator.waitForFunction・page.waitForURL・page.waitForFunction を成功したときだけ判定として数える", async () => {
   const page = fakePage();
   const { steps, capture } = recorder();
   await assert.rejects(playScenario(page, {
     capture,
     run: async ({ step }) => {
       await page.locator("h1").waitFor();
+      await page.locator("h1").waitForFunction("f");
       await page.waitForURL();
       await page.waitForFunction();
       await step("見出しと URL を確かめた画面", {});
@@ -135,23 +162,54 @@ test("locator.waitFor・page.waitForURL・page.waitForFunction を成功した�
       await step("待ちの失敗を握りつぶした画面", {});
     },
   }), /step「待ちの失敗を握りつぶした画面」の前に/u);
-  assert.deepEqual(steps.map((step) => step.checks), [3]);
+  assert.deepEqual(steps.map((step) => step.checks), [4]);
 });
 
-test("シナリオが終わると、成功でも失敗でも数えるための差し替えを元に戻す", async () => {
+test("操作より前に始めた待ちは、操作の後に終わっても判定に数えない", async () => {
   const page = fakePage();
-  const snapshot = () => ({
-    page: [...COUNTED_ACTIONS.page, ...COUNTED_CHECKS.page].map((name) => page[name]),
-    locator: [...COUNTED_ACTIONS.locator, ...COUNTED_CHECKS.locator].map((name) => FakeLocator.prototype[name]),
-    keyboard: COUNTED_ACTIONS.keyboard.map((name) => page.keyboard[name]),
-    mouse: COUNTED_ACTIONS.mouse.map((name) => page.mouse[name]),
+  let release;
+  const until = new Promise((resolve) => {
+    release = resolve;
   });
+  await assert.rejects(playScenario(page, {
+    capture: () => {},
+    run: async ({ step }) => {
+      const early = page.locator("h1").waitFor({ until });
+      await page.locator("button").click();
+      release();
+      await early;
+      await step("押す前の画面で満たされた待ちだけの画面", {});
+    },
+  }), /step「押す前の画面で満たされた待ちだけの画面」の前に/u);
+});
+
+test("別のページの Locator の操作と待ちは、このページの判定にも操作にも数えない", async () => {
+  const page = fakePage();
+  const other = fakePage("/terms");
+  const { steps, capture } = recorder();
+  await assert.rejects(playScenario(page, {
+    capture,
+    run: async ({ step }) => {
+      await page.locator("h1").waitFor();
+      await other.locator("button").click();
+      await step("別ページで押しても、このページの判定は残る", {});
+      await page.goto("/next");
+      await other.locator("h1").waitFor();
+      await step("別ページを待っただけの画面", {});
+    },
+  }), /step「別ページを待っただけの画面」の前に/u);
+  assert.deepEqual(steps.map((step) => step.checks), [1]);
+});
+
+test("シナリオが終わると、成功でも失敗でも数えるための差し替えを外し、元の持ち主の関数に戻す", async () => {
+  const page = fakePage();
+  const targets = { page, locator: FakeLocator.prototype, keyboard: page.keyboard, mouse: page.mouse, touchscreen: page.touchscreen };
+  const snapshot = () => Object.entries(targets).map(([key, target]) => [key, Object.getOwnPropertyNames(target).sort(), [...(EXPECTED_ACTIONS[key] ?? []), ...(EXPECTED_CHECKS[key] ?? [])].map((name) => target[name])]);
   const before = snapshot();
   await playScenario(page, {
     capture: () => {},
     run: async () => {
-      assert.notEqual(FakeLocator.prototype.waitFor, before.locator.at(-1));
-      assert.notEqual(page.keyboard.press, before.keyboard[2]);
+      assert.notDeepEqual(snapshot(), before);
     },
   });
   assert.deepEqual(snapshot(), before);
@@ -166,10 +224,10 @@ test("シナリオが終わると、成功でも失敗でも数えるための�
 
 test("差し替える操作が page に無ければ、何も差し替えずに止める", async () => {
   const page = fakePage();
-  delete page.mouse.wheel;
-  const goto = page.goto;
-  await assert.rejects(playScenario(page, { capture: () => {}, run: async () => {} }), /wheel が見つからない/u);
-  assert.equal(page.goto, goto);
+  page.touchscreen = {};
+  await assert.rejects(playScenario(page, { capture: () => {}, run: async () => {} }), /tap が見つからない/u);
+  assert.deepEqual(Object.getOwnPropertyNames(page).sort(), ["keyboard", "label", "mouse", "touchscreen"]);
+  assert.equal(Object.getOwnPropertyNames(page.mouse).includes("click"), false);
 });
 
 test("expectNoProblems は判定として数え、問題があってもその場では止めず、シナリオの最後にまとめて失敗にする", async () => {
