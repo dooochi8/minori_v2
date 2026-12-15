@@ -6,6 +6,8 @@ import fc from "fast-check";
 import { Miniflare } from "miniflare";
 
 import { createInvitationRouter } from "../dist/transport/tenancy/invitation-router.js";
+import { fuzzOptions } from "../../../tests/helpers/fuzz-runs.mjs";
+import { createSerializedInterleaving } from "../../../tests/helpers/serialized-interleaving.mjs";
 import { edgeKeys, readStateCharts, unionLiterals } from "../../../tests/helpers/state-chart.mjs";
 
 const ORIGIN = "http://minori.test";
@@ -15,6 +17,7 @@ const TTL_MS = 7 * 24 * 60 * 60 * 1_000;
 const MIGRATION_DIRECTORY = new URL("../../../packages/db/drizzle/", import.meta.url);
 const CHART_URL = new URL("../../../docs/harness/state-charts/invitation.md", import.meta.url);
 const TERMINAL = new Set(["accepted", "revoked"]);
+const ACTOR_HEADER = "x-test-actor";
 
 async function applyMigrations(database) {
   for (const name of (await readdir(MIGRATION_DIRECTORY)).filter((value) => value.endsWith(".sql")).sort()) {
@@ -47,17 +50,19 @@ async function createEnvironment(t) {
   const database = await miniflare.getD1Database("DB");
   await applyMigrations(database);
   const clock = { now: START };
-  const actor = { session: null };
   const deliveries = [];
   const router = createInvitationRouter({
-    getVerifiedSession: async () => actor.session,
+    getVerifiedSession: async (request) => {
+      const userId = request.headers.get(ACTOR_HEADER);
+      return userId === null ? null : { sessionId: `session-${userId}`, userId };
+    },
     isTrustedOrigin: (request) => request.headers.get("origin") === ORIGIN,
     readJson: async (request) => JSON.parse(await request.text()),
     readBody: async (request) => { const text = await request.text(); return text.length === 0 ? { kind: "absent" } : { kind: "json", value: JSON.parse(text) }; },
     deliverInvitation: async (delivery) => { deliveries.push(delivery); },
     now: () => clock.now,
   });
-  return { database, router, clock, actor, deliveries };
+  return { database, router, clock, deliveries };
 }
 
 async function createScenario(environment, index) {
@@ -83,11 +88,10 @@ async function createScenario(environment, index) {
   return ids;
 }
 
-async function call(environment, userId, path, { method = "POST", body } = {}) {
-  const { database, router, clock, actor } = environment;
-  await database.prepare("UPDATE session SET updated_at = ? WHERE user_id = ?").bind(clock.now, userId).run();
-  actor.session = { sessionId: `session-${userId}`, userId };
-  const headers = new Headers({ origin: ORIGIN, "idempotency-key": `operation-${crypto.randomUUID()}` });
+async function call(environment, userId, path, { method = "POST", body, database = environment.database } = {}) {
+  const { router, clock } = environment;
+  await environment.database.prepare("UPDATE session SET updated_at = ? WHERE user_id = ?").bind(clock.now, userId).run();
+  const headers = new Headers({ origin: ORIGIN, "idempotency-key": `operation-${crypto.randomUUID()}`, [ACTOR_HEADER]: userId });
   if (body !== undefined) headers.set("content-type", "application/json");
   const response = await router.request(new Request(`${ORIGIN}${path}`, {
     method,
@@ -186,7 +190,7 @@ test("ランダムな操作列で、招待の状態は図の辺に沿って変�
   await fc.assert(fc.asyncProperty(fc.array(operation, { minLength: 1, maxLength: 8 }), async (operations) => {
     index += 1;
     await runSequence(environment, index, operations, allowedEdges, observed);
-  }), {
+  }), fuzzOptions({
     numRuns: 40,
     examples: [
       [[{ kind: "acceptLatest" }]],
@@ -195,11 +199,99 @@ test("ランダムな操作列で、招待の状態は図の辺に沿って変�
       [[{ kind: "expire" }, { kind: "acceptLatest" }, { kind: "resend" }, { kind: "acceptLatest" }]],
       [[{ kind: "expire" }, { kind: "acceptLatest" }, { kind: "revoke" }, { kind: "resend" }]],
     ],
-  });
+  }));
   const expected = edgeKeys(chart.edges, { includeTerminals: true })
     .filter((edge) => !edge.endsWith("->[*]"))
     .filter((edge) => { const [from, to] = edge.split("->"); return from !== to; });
   for (const edge of expected) {
     assert.ok(observed.has(edge), `${edge} を一度も観測していない（生成の偏り）: ${[...observed].join(", ")}`);
   }
+});
+
+const REFUSED_ACCEPT = ["403 invalid_or_wrong_account", "409 accepted", "409 revoked", "409 already_member", "409 unknown"];
+const CONCURRENT_OPERATIONS = {
+  acceptIssued: {
+    actor: "recipient",
+    path: (invitationId) => `/invitations/${invitationId}/accept`,
+    body: (tokens) => ({ token: tokens.issued }),
+    success: "200 accepted",
+    refused: REFUSED_ACCEPT,
+  },
+  acceptLatest: {
+    actor: "recipient",
+    path: (invitationId) => `/invitations/${invitationId}/accept`,
+    body: (tokens) => ({ token: tokens.latest() }),
+    success: "200 accepted",
+    refused: REFUSED_ACCEPT,
+  },
+  resend: {
+    actor: "owner",
+    path: (invitationId) => `/invitations/${invitationId}/resend`,
+    success: "202 pending",
+    refused: ["409 accepted", "409 revoked", "409 unknown", "429 INVITATION_RATE_LIMITED"],
+  },
+  revoke: {
+    actor: "owner",
+    method: "DELETE",
+    path: (invitationId) => `/invitations/${invitationId}`,
+    success: "200 revoked",
+    refused: ["409 accepted", "409 revoked", "409 unknown"],
+  },
+};
+
+function outcomeOf(response) {
+  const { state, code, status } = response.body ?? {};
+  return `${response.status} ${state ?? code ?? status}`;
+}
+
+const concurrentRuns = fuzzOptions({ numRuns: 10 });
+
+test("同時に届いた受け入れ・再送・取消をどの順に処理しても、少なくとも1件は通り、二重参加・古いリンクの受け入れ・取消後の参加が起きない", { timeout: concurrentRuns.numRuns * 10_000 }, async (t) => {
+  const environment = await createEnvironment(t);
+  let index = 0;
+  const kinds = fc.array(fc.constantFrom(...Object.keys(CONCURRENT_OPERATIONS)), { minLength: 2, maxLength: 4 });
+  await fc.assert(fc.asyncProperty(fc.scheduler(), kinds, async (scheduler, operations) => {
+    index += 1;
+    const ids = await createScenario(environment, `concurrent-${index}`);
+    const created = await call(environment, ids.owner, `/organizations/${ids.garden}/invitations`, { body: { email: ids.email, role: "member" } });
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    const invitationId = created.body.id;
+    const tokens = { issued: environment.deliveries.at(-1).token, latest: () => environment.deliveries.at(-1).token };
+    const deliveriesBefore = environment.deliveries.length;
+    environment.clock.now += RESEND_WAIT_MS;
+
+    const interleaving = createSerializedInterleaving(scheduler);
+    const responses = await interleaving.drive(operations.map((kind, position) => {
+      const actor = `${kind}#${position}`;
+      const operation = CONCURRENT_OPERATIONS[kind];
+      return interleaving.launch(actor, async () => {
+        const body = operation.body?.(tokens);
+        const response = await call(environment, ids[operation.actor], operation.path(invitationId), {
+          method: operation.method,
+          body,
+          database: interleaving.database(environment.database, actor),
+        });
+        return { kind, token: body?.token, outcome: outcomeOf(response), body: response.body };
+      });
+    }));
+
+    for (const response of responses) {
+      const { success, refused } = CONCURRENT_OPERATIONS[response.kind];
+      assert.ok(response.outcome === success || refused.includes(response.outcome), `${response.kind} の想定外の応答: ${JSON.stringify(response)}`);
+    }
+    const succeeded = (...kindsToCount) => responses.filter((response) => kindsToCount.includes(response.kind) && response.outcome === CONCURRENT_OPERATIONS[response.kind].success).length;
+    const accepted = succeeded("acceptIssued", "acceptLatest");
+    const resent = succeeded("resend");
+    const revoked = succeeded("revoke");
+    const current = await observe(environment, ids);
+    assert.ok(responses.some((response) => response.outcome === CONCURRENT_OPERATIONS[response.kind].success), `同時に届いた操作がすべて断られた: ${JSON.stringify(responses)}`);
+    assert.ok(accepted <= 1 && revoked <= 1, `受け入れ ${accepted} 件・取消 ${revoked} 件が成功した`);
+    assert.equal(current.memberCount === 1, current.status === "accepted", "参加と招待の状態が食い違う");
+    assert.equal(current.status === "accepted", accepted === 1, `受け入れの成功 ${accepted} 件と状態 ${current.status} が食い違う`);
+    assert.equal(current.status === "revoked", revoked === 1, `取消の成功 ${revoked} 件と状態 ${current.status} が食い違う`);
+    for (const response of responses.filter((candidate) => candidate.outcome === "200 accepted")) {
+      assert.equal(response.token, environment.deliveries.at(-1).token, "最新でないリンクで受け入れできたか、受け入れの後に再送できた");
+    }
+    assert.equal(environment.deliveries.length - deliveriesBefore, resent, "再送の成功と送信の数が食い違う");
+  }), concurrentRuns);
 });

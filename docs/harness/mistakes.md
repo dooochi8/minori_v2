@@ -162,6 +162,12 @@
 | 2026-12-15 | HIRANO-556 | unvalidated-config-shape | req-trace が要件の index と baseline の形を確かめず、priority の表記ゆれで黙って対象外にし、baseline の欠けで TypeError になった（thermos の2本）。読み込みの直後に parseRequirements・parseBaseline で形を確かめて止めるようにした | 文章のみ: 入力ファイルごとに形が違い、共通の型で一律に検査できない。境界で解析する原則（principle-boundary-discipline）で扱う |
 | 2026-12-15 | HIRANO-556 | rule-message-misdirects | baseline の T-ID が対象から外れたときも「テストから参照されるようになった」と表示した（thermos の2本と Opus のレビュー）。参照された場合と対象外になった場合で文言を分けた | 文章のみ: 文言が原因を正しく言い当てているかは判断が要り、機械で確かめられない。分岐ごとの文言を試験で固定する |
 | 2026-12-15 | HIRANO-556 | silent-none-fallback | index にない T-ID（打ち間違い）をテスト名に書いても黙って無視し、シナリオの testIds を読めない書き方でも黙って0件にした（thermos のバグ担当と保守性担当）。どちらも失敗として報告するようにした | 文章のみ: 「読めなかった」を「ない」と区別すべき箇所はデータの意味で決まり、静的に見つけられない。新しい検査は読めない入力を失敗にする試験を置く |
+| 2026-12-15 | #412 | vacuous-test | fuzzOptions に numRuns を渡し忘れると NaN になり、fast-check が試行0回のまま合格した（Opus のレビュー）。numRuns が1以上の整数でなければ fuzzOptions が例外で止める形にし、省いた呼び出しの試験で修正前に失敗・修正後に通過を確認 | ルール化 #412 |
+| 2026-12-15 | #412 | vacuous-test | 招待の同時実行のプロパティが、すべての操作が衝突で断られても合格した（thermos の保守性担当と Opus のレビュー）。少なくとも1件は通ることを検査し、交互実行の仕組みには読んでから書く競合を見つける単体試験を足した。batch に元の文を渡さない変異で修正前に失敗・修正後に通過を確認 | 文章のみ: 何も起きない回を合格にしないかは不変条件ごとの判断が要り、静的に判定できない。新しいプロパティは変異で落ちることを PR で確かめる |
+| 2026-12-15 | #412 | docs-claims-unverified-behavior | property-testing.md に、招待のプロパティテストには build:test-workers も要ると書いたが、試験は Miniflare にインラインの worker を渡していて要らなかった（thermos 2本と Opus のレビュー）。一文を消し、ルートから回せる形のコマンドを実行して確かめた | ルール化待ち HIRANO-724 |
+| 2026-12-15 | #412 | floating-rejection | 同時実行の drive が Promise.all を await しないまま待ちを回し、途中の reject が unhandledRejection になって seed と反例が出なかった（thermos のバグ担当と Opus のレビュー）。Promise.allSettled で集めて最後に投げ直し、例外の単体試験を足した | 記録 |
+| 2026-12-15 | #412 | hang-without-timeout | 同時実行の「全員が待ちに着いた」判定が、1リクエストが D1 を同時に2つ呼ぶと永久に成り立たず、timeout もないので止まり続けうる（thermos 2本と Opus のレビュー）。同じリクエストの2つ目の待ちを例外にし、test に timeout を付け、単体試験を足した | 記録 |
+| 2026-12-15 | #412 | untested-branch | 同時実行の受け入れが最初のリンクだけを使い、再送後の最新リンクでの受け入れと競合の経路を試していなかった（Opus のレビュー）。最新リンクでの受け入れを操作に足した | ルール化待ち HIRANO-717 |
 
 ## 集計できていない範囲
 

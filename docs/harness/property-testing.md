@@ -10,9 +10,25 @@
 |---|---|---|---|
 | AI実行 | [ai-run.md](state-charts/ai-run.md) | `tests/ai-run-property.test.mjs` | `transitionRun`・`resolveRunReconciliation` を全組合せで試し、図の辺と完全一致 |
 | オフライン下書き | [offline-draft.md](state-charts/offline-draft.md) | `tests/offline-draft-property.test.mjs` | 再送しない理由の表と `OfflineDraftResendBlockedReason` が一致 |
-| 招待 | [invitation.md](state-charts/invitation.md) | `apps/api/tests/invitation-property.test.mjs` | 状態と `InvitationStatus` が一致。ローカルD1上の招待APIで観測した遷移がすべて図の辺で、図の全辺を観測する |
+| 招待 | [invitation.md](state-charts/invitation.md) | `apps/api/tests/invitation-property.test.mjs` | 状態と `InvitationStatus` が一致。ローカルD1上の招待APIで観測した遷移がすべて図の辺で、図の全辺を観測する。同時に届いた受け入れ・再送・取消を、D1 の呼び出しごとに fast-check の `scheduler` が選んだ順で1つずつ進め、二重参加・古いリンクの受け入れ・取消と参加の両立が起きないことも検査する |
 
-いずれも `pnpm test`（つまり `pnpm verify`）に含まれる。招待は Miniflare のD1を使うため約40秒かかる。ほかは1秒未満。
+いずれも `pnpm test`（つまり `pnpm verify`）に含まれる。招待は Miniflare のD1を使うため約40秒かかる（同時実行のプロパティを含む）。ほかは1秒未満。
+
+## 節目の増量実行
+
+リリース前などの節目にだけ、試行回数を増やして回す（[fuzzing.md](fuzzing.md) の `prop`）。ふだんの `pnpm test` は回数を変えない。
+
+```bash
+FUZZ_RUNS=100 node --test tests/ai-run-property.test.mjs tests/offline-draft-property.test.mjs apps/api/tests/invitation-property.test.mjs
+FUZZ_RUNS=100 FUZZ_SEED=-1234 node --test --test-name-pattern="再送が許可される" tests/offline-draft-property.test.mjs   # 失敗の表示の seed で1つのプロパティを再生する
+```
+
+- 先に `pnpm typegen && pnpm exec tsc -b` で `dist` を作る（`pnpm test` を一度通せば揃う）。
+- `FUZZ_RUNS` は各プロパティの `numRuns` に掛ける倍率（1〜10,000 の整数）。`FUZZ_SEED` を渡すと、その `node --test` で回る全プロパティをその seed で回す。どちらも整数でなければ回す前に止まる。仕組みは `tests/helpers/fuzz-runs.mjs` の `fuzzOptions` で、新しいプロパティも `fc.assert(..., fuzzOptions({ numRuns }))` で書く（`numRuns` を省くと止まる）。
+- 失敗すると fast-check が `{ seed: …, path: "…" }` と縮小後の反例を表示する。同じ `FUZZ_RUNS` と `FUZZ_SEED` で、`--test-name-pattern` でそのプロパティだけに絞って回すと同じ反例が出る。
+- 招待の同時実行は `tests/helpers/serialized-interleaving.mjs` が、D1 の呼び出しごとに `scheduler` の待ちを置き、全リクエストが待ちに着いてから1つずつ進める。どの順に進めるかは seed で決まる。反例には D1 の呼び出しの順番（`schedulerFor()` の一覧）が出る。1つのリクエストが D1 を同時に2つ呼ぶと、この前提が崩れるので失敗する。
+- `FUZZ_RUNS=100` の所要時間の目安（2026-12-15、クラウド環境）：AI実行 約1秒、オフライン下書き 約1秒、招待 約1時間（順次の操作列 4,000 回で約46分、同時実行 1,000 回で約12分）。招待だけ時間を抑えたいときは `FUZZ_RUNS=10` から始める。
+- 反例が出たら [fuzzing.md](fuzzing.md) の「反例の記録」と「起票」に従い、テストを弱めない。
 
 ## 書き方
 
@@ -38,6 +54,7 @@
 
 ## 既知の検出事項
 
+- 招待の順次の操作列は、`expire` が5回以上重なると owner の Session が絶対期限（30日）を超え、再送が 401 になって失敗する（HIRANO-679。`FUZZ_RUNS=100` の 3,651 回目で seed `-1233237497`、path `3650:2:11`）。試験の前提のずれで、製品の不具合ではないと見ている。
 - `resolveRunReconciliation` は、永続層では作られない「受付済みかつ精算確認待ち」の入力を受け付ける。図は到達できる状態だけを描き、詳細は [ai-run.md](state-charts/ai-run.md) に書いた。
 
 ## モデル検査

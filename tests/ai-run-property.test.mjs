@@ -3,6 +3,7 @@ import test from "node:test";
 
 import fc from "fast-check";
 
+import { fuzzOptions } from "./helpers/fuzz-runs.mjs";
 import { edgeKeys, readStateCharts } from "./helpers/state-chart.mjs";
 
 const ai = await import("../apps/api/dist/domain/ai/index.js");
@@ -89,7 +90,7 @@ test("どんな操作列でも状態は図の辺に沿ってしか変わらず�
       assert.equal(run.organizationId, before.organizationId);
       assert.equal(run.userId, before.userId);
     }
-  }), { numRuns: 500 });
+  }), fuzzOptions({ numRuns: 500 }));
 });
 
 test("精算確認待ちの解決は保存済みの結果参照を上書きせず、完了・取消を失敗にしない", () => {
@@ -112,11 +113,11 @@ test("精算確認待ちの解決は保存済みの結果参照を上書きせ�
       }
       if (kind === "cancelled") assert.equal(status, "cancelled");
     },
-  ), { numRuns: 500 });
+  ), fuzzOptions({ numRuns: 500 }));
 });
 
 test("精算確認待ちでない実行は解決できない", () => {
   fc.assert(fc.property(fc.constantFrom(...RUN_STATUSES), fc.constantFrom("not_started", "settled"), fc.constantFrom(...RESOLUTIONS), (status, settlementStatus, kind) => {
     assert.throws(() => resolveRunReconciliation(runIn(status, { settlementStatus }), resolution(kind)), /not pending reconciliation/u);
-  }));
+  }), fuzzOptions({ numRuns: 100 }));
 });
