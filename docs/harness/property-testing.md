@@ -10,9 +10,25 @@
 |---|---|---|---|
 | AI実行 | [ai-run.md](state-charts/ai-run.md) | `tests/ai-run-property.test.mjs` | `transitionRun`・`resolveRunReconciliation` を全組合せで試し、図の辺と完全一致 |
 | オフライン下書き | [offline-draft.md](state-charts/offline-draft.md) | `tests/offline-draft-property.test.mjs` | 再送しない理由の表と `OfflineDraftResendBlockedReason` が一致 |
-| 招待 | [invitation.md](state-charts/invitation.md) | `apps/api/tests/invitation-property.test.mjs` | 状態と `InvitationStatus` が一致。ローカルD1上の招待APIで観測した遷移がすべて図の辺で、図の全辺を観測する |
+| 招待 | [invitation.md](state-charts/invitation.md) | `apps/api/tests/invitation-property.test.mjs` | 状態と `InvitationStatus` が一致。ローカルD1上の招待APIで観測した遷移がすべて図の辺で、図の全辺を観測する。同時に届いた受け入れ・再送・取消を、D1 の呼び出しごとに fast-check の `scheduler` が選んだ順で1つずつ進め、二重参加・古いリンクの受け入れ・取消と参加の両立が起きないことも検査する |
 
-いずれも `pnpm test`（つまり `pnpm verify`）に含まれる。招待は Miniflare のD1を使うため約40秒かかる。ほかは1秒未満。
+いずれも `pnpm test`（つまり `pnpm verify`）に含まれる。招待は Miniflare のD1を使うため約40秒かかる（同時実行のプロパティを含む）。ほかは1秒未満。
+
+## 節目の増量実行
+
+リリース前などの節目にだけ、試行回数を増やして回す（[fuzzing.md](fuzzing.md) の `prop`）。ふだんの `pnpm test` は回数を変えない。
+
+```bash
+FUZZ_RUNS=100 node --test tests/ai-run-property.test.mjs tests/offline-draft-property.test.mjs
+(cd apps/api && FUZZ_RUNS=100 node --test tests/invitation-property.test.mjs)
+FUZZ_RUNS=100 FUZZ_SEED=-1234 node --test tests/offline-draft-property.test.mjs   # 失敗の表示の seed で再生する
+```
+
+- 先に `pnpm typegen && pnpm exec tsc -b` で `dist` を作る。招待は `pnpm --filter @minori/api build:test-workers` も要る（`pnpm test` を一度通せば揃う）。
+- `FUZZ_RUNS` は各プロパティの `numRuns` に掛ける倍率（1〜1,000,000 の整数）。`FUZZ_SEED` を渡すと、ファイル内の全プロパティをその seed で回す。どちらも整数でなければ回す前に止まる。仕組みは `tests/helpers/fuzz-runs.mjs` の `fuzzOptions` で、新しいプロパティも `fc.assert(..., fuzzOptions({ numRuns }))` で書く。
+- 失敗すると fast-check が `{ seed: …, path: "…" }` と縮小後の反例を表示する。同じ `FUZZ_RUNS` と `FUZZ_SEED` で回すと同じ反例が出る。1つのプロパティだけを再生するときは `fc.assert` に `{ seed, path }` を渡す。招待の同時実行の反例は、D1 の呼び出しの順番（`schedulerFor()` の一覧）が表示される。
+- `FUZZ_RUNS=100` の所要時間の目安（2026-12-15、クラウド環境）：AI実行 TIME_AI、オフライン下書き TIME_OFF、招待 TIME_INV。
+- 反例が出たら [fuzzing.md](fuzzing.md) の「反例の記録」と「起票」に従い、テストを弱めない。
 
 ## 書き方
 

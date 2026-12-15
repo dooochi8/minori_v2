@@ -4,6 +4,7 @@ import test from "node:test";
 
 import fc from "fast-check";
 
+import { fuzzOptions } from "./helpers/fuzz-runs.mjs";
 import { edgeKeys, readStateCharts, unionLiterals } from "./helpers/state-chart.mjs";
 import {
   OFFLINE_DRAFT_TTL_MS,
@@ -121,7 +122,7 @@ function checkInvariants(drafts, model, now, step) {
 test("ランダムな操作列で、実装の下書き一覧はモデルと一致し、ログアウト後に本人の下書きが残らない", () => {
   fc.assert(fc.property(fc.array(action, { maxLength: 30 }), (actions) => {
     replay(actions);
-  }), { numRuns: 300 });
+  }), fuzzOptions({ numRuns: 300 }));
 });
 
 const session = fc.option(fc.record({
@@ -168,7 +169,7 @@ test("再送が許可されるのは条件をすべて満たすときだけで�
         assert.deepEqual(decision, { allowed: true, draftId: "draft-1", userId: "user-a", organizationId: "org-a", idempotencyKey: "idem-1" });
       }
     },
-  ), { numRuns: 2_000 });
+  ), fuzzOptions({ numRuns: 2_000 }));
 });
 
 test("状態遷移図の「再送しない理由」は実装の OfflineDraftResendBlockedReason と一致する", async () => {
