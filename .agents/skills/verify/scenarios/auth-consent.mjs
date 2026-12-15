@@ -52,6 +52,7 @@ export default async function authConsent({ page, context, run, step, login, sig
   await step("settings › 登録時に記録した同意（文書・版・日時）を表示", { screen: "settings" });
 
   await consentCard.getByRole("button", { name: "同意を撤回" }).first().click();
+  await consentCard.getByRole("button", { name: "撤回してログアウト" }).waitFor();
   await step("settings › ボタン「同意を撤回」→ 確認を表示", { screen: "settings" });
   const withdrawal = page.waitForResponse((response) => /\/api\/v1\/consents\/[^/]+\/withdraw$/u.test(response.url()));
   await consentCard.getByRole("button", { name: "撤回してログアウト" }).click();

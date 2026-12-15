@@ -89,7 +89,9 @@ export default async function authTwoFactor({ page, context, step, login, signed
   await context.clearCookies();
   expect((await login(user)) === 200, "パスワードの確認は200のはず");
   await page.getByRole("button", { name: "認証アプリを使えないときは回復コードを使う", exact: true }).click();
-  await page.getByLabel("回復コード（例: abcde-12345）", { exact: true }).fill(recoveryCodes[0].trim());
+  const recoveryField = page.getByLabel("回復コード（例: abcde-12345）", { exact: true });
+  await recoveryField.fill(recoveryCodes[0].trim());
+  expect(await recoveryField.inputValue() === recoveryCodes[0].trim(), "回復コードの欄に入力したコードが入っていない");
   await step("login › 回復コードに切り替えて入力", { screen: "login" });
   await page.getByRole("button", { name: "確認してログイン", exact: true }).click();
   await signedInHome();

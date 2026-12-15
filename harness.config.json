@@ -351,6 +351,39 @@
       }
     },
     {
+      "id": "vacuous-status-assertion",
+      "pattern": "\\bassert(?:\\.(?:ok|equal|strictEqual|deepEqual|deepStrictEqual))?\\([^;]*(?:[\\w.$]*\\.status(?:Code)?(?:\\(\\))?|(?<![\\w.$])status(?:Code)?)\\s*(?:!==?|[<>]=?)\\s*[1-5]\\d{2}\\b|\\bassert(?:\\.(?:ok|equal|strictEqual|deepEqual|deepStrictEqual))?\\([^;]*\\b[1-5]\\d{2}\\s*(?:!==?|[<>]=?)\\s*(?:[\\w.$]*\\.status(?:Code)?(?:\\(\\))?|(?<![\\w.$])status(?:Code)?)|\\bassert\\.(?:notEqual|notStrictEqual|notDeepEqual|notDeepStrictEqual)\\(\\s*[^,;]*(?:[\\w.$]*\\.status(?:Code)?(?:\\(\\))?|(?<![\\w.$])status(?:Code)?)\\s*,\\s*[1-5]\\d{2}\\b|\\bassert\\.(?:notEqual|notStrictEqual|notDeepEqual|notDeepStrictEqual)\\(\\s*[1-5]\\d{2}\\s*,\\s*(?:[\\w.$]*\\.status(?:Code)?(?:\\(\\))?|(?<![\\w.$])status(?:Code)?)",
+      "include": [
+        "tests/**/*.test.mjs",
+        "apps/*/tests/**/*.test.mjs",
+        "packages/*/tests/**/*.test.mjs"
+      ],
+      "message": "試験で応答のステータスを否定（!== 200、notEqual）や範囲（>= 400、< 400）だけで確かめない。別の理由の失敗（未ログインの 401、本文の形の 400、500 など）でも合格し、守りたい拒否を消しても試験が通る。期待するステータスを assert.equal で1つに決め（成功の範囲 >= 200 && < 300 も同じ）、拒否の理由が分かる本文のコード（例 body.code）も確かめる。検査は1行ずつで、tests・apps/*/tests・packages/*/tests だけを見る。assert の後で改行した書き方、res.ok の真偽、独自の記録関数（recordAttempt など）に渡した比較、drive シナリオの expect は見ない。HTTP 以外の status でも3桁の数との比較なら止める（drive は step ごとの判定の回数で止める）",
+      "examples": {
+        "bad": [
+          "assert.ok(response.status >= 400, `古いリンクで受け入れできた: ${response.status}`);",
+          "assert.notEqual(revoked.status, 200);",
+          "assert.notEqual(200, res.status);",
+          "assert.ok(400 <= res.status);",
+          "assert.ok(res.statusCode >= 400);",
+          "assert(res.status >= 400);",
+          "assert.ok(status >= 400);",
+          "assert.notEqual(status, 200);",
+          "assert.equal(res.status >= 400, true);",
+          "assert.notDeepEqual(res.status, 200);",
+          "assert.ok(res.status >= 200 && res.status < 300);"
+        ],
+        "good": [
+          "assert.equal(response.status, 409);",
+          "if (verified.status !== 200) return { ok: false, step: \"verify\", status: verified.status };",
+          "assert.notEqual(result.status, 0, result.stdout);",
+          "assert.ok(message.includes(`${res.status} >= 400`));",
+          "assert.equal(status, 403);",
+          "assert.deepEqual({ status: res.status }, { status: 409 });"
+        ]
+      }
+    },
+    {
       "id": "secret-literal",
       "pattern": "\\bsk-(?=[A-Za-z0-9_-]*[0-9])(?:(?=[A-Za-z0-9_-]*[A-Z])[A-Za-z0-9_-]{20,}|[a-z0-9]{32,})|\\b(?:AKIA|ASIA)[0-9A-Z]{16}\\b|-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----|\\b[Bb][Ee][Aa][Rr][Ee][Rr]\\s+(?=[A-Za-z0-9._~+/-]*[0-9])[A-Za-z0-9._~+/-]{20,}",
       "scope": "repository",

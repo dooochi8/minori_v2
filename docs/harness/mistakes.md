@@ -110,6 +110,14 @@
 | 2026-12-15 | #398 | stale-intent-flag | 離脱確認の共通 hook で、園切替の後の移動を止めない目印を立てたまま戻さず、切替が反映されないと以後の離脱確認が出なくなった（thermos の2本と Opus のレビュー） | ルール化待ち HIRANO-708 |
 | 2026-12-15 | #398 | untested-branch | 共通 hook に足した既定値（canLeave・onDiscard）と目印を使う illust・nurie の形と、園切替が反映されない経路の試験がなかった（thermos と Opus のレビュー） | 文章のみ: どの分岐が共通化で隠れるかは差分ごとの判断が要り機械化できない。5画面の hook の試験と変異の確認を足した |
 | 2026-12-15 | #398 | ambiguous-predicate-names | hook の引数 isLocked と canLeave が互いの否定に読め、seisaku は同じ値を否定して2回渡していた（thermos の保守性担当と Opus） | 一回限り |
+| 2026-12-15 | HIRANO-707 | vacuous-test | drive の step と試験のステータス判定が、何も確かめずに合格できた（2026-12-13 の振り返りで #291・#299・#304・#311・#314・#329・#352・#359 から集計）。Opus のレビューで、操作の前の判定や対象0件の測定でも step の条件を満たす穴を指摘され、操作の後の判定だけを数え、測る前に対象を waitFor する形にした。drive は修正前のシナリオで9本が判定0回の step で失敗し、判定を足した後に全56本が通った。判定を数える部分は変異5種で試験が落ちることを確かめた。修正前に失敗・修正後に通過を確認 | ルール化 HIRANO-707 |
+| 2026-12-15 | HIRANO-707 | guard-misses-equivalent-forms | ステータスの弱い判定のルールが、逆向き（200 と status の順）、400 <= status、statusCode の書き方を見逃した（Opus のレビュー）。正規表現と自己検査の悪例に足し、見ない形（改行した呼び出し、res.ok）を message に書いた | ルール化 HIRANO-707 |
+| 2026-12-15 | HIRANO-707 | vacuous-test | 判定を数える仕組みの試験が ledger を単体で呼ぶだけで、シナリオへのつなぎ（step の判定、まとめた判定の失敗、差し替えの戻し）を消しても通った（Opus のレビュー）。つなぎを playScenario に出して試験し、つなぎを壊す変異で試験が落ちることを確かめた。修正前に失敗・修正後に通過を確認 | 文章のみ: どの配線に試験が届いているかは網羅率を測らないと機械で判定できない。tdd スキルの手順（壊したときに試験が落ちることを先に確かめる）で扱い、つなぎは playScenario に出して試験する |
+| 2026-12-15 | HIRANO-707 | vacuous-test | 判定を数える仕組みに、2回目の Opus レビューで4つの抜けが見つかった。別のページの Locator の待ちが主ページの判定に数えられた、Page の selector 系の操作・blur・touchscreen を操作として数えなかった、操作より前に始めた待ちを操作の後の判定に数えた、locator.waitForFunction を数えなかった。Locator.page() で持ち主のページを確かめ、待ちの開始時点の操作の数を控える形にした。各穴を突く試験を足し、変異7種で試験が落ちることを確かめた。修正前に失敗・修正後に通過を確認 | ルール化 HIRANO-707 |
+| 2026-12-15 | HIRANO-707 | guard-misses-equivalent-forms | ステータスの弱い判定のルールが、assert( の関数呼び出し、分割代入した status、assert.equal(status >= 400, true)、notDeepEqual を見逃した（2回目の Opus レビュー）。正規表現と自己検査の悪例に足した | ルール化 HIRANO-707 |
+| 2026-12-15 | HIRANO-707 | expected-from-implementation | 試験が数える操作の一覧を実装の COUNTED_ACTIONS から作っていたため、一覧から click を消しても試験が通った。偽の関数も引数を無視していた（2回目の Opus レビュー）。期待する一覧を試験に固定で書き、偽の関数が引数を返すようにした | 記録 |
+| 2026-12-15 | HIRANO-707 | docs-claims-unverified-behavior | runtime.md に「別のページでの操作は数えない」と書いたが、Locator の prototype は全ページで共有され、別ページの待ちを数えていた（2回目の Opus レビュー）。実装を文書に合わせ、別ページの試験を足した | 文章のみ: 文書の主張が実装と合うかは機械で判定できない。verify スキルの runtime.md に数えない経路を書き、主張は drive-checks の試験で裏付ける |
+| 2026-12-15 | HIRANO-707 | sentinel-collides-with-value | playScenario が捕まえた失敗を null で「失敗なし」と区別していたため、シナリオが null を投げると合格になった（Codex のレビュー）。捕まえたかどうかを別に持つ形にし、null と undefined で止まる試験を足した | 記録 |
 
 ## 集計できていない範囲
 
