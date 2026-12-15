@@ -4,8 +4,7 @@ import test from "node:test";
 
 register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
 const { ComposeLeaveDialog } = await import("../apps/client/dist/types/app/compose-leave-guard.js");
-const { illustLeaveDialogCopy } = await import("../apps/client/dist/types/app/illust-compose/model.js");
-const { nurieLeaveDialogCopy } = await import("../apps/client/dist/types/app/nurie-compose/model.js");
+const { imageLeaveDialogCopy } = await import("../apps/client/dist/types/app/image-generation/copy.js");
 
 const clientRequire = createRequire(new URL("../apps/client/package.json", import.meta.url));
 const { createElement } = clientRequire("react");
@@ -25,8 +24,8 @@ const expectedDialog = (prefix, discarded, lead, discardLabel) =>
   + "</div></dialog>";
 
 for (const [name, copy, prefix, discarded] of [
-  ["イラスト", illustLeaveDialogCopy, "illust", "入力した内容と画風"],
-  ["ぬりえ", nurieLeaveDialogCopy, "nurie", "入力したテーマと対象年齢"],
+  ["イラスト", imageLeaveDialogCopy.illust, "illust", "入力した内容と画風"],
+  ["ぬりえ", imageLeaveDialogCopy.nurie, "nurie", "入力したテーマと対象年齢"],
 ]) {
   test(`${name}の離脱確認は、画面の移動と園の切替で、従来どおりのクラス・id・文言を出す`, () => {
     assert.equal(render(copy, "navigation"), expectedDialog(prefix, discarded, "この編集画面から移動すると", "破棄して移動"));

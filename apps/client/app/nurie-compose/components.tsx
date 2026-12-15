@@ -5,7 +5,7 @@ import { Link } from "react-router";
 import { AiResultMessage, RunStateSummary } from "../ai-results/components";
 import { ImageAvailabilityNotice } from "../image-generation/availability-notice";
 import { useImageGeneration } from "../image-generation/hooks";
-import { imageGenerationGuide } from "../image-generation/copy";
+import { imageGenerationGuide, imageLeaveDialogCopy } from "../image-generation/copy";
 import { imageGenerationSituation } from "../image-generation/model";
 
 import { NURIE_AGES, NURIE_TEXT_MAX_LENGTH } from "@minori/contracts";
@@ -13,7 +13,7 @@ import { NURIE_AGES, NURIE_TEXT_MAX_LENGTH } from "@minori/contracts";
 import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
 import { ComposeLeaveDialog, useComposeLeaveGuard } from "../compose-leave-guard";
-import { nurieLeaveDialogCopy, nurieNavigationDiscardsInput } from "./model";
+import { nurieNavigationDiscardsInput } from "./model";
 import { createNurieCheckState, reduceNurieCheck } from "./phases";
 
 export function NurieComposeForm({
@@ -181,7 +181,7 @@ export function NurieComposeForm({
         </AiResultMessage> : null}
       </div>
       {navigation.pending !== null ? (
-        <ComposeLeaveDialog {...nurieLeaveDialogCopy} destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} />
+        <ComposeLeaveDialog {...imageLeaveDialogCopy.nurie} destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} />
       ) : null}
     </>
   );
