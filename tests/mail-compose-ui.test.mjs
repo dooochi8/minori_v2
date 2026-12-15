@@ -50,7 +50,7 @@ test("メール入力は既存仕様を継承し、公開状態と確認後の�
   assert.match(components, /生成は始まりません/u);
   assert.doesNotMatch(components, /VersionSharePanel/u);
   assert.doesNotMatch(components, /fetch\(/u);
-  assert.doesNotMatch(components, /localStorage|sessionStorage|indexedDB/u);
+  assert.doesNotMatch(components, /localStorage|sessionStorage|webStorage\(|indexedDB/u);
 });
 
 test("画面は入力→確認→生成→結果の編集の順に並び、手動の編集欄は明示操作か内容があるときだけ出す", () => {

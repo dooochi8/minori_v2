@@ -6,6 +6,7 @@ import type { AiRunRecord } from "../ai-results/model.js";
 import { scheduleAfter, type CancelScheduled } from "../platform/scheduler.js";
 import { useKeyedLayoutSubscription } from "../platform/use-keyed-subscription.js";
 import { useLatest } from "../platform/use-latest.js";
+import { webStorage } from "../platform/web-storage.js";
 import { createTextClient, createTextRunClient, TextAcceptanceRejectedError, TextClientError, type TextClient, type TextRunClient, type TextRunClientFor, type TextScope } from "./client.js";
 
 const textRunTargetBrand: unique symbol = Symbol("text-run-target");
@@ -163,7 +164,7 @@ function useTextRunGeneration<F extends TextRunFeatureId, C extends TextRunClien
 
   useKeyedLayoutSubscription(clientKey, (signal) => {
     session.initialized = true;
-    try { session.pendingKey = sessionStorage.getItem(receiptKey); } catch { session.pendingKey = "storage-unavailable"; }
+    try { session.pendingKey = webStorage("session").getItem(receiptKey); } catch { session.pendingKey = "storage-unavailable"; }
     session.sending = session.pendingKey !== null;
     void client.available(signal).then((available) => {
       if (activeSession.current === session && !signal.aborted) setAvailability({ session, available });
@@ -221,7 +222,7 @@ function useTextRunGeneration<F extends TextRunFeatureId, C extends TextRunClien
       if (typeof restored !== "object" || restored === null || Array.isArray(restored)) throw new TextClientError("invalid");
     } catch { session.sending = false; return { kind: "rejected", reason: "invalid" }; }
     const key = crypto.randomUUID(); session.pendingKey = key;
-    try { sessionStorage.setItem(receiptKey, key); } catch {
+    try { webStorage("session").setItem(receiptKey, key); } catch {
       session.pendingKey = null; session.sending = false;
       return { kind: "rejected", reason: "storage_unavailable" };
     }
@@ -243,7 +244,7 @@ function useTextRunGeneration<F extends TextRunFeatureId, C extends TextRunClien
     function settleRejectedSubmission(rejectionFor: (retry: TextRejectionRetry) => TextInputKeepingRejection): TextInputKeepingRejection {
       let retry: TextRejectionRetry = "storage_blocked";
       try {
-        sessionStorage.removeItem(receiptKey);
+        webStorage("session").removeItem(receiptKey);
         session.pendingKey = null; session.pendingRequest = null; session.sending = false; retry = "explicit";
       } catch { /* 残存キーがある間は次のPOSTを閉じる。 */ }
       session.request = null;
@@ -264,7 +265,7 @@ function useTextRunGeneration<F extends TextRunFeatureId, C extends TextRunClien
         apply(selection, failure);
         if (reason === "unauthorized") unauthorized.current?.();
         if (failure.kind === "acceptance_unknown") return failure;
-        try { sessionStorage.removeItem(receiptKey); session.pendingKey = null; session.pendingRequest = null; session.sending = false; } catch { /* 残存キーがある間は次のPOSTを閉じる。 */ }
+        try { webStorage("session").removeItem(receiptKey); session.pendingKey = null; session.pendingRequest = null; session.sending = false; } catch { /* 残存キーがある間は次のPOSTを閉じる。 */ }
         return { kind: "rejected", reason: failure.reason };
       }
       if (!isCurrent() || controller.signal.aborted) return { kind: "superseded" };
@@ -273,7 +274,7 @@ function useTextRunGeneration<F extends TextRunFeatureId, C extends TextRunClien
       const receipt: TextRunReceipt<F, C> = Object.freeze({ target, parentRunId });
       plannedTransition.current = { from: selection, target };
       session.pendingRequest = null;
-      try { sessionStorage.removeItem(receiptKey); session.pendingKey = null; } catch { /* 確認済み受付は維持し、残存キーで新しいPOSTだけを閉じる。 */ }
+      try { webStorage("session").removeItem(receiptKey); session.pendingKey = null; } catch { /* 確認済み受付は維持し、残存キーで新しいPOSTだけを閉じる。 */ }
       try { (sendOptions?.onAccepted ?? pending.originalOnAccepted)?.(receipt); } catch { /* consumerの例外で確認済み受付をunknownへ変えない。 */ }
       if (!isCurrent()) return { kind: "superseded" };
       try {
@@ -296,7 +297,7 @@ function useTextRunGeneration<F extends TextRunFeatureId, C extends TextRunClien
 
   function discardUnknown(): boolean {
     if (current.current !== selection || activeSession.current !== session || session.request !== null || session.pendingKey === null) return false;
-    try { sessionStorage.removeItem(receiptKey); } catch { return false; }
+    try { webStorage("session").removeItem(receiptKey); } catch { return false; }
     session.pendingKey = null; session.pendingRequest = null; session.sending = false;
     settle(selection);
     return true;

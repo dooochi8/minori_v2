@@ -1,10 +1,11 @@
 import { useSyncExternalStore } from "react";
 
+import { webStorage } from "../platform/web-storage.js";
 import { createLaunchIntroStore, type LaunchIntroKind } from "./launch-intro-store";
 
 const sharedLaunchIntroStore = createLaunchIntroStore({
-  local: () => window.localStorage,
-  session: () => window.sessionStorage,
+  local: () => webStorage("local"),
+  session: () => webStorage("session"),
   pathname: () => window.location.pathname,
 });
 

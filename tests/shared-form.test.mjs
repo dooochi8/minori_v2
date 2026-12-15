@@ -66,7 +66,7 @@ test("共通画面は合成結果だけを示し、通信とホームカタロ�
   assert.match(panel, /再生成/u);
   assert.match(panel, /共有する/u);
   assert.match(panel, /textToCopy/u);
-  assert.doesNotMatch(`${route}\n${components}\n${panel}`, /fetch\(|localStorage|indexedDB|ダウンロード/u);
+  assert.doesNotMatch(`${route}\n${components}\n${panel}`, /fetch\(|localStorage|webStorage\(|indexedDB|ダウンロード/u);
   assert.match(components, /sharedFormRunStarts\(state, next, runs\.current\(\) !== null\)/u);
   assert.doesNotMatch(components, /useEffect|\[onRun,/u);
   assert.doesNotMatch(route, /AI_APPS/u);

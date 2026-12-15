@@ -121,6 +121,13 @@
 | 2026-12-15 | #339 | placeholder-config-in-command | rollback の手順を、account_id がプレースホルダのままのリポジトリの config で実行する形に書いた（Opus のレビュー） | 記録 |
 | 2026-12-15 | #339 | unstaged-only-diff-check | deploy 前の確認を `git diff --stat` で書き、staged の変更と未追跡のファイルが build に入っても config だけの変更と誤認する手順だった（Codex のレビュー） | 記録 |
 | 2026-12-15 | #400 | untested-branch | 置き換え前の挙動を固定する試験が、input-retention の readChanges と usage の保存状態全体という2つの呼び出しに配列を届けていなかった（thermos のバグ担当と Opus。untested-branch の4回目で、文章のみが続いたので機械化する） | ルール化待ち HIRANO-717 |
+| 2026-12-15 | HIRANO-551 | guard-misses-equivalent-forms | 新しい危険APIのルールが Math["random"]、const { env } = process、node:process の import、el["innerHTML"]、document.write、srcDoc を見逃した（thermos と Opus のレビュー）。正規表現と自己検査の悪例に足した | ルール化 HIRANO-551 |
+| 2026-12-15 | HIRANO-551 | abstraction-bypasses-source-guard | 保存領域を webStorage() に寄せたことで、画面が保存領域を使わないことを localStorage・sessionStorage の文字列で確かめる試験が、webStorage( 経由の保存を素通しするようになった（thermos と Opus のレビュー）。13か所の正規表現に webStorage( を足した | 記録 |
+| 2026-12-15 | HIRANO-551 | docs-contradicts-check | docs/verification.md のルール数が 16 のままで、検査の出力（20）と食い違った（thermos のレビュー）。記述を直し、ルール数が harness.config.json と同じことを試験で確かめるようにした | ルール化 HIRANO-551 |
+| 2026-12-15 | HIRANO-551 | unconstrained-option-type | StoredDatasetScript の fallback が allowed の値に含まれることを型で保証しておらず、誤記が satisfies を通った（thermos と Opus のレビュー）。値の型をジェネリクスにし fallback を NoInfer で縛った | 記録 |
+| 2026-12-15 | HIRANO-551 | examples-name-missing-api | ルールの good 例に、リポジトリにない random.next() と parseConfig(c.env) を書いた（thermos のレビュー）。実在する形に直した | 記録 |
+| 2026-12-15 | HIRANO-551 | guard-misses-equivalent-forms | 危険APIのルールが、バッククォートの node:process の import と、innerHTML への論理代入（OR・AND・null 合体の代入）を見逃した（Codex のレビュー）。正規表現と自己検査の悪例に足した | ルール化 HIRANO-551 |
+| 2026-12-15 | HIRANO-551 | overbroad-pattern | 分割代入の検出が } = Math・} = process の全部に当たり、const { max } = Math のような正しい書き方も止めた（Codex のレビュー）。取り出す名前が random・env のときだけに絞り、良例に足した | 記録 |
 
 ## 集計できていない範囲
 
