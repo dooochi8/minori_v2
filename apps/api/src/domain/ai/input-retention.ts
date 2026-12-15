@@ -1,11 +1,11 @@
-import { isRecord } from "@minori/contracts";
-
 /**
  * Explicit, bounded maintenance for private AI request bodies.
  *
  * The service never reads or reports `input_json`; it only deletes a row after a
  * retention and ownership compare-and-delete succeeds.
  */
+
+import { isRecord } from "@minori/contracts";
 
 export const MAX_AI_INPUT_RETENTION_BATCH = 100;
 

@@ -536,7 +536,7 @@ test("a ledger write failure rolls back reservation, receipt, and both balances"
   });
 });
 
-test("保存状態の providerCost は配列でも読み出し、period・受領記録が配列なら壊れた状態として止める", async (t) => {
+test("isRecord の整理では保存状態の判定を変えない：providerCost は配列でも読み出す現状のまま、状態全体・period・受領記録が配列なら壊れた状態として止める", async (t) => {
   const { database, repository } = await createFixture(t);
   const { reservationId } = reservation();
   await repository.reserve({
@@ -558,7 +558,7 @@ test("保存状態の providerCost は配列でも読み出し、period・受領
   const persisted = await repository.getReservation(reservationId);
   assert.deepEqual(persisted.providerCost, []);
 
-  for (const path of ["$.period", "$.processedSourceEvents[0]"]) {
+  for (const path of ["$", "$.period", "$.processedSourceEvents[0]"]) {
     await replaceWithArray(path);
     await assert.rejects(
       repository.getReservation(reservationId),

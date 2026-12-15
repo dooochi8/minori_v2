@@ -1,4 +1,5 @@
 import { isRecord } from "@minori/contracts";
+
 import type { RunEvent, RunEventType } from "./events.js";
 import {
   missingCapabilities,

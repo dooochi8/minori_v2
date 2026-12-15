@@ -1,4 +1,5 @@
 import { isRecord } from "@minori/contracts";
+
 import { runGeneratedImageCleanup, type GeneratedImageCleanupRequest, type GeneratedImageCleanupResult } from "../ai/image-staging.js";
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024;

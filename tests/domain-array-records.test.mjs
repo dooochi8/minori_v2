@@ -82,6 +82,31 @@ test("AI 入力の保持期限処理は、依頼・カーソル・保存行が�
   });
 });
 
+const dueCandidate = {
+  run_id: "run-a",
+  organization_id: "org-a",
+  user_id: "user-a",
+  retention_expires_at: "2026-12-01T00:00:00.000Z",
+  created_at: "2026-11-01T00:00:00.000Z",
+};
+
+test("AI 入力の保持期限処理は、削除の結果や meta が配列なら結果不明として止める", async () => {
+  for (const removal of [[], { success: true, meta: [] }]) {
+    const database = fakeDatabase({
+      first: tombstoneLedgerPresent,
+      all: () => ({ success: true, results: [dueCandidate] }),
+      batch: () => [{ success: true, meta: { changes: 1 } }, removal],
+    });
+    await assert.rejects(
+      retentionService(database).run({ organizationId: "org-a" }),
+      (error) =>
+        error instanceof AiInputRetentionError &&
+        error.code === "storage_unavailable" &&
+        error.outcome === "unknown",
+    );
+  }
+});
+
 const cancellationInput = {
   runId: "run-a",
   organizationId: "org-a",
@@ -91,15 +116,14 @@ const cancellationInput = {
 };
 
 function cancellationDatabase(idempotencyRow, runRow) {
-  const ok = { success: true, results: [], meta: { changes: 0 } };
+  const write = { success: true, results: [], meta: { changes: 0 } };
+  const insertIdempotency = write;
+  const markCancelled = write;
+  const appendCancelledEvent = write;
+  const readIdempotency = { success: true, results: [idempotencyRow] };
+  const readRunState = { success: true, results: [runRow] };
   return fakeDatabase({
-    batch: () => [
-      ok,
-      ok,
-      ok,
-      { success: true, results: [idempotencyRow] },
-      { success: true, results: [runRow] },
-    ],
+    batch: () => [insertIdempotency, markCancelled, appendCancelledEvent, readIdempotency, readRunState],
   });
 }
 
