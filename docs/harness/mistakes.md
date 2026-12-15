@@ -150,6 +150,10 @@
 | 2026-12-15 | #405 | unmatched-fence-close | 条件の読み取りがコードブロックの区切りを種類と長さで照合せず、4つの ` の中の3つの ` で外に出たと扱った（Codex のレビュー）。修正前に失敗・修正後に通過を確認 | 記録 |
 | 2026-12-15 | #407 | duplicate-is-record | packages/features の IndexedDB 下書きストアが contracts の isRecord を使わず、同じ判定の isRecord を独自に定義していた（samwise の指摘、本人依頼）。既存の補助関数を写して持つ点で #385 の duplicated-ast-helpers と同じ型 | ルール化 #407 |
 | 2026-12-15 | #407 | raw-use-blocker | mail-compose/navigation-guard.tsx が compose-leave-guard を通さず useBlocker を直接 import していた（samwise の指摘、本人依頼）。ほかの画面で増えないようにしたが、このファイルは園の切り替え中に通す遷移と処理中の園選択の扱いが compose と違うため allow に残した | ルール化 #407 |
+| 2026-12-15 | #408 | motion-replays-on-reorder | key 付きの一覧の行に入りの CSS animation を付けたため、ピン留めで並べ替えると React が動かした行の動きが最初からやり直された（thermos と Opus のレビュー）。動きを一覧の ul へ移し、ピン留め後に動きが走らないことを drive で確かめた | 記録 |
+| 2026-12-15 | #408 | unsupported-selector-in-list | reduced-motion の上書きのセレクタの並びに dialog:modal を混ぜたため、:modal を解釈できない古い WebKit では上書き全体が捨てられる（Opus のレビュー）。dialog[open] にした | 記録 |
+| 2026-12-15 | #408 | vacuous-test | motion.css の試験が reduced-motion の上書きの有無だけを見て、上書きが元の規則より前にあって効かない場合も通った（thermos のレビュー）。規則の順序を比べる形にし、上書きを前へ移した CSS で修正前に失敗・修正後に通過を確認 | 文章のみ: 規則が実際に勝つかはカスケードを解かないと分からず、汎用の静的検査にしにくい。動きの CSS は motion-css の試験で順序まで確かめ、drive の motion-entrance で computed style を見る |
+| 2026-12-15 | #408 | measure-during-animation | 入りの動きを足したのに、位置を測る drive シナリオ（safe-area の確認ダイアログ、ai-draft-editor-layout の下書き欄）が動きの途中の矩形を測りうる状態だった（thermos のレビュー）。測る前に support/motion.mjs の settleMotion で有限の動きの終わりを待つ | 記録 |
 
 ## 集計できていない範囲
 

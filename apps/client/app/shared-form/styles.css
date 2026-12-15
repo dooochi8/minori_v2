@@ -156,6 +156,7 @@
   margin: 0;
   padding: 0;
   border: 0;
+  animation: motion-rise var(--motion-slow) var(--ease-out) backwards;
 }
 
 .text-draft-editor {
@@ -277,6 +278,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .text-draft-editor-frame { animation-name: motion-fade; }
   .shared-form button,
   .shared-form-panel,
   .text-draft-editor button { transition: none; }

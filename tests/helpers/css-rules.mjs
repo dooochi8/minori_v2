@@ -41,3 +41,10 @@ export function cssRules(source) {
   }
   return rules;
 }
+
+export function declarations(body) {
+  return splitTopLevel(body, /;/u).map((line) => {
+    const index = line.indexOf(":");
+    return [line.slice(0, index).trim(), line.slice(index + 1).trim()];
+  });
+}
