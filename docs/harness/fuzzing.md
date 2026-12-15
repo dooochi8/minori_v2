@@ -2,7 +2,22 @@
 
 ファジングの起点、失敗の定義、反例の記録と起票、止める条件を定める運用の正本。段階3の柱 A（[factory.md](factory.md#a-リリースごとのファジングと修正pr)）の設計を、実行できる手順にしたもので、factory.md と食い違うときはこの文書を優先する。追跡は Linear の親イシュー HIRANO-542 とその子イシュー。
 
-状態（2026-12-09 JST）: 運用の決まりだけを書いた。ファザー本体はまだなく、実行のしかたは親イシューの子イシューの実装で具体的なコマンドに置き換える。
+状態（2026-12-15 JST）: API の外部境界のファザー（`pnpm fuzz:api`、HIRANO-544）がある。プロパティテストの増量と UI ランダムウォークはまだなく、親イシューの子イシューで具体的なコマンドに置き換える。
+
+## API のファザーの実行
+
+```bash
+pnpm fuzz:api --runs 1000 --seed 42          # 本文読み取り（reader）と HTTP（http）を両方回す
+pnpm fuzz:api --only http --runs 300 --seed 42 --path 90:1:1   # 反例を再生する（出力の replay をそのまま使う）
+pnpm fuzz:api --target http://127.0.0.1:8787  # 起動済みのローカル API へ送る（http だけ、未ログイン）
+```
+
+- 既定は、本番と同じ `createApp` をローカル Miniflare の D1・R2 に載せ、ログイン済みの owner と園を1つ用意してから送る。ルートは `createApp` の登録から作る。
+- `--target` は `localhost`・`127.0.0.1`・`[::1]` だけを受け付け、それ以外は1件も送らずに終了コード 2 で止まる。接続できないときや、失敗を判定する前に止まったときも終了コード 2 で止まる。`--target` では本文読み取り（reader）は回さず、HTTP を未ログインのまま送り、`content-length` を書き換えず、秘密値の照合はスタックと SQL だけになる。
+- `--seed` を省くと fast-check が選んだ seed を表示する。失敗したら fingerprint・seed・path・最小化した入力（秘密値は伏せ字）・再生用のコマンドを表示し、終了コード 1 を返す。
+- HTTP の run は1つの D1 を順に使うので、前の run が作った状態に依存する反例は、`--path` だけの再生（新しい D1）では出ないことがある。そのときは同じ `--runs` と `--seed` で `--path` なしに回す。縮小まで同じ結果になる。
+- 起票済みの失敗は `apps/api/tests/api-fuzz-known.json` に、fingerprint・detail（出力の `detail`）・イシュー ID で1行ずつ書く。両方が完全に一致した失敗だけを「既知」と表示し、終了コードに数えない。直したイシューの PR でその行を消す。本文読み取りの既知の行が smoke で出なくなると、試験が行の削除を求める。
+- `pnpm verify` には固定 seed・少回数の smoke（`apps/api/tests/api-fuzz.test.mjs`）だけが入る。
 
 ## 起点
 
@@ -26,15 +41,16 @@
 
 | トークン | 失敗 | いまの検出 |
 |---|---|---|
-| `5xx` | API が 5xx を返す | `pnpm drive` が UI の操作中の 5xx 応答を記録する。API 境界は未実装 |
-| `uncaught` | 未捕捉の例外が出る（Worker のログ、Node の `uncaughtException`・`unhandledRejection`、ブラウザの `pageerror`） | 未実装 |
-| `secret-leak` | 応答・画面・ログに秘密値（Token、Cookie の値、API キー、パスワード）やスタックトレースが出る | 未実装 |
+| `5xx` | API が 5xx を返す | `pnpm drive` が UI の操作中の 5xx 応答を記録する。API 境界は `pnpm fuzz:api` |
+| `uncaught` | 未捕捉の例外が出る（Worker のログ、Node の `uncaughtException`・`unhandledRejection`、ブラウザの `pageerror`）。本文読み取り関数が決めたエラー以外を投げる | `pnpm fuzz:api`（`waitUntil` の reject と、本文読み取り関数の例外） |
+| `secret-leak` | 応答・画面・ログに秘密値（Token、Cookie の値、API キー、パスワード）やスタックトレース・SQL が出る | `pnpm fuzz:api`（秘密値は応答の本文と Set-Cookie 以外のヘッダ、スタックと SQL は本文。SQL は利用者の入力を返す 2xx での誤検出を避けるためエラー応答だけ） |
+| `error-shape` | 4xx・5xx の本文が契約（`04-api-contract.yaml` の `Error`：UPPER_SNAKE の `code`、`message`、任意の `request_id` だけ）と違う | `pnpm fuzz:api` |
 | `console-error` | ブラウザのコンソールにエラーが出る | `pnpm drive` が記録する |
 | `off-map` | 機能マップにない画面へ着く | 未実装 |
 | `no-alert` | 失敗を表す表示に `role=alert` がない | 未実装 |
-| `invariant` | プロパティテストの不変条件が破れる | 既存のプロパティテストが検出する |
+| `invariant` | プロパティテストの不変条件が破れる | 既存のプロパティテストが検出する。本文読み取り関数が期待と違う値・エラーを返すときも `pnpm fuzz:api` が使う |
 
-4xx は、入力の誤りを正しく断った結果なので失敗に数えない。ただし応答に秘密値やスタックが含まれれば `secret-leak` とする。
+4xx は、入力の誤りを正しく断った結果なので失敗に数えない。ただし応答に秘密値やスタックが含まれれば `secret-leak`、本文の形が契約と違えば `error-shape` とする。
 
 ## 反例の記録
 
@@ -53,16 +69,16 @@
 
 fingerprint は `<対象>;<失敗のトークン>;<正規化した入力形>` とする。同じ不具合から出た反例が同じ fingerprint になり、値が違うだけで別の起票にならないようにするためである。
 
-- 対象: 接頭辞のあとに空白を1つ置いて対象を書く。`api` はメソッドとルート（`api POST /api/auth/sign-up/email`）、`prop` はテストファイルの名前（`prop tests/ai-run-property.test.mjs`）、`ui` は失敗した画面の画面 ID とする。
+- 対象: 接頭辞のあとに空白を1つ置いて対象を書く。`api` はメソッドとルート（`api POST /api/auth/sign-up/email`）か本文読み取りの関数名（`api readBoundedBody`）、`prop` はテストファイルの名前（`prop tests/ai-run-property.test.mjs`）、`ui` は失敗した画面の画面 ID とする。
 - ルートの引数は `{引数名}` に置き換える。例 `/organizations/abc123/invitations` は `/organizations/{organizationId}/invitations`。
 - 失敗のトークン: 上の表の名前だけを使う。
-- 正規化した入力形: 値を次の区分に置き換え、オブジェクトのキーは辞書順に並べる。例 `body{email:string(long),password:string(empty)}`。`prop` と `ui` で入力の形がないときは `-` とする。
+- 正規化した入力形: 値を次の区分に置き換え、オブジェクトのキーは辞書順に並べる。例 `body{email:string(long),password:string(empty)}`。本文がオブジェクトでないときは `body(missing)`・`body(invalid-json)`・`body(array(n))` のように括弧で囲む。ルートの引数は本文の前に空白1つで `params{organizationId:string(short)}` と書く。`prop` と `ui` で入力の形がないときは `-` とする。
 
 | 型 | 区分 |
 |---|---|
 | 文字列 | `string(empty)`、`string(short)`（1〜64文字）、`string(long)`（65文字以上）、`string(control)`（制御文字を含む） |
 | 数値 | `number(negative)`、`number(zero)`、`number(positive)`、`number(nonfinite)`（NaN・Infinity）、`number(fraction)` |
-| その他 | `boolean`、`null`、`missing`（キーがない）、`array(empty)`、`array(n)`（要素が1つ以上）、`invalid-json` |
+| その他 | `boolean`、`null`、`missing`（キーがない）、`array(empty)`、`array(n)`（要素が1つ以上）、`invalid-utf8`（本文が UTF-8 として読めない）、`invalid-json` |
 
 区切りの `;` は入力形の中に現れない（区分の名前に `;` を使わない）。
 
