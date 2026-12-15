@@ -13,11 +13,11 @@ HIRANO-427。通常の開発は `poteto-mode` が依頼に合うplaybookを選�
 
 ### 0.9.188への更新（2026-12-16、HIRANO-726）
 
-- 0.9.186から0.9.188までを固定commit `843f044e93e711ab78a4dbbf617570ca0873f676` から取り込んだ。上流のリリースに壊れる変更の記載はない。
+- 0.9.186から0.9.188までを固定commit `843f044e93e711ab78a4dbbf617570ca0873f676` から取り込んだ。上流の `CHANGES.md` に壊れる変更の記載はない。挙動が変わるOMPの `poteto-agent` 呼び出しの拒否は、取り込まないOMP拡張の側の変更。上流のそれ以外の変更（OpenCodeの振り分け、Piのタブ、アイコン、TLA+のCI）もスキルの外で、取り込み対象外。
 - 新しいスキルはない。ライセンス本文3件とNOTICE・技能別の出典は変更なし。
 - 原文の追加は2ファイル（`poteto-mode/references/orca-seats.md`、`statechart/scripts/test/lean-case-tag-port.test.ts`）、変更は6ファイル（`omp-tools.md` のOMPのモデル指定、`statechart` のLean補助スクリプト3件と試験2件）。消えた原文はない。実行権限のあるファイルは前回と同じ8件で、`EXECUTABLES` は変えていない。
 - `orca-seats.md` は上流のSessionStart hookからだけ読まれるOrca連携の手順で、hookを登録しないこの移植では適用しない。[実行対応](../.agents/skills/poteto-mode/references/runtime.md) にそう書いた。Orca連携の設定はしていない。
-- `statechart` のLean修正（中断時に子プロセスまで止める、`toString` のような名前のケースタグの崩れ）は原文のまま入る。Lean・bun依存は引き続き導入していない。追加の試験は既存の `.eslintignore` の除外範囲に入る。
+- `statechart` のLean修正（中断時に子プロセスまで止める、`toString` のような名前のケースタグの崩れ、`valueOf` のような名前のtoolchain指定の拒否）は原文のまま入る。Lean・bun依存は引き続き導入していない。追加の試験は、oxlintが読む既存の `.eslintignore` の除外範囲に入る。
 
 ### 0.9.185への更新（2026-12-11、HIRANO-631）
 
