@@ -1,11 +1,11 @@
 export const feature = "ai-compose";
 export const screens = ["mail"];
 
-export default async function aiMailOrder({ page, run, step, login, account, options, expect }) {
+export default async function aiMailOrder({ page, run, step, login, signedInHome, account, options, expect }) {
   const user = account(options.as);
   expect(user.verified && user.garden, "seed-user --verified --garden <園名> で作った利用者が必要");
   expect(await login(user) === 200, "ログインに失敗した");
-  await page.getByText("ログイン中", { exact: true }).waitFor();
+  await signedInHome();
 
   const top = async (locator) => {
     const box = await locator.boundingBox();

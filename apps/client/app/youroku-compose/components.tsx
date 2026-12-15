@@ -4,6 +4,7 @@ import { useUnmount } from "../platform/use-unmount.js";
 
 import { TEXT_FIELD_LABELS, YOUROKU_GRADES, YOUROKU_OUTPUT_FIELDS, parseYourokuInput, yourokuInputToWire, YOUROKU_TEXT_MAX_LENGTH, type YourokuOutputField } from "@minori/contracts";
 
+import { ComposeLeaveDialog } from "../compose-leave-guard";
 import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
 import { createYourokuCopyController, createYourokuEditorState, presentYourokuRun, reduceYourokuEditor, yourokuEditingDraft, yourokuOversizedField } from "./model";
@@ -11,7 +12,7 @@ import { PersistentTextEditor } from "../shared-form/persistent-editor";
 import { manualKeptInDraft, useGeneratedMaterials } from "../shared-form/generated-materials";
 import { useYourokuPersistentDraft } from "./editor";
 import { useTextGeneration, type TextRunReceipt } from "../text-generation/hooks";
-import { YourokuLeaveDialog, useYourokuNavigationGuard } from "./navigation-guard";
+import { useYourokuNavigationGuard, yourokuLeaveDialogCopy } from "./navigation-guard";
 import { createYourokuCheckState, reduceYourokuCheck } from "./phases";
 
 
@@ -74,8 +75,9 @@ export function YourokuComposeForm({
   const canGenerate = persistent.ready && generation.available && !generation.busy && (generation.state.kind === "idle" || terminal);
   const submission = generation.state.kind === "idle" || generation.state.kind === "ready" ? generation.state.submission : undefined;
   const materials = useGeneratedMaterials({ grade, episode, priorRecord });
+  const navigationLocked = !persistent.navigationReady || recovering;
   const navigation = useYourokuNavigationGuard({
-    locked: !persistent.navigationReady || recovering,
+    locked: navigationLocked,
     canLeave: () => !recoveryBusy.current && persistent.canNavigate(),
     hasUnsavedWork: persistent.dirty || materials.differFromSavedDraft(persistent.savedDraftRunId) || !manualKeptInDraft(draft, persistent.savedDraft, YOUROKU_OUTPUT_FIELDS),
     selectedGardenId: gardenState.selectedGardenId,
@@ -376,7 +378,7 @@ export function YourokuComposeForm({
         </section>
       </form>
       {navigation.pending !== null ? (
-        <YourokuLeaveDialog locked={!persistent.navigationReady || recovering} destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} />
+        <ComposeLeaveDialog {...yourokuLeaveDialogCopy} locked={navigationLocked} destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} />
       ) : null}
     </>
   );

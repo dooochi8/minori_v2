@@ -42,20 +42,23 @@ node scripts/verify-app.mjs seed-user --verified --garden 検証ひまわり園 
 ## Drive
 
 ```bash
-node scripts/verify-app.mjs run <シナリオ名|ファイル.mjs> [--viewport 320x640] [--as <email>]
+node scripts/verify-app.mjs run <シナリオ名|ファイル.mjs> [--viewport 320x640] [--as <email>] [--record]
 ```
+
+`--record` は Playwright の trace（`trace.zip`）と、開いたページごとの動画（`video.webm`、2枚目から `video-2.webm`）を証跡に足す。trace は https://trace.playwright.dev に落とすか `npx playwright show-trace <証跡>/trace.zip` で開く。trace と動画は入力値・Cookie・確認 Token を伏せずに含むので、合成モードの使い捨ての利用者以外で撮った証跡は共有しない。
 
 シナリオは `.agents/skills/verify/scenarios/` の ES module。既定の export は次を受け取る非同期関数で、`feature` と `screens` を名前付きで export する。
 
 | 引数 | 内容 |
 |---|---|
 | `page`、`context` | Playwright の Page と BrowserContext（`baseURL` は run の Web、`ja-JP`、`Asia/Tokyo`） |
-| `step(名前, { screen, fullPage })` | スクリーンショット、アクセシビリティツリー（`NN.aria.yml`）、URL を記録する |
+| `step(名前, { screen, fullPage })` | スクリーンショット、アクセシビリティツリー（`NN.aria.yml`）、URL を記録する。前の `step`（最初はシナリオの開始）と最後の操作（`goto`・`reload`・`setViewportSize`・`page.click` など Page の操作、Locator の `click`・`fill`・`blur`・`press`・`selectOption` など、`page.keyboard`・`page.mouse`・`page.touchscreen` の操作。一覧は `scripts/drive-checks.mjs` の `COUNTED_ACTIONS`）のうち後のほうから、この `step` までに判定が1つもなければ、step 名を出して失敗する。数える判定は `expect`、`expectNoProblems`、成功した `locator.waitFor()`・`locator.waitForFunction()`・`page.waitForURL()`・`page.waitForFunction()`。`login`・`signedInHome` などの補助関数の中の待ちも数える。操作より前に始めた待ちと、別のページ（`context.newPage()`）の Locator の待ちは数えない。`evaluate` の中での click、CDP（`Emulation.*`）、`context.clearCookies()`、ElementHandle、別のページでの操作は操作として数えないので、その後は自分で判定を足す。撮る位置を合わせる `locator.scrollIntoViewIfNeeded()` は、画面の状態を変えないので操作として数えない。条件分岐や0件の繰り返しで飛ばされた判定、失敗して握りつぶした待ちは数えない。判定の中身が空振りしないか（測る対象が0件でも真にならないか）は数えられないので、測る前に対象を `waitFor` で確かめる。数えた回数は `result.json` の各 step の `checks`（HIRANO-707） |
 | `login(account)` | `/login` でログインし、`/api/auth/sign-in/email` の状態コードを返す |
 | `account(email?)` | seed した利用者 |
 | `logout()` | `/login` の「この端末からログアウト」でログアウトし、ボタン「ログイン」が出るまで待つ |
 | `registerVerified({ name, email, password })` | `--synthetic` のrunで、画面から登録し、受信箱の確認リンクで確認してログインする |
 | `expect(条件, 文言)` | 条件が偽なら失敗にする |
+| `expectNoProblems(見出し, 問題の配列)` | 判定として数えるが、問題があってもその場では止めない。シナリオの最後に（途中で止まったときはその失敗と一緒に）、`見出し: 問題` の形でまとめて失敗にする。幅や端末ごとに測った結果を全部出したいときに使う |
 | `seed(options)`、`joinGarden(利用者, { garden, role })`、`addMember(利用者, 園, 役割)` | シナリオの中で利用者を作る、その利用者の新しい園を作る、既存の園（`seed` の戻り値の `garden`）へ所属を足す |
 | `grantOperator(利用者)` | その利用者を運営者表（`platform_operators`）に入れる。`/ops` の検証に使う |
 | `outbox(種類, 宛先)` | `--synthetic` のrunで、受信箱の最新のリンク（`verification` または `invitation`）を相対URLで返す |
@@ -105,7 +108,8 @@ pnpm drive:ci   # node scripts/verify-app.mjs suite
 
 - 合成モードで起動し、`seed-user --verified --garden 検証ひまわり園 --role owner` 相当の owner を seed して、`scenarios/` の全シナリオを名前順に回す。最後に必ず cleanup する。
 - 1本でも失敗したら終了コード 1。結果の行は `シナリオ N 本: 成功 X / 失敗 Y（名前）`。
-- CI の「Drive scenarios」ジョブはこれを実行する。シナリオを足すと、CI でも自動で回る。合成モードが要らないシナリオも同じ run で回る。
+- 結果の行を出したあと、失敗したシナリオを3本まで `--record` で撮り直す。撮り直しは判定に使わず、`summary.md` に判定した実行の場所を書く。suite の開始から10分を過ぎたら撮り直しを省く。
+- CI の「Drive scenarios」ジョブはこれを実行し、成否にかかわらず証跡を artifact `drive-evidence` に残す（[docs/verification.md](../../../../docs/verification.md) の「CI の drive 証跡」）。シナリオを足すと、CI でも自動で回る。合成モードが要らないシナリオも同じ run で回る。
 
 ## 失敗したとき
 

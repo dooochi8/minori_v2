@@ -1,7 +1,7 @@
 export const feature = "ai-compose";
 export const screens = ["mail", "runs", "run"];
 
-export default async function aiMailGenerate({ page, run, step, login, account, options, expect }) {
+export default async function aiMailGenerate({ page, run, step, login, signedInHome, account, options, expect }) {
   expect(run.aiAvailable === true, "`launch --synthetic` か `launch --ai-env` で起動した run が必要");
   const user = account(options.as);
   expect(user.verified && user.garden, "seed-user --verified --garden <園名> で作った利用者が必要");
@@ -10,7 +10,7 @@ export default async function aiMailGenerate({ page, run, step, login, account, 
     draft: { subject: "園庭開放の中止について" },
   };
   expect(await login(user) === 200, "ログインに失敗した");
-  await page.getByText("ログイン中", { exact: true }).waitFor();
+  await signedInHome();
 
   await page.goto("/ai/mail");
   await page.getByRole("heading", { name: "返信の材料を入力", exact: true }).waitFor();
@@ -19,6 +19,8 @@ export default async function aiMailGenerate({ page, run, step, login, account, 
   await step("mail の入力例が改行されて表示される", { screen: "mail" });
   await page.getByLabel("受信したメール").fill(fixture.input.originalEmail);
   await page.getByLabel("返信で伝える要点").fill(fixture.input.replyPoints);
+  expect(await page.getByLabel("受信したメール").inputValue() === fixture.input.originalEmail, "受信したメールに入れた材料が残っているはず");
+  expect(await page.getByLabel("返信で伝える要点").inputValue() === fixture.input.replyPoints, "返信で伝える要点に入れた材料が残っているはず");
   await step("mail に材料を入力", { screen: "mail" });
 
   await page.getByRole("button", { name: "確認へ進む", exact: true }).click();

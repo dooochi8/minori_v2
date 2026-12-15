@@ -473,6 +473,7 @@
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/compose-heading.tsx",
+        "apps/client/app/compose-leave-guard.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/phrase-text.tsx",
@@ -486,8 +487,7 @@
           "生成結果",
           "製作の材料を入力",
           "製作レシピの生成",
-          "入力を確認しました",
-          "入力内容を破棄しますか？"
+          "入力を確認しました"
         ],
         "buttons": [
           "をコピー",
@@ -498,8 +498,7 @@
           "実行状況を再確認",
           "受付状況を確認",
           "受付不明を解除",
-          "入力に戻る",
-          "編集を続ける"
+          "入力に戻る"
         ],
         "labels": [
           "季節 必須 実施する季節を書きます。",
@@ -526,14 +525,14 @@
         ".agents/skills/verify/features/ai-compose.md"
       ],
       "components": [
-        "apps/client/app/nurie-compose/components.tsx",
-        "apps/client/app/nurie-compose/navigation-guard.tsx"
+        "apps/client/app/nurie-compose/components.tsx"
       ],
       "sharedComponents": [
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/compose-heading.tsx",
+        "apps/client/app/compose-leave-guard.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/image-generation/availability-notice.tsx",
@@ -548,15 +547,13 @@
           "ぬりえの題材を入力",
           "確認してから、ぬりえを1枚生成します",
           "個人情報の確認",
-          "入力内容を確認しました",
-          "入力内容を破棄しますか？"
+          "入力内容を確認しました"
         ],
         "buttons": [
           "確認して続ける",
           "確認へ進む",
           "状態を再確認",
-          "入力に戻る",
-          "編集を続ける"
+          "入力に戻る"
         ],
         "labels": [
           "テーマ 必須 描くものの名前だけを書きます。",
@@ -583,14 +580,14 @@
         ".agents/skills/verify/features/ai-compose.md"
       ],
       "components": [
-        "apps/client/app/illust-compose/components.tsx",
-        "apps/client/app/illust-compose/navigation-guard.tsx"
+        "apps/client/app/illust-compose/components.tsx"
       ],
       "sharedComponents": [
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/compose-heading.tsx",
+        "apps/client/app/compose-leave-guard.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/image-generation/availability-notice.tsx",
@@ -606,15 +603,13 @@
           "確認してから、イラストを1枚生成します",
           "個人情報の確認",
           "入力内容を確認しました",
-          "入力内容を破棄しますか？",
           "保存したイラスト"
         ],
         "buttons": [
           "確認して続ける",
           "確認へ進む",
           "状態を再確認",
-          "入力に戻る",
-          "編集を続ける"
+          "入力に戻る"
         ],
         "labels": [
           "画風 必須 色や線の雰囲気だけを書きます。",
@@ -641,13 +636,13 @@
         ".agents/skills/verify/features/ai-compose.md"
       ],
       "components": [
-        "apps/client/app/youroku-compose/components.tsx",
-        "apps/client/app/youroku-compose/navigation-guard.tsx"
+        "apps/client/app/youroku-compose/components.tsx"
       ],
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/compose-heading.tsx",
+        "apps/client/app/compose-leave-guard.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/phrase-text.tsx",
@@ -660,7 +655,6 @@
           "個人情報の確認",
           "指導要録の材料を入力",
           "指導要録の生成",
-          "入力内容を破棄しますか？",
           "文案と校正を編集"
         ],
         "buttons": [
@@ -670,8 +664,7 @@
           "実行結果を再確認",
           "受付情報を解除",
           "同じ内容で受付を確認",
-          "入力に戻る",
-          "編集を続ける"
+          "入力に戻る"
         ],
         "labels": [
           "学年 必須 年少以前、年少、年中、年長から選びます。",
@@ -704,7 +697,6 @@
       ],
       "components": [
         "apps/client/app/geki-compose/components.tsx",
-        "apps/client/app/geki-compose/navigation-guard.tsx",
         "apps/client/app/geki-compose/recovery-dialog.tsx",
         "apps/client/app/geki-compose/script-editor.tsx"
       ],
@@ -712,6 +704,7 @@
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/compose-heading.tsx",
+        "apps/client/app/compose-leave-guard.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/phrase-text.tsx"
@@ -724,8 +717,7 @@
           "受付不明を解除しますか？",
           "生成結果",
           "台本を編集",
-          "入力を確認しました",
-          "入力内容を破棄しますか？"
+          "入力を確認しました"
         ],
         "buttons": [
           "このセリフを消す",
@@ -743,7 +735,6 @@
           "場面を足す",
           "台本全体をコピー",
           "入力に戻る",
-          "編集を続ける",
           "役を足す"
         ],
         "labels": [
@@ -1261,6 +1252,27 @@
       "ui": {
         "headings": [],
         "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/compose-leave-guard.tsx",
+      "usedBy": [
+        "geki",
+        "illust",
+        "nurie",
+        "seisaku",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [
+          "入力内容を破棄しますか？"
+        ],
+        "buttons": [
+          "編集を続ける"
+        ],
         "labels": [],
         "ariaLabels": [],
         "links": []

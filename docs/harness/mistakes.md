@@ -78,6 +78,46 @@
 | 2026-12-15 | #385 | duplicated-ast-helpers | 新しい検査が scripts/source-assertions.mjs と同じ構文木の補助関数（単一ファイルのチェッカー、walk など）を写して持った（thermos のレビュー） | 記録 |
 | 2026-12-15 | #384 | ratchet-dodge | 試験の import を一括置換したとき文字列検査の readFile の読み先まで dist に変わり、source-assertions の検出から外れたのを件数減とみなして allowlist を下げた（thermos と Opus のレビュー） | 記録 |
 | 2026-12-15 | #384 | guessed-size-limit | 同意一覧の上限を応答の実際の大きさを測らずに決め、1,000 件で超える値にしていた（thermos と Opus のレビュー） | 記録 |
+| 2026-12-15 | #390 | model-imports-ui | React を含まない画面の model.ts が、hook と dialog の tsx から型と画面の文言を受け取り、依存の向きが UI へ逆流した（thermos の保守性・バグ担当と Opus） | 一回限り |
+| 2026-12-15 | #390 | open-string-prefix | 共通 dialog のクラスと id の接頭辞を任意の string で受け、綴りを誤っても CSS が当たらないまま型を通る（thermos の保守性・バグ担当と Opus） | 一回限り |
+| 2026-12-15 | #390 | redundant-location-type | 既存の場所の型と同じ形の型を新設し、しかも呼び出し側で使わなかった（thermos の保守性・バグ担当と Opus） | 一回限り |
+| 2026-12-15 | #389 | untested-branch | ログイン後の遷移で、同意を記録したあとの2分岐（フォームからならホームへ、直接開いたなら移らない）と2段階認証のあとの遷移に単体試験がなかった（Opus のレビュー） | 記録 |
+| 2026-12-15 | #389 | transient-state-render | ホームへ移る前に認証済みの状態を描き、ルートの読込中に「ログイン中」とログアウト操作が一瞬押せた（Opus のレビュー） | 記録 |
+| 2026-12-15 | #389 | lost-intent-on-retry | 後片付け失敗からの再試行が既定値でログイン済み表示に戻り、フォームから始めた「ホームへ移る」意図を失った（Opus のレビュー） | 記録 |
+| 2026-12-15 | #389 | unsynchronized-navigation | ログイン直後に SPA の遷移を待たず page.goto する検証シナリオが7本残り、replace の遷移と重なりえた（Opus のレビュー） | 記録 |
+| 2026-12-15 | #389 | copy-change-missed-references | 動きを変えたのに、検証シナリオの step 名・screen と手順書の文言が古い画面（login）のまま残った（Opus のレビュー） | 文章のみ: step 名や手順書が新しい動きを正しく言い表しているかは意味の判断が要り、文字列の一致では検出できない |
+| 2026-12-15 | #389 | duplicate-state-shape | 同じ概念を状態では boolean、描画では文字列の型で持ち、既定値の引数に呼び出し側が暗に頼った（Opus のレビュー） | 記録 |
+| 2026-12-15 | #389 | test-router-gap | 試験の router に戻り先のルートがなく、合格しても 404 のログが出た（Opus のレビュー） | 一回限り |
+| 2026-12-15 | #389 | copy-change-missed-references | ホームへ自動で移るようにしたのに、ログイン画面のリンク「minori」を押す drive シナリオ（home-signed-in）と手順書の Gotchas を直し漏らし、CI の Drive scenarios が失敗した（CI） | 文章のみ: 動きの変更に伴う手順の見直しは意味の判断が要り、文字列の一致では検出できない |
+| 2026-12-15 | #392 | mode-flag-scatter | 記録するかどうかの真偽で runScenario を6か所分岐し、trace と動画を別々の null 許容の項目に持っていた（thermos のレビュー） | 文章のみ: どの分岐を1つの値にまとめるかは設計の判断が要り機械化できない。記録の開始と終了を createRecorder にまとめ、記録を1つの recording に持たせ、撮る・撮らないの両方を試験で確かめた |
+| 2026-12-15 | #392 | retake-indistinguishable | 失敗したシナリオの撮り直しを、判定した実行と同じ形で証跡と report に並べ、どちらを判定に使ったか読めなかった（thermos と Opus のレビュー） | 一回限り |
+| 2026-12-15 | #392 | unbounded-retry-time | 撮り直しに時間の締切がなく、CI のジョブの上限を超えると判定の行も証跡も残らなかった（thermos と Opus のレビュー） | 一回限り |
+| 2026-12-15 | #392 | premature-result-field | 保存する前に result へ trace と動画のファイル名を書き、保存に失敗してもないファイルを指していた（thermos と Opus のレビュー） | 一回限り |
+| 2026-12-15 | #392 | docs-claims-unverified-behavior | artifact の中身を「<run>/evidence/ を同じ構成で残す」と書いたが、zip の最上位の構成を確かめていなかった（Opus のレビュー） | 文章のみ: 文書の主張が実物と合うかは判断が要り機械化できない。確かめていない構成の記述を消した |
+| 2026-12-15 | #396 | secret-literal | 秘密情報のルールの対象を include の許可リストで並べ、追跡している drizzle の SQL やルートの .env.example を取りこぼし、逆に Git に入らない手元の .env や設定ファイルを読んで push を止める形だった（thermos 2本と Opus のレビュー） | ルール化 #396 |
+| 2026-12-15 | #396 | secret-literal | 値を伏せる処理がルール単位で、同じ行を code-comment など別のルールが見つけると値が行ごと出力・baseline に出た（thermos のレビュー） | ルール化 #396 |
+| 2026-12-15 | #396 | unvalidated-config-shape | ルールの scope の綴り違いを --self-test でしか止めず、redact の型と redact と text baseline の併用を確かめていなかった（thermos と Opus のレビュー）。ルールの全キーの型と値を走らせる前に確かめるようにした | ルール化 #396 |
+| 2026-12-15 | #396 | recompiled-glob | 走査の対象を広げたのに glob を照合のたびに正規表現へ作り直し、検査が約3倍遅くなった（thermos のレビュー） | 一回限り |
+| 2026-12-15 | #396 | secret-literal | 対象を git ls-files の追跡ファイルだけにしたため、まだ git add していない新しいファイルの鍵を commit 前の verify が見逃した（Opus の2回目のレビュー） | ルール化 #396 |
+| 2026-12-15 | #396 | secret-literal | 伏せる単位が行だったため、秘密鍵の本文の行をほかのルールが見つけると出力に出た（Opus の2回目のレビュー） | ルール化 #396 |
+| 2026-12-15 | HIRANO-706 | crlf-unreported | 一覧の検査が CRLF と BOM を行ごとの形の崩れと欠けとして二重に出し、原因の改行コードを示さなかった（Opus のレビュー） | 記録 |
+| 2026-12-15 | HIRANO-706 | irregular-entry-ignored | ファイルを集める処理がシンボリックリンクなど通常のファイルでないものを黙って外し、一覧にあれば「実在しない」と事実と違う報告をした（Opus のレビュー） | 記録 |
+| 2026-12-15 | HIRANO-706 | unhandled-missing-file | 一覧のファイルがないときに ENOENT のスタックトレースで落ち、作り方を示さなかった（Opus のレビュー） | 一回限り |
+| 2026-12-15 | HIRANO-706 | untested-branch | 検査スクリプトの終了コードの分岐（ずれで 1、一致で 0、知らない引数で 2）を試験していなかった（Opus のレビュー） | 文章のみ: 分岐ごとに試験があるかは網羅率を測らないと機械で判定できない。tdd の手順で、足した分岐ごとに失敗する試験を先に書く |
+| 2026-12-15 | HIRANO-706 | ignored-files-counted | 一覧を作る処理が作業ツリーを全部読み、.DS_Store など git が無視するファイルまで数えたため、案内どおり作り直すと CI で落ちる形だった（thermos のレビュー） | 記録 |
+| 2026-12-15 | HIRANO-706 | version-pinned-check | 検査の対象を v0.7 に固定し、次の版を切ると現行の基準点が黙って検査から外れる形だった。v0.6 の一致の主張も検査していなかった（thermos のレビュー） | 記録 |
+| 2026-12-15 | HIRANO-706 | layered-diagnostics | 対処が「作り直す」の1つなのに、行の形・重複・CRLF・並びを別々の分岐で診断し、同じ壊れ方を二重に報告する余地を作った（thermos のレビュー） | 一回限り |
+| 2026-12-15 | #398 | stale-intent-flag | 離脱確認の共通 hook で、園切替の後の移動を止めない目印を立てたまま戻さず、切替が反映されないと以後の離脱確認が出なくなった（thermos の2本と Opus のレビュー） | ルール化待ち HIRANO-708 |
+| 2026-12-15 | #398 | untested-branch | 共通 hook に足した既定値（canLeave・onDiscard）と目印を使う illust・nurie の形と、園切替が反映されない経路の試験がなかった（thermos と Opus のレビュー） | 文章のみ: どの分岐が共通化で隠れるかは差分ごとの判断が要り機械化できない。5画面の hook の試験と変異の確認を足した |
+| 2026-12-15 | #398 | ambiguous-predicate-names | hook の引数 isLocked と canLeave が互いの否定に読め、seisaku は同じ値を否定して2回渡していた（thermos の保守性担当と Opus） | 一回限り |
+| 2026-12-15 | HIRANO-707 | vacuous-test | drive の step と試験のステータス判定が、何も確かめずに合格できた（2026-12-13 の振り返りで #291・#299・#304・#311・#314・#329・#352・#359 から集計）。Opus のレビューで、操作の前の判定や対象0件の測定でも step の条件を満たす穴を指摘され、操作の後の判定だけを数え、測る前に対象を waitFor する形にした。drive は修正前のシナリオで9本が判定0回の step で失敗し、判定を足した後に全56本が通った。判定を数える部分は変異5種で試験が落ちることを確かめた。修正前に失敗・修正後に通過を確認 | ルール化 HIRANO-707 |
+| 2026-12-15 | HIRANO-707 | guard-misses-equivalent-forms | ステータスの弱い判定のルールが、逆向き（200 と status の順）、400 <= status、statusCode の書き方を見逃した（Opus のレビュー）。正規表現と自己検査の悪例に足し、見ない形（改行した呼び出し、res.ok）を message に書いた | ルール化 HIRANO-707 |
+| 2026-12-15 | HIRANO-707 | vacuous-test | 判定を数える仕組みの試験が ledger を単体で呼ぶだけで、シナリオへのつなぎ（step の判定、まとめた判定の失敗、差し替えの戻し）を消しても通った（Opus のレビュー）。つなぎを playScenario に出して試験し、つなぎを壊す変異で試験が落ちることを確かめた。修正前に失敗・修正後に通過を確認 | 文章のみ: どの配線に試験が届いているかは網羅率を測らないと機械で判定できない。tdd スキルの手順（壊したときに試験が落ちることを先に確かめる）で扱い、つなぎは playScenario に出して試験する |
+| 2026-12-15 | HIRANO-707 | vacuous-test | 判定を数える仕組みに、2回目の Opus レビューで4つの抜けが見つかった。別のページの Locator の待ちが主ページの判定に数えられた、Page の selector 系の操作・blur・touchscreen を操作として数えなかった、操作より前に始めた待ちを操作の後の判定に数えた、locator.waitForFunction を数えなかった。Locator.page() で持ち主のページを確かめ、待ちの開始時点の操作の数を控える形にした。各穴を突く試験を足し、変異7種で試験が落ちることを確かめた。修正前に失敗・修正後に通過を確認 | ルール化 HIRANO-707 |
+| 2026-12-15 | HIRANO-707 | guard-misses-equivalent-forms | ステータスの弱い判定のルールが、assert( の関数呼び出し、分割代入した status、assert.equal(status >= 400, true)、notDeepEqual を見逃した（2回目の Opus レビュー）。正規表現と自己検査の悪例に足した | ルール化 HIRANO-707 |
+| 2026-12-15 | HIRANO-707 | expected-from-implementation | 試験が数える操作の一覧を実装の COUNTED_ACTIONS から作っていたため、一覧から click を消しても試験が通った。偽の関数も引数を無視していた（2回目の Opus レビュー）。期待する一覧を試験に固定で書き、偽の関数が引数を返すようにした | 記録 |
+| 2026-12-15 | HIRANO-707 | docs-claims-unverified-behavior | runtime.md に「別のページでの操作は数えない」と書いたが、Locator の prototype は全ページで共有され、別ページの待ちを数えていた（2回目の Opus レビュー）。実装を文書に合わせ、別ページの試験を足した | 文章のみ: 文書の主張が実装と合うかは機械で判定できない。verify スキルの runtime.md に数えない経路を書き、主張は drive-checks の試験で裏付ける |
+| 2026-12-15 | HIRANO-707 | sentinel-collides-with-value | playScenario が捕まえた失敗を null で「失敗なし」と区別していたため、シナリオが null を投げると合格になった（Codex のレビュー）。捕まえたかどうかを別に持つ形にし、null と undefined で止まる試験を足した | 記録 |
 | 2026-12-15 | #339 | placeholder-config-in-command | rollback の手順を、account_id がプレースホルダのままのリポジトリの config で実行する形に書いた（Opus のレビュー） | 記録 |
 | 2026-12-15 | #339 | unstaged-only-diff-check | deploy 前の確認を `git diff --stat` で書き、staged の変更と未追跡のファイルが build に入っても config だけの変更と誤認する手順だった（Codex のレビュー） | 記録 |
 

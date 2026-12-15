@@ -7,6 +7,8 @@ import net from "node:net";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { loadDevelopmentConfig, repositoryRoot, validateDevelopmentConfig } from "./cloudflare-dev.mjs";
+import { playScenario } from "./drive-checks.mjs";
+import { RETAKE_LIMIT, TRACE_FILE, createRecorder, recordingRequested, retakeFailures } from "./drive-recording.mjs";
 
 export { repositoryRoot };
 
@@ -570,6 +572,11 @@ export function renderSummary(result) {
     `- 画面サイズ: ${result.viewport.width}x${result.viewport.height}`,
     `- 開始: ${result.startedAt} / 終了: ${result.finishedAt}`,
     `- コンソールエラー: ${result.consoleErrors.length} 件 / 5xx 応答: ${result.serverErrors.length} 件`,
+    ...(result.retakeOf ? [`- 撮り直し: 判定に使わない。判定した実行は \`../${result.retakeOf}/summary.md\``] : []),
+    ...(result.recording ? [
+      `- trace: [${result.recording.trace}](${result.recording.trace})（https://trace.playwright.dev に落とすか、\`npx playwright show-trace ${result.recording.trace}\` で開く）`,
+      `- 動画: ${result.recording.videos.map((video) => `[${video}](${video})`).join("、")}`,
+    ] : []),
     "",
     "## 操作と結果",
     "",
@@ -600,13 +607,16 @@ async function runScenario(name, options) {
   const scenarioFile = await resolveScenario(name);
   const scenario = await import(pathToFileURL(scenarioFile).href);
   const viewport = parseViewport(options.viewport);
+  const record = recordingRequested(options.record);
   const scenarioName = path.basename(scenarioFile, ".mjs");
   const directory = path.join(run.evidenceDirectory, `${newRunId()}-${scenarioName}`);
   await mkdir(directory, { recursive: true });
 
   const { chromium } = loadPlaywright();
   const browser = await chromium.launch();
-  const context = await browser.newContext({ baseURL: run.webOrigin, viewport, locale: "ja-JP", timezoneId: "Asia/Tokyo" });
+  const recorder = createRecorder({ record, directory, viewport });
+  const context = await browser.newContext({ baseURL: run.webOrigin, viewport, locale: "ja-JP", timezoneId: "Asia/Tokyo", ...recorder.contextOptions });
+  await recorder.start(context);
   await context.addInitScript(seedSessionStorage, scenario.initialSessionStorage ?? DEFAULT_INITIAL_SESSION_STORAGE);
   const page = await context.newPage();
   const result = {
@@ -616,6 +626,8 @@ async function runScenario(name, options) {
     viewport,
     startedAt: new Date().toISOString(),
     steps: [],
+    retakeOf: options.retakeOf ?? null,
+    recording: null,
     consoleErrors: [],
     serverErrors: [],
     status: "passed",
@@ -624,13 +636,13 @@ async function runScenario(name, options) {
   page.on("console", (message) => { if (message.type() === "error") result.consoleErrors.push(message.text()); });
   page.on("response", (response) => { if (response.status() >= 500) result.serverErrors.push(`${response.status()} ${response.url()}`); });
 
-  const step = async (stepName, { screen = null, fullPage = true } = {}) => {
+  const capture = async (stepName, { screen = null, fullPage = true } = {}, checks) => {
     const index = String(result.steps.length + 1).padStart(2, "0");
     const screenshot = `${index}.png`;
     await page.screenshot({ path: path.join(directory, screenshot), fullPage });
     const aria = await page.locator("body").ariaSnapshot();
     await writeFile(path.join(directory, `${index}.aria.yml`), `${aria}\n`);
-    result.steps.push({ name: stepName, screen, url: evidenceUrl(page.url()), screenshot, aria: `${index}.aria.yml` });
+    result.steps.push({ name: stepName, screen, checks, url: evidenceUrl(page.url()), screenshot, aria: `${index}.aria.yml` });
   };
   const login = async (account) => {
     await page.goto("/login");
@@ -639,6 +651,10 @@ async function runScenario(name, options) {
     const response = page.waitForResponse((candidate) => candidate.url().endsWith("/api/auth/sign-in/email"));
     await page.getByRole("button", { name: "ログイン", exact: true }).click();
     return (await response).status();
+  };
+  const signedInHome = async () => {
+    await page.waitForURL((url) => url.pathname === "/");
+    await page.locator("#home-title").waitFor();
   };
   const logout = async () => {
     await page.goto("/login");
@@ -658,7 +674,7 @@ async function runScenario(name, options) {
     await page.getByRole("status").filter({ hasText: "確認が完了しました" }).waitFor();
     const status = await login({ email, password });
     if (status !== 200) throw new Error(`登録した利用者のログインが ${status} を返した`);
-    await page.getByText("ログイン中", { exact: true }).waitFor();
+    await signedInHome();
   };
   const account = (selector) => {
     const found = run.seeded.filter((record) => selector === undefined || selector === true || record.email === normalizeEmail(selector));
@@ -673,23 +689,28 @@ async function runScenario(name, options) {
     const joinGarden = (member, gardenOptions) => addGarden(run, member.email, gardenOptions);
     const addMember = (member, garden, role) => addMembership(run, member.email, { organizationId: garden.organizationId, name: garden.name, role });
     const grantOperator = (user) => executeD1(run, `INSERT INTO platform_operators (user_id, created_at_ms) SELECT id, ${Date.now()} FROM user WHERE email = ${sqlString(user.email)};`);
-    await scenario.default({ page, context, run, step, login, logout, registerVerified, account, outbox, seed, joinGarden, addMember, grantOperator, options, expect: assertion });
+    await playScenario(page, {
+      capture,
+      run: (checks) => scenario.default({ page, context, run, login, signedInHome, logout, registerVerified, account, outbox, seed, joinGarden, addMember, grantOperator, options, ...checks }),
+    });
   } catch (error) {
     result.status = "failed";
     result.error = error.stack ?? String(error);
     await page.screenshot({ path: path.join(directory, "failure.png"), fullPage: true }).catch(() => undefined);
   } finally {
     result.finishedAt = new Date().toISOString();
-    await browser.close();
-    await writeFile(path.join(directory, "result.json"), `${JSON.stringify(result, null, 2)}\n`);
-    await writeFile(path.join(directory, "summary.md"), renderSummary(result));
+    try {
+      result.recording = await recorder.finish(context);
+    } finally {
+      await browser.close();
+      await writeFile(path.join(directory, "result.json"), `${JSON.stringify(result, null, 2)}\n`);
+      await writeFile(path.join(directory, "summary.md"), renderSummary(result));
+    }
   }
-  console.log(`${result.status === "passed" ? "成功" : "失敗"}: ${path.relative(repositoryRoot, directory)}/summary.md`);
-  if (result.status !== "passed") {
-    console.error(result.error);
-    process.exitCode = 1;
-  }
-  return result.status;
+  console.log(`${result.retakeOf ? "撮り直し " : ""}${result.status === "passed" ? "成功" : "失敗"}: ${path.relative(repositoryRoot, directory)}/summary.md`);
+  if (result.status !== "passed") console.error(result.error);
+  if (result.status !== "passed" && !result.retakeOf) process.exitCode = 1;
+  return { status: result.status, directory };
 }
 
 export async function listScenarioNames(root = repositoryRoot) {
@@ -702,17 +723,22 @@ async function suite(options) {
   const runId = options["run-id"] ?? newRunId();
   const names = await listScenarioNames();
   if (names.length === 0) throw new Error(`${scenariosDirectory}/ にシナリオがない`);
+  const startedAt = Date.now();
   await launch({ ...options, "run-id": runId, synthetic: true });
   const results = [];
   try {
     await seedUser({ "run-id": runId, ...SUITE_OWNER });
-    for (const name of names) results.push({ name, status: await runScenario(name, { "run-id": runId }) });
+    for (const name of names) results.push({ name, ...await runScenario(name, { "run-id": runId }) });
+    const failed = results.filter((result) => result.status !== "passed");
+    console.log(`シナリオ ${results.length} 本: 成功 ${results.length - failed.length} / 失敗 ${failed.length}${failed.length > 0 ? `（${failed.map((result) => result.name).join("、")}）` : ""}`);
+    if (failed.length > 0 || results.length !== names.length) process.exitCode = 1;
+    await retakeFailures(results, {
+      startedAt,
+      retake: async ({ name, directory }) => (await runScenario(name, { "run-id": runId, record: true, retakeOf: path.basename(directory) })).status,
+    });
   } finally {
     await cleanup({ "run-id": runId });
   }
-  const failed = results.filter((result) => result.status !== "passed");
-  console.log(`シナリオ ${results.length} 本: 成功 ${results.length - failed.length} / 失敗 ${failed.length}${failed.length > 0 ? `（${failed.map((result) => result.name).join("、")}）` : ""}`);
-  if (failed.length > 0 || results.length !== names.length) process.exitCode = 1;
 }
 
 const ANSI_PATTERN = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "gu");
@@ -850,6 +876,8 @@ function renderScenario(entry, root) {
     `#### ${result.scenario}（${result.status === "passed" ? "成功" : "失敗"}、${result.viewport.width}x${result.viewport.height}）`,
     "",
     `- 証跡: \`${relative}/summary.md\``,
+    ...(result.retakeOf ? [`- 撮り直し: 判定に使わない（判定した実行は \`${result.retakeOf}\`）`] : []),
+    ...(result.recording ? [`- trace と動画: \`${[result.recording.trace, ...result.recording.videos].join("`・`")}\`（summary.md と同じ場所）`] : []),
     `- コンソールエラー: ${result.consoleErrors.length} 件 / 5xx 応答: ${result.serverErrors.length} 件`,
     "",
     "| # | 操作 | 画面 | URL | スクリーンショット |",
@@ -957,10 +985,6 @@ async function report(options) {
   process.stdout.write(renderReport({ run, scenarios: await readScenarioResults(run), verify, verifyLog, changedTests, base }));
 }
 
-export function assertion(condition, message) {
-  if (!condition) throw new Error(message);
-}
-
 async function killGroup(pid) {
   if (!isAlive(pid)) return "既に終了";
   try {
@@ -1009,7 +1033,7 @@ const HELP = `使い方: node scripts/verify-app.mjs <command> [options]
   launch     [--run-id ID] [--api-port 18787] [--web-port 15173] [--synthetic | --ai-env]
   doctor     [--run-id ID]
   seed-user  [--run-id ID] [--email E] [--password P] [--name N] [--verified] [--garden 園名] [--role owner|admin|member]
-  run        <scenario> [--run-id ID] [--viewport 320x640] [--as EMAIL]
+  run        <scenario> [--run-id ID] [--viewport 320x640] [--as EMAIL] [--record]
   report     [--run-id ID] [--verify-log FILE] [--verify-exit N] [--base origin/main]
   suite      [--run-id ID] [--api-port 18787] [--web-port 15173]
   cleanup    [--run-id ID]
@@ -1017,7 +1041,8 @@ const HELP = `使い方: node scripts/verify-app.mjs <command> [options]
 
 --synthetic は確認メールと招待をrun専用のローカル受信箱へ書き、${SYNTHETIC_FEATURES.join("・")} を合成Providerで実行できるようにする。
 --ai-env は deploy と同じ入口のまま、呼び出し元の環境変数 ${AI_ENV_NAMES.join("・")} をAPIへ渡してAI生成を受け付ける。
-suite は合成モードで起動し、owner を seed して全シナリオを順に回し、必ず cleanup する。1本でも失敗したら終了コード 1。CI の Drive scenarios はこれを使う。
+--record は Playwright の trace（${TRACE_FILE}）と動画（video.webm）を証跡に足す。https://trace.playwright.dev に落とすか npx playwright show-trace <証跡>/${TRACE_FILE} で開く。trace と動画は入力値・Cookie・確認 Token を伏せずに含むので、合成モードの使い捨ての利用者以外で撮った証跡は共有しない。
+suite は合成モードで起動し、owner を seed して全シナリオを順に回し、必ず cleanup する。1本でも失敗したら終了コード 1。判定を出したあと、失敗したシナリオを ${RETAKE_LIMIT} 本まで --record で撮り直す（判定に使わない。開始から10分を過ぎたら省く）。CI の Drive scenarios はこれを使い、証跡を artifact に残す（docs/verification.md）。
 report は run の証跡と pnpm verify のログから PR 本文の「検証成果物」を Markdown で標準出力へ出す。追加・変更したテストは --base（既定は origin/main）との merge-base からの差分で出す。verify は実行しない。
 --run-id を省略すると最新の run を使う。証跡は ${runsDirectory}/<run>/evidence/ に残り、cleanup では消さない。`;
 

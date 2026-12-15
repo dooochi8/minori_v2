@@ -8,6 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { origin, otherOrigin, startFixture } from "./runtime-fixture.mjs";
 import { assertBrowserCrossOrigin, stopRuntime } from "./runtime-checks.mjs";
+import { loadPlaywright } from "../../../scripts/verify-app.mjs";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const [output] = process.argv.slice(2);
@@ -18,8 +19,8 @@ await mkdir(output, { mode: 0o700 });
 const privateDirectory = path.join(output, "private");
 await mkdir(privateDirectory, { mode: 0o700 });
 const require = createRequire(import.meta.url);
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE ?? `${process.env.HOME}/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright`);
-const executablePath = process.env.CHROMIUM_EXECUTABLE ?? `${process.env.HOME}/Library/Caches/ms-playwright/chromium_headless_shell-1234/chrome-headless-shell-mac-arm64/chrome-headless-shell`;
+const { chromium } = process.env.PLAYWRIGHT_MODULE ? require(process.env.PLAYWRIGHT_MODULE) : loadPlaywright();
+const executablePath = process.env.CHROMIUM_EXECUTABLE;
 const inputSHA = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
 const trackedDiffHash = createHash("sha256").update(execFileSync("git", ["diff", "HEAD", "--", "poc/ios-auth/cookie", "docs/poc/ios-auth-cookie.md"], { cwd: root })).digest("hex");
 const report = {

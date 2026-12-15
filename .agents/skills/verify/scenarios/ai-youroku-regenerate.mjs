@@ -5,12 +5,12 @@ const GENERATED_DRAFT = "年長。積み木で長い道を作り、隣の友達�
 const MANUAL_DRAFT = "年長。積み木の道を友達と共有した（生成前に入力）。";
 const EDITED_DRAFT = "年長。積み木で長い道を作り、友達に通ってよいと伝えた。";
 
-export default async function aiYourokuRegenerate({ page, run, step, login, account, options, expect }) {
+export default async function aiYourokuRegenerate({ page, run, step, login, signedInHome, account, options, expect }) {
   expect(run.aiAvailable === true, "`launch --synthetic` か `launch --ai-env` で起動した run が必要");
   const user = account(options.as);
   expect(user.verified && user.garden, "seed-user --verified --garden <園名> で作った利用者が必要");
   expect(await login(user) === 200, "ログインに失敗した");
-  await page.getByText("ログイン中", { exact: true }).waitFor();
+  await signedInHome();
 
   const editor = page.getByRole("region", { name: "下書きの編集と保存" });
   const draftField = editor.getByRole("textbox", { name: "文案", exact: true });
@@ -42,6 +42,7 @@ export default async function aiYourokuRegenerate({ page, run, step, login, acco
   await page.getByRole("textbox", { name: "文案", exact: true }).fill(MANUAL_DRAFT);
   await page.getByRole("button", { name: "確認へ進む", exact: true }).click();
   await page.getByRole("button", { name: "確認して続ける", exact: true }).click();
+  await page.getByRole("button", { name: "指導要録を生成", exact: true }).waitFor();
   await step("youroku に材料と生成前の文案を入力して確認", { screen: "youroku" });
 
   await generate("指導要録を生成", "/ai-runs", true);

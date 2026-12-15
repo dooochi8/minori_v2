@@ -1,3 +1,4 @@
+import { isRecord } from "@minori/contracts";
 import { Hono } from "hono";
 
 import {
@@ -146,10 +147,6 @@ interface InitializeInput {
 interface ErrorResponse {
   readonly code: string;
   readonly message: string;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function isIdentifier(value: unknown, maximumLength = MAX_PATH_ID_LENGTH): value is string {

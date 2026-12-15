@@ -1,3 +1,4 @@
+import type { ComposeLeaveDialogCopy } from "../compose-leave";
 import type { ImageAvailability, ImageFeatureId, ImageGenerationSituation } from "./model";
 
 export type ImageAvailabilityNoticeKind = Exclude<ImageAvailability, "available" | "loading">;
@@ -20,6 +21,13 @@ const availabilityNotices = {
     retrying: { layout: "retry", title: "生成できるか確認しています…", retryButton: RETRY_AVAILABILITY_BUTTON, retryPending: true },
   },
 } as const satisfies Record<ImageFeatureId, Record<ImageAvailabilityNoticeKind, ImageAvailabilityNoticeCopy>>;
+
+const imageLeaveConsequence = { navigationLead: "この編集画面から移動すると", afterDiscard: "自動保存はされません。" } as const;
+
+export const imageLeaveDialogCopy = {
+  nurie: { prefix: "nurie", discardedInput: "入力したテーマと対象年齢", ...imageLeaveConsequence },
+  illust: { prefix: "illust", discardedInput: "入力した内容と画風", ...imageLeaveConsequence },
+} as const satisfies { readonly [Feature in ImageFeatureId]: ComposeLeaveDialogCopy & { readonly prefix: Feature } };
 
 export function imageAvailabilityNotice(featureId: ImageFeatureId, availability: ImageAvailability): ImageAvailabilityNoticeCopy | null {
   switch (availability) {

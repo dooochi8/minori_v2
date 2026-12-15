@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 
 export const feature = "auth";
-export const screens = ["settings", "login"];
+export const screens = ["settings", "login", "home"];
 
 const BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
@@ -31,10 +31,11 @@ function wrongCode(setupKey) {
   return ["000000", "111111", "222222", "333333"].find((code) => !valid.has(code));
 }
 
-export default async function authTwoFactor({ page, context, step, login, seed, expect }) {
+export default async function authTwoFactor({ page, context, step, login, signedInHome, seed, expect }) {
   const user = await seed({ verified: true, name: "2段階 検証" });
 
   expect((await login(user)) === 200, "ログインAPIは200のはず");
+  await signedInHome();
   await page.goto("/settings");
   const card = page.getByRole("region", { name: "2段階認証" });
   await card.getByText("無効", { exact: true }).waitFor();
@@ -82,17 +83,19 @@ export default async function authTwoFactor({ page, context, step, login, seed, 
 
   await signInCode.fill(totp(setupKey, Date.now() + 30_000));
   await page.getByRole("button", { name: "確認してログイン", exact: true }).click();
-  await page.getByText("ログイン中", { exact: true }).waitFor();
-  await step("login › 正しいコード → ログイン中", { screen: "login" });
+  await signedInHome();
+  await step("login › 正しいコード → home へ自動で移る", { screen: "home" });
 
   await context.clearCookies();
   expect((await login(user)) === 200, "パスワードの確認は200のはず");
   await page.getByRole("button", { name: "認証アプリを使えないときは回復コードを使う", exact: true }).click();
-  await page.getByLabel("回復コード（例: abcde-12345）", { exact: true }).fill(recoveryCodes[0].trim());
+  const recoveryField = page.getByLabel("回復コード（例: abcde-12345）", { exact: true });
+  await recoveryField.fill(recoveryCodes[0].trim());
+  expect(await recoveryField.inputValue() === recoveryCodes[0].trim(), "回復コードの欄に入力したコードが入っていない");
   await step("login › 回復コードに切り替えて入力", { screen: "login" });
   await page.getByRole("button", { name: "確認してログイン", exact: true }).click();
-  await page.getByText("ログイン中", { exact: true }).waitFor();
-  await step("login › 回復コード → ログイン中", { screen: "login" });
+  await signedInHome();
+  await step("login › 回復コード → home へ自動で移る", { screen: "home" });
 
   await page.goto("/settings");
   await card.getByText("有効", { exact: true }).waitFor();

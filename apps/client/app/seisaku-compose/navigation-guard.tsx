@@ -1,10 +1,18 @@
-import { useCallback, useRef, useState } from "react";
-import { useBlocker, type BlockerFunction } from "react-router";
-
-import { useBeforeUnloadPrompt } from "../platform/use-before-unload-prompt.js";
+import { useComposeLeaveGuard } from "../compose-leave-guard";
 import { useModalDialog } from "../platform/use-modal-dialog.js";
+import { textRunLeaveDiscardsInput } from "../text-generation/navigation.js";
 
 import { seisakuNavigationDiscardsInput } from "./model";
+
+import type { LockableComposeLeaveDialogCopy } from "../compose-leave";
+
+export const seisakuLeaveDialogCopy = {
+  prefix: "seisaku",
+  navigationLead: "この編集画面から移動すると",
+  discardedInput: "入力した素材・年齢・季節と未保存の編集",
+  afterDiscard: "生成後の下書きは、保存済みと表示された内容まで残ります。必要な変更が保存されたことを確認してください。",
+  lockedNotice: "保存・復元などの操作が終わってから移動できます。",
+} as const satisfies LockableComposeLeaveDialogCopy;
 
 export function useSeisakuNavigationGuard({
   hasUnsavedWork,
@@ -21,93 +29,14 @@ export function useSeisakuNavigationGuard({
   readonly isPlannedRunPush: (current: { pathname: string; search: string }, next: { pathname: string; search: string }) => boolean;
   readonly onDiscard: () => void;
 }) {
-  const [pendingGardenId, setPendingGardenId] = useState<string | null>(null);
-  const leavingGarden = useRef(false);
-  const shouldBlock = useCallback<BlockerFunction>(({ currentLocation, nextLocation, historyAction }) => (
-    !leavingGarden.current && !(historyAction === "PUSH" && isPlannedRunPush(currentLocation, nextLocation))
-      && (hasUnsavedWork || isNavigationLocked()) && seisakuNavigationDiscardsInput(currentLocation, nextLocation)
-  ), [hasUnsavedWork, isNavigationLocked, isPlannedRunPush]);
-  const blocker = useBlocker(shouldBlock);
-
-  useBeforeUnloadPrompt(hasUnsavedWork);
-
-  function chooseGarden(gardenId: string) {
-    if (gardenId === selectedGardenId) return;
-    if (hasUnsavedWork || isNavigationLocked()) {
-      setPendingGardenId(gardenId);
-      return;
-    }
-    onSelectGarden(gardenId);
-  }
-
-  function stay() {
-    setPendingGardenId(null);
-    if (blocker.state === "blocked") blocker.reset();
-  }
-
-  function leave() {
-    if (blocker.state === "blocked") {
-      if (isNavigationLocked()) return;
-      setPendingGardenId(null);
-      onDiscard();
-      blocker.proceed();
-    } else if (pendingGardenId !== null) {
-      if (isNavigationLocked()) return;
-      setPendingGardenId(null);
-      leavingGarden.current = true;
-      onDiscard();
-      onSelectGarden(pendingGardenId);
-    }
-  }
-
-  return {
-    chooseGarden,
-    stay,
-    leave,
-    pending: blocker.state === "blocked" ? "navigation" as const
-      : pendingGardenId !== null ? "garden" as const : null,
-  };
-}
-
-export function SeisakuLeaveDialog({
-  destination,
-  onStay,
-  onLeave,
-  locked = false,
-}: {
-  readonly destination: "navigation" | "garden";
-  readonly onStay: () => void;
-  readonly onLeave: () => void;
-  readonly locked?: boolean;
-}) {
-  const { dialogRef, initialFocusRef: stayRef } = useModalDialog();
-
-  return (
-    <dialog
-      ref={dialogRef}
-      className="seisaku-leave-dialog"
-      aria-labelledby="seisaku-leave-title"
-      aria-describedby="seisaku-leave-description"
-      onCancel={(event) => {
-        event.preventDefault();
-        onStay();
-      }}
-    >
-      <h2 id="seisaku-leave-title">入力内容を破棄しますか？</h2>
-      <p id="seisaku-leave-description">
-        {destination === "garden" ? "園を切り替えると" : "この編集画面から移動すると"}、入力した素材・年齢・季節と未保存の編集が失われます。生成後の下書きは、保存済みと表示された内容まで残ります。必要な変更が保存されたことを確認してください。
-      </p>
-      {locked ? <p role="status">保存・復元などの操作が終わってから移動できます。</p> : null}
-      <div className="seisaku-leave-dialog__actions">
-        <button ref={stayRef} className="seisaku-leave-dialog__stay" type="button" onClick={onStay}>
-          編集を続ける
-        </button>
-        <button className="seisaku-leave-dialog__discard" type="button" disabled={locked} onClick={onLeave}>
-          {destination === "garden" ? "破棄して園を切り替える" : "破棄して移動"}
-        </button>
-      </div>
-    </dialog>
-  );
+  return useComposeLeaveGuard({
+    hasInput: hasUnsavedWork,
+    selectedGardenId,
+    onSelectGarden,
+    discardsInput: textRunLeaveDiscardsInput(isPlannedRunPush, seisakuNavigationDiscardsInput),
+    isLocked: isNavigationLocked,
+    onDiscard,
+  });
 }
 
 export function SeisakuRecoveryDialog({ onStay, onDiscard, locked, error }: {

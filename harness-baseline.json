@@ -8,7 +8,8 @@
     "raw-effect",
     "raw-timer",
     "type-escape",
-    "unmounted-maintenance"
+    "unmounted-maintenance",
+    "vacuous-status-assertion"
   ],
   "code-comment": {
     "apps/api/src/auth-rate-limit.ts": {
@@ -395,5 +396,10 @@
       "/**": 3,
       "/** 信頼されたfeature設定。永続化する下書き自身には含めない。 */": 1
     }
+  },
+  "vacuous-status-assertion": {
+    "apps/api/tests/invitation-property.test.mjs": 2,
+    "apps/api/tests/registration.test.mjs": 1,
+    "apps/api/tests/tenant-isolation.test.mjs": 1
   }
 }

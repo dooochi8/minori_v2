@@ -3,14 +3,14 @@ import { randomUUID } from "node:crypto";
 export const feature = "garden-admin";
 export const screens = ["members", "login", "invitation", "home"];
 
-export default async function gardenInvitationAccept({ page, run, step, login, logout, registerVerified, outbox, expect }) {
+export default async function gardenInvitationAccept({ page, run, step, login, signedInHome, logout, registerVerified, outbox, expect }) {
   expect(run.synthetic, "`launch --synthetic` で起動した run が必要");
   const owner = run.seeded.findLast((record) => record.verified && record.garden?.role === "owner");
   expect(owner, "seed-user --verified --garden <園名> --role owner で作った owner が必要");
   const invitee = { email: `invitee-${randomUUID()}@example.invalid`, password: "verify-only-password-123" };
 
   expect(await login(owner) === 200, "owner のログインに失敗した");
-  await page.getByText("ログイン中", { exact: true }).waitFor();
+  await signedInHome();
   await page.goto("/members");
   await page.getByRole("heading", { name: "メンバーを招待", exact: true }).waitFor();
   await step("owner で members を開く", { screen: "members" });

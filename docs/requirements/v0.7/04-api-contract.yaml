@@ -458,7 +458,7 @@ paths:
     get:
       operationId: getRun
       summary: 状態・最終結果
-      description: 本人所有・所属・削除を検査。取得で生成を再実行しない。応答のプロパティ名はsnake_case（run_id、organization_id、feature_id、settlement_status、outcome）。camelCaseは契約に合わない（D-4-4 仮決定A、2026-10-09）。include=detail を付けたときだけ、updated_at と input を応答に足す（CR-018）。ほかの値と重複した include は無視する。
+      description: 本人所有・所属・削除を検査。取得で生成を再実行しない。応答のプロパティ名はsnake_case（run_id、organization_id、user_id、feature_id、settlement_status、outcome）。camelCaseは契約に合わない（D-4-4 仮決定A、2026-10-09）。include=detail を付けたときだけ、updated_at と input を応答に足す（CR-018）。ほかの値と重複した include は無視する。
       responses:
         '200':
           description: 成功
@@ -2566,11 +2566,15 @@ components:
       - type: object
         required:
         - organization_id
+        - user_id
         - feature_id
         - artifact_ids
         properties:
           organization_id:
             type: string
+          user_id:
+            type: string
+            description: Runを実行した本人。クライアントは今のSessionの本人と照合し、違えばidentity mismatchとして表示しない（CR-020、HIRANO-705）。
           feature_id:
             type: string
           outcome:
