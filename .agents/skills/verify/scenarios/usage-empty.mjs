@@ -3,10 +3,10 @@ export const screens = ["settings", "usage", "home"];
 
 const GARDEN = "検証つばき園";
 
-export default async function usageEmpty({ page, step, login, seed, expect }) {
+export default async function usageEmpty({ page, step, login, signedInHome, seed, expect }) {
   const owner = await seed({ verified: true, garden: GARDEN, role: "owner" });
   expect(await login(owner) === 200, "記録のない園の owner のログインに失敗した");
-  await page.getByText("ログイン中", { exact: true }).waitFor();
+  await signedInHome();
 
   await page.goto("/settings");
   await page.getByRole("heading", { name: "設定", exact: true }).waitFor();

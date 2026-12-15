@@ -94,11 +94,11 @@ async function layoutProblems(name, entry, editor, card) {
   return { problems, width: Math.round(editorBox.right - editorBox.left), cardWidth: Math.round(cardBox.right - cardBox.left) };
 }
 
-export default async function aiDraftEditorLayout({ page, run, step, login, seed, expect }) {
+export default async function aiDraftEditorLayout({ page, run, step, login, signedInHome, seed, expect }) {
   expect(run.synthetic, "`launch --synthetic` で起動した run が必要");
   const user = await seed({ verified: true, garden: "検証わかば園", role: "owner" });
   expect(await login(user) === 200, "ログインに失敗した");
-  await page.getByText("ログイン中", { exact: true }).waitFor();
+  await signedInHome();
 
   const problems = [];
   const editor = page.getByRole("region", { name: "下書きの編集と保存" });
