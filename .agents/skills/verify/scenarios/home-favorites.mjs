@@ -54,9 +54,13 @@ export default async function homeFavorites({ page, step, login, signedInHome, a
   expect(reloaded.slice(0, 2).join("、") === "指導要録、劇脚本メーカー", `再読み込み後も並びが残るはず: ${reloaded.join("、")}`);
   await step("home › 再読み込み後も並びを保つ", { screen: "home", fullPage: false });
 
+  await page.route("**/api/v1/user-preferences/home-apps", async (route) => {
+    if (route.request().method() === "PUT") await new Promise((resolve) => setTimeout(resolve, 400));
+    await route.fallback();
+  });
   await page.getByRole("button", { name: "指導要録をお気に入り", pressed: true }).click();
   await page.getByRole("button", { name: "劇脚本メーカーをお気に入り", pressed: true }).click();
-  await page.getByRole("button", { name: "劇脚本メーカーをお気に入り", pressed: false }).waitFor();
+  await page.getByRole("button", { name: "劇脚本メーカーをお気に入り", pressed: false }).and(page.locator('[aria-disabled="false"]')).waitFor();
   await page.getByRole("button", { name: "指導要録をお気に入り", pressed: false }).waitFor();
   const cleared = await cardNames(page);
   expect(cleared.join("、") === before.join("、"), `解除するといつもの並びに戻るはず: ${cleared.join("、")}`);
