@@ -13,6 +13,7 @@ import { LaunchIntroBoundary } from "./launch-intro/launch-intro-boundary";
 import { StoredDatasetScript } from "./platform/stored-dataset-script";
 import { RenderErrorScreen } from "./render-error";
 import "./styles.css";
+import "./motion.css";
 
 export function Layout({ children }: { children: ReactNode }) {
   const { theme } = useThemePreference();

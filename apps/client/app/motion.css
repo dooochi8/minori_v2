@@ -1,0 +1,51 @@
+:root {
+  --motion-fast: 100ms;
+  --motion-base: 200ms;
+  --motion-slow: 250ms;
+  --motion-stagger: 40ms;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@keyframes motion-rise {
+  from { opacity: 0; transform: translateY(0.5rem); }
+}
+
+@keyframes motion-lift {
+  from { opacity: 0; transform: translateY(0.75rem) scale(0.97); }
+}
+
+@keyframes motion-fade {
+  from { opacity: 0; }
+}
+
+.app-main {
+  animation: motion-rise var(--motion-base) var(--ease-out) backwards;
+}
+
+dialog:modal {
+  animation: motion-lift var(--motion-base) var(--ease-out) backwards;
+}
+
+dialog:modal::backdrop {
+  animation: motion-fade var(--motion-base) var(--ease-out) backwards;
+}
+
+.ai-results-history__item {
+  animation: motion-rise var(--motion-base) var(--ease-out) backwards;
+}
+
+.ai-results-history__item:nth-child(2) { animation-delay: var(--motion-stagger); }
+.ai-results-history__item:nth-child(3) { animation-delay: calc(var(--motion-stagger) * 2); }
+.ai-results-history__item:nth-child(4) { animation-delay: calc(var(--motion-stagger) * 3); }
+.ai-results-history__item:nth-child(5) { animation-delay: calc(var(--motion-stagger) * 4); }
+
+.text-draft-editor-frame {
+  animation: motion-rise var(--motion-slow) var(--ease-out) backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-main,
+  dialog:modal,
+  .ai-results-history__item,
+  .text-draft-editor-frame { animation-name: motion-fade; }
+}
