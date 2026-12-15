@@ -90,7 +90,7 @@ test("一致しないURLはアプリの見た目で「ページが見つかり�
   assert.doesNotMatch(html, /404 Not Found/u);
 });
 
-test("準備中の機能のURLは404ではなく準備中と表示する", () => {
+test("T-APP-02: 準備中の機能のURLは404ではなく準備中と表示する", () => {
   for (const pathname of ["/ai/unlimited", "/ai/unlimited/"]) {
     assert.deepEqual(unmatchedPage(pathname), { kind: "coming_soon", featureName: "minori AI" });
     assert.deepEqual(notFoundMeta({ location: { pathname } }), [{ title: "minori AIは準備中です | minori" }]);

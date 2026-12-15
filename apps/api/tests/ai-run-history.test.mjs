@@ -84,7 +84,7 @@ function storedInput(featureId, input) {
   return JSON.stringify({ feature_id: featureId, file_ids: [], input });
 }
 
-test("履歴routerはSession・現所属・本人scopeを再確認し、projection以外を返さない", async () => {
+test("T-HISTORY-01: 履歴routerはSession・現所属・本人scopeを再確認し、projection以外を返さない", async () => {
   const calls = [];
   const app = createAiRunHistoryRouter({
     repository: {

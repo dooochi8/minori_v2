@@ -200,7 +200,7 @@ test("絵文字80文字のタイトルはDBの上限（length() <= 80）にも�
   assert.deepEqual(await preferenceRows(database), [], "何も変わらない変更で空の行を作らない");
 });
 
-test("本人以外・他園・存在しないRunは404で、何も変えない", async (t) => {
+test("T-HISTORY-01: 本人以外・他園・存在しないRunは404で、何も変えない", async (t) => {
   const { database, entries } = await seed(t, [
     { id: "run-mine", updatedAt: "2026-10-02T03:00:00.000Z" },
     { id: "run-other-user", userId: "user-b", updatedAt: "2026-10-02T02:00:00.000Z" },
