@@ -101,7 +101,6 @@ export default async function aiDraftEditorLayout({ page, run, step, login, sign
   await signedInHome();
 
   const editor = page.getByRole("region", { name: "下書きの編集と保存" });
-  const layoutMessage = (found) => found.map((problem) => `下書きカードのレイアウト: ${problem}`).join("\n");
   for (const entry of ENTRIES) {
     await page.setViewportSize({ width: WIDTHS[0], height: 900 });
     await page.goto(entry.path);
@@ -122,7 +121,7 @@ export default async function aiDraftEditorLayout({ page, run, step, login, sign
       await page.setViewportSize({ width, height: 900 });
       await page.evaluate(() => document.fonts.ready);
       const measured = await layoutProblems(`幅${width} ${entry.screen}`, entry, editor, card);
-      expectSoftly(measured.problems.length === 0, layoutMessage(measured.problems));
+      expectNoProblems("下書きカードのレイアウト", measured.problems);
       await editor.getByRole("heading", { level: 2, name: "下書き", exact: true }).evaluate((element) => element.scrollIntoView({ block: "center" }));
       await step(`幅 ${width}px：${entry.screen} › 生成後の下書きカード（幅 ${measured.width}px、「${entry.card}」${measured.cardWidth}px）`, { screen: entry.screen, fullPage: false });
       const saveVersion = editor.getByRole("button", { name: "版を保存", exact: true });
@@ -135,7 +134,7 @@ export default async function aiDraftEditorLayout({ page, run, step, login, sign
       const control = editor.getByRole("textbox", { name: field, exact: true });
       await control.fill(`${await control.inputValue()}（${"長い文字列が続く".repeat(6)}）\n2行目`);
       const hidden = await control.evaluate((element) => element.scrollHeight - element.clientHeight);
-      expectSoftly(hidden <= 1, layoutMessage([`幅${WIDTHS.at(-1)} ${entry.screen}: 長い${field}の ${hidden}px が欄に隠れる（内容に合わせて伸びるはず）`]));
+      expectNoProblems("下書きカードのレイアウト", hidden <= 1 ? [] : [`幅${WIDTHS.at(-1)} ${entry.screen}: 長い${field}の ${hidden}px が欄に隠れる（内容に合わせて伸びるはず）`]);
       await control.evaluate((element) => element.scrollIntoView({ block: "center" }));
       await step(`幅 ${WIDTHS.at(-1)}px：${entry.screen} › 長い${field}は欄が伸びて全文が見える`, { screen: entry.screen, fullPage: false });
     }

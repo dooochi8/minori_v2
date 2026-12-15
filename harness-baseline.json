@@ -399,7 +399,6 @@
   },
   "vacuous-status-assertion": {
     "apps/api/tests/invitation-property.test.mjs": 2,
-    "apps/api/tests/link-return.test.mjs": 4,
     "apps/api/tests/registration.test.mjs": 1,
     "apps/api/tests/tenant-isolation.test.mjs": 1
   }

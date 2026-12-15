@@ -93,18 +93,18 @@ async function skipLinkProblems(page, device) {
   return problems;
 }
 
-async function checkScreen(page, device, target, { step, expectSoftly }) {
+async function checkScreen(page, device, target, { step, expectNoProblems }) {
   await page.goto(target.path);
   await page.getByRole("heading", { level: 1 }).first().waitFor();
   await page.waitForLoadState("networkidle");
   await page.evaluate(() => document.fonts.ready);
   const intrusions = [...insetIntrusions(await contentBoxes(page), device).map((intrusion) => describeIntrusion(intrusion, device)), ...await skipLinkProblems(page, device)];
   const { top, right, bottom, left } = device.insets;
-  expectSoftly(intrusions.length === 0, intrusionMessage(intrusions.map((text) => `${device.name} ${target.path}: ${text}`)));
+  expectNoProblems(`セーフエリアへの重なり: ${device.name} ${target.path}`, intrusions);
   await step(`${target.path} を ${device.name}（セーフエリア 上 ${top}・右 ${right}・下 ${bottom}・左 ${left}px）で開く → 重なり ${intrusions.length} 件`, { screen: target.screen, fullPage: false });
 }
 
-async function checkLeaveDialog(page, device, { step, expectSoftly }) {
+async function checkLeaveDialog(page, device, { step, expectNoProblems }) {
   await page.goto("/ai/mail");
   await page.getByLabel("受信したメール").fill(LEAVE_DIALOG_INPUT);
   await page.getByRole("navigation").filter({ visible: true }).getByRole("link", { name: "ホーム", exact: true }).click();
@@ -115,7 +115,7 @@ async function checkLeaveDialog(page, device, { step, expectSoftly }) {
     return { label: "dialog「入力内容を破棄しますか？」", top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right, width: rect.width, height: rect.height, pinned: true };
   });
   const problems = insetIntrusions([box], device).map((intrusion) => describeIntrusion(intrusion, device));
-  expectSoftly(problems.length === 0, intrusionMessage(problems.map((text) => `${device.name} /ai/mail: ${text}`)));
+  expectNoProblems(`セーフエリアへの重なり: ${device.name} /ai/mail`, problems);
   await step(`/ai/mail で入力したままナビ「ホーム」を ${device.name} で押す → 確認ダイアログの重なり ${problems.length} 件`, { screen: "mail", fullPage: false });
   await dialog.getByRole("button", { name: "破棄して移動", exact: true }).click();
   await page.waitForURL((url) => url.pathname === "/");
@@ -133,13 +133,9 @@ async function checkDevices(page, cdp, targets, checks) {
   }
 }
 
-function intrusionMessage(intrusions) {
-  return intrusions.map((intrusion) => `セーフエリアへの重なり: ${intrusion}`).join("\n");
-}
-
 export default async function safeArea({ page, context, step, login, signedInHome, account, options, expect, expectNoProblems }) {
   const cdp = await context.newCDPSession(page);
-  const checks = { step, expectSoftly };
+  const checks = { step, expectNoProblems };
   await checkDevices(page, cdp, SIGNED_OUT_SCREENS, checks);
 
   const user = account(options.as);

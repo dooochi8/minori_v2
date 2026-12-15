@@ -71,17 +71,25 @@ function markedAsAction(ledger) {
 
 function countPageChecks(page, ledger) {
   const locatorPrototype = Object.getPrototypeOf(page.locator("body"));
-  const restores = [
-    wrapMethods(page, PAGE_CHECKS, countedOnSuccess(ledger)),
-    wrapMethods(page, PAGE_ACTIONS, markedAsAction(ledger)),
-    wrapMethods(locatorPrototype, LOCATOR_CHECKS, countedOnSuccess(ledger)),
-    wrapMethods(locatorPrototype, LOCATOR_ACTIONS, markedAsAction(ledger)),
-    wrapMethods(page.keyboard, KEYBOARD_ACTIONS, markedAsAction(ledger)),
-    wrapMethods(page.mouse, MOUSE_ACTIONS, markedAsAction(ledger)),
+  const replacements = [
+    [page, PAGE_CHECKS, countedOnSuccess(ledger)],
+    [page, PAGE_ACTIONS, markedAsAction(ledger)],
+    [locatorPrototype, LOCATOR_CHECKS, countedOnSuccess(ledger)],
+    [locatorPrototype, LOCATOR_ACTIONS, markedAsAction(ledger)],
+    [page.keyboard, KEYBOARD_ACTIONS, markedAsAction(ledger)],
+    [page.mouse, MOUSE_ACTIONS, markedAsAction(ledger)],
   ];
-  return () => {
+  const restores = [];
+  const restoreAll = () => {
     for (const restore of restores.reverse()) restore();
   };
+  try {
+    for (const [target, methods, wrap] of replacements) restores.push(wrapMethods(target, methods, wrap));
+  } catch (error) {
+    restoreAll();
+    throw error;
+  }
+  return restoreAll;
 }
 
 function describeFailure(error) {

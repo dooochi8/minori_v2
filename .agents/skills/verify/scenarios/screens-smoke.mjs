@@ -18,7 +18,7 @@ export default async function screensSmoke({ page, run, step, login, signedInHom
     await page.goto(screen.path);
     await page.waitForLoadState("networkidle");
     const title = await page.title();
-    expectSoftly(title === screen.title, `機能マップと実画面のタイトルが違う: ${screen.id}: title ${title} ≠ ${screen.title}`);
+    expectNoProblems(`機能マップと実画面のタイトル: ${screen.id}`, title === screen.title ? [] : [`title ${title} ≠ ${screen.title}`]);
     await step(`${screen.id} を直接開く`, { screen: screen.id });
   }
   expect(run.runId.length > 0, "run が必要");

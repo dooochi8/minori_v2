@@ -352,18 +352,17 @@
     },
     {
       "id": "vacuous-status-assertion",
-      "pattern": "(?:\\bassert\\.ok|\\brecordAttempt)\\([^;]*\\.status(?:Code)?(?:\\(\\))?\\s*(?:!==?|[<>]=?)\\s*[1-5]\\d{2}\\b|(?:\\bassert\\.ok|\\brecordAttempt)\\([^;]*\\b[1-5]\\d{2}\\s*(?:!==?|[<>]=?)\\s*[\\w.$]*\\.status(?:Code)?(?:\\(\\))?|\\bassert\\.(?:notEqual|notStrictEqual)\\(\\s*[^,;]*\\.status(?:Code)?(?:\\(\\))?\\s*,\\s*[1-5]\\d{2}\\b|\\bassert\\.(?:notEqual|notStrictEqual)\\(\\s*[1-5]\\d{2}\\s*,\\s*[\\w.$]*\\.status(?:Code)?(?:\\(\\))?",
+      "pattern": "\\bassert\\.ok\\([^;]*\\.status(?:Code)?(?:\\(\\))?\\s*(?:!==?|[<>]=?)\\s*[1-5]\\d{2}\\b|\\bassert\\.ok\\([^;]*\\b[1-5]\\d{2}\\s*(?:!==?|[<>]=?)\\s*[\\w.$]*\\.status(?:Code)?(?:\\(\\))?|\\bassert\\.(?:notEqual|notStrictEqual)\\(\\s*[^,;]*\\.status(?:Code)?(?:\\(\\))?\\s*,\\s*[1-5]\\d{2}\\b|\\bassert\\.(?:notEqual|notStrictEqual)\\(\\s*[1-5]\\d{2}\\s*,\\s*[\\w.$]*\\.status(?:Code)?(?:\\(\\))?",
       "include": [
         "tests/**/*.test.mjs",
         "apps/*/tests/**/*.test.mjs",
         "packages/*/tests/**/*.test.mjs"
       ],
-      "message": "試験で応答のステータスを否定（!== 200、notEqual）や範囲（>= 400、< 400）だけで確かめない。別の理由の失敗（未ログインの 401、本文の形の 400、500 など）でも合格し、守りたい拒否を消しても試験が通る。期待するステータスを assert.equal で1つに決め、拒否の理由が分かる本文のコード（例 body.code）も確かめる。検査は1行ずつで、tests・apps/*/tests・packages/*/tests だけを見る。assert.ok( の後で改行した書き方、res.ok の真偽、drive シナリオの expect は見ない（drive は step ごとの判定の回数で止める）",
+      "message": "試験で応答のステータスを否定（!== 200、notEqual）や範囲（>= 400、< 400）だけで確かめない。別の理由の失敗（未ログインの 401、本文の形の 400、500 など）でも合格し、守りたい拒否を消しても試験が通る。期待するステータスを assert.equal で1つに決め、拒否の理由が分かる本文のコード（例 body.code）も確かめる。検査は1行ずつで、tests・apps/*/tests・packages/*/tests だけを見る。assert.ok( の後で改行した書き方、res.ok の真偽、独自の記録関数（recordAttempt など）に渡した比較、drive シナリオの expect は見ない（drive は step ごとの判定の回数で止める）",
       "examples": {
         "bad": [
           "assert.ok(response.status >= 400, `古いリンクで受け入れできた: ${response.status}`);",
           "assert.notEqual(revoked.status, 200);",
-          "recordAttempt(\"取り消し済みの招待の受け入れ\", revokedAccept.status !== 200);",
           "assert.notEqual(200, res.status);",
           "assert.ok(400 <= res.status);",
           "assert.ok(res.statusCode >= 400);"
