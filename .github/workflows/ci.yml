@@ -105,6 +105,7 @@ jobs:
       - name: Build workspace packages
         run: pnpm typegen && pnpm exec tsc -b
       - name: Drive scenarios
+        timeout-minutes: 13
         run: pnpm drive:ci
       - name: Upload drive evidence
         if: always()

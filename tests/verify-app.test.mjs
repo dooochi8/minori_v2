@@ -29,9 +29,7 @@ import {
   renderReport,
   summarizeChangedTests,
   listScenarioNames,
-  RECORD_RETRY_LIMIT,
   SUITE_OWNER,
-  scenariosToRecord,
   collectChangedTests,
   renderSummary,
   repositoryRoot,
@@ -144,15 +142,16 @@ test("summary は操作・画面・スクリーンショット・エラー・失
     startedAt: "t0",
     finishedAt: "t1",
     steps: [{ name: "開く", screen: "home", url: "/", screenshot: "01.png" }],
-    trace: "trace.zip",
-    video: "video.webm",
+    retakeOf: "20261116T000001Z-aaaaaa-s",
+    recording: { trace: "trace.zip", videos: ["video.webm", "video-2.webm"] },
     consoleErrors: ["boom"],
     serverErrors: [],
     error: "Error: x",
   });
   assert.match(summary, /結果: 失敗/u);
-  assert.match(summary, /- trace: \[trace\.zip\]\(trace\.zip\)（`npx playwright show-trace trace\.zip` で開く）/u);
-  assert.match(summary, /- 動画: \[video\.webm\]\(video\.webm\)/u);
+  assert.match(summary, /- 撮り直し: 判定に使わない。判定した実行は `\.\.\/20261116T000001Z-aaaaaa-s\/summary\.md`/u);
+  assert.match(summary, /- trace: \[trace\.zip\]\(trace\.zip\)（https:\/\/trace\.playwright\.dev に落とすか、`npx playwright show-trace trace\.zip` で開く）/u);
+  assert.match(summary, /- 動画: \[video\.webm\]\(video\.webm\)、\[video-2\.webm\]\(video-2\.webm\)/u);
   assert.match(summary, /未コミットの変更あり/u);
   assert.match(summary, /\| 1 \| 開く \| home \| `\/` \| \[01\.png\]\(01\.png\) \|/u);
   assert.match(summary, /- `boom`/u);
@@ -459,8 +458,8 @@ function reportScenarios() {
           { name: "ログイン画面", screen: "login", url: "/login", screenshot: "01.png" },
           { name: "確認 | 再送", screen: "verify-email", url: "/verify-email?token=leak", screenshot: "02.png" },
         ],
-        trace: "trace.zip",
-        video: "video.webm",
+        retakeOf: "20261116T000000Z-zzzzzz-screens-smoke",
+        recording: { trace: "trace.zip", videos: ["video.webm"] },
         consoleErrors: [],
         serverErrors: [],
         error: null,
@@ -505,9 +504,10 @@ test("report はテスト結果・シナリオごとの操作表・スクリー�
   assert.ok(lines.includes("| 1 | ログイン画面 | login | `/login` | `01.png` |"));
   assert.ok(lines.includes("| 2 | 確認 \\| 再送 | verify-email | `/verify-email?token=redacted` | `02.png` |"));
   assert.ok(lines.includes("- 証跡: `.artifacts/verify-app/20261116T000000Z-abc123/evidence/20261116T000001Z-aaaaaa-screens-smoke/summary.md`"));
-  assert.ok(lines.includes("- trace と動画: `trace.zip`・`video.webm`（`npx playwright show-trace <summary.md と同じ場所>/trace.zip` で開く）"));
-  assert.ok(lines.includes("- trace と動画: なし"));
-  assert.ok(lines.includes("CI では、Drive scenarios ジョブの artifact `drive-evidence`（14日保存）に `<run>/evidence/` を同じ構成で残す。失敗したシナリオは trace と動画つきで撮り直した証跡も入る。PR の Checks から CI の実行を開き、Summary の Artifacts から落とす。"));
+  assert.ok(lines.includes("- 撮り直し: 判定に使わない（判定した実行は `20261116T000000Z-zzzzzz-screens-smoke`）"));
+  assert.ok(lines.includes("- trace と動画: `trace.zip`・`video.webm`（summary.md と同じ場所）"));
+  assert.equal(lines.filter((line) => line.startsWith("- trace と動画")).length, 1, "撮っていないシナリオには行を出さない");
+  assert.equal(lines.filter((line) => line.startsWith("- 撮り直し")).length, 1, "判定した実行には撮り直しの行を出さない");
   assert.ok(lines.includes("- コンソールエラー: 1 件 / 5xx 応答: 1 件"));
   assert.ok(lines.includes("- `GET /invitation/x#token=redacted failed`"));
   assert.ok(lines.includes("- 失敗: `Error: 見出しがない`"));
@@ -619,19 +619,6 @@ test("suite はシナリオのディレクトリにある全シナリオを名�
   assert.deepEqual({ ...SUITE_OWNER }, { verified: true, garden: "検証ひまわり園", role: "owner" });
 });
 
-test("suite は失敗したシナリオだけを、上限の本数まで trace と動画つきで撮り直す", () => {
-  const results = [
-    { name: "a", status: "passed" },
-    { name: "b", status: "failed" },
-    { name: "c", status: "failed" },
-    { name: "d", status: "failed" },
-    { name: "e", status: "failed" },
-  ];
-  assert.equal(RECORD_RETRY_LIMIT, 3);
-  assert.deepEqual(scenariosToRecord(results), ["b", "c", "d"]);
-  assert.deepEqual(scenariosToRecord(results.slice(0, 1)), []);
-});
-
 test("summary は撮っていない run に trace と動画の行を出さない", () => {
   const summary = renderSummary({
     scenario: "s",
@@ -642,13 +629,13 @@ test("summary は撮っていない run に trace と動画の行を出さない
     startedAt: "t0",
     finishedAt: "t1",
     steps: [],
-    trace: null,
-    video: null,
+    retakeOf: null,
+    recording: null,
     consoleErrors: [],
     serverErrors: [],
     error: null,
   });
-  assert.doesNotMatch(summary, /trace|動画/u);
+  assert.doesNotMatch(summary, /trace|動画|撮り直し/u);
 });
 
 test("--ai-env は呼び出し元のAI受付設定だけをAPIの vars へ渡し、足りないときは起動しない", async () => {

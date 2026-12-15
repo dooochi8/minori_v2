@@ -1,20 +1,17 @@
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { closeSync, openSync, readFileSync } from "node:fs";
-import { access, mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import net from "node:net";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { loadDevelopmentConfig, repositoryRoot, validateDevelopmentConfig } from "./cloudflare-dev.mjs";
+import { RETAKE_LIMIT, TRACE_FILE, createRecorder, recordingRequested, retakeFailures } from "./drive-recording.mjs";
 
 export { repositoryRoot };
 
 export const runsDirectory = ".artifacts/verify-app";
-export const TRACE_FILE = "trace.zip";
-export const VIDEO_FILE = "video.webm";
-export const RECORD_RETRY_LIMIT = 3;
-export const CI_EVIDENCE_ARTIFACT = Object.freeze({ name: "drive-evidence", retentionDays: 14 });
 export const scenariosDirectory = ".agents/skills/verify/scenarios";
 export const DEFAULT_PORTS = Object.freeze({ api: 18787, web: 15173 });
 export const DATABASE_NAME = "minori-v2-dev";
@@ -574,7 +571,11 @@ export function renderSummary(result) {
     `- 画面サイズ: ${result.viewport.width}x${result.viewport.height}`,
     `- 開始: ${result.startedAt} / 終了: ${result.finishedAt}`,
     `- コンソールエラー: ${result.consoleErrors.length} 件 / 5xx 応答: ${result.serverErrors.length} 件`,
-    ...(result.trace ? [`- trace: [${result.trace}](${result.trace})（\`npx playwright show-trace ${result.trace}\` で開く）`, `- 動画: [${result.video}](${result.video})`] : []),
+    ...(result.retakeOf ? [`- 撮り直し: 判定に使わない。判定した実行は \`../${result.retakeOf}/summary.md\``] : []),
+    ...(result.recording ? [
+      `- trace: [${result.recording.trace}](${result.recording.trace})（https://trace.playwright.dev に落とすか、\`npx playwright show-trace ${result.recording.trace}\` で開く）`,
+      `- 動画: ${result.recording.videos.map((video) => `[${video}](${video})`).join("、")}`,
+    ] : []),
     "",
     "## 操作と結果",
     "",
@@ -605,15 +606,16 @@ async function runScenario(name, options) {
   const scenarioFile = await resolveScenario(name);
   const scenario = await import(pathToFileURL(scenarioFile).href);
   const viewport = parseViewport(options.viewport);
+  const record = recordingRequested(options.record);
   const scenarioName = path.basename(scenarioFile, ".mjs");
   const directory = path.join(run.evidenceDirectory, `${newRunId()}-${scenarioName}`);
   await mkdir(directory, { recursive: true });
 
   const { chromium } = loadPlaywright();
   const browser = await chromium.launch();
-  const record = options.record === true;
-  const context = await browser.newContext({ baseURL: run.webOrigin, viewport, locale: "ja-JP", timezoneId: "Asia/Tokyo", ...(record ? { recordVideo: { dir: directory, size: viewport } } : {}) });
-  if (record) await context.tracing.start({ screenshots: true, snapshots: true });
+  const recorder = createRecorder({ record, directory, viewport });
+  const context = await browser.newContext({ baseURL: run.webOrigin, viewport, locale: "ja-JP", timezoneId: "Asia/Tokyo", ...recorder.contextOptions });
+  await recorder.start(context);
   await context.addInitScript(seedSessionStorage, scenario.initialSessionStorage ?? DEFAULT_INITIAL_SESSION_STORAGE);
   const page = await context.newPage();
   const result = {
@@ -623,8 +625,8 @@ async function runScenario(name, options) {
     viewport,
     startedAt: new Date().toISOString(),
     steps: [],
-    trace: record ? TRACE_FILE : null,
-    video: record ? VIDEO_FILE : null,
+    retakeOf: options.retakeOf ?? null,
+    recording: null,
     consoleErrors: [],
     serverErrors: [],
     status: "passed",
@@ -690,21 +692,17 @@ async function runScenario(name, options) {
   } finally {
     result.finishedAt = new Date().toISOString();
     try {
-      if (record) await context.tracing.stop({ path: path.join(directory, TRACE_FILE) });
-      await context.close();
-      if (record) await rename(await page.video().path(), path.join(directory, VIDEO_FILE));
+      result.recording = await recorder.finish(context);
     } finally {
       await browser.close();
       await writeFile(path.join(directory, "result.json"), `${JSON.stringify(result, null, 2)}\n`);
       await writeFile(path.join(directory, "summary.md"), renderSummary(result));
     }
   }
-  console.log(`${result.status === "passed" ? "成功" : "失敗"}: ${path.relative(repositoryRoot, directory)}/summary.md`);
-  if (result.status !== "passed") {
-    console.error(result.error);
-    process.exitCode = 1;
-  }
-  return result.status;
+  console.log(`${result.retakeOf ? "撮り直し " : ""}${result.status === "passed" ? "成功" : "失敗"}: ${path.relative(repositoryRoot, directory)}/summary.md`);
+  if (result.status !== "passed") console.error(result.error);
+  if (result.status !== "passed" && !result.retakeOf) process.exitCode = 1;
+  return { status: result.status, directory };
 }
 
 export async function listScenarioNames(root = repositoryRoot) {
@@ -713,29 +711,26 @@ export async function listScenarioNames(root = repositoryRoot) {
 
 export const SUITE_OWNER = Object.freeze({ verified: true, garden: "検証ひまわり園", role: "owner" });
 
-export function scenariosToRecord(results, limit = RECORD_RETRY_LIMIT) {
-  return results.filter((result) => result.status !== "passed").slice(0, limit).map((result) => result.name);
-}
-
 async function suite(options) {
   const runId = options["run-id"] ?? newRunId();
   const names = await listScenarioNames();
   if (names.length === 0) throw new Error(`${scenariosDirectory}/ にシナリオがない`);
+  const startedAt = Date.now();
   await launch({ ...options, "run-id": runId, synthetic: true });
   const results = [];
   try {
     await seedUser({ "run-id": runId, ...SUITE_OWNER });
-    for (const name of names) results.push({ name, status: await runScenario(name, { "run-id": runId }) });
-    for (const name of scenariosToRecord(results)) {
-      console.log(`撮り直し: ${name}（trace と動画つき。結果は判定に使わない）`);
-      await runScenario(name, { "run-id": runId, record: true });
-    }
+    for (const name of names) results.push({ name, ...await runScenario(name, { "run-id": runId }) });
+    const failed = results.filter((result) => result.status !== "passed");
+    console.log(`シナリオ ${results.length} 本: 成功 ${results.length - failed.length} / 失敗 ${failed.length}${failed.length > 0 ? `（${failed.map((result) => result.name).join("、")}）` : ""}`);
+    if (failed.length > 0 || results.length !== names.length) process.exitCode = 1;
+    await retakeFailures(results, {
+      startedAt,
+      retake: async ({ name, directory }) => (await runScenario(name, { "run-id": runId, record: true, retakeOf: path.basename(directory) })).status,
+    });
   } finally {
     await cleanup({ "run-id": runId });
   }
-  const failed = results.filter((result) => result.status !== "passed");
-  console.log(`シナリオ ${results.length} 本: 成功 ${results.length - failed.length} / 失敗 ${failed.length}${failed.length > 0 ? `（${failed.map((result) => result.name).join("、")}）` : ""}`);
-  if (failed.length > 0 || results.length !== names.length) process.exitCode = 1;
 }
 
 const ANSI_PATTERN = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "gu");
@@ -873,7 +868,8 @@ function renderScenario(entry, root) {
     `#### ${result.scenario}（${result.status === "passed" ? "成功" : "失敗"}、${result.viewport.width}x${result.viewport.height}）`,
     "",
     `- 証跡: \`${relative}/summary.md\``,
-    result.trace && result.video ? `- trace と動画: \`${result.trace}\`・\`${result.video}\`（\`npx playwright show-trace <summary.md と同じ場所>/${result.trace}\` で開く）` : "- trace と動画: なし",
+    ...(result.retakeOf ? [`- 撮り直し: 判定に使わない（判定した実行は \`${result.retakeOf}\`）`] : []),
+    ...(result.recording ? [`- trace と動画: \`${[result.recording.trace, ...result.recording.videos].join("`・`")}\`（summary.md と同じ場所）`] : []),
     `- コンソールエラー: ${result.consoleErrors.length} 件 / 5xx 応答: ${result.serverErrors.length} 件`,
     "",
     "| # | 操作 | 画面 | URL | スクリーンショット |",
@@ -904,8 +900,6 @@ export function renderReport({ run, scenarios, verify, verifyLog = null, changed
     ...renderChangedTests(changedTests, base),
     "",
     "### 操作手順と結果",
-    "",
-    `CI では、Drive scenarios ジョブの artifact \`${CI_EVIDENCE_ARTIFACT.name}\`（${CI_EVIDENCE_ARTIFACT.retentionDays}日保存）に \`<run>/evidence/\` を同じ構成で残す。失敗したシナリオは trace と動画つきで撮り直した証跡も入る。PR の Checks から CI の実行を開き、Summary の Artifacts から落とす。`,
     "",
   ];
   if (scenarios.length === 0) lines.push("- この run にシナリオの証跡がない（`pnpm drive run <シナリオ>` で作る）");
@@ -1043,8 +1037,8 @@ const HELP = `使い方: node scripts/verify-app.mjs <command> [options]
 
 --synthetic は確認メールと招待をrun専用のローカル受信箱へ書き、${SYNTHETIC_FEATURES.join("・")} を合成Providerで実行できるようにする。
 --ai-env は deploy と同じ入口のまま、呼び出し元の環境変数 ${AI_ENV_NAMES.join("・")} をAPIへ渡してAI生成を受け付ける。
---record は Playwright の trace（${TRACE_FILE}）と動画（${VIDEO_FILE}）を証跡に足す。開くときは npx playwright show-trace <証跡>/${TRACE_FILE}。
-suite は合成モードで起動し、owner を seed して全シナリオを順に回し、必ず cleanup する。1本でも失敗したら終了コード 1。失敗したシナリオは ${RECORD_RETRY_LIMIT} 本まで --record で撮り直す（撮り直しの結果は判定に使わない）。CI の Drive scenarios はこれを使い、証跡を artifact ${CI_EVIDENCE_ARTIFACT.name} に残す。
+--record は Playwright の trace（${TRACE_FILE}）と動画（video.webm）を証跡に足す。https://trace.playwright.dev に落とすか npx playwright show-trace <証跡>/${TRACE_FILE} で開く。trace と動画は入力値・Cookie・確認 Token を伏せずに含むので、合成モードの使い捨ての利用者以外で撮った証跡は共有しない。
+suite は合成モードで起動し、owner を seed して全シナリオを順に回し、必ず cleanup する。1本でも失敗したら終了コード 1。判定を出したあと、失敗したシナリオを ${RETAKE_LIMIT} 本まで --record で撮り直す（判定に使わない。開始から10分を過ぎたら省く）。CI の Drive scenarios はこれを使い、証跡を artifact に残す（docs/verification.md）。
 report は run の証跡と pnpm verify のログから PR 本文の「検証成果物」を Markdown で標準出力へ出す。追加・変更したテストは --base（既定は origin/main）との merge-base からの差分で出す。verify は実行しない。
 --run-id を省略すると最新の run を使う。証跡は ${runsDirectory}/<run>/evidence/ に残り、cleanup では消さない。`;
 

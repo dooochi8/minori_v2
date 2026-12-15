@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-import { CI_EVIDENCE_ARTIFACT } from "../scripts/verify-app.mjs";
+import { runsDirectory } from "../scripts/verify-app.mjs";
 
 function jobBlocks(source) {
   const jobsSection = source.slice(source.indexOf("\njobs:\n"));
@@ -51,22 +51,39 @@ test("CI uses read-only permissions and does not expose or upload secrets", () =
   assert.doesNotMatch(workflow, /\$\{\{\s*secrets\./u);
   const uploads = jobBlocks(workflow).filter(({ body }) => /upload-artifact/u.test(body));
   assert.deepEqual(uploads.map(({ name }) => name), ["drive"], "artifact を上げるのは drive の証跡だけ");
-  assert.equal([...workflow.matchAll(/upload-artifact/gu)].length, 1);
 });
 
-test("drive は失敗しても証跡の evidence だけを、report が案内する名前と保存期間で artifact に残し、state やログは上げない", () => {
+function stepBlock(job, name) {
+  const match = new RegExp(`^ {6}- name: ${name}\\n((?: {8}.*\\n)+)`, "mu").exec(job);
+  assert.ok(match, name);
+  const fields = {};
+  let section = null;
+  for (const line of match[1].split("\n").filter(Boolean)) {
+    const [, indent, key, value] = /^( +)([\w-]+):\s*(.*)$/u.exec(line);
+    if (indent.length === 8) {
+      section = value === "" ? key : null;
+      fields[key] = value === "" ? {} : value;
+    } else fields[section][key] = value;
+  }
+  return { index: match.index, fields };
+}
+
+test("drive は時間切れでも証跡の evidence だけを短い保存期間で artifact に残し、state やログは上げない", () => {
   const drive = jobBlocks(workflow).find((job) => job.name === "drive").body;
-  const upload = / {6}- name: Upload drive evidence\n {8}if: always\(\)\n {8}uses: actions\/upload-artifact@[a-f0-9]{40} # v\d+\.\d+\.\d+\n {8}with:\n((?: {10}.*\n)+)/u.exec(drive);
-  assert.ok(upload, "Drive scenarios のあとに always() で上げる");
-  assert.ok(drive.indexOf("run: pnpm drive:ci\n") < upload.index, "drive のあとに上げる");
-  assert.equal(upload[1], [
-    `          name: ${CI_EVIDENCE_ARTIFACT.name}`,
-    "          path: .artifacts/verify-app/*/evidence/",
-    "          include-hidden-files: true",
-    "          if-no-files-found: warn",
-    `          retention-days: ${CI_EVIDENCE_ARTIFACT.retentionDays}`,
-    "",
-  ].join("\n"));
+  const jobTimeout = Number(/^ {4}timeout-minutes: (\d+)\n/mu.exec(drive)[1]);
+  const scenarios = stepBlock(drive, "Drive scenarios");
+  const upload = stepBlock(drive, "Upload drive evidence");
+  assert.ok(Number(scenarios.fields["timeout-minutes"]) < jobTimeout, "drive が時間切れになっても upload の時間を残す");
+  assert.ok(scenarios.index < upload.index, "drive のあとに上げる");
+  assert.equal(upload.fields.if, "always()");
+  assert.match(upload.fields.uses, /^actions\/upload-artifact@[a-f0-9]{40} # v\d+\.\d+\.\d+$/u);
+  assert.deepEqual(upload.fields.with, {
+    name: "drive-evidence",
+    path: `${runsDirectory}/*/evidence/`,
+    "include-hidden-files": "true",
+    "if-no-files-found": "warn",
+    "retention-days": "14",
+  });
 });
 
 test("CI pins every third-party action to an immutable commit", () => {
