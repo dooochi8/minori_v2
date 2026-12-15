@@ -3,27 +3,30 @@ import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
 const PAGE_SIZE = 100;
+const RUNS_SEARCH_LIMIT = 1000;
 const JST_OFFSET = "+09:00";
 const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const CI_WORKFLOW = "ci.yml";
 const FAILED_CONCLUSIONS = new Set(["failure", "timed_out"]);
 const REVIEW_HEADING = /^## レビュー/u;
+const TABLE_DELIMITER = /^\|[\s:|-]+\|?$/u;
 const CONFLICT_REASON = "並列運用の競合の記録が機械で読める形で置かれていない（HIRANO-541 の記録の置き場所が未定）";
+const USAGE = "使い方: node scripts/harness-metrics.mjs [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--format md|json] [--repo owner/name] [--base main]";
 
 export const UNAVAILABLE_LABEL = "未取得";
 
-export const available = (value) => ({ ok: true, value });
-export const unavailable = (reason) => ({ ok: false, reason });
-
-function jstMidnight(date) {
-  const parsed = new Date(`${date}T00:00:00${JST_OFFSET}`);
-  if (!/^\d{4}-\d{2}-\d{2}$/u.test(date) || Number.isNaN(parsed.getTime())) throw new Error(`日付は YYYY-MM-DD（JST）で指定する: ${date}`);
-  return parsed;
-}
+const available = (value) => ({ ok: true, value });
+const unavailable = (reason) => ({ ok: false, label: UNAVAILABLE_LABEL, reason });
 
 function jstDate(instant) {
   return new Date(instant.getTime() + JST_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+function jstMidnight(date) {
+  const parsed = /^\d{4}-\d{2}-\d{2}$/u.test(date) ? new Date(`${date}T00:00:00${JST_OFFSET}`) : null;
+  if (!parsed || Number.isNaN(parsed.getTime()) || jstDate(parsed) !== date) throw new Error(`日付は実在する YYYY-MM-DD（JST）で指定する: ${date}`);
+  return parsed;
 }
 
 export function parseWindow({ since, until, now = new Date() }) {
@@ -33,7 +36,7 @@ export function parseWindow({ since, until, now = new Date() }) {
   return { since: start, until: end };
 }
 
-function attempt(read) {
+function tryRead(read) {
   try {
     return available(read());
   } catch (error) {
@@ -41,11 +44,14 @@ function attempt(read) {
   }
 }
 
-function readAll(fetchJson, path, pick = (body) => body, stop = () => false) {
-  const separator = path.includes("?") ? "&" : "?";
+function pageUrl(path, page) {
+  return `${path}${path.includes("?") ? "&" : "?"}per_page=${PAGE_SIZE}&page=${page}`;
+}
+
+function readAll(fetchJson, path, { pick = (body) => body, stop = () => false } = {}) {
   const rows = [];
   for (let page = 1; ; page += 1) {
-    const items = pick(fetchJson(`${path}${separator}per_page=${PAGE_SIZE}&page=${page}`));
+    const items = pick(fetchJson(pageUrl(path, page)));
     rows.push(...items);
     if (items.length < PAGE_SIZE || stop(items)) return rows;
   }
@@ -57,36 +63,61 @@ function inWindow(timestamp, { since, until }) {
 }
 
 function readMergedPrs(fetchJson, repo, window) {
-  const closed = readAll(fetchJson, `repos/${repo}/pulls?state=closed&sort=updated&direction=desc`, (body) => body, (items) => new Date(items.at(-1).updated_at) < window.since);
+  const closed = readAll(fetchJson, `repos/${repo}/pulls?state=closed&sort=updated&direction=desc`, {
+    stop: (items) => new Date(items.at(-1).updated_at) < window.since,
+  });
   return closed.filter((pr) => pr.merged_at && inWindow(pr.merged_at, window)).sort((a, b) => a.number - b.number);
 }
 
-function readCiAttempts(fetchJson, repo, from, headShas) {
-  const runs = readAll(fetchJson, `repos/${repo}/actions/workflows/${CI_WORKFLOW}/runs?event=pull_request&created=>=${from.toISOString()}`, (body) => body.workflow_runs);
-  return runs
-    .filter((run) => headShas.has(run.head_sha))
-    .flatMap((run) =>
-      Array.from({ length: run.run_attempt }, (_, index) => {
-        const number = index + 1;
-        const conclusion = number === run.run_attempt ? run.conclusion : fetchJson(`repos/${repo}/actions/runs/${run.id}/attempts/${number}`).conclusion;
-        const jobs = FAILED_CONCLUSIONS.has(conclusion) ? attempt(() => readAll(fetchJson, `repos/${repo}/actions/runs/${run.id}/attempts/${number}/jobs`, (body) => body.jobs)) : null;
-        return { runId: run.id, headSha: run.head_sha, attempt: number, conclusion, jobs };
-      }),
-    );
+function readCiRuns(fetchJson, repo, from, to) {
+  const path = `repos/${repo}/actions/workflows/${CI_WORKFLOW}/runs?event=pull_request&created=${from.toISOString()}..${to.toISOString()}`;
+  let totalCount = 0;
+  const runs = readAll(fetchJson, path, {
+    pick: (body) => {
+      totalCount = body.total_count;
+      return body.workflow_runs;
+    },
+  });
+  if (totalCount > RUNS_SEARCH_LIMIT || runs.length < totalCount) {
+    throw new Error(`CI の実行が ${totalCount} 件あり、GitHub の一覧の上限 ${RUNS_SEARCH_LIMIT} 件を超えて読み切れない（${runs.length} 件だけ読めた）。期間を短くする`);
+  }
+  return runs;
+}
+
+function classifyAttempt(conclusion, readJobs) {
+  if (!FAILED_CONCLUSIONS.has(conclusion)) return { failed: false };
+  const failedJobs = readJobs().filter((job) => FAILED_CONCLUSIONS.has(job.conclusion));
+  const notStarted = failedJobs.length > 0 && failedJobs.every((job) => Array.isArray(job.steps) && job.steps.length === 0);
+  return { failed: true, notStarted };
+}
+
+function readAttempt(fetchJson, repo, run, number) {
+  const base = `repos/${repo}/actions/runs/${run.id}/attempts/${number}`;
+  const outcome = tryRead(() => {
+    const conclusion = number === run.run_attempt ? run.conclusion : fetchJson(base).conclusion;
+    return classifyAttempt(conclusion, () => readAll(fetchJson, `${base}/jobs`, { pick: (body) => body.jobs }));
+  });
+  return { runId: run.id, headSha: run.head_sha, headBranch: run.head_branch, attempt: number, outcome };
+}
+
+function readCiAttempts(fetchJson, repo, window, prs) {
+  const from = prs.reduce((earliest, { pr }) => (new Date(pr.created_at) < earliest ? new Date(pr.created_at) : earliest), window.since);
+  const shas = new Set(prs.flatMap(({ commits }) => (commits.ok ? commits.value.map((commit) => commit.sha) : [])));
+  return readCiRuns(fetchJson, repo, from, window.until)
+    .filter((run) => shas.has(run.head_sha))
+    .flatMap((run) => Array.from({ length: run.run_attempt }, (_, index) => readAttempt(fetchJson, repo, run, index + 1)));
 }
 
 export function collect({ fetchJson, repo, base, window }) {
   const prs = readMergedPrs(fetchJson, repo, window).map((pr) => ({
     pr,
-    commits: attempt(() => readAll(fetchJson, `repos/${repo}/pulls/${pr.number}/commits`)),
-    timeline: attempt(() => readAll(fetchJson, `repos/${repo}/issues/${pr.number}/timeline`)),
-    reviewComments: attempt(() => readAll(fetchJson, `repos/${repo}/pulls/${pr.number}/comments`)),
+    commits: tryRead(() => readAll(fetchJson, `repos/${repo}/pulls/${pr.number}/commits`)),
+    timeline: tryRead(() => readAll(fetchJson, `repos/${repo}/issues/${pr.number}/timeline`)),
+    reviewComments: tryRead(() => readAll(fetchJson, `repos/${repo}/pulls/${pr.number}/comments`)),
   }));
-  const earliestCreated = prs.reduce((earliest, { pr }) => (new Date(pr.created_at) < earliest ? new Date(pr.created_at) : earliest), window.since);
-  const headShas = new Set(prs.flatMap(({ commits }) => (commits.ok ? commits.value.map((commit) => commit.sha) : [])));
-  const ciAttempts = prs.length === 0 ? available([]) : attempt(() => readCiAttempts(fetchJson, repo, earliestCreated, headShas));
+  const ciAttempts = prs.length === 0 ? available([]) : tryRead(() => readCiAttempts(fetchJson, repo, window, prs));
   const earliestMerged = prs.reduce((earliest, { pr }) => (new Date(pr.merged_at) < earliest ? new Date(pr.merged_at) : earliest), window.until);
-  const baseCommits = attempt(() => readAll(fetchJson, `repos/${repo}/commits?sha=${base}&since=${earliestMerged.toISOString()}`));
+  const baseCommits = tryRead(() => readAll(fetchJson, `repos/${repo}/commits?sha=${base}&since=${earliestMerged.toISOString()}`));
   return { repo, base, window, prs, ciAttempts, baseCommits };
 }
 
@@ -94,16 +125,28 @@ function mapAvailable(result, compute) {
   return result.ok ? available(compute(result.value)) : result;
 }
 
-function ciCounts(commits, ciAttempts) {
+function ciCounts(pr, commits, ciAttempts) {
   const shas = new Set(commits.map((commit) => commit.sha));
-  const failed = ciAttempts.filter((run) => shas.has(run.headSha) && FAILED_CONCLUSIONS.has(run.conclusion));
-  const missingJobs = failed.find((run) => !run.jobs.ok);
-  if (missingJobs) return unavailable(`CI の実行 ${missingJobs.runId} の attempt ${missingJobs.attempt} のジョブを読めない: ${missingJobs.jobs.reason}`);
-  const notStarted = failed.filter((run) => {
-    const failedJobs = run.jobs.value.filter((job) => FAILED_CONCLUSIONS.has(job.conclusion));
-    return failedJobs.length > 0 && failedJobs.every((job) => job.steps.length === 0);
-  }).length;
+  const own = ciAttempts.filter((run) => run.headBranch === pr.head.ref && shas.has(run.headSha));
+  const missing = own.find((run) => !run.outcome.ok);
+  if (missing) return unavailable(`CI の実行 ${missing.runId} の attempt ${missing.attempt} を読めない: ${missing.outcome.reason}`);
+  const failed = own.map((run) => run.outcome.value).filter((outcome) => outcome.failed);
+  const notStarted = failed.filter((outcome) => outcome.notStarted).length;
   return available({ failures: failed.length - notStarted, notStarted });
+}
+
+function tableRowCounts(lines) {
+  const counts = [];
+  let inFence = false;
+  for (const [index, line] of lines.entries()) {
+    const trimmed = line.trim();
+    if (trimmed.startsWith("```")) inFence = !inFence;
+    if (inFence || !TABLE_DELIMITER.test(trimmed) || !lines[index - 1]?.trim().startsWith("|")) continue;
+    const rest = lines.slice(index + 1);
+    const end = rest.findIndex((row) => !row.trim().startsWith("|"));
+    counts.push(end === -1 ? rest.length : end);
+  }
+  return counts;
 }
 
 export function countReviewTableRows(body) {
@@ -111,14 +154,22 @@ export function countReviewTableRows(body) {
   const start = lines.findIndex((line) => REVIEW_HEADING.test(line.trim()));
   if (start === -1) return unavailable("本文に「## レビュー」で始まる節がない");
   const end = lines.findIndex((line, index) => index > start && /^#{1,2} /u.test(line));
-  const rows = lines.slice(start + 1, end === -1 ? undefined : end).filter((line) => line.trim().startsWith("|"));
-  if (rows.length < 2 || !/^\|[\s:|-]+\|?$/u.test(rows[1].trim())) return unavailable("レビューの節に指摘の表がない（箇条書きや文章の記録は数えない）");
-  return available(rows.length - 2);
+  const counts = tableRowCounts(lines.slice(start + 1, end === -1 ? undefined : end));
+  if (counts.length === 0) return unavailable("レビューの節に指摘の表がない（箇条書きや文章の記録は数えない）");
+  return available(counts.reduce((sum, rows) => sum + rows, 0));
 }
 
-function extraCommitCount(pr, commits) {
+function sharedShas(prs) {
+  const seen = new Map();
+  for (const { commits } of prs) {
+    for (const commit of commits.ok ? commits.value : []) seen.set(commit.sha, (seen.get(commit.sha) ?? 0) + 1);
+  }
+  return new Set([...seen].filter(([, count]) => count > 1).map(([sha]) => sha));
+}
+
+function extraCommitCount(pr, commits, shared) {
   const created = new Date(pr.created_at);
-  return commits.filter((commit) => commit.parents.length < 2 && new Date(commit.commit.committer.date) > created).length;
+  return commits.filter((commit) => commit.parents.length < 2 && !shared.has(commit.sha) && new Date(commit.commit.committer.date) > created).length;
 }
 
 function readyMinutes(pr, timeline) {
@@ -127,28 +178,35 @@ function readyMinutes(pr, timeline) {
   return (new Date(readies.at(-1).created_at) - new Date(pr.created_at)) / 60000;
 }
 
-function isReverted(pr, baseCommits) {
-  const merged = new Date(pr.merged_at);
-  return baseCommits.some(({ commit }) => {
-    const message = commit.message;
-    return new Date(commit.committer.date) > merged && ((pr.merge_commit_sha && message.includes(`This reverts commit ${pr.merge_commit_sha}`)) || message.startsWith(`Revert "${pr.title}`));
-  });
+function revertsPr(message, pr, repo) {
+  const subject = message.split("\n")[0];
+  const revertSubjects = [`Revert "${pr.title}"`, `Revert "${pr.title} (#${pr.number})"`];
+  const bySubject = revertSubjects.some((revert) => subject === revert || subject.startsWith(`${revert} `));
+  const byCommit = Boolean(pr.merge_commit_sha) && message.includes(`This reverts commit ${pr.merge_commit_sha}`);
+  const byPrLink = message.split("\n").some((line) => line.trim() === `Reverts ${repo}#${pr.number}`);
+  return bySubject || byCommit || byPrLink;
 }
 
-export function measure({ prs, ciAttempts, baseCommits }) {
+function isReverted(pr, baseCommits, repo) {
+  const merged = new Date(pr.merged_at);
+  return baseCommits.some(({ commit }) => new Date(commit.committer.date) > merged && revertsPr(commit.message, pr, repo));
+}
+
+export function measure({ repo, prs, ciAttempts, baseCommits }) {
+  const shared = sharedShas(prs);
   return prs.map(({ pr, commits, timeline, reviewComments }) => {
-    const ci = [commits, ciAttempts].find((result) => !result.ok) ?? ciCounts(commits.value, ciAttempts.value);
+    const ci = [commits, ciAttempts].find((result) => !result.ok) ?? ciCounts(pr, commits.value, ciAttempts.value);
     return {
       number: pr.number,
       title: pr.title,
       url: pr.html_url,
       mergedAt: pr.merged_at,
-      ciFailures: ci.ok ? available(ci.value.failures) : ci,
-      ciNotStarted: ci.ok ? available(ci.value.notStarted) : ci,
+      ciFailures: mapAvailable(ci, (counts) => counts.failures),
+      ciNotStarted: mapAvailable(ci, (counts) => counts.notStarted),
       reviewFindings: countReviewTableRows(pr.body),
       reviewComments: mapAvailable(reviewComments, (comments) => comments.filter((comment) => !comment.in_reply_to_id).length),
-      extraCommits: mapAvailable(commits, (commitList) => extraCommitCount(pr, commitList)),
-      reverted: mapAvailable(baseCommits, (list) => isReverted(pr, list)),
+      extraCommits: mapAvailable(commits, (commitList) => extraCommitCount(pr, commitList, shared)),
+      reverted: mapAvailable(baseCommits, (list) => isReverted(pr, list, repo)),
       readyMinutes: mapAvailable(timeline, (events) => readyMinutes(pr, events)),
       conflicts: unavailable(CONFLICT_REASON),
     };
@@ -156,7 +214,6 @@ export function measure({ prs, ciAttempts, baseCommits }) {
 }
 
 function median(values) {
-  if (values.length === 0) return null;
   const sorted = [...values].sort((a, b) => a - b);
   const middle = Math.floor(sorted.length / 2);
   return sorted.length % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
@@ -177,11 +234,12 @@ export function summarize(rows) {
   return Object.fromEntries(
     METRICS.map(({ key, kind }) => {
       const values = rows.map((row) => row[key]).filter((metric) => metric.ok).map((metric) => metric.value);
-      if (values.length === 0) return [key, unavailable(rows.length === 0 ? "対象の PR がない" : rows[0][key].reason)];
+      if (values.length === 0) return [key, unavailable(rows.length === 0 ? "対象の PR がない" : "どの PR でも取得できなかった")];
       const measured = { measured: values.length, total: rows.length };
       if (kind === "flag") return [key, available({ ...measured, count: values.filter(Boolean).length })];
       if (kind === "minutes") return [key, available({ ...measured, median: median(values) })];
-      return [key, available({ ...measured, sum: values.reduce((sum, value) => sum + value, 0), prsWithAny: values.filter((value) => value > 0).length, median: median(values) })];
+      const sum = values.reduce((total, value) => total + value, 0);
+      return [key, available({ ...measured, sum, prsWithAny: values.filter((value) => value > 0).length, median: median(values) })];
     }),
   );
 }
@@ -203,18 +261,34 @@ function formatSummary(metric, kind) {
 }
 
 function escapeCell(text) {
-  return text.replaceAll("|", "\\|").replaceAll("\n", " ");
+  return text.replaceAll("|", "\\|").replaceAll(/\r?\n/gu, " ");
+}
+
+function unavailableReasons(rows) {
+  if (rows.length === 0) return ["すべての指標: 対象の PR がない"];
+  const byReason = new Map();
+  for (const row of rows) {
+    for (const { key, label } of METRICS) {
+      if (row[key].ok) continue;
+      const reason = `${label}: ${row[key].reason}`;
+      byReason.set(reason, [...(byReason.get(reason) ?? []), `#${row.number}`]);
+    }
+  }
+  return [...byReason].map(([reason, numbers]) => `${reason}（${numbers.length === rows.length ? "全 PR" : numbers.join("、")}）`);
 }
 
 export function toMarkdown(report) {
   const { repo, window, rows, summary } = report;
-  const lines = [`# PR の品質指標 ${jstDate(window.since)} 〜 ${jstDate(new Date(window.until.getTime() - DAY_MS))}（JST）`, "", `対象: ${repo} で期間内にマージされた PR ${rows.length} 本。`, ""];
+  const lastDay = jstDate(new Date(window.until.getTime() - DAY_MS));
+  const lines = [`# PR の品質指標 ${jstDate(window.since)} 〜 ${lastDay}（JST）`, "", `対象: ${repo} で期間内にマージされた PR ${rows.length} 本。`, ""];
   lines.push("## 週の集計", "", "| 指標 | 値 |", "|---|---|");
   for (const { key, label, kind } of METRICS) lines.push(`| ${label} | ${formatSummary(summary[key], kind)} |`);
   lines.push("", "## PR ごと", "", `| PR | タイトル | ${METRICS.map(({ label }) => label).join(" | ")} |`, `|---|---|${METRICS.map(() => "---").join("|")}|`);
-  for (const row of rows) lines.push(`| #${row.number} | ${escapeCell(row.title)} | ${METRICS.map(({ key, kind }) => formatValue(row[key], kind)).join(" | ")} |`);
-  const reasons = [...new Set(rows.flatMap((row) => METRICS.map(({ key, label }) => (row[key].ok ? null : `${label}: ${row[key].reason}`)).filter(Boolean)))];
-  if (reasons.length > 0) lines.push("", "## 未取得の理由", "", ...reasons.map((reason) => `- ${reason}`));
+  for (const row of rows) {
+    const cells = METRICS.map(({ key, kind }) => formatValue(row[key], kind)).join(" | ");
+    lines.push(`| #${row.number} | ${escapeCell(row.title)} | ${cells} |`);
+  }
+  lines.push("", "## 未取得の理由", "", ...unavailableReasons(rows).map((reason) => `- ${reason}`));
   return `${lines.join("\n")}\n`;
 }
 
@@ -230,18 +304,22 @@ export function buildReport(raw) {
 
 function ghFetchJson(path) {
   try {
-    return JSON.parse(execFileSync("gh", ["api", path], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024 }));
+    const output = execFileSync("gh", ["api", path], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024 });
+    return JSON.parse(output);
   } catch (error) {
     const detail = (error.stderr ?? error.message).toString().trim().split("\n")[0];
     throw new Error(`gh api ${path} が失敗した: ${detail}`);
   }
 }
 
+const OPTION_NAMES = ["--since", "--until", "--repo", "--base", "--format"];
+
 function parseArgs(argv) {
   const options = { repo: "dooochi8/minori_v2", base: "main", format: "md" };
   for (let index = 0; index < argv.length; index += 2) {
     const [name, value] = [argv[index], argv[index + 1]];
-    if (!["--since", "--until", "--repo", "--base", "--format"].includes(name) || value === undefined) throw new Error(`使い方: node scripts/harness-metrics.mjs [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--format md|json] [--repo owner/name] [--base main]（不明な引数: ${name}）`);
+    if (!OPTION_NAMES.includes(name)) throw new Error(`不明な引数: ${name}。${USAGE}`);
+    if (value === undefined || value.startsWith("--")) throw new Error(`${name} に値がない。${USAGE}`);
     options[name.slice(2)] = value;
   }
   if (!["md", "json"].includes(options.format)) throw new Error(`--format は md か json: ${options.format}`);
