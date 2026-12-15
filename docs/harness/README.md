@@ -32,7 +32,7 @@ flowchart LR
   gen --> map[機能マップ]
   map --> agent[エージェント]
   agent --> drive[pnpm drive launch / run]
-  drive --> evidence[summary.md・PNG・aria.yml]
+  drive --> evidence[summary.md・PNG・aria.yml・失敗時の trace と動画]
   evidence --> pr[PRの検証成果物]
   pr --> human[人間のレビュー]
 ```
@@ -50,6 +50,6 @@ flowchart LR
 ## 既知の制約
 
 - 通常の `launch` ではメール配送が `unavailable` で、AI App の `runnable` もすべて false。メール確認・招待の受け入れ・AI 実行は、`launch --synthetic` の run で画面から完了できる（確認メールと招待はローカルの受信箱へ、AI は mail・seisaku・youroku を固定の合成文面で実行）。実メール・実 Provider の証跡にはしない。
-- CI の Drive scenarios ジョブが、`pnpm drive:ci` で全シナリオを合成モードで回す。
+- CI の Drive scenarios ジョブが、`pnpm drive:ci` で全シナリオを合成モードで回す。証跡（`<run>/evidence/`）は成否にかかわらず artifact `drive-evidence` に14日残る。失敗したシナリオは3本まで `--record` で撮り直し、Playwright の trace（`trace.zip`、`npx playwright show-trace` で開く）と動画（`video.webm`）を足す。全シナリオで撮ると drive が約11%遅くなり証跡が約500MBになるため、成功したシナリオは撮らない（HIRANO-704）。
 - 画像の App（nurie、illust）と renraku は合成モードでも実行できない。Safari・実機・VoiceOver は対象外（HIRANO-421 と iOS の各イシュー）。
 - 段階1・2の導入状況と未検証の範囲は [docs/verification.md](../verification.md) に記録する。

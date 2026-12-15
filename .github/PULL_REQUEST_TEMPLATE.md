@@ -32,6 +32,8 @@
 - run / コミット:
 - 未対応の入口と理由:
 
+CI の証跡は、PR の Checks から CI の実行を開き、Summary の Artifacts の `drive-evidence` から落とす。失敗したシナリオは `trace.zip`（`npx playwright show-trace <証跡>/trace.zip` で開く）と `video.webm` つきで撮り直してある。
+
 ### スクリーンショット
 
 - [ ] 画面の変更はない

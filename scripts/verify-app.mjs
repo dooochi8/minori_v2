@@ -13,6 +13,7 @@ export { repositoryRoot };
 export const runsDirectory = ".artifacts/verify-app";
 export const TRACE_FILE = "trace.zip";
 export const VIDEO_FILE = "video.webm";
+export const RECORD_RETRY_LIMIT = 3;
 export const CI_EVIDENCE_ARTIFACT = Object.freeze({ name: "drive-evidence", retentionDays: 14 });
 export const scenariosDirectory = ".agents/skills/verify/scenarios";
 export const DEFAULT_PORTS = Object.freeze({ api: 18787, web: 15173 });
@@ -573,8 +574,7 @@ export function renderSummary(result) {
     `- 画面サイズ: ${result.viewport.width}x${result.viewport.height}`,
     `- 開始: ${result.startedAt} / 終了: ${result.finishedAt}`,
     `- コンソールエラー: ${result.consoleErrors.length} 件 / 5xx 応答: ${result.serverErrors.length} 件`,
-    `- trace: [${result.trace}](${result.trace})（\`npx playwright show-trace ${result.trace}\` で開く）`,
-    `- 動画: [${result.video}](${result.video})`,
+    ...(result.trace ? [`- trace: [${result.trace}](${result.trace})（\`npx playwright show-trace ${result.trace}\` で開く）`, `- 動画: [${result.video}](${result.video})`] : []),
     "",
     "## 操作と結果",
     "",
@@ -611,8 +611,9 @@ async function runScenario(name, options) {
 
   const { chromium } = loadPlaywright();
   const browser = await chromium.launch();
-  const context = await browser.newContext({ baseURL: run.webOrigin, viewport, locale: "ja-JP", timezoneId: "Asia/Tokyo", recordVideo: { dir: directory, size: viewport } });
-  await context.tracing.start({ screenshots: true, snapshots: true });
+  const record = options.record === true;
+  const context = await browser.newContext({ baseURL: run.webOrigin, viewport, locale: "ja-JP", timezoneId: "Asia/Tokyo", ...(record ? { recordVideo: { dir: directory, size: viewport } } : {}) });
+  if (record) await context.tracing.start({ screenshots: true, snapshots: true });
   await context.addInitScript(seedSessionStorage, scenario.initialSessionStorage ?? DEFAULT_INITIAL_SESSION_STORAGE);
   const page = await context.newPage();
   const result = {
@@ -622,8 +623,8 @@ async function runScenario(name, options) {
     viewport,
     startedAt: new Date().toISOString(),
     steps: [],
-    trace: TRACE_FILE,
-    video: VIDEO_FILE,
+    trace: record ? TRACE_FILE : null,
+    video: record ? VIDEO_FILE : null,
     consoleErrors: [],
     serverErrors: [],
     status: "passed",
@@ -689,9 +690,9 @@ async function runScenario(name, options) {
   } finally {
     result.finishedAt = new Date().toISOString();
     try {
-      await context.tracing.stop({ path: path.join(directory, TRACE_FILE) });
+      if (record) await context.tracing.stop({ path: path.join(directory, TRACE_FILE) });
       await context.close();
-      await rename(await page.video().path(), path.join(directory, VIDEO_FILE));
+      if (record) await rename(await page.video().path(), path.join(directory, VIDEO_FILE));
     } finally {
       await browser.close();
       await writeFile(path.join(directory, "result.json"), `${JSON.stringify(result, null, 2)}\n`);
@@ -712,6 +713,10 @@ export async function listScenarioNames(root = repositoryRoot) {
 
 export const SUITE_OWNER = Object.freeze({ verified: true, garden: "検証ひまわり園", role: "owner" });
 
+export function scenariosToRecord(results, limit = RECORD_RETRY_LIMIT) {
+  return results.filter((result) => result.status !== "passed").slice(0, limit).map((result) => result.name);
+}
+
 async function suite(options) {
   const runId = options["run-id"] ?? newRunId();
   const names = await listScenarioNames();
@@ -721,6 +726,10 @@ async function suite(options) {
   try {
     await seedUser({ "run-id": runId, ...SUITE_OWNER });
     for (const name of names) results.push({ name, status: await runScenario(name, { "run-id": runId }) });
+    for (const name of scenariosToRecord(results)) {
+      console.log(`撮り直し: ${name}（trace と動画つき。結果は判定に使わない）`);
+      await runScenario(name, { "run-id": runId, record: true });
+    }
   } finally {
     await cleanup({ "run-id": runId });
   }
@@ -896,7 +905,7 @@ export function renderReport({ run, scenarios, verify, verifyLog = null, changed
     "",
     "### 操作手順と結果",
     "",
-    `CI では、Drive scenarios ジョブの artifact \`${CI_EVIDENCE_ARTIFACT.name}\`（${CI_EVIDENCE_ARTIFACT.retentionDays}日保存）に \`<run>/evidence/\` を同じ構成で残す。PR の Checks から CI の実行を開き、Summary の Artifacts から落とす。`,
+    `CI では、Drive scenarios ジョブの artifact \`${CI_EVIDENCE_ARTIFACT.name}\`（${CI_EVIDENCE_ARTIFACT.retentionDays}日保存）に \`<run>/evidence/\` を同じ構成で残す。失敗したシナリオは trace と動画つきで撮り直した証跡も入る。PR の Checks から CI の実行を開き、Summary の Artifacts から落とす。`,
     "",
   ];
   if (scenarios.length === 0) lines.push("- この run にシナリオの証跡がない（`pnpm drive run <シナリオ>` で作る）");
@@ -1026,7 +1035,7 @@ const HELP = `使い方: node scripts/verify-app.mjs <command> [options]
   launch     [--run-id ID] [--api-port 18787] [--web-port 15173] [--synthetic | --ai-env]
   doctor     [--run-id ID]
   seed-user  [--run-id ID] [--email E] [--password P] [--name N] [--verified] [--garden 園名] [--role owner|admin|member]
-  run        <scenario> [--run-id ID] [--viewport 320x640] [--as EMAIL]
+  run        <scenario> [--run-id ID] [--viewport 320x640] [--as EMAIL] [--record]
   report     [--run-id ID] [--verify-log FILE] [--verify-exit N] [--base origin/main]
   suite      [--run-id ID] [--api-port 18787] [--web-port 15173]
   cleanup    [--run-id ID]
@@ -1034,7 +1043,8 @@ const HELP = `使い方: node scripts/verify-app.mjs <command> [options]
 
 --synthetic は確認メールと招待をrun専用のローカル受信箱へ書き、${SYNTHETIC_FEATURES.join("・")} を合成Providerで実行できるようにする。
 --ai-env は deploy と同じ入口のまま、呼び出し元の環境変数 ${AI_ENV_NAMES.join("・")} をAPIへ渡してAI生成を受け付ける。
-suite は合成モードで起動し、owner を seed して全シナリオを順に回し、必ず cleanup する。1本でも失敗したら終了コード 1。CI の Drive scenarios はこれを使う。
+--record は Playwright の trace（${TRACE_FILE}）と動画（${VIDEO_FILE}）を証跡に足す。開くときは npx playwright show-trace <証跡>/${TRACE_FILE}。
+suite は合成モードで起動し、owner を seed して全シナリオを順に回し、必ず cleanup する。1本でも失敗したら終了コード 1。失敗したシナリオは ${RECORD_RETRY_LIMIT} 本まで --record で撮り直す（撮り直しの結果は判定に使わない）。CI の Drive scenarios はこれを使い、証跡を artifact ${CI_EVIDENCE_ARTIFACT.name} に残す。
 report は run の証跡と pnpm verify のログから PR 本文の「検証成果物」を Markdown で標準出力へ出す。追加・変更したテストは --base（既定は origin/main）との merge-base からの差分で出す。verify は実行しない。
 --run-id を省略すると最新の run を使う。証跡は ${runsDirectory}/<run>/evidence/ に残り、cleanup では消さない。`;
 
