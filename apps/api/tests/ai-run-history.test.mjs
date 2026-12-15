@@ -207,7 +207,7 @@ async function readAll(repository, filter, limit = 2) {
   throw new Error("履歴のページングが終わらない");
 }
 
-test("D1履歴repositoryは機能と期間（from以上・to未満）で絞り込み、cursorと組み合わせても重複・取りこぼしがない", async (t) => {
+test("T-HISTORY-01: D1履歴repositoryは機能と期間（from以上・to未満）で絞り込み、cursorと組み合わせても重複・取りこぼしがない", async (t) => {
   const database = await createDatabase(t);
   const runs = [
     { id: "run-01", featureId: "mail", updatedAt: "2026-10-02T14:59:59.999Z" },
@@ -280,7 +280,7 @@ test("条件を変えたあとに古いcursorを使うと、repositoryもrouter�
   }
 });
 
-test("routerは条件をrepositoryへ渡し、他人・他園・条件外の行が混ざった応答を返さない", async () => {
+test("T-HISTORY-01: routerは条件をrepositoryへ渡し、他人・他園・条件外の行が混ざった応答を返さない", async () => {
   const calls = [];
   const item = {
     runId: "run-1", organizationId: "garden-a", userId: "user-a", featureId: "nurie",

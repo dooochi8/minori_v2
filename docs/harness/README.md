@@ -19,6 +19,7 @@
 | モデル検査の提案 | [model-checking.md](model-checking.md) | TLA+ 等の費用対効果と段階（未実装） | — |
 | テスト件数の下限 | [test-floor.json](../../test-floor.json)、`scripts/test-floor.mjs`、`scripts/ci-result.mjs` | `pnpm test:root`・`test:api`・`test:db` の成功件数を下限と比べ、下回るか skip・todo があれば失敗する。CI の API は shard ごとの件数を CI result で合計して比べる（手順は [verification.md](../verification.md#テスト件数の下限)） | `tests/test-floor.test.mjs`、`tests/ci-result.test.mjs` |
 | エージェント向け文書の棚卸し | [agent-claims.json](agent-claims.json)、`scripts/agent-text-inventory.mjs`（`.artifacts/agent-text-inventory/` に表を書く） | AGENTS.md の文ごとの分類と検査先、文書・スキルのバイト数と静的な到達性 | `tests/agent-rules.test.mjs` |
+| 要件の Test ID の追跡 | `scripts/req-trace.mjs`、[req-trace-baseline.json](../../req-trace-baseline.json) | `requirements-index.json` の Must で P1 までの Test ID（Phase 0 の証跡対象は `verify-phase0-evidence.mjs` に任せて除く）が、テスト名（`test("T-XXX-01: …")`、静的な文字列）かシナリオの `export const testIds = [...]` から参照されているかを数える。未対応は baseline の一覧から増やさず、減ったら `node scripts/req-trace.mjs --prune` で縮める | `tests/req-trace.test.mjs` |
 | 指摘の台帳 | [mistakes.md](mistakes.md) | レビュー指摘と繰り返すミスを分類キーで記録し、2回目で `mistake-to-rule` を起動する | `scripts/mistakes-check.mjs`（`tests/mistakes-check.test.mjs`） |
 | PR の品質指標 | [metrics.md](metrics.md)、`scripts/harness-metrics.mjs` | 期間内にマージされた PR の CI 失敗・指摘数・作成後の追加コミット・revert・ready までの時間を GitHub から読み取り専用で集計し、表と JSON を出す。取れない指標は「未取得」と出す | `tests/harness-metrics.test.mjs` |
 | 公開リポの衛生 | `tests/public-repo-hygiene.test.mjs` | 追跡中のファイルに端末のホームの絶対パスや、アカウントのサブドメインを含む workers.dev の URL が入っていないかを検査する。ハッシュで固定した証跡（MANIFEST の対象と実行結果の原本）は除く | 同じ試験の検出の単体試験 |
