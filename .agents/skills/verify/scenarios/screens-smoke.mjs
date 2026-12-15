@@ -8,12 +8,12 @@ export function smokeTargets(map) {
   return map.screens.filter((screen) => !/[:*]/u.test(screen.path));
 }
 
-export default async function screensSmoke({ page, run, step, login, account, options, expect }) {
+export default async function screensSmoke({ page, run, step, login, signedInHome, account, options, expect }) {
   const map = JSON.parse(await readFile(path.join(process.cwd(), "docs/harness/feature-map.json"), "utf8"));
   const user = account(options.as);
   expect(user.verified, "seed-user --verified で作った利用者が必要");
   expect(await login(user) === 200, "ログインに失敗した");
-  await page.getByText("ログイン中", { exact: true }).waitFor();
+  await signedInHome();
   const mismatches = [];
   for (const screen of smokeTargets(map)) {
     await page.goto(screen.path);

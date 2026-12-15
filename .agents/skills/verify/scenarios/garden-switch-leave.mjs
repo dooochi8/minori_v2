@@ -5,11 +5,11 @@ const OWNED = "検証さくら園";
 const JOINED = "検証もみじ園";
 const ORIGINAL_EMAIL = "園庭開放は中止です。振替日は未定です。";
 
-export default async function gardenSwitchLeave({ page, step, login, seed, joinGarden, expect }) {
+export default async function gardenSwitchLeave({ page, step, login, signedInHome, seed, joinGarden, expect }) {
   const user = await seed({ verified: true, garden: OWNED, role: "owner" });
   const joined = joinGarden(user, { garden: JOINED, role: "member" });
   expect(await login(user) === 200, "2つの園に所属する利用者のログインに失敗した");
-  await page.getByText("ログイン中", { exact: true }).waitFor();
+  await signedInHome();
 
   const gardenPanel = page.getByRole("region", { name: "所属する園" });
   const gardenSelect = gardenPanel.getByRole("combobox", { name: "利用する園を選択" });

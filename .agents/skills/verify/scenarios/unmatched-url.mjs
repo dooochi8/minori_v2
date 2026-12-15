@@ -1,7 +1,7 @@
 export const feature = "home-shell";
 export const screens = ["not-found", "home"];
 
-export default async function unmatchedUrl({ page, step, login, account, options, expect }) {
+export default async function unmatchedUrl({ page, step, login, signedInHome, account, options, expect }) {
   await page.goto("/does-not-exist");
   await page.getByRole("heading", { name: "ページが見つかりません", exact: true }).waitFor();
   expect(await page.title() === "ページが見つかりません | minori", `タイトルが違う: ${await page.title()}`);
@@ -21,7 +21,7 @@ export default async function unmatchedUrl({ page, step, login, account, options
   const user = account(options.as);
   expect(user.verified, "seed-user --verified で作った利用者が必要");
   expect(await login(user) === 200, "ログインに失敗した");
-  await page.getByText("ログイン中", { exact: true }).waitFor();
+  await signedInHome();
 
   await page.goto("/runs/a/b");
   await page.getByRole("heading", { name: "ページが見つかりません", exact: true }).waitFor();

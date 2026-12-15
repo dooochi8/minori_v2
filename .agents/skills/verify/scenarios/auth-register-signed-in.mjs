@@ -1,11 +1,11 @@
 export const feature = "auth";
 export const screens = ["register", "home"];
 
-export default async function authRegisterSignedIn({ page, step, login, account, options, expect }) {
+export default async function authRegisterSignedIn({ page, step, login, signedInHome, account, options, expect }) {
   const user = account(options.as);
   expect(user.verified, "seed-user --verified で作った利用者が必要");
   expect(await login(user) === 200, "ログインに失敗した");
-  await page.getByText("ログイン中", { exact: true }).waitFor();
+  await signedInHome();
 
   await page.goto("/register");
   const panel = page.getByRole("region", { name: `${user.name}さん`, exact: true });

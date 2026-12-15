@@ -27,7 +27,7 @@ async function ownApi(page, path) {
   }, path);
 }
 
-export default async function aiRunsIdentify({ page, context, run, step, login, seed, addMember, expect }) {
+export default async function aiRunsIdentify({ page, context, run, step, login, signedInHome, seed, addMember, expect }) {
   expect(run.aiAvailable === true, "`launch --synthetic` か `launch --ai-env` で起動した run が必要");
   const author = await seed({ name: "検証 実行者", verified: true, garden: GARDEN, role: "owner" });
   const colleague = await seed({ name: "検証 同僚", verified: true });
@@ -35,7 +35,7 @@ export default async function aiRunsIdentify({ page, context, run, step, login, 
   const organizationId = author.garden.organizationId;
 
   expect(await login(author) === 200, "実行者のログインに失敗した");
-  await page.getByText("ログイン中", { exact: true }).waitFor();
+  await signedInHome();
   const firstRunId = await generateSeisaku(page, FIRST);
   const secondRunId = await generateSeisaku(page, SECOND);
   expect(firstRunId !== secondRunId, "2回の生成は別の run になるはず");
@@ -73,7 +73,7 @@ export default async function aiRunsIdentify({ page, context, run, step, login, 
 
   await context.clearCookies();
   expect(await login(colleague) === 200, "同僚のログインに失敗した");
-  await page.getByText("ログイン中", { exact: true }).waitFor();
+  await signedInHome();
   const foreignList = await ownApi(page, `/api/v1/organizations/${encodeURIComponent(organizationId)}/ai-runs?limit=20`);
   expect(foreignList.status === 200 && JSON.parse(foreignList.text).items.length === 0, `同じ園の同僚の一覧に実行者の行は出ないはず: ${foreignList.status} ${foreignList.text}`);
   const foreignDetail = await ownApi(page, `/api/v1/ai-runs/${encodeURIComponent(firstRunId)}?include=detail`);

@@ -8,7 +8,7 @@ const LAST_OWNER_REASON = "最後の園長（管理者）のため、降格・�
 const OWNER_ONLY_REASON = "園長（管理者）の役割の変更と退会は、園長（管理者）だけが行えます。";
 const SELF_EXIT_REASON = "自分の退会はこの画面では行えません。";
 
-export default async function gardenOwnerTransfer({ page, run, step, login, logout, registerVerified, seed, outbox, expect }) {
+export default async function gardenOwnerTransfer({ page, run, step, login, signedInHome, logout, registerVerified, seed, outbox, expect }) {
   expect(run.synthetic, "`launch --synthetic` で起動した run が必要");
   const owner = await seed({ verified: true, garden: GARDEN, role: "owner", name: "元のowner" });
   const successor = { name: "移譲先の職員", email: `successor-${randomUUID()}@example.invalid`, password: "verify-only-password-123" };
@@ -24,7 +24,7 @@ export default async function gardenOwnerTransfer({ page, run, step, login, logo
   };
 
   expect(await login(owner) === 200, "owner のログインに失敗した");
-  await page.getByText("ログイン中", { exact: true }).waitFor();
+  await signedInHome();
   await openMembers();
   await memberRow(owner.email).getByText(LAST_OWNER_REASON, { exact: true }).waitFor();
   expect(await roleSelect(owner.name).isDisabled(), "最後の owner の Role は選べないはず");
@@ -60,7 +60,7 @@ export default async function gardenOwnerTransfer({ page, run, step, login, logo
   await logout();
 
   expect(await login(owner) === 200, "owner の再ログインに失敗した");
-  await page.getByText("ログイン中", { exact: true }).waitFor();
+  await signedInHome();
   await openMembers();
   await memberRow(successor.email).waitFor();
   expect(JSON.stringify(await optionValues(successor.name)) === JSON.stringify(["owner", "admin", "member"]), "owner には owner への昇格の選択肢があるはず");
@@ -99,7 +99,7 @@ export default async function gardenOwnerTransfer({ page, run, step, login, logo
 
   await logout();
   expect(await login(successor) === 200, "新しい owner のログインに失敗した");
-  await page.getByText("ログイン中", { exact: true }).waitFor();
+  await signedInHome();
   await openMembers();
   await memberRow(successor.email).getByText(LAST_OWNER_REASON, { exact: true }).waitFor();
   expect(await roleSelect(successor.name).isDisabled(), "移譲後の最後の owner は降格できないはず");

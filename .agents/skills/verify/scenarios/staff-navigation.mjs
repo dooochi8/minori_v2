@@ -17,9 +17,10 @@ async function gardensSettled(page) {
   await page.getByText("利用する園", { exact: true }).waitFor({ state: "attached" });
 }
 
-async function signIn({ page, context, login, expect }, user) {
+async function signIn({ page, context, login, signedInHome, expect }, user) {
   await context.clearCookies();
   expect(await login(user) === 200, `${user.name} のログインに失敗した`);
+  await signedInHome();
   await page.goto("/");
   await page.getByRole("region", { name: "所属する園" }).getByText(GARDEN).waitFor();
   await gardensSettled(page);

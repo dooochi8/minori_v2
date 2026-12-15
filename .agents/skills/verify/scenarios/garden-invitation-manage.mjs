@@ -5,7 +5,7 @@ export const screens = ["members", "login", "invitation"];
 
 const RESEND_INTERVAL_MS = 61_000;
 
-export default async function gardenInvitationManage({ page, run, step, login, logout, registerVerified, outbox, expect }) {
+export default async function gardenInvitationManage({ page, run, step, login, signedInHome, logout, registerVerified, outbox, expect }) {
   expect(run.synthetic, "`launch --synthetic` で起動した run が必要");
   const owner = run.seeded.findLast((record) => record.verified && record.garden?.role === "owner");
   expect(owner, "seed-user --verified --garden <園名> --role owner で作った owner が必要");
@@ -26,7 +26,7 @@ export default async function gardenInvitationManage({ page, run, step, login, l
   };
 
   expect(await login(owner) === 200, "owner のログインに失敗した");
-  await page.getByText("ログイン中", { exact: true }).waitFor();
+  await signedInHome();
   await page.goto("/members");
   await page.getByRole("heading", { name: "メンバーを招待", exact: true }).waitFor();
 

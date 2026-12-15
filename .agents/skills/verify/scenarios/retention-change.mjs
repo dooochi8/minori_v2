@@ -3,9 +3,10 @@ export const screens = ["settings"];
 
 const GARDEN = "検証さくら園";
 
-async function signIn(page, context, login, user, expect) {
+async function signIn(page, context, login, signedInHome, user, expect) {
   await context.clearCookies();
   expect(await login(user) === 200, `${user.name} のログインに失敗した`);
+  await signedInHome();
   await page.goto("/settings");
   await page.getByRole("heading", { name: "設定", exact: true, level: 1 }).waitFor();
 }
@@ -22,13 +23,13 @@ async function patchAsCurrentUser(page, organizationId) {
   }, organizationId);
 }
 
-export default async function retentionChange({ page, context, run, step, login, seed, addMember, expect }) {
+export default async function retentionChange({ page, context, run, step, login, signedInHome, seed, addMember, expect }) {
   expect(run.synthetic, "`launch --synthetic` で起動した run が必要");
   const owner = await seed({ verified: true, garden: GARDEN, role: "owner", name: "検証 園長" });
   const member = await seed({ verified: true, name: "検証 保育士" });
   addMember(member, owner.garden, "member");
 
-  await signIn(page, context, login, owner, expect);
+  await signIn(page, context, login, signedInHome, owner, expect);
   const card = page.getByRole("region", { name: "会話の保持期間" });
   await card.getByText("365日", { exact: true }).waitFor();
   await step("settings › 見出し「会話の保持期間」（owner、現在365日）", { screen: "settings" });
@@ -46,13 +47,13 @@ export default async function retentionChange({ page, context, run, step, login,
   expect(await card.getByText("365日", { exact: true }).count() === 1, "発効前は現在の保持期間が365日のまま");
   await step("settings › ボタン「この内容で変更を予約」（予約中の表示）", { screen: "settings" });
 
-  await signIn(page, context, login, member, expect);
+  await signIn(page, context, login, signedInHome, member, expect);
   expect(await page.getByRole("region", { name: "会話の保持期間" }).count() === 0, "member の設定に保持期間の変更欄を出さない");
   const denied = await patchAsCurrentUser(page, owner.garden.organizationId);
   expect(denied.status === 403 && denied.code === "RETENTION_OWNER_REQUIRED", `member のAPI変更は403のはず: ${JSON.stringify(denied)}`);
   await step("settings › member には変更欄がなく、APIでも403", { screen: "settings" });
 
-  await signIn(page, context, login, owner, expect);
+  await signIn(page, context, login, signedInHome, owner, expect);
   const ownerCard = page.getByRole("region", { name: "会話の保持期間" });
   await ownerCard.getByText("30日への変更を予約中です。", { exact: true }).waitFor();
   const cancelled = page.waitForResponse((candidate) => new URL(candidate.url()).pathname.endsWith("/retention-policy/pending") && candidate.request().method() === "DELETE");

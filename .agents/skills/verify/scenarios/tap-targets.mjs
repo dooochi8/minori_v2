@@ -199,7 +199,7 @@ async function measureScreen({ page, step, expect }, entry, width) {
 }
 
 export default async function tapTargets(context) {
-  const { page, login, account, logout, options, expect } = context;
+  const { page, login, signedInHome, account, logout, options, expect } = context;
   const user = account(options.as);
   expect(user.verified && user.garden, "seed-user --verified --garden <園名> で作った利用者が必要");
   const problems = [];
@@ -207,6 +207,7 @@ export default async function tapTargets(context) {
     await page.setViewportSize({ width, height: width < 1280 ? 844 : 800 });
     for (const entry of SIGNED_OUT) problems.push(...await measureScreen(context, entry, width));
     expect(await login(user) === 200, "ログインに失敗した");
+    await signedInHome();
     for (const entry of SIGNED_IN) problems.push(...await measureScreen(context, entry, width));
     await logout();
   }

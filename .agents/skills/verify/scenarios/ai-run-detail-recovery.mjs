@@ -3,7 +3,7 @@ export const screens = ["run", "runs"];
 
 const MISSING_RUN = "/runs/run-does-not-exist";
 
-export default async function aiRunDetailRecovery({ page, step, login, seed, joinGarden, expect }) {
+export default async function aiRunDetailRecovery({ page, step, login, signedInHome, seed, joinGarden, expect }) {
   let detailRequests = 0;
   page.on("request", (request) => {
     if (new URL(request.url()).pathname === "/api/v1/ai-runs/run-does-not-exist") detailRequests += 1;
@@ -14,7 +14,7 @@ export default async function aiRunDetailRecovery({ page, step, login, seed, joi
 
   const user = await seed({ verified: true, garden: "検証あおば園", role: "owner" });
   expect(await login(user) === 200, "ログインに失敗した");
-  await page.getByText("ログイン中", { exact: true }).waitFor();
+  await signedInHome();
 
   const detailRequest = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/v1/ai-runs/run-does-not-exist");
   await page.goto(MISSING_RUN);

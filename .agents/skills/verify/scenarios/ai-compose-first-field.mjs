@@ -23,11 +23,11 @@ async function visibleBottom(page) {
   return page.viewportSize().height;
 }
 
-export default async function aiComposeFirstField({ page, step, login, account, options, expect }) {
+export default async function aiComposeFirstField({ page, step, login, signedInHome, account, options, expect }) {
   const user = account(options.as);
   expect(user.verified && user.garden, "seed-user --verified --garden <園名> で作った利用者が必要");
   expect(await login(user) === 200, "ログインに失敗した");
-  await page.getByText("ログイン中", { exact: true }).waitFor();
+  await signedInHome();
 
   const outside = [];
   const notices = [];
