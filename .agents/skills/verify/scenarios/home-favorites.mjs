@@ -1,6 +1,8 @@
 export const feature = "home-shell";
 export const screens = ["home"];
 
+const HOME_APPS_ROUTE = "**/api/v1/user-preferences/home-apps";
+
 const cardNames = (page) => page.locator(".home-apps .ai-app-card h3").allInnerTexts();
 
 export default async function homeFavorites({ page, step, login, signedInHome, account, options, expect }) {
@@ -36,7 +38,7 @@ export default async function homeFavorites({ page, step, login, signedInHome, a
   expect(reordered[0] === "指導要録" && reordered[1] === "劇脚本メーカー", `キーボードで並べ替えられるはず: ${reordered.join("、")}`);
   await step("home › キーボードで「指導要録を前へ移動」→ 指導要録が先頭", { screen: "home", fullPage: false });
 
-  await page.route("**/api/v1/user-preferences/home-apps", (route) =>
+  await page.route(HOME_APPS_ROUTE, (route) =>
     route.request().method() === "PUT" ? route.fulfill({ status: 503, json: { code: "PREFERENCES_UNAVAILABLE", message: "x" } }) : route.fallback());
   await page.getByRole("button", { name: "劇脚本メーカーを前へ移動" }).focus();
   await page.keyboard.press("Enter");
@@ -54,13 +56,27 @@ export default async function homeFavorites({ page, step, login, signedInHome, a
   expect(reloaded.slice(0, 2).join("、") === "指導要録、劇脚本メーカー", `再読み込み後も並びが残るはず: ${reloaded.join("、")}`);
   await step("home › 再読み込み後も並びを保つ", { screen: "home", fullPage: false });
 
-  await page.getByRole("button", { name: "指導要録をお気に入り", pressed: true }).click();
-  await page.getByRole("button", { name: "劇脚本メーカーをお気に入り", pressed: true }).click();
-  await page.getByRole("button", { name: "劇脚本メーカーをお気に入り", pressed: false }).waitFor();
-  await page.getByRole("button", { name: "指導要録をお気に入り", pressed: false }).waitFor();
+  const savedFavorites = () => page.evaluate(async () => (await fetch("/api/v1/user-preferences/home-apps", { credentials: "same-origin" })).json());
+  const youroku = page.getByRole("button", { name: "指導要録をお気に入り" });
+  const geki = page.getByRole("button", { name: "劇脚本メーカーをお気に入り" });
+  await youroku.click();
+  await youroku.and(page.locator('[aria-pressed="false"][aria-disabled="false"]')).waitFor();
+  const heldSave = Promise.withResolvers();
+  await page.route(HOME_APPS_ROUTE, async (route) => {
+    if (route.request().method() === "PUT") await heldSave.promise;
+    await route.fallback();
+  });
+  await geki.click();
+  await geki.and(page.locator('[aria-pressed="false"][aria-disabled="true"]')).waitFor();
+  const whileSaving = await savedFavorites();
+  expect(JSON.stringify(whileSaving.favorite_app_ids) === JSON.stringify(["geki"]), `保存中は画面だけ先に外れ、保存値は1回目の解除のままのはず: ${JSON.stringify(whileSaving)}`);
+  heldSave.resolve();
+  await geki.and(page.locator('[aria-disabled="false"]')).waitFor();
+  await page.unroute(HOME_APPS_ROUTE);
+  expect(await geki.getAttribute("aria-pressed") === "false", `2回目の解除の保存が成功するはず: ${await page.getByRole("status").allInnerTexts()}`);
   const cleared = await cardNames(page);
   expect(cleared.join("、") === before.join("、"), `解除するといつもの並びに戻るはず: ${cleared.join("、")}`);
-  const saved = await page.evaluate(async () => (await fetch("/api/v1/user-preferences/home-apps", { credentials: "same-origin" })).json());
+  const saved = await savedFavorites();
   expect(Array.isArray(saved.favorite_app_ids) && saved.favorite_app_ids.length === 0, `解除が保存されるはず: ${JSON.stringify(saved)}`);
   await step("home › お気に入りをすべて外す → いつもの並び", { screen: "home", fullPage: false });
 }

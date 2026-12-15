@@ -128,6 +128,8 @@
 | 2026-12-15 | HIRANO-551 | examples-name-missing-api | ルールの good 例に、リポジトリにない random.next() と parseConfig(c.env) を書いた（thermos のレビュー）。実在する形に直した | 記録 |
 | 2026-12-15 | HIRANO-551 | guard-misses-equivalent-forms | 危険APIのルールが、バッククォートの node:process の import と、innerHTML への論理代入（OR・AND・null 合体の代入）を見逃した（Codex のレビュー）。正規表現と自己検査の悪例に足した | ルール化 HIRANO-551 |
 | 2026-12-15 | HIRANO-551 | overbroad-pattern | 分割代入の検出が } = Math・} = process の全部に当たり、const { max } = Math のような正しい書き方も止めた（Codex のレビュー）。取り出す名前が random・env のときだけに絞り、良例に足した | 記録 |
+| 2026-12-15 | #402 | raw-timer | drive シナリオで競合を再現するのに PUT を `setTimeout` の400msで遅らせ、遅い環境では修正前のコードでも落ちない試験にしていた（thermos と Opus のレビュー）。PUT を Promise で止めて保存中の状態を確かめてから開放する形にし、修正前に失敗・修正後に通過を確認した | 記録 |
+| 2026-12-15 | #402 | route-left-active | シナリオの途中で足した `page.route` を外さず、後に手順を足すと PUT の遅延が残る形だった（thermos と Opus のレビュー） | 一回限り |
 
 ## 集計できていない範囲
 
