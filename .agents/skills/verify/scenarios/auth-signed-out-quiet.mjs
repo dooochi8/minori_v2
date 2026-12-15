@@ -35,7 +35,7 @@ async function fetchSession(page) {
   }, SESSION_PATH);
 }
 
-export default async function authSignedOutQuiet({ page, step, login, logout, seed, expect }) {
+export default async function authSignedOutQuiet({ page, step, login, signedInHome, logout, seed, expect }) {
   const noise = recordNoise(page);
   const expectQuiet = (situation) => expect(noise.length === 0, `${situation}までにコンソールエラーまたは 400 以上の応答が出た: ${noise.join(" / ")}`);
   const expectSignedOut = (session, situation) => expect(session.httpStatus === 200 && session.status === "signed_out", `${situation}の get-session が 200 signed_out でない: ${JSON.stringify(session)}`);
@@ -53,7 +53,7 @@ export default async function authSignedOutQuiet({ page, step, login, logout, se
 
   const user = await seed({ verified: true, name: "静かな 検証" });
   expect(await login(user) === 200, "ログインに失敗した");
-  await page.getByText("ログイン中", { exact: true }).waitFor();
+  await signedInHome();
   const signedIn = await fetchSession(page);
   expect(signedIn.httpStatus === 200 && signedIn.status === "authenticated", `ログイン後の get-session が 200 authenticated でない: ${JSON.stringify(signedIn)}`);
   await step("ログインする → 「ログイン中」、get-session は authenticated", { screen: "login", fullPage: false });

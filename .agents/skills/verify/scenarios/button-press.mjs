@@ -37,7 +37,7 @@ async function expectNotShrunkWhen(tools, locator, name, attributes, record) {
   }
 }
 
-export default async function buttonPress({ page, step, login, account, options, expect }) {
+export default async function buttonPress({ page, step, login, signedInHome, account, options, expect }) {
   const tools = { page, expect, step };
   await page.emulateMedia({ reducedMotion: "no-preference" });
 
@@ -63,6 +63,7 @@ export default async function buttonPress({ page, step, login, account, options,
   const user = account(options.as);
   expect(user.verified, "seed-user --verified で作った利用者が必要");
   expect(await login(user) === 200, "ログインに失敗した");
+  await signedInHome();
   await page.goto("/login");
   await page.getByText("ログイン中", { exact: true }).waitFor();
   const goHome = page.getByRole("link", { name: "ホームへ進む" });

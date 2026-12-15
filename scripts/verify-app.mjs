@@ -640,6 +640,10 @@ async function runScenario(name, options) {
     await page.getByRole("button", { name: "ログイン", exact: true }).click();
     return (await response).status();
   };
+  const signedInHome = async () => {
+    await page.waitForURL((url) => url.pathname === "/");
+    await page.locator("#home-title").waitFor();
+  };
   const logout = async () => {
     await page.goto("/login");
     await page.getByRole("button", { name: "この端末からログアウト", exact: true }).click();
@@ -658,7 +662,7 @@ async function runScenario(name, options) {
     await page.getByRole("status").filter({ hasText: "確認が完了しました" }).waitFor();
     const status = await login({ email, password });
     if (status !== 200) throw new Error(`登録した利用者のログインが ${status} を返した`);
-    await page.getByText("ログイン中", { exact: true }).waitFor();
+    await signedInHome();
   };
   const account = (selector) => {
     const found = run.seeded.filter((record) => selector === undefined || selector === true || record.email === normalizeEmail(selector));
@@ -673,7 +677,7 @@ async function runScenario(name, options) {
     const joinGarden = (member, gardenOptions) => addGarden(run, member.email, gardenOptions);
     const addMember = (member, garden, role) => addMembership(run, member.email, { organizationId: garden.organizationId, name: garden.name, role });
     const grantOperator = (user) => executeD1(run, `INSERT INTO platform_operators (user_id, created_at_ms) SELECT id, ${Date.now()} FROM user WHERE email = ${sqlString(user.email)};`);
-    await scenario.default({ page, context, run, step, login, logout, registerVerified, account, outbox, seed, joinGarden, addMember, grantOperator, options, expect: assertion });
+    await scenario.default({ page, context, run, step, login, signedInHome, logout, registerVerified, account, outbox, seed, joinGarden, addMember, grantOperator, options, expect: assertion });
   } catch (error) {
     result.status = "failed";
     result.error = error.stack ?? String(error);

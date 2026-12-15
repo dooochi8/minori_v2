@@ -30,12 +30,12 @@ const APPS = [
   },
 ];
 
-export default async function aiImageGenerate({ page, run, step, login, account, options, expect }) {
+export default async function aiImageGenerate({ page, run, step, login, signedInHome, account, options, expect }) {
   expect(run.aiAvailable === true, "`launch --synthetic`、または nurie・illust を合成Providerで公開した `launch --ai-env` の run が必要");
   const user = account(options.as);
   expect(user.verified && user.garden, "seed-user --verified --garden <園名> で作った利用者が必要");
   expect(await login(user) === 200, "ログインに失敗した");
-  await page.getByText("ログイン中", { exact: true }).waitFor();
+  await signedInHome();
 
   const image = page.getByRole("region", { name: /の生成結果$/u });
   const acceptance = (path) => page.waitForResponse((response) => new URL(response.url()).pathname.endsWith(path) && response.request().method() === "POST");

@@ -54,10 +54,10 @@ async function answerAllUnavailable(route) {
   await route.fulfill({ response, json: features.map((feature) => ({ ...feature, available: false })) });
 }
 
-export default async function homeCompactGarden({ page, step, login, seed, expect }) {
+export default async function homeCompactGarden({ page, step, login, signedInHome, seed, expect }) {
   const user = await seed({ verified: true, garden: GARDEN, role: "owner" });
   expect(await login(user) === 200, "園が1つの利用者のログインに失敗した");
-  await page.getByText("ログイン中", { exact: true }).waitFor();
+  await signedInHome();
 
   for (const featureCase of FEATURE_CASES) {
     if (featureCase.allUnavailable) await page.route(FEATURES_ROUTE, answerAllUnavailable);

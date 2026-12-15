@@ -1,13 +1,13 @@
 export const feature = "home-shell";
 export const screens = ["home", "image-prep", "settings"];
 
-export default async function homeSignedIn({ page, step, login, account, options, expect }) {
+export default async function homeSignedIn({ page, step, login, signedInHome, account, options, expect }) {
   const user = account(options.as);
   expect(user.verified, "seed-user --verified で作った利用者が必要");
   const status = await login(user);
   expect(status === 200, `ログインAPIは200を返すはず: ${status}`);
-  await page.getByText("ログイン中", { exact: true }).waitFor();
-  await step("login › ボタン「ログイン」→ ログイン済みを表示", { screen: "login" });
+  await signedInHome();
+  await step("login › ボタン「ログイン」→ home へ自動で移る", { screen: "home" });
 
   await page.getByRole("link", { name: "minori", exact: true }).first().click();
   await page.waitForURL((url) => url.pathname === "/");

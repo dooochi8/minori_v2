@@ -7,6 +7,7 @@ import {
   type AuthenticatedSessionResponse,
 } from "@minori/contracts";
 import { useRef, useState, type FormEvent } from "react";
+import { useNavigate } from "react-router";
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import { resetSharedSessionActivityTracker, restoreSession } from "../app-shell-model";
 import { SignOutButton } from "../app-shell";
@@ -30,7 +31,7 @@ type AuthState =
   | { kind: "two_factor"; ticket: OfflineDraftLifecycleTicket }
   | { kind: "cleanup_failed"; message: string }
   | { kind: "error"; message: string }
-  | { kind: "consent_required" }
+  | { kind: "consent_required"; afterSignIn: boolean }
   | {
       kind: "authenticated";
       session: AuthenticatedSessionResponse;
@@ -59,7 +60,12 @@ async function readOptionalErrorBody(response: Response): Promise<unknown> {
   }
 }
 
+const HOME_PATH = "/";
+
+type AuthenticatedLanding = "show_session" | "go_home";
+
 export default function Login() {
+  const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [reauthPassword, setReauthPassword] = useState("");
@@ -146,7 +152,11 @@ export default function Login() {
     return true;
   }
 
-  async function restoreAuth(operation: number, signal: AbortSignal): Promise<void> {
+  async function restoreAuth(
+    operation: number,
+    signal: AbortSignal,
+    landing: AuthenticatedLanding,
+  ): Promise<void> {
     try {
       const ticket = await captureRequestTicket(operation);
       if (ticket === null || signal.aborted) return;
@@ -157,10 +167,12 @@ export default function Login() {
           await clearLocalDrafts(operation, undefined, undefined, ticket);
           return;
         case "authenticated":
-          await activateSession(restored.session, operation, ticket);
+          if (await activateSession(restored.session, operation, ticket) && landing === "go_home") {
+            goHome();
+          }
           return;
         case "consent_required":
-          setAuthState(restored);
+          setAuthState({ kind: "consent_required", afterSignIn: landing === "go_home" });
           return;
         default:
           setAuthState({ kind: "error", message: "ログイン状態を確認できませんでした。再度お試しください。" });
@@ -177,20 +189,24 @@ export default function Login() {
     }
   }
 
-  function retrySessionRestore() {
+  function goHome(): void {
+    navigate(HOME_PATH, { replace: true });
+  }
+
+  function retrySessionRestore(landing: AuthenticatedLanding = "show_session") {
     const operation = beginOperation();
     restoreControllerRef.current?.abort();
     const controller = new AbortController();
     restoreControllerRef.current = controller;
     setAuthState({ kind: "restoring" });
-    void restoreAuth(operation, controller.signal);
+    void restoreAuth(operation, controller.signal, landing);
   }
 
   useKeyedSubscription("restore-session", (signal) => {
     const controller = new AbortController();
     const operation = beginOperation();
     restoreControllerRef.current = controller;
-    void restoreAuth(operation, controller.signal);
+    void restoreAuth(operation, controller.signal, "show_session");
     signal.addEventListener("abort", () => {
       controller.abort();
       operationRef.current += 1;
@@ -243,7 +259,7 @@ export default function Login() {
     if (!isCurrentOperation(operation)) return;
     if (restored.kind === "consent_required") {
       setPassword("");
-      setAuthState(restored);
+      setAuthState({ kind: "consent_required", afterSignIn: true });
       return;
     }
     if (restored.kind !== "authenticated") {
@@ -252,6 +268,7 @@ export default function Login() {
     }
     if (!(await activateSession(restored.session, operation, ticket))) return;
     setPassword("");
+    goHome();
   }
 
   async function completeTwoFactor(ticket: OfflineDraftLifecycleTicket): Promise<void> {
@@ -358,9 +375,10 @@ export default function Login() {
   }
 
   if (authState.kind === "consent_required") {
+    const landing: AuthenticatedLanding = authState.afterSignIn ? "go_home" : "show_session";
     return (
       <ConsentGate
-        onRecorded={retrySessionRestore}
+        onRecorded={() => retrySessionRestore(landing)}
         signOut={<SignOutButton onSignedOut={(message, ticket) => clearLocalDrafts(beginOperation(), message, undefined, ticket)} />}
       />
     );

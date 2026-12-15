@@ -68,7 +68,7 @@ async function measure(page, label) {
   return problems;
 }
 
-export default async function headingLineBreak({ page, step, login, account, options, expect }) {
+export default async function headingLineBreak({ page, step, login, signedInHome, account, options, expect }) {
   const map = JSON.parse(await readFile(path.join(process.cwd(), "docs/harness/feature-map.json"), "utf8"));
   const user = account(options.as);
   expect(user.verified && user.garden, "seed-user --verified --garden <園名> で作った利用者が必要");
@@ -92,7 +92,7 @@ export default async function headingLineBreak({ page, step, login, account, opt
 
   await page.setViewportSize({ width: 1280, height: 900 });
   expect(await login(user) === 200, "ログインに失敗した");
-  await page.getByText("ログイン中", { exact: true }).waitFor();
+  await signedInHome();
 
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: 900 });
