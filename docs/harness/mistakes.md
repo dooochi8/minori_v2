@@ -148,6 +148,8 @@
 | 2026-12-15 | #405 | rename-drops-old-path | 変更ファイルを `--name-status` で読むとき改名の新しいパスだけを残し、元のシナリオや画面の影響を落とした（Opus の再レビュー） | 記録 |
 | 2026-12-15 | #405 | silent-none-fallback | client が使うパッケージの変更でどの画面にも届かないとき、一括にも API にも当たらず「画面に出る変更がない」になった（Opus の再レビュー） | 記録 |
 | 2026-12-15 | #405 | unmatched-fence-close | 条件の読み取りがコードブロックの区切りを種類と長さで照合せず、4つの ` の中の3つの ` で外に出たと扱った（Codex のレビュー）。修正前に失敗・修正後に通過を確認 | 記録 |
+| 2026-12-15 | #407 | duplicate-is-record | packages/features の IndexedDB 下書きストアが contracts の isRecord を使わず、同じ判定の isRecord を独自に定義していた（samwise の指摘、本人依頼）。既存の補助関数を写して持つ点で #385 の duplicated-ast-helpers と同じ型 | ルール化 #407 |
+| 2026-12-15 | #407 | raw-use-blocker | mail-compose/navigation-guard.tsx が compose-leave-guard を通さず useBlocker を直接 import していた（samwise の指摘、本人依頼）。ほかの画面で増えないようにしたが、このファイルは園の切り替え中に通す遷移と処理中の園選択の扱いが compose と違うため allow に残した | ルール化 #407 |
 
 ## 集計できていない範囲
 

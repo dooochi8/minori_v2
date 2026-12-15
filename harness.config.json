@@ -259,6 +259,85 @@
       }
     },
     {
+      "id": "duplicate-is-record",
+      "pattern": "\\b(?:function(?:\\s*\\*\\s*|\\s+)|(?:const|let|var)\\s+)isRecord\\b|,\\s*isRecord\\s*(?::[^=,]*)?=(?![=>])|\\bas\\s+isRecord\\b|^\\s*(?:(?:static|async|public|private|protected|export)\\s+)*isRecord\\s*(?:<[^>]*>)?\\([^)]*\\)\\s*(?::[^{;]*)?\\{|(?:^|[{,])\\s*isRecord\\s*:\\s*(?:async\\s+)?(?:function\\b|\\(|[\\w$]+\\s*=>)",
+      "scope": "repository",
+      "include": [
+        "**/*.ts",
+        "**/*.tsx",
+        "**/*.mts",
+        "**/*.cts",
+        "**/*.js",
+        "**/*.jsx",
+        "**/*.mjs",
+        "**/*.cjs"
+      ],
+      "allow": [
+        "packages/contracts/src/record.ts",
+        ".agents/**"
+      ],
+      "message": "isRecord を定義し直さない。packages/contracts/src/record.ts の isRecord を使う。apps・packages のコードは import { isRecord } from \"@minori/contracts\" で読み、contracts に依存していないパッケージは package.json の dependencies に \"@minori/contracts\": \"workspace:*\" を、tsconfig.json の references に contracts を足す。build の前に動く scripts/ と tests/ の .mjs は、tests/app-shell-state.test.mjs と同じく ../packages/contracts/src/record.ts を相対パスで import する（Node 24 が型を取り除いて読む）。同じ判定（object で null でも配列でもない）に別の名前を付けて定義し直すのも同じ誤り。別の名前にするのは、配列も通す・prototype まで確かめるなど判定そのものが違うときだけ。見る形は function・function*・const・let・var の直後の isRecord、カンマ区切りの宣言、as isRecord の別名、isRecord(…) { のメソッド、isRecord: に関数を置くプロパティ。照合は1行ごとで、Git に入る・入りうるコードのファイル（.ts・.tsx・.js・.mjs など）すべてを見る。行をまたぐ書き方と文字列・コメントの中は区別しない。.agents/ のスキル付属スクリプトは対象外。",
+      "examples": {
+        "bad": [
+          "function isRecord(value: unknown): value is Record<string, unknown> {",
+          "export function isRecord(value) {",
+          "const isRecord = (value: unknown): value is Record<string, unknown> =>",
+          "export const isRecord = (v: unknown) => typeof v === \"object\";",
+          "let isRecord = guard;",
+          "function* isRecord() {}",
+          "let ready = true, isRecord = guard;",
+          "import { isPlainObject as isRecord } from \"./guards.js\";",
+          "  static isRecord(value: unknown): value is Record<string, unknown> {",
+          "  isRecord(value: unknown) {",
+          "const guards = { isRecord: (value: unknown) => value !== null };",
+          "  isRecord: function (value) {"
+        ],
+        "good": [
+          "import { isRecord } from \"@minori/contracts\";",
+          "if (!isRecord(value) || typeof value.expiresAtMs !== \"number\") return false;",
+          "export { isRecord } from \"./record.js\";",
+          "function isRecordLike(value: unknown): value is object {",
+          "const isRecordList = values.every(isRecord);",
+          "    isRecord(value) &&",
+          "if (isRecord(value)) {",
+          "const ok = check(a, isRecord);",
+          "  isRecord(value: unknown): value is Record<string, unknown>;",
+          "const { isRecord } = contracts;",
+          "if (a === b, isRecord == null) return;"
+        ]
+      }
+    },
+    {
+      "id": "raw-use-blocker",
+      "pattern": "(?<![\\w$])(?:unstable_)?use(?:Blocker|Prompt)\\b",
+      "include": [
+        "apps/client/app/**/*.ts",
+        "apps/client/app/**/*.tsx"
+      ],
+      "allow": [
+        "apps/client/app/compose-leave-guard.tsx",
+        "apps/client/app/mail-compose/navigation-guard.tsx"
+      ],
+      "message": "画面で react-router の useBlocker・unstable_usePrompt を直接使って離脱ガードを作らない。入力のある作成画面は apps/client/app/compose-leave-guard.tsx の useComposeLeaveGuard と ComposeLeaveDialog を使う（園の切り替えの確認、beforeunload、ダイアログの文言がそろう）。画面ごとの止める条件は、まず discardsInput・isLocked・canLeave に関数で渡す（例：youroku-compose/navigation-guard.ts）。それで表せないときだけ useComposeLeaveGuard の引数を足し、新しい useBlocker は書かない。メール作成の mail-compose/navigation-guard.tsx は例外として許可している。園の切り替え中に通す遷移を結果を消す遷移だけに限る点と、処理中は園の選択そのものを無視する点が useComposeLeaveGuard と違うため。照合は1行ごとで、文字列・コメントの中は区別しない。",
+      "examples": {
+        "bad": [
+          "import { useBlocker } from \"react-router\";",
+          "import { useBlocker, type BlockerFunction } from \"react-router\";",
+          "const blocker = useBlocker(shouldBlock);",
+          "import { unstable_useBlocker as useLeaveBlocker } from \"react-router\";",
+          "const blocker = Router.useBlocker(shouldBlock);",
+          "import { unstable_usePrompt } from \"react-router\";"
+        ],
+        "good": [
+          "const guard = useComposeLeaveGuard({ hasInput, selectedGardenId, onSelectGarden, discardsInput });",
+          "const navigation = useMailNavigationGuard({ hasUnsavedWork, selectedGardenId, onSelectGarden });",
+          "import { useNavigate, type BlockerFunction } from \"react-router\";",
+          "const blocker = useBlockerState();",
+          "const prompt = usePromptCopy(kind);"
+        ]
+      }
+    },
+    {
       "id": "explicit-any",
       "pattern": "(:\\s*any\\b|\\bas\\s+any\\b|<\\s*any\\b|\\bany\\s*\\[\\]|[|&,=]\\s*any\\b(?!\\s*[:=(]))",
       "include": [
@@ -630,6 +709,8 @@
   "mistakeKeyAliases": {
     "docs-claims-unverified-behavior": "docs-contradicts-check は検査スクリプトと自分の説明文の食い違い（HIRANO-681 でルール化済み）。こちらは検証手順の文書が、drive シナリオで確かめていない画面の振る舞いを確かめたと書く誤りで、直す場所も検査も別",
     "copy-assumes-context": "copy-change-missed-references は文言を変えたときに旧文言の参照を検索から漏らす誤り。こちらは文言が成り立たない状態でも同じ文言を出す誤りで、原因も機械化の方法も別",
-    "checker-scope-includes-records": "checker-skips-unparsed-lines は検査が読むべき行を読み飛ばす誤り。こちらは旧文言を残すことが目的の記録まで検査の対象に含める誤りで、範囲のずれる向きが逆"
+    "checker-scope-includes-records": "checker-skips-unparsed-lines は検査が読むべき行を読み飛ばす誤り。こちらは旧文言を残すことが目的の記録まで検査の対象に含める誤りで、範囲のずれる向きが逆",
+    "duplicate-is-record": "duplicate-state-shape は同じ状態の形を複数の型や値で持つ誤り。こちらは contracts の isRecord を import せずに同じ判定関数を定義し直す誤り。既存の補助関数を写して持つ点で duplicated-ast-helpers（#385）と同じ型の誤りで、ルールにしたのでキーはルール ID にそろえた",
+    "raw-use-blocker": "raw-timer はタイマーでタイミングを合わせる誤り。こちらは react-router の useBlocker を画面で直接使い、離脱ガードを compose-leave-guard の外で作り直す誤りで、照合する API も直す先も別"
   }
 }
