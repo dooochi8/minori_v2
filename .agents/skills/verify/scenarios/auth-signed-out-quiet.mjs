@@ -30,7 +30,7 @@ async function openAndReadSession(page, path, checksSession) {
 
 async function fetchSession(page) {
   return page.evaluate(async (sessionPath) => {
-    const response = await fetch(sessionPath);
+    const response = await fetch(sessionPath, { credentials: "same-origin", cache: "no-store" });
     return { httpStatus: response.status, status: (await response.json()).status ?? null };
   }, SESSION_PATH);
 }

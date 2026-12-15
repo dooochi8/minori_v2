@@ -3,6 +3,7 @@ import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import ts from "typescript";
+import { calleeName, isFunctionLike, returnedExpressions, singleFileChecker, walk } from "./typescript-ast.mjs";
 
 export const allowlistPath = "tests/source-assertions.allowlist.json";
 
@@ -34,21 +35,6 @@ const passThroughExpressions = [
   ts.isPropertyAccessExpression,
   ts.isElementAccessExpression,
 ];
-
-function calleeName(expression) {
-  if (ts.isIdentifier(expression)) return expression.text;
-  if (ts.isPropertyAccessExpression(expression)) return expression.name.text;
-  return null;
-}
-
-function walk(node, visit) {
-  visit(node);
-  ts.forEachChild(node, (child) => walk(child, visit));
-}
-
-function isFunctionLike(node) {
-  return ts.isArrowFunction(node) || ts.isFunctionExpression(node) || ts.isFunctionDeclaration(node);
-}
 
 function bindingIdentifiers(name) {
   if (ts.isIdentifier(name)) return [name];
@@ -127,18 +113,6 @@ function isReaderCall(node, context) {
     : ts.isPropertyAccessExpression(expression) && ts.isIdentifier(expression.expression)
       && (context.namespaceReaders.get(symbolOf(context.checker, expression.expression))?.has(expression.name.text) ?? false);
   return isReader && !stylesheetPath.test(stripRelativeSegments(joinHints([...node.arguments], context)));
-}
-
-function returnedExpressions(fn) {
-  if (!fn.body) return [];
-  if (!ts.isBlock(fn.body)) return [fn.body];
-  const returned = [];
-  const visit = (node) => {
-    if (ts.isReturnStatement(node) && node.expression) returned.push(node.expression);
-    if (!isFunctionLike(node)) ts.forEachChild(node, visit);
-  };
-  ts.forEachChild(fn.body, visit);
-  return returned;
 }
 
 function declaredInside(symbol, fn) {
@@ -355,22 +329,6 @@ function addRequiredAsserts(context) {
       context.assertNames.set(symbolOf(context.checker, element.name), imported === "strict" || imported === "default" ? null : imported);
     }
   });
-}
-
-function singleFileChecker(sourceFile) {
-  const fileName = sourceFile.fileName;
-  const host = {
-    fileExists: (name) => name === fileName,
-    getCanonicalFileName: (name) => name,
-    getCurrentDirectory: () => "",
-    getDefaultLibFileName: () => "lib.d.ts",
-    getNewLine: () => "\n",
-    getSourceFile: (name) => (name === fileName ? sourceFile : undefined),
-    readFile: () => undefined,
-    useCaseSensitiveFileNames: () => true,
-    writeFile: () => undefined,
-  };
-  return ts.createProgram({ rootNames: [fileName], options: { allowJs: true, noLib: true, noResolve: true, types: [] }, host }).getTypeChecker();
 }
 
 function analyze(text, fileName, resolveExportedReaders) {

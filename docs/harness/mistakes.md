@@ -71,7 +71,11 @@
 | 2026-12-14 | #383 | overstated-rule-state | 台帳の行に文言があるかを見るだけの検査を「ルール化」とし、空振りの試験そのものを防いでいないのに状態を書き換えた（thermos と Opus のレビュー） | 記録 |
 | 2026-12-14 | #383 | order-dependent-check | 記載必須を最初のルール化の行より後の位置で決めたため、同じ日付の行をその上に差し込むとすり抜けた（Opus のレビュー） | 記録 |
 | 2026-12-14 | #383 | unvalidated-config-shape | harness.config.json の mistakeKeyAliases の形を確かめず、配列や数値でも分かりにくいエラーになった（thermos のレビュー） | 記録 |
-| 2026-12-15 | HIRANO-649 | navigated-response-body | drive シナリオが waitForResponse・page.on("response") で受けた応答の本文を読み、画面遷移のあとにタイミング次第で落ちた（HIRANO-565 と HIRANO-589 の CI、HIRANO-537 の観測） | ルール化 HIRANO-649 |
+| 2026-12-15 | HIRANO-649 | navigated-response-body | drive シナリオが waitForResponse・page.on("response") で受けた応答の本文を読み、画面遷移のあとにタイミング次第で落ちた（HIRANO-565 と HIRANO-589 の CI、HIRANO-537 の観測）。その後 HIRANO-658 と HIRANO-680 で main に再び入った | ルール化 HIRANO-649 |
+| 2026-12-15 | #385 | guard-misses-equivalent-forms | 応答本文の検査が、Promise.all の分割代入、then・catch、名前で渡した受け手、応答を補助関数へ渡す形、request.response() を追わなかった（thermos と Opus のレビュー） | 文章のみ: 構文木での値の追跡は近似で、書き方を網羅する機械化はできない。追う形と追わない形を docs/verification.md に書いた |
+| 2026-12-15 | #385 | vacuous-test | 応答本文の検査の分岐（?? と論理和の演算子、once・addListener、後からの代入、不動点の繰り返し、waitForEvent の述語）を消しても試験が通った（thermos のレビュー）。分岐ごとに悪例・良例を足し、各分岐を1つずつ消すと試験が落ちることを変異で確かめた。修正前に失敗・修正後に通過を確認 | 文章のみ: 分岐を消して落ちるかは変異を実行しないと分からず、静的な検査にできない。検査を足す PR では分岐ごとの変異を回して結果を PR に書く |
+| 2026-12-15 | #385 | overstated-rule-state | 見逃す書き方が残るのに、文書で「止める」、台帳で「ルール化」と書いた（thermos のレビュー） | 文章のみ: 検査の網羅度は機械で判定できない。検査が見る形と見ない形を文書に書いてから状態を書く |
+| 2026-12-15 | #385 | duplicated-ast-helpers | 新しい検査が scripts/source-assertions.mjs と同じ構文木の補助関数（単一ファイルのチェッカー、walk など）を写して持った（thermos のレビュー） | 記録 |
 
 ## 集計できていない範囲
 
