@@ -85,6 +85,8 @@ description: 変更後に実際に動かして確認したいときに使う完�
 2. [検証レシピ](features/README.md)から変更した機能を選び、そのレシピの入口をすべて操作する。画面とUI要素は[機能マップ](../../../docs/harness/feature-map.md)の語彙で指す。
 3. 証跡（`summary.md`、スクリーンショット、アクセシビリティツリー）を報告とPRに使う。PR本文の「検証成果物」は `pnpm drive report` で生成する（[手順](references/runtime.md#report)）。最後に cleanup する。
 
+PR やコミットが Linear イシューの受け入れ条件を満たすかを判定するときは、[受け入れ判定](references/acceptance.md)の既定（対象コミット、受け入れ条件、テスト用データ、見る範囲）に従い、`node scripts/acceptance-plan.mjs` で回すシナリオを決める。
+
 画面やルートを追加・削除したら `node scripts/feature-map.mjs --write` で機能マップを更新し、担当する検証レシピの `screens` に加える。
 
 ECCのverification-loopを既存の完了ゲートへ統合した。出典は [UPSTREAM.md](UPSTREAM.md)、利用条件は [LICENSE](LICENSE) を参照。
