@@ -76,6 +76,7 @@ test("詳細projectionはGET Runのsnake_caseを読み、結果はsucceededか�
   const wire = {
     run_id: "run-1",
     organization_id: "garden-a",
+    user_id: "user-a",
     feature_id: "mail",
     status: "succeeded",
     settlement_status: "settled",
@@ -109,7 +110,25 @@ test("詳細projectionはGET Runのsnake_caseを読み、結果はsucceededか�
   assert.equal(parseAiRunResponse({ ...wire, settlement_status: "not_started" }, "run-1", "garden-a", "user-a"), null);
   assert.equal(parseAiRunResponse({ ...wire, result: { reference: "artifact-1", content: "x".repeat(256 * 1024 + 1) } }, "run-1", "garden-a", "user-a"), null);
   assert.equal(parseAiRunResponse({ ...wire, result: { reference: "artifact-1", content: "<script>alert(1)</script>" } }, "run-1", "garden-a", "user-a").result.content, "<script>alert(1)</script>");
-  assert.equal("user_id" in parseAiRunResponse(wire, "run-1", "garden-a", "user-a"), false);
+});
+
+test("詳細projectionは応答のuser_idを今の本人と照合し、自分で本人を補わない", () => {
+  const wire = {
+    run_id: "run-1",
+    organization_id: "garden-a",
+    user_id: "user-a",
+    feature_id: "illust",
+    status: "queued",
+    settlement_status: "not_started",
+    outcome: null,
+    result: null,
+  };
+  assert.equal(parseAiRunResponse(wire, "run-1", "garden-a", "user-a").userId, "user-a");
+  assert.deepEqual(parseAiRunResponse({ ...wire, user_id: "user-b" }, "run-1", "garden-a", "user-a"), { kind: "identity_mismatch" });
+  const { user_id: _omitted, ...withoutUser } = wire;
+  for (const broken of [withoutUser, { ...wire, user_id: null }, { ...wire, user_id: "" }, { ...wire, user_id: 1 }]) {
+    assert.equal(parseAiRunResponse(broken, "run-1", "garden-a", "user-a"), null, JSON.stringify(broken));
+  }
 });
 
 test("履歴・詳細fetchはsame-origin credentialsとserver identityを使う", async () => {
@@ -120,7 +139,7 @@ test("履歴・詳細fetchはsame-origin credentialsとserver identityを使う"
       return new Response(JSON.stringify({ organizationId: "garden-a", userId: "user-a", items: [], nextCursor: null }), { status: 200 });
     }
     return new Response(JSON.stringify({
-      run_id: "run-1", organization_id: "garden-a", feature_id: "mail",
+      run_id: "run-1", organization_id: "garden-a", user_id: "user-a", feature_id: "mail",
       status: "failed", settlement_status: "not_started", outcome: { kind: "completed", code: null }, result: null,
       updated_at: updatedAt, input: null,
     }), { status: 200 });
@@ -142,7 +161,7 @@ test("履歴・詳細fetchはsame-origin credentialsとserver identityを使う"
     String(input).includes("/ai-runs?")
       ? { organizationId: "garden-a", userId: "user-b", items: [], nextCursor: null }
       : {
-          run_id: "run-1", organization_id: "garden-b", feature_id: "mail",
+          run_id: "run-1", organization_id: "garden-a", user_id: "user-b", feature_id: "mail",
           status: "failed", settlement_status: "not_started", outcome: null, result: null,
         },
   ), { status: 200 });
