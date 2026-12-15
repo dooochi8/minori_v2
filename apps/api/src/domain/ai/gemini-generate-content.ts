@@ -1,3 +1,5 @@
+import { isRecord } from "@minori/contracts";
+
 import { scheduleAfter, type CancelScheduled } from "../../platform/scheduler.js";
 
 import {
@@ -43,10 +45,6 @@ const NON_TEXT_PART_KEYS = ["fileData", "functionCall", "functionResponse", "exe
 
 export function unknownResult(errorCode: ProviderAcceptanceUnknownCode): ProviderResult {
   return { kind: "acceptance_unknown", errorCode };
-}
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 export function hasNonTextPayload(part: Record<string, unknown>): boolean {
