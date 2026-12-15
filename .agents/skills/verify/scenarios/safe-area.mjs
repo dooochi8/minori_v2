@@ -1,3 +1,5 @@
+import { settleMotion } from "./support/motion.mjs";
+
 export const feature = "screens";
 export const screens = ["login", "register", "verify-email", "legal", "home", "settings", "mail"];
 
@@ -98,6 +100,7 @@ async function checkScreen(page, device, target, { step, expectNoProblems }) {
   await page.getByRole("heading", { level: 1 }).first().waitFor();
   await page.waitForLoadState("networkidle");
   await page.evaluate(() => document.fonts.ready);
+  await settleMotion(page);
   const intrusions = [...insetIntrusions(await contentBoxes(page), device).map((intrusion) => describeIntrusion(intrusion, device)), ...await skipLinkProblems(page, device)];
   const { top, right, bottom, left } = device.insets;
   expectNoProblems(`セーフエリアへの重なり: ${device.name} ${target.path}`, intrusions);
@@ -110,6 +113,7 @@ async function checkLeaveDialog(page, device, { step, expectNoProblems }) {
   await page.getByRole("navigation").filter({ visible: true }).getByRole("link", { name: "ホーム", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "入力内容を破棄しますか？" });
   await dialog.waitFor();
+  await settleMotion(page);
   const box = await dialog.evaluate((element) => {
     const rect = element.getBoundingClientRect();
     return { label: "dialog「入力内容を破棄しますか？」", top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right, width: rect.width, height: rect.height, pinned: true };

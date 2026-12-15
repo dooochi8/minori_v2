@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { cssRules, splitTopLevel } from "./helpers/css-rules.mjs";
+import { cssRules, declarations } from "./helpers/css-rules.mjs";
 
 const store = await import("../apps/client/dist/types/app/launch-intro/launch-intro-store.js");
 const physics = await import("../apps/client/dist/types/app/launch-intro/swipe-physics.js");
@@ -130,11 +130,6 @@ test("飛ぶ時間は離した速さから決め、短すぎず長すぎない�
   assert.equal(model.flyDurationMs(600, 100), model.FLY_MIN_MS);
   assert.equal(model.flyDurationMs(5000, 0.6), model.FLY_MAX_MS);
   assert.equal(model.flyDurationMs(300, 0), Math.round(300 / model.FLY_DEFAULT_VELOCITY));
-});
-
-const declarations = (body) => splitTopLevel(body, /;/u).map((line) => {
-  const index = line.indexOf(":");
-  return [line.slice(0, index).trim(), line.slice(index + 1).trim()];
 });
 
 test("演出の動きは transform と opacity だけで作る", () => {

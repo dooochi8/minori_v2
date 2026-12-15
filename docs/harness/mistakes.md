@@ -138,6 +138,10 @@
 | 2026-12-15 | HIRANO-702 | unconstrained-option-type | postAuth の body を object にし、endpoint と送る中身の組を型で縛らなかった（thermos と Opus のレビュー）。endpoint ごとの body の型の表で引くようにした | 文章のみ: 引数どうしの型の対応が要るかは API ごとの判断で、lint では見分けられない |
 | 2026-12-15 | HIRANO-702 | misleading-name | getSameOriginFile が任意の URL を受け、名前の「同一オリジン」を保証していなかった（thermos と Opus のレビュー）。引数を / で始まるパスの型にした | 一回限り |
 | 2026-12-15 | HIRANO-702 | rule-message-misdirects | raw-fetch の message が新しい通信を platform/api-client.ts に足すよう誘導し、各機能の model に request を注入する既存の形と食い違った（thermos のレビュー）。model に置く形を先に書き、postAuth の対象を列挙した | 一回限り |
+| 2026-12-15 | #408 | motion-replays-on-reorder | key 付きの一覧の行に入りの CSS animation を付けたため、ピン留めで並べ替えると React が動かした行の動きが最初からやり直された（thermos と Opus のレビュー）。動きを一覧の ul へ移し、ピン留め後に動きが走らないことを drive で確かめた | 記録 |
+| 2026-12-15 | #408 | unsupported-selector-in-list | reduced-motion の上書きのセレクタの並びに dialog:modal を混ぜたため、:modal を解釈できない古い WebKit では上書き全体が捨てられる（Opus のレビュー）。dialog[open] にした | 記録 |
+| 2026-12-15 | #408 | vacuous-test | motion.css の試験が reduced-motion の上書きの有無だけを見て、上書きが元の規則より前にあって効かない場合も通った（thermos のレビュー）。規則の順序を比べる形にし、上書きを前へ移した CSS で修正前に失敗・修正後に通過を確認 | 文章のみ: 規則が実際に勝つかはカスケードを解かないと分からず、汎用の静的検査にしにくい。動きの CSS は motion-css の試験で順序まで確かめ、drive の motion-entrance で computed style を見る |
+| 2026-12-15 | #408 | measure-during-animation | 入りの動きを足したのに、位置を測る drive シナリオ（safe-area の確認ダイアログ、ai-draft-editor-layout の下書き欄）が動きの途中の矩形を測りうる状態だった（thermos のレビュー）。測る前に support/motion.mjs の settleMotion で有限の動きの終わりを待つ | 記録 |
 
 ## 集計できていない範囲
 

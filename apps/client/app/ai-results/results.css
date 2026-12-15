@@ -86,6 +86,7 @@
   display: grid;
   gap: 0.7rem;
   list-style: none;
+  animation: motion-rise var(--motion-base) var(--ease-out) backwards;
 }
 
 .ai-results-history__item {
@@ -374,6 +375,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .ai-results-history { animation-name: motion-fade; }
   .ai-results-history__item,
   .ai-results-more { transition-duration: 0.01ms; }
 }

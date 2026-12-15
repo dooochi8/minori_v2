@@ -1,3 +1,5 @@
+import { settleMotion } from "./support/motion.mjs";
+
 export const feature = "ai-compose";
 export const screens = ["mail", "seisaku", "youroku"];
 
@@ -67,6 +69,7 @@ function gapBetween(a, b) {
 
 async function layoutProblems(name, entry, editor, card) {
   const problems = [];
+  await settleMotion(editor.page());
   const [editorBox, cardBox] = await Promise.all([frame(editor), frame(card)]);
   if (Math.abs(editorBox.left - cardBox.left) > 1 || Math.abs(editorBox.right - cardBox.right) > 1) {
     problems.push(`${name}: 下書きカードの左右（${Math.round(editorBox.left)}〜${Math.round(editorBox.right)}px）が「${entry.card}」（${Math.round(cardBox.left)}〜${Math.round(cardBox.right)}px）と揃わない`);

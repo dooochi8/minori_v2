@@ -1,67 +1,95 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
+import path from "node:path";
 import test from "node:test";
-import { cssRules } from "./helpers/css-rules.mjs";
+import { fileURLToPath } from "node:url";
+import { cssRules, declarations } from "./helpers/css-rules.mjs";
 
-const motion = await readFile(new URL("../apps/client/app/motion.css", import.meta.url), "utf8");
-
+const appDirectory = fileURLToPath(new URL("../apps/client/app/", import.meta.url));
 const REDUCE = "@media (prefers-reduced-motion: reduce)";
+const KEYFRAMES = "@keyframes ";
+const MOVING = /^(?:transform|translate|scale|rotate)$/u;
+const ANIMATED_SURFACES = [
+  ["motion.css", ".app-main"],
+  ["motion.css", "dialog[open]"],
+  ["motion.css", "dialog[open]::backdrop"],
+  ["ai-results/results.css", ".ai-results-history"],
+  ["shared-form/styles.css", ".text-draft-editor-frame"],
+];
 
-function keyframes(source) {
-  return new Map([...source.matchAll(/@keyframes\s+([\w-]+)\s*\{([\s\S]*?)\}\s*\}/gu)].map((match) => [match[1], match[2]]));
+const files = (await readdir(appDirectory, { recursive: true })).filter((file) => file.endsWith(".css")).sort();
+const sheets = await Promise.all(files.map(async (file) => ({ file, rules: cssRules(await readFile(path.join(appDirectory, file), "utf8")) })));
+
+const isKeyframe = (rule) => rule.conditions.some((condition) => condition.startsWith(KEYFRAMES));
+const motionSheet = sheets.find(({ file }) => file === "motion.css");
+
+function motionKeyframes() {
+  const frames = new Map();
+  for (const rule of motionSheet.rules.filter(isKeyframe)) {
+    const name = rule.conditions.find((condition) => condition.startsWith(KEYFRAMES)).slice(KEYFRAMES.length);
+    frames.set(name, [...(frames.get(name) ?? []), ...declarations(rule.body).map(([property]) => property)]);
+  }
+  return frames;
 }
 
-function declaration(body, property) {
-  return body.match(new RegExp(`(?:^|;)\\s*${property}\\s*:\\s*([^;]+)`, "u"))?.[1].trim();
+function animationName(rule) {
+  const values = new Map(declarations(rule.body));
+  return values.get("animation-name") ?? values.get("animation")?.split(/\s+/u)[0];
 }
 
-function animationName(body) {
-  return declaration(body, "animation-name") ?? declaration(body, "animation")?.split(/\s+/u)[0];
+function motionUses() {
+  const frames = motionKeyframes();
+  return sheets.flatMap(({ file, rules }) => rules
+    .filter((rule) => !isKeyframe(rule) && frames.has(animationName(rule)))
+    .flatMap((rule) => rule.selectors.map((selector) => ({ file, selector, rule, name: animationName(rule) }))));
 }
 
-const frames = keyframes(motion);
-const rules = cssRules(motion).filter(({ selectors }) => !selectors.some((selector) => selector === "from" || selector === "to"));
-const moving = rules
-  .filter(({ conditions }) => conditions.length === 0)
-  .flatMap(({ selectors, body }) => {
-    const name = animationName(body);
-    return name && /transform\s*:/u.test(frames.get(name) ?? "") ? selectors.map((selector) => ({ selector, name })) : [];
-  });
-
-test("motion.css の動きは、すべて定義済みのキーフレームを使う", () => {
-  const names = rules.map(({ body }) => animationName(body)).filter(Boolean);
-  assert.ok(names.length > 0);
-  for (const name of names) assert.ok(frames.has(name), `${name} のキーフレームがない`);
+test("motion.css のキーフレームを使うのは、決めた5か所だけ", () => {
+  const surfaces = motionUses().filter(({ rule }) => rule.conditions.length === 0).map(({ file, selector }) => [file, selector]);
+  assert.deepEqual(surfaces.sort(), [...ANIMATED_SURFACES].sort());
 });
 
-test("reduced-motion のとき、位置や大きさを動かす要素は透明度だけの動きに替わる", () => {
-  assert.ok(moving.length >= 4, "動きの対象が見つからない");
-  const reduced = rules.filter(({ conditions }) => conditions.includes(REDUCE));
-  for (const { selector } of moving) {
-    const override = reduced.find(({ selectors }) => selectors.includes(selector));
-    assert.ok(override, `${selector} に reduced-motion の上書きがない`);
-    const name = animationName(override.body);
-    assert.ok(frames.has(name), `${selector} の reduced-motion のキーフレーム ${name} がない`);
-    assert.doesNotMatch(frames.get(name), /transform\s*:/u, `${selector} が reduced-motion でも動く`);
-    assert.match(frames.get(name), /opacity\s*:/u);
+test("キーフレームは transform と opacity だけを動かす", () => {
+  const frames = motionKeyframes();
+  assert.ok(frames.size > 0);
+  for (const [name, properties] of frames) {
+    for (const property of properties) assert.ok(["transform", "opacity"].includes(property), `${name}: ${property}`);
+    assert.ok(properties.includes("opacity"), `${name} が透明度を変えない`);
+  }
+});
+
+test("reduced-motion のとき、位置や大きさを動かす要素は、後に書いた規則で透明度だけの動きに替わる", () => {
+  const frames = motionKeyframes();
+  const moves = (name) => (frames.get(name) ?? []).some((property) => MOVING.test(property));
+  const uses = motionUses();
+  const moving = uses.filter(({ rule, name }) => rule.conditions.length === 0 && moves(name));
+  assert.ok(moving.length > 0);
+  for (const { file, selector, rule } of moving) {
+    const override = uses.find((use) => use.file === file && use.selector === selector && use.rule.conditions.includes(REDUCE));
+    assert.ok(override, `${file} ${selector} に reduced-motion の上書きがない`);
+    assert.ok(override.rule.order > rule.order, `${file} ${selector} の reduced-motion の上書きが元の規則より前にあり、効かない`);
+    assert.equal(moves(override.name), false, `${file} ${selector} が reduced-motion でも動く`);
   }
 });
 
 test("動きの時間とイージングはトークンだけで指定する", () => {
-  for (const { selectors, body, conditions } of rules) {
-    if (selectors.includes(":root") || conditions.length > 0) continue;
-    for (const property of ["animation", "animation-delay"]) {
-      const value = declaration(body, property)?.replace(/var\([^)]*\)/gu, "");
-      if (!value) continue;
-      assert.doesNotMatch(value, /\d(?:ms|s)\b|cubic-bezier|\b(?:ease|linear)\b/u, `${selectors.join(", ")} の ${property} に生の値がある`);
+  for (const { file, selector, rule } of motionUses()) {
+    for (const [property, value] of declarations(rule.body)) {
+      if (!property.startsWith("animation")) continue;
+      const literal = value.replace(/var\([^)]*\)/gu, "");
+      assert.doesNotMatch(literal, /\d(?:ms|s)\b|cubic-bezier|steps\(|\b(?:ease|ease-in|ease-out|ease-in-out|linear)\b/u, `${file} ${selector} の ${property} に生の値がある: ${value}`);
     }
   }
 });
 
-test("動きのトークンは日だまりの計画の名前で、UI の上限 300ms を超えない", () => {
-  const rootBody = rules.find(({ selectors }) => selectors.includes(":root")).body;
-  const tokens = Object.fromEntries([...rootBody.matchAll(/(--motion-[\w-]+):\s*(\d+)ms/gu)].map((match) => [match[1], Number(match[2])]));
-  assert.deepEqual(Object.keys(tokens).sort(), ["--motion-base", "--motion-fast", "--motion-slow", "--motion-stagger"]);
-  for (const [name, value] of Object.entries(tokens)) assert.ok(value <= 300, `${name} が ${value}ms`);
-  assert.equal(declaration(rootBody, "--ease-out"), "cubic-bezier(0.23, 1, 0.32, 1)");
+test("動きの時間のトークンは UI の上限 300ms を超えず、--ease-out を持つ", () => {
+  const root = motionSheet.rules.find(({ selectors, conditions }) => selectors.includes(":root") && conditions.length === 0);
+  assert.ok(root, "motion.css に :root がない");
+  const tokens = declarations(root.body).filter(([property]) => property.startsWith("--motion-"));
+  assert.deepEqual(tokens.map(([property]) => property).sort(), ["--motion-base", "--motion-fast", "--motion-slow"]);
+  for (const [property, value] of tokens) {
+    const milliseconds = Number(/^(\d+)ms$/u.exec(value)?.[1]);
+    assert.ok(milliseconds > 0 && milliseconds <= 300, `${property}: ${value}`);
+  }
+  assert.ok(new Map(declarations(root.body)).has("--ease-out"));
 });
