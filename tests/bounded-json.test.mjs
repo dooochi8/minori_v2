@@ -5,6 +5,14 @@ import test from "node:test";
 
 import { USAGE_RESPONSE_MAX_BYTES } from "../packages/contracts/dist/usage.js";
 import { readBoundedJson } from "../apps/client/app/bounded-json.ts";
+import { restoreSession, SESSION_RESPONSE_MAX_BYTES } from "../apps/client/dist/types/app/app-shell-model.js";
+import {
+  agreeToCurrentDocuments,
+  CONSENT_LIST_RESPONSE_MAX_BYTES,
+  CONSENT_RECORD_RESPONSE_MAX_BYTES,
+  fetchConsents,
+  withdrawConsentRecord,
+} from "../apps/client/dist/types/app/consent/model.js";
 import { createPngUpload, UPLOAD_RESPONSE_MAX_BYTES } from "../apps/client/dist/types/app/file-upload/model.js";
 import { ACCEPT_RESPONSE_MAX_BYTES, acceptInvitation } from "../apps/client/dist/types/app/invitations/accept.js";
 import { fetchManagement, MANAGEMENT_RESPONSE_MAX_BYTES } from "../apps/client/dist/types/app/invitations/model.js";
@@ -234,4 +242,46 @@ test("画像送信の初期化はcontent-lengthが上限を1バイト超えた�
   });
   assert.deepEqual(await upload.run(new AbortController().signal), { kind: "failed" });
   assertCancelledUnread(bodies);
+});
+
+test("Session確認はcontent-lengthが上限を1バイト超えたら本文を読まずに取り消し、失敗にする", async () => {
+  const { bodies, respond } = declaredOversizedBodies();
+  for (const status of [200, 403]) {
+    const state = await restoreSession(async () => respond(status, SESSION_RESPONSE_MAX_BYTES));
+    assert.equal(state.kind, "error");
+  }
+  assertCancelledUnread(bodies);
+});
+
+test("同意の一覧・記録・撤回はcontent-lengthが上限を1バイト超えたら本文を読まずに取り消す", async () => {
+  const { bodies, respond } = declaredOversizedBodies();
+  await assert.rejects(() => fetchConsents(
+    new AbortController().signal,
+    async () => respond(200, CONSENT_LIST_RESPONSE_MAX_BYTES),
+  ));
+  await assert.rejects(() => agreeToCurrentDocuments(async () => respond(201, CONSENT_RECORD_RESPONSE_MAX_BYTES)));
+  assert.equal(await agreeToCurrentDocuments(async () => respond(409, CONSENT_RECORD_RESPONSE_MAX_BYTES)), "failed");
+  await assert.rejects(() => withdrawConsentRecord("consent-1", async () => respond(200, CONSENT_RECORD_RESPONSE_MAX_BYTES)));
+  assertCancelledUnread(bodies);
+});
+
+test("Session確認はcontent-lengthのない本文でも上限を超えた時点で取り消し、上限内の最大の応答は認証済みにする", async () => {
+  let cancels = 0;
+  const oversized = await restoreSession(async () => new Response(new ReadableStream({
+    pull(controller) {
+      controller.enqueue(new Uint8Array(SESSION_RESPONSE_MAX_BYTES + 1));
+    },
+    cancel() {
+      cancels += 1;
+    },
+  }, { highWaterMark: 0 }), { status: 200 }));
+  assert.equal(oversized.kind, "error");
+  assert.equal(cancels, 1);
+
+  const session = {
+    status: "authenticated",
+    user: { id: "u".repeat(64), name: "あ".repeat(80), email: `${"a".repeat(242)}@example.test` },
+  };
+  const largest = await restoreSession(async () => Response.json(session));
+  assert.equal(largest.kind, "authenticated");
 });

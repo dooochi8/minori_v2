@@ -7,6 +7,7 @@ import {
   type AuthenticatedSessionResponse,
   type Core6FeatureId,
 } from "@minori/contracts";
+import { readBoundedJson } from "./bounded-json.js";
 
 export type SessionState =
   | { kind: "restoring" }
@@ -226,6 +227,14 @@ export function createSessionAttemptGuard() {
 export const SESSION_ERROR_MESSAGE =
   "ログイン状態を確認できませんでした。接続を確認して再度お試しください。";
 
+export const SESSION_RESPONSE_MAX_BYTES = 4 * 1024;
+
+const SESSION_RESPONSE_LIMITS = {
+  maxBytes: SESSION_RESPONSE_MAX_BYTES,
+  tooLargeError: "SESSION_RESPONSE_TOO_LARGE",
+  missingBodyError: "SESSION_RESPONSE_MISSING",
+};
+
 export async function restoreSession(
   request: SessionRequest = fetch,
   signal?: AbortSignal,
@@ -236,17 +245,21 @@ export async function restoreSession(
       ...(signal ? { signal } : {}),
     };
     const response = await request("/api/auth/get-session", init);
-    if (response.status === 401) return { kind: "signed_out" };
+    if (response.status === 401) {
+      await response.body?.cancel().catch(() => undefined);
+      return { kind: "signed_out" };
+    }
     if (response.status === 403) {
-      const body: unknown = await response.json();
+      const body = await readBoundedJson(response, SESSION_RESPONSE_LIMITS);
       return isPublicApiError(body) && body.code === CONSENT_REQUIRED_CODE
         ? { kind: "consent_required" }
         : { kind: "error", message: SESSION_ERROR_MESSAGE };
     }
     if (!response.ok) {
+      await response.body?.cancel().catch(() => undefined);
       return { kind: "error", message: SESSION_ERROR_MESSAGE };
     }
-    const body: unknown = await response.json();
+    const body = await readBoundedJson(response, SESSION_RESPONSE_LIMITS);
     if (isSignedOutResponse(body)) return { kind: "signed_out" };
     return isAuthenticatedSessionResponse(body)
       ? { kind: "authenticated", session: body }
