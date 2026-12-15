@@ -34,7 +34,7 @@ test("イラスト入力は内容と画風を受け、共通clientの利用可�
   assert.match(components, /RunStateSummary/u);
   assert.match(components, /generation\.action !== null/u);
   assert.doesNotMatch(components, /fetch\(/u);
-  assert.doesNotMatch(components, /localStorage|sessionStorage|indexedDB/u);
+  assert.doesNotMatch(components, /localStorage|sessionStorage|webStorage\(|indexedDB/u);
   assert.doesNotMatch(components, /<img/u);
   assert.doesNotMatch(components, /<canvas/u);
   assert.doesNotMatch(components, /<select/u);

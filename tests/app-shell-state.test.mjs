@@ -7,6 +7,7 @@ import { CORE6_FEATURES } from "../packages/contracts/src/features.ts";
 import {
   AI_APPS,
   GARDEN_STATUS_COPY,
+  THEME_DATASET_SCRIPT,
   THEME_STORAGE_KEY,
   createSessionActivityTracker,
   createSessionAttemptGuard,
@@ -17,9 +18,9 @@ import {
   resetSharedSessionActivityTracker,
   restoreSession,
   shouldApplySessionActivityResult,
-  themeBeforeScriptsSource,
   writeThemePreference,
 } from "../apps/client/dist/types/app/app-shell-model.js";
+import { storedDatasetScriptSource } from "../apps/client/dist/types/app/platform/stored-dataset-script.js";
 
 const realSchedule = (delayMs, task) => {
   const id = setTimeout(task, delayMs);
@@ -431,7 +432,7 @@ test("テーマを保存できない端末でも、選んだテーマをこの�
 test("描画前のテーマ適用は保存値を許可された値だけ当て、読めなければsystemにする", () => {
   const run = (getItem) => {
     const documentElement = { dataset: {} };
-    new Function("window", "document", themeBeforeScriptsSource())({ localStorage: { getItem } }, { documentElement });
+    new Function("window", "document", storedDatasetScriptSource(THEME_DATASET_SCRIPT))({ localStorage: { getItem } }, { documentElement });
     return documentElement.dataset.theme;
   };
   assert.equal(run((key) => (key === THEME_STORAGE_KEY ? "light" : null)), "light");

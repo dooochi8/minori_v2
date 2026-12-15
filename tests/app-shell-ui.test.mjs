@@ -107,11 +107,11 @@ test("ホームのAI Appカードはカタログのhrefだけを描き、準備�
 });
 
 test("ブラウザ永続化はテーマ設定だけに限定する", () => {
-  assert.match(hooks, /createThemeStore\(\(\) => window\.localStorage\)/u);
+  assert.match(hooks, /createThemeStore\(\(\) => webStorage\("local"\)\)/u);
   const store = model.slice(model.indexOf("export function createThemeStore"));
   assert.match(store, /readThemePreference\(getStorage\)/u);
   assert.match(store, /writeThemePreference\(getStorage, theme\)/u);
-  assert.doesNotMatch(hooks, /localStorage\.setItem\([^,]+,\s*(?:state|session|user|garden)/u);
+  assert.doesNotMatch(hooks, /webStorage\("local"\)\.setItem\([^,]+,\s*(?:state|session|user|garden)/u);
 });
 
 test("明示操作だけがSession activityを呼び、初期復元には混入しない", () => {

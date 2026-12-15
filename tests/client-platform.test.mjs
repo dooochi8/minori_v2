@@ -22,6 +22,9 @@ const { useIsMounted } = await import(`${platform}/use-is-mounted.js`);
 const { useCommittedValue } = await import(`${platform}/use-committed-value.js`);
 const { useUnmount } = await import(`${platform}/use-unmount.js`);
 const { useHandlerState } = await import(`${platform}/use-handler-state.js`);
+const { webStorage } = await import(`${platform}/web-storage.js`);
+const { StoredDatasetScript, storedDatasetScriptSource } = await import(`${platform}/stored-dataset-script.js`);
+const { renderToStaticMarkup } = await import("../apps/client/node_modules/react-dom/server.node.js");
 
 function mount(render) {
   const container = document.createElement("div");
@@ -343,4 +346,50 @@ test("useUnmountは再描画では呼ばず、unmountで最新の後片付けを
   assert.deepEqual(calls, []);
   await view.unmount();
   assert.deepEqual(calls, ["second"]);
+});
+
+test("webStorageは指定した種類の保存先をそのまま返し、使えない端末では呼び出し側へthrowする", () => {
+  const local = { getItem: () => "local" };
+  const session = { getItem: () => "session" };
+  const original = { local: Object.getOwnPropertyDescriptor(window, "localStorage"), session: Object.getOwnPropertyDescriptor(window, "sessionStorage") };
+  try {
+    Object.defineProperty(window, "localStorage", { configurable: true, get: () => local });
+    Object.defineProperty(window, "sessionStorage", { configurable: true, get: () => session });
+    assert.equal(webStorage("local"), local);
+    assert.equal(webStorage("session"), session);
+    Object.defineProperty(window, "sessionStorage", { configurable: true, get: () => { throw new DOMException("blocked", "SecurityError"); } });
+    assert.throws(() => webStorage("session"), { name: "SecurityError" });
+    assert.equal(webStorage("local"), local);
+  } finally {
+    for (const [kind, descriptor] of Object.entries(original)) {
+      if (descriptor) Object.defineProperty(window, `${kind}Storage`, descriptor);
+      else delete window[`${kind}Storage`];
+    }
+  }
+});
+
+const datasetScript = { storageKey: "minori:theme", datasetKey: "theme", allowed: ["light", "dark", "system"], fallback: "system" };
+
+function runDatasetScript(options, getItem) {
+  const documentElement = { dataset: {} };
+  new Function("window", "document", storedDatasetScriptSource(options))({ localStorage: { getItem } }, { documentElement });
+  return documentElement.dataset;
+}
+
+test("StoredDatasetScriptは保存値が許可された値のときだけdatasetへ写し、ほかはfallbackにする", () => {
+  assert.deepEqual(runDatasetScript(datasetScript, (key) => (key === "minori:theme" ? "dark" : null)), { theme: "dark" });
+  assert.deepEqual(runDatasetScript(datasetScript, () => null), { theme: "system" });
+  assert.deepEqual(runDatasetScript(datasetScript, () => "constructor"), { theme: "system" });
+  assert.deepEqual(runDatasetScript(datasetScript, () => { throw new DOMException("blocked", "SecurityError"); }), { theme: "system" });
+  assert.deepEqual(runDatasetScript({ ...datasetScript, datasetKey: "motion", fallback: "full" }, () => "light"), { motion: "light" });
+});
+
+test("StoredDatasetScriptは設定の文字列でscript要素を閉じられず、描画結果は同じ中身のscript要素1つ", () => {
+  const hostile = { storageKey: "</script><script>alert(1)</script>", datasetKey: "theme", allowed: ["</script>"], fallback: "<!--" };
+  const source = storedDatasetScriptSource(hostile);
+  assert.doesNotMatch(source, /<\/|<!--|<script/iu);
+  assert.deepEqual(runDatasetScript(hostile, (key) => (key === hostile.storageKey ? "</script>" : null)), { theme: "</script>" });
+  assert.deepEqual(runDatasetScript(hostile, () => "x"), { theme: "<!--" });
+  const markup = renderToStaticMarkup(createElement(StoredDatasetScript, datasetScript));
+  assert.equal(markup, `<script>${storedDatasetScriptSource(datasetScript)}</script>`);
 });

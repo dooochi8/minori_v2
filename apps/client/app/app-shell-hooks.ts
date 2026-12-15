@@ -22,6 +22,7 @@ import {
 } from "./offline-lifecycle";
 import { scheduleAfter } from "./platform/scheduler.js";
 import { useKeyedSubscription } from "./platform/use-keyed-subscription.js";
+import { webStorage } from "./platform/web-storage.js";
 
 export function useSession() {
   const [state, setState] = useState<SessionState>({ kind: "restoring" });
@@ -180,7 +181,7 @@ export function useSession() {
   return { state, refresh, markSignedOut, recordActivity };
 }
 
-const sharedThemeStore = createThemeStore(() => window.localStorage);
+const sharedThemeStore = createThemeStore(() => webStorage("local"));
 
 function themeBeforeHydration(): ThemePreference {
   return "system";

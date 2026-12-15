@@ -25,8 +25,8 @@ test("Result本文は確定GETを正本にし、SSE本文やStorageへ保存し�
   assert.match(hooks, /observeAiRunEvents/u);
   assert.match(hooks, /fetchAiRun\(/u);
   assert.match(model, /candidate\.runId === expectedRunId/u);
-  assert.doesNotMatch(model, /localStorage|sessionStorage|indexedDB/u);
-  assert.doesNotMatch(hooks, /localStorage|sessionStorage|indexedDB/u);
+  assert.doesNotMatch(model, /localStorage|sessionStorage|webStorage\(|indexedDB/u);
+  assert.doesNotMatch(hooks, /localStorage|sessionStorage|webStorage\(|indexedDB/u);
   assert.match(components, /content=\{result\.content\}/u);
 });
 

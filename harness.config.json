@@ -67,6 +67,126 @@
       }
     },
     {
+      "id": "raw-random",
+      "pattern": "(\\bMath\\s*(\\.|\\[\\s*[\"'`])random\\b|\\{[^}]*\\brandom\\b[^}]*\\}\\s*=\\s*Math\\b)",
+      "include": [
+        "apps/*/app/**/*.ts",
+        "apps/*/app/**/*.tsx",
+        "apps/*/src/**/*.ts",
+        "apps/*/src/**/*.tsx",
+        "packages/*/src/**/*.ts",
+        "packages/*/src/**/*.tsx"
+      ],
+      "allow": [
+        "apps/client/app/platform/**",
+        "apps/api/src/platform/**"
+      ],
+      "message": "Math.random() を直接使わない。識別子は crypto.randomUUID()、秘密の値は crypto.getRandomValues() を使う。試験で値を決めたい乱数が仕様なら、apps/client/app/platform/ または apps/api/src/platform/ に名前付きの乱数源を作り、呼び出し側へ注入してテストする。",
+      "examples": {
+        "bad": [
+          "const id = Math.random().toString(36);",
+          "const delay = base * Math.random ();",
+          "const pick = Math[\"random\"]();",
+          "const { random } = Math;"
+        ],
+        "good": [
+          "const id = crypto.randomUUID();",
+          "crypto.getRandomValues(new Uint32Array(1));",
+          "const max = Math.max(a, b);",
+          "const { max, min } = Math;"
+        ]
+      }
+    },
+    {
+      "id": "raw-process-env",
+      "pattern": "(\\bprocess\\s*(\\.|\\[\\s*[\"'`])env\\b|\\{[^}]*\\benv\\b[^}]*\\}\\s*=\\s*process\\b|[\"'`]node:process[\"'`])",
+      "include": [
+        "apps/api/src/**/*.ts",
+        "apps/api/src/**/*.tsx",
+        "packages/*/src/**/*.ts",
+        "packages/*/src/**/*.tsx"
+      ],
+      "allow": [
+        "apps/api/src/platform/**"
+      ],
+      "message": "API と packages で process.env を直接読まない。Workers の設定は env バインディング（CloudflareBindings、Hono の c.env）で受け取り、入口で解析して型の付いた値を渡す。packages は client にも同梱されうるので、設定は引数で受け取る。実行環境の差を吸収する読み取りが本当に必要なら apps/api/src/platform/ に名前付きの関数を作り、テストする。",
+      "examples": {
+        "bad": [
+          "const origin = process.env.APP_ORIGIN;",
+          "if (process.env[\"NODE_ENV\"] === \"test\") {",
+          "const { env } = process;",
+          "import { env } from \"node:process\";",
+          "const { env } = await import(`node:process`);"
+        ],
+        "good": [
+          "const origin = context.env.AUTH_TRUSTED_ORIGIN;",
+          "export function createAuth(bindings: CloudflareBindings) {",
+          "const { argv } = process;"
+        ]
+      }
+    },
+    {
+      "id": "raw-inner-html",
+      "pattern": "(\\bdangerouslySetInnerHTML\\b|\\.(inner|outer)HTML\\s*(\\+|\\|\\||&&|\\?\\?)?=(?!=)|[\"'](inner|outer)HTML[\"']|\\binsertAdjacentHTML\\s*\\(|\\bsetHTMLUnsafe\\s*\\(|\\bcreateContextualFragment\\s*\\(|\\bdocument\\.write(ln)?\\s*\\(|\\bsrc[dD]oc\\b)",
+      "include": [
+        "apps/*/app/**/*.ts",
+        "apps/*/app/**/*.tsx",
+        "apps/*/src/**/*.ts",
+        "apps/*/src/**/*.tsx",
+        "packages/*/src/**/*.ts",
+        "packages/*/src/**/*.tsx"
+      ],
+      "allow": [
+        "apps/client/app/platform/**"
+      ],
+      "message": "HTML の文字列を DOM に直接入れない。表示する内容は JSX の子要素として渡し、React にエスケープさせる。描画前に走らせるスクリプトのように文字列が仕様なら、apps/client/app/platform/ の名前付きコンポーネント（例: StoredDatasetScript）で中身を固定し、テストする。",
+      "examples": {
+        "bad": [
+          "<div dangerouslySetInnerHTML={{ __html: html }} />",
+          "banner.innerHTML = html;",
+          "list.insertAdjacentHTML(\"beforeend\", item);",
+          "el[\"innerHTML\"] = html;",
+          "document.write(html);",
+          "<iframe srcDoc={html} />",
+          "range.createContextualFragment(html);",
+          "banner.innerHTML ||= markup;",
+          "banner.outerHTML ??= markup;"
+        ],
+        "good": [
+          "<div>{text}</div>",
+          "const same = banner.innerHTML === html;",
+          "<StoredDatasetScript {...THEME_DATASET_SCRIPT} />"
+        ]
+      }
+    },
+    {
+      "id": "raw-web-storage",
+      "pattern": "\\b(localStorage|sessionStorage)\\b",
+      "include": [
+        "apps/*/app/**/*.ts",
+        "apps/*/app/**/*.tsx",
+        "apps/*/src/**/*.ts",
+        "apps/*/src/**/*.tsx",
+        "packages/*/src/**/*.ts",
+        "packages/*/src/**/*.tsx"
+      ],
+      "allow": [
+        "apps/client/app/platform/**"
+      ],
+      "message": "localStorage・sessionStorage を直接触らない。apps/client/app/platform/web-storage.ts の webStorage(\"local\" | \"session\") で取り出し、保存の失敗（SecurityError、容量超過）を呼び出し側で扱う。取り出す関数は注入できる形（例: createThemeStore(() => webStorage(\"local\"))）にして、試験で差し替える。このルールは文字列とコメントにも当たる。画面の文言や説明では「端末の保存領域」と書く。",
+      "examples": {
+        "bad": [
+          "window.localStorage.setItem(key, value);",
+          "sessionStorage.getItem(receiptKey);"
+        ],
+        "good": [
+          "webStorage(\"session\").getItem(receiptKey);",
+          "type Store = Pick<Storage, \"getItem\" | \"setItem\">;",
+          "const notice = \"端末の保存領域に残します\";"
+        ]
+      }
+    },
+    {
       "id": "explicit-any",
       "pattern": "(:\\s*any\\b|\\bas\\s+any\\b|<\\s*any\\b|\\bany\\s*\\[\\]|[|&,=]\\s*any\\b(?!\\s*[:=(]))",
       "include": [

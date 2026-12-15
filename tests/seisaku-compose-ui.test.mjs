@@ -39,7 +39,7 @@ test("製作入力は素材・年齢・季節を受け、公開状態と確認�
   assert.match(components, /生成は始まりません/u);
   assert.doesNotMatch(components, /VersionSharePanel/u);
   assert.doesNotMatch(components, /fetch\(/u);
-  assert.doesNotMatch(components, /localStorage|sessionStorage|indexedDB/u);
+  assert.doesNotMatch(components, /localStorage|sessionStorage|webStorage\(|indexedDB/u);
   const seisakuManifest = manifest.slice(manifest.indexOf('featureId: "seisaku"'), manifest.indexOf('featureId: "nurie"'));
   assert.match(seisakuManifest, /runnable: false/u);
   assert.doesNotMatch(seisakuManifest, /runnable: true/u);
