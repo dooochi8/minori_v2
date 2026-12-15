@@ -135,6 +135,12 @@ test("静的な見出し・ボタン・ラベル・aria-label・リンクだけ�
   });
 });
 
+test("文言の表（copy.ts）に置いたボタン名も、button を名前に含むキーと *_BUTTON 定数から抽出する", () => {
+  const ui = extractUi(`const RETRY_BUTTON = "利用状態を再確認";\nconst table = { error: { title: "確認できません", retryButton: RETRY_BUTTON }, busy: { note: "待つ", button: "生成中…" }, confirm: { guide: "確かめる", button: "受付を確認" } };`);
+  assert.deepEqual(ui.buttons, ["受付を確認", "生成中…", "利用状態を再確認"]);
+  assert.deepEqual(ui.headings, []);
+});
+
 test("操作の定数に書いた行き先 to: '/…' もリンクとして抽出する", () => {
   const ui = extractUi(`const BACK = { label: "戻る", to: "/shared" };\nconst CHOOSE = { label: "選ぶ", to: "/#apps-title" };`);
   assert.deepEqual(ui.links, ["/", "/shared"]);

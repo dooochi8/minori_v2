@@ -1,0 +1,64 @@
+.ai-history-entry {
+  min-width: 0;
+  padding: 0 1.1rem 0.9rem;
+}
+
+.ai-history-entry__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.ai-history-entry__buttons button {
+  width: auto;
+  min-height: 2.75rem;
+  margin: 0;
+  padding: 0.45rem 0.85rem;
+  border-radius: 0.7rem;
+  font-size: 0.875rem;
+}
+
+.ai-history-entry__rename {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.ai-history-entry__rename label {
+  margin: 0;
+  color: var(--app-heading);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.ai-history-entry__rename input {
+  width: 100%;
+  min-width: 0;
+  font-size: 1rem;
+}
+
+.ai-history-entry__error {
+  margin: 0.5rem 0 0;
+  color: var(--app-error-ink);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.ai-history-entry__note {
+  margin: 0.5rem 0 0;
+  color: var(--app-muted);
+  font-size: 0.875rem;
+}
+
+.ai-history-entry__notice {
+  margin: 0 0 0.6rem;
+  color: var(--app-muted);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.ai-history-entry__notice:empty { margin: 0; }
+
+@media (max-width: 32rem) {
+  .ai-history-entry { padding: 0 0.85rem 0.85rem; }
+  .ai-history-entry__buttons button { flex: 1 1 auto; }
+}

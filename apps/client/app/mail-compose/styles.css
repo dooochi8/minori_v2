@@ -185,6 +185,7 @@
 
 .mail-compose-source--error {
   border-color: color-mix(in srgb, var(--app-warm) 40%, var(--app-line));
+  border-left: 4px solid var(--app-warm);
 }
 
 .mail-compose-field__label {

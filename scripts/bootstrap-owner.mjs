@@ -14,7 +14,7 @@ import {
 
 const apiDirectory = path.join(repositoryRoot, "apps/api");
 export const defaultPersistTo = path.join(apiDirectory, ".wrangler/state");
-const serviceModules = ["owner-bootstrap-service", "input-validation", "organization-service"].map((name) => ({
+const serviceModules = ["owner-bootstrap-service", "input-validation", "organization-service", "owned-organization"].map((name) => ({
   source: path.join(apiDirectory, `src/domain/tenancy/${name}.ts`),
   built: path.join(apiDirectory, `dist/domain/tenancy/${name}.js`),
 }));

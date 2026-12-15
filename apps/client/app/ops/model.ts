@@ -31,12 +31,6 @@ export async function fetchOpsOverview(
   return { kind: "ready", overview: value };
 }
 
-export function formatOpsTimestamp(value: string): string {
-  return new Intl.DateTimeFormat("ja-JP", {
-    year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Tokyo",
-  }).format(new Date(value));
-}
-
 export function formatOpsPeriod(period: string): string {
   const [year, month] = period.split("-");
   return `${Number(year)}年${Number(month)}月`;

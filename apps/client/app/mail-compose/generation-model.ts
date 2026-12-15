@@ -2,7 +2,7 @@ import { decodeTextDraft, type MailReplyDraft } from "@minori/contracts";
 
 import { aiRunDetailPath } from "../ai-results/paths.js";
 import { selectGarden, type GardenState } from "../garden-model.js";
-import type { TextRunState } from "../text-generation/hooks";
+import type { TextRunState, TextSubmissionRejection, TextSubmissionResult } from "../text-generation/hooks";
 
 export type MailRunObservation =
   | Readonly<{ kind: "manual" }>
@@ -11,6 +11,7 @@ export type MailRunObservation =
   | Readonly<{ kind: "completed"; runId: string; reference: string; original: MailReplyDraft; settlementPending: boolean }>
   | Readonly<{ kind: "empty" | "refused" | "failed" | "cancelled"; runId: string }>
   | Readonly<{ kind: "acceptance_unknown"; runId: string | null }>
+  | Readonly<{ kind: "settlement_unknown"; runId: string }>
   | Readonly<{ kind: "error"; reason: string }>;
 
 export function observeMailRun(state: TextRunState<"mail">, runId: string | null): MailRunObservation {
@@ -28,10 +29,26 @@ export function observeMailRun(state: TextRunState<"mail">, runId: string | null
     if (run.outcome?.kind !== "completed" || original === null || original.subject.trim().length === 0 || original.body.trim().length === 0 || !["settled", "reconciliation_pending"].includes(run.settlementStatus)) return { kind: "error", reason: "invalid" };
     return { kind: "completed", runId: run.runId, reference: result.reference, original, settlementPending: run.settlementStatus === "reconciliation_pending" };
   }
-  if (run.outcome === null && run.settlementStatus === "reconciliation_pending") return { kind: "acceptance_unknown", runId };
+  if (run.settlementStatus === "reconciliation_pending") return { kind: "settlement_unknown", runId: run.runId };
   if (run.outcome !== null && ["failed", "cancelled"].includes(run.status) && run.outcome.kind !== "completed") return { kind: run.outcome.kind, runId: run.runId };
   if (["queued", "running", "streaming"].includes(run.status)) return { kind: "waiting", runId };
   return { kind: "error", reason: "invalid" };
+}
+
+const REJECTIONS_BEFORE_REQUEST: ReadonlySet<TextSubmissionRejection> = new Set(["busy", "feature_unavailable", "invalid_parent", "run_selected", "not_ready", "storage_unavailable"]);
+
+export function mailSubmissionChangesNotice(result: TextSubmissionResult<"mail">): boolean {
+  switch (result.kind) {
+    case "accepted":
+    case "acceptance_unknown":
+      return true;
+    case "rejected":
+      return !REJECTIONS_BEFORE_REQUEST.has(result.reason);
+    case "quota_rejected":
+    case "request_rejected":
+    case "superseded":
+      return false;
+  }
 }
 
 export interface MailManualEdit {

@@ -5,7 +5,7 @@ screens: ops
 
 # 運営画面
 
-運営者表（D1 の `platform_operators`）に入っている本人だけが `/ops` で、園・ユーザーと所属・当月の推定原価・エラー分類・監査ログを本文なしで見る。運営者以外（未ログイン・一般・owner・admin）には画面も API も「ページが見つかりません」（404）になる。読み取り専用で、情報を返すたびに `operator_audit_logs` へ `ops.overview.view` が1行残り、次に開いたときの監査ログに出る。
+運営者表（D1 の `platform_operators`）に入っている本人だけが `/ops` で、園・ユーザーと所属・当月の推定原価・エラー分類・監査ログを本文なしで見る。運営者以外（未ログイン・一般・owner・admin）には画面も API も「ページが見つかりません」（404）になる。園の新設申請の承認・却下（`garden-application.md`）のほかは読み取り専用で、情報を返すたびに `operator_audit_logs` へ `ops.overview.view` が1行残り、次に開いたときの監査ログに出る。
 
 ## Sub-features
 

@@ -11,6 +11,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { restoreSession, type SessionState } from "../app-shell-model";
 import { ConsentCheckbox } from "../consent/components";
 import { PhraseText } from "../phrase-text";
+import { readBoundedJson } from "../bounded-json.js";
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import {
   REGISTER_PANEL_TITLE_ID,
@@ -19,6 +20,18 @@ import {
   type RegisterAccount,
   type RegisterPanel,
 } from "../register-panel";
+
+const REGISTRATION_RESPONSE_LIMITS = {
+  maxBytes: 4 * 1024,
+  tooLargeError: "REGISTRATION_RESPONSE_TOO_LARGE",
+  missingBodyError: "REGISTRATION_RESPONSE_MISSING",
+};
+
+const VERIFICATION_EMAIL_RESPONSE_LIMITS = {
+  maxBytes: 4 * 1024,
+  tooLargeError: "VERIFICATION_EMAIL_RESPONSE_TOO_LARGE",
+  missingBodyError: "VERIFICATION_EMAIL_RESPONSE_MISSING",
+};
 
 type SubmissionState =
   | { kind: "idle" }
@@ -73,7 +86,7 @@ function RegistrationForm() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify(validation.value),
       });
-      const body: unknown = await response.json();
+      const body = await readBoundedJson(response, REGISTRATION_RESPONSE_LIMITS);
       if (!response.ok || !isRegistrationAcceptedResponse(body)) {
         const message = isPublicApiError(body)
           ? body.message
@@ -109,7 +122,7 @@ function RegistrationForm() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ email: current.email, returnTo: "/" }),
       });
-      const body: unknown = await response.json();
+      const body = await readBoundedJson(response, VERIFICATION_EMAIL_RESPONSE_LIMITS);
       if (!response.ok) {
         setSubmission({
           ...current,
@@ -220,7 +233,7 @@ function RegistrationForm() {
         <button type="submit" disabled={submission.kind === "submitting"}>
           {submission.kind === "submitting"
             ? "安全に登録しています…"
-            : "確認待ちアカウントを作成"}
+            : "アカウントを作成"}
         </button>
       </form>
 
@@ -300,7 +313,7 @@ export default function Register() {
   return (
     <main className="registration-shell">
       <section className="registration-intro" aria-labelledby="page-title">
-        <a className="brand" href="/">
+        <a className="brand touch-target" href="/">
           minori
         </a>
         <p className="eyebrow">はじめの一歩</p>

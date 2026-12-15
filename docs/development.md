@@ -2,11 +2,11 @@
 
 ## Repository settings
 
-- GitHub repositoryはprivate。
-- 実装イシューは [Linear](linear.md)、PR・CI・レビュー・マージは [GitHub](github.md)。GitHub Pro（2026-11-23から）を維持し、Actions の spending limit は $5、それ以外の追加予算は0とする。共有 GitHub Project #3 は実装進捗の正本にしない。
+- GitHub repositoryは public（2026-12-13 に公開。それまでは private）。
+- 実装イシューは [Linear](linear.md)、PR・CI・レビュー・マージは [GitHub](github.md)。GitHub Pro（2026-11-23から）を維持する。Actions は larger runners を使わない（理由は [GitHub手順の CI](github.md#ci)）。追加予算は0とする。共有 GitHub Project #3 は実装進捗の正本にしない。
 - merge commitは無効、squash mergeとrebase mergeは有効。
 - マージ後の作業ブランチは自動削除する。
-- GitHub Pro では private repository にも branch protection と ruleset を設定できる。main ブランチには、2026-11-24 18:33 JST の時点でどちらも未設定だった。読み取り結果は `GET branches/main/protection` が 404「Branch not protected」、`GET rulesets` が 200 で `[]`。設定の有無にかかわらず、`AGENTS.md` の「初期セットアップ以外はPR経由」と main への直接push禁止を運用ルールとして守る。
+- main ブランチの保護（ruleset「main protection」、必須チェック `CI result`）の現在の設定は [GitHub手順の CI](github.md#ci) に書く。設定の有無にかかわらず、`AGENTS.md` の「初期セットアップ以外はPR経由」と main への直接push禁止を運用ルールとして守る。
 
 ## Before implementation
 
@@ -68,7 +68,7 @@ Phase 0合格前にCore 6全体、全21 AI App、園マニュアルRAG、Push通
 
 ## Commands
 
-SETUP-03/04時点のworkspace検証コマンド。`pnpm verify` は履歴の確認のあと、以下のlint、workspace境界検査、ハーネス検査（`harness.config.json`、[規範](../AGENTS.md#エージェント行動規範ハーネス)）、typecheck、test、buildをすべて順番に実行する。buildはTypeScript project references、React Router SPA build、開発ビルド限定の画面が本番のルートに入っていないことの検査（`pnpm check:production-routes`。`build:web` の直後に走るので `ios:sync` も対象。`NODE_ENV=development` で build すると見本画面が入り失敗する）、Worker dry-run buildを実行し、Cloudflareへdeployしない。
+SETUP-03/04時点のworkspace検証コマンド。`pnpm verify` は履歴の確認のあと、以下のlint、workspace境界検査、ハーネス検査（`harness.config.json`、[規範](../AGENTS.md#エージェント行動規範ハーネス)）、画面文言の取り残しの検査（[手順](verification.md#画面文言の取り残し)）、typecheck、test、buildをすべて順番に実行する。buildはTypeScript project references、React Router SPA build、開発ビルド限定の画面が本番のルートに入っていないことの検査（`pnpm check:production-routes`。`build:web` の直後に走るので `ios:sync` も対象。`NODE_ENV=development` で build すると見本画面が入り失敗する）、Worker dry-run buildを実行し、Cloudflareへdeployしない。
 
 ```bash
 corepack enable
@@ -77,6 +77,7 @@ pnpm check:history
 pnpm lint
 pnpm check:boundaries
 pnpm check:harness
+pnpm check:copy-orphans
 pnpm typecheck
 pnpm test
 pnpm build
@@ -144,7 +145,7 @@ iOS shellは別のReact UIを持たず、`apps/client/build/client` をローカ
 
 ```bash
 pnpm ios:sync
-DEVELOPER_DIR=/Users/norihitohirano/Downloads/Xcode.app/Contents/Developer \
+DEVELOPER_DIR=$HOME/Downloads/Xcode.app/Contents/Developer \
   xcodebuild -workspace apps/ios/ios/App/App.xcworkspace \
   -scheme App -sdk iphonesimulator -configuration Debug \
   -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=26.2' \

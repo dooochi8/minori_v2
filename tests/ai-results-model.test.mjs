@@ -24,7 +24,12 @@ function historyItem(overrides = {}) {
     status: "succeeded",
     settlementStatus: "settled",
     resultReference: "artifact-1",
+    summary: null,
     updatedAt,
+    title: null,
+    resultAvailable: true,
+    pinned: false,
+    archived: false,
     ...overrides,
   };
 }
@@ -60,6 +65,11 @@ test("履歴projectionは本人・園の一致とbounded itemsを要求する", 
   assert.equal(parseAiRunHistoryResponse({ ...page, items: [historyItem(), historyItem({ runId: "run-1" })] }, "garden-a", "user-a"), null);
   assert.equal(parseAiRunHistoryResponse({ ...page, items: Array.from({ length: AI_RUN_HISTORY_LIMIT + 1 }, (_, index) => historyItem({ runId: `run-${index}` })) }, "garden-a", "user-a"), null);
   assert.equal(parseAiRunHistoryResponse({ ...page, items: [historyItem({ updatedAt: "2026-09-28T00:00:00.0000Z" })] }, "garden-a", "user-a"), null);
+  const named = { ...page, items: [historyItem({ title: "運動会のお知らせ", pinned: true, archived: true })] };
+  assert.deepEqual(parseAiRunHistoryResponse(named, "garden-a", "user-a"), named);
+  for (const broken of [{ title: "" }, { title: " 空白 " }, { title: "あ".repeat(81) }, { title: 1 }, { pinned: "true" }, { archived: undefined }, { resultAvailable: undefined }, { title: "期限切れ", resultAvailable: false }]) {
+    assert.equal(parseAiRunHistoryResponse({ ...page, items: [historyItem(broken)] }, "garden-a", "user-a"), null, JSON.stringify(broken));
+  }
 });
 
 test("詳細projectionはGET Runのsnake_caseを読み、結果はsucceededかつ精算済みか精算待ちだけ受け付ける", () => {
@@ -112,16 +122,17 @@ test("履歴・詳細fetchはsame-origin credentialsとserver identityを使う"
     return new Response(JSON.stringify({
       run_id: "run-1", organization_id: "garden-a", feature_id: "mail",
       status: "failed", settlement_status: "not_started", outcome: { kind: "completed", code: null }, result: null,
+      updated_at: updatedAt, input: null,
     }), { status: 200 });
   };
   assert.deepEqual((await fetchAiRunHistory(request, "garden-a", "user-a")).kind, "ready");
   assert.deepEqual((await fetchAiRun(request, "run-1", "garden-a", "user-a")).kind, "ready");
   assert.match(calls[0].input, /^\/api\/v1\/organizations\/garden-a\/ai-runs\?limit=20$/u);
   assert.equal(calls[0].init.credentials, "same-origin");
-  assert.equal(calls[1].input, "/api/v1/ai-runs/run-1");
+  assert.equal(calls[1].input, "/api/v1/ai-runs/run-1?include=detail");
   assert.equal(calls[1].init.credentials, "same-origin");
   assert.deepEqual(await fetchAiRunHistory(request, "", "user-a"), { kind: "identity_unavailable" });
-  await fetchAiRunHistory(request, "garden-a", "user-a", { filter: { feature: "nurie", from: "2026-10-01", to: "2026-10-02" }, cursor: "cursor-1" });
+  await fetchAiRunHistory(request, "garden-a", "user-a", { filter: { feature: "nurie", from: "2026-10-01", to: "2026-10-02", archived: false }, cursor: "cursor-1" });
   assert.equal(
     calls.at(-1).input,
     "/api/v1/organizations/garden-a/ai-runs?limit=20&feature=nurie&from=2026-09-30T15%3A00%3A00.000Z&to=2026-10-02T15%3A00%3A00.000Z&cursor=cursor-1",
@@ -203,7 +214,7 @@ test("409 cursor後の再同期エラーは具体的な認可理由を失わな�
 });
 
 test("期間はサーバーと同じく2000年以降の実在する日付で、開始日が終了日以前のときだけ問い合わせられる", () => {
-  const base = { feature: null, from: null, to: null };
+  const base = { feature: null, from: null, to: null, archived: false };
   assert.equal(isAiRunHistoryPeriodValid(base), true);
   assert.equal(isAiRunHistoryPeriodValid({ ...base, from: "2026-10-01", to: "2026-10-01" }), true);
   assert.equal(isAiRunHistoryPeriodValid({ ...base, from: "2026-10-02", to: "2026-10-01" }), false);
@@ -213,10 +224,13 @@ test("期間はサーバーと同じく2000年以降の実在する日付で、�
 });
 
 test("画面の期間（JSTの日付、両端を含む）は、JSTの0時のUTCで from 以上・to 未満の問い合わせになる", () => {
-  assert.deepEqual(toAiRunHistoryQuery({ feature: "mail", from: "2026-10-01", to: "2026-10-31" }), {
-    feature: "mail", from: "2026-09-30T15:00:00.000Z", to: "2026-10-31T15:00:00.000Z",
+  assert.deepEqual(toAiRunHistoryQuery({ feature: "mail", from: "2026-10-01", to: "2026-10-31", archived: false }), {
+    feature: "mail", from: "2026-09-30T15:00:00.000Z", to: "2026-10-31T15:00:00.000Z", archived: null,
   });
-  assert.deepEqual(toAiRunHistoryQuery({ feature: null, from: null, to: "2026-12-31" }), {
-    feature: null, from: null, to: "2026-12-31T15:00:00.000Z",
+  assert.deepEqual(toAiRunHistoryQuery({ feature: null, from: null, to: "2026-12-31", archived: false }), {
+    feature: null, from: null, to: "2026-12-31T15:00:00.000Z", archived: null,
+  });
+  assert.deepEqual(toAiRunHistoryQuery({ feature: null, from: null, to: null, archived: true }), {
+    feature: null, from: null, to: null, archived: "true",
   });
 });

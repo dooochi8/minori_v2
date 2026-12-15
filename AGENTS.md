@@ -15,8 +15,6 @@
 - PR、CI、レビュー（Thermos を含む）、マージは GitHub `dooochi8/minori_v2`。手順は `docs/github.md` と `.agents/skills/github-workflow/SKILL.md`。
 - 共有 GitHub Project #3（`https://github.com/users/dooochi8/projects/3`）は実装進捗の正本にしない。新規の実装イシューを Project #3 に追加しない。
 - 仕様、設計判断、検証手順はこのリポジトリの `docs/`。現行の要件基準点は `docs/requirements/v0.7/`。
-- ブログ記事制作の Issue はこのリポジトリの対象外。記事は `dooochi8/dooochi-blog` の GitHub Issues（1記事1Issue）。
-- 新しい個人の日常タスクは Notion に追加する。個人の日常タスクの正本は Notion とする。
 - 個人の日記と個人の調査メモは Obsidian の life vault に置く。`life` リポジトリは対象外。
 - 既存のタスクは今の場所に残す。移行と削除はしない。ほかの場所へ写さない。置き場の変更を理由にcloseしない。既存の GitHub Issue は自動で移さない。消さない。追跡先の変更を理由にcloseしない。新規の実装 GitHub Issue は作らない。
 - 仕事のタスクも Notion を正本とし、会社のアカウントで管理する。個人の GitHub へは写さない。
@@ -48,9 +46,9 @@
 - 独立していない変更を並列化せず、同じファイルや同じ外部システムを複数担当で同時更新しない。
 - コミットは Conventional Commits を基本にし、関連する Linear イシュー IDを含める。例: `feat: add onboarding flow (HIRANO-123)`。
 - PR本文には対応する Linear イシュー ID（例 `HIRANO-123`）を書き、PR テンプレートの項目を埋める。
-- Linear は、PR タイトルにイシュー ID がある PR がマージされると、GitHub 連携で自動的に Done になる。PR がイシューの完了条件をすべて満たすときだけ、タイトルに `(HIRANO-123)` を書く。実環境確認や人の受入など、PR の外に完了条件が残るときは、タイトルに ID を入れず（ブランチ名は `codex/issue-123-…` のままでよい。Linear が結び付ける `hirano-123` の形はブランチ名に入れない）、本文に `Part of HIRANO-123` と書く。この書き方ならマージしても状態は変わらない。どちらの場合も、マージ後に同じイシューの状態を読み戻す。
+- Linear は、PR タイトルにイシュー ID がある PR がマージされると、GitHub 連携で自動的に Done になる。PR がイシューの完了条件をすべて満たすときだけ、タイトルに `(HIRANO-123)` を書く。実環境確認や人の受入など、PR の外に完了条件が残るときは、タイトルに ID を入れず（ブランチ名は `codex/issue-123-…` のままでよい。Linear が結び付ける `hirano-123` の形はブランチ名に入れない）、本文に `Part of HIRANO-123` と書く。どちらの場合も、マージ後に同じイシューの状態を読み戻す。
 - 既存の GitHub Issue に触れる PR は、受入完了まで `Refs #N` を使い、自動closeキーワードを使わない。PR のマージで既存 GitHub Issue を close しない。
-- 初期セットアップ以外で `main` へ直接pushしない。push 前のフックを回避しない。GitHub Pro を維持し、Actions の上限 $5 以外の追加予算は0とし、既存のmerge・deploy・実費利用の承認条件は変更しない。
+- 初期セットアップ以外で `main` へ直接pushしない。push 前のフックを回避しない。GitHub Pro を維持し、larger runners を使わず、追加予算は0とし、既存のmerge・deploy・実費利用の承認条件は変更しない。
 
 ## Implementation and verification
 
@@ -64,4 +62,10 @@
 
 1. **根本原因を直す。** 既存の古いパターンや技術的負債を真似しない。不透明なフラグや `as` による強制アサーションで症状を隠さない。設計の不一致はデータフローや構造から直す。意図は名前と型で、制約はlint・型・テストで表す。
 2. **検証を主作業にする。** 変更後に `pnpm verify` を自分で実行し、出力を根拠に報告する。UIや挙動の変更は、検証ログ・スクリーンショット・操作手順を人間向けに示す。エッジケースと異常系はテストで示す。
-3. **ミスをルールにする。** エージェントが誤用しやすいパターンや繰り返すミスに気づいたら、自然言語の注意書きではなく、lintルール・型制約・`harness.config.json` のルールで機械的に防ぐ案を人間に提案する。同じレビュー指摘が2回目になったら、`mistake-to-rule` スキルでルールにする。
+3. **ミスをルールにする。** エージェントが誤用しやすいパターンや繰り返すミスに気づいたら、自然言語の注意書きではなく、lintルール・型制約・`harness.config.json` のルールで機械的に防ぐ案を人間に提案する。レビュー指摘を直したら `docs/harness/mistakes.md` に記録し、同じ分類キーが2回目になったら `mistake-to-rule` スキルでルールにする。
+
+## Agent skills
+
+- Issue tracker: Linear。`docs/agents/issue-tracker.md`。
+- Triage labels: 既定の5ラベル。`docs/agents/triage-labels.md`。
+- Domain docs: single-context（ルートの `GLOSSARY.md` と `docs/adr/`）。`docs/agents/domain.md`。

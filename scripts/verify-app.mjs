@@ -68,6 +68,7 @@ export function localApiConfig(config, { webOrigin, assetsDirectory, syntheticEn
   local.observability.enabled = false;
   local.env.development.vars.AUTH_TRUSTED_ORIGIN = webOrigin;
   local.env.development.vars.AUTH_EMAIL_DELIVERY = syntheticEntry ? "test-only" : "unavailable";
+  local.env.development.vars.ORGANIZATION_APPLICATIONS = "open";
   Object.assign(local.env.development.vars, aiVars);
   const database = local.env.development.d1_databases[0];
   database.database_id = "00000000-0000-4000-8000-000000000001";
@@ -650,7 +651,7 @@ async function runScenario(name, options) {
     await page.getByLabel("メールアドレス", { exact: true }).fill(email);
     await page.getByLabel("パスワード", { exact: true }).fill(password);
     await page.getByRole("checkbox", { name: "利用規約とプライバシーポリシーに同意します" }).check();
-    await page.getByRole("button", { name: "確認待ちアカウントを作成", exact: true }).click();
+    await page.getByRole("button", { name: "アカウントを作成", exact: true }).click();
     await page.getByRole("status").filter({ hasText: "登録を受け付けました" }).waitFor();
     await page.goto(await latestOutboxUrl(run, "verification", email));
     await page.getByRole("button", { name: "メールアドレスを確認する", exact: true }).click();

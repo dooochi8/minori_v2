@@ -7,19 +7,27 @@ import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import { useLatest } from "../platform/use-latest.js";
 
 import {
+  compareAiRunHistoryItems,
   fetchAiRun,
   fetchAiRunHistory,
   isTerminalAiRunStatus,
   observeAiRunEvents,
   type AiRunCursorResetResult,
+  type AiRunDetail,
   type AiRunDetailFetchResult,
   type AiRunEvent,
   type AiRunHistoryFilter,
+  type AiRunHistoryItem,
   type AiRunHistoryPage,
   type AiRunObservationResult,
   type AiRunRequest,
   type AiRunRecord,
 } from "./model";
+import {
+  updateAiRunHistoryEntry,
+  type AiRunHistoryEntryChange,
+  type AiRunHistoryEntryUpdateResult,
+} from "./history-entry";
 
 export type AiRunHistoryState =
   | Readonly<{ kind: "loading" }>
@@ -39,7 +47,7 @@ export type AiRunHistoryPageError = AiRunPageError;
 
 export type AiRunDetailState =
   | Readonly<{ kind: "loading" }>
-  | Readonly<{ kind: "ready"; run: AiRunRecord; observing: boolean; refreshing: boolean }>
+  | Readonly<{ kind: "ready"; run: AiRunRecord; detail: AiRunDetail; observing: boolean; refreshing: boolean }>
   | Readonly<{ kind: "error"; reason: AiRunPageError }>;
 
 interface HistoryOptions {
@@ -60,8 +68,8 @@ function detailError(result: Exclude<AiRunDetailFetchResult, { kind: "ready" }>)
 }
 
 export function useAiRunHistory(options: HistoryOptions) {
-  const { feature, from, to } = options.filter;
-  const filter = useMemo<AiRunHistoryFilter>(() => ({ feature, from, to }), [feature, from, to]);
+  const { feature, from, to, archived } = options.filter;
+  const filter = useMemo<AiRunHistoryFilter>(() => ({ feature, from, to, archived }), [feature, from, to, archived]);
   const key = JSON.stringify([options.enabled, options.organizationId, options.userId, filter]);
   const { state, publish, read } = useKeyedState<AiRunHistoryState>(key, { kind: "loading" });
   const requests = useKeyedAbortScope(key);
@@ -121,14 +129,16 @@ export function useAiRunHistory(options: HistoryOptions) {
       .then((result) => {
         if (controller.signal.aborted) return;
         if (result.kind === "ready") {
-          const existingIds = new Set(current.page.items.map((item) => item.runId));
+          const latest = read(key);
+          if (latest?.kind !== "ready") return;
+          const existingIds = new Set(latest.page.items.map((item) => item.runId));
           const appended = result.page.items.filter((item) => !existingIds.has(item.runId));
           publish(key, {
             kind: "ready",
             loadingMore: false,
             page: {
               ...result.page,
-              items: [...current.page.items, ...appended],
+              items: [...latest.page.items, ...appended],
             },
           });
         } else {
@@ -147,7 +157,34 @@ export function useAiRunHistory(options: HistoryOptions) {
       });
   }, [key, options.enabled, options.organizationId, options.userId, filter, onUnauthorized, requests, publish, read, request]);
 
-  return { state, refresh, loadMore };
+  const latestKey = useLatest(key);
+
+  const updateEntry = useCallback(async (
+    item: AiRunHistoryItem,
+    change: AiRunHistoryEntryChange,
+  ): Promise<AiRunHistoryEntryUpdateResult> => {
+    const result = await updateAiRunHistoryEntry(request, item, change);
+    if (result.kind === "unauthorized") onUnauthorized.current?.();
+    if (latestKey.current !== key) return result;
+    const current = read(key);
+    if (current?.kind !== "ready") return result;
+    if (result.kind === "title_unavailable") {
+      const expired = current.page.items.map((entry): AiRunHistoryItem => (
+        entry.runId === item.runId ? { ...entry, resultAvailable: false, title: null } : entry
+      ));
+      publish(key, { ...current, page: { ...current.page, items: expired } });
+      return result;
+    }
+    if (result.kind !== "ready") return result;
+    const replaced = result.item.archived === filter.archived
+      ? current.page.items.map((entry) => (entry.runId === result.item.runId ? result.item : entry))
+      : current.page.items.filter((entry) => entry.runId !== result.item.runId);
+    const items = change.pinned === undefined ? replaced : [...replaced].sort(compareAiRunHistoryItems);
+    publish(key, { ...current, page: { ...current.page, items } });
+    return result;
+  }, [key, latestKey, filter.archived, onUnauthorized, publish, read, request]);
+
+  return { state, refresh, loadMore, updateEntry };
 }
 
 interface DetailOptions {
@@ -190,15 +227,16 @@ export function useAiRunDetail(options: DetailOptions) {
         publish(key, { kind: "error", reason: detailError(result) });
         return;
       }
-      publish(key, { kind: "ready", run: result.run, observing: !isTerminalAiRunStatus(result.run.status), refreshing: false });
+      publish(key, { kind: "ready", run: result.run, detail: result.detail, observing: !isTerminalAiRunStatus(result.run.status), refreshing: false });
       if (isTerminalAiRunStatus(result.run.status)) return;
 
       let latestRun = result.run;
+      let latestDetail = result.detail;
       const updateFromEvent = (event: AiRunEvent) => {
         if (signal.aborted) return;
         if (isTerminalAiRunStatus(event.status)) return;
         latestRun = { ...latestRun, status: event.status };
-        publish(key, { kind: "ready", run: latestRun, observing: true, refreshing: false });
+        publish(key, { kind: "ready", run: latestRun, detail: latestDetail, observing: true, refreshing: false });
       };
       const reSync = async (observationContinues: boolean): Promise<AiRunCursorResetResult> => {
         const synced = await fetchAiRun(fetch, options.runId, options.organizationId, options.userId, signal);
@@ -208,9 +246,11 @@ export function useAiRunDetail(options: DetailOptions) {
           return synced.kind === "identity_unavailable" ? "invalid" : synced.kind;
         }
         latestRun = synced.run;
+        latestDetail = synced.detail;
         publish(key, {
           kind: "ready",
           run: latestRun,
+          detail: latestDetail,
           observing: observationContinues && !isTerminalAiRunStatus(latestRun.status),
           refreshing: false,
         });
@@ -239,7 +279,7 @@ export function useAiRunDetail(options: DetailOptions) {
         return;
       }
       if (read(key)?.kind === "ready") {
-        publish(key, { kind: "ready", run: latestRun, observing: false, refreshing: false });
+        publish(key, { kind: "ready", run: latestRun, detail: latestDetail, observing: false, refreshing: false });
       }
     })().catch((error: unknown) => {
       if (signal.aborted || isAbortError(error)) return;

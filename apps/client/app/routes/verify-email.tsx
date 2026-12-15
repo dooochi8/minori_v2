@@ -5,6 +5,13 @@ import {
 import { useState } from "react";
 import { useSearchParams } from "react-router";
 import { PhraseText } from "../phrase-text";
+import { readBoundedJson } from "../bounded-json.js";
+
+const VERIFICATION_RESPONSE_LIMITS = {
+  maxBytes: 32 * 1024,
+  tooLargeError: "EMAIL_VERIFICATION_RESPONSE_TOO_LARGE",
+  missingBodyError: "EMAIL_VERIFICATION_RESPONSE_MISSING",
+};
 
 type VerificationState =
   | { kind: "ready" }
@@ -39,7 +46,7 @@ export default function VerifyEmail() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ token, returnTo }),
       });
-      const body: unknown = await response.json();
+      const body = await readBoundedJson(response, VERIFICATION_RESPONSE_LIMITS);
       if (!response.ok || !isEmailVerificationResponse(body)) {
         setState({
           kind: "error",
@@ -62,7 +69,7 @@ export default function VerifyEmail() {
   return (
     <main className="verification-shell">
       <section className="verification-card" aria-labelledby="verify-title">
-        <a className="brand brand--compact" href="/">
+        <a className="brand brand--compact touch-target" href="/">
           minori
         </a>
         <h1 id="verify-title" className="verification-title">

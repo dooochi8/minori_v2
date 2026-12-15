@@ -13,6 +13,7 @@ import type { GardenState } from "../garden-model";
 import { createSeisakuCopyController } from "./model";
 import { useTextGeneration, type TextRunReceipt, type TextSubmissionResult } from "../text-generation/hooks";
 import { PersistentTextEditor, useTextEditorTarget, type TextEditorState, type TextEditorTarget } from "../shared-form/persistent-editor";
+import { useGeneratedMaterials } from "../shared-form/generated-materials";
 import { createSeisakuEditor, editSeisakuField, seisakuDraftError, seisakuAccessDenied, seisakuAccessDeniedReason, seisakuAwaitsPlannedPush, seisakuRunView, reconcileSeisakuHandoff, reduceSeisakuHandoff, seisakuHandoffSeed, seisakuPlannedRunPush, type SeisakuHandoff, type SeisakuHandoffEvent } from "./generation-model";
 import { SeisakuLeaveDialog, SeisakuRecoveryDialog, useSeisakuNavigationGuard } from "./navigation-guard";
 import { createSeisakuCheckState, reduceSeisakuCheck } from "./phases";
@@ -93,6 +94,8 @@ export function SeisakuComposeForm({
   const editorIdle = editorReady && savedEditor.operation === null;
   const editorOperating = editorReady && savedEditor.operation !== null;
   const editorDirty = target !== null && unsavedEditorTarget === target;
+  const materials = useGeneratedMaterials({ sourceMaterials, targetAge, season });
+  const savedDraftRunId = target !== null && editorIdle && !editorDirty ? generation.runId : null;
   function editorChanged(state: TextEditorState<"seisaku">) {
     if (state.target !== target) return;
     currentEditor.current = state;
@@ -135,7 +138,7 @@ export function SeisakuComposeForm({
     setCheck(createSeisakuCheckState());
   }
   const navigation = useSeisakuNavigationGuard({
-    hasInput: !hideContent && (editorDirty || launching || [sourceMaterials, targetAge, season].some((value) => value.length > 0)
+    hasUnsavedWork: !hideContent && (editorDirty || launching || materials.differFromSavedDraft(savedDraftRunId)
       || (generation.runId === null && editor.edited) || (!editorReady && handoff.kind === "accepted" && handoff.value !== null && handoff.receipt.target.runId === generation.runId)),
     selectedGardenId: gardenState.selectedGardenId,
     onSelectGarden,
@@ -203,6 +206,7 @@ export function SeisakuComposeForm({
     const options = { onAccepted: (receipt: TextRunReceipt<"seisaku">) => {
       const live = liveSelection.current;
       if (!isMounted() || live.client !== begun.source.client || live.runId !== begun.source.runId || live.pathname !== begun.source.pathname) return;
+      materials.recordGeneratedFrom(receipt.target.runId, { sourceMaterials, targetAge, season });
       publishHandoff({ type: "accepted", attempt, receipt });
     } };
     const result = generation.runId === null ? await generation.submit(input, options) : await generation.regenerate(input, options);

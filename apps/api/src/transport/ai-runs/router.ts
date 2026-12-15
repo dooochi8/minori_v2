@@ -1,3 +1,4 @@
+import { isAiRunHistoryTitle, isRunInputSummary, type RunInputRecord } from "@minori/contracts";
 import { Hono } from "hono";
 
 import { observeRunEvents, type RunEvent } from "../../domain/ai/events.js";
@@ -74,6 +75,11 @@ export interface PublicImageResult {
   readonly byte_length: number;
 }
 
+export interface AiRunDetail {
+  readonly updatedAt: string;
+  readonly input: RunInputRecord | null;
+}
+
 export interface StoredAiRun {
   readonly run: AiRun;
   readonly events: readonly RunEvent[];
@@ -85,11 +91,13 @@ export interface StoredAiRun {
   } | PublicImageResult | null;
   /** Only the repository may attest that an existing scoped result expired. */
   readonly resultExpired?: true;
+  readonly detail?: AiRunDetail;
 }
 
 export interface AiRunReadOptions {
   readonly afterSequence: number;
   readonly eventLimit: number;
+  readonly detail?: true;
 }
 
 export interface AiRunRepository {
@@ -109,7 +117,7 @@ export interface AiRunRouterDependencies {
   readonly authorizeRunAccess: (input: RunAccessInput) => Promise<boolean>;
 }
 
-export interface AiRunHistoryItem {
+interface AiRunHistoryItemFields {
   readonly runId: string;
   readonly organizationId: string;
   readonly userId: string;
@@ -117,8 +125,16 @@ export interface AiRunHistoryItem {
   readonly status: AiRun["status"];
   readonly settlementStatus: AiRun["settlementStatus"];
   readonly resultReference: string | null;
+  readonly summary: string | null;
   readonly updatedAt: string;
+  readonly pinned: boolean;
+  readonly archived: boolean;
 }
+
+export type AiRunHistoryItem = AiRunHistoryItemFields & (
+  | { readonly resultAvailable: true; readonly title: string | null }
+  | { readonly resultAvailable: false; readonly title: null }
+);
 
 export interface AiRunHistoryListInput {
   readonly organizationId: string;
@@ -159,7 +175,7 @@ export interface AiRunHistoryRouterDependencies {
   ) => Promise<boolean>;
 }
 
-function isValidRunId(runId: string): boolean {
+export function isValidRunId(runId: string): boolean {
   return (
     runId.length > 0 &&
     runId.length <= MAX_RUN_ID_LENGTH &&
@@ -186,15 +202,16 @@ function parseHistoryQuery(request: Request): HistoryQuery | null {
   const feature = singleParam(url, "feature");
   const from = singleParam(url, "from");
   const to = singleParam(url, "to");
+  const archived = singleParam(url, "archived");
   if (
     rawLimit === undefined || cursor === undefined || feature === undefined ||
-    from === undefined || to === undefined
+    from === undefined || to === undefined || archived === undefined
   ) {
     return null;
   }
   const limitText = rawLimit ?? String(DEFAULT_HISTORY_LIMIT);
   if (!/^(?:[1-9]|1[0-9]|20)$/u.test(limitText)) return null;
-  const filter = parseAiRunHistoryFilter({ feature, from, to });
+  const filter = parseAiRunHistoryFilter({ feature, from, to, archived });
   if (filter === null) return null;
   if (
     cursor !== null &&
@@ -206,7 +223,7 @@ function parseHistoryQuery(request: Request): HistoryQuery | null {
   return { limit: Number(limitText), cursor, filter };
 }
 
-function isHistoryItem(value: unknown): value is AiRunHistoryItem {
+export function isHistoryItem(value: unknown): value is AiRunHistoryItem {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   const item = value as Partial<AiRunHistoryItem>;
   return (
@@ -221,7 +238,12 @@ function isHistoryItem(value: unknown): value is AiRunHistoryItem {
       item.resultReference.length > 0 &&
       item.resultReference.length <= MAX_RESULT_REFERENCE_LENGTH
     )) &&
-    isCanonicalUtc(item.updatedAt)
+    (item.summary === null || isRunInputSummary(item.summary)) &&
+    isCanonicalUtc(item.updatedAt) &&
+    typeof item.resultAvailable === "boolean" &&
+    (item.title === null || (item.resultAvailable && typeof item.title === "string" && isAiRunHistoryTitle(item.title))) &&
+    typeof item.pinned === "boolean" &&
+    typeof item.archived === "boolean"
   );
 }
 
@@ -282,6 +304,12 @@ function isStoredAiRun(value: unknown, runId: string): value is StoredAiRun {
   const hasValidOutcome = isRunOutcome(run.outcome)
     ? outcomeMatchesRunStatus(run.status, run.outcome)
     : run.outcome === null;
+  const detail = record.detail;
+  const hasValidDetail = detail === undefined || (
+    typeof detail === "object" && detail !== null &&
+    isCanonicalUtc(detail.updatedAt) &&
+    (detail.input === null || (typeof detail.input === "object" && !Array.isArray(detail.input)))
+  );
   return (
     run.id === runId &&
     typeof run.organizationId === "string" &&
@@ -296,6 +324,7 @@ function isStoredAiRun(value: unknown, runId: string): value is StoredAiRun {
     hasValidResultShape &&
     hasValidExpiry &&
     hasValidOutcome &&
+    hasValidDetail &&
     Number.isSafeInteger(record.latestSequence) &&
     typeof record.latestSequence === "number" &&
     record.latestSequence >= 0
@@ -348,6 +377,8 @@ interface PublicRun {
   readonly outcome: AiRun["outcome"];
   readonly result: StoredAiRun["result"];
   readonly artifact_ids: readonly string[];
+  readonly updated_at?: string;
+  readonly input?: AiRunDetail["input"];
 }
 
 function publicRun(record: StoredAiRun, result: StoredAiRun["result"]): PublicRun {
@@ -360,6 +391,7 @@ function publicRun(record: StoredAiRun, result: StoredAiRun["result"]): PublicRu
     outcome: record.run.outcome,
     result,
     artifact_ids: result !== null && "kind" in result && result.kind === "image" ? [result.reference] : [],
+    ...(record.detail === undefined ? {} : { updated_at: record.detail.updatedAt, input: record.detail.input }),
   };
 }
 
@@ -658,9 +690,11 @@ export function createAiRunRouter(dependencies: AiRunRouterDependencies): Hono<A
       return errorResponse("INVALID_RUN_ID", 400);
     }
 
+    const detailRequested = singleParam(new URL(context.req.url), "include") === "detail";
     const read = await readRun(repository, runId, {
       afterSequence: 0,
       eventLimit: 0,
+      ...(detailRequested ? { detail: true } : {}),
     });
     if (read.kind === "unavailable") {
       return errorResponse("RUN_REPOSITORY_UNAVAILABLE", 503);
@@ -669,7 +703,7 @@ export function createAiRunRouter(dependencies: AiRunRouterDependencies): Hono<A
       return errorResponse("RUN_NOT_FOUND", 404);
     }
     const record = read.record;
-    if (!isStoredAiRun(record, runId)) {
+    if (!isStoredAiRun(record, runId) || (detailRequested && record.detail === undefined)) {
       return errorResponse("RUN_RECORD_INVALID", 500);
     }
     if (!(await isAuthorized(dependencies, context.req.raw, record.run, context.env))) {

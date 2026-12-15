@@ -4,14 +4,14 @@
 これはブラウザCookie jarやWKWebViewを模倣しない。`Cookie`と`Origin`をテストクライアントが明示的に送るため、成功してもiOS実機でCookieが受理・永続化・再送される証拠にはならない。
 
 ```sh
-PATH=/Users/norihitohirano/.nvm/versions/node/v24.11.0/bin:$PATH \
+PATH=$HOME/.nvm/versions/node/v24.11.0/bin:$PATH \
   node --test poc/ios-auth/cookie/harness.test.mjs
 ```
 
 手動起動:
 
 ```sh
-PATH=/Users/norihitohirano/.nvm/versions/node/v24.11.0/bin:$PATH \
+PATH=$HOME/.nvm/versions/node/v24.11.0/bin:$PATH \
   node poc/ios-auth/cookie/harness.mjs
 ```
 
@@ -32,7 +32,7 @@ HIRANO-658 以降、製品の`createApp`はログアウト後と上流で失効�
 専用WTのrootで、新規出力先を指定して実行する。
 
 ```sh
-PATH=/Users/norihitohirano/.nvm/versions/node/v24.11.0/bin:$PATH \
+PATH=$HOME/.nvm/versions/node/v24.11.0/bin:$PATH \
   node poc/ios-auth/cookie/runtime-browser.mjs \
   "$PWD/tmp/hirano390-cookie-runtime-run"
 ```

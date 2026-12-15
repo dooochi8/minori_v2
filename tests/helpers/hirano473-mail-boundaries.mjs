@@ -117,7 +117,7 @@ try {
   await page.goto(prior.runUrl);
   await page.waitForFunction((id) => new URL(location.href).searchParams.get("runId") === id, prior.runId); old.release(); await values(inherited); await old.close();
   const returnedDraft = await readActual(`/api/v1/drafts/${prior.draftId}`);
-  await editor().getByText(new RegExp(`下書き revision ${returnedDraft.revision}・保存した版`)).waitFor();
+  await editor().getByText(new RegExp(`^下書き 改訂 ${returnedDraft.revision}・保存した版`)).waitFor();
   await saved();
   await new Promise((resolve) => setTimeout(resolve, 1000)); await clipboard("対象変更ではコピーしない"); note("explicit-browser-navigation-aborts-held-old-copy-without-clipboard-write", { httpStatus: old.status() });
   await page.evaluate(() => navigator.clipboard.writeText("401ではコピーしない"));
@@ -126,7 +126,7 @@ try {
   await context.route(pattern, deny); await editor().getByRole("button", { name: "本文をコピー", exact: true }).click(); await page.waitForFunction(() => document.querySelectorAll("section[aria-label='下書きの編集と保存']").length === 0);
   assert.equal(await page.locator("section[aria-label='下書きの編集と保存']").count(), 0); await clipboard("401ではコピーしない"); await context.unroute(pattern, deny); note("actual-local-401-clears-editor-and-never-copies");
   await page.goto(prior.origin + "/login"); await page.getByLabel("メールアドレス", { exact: true }).fill("owner@example.test"); await page.getByLabel("パスワード", { exact: true }).fill("local-only-preview-password"); await page.getByRole("button", { name: "ログイン", exact: true }).click(); await heading("プレビュー園長さん");
-  const titles = { empty: "返信文面は空の結果でした", refused: "返信文面の作成が拒否されました", failed: "返信文面を作成できませんでした", unknown: "受付・処理結果を確認できません", "after-auth-failure": "受付・処理結果を確認できません" };
+  const titles = { empty: "返信文面は空の結果でした", refused: "返信文面の作成が拒否されました", failed: "返信文面を作成できませんでした", unknown: "受付されたか確認できません", "after-auth-failure": "受付されたか確認できません" };
   for (const [kind, title] of Object.entries(titles)) {
     await page.goto(prior.origin + "/ai/mail"); await heading("返信の材料を入力"); await confirm(`fixture-${kind}`);
     await page.getByRole("button", { name: "返信文面を生成", exact: true }).click(); await heading(title); await settle();

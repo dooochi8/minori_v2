@@ -53,13 +53,17 @@
     },
     {
       "id": "blog-out-of-scope",
-      "class": "judgment",
-      "text": "- ブログ記事制作の Issue はこのリポジトリの対象外。記事は `dooochi8/dooochi-blog` の GitHub Issues（1記事1Issue）。"
+      "class": "restates",
+      "removedText": "ブログ記事制作の Issue はこのリポジトリの対象外。記事は `dooochi8/dooochi-blog` の GitHub Issues（1記事1Issue）。",
+      "source": "docs/linear.md",
+      "sourceAnchor": "記事は `dooochi8/dooochi-blog` の GitHub Issues（1記事1Issue）で扱います。"
     },
     {
       "id": "notion-personal",
-      "class": "judgment",
-      "text": "- 新しい個人の日常タスクは Notion に追加する。個人の日常タスクの正本は Notion とする。"
+      "class": "restates",
+      "removedText": "新しい個人の日常タスクは Notion に追加する。個人の日常タスクの正本は Notion とする。",
+      "source": "docs/github.md",
+      "sourceAnchor": "新しい個人の日常タスクも Notion に追加します。"
     },
     {
       "id": "obsidian-notes",
@@ -174,7 +178,7 @@
     {
       "id": "linear-auto-done",
       "class": "judgment",
-      "text": "- Linear は、PR タイトルにイシュー ID がある PR がマージされると、GitHub 連携で自動的に Done になる。PR がイシューの完了条件をすべて満たすときだけ、タイトルに `(HIRANO-123)` を書く。実環境確認や人の受入など、PR の外に完了条件が残るときは、タイトルに ID を入れず（ブランチ名は `codex/issue-123-…` のままでよい。Linear が結び付ける `hirano-123` の形はブランチ名に入れない）、本文に `Part of HIRANO-123` と書く。この書き方ならマージしても状態は変わらない。どちらの場合も、マージ後に同じイシューの状態を読み戻す。"
+      "text": "- Linear は、PR タイトルにイシュー ID がある PR がマージされると、GitHub 連携で自動的に Done になる。PR がイシューの完了条件をすべて満たすときだけ、タイトルに `(HIRANO-123)` を書く。実環境確認や人の受入など、PR の外に完了条件が残るときは、タイトルに ID を入れず（ブランチ名は `codex/issue-123-…` のままでよい。Linear が結び付ける `hirano-123` の形はブランチ名に入れない）、本文に `Part of HIRANO-123` と書く。どちらの場合も、マージ後に同じイシューの状態を読み戻す。"
     },
     {
       "id": "refs-not-closes",
@@ -184,7 +188,7 @@
     {
       "id": "no-push-main+budget-limit",
       "class": "judgment",
-      "text": "- 初期セットアップ以外で `main` へ直接pushしない。push 前のフックを回避しない。GitHub Pro を維持し、Actions の上限 $5 以外の追加予算は0とし、既存のmerge・deploy・実費利用の承認条件は変更しない。"
+      "text": "- 初期セットアップ以外で `main` へ直接pushしない。push 前のフックを回避しない。GitHub Pro を維持し、larger runners を使わず、追加予算は0とし、既存のmerge・deploy・実費利用の承認条件は変更しない。"
     },
     {
       "id": "no-secrets-in-repo",
@@ -219,7 +223,7 @@
     {
       "id": "mistakes-to-rules",
       "class": "judgment",
-      "text": "3. **ミスをルールにする。** エージェントが誤用しやすいパターンや繰り返すミスに気づいたら、自然言語の注意書きではなく、lintルール・型制約・`harness.config.json` のルールで機械的に防ぐ案を人間に提案する。同じレビュー指摘が2回目になったら、`mistake-to-rule` スキルでルールにする。"
+      "text": "3. **ミスをルールにする。** エージェントが誤用しやすいパターンや繰り返すミスに気づいたら、自然言語の注意書きではなく、lintルール・型制約・`harness.config.json` のルールで機械的に防ぐ案を人間に提案する。レビュー指摘を直したら `docs/harness/mistakes.md` に記録し、同じ分類キーが2回目になったら `mistake-to-rule` スキルでルールにする。"
     },
     {
       "id": "linear-cli-retired",
@@ -313,18 +317,11 @@
       ]
     },
     {
-      "id": "codex-model-default",
-      "class": "restates",
-      "removedText": "開発用Codexのプロジェクト既定はGPT-6 Astra / xhigh。",
-      "source": ".codex/config.toml",
-      "sourceAnchor": "model = \"gpt-6-astra\""
-    },
-    {
-      "id": "codex-docs-pointer",
+      "id": "resume-docs-pointer",
       "class": "restates",
       "removedText": "モデル設定・長い作業の再開時は `docs/codex.md`",
-      "source": "docs/codex.md",
-      "sourceAnchor": "minori_v2のCodex既定"
+      "source": "docs/workflows.md",
+      "sourceAnchor": "## 長い作業の再開"
     },
     {
       "id": "pr-body-sections",
@@ -396,6 +393,28 @@
       "removedText": "全13本の用途と呼び出しは `docs/emil-skills.md`。",
       "source": "docs/emil-skills.md",
       "sourceAnchor": "全13本を収録"
+    },
+    {
+      "id": "agent-skills-issue-tracker",
+      "class": "judgment",
+      "text": "- Issue tracker: Linear。`docs/agents/issue-tracker.md`。"
+    },
+    {
+      "id": "agent-skills-triage-labels",
+      "class": "judgment",
+      "text": "- Triage labels: 既定の5ラベル。`docs/agents/triage-labels.md`。"
+    },
+    {
+      "id": "agent-skills-domain-docs",
+      "class": "judgment",
+      "text": "- Domain docs: single-context（ルートの `GLOSSARY.md` と `docs/adr/`）。`docs/agents/domain.md`。"
+    },
+    {
+      "id": "part-of-keeps-status",
+      "class": "restates",
+      "removedText": "この書き方ならマージしても状態は変わらない。",
+      "source": "docs/linear.md",
+      "sourceAnchor": "この書き方ならマージしても状態は変わりません。"
     }
   ],
   "maxBytes": 8200

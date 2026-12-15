@@ -1,7 +1,7 @@
 # HIRANO-472 テキスト共通契約
 
 入力基準 `f1cd4a7e20744ae11987ff207c2eeee55da2e3b9`。branch `codex/HIRANO-472-text-persistence`。
-専用worktree `/Users/norihitohirano/.codex/worktrees/hirano-472-text-persistence/minori_v2`。
+専用worktree `~/.codex/worktrees/hirano-472-text-persistence/minori_v2`。
 PR https://github.com/dooochi8/minori_v2/pull/120。最初の検証済みRun checkpointは `2b0387147c1f9a438e044662137e9f4877d71124`。以降の保存API統合は本PRの追加差分。未検証の契約を後続が完成扱いしない。
 
 ## 工程と判断
@@ -58,7 +58,7 @@ snapshotは現在の自動保存済み下書きのコピー。共有前の未明
 ## ローカル検証
 
 ```sh
-export PATH=/Users/norihitohirano/.nvm/versions/node/v24.11.0/bin:$PATH
+export PATH=$HOME/.nvm/versions/node/v24.11.0/bin:$PATH
 pnpm install --frozen-lockfile
 pnpm typecheck
 node apps/api/tests/helpers/hirano472-text-preview.mjs --check

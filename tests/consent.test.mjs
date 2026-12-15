@@ -8,12 +8,13 @@ import {
   validateRegistrationInput,
   validateTermsPrivacyConsentInput,
 } from "../packages/contracts/dist/index.js";
-import { restoreSession } from "../apps/client/app/app-shell-model.ts";
+import { restoreSession } from "../apps/client/dist/types/app/app-shell-model.js";
 import {
   agreeToCurrentDocuments,
   currentConsentRows,
+  fetchConsents,
   withdrawConsentRecord,
-} from "../apps/client/app/consent/model.ts";
+} from "../apps/client/dist/types/app/consent/model.js";
 
 const credentials = { name: "みのり先生", email: "teacher@example.test", password: "safe-test-password-563" };
 
@@ -135,4 +136,16 @@ test("設定画面は文書ごとに現在有効な同意だけを示す", () =>
     ["privacy", null],
   ]);
   assert.deepEqual([CONSENT_DOCUMENTS.terms.path, CONSENT_DOCUMENTS.privacy.path], ["/legal/terms", "/legal/privacy"]);
+});
+
+test("同意の一覧は撤回と再同意を500回くり返した1,000件まで上限内で読める", async () => {
+  const consents = Array.from({ length: 1_000 }, (_, index) => record({
+    id: crypto.randomUUID(),
+    actor_user_id: "u".repeat(64),
+    resource_scope: index % 2 === 0 ? "terms" : "privacy",
+    withdrawn_at: "2026-12-02T00:00:00.000Z",
+  }));
+  const result = await fetchConsents(new AbortController().signal, async () => Response.json({ consents }));
+  assert.equal(result.kind, "ready");
+  assert.equal(result.consents.length, 1_000);
 });

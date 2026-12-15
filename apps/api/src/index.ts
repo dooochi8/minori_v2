@@ -41,6 +41,7 @@ import {
   hasActiveAccount,
   hasActiveAccountByEmail,
   resolveSession,
+  SessionUnavailableError,
 } from "./session-state.js";
 import { CONSENT_REQUIRED_MESSAGE, createConsentGate } from "./transport/consent/gate.js";
 import { createConsentRouter } from "./transport/consent/router.js";
@@ -67,14 +68,17 @@ import { createManagementReadRouter } from "./transport/tenancy/management-route
 import { createUsageRouter } from "./transport/usage/router.js";
 import { createExportRouter } from "./transport/export/router.js";
 import { createOpsRouter } from "./transport/ops/router.js";
+import { createOrganizationApplicationsRouter } from "./transport/organization-applications/router.js";
 import { createInvitationRouter, type InvitationRouterOptions } from "./transport/tenancy/invitation-router.js";
 import { createFilesRouter, type FilesRouterOptions } from "./transport/files/router.js";
 import { createR2FileUploadDependencies } from "./transport/files/upload-dependencies.js";
 import { createD1FileInitializeIdempotency } from "./domain/files/idempotency.js";
 import { readAiAuthorizationSnapshot } from "./domain/ai/authorization.js";
-import { createAiRunCancelRouter, createAiRunHistoryRouter, createAiRunRouter } from "./transport/ai-runs/router.js";
+import { createAiRunCancelRouter, createAiRunHistoryRouter, createAiRunRouter, type AiRunHistoryAuthorizationInput } from "./transport/ai-runs/router.js";
 import { createDurableRunCancellation } from "./domain/ai/run-cancellation.js";
 import { createDurableAiRunHistoryRepository, createDurableAiRunReadRepository } from "./transport/ai-runs/durable-repository.js";
+import { createDurableAiRunHistoryEntryRepository } from "./transport/ai-runs/durable-history-entry.js";
+import { createAiRunHistoryEntryRouter } from "./transport/ai-runs/history-entry-router.js";
 import {
   createAiAcceptanceRouter,
   type AiAcceptanceServerConfig,
@@ -111,6 +115,16 @@ function aiRunGatewayError(
   message: string,
 ): PublicApiError {
   return { code, message, request_id: crypto.randomUUID() };
+}
+
+function authorizeAiOrganizationAccess(unavailableCode: string) {
+  return async ({ sessionId, userId, organizationId, bindings }: AiRunHistoryAuthorizationInput): Promise<boolean> => {
+    const access = await readAiAuthorizationSnapshot(bindings.DB, {
+      sessionId, userId, organizationId, nowEpochMs: Date.now(),
+    });
+    if (!access.ok && access.reason === "state_invalid") throw new Error(unavailableCode);
+    return access.ok;
+  };
 }
 
 function unavailableAuthResponse(context: Context<AppEnvironment>) {
@@ -201,12 +215,15 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
 
   app.onError((error, context) => {
     const code =
-      error instanceof Error && error.message === "AUTH_RUNTIME_UNAVAILABLE"
-        ? "AUTH_RUNTIME_UNAVAILABLE"
-        : "INTERNAL_ERROR";
+      error instanceof SessionUnavailableError
+        ? error.code
+        : error instanceof Error && error.message === "AUTH_RUNTIME_UNAVAILABLE"
+          ? "AUTH_RUNTIME_UNAVAILABLE"
+          : "INTERNAL_ERROR";
     return context.json(
       errorBody(code, "認証サービスを現在利用できません。"),
       503,
+      NO_STORE_HEADERS,
     );
   });
 
@@ -649,6 +666,7 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
   app.route("/api/v1", createExportRouter(serviceBoundary));
   app.route("/api/v1", createOpsRouter(serviceBoundary));
   app.route("/api/v1", createPreferencesRouter(serviceBoundary));
+  app.route("/api/v1", createOrganizationApplicationsRouter(serviceBoundary));
   app.route("/api/v1", createInvitationRouter({
     ...services.invitations,
     ...serviceBoundary,
@@ -677,13 +695,7 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
   app.route("/api/v1", createAiRunHistoryRouter({
     repository: (bindings) => createDurableAiRunHistoryRepository({ database: bindings.DB }),
     getVerifiedSession,
-    authorizeOrganizationAccess: async ({ sessionId, userId, organizationId, bindings }) => {
-      const access = await readAiAuthorizationSnapshot(bindings.DB, {
-        sessionId, userId, organizationId, nowEpochMs: Date.now(),
-      });
-      if (!access.ok && access.reason === "state_invalid") throw new Error("AI_HISTORY_STATE_UNAVAILABLE");
-      return access.ok;
-    },
+    authorizeOrganizationAccess: authorizeAiOrganizationAccess("AI_HISTORY_STATE_UNAVAILABLE"),
   }));
 
   app.on("GET", ["/api/v1/ai-runs/:runId", "/api/v1/ai-runs/:runId/events"], async (context, next) => {
@@ -723,13 +735,14 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
     cancellation: (bindings) => createDurableRunCancellation(bindings.DB),
     getVerifiedSession,
     isTrustedOrigin: serviceBoundary.isTrustedOrigin,
-    authorizeOrganizationAccess: async ({ sessionId, userId, organizationId, bindings }) => {
-      const access = await readAiAuthorizationSnapshot(bindings.DB, {
-        sessionId, userId, organizationId, nowEpochMs: Date.now(),
-      });
-      if (!access.ok && access.reason === "state_invalid") throw new Error("AI_CANCEL_STATE_UNAVAILABLE");
-      return access.ok;
-    },
+    authorizeOrganizationAccess: authorizeAiOrganizationAccess("AI_CANCEL_STATE_UNAVAILABLE"),
+  }));
+
+  app.route("/api/v1/ai-runs", createAiRunHistoryEntryRouter({
+    repository: (bindings) => createDurableAiRunHistoryEntryRepository({ database: bindings.DB }),
+    getVerifiedSession,
+    isTrustedOrigin: serviceBoundary.isTrustedOrigin,
+    authorizeOrganizationAccess: authorizeAiOrganizationAccess("AI_HISTORY_ENTRY_STATE_UNAVAILABLE"),
   }));
 
   registerTwoFactorRoutes(app, options);

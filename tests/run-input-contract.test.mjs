@@ -1,0 +1,98 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import {
+  RUN_INPUT_SUMMARY_MAX_LENGTH,
+  isRunInputSummary,
+  parseRunInputRecord,
+  runInputSections,
+  runInputSummary,
+  runInputView,
+} from "../packages/contracts/dist/index.js";
+
+test("入力の見出しは App ごとに、同じ App の実行を見分けられる欄から作る", () => {
+  assert.equal(
+    runInputSummary("seisaku", { season: "秋", source_materials: "落ち葉、画用紙、のり", target_age: "3〜4歳" }),
+    "落ち葉、画用紙、のり / 3〜4歳 / 秋",
+  );
+  assert.equal(
+    runInputSummary("mail", { original_email: "遠足の雨天時の予定を教えてください。", reply_points: "雨天時は園内で過ごす。", tone: "お礼" }),
+    "雨天時は園内で過ごす。",
+  );
+  assert.equal(runInputSummary("nurie", { theme: "うさぎ", target_age: "3〜4歳" }), "うさぎ / 3〜4歳");
+  assert.equal(runInputSummary("illust", { content: "砂場で遊ぶ子ども", style: "やわらかい水彩" }), "砂場で遊ぶ子ども / やわらかい水彩");
+  assert.equal(runInputSummary("youroku", { grade: "年長", episode: "積み木で長い道を作った。" }), "年長 / 積み木で長い道を作った。");
+  assert.equal(
+    runInputSummary("geki", { grade: "年中", theme: "おおきなかぶ", children_count: 18, script_length: "短め（5分程度）" }),
+    "おおきなかぶ / 年中 / 18人",
+  );
+});
+
+test("入力の見出しは改行を詰め、上限を超えたら末尾を省略記号にする", () => {
+  assert.equal(runInputSummary("mail", { reply_points: "  日程OK\n\n資料は　明日送る  " }), "日程OK 資料は 明日送る");
+  const long = runInputSummary("mail", { reply_points: "あ".repeat(200) });
+  assert.equal([...long].length, RUN_INPUT_SUMMARY_MAX_LENGTH);
+  assert.equal(long, `${"あ".repeat(RUN_INPUT_SUMMARY_MAX_LENGTH - 1)}…`);
+  const emoji = runInputSummary("illust", { content: "🌻".repeat(200), style: "線画" });
+  assert.equal([...emoji].length, RUN_INPUT_SUMMARY_MAX_LENGTH);
+  assert.equal(isRunInputSummary(emoji), true);
+  const family = "👨‍👩‍👧";
+  const families = runInputSummary("illust", { content: family.repeat(40) });
+  assert.equal(families, `${family.repeat(15)}…`);
+  assert.equal(isRunInputSummary(families), true);
+});
+
+test("入力内容の表示は、残っていない・対応していない App・読めない形を区別する", () => {
+  assert.deepEqual(runInputView("nurie", { theme: "うさぎ" }), { kind: "sections", sections: [{ field: "theme", label: "テーマ", value: "うさぎ" }] });
+  assert.deepEqual(runInputView("nurie", null), { kind: "missing" });
+  assert.deepEqual(runInputView("unlimited", { content: "砂場" }), { kind: "unsupported" });
+  assert.deepEqual(runInputView("nurie", { unknown_field: "x" }), { kind: "unreadable" });
+});
+
+test("入力はオブジェクトだけを受け付け、配列・文字列・null を受け付けない", () => {
+  assert.deepEqual(parseRunInputRecord({ theme: "うさぎ" }), { theme: "うさぎ" });
+  for (const value of [null, ["うさぎ"], "うさぎ", 1, undefined]) assert.equal(parseRunInputRecord(value), null);
+});
+
+test("見出しにできる欄がない入力と知らない App は null にする", () => {
+  assert.equal(runInputSummary("mail", { reply_points: "   ", original_email: "本文だけ" }), null);
+  assert.equal(runInputSummary("mail", { reply_points: { nested: true } }), null);
+  assert.equal(runInputSummary("mail", null), null);
+  assert.equal(runInputSummary("mail", ["雨天時は園内で過ごす。"]), null);
+  assert.equal(runInputSummary("unlimited", { reply_points: "雨天時は園内で過ごす。" }), null);
+  assert.equal(runInputSummary("constructor", { reply_points: "雨天時は園内で過ごす。" }), null);
+});
+
+test("入力内容はフォームの順とラベルで並べ、空の任意欄と知らない欄を出さない", () => {
+  assert.deepEqual(
+    runInputSections("mail", { tone: "お礼", reply_points: "雨天時は園内で過ごす。", original_email: "予定を教えてください。\n田中", secret: "x" }),
+    [
+      { field: "original_email", label: "受信したメール", value: "予定を教えてください。\n田中" },
+      { field: "reply_points", label: "返信で伝える要点", value: "雨天時は園内で過ごす。" },
+      { field: "tone", label: "文体・トーン", value: "お礼" },
+    ],
+  );
+  assert.deepEqual(
+    runInputSections("geki", { grade: "年中", theme: "おおきなかぶ", children_count: 18, script_length: "短め（5分程度）", notes: "" }),
+    [
+      { field: "grade", label: "学年", value: "年中" },
+      { field: "children_count", label: "子どもの人数", value: "18人" },
+      { field: "script_length", label: "台本の長さ", value: "短め（5分程度）" },
+      { field: "theme", label: "物語のテーマ", value: "おおきなかぶ" },
+    ],
+  );
+  assert.deepEqual(runInputSections("youroku", { grade: "年長", episode: "道を作った。", prior_record: "昨年は一人で遊んでいた。" }).map((section) => section.label), ["学年", "今年のエピソード", "前年度記録"]);
+  assert.deepEqual(runInputSections("seisaku", { season: "秋", source_materials: "落ち葉", target_age: "3〜4歳" }).map((section) => section.label), ["素材", "対象年齢", "季節"]);
+  assert.deepEqual(runInputSections("nurie", { theme: "うさぎ", target_age: "3〜4歳" }).map((section) => section.label), ["テーマ", "対象年齢"]);
+  assert.deepEqual(runInputSections("illust", { content: "砂場", style: "水彩" }).map((section) => section.label), ["内容", "画風"]);
+  assert.deepEqual(runInputSections("unlimited", { content: "砂場" }), []);
+  assert.deepEqual(runInputSections("mail", "予定を教えてください。"), []);
+});
+
+test("見出しの検査は空文字と上限超えを拒否する", () => {
+  assert.equal(isRunInputSummary("うさぎ / 3〜4歳"), true);
+  assert.equal(isRunInputSummary(""), false);
+  assert.equal(isRunInputSummary("あ".repeat(RUN_INPUT_SUMMARY_MAX_LENGTH + 1)), false);
+  assert.equal(isRunInputSummary(null), false);
+  assert.equal(isRunInputSummary(42), false);
+});

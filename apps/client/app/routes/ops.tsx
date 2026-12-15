@@ -3,6 +3,7 @@ import "../ops/styles.css";
 import { useState } from "react";
 
 import { useSession } from "../app-shell-hooks";
+import { OpsApplicationsSection } from "../ops/applications";
 import { fetchOpsOverview, type OpsOverviewResult } from "../ops/model";
 import { OpsOverviewView } from "../ops/overview";
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
@@ -33,9 +34,10 @@ function OpsPanel({ operatorUserId }: { operatorUserId: string }) {
   return (
     <main id="main-content" className="ops-page" aria-labelledby="ops-title">
       <title>運営 | minori</title>
-      <a className="brand brand--compact" href="/">minori</a>
+      <a className="brand brand--compact touch-target" href="/">minori</a>
       <h1 id="ops-title">運営</h1>
-      <p className="ops-note">園・ユーザー・利用状況・エラー・監査を、本文なしで確かめる画面です。</p>
+      <p className="ops-note">園の新設申請を審査し、園・ユーザー・利用状況・エラー・監査を本文なしで確かめる画面です。</p>
+      {state.kind === "ready" ? <OpsApplicationsSection /> : null}
       {state.kind === "ready" ? <OpsOverviewView overview={state.overview} onRefresh={refresh} /> : (
         <section className="ops-message" aria-labelledby="ops-error-title">
           <h2 id="ops-error-title" role="alert">運営画面の情報を取得できません</h2>

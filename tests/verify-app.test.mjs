@@ -79,6 +79,8 @@ test("API設定はローカル専用で、run の Web origin だけを信頼し�
   const development = config.env.development;
   assert.equal(development.vars.AUTH_TRUSTED_ORIGIN, "http://localhost:15174");
   assert.equal(development.vars.AUTH_EMAIL_DELIVERY, "unavailable");
+  assert.equal(development.vars.ORGANIZATION_APPLICATIONS, "open");
+  assert.equal(original.env.development.vars.ORGANIZATION_APPLICATIONS, undefined);
   assert.equal(development.d1_databases.every((database) => database.remote === false), true);
   assert.equal(development.r2_buckets.every((bucket) => bucket.remote === false), true);
   assert.equal(config.assets.directory, "/tmp/assets");

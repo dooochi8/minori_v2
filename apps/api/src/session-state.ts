@@ -113,6 +113,23 @@ export async function hasActiveAccountByEmail(database: D1Database, email: strin
   return state?.status === "active";
 }
 
+export class SessionUnavailableError extends Error {
+  readonly code = "SESSION_UNAVAILABLE";
+
+  constructor() {
+    super("SESSION_UNAVAILABLE");
+  }
+}
+
+async function readAuthenticatedUpstream(
+  auth: AuthRuntime,
+  request: Request,
+): Promise<AuthenticatedUpstream | null> {
+  const upstream = await auth.handler(getSessionRequest(request));
+  if (!upstream.ok) throw new SessionUnavailableError();
+  return authenticatedUpstream(await upstream.json());
+}
+
 export type SessionResolution =
   | { readonly kind: "active"; readonly authenticated: AuthenticatedUpstream }
   | { readonly kind: "signed_out" | "inactive" | "expired" };
@@ -122,8 +139,7 @@ export async function resolveSession(
   request: Request,
   database: D1Database,
 ): Promise<SessionResolution> {
-  const upstream = await auth.handler(getSessionRequest(request));
-  const authenticated = upstream.ok ? authenticatedUpstream(await upstream.json()) : null;
+  const authenticated = await readAuthenticatedUpstream(auth, request);
   if (!authenticated) return { kind: "signed_out" };
   const { session } = authenticated;
   if (!(await hasActiveAccount(database, session.userId))) {
@@ -153,9 +169,7 @@ export function createVerifiedSessionResolver(
   const resolved = new WeakMap<Request, Promise<VerifiedSession | null>>();
 
   async function resolve(request: Request, bindings: CloudflareBindings): Promise<VerifiedSession | null> {
-    const upstream = await createAuth(bindings).handler(getSessionRequest(request));
-    if (!upstream.ok) return null;
-    const authenticated = authenticatedUpstream(await upstream.json());
+    const authenticated = await readAuthenticatedUpstream(createAuth(bindings), request);
     if (!authenticated) return null;
     const account = await bindings.DB
       .prepare("SELECT status FROM user_account_states WHERE user_id = ?")

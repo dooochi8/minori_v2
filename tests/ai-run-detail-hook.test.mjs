@@ -14,7 +14,7 @@ const RUN_ID = "run-1";
 const ORGANIZATION_ID = "garden-a";
 const USER_ID = "user-a";
 
-function runBody(status, settlementStatus = "not_started") {
+function runBody(status, settlementStatus = "not_started", updatedAt = "2026-12-13T05:13:00.000Z") {
   return new Response(JSON.stringify({
     run_id: RUN_ID,
     organization_id: ORGANIZATION_ID,
@@ -23,6 +23,8 @@ function runBody(status, settlementStatus = "not_started") {
     settlement_status: settlementStatus,
     result: null,
     outcome: null,
+    updated_at: updatedAt,
+    input: { reply_points: "雨天時は園内で過ごす。" },
   }), { status: 200, headers: { "content-type": "application/json" } });
 }
 
@@ -136,6 +138,30 @@ test("表示中の再取得は前の実行を残して取得中を示し、取�
     const refreshed = await waitUntil(view, (state) => state.kind === "ready" && !state.refreshing);
     assert.equal(refreshed.run.settlementStatus, "settled");
     assert.equal(server.calls.events, 0);
+  } finally {
+    await view.unmount();
+    server.restore();
+  }
+});
+
+test("観測中の状態イベントでは更新日時と入力を保ち、終端後の再取得で新しい更新日時へ替える", async () => {
+  let releaseEvents = () => undefined;
+  const events = sse([
+    { sequence: 1, type: "status", status: "running" },
+    { sequence: 2, type: "failed", status: "failed" },
+  ]);
+  const server = stubFetch({
+    run: (call) => call === 1 ? runBody("queued") : runBody("failed", "not_started", "2026-12-13T05:14:00.000Z"),
+    events: () => new Promise((resolve) => { releaseEvents = () => resolve(events); }),
+  });
+  const view = await mountDetail();
+  try {
+    const first = await waitUntil(view, (state) => state.kind === "ready");
+    assert.deepEqual(first.detail, { updatedAt: "2026-12-13T05:13:00.000Z", input: { reply_points: "雨天時は園内で過ごす。" } });
+    releaseEvents();
+    const ended = await waitUntil(view, (state) => state.kind === "ready" && state.run.status === "failed");
+    assert.deepEqual(ended.detail, { updatedAt: "2026-12-13T05:14:00.000Z", input: { reply_points: "雨天時は園内で過ごす。" } });
+    assert.equal(server.calls.run, 2);
   } finally {
     await view.unmount();
     server.restore();

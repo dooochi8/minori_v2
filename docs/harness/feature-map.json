@@ -15,6 +15,7 @@
       "description": "minoriのAI Appホーム",
       "features": [],
       "recipes": [
+        ".agents/skills/verify/features/garden-application.md",
         ".agents/skills/verify/features/home-shell.md"
       ],
       "components": [
@@ -23,6 +24,7 @@
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
+        "apps/client/app/garden-applications/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/phrase-text.tsx"
       ],
@@ -258,9 +260,11 @@
       "description": null,
       "features": [],
       "recipes": [
+        ".agents/skills/verify/features/garden-application.md",
         ".agents/skills/verify/features/ops-console.md"
       ],
       "components": [
+        "apps/client/app/ops/applications.tsx",
         "apps/client/app/ops/overview.tsx"
       ],
       "sharedComponents": [
@@ -278,17 +282,54 @@
           "運営",
           "運営画面の情報を取得できません",
           "園",
+          "園の新設申請",
           "監査ログ"
         ],
         "buttons": [
           "もう一度取得する",
-          "最新の情報を取得"
+          "やめる",
+          "却下する",
+          "最新の情報を取得",
+          "承認して園を作る",
+          "承認を確定する"
         ],
-        "labels": [],
-        "ariaLabels": [],
+        "labels": [
+          "却下するときの理由（申請者に表示します）"
+        ],
+        "ariaLabels": [
+          "承認の確認"
+        ],
         "links": [
           "/"
         ]
+      }
+    },
+    {
+      "id": "garden-application",
+      "path": "/garden-application",
+      "availability": "always",
+      "module": "apps/client/app/routes/garden-application.tsx",
+      "title": "園の新設申請 | minori",
+      "description": "minoriで自分の園を作るための申請",
+      "features": [],
+      "recipes": [
+        ".agents/skills/verify/features/garden-application.md"
+      ],
+      "components": [],
+      "sharedComponents": [
+        "apps/client/app/app-shell.tsx",
+        "apps/client/app/consent/components.tsx",
+        "apps/client/app/garden-applications/components.tsx",
+        "apps/client/app/phrase-text.tsx"
+      ],
+      "ui": {
+        "headings": [
+          "園の新設申請"
+        ],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
       }
     },
     {
@@ -302,7 +343,9 @@
       "recipes": [
         ".agents/skills/verify/features/garden-admin.md"
       ],
-      "components": [],
+      "components": [
+        "apps/client/app/invitations/signed-out.tsx"
+      ],
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
@@ -342,7 +385,9 @@
       ],
       "components": [
         "apps/client/app/mail-compose/components.tsx",
-        "apps/client/app/mail-compose/generation-result.tsx",
+        "apps/client/app/mail-compose/copy.ts",
+        "apps/client/app/mail-compose/generated-source.tsx",
+        "apps/client/app/mail-compose/generation-notice.tsx",
         "apps/client/app/mail-compose/navigation-guard.tsx"
       ],
       "sharedComponents": [
@@ -363,7 +408,6 @@
           "元のAI結果を表示できません",
           "元の結果は現在の園では表示しません",
           "個人情報の確認",
-          "受付済みの返信文面を確認できません",
           "生成した返信文面",
           "入力内容を破棄しますか？",
           "編集できる確定メール結果ではありません",
@@ -492,7 +536,9 @@
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/image-generation/availability-notice.tsx",
         "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/image-generation/copy.ts",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
@@ -500,6 +546,7 @@
         "headings": [
           "ぬりえの生成",
           "ぬりえの題材を入力",
+          "確認してから、ぬりえを1枚生成します",
           "個人情報の確認",
           "入力内容を確認しました",
           "入力内容を破棄しますか？"
@@ -509,8 +556,7 @@
           "確認へ進む",
           "状態を再確認",
           "入力に戻る",
-          "編集を続ける",
-          "利用状態を再確認"
+          "編集を続ける"
         ],
         "labels": [
           "テーマ 必須 描くものの名前だけを書きます。",
@@ -547,7 +593,9 @@
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/image-generation/availability-notice.tsx",
         "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/image-generation/copy.ts",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
@@ -555,6 +603,7 @@
         "headings": [
           "イラストの生成",
           "イラストの題材を入力",
+          "確認してから、イラストを1枚生成します",
           "個人情報の確認",
           "入力内容を確認しました",
           "入力内容を破棄しますか？",
@@ -565,8 +614,7 @@
           "確認へ進む",
           "状態を再確認",
           "入力に戻る",
-          "編集を続ける",
-          "利用状態を再確認"
+          "編集を続ける"
         ],
         "labels": [
           "画風 必須 色や線の雰囲気だけを書きます。",
@@ -765,6 +813,7 @@
         ".agents/skills/verify/features/ai-results.md"
       ],
       "components": [
+        "apps/client/app/ai-results/history-entry-actions.tsx",
         "apps/client/app/ai-results/history-filters.tsx"
       ],
       "sharedComponents": [
@@ -784,15 +833,21 @@
           "最近の実行"
         ],
         "buttons": [
+          "アーカイブした結果を表示",
+          "タイトルを変更",
           "もう一度取得する",
+          "やめる",
+          "機能名に戻す",
           "絞り込みを解除",
-          "最新の履歴を取得"
+          "最新の履歴を取得",
+          "通常の履歴を表示"
         ],
         "labels": [
           "AI App",
           "開始日",
           "終了日",
           "処理状態",
+          "表示する履歴",
           "履歴を絞り込む"
         ],
         "ariaLabels": [],
@@ -1103,7 +1158,8 @@
       ],
       "ui": {
         "headings": [
-          "結果本文"
+          "結果本文",
+          "入力内容"
         ],
         "buttons": [],
         "labels": [],
@@ -1119,6 +1175,7 @@
     {
       "module": "apps/client/app/app-shell.tsx",
       "usedBy": [
+        "garden-application",
         "geki",
         "home",
         "illust",
@@ -1212,6 +1269,7 @@
     {
       "module": "apps/client/app/consent/components.tsx",
       "usedBy": [
+        "garden-application",
         "geki",
         "home",
         "illust",
@@ -1264,6 +1322,32 @@
       }
     },
     {
+      "module": "apps/client/app/garden-applications/components.tsx",
+      "usedBy": [
+        "garden-application",
+        "home"
+      ],
+      "ui": {
+        "headings": [
+          "これまでの申請"
+        ],
+        "buttons": [
+          "もう一度取得する"
+        ],
+        "labels": [
+          "あなたの役職",
+          "園名",
+          "都道府県",
+          "連絡先のメールアドレス"
+        ],
+        "ariaLabels": [],
+        "links": [
+          "/",
+          "/garden-application"
+        ]
+      }
+    },
+    {
       "module": "apps/client/app/garden-selector.tsx",
       "usedBy": [
         "geki",
@@ -1296,6 +1380,20 @@
       }
     },
     {
+      "module": "apps/client/app/image-generation/availability-notice.tsx",
+      "usedBy": [
+        "illust",
+        "nurie"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
       "module": "apps/client/app/image-generation/components.tsx",
       "usedBy": [
         "illust",
@@ -1317,8 +1415,36 @@
       }
     },
     {
+      "module": "apps/client/app/image-generation/copy.ts",
+      "usedBy": [
+        "illust",
+        "nurie"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [
+          "イラストを生成",
+          "イラストを生成（準備中）",
+          "ぬりえを生成",
+          "ぬりえを生成（準備中）",
+          "実行状態の確認が必要です",
+          "状態の再確認が必要です",
+          "生成しています…",
+          "生成できるか確認中…",
+          "生成結果を確認中…",
+          "別のイラストを生成",
+          "別のぬりえを生成",
+          "利用状態を再確認"
+        ],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
       "module": "apps/client/app/phrase-text.tsx",
       "usedBy": [
+        "garden-application",
         "geki",
         "home",
         "illust",
@@ -1574,6 +1700,16 @@
       "screens": [
         "members",
         "invitation"
+      ]
+    },
+    {
+      "file": ".agents/skills/verify/features/garden-application.md",
+      "feature": "garden-application",
+      "title": "園の新設申請",
+      "screens": [
+        "home",
+        "garden-application",
+        "ops"
       ]
     },
     {

@@ -17,6 +17,7 @@ export * from "./wire.js";
 export * from "./two-factor.js";
 export * from "./labels.js";
 export * from "./home-preferences.js";
+export * from "./run-history.js";
 
 import { CURRENT_CONSENT_VERSIONS, isCurrentConsentVersions, type ConsentVersions } from "./consent.js";
 
@@ -322,4 +323,6 @@ export function isEmailVerificationResponse(
 
 export * from "./text-generation.js";
 export * from "./text-run.js";
+export * from "./run-input.js";
 export * from "./artifact.js";
+export * from "./organization-applications.js";

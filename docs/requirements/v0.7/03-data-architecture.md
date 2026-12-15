@@ -17,7 +17,7 @@
 | Auth User／Session／Account／Verification | Better Auth生成Schema。通常Sessionは確認済み本人のみ | P0 |
 | Organization／Current Membership | Better Authのorganization・member行＋organization_states・membership_states（active／suspended）・user_account_states。園×本人で有効所属は一つ | P0 |
 | membership_events | joined／role_changed／left／rejoined、actor、対象、時刻、操作ID UNIQUE | P0 |
-| organization_applications | 申請4項目、状態、決定者、理由。園承認の履歴 | P1 |
+| organization_applications | 申請者（user、削除で連鎖して消える）、申請4項目（園名、都道府県、申請者の役職、連絡先メール）、状態（pending／approved／rejected）、決定者・決定日時、却下の理由、承認で作った園。審査中は1人1件（部分UNIQUE）、本人×Idempotency-Key UNIQUE。承認は申請の状態の確認・園と owner の作成・監査を1つのbatchで行う（REQ-ORG-01、CR-019） | P1 |
 | tenant_invitations | 園、宛先、role（admin／member）、7日期限、状態（pending／accepted／expired／revoked）、Token hash／version、招待者。Better Authのinvitation表は使わない | P0 |
 | tenant_invitation_deliveries | 招待、送信版、要求ID UNIQUE、queued／sent／failed／unknown、Provider ID | P0 |
 | user_preferences | ユーザー設定、最終選択園。認可を代替しない。ホームのAppのお気に入りと並び（home_favorite_app_ids、JSON配列、REQ-UX-02、CR-017）。ユーザー削除で連鎖して消える | P0 |
@@ -28,6 +28,7 @@
 | ai_runs | 園、本人、feature、turn任意、parent run任意、6状態、各version、結果参照、outcome（終端時）、settlement_status | P0 |
 | ai_run_inputs | Run（1:1）、園、本人、入力本文（canonical JSON）、保持期限。event・監査・ログ・RunReceiptへ複製しない | P0 |
 | ai_run_results | Run（1:1）、園、本人、result reference、確定本文（64KiB以下）、保持期限。取得ごとにRun・園・本人・期限を再検査 | P0 |
+| ai_run_history_preferences | Run（1:1）、園、本人、本人が付けたタイトル（1〜80文字）、ピン留め日時、アーカイブ日時。タイトルはRunの結果の保持期限と同じ時点で見えなくなり、毎時の定期処理でNULLに戻す（ほかの整理がない行は消す）。Runのupdated_atは変えない（REQ-UX-01、CR-016） | P1 |
 | ai_attempts | run、attempt number、Provider・model、Provider request ID、status、usage status | P0 |
 | run_events／checkpoints | run、seq、event type、状態・必要なCheckpoint、保持期限 | P0 |
 | dispatch_outbox | run、dispatch key UNIQUE、状態、attempt count、lease | P0・実行方式選定 |

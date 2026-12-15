@@ -79,11 +79,11 @@ D1に保存したhash・サイズ、R2から再取得したバイト列、実ブ
 
 - 原本: `/private/tmp/hirano475-video/nurie-2026-10-17T05-52-22.493Z/raw/page@35da600795066e18b86c411d701e82c5.webm`
 - 出力: `/private/tmp/hirano475-video/nurie-2026-10-17T05-52-22.493Z/nurie-continuous.webm`
-- ユーザー向け保存: `/Users/norihitohirano/.codex/visualizations/2026/10/17/01a147fe-5e26-7f33-b2aa-38c33c7d54c2/nurie-continuous.webm`
-- 証跡JSON: `/Users/norihitohirano/.codex/visualizations/2026/10/17/01a147fe-5e26-7f33-b2aa-38c33c7d54c2/nurie-video-evidence.json`
-- 取得PNG: `/Users/norihitohirano/.codex/visualizations/2026/10/17/01a147fe-5e26-7f33-b2aa-38c33c7d54c2/nurie-downloaded.png`
-- 最終画面: `/Users/norihitohirano/.codex/visualizations/2026/10/17/01a147fe-5e26-7f33-b2aa-38c33c7d54c2/nurie-final-saved.png`
-- 再生用MP4: `/Users/norihitohirano/.codex/visualizations/2026/10/17/01a147fe-5e26-7f33-b2aa-38c33c7d54c2/nurie-continuous.mp4`。親がWebMからH264/yuv420pへ変換し、切断・連結なし。自分でもffprobeで双方988フレーム・39.52秒・1280×900を確認した。MP4は864,055 bytes、SHA-256 `c4215742b67b4f3bdbd408f4a798f332cab52b8c1a37a6ffe6b4f715bc3e27ba`。
+- ユーザー向け保存: `~/.codex/visualizations/2026/10/17/01a147fe-5e26-7f33-b2aa-38c33c7d54c2/nurie-continuous.webm`
+- 証跡JSON: `~/.codex/visualizations/2026/10/17/01a147fe-5e26-7f33-b2aa-38c33c7d54c2/nurie-video-evidence.json`
+- 取得PNG: `~/.codex/visualizations/2026/10/17/01a147fe-5e26-7f33-b2aa-38c33c7d54c2/nurie-downloaded.png`
+- 最終画面: `~/.codex/visualizations/2026/10/17/01a147fe-5e26-7f33-b2aa-38c33c7d54c2/nurie-final-saved.png`
+- 再生用MP4: `~/.codex/visualizations/2026/10/17/01a147fe-5e26-7f33-b2aa-38c33c7d54c2/nurie-continuous.mp4`。親がWebMからH264/yuv420pへ変換し、切断・連結なし。自分でもffprobeで双方988フレーム・39.52秒・1280×900を確認した。MP4は864,055 bytes、SHA-256 `c4215742b67b4f3bdbd408f4a798f332cab52b8c1a37a6ffe6b4f715bc3e27ba`。
 - PR動画添付: 添付操作中。Macロックでnative選択が止まっている。`docs/development.md` の動画Git禁止を維持し、保存済みローカル動画とPR添付未完了を区別する。
 
 ### 録画方法の試行履歴

@@ -13,5 +13,5 @@
   "completion": "complete",
   "runtimeEvidence": "画面の変更はない。一時ディレクトリの試験用 git リポジトリで、squash マージ後と merge commit マージ後の両方を CLI で再現して示す。",
   "undraft": true,
-  "approvedAt": "2026-11-16"
+  "approvedAt": "2026-12-12"
 }

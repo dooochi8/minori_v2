@@ -2,39 +2,19 @@ name: CI
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, labeled]
+  push:
+    branches: [main]
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number }}${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && format('-label-{0}', github.run_id) || '' }}
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
-  plan:
-    name: Plan heavy jobs
-    if: github.event.pull_request.draft == false
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      heavy: ${{ steps.plan.outputs.heavy }}
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          fetch-depth: 2
-      - name: Set up Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version-file: .nvmrc
-      - name: Decide whether heavy jobs run
-        id: plan
-        run: node scripts/ci-plan.mjs plan
-
   check:
     name: Lint, typecheck, root tests, and build
-    if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -73,10 +53,12 @@ jobs:
 
   test-api:
     name: API tests (${{ matrix.shard }}/3)
-    needs: plan
-    if: needs.plan.outputs.heavy == 'run'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      api_shard_1: ${{ steps.api.outputs.api_shard_1 }}
+      api_shard_2: ${{ steps.api.outputs.api_shard_2 }}
+      api_shard_3: ${{ steps.api.outputs.api_shard_3 }}
     strategy:
       fail-fast: false
       matrix:
@@ -94,14 +76,13 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: API tests
+        id: api
         env:
           API_TEST_SHARD: ${{ matrix.shard }}/3
-        run: pnpm test:api:shard
+        run: node scripts/test-floor.mjs api --shard "$API_TEST_SHARD" -- pnpm test:api:shard
 
   drive:
     name: Drive scenarios
-    needs: plan
-    if: needs.plan.outputs.heavy == 'run'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -128,8 +109,6 @@ jobs:
 
   test-db:
     name: DB tests
-    needs: plan
-    if: needs.plan.outputs.heavy == 'run'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -149,8 +128,8 @@ jobs:
 
   result:
     name: CI result
-    needs: [plan, check, test-api, test-db, drive]
-    if: always() && github.event.pull_request.draft == false
+    needs: [check, test-api, test-db, drive]
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -160,8 +139,7 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
-      - name: Require every job this commit needs
+      - name: Require every job to succeed
         env:
           CI_NEEDS: ${{ toJSON(needs) }}
-          CI_HEAVY: ${{ needs.plan.outputs.heavy }}
-        run: node scripts/ci-plan.mjs result
+        run: node scripts/ci-result.mjs

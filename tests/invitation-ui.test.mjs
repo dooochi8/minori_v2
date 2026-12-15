@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-import { acceptInvitation } from "../apps/client/app/invitations/accept.ts";
-import { acceptanceViewForConflict } from "../apps/client/app/invitations/acceptance-view.ts";
+import { acceptInvitation } from "../apps/client/dist/types/app/invitations/accept.js";
+import { acceptanceViewForConflict } from "../apps/client/dist/types/app/invitations/acceptance-view.js";
 import {
   MANAGEMENT_LIST_MAX_ITEMS,
   MANAGEMENT_RESPONSE_MAX_BYTES,
@@ -13,8 +13,8 @@ import {
   parseManagementMembersResponse,
   resendInvitation,
   revokeInvitation,
-} from "../apps/client/app/invitations/model.ts";
-import { readInvitationTokenFromFragment } from "../apps/client/app/invitations/token.ts";
+} from "../apps/client/dist/types/app/invitations/model.js";
+import { readInvitationTokenFromFragment } from "../apps/client/dist/types/app/invitations/token.js";
 
 const identity = { userId: "user-a", organizationId: "garden-a" };
 const member = {
@@ -154,9 +154,10 @@ test("招待Tokenはfragmentだけを読み、query・制御文字・過大値�
 });
 
 test("管理UIは遅い旧mutationとToken漏えいを境界で隔離する", async () => {
-  const [hooks, invitationRoute, membersRoute, styles] = await Promise.all([
+  const [hooks, invitationRoute, signedOutInvitation, membersRoute, styles] = await Promise.all([
     readFile(new URL("../apps/client/app/invitations/hooks.ts", import.meta.url), "utf8"),
     readFile(new URL("../apps/client/app/routes/invitation.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../apps/client/app/invitations/signed-out.tsx", import.meta.url), "utf8"),
     readFile(new URL("../apps/client/app/routes/members.tsx", import.meta.url), "utf8"),
     readFile(new URL("../apps/client/app/invitations/styles.css", import.meta.url), "utf8"),
   ]);
@@ -167,8 +168,9 @@ test("管理UIは遅い旧mutationとToken漏えいを境界で隔離する", as
   assert.match(hooks, /result\.kind === "unauthorized" \|\| result\.kind === "identity_mismatch"/u);
   assert.doesNotMatch(invitationRoute, /localStorage|sessionStorage|returnTo/u);
   assert.match(invitationRoute, /history\.replaceState/u);
-  assert.match(invitationRoute, /元の最新招待メールをもう一度開く/u);
-  assert.match(invitationRoute, /自動復帰は行いません/u);
+  assert.doesNotMatch(signedOutInvitation, /localStorage|sessionStorage|returnTo/u);
+  assert.match(signedOutInvitation, /元の最新招待メールをもう一度開く/u);
+  assert.match(signedOutInvitation, /自動復帰は行いません/u);
   assert.match(membersRoute, /submissionRef/u);
   assert.match(membersRoute, /emailValueRef/u);
   assert.match(membersRoute, /disabled=\{busy\}/u);

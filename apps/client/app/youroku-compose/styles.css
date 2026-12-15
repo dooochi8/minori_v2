@@ -395,4 +395,7 @@
   }
 }
 
-.youroku-inherit-choice { display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; }
+.youroku-inherit-choice,
+.youroku-discard-choice { min-height: var(--app-touch-target-min); display: flex; align-items: center; gap: 0.5rem; }
+
+.youroku-inherit-choice { font-size: 0.85rem; }

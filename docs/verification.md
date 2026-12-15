@@ -10,11 +10,13 @@ minori_v2 でエージェントの変更を証明する手段の一覧。dev-bas
 |---|---|---|---|
 | harness-check | 導入済み | `pnpm check:harness` | 14 rules passed。baseline に残る違反は code-comment の 51ファイル・312件だけで、ほかのルールは0件。code-comment は本文単位で固定している（HIRANO-524）。テストファイル（`tests/`、`apps/*/tests/`、`packages/*/tests/` の `*.test.mjs`）は `test-weakening` だけが見て、`.skip`・`.only`・`.todo` と `{ skip: … }` などの指定を止める（HIRANO-550） |
 | ルールの自己検査 | 導入済み | `node scripts/harness-check.mjs --self-test` | 14 rules caught their bad examples and spared their good ones |
+| 画面文言の変更の取り残し | 導入済み | `pnpm check:copy-orphans`（`node scripts/copy-orphans.mjs`。`pnpm verify` に含まれる。CI では走らない） | main との分岐点から変わった `apps/client/**/*.tsx` で消えた画面文言が `.agents/skills/verify/`・`docs/`・`tests/` に残ると、ファイルと行を出して失敗する。#373 で drive シナリオ4本に旧文言が残った事例を試験で再現した（`tests/copy-orphans.test.mjs`）。手順は下の「画面文言の取り残し」 |
 | 型チェック | 導入済み | `pnpm typecheck` | `pnpm verify` と CI の static ジョブで成功 |
 | lint | 導入済み | `pnpm lint`（`oxlint --deny-warnings .`） | react プラグインの例外はアプリのファイルから全部外した。戻すと `tests/oxlint-config.test.mjs` が落ちる（HIRANO-523） |
 | 依存の境界 | 導入済み | `pnpm check:boundaries` | `pnpm verify` と CI で成功 |
-| 単体テスト | 導入済み | `pnpm test` | root 951、API 504、DB 16 件がすべて成功（2026-12-08 JST）。CI の API tests は3つに分けて並列で回す（HIRANO-528） |
-| テスト件数の下限 | 導入済み | `pnpm test:root`・`test:api`・`test:db`（`node scripts/test-floor.mjs`） | 各 suite の成功件数を [test-floor.json](../test-floor.json) の下限（root 951、API 504、DB 16）と比べ、下回るか skip・todo が1件でもあれば失敗する。CI は root と DB で効き、API は shard に分けるので `pnpm verify` で効く（HIRANO-550）。手順は下の「テスト件数の下限」 |
+| 単体テスト | 導入済み | `pnpm test` | root 1214、API 795、DB 16 件がすべて成功（2026-12-14 JST）。CI の API tests は3つに分けて並列で回す（HIRANO-528） |
+| テスト件数の下限 | 導入済み | `pnpm test:root`・`test:api`・`test:db`（`node scripts/test-floor.mjs`） | 各 suite の成功件数を [test-floor.json](../test-floor.json) の下限（root 1214、API 750、DB 16）と比べ、下回るか skip・todo が1件でもあれば失敗する。CI の API は3つの shard がそれぞれ `--shard` で件数を job output に書き、CI result ジョブ（`scripts/ci-result.mjs`）が合計を API の下限と比べる。shard の件数がそろわないときも失敗にする（HIRANO-550、HIRANO-686）。手順は下の「テスト件数の下限」 |
+| ソース文字列の assert の上限 | 導入済み | `node scripts/source-assertions.mjs`（`tests/source-assertions.test.mjs` 経由で `pnpm test` に含まれる） | アプリのソースを読んで文字列を assert で調べる箇所を、ファイルごとの許可リストで凍結した。上限（載っていないファイルは 0）を超えると失敗する（HIRANO-681）。手順は下の「画面のテスト」 |
 | push 前の検査 | 導入済み | `.githooks/pre-push`（`node scripts/pre-push.mjs`） | lint、境界、harness、型の4件が通らないと push できない（HIRANO-513） |
 | 複製先との版のずれ | 導入済み | dev-base の `node scripts/harness-drift.mjs` | 4リポジトリの harness-check が同じ版で、各リポジトリの設定で自己検査が通る（HIRANO-519） |
 
@@ -23,6 +25,31 @@ minori_v2 でエージェントの変更を証明する手段の一覧。dev-bas
 - 上げる：テストを足して成功件数が下限を超えると、検査が `node scripts/test-floor.mjs --raise <suite> <件数>` を示す。テストを足した PR で実行し、`test-floor.json` の差分を載せて人間のレビューで確かめる。`--raise` は下限を上げるだけで、同じ値や低い値には変えない。超えただけでは失敗にしない（並行する PR が同じファイルで衝突し続けるのを避けるため）。そのため、上げ忘れた分は、次に上げるまでテストを消しても検査を通る。
 - 下げる：重複したテストをまとめた、機能を消したなど、件数を減らす正当な理由があるときだけ、`test-floor.json` の値を手で下げる。PR 本文に、減った件数、消したテストの名前、理由を書き、人間の承認を受けてからマージする。テストが落ちる、遅い、環境がないことは理由にしない。
 - 外す：`skip`・`todo` は件数の検査でも失敗にする。実行できないテストは外さずに人間へ報告する。
+
+### 画面のテスト
+
+`apps/client/app` の画面・部品・フックの新しいテストは、ソースの文字列ではなく、利用者から見える振る舞いを確かめる（HIRANO-681）。
+
+- 部品とフック：`apps/client/dist/types/app/` のビルド結果を読み込み、`renderToStaticMarkup` で描画した HTML か、`tests/helpers/min-dom.mjs` の `installMinDom()` と `createRoot`・`act` で動かした DOM を調べる。例は `tests/ai-results-history-entry.test.mjs`。
+- 画面の遷移・通信・見た目：`.agents/skills/verify/scenarios/` の drive シナリオで、実際の画面を操作して確かめる。
+- ソース（`.ts`・`.tsx`）を読んで、その文字列を `assert.match`・`assert.doesNotMatch`、`includes`・`indexOf`・正規表現の `test` などで調べるテストは書かない。class 名の並び替えや書式の変更だけで落ち、振る舞いが壊れても通るため。CSS（`.css`）の値を調べるテストと、ソースを構文木や検査関数に渡した結果を調べるテスト（`tests/route-signed-out-branch.test.mjs` など）は対象外。
+
+`tests/source-assertions.test.mjs`（`scripts/source-assertions.mjs`）が、テストファイルごとに、アプリのソースを読んだ値を assert で調べている箇所を数える。数えた件数が [source-assertions.allowlist.json](../tests/source-assertions.allowlist.json) の上限（載っていないファイルは 0）を超えると、ファイル名と行番号を出して失敗する。既存の分は、この許可リストで凍結した。
+
+- 増やさない：上限を上げて通さない。許可リストの差分は PR のレビューで確かめる。
+- 下げる：既存のテストを描画や drive に書き換えて件数が減ったら、`node scripts/source-assertions.mjs --write` で上限を今の件数まで下げる。`--write` は下げるだけで、上げることも、ファイルを足すこともしない。上限を超えたファイルがあるときは書き込まずに失敗する。
+- 下げ忘れ：件数が減っただけでは失敗にしない（テスト件数の下限と同じく、並行する PR の衝突を避けるため）。そのため、下げ忘れた分は、次に下げるまで同じファイルで増やしても検査を通る。
+- 検査は構文木で値の流れをたどる近似で、すべての書き方を捕まえるわけではない。別名を付けた `readFile` や `createReadStream`、条件分岐の中の `assert.fail()`、ほかのファイルを経由した再 export などは数えない。数える書き方と数えない書き方は `tests/source-assertions.test.mjs` が固定する。逆に、ソースを入れた変数へ後から描画結果を代入し直したときなど、ソースでない値を数えることもある。そのときは変数を分ける。
+
+### 画面文言の取り残し
+
+`scripts/copy-orphans.mjs` は、`origin/main` との分岐点と作業ツリー（コミット前の変更を含む）を比べ、変わった `apps/client/**/*.tsx` の分岐点の版から画面文言を取り出す。画面文言は、JSX のテキストと、要素の子の式で表示する文字列（条件式の枝、`&&`・`||`・`??` の右辺）で、空白を詰めて4文字以上のもの。そのうち、空白を詰めた今の `apps/client/**/*.{ts,tsx}` のどこにも部分文字列として無い文言を、`.agents/skills/verify/`・`docs/`・`tests/` の追跡中と未追跡（ignore を除く）のファイルから行ごとに探す。`.ts` の定数へ移しただけの文言は消えた扱いにしない。
+
+- 見つかったら「古い文言『X』が path:line に残っています。新しい文言に直してください」と出して失敗する。シナリオの待ち合わせ、検証レシピ、試験の期待値を新しい文言に直す。
+- 旧文言を記録として残す文書は探さない：`docs/harness/mistakes.md`、`docs/verification/`、`docs/requirements/v0.6/`、`docs/requirements/` の `*change-log*`。
+- 数えない書き方：属性の値（`aria-label`・`placeholder` など）、埋め込みのあるテンプレート文字列、定数を `{LABEL}` で表示する書き方、比較や関数の引数の文字列。JSX の実体参照（`&nbsp;` など）は表示の文字に戻さない。
+- 見逃す場合：新しい文言や別の箇所の文字列が旧文言を部分文字列として含むとき、正規表現で記号をエスケープした箇所、文言を分割して書いた箇所。
+- `origin/main` が無いなど git が失敗したときは、理由と `git fetch origin main` の案内を出して失敗する。
 
 ## 段階2：検証
 
@@ -73,7 +100,7 @@ dev-base の `docs/harness-phase3.md` の前提条件に対する、2026-11-22 �
 | 段階1の検査が CI の必須チェックになっている | 一部。CI では全部回っている。ブランチ保護の必須チェックの設定は所有者が持ち、この文書からは確かめていない |
 | baseline が縮み続けている | 満たす。raw-effect は 11 → 0、lint の例外はアプリから全廃、code-comment は 397 → 314 |
 | 段階2の完了条件を満たしている | 満たす。上の表の3行がすべて「満たす」 |
-| 検証が決定論的である | 満たす（観測期間 2026-11-21〜12-06 JST、HIRANO-537）。main に入ったコードで出た flaky は 0 回、分割後の打ち切りも 0 回。ただし PR で追加中の drive シナリオが、画面遷移のあとに応答本文を読む書き方で、タイミング次第で落ちる失敗（flaky 型）を2つの PR で計4回出した。どちらも PR の中で直してからマージした。同じ誤りの2回目なので、検査で止めるルールが未了の課題として残る。内訳は下の「決定論性の観測」 |
+| 検証が決定論的である | 満たす（観測期間 2026-11-21〜12-06 JST、HIRANO-537）。main に入ったコードで出た flaky は 0 回、分割後の打ち切りも 0 回。ただし PR で追加中の drive シナリオが、画面遷移のあとに応答本文を読む書き方で、タイミング次第で落ちる失敗（flaky 型）を2つの PR で計4回出した。どちらも PR の中で直してからマージした。同じ誤りの2回目なので、`scripts/drive-response-body.mjs`（`tests/drive-response-body.test.mjs` 経由で `pnpm verify` に含まれる）が、シナリオで `waitForResponse`・`waitForEvent("response")`・`on("response")`・`request.response()` で受けた応答の本文を読む書き方を止める（HIRANO-649）。由来は、変数と後からの代入、`Promise.all` の分割代入（要素ごと）と添字、`race`・`any`、`then`・`catch`・`finally`、名前で渡した受け手と `waitForEvent` の `predicate`、応答を返す補助関数と応答を受け取る補助関数（同じファイルの中）、配列への `push`・`unshift`、request の `response()` まで追う。追わないのは、オブジェクトのプロパティに入れた応答（`allSettled` の `value` を含む）、`for…of`・`.at()`・`.find()` で配列から取り出した応答、配列リテラルでない `Promise.all` の引数、受け手の引数の分割とスプレッド、分割代入の式（宣言でない `[r] = …`）、ほかのファイルから import した補助関数、`scripts/verify-app.mjs` と `tests/helpers/`。値の流れの順序は見ないので、応答を入れた変数に後で別の値を入れても止める。応答と別の値に同じ恒等の補助関数を使うと、別の値の本文読みも止める。内訳は下の「決定論性の観測」 |
 | エージェントのPRが人間のレビューで大きく直されていない | 様子見。これまでの「満たす」は Codex（別モデルの自動レビュー、2026-12-02 の解約で終了）の指摘が少数だったことを根拠にしていた。Codex も thermos や Opus のサブエージェントと同じくエージェントの実行で、人間のレビューには数えない。以後は所有者のレビューで、直された量と `mistake-to-rule` で仕組みに変えた割合を見る。判定する時点は所有者が決める |
 | 秘密情報と権限が分かれている | 満たす。クラウド環境に本番の鍵はない。合成モードは外部へ送信しない |
 
@@ -87,7 +114,7 @@ dev-base の `docs/harness-phase3.md` の前提条件に対する、2026-11-22 �
 - 失敗 5 回のうち 4 回は flaky 型。PR で追加中のシナリオが、リンクやボタンで画面が遷移したあとに `waitForResponse` の応答本文を `response.json()` で読み、「Response body is not available for a response that was navigated away from」で落ちた。
   - HIRANO-565 の `shared-artifacts-visibility` が 3 回。同じ SHA（9ece14f）の 2 回でも落ちた行が違い（91 行と 115 行）、もう 1 回は 44 行で落ちた。本文を `fetch` で取り直す形に直してから #279 でマージした。
   - HIRANO-589 の `usage-empty` が 1 回。同じ形に直してから #295 でマージした。
-  - 2026-12-11 の main のシナリオには、遷移のあとに応答本文を読む書き方は残っていない。
+  - 2026-12-11 の時点では残っていなかったが、その後 `auth-signed-out-quiet`（HIRANO-658）と `auth-invitation-session-check`（HIRANO-680）が同じ書き方で入った。HIRANO-649 で検査を足し、2本とも状態コードは応答から、本文は `page.evaluate` 内の `fetch` で取り直す形に直した。
 - 残る 1 回は決定的な失敗。HIRANO-583 の `disabled-buttons` が、合成モードの run では確かめられない条件を求めていた。シナリオを直して通った。
 - cancelled 6 回はすべて `concurrency.cancel-in-progress` で、同じ PR の次の実行が成功している。
 - 再実行で通った実行は 1 回だけ。2026-11-22 の PR #263 で、Actions の利用枠・支払いが原因でジョブが始まらなかったもので、テストの非決定性ではない。

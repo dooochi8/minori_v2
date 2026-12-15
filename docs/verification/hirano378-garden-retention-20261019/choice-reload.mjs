@@ -7,7 +7,7 @@ const root=fileURLToPath(new URL("../../../",import.meta.url));
 const label=process.argv[2]; assert.match(label,/^[a-z0-9-]+$/u);
 const out=`/private/tmp/hirano378-choice-contract-20261019/${label}`;
 await mkdir(out,{recursive:true});
-const {chromium}=await import("/Users/norihitohirano/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs");
+const {chromium}=await import(`${process.env.HOME}/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs`);
 const report={label,head:execFileSync("git",["rev-parse","HEAD"],{cwd:root,encoding:"utf8"}).trim(),startedAt:new Date().toISOString(),cases:[],pageErrors:[],external:[]};
 report.sourceHashes={};for(const path of ["apps/client/app/garden-hooks.ts","apps/client/app/garden-selection.ts","apps/client/app/offline-lifecycle.ts"]){report.sourceHashes[path]=createHash("sha256").update(await readFile(root+path)).digest("hex");}
 let f,browser,context;

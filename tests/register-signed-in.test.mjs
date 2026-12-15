@@ -75,7 +75,7 @@ test("ログイン済みで開くと、登録フォームの代わりにホー�
     assert.equal(byText(view.container, "p", "minori@example.com").length, 1);
     assert.equal(byText(view.container, "a", "ホームへ進む")[0]?.getAttribute("href"), "/");
     assert.equal(byText(view.container, "a", "ログイン画面")[0]?.getAttribute("href"), "/login");
-    assert.equal(byText(view.container, "button", "確認待ちアカウントを作成").length, 0);
+    assert.equal(byText(view.container, "button", "アカウントを作成").length, 0);
     assert.doesNotMatch(view.container.textContent, /登録直後にログイン状態にはなりません/u);
   } finally {
     view.unmount();
@@ -90,7 +90,7 @@ test("同意待ちのSessionでは、お名前を出さずに同意が残って�
     assert.match(view.container.textContent, /同意が残っています/u);
     assert.doesNotMatch(view.container.textContent, /そのまま使えます/u);
     assert.equal(byText(view.container, "a", "ホームへ進む")[0]?.getAttribute("href"), "/");
-    assert.equal(byText(view.container, "button", "確認待ちアカウントを作成").length, 0);
+    assert.equal(byText(view.container, "button", "アカウントを作成").length, 0);
   } finally {
     view.unmount();
   }
@@ -105,7 +105,7 @@ for (const [label, fetchImpl] of [
     const view = await renderWith(fetchImpl);
     try {
       assert.equal(regionName(view.container), "アカウントを作成");
-      assert.equal(byText(view.container, "button", "確認待ちアカウントを作成").length, 1);
+      assert.equal(byText(view.container, "button", "アカウントを作成").length, 1);
       assert.equal(byText(view.container, "a", "ホームへ進む").length, 0);
       assert.match(view.container.textContent, /登録直後にログイン状態にはなりません/u);
     } finally {

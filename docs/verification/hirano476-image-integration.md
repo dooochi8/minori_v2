@@ -6,7 +6,7 @@
 
 ## P2対応前の対象と依存
 
-P2対応前の実画面・録画の対象は `b48b59ceb44f4d460a9e0fdd77e10d86d6fca464`。専用branchは `codex/HIRANO-476-image-flow`、worktreeは `/Users/norihitohirano/.codex/worktrees/hirano-476-image-flow/minori_v2`。
+P2対応前の実画面・録画の対象は `b48b59ceb44f4d460a9e0fdd77e10d86d6fca464`。専用branchは `codex/HIRANO-476-image-flow`、worktreeは `~/.codex/worktrees/hirano-476-image-flow/minori_v2`。
 
 PRのbaseは `codex/HIRANO-475-image-run-artifacts`。共通PR118の `64af9042edfd17b7050fa7b1c5dc5d4e8ed86515` を通常mergeした。未マージのPR117 `a70a820d73908ac367cc09b3500ab555f34d4c0c` とPR114 `cab3d56e29569e0dc89fccadc75a7b9187ab7b9d` を含む。PR115非依存。mainへ入った扱いにしない。
 
@@ -85,7 +85,7 @@ PRのbaseは `codex/HIRANO-475-image-run-artifacts`。共通PR118の `64af9042ed
 
 最初の追加runnerは設定リンクの表示条件を誤り、14ステップ後に終了した。全体成功とはせず、完了した独立assertionだけを再利用した。続くSession境界runnerは全体成功・30.12秒、別本人まで遅らせるrunnerも全体成功・7.2秒で、いずれも実ブラウザ再生readyState=4/error=null。待ち条件と一時script変数の修正は検証手順だけの変更で、製品修正とは扱わない。
 
-証跡は `/Users/norihitohirano/.codex/visualizations/2026/10/17/01a14834-8b3d-7e70-a02e-ef4ed22ec037/illust-flow/failure-session-evidence.json` と同フォルダの各result/追加動画。正常経路の38.84秒MP4とは分けて保持する。
+証跡は `~/.codex/visualizations/2026/10/17/01a14834-8b3d-7e70-a02e-ef4ed22ec037/illust-flow/failure-session-evidence.json` と同フォルダの各result/追加動画。正常経路の38.84秒MP4とは分けて保持する。
 
 ## P2対応前の検査と独立レビュー
 

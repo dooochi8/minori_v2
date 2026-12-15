@@ -59,7 +59,7 @@ test("画面は入力→確認→生成→結果の編集の順に並び、手�
     'id="mail-privacy-title"',
     'id="mail-unpublished-title"',
     'id="mail-generate-title"',
-    "<MailGenerationResult",
+    "<MailGeneratedSource",
     "<PersistentTextEditor",
     "<MailSourcePanel",
     'id="mail-manual-edit"',
@@ -105,7 +105,6 @@ test("件名・本文の明示コピーは実状態を表示し、元出力を�
   assert.match(components, /run\.status !== "succeeded"/u);
   assert.match(components, /run\.settlementStatus === "settled"/u);
   assert.match(aiComponents, /この結果を編集する/u);
-  assert.match(aiComponents, /to=\{aiMailSourcePath\(run\.runId, run\.organizationId\)\}/u);
 });
 
 test("コピー境界は成功・空・非対応・拒否を区別し、非同期結果を捏造しない", async () => {

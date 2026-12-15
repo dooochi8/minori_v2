@@ -8,6 +8,7 @@ import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
 import { createYourokuCopyController, createYourokuEditorState, presentYourokuRun, reduceYourokuEditor, yourokuEditingDraft, yourokuOversizedField } from "./model";
 import { PersistentTextEditor } from "../shared-form/persistent-editor";
+import { manualKeptInDraft, useGeneratedMaterials } from "../shared-form/generated-materials";
 import { useYourokuPersistentDraft } from "./editor";
 import { useTextGeneration, type TextRunReceipt } from "../text-generation/hooks";
 import { YourokuLeaveDialog, useYourokuNavigationGuard } from "./navigation-guard";
@@ -72,10 +73,11 @@ export function YourokuComposeForm({
   const terminal = generation.state.kind === "ready" && ["succeeded", "failed", "cancelled"].includes(generation.state.run.status) && generation.state.run.outcome !== null;
   const canGenerate = persistent.ready && generation.available && !generation.busy && (generation.state.kind === "idle" || terminal);
   const submission = generation.state.kind === "idle" || generation.state.kind === "ready" ? generation.state.submission : undefined;
+  const materials = useGeneratedMaterials({ grade, episode, priorRecord });
   const navigation = useYourokuNavigationGuard({
     locked: !persistent.navigationReady || recovering,
     canLeave: () => !recoveryBusy.current && persistent.canNavigate(),
-    hasInput: persistent.dirty || [grade, episode, priorRecord, ...YOUROKU_OUTPUT_FIELDS.map((field) => draft[field])].some((value) => value.length > 0),
+    hasUnsavedWork: persistent.dirty || materials.differFromSavedDraft(persistent.savedDraftRunId) || !manualKeptInDraft(draft, persistent.savedDraft, YOUROKU_OUTPUT_FIELDS),
     selectedGardenId: gardenState.selectedGardenId,
     allowRunChange: persistent.allowRunChange,
     onSelectGarden,
@@ -99,7 +101,9 @@ export function YourokuComposeForm({
     if (attempt === null) return;
     const input = { ...yourokuInputToWire(parsed.value) };
     setStorageUnavailable(false);
-    const options = { onAccepted: (receipt: TextRunReceipt<"youroku">) => persistent.onAccepted(attempt, receipt) };
+    const options = { onAccepted: (receipt: TextRunReceipt<"youroku">) => {
+      if (persistent.onAccepted(attempt, receipt) !== null) materials.recordGeneratedFrom(receipt.target.runId, { grade, episode, priorRecord });
+    } };
     const submitted = generation.runId === null ? await generation.submit(input, options) : await generation.regenerate(input, options);
     persistent.settle(attempt, submitted);
     if (submitted.kind === "rejected" && submitted.reason === "storage_unavailable") setStorageUnavailable(true);
@@ -301,7 +305,7 @@ export function YourokuComposeForm({
         </section> : null}
         {generation.unknownRecovery === "discard" ? <section className="youroku-compose-card" aria-label="受付情報の解除">
           <p role="alert">送信した本文がこの画面に残っていないため、受付を確認できません。解除はサーバーの実行を取り消しません。前回が受付済みの場合、もう一度生成すると重複実行になる可能性があります。</p>
-          <label><input type="checkbox" checked={discardAcknowledged} disabled={recovering} onChange={(event) => setDiscardAcknowledged(event.target.checked)} />重複実行の可能性を理解しました</label>
+          <label className="youroku-discard-choice"><input type="checkbox" checked={discardAcknowledged} disabled={recovering} onChange={(event) => setDiscardAcknowledged(event.target.checked)} />重複実行の可能性を理解しました</label>
           <button className="youroku-compose-secondary" type="button" disabled={recovering || !discardAcknowledged || !persistent.ready} onClick={discardUnknown}>受付情報を解除</button>
           {discardFailed ? <p role="alert">端末の受付情報を解除できません。端末の保存状態を確認してください。</p> : null}
         </section> : null}

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseAiRunResponse } from "../apps/client/dist/types/app/ai-results/model.js";
-import { canRegenerateImageRun, imageAvailability, imageFileUrl, imageGenerationAction, submitImageRun, selectImageRunGarden } from "../apps/client/dist/types/app/image-generation/model.js";
+import { imageAvailabilityNotice, imageGenerationGuide } from "../apps/client/dist/types/app/image-generation/copy.js";
+import { canRegenerateImageRun, imageAvailability, imageFileUrl, imageGenerationSituation, imageGenerationAction, submitImageRun, selectImageRunGarden } from "../apps/client/dist/types/app/image-generation/model.js";
 
 const image = { reference: "artifact-1", kind: "image", file_id: "file-1", content_type: "image/png", width: 1024, height: 1024, byte_length: 512 };
 const wire = { run_id: "run-1", organization_id: "garden-a", feature_id: "nurie", status: "succeeded", settlement_status: "settled", outcome: { kind: "completed", code: null }, artifact_ids: ["artifact-1"], result: image };
@@ -45,8 +46,43 @@ test("availabilityは機能一覧の明示的な公開だけを許可し、確�
   assert.equal(imageAvailability(ready("illust"), false, "nurie"), "unavailable");
   assert.equal(imageAvailability(ready(), false, "illust"), "unavailable");
   assert.equal(imageAvailability({ kind: "loading" }, false, "nurie"), "loading");
-  assert.equal(imageAvailability({ kind: "failed" }, true, "nurie"), "loading");
+  assert.equal(imageAvailability({ kind: "failed" }, true, "nurie"), "retrying");
   assert.equal(imageAvailability({ kind: "failed" }, false, "nurie"), "error");
+});
+
+test("生成の案内は、送信中・実行の確認待ち・利用状態の順に状況を1つに決める", () => {
+  const situation = (overrides) => imageGenerationSituation({ busy: false, runCheck: false, availability: "available", canRegenerate: false, ...overrides });
+  assert.equal(situation({ busy: true, runCheck: true, availability: "error" }), "busy");
+  assert.equal(situation({ runCheck: true, availability: "unavailable" }), "run_check");
+  assert.equal(situation({ availability: "loading", canRegenerate: true }), "checking");
+  assert.equal(situation({ availability: "retrying" }), "checking");
+  assert.equal(situation({ availability: "unavailable", canRegenerate: true }), "unavailable");
+  assert.equal(situation({ availability: "error" }), "error");
+  assert.equal(situation({ canRegenerate: true }), "regenerate");
+  assert.equal(situation({}), "submit");
+});
+
+test("生成ボタンの説明とラベルは、公開前・取得失敗・確認中・再生成でそれぞれの理由を伝える", () => {
+  for (const [featureId, name] of [["nurie", "ぬりえ"], ["illust", "イラスト"]]) {
+    const guide = (situation) => imageGenerationGuide(featureId, situation);
+    assert.match(guide("unavailable").note, /まだ公開されていないため、生成できません/u);
+    assert.equal(guide("unavailable").button, `${name}を生成（準備中）`);
+    assert.match(guide("error").note, /生成できるか確認できません/u);
+    assert.equal(guide("error").button, `${name}を生成（準備中）`);
+    assert.deepEqual(guide("checking"), { note: "生成できるか確認しています。", button: "生成できるか確認中…" });
+    assert.match(guide("busy").note, /重複して送信しないで/u);
+    assert.match(guide("run_check").note, /入力内容は保持しています/u);
+    assert.equal(guide("regenerate").button, `別の${name}を生成`);
+    assert.equal(guide("submit").button, `${name}を生成`);
+  }
+  assert.equal(imageGenerationGuide("nurie", "run_check").button, "状態の再確認が必要です");
+  assert.equal(imageGenerationGuide("illust", "run_check").button, "実行状態の確認が必要です");
+});
+
+test("利用状態の通知は、公開中と最初の確認中には出さない", () => {
+  assert.equal(imageAvailabilityNotice("nurie", "available"), null);
+  assert.equal(imageAvailabilityNotice("illust", "loading"), null);
+  assert.equal(imageAvailabilityNotice("illust", "unavailable").title, "イラストはまだ生成できません。");
 });
 
 test("POSTはrequestを関数として呼び、same-origin・固定key・再生成の親Runを渡す", async () => {

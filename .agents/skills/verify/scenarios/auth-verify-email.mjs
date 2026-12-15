@@ -12,11 +12,11 @@ export default async function authVerifyEmail({ page, context, run, step, login,
   await page.getByLabel("パスワード", { exact: true }).fill(user.password);
   await page.getByRole("checkbox", { name: "利用規約とプライバシーポリシーに同意します" }).check();
   const registration = page.waitForResponse((response) => response.url().endsWith("/api/auth/sign-up/email") && response.request().method() === "POST");
-  await page.getByRole("button", { name: "確認待ちアカウントを作成", exact: true }).click();
+  await page.getByRole("button", { name: "アカウントを作成", exact: true }).click();
   const registrationStatus = (await registration).status();
   expect(registrationStatus === 202, `登録APIは202を返すはず: ${registrationStatus}`);
   await page.getByRole("status").filter({ hasText: "登録を受け付けました" }).waitFor();
-  await step("register › ボタン「確認待ちアカウントを作成」→ 受付を表示", { screen: "register" });
+  await step("register › ボタン「アカウントを作成」→ 受付を表示", { screen: "register" });
 
   const link = await outbox("verification", user.email);
   expect(link.startsWith("/verify-email?"), `確認リンクは /verify-email のはず: ${link}`);

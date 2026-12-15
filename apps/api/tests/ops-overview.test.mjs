@@ -91,6 +91,7 @@ async function createFixture(t) {
       return session;
     },
     isTrustedOrigin: (incoming) => incoming.headers.get("origin") === ORIGIN,
+    readJson: async (incoming) => incoming.json(),
     now: () => NOW,
   });
   return {

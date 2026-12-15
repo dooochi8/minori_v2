@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { register } from "node:module";
 import test from "node:test";
 
-import { createInvitation } from "../apps/client/app/invitations/model.ts";
+import { createInvitation } from "../apps/client/dist/types/app/invitations/model.js";
 
 register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
 const { invitationMutationMessage, memberMutationMessage } = await import("../apps/client/dist/types/app/invitations/mutation-message.js");

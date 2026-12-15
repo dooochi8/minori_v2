@@ -6,7 +6,7 @@ import type { AiRunRecord, AiRunRequest } from "../ai-results/model.js";
 
 export type ImageFeatureId = "nurie" | "illust";
 export type ImageGenerationInput = Readonly<Record<string, string>>;
-export type ImageAvailability = "loading" | "available" | "unavailable" | "error";
+export type ImageAvailability = "loading" | "retrying" | "available" | "unavailable" | "error";
 export type ImageGenerationState =
   | Readonly<{ kind: "idle" }>
   | Readonly<{ kind: "submitting" }>
@@ -40,9 +40,27 @@ export function imageGenerationAction(state: ImageGenerationState, runId: string
 }
 
 export function imageAvailability(features: FeatureAvailability, retrying: boolean, featureId: ImageFeatureId): ImageAvailability {
-  if (features.kind === "loading" || retrying) return "loading";
+  if (features.kind === "loading") return "loading";
+  if (retrying) return "retrying";
   if (features.kind === "failed") return "error";
   return features.available.has(featureId) ? "available" : "unavailable";
+}
+
+export type ImageGenerationSituation = "busy" | "run_check" | "checking" | "unavailable" | "error" | "regenerate" | "submit";
+
+export function imageGenerationSituation(state: Readonly<{ busy: boolean; runCheck: boolean; availability: ImageAvailability; canRegenerate: boolean }>): ImageGenerationSituation {
+  if (state.busy) return "busy";
+  if (state.runCheck) return "run_check";
+  switch (state.availability) {
+    case "loading":
+    case "retrying":
+      return "checking";
+    case "unavailable":
+    case "error":
+      return state.availability;
+    case "available":
+      return state.canRegenerate ? "regenerate" : "submit";
+  }
 }
 
 export type ImageSubmission =

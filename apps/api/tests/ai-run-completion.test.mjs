@@ -311,6 +311,42 @@ test("durable completion commits provider result, Usage settlement, and GET/SSE 
   const sseBody = await sse.text();
   assert.match(sseBody, /event: accepted/u);
   assert.match(sseBody, /event: completed/u);
+
+  const detailed = await router.request(new Request(`https://minori.test/${accepted.run.id}?include=detail`), undefined, env);
+  assert.equal(detailed.status, 200);
+  const detailedBody = await detailed.json();
+  assert.equal(detailedBody.updated_at, LATER);
+  assert.deepEqual(detailedBody.input, { body: "hello" });
+  assert.deepEqual(detailedBody.result, { reference: `result-${accepted.run.id}`, content: "生成結果" });
+  for (const query of ["?include=input", "?include=detail&include=detail", "?include="]) {
+    const plain = await (await router.request(new Request(`https://minori.test/${accepted.run.id}${query}`), undefined, env)).json();
+    assert.equal("input" in plain || "updated_at" in plain, false, query);
+  }
+  const denied = await createAiRunRouter({ repository: readRepository, authorizeRunAccess: async () => false })
+    .request(new Request(`https://minori.test/${accepted.run.id}?include=detail`), undefined, env);
+  assert.equal(denied.status, 403);
+  assert.doesNotMatch(await denied.text(), /hello/u);
+  const withoutDetail = createAiRunRouter({
+    repository: { getRun: (runId, readOptions) => readRepository.getRun(runId, { afterSequence: readOptions.afterSequence, eventLimit: readOptions.eventLimit }) },
+    authorizeRunAccess: async () => true,
+  });
+  assert.equal((await withoutDetail.request(new Request(`https://minori.test/${accepted.run.id}?include=detail`), undefined, env)).status, 500);
+  assert.equal((await withoutDetail.request(new Request(`https://minori.test/${accepted.run.id}`), undefined, env)).status, 200);
+
+  const expiredInput = createAiRunRouter({
+    repository: createDurableAiRunReadRepository({ database, now: () => RETENTION }),
+    authorizeRunAccess: async () => true,
+  });
+  const expired = await (await expiredInput.request(new Request(`https://minori.test/${accepted.run.id}?include=detail`), undefined, env)).json();
+  assert.equal(expired.updated_at, LATER);
+  assert.equal(expired.input, null);
+
+  await database.prepare("UPDATE ai_run_inputs SET user_id = 'user-other' WHERE run_id = ?1").bind(accepted.run.id).run();
+  const foreign = await (await router.request(new Request(`https://minori.test/${accepted.run.id}?include=detail`), undefined, env)).json();
+  assert.equal(foreign.input, null);
+  await database.prepare("UPDATE ai_run_inputs SET user_id = ?2, input_json = '[1]' WHERE run_id = ?1").bind(accepted.run.id, accepted.run.userId).run();
+  const unreadable = await (await router.request(new Request(`https://minori.test/${accepted.run.id}?include=detail`), undefined, env)).json();
+  assert.equal(unreadable.input, null);
 });
 
 test("Run read keeps one D1 batch snapshot when finalization follows the snapshot", async (t) => {

@@ -1,8 +1,22 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
+import { sep } from "node:path";
 import test from "node:test";
 
+import { USAGE_RESPONSE_MAX_BYTES } from "../packages/contracts/dist/usage.js";
 import { readBoundedJson } from "../apps/client/app/bounded-json.ts";
+import { restoreSession, SESSION_RESPONSE_MAX_BYTES } from "../apps/client/dist/types/app/app-shell-model.js";
+import {
+  agreeToCurrentDocuments,
+  CONSENT_LIST_RESPONSE_MAX_BYTES,
+  CONSENT_RECORD_RESPONSE_MAX_BYTES,
+  fetchConsents,
+  withdrawConsentRecord,
+} from "../apps/client/dist/types/app/consent/model.js";
+import { createPngUpload, UPLOAD_RESPONSE_MAX_BYTES } from "../apps/client/dist/types/app/file-upload/model.js";
+import { ACCEPT_RESPONSE_MAX_BYTES, acceptInvitation } from "../apps/client/dist/types/app/invitations/accept.js";
+import { fetchManagement, MANAGEMENT_RESPONSE_MAX_BYTES } from "../apps/client/dist/types/app/invitations/model.js";
+import { fetchOrganizationUsage } from "../apps/client/dist/types/app/usage/model.js";
 
 const limits = {
   maxBytes: 4,
@@ -131,19 +145,143 @@ test("不正なUTF-8とJSONは上限エラーにしない", async () => {
   );
 });
 
-test("園とAI結果は共有読み取りを呼び、ローカル定義を持たない", async () => {
-  const [garden, ai] = await Promise.all([
-    readFile(new URL("../apps/client/app/garden-model.ts", import.meta.url), "utf8"),
-    readFile(new URL("../apps/client/app/ai-results/model.ts", import.meta.url), "utf8"),
-  ]);
-  assert.match(garden, /from "\.\/bounded-json\.js"/u);
-  assert.match(ai, /from "\.\.\/bounded-json\.js"/u);
-  assert.match(garden, /maxBytes: GARDEN_RESPONSE_MAX_BYTES/u);
-  assert.match(garden, /tooLargeError: "GARDEN_RESPONSE_TOO_LARGE"/u);
-  assert.match(garden, /missingBodyError: "GARDEN_RESPONSE_BODY_MISSING"/u);
-  assert.match(ai, /tooLargeError: "AI_RUN_RESPONSE_TOO_LARGE"/u);
-  assert.match(ai, /missingBodyError: "AI_RUN_RESPONSE_BODY_MISSING"/u);
-  assert.match(ai, /maxBytes: AI_RUN_RESPONSE_MAX_BYTES/u);
-  assert.doesNotMatch(garden, /function readBoundedJson/u);
-  assert.doesNotMatch(ai, /function readBoundedJson/u);
+const CLIENT_APP = new URL("../apps/client/app/", import.meta.url);
+
+async function clientSources() {
+  const entries = await readdir(CLIENT_APP, { recursive: true });
+  const paths = entries
+    .filter((entry) => /\.tsx?$/u.test(entry) && !entry.endsWith(".d.ts"))
+    .map((entry) => entry.split(sep).join("/"))
+    .sort();
+  return Promise.all(paths.map(async (path) => ({
+    path,
+    source: await readFile(new URL(path, CLIENT_APP), "utf8"),
+  })));
+}
+
+const NON_JSON_STREAM_READERS = new Map([
+  ["ai-results/model.ts", "AI 実行の SSE を区切りごとに読む"],
+  ["app-shell-model.ts", "Session 記録の応答本文を読み捨て、時間切れで取り消す"],
+  ["image-generation/components.tsx", "PNG の保存用に本文をバイトのまま読む"],
+]);
+
+test("getReaderはbounded-json.tsとJSONでない名前つきの読み取りで1回ずつだけ使う", async () => {
+  const uses = (await clientSources())
+    .map(({ path, source }) => [path, source.match(/\bgetReader\b/gu)?.length ?? 0])
+    .filter(([, count]) => count > 0);
+  const expected = ["bounded-json.ts", ...NON_JSON_STREAM_READERS.keys()].sort().map((path) => [path, 1]);
+  assert.deepEqual(uses, expected);
+});
+
+function declaredOversizedBodies() {
+  const bodies = [];
+  return {
+    bodies,
+    respond(status, declaredBytes) {
+      const body = { pulls: 0, cancels: 0 };
+      bodies.push(body);
+      return new Response(new ReadableStream({
+        pull(controller) {
+          body.pulls += 1;
+          controller.enqueue(new TextEncoder().encode("{}"));
+          controller.close();
+        },
+        cancel() {
+          body.cancels += 1;
+        },
+      }, { highWaterMark: 0 }), {
+        status,
+        headers: { "content-type": "application/json", "content-length": String(declaredBytes + 1) },
+      });
+    },
+  };
+}
+
+function assertCancelledUnread(bodies) {
+  assert.ok(bodies.length > 0);
+  assert.deepEqual(bodies.map(({ pulls, cancels }) => ({ pulls, cancels })), bodies.map(() => ({ pulls: 0, cancels: 1 })));
+}
+
+test("招待の受け入れはcontent-lengthが上限を1バイト超えたら本文を読まずに取り消す", async () => {
+  const { bodies, respond } = declaredOversizedBodies();
+  const result = await acceptInvitation(async () => respond(200, ACCEPT_RESPONSE_MAX_BYTES), "inv-1", "token", "op-1");
+  assert.equal(result.kind, "failed");
+  assertCancelledUnread(bodies);
+});
+
+test("メンバーと招待の一覧はcontent-lengthが上限を1バイト超えたら本文を読まずに取り消す", async () => {
+  const { bodies, respond } = declaredOversizedBodies();
+  const result = await fetchManagement(async () => respond(200, MANAGEMENT_RESPONSE_MAX_BYTES), "user-1", "org-1");
+  assert.equal(result.kind, "failed");
+  assertCancelledUnread(bodies);
+});
+
+test("利用量はcontent-lengthが上限を1バイト超えたら本文を読まずに取り消す", async () => {
+  const { bodies, respond } = declaredOversizedBodies();
+  await assert.rejects(() => fetchOrganizationUsage(
+    "org-1",
+    "user-1",
+    new AbortController().signal,
+    async () => respond(200, USAGE_RESPONSE_MAX_BYTES),
+  ));
+  assertCancelledUnread(bodies);
+});
+
+test("画像送信の初期化はcontent-lengthが上限を1バイト超えたら本文を読まずに取り消す", async () => {
+  const { bodies, respond } = declaredOversizedBodies();
+  const bytes = new Uint8Array(57);
+  bytes.set([137, 80, 78, 71, 13, 10, 26, 10]);
+  bytes.set([0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0], 8);
+  const upload = createPngUpload({
+    file: new File([bytes], "sample.png", { type: "image/png" }),
+    userId: "user-1",
+    organizationId: "org-1",
+    request: async (path) => path === "/api/v1/organizations"
+      ? Response.json({ userId: "user-1", organizations: [{ id: "org-1", name: "合成園", slug: "garden", role: "member" }] })
+      : respond(201, UPLOAD_RESPONSE_MAX_BYTES),
+  });
+  assert.deepEqual(await upload.run(new AbortController().signal), { kind: "failed" });
+  assertCancelledUnread(bodies);
+});
+
+test("Session確認はcontent-lengthが上限を1バイト超えたら本文を読まずに取り消し、失敗にする", async () => {
+  const { bodies, respond } = declaredOversizedBodies();
+  for (const status of [200, 403]) {
+    const state = await restoreSession(async () => respond(status, SESSION_RESPONSE_MAX_BYTES));
+    assert.equal(state.kind, "error");
+  }
+  assertCancelledUnread(bodies);
+});
+
+test("同意の一覧・記録・撤回はcontent-lengthが上限を1バイト超えたら本文を読まずに取り消す", async () => {
+  const { bodies, respond } = declaredOversizedBodies();
+  await assert.rejects(() => fetchConsents(
+    new AbortController().signal,
+    async () => respond(200, CONSENT_LIST_RESPONSE_MAX_BYTES),
+  ));
+  await assert.rejects(() => agreeToCurrentDocuments(async () => respond(201, CONSENT_RECORD_RESPONSE_MAX_BYTES)));
+  assert.equal(await agreeToCurrentDocuments(async () => respond(409, CONSENT_RECORD_RESPONSE_MAX_BYTES)), "failed");
+  await assert.rejects(() => withdrawConsentRecord("consent-1", async () => respond(200, CONSENT_RECORD_RESPONSE_MAX_BYTES)));
+  assertCancelledUnread(bodies);
+});
+
+test("Session確認はcontent-lengthのない本文でも上限を超えた時点で取り消し、上限内の最大の応答は認証済みにする", async () => {
+  let cancels = 0;
+  const oversized = await restoreSession(async () => new Response(new ReadableStream({
+    pull(controller) {
+      controller.enqueue(new Uint8Array(SESSION_RESPONSE_MAX_BYTES + 1));
+    },
+    cancel() {
+      cancels += 1;
+    },
+  }, { highWaterMark: 0 }), { status: 200 }));
+  assert.equal(oversized.kind, "error");
+  assert.equal(cancels, 1);
+
+  const session = {
+    status: "authenticated",
+    user: { id: "u".repeat(64), name: "あ".repeat(80), email: `${"a".repeat(242)}@example.test` },
+  };
+  const largest = await restoreSession(async () => Response.json(session));
+  assert.equal(largest.kind, "authenticated");
 });

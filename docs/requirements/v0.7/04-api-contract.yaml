@@ -309,7 +309,7 @@ paths:
     get:
       operationId: listRuns
       summary: 本人のAI実行履歴
-      description: 本人・現在所属する園のRunだけを、updated_atの新しい順（同時刻はrun idの降順）に返す。query名と日時の形式は listConversations と同じ（認可の応答は異なり、非所属・停止は404ではなく403）。featureで機能、from・toで更新日時を絞る。fromは含み、toは含まない（from以上・to未満）。fromとtoはオフセット付きのdate-time（小数秒は3桁まで）を受け、UTCに正規化して比べる。画面はJSTの日付の0時を送る。cursorは発行時の条件を含み、条件が異なるqueryでは400。オフセットの + はURLエンコード（%2B）して送る。重複したquery、enum外のfeature、不正な日時、JSTの2000-01-01より前（1999-12-31T15:00:00Z未満）、from≧toは400。未知のquery名は無視し、主体の差し替えに使わない。未ログインは401、非所属・停止は403。応答のプロパティ名は実装済みのcamelCase（D-4-4の snake_case とは異なる。HIRANO-566時点の既存実装）。エラー本文も既存実装のまま小文字の code だけ（invalid_organization_id、invalid_history_query、verified_session_required、history_access_denied、history_unavailable）で、Errorスキーマ（UPPER_SNAKEのcodeとmessage）とは異なる。feature=gekiは契約上の値で、実装の機能一覧に入るまで（HIRANO-617〜620）は400を返す。
+      description: 本人・現在所属する園のRunだけを、updated_atの新しい順（同時刻はrun idの降順）に返す。query名と日時の形式は listConversations と同じ（認可の応答は異なり、非所属・停止は404ではなく403）。featureで機能、from・toで更新日時を絞る。fromは含み、toは含まない（from以上・to未満）。fromとtoはオフセット付きのdate-time（小数秒は3桁まで）を受け、UTCに正規化して比べる。画面はJSTの日付の0時を送る。cursorは発行時の条件を含み、条件が異なるqueryでは400。オフセットの + はURLエンコード（%2B）して送る。重複したquery、enum外のfeature、不正な日時、JSTの2000-01-01より前（1999-12-31T15:00:00Z未満）、from≧toは400。未知のquery名は無視し、主体の差し替えに使わない。未ログインは401、非所属・停止は403。応答のプロパティ名は実装済みのcamelCase（D-4-4の snake_case とは異なる。HIRANO-566時点の既存実装）。エラー本文も既存実装のまま小文字の code だけ（invalid_organization_id、invalid_history_query、verified_session_required、history_access_denied、history_unavailable）で、Errorスキーマ（UPPER_SNAKEのcodeとmessage）とは異なる。feature=gekiは契約上の値で、実装の機能一覧に入るまで（HIRANO-617〜620）は400を返す。並びはピン留め（pinned=true）を先頭にし、その中と残りをそれぞれupdated_atの新しい順（同時刻はrun idの降順）にする。ピン留め・解除・タイトル変更・アーカイブではupdated_atを変えないので、解除すると元の位置へ戻る。archivedを省くかfalseならアーカイブしていないRunだけ、trueならアーカイブしたRunだけを返す（true・false以外は400）。cursorはピン留めの区分とarchivedを含む。titleは本人が付けた名前で、未設定はnull（画面は機能名を出す）（CR-016、HIRANO-632）。
       parameters:
       - name: organizationId
         in: path
@@ -339,6 +339,14 @@ paths:
         schema:
           type: string
           format: date-time
+      - name: archived
+        in: query
+        required: false
+        schema:
+          enum:
+          - 'true'
+          - 'false'
+          default: 'false'
       - name: limit
         in: query
         required: false
@@ -375,46 +383,7 @@ paths:
                     type: array
                     maxItems: 20
                     items:
-                      type: object
-                      additionalProperties: false
-                      required:
-                      - runId
-                      - organizationId
-                      - userId
-                      - featureId
-                      - status
-                      - settlementStatus
-                      - resultReference
-                      - updatedAt
-                      properties:
-                        runId:
-                          type: string
-                        organizationId:
-                          type: string
-                        userId:
-                          type: string
-                        featureId:
-                          type: string
-                        status:
-                          enum:
-                          - queued
-                          - running
-                          - streaming
-                          - succeeded
-                          - failed
-                          - cancelled
-                        settlementStatus:
-                          enum:
-                          - not_started
-                          - settled
-                          - reconciliation_pending
-                        resultReference:
-                          type:
-                          - string
-                          - 'null'
-                        updatedAt:
-                          type: string
-                          format: date-time
+                      $ref: '#/components/schemas/RunHistoryItem'
                   nextCursor:
                     type:
                     - string
@@ -489,7 +458,7 @@ paths:
     get:
       operationId: getRun
       summary: 状態・最終結果
-      description: 本人所有・所属・削除を検査。取得で生成を再実行しない。応答のプロパティ名はsnake_case（run_id、organization_id、feature_id、settlement_status、outcome）。camelCaseは契約に合わない（D-4-4 仮決定A、2026-10-09）。
+      description: 本人所有・所属・削除を検査。取得で生成を再実行しない。応答のプロパティ名はsnake_case（run_id、organization_id、feature_id、settlement_status、outcome）。camelCaseは契約に合わない（D-4-4 仮決定A、2026-10-09）。include=detail を付けたときだけ、updated_at と input を応答に足す（CR-018）。ほかの値と重複した include は無視する。
       responses:
         '200':
           description: 成功
@@ -517,6 +486,60 @@ paths:
         required: true
         schema:
           type: string
+      - name: include
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - detail
+    patch:
+      operationId: updateRunHistoryEntry
+      summary: 履歴のタイトル変更・ピン留め・アーカイブ
+      description: 本人のRunだけを変更する。title（文字列で名前を付ける、nullで名前を外す）、pinned、archivedのうち1つ以上を送る。titleは前後の空白を除いてから1〜80文字・制御文字と書式文字（U+200Dを除く）なしを検査し、空や長すぎる値は400。未知のキー、空の本文、型違いも400。本人以外・他園・存在しないRunは404で、何も変えない。現在所属していない園のRunも404（読み取りの認可と同じ）。信頼できないOriginは403、未ログインは401。Runの状態とupdated_atは変えない。アーカイブしてもピン留めは外さない（アーカイブの一覧でも先頭に並ぶ）。title・pinned・archivedがすべて未設定に戻った行は残さない。共有物（スナップショット）のタイトルは変えない（REQ-CONTENT-03）。付けたタイトルは結果の保持期間と同じ時点で見えなくなり、定期処理でDBからも消す。結果の保持期間が過ぎたRunや結果のないRunへ文字列のtitleを送ると409（HISTORY_TITLE_UNAVAILABLE）で、何も変えない。titleのnullとpinned・archivedは結果がなくても受け付ける。応答は変更後の履歴の1件（listRunsの1件と同じ形）。エラー本文はErrorスキーマ（code：INVALID_RUN_ID、UNTRUSTED_ORIGIN、VERIFIED_SESSION_REQUIRED、INVALID_HISTORY_ENTRY_CHANGE、RUN_NOT_FOUND、HISTORY_TITLE_UNAVAILABLE、HISTORY_ENTRY_UNAVAILABLE）（CR-016、HIRANO-632）。
+      parameters:
+      - name: runId
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                title:
+                  type:
+                  - string
+                  - 'null'
+                  description: 前後の空白を除いたあとに1〜80文字（コードポイント）。制御文字と、絵文字の結合（U+200D）以外の書式文字（U+200B、U+202Eなど）は400。
+                pinned:
+                  type: boolean
+                archived:
+                  type: boolean
+      responses:
+        '200':
+          description: 変更後の履歴の1件
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunHistoryItem'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /ai-runs/{runId}/events:
     get:
       operationId: getRunEvents
@@ -1773,6 +1796,65 @@ paths:
               additionalProperties: false
               required:
               - favorite_app_ids
+  /organization-applications:
+    get:
+      operationId: listMyOrganizationApplications
+      summary: 本人の園の新設申請と受付の状態
+      description: 本人の申請だけを新しい順に最大20件返す。acceptingは、サーバー設定（ORGANIZATION_APPLICATIONS=open）で一般の申請を受け付けているか。既定は受け付けない（ベータは完全招待制）。却下の理由は本人に見せる（REQ-ORG-01、CR-019）。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - accepting
+                - applications
+                properties:
+                  accepting:
+                    type: boolean
+                  applications:
+                    type: array
+                    maxItems: 20
+                    items:
+                      $ref: '#/components/schemas/OrganizationApplication'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    post:
+      operationId: createOrganizationApplication
+      summary: 園の新設を申請する
+      description: メール確認済みの本人が、園名・都道府県・申請者の役職・連絡先メールで申請する。住所・電話・在籍証明書は求めない。受付を止めている設定では403 ORGANIZATION_APPLICATIONS_CLOSED。審査中の申請が既にあれば409 ORGANIZATION_APPLICATION_PENDING（同時に1件まで）。同じIdempotency-Keyの同じ内容の再送は同じ申請を201で返し、別の内容なら409 IDEMPOTENCY_CONFLICT。承認・却下は運営画面（運営者だけが使う実装側の操作）で行い、承認すると園ができて申請者がownerになる。申請は本人のアカウント削除で一緒に消える（REQ-ORG-01、CR-019）。
+      responses:
+        '201':
+          description: 受付
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationApplication'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrganizationApplicationInput'
   /feedback:
     post:
       operationId: submitFeedback
@@ -2410,6 +2492,74 @@ components:
           - succeeded
           - failed
           - cancelled
+    RunHistoryItem:
+      type: object
+      additionalProperties: false
+      description: 履歴の1件。プロパティ名はlistRunsと同じcamelCase。titleは本人が付けた名前（前後の空白を除いた1〜80文字、制御文字と書式文字なし）で、未設定はnull。
+      required:
+      - runId
+      - organizationId
+      - userId
+      - featureId
+      - status
+      - settlementStatus
+      - resultReference
+      - summary
+      - updatedAt
+      - title
+      - resultAvailable
+      - pinned
+      - archived
+      properties:
+        runId:
+          type: string
+        organizationId:
+          type: string
+        userId:
+          type: string
+        featureId:
+          type: string
+        status:
+          enum:
+          - queued
+          - running
+          - streaming
+          - succeeded
+          - failed
+          - cancelled
+        settlementStatus:
+          enum:
+          - not_started
+          - settled
+          - reconciliation_pending
+        resultReference:
+          type:
+          - string
+          - 'null'
+        summary:
+          type:
+          - string
+          - 'null'
+          minLength: 1
+          maxLength: 80
+          description: 同じ機能の実行を見分けるための見出し。本人がそのRunへ送った入力（ai_run_inputs）の一部を、機能ごとに決めた欄から作る（80文字まで。超えたら末尾を…にする）。入力の保持期限切れ・削除済み・読めない入力はnull。結果本文と他人の入力は使わない（CR-018）。
+        updatedAt:
+          type: string
+          format: date-time
+        title:
+          type:
+          - string
+          - 'null'
+          minLength: 1
+          maxLength: 80
+          description: 結果が保持期間内（resultAvailableがtrue）のときだけ返す。期限が来たら、結果と同じ時点でnullになる。
+        resultAvailable:
+          type: boolean
+          description: このRunの結果が保持期間内にあるか。getRunで結果を返すかと同じ判定（園の保持期間の短縮予約、画像はファイルの削除と期限を含む）。falseのRunにはタイトルを付けられない。
+        pinned:
+          type: boolean
+        archived:
+          type: boolean
     Run:
       allOf:
       - $ref: '#/components/schemas/RunReceipt'
@@ -2460,6 +2610,15 @@ components:
                 - fallback_authorization_unknown
                 - null
             additionalProperties: false
+          updated_at:
+            type: string
+            format: date-time
+            description: getRunへ include=detail を付けたときだけ返す。Runの最終更新日時（CR-018）。
+          input:
+            type:
+            - object
+            - 'null'
+            description: getRunへ include=detail を付けたときだけ返す。本人がそのRunへ送った入力（受付時のinput）。resultと同じ認可（本人所有・所属）を通ったときだけ返す。保持期限切れ・削除済み・読めない入力はnull。内部Promptや他人の入力を返さない（CR-018）。
           result:
             type:
             - object
@@ -2757,6 +2916,179 @@ components:
           - string
           - 'null'
           format: date-time
+    OrganizationApplicationInput:
+      type: object
+      description: 園の新設申請の入力（REQ-ORG-01、CR-019）。前後の空白・制御文字を含む値は400。連絡先メールは小文字にして保存する。
+      additionalProperties: false
+      required:
+      - organization_name
+      - prefecture
+      - applicant_role
+      - contact_email
+      properties:
+        organization_name:
+          type: string
+          minLength: 1
+          maxLength: 256
+        prefecture:
+          enum:
+          - 北海道
+          - 青森県
+          - 岩手県
+          - 宮城県
+          - 秋田県
+          - 山形県
+          - 福島県
+          - 茨城県
+          - 栃木県
+          - 群馬県
+          - 埼玉県
+          - 千葉県
+          - 東京都
+          - 神奈川県
+          - 新潟県
+          - 富山県
+          - 石川県
+          - 福井県
+          - 山梨県
+          - 長野県
+          - 岐阜県
+          - 静岡県
+          - 愛知県
+          - 三重県
+          - 滋賀県
+          - 京都府
+          - 大阪府
+          - 兵庫県
+          - 奈良県
+          - 和歌山県
+          - 鳥取県
+          - 島根県
+          - 岡山県
+          - 広島県
+          - 山口県
+          - 徳島県
+          - 香川県
+          - 愛媛県
+          - 高知県
+          - 福岡県
+          - 佐賀県
+          - 長崎県
+          - 熊本県
+          - 大分県
+          - 宮崎県
+          - 鹿児島県
+          - 沖縄県
+        applicant_role:
+          type: string
+          minLength: 1
+          maxLength: 40
+        contact_email:
+          type: string
+          format: email
+          maxLength: 254
+    OrganizationApplication:
+      type: object
+      description: 園の新設申請（CR-019）。pendingはdecided_at・organization_id・rejection_reasonがすべてnull。approvedはdecided_atとorganization_id（作った園）を持ちrejection_reasonはnull。rejectedはdecided_atとrejection_reason（1〜500文字、申請者に表示）を持ちorganization_idはnull。運営の一覧（実装側の操作）はこれにapplicant_user_idを足した形。
+      additionalProperties: false
+      required:
+      - id
+      - status
+      - organization_name
+      - prefecture
+      - applicant_role
+      - contact_email
+      - created_at
+      - decided_at
+      - organization_id
+      - rejection_reason
+      properties:
+        id:
+          type: string
+        status:
+          enum:
+          - pending
+          - approved
+          - rejected
+        organization_name:
+          type: string
+          minLength: 1
+          maxLength: 256
+        prefecture:
+          enum:
+          - 北海道
+          - 青森県
+          - 岩手県
+          - 宮城県
+          - 秋田県
+          - 山形県
+          - 福島県
+          - 茨城県
+          - 栃木県
+          - 群馬県
+          - 埼玉県
+          - 千葉県
+          - 東京都
+          - 神奈川県
+          - 新潟県
+          - 富山県
+          - 石川県
+          - 福井県
+          - 山梨県
+          - 長野県
+          - 岐阜県
+          - 静岡県
+          - 愛知県
+          - 三重県
+          - 滋賀県
+          - 京都府
+          - 大阪府
+          - 兵庫県
+          - 奈良県
+          - 和歌山県
+          - 鳥取県
+          - 島根県
+          - 岡山県
+          - 広島県
+          - 山口県
+          - 徳島県
+          - 香川県
+          - 愛媛県
+          - 高知県
+          - 福岡県
+          - 佐賀県
+          - 長崎県
+          - 熊本県
+          - 大分県
+          - 宮崎県
+          - 鹿児島県
+          - 沖縄県
+        applicant_role:
+          type: string
+          minLength: 1
+          maxLength: 40
+        contact_email:
+          type: string
+          format: email
+          maxLength: 254
+        created_at:
+          type: string
+          format: date-time
+        decided_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        organization_id:
+          type:
+          - string
+          - 'null'
+        rejection_reason:
+          type:
+          - string
+          - 'null'
+          minLength: 1
+          maxLength: 500
   parameters:
     TextOrganizationScope:
       name: X-Minori-Organization-Id

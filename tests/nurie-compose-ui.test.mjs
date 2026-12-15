@@ -24,7 +24,6 @@ test("ぬりえ入力はテーマと3つの年齢を受け、サーバーavailab
     "nurie-theme",
     "nurie-target-age",
     "選んでください",
-    "ぬりえを生成（準備中）",
   ]) {
     assert.equal(components.includes(value), true, value);
   }
@@ -36,7 +35,6 @@ test("ぬりえ入力はテーマと3つの年齢を受け、サーバーavailab
   assert.match(components, /確認へ進む/u);
   assert.match(components, /個人情報の確認/u);
   assert.match(components, /確認して続ける/u);
-  assert.match(components, /この機能はまだ公開されていません/u);
   assert.match(components, /生成は始まりません/u);
   assert.match(components, /useImageGeneration/u);
   assert.match(components, /generation\.availability === "available"/u);
@@ -66,6 +64,4 @@ test("再生成受付エラーでは共通の実行可否に従い、無反応�
   assert.match(components, /generation\.action !== null/u);
   assert.match(components, /generation\.action === "regenerate"/u);
   assert.match(components, /generation\.state\.kind === "failed" && generation\.runId !== null/u);
-  assert.match(components, /状態の再確認が必要です/u);
-  assert.match(components, /入力内容は保持しています/u);
 });

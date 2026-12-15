@@ -1,5 +1,12 @@
+import { REJECTION_REASON_MESSAGE, validateRejectionReason } from "@minori/contracts";
 import { Hono, type Context } from "hono";
 
+import {
+  approveOrganizationApplication,
+  listOpsOrganizationApplications,
+  rejectOrganizationApplication,
+  type DecideOrganizationApplicationResult,
+} from "../../domain/organization-applications/service.js";
 import {
   buildOpsOverview,
   isCurrentOperator,
@@ -11,11 +18,29 @@ type AppEnvironment = { Bindings: CloudflareBindings };
 
 export interface OpsRouterOptions {
   readonly getVerifiedSession: (request: Request, bindings: CloudflareBindings) => Promise<OperatorSession | null>;
-  readonly isTrustedOrigin?: (request: Request, bindings: CloudflareBindings) => boolean;
+  readonly isTrustedOrigin: (request: Request, bindings: CloudflareBindings) => boolean;
+  readonly readJson: (request: Request) => Promise<unknown>;
   readonly now?: () => number;
 }
 
 const NO_STORE = { "cache-control": "no-store", pragma: "no-cache" } as const;
+
+type Undecided = Exclude<DecideOrganizationApplicationResult, { kind: "decided" }>["kind"];
+
+const UNDECIDED_RESPONSES: Readonly<Record<Undecided, Readonly<{ status: 404 | 409; code: string; message: string }>>> = {
+  not_found: { status: 404, code: "ORGANIZATION_APPLICATION_NOT_FOUND", message: "申請が見つかりません。" },
+  already_decided: { status: 409, code: "ORGANIZATION_APPLICATION_DECIDED", message: "この申請はすでに承認または却下されています。" },
+  applicant_unavailable: {
+    status: 409,
+    code: "ORGANIZATION_APPLICATION_APPLICANT_UNAVAILABLE",
+    message: "申請者のアカウントが停止・削除されているか、メールが未確認のため承認できません。",
+  },
+  own_application: {
+    status: 409,
+    code: "ORGANIZATION_APPLICATION_OWN",
+    message: "自分の申請は承認・却下できません。ほかの運営者が対応してください。",
+  },
+};
 
 function notFound(context: Context<AppEnvironment>): Response {
   return context.json({ code: "NOT_FOUND", message: "ページが見つかりません。" }, 404, NO_STORE);
@@ -25,14 +50,19 @@ function unavailable(context: Context<AppEnvironment>): Response {
   return context.json({ code: "OPS_UNAVAILABLE", message: "運営画面の情報を現在取得できません。" }, 503, NO_STORE);
 }
 
+function decisionResponse(context: Context<AppEnvironment>, result: DecideOrganizationApplicationResult): Response {
+  if (result.kind === "decided") return context.json(result.application, 200, NO_STORE);
+  const { status, code, message } = UNDECIDED_RESPONSES[result.kind];
+  return context.json({ code, message }, status, NO_STORE);
+}
+
 async function confirmedOperator(
   context: Context<AppEnvironment>,
   options: OpsRouterOptions,
   nowEpochMs: number,
 ): Promise<OperatorSession | null> {
   try {
-    if (context.req.header("origin") && options.isTrustedOrigin &&
-      !options.isTrustedOrigin(context.req.raw, context.env)) return null;
+    if (context.req.header("origin") && !options.isTrustedOrigin(context.req.raw, context.env)) return null;
     if (new URL(context.req.url).search !== "") return null;
     const session = await options.getVerifiedSession(context.req.raw, context.env);
     if (session === null) return null;
@@ -42,10 +72,27 @@ async function confirmedOperator(
   }
 }
 
+async function confirmedWritingOperator(
+  context: Context<AppEnvironment>,
+  options: OpsRouterOptions,
+  nowEpochMs: number,
+): Promise<OperatorSession | null> {
+  if (!options.isTrustedOrigin(context.req.raw, context.env)) return null;
+  return confirmedOperator(context, options, nowEpochMs);
+}
+
+async function readRejectionReason(options: OpsRouterOptions, request: Request): Promise<string | null> {
+  const body = await options.readJson(request).catch(() => null);
+  const validation = validateRejectionReason(body);
+  return validation.ok ? validation.value.reason : null;
+}
+
 export function createOpsRouter(options: OpsRouterOptions) {
   const router = new Hono<AppEnvironment>();
+  const now = options.now ?? Date.now;
+
   router.get("/ops/overview", async (context) => {
-    const nowEpochMs = options.now?.() ?? Date.now();
+    const nowEpochMs = now();
     const operator = await confirmedOperator(context, options, nowEpochMs);
     if (operator === null) return notFound(context);
     try {
@@ -58,5 +105,38 @@ export function createOpsRouter(options: OpsRouterOptions) {
       return unavailable(context);
     }
   });
+
+  router.get("/ops/organization-applications", async (context) => {
+    const nowEpochMs = now();
+    const operator = await confirmedOperator(context, options, nowEpochMs);
+    if (operator === null) return notFound(context);
+    try {
+      return context.json(await listOpsOrganizationApplications(context.env.DB, operator.userId, nowEpochMs), 200, NO_STORE);
+    } catch {
+      return unavailable(context);
+    }
+  });
+
+  const decide = (action: "approve" | "reject") => async (context: Context<AppEnvironment>) => {
+    const nowEpochMs = now();
+    const operator = await confirmedWritingOperator(context, options, nowEpochMs);
+    if (operator === null) return notFound(context);
+    const applicationId = context.req.param("applicationId") ?? "";
+    try {
+      if (action === "approve") {
+        return decisionResponse(context, await approveOrganizationApplication(context.env.DB, operator.userId, applicationId, nowEpochMs));
+      }
+      const reason = await readRejectionReason(options, context.req.raw);
+      if (reason === null) {
+        return context.json({ code: "INVALID_REJECTION_REASON", message: REJECTION_REASON_MESSAGE }, 400, NO_STORE);
+      }
+      return decisionResponse(context, await rejectOrganizationApplication(context.env.DB, operator.userId, applicationId, reason, nowEpochMs));
+    } catch {
+      return unavailable(context);
+    }
+  };
+  router.post("/ops/organization-applications/:applicationId/approve", decide("approve"));
+  router.post("/ops/organization-applications/:applicationId/reject", decide("reject"));
+
   return router;
 }
