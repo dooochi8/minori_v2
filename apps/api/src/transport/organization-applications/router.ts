@@ -8,6 +8,7 @@ import {
 } from "../../domain/organization-applications/service.js";
 import type { VerifiedSession, VerifiedSessionResolver } from "../../session-state.js";
 import { hasIdempotencyKeyShape } from "../request-body.js";
+import { systemClock } from "../../platform/clock.js";
 
 type AppEnvironment = { Bindings: CloudflareBindings };
 
@@ -40,7 +41,7 @@ async function resolveSession(
 
 export function createOrganizationApplicationsRouter(options: OrganizationApplicationsRouterOptions) {
   const router = new Hono<AppEnvironment>();
-  const now = options.now ?? Date.now;
+  const now = options.now ?? systemClock.epochMs;
 
   router.get(PATH, async (context) => {
     try {

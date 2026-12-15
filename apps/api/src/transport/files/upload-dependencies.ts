@@ -1,6 +1,7 @@
 import { readAiAuthorizationSnapshot } from "../../domain/ai/authorization.js";
 import { createR2PresignedUploadIssuer, r2UploadOrigin } from "../../domain/files/presigned-upload.js";
 import type { FileUploadDependencies } from "./router.js";
+import { systemClock } from "../../platform/clock.js";
 
 /** Optional server-only settings; no default credentials or enabled Feature. */
 interface FileUploadBindings {
@@ -39,7 +40,7 @@ export function createR2FileUploadDependencies(
       ) return false;
       const result = await readAiAuthorizationSnapshot(currentBindings.DB, {
         sessionId: session.sessionId, userId: session.userId,
-        organizationId, nowEpochMs: Date.now(),
+        organizationId, nowEpochMs: systemClock.epochMs(),
       });
       if (!result.ok && result.reason === "state_invalid") {
         throw new Error("FILE_FEATURE_UNAVAILABLE");

@@ -14,6 +14,7 @@ import {
   type AiRunHistoryAuthorizationInput,
   type AiRunHistoryItem,
 } from "./router.js";
+import { systemClock } from "../../platform/clock.js";
 
 const MAX_CHANGE_BODY_BYTES = 4_096;
 
@@ -127,7 +128,7 @@ export function createAiRunHistoryEntryRouter(
     if (change === null) return errorResponse("INVALID_HISTORY_ENTRY_CHANGE", 400);
 
     const repository = openRepository(dependencies, context.env);
-    const now = dependencies.now?.() ?? new Date().toISOString();
+    const now = dependencies.now?.() ?? systemClock.isoString();
     try {
       const owned = await repository.findOwnedEntry({ runId, userId: session.userId, now });
       if (owned === null) return errorResponse("RUN_NOT_FOUND", 404);

@@ -353,6 +353,28 @@ test("危険APIのルールは platform の外で使うと失敗し、platform �
   ]);
 });
 
+test("raw-clock は API の platform の外で今の時刻を読むと失敗し、時刻の解析と platform の中は通す", () => {
+  const rule = repository.rules.find((candidate) => candidate.id === "raw-clock");
+  assert.equal(rule?.id, "raw-clock");
+  const files = {
+    "apps/api/src/session.ts": "const now = Date.now();\nconst at = new Date().toISOString();\nconst bare = new Date;\n",
+    "apps/api/src/router.ts": "const read = Date.now;\nconst value = Date[\"now\"]();\nconst { now } = Date;\nconst spaced = new Date ( );\n",
+    "apps/api/src/legacy.ts": "const stamp = String(Date());\nconst maybe = Date?.now();\nconst gap = Date. now();\nconst global = new globalThis.Date();\nconst { now: typed }: DateConstructor = Date;\n",
+    "apps/api/src/platform/clock.ts": "export const epochMs = () => Date.now();\nexport const isoString = () => new Date().toISOString();\n",
+    "apps/api/src/parse.ts": "const expires = new Date(value).toISOString();\nconst at = new Date(systemClock.epochMs());\nconst ms = Date.parse(value);\nconst spaced = new  Date(value);\nconst named = calendar.Date(value);\nconst updated = DateTime.now();\nconst nowMs = options.now?.() ?? systemClock.epochMs();\n",
+    "apps/client/app/time.ts": "const now = Date.now();\n",
+    "apps/api/src/session.test.ts": "const now = Date.now();\n",
+  };
+  const { code, output } = check(project(files, { include: ["apps/*/app/**/*.ts", "apps/*/src/**/*.ts"], exclude: ["**/*.test.ts"], rules: [rule] }));
+  assert.equal(code, 1);
+  const reported = [...output.matchAll(/\[([a-z-]+)\] (\S+): (\d+) found/gu)].map(([, id, file, count]) => `${id} ${file} ${count}`).toSorted();
+  assert.deepEqual(reported, [
+    "raw-clock apps/api/src/legacy.ts 5",
+    "raw-clock apps/api/src/router.ts 4",
+    "raw-clock apps/api/src/session.ts 3",
+  ]);
+});
+
 test("docs/verification.md のルール数は harness.config.json のルール数と同じ", () => {
   const verification = readFileSync(new URL("../docs/verification.md", import.meta.url), "utf8");
   const stated = [...verification.matchAll(/(\d+) rules (?:passed|caught their bad examples)/gu)].map(([, count]) => Number(count));

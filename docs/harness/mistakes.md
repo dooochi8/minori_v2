@@ -130,6 +130,9 @@
 | 2026-12-15 | HIRANO-551 | overbroad-pattern | 分割代入の検出が } = Math・} = process の全部に当たり、const { max } = Math のような正しい書き方も止めた（Codex のレビュー）。取り出す名前が random・env のときだけに絞り、良例に足した | 記録 |
 | 2026-12-15 | #402 | raw-timer | drive シナリオで競合を再現するのに PUT を `setTimeout` の400msで遅らせ、遅い環境では修正前のコードでも落ちない試験にしていた（thermos と Opus のレビュー）。PUT を Promise で止めて保存中の状態を確かめてから開放する形にし、修正前に失敗・修正後に通過を確認した | 記録 |
 | 2026-12-15 | #402 | route-left-active | シナリオの途中で足した `page.route` を外さず、後に手順を足すと PUT の遅延が残る形だった（thermos と Opus のレビュー） | 一回限り |
+| 2026-12-15 | HIRANO-701 | guard-misses-equivalent-forms | 時計のルールが、new を付けない Date()、Date?.now、Date. now、new globalThis.Date()、型注釈つきの分割代入を見逃した（thermos と Opus のレビュー）。ルールに足し、悪例の試験を加えた | ルール化 HIRANO-701 |
+| 2026-12-15 | HIRANO-701 | claims-map-missing-rule | 新しい harness のルールを agent-claims.json の検査先の表に載せなかった（thermos と Opus のレビュー）。deterministic-constraints に足した | 記録 |
+| 2026-12-15 | HIRANO-701 | overgeneral-test-guidance | 文書とルールのメッセージに「試験は既存の注入口で時刻を固定する」と書いたが、注入口のない呼び出しが残っていた（thermos のレビュー）。注入口がなければ t.mock.timers を使うと書き直した | 一回限り |
 
 ## 集計できていない範囲
 

@@ -11,6 +11,7 @@ import {
   revokeInvitation,
 } from "../../domain/tenancy/invitation-service.js";
 import type { RequestBody } from "../request-body.js";
+import { systemClock } from "../../platform/clock.js";
 
 type AppEnvironment = { Bindings: CloudflareBindings };
 type HttpStatus = 200 | 201 | 202 | 400 | 401 | 403 | 404 | 409 | 429 | 503;
@@ -116,7 +117,7 @@ function readInvitationId(context: Context<AppEnvironment>): string | null {
 
 function readNow(options: InvitationRouterOptions): number | null {
   try {
-    const value = options.now?.() ?? Date.now();
+    const value = options.now?.() ?? systemClock.epochMs();
     return Number.isSafeInteger(value) && value >= 0 ? value : null;
   } catch {
     return null;

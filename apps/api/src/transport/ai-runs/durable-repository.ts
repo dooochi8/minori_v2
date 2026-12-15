@@ -20,6 +20,7 @@ import {
 } from "./history-cursor.js";
 import { isCanonicalUtc } from "./canonical-utc.js";
 import { liveConversationRow, liveRunResult } from "../../domain/retention/visibility.js";
+import { systemClock } from "../../platform/clock.js";
 
 const MAX_EVENT_LIMIT = 1_001;
 const MAX_HISTORY_LIMIT = 20;
@@ -251,7 +252,7 @@ export function decodeHistoryItem(row: StoredHistoryRunRow): AiRunHistoryItem {
 export function createDurableAiRunReadRepository(
   options: DurableAiRunReadRepositoryOptions,
 ): AiRunRepository {
-  const now = options.now ?? (() => new Date().toISOString());
+  const now = options.now ?? systemClock.isoString;
   return {
     async getRun(runId, readOptions): Promise<StoredAiRun | null> {
       if (typeof runId !== "string" || runId.length === 0 || runId.length > 128) {
@@ -394,7 +395,7 @@ export interface DurableAiRunHistoryRepositoryOptions {
 export function createDurableAiRunHistoryRepository(
   options: DurableAiRunHistoryRepositoryOptions,
 ): AiRunHistoryRepository {
-  const now = options.now ?? (() => new Date().toISOString());
+  const now = options.now ?? systemClock.isoString;
   return {
     async listRuns(input: AiRunHistoryListInput): Promise<AiRunHistoryPage> {
       if (

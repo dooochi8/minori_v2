@@ -7,6 +7,7 @@ import {
   type RetentionPrincipal,
 } from "../../domain/retention/conversation-retention.js";
 import type { RequestBody } from "../request-body.js";
+import { systemClock } from "../../platform/clock.js";
 
 type Environment = { Bindings: CloudflareBindings };
 
@@ -75,7 +76,7 @@ export function createRetentionRouter(options: RetentionRouterOptions) {
       if (!session || !identifier(session.sessionId) || !identifier(session.userId)) {
         return errorResponse(context, 401, "VERIFIED_SESSION_REQUIRED");
       }
-      const service = new ConversationRetentionService(context.env.DB, session, options.now?.() ?? Date.now(), organizationId);
+      const service = new ConversationRetentionService(context.env.DB, session, options.now?.() ?? systemClock.epochMs(), organizationId);
       return context.json(await operation(service), 200);
     } catch (error) {
       if (error instanceof ConversationRetentionError) return errorResponse(context, error.status, error.code);

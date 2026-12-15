@@ -3,6 +3,7 @@ import { Hono } from "hono";
 
 import { readOrganizationUsage } from "../../domain/usage/read-service.js";
 import type { ManagementReadRouterOptions } from "../tenancy/management-router.js";
+import { systemClock } from "../../platform/clock.js";
 
 export function createUsageRouter(options: ManagementReadRouterOptions) {
   const router = new Hono<{ Bindings: CloudflareBindings }>();
@@ -26,7 +27,7 @@ export function createUsageRouter(options: ManagementReadRouterOptions) {
       if (!session || !isUsageIdentifier(session.sessionId) || !isUsageIdentifier(session.userId)) {
         return context.json({ code: "VERIFIED_SESSION_REQUIRED", message: "メール確認済みのログインが必要です。" }, 401);
       }
-      const result = await readOrganizationUsage(context.env.DB, session, organizationId, options.now?.() ?? Date.now());
+      const result = await readOrganizationUsage(context.env.DB, session, organizationId, options.now?.() ?? systemClock.epochMs());
       if (result.ok) return context.json(result.usage);
       if (result.reason === "session_invalid") {
         return context.json({ code: "VERIFIED_SESSION_REQUIRED", message: "再度ログインしてください。" }, 401);

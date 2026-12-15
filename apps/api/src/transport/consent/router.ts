@@ -9,6 +9,7 @@ import {
 } from "../../domain/consent/records.js";
 import type { VerifiedSession, VerifiedSessionResolver } from "../../session-state.js";
 import { hasIdempotencyKeyShape } from "../request-body.js";
+import { systemClock } from "../../platform/clock.js";
 
 type AppEnvironment = { Bindings: CloudflareBindings };
 
@@ -106,7 +107,7 @@ export function createConsentRouter(options: ConsentRouterOptions) {
           validation.reason === "unsupported_purpose" ? "この同意は現在記録できません。" : "入力内容を確認してください。",
         );
       }
-      const record = await createTermsPrivacyConsent(context.env.DB, session.userId, validation.value, Date.now());
+      const record = await createTermsPrivacyConsent(context.env.DB, session.userId, validation.value, systemClock.epochMs());
       return context.json(record, 201, NO_STORE);
     } catch {
       return unavailable(context);
@@ -123,7 +124,7 @@ export function createConsentRouter(options: ConsentRouterOptions) {
       if (!CONSENT_ID_PATTERN.test(consentId)) {
         return errorResponse(context, 404, "CONSENT_NOT_FOUND", "同意の記録が見つかりません。");
       }
-      const result = await withdrawConsent(context.env.DB, session.userId, consentId, Date.now());
+      const result = await withdrawConsent(context.env.DB, session.userId, consentId, systemClock.epochMs());
       if (result.kind === "not_found") {
         return errorResponse(context, 404, "CONSENT_NOT_FOUND", "同意の記録が見つかりません。");
       }

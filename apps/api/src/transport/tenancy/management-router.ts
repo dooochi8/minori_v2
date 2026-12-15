@@ -8,6 +8,7 @@ import {
   type ManagementReadFailureReason,
   type ManagementVerifiedSession,
 } from "../../domain/tenancy/management-read-service.js";
+import { systemClock } from "../../platform/clock.js";
 
 type AppEnvironment = { Bindings: CloudflareBindings };
 type ManagementHttpStatus = 200 | 400 | 401 | 403 | 503;
@@ -70,7 +71,7 @@ function trustedOrigin(
 
 function readNow(options: ManagementReadRouterOptions): number | null {
   try {
-    const value = options.now?.() ?? Date.now();
+    const value = options.now?.() ?? systemClock.epochMs();
     return Number.isSafeInteger(value) && value >= 0 ? value : null;
   } catch {
     return null;

@@ -13,6 +13,7 @@ import {
   recordOverviewView,
   type OperatorSession,
 } from "../../domain/ops/overview-service.js";
+import { systemClock } from "../../platform/clock.js";
 
 type AppEnvironment = { Bindings: CloudflareBindings };
 
@@ -89,7 +90,7 @@ async function readRejectionReason(options: OpsRouterOptions, request: Request):
 
 export function createOpsRouter(options: OpsRouterOptions) {
   const router = new Hono<AppEnvironment>();
-  const now = options.now ?? Date.now;
+  const now = options.now ?? systemClock.epochMs;
 
   router.get("/ops/overview", async (context) => {
     const nowEpochMs = now();

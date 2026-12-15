@@ -126,6 +126,39 @@
       }
     },
     {
+      "id": "raw-clock",
+      "pattern": "(\\bDate\\s*(\\??\\.\\s*|\\[\\s*[\"'`])now\\b|\\bnew\\s+(globalThis\\s*\\.\\s*)?Date\\b\\s*(\\(\\s*\\)|(?![\\s(]))|(?<!\\bnew\\s+)(?<![\\w$.])Date\\s*\\(|\\{[^}]*\\bnow\\b[^}]*\\}\\s*(:[^=]*)?=\\s*(globalThis\\s*\\.\\s*)?Date\\b)",
+      "include": [
+        "apps/api/src/**/*.ts",
+        "apps/api/src/**/*.tsx"
+      ],
+      "allow": [
+        "apps/api/src/platform/**"
+      ],
+      "message": "API で今の時刻を Date.now()、引数なしの new Date()、new を付けない Date() で直接読まない。apps/api/src/platform/clock.ts の systemClock（epochMs / isoString）を使う。注入口（options.now、request.nowEpochMs など）がある処理はその既定値だけを systemClock にし、試験はその注入口で時刻を固定する。注入口のない処理は試験で t.mock.timers（apis: [\"Date\"]）を使う。日時の文字列や数値の解析（new Date(value)、Date.parse）は対象外。照合は1行ごとなので、行をまたいで書いてすり抜けない。",
+      "examples": {
+        "bad": [
+          "const now = Date.now();",
+          "const createdAt = new Date().toISOString();",
+          "const read = Date[\"now\"];",
+          "const { now } = Date;",
+          "const at = new Date;",
+          "const stamp = String(Date());",
+          "const maybe = Date?.now();",
+          "const global = new globalThis.Date();",
+          "const { now }: DateConstructor = Date;"
+        ],
+        "good": [
+          "const now = options.now?.() ?? systemClock.epochMs();",
+          "const createdAt = systemClock.isoString();",
+          "const expiresAt = new Date(expiresAtMs).toISOString();",
+          "const parsed = new  Date(value);",
+          "const ms = Date.parse(value);",
+          "const updated = DateTime.now();"
+        ]
+      }
+    },
+    {
       "id": "raw-inner-html",
       "pattern": "(\\bdangerouslySetInnerHTML\\b|\\.(inner|outer)HTML\\s*(\\+|\\|\\||&&|\\?\\?)?=(?!=)|[\"'](inner|outer)HTML[\"']|\\binsertAdjacentHTML\\s*\\(|\\bsetHTMLUnsafe\\s*\\(|\\bcreateContextualFragment\\s*\\(|\\bdocument\\.write(ln)?\\s*\\(|\\bsrc[dD]oc\\b)",
       "include": [

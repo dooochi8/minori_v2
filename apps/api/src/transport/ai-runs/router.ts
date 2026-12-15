@@ -18,6 +18,7 @@ import {
   parseAiRunHistoryFilter,
   type AiRunHistoryFilter,
 } from "./history-filter.js";
+import { systemClock } from "../../platform/clock.js";
 
 const MAX_RUN_ID_LENGTH = 128;
 const DEFAULT_HISTORY_LIMIT = 20;
@@ -839,7 +840,7 @@ export function createAiRunCancelRouter(
         organizationId: owned.run.organizationId,
         userId: session.userId,
         idempotencyKey,
-        now: dependencies.now?.() ?? new Date().toISOString(),
+        now: dependencies.now?.() ?? systemClock.isoString(),
       });
     } catch {
       return errorResponse("RUN_CANCEL_UNAVAILABLE", 503);

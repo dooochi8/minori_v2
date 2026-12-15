@@ -1,6 +1,7 @@
 import { fingerprint, normalizeEmail } from "./input-validation.js";
 import { ORGANIZATION_NAME_MAX_LENGTH } from "./organization-service.js";
 import { organizationSlugFor, ownedOrganizationStatements } from "./owned-organization.js";
+import { systemClock } from "../../platform/clock.js";
 
 const operationIdPattern = /^[A-Za-z0-9][A-Za-z0-9._:-]{15,127}$/u;
 const invisibleOrControlCharacter = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
@@ -97,7 +98,7 @@ function validNow(value: number): boolean {
 function parseRequest(request: BootstrapOwnerRequest): ValidRequest | null {
   const organizationName = normalizeOrganizationName(request.organizationName);
   const ownerEmail = normalizeEmail(request.ownerEmail);
-  const nowEpochMs = request.nowEpochMs ?? Date.now();
+  const nowEpochMs = request.nowEpochMs ?? systemClock.epochMs();
   if (
     organizationName === null ||
     ownerEmail === null ||

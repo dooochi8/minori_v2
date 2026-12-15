@@ -5,6 +5,7 @@ import {
   authorizeTenantAccess,
   type AuthorizationContext,
 } from "../tenancy/policy.js";
+import { systemClock } from "../../platform/clock.js";
 
 export const USER_FILE_DELETION_GRACE_MS = 30 * 24 * 60 * 60 * 1_000;
 export const FILE_PURGE_CLAIM_LEASE_MS = 5 * 60 * 1_000;
@@ -792,7 +793,7 @@ export function createFileLifecycleService(
   dependencies: FileLifecycleDependencies,
   options: FileLifecycleOptions = {},
 ): FileLifecycleService {
-  const clock = options.now ?? (() => Date.now());
+  const clock = options.now ?? systemClock.epochMs;
   const { database, bucket } = dependencies;
   return Object.freeze({
     async requestDeletion(request: FileDeletionRequest): Promise<FileDeletionReceipt> {

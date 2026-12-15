@@ -1,5 +1,6 @@
 import { SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from "../session-deadlines.js";
 import { type TenantRole, TENANT_ROLES } from "./policy.js";
+import { systemClock } from "../../platform/clock.js";
 
 const LIFECYCLE_STATUS_MAX_LENGTH = 16;
 const DELIVERY_STATUS_MAX_LENGTH = 16;
@@ -555,7 +556,7 @@ export async function listManagementMembers(
   database: D1Database,
   session: ManagementVerifiedSession,
   organizationId: string,
-  nowEpochMs = Date.now(),
+  nowEpochMs = systemClock.epochMs(),
 ): Promise<ListManagementMembersResult> {
   if (!validTimestamp(nowEpochMs) || !validIdentifier(organizationId)) {
     return { ok: false, reason: "state_invalid" };
@@ -573,7 +574,7 @@ export async function listManagementInvitations(
   database: D1Database,
   session: ManagementVerifiedSession,
   organizationId: string,
-  nowEpochMs = Date.now(),
+  nowEpochMs = systemClock.epochMs(),
 ): Promise<ListManagementInvitationsResult> {
   if (!validTimestamp(nowEpochMs) || !validIdentifier(organizationId)) {
     return { ok: false, reason: "state_invalid" };

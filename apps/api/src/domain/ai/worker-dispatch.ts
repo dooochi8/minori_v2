@@ -7,6 +7,7 @@ import {
   type LocalSyntheticProviderContext,
 } from "./dispatch-worker.js";
 import type { ProviderAdapter } from "./provider.js";
+import { systemClock } from "../../platform/clock.js";
 
 const BATCH_SIZE = 10;
 const LEASE_MS = 120_000;
@@ -47,7 +48,7 @@ export async function runWorkerAiDispatch(options: WorkerAiDispatchOptions): Pro
     const report = await runLocalAiDispatchWorker({
       database: options.database,
       ...(options.bucket === undefined ? {} : { bucket: options.bucket }),
-      now: () => new Date().toISOString(),
+      now: systemClock.isoString,
       maxCandidates: BATCH_SIZE,
       leaseDurationMs: LEASE_MS,
       maxOutputTokens: MAX_OUTPUT_TOKENS,

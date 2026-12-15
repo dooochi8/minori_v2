@@ -1,3 +1,5 @@
+import { systemClock } from "../../platform/clock.js";
+
 /**
  * Explicit, bounded maintenance for private AI request bodies.
  *
@@ -418,7 +420,7 @@ export function createAiInputRetentionService(
   dependencies: AiInputRetentionDependencies,
   options: AiInputRetentionOptions = {},
 ): AiInputRetentionService {
-  const clock = options.now ?? (() => new Date().toISOString());
+  const clock = options.now ?? systemClock.isoString;
   return Object.freeze({
     async run(request: AiInputRetentionRunRequest): Promise<AiInputRetentionRunResult> {
       const { organizationId, userId, now, limit, cursor } = assertRunRequest(request, clock);

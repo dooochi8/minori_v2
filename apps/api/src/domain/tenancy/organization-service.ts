@@ -1,5 +1,6 @@
 import { SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from "../session-deadlines.js";
 import { type TenantRole, TENANT_ROLES } from "./policy.js";
+import { systemClock } from "../../platform/clock.js";
 
 export const ORGANIZATION_LIST_MAX_ITEMS = 128;
 export const ORGANIZATION_IDENTIFIER_MAX_LENGTH = 128;
@@ -224,7 +225,7 @@ function readOrganizationSummary(
 export async function listUserOrganizations(
   database: D1Database,
   session: VerifiedTenantSession,
-  nowEpochMs = Date.now(),
+  nowEpochMs = systemClock.epochMs(),
 ): Promise<ListOrganizationsResult> {
   if (!validTimestamp(nowEpochMs)) return { ok: false, reason: "state_invalid" };
   const verifiedSession = await readVerifiedSession(database, session, nowEpochMs);

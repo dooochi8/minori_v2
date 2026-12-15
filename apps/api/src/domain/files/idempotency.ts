@@ -6,6 +6,7 @@ import type {
   FileInitializeIdempotencyResult,
   FileInitializeResponse,
 } from "../../transport/files/router.js";
+import { systemClock } from "../../platform/clock.js";
 
 // Keep the durable claim lease shorter than the 15-minute upload window. A
 // worker that dies after creating pending metadata can then be taken over
@@ -218,7 +219,7 @@ export function createD1FileInitializeIdempotency(
   database: D1Database,
   options: D1FileInitializeIdempotencyOptions = {},
 ): D1FileInitializeIdempotencyPort {
-  const now = options.now ?? (() => Date.now());
+  const now = options.now ?? systemClock.epochMs;
 
   function readNow(): number {
     let value: number;
