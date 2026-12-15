@@ -1,19 +1,14 @@
-import { readFile } from "node:fs/promises";
-import { isDeepStrictEqual } from "node:util";
-
 import { CURRENT_CONSENT_VERSIONS, publishFeatures } from "@minori/contracts";
 import fc from "fast-check";
 
 import { createApp } from "../../dist/index.js";
-import { readBoundedBody, readBoundedJson } from "../../dist/transport/request-body.js";
+import { OVERSIZED_JSON_BYTES, bodyBytes, bodyShape, fuzzText, invalidJsonText, invalidUtf8, jsonBody, nestedJson } from "./api-fuzz-bodies.mjs";
+import { checkProperty, fingerprint, loadKnownFailures, redact, valueShape } from "./fuzz-core.mjs";
 import { assertLocalTarget } from "./fuzz-target.mjs";
 import { createMigratedLocalStorage } from "./local-d1-r2.mjs";
 
-export { assertLocalTarget };
-
 const FUZZ_ORIGIN = "http://minori.test";
 const KNOWN_FAILURES_URL = new URL("../api-fuzz-known.json", import.meta.url);
-
 const AUTH_SECRET = "fuzz-only-auth-secret-at-least-thirty-two-characters";
 const FIXTURE_PASSWORD = "fuzz-only-fixture-password";
 const FIXTURE_EMAIL = "fuzz-owner@example.test";
@@ -33,20 +28,17 @@ const SYNTHETIC_MAIL_ACCEPTANCE = {
   userCreditLimit: 1, providerCostJpyMicrosLimit: 100,
   validateInput: (input) => Object.keys(input).length === 1 && typeof input.message === "string" && input.message.length > 0,
 };
-const BODY_KEYS = [
-  "email", "password", "name", "token", "returnTo", "consents", "role", "code", "recoveryCode", "trustDevice",
-  "title", "body", "content", "featureId", "feature", "input", "message", "organizationId", "fileId", "sha256",
-  "size", "byteSize", "mimeType", "contentType", "fileName", "version", "status", "reason", "retentionDays",
-  "apps", "order", "items", "kind", "type", "expiresAt", "applicantName", "gardenName",
-];
 const QUERY_KEYS = ["limit", "cursor", "status", "feature", "from", "to", "before", "after", "organizationId", "userId", "token"];
-const BODY_ERRORS = new Set(["AUTH_BODY_TOO_LARGE", "AUTH_BODY_INVALID", "AUTH_BODY_EMPTY"]);
 const STACK_PATTERN = /\n\s+at\s|\bat\s+\S+\s+\([^)]*:\d+:\d+\)/u;
 const SQL_PATTERN = /\bSQLITE_[A-Z_]+\b|\bD1_[A-Z_]+\b|\b(?:SELECT|INSERT|UPDATE|DELETE)\b[^"]{0,80}\b(?:FROM|INTO|SET|WHERE)\b/u;
 const ERROR_CODE_PATTERN = /^[A-Z][A-Z0-9_]*$/u;
 const ERROR_KEYS = new Set(["code", "message", "request_id"]);
-const OVERSIZED_JSON_BYTES = 160 * 1024;
-const REDACTED_INPUT_LIMIT = 2_000;
+const ORIGIN_HEADERS = { same: (fixture) => fixture.origin, missing: () => null, foreign: () => "http://foreign.example", null: () => "null" };
+const CONTENT_TYPES = { json: "application/json", missing: null, text: "text/plain", multipart: "multipart/form-data; boundary=fuzz", "json-utf16": "application/json; charset=utf-16" };
+
+export function loadApiKnownFailures() {
+  return loadKnownFailures(KNOWN_FAILURES_URL);
+}
 
 export function routeCatalog(app = createApp()) {
   const routes = new Map();
@@ -57,133 +49,28 @@ export function routeCatalog(app = createApp()) {
   return [...routes.values()].sort((left, right) => `${left.path} ${left.method}`.localeCompare(`${right.path} ${right.method}`));
 }
 
-function stringShape(value) {
-  if (value.length === 0) return "string(empty)";
-  if (/\p{Cc}/u.test(value)) return "string(control)";
-  return [...value].length <= 64 ? "string(short)" : "string(long)";
-}
-
-function numberShape(value) {
-  if (!Number.isFinite(value)) return "number(nonfinite)";
-  if (!Number.isInteger(value)) return "number(fraction)";
-  if (value < 0) return "number(negative)";
-  return value === 0 ? "number(zero)" : "number(positive)";
-}
-
-export function valueShape(value) {
-  if (value === null) return "null";
-  if (Array.isArray(value)) return value.length === 0 ? "array(empty)" : "array(n)";
-  if (typeof value === "string") return stringShape(value);
-  if (typeof value === "number") return numberShape(value);
-  if (typeof value === "boolean") return "boolean";
-  const entries = Object.keys(value).sort().map((key) => `${key}:${valueShape(value[key])}`);
-  return `{${entries.join(",")}}`;
-}
-
-function bodyShape(body) {
-  if (body.kind === "none") return "(missing)";
-  if (body.kind === "empty") return "(string(empty))";
-  if (body.kind !== "json") return "(invalid-json)";
-  const shape = valueShape(body.value);
-  return shape.startsWith("{") ? shape : `(${shape})`;
-}
-
-function routeTemplate(path) {
-  return path.replace(/:([A-Za-z0-9_]+)/gu, "{$1}");
-}
-
-function failureKey(target, token) {
-  return `api ${target};${token}`;
-}
-
-export function fingerprint(target, token, input) {
-  return `${failureKey(target, token)};${input}`;
-}
-
-function httpTarget(request) {
-  return `${request.route.method} ${routeTemplate(request.route.path)}`;
-}
-
-function httpInputShape(request) {
-  const params = Object.keys(request.params).sort().map((key) => `${key}:${stringShape(request.params[key])}`);
-  const body = `body${bodyShape(request.body)}`;
-  return params.length === 0 ? body : `params{${params.join(",")}} ${body}`;
-}
-
-export async function loadKnownFailures(url = KNOWN_FAILURES_URL) {
-  const entries = JSON.parse(await readFile(url, "utf8"));
-  const known = new Map();
-  for (const entry of entries) {
-    if (typeof entry?.failure !== "string" || !/^api \S.*;[a-z0-9-]+$/u.test(entry.failure)) {
-      throw new Error(`api-fuzz-known.json の failure は「api <対象>;<トークン>」にする: ${JSON.stringify(entry)}`);
-    }
-    if (typeof entry.issue !== "string" || !/^HIRANO-\d+$/u.test(entry.issue)) {
-      throw new Error(`api-fuzz-known.json の ${entry.failure} に Linear のイシュー ID がない`);
-    }
-    if (known.has(entry.failure)) throw new Error(`api-fuzz-known.json に ${entry.failure} が重複している`);
-    known.set(entry.failure, entry.issue);
-  }
-  return known;
-}
-
-const fuzzText = fc.oneof(
-  { weight: 4, arbitrary: fc.string({ maxLength: 24 }) },
-  { weight: 2, arbitrary: fc.string({ unit: "binary", maxLength: 80 }) },
-  { weight: 1, arbitrary: fc.integer({ min: 65, max: 5_000 }).map((length) => "あ".repeat(length)) },
-  { weight: 1, arbitrary: fc.constantFrom("", " ", "\u0000", "../../etc/passwd", "' OR 1=1 --", "%00", "null", "__proto__", "constructor") },
-);
-
 const segmentText = fuzzText.filter((text) => text !== "" && text !== "." && text !== "..");
-
-const fuzzValue = fc.letrec((tie) => ({
-  value: fc.oneof(
-    { depthSize: "small", withCrossShrink: true },
-    fuzzText,
-    fc.oneof(fc.integer(), fc.double({ noNaN: true, noDefaultInfinity: true }), fc.constantFrom(0, -1, 2 ** 53, Number.MAX_VALUE)),
-    fc.boolean(),
-    fc.constant(null),
-    fc.array(tie("value"), { maxLength: 4 }),
-    fc.dictionary(fc.constantFrom(...BODY_KEYS), tie("value"), { maxKeys: 4 }),
-  ),
-})).value;
-
-const nestedJson = (depth) => "[".repeat(depth) + "]".repeat(depth);
-
-const jsonBody = fc.oneof(
-  { weight: 4, arbitrary: fc.dictionary(fc.constantFrom(...BODY_KEYS), fuzzValue, { maxKeys: 6 }) },
-  { weight: 1, arbitrary: fuzzValue },
-  { weight: 1, arbitrary: fc.integer({ min: 1, max: 900 }).map((depth) => JSON.parse(nestedJson(depth))) },
-).map((value) => ({ kind: "json", value }));
-
-const invalidJsonText = fc.string({ minLength: 1, maxLength: 40 }).filter((text) => {
-  try {
-    JSON.parse(text);
-    return false;
-  } catch {
-    return true;
-  }
-});
 
 const malformedBody = fc.oneof(
   fc.constant({ kind: "none" }),
   fc.constant({ kind: "empty" }),
   fc.constantFrom("{", "{\"email\":", "[1,]", "undefined", "NaN", "\"unterminated", "{\"a\":1}}").map((text) => ({ kind: "text", text })),
   invalidJsonText.map((text) => ({ kind: "text", text })),
-  fc.uint8Array({ minLength: 0, maxLength: 16 }).map((bytes) => ({ kind: "bytes", bytes: [0xff, 0xc3, ...bytes] })),
+  invalidUtf8,
   fc.integer({ min: 1_000, max: 100_000 }).map((depth) => ({ kind: "text", text: nestedJson(depth) })),
   fc.constant({ kind: "text", text: JSON.stringify({ message: "x".repeat(OVERSIZED_JSON_BYTES) }) }),
 );
 
 const headerChoices = fc.record({
-  origin: fc.constantFrom("same", "missing", "foreign", "null"),
-  cookie: fc.constantFrom("session", "session", "missing", "garbage"),
-  contentType: fc.constantFrom("json", "json", "missing", "text", "multipart", "json-utf16"),
+  origin: fc.constantFrom(...Object.keys(ORIGIN_HEADERS)),
+  cookie: fc.oneof({ weight: 2, arbitrary: fc.constant("session") }, { weight: 1, arbitrary: fc.constantFrom("missing", "garbage") }),
+  contentType: fc.oneof({ weight: 1, arbitrary: fc.constant("json") }, { weight: 1, arbitrary: fc.constantFrom(...Object.keys(CONTENT_TYPES)) }),
   idempotencyKey: fc.oneof(
     fc.constant(null),
     fc.constant("valid"),
     fc.string({ unit: fc.constantFrom(..."abcXYZ019._:-/ "), maxLength: 140 }),
   ),
-  contentLength: fc.constantFrom(null, null, "0", "1", "99999999", "-1", "abc"),
+  contentLength: fc.oneof({ weight: 2, arbitrary: fc.constant(null) }, { weight: 1, arbitrary: fc.constantFrom("0", "1", "99999999", "-1", "abc") }),
 });
 
 function paramValue(name) {
@@ -214,32 +101,19 @@ function requestPath(request) {
   return `${path}?${new URLSearchParams(Object.entries(request.query).map(([key, value]) => [key, value.toWellFormed()]))}`;
 }
 
-function bodyPayload(body) {
-  if (body.kind === "none") return undefined;
-  if (body.kind === "empty") return new Uint8Array();
-  if (body.kind === "json") return JSON.stringify(body.value);
-  if (body.kind === "bytes") return new Uint8Array(body.bytes);
-  return body.text;
-}
-
 function requestHeaders(request, fixture) {
   const headers = new Headers();
   const choice = request.headers;
-  if (choice.origin === "same") headers.set("origin", fixture.origin);
-  if (choice.origin === "foreign") headers.set("origin", "http://foreign.example");
-  if (choice.origin === "null") headers.set("origin", "null");
+  const origin = ORIGIN_HEADERS[choice.origin](fixture);
+  if (origin !== null) headers.set("origin", origin);
   const endsSession = SESSION_ENDING_ROUTES.has(`${request.route.method} ${request.route.path}`);
   if (choice.cookie === "session" && fixture.cookie !== null && !endsSession) headers.set("cookie", fixture.cookie);
   if (choice.cookie === "garbage") headers.set("cookie", `${SESSION_COOKIE}=not-a-session.signature`);
-  if (request.body.kind !== "none") {
-    if (choice.contentType === "json") headers.set("content-type", "application/json");
-    if (choice.contentType === "text") headers.set("content-type", "text/plain");
-    if (choice.contentType === "multipart") headers.set("content-type", "multipart/form-data; boundary=fuzz");
-    if (choice.contentType === "json-utf16") headers.set("content-type", "application/json; charset=utf-16");
-  }
+  const contentType = CONTENT_TYPES[choice.contentType];
+  if (request.body.kind !== "none" && contentType !== null) headers.set("content-type", contentType);
   if (choice.idempotencyKey === "valid") headers.set("idempotency-key", `fuzz-${crypto.randomUUID()}`);
   else if (choice.idempotencyKey !== null) headers.set("idempotency-key", choice.idempotencyKey);
-  if (choice.contentLength !== null) headers.set("content-length", choice.contentLength);
+  if (choice.contentLength !== null && fixture.inProcess) headers.set("content-length", choice.contentLength);
   return headers;
 }
 
@@ -252,11 +126,10 @@ function isContractError(value) {
 
 function classifyResponse({ method, status, headers, bodyText, secrets }) {
   if (status >= 500) return { token: "5xx", detail: `status ${status}` };
-  const visible = `${headers}\n${bodyText}`;
-  const leaked = Object.entries(secrets).find(([, value]) => visible.includes(value));
+  const leaked = Object.entries(secrets).find(([, value]) => `${headers}\n${bodyText}`.includes(value));
   if (leaked !== undefined) return { token: "secret-leak", detail: `応答に ${leaked[0]} が含まれる` };
+  if (STACK_PATTERN.test(bodyText)) return { token: "secret-leak", detail: "応答にスタックトレースが含まれる" };
   if (status < 400) return null;
-  if (STACK_PATTERN.test(bodyText)) return { token: "secret-leak", detail: "エラー応答にスタックトレースが含まれる" };
   if (SQL_PATTERN.test(bodyText)) return { token: "secret-leak", detail: "エラー応答に SQL が含まれる" };
   if (method === "HEAD") return null;
   let parsed;
@@ -268,7 +141,7 @@ function classifyResponse({ method, status, headers, bodyText, secrets }) {
   return isContractError(parsed) ? null : { token: "error-shape", detail: `status ${status} の本文が Error の契約と違う` };
 }
 
-function settleWaitUntil() {
+function backgroundTasks() {
   const pending = [];
   return {
     executionContext: { waitUntil: (promise) => pending.push(promise), passThroughOnException: () => undefined, props: {} },
@@ -305,8 +178,8 @@ async function signInFixtureOwner(send, deliveries, database) {
   return { cookie, sessionToken: decodeURIComponent(cookie.slice(cookie.indexOf("=") + 1)).split(".")[0] };
 }
 
-async function createInProcessFixture(t, wrapApp) {
-  const { database, bucket } = await createMigratedLocalStorage(t, "api-fuzz");
+async function createInProcessFixture(cleanup, wrapApp) {
+  const { database, bucket } = await createMigratedLocalStorage({ after: cleanup }, "api-fuzz");
   const deliveries = [];
   const app = wrapApp(createApp(
     { sendVerificationEmail: async (delivery) => deliveries.push(delivery) },
@@ -325,13 +198,14 @@ async function createInProcessFixture(t, wrapApp) {
     FILES: bucket,
     ...SYNTHETIC_R2_BINDINGS,
   };
-  const background = settleWaitUntil();
+  const background = backgroundTasks();
   const send = async (request) => {
     const response = await app.request(request, undefined, bindings, background.executionContext);
     return { response, uncaught: await background.drain() };
   };
   const { cookie, sessionToken } = await signInFixtureOwner(send, deliveries, database);
   return {
+    inProcess: true,
     origin: FUZZ_ORIGIN,
     cookie,
     send,
@@ -339,14 +213,24 @@ async function createInProcessFixture(t, wrapApp) {
   };
 }
 
-function createLoopbackFixture(target) {
+async function createLoopbackFixture(target) {
   const url = assertLocalTarget(target);
+  try {
+    await fetch(new URL("/api/health", url), { redirect: "manual" });
+  } catch (error) {
+    throw new Error(`fuzz:api の実行先 ${url.origin} に接続できない: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+  }
   return {
+    inProcess: false,
     origin: url.origin,
     cookie: null,
     secrets: {},
     send: async (request) => ({ response: await fetch(request, { redirect: "manual" }), uncaught: null }),
   };
+}
+
+export async function createFuzzFixture({ cleanup, target = null, wrapApp = (app) => app }) {
+  return target === null ? createInProcessFixture(cleanup, wrapApp) : createLoopbackFixture(target);
 }
 
 function errorName(error) {
@@ -355,60 +239,30 @@ function errorName(error) {
 
 async function probe(fixture, request) {
   const init = { method: request.route.method, headers: requestHeaders(request, fixture) };
-  const payload = bodyPayload(request.body);
-  if (payload !== undefined) init.body = payload;
+  const payload = bodyBytes(request.body);
+  if (payload !== null) init.body = payload;
   let outcome;
   try {
     outcome = await fixture.send(new Request(`${fixture.origin}${requestPath(request)}`, init));
   } catch (error) {
+    if (!fixture.inProcess) throw error;
     return { status: null, failure: { token: "uncaught", detail: errorName(error) } };
   }
-  const bodyText = await outcome.response.text();
   const status = outcome.response.status;
+  const bodyText = await outcome.response.text();
   if (outcome.uncaught !== null) return { status, failure: { token: "uncaught", detail: errorName(outcome.uncaught) } };
   const headers = [...outcome.response.headers].filter(([name]) => name !== "set-cookie").map(([name, value]) => `${name}: ${value}`).join("\n");
   return { status, failure: classifyResponse({ method: request.route.method, status, headers, bodyText, secrets: fixture.secrets }) };
 }
 
-function redact(value, secrets) {
-  let text = JSON.stringify(value);
-  for (const secret of Object.values(secrets)) text = text.replaceAll(secret, "[REDACTED]");
-  return text.length > REDACTED_INPUT_LIMIT ? `${text.slice(0, REDACTED_INPUT_LIMIT)}…(${text.length} 文字)` : text;
+function httpTarget(request) {
+  return `${request.route.method} ${request.route.path.replace(/:([A-Za-z0-9_]+)/gu, "{$1}")}`;
 }
 
-async function checkProperty({ arbitrary, examine, runs, seed, path, known, describe }) {
-  const observed = [];
-  const knownHits = new Map();
-  let lastFailure = null;
-  const property = fc.asyncProperty(arbitrary, async (input) => {
-    const result = await examine(input);
-    observed.push(result.observation);
-    if (result.failure === null) return true;
-    const key = failureKey(result.target, result.failure.token);
-    if (known.has(key)) {
-      knownHits.set(key, known.get(key));
-      return true;
-    }
-    lastFailure = { input, ...result };
-    return false;
-  });
-  const details = await fc.check(property, { numRuns: runs, seed, ...(path === undefined ? {} : { path }) });
-  const summary = { seed: details.seed, runs, observed, known: [...knownHits].map(([failure, issue]) => ({ failure, issue })) };
-  if (!details.failed) return { ok: true, ...summary };
-  if (lastFailure === null) throw details.errorInstance;
-  return {
-    ok: false,
-    ...summary,
-    path: details.counterexamplePath,
-    token: lastFailure.failure.token,
-    detail: lastFailure.failure.detail,
-    fingerprint: fingerprint(lastFailure.target, lastFailure.failure.token, lastFailure.inputShape),
-    input: describe(lastFailure.input),
-  };
-}
-
-export async function createFuzzFixture({ t, target = null, wrapApp = (app) => app }) {
-  return target === null ? createInProcessFixture(t, wrapApp) : createLoopbackFixture(target);
+function httpInputShape(request) {
+  const body = bodyShape(bodyBytes(request.body));
+  const params = Object.keys(request.params).sort().map((key) => `${key}:${valueShape(request.params[key])}`);
+  return params.length === 0 ? body : `params{${params.join(",")}} ${body}`;
 }
 
 export async function runApiFuzz({ fixture, runs, seed, path, routes = routeCatalog(), known = new Map() }) {
@@ -416,104 +270,12 @@ export async function runApiFuzz({ fixture, runs, seed, path, routes = routeCata
     arbitrary: requestArbitrary(routes),
     runs, seed, path, known,
     examine: async (request) => {
-      const result = await probe(fixture, request);
-      return { ...result, target: httpTarget(request), inputShape: httpInputShape(request), observation: `${httpTarget(request)} ${result.status}` };
+      const { status, failure } = await probe(fixture, request);
+      const target = httpTarget(request);
+      const observation = `${target} ${status}`;
+      if (failure === null) return { failure, observation };
+      return { observation, failure: { ...failure, status, fingerprint: fingerprint({ prefix: "api", target, token: failure.token, input: httpInputShape(request) }) } };
     },
     describe: (request) => redact({ method: request.route.method, path: requestPath(request), headers: request.headers, body: request.body }, fixture.secrets),
-  });
-}
-
-const declaredLength = fc.oneof(
-  fc.constant({ kind: "none" }),
-  fc.constant({ kind: "actual" }),
-  fc.constantFrom("0", "-1", "abc", "", "99999999", "1e3", " 12 ").map((value) => ({ kind: "fixed", value })),
-  fc.integer({ min: 0, max: 512 }).map((value) => ({ kind: "fixed", value: String(value) })),
-);
-
-const readerPayload = fc.oneof(
-  fc.constant({ kind: "none" }),
-  fc.constant({ kind: "empty" }),
-  jsonBody,
-  fc.constantFrom("{", "[1,]", "\"unterminated", "{\"a\":1}}").map((text) => ({ kind: "text", text })),
-  invalidJsonText.map((text) => ({ kind: "text", text })),
-  fc.uint8Array({ minLength: 1, maxLength: 64 }).map((bytes) => ({ kind: "bytes", bytes: [...bytes] })),
-  fc.uint8Array({ minLength: 0, maxLength: 16 }).map((bytes) => ({ kind: "bytes", bytes: [0xff, 0xc3, ...bytes] })),
-  fc.integer({ min: 1_000, max: 5_000 }).map((depth) => ({ kind: "text", text: nestedJson(depth) })),
-);
-
-const readerCase = fc.record({
-  reader: fc.constantFrom("readBoundedBody", "readBoundedJson"),
-  payload: readerPayload,
-  declared: declaredLength,
-  maxBytes: fc.oneof(fc.integer({ min: 0, max: 256 }), fc.constant(OVERSIZED_JSON_BYTES)),
-});
-
-function payloadBytes(payload) {
-  const value = bodyPayload(payload);
-  if (value === undefined) return null;
-  return typeof value === "string" ? new TextEncoder().encode(value) : value;
-}
-
-function decodeJson(bytes) {
-  let text;
-  try {
-    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  } catch {
-    return { ok: false };
-  }
-  try {
-    return { ok: true, value: JSON.parse(text) };
-  } catch {
-    return { ok: false };
-  }
-}
-
-function expectedReaderOutcome({ reader, payload, declared, maxBytes }) {
-  const bytes = payloadBytes(payload);
-  const header = declared.kind === "fixed" ? declared.value : declared.kind === "actual" && bytes !== null ? String(bytes.byteLength) : null;
-  const length = Number(header);
-  if (Number.isFinite(length) && length > maxBytes) return { error: "AUTH_BODY_TOO_LARGE" };
-  if (bytes === null) return reader === "readBoundedJson" ? { error: "AUTH_BODY_INVALID" } : { kind: "absent" };
-  if (bytes.byteLength > maxBytes) return { error: "AUTH_BODY_TOO_LARGE" };
-  if (bytes.byteLength === 0) return reader === "readBoundedJson" ? { error: "AUTH_BODY_EMPTY" } : { kind: "absent" };
-  const decoded = decodeJson(bytes);
-  if (!decoded.ok) return { error: "AUTH_BODY_INVALID" };
-  return reader === "readBoundedJson" ? { value: decoded.value } : { kind: "json", value: decoded.value };
-}
-
-function readerRequest({ payload, declared }) {
-  const bytes = payloadBytes(payload);
-  const headers = new Headers();
-  if (declared.kind === "fixed") headers.set("content-length", declared.value);
-  if (declared.kind === "actual" && bytes !== null) headers.set("content-length", String(bytes.byteLength));
-  return new Request(`${FUZZ_ORIGIN}/fuzz`, { method: "POST", headers, ...(bytes === null ? {} : { body: bytes }) });
-}
-
-function sameOutcome(actual, expected) {
-  if ("error" in expected) return false;
-  return isDeepStrictEqual(actual, "kind" in expected ? expected : expected.value);
-}
-
-export const productionReaders = { readBoundedBody, readBoundedJson };
-
-export async function runBodyReaderFuzz({ runs, seed, path, readers = productionReaders, known = new Map() }) {
-  return checkProperty({
-    arbitrary: readerCase,
-    runs, seed, path, known,
-    examine: async (testCase) => {
-      const expected = expectedReaderOutcome(testCase);
-      const target = testCase.reader;
-      const inputShape = `body${bodyShape(testCase.payload)}`;
-      let failure = null;
-      try {
-        const actual = await readers[testCase.reader](readerRequest(testCase), testCase.maxBytes);
-        if (!sameOutcome(actual, expected)) failure = { token: "invariant", detail: `${"error" in expected ? expected.error : "値"} を期待したが値を返した` };
-      } catch (error) {
-        if (!(error instanceof Error) || !BODY_ERRORS.has(error.message)) failure = { token: "uncaught", detail: `決めたエラー以外を投げた: ${errorName(error)}` };
-        else if (error.message !== expected.error) failure = { token: "invariant", detail: `${expected.error ?? "値"} を期待したが ${error.message} を投げた` };
-      }
-      return { failure, target, inputShape, observation: `${target} ${failure?.token ?? "ok"}` };
-    },
-    describe: (testCase) => redact({ reader: testCase.reader, declared: testCase.declared, maxBytes: testCase.maxBytes, payload: testCase.payload }, {}),
   });
 }

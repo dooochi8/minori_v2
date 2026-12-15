@@ -1,5 +1,37 @@
 [
-  { "failure": "api GET /api/v1/organizations/{organizationId}/ai-runs;error-shape", "issue": "HIRANO-722" },
-  { "failure": "api readBoundedBody;uncaught", "issue": "HIRANO-721" },
-  { "failure": "api readBoundedJson;uncaught", "issue": "HIRANO-721" }
+  {
+    "fingerprint": "api GET /api/v1/organizations/{organizationId}/ai-runs;error-shape;params{organizationId:string(short)} body(missing)",
+    "detail": "status 400 の本文が Error の契約と違う",
+    "issue": "HIRANO-722"
+  },
+  {
+    "fingerprint": "api GET /api/v1/organizations/{organizationId}/ai-runs;error-shape;params{organizationId:string(long)} body(missing)",
+    "detail": "status 400 の本文が Error の契約と違う",
+    "issue": "HIRANO-722"
+  },
+  {
+    "fingerprint": "api GET /api/v1/organizations/{organizationId}/ai-runs;error-shape;params{organizationId:string(control)} body(missing)",
+    "detail": "status 400 の本文が Error の契約と違う",
+    "issue": "HIRANO-722"
+  },
+  {
+    "fingerprint": "api GET /api/v1/organizations/{organizationId}/ai-runs;error-shape;params{organizationId:string(short)} body(missing)",
+    "detail": "status 401 の本文が Error の契約と違う",
+    "issue": "HIRANO-722"
+  },
+  {
+    "fingerprint": "api GET /api/v1/organizations/{organizationId}/ai-runs;error-shape;params{organizationId:string(short)} body(missing)",
+    "detail": "status 403 の本文が Error の契約と違う",
+    "issue": "HIRANO-722"
+  },
+  {
+    "fingerprint": "api readBoundedBody;uncaught;body(invalid-json)",
+    "detail": "決めたエラー以外を投げた: TypeError",
+    "issue": "HIRANO-721"
+  },
+  {
+    "fingerprint": "api readBoundedJson;uncaught;body(invalid-json)",
+    "detail": "決めたエラー以外を投げた: TypeError",
+    "issue": "HIRANO-721"
+  }
 ]
