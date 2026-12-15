@@ -3,27 +3,23 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import ts from "typescript";
-import { calleeName, isFunctionLike, returnedExpressions, singleFileChecker, walk } from "./typescript-ast.mjs";
+import { bindingIdentifiers, calleeName, isFunctionLike, returnedExpressions, singleFileChecker, walk } from "./typescript-ast.mjs";
 import { repositoryRoot, scenariosDirectory } from "./verify-app.mjs";
 
 const bodyReaders = new Set(["json", "text", "body"]);
 const listenerMethods = new Set(["on", "once", "addListener", "prependListener"]);
-const promiseCombinators = new Set(["all", "allSettled", "race", "any"]);
+const eventKinds = new Map([["response", "response"], ["request", "request"], ["requestfinished", "request"], ["requestfailed", "request"]]);
+const waitKinds = new Map([["waitForResponse", "response"], ["waitForRequest", "request"]]);
+const promiseCollections = new Set(["all"]);
+const promiseWinners = new Set(["race", "any"]);
 const settledMethods = new Set(["catch", "finally"]);
 const collectingMethods = new Set(["push", "unshift"]);
 const passingOperators = new Set([ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.AmpersandAmpersandToken]);
 
 const remedy = "状態コードは response.status() で確かめる。本文が要るときは page.evaluate 内の fetch で取り直すか、page.route の route.fetch() で受ける。取り直した本文は別の応答なので、そう分かる名前と文言にする";
 
-function isResponseEvent(node) {
-  return node !== undefined && ts.isStringLiteralLike(node) && node.text === "response";
-}
-
-function isPageResponseSource(call) {
-  const name = calleeName(call.expression);
-  if (name === "waitForResponse") return true;
-  if (name === "waitForEvent") return isResponseEvent(call.arguments[0]);
-  return name === "response" && ts.isPropertyAccessExpression(call.expression);
+function eventKind(node) {
+  return node !== undefined && ts.isStringLiteralLike(node) ? eventKinds.get(node.text) ?? null : null;
 }
 
 function predicateOf(options) {
@@ -34,17 +30,19 @@ function predicateOf(options) {
   return ts.isShorthandPropertyAssignment(predicate) ? predicate.name : undefined;
 }
 
-function responseHandlers(call) {
+function sourceKind(call) {
   const name = calleeName(call.expression);
-  if (name === "waitForResponse") return [call.arguments[0]];
-  if (name === "waitForEvent" && isResponseEvent(call.arguments[0])) return [predicateOf(call.arguments[1])];
-  if (listenerMethods.has(name) && isResponseEvent(call.arguments[0])) return [call.arguments[1]];
-  return [];
+  if (waitKinds.has(name)) return waitKinds.get(name);
+  return name === "waitForEvent" ? eventKind(call.arguments[0]) : null;
 }
 
-function bindingIdentifiers(name) {
-  if (ts.isIdentifier(name)) return [name];
-  return name.elements.flatMap((element) => (ts.isOmittedExpression(element) ? [] : bindingIdentifiers(element.name)));
+function handlersOf(call) {
+  const name = calleeName(call.expression);
+  if (waitKinds.has(name)) return [{ handler: call.arguments[0], kind: waitKinds.get(name) }];
+  const kind = eventKind(call.arguments[0]);
+  if (kind === null) return [];
+  if (name === "waitForEvent") return [{ handler: predicateOf(call.arguments[1]), kind }];
+  return listenerMethods.has(name) ? [{ handler: call.arguments[1], kind }] : [];
 }
 
 function unwrap(expression) {
@@ -59,18 +57,30 @@ function readerName(callee) {
   return null;
 }
 
+function promiseCombination(call) {
+  const callee = call.expression;
+  if (!ts.isPropertyAccessExpression(callee)) return null;
+  const [values] = call.arguments;
+  if (values === undefined || !ts.isArrayLiteralExpression(values)) return null;
+  const method = callee.name.text;
+  if (promiseCollections.has(method)) return { collects: true, elements: values.elements };
+  return promiseWinners.has(method) ? { collects: false, elements: values.elements } : null;
+}
+
 export function pageResponseBodyReads(text, fileName = "scenario.mjs") {
   const sourceFile = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
   const checker = singleFileChecker(sourceFile);
-  const responseValues = new Set();
-  const responseFactories = new Set();
+  const values = new Map();
+  const factories = new Map();
+  const following = new Set();
   const symbolOf = (identifier) => checker.getSymbolAtLocation(identifier);
 
   const functionOf = (node) => {
     if (node === undefined) return null;
     if (isFunctionLike(node)) return node;
     if (!ts.isIdentifier(node)) return null;
-    const declaration = symbolOf(node)?.valueDeclaration;
+    const symbol = ts.isShorthandPropertyAssignment(node.parent) ? checker.getShorthandAssignmentValueSymbol(node.parent) : symbolOf(node);
+    const declaration = symbol?.valueDeclaration;
     if (declaration === undefined) return null;
     if (ts.isFunctionDeclaration(declaration)) return declaration;
     return ts.isVariableDeclaration(declaration) && declaration.initializer !== undefined && isFunctionLike(declaration.initializer)
@@ -78,63 +88,83 @@ export function pageResponseBodyReads(text, fileName = "scenario.mjs") {
       : null;
   };
 
-  const isResponse = (expression) => {
-    const inner = unwrap(expression);
-    if (ts.isIdentifier(inner)) return responseValues.has(symbolOf(inner));
-    if (ts.isConditionalExpression(inner)) return isResponse(inner.whenTrue) || isResponse(inner.whenFalse);
-    if (ts.isBinaryExpression(inner)) return passingOperators.has(inner.operatorToken.kind) && (isResponse(inner.left) || isResponse(inner.right));
-    if (ts.isElementAccessExpression(inner)) return isResponse(inner.expression);
-    if (!ts.isCallExpression(inner)) return false;
-    if (isPageResponseSource(inner)) return true;
-    const callee = inner.expression;
-    if (ts.isIdentifier(callee)) return responseFactories.has(symbolOf(callee));
-    if (!ts.isPropertyAccessExpression(callee)) return false;
-    const method = callee.name.text;
-    if (promiseCombinators.has(method)) {
-      const [values] = inner.arguments;
-      return values !== undefined && ts.isArrayLiteralExpression(values) && values.elements.some(isResponse);
-    }
-    if (settledMethods.has(method)) return isResponse(callee.expression);
-    if (method === "then") {
-      const onFulfilled = functionOf(inner.arguments[0]);
-      return onFulfilled !== null && isResponse(callee.expression) && returnedExpressions(onFulfilled).some(isResponse);
-    }
-    return false;
+  const returnedKind = (fn) => {
+    if (fn === null || following.has(fn)) return null;
+    following.add(fn);
+    const kinds = returnedExpressions(fn).map(kindOf).filter((kind) => kind !== null);
+    following.delete(fn);
+    return kinds[0] ?? null;
   };
 
-  const mark = (identifier) => {
+  const kindOf = (expression) => {
+    const inner = unwrap(expression);
+    if (ts.isIdentifier(inner)) return values.get(symbolOf(inner)) ?? null;
+    if (ts.isConditionalExpression(inner)) return kindOf(inner.whenTrue) ?? kindOf(inner.whenFalse);
+    if (ts.isBinaryExpression(inner)) return passingOperators.has(inner.operatorToken.kind) ? kindOf(inner.left) ?? kindOf(inner.right) : null;
+    if (ts.isElementAccessExpression(inner)) return kindOf(inner.expression);
+    if (!ts.isCallExpression(inner)) return null;
+    const source = sourceKind(inner);
+    if (source !== null) return source;
+    const combination = promiseCombination(inner);
+    if (combination !== null) return combination.elements.map(kindOf).find((kind) => kind !== null) ?? null;
+    const callee = inner.expression;
+    if (ts.isIdentifier(callee)) return factories.get(symbolOf(callee)) ?? null;
+    if (!ts.isPropertyAccessExpression(callee)) return null;
+    const method = callee.name.text;
+    if (method === "response") return kindOf(callee.expression) === "request" ? "response" : null;
+    if (settledMethods.has(method)) return kindOf(callee.expression);
+    if (method === "then") return returnedKind(functionOf(inner.arguments[0]));
+    return null;
+  };
+
+  const mark = (identifier, kind) => {
     const symbol = symbolOf(identifier);
-    if (symbol === undefined || responseValues.has(symbol)) return false;
-    responseValues.add(symbol);
+    if (symbol === undefined || kind === null || values.has(symbol)) return false;
+    values.set(symbol, kind);
     return true;
   };
 
-  const markFirstParameter = (handler) => {
-    const fn = functionOf(handler);
-    const first = fn?.parameters[0];
-    return first !== undefined && ts.isIdentifier(first.name) && mark(first.name);
+  const markFirstParameter = (handler, kind) => {
+    const first = functionOf(handler)?.parameters[0];
+    return first !== undefined && ts.isIdentifier(first.name) && mark(first.name, kind);
   };
 
   const markFactory = (name, fn) => {
     const symbol = symbolOf(name);
-    if (symbol === undefined || responseFactories.has(symbol) || !returnedExpressions(fn).some(isResponse)) return false;
-    responseFactories.add(symbol);
+    if (symbol === undefined || factories.has(symbol)) return false;
+    const kind = returnedKind(fn);
+    if (kind === null) return false;
+    factories.set(symbol, kind);
     return true;
   };
 
+  const markBindings = (name, initializer) => {
+    const inner = unwrap(initializer);
+    const combination = ts.isCallExpression(inner) ? promiseCombination(inner) : null;
+    if (ts.isArrayBindingPattern(name) && combination?.collects) {
+      return name.elements
+        .map((element, index) => !ts.isOmittedExpression(element) && combination.elements[index] !== undefined
+          && bindingIdentifiers(element.name).filter((identifier) => mark(identifier, kindOf(combination.elements[index]))).length > 0)
+        .some(Boolean);
+    }
+    const kind = kindOf(initializer);
+    return kind !== null && bindingIdentifiers(name).filter((identifier) => mark(identifier, kind)).length > 0;
+  };
+
   const markCall = (call) => {
-    const handlers = [...responseHandlers(call)];
+    const handlers = handlersOf(call);
     const callee = call.expression;
-    if (ts.isPropertyAccessExpression(callee) && callee.name.text === "then" && isResponse(callee.expression)) handlers.push(call.arguments[0]);
-    let changed = handlers.filter((handler) => markFirstParameter(handler)).length > 0;
-    if (ts.isPropertyAccessExpression(callee) && collectingMethods.has(callee.name.text) && ts.isIdentifier(callee.expression) && call.arguments.some(isResponse)) {
-      changed = mark(callee.expression) || changed;
+    if (ts.isPropertyAccessExpression(callee) && callee.name.text === "then") handlers.push({ handler: call.arguments[0], kind: kindOf(callee.expression) });
+    let changed = handlers.filter(({ handler, kind }) => kind !== null && markFirstParameter(handler, kind)).length > 0;
+    if (ts.isPropertyAccessExpression(callee) && collectingMethods.has(callee.name.text) && ts.isIdentifier(callee.expression)) {
+      const collected = call.arguments.map(kindOf).find((kind) => kind !== null) ?? null;
+      changed = mark(callee.expression, collected) || changed;
     }
     const fn = functionOf(callee);
     if (fn === null) return changed;
     for (const [index, argument] of call.arguments.entries()) {
       const parameter = fn.parameters[index];
-      if (parameter !== undefined && ts.isIdentifier(parameter.name) && isResponse(argument)) changed = mark(parameter.name) || changed;
+      if (parameter !== undefined && ts.isIdentifier(parameter.name)) changed = mark(parameter.name, kindOf(argument)) || changed;
     }
     return changed;
   };
@@ -144,10 +174,10 @@ export function pageResponseBodyReads(text, fileName = "scenario.mjs") {
     if (ts.isFunctionDeclaration(node) && node.name !== undefined) return markFactory(node.name, node);
     if (ts.isVariableDeclaration(node) && node.initializer !== undefined) {
       if (isFunctionLike(node.initializer)) return ts.isIdentifier(node.name) && markFactory(node.name, node.initializer);
-      return isResponse(node.initializer) && bindingIdentifiers(node.name).filter(mark).length > 0;
+      return markBindings(node.name, node.initializer);
     }
     if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isIdentifier(node.left)) {
-      return isResponse(node.right) && mark(node.left);
+      return mark(node.left, kindOf(node.right));
     }
     return false;
   };
@@ -165,7 +195,7 @@ export function pageResponseBodyReads(text, fileName = "scenario.mjs") {
   walk(sourceFile, (node) => {
     if (!ts.isCallExpression(node)) return;
     const method = readerName(node.expression);
-    if (!bodyReaders.has(method) || !isResponse(node.expression.expression)) return;
+    if (!bodyReaders.has(method) || kindOf(node.expression.expression) !== "response") return;
     reads.push({ line: sourceFile.getLineAndCharacterOfPosition(node.getStart()).line + 1, method });
   });
   return reads;

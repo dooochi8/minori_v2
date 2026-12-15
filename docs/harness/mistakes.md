@@ -73,7 +73,7 @@
 | 2026-12-14 | #383 | unvalidated-config-shape | harness.config.json の mistakeKeyAliases の形を確かめず、配列や数値でも分かりにくいエラーになった（thermos のレビュー） | 記録 |
 | 2026-12-15 | HIRANO-649 | navigated-response-body | drive シナリオが waitForResponse・page.on("response") で受けた応答の本文を読み、画面遷移のあとにタイミング次第で落ちた（HIRANO-565 と HIRANO-589 の CI、HIRANO-537 の観測）。その後 HIRANO-658 と HIRANO-680 で main に再び入った | ルール化 HIRANO-649 |
 | 2026-12-15 | #385 | guard-misses-equivalent-forms | 応答本文の検査が、Promise.all の分割代入、then・catch、名前で渡した受け手、応答を補助関数へ渡す形、request.response() を追わなかった（thermos と Opus のレビュー） | 文章のみ: 構文木での値の追跡は近似で、書き方を網羅する機械化はできない。追う形と追わない形を docs/verification.md に書いた |
-| 2026-12-15 | #385 | vacuous-test | 応答本文の検査の分岐（?? と論理和の演算子、once・addListener、後からの代入、不動点の繰り返し、waitForEvent の述語）を消しても試験が通った（thermos のレビュー）。分岐ごとに悪例・良例を足し、各分岐を1つずつ消すと試験が落ちることを変異で確かめた。修正前に失敗・修正後に通過を確認 | 文章のみ: 分岐を消して落ちるかは変異を実行しないと分からず、静的な検査にできない。検査を足す PR では分岐ごとの変異を回して結果を PR に書く |
+| 2026-12-15 | #385 | vacuous-test | 応答本文の検査の分岐（?? と論理和の演算子、once・addListener、後からの代入、不動点の繰り返し、waitForEvent の述語）を消しても試験が通った（thermos のレビュー）。分岐ごとに悪例・良例を足した。2回目の Opus レビューで、広がりすぎる側の変異（応答でない値の Promise.all・push・then）を落とす良例がないと指摘され、足した。最後に回した変異42件のうち、Request に本文を読むメソッドがないため結果が変わらない1件を除き、すべて試験が落ちることを確かめた。修正前に失敗・修正後に通過を確認 | 文章のみ: 分岐を消して落ちるかは変異を実行しないと分からず、静的な検査にできない。検査を足す PR では分岐ごとの変異を回して結果を PR に書く |
 | 2026-12-15 | #385 | overstated-rule-state | 見逃す書き方が残るのに、文書で「止める」、台帳で「ルール化」と書いた（thermos のレビュー） | 文章のみ: 検査の網羅度は機械で判定できない。検査が見る形と見ない形を文書に書いてから状態を書く |
 | 2026-12-15 | #385 | duplicated-ast-helpers | 新しい検査が scripts/source-assertions.mjs と同じ構文木の補助関数（単一ファイルのチェッカー、walk など）を写して持った（thermos のレビュー） | 記録 |
 

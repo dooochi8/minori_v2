@@ -25,7 +25,7 @@ async function openAndReadSession(page, path, checksSession) {
   await page.goto(path);
   const response = await session;
   await page.waitForLoadState("networkidle");
-  return response === null ? null : { httpStatus: response.status(), status: (await fetchSession(page)).status };
+  return response === null ? null : { pageHttpStatus: response.status(), refetched: await fetchSession(page) };
 }
 
 async function fetchSession(page) {
@@ -39,10 +39,14 @@ export default async function authSignedOutQuiet({ page, step, login, logout, se
   const noise = recordNoise(page);
   const expectQuiet = (situation) => expect(noise.length === 0, `${situation}までにコンソールエラーまたは 400 以上の応答が出た: ${noise.join(" / ")}`);
   const expectSignedOut = (session, situation) => expect(session.httpStatus === 200 && session.status === "signed_out", `${situation}の get-session が 200 signed_out でない: ${JSON.stringify(session)}`);
+  const expectOpenedSignedOut = (opened, situation) => {
+    expect(opened.pageHttpStatus === 200, `${situation}で画面が受けた get-session が 200 でない: ${opened.pageHttpStatus}`);
+    expectSignedOut(opened.refetched, `${situation}で取り直した`);
+  };
 
   for (const target of SIGNED_OUT_SCREENS) {
     const session = await openAndReadSession(page, target.path, target.checksSession);
-    if (session !== null) expectSignedOut(session, `未ログインの ${target.path}`);
+    if (session !== null) expectOpenedSignedOut(session, `未ログインの ${target.path} `);
     expectQuiet(`未ログインの ${target.path} `);
     await step(`未ログインで ${target.path} を開く → ${session === null ? "" : "get-session は 200 signed_out、"}コンソールエラーと 400 以上の応答が 0 件`, { screen: target.screen, fullPage: false });
   }
@@ -55,7 +59,7 @@ export default async function authSignedOutQuiet({ page, step, login, logout, se
   await step("ログインする → 「ログイン中」、get-session は authenticated", { screen: "login", fullPage: false });
 
   await logout();
-  expectSignedOut(await openAndReadSession(page, "/", true), "ログアウト後のホーム");
+  expectOpenedSignedOut(await openAndReadSession(page, "/", true), "ログアウト後のホーム");
   await page.getByRole("link", { name: "ログイン", exact: true }).first().waitFor();
   expectQuiet("ログアウト後のホーム");
   await step("ログアウトしてホームを開く → get-session は 200 signed_out、最初から通してコンソールエラーと 400 以上の応答が 0 件", { screen: "home", fullPage: false });

@@ -70,8 +70,10 @@ test("on・once・addListener・prependListener の受け手、名前で渡し�
     "  await page.waitForResponse(async (candidate) => (await candidate.json()).ok);",
     "  await page.waitForEvent(\"response\", async (candidate) => (await candidate.json()).ok);",
     "  await page.waitForEvent(\"response\", { predicate: async (candidate) => (await candidate.text()) !== \"\" });",
+    "  const predicate = async (candidate) => (await candidate.body()).length > 0;",
+    "  await page.waitForEvent(\"response\", { predicate });",
     "}",
-  )), [1, 2, 4, 7, 8, 9, 10]);
+  )), [1, 2, 4, 7, 8, 9, 10, 11]);
 });
 
 test("Promise.all の分割代入・race・then・catch・補助関数・配列への収集・request.response() を経ても止める", () => {
@@ -93,6 +95,8 @@ test("Promise.all の分割代入・race・then・catch・補助関数・配列�
     "  const seen = [];",
     "  page.on(\"response\", (response) => seen.push(response));",
     "  await seen[0].json();",
+    "  const chained = await page.waitForEvent(\"console\").then(() => page.waitForResponse(\"**/usage\"));",
+    "  await chained.json();",
     "  const request = await page.waitForRequest(\"**/usage\");",
     "  await (await request.response()).json();",
     "}",
@@ -103,7 +107,46 @@ test("Promise.all の分割代入・race・then・catch・補助関数・配列�
     "  return response.json();",
     "}",
     "const usageRequest = (page) => page.waitForResponse(\"**/usage\");",
-  )), [3, 4, 6, 8, 9, 11, 13, 17, 19, 25]);
+  )), [3, 4, 6, 8, 9, 11, 13, 17, 19, 21, 27]);
+});
+
+test("Promise.all の2番目の要素・any・unshift・request イベントの受け手からの response() も止める", () => {
+  assert.deepEqual(readLines(scenario(
+    "  const [, second] = await Promise.all([page.click(\"button\"), page.waitForResponse(\"**/b\")]);",
+    "  await second.json();",
+    "  const winner = await Promise.any([page.waitForResponse(\"**/a\"), page.waitForResponse(\"**/b\")]);",
+    "  await winner.text();",
+    "  const seen = [];",
+    "  page.on(\"response\", (response) => seen.unshift(response));",
+    "  await seen[0].body();",
+    "  page.on(\"requestfinished\", async (request) => { await (await request.response()).json(); });",
+    "  const asked = await page.waitForEvent(\"request\");",
+    "  await (await asked.response()).text();",
+  )), [3, 5, 8, 9, 11]);
+});
+
+test("応答以外を混ぜた Promise.all・push・then、ほかの response()、自分を呼ぶ受け手は止めず、落ちない", () => {
+  assert.deepEqual(pageResponseBodyReads(lines(
+    "function response() { return { json: () => ({}) }; }",
+    "function settle(value) { return value.then(settle); }",
+    "export default async function scenario({ page, api }) {",
+    "  const [shared, message] = await Promise.all([page.waitForResponse(\"**/shares\"), page.waitForEvent(\"console\")]);",
+    "  message.text();",
+    "  const [only] = await Promise.all([page.waitForEvent(\"console\")]);",
+    "  only.text();",
+    "  const raced = await Promise.race([page.waitForEvent(\"console\")]);",
+    "  raced.text();",
+    "  const messages = [];",
+    "  page.on(\"console\", (entry) => messages.push(entry));",
+    "  messages[0].text();",
+    "  const echoed = await page.waitForEvent(\"console\").then((entry) => entry);",
+    "  echoed.text();",
+    "  await response().json();",
+    "  await (await api.response()).json();",
+    "  const looped = await page.waitForResponse(\"**/usage\").then(settle);",
+    "  return { shared, looped };",
+    "}",
+  )), []);
 });
 
 test("page.evaluate 内の fetch・route.fetch()・status() だけ見る応答・別の名前の束縛・ほかのイベントは止めない", () => {
