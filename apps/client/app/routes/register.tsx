@@ -12,6 +12,7 @@ import { restoreSession, type SessionState } from "../app-shell-model";
 import { ConsentCheckbox } from "../consent/components";
 import { PhraseText } from "../phrase-text";
 import { readBoundedJson } from "../bounded-json.js";
+import { postAuth } from "../platform/api-client.js";
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import {
   REGISTER_PANEL_TITLE_ID,
@@ -80,12 +81,7 @@ function RegistrationForm() {
 
     setSubmission({ kind: "submitting" });
     try {
-      const response = await fetch("/api/auth/sign-up/email", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(validation.value),
-      });
+      const response = await postAuth("sign-up/email", validation.value);
       const body = await readBoundedJson(response, REGISTRATION_RESPONSE_LIMITS);
       if (!response.ok || !isRegistrationAcceptedResponse(body)) {
         const message = isPublicApiError(body)
@@ -116,12 +112,7 @@ function RegistrationForm() {
     const current = submission;
     setSubmission({ ...current, resendMessage: "再送を受け付けています…" });
     try {
-      const response = await fetch("/api/auth/send-verification-email", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ email: current.email, returnTo: "/" }),
-      });
+      const response = await postAuth("send-verification-email", { email: current.email, returnTo: "/" });
       const body = await readBoundedJson(response, VERIFICATION_EMAIL_RESPONSE_LIMITS);
       if (!response.ok) {
         setSubmission({

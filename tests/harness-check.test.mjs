@@ -375,6 +375,26 @@ test("raw-clock は API の platform の外で今の時刻を読むと失敗し�
   ]);
 });
 
+test("raw-fetch は client の platform の外で fetch を直接呼ぶと失敗し、注入の既定値と platform の中は通す", () => {
+  const rule = repository.rules.find((candidate) => candidate.id === "raw-fetch");
+  assert.equal(rule?.id, "raw-fetch");
+  const files = {
+    "apps/client/app/routes/login.tsx": "const response = await fetch(\"/api/auth/sign-in/email\", init);\nconst other = await window.fetch(url);\nconst global = await globalThis[\"fetch\"](url);\n",
+    "apps/client/app/legacy.ts": "const maybe = fetch?.(url);\nconst bound = fetch.bind(window);\nconst { fetch: request } = globalThis;\nconst spaced = await fetch (url);\n",
+    "apps/client/app/platform/api-client.ts": "export const postAuth = (request = fetch) => request(url);\nexport const raw = () => fetch(url);\n",
+    "apps/client/app/garden-model.ts": "export function fetchGardens(request: GardenRequest = fetch) {}\nconst restored = await restoreSession(fetch, signal);\nawait refetch();\nconst run = await fetchAiRun(fetch, runId);\nconst response = await postAuth(\"sign-out\", {});\n",
+    "apps/api/src/proxy.ts": "const response = await fetch(url);\n",
+    "apps/client/app/login.test.ts": "const response = await fetch(url);\n",
+  };
+  const { code, output } = check(project(files, { include: ["apps/*/app/**/*.ts", "apps/*/app/**/*.tsx", "apps/*/src/**/*.ts"], exclude: ["**/*.test.ts"], rules: [rule] }));
+  assert.equal(code, 1);
+  const reported = [...output.matchAll(/\[([a-z-]+)\] (\S+): (\d+) found/gu)].map(([, id, file, count]) => `${id} ${file} ${count}`).toSorted();
+  assert.deepEqual(reported, [
+    "raw-fetch apps/client/app/legacy.ts 4",
+    "raw-fetch apps/client/app/routes/login.tsx 3",
+  ]);
+});
+
 test("docs/verification.md のルール数は harness.config.json のルール数と同じ", () => {
   const verification = readFileSync(new URL("../docs/verification.md", import.meta.url), "utf8");
   const stated = [...verification.matchAll(/(\d+) rules (?:passed|caught their bad examples)/gu)].map(([, count]) => Number(count));

@@ -23,6 +23,7 @@ const { useCommittedValue } = await import(`${platform}/use-committed-value.js`)
 const { useUnmount } = await import(`${platform}/use-unmount.js`);
 const { useHandlerState } = await import(`${platform}/use-handler-state.js`);
 const { webStorage } = await import(`${platform}/web-storage.js`);
+const { postAuth, getSameOriginFile } = await import(`${platform}/api-client.js`);
 const { StoredDatasetScript, storedDatasetScriptSource } = await import(`${platform}/stored-dataset-script.js`);
 const { renderToStaticMarkup } = await import("../apps/client/node_modules/react-dom/server.node.js");
 
@@ -392,4 +393,36 @@ test("StoredDatasetScriptは設定の文字列でscript要素を閉じられず�
   assert.deepEqual(runDatasetScript(hostile, () => "x"), { theme: "<!--" });
   const markup = renderToStaticMarkup(createElement(StoredDatasetScript, datasetScript));
   assert.equal(markup, `<script>${storedDatasetScriptSource(datasetScript)}</script>`);
+});
+
+test("postAuthは認証APIへ同一オリジンのJSONをPOSTし、応答と通信失敗をそのまま呼び出し側へ返す", async () => {
+  const calls = [];
+  const response = new Response("{}", { status: 401 });
+  const result = await postAuth("sign-in/email", { email: "a@example.com", password: "p" }, async (input, init) => { calls.push({ input, init }); return response; });
+  assert.equal(result, response);
+  assert.deepEqual(calls, [{
+    input: "/api/auth/sign-in/email",
+    init: { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: "{\"email\":\"a@example.com\",\"password\":\"p\"}" },
+  }]);
+  await postAuth("sign-out", {}, async (input, init) => { calls.push({ input, body: init.body }); return response; });
+  assert.deepEqual(calls.at(-1), { input: "/api/auth/sign-out", body: "{}" });
+  const offline = new TypeError("Failed to fetch");
+  await assert.rejects(postAuth("revoke-all", { password: "p" }, async () => { throw offline; }), (reason) => reason === offline);
+});
+
+test("postAuthは注入がなければ呼び出した時点のfetchを使う", async (t) => {
+  const response = new Response("{}");
+  const seen = [];
+  t.mock.method(globalThis, "fetch", async (input) => { seen.push(input); return response; });
+  assert.equal(await postAuth("verify-email", { token: "t" }), response);
+  assert.deepEqual(seen, ["/api/auth/verify-email"]);
+});
+
+test("getSameOriginFileは同一オリジンの資格情報と中断の合図を付けてGETする", async () => {
+  const controller = new AbortController();
+  const response = new Response("png");
+  const calls = [];
+  const result = await getSameOriginFile("/api/v1/files/f1?download=1", controller.signal, async (input, init) => { calls.push({ input, init }); return response; });
+  assert.equal(result, response);
+  assert.deepEqual(calls, [{ input: "/api/v1/files/f1?download=1", init: { credentials: "same-origin", signal: controller.signal } }]);
 });
