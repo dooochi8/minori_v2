@@ -89,6 +89,11 @@
 | 2026-12-15 | #389 | duplicate-state-shape | 同じ概念を状態では boolean、描画では文字列の型で持ち、既定値の引数に呼び出し側が暗に頼った（Opus のレビュー） | 記録 |
 | 2026-12-15 | #389 | test-router-gap | 試験の router に戻り先のルートがなく、合格しても 404 のログが出た（Opus のレビュー） | 一回限り |
 | 2026-12-15 | #389 | copy-change-missed-references | ホームへ自動で移るようにしたのに、ログイン画面のリンク「minori」を押す drive シナリオ（home-signed-in）と手順書の Gotchas を直し漏らし、CI の Drive scenarios が失敗した（CI） | 文章のみ: 動きの変更に伴う手順の見直しは意味の判断が要り、文字列の一致では検出できない |
+| 2026-12-15 | #392 | mode-flag-scatter | 記録するかどうかの真偽で runScenario を6か所分岐し、trace と動画を別々の null 許容の項目に持っていた（thermos のレビュー） | 文章のみ: どの分岐を1つの値にまとめるかは設計の判断が要り機械化できない。記録の開始と終了を createRecorder にまとめ、記録を1つの recording に持たせ、撮る・撮らないの両方を試験で確かめた |
+| 2026-12-15 | #392 | retake-indistinguishable | 失敗したシナリオの撮り直しを、判定した実行と同じ形で証跡と report に並べ、どちらを判定に使ったか読めなかった（thermos と Opus のレビュー） | 一回限り |
+| 2026-12-15 | #392 | unbounded-retry-time | 撮り直しに時間の締切がなく、CI のジョブの上限を超えると判定の行も証跡も残らなかった（thermos と Opus のレビュー） | 一回限り |
+| 2026-12-15 | #392 | premature-result-field | 保存する前に result へ trace と動画のファイル名を書き、保存に失敗してもないファイルを指していた（thermos と Opus のレビュー） | 一回限り |
+| 2026-12-15 | #392 | docs-claims-unverified-behavior | artifact の中身を「<run>/evidence/ を同じ構成で残す」と書いたが、zip の最上位の構成を確かめていなかった（Opus のレビュー） | 文章のみ: 文書の主張が実物と合うかは判断が要り機械化できない。確かめていない構成の記述を消した |
 | 2026-12-15 | HIRANO-706 | crlf-unreported | 一覧の検査が CRLF と BOM を行ごとの形の崩れと欠けとして二重に出し、原因の改行コードを示さなかった（Opus のレビュー） | 記録 |
 | 2026-12-15 | HIRANO-706 | irregular-entry-ignored | ファイルを集める処理がシンボリックリンクなど通常のファイルでないものを黙って外し、一覧にあれば「実在しない」と事実と違う報告をした（Opus のレビュー） | 記録 |
 | 2026-12-15 | HIRANO-706 | unhandled-missing-file | 一覧のファイルがないときに ENOENT のスタックトレースで落ち、作り方を示さなかった（Opus のレビュー） | 一回限り |

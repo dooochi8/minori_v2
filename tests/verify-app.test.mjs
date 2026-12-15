@@ -142,11 +142,16 @@ test("summary は操作・画面・スクリーンショット・エラー・失
     startedAt: "t0",
     finishedAt: "t1",
     steps: [{ name: "開く", screen: "home", url: "/", screenshot: "01.png" }],
+    retakeOf: "20261116T000001Z-aaaaaa-s",
+    recording: { trace: "trace.zip", videos: ["video.webm", "video-2.webm"] },
     consoleErrors: ["boom"],
     serverErrors: [],
     error: "Error: x",
   });
   assert.match(summary, /結果: 失敗/u);
+  assert.match(summary, /- 撮り直し: 判定に使わない。判定した実行は `\.\.\/20261116T000001Z-aaaaaa-s\/summary\.md`/u);
+  assert.match(summary, /- trace: \[trace\.zip\]\(trace\.zip\)（https:\/\/trace\.playwright\.dev に落とすか、`npx playwright show-trace trace\.zip` で開く）/u);
+  assert.match(summary, /- 動画: \[video\.webm\]\(video\.webm\)、\[video-2\.webm\]\(video-2\.webm\)/u);
   assert.match(summary, /未コミットの変更あり/u);
   assert.match(summary, /\| 1 \| 開く \| home \| `\/` \| \[01\.png\]\(01\.png\) \|/u);
   assert.match(summary, /- `boom`/u);
@@ -453,6 +458,8 @@ function reportScenarios() {
           { name: "ログイン画面", screen: "login", url: "/login", screenshot: "01.png" },
           { name: "確認 | 再送", screen: "verify-email", url: "/verify-email?token=leak", screenshot: "02.png" },
         ],
+        retakeOf: "20261116T000000Z-zzzzzz-screens-smoke",
+        recording: { trace: "trace.zip", videos: ["video.webm"] },
         consoleErrors: [],
         serverErrors: [],
         error: null,
@@ -497,6 +504,10 @@ test("report はテスト結果・シナリオごとの操作表・スクリー�
   assert.ok(lines.includes("| 1 | ログイン画面 | login | `/login` | `01.png` |"));
   assert.ok(lines.includes("| 2 | 確認 \\| 再送 | verify-email | `/verify-email?token=redacted` | `02.png` |"));
   assert.ok(lines.includes("- 証跡: `.artifacts/verify-app/20261116T000000Z-abc123/evidence/20261116T000001Z-aaaaaa-screens-smoke/summary.md`"));
+  assert.ok(lines.includes("- 撮り直し: 判定に使わない（判定した実行は `20261116T000000Z-zzzzzz-screens-smoke`）"));
+  assert.ok(lines.includes("- trace と動画: `trace.zip`・`video.webm`（summary.md と同じ場所）"));
+  assert.equal(lines.filter((line) => line.startsWith("- trace と動画")).length, 1, "撮っていないシナリオには行を出さない");
+  assert.equal(lines.filter((line) => line.startsWith("- 撮り直し")).length, 1, "判定した実行には撮り直しの行を出さない");
   assert.ok(lines.includes("- コンソールエラー: 1 件 / 5xx 応答: 1 件"));
   assert.ok(lines.includes("- `GET /invitation/x#token=redacted failed`"));
   assert.ok(lines.includes("- 失敗: `Error: 見出しがない`"));
@@ -606,6 +617,25 @@ test("suite はシナリオのディレクトリにある全シナリオを名�
   assert.deepEqual(names, [...names].sort());
   for (const name of ["ai-mail-generate", "auth-verify-email", "garden-invitation-accept", "screens-smoke"]) assert.ok(names.includes(name), name);
   assert.deepEqual({ ...SUITE_OWNER }, { verified: true, garden: "検証ひまわり園", role: "owner" });
+});
+
+test("summary は撮っていない run に trace と動画の行を出さない", () => {
+  const summary = renderSummary({
+    scenario: "s",
+    status: "passed",
+    runId: "r1",
+    git: { head: "abc", dirty: false },
+    viewport: { width: 1280, height: 800 },
+    startedAt: "t0",
+    finishedAt: "t1",
+    steps: [],
+    retakeOf: null,
+    recording: null,
+    consoleErrors: [],
+    serverErrors: [],
+    error: null,
+  });
+  assert.doesNotMatch(summary, /trace|動画|撮り直し/u);
 });
 
 test("--ai-env は呼び出し元のAI受付設定だけをAPIの vars へ渡し、足りないときは起動しない", async () => {

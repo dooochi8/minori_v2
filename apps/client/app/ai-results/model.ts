@@ -442,18 +442,21 @@ export function parseAiRunResponse(
     Array.isArray(value)
   ) return null;
   const body = value as Record<string, unknown>;
+  const organizationId = body.organization_id;
+  const userId = body.user_id;
   const featureId = body.feature_id;
   const status = body.status;
   const settlementStatus = body.settlement_status;
   if (
     body.run_id !== expectedRunId ||
-    !isIdentifier(body.organization_id) ||
+    !isIdentifier(organizationId) ||
+    !isIdentifier(userId) ||
     !isFeatureId(featureId) ||
     !isRunStatus(status) ||
     !isSettlementStatus(settlementStatus) ||
     !Object.prototype.hasOwnProperty.call(body, "result")
   ) return null;
-  if (body.organization_id !== expectedOrganizationId) {
+  if (organizationId !== expectedOrganizationId || userId !== expectedUserId) {
     return { kind: "identity_mismatch" };
   }
   let outcome: AiRunOutcome | null = null;
@@ -499,8 +502,8 @@ export function parseAiRunResponse(
   }
   return {
     runId: expectedRunId,
-    organizationId: expectedOrganizationId,
-    userId: expectedUserId,
+    organizationId,
+    userId,
     featureId,
     status,
     settlementStatus,
