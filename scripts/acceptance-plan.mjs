@@ -16,7 +16,7 @@ const STYLE_IMPORT = /^\s*@import\s+["'](\.{1,2}\/[^"']+)["']/gmu;
 const CRITERIA_HEADING = /^#{1,6}\s*(?:完了条件|受け入れ条件|受入条件|Acceptance criteria)\s*$/iu;
 const EXCLUDED_HEADING = /^#{1,6}\s*(?:対象外|背景|目的|Out of scope)\s*$/iu;
 const HEADING = /^(#{1,6})\s/u;
-const FENCE = /^\s*(?:```|~~~)/u;
+const FENCE = /^\s*(`{3,}|~{3,})(.*)$/u;
 const COLLAPSIBLE = /^>>>/u;
 const LIST_ITEM = /^(\s*)(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(.+?)\s*$/u;
 
@@ -36,19 +36,24 @@ export function parseCriteria(markdown) {
   const criteria = [];
   let depth = null;
   let excludedDepth = null;
-  let fenced = false;
+  let fence = null;
   let collapsed = false;
   let parentIndent = null;
   for (const line of markdown.split("\n")) {
-    if (FENCE.test(line)) {
-      fenced = !fenced;
+    const marker = FENCE.exec(line);
+    if (fence === null && marker) {
+      fence = marker[1];
+      continue;
+    }
+    if (fence !== null) {
+      if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length && marker[2].trim() === "") fence = null;
       continue;
     }
     if (COLLAPSIBLE.test(line)) {
       collapsed = !collapsed;
       continue;
     }
-    if (fenced || collapsed) continue;
+    if (collapsed) continue;
     const heading = HEADING.exec(line);
     if (heading) {
       const level = heading[1].length;

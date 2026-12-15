@@ -166,6 +166,7 @@ test("条件の見出しの下の箇条書きを、小見出し・入れ子を�
   assert.deepEqual(parseCriteria(body), ["悪例で失敗する / 補足は親の行に含める", "verify が通る", "小見出しの下も条件", "コードの後の条件", "画面に | を含む行", "折りたたみの後の条件"]);
   assert.deepEqual(parseCriteria("## 背景\n- なし\n"), []);
   assert.deepEqual(parseCriteria("## 完了条件の補足\n- 似た名前の見出しは読まない\n"), []);
+  assert.deepEqual(parseCriteria(["## 完了条件", "````md", "```", "- 内側のコードブロックの後でも外側の中の行", "```", "````", "- コードブロックの後の条件"].join("\n")), ["コードブロックの後の条件"]);
 });
 
 test("判定表と、対象コミットで回すコマンドを出す", () => {
