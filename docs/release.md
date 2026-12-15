@@ -2,7 +2,7 @@
 
 この文書は、何を「リリース」と呼ぶか、どこにタグを打つか、問題が出たときにどう戻すかを定める。完了範囲と Gate（G0〜G4）の正本は [07 配布・移行・完了条件](requirements/v0.7/07-release-migration.md)で、この文書は書き換えずに参照する。段階3（[factory.md](harness/factory.md)）の前提4は、この文書を指す。
 
-状態（2026-12-12 JST）: Gate のタグに加え、Web の deploy と iOS の TestFlight 提出にもタグを打つと決まった（所有者の決定、HIRANO-555）。Web の deploy 手段は、本人の Mac で `node scripts/cloudflare-dev.mjs deploy` を実行する手動の手順とする。タグはまだ1つもない。Cloudflare の開発環境へは 2026-12-09 JST に初回 deploy をした（[Cloudflare開発環境](cloudflare-development.md)）。以下の手順のうち、実際に確かめたものは「確認済み」、確かめていないものは「未確認」と書く。
+状態（2026-12-15 JST）: Gate のタグに加え、Web の deploy と iOS の TestFlight 提出にもタグを打つと決まった（所有者の決定、HIRANO-555）。Web の deploy 手段は、本人の Mac で `node scripts/cloudflare-dev.mjs deploy` を実行する手動の手順とする。タグはまだ1つもない。Cloudflare の開発環境へは 2026-12-09 JST に初回 deploy をした（[Cloudflare開発環境](cloudflare-development.md)）。以下の手順のうち、実際に確かめたものは「確認済み」、確かめていないものは「未確認」と書く。
 
 ## リリースの定義
 
@@ -22,7 +22,7 @@
 
 ### Web の deploy
 
-Web の deploy は、本人の Mac で [Cloudflare開発環境](cloudflare-development.md#開発環境のdeploy手順)の「開発環境のdeploy手順」に従い `node scripts/cloudflare-dev.mjs deploy` を実行する手動の手順とする。GitHub Actions からの deploy は行わない（CI の変更と Actions の費用が増えるため。所有者の決定、2026-12-12、HIRANO-555）。
+Web の deploy は、本人の Mac で [Cloudflare開発環境](cloudflare-development.md#開発環境のdeploy手順)の「開発環境のdeploy手順」に従い `node scripts/cloudflare-dev.mjs deploy` を実行する手動の手順とする。GitHub Actions からの deploy は行わない（Cloudflare の API Token を GitHub の Secret に置くことと CI の変更が要るため。所有者の決定、2026-12-15、HIRANO-555）。
 
 - deploy の前に `git fetch origin` を行い、`git rev-parse HEAD` が `git rev-parse origin/main` と一致することを確かめる。deploy の作業ツリーにはコミットしない config の置換（`account_id`・`database_id`・`AUTH_TRUSTED_ORIGIN`、Resend を使うときは `AUTH_EMAIL_DELIVERY`）が入るので、`git diff --stat` が `apps/api/wrangler.dev.jsonc` だけであることも確かめる。`web-*` タグはこの HEAD に打つ。
 - タグのメッセージには、deployment の ID ではなく version の ID を書く（`rollback` が受け取るのは version-id）。deploy の出力と `wrangler deployments list` のどの行に version-id が出るかは**未確認**で、次の deploy で確かめてここに書く。
