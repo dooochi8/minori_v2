@@ -2,7 +2,7 @@ export const feature = "auth";
 export const screens = ["login", "register", "verify-email", "legal", "home", "settings"];
 
 const DARK_BACKGROUND = "#251F1C";
-const LIGHT_BACKGROUND = "#FAF8F5";
+const LIGHT_BACKGROUND = "#FFF3E6";
 
 const SIGNED_OUT_SCREENS = Object.freeze([
   { screen: "login", path: "/login" },
