@@ -696,6 +696,8 @@
   "mistakeKeyAliases": {
     "docs-claims-unverified-behavior": "docs-contradicts-check は検査スクリプトと自分の説明文の食い違い（HIRANO-681 でルール化済み）。こちらは検証手順の文書が、drive シナリオで確かめていない画面の振る舞いを確かめたと書く誤りで、直す場所も検査も別",
     "copy-assumes-context": "copy-change-missed-references は文言を変えたときに旧文言の参照を検索から漏らす誤り。こちらは文言が成り立たない状態でも同じ文言を出す誤りで、原因も機械化の方法も別",
-    "checker-scope-includes-records": "checker-skips-unparsed-lines は検査が読むべき行を読み飛ばす誤り。こちらは旧文言を残すことが目的の記録まで検査の対象に含める誤りで、範囲のずれる向きが逆"
+    "checker-scope-includes-records": "checker-skips-unparsed-lines は検査が読むべき行を読み飛ばす誤り。こちらは旧文言を残すことが目的の記録まで検査の対象に含める誤りで、範囲のずれる向きが逆",
+    "duplicate-is-record": "duplicate-state-shape は同じ状態の形を複数の型や値で持つ誤り。こちらは contracts にある isRecord の判定関数を別の場所で定義し直す誤りで、harness.config.json のルール ID そのもの",
+    "raw-use-blocker": "raw-timer はタイマーでタイミングを合わせる誤り。こちらは react-router の useBlocker を画面で直接使い、離脱ガードを compose-leave-guard の外で作り直す誤りで、harness.config.json のルール ID そのもの"
   }
 }
