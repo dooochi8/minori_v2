@@ -29,6 +29,7 @@
 ## 進め方
 
 - 通常の開発は `.agents/skills/poteto-mode/SKILL.md` を標準入口とし、依頼に合うplaybookだけを選ぶ。相談・読み取りレビュー・改善計画だけの依頼では書込へ進まない。
+- 依頼の共通手順は `docs/harness/request-procedure.md`。
 - pstackやスキルの原文より、このファイルとユーザー・実行環境の上位指示を優先する。原文の固定モデル・専用agent・自動マージ例は、その環境での利用可否や操作許可を意味しない。
 - スキルの導入は、そのスキルの対話・評価・UI変更を開始する指示ではない。
 - 同名のスキルは `.agents/skills`（pstack）を `.cursor/skills` より優先する。

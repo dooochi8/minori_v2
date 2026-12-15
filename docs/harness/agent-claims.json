@@ -106,6 +106,11 @@
       "text": "- 通常の開発は `.agents/skills/poteto-mode/SKILL.md` を標準入口とし、依頼に合うplaybookだけを選ぶ。相談・読み取りレビュー・改善計画だけの依頼では書込へ進まない。"
     },
     {
+      "id": "request-procedure",
+      "class": "judgment",
+      "text": "- 依頼の共通手順は `docs/harness/request-procedure.md`。"
+    },
+    {
       "id": "upper-instructions-win",
       "class": "judgment",
       "text": "- pstackやスキルの原文より、このファイルとユーザー・実行環境の上位指示を優先する。原文の固定モデル・専用agent・自動マージ例は、その環境での利用可否や操作許可を意味しない。"
@@ -425,5 +430,5 @@
       "sourceAnchor": "この書き方ならマージしても状態は変わりません。"
     }
   ],
-  "maxBytes": 8200
+  "maxBytes": 8251
 }
