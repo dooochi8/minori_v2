@@ -94,6 +94,12 @@
 | 2026-12-15 | #392 | unbounded-retry-time | 撮り直しに時間の締切がなく、CI のジョブの上限を超えると判定の行も証跡も残らなかった（thermos と Opus のレビュー） | 一回限り |
 | 2026-12-15 | #392 | premature-result-field | 保存する前に result へ trace と動画のファイル名を書き、保存に失敗してもないファイルを指していた（thermos と Opus のレビュー） | 一回限り |
 | 2026-12-15 | #392 | docs-claims-unverified-behavior | artifact の中身を「<run>/evidence/ を同じ構成で残す」と書いたが、zip の最上位の構成を確かめていなかった（Opus のレビュー） | 文章のみ: 文書の主張が実物と合うかは判断が要り機械化できない。確かめていない構成の記述を消した |
+| 2026-12-15 | #396 | secret-literal | 秘密情報のルールの対象を include の許可リストで並べ、追跡している drizzle の SQL やルートの .env.example を取りこぼし、逆に Git に入らない手元の .env や設定ファイルを読んで push を止める形だった（thermos 2本と Opus のレビュー） | ルール化 #396 |
+| 2026-12-15 | #396 | secret-literal | 値を伏せる処理がルール単位で、同じ行を code-comment など別のルールが見つけると値が行ごと出力・baseline に出た（thermos のレビュー） | ルール化 #396 |
+| 2026-12-15 | #396 | unvalidated-config-shape | ルールの scope の綴り違いを --self-test でしか止めず、redact の型と redact と text baseline の併用を確かめていなかった（thermos と Opus のレビュー）。ルールの全キーの型と値を走らせる前に確かめるようにした | ルール化 #396 |
+| 2026-12-15 | #396 | recompiled-glob | 走査の対象を広げたのに glob を照合のたびに正規表現へ作り直し、検査が約3倍遅くなった（thermos のレビュー） | 一回限り |
+| 2026-12-15 | #396 | secret-literal | 対象を git ls-files の追跡ファイルだけにしたため、まだ git add していない新しいファイルの鍵を commit 前の verify が見逃した（Opus の2回目のレビュー） | ルール化 #396 |
+| 2026-12-15 | #396 | secret-literal | 伏せる単位が行だったため、秘密鍵の本文の行をほかのルールが見つけると出力に出た（Opus の2回目のレビュー） | ルール化 #396 |
 | 2026-12-15 | HIRANO-706 | crlf-unreported | 一覧の検査が CRLF と BOM を行ごとの形の崩れと欠けとして二重に出し、原因の改行コードを示さなかった（Opus のレビュー） | 記録 |
 | 2026-12-15 | HIRANO-706 | irregular-entry-ignored | ファイルを集める処理がシンボリックリンクなど通常のファイルでないものを黙って外し、一覧にあれば「実在しない」と事実と違う報告をした（Opus のレビュー） | 記録 |
 | 2026-12-15 | HIRANO-706 | unhandled-missing-file | 一覧のファイルがないときに ENOENT のスタックトレースで落ち、作り方を示さなかった（Opus のレビュー） | 一回限り |

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { SEISAKU_FIXTURES, SEISAKU_OUTPUT_FIELDS } from "../../packages/contracts/dist/index.js";
+import { loadPlaywright } from "../../scripts/verify-app.mjs";
 
 const [url, outputDirectory, selectedCase] = process.argv.slice(2);
 const origin = new URL(url).origin;
@@ -13,10 +13,8 @@ assert.equal(new URL(url).protocol, "http:");
 assert.ok(path.isAbsolute(outputDirectory));
 await mkdir(outputDirectory, { recursive: true });
 const sourceVersion = { head: execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(), dirty: execFileSync("git", ["status", "--porcelain"], { encoding: "utf8" }).trim() !== "", node: process.version };
-const require = createRequire(import.meta.url);
-const { chromium } = require(`${process.env.HOME}/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright`);
-const executablePath = `${process.env.HOME}/Library/Caches/ms-playwright/chromium_headless_shell-1234/chrome-headless-shell-mac-arm64/chrome-headless-shell`;
-const browser = await chromium.launch({ headless: true, executablePath, slowMo: 50 });
+const { chromium } = loadPlaywright();
+const browser = await chromium.launch({ headless: true, slowMo: 50 });
 const report = { ok: false, sourceVersion, origin, ownerNodePid: process.pid, browserVersion: browser.version(), cases: [] };
 const fixture = SEISAKU_FIXTURES[0];
 const responseBodies = new WeakMap();

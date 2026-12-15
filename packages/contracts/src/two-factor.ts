@@ -1,3 +1,5 @@
+import { isRecord } from "./record.js";
+
 export const TWO_FACTOR_LIMITS = {
   codeDigits: 6,
   recoveryCodeCount: 10,
@@ -63,10 +65,6 @@ export interface TwoFactorDisabledResponse {
 
 export interface TwoFactorCodeInput {
   code: string;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function stringField(input: unknown, field: string): string | null {

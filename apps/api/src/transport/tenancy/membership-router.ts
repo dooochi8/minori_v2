@@ -1,3 +1,4 @@
+import { isRecord } from "@minori/contracts";
 import { Hono, type Context } from "hono";
 
 import {
@@ -49,10 +50,6 @@ function jsonResponse(
     "cache-control": "no-store",
     pragma: "no-cache",
   });
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function isBoundedIdentifier(value: unknown): value is string {

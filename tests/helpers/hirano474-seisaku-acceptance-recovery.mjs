@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import {createRequire} from 'node:module';
 import {writeFile,mkdir,readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
@@ -37,8 +36,8 @@ async function recoveryMain() {
     const result={ok:true,head:report.sourceVersion.head,syntheticProviderCalls:evidence.providerCalls,uniqueRuns:ids,syntheticConsumedCredits:ids.length,checked,disposed:true};await write('recovery-d1.json',result);console.log(JSON.stringify(result));return;
   }
   const url=new URL(target);assert.equal(url.hostname,'127.0.0.1');assert.equal(url.protocol,'http:');const origin=url.origin;
-  const require=createRequire(import.meta.url);const {chromium}=require(`${process.env.HOME}/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright`);
-  const browser=await chromium.launch({headless:true,executablePath:`${process.env.HOME}/Library/Caches/ms-playwright/chromium_headless_shell-1234/chrome-headless-shell-mac-arm64/chrome-headless-shell`,slowMo:30});
+  const {loadPlaywright}=await import('../../scripts/verify-app.mjs');const {chromium}=loadPlaywright();
+  const browser=await chromium.launch({headless:true,slowMo:30});
   const report={ok:false,sourceVersion:{head:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),dirty:execFileSync('git',['status','--porcelain'],{encoding:'utf8'}).trim()!=='',node:process.version},mode:command,cases:[]};
   const labels={title:'タイトル',materials:'材料',preparation:'準備',steps:'手順',duration:'時間',aim:'ねらい',safety_notes:'安全注意',how_to_play:'遊び方',arrangement:'アレンジ'};
   const seed={title:'  受付復旧の題  ',materials:'材料１\n材料２  ',preparation:'  ',steps:'手順１\n\n手順２  ',duration:'  20分  ',aim:'ねらい\n  続き',safety_notes:'  安全注意  ',how_to_play:'遊び方\n続き  ',arrangement:''};
@@ -180,9 +179,9 @@ const parsed = new URL(target);
 assert.equal(parsed.hostname, '127.0.0.1'); assert.equal(parsed.protocol, 'http:');
 const origin = parsed.origin;
 const confirmName = options.find(value => value.startsWith('--confirm-name='))?.slice(15) ?? '受付状況を確認';
-const require=createRequire(import.meta.url);
-const {chromium}=require(`${process.env.HOME}/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright`);
-const browser=await chromium.launch({headless:true,executablePath:`${process.env.HOME}/Library/Caches/ms-playwright/chromium_headless_shell-1234/chrome-headless-shell-mac-arm64/chrome-headless-shell`});
+const {loadPlaywright}=await import('../../scripts/verify-app.mjs');
+const {chromium}=loadPlaywright();
+const browser=await chromium.launch({headless:true});
 const result={diagnosticOnly:true,featureRecoveryPassed:false,dirty:execFileSync('git',['status','--porcelain'],{encoding:'utf8'}).trim()!=='',confirmName,head:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),cases:[]};
 const labels={title:'タイトル',materials:'材料',preparation:'準備',steps:'手順',duration:'時間',aim:'ねらい',safety_notes:'安全注意',how_to_play:'遊び方',arrangement:'アレンジ'};
 const fields={title:'  復旧まで保持する題  ',materials:'材料１\n材料２  ',preparation:'  ',steps:'手順１\n\n手順２  ',duration:'  20分  ',aim:'ねらい\n  続き',safety_notes:'  安全注意  ',how_to_play:'遊び方\n続き  ',arrangement:''};

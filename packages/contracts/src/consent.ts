@@ -1,3 +1,5 @@
+import { isRecord } from "./record.js";
+
 export const CONSENT_PURPOSES = [
   "terms_privacy",
   "child_photo",
@@ -37,10 +39,6 @@ export function isConsentDocumentKind(value: unknown): value is ConsentDocumentK
 
 export function isConsentPurpose(value: unknown): value is ConsentPurpose {
   return CONSENT_PURPOSES.some((purpose) => purpose === value);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 export function isCurrentConsentVersions(value: unknown): value is ConsentVersions {
