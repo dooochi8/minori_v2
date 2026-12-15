@@ -47,7 +47,7 @@ export default async function aiRunsFilter({ page, run, step, login, signedInHom
   await step("runs › 条件なしで実行が並ぶ", { screen: "runs" });
 
   const seisaku = historyRequest(page);
-  await page.getByLabel("AI App").selectOption("seisaku");
+  await page.getByRole("radio", { name: "製作レシピ", exact: true }).check();
   const seisakuResponse = await seisaku;
   expect(new URL(seisakuResponse.url()).searchParams.get("feature") === "seisaku", "AI App の条件をサーバーへ送るはず");
   expect(seisakuResponse.status() === 200, `絞り込みの応答は200のはず: ${seisakuResponse.status()}`);
@@ -56,7 +56,7 @@ export default async function aiRunsFilter({ page, run, step, login, signedInHom
 
   const today = todayInTokyo();
   const mail = historyRequest(page);
-  await page.getByLabel("AI App").selectOption("mail");
+  await page.getByRole("radio", { name: "メール返信", exact: true }).check();
   await mail;
   const ranged = historyRequest(page);
   await page.getByLabel("開始日").fill(today);

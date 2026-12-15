@@ -104,13 +104,6 @@ export function HistoryFilterControls({
             <option value="archived">アーカイブ</option>
           </select>
         </label>
-        <label htmlFor="history-feature">
-          AI App
-          <select id="history-feature" value={filters.server.feature ?? "all"} onChange={(event) => filters.setFeature(event.target.value)}>
-            <option value="all">すべての機能</option>
-            {AI_RUN_FEATURE_IDS.map((id) => <option key={id} value={id}>{featureLabel(id)}</option>)}
-          </select>
-        </label>
         <label htmlFor="history-state">
           処理状態
           <select id="history-state" value={filters.state} onChange={(event) => filters.setState(event.target.value)}>

@@ -5,6 +5,7 @@ import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
 import { AiResultMessage } from "../ai-results/components";
+import { FeatureCarousel } from "../ai-results/feature-carousel";
 import { FilteredHistory, HistoryFilterControls, useHistoryFilters } from "../ai-results/history-filters";
 import { useAiRunHistory } from "../ai-results/hooks";
 import { isAiRunHistoryPeriodValid } from "../ai-results/model";
@@ -107,6 +108,7 @@ function RunsHistory({
         <h2 id="history-title">最近の実行</h2>
         <span>最大20件ずつ表示</span>
       </div>
+      <FeatureCarousel selected={filters.server.feature} onSelect={filters.setFeature} />
       <HistoryFilterControls
         filters={filters}
         refreshing={history.state.kind === "ready" && history.state.loadingMore}
