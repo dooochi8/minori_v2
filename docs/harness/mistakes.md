@@ -78,6 +78,9 @@
 | 2026-12-15 | #385 | duplicated-ast-helpers | 新しい検査が scripts/source-assertions.mjs と同じ構文木の補助関数（単一ファイルのチェッカー、walk など）を写して持った（thermos のレビュー） | 記録 |
 | 2026-12-15 | #384 | ratchet-dodge | 試験の import を一括置換したとき文字列検査の readFile の読み先まで dist に変わり、source-assertions の検出から外れたのを件数減とみなして allowlist を下げた（thermos と Opus のレビュー） | 記録 |
 | 2026-12-15 | #384 | guessed-size-limit | 同意一覧の上限を応答の実際の大きさを測らずに決め、1,000 件で超える値にしていた（thermos と Opus のレビュー） | 記録 |
+| 2026-12-15 | #390 | model-imports-ui | React を含まない画面の model.ts が、hook と dialog の tsx から型と画面の文言を受け取り、依存の向きが UI へ逆流した（thermos の保守性・バグ担当と Opus） | 一回限り |
+| 2026-12-15 | #390 | open-string-prefix | 共通 dialog のクラスと id の接頭辞を任意の string で受け、綴りを誤っても CSS が当たらないまま型を通る（thermos の保守性・バグ担当と Opus） | 一回限り |
+| 2026-12-15 | #390 | redundant-location-type | 既存の場所の型と同じ形の型を新設し、しかも呼び出し側で使わなかった（thermos の保守性・バグ担当と Opus） | 一回限り |
 | 2026-12-15 | #392 | mode-flag-scatter | 記録するかどうかの真偽で runScenario を6か所分岐し、trace と動画を別々の null 許容の項目に持っていた（thermos のレビュー） | 文章のみ: どの分岐を1つの値にまとめるかは設計の判断が要り機械化できない。記録の開始と終了を createRecorder にまとめ、記録を1つの recording に持たせ、撮る・撮らないの両方を試験で確かめた |
 | 2026-12-15 | #392 | retake-indistinguishable | 失敗したシナリオの撮り直しを、判定した実行と同じ形で証跡と report に並べ、どちらを判定に使ったか読めなかった（thermos と Opus のレビュー） | 一回限り |
 | 2026-12-15 | #392 | unbounded-retry-time | 撮り直しに時間の締切がなく、CI のジョブの上限を超えると判定の行も証跡も残らなかった（thermos と Opus のレビュー） | 一回限り |

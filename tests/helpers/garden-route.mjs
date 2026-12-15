@@ -1,0 +1,86 @@
+import { readFile } from "node:fs/promises";
+import { IDBFactory } from "fake-indexeddb";
+
+import { MinEvent, findAll } from "./min-dom.mjs";
+
+const reactRouterPackage = new URL("../../apps/client/node_modules/react-router/package.json", import.meta.url);
+const reactRouterEntry = JSON.parse(await readFile(reactRouterPackage, "utf8")).exports["."].node["module-sync"];
+const { act, createElement } = await import("../../apps/client/node_modules/react/index.js");
+const { createRoot } = await import("../../apps/client/node_modules/react-dom/client.js");
+const { createMemoryRouter, RouterProvider } = await import(new URL(reactRouterEntry, reactRouterPackage).href);
+
+globalThis.indexedDB = new IDBFactory();
+
+const GARDEN_SELECT_LABEL = "利用する園を選択";
+const SETTLE_ATTEMPTS = 200;
+
+function json(body) {
+  return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+}
+
+function signedInFetch(organizations) {
+  const user = { id: organizations.userId, name: "みのり先生", email: "minori@example.com" };
+  return async (input) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (url.includes("/api/auth/get-session")) return json({ status: "authenticated", user });
+    if (url.includes("/api/v1/organizations")) return json(organizations);
+    return new Response("missing", { status: 404 });
+  };
+}
+
+function gardenSelect(container) {
+  return findAll(container, (node) => node.tagName === "SELECT" &&
+    node.parentNode?.tagName === "LABEL" && node.parentNode.textContent.startsWith(GARDEN_SELECT_LABEL))[0] ?? null;
+}
+
+function shownGardenId(container) {
+  const select = gardenSelect(container);
+  const [panel] = findAll(container, (node) => node.getAttribute("class") === "garden-panel__selected");
+  const name = panel === undefined ? undefined : findAll(panel, (node) => node.tagName === "STRONG")[0]?.textContent;
+  if (select === null || name === undefined) return null;
+  const matches = select.options.filter((option) => option.textContent === name);
+  return matches.length === 1 ? matches[0].getAttribute("value") : null;
+}
+
+async function waitUntil(condition) {
+  for (let attempt = 0; attempt < SETTLE_ATTEMPTS; attempt += 1) {
+    if (condition()) return true;
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 5)); });
+  }
+  return condition();
+}
+
+export async function renderGardenRoute(Screen, url, organizations) {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = signedInFetch(organizations);
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  const router = createMemoryRouter([{ path: "*", Component: Screen }], { initialEntries: [url] });
+  const unmount = () => {
+    act(() => { root.unmount(); });
+    container.remove();
+    router.dispose();
+    globalThis.fetch = originalFetch;
+  };
+  await act(async () => { root.render(createElement(RouterProvider, { router })); });
+  if (!await waitUntil(() => shownGardenId(container) !== null)) {
+    const text = container.textContent.slice(0, 300);
+    unmount();
+    throw new Error(`園の選択欄が表示されない: ${text}`);
+  }
+  return {
+    search: () => router.state.location.search,
+    shownGardenId: () => shownGardenId(container),
+    async chooseGarden(gardenId) {
+      const before = { search: router.state.location.search, shown: shownGardenId(container) };
+      const select = gardenSelect(container);
+      await act(async () => {
+        select.value = gardenId;
+        select.dispatchEvent(new MinEvent("change", { bubbles: true }));
+      });
+      await waitUntil(() => router.state.location.search !== before.search || shownGardenId(container) !== before.shown);
+    },
+    unmount,
+  };
+}
