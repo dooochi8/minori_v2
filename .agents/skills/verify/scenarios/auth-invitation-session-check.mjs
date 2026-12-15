@@ -34,7 +34,7 @@ export default async function authInvitationSessionCheck({ page, step, expect })
   const session = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/auth/get-session");
   await page.goto(invitationLink("verify-only-signed-out"));
   const sessionResponse = await session;
-  const sessionStatus = (await sessionResponse.json()).status ?? null;
+  const sessionStatus = await page.evaluate(async () => (await (await fetch("/api/auth/get-session", { credentials: "same-origin", cache: "no-store" })).json()).status ?? null);
   expect(sessionResponse.status() === 200 && sessionStatus === "signed_out", `get-session が 200 signed_out でない: ${sessionResponse.status()} ${sessionStatus}`);
   await page.getByRole("heading", { name: SIGNED_OUT_HEADING }).waitFor();
   await page.getByRole("link", { name: "ログイン", exact: true }).waitFor();

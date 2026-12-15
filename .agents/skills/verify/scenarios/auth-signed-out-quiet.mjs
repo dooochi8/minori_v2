@@ -25,7 +25,7 @@ async function openAndReadSession(page, path, checksSession) {
   await page.goto(path);
   const response = await session;
   await page.waitForLoadState("networkidle");
-  return response === null ? null : { httpStatus: response.status(), status: (await response.json()).status ?? null };
+  return response === null ? null : { httpStatus: response.status(), status: (await fetchSession(page)).status };
 }
 
 async function fetchSession(page) {

@@ -71,6 +71,7 @@
 | 2026-12-14 | #383 | overstated-rule-state | 台帳の行に文言があるかを見るだけの検査を「ルール化」とし、空振りの試験そのものを防いでいないのに状態を書き換えた（thermos と Opus のレビュー） | 記録 |
 | 2026-12-14 | #383 | order-dependent-check | 記載必須を最初のルール化の行より後の位置で決めたため、同じ日付の行をその上に差し込むとすり抜けた（Opus のレビュー） | 記録 |
 | 2026-12-14 | #383 | unvalidated-config-shape | harness.config.json の mistakeKeyAliases の形を確かめず、配列や数値でも分かりにくいエラーになった（thermos のレビュー） | 記録 |
+| 2026-12-15 | HIRANO-649 | navigated-response-body | drive シナリオが waitForResponse・page.on("response") で受けた応答の本文を読み、画面遷移のあとにタイミング次第で落ちた（HIRANO-565 と HIRANO-589 の CI、HIRANO-537 の観測） | ルール化 HIRANO-649 |
 
 ## 集計できていない範囲
 
