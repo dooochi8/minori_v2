@@ -1,5 +1,6 @@
 import { useComposeLeaveGuard } from "../compose-leave-guard";
 import { useModalDialog } from "../platform/use-modal-dialog.js";
+import { textRunLeaveDiscardsInput } from "../text-generation/navigation.js";
 
 import { seisakuNavigationDiscardsInput } from "./model";
 
@@ -32,11 +33,8 @@ export function useSeisakuNavigationGuard({
     hasInput: hasUnsavedWork,
     selectedGardenId,
     onSelectGarden,
-    discardsInput: (current, next, historyAction) => (
-      !(historyAction === "PUSH" && isPlannedRunPush(current, next)) && seisakuNavigationDiscardsInput(current, next)
-    ),
+    discardsInput: textRunLeaveDiscardsInput(isPlannedRunPush, seisakuNavigationDiscardsInput),
     isLocked: isNavigationLocked,
-    canLeave: () => !isNavigationLocked(),
     onDiscard,
   });
 }

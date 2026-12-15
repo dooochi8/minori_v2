@@ -1,5 +1,5 @@
 import { useComposeLeaveGuard } from "../compose-leave-guard";
-import { textRunNavigationDiscardsInput, type TextRunLocation } from "../text-generation/navigation.js";
+import { textRunLeaveDiscardsInput, textRunNavigationDiscardsInput, type TextRunLocation } from "../text-generation/navigation.js";
 
 import type { ComposeLeaveDialogCopy } from "../compose-leave";
 
@@ -27,9 +27,7 @@ export function useGekiNavigationGuard({
     hasInput,
     selectedGardenId,
     onSelectGarden,
-    discardsInput: (current, next, historyAction) => (
-      !(historyAction === "PUSH" && isPlannedRunPush(current, next)) && textRunNavigationDiscardsInput(current, next)
-    ),
+    discardsInput: textRunLeaveDiscardsInput(isPlannedRunPush, textRunNavigationDiscardsInput),
     onDiscard,
   });
 }

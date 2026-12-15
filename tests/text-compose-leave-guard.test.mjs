@@ -14,6 +14,9 @@ const reactRouterEntry = JSON.parse(await readFile(reactRouterPackage, "utf8")).
 const { act, createElement, useReducer } = await import("../apps/client/node_modules/react/index.js");
 const { createRoot } = await import("../apps/client/node_modules/react-dom/client.js");
 const { createMemoryRouter, RouterProvider } = await import(new URL(reactRouterEntry, reactRouterPackage).href);
+const { useComposeLeaveGuard } = await import("../apps/client/dist/types/app/compose-leave-guard.js");
+const { illustNavigationDiscardsInput } = await import("../apps/client/dist/types/app/illust-compose/model.js");
+const { nurieNavigationDiscardsInput } = await import("../apps/client/dist/types/app/nurie-compose/model.js");
 const { useGekiNavigationGuard } = await import("../apps/client/dist/types/app/geki-compose/navigation-guard.js");
 const { useSeisakuNavigationGuard } = await import("../apps/client/dist/types/app/seisaku-compose/navigation-guard.js");
 const { useYourokuNavigationGuard } = await import("../apps/client/dist/types/app/youroku-compose/navigation-guard.js");
@@ -27,15 +30,38 @@ function plannedRunPush(world) {
     && new URLSearchParams(next.search).get("runId") === world.acceptedRunId;
 }
 
+function selectGarden(world) {
+  return (gardenId) => {
+    world.log.push(`select:${gardenId}`);
+    world.rewriteUrlForGarden();
+  };
+}
+
+const imageScreen = (name, discardsInput) => ({
+  name,
+  pathname: `/ai/${name}`,
+  plannedPush: false,
+  discards: false,
+  useGuard: (world) => useComposeLeaveGuard({
+    hasInput: world.input,
+    selectedGardenId: SELECTED_GARDEN,
+    onSelectGarden: selectGarden(world),
+    discardsInput,
+  }),
+});
+
 const screens = [
+  imageScreen("illust", illustNavigationDiscardsInput),
+  imageScreen("nurie", nurieNavigationDiscardsInput),
   {
     name: "geki",
     pathname: "/ai/geki",
     plannedPush: true,
+    discards: true,
     useGuard: (world) => useGekiNavigationGuard({
       hasInput: world.input,
       selectedGardenId: SELECTED_GARDEN,
-      onSelectGarden: (gardenId) => world.log.push(`select:${gardenId}`),
+      onSelectGarden: selectGarden(world),
       isPlannedRunPush: plannedRunPush(world),
       onDiscard: () => world.log.push("discard"),
     }),
@@ -44,10 +70,11 @@ const screens = [
     name: "seisaku",
     pathname: "/ai/seisaku",
     plannedPush: true,
+    discards: true,
     useGuard: (world) => useSeisakuNavigationGuard({
       hasUnsavedWork: world.input,
       selectedGardenId: SELECTED_GARDEN,
-      onSelectGarden: (gardenId) => world.log.push(`select:${gardenId}`),
+      onSelectGarden: selectGarden(world),
       isNavigationLocked: () => world.operating,
       isPlannedRunPush: plannedRunPush(world),
       onDiscard: () => world.log.push("discard"),
@@ -57,29 +84,39 @@ const screens = [
     name: "youroku",
     pathname: "/ai/youroku",
     plannedPush: false,
+    discards: true,
     useGuard: (world) => useYourokuNavigationGuard({
       hasUnsavedWork: world.input,
       locked: world.locked,
       canLeave: () => !world.operating,
       selectedGardenId: SELECTED_GARDEN,
-      onSelectGarden: (gardenId) => world.log.push(`select:${gardenId}`),
+      onSelectGarden: selectGarden(world),
       allowRunChange: (currentSearch, nextSearch, action) => world.allowRunChange(currentSearch, nextSearch, action),
       onDiscard: () => world.log.push("discard"),
     }),
   },
 ];
+const screenNamed = (name) => screens.find((screen) => screen.name === name);
 
 const beforeUnloadListeners = new Set();
-window.addEventListener = (type, listener) => { if (type === "beforeunload") beforeUnloadListeners.add(listener); };
-window.removeEventListener = (type, listener) => { if (type === "beforeunload") beforeUnloadListeners.delete(listener); };
+const { addEventListener, removeEventListener } = window;
+window.addEventListener = (type, listener, options) => {
+  if (type === "beforeunload") beforeUnloadListeners.add(listener);
+  addEventListener.call(window, type, listener, options);
+};
+window.removeEventListener = (type, listener, options) => {
+  if (type === "beforeunload") beforeUnloadListeners.delete(listener);
+  removeEventListener.call(window, type, listener, options);
+};
 
-async function mountGuard(screen, worldOverrides = {}) {
+async function mountGuard(t, screen, worldOverrides = {}) {
   const world = {
     input: false,
     operating: false,
     locked: false,
     acceptedRunId: null,
     allowRunChange: () => false,
+    rewriteUrlForGarden: () => undefined,
     log: [],
     ...worldOverrides,
   };
@@ -100,7 +137,13 @@ async function mountGuard(screen, worldOverrides = {}) {
   const router = createMemoryRouter([{ path: "*", Component: Screen }], {
     initialEntries: [`${screen.pathname}?runId=run-1&organizationId=${SELECTED_GARDEN}`],
   });
+  world.rewriteUrlForGarden = () => { void router.navigate(screen.pathname); };
   await act(async () => { root.render(createElement(RouterProvider, { router })); });
+  t.after(() => {
+    act(() => { root.unmount(); });
+    container.remove();
+    router.dispose();
+  });
   return {
     world,
     get pending() { return rendered.guard.pending; },
@@ -111,28 +154,24 @@ async function mountGuard(screen, worldOverrides = {}) {
       Object.assign(world, changes);
       await act(async () => { rendered.rerender(); });
     },
-    unmount() {
-      act(() => { root.unmount(); });
-      container.remove();
-      router.dispose();
-    },
   };
 }
 
 for (const screen of screens) {
   const start = `${screen.pathname}?runId=run-1&organizationId=${SELECTED_GARDEN}`;
+  const discarded = screen.discards ? ["discard"] : [];
 
-  test(`${screen.name}: 入力がなければ別の画面へそのまま移動し、離脱の確認を出さない`, async () => {
-    const view = await mountGuard(screen);
+  test(`${screen.name}: 入力がなければ別の画面へそのまま移動し、離脱の確認を出さない`, async (t) => {
+    const view = await mountGuard(t, screen);
     await view.navigate("/home");
     assert.equal(view.location(), "/home");
     assert.equal(view.pending, null);
     assert.equal(beforeUnloadListeners.size, 0);
-    view.unmount();
   });
 
-  test(`${screen.name}: 入力があれば移動を止め、編集を続けると元の画面に残り、破棄すると入力を捨てて移動する`, async () => {
-    const view = await mountGuard(screen, { input: true });
+  test(`${screen.name}: 入力があれば移動を止め、編集を続けると元の画面に残り、破棄すると移動する`, async (t) => {
+    const view = await mountGuard(t, screen, { input: true });
+    t.after(() => assert.equal(beforeUnloadListeners.size, 0));
     assert.equal(beforeUnloadListeners.size, 1);
     await view.navigate("/home");
     assert.equal(view.pending, "navigation");
@@ -144,31 +183,36 @@ for (const screen of screens) {
     await view.navigate("/home");
     await view.run((guard) => guard.leave());
     assert.equal(view.location(), "/home");
-    assert.deepEqual(view.world.log, ["discard"]);
-    view.unmount();
-    assert.equal(beforeUnloadListeners.size, 0);
+    assert.deepEqual(view.world.log, discarded);
   });
 
-  test(`${screen.name}: 入力があっても、run と園が同じままの query の変更は止めない`, async () => {
-    const view = await mountGuard(screen, { input: true });
+  test(`${screen.name}: 入力があっても、run と園が同じままの query の変更は止めない`, async (t) => {
+    const view = await mountGuard(t, screen, { input: true });
     await view.navigate(`${start}&tab=result`);
     assert.equal(view.pending, null);
     assert.equal(view.location(), `${start}&tab=result`);
-    view.unmount();
   });
 
-  test(`${screen.name}: 入力がなければ園をすぐ切り替え、同じ園を選び直しても何もしない`, async () => {
-    const view = await mountGuard(screen);
+  test(`${screen.name}: 入力がなければ園をすぐ切り替え、同じ園を選び直しても何もしない`, async (t) => {
+    const view = await mountGuard(t, screen);
     await view.run((guard) => guard.chooseGarden(SELECTED_GARDEN));
     assert.deepEqual(view.world.log, []);
     await view.run((guard) => guard.chooseGarden(OTHER_GARDEN));
     assert.equal(view.pending, null);
+    assert.equal(view.location(), screen.pathname);
     assert.deepEqual(view.world.log, [`select:${OTHER_GARDEN}`]);
-    view.unmount();
   });
 
-  test(`${screen.name}: 入力があれば園の切替を保留し、破棄すると入力を捨ててから切り替え、続く URL の書き換えは止めない`, async () => {
-    const view = await mountGuard(screen, { input: true });
+  test(`${screen.name}: 園を切り替えても画面が作り直されなかったら、その後に入力して移動するときは止める`, async (t) => {
+    const view = await mountGuard(t, screen);
+    await view.run((guard) => guard.chooseGarden(OTHER_GARDEN));
+    await view.update({ input: true });
+    await view.navigate("/home");
+    assert.equal(view.pending, "navigation");
+  });
+
+  test(`${screen.name}: 入力があれば園の切替を保留し、破棄すると切り替え、切替に伴う URL の書き換えだけは止めない`, async (t) => {
+    const view = await mountGuard(t, screen, { input: true });
     await view.run((guard) => guard.chooseGarden(OTHER_GARDEN));
     assert.equal(view.pending, "garden");
     await view.run((guard) => guard.stay());
@@ -177,16 +221,17 @@ for (const screen of screens) {
 
     await view.run((guard) => guard.chooseGarden(OTHER_GARDEN));
     await view.run((guard) => guard.leave());
-    assert.deepEqual(view.world.log, ["discard", `select:${OTHER_GARDEN}`]);
-    await view.navigate(screen.pathname);
+    assert.deepEqual(view.world.log, [...discarded, `select:${OTHER_GARDEN}`]);
     assert.equal(view.pending, null);
     assert.equal(view.location(), screen.pathname);
-    view.unmount();
+
+    await view.navigate("/home");
+    assert.equal(view.pending, "navigation");
   });
 
   if (screen.plannedPush) {
-    test(`${screen.name}: 受付済みの run へ移る PUSH は止めず、同じ移動でも REPLACE なら止める`, async () => {
-      const view = await mountGuard(screen, { input: true, acceptedRunId: ACCEPTED_RUN });
+    test(`${screen.name}: 受付済みの run へ移る PUSH は止めず、同じ移動でも REPLACE なら止める`, async (t) => {
+      const view = await mountGuard(t, screen, { input: true, acceptedRunId: ACCEPTED_RUN });
       const accepted = `${screen.pathname}?runId=${ACCEPTED_RUN}&organizationId=${SELECTED_GARDEN}`;
       await view.navigate(accepted, { replace: true });
       assert.equal(view.pending, "navigation");
@@ -194,14 +239,12 @@ for (const screen of screens) {
       await view.navigate(accepted);
       assert.equal(view.pending, null);
       assert.equal(view.location(), accepted);
-      view.unmount();
     });
   }
 }
 
-test("seisaku: 保存・復元の操作中は、入力がなくても移動と園の切替を止め、破棄を受け付けない", async () => {
-  const seisaku = screens.find((screen) => screen.name === "seisaku");
-  const view = await mountGuard(seisaku, { operating: true });
+test("seisaku: 保存・復元の操作中は、入力がなくても移動と園の切替を止め、破棄を受け付けない", async (t) => {
+  const view = await mountGuard(t, screenNamed("seisaku"), { operating: true });
   assert.equal(beforeUnloadListeners.size, 0);
   await view.navigate("/home");
   assert.equal(view.pending, "navigation");
@@ -220,12 +263,10 @@ test("seisaku: 保存・復元の操作中は、入力がなくても移動と�
   await view.run((guard) => guard.leave());
   assert.equal(view.pending, null);
   assert.deepEqual(view.world.log, ["discard", `select:${OTHER_GARDEN}`]);
-  view.unmount();
 });
 
-test("youroku: locked の間は入力がなくても移動を止め、canLeave が偽の間は破棄も園の切替も受け付けない", async () => {
-  const youroku = screens.find((screen) => screen.name === "youroku");
-  const view = await mountGuard(youroku, { locked: true, operating: true });
+test("youroku: locked の間は入力がなくても移動を止め、canLeave が偽の間は破棄も園の切替も受け付けない", async (t) => {
+  const view = await mountGuard(t, screenNamed("youroku"), { locked: true, operating: true });
   assert.equal(beforeUnloadListeners.size, 0);
   await view.navigate("/home");
   assert.equal(view.pending, "navigation");
@@ -237,37 +278,36 @@ test("youroku: locked の間は入力がなくても移動を止め、canLeave �
   await view.run((guard) => guard.chooseGarden(OTHER_GARDEN));
   assert.equal(view.pending, "garden");
   await view.run((guard) => guard.leave());
+  assert.equal(view.pending, "garden");
   assert.deepEqual(view.world.log, []);
 
   await view.update({ operating: false });
   await view.run((guard) => guard.leave());
+  assert.equal(view.pending, null);
   assert.deepEqual(view.world.log, ["discard", `select:${OTHER_GARDEN}`]);
-  view.unmount();
 });
 
-test("youroku: locked でも canLeave が真なら園をすぐ切り替え、続く URL の書き換えは止めない", async () => {
-  const youroku = screens.find((screen) => screen.name === "youroku");
-  const view = await mountGuard(youroku, { locked: true });
+test("youroku: locked でも canLeave が真なら園をすぐ切り替え、切替に伴う URL の書き換えは止めない", async (t) => {
+  const view = await mountGuard(t, screenNamed("youroku"), { locked: true });
   await view.run((guard) => guard.chooseGarden(OTHER_GARDEN));
   assert.equal(view.pending, null);
   assert.deepEqual(view.world.log, [`select:${OTHER_GARDEN}`]);
-  await view.navigate(youroku.pathname);
-  assert.equal(view.pending, null);
-  assert.equal(view.location(), youroku.pathname);
-  view.unmount();
+  assert.equal(view.location(), "/ai/youroku");
+
+  await view.navigate("/home");
+  assert.equal(view.pending, "navigation");
 });
 
-test("youroku: 同じ pathname で allowRunChange が許す run の切替は止めず、pathname が変わる移動には allowRunChange を使わない", async () => {
-  const youroku = screens.find((screen) => screen.name === "youroku");
+test("youroku: 同じ pathname で allowRunChange が許す run の切替は止めず、pathname が変わる移動には allowRunChange を使わない", async (t) => {
   const seen = [];
-  const view = await mountGuard(youroku, {
+  const view = await mountGuard(t, screenNamed("youroku"), {
     input: true,
     allowRunChange: (currentSearch, nextSearch, action) => {
       seen.push([currentSearch, nextSearch, action]);
       return true;
     },
   });
-  const nextRun = `${youroku.pathname}?runId=run-2&organizationId=${SELECTED_GARDEN}`;
+  const nextRun = `/ai/youroku?runId=run-2&organizationId=${SELECTED_GARDEN}`;
   await view.navigate(nextRun);
   assert.equal(view.pending, null);
   assert.equal(view.location(), nextRun);
@@ -276,5 +316,4 @@ test("youroku: 同じ pathname で allowRunChange が許す run の切替は止�
   await view.navigate("/home");
   assert.equal(view.pending, "navigation");
   assert.equal(seen.length, 1);
-  view.unmount();
 });

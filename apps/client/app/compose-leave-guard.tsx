@@ -1,15 +1,12 @@
-import { useCallback, useRef, useState } from "react";
-import { useBlocker, type BlockerFunction, type Location } from "react-router";
+import { useRef, useState } from "react";
+import { useBlocker, type Location, type NavigationType } from "react-router";
 
 import { useBeforeUnloadPrompt } from "./platform/use-before-unload-prompt.js";
 import { useModalDialog } from "./platform/use-modal-dialog.js";
 
 import type { ComposeLeaveDestination, ComposeLeaveDialogCopy, LockableComposeLeaveDialogCopy } from "./compose-leave";
 
-type ComposeHistoryAction = Parameters<BlockerFunction>[0]["historyAction"];
-
 const neverLocked = () => false;
-const alwaysLeavable = () => true;
 const discardNothing = () => undefined;
 
 export function useComposeLeaveGuard({
@@ -18,29 +15,32 @@ export function useComposeLeaveGuard({
   onSelectGarden,
   discardsInput,
   isLocked = neverLocked,
-  canLeave = alwaysLeavable,
+  canLeave = () => !isLocked(),
   onDiscard = discardNothing,
 }: {
   readonly hasInput: boolean;
   readonly selectedGardenId: string;
   readonly onSelectGarden: (gardenId: string) => void;
-  readonly discardsInput: (current: Location, next: Location, historyAction: ComposeHistoryAction) => boolean;
+  readonly discardsInput: (current: Location, next: Location, historyAction: NavigationType) => boolean;
   readonly isLocked?: () => boolean;
   readonly canLeave?: () => boolean;
   readonly onDiscard?: () => void;
 }) {
   const [pendingGardenId, setPendingGardenId] = useState<string | null>(null);
   const switchingGarden = useRef(false);
-  const shouldBlock = useCallback<BlockerFunction>(({ currentLocation, nextLocation, historyAction }) => (
+  const blocker = useBlocker(({ currentLocation, nextLocation, historyAction }) => (
     !switchingGarden.current && (hasInput || isLocked()) && discardsInput(currentLocation, nextLocation, historyAction)
-  ), [hasInput, isLocked, discardsInput]);
-  const blocker = useBlocker(shouldBlock);
+  ));
 
   useBeforeUnloadPrompt(hasInput);
 
   function switchGarden(gardenId: string) {
     switchingGarden.current = true;
-    onSelectGarden(gardenId);
+    try {
+      onSelectGarden(gardenId);
+    } finally {
+      switchingGarden.current = false;
+    }
   }
 
   function chooseGarden(gardenId: string) {
@@ -76,11 +76,15 @@ export function useComposeLeaveGuard({
   return { chooseGarden, stay, leave, pending };
 }
 
-type ComposeLeaveDialogProps = ComposeLeaveDialogCopy & {
+type ComposeLeaveDialogLock =
+  | { readonly lockedNotice?: never; readonly locked?: never }
+  | { readonly lockedNotice: LockableComposeLeaveDialogCopy["lockedNotice"]; readonly locked: boolean };
+
+type ComposeLeaveDialogProps = ComposeLeaveDialogCopy & ComposeLeaveDialogLock & {
   readonly destination: ComposeLeaveDestination;
   readonly onStay: () => void;
   readonly onLeave: () => void;
-} & ({ readonly lockedNotice?: never; readonly locked?: never } | (LockableComposeLeaveDialogCopy & { readonly locked: boolean }));
+};
 
 export function ComposeLeaveDialog({
   prefix,

@@ -75,8 +75,9 @@ export function YourokuComposeForm({
   const canGenerate = persistent.ready && generation.available && !generation.busy && (generation.state.kind === "idle" || terminal);
   const submission = generation.state.kind === "idle" || generation.state.kind === "ready" ? generation.state.submission : undefined;
   const materials = useGeneratedMaterials({ grade, episode, priorRecord });
+  const navigationLocked = !persistent.navigationReady || recovering;
   const navigation = useYourokuNavigationGuard({
-    locked: !persistent.navigationReady || recovering,
+    locked: navigationLocked,
     canLeave: () => !recoveryBusy.current && persistent.canNavigate(),
     hasUnsavedWork: persistent.dirty || materials.differFromSavedDraft(persistent.savedDraftRunId) || !manualKeptInDraft(draft, persistent.savedDraft, YOUROKU_OUTPUT_FIELDS),
     selectedGardenId: gardenState.selectedGardenId,
@@ -377,7 +378,7 @@ export function YourokuComposeForm({
         </section>
       </form>
       {navigation.pending !== null ? (
-        <ComposeLeaveDialog {...yourokuLeaveDialogCopy} locked={!persistent.navigationReady || recovering} destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} />
+        <ComposeLeaveDialog {...yourokuLeaveDialogCopy} locked={navigationLocked} destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} />
       ) : null}
     </>
   );

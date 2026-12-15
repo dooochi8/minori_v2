@@ -13,3 +13,12 @@ export function textRunNavigationDiscardsInput(current: TextRunLocation, next: T
 export function textRunAcceptedPush(acceptedRunId: string | null, current: TextRunLocation, next: TextRunLocation): boolean {
   return acceptedRunId !== null && current.pathname === next.pathname && new URLSearchParams(next.search).get("runId") === acceptedRunId;
 }
+
+export function textRunLeaveDiscardsInput(
+  isPlannedRunPush: (current: TextRunLocation, next: TextRunLocation) => boolean,
+  discardsInput: (current: TextRunLocation, next: TextRunLocation) => boolean,
+) {
+  return (current: TextRunLocation, next: TextRunLocation, historyAction: string): boolean => (
+    !(historyAction === "PUSH" && isPlannedRunPush(current, next)) && discardsInput(current, next)
+  );
+}
