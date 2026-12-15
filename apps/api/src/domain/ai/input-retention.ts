@@ -1,3 +1,5 @@
+import { isRecord } from "@minori/contracts";
+
 /**
  * Explicit, bounded maintenance for private AI request bodies.
  *
@@ -9,8 +11,6 @@ export const MAX_AI_INPUT_RETENTION_BATCH = 100;
 
 const UTC_TIMESTAMP_PATTERN =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u;
-
-type UnknownRecord = Readonly<Record<string, unknown>>;
 
 export type AiInputRetentionErrorCode = "invalid_input" | "storage_unavailable";
 export type AiInputRetentionErrorOutcome = "known" | "unknown";
@@ -103,10 +103,6 @@ const ACTIVE_EXECUTION_EXCLUSION = `
   )`;
 
 const TOMBSTONE_LEDGER = "deletion_tombstones";
-
-function isRecord(value: unknown): value is UnknownRecord {
-  return typeof value === "object" && value !== null;
-}
 
 function isIdentifier(value: unknown): value is string {
   return (

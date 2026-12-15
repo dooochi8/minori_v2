@@ -1,4 +1,4 @@
-import { MAX_PNG_BYTES } from "@minori/contracts";
+import { MAX_PNG_BYTES, isRecord } from "@minori/contracts";
 
 import { SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from "../session-deadlines.js";
 import {
@@ -169,10 +169,6 @@ interface DeletionRow {
   readonly purged_at_ms: number | null;
   readonly revision: number;
   readonly updated_at_ms: number;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }
 
 function isIdentifier(value: unknown): value is string {

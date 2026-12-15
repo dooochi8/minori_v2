@@ -1,3 +1,5 @@
+import { isRecord } from "@minori/contracts";
+
 export const PROVIDER_CAPABILITIES = [
   "text",
   "structured_output",
@@ -111,10 +113,6 @@ export function missingCapabilities(
 }
 
 const PROVIDER_REQUEST_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
 
 export function optionalProviderRequestId(
   value: unknown,
