@@ -7,6 +7,7 @@ PR やコミットが Linear イシューの受け入れ条件を満たすかを
 ### 対象コミット
 
 - PR があれば、判定を始めた時点の PR の head。`gh api repos/dooochi8/minori_v2/pulls/<番号> --jq '.head.sha, .head.ref'` で読み、`git fetch origin <head.ref>` と `git checkout --detach <head.sha>` で作業ツリーをそのコミットにする。
+- マージ済みの PR は `merge_commit_sha`（`--jq .merge_commit_sha`）を対象にし、計画は `--base <merge_commit_sha>^` で作る。`origin/main` を起点にすると差分が空になる。
 - PR がなければ `origin/main` の先頭（`git fetch origin main` のあと `git rev-parse origin/main`）。
 - 判定の途中で PR に新しいコミットが積まれたら、出した結論は古いコミットに対するものとして書き、新しいコミットで最初からやり直す。2つのコミットの結果を混ぜない。
 
@@ -28,7 +29,7 @@ PR やコミットが Linear イシューの受け入れ条件を満たすかを
 対象コミットを checkout した作業ツリーで、次を実行する。
 
 ```bash
-pnpm install --frozen-lockfile && pnpm exec tsc -b   # 機能マップが packages/contracts の dist を読むため
+pnpm install --frozen-lockfile && pnpm typegen && pnpm exec tsc -b   # 機能マップと drive が packages の dist を読むため
 node scripts/acceptance-plan.mjs --criteria <イシュー本文を保存したファイル>
 ```
 
@@ -37,7 +38,7 @@ node scripts/acceptance-plan.mjs --criteria <イシュー本文を保存した�
 1. **CI**：対象コミットの check run `CI result` が成功している。`pnpm verify` 相当の検査と、Drive scenarios ジョブの全シナリオを含む。読み方は `gh api repos/dooochi8/minori_v2/commits/<sha>/check-runs --jq '.check_runs[] | select(.name == "CI result") | .conclusion'`。
 2. **手元のシナリオ**：計画の「手元で回すシナリオ」をすべて回し、各 `summary.md` とスクリーンショットを読む。計画が一括（`pnpm drive:ci`）を指示したら一括で回す。
 3. **条件が名指しするもの**：条件の行がシナリオ名や画面を名指ししていれば、計画になくても回す。
-4. **条件ごとの根拠**：判定表の各行に、根拠を1つ以上書く。根拠は、上の CI の結果、シナリオの step（`<シナリオ> の step N「…」`）、追加の手動操作（`run <ファイル.mjs>` で回した一時シナリオの証跡）のどれか。
+4. **条件ごとの根拠**：判定表の各行に、根拠を1つ以上書く。根拠は、上の CI の結果、シナリオの step（`<シナリオ> の step N「…」`）、追加の手動操作（`run <ファイル.mjs>` で回した一時シナリオの証跡。一時シナリオはリポジトリの外に置き、コミットしない）のどれか。コードの形や PR 本文の記載を問う条件だけは、対象コミットの差分（`git show --stat <sha>` など）や PR 本文の該当行を根拠にしてよい。
 
 計画が選ばなかった画面の見た目、「対象外」の行、デザインの好みは判定に入れない。気づいたことは報告の「所見」に分けて書く。
 
