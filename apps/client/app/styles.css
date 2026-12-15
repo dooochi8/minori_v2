@@ -653,11 +653,13 @@ input:disabled {
 .ai-app-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
 .ai-app-card { min-width: 0; min-height: 15rem; padding: 1.25rem; display: flex; flex-direction: column; border: 1px solid var(--app-line); border-radius: 1.35rem; background: var(--app-surface); box-shadow: 0 0.7rem 2.5rem rgb(93 78 71 / 5%); }
 .ai-app-card__topline { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 0.5rem; }
-.ai-app-card__mark { width: 2.9rem; height: 2.9rem; display: grid; place-items: center; border-radius: 1rem; color: var(--app-on-accent); background: var(--accent-yellow); font-size: 1.25rem; }
-.ai-app-card--mail .ai-app-card__mark,
-.ai-app-card--illust .ai-app-card__mark { background: var(--accent-peach); }
-.ai-app-card--nurie .ai-app-card__mark,
-.ai-app-card--youroku .ai-app-card__mark { background: var(--primary-light); }
+[data-ai-app] { --ai-app-accent: var(--accent-yellow); }
+[data-ai-app="all"] { --ai-app-accent: var(--primary-main); }
+[data-ai-app="mail"],
+[data-ai-app="illust"] { --ai-app-accent: var(--accent-peach); }
+[data-ai-app="nurie"],
+[data-ai-app="youroku"] { --ai-app-accent: var(--primary-light); }
+.ai-app-card__mark { width: 2.9rem; height: 2.9rem; display: grid; place-items: center; border-radius: 1rem; color: var(--app-on-accent); background: var(--ai-app-accent); font-size: 1.25rem; }
 .ai-app-card__status { max-width: 100%; padding: 0.28rem 0.48rem; overflow-wrap: anywhere; border-radius: 999px; color: var(--app-muted); background: var(--app-surface-soft); font-size: 0.8125rem; font-weight: 800; }
 .ai-app-card h3 { margin: 1.15rem 0 0.45rem; overflow-wrap: anywhere; font-family: var(--font-primary); font-size: 1.1rem; }
 .ai-app-card p { margin: 0; color: var(--app-muted); font-size: 0.875rem; line-height: 1.65; }

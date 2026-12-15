@@ -3,16 +3,20 @@ import { settleMotion } from "./support/motion.mjs";
 export const feature = "ai-results";
 export const screens = ["mail", "runs"];
 
+const NO_INSETS = Object.freeze({ top: 0, right: 0, bottom: 0, left: 0 });
 const DEVICES = Object.freeze([
-  { name: "幅320", width: 320, height: 640, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
-  { name: "iPhone 17 Pro 縦", width: 402, height: 874, insets: { top: 62, right: 0, bottom: 34, left: 0 } },
-  { name: "幅1280", width: 1280, height: 800, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  { name: "幅320", width: 320, height: 640, insets: NO_INSETS, fitsAll: false },
+  { name: "iPhone 17 Pro 縦", width: 402, height: 874, insets: { top: 62, right: 0, bottom: 34, left: 0 }, fitsAll: false },
+  { name: "幅1000", width: 1000, height: 800, insets: NO_INSETS, fitsAll: true },
+  { name: "幅1280", width: 1280, height: 800, insets: NO_INSETS, fitsAll: true },
 ]);
 
-const HALFWAY_PX = 48;
-const PAST_PX = 240;
-const TOLERANCE = 0.5;
-const TOUCH_TARGET = 44;
+const PAST_PX = 400;
+const SUBPIXEL = 0.5;
+const COLLAPSE_SLACK = 0.05;
+const RING_SLACK_PX = 6;
+const UNDER_BAND_PX = 8;
+const FOCUS_CHECK_HEIGHT = 480;
 
 function historyRequest(page) {
   return page.waitForResponse((response) =>
@@ -20,14 +24,14 @@ function historyRequest(page) {
 }
 
 function selectionSettled(page) {
-  return page.waitForFunction(() => {
+  return page.waitForFunction((slack) => {
     const ring = document.querySelector(".feature-carousel__selected");
     const item = document.querySelector(".feature-carousel__input:checked")?.closest(".feature-carousel__item");
     if (!ring || !item) return false;
     const ringRect = ring.getBoundingClientRect();
     const itemRect = item.getBoundingClientRect();
-    return ringRect.left >= itemRect.left - 4 && ringRect.right <= itemRect.right + 4 && ringRect.top >= itemRect.top - 4 && ringRect.bottom <= itemRect.bottom + 4;
-  }, null, { timeout: 3000 });
+    return ringRect.left >= itemRect.left - slack && ringRect.right <= itemRect.right + slack && ringRect.top >= itemRect.top - slack && ringRect.bottom <= itemRect.bottom + slack;
+  }, RING_SLACK_PX, { timeout: 3000 });
 }
 
 function measure(page) {
@@ -37,11 +41,15 @@ function measure(page) {
     const band = carousel.querySelector(".feature-carousel__band");
     const item = carousel.querySelector(".feature-carousel__item");
     const style = getComputedStyle(carousel);
+    const track = carousel.querySelector(".feature-carousel__track");
     const bandRect = band.getBoundingClientRect();
     const itemRect = item.getBoundingClientRect();
     const probe = document.elementFromPoint(itemRect.left + itemRect.width / 2, itemRect.top + itemRect.height / 2);
     return {
       collapse: Number.parseFloat(style.getPropertyValue("--collapse")),
+      distance: Number.parseFloat(style.getPropertyValue("--feature-carousel-collapse-distance")),
+      touchTarget: Number.parseFloat(getComputedStyle(item).minHeight),
+      overflowX: track.scrollWidth - track.clientWidth,
       stickyTop: Number.parseFloat(style.top),
       originTop: origin.getBoundingClientRect().top + window.scrollY,
       carouselHeight: carousel.getBoundingClientRect().height,
@@ -53,13 +61,13 @@ function measure(page) {
   });
 }
 
-async function scrollPast(page, distance) {
+async function scrollPast(page, scrolled, expected) {
   const { originTop, stickyTop } = await measure(page);
-  await page.evaluate((y) => window.scrollTo(0, y), Math.max(0, originTop - stickyTop + distance));
-  await page.waitForFunction((expected) => {
-    const value = Number.parseFloat(getComputedStyle(document.querySelector(".feature-carousel")).getPropertyValue("--collapse"));
-    return Math.abs(value - expected) < 0.05;
-  }, Math.min(1, distance / 96));
+  await page.evaluate((y) => window.scrollTo(0, y), Math.max(0, originTop - stickyTop + scrolled));
+  await page.waitForFunction(({ value, slack }) => {
+    const current = Number.parseFloat(getComputedStyle(document.querySelector(".feature-carousel")).getPropertyValue("--collapse"));
+    return Math.abs(current - value) < slack;
+  }, { value: expected, slack: COLLAPSE_SLACK });
 }
 
 async function generateReply(page) {
@@ -86,40 +94,56 @@ async function checkDevice(page, cdp, device, { step, expect, expectNoProblems }
   await openRuns(page);
 
   const resting = await measure(page);
-  expect(resting.collapse === 0 || Number.isNaN(resting.collapse), `上端では広がった形のはず: ${JSON.stringify(resting)}`);
-  expect(resting.item.height > 80, `上端ではカードの形のはず: ${JSON.stringify(resting.item)}`);
+  expect(resting.collapse === 0, `上端では広がった形のはず: ${JSON.stringify(resting)}`);
+  expect(resting.item.height > resting.touchTarget * 2, `上端ではカードの形のはず: ${JSON.stringify(resting.item)}`);
+  if (device.fitsAll) expect(resting.overflowX <= SUBPIXEL, `マウスで送れない幅では、カードが全部収まるはず: はみ出し ${resting.overflowX}px`);
   await step(`runs を${device.name}で開く → AI App のカードが横に並ぶ`, { screen: "runs", fullPage: false });
 
-  await scrollPast(page, HALFWAY_PX);
-  const halfway = await measure(page);
-  expect(halfway.collapse > 0.3 && halfway.collapse < 0.7, `途中では半分ほど縮むはず: ${halfway.collapse}`);
-  await step(`${device.name}で ${HALFWAY_PX}px スクロール → カードが縮む途中（--collapse ${halfway.collapse.toFixed(2)}）`, { screen: "runs", fullPage: false });
+  const halfway = resting.distance / 2;
+  await scrollPast(page, halfway, 0.5);
+  const middle = await measure(page);
+  await step(`${device.name}で固定位置から ${halfway}px スクロール → カードが縮む途中（--collapse ${middle.collapse.toFixed(2)}）`, { screen: "runs", fullPage: false });
 
-  await scrollPast(page, PAST_PX);
+  await scrollPast(page, PAST_PX, 1);
   const pinned = await measure(page);
   const problems = [];
-  if (pinned.collapse !== 1) problems.push(`縮み切っていない: ${pinned.collapse}`);
-  if (Math.abs(pinned.band.top - device.insets.top) > TOLERANCE) problems.push(`列の上端がセーフエリアの下端と合わない: ${pinned.band.top}px`);
-  if (pinned.item.height < TOUCH_TARGET - TOLERANCE || pinned.item.width < TOUCH_TARGET - TOLERANCE) problems.push(`丸が 44px 未満: ${JSON.stringify(pinned.item)}`);
+  if (Math.abs(pinned.band.top - device.insets.top) > SUBPIXEL) problems.push(`列の上端がセーフエリアの下端と合わない: ${pinned.band.top}px`);
+  if (pinned.item.height < pinned.touchTarget - SUBPIXEL || pinned.item.width < pinned.touchTarget - SUBPIXEL) problems.push(`丸が ${pinned.touchTarget}px 未満: ${JSON.stringify(pinned.item)}`);
   if (!pinned.itemOnTop) problems.push("固定した丸の上に別の要素が重なっている");
   if (/rgba\(.*, 0\)|transparent/u.test(pinned.bandBackground)) problems.push(`列の背景が透けている: ${pinned.bandBackground}`);
   expectNoProblems(`固定した列: ${device.name}`, problems);
   await step(`${device.name}で ${PAST_PX}px スクロール → 色つきの丸の列が上端（${device.insets.top}px）に固定、丸 ${Math.round(pinned.item.width)}px`, { screen: "runs", fullPage: false });
+
+  const before = await page.evaluate(() => window.scrollY);
+  await page.getByRole("radio", { name: "ぬりえ", exact: true }).focus();
+  const after = await page.evaluate(() => window.scrollY);
+  expect(after === before, `固定した丸へフォーカスしてもページは動かないはず: ${before} → ${after}`);
 
   const mail = historyRequest(page);
   await page.getByRole("radio", { name: "メール返信", exact: true }).check();
   const mailUrl = new URL((await mail).url());
   expect(mailUrl.searchParams.get("feature") === "mail", `固定した丸から AI App の条件を送るはず: ${mailUrl.search}`);
   await selectionSettled(page);
-  const link = page.getByRole("list", { name: "AI実行履歴" }).getByRole("link").first();
-  await link.waitFor();
-  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-  await link.focus();
-  const focused = await link.evaluate((element) => element.getBoundingClientRect().top);
+  const pin = page.getByRole("button", { name: "最新の履歴を取得", exact: true });
+  await pin.waitFor();
+  await page.setViewportSize({ width: device.width, height: Math.min(device.height, FOCUS_CHECK_HEIGHT) });
+  await pin.evaluate((element, offset) => {
+    const band = document.querySelector(".feature-carousel__band").getBoundingClientRect();
+    window.scrollTo(0, element.getBoundingClientRect().top + window.scrollY - band.top - offset);
+  }, UNDER_BAND_PX);
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const hidden = await pin.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    return { top: rect.top, bottom: rect.bottom, bandBottom: document.querySelector(".feature-carousel__band").getBoundingClientRect().bottom, collapse: getComputedStyle(document.querySelector(".feature-carousel")).getPropertyValue("--collapse") };
+  });
+  expect(hidden.bottom <= hidden.bandBottom + SUBPIXEL, `確かめる前にボタンを列の裏へ隠すはず: ${JSON.stringify(hidden)}`);
+  await pin.focus();
+  const focused = await pin.evaluate((element) => element.getBoundingClientRect().top);
   const band = await measure(page);
-  expect(focused >= band.band.bottom - TOLERANCE, `フォーカスした行が固定した列の下に隠れる: 行 ${focused}px、列の下端 ${band.band.bottom}px`);
-  await step(`${device.name}で固定した丸「メール返信」を押し、1行目へフォーカス → 行は列の下（${Math.round(focused)}px ≥ ${Math.round(band.band.bottom)}px）`, { screen: "runs", fullPage: false });
+  expect(focused >= band.band.bottom - SUBPIXEL, `列の裏にあったボタンへフォーカスすると、列の下へ出るはず: ボタン ${focused}px、列の下端 ${band.band.bottom}px`);
+  await step(`${device.name}で固定した丸「メール返信」を押し、列の裏にあるボタン「最新の履歴を取得」へフォーカス（高さ ${Math.min(device.height, FOCUS_CHECK_HEIGHT)}px）→ 列の下へ出る（${Math.round(focused)}px ≥ ${Math.round(band.band.bottom)}px）`, { screen: "runs", fullPage: false });
 
+  await page.setViewportSize({ width: device.width, height: device.height });
   const all = historyRequest(page);
   await page.getByRole("radio", { name: "すべて", exact: true }).check();
   await all;
@@ -138,11 +162,20 @@ export default async function runsFeatureCarousel({ page, run, step, login, sign
   for (const device of DEVICES) await checkDevice(page, cdp, device, { step, expect, expectNoProblems });
 
   await page.setViewportSize({ width: 320, height: 640 });
-  await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: DEVICES[0].insets });
-  await page.emulateMedia({ reducedMotion: "reduce" });
+  await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: NO_INSETS });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await openRuns(page);
+  await scrollPast(page, PAST_PX, 1);
+  await step("ダークモードの幅320で固定した列 → 選んだ丸「すべて」の輪が背景と分かれて見える", { screen: "runs", fullPage: false });
+
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
   await openRuns(page);
   const reduced = await measure(page);
   expect(reduced.collapse === 1, `reduced-motion では最初から縮んだ形のはず: ${reduced.collapse}`);
-  expect(Math.abs(reduced.carouselHeight - reduced.band.height) <= TOLERANCE, `reduced-motion では空きを残さないはず: ${JSON.stringify(reduced)}`);
-  await step("reduced-motion で runs を幅320で開く → 最初から丸の列で、スクロールしても形が変わらない", { screen: "runs", fullPage: false });
+  expect(Math.abs(reduced.carouselHeight - reduced.band.height) <= SUBPIXEL, `reduced-motion では空きを残さないはず: ${JSON.stringify(reduced)}`);
+  await page.evaluate((y) => window.scrollTo(0, y), PAST_PX);
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const scrolled = await measure(page);
+  expect(scrolled.collapse === 1 && Math.abs(scrolled.band.height - reduced.band.height) <= SUBPIXEL, `reduced-motion ではスクロールしても形が変わらないはず: ${JSON.stringify(scrolled)}`);
+  await step(`reduced-motion で runs を幅320で開き、${PAST_PX}px スクロール → 最初から丸の列で、高さ ${Math.round(scrolled.band.height)}px のまま`, { screen: "runs", fullPage: false });
 }

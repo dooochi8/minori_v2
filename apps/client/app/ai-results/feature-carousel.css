@@ -1,24 +1,33 @@
+.feature-carousel,
+.feature-carousel ~ * {
+  --feature-carousel-expanded: 7.5rem;
+  --feature-carousel-collapsed: 4.25rem;
+  --feature-carousel-gap-below: 1rem;
+}
+
 .feature-carousel__origin {
   display: block;
   height: 0;
 }
 
 .feature-carousel {
-  --collapse: 0;
-  --feature-carousel-expanded: 7.25rem;
-  --feature-carousel-collapsed: 4.25rem;
+  --feature-carousel-collapse-distance: 96px;
+  --feature-carousel-card-width: 6.75rem;
+  --feature-carousel-card-min-width: 4.5rem;
+  --feature-carousel-card-height: 6rem;
+  --collapse: var(--scroll-collapse, 0);
   position: sticky;
   z-index: 5;
   top: env(safe-area-inset-top, 0px);
   height: var(--feature-carousel-expanded);
-  margin-bottom: 1rem;
+  margin-bottom: var(--feature-carousel-gap-below);
   pointer-events: none;
 }
 
 .feature-carousel__band {
+  position: relative;
   min-width: 0;
   height: calc(var(--feature-carousel-expanded) - (var(--feature-carousel-expanded) - var(--feature-carousel-collapsed)) * var(--collapse));
-  position: relative;
   margin: 0;
   padding: 0.125rem 0;
   border: 0;
@@ -26,25 +35,37 @@
   pointer-events: auto;
 }
 
-.feature-carousel__band::before {
+.feature-carousel__band::before,
+.feature-carousel__band::after {
   content: "";
   position: absolute;
   right: 0;
-  bottom: 100%;
   left: 0;
-  height: env(safe-area-inset-top, 0px);
-  background: var(--app-bg);
   visibility: hidden;
+  pointer-events: none;
 }
 
-.feature-carousel[data-stuck="true"] .feature-carousel__band { box-shadow: 0 0.75rem 1rem -1rem rgb(44 33 29 / calc(0.45 * var(--collapse))); }
-.feature-carousel[data-stuck="true"] .feature-carousel__band::before { visibility: visible; }
+.feature-carousel__band::before {
+  bottom: 100%;
+  height: env(safe-area-inset-top, 0px);
+  background: var(--app-bg);
+}
+
+.feature-carousel__band::after {
+  top: 100%;
+  height: 0.75rem;
+  background: linear-gradient(var(--app-line), transparent);
+  opacity: var(--collapse);
+}
+
+.feature-carousel[data-stuck="true"] .feature-carousel__band::before,
+.feature-carousel[data-stuck="true"] .feature-carousel__band::after { visibility: visible; }
 
 .feature-carousel__track {
   height: 100%;
+  padding: 0.6rem;
   display: flex;
   align-items: center;
-  padding: 0.4rem;
   gap: calc(0.75rem - 0.25rem * var(--collapse));
   overflow-x: auto;
   overscroll-behavior-x: contain;
@@ -56,13 +77,12 @@
 
 .feature-carousel__item {
   position: relative;
-  flex: 0 0 auto;
-  width: calc(6.75rem - 4rem * var(--collapse));
-  min-width: var(--app-touch-target-min);
-  height: calc(6rem - 3.25rem * var(--collapse));
+  flex: 0 1 calc(var(--feature-carousel-card-width) - (var(--feature-carousel-card-width) - var(--app-touch-target-min)) * var(--collapse));
+  min-width: calc(var(--feature-carousel-card-min-width) - (var(--feature-carousel-card-min-width) - var(--app-touch-target-min)) * var(--collapse));
+  height: calc(var(--feature-carousel-card-height) - (var(--feature-carousel-card-height) - var(--app-touch-target-min)) * var(--collapse));
   min-height: var(--app-touch-target-min);
   margin: 0;
-  padding: calc(0.6rem * (1 - var(--collapse)));
+  padding: calc(0.6rem * (1 - var(--collapse))) 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -102,22 +122,16 @@
   place-items: center;
   border-radius: 50%;
   color: var(--app-on-accent);
-  background: var(--accent-yellow);
+  background: var(--ai-app-accent);
   font-size: 1.15rem;
   pointer-events: none;
 }
 
-.feature-carousel__item--all .feature-carousel__mark { background: var(--app-surface-soft); }
-.feature-carousel__item--mail .feature-carousel__mark,
-.feature-carousel__item--illust .feature-carousel__mark { background: var(--accent-peach); }
-.feature-carousel__item--nurie .feature-carousel__mark,
-.feature-carousel__item--youroku .feature-carousel__mark { background: var(--primary-light); }
-
 .feature-carousel__selected {
   position: absolute;
   inset: 0;
-  border: 0.2rem solid var(--app-heading);
   border-radius: 50%;
+  box-shadow: 0 0 0 0.15rem var(--app-bg), 0 0 0 0.3rem var(--app-heading);
 }
 
 .feature-carousel__glyph { position: relative; }
@@ -126,6 +140,7 @@
   position: relative;
   max-width: 100%;
   max-height: calc(2.6em * (1 - var(--collapse)));
+  padding-inline: 0.3rem;
   overflow: hidden;
   font-size: 0.75rem;
   font-weight: 700;
@@ -138,12 +153,12 @@
 .feature-carousel__input:checked ~ .feature-carousel__name { color: var(--app-heading); }
 
 .feature-carousel__input:focus-visible + .feature-carousel__mark {
-  outline: 0.2rem solid var(--app-focus);
-  outline-offset: 0.3rem;
+  outline: 0.15rem solid var(--app-focus);
+  outline-offset: 0.35rem;
 }
 
-.ai-results-section :is(a, button, input, select) {
-  scroll-margin-top: calc(5.25rem + env(safe-area-inset-top, 0px));
+.feature-carousel ~ * :is(a, button, input, select, textarea) {
+  scroll-margin-top: calc(var(--feature-carousel-collapsed) + var(--feature-carousel-gap-below) + env(safe-area-inset-top, 0px));
 }
 
 @media (prefers-reduced-motion: reduce) {

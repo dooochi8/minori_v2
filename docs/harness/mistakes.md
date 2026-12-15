@@ -154,6 +154,10 @@
 | 2026-12-15 | #408 | unsupported-selector-in-list | reduced-motion の上書きのセレクタの並びに dialog:modal を混ぜたため、:modal を解釈できない古い WebKit では上書き全体が捨てられる（Opus のレビュー）。dialog[open] にした | 記録 |
 | 2026-12-15 | #408 | vacuous-test | motion.css の試験が reduced-motion の上書きの有無だけを見て、上書きが元の規則より前にあって効かない場合も通った（thermos のレビュー）。規則の順序を比べる形にし、上書きを前へ移した CSS で修正前に失敗・修正後に通過を確認 | 文章のみ: 規則が実際に勝つかはカスケードを解かないと分からず、汎用の静的検査にしにくい。動きの CSS は motion-css の試験で順序まで確かめ、drive の motion-entrance で computed style を見る |
 | 2026-12-15 | #408 | measure-during-animation | 入りの動きを足したのに、位置を測る drive シナリオ（safe-area の確認ダイアログ、ai-draft-editor-layout の下書き欄）が動きの途中の矩形を測りうる状態だった（thermos のレビュー）。測る前に support/motion.mjs の settleMotion で有限の動きの終わりを待つ | 記録 |
+| 2026-12-15 | HIRANO-723 | scroll-geometry-not-remeasured | 縮む列の進み具合をスクロールのたびに測り直す一方、回転・セーフエリア・上の要素の高さが変わっても測り直さず、毎フレーム強制レイアウトも起こしていた（thermos のバグ担当と Opus のレビュー）。固定が始まる位置と縮む距離をマウント・resize・body の大きさの変化で測って保持し、スクロール中は計算だけにした | 記録 |
+| 2026-12-15 | HIRANO-723 | vacuous-test | drive のフォーカスの確かめ方が、行がもともと見えている位置で focus するため scroll-margin を消しても通り、reduced-motion の手順はスクロールせずに「形が変わらない」と書いていた（thermos のレビュー）。先にボタンを列の裏へ隠してから focus し、reduced-motion でもスクロールして測る形にし、scroll-margin を消した CSS で修正前に失敗・修正後に通過を確認 | 文章のみ: 試験が守る振る舞いを消して落ちるかは変異を実行しないと分からず、静的な検査にできない。drive の新しい確かめは、守る CSS を消して落ちることを PR で確かめる |
+| 2026-12-15 | HIRANO-723 | design-constant-copies | 縮む距離 96px を TS と drive に、AI App の色の対応をホームのカードと丸の列に、選んだ印の動きの時間を motion.css と別に持った（thermos の保守性担当）。距離は CSS 変数を正本にして TS と drive が読み、色は data-ai-app の1か所に、時間は motion-tokens.ts にして motion.css との一致を試験で確かめる | 記録 |
+| 2026-12-15 | HIRANO-723 | stringly-typed-callback | 部品が AiRunFeatureId を知っているのに onSelect を string で返し、受け手がまた解析していた（thermos の保守性担当）。onSelect を AiRunFeatureId と null で受ける形にし、解析の関数を消した | 記録 |
 
 ## 集計できていない範囲
 

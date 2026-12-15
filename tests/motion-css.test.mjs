@@ -93,3 +93,10 @@ test("動きの時間のトークンは UI の上限 300ms を超えず、--ease
   }
   assert.ok(new Map(declarations(root.body)).has("--ease-out"));
 });
+
+test("motion（JS）の動きに渡す時間とイージングは、motion.css のトークンと同じ値", async () => {
+  const { EASE_OUT, MOTION_BASE_SECONDS } = await import("../apps/client/dist/types/app/motion-tokens.js");
+  const root = new Map(declarations(motionSheet.rules.find((rule) => rule.selectors.includes(":root")).body));
+  assert.equal(`${MOTION_BASE_SECONDS * 1000}ms`, root.get("--motion-base"));
+  assert.equal(`cubic-bezier(${EASE_OUT.join(", ")})`, root.get("--ease-out"));
+});

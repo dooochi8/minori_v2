@@ -113,7 +113,7 @@ export default function Home() {
         <HomeFavoritesStatus state={favorites.state} />
         <div className="ai-app-grid">
           {aiStatus.apps.map(({ app, readiness }) => (
-            <article className={`ai-app-card ai-app-card--${app.id}`} key={app.id}>
+            <article className={`ai-app-card ai-app-card--${app.id}`} data-ai-app={app.id} key={app.id}>
               <div className="ai-app-card__topline">
                 <span className="ai-app-card__mark" aria-hidden="true">{app.mark}</span>
                 <span className="ai-app-card__status" data-readiness={readiness}>{HOME_APP_READINESS_LABEL[readiness]}</span>
