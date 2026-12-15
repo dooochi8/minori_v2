@@ -200,3 +200,11 @@ test("受付不明は承認済みコードだけを受け、要求IDの形が違
     { kind: "succeeded", output: "ok", delivery: "complete" },
   );
 });
+
+test("配列は Provider の結果として扱わない", () => {
+  assert.deepEqual(normalizeProviderResult([]), invalid);
+  assert.deepEqual(
+    normalizeProviderResult([{ kind: "succeeded", output: "ok", delivery: "complete" }]),
+    invalid,
+  );
+});

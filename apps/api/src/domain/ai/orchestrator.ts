@@ -1,3 +1,5 @@
+import { isRecord } from "@minori/contracts";
+
 import type { RunEvent, RunEventType } from "./events.js";
 import {
   missingCapabilities,
@@ -56,10 +58,6 @@ export interface AiExecutionResult {
 
 function providerRequestId(result: ProviderResult): string | null {
   return result.providerRequestId ?? null;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }
 
 async function confirmSettlement(

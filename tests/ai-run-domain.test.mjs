@@ -756,3 +756,19 @@ test("観測cursorは対象Runの新しいイベントだけを順序どおり�
   assert.equal(observation.run, run);
   assert.throws(() => ai.observeRunEvents(run, events, -1), /non-negative/u);
 });
+
+test("前提・上限・成果物確定が配列なら、オブジェクトでない場合と同じく止める", async () => {
+  await assert.rejects(
+    ai.executeAiRun(executionInput({ preconditions: [] })),
+    /preconditions are not confirmed/u,
+  );
+  await assert.rejects(
+    ai.executeAiRun(executionInput({ limits: [] })),
+    /AI run limits are invalid/u,
+  );
+  const result = await ai.executeAiRun(
+    executionInput({ commitResult: async () => [] }),
+  );
+  assert.equal(result.failureCode, "result_commit_state_unknown");
+  assert.equal(result.run.settlementStatus, "reconciliation_pending");
+});

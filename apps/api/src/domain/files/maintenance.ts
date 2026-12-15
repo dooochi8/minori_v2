@@ -1,3 +1,5 @@
+import { isRecord } from "@minori/contracts";
+
 import { runGeneratedImageCleanup, type GeneratedImageCleanupRequest, type GeneratedImageCleanupResult } from "../ai/image-staging.js";
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
@@ -24,14 +26,6 @@ interface MaintenanceFileRow {
   readonly created_at_ms: number;
   readonly updated_at_ms: number;
   readonly deleted_at_ms: null;
-}
-
-interface UnknownRecord {
-  readonly [key: string]: unknown;
-}
-
-function isRecord(value: unknown): value is UnknownRecord {
-  return typeof value === "object" && value !== null;
 }
 
 function isIdentifier(value: unknown): value is string {
