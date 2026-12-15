@@ -6,7 +6,7 @@ import test from "node:test";
 
 import { RECORDING_OVERHEAD, createRecorder, recordingRequested, retakeEstimateMs, retakeFailures } from "../scripts/drive-recording.mjs";
 
-const failures = (count, durationMs = 40) => Array.from({ length: count }, (_, index) => ({ name: `s${index + 1}`, status: "failed", directory: `/e/d${index + 1}`, durationMs }));
+const failures = (count, durationMs = 40_000) => Array.from({ length: count }, (_, index) => ({ name: `s${index + 1}`, status: "failed", directory: `/e/d${index + 1}`, durationMs }));
 
 test("撮り直すのは失敗したシナリオだけで、上限の本数までにする", async () => {
   const retaken = [];
@@ -22,13 +22,13 @@ test("撮り直しの目安（失敗した実行の所要時間 × 撮影の上�
   const outcome = await retakeFailures(failures(3), {
     startedAt: 0,
     now: () => clock,
-    budgetMs: 120,
+    budgetMs: 120_000,
     log: (line) => logs.push(line),
-    retake: async () => { clock += 60; return "failed"; },
+    retake: async () => { clock += 60_000; return "failed"; },
   });
   assert.deepEqual(outcome, [{ name: "s1", status: "failed" }, { name: "s2", status: "failed" }], "経過 0 と 60 では目安 50 を足しても 120 に収まり、経過 120 では収まらない");
-  assert.equal(retakeEstimateMs({ durationMs: 40 }), Math.ceil(40 * RECORDING_OVERHEAD));
-  assert.match(logs.find((line) => line.startsWith("撮り直しを省く")), /^撮り直しを省く: s3（目安 1 秒の撮り直しが、suite の開始から 0 分の枠に収まらない）$/u);
+  assert.equal(retakeEstimateMs({ durationMs: 40_000 }), Math.ceil(40_000 * RECORDING_OVERHEAD));
+  assert.deepEqual(logs.filter((line) => line.startsWith("撮り直しを省く")), ["撮り直しを省く: s3（目安 50 秒の撮り直しが、suite の開始から 120 秒の枠に収まらない）"]);
 });
 
 test("開始から経った時間が同じでも、長いシナリオだけを省く", async () => {

@@ -182,15 +182,15 @@ test("API tests は Node の test-shard で分け、shard の失敗を隠さな�
 
 test("Drive scenarios は合成モードのシナリオを shard に分けて版を固定した Chromium で回し、秘密情報を使わない", async () => {
   const drive = jobBlocks(workflow).find((job) => job.name === "drive").body;
-  const matrix = /shard: \[([\d, ]+)\]/u.exec(drive);
-  assert.ok(matrix, "drive は shard の matrix を持つ");
-  const indexes = matrix[1].split(",").map((value) => Number(value.trim()));
+  const strategy = /^ {4}strategy:\n {6}fail-fast: false\n {6}matrix:\n {8}shard: \[([\d, ]+)\]\n/mu.exec(drive);
+  assert.ok(strategy, "drive は fail-fast を切った shard の matrix を持ち、片方の失敗でもう片方を止めない");
+  const indexes = strategy[1].split(",").map((value) => Number(value.trim()));
   assert.ok(indexes.length >= 2, "drive は2つ以上に分ける");
   assert.deepEqual(indexes, indexes.map((_, index) => index + 1), "shard は 1 から順に抜けなく並べる");
-  assert.match(drive, /fail-fast: false/u, "片方の失敗でもう片方を止めない");
-  assert.match(drive, new RegExp(`name: Drive scenarios \\(\\$\\{\\{ matrix\\.shard \\}\\}/${indexes.length}\\)\\n`, "u"), "ジョブ名に shard と総数を出す");
+  const total = "${{ strategy.job-total }}";
+  assert.ok(drive.startsWith(`    name: Drive scenarios (\${{ matrix.shard }}/${total})\n`), "ジョブ名に shard と、matrix から数えた総数を出す");
   const scenarios = stepBlock(drive, "Drive scenarios");
-  assert.deepEqual(scenarios.fields.env, { DRIVE_SHARD: `\${{ matrix.shard }}/${indexes.length}` }, "総数は matrix の数と一致させる");
+  assert.deepEqual(scenarios.fields.env, { DRIVE_SHARD: `\${{ matrix.shard }}/${total}` }, "総数は matrix から数え、直書きしない");
   assert.equal(scenarios.fields.run, 'pnpm drive:ci --shard "$DRIVE_SHARD"');
   assert.match(drive, /npm install --global playwright@\d+\.\d+\.\d+\n/u, "Playwright は版を固定する");
   assert.match(drive, /playwright install --with-deps chromium\n/u);

@@ -63,7 +63,7 @@ export async function retakeFailures(results, { retake, startedAt, now = Date.no
   for (const failed of scenariosToRetake(results, limit)) {
     const estimateMs = retakeEstimateMs(failed);
     if (now() - startedAt + estimateMs > budgetMs) {
-      log(`撮り直しを省く: ${failed.name}（目安 ${Math.ceil(estimateMs / 1000)} 秒の撮り直しが、suite の開始から ${Math.round(budgetMs / 60000)} 分の枠に収まらない）`);
+      log(`撮り直しを省く: ${failed.name}（目安 ${Math.ceil(estimateMs / 1000)} 秒の撮り直しが、suite の開始から ${Math.round(budgetMs / 1000)} 秒の枠に収まらない）`);
       continue;
     }
     log(`撮り直し: ${failed.name}（trace と動画つき。結果は判定に使わない）`);

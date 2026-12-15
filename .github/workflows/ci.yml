@@ -82,7 +82,7 @@ jobs:
         run: node scripts/test-floor.mjs api --shard "$API_TEST_SHARD" -- pnpm test:api:shard
 
   drive:
-    name: Drive scenarios (${{ matrix.shard }}/2)
+    name: Drive scenarios (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -111,7 +111,7 @@ jobs:
       - name: Drive scenarios
         timeout-minutes: 13
         env:
-          DRIVE_SHARD: ${{ matrix.shard }}/2
+          DRIVE_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
         run: pnpm drive:ci --shard "$DRIVE_SHARD"
       - name: Upload drive evidence
         if: always()
