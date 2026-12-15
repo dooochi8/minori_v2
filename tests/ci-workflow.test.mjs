@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
+import { runsDirectory } from "../scripts/verify-app.mjs";
+
 function jobBlocks(source) {
   const jobsSection = source.slice(source.indexOf("\njobs:\n"));
   return [...jobsSection.matchAll(/^ {2}([^\s:]+):\n((?: {4}.*\n|\n)+)/gmu)].map(([, name, body]) => ({ name, body }));
@@ -15,10 +17,10 @@ test("CI は PR の毎回の push と main への push で始まる", () => {
   assert.equal(triggers, "  pull_request:\n  push:\n    branches: [main]\n");
 });
 
-test("ジョブやステップを条件で省くのは、check が install の失敗後を止める条件と CI result の always だけ", () => {
+test("ジョブやステップを条件で省くのは、check が install の失敗後を止める条件と、drive の証跡の保存と CI result の always だけ", () => {
   const conditions = [...workflow.matchAll(/^ +(?:- )?if: (.+)$/gmu)].map(([, condition]) => condition);
   const afterInstall = "${{ !cancelled() && steps.install.outcome == 'success' }}";
-  assert.deepEqual(conditions, [...Array.from({ length: 6 }, () => afterInstall), "always()"]);
+  assert.deepEqual(conditions, [...Array.from({ length: 6 }, () => afterInstall), "always()", "always()"]);
 });
 
 test("同じ PR（または main）の古い実行を取り消す", () => {
@@ -47,7 +49,41 @@ test("CI uses read-only permissions and does not expose or upload secrets", () =
   assert.match(workflow, /^permissions:\n\s{2}contents: read$/mu);
   assert.doesNotMatch(workflow, /^\s+[a-z-]+: write\s*$/mu);
   assert.doesNotMatch(workflow, /\$\{\{\s*secrets\./u);
-  assert.doesNotMatch(workflow, /upload-artifact/u);
+  const uploads = jobBlocks(workflow).filter(({ body }) => /upload-artifact/u.test(body));
+  assert.deepEqual(uploads.map(({ name }) => name), ["drive"], "artifact を上げるのは drive の証跡だけ");
+});
+
+function stepBlock(job, name) {
+  const match = new RegExp(`^ {6}- name: ${name}\\n((?: {8}.*\\n)+)`, "mu").exec(job);
+  assert.ok(match, name);
+  const fields = {};
+  let section = null;
+  for (const line of match[1].split("\n").filter(Boolean)) {
+    const [, indent, key, value] = /^( +)([\w-]+):\s*(.*)$/u.exec(line);
+    if (indent.length === 8) {
+      section = value === "" ? key : null;
+      fields[key] = value === "" ? {} : value;
+    } else fields[section][key] = value;
+  }
+  return { index: match.index, fields };
+}
+
+test("drive は時間切れでも証跡の evidence だけを短い保存期間で artifact に残し、state やログは上げない", () => {
+  const drive = jobBlocks(workflow).find((job) => job.name === "drive").body;
+  const jobTimeout = Number(/^ {4}timeout-minutes: (\d+)\n/mu.exec(drive)[1]);
+  const scenarios = stepBlock(drive, "Drive scenarios");
+  const upload = stepBlock(drive, "Upload drive evidence");
+  assert.ok(Number(scenarios.fields["timeout-minutes"]) < jobTimeout, "drive が時間切れになっても upload の時間を残す");
+  assert.ok(scenarios.index < upload.index, "drive のあとに上げる");
+  assert.equal(upload.fields.if, "always()");
+  assert.match(upload.fields.uses, /^actions\/upload-artifact@[a-f0-9]{40} # v\d+\.\d+\.\d+$/u);
+  assert.deepEqual(upload.fields.with, {
+    name: "drive-evidence",
+    path: `${runsDirectory}/*/evidence/`,
+    "include-hidden-files": "true",
+    "if-no-files-found": "warn",
+    "retention-days": "14",
+  });
 });
 
 test("CI pins every third-party action to an immutable commit", () => {
