@@ -535,3 +535,34 @@ test("a ledger write failure rolls back reservation, receipt, and both balances"
     consumed_total: 0,
   });
 });
+
+test("保存状態の providerCost は配列でも読み出し、period・受領記録が配列なら壊れた状態として止める", async (t) => {
+  const { database, repository } = await createFixture(t);
+  const { reservationId } = reservation();
+  await repository.reserve({
+    reservation: reservation(),
+    userCreditLimit: 5,
+    providerCostJpyMicrosLimit: 1_000,
+  });
+  const { state_json: original } = await database
+    .prepare("SELECT state_json FROM quota_reservations WHERE id = ?1")
+    .bind(reservationId)
+    .first();
+  const replaceWithArray = (path) =>
+    database
+      .prepare("UPDATE quota_reservations SET state_json = json_set(?1, ?2, json('[]')) WHERE id = ?3")
+      .bind(original, path, reservationId)
+      .run();
+
+  await replaceWithArray("$.providerCost");
+  const persisted = await repository.getReservation(reservationId);
+  assert.deepEqual(persisted.providerCost, []);
+
+  for (const path of ["$.period", "$.processedSourceEvents[0]"]) {
+    await replaceWithArray(path);
+    await assert.rejects(
+      repository.getReservation(reservationId),
+      (error) => error instanceof UsageRepositoryError && error.code === "CORRUPT_STATE",
+    );
+  }
+});

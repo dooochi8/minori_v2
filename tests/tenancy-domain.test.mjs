@@ -531,3 +531,20 @@ test("missing role-change and membership-exit inputs fail closed", () => {
     reason: "invalid_input",
   });
 });
+
+test("配列の context・依頼・対象 Membership は invalid_input で拒否する", () => {
+  const invalidInput = { allowed: false, reason: "invalid_input" };
+  for (const key of ["identity", "session", "organization", "membership"]) {
+    assert.deepEqual(decision("use_ai", { context: context({ [key]: [] }) }), invalidInput);
+  }
+  assert.deepEqual(decision("use_ai", { context: [] }), invalidInput);
+  assert.deepEqual(decision("use_ai", { target: [] }), invalidInput);
+  assert.deepEqual(authorizeTenantAccess(context(), []), invalidInput);
+
+  assert.deepEqual(authorizeRoleChange([]), invalidInput);
+  assert.deepEqual(authorizeRoleChange(roleChange({ context: [] })), invalidInput);
+  assert.deepEqual(authorizeRoleChange(roleChange({ targetMembership: [] })), invalidInput);
+  assert.deepEqual(authorizeMembershipExit([]), invalidInput);
+  assert.deepEqual(authorizeMembershipExit(roleChange({ context: [] })), invalidInput);
+  assert.deepEqual(authorizeMembershipExit(roleChange({ targetMembership: [] })), invalidInput);
+});
