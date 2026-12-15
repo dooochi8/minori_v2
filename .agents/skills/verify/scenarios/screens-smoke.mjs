@@ -8,20 +8,18 @@ export function smokeTargets(map) {
   return map.screens.filter((screen) => !/[:*]/u.test(screen.path));
 }
 
-export default async function screensSmoke({ page, run, step, login, signedInHome, account, options, expect }) {
+export default async function screensSmoke({ page, run, step, login, signedInHome, account, options, expect, expectNoProblems }) {
   const map = JSON.parse(await readFile(path.join(process.cwd(), "docs/harness/feature-map.json"), "utf8"));
   const user = account(options.as);
   expect(user.verified, "seed-user --verified で作った利用者が必要");
   expect(await login(user) === 200, "ログインに失敗した");
   await signedInHome();
-  const mismatches = [];
   for (const screen of smokeTargets(map)) {
     await page.goto(screen.path);
     await page.waitForLoadState("networkidle");
     const title = await page.title();
-    if (screen.title && title !== screen.title) mismatches.push(`${screen.id}: title ${title} ≠ ${screen.title}`);
+    expectSoftly(title === screen.title, `機能マップと実画面のタイトルが違う: ${screen.id}: title ${title} ≠ ${screen.title}`);
     await step(`${screen.id} を直接開く`, { screen: screen.id });
   }
-  expect(mismatches.length === 0, `機能マップと実画面のタイトルが違う:\n${mismatches.join("\n")}`);
   expect(run.runId.length > 0, "run が必要");
 }

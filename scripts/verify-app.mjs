@@ -7,6 +7,7 @@ import net from "node:net";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { loadDevelopmentConfig, repositoryRoot, validateDevelopmentConfig } from "./cloudflare-dev.mjs";
+import { playScenario } from "./drive-checks.mjs";
 
 export { repositoryRoot };
 
@@ -624,13 +625,13 @@ async function runScenario(name, options) {
   page.on("console", (message) => { if (message.type() === "error") result.consoleErrors.push(message.text()); });
   page.on("response", (response) => { if (response.status() >= 500) result.serverErrors.push(`${response.status()} ${response.url()}`); });
 
-  const step = async (stepName, { screen = null, fullPage = true } = {}) => {
+  const capture = async (stepName, { screen = null, fullPage = true } = {}, checks) => {
     const index = String(result.steps.length + 1).padStart(2, "0");
     const screenshot = `${index}.png`;
     await page.screenshot({ path: path.join(directory, screenshot), fullPage });
     const aria = await page.locator("body").ariaSnapshot();
     await writeFile(path.join(directory, `${index}.aria.yml`), `${aria}\n`);
-    result.steps.push({ name: stepName, screen, url: evidenceUrl(page.url()), screenshot, aria: `${index}.aria.yml` });
+    result.steps.push({ name: stepName, screen, checks, url: evidenceUrl(page.url()), screenshot, aria: `${index}.aria.yml` });
   };
   const login = async (account) => {
     await page.goto("/login");
@@ -677,7 +678,10 @@ async function runScenario(name, options) {
     const joinGarden = (member, gardenOptions) => addGarden(run, member.email, gardenOptions);
     const addMember = (member, garden, role) => addMembership(run, member.email, { organizationId: garden.organizationId, name: garden.name, role });
     const grantOperator = (user) => executeD1(run, `INSERT INTO platform_operators (user_id, created_at_ms) SELECT id, ${Date.now()} FROM user WHERE email = ${sqlString(user.email)};`);
-    await scenario.default({ page, context, run, step, login, signedInHome, logout, registerVerified, account, outbox, seed, joinGarden, addMember, grantOperator, options, expect: assertion });
+    await playScenario(page, {
+      capture,
+      run: (checks) => scenario.default({ page, context, run, login, signedInHome, logout, registerVerified, account, outbox, seed, joinGarden, addMember, grantOperator, options, ...checks }),
+    });
   } catch (error) {
     result.status = "failed";
     result.error = error.stack ?? String(error);
@@ -959,10 +963,6 @@ async function report(options) {
   const base = typeof options.base === "string" ? options.base : "origin/main";
   const changedTests = await collectChangedTests(base);
   process.stdout.write(renderReport({ run, scenarios: await readScenarioResults(run), verify, verifyLog, changedTests, base }));
-}
-
-export function assertion(condition, message) {
-  if (!condition) throw new Error(message);
 }
 
 async function killGroup(pid) {

@@ -42,6 +42,8 @@ import {
   syntheticEntrySource,
   verifySteps,
   aiEnvVars,
+  createCheckLedger,
+  playScenario,
 } from "../scripts/verify-app.mjs";
 import { smokeTargets } from "../.agents/skills/verify/scenarios/screens-smoke.mjs";
 
@@ -621,4 +623,129 @@ test("--ai-env は呼び出し元のAI受付設定だけをAPIの vars へ渡し
   for (const environment of [{ AI_PUBLISHED_FEATURES: "mail" }, { AI_PUBLISHED_FEATURES: "", AI_FEATURE_CONFIG: config }]) {
     assert.throws(() => aiEnvVars(environment), /--ai-env/u);
   }
+});
+
+class FakeLocator {
+  async waitFor({ state = "visible" } = {}) {
+    if (state === "never") throw new Error("timeout");
+    return "waited";
+  }
+  async click() {
+    return "clicked";
+  }
+  async fill() {
+    return "filled";
+  }
+}
+
+function fakePage() {
+  return {
+    locator: () => new FakeLocator(),
+    async goto() {
+      return "navigated";
+    },
+    async waitForURL() {
+      return "url";
+    },
+    async waitForFunction() {
+      return "function";
+    },
+    async waitForResponse() {
+      return "response";
+    },
+  };
+}
+
+test("step の前に判定が1つもなければ、step 名つきで失敗にする", () => {
+  const ledger = createCheckLedger();
+  assert.throws(() => ledger.settle("home › 最初の画面"), /step「home › 最初の画面」の前に、この画面を確かめた判定が1つもない/u);
+  ledger.expect(true, "通る");
+  ledger.expect(true, "通る");
+  assert.equal(ledger.settle("2つ確かめた画面"), 2);
+  assert.throws(() => ledger.settle("続けて撮っただけの画面"), /続けて撮っただけの画面/u);
+});
+
+test("expect は数えたうえで、偽なら止める", () => {
+  const ledger = createCheckLedger();
+  assert.throws(() => ledger.expect(false, "401 のはず"), /^Error: 401 のはず$/u);
+  assert.equal(ledger.settle("失敗した判定も数える"), 1);
+});
+
+test("操作より前の判定は、操作の後の step の判定に数えない", async () => {
+  const page = fakePage();
+  await playScenario(page, async (ledger) => {
+    await page.locator("h1").waitFor();
+    await page.locator("button").click();
+    assert.throws(() => ledger.settle("押した後の画面"), /最後の操作（goto・click・fill など）の後に/u);
+    await page.goto("/settings");
+    await page.locator("input").fill("x");
+    ledger.expect(true, "入力の前の判定");
+    await page.locator("input").fill("y");
+    assert.throws(() => ledger.settle("入力し直した画面"), /入力し直した画面/u);
+    await page.locator("h1").waitFor();
+    assert.equal(ledger.settle("入力の後に確かめた画面"), 1);
+  });
+});
+
+test("locator.waitFor・page.waitForURL・page.waitForFunction を成功したときだけ判定として数える", async () => {
+  const page = fakePage();
+  await playScenario(page, async (ledger) => {
+    await page.waitForResponse();
+    assert.throws(() => ledger.settle("応答を待っただけ"), /応答を待っただけ/u);
+    assert.equal(await page.locator("missing").waitFor({ state: "never" }).then(() => true, () => false), false);
+    assert.throws(() => ledger.settle("待ちの失敗を握りつぶした画面"), /待ちの失敗を握りつぶした画面/u);
+    assert.equal(await page.locator("h1").waitFor(), "waited");
+    assert.equal(await page.waitForURL(), "url");
+    assert.equal(await page.waitForFunction(), "function");
+    assert.equal(ledger.settle("見出しと URL を確かめた画面"), 3);
+  });
+});
+
+test("シナリオが終わると、成功でも失敗でも数えるための差し替えを元に戻す", async () => {
+  const page = fakePage();
+  const originals = { waitFor: FakeLocator.prototype.waitFor, click: FakeLocator.prototype.click, goto: page.goto, waitForURL: page.waitForURL };
+  const assertRestored = () => {
+    assert.equal(FakeLocator.prototype.waitFor, originals.waitFor);
+    assert.equal(FakeLocator.prototype.click, originals.click);
+    assert.equal(page.goto, originals.goto);
+    assert.equal(page.waitForURL, originals.waitForURL);
+  };
+  await playScenario(page, async () => {
+    assert.notEqual(FakeLocator.prototype.waitFor, originals.waitFor);
+  });
+  assertRestored();
+  await assert.rejects(playScenario(page, async () => {
+    throw new Error("シナリオの失敗");
+  }), /^Error: シナリオの失敗$/u);
+  assertRestored();
+});
+
+test("expectSoftly は判定として数え、偽でもその場では止めず、シナリオの最後にまとめて失敗にする", async () => {
+  const page = fakePage();
+  await assert.rejects(playScenario(page, async (ledger) => {
+    ledger.expectSoftly(false, "幅 320 の見出しが孤立している");
+    ledger.expectSoftly(true, "幅 1280 は問題ない");
+    assert.equal(ledger.settle("2幅を測った画面"), 2);
+    ledger.expectSoftly(false, "iPhone の重なり 1 件");
+    assert.equal(ledger.settle("端末の画面"), 1);
+  }), (error) => {
+    assert.equal(error.message, "あとでまとめて確かめた判定のうち 2 件が成り立たなかった:\n幅 320 の見出しが孤立している\niPhone の重なり 1 件");
+    return true;
+  });
+  await playScenario(page, async (ledger) => {
+    ledger.expectSoftly(true, "問題ない");
+  });
+});
+
+test("途中で止まったシナリオも、それまでの expectSoftly の失敗を失わずに出す", async () => {
+  await assert.rejects(playScenario(fakePage(), async (ledger) => {
+    ledger.expectSoftly(false, "幅 320 の重なり 1 件");
+    ledger.settle("撮った画面");
+    ledger.settle("判定のない画面");
+  }), (error) => {
+    assert.match(error.message, /^step「判定のない画面」の前に/u);
+    assert.match(error.message, /\n\nあとでまとめて確かめた判定のうち 1 件が成り立たなかった:\n幅 320 の重なり 1 件$/u);
+    assert.match(error.cause.message, /^step「判定のない画面」の前に/u);
+    return true;
+  });
 });

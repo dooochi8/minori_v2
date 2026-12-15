@@ -68,7 +68,7 @@ async function measure(page, label) {
   return problems;
 }
 
-export default async function headingLineBreak({ page, step, login, signedInHome, account, options, expect }) {
+export default async function headingLineBreak({ page, step, login, signedInHome, account, options, expect, expectNoProblems }) {
   const map = JSON.parse(await readFile(path.join(process.cwd(), "docs/harness/feature-map.json"), "utf8"));
   const user = account(options.as);
   expect(user.verified && user.garden, "seed-user --verified --garden <園名> で作った利用者が必要");
@@ -76,17 +76,19 @@ export default async function headingLineBreak({ page, step, login, signedInHome
     ...smokeTargets(map).map((screen) => screen.path).filter((target) => !SIGNED_OUT_PATHS.includes(target)),
     ...SIGNED_IN_EXTRA_PATHS,
   ];
-  const problems = [];
+  const measureSoftly = async (target, width) => {
+    await page.getByRole("heading", { level: 1 }).first().waitFor();
+    const found = await measure(page, `${width}px ${target}`);
+    expectSoftly(found.length === 0, found.map((problem) => `見出しの折り返し: ${problem}`).join("\n"));
+  };
 
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: 900 });
     for (const target of SIGNED_OUT_PATHS) {
       await page.goto(target);
-      if (SCREENSHOT_PATHS.has(target)) {
-        await page.waitForLoadState("networkidle");
-        await step(`${target} の見出しを ${width}px で開く`, { screen: target.slice(1), fullPage: false });
-      }
-      problems.push(...await measure(page, `${width}px ${target}`));
+      if (SCREENSHOT_PATHS.has(target)) await page.waitForLoadState("networkidle");
+      await measureSoftly(target, width);
+      if (SCREENSHOT_PATHS.has(target)) await step(`${target} の見出しを ${width}px で開く`, { screen: target.slice(1), fullPage: false });
     }
   }
 
@@ -98,13 +100,9 @@ export default async function headingLineBreak({ page, step, login, signedInHome
     await page.setViewportSize({ width, height: 900 });
     for (const target of signedInPaths) {
       await page.goto(target);
-      if (target === "/") {
-        await page.waitForLoadState("networkidle");
-        await step(`home の見出しを ${width}px で開く`, { screen: "home", fullPage: false });
-      }
-      problems.push(...await measure(page, `${width}px ${target}`));
+      if (target === "/") await page.waitForLoadState("networkidle");
+      await measureSoftly(target, width);
+      if (target === "/") await step(`home の見出しを ${width}px で開く`, { screen: "home", fullPage: false });
     }
   }
-
-  expect(problems.length === 0, `見出しの折り返しで孤立した文字や禁則がある:\n${problems.join("\n")}`);
 }
