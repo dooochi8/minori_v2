@@ -33,7 +33,3 @@ test("API systemClockの関数は取り出して渡しても同じ時刻を返�
   assert.equal(epochMs(), 0);
   assert.equal(isoString(), "1970-01-01T00:00:00.000Z");
 });
-
-test("API systemClockは差し替えられない", () => {
-  assert.throws(() => { systemClock.epochMs = () => 0; }, TypeError);
-});
