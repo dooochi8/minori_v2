@@ -264,3 +264,24 @@ test("同意の一覧・記録・撤回はcontent-lengthが上限を1バイト�
   await assert.rejects(() => withdrawConsentRecord("consent-1", async () => respond(200, CONSENT_RECORD_RESPONSE_MAX_BYTES)));
   assertCancelledUnread(bodies);
 });
+
+test("Session確認はcontent-lengthのない本文でも上限を超えた時点で取り消し、上限内の最大の応答は認証済みにする", async () => {
+  let cancels = 0;
+  const oversized = await restoreSession(async () => new Response(new ReadableStream({
+    pull(controller) {
+      controller.enqueue(new Uint8Array(SESSION_RESPONSE_MAX_BYTES + 1));
+    },
+    cancel() {
+      cancels += 1;
+    },
+  }, { highWaterMark: 0 }), { status: 200 }));
+  assert.equal(oversized.kind, "error");
+  assert.equal(cancels, 1);
+
+  const session = {
+    status: "authenticated",
+    user: { id: "u".repeat(64), name: "あ".repeat(80), email: `${"a".repeat(242)}@example.test` },
+  };
+  const largest = await restoreSession(async () => Response.json(session));
+  assert.equal(largest.kind, "authenticated");
+});

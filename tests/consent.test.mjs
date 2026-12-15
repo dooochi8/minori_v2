@@ -12,6 +12,7 @@ import { restoreSession } from "../apps/client/dist/types/app/app-shell-model.js
 import {
   agreeToCurrentDocuments,
   currentConsentRows,
+  fetchConsents,
   withdrawConsentRecord,
 } from "../apps/client/dist/types/app/consent/model.js";
 
@@ -135,4 +136,16 @@ test("設定画面は文書ごとに現在有効な同意だけを示す", () =>
     ["privacy", null],
   ]);
   assert.deepEqual([CONSENT_DOCUMENTS.terms.path, CONSENT_DOCUMENTS.privacy.path], ["/legal/terms", "/legal/privacy"]);
+});
+
+test("同意の一覧は撤回と再同意を500回くり返した1,000件まで上限内で読める", async () => {
+  const consents = Array.from({ length: 1_000 }, (_, index) => record({
+    id: crypto.randomUUID(),
+    actor_user_id: "u".repeat(64),
+    resource_scope: index % 2 === 0 ? "terms" : "privacy",
+    withdrawn_at: "2026-12-02T00:00:00.000Z",
+  }));
+  const result = await fetchConsents(new AbortController().signal, async () => Response.json({ consents }));
+  assert.equal(result.kind, "ready");
+  assert.equal(result.consents.length, 1_000);
 });

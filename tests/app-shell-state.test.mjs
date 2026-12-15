@@ -347,7 +347,7 @@ test("AI Appの入口はカタログのhrefだけで、未接続の機能はhref
 });
 
 const appShellModel = await readFile(
-  new URL("../apps/client/dist/types/app/app-shell-model.js", import.meta.url),
+  new URL("../apps/client/app/app-shell-model.ts", import.meta.url),
   "utf8",
 );
 const homeRoute = await readFile(

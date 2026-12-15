@@ -27,6 +27,12 @@ const REGISTRATION_RESPONSE_LIMITS = {
   missingBodyError: "REGISTRATION_RESPONSE_MISSING",
 };
 
+const VERIFICATION_EMAIL_RESPONSE_LIMITS = {
+  maxBytes: 4 * 1024,
+  tooLargeError: "VERIFICATION_EMAIL_RESPONSE_TOO_LARGE",
+  missingBodyError: "VERIFICATION_EMAIL_RESPONSE_MISSING",
+};
+
 type SubmissionState =
   | { kind: "idle" }
   | { kind: "submitting" }
@@ -116,7 +122,7 @@ function RegistrationForm() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ email: current.email, returnTo: "/" }),
       });
-      const body = await readBoundedJson(response, REGISTRATION_RESPONSE_LIMITS);
+      const body = await readBoundedJson(response, VERIFICATION_EMAIL_RESPONSE_LIMITS);
       if (!response.ok) {
         setSubmission({
           ...current,
