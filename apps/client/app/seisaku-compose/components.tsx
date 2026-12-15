@@ -8,6 +8,7 @@ import { useLocation } from "react-router";
 
 import { TEXT_FIELD_LABELS, TEXT_SINGLE_LINE_INPUT_FIELDS, parseSeisakuInput, seisakuInputToWire, SEISAKU_OUTPUT_FIELDS, type SeisakuOutputField } from "@minori/contracts";
 
+import { ComposeLeaveDialog } from "../compose-leave-guard";
 import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
 import { createSeisakuCopyController } from "./model";
@@ -15,7 +16,7 @@ import { useTextGeneration, type TextRunReceipt, type TextSubmissionResult } fro
 import { PersistentTextEditor, useTextEditorTarget, type TextEditorState, type TextEditorTarget } from "../shared-form/persistent-editor";
 import { useGeneratedMaterials } from "../shared-form/generated-materials";
 import { createSeisakuEditor, editSeisakuField, seisakuDraftError, seisakuAccessDenied, seisakuAccessDeniedReason, seisakuAwaitsPlannedPush, seisakuRunView, reconcileSeisakuHandoff, reduceSeisakuHandoff, seisakuHandoffSeed, seisakuPlannedRunPush, type SeisakuHandoff, type SeisakuHandoffEvent } from "./generation-model";
-import { SeisakuLeaveDialog, SeisakuRecoveryDialog, useSeisakuNavigationGuard } from "./navigation-guard";
+import { SeisakuRecoveryDialog, seisakuLeaveDialogCopy, useSeisakuNavigationGuard } from "./navigation-guard";
 import { createSeisakuCheckState, reduceSeisakuCheck } from "./phases";
 
 
@@ -495,7 +496,7 @@ export function SeisakuComposeForm({
       </form>
       {discardRecoveryOpen && generation.unknownRecovery === "discard" ? <SeisakuRecoveryDialog onStay={() => setDiscardRecoveryOpen(false)} onDiscard={discardUnknown} locked={editorOperating} error={submissionError} /> : null}
       {navigation.pending !== null ? (
-        <SeisakuLeaveDialog destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} locked={editorOperating} />
+        <ComposeLeaveDialog {...seisakuLeaveDialogCopy} destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} locked={editorOperating} />
       ) : null}
     </>
   );

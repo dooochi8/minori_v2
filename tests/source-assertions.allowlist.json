@@ -19,7 +19,7 @@
     "tests/plain-garden-choice.test.mjs": 1,
     "tests/route-fallback.test.mjs": 1,
     "tests/safe-area.test.mjs": 2,
-    "tests/seisaku-compose-ui.test.mjs": 49,
+    "tests/seisaku-compose-ui.test.mjs": 47,
     "tests/shared-artifacts.test.mjs": 8,
     "tests/shared-form.test.mjs": 17,
     "tests/text-result-view.test.mjs": 9,

@@ -107,6 +107,9 @@
 | 2026-12-15 | HIRANO-706 | ignored-files-counted | 一覧を作る処理が作業ツリーを全部読み、.DS_Store など git が無視するファイルまで数えたため、案内どおり作り直すと CI で落ちる形だった（thermos のレビュー） | 記録 |
 | 2026-12-15 | HIRANO-706 | version-pinned-check | 検査の対象を v0.7 に固定し、次の版を切ると現行の基準点が黙って検査から外れる形だった。v0.6 の一致の主張も検査していなかった（thermos のレビュー） | 記録 |
 | 2026-12-15 | HIRANO-706 | layered-diagnostics | 対処が「作り直す」の1つなのに、行の形・重複・CRLF・並びを別々の分岐で診断し、同じ壊れ方を二重に報告する余地を作った（thermos のレビュー） | 一回限り |
+| 2026-12-15 | #398 | stale-intent-flag | 離脱確認の共通 hook で、園切替の後の移動を止めない目印を立てたまま戻さず、切替が反映されないと以後の離脱確認が出なくなった（thermos の2本と Opus のレビュー） | ルール化待ち HIRANO-708 |
+| 2026-12-15 | #398 | untested-branch | 共通 hook に足した既定値（canLeave・onDiscard）と目印を使う illust・nurie の形と、園切替が反映されない経路の試験がなかった（thermos と Opus のレビュー） | 文章のみ: どの分岐が共通化で隠れるかは差分ごとの判断が要り機械化できない。5画面の hook の試験と変異の確認を足した |
+| 2026-12-15 | #398 | ambiguous-predicate-names | hook の引数 isLocked と canLeave が互いの否定に読め、seisaku は同じ値を否定して2回渡していた（thermos の保守性担当と Opus） | 一回限り |
 
 ## 集計できていない範囲
 
