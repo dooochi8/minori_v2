@@ -5,30 +5,73 @@ import test from "node:test";
 register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
 const { ComposeLeaveDialog } = await import("../apps/client/dist/types/app/compose-leave-guard.js");
 const { imageLeaveDialogCopy } = await import("../apps/client/dist/types/app/image-generation/copy.js");
+const { gekiLeaveDialogCopy } = await import("../apps/client/dist/types/app/geki-compose/navigation-guard.js");
+const { seisakuLeaveDialogCopy } = await import("../apps/client/dist/types/app/seisaku-compose/navigation-guard.js");
+const { yourokuLeaveDialogCopy } = await import("../apps/client/dist/types/app/youroku-compose/navigation-guard.js");
 
 const clientRequire = createRequire(new URL("../apps/client/package.json", import.meta.url));
 const { createElement } = clientRequire("react");
 const { renderToStaticMarkup } = clientRequire("react-dom/server");
 
-const render = (copy, destination) => renderToStaticMarkup(createElement(ComposeLeaveDialog, {
-  ...copy, destination, onStay: () => undefined, onLeave: () => undefined,
+const UNSAVED_IMAGE_INPUT = "自動保存はされません。";
+const EDITOR_LEAD = "この編集画面から移動すると";
+
+const dialogs = [
+  { name: "イラスト", copy: imageLeaveDialogCopy.illust, prefix: "illust", lead: EDITOR_LEAD, discarded: "入力した内容と画風", after: UNSAVED_IMAGE_INPUT, lockedNotice: null },
+  { name: "ぬりえ", copy: imageLeaveDialogCopy.nurie, prefix: "nurie", lead: EDITOR_LEAD, discarded: "入力したテーマと対象年齢", after: UNSAVED_IMAGE_INPUT, lockedNotice: null },
+  {
+    name: "劇脚本",
+    copy: gekiLeaveDialogCopy,
+    prefix: "geki",
+    lead: "この画面から移動すると",
+    discarded: "入力した条件と台本の編集",
+    after: "劇脚本の下書きはまだ保存されません。必要な内容はコピーしてから移動してください。",
+    lockedNotice: null,
+  },
+  {
+    name: "製作レシピ",
+    copy: seisakuLeaveDialogCopy,
+    prefix: "seisaku",
+    lead: EDITOR_LEAD,
+    discarded: "入力した素材・年齢・季節と未保存の編集",
+    after: "生成後の下書きは、保存済みと表示された内容まで残ります。必要な変更が保存されたことを確認してください。",
+    lockedNotice: "保存・復元などの操作が終わってから移動できます。",
+  },
+  {
+    name: "指導要録",
+    copy: yourokuLeaveDialogCopy,
+    prefix: "youroku",
+    lead: EDITOR_LEAD,
+    discarded: "入力した学年・今年のエピソード・前年度記録と、保存前の編集",
+    after: "生成後の保存済み下書きは実行結果から開き直せます。保存が終わっているか確認してください。",
+    lockedNotice: "保存などの操作が終わるまで移動をお待ちください。",
+  },
+];
+
+const render = ({ copy, lockedNotice }, destination, locked) => renderToStaticMarkup(createElement(ComposeLeaveDialog, {
+  ...copy, ...(lockedNotice === null ? {} : { locked }), destination, onStay: () => undefined, onLeave: () => undefined,
 }));
 
-const expectedDialog = (prefix, discarded, lead, discardLabel) =>
+const expectedDialog = ({ prefix, discarded, after }, lead, discardLabel, lockedNotice) =>
   `<dialog class="${prefix}-leave-dialog" aria-labelledby="${prefix}-leave-title" aria-describedby="${prefix}-leave-description">`
   + `<h2 id="${prefix}-leave-title">入力内容を破棄しますか？</h2>`
-  + `<p id="${prefix}-leave-description">${lead}、${discarded}が失われます。自動保存はされません。</p>`
+  + `<p id="${prefix}-leave-description">${lead}、${discarded}が失われます。${after}</p>`
+  + (lockedNotice === null ? "" : `<p role="status">${lockedNotice}</p>`)
   + `<div class="${prefix}-leave-dialog__actions">`
   + `<button class="${prefix}-leave-dialog__stay" type="button">編集を続ける</button>`
-  + `<button class="${prefix}-leave-dialog__discard" type="button">${discardLabel}</button>`
+  + `<button class="${prefix}-leave-dialog__discard" type="button"${lockedNotice === null ? "" : " disabled=\"\""}>${discardLabel}</button>`
   + "</div></dialog>";
 
-for (const [name, copy, prefix, discarded] of [
-  ["イラスト", imageLeaveDialogCopy.illust, "illust", "入力した内容と画風"],
-  ["ぬりえ", imageLeaveDialogCopy.nurie, "nurie", "入力したテーマと対象年齢"],
-]) {
-  test(`${name}の離脱確認は、画面の移動と園の切替で、従来どおりのクラス・id・文言を出す`, () => {
-    assert.equal(render(copy, "navigation"), expectedDialog(prefix, discarded, "この編集画面から移動すると", "破棄して移動"));
-    assert.equal(render(copy, "garden"), expectedDialog(prefix, discarded, "園を切り替えると", "破棄して園を切り替える"));
+for (const dialog of dialogs) {
+  test(`${dialog.name}の離脱確認は、画面の移動と園の切替で、従来どおりのクラス・id・文言を出す`, () => {
+    assert.equal(render(dialog, "navigation", false), expectedDialog(dialog, dialog.lead, "破棄して移動", null));
+    assert.equal(render(dialog, "garden", false), expectedDialog(dialog, "園を切り替えると", "破棄して園を切り替える", null));
   });
+
+  if (dialog.lockedNotice !== null) {
+    test(`${dialog.name}の離脱確認は、操作中だけ待つよう知らせて破棄のボタンを押せなくする`, () => {
+      assert.equal(render(dialog, "navigation", true), expectedDialog(dialog, dialog.lead, "破棄して移動", dialog.lockedNotice));
+      assert.equal(render(dialog, "garden", true), expectedDialog(dialog, "園を切り替えると", "破棄して園を切り替える", dialog.lockedNotice));
+    });
+  }
 }

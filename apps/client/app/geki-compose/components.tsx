@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { GEKI_GRADES, GEKI_SCRIPT_LENGTHS, GEKI_SECTION_LABELS, gekiInputToWire, gekiScriptText, gekiSectionText } from "@minori/contracts";
 
+import { ComposeLeaveDialog } from "../compose-leave-guard";
 import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
 import { useIsMounted } from "../platform/use-is-mounted.js";
@@ -9,7 +10,7 @@ import { useUnmount } from "../platform/use-unmount.js";
 import { textRunAccessDenied, useGekiGeneration, type TextRunReceipt, type TextSubmissionResult } from "../text-generation/hooks";
 import { textRunAcceptedPush, type TextRunLocation } from "../text-generation/navigation";
 import { gekiEditorFor, gekiHasUnsavedWork, gekiRunView } from "./model";
-import { GekiLeaveDialog, useGekiNavigationGuard } from "./navigation-guard";
+import { gekiLeaveDialogCopy, useGekiNavigationGuard } from "./navigation-guard";
 import { checkGekiInput, createGekiCheckState, createGekiInputDraft, reduceGekiCheck, type GekiCheckAction, type GekiCheckState, type GekiInputDraft } from "./phases";
 import { GekiRecoveryDialog } from "./recovery-dialog";
 import { editGeki, gekiScriptFromDraft, gekiScriptNotices, type GekiEdit, type GekiEditor } from "./script";
@@ -318,7 +319,7 @@ export function GekiComposeForm({
         </section>
       </form>
       {discardRecoveryOpen && generation.unknownRecovery === "discard" ? <GekiRecoveryDialog onStay={() => setDiscardRecoveryOpen(false)} onDiscard={discardUnknown} error={submissionError} /> : null}
-      {navigation.pending !== null ? <GekiLeaveDialog destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} /> : null}
+      {navigation.pending !== null ? <ComposeLeaveDialog {...gekiLeaveDialogCopy} destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} /> : null}
     </>
   );
 }
