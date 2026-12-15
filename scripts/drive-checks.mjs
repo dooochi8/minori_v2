@@ -1,7 +1,7 @@
 const PAGE_CHECKS = Object.freeze(["waitForURL", "waitForFunction"]);
 const LOCATOR_CHECKS = Object.freeze(["waitFor", "waitForFunction"]);
 const PAGE_ACTIONS = Object.freeze(["goto", "reload", "goBack", "goForward", "setViewportSize", "setContent", "emulateMedia", "click", "dblclick", "tap", "hover", "dragAndDrop", "focus", "fill", "type", "press", "check", "uncheck", "setChecked", "selectOption", "setInputFiles", "dispatchEvent"]);
-const LOCATOR_ACTIONS = Object.freeze(["click", "dblclick", "tap", "hover", "dragTo", "drop", "focus", "blur", "fill", "type", "pressSequentially", "press", "check", "uncheck", "setChecked", "selectOption", "selectText", "setInputFiles", "clear", "dispatchEvent", "scrollIntoViewIfNeeded"]);
+const LOCATOR_ACTIONS = Object.freeze(["click", "dblclick", "tap", "hover", "dragTo", "drop", "focus", "blur", "fill", "type", "pressSequentially", "press", "check", "uncheck", "setChecked", "selectOption", "selectText", "setInputFiles", "clear", "dispatchEvent"]);
 const KEYBOARD_ACTIONS = Object.freeze(["down", "up", "press", "type", "insertText"]);
 const MOUSE_ACTIONS = Object.freeze(["click", "dblclick", "down", "up", "move", "wheel"]);
 const TOUCHSCREEN_ACTIONS = Object.freeze(["tap"]);

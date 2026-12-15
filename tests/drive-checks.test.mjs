@@ -5,7 +5,7 @@ import { COUNTED_ACTIONS, COUNTED_CHECKS, playScenario } from "../scripts/drive-
 
 const EXPECTED_ACTIONS = {
   page: ["goto", "reload", "goBack", "goForward", "setViewportSize", "setContent", "emulateMedia", "click", "dblclick", "tap", "hover", "dragAndDrop", "focus", "fill", "type", "press", "check", "uncheck", "setChecked", "selectOption", "setInputFiles", "dispatchEvent"],
-  locator: ["click", "dblclick", "tap", "hover", "dragTo", "drop", "focus", "blur", "fill", "type", "pressSequentially", "press", "check", "uncheck", "setChecked", "selectOption", "selectText", "setInputFiles", "clear", "dispatchEvent", "scrollIntoViewIfNeeded"],
+  locator: ["click", "dblclick", "tap", "hover", "dragTo", "drop", "focus", "blur", "fill", "type", "pressSequentially", "press", "check", "uncheck", "setChecked", "selectOption", "selectText", "setInputFiles", "clear", "dispatchEvent"],
   keyboard: ["down", "up", "press", "type", "insertText"],
   mouse: ["click", "dblclick", "down", "up", "move", "wheel"],
   touchscreen: ["tap"],
@@ -26,7 +26,7 @@ class FakeLocator {
     return this.owner;
   }
 }
-for (const name of [...EXPECTED_ACTIONS.locator, ...EXPECTED_CHECKS.locator]) FakeLocator.prototype[name] = echo(name);
+for (const name of [...EXPECTED_ACTIONS.locator, ...EXPECTED_CHECKS.locator, "scrollIntoViewIfNeeded"]) FakeLocator.prototype[name] = echo(name);
 FakeLocator.prototype.waitFor = async function waitFor({ state = "visible", until = null } = {}) {
   if (state === "never") throw new Error(`timeout ${this.label}`);
   await until;
@@ -129,6 +129,20 @@ for (const [target, names] of Object.entries(EXPECTED_ACTIONS)) {
     });
   }
 }
+
+test("撮る位置を合わせる scrollIntoViewIfNeeded は操作に数えず、その前の判定を残す", async () => {
+  const page = fakePage();
+  const { steps, capture } = recorder();
+  await playScenario(page, {
+    capture,
+    run: async ({ step, expect }) => {
+      expect(true, "確かめた");
+      await page.locator("section").scrollIntoViewIfNeeded();
+      await step("位置を合わせて撮った画面", {});
+    },
+  });
+  assert.deepEqual(steps.map((step) => step.checks), [1]);
+});
 
 test("差し替えた操作と待ちも、元の this と引数で呼び、戻り値をそのまま返す", async () => {
   const page = fakePage("/settings");
