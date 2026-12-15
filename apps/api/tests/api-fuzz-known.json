@@ -1,0 +1,5 @@
+[
+  { "failure": "api GET /api/v1/organizations/{organizationId}/ai-runs;error-shape", "issue": "HIRANO-722" },
+  { "failure": "api readBoundedBody;uncaught", "issue": "HIRANO-721" },
+  { "failure": "api readBoundedJson;uncaught", "issue": "HIRANO-721" }
+]
