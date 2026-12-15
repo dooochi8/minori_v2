@@ -71,6 +71,8 @@
 | 2026-12-14 | #383 | overstated-rule-state | 台帳の行に文言があるかを見るだけの検査を「ルール化」とし、空振りの試験そのものを防いでいないのに状態を書き換えた（thermos と Opus のレビュー） | 記録 |
 | 2026-12-14 | #383 | order-dependent-check | 記載必須を最初のルール化の行より後の位置で決めたため、同じ日付の行をその上に差し込むとすり抜けた（Opus のレビュー） | 記録 |
 | 2026-12-14 | #383 | unvalidated-config-shape | harness.config.json の mistakeKeyAliases の形を確かめず、配列や数値でも分かりにくいエラーになった（thermos のレビュー） | 記録 |
+| 2026-12-15 | #384 | ratchet-dodge | 試験の import を一括置換したとき文字列検査の readFile の読み先まで dist に変わり、source-assertions の検出から外れたのを件数減とみなして allowlist を下げた（thermos と Opus のレビュー） | 記録 |
+| 2026-12-15 | #384 | guessed-size-limit | 同意一覧の上限を応答の実際の大きさを測らずに決め、1,000 件で超える値にしていた（thermos と Opus のレビュー） | 記録 |
 
 ## 集計できていない範囲
 
