@@ -1,7 +1,7 @@
 {
   "files": {
     "tests/ai-results-ui.test.mjs": 30,
-    "tests/app-shell-state.test.mjs": 3,
+    "tests/app-shell-state.test.mjs": 2,
     "tests/app-shell-ui.test.mjs": 60,
     "tests/bounded-json.test.mjs": 1,
     "tests/enlarged-text-layout.test.mjs": 5,

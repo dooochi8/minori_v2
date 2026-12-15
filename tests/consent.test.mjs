@@ -8,12 +8,12 @@ import {
   validateRegistrationInput,
   validateTermsPrivacyConsentInput,
 } from "../packages/contracts/dist/index.js";
-import { restoreSession } from "../apps/client/app/app-shell-model.ts";
+import { restoreSession } from "../apps/client/dist/types/app/app-shell-model.js";
 import {
   agreeToCurrentDocuments,
   currentConsentRows,
   withdrawConsentRecord,
-} from "../apps/client/app/consent/model.ts";
+} from "../apps/client/dist/types/app/consent/model.js";
 
 const credentials = { name: "みのり先生", email: "teacher@example.test", password: "safe-test-password-563" };
 

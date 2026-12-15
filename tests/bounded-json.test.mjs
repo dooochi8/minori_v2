@@ -5,6 +5,14 @@ import test from "node:test";
 
 import { USAGE_RESPONSE_MAX_BYTES } from "../packages/contracts/dist/usage.js";
 import { readBoundedJson } from "../apps/client/app/bounded-json.ts";
+import { restoreSession, SESSION_RESPONSE_MAX_BYTES } from "../apps/client/dist/types/app/app-shell-model.js";
+import {
+  agreeToCurrentDocuments,
+  CONSENT_LIST_RESPONSE_MAX_BYTES,
+  CONSENT_RECORD_RESPONSE_MAX_BYTES,
+  fetchConsents,
+  withdrawConsentRecord,
+} from "../apps/client/dist/types/app/consent/model.js";
 import { createPngUpload, UPLOAD_RESPONSE_MAX_BYTES } from "../apps/client/dist/types/app/file-upload/model.js";
 import { ACCEPT_RESPONSE_MAX_BYTES, acceptInvitation } from "../apps/client/dist/types/app/invitations/accept.js";
 import { fetchManagement, MANAGEMENT_RESPONSE_MAX_BYTES } from "../apps/client/dist/types/app/invitations/model.js";
@@ -233,5 +241,26 @@ test("画像送信の初期化はcontent-lengthが上限を1バイト超えた�
       : respond(201, UPLOAD_RESPONSE_MAX_BYTES),
   });
   assert.deepEqual(await upload.run(new AbortController().signal), { kind: "failed" });
+  assertCancelledUnread(bodies);
+});
+
+test("Session確認はcontent-lengthが上限を1バイト超えたら本文を読まずに取り消し、失敗にする", async () => {
+  const { bodies, respond } = declaredOversizedBodies();
+  for (const status of [200, 403]) {
+    const state = await restoreSession(async () => respond(status, SESSION_RESPONSE_MAX_BYTES));
+    assert.equal(state.kind, "error");
+  }
+  assertCancelledUnread(bodies);
+});
+
+test("同意の一覧・記録・撤回はcontent-lengthが上限を1バイト超えたら本文を読まずに取り消す", async () => {
+  const { bodies, respond } = declaredOversizedBodies();
+  await assert.rejects(() => fetchConsents(
+    new AbortController().signal,
+    async () => respond(200, CONSENT_LIST_RESPONSE_MAX_BYTES),
+  ));
+  await assert.rejects(() => agreeToCurrentDocuments(async () => respond(201, CONSENT_RECORD_RESPONSE_MAX_BYTES)));
+  assert.equal(await agreeToCurrentDocuments(async () => respond(409, CONSENT_RECORD_RESPONSE_MAX_BYTES)), "failed");
+  await assert.rejects(() => withdrawConsentRecord("consent-1", async () => respond(200, CONSENT_RECORD_RESPONSE_MAX_BYTES)));
   assertCancelledUnread(bodies);
 });

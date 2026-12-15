@@ -9,6 +9,7 @@ import {
   type ConsentDocument,
   type ConsentRecord,
 } from "@minori/contracts";
+import { readBoundedJson } from "../bounded-json.js";
 
 export type ConsentRequest = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
@@ -31,6 +32,21 @@ export const CONSENT_WITHDRAWN_MESSAGE =
 
 export const CONSENT_LABEL = "利用規約とプライバシーポリシーに同意します";
 
+export const CONSENT_LIST_RESPONSE_MAX_BYTES = 256 * 1024;
+export const CONSENT_RECORD_RESPONSE_MAX_BYTES = 4 * 1024;
+
+const LIST_LIMITS = {
+  maxBytes: CONSENT_LIST_RESPONSE_MAX_BYTES,
+  tooLargeError: "CONSENT_LIST_RESPONSE_TOO_LARGE",
+  missingBodyError: "CONSENT_LIST_RESPONSE_MISSING",
+};
+
+const RECORD_LIMITS = {
+  maxBytes: CONSENT_RECORD_RESPONSE_MAX_BYTES,
+  tooLargeError: "CONSENT_RESPONSE_TOO_LARGE",
+  missingBodyError: "CONSENT_RESPONSE_MISSING",
+};
+
 function mutationInit(body: string): RequestInit {
   return {
     method: "POST",
@@ -43,7 +59,7 @@ function mutationInit(body: string): RequestInit {
 
 async function isStaleVersionRejection(response: Response): Promise<boolean> {
   if (response.status !== 409) return false;
-  const body: unknown = await response.json().catch(() => null);
+  const body: unknown = await readBoundedJson(response, RECORD_LIMITS).catch(() => null);
   return isPublicApiError(body) && body.code === "CONSENT_VERSION_OUTDATED";
 }
 
@@ -59,7 +75,7 @@ export async function fetchConsents(
   });
   if (response.status === 401) return { kind: "signed_out" };
   if (!response.ok) return { kind: "unavailable" };
-  const body: unknown = await response.json();
+  const body = await readBoundedJson(response, LIST_LIMITS);
   return isConsentListResponse(body) ? { kind: "ready", consents: body.consents } : { kind: "unavailable" };
 }
 
@@ -77,7 +93,7 @@ export async function agreeToCurrentDocuments(
     );
     if (response.status === 401) return "signed_out";
     if (await isStaleVersionRejection(response)) return "stale";
-    if (response.status !== 201 || !isConsentRecord(await response.json())) return "failed";
+    if (response.status !== 201 || !isConsentRecord(await readBoundedJson(response, RECORD_LIMITS))) return "failed";
   }
   return "recorded";
 }
@@ -92,7 +108,7 @@ export async function withdrawConsentRecord(
   );
   if (response.status === 401) return "signed_out";
   if (!response.ok) return "failed";
-  const body: unknown = await response.json();
+  const body = await readBoundedJson(response, RECORD_LIMITS);
   return isConsentRecord(body) && body.withdrawn_at !== null ? "withdrawn" : "failed";
 }
 

@@ -19,7 +19,7 @@ import {
   shouldApplySessionActivityResult,
   themeBeforeScriptsSource,
   writeThemePreference,
-} from "../apps/client/app/app-shell-model.ts";
+} from "../apps/client/dist/types/app/app-shell-model.js";
 
 const realSchedule = (delayMs, task) => {
   const id = setTimeout(task, delayMs);
@@ -76,6 +76,24 @@ test("Session復元は認証済み、未認証、応答失敗、通信失敗を�
       message: "ログイン状態を確認できませんでした。接続を確認して再度お試しください。",
     },
   );
+});
+
+test("Session確認は401と503の応答本文を読まずに閉じる", async () => {
+  for (const [status, expected] of [[401, "signed_out"], [503, "error"]]) {
+    const body = { pulls: 0, cancels: 0 };
+    const state = await restoreSession(async () => new Response(new ReadableStream({
+      pull(controller) {
+        body.pulls += 1;
+        controller.enqueue(new TextEncoder().encode("{}"));
+        controller.close();
+      },
+      cancel() {
+        body.cancels += 1;
+      },
+    }, { highWaterMark: 0 }), { status }));
+    assert.equal(state.kind, expected);
+    assert.deepEqual(body, { pulls: 0, cancels: 1 });
+  }
 });
 
 test("不正な200応答を認証済みとして扱わない", async () => {
@@ -329,7 +347,7 @@ test("AI Appの入口はカタログのhrefだけで、未接続の機能はhref
 });
 
 const appShellModel = await readFile(
-  new URL("../apps/client/app/app-shell-model.ts", import.meta.url),
+  new URL("../apps/client/dist/types/app/app-shell-model.js", import.meta.url),
   "utf8",
 );
 const homeRoute = await readFile(

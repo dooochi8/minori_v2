@@ -20,6 +20,7 @@ import {
   type OfflineDraftLifecycleTicket,
 } from "../offline-lifecycle";
 import { PhraseText } from "../phrase-text";
+import { readBoundedJson } from "../bounded-json.js";
 import { TwoFactorSignInStep } from "../two-factor/components";
 
 type AuthState =
@@ -44,9 +45,15 @@ export function meta() {
   ];
 }
 
+const LOGIN_RESPONSE_LIMITS = {
+  maxBytes: 4 * 1024,
+  tooLargeError: "LOGIN_RESPONSE_TOO_LARGE",
+  missingBodyError: "LOGIN_RESPONSE_MISSING",
+};
+
 async function readOptionalErrorBody(response: Response): Promise<unknown> {
   try {
-    return await response.json();
+    return await readBoundedJson(response, LOGIN_RESPONSE_LIMITS);
   } catch {
     return null;
   }
@@ -208,7 +215,7 @@ export default function Login() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify(input),
       });
-      const body: unknown = await response.json();
+      const body = await readBoundedJson(response, LOGIN_RESPONSE_LIMITS);
       if (!isCurrentOperation(operation)) return;
       if (response.ok && isTwoFactorRequiredResponse(body)) {
         setPassword("");
