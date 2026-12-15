@@ -349,6 +349,79 @@
           "assert.deepEqual(counts, { skipped: 0, todo: 0 });"
         ]
       }
+    },
+    {
+      "id": "secret-literal",
+      "pattern": "\\bsk-(?=[A-Za-z0-9_-]*[0-9])(?=[A-Za-z0-9_-]*[A-Z])[A-Za-z0-9_-]{20,}|\\b(?:AKIA|ASIA)[0-9A-Z]{16}\\b|-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----|\\b[Bb]earer\\s+(?=[A-Za-z0-9._~+/-]*[0-9])[A-Za-z0-9._~+/-]{20,}",
+      "scope": "repository",
+      "redact": true,
+      "allow": [
+        "harness.config.json"
+      ],
+      "include": [
+        "*.json",
+        "*.yaml",
+        "*.md",
+        ".npmrc",
+        "apps/*/*.json",
+        "apps/*/*.jsonc",
+        "apps/*/*.ts",
+        "apps/*/.dev.vars.example",
+        "apps/*/.env.example",
+        "apps/*/app/**",
+        "apps/*/src/**",
+        "apps/*/tests/**",
+        "apps/*/fixtures/**",
+        "apps/*/public/**",
+        "apps/ios/ios/App/App/**",
+        "packages/*/*.json",
+        "packages/*/*.jsonc",
+        "packages/*/*.ts",
+        "packages/*/src/**",
+        "packages/*/tests/**",
+        "tests/**",
+        "scripts/**",
+        "docs/**",
+        "poc/**",
+        "templates/**",
+        ".github/**",
+        ".githooks/**",
+        ".agents/**",
+        ".claude/**",
+        ".cursor/**"
+      ],
+      "exclude": [
+        "apps/ios/ios/App/App/public/**",
+        "**/*.png",
+        "**/*.jpg",
+        "**/*.jpeg",
+        "**/*.gif",
+        "**/*.webp",
+        "**/*.ico",
+        "**/*.zip",
+        "**/*.webm",
+        "**/*.mp4",
+        "**/*.woff",
+        "**/*.woff2"
+      ],
+      "message": "鍵・トークンらしい値を直書きしない。本物なら値を貼り直さずに所有者へ知らせ、鍵を無効にする。値は Cloudflare の Secret か Git に入らない .dev.vars から読む。試験と文書のダミーは、鍵の形にならない短い値（\"test-token\"）か、`Bearer ${token}` のように変数で書く。.env.example と .dev.vars.example はキー名だけを書く。",
+      "examples": {
+        "bad": [
+          "const client = new OpenAI({ apiKey: \"sk-proj-Ab12Cd34Ef56Gh78Ij90Kl12\" });",
+          "AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE",
+          "-----BEGIN RSA PRIVATE KEY-----",
+          "-----BEGIN OPENSSH PRIVATE KEY-----",
+          "headers: { authorization: \"Bearer abc123def456ghi789jkl0\" }"
+        ],
+        "good": [
+          "OPENAI_API_KEY=",
+          "AWS_ACCESS_KEY_ID=",
+          "headers.set(\"Authorization\", `Bearer ${token}`);",
+          "headers: { authorization: \"Bearer test-token\" }",
+          "const className = \"sk-loading-skeleton-placeholder-row\";",
+          "-----BEGIN PUBLIC KEY-----"
+        ]
+      }
     }
   ],
   "mistakeKeyAliases": {

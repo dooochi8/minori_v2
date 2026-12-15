@@ -8,8 +8,8 @@ minori_v2 でエージェントの変更を証明する手段の一覧。dev-bas
 
 | 手段 | 状態 | 実行コマンド | 根拠 |
 |---|---|---|---|
-| harness-check | 導入済み | `pnpm check:harness` | 14 rules passed。baseline に残る違反は code-comment の 51ファイル・312件だけで、ほかのルールは0件。code-comment は本文単位で固定している（HIRANO-524）。テストファイル（`tests/`、`apps/*/tests/`、`packages/*/tests/` の `*.test.mjs`）は `test-weakening` だけが見て、`.skip`・`.only`・`.todo` と `{ skip: … }` などの指定を止める（HIRANO-550） |
-| ルールの自己検査 | 導入済み | `node scripts/harness-check.mjs --self-test` | 14 rules caught their bad examples and spared their good ones |
+| harness-check | 導入済み | `pnpm check:harness` | 15 rules passed。baseline に残る違反は code-comment の 51ファイル・312件だけで、ほかのルールは0件。code-comment は本文単位で固定している（HIRANO-524）。テストファイル（`tests/`、`apps/*/tests/`、`packages/*/tests/` の `*.test.mjs`）は `test-weakening` だけが見て、`.skip`・`.only`・`.todo` と `{ skip: … }` などの指定を止める（HIRANO-550）。`secret-literal` は `"scope": "repository"` でトップレベルの `include` の外（設定・文書・試験・フィクスチャ・`.env.example`・`.github/`・取り込んだスキル）も見て、`sk-` 形式の API キー、AWS のアクセスキー ID、秘密鍵のヘッダ、数字を含む20文字以上の `Bearer` の直書きを止める。`"redact": true` なので、出力・baseline・`--self-test` の失敗表示に値と行を出さず、場所と番号だけを出す（HIRANO-552） |
+| ルールの自己検査 | 導入済み | `node scripts/harness-check.mjs --self-test` | 15 rules caught their bad examples and spared their good ones |
 | 画面文言の変更の取り残し | 導入済み | `pnpm check:copy-orphans`（`node scripts/copy-orphans.mjs`。`pnpm verify` に含まれる。CI では走らない） | main との分岐点から変わった `apps/client/**/*.tsx` で消えた画面文言が `.agents/skills/verify/`・`docs/`・`tests/` に残ると、ファイルと行を出して失敗する。#373 で drive シナリオ4本に旧文言が残った事例を試験で再現した（`tests/copy-orphans.test.mjs`）。手順は下の「画面文言の取り残し」 |
 | 型チェック | 導入済み | `pnpm typecheck` | `pnpm verify` と CI の static ジョブで成功 |
 | lint | 導入済み | `pnpm lint`（`oxlint --deny-warnings .`） | react プラグインの例外はアプリのファイルから全部外した。戻すと `tests/oxlint-config.test.mjs` が落ちる（HIRANO-523） |

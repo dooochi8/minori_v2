@@ -37,13 +37,14 @@ function walk(root, directory, files) {
   }
 }
 
-export function listFiles(root, config) {
-  const files = [];
-  walk(root, "", files);
-  return files
-    .filter((file) => matchesAny(file, config.include))
-    .filter((file) => !matchesAny(file, config.exclude))
-    .toSorted();
+function inDefaultScope(file, config) {
+  return matchesAny(file, config.include) && !matchesAny(file, config.exclude);
+}
+
+function appliesTo(rule, file, config) {
+  if (rule.scope !== "repository" && !inDefaultScope(file, config)) return false;
+  if (rule.include && !matchesAny(file, rule.include)) return false;
+  return !matchesAny(file, rule.allow) && !matchesAny(file, rule.exclude);
 }
 
 function matchesOf(rule) {
@@ -68,21 +69,28 @@ export function commentAt(line, index) {
   return comment;
 }
 
+const REDACTED = "（値は表示しない）";
+
+function hitAt(rule, line, index, match) {
+  if (rule.redact) return { line: index + 1, text: REDACTED };
+  const hit = { line: index + 1, text: line.trim() };
+  if (isTextRule(rule)) hit.key = commentAt(line, match.index);
+  return hit;
+}
+
 export function scan(root, config) {
   const findings = {};
-  for (const file of listFiles(root, config)) {
+  const files = [];
+  walk(root, "", files);
+  for (const file of files.toSorted()) {
+    const rules = config.rules.filter((rule) => appliesTo(rule, file, config));
+    if (rules.length === 0) continue;
     const lines = readFileSync(path.join(root, file), "utf8").split("\n");
-    for (const rule of config.rules) {
-      if (rule.include && !matchesAny(file, rule.include)) continue;
-      if (matchesAny(file, rule.allow) || matchesAny(file, rule.exclude)) continue;
+    for (const rule of rules) {
       const matchesIn = matchesOf(rule);
       const hits = [];
       lines.forEach((line, index) => {
-        for (const match of matchesIn(line)) {
-          const hit = { line: index + 1, text: line.trim() };
-          if (isTextRule(rule)) hit.key = commentAt(line, match.index);
-          hits.push(hit);
-        }
+        for (const match of matchesIn(line)) hits.push(hitAt(rule, line, index, match));
       });
       if (hits.length > 0) (findings[rule.id] ??= {})[file] = hits;
     }
@@ -203,14 +211,20 @@ export function rewriteFile(rule, baseline, findings, file) {
 export function selfTest(config) {
   const failures = [];
   for (const rule of config.rules) {
+    if (rule.scope !== undefined && rule.scope !== "repository") failures.push(`[${rule.id}] scope must be "repository" or absent`);
     const { bad = [], good = [] } = rule.examples ?? {};
     if (bad.length === 0 || good.length === 0) {
       failures.push(`[${rule.id}] needs examples.bad and examples.good: one line the rule must catch, one correct line it must not`);
       continue;
     }
     const count = occurrences(rule);
-    for (const line of bad) if (count(line) === 0) failures.push(`[${rule.id}] misses bad example: ${line}`);
-    for (const line of good) if (count(line) > 0) failures.push(`[${rule.id}] flags good example: ${line}`);
+    const shown = (line, index) => (rule.redact ? ` #${index + 1}` : `: ${line}`);
+    bad.forEach((line, index) => {
+      if (count(line) === 0) failures.push(`[${rule.id}] misses bad example${shown(line, index)}`);
+    });
+    good.forEach((line, index) => {
+      if (count(line) > 0) failures.push(`[${rule.id}] flags good example${shown(line, index)}`);
+    });
   }
   return failures;
 }
