@@ -78,6 +78,10 @@
 | 2026-12-15 | #385 | duplicated-ast-helpers | 新しい検査が scripts/source-assertions.mjs と同じ構文木の補助関数（単一ファイルのチェッカー、walk など）を写して持った（thermos のレビュー） | 記録 |
 | 2026-12-15 | #384 | ratchet-dodge | 試験の import を一括置換したとき文字列検査の readFile の読み先まで dist に変わり、source-assertions の検出から外れたのを件数減とみなして allowlist を下げた（thermos と Opus のレビュー） | 記録 |
 | 2026-12-15 | #384 | guessed-size-limit | 同意一覧の上限を応答の実際の大きさを測らずに決め、1,000 件で超える値にしていた（thermos と Opus のレビュー） | 記録 |
+| 2026-12-15 | HIRANO-706 | crlf-unreported | 一覧の検査が CRLF と BOM を行ごとの形の崩れと欠けとして二重に出し、原因の改行コードを示さなかった（Opus のレビュー） | 記録 |
+| 2026-12-15 | HIRANO-706 | irregular-entry-ignored | ファイルを集める処理がシンボリックリンクなど通常のファイルでないものを黙って外し、一覧にあれば「実在しない」と事実と違う報告をした（Opus のレビュー） | 記録 |
+| 2026-12-15 | HIRANO-706 | unhandled-missing-file | 一覧のファイルがないときに ENOENT のスタックトレースで落ち、作り方を示さなかった（Opus のレビュー） | 一回限り |
+| 2026-12-15 | HIRANO-706 | untested-cli-exit | 検査スクリプトの終了コード（ずれで 1、一致で 0、知らない引数で 2）を試験していなかった（Opus のレビュー） | 記録 |
 
 ## 集計できていない範囲
 
