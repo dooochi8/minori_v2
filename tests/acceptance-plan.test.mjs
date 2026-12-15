@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { importersOf, parseArgs, parseCriteria, parseNameStatus, planAcceptance, renderPlan, run } from "../scripts/acceptance-plan.mjs";
+import { parseArgs, parseBlobs, parseCriteria, parseNameStatus, planAcceptance, renderPlan, run, scenarioMeta } from "../scripts/acceptance-plan.mjs";
 
 const screens = [
-  { id: "home", module: "apps/client/app/routes/home.tsx", components: ["apps/client/app/home-favorites/components.tsx"], sharedComponents: ["apps/client/app/app-shell.tsx"] },
-  { id: "mail", module: "apps/client/app/routes/mail.tsx", components: ["apps/client/app/mail-compose/components.tsx"], sharedComponents: ["apps/client/app/app-shell.tsx"] },
-  { id: "login", module: "apps/client/app/routes/login.tsx", components: [], sharedComponents: [] },
+  { id: "home", module: "apps/client/app/routes/home.tsx" },
+  { id: "mail", module: "apps/client/app/routes/mail.tsx" },
+  { id: "login", module: "apps/client/app/routes/login.tsx" },
 ];
 
 const scenarios = [
@@ -14,144 +14,213 @@ const scenarios = [
   { name: "ai-mail-generate", feature: "ai-compose", screens: ["mail"] },
   { name: "ai-mail-order", feature: "ai-compose", screens: ["mail"] },
   { name: "auth-consent", feature: "auth", screens: ["login", "home"] },
+  { name: "button-press", feature: "home-shell", screens: ["login"] },
   { name: "screens-smoke", feature: "screens", screens: [] },
+  { name: "layout-reflow", feature: "screens", screens: [] },
 ];
 
+const sources = new Map([
+  ["apps/client/app/root.tsx", 'import "./styles.css";\nimport { Intro } from "./launch-intro/hooks";\n'],
+  ["apps/client/app/styles.css", '@import "./mail-compose/styles.css";\n'],
+  ["apps/client/app/mail-compose/styles.css", ".mail {}\n"],
+  ["apps/client/app/launch-intro/hooks.ts", ""],
+  ["apps/client/app/routes/home.tsx", 'import { Favorites } from "../home-favorites/components";\n'],
+  ["apps/client/app/home-favorites/components.tsx", ""],
+  ["apps/client/app/routes/mail.tsx", 'import { Compose } from "../mail-compose/components";\n'],
+  ["apps/client/app/mail-compose/components.tsx", 'import { useDraft } from "../text-generation/hooks.js";\nexport { Hint } from "./hint";\n'],
+  ["apps/client/app/mail-compose/hint.tsx", ""],
+  ["apps/client/app/text-generation/hooks.ts", 'import { readStored } from "../platform/web-storage";\nimport { isRecord } from "@minori/features";\n'],
+  ["apps/client/app/platform/web-storage.ts", ""],
+  ["apps/client/app/routes/login.tsx", ""],
+  ["apps/client/app/orphan.ts", ""],
+  [".agents/skills/verify/scenarios/button-press.mjs", 'import { pressed } from "./support/press.mjs";\n'],
+  [".agents/skills/verify/scenarios/home-favorites.mjs", ""],
+  [".agents/skills/verify/scenarios/support/press.mjs", ""],
+  ["scripts/verify-app.mjs", 'import { dev } from "./cloudflare-dev.mjs";\n'],
+  ["scripts/cloudflare-dev.mjs", ""],
+  ["scripts/other.mjs", ""],
+]);
+
 const changed = (...files) => files.map((file) => ({ file, deleted: false }));
+const plan = (...files) => planAcceptance({ changes: changed(...files), screens, scenarios, sources });
+const names = (result) => result.scenarios.map((scenario) => scenario.name);
+const render = (result, criteria = null) => renderPlan({ head: "abc123", mergeBase: "def456", base: "origin/main", plan: result, criteria });
 
-test("画面のファイルを変えると、その画面を持つシナリオと screens-smoke を選ぶ", () => {
-  const plan = planAcceptance({ changes: changed("apps/client/app/mail-compose/components.tsx"), screens, scenarios });
-  assert.deepEqual(plan.affectedScreens, ["mail"]);
-  assert.deepEqual(plan.scenarios.map((scenario) => scenario.name), ["ai-mail-generate", "ai-mail-order", "screens-smoke"]);
-  assert.deepEqual(plan.scenarios[0].reasons, ["画面 mail"]);
-  assert.equal(plan.localSuite, false);
+test("画面のファイルを変えると、その画面を持つシナリオと全画面を見るシナリオを選ぶ", () => {
+  const result = plan("apps/client/app/mail-compose/components.tsx");
+  assert.equal(result.kind, "scenarios");
+  assert.deepEqual(result.affectedScreens, ["mail"]);
+  assert.deepEqual(names(result), ["ai-mail-generate", "ai-mail-order", "layout-reflow", "screens-smoke"]);
+  assert.deepEqual(result.scenarios[0].reasons, ["画面 mail"]);
+  assert.deepEqual(result.scenarios[2].reasons, ["全画面を見るシナリオ"]);
 });
 
-test("画面のファイルでない .ts は、import をたどって届いた画面のシナリオを選ぶ", () => {
-  const importers = importersOf(new Map([
-    ["apps/client/app/mail-compose/components.tsx", 'import { useDraft } from "../text-generation/hooks.js";\n'],
-    ["apps/client/app/text-generation/hooks.ts", 'import { readStored } from "../platform/web-storage";\n'],
-    ["apps/client/app/platform/web-storage.ts", "export const readStored = 1;\n"],
-  ]));
-  const plan = planAcceptance({ changes: changed("apps/client/app/platform/web-storage.ts"), screens, scenarios, importers });
-  assert.deepEqual(plan.affectedScreens, ["mail"]);
-  assert.equal(plan.localSuite, false);
+test("import・.js 付きの import・再 export をたどって画面に届く", () => {
+  assert.deepEqual(plan("apps/client/app/platform/web-storage.ts").affectedScreens, ["mail"]);
+  assert.deepEqual(plan("apps/client/app/mail-compose/hint.tsx").affectedScreens, ["mail"]);
 });
 
-test("root.tsx に届く変更は全画面、どの画面にも届かない client の変更は一括にする", () => {
-  const importers = importersOf(new Map([
-    ["apps/client/app/root.tsx", 'import { Intro } from "./launch-intro/hooks";\n'],
-    ["apps/client/app/launch-intro/hooks.ts", ""],
-  ]));
-  const viaRoot = planAcceptance({ changes: changed("apps/client/app/launch-intro/hooks.ts"), screens, scenarios, importers });
-  assert.deepEqual(viaRoot.affectedScreens, ["home", "login", "mail"]);
+test("root.tsx に届く変更は全画面、CSS は @import と import をたどる", () => {
+  assert.deepEqual(plan("apps/client/app/launch-intro/hooks.ts").affectedScreens, ["home", "login", "mail"]);
+  assert.deepEqual(plan("apps/client/app/mail-compose/styles.css").affectedScreens, ["home", "login", "mail"]);
+});
 
-  const orphan = planAcceptance({ changes: changed("apps/client/app/orphan.ts"), screens, scenarios });
-  assert.equal(orphan.localSuite, true);
-  assert.deepEqual(orphan.suiteReasons, ["画面を特定できない client の変更がある"]);
-  assert.deepEqual(orphan.scenarios.map((scenario) => scenario.name), ["screens-smoke"]);
+test("どの画面にも届かない client の変更は一括にし、計画の文と矛盾しない", () => {
+  const result = plan("apps/client/app/orphan.ts");
+  assert.equal(result.kind, "suite");
+  assert.deepEqual(result.suiteReasons, ["画面を特定できない client の変更がある"]);
+  const text = render(result);
+  assert.match(text, /全シナリオを一括で回す（画面を特定できない client の変更がある）/u);
+  assert.match(text, /pnpm drive:ci/u);
+  assert.doesNotMatch(text, /なし。/u);
 });
 
 test("削除した client のファイルは一括の理由にしない", () => {
-  const plan = planAcceptance({ changes: [{ file: "apps/client/app/nurie-compose/navigation-guard.tsx", deleted: true }], screens, scenarios });
-  assert.equal(plan.localSuite, false);
-  assert.equal(plan.files[0].category, "removed");
-  assert.deepEqual(plan.scenarios.map((scenario) => scenario.name), ["screens-smoke"]);
+  const result = planAcceptance({ changes: [{ file: "apps/client/app/old-guard.tsx", deleted: true }], screens, scenarios, sources });
+  assert.equal(result.kind, "scenarios");
+  assert.deepEqual(names(result), ["layout-reflow", "screens-smoke"]);
 });
 
-test("シナリオ・レシピ・検証ドライバの変更から選ぶ", () => {
-  const plan = planAcceptance({
-    changes: changed(".agents/skills/verify/scenarios/home-favorites.mjs", ".agents/skills/verify/features/auth.md", ".agents/skills/verify/scenarios/gone.mjs"),
+test("シナリオの補助モジュールを変えると、それを import するシナリオを選ぶ", () => {
+  const result = plan(".agents/skills/verify/scenarios/support/press.mjs");
+  assert.deepEqual(result.scenarios.map((scenario) => [scenario.name, scenario.reasons]), [["button-press", ["press.mjs を import"]]]);
+  assert.deepEqual(result.removedScenarios, []);
+});
+
+test("シナリオそのもの・レシピの変更、削除したシナリオ", () => {
+  const result = planAcceptance({
+    changes: [
+      { file: ".agents/skills/verify/scenarios/home-favorites.mjs", deleted: false },
+      { file: ".agents/skills/verify/features/auth.md", deleted: false },
+      { file: ".agents/skills/verify/features/README.md", deleted: false },
+      { file: ".agents/skills/verify/scenarios/gone.mjs", deleted: true },
+    ],
     screens,
     scenarios,
+    sources,
   });
-  assert.deepEqual(plan.scenarios.map((scenario) => [scenario.name, scenario.reasons]), [["auth-consent", ["レシピ auth"]], ["home-favorites", ["シナリオを変更"]]]);
-  assert.deepEqual(plan.missingScenarios, ["gone"]);
-  assert.equal(plan.localSuite, false);
-
-  const driver = planAcceptance({ changes: changed("scripts/verify-app.mjs"), screens, scenarios });
-  assert.deepEqual(driver.suiteReasons, ["検証ドライバの変更がある"]);
+  assert.deepEqual(result.scenarios.map((scenario) => [scenario.name, scenario.reasons]), [["auth-consent", ["レシピ auth"]], ["home-favorites", ["シナリオを変更"]]]);
+  assert.deepEqual(result.files.map((entry) => entry.category), ["scenario", "recipe", "other", "scenario"]);
+  assert.deepEqual(result.removedScenarios, ["gone"]);
+  assert.match(render(result), /削除されたシナリオ: `gone`/u);
 });
 
-test("API だけの変更は手元のシナリオを選ばず、その旨を出す。docs だけなら画面に出ない", () => {
-  const server = planAcceptance({ changes: changed("apps/api/src/domain/usage/index.ts", "packages/db/src/schema.ts"), screens, scenarios });
-  assert.deepEqual(server.scenarios, []);
-  assert.equal(server.serverOnly, true);
-  assert.match(renderPlan({ head: "abc", mergeBase: "def", base: "origin/main", plan: server, criteria: null }), /API・共通パッケージだけの変更/u);
-
-  const docs = planAcceptance({ changes: changed("docs/verification.md"), screens, scenarios });
-  assert.equal(docs.serverOnly, false);
-  assert.match(renderPlan({ head: "abc", mergeBase: "def", base: "origin/main", plan: docs, criteria: null }), /画面に出る変更がない/u);
+test("検証ドライバとその import 先の変更は一括にし、計画は一括だけを言う", () => {
+  for (const file of ["scripts/verify-app.mjs", "scripts/cloudflare-dev.mjs"]) {
+    const result = plan(file);
+    assert.equal(result.kind, "suite", file);
+    assert.deepEqual(result.suiteReasons, ["検証ドライバの変更がある"]);
+    assert.doesNotMatch(render(result), /なし。/u);
+  }
+  assert.equal(plan("scripts/other.mjs").kind, "none");
 });
 
-test("選んだシナリオが15本を超えたら一括にする", () => {
-  const many = Array.from({ length: 16 }, (_, index) => ({ name: `mail-${String(index).padStart(2, "0")}`, feature: "ai-compose", screens: ["mail"] }));
-  const plan = planAcceptance({ changes: changed("apps/client/app/routes/mail.tsx"), screens, scenarios: many });
-  assert.deepEqual(plan.suiteReasons, ["手元で回すシナリオが 15 本を超える"]);
-  assert.match(renderPlan({ head: "abc", mergeBase: "def", base: "origin/main", plan, criteria: null }), /`pnpm drive:ci`/u);
+test("client が import するパッケージの変更はその画面へ、ほかのパッケージと API は画面と対応づけない", () => {
+  const used = plan("packages/features/src/index.ts");
+  assert.equal(used.files[0].category, "package");
+  assert.deepEqual(used.affectedScreens, ["mail"]);
+
+  const server = plan("apps/api/src/domain/usage/index.ts", "packages/db/src/schema.ts");
+  assert.equal(server.kind, "server-only");
+  assert.match(render(server), /API・共通パッケージだけの変更/u);
+  assert.doesNotMatch(render(server), /```bash/u);
+
+  const docs = plan("docs/verification.md");
+  assert.equal(docs.kind, "none");
+  assert.match(render(docs), /なし。画面に出る変更がない。/u);
 });
 
-test("完了条件・受け入れ条件の見出しの下の箇条書きだけを条件にする", () => {
+test("選んだシナリオが20本を超えたら一括にする", () => {
+  const many = Array.from({ length: 21 }, (_, index) => ({ name: `mail-${String(index).padStart(2, "0")}`, feature: "ai-compose", screens: ["mail"] }));
+  const result = planAcceptance({ changes: changed("apps/client/app/routes/mail.tsx"), screens, scenarios: many, sources });
+  assert.equal(result.kind, "suite");
+  assert.deepEqual(result.suiteReasons, ["手元で回すシナリオが 20 本を超える"]);
+});
+
+test("条件の見出しの下の箇条書きを、小見出し・入れ子を含めて読み、コードブロックと折りたたみは読まない", () => {
   const body = [
     "## 目的", "- 目的の行は条件にしない",
-    "## 完了条件", "- [ ] 悪例で失敗する", "* [x] verify が通る", "1. 番号つきの行",
-    "### 対象外", "- 対象外の行",
-    "## 受け入れ条件", "- 画面に | を含む行",
+    "## 完了条件", "- [ ] 悪例で失敗する", "  - 補足は親の行に含める", "* [x] verify が通る",
+    "### 画面", "1. 小見出しの下も条件",
+    "```bash", "# コードの中の見出し", "- コードの中の行", "```", "- コードの後の条件",
+    "## 対象外", "- 対象外の行",
+    "## 受入条件", "- 画面に | を含む行",
+    ">>> Agent notes", "- 折りたたみの中の行", ">>>",
   ].join("\n");
-  assert.deepEqual(parseCriteria(body), ["悪例で失敗する", "verify が通る", "番号つきの行", "画面に | を含む行"]);
+  assert.deepEqual(parseCriteria(body), ["悪例で失敗する / 補足は親の行に含める", "verify が通る", "小見出しの下も条件", "コードの後の条件", "画面に | を含む行"]);
   assert.deepEqual(parseCriteria("## 背景\n- なし\n"), []);
 });
 
-test("判定表と手元のコマンドを出す", () => {
-  const plan = planAcceptance({ changes: changed("apps/client/app/routes/login.tsx"), screens, scenarios });
-  const text = renderPlan({ head: "abc123", mergeBase: "def456", base: "origin/main", plan, criteria: ["A | B", "C"] });
-  assert.match(text, /- 対象コミット: `abc123`/u);
-  assert.match(text, /node scripts\/verify-app\.mjs launch --synthetic/u);
-  assert.match(text, /seed-user --verified --garden 検証ひまわり園 --role owner/u);
-  assert.match(text, /node scripts\/verify-app\.mjs run auth-consent/u);
-  assert.match(text, /\| 1 \| A \\\| B \|  \| 未判定 \|/u);
-  assert.match(renderPlan({ head: "a", mergeBase: "b", base: "origin/main", plan, criteria: [] }), /箇条書きがない/u);
+test("判定表と、対象コミットで回すコマンドを出す", () => {
+  const text = render(plan("apps/client/app/routes/login.tsx"), ["A | B", "C"]);
+  for (const line of [
+    "- 対象コミット: `abc123`",
+    "git checkout --detach abc123",
+    "node scripts/verify-app.mjs launch --synthetic",
+    "node scripts/verify-app.mjs doctor",
+    "seed-user --verified --garden 検証ひまわり園 --role owner",
+    "node scripts/verify-app.mjs run auth-consent",
+    "node scripts/verify-app.mjs run button-press",
+    "cleanup --run-id <launch が出した runId>",
+    "| 1 | A \\| B |  | 未判定 |",
+  ]) assert.ok(text.includes(line), line);
+  assert.match(render(plan("apps/client/app/routes/login.tsx"), []), /箇条書きがない/u);
 });
 
-test("git の name-status を読み、改名は新しいパス、削除は deleted にする", () => {
-  assert.deepEqual(parseNameStatus("M\ta.ts\nR087\told.tsx\tnew.tsx\nD\tgone.tsx\n"), [
-    { file: "a.ts", deleted: false },
-    { file: "new.tsx", deleted: false },
+test("git の -z 出力を読み、改名は新しいパス、削除は deleted、空白や日本語のパスもそのまま", () => {
+  assert.deepEqual(parseNameStatus("M\0a b.ts\0R087\0old.tsx\0画面.tsx\0D\0gone.tsx\0"), [
+    { file: "a b.ts", deleted: false },
+    { file: "画面.tsx", deleted: false },
     { file: "gone.tsx", deleted: true },
   ]);
+  assert.deepEqual([...parseBlobs(Buffer.from("1111 blob 6\n画\na\n\n2222 blob 0\n\n"), ["a", "b"])], [["a", "画\na\n"], ["b", ""]]);
+  assert.throws(() => parseBlobs(Buffer.from("x missing\n"), ["x"]), /x を読めない/u);
+});
+
+test("シナリオの feature と screens を読み、読めなければ名前つきで止まる", () => {
+  assert.deepEqual(scenarioMeta("a", 'export const feature = "auth";\nexport const screens = ["login", "home"];\n'), { name: "a", feature: "auth", screens: ["login", "home"] });
+  assert.throws(() => scenarioMeta("b", "export default 1;\n"), /シナリオ b の feature と screens を読めない/u);
 });
 
 test("引数の誤りを拒む", () => {
-  assert.deepEqual(parseArgs([]), { base: "origin/main", criteria: null, json: false });
+  assert.deepEqual(parseArgs([]), { base: "origin/main", head: "HEAD", criteria: null, json: false });
+  assert.deepEqual(parseArgs(["--head", "abc", "--base", "abc^"]).head, "abc");
   assert.throws(() => parseArgs(["--base"]), /--base に値がない/u);
   assert.throws(() => parseArgs(["--criteria", "--json"]), /--criteria に値がない/u);
-  assert.throws(() => parseArgs(["--head", "x"]), /知らない引数/u);
+  assert.throws(() => parseArgs(["--hed", "x"]), /知らない引数/u);
 });
 
-function fakeGit({ dirty = "", mergeBase = "base000" } = {}) {
-  return (args) => {
-    if (args[0] === "status") return dirty;
-    if (args[0] === "merge-base") {
-      if (mergeBase === null) throw new Error("unknown revision");
-      return mergeBase;
-    }
-    if (args[0] === "rev-parse") return "head111";
-    if (args[0] === "diff") return "M\tapps/client/app/routes/mail.tsx";
-    throw new Error(`想定外の git ${args.join(" ")}`);
+const featureMap = JSON.stringify({ screens: screens.map((screen) => ({ ...screen, title: "t" })) });
+
+function fakeGit({ mergeBase = "base000", diff = "M\0apps/client/app/routes/mail.tsx\0" } = {}) {
+  const scenario = ".agents/skills/verify/scenarios/ai-mail-generate.mjs";
+  const texts = new Map([
+    ...[...sources].filter(([file]) => !file.startsWith(".agents/")),
+    [scenario, 'export const feature = "ai-compose";\nexport const screens = ["mail"];\n'],
+  ]);
+  return {
+    text: (args) => {
+      if (args[0] === "rev-parse") return "head111\n";
+      if (args[0] === "merge-base") {
+        if (mergeBase === null) throw Object.assign(new Error("failed"), { stderr: "fatal: Not a valid object name nope" });
+        return `${mergeBase}\n`;
+      }
+      if (args[0] === "diff") return diff;
+      if (args[0] === "ls-tree") return `${[...texts.keys()].join("\0")}\0`;
+      throw new Error(`想定外の git ${args.join(" ")}`);
+    },
+    blobs: (commit, requested) => new Map(requested.map((file) => [file, file === "docs/harness/feature-map.json" ? featureMap : texts.get(file)])),
   };
 }
 
-const injected = { loadScreens: async () => screens, scenarios: async () => scenarios, clientSources: async () => new Map() };
-
-test("コミットしていない変更や merge-base が取れないときは理由を出して止まる", async () => {
-  await assert.rejects(run([], { ...injected, git: fakeGit({ dirty: " M a.ts" }), log: () => {} }), /コミットしていない変更がある/u);
-  await assert.rejects(run([], { ...injected, git: fakeGit({ mergeBase: null }), log: () => {} }), /git fetch origin main/u);
+test("merge-base が取れない、差分が空のときは理由を出して止まる", async () => {
+  await assert.rejects(run(["--base", "nope"], { git: fakeGit({ mergeBase: null }), log: () => {} }), /--base nope の merge-base を取れない.*fatal: Not a valid object name nope/u);
+  await assert.rejects(run([], { git: fakeGit({ diff: "" }), log: () => {} }), /差分が空。マージ済みのコミットなら --base head111\^ を指定する/u);
 });
 
-test("対象コミットの計画と受け入れ条件を JSON で出す", async () => {
+test("対象コミットの中身から計画を作り、受け入れ条件と一緒に JSON で出す", async () => {
   const out = [];
-  const code = await run(["--json", "--criteria", "issue.md"], {
-    ...injected,
+  const code = await run(["--json", "--head", "head111", "--criteria", "issue.md"], {
     git: fakeGit(),
     log: (line) => out.push(line),
     readText: async () => "## 完了条件\n- メールを生成できる\n",
@@ -160,6 +229,7 @@ test("対象コミットの計画と受け入れ条件を JSON で出す", async
   const result = JSON.parse(out.join("\n"));
   assert.equal(result.head, "head111");
   assert.equal(result.mergeBase, "base000");
-  assert.deepEqual(result.scenarios.map((scenario) => scenario.name), ["ai-mail-generate", "ai-mail-order", "screens-smoke"]);
+  assert.deepEqual(result.affectedScreens, ["mail"]);
+  assert.ok(result.scenarios.some((scenario) => scenario.name === "ai-mail-generate"));
   assert.deepEqual(result.criteria, ["メールを生成できる"]);
 });

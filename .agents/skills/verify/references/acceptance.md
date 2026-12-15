@@ -6,55 +6,46 @@ PR やコミットが Linear イシューの受け入れ条件を満たすかを
 
 ### 対象コミット
 
-- PR があれば、判定を始めた時点の PR の head。`gh api repos/dooochi8/minori_v2/pulls/<番号> --jq '.head.sha, .head.ref'` で読み、`git fetch origin <head.ref>` と `git checkout --detach <head.sha>` で作業ツリーをそのコミットにする。
-- マージ済みの PR は `merge_commit_sha`（`--jq .merge_commit_sha`）を対象にし、計画は `--base <merge_commit_sha>^` で作る。`origin/main` を起点にすると差分が空になる。
-- PR がなければ `origin/main` の先頭（`git fetch origin main` のあと `git rev-parse origin/main`）。
-- 判定の途中で PR に新しいコミットが積まれたら、出した結論は古いコミットに対するものとして書き、新しいコミットで最初からやり直す。2つのコミットの結果を混ぜない。
+PR の状態を `gh api repos/dooochi8/minori_v2/pulls/<番号> --jq '.state, .merged, .head.sha, .head.ref, .base.ref, .merge_commit_sha'` で読み、次の表で対象と計画の起点を決める。どの場合も先に `git fetch origin main` する。
+
+| PR の状態 | 対象コミット | 取得 | 計画の `--base` |
+|---|---|---|---|
+| 開いている | `head.sha` | `git fetch origin <head.ref>` | `origin/<base.ref>`（ふつうは `origin/main`。重ねた PR では親のブランチ） |
+| マージ済み | `merge_commit_sha` | `git fetch origin main` で足りる | `<merge_commit_sha>^` |
+| PR がない | `origin/main` の先頭 | — | `<sha>^`（main は squash マージだけなので、先頭は1つの PR）。`gh api repos/dooochi8/minori_v2/commits/<sha>/pulls --jq '.[0].number'` で PR を引き、マージ済みの行として扱う |
+
+判定の途中で PR に新しいコミットが積まれたら、出した結論は古いコミットに対するものとして書き、新しいコミットで最初からやり直す。2つのコミットの結果を混ぜない。
 
 ### 受け入れ条件
 
-- PR タイトルの `(HIRANO-N)` か、本文の `Part of HIRANO-N` が指す Linear イシューの本文で、見出し「完了条件」「受け入れ条件」の下の箇条書きを1行ずつ条件にする。「対象外」「背景」などほかの見出しの行は条件にしない。
+- PR タイトルの `(HIRANO-N)` か、本文の `Part of HIRANO-N` が指す Linear イシューの本文を、Linear MCP の `get_issue` で読んでファイルに保存する。見出し「完了条件」「受け入れ条件」「受入条件」「Acceptance criteria」の下（その下の小見出しを含む）の箇条書きを1行ずつ条件にする。入れ子の行は親の行に含める。コードブロック、`>>>` の折りたたみ、「対象外」「背景」などほかの見出しの行は条件にしない。この読み取りは `acceptance-plan` の `--criteria` が行う。
 - `Part of` の PR では、PR 本文が「PR の外に残る」と書いた行を判定「PR の外」にし、残りの行で判定する。
-- イシューがない PR（本人の直接依頼など）は、PR 本文の「受け入れ条件」か「目的」の箇条書きを条件にする。どちらもなければ、条件は「計画のシナリオがすべて成功し、対象コミットの `CI result` が成功」の1行とする。
+- イシューがない PR と、イシューに上の見出しがない場合は、PR 本文の `## Purpose` の箇条書きを条件にする。箇条書きがなければ、条件は「計画と追加で回したシナリオがすべて成功し、対象コミットの `CI result` が成功」の1行とする。
 - 条件の文が2通りに読めるときは、利用者から見て素直なほうで判定し、表の根拠の欄にその読み方を書く。読み方を理由に判定を止めない。
 
 ### テスト用データ
 
-- CI の Drive scenarios と同じ前提だけを使う。`launch --synthetic` で起動し、`seed-user --verified --garden 検証ひまわり園 --role owner` で owner を1人作る。別の役割、2人目、別の園、運営者は、シナリオの中の `seed`・`joinGarden`・`addMember`・`grantOperator` が作る（[検証レシピの前提](../features/README.md#前提)）。
-- 新しい fixtures や固定のデータファイルを作らない。シナリオに足りない前提があれば、そのシナリオを直す作業としてイシューにし、判定ではその条件を「未確認」とする。
+- CI の Drive scenarios と同じ前提を使う。`launch --synthetic` で起動し、`seed-user --verified --garden 検証ひまわり園 --role owner` で owner を1人作る。別の役割、2人目、別の園、運営者は、シナリオの中の `seed`・`joinGarden`・`addMember`・`grantOperator` が作る（[検証レシピの前提](../features/README.md#前提)）。
+- 既存のシナリオに足りない前提は、リポジトリの外に置いた一時シナリオ（`node scripts/verify-app.mjs run /tmp/<名前>.mjs`）の中で、同じ `seed` などを使って作る。新しい fixtures や固定のデータファイルはリポジトリに足さない。それでも作れない前提だけ、その行を「未確認」にする。
 - 実 Provider、実際のメール配送、remote の D1/R2、固定 URL の開発環境、本番は使わない。条件がこれらを必要とするとき（実端末の iOS、実際に届くメール、deploy 後の確認など）は、その行を「人の受入」にする。
 
 ### どこまで見るか
 
-対象コミットを checkout した作業ツリーで、次を実行する。
+計画は、最新の `origin/main` を checkout した作業ツリーで作る。対象コミットにこのスクリプトがなくても、またスクリプト自体を変える PR でも、同じ版で判定するため。計画は対象コミットの中身を git から読むので、対象を checkout しなくてよく、build も要らない。
 
 ```bash
-pnpm install --frozen-lockfile && pnpm typegen && pnpm exec tsc -b   # 機能マップと drive が packages の dist を読むため
-node scripts/acceptance-plan.mjs --criteria <イシュー本文を保存したファイル>
+git switch --detach origin/main
+node scripts/acceptance-plan.mjs --head <対象コミット> --base <上の表の起点> --criteria <イシュー本文を保存したファイル>
 ```
 
-`scripts/acceptance-plan.mjs` は、`origin/main` との merge-base から対象コミットまでの変更ファイルを、[機能マップ](../../../../docs/harness/feature-map.md)と import のつながりで画面に対応づけ、手元で回すシナリオと受け入れ条件の判定表の枠を出す。見る範囲は次の4つで全部とする。
+`scripts/acceptance-plan.mjs` は、起点との merge-base から対象コミットまでの変更ファイルを、対象コミットの[機能マップ](../../../../docs/harness/feature-map.md)の画面と、client・シナリオ・検証ドライバの import のつながりで対応づけ、手元で回すシナリオとそのコマンド、受け入れ条件の判定表の枠を出す。選んだ理由は表の「選んだ理由」列と、一括にした理由の文に出る。差分が空なら止まるので、表の `--base` を見直す。見る範囲は次の4つで全部とする。
 
-1. **CI**：対象コミットの check run `CI result` が成功している。`pnpm verify` 相当の検査と、Drive scenarios ジョブの全シナリオを含む。読み方は `gh api repos/dooochi8/minori_v2/commits/<sha>/check-runs --jq '.check_runs[] | select(.name == "CI result") | .conclusion'`。
-2. **手元のシナリオ**：計画の「手元で回すシナリオ」をすべて回し、各 `summary.md` とスクリーンショットを読む。計画が一括（`pnpm drive:ci`）を指示したら一括で回す。
+1. **CI**：対象コミットの check run `CI result` が成功している。`pnpm verify` 相当の検査と、Drive scenarios ジョブの全シナリオを含む。読み方は `gh api 'repos/dooochi8/minori_v2/commits/<sha>/check-runs?check_name=CI%20result' --jq '.check_runs | sort_by(.started_at) | last | .status, .conclusion, .html_url'`（再実行で複数あるときは最後に始まったものを使う）。`status` が `completed` でなければ、10分おきに読み直して最大30分待つ。
+2. **手元のシナリオ**：計画が出したコマンドを対象コミットの作業ツリーで実行し、各 `summary.md` とスクリーンショットを読む。
 3. **条件が名指しするもの**：条件の行がシナリオ名や画面を名指ししていれば、計画になくても回す。
-4. **条件ごとの根拠**：判定表の各行に、根拠を1つ以上書く。根拠は、上の CI の結果、シナリオの step（`<シナリオ> の step N「…」`）、追加の手動操作（`run <ファイル.mjs>` で回した一時シナリオの証跡。一時シナリオはリポジトリの外に置き、コミットしない）のどれか。コードの形や PR 本文の記載を問う条件だけは、対象コミットの差分（`git show --stat <sha>` など）や PR 本文の該当行を根拠にしてよい。
+4. **条件ごとの根拠**：判定表の各行に、根拠を1つ以上書く。根拠は、上の CI の結果、シナリオの step（`<シナリオ> の step N「…」`）、一時シナリオの証跡のどれか。一時シナリオはリポジトリの外に置き、コミットしない。コードの形や PR 本文の記載を問う条件だけは、対象コミットの差分（`git show --stat <sha>` など）や PR 本文の該当行を根拠にしてよい。
 
 計画が選ばなかった画面の見た目、「対象外」の行、デザインの好みは判定に入れない。気づいたことは報告の「所見」に分けて書く。
-
-計画の選び方：
-
-| 変更したファイル | 手元で回すもの |
-|---|---|
-| `apps/client/**` で、画面のファイルか、import をたどって画面に届くもの | その画面を `screens` に持つシナリオと `screens-smoke` |
-| `apps/client/app/root.tsx` か、それを経由するもの | 全画面のシナリオ（数が多いので一括） |
-| `apps/client/**` で、どの画面にも届かないもの | 一括 |
-| `scripts/verify-app.mjs` などの検証ドライバ | 一括 |
-| 検証シナリオ・検証レシピ | そのシナリオ、そのレシピの機能のシナリオ |
-| `apps/api/**`・`packages/**` だけ | なし。画面で見える条件があれば、その機能のレシピのシナリオを足す |
-| それ以外（docs、tests、設定） | なし |
-
-選んだシナリオが15本を超えるときも一括にする。
 
 ## 判定
 
@@ -66,17 +57,17 @@ node scripts/acceptance-plan.mjs --criteria <イシュー本文を保存した�
 | 不合格 | 実行した結果が条件と違った。差を引用する |
 | 人の受入 | 実端末・実サービス・deploy 後の確認、または人の判断が要る。だれが何を見るかを書く |
 | PR の外 | `Part of` の PR で、本文が PR の外に残すと書いた行 |
-| 未確認 | 根拠を作れなかった。試したコマンドと足りない前提を書く |
+| 未確認 | 一時シナリオでも根拠を作れなかった。試したコマンドと足りない前提を書く |
 
-総合の判定は次の3つのどれか。
+総合の判定は、上から順に最初に当てはまるもの。
 
-- **PASS**：すべての行が合格・人の受入・PR の外のどれかで、計画のシナリオがすべて成功し、`CI result` が成功。人の受入の行があれば、その件数と内容を一緒に書く。
-- **FAIL**：不合格の行がある、計画のシナリオが失敗した、または `CI result` がコードの理由で失敗した。失敗したシナリオは同じコミットで1回だけ回し直し、両方の結果を書く。1回でも失敗したら合格にしない。
-- **BLOCKED**：次のどれかで、判定そのものができないときだけ。
-  1. `launch` か `doctor` が、[失敗したとき](runtime.md#失敗したとき)の手順を試しても NG のまま。
-  2. 対象コミットの CI が、課金や runner の都合などコードと関係のない理由で起動・完了しない。このときは手元で `CI=true pnpm verify` を回し、その終了コードと件数を CI の代わりの根拠にしてよい。回せなければ BLOCKED。
-  3. 対象の PR やコミットが取得できない。
-  4. 未確認の行がある。
+1. **FAIL**：不合格の行がある、計画か追加で回したシナリオが失敗した、または `CI result` がコードの理由で失敗した。未確認の行が残っていても FAIL を優先する。失敗したシナリオは同じコミットで1回だけ回し直し、両方の結果を書く。1回でも失敗したら合格にしない。
+2. **BLOCKED**：判定そのものができない。理由は次の4つだけ。
+   1. `launch` か `doctor` が、[失敗したとき](runtime.md#失敗したとき)の手順を試しても NG のまま。
+   2. `CI result` が30分待っても完了しない、または失敗したジョブのログ（`gh api repos/dooochi8/minori_v2/actions/jobs/<job_id>/logs`）がコードと関係のない理由（課金、runner、ネットワーク）を示す。このときは手元で `CI=true pnpm verify` と `pnpm drive:ci` を回し、両方の終了コードが0なら CI の代わりの根拠にして判定を続けてよい。回せなければ BLOCKED。
+   3. 対象の PR やコミットが取得できない。
+   4. 未確認の行がある。
+3. **PASS**：すべての行が合格・人の受入・PR の外のどれかで、計画と追加で回したシナリオがすべて成功し、`CI result`（または上の代わりの根拠）が成功。人の受入の行があれば、その件数と内容を一緒に書く。PR タイトルに `(HIRANO-N)` があるのに人の受入か PR の外の行があるときは、マージで Linear が Done になってしまうので、「タイトルからイシュー ID を外し、本文を `Part of HIRANO-N` にする」を所見に必ず書く。
 
 条件の読み方が曖昧、テスト用データが決まっていない、どこまで見るか分からない、は BLOCKED の理由にしない（上の既定で決まる）。BLOCKED のときは、番号と、満たせなかったものを具体的に書く。
 

@@ -220,18 +220,23 @@ export function extractMeta(source) {
   };
 }
 
-export function relativeImports(source) {
-  return [...source.matchAll(/^\s*import\s+(?:[^"']*?\s+from\s+)?["'](\.{1,2}\/[^"']+)["']/gmu)]
+export function relativeImports(source, { styles = false } = {}) {
+  return [...source.matchAll(/^\s*(?:import|export)\s+(?:[^"';]*?\s+from\s+)?["'](\.{1,2}\/[^"']+)["']/gmu)]
     .map((match) => match[1])
-    .filter((specifier) => !specifier.endsWith(".css"));
+    .filter((specifier) => styles || !specifier.endsWith(".css"));
+}
+
+export function moduleCandidates(fromFile, specifier) {
+  const joined = path.posix.join(path.posix.dirname(fromFile), specifier);
+  const base = joined.endsWith(".js") ? joined.slice(0, -".js".length) : joined;
+  return [base, `${base}.tsx`, `${base}.ts`, `${base}/index.tsx`, `${base}/index.ts`];
 }
 
 async function resolveModule(root, fromFile, specifier) {
-  const base = path.join(path.dirname(fromFile), specifier);
-  for (const candidate of [base, `${base}.tsx`, `${base}.ts`, path.join(base, "index.tsx"), path.join(base, "index.ts")]) {
+  for (const candidate of moduleCandidates(fromFile, specifier)) {
     try {
       const text = await readFile(path.join(root, candidate), "utf8");
-      return { file: candidate.split(path.sep).join("/"), text };
+      return { file: candidate, text };
     } catch (error) {
       if (error.code !== "ENOENT" && error.code !== "EISDIR") throw error;
     }
