@@ -3,7 +3,6 @@ import {writeFile,mkdir,readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {SEISAKU_FIXTURES,SEISAKU_OUTPUT_FIELDS} from '../../packages/contracts/dist/index.js';
-import {loadPlaywright} from '../../scripts/verify-app.mjs';
 const [command, target, directory, ...options] = process.argv.slice(2);
 // Full recovery checks use real buffered local HTTP; only delivery is faulted.
 if (['recover', 'query', 'quota', 'verify-recovery-d1'].includes(command)) {
@@ -37,7 +36,7 @@ async function recoveryMain() {
     const result={ok:true,head:report.sourceVersion.head,syntheticProviderCalls:evidence.providerCalls,uniqueRuns:ids,syntheticConsumedCredits:ids.length,checked,disposed:true};await write('recovery-d1.json',result);console.log(JSON.stringify(result));return;
   }
   const url=new URL(target);assert.equal(url.hostname,'127.0.0.1');assert.equal(url.protocol,'http:');const origin=url.origin;
-  const {chromium}=loadPlaywright();
+  const {loadPlaywright}=await import('../../scripts/verify-app.mjs');const {chromium}=loadPlaywright();
   const browser=await chromium.launch({headless:true,slowMo:30});
   const report={ok:false,sourceVersion:{head:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),dirty:execFileSync('git',['status','--porcelain'],{encoding:'utf8'}).trim()!=='',node:process.version},mode:command,cases:[]};
   const labels={title:'タイトル',materials:'材料',preparation:'準備',steps:'手順',duration:'時間',aim:'ねらい',safety_notes:'安全注意',how_to_play:'遊び方',arrangement:'アレンジ'};
@@ -180,6 +179,7 @@ const parsed = new URL(target);
 assert.equal(parsed.hostname, '127.0.0.1'); assert.equal(parsed.protocol, 'http:');
 const origin = parsed.origin;
 const confirmName = options.find(value => value.startsWith('--confirm-name='))?.slice(15) ?? '受付状況を確認';
+const {loadPlaywright}=await import('../../scripts/verify-app.mjs');
 const {chromium}=loadPlaywright();
 const browser=await chromium.launch({headless:true});
 const result={diagnosticOnly:true,featureRecoveryPassed:false,dirty:execFileSync('git',['status','--porcelain'],{encoding:'utf8'}).trim()!=='',confirmName,head:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),cases:[]};
