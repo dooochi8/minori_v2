@@ -177,13 +177,13 @@ test("ジョブにステップの記録がない失敗は未起動にしない",
   assert.deepEqual(row(built, 11).ciNotStarted, { ok: true, value: 0 });
 });
 
-test("積み重ねた PR が同じコミットを持つとき、CI の失敗は実行したブランチの PR だけに数え、追加コミットはどちらにも数えない", () => {
+test("積み重ねた PR が同じコミットを持つとき、CI の失敗は実行したブランチの PR だけに、追加コミットは先に作られた PR だけに数える", () => {
   const routes = fixture();
   routes[`repos/${repo}/pulls/12/commits`] = [commit("b0", "2026-12-08T23:00:00Z"), commit("a3", "2026-12-09T01:00:00Z")];
   const built = report(routes);
   assert.deepEqual(row(built, 11).ciFailures, { ok: true, value: 1 });
   assert.deepEqual(row(built, 12).ciFailures, { ok: true, value: 0 });
-  assert.deepEqual(row(built, 11).extraCommits, { ok: true, value: 1 });
+  assert.deepEqual(row(built, 11).extraCommits, { ok: true, value: 2 });
   assert.deepEqual(row(built, 12).extraCommits, { ok: true, value: 0 });
 });
 
@@ -193,6 +193,8 @@ test("指摘は本文の「## レビュー」で始まる節にある表の行�
   assert.match(countReviewTableRows("## レビュー\n\n- Opus: Medium 2・Low 1 → 修正\n").reason, /指摘の表がない/u);
   assert.equal(countReviewTableRows("## Purpose\n\n## 自己レビュー\n\n| a | b |\n|---|---|\n| x | y |\n").ok, false);
   assert.equal(countReviewTableRows(null).ok, false);
+  const fenced = ["## レビュー", "", "~~~", "## 中の見出し", "| a | b |", "|---|---|", "| x | y |", "~~~", "", "| 指摘 | 対応 |", "|---|---|", "| p | q |"].join("\n");
+  assert.deepEqual(countReviewTableRows(fenced), { ok: true, value: 1 });
 });
 
 test("行コメントは返信を除き、追加コミットは PR 作成後のマージ以外のコミットを数える", () => {
@@ -260,12 +262,16 @@ test("前の attempt やジョブを読めない実行があれば、その PR �
   }
 });
 
-test("CI の実行が一覧の上限 1000 件を超えたら、少ない数を出さず未取得にする", () => {
+test("CI の実行が一覧の上限 1000 件に届いたら、少ない数を出さず未取得にする", () => {
   const routes = fixture();
-  routes[runsRoute] = runs(routes[runsRoute].workflow_runs, 1001);
-  const built = report(routes);
-  assert.equal(built.summary.ciFailures.ok, false);
-  assert.match(row(built, 11).ciFailures.reason, /1001 件あり、GitHub の一覧の上限 1000 件/u);
+  for (const total of [1000, 1001]) {
+    routes[runsRoute] = runs(routes[runsRoute].workflow_runs, total);
+    const { fetchJson, calls } = fakeFetcher(routes);
+    const built = buildReport(collect({ fetchJson, repo, base: "main", window }));
+    assert.equal(built.summary.ciFailures.ok, false);
+    assert.match(row(built, 11).ciFailures.reason, new RegExp(`${total} 件あり、GitHub の一覧の上限 1000 件に届く`, "u"));
+    assert.equal(calls.filter((call) => call.includes("/runs?")).length, 1);
+  }
 });
 
 test("並列運用の競合は記録の置き場所がないので常に未取得にする", () => {

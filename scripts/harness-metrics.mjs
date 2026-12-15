@@ -75,12 +75,13 @@ function readCiRuns(fetchJson, repo, from, to) {
   const runs = readAll(fetchJson, path, {
     pick: (body) => {
       totalCount = body.total_count;
+      if (totalCount >= RUNS_SEARCH_LIMIT) {
+        throw new Error(`CI の実行が ${totalCount} 件あり、GitHub の一覧の上限 ${RUNS_SEARCH_LIMIT} 件に届くので読み切れたか確かめられない。期間を短くする`);
+      }
       return body.workflow_runs;
     },
   });
-  if (totalCount > RUNS_SEARCH_LIMIT || runs.length < totalCount) {
-    throw new Error(`CI の実行が ${totalCount} 件あり、GitHub の一覧の上限 ${RUNS_SEARCH_LIMIT} 件を超えて読み切れない（${runs.length} 件だけ読めた）。期間を短くする`);
-  }
+  if (runs.length < totalCount) throw new Error(`CI の実行が ${totalCount} 件あるのに ${runs.length} 件しか読めなかった`);
   return runs;
 }
 
@@ -135,41 +136,55 @@ function ciCounts(pr, commits, ciAttempts) {
   return available({ failures: failed.length - notStarted, notStarted });
 }
 
+function outsideFences(lines) {
+  let fence = null;
+  return lines.map((line) => {
+    const marker = /^\s*(`{3,}|~{3,})/u.exec(line)?.[1];
+    if (marker && fence === null) {
+      fence = marker[0];
+      return null;
+    }
+    if (marker && marker[0] === fence) {
+      fence = null;
+      return null;
+    }
+    return fence === null ? line.trim() : null;
+  });
+}
+
 function tableRowCounts(lines) {
+  const isRow = (line) => line?.startsWith("|") ?? false;
   const counts = [];
-  let inFence = false;
   for (const [index, line] of lines.entries()) {
-    const trimmed = line.trim();
-    if (trimmed.startsWith("```")) inFence = !inFence;
-    if (inFence || !TABLE_DELIMITER.test(trimmed) || !lines[index - 1]?.trim().startsWith("|")) continue;
-    const rest = lines.slice(index + 1);
-    const end = rest.findIndex((row) => !row.trim().startsWith("|"));
-    counts.push(end === -1 ? rest.length : end);
+    if (line === null || !TABLE_DELIMITER.test(line) || !isRow(lines[index - 1])) continue;
+    const end = lines.slice(index + 1).findIndex((row) => !isRow(row));
+    counts.push(end === -1 ? lines.length - index - 1 : end);
   }
   return counts;
 }
 
 export function countReviewTableRows(body) {
-  const lines = (body ?? "").split(/\r?\n/u);
-  const start = lines.findIndex((line) => REVIEW_HEADING.test(line.trim()));
+  const lines = outsideFences((body ?? "").split(/\r?\n/u));
+  const start = lines.findIndex((line) => line !== null && REVIEW_HEADING.test(line));
   if (start === -1) return unavailable("本文に「## レビュー」で始まる節がない");
-  const end = lines.findIndex((line, index) => index > start && /^#{1,2} /u.test(line));
+  const end = lines.findIndex((line, index) => index > start && line !== null && /^#{1,2} /u.test(line));
   const counts = tableRowCounts(lines.slice(start + 1, end === -1 ? undefined : end));
   if (counts.length === 0) return unavailable("レビューの節に指摘の表がない（箇条書きや文章の記録は数えない）");
   return available(counts.reduce((sum, rows) => sum + rows, 0));
 }
 
-function sharedShas(prs) {
-  const seen = new Map();
-  for (const { commits } of prs) {
-    for (const commit of commits.ok ? commits.value : []) seen.set(commit.sha, (seen.get(commit.sha) ?? 0) + 1);
+function commitOwners(prs) {
+  const owners = new Map();
+  const byCreation = [...prs].sort((a, b) => new Date(a.pr.created_at) - new Date(b.pr.created_at) || a.pr.number - b.pr.number);
+  for (const { pr, commits } of byCreation) {
+    for (const commit of commits.ok ? commits.value : []) if (!owners.has(commit.sha)) owners.set(commit.sha, pr.number);
   }
-  return new Set([...seen].filter(([, count]) => count > 1).map(([sha]) => sha));
+  return owners;
 }
 
-function extraCommitCount(pr, commits, shared) {
+function extraCommitCount(pr, commits, owners) {
   const created = new Date(pr.created_at);
-  return commits.filter((commit) => commit.parents.length < 2 && !shared.has(commit.sha) && new Date(commit.commit.committer.date) > created).length;
+  return commits.filter((commit) => commit.parents.length < 2 && owners.get(commit.sha) === pr.number && new Date(commit.commit.committer.date) > created).length;
 }
 
 function readyMinutes(pr, timeline) {
@@ -193,7 +208,7 @@ function isReverted(pr, baseCommits, repo) {
 }
 
 export function measure({ repo, prs, ciAttempts, baseCommits }) {
-  const shared = sharedShas(prs);
+  const owners = commitOwners(prs);
   return prs.map(({ pr, commits, timeline, reviewComments }) => {
     const ci = [commits, ciAttempts].find((result) => !result.ok) ?? ciCounts(pr, commits.value, ciAttempts.value);
     return {
@@ -205,7 +220,7 @@ export function measure({ repo, prs, ciAttempts, baseCommits }) {
       ciNotStarted: mapAvailable(ci, (counts) => counts.notStarted),
       reviewFindings: countReviewTableRows(pr.body),
       reviewComments: mapAvailable(reviewComments, (comments) => comments.filter((comment) => !comment.in_reply_to_id).length),
-      extraCommits: mapAvailable(commits, (commitList) => extraCommitCount(pr, commitList, shared)),
+      extraCommits: mapAvailable(commits, (commitList) => extraCommitCount(pr, commitList, owners)),
       reverted: mapAvailable(baseCommits, (list) => isReverted(pr, list, repo)),
       readyMinutes: mapAvailable(timeline, (events) => readyMinutes(pr, events)),
       conflicts: unavailable(CONFLICT_REASON),
