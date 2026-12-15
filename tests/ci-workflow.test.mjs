@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
+import { CI_EVIDENCE_ARTIFACT } from "../scripts/verify-app.mjs";
+
 function jobBlocks(source) {
   const jobsSection = source.slice(source.indexOf("\njobs:\n"));
   return [...jobsSection.matchAll(/^ {2}([^\s:]+):\n((?: {4}.*\n|\n)+)/gmu)].map(([, name, body]) => ({ name, body }));
@@ -15,10 +17,10 @@ test("CI は PR の毎回の push と main への push で始まる", () => {
   assert.equal(triggers, "  pull_request:\n  push:\n    branches: [main]\n");
 });
 
-test("ジョブやステップを条件で省くのは、check が install の失敗後を止める条件と CI result の always だけ", () => {
+test("ジョブやステップを条件で省くのは、check が install の失敗後を止める条件と、drive の証跡の保存と CI result の always だけ", () => {
   const conditions = [...workflow.matchAll(/^ +(?:- )?if: (.+)$/gmu)].map(([, condition]) => condition);
   const afterInstall = "${{ !cancelled() && steps.install.outcome == 'success' }}";
-  assert.deepEqual(conditions, [...Array.from({ length: 6 }, () => afterInstall), "always()"]);
+  assert.deepEqual(conditions, [...Array.from({ length: 6 }, () => afterInstall), "always()", "always()"]);
 });
 
 test("同じ PR（または main）の古い実行を取り消す", () => {
@@ -47,7 +49,24 @@ test("CI uses read-only permissions and does not expose or upload secrets", () =
   assert.match(workflow, /^permissions:\n\s{2}contents: read$/mu);
   assert.doesNotMatch(workflow, /^\s+[a-z-]+: write\s*$/mu);
   assert.doesNotMatch(workflow, /\$\{\{\s*secrets\./u);
-  assert.doesNotMatch(workflow, /upload-artifact/u);
+  const uploads = jobBlocks(workflow).filter(({ body }) => /upload-artifact/u.test(body));
+  assert.deepEqual(uploads.map(({ name }) => name), ["drive"], "artifact を上げるのは drive の証跡だけ");
+  assert.equal([...workflow.matchAll(/upload-artifact/gu)].length, 1);
+});
+
+test("drive は失敗しても証跡の evidence だけを、report が案内する名前と保存期間で artifact に残し、state やログは上げない", () => {
+  const drive = jobBlocks(workflow).find((job) => job.name === "drive").body;
+  const upload = / {6}- name: Upload drive evidence\n {8}if: always\(\)\n {8}uses: actions\/upload-artifact@[a-f0-9]{40} # v\d+\.\d+\.\d+\n {8}with:\n((?: {10}.*\n)+)/u.exec(drive);
+  assert.ok(upload, "Drive scenarios のあとに always() で上げる");
+  assert.ok(drive.indexOf("run: pnpm drive:ci\n") < upload.index, "drive のあとに上げる");
+  assert.equal(upload[1], [
+    `          name: ${CI_EVIDENCE_ARTIFACT.name}`,
+    "          path: .artifacts/verify-app/*/evidence/",
+    "          include-hidden-files: true",
+    "          if-no-files-found: warn",
+    `          retention-days: ${CI_EVIDENCE_ARTIFACT.retentionDays}`,
+    "",
+  ].join("\n"));
 });
 
 test("CI pins every third-party action to an immutable commit", () => {

@@ -1,7 +1,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { closeSync, openSync, readFileSync } from "node:fs";
-import { access, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import net from "node:net";
 import path from "node:path";
@@ -11,6 +11,9 @@ import { loadDevelopmentConfig, repositoryRoot, validateDevelopmentConfig } from
 export { repositoryRoot };
 
 export const runsDirectory = ".artifacts/verify-app";
+export const TRACE_FILE = "trace.zip";
+export const VIDEO_FILE = "video.webm";
+export const CI_EVIDENCE_ARTIFACT = Object.freeze({ name: "drive-evidence", retentionDays: 14 });
 export const scenariosDirectory = ".agents/skills/verify/scenarios";
 export const DEFAULT_PORTS = Object.freeze({ api: 18787, web: 15173 });
 export const DATABASE_NAME = "minori-v2-dev";
@@ -570,6 +573,8 @@ export function renderSummary(result) {
     `- 画面サイズ: ${result.viewport.width}x${result.viewport.height}`,
     `- 開始: ${result.startedAt} / 終了: ${result.finishedAt}`,
     `- コンソールエラー: ${result.consoleErrors.length} 件 / 5xx 応答: ${result.serverErrors.length} 件`,
+    `- trace: [${result.trace}](${result.trace})（\`npx playwright show-trace ${result.trace}\` で開く）`,
+    `- 動画: [${result.video}](${result.video})`,
     "",
     "## 操作と結果",
     "",
@@ -606,7 +611,8 @@ async function runScenario(name, options) {
 
   const { chromium } = loadPlaywright();
   const browser = await chromium.launch();
-  const context = await browser.newContext({ baseURL: run.webOrigin, viewport, locale: "ja-JP", timezoneId: "Asia/Tokyo" });
+  const context = await browser.newContext({ baseURL: run.webOrigin, viewport, locale: "ja-JP", timezoneId: "Asia/Tokyo", recordVideo: { dir: directory, size: viewport } });
+  await context.tracing.start({ screenshots: true, snapshots: true });
   await context.addInitScript(seedSessionStorage, scenario.initialSessionStorage ?? DEFAULT_INITIAL_SESSION_STORAGE);
   const page = await context.newPage();
   const result = {
@@ -616,6 +622,8 @@ async function runScenario(name, options) {
     viewport,
     startedAt: new Date().toISOString(),
     steps: [],
+    trace: TRACE_FILE,
+    video: VIDEO_FILE,
     consoleErrors: [],
     serverErrors: [],
     status: "passed",
@@ -680,9 +688,15 @@ async function runScenario(name, options) {
     await page.screenshot({ path: path.join(directory, "failure.png"), fullPage: true }).catch(() => undefined);
   } finally {
     result.finishedAt = new Date().toISOString();
-    await browser.close();
-    await writeFile(path.join(directory, "result.json"), `${JSON.stringify(result, null, 2)}\n`);
-    await writeFile(path.join(directory, "summary.md"), renderSummary(result));
+    try {
+      await context.tracing.stop({ path: path.join(directory, TRACE_FILE) });
+      await context.close();
+      await rename(await page.video().path(), path.join(directory, VIDEO_FILE));
+    } finally {
+      await browser.close();
+      await writeFile(path.join(directory, "result.json"), `${JSON.stringify(result, null, 2)}\n`);
+      await writeFile(path.join(directory, "summary.md"), renderSummary(result));
+    }
   }
   console.log(`${result.status === "passed" ? "成功" : "失敗"}: ${path.relative(repositoryRoot, directory)}/summary.md`);
   if (result.status !== "passed") {
@@ -850,6 +864,7 @@ function renderScenario(entry, root) {
     `#### ${result.scenario}（${result.status === "passed" ? "成功" : "失敗"}、${result.viewport.width}x${result.viewport.height}）`,
     "",
     `- 証跡: \`${relative}/summary.md\``,
+    result.trace && result.video ? `- trace と動画: \`${result.trace}\`・\`${result.video}\`（\`npx playwright show-trace <summary.md と同じ場所>/${result.trace}\` で開く）` : "- trace と動画: なし",
     `- コンソールエラー: ${result.consoleErrors.length} 件 / 5xx 応答: ${result.serverErrors.length} 件`,
     "",
     "| # | 操作 | 画面 | URL | スクリーンショット |",
@@ -880,6 +895,8 @@ export function renderReport({ run, scenarios, verify, verifyLog = null, changed
     ...renderChangedTests(changedTests, base),
     "",
     "### 操作手順と結果",
+    "",
+    `CI では、Drive scenarios ジョブの artifact \`${CI_EVIDENCE_ARTIFACT.name}\`（${CI_EVIDENCE_ARTIFACT.retentionDays}日保存）に \`<run>/evidence/\` を同じ構成で残す。PR の Checks から CI の実行を開き、Summary の Artifacts から落とす。`,
     "",
   ];
   if (scenarios.length === 0) lines.push("- この run にシナリオの証跡がない（`pnpm drive run <シナリオ>` で作る）");
