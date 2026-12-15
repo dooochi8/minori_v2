@@ -319,15 +319,17 @@ test("改行を含むファイル名も glob に当たる", () => {
 });
 
 test("危険APIのルールは platform の外で使うと失敗し、platform の中と別名は通す", () => {
-  const ids = ["raw-random", "api-process-env", "raw-inner-html", "raw-web-storage"];
+  const ids = ["raw-random", "raw-process-env", "raw-inner-html", "raw-web-storage"];
   const rules = ids.map((id) => repository.rules.find((rule) => rule.id === id));
   assert.deepEqual(rules.map((rule) => rule?.id), ids);
   const files = {
     "apps/client/app/token.ts": "export const token = Math.random();\n",
-    "packages/contracts/src/pick.ts": "export const pick = Math.random ();\n",
-    "apps/api/src/config.ts": "export const origin = process.env.ORIGIN;\n",
+    "packages/contracts/src/pick.ts": "export const pick = Math.random ();\nexport const other = Math[\"random\"]();\n",
+    "apps/api/src/config.ts": "export const origin = process.env.ORIGIN;\nconst { env } = process;\n",
+    "packages/features/src/flags.ts": "import { env } from \"node:process\";\n",
+    "apps/api/src/platform/seed.ts": "export const seed = Math.random();\nexport const store = localStorage;\nnode.innerHTML = html;\n",
     "apps/client/app/note.tsx": "export const Note = () => <div dangerouslySetInnerHTML={{ __html: html }} />;\n",
-    "apps/client/app/banner.ts": "banner.innerHTML = html;\nbanner.insertAdjacentHTML(\"beforeend\", html);\n",
+    "apps/client/app/banner.ts": "banner.innerHTML = html;\nbanner.insertAdjacentHTML(\"beforeend\", html);\nbanner[\"outerHTML\"] = html;\ndocument.write(html);\n",
     "apps/client/app/draft.ts": "window.localStorage.setItem(key, value);\nsessionStorage.getItem(key);\n",
     "apps/client/app/platform/web-storage.ts": "export const store = window.sessionStorage;\nexport const seed = Math.random();\n",
     "apps/client/app/platform/script.tsx": "export const Script = () => <script dangerouslySetInnerHTML={{ __html: source }} />;\n",
@@ -339,11 +341,21 @@ test("危険APIのルールは platform の外で使うと失敗し、platform �
   assert.equal(code, 1);
   const reported = [...output.matchAll(/\[([a-z-]+)\] (\S+): (\d+) found/gu)].map(([, id, file, count]) => `${id} ${file} ${count}`).toSorted();
   assert.deepEqual(reported, [
-    "api-process-env apps/api/src/config.ts 1",
-    "raw-inner-html apps/client/app/banner.ts 2",
+    "raw-inner-html apps/api/src/platform/seed.ts 1",
+    "raw-inner-html apps/client/app/banner.ts 4",
     "raw-inner-html apps/client/app/note.tsx 1",
+    "raw-process-env apps/api/src/config.ts 2",
+    "raw-process-env packages/features/src/flags.ts 1",
     "raw-random apps/client/app/token.ts 1",
-    "raw-random packages/contracts/src/pick.ts 1",
+    "raw-random packages/contracts/src/pick.ts 2",
+    "raw-web-storage apps/api/src/platform/seed.ts 1",
     "raw-web-storage apps/client/app/draft.ts 2",
   ]);
+});
+
+test("docs/verification.md のルール数は harness.config.json のルール数と同じ", () => {
+  const verification = readFileSync(new URL("../docs/verification.md", import.meta.url), "utf8");
+  const stated = [...verification.matchAll(/(\d+) rules (?:passed|caught their bad examples)/gu)].map(([, count]) => Number(count));
+  assert.equal(stated.length, 2, verification);
+  assert.deepEqual(stated, [repository.rules.length, repository.rules.length]);
 });

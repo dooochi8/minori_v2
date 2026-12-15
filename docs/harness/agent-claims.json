@@ -375,7 +375,7 @@
         "harness:raw-effect",
         "harness:raw-timer",
         "harness:raw-random",
-        "harness:api-process-env",
+        "harness:raw-process-env",
         "harness:raw-inner-html",
         "harness:raw-web-storage",
         "harness:lint-suppression",

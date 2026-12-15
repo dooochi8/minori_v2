@@ -92,11 +92,11 @@ test("同一タブの再送リンクはメモリへ取り込み、保存や自�
   ]);
   assert.match(routes, /route\("invitation\/:invitationId"/u);
   assert.match(routes, /route\("members"/u);
-  assert.doesNotMatch(route, /localStorage|sessionStorage|returnTo|searchParams/u);
+  assert.doesNotMatch(route, /localStorage|sessionStorage|webStorage\(|returnTo|searchParams/u);
   assert.match(route, /history\.replaceState/u);
   assert.match(route, /hashchange/u);
   assert.match(route, /shouldReadInvitationFragment/u);
-  assert.doesNotMatch(signedOut, /localStorage|sessionStorage|returnTo|searchParams/u);
+  assert.doesNotMatch(signedOut, /localStorage|sessionStorage|webStorage\(|returnTo|searchParams/u);
   assert.match(signedOut, /元の最新招待メールをもう一度開く/u);
   assert.match(signedOut, /自動復帰は行いません/u);
   assert.match(route, /key=\{JSON\.stringify\(\[invitationId, user\.id, fragment\?\.revision\]\)\}/u);

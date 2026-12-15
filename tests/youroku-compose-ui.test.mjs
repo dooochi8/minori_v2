@@ -48,7 +48,7 @@ test("指導要録の入力は3項目を受け、公開状態と確認を経て�
   assert.match(components, /完成や提出済みにはしません/u);
   assert.doesNotMatch(components, /VersionSharePanel/u);
   assert.doesNotMatch(components, /fetch\(/u);
-  assert.doesNotMatch(components, /localStorage|sessionStorage|indexedDB/u);
+  assert.doesNotMatch(components, /localStorage|sessionStorage|webStorage\(|indexedDB/u);
   assert.doesNotMatch(components, /600〜700|3段落/u);
   for (const grade of ["年少以前", "年少", "年中", "年長"]) {
     assert.equal(contract.includes(`"${grade}"`), true, grade);

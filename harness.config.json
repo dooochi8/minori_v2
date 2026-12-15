@@ -68,7 +68,7 @@
     },
     {
       "id": "raw-random",
-      "pattern": "\\bMath\\.random\\s*\\(",
+      "pattern": "(\\bMath\\s*(\\.|\\[\\s*[\"'`])random\\b|\\}\\s*=\\s*Math\\b)",
       "include": [
         "apps/*/app/**/*.ts",
         "apps/*/app/**/*.tsx",
@@ -85,39 +85,46 @@
       "examples": {
         "bad": [
           "const id = Math.random().toString(36);",
-          "const delay = base * Math.random ();"
+          "const delay = base * Math.random ();",
+          "const pick = Math[\"random\"]();",
+          "const { random } = Math;"
         ],
         "good": [
           "const id = crypto.randomUUID();",
-          "const delay = base * random.next();"
+          "crypto.getRandomValues(new Uint32Array(1));",
+          "const max = Math.max(a, b);"
         ]
       }
     },
     {
-      "id": "api-process-env",
-      "pattern": "\\bprocess\\.env\\b",
+      "id": "raw-process-env",
+      "pattern": "(\\bprocess\\s*(\\.|\\[\\s*[\"'`])env\\b|\\}\\s*=\\s*process\\b|[\"']node:process[\"'])",
       "include": [
         "apps/api/src/**/*.ts",
-        "apps/api/src/**/*.tsx"
+        "apps/api/src/**/*.tsx",
+        "packages/*/src/**/*.ts",
+        "packages/*/src/**/*.tsx"
       ],
       "allow": [
         "apps/api/src/platform/**"
       ],
-      "message": "API で process.env を直接読まない。Workers の設定は env バインディング（CloudflareBindings）で受け取り、入口で解析して型の付いた値を渡す。実行環境の差を吸収する読み取りが本当に必要なら apps/api/src/platform/ に名前付きの関数を作り、テストする。",
+      "message": "API と packages で process.env を直接読まない。Workers の設定は env バインディング（CloudflareBindings、Hono の c.env）で受け取り、入口で解析して型の付いた値を渡す。packages は client にも同梱されうるので、設定は引数で受け取る。実行環境の差を吸収する読み取りが本当に必要なら apps/api/src/platform/ に名前付きの関数を作り、テストする。",
       "examples": {
         "bad": [
           "const origin = process.env.APP_ORIGIN;",
-          "if (process.env[\"NODE_ENV\"] === \"test\") {"
+          "if (process.env[\"NODE_ENV\"] === \"test\") {",
+          "const { env } = process;",
+          "import { env } from \"node:process\";"
         ],
         "good": [
-          "const origin = env.APP_ORIGIN;",
-          "const config = parseConfig(c.env);"
+          "const origin = context.env.AUTH_TRUSTED_ORIGIN;",
+          "export function createAuth(bindings: CloudflareBindings) {"
         ]
       }
     },
     {
       "id": "raw-inner-html",
-      "pattern": "(\\bdangerouslySetInnerHTML\\b|\\.(inner|outer)HTML\\s*\\+?=(?!=)|\\binsertAdjacentHTML\\s*\\()",
+      "pattern": "(\\bdangerouslySetInnerHTML\\b|\\.(inner|outer)HTML\\s*\\+?=(?!=)|[\"'](inner|outer)HTML[\"']|\\binsertAdjacentHTML\\s*\\(|\\bsetHTMLUnsafe\\s*\\(|\\bcreateContextualFragment\\s*\\(|\\bdocument\\.write(ln)?\\s*\\(|\\bsrc[dD]oc\\b)",
       "include": [
         "apps/*/app/**/*.ts",
         "apps/*/app/**/*.tsx",
@@ -134,7 +141,11 @@
         "bad": [
           "<div dangerouslySetInnerHTML={{ __html: html }} />",
           "banner.innerHTML = html;",
-          "list.insertAdjacentHTML(\"beforeend\", item);"
+          "list.insertAdjacentHTML(\"beforeend\", item);",
+          "el[\"innerHTML\"] = html;",
+          "document.write(html);",
+          "<iframe srcDoc={html} />",
+          "range.createContextualFragment(html);"
         ],
         "good": [
           "<div>{text}</div>",
@@ -157,7 +168,7 @@
       "allow": [
         "apps/client/app/platform/**"
       ],
-      "message": "localStorage・sessionStorage を直接触らない。apps/client/app/platform/web-storage.ts の webStorage(\"local\" | \"session\") で取り出し、保存の失敗（SecurityError、容量超過）を呼び出し側で扱う。取り出す関数は注入できる形（例: createThemeStore(() => webStorage(\"local\"))）にして、試験で差し替える。",
+      "message": "localStorage・sessionStorage を直接触らない。apps/client/app/platform/web-storage.ts の webStorage(\"local\" | \"session\") で取り出し、保存の失敗（SecurityError、容量超過）を呼び出し側で扱う。取り出す関数は注入できる形（例: createThemeStore(() => webStorage(\"local\"))）にして、試験で差し替える。このルールは文字列とコメントにも当たる。画面の文言や説明では「端末の保存領域」と書く。",
       "examples": {
         "bad": [
           "window.localStorage.setItem(key, value);",
@@ -165,7 +176,8 @@
         ],
         "good": [
           "webStorage(\"session\").getItem(receiptKey);",
-          "type Store = Pick<Storage, \"getItem\" | \"setItem\">;"
+          "type Store = Pick<Storage, \"getItem\" | \"setItem\">;",
+          "const notice = \"端末の保存領域に残します\";"
         ]
       }
     },

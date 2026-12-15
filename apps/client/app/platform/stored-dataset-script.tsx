@@ -1,8 +1,8 @@
-export type StoredDatasetScriptOptions = Readonly<{
+export type StoredDatasetScriptOptions<Value extends string = string> = Readonly<{
   storageKey: string;
   datasetKey: string;
-  allowed: readonly string[];
-  fallback: string;
+  allowed: readonly Value[];
+  fallback: NoInfer<Value>;
 }>;
 
 function scriptLiteral(value: unknown): string {

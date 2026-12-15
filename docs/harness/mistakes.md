@@ -118,6 +118,11 @@
 | 2026-12-15 | HIRANO-707 | expected-from-implementation | 試験が数える操作の一覧を実装の COUNTED_ACTIONS から作っていたため、一覧から click を消しても試験が通った。偽の関数も引数を無視していた（2回目の Opus レビュー）。期待する一覧を試験に固定で書き、偽の関数が引数を返すようにした | 記録 |
 | 2026-12-15 | HIRANO-707 | docs-claims-unverified-behavior | runtime.md に「別のページでの操作は数えない」と書いたが、Locator の prototype は全ページで共有され、別ページの待ちを数えていた（2回目の Opus レビュー）。実装を文書に合わせ、別ページの試験を足した | 文章のみ: 文書の主張が実装と合うかは機械で判定できない。verify スキルの runtime.md に数えない経路を書き、主張は drive-checks の試験で裏付ける |
 | 2026-12-15 | HIRANO-707 | sentinel-collides-with-value | playScenario が捕まえた失敗を null で「失敗なし」と区別していたため、シナリオが null を投げると合格になった（Codex のレビュー）。捕まえたかどうかを別に持つ形にし、null と undefined で止まる試験を足した | 記録 |
+| 2026-12-15 | HIRANO-551 | guard-misses-equivalent-forms | 新しい危険APIのルールが Math["random"]、const { env } = process、node:process の import、el["innerHTML"]、document.write、srcDoc を見逃した（thermos と Opus のレビュー）。正規表現と自己検査の悪例に足した | ルール化 HIRANO-551 |
+| 2026-12-15 | HIRANO-551 | abstraction-bypasses-source-guard | 保存領域を webStorage() に寄せたことで、画面が保存領域を使わないことを localStorage・sessionStorage の文字列で確かめる試験が、webStorage( 経由の保存を素通しするようになった（thermos と Opus のレビュー）。13か所の正規表現に webStorage( を足した | 記録 |
+| 2026-12-15 | HIRANO-551 | docs-contradicts-check | docs/verification.md のルール数が 16 のままで、検査の出力（20）と食い違った（thermos のレビュー）。記述を直し、ルール数が harness.config.json と同じことを試験で確かめるようにした | ルール化 HIRANO-551 |
+| 2026-12-15 | HIRANO-551 | unconstrained-option-type | StoredDatasetScript の fallback が allowed の値に含まれることを型で保証しておらず、誤記が satisfies を通った（thermos と Opus のレビュー）。値の型をジェネリクスにし fallback を NoInfer で縛った | 記録 |
+| 2026-12-15 | HIRANO-551 | examples-name-missing-api | ルールの good 例に、リポジトリにない random.next() と parseConfig(c.env) を書いた（thermos のレビュー）。実在する形に直した | 記録 |
 
 ## 集計できていない範囲
 

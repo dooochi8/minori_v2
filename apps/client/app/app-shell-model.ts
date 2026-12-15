@@ -357,10 +357,12 @@ export type ThemePreference = (typeof THEME_PREFERENCES)[number];
 
 export const THEME_STORAGE_KEY = "minori:theme";
 
+function isThemePreference(value: unknown): value is ThemePreference {
+  return THEME_PREFERENCES.some((theme) => theme === value);
+}
+
 export function normalizeTheme(value: unknown): ThemePreference {
-  return value === "light" || value === "dark" || value === "system"
-    ? value
-    : "system";
+  return isThemePreference(value) ? value : "system";
 }
 
 type ThemeStorage = Pick<Storage, "getItem" | "setItem">;
@@ -393,7 +395,7 @@ export const THEME_DATASET_SCRIPT = {
   datasetKey: "theme",
   allowed: THEME_PREFERENCES,
   fallback: "system",
-} as const satisfies StoredDatasetScriptOptions;
+} as const satisfies StoredDatasetScriptOptions<ThemePreference>;
 
 export type ThemeStore = {
   readonly get: () => ThemePreference;
