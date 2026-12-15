@@ -10,7 +10,7 @@ import sys
 ROOT = Path(__file__).resolve().parent.parent
 LINK = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
 SOURCE_MANIFEST = "docs/third-party/pstack-claude/upstream-manifest.json"
-SOURCE_DIGEST = "66284a117bbbcd1d976c34a810c171b33687f224b157bcdc72c28d61faf53a30"
+SOURCE_DIGEST = "71a943ad4fabecff17c6765f79b81363f7b33769790aa3ea473c3a68f5d2767a"
 EXECUTABLES = {
     ".agents/skills/poteto-mode/scripts/watch-pr/ship-pr",
     ".agents/skills/poteto-mode/scripts/watch-pr/watch-pr",
