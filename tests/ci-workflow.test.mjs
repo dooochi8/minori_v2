@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
+import { RETAKE_BUDGET_MS } from "../scripts/drive-recording.mjs";
 import { runsDirectory } from "../scripts/verify-app.mjs";
 
 function jobBlocks(source) {
@@ -74,11 +75,12 @@ test("drive は時間切れでも証跡の evidence だけを短い保存期間�
   const scenarios = stepBlock(drive, "Drive scenarios");
   const upload = stepBlock(drive, "Upload drive evidence");
   assert.ok(Number(scenarios.fields["timeout-minutes"]) < jobTimeout, "drive が時間切れになっても upload の時間を残す");
+  assert.ok(Number(scenarios.fields["timeout-minutes"]) * 60_000 - RETAKE_BUDGET_MS >= 60_000, "撮り直しの枠は step の上限より1分以上短くし、cleanup の時間を残す");
   assert.ok(scenarios.index < upload.index, "drive のあとに上げる");
   assert.equal(upload.fields.if, "always()");
   assert.match(upload.fields.uses, /^actions\/upload-artifact@[a-f0-9]{40} # v\d+\.\d+\.\d+$/u);
   assert.deepEqual(upload.fields.with, {
-    name: "drive-evidence",
+    name: "drive-evidence-${{ matrix.shard }}",
     path: `${runsDirectory}/*/evidence/`,
     "include-hidden-files": "true",
     "if-no-files-found": "warn",
@@ -178,14 +180,22 @@ test("API tests は Node の test-shard で分け、shard の失敗を隠さな�
   assert.match(root["test:api:shard"], /^pnpm typegen && tsc -b && pnpm --filter @minori\/api test:shard$/u);
 });
 
-test("Drive scenarios は合成モードの全シナリオを版を固定した Chromium で回し、秘密情報を使わない", async () => {
+test("Drive scenarios は合成モードのシナリオを shard に分けて版を固定した Chromium で回し、秘密情報を使わない", async () => {
   const drive = jobBlocks(workflow).find((job) => job.name === "drive").body;
-  assert.match(drive, /name: Drive scenarios\n/u);
+  const strategy = /^ {4}strategy:\n {6}fail-fast: false\n {6}matrix:\n {8}shard: \[([\d, ]+)\]\n/mu.exec(drive);
+  assert.ok(strategy, "drive は fail-fast を切った shard の matrix を持ち、片方の失敗でもう片方を止めない");
+  const indexes = strategy[1].split(",").map((value) => Number(value.trim()));
+  assert.ok(indexes.length >= 2, "drive は2つ以上に分ける");
+  assert.deepEqual(indexes, indexes.map((_, index) => index + 1), "shard は 1 から順に抜けなく並べる");
+  const total = "${{ strategy.job-total }}";
+  assert.ok(drive.startsWith(`    name: Drive scenarios (\${{ matrix.shard }}/${total})\n`), "ジョブ名に shard と、matrix から数えた総数を出す");
+  const scenarios = stepBlock(drive, "Drive scenarios");
+  assert.deepEqual(scenarios.fields.env, { DRIVE_SHARD: `\${{ matrix.shard }}/${total}` }, "総数は matrix から数え、直書きしない");
+  assert.equal(scenarios.fields.run, 'pnpm drive:ci --shard "$DRIVE_SHARD"');
   assert.match(drive, /npm install --global playwright@\d+\.\d+\.\d+\n/u, "Playwright は版を固定する");
   assert.match(drive, /playwright install --with-deps chromium\n/u);
   assert.match(drive, /NODE_PATH=\$\(npm root -g\)/u);
   assert.match(drive, /run: pnpm typegen && pnpm exec tsc -b\n/u);
-  assert.match(drive, /run: pnpm drive:ci\n/u);
   const { scripts } = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
   assert.equal(scripts["drive:ci"], "node scripts/verify-app.mjs suite");
 });

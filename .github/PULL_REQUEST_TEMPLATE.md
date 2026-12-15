@@ -32,7 +32,7 @@
 - run / コミット:
 - 未対応の入口と理由:
 
-CI の証跡は、PR の Checks から CI の実行を開き、Summary の Artifacts の `drive-evidence` から落とす。失敗したシナリオは3本まで `trace.zip` と動画つきで撮り直す（撮れたものは `summary.md` に trace の行がある）。
+CI の証跡は、PR の Checks から CI の実行を開き、Summary の Artifacts の `drive-evidence-1`・`drive-evidence-2`（Drive scenarios の shard ごと）から落とす。失敗したシナリオは shard ごとに3本まで `trace.zip` と動画つきで撮り直す（撮れたものは `summary.md` に trace の行がある）。
 
 ### スクリーンショット
 

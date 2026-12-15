@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { createRecorder, recordingRequested, retakeFailures } from "../scripts/drive-recording.mjs";
+import { RECORDING_OVERHEAD, createRecorder, recordingRequested, retakeEstimateMs, retakeFailures } from "../scripts/drive-recording.mjs";
 
-const failures = (count) => Array.from({ length: count }, (_, index) => ({ name: `s${index + 1}`, status: "failed", directory: `/e/d${index + 1}` }));
+const failures = (count, durationMs = 40_000) => Array.from({ length: count }, (_, index) => ({ name: `s${index + 1}`, status: "failed", directory: `/e/d${index + 1}`, durationMs }));
 
 test("撮り直すのは失敗したシナリオだけで、上限の本数までにする", async () => {
   const retaken = [];
@@ -16,18 +16,26 @@ test("撮り直すのは失敗したシナリオだけで、上限の本数ま�
   assert.deepEqual(outcome, [{ name: "s1", status: "passed" }, { name: "s2", status: "passed" }, { name: "s3", status: "passed" }]);
 });
 
-test("suite の開始から締切を過ぎたら撮り直しを省き、理由を出す", async () => {
+test("撮り直しの目安（失敗した実行の所要時間 × 撮影の上乗せ）が枠に収まらなければ省き、理由を出す", async () => {
   const logs = [];
   let clock = 0;
   const outcome = await retakeFailures(failures(3), {
     startedAt: 0,
     now: () => clock,
-    deadlineMs: 100,
+    budgetMs: 120_000,
     log: (line) => logs.push(line),
-    retake: async () => { clock += 150; return "failed"; },
+    retake: async () => { clock += 60_000; return "failed"; },
   });
-  assert.deepEqual(outcome, [{ name: "s1", status: "failed" }]);
-  assert.equal(logs.filter((line) => line.startsWith("撮り直しを省く")).length, 2);
+  assert.deepEqual(outcome, [{ name: "s1", status: "failed" }, { name: "s2", status: "failed" }], "経過 0 と 60 では目安 50 を足しても 120 に収まり、経過 120 では収まらない");
+  assert.equal(retakeEstimateMs({ durationMs: 40_000 }), Math.ceil(40_000 * RECORDING_OVERHEAD));
+  assert.deepEqual(logs.filter((line) => line.startsWith("撮り直しを省く")), ["撮り直しを省く: s3（目安 50 秒の撮り直しが、suite の開始から 120 秒の枠に収まらない）"]);
+});
+
+test("開始から経った時間が同じでも、長いシナリオだけを省く", async () => {
+  const results = [{ name: "long", status: "failed", directory: "/e/long", durationMs: 100 }, { name: "short", status: "failed", directory: "/e/short", durationMs: 10 }];
+  const retaken = [];
+  await retakeFailures(results, { startedAt: 0, now: () => 50, budgetMs: 100, log: () => undefined, retake: async (failed) => { retaken.push(failed.name); return "passed"; } });
+  assert.deepEqual(retaken, ["short"]);
 });
 
 test("撮り直しが例外を投げても残りを続け、判定に使う結果は変えない", async () => {
