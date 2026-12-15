@@ -158,6 +158,10 @@
 | 2026-12-15 | HIRANO-723 | vacuous-test | drive のフォーカスの確かめ方が、行がもともと見えている位置で focus するため scroll-margin を消しても通り、reduced-motion の手順はスクロールせずに「形が変わらない」と書いていた（thermos のレビュー）。先にボタンを列の裏へ隠してから focus し、reduced-motion でもスクロールして測る形にし、scroll-margin を消した CSS で修正前に失敗・修正後に通過を確認 | 文章のみ: 試験が守る振る舞いを消して落ちるかは変異を実行しないと分からず、静的な検査にできない。drive の新しい確かめは、守る CSS を消して落ちることを PR で確かめる |
 | 2026-12-15 | HIRANO-723 | design-constant-copies | 縮む距離 96px を TS と drive に、AI App の色の対応をホームのカードと丸の列に、選んだ印の動きの時間を motion.css と別に持った（thermos の保守性担当）。距離は CSS 変数を正本にして TS と drive が読み、色は data-ai-app の1か所に、時間は motion-tokens.ts にして motion.css との一致を試験で確かめる | 記録 |
 | 2026-12-15 | HIRANO-723 | stringly-typed-callback | 部品が AiRunFeatureId を知っているのに onSelect を string で返し、受け手がまた解析していた（thermos の保守性担当）。onSelect を AiRunFeatureId と null で受ける形にし、解析の関数を消した | 記録 |
+| 2026-12-15 | HIRANO-556 | unanchored-pattern | テスト名を拾う正規表現の前に境界がなく、`/x/.test("T-…")` のような正規表現の呼び出しまでテスト名として数えた（thermos のバグ担当と Opus のレビュー）。直前の `.`・識別子文字を除き、`t.test` だけを許して、悪例を試験に足した | 文章のみ: 何を境界とみなすかは対象の文法ごとに違い、静的な検査にできない。新しい正規表現の検査は、誤検知と見逃しの両方の悪例を試験に置く |
+| 2026-12-15 | HIRANO-556 | unvalidated-config-shape | req-trace が要件の index と baseline の形を確かめず、priority の表記ゆれで黙って対象外にし、baseline の欠けで TypeError になった（thermos の2本）。読み込みの直後に parseRequirements・parseBaseline で形を確かめて止めるようにした | 文章のみ: 入力ファイルごとに形が違い、共通の型で一律に検査できない。境界で解析する原則（principle-boundary-discipline）で扱う |
+| 2026-12-15 | HIRANO-556 | rule-message-misdirects | baseline の T-ID が対象から外れたときも「テストから参照されるようになった」と表示した（thermos の2本と Opus のレビュー）。参照された場合と対象外になった場合で文言を分けた | 文章のみ: 文言が原因を正しく言い当てているかは判断が要り、機械で確かめられない。分岐ごとの文言を試験で固定する |
+| 2026-12-15 | HIRANO-556 | silent-none-fallback | index にない T-ID（打ち間違い）をテスト名に書いても黙って無視し、シナリオの testIds を読めない書き方でも黙って0件にした（thermos のバグ担当と保守性担当）。どちらも失敗として報告するようにした | 文章のみ: 「読めなかった」を「ない」と区別すべき箇所はデータの意味で決まり、静的に見つけられない。新しい検査は読めない入力を失敗にする試験を置く |
 
 ## 集計できていない範囲
 

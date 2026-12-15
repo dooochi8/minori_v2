@@ -721,7 +721,7 @@ test("壊れた受付設定でもアプリは起動し、実行は保存せず50
   assert.equal((await fixture.database.prepare("SELECT COUNT(*) AS count FROM ai_runs").first()).count, 0);
 });
 
-test("Manifestで未公開の機能は受付設定があっても実行せず保存しない", async (t) => {
+test("T-APP-02: Manifestで未公開の機能は受付設定があっても実行せず保存しない", async (t) => {
   const fixture = await createFixture(t, {
     aiAcceptance: {
       features: {
