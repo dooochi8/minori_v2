@@ -1,0 +1,169 @@
+.feature-carousel,
+.feature-carousel ~ * {
+  --feature-carousel-expanded: 7.5rem;
+  --feature-carousel-collapsed: 4.25rem;
+  --feature-carousel-gap-below: 1rem;
+}
+
+.feature-carousel__origin {
+  display: block;
+  height: 0;
+}
+
+.feature-carousel {
+  --feature-carousel-collapse-distance: 96px;
+  --feature-carousel-card-width: 6.75rem;
+  --feature-carousel-card-min-width: 4.5rem;
+  --feature-carousel-card-height: 6rem;
+  --collapse: var(--scroll-collapse, 0);
+  position: sticky;
+  z-index: 5;
+  top: env(safe-area-inset-top, 0px);
+  height: var(--feature-carousel-expanded);
+  margin-bottom: var(--feature-carousel-gap-below);
+  pointer-events: none;
+}
+
+.feature-carousel__band {
+  position: relative;
+  min-width: 0;
+  height: calc(var(--feature-carousel-expanded) - (var(--feature-carousel-expanded) - var(--feature-carousel-collapsed)) * var(--collapse));
+  margin: 0;
+  padding: 0.125rem 0;
+  border: 0;
+  background: var(--app-bg);
+  pointer-events: auto;
+}
+
+.feature-carousel__band::before,
+.feature-carousel__band::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  left: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.feature-carousel__band::before {
+  bottom: 100%;
+  height: env(safe-area-inset-top, 0px);
+  background: var(--app-bg);
+}
+
+.feature-carousel__band::after {
+  top: 100%;
+  height: 0.75rem;
+  background: linear-gradient(var(--app-line), transparent);
+  opacity: var(--collapse);
+}
+
+.feature-carousel[data-stuck="true"] .feature-carousel__band::before,
+.feature-carousel[data-stuck="true"] .feature-carousel__band::after { visibility: visible; }
+
+.feature-carousel__track {
+  height: 100%;
+  padding: 0.6rem;
+  display: flex;
+  align-items: center;
+  gap: calc(0.75rem - 0.25rem * var(--collapse));
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+
+.feature-carousel__track::-webkit-scrollbar { display: none; }
+
+.feature-carousel__item {
+  position: relative;
+  flex: 0 1 calc(var(--feature-carousel-card-width) - (var(--feature-carousel-card-width) - var(--app-touch-target-min)) * var(--collapse));
+  min-width: calc(var(--feature-carousel-card-min-width) - (var(--feature-carousel-card-min-width) - var(--app-touch-target-min)) * var(--collapse));
+  height: calc(var(--feature-carousel-card-height) - (var(--feature-carousel-card-height) - var(--app-touch-target-min)) * var(--collapse));
+  min-height: var(--app-touch-target-min);
+  margin: 0;
+  padding: calc(0.6rem * (1 - var(--collapse))) 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(0.4rem * (1 - var(--collapse)));
+  border-radius: calc(1rem + 0.375rem * var(--collapse));
+  color: var(--app-ink);
+  cursor: pointer;
+  scroll-snap-align: start;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.feature-carousel__item::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--app-line);
+  border-radius: inherit;
+  background: var(--app-surface);
+  opacity: calc(1 - var(--collapse));
+}
+
+.feature-carousel__input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.feature-carousel__mark {
+  position: relative;
+  width: var(--app-touch-target-min);
+  height: var(--app-touch-target-min);
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--app-on-accent);
+  background: var(--ai-app-accent);
+  font-size: 1.15rem;
+  pointer-events: none;
+}
+
+.feature-carousel__selected {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 0.15rem var(--app-bg), 0 0 0 0.3rem var(--app-heading);
+}
+
+.feature-carousel__glyph { position: relative; }
+
+.feature-carousel__name {
+  position: relative;
+  max-width: 100%;
+  max-height: calc(2.6em * (1 - var(--collapse)));
+  padding-inline: 0.3rem;
+  overflow: hidden;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: center;
+  opacity: calc(1 - 1.5 * var(--collapse));
+  pointer-events: none;
+}
+
+.feature-carousel__input:checked ~ .feature-carousel__name { color: var(--app-heading); }
+
+.feature-carousel__input:focus-visible + .feature-carousel__mark {
+  outline: 0.15rem solid var(--app-focus);
+  outline-offset: 0.35rem;
+}
+
+.feature-carousel ~ * :is(a, button, input, select, textarea) {
+  scroll-margin-top: calc(var(--feature-carousel-collapsed) + var(--feature-carousel-gap-below) + env(safe-area-inset-top, 0px));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .feature-carousel {
+    --collapse: 1;
+    height: auto;
+  }
+}

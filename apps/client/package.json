@@ -15,6 +15,7 @@
     "@minori/contracts": "workspace:*",
     "@minori/features": "workspace:*",
     "@react-router/node": "7.18.4",
+    "motion": "15.0.2",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-router": "7.18.4",

@@ -4,7 +4,6 @@ import { AiResultMessage, CHOOSE_AI_APP_ACTION, featureLabel, HistoryList } from
 import { changeNotice } from "./history-entry";
 import { HistoryEntryActions, type ChangeHistoryEntry } from "./history-entry-actions";
 import {
-  AI_RUN_FEATURE_IDS,
   AI_RUN_HISTORY_EARLIEST_DATE,
   hasAiRunHistoryFilter,
   NO_AI_RUN_HISTORY_FILTER,
@@ -44,10 +43,6 @@ function matchesState(item: AiRunHistoryItem, filter: StateFilter): boolean {
   return item.status === filter;
 }
 
-function featureFromOption(value: string): AiRunFeatureId | null {
-  return AI_RUN_FEATURE_IDS.find((id) => id === value) ?? null;
-}
-
 function dateFromInput(value: string): string | null {
   return value === "" ? null : value;
 }
@@ -56,7 +51,7 @@ export interface HistoryFilters {
   readonly server: AiRunHistoryFilter;
   readonly state: StateFilter;
   readonly active: boolean;
-  readonly setFeature: (value: string) => void;
+  readonly setFeature: (feature: AiRunFeatureId | null) => void;
   readonly setFrom: (value: string) => void;
   readonly setTo: (value: string) => void;
   readonly setArchived: (value: string) => void;
@@ -72,7 +67,7 @@ export function useHistoryFilters(): HistoryFilters {
     server: values.server,
     state: values.state,
     active: hasAiRunHistoryFilter(values.server) || values.server.archived || values.state !== "all",
-    setFeature: (value) => setServer({ feature: featureFromOption(value) }),
+    setFeature: (feature) => setServer({ feature }),
     setFrom: (value) => setServer({ from: dateFromInput(value) }),
     setTo: (value) => setServer({ to: dateFromInput(value) }),
     setArchived: (value) => setServer({ archived: value === "archived" }),
@@ -102,13 +97,6 @@ export function HistoryFilterControls({
           <select id="history-view" value={filters.server.archived ? "archived" : "active"} onChange={(event) => filters.setArchived(event.target.value)}>
             <option value="active">通常の履歴</option>
             <option value="archived">アーカイブ</option>
-          </select>
-        </label>
-        <label htmlFor="history-feature">
-          AI App
-          <select id="history-feature" value={filters.server.feature ?? "all"} onChange={(event) => filters.setFeature(event.target.value)}>
-            <option value="all">すべての機能</option>
-            {AI_RUN_FEATURE_IDS.map((id) => <option key={id} value={id}>{featureLabel(id)}</option>)}
           </select>
         </label>
         <label htmlFor="history-state">
