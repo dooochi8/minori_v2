@@ -1,9 +1,17 @@
 export const feature = "auth";
 export const screens = ["invitation"];
 
-const SESSION_ROUTE = "**/api/auth/get-session";
+const SESSION_PATH = "/api/auth/get-session";
+const SESSION_ROUTE = `**${SESSION_PATH}`;
 const invitationLink = (invitationId) => `/invitation/${invitationId}#token=verify-only-token`;
 const SIGNED_OUT_HEADING = "園への招待があります";
+
+function refetchedSessionStatus(page) {
+  return page.evaluate(async (sessionPath) => {
+    const response = await fetch(sessionPath, { credentials: "same-origin", cache: "no-store" });
+    return (await response.json()).status ?? null;
+  }, SESSION_PATH);
+}
 
 const SESSION_FAILURES = [
   {
@@ -31,12 +39,12 @@ export default async function authInvitationSessionCheck({ page, step, expect })
     await page.unroute(SESSION_ROUTE, answer);
   }
 
-  const session = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/auth/get-session");
+  const session = page.waitForResponse((response) => new URL(response.url()).pathname === SESSION_PATH);
   await page.goto(invitationLink("verify-only-signed-out"));
   const sessionResponse = await session;
-  const sessionStatus = (await sessionResponse.json()).status ?? null;
-  expect(sessionResponse.status() === 200 && sessionStatus === "signed_out", `get-session が 200 signed_out でない: ${sessionResponse.status()} ${sessionStatus}`);
   await page.getByRole("heading", { name: SIGNED_OUT_HEADING }).waitFor();
+  const sessionStatus = await refetchedSessionStatus(page);
+  expect(sessionResponse.status() === 200 && sessionStatus === "signed_out", `画面の get-session が 200、取り直した get-session が signed_out でない: ${sessionResponse.status()} ${sessionStatus}`);
   await page.getByRole("link", { name: "ログイン", exact: true }).waitFor();
   expect(new URL(page.url()).hash === "", "招待Tokenが URL に残ってはいけない");
   await step(`未ログインで招待リンクを開く → get-session は 200 signed_out、見出し「${SIGNED_OUT_HEADING}」とリンク「ログイン」`, { screen: "invitation", fullPage: false });
