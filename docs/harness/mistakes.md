@@ -117,6 +117,7 @@
 | 2026-12-15 | HIRANO-707 | guard-misses-equivalent-forms | ステータスの弱い判定のルールが、assert( の関数呼び出し、分割代入した status、assert.equal(status >= 400, true)、notDeepEqual を見逃した（2回目の Opus レビュー）。正規表現と自己検査の悪例に足した | ルール化 HIRANO-707 |
 | 2026-12-15 | HIRANO-707 | expected-from-implementation | 試験が数える操作の一覧を実装の COUNTED_ACTIONS から作っていたため、一覧から click を消しても試験が通った。偽の関数も引数を無視していた（2回目の Opus レビュー）。期待する一覧を試験に固定で書き、偽の関数が引数を返すようにした | 記録 |
 | 2026-12-15 | HIRANO-707 | docs-claims-unverified-behavior | runtime.md に「別のページでの操作は数えない」と書いたが、Locator の prototype は全ページで共有され、別ページの待ちを数えていた（2回目の Opus レビュー）。実装を文書に合わせ、別ページの試験を足した | 文章のみ: 文書の主張が実装と合うかは機械で判定できない。verify スキルの runtime.md に数えない経路を書き、主張は drive-checks の試験で裏付ける |
+| 2026-12-15 | HIRANO-707 | sentinel-collides-with-value | playScenario が捕まえた失敗を null で「失敗なし」と区別していたため、シナリオが null を投げると合格になった（Codex のレビュー）。捕まえたかどうかを別に持つ形にし、null と undefined で止まる試験を足した | 記録 |
 
 ## 集計できていない範囲
 

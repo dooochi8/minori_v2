@@ -299,3 +299,14 @@ test("Error でない値で止まっても、その値と expectNoProblems の�
     return true;
   });
 });
+
+for (const thrown of [null, undefined]) {
+  test(`${thrown} で止まったシナリオも失敗にする`, async () => {
+    await assert.rejects(playScenario(fakePage(), {
+      capture: () => {},
+      run: async () => {
+        throw thrown;
+      },
+    }), (error) => error === thrown);
+  });
+}

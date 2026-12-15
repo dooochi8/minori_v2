@@ -113,16 +113,16 @@ export async function playScenario(page, { capture, run }) {
   const ledger = createLedger();
   const restore = countPageChecks(page, ledger);
   const step = (name, options) => capture(name, options, ledger.settle(name));
-  let failure = null;
+  let outcome = { failed: false };
   try {
     await run({ step, expect: ledger.expect, expectNoProblems: ledger.expectNoProblems });
   } catch (error) {
-    failure = error;
+    outcome = { failed: true, error };
   } finally {
     restore();
   }
   const summary = ledger.softFailureSummary();
-  if (failure !== null && summary !== null) throw new Error(`${describeFailure(failure)}\n\n${summary}`, { cause: failure });
-  if (failure !== null) throw failure;
+  if (outcome.failed && summary !== null) throw new Error(`${describeFailure(outcome.error)}\n\n${summary}`, { cause: outcome.error });
+  if (outcome.failed) throw outcome.error;
   if (summary !== null) throw new Error(summary);
 }
