@@ -28,10 +28,10 @@ async function share(page, editor, buttonName, expect) {
   await editor.getByRole("region", { name: "共有snapshot" }).waitFor();
 }
 
-async function switchUser(page, context, login, user, expect) {
+async function switchUser(page, context, login, signedInHome, user, expect) {
   await context.clearCookies();
   expect(await login(user) === 200, `${user.name} のログインに失敗した`);
-  await page.getByText("ログイン中", { exact: true }).waitFor();
+  await signedInHome();
   await page.goto("/");
   await page.getByRole("heading", { name: "使いたいサポートを選ぶ", exact: true }).waitFor();
 }
@@ -54,17 +54,17 @@ async function openShared(page, organizationId, expect) {
   return { body: server, list: page.getByRole("list", { name: "園の共有一覧" }) };
 }
 
-export default async function sharedArtifactsVisibility({ page, context, run, step, login, seed, addMember, expect }) {
+export default async function sharedArtifactsVisibility({ page, context, run, step, login, signedInHome, seed, addMember, expect }) {
   expect(run.synthetic, "`launch --synthetic` で起動した run が必要");
   const owner = await seed({ verified: true, garden: GARDEN, role: "owner", name: "検証 園長" });
   const member = await seed({ verified: true, name: "検証 保育士" });
   addMember(member, owner.garden, "member");
 
-  await switchUser(page, context, login, owner, expect);
+  await switchUser(page, context, login, signedInHome, owner, expect);
   await share(page, await generateMail(page, expect), "管理者に共有", expect);
   await step("mail › ボタン「管理者に共有」（owner）", { screen: "mail" });
 
-  await switchUser(page, context, login, member, expect);
+  await switchUser(page, context, login, signedInHome, member, expect);
   await share(page, await generateMail(page, expect), "園内に共有", expect);
   await step("mail › ボタン「園内に共有」（member）", { screen: "mail" });
 
@@ -95,7 +95,7 @@ export default async function sharedArtifactsVisibility({ page, context, run, st
   await step("shared-artifact › 項目ごとの本文とボタン「件名をコピー」", { screen: "shared-artifact" });
   const detailUrl = page.url();
 
-  await switchUser(page, context, login, owner, expect);
+  await switchUser(page, context, login, signedInHome, owner, expect);
   const ownerView = await openShared(page, owner.garden.organizationId, expect);
   const ownerBody = ownerView.body;
   expect(ownerBody.items.length === 2, `owner には2件が返るはず: ${ownerBody.items.length}`);
@@ -109,7 +109,7 @@ export default async function sharedArtifactsVisibility({ page, context, run, st
   expect(await page.getByRole("button", { name: "共有を解除", exact: true }).count() === 0, "owner は member の共有の解除を持たないはず");
   await step("shared-artifact › owner が member の共有を開く（解除の操作なし）", { screen: "shared-artifact" });
 
-  await switchUser(page, context, login, member, expect);
+  await switchUser(page, context, login, signedInHome, member, expect);
   await page.goto(new URL(detailUrl).pathname + new URL(detailUrl).search);
   const revoke = page.getByRole("region", { name: "共有の解除" });
   await revoke.getByRole("button", { name: "共有を解除", exact: true }).click();
@@ -138,7 +138,7 @@ export default async function sharedArtifactsVisibility({ page, context, run, st
   expect(landed.pathname === "/" && landed.hash === "#apps-title", `空の状態の主操作はホームの AI App 一覧へ進むはず: ${page.url()}`);
   await step("home › 0件の園の共有からリンク「ホームでAI Appを選ぶ」", { screen: "home" });
 
-  await switchUser(page, context, login, owner, expect);
+  await switchUser(page, context, login, signedInHome, owner, expect);
   const ownerAfter = await openShared(page, owner.garden.organizationId, expect);
   const ownerAfterBody = ownerAfter.body;
   expect(ownerAfterBody.items.length === 1 && ownerAfterBody.items[0].visibility === "administrators", "owner にも解除した共有は返らないはず");

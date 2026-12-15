@@ -29,12 +29,12 @@ async function runIds(history) {
   return Promise.all(links.map(async (link) => (await link.getAttribute("href"))?.split("?")[0] ?? ""));
 }
 
-export default async function aiRunsOrganize({ page, run, step, login, account, options, expect }) {
+export default async function aiRunsOrganize({ page, run, step, login, signedInHome, account, options, expect }) {
   expect(run.synthetic, "`launch --synthetic` で起動した run が必要");
   const user = account(options.as);
   expect(user.verified && user.garden, "seed-user --verified --garden <園名> で作った利用者が必要");
   expect(await login(user) === 200, "ログインに失敗した");
-  await page.getByText("ログイン中", { exact: true }).waitFor();
+  await signedInHome();
 
   const title = `参観日のお知らせ ${Date.now().toString(36)}`;
   await generateMail(page, step, "遠足の持ち物を教えてください。");

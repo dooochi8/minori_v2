@@ -3,9 +3,10 @@ export const screens = ["runs", "members"];
 
 const GARDEN = "検証つばき園";
 
-async function open(page, context, login, user, path, heading, expect) {
+async function open(page, context, login, signedInHome, user, path, heading, expect) {
   await context.clearCookies();
   expect(await login(user) === 200, `${user.name} のログインに失敗した`);
+  await signedInHome();
   await page.goto(path);
   await page.getByRole("heading", { name: heading, exact: true, level: 1 }).waitFor();
 }
@@ -33,14 +34,14 @@ async function postExport(page, organizationId) {
   }, organizationId);
 }
 
-export default async function dataExport({ page, context, step, login, seed, addMember, expect }) {
+export default async function dataExport({ page, context, step, login, signedInHome, seed, addMember, expect }) {
   const owner = await seed({ verified: true, garden: GARDEN, role: "owner", name: "検証 園長" });
   const admin = await seed({ verified: true, name: "検証 副園長" });
   const member = await seed({ verified: true, name: "検証 保育士" });
   addMember(admin, owner.garden, "admin");
   addMember(member, owner.garden, "member");
 
-  await open(page, context, login, member, "/runs", "AI結果", expect);
+  await open(page, context, login, signedInHome, member, "/runs", "AI結果", expect);
   const history = page.getByRole("region", { name: "自分の履歴を書き出す" });
   await history.waitFor();
   const markdown = await download(page, history, "Markdown（読みやすい文書）");
@@ -49,7 +50,7 @@ export default async function dataExport({ page, context, step, login, seed, add
   await history.getByText(`${markdown.name} のダウンロードを始めました。`, { exact: true }).waitFor();
   await step("runs › ボタン「書き出す」（member が自分の履歴を Markdown で保存）", { screen: "runs" });
 
-  await open(page, context, login, owner, "/members", "園の管理", expect);
+  await open(page, context, login, signedInHome, owner, "/members", "園の管理", expect);
   const management = page.getByRole("region", { name: "園の管理データを書き出す" });
   await management.waitFor();
   const json = await download(page, management, "JSON（ほかのアプリで読み込む）");
@@ -59,7 +60,7 @@ export default async function dataExport({ page, context, step, login, seed, add
   expect(exported.members.length === 3, `メンバーは3人: ${exported.members.length}`);
   await step("members › ボタン「書き出す」（owner が園の管理データを JSON で保存）", { screen: "members" });
 
-  await open(page, context, login, admin, "/members", "園の管理", expect);
+  await open(page, context, login, signedInHome, admin, "/members", "園の管理", expect);
   await page.getByRole("heading", { name: "メンバー", exact: true }).waitFor();
   expect(await page.getByRole("region", { name: "園の管理データを書き出す" }).count() === 0, "admin には園の管理データの書き出しを出さない");
   const denied = await postExport(page, owner.garden.organizationId);

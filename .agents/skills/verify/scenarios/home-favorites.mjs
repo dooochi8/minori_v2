@@ -3,11 +3,12 @@ export const screens = ["home"];
 
 const cardNames = (page) => page.locator(".home-apps .ai-app-card h3").allInnerTexts();
 
-export default async function homeFavorites({ page, step, login, account, options, expect }) {
+export default async function homeFavorites({ page, step, login, signedInHome, account, options, expect }) {
   const user = account(options.as);
   expect(user.verified, "seed-user --verified で作った利用者が必要");
   const status = await login(user);
   expect(status === 200, `ログインAPIは200を返すはず: ${status}`);
+  await signedInHome();
   await page.goto("/");
   await page.getByRole("heading", { name: /おかえりなさい。/u }).waitFor();
   const before = await cardNames(page);

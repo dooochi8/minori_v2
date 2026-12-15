@@ -5,12 +5,12 @@ const GENERATED_DRAFT = "年長。積み木で長い道を作り、隣の友達�
 const MANUAL_DRAFT = "年長。積み木の道を友達と共有した（生成前に入力）。";
 const EDITED_DRAFT = "年長。積み木で長い道を作り、友達に通ってよいと伝えた。";
 
-export default async function aiYourokuRegenerate({ page, run, step, login, account, options, expect }) {
+export default async function aiYourokuRegenerate({ page, run, step, login, signedInHome, account, options, expect }) {
   expect(run.aiAvailable === true, "`launch --synthetic` か `launch --ai-env` で起動した run が必要");
   const user = account(options.as);
   expect(user.verified && user.garden, "seed-user --verified --garden <園名> で作った利用者が必要");
   expect(await login(user) === 200, "ログインに失敗した");
-  await page.getByText("ログイン中", { exact: true }).waitFor();
+  await signedInHome();
 
   const editor = page.getByRole("region", { name: "下書きの編集と保存" });
   const draftField = editor.getByRole("textbox", { name: "文案", exact: true });

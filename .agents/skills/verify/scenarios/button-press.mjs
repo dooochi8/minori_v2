@@ -37,7 +37,7 @@ async function expectNotShrunkWhen(tools, locator, name, attributes, record) {
   }
 }
 
-export default async function buttonPress({ page, step, login, account, options, expect }) {
+export default async function buttonPress({ page, step, login, signedInHome, account, options, expect }) {
   const tools = { page, expect, step };
   await page.emulateMedia({ reducedMotion: "no-preference" });
 
@@ -63,6 +63,7 @@ export default async function buttonPress({ page, step, login, account, options,
   const user = account(options.as);
   expect(user.verified, "seed-user --verified で作った利用者が必要");
   expect(await login(user) === 200, "ログインに失敗した");
+  await signedInHome();
   await page.goto("/login");
   await page.getByText("ログイン中", { exact: true }).waitFor();
   const goHome = page.getByRole("link", { name: "ホームへ進む" });
@@ -70,7 +71,7 @@ export default async function buttonPress({ page, step, login, account, options,
   expect(await goHome.evaluate((element) => element.closest(".session-entry") === null), "login › リンク「ホームへ進む」が .session-entry の中にあり、primary-link の規則を確かめられない");
   const goHomeTransition = await transitionOf(goHome);
   expect(goHomeTransition === PRESS_TRANSITION, `login › リンク「ホームへ進む」の transform の動きがナビと違う: ${goHomeTransition}`);
-  await expectPress(tools, goHome, "login › リンク「ホームへ進む」", { expected: PRESSED, active: true }, { label: "ログイン後の login › リンク「ホームへ進む」（primary-link、.session-entry の外）を押している間 → scale(0.97)", screen: "login" });
+  await expectPress(tools, goHome, "login › リンク「ホームへ進む」", { expected: PRESSED, active: true }, { label: "ログイン済みで開いた login › リンク「ホームへ進む」（primary-link、.session-entry の外）を押している間 → scale(0.97)", screen: "login" });
 
   await page.goto("/");
   const preparing = page.getByRole("button", { name: "準備中" }).first();

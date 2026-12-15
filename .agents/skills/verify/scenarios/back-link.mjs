@@ -49,10 +49,10 @@ async function backLinkLook(link) {
   });
 }
 
-export default async function backLink({ page, step, login, seed, expect }) {
+export default async function backLink({ page, step, login, signedInHome, seed, expect }) {
   const owner = await seed({ verified: true, garden: GARDEN, role: "owner" });
   expect(await login(owner) === 200, "園の owner のログインに失敗した");
-  await page.getByText("ログイン中", { exact: true }).waitFor();
+  await signedInHome();
 
   const looks = [];
   for (const target of targets(owner.garden.organizationId)) {

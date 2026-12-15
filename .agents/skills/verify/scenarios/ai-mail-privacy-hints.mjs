@@ -6,10 +6,11 @@ const PRIVATE_POINTS = "たろうくんのお迎えの件、承知しました�
 const PLAIN_EMAIL = "来週の遠足は12月14日 9:30 集合、参加費は1,000円です。";
 const PLAIN_POINTS = "了解しました。3-4歳クラスで参加します。";
 
-export default async function aiMailPrivacyHints({ page, step, login, account, options, expect }) {
+export default async function aiMailPrivacyHints({ page, step, login, signedInHome, account, options, expect }) {
   const user = account(options.as);
   expect(user.verified && user.garden, "seed-user --verified --garden <園名> で作った利用者が必要");
   expect(await login(user) === 200, "ログインに失敗した");
+  await signedInHome();
 
   await page.goto("/ai/mail");
   await page.getByRole("heading", { name: "返信の材料を入力", exact: true }).waitFor();

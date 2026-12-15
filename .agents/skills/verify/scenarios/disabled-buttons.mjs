@@ -33,12 +33,12 @@ async function look(locator) {
   });
 }
 
-export default async function disabledButtons({ page, run, step, login, account, options, expect }) {
+export default async function disabledButtons({ page, run, step, login, signedInHome, account, options, expect }) {
   const tools = { page, expect, step };
   const user = account(options.as);
   expect(user.verified && user.garden, "seed-user --verified --garden <園名> で作った利用者が必要");
   expect(await login(user) === 200, "ログインに失敗した");
-  await page.getByText("ログイン中", { exact: true }).waitFor();
+  await signedInHome();
   await page.emulateMedia({ reducedMotion: "no-preference" });
 
   const expectDisabledLook = (name, disabled, enabled) => {
