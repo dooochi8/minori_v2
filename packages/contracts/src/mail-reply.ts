@@ -1,3 +1,5 @@
+import { isRecord } from "./record.js";
+
 export const MAIL_TONES = [
   "ビジネス（敬語）",
   "カジュアル",
@@ -103,10 +105,6 @@ export const MAIL_OUTPUT_SCHEMA = {
 } as const;
 
 const INPUT_KEYS = new Set<string>(["language", "original_email", "reply_points", "tone"]);
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function isMailTone(value: string): value is MailTone {
   return MAIL_TONES.some((tone) => tone === value);

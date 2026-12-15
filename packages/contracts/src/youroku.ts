@@ -1,3 +1,5 @@
+import { isRecord } from "./record.js";
+
 export const YOUROKU_TEXT_MAX_LENGTH = 4096;
 
 export const YOUROKU_GRADES = ["年少以前", "年少", "年中", "年長"] as const;
@@ -92,10 +94,6 @@ export const YOUROKU_OUTPUT_SCHEMA = {
 } as const;
 
 const INPUT_KEYS = new Set<string>(["episode", "grade", "prior_record"]);
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function textLength(value: string): number {
   return [...value].length;

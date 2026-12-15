@@ -1,4 +1,5 @@
 import { isApiIdentifier, isUtcTimestamp } from "./wire.js";
+import { isRecord } from "./record.js";
 
 export const ORGANIZATION_APPLICATIONS_PATH = "/api/v1/organization-applications";
 export const OPS_ORGANIZATION_APPLICATIONS_PATH = "/api/v1/ops/organization-applications";
@@ -101,10 +102,6 @@ const INVISIBLE_OR_CONTROL = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 const EMAIL_SHAPE = /^[^@\s.]+(?:\.[^@\s.]+)*@[^@\s.]+(?:\.[^@\s.]+)+$/u;
 const PREFECTURES: ReadonlySet<string> = new Set(JAPANESE_PREFECTURES);
 const INPUT_KEYS = ["organization_name", "prefecture", "applicant_role", "contact_email"] as const;
-
-function isRecord(value: unknown): value is UnknownRecord {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function hasExactKeys(value: UnknownRecord, keys: readonly string[]): boolean {
   return Object.keys(value).sort().join(",") === [...keys].sort().join(",");
