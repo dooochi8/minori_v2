@@ -71,7 +71,7 @@ export default async function buttonPress({ page, step, login, signedInHome, acc
   expect(await goHome.evaluate((element) => element.closest(".session-entry") === null), "login › リンク「ホームへ進む」が .session-entry の中にあり、primary-link の規則を確かめられない");
   const goHomeTransition = await transitionOf(goHome);
   expect(goHomeTransition === PRESS_TRANSITION, `login › リンク「ホームへ進む」の transform の動きがナビと違う: ${goHomeTransition}`);
-  await expectPress(tools, goHome, "login › リンク「ホームへ進む」", { expected: PRESSED, active: true }, { label: "ログイン後の login › リンク「ホームへ進む」（primary-link、.session-entry の外）を押している間 → scale(0.97)", screen: "login" });
+  await expectPress(tools, goHome, "login › リンク「ホームへ進む」", { expected: PRESSED, active: true }, { label: "ログイン済みで開いた login › リンク「ホームへ進む」（primary-link、.session-entry の外）を押している間 → scale(0.97)", screen: "login" });
 
   await page.goto("/");
   const preparing = page.getByRole("button", { name: "準備中" }).first();

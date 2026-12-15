@@ -41,12 +41,27 @@ function pathOf(input) {
   return new URL(url, "http://localhost").pathname;
 }
 
-function serverWith({ signIn, sessions }) {
+function consentRecord(input) {
+  const { resource_scope: scope, consent_version: version } = JSON.parse(input.body);
+  return json(201, {
+    id: `consent-${scope}`,
+    purpose: "terms_privacy",
+    actor_user_id: session.user.id,
+    resource_scope: scope,
+    consent_version: version,
+    recorded_at: "2026-12-15T00:00:00.000Z",
+    withdrawn_at: null,
+  });
+}
+
+function serverWith({ signIn = () => json(500, {}), sessions }) {
   const queue = [...sessions];
-  return async (input) => {
+  return async (input, init) => {
     const path = pathOf(input);
     if (path === "/api/auth/get-session") return queue.length > 1 ? queue.shift() : queue[0];
     if (path === "/api/auth/sign-in/email") return signIn();
+    if (path === "/api/auth/two-factor/verify-totp") return json(200, session);
+    if (path === "/api/v1/consents" && init?.method === "POST") return consentRecord(init);
     return new Response("missing", { status: 404 });
   };
 }
@@ -77,6 +92,7 @@ async function renderLogin(fetchImpl) {
   const router = createMemoryRouter([
     { path: "/login", Component: Login },
     { path: "/", Component: () => createElement("p", null, HOME_MARK) },
+    { path: "/start", Component: () => createElement("p", null, "前の画面") },
   ], { initialEntries: ["/start", "/login"], initialIndex: 1 });
   await act(async () => { root.render(createElement(RouterProvider, { router })); });
   return {
@@ -104,12 +120,31 @@ async function type(element, value) {
   });
 }
 
+async function submitForm(container) {
+  const [form] = byTag(container, "form");
+  await act(async () => { form.dispatchEvent(new MinEvent("submit", { bubbles: true })); });
+}
+
+async function agreeToConsent(view) {
+  assert.ok(await settle(() => byTag(view.container, "h1").some((node) => node.getAttribute("id") === "consent-title")), `同意の画面が出ない: ${view.container.textContent.slice(0, 200)}`);
+  const [checkbox] = findAll(view.container, (node) => node.tagName === "INPUT" && (node.getAttribute("type") ?? node.type) === "checkbox");
+  assert.ok(checkbox, "同意のチェックがない");
+  await act(async () => {
+    checkbox.checked = true;
+    checkbox.dispatchEvent(new MinEvent("click", { bubbles: true }));
+  });
+  await submitForm(view.container);
+}
+
+function stayedOnSession(view) {
+  return view.router.state.location.pathname === "/login" && text(view.container, "p", "ログイン中").length === 1;
+}
+
 async function submitSignIn(view) {
   assert.ok(await settle(() => text(view.container, "h2", "ログイン").length === 1), "ログインフォームが出ない");
   await type(input(view.container, "email"), "minori@example.com");
   await type(input(view.container, "password"), "correct horse battery");
-  const [form] = byTag(view.container, "form");
-  await act(async () => { form.dispatchEvent(new MinEvent("submit", { bubbles: true })); });
+  await submitForm(view.container);
 }
 
 test("ログインフォームから認証済みになると、/login を履歴から置き換えてホームへ移る", async () => {
@@ -124,6 +159,7 @@ test("ログインフォームから認証済みになると、/login を履歴�
     assert.equal(text(view.container, "p", HOME_MARK).length, 1);
     await act(async () => { await view.router.navigate(-1); });
     assert.equal(view.router.state.location.pathname, "/start", "戻る操作でログインフォームへ戻ってはいけない");
+    assert.equal(text(view.container, "p", "前の画面").length, 1);
   } finally {
     view.unmount();
   }
@@ -132,8 +168,7 @@ test("ログインフォームから認証済みになると、/login を履歴�
 test("ログイン済みで /login を直接開くと、移らずにログイン中の表示とログアウトの操作を出す", async () => {
   const view = await renderLogin(serverWith({ signIn: () => json(500, {}), sessions: [json(200, session)] }));
   try {
-    assert.ok(await settle(() => text(view.container, "p", "ログイン中").length === 1), "ログイン中の表示が出ない");
-    assert.equal(view.router.state.location.pathname, "/login");
+    assert.ok(await settle(() => stayedOnSession(view)), "ログイン中の表示が出ない");
     assert.equal(text(view.container, "a", "ホームへ進む").length, 1);
     assert.equal(text(view.container, "button", "この端末からログアウト").length, 1);
     assert.equal(text(view.container, "button", "すべての端末からログアウト").length, 1);
@@ -181,6 +216,50 @@ test("同意が要るときは、移らずに同意の画面を出す", async ()
     assert.ok(await settle(() => byTag(view.container, "h1").some((node) => node.getAttribute("id") === "consent-title")), `同意の画面へ進まない: ${view.container.textContent.slice(0, 200)}`);
     assert.equal(view.router.state.location.pathname, "/login");
     assert.equal(text(view.container, "p", "ログイン中").length, 0);
+  } finally {
+    view.unmount();
+  }
+});
+
+test("2段階認証のコードが通ると、/login を履歴から置き換えてホームへ移る", async () => {
+  const view = await renderLogin(serverWith({
+    signIn: () => json(200, { status: "two_factor_required" }),
+    sessions: [json(401, {}), json(200, session)],
+  }));
+  try {
+    await submitSignIn(view);
+    assert.ok(await settle(() => text(view.container, "h2", "2段階認証").length === 1), "2段階認証の画面が出ない");
+    await type(input(view.container, "two-factor-sign-in-code"), "123456");
+    await submitForm(view.container);
+    assert.ok(await settle(() => view.router.state.location.pathname === "/"), `ホームへ移らない: ${view.container.textContent.slice(0, 200)}`);
+    assert.equal(view.router.state.historyAction, "REPLACE");
+  } finally {
+    view.unmount();
+  }
+});
+
+test("ログインフォームのあとに同意すると、ホームへ移る", async () => {
+  const view = await renderLogin(serverWith({
+    signIn: () => json(200, session),
+    sessions: [json(401, {}), json(403, { code: "CONSENT_REQUIRED", message: "同意が必要です。" }), json(200, session)],
+  }));
+  try {
+    await submitSignIn(view);
+    await agreeToConsent(view);
+    assert.ok(await settle(() => view.router.state.location.pathname === "/"), `ホームへ移らない: ${view.container.textContent.slice(0, 200)}`);
+    assert.equal(view.router.state.historyAction, "REPLACE");
+  } finally {
+    view.unmount();
+  }
+});
+
+test("ログイン済みで /login を開いて同意したときは、移らずにログイン中の表示に戻る", async () => {
+  const view = await renderLogin(serverWith({
+    sessions: [json(403, { code: "CONSENT_REQUIRED", message: "同意が必要です。" }), json(200, session)],
+  }));
+  try {
+    await agreeToConsent(view);
+    assert.ok(await settle(() => stayedOnSession(view)), `ログイン中の表示に戻らない: ${view.container.textContent.slice(0, 200)}`);
   } finally {
     view.unmount();
   }

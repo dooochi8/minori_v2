@@ -24,14 +24,16 @@ import { PhraseText } from "../phrase-text";
 import { readBoundedJson } from "../bounded-json.js";
 import { TwoFactorSignInStep } from "../two-factor/components";
 
+type AuthenticatedLanding = "show_session" | "go_home";
+
 type AuthState =
   | { kind: "restoring" }
   | { kind: "signed_out"; message?: string }
   | { kind: "submitting" }
   | { kind: "two_factor"; ticket: OfflineDraftLifecycleTicket }
-  | { kind: "cleanup_failed"; message: string }
+  | { kind: "cleanup_failed"; message: string; landing: AuthenticatedLanding }
   | { kind: "error"; message: string }
-  | { kind: "consent_required"; afterSignIn: boolean }
+  | { kind: "consent_required"; landing: AuthenticatedLanding }
   | {
       kind: "authenticated";
       session: AuthenticatedSessionResponse;
@@ -62,8 +64,6 @@ async function readOptionalErrorBody(response: Response): Promise<unknown> {
 
 const HOME_PATH = "/";
 
-type AuthenticatedLanding = "show_session" | "go_home";
-
 export default function Login() {
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
@@ -93,26 +93,30 @@ export default function Login() {
     setAuthState({ kind: "signed_out" });
   }
 
-  function blockOnCleanupFailure(result: {
-    readonly ok: boolean;
-    readonly code?: string;
-  }): boolean {
+  function blockOnCleanupFailure(
+    result: {
+      readonly ok: boolean;
+      readonly code?: string;
+    },
+    landing: AuthenticatedLanding,
+  ): boolean {
     const presentation = deviceDraftCleanupPresentation(result);
     if (presentation === "continue") return false;
     if (presentation === "sign_in") {
       showSignInForm();
       return true;
     }
-    setAuthState({ kind: "cleanup_failed", message: OFFLINE_CLEANUP_ERROR_MESSAGE });
+    setAuthState({ kind: "cleanup_failed", message: OFFLINE_CLEANUP_ERROR_MESSAGE, landing });
     return true;
   }
 
   async function captureRequestTicket(
     operation: number,
+    landing: AuthenticatedLanding,
   ): Promise<OfflineDraftLifecycleTicket | null> {
     const captured = await lifecycleRef.current.captureTicket();
     if (!isCurrentOperation(operation)) return null;
-    if (blockOnCleanupFailure(captured) || !ticketSucceeded(captured)) return null;
+    if (blockOnCleanupFailure(captured, landing) || !ticketSucceeded(captured)) return null;
     return captured.ticket;
   }
 
@@ -120,14 +124,18 @@ export default function Login() {
     session: AuthenticatedSessionResponse,
     operation: number,
     ticket: OfflineDraftLifecycleTicket,
-  ): Promise<boolean> {
+    landing: AuthenticatedLanding,
+  ): Promise<void> {
     const activation = await lifecycleRef.current.activate(session.user.id, ticket);
-    if (!isCurrentOperation(operation)) return false;
-    if (blockOnCleanupFailure(activation) || !cleanupSucceeded(activation)) return false;
+    if (!isCurrentOperation(operation)) return;
+    if (blockOnCleanupFailure(activation, landing) || !cleanupSucceeded(activation)) return;
     currentUserIdRef.current = session.user.id;
     resetSharedSessionActivityTracker();
+    if (landing === "go_home") {
+      navigate(HOME_PATH, { replace: true });
+      return;
+    }
     setAuthState({ kind: "authenticated", session });
-    return true;
   }
 
   async function clearLocalDrafts(
@@ -142,7 +150,7 @@ export default function Login() {
       ticket,
     );
     if (!isCurrentOperation(operation)) return false;
-    if (blockOnCleanupFailure(cleanup) || !cleanupSucceeded(cleanup)) return false;
+    if (blockOnCleanupFailure(cleanup, "show_session") || !cleanupSucceeded(cleanup)) return false;
     currentUserIdRef.current = null;
     resetSharedSessionActivityTracker();
     setReauthPassword("");
@@ -158,7 +166,7 @@ export default function Login() {
     landing: AuthenticatedLanding,
   ): Promise<void> {
     try {
-      const ticket = await captureRequestTicket(operation);
+      const ticket = await captureRequestTicket(operation, landing);
       if (ticket === null || signal.aborted) return;
       const restored = await restoreSession(fetch, signal);
       if (!isCurrentOperation(operation) || signal.aborted) return;
@@ -167,12 +175,10 @@ export default function Login() {
           await clearLocalDrafts(operation, undefined, undefined, ticket);
           return;
         case "authenticated":
-          if (await activateSession(restored.session, operation, ticket) && landing === "go_home") {
-            goHome();
-          }
+          await activateSession(restored.session, operation, ticket, landing);
           return;
         case "consent_required":
-          setAuthState({ kind: "consent_required", afterSignIn: landing === "go_home" });
+          setAuthState({ kind: "consent_required", landing });
           return;
         default:
           setAuthState({ kind: "error", message: "ログイン状態を確認できませんでした。再度お試しください。" });
@@ -189,11 +195,7 @@ export default function Login() {
     }
   }
 
-  function goHome(): void {
-    navigate(HOME_PATH, { replace: true });
-  }
-
-  function retrySessionRestore(landing: AuthenticatedLanding = "show_session") {
+  function retrySessionRestore(landing: AuthenticatedLanding) {
     const operation = beginOperation();
     restoreControllerRef.current?.abort();
     const controller = new AbortController();
@@ -223,7 +225,7 @@ export default function Login() {
     const operation = beginOperation();
     setAuthState({ kind: "submitting" });
     try {
-      const ticket = await captureRequestTicket(operation);
+      const ticket = await captureRequestTicket(operation, "go_home");
       if (ticket === null) return;
       const response = await fetch("/api/auth/sign-in/email", {
         method: "POST",
@@ -259,16 +261,15 @@ export default function Login() {
     if (!isCurrentOperation(operation)) return;
     if (restored.kind === "consent_required") {
       setPassword("");
-      setAuthState({ kind: "consent_required", afterSignIn: true });
+      setAuthState({ kind: "consent_required", landing: "go_home" });
       return;
     }
     if (restored.kind !== "authenticated") {
       setAuthState({ kind: "error", message: "ログイン状態を確認できませんでした。再度お試しください。" });
       return;
     }
-    if (!(await activateSession(restored.session, operation, ticket))) return;
     setPassword("");
-    goHome();
+    await activateSession(restored.session, operation, ticket, "go_home");
   }
 
   async function completeTwoFactor(ticket: OfflineDraftLifecycleTicket): Promise<void> {
@@ -292,7 +293,7 @@ export default function Login() {
     const operation = beginOperation();
     setAuthState({ kind: "authenticated", session: current.session, busy: true });
     try {
-      const ticket = await captureRequestTicket(operation);
+      const ticket = await captureRequestTicket(operation, "show_session");
       if (ticket === null) return;
       const response = await fetch("/api/auth/sign-out", {
         method: "POST",
@@ -329,7 +330,7 @@ export default function Login() {
     const operation = beginOperation();
     setAuthState({ kind: "authenticated", session: current.session, busy: true });
     try {
-      const ticket = await captureRequestTicket(operation);
+      const ticket = await captureRequestTicket(operation, "show_session");
       if (ticket === null) return;
       const response = await fetch("/api/auth/revoke-all", {
         method: "POST",
@@ -370,12 +371,8 @@ export default function Login() {
     }
   }
 
-  function retryCleanup() {
-    retrySessionRestore();
-  }
-
   if (authState.kind === "consent_required") {
-    const landing: AuthenticatedLanding = authState.afterSignIn ? "go_home" : "show_session";
+    const { landing } = authState;
     return (
       <ConsentGate
         onRecorded={() => retrySessionRestore(landing)}
@@ -437,7 +434,7 @@ export default function Login() {
           <div className="session-restoring">
             <h2 id="login-title">端末の下書きを確認できません</h2>
             <p className="form-message form-message--error" role="alert">{authState.message}</p>
-            <button type="button" onClick={retryCleanup}>もう一度確認する</button>
+            <button type="button" onClick={() => retrySessionRestore(authState.landing)}>もう一度確認する</button>
             <a className="text-link" href="/login">ログイン画面を開く</a>
           </div>
         ) : (

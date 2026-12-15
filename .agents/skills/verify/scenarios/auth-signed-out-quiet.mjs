@@ -56,7 +56,7 @@ export default async function authSignedOutQuiet({ page, step, login, signedInHo
   await signedInHome();
   const signedIn = await fetchSession(page);
   expect(signedIn.httpStatus === 200 && signedIn.status === "authenticated", `ログイン後の get-session が 200 authenticated でない: ${JSON.stringify(signedIn)}`);
-  await step("ログインする → 「ログイン中」、get-session は authenticated", { screen: "login", fullPage: false });
+  await step("ログインする → home へ自動で移り、get-session は authenticated", { screen: "home", fullPage: false });
 
   await logout();
   expectOpenedSignedOut(await openAndReadSession(page, "/", true), "ログアウト後のホーム");

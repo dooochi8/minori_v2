@@ -35,6 +35,7 @@ export default async function authTwoFactor({ page, context, step, login, signed
   const user = await seed({ verified: true, name: "2段階 検証" });
 
   expect((await login(user)) === 200, "ログインAPIは200のはず");
+  await signedInHome();
   await page.goto("/settings");
   const card = page.getByRole("region", { name: "2段階認証" });
   await card.getByText("無効", { exact: true }).waitFor();
