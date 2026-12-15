@@ -379,6 +379,7 @@
         "harness:raw-inner-html",
         "harness:raw-web-storage",
         "harness:raw-clock",
+        "harness:raw-fetch",
         "harness:lint-suppression",
         "harness:type-escape",
         "tests/workspace-boundaries.test.mjs#current workspace keeps client-safe packages away from server packages"

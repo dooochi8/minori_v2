@@ -22,6 +22,7 @@ import {
 } from "../offline-lifecycle";
 import { PhraseText } from "../phrase-text";
 import { readBoundedJson } from "../bounded-json.js";
+import { postAuth } from "../platform/api-client.js";
 import { TwoFactorSignInStep } from "../two-factor/components";
 
 type AuthenticatedLanding = "show_session" | "go_home";
@@ -227,12 +228,7 @@ export default function Login() {
     try {
       const ticket = await captureRequestTicket(operation, "go_home");
       if (ticket === null) return;
-      const response = await fetch("/api/auth/sign-in/email", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(input),
-      });
+      const response = await postAuth("sign-in/email", input);
       const body = await readBoundedJson(response, LOGIN_RESPONSE_LIMITS);
       if (!isCurrentOperation(operation)) return;
       if (response.ok && isTwoFactorRequiredResponse(body)) {
@@ -295,12 +291,7 @@ export default function Login() {
     try {
       const ticket = await captureRequestTicket(operation, "show_session");
       if (ticket === null) return;
-      const response = await fetch("/api/auth/sign-out", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "content-type": "application/json" },
-        body: "{}",
-      });
+      const response = await postAuth("sign-out", {});
       if (!isCurrentOperation(operation)) return;
       if (response.status === 401) {
         await clearLocalDrafts(operation, undefined, current.session.user.id, ticket);
@@ -332,12 +323,7 @@ export default function Login() {
     try {
       const ticket = await captureRequestTicket(operation, "show_session");
       if (ticket === null) return;
-      const response = await fetch("/api/auth/revoke-all", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ password: reauthPassword }),
-      });
+      const response = await postAuth("revoke-all", { password: reauthPassword });
       if (!isCurrentOperation(operation)) return;
       if (response.status === 401) {
         await clearLocalDrafts(operation, undefined, current.session.user.id, ticket);

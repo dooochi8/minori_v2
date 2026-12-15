@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import type { AiRunImageResult } from "../ai-results/model";
+import { getSameOriginFile } from "../platform/api-client.js";
 import { useAbortScope } from "../platform/use-abort-scope.js";
 import { useObjectUrls } from "../platform/use-object-urls.js";
 import { imageFileUrl } from "./model";
@@ -28,7 +29,7 @@ function SavedImageView({ result, label }: SavedImageProps) {
     const controller = downloads.renew();
     setDownload("downloading");
     try {
-      const response = await fetch(imageFileUrl(result.fileId, true), { credentials: "same-origin", signal: controller.signal });
+      const response = await getSameOriginFile(imageFileUrl(result.fileId, true), controller.signal);
       if (!response.ok || response.headers.get("content-type")?.split(";")[0] !== "image/png" || !response.body) throw new Error("IMAGE_DOWNLOAD_UNAVAILABLE");
       const reader = response.body.getReader();
       const chunks: Uint8Array<ArrayBuffer>[] = [];
