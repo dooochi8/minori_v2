@@ -1,3 +1,4 @@
+import { isRecord } from "./record.js";
 import { isUtcTimestamp } from "./wire.js";
 
 export const CONVERSATION_RETENTION_DAYS = [30, 90, 180, 365, 730] as const;
@@ -42,11 +43,7 @@ export interface RetentionCancellation {
   readonly cancelled: boolean;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function hasExactKeys(value: Record<string, unknown>, keys: readonly string[]): boolean {
+function hasExactKeys(value: Readonly<Record<string, unknown>>, keys: readonly string[]): boolean {
   const actual = Object.keys(value);
   return actual.length === keys.length && keys.every((key) => Object.hasOwn(value, key));
 }

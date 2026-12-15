@@ -1,4 +1,4 @@
-import { publishFeatures, type FeatureManifest } from "@minori/contracts";
+import { isRecord, publishFeatures, type FeatureManifest } from "@minori/contracts";
 
 import type { LocalSyntheticProviderContext } from "../../domain/ai/dispatch-worker.js";
 import {
@@ -28,10 +28,6 @@ export interface AiWorkerRuntime {
   readonly featureManifest: readonly FeatureManifest[];
   readonly acceptance: AiAcceptanceServerConfig;
   readonly dispatch: (bindings: CloudflareBindings, maxBatches: WorkerAiDispatchBatches) => Promise<WorkerAiDispatchSummary>;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function parseJson(text: string): unknown {

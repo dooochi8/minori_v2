@@ -382,6 +382,57 @@
           "assert.deepEqual({ status: res.status }, { status: 409 });"
         ]
       }
+    },
+    {
+      "id": "secret-literal",
+      "pattern": "\\bsk-(?=[A-Za-z0-9_-]*[0-9])(?:(?=[A-Za-z0-9_-]*[A-Z])[A-Za-z0-9_-]{20,}|[a-z0-9]{32,})|\\b(?:AKIA|ASIA)[0-9A-Z]{16}\\b|-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----|\\b[Bb][Ee][Aa][Rr][Ee][Rr]\\s+(?=[A-Za-z0-9._~+/-]*[0-9])[A-Za-z0-9._~+/-]{20,}",
+      "scope": "repository",
+      "redact": true,
+      "allow": [
+        "harness.config.json"
+      ],
+      "include": [
+        "**"
+      ],
+      "exclude": [
+        "**/*.png",
+        "**/*.jpg",
+        "**/*.jpeg",
+        "**/*.gif",
+        "**/*.webp",
+        "**/*.ico",
+        "**/*.pdf",
+        "**/*.zip",
+        "**/*.mp4",
+        "**/*.webm",
+        "**/*.woff",
+        "**/*.woff2"
+      ],
+      "message": "鍵・トークンらしい値を直書きしない。コミットや push をしたなら、値を貼り直さずに所有者へ知らせ、鍵を無効にする。まだ Git に入れていない手元のファイルなら、.gitignore の対象（.env・.dev.vars）へ移す。値は Cloudflare の Secret か .dev.vars から読む。試験と文書のダミーは、鍵の形にならない短い値（\"test-token\"）か、`Bearer ${token}` のように変数で書く。.env.example と .dev.vars.example はキー名だけを書く。harness.config.json は悪例を置くので allow に入れている。",
+      "examples": {
+        "bad": [
+          "const client = new OpenAI({ apiKey: \"sk-proj-Ab12Cd34Ef56Gh78Ij90Kl12\" });",
+          "ANTHROPIC_API_KEY=sk-ant-api03-Xy98Wv76Ut54Sr32Qp10",
+          "STRIPE_KEY=sk-0123456789abcdef0123456789abcdef",
+          "AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE",
+          "aws_access_key_id = ASIAY34FZKBOKMUTVV7A",
+          "-----BEGIN RSA PRIVATE KEY-----",
+          "-----BEGIN OPENSSH PRIVATE KEY-----",
+          "-----BEGIN PRIVATE KEY-----",
+          "-----BEGIN PGP PRIVATE KEY BLOCK-----",
+          "headers: { authorization: \"Bearer abc123def456ghi789jkl0\" }",
+          "Authorization: BEARER abc123def456ghi789jkl0"
+        ],
+        "good": [
+          "OPENAI_API_KEY=",
+          "AWS_ACCESS_KEY_ID=",
+          "headers.set(\"Authorization\", `Bearer ${token}`);",
+          "headers: { authorization: \"Bearer test-token\" }",
+          "const className = \"sk-loading-skeleton-placeholder-row\";",
+          "-----BEGIN PUBLIC KEY-----",
+          "const prefix = \"AKIA\";"
+        ]
+      }
     }
   ],
   "mistakeKeyAliases": {

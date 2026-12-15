@@ -1,4 +1,5 @@
 import { PNG_BASE64_MAX_LENGTH, PNG_MAX_BYTES, parsePngOutput } from "./png-output.js";
+import { isRecord } from "./record.js";
 
 export const NURIE_AGES = ["1〜2歳", "3〜4歳", "5〜6歳"] as const;
 
@@ -83,10 +84,6 @@ export const NURIE_OUTPUT_SCHEMA = {
 } as const;
 
 const INPUT_KEYS = new Set<string>(["target_age", "theme"]);
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function textLength(value: string): number {
   return [...value].length;

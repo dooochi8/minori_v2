@@ -1,3 +1,4 @@
+import { isRecord } from "./record.js";
 import { parseTextDraftJson } from "./text-generation.js";
 
 export const GEKI_TEXT_MAX_LENGTH = 4096;
@@ -255,11 +256,7 @@ export type GekiInputField = "request" | keyof typeof GEKI_INPUT_SCHEMA.properti
 
 const INPUT_KEYS = new Set<string>(Object.keys(GEKI_INPUT_SCHEMA.properties));
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function hasExactKeys(value: Record<string, unknown>, fields: readonly string[]): boolean {
+function hasExactKeys(value: Readonly<Record<string, unknown>>, fields: readonly string[]): boolean {
   const keys = Object.keys(value);
   return keys.length === fields.length && fields.every((field) => Object.hasOwn(value, field));
 }
