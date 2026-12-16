@@ -543,8 +543,7 @@ input:disabled {
 .settings-heading { margin-bottom: 2rem; }
 .settings-heading h1 { font-size: clamp(2.4rem, 5vw, 4.5rem); }
 .settings-grid { display: grid; gap: 1rem; }
-.settings-card { min-width: 0; padding: clamp(1.2rem, 3vw, 2rem); display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1rem; border: 1px solid var(--app-line); border-radius: var(--radius-card); background: var(--app-surface); overflow-wrap: anywhere; }
-.settings-card__icon { width: 2.75rem; height: 2.75rem; margin: 0; display: grid; place-items: center; border-radius: var(--radius-control); color: var(--app-heading); background: var(--app-surface-soft); font-size: 0.82rem; font-weight: 800; }
+.settings-card { min-width: 0; padding: clamp(1.2rem, 3vw, 2rem); border: 1px solid var(--app-line); border-radius: var(--radius-card); background: var(--app-surface); overflow-wrap: anywhere; }
 .settings-card h2 { margin: 0; overflow-wrap: anywhere; font-size: 1.35rem; }
 .settings-card__link { width: fit-content; max-width: 100%; min-height: 2.75rem; padding: 0.65rem 1rem; display: inline-flex; align-items: center; overflow-wrap: anywhere; border-radius: var(--radius-control); font-weight: 700; text-decoration: none; }
 .settings-card > div > p:not(.settings-note) { color: var(--app-muted); line-height: 1.65; }
@@ -647,7 +646,6 @@ button:active:not(:disabled),
   .ai-app-card h3 { margin-top: 0.5rem; }
   .theme-options { grid-template-columns: 1fr; }
   .theme-option span { min-height: 3.8rem; }
-  .settings-card { grid-template-columns: 1fr; }
   .profile-list div { grid-template-columns: 1fr; gap: 0.3rem; }
 }
 
