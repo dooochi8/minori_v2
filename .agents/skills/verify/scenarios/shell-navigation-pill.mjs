@@ -13,6 +13,12 @@ async function currentLink(navigation, name) {
   return link;
 }
 
+function settle(page) {
+  return page.evaluate(() => Promise.all(document.getAnimations()
+    .filter((animation) => animation.effect?.getTiming().iterations !== Number.POSITIVE_INFINITY)
+    .map((animation) => animation.finished)));
+}
+
 async function pillOf(link) {
   return link.evaluate((element) => {
     const pill = getComputedStyle(element, "::before");
@@ -69,7 +75,8 @@ export default async function shellNavigationPill({ page, step, login, signedInH
   const runs = await pillOf(await currentLink(mobile, "AI結果"));
   expect(runs.current === "page" && runs.slide && runs.from === "-2", `ホームから AI結果 へ2つ右に滑るはず: ${JSON.stringify(runs)}`);
   expect(runs.animation === "motion-slide" && runs.duration === "0.2s", `ピルは --motion-base の motion-slide で滑るはず: ${JSON.stringify(runs)}`);
-  await step("runs › タブバー「AI結果」→ ピルがホームから 200ms で滑る", { screen: "runs", fullPage: false });
+  await settle(page);
+  await step("runs › タブバー「AI結果」→ ホームから 200ms で滑ったピルが止まる", { screen: "runs", fullPage: false });
 
   await page.goBack();
   await page.waitForURL((url) => url.pathname === "/");
@@ -120,14 +127,15 @@ export default async function shellNavigationPill({ page, step, login, signedInH
   await page.waitForURL((url) => url.pathname === "/");
   const wide = await pillOf(await currentLink(main, "ホーム"));
   expect(wide.slide && wide.from === "4" && wide.animation === "motion-slide", `PC でも設定からホームへ4つ左に滑るはず: ${JSON.stringify(wide)}`);
-  await step("home › 1280px：上中央の全丸ナビ「ホーム」→ ピルが設定から滑る", { screen: "home", fullPage: false });
+  await settle(page);
+  await step("home › 1280px：上中央の全丸ナビ「ホーム」→ 設定から滑ったピルが止まる", { screen: "home", fullPage: false });
 
   await page.goto("/ai/mail");
   await page.getByLabel("受信したメール").fill("明日の遠足の持ち物を教えてください。");
   await mainLink("AI結果").click();
   const dialog = page.getByRole("dialog", { name: "入力内容を破棄しますか？" });
   await dialog.waitFor();
-  await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+  await settle(page);
   const dialogLook = () => dialog.evaluate((element) => ({
     radius: getComputedStyle(element).borderTopLeftRadius,
     backdrop: getComputedStyle(element, "::backdrop").backgroundColor,
