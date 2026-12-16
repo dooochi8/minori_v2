@@ -6,9 +6,9 @@ import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import { useLatest } from "../platform/use-latest.js";
 import { useModalDialog } from "../platform/use-modal-dialog.js";
 import { useUnmount } from "../platform/use-unmount.js";
-import { decodeTextDraft, mailInputToWire, parseMailInput } from "@minori/contracts";
+import { AI_FEATURE_SUSPENDED_MESSAGE, decodeTextDraft, mailInputToWire, parseMailInput } from "@minori/contracts";
 
-import { useTextGeneration } from "../text-generation/hooks";
+import { textSuspensionMessage, useTextGeneration } from "../text-generation/hooks";
 import { TextClientError } from "../text-generation/client";
 import { mailGenerationNotice, mailRequestRejectionNotice, MAIL_RETRY_STORAGE_BLOCKED } from "./copy";
 import { attachMailSource, createMailManualEdit, editMailManualField, mailManualEditor, mailSubmissionChangesNotice, mailRunLocation, mailSourceLocation, observeMailRun, rememberMailArtifact, type MailArtifact } from "./generation-model";
@@ -530,7 +530,7 @@ export function MailComposeForm({
         <section className="mail-compose-card" role="status" aria-labelledby="mail-unpublished-title">
           <div className="mail-compose-card__heading">
             <div>
-              <h2 id="mail-unpublished-title">{generation.available ? "入力内容を確認しました" : "この機能はまだ公開されていません"}</h2>
+              <h2 id="mail-unpublished-title">{generation.available ? "入力内容を確認しました" : generation.suspended ? "この園では一時停止中です" : "この機能はまだ公開されていません"}</h2>
             </div>
           </div>
           <p className="mail-compose-privacy">{generation.available ? "下の生成ボタンで返信文面の下書きを作成します。メールは送信しません。" : `生成は始まりません。${manualHint}メールは送信しません。`}</p>
@@ -545,10 +545,10 @@ export function MailComposeForm({
       <section className="mail-compose-submit-card" aria-labelledby="mail-generate-title">
         <div>
           <h2 id="mail-generate-title">返信文面の生成</h2>
-          <p id="mail-generation-note">{generation.available ? "確認後に下書きを作成します。再生成しても前の結果の下書きは残ります。生成後の下書きでは、版の保存・復元と共有ができます。" : `この環境ではまだ生成できません（準備中）。${manualHint}`}</p>
+          <p id="mail-generation-note">{generation.available ? "確認後に下書きを作成します。再生成しても前の結果の下書きは残ります。生成後の下書きでは、版の保存・復元と共有ができます。" : generation.suspended ? `${AI_FEATURE_SUSPENDED_MESSAGE}${manualHint}` : `この環境ではまだ生成できません（準備中）。${manualHint}`}</p>
         </div>
         <button className="mail-compose-generate form-primary-button" type="submit" disabled={!canGenerate} aria-disabled={!canGenerate} aria-describedby="mail-generation-note">
-          {!generation.available ? "返信文面を生成（準備中）" : generation.runId ? "返信文面を再生成" : "返信文面を生成"}
+          {generation.suspended ? "返信文面を生成（一時停止中）" : !generation.available ? "返信文面を生成（準備中）" : generation.runId ? "返信文面を再生成" : "返信文面を生成"}
         </button>
       </section>
 
@@ -557,6 +557,7 @@ export function MailComposeForm({
           unknownRecovery={generation.unknownRecovery} recoveryPending={recoveryPending}
           onConfirmUnknown={() => { void confirmUnknown(); }} onDiscardUnknown={discardUnknown} />}
       {submission?.kind === "quota_rejected" ? <p role="alert">利用枠を超えています。入力と現在の下書きは保持しています。{submission.retry === "explicit" ? "利用枠を確認した後、生成ボタンから明示的に再試行できます。" : MAIL_RETRY_STORAGE_BLOCKED}</p> : null}
+      {submission?.kind === "suspended_rejected" ? <p role="alert">{textSuspensionMessage(submission)}</p> : null}
       {requestRejection !== null ? <MailRequestRejection notice={requestRejection} noticeRef={rejectionRegion} /> : null}
       {submissionMessage ? <p role="alert">{submissionMessage}</p> : null}
 

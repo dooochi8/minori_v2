@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from "react";
-import { GEKI_GRADES, GEKI_SCRIPT_LENGTHS, GEKI_SECTION_LABELS, gekiInputToWire, gekiScriptText, gekiSectionText } from "@minori/contracts";
+import { AI_FEATURE_SUSPENDED_MESSAGE, GEKI_GRADES, GEKI_SCRIPT_LENGTHS, GEKI_SECTION_LABELS, gekiInputToWire, gekiScriptText, gekiSectionText } from "@minori/contracts";
 
 import { ComposeLeaveDialog } from "../compose-leave-guard";
 import { GardenSelector } from "../garden-selector";
@@ -7,7 +7,7 @@ import type { GardenState } from "../garden-model";
 import { useIsMounted } from "../platform/use-is-mounted.js";
 import { useLatest } from "../platform/use-latest.js";
 import { useUnmount } from "../platform/use-unmount.js";
-import { textRunAccessDenied, useGekiGeneration, type TextRunReceipt, type TextSubmissionResult } from "../text-generation/hooks";
+import { textRunAccessDenied, textSuspensionMessage, useGekiGeneration, type TextRunReceipt, type TextSubmissionResult } from "../text-generation/hooks";
 import { textRunAcceptedPush, type TextRunLocation } from "../text-generation/navigation";
 import { gekiEditorFor, gekiHasUnsavedWork, gekiRunView } from "./model";
 import { gekiLeaveDialogCopy, useGekiNavigationGuard } from "./navigation-guard";
@@ -270,7 +270,7 @@ export function GekiComposeForm({
         {check.phase === "confirmed" ? (
           <section className="geki-compose-card" role="status" aria-labelledby="geki-confirmed-title">
             <h2 id="geki-confirmed-title">入力を確認しました</h2>
-            <p className="geki-compose-privacy">{generation.available ? "生成ボタンから台本の下書きを作れます。内容の確認や修正は人が行います。" : "この機能はまだ公開されていません。生成は始まりません。"}</p>
+            <p className="geki-compose-privacy">{generation.available ? "生成ボタンから台本の下書きを作れます。内容の確認や修正は人が行います。" : generation.suspended ? `${AI_FEATURE_SUSPENDED_MESSAGE}生成は始まりません。` : "この機能はまだ公開されていません。生成は始まりません。"}</p>
             <button className="geki-compose-secondary" type="button" disabled={busy} onClick={() => setCheck((current) => reduceGekiCheck(current, { type: "back" }))}>
               入力に戻る
             </button>
@@ -312,6 +312,7 @@ export function GekiComposeForm({
           {submission?.kind === "quota_rejected" ? <p className="form-message form-message--error" role="alert">{submission.retry === "explicit"
             ? "利用枠を超えています。入力と編集内容は保持しています。利用枠を確認してから、生成ボタンで再試行してください。"
             : "利用枠を超えています。送信情報を消去できないため、再送を止めています。入力と編集内容は保持しています。"}</p> : null}
+          {submission?.kind === "suspended_rejected" ? <p className="form-message form-message--error" role="alert">{textSuspensionMessage(submission)}</p> : null}
           {submissionError !== null ? <p className="form-message form-message--error" role="alert">{submissionError}</p> : null}
           <button className="geki-compose-primary form-primary-button" type="submit" disabled={!canGenerate} aria-disabled={!canGenerate} aria-describedby="geki-generation-note">
             {busy ? "生成状況を確認中…" : generation.runId === null ? "劇脚本を生成" : "劇脚本を再生成"}

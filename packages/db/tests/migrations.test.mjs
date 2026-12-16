@@ -57,6 +57,7 @@ const migrationNames = [
   "0027_user-preferences.sql",
   "0028_ai-run-history-preferences.sql",
   "0029_organization-applications.sql",
+  "0030_organization-feature-suspensions.sql",
 ];
 
 function run(command, args, options = {}) {
@@ -708,4 +709,49 @@ test("SQLite rejects invalid audit log values including one-sided targets", (t) 
 
   const rows = query(scenario, "SELECT COUNT(*) AS count FROM audit_logs;");
   assert.equal(rows[0].results[0].count, 2);
+});
+
+test("operator audit rows survive the feature suspension migration and both tables reject malformed suspensions", (t) => {
+  const beforeSuspensions = migrationNames.indexOf("0030_organization-feature-suspensions.sql");
+  const scenario = createScenario(t, migrationNames.slice(0, beforeSuspensions));
+  applyMigrations(scenario);
+  executeSql(
+    scenario,
+    "INSERT INTO operator_audit_logs (id, operator_user_id, action, created_at_ms) VALUES ('view', 'operator-1', 'ops.overview.view', 1), ('list', 'operator-1', 'ops.organization_application.list', 2); INSERT INTO operator_audit_logs (id, operator_user_id, action, target_type, target_id, created_at_ms) VALUES ('approve', 'operator-1', 'ops.organization_application.approve', 'organization_application', 'application-1', 3);",
+  );
+  copyFileSync(
+    path.join(trackedMigrations, migrationNames[beforeSuspensions]),
+    path.join(scenario.migrations, migrationNames[beforeSuspensions]),
+  );
+  applyMigrations(scenario);
+
+  const upgraded = query(scenario, "SELECT id, action, target_type, target_id, feature_id, reason FROM operator_audit_logs ORDER BY created_at_ms;");
+  assert.deepEqual(upgraded[0].results, [
+    { id: "view", action: "ops.overview.view", target_type: null, target_id: null, feature_id: null, reason: null },
+    { id: "list", action: "ops.organization_application.list", target_type: null, target_id: null, feature_id: null, reason: null },
+    { id: "approve", action: "ops.organization_application.approve", target_type: "organization_application", target_id: "application-1", feature_id: null, reason: null },
+  ]);
+
+  executeSql(
+    scenario,
+    "INSERT INTO organization (id, name, slug, created_at) VALUES ('org-1', 'One', 'one', 1); INSERT INTO organization_feature_suspensions (organization_id, feature_id, reason, suspended_by_user_id, suspended_at_ms) VALUES ('org-1', 'mail', '点検', 'operator-1', 4); INSERT INTO operator_audit_logs (id, operator_user_id, action, target_type, target_id, feature_id, reason, created_at_ms) VALUES ('suspend', 'operator-1', 'ops.organization_feature.suspend', 'organization_feature', 'org-1', 'mail', '点検', 4);",
+  );
+  const invalidStatements = [
+    "INSERT INTO organization_feature_suspensions (organization_id, feature_id, reason, suspended_by_user_id, suspended_at_ms) VALUES ('org-1', 'chat', '点検', 'operator-1', 5);",
+    "INSERT INTO organization_feature_suspensions (organization_id, feature_id, reason, suspended_by_user_id, suspended_at_ms) VALUES ('org-1', 'nurie', ' 点検', 'operator-1', 5);",
+    `INSERT INTO organization_feature_suspensions (organization_id, feature_id, reason, suspended_by_user_id, suspended_at_ms) VALUES ('org-1', 'nurie', '${"あ".repeat(501)}', 'operator-1', 5);`,
+    "INSERT INTO organization_feature_suspensions (organization_id, feature_id, reason, suspended_by_user_id, suspended_at_ms) VALUES ('org-1', 'nurie', '点検', ' ', 5);",
+    "INSERT INTO operator_audit_logs (id, operator_user_id, action, target_type, target_id, feature_id, reason, created_at_ms) VALUES ('old-target', 'operator-1', 'ops.organization_feature.suspend', 'organization', 'org-1', 'mail', '点検', 5);",
+    "INSERT INTO operator_audit_logs (id, operator_user_id, action, target_type, target_id, feature_id, reason, created_at_ms) VALUES ('unknown-app', 'operator-1', 'ops.organization_feature.resume', 'organization_feature', 'org-1', 'chat', '点検', 5);",
+    "INSERT INTO operator_audit_logs (id, operator_user_id, action, target_type, target_id, feature_id, created_at_ms) VALUES ('no-reason', 'operator-1', 'ops.organization_feature.resume', 'organization_feature', 'org-1', 'mail', 5);",
+    "INSERT INTO operator_audit_logs (id, operator_user_id, action, feature_id, created_at_ms) VALUES ('view-feature', 'operator-1', 'ops.overview.view', 'mail', 5);",
+  ];
+  for (const statement of invalidStatements) {
+    const rejected = executeSql(scenario, statement, { allowFailure: true });
+    assert.notEqual(rejected.status, 0, statement);
+    assert.match(`${rejected.stdout}\n${rejected.stderr}`, /constraint failed/u);
+  }
+  const counts = query(scenario, "SELECT COUNT(*) AS count FROM organization_feature_suspensions; SELECT COUNT(*) AS count FROM operator_audit_logs;");
+  assert.equal(counts[0].results[0].count, 1);
+  assert.equal(counts[1].results[0].count, 4);
 });

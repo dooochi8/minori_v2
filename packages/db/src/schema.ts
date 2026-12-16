@@ -1277,13 +1277,15 @@ export const operatorAuditLogs = sqliteTable("operator_audit_logs", {
   action: text("action").notNull(),
   targetType: text("target_type"),
   targetId: text("target_id"),
+  featureId: text("feature_id"),
+  reason: text("reason"),
   createdAtMs: integer("created_at_ms").notNull(),
 }, (table) => [
   index("operator_audit_logs_created_at_idx").on(table.createdAtMs),
   check("operator_audit_logs_operator_user_id_nonempty", sql`length(trim(${table.operatorUserId})) > 0`),
   check(
     "operator_audit_logs_action_target",
-    sql`(${table.action} IN ('ops.overview.view', 'ops.organization_application.list') AND ${table.targetType} IS NULL AND ${table.targetId} IS NULL) OR (${table.action} IN ('ops.organization_application.approve', 'ops.organization_application.reject') AND ${table.targetType} = 'organization_application' AND length(trim(${table.targetId})) > 0)`,
+    sql`(${table.action} IN ('ops.overview.view', 'ops.organization_application.list') AND ${table.targetType} IS NULL AND ${table.targetId} IS NULL AND ${table.featureId} IS NULL AND ${table.reason} IS NULL) OR (${table.action} IN ('ops.organization_application.approve', 'ops.organization_application.reject') AND ${table.targetType} = 'organization_application' AND length(trim(${table.targetId})) > 0 AND ${table.featureId} IS NULL AND ${table.reason} IS NULL) OR (${table.action} IN ('ops.organization_feature.suspend', 'ops.organization_feature.resume') AND ${table.targetType} = 'organization_feature' AND ${table.targetId} IS NOT NULL AND length(trim(${table.targetId})) > 0 AND ${table.featureId} IS NOT NULL AND ${table.reason} IS NOT NULL AND ${table.featureId} IN ('mail', 'seisaku', 'nurie', 'illust', 'unlimited', 'youroku', 'geki') AND length(trim(${table.reason})) > 0)`,
   ),
   check("operator_audit_logs_created_at_ms", sql`typeof(${table.createdAtMs}) = 'integer' AND ${table.createdAtMs} >= 0`),
 ]);
@@ -1325,4 +1327,18 @@ export const organizationApplications = sqliteTable("organization_applications",
       OR (${table.status} = 'rejected' AND length(trim(${table.rejectionReason})) > 0 AND ${table.organizationId} IS NULL AND ${table.decidedByUserId} IS NOT NULL AND ${table.decidedAtMs} IS NOT NULL)`,
   ),
   check("organization_applications_created_at_ms", sql`typeof(${table.createdAtMs}) = 'integer' AND ${table.createdAtMs} >= 0`),
+]);
+
+export const organizationFeatureSuspensions = sqliteTable("organization_feature_suspensions", {
+  organizationId: text("organization_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
+  featureId: text("feature_id").notNull(),
+  reason: text("reason").notNull(),
+  suspendedByUserId: text("suspended_by_user_id").notNull(),
+  suspendedAtMs: integer("suspended_at_ms").notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.organizationId, table.featureId] }),
+  check("organization_feature_suspensions_feature", sql`${table.featureId} IN ('mail', 'seisaku', 'nurie', 'illust', 'unlimited', 'youroku', 'geki')`),
+  check("organization_feature_suspensions_reason", sql`length(trim(${table.reason})) > 0 AND ${table.reason} = trim(${table.reason}) AND length(${table.reason}) <= 500`),
+  check("organization_feature_suspensions_suspended_by_nonempty", sql`length(trim(${table.suspendedByUserId})) > 0`),
+  check("organization_feature_suspensions_suspended_at_ms", sql`typeof(${table.suspendedAtMs}) = 'integer' AND ${table.suspendedAtMs} >= 0`),
 ]);

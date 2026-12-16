@@ -1,4 +1,5 @@
-import { isRecord } from "./record.js";
+import { codePointLength, INVISIBLE_OR_CONTROL, validateReasonBody, type ReasonBodyValidation } from "./reason-text.js";
+import { hasExactKeys, isRecord } from "./record.js";
 import { isApiIdentifier, isUtcTimestamp } from "./wire.js";
 
 export const ORGANIZATION_APPLICATIONS_PATH = "/api/v1/organization-applications";
@@ -77,10 +78,6 @@ export interface OpsOrganizationApplications {
   readonly truncated: boolean;
 }
 
-export interface OrganizationApplicationRejectionInput {
-  readonly reason: string;
-}
-
 export type OrganizationApplicationInputError =
   | "invalid_shape"
   | "invalid_organization_name"
@@ -92,27 +89,14 @@ export type OrganizationApplicationValidation =
   | { readonly ok: true; readonly value: OrganizationApplicationInput }
   | { readonly ok: false; readonly reason: OrganizationApplicationInputError };
 
-export type RejectionReasonValidation =
-  | { readonly ok: true; readonly value: OrganizationApplicationRejectionInput }
-  | { readonly ok: false };
-
 type UnknownRecord = Readonly<Record<string, unknown>>;
 
-const INVISIBLE_OR_CONTROL = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 const EMAIL_SHAPE = /^[^@\s.]+(?:\.[^@\s.]+)*@[^@\s.]+(?:\.[^@\s.]+)+$/u;
 const PREFECTURES: ReadonlySet<string> = new Set(JAPANESE_PREFECTURES);
 const INPUT_KEYS = ["organization_name", "prefecture", "applicant_role", "contact_email"] as const;
 
-function hasExactKeys(value: UnknownRecord, keys: readonly string[]): boolean {
-  return Object.keys(value).sort().join(",") === [...keys].sort().join(",");
-}
-
 export function isJapanesePrefecture(value: unknown): value is JapanesePrefecture {
   return typeof value === "string" && PREFECTURES.has(value);
-}
-
-function codePointLength(value: string): number {
-  return [...value].length;
 }
 
 function normalizedSingleLine(value: unknown, maxLength: number): string | null {
@@ -149,14 +133,8 @@ export function validateOrganizationApplicationInput(value: unknown): Organizati
   };
 }
 
-export function validateRejectionReason(value: unknown): RejectionReasonValidation {
-  if (!isRecord(value) || !hasExactKeys(value, ["reason"]) || typeof value.reason !== "string") return { ok: false };
-  const reason = value.reason.normalize("NFC").trim();
-  const withoutLineBreaks = reason.replace(/\r?\n/gu, "");
-  const length = codePointLength(reason);
-  if (length === 0 || length > ORGANIZATION_APPLICATION_REJECTION_REASON_MAX_LENGTH ||
-    INVISIBLE_OR_CONTROL.test(withoutLineBreaks)) return { ok: false };
-  return { ok: true, value: { reason } };
+export function validateRejectionReason(value: unknown): ReasonBodyValidation {
+  return validateReasonBody(value, ORGANIZATION_APPLICATION_REJECTION_REASON_MAX_LENGTH);
 }
 
 function isBoundedLine(value: unknown, maxLength: number): value is string {

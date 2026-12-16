@@ -1,13 +1,13 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { selectGarden, type GardenState } from "../garden-model.js";
-import type { TextFeatureId, TextRunFeatureId } from "@minori/contracts";
+import { AI_FEATURE_SUSPENDED_MESSAGE, type TextFeatureId, type TextRunFeatureId } from "@minori/contracts";
 import type { AiRunRecord } from "../ai-results/model.js";
 import { scheduleAfter, type CancelScheduled } from "../platform/scheduler.js";
 import { useKeyedLayoutSubscription } from "../platform/use-keyed-subscription.js";
 import { useLatest } from "../platform/use-latest.js";
 import { webStorage } from "../platform/web-storage.js";
-import { createTextClient, createTextRunClient, TextAcceptanceRejectedError, TextClientError, type TextClient, type TextRunClient, type TextRunClientFor, type TextScope } from "./client.js";
+import { createTextClient, createTextRunClient, TextAcceptanceRejectedError, TextClientError, type TextClient, type TextFeatureAvailability, type TextRunClient, type TextRunClientFor, type TextScope } from "./client.js";
 
 const textRunTargetBrand: unique symbol = Symbol("text-run-target");
 export interface TextRunTarget<F extends TextRunFeatureId = TextRunFeatureId, C extends TextRunClient<F> = TextRunClientFor<F>> {
@@ -44,7 +44,14 @@ export type TextRequestRejection = {
   readonly reason: TextRequestRejectionReason;
   readonly retry: TextRejectionRetry;
 };
-export type TextInputKeepingRejection = TextQuotaRejection | TextRequestRejection;
+export type TextSuspensionRejection = {
+  readonly kind: "suspended_rejected";
+  readonly retry: TextRejectionRetry;
+};
+export type TextInputKeepingRejection = TextQuotaRejection | TextSuspensionRejection | TextRequestRejection;
+export function textSuspensionMessage(rejection: TextSuspensionRejection): string {
+  return `${AI_FEATURE_SUSPENDED_MESSAGE}入力と編集内容は保持しています。${rejection.retry === "explicit" ? "再開されてから、生成ボタンで再試行してください。" : "送信情報を消去できないため、再送を止めています。"}`;
+}
 export type TextRequestRejectionHandling = "error" | "keep_input";
 export type TextSubmissionDelivery = "first" | "confirmation";
 export type TextSubmissionFailure =
@@ -119,7 +126,7 @@ function useTextRunGeneration<F extends TextRunFeatureId, C extends TextRunClien
   const initialRecord = { selection, value: { kind: "idle" } as TextRunState<F, C> };
   const [record, setRecord] = useState(initialRecord);
   const latest = useRef(record);
-  const [availability, setAvailability] = useState({ session, available: false });
+  const [availability, setAvailability] = useState<Readonly<{ session: typeof session; value: TextFeatureAvailability }>>({ session, value: "unpublished" });
   const receiptKey = JSON.stringify(["text-pending", options.featureId, options.organizationId, options.userId]);
   const unauthorized = useLatest(options.onUnauthorized);
   const runError = useLatest(options.onRunError);
@@ -166,8 +173,8 @@ function useTextRunGeneration<F extends TextRunFeatureId, C extends TextRunClien
     session.initialized = true;
     try { session.pendingKey = webStorage("session").getItem(receiptKey); } catch { session.pendingKey = "storage-unavailable"; }
     session.sending = session.pendingKey !== null;
-    void client.available(signal).then((available) => {
-      if (activeSession.current === session && !signal.aborted) setAvailability({ session, available });
+    void client.available(signal).then((value) => {
+      if (activeSession.current === session && !signal.aborted) setAvailability({ session, value });
     }).catch((error: unknown) => {
       if (error instanceof TextClientError && error.code === "unauthorized" && activeSession.current === session && !signal.aborted) unauthorized.current?.();
     });
@@ -207,7 +214,7 @@ function useTextRunGeneration<F extends TextRunFeatureId, C extends TextRunClien
     const isCurrent = () => current.current === selection && activeSession.current === session;
     if (!isCurrent()) return { kind: "superseded" };
     if (!session.initialized || session.sending || session.pendingKey !== null) return { kind: "rejected", reason: "busy" };
-    if (availability.session !== session || !availability.available) return { kind: "rejected", reason: "feature_unavailable" };
+    if (availability.session !== session || availability.value !== "available") return { kind: "rejected", reason: "feature_unavailable" };
     const snapshot = latest.current;
     const originalReady = snapshot.selection === selection && snapshot.value.kind === "ready" ? snapshot.value : null;
     const run = originalReady?.run ?? null;
@@ -258,7 +265,10 @@ function useTextRunGeneration<F extends TextRunFeatureId, C extends TextRunClien
         id = await client.submit(JSON.parse(inputJson) as Record<string, unknown>, key, parentRunId ?? undefined, controller.signal);
       } catch (error) {
         if (!isCurrent() || controller.signal.aborted) return { kind: "superseded" };
-        if (error instanceof TextAcceptanceRejectedError) return settleRejectedSubmission((retry) => ({ kind: "quota_rejected", reason: error.reason, retry }));
+        if (error instanceof TextAcceptanceRejectedError) {
+          const { reason } = error;
+          return settleRejectedSubmission((retry) => reason === "quota_exceeded" ? { kind: "quota_rejected", reason, retry } : { kind: "suspended_rejected", retry });
+        }
         const reason = error instanceof TextClientError ? error.code : "unavailable";
         const failure = classifyTextSubmissionFailure({ reason, mutationMayHaveCommitted: error instanceof TextClientError && error.mutationMayHaveCommitted, delivery, handling: requestRejection });
         if (failure.kind === "request_rejected") return settleRejectedSubmission((retry) => ({ ...failure, retry }));
@@ -303,7 +313,8 @@ function useTextRunGeneration<F extends TextRunFeatureId, C extends TextRunClien
     return true;
   }
   const unknownRecovery: TextUnknownRecovery | null = state.kind !== "acceptance_unknown" || session.request !== null ? null : session.pendingRequest !== null && session.pendingRequest.ownerSelection === selection && session.pendingRequest.key === session.pendingKey ? "confirm" : "discard";
-  return { client, state, runId, available: availability.session === session && availability.available,
+  return { client, state, runId, available: availability.session === session && availability.value === "available",
+    suspended: availability.session === session && availability.value === "suspended",
     busy: session.sending || session.pendingKey !== null || state.kind === "acceptance_unknown" || state.kind === "loading" || state.kind === "submitting" || (state.kind === "ready" && (state.submission?.kind === "submitting" || !["succeeded", "failed", "cancelled"].includes(state.run.status))),
     submit: (input: Readonly<Record<string, unknown>>, sendOptions?: TextSubmissionOptions<F, C>) => send(input, false, sendOptions),
     regenerate: (input: Readonly<Record<string, unknown>>, sendOptions?: TextSubmissionOptions<F, C>) => send(input, true, sendOptions), retryObservation,

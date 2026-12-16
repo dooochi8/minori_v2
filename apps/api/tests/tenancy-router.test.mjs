@@ -17,7 +17,11 @@ const MIGRATIONS = [
   "0003_better-auth-organization.sql",
   "0004_email-verification-challenges.sql",
   "0005_quick_wallflower.sql",
+  "0009_magenta_adam_destine.sql",
   "0025_two-factor.sql",
+  "0026_platform-operators.sql",
+  "0029_organization-applications.sql",
+  "0030_organization-feature-suspensions.sql",
 ];
 
 async function applyMigrations(database) {
@@ -106,8 +110,8 @@ test("本人の有効所属だけを最小projectionで返し、停止園は除�
   assert.deepEqual(await response.json(), {
     userId: "user-a",
     organizations: [
-      { id: "garden-a", name: "ひかり園", slug: "hikari", role: "owner" },
-      { id: "garden-b", name: "こもれび園", slug: "komorebi", role: "member" },
+      { id: "garden-a", name: "ひかり園", slug: "hikari", role: "owner", suspendedFeatureIds: [] },
+      { id: "garden-b", name: "こもれび園", slug: "komorebi", role: "member", suspendedFeatureIds: [] },
     ],
   });
   assert.equal(response.headers.get("cache-control"), "no-store");

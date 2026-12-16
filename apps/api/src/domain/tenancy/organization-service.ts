@@ -1,3 +1,6 @@
+import type { Core6FeatureId } from "@minori/contracts";
+
+import { parseSuspendedFeatureIdsJson, SUSPENDED_FEATURE_IDS_JSON_COLUMN } from "../feature-suspensions/store.js";
 import { SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from "../session-deadlines.js";
 import { type TenantRole, TENANT_ROLES } from "./policy.js";
 import { systemClock } from "../../platform/clock.js";
@@ -20,6 +23,7 @@ export interface OrganizationSummary {
   readonly name: string;
   readonly slug: string;
   readonly role: TenantRole;
+  readonly suspendedFeatureIds: readonly Core6FeatureId[];
 }
 
 export type ListOrganizationsResult =
@@ -70,7 +74,9 @@ interface OrganizationMembershipRow {
   readonly membership_state_version: number | null;
   readonly member_count: number;
   readonly membership_state_count: number;
+  readonly suspended_feature_ids: string;
 }
+
 
 function validIdentifier(value: unknown, maxLength = ORGANIZATION_IDENTIFIER_MAX_LENGTH): value is string {
   return typeof value === "string" &&
@@ -207,11 +213,15 @@ function readOrganizationSummary(
     return null;
   }
 
+  const suspendedFeatureIds = parseSuspendedFeatureIdsJson(row.suspended_feature_ids);
+  if (suspendedFeatureIds === null) return null;
+
   return {
     id: row.organization_id,
     name: row.organization_name,
     slug: row.organization_slug,
     role: row.member_role as TenantRole,
+    suspendedFeatureIds,
   };
 }
 
@@ -271,7 +281,8 @@ export async function listUserOrganizations(
                    FROM membership_states AS duplicate_state
                   WHERE duplicate_state.member_id = member.id
                   LIMIT 2
-              )) AS membership_state_count
+              )) AS membership_state_count,
+              ${SUSPENDED_FEATURE_IDS_JSON_COLUMN} AS suspended_feature_ids
        FROM member
        JOIN organization ON organization.id = member.organization_id
        LEFT JOIN organization_states

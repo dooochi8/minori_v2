@@ -31,7 +31,7 @@ function fixture(respond) {
   const request = async (path, init = {}) => {
     calls.push({ path, init });
     if (path === "/api/auth/get-session") return Response.json({ status: "authenticated", user: { id: scope.userId, name: "職員", email: "staff@example.test" } });
-    if (path === "/api/v1/organizations") return Response.json({ userId: scope.userId, organizations: [{ id: "garden-first", name: "先頭園", slug: "first", role: "owner" }, { id: scope.organizationId, name: "二番目園", slug: "second", role: "member" }] });
+    if (path === "/api/v1/organizations") return Response.json({ userId: scope.userId, organizations: [{ id: "garden-first", name: "先頭園", slug: "first", role: "owner", suspendedFeatureIds: [] }, { id: scope.organizationId, name: "二番目園", slug: "second", role: "member", suspendedFeatureIds: [] }] });
     return respond(path, init);
   };
   return { request, calls, apiCalls: () => calls.filter((call) => call.path.startsWith("/api/v1/") && call.path !== "/api/v1/organizations") };
