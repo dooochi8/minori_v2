@@ -2,13 +2,10 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-const [styles, invitationStyles, mailStyles, seisakuStyles, illustStyles, yourokuStyles] = await Promise.all([
+const [styles, invitationStyles, composeStyles] = await Promise.all([
   readFile(new URL("../apps/client/app/styles.css", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/invitations/styles.css", import.meta.url), "utf8"),
-  readFile(new URL("../apps/client/app/mail-compose/styles.css", import.meta.url), "utf8"),
-  readFile(new URL("../apps/client/app/seisaku-compose/styles.css", import.meta.url), "utf8"),
-  readFile(new URL("../apps/client/app/illust-compose/styles.css", import.meta.url), "utf8"),
-  readFile(new URL("../apps/client/app/youroku-compose/styles.css", import.meta.url), "utf8"),
+  readFile(new URL("../apps/client/app/compose-screen.css", import.meta.url), "utf8"),
 ]);
 
 function block(source, selector) {
@@ -43,9 +40,6 @@ test("見出しと件数は狭幅で折り返す", () => {
   assert.match(block(invitationStyles, "\\.invitation-card h1"), /overflow-wrap:\s*anywhere/u);
 });
 
-test("Core6の入力4画面の見出し行は狭幅で折り返す", () => {
-  assert.match(block(mailStyles, "\\.mail-compose-card__heading,\\s*\\.mail-compose-source__heading"), /flex-wrap:\s*wrap/u);
-  assert.match(block(seisakuStyles, "\\.seisaku-compose-card__heading,\\s*\\.seisaku-compose-source__heading"), /flex-wrap:\s*wrap/u);
-  assert.match(block(illustStyles, "\\.illust-compose-card__heading,\\s*\\.illust-compose-source__heading"), /flex-wrap:\s*wrap/u);
-  assert.match(block(yourokuStyles, "\\.youroku-compose-card__heading,\\s*\\.youroku-compose-source__heading"), /flex-wrap:\s*wrap/u);
+test("Core6の入力画面で共通の見出し行は狭幅で折り返す", () => {
+  assert.match(block(composeStyles, "\\.compose-card__heading,\\s*\\.compose-source__heading"), /flex-wrap:\s*wrap/u);
 });

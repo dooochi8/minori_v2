@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from "react";
 import { useBlocker, type BlockerFunction } from "react-router";
 
 import { useBeforeUnloadPrompt } from "../platform/use-before-unload-prompt.js";
-import { useModalDialog } from "../platform/use-modal-dialog.js";
+import type { LockableComposeLeaveDialogCopy } from "../compose-leave";
 
 import { mailNavigationChangesTarget } from "./editor-handoff";
 import { mailNavigationClearsResult, mailNavigationDiscardsInput } from "./model";
@@ -79,43 +79,10 @@ export function useMailNavigationGuard({
   };
 }
 
-export function MailLeaveDialog({
-  destination,
-  onStay,
-  onLeave,
-  operationPending = false,
-}: {
-  readonly destination: "navigation" | "garden";
-  readonly onStay: () => void;
-  readonly onLeave: () => void;
-  readonly operationPending?: boolean;
-}) {
-  const { dialogRef, initialFocusRef: stayRef } = useModalDialog();
-
-  return (
-    <dialog
-      ref={dialogRef}
-      className="mail-leave-dialog"
-      aria-labelledby="mail-leave-title"
-      aria-describedby="mail-leave-description"
-      onCancel={(event) => {
-        event.preventDefault();
-        onStay();
-      }}
-    >
-      <h2 id="mail-leave-title">入力内容を破棄しますか？</h2>
-      <p id="mail-leave-description">
-        {destination === "garden" ? "園を切り替えると" : "この編集画面から移動すると"}、入力材料と生成前の手動編集、保存が完了していない変更が失われます。生成後の下書きは、保存完了を確認してから移動してください。
-      </p>
-      {operationPending ? <p role="status">下書きの処理が完了してから移動できます。</p> : null}
-      <div className="mail-leave-dialog__actions">
-        <button ref={stayRef} className="mail-leave-dialog__stay" type="button" onClick={onStay}>
-          編集を続ける
-        </button>
-        <button className="mail-leave-dialog__discard" type="button" disabled={operationPending} onClick={onLeave}>
-          {destination === "garden" ? "破棄して園を切り替える" : "破棄して移動"}
-        </button>
-      </div>
-    </dialog>
-  );
-}
+export const mailLeaveDialogCopy = {
+  prefix: "mail",
+  navigationLead: "この編集画面から移動すると",
+  discardedInput: "入力材料と生成前の手動編集、保存が完了していない変更",
+  afterDiscard: "生成後の下書きは、保存完了を確認してから移動してください。",
+  lockedNotice: "下書きの処理が完了してから移動できます。",
+} as const satisfies LockableComposeLeaveDialogCopy;

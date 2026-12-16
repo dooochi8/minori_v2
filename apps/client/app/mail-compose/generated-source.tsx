@@ -5,7 +5,7 @@ export function MailGeneratedSource({ original, settlementPending }: {
   readonly settlementPending: boolean;
 }) {
   return (
-    <section className="mail-compose-source" aria-labelledby="mail-generated-title">
+    <section className="compose-source" aria-labelledby="mail-generated-title">
       <h2 id="mail-generated-title">生成した返信文面</h2>
       <p>AIの元出力です。下の編集欄を変更しても、この元出力は変わりません。</p>
       {settlementPending ? <p role="status">文面は取得できています。利用量の確認は続いています。</p> : null}

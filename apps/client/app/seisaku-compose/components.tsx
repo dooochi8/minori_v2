@@ -9,6 +9,7 @@ import { useLocation } from "react-router";
 import { AI_FEATURE_SUSPENDED_MESSAGE, TEXT_FIELD_LABELS, TEXT_SINGLE_LINE_INPUT_FIELDS, parseSeisakuInput, seisakuInputToWire, SEISAKU_OUTPUT_FIELDS, type SeisakuOutputField } from "@minori/contracts";
 
 import { ComposeLeaveDialog } from "../compose-leave-guard";
+import { CopyLabel } from "../copy-label";
 import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
 import { createSeisakuCopyController } from "./model";
@@ -297,16 +298,16 @@ export function SeisakuComposeForm({
   return (
     <>
       <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />
-      <form className="seisaku-compose-form" onSubmit={(event) => { event.preventDefault(); void generate(); }} noValidate>
-        <section className="seisaku-compose-card seisaku-compose-card--inputs" aria-labelledby="seisaku-input-title">
-          <div className="seisaku-compose-card__heading">
+      <form className="compose-form compose-layout" onSubmit={(event) => { event.preventDefault(); void generate(); }} noValidate>
+        <section className="compose-card compose-card--inputs" aria-labelledby="seisaku-input-title">
+          <div className="compose-card__heading">
             <div>
               <h2 id="seisaku-input-title">製作の材料を入力</h2>
             </div>
-            <span className="seisaku-compose-badge">下書き</span>
+            <span className="compose-badge">下書き</span>
           </div>
 
-          <label className="seisaku-compose-field" htmlFor="seisaku-source-materials">
+          <label className="compose-field" htmlFor="seisaku-source-materials">
             <span>素材 <small>必須</small></span>
             <em>園にある材料だけを書きます。</em>
             <textarea
@@ -320,8 +321,8 @@ export function SeisakuComposeForm({
             />
           </label>
 
-          <div className="seisaku-compose-options">
-            <label className="seisaku-compose-field" htmlFor="seisaku-target-age">
+          <div className="compose-options">
+            <label className="compose-field" htmlFor="seisaku-target-age">
               <span>対象年齢 <small>必須</small></span>
               <em>レシピはこの年齢の前提を守ります。</em>
               <input
@@ -335,7 +336,7 @@ export function SeisakuComposeForm({
                 spellCheck="false"
               />
             </label>
-            <label className="seisaku-compose-field" htmlFor="seisaku-season">
+            <label className="compose-field" htmlFor="seisaku-season">
               <span>季節 <small>必須</small></span>
               <em>実施する季節を書きます。</em>
               <input
@@ -351,14 +352,14 @@ export function SeisakuComposeForm({
             </label>
           </div>
 
-          <p className="seisaku-compose-privacy" id="seisaku-privacy-note">
+          <p className="compose-privacy" id="seisaku-privacy-note">
             生成ボタンを押すと入力内容を送信します。生成後の下書きは自動保存します。生成前の編集と未保存の変更は、画面移動・園切替の前に確認してください。個人情報は必要最小限にしてください。
           </p>
           {check.error !== null ? <p className="form-message form-message--error" role="alert">{check.error}</p> : null}
           {check.phase === "input" ? (
-            <div className="seisaku-compose-check-actions">
+            <div className="compose-check-actions">
               <button
-                className="seisaku-compose-secondary form-primary-button"
+                className="compose-secondary form-primary-button"
                 type="button"
                 onClick={() => setCheck((current) => reduceSeisakuCheck(current, {
                   type: "continue",
@@ -372,18 +373,18 @@ export function SeisakuComposeForm({
         </section>
 
         {check.phase === "privacy" ? (
-          <section className="seisaku-compose-card" aria-labelledby="seisaku-privacy-title">
-            <div className="seisaku-compose-card__heading">
+          <section className="compose-card" aria-labelledby="seisaku-privacy-title">
+            <div className="compose-card__heading">
               <div>
                 <h2 id="seisaku-privacy-title">個人情報の確認</h2>
               </div>
             </div>
-            <p className="seisaku-compose-privacy">入力に不要な個人情報が含まれていないか確認してください。確認後、生成ボタンを押すと入力した素材・対象年齢・季節を送信します。</p>
-            <div className="seisaku-compose-check-actions">
-              <button className="seisaku-compose-secondary form-primary-button" type="button" onClick={() => setCheck((current) => reduceSeisakuCheck(current, { type: "confirm" }))}>
+            <p className="compose-privacy">入力に不要な個人情報が含まれていないか確認してください。確認後、生成ボタンを押すと入力した素材・対象年齢・季節を送信します。</p>
+            <div className="compose-check-actions">
+              <button className="compose-secondary form-primary-button" type="button" onClick={() => setCheck((current) => reduceSeisakuCheck(current, { type: "confirm" }))}>
                 確認して続ける
               </button>
-              <button className="seisaku-compose-copy" type="button" onClick={() => setCheck((current) => reduceSeisakuCheck(current, { type: "back" }))}>
+              <button className="compose-copy" type="button" onClick={() => setCheck((current) => reduceSeisakuCheck(current, { type: "back" }))}>
                 入力に戻る
               </button>
             </div>
@@ -391,61 +392,65 @@ export function SeisakuComposeForm({
         ) : null}
 
         {check.phase === "confirmed" ? (
-          <section className="seisaku-compose-card" role="status" aria-labelledby="seisaku-confirmed-title">
+          <section className="compose-card" role="status" aria-labelledby="seisaku-confirmed-title">
             <h2 id="seisaku-confirmed-title">入力を確認しました</h2>
-            <p className="seisaku-compose-privacy">{generation.available ? "生成ボタンから下書きを作れます。内容の確認や修正は人が行います。" : generation.suspended ? `${AI_FEATURE_SUSPENDED_MESSAGE}生成は始まりません。` : "この機能はまだ公開されていません。生成は始まりません。"}</p>
-            <button className="seisaku-compose-copy" type="button" disabled={generation.busy} onClick={() => setCheck((current) => reduceSeisakuCheck(current, { type: "back" }))}>
+            <p className="compose-privacy">{generation.available ? "生成ボタンから下書きを作れます。内容の確認や修正は人が行います。" : generation.suspended ? `${AI_FEATURE_SUSPENDED_MESSAGE}生成は始まりません。` : "この機能はまだ公開されていません。生成は始まりません。"}</p>
+            <button className="compose-copy" type="button" disabled={generation.busy} onClick={() => setCheck((current) => reduceSeisakuCheck(current, { type: "back" }))}>
               入力に戻る
             </button>
           </section>
         ) : null}
 
-        {view.kind !== "idle" ? (
-          <section className={`seisaku-compose-source seisaku-compose-source--notice${view.kind === "error" || view.kind === "failed" ? " seisaku-compose-source--error" : ""}`} aria-labelledby="seisaku-result-title" aria-busy={generation.busy}>
-            <h2 id="seisaku-result-title">生成結果</h2>
-            <p role={view.kind === "error" || view.kind === "failed" ? "alert" : "status"}>{view.message}</p>
-            {generation.state.kind === "acceptance_unknown" ? <>
-              {generation.unknownRecovery === "confirm" ? <button className="seisaku-compose-secondary" type="button" disabled={handoff.kind !== "pending" || handoff.activity !== "unknown" || editorOperating} onClick={() => { void confirmUnknown(); }}>受付状況を確認</button> : null}
-              {generation.unknownRecovery === "discard" ? <><p>前回の送信本文がこの画面に残っていないため、受付状況を確認できません。</p><button className="seisaku-compose-secondary" type="button" disabled={editorOperating} onClick={() => { if (!recoveryLock.current && !isNavigationLocked()) setDiscardRecoveryOpen(true); }}>受付不明を解除</button></> : null}
-            </> : null}
-            {view.kind === "observation_failed" ? <button className="seisaku-compose-secondary" type="button" onClick={generation.retryObservation}>実行状況を再確認</button> : null}
-            {view.kind === "draft" ? (
-              <>
-                {view.settlementPending ? <p className="seisaku-compose-source__warning">生成結果は取得済みです。利用分の精算は確認中です。</p> : null}
-                {initialDraft ? <p className="seisaku-compose-source__note">編集内容を引き継いで下書きを開きます。保存済みの下書きがある場合は、その内容を優先します。</p> : null}
-                <details>
-                  <summary>AIが生成した原文（9項目）</summary>
-                  {SEISAKU_OUTPUT_FIELDS.map((field) => (
-                    <div key={field}>
-                      <h3>{TEXT_FIELD_LABELS.seisaku[field]}</h3>
-                      <pre>{view.draft[field]}</pre>
-                    </div>
-                  ))}
-                </details>
-              </>
-            ) : null}
-          </section>
-        ) : null}
+        <div className="compose-form__result" data-busy={generation.busy || undefined}>
+          {view.kind !== "idle" ? (
+            <section className={`compose-source compose-source--notice${view.kind === "error" || view.kind === "failed" ? " compose-source--error" : ""}`} aria-labelledby="seisaku-result-title" aria-busy={generation.busy}>
+              <h2 id="seisaku-result-title">生成結果</h2>
+              <p role={view.kind === "error" || view.kind === "failed" ? "alert" : "status"}>{view.message}</p>
+              {generation.state.kind === "acceptance_unknown" ? <>
+                {generation.unknownRecovery === "confirm" ? <button className="compose-secondary" type="button" disabled={handoff.kind !== "pending" || handoff.activity !== "unknown" || editorOperating} onClick={() => { void confirmUnknown(); }}>受付状況を確認</button> : null}
+                {generation.unknownRecovery === "discard" ? <><p>前回の送信本文がこの画面に残っていないため、受付状況を確認できません。</p><button className="compose-secondary" type="button" disabled={editorOperating} onClick={() => { if (!recoveryLock.current && !isNavigationLocked()) setDiscardRecoveryOpen(true); }}>受付不明を解除</button></> : null}
+              </> : null}
+              {view.kind === "observation_failed" ? <button className="compose-secondary" type="button" onClick={generation.retryObservation}>実行状況を再確認</button> : null}
+              {view.kind === "draft" ? (
+                <>
+                  {view.settlementPending ? <p className="compose-source__warning">生成結果は取得済みです。利用分の精算は確認中です。</p> : null}
+                  {initialDraft ? <p className="compose-source__note">編集内容を引き継いで下書きを開きます。保存済みの下書きがある場合は、その内容を優先します。</p> : null}
+                  <details>
+                    <summary>AIが生成した原文（9項目）</summary>
+                    {SEISAKU_OUTPUT_FIELDS.map((field) => (
+                      <div key={field}>
+                        <h3>{TEXT_FIELD_LABELS.seisaku[field]}</h3>
+                        <pre>{view.draft[field]}</pre>
+                      </div>
+                    ))}
+                  </details>
+                </>
+              ) : null}
+            </section>
+          ) : null}
 
-        {target !== null ? (
-          <fieldset className="text-draft-editor-frame" disabled={generation.busy || launching}>
-            <PersistentTextEditor target={target} {...(initialDraft === undefined ? {} : { initialDraft })} onChange={editorChanged} copyFields={SEISAKU_OUTPUT_FIELDS} onUnauthorized={onUnauthorized} />
-          </fieldset>
-        ) : generation.runId === null ? (
-        <section className="seisaku-compose-card" aria-labelledby="seisaku-edit-title">
-          <div className="seisaku-compose-card__heading">
+          {target !== null ? (
+            <fieldset className="text-draft-editor-frame" disabled={generation.busy || launching}>
+              <PersistentTextEditor target={target} {...(initialDraft === undefined ? {} : { initialDraft })} onChange={editorChanged} copyFields={SEISAKU_OUTPUT_FIELDS} onUnauthorized={onUnauthorized} />
+            </fieldset>
+          ) : null}
+        </div>
+
+        {target === null && generation.runId === null ? (
+        <section className="compose-card" aria-labelledby="seisaku-edit-title">
+          <div className="compose-card__heading">
             <div>
               <h2 id="seisaku-edit-title">レシピを編集</h2>
             </div>
-            <span className="seisaku-compose-badge">下書き</span>
+            <span className="compose-badge">下書き</span>
           </div>
 
           {SEISAKU_OUTPUT_FIELDS.map((field) => (
-            <div className="seisaku-compose-edit-field" key={field}>
-              <div className="seisaku-compose-field__label">
+            <div className="compose-edit-field" key={field}>
+              <div className="compose-field__label">
                 <label htmlFor={`seisaku-${field}`}>{TEXT_FIELD_LABELS.seisaku[field]}</label>
-                <button className="seisaku-compose-copy" type="button" onClick={() => void copyField(field)}>
-                  {TEXT_FIELD_LABELS.seisaku[field]}をコピー
+                <button className="compose-copy" type="button" onClick={() => void copyField(field)}>
+                  <CopyLabel copied={copyState?.kind === "success" && copyState.field === field}>{TEXT_FIELD_LABELS.seisaku[field]}をコピー</CopyLabel>
                 </button>
               </div>
               {TEXT_SINGLE_LINE_INPUT_FIELDS.seisaku.includes(field) ? (
@@ -473,13 +478,13 @@ export function SeisakuComposeForm({
           ))}
 
           {draftError !== null ? <p className="form-message form-message--error" role="alert">{TEXT_FIELD_LABELS.seisaku[draftError]}は4096文字以内で入力してください。編集内容は保持しています。</p> : null}
-          <p className="seisaku-compose-privacy">生成前の編集は、生成した下書きへ引き継ぎます。まだ自動保存されていません。</p>
-          {copyState ? <p className="seisaku-compose-copy-status" role="status" aria-live="polite">{copyStateMessage(copyState)}</p> : null}
+          <p className="compose-privacy">生成前の編集は、生成した下書きへ引き継ぎます。まだ自動保存されていません。</p>
+          {copyState ? <p className="compose-copy-status" role="status" aria-live="polite">{copyStateMessage(copyState)}</p> : null}
         </section>
         ) : null}
 
-        {target === null && generation.runId !== null && handoff.kind === "accepted" && handoff.value !== null && handoff.receipt.target.runId === generation.runId ? <p className="seisaku-compose-privacy" role="status">編集内容はこの画面で保持しています。次の生成に引き継ぎます。未保存の内容は、再読み込みすると失われます。</p> : null}
-        <section className="seisaku-compose-submit-card" aria-labelledby="seisaku-generate-title">
+        {target === null && generation.runId !== null && handoff.kind === "accepted" && handoff.value !== null && handoff.receipt.target.runId === generation.runId ? <p className="compose-privacy" role="status">編集内容はこの画面で保持しています。次の生成に引き継ぎます。未保存の内容は、再読み込みすると失われます。</p> : null}
+        <section className="compose-submit-card" aria-labelledby="seisaku-generate-title">
           <div>
             <h2 id="seisaku-generate-title">製作レシピの生成</h2>
             <p id="seisaku-generation-note">確認した素材・対象年齢・季節を送信します。再生成時は現在の編集内容を新しい下書きへ引き継ぎます。AIの原文は別に確認できます。</p>
@@ -490,15 +495,13 @@ export function SeisakuComposeForm({
             : "利用枠を超えています。送信情報を消去できないため、再送を止めています。入力と編集内容は保持しています。"}</p> : null}
           {submission?.kind === "suspended_rejected" ? <p className="form-message form-message--error" role="alert">{textSuspensionMessage(submission)}</p> : null}
           {submissionError !== null ? <p className="form-message form-message--error" role="alert">{submissionError}</p> : null}
-          <button className="seisaku-compose-generate form-primary-button" type="submit" disabled={!canGenerate} aria-disabled={!canGenerate} aria-describedby="seisaku-generation-note">
+          <button className="compose-generate form-primary-button" type="submit" disabled={!canGenerate} aria-disabled={!canGenerate} aria-describedby="seisaku-generation-note">
             {generation.busy ? "生成状況を確認中…" : generation.runId === null ? "製作レシピを生成" : "製作レシピを再生成"}
           </button>
         </section>
       </form>
       {discardRecoveryOpen && generation.unknownRecovery === "discard" ? <SeisakuRecoveryDialog onStay={() => setDiscardRecoveryOpen(false)} onDiscard={discardUnknown} locked={editorOperating} error={submissionError} /> : null}
-      {navigation.pending !== null ? (
-        <ComposeLeaveDialog {...seisakuLeaveDialogCopy} destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} locked={editorOperating} />
-      ) : null}
+      <ComposeLeaveDialog {...seisakuLeaveDialogCopy} destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} locked={editorOperating} />
     </>
   );
 }

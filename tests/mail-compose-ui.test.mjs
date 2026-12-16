@@ -8,7 +8,7 @@ const [routes, home, mailRoute, components, model, styles, aiComponents] = await
   readFile(new URL("../apps/client/app/routes/mail.tsx", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/mail-compose/components.tsx", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/mail-compose/model.ts", import.meta.url), "utf8"),
-  readFile(new URL("../apps/client/app/mail-compose/styles.css", import.meta.url), "utf8"),
+  readFile(new URL("../apps/client/app/compose-screen.css", import.meta.url), "utf8"),
   readFile(new URL("../apps/client/app/ai-results/components.tsx", import.meta.url), "utf8"),
 ]);
 
@@ -134,7 +134,7 @@ test("個人情報注意、狭幅、操作域、reduced-motionを持つ", () => 
   assert.match(components, /入力材料と生成前の手動編集は再読み込みで失われます/u);
   assert.match(components, /createMailCopyController/u);
   assert.match(model, /copyMailText/u);
-  assert.match(styles, /min-height: 2\.75rem/u);
+  assert.match(styles, /min-height: var\(--app-touch-target-min\)/u);
   assert.match(styles, /font-size: 1rem/u);
   assert.match(styles, /@media \(max-width: 32rem\)/u);
   assert.match(styles, /@media \(prefers-reduced-motion: reduce\)/u);

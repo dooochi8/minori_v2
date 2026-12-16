@@ -1,4 +1,4 @@
-import "../mail-compose/styles.css";
+import "../compose-screen.css";
 import "../shared-form/styles.css";
 
 import { AppFrame, SessionEntry } from "../app-shell";
@@ -70,7 +70,7 @@ export default function Mail() {
       gardenState={gardens.state}
       onUserAction={session.recordActivity}
     >
-      <div className="mail-compose-page">
+      <div className="compose-page">
         <ComposeHeading
           back={composeReturn.navigation === "runs" ? { destination: "AI結果の詳細", to: composeReturn.to } : { destination: "ホーム" }}
           title={["メール返信を", "整える"]}

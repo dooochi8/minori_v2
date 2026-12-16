@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { CopyLabel } from "../copy-label";
 import { MANAGER_ROLES_LABEL } from "../role-labels";
 
 import {
@@ -32,18 +33,15 @@ export function VersionSharePanel({
   readonly onRegenerate: () => void;
 }) {
   const [visibility, setVisibility] = useState<DraftVisibility>("organization");
-  const [copyNotice, setCopyNotice] = useState<string | null>(null);
+  const [copyResult, setCopyResult] = useState<"copied" | "failed" | null>(null);
   const copy = () => {
     const text = textToCopy(document);
     const write = navigator.clipboard?.writeText(text);
     if (write === undefined) {
-      setCopyNotice("コピーできませんでした。下書きの文を選んでコピーしてください。");
+      setCopyResult("failed");
       return;
     }
-    void write.then(
-      () => setCopyNotice("コピーしました"),
-      () => setCopyNotice("コピーできませんでした。下書きの文を選んでコピーしてください。"),
-    );
+    void write.then(() => setCopyResult("copied"), () => setCopyResult("failed"));
   };
 
   return (
@@ -66,10 +64,10 @@ export function VersionSharePanel({
       <p>改訂 {document.revision}。自動保存は版を作りません。</p>
       <div className="shared-form-actions">
         <button type="button" disabled={disabled} onClick={onSave}>版として保存</button>
-        <button type="button" className="secondary-button" disabled={disabled} onClick={copy}>コピー</button>
+        <button type="button" className="secondary-button" disabled={disabled} onClick={copy}><CopyLabel copied={copyResult === "copied"}>コピー</CopyLabel></button>
         <button type="button" className="secondary-button" disabled={disabled || !canRegenerate} onClick={onRegenerate}>再生成</button>
       </div>
-      {copyNotice !== null ? <p role="status">{copyNotice}</p> : null}
+      {copyResult !== null ? <p role="status">{copyResult === "copied" ? "コピーしました" : "コピーできませんでした。下書きの文を選んでコピーしてください。"}</p> : null}
       <p>保存した版 {document.versions.length}/20</p>
       {document.versions.length > 0 ? (
         <ul className="shared-form-versions">

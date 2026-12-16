@@ -1,3 +1,4 @@
+import "../compose-screen.css";
 import "../illust-compose/styles.css";
 import "../ai-results/results.css";
 
@@ -64,7 +65,7 @@ export default function Illust() {
       gardenState={gardenState}
       onUserAction={session.recordActivity}
     >
-      <div className="illust-compose-page">
+      <div className="compose-page">
         <ComposeHeading
           back={{ destination: "ホーム" }}
           title={["イラストを", "整える"]}

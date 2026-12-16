@@ -5,6 +5,7 @@ import { useKeyedLayoutSubscription } from "../platform/use-keyed-subscription.j
 import { useLatest } from "../platform/use-latest.js";
 import { useScheduledTask } from "../platform/use-scheduled-task.js";
 import { TextResultBody } from "../text-result/components.js";
+import { CopyLabel } from "../copy-label.js";
 import { markLeaveSaveFailed, takeLeaveSaveFailed } from "./leave-save-notice.js";
 import { createTextEditorTarget, textEditorSeed, textEditorState, textEditorCopy, type TextEditorTarget, type TextEditorSeed, type TextEditorState, type TextEditorOperation, type TextField } from "./persistent-editor-model.js";
 export type { TextEditorTarget, TextEditorSeed, TextEditorState, TextEditorOperation, TextField } from "./persistent-editor-model.js";
@@ -18,8 +19,9 @@ export interface TextDraftBodyProps<F extends TextFeatureId> {
   readonly copyDisabled: boolean;
   readonly onText: (text: string | null) => void;
   readonly onCopy: (field: TextField<F>) => void;
+  readonly copiedField: string | null;
 }
-function TextFieldsBody({ featureId, text, disabled, copyDisabled, copyFields, onField, onCopy }: Omit<TextDraftBodyProps<TextFieldFeatureId>, "onText"> & {
+function TextFieldsBody({ featureId, text, disabled, copyDisabled, copiedField, copyFields, onField, onCopy }: Omit<TextDraftBodyProps<TextFieldFeatureId>, "onText"> & {
   readonly featureId: TextFieldFeatureId; readonly copyFields: readonly string[]; readonly onField: (field: string, value: string) => void;
 }) {
   const fieldIdPrefix = useId();
@@ -30,7 +32,7 @@ function TextFieldsBody({ featureId, text, disabled, copyDisabled, copyFields, o
   const fieldNames: readonly TextField<TextFieldFeatureId>[] = TEXT_FIELDS[featureId];
   return <>{fieldNames.map((field) => <div key={field} className="text-draft-editor__field">
     <div className="text-draft-editor__label"><label htmlFor={`${fieldIdPrefix}-${field}`}>{labels[field]}</label>
-      {copyFields.includes(field) ? <button type="button" disabled={copyDisabled} onClick={() => onCopy(field)}>{labels[field]}をコピー</button> : null}
+      {copyFields.includes(field) ? <button type="button" disabled={copyDisabled} onClick={() => onCopy(field)}><CopyLabel copied={copiedField === field}>{labels[field]}をコピー</CopyLabel></button> : null}
     </div>
     <textarea id={`${fieldIdPrefix}-${field}`} {...(singleLineFields.includes(field) ? { rows: 1, className: "text-draft-editor__single-line" } : {})} value={fields[field]} disabled={disabled} onChange={(event) => onField(field, event.target.value)} />
   </div>)}</>;
@@ -55,6 +57,7 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
   const [record, setRecord] = useState<EditorRecord | null>(null);
   const [error, setError] = useState<{ target: TextEditorTarget<F>; message: string } | null>(null);
   const [copyError, setCopyError] = useState<{ target: TextEditorTarget<F>; message: string } | null>(null);
+  const [copied, setCopied] = useState<{ target: TextEditorTarget<F>; field: string | null } | null>(null);
   const [unsavedBeforeReload, setUnsavedBeforeReload] = useState<{ target: TextEditorTarget<F>; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [leaveSaveNotice, setLeaveSaveNotice] = useState<{ target: TextEditorTarget<F> } | null>(null);
@@ -62,7 +65,7 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
   const [opened, setOpened] = useState(() => ({ target, attempt, sessionKey: crypto.randomUUID() }));
   if (opened.target !== target || opened.attempt !== attempt) {
     setOpened({ target, attempt, sessionKey: crypto.randomUUID() });
-    setBusy(false); setError(null); setCopyError(null); setRecord(null); setLeaveSaveNotice(null);
+    setBusy(false); setError(null); setCopyError(null); setCopied(null); setRecord(null); setLeaveSaveNotice(null);
   }
   const latest = useRef<EditorRecord | null>(null);
   type EditorSession = { target: TextEditorTarget<F>; controller: AbortController; operation: { kind: TextEditorOperation } | null; failed: boolean };
@@ -132,7 +135,7 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
     if (owner === null || !isCurrent(owner) || owner.failed || owner.operation !== null || initial?.target !== target) return;
     const operation = { kind };
     const signal = owner.controller.signal;
-    owner.operation = operation; setBusy(true); setError(null);
+    owner.operation = operation; setBusy(true); setError(null); setCopied(null);
     if (kind === "copy") setCopyError(null);
     publish(owner, initial);
     const currentOperation = () => isCurrent(owner) && owner.operation === operation;
@@ -165,6 +168,7 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
           if (currentOperation()) setCopyError({ target, message: "コピーできませんでした。本文を選択してコピーしてください。" });
           return;
         }
+        if (currentOperation()) setCopied({ target, field: action.field ?? null });
       }
       const now = latest.current;
       if (!currentOperation() || now?.target !== target) return;
@@ -201,6 +205,7 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
     const now = latest.current;
     const owner = session.current;
     if (now?.target !== target || owner === null || !isCurrent(owner) || owner.failed) return;
+    setCopied(null);
     publish(owner, text === null ? { ...now, invalidBase: now.text } : { ...now, text, invalidBase: null });
   }
   function editField(field: string, fieldValue: string) {
@@ -212,21 +217,22 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
     if (decodeTextDraftFields(featureId, text) !== null) editText(text);
   }
   const actionDisabled = busy || Boolean(failed) || invalid;
+  const copiedField = copied?.target === target ? copied.field : undefined;
   return <section className="text-draft-editor" aria-label="下書きの編集と保存">
     <h2>下書き</h2><p>人が内容を確認してから使ってください。</p>
     {failed ? <p role="alert">{error.message}</p> : copyError?.target === target ? <p role="alert">{copyError.message}</p> : null}
     {leaveSaveNotice?.target === target ? <p role="status">前回、画面を離れる直前の編集を保存できなかった可能性があります。内容を確認してください。</p> : null}
     {value !== null ? <>
       <p>下書き 改訂 {value.document.revision}・保存した版 {value.versions.length}/20</p>
-      {Body !== undefined ? <Body text={value.text} disabled={Boolean(failed)} copyDisabled={actionDisabled} onText={editText} onCopy={(field) => { void act({ kind: "copy", field }); }} />
-        : isTextFieldFeatureId(featureId) ? <TextFieldsBody featureId={featureId} copyFields={copyFields} text={value.text} disabled={Boolean(failed)} copyDisabled={actionDisabled} onField={editField} onCopy={(field) => { void act({ kind: "copy", field }); }} /> : null}
+      {Body !== undefined ? <Body text={value.text} disabled={Boolean(failed)} copyDisabled={actionDisabled} copiedField={copiedField ?? null} onText={editText} onCopy={(field) => { void act({ kind: "copy", field }); }} />
+        : isTextFieldFeatureId(featureId) ? <TextFieldsBody featureId={featureId} copyFields={copyFields} text={value.text} disabled={Boolean(failed)} copyDisabled={actionDisabled} copiedField={copiedField ?? null} onField={editField} onCopy={(field) => { void act({ kind: "copy", field }); }} /> : null}
       {stashed !== null ? <section className="text-draft-editor__group" aria-label="再読込前の未保存の編集"><p role="alert">再読込前の未保存の編集を残しています。最新の下書きと比べて、反映するか破棄してください。</p>
         <pre>{textEditorCopy(client.scope.featureId, stashed)}</pre>
         <div className="text-draft-editor__actions"><button type="button" disabled={busy} onClick={applyStash}>この編集で上書き</button><button type="button" disabled={busy} onClick={() => setUnsavedBeforeReload(null)}>破棄</button></div></section> : null}
       <p role="status">{busy ? "保存内容を確認しています…" : invalid ? "保存できない内容があるため、まだ保存していません。" : dirty ? "下書きを保存します…" : "下書きを保存しました。"}</p>
       <div className="text-draft-editor__actions">
         <button type="button" disabled={actionDisabled} onClick={() => { void act({ kind: "save" }); }}>版を保存</button>
-        <button type="button" disabled={actionDisabled} onClick={() => { void act({ kind: "copy" }); }}>コピー</button>
+        <button type="button" disabled={actionDisabled} onClick={() => { void act({ kind: "copy" }); }}><CopyLabel copied={copiedField === null}>コピー</CopyLabel></button>
         <button type="button" disabled={actionDisabled} onClick={() => { void act({ kind: "share", visibility: "organization" }); }}>園内に共有</button>
         <button type="button" disabled={actionDisabled} onClick={() => { void act({ kind: "share", visibility: "administrators" }); }}>管理者に共有</button>
       </div>

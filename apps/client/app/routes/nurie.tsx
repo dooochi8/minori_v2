@@ -1,3 +1,4 @@
+import "../compose-screen.css";
 import "../nurie-compose/styles.css";
 import "../ai-results/results.css";
 
@@ -64,7 +65,7 @@ export default function Nurie() {
       gardenState={gardenState}
       onUserAction={session.recordActivity}
     >
-      <div className="nurie-compose-page">
+      <div className="compose-page">
         <ComposeHeading
           back={{ destination: "ホーム" }}
           title={["ぬりえを", "整える"]}

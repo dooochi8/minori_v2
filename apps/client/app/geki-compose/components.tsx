@@ -23,26 +23,26 @@ function GekiInputCard({ input, check, disabled, onEdit, onCheck }: {
   readonly onCheck: (action: GekiCheckAction) => void;
 }) {
   return (
-    <section className="geki-compose-card" aria-labelledby="geki-input-title">
-      <div className="geki-compose-card__heading">
+    <section className="compose-card" aria-labelledby="geki-input-title">
+      <div className="compose-card__heading">
         <h2 id="geki-input-title">劇の条件を入力</h2>
-        <span className="geki-compose-badge">下書き</span>
+        <span className="compose-badge">下書き</span>
       </div>
 
-      <div className="geki-compose-options">
-        <label className="geki-compose-field" htmlFor="geki-grade">
+      <div className="compose-options geki-compose-options">
+        <label className="compose-field" htmlFor="geki-grade">
           <span>学年 <small>必須</small></span>
           <select id="geki-grade" disabled={disabled} value={input.grade} onChange={(event) => onEdit("grade", event.currentTarget.value)} required>
             <option value="">選んでください</option>
             {GEKI_GRADES.map((grade) => <option key={grade} value={grade}>{grade}</option>)}
           </select>
         </label>
-        <label className="geki-compose-field" htmlFor="geki-children-count">
+        <label className="compose-field" htmlFor="geki-children-count">
           <span>子どもの人数 <small>必須</small></span>
           <em>1〜40人。配役の合計をこの人数に合わせます。</em>
           <input id="geki-children-count" type="text" inputMode="numeric" disabled={disabled} value={input.childrenCount} onChange={(event) => onEdit("childrenCount", event.currentTarget.value)} placeholder="例：12" required />
         </label>
-        <label className="geki-compose-field" htmlFor="geki-script-length">
+        <label className="compose-field" htmlFor="geki-script-length">
           <span>台本の長さ <small>必須</small></span>
           <select id="geki-script-length" disabled={disabled} value={input.scriptLength} onChange={(event) => onEdit("scriptLength", event.currentTarget.value)} required>
             <option value="">選んでください</option>
@@ -51,25 +51,25 @@ function GekiInputCard({ input, check, disabled, onEdit, onCheck }: {
         </label>
       </div>
 
-      <label className="geki-compose-field" htmlFor="geki-theme">
+      <label className="compose-field" htmlFor="geki-theme">
         <span>物語のテーマ <small>必須</small></span>
         <em>作品名を書いても、原作のセリフや歌詞は写さず独自の展開にします。</em>
         <textarea id="geki-theme" disabled={disabled} value={input.theme} onChange={(event) => onEdit("theme", event.currentTarget.value)} placeholder="例：森のどうぶつのおまつり" required spellCheck="false" />
       </label>
-      <label className="geki-compose-field" htmlFor="geki-cast-request">
+      <label className="compose-field" htmlFor="geki-cast-request">
         <span>配役の希望 <small className="geki-compose-optional">任意</small></span>
         <textarea id="geki-cast-request" disabled={disabled} value={input.castRequest} onChange={(event) => onEdit("castRequest", event.currentTarget.value)} placeholder="例：うさぎをやりたい子が多い" spellCheck="false" />
       </label>
-      <label className="geki-compose-field" htmlFor="geki-notes">
+      <label className="compose-field" htmlFor="geki-notes">
         <span>補足 <small className="geki-compose-optional">任意</small></span>
         <textarea id="geki-notes" disabled={disabled} value={input.notes} onChange={(event) => onEdit("notes", event.currentTarget.value)} placeholder="例：最後にみんなで歌いたい" spellCheck="false" />
       </label>
 
-      <p className="geki-compose-privacy">生成ボタンを押すと入力内容を送信します。生成した台本の下書きは自動で保存されますが、入力した条件は保存されません。子どもの名前など個人情報は書かないでください。</p>
+      <p className="compose-privacy">生成ボタンを押すと入力内容を送信します。生成した台本の下書きは自動で保存されますが、入力した条件は保存されません。子どもの名前など個人情報は書かないでください。</p>
       {check.error !== null ? <p className="form-message form-message--error" role="alert">{check.error}</p> : null}
       {check.phase === "input" ? (
-        <div className="geki-compose-actions">
-          <button className="geki-compose-primary form-primary-button" type="button" onClick={() => onCheck({ type: "continue", draft: input })}>
+        <div className="compose-check-actions">
+          <button className="compose-secondary form-primary-button" type="button" onClick={() => onCheck({ type: "continue", draft: input })}>
             確認へ進む
           </button>
         </div>
@@ -216,18 +216,18 @@ export function GekiComposeForm({
   return (
     <>
       <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />
-      <form className="geki-compose-form" onSubmit={(event) => { event.preventDefault(); void generate(); }} noValidate>
+      <form className="compose-form compose-layout geki-compose-form" onSubmit={(event) => { event.preventDefault(); void generate(); }} noValidate>
         <GekiInputCard input={input} check={check} disabled={busy} onEdit={editInput} onCheck={(action) => setCheck((current) => reduceGekiCheck(current, action))} />
 
         {check.phase === "privacy" ? (
-          <section className="geki-compose-card" aria-labelledby="geki-privacy-title">
+          <section className="compose-card" aria-labelledby="geki-privacy-title">
             <h2 id="geki-privacy-title">個人情報の確認</h2>
-            <p className="geki-compose-privacy">入力に子どもの名前など不要な個人情報が含まれていないか確認してください。確認後、生成ボタンを押すと入力した条件を送信します。</p>
-            <div className="geki-compose-actions">
-              <button className="geki-compose-primary form-primary-button" type="button" onClick={() => setCheck((current) => reduceGekiCheck(current, { type: "confirm" }))}>
+            <p className="compose-privacy">入力に子どもの名前など不要な個人情報が含まれていないか確認してください。確認後、生成ボタンを押すと入力した条件を送信します。</p>
+            <div className="compose-check-actions">
+              <button className="compose-secondary form-primary-button" type="button" onClick={() => setCheck((current) => reduceGekiCheck(current, { type: "confirm" }))}>
                 確認して続ける
               </button>
-              <button className="geki-compose-secondary" type="button" onClick={() => setCheck((current) => reduceGekiCheck(current, { type: "back" }))}>
+              <button className="compose-copy" type="button" onClick={() => setCheck((current) => reduceGekiCheck(current, { type: "back" }))}>
                 入力に戻る
               </button>
             </div>
@@ -235,45 +235,47 @@ export function GekiComposeForm({
         ) : null}
 
         {check.phase === "confirmed" ? (
-          <section className="geki-compose-card" role="status" aria-labelledby="geki-confirmed-title">
+          <section className="compose-card" role="status" aria-labelledby="geki-confirmed-title">
             <h2 id="geki-confirmed-title">入力を確認しました</h2>
-            <p className="geki-compose-privacy">{generation.available ? "生成ボタンから台本の下書きを作れます。内容の確認や修正は人が行います。" : generation.suspended ? `${AI_FEATURE_SUSPENDED_MESSAGE}生成は始まりません。` : "この機能はまだ公開されていません。生成は始まりません。"}</p>
-            <button className="geki-compose-secondary" type="button" disabled={busy} onClick={() => setCheck((current) => reduceGekiCheck(current, { type: "back" }))}>
+            <p className="compose-privacy">{generation.available ? "生成ボタンから台本の下書きを作れます。内容の確認や修正は人が行います。" : generation.suspended ? `${AI_FEATURE_SUSPENDED_MESSAGE}生成は始まりません。` : "この機能はまだ公開されていません。生成は始まりません。"}</p>
+            <button className="compose-copy" type="button" disabled={busy} onClick={() => setCheck((current) => reduceGekiCheck(current, { type: "back" }))}>
               入力に戻る
             </button>
           </section>
         ) : null}
 
-        {view.kind !== "idle" ? (
-          <section className={`geki-compose-card geki-compose-notice${failedView ? " geki-compose-notice--error" : ""}`} aria-labelledby="geki-result-title" aria-busy={busy}>
-            <h2 id="geki-result-title">生成結果</h2>
-            <p role={failedView ? "alert" : "status"}>{view.message}</p>
-            {generation.state.kind === "acceptance_unknown" ? <>
-              {generation.unknownRecovery === "confirm" ? <button className="geki-compose-secondary" type="button" disabled={launching} onClick={() => { void confirmUnknown(); }}>受付状況を確認</button> : null}
-              {generation.unknownRecovery === "discard" ? <><p>前回の送信本文がこの画面に残っていないため、受付状況を確認できません。</p><button className="geki-compose-secondary" type="button" onClick={() => setDiscardRecoveryOpen(true)}>受付不明を解除</button></> : null}
-            </> : null}
-            {view.kind === "observation_failed" ? <button className="geki-compose-secondary" type="button" onClick={generation.retryObservation}>実行状況を再確認</button> : null}
-            {view.kind === "draft" ? (
-              <>
-                {view.settlementPending ? <p className="geki-compose-warning">生成結果は取得済みです。利用分の精算は確認中です。</p> : null}
-                <details>
-                  <summary>AIが生成したままの台本</summary>
-                  <pre>{gekiScriptText(view.draft)}</pre>
-                </details>
-              </>
-            ) : null}
-          </section>
-        ) : null}
+        <div className="compose-form__result" data-busy={busy || undefined}>
+          {view.kind !== "idle" ? (
+            <section className={`compose-source compose-source--notice${failedView ? " compose-source--error" : ""}`} aria-labelledby="geki-result-title" aria-busy={busy}>
+              <h2 id="geki-result-title">生成結果</h2>
+              <p role={failedView ? "alert" : "status"}>{view.message}</p>
+              {generation.state.kind === "acceptance_unknown" ? <>
+                {generation.unknownRecovery === "confirm" ? <button className="compose-copy" type="button" disabled={launching} onClick={() => { void confirmUnknown(); }}>受付状況を確認</button> : null}
+                {generation.unknownRecovery === "discard" ? <><p>前回の送信本文がこの画面に残っていないため、受付状況を確認できません。</p><button className="compose-copy" type="button" onClick={() => setDiscardRecoveryOpen(true)}>受付不明を解除</button></> : null}
+              </> : null}
+              {view.kind === "observation_failed" ? <button className="compose-copy" type="button" onClick={generation.retryObservation}>実行状況を再確認</button> : null}
+              {view.kind === "draft" ? (
+                <>
+                  {view.settlementPending ? <p className="compose-source__warning">生成結果は取得済みです。利用分の精算は確認中です。</p> : null}
+                  <details>
+                    <summary>AIが生成したままの台本</summary>
+                    <pre>{gekiScriptText(view.draft)}</pre>
+                  </details>
+                </>
+              ) : null}
+            </section>
+          ) : null}
 
-        {editorTarget !== null ? (
-          <fieldset className="text-draft-editor-frame" disabled={busy}>
-            <GekiChildrenCountContext value={childrenCount}>
-              <PersistentTextEditor target={editorTarget} onChange={editorChanged} onUnauthorized={onUnauthorized} body={GekiDraftBody} />
-            </GekiChildrenCountContext>
-          </fieldset>
-        ) : null}
+          {editorTarget !== null ? (
+            <fieldset className="text-draft-editor-frame" disabled={busy}>
+              <GekiChildrenCountContext value={childrenCount}>
+                <PersistentTextEditor target={editorTarget} onChange={editorChanged} onUnauthorized={onUnauthorized} body={GekiDraftBody} />
+              </GekiChildrenCountContext>
+            </fieldset>
+          ) : null}
+        </div>
 
-        <section className="geki-compose-submit" aria-labelledby="geki-generate-title">
+        <section className="compose-submit-card" aria-labelledby="geki-generate-title">
           <div>
             <h2 id="geki-generate-title">劇脚本の生成</h2>
             <p id="geki-generation-note">確認した条件を送信します。再生成すると新しい台本の下書きを作ります。前の下書きは実行結果の一覧から開けます。</p>
@@ -283,13 +285,13 @@ export function GekiComposeForm({
             : "利用枠を超えています。送信情報を消去できないため、再送を止めています。入力と編集内容は保持しています。"}</p> : null}
           {submission?.kind === "suspended_rejected" ? <p className="form-message form-message--error" role="alert">{textSuspensionMessage(submission)}</p> : null}
           {submissionError !== null ? <p className="form-message form-message--error" role="alert">{submissionError}</p> : null}
-          <button className="geki-compose-primary form-primary-button" type="submit" disabled={!canGenerate} aria-disabled={!canGenerate} aria-describedby="geki-generation-note">
+          <button className="compose-generate form-primary-button" type="submit" disabled={!canGenerate} aria-disabled={!canGenerate} aria-describedby="geki-generation-note">
             {busy ? "生成状況を確認中…" : generation.runId === null ? "劇脚本を生成" : "劇脚本を再生成"}
           </button>
         </section>
       </form>
       {discardRecoveryOpen && generation.unknownRecovery === "discard" ? <GekiRecoveryDialog onStay={() => setDiscardRecoveryOpen(false)} onDiscard={discardUnknown} error={submissionError} /> : null}
-      {navigation.pending !== null ? <ComposeLeaveDialog {...gekiLeaveDialogCopy} destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} locked={editorOperating} /> : null}
+      <ComposeLeaveDialog {...gekiLeaveDialogCopy} destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} locked={editorOperating} />
     </>
   );
 }

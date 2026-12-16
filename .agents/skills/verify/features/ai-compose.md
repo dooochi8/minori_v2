@@ -48,11 +48,12 @@ Preconditions:
 - **見出しと注意書き、最初の入力欄。** `node scripts/verify-app.mjs run ai-compose-first-field --viewport 320x640`。5つの入力画面とも、見出しの下に1行の要点だけを出す閉じた注意書き（`details`）が1つあり、園カードの高さを除くと、最初の入力欄（mail「受信したメール」、seisaku「素材」、nurie「テーマ」、illust「内容」、youroku「学年」）の上端がモバイルナビより上にある。mail の注意書きの要点を押すと詳細が開く。園カードの高さは別イシューで扱うため除いて測る。
 - **押せないボタンの見た目。** `launch`（`--synthetic` では mail の確認前の生成ボタンを見る）と `seed-user --verified --garden 検証ひまわり園 --role owner` のあと `node scripts/verify-app.mjs run disabled-buttons`。設定でライトとダークを選び、それぞれで `mail › ボタン「返信文面を生成（準備中）」` と、画像を選ぶ前の `image-prep › ボタン「この園へアップロード」`「選択を解除」、唯一の owner の `members › ボタン「退会」`、ホームの AI App カードの「準備中」（あれば）が、透明度で薄めない灰色の面と破線の輪郭（`--app-disabled-*`）になり、押せる主ボタン「確認へ進む」と違う面の色で、文字と面のコントラストが4.5:1以上であることを確かめる。
   - ライトでは、押したときの縮みも確かめる。マウスを押したまま離す前に対象の外へ動かし、対象に click が届かないことを確かめる。押す処理は `scenarios/support/press.mjs` を `button-press` と共有する。
-  - 押せる部品ボタン `mail › ボタン「確認へ進む」`（`.mail-compose-secondary`）は、押している間 `transform` が `matrix(0.97, 0, 0, 0.97, 0, 0)` になる。
+  - 押せる部品ボタン `mail › ボタン「確認へ進む」`（`.compose-secondary`）は、押している間 `transform` が `matrix(0.97, 0, 0, 0.97, 0, 0)` になる。
   - 無効な生成ボタンと `members › ボタン「退会」`（`.management-row__actions`）は、`:active` になっても `none` のまま。無効なボタンでは、Chromium で実行していることを先に確かめる。
   - どれも離したあと `none` に戻る。押している間の画面を `step` に残す。
 - **主ボタンと副ボタンの大きさ。** `seed-user --verified --garden 検証ひまわり園 --role owner` のあと `node scripts/verify-app.mjs run form-button-size`。幅 1280 と 320 で、5つの入力画面のボタン「確認へ進む」と生成ボタン、mail の「確認して続ける」、shared-form の「確認へ進む」「確認して続ける」が `:root` の変数どおり高さ 48px 以上、幅 1280 では 208px 以上、幅 320 では横幅いっぱいになる。副ボタン（mail「入力に戻る」「件名と本文を自分で書く」、shared-form「新しく作成」）は高さ 44px 以上の文字幅で、主ボタンの最小幅まで広がらない。規則は `docs/implementation/button-size.md`。
 - **個人情報らしい入力の案内（mail）。** 同じ前提で `node scripts/verify-app.mjs run ai-mail-privacy-hints`（`--viewport 320x640` でも同じ）。名前・電話番号・メールアドレスを含む材料で「確認へ進む」と、見出し「個人情報の確認」の下に種類ごとの案内（例「電話番号らしい文字があります（●●●-●●●●-●●●●）」）が出て、元の文字は見えず、ボタン「確認して続ける」は押せる。日付・時刻・金額・年齢だけの材料では案内を出さず、今までの文言だけになる。判定は端末内の `apps/client/app/privacy-hints.ts` で、確認の表示まで API へ送信しない。
+- **作成画面の動き（mail）。** `launch --synthetic` のあと `node scripts/verify-app.mjs run compose-motion`（シナリオが自分の園の owner を作る）。伏せ字ヒントは `motion-drop`（`--motion-base`）で軽く下りる。生成の送信を 1.5 秒遅らせ、待つ間の結果欄 `.compose-form__result[data-busy]::before` が `motion-glow`（`--motion-shimmer`）で脈打つ。下書きの段落は `motion-rise` で 60ms（`--motion-stagger`）ずつ遅れて現れる。「件名をコピー」で見える文字が「コピーしました」に変わりチェックの線が `motion-draw`（`--motion-fast`）で描かれ、読み上げの名前と通知の数は変わらない。離脱確認を「編集を続ける」で閉じると `data-closing` が付き、背景が `motion-fade-out`（`--motion-close`、150ms）で薄れ、1秒以内に消えて入力が残る。reduced-motion ではヒントが `motion-fade` になり、離脱確認は閉じる。
 - **入力と確認（mail 以外）。** シナリオは未作成。各画面の見出しとボタン名は[機能マップ](../../../../docs/harness/feature-map.md)の「画面ごとのUI要素」を使う。
 
 ## Gotchas

@@ -1,3 +1,4 @@
+import "../compose-screen.css";
 import "../youroku-compose/styles.css";
 import "../shared-form/styles.css";
 
@@ -62,7 +63,7 @@ export default function Youroku() {
       gardenState={gardenState}
       onUserAction={session.recordActivity}
     >
-      <div className="youroku-compose-page">
+      <div className="compose-page">
         <ComposeHeading
           back={{ destination: "ホーム" }}
           title={["指導要録を", "整える"]}

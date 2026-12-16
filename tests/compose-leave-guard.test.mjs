@@ -8,6 +8,7 @@ const { imageLeaveDialogCopy } = await import("../apps/client/dist/types/app/ima
 const { gekiLeaveDialogCopy } = await import("../apps/client/dist/types/app/geki-compose/navigation-guard.js");
 const { seisakuLeaveDialogCopy } = await import("../apps/client/dist/types/app/seisaku-compose/navigation-guard.js");
 const { yourokuLeaveDialogCopy } = await import("../apps/client/dist/types/app/youroku-compose/navigation-guard.js");
+const { mailLeaveDialogCopy } = await import("../apps/client/dist/types/app/mail-compose/navigation-guard.js");
 
 const clientRequire = createRequire(new URL("../apps/client/package.json", import.meta.url));
 const { createElement } = clientRequire("react");
@@ -17,6 +18,15 @@ const UNSAVED_IMAGE_INPUT = "自動保存はされません。";
 const EDITOR_LEAD = "この編集画面から移動すると";
 
 const dialogs = [
+  {
+    name: "メール返信",
+    copy: mailLeaveDialogCopy,
+    prefix: "mail",
+    lead: EDITOR_LEAD,
+    discarded: "入力材料と生成前の手動編集、保存が完了していない変更",
+    after: "生成後の下書きは、保存完了を確認してから移動してください。",
+    lockedNotice: "下書きの処理が完了してから移動できます。",
+  },
   { name: "イラスト", copy: imageLeaveDialogCopy.illust, prefix: "illust", lead: EDITOR_LEAD, discarded: "入力した内容と画風", after: UNSAVED_IMAGE_INPUT, lockedNotice: null },
   { name: "ぬりえ", copy: imageLeaveDialogCopy.nurie, prefix: "nurie", lead: EDITOR_LEAD, discarded: "入力したテーマと対象年齢", after: UNSAVED_IMAGE_INPUT, lockedNotice: null },
   {
@@ -53,17 +63,17 @@ const render = ({ copy, lockedNotice }, destination, locked) => renderToStaticMa
 }));
 
 const expectedDialog = ({ prefix, discarded, after }, lead, discardLabel, lockedNotice) =>
-  `<dialog class="${prefix}-leave-dialog" aria-labelledby="${prefix}-leave-title" aria-describedby="${prefix}-leave-description">`
+  `<dialog class="compose-leave-dialog" aria-labelledby="${prefix}-leave-title" aria-describedby="${prefix}-leave-description">`
   + `<h2 id="${prefix}-leave-title">入力内容を破棄しますか？</h2>`
   + `<p id="${prefix}-leave-description">${lead}、${discarded}が失われます。${after}</p>`
   + (lockedNotice === null ? "" : `<p role="status">${lockedNotice}</p>`)
-  + `<div class="${prefix}-leave-dialog__actions">`
-  + `<button class="${prefix}-leave-dialog__stay" type="button">編集を続ける</button>`
-  + `<button class="${prefix}-leave-dialog__discard" type="button"${lockedNotice === null ? "" : " disabled=\"\""}>${discardLabel}</button>`
+  + `<div class="compose-leave-dialog__actions">`
+  + `<button class="compose-leave-dialog__stay" type="button">編集を続ける</button>`
+  + `<button class="compose-leave-dialog__discard" type="button"${lockedNotice === null ? "" : " disabled=\"\""}>${discardLabel}</button>`
   + "</div></dialog>";
 
 for (const dialog of dialogs) {
-  test(`${dialog.name}の離脱確認は、画面の移動と園の切替で、従来どおりのクラス・id・文言を出す`, () => {
+  test(`${dialog.name}の離脱確認は、画面の移動と園の切替で、共通のクラスと、画面ごとの id・文言を出す`, () => {
     assert.equal(render(dialog, "navigation", false), expectedDialog(dialog, dialog.lead, "破棄して移動", null));
     assert.equal(render(dialog, "garden", false), expectedDialog(dialog, "園を切り替えると", "破棄して園を切り替える", null));
   });
@@ -75,3 +85,7 @@ for (const dialog of dialogs) {
     });
   }
 }
+
+test("離脱確認は、行き先がないときは何も描かない", () => {
+  for (const dialog of dialogs) assert.equal(render(dialog, null, false), "");
+});

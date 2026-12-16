@@ -1,3 +1,4 @@
+import "../compose-screen.css";
 import "../shared-form/styles.css";
 import "../geki-compose/styles.css";
 
@@ -62,7 +63,7 @@ export default function Geki() {
       gardenState={gardenState}
       onUserAction={session.recordActivity}
     >
-      <div className="geki-compose-page">
+      <div className="compose-page">
         <ComposeHeading
           back={{ destination: "ホーム" }}
           title={["劇の台本を", "つくる"]}

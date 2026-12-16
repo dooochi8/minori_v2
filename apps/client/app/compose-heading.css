@@ -20,18 +20,16 @@
 .compose-heading__notice {
   max-width: 56rem;
   margin-top: 0.75rem;
-  border: 1px solid color-mix(in srgb, var(--app-warm) 34%, var(--app-line));
-  border-left: 0.3rem solid var(--app-warm);
-  border-radius: 0.75rem;
-  background: var(--app-surface-soft);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-soft);
 }
 
 .compose-heading__notice summary {
   display: flex;
   gap: 0.5rem;
   align-items: baseline;
-  padding: 0.55rem 0.8rem;
-  color: var(--app-ink);
+  padding: 0.65rem 1rem;
+  color: var(--color-ink);
   font-size: 0.8125rem;
   font-weight: 700;
   line-height: 1.5;
@@ -61,12 +59,12 @@
 .compose-heading__notice summary:focus-visible {
   outline: 0.2rem solid var(--app-focus);
   outline-offset: 0.2rem;
-  border-radius: 0.6rem;
+  border-radius: var(--radius-control);
 }
 
 .compose-heading__notice > p {
   margin: 0;
-  padding: 0 0.8rem 0.7rem;
+  padding: 0 1rem 0.75rem;
   color: var(--app-muted);
   font-size: 0.8125rem;
   line-height: 1.65;

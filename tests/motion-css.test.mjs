@@ -17,6 +17,13 @@ const ANIMATED_SURFACES = [
   ["parts.css", ".skeleton::after"],
   ["ai-results/results.css", ".ai-results-history"],
   ["shared-form/styles.css", ".text-draft-editor-frame"],
+  ["compose-screen.css", ".compose-form__result[data-busy]::before"],
+  ["compose-screen.css", ".compose-form__result > :not(.text-draft-editor-frame)"],
+  ["compose-screen.css", ".compose-form__result .text-draft-editor > *"],
+  ["compose-screen.css", ".compose-form__result .text-result__section"],
+  ["compose-screen.css", ".compose-privacy-hints"],
+  ["compose-screen.css", ".copy-label__stroke"],
+  ["compose-screen.css", ".compose-leave-dialog[data-closing]::backdrop"],
 ];
 
 const files = (await readdir(appDirectory, { recursive: true })).filter((file) => file.endsWith(".css")).sort();
@@ -46,7 +53,7 @@ function motionUses() {
     .flatMap((rule) => rule.selectors.map((selector) => ({ file, selector, rule, name: animationName(rule) }))));
 }
 
-test("motion.css のキーフレームを使うのは、決めた7か所だけ", () => {
+test("motion.css のキーフレームを使うのは、決めた場所だけ", () => {
   const surfaces = motionUses().filter(({ rule }) => rule.conditions.length === 0).map(({ file, selector }) => [file, selector]);
   assert.deepEqual(surfaces.sort(), [...ANIMATED_SURFACES].sort());
 });
@@ -88,7 +95,7 @@ test("操作の動きの時間のトークンは上限 300ms を超えず、待�
   const root = motionSheet.rules.find(({ selectors, conditions }) => selectors.includes(":root") && conditions.length === 0);
   assert.ok(root, "motion.css に :root がない");
   const tokens = declarations(root.body).filter(([property]) => property.startsWith("--motion-") && property !== "--motion-shimmer");
-  assert.deepEqual(tokens.map(([property]) => property).sort(), ["--motion-base", "--motion-fast", "--motion-slow"]);
+  assert.deepEqual(tokens.map(([property]) => property).sort(), ["--motion-base", "--motion-close", "--motion-fast", "--motion-slow", "--motion-stagger"]);
   assert.equal(new Map(declarations(root.body)).get("--motion-shimmer"), "1.4s");
   for (const [property, value] of tokens) {
     const milliseconds = Number(/^(\d+)ms$/u.exec(value)?.[1]);
@@ -98,8 +105,9 @@ test("操作の動きの時間のトークンは上限 300ms を超えず、待�
 });
 
 test("motion（JS）の動きに渡す時間とイージングは、motion.css のトークンと同じ値", async () => {
-  const { EASE_OUT, MOTION_BASE_SECONDS } = await import("../apps/client/dist/types/app/motion-tokens.js");
+  const { EASE_OUT, MOTION_BASE_SECONDS, MOTION_CLOSE_SECONDS } = await import("../apps/client/dist/types/app/motion-tokens.js");
   const root = new Map(declarations(motionSheet.rules.find((rule) => rule.selectors.includes(":root")).body));
   assert.equal(`${MOTION_BASE_SECONDS * 1000}ms`, root.get("--motion-base"));
+  assert.equal(`${MOTION_CLOSE_SECONDS * 1000}ms`, root.get("--motion-close"));
   assert.equal(`cubic-bezier(${EASE_OUT.join(", ")})`, root.get("--ease-out"));
 });

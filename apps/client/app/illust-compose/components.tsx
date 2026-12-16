@@ -79,17 +79,18 @@ export function IllustComposeForm({
   return (
     <>
       <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />
-      <form className="illust-compose-form" onSubmit={(event) => { event.preventDefault(); generate(); }} noValidate>
+      <div className="compose-layout">
+      <form className="compose-form" onSubmit={(event) => { event.preventDefault(); generate(); }} noValidate>
         <ImageAvailabilityNotice featureId="illust" availability={generation.availability} onRetry={generation.refreshAvailability} />
-        <section className="illust-compose-card illust-compose-card--inputs" aria-labelledby="illust-input-title">
-          <div className="illust-compose-card__heading">
+        <section className="compose-card compose-card--inputs" aria-labelledby="illust-input-title">
+          <div className="compose-card__heading">
             <div>
               <h2 id="illust-input-title">イラストの題材を入力</h2>
             </div>
-            <span className="illust-compose-badge">下書き</span>
+            <span className="compose-badge">下書き</span>
           </div>
 
-          <label className="illust-compose-field" htmlFor="illust-content">
+          <label className="compose-field" htmlFor="illust-content">
             <span>内容 <small>必須</small></span>
             <em>描く場面だけを書きます。</em>
             <textarea
@@ -107,7 +108,7 @@ export function IllustComposeForm({
             />
           </label>
 
-          <label className="illust-compose-field" htmlFor="illust-style">
+          <label className="compose-field" htmlFor="illust-style">
             <span>画風 <small>必須</small></span>
             <em>色や線の雰囲気だけを書きます。</em>
             <textarea
@@ -125,14 +126,14 @@ export function IllustComposeForm({
             />
           </label>
 
-          <p className="illust-compose-privacy" id="illust-privacy-note">
+          <p className="compose-privacy" id="illust-privacy-note">
             入力内容は確認後、生成時に送信します。入力はURLやブラウザストレージへ保存せず、ページ・園・ログイン状態を切り替えると失われます。保存した生成結果はAI結果の履歴から再取得できます。入力がある間の画面移動・園切替は破棄前に確認します。児童の氏名や顔など、個人を特定する情報は入力しないでください。
           </p>
           {check.error !== null ? <p id="illust-input-error" className="form-message form-message--error" role="alert">{check.error.message}</p> : null}
           {check.phase === "input" ? (
-            <div className="illust-compose-check-actions">
+            <div className="compose-check-actions">
               <button
-                className="illust-compose-secondary form-primary-button"
+                className="compose-secondary form-primary-button"
                 type="button"
                 disabled={generation.busy}
                 onClick={() => setCheck((current) => reduceIllustCheck(current, {
@@ -147,18 +148,18 @@ export function IllustComposeForm({
         </section>
 
         {check.phase === "privacy" ? (
-          <section className="illust-compose-card" aria-labelledby="illust-privacy-title">
-            <div className="illust-compose-card__heading">
+          <section className="compose-card" aria-labelledby="illust-privacy-title">
+            <div className="compose-card__heading">
               <div>
                 <h2 ref={privacyTitleRef} tabIndex={-1} id="illust-privacy-title">個人情報の確認</h2>
               </div>
             </div>
-            <p className="illust-compose-privacy">児童本人を再現する依頼には対応できません。作家名やキャラクター名は、色・線・質感・構図の一般的な表現に置き換えます。内容と画風に個人を特定できる情報が含まれていないか確認してください。確認して続けるだけでは送信せず、生成ボタンを押すと入力を送信します。</p>
-            <div className="illust-compose-check-actions">
-              <button className="illust-compose-secondary form-primary-button" type="button" disabled={generation.busy} onClick={() => setCheck((current) => reduceIllustCheck(current, { type: "confirm" }))}>
+            <p className="compose-privacy">児童本人を再現する依頼には対応できません。作家名やキャラクター名は、色・線・質感・構図の一般的な表現に置き換えます。内容と画風に個人を特定できる情報が含まれていないか確認してください。確認して続けるだけでは送信せず、生成ボタンを押すと入力を送信します。</p>
+            <div className="compose-check-actions">
+              <button className="compose-secondary form-primary-button" type="button" disabled={generation.busy} onClick={() => setCheck((current) => reduceIllustCheck(current, { type: "confirm" }))}>
                 確認して続ける
               </button>
-              <button className="illust-compose-copy" type="button" disabled={generation.busy} onClick={backToInput}>
+              <button className="compose-copy" type="button" disabled={generation.busy} onClick={backToInput}>
                 入力に戻る
               </button>
             </div>
@@ -166,15 +167,15 @@ export function IllustComposeForm({
         ) : null}
 
         {check.phase === "ready" ? (
-          <section className="illust-compose-card" role="status" aria-labelledby="illust-confirmed-title">
-            <div className="illust-compose-card__heading">
+          <section className="compose-card" role="status" aria-labelledby="illust-confirmed-title">
+            <div className="compose-card__heading">
               <div>
                 <h2 ref={confirmedTitleRef} tabIndex={-1} id="illust-confirmed-title">入力内容を確認しました</h2>
               </div>
             </div>
-            <p className="illust-compose-privacy">{generation.availability === "available" ? "下の生成ボタンで、確認した内容と画風を送信します。" : "利用できる状態になるまで、生成は始まりません。"}</p>
-            <div className="illust-compose-check-actions">
-              <button className="illust-compose-copy" type="button" disabled={generation.busy} onClick={backToInput}>
+            <p className="compose-privacy">{generation.availability === "available" ? "下の生成ボタンで、確認した内容と画風を送信します。" : "利用できる状態になるまで、生成は始まりません。"}</p>
+            <div className="compose-check-actions">
+              <button className="compose-copy" type="button" disabled={generation.busy} onClick={backToInput}>
                 入力に戻る
               </button>
             </div>
@@ -182,41 +183,40 @@ export function IllustComposeForm({
         ) : null}
 
         {generation.availability === "available" ? (
-          <section className="illust-compose-policy" aria-labelledby="illust-availability-title">
+          <section className="compose-policy" aria-labelledby="illust-availability-title">
             <h2 id="illust-availability-title">確認してから、イラストを1枚生成します</h2>
-            <p className="illust-compose-policy__text">内容と画風からイラストの下書きを作成します。保存した画像を確認し、PNGでダウンロードできます。</p>
+            <p className="compose-policy__text">内容と画風からイラストの下書きを作成します。保存した画像を確認し、PNGでダウンロードできます。</p>
           </section>
         ) : null}
 
-        <section className="illust-compose-submit-card" aria-labelledby="illust-generate-title">
+        <section className="compose-submit-card" aria-labelledby="illust-generate-title">
           <div>
             <h2 id="illust-generate-title">イラストの生成</h2>
             <p id="illust-generation-note">{generationGuide.note}</p>
           </div>
-          <button className="illust-compose-generate form-primary-button" type="submit" disabled={!canGenerate} aria-disabled={!canGenerate} aria-describedby="illust-generation-note">
+          <button className="compose-generate form-primary-button" type="submit" disabled={!canGenerate} aria-disabled={!canGenerate} aria-describedby="illust-generation-note">
             {generationGuide.button}
           </button>
         </section>
       </form>
-      <div className="illust-compose-result" aria-live="polite">
+      <div className="compose-form__result illust-compose-result" data-busy={generation.busy || undefined} aria-live="polite">
         {generation.state.kind === "submitting" ? <AiResultMessage title="イラストの生成を受け付けています">送信を確認しています。重複して送信する必要はありません。</AiResultMessage> : null}
         {generation.state.kind === "loading" ? <AiResultMessage title="保存した実行結果を確認しています…">現在の園と本人の結果を取得しています。</AiResultMessage> : null}
         {generation.state.kind === "ready" ? <>
           {generation.state.run.status === "succeeded" && generation.state.run.result?.kind === "image" ? <h2>保存したイラスト</h2> : null}
           <RunStateSummary run={generation.state.run} />
-          <button className="illust-compose-copy" type="button" onClick={generation.refresh} disabled={generation.busy && generation.state.observing}>状態を再確認</button>
+          <button className="compose-copy" type="button" onClick={generation.refresh} disabled={generation.busy && generation.state.observing}>状態を再確認</button>
         </> : null}
         {generation.state.kind === "unknown" ? <AiResultMessage title="実行の成否を確認できません">同じ入力を再送せず、状態やAI結果の履歴を確認してください。
-          {generation.state.runId !== null ? <button className="illust-compose-copy" type="button" onClick={generation.refresh}>状態を再確認</button> : null}
-          <Link className="illust-compose-history-link" to="/runs">AI結果の履歴を開く</Link>
+          {generation.state.runId !== null ? <button className="compose-copy" type="button" onClick={generation.refresh}>状態を再確認</button> : null}
+          <Link className="compose-history-link" to="/runs">AI結果の履歴を開く</Link>
         </AiResultMessage> : null}
         {generation.state.kind === "failed" ? <AiResultMessage title="生成を開始できませんでした" tone="error">{generation.state.message}
-          {generation.runId === null ? null : <><p>元の実行状態を再確認してから、再生成してください。入力内容は保持しています。</p><button className="illust-compose-copy" type="button" onClick={generation.refresh}>状態を再確認</button></>}
+          {generation.runId === null ? null : <><p>元の実行状態を再確認してから、再生成してください。入力内容は保持しています。</p><button className="compose-copy" type="button" onClick={generation.refresh}>状態を再確認</button></>}
         </AiResultMessage> : null}
       </div>
-      {navigation.pending !== null ? (
-        <ComposeLeaveDialog {...imageLeaveDialogCopy.illust} destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} />
-      ) : null}
+      </div>
+      <ComposeLeaveDialog {...imageLeaveDialogCopy.illust} destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} />
     </>
   );
 }

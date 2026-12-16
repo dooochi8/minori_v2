@@ -1,5 +1,5 @@
+import "../compose-screen.css";
 import "../shared-form/styles.css";
-import "../seisaku-compose/styles.css";
 
 import { AppFrame, SessionEntry } from "../app-shell";
 import { ComposeHeading } from "../compose-heading";
@@ -62,7 +62,7 @@ export default function Seisaku() {
       gardenState={gardenState}
       onUserAction={session.recordActivity}
     >
-      <div className="seisaku-compose-page">
+      <div className="compose-page">
         <ComposeHeading
           back={{ destination: "ホーム" }}
           title={["製作レシピを", "整える"]}
