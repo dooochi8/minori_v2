@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "f7858b8d-902e-45eb-bc45-295c9a020de2",
+  "id": "d33da556-1a2a-4077-9693-864df98555f1",
   "prevId": "dc4e2305-5598-4a4f-923c-2c3a803fa1f7",
   "tables": {
     "ai_attempts": {
@@ -1055,82 +1055,6 @@
         }
       }
     },
-    "artifact_usage_events": {
-      "name": "artifact_usage_events",
-      "columns": {
-        "organization_id": {
-          "name": "organization_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "artifact_id": {
-          "name": "artifact_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "event": {
-          "name": "event",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "feature_id": {
-          "name": "feature_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "occurred_at_ms": {
-          "name": "occurred_at_ms",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "artifact_usage_events_event_occurred_idx": {
-          "name": "artifact_usage_events_event_occurred_idx",
-          "columns": [
-            "event",
-            "occurred_at_ms"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {
-        "artifact_usage_events_organization_id_artifact_id_event_pk": {
-          "columns": [
-            "organization_id",
-            "artifact_id",
-            "event"
-          ],
-          "name": "artifact_usage_events_organization_id_artifact_id_event_pk"
-        }
-      },
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "artifact_usage_events_event": {
-          "name": "artifact_usage_events_event",
-          "value": "\"artifact_usage_events\".\"event\" IN ('generated', 'copy', 'save', 'share')"
-        },
-        "artifact_usage_events_identifiers": {
-          "name": "artifact_usage_events_identifiers",
-          "value": "length(trim(\"artifact_usage_events\".\"organization_id\")) > 0 AND length(\"artifact_usage_events\".\"artifact_id\") BETWEEN 1 AND 256 AND length(trim(\"artifact_usage_events\".\"feature_id\")) > 0"
-        },
-        "artifact_usage_events_occurred_at_ms": {
-          "name": "artifact_usage_events_occurred_at_ms",
-          "value": "typeof(\"artifact_usage_events\".\"occurred_at_ms\") = 'integer' AND \"artifact_usage_events\".\"occurred_at_ms\" >= 0"
-        }
-      }
-    },
     "artifact_versions": {
       "name": "artifact_versions",
       "columns": {
@@ -1643,7 +1567,7 @@
       "checkConstraints": {
         "consent_records_purpose": {
           "name": "consent_records_purpose",
-          "value": "\"consent_records\".\"purpose\" IN ('terms_privacy', 'child_photo', 'recording', 'quality_improvement', 'support_view')"
+          "value": "\"consent_records\".\"purpose\" IN ('terms_privacy', 'child_photo', 'recording', 'quality_improvement', 'support_view', 'external_ai')"
         },
         "consent_records_scope": {
           "name": "consent_records_scope",
@@ -3562,14 +3486,6 @@
           "notNull": true,
           "autoincrement": false
         },
-        "is_test": {
-          "name": "is_test",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 0
-        },
         "version": {
           "name": "version",
           "type": "integer",
@@ -3615,10 +3531,6 @@
         "organization_states_status": {
           "name": "organization_states_status",
           "value": "\"organization_states\".\"status\" IN ('active', 'suspended', 'deleted')"
-        },
-        "organization_states_is_test": {
-          "name": "organization_states_is_test",
-          "value": "typeof(\"organization_states\".\"is_test\") = 'integer' AND \"organization_states\".\"is_test\" IN (0, 1)"
         },
         "organization_states_version": {
           "name": "organization_states_version",

@@ -7,6 +7,7 @@ import { CONSENT_REQUIRED_CODE, CURRENT_CONSENT_VERSIONS as consents, publishFea
 import { createApp } from "../dist/index.js";
 import { createDurableAiRepository } from "../dist/domain/ai/persistence.js";
 import { INVITATION_RESEND_INTERVAL_MS } from "../dist/domain/tenancy/invitation-service.js";
+import { externalAiConsentStatement } from "./helpers/external-ai-consent.mjs";
 import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
 
 const origin = "http://minori.test";
@@ -346,6 +347,7 @@ async function createFixture(t, extendApp) {
     const cookie = signedIn.headers.getSetCookie().map((header) => header.split(";")[0]).find((pair) => pair.startsWith(`${sessionCookieName}=`));
     assert.ok(cookie);
     const user = await database.prepare("SELECT id FROM user WHERE email = ?").bind(email).first();
+    await externalAiConsentStatement(database, user.id).run();
     return { userId: user.id, cookie, email, name };
   }
   return { app, database, bucket, call, register, invitationDeliveries };

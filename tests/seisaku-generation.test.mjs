@@ -190,7 +190,7 @@ test("受付不明の再確認で確定拒否・storage閉鎖・旧応答を区�
   const blocked = reduceSeisakuHandoff(confirming, { type: "finished", attempt, result: { kind: "quota_rejected", reason: "quota_exceeded", retry: "storage_blocked" } });
   assert.equal(blocked.kind, "pending");
   assert.equal(blocked.activity, "blocked");
-  assert.equal(reduceSeisakuHandoff(confirming, { type: "finished", attempt, result: { kind: "suspended_rejected", retry: "storage_blocked" } }).activity, "blocked", "止めた App の拒否でも、送信情報を消せないときは再送を止める");
+  assert.equal(reduceSeisakuHandoff(confirming, { type: "finished", attempt, result: { kind: "suspended_rejected", cause: "feature_suspended", retry: "storage_blocked" } }).activity, "blocked", "止めた App の拒否でも、送信情報を消せないときは再送を止める");
   assert.deepEqual(blocked.value, original);
   assert.equal(reduceSeisakuHandoff(blocked, { type: "begin", attempt: Symbol(), source, value: null }), blocked);
   for (const result of [{ kind: "quota_rejected", reason: "quota_exceeded", retry: "explicit" }, { kind: "rejected", reason: "storage_unavailable" }]) {

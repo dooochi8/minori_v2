@@ -243,8 +243,15 @@
     {
       "idx": 34,
       "version": "6",
-      "when": 1797422964383,
-      "tag": "0034_artifact-usage-events",
+      "when": 1797423460783,
+      "tag": "0034_external-ai-consent",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "6",
+      "when": 1797430634749,
+      "tag": "0035_artifact-usage-events",
       "breakpoints": true
     }
   ]

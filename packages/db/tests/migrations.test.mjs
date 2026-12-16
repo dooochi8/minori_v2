@@ -61,7 +61,8 @@ const migrationNames = [
   "0031_geki-drafts.sql",
   "0032_feedback-submissions.sql",
   "0033_account-deletion.sql",
-  "0034_artifact-usage-events.sql",
+  "0034_external-ai-consent.sql",
+  "0035_artifact-usage-events.sql",
 ];
 
 function run(command, args, options = {}) {
@@ -838,6 +839,47 @@ test("feedback submissions keep the rating apart from the provided snapshot and 
   assert.equal(query(scenario, "SELECT COUNT(*) AS count FROM feedback_submissions;")[0].results[0].count, 0);
 });
 
+test("consent records and provided feedback survive the external AI consent migration, which stays append-only", (t) => {
+  const beforeExternalAi = migrationNames.indexOf("0034_external-ai-consent.sql");
+  const scenario = createScenario(t, migrationNames.slice(0, beforeExternalAi));
+  applyMigrations(scenario);
+  const consent = (id, purpose, scope) =>
+    `INSERT INTO consent_records (id, user_id, purpose, resource_scope, consent_version, recorded_at_ms, withdrawn_at_ms) VALUES ('${id}', 'user-1', '${purpose}', '${scope}', 'v1', 1, NULL);`;
+  executeSql(scenario, [
+    "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('user-1', 'One', 'one@example.test', 1, 1, 1);",
+    consent("terms-1", "terms_privacy", "terms"),
+    consent("quality-1", "quality_improvement", "run-low"),
+    "INSERT INTO feedback_submissions (id, user_id, organization_id, run_id, rating, consent_id, snapshot_content, snapshot_expires_at_ms, created_at_ms, updated_at_ms) VALUES ('provided', 'user-1', 'org-1', 'run-low', -1, 'quality-1', '{}', 10, 1, 2);",
+  ].join(" "));
+  const rejectedBefore = executeSql(scenario, consent("external-old", "external_ai", "ai_providers"), { allowFailure: true });
+  assert.notEqual(rejectedBefore.status, 0);
+  assert.match(`${rejectedBefore.stdout}\n${rejectedBefore.stderr}`, /constraint failed/u);
+
+  copyFileSync(path.join(trackedMigrations, migrationNames[beforeExternalAi]), path.join(scenario.migrations, migrationNames[beforeExternalAi]));
+  applyMigrations(scenario);
+
+  const kept = query(scenario, "SELECT id, purpose FROM consent_records ORDER BY id; SELECT id, consent_id, snapshot_content FROM feedback_submissions;");
+  assert.deepEqual(kept[0].results, [{ id: "quality-1", purpose: "quality_improvement" }, { id: "terms-1", purpose: "terms_privacy" }]);
+  assert.deepEqual(kept[1].results, [{ id: "provided", consent_id: "quality-1", snapshot_content: "{}" }]);
+
+  executeSql(scenario, consent("external-1", "external_ai", "ai_providers"));
+  for (const statement of [
+    consent("unknown-purpose", "marketing", "ai_providers"),
+    "UPDATE consent_records SET purpose = 'terms_privacy' WHERE id = 'external-1';",
+    "DELETE FROM consent_records WHERE id = 'external-1';",
+  ]) {
+    const rejected = executeSql(scenario, statement, { allowFailure: true });
+    assert.notEqual(rejected.status, 0, statement);
+    assert.match(`${rejected.stdout}\n${rejected.stderr}`, /constraint failed|CONSENT_RECORD_APPEND_ONLY/u);
+  }
+  executeSql(scenario, "UPDATE consent_records SET withdrawn_at_ms = 5 WHERE id = 'external-1';");
+  assert.deepEqual(query(scenario, "SELECT withdrawn_at_ms FROM consent_records WHERE id = 'external-1';")[0].results, [{ withdrawn_at_ms: 5 }]);
+  executeSql(scenario, "DELETE FROM user WHERE id = 'user-1';");
+  const dropped = query(scenario, "SELECT COUNT(*) AS count FROM consent_records; SELECT COUNT(*) AS count FROM feedback_submissions;");
+  assert.equal(dropped[0].results[0].count, 0);
+  assert.equal(dropped[1].results[0].count, 0);
+});
+
 test("deletion jobs allow one pending account deletion per user and outlive the purged user with a tombstone", (t) => {
   const scenario = createScenario(t, migrationNames);
   applyMigrations(scenario);
@@ -887,7 +929,7 @@ test("deletion jobs allow one pending account deletion per user and outlive the 
 });
 
 test("organization states survive the test-garden flag migration and usage events keep one row per artifact and kind", (t) => {
-  const beforeFlag = migrationNames.indexOf("0034_artifact-usage-events.sql");
+  const beforeFlag = migrationNames.indexOf("0035_artifact-usage-events.sql");
   const scenario = createScenario(t, migrationNames.slice(0, beforeFlag));
   applyMigrations(scenario);
   executeSql(scenario, [

@@ -6,6 +6,7 @@ import { CURRENT_CONSENT_VERSIONS as consents, publishFeatures } from "@minori/c
 
 import { createApp } from "../dist/index.js";
 import { createDurableAiRepository } from "../dist/domain/ai/persistence.js";
+import { externalAiConsentStatement } from "./helpers/external-ai-consent.mjs";
 import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
 import { base32SecretFrom, secretFrom, totpAt, wrongCode } from "./helpers/totp.mjs";
 
@@ -210,6 +211,7 @@ async function joinAsOwner(database, userId) {
     database.prepare("INSERT INTO organization_states (organization_id, status, version, created_at_ms, updated_at_ms) VALUES (?, 'active', 1, ?, ?)").bind(organizationId, now, now),
     database.prepare("INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES (?, ?, ?, 'owner', ?)").bind(memberId, organizationId, userId, now),
     database.prepare("INSERT INTO membership_states (member_id, organization_id, user_id, status, version, created_at_ms, updated_at_ms) VALUES (?, ?, ?, 'active', 1, ?, ?)").bind(memberId, organizationId, userId, now, now),
+    externalAiConsentStatement(database, userId, now),
   ]);
 }
 

@@ -28,6 +28,7 @@ import {
   type ProviderResult,
 } from "./provider.js";
 import { readCurrentAiDispatchPrincipalState } from "./authorization.js";
+import { userHasCurrentExternalAiConsent } from "../consent/records.js";
 import type { AiRun } from "./run.js";
 
 const MAX_LEASE_DURATION_MS = 15 * 60 * 1_000;
@@ -249,6 +250,9 @@ async function processCandidate(
         options,
         `principal_${principal.reason}`,
       );
+    }
+    if (!(await userHasCurrentExternalAiConsent(options.database, beforeProviderRun.userId))) {
+      return releaseBeforeProvider(repository, claim, options, "external_ai_consent_missing");
     }
     const currentInput = await repository.getRunInput(claim.dispatch.runId, {
       organizationId: beforeProviderRun.organizationId,

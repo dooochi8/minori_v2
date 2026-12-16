@@ -1214,7 +1214,7 @@ export const consentRecords = sqliteTable("consent_records", {
   uniqueIndex("consent_records_active_unique")
     .on(table.userId, table.purpose, table.resourceScope, table.consentVersion)
     .where(sql`${table.withdrawnAtMs} IS NULL`),
-  check("consent_records_purpose", sql`${table.purpose} IN ('terms_privacy', 'child_photo', 'recording', 'quality_improvement', 'support_view')`),
+  check("consent_records_purpose", sql`${table.purpose} IN ('terms_privacy', 'child_photo', 'recording', 'quality_improvement', 'support_view', 'external_ai')`),
   check("consent_records_scope", sql`length(${table.resourceScope}) BETWEEN 1 AND 128`),
   check("consent_records_version", sql`length(${table.consentVersion}) BETWEEN 1 AND 64`),
   check("consent_records_timestamps", sql`typeof(${table.recordedAtMs}) = 'integer' AND ${table.recordedAtMs} >= 0 AND (${table.withdrawnAtMs} IS NULL OR (typeof(${table.withdrawnAtMs}) = 'integer' AND ${table.withdrawnAtMs} >= ${table.recordedAtMs}))`),

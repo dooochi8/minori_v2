@@ -12,6 +12,7 @@ import {
 } from "../dist/domain/ai/index.js";
 import { createDurableRunCancellation } from "../dist/domain/ai/run-cancellation.js";
 import { createJstMonthlyPeriod } from "../dist/domain/usage/index.js";
+import { externalAiConsentStatement } from "./helpers/external-ai-consent.mjs";
 import {
   createAiRunCancelRouter,
   createAiRunRouter,
@@ -71,6 +72,7 @@ async function createFixture(t) {
       )
       .bind(userId, `${userId}@example.test`)
       .run();
+    await externalAiConsentStatement(database, userId).run();
   }
   await database
     .prepare("INSERT INTO organization (id, name, slug, created_at) VALUES (?1, 'Cancel Org', ?1, 1)")

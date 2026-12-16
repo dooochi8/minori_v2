@@ -104,8 +104,10 @@ export function createConsentRouter(options: ConsentRouterOptions) {
         return errorResponse(context, validation.reason === "unsupported_purpose" ? "UNSUPPORTED_CONSENT" : "INVALID_CONSENT");
       }
       const nowMs = now();
+      if (validation.value.purpose !== "terms_privacy" && !(await userHasCurrentTermsPrivacyConsent(context.env.DB, session.userId))) {
+        return errorResponse(context, "CONSENT_REQUIRED");
+      }
       if (validation.value.purpose === "quality_improvement") {
-        if (!(await userHasCurrentTermsPrivacyConsent(context.env.DB, session.userId))) return errorResponse(context, "CONSENT_REQUIRED");
         const target = await options.qualityImprovement.checkTarget({
           request: context.req.raw, bindings: context.env, session, runId: validation.value.resource_scope, nowMs,
         });
