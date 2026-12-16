@@ -17,11 +17,12 @@ import {
   selectedOwnedGarden,
   shellGardenStatus,
   toGardenState,
+  selectedGardenSuspensions,
 } from "../apps/client/dist/types/app/garden-model.js";
 
 const gardens = [
-  { id: "garden-a", name: "ひかり園", slug: "hikari", role: "owner" },
-  { id: "garden-b", name: "こもれび園", slug: "komorebi", role: "member" },
+  { id: "garden-a", name: "ひかり園", slug: "hikari", role: "owner", suspendedFeatureIds: [] },
+  { id: "garden-b", name: "こもれび園", slug: "komorebi", role: "member", suspendedFeatureIds: [] },
 ];
 
 test("園APIの最小projectionを検証し、重複や不正値を拒否する", () => {
@@ -39,6 +40,9 @@ test("園APIの最小projectionを検証し、重複や不正値を拒否する"
   assert.equal(parseGardenResponse({ userId: "user-a", organizations: [gardens[0], gardens[0]] }), null);
   assert.equal(parseGardenResponse({ userId: "user-a", organizations: [gardens[0], { ...gardens[1], slug: gardens[0].slug }] }), null);
   assert.equal(parseGardenResponse({ userId: "user-a", organizations: [{ ...gardens[0], role: "owner,admin" }] }), null);
+  for (const suspendedFeatureIds of [undefined, null, ["chat"], ["mail", "mail"], "mail"]) {
+    assert.equal(parseGardenResponse({ userId: "user-a", organizations: [{ ...gardens[0], suspendedFeatureIds }] }), null, JSON.stringify(suspendedFeatureIds));
+  }
   assert.deepEqual(parseGardenResponse({ userId: "user-a", organizations: gardens, email: "leak@example.test" }), {
     userId: "user-a",
     organizations: gardens,
@@ -60,6 +64,13 @@ test("園APIの最小projectionを検証し、重複や不正値を拒否する"
       role: "member",
     })),
   }), null);
+});
+
+test("選んだ園で止めている AI App だけを返し、園が決まっていなければ空にする", () => {
+  const stopped = [{ ...gardens[0], suspendedFeatureIds: ["mail", "nurie"] }, gardens[1]];
+  assert.deepEqual([...selectedGardenSuspensions({ kind: "ready", gardens: stopped, selectedGardenId: "garden-a" })], ["mail", "nurie"]);
+  assert.deepEqual([...selectedGardenSuspensions({ kind: "ready", gardens: stopped, selectedGardenId: "garden-b" })], []);
+  assert.deepEqual([...selectedGardenSuspensions({ kind: "loading" })], []);
 });
 
 test("園APIの応答状態を未接続・401・失敗・取得済みに分ける", async () => {
@@ -159,7 +170,7 @@ test("園状態の変換はgarden-modelに一つあり、画面は園状態を�
 function readyWith(...roles) {
   return {
     kind: "ready",
-    gardens: roles.map((role, index) => ({ id: `garden-${index}`, name: `園${index}`, slug: `garden-${index}`, role })),
+    gardens: roles.map((role, index) => ({ id: `garden-${index}`, name: `園${index}`, slug: `garden-${index}`, role, suspendedFeatureIds: [] })),
     selectedGardenId: "garden-0",
   };
 }

@@ -1,4 +1,7 @@
-import { isRecord } from "./record.js";
+import type { Core6FeatureId } from "./features.js";
+import { isCore6FeatureId } from "./feature-manifest.js";
+import { validateReasonBody, type ReasonBodyValidation } from "./reason-text.js";
+import { hasExactKeys, isRecord } from "./record.js";
 import { isApiIdentifier, isUtcTimestamp } from "./wire.js";
 
 export const OPS_ORGANIZATIONS_MAX_ITEMS = 200;
@@ -9,6 +12,13 @@ export const OPS_AUDIT_LOGS_MAX_ITEMS = 100;
 export const OPS_NAME_MAX_LENGTH = 256;
 export const OPS_EMAIL_MAX_LENGTH = 254;
 export const OPS_RESPONSE_MAX_BYTES = 1024 * 1024;
+export const OPS_CHANGE_REASON_MAX_LENGTH = 500;
+export const OPS_CHANGE_REASON_MESSAGE = `理由を入力してください（${OPS_CHANGE_REASON_MAX_LENGTH}文字以内）。`;
+export const AI_FEATURE_SUSPENDED_CODE = "AI_FEATURE_SUSPENDED";
+export const AI_FEATURE_SUSPENDED_MESSAGE = "この園では、このAI Appを一時的に止めています。";
+export const OPS_FEATURE_SUSPENSION_CHANGES = ["suspend", "resume"] as const;
+export type OpsFeatureSuspensionChange = (typeof OPS_FEATURE_SUSPENSION_CHANGES)[number];
+export const OPS_FEATURE_SUSPENSION_RESPONSE_MAX_BYTES = 64 * 1024;
 
 export const OPS_LIFECYCLE_STATUSES = ["active", "suspended", "deleted", "unrecorded"] as const;
 export type OpsLifecycleStatus = (typeof OPS_LIFECYCLE_STATUSES)[number];
@@ -22,6 +32,12 @@ export type OpsMembershipRole = (typeof OPS_MEMBERSHIP_ROLES)[number];
 export const OPS_ERROR_OUTCOME_KINDS = ["failed", "refused", "empty"] as const;
 export type OpsErrorOutcomeKind = (typeof OPS_ERROR_OUTCOME_KINDS)[number];
 
+export interface OpsFeatureSuspension {
+  readonly feature_id: Core6FeatureId;
+  readonly reason: string;
+  readonly suspended_at: string;
+}
+
 export interface OpsOrganization {
   readonly id: string;
   readonly name: string;
@@ -29,6 +45,16 @@ export interface OpsOrganization {
   readonly active_member_count: number;
   readonly estimated_cost_jpy_micros: number | null;
   readonly unsettled_reservation_jpy_micros: number | null;
+  readonly feature_suspensions: readonly OpsFeatureSuspension[];
+}
+
+export interface OpsOrganizationFeatureSuspensions {
+  readonly organization_id: string;
+  readonly feature_suspensions: readonly OpsFeatureSuspension[];
+}
+
+export function validateOpsChangeReason(value: unknown): ReasonBodyValidation {
+  return validateReasonBody(value, OPS_CHANGE_REASON_MAX_LENGTH);
 }
 
 export interface OpsMembership {
@@ -58,12 +84,15 @@ interface OpsAuditLogBase {
   readonly created_at: string;
 }
 
+export const OPS_FEATURE_AUDIT_TARGET = "organization_feature";
+
 export interface OpsOrganizationAuditLog extends OpsAuditLogBase {
   readonly scope: "organization";
   readonly organization_id: string;
   readonly actor_user_id: string | null;
   readonly target_type: string | null;
   readonly target_id: string | null;
+  readonly feature_id: null;
   readonly result: string | null;
 }
 
@@ -71,8 +100,9 @@ export interface OpsOperatorAuditLog extends OpsAuditLogBase {
   readonly scope: "operator";
   readonly organization_id: null;
   readonly actor_user_id: string;
-  readonly target_type: "organization_application" | null;
+  readonly target_type: "organization_application" | typeof OPS_FEATURE_AUDIT_TARGET | null;
   readonly target_id: string | null;
+  readonly feature_id: Core6FeatureId | null;
   readonly result: null;
 }
 
@@ -90,12 +120,6 @@ export interface OpsOverview {
   readonly errors_truncated: boolean;
   readonly audit_logs: readonly OpsAuditLog[];
   readonly skipped_rows: number;
-}
-
-type UnknownRecord = Readonly<Record<string, unknown>>;
-
-function hasExactKeys(value: UnknownRecord, keys: readonly string[]): boolean {
-  return Object.keys(value).sort().join(",") === [...keys].sort().join(",");
 }
 
 function isOneOf<T extends string>(values: readonly T[], value: unknown): value is T {
@@ -126,13 +150,33 @@ export function isOpsPeriod(value: unknown): value is string {
   return typeof value === "string" && /^[0-9]{4}-(0[1-9]|1[0-2])$/u.test(value);
 }
 
+export function isOpsFeatureSuspension(value: unknown): value is OpsFeatureSuspension {
+  if (!isRecord(value) || !hasExactKeys(value, ["feature_id", "reason", "suspended_at"])) return false;
+  const reason = validateOpsChangeReason({ reason: value.reason });
+  return isCore6FeatureId(value.feature_id) && reason.ok && reason.value.reason === value.reason &&
+    isUtcTimestamp(value.suspended_at);
+}
+
+function isFeatureSuspensionList(value: unknown): value is readonly OpsFeatureSuspension[] {
+  if (!Array.isArray(value) || !value.every(isOpsFeatureSuspension)) return false;
+  const suspensions: readonly OpsFeatureSuspension[] = value;
+  return new Set(suspensions.map((suspension) => suspension.feature_id)).size === suspensions.length;
+}
+
 export function isOpsOrganization(value: unknown): value is OpsOrganization {
   if (!isRecord(value) || !hasExactKeys(value, [
     "id", "name", "status", "active_member_count", "estimated_cost_jpy_micros", "unsettled_reservation_jpy_micros",
+    "feature_suspensions",
   ])) return false;
   return isApiIdentifier(value.id) && isBoundedText(value.name, OPS_NAME_MAX_LENGTH) &&
     isOneOf(OPS_LIFECYCLE_STATUSES, value.status) && isCount(value.active_member_count) &&
-    isNullableCount(value.estimated_cost_jpy_micros) && isNullableCount(value.unsettled_reservation_jpy_micros);
+    isNullableCount(value.estimated_cost_jpy_micros) && isNullableCount(value.unsettled_reservation_jpy_micros) &&
+    isFeatureSuspensionList(value.feature_suspensions);
+}
+
+export function isOpsOrganizationFeatureSuspensions(value: unknown): value is OpsOrganizationFeatureSuspensions {
+  return isRecord(value) && hasExactKeys(value, ["organization_id", "feature_suspensions"]) &&
+    isApiIdentifier(value.organization_id) && isFeatureSuspensionList(value.feature_suspensions);
 }
 
 export function isOpsMembership(value: unknown): value is OpsMembership {
@@ -156,12 +200,14 @@ export function isOpsErrorGroup(value: unknown): value is OpsErrorGroup {
 
 export function isOpsAuditLog(value: unknown): value is OpsAuditLog {
   if (!isRecord(value) || !hasExactKeys(value, [
-    "id", "scope", "organization_id", "actor_user_id", "action", "target_type", "target_id", "result", "created_at",
+    "id", "scope", "organization_id", "actor_user_id", "action", "target_type", "target_id", "feature_id", "result", "created_at",
   ])) return false;
   const scopeShape = value.scope === "organization"
-    ? isApiIdentifier(value.organization_id)
+    ? isApiIdentifier(value.organization_id) && value.feature_id === null
     : value.scope === "operator" && value.organization_id === null && isApiIdentifier(value.actor_user_id) &&
-      (value.target_type === null || value.target_type === "organization_application") && value.result === null;
+      (value.target_type === OPS_FEATURE_AUDIT_TARGET ? isCore6FeatureId(value.feature_id)
+        : (value.target_type === null || value.target_type === "organization_application") && value.feature_id === null) &&
+      value.result === null;
   return scopeShape && isApiIdentifier(value.id) && isNullableIdentifier(value.actor_user_id) &&
     isApiIdentifier(value.action) && isNullableIdentifier(value.target_type) && isNullableIdentifier(value.target_id) &&
     (value.target_type === null) === (value.target_id === null) &&

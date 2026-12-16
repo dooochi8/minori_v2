@@ -1,3 +1,4 @@
+import type { Core6FeatureId } from "@minori/contracts";
 import { useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useAiRunDetail } from "../ai-results/hooks";
@@ -21,6 +22,7 @@ export function useImageGeneration(options: {
   readonly featureId: ImageFeatureId;
   readonly organizationId: string;
   readonly userId: string;
+  readonly suspendedFeatureIds: ReadonlySet<Core6FeatureId>;
   readonly onUnauthorized?: () => void;
 }) {
   const [params, setParams] = useSearchParams();
@@ -33,7 +35,7 @@ export function useImageGeneration(options: {
     identityKey: options.userId,
     onUnauthorized: () => onUnauthorized.current?.(),
   });
-  const availability = imageAvailability(features.state, features.retrying, options.featureId);
+  const availability = options.suspendedFeatureIds.has(options.featureId) ? "suspended" : imageAvailability(features.state, features.retrying, options.featureId);
   const [submission, setSubmission] = useState<{ scope: string; state: ImageGenerationState }>({ scope, state: { kind: "idle" } });
   const [trackedScope, setTrackedScope] = useState(scope);
   if (trackedScope !== scope) {

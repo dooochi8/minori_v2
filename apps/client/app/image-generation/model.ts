@@ -1,3 +1,5 @@
+import { AI_FEATURE_SUSPENDED_CODE, AI_FEATURE_SUSPENDED_MESSAGE } from "@minori/contracts";
+
 import { selectGarden, type GardenState } from "../garden-model.js";
 import { readBoundedJson } from "../bounded-json.js";
 import type { FeatureAvailability } from "../feature-availability.js";
@@ -6,7 +8,7 @@ import type { AiRunRecord, AiRunRequest } from "../ai-results/model.js";
 
 export type ImageFeatureId = "nurie" | "illust";
 export type ImageGenerationInput = Readonly<Record<string, string>>;
-export type ImageAvailability = "loading" | "retrying" | "available" | "unavailable" | "error";
+export type ImageAvailability = "loading" | "retrying" | "available" | "unavailable" | "suspended" | "error";
 export type ImageGenerationState =
   | Readonly<{ kind: "idle" }>
   | Readonly<{ kind: "submitting" }>
@@ -46,7 +48,7 @@ export function imageAvailability(features: FeatureAvailability, retrying: boole
   return features.available.has(featureId) ? "available" : "unavailable";
 }
 
-export type ImageGenerationSituation = "busy" | "run_check" | "checking" | "unavailable" | "error" | "regenerate" | "submit";
+export type ImageGenerationSituation = "busy" | "run_check" | "checking" | "unavailable" | "suspended" | "error" | "regenerate" | "submit";
 
 export function imageGenerationSituation(state: Readonly<{ busy: boolean; runCheck: boolean; availability: ImageAvailability; canRegenerate: boolean }>): ImageGenerationSituation {
   if (state.busy) return "busy";
@@ -56,6 +58,7 @@ export function imageGenerationSituation(state: Readonly<{ busy: boolean; runChe
     case "retrying":
       return "checking";
     case "unavailable":
+    case "suspended":
     case "error":
       return state.availability;
     case "available":
@@ -102,6 +105,7 @@ export async function submitImageRun(options: {
     }
     if (response.status >= 500 || response.status === 408) return { kind: "unknown" };
     const message = response.status === 429 ? "利用上限に達しました。時間をおいてお試しください。"
+      : response.status === 403 && await isFeatureSuspendedResponse(response) ? AI_FEATURE_SUSPENDED_MESSAGE
       : response.status === 403 ? "この園では画像を生成できません。所属と権限を確認してください。"
       : response.status === 409 ? "実行の受付を確認できませんでした。履歴を確認してください。"
       : "実行を受け付けられませんでした。入力内容と利用可能な状態を確認してください。";
@@ -114,4 +118,13 @@ export async function submitImageRun(options: {
 export function selectImageRunGarden(state: GardenState, params: URLSearchParams): GardenState {
   const organizationId = params.get("organizationId");
   return params.get("runId") && organizationId ? selectGarden(state, organizationId) : state;
+}
+
+async function isFeatureSuspendedResponse(response: Response): Promise<boolean> {
+  try {
+    const body: unknown = await readBoundedJson(response, limits);
+    return typeof body === "object" && body !== null && "code" in body && body.code === AI_FEATURE_SUSPENDED_CODE;
+  } catch {
+    return false;
+  }
 }

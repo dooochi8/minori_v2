@@ -34,6 +34,9 @@ const MIGRATIONS = [
   "0018_fair_dexter_bennett.sql",
   "0023_organization-retention-policies.sql",
   "0025_two-factor.sql",
+  "0026_platform-operators.sql",
+  "0029_organization-applications.sql",
+  "0030_organization-feature-suspensions.sql",
 ];
 
 async function applyMigrations(database) {

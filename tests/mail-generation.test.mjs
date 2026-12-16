@@ -107,7 +107,7 @@ test("構造化された履歴結果はsourceを外して同じ本人・園の�
 });
 
 test("履歴source URLも非先頭の所属園へ復元し、園欠落・非所属は拒否する", () => {
-  const state = { kind: "ready", gardens: [{ id: "garden-one", name: "園1", slug: "one", role: "owner" }, { id: "garden-two", name: "園2", slug: "two", role: "owner" }], selectedGardenId: "garden-one" };
+  const state = { kind: "ready", gardens: [{ id: "garden-one", name: "園1", slug: "one", role: "owner", suspendedFeatureIds: [] }, { id: "garden-two", name: "園2", slug: "two", role: "owner", suspendedFeatureIds: [] }], selectedGardenId: "garden-one" };
   for (const key of ["sourceRunId", "runId"]) {
     const params = new URLSearchParams({ [key]: "mail-one", organizationId: "garden-two" });
     assert.equal(selectMailGarden(state, params).selectedGardenId, "garden-two");
@@ -192,6 +192,7 @@ test("生成の依頼が送信前に止まったときだけ、通知は変わ�
   assert.equal(mailSubmissionChangesNotice({ kind: "acceptance_unknown" }), true);
   assert.equal(mailSubmissionChangesNotice({ kind: "accepted", receipt: {} }), true);
   assert.equal(mailSubmissionChangesNotice({ kind: "quota_rejected", reason: "quota_exceeded", retry: "explicit" }), false);
+  assert.equal(mailSubmissionChangesNotice({ kind: "suspended_rejected", retry: "explicit" }), false, "止めた App の拒否も入力と下書きを残す");
   assert.equal(mailSubmissionChangesNotice({ kind: "superseded" }), false);
   assert.equal(mailSubmissionChangesNotice({ kind: "request_rejected", reason: "invalid", retry: "explicit" }), false);
 });

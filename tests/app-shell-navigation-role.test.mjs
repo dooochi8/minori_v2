@@ -23,7 +23,7 @@ function newUser() {
 function ready(...roles) {
   return {
     kind: "ready",
-    gardens: roles.map((role, index) => ({ id: `garden-${index}`, name: `園${index}`, slug: `garden-${index}`, role })),
+    gardens: roles.map((role, index) => ({ id: `garden-${index}`, name: `園${index}`, slug: `garden-${index}`, role, suspendedFeatureIds: [] })),
     selectedGardenId: "garden-0",
   };
 }

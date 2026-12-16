@@ -4,6 +4,7 @@ import type {
   OpsLifecycleStatus,
   OpsMembershipStatus,
   OpsOrganization,
+  OpsOrganizationFeatureSuspensions,
   OpsOverview,
   OpsUser,
 } from "@minori/contracts";
@@ -12,6 +13,7 @@ import { featureLabel } from "../ai-results/components";
 import { ROLE_LABELS } from "../role-labels";
 import { formatUsageYen } from "../usage/model";
 import { formatJstDateTime } from "../jst-time";
+import { FeatureSuspensionControls } from "./feature-suspensions";
 import { formatOpsPeriod } from "./model";
 
 const LIFECYCLE_LABELS: Readonly<Record<OpsLifecycleStatus, string>> = {
@@ -33,7 +35,11 @@ const OUTCOME_LABELS: Readonly<Record<OpsErrorGroup["outcome_kind"], string>> = 
   empty: "空の出力",
 };
 
-function OrganizationsSection({ organizations, truncated }: { organizations: readonly OpsOrganization[]; truncated: boolean }) {
+function OrganizationsSection({ organizations, truncated, onOrganizationChanged }: {
+  organizations: readonly OpsOrganization[];
+  truncated: boolean;
+  onOrganizationChanged: (organization: OpsOrganizationFeatureSuspensions) => void;
+}) {
   return (
     <section className="ops-section" aria-labelledby="ops-organizations-title">
       <h2 id="ops-organizations-title">園</h2>
@@ -42,7 +48,7 @@ function OrganizationsSection({ organizations, truncated }: { organizations: rea
         <div className="ops-table-scroll">
           <table className="ops-table">
             <thead>
-              <tr><th scope="col">園</th><th scope="col">状態</th><th scope="col">有効なメンバー</th><th scope="col">当月の推定原価</th><th scope="col">処理中の分</th></tr>
+              <tr><th scope="col">園</th><th scope="col">状態</th><th scope="col">有効なメンバー</th><th scope="col">当月の推定原価</th><th scope="col">処理中の分</th><th scope="col">AI App の停止</th></tr>
             </thead>
             <tbody>
               {organizations.map((organization) => (
@@ -52,6 +58,7 @@ function OrganizationsSection({ organizations, truncated }: { organizations: rea
                   <td className="ops-number">{organization.active_member_count.toLocaleString("ja-JP")}人</td>
                   <td className="ops-number">{formatUsageYen(organization.estimated_cost_jpy_micros)}</td>
                   <td className="ops-number">{formatUsageYen(organization.unsettled_reservation_jpy_micros)}</td>
+                  <td><FeatureSuspensionControls organization={organization} onChanged={onOrganizationChanged} /></td>
                 </tr>
               ))}
             </tbody>
@@ -131,7 +138,9 @@ function ErrorsSection({ errors, truncated, period }: { errors: readonly OpsErro
 }
 
 function auditTarget(log: OpsAuditLog): string {
-  return log.target_type === null || log.target_id === null ? "なし" : `${log.target_type}：${log.target_id}`;
+  if (log.target_type === null || log.target_id === null) return "なし";
+  const target = `${log.target_type}：${log.target_id}`;
+  return log.feature_id === null ? target : `${target} / ${featureLabel(log.feature_id)}`;
 }
 
 function AuditSection({ logs, organizationNames }: { logs: readonly OpsAuditLog[]; organizationNames: ReadonlyMap<string, string> }) {
@@ -162,7 +171,11 @@ function AuditSection({ logs, organizationNames }: { logs: readonly OpsAuditLog[
   );
 }
 
-export function OpsOverviewView({ overview, onRefresh }: { overview: OpsOverview; onRefresh: () => void }) {
+export function OpsOverviewView({ overview, onRefresh, onOrganizationChanged }: {
+  overview: OpsOverview;
+  onRefresh: () => void;
+  onOrganizationChanged: (organization: OpsOrganizationFeatureSuspensions) => void;
+}) {
   const organizationNames = new Map(overview.organizations.map((organization) => [organization.id, organization.name]));
   return (
     <>
@@ -170,14 +183,14 @@ export function OpsOverviewView({ overview, onRefresh }: { overview: OpsOverview
         <p className="ops-note">{formatJstDateTime(overview.as_of)} 時点（日本時間）</p>
         <button type="button" className="secondary-button" onClick={onRefresh}>最新の情報を取得</button>
       </div>
-      <OrganizationsSection organizations={overview.organizations} truncated={overview.organizations_truncated} />
+      <OrganizationsSection organizations={overview.organizations} truncated={overview.organizations_truncated} onOrganizationChanged={onOrganizationChanged} />
       <UsersSection users={overview.users} truncated={overview.users_truncated} organizationNames={organizationNames} />
       {overview.skipped_rows > 0 ? (
         <p className="ops-note" role="status">形が想定と違う記録が{overview.skipped_rows.toLocaleString("ja-JP")}件あり、表示していません。</p>
       ) : null}
       <ErrorsSection errors={overview.errors} truncated={overview.errors_truncated} period={overview.period} />
       <AuditSection logs={overview.audit_logs} organizationNames={organizationNames} />
-      <p className="ops-note">この画面で変えられるのは園の新設申請の承認・却下だけです。機能の ON/OFF、利用枠、本番の Prompt・モデル・安全設定はここでは変えられません。</p>
+      <p className="ops-note">この画面で変えられるのは、園の新設申請の承認・却下と、園ごとの AI App の停止・再開だけです。利用枠、本番の Prompt・モデル・安全設定はここでは変えられません。止めても、受付済みの実行は最後まで進みます。</p>
     </>
   );
 }

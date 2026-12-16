@@ -2,6 +2,12 @@ import { CORE6_FEATURES, type Core6FeatureId } from "./features.js";
 
 export const CORE6_FEATURE_IDS = CORE6_FEATURES.map((feature) => feature.id);
 
+const CORE6_IDS: ReadonlySet<string> = new Set(CORE6_FEATURE_IDS);
+
+export function isCore6FeatureId(value: unknown): value is Core6FeatureId {
+  return typeof value === "string" && CORE6_IDS.has(value);
+}
+
 export const PROVIDER_FAMILIES = ["gemini", "claude"] as const;
 
 export type ProviderFamily = (typeof PROVIDER_FAMILIES)[number];

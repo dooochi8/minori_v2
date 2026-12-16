@@ -1,8 +1,8 @@
-import { decodeTextShare, TEXT_HTTP_MAX_BYTES, type TextShare } from "@minori/contracts";
+import { AI_FEATURE_SUSPENDED_CODE, AI_FEATURE_SUSPENDED_MESSAGE, decodeTextShare, TEXT_HTTP_MAX_BYTES, type TextShare } from "@minori/contracts";
 
 import { restoreSession } from "./app-shell-model.js";
 import { readBoundedJson } from "./bounded-json.js";
-import { fetchGardens } from "./garden-model.js";
+import { fetchGardens, type GardenSummary } from "./garden-model.js";
 
 export type OrganizationRequest = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 export interface OrganizationScope { readonly organizationId: string; readonly userId: string }
@@ -18,9 +18,14 @@ export interface OrganizationHttpOptions {
 export class TextClientError extends Error {
   constructor(readonly code: "unauthorized" | "forbidden" | "conflict" | "not_found" | "unknown" | "invalid" | "unavailable", readonly mutationMayHaveCommitted = false) { super(code); }
 }
+export type TextAcceptanceRejection = "quota_exceeded" | "feature_suspended";
 export class TextAcceptanceRejectedError extends Error {
-  readonly reason = "quota_exceeded" as const;
+  constructor(readonly reason: TextAcceptanceRejection) { super(reason); }
 }
+const ACCEPTANCE_REJECTIONS: readonly Readonly<{ status: number; code: string; message: string; reason: TextAcceptanceRejection }>[] = [
+  { status: 429, code: "QUOTA_EXCEEDED", message: "利用枠を超えています。", reason: "quota_exceeded" },
+  { status: 403, code: AI_FEATURE_SUSPENDED_CODE, message: AI_FEATURE_SUSPENDED_MESSAGE, reason: "feature_suspended" },
+];
 
 export const isOrganizationIdentifier = (value: unknown): value is string => typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/u.test(value);
 export const pathSegment = (value: string) => { if (!isOrganizationIdentifier(value)) throw new TextClientError("invalid"); return encodeURIComponent(value); };
@@ -32,17 +37,19 @@ export function parseOrganizationShare(value: unknown, organizationId: string): 
 }
 
 export function createOrganizationHttp(scope: OrganizationScope, request: OrganizationRequest = fetch) {
-  async function authorize(signal?: AbortSignal) {
+  async function authorize(signal?: AbortSignal): Promise<GardenSummary> {
     if (!isOrganizationIdentifier(scope.userId) || !isOrganizationIdentifier(scope.organizationId)) throw new TextClientError("unauthorized");
     const session = await restoreSession(request, signal);
     if (session.kind === "error" || session.kind === "consent_required") throw new TextClientError("unavailable");
     if (session.kind !== "authenticated" || session.session.user.id !== scope.userId) throw new TextClientError("unauthorized");
     const gardens = await fetchGardens(request, signal, scope.userId);
     if (gardens.kind === "failed" || gardens.kind === "unconnected" || gardens.kind === "identity_unavailable") throw new TextClientError("unavailable");
-    if (gardens.kind !== "ready" || !gardens.gardens.some((garden) => garden.id === scope.organizationId)) throw new TextClientError(gardens.kind === "unauthorized" || gardens.kind === "identity_mismatch" ? "unauthorized" : "forbidden");
+    const garden = gardens.kind === "ready" ? gardens.gardens.find((candidate) => candidate.id === scope.organizationId) : undefined;
+    if (garden === undefined) throw new TextClientError(gardens.kind === "unauthorized" || gardens.kind === "identity_mismatch" ? "unauthorized" : "forbidden");
     if (signal?.aborted) throw new TextClientError("unauthorized");
+    return garden;
   }
-  async function http(path: string, { method, body, idempotencyKey: key, signal, maxBytes = TEXT_HTTP_MAX_BYTES, expectedStatus }: OrganizationHttpOptions): Promise<unknown> {
+  async function exchange(path: string, { method, body, idempotencyKey: key, signal, maxBytes = TEXT_HTTP_MAX_BYTES, expectedStatus }: OrganizationHttpOptions): Promise<Readonly<{ body: unknown; garden: GardenSummary }>> {
     await authorize(signal);
     let response: Response;
     try {
@@ -50,23 +57,30 @@ export function createOrganizationHttp(scope: OrganizationScope, request: Organi
         headers: { "X-Minori-Organization-Id": scope.organizationId, ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...(key ? { "Idempotency-Key": key } : {}) },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     } catch { throw new TextClientError(method === "GET" ? "unavailable" : "unknown"); }
-    if (expectedStatus === 202 && response.status === 429) {
+    const expectedRejection = expectedStatus === 202 ? ACCEPTANCE_REJECTIONS.find((candidate) => candidate.status === response.status) : undefined;
+    if (expectedRejection !== undefined) {
+      const unmatched = response.status === 403 ? "forbidden" : "unknown";
       let rejection: unknown;
       try { rejection = await readBoundedJson(response, { ...limits, maxBytes }); }
-      catch { throw new TextClientError("unknown"); }
-      if (typeof rejection !== "object" || rejection === null || Array.isArray(rejection) || Object.keys(rejection).sort().join(",") !== "code,message" || !("code" in rejection) || rejection.code !== "QUOTA_EXCEEDED" || !("message" in rejection) || rejection.message !== "利用枠を超えています。") throw new TextClientError("unknown");
+      catch { throw new TextClientError(unmatched); }
+      const matches = typeof rejection === "object" && rejection !== null && !Array.isArray(rejection) && Object.keys(rejection).sort().join(",") === "code,message" && "code" in rejection && rejection.code === expectedRejection.code && "message" in rejection && rejection.message === expectedRejection.message;
+      if (!matches) throw new TextClientError(unmatched);
       try { await authorize(signal); }
       catch (reason) { throw new TextClientError(reason instanceof TextClientError ? reason.code : "unavailable", true); }
-      throw new TextAcceptanceRejectedError();
+      throw new TextAcceptanceRejectedError(expectedRejection.reason);
     }
     if (!response.ok) throw new TextClientError(response.status === 401 ? "unauthorized" : response.status === 403 ? "forbidden" : response.status === 404 || response.status === 410 ? "not_found" : response.status === 409 ? "conflict" : method === "GET" ? "unavailable" : response.status >= 500 ? "unknown" : "invalid");
     if (expectedStatus !== undefined && response.status !== expectedStatus) throw new TextClientError(method === "GET" ? "invalid" : "unknown");
     let result: unknown;
     try { result = await readBoundedJson(response, { ...limits, maxBytes }); }
     catch { throw new TextClientError(method === "GET" ? "invalid" : "unknown"); }
-    try { await authorize(signal); }
+    let garden: GardenSummary;
+    try { garden = await authorize(signal); }
     catch (reason) { throw new TextClientError(reason instanceof TextClientError ? reason.code : "unavailable", method !== "GET"); }
-    return result;
+    return { body: result, garden };
   }
-  return { authorize, http };
+  async function http(path: string, options: OrganizationHttpOptions): Promise<unknown> {
+    return (await exchange(path, options)).body;
+  }
+  return { authorize, exchange, http };
 }

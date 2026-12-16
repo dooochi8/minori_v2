@@ -15,6 +15,7 @@ import type {
   UsageReservation,
 } from "../usage/index.js";
 import type { AiAuthorizationSnapshot } from "./authorization.js";
+import { featureAvailableGuardStatement, isFeatureSuspended } from "../feature-suspensions/store.js";
 import { liveConversationRow, retentionDaysStillEffective } from "../retention/visibility.js";
 import {
   DurableAiRepositoryError,
@@ -317,6 +318,9 @@ export class DurableAiRepository {
               ),
             );
           }
+          const featureGuardId = `feature:${run.id}`;
+          statements.push(featureAvailableGuardStatement(this.#database, featureGuardId, input.organizationId, input.featureId));
+          statements.push(this.#database.prepare("DELETE FROM ai_dispatch_transaction_guards WHERE id = ?1").bind(featureGuardId));
           if (input.parentRunId !== undefined) {
             const parentGuardId = `parent:${run.id}`;
             statements.push(this.#database.prepare("INSERT INTO ai_dispatch_transaction_guards (id, assertion) SELECT ?1, CASE WHEN EXISTS (SELECT 1 FROM ai_runs WHERE id = ?2 AND organization_id = ?3 AND user_id = ?4 AND feature_id = ?5 AND status IN ('succeeded', 'failed', 'cancelled') AND outcome_kind IS NOT NULL AND (status = 'succeeded' OR settlement_status != 'reconciliation_pending')) THEN 1 ELSE 0 END").bind(parentGuardId, input.parentRunId, input.organizationId, input.userId, input.featureId));
@@ -415,6 +419,9 @@ export class DurableAiRepository {
       }
       const raced = await this.#findIdempotency(input);
       if (raced !== null) return this.#resolveExisting(input, raced);
+      if (await isFeatureSuspended(this.#database, input.organizationId, input.featureId)) {
+        throw new DurableAiRepositoryError("FEATURE_SUSPENDED", "the feature is suspended for the organization");
+      }
       throw error;
     }
 
