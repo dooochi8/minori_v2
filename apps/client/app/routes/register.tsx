@@ -281,6 +281,16 @@ function ConsentPendingPanel() {
   );
 }
 
+function DeletionPendingPanel() {
+  return (
+    <SessionNotice>
+      <p className="step-label">削除の手続き中</p>
+      <h2 id={REGISTER_PANEL_TITLE_ID}>ログインしています</h2>
+      <p>このアカウントは削除の手続き中です。ホームで削除を取り消せます。</p>
+    </SessionNotice>
+  );
+}
+
 function RegisterPanelBody({ panel }: { panel: RegisterPanel }) {
   switch (panel.kind) {
     case "checking":
@@ -294,6 +304,8 @@ function RegisterPanelBody({ panel }: { panel: RegisterPanel }) {
       return <SignedInPanel account={panel.account} />;
     case "consent_pending":
       return <ConsentPendingPanel />;
+    case "deletion_pending":
+      return <DeletionPendingPanel />;
     case "form":
       return <RegistrationForm />;
   }

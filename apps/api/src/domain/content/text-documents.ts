@@ -98,7 +98,8 @@ function share(row: ShareRow, viewer: ShareViewer): TextShare {
 
 export const SHARE_SELECT = `SELECT s.*, author.name AS author_name,
   CASE WHEN author_state.status = 'active' THEN author_membership.id ELSE NULL END AS author_current_member_id
-  FROM shared_artifacts s
+  FROM (SELECT * FROM shared_artifacts WHERE NOT EXISTS (SELECT 1 FROM user_account_states author_account
+    WHERE author_account.user_id = shared_artifacts.author_user_id AND author_account.status = 'deleted')) s
   LEFT JOIN user author ON author.id = s.author_user_id
   LEFT JOIN member author_membership ON author_membership.id = s.author_member_id
     AND author_membership.user_id = s.author_user_id AND author_membership.organization_id = s.organization_id

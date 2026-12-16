@@ -57,24 +57,6 @@ async function createFixture(t) {
   t.after(() => miniflare.dispose());
   const database = await miniflare.getD1Database("DB");
   await applyMigrations(database);
-  await database.prepare(
-    `CREATE TABLE IF NOT EXISTS deletion_tombstones (
-      id TEXT PRIMARY KEY NOT NULL,
-      organization_id TEXT NOT NULL,
-      user_id TEXT NOT NULL,
-      resource_type TEXT NOT NULL,
-      resource_id TEXT NOT NULL,
-      cause TEXT NOT NULL,
-      requested_at TEXT NOT NULL,
-      cancellation_deadline TEXT,
-      purge_due_at TEXT NOT NULL,
-      d1_completed_at TEXT,
-      backup_expires_at TEXT,
-      CHECK (cause = 'retention_expired'),
-      CHECK (resource_type = 'ai_run_input'),
-      CHECK (cancellation_deadline IS NULL)
-    )`,
-  ).run();
   return { database, repository: createDurableAiRepository(database) };
 }
 

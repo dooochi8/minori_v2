@@ -1,0 +1,21 @@
+import { isPublicApiError } from "@minori/contracts";
+
+import { readBoundedJson } from "./bounded-json.js";
+
+export function jsonMutationInit(body: unknown): RequestInit {
+  return {
+    method: "POST",
+    credentials: "same-origin",
+    cache: "no-store",
+    headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
+    body: JSON.stringify(body),
+  };
+}
+
+export async function readRejectionCode(
+  response: Response,
+  limits: Parameters<typeof readBoundedJson>[1],
+): Promise<string | null> {
+  const body: unknown = await readBoundedJson(response, limits).catch(() => null);
+  return isPublicApiError(body) ? body.code : null;
+}

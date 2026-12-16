@@ -60,6 +60,7 @@ const migrationNames = [
   "0030_organization-feature-suspensions.sql",
   "0031_geki-drafts.sql",
   "0032_feedback-submissions.sql",
+  "0033_account-deletion.sql",
 ];
 
 function run(command, args, options = {}) {
@@ -834,4 +835,52 @@ test("feedback submissions keep the rating apart from the provided snapshot and 
   assert.equal(query(scenario, "SELECT COUNT(*) AS count FROM feedback_submissions;")[0].results[0].count, 3);
   executeSql(scenario, "DELETE FROM user WHERE id = 'user-1';");
   assert.equal(query(scenario, "SELECT COUNT(*) AS count FROM feedback_submissions;")[0].results[0].count, 0);
+});
+
+test("deletion jobs allow one pending account deletion per user and outlive the purged user with a tombstone", (t) => {
+  const scenario = createScenario(t, migrationNames);
+  applyMigrations(scenario);
+  const tombstone = ({ id = "account:user-2:user_request", organization = "NULL", user = "user-2", type = "account", resource = "user-2", cause = "user_request", deadline = "'2026-12-16T00:00:00.000Z'", job = "'purged-1'" } = {}) =>
+    `INSERT INTO deletion_tombstones (id, organization_id, user_id, resource_type, resource_id, cause, requested_at, cancellation_deadline, purge_due_at, d1_completed_at, job_id) VALUES ('${id}', ${organization}, '${user}', '${type}', '${resource}', '${cause}', '2026-11-16T00:00:00.000Z', ${deadline}, '2026-12-16T00:00:00.000Z', '2026-12-16T01:00:00.000Z', ${job});`;
+  const job = (id, userId, key, status, cancelled = "NULL", purged = "NULL", scope = "account") =>
+    `INSERT INTO deletion_jobs (id, scope, user_id, idempotency_key, status, requested_at_ms, purge_at_ms, cancelled_at_ms, purged_at_ms) VALUES ('${id}', '${scope}', '${userId}', '${key}', '${status}', 100, 200, ${cancelled}, ${purged});`;
+  executeSql(scenario, [
+    "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('user-1', 'One', 'one@example.test', 1, 1, 1);",
+    job("pending-1", "user-1", "deletion-key-000001", "pending"),
+    job("cancelled-1", "user-1", "deletion-key-000002", "cancelled", 150),
+    job("purged-1", "user-2", "deletion-key-000003", "purged", "NULL", 200),
+    tombstone(),
+    tombstone({ id: "ai-run-input:run-1:retention_expired", organization: "'garden-1'", user: "user-1", type: "ai_run_input", resource: "run-1", cause: "retention_expired", deadline: "NULL", job: "NULL" }),
+  ].join(" "));
+  for (const statement of [
+    job("pending-2", "user-1", "deletion-key-000004", "pending"),
+    job("same-key", "user-1", "deletion-key-000001", "cancelled", 150),
+    job("short-key", "user-3", "short", "pending"),
+    job("conversation", "user-3", "deletion-key-000005", "pending", "NULL", "NULL", "conversation"),
+    job("unknown-status", "user-3", "deletion-key-000006", "waiting"),
+    job("cancel-after-deadline", "user-3", "deletion-key-000007", "cancelled", 200),
+    job("purged-early", "user-3", "deletion-key-000008", "purged", "NULL", 199),
+    job("pending-with-cancel", "user-3", "deletion-key-000009", "pending", 150),
+    "INSERT INTO deletion_jobs (id, scope, user_id, idempotency_key, status, requested_at_ms, purge_at_ms) VALUES ('backwards', 'account', 'user-3', 'deletion-key-000010', 'pending', 200, 100);",
+    "UPDATE deletion_jobs SET last_purge_attempt_at_ms = 150 WHERE id = 'pending-1';",
+    tombstone({ id: "account:user-2:again" }),
+    tombstone({ id: "conversation-1", type: "conversation", resource: "c-1" }),
+    tombstone({ id: "account-retention", user: "user-4", resource: "user-4", cause: "retention_expired" }),
+    tombstone({ id: "account-missing-job", user: "user-4", resource: "user-4", job: "'missing-job'" }),
+    tombstone({ id: "account-without-job", user: "user-4", resource: "user-4", job: "NULL" }),
+    tombstone({ id: "account-other-user", user: "user-4", resource: "user-5" }),
+    tombstone({ id: "account-in-garden", user: "user-4", resource: "user-4", organization: "'garden-1'" }),
+    tombstone({ id: "account-without-deadline", user: "user-4", resource: "user-4", deadline: "NULL" }),
+    tombstone({ id: "input-without-garden", user: "user-1", type: "ai_run_input", resource: "run-2", cause: "retention_expired", deadline: "NULL", job: "NULL" }),
+    tombstone({ id: "input-with-job", organization: "'garden-1'", user: "user-1", type: "ai_run_input", resource: "run-3", cause: "retention_expired", deadline: "NULL" }),
+    tombstone({ id: "input-with-deadline", organization: "'garden-1'", user: "user-1", type: "ai_run_input", resource: "run-4", cause: "retention_expired", job: "NULL" }),
+  ]) {
+    const rejected = executeSql(scenario, statement, { allowFailure: true });
+    assert.notEqual(rejected.status, 0, statement);
+    assert.match(`${rejected.stdout}\n${rejected.stderr}`, /constraint failed/u);
+  }
+  executeSql(scenario, "DELETE FROM user WHERE id = 'user-1';");
+  assert.equal(query(scenario, "SELECT COUNT(*) AS count FROM deletion_jobs;")[0].results[0].count, 3);
+  const removeJob = executeSql(scenario, "DELETE FROM deletion_jobs WHERE id = 'purged-1';", { allowFailure: true });
+  assert.notEqual(removeJob.status, 0, "tombstone の元の依頼は消せない");
 });

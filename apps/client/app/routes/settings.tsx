@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 import { AppFrame, SessionEntry, SignOutButton } from "../app-shell";
+import { AccountDeletionCard } from "../account-deletion/components";
 import { ConsentSettingsCard } from "../consent/components";
 import { RetentionSettingsCard } from "../retention/components";
 import { TwoFactorSettingsCard } from "../two-factor/components";
@@ -45,7 +46,7 @@ export default function Settings() {
     >
       <header className="settings-heading">
         <h1>設定</h1>
-        <p>表示方法と、この端末のログイン状態を管理します。</p>
+        <p>表示方法と、この端末のログイン状態、アカウントを管理します。</p>
       </header>
 
       <div className="settings-grid">
@@ -108,6 +109,13 @@ export default function Settings() {
             <SignOutButton onSignedOut={session.markSignedOut} />
           </div>
         </section>
+
+        <AccountDeletionCard
+          key={`deletion:${session.state.session.user.id}`}
+          userId={session.state.session.user.id}
+          onSignedOut={session.markSignedOut}
+          signOut={<SignOutButton onSignedOut={session.markSignedOut} />}
+        />
       </div>
     </AppFrame>
   );

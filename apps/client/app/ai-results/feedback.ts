@@ -1,10 +1,10 @@
 import { FEEDBACK_RATINGS, isFeedbackResponse, isPublicApiError, type FeedbackRating } from "@minori/contracts";
 
+import { jsonMutationInit } from "../api-mutation.js";
 import { readBoundedJson } from "../bounded-json.js";
 import {
   activeQualityImprovementConsent,
   fetchConsents,
-  jsonMutationInit,
   recordQualityImprovementConsent,
   withdrawConsentRecord,
 } from "../consent/model";

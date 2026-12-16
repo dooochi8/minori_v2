@@ -27,6 +27,7 @@ const MIGRATIONS = [
   "0022_consent-records.sql",
   "0025_two-factor.sql",
   "0032_feedback-submissions.sql",
+  "0033_account-deletion.sql",
 ];
 
 async function applyMigration(database, name) {

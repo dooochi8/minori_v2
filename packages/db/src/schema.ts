@@ -1365,3 +1365,52 @@ export const feedbackSubmissions = sqliteTable("feedback_submissions", {
   check("feedback_submissions_snapshot_expiry", sql`(${table.snapshotContent} IS NULL AND ${table.snapshotExpiresAtMs} IS NULL) OR (${table.snapshotContent} IS NOT NULL AND ${table.snapshotExpiresAtMs} IS NOT NULL AND typeof(${table.snapshotExpiresAtMs}) = 'integer' AND ${table.snapshotExpiresAtMs} > ${table.updatedAtMs})`),
   check("feedback_submissions_timestamps", sql`typeof(${table.createdAtMs}) = 'integer' AND ${table.createdAtMs} >= 0 AND typeof(${table.updatedAtMs}) = 'integer' AND ${table.updatedAtMs} >= ${table.createdAtMs}`),
 ]);
+
+export const deletionJobs = sqliteTable("deletion_jobs", {
+  id: text("id").primaryKey(),
+  scope: text("scope").notNull(),
+  userId: text("user_id").notNull(),
+  idempotencyKey: text("idempotency_key").notNull(),
+  status: text("status").notNull(),
+  requestedAtMs: integer("requested_at_ms").notNull(),
+  purgeAtMs: integer("purge_at_ms").notNull(),
+  cancelledAtMs: integer("cancelled_at_ms"),
+  purgedAtMs: integer("purged_at_ms"),
+  lastPurgeAttemptAtMs: integer("last_purge_attempt_at_ms"),
+}, (table) => [
+  uniqueIndex("deletion_jobs_idempotency_unique").on(table.userId, table.idempotencyKey),
+  uniqueIndex("deletion_jobs_pending_account_unique").on(table.userId).where(sql`${table.scope} = 'account' AND ${table.status} = 'pending'`),
+  index("deletion_jobs_due_idx").on(table.status, table.purgeAtMs),
+  check("deletion_jobs_last_purge_attempt", sql`${table.lastPurgeAttemptAtMs} IS NULL OR (typeof(${table.lastPurgeAttemptAtMs}) = 'integer' AND ${table.lastPurgeAttemptAtMs} >= ${table.purgeAtMs})`),
+  check("deletion_jobs_identifiers", sql`length(trim(${table.id})) > 0 AND length(trim(${table.userId})) > 0 AND length(${table.idempotencyKey}) BETWEEN 16 AND 128`),
+  check("deletion_jobs_scope", sql`${table.scope} IN ('account')`),
+  check("deletion_jobs_status", sql`${table.status} IN ('pending', 'cancelled', 'purged')`),
+  check("deletion_jobs_window", sql`typeof(${table.requestedAtMs}) = 'integer' AND ${table.requestedAtMs} >= 0 AND typeof(${table.purgeAtMs}) = 'integer' AND ${table.purgeAtMs} > ${table.requestedAtMs}`),
+  check("deletion_jobs_state", sql`(${table.status} = 'pending' AND ${table.cancelledAtMs} IS NULL AND ${table.purgedAtMs} IS NULL) OR (${table.status} = 'cancelled' AND typeof(${table.cancelledAtMs}) = 'integer' AND ${table.cancelledAtMs} >= ${table.requestedAtMs} AND ${table.cancelledAtMs} < ${table.purgeAtMs} AND ${table.purgedAtMs} IS NULL) OR (${table.status} = 'purged' AND ${table.cancelledAtMs} IS NULL AND typeof(${table.purgedAtMs}) = 'integer' AND ${table.purgedAtMs} >= ${table.purgeAtMs})`),
+]);
+
+export const deletionTombstones = sqliteTable("deletion_tombstones", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id"),
+  userId: text("user_id").notNull(),
+  resourceType: text("resource_type").notNull(),
+  resourceId: text("resource_id").notNull(),
+  cause: text("cause").notNull(),
+  requestedAt: text("requested_at").notNull(),
+  cancellationDeadline: text("cancellation_deadline"),
+  purgeDueAt: text("purge_due_at").notNull(),
+  d1CompletedAt: text("d1_completed_at"),
+  backupExpiresAt: text("backup_expires_at"),
+  jobId: text("job_id").references(() => deletionJobs.id, { onDelete: "restrict" }),
+}, (table) => [
+  uniqueIndex("deletion_tombstones_resource_cause_unique").on(table.resourceType, table.resourceId, table.cause),
+  check("deletion_tombstones_kind", sql`(
+    ${table.resourceType} = 'account' AND ${table.cause} = 'user_request'
+    AND ${table.organizationId} IS NULL AND ${table.jobId} IS NOT NULL
+    AND ${table.resourceId} = ${table.userId} AND ${table.cancellationDeadline} IS NOT NULL
+  ) OR (
+    ${table.resourceType} = 'ai_run_input' AND ${table.cause} = 'retention_expired'
+    AND ${table.organizationId} IS NOT NULL AND ${table.jobId} IS NULL AND ${table.cancellationDeadline} IS NULL
+  )`),
+  check("deletion_tombstones_identity", sql`length(trim(${table.id})) > 0 AND length(trim(${table.userId})) > 0 AND length(trim(${table.resourceId})) > 0`),
+]);

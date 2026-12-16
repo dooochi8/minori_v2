@@ -11,6 +11,7 @@ import { useNavigate } from "react-router";
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import { resetSharedSessionActivityTracker, restoreSession } from "../app-shell-model";
 import { SignOutButton } from "../app-shell";
+import { DeletionPendingGate } from "../account-deletion/components";
 import { ConsentGate } from "../consent/components";
 import {
   OFFLINE_CLEANUP_ERROR_MESSAGE,
@@ -35,6 +36,7 @@ type AuthState =
   | { kind: "cleanup_failed"; message: string; landing: AuthenticatedLanding }
   | { kind: "error"; message: string }
   | { kind: "consent_required"; landing: AuthenticatedLanding }
+  | { kind: "deletion_pending"; landing: AuthenticatedLanding }
   | {
       kind: "authenticated";
       session: AuthenticatedSessionResponse;
@@ -181,6 +183,9 @@ export default function Login() {
         case "consent_required":
           setAuthState({ kind: "consent_required", landing });
           return;
+        case "deletion_pending":
+          setAuthState({ kind: "deletion_pending", landing });
+          return;
         default:
           setAuthState({ kind: "error", message: "ログイン状態を確認できませんでした。再度お試しください。" });
       }
@@ -258,6 +263,11 @@ export default function Login() {
     if (restored.kind === "consent_required") {
       setPassword("");
       setAuthState({ kind: "consent_required", landing: "go_home" });
+      return;
+    }
+    if (restored.kind === "deletion_pending") {
+      setPassword("");
+      setAuthState({ kind: "deletion_pending", landing: "go_home" });
       return;
     }
     if (restored.kind !== "authenticated") {
@@ -362,6 +372,17 @@ export default function Login() {
     return (
       <ConsentGate
         onRecorded={() => retrySessionRestore(landing)}
+        signOut={<SignOutButton onSignedOut={(message, ticket) => clearLocalDrafts(beginOperation(), message, undefined, ticket)} />}
+      />
+    );
+  }
+
+  if (authState.kind === "deletion_pending") {
+    const { landing } = authState;
+    return (
+      <DeletionPendingGate
+        onCancelled={() => retrySessionRestore(landing)}
+        onSignedOut={() => retrySessionRestore("show_session")}
         signOut={<SignOutButton onSignedOut={(message, ticket) => clearLocalDrafts(beginOperation(), message, undefined, ticket)} />}
       />
     );
