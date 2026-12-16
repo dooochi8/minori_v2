@@ -862,6 +862,7 @@ test("deletion jobs allow one pending account deletion per user and outlive the 
     job("purged-early", "user-3", "deletion-key-000008", "purged", "NULL", 199),
     job("pending-with-cancel", "user-3", "deletion-key-000009", "pending", 150),
     "INSERT INTO deletion_jobs (id, scope, user_id, idempotency_key, status, requested_at_ms, purge_at_ms) VALUES ('backwards', 'account', 'user-3', 'deletion-key-000010', 'pending', 200, 100);",
+    "UPDATE deletion_jobs SET last_purge_attempt_at_ms = 150 WHERE id = 'pending-1';",
     tombstone({ id: "account:user-2:again" }),
     tombstone({ id: "conversation-1", type: "conversation", resource: "c-1" }),
     tombstone({ id: "account-retention", user: "user-4", resource: "user-4", cause: "retention_expired" }),

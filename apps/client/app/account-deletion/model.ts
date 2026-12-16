@@ -2,11 +2,13 @@ import {
   ACCOUNT_DELETION_GRACE_DAYS,
   decodeDeletionJob,
   decodeDeletionRequestList,
-  isPublicApiError,
+  DELETION_CANCEL_EXPIRED_CODE,
+  LAST_OWNER_DELETION_FORBIDDEN_CODE,
+  REAUTHENTICATION_REQUIRED_CODE,
   type DeletionRequest,
 } from "@minori/contracts";
 import { readBoundedJson } from "../bounded-json.js";
-import { jsonMutationInit } from "../consent/model.js";
+import { jsonMutationInit, readRejectionCode } from "../api-mutation.js";
 
 export type DeletionRequestFetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
@@ -29,9 +31,8 @@ const DELETION_RESPONSE_LIMITS = {
 export const ACCOUNT_DELETION_SUMMARY =
   `削除を依頼すると、すべての端末からすぐにログアウトし、あなたの結果・下書き・園へ共有したものは、あなたにも園の人にも見えなくなります。${ACCOUNT_DELETION_GRACE_DAYS}日のあいだはログインし直せば取り消せます。${ACCOUNT_DELETION_GRACE_DAYS}日を過ぎると、園へ共有したものを含めて完全に消え、元に戻せません。`;
 
-async function rejectionCode(response: Response): Promise<string | null> {
-  const body: unknown = await readBoundedJson(response, DELETION_RESPONSE_LIMITS).catch(() => null);
-  return isPublicApiError(body) ? body.code : null;
+function rejectionCode(response: Response): Promise<string | null> {
+  return readRejectionCode(response, DELETION_RESPONSE_LIMITS);
 }
 
 export async function requestAccountDeletion(
@@ -42,8 +43,8 @@ export async function requestAccountDeletion(
   if (response.status === 401) return { kind: "signed_out" };
   if (response.status === 403) {
     const code = await rejectionCode(response);
-    if (code === "REAUTHENTICATION_REQUIRED") return { kind: "reauthentication_required" };
-    return { kind: code === "LAST_OWNER_DELETION_FORBIDDEN" ? "last_owner" : "failed" };
+    if (code === REAUTHENTICATION_REQUIRED_CODE) return { kind: "reauthentication_required" };
+    return { kind: code === LAST_OWNER_DELETION_FORBIDDEN_CODE ? "last_owner" : "failed" };
   }
   if (response.status !== 202) return { kind: "failed" };
   const job = decodeDeletionJob(await readBoundedJson(response, DELETION_RESPONSE_LIMITS));
@@ -72,7 +73,7 @@ export async function cancelAccountDeletion(
 ): Promise<CancelDeletionResult> {
   const response = await request(`/api/v1/deletion-requests/${encodeURIComponent(requestId)}/cancel`, jsonMutationInit({}));
   if (response.status === 401) return "signed_out";
-  if (response.status === 409) return (await rejectionCode(response)) === "DELETION_CANCEL_EXPIRED" ? "expired" : "failed";
+  if (response.status === 409) return (await rejectionCode(response)) === DELETION_CANCEL_EXPIRED_CODE ? "expired" : "failed";
   if (!response.ok) return "failed";
   return decodeDeletionJob(await readBoundedJson(response, DELETION_RESPONSE_LIMITS))?.status === "cancelled" ? "cancelled" : "failed";
 }

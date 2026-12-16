@@ -16,7 +16,7 @@ interface RequestRow {
 }
 
 export type AccountDeletionOutcome =
-  | Readonly<{ kind: "accepted"; job: DeletionJob }>
+  | Readonly<{ kind: "accepted" | "replayed"; job: DeletionJob }>
   | Readonly<{ kind: "reauthentication_required" | "last_owner" | "already_requested" | "account_unavailable" }>;
 
 export type AccountDeletionCancelOutcome =
@@ -33,8 +33,7 @@ export interface AccountDeletionRequestInput {
 
 const ACTIVE_ACCOUNT = "EXISTS (SELECT 1 FROM user_account_states WHERE user_id = ?1 AND status = 'active')";
 
-const LAST_OWNER_OF_ANY_ORGANIZATION = `EXISTS (SELECT 1 FROM member AS own
-    JOIN membership_states AS own_state ON own_state.member_id = own.id AND own_state.status = 'active'
+export const LAST_OWNER_OF_ANY_ORGANIZATION = `EXISTS (SELECT 1 FROM member AS own
     WHERE own.user_id = ?1 AND own.role = 'owner'
       AND NOT EXISTS (SELECT 1 FROM member AS other
         JOIN membership_states AS other_state ON other_state.member_id = other.id AND other_state.status = 'active'
@@ -45,9 +44,13 @@ function iso(epochMs: number): string {
   return new Date(epochMs).toISOString();
 }
 
+function cancelledJob(id: string): DeletionJob {
+  return { id, status: "cancelled", expires_at: null };
+}
+
 function jobOf(row: RequestRow): DeletionJob | null {
   if (row.status === "pending") return { id: row.id, status: "pending", expires_at: iso(row.purge_at_ms) };
-  if (row.status === "cancelled") return { id: row.id, status: "cancelled", expires_at: null };
+  if (row.status === "cancelled") return cancelledJob(row.id);
   return null;
 }
 
@@ -62,16 +65,15 @@ function sessionIsFresh(input: AccountDeletionRequestInput): boolean {
   return input.sessionCreatedAtMs <= input.nowEpochMs && input.nowEpochMs - input.sessionCreatedAtMs <= REAUTHENTICATION_WINDOW_MS;
 }
 
-export async function requestAccountDeletion(
+async function replayOrClassify(
   database: D1Database,
   input: AccountDeletionRequestInput,
-): Promise<AccountDeletionOutcome> {
+): Promise<AccountDeletionOutcome | null> {
   const replay = await readByKey(database, input.userId, input.idempotencyKey);
   if (replay !== null) {
     const job = jobOf(replay);
-    return job === null ? { kind: "account_unavailable" } : { kind: "accepted", job };
+    return job === null ? { kind: "account_unavailable" } : { kind: "replayed", job };
   }
-  if (!sessionIsFresh(input)) return { kind: "reauthentication_required" };
   const state = await database
     .prepare(`SELECT ${ACTIVE_ACCOUNT} AS active,
         EXISTS (SELECT 1 FROM deletion_jobs WHERE user_id = ?1 AND status = 'pending') AS pending,
@@ -81,12 +83,14 @@ export async function requestAccountDeletion(
   if (state === null) throw new Error("ACCOUNT_DELETION_STATE_UNAVAILABLE");
   if (state.pending === 1) return { kind: "already_requested" };
   if (state.active !== 1) return { kind: "account_unavailable" };
+  if (!sessionIsFresh(input)) return { kind: "reauthentication_required" };
   if (state.last_owner === 1) return { kind: "last_owner" };
+  return null;
+}
 
-  const id = crypto.randomUUID();
-  const purgeAtMs = input.nowEpochMs + ACCOUNT_DELETION_GRACE_DAYS * DAY_MS;
+function acceptStatements(database: D1Database, input: AccountDeletionRequestInput, id: string, purgeAtMs: number): D1PreparedStatement[] {
   const accepted = "EXISTS (SELECT 1 FROM deletion_jobs WHERE id = ?2 AND user_id = ?1 AND status = 'pending')";
-  const [inserted] = await database.batch([
+  return [
     database
       .prepare(`INSERT INTO deletion_jobs (id, scope, user_id, idempotency_key, status, requested_at_ms, purge_at_ms)
         SELECT ?2, 'account', ?1, ?3, 'pending', ?4, ?5
@@ -98,9 +102,29 @@ export async function requestAccountDeletion(
         WHERE user_id = ?1 AND status = 'active' AND ${accepted}`)
       .bind(input.userId, id, input.nowEpochMs),
     database.prepare(`DELETE FROM session WHERE user_id = ?1 AND ${accepted}`).bind(input.userId, id),
-  ]);
-  if (inserted?.meta.changes !== 1) return { kind: "account_unavailable" };
-  return { kind: "accepted", job: { id, status: "pending", expires_at: iso(purgeAtMs) } };
+  ];
+}
+
+export async function requestAccountDeletion(
+  database: D1Database,
+  input: AccountDeletionRequestInput,
+): Promise<AccountDeletionOutcome> {
+  const settled = await replayOrClassify(database, input);
+  if (settled !== null) return settled;
+
+  const id = crypto.randomUUID();
+  const purgeAtMs = input.nowEpochMs + ACCOUNT_DELETION_GRACE_DAYS * DAY_MS;
+  let inserted: boolean;
+  try {
+    const [insert] = await database.batch(acceptStatements(database, input, id, purgeAtMs));
+    inserted = insert?.meta.changes === 1;
+  } catch (error) {
+    const raced = await replayOrClassify(database, input);
+    if (raced !== null) return raced;
+    throw error;
+  }
+  if (inserted) return { kind: "accepted", job: { id, status: "pending", expires_at: iso(purgeAtMs) } };
+  return (await replayOrClassify(database, input)) ?? { kind: "account_unavailable" };
 }
 
 export async function listPendingAccountDeletions(
@@ -132,7 +156,7 @@ export async function cancelAccountDeletion(
     .first<RequestRow>();
   const row = await read();
   if (row === null) return { kind: "not_found" };
-  if (row.status === "cancelled") return { kind: "cancelled", job: { id: row.id, status: "cancelled", expires_at: null } };
+  if (row.status === "cancelled") return { kind: "cancelled", job: cancelledJob(row.id) };
   if (row.status === "purged" || row.purge_at_ms <= input.nowEpochMs) return { kind: "expired" };
 
   const cancelled = "EXISTS (SELECT 1 FROM deletion_jobs WHERE id = ?1 AND user_id = ?2 AND status = 'cancelled' AND cancelled_at_ms = ?3)";
@@ -146,8 +170,8 @@ export async function cancelAccountDeletion(
         WHERE user_id = ?2 AND status = 'deleted' AND ${cancelled}`)
       .bind(input.requestId, input.userId, input.nowEpochMs),
   ]);
-  if (updated?.meta.changes === 1) return { kind: "cancelled", job: { id: row.id, status: "cancelled", expires_at: null } };
+  if (updated?.meta.changes === 1) return { kind: "cancelled", job: cancelledJob(row.id) };
   const latest = await read();
-  if (latest?.status === "cancelled") return { kind: "cancelled", job: { id: latest.id, status: "cancelled", expires_at: null } };
+  if (latest?.status === "cancelled") return { kind: "cancelled", job: cancelledJob(latest.id) };
   return { kind: "expired" };
 }

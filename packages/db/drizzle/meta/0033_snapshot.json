@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "e9ed3202-cc37-4d10-801d-cbb7cbec8ecc",
+  "id": "dc4e2305-5598-4a4f-923c-2c3a803fa1f7",
   "prevId": "ac011dfd-6c34-4c58-83be-bb1ce6ea7635",
   "tables": {
     "ai_attempts": {
@@ -1769,6 +1769,13 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "last_purge_attempt_at_ms": {
+          "name": "last_purge_attempt_at_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
@@ -1801,6 +1808,10 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {
+        "deletion_jobs_last_purge_attempt": {
+          "name": "deletion_jobs_last_purge_attempt",
+          "value": "\"deletion_jobs\".\"last_purge_attempt_at_ms\" IS NULL OR (typeof(\"deletion_jobs\".\"last_purge_attempt_at_ms\") = 'integer' AND \"deletion_jobs\".\"last_purge_attempt_at_ms\" >= \"deletion_jobs\".\"purge_at_ms\")"
+        },
         "deletion_jobs_identifiers": {
           "name": "deletion_jobs_identifiers",
           "value": "length(trim(\"deletion_jobs\".\"id\")) > 0 AND length(trim(\"deletion_jobs\".\"user_id\")) > 0 AND length(\"deletion_jobs\".\"idempotency_key\") BETWEEN 16 AND 128"

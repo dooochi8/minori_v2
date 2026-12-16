@@ -1,4 +1,4 @@
-import { ACCOUNT_DELETION_GRACE_DAYS, ROLE_LABELS, type DeletionRequest } from "@minori/contracts";
+import { ACCOUNT_DELETION_GRACE_DAYS, LAST_OWNER_DELETION_MESSAGE, type DeletionRequest } from "@minori/contracts";
 import { useState, type ReactNode } from "react";
 
 import { getSharedOfflineDraftLifecycle, type OfflineDraftLifecycleTicket } from "../offline-lifecycle";
@@ -18,15 +18,15 @@ type MarkSignedOut = (message: string, ticket?: OfflineDraftLifecycleTicket) => 
 
 const SESSION_EXPIRED_MESSAGE = "ログインの有効期限が切れました。ログインし直してください。";
 
-type RequestState =
-  | Readonly<{ kind: "idle" | "confirming" | "submitting" }>
-  | Readonly<{ kind: "rejected"; message: string; reauthenticate: boolean }>;
-
 const REJECTION_MESSAGE = {
   reauthentication_required: "安全のため、ログインしてから時間がたっていると削除できません。いったんログアウトし、ログインし直してから、もう一度削除してください。",
-  last_owner: `ほかに${ROLE_LABELS.owner}がいない園があるため削除できません。先にほかの人を${ROLE_LABELS.owner}にしてください。`,
+  last_owner: LAST_OWNER_DELETION_MESSAGE,
   failed: "削除を依頼できませんでした。時間をおいて再度お試しください。",
 } as const;
+
+type RequestState =
+  | Readonly<{ kind: "idle" | "confirming" | "submitting" }>
+  | Readonly<{ kind: "rejected"; reason: keyof typeof REJECTION_MESSAGE }>;
 
 export function AccountDeletionCard({
   userId,
@@ -46,7 +46,7 @@ export function AccountDeletionCard({
     try {
       const captured = await getSharedOfflineDraftLifecycle().captureTicket();
       if (!captured.ok) {
-        setState({ kind: "rejected", message: REJECTION_MESSAGE.failed, reauthenticate: false });
+        setState({ kind: "rejected", reason: "failed" });
         return;
       }
       const result = await requestAccountDeletion(userId);
@@ -55,16 +55,12 @@ export function AccountDeletionCard({
           result.kind === "accepted" ? deletionAcceptedMessage(result.cancelDeadline) : SESSION_EXPIRED_MESSAGE,
           captured.ticket,
         );
-        if (!cleared) setState({ kind: "rejected", message: REJECTION_MESSAGE.failed, reauthenticate: false });
+        if (!cleared) setState({ kind: "rejected", reason: "failed" });
         return;
       }
-      setState({
-        kind: "rejected",
-        message: REJECTION_MESSAGE[result.kind],
-        reauthenticate: result.kind === "reauthentication_required",
-      });
+      setState({ kind: "rejected", reason: result.kind });
     } catch {
-      setState({ kind: "rejected", message: REJECTION_MESSAGE.failed, reauthenticate: false });
+      setState({ kind: "rejected", reason: "failed" });
     }
   }
 
@@ -86,8 +82,8 @@ export function AccountDeletionCard({
               />
               <span>{ACCOUNT_DELETION_GRACE_DAYS}日後に、園へ共有したものを含めて完全に消えることを理解しました</span>
             </label>
-            {state.kind === "rejected" ? <p className="form-message form-message--error" role="alert">{state.message}</p> : null}
-            {state.kind === "rejected" && state.reauthenticate ? signOut : null}
+            {state.kind === "rejected" ? <p className="form-message form-message--error" role="alert">{REJECTION_MESSAGE[state.reason]}</p> : null}
+            {state.kind === "rejected" && state.reason === "reauthentication_required" ? signOut : null}
             <div className="account-deletion__actions">
               <button className="danger-button" type="button" onClick={() => void submit()} disabled={!understood || state.kind === "submitting"}>
                 {state.kind === "submitting" ? "依頼しています…" : "削除を依頼してログアウト"}
@@ -112,8 +108,31 @@ export function AccountDeletionCard({
 }
 
 type GateState =
-  | Readonly<{ kind: "loading" | "unavailable" | "expired" | "cancelling" }>
-  | Readonly<{ kind: "ready"; request: DeletionRequest | null; failed?: boolean }>;
+  | Readonly<{ kind: "loading" | "unavailable" | "expired" | "none" }>
+  | Readonly<{ kind: "pending" | "cancelling" | "cancel_failed"; request: DeletionRequest }>;
+
+function PendingDeletion({
+  state,
+  onCancel,
+}: {
+  state: Extract<GateState, { request: DeletionRequest }>;
+  onCancel: (request: DeletionRequest) => void;
+}) {
+  return (
+    <>
+      <p>
+        <span className="account-deletion__deadline">{formatDeletionDeadline(state.request.cancel_deadline)}</span>
+        に、このアカウントと、園へ共有したものを含むデータを完全に削除します。それまでは取り消して、これまでどおり使えます。
+      </p>
+      {state.kind === "cancel_failed" ? (
+        <p className="form-message form-message--error" role="alert">取り消せませんでした。時間をおいて再度お試しください。</p>
+      ) : null}
+      <button type="button" disabled={state.kind === "cancelling"} onClick={() => onCancel(state.request)}>
+        {state.kind === "cancelling" ? "取り消しています…" : "削除を取り消す"}
+      </button>
+    </>
+  );
+}
 
 export function DeletionPendingGate({
   onCancelled,
@@ -134,7 +153,8 @@ export function DeletionPendingGate({
           onSignedOut();
           return;
         }
-        setState(result.kind === "ready" ? { kind: "ready", request: result.request } : { kind: "unavailable" });
+        if (result.kind !== "ready") setState({ kind: "unavailable" });
+        else setState(result.request === null ? { kind: "none" } : { kind: "pending", request: result.request });
       })
       .catch(() => {
         if (!signal.aborted) setState({ kind: "unavailable" });
@@ -142,7 +162,7 @@ export function DeletionPendingGate({
   });
 
   async function cancel(request: DeletionRequest) {
-    setState({ kind: "cancelling" });
+    setState({ kind: "cancelling", request });
     try {
       const result = await cancelAccountDeletion(request.id);
       if (result === "cancelled") {
@@ -153,9 +173,9 @@ export function DeletionPendingGate({
         onSignedOut();
         return;
       }
-      setState(result === "expired" ? { kind: "expired" } : { kind: "ready", request, failed: true });
+      setState(result === "expired" ? { kind: "expired" } : { kind: "cancel_failed", request });
     } catch {
-      setState({ kind: "ready", request, failed: true });
+      setState({ kind: "cancel_failed", request });
     }
   }
 
@@ -171,31 +191,8 @@ export function DeletionPendingGate({
         {state.kind === "expired" ? (
           <p className="form-message form-message--error" role="alert">取り消せる期限を過ぎました。このアカウントは削除されます。</p>
         ) : null}
-        {state.kind === "ready" && state.request === null ? (
-          <p>取り消せる削除の依頼はありません。</p>
-        ) : null}
-        {(state.kind === "ready" && state.request !== null) || state.kind === "cancelling" ? (
-          <>
-            {state.kind === "ready" && state.request !== null ? (
-              <p>
-                <span className="account-deletion__deadline">{formatDeletionDeadline(state.request.cancel_deadline)}</span>
-                に、このアカウントと、園へ共有したものを含むデータを完全に削除します。それまでは取り消して、これまでどおり使えます。
-              </p>
-            ) : null}
-            {state.kind === "ready" && state.failed ? (
-              <p className="form-message form-message--error" role="alert">取り消せませんでした。時間をおいて再度お試しください。</p>
-            ) : null}
-            <button
-              type="button"
-              disabled={state.kind === "cancelling"}
-              onClick={() => {
-                if (state.kind === "ready" && state.request !== null) void cancel(state.request);
-              }}
-            >
-              {state.kind === "cancelling" ? "取り消しています…" : "削除を取り消す"}
-            </button>
-          </>
-        ) : null}
+        {state.kind === "none" ? <p>取り消せる削除の依頼はありません。</p> : null}
+        {"request" in state ? <PendingDeletion state={state} onCancel={(request) => void cancel(request)} /> : null}
         {signOut}
       </section>
     </main>

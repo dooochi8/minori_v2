@@ -16,6 +16,7 @@ const listIdentifierMaxLength = 128;
 const listIdentifierFetchLength = listIdentifierMaxLength + 1;
 const displayNameFetchLength = displayNameMaxLength + 1;
 const statusFetchLength = 17;
+const OWNER_ACCOUNT_ACTIVE = "NOT EXISTS (SELECT 1 FROM user_account_states AS owner_account WHERE owner_account.user_id = owner.user_id AND owner_account.status <> 'active')";
 
 type DenialReason = Exclude<AuthorizationDecision, { allowed: true }>["reason"];
 type MutationReason =
@@ -307,7 +308,8 @@ async function readMembershipSnapshot(
                  AND owner.role = 'owner'
                  AND owner_state.organization_id = owner.organization_id
                  AND owner_state.user_id = owner.user_id
-                 AND owner_state.status = 'active') AS owner_count,
+                 AND owner_state.status = 'active'
+                 AND ${OWNER_ACCOUNT_ACTIVE}) AS owner_count,
               (SELECT COUNT(*) FROM member AS duplicate
                WHERE duplicate.organization_id = target.organization_id
                  AND duplicate.user_id = target.user_id) AS target_identity_count
@@ -593,6 +595,7 @@ export async function changeMembershipRole(
                  AND owner.role = 'owner' AND owner_state.status = 'active'
                  AND owner_state.organization_id = owner.organization_id
                  AND owner_state.user_id = owner.user_id
+                 AND ${OWNER_ACCOUNT_ACTIVE}
              ) > 1)`,
         )
         .bind(
@@ -741,6 +744,7 @@ export async function exitMembership(
                  AND owner.role = 'owner' AND owner_state.status = 'active'
                  AND owner_state.organization_id = owner.organization_id
                  AND owner_state.user_id = owner.user_id
+                 AND ${OWNER_ACCOUNT_ACTIVE}
              ) > 1)`,
         )
         .bind(
@@ -1142,6 +1146,8 @@ async function readVisibleMembers(
        LEFT JOIN user ON user.id = member.user_id
        WHERE member.organization_id = ?
          AND (? = 1 OR member.user_id = ?)
+         AND NOT EXISTS (SELECT 1 FROM user_account_states AS member_account
+           WHERE member_account.user_id = member.user_id AND member_account.status = 'deleted')
        ORDER BY member.created_at ASC, member.id ASC
        LIMIT ?`,
     )

@@ -85,11 +85,13 @@ export function SessionEntry({ state, refresh }: SessionControls) {
     );
   }
 
+  const refreshingSignOut = <SignOutButton onSignedOut={() => { refresh(); return true; }} />;
+
   if (state.kind === "consent_required") {
     return (
       <ConsentGate
         onRecorded={refresh}
-        signOut={<SignOutButton onSignedOut={() => { refresh(); return true; }} />}
+        signOut={refreshingSignOut}
       />
     );
   }
@@ -99,7 +101,7 @@ export function SessionEntry({ state, refresh }: SessionControls) {
       <DeletionPendingGate
         onCancelled={refresh}
         onSignedOut={refresh}
-        signOut={<SignOutButton onSignedOut={() => { refresh(); return true; }} />}
+        signOut={refreshingSignOut}
       />
     );
   }

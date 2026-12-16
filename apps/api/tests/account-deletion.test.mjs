@@ -4,7 +4,8 @@ import test from "node:test";
 import { ACCOUNT_DELETION_PENDING_CODE, CURRENT_CONSENT_VERSIONS as consents } from "@minori/contracts";
 
 import { createApp } from "../dist/index.js";
-import { purgeDueAccountDeletions } from "../dist/domain/account-deletion/purge.js";
+import { ACCOUNT_PURGE_COVERAGE, purgeDueAccountDeletions } from "../dist/domain/account-deletion/purge.js";
+import { exitMembership, listMembers } from "../dist/domain/tenancy/membership-service.js";
 import { createAccountDeletionRouter } from "../dist/transport/account-deletion/router.js";
 import { createTextDocumentsRouter } from "../dist/transport/content/router.js";
 import { readBoundedBody } from "../dist/transport/request-body.js";
@@ -88,6 +89,11 @@ test("削除依頼は全 Session を切り、再ログインは削除の確認�
   assert.equal((await call("/api/v1/organizations", { cookie: limited })).status, 401);
   assert.equal((await database.prepare("SELECT COUNT(*) AS count FROM session WHERE user_id = ?").bind(userId).first()).count, 1, "限定 Session は通常 API の拒否で消えない");
   assert.equal((await call("/api/v1/deletion-requests", { cookie: limited, key: "deletion-key-0000002", body: { scope: "account", resource_id: userId } })).status, 409);
+  const replayed = await call("/api/v1/deletion-requests", { cookie: limited, key: "deletion-key-0000001", body: { scope: "account", resource_id: userId } });
+  assert.equal(replayed.status, 202, "応答を失って送り直しても、同じ key なら受け付けた依頼を返す");
+  assert.deepEqual(await replayed.json(), job);
+  assert.equal(replayed.headers.get("set-cookie"), null, "送り直しでは取消用のログインを切らない");
+  assert.equal((await database.prepare("SELECT COUNT(*) AS count FROM session WHERE user_id = ?").bind(userId).first()).count, 1);
 
   const listed = await call("/api/v1/deletion-requests", { cookie: limited });
   assert.equal(listed.status, 200);
@@ -150,7 +156,10 @@ async function gardenFixture(t) {
     .bind(objectKey, NOW + 60_000, NOW + 365 * DAY_MS, "a".repeat(64), NOW, NOW).run();
 
   let clock = NOW;
-  const sessions = (userId) => async () => ({ sessionId: `session-${userId}`, userId, sessionCreatedAtMs: clock, access: "active" });
+  const sessions = (userId) => async () => {
+    const row = await database.prepare("SELECT created_at FROM session WHERE id = ?").bind(`session-${userId}`).first();
+    return row === null ? null : { sessionId: `session-${userId}`, userId, sessionCreatedAtMs: row.created_at, access: "active" };
+  };
   const deletion = (userId) => createAccountDeletionRouter({
     getAccountSession: sessions(userId),
     isTrustedOrigin: () => true,
@@ -159,6 +168,7 @@ async function gardenFixture(t) {
   });
   const deleteAs = (userId, key, path = "/deletion-requests", body = { scope: "account", resource_id: userId }) =>
     deletion(userId).request(request(path, { body, key }), undefined, { DB: database });
+  const listAs = (userId) => deletion(userId).request(request("/deletion-requests"), undefined, { DB: database });
   const content = (userId) => createTextDocumentsRouter({
     getVerifiedSession: async () => ({ sessionId: `session-${userId}`, userId }),
     isTrustedOrigin: () => true,
@@ -173,7 +183,13 @@ async function gardenFixture(t) {
   const reissueSession = (userId) => database
     .prepare("INSERT OR REPLACE INTO session (id, expires_at, token, created_at, updated_at, user_id) VALUES (?, ?, ?, ?, ?, ?)")
     .bind(`session-${userId}`, clock + DAY_MS, `token-${userId}`, clock, clock, userId).run();
-  return { database, bucket, objectKey, deleteAs, readAs, reissueSession, setClock: (value) => { clock = value; } };
+  const addOwner = async (userId) => {
+    await database.prepare("INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES (?, ?, ?, 1, ?, ?)").bind(userId, userId, `${userId}@example.test`, NOW, NOW).run();
+    await database.prepare("INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES (?, 'garden-a', ?, 'owner', ?)").bind(`member-${userId}`, userId, NOW).run();
+    await database.prepare("INSERT INTO membership_states (member_id, organization_id, user_id, status, version, created_at_ms, updated_at_ms) VALUES (?, 'garden-a', ?, 'active', 1, ?, ?)").bind(`member-${userId}`, userId, NOW, NOW).run();
+    await database.prepare("INSERT INTO session (id, expires_at, token, created_at, updated_at, user_id) VALUES (?, ?, ?, ?, ?, ?)").bind(`session-${userId}`, NOW + DAY_MS, `token-${userId}`, NOW, NOW, userId).run();
+  };
+  return { database, bucket, objectKey, deleteAs, listAs, readAs, reissueSession, addOwner, setClock: (value) => { clock = value; } };
 }
 
 test("最後の owner は 403 で、アカウントも園も残る（D-8-2）", async (t) => {
@@ -194,9 +210,11 @@ test("依頼の直後から共有物は管理者にも返らず、30日以内の
   const first = await deleteAs("author", "deletion-key-author-01");
   assert.equal(first.status, 202);
   const job = await first.json();
+  assert.equal((await deleteAs("author", "deletion-key-author-01")).status, 401, "依頼で Session は切れている");
+  await reissueSession("author");
   const replay = await deleteAs("author", "deletion-key-author-01");
   assert.equal(replay.status, 202);
-  assert.deepEqual(await replay.json(), job, "同じ Idempotency-Key は同じ依頼を返す");
+  assert.deepEqual(await replay.json(), job, "ログインし直して同じ Idempotency-Key で送ると同じ依頼を返す");
   assert.equal((await database.prepare("SELECT COUNT(*) AS count FROM deletion_jobs WHERE user_id = 'author'").first()).count, 1);
 
   assert.equal((await readAs("manager", "/shared-artifacts/share-author")).status, 404);
@@ -218,6 +236,7 @@ test("依頼の直後から共有物は管理者にも返らず、30日以内の
   assert.equal(second.status, 202);
   const secondJob = await second.json();
   setClock(NOW + 59 * DAY_MS + 1);
+  await reissueSession("author");
   const late = await deleteAs("author", "cancel-key-author-0002", `/deletion-requests/${secondJob.id}/cancel`, {});
   assert.equal(late.status, 409);
   assert.equal((await late.json()).code, "DELETION_CANCEL_EXPIRED");
@@ -230,10 +249,14 @@ test("期限後の消去で D1 の行と R2 のオブジェクトが消え、tom
   assert.equal(accepted.status, 202);
   const job = await accepted.json();
 
-  assert.deepEqual(await purgeDueAccountDeletions(database, bucket, NOW + 30 * DAY_MS - 1), { due: 0, purged: 0, failed: 0 });
+  for (const [id, email, inviter] of [["invite-to-author", "author@example.test", "manager"], ["invite-by-author", "someone@example.test", "author"], ["invite-other", "other@example.test", "manager"]]) {
+    await database.prepare(`INSERT INTO tenant_invitations (id, organization_id, recipient_email, role, status, token_hash, token_version, expires_at_ms, created_at_ms, updated_at_ms, inviter_id)
+      VALUES (?, 'garden-a', ?, 'member', 'pending', ?, 1, ?, ?, ?, ?)`).bind(id, email, Buffer.from(id).toString("hex").padEnd(64, "0").slice(0, 64), NOW + DAY_MS, NOW, NOW, inviter).run();
+  }
+  assert.deepEqual(await purgeDueAccountDeletions(database, bucket, NOW + 30 * DAY_MS - 1), { due: 0, purged: 0, failures: [] });
   assert.notEqual(await bucket.head(objectKey), null);
 
-  assert.deepEqual(await purgeDueAccountDeletions(database, bucket, NOW + 30 * DAY_MS), { due: 1, purged: 1, failed: 0 });
+  assert.deepEqual(await purgeDueAccountDeletions(database, bucket, NOW + 30 * DAY_MS), { due: 1, purged: 1, failures: [] });
   assert.equal(await bucket.head(objectKey), null);
   for (const [table, column] of [
     ["user", "id"], ["user_account_states", "user_id"], ["member", "user_id"], ["session", "user_id"],
@@ -263,13 +286,106 @@ test("期限後の消去で D1 の行と R2 のオブジェクトが消え、tom
   );
   assert.equal((await database.prepare("SELECT status FROM deletion_jobs WHERE id = ?").bind(job.id).first()).status, "purged");
   assert.equal((await database.prepare("SELECT COUNT(*) AS count FROM user WHERE id = 'manager'").first()).count, 1, "ほかの人は消えない");
-  assert.deepEqual(await purgeDueAccountDeletions(database, bucket, NOW + 31 * DAY_MS), { due: 0, purged: 0, failed: 0 });
+  assert.deepEqual((await database.prepare("SELECT id FROM tenant_invitations ORDER BY id").all()).results.map((row) => row.id), ["invite-other"], "本人が送った招待と本人宛ての招待は消え、ほかの招待は残る");
+  assert.deepEqual(await purgeDueAccountDeletions(database, bucket, NOW + 31 * DAY_MS), { due: 0, purged: 0, failures: [] });
 });
 
 test("R2 に届かないときは D1 を消さずに次の実行へ残す", async (t) => {
   const { database, deleteAs } = await gardenFixture(t);
   assert.equal((await deleteAs("author", "deletion-key-nobucket1")).status, 202);
-  assert.deepEqual(await purgeDueAccountDeletions(database, undefined, NOW + 30 * DAY_MS), { due: 1, purged: 0, failed: 1 });
+  assert.deepEqual(await purgeDueAccountDeletions(database, undefined, NOW + 30 * DAY_MS), { due: 1, purged: 0, failures: [{ jobId: (await database.prepare("SELECT id FROM deletion_jobs WHERE user_id = 'author'").first()).id, error: new Error("ACCOUNT_PURGE_BUCKET_UNAVAILABLE") }] });
   assert.equal((await database.prepare("SELECT COUNT(*) AS count FROM user WHERE id = 'author'").first()).count, 1);
   assert.equal((await database.prepare("SELECT status FROM deletion_jobs WHERE user_id = 'author'").first()).status, "pending");
+});
+
+test("再認証はログインから5分ちょうどまで受け付け、それを過ぎると 403", async (t) => {
+  const { database, deleteAs, setClock } = await gardenFixture(t);
+  setClock(NOW + 5 * 60_000 + 1);
+  const stale = await deleteAs("author", "deletion-key-stale-001");
+  assert.equal(stale.status, 403);
+  assert.equal((await stale.json()).code, "REAUTHENTICATION_REQUIRED");
+  assert.equal((await database.prepare("SELECT COUNT(*) AS count FROM deletion_jobs").first()).count, 0);
+  setClock(NOW + 5 * 60_000);
+  assert.equal((await deleteAs("author", "deletion-key-edge-0001")).status, 202);
+});
+
+test("一覧は取消期限の直前まで依頼を返し、期限ちょうどからは返さない", async (t) => {
+  const { deleteAs, listAs, reissueSession, setClock } = await gardenFixture(t);
+  const job = await (await deleteAs("author", "deletion-key-list-0001")).json();
+  await reissueSession("author");
+  setClock(NOW + 30 * DAY_MS - 1);
+  assert.deepEqual((await (await listAs("author")).json()).items.map((item) => item.id), [job.id]);
+  setClock(NOW + 30 * DAY_MS);
+  assert.deepEqual((await (await listAs("author")).json()).items, []);
+});
+
+test("削除の手続き中の園長は園長として数えず、もう一人の園長は削除も退園もできない", async (t) => {
+  const { database, deleteAs, addOwner } = await gardenFixture(t);
+  await addOwner("owner2");
+  const accepted = await deleteAs("manager", "deletion-key-manager-1");
+  assert.equal(accepted.status, 202, "ほかに有効な園長がいれば受け付ける");
+  const job = await accepted.json();
+
+  const second = await deleteAs("owner2", "deletion-key-owner2-01");
+  assert.equal(second.status, 403);
+  assert.equal((await second.json()).code, "LAST_OWNER_DELETION_FORBIDDEN");
+  const exit = await exitMembership(database, {
+    sessionId: "session-owner2",
+    actorUserId: "owner2",
+    organizationId: "garden-a",
+    targetMembershipId: "member-owner2",
+    operationId: "exit-owner2-0001",
+    nowEpochMs: NOW,
+  });
+  assert.equal(exit.ok, false, "手続き中の園長しか残らない退園は断る");
+  assert.equal((await database.prepare("SELECT COUNT(*) AS count FROM member WHERE id = 'member-owner2'").first()).count, 1);
+
+  const listed = await listMembers(database, { sessionId: "session-owner2", actorUserId: "owner2", organizationId: "garden-a", nowEpochMs: NOW });
+  assert.equal(listed.ok, true);
+  assert.deepEqual(listed.members.map((member) => member.user_id).sort(), ["author", "owner2"], "手続き中の人はメンバー一覧に出ない");
+
+  await database.prepare("DELETE FROM member WHERE id = 'member-owner2'").run();
+  const summary = await purgeDueAccountDeletions(database, undefined, NOW + 30 * DAY_MS);
+  assert.deepEqual(summary.failures.map((failure) => [failure.jobId, failure.error.message]), [[job.id, "ACCOUNT_PURGE_LAST_OWNER"]]);
+  assert.equal((await database.prepare("SELECT COUNT(*) AS count FROM member WHERE id = 'member-manager'").first()).count, 1, "園長のいない園を作らない");
+  assert.equal((await database.prepare("SELECT last_purge_attempt_at_ms FROM deletion_jobs WHERE id = ?").bind(job.id).first()).last_purge_attempt_at_ms, NOW + 30 * DAY_MS);
+});
+
+test("消去に失敗した依頼は後ろへ回り、ほかの依頼の消去を止めない", async (t) => {
+  const { database, deleteAs, addOwner } = await gardenFixture(t);
+  await addOwner("owner2");
+  const blocked = await (await deleteAs("manager", "deletion-key-blocked-1")).json();
+  await database.prepare("DELETE FROM member WHERE id = 'member-owner2'").run();
+  await database.prepare("UPDATE deletion_jobs SET last_purge_attempt_at_ms = ? WHERE id = ?").bind(NOW + 30 * DAY_MS, blocked.id).run();
+  await database.prepare("DELETE FROM private_files WHERE owner_user_id = 'author'").run();
+  const author = await (await deleteAs("author", "deletion-key-later-001")).json();
+  await database.prepare("UPDATE deletion_jobs SET purge_at_ms = ? WHERE id = ?").bind(NOW + 30 * DAY_MS + 1, author.id).run();
+  const summary = await purgeDueAccountDeletions(database, undefined, NOW + 31 * DAY_MS);
+  assert.equal(summary.purged, 1);
+  assert.equal((await database.prepare("SELECT status FROM deletion_jobs WHERE id = ?").bind(author.id).first()).status, "purged");
+});
+
+test("消去の扱いは、利用者を指す全ての列を分類し、cascade と分類した列は本当に cascade で消える", async (t) => {
+  const { database } = await createMigratedLocalStorage(t, "account-deletion-coverage");
+  const tables = (await database.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT GLOB 'sqlite_*' AND name NOT GLOB '_cf_*' AND name NOT GLOB 'd1_*' AND name NOT GLOB '__drizzle*'").all()).results.map((row) => row.name);
+  const found = new Set();
+  const cascades = new Map();
+  for (const table of tables) {
+    const keys = (await database.prepare("SELECT \"from\" AS column_name, \"table\" AS parent, on_delete FROM pragma_foreign_key_list(?)").bind(table).all()).results;
+    for (const key of keys) {
+      if (key.on_delete === "CASCADE") cascades.set(`${table}.${key.column_name}`, key.parent);
+      if (key.parent === "user") found.add(`${table}.${key.column_name}`);
+    }
+    for (const column of (await database.prepare("SELECT name FROM pragma_table_info(?)").bind(table).all()).results) {
+      if (["user_id", "inviter_id", "saved_by", "recipient_email"].includes(column.name) || column.name.endsWith("_user_id")) found.add(`${table}.${column.name}`);
+    }
+  }
+  assert.deepEqual([...found].sort(), Object.keys(ACCOUNT_PURGE_COVERAGE).sort(), "新しい列は ACCOUNT_PURGE_COVERAGE で扱いを決める");
+  for (const [column, treatment] of Object.entries(ACCOUNT_PURGE_COVERAGE)) {
+    if (treatment === "cascade_from_user") assert.equal(cascades.get(column), "user", column);
+    if (treatment === "cascade_from_parent") {
+      const table = column.split(".")[0];
+      assert.ok([...cascades].some(([key, parent]) => key.startsWith(`${table}.`) && parent !== "user"), column);
+    }
+  }
 });

@@ -8,7 +8,7 @@ async function openDeletionCard(page) {
   const card = page.getByRole("region", { name: "アカウントの削除" });
   await card.waitFor();
   await card.getByRole("button", { name: "アカウントを削除する", exact: true }).click();
-  await card.getByRole("checkbox", { name: "30日後に、園へ共有したものを含めて完全に消えることを理解しました" }).check();
+  await card.getByRole("checkbox", { name: /日後に、園へ共有したものを含めて完全に消えることを理解しました$/u }).check();
   await card.getByRole("button", { name: "削除を依頼してログアウト", exact: true }).and(page.locator(":enabled")).waitFor();
   return card;
 }

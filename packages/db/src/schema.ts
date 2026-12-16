@@ -1376,10 +1376,12 @@ export const deletionJobs = sqliteTable("deletion_jobs", {
   purgeAtMs: integer("purge_at_ms").notNull(),
   cancelledAtMs: integer("cancelled_at_ms"),
   purgedAtMs: integer("purged_at_ms"),
+  lastPurgeAttemptAtMs: integer("last_purge_attempt_at_ms"),
 }, (table) => [
   uniqueIndex("deletion_jobs_idempotency_unique").on(table.userId, table.idempotencyKey),
   uniqueIndex("deletion_jobs_pending_account_unique").on(table.userId).where(sql`${table.scope} = 'account' AND ${table.status} = 'pending'`),
   index("deletion_jobs_due_idx").on(table.status, table.purgeAtMs),
+  check("deletion_jobs_last_purge_attempt", sql`${table.lastPurgeAttemptAtMs} IS NULL OR (typeof(${table.lastPurgeAttemptAtMs}) = 'integer' AND ${table.lastPurgeAttemptAtMs} >= ${table.purgeAtMs})`),
   check("deletion_jobs_identifiers", sql`length(trim(${table.id})) > 0 AND length(trim(${table.userId})) > 0 AND length(${table.idempotencyKey}) BETWEEN 16 AND 128`),
   check("deletion_jobs_scope", sql`${table.scope} IN ('account')`),
   check("deletion_jobs_status", sql`${table.status} IN ('pending', 'cancelled', 'purged')`),

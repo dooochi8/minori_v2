@@ -89,24 +89,32 @@ const ACCOUNT_ACCESS_SELECT = `SELECT state.status AS status,
       WHERE deletion.user_id = state.user_id AND deletion.status = 'pending' AND deletion.purge_at_ms > ?) AS deletion_pending
   FROM user_account_states AS state`;
 
-function accountAccessOf(row: { status: string; deletion_pending: number } | null): AccountAccess {
+interface AccountAccessRow {
+  readonly status: string;
+  readonly deletion_pending: number;
+}
+
+function accountAccessOf(row: AccountAccessRow | null): AccountAccess {
   if (row?.status === "active") return "active";
   return row?.status === "deleted" && row.deletion_pending === 1 ? "deletion_pending" : "unavailable";
 }
 
-export async function readAccountAccess(database: D1Database, userId: string): Promise<AccountAccess> {
-  const row = await database
+async function readAccountAccessRow(database: D1Database, userId: string): Promise<AccountAccessRow | null> {
+  return database
     .prepare(`${ACCOUNT_ACCESS_SELECT} WHERE state.user_id = ?`)
     .bind(systemClock.epochMs(), userId)
-    .first<{ status: string; deletion_pending: number }>();
-  return accountAccessOf(row);
+    .first<AccountAccessRow>();
+}
+
+export async function readAccountAccess(database: D1Database, userId: string): Promise<AccountAccess> {
+  return accountAccessOf(await readAccountAccessRow(database, userId));
 }
 
 export async function readAccountAccessByEmail(database: D1Database, email: string): Promise<AccountAccess> {
   const row = await database
     .prepare(`${ACCOUNT_ACCESS_SELECT} JOIN user ON user.id = state.user_id WHERE user.email = ?`)
     .bind(systemClock.epochMs(), email)
-    .first<{ status: string; deletion_pending: number }>();
+    .first<AccountAccessRow>();
   return accountAccessOf(row);
 }
 
@@ -195,19 +203,13 @@ export function createVerifiedSessionResolver(
   async function resolve(request: Request, bindings: CloudflareBindings): Promise<VerifiedSession | null> {
     const authenticated = await readAuthenticatedUpstream(createAuth(bindings), request);
     if (!authenticated) return null;
-    const account = await bindings.DB
-      .prepare("SELECT status FROM user_account_states WHERE user_id = ?")
-      .bind(authenticated.session.userId)
-      .first<{ status: string }>();
+    const account = await readAccountAccessRow(bindings.DB, authenticated.session.userId);
     if (account === null || !["active", "suspended", "deleted"].includes(account.status)) {
       throw new Error("ACCOUNT_STATE_UNAVAILABLE");
     }
-    if (account.status !== "active") {
-      if ((await readAccountAccess(bindings.DB, authenticated.session.userId)) !== "deletion_pending") {
-        await deleteUserSessions(bindings.DB, authenticated.session.userId);
-      }
-      return null;
-    }
+    const access = accountAccessOf(account);
+    if (access === "unavailable") await deleteUserSessions(bindings.DB, authenticated.session.userId);
+    if (access !== "active") return null;
     if (!isWithinSessionDeadlines(authenticated.session)) {
       await deleteSession(bindings.DB, authenticated.session.id, authenticated.session.userId);
       return null;

@@ -1,4 +1,11 @@
-import { ROLE_LABELS, validateDeletionInput, type DeletionRequestList } from "@minori/contracts";
+import {
+  DELETION_CANCEL_EXPIRED_CODE,
+  LAST_OWNER_DELETION_FORBIDDEN_CODE,
+  LAST_OWNER_DELETION_MESSAGE,
+  REAUTHENTICATION_REQUIRED_CODE,
+  validateDeletionInput,
+  type DeletionRequestList,
+} from "@minori/contracts";
 import { Hono, type Context } from "hono";
 
 import {
@@ -6,6 +13,7 @@ import {
   listPendingAccountDeletions,
   requestAccountDeletion,
 } from "../../domain/account-deletion/requests.js";
+import { NO_STORE_HEADERS } from "../../auth-http.js";
 import type { AccountSessionResolver } from "../../session-state.js";
 import { hasIdempotencyKeyShape, readBoundedJson } from "../request-body.js";
 import { systemClock } from "../../platform/clock.js";
@@ -23,7 +31,6 @@ export interface AccountDeletionRouterOptions {
 }
 
 const MAX_DELETION_BODY_BYTES = 1_024;
-const NO_STORE = { "cache-control": "no-store", pragma: "no-cache" } as const;
 
 const ERRORS = {
   INVALID_REQUEST: [400, "入力内容を確認してください。"],
@@ -31,11 +38,11 @@ const ERRORS = {
   VERIFIED_SESSION_REQUIRED: [401, "メール確認済みのログインが必要です。"],
   UNTRUSTED_ORIGIN: [403, "この送信元からは操作できません。"],
   DELETION_FORBIDDEN: [403, "自分のアカウントだけを削除できます。"],
-  REAUTHENTICATION_REQUIRED: [403, "安全のため、もう一度ログインしてから削除してください。"],
-  LAST_OWNER_DELETION_FORBIDDEN: [403, `ほかに${ROLE_LABELS.owner}がいない園があるため削除できません。先にほかの人を${ROLE_LABELS.owner}にしてください。`],
+  [REAUTHENTICATION_REQUIRED_CODE]: [403, "安全のため、もう一度ログインしてから削除してください。"],
+  [LAST_OWNER_DELETION_FORBIDDEN_CODE]: [403, LAST_OWNER_DELETION_MESSAGE],
   DELETION_NOT_FOUND: [404, "削除の依頼が見つかりません。"],
   DELETION_ALREADY_REQUESTED: [409, "すでに削除の手続き中です。"],
-  DELETION_CANCEL_EXPIRED: [409, "取り消せる期限を過ぎています。"],
+  [DELETION_CANCEL_EXPIRED_CODE]: [409, "取り消せる期限を過ぎています。"],
   DELETION_UNAVAILABLE: [503, "削除の手続きを現在受け付けられません。"],
 } as const satisfies Record<string, readonly [400 | 401 | 403 | 404 | 409 | 503, string]>;
 
@@ -43,7 +50,7 @@ type DeletionErrorCode = keyof typeof ERRORS;
 
 function errorResponse(context: Context<AppEnvironment>, code: DeletionErrorCode): Response {
   const [status, message] = ERRORS[code];
-  return context.json({ code, message }, status, NO_STORE);
+  return context.json({ code, message }, status, NO_STORE_HEADERS);
 }
 
 export function createAccountDeletionRouter(options: AccountDeletionRouterOptions) {
@@ -55,7 +62,7 @@ export function createAccountDeletionRouter(options: AccountDeletionRouterOption
       const session = await options.getAccountSession(context.req.raw, context.env);
       if (session === null) return errorResponse(context, "VERIFIED_SESSION_REQUIRED");
       const items = await listPendingAccountDeletions(context.env.DB, session.userId, now());
-      return context.json({ items } satisfies DeletionRequestList, 200, NO_STORE);
+      return context.json({ items } satisfies DeletionRequestList, 200, NO_STORE_HEADERS);
     } catch {
       return errorResponse(context, "DELETION_UNAVAILABLE");
     }
@@ -69,7 +76,6 @@ export function createAccountDeletionRouter(options: AccountDeletionRouterOption
       if (!hasIdempotencyKeyShape(idempotencyKey)) return errorResponse(context, "INVALID_REQUEST");
       const session = await options.getAccountSession(request, context.env);
       if (session === null) return errorResponse(context, "VERIFIED_SESSION_REQUIRED");
-      if (session.access === "deletion_pending") return errorResponse(context, "DELETION_ALREADY_REQUESTED");
       let input: unknown;
       try {
         input = await readBoundedJson(request, MAX_DELETION_BODY_BYTES);
@@ -92,13 +98,15 @@ export function createAccountDeletionRouter(options: AccountDeletionRouterOption
         case "accepted": {
           const headers = await options.endUserSessions(request, context.env);
           headers.set("content-type", "application/json");
-          for (const [name, value] of Object.entries(NO_STORE)) headers.set(name, value);
+          for (const [name, value] of Object.entries(NO_STORE_HEADERS)) headers.set(name, value);
           return new Response(JSON.stringify(outcome.job), { status: 202, headers });
         }
+        case "replayed":
+          return context.json(outcome.job, 202, NO_STORE_HEADERS);
         case "reauthentication_required":
-          return errorResponse(context, "REAUTHENTICATION_REQUIRED");
+          return errorResponse(context, REAUTHENTICATION_REQUIRED_CODE);
         case "last_owner":
-          return errorResponse(context, "LAST_OWNER_DELETION_FORBIDDEN");
+          return errorResponse(context, LAST_OWNER_DELETION_FORBIDDEN_CODE);
         case "already_requested":
           return errorResponse(context, "DELETION_ALREADY_REQUESTED");
         case "account_unavailable":
@@ -123,11 +131,11 @@ export function createAccountDeletionRouter(options: AccountDeletionRouterOption
       });
       switch (outcome.kind) {
         case "cancelled":
-          return context.json(outcome.job, 200, NO_STORE);
+          return context.json(outcome.job, 200, NO_STORE_HEADERS);
         case "not_found":
           return errorResponse(context, "DELETION_NOT_FOUND");
         case "expired":
-          return errorResponse(context, "DELETION_CANCEL_EXPIRED");
+          return errorResponse(context, DELETION_CANCEL_EXPIRED_CODE);
       }
     } catch {
       return errorResponse(context, "DELETION_UNAVAILABLE");

@@ -5,11 +5,11 @@ import {
   currentTermsPrivacyConsents,
   isConsentListResponse,
   isConsentRecord,
-  isPublicApiError,
   QUALITY_IMPROVEMENT_CONSENT_VERSION,
   type ConsentDocument,
   type ConsentRecord,
 } from "@minori/contracts";
+import { jsonMutationInit, readRejectionCode } from "../api-mutation.js";
 import { readBoundedJson } from "../bounded-json.js";
 
 export type ConsentRequest = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
@@ -52,19 +52,8 @@ const CONSENT_RECORD_RESPONSE_LIMITS = {
   missingBodyError: "CONSENT_RECORD_RESPONSE_MISSING",
 };
 
-export function jsonMutationInit(body: unknown): RequestInit {
-  return {
-    method: "POST",
-    credentials: "same-origin",
-    cache: "no-store",
-    headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
-    body: JSON.stringify(body),
-  };
-}
-
-async function rejectionCode(response: Response): Promise<string | null> {
-  const body: unknown = await readBoundedJson(response, CONSENT_RECORD_RESPONSE_LIMITS).catch(() => null);
-  return isPublicApiError(body) ? body.code : null;
+function rejectionCode(response: Response): Promise<string | null> {
+  return readRejectionCode(response, CONSENT_RECORD_RESPONSE_LIMITS);
 }
 
 async function isStaleVersionRejection(response: Response): Promise<boolean> {

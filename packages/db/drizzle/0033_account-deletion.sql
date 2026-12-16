@@ -8,6 +8,8 @@ CREATE TABLE `deletion_jobs` (
 	`purge_at_ms` integer NOT NULL,
 	`cancelled_at_ms` integer,
 	`purged_at_ms` integer,
+	`last_purge_attempt_at_ms` integer,
+	CONSTRAINT "deletion_jobs_last_purge_attempt" CHECK("deletion_jobs"."last_purge_attempt_at_ms" IS NULL OR (typeof("deletion_jobs"."last_purge_attempt_at_ms") = 'integer' AND "deletion_jobs"."last_purge_attempt_at_ms" >= "deletion_jobs"."purge_at_ms")),
 	CONSTRAINT "deletion_jobs_identifiers" CHECK(length(trim("deletion_jobs"."id")) > 0 AND length(trim("deletion_jobs"."user_id")) > 0 AND length("deletion_jobs"."idempotency_key") BETWEEN 16 AND 128),
 	CONSTRAINT "deletion_jobs_scope" CHECK("deletion_jobs"."scope" IN ('account')),
 	CONSTRAINT "deletion_jobs_status" CHECK("deletion_jobs"."status" IN ('pending', 'cancelled', 'purged')),

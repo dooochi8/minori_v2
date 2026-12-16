@@ -67,7 +67,6 @@ import {
 } from "./auth-http.js";
 import { createRetentionRouter } from "./transport/retention/router.js";
 import { runScheduledRetention } from "./transport/retention/scheduled.js";
-import { runScheduledAccountPurge } from "./transport/account-deletion/scheduled.js";
 import { createTenancyRouter } from "./transport/tenancy/router.js";
 import { createMembershipRouter } from "./transport/tenancy/membership-router.js";
 import { createManagementReadRouter } from "./transport/tenancy/management-router.js";
@@ -855,7 +854,6 @@ export default {
   fetch: (request, env, context) => workerApp(env).fetch(request, env, context),
   scheduled(controller, env, context) {
     context.waitUntil(runScheduledRetention(env, controller.scheduledTime));
-    context.waitUntil(runScheduledAccountPurge(env, controller.scheduledTime));
     const ai = readConfiguredAiWorkerRuntime(env);
     if (ai !== undefined) context.waitUntil(logDispatch(ai.dispatch(env, WORKER_AI_DISPATCH_BATCHES.scheduled)));
   },
