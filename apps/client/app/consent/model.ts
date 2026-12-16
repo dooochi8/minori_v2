@@ -2,10 +2,11 @@ import {
   CONSENT_DOCUMENT_KINDS,
   CONSENT_DOCUMENTS,
   CURRENT_CONSENT_VERSIONS,
+  currentExternalAiConsent,
   currentTermsPrivacyConsents,
   EXTERNAL_AI_CONSENT_SCOPE,
   EXTERNAL_AI_CONSENT_VERSION,
-  isConsentListResponse,
+  parseConsentListResponse,
   isConsentRecord,
   QUALITY_IMPROVEMENT_CONSENT_VERSION,
   type ConsentDocument,
@@ -29,9 +30,7 @@ export type QualityImprovementConsentResult =
   | Readonly<{ kind: "recorded"; consentId: string }>
   | Readonly<{ kind: "signed_out" | "terms_required" | "not_found" | "not_providable" | "stale" | "failed" }>;
 
-export type ExternalAiConsentResult =
-  | Readonly<{ kind: "recorded"; record: ConsentRecord }>
-  | Readonly<{ kind: "signed_out" | "terms_required" | "stale" | "failed" }>;
+export type ExternalAiConsentResult = "recorded" | "signed_out" | "terms_required" | "stale" | "failed";
 
 export interface CurrentConsentRow {
   readonly document: ConsentDocument;
@@ -79,7 +78,8 @@ export async function fetchConsents(
   if (response.status === 401) return { kind: "signed_out" };
   if (!response.ok) return { kind: "unavailable" };
   const body = await readBoundedJson(response, CONSENT_LIST_RESPONSE_LIMITS);
-  return isConsentListResponse(body) ? { kind: "ready", consents: body.consents } : { kind: "unavailable" };
+  const parsed = parseConsentListResponse(body);
+  return parsed === null ? { kind: "unavailable" } : { kind: "ready", consents: parsed.consents };
 }
 
 export async function agreeToCurrentDocuments(
@@ -147,14 +147,12 @@ export async function recordExternalAiConsent(
     resource_scope: EXTERNAL_AI_CONSENT_SCOPE,
     consent_version: EXTERNAL_AI_CONSENT_VERSION,
   }));
-  if (response.status === 401) return { kind: "signed_out" };
-  if (response.status === 403) return { kind: (await rejectionCode(response)) === "CONSENT_REQUIRED" ? "terms_required" : "failed" };
-  if (await isStaleVersionRejection(response)) return { kind: "stale" };
-  if (response.status !== 201) return { kind: "failed" };
+  if (response.status === 401) return "signed_out";
+  if (response.status === 403) return (await rejectionCode(response)) === "CONSENT_REQUIRED" ? "terms_required" : "failed";
+  if (await isStaleVersionRejection(response)) return "stale";
+  if (response.status !== 201) return "failed";
   const record = await readBoundedJson(response, CONSENT_RECORD_RESPONSE_LIMITS);
-  return isConsentRecord(record) && record.purpose === "external_ai" && record.withdrawn_at === null
-    ? { kind: "recorded", record }
-    : { kind: "failed" };
+  return isConsentRecord(record) && currentExternalAiConsent([record]) !== null ? "recorded" : "failed";
 }
 
 export function activeQualityImprovementConsent(consents: readonly ConsentRecord[], runId: string): ConsentRecord | null {

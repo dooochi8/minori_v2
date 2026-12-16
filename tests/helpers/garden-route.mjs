@@ -19,18 +19,25 @@ function json(body) {
   return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
 }
 
-function signedInFetch(organizations) {
+export function externalAiConsentRecord(userId, overrides = {}) {
+  return {
+    id: "external-ai-consent", purpose: "external_ai", actor_user_id: userId, resource_scope: EXTERNAL_AI_CONSENT_SCOPE,
+    consent_version: EXTERNAL_AI_CONSENT_VERSION, recorded_at: "2026-12-16T00:00:00.000Z", withdrawn_at: null, ...overrides,
+  };
+}
+
+function grantedConsents(user) {
+  return async () => json({ consents: [externalAiConsentRecord(user.id)] });
+}
+
+function signedInFetch(organizations, consents) {
   const user = { id: organizations.userId, name: "みのり先生", email: "minori@example.com" };
-  return async (input) => {
+  const answerConsents = consents ?? grantedConsents(user);
+  return async (input, init) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     if (url.includes("/api/auth/get-session")) return json({ status: "authenticated", user });
     if (url.includes("/api/v1/organizations")) return json(organizations);
-    if (url.includes("/api/v1/consents")) {
-      return json({ consents: [{
-        id: "external-ai-consent", purpose: "external_ai", actor_user_id: user.id, resource_scope: EXTERNAL_AI_CONSENT_SCOPE,
-        consent_version: EXTERNAL_AI_CONSENT_VERSION, recorded_at: "2026-12-16T00:00:00.000Z", withdrawn_at: null,
-      }] });
-    }
+    if (url.includes("/api/v1/consents")) return answerConsents(url, init);
     return new Response("missing", { status: 404 });
   };
 }
@@ -49,7 +56,7 @@ function shownGardenId(container) {
   return matches.length === 1 ? matches[0].getAttribute("value") : null;
 }
 
-async function waitUntil(condition) {
+export async function waitUntil(condition) {
   for (let attempt = 0; attempt < SETTLE_ATTEMPTS; attempt += 1) {
     if (condition()) return true;
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 5)); });
@@ -57,9 +64,9 @@ async function waitUntil(condition) {
   return condition();
 }
 
-export async function renderSignedInRoute(Screen, url, organizations, isReady) {
+export async function renderSignedInRoute(Screen, url, organizations, isReady, { consents } = {}) {
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = signedInFetch(organizations);
+  globalThis.fetch = signedInFetch(organizations, consents);
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);

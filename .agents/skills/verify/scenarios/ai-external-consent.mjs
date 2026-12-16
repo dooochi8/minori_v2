@@ -58,9 +58,9 @@ export default async function aiExternalConsent({ page, step, login, signedInHom
   const withdrawn = page.waitForResponse((response) => /\/api\/v1\/consents\/[^/]+\/withdraw$/u.test(response.url()));
   await settings.getByRole("button", { name: "許可を取り消す", exact: true }).click();
   expect((await withdrawn).status() === 200, "取り消しが 200 を返すはず");
-  await settings.getByText("許可していません", { exact: true }).waitFor();
+  await settings.getByText("許可を取り消しました", { exact: true }).waitFor();
   expect(new URL(page.url()).pathname === "/settings", "取り消してもログアウトしないはず");
-  await step("settings › ボタン「許可を取り消す」→ 許可していない状態になり、ログインは続く", { screen: "settings" });
+  await step("settings › ボタン「許可を取り消す」→ 取り消したことを示し、ログインは続く", { screen: "settings" });
 
   await page.goto("/ai/mail");
   await consentPanel.waitFor();

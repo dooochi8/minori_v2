@@ -399,7 +399,7 @@ paths:
     post:
       operationId: createFormRun
       summary: フォーム実行を永続受理
-      description: Feature別の入力Schemaで追加検証し、永続受付・予約後だけ202。フォーム以外のunlimitedはこの経路では実行しない。本人に外部AI送信の有効な許可（createConsentのpurpose external_ai、resource_scope ai_providers、現在の送り先の版）が無ければ、園の認可の後・受付の保存前に403 EXTERNAL_AI_CONSENT_REQUIRED（CR-023）。
+      description: Feature別の入力Schemaで追加検証し、永続受付・予約後だけ202。フォーム以外のunlimitedはこの経路では実行しない。本人に外部AI送信の有効な許可（createConsentのpurpose external_ai、resource_scope ai_providers、現在の送り先の版）が無ければ、園の認可の後・受付の保存前に403 EXTERNAL_AI_CONSENT_REQUIRED（CR-023）。この判定は機能の一時停止（403 AI_FEATURE_SUSPENDED）と同じIdempotency-Keyの再送の判定より先に行うため、許可を取り消した後の再送も403になる。受付済みのRunも、Providerへ送る直前に許可を確かめ直し、無ければ送らずに予約を戻す。
       responses:
         '202':
           description: 成功

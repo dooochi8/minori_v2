@@ -14,6 +14,7 @@ import {
   EXTERNAL_AI_CONSENT_VERSION,
   EXTERNAL_AI_EXPLANATION,
   EXTERNAL_AI_RECIPIENTS,
+  parseConsentListResponse,
 } from "../packages/contracts/dist/index.js";
 import { restoreSession } from "../apps/client/dist/types/app/app-shell-model.js";
 import {
@@ -201,13 +202,22 @@ test("外部AI送信の許可の記録は、今の版の有効な記録が返っ
     bodies.push([url, init.method, JSON.parse(init.body)]);
     return new Response(JSON.stringify(granted), { status: 201 });
   });
-  assert.deepEqual(recorded, { kind: "recorded", record: granted });
+  assert.deepEqual(recorded, "recorded");
   assert.deepEqual(bodies, [["/api/v1/consents", "POST", { purpose: "external_ai", resource_scope: EXTERNAL_AI_CONSENT_SCOPE, consent_version: EXTERNAL_AI_CONSENT_VERSION }]]);
 
-  assert.deepEqual(await recordExternalAiConsent(async () => new Response("{}", { status: 401 })), { kind: "signed_out" });
-  assert.deepEqual(await recordExternalAiConsent(async () => Response.json({ code: "CONSENT_REQUIRED", message: "同意が必要です。" }, { status: 403 })), { kind: "terms_required" });
-  assert.deepEqual(await recordExternalAiConsent(async () => Response.json({ code: "CONSENT_VERSION_OUTDATED", message: "版が新しくなりました。" }, { status: 409 })), { kind: "stale" });
-  assert.deepEqual(await recordExternalAiConsent(async () => new Response("{}", { status: 503 })), { kind: "failed" });
-  assert.deepEqual(await recordExternalAiConsent(async () => new Response(JSON.stringify(record()), { status: 201 })), { kind: "failed" });
-  assert.deepEqual(await recordExternalAiConsent(async () => new Response(JSON.stringify({ ...granted, withdrawn_at: "2026-12-17T00:00:00.000Z" }), { status: 201 })), { kind: "failed" });
+  assert.deepEqual(await recordExternalAiConsent(async () => new Response("{}", { status: 401 })), "signed_out");
+  assert.deepEqual(await recordExternalAiConsent(async () => Response.json({ code: "CONSENT_REQUIRED", message: "同意が必要です。" }, { status: 403 })), "terms_required");
+  assert.deepEqual(await recordExternalAiConsent(async () => Response.json({ code: "CONSENT_VERSION_OUTDATED", message: "版が新しくなりました。" }, { status: 409 })), "stale");
+  assert.deepEqual(await recordExternalAiConsent(async () => new Response("{}", { status: 503 })), "failed");
+  assert.deepEqual(await recordExternalAiConsent(async () => new Response(JSON.stringify(record()), { status: 201 })), "failed");
+  assert.deepEqual(await recordExternalAiConsent(async () => new Response(JSON.stringify({ ...granted, withdrawn_at: "2026-12-17T00:00:00.000Z" }), { status: 201 })), "failed");
+});
+
+test("同意一覧の読み取りは、未知の目的の記録を読み飛ばし、既知の目的の壊れた記録は拒む", () => {
+  const known = record();
+  assert.deepEqual(parseConsentListResponse({ consents: [known, { ...known, id: "future-1", purpose: "future_purpose" }] }), { consents: [known] });
+  assert.equal(parseConsentListResponse({ consents: [{ ...known, recorded_at: 1 }] }), null);
+  assert.equal(parseConsentListResponse({ consents: [{ ...known, purpose: 1 }] }), null);
+  assert.equal(parseConsentListResponse({ consents: ["broken"] }), null);
+  assert.equal(parseConsentListResponse({ consents: null }), null);
 });

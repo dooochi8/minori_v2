@@ -176,6 +176,16 @@ test("正規quota拒否だけを受付専用型で返し、初回と再生成の
   }
 });
 
+test("外部AI送信の許可がない 403 は、運営の停止と区別した受付拒否として返す", async () => {
+  for (const parent of [undefined, "parent-run"]) {
+    const f = fixture();
+    const client = createTextClient(scope, (path, init) => init?.method === "POST"
+      ? Response.json({ code: "EXTERNAL_AI_CONSENT_REQUIRED", message: "外部のAI事業者へ入力を送る許可が必要です。" }, { status: 403 })
+      : f.request(path, init));
+    await assert.rejects(client.submit({}, "consent-0001", parent), (error) => error.reason === "external_ai_consent_required" && !(error instanceof TextClientError));
+  }
+});
+
 const suspendedBody = { code: "AI_FEATURE_SUSPENDED", message: "この園では、このAI Appを一時的に止めています。" };
 test("運営が止めた App の 403 は、入力を残す受付拒否として返し、ほかの 403 は権限の拒否のまま", async () => {
   for (const parent of [undefined, "parent-run"]) {

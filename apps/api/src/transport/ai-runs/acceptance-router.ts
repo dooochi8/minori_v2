@@ -2,6 +2,7 @@ import {
   AI_FEATURE_SUSPENDED_CODE,
   AI_FEATURE_SUSPENDED_MESSAGE,
   EXTERNAL_AI_CONSENT_REQUIRED_CODE,
+  EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE,
   isRecord,
 } from "@minori/contracts";
 import { Hono, type Context } from "hono";
@@ -466,7 +467,7 @@ export function createAiAcceptanceRouter(
       if (!(await userHasCurrentExternalAiConsent(context.env.DB, verifiedSession.userId))) {
         return response(
           context,
-          errorBody(EXTERNAL_AI_CONSENT_REQUIRED_CODE, "外部のAI事業者へ入力を送る許可が必要です。"),
+          errorBody(EXTERNAL_AI_CONSENT_REQUIRED_CODE, EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE),
           403,
         );
       }

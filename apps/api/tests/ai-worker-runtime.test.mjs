@@ -243,6 +243,21 @@ test("deployするWorker：再生成の受付後もWorkerの中で実行する",
   assert.deepEqual(await fixture.runState(childRunId), { run: "succeeded", reservation: "settled", reserved: 2, consumed: 2 });
 });
 
+test("deployするWorker：外部AI送信の許可を取り消すと、再生成も403で受け付けない", async (t) => {
+  const fixture = await createWorkerFixture(t, { AI_PUBLISHED_FEATURES: "mail", AI_FEATURE_CONFIG: ALL_CONFIG });
+  const cookie = await fixture.addOwner("worker-ai-regen-withdrawn@example.test");
+  const accepted = await fixture.call(runsPath, { cookie, key: "worker-ai-regen-withdrawn-0001", body: { feature_id: "mail", input: TEXT_FEATURES.mail.input, file_ids: [] } });
+  assert.equal(accepted.status, 202);
+  const { run_id: parentRunId } = await accepted.json();
+  await fixture.settle();
+  await fixture.database.prepare("UPDATE consent_records SET withdrawn_at_ms = ? WHERE purpose = 'external_ai'").bind(Date.now()).run();
+  const before = await fixture.database.prepare("SELECT COUNT(*) AS count FROM ai_runs").first("count");
+  const regenerated = await fixture.call(`/api/v1/ai-runs/${parentRunId}/regenerations`, { cookie, key: "worker-ai-regen-withdrawn-0002", body: {} });
+  assert.equal(regenerated.status, 403);
+  assert.equal((await regenerated.json()).code, "EXTERNAL_AI_CONSENT_REQUIRED");
+  assert.equal(await fixture.database.prepare("SELECT COUNT(*) AS count FROM ai_runs").first("count"), before);
+});
+
 test("deployするWorker：受付後に設定が不正になると、定期実行は受付済みのRunを実行しない", async (t) => {
   const fixture = await createWorkerFixture(t, { AI_PUBLISHED_FEATURES: "mail", AI_FEATURE_CONFIG: ALL_CONFIG });
   const cookie = await fixture.addOwner("worker-ai-broken@example.test");

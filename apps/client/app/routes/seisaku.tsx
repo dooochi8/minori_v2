@@ -3,6 +3,7 @@ import "../shared-form/styles.css";
 
 import { AppFrame, SessionEntry } from "../app-shell";
 import { ComposeHeading } from "../compose-heading";
+import { AiResultDisclaimer } from "../ai-result-disclaimer";
 import { ExternalAiConsentGate } from "../consent/external-ai";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
@@ -75,7 +76,7 @@ export default function Seisaku() {
         />
 
         {gardenState.kind === "ready" ? (
-          <ExternalAiConsentGate userId={user.id} onUnauthorized={session.refresh}>
+          <ExternalAiConsentGate userId={user.id} onUnauthorized={session.refresh} savedResultOpen={params.has("runId")}>
             <SeisakuComposeForm
               key={scopeKey}
               gardenState={gardenState}
@@ -91,6 +92,7 @@ export default function Seisaku() {
             <SeisakuGardenMessage state={gardenState} />
           </>
         )}
+        <AiResultDisclaimer />
       </div>
     </AppFrame>
   );

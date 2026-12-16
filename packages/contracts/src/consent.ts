@@ -1,3 +1,4 @@
+import { PROVIDER_FAMILIES, type ProviderFamily } from "./feature-manifest.js";
 import { isRecord } from "./record.js";
 import { isRunIdentifier } from "./run-history.js";
 
@@ -14,10 +15,12 @@ export type ConsentPurpose = (typeof CONSENT_PURPOSES)[number];
 
 export const QUALITY_IMPROVEMENT_CONSENT_VERSION = "2026-12-16";
 
-export const EXTERNAL_AI_RECIPIENTS = [
-  { id: "google", name: "Google" },
-  { id: "anthropic", name: "Anthropic" },
-] as const;
+const EXTERNAL_AI_RECIPIENT_BY_PROVIDER: Readonly<Record<ProviderFamily, { readonly id: string; readonly name: string }>> = {
+  gemini: { id: "google", name: "Google" },
+  claude: { id: "anthropic", name: "Anthropic" },
+};
+
+export const EXTERNAL_AI_RECIPIENTS = PROVIDER_FAMILIES.map((family) => EXTERNAL_AI_RECIPIENT_BY_PROVIDER[family]);
 
 export const EXTERNAL_AI_CONSENT_SCOPE = "ai_providers";
 
@@ -32,10 +35,9 @@ const EXTERNAL_AI_RECIPIENT_LABEL =
 export const EXTERNAL_AI_EXPLANATION =
   `AIで結果をつくるため、入力した内容を${EXTERNAL_AI_RECIPIENT_LABEL}へ送ります。送るのは結果づくりに必要な入力だけです。`;
 
-export const AI_RESULT_DISCLAIMER =
-  "AIの結果は下書きです。使う前に内容を確かめてください。医療の診断、法的な判断、緊急時の対応の代わりにはなりません。";
-
 export const EXTERNAL_AI_CONSENT_REQUIRED_CODE = "EXTERNAL_AI_CONSENT_REQUIRED";
+
+export const EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE = "外部のAI事業者へ入力を送る許可が必要です。";
 
 const CONSENT_ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/u;
 
@@ -183,8 +185,14 @@ export function isConsentRecord(value: unknown): value is ConsentRecord {
   );
 }
 
-export function isConsentListResponse(value: unknown): value is ConsentListResponse {
-  return isRecord(value) && Array.isArray(value.consents) && value.consents.every(isConsentRecord);
+export function parseConsentListResponse(value: unknown): ConsentListResponse | null {
+  if (!isRecord(value) || !Array.isArray(value.consents)) return null;
+  const known: ConsentRecord[] = [];
+  for (const item of value.consents) {
+    if (isConsentRecord(item)) known.push(item);
+    else if (!isRecord(item) || isConsentPurpose(item.purpose) || typeof item.purpose !== "string") return null;
+  }
+  return { consents: known };
 }
 
 export type CurrentTermsPrivacyConsents = Readonly<Record<ConsentDocumentKind, ConsentRecord | null>>;

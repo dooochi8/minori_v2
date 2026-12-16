@@ -413,6 +413,7 @@
       ],
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
+        "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/compose-heading.tsx",
@@ -496,6 +497,7 @@
       ],
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
+        "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/compose-heading.tsx",
@@ -559,6 +561,7 @@
       ],
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
+        "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/ai-results/feedback-panel.tsx",
         "apps/client/app/app-shell.tsx",
@@ -618,6 +621,7 @@
       ],
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
+        "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/ai-results/components.tsx",
         "apps/client/app/ai-results/feedback-panel.tsx",
         "apps/client/app/app-shell.tsx",
@@ -678,6 +682,7 @@
       ],
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
+        "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/compose-heading.tsx",
@@ -745,6 +750,7 @@
       ],
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
+        "apps/client/app/ai-result-disclaimer.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/compose-heading.tsx",
@@ -1240,6 +1246,24 @@
       }
     },
     {
+      "module": "apps/client/app/ai-result-disclaimer.tsx",
+      "usedBy": [
+        "geki",
+        "illust",
+        "mail",
+        "nurie",
+        "seisaku",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
       "module": "apps/client/app/ai-results/components.tsx",
       "usedBy": [
         "illust",
@@ -1459,6 +1483,7 @@
           "外部のAI事業者へ送る許可"
         ],
         "buttons": [
+          "もう一度確認する",
           "やめる",
           "許可を取り消す"
         ],

@@ -3,6 +3,7 @@ import "../shared-form/styles.css";
 
 import { AppFrame, SessionEntry } from "../app-shell";
 import { ComposeHeading } from "../compose-heading";
+import { AiResultDisclaimer } from "../ai-result-disclaimer";
 import { ExternalAiConsentGate } from "../consent/external-ai";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
@@ -85,7 +86,7 @@ export default function Mail() {
         {runScopeInvalid ? (
           <p className="form-message form-message--error" role="alert">この結果の園を確認できません。所属する園のメール画面から開き直してください。<Link to="/ai/mail">メール入力を開く</Link></p>
         ) : gardenState.kind === "ready" ? (
-          <ExternalAiConsentGate userId={user.id} onUnauthorized={session.refresh}>
+          <ExternalAiConsentGate userId={user.id} onUnauthorized={session.refresh} savedResultOpen={searchParams.has("runId")}>
             <MailComposeForm
               key={scopeKey}
               gardenState={gardenState}
@@ -104,6 +105,7 @@ export default function Mail() {
             <MailGardenMessage state={gardenState} />
           </>
         )}
+        <AiResultDisclaimer />
       </div>
     </AppFrame>
   );

@@ -4,6 +4,7 @@ import "../ai-results/results.css";
 
 import { AppFrame, SessionEntry } from "../app-shell";
 import { ComposeHeading } from "../compose-heading";
+import { AiResultDisclaimer } from "../ai-result-disclaimer";
 import { ExternalAiConsentGate } from "../consent/external-ai";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
@@ -78,7 +79,7 @@ export default function Nurie() {
         />
 
         {gardenState.kind === "ready" ? (
-          <ExternalAiConsentGate userId={user.id} onUnauthorized={session.refresh}>
+          <ExternalAiConsentGate userId={user.id} onUnauthorized={session.refresh} savedResultOpen={searchParams.has("runId")}>
             <NurieComposeForm
               key={scopeKey}
               gardenState={gardenState}
@@ -94,6 +95,7 @@ export default function Nurie() {
             <NurieGardenMessage state={gardenState} />
           </>
         )}
+        <AiResultDisclaimer />
       </div>
     </AppFrame>
   );
