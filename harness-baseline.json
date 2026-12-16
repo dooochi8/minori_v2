@@ -1,6 +1,7 @@
 {
   "adopted": [
     "code-comment",
+    "css-token-definition",
     "excuse-comment",
     "explicit-any",
     "lint-suppression",

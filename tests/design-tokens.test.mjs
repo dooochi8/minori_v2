@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { FONTS, headingCharacters, missingCharacters } from "../scripts/build-fonts.mjs";
+import { FONTS, displayedText, fileDigest, headingCharacters, missingCharacters, readManifest } from "../scripts/build-fonts.mjs";
 import { run } from "../scripts/harness-check.mjs";
 import { contrastRatio, themeBlocks, tokenValue } from "./helpers/css-tokens.mjs";
 
@@ -20,7 +20,7 @@ const { light, darkOverrides, systemOverrides } = themeBlocks(tokens);
 const themes = [["light", light], ["dark", `${light}\n${darkOverrides}`], ["system", `${light}\n${systemOverrides}`]];
 
 const TEXT = ["--color-ink", "--color-ink-muted", "--color-accent-ink"];
-const SURFACES = ["--color-bg", "--color-surface", "--color-surface-soft", "--color-surface-input", "--color-accent-weak", "--color-warn-bg"];
+const SURFACES = ["--color-bg", "--color-surface", "--color-surface-soft", "--color-accent-weak", "--color-warn-bg"];
 const STATUS_TEXT = [
   ["--color-ok-ink", "--color-ok-bg"], ["--color-ok-ink", "--color-surface"],
   ["--color-warn-ink", "--color-warn-bg"], ["--color-warn-ink", "--color-surface"],
@@ -33,11 +33,22 @@ const FILLS = [
   ["--color-on-danger", "--color-danger"], ["--color-on-danger", "--color-danger-hover"], ["--color-on-danger", "--color-danger-active"],
 ];
 const APPS = ["mail", "seisaku", "nurie", "illust", "youroku", "geki", "all"];
-const PARTS = ["--color-control-line", "--color-focus", "--color-disabled-line", "--color-err-line"];
+const PARTS = ["--color-control-line", "--color-focus", "--color-disabled-line", "--color-err-line", "--color-accent", "--color-ok", "--color-warn", "--color-danger"];
+const LEGACY = [
+  "--primary-main", "--primary-light", "--primary-dark", "--primary-gradient", "--accent-peach", "--accent-yellow", "--accent-coral", "--accent-brown",
+  "--neutral-white", "--neutral-black", "--neutral-gray-dark", "--neutral-gray-medium", "--neutral-gray-light", "--neutral-gray-bg",
+  "--status-success", "--status-warning", "--status-error", "--chart-bar-primary", "--chart-bar-light", "--chart-bar-secondary", "--chart-bar-accent",
+  "--font-primary", "--font-english", "--font-number", "--compose-card-radius",
+  "--app-bg", "--app-surface", "--app-surface-soft", "--app-highlight", "--app-header", "--app-ink", "--app-heading", "--app-muted", "--app-label",
+  "--app-on-accent", "--app-line", "--app-control-line", "--app-accent", "--app-accent-strong", "--app-focus", "--app-link", "--app-warm",
+  "--app-danger", "--app-danger-ink", "--app-success-ink", "--app-success-bg", "--app-error-ink", "--app-error-bg", "--app-status-pending",
+  "--app-status-success", "--app-status-error", "--app-error-surface", "--app-error-border", "--app-danger-hover", "--app-danger-active",
+  "--app-disabled-surface", "--app-disabled-ink", "--app-disabled-line", "--app-card-shadow", "--app-list-shadow", "--app-shadow",
+];
 
 const ratio = (theme, foreground, background) => contrastRatio(tokenValue(theme, foreground), tokenValue(theme, background));
 
-test("日だまりの基本色を tokens.css に持ち、root で styles.css より先に読み込む", () => {
+test("日だまりの仕様の色・角丸・影を tokens.css に持ち、root で styles.css より先に読み込む", () => {
   for (const [token, value] of [
     ["--color-bg", "#FFF3E6"], ["--color-surface", "#FFFFFF"], ["--color-ink", "#3B2A20"], ["--color-ink-muted", "#74604F"],
     ["--color-accent", "#B8551F"], ["--color-on-accent", "#FFFFFF"], ["--color-line", "#F1DCC6"],
@@ -59,10 +70,7 @@ test("本文は 4.5:1、大きな文字と部品は 3:1 を light・dark・syste
     for (const [foreground, background] of [...STATUS_TEXT, ...FILLS]) {
       assert.ok(ratio(theme, foreground, background) >= 4.5, `${name}: ${foreground} on ${background}`);
     }
-    for (const app of APPS) {
-      assert.ok(ratio(theme, `--color-app-${app}-ink`, `--color-app-${app}-bg`) >= 4.5, `${name}: ${app}`);
-      assert.ok(ratio(theme, "--color-on-accent", `--color-app-${app}-ink`) >= 4.5, `${name}: on ${app}`);
-    }
+    for (const app of APPS) assert.ok(ratio(theme, "--color-on-accent", `--color-app-${app}`) >= 4.5, `${name}: on ${app}`);
     for (const part of PARTS) {
       for (const background of ["--color-bg", "--color-surface", "--color-surface-soft"]) {
         assert.ok(ratio(theme, part, background) >= 3, `${name}: ${part} on ${background}`);
@@ -71,16 +79,10 @@ test("本文は 4.5:1、大きな文字と部品は 3:1 を light・dark・syste
   }
 });
 
-test("旧来の色・影・書体の名前は新しいトークンの別名として残る", () => {
-  const legacy = [...light.matchAll(/(--(?:app|primary|accent|neutral|status)-[\w-]+|--font-(?:primary|english|number)):\s*([^;]+);/gu)]
-    .filter(([, name]) => !/^--app-(?:dialog|button|touch|inline)-/u.test(name));
-  assert.ok(legacy.length >= 50, `${legacy.length}`);
-  for (const [, name, value] of legacy) assert.match(value, /^var\(--(?:color|font|shadow|gradient)-[\w-]+\)$/u, name);
-});
-
-test("トークンは tokens.css だけで定義し、色・影は他の CSS で :root に置かない", () => {
-  for (const file of cssFiles.filter((name) => name !== "tokens.css")) {
-    assert.doesNotMatch(read(file), /^\s*--(?:color|radius|shadow|ring|space|font)-[\w-]+\s*:/mu, file);
+test("置き換え前の変数名は、すべて新しいトークンへの別名として残る", () => {
+  for (const name of LEGACY) {
+    const value = [...light.matchAll(new RegExp(`${name}:\\s*([^;]+);`, "gu"))].at(-1)?.[1];
+    assert.match(value ?? "", /^var\(--(?:color|font|shadow|gradient|radius)-[\w-]+\)$/u, name);
   }
 });
 
@@ -94,29 +96,39 @@ test("見出しと英数字の書体は同梱のファイルから読み、外�
   for (const file of cssFiles) assert.doesNotMatch(read(file), /https?:\/\/|fonts\.(?:googleapis|gstatic)/u, file);
   assert.match(tokens, /--font-heading:\s*"Zen Kaku Gothic New", var\(--font-body\);/u);
   assert.match(tokens, /--font-latin:\s*"Outfit",/u);
+  const outfit = FONTS.find((font) => font.output === "outfit-latin.woff2");
+  const declared = fonts.match(/font-family: "Outfit";[^}]*unicode-range:\s*([^;]+);/u)?.[1];
+  assert.equal(declared?.replace(/\s/gu, ""), outfit.unicodes);
 });
 
-test("見出しの書体は、画面のソースに出てくる文字をすべて含む", () => {
-  const built = read("fonts/heading-subset.txt");
-  assert.deepEqual(missingCharacters(headingCharacters(), built), [], "node scripts/build-fonts.mjs で作り直す");
+test("見出しの書体は、画面のソースの文字列に出る文字をすべて含み、記録どおりのファイルである", () => {
+  const manifest = readManifest();
+  assert.deepEqual(missingCharacters(headingCharacters(), manifest.characters), [], "node scripts/build-fonts.mjs で作り直す");
+  for (const font of FONTS) assert.equal(fileDigest(font.output), manifest.files[font.output], `${font.output} が manifest.json と違う`);
+});
+
+test("書体に入れる文字は、文字列と JSX の文言から集め、コメントは数えない", () => {
+  const source = "// 鬱\nconst label = `見${1}出`;\nexport const View = () => <h1 title=\"題\">園の名前</h1>;\n";
+  assert.equal(displayedText("view.tsx", source), "見出題園の名前");
   assert.deepEqual(missingCharacters("見出しの文字", "見出し"), ["の", "文", "字"]);
 });
 
-test("CSS の生の色・角丸・影を足すと harness が落ち、tokens.css だけは通す", () => {
+test("CSS の生の色・角丸・影とトークンの定義を足すと harness が落ち、tokens.css だけは通す", () => {
   const sandbox = mkdtempSync(path.join(tmpdir(), "design-tokens-"));
+  const ids = ["css-token-definition", "raw-css-color", "raw-css-radius", "raw-css-shadow"];
   try {
-    const rules = repository.rules.filter((rule) => rule.id.startsWith("raw-css-"));
-    assert.deepEqual(rules.map((rule) => rule.id), ["raw-css-color", "raw-css-radius", "raw-css-shadow"]);
+    const rules = repository.rules.filter((rule) => ids.includes(rule.id));
+    assert.equal(rules.length, ids.length);
     writeFileSync(path.join(sandbox, "harness.config.json"), JSON.stringify({ include: ["apps/client/app/**/*.css"], rules }));
     mkdirSync(path.join(sandbox, "apps/client/app/home"), { recursive: true });
     writeFileSync(path.join(sandbox, "apps/client/app/tokens.css"), ":root { --color-ink: #3B2A20; --radius-card: 1.75rem; --shadow-card: 0 1px 2px rgb(0 0 0 / 10%); }\n");
     writeFileSync(path.join(sandbox, "apps/client/app/home/styles.css"), ".card { color: var(--color-ink); border-radius: var(--radius-card); box-shadow: var(--shadow-card); }\n");
     assert.equal(run(["--root", sandbox], () => {}), 0);
 
-    writeFileSync(path.join(sandbox, "apps/client/app/home/styles.css"), ".card { color: #3B2A20; border-radius: 1rem; box-shadow: 0 1px 2px var(--color-ink); }\n");
+    writeFileSync(path.join(sandbox, "apps/client/app/home/styles.css"), ".card { --color-card: var(--color-ink); color: #3B2A20; border-radius: 1rem; box-shadow: 0 1px 2px var(--color-ink); }\n");
     const output = [];
     assert.equal(run(["--root", sandbox], (line) => output.push(line)), 1);
-    for (const id of ["raw-css-color", "raw-css-radius", "raw-css-shadow"]) assert.match(output.join("\n"), new RegExp(`\\[${id}\\] apps/client/app/home/styles\\.css`, "u"));
+    for (const id of ids) assert.match(output.join("\n"), new RegExp(`\\[${id}\\] apps/client/app/home/styles\\.css`, "u"));
   } finally {
     rmSync(sandbox, { recursive: true, force: true });
   }

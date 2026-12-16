@@ -168,6 +168,10 @@
 | 2026-12-15 | #412 | floating-rejection | 同時実行の drive が Promise.all を await しないまま待ちを回し、途中の reject が unhandledRejection になって seed と反例が出なかった（thermos のバグ担当と Opus のレビュー）。Promise.allSettled で集めて最後に投げ直し、例外の単体試験を足した | 記録 |
 | 2026-12-15 | #412 | hang-without-timeout | 同時実行の「全員が待ちに着いた」判定が、1リクエストが D1 を同時に2つ呼ぶと永久に成り立たず、timeout もないので止まり続けうる（thermos 2本と Opus のレビュー）。同じリクエストの2つ目の待ちを例外にし、test に timeout を付け、単体試験を足した | 記録 |
 | 2026-12-15 | #412 | untested-branch | 同時実行の受け入れが最初のリンクだけを使い、再送後の最新リンクでの受け入れと競合の経路を試していなかった（Opus のレビュー）。最新リンクでの受け入れを操作に足した | ルール化待ち HIRANO-717 |
+| 2026-12-16 | #415 | theme-variant-untested | ダークで主色・緑・黄を上書きせず、暗い面で部品の 3:1 を割っていたのに、コントラストの試験が部品の組にそれらを含めていなかった（thermos・Opus のレビュー）。ダークの値を足し、試験の部品に主色・緑・黄・危険色を加えた | 記録 |
+| 2026-12-16 | #415 | alias-changes-meaning | 旧名を別名で残したが `--primary-light` が淡い色から濃いホバー色に変わり、起動演出の光が逆転した（thermos・Opus のレビュー）。起動演出を専用の `--color-accent-glow` に移した | 記録 |
+| 2026-12-16 | #415 | guard-misses-equivalent-forms | raw-css-* の正規表現が大文字・色名・`color()`・`drop-shadow()`・2つ目以降の値を見逃し、セレクタの `#abc` を誤検出した（thermos のレビュー）。正規表現と自己検査の例に足した | ルール化 #415 |
+| 2026-12-16 | #415 | derived-record-unverified | 書体の試験が文字の一覧のテキストだけを見て woff2 を見ず、一覧だけ直しても通った（thermos・Opus のレビュー）。manifest.json に woff2 の sha256 を記録して試験で照合した | 記録 |
 
 ## 集計できていない範囲
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { contrastRatio } from "./helpers/css-tokens.mjs";
+import { contrastRatio, themeBlocks } from "./helpers/css-tokens.mjs";
 
 const [routes, home, settings, login, hooks, styles, tokens, model, shell, imagePrepRoute, imagePrepPurpose] = await Promise.all([
   readFile(new URL("../apps/client/app/routes.ts", import.meta.url), "utf8"),
@@ -136,9 +136,7 @@ function cssColor(block, property, visited = new Set()) {
 }
 
 test("アプリシェルのlight/dark文字色は通常文字の4.5:1を満たす", () => {
-  const light = tokens.match(/^:root\s*\{(?<block>[^}]+)\}/u)?.groups?.block ?? "";
-  const darkOverrides = tokens.match(/html\[data-theme="dark"\]\s*\{(?<block>[^}]+)\}/u)?.groups?.block ?? "";
-  const systemOverrides = tokens.match(/html\[data-theme="system"\]\s*\{(?<block>[^}]+)\}/u)?.groups?.block ?? "";
+  const { light, darkOverrides, systemOverrides } = themeBlocks(tokens);
   assert.ok(darkOverrides.length > 0);
   assert.equal(systemOverrides.replace(/\s/gu, ""), darkOverrides.replace(/\s/gu, ""));
   const dark = `${light}\n${darkOverrides}`;

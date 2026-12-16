@@ -59,7 +59,7 @@ h1, h2, h3 {
   left: -22%;
   top: -21%;
   border-radius: var(--radius-blob);
-  background: var(--primary-gradient);
+  background: var(--gradient-entry);
   transform: rotate(15deg);
 }
 
@@ -101,11 +101,8 @@ h1, h2, h3 {
 h1 {
   max-width: 10ic;
   margin: 0;
-  font-family: var(--font-heading);
   font-size: clamp(2.6rem, 5.2vw, 4rem);
-  font-weight: var(--font-weight-heading);
   line-height: 1.11;
-  letter-spacing: var(--tracking-heading);
 }
 
 h1 > span:not(.phrase-text) {
@@ -221,7 +218,7 @@ button {
   border: 0;
   border-radius: var(--radius-control);
   color: var(--app-on-accent);
-  background: var(--primary-main);
+  background: var(--color-accent);
   font-weight: 750;
   cursor: pointer;
   box-shadow: var(--shadow-button);
@@ -349,7 +346,7 @@ input:disabled {
   margin-top: 1.3rem;
   border-radius: var(--radius-control);
   color: var(--app-on-accent);
-  background: var(--primary-main);
+  background: var(--color-accent);
   font-weight: 750;
   text-decoration: none;
 }
@@ -391,9 +388,9 @@ input:disabled {
   top: 0.5rem;
   left: max(0.5rem, env(safe-area-inset-left));
   padding: 0.65rem 0.85rem;
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-small);
   color: var(--app-on-accent);
-  background: var(--primary-main);
+  background: var(--color-accent);
   transform: translateY(-150%);
 }
 
@@ -493,9 +490,9 @@ input:disabled {
 .home-hero { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(14rem, 0.75fr); column-gap: 1.25rem; align-items: center; }
 .home-hero:has(> .home-hero__status:empty) { grid-template-columns: minmax(0, 1fr); }
 .home-hero h1 { max-width: none; overflow-wrap: anywhere; font-size: clamp(1.5rem, 3vw, 2.25rem); font-weight: 700; line-height: 1.4; letter-spacing: -0.025em; }
-.home-hero__name { margin-top: 0.25rem; font-size: 1rem; font-weight: 500; line-height: 1.5; letter-spacing: 0; overflow-wrap: anywhere; }
+.home-hero__name { margin-top: 0.25rem; font-family: var(--font-body); font-size: 1rem; font-weight: 500; line-height: 1.5; letter-spacing: 0; overflow-wrap: anywhere; }
 .settings-heading h1,
-.session-entry h1 { max-width: none; overflow-wrap: anywhere; color: var(--app-heading); font-size: clamp(2rem, 4.5vw, 4.2rem); line-height: 1.16; letter-spacing: var(--tracking-heading); }
+.session-entry h1 { max-width: none; overflow-wrap: anywhere; color: var(--app-heading); font-size: clamp(2rem, 4.5vw, 4.2rem); line-height: 1.16; }
 .settings-heading > p:last-child { max-width: 38rem; margin: 1rem 0 0; color: var(--app-muted); line-height: 1.75; }
 .home-hero__lead { max-width: 38rem; margin: 0.5rem 0 0; color: var(--app-muted); font-size: 0.875rem; line-height: 1.6; }
 .home-hero__note { padding: 0.85rem; border: 1px solid var(--app-line); border-radius: var(--radius-control); background: var(--app-highlight); }
@@ -506,21 +503,21 @@ input:disabled {
 .app-section { margin-top: clamp(1.75rem, 3vw, 2.5rem); }
 .section-heading { margin-bottom: 1.25rem; display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 0.5rem 1rem; }
 .section-heading > div { min-width: 0; overflow-wrap: anywhere; }
-.section-heading h2 { margin: 0; overflow-wrap: anywhere; font-family: var(--font-heading); font-size: clamp(1.45rem, 2.6vw, 2.15rem); }
+.section-heading h2 { margin: 0; overflow-wrap: anywhere; font-size: clamp(1.45rem, 2.6vw, 2.15rem); }
 .section-count { max-width: 100%; overflow-wrap: anywhere; color: var(--app-muted); font-family: var(--font-number); font-variant-numeric: tabular-nums; font-size: 0.8125rem; }
 .ai-app-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
 .ai-app-card { min-width: 0; min-height: 15rem; padding: 1.25rem; display: flex; flex-direction: column; border: 1px solid var(--app-line); border-radius: var(--radius-card); background: var(--app-surface); box-shadow: var(--shadow-card); }
 .ai-app-card__topline { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 0.5rem; }
-[data-ai-app] { --ai-app-accent: var(--color-app-all-ink); }
-[data-ai-app="mail"] { --ai-app-accent: var(--color-app-mail-ink); }
-[data-ai-app="seisaku"] { --ai-app-accent: var(--color-app-seisaku-ink); }
-[data-ai-app="nurie"] { --ai-app-accent: var(--color-app-nurie-ink); }
-[data-ai-app="illust"] { --ai-app-accent: var(--color-app-illust-ink); }
-[data-ai-app="youroku"] { --ai-app-accent: var(--color-app-youroku-ink); }
-[data-ai-app="geki"] { --ai-app-accent: var(--color-app-geki-ink); }
+[data-ai-app] { --ai-app-accent: var(--color-app-all); }
+[data-ai-app="mail"] { --ai-app-accent: var(--color-app-mail); }
+[data-ai-app="seisaku"] { --ai-app-accent: var(--color-app-seisaku); }
+[data-ai-app="nurie"] { --ai-app-accent: var(--color-app-nurie); }
+[data-ai-app="illust"] { --ai-app-accent: var(--color-app-illust); }
+[data-ai-app="youroku"] { --ai-app-accent: var(--color-app-youroku); }
+[data-ai-app="geki"] { --ai-app-accent: var(--color-app-geki); }
 .ai-app-card__mark { width: 2.9rem; height: 2.9rem; display: grid; place-items: center; border-radius: var(--radius-control); color: var(--app-on-accent); background: var(--ai-app-accent); font-size: 1.25rem; }
 .ai-app-card__status { max-width: 100%; padding: 0.28rem 0.48rem; overflow-wrap: anywhere; border-radius: var(--radius-pill); color: var(--app-muted); background: var(--app-surface-soft); font-size: 0.8125rem; font-weight: 800; }
-.ai-app-card h3 { margin: 1.15rem 0 0.45rem; overflow-wrap: anywhere; font-family: var(--font-heading); font-size: 1.1rem; }
+.ai-app-card h3 { margin: 1.15rem 0 0.45rem; overflow-wrap: anywhere; font-size: 1.1rem; }
 .ai-app-card p { margin: 0; color: var(--app-muted); font-size: 0.875rem; line-height: 1.65; }
 .ai-app-card button { min-height: var(--app-button-secondary-min-height); margin-top: auto; font-size: 0.75rem; }
 .ai-app-card__action { min-height: 2.75rem; margin-top: auto; padding: 0.65rem 0.8rem; display: grid; place-items: center; border: 1px solid var(--app-accent-strong); border-radius: var(--radius-control); color: var(--app-on-accent); background: var(--app-accent-strong); font-size: 0.8125rem; font-weight: 750; text-decoration: none; }
@@ -530,7 +527,7 @@ input:disabled {
 .settings-grid { display: grid; gap: 1rem; }
 .settings-card { min-width: 0; padding: clamp(1.2rem, 3vw, 2rem); display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1rem; border: 1px solid var(--app-line); border-radius: var(--radius-card); background: var(--app-surface); overflow-wrap: anywhere; }
 .settings-card__icon { width: 2.75rem; height: 2.75rem; margin: 0; display: grid; place-items: center; border-radius: var(--radius-control); color: var(--app-heading); background: var(--app-surface-soft); font-size: 0.82rem; font-weight: 800; }
-.settings-card h2 { margin: 0; overflow-wrap: anywhere; font-family: var(--font-heading); font-size: 1.35rem; }
+.settings-card h2 { margin: 0; overflow-wrap: anywhere; font-size: 1.35rem; }
 .settings-card__link { width: fit-content; max-width: 100%; min-height: 2.75rem; padding: 0.65rem 1rem; display: inline-flex; align-items: center; overflow-wrap: anywhere; border-radius: var(--radius-control); font-weight: 700; text-decoration: none; }
 .settings-card > div > p:not(.settings-note) { color: var(--app-muted); line-height: 1.65; }
 .profile-list { margin: 1.2rem 0 0; }
@@ -569,17 +566,17 @@ button.form-primary-button { width: fit-content; min-width: min(100%, var(--app-
 
 @media (hover: hover) and (pointer: fine) {
   button:hover:not(:disabled),
-  .primary-link:hover { background: var(--primary-light); }
+  .primary-link:hover { background: var(--color-accent-hover); }
   .secondary-button:hover:not(:disabled) { background: var(--app-surface-soft); }
   .danger-button:hover:not(:disabled) { background: var(--app-danger-hover); }
   .app-navigation a:hover { color: var(--app-ink); background: var(--app-surface-soft); }
-  .app-navigation a[aria-current="page"]:hover { color: var(--app-on-accent); background: var(--primary-light); }
+  .app-navigation a[aria-current="page"]:hover { color: var(--app-on-accent); background: var(--color-accent-hover); }
   .theme-option span:hover { border-color: var(--app-focus); }
 }
 
 button:active:not(:disabled),
 .session-entry .primary-link:active,
-.primary-link:active { color: var(--app-on-accent); background: var(--primary-dark); }
+.primary-link:active { color: var(--app-on-accent); background: var(--color-accent-active); }
 .danger-button:active:not(:disabled) { background: var(--app-danger-active); }
 .secondary-button:active:not(:disabled) { color: var(--app-link); background: var(--app-surface-soft); }
 
@@ -593,23 +590,23 @@ button:active:not(:disabled),
   .app-topbar { min-height: 3.8rem; padding: max(0.5rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) 0.5rem max(1rem, env(safe-area-inset-left)); display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 0.5rem; border-bottom: 1px solid var(--app-line); background: var(--app-header); }
   .app-topbar p { margin: 0; min-width: 0; overflow-wrap: anywhere; font-size: 0.8rem; font-weight: 800; }
   .app-brand--mobile { font-size: 1.25rem; }
-  .topbar-settings { min-width: 2.75rem; min-height: 2.75rem; display: grid; place-items: center; justify-self: end; border-radius: var(--radius-control); color: var(--app-ink); font-size: 1.25rem; text-decoration: none; }
+  .topbar-settings { min-width: 2.75rem; min-height: 2.75rem; display: grid; place-items: center; justify-self: end; border-radius: var(--radius-small); color: var(--app-ink); font-size: 1.25rem; text-decoration: none; }
   .bottom-navigation { position: fixed; z-index: 20; right: 0; bottom: 0; left: 0; min-height: calc(var(--bottom-navigation-size) + env(safe-area-inset-bottom)); padding: 0.45rem max(1rem, env(safe-area-inset-right)) max(0.45rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left)); display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; border-top: 1px solid var(--app-line); background: color-mix(in srgb, var(--app-surface) 94%, transparent); backdrop-filter: blur(14px); }
   /* 44px is the touch floor. Cap rem growth at the column so enlarged labels wrap inside it.
      Two label lines use the same rem height under the page content. */
-  .bottom-navigation a { min-width: max(44px, min(2.75rem, 100%)); min-height: 2.75rem; padding-inline: 0.125rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.15rem; border-radius: var(--radius-control); color: var(--app-muted); font-size: 0.8125rem; line-height: 1.5; font-weight: 700; text-align: center; text-decoration: none; }
+  .bottom-navigation a { min-width: max(44px, min(2.75rem, 100%)); min-height: 2.75rem; padding-inline: 0.125rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.15rem; border-radius: var(--radius-small); color: var(--app-muted); font-size: 0.8125rem; line-height: 1.5; font-weight: 700; text-align: center; text-decoration: none; }
   .bottom-navigation a:focus-visible { outline-width: 2px; outline-offset: -2px; }
   .bottom-navigation a span[aria-hidden] { font-size: 1.15rem; line-height: 1.2; }
   .bottom-navigation__label { width: 100%; min-width: 0; min-height: 2.4375rem; overflow-wrap: anywhere; }
-  .bottom-navigation a[aria-current="page"] { color: var(--app-on-accent); background: var(--primary-main); }
+  .bottom-navigation a[aria-current="page"] { color: var(--app-on-accent); background: var(--color-accent); }
   .app-main { --app-main-space: clamp(1.4rem, 5vw, 3rem); }
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .topbar-settings:hover { color: var(--app-on-accent); background: var(--primary-light); }
+  .topbar-settings:hover { color: var(--app-on-accent); background: var(--color-accent-hover); }
 }
 
-.topbar-settings:active { color: var(--app-on-accent); background: var(--primary-dark); }
+.topbar-settings:active { color: var(--app-on-accent); background: var(--color-accent-active); }
 
 @media (max-width: 48rem) {
   .home-hero { grid-template-columns: 1fr; align-items: start; }
@@ -682,5 +679,4 @@ button:active:not(:disabled),
 
   h1 { font-size: clamp(2rem, 10.5vw, 3.4rem); }
 
-  .registration-panel { border-radius: var(--radius-card); }
 }

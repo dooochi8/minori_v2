@@ -3,11 +3,9 @@
   --color-bg-glow: #FFE2C6;
   --color-surface: #FFFFFF;
   --color-surface-soft: #FBE7D4;
-  --color-surface-input: #FFFAF4;
   --color-ink: #3B2A20;
   --color-ink-muted: #74604F;
   --color-line: #F1DCC6;
-  --color-line-strong: #E6C7A8;
   --color-control-line: #947560;
   --color-focus: #3B2A20;
   --color-accent: #B8551F;
@@ -15,6 +13,7 @@
   --color-accent-active: #9C4515;
   --color-accent-ink: #9C4515;
   --color-accent-weak: #FFE3CC;
+  --color-accent-glow: #FFC79A;
   --color-on-accent: #FFFFFF;
   --color-ok: #3D7330;
   --color-ok-ink: #335A24;
@@ -32,20 +31,13 @@
   --color-disabled-surface: #F1E4D8;
   --color-disabled-ink: #5E4E43;
   --color-disabled-line: #8C7766;
-  --color-app-mail-ink: #9C4515;
-  --color-app-mail-bg: #FFE3CC;
-  --color-app-seisaku-ink: #7A5A05;
-  --color-app-seisaku-bg: #FFF0C2;
-  --color-app-nurie-ink: #335A24;
-  --color-app-nurie-bg: #E2EFD9;
-  --color-app-illust-ink: #2B5577;
-  --color-app-illust-bg: #DDEBF5;
-  --color-app-youroku-ink: #8A3552;
-  --color-app-youroku-bg: #FBE0E8;
-  --color-app-geki-ink: #5B4A8A;
-  --color-app-geki-bg: #ECE5F8;
-  --color-app-all-ink: #74604F;
-  --color-app-all-bg: #F5EBE1;
+  --color-app-mail: #9C4515;
+  --color-app-seisaku: #7A5A05;
+  --color-app-nurie: #335A24;
+  --color-app-illust: #2B5577;
+  --color-app-youroku: #8A3552;
+  --color-app-geki: #5B4A8A;
+  --color-app-all: #74604F;
   --gradient-entry: linear-gradient(160deg, #FFD9B3 0%, #FFEFD6 55%, #FFF3E6 100%);
 
   --font-body: "Noto Sans JP", "Hiragino Sans", "Yu Gothic", sans-serif;
@@ -63,15 +55,12 @@
 
   --shadow-card: 0 1.125rem 2.5rem rgb(184 85 31 / 9%);
   --shadow-raised: 0 1.5rem 3.75rem rgb(59 42 32 / 16%);
-  --shadow-float: 0 0.875rem 1.875rem rgb(59 42 32 / 25%);
   --shadow-button: 0 0.8rem 1.8rem rgb(184 85 31 / 18%);
   --ring-accent: 0 0 0 0.22rem color-mix(in srgb, var(--color-accent) 24%, transparent);
   --ring-warn: 0 0 0 0.22rem color-mix(in srgb, var(--color-warn) 20%, transparent);
   --ring-focus: 0 0 0 0.1rem var(--color-focus);
 
   --space-card: 1.375rem;
-  --space-gap: 0.875rem;
-  --space-page: 3rem;
 
   --app-dialog-max-width: calc(100% - 2rem - env(safe-area-inset-left) - env(safe-area-inset-right));
   --app-dialog-max-height: calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
@@ -101,6 +90,10 @@
   --status-success: var(--color-ok);
   --status-warning: var(--color-warn);
   --status-error: var(--color-danger);
+  --chart-bar-primary: var(--color-accent);
+  --chart-bar-light: var(--color-accent-glow);
+  --chart-bar-secondary: var(--color-warn-bg);
+  --chart-bar-accent: var(--color-accent-active);
   --font-primary: var(--font-body);
   --font-english: var(--font-latin);
   --font-number: var(--font-latin);
@@ -149,13 +142,24 @@ html[data-theme="dark"] {
   --color-bg-glow: #3A2B22;
   --color-surface: #302824;
   --color-surface-soft: #41342D;
-  --color-surface-input: #2B2420;
   --color-ink: #FAF8F5;
   --color-ink-muted: #D5CAC2;
   --color-line: #62524A;
-  --color-line-strong: #7A665B;
   --color-control-line: #A49388;
   --color-focus: #F5C9A8;
+  --color-accent: #E8875A;
+  --color-accent-hover: #F0A27C;
+  --color-accent-active: #DA7848;
+  --color-on-accent: #2C211D;
+  --color-ok: #7CB87C;
+  --color-warn: #F5C26B;
+  --color-app-mail: #F5C9A8;
+  --color-app-seisaku: #F5D98A;
+  --color-app-nurie: #A9D39A;
+  --color-app-illust: #A8C8E6;
+  --color-app-youroku: #EBA9BF;
+  --color-app-geki: #C4B5EA;
+  --color-app-all: #D5CAC2;
   --color-accent-ink: #F5C9A8;
   --color-accent-weak: #4A372B;
   --color-ok-ink: #B7DEB7;
@@ -174,9 +178,7 @@ html[data-theme="dark"] {
   --color-disabled-line: #A89890;
   --shadow-card: 0 1.125rem 2.5rem rgb(0 0 0 / 18%);
   --shadow-raised: 0 1.5rem 3.75rem rgb(0 0 0 / 24%);
-  --shadow-float: 0 0.875rem 1.875rem rgb(0 0 0 / 40%);
   --app-heading: var(--color-accent-ink);
-  --app-header: var(--color-surface-soft);
   color-scheme: dark;
 }
 
@@ -186,13 +188,24 @@ html[data-theme="dark"] {
     --color-bg-glow: #3A2B22;
     --color-surface: #302824;
     --color-surface-soft: #41342D;
-    --color-surface-input: #2B2420;
     --color-ink: #FAF8F5;
     --color-ink-muted: #D5CAC2;
     --color-line: #62524A;
-    --color-line-strong: #7A665B;
     --color-control-line: #A49388;
     --color-focus: #F5C9A8;
+    --color-accent: #E8875A;
+    --color-accent-hover: #F0A27C;
+    --color-accent-active: #DA7848;
+    --color-on-accent: #2C211D;
+    --color-ok: #7CB87C;
+    --color-warn: #F5C26B;
+    --color-app-mail: #F5C9A8;
+    --color-app-seisaku: #F5D98A;
+    --color-app-nurie: #A9D39A;
+    --color-app-illust: #A8C8E6;
+    --color-app-youroku: #EBA9BF;
+    --color-app-geki: #C4B5EA;
+    --color-app-all: #D5CAC2;
     --color-accent-ink: #F5C9A8;
     --color-accent-weak: #4A372B;
     --color-ok-ink: #B7DEB7;
@@ -211,9 +224,7 @@ html[data-theme="dark"] {
     --color-disabled-line: #A89890;
     --shadow-card: 0 1.125rem 2.5rem rgb(0 0 0 / 18%);
     --shadow-raised: 0 1.5rem 3.75rem rgb(0 0 0 / 24%);
-    --shadow-float: 0 0.875rem 1.875rem rgb(0 0 0 / 40%);
     --app-heading: var(--color-accent-ink);
-    --app-header: var(--color-surface-soft);
     color-scheme: dark;
   }
 }

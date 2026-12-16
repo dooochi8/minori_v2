@@ -708,7 +708,7 @@
     },
     {
       "id": "raw-css-color",
-      "pattern": "(?<![\\w-])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\\b|\\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\\(|(?<=:[^;{}]*)\\b(?:white|black)\\b(?![\\w-])",
+      "pattern": "(?<=:[^;{}]*)(?:#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\\b|\\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\\(|(?<![\\w\"'-])(?:white|black|gray|grey|silver|red|maroon|orange|yellow|olive|lime|green|teal|aqua|cyan|blue|navy|purple|fuchsia|magenta|pink|brown|beige|ivory|tan|gold|coral|salmon|whitesmoke)(?![\\w\"'-]))",
       "include": [
         "apps/client/app/**/*.css"
       ],
@@ -720,18 +720,26 @@
         "bad": [
           ".card { color: #3B2A20; }",
           ".card { background: rgb(184 85 31 / 9%); }",
-          ".photo { background: white; }"
+          ".photo { background: white; }",
+          ".card { border-color: #ABC !important; }",
+          ".card { color: RGB(0 0 0); }",
+          ".card { background: Gray; }",
+          ".card { color: color(display-p3 1 0 0); }"
         ],
         "good": [
           ".card { color: var(--app-ink); }",
           ".card { background: color-mix(in srgb, var(--color-accent) 24%, transparent); }",
-          ".label { white-space: nowrap; }"
+          ".label { white-space: nowrap; }",
+          "a[href=\"#abc\"] { color: var(--app-link); }",
+          "#add-button { color: var(--app-ink); }",
+          ".card::after { content: \"black\"; }"
         ]
-      }
+      },
+      "flags": "i"
     },
     {
       "id": "raw-css-radius",
-      "pattern": "\\bborder(?:-(?:top|bottom|start|end)-(?:left|right|start|end))?-radius\\s*:(?!\\s*(?:var\\(--|0\\s*[;}]|inherit\\b))",
+      "pattern": "\\bborder(?:-(?:top|bottom|start|end)-(?:left|right|start|end))?-radius\\s*:(?!\\s*(?:var\\(--[\\w-]+\\)\\s*(?:!important\\s*)?(?:[;}]|$)|0(?:px)?\\s*(?:!important\\s*)?(?:[;}]|$)|inherit\\b|unset\\b))",
       "include": [
         "apps/client/app/**/*.css"
       ],
@@ -742,17 +750,20 @@
       "examples": {
         "bad": [
           ".card { border-radius: 1.35rem; }",
-          ".chip { border-top-left-radius: 999px; }"
+          ".chip { border-top-left-radius: 999px; }",
+          ".card { border-radius: var(--radius-card) 4px; }"
         ],
         "good": [
           ".card { border-radius: var(--radius-card); }",
-          ".flat { border-radius: 0; }"
+          ".flat { border-radius: 0; }",
+          ".flat { border-radius: 0px !important; }",
+          ".flat { border-radius: unset; }"
         ]
       }
     },
     {
       "id": "raw-css-shadow",
-      "pattern": "\\b(?:box|text)-shadow\\s*:(?!\\s*(?:var\\(--|none\\b|inherit\\b))",
+      "pattern": "\\b(?:box|text)-shadow\\s*:(?!\\s*(?:(?:var\\(--[\\w-]+\\)\\s*,?\\s*)+(?:!important\\s*)?(?:[;}]|$)|none\\b|inherit\\b|unset\\b))|\\bdrop-shadow\\(",
       "include": [
         "apps/client/app/**/*.css"
       ],
@@ -763,11 +774,35 @@
       "examples": {
         "bad": [
           ".card { box-shadow: 0 0.7rem 2.5rem rgb(93 78 71 / 5%); }",
-          ".title { text-shadow: 0 1px 0 var(--app-surface); }"
+          ".title { text-shadow: 0 1px 0 var(--app-surface); }",
+          ".card { box-shadow: var(--shadow-card), 0 0 0 1px var(--app-line); }",
+          ".icon { filter: drop-shadow(0 1px 2px var(--app-line)); }"
         ],
         "good": [
           ".card { box-shadow: var(--shadow-card); }",
-          ".flat { box-shadow: none; }"
+          ".flat { box-shadow: none; }",
+          ".card { box-shadow: var(--ring-focus), var(--shadow-card); }"
+        ]
+      }
+    },
+    {
+      "id": "css-token-definition",
+      "pattern": "(?:^|[{;])\\s*--(?:color|radius|shadow|ring|space|font|gradient|tracking)-[\\w-]+\\s*:",
+      "include": [
+        "apps/client/app/**/*.css"
+      ],
+      "allow": [
+        "apps/client/app/tokens.css"
+      ],
+      "message": "デザイントークン（--color-*・--radius-*・--shadow-*・--ring-*・--space-*・--font-*・--gradient-*・--tracking-*）は apps/client/app/tokens.css だけで定義する。画面の CSS では var() で使い、画面ごとの値が要るときは --<画面>-* の名前にする。",
+      "examples": {
+        "bad": [
+          "  --color-card: #FFFFFF;",
+          ".home { --radius-card: 2rem; }"
+        ],
+        "good": [
+          "  --ai-app-accent: var(--color-app-mail);",
+          ".home { border-radius: var(--radius-card); }"
         ]
       }
     }

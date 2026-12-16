@@ -5,10 +5,11 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import ts from "typescript";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const FONT_DIRECTORY = "apps/client/app/fonts";
-const SUBSET_TEXT = `${FONT_DIRECTORY}/heading-subset.txt`;
+const MANIFEST = `${FONT_DIRECTORY}/manifest.json`;
 const SOURCE_ROOTS = ["apps/client/app", "packages/contracts/src", "packages/features/src"];
 const SOURCE_EXTENSIONS = /\.(?:ts|tsx)$/u;
 const GOOGLE_FONTS_COMMIT = "99c71a05dd6b9e1224bd42d3ecef52ad91f72f65";
@@ -32,19 +33,46 @@ const range = (first, last) => Array.from({ length: last - first + 1 }, (_, inde
 const BASE_CHARACTERS = [...range(0x20, 0x7e), ...range(0x3041, 0x3096), ...range(0x30a1, 0x30fc)];
 
 function sourceFiles() {
-  const listed = spawnSync("git", ["ls-files", "-z", ...SOURCE_ROOTS], { cwd: ROOT, encoding: "utf8" });
+  const listed = spawnSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard", ...SOURCE_ROOTS], { cwd: ROOT, encoding: "utf8" });
   if (listed.status !== 0) throw new Error(`git ls-files failed: ${listed.stderr}`);
   return listed.stdout.split("\0").filter((file) => SOURCE_EXTENSIONS.test(file));
+}
+
+const TEXT_KINDS = new Set([
+  ts.SyntaxKind.StringLiteral,
+  ts.SyntaxKind.NoSubstitutionTemplateLiteral,
+  ts.SyntaxKind.TemplateHead,
+  ts.SyntaxKind.TemplateMiddle,
+  ts.SyntaxKind.TemplateTail,
+  ts.SyntaxKind.JsxText,
+]);
+
+export function displayedText(fileName, source) {
+  const parts = [];
+  const visit = (node) => {
+    if (TEXT_KINDS.has(node.kind)) parts.push(node.text);
+    ts.forEachChild(node, visit);
+  };
+  visit(ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, false, fileName.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS));
+  return parts.join("");
 }
 
 export function headingCharacters() {
   const characters = new Set(BASE_CHARACTERS);
   for (const file of sourceFiles()) {
-    for (const character of readFileSync(path.join(ROOT, file), "utf8")) {
+    for (const character of displayedText(file, readFileSync(path.join(ROOT, file), "utf8"))) {
       if (character.codePointAt(0) > 0x7f) characters.add(character);
     }
   }
   return [...characters].toSorted((first, second) => first.codePointAt(0) - second.codePointAt(0)).join("");
+}
+
+export function readManifest() {
+  return JSON.parse(readFileSync(path.join(ROOT, MANIFEST), "utf8"));
+}
+
+export function fileDigest(output) {
+  return sha256(path.join(ROOT, FONT_DIRECTORY, output));
 }
 
 export function missingCharacters(expected, built) {
@@ -80,22 +108,12 @@ async function build() {
     const textFile = path.join(directory, "text.txt");
     writeFileSync(textFile, text);
     for (const font of FONTS) subset(font, await download(font, directory), textFile);
-    writeFileSync(path.join(ROOT, SUBSET_TEXT), `${text}\n`);
+    const files = Object.fromEntries(FONTS.map((font) => [font.output, fileDigest(font.output)]));
+    writeFileSync(path.join(ROOT, MANIFEST), `${JSON.stringify({ characters: text, files }, null, 2)}\n`);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
   console.log(`fonts: ${text.length} 文字で ${FONTS.map((font) => font.output).join("、")} を作った。`);
 }
 
-function check() {
-  const missing = missingCharacters(headingCharacters(), readFileSync(path.join(ROOT, SUBSET_TEXT), "utf8"));
-  if (missing.length === 0) return 0;
-  console.log(`fonts: 見出しフォントに無い文字 ${missing.length} 個: ${missing.join("")}`);
-  console.log(`${TOOLS} のあと node scripts/build-fonts.mjs で作り直す。`);
-  return 1;
-}
-
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  if (process.argv.includes("--check")) process.exitCode = check();
-  else await build();
-}
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) await build();
