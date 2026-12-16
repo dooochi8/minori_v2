@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
-export function tokenBlock(source, selector) {
-  return source.match(new RegExp(`${selector}\\s*\\{(?<block>[^}]+)\\}`, "u"))?.groups?.block ?? "";
+function tokenBlocks(source, selector) {
+  return [...source.matchAll(new RegExp(`${selector}\\s*\\{(?<block>[^}]+)\\}`, "gu"))].map((match) => match.groups.block);
 }
 
 export function tokenValue(block, token, visited = new Set()) {
@@ -15,34 +15,53 @@ export function tokenValue(block, token, visited = new Set()) {
 
 const withoutComments = (source) => source.replace(/\/\*[\s\S]*?\*\//gu, "");
 
+const SELECTORS = {
+  light: ":root",
+  dark: 'html\\[data-theme="dark"\\]',
+  system: '@media\\s*\\(prefers-color-scheme:\\s*dark\\)\\s*\\{\\s*html\\[data-theme="system"\\]',
+};
+
+export function themeStructureProblems(styles) {
+  const source = withoutComments(styles);
+  return Object.entries(SELECTORS)
+    .map(([theme, selector]) => [theme, tokenBlocks(source, selector).length])
+    .filter(([, count]) => count !== 1)
+    .map(([theme, count]) => `${theme} のブロックが ${count} 個ある。1つにまとめる`);
+}
+
 export function themeBlocks(styles) {
   const source = withoutComments(styles);
-  assert.equal(source.match(/:root\s*\{/gu)?.length, 1, ":root は1つだけにする");
-  return {
-    light: tokenBlock(source, ":root"),
-    darkOverrides: tokenBlock(source, 'html\\[data-theme="dark"\\]'),
-    systemOverrides: tokenBlock(source, '@media\\s*\\(prefers-color-scheme:\\s*dark\\)\\s*\\{\\s*html\\[data-theme="system"\\]'),
-  };
+  const [light = "", darkOverrides = "", systemOverrides = ""] = Object.values(SELECTORS).map((selector) => tokenBlocks(source, selector)[0]);
+  return { light, darkOverrides, systemOverrides };
 }
 
 const declarations = (block) => new Map([...block.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/gu)].map(([, name, value]) => [name, value]));
 
-function referencedTokens(block, token, found = new Set()) {
-  for (const [, name] of (declarations(block).get(token) ?? "").matchAll(/var\((--[\w-]+)/gu)) {
-    if (found.has(name)) continue;
+function parseThemes(styles) {
+  const { light, darkOverrides, systemOverrides } = themeBlocks(styles);
+  const dark = declarations(darkOverrides);
+  const system = declarations(systemOverrides);
+  return {
+    light: declarations(light),
+    overrides: [["dark", dark], ["system", system]],
+    hasDarkValue: (token) => dark.has(token) && system.has(token),
+  };
+}
+
+function referencedTokens(declared, token, stopAt, found = new Set()) {
+  for (const [, name] of (declared.get(token) ?? "").matchAll(/var\((--[\w-]+)/gu)) {
+    if (found.has(name) || stopAt(name)) continue;
     found.add(name);
-    referencedTokens(block, name, found);
+    referencedTokens(declared, name, stopAt, found);
   }
   return found;
 }
 
-function lightOnlyOrigins(styles, lightOnly) {
-  const { light, darkOverrides } = themeBlocks(styles);
-  const overridden = declarations(darkOverrides);
+function lightOnlyOrigins({ light, hasDarkValue }, lightOnly) {
   const origins = new Map(Object.keys(lightOnly).map((token) => [token, token]));
-  for (const token of declarations(light).keys()) {
-    if (overridden.has(token) || origins.has(token)) continue;
-    const origin = [...referencedTokens(light, token)].find((name) => Object.hasOwn(lightOnly, name));
+  for (const token of light.keys()) {
+    if (hasDarkValue(token) || origins.has(token)) continue;
+    const origin = [...referencedTokens(light, token, hasDarkValue)].find((name) => Object.hasOwn(lightOnly, name));
     if (origin) origins.set(token, origin);
   }
   return origins;
@@ -50,7 +69,12 @@ function lightOnlyOrigins(styles, lightOnly) {
 
 export function lightOnlyUsageProblems(styles, lightOnly, sources) {
   const problems = [];
-  for (const [token, origin] of lightOnlyOrigins(styles, lightOnly)) {
+  for (const [token, { places }] of Object.entries(lightOnly)) {
+    for (const place of places) {
+      if (![...sources.keys()].some((file) => file.startsWith(place))) problems.push(`${token}: 使ってよい場所 ${place} にファイルがない`);
+    }
+  }
+  for (const [token, origin] of lightOnlyOrigins(parseThemes(styles), lightOnly)) {
     const pattern = new RegExp(`${token}(?![\\w-])`, "u");
     for (const [file, source] of sources) {
       if (lightOnly[origin].places.some((place) => file.startsWith(place)) || !pattern.test(withoutComments(source))) continue;
@@ -61,22 +85,28 @@ export function lightOnlyUsageProblems(styles, lightOnly, sources) {
 }
 
 export function darkCoverageProblems(styles, lightOnly) {
-  const { light, darkOverrides, systemOverrides } = themeBlocks(styles);
-  const lightTokens = new Set([...declarations(light).keys()].filter((name) => name.startsWith("--color-")));
-  const problems = [];
-  for (const [theme, block] of [["dark", darkOverrides], ["system", systemOverrides]]) {
-    const overridden = declarations(block);
-    for (const token of lightTokens) {
+  const problems = themeStructureProblems(styles);
+  const { light, overrides } = parseThemes(styles);
+  const colors = [...light.keys()].filter((name) => name.startsWith("--color-"));
+  for (const [theme, overridden] of overrides) {
+    for (const token of colors) {
       if (overridden.has(token) && Object.hasOwn(lightOnly, token)) problems.push(`${theme}: ${token} は上書きされているので例外の一覧から消す`);
       if (!overridden.has(token) && !Object.hasOwn(lightOnly, token)) problems.push(`${theme}: ${token} にダークの値がない。値を足すか、例外の一覧に理由を書く`);
     }
+    const themed = new Map([...light, ...overridden]);
     for (const token of overridden.keys()) {
-      const borrowed = [...referencedTokens(`${light}\n${block}`, token)].filter((name) => Object.hasOwn(lightOnly, name));
-      for (const name of borrowed) problems.push(`${theme}: ${token} がダークの値のない ${name} を参照している`);
+      for (const name of referencedTokens(themed, token, () => false)) {
+        if (Object.hasOwn(lightOnly, name)) problems.push(`${theme}: ${token} がダークの値のない ${name} を参照している`);
+      }
     }
   }
+  const [, dark] = overrides[0];
+  const [, system] = overrides[1];
+  for (const token of new Set([...dark.keys(), ...system.keys()])) {
+    if (dark.get(token) !== system.get(token)) problems.push(`${token} の値が dark と system で違う`);
+  }
   for (const [token, { reason, places }] of Object.entries(lightOnly)) {
-    if (!lightTokens.has(token)) problems.push(`${token} はライトにないので例外の一覧から消す`);
+    if (!colors.includes(token)) problems.push(`${token} はライトにないので例外の一覧から消す`);
     if (reason.trim() === "") problems.push(`${token}: 例外の理由を書く`);
     if (places.length === 0) problems.push(`${token}: 使ってよい場所を書く`);
   }

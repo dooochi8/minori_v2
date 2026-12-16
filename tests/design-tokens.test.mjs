@@ -113,14 +113,30 @@ test("dark だけで上書きを消すか、コメントにすると dark で落
   const removed = tokens.replace(/(html\[data-theme="dark"\] \{[^}]*?)\n\s*--color-accent-weak: [^;]+;/u, "$1");
   const commented = tokens.replace(/(html\[data-theme="dark"\] \{[^}]*?)(--color-accent-weak: [^;]+;)/u, "$1/* $2 */");
   for (const source of [removed, commented]) {
-    assert.deepEqual(darkCoverageProblems(source, LIGHT_ONLY), ["dark: --color-accent-weak にダークの値がない。値を足すか、例外の一覧に理由を書く"]);
+    assert.deepEqual(darkCoverageProblems(source, LIGHT_ONLY), [
+      "dark: --color-accent-weak にダークの値がない。値を足すか、例外の一覧に理由を書く",
+      "--color-accent-weak の値が dark と system で違う",
+    ]);
   }
 });
 
 test("system の上書きが prefers-color-scheme: dark の外にあると、system の全色で落ちる", () => {
   const problems = darkCoverageProblems(tokens.replace("prefers-color-scheme: dark", "prefers-color-scheme: light"), LIGHT_ONLY);
-  assert.ok(problems.length > 0);
-  assert.ok(problems.every((problem) => problem.startsWith("system: ")), problems.join("\n"));
+  const colors = [...light.matchAll(/(--color-[\w-]+)\s*:/gu)].length;
+  assert.equal(problems[0], "system のブロックが 0 個ある。1つにまとめる");
+  assert.equal(problems.filter((problem) => problem.startsWith("system: ")).length, colors - Object.keys(LIGHT_ONLY).length);
+  assert.equal(problems.filter((problem) => problem.startsWith("dark: ")).length, 0);
+});
+
+test("dark や system のブロックを後ろにもう1つ足すと落ちる", () => {
+  const appended = `${tokens}\nhtml[data-theme="dark"] { --color-busy-glow: var(--color-accent-glow); }\n@media (prefers-color-scheme: dark) { html[data-theme="system"] { --color-busy-glow: var(--color-accent-glow); } }\n`;
+  assert.deepEqual(darkCoverageProblems(appended, LIGHT_ONLY), ["dark のブロックが 2 個ある。1つにまとめる", "system のブロックが 2 個ある。1つにまとめる"]);
+  assert.deepEqual(darkCoverageProblems(`${tokens}\n:root { --color-late: #FFFFFF; }\n`, LIGHT_ONLY), ["light のブロックが 2 個ある。1つにまとめる"]);
+});
+
+test("dark と system で上書きの値が違うと落ちる", () => {
+  const darkOnly = tokens.replace('html[data-theme="dark"] {', 'html[data-theme="dark"] {\n  --chart-bar-light: var(--color-accent);');
+  assert.deepEqual(darkCoverageProblems(darkOnly, LIGHT_ONLY), ["--chart-bar-light の値が dark と system で違う"]);
 });
 
 test("ダークの上書きが、ダークの値のない例外のトークンを参照すると落ちる", () => {
@@ -142,6 +158,8 @@ test("例外の一覧が実際と食い違うと落ちる", () => {
     "--color-accent-glow: 例外の理由を書く",
     "--color-accent-glow: 使ってよい場所を書く",
   ]);
+  assert.deepEqual(lightOnlyUsageProblems(tokens, { "--color-accent-glow": { reason: "改名前", places: ["launch-old/"] } }, appSources)
+    .filter((problem) => problem.startsWith("--color-accent-glow:")), ["--color-accent-glow: 使ってよい場所 launch-old/ にファイルがない"]);
 });
 
 test("ダークの値のない例外のトークンと、その上書きのない別名は、決めた場所の外で使わない", () => {
@@ -152,6 +170,9 @@ test("ダークの値のない例外のトークンと、その上書きのな�
     ["home/busy.css", ".busy { background: var(--color-busy-glow); }"],
     ["launch-intro/launch-intro.css", ".glow { background: var(--color-accent-glow); }"],
   ]);
+  const darkAlias = tokens.replace(":root {", ":root {\n  --app-busy: var(--color-busy-glow);");
+  assert.deepEqual(lightOnlyUsageProblems(darkAlias, LIGHT_ONLY, new Map([...misuse, ["home/app-busy.css", ".busy { background: var(--app-busy); }"]])),
+    lightOnlyUsageProblems(tokens, LIGHT_ONLY, misuse));
   assert.deepEqual(lightOnlyUsageProblems(tokens, LIGHT_ONLY, misuse), [
     "compose/compose-screen.css: ダークの値のない --color-accent-glow を使っている（--color-accent-glow は launch-intro/ だけで使う）",
     "home/chart.css: ダークの値のない --chart-bar-light を使っている（--color-accent-glow は launch-intro/ だけで使う）",
