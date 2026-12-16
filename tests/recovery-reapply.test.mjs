@@ -8,6 +8,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
+import { DRILL_IDS, checkDrill, drillObjectKey, drillSql } from "../scripts/recovery-drill.mjs";
 import {
   REAPPLY_RULES,
   RESTORED_AS_IS,
@@ -20,20 +21,20 @@ import {
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const MIGRATIONS = path.join(ROOT, "packages/db/drizzle");
-const SCRIPT = path.join(ROOT, "scripts/recovery-reapply.mjs");
+const REAPPLY = path.join(ROOT, "scripts/recovery-reapply.mjs");
+const DRILL = path.join(ROOT, "scripts/recovery-drill.mjs");
+const run = promisify(execFile);
 
-const T0 = Date.parse("2026-12-10T00:00:00.000Z");
+const SEEDED = Date.parse("2026-12-10T00:00:00.000Z");
 const RESTORE_POINT = Date.parse("2026-12-11T00:00:00.000Z");
 const IN_WINDOW = Date.parse("2026-12-11T06:00:00.000Z");
 const INCIDENT = Date.parse("2026-12-11T12:00:00.000Z");
 const AFTER_INCIDENT = Date.parse("2026-12-11T13:00:00.000Z");
+const WINDOW = Object.freeze({ restorePointMs: RESTORE_POINT, incidentMs: INCIDENT });
 const iso = (epochMs) => new Date(epochMs).toISOString();
-const DAY_MS = 86_400_000;
-const SHA = "a".repeat(64);
 
 async function migratedDatabase() {
   const database = new DatabaseSync(":memory:");
-  database.exec("PRAGMA foreign_keys = ON");
   for (const file of (await readdir(MIGRATIONS)).filter((entry) => entry.endsWith(".sql")).sort()) {
     for (const part of (await readFile(path.join(MIGRATIONS, file), "utf8")).split("--> statement-breakpoint")) {
       if (part.trim()) database.exec(part);
@@ -42,88 +43,43 @@ async function migratedDatabase() {
   return database;
 }
 
-function insert(database, table, row) {
-  const columns = Object.keys(row);
-  database.prepare(`INSERT INTO "${table}" (${columns.map((column) => `"${column}"`).join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`)
-    .run(...columns.map((column) => row[column]));
-}
-
-function seedAtRestorePoint(database) {
-  for (const id of ["owner", "leaver", "suspended", "consenter"]) {
-    insert(database, "user", { id, name: id, email: `${id}@example.com`, email_verified: 1, created_at: T0, updated_at: T0 });
-  }
-  insert(database, "organization", { id: "garden", name: "ひまわり園", slug: "garden", created_at: T0 });
-  for (const [memberId, userId, role] of [["m-owner", "owner", "owner"], ["m-leaver", "leaver", "member"], ["m-suspended", "suspended", "member"]]) {
-    insert(database, "member", { id: memberId, organization_id: "garden", user_id: userId, role, created_at: T0 });
-    insert(database, "membership_states", { member_id: memberId, organization_id: "garden", user_id: userId, status: "active", version: 1, created_at_ms: T0, updated_at_ms: T0 });
-  }
-  insert(database, "session", { id: "session-leaver", expires_at: T0 + 30 * DAY_MS, token: "token-leaver", created_at: T0, updated_at: T0, user_id: "leaver" });
-  for (const id of ["share-revoked", "share-after-incident"]) {
-    insert(database, "shared_artifacts", {
-      id, organization_id: "garden", author_user_id: "leaver", author_member_id: "m-leaver", feature_id: "mail",
-      visibility: "organization", status: "active", text: "共有した文", created_at: iso(T0), retention_expires_at: iso(T0 + 90 * DAY_MS),
-    });
-  }
-  insert(database, "organization_retention_policies", { organization_id: "garden", conversation_days: 90, version: 1, updated_at: iso(T0) });
-  insert(database, "consent_records", { id: "consent-photo", user_id: "consenter", purpose: "child_photo", resource_scope: "garden", consent_version: "v1", recorded_at_ms: T0 });
-  insert(database, "tenant_invitations", {
-    id: "invite", organization_id: "garden", recipient_email: "new@example.com", role: "member", status: "pending",
-    token_hash: SHA, token_version: 1, expires_at_ms: T0 + 7 * DAY_MS, created_at_ms: T0, updated_at_ms: T0, inviter_id: "owner",
-  });
-  insert(database, "private_files", {
-    id: "file-photo", object_key: "private/garden/owner/file-photo.png", organization_id: "garden", owner_user_id: "owner", status: "ready",
-    extension: "png", content_type: "image/png", max_bytes: 5_242_880, upload_expires_at_ms: T0 + 60_000, retention_expires_at_ms: T0 + 90 * DAY_MS,
-    object_version: "v1", object_etag: "etag", size_bytes: 10, sha256: SHA, revision: 1, created_at_ms: T0, updated_at_ms: T0,
-  });
-}
-
-function revokeInWindow(database) {
-  database.prepare("DELETE FROM member WHERE id = 'm-leaver'").run();
-  insert(database, "membership_events", {
-    id: "event-left", operation_id: "op-left", payload_hash: "hash", organization_id: "garden", subject_user_id: "leaver", actor_user_id: "leaver",
-    member_id_snapshot: "m-leaver", event_type: "left", previous_status: "active", next_status: "left", previous_role: "member", next_role: "member",
-    occurred_at_ms: IN_WINDOW, recorded_at_ms: IN_WINDOW,
-  });
-  insert(database, "audit_logs", { id: "audit-left", organization_id: "garden", actor_user_id: "leaver", action: "membership.left", target_type: "membership", target_id: "m-leaver", result: "success", created_at_ms: IN_WINDOW });
-  database.prepare("UPDATE membership_states SET status = 'suspended', version = 2, updated_at_ms = ? WHERE member_id = 'm-suspended'").run(IN_WINDOW);
-  database.prepare("UPDATE shared_artifacts SET status = 'revoked', revoked_at = ?, delete_after = ? WHERE id = 'share-revoked'").run(iso(IN_WINDOW), iso(IN_WINDOW + 30 * DAY_MS));
-  insert(database, "audit_logs", { id: "audit-share", organization_id: "garden", actor_user_id: "owner", action: "shared_artifact.revoked", target_type: "shared_artifact", target_id: "share-revoked", result: "{}", created_at_ms: IN_WINDOW });
-  database.prepare("UPDATE organization_retention_policies SET conversation_days = 30, version = 2, updated_at = ? WHERE organization_id = 'garden'").run(iso(IN_WINDOW));
-  database.prepare("UPDATE consent_records SET withdrawn_at_ms = ? WHERE id = 'consent-photo'").run(IN_WINDOW);
-  database.prepare("UPDATE tenant_invitations SET status = 'revoked', revoked_at_ms = ?, updated_at_ms = ? WHERE id = 'invite'").run(IN_WINDOW, IN_WINDOW);
-  insert(database, "private_file_deletion_receipts", {
-    id: "receipt-photo", file_id: "file-photo", organization_id: "garden", owner_user_id: "owner", object_key: "private/garden/owner/file-photo.png",
-    retention_expires_at_ms: T0 + 90 * DAY_MS, file_revision: 2, status: "requested", requested_at_ms: IN_WINDOW, purge_at_ms: IN_WINDOW + DAY_MS, updated_at_ms: IN_WINDOW,
-  });
-  database.prepare("UPDATE private_files SET status = 'deleted', deleted_at_ms = ?, revision = 2, updated_at_ms = ? WHERE id = 'file-photo'").run(IN_WINDOW, IN_WINDOW);
-  insert(database, "private_files", {
-    id: "file-new", object_key: "private/garden/owner/file-new.png", organization_id: "garden", owner_user_id: "owner", status: "pending",
-    extension: "png", content_type: "image/png", max_bytes: 5_242_880, upload_expires_at_ms: IN_WINDOW + 60_000, retention_expires_at_ms: IN_WINDOW + 90 * DAY_MS,
-    revision: 1, created_at_ms: IN_WINDOW, updated_at_ms: IN_WINDOW,
-  });
-}
-
-function revokeAfterIncident(database) {
-  database.prepare("UPDATE shared_artifacts SET status = 'revoked', revoked_at = ?, delete_after = ? WHERE id = 'share-after-incident'").run(iso(AFTER_INCIDENT), iso(AFTER_INCIDENT + 30 * DAY_MS));
-}
-
 async function drill(t) {
   const directory = await mkdtemp(path.join(os.tmpdir(), "recovery-reapply-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const live = await migratedDatabase();
-  seedAtRestorePoint(live);
+  live.exec(drillSql("seed", SEEDED));
   const restoredPath = path.join(directory, "restored.sqlite");
   live.exec(`VACUUM INTO '${restoredPath}'`);
-  revokeInWindow(live);
-  revokeAfterIncident(live);
+  live.exec(drillSql("window", IN_WINDOW));
+  live.exec(drillSql("incident", AFTER_INCIDENT));
   const beforePath = path.join(directory, "before.sqlite");
   live.exec(`VACUUM INTO '${beforePath}'`);
-  const restored = new DatabaseSync(restoredPath);
-  restored.exec("PRAGMA foreign_keys = ON");
-  return { directory, before: new DatabaseSync(beforePath, { readOnly: true }), restored, beforePath, restoredPath };
+  return {
+    directory,
+    beforePath,
+    restoredPath,
+    before: new DatabaseSync(beforePath, { readOnly: true }),
+    restored: new DatabaseSync(restoredPath),
+  };
 }
 
 const value = (database, sql, ...params) => database.prepare(sql).get(...params);
+const failedChecks = (database) => checkDrill(database).filter((result) => !result.ok).map((result) => result.label);
+
+function dumpSql(source) {
+  const database = new DatabaseSync(source, { readOnly: true });
+  const objects = database.prepare("SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY name").all();
+  const cell = (data) => (data === null ? "NULL" : typeof data === "number" ? String(data) : `'${String(data).replaceAll("'", "''")}'`);
+  const lines = ["PRAGMA defer_foreign_keys=TRUE;"];
+  for (const object of objects.filter((entry) => entry.type === "table")) {
+    lines.push(`${object.sql};`);
+    for (const row of database.prepare(`SELECT * FROM "${object.name}"`).all()) {
+      lines.push(`INSERT INTO "${object.name}" VALUES(${Object.values(row).map(cell).join(",")});`);
+    }
+  }
+  for (const object of objects.filter((entry) => entry.type !== "table")) lines.push(`${object.sql};`);
+  return `${lines.join("\n")}\n`;
+}
 
 test("every table has a recovery policy, so a new table must be classified", async () => {
   const database = await migratedDatabase();
@@ -134,11 +90,24 @@ test("every table has a recovery policy, so a new table must be classified", asy
   }
 });
 
+test("the drill check fails on a bare restore, so it can tell a missing reapply", async (t) => {
+  const { restored } = await drill(t);
+  assert.deepEqual(failedChecks(restored), [
+    "退園した利用者の所属が戻らない",
+    "退園の記録が残る",
+    "停止した所属が停止のまま",
+    "ログイン中のセッションが残らない",
+    "解除した共有が戻らない",
+    "短くした保持期間が戻らない",
+    "撤回した同意が戻らない",
+    "取り消した招待が戻らない",
+    "削除したファイルが戻らない",
+  ]);
+});
+
 test("reapplying after a restore keeps revocations made between the restore point and the incident", async (t) => {
   const { before, restored } = await drill(t);
-  assert.equal(value(restored, "SELECT COUNT(*) AS count FROM member WHERE id = 'm-leaver'").count, 1);
-
-  const plan = planReapply(before, restored, { restorePointMs: RESTORE_POINT, incidentMs: INCIDENT });
+  const plan = planReapply(before, restored, WINDOW);
   assert.deepEqual(summarize(plan).actions, {
     sessions: 1,
     "member-left": 1,
@@ -151,34 +120,27 @@ test("reapplying after a restore keeps revocations made between the restore poin
   });
   applyPlan(restored, plan);
 
-  assert.equal(value(restored, "SELECT COUNT(*) AS count FROM member WHERE id = 'm-leaver'").count, 0);
-  assert.equal(value(restored, "SELECT COUNT(*) AS count FROM membership_states WHERE member_id = 'm-leaver'").count, 0);
-  assert.equal(value(restored, "SELECT event_type FROM membership_events WHERE id = 'event-left'").event_type, "left");
-  assert.equal(value(restored, "SELECT COUNT(*) AS count FROM audit_logs WHERE id IN ('audit-left', 'audit-share')").count, 2);
-  assert.equal(value(restored, "SELECT status FROM membership_states WHERE member_id = 'm-suspended'").status, "suspended");
-  assert.equal(value(restored, "SELECT COUNT(*) AS count FROM session").count, 0);
-  assert.deepEqual({ ...value(restored, "SELECT status, revoked_at FROM shared_artifacts WHERE id = 'share-revoked'") }, { status: "revoked", revoked_at: iso(IN_WINDOW) });
-  assert.equal(value(restored, "SELECT conversation_days FROM organization_retention_policies WHERE organization_id = 'garden'").conversation_days, 30);
-  assert.equal(value(restored, "SELECT withdrawn_at_ms FROM consent_records WHERE id = 'consent-photo'").withdrawn_at_ms, IN_WINDOW);
-  assert.equal(value(restored, "SELECT status FROM tenant_invitations WHERE id = 'invite'").status, "revoked");
-  assert.equal(value(restored, "SELECT status FROM private_files WHERE id = 'file-photo'").status, "deleted");
-  assert.equal(value(restored, "SELECT status FROM private_file_deletion_receipts WHERE file_id = 'file-photo'").status, "requested");
-  assert.deepEqual(plan.r2Orphans, ["private/garden/owner/file-new.png"]);
+  assert.deepEqual(failedChecks(restored), []);
+  assert.equal(value(restored, "SELECT COUNT(*) AS count FROM membership_states WHERE member_id = ?", DRILL_IDS.leaverMember).count, 0);
+  assert.equal(value(restored, "SELECT COUNT(*) AS count FROM audit_logs WHERE id IN (?, ?)", DRILL_IDS.leftAudit, DRILL_IDS.shareAudit).count, 2);
+  assert.equal(value(restored, "SELECT revoked_at FROM shared_artifacts WHERE id = ?", DRILL_IDS.revokedShare).revoked_at, iso(IN_WINDOW));
+  assert.equal(value(restored, "SELECT status FROM private_file_deletion_receipts WHERE file_id = ?", DRILL_IDS.photo).status, "requested");
+  assert.deepEqual(plan.r2Orphans, [drillObjectKey(DRILL_IDS.upload)]);
   assert.deepEqual(plan.liveObjectKeys, []);
-});
-
-test("changes after the incident time are not reapplied, because they may be the incident itself", async (t) => {
-  const { before, restored } = await drill(t);
-  applyPlan(restored, planReapply(before, restored, { restorePointMs: RESTORE_POINT, incidentMs: INCIDENT }));
-  assert.equal(value(restored, "SELECT status FROM shared_artifacts WHERE id = 'share-after-incident'").status, "active");
 });
 
 test("a second plan after reapplying is empty, so the step can be rerun safely", async (t) => {
   const { before, restored } = await drill(t);
-  const window = { restorePointMs: RESTORE_POINT, incidentMs: INCIDENT };
-  applyPlan(restored, planReapply(before, restored, window));
-  const again = planReapply(before, restored, window);
-  assert.equal(again.actions.length, 0);
+  applyPlan(restored, planReapply(before, restored, WINDOW));
+  assert.equal(planReapply(before, restored, WINDOW).actions.length, 0);
+});
+
+test("a failing statement rolls the whole reapply back", async (t) => {
+  const { before, restored } = await drill(t);
+  const plan = planReapply(before, restored, WINDOW);
+  const broken = { ...plan, actions: [...plan.actions, { rule: "sessions", subject: "broken", statements: [{ sql: "INSERT INTO missing_table VALUES (1)", params: [] }] }] };
+  assert.throws(() => applyPlan(restored, broken), /no such table/u);
+  assert.equal(value(restored, "SELECT COUNT(*) AS count FROM member WHERE id = ?", DRILL_IDS.leaverMember).count, 1);
 });
 
 test("an invalid window is rejected before anything is planned", async (t) => {
@@ -189,55 +151,57 @@ test("an invalid window is rejected before anything is planned", async (t) => {
 
 test("the rendered SQL file gives the same result as applying the plan", async (t) => {
   const { before, restored } = await drill(t);
-  const plan = planReapply(before, restored, { restorePointMs: RESTORE_POINT, incidentMs: INCIDENT });
-  restored.exec("BEGIN");
-  restored.exec(renderSql(plan));
-  restored.exec("COMMIT");
-  assert.equal(planReapply(before, restored, { restorePointMs: RESTORE_POINT, incidentMs: INCIDENT }).actions.length, 0);
+  restored.exec(`BEGIN;\n${renderSql(planReapply(before, restored, WINDOW))}COMMIT;`);
+  assert.deepEqual(failedChecks(restored), []);
+  assert.equal(planReapply(before, restored, WINDOW).actions.length, 0);
 });
 
-test("the CLI writes the SQL file and the R2 orphan list and prints only counts", async (t) => {
+test("rendering refuses values it cannot write as SQL literals", () => {
+  const plan = { window: { restorePoint: iso(RESTORE_POINT), incident: iso(INCIDENT) }, actions: [{ rule: "sessions", subject: "x", statements: [{ sql: "SELECT ?", params: [1.5] }] }] };
+  assert.throws(() => renderSql(plan), /unsupported SQL value/u);
+});
+
+test("the CLI reads wrangler-style SQL exports, writes the reapply SQL and key lists, and prints only counts", async (t) => {
   const { directory, beforePath, restoredPath } = await drill(t);
-  const out = path.join(directory, "reapply.sql");
-  const orphans = path.join(directory, "orphans.txt");
-  const live = path.join(directory, "live.txt");
-  const { stdout } = await promisify(execFile)(process.execPath, [
-    SCRIPT, "--before", beforePath, "--restored", restoredPath,
-    "--restore-point", iso(RESTORE_POINT), "--incident", iso(INCIDENT), "--out", out, "--r2-orphans", orphans, "--live-keys", live,
+  const files = Object.fromEntries(["before.sql", "restored.sql", "reapply.sql", "orphans.txt", "live.txt"].map((name) => [name, path.join(directory, name)]));
+  await writeFile(files["before.sql"], dumpSql(beforePath));
+  await writeFile(files["restored.sql"], dumpSql(restoredPath));
+  const { stdout } = await run(process.execPath, [
+    REAPPLY, "--before", files["before.sql"], "--restored", files["restored.sql"],
+    "--restore-point", iso(RESTORE_POINT), "--incident", iso(INCIDENT),
+    "--out", files["reapply.sql"], "--r2-orphans", files["orphans.txt"], "--live-keys", files["live.txt"],
   ]);
   const summary = JSON.parse(stdout);
   assert.equal(summary.actions["member-left"], 1);
   assert.equal(summary.r2Orphans, 1);
-  assert.match(await readFile(out, "utf8"), /DELETE FROM member WHERE id = 'm-leaver'/u);
-  assert.equal(await readFile(orphans, "utf8"), "private/garden/owner/file-new.png\n");
-  assert.equal(await readFile(live, "utf8"), "");
-  assert.doesNotMatch(stdout, /@example\.com/u);
+  assert.match(await readFile(files["reapply.sql"], "utf8"), new RegExp(`DELETE FROM member WHERE id = '${DRILL_IDS.leaverMember}'`, "u"));
+  assert.equal(await readFile(files["orphans.txt"], "utf8"), `${drillObjectKey(DRILL_IDS.upload)}\n`);
+  assert.equal(await readFile(files["live.txt"], "utf8"), "");
+  assert.doesNotMatch(stdout, /@recovery-drill\.invalid/u);
 });
 
-test("the CLI accepts a wrangler d1 export SQL file as a snapshot", async (t) => {
-  const { directory, beforePath, restoredPath } = await drill(t);
-  const dump = (source) => {
-    const database = new DatabaseSync(source, { readOnly: true });
-    const lines = ["PRAGMA defer_foreign_keys=TRUE;"];
-    const objects = database.prepare("SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY CASE type WHEN 'table' THEN 0 ELSE 1 END, name").all();
-    for (const object of objects.filter((entry) => entry.type === "table")) {
-      lines.push(`${object.sql};`);
-      for (const row of database.prepare(`SELECT * FROM "${object.name}"`).all()) {
-        const values = Object.values(row).map((cell) => (cell === null ? "NULL" : typeof cell === "number" ? String(cell) : `'${String(cell).replaceAll("'", "''")}'`));
-        lines.push(`INSERT INTO "${object.name}" VALUES(${values.join(",")});`);
-      }
-    }
-    for (const object of objects.filter((entry) => entry.type !== "table")) lines.push(`${object.sql};`);
-    return `${lines.join("\n")}\n`;
-  };
-  const beforeSql = path.join(directory, "before.sql");
-  const restoredSql = path.join(directory, "restored.sql");
-  await writeFile(beforeSql, dump(beforePath));
-  await writeFile(restoredSql, dump(restoredPath));
-  const out = path.join(directory, "reapply.sql");
-  const { stdout } = await promisify(execFile)(process.execPath, [
-    SCRIPT, "--before", beforeSql, "--restored", restoredSql,
-    "--restore-point", iso(RESTORE_POINT), "--incident", iso(INCIDENT), "--out", out,
-  ]);
-  assert.equal(JSON.parse(stdout).statements > 0, true);
+test("the CLI rejects a missing argument", async () => {
+  await assert.rejects(run(process.execPath, [REAPPLY, "--before", "x.sql"]), /--restored is required/u);
+});
+
+test("the drill CLI prints phase SQL and exits non-zero when a check is NG", async (t) => {
+  const { stdout } = await run(process.execPath, [DRILL, "seed", "--at", iso(SEEDED)]);
+  assert.match(stdout, /INSERT INTO "organization"/u);
+  const { restoredPath } = await drill(t);
+  await assert.rejects(
+    run(process.execPath, [DRILL, "check", "--snapshot", restoredPath]),
+    (error) => error.code === 1 && /NG\t解除した共有が戻らない/u.test(error.stdout),
+  );
+  assert.throws(() => drillSql("unknown", SEEDED), /unknown drill phase/u);
+});
+
+test("the drill cleanup removes every drill row", async () => {
+  const database = await migratedDatabase();
+  database.exec(drillSql("seed", SEEDED));
+  database.exec(drillSql("window", IN_WINDOW));
+  database.exec((await run(process.execPath, [DRILL, "cleanup"])).stdout);
+  const leftovers = ["user", "organization", "member", "membership_events", "audit_logs", "shared_artifacts", "consent_records", "private_files", "session"]
+    .map((table) => [table, database.prepare(`SELECT COUNT(*) AS count FROM "${table}"`).get().count])
+    .filter(([, count]) => count !== 0);
+  assert.deepEqual(leftovers, []);
 });
