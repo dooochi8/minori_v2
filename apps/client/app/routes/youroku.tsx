@@ -4,6 +4,8 @@ import "../shared-form/styles.css";
 
 import { AppFrame, SessionEntry } from "../app-shell";
 import { ComposeHeading } from "../compose-heading";
+import { AiResultDisclaimer } from "../ai-result-disclaimer";
+import { ExternalAiConsentGate } from "../consent/external-ai";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
@@ -75,20 +77,23 @@ export default function Youroku() {
         />
 
         {gardenState.kind === "ready" && !mismatchedGarden ? (
-          <YourokuComposeForm
-            key={scopeKey}
-            gardenState={gardenState}
-            userId={user.id}
-            onUnauthorized={session.refresh}
-            onSelectGarden={chooseGarden}
-            onRefreshGardens={gardens.refresh}
-          />
+          <ExternalAiConsentGate userId={user.id} onUnauthorized={session.refresh} savedResultOpen={params.has("runId")}>
+            <YourokuComposeForm
+              key={scopeKey}
+              gardenState={gardenState}
+              userId={user.id}
+              onUnauthorized={session.refresh}
+              onSelectGarden={chooseGarden}
+              onRefreshGardens={gardens.refresh}
+            />
+          </ExternalAiConsentGate>
         ) : (
           <>
             <GardenSelector state={gardenState} onSelect={chooseGarden} onRetry={gardens.refresh} />
             {mismatchedGarden && gardenState.kind === "ready" ? <p className="form-message form-message--error" role="alert">園と実行結果が一致しません。所属する園を選び直してください。</p> : <YourokuGardenMessage state={gardenState} />}
           </>
         )}
+        <AiResultDisclaimer />
       </div>
     </AppFrame>
   );

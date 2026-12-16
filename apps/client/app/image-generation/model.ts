@@ -1,4 +1,4 @@
-import { AI_FEATURE_SUSPENDED_CODE, AI_FEATURE_SUSPENDED_MESSAGE } from "@minori/contracts";
+import { AI_FEATURE_SUSPENDED_CODE, AI_FEATURE_SUSPENDED_MESSAGE, EXTERNAL_AI_CONSENT_REQUIRED_CODE, EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE } from "@minori/contracts";
 
 import { selectGarden, type GardenState } from "../garden-model.js";
 import { readBoundedJson } from "../bounded-json.js";
@@ -104,8 +104,10 @@ export async function submitImageRun(options: {
       return { kind: "accepted", runId: receipt.run_id };
     }
     if (response.status >= 500 || response.status === 408) return { kind: "unknown" };
+    const rejectionCode = response.status === 403 ? await readRejectionCode(response) : null;
     const message = response.status === 429 ? "利用上限に達しました。時間をおいてお試しください。"
-      : response.status === 403 && await isFeatureSuspendedResponse(response) ? AI_FEATURE_SUSPENDED_MESSAGE
+      : rejectionCode === AI_FEATURE_SUSPENDED_CODE ? AI_FEATURE_SUSPENDED_MESSAGE
+      : rejectionCode === EXTERNAL_AI_CONSENT_REQUIRED_CODE ? `${EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE}画面を開き直して許可してから、もう一度お試しください。`
       : response.status === 403 ? "この園では画像を生成できません。所属と権限を確認してください。"
       : response.status === 409 ? "実行の受付を確認できませんでした。履歴を確認してください。"
       : "実行を受け付けられませんでした。入力内容と利用可能な状態を確認してください。";
@@ -120,11 +122,11 @@ export function selectImageRunGarden(state: GardenState, params: URLSearchParams
   return params.get("runId") && organizationId ? selectGarden(state, organizationId) : state;
 }
 
-async function isFeatureSuspendedResponse(response: Response): Promise<boolean> {
+async function readRejectionCode(response: Response): Promise<unknown> {
   try {
     const body: unknown = await readBoundedJson(response, limits);
-    return typeof body === "object" && body !== null && "code" in body && body.code === AI_FEATURE_SUSPENDED_CODE;
+    return typeof body === "object" && body !== null && "code" in body ? body.code : null;
   } catch {
-    return false;
+    return null;
   }
 }

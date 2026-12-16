@@ -1,4 +1,4 @@
-import { AI_FEATURE_SUSPENDED_CODE, AI_FEATURE_SUSPENDED_MESSAGE, decodeTextShare, TEXT_HTTP_MAX_BYTES, type TextShare } from "@minori/contracts";
+import { AI_FEATURE_SUSPENDED_CODE, AI_FEATURE_SUSPENDED_MESSAGE, EXTERNAL_AI_CONSENT_REQUIRED_CODE, EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE, decodeTextShare, TEXT_HTTP_MAX_BYTES, type TextShare } from "@minori/contracts";
 
 import { restoreSession } from "./app-shell-model.js";
 import { readBoundedJson } from "./bounded-json.js";
@@ -18,13 +18,14 @@ export interface OrganizationHttpOptions {
 export class TextClientError extends Error {
   constructor(readonly code: "unauthorized" | "forbidden" | "conflict" | "not_found" | "unknown" | "invalid" | "unavailable", readonly mutationMayHaveCommitted = false) { super(code); }
 }
-export type TextAcceptanceRejection = "quota_exceeded" | "feature_suspended";
+export type TextAcceptanceRejection = "quota_exceeded" | "feature_suspended" | "external_ai_consent_required";
 export class TextAcceptanceRejectedError extends Error {
   constructor(readonly reason: TextAcceptanceRejection) { super(reason); }
 }
 const ACCEPTANCE_REJECTIONS: readonly Readonly<{ status: number; code: string; message: string; reason: TextAcceptanceRejection }>[] = [
   { status: 429, code: "QUOTA_EXCEEDED", message: "利用枠を超えています。", reason: "quota_exceeded" },
   { status: 403, code: AI_FEATURE_SUSPENDED_CODE, message: AI_FEATURE_SUSPENDED_MESSAGE, reason: "feature_suspended" },
+  { status: 403, code: EXTERNAL_AI_CONSENT_REQUIRED_CODE, message: EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE, reason: "external_ai_consent_required" },
 ];
 
 export const isOrganizationIdentifier = (value: unknown): value is string => typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/u.test(value);
@@ -57,14 +58,13 @@ export function createOrganizationHttp(scope: OrganizationScope, request: Organi
         headers: { "X-Minori-Organization-Id": scope.organizationId, ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...(key ? { "Idempotency-Key": key } : {}) },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     } catch { throw new TextClientError(method === "GET" ? "unavailable" : "unknown"); }
-    const expectedRejection = expectedStatus === 202 ? ACCEPTANCE_REJECTIONS.find((candidate) => candidate.status === response.status) : undefined;
-    if (expectedRejection !== undefined) {
+    if (expectedStatus === 202 && ACCEPTANCE_REJECTIONS.some((candidate) => candidate.status === response.status)) {
       const unmatched = response.status === 403 ? "forbidden" : "unknown";
       let rejection: unknown;
       try { rejection = await readBoundedJson(response, { ...limits, maxBytes }); }
       catch { throw new TextClientError(unmatched); }
-      const matches = typeof rejection === "object" && rejection !== null && !Array.isArray(rejection) && Object.keys(rejection).sort().join(",") === "code,message" && "code" in rejection && rejection.code === expectedRejection.code && "message" in rejection && rejection.message === expectedRejection.message;
-      if (!matches) throw new TextClientError(unmatched);
+      const expectedRejection = ACCEPTANCE_REJECTIONS.find((candidate) => candidate.status === response.status && typeof rejection === "object" && rejection !== null && !Array.isArray(rejection) && Object.keys(rejection).sort().join(",") === "code,message" && "code" in rejection && rejection.code === candidate.code && "message" in rejection && rejection.message === candidate.message);
+      if (expectedRejection === undefined) throw new TextClientError(unmatched);
       try { await authorize(signal); }
       catch (reason) { throw new TextClientError(reason instanceof TextClientError ? reason.code : "unavailable", true); }
       throw new TextAcceptanceRejectedError(expectedRejection.reason);

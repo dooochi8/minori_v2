@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { selectGarden, type GardenState } from "../garden-model.js";
-import { AI_FEATURE_SUSPENDED_MESSAGE, type TextFeatureId } from "@minori/contracts";
+import { AI_FEATURE_SUSPENDED_MESSAGE, EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE, type TextFeatureId } from "@minori/contracts";
 import type { AiRunRecord } from "../ai-results/model.js";
 import { scheduleAfter, type CancelScheduled } from "../platform/scheduler.js";
 import { useKeyedLayoutSubscription } from "../platform/use-keyed-subscription.js";
@@ -46,11 +46,16 @@ export type TextRequestRejection = {
 };
 export type TextSuspensionRejection = {
   readonly kind: "suspended_rejected";
+  readonly cause: "feature_suspended" | "external_ai_consent_required";
   readonly retry: TextRejectionRetry;
 };
 export type TextInputKeepingRejection = TextQuotaRejection | TextSuspensionRejection | TextRequestRejection;
 export function textSuspensionMessage(rejection: TextSuspensionRejection): string {
-  return `${AI_FEATURE_SUSPENDED_MESSAGE}入力と編集内容は保持しています。${rejection.retry === "explicit" ? "再開されてから、生成ボタンで再試行してください。" : "送信情報を消去できないため、再送を止めています。"}`;
+  const retry = rejection.retry === "explicit"
+    ? rejection.cause === "feature_suspended" ? "再開されてから、生成ボタンで再試行してください。" : "画面を開き直して許可してから、生成ボタンで再試行してください。"
+    : "送信情報を消去できないため、再送を止めています。";
+  const reason = rejection.cause === "feature_suspended" ? AI_FEATURE_SUSPENDED_MESSAGE : EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE;
+  return `${reason}入力と編集内容は保持しています。${retry}`;
 }
 export type TextRequestRejectionHandling = "error" | "keep_input";
 export type TextSubmissionDelivery = "first" | "confirmation";
@@ -261,7 +266,7 @@ export function useTextGeneration<F extends TextFeatureId>(options: TextGenerati
         if (!isCurrent() || controller.signal.aborted) return { kind: "superseded" };
         if (error instanceof TextAcceptanceRejectedError) {
           const { reason } = error;
-          return settleRejectedSubmission((retry) => reason === "quota_exceeded" ? { kind: "quota_rejected", reason, retry } : { kind: "suspended_rejected", retry });
+          return settleRejectedSubmission((retry) => reason === "quota_exceeded" ? { kind: "quota_rejected", reason, retry } : { kind: "suspended_rejected", cause: reason, retry });
         }
         const reason = error instanceof TextClientError ? error.code : "unavailable";
         const failure = classifyTextSubmissionFailure({ reason, mutationMayHaveCommitted: error instanceof TextClientError && error.mutationMayHaveCommitted, delivery, handling: requestRejection });
