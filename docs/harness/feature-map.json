@@ -1039,7 +1039,7 @@
       "availability": "always",
       "module": "apps/client/app/routes/legal.tsx",
       "title": "利用規約とプライバシーポリシー | minori",
-      "description": "minoriの利用規約とプライバシーポリシー（仮の文書）",
+      "description": "minoriの利用規約とプライバシーポリシー",
       "features": [],
       "recipes": [
         ".agents/skills/verify/features/auth.md"

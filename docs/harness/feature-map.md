@@ -334,7 +334,7 @@
 ### `legal` — 利用規約とプライバシーポリシー | minori
 
 - パス: `/legal/:document`
-- 説明: minoriの利用規約とプライバシーポリシー（仮の文書）
+- 説明: minoriの利用規約とプライバシーポリシー
 - モジュール: `apps/client/app/routes/legal.tsx`
 - 専用部品: —
 - 共通部品: `apps/client/app/phrase-text.tsx`
