@@ -45,6 +45,7 @@ import {
 } from "./session-state.js";
 import { CONSENT_REQUIRED_MESSAGE, createConsentGate } from "./transport/consent/gate.js";
 import { createConsentRouter } from "./transport/consent/router.js";
+import { createQualityImprovementConsentHooks } from "./transport/feedback/consent-hooks.js";
 import { createFeedbackRouter } from "./transport/feedback/router.js";
 import { createTextDocumentsRouter } from "./transport/content/router.js";
 import { createPreferencesRouter } from "./transport/preferences/router.js";
@@ -648,8 +649,10 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
     readJson: readBoundedJson,
     readBody: (request: Request) => readBoundedBody(request, MAX_AUTH_BODY_BYTES),
   };
+  const authorizeFeedbackAccess = authorizeAiOrganizationAccess("FEEDBACK_STATE_UNAVAILABLE");
   app.route("/api/v1", createConsentRouter({
     ...serviceBoundary,
+    qualityImprovement: createQualityImprovementConsentHooks(authorizeFeedbackAccess),
     endUserSessions: async (request, bindings, userId) => {
       await deleteUserSessions(bindings.DB, userId);
       return clearSessionCookie(createAuthRuntime(bindings, options), request);
@@ -671,7 +674,7 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
   app.route("/api/v1", createOrganizationApplicationsRouter(serviceBoundary));
   app.route("/api/v1", createFeedbackRouter({
     ...serviceBoundary,
-    authorizeOrganizationAccess: authorizeAiOrganizationAccess("FEEDBACK_STATE_UNAVAILABLE"),
+    authorizeOrganizationAccess: authorizeFeedbackAccess,
   }));
   app.route("/api/v1", createInvitationRouter({
     ...services.invitations,

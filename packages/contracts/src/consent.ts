@@ -1,5 +1,5 @@
-import { isRunIdentifier, QUALITY_IMPROVEMENT_CONSENT_VERSION } from "./feedback.js";
 import { isRecord } from "./record.js";
+import { isRunIdentifier } from "./run-history.js";
 
 export const CONSENT_PURPOSES = [
   "terms_privacy",
@@ -10,6 +10,14 @@ export const CONSENT_PURPOSES = [
 ] as const;
 
 export type ConsentPurpose = (typeof CONSENT_PURPOSES)[number];
+
+export const QUALITY_IMPROVEMENT_CONSENT_VERSION = "2026-12-16";
+
+const CONSENT_ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/u;
+
+export function isConsentIdentifier(value: unknown): value is string {
+  return typeof value === "string" && CONSENT_ID_PATTERN.test(value);
+}
 
 export const CONSENT_DOCUMENT_KINDS = ["terms", "privacy"] as const;
 

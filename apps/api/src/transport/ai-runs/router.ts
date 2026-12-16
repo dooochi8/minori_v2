@@ -1,5 +1,6 @@
-import { isAiRunHistoryTitle, isRunInputSummary, type RunInputRecord } from "@minori/contracts";
+import { isAiRunHistoryTitle, isRunIdentifier, isRunInputSummary, type RunInputRecord } from "@minori/contracts";
 import { Hono } from "hono";
+import type { OrganizationAccessInput } from "../../session-state.js";
 
 import { observeRunEvents, type RunEvent } from "../../domain/ai/events.js";
 import {
@@ -154,13 +155,7 @@ export interface AiRunHistoryRepository {
   listRuns(input: AiRunHistoryListInput): Promise<AiRunHistoryPage>;
 }
 
-export interface AiRunHistoryAuthorizationInput {
-  readonly request: Request;
-  readonly bindings: CloudflareBindings;
-  readonly sessionId: string;
-  readonly userId: string;
-  readonly organizationId: string;
-}
+export type AiRunHistoryAuthorizationInput = OrganizationAccessInput;
 
 export interface AiRunHistoryRouterDependencies {
   readonly repository:
@@ -176,13 +171,7 @@ export interface AiRunHistoryRouterDependencies {
   ) => Promise<boolean>;
 }
 
-export function isValidRunId(runId: string): boolean {
-  return (
-    runId.length > 0 &&
-    runId.length <= MAX_RUN_ID_LENGTH &&
-    /^[A-Za-z0-9][A-Za-z0-9._:-]*$/u.test(runId)
-  );
-}
+export const isValidRunId: (runId: string) => boolean = isRunIdentifier;
 
 interface HistoryQuery {
   readonly limit: number;

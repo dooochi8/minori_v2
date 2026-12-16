@@ -2,9 +2,8 @@ import { validateFeedbackInput } from "@minori/contracts";
 import { Hono, type Context } from "hono";
 
 import { findOwnedRun, submitFeedback } from "../../domain/feedback/submissions.js";
-import type { VerifiedSessionResolver } from "../../session-state.js";
+import type { OrganizationAccessCheck, VerifiedSessionResolver } from "../../session-state.js";
 import { hasIdempotencyKeyShape, readBoundedJson } from "../request-body.js";
-import type { AiRunHistoryAuthorizationInput } from "../ai-runs/router.js";
 import { systemClock } from "../../platform/clock.js";
 
 type AppEnvironment = { Bindings: CloudflareBindings };
@@ -12,7 +11,7 @@ type AppEnvironment = { Bindings: CloudflareBindings };
 export interface FeedbackRouterOptions {
   readonly getVerifiedSession: VerifiedSessionResolver;
   readonly isTrustedOrigin: (request: Request, bindings: CloudflareBindings) => boolean;
-  readonly authorizeOrganizationAccess: (input: AiRunHistoryAuthorizationInput) => Promise<boolean>;
+  readonly authorizeOrganizationAccess: OrganizationAccessCheck;
   readonly now?: () => number;
 }
 

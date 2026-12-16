@@ -128,8 +128,9 @@ export async function withdrawConsent(
   userId: string,
   consentId: string,
   nowMs: number,
+  effects: readonly D1PreparedStatement[] = [],
 ): Promise<WithdrawConsentResult> {
-  const [, , selected] = await database.batch<ConsentRow>([
+  const results = await database.batch<ConsentRow>([
     database
       .prepare(
         `UPDATE consent_records
@@ -137,17 +138,11 @@ export async function withdrawConsent(
          WHERE id = ? AND user_id = ? AND withdrawn_at_ms IS NULL`,
       )
       .bind(nowMs, consentId, userId),
-    database
-      .prepare(
-        `UPDATE feedback_submissions
-         SET snapshot_content = NULL, updated_at_ms = max(?, updated_at_ms)
-         WHERE consent_id = ? AND user_id = ? AND snapshot_content IS NOT NULL`,
-      )
-      .bind(nowMs, consentId, userId),
+    ...effects,
     database
       .prepare(`SELECT ${SELECT_COLUMNS} FROM consent_records WHERE id = ? AND user_id = ?`)
       .bind(consentId, userId),
   ]);
-  const row = selected?.results[0];
+  const row = results.at(-1)?.results[0];
   return row === undefined ? { kind: "not_found" } : { kind: "withdrawn", record: toConsentRecord(row) };
 }

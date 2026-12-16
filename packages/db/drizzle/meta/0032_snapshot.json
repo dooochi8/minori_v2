@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "59116c75-d140-4de3-84df-0edb98d6698a",
+  "id": "ac011dfd-6c34-4c58-83be-bb1ce6ea7635",
   "prevId": "2c8c88db-0aa0-4a77-bd6e-293e0cd72d9f",
   "tables": {
     "ai_attempts": {
@@ -2193,6 +2193,13 @@
           "notNull": false,
           "autoincrement": false
         },
+        "snapshot_expires_at_ms": {
+          "name": "snapshot_expires_at_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "created_at_ms": {
           "name": "created_at_ms",
           "type": "integer",
@@ -2223,6 +2230,14 @@
             "consent_id"
           ],
           "isUnique": false
+        },
+        "feedback_submissions_snapshot_expiry_idx": {
+          "name": "feedback_submissions_snapshot_expiry_idx",
+          "columns": [
+            "snapshot_expires_at_ms"
+          ],
+          "isUnique": false,
+          "where": "\"feedback_submissions\".\"snapshot_expires_at_ms\" IS NOT NULL"
         }
       },
       "foreignKeys": {
@@ -2271,6 +2286,10 @@
         "feedback_submissions_snapshot_size": {
           "name": "feedback_submissions_snapshot_size",
           "value": "\"feedback_submissions\".\"snapshot_content\" IS NULL OR length(CAST(\"feedback_submissions\".\"snapshot_content\" AS BLOB)) BETWEEN 1 AND 262144"
+        },
+        "feedback_submissions_snapshot_expiry": {
+          "name": "feedback_submissions_snapshot_expiry",
+          "value": "(\"feedback_submissions\".\"snapshot_content\" IS NULL AND \"feedback_submissions\".\"snapshot_expires_at_ms\" IS NULL) OR (\"feedback_submissions\".\"snapshot_content\" IS NOT NULL AND \"feedback_submissions\".\"snapshot_expires_at_ms\" IS NOT NULL AND typeof(\"feedback_submissions\".\"snapshot_expires_at_ms\") = 'integer' AND \"feedback_submissions\".\"snapshot_expires_at_ms\" > \"feedback_submissions\".\"updated_at_ms\")"
         },
         "feedback_submissions_timestamps": {
           "name": "feedback_submissions_timestamps",

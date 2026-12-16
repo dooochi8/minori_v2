@@ -1,17 +1,12 @@
+import { isConsentIdentifier } from "./consent.js";
 import { hasExactKeys, isRecord } from "./record.js";
+import { isRunIdentifier } from "./run-history.js";
 
 export const FEEDBACK_RATINGS = { helpful: 1, unhelpful: -1 } as const;
 
 export type FeedbackRating = (typeof FEEDBACK_RATINGS)[keyof typeof FEEDBACK_RATINGS];
 
-export const QUALITY_IMPROVEMENT_CONSENT_VERSION = "2026-12-16";
-
-const RUN_ID_MAX_LENGTH = 128;
-const RUN_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/u;
-
-export function isRunIdentifier(value: unknown): value is string {
-  return typeof value === "string" && value.length <= RUN_ID_MAX_LENGTH && RUN_ID_PATTERN.test(value);
-}
+export const FEEDBACK_SNAPSHOT_RETENTION_DAYS = 90;
 
 export function isFeedbackRating(value: unknown): value is FeedbackRating {
   return value === FEEDBACK_RATINGS.helpful || value === FEEDBACK_RATINGS.unhelpful;
@@ -29,12 +24,6 @@ export interface FeedbackResponse {
 export type FeedbackInputValidation =
   | Readonly<{ ok: true; value: FeedbackInput }>
   | Readonly<{ ok: false; reason: "invalid" | "consent_requires_unhelpful" }>;
-
-const CONSENT_ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/u;
-
-export function isConsentIdentifier(value: unknown): value is string {
-  return typeof value === "string" && CONSENT_ID_PATTERN.test(value);
-}
 
 export function validateFeedbackInput(input: unknown): FeedbackInputValidation {
   if (!isRecord(input)) return { ok: false, reason: "invalid" };

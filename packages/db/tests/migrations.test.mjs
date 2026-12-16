@@ -804,8 +804,8 @@ test("drafts, saved versions and shares survive the geki migration and geki beco
 test("feedback submissions keep the rating apart from the provided snapshot and drop with the user", (t) => {
   const scenario = createScenario(t, migrationNames);
   applyMigrations(scenario);
-  const insert = (id, runId, rating, consentId, snapshot) =>
-    `INSERT INTO feedback_submissions (id, user_id, organization_id, run_id, rating, consent_id, snapshot_content, created_at_ms, updated_at_ms) VALUES ('${id}', 'user-1', 'org-1', '${runId}', ${rating}, ${consentId === null ? "NULL" : `'${consentId}'`}, ${snapshot === null ? "NULL" : `'${snapshot}'`}, 1, 2);`;
+  const insert = (id, runId, rating, consentId, snapshot, expiresAtMs = snapshot === null ? null : 10) =>
+    `INSERT INTO feedback_submissions (id, user_id, organization_id, run_id, rating, consent_id, snapshot_content, snapshot_expires_at_ms, created_at_ms, updated_at_ms) VALUES ('${id}', 'user-1', 'org-1', '${runId}', ${rating}, ${consentId === null ? "NULL" : `'${consentId}'`}, ${snapshot === null ? "NULL" : `'${snapshot}'`}, ${expiresAtMs ?? "NULL"}, 1, 2);`;
   executeSql(scenario, [
     "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('user-1', 'One', 'one@example.test', 1, 1, 1);",
     "INSERT INTO consent_records (id, user_id, purpose, resource_scope, consent_version, recorded_at_ms, withdrawn_at_ms) VALUES ('consent-1', 'user-1', 'quality_improvement', 'run-low', '2026-12-16', 1, NULL);",
@@ -822,6 +822,9 @@ test("feedback submissions keep the rating apart from the provided snapshot and 
     insert("duplicate-run", "run-high", -1, null, null),
     insert("blank-run", "", 1, null, null),
     insert("unknown-consent", "run-f", -1, "consent-missing", "{}"),
+    insert("snapshot-without-expiry", "run-i", -1, "consent-1", "{}", null),
+    insert("expiry-without-snapshot", "run-j", -1, "consent-1", null, 10),
+    insert("expiry-before-update", "run-k", -1, "consent-1", "{}", 2),
     "INSERT INTO feedback_submissions (id, user_id, organization_id, run_id, rating, created_at_ms, updated_at_ms) VALUES ('backwards', 'user-1', 'org-1', 'run-h', 1, 2, 1);",
   ]) {
     const rejected = executeSql(scenario, statement, { allowFailure: true });

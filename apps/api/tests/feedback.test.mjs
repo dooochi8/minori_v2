@@ -5,7 +5,9 @@ import { Miniflare } from "miniflare";
 
 import { CURRENT_CONSENT_VERSIONS, QUALITY_IMPROVEMENT_CONSENT_VERSION } from "@minori/contracts";
 
+import { purgeExpiredFeedbackSnapshots } from "../dist/domain/feedback/submissions.js";
 import { createConsentRouter } from "../dist/transport/consent/router.js";
+import { createQualityImprovementConsentHooks } from "../dist/transport/feedback/consent-hooks.js";
 import { createFeedbackRouter } from "../dist/transport/feedback/router.js";
 
 const MIGRATIONS = [
@@ -23,6 +25,7 @@ const MIGRATIONS = [
 const NOW_MS = Date.parse("2026-12-16T00:00:00.000Z");
 const CREATED_AT = "2026-12-15T00:00:00.000Z";
 const RESULT_EXPIRES_AT = "2027-01-01T00:00:00.000Z";
+const DAY_MS = 86_400_000;
 const RESULT_TEXT = JSON.stringify({ subject: "運動会のお知らせ", body: "園児の名前を含む本文" });
 
 async function createDatabase(t) {
@@ -80,7 +83,7 @@ async function seed(t) {
   await insertRun(database, { id: "run-a2" });
   await insertRun(database, { id: "run-b", userId: "user-b" });
   await insertRun(database, { id: "run-other-garden", organizationId: "garden-z" });
-  await insertRun(database, { id: "run-image", featureId: "nurie", text: null });
+  await insertRun(database, { id: "run-image", featureId: "nurie" });
   await insertRun(database, { id: "run-running", status: "running", settlement: "not_started" });
   return database;
 }
@@ -91,16 +94,19 @@ function apps(database, { userId = "user-a", gardens = ["garden-a"], session = t
     isTrustedOrigin: () => trusted,
   };
   const bindings = { DB: database };
-  const feedback = createFeedbackRouter({
-    ...shared,
-    authorizeOrganizationAccess: async ({ organizationId, userId: authorizedUser }) =>
-      authorizedUser === userId && gardens.includes(organizationId),
-    now: () => NOW_MS,
-  });
+  const authorizeOrganizationAccess = async ({ organizationId, userId: authorizedUser }) =>
+    authorizedUser === userId && gardens.includes(organizationId);
+  const feedback = createFeedbackRouter({ ...shared, authorizeOrganizationAccess, now: () => NOW_MS });
+  const endedSessions = [];
   const consents = createConsentRouter({
     ...shared,
     readJson: (request) => request.json(),
-    endUserSessions: async () => new Headers(),
+    endUserSessions: async (_request, _bindings, endedUser) => {
+      endedSessions.push(endedUser);
+      return new Headers();
+    },
+    qualityImprovement: createQualityImprovementConsentHooks(authorizeOrganizationAccess),
+    now: () => NOW_MS,
   });
   let sequence = 0;
   const post = (app, path, body, { idempotencyKey } = {}) => {
@@ -111,6 +117,7 @@ function apps(database, { userId = "user-a", gardens = ["garden-a"], session = t
     return app.request(path, { method: "POST", headers, body: typeof body === "string" ? body : JSON.stringify(body) }, bindings);
   };
   return {
+    endedSessions,
     sendFeedback: (body, options) => post(feedback, "/feedback", body, options),
     agree: (runId, overrides = {}) => post(consents, "/consents", {
       purpose: "quality_improvement", resource_scope: runId, consent_version: QUALITY_IMPROVEMENT_CONSENT_VERSION, ...overrides,
@@ -121,6 +128,11 @@ function apps(database, { userId = "user-a", gardens = ["garden-a"], session = t
 
 async function submissions(database) {
   return (await database.prepare("SELECT user_id, run_id, rating, consent_id, snapshot_content FROM feedback_submissions ORDER BY run_id").all()).results;
+}
+
+async function activeQualityConsents(database, userId = "user-a") {
+  return (await database.prepare(`SELECT id, resource_scope FROM consent_records
+    WHERE user_id = ? AND purpose = 'quality_improvement' AND withdrawn_at_ms IS NULL ORDER BY resource_scope`).bind(userId).all()).results;
 }
 
 async function errorCode(response) {
@@ -193,14 +205,37 @@ test("同意した結果の本文だけを写して残し、同意を撤回す�
   assert.equal((await submissions(database))[0].snapshot_content, null);
 });
 
-test("提供のあとに評価だけを送り直すと、写した本文を残さない", async (t) => {
+test("提供のあとに評価だけを送り直すと、写した本文を残さず、その結果への提供の同意も撤回する", async (t) => {
   const database = await seed(t);
   const { sendFeedback, agree } = apps(database);
   const record = await (await agree("run-a")).json();
   assert.equal((await sendFeedback({ run_id: "run-a", rating: -1, consent_id: record.id })).status, 201);
+  assert.deepEqual(await activeQualityConsents(database), [{ id: record.id, resource_scope: "run-a" }]);
   assert.equal((await sendFeedback({ run_id: "run-a", rating: 1 })).status, 201);
   assert.deepEqual(await submissions(database), [
     { user_id: "user-a", run_id: "run-a", rating: 1, consent_id: null, snapshot_content: null },
+  ]);
+  assert.deepEqual(await activeQualityConsents(database), [], "写しの無い有効な同意を残さない");
+
+  const renewed = await (await agree("run-a")).json();
+  assert.notEqual(renewed.id, record.id, "提供し直すときは新しい同意を記録する");
+  assert.equal((await sendFeedback({ run_id: "run-a", rating: -1, consent_id: renewed.id })).status, 201);
+  assert.equal((await submissions(database))[0].snapshot_content, RESULT_TEXT);
+});
+
+test("写しは提供から90日で消し、評価と同意の記録は残す", async (t) => {
+  const database = await seed(t);
+  const { sendFeedback, agree } = apps(database);
+  const record = await (await agree("run-a")).json();
+  assert.equal((await sendFeedback({ run_id: "run-a", rating: -1, consent_id: record.id })).status, 201);
+  const { snapshot_expires_at_ms: expiresAt } = await database.prepare("SELECT snapshot_expires_at_ms FROM feedback_submissions").first();
+  assert.equal(expiresAt, NOW_MS + 90 * DAY_MS);
+
+  assert.deepEqual(await purgeExpiredFeedbackSnapshots(database, expiresAt - 1), { purged: 0 });
+  assert.equal((await submissions(database))[0].snapshot_content, RESULT_TEXT);
+  assert.deepEqual(await purgeExpiredFeedbackSnapshots(database, expiresAt), { purged: 1 });
+  assert.deepEqual(await submissions(database), [
+    { user_id: "user-a", run_id: "run-a", rating: -1, consent_id: record.id, snapshot_content: null },
   ]);
 });
 
@@ -213,6 +248,7 @@ test("他人の結果・他園の結果・他人の同意では評価も提供�
   assert.deepEqual(await errorCode(await userA.sendFeedback({ run_id: "run-other-garden", rating: 1 })), [404, "RUN_NOT_FOUND"], "今所属していない園の結果");
   assert.deepEqual(await errorCode(await userA.sendFeedback({ run_id: "run-missing", rating: 1 })), [404, "RUN_NOT_FOUND"]);
   assert.deepEqual(await errorCode(await userA.agree("run-b")), [404, "RUN_NOT_FOUND"], "他人の結果への提供の同意は記録しない");
+  assert.deepEqual(await errorCode(await userA.agree("run-other-garden")), [404, "RUN_NOT_FOUND"], "所属していない園の結果への同意も記録しない");
 
   const bConsent = await (await userB.agree("run-b")).json();
   assert.deepEqual(await errorCode(await userA.sendFeedback({ run_id: "run-b", rating: -1, consent_id: bConsent.id })), [404, "RUN_NOT_FOUND"]);
@@ -230,13 +266,21 @@ test("提供は文章の完了した結果だけ、同意つきは低評価だ�
   await insertRun(database, { id: "run-c", userId: "user-c" });
   const { sendFeedback, agree } = apps(database);
 
-  const imageConsent = await (await agree("run-image")).json();
-  assert.deepEqual(await errorCode(await sendFeedback({ run_id: "run-image", rating: -1, consent_id: imageConsent.id })), [409, "FEEDBACK_SNAPSHOT_UNAVAILABLE"]);
+  assert.deepEqual(await errorCode(await agree("run-image")), [409, "FEEDBACK_SNAPSHOT_UNAVAILABLE"], "画像の結果への提供の同意は記録しない");
+  assert.deepEqual(await errorCode(await agree("run-running")), [409, "FEEDBACK_SNAPSHOT_UNAVAILABLE"]);
+  await database.prepare(`INSERT INTO consent_records (id, user_id, purpose, resource_scope, consent_version, recorded_at_ms)
+    VALUES ('image-consent', 'user-a', 'quality_improvement', 'run-image', ?, 1)`).bind(QUALITY_IMPROVEMENT_CONSENT_VERSION).run();
+  assert.deepEqual(await errorCode(await sendFeedback({ run_id: "run-image", rating: -1, consent_id: "image-consent" })), [409, "FEEDBACK_SNAPSHOT_UNAVAILABLE"], "本文の行があっても画像の結果は提供できない");
   assert.equal((await sendFeedback({ run_id: "run-image", rating: -1 })).status, 201, "画像の結果も評価だけはできる");
   assert.deepEqual(await errorCode(await sendFeedback({ run_id: "run-running", rating: 1 })), [409, "FEEDBACK_RUN_NOT_RATEABLE"]);
 
   const consent = await (await agree("run-a")).json();
   assert.deepEqual(await errorCode(await sendFeedback({ run_id: "run-a", rating: 1, consent_id: consent.id })), [400, "FEEDBACK_CONSENT_NOT_ALLOWED"]);
+  const terms = await database.prepare("SELECT id FROM consent_records WHERE user_id = 'user-a' AND purpose = 'terms_privacy' LIMIT 1").first();
+  assert.deepEqual(await errorCode(await sendFeedback({ run_id: "run-a", rating: -1, consent_id: terms.id })), [409, "FEEDBACK_CONSENT_INVALID"], "規約の同意IDでは提供できない");
+  await database.prepare(`INSERT INTO consent_records (id, user_id, purpose, resource_scope, consent_version, recorded_at_ms)
+    VALUES ('old-version', 'user-a', 'quality_improvement', 'run-a2', '2000-01-01', 1)`).run();
+  assert.deepEqual(await errorCode(await sendFeedback({ run_id: "run-a2", rating: -1, consent_id: "old-version" })), [409, "FEEDBACK_CONSENT_INVALID"], "古い文面の版への同意では提供できない");
 
   await database.prepare("UPDATE ai_run_results SET retention_expires_at = ? WHERE run_id = 'run-a'").bind("2026-12-15T12:00:00.000Z").run();
   assert.deepEqual(await errorCode(await sendFeedback({ run_id: "run-a", rating: -1, consent_id: consent.id })), [409, "FEEDBACK_SNAPSHOT_UNAVAILABLE"], "保持期限を過ぎた本文は提供できない");
@@ -247,6 +291,17 @@ test("提供は文章の完了した結果だけ、同意つきは低評価だ�
   assert.deepEqual(await submissions(database), [
     { user_id: "user-a", run_id: "run-image", rating: -1, consent_id: null, snapshot_content: null },
   ]);
+});
+
+test("規約の同意が切れていても、提供の取り消しではログアウトさせない", async (t) => {
+  const database = await seed(t);
+  const app = apps(database);
+  const record = await (await app.agree("run-a")).json();
+  assert.equal((await app.sendFeedback({ run_id: "run-a", rating: -1, consent_id: record.id })).status, 201);
+  await database.prepare("UPDATE consent_records SET withdrawn_at_ms = recorded_at_ms WHERE user_id = 'user-a' AND purpose = 'terms_privacy'").run();
+  assert.equal((await app.withdraw(record.id)).status, 200);
+  assert.deepEqual(app.endedSessions, []);
+  assert.equal((await submissions(database))[0].snapshot_content, null);
 });
 
 test("入力・送信元・ログイン・Idempotency-Key が正しくない評価は受け付けない", async (t) => {
