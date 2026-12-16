@@ -1,17 +1,14 @@
 {
   "repo": "dooochi8/minori_v2",
-  "issue": "HIRANO-721",
-  "slug": "body-reader-invalid-utf8",
-  "title": "readBoundedBody・readBoundedJson が不正な UTF-8 で AUTH_BODY_INVALID でなく TypeError を投げる",
   "goal": "ファジングで見つかった反例を最小の再現テストにし、修正前に失敗することを示してから直す。",
-  "paths": ["apps/api/src/transport/request-body.ts", "apps/api/tests/**", "apps/api/tests/api-fuzz-known.json"],
-  "pr": { "strategy": "single" },
+  "pr": {
+    "strategy": "single"
+  },
   "completion": "complete",
-  "runtimeEvidence": "画面の変更はない。再現テストが修正前に失敗し修正後に通る出力と、イシューの再生コマンド（`pnpm fuzz:api ... --seed ... --path ...`）が失敗しなくなった出力を PR 本文に貼る。",
+  "runtimeEvidence": "画面の変更はない。再現テストが修正前に失敗し修正後に通る出力と、イシューの「再生」のコマンドが失敗しなくなった出力を PR 本文に貼る。",
   "undraft": false,
-  "approvedAt": "2026-12-12",
   "notes": [
-    "手順は `.agents/skills/fuzz-release/SKILL.md` の「修正」に従う。直した反例の行を `apps/api/tests/api-fuzz-known.json` から消す。",
-    "PR を作る前に `node scripts/fuzz-release.mjs weaken` を回す。終了コード 1 なら Draft のまま止め、出力を PR 本文に貼って親セッションに知らせる。"
+    "手順は `.agents/skills/fuzz-release/SKILL.md` の「5. 直す」に従う。直した反例の行が `apps/api/tests/api-fuzz-known.json` にあれば消す。",
+    "PR を作る前に `node scripts/fuzz-release.mjs weaken` を回す。終了コード 1 なら Draft のまま止め、出力と各行がなぜ弱めていないかを PR 本文に書いて親セッションに知らせる。"
   ]
 }

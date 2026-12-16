@@ -27,34 +27,35 @@ export function valueShape(value) {
   return `{${entries.join(",")}}`;
 }
 
+const FUZZ_PREFIXES = new Set(["api", "prop", "ui"]);
+const FINGERPRINT_SHAPE = "fingerprint は「<接頭辞> <対象>;<トークン>;<入力形>」にする（接頭辞は api・prop・ui）";
+
 export function fingerprint({ prefix, target, token, input }) {
+  if (!FUZZ_PREFIXES.has(prefix)) throw new Error(`${FINGERPRINT_SHAPE}: 接頭辞 ${prefix}`);
   if (!FAILURE_TOKENS.has(token)) throw new Error(`fuzzing.md の表にないトークン: ${token}`);
   return `${prefix} ${target};${token};${input}`;
 }
 
-const FUZZ_PREFIXES = new Set(["api", "prop", "ui"]);
-
 export function parseFingerprint(text) {
   const parts = typeof text === "string" ? text.split(";") : [];
   const head = parts.length === 3 ? /^([a-z]+) (\S.*)$/u.exec(parts[0]) : null;
-  if (head === null || parts[2] === "" || !FUZZ_PREFIXES.has(head[1])) {
-    throw new Error(`fingerprint は「<api|prop|ui> <対象>;<トークン>;<入力形>」にする: ${JSON.stringify(text)}`);
-  }
+  if (head === null || parts[2].trim() === "") throw new Error(`${FINGERPRINT_SHAPE}: ${JSON.stringify(text)}`);
   const parsed = { prefix: head[1], target: head[2], token: parts[1], input: parts[2] };
   fingerprint(parsed);
   return parsed;
 }
 
-function knownKey(failure) {
+export function knownKey(failure) {
   return `${failure.fingerprint}\n${failure.detail}`;
 }
 
-export async function loadKnownFailures(url) {
-  const entries = JSON.parse(await readFile(url, "utf8"));
+export function parseKnownFailures(entries) {
   const known = new Map();
   for (const entry of entries) {
-    if (typeof entry?.fingerprint !== "string" || !/^[a-z]+ \S.*;[a-z0-9-]+;\S.*$/u.test(entry.fingerprint)) {
-      throw new Error(`既知の失敗の fingerprint は「<接頭辞> <対象>;<トークン>;<入力形>」にする: ${JSON.stringify(entry)}`);
+    try {
+      parseFingerprint(entry?.fingerprint);
+    } catch (error) {
+      throw new Error(`既知の失敗の${error.message}: ${JSON.stringify(entry)}`);
     }
     if (typeof entry.detail !== "string" || entry.detail === "") throw new Error(`既知の失敗 ${entry.fingerprint} に detail がない`);
     if (typeof entry.issue !== "string" || !/^HIRANO-\d+$/u.test(entry.issue)) {
@@ -65,6 +66,10 @@ export async function loadKnownFailures(url) {
     known.set(key, entry);
   }
   return known;
+}
+
+export async function loadKnownFailures(url) {
+  return parseKnownFailures(JSON.parse(await readFile(url, "utf8")));
 }
 
 export async function checkProperty({ arbitrary, examine, describe, runs, seed, path, known }) {
