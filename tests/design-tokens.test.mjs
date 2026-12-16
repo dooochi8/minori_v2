@@ -6,7 +6,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { FONTS, displayedText, fileDigest, headingCharacters, missingCharacters, readManifest } from "../scripts/build-fonts.mjs";
 import { run } from "../scripts/harness-check.mjs";
-import { contrastRatio, darkCoverageProblems, themeBlocks, tokenValue } from "./helpers/css-tokens.mjs";
+import { contrastRatio, darkCoverageProblems, lightOnlyUsageProblems, themeBlocks, tokenValue } from "./helpers/css-tokens.mjs";
 
 const appDirectory = fileURLToPath(new URL("../apps/client/app/", import.meta.url));
 const read = (file) => readFileSync(path.join(appDirectory, file), "utf8");
@@ -49,8 +49,14 @@ const LEGACY = [
 ];
 
 const LIGHT_ONLY = {
-  "--color-accent-glow": "起動演出のマークの周りの光（装飾）にだけ使い、文字や部品の背景にしない。暗い面で文字の後ろに置く光は --color-busy-glow を使う",
+  "--color-accent-glow": {
+    reason: "起動演出のマーク本体のグラデーションと周りの光（aria-hidden の装飾）にだけ使う。文字のコントラストに関わらないので、ダークでも同じ暖色の光でよい。暗い面で文字の後ろに置く光は --color-busy-glow を使う",
+    places: ["launch-intro/"],
+  },
 };
+const appSources = new Map(readdirSync(appDirectory, { recursive: true })
+  .filter((file) => /\.(?:css|tsx?)$/u.test(file) && file !== "tokens.css")
+  .map((file) => [file, read(file)]));
 
 const ratio = (theme, foreground, background) => contrastRatio(tokenValue(theme, foreground), tokenValue(theme, background));
 
@@ -101,15 +107,54 @@ test("ダークの値も例外もない色トークンを足すと、dark と sy
     "dark: --color-new-glow にダークの値がない。値を足すか、例外の一覧に理由を書く",
     "system: --color-new-glow にダークの値がない。値を足すか、例外の一覧に理由を書く",
   ]);
-  const darkMissing = tokens.replace(/(html\[data-theme="dark"\] \{[^}]*?)\n\s*--color-accent-weak: [^;]+;/u, "$1");
-  assert.deepEqual(darkCoverageProblems(darkMissing, LIGHT_ONLY), ["dark: --color-accent-weak にダークの値がない。値を足すか、例外の一覧に理由を書く"]);
-  assert.deepEqual(darkCoverageProblems(tokens, { ...LIGHT_ONLY, "--color-accent": "上書きがあるのに例外", "--color-gone": "ライトにない", "--color-ok": " " }), [
+});
+
+test("dark だけで上書きを消すか、コメントにすると dark で落ちる", () => {
+  const removed = tokens.replace(/(html\[data-theme="dark"\] \{[^}]*?)\n\s*--color-accent-weak: [^;]+;/u, "$1");
+  const commented = tokens.replace(/(html\[data-theme="dark"\] \{[^}]*?)(--color-accent-weak: [^;]+;)/u, "$1/* $2 */");
+  for (const source of [removed, commented]) {
+    assert.deepEqual(darkCoverageProblems(source, LIGHT_ONLY), ["dark: --color-accent-weak にダークの値がない。値を足すか、例外の一覧に理由を書く"]);
+  }
+});
+
+test("system の上書きが prefers-color-scheme: dark の外にあると、system の全色で落ちる", () => {
+  const problems = darkCoverageProblems(tokens.replace("prefers-color-scheme: dark", "prefers-color-scheme: light"), LIGHT_ONLY);
+  assert.ok(problems.length > 0);
+  assert.ok(problems.every((problem) => problem.startsWith("system: ")), problems.join("\n"));
+});
+
+test("ダークの上書きが、ダークの値のない例外のトークンを参照すると落ちる", () => {
+  const borrowed = tokens.replaceAll("--color-busy-glow: #4A3020;", "--color-busy-glow: color-mix(in srgb, var(--color-accent-glow) 40%, transparent);");
+  assert.deepEqual(darkCoverageProblems(borrowed, LIGHT_ONLY), [
+    "dark: --color-busy-glow がダークの値のない --color-accent-glow を参照している",
+    "system: --color-busy-glow がダークの値のない --color-accent-glow を参照している",
+  ]);
+});
+
+test("例外の一覧が実際と食い違うと落ちる", () => {
+  const stale = { "--color-accent": { reason: "上書きがあるのに例外", places: ["launch-intro/"] }, "--color-gone": { reason: "ライトにない", places: ["launch-intro/"] } };
+  assert.deepEqual(darkCoverageProblems(tokens, { ...LIGHT_ONLY, ...stale }), [
     "dark: --color-accent は上書きされているので例外の一覧から消す",
-    "dark: --color-ok は上書きされているので例外の一覧から消す",
     "system: --color-accent は上書きされているので例外の一覧から消す",
-    "system: --color-ok は上書きされているので例外の一覧から消す",
     "--color-gone はライトにないので例外の一覧から消す",
-    "--color-ok: 例外の理由を書く",
+  ]);
+  assert.deepEqual(darkCoverageProblems(tokens, { "--color-accent-glow": { reason: " ", places: [] } }), [
+    "--color-accent-glow: 例外の理由を書く",
+    "--color-accent-glow: 使ってよい場所を書く",
+  ]);
+});
+
+test("ダークの値のない例外のトークンと、その上書きのない別名は、決めた場所の外で使わない", () => {
+  assert.deepEqual(lightOnlyUsageProblems(tokens, LIGHT_ONLY, appSources), []);
+  const misuse = new Map([
+    ["compose/compose-screen.css", ".busy { background: var(--color-accent-glow); }"],
+    ["home/chart.css", ".bar { fill: var(--chart-bar-light); }"],
+    ["home/busy.css", ".busy { background: var(--color-busy-glow); }"],
+    ["launch-intro/launch-intro.css", ".glow { background: var(--color-accent-glow); }"],
+  ]);
+  assert.deepEqual(lightOnlyUsageProblems(tokens, LIGHT_ONLY, misuse), [
+    "compose/compose-screen.css: ダークの値のない --color-accent-glow を使っている（--color-accent-glow は launch-intro/ だけで使う）",
+    "home/chart.css: ダークの値のない --chart-bar-light を使っている（--color-accent-glow は launch-intro/ だけで使う）",
   ]);
 });
 
