@@ -22,6 +22,26 @@ export function themeBlocks(styles) {
   };
 }
 
+const colorTokenNames = (block) => new Set([...block.matchAll(/(--color-[\w-]+)\s*:/gu)].map(([, name]) => name));
+
+export function darkCoverageProblems(styles, lightOnly) {
+  const { light, darkOverrides, systemOverrides } = themeBlocks(styles);
+  const lightTokens = colorTokenNames(light);
+  const problems = [];
+  for (const [theme, block] of [["dark", darkOverrides], ["system", systemOverrides]]) {
+    const overridden = colorTokenNames(block);
+    for (const token of lightTokens) {
+      if (overridden.has(token) && Object.hasOwn(lightOnly, token)) problems.push(`${theme}: ${token} は上書きされているので例外の一覧から消す`);
+      if (!overridden.has(token) && !Object.hasOwn(lightOnly, token)) problems.push(`${theme}: ${token} にダークの値がない。値を足すか、例外の一覧に理由を書く`);
+    }
+  }
+  for (const [token, reason] of Object.entries(lightOnly)) {
+    if (!lightTokens.has(token)) problems.push(`${token} はライトにないので例外の一覧から消す`);
+    if (reason.trim() === "") problems.push(`${token}: 例外の理由を書く`);
+  }
+  return problems;
+}
+
 function relativeLuminance(hex) {
   const channels = hex.match(/[0-9a-f]{2}/giu).map((value) => Number.parseInt(value, 16) / 255);
   const linear = channels.map((value) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4));

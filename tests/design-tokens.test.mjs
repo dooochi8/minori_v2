@@ -6,7 +6,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { FONTS, displayedText, fileDigest, headingCharacters, missingCharacters, readManifest } from "../scripts/build-fonts.mjs";
 import { run } from "../scripts/harness-check.mjs";
-import { contrastRatio, themeBlocks, tokenValue } from "./helpers/css-tokens.mjs";
+import { contrastRatio, darkCoverageProblems, themeBlocks, tokenValue } from "./helpers/css-tokens.mjs";
 
 const appDirectory = fileURLToPath(new URL("../apps/client/app/", import.meta.url));
 const read = (file) => readFileSync(path.join(appDirectory, file), "utf8");
@@ -48,6 +48,10 @@ const LEGACY = [
   "--app-disabled-surface", "--app-disabled-ink", "--app-disabled-line", "--app-card-shadow", "--app-list-shadow", "--app-shadow",
 ];
 
+const LIGHT_ONLY = {
+  "--color-accent-glow": "起動演出のマークの周りの光（装飾）にだけ使い、文字や部品の背景にしない。暗い面で文字の後ろに置く光は --color-busy-glow を使う",
+};
+
 const ratio = (theme, foreground, background) => contrastRatio(tokenValue(theme, foreground), tokenValue(theme, background));
 
 test("日だまりの仕様の色・角丸・影を tokens.css に持ち、root で styles.css より先に読み込む", () => {
@@ -85,6 +89,28 @@ test("本文は 4.5:1、大きな文字と部品は 3:1 を light・dark・syste
       }
     }
   }
+});
+
+test("ライトの --color-* は、dark と system の両方で上書きするか、理由つきの例外に載る", () => {
+  assert.deepEqual(darkCoverageProblems(tokens, LIGHT_ONLY), []);
+});
+
+test("ダークの値も例外もない色トークンを足すと、dark と system の両方で落ちる", () => {
+  const added = tokens.replace(":root {", ":root {\n  --color-new-glow: #FFC79A;");
+  assert.deepEqual(darkCoverageProblems(added, LIGHT_ONLY), [
+    "dark: --color-new-glow にダークの値がない。値を足すか、例外の一覧に理由を書く",
+    "system: --color-new-glow にダークの値がない。値を足すか、例外の一覧に理由を書く",
+  ]);
+  const darkMissing = tokens.replace(/(html\[data-theme="dark"\] \{[^}]*?)\n\s*--color-accent-weak: [^;]+;/u, "$1");
+  assert.deepEqual(darkCoverageProblems(darkMissing, LIGHT_ONLY), ["dark: --color-accent-weak にダークの値がない。値を足すか、例外の一覧に理由を書く"]);
+  assert.deepEqual(darkCoverageProblems(tokens, { ...LIGHT_ONLY, "--color-accent": "上書きがあるのに例外", "--color-gone": "ライトにない", "--color-ok": " " }), [
+    "dark: --color-accent は上書きされているので例外の一覧から消す",
+    "dark: --color-ok は上書きされているので例外の一覧から消す",
+    "system: --color-accent は上書きされているので例外の一覧から消す",
+    "system: --color-ok は上書きされているので例外の一覧から消す",
+    "--color-gone はライトにないので例外の一覧から消す",
+    "--color-ok: 例外の理由を書く",
+  ]);
 });
 
 test("置き換え前の変数名は、すべて新しいトークンへの別名として残る", () => {
