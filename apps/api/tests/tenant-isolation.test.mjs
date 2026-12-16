@@ -209,6 +209,10 @@ const tenantRoutes = [
     request: (resources, key) => ({ path: `/artifacts/${resources.artifactId}/shares`, key, body: { visibility: "organization", draft_revision: resources.draftRevision, draft_id: resources.draftId } }),
   },
   {
+    route: "POST /api/v1/usage-events", actor: "owner", expect: "denied", organizationByHeader: true,
+    request: (resources) => ({ path: "/usage-events", body: { event: "copy", artifact_id: resources.artifactId } }),
+  },
+  {
     route: "PATCH /api/v1/organizations/:organizationId/members/:membershipId/role", actor: "owner", expect: "denied",
     request: (resources, key) => ({ path: `/organizations/${gardenB}/members/${resources.memberMembershipId}/role`, body: { role: "admin", operationId: `operation-${key}` } }),
   },
