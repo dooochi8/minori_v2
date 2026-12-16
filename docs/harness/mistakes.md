@@ -227,6 +227,10 @@
 | 2026-12-16 | #430 | duplicated-ast-helpers | POST の組み立てと拒否コードの読み取りを consent から借りて写した（thermos の保守性担当のレビュー）。api-mutation.ts に移し、consent・feedback・削除で共有した | ルール化待ち HIRANO-729 |
 | 2026-12-16 | #430 | docs-claims-unverified-behavior | PR 本文が「メンバー一覧を返さない」「同じ key の再送で同じ依頼を返す」と書いたが、/organizations/{id}/members は除外しておらず、再送は実際の経路では 401 だった（Opus のレビュー）。一覧の除外と、取消用のログインからの再送で同じ依頼を返す実装と試験を足した | ルール化待ち HIRANO-724 |
 | 2026-12-16 | #430 | conflated-state-kinds | 取消画面の状態が任意の failed フラグと request を持たない cancelling を混ぜ、取り消し中に期限の文が消えた（thermos の保守性担当のレビュー）。request を持つ状態を pending・cancelling・cancel_failed に分けた | ルール化待ち HIRANO-728 |
+| 2026-12-16 | HIRANO-656 | copy-change-missed-references | 規約・ポリシーを差し替えたのに、検証手順書 auth.md に「（仮の文書と版）」が残った（thermos の自己レビュー） | ルール化待ち HIRANO-747 |
+| 2026-12-16 | HIRANO-656 | unfocusable-scroll-region | 横にスクロールする表の囲みがキーボードでフォーカスできず名前もなかった（Opus のレビュー）。role=region・aria-label・tabIndex を付けた | 記録 |
+| 2026-12-16 | HIRANO-656 | selector-specificity-override | 文書の前文と施行日がカード直下の p を薄くする既存の規則に負け、各条の本文と色がそろわなかった（Opus と thermos のレビュー）。前文を囲みに入れて既存の規則から外した | 記録 |
+| 2026-12-16 | HIRANO-656 | borrowed-label-constant | 役割の呼び名に共有範囲の表示名（SHARE_VISIBILITY_LABELS.administrators）を借りていた（thermos の自己レビュー）。役割の箇所は MANAGER_ROLES_LABEL にした | 一回限り |
 
 ## 集計できていない範囲
 

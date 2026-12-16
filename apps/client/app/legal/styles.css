@@ -1,4 +1,5 @@
 .legal-document h2 { margin: 2rem 0 0.6rem; font-size: 1.1rem; line-height: 1.5; }
+.legal-document__lead > p,
 .legal-document section > p,
 .legal-document li,
 .legal-document td,
@@ -14,3 +15,16 @@
 .legal-table thead th { color: var(--app-muted); font-weight: 700; background: var(--app-surface-soft); }
 .legal-table tbody th { font-weight: 700; }
 .legal-table tbody tr:last-child > * { border-bottom: 0; }
+@media (max-width: 30rem) {
+  .legal-table thead { display: none; }
+  .legal-table table,
+  .legal-table tbody,
+  .legal-table tr,
+  .legal-table th,
+  .legal-table td { display: block; }
+  .legal-table tr { padding: 0.5rem 0; border-bottom: 1px solid var(--app-line); }
+  .legal-table tbody tr:last-child { border-bottom: 0; }
+  .legal-table th,
+  .legal-table td { padding: 0.2rem 0.75rem; border-bottom: 0; }
+  .legal-table td::before { content: attr(data-label) "："; color: var(--app-muted); font-weight: 700; }
+}

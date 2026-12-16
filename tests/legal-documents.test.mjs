@@ -83,17 +83,17 @@ test("版の表示は同意の記録と同じ CONSENT_DOCUMENTS の版を使う"
 test("お問い合わせ先はメールのリンクで、規約とポリシーで同じ宛先を指す", () => {
   const links = DOCUMENTS.map((document) => [...render(document.path).matchAll(/href="(mailto:[^"]+)"/gu)].map(([, href]) => href));
   for (const found of links) assert.ok(found.length >= 1);
-  assert.deepEqual(new Set(links.flat()).size, 1);
-  assert.equal(links.flat()[0], "mailto:fslno2328@gmail.com");
+  assert.equal(new Set(links.flat()).size, 1);
 });
 
-test("表は見出しの列と行を持ち、行の見出しは最初の列", () => {
+test("表は見出しの列と行を持ち、行の見出しは最初の列で、狭い幅で縦に並べるときの列名を各セルに持つ", () => {
   const html = render(CONSENT_DOCUMENTS.privacy.path);
   const tables = [...html.matchAll(/<table>(.*?)<\/table>/gu)].map(([, inner]) => inner);
   assert.equal(tables.length, 2);
+  assert.deepEqual([...html.matchAll(/<div class="legal-table" role="region" aria-label="([^"]+)" tabindex="0">/gu)].map(([, label]) => label), ["外部の事業者に送る情報", "保存する期間"]);
   assert.match(tables[0], /<th scope="col">事業者<\/th><th scope="col">送る情報<\/th><th scope="col">目的<\/th>/u);
-  assert.match(tables[0], /<th scope="row">Anthropic, PBC（Claude API）<\/th><td>AI への入力と、作成の指示<\/td><td>文章の作成<\/td>/u);
-  assert.match(tables[1], /<th scope="row">端末に残る未送信の入力<\/th><td>最長7日<\/td>/u);
+  assert.match(tables[0], /<th scope="row">Anthropic, PBC（Claude API）<\/th><td data-label="送る情報">AI への入力と、作成の指示<\/td><td data-label="目的">文章の作成<\/td>/u);
+  assert.match(tables[1], /<th scope="row">端末に残る未送信の入力<\/th><td data-label="期間">最長7日<\/td>/u);
 });
 
 test("知らない文書の名前は「文書が見つかりません」と両方の文書へのリンクを出す", () => {

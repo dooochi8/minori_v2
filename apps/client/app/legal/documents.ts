@@ -1,4 +1,4 @@
-import { ROLE_LABELS, SHARE_VISIBILITY_LABELS, type ConsentDocumentKind } from "@minori/contracts";
+import { MANAGER_ROLES_LABEL, ROLE_LABELS, SHARE_VISIBILITY_LABELS, type ConsentDocumentKind } from "@minori/contracts";
 
 export type LegalInline =
   | { readonly kind: "text"; readonly text: string }
@@ -25,7 +25,6 @@ export interface LegalDocumentBody {
 const OPERATOR = "平野紀仁";
 const OWNER = ROLE_LABELS.owner;
 const ADMIN = ROLE_LABELS.admin;
-const MANAGERS = SHARE_VISIBILITY_LABELS.administrators;
 const CONTACT_ADDRESS = "fslno2328@gmail.com";
 const EFFECTIVE_DATE = "【外部ベータの開始日に記入】";
 
@@ -103,7 +102,7 @@ const TERMS: LegalDocumentBody = {
     section(
       "第5条（園と役割）",
       orderedList(
-        `園には${OWNER}、${ADMIN}、${ROLE_LABELS.member}の役割があります。${OWNER}は園の削除、保持期間の変更、${OWNER}の追加などを、${MANAGERS}はメンバーの招待などを行えます。`,
+        `園には${OWNER}、${ADMIN}、${ROLE_LABELS.member}の役割があります。${OWNER}は園の削除、保持期間の変更、${OWNER}の追加などを、${MANAGER_ROLES_LABEL}はメンバーの招待などを行えます。`,
         `${OWNER}や${ADMIN}であっても、ほかの職員が共有していない入力や生成結果を見ることはできません。`,
         "園を退いた場合、その園で作った個人のデータは見られなくなります。園で共有したものは園に残ります（第9条）。",
       ),
@@ -136,9 +135,9 @@ const TERMS: LegalDocumentBody = {
     section(
       "第9条（共有）",
       orderedList(
-        `利用者は、生成物を、その時点の内容で園の中に共有できます。見える範囲は「${SHARE_VISIBILITY_LABELS.organization}」または「${MANAGERS}」から選びます。`,
+        `利用者は、生成物を、その時点の内容で園の中に共有できます。見える範囲は「${SHARE_VISIBILITY_LABELS.organization}」または「${SHARE_VISIBILITY_LABELS.administrators}」から選びます。`,
         "共有を見た人は、内容の閲覧とコピーができ、画像はダウンロードできます。端末に保存されたものを運営者が取り消すことはできません。",
-        `共有したものは、共有した日から園の保持期間のあいだ残ります。共有した人が園を退いても園に残り、「退園済み」と表示されます。その後の管理は${MANAGERS}が行います。`,
+        `共有したものは、共有した日から園の保持期間のあいだ残ります。共有した人が園を退いても園に残り、「退園済み」と表示されます。その後の管理は${MANAGER_ROLES_LABEL}が行います。`,
         "共有を解除すると、すぐに見られなくなり、30日後に削除されます。",
         "共有した人がアカウントを削除した場合、その人が共有したものも削除されます（第14条）。",
       ),
@@ -268,7 +267,7 @@ const PRIVACY: LegalDocumentBody = {
       "6. 園の中で見える範囲",
       orderedList(
         `共有していない入力と生成物は、本人だけが見られます。園の${OWNER}・${ADMIN}や運営者には見せません。`,
-        `共有したものは、共有するときに選んだ範囲（${SHARE_VISIBILITY_LABELS.organization}、または${MANAGERS}のみ）の人が見られます。`,
+        `共有したものは、共有するときに選んだ範囲（${SHARE_VISIBILITY_LABELS.organization}、または${SHARE_VISIBILITY_LABELS.administrators}のみ）の人が見られます。`,
         "運営者が不具合対応のために本文を見る必要がある場合は、本人の許可を得てから、期限を決めて見ます。【要確認：この許可の仕組みはまだ実装されていない】",
       ),
     ),

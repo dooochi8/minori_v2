@@ -23,6 +23,10 @@ function headingPhrases(heading: string): readonly string[] {
   return heading.split(/(?=（)/u);
 }
 
+function sectionTitle(heading: string): string {
+  return heading.replace(/^\d+\.\s*/u, "");
+}
+
 function InlineContent({ content }: { content: readonly LegalInline[] }) {
   return content.map((part, index) => {
     if (part.kind === "line-break") return <br key={index} />;
@@ -31,7 +35,7 @@ function InlineContent({ content }: { content: readonly LegalInline[] }) {
   });
 }
 
-function Block({ block }: { block: LegalBlock }) {
+function Block({ block, label }: { block: LegalBlock; label: string }) {
   switch (block.kind) {
     case "paragraph":
       return <p><InlineContent content={block.content} /></p>;
@@ -41,12 +45,12 @@ function Block({ block }: { block: LegalBlock }) {
       return <ul>{block.items.map((item, index) => <li key={index}><InlineContent content={item} /></li>)}</ul>;
     case "table":
       return (
-        <div className="legal-table">
+        <div className="legal-table" role="region" aria-label={label} tabIndex={0}>
           <table>
             <thead><tr>{block.columns.map((column) => <th key={column} scope="col">{column}</th>)}</tr></thead>
             <tbody>
               {block.rows.map((row) => (
-                <tr key={row[0]}>{row.map((cell, index) => (index === 0 ? <th key={index} scope="row">{cell}</th> : <td key={index}>{cell}</td>))}</tr>
+                <tr key={row[0]}>{row.map((cell, index) => (index === 0 ? <th key={index} scope="row">{cell}</th> : <td key={index} data-label={block.columns[index]}>{cell}</td>))}</tr>
               ))}
             </tbody>
           </table>
@@ -59,7 +63,7 @@ function Section({ section }: { section: LegalSection }) {
   return (
     <section>
       <h2><PhraseText phrases={headingPhrases(section.heading)} /></h2>
-      {section.blocks.map((block, index) => <Block key={index} block={block} />)}
+      {section.blocks.map((block, index) => <Block key={index} block={block} label={sectionTitle(section.heading)} />)}
     </section>
   );
 }
@@ -70,8 +74,10 @@ function DocumentBody({ kind }: { kind: ConsentDocumentKind }) {
     <>
       <p className="step-label">{CONSENT_DOCUMENTS[kind].version} 版</p>
       <h1 id="legal-title"><PhraseText phrases={TITLE_PHRASES[kind]} /></h1>
-      <p className="legal-document__effective">施行日：{body.effectiveDate}</p>
-      {body.lead.map((block, index) => <Block key={index} block={block} />)}
+      <div className="legal-document__lead">
+        <p className="legal-document__effective">施行日：{body.effectiveDate}</p>
+        {body.lead.map((block, index) => <Block key={index} block={block} label={CONSENT_DOCUMENTS[kind].title} />)}
+      </div>
       {body.sections.map((section) => <Section key={section.heading} section={section} />)}
     </>
   );
