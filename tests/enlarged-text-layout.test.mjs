@@ -23,7 +23,7 @@ test("設定は44px相当、下部ナビは44px下限と列幅内の文字拡大
   assert.match(block(styles, "\\.bottom-navigation__label"), /overflow-wrap:\s*anywhere/u);
   assert.match(block(styles, "\\.bottom-navigation__label"), /min-height:\s*2\.4375rem/u);
   assert.match(block(styles, "\\.app-shell"), /padding-bottom:\s*calc\(var\(--bottom-navigation-size\)[^;]+safe-area-inset-bottom/u);
-  assert.match(block(styles, "\\.bottom-navigation"), /bottom:\s*max\(var\(--bottom-navigation-gap\), env\(safe-area-inset-bottom\)\)/u);
+  assert.match(block(styles, "\\.bottom-navigation"), /bottom:\s*calc\(var\(--bottom-navigation-gap\) \+ env\(safe-area-inset-bottom\)\)/u);
   assert.match(block(styles, "\\.bottom-navigation"), /min-height:\s*var\(--bottom-navigation-size\)/u);
   assert.match(block(styles, "\\.bottom-navigation"), /grid-auto-columns:\s*minmax\(0, 1fr\)/u);
   assert.match(block(styles, "\\.bottom-navigation"), /grid-auto-flow:\s*column/u);

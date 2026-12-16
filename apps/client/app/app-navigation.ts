@@ -14,11 +14,11 @@ const RUNS: NavItem = { id: "runs", to: "/runs", label: "AI結果" };
 const SHARED: NavItem = { id: "shared", to: "/shared", label: "園の共有" };
 const SETTINGS: NavItem = { id: "settings", to: "/settings", label: "設定" };
 
-const DESTINATIONS: ReadonlySet<string> = new Set<NavDestination>(["home", "members", "runs", "shared", "settings"]);
-
 export function navItems(canManageGarden: boolean): readonly NavItem[] {
   return canManageGarden ? [HOME, MEMBERS, RUNS, SHARED, SETTINGS] : [HOME, RUNS, SHARED, SETTINGS];
 }
+
+const DESTINATIONS: ReadonlySet<string> = new Set(navItems(true).map((item) => item.id));
 
 export type NavOriginState = { readonly navOrigin: NavDestination };
 

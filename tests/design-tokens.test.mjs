@@ -41,7 +41,7 @@ const LEGACY = [
   "--neutral-white", "--neutral-black", "--neutral-gray-dark", "--neutral-gray-medium", "--neutral-gray-light", "--neutral-gray-bg",
   "--status-success", "--status-warning", "--status-error", "--chart-bar-primary", "--chart-bar-light", "--chart-bar-secondary", "--chart-bar-accent",
   "--font-primary", "--font-english", "--font-number", "--compose-card-radius",
-  "--app-bg", "--app-surface", "--app-surface-soft", "--app-highlight", "--app-header", "--app-ink", "--app-heading", "--app-muted", "--app-label",
+  "--app-bg", "--app-surface", "--app-surface-soft", "--app-highlight", "--app-ink", "--app-heading", "--app-muted", "--app-label",
   "--app-on-accent", "--app-line", "--app-control-line", "--app-accent", "--app-accent-strong", "--app-focus", "--app-link", "--app-warm",
   "--app-danger", "--app-danger-ink", "--app-success-ink", "--app-success-bg", "--app-error-ink", "--app-error-bg", "--app-status-pending",
   "--app-status-success", "--app-status-error", "--app-error-surface", "--app-error-border", "--app-danger-hover", "--app-danger-active",

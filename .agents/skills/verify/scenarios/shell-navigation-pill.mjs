@@ -5,6 +5,7 @@ const GARDEN = "検証ひだまりナビ園";
 const GAP_PX = 12;
 const TOUCH_PX = 44;
 const SCRIM = "rgba(59, 42, 32, 0.4)";
+const DARK_SCRIM = "rgba(0, 0, 0, 0.55)";
 
 async function currentLink(navigation, name) {
   const link = navigation.locator('a[aria-current="page"]').filter({ hasText: name });
@@ -97,11 +98,23 @@ export default async function shellNavigationPill({ page, step, login, signedInH
   await mainLink("ホーム").waitFor();
   const layout = await main.evaluate((element) => {
     const box = element.getBoundingClientRect();
+    const brand = document.querySelector(".app-masthead .app-brand").getBoundingClientRect();
+    const user = document.querySelector(".app-masthead .app-user").getBoundingClientRect();
     const garden = document.querySelector(".app-masthead .garden-status").getBoundingClientRect();
-    return { center: box.left + box.width / 2, middle: window.innerWidth / 2, right: box.right, gardenLeft: garden.left, top: box.top };
+    return {
+      center: box.left + box.width / 2,
+      middle: window.innerWidth / 2,
+      left: box.left,
+      right: box.right,
+      bottom: box.bottom,
+      brandRight: brand.right,
+      userLeft: user.left,
+      gardenTop: garden.top,
+    };
   });
   expect(Math.abs(layout.center - layout.middle) <= 1, `PC のナビが上中央にない: ${JSON.stringify(layout)}`);
-  expect(layout.gardenLeft >= layout.right, `PC のナビと園の表示が重なる: ${JSON.stringify(layout)}`);
+  expect(layout.brandRight <= layout.left && layout.userLeft >= layout.right, `PC のナビとロゴ・利用者の表示が重なる: ${JSON.stringify(layout)}`);
+  expect(layout.gardenTop >= layout.bottom, `PC の園の表示はナビの下の段に出るはず: ${JSON.stringify(layout)}`);
   expectNoProblems("1280px のナビで 44px に届かない項目", touchProblems(await linkBoxes(main)));
   await mainLink("ホーム").click();
   await page.waitForURL((url) => url.pathname === "/");
@@ -114,13 +127,22 @@ export default async function shellNavigationPill({ page, step, login, signedInH
   await mainLink("AI結果").click();
   const dialog = page.getByRole("dialog", { name: "入力内容を破棄しますか？" });
   await dialog.waitFor();
-  const look = await dialog.evaluate((element) => ({
+  await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+  const dialogLook = () => dialog.evaluate((element) => ({
     radius: getComputedStyle(element).borderTopLeftRadius,
     backdrop: getComputedStyle(element, "::backdrop").backgroundColor,
   }));
-  await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+  const look = await dialogLook();
   expect(look.radius === "28px" && look.backdrop === SCRIM, `確認ダイアログの角丸と背景がトークンと違う: ${JSON.stringify(look)}`);
   await step("mail › 入力中にナビ「AI結果」→ 角丸 28px の確認ダイアログと、薄く暗い背景", { screen: "mail", fullPage: false });
+  const theme = await page.evaluate(() => document.documentElement.getAttribute("data-theme"));
+  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
+  const dark = await dialogLook();
+  await page.evaluate((value) => {
+    if (value === null) document.documentElement.removeAttribute("data-theme");
+    else document.documentElement.setAttribute("data-theme", value);
+  }, theme);
+  expect(dark.backdrop === DARK_SCRIM, `ダークの確認ダイアログの背景がトークンと違う: ${JSON.stringify(dark)}`);
   await dialog.getByRole("button", { name: "編集を続ける", exact: true }).click();
   await dialog.waitFor({ state: "hidden" });
   expect(new URL(page.url()).pathname === "/ai/mail", "「編集を続ける」で入力画面に残るはず");

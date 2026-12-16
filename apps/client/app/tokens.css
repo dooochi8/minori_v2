@@ -110,7 +110,6 @@
   --app-surface: var(--color-surface);
   --app-surface-soft: var(--color-surface-soft);
   --app-highlight: var(--color-warn-bg);
-  --app-header: var(--color-accent-weak);
   --app-ink: var(--color-ink);
   --app-heading: var(--color-ink);
   --app-muted: var(--color-ink-muted);

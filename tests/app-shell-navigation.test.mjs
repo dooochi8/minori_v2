@@ -11,7 +11,7 @@ const reactRouterEntry = JSON.parse(await readFile(reactRouterPackage, "utf8")).
 
 const { createElement } = await import("../apps/client/node_modules/react/index.js");
 const { renderToStaticMarkup } = await import("../apps/client/node_modules/react-dom/server.node.js");
-const { MemoryRouter } = await import(new URL(reactRouterEntry, reactRouterPackage).href);
+const { MemoryRouter, RouterProvider, createMemoryRouter } = await import(new URL(reactRouterEntry, reactRouterPackage).href);
 const { AppFrame } = await import("../apps/client/dist/types/app/app-shell.js");
 const { navItems, navOriginState, navPillOffset, readNavOrigin } = await import("../apps/client/dist/types/app/app-navigation.js");
 
@@ -32,6 +32,21 @@ function render(active) {
     null,
     createElement(AppFrame, { active, user, gardenState: OWNER_GARDENS }, createElement("p", null, "本文")),
   ));
+}
+
+async function renderAfterNavigation(active, to, state) {
+  userSequence += 1;
+  const user = { id: `nav-user-${userSequence}`, name: "保育 花子", email: "hanako@example.test" };
+  const frame = createElement(AppFrame, { active, user, gardenState: OWNER_GARDENS }, createElement("p", null, "本文"));
+  const router = createMemoryRouter([{ path: "*", element: frame }], { initialEntries: ["/settings"] });
+  await router.navigate(to, { state });
+  const html = renderToStaticMarkup(createElement(RouterProvider, { router }));
+  router.dispose();
+  return html;
+}
+
+function slidingLinks(html) {
+  return [...html.matchAll(/<a [^>]*data-nav-slide[^>]*>/gu)].map(([tag]) => /--nav-pill-from:\s*(-?\d+)/u.exec(tag)?.[1]);
 }
 
 function navigation(html, label) {
@@ -104,4 +119,11 @@ test("ナビの移動元は履歴の state からだけ読み、知らない値�
 test("園の管理を出せない利用者には、ナビの項目を4つにする", () => {
   assert.deepEqual(navItems(false).map(({ label }) => label), ["ホーム", "AI結果", "園の共有", "設定"]);
   assert.deepEqual(navItems(true).map(({ label }) => label), LABELS);
+});
+
+test("ナビのリンクで移った現在地だけ、元の項目からの差をピルの開始位置として両方のナビに渡す", async () => {
+  const pushed = await renderAfterNavigation("runs", "/runs", navOriginState("settings"));
+  assert.deepEqual(slidingLinks(pushed), ["2", "2"]);
+  const withoutOrigin = await renderAfterNavigation("runs", "/runs", null);
+  assert.deepEqual(slidingLinks(withoutOrigin), []);
 });
