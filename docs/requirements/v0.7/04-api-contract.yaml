@@ -2121,10 +2121,25 @@ paths:
         schema:
           type: string
   /deletion-requests:
+    get:
+      operationId: listDeletionRequests
+      summary: 本人の取消できる削除依頼
+      description: 本人の削除依頼のうち、取消期限前のものだけを返す。削除依頼中の限定Session（下のcancelDeletionを参照）でも読める。他人の依頼は返さない（CR-022）。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeletionRequestList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '503':
+          $ref: '#/components/responses/Unavailable'
     post:
       operationId: requestDeletion
       summary: 削除を開始
-      description: 再認証、即時通常アクセス停止、30日取消。本体とBackupを区別。Q67の未解決範囲は外部配布前に確定する。scopeがaccountで、対象者がいずれかの園の最後のownerなら403で拒否する。アカウントも園も削除しない。先にownerを移すか、園を削除する（D-8-2）。
+      description: 再認証、即時通常アクセス停止、30日取消。本体とBackupを区別。Q67の未解決範囲は外部配布前に確定する。scopeがaccountで、対象者がいずれかの園の最後のownerなら403で拒否する。アカウントも園も削除しない。先にownerを移すか、園を削除する（D-8-2）。いまはscope accountだけを受け付け、organization・conversationは400 DELETION_SCOPE_UNSUPPORTED。resource_idは本人のユーザーIDで、ほかは403。再認証はSessionを作ってから5分以内のログインとみなし、過ぎていれば403 REAUTHENTICATION_REQUIRED。受け付けると本人の全Sessionを失効し、Jobのexpires_atに取消期限（依頼から30日）を返す。Q67は退会者が園へ共有した成果物も30日後に消すと決めた（CR-022）。
       responses:
         '202':
           description: 成功
@@ -2170,7 +2185,7 @@ paths:
     post:
       operationId: cancelDeletion
       summary: 本人確認後に削除取消
-      description: 通常Sessionを失効した場合は限定的な本人確認フローが必要。認証スキームはPoC後に別契約へ統合。保持満了・purge済みは復活しない。
+      description: 通常Sessionを失効した場合は限定的な本人確認フローが必要。認証スキームはPoC後に別契約へ統合。保持満了・purge済みは復活しない。削除依頼中もパスワード（2段階認証が有効なら2段階認証も）でログインでき、そのSessionは削除依頼の確認（listDeletionRequests）とこの取消しか使えない。取消すと同じSessionが通常のSessionに戻る。本人以外の依頼・存在しない依頼は404、取消期限を過ぎたら409 DELETION_CANCEL_EXPIRED。取消済みを再送したら同じ応答（CR-022）。
       responses:
         '200':
           description: 成功
@@ -2828,6 +2843,40 @@ components:
         retention_expires_at:
           type: string
           format: date-time
+    DeletionRequest:
+      type: object
+      required:
+      - id
+      - scope
+      - status
+      - requested_at
+      - cancel_deadline
+      properties:
+        id:
+          type: string
+        scope:
+          enum:
+          - account
+        status:
+          enum:
+          - pending
+        requested_at:
+          type: string
+          format: date-time
+        cancel_deadline:
+          type: string
+          format: date-time
+      additionalProperties: false
+    DeletionRequestList:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeletionRequest'
+      additionalProperties: false
     Job:
       type: object
       required:

@@ -13,6 +13,7 @@ import {
   readNavOrigin,
   type NavItem,
 } from "./app-navigation";
+import { DeletionPendingGate } from "./account-deletion/components";
 import { ConsentGate } from "./consent/components";
 import { shellGardenStatus, type GardenState } from "./garden-model";
 import { showsManagementNavigation } from "./management-navigation";
@@ -88,6 +89,16 @@ export function SessionEntry({ state, refresh }: SessionControls) {
     return (
       <ConsentGate
         onRecorded={refresh}
+        signOut={<SignOutButton onSignedOut={() => { refresh(); return true; }} />}
+      />
+    );
+  }
+
+  if (state.kind === "deletion_pending") {
+    return (
+      <DeletionPendingGate
+        onCancelled={refresh}
+        onSignedOut={refresh}
         signOut={<SignOutButton onSignedOut={() => { refresh(); return true; }} />}
       />
     );

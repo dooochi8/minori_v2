@@ -1,4 +1,5 @@
 import {
+  ACCOUNT_DELETION_PENDING_CODE,
   CONSENT_REQUIRED_CODE,
   CORE6_MANIFEST,
   TEXT_HTTP_MAX_BYTES,
@@ -36,15 +37,17 @@ import {
 } from "./email-verification.js";
 import { recordRegistrationConsents, userHasCurrentTermsPrivacyConsent } from "./domain/consent/records.js";
 import {
+  createAccountSessionResolver,
   createVerifiedSessionResolver,
   deleteUserSessions,
-  hasActiveAccount,
-  hasActiveAccountByEmail,
+  readAccountAccess,
+  readAccountAccessByEmail,
   resolveSession,
   SessionUnavailableError,
 } from "./session-state.js";
 import { CONSENT_REQUIRED_MESSAGE, createConsentGate } from "./transport/consent/gate.js";
 import { createConsentRouter } from "./transport/consent/router.js";
+import { ACCOUNT_DELETION_PENDING_MESSAGE, createAccountDeletionRouter } from "./transport/account-deletion/router.js";
 import { createQualityImprovementConsentHooks } from "./transport/feedback/consent-hooks.js";
 import { createFeedbackRouter } from "./transport/feedback/router.js";
 import { createTextDocumentsRouter } from "./transport/content/router.js";
@@ -64,6 +67,7 @@ import {
 } from "./auth-http.js";
 import { createRetentionRouter } from "./transport/retention/router.js";
 import { runScheduledRetention } from "./transport/retention/scheduled.js";
+import { runScheduledAccountPurge } from "./transport/account-deletion/scheduled.js";
 import { createTenancyRouter } from "./transport/tenancy/router.js";
 import { createMembershipRouter } from "./transport/tenancy/membership-router.js";
 import { createManagementReadRouter } from "./transport/tenancy/management-router.js";
@@ -476,7 +480,7 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
       return context.json(errorBody("SIGN_IN_REJECTED", "ログインできませんでした。"), 503);
     }
     if (parsed.kind === "two_factor_required") {
-      if (!(await hasActiveAccountByEmail(context.env.DB, validated.email))) {
+      if ((await readAccountAccessByEmail(context.env.DB, validated.email)) === "unavailable") {
         return context.json(
           errorBody("ACCOUNT_UNAVAILABLE", "このアカウントではログインできません。"),
           403,
@@ -489,7 +493,7 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
       });
     }
     const signedIn = parsed.signedIn;
-    if (!(await hasActiveAccount(context.env.DB, signedIn.userId))) {
+    if ((await readAccountAccess(context.env.DB, signedIn.userId)) === "unavailable") {
       await deleteUserSessions(context.env.DB, signedIn.userId);
       return context.json(
         errorBody("ACCOUNT_UNAVAILABLE", "このアカウントではログインできません。"),
@@ -518,6 +522,8 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
           JSON.stringify(errorBody("SESSION_EXPIRED", "Sessionの有効期限が切れました。")),
           { status: 401, headers: await clearSessionCookie(auth, context.req.raw) },
         );
+      case "deletion_pending":
+        return context.json(errorBody(ACCOUNT_DELETION_PENDING_CODE, ACCOUNT_DELETION_PENDING_MESSAGE), 403, NO_STORE_HEADERS);
       case "active":
         break;
     }
@@ -657,6 +663,11 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
       await deleteUserSessions(bindings.DB, userId);
       return clearSessionCookie(createAuthRuntime(bindings, options), request);
     },
+  }));
+  app.route("/api/v1", createAccountDeletionRouter({
+    getAccountSession: createAccountSessionResolver((bindings) => createAuthRuntime(bindings, options)),
+    isTrustedOrigin: serviceBoundary.isTrustedOrigin,
+    endUserSessions: (request, bindings) => clearSessionCookie(createAuthRuntime(bindings, options), request),
   }));
   app.use("/api/v1/*", createConsentGate(getVerifiedSession));
   app.route("/api/v1", createTenancyRouter({ getVerifiedSession }));
@@ -844,6 +855,7 @@ export default {
   fetch: (request, env, context) => workerApp(env).fetch(request, env, context),
   scheduled(controller, env, context) {
     context.waitUntil(runScheduledRetention(env, controller.scheduledTime));
+    context.waitUntil(runScheduledAccountPurge(env, controller.scheduledTime));
     const ai = readConfiguredAiWorkerRuntime(env);
     if (ai !== undefined) context.waitUntil(logDispatch(ai.dispatch(env, WORKER_AI_DISPATCH_BATCHES.scheduled)));
   },

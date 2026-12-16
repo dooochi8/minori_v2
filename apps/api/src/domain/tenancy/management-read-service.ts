@@ -418,6 +418,7 @@ async function listMembersAfterAuth(
        LEFT JOIN user_account_states
          ON user_account_states.user_id = member.user_id
        WHERE member.organization_id = ?
+         AND COALESCE(user_account_states.status, 'active') <> 'deleted'
        ORDER BY member.created_at ASC, member.id ASC
        LIMIT ${MANAGEMENT_LIST_MAX_ITEMS + 1}`,
     )

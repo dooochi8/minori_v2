@@ -1,4 +1,5 @@
 import {
+  ACCOUNT_DELETION_PENDING_CODE,
   CONSENT_REQUIRED_CODE,
   CORE6_FEATURES,
   isAuthenticatedSessionResponse,
@@ -16,6 +17,7 @@ export type SessionState =
   | { kind: "cleanup_failed"; message: string }
   | { kind: "error"; message: string }
   | { kind: "consent_required" }
+  | { kind: "deletion_pending" }
   | { kind: "authenticated"; session: AuthenticatedSessionResponse };
 
 export type SessionRequest = (
@@ -252,9 +254,9 @@ export async function restoreSession(
     }
     if (response.status === 403) {
       const body = await readBoundedJson(response, SESSION_RESPONSE_LIMITS);
-      return isPublicApiError(body) && body.code === CONSENT_REQUIRED_CODE
-        ? { kind: "consent_required" }
-        : { kind: "error", message: SESSION_ERROR_MESSAGE };
+      if (isPublicApiError(body) && body.code === CONSENT_REQUIRED_CODE) return { kind: "consent_required" };
+      if (isPublicApiError(body) && body.code === ACCOUNT_DELETION_PENDING_CODE) return { kind: "deletion_pending" };
+      return { kind: "error", message: SESSION_ERROR_MESSAGE };
     }
     if (!response.ok) {
       await response.body?.cancel().catch(() => undefined);

@@ -232,6 +232,13 @@
       "when": 1797403642017,
       "tag": "0032_feedback-submissions",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "6",
+      "when": 1797410816384,
+      "tag": "0033_account-deletion",
+      "breakpoints": true
     }
   ]
 }

@@ -46,7 +46,7 @@
 | support_access_grants | 誰に何をいつまで許可するか、承認者、同意ID、reason、失効 | P1 |
 | feedback_submissions | ratingと任意の提供snapshotを分離、同意ID。snapshotは提供から90日で消し、同意の撤回で即時に消す（CR-021） | P1 |
 | export_jobs | 所有範囲、承認状態、job status、file、expiry | P1 |
-| deletion_jobs／deletion_tombstones | 対象、起因（利用者削除／保持期限満了／保持短縮／退園・退会）、要求日、取消期限、purge期限、媒体別完了、Backup失効予定。復元時は全起因のtombstoneを再適用する | P1 |
+| deletion_jobs／deletion_tombstones | 対象、起因（利用者削除／保持期限満了／保持短縮／退園・退会）、要求日、取消期限、purge期限、媒体別完了、Backup失効予定。復元時は全起因のtombstoneを再適用する。いまはアカウント削除（scope account、起因 user_request）だけを実装し、取消期限＝purge期限（依頼から30日）。deletion_jobs は user に外部キーを持たず、消した後も削除の記録として残る（CR-022、migration 0033） | P1 |
 | audit_logs | 操作者、操作種別、対象ID、時刻、結果。本文なし | P0 |
 | push_devices／notifications | 本人・端末・通知許可、完了Run、配信状態、event UNIQUE | P1画像通知 |
 | plans／entitlements／subscriptions | 園プラン、人数、機能別枠。初期は無料枠・決済未接続 | P1 |

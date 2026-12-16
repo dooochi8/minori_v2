@@ -82,12 +82,32 @@ export function isWithinSessionDeadlines(session: AuthenticatedUpstream["session
   );
 }
 
-export async function hasActiveAccount(database: D1Database, userId: string): Promise<boolean> {
-  const state = await database
-    .prepare("SELECT status FROM user_account_states WHERE user_id = ?")
-    .bind(userId)
-    .first<{ status: string }>();
-  return state?.status === "active";
+export type AccountAccess = "active" | "deletion_pending" | "unavailable";
+
+const ACCOUNT_ACCESS_SELECT = `SELECT state.status AS status,
+    EXISTS (SELECT 1 FROM deletion_jobs AS deletion
+      WHERE deletion.user_id = state.user_id AND deletion.status = 'pending' AND deletion.purge_at_ms > ?) AS deletion_pending
+  FROM user_account_states AS state`;
+
+function accountAccessOf(row: { status: string; deletion_pending: number } | null): AccountAccess {
+  if (row?.status === "active") return "active";
+  return row?.status === "deleted" && row.deletion_pending === 1 ? "deletion_pending" : "unavailable";
+}
+
+export async function readAccountAccess(database: D1Database, userId: string): Promise<AccountAccess> {
+  const row = await database
+    .prepare(`${ACCOUNT_ACCESS_SELECT} WHERE state.user_id = ?`)
+    .bind(systemClock.epochMs(), userId)
+    .first<{ status: string; deletion_pending: number }>();
+  return accountAccessOf(row);
+}
+
+export async function readAccountAccessByEmail(database: D1Database, email: string): Promise<AccountAccess> {
+  const row = await database
+    .prepare(`${ACCOUNT_ACCESS_SELECT} JOIN user ON user.id = state.user_id WHERE user.email = ?`)
+    .bind(systemClock.epochMs(), email)
+    .first<{ status: string; deletion_pending: number }>();
+  return accountAccessOf(row);
 }
 
 export async function deleteUserSessions(database: D1Database, userId: string): Promise<void> {
@@ -105,14 +125,6 @@ export async function deleteSession(
     .run();
 }
 
-
-export async function hasActiveAccountByEmail(database: D1Database, email: string): Promise<boolean> {
-  const state = await database
-    .prepare("SELECT s.status FROM user u JOIN user_account_states s ON s.user_id = u.id WHERE u.email = ?")
-    .bind(email)
-    .first<{ status: string }>();
-  return state?.status === "active";
-}
 
 export class SessionUnavailableError extends Error {
   readonly code = "SESSION_UNAVAILABLE";
@@ -132,7 +144,7 @@ async function readAuthenticatedUpstream(
 }
 
 export type SessionResolution =
-  | { readonly kind: "active"; readonly authenticated: AuthenticatedUpstream }
+  | { readonly kind: "active" | "deletion_pending"; readonly authenticated: AuthenticatedUpstream }
   | { readonly kind: "signed_out" | "inactive" | "expired" };
 
 export async function resolveSession(
@@ -143,7 +155,8 @@ export async function resolveSession(
   const authenticated = await readAuthenticatedUpstream(auth, request);
   if (!authenticated) return { kind: "signed_out" };
   const { session } = authenticated;
-  if (!(await hasActiveAccount(database, session.userId))) {
+  const access = await readAccountAccess(database, session.userId);
+  if (access === "unavailable") {
     await deleteUserSessions(database, session.userId);
     return { kind: "inactive" };
   }
@@ -151,7 +164,7 @@ export async function resolveSession(
     await deleteSession(database, session.id, session.userId);
     return { kind: "expired" };
   }
-  return { kind: "active", authenticated };
+  return { kind: access === "active" ? "active" : "deletion_pending", authenticated };
 }
 
 export interface VerifiedSession {
@@ -190,7 +203,9 @@ export function createVerifiedSessionResolver(
       throw new Error("ACCOUNT_STATE_UNAVAILABLE");
     }
     if (account.status !== "active") {
-      await deleteUserSessions(bindings.DB, authenticated.session.userId);
+      if ((await readAccountAccess(bindings.DB, authenticated.session.userId)) !== "deletion_pending") {
+        await deleteUserSessions(bindings.DB, authenticated.session.userId);
+      }
       return null;
     }
     if (!isWithinSessionDeadlines(authenticated.session)) {
@@ -206,5 +221,33 @@ export function createVerifiedSessionResolver(
     const pending = resolve(request, bindings);
     resolved.set(request, pending);
     return pending;
+  };
+}
+
+export interface AccountSession {
+  readonly sessionId: string;
+  readonly userId: string;
+  readonly sessionCreatedAtMs: number;
+  readonly access: Exclude<AccountAccess, "unavailable">;
+}
+
+export type AccountSessionResolver = (
+  request: Request,
+  bindings: CloudflareBindings,
+) => Promise<AccountSession | null>;
+
+export function createAccountSessionResolver(
+  createAuth: (bindings: CloudflareBindings) => AuthRuntime,
+): AccountSessionResolver {
+  return async (request, bindings) => {
+    const resolution = await resolveSession(createAuth(bindings), request, bindings.DB);
+    if (resolution.kind !== "active" && resolution.kind !== "deletion_pending") return null;
+    const { session } = resolution.authenticated;
+    return {
+      sessionId: session.id,
+      userId: session.userId,
+      sessionCreatedAtMs: session.createdAtMs,
+      access: resolution.kind,
+    };
   };
 }
