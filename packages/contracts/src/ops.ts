@@ -1,7 +1,7 @@
 import type { Core6FeatureId } from "./features.js";
-import { isCore6FeatureId } from "./home-preferences.js";
+import { isCore6FeatureId } from "./feature-manifest.js";
 import { validateReasonBody, type ReasonBodyValidation } from "./reason-text.js";
-import { isRecord } from "./record.js";
+import { hasExactKeys, isRecord } from "./record.js";
 import { isApiIdentifier, isUtcTimestamp } from "./wire.js";
 
 export const OPS_ORGANIZATIONS_MAX_ITEMS = 200;
@@ -13,7 +13,11 @@ export const OPS_NAME_MAX_LENGTH = 256;
 export const OPS_EMAIL_MAX_LENGTH = 254;
 export const OPS_RESPONSE_MAX_BYTES = 1024 * 1024;
 export const OPS_CHANGE_REASON_MAX_LENGTH = 500;
-export const OPS_CHANGE_REASON_MESSAGE = `理由を${OPS_CHANGE_REASON_MAX_LENGTH}文字以内で入力してください。`;
+export const OPS_CHANGE_REASON_MESSAGE = `理由を入力してください（${OPS_CHANGE_REASON_MAX_LENGTH}文字以内）。`;
+export const AI_FEATURE_SUSPENDED_CODE = "AI_FEATURE_SUSPENDED";
+export const AI_FEATURE_SUSPENDED_MESSAGE = "この園では、このAI Appを一時的に止めています。";
+export const OPS_FEATURE_SUSPENSION_CHANGES = ["suspend", "resume"] as const;
+export type OpsFeatureSuspensionChange = (typeof OPS_FEATURE_SUSPENSION_CHANGES)[number];
 export const OPS_FEATURE_SUSPENSION_RESPONSE_MAX_BYTES = 64 * 1024;
 
 export const OPS_LIFECYCLE_STATUSES = ["active", "suspended", "deleted", "unrecorded"] as const;
@@ -49,9 +53,7 @@ export interface OpsOrganizationFeatureSuspensions {
   readonly feature_suspensions: readonly OpsFeatureSuspension[];
 }
 
-export type OpsChangeReasonValidation = ReasonBodyValidation;
-
-export function validateOpsChangeReason(value: unknown): OpsChangeReasonValidation {
+export function validateOpsChangeReason(value: unknown): ReasonBodyValidation {
   return validateReasonBody(value, OPS_CHANGE_REASON_MAX_LENGTH);
 }
 
@@ -82,12 +84,15 @@ interface OpsAuditLogBase {
   readonly created_at: string;
 }
 
+export const OPS_FEATURE_AUDIT_TARGET = "organization_feature";
+
 export interface OpsOrganizationAuditLog extends OpsAuditLogBase {
   readonly scope: "organization";
   readonly organization_id: string;
   readonly actor_user_id: string | null;
   readonly target_type: string | null;
   readonly target_id: string | null;
+  readonly feature_id: null;
   readonly result: string | null;
 }
 
@@ -95,8 +100,9 @@ export interface OpsOperatorAuditLog extends OpsAuditLogBase {
   readonly scope: "operator";
   readonly organization_id: null;
   readonly actor_user_id: string;
-  readonly target_type: "organization_application" | "organization" | null;
+  readonly target_type: "organization_application" | typeof OPS_FEATURE_AUDIT_TARGET | null;
   readonly target_id: string | null;
+  readonly feature_id: Core6FeatureId | null;
   readonly result: null;
 }
 
@@ -114,12 +120,6 @@ export interface OpsOverview {
   readonly errors_truncated: boolean;
   readonly audit_logs: readonly OpsAuditLog[];
   readonly skipped_rows: number;
-}
-
-type UnknownRecord = Readonly<Record<string, unknown>>;
-
-function hasExactKeys(value: UnknownRecord, keys: readonly string[]): boolean {
-  return Object.keys(value).sort().join(",") === [...keys].sort().join(",");
 }
 
 function isOneOf<T extends string>(values: readonly T[], value: unknown): value is T {
@@ -200,12 +200,13 @@ export function isOpsErrorGroup(value: unknown): value is OpsErrorGroup {
 
 export function isOpsAuditLog(value: unknown): value is OpsAuditLog {
   if (!isRecord(value) || !hasExactKeys(value, [
-    "id", "scope", "organization_id", "actor_user_id", "action", "target_type", "target_id", "result", "created_at",
+    "id", "scope", "organization_id", "actor_user_id", "action", "target_type", "target_id", "feature_id", "result", "created_at",
   ])) return false;
   const scopeShape = value.scope === "organization"
-    ? isApiIdentifier(value.organization_id)
+    ? isApiIdentifier(value.organization_id) && value.feature_id === null
     : value.scope === "operator" && value.organization_id === null && isApiIdentifier(value.actor_user_id) &&
-      (value.target_type === null || value.target_type === "organization_application" || value.target_type === "organization") &&
+      (value.target_type === OPS_FEATURE_AUDIT_TARGET ? isCore6FeatureId(value.feature_id)
+        : (value.target_type === null || value.target_type === "organization_application") && value.feature_id === null) &&
       value.result === null;
   return scopeShape && isApiIdentifier(value.id) && isNullableIdentifier(value.actor_user_id) &&
     isApiIdentifier(value.action) && isNullableIdentifier(value.target_type) && isNullableIdentifier(value.target_id) &&

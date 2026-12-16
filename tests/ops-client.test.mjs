@@ -16,8 +16,8 @@ const OVERVIEW = {
   errors_truncated: false,
   skipped_rows: 0,
   audit_logs: [
-    { id: "audit-1", scope: "operator", organization_id: null, actor_user_id: "operator-a", action: "ops.overview.view", target_type: null, target_id: null, result: null, created_at: "2026-12-15T03:00:00.000Z" },
-    { id: "audit-2", scope: "organization", organization_id: "garden-a", actor_user_id: "owner-a", action: "membership.role_changed", target_type: "membership", target_id: "membership-1", result: "success", created_at: "2026-12-15T02:00:00.000Z" },
+    { id: "audit-1", scope: "operator", organization_id: null, actor_user_id: "operator-a", action: "ops.overview.view", target_type: null, target_id: null, feature_id: null, result: null, created_at: "2026-12-15T03:00:00.000Z" },
+    { id: "audit-2", scope: "organization", organization_id: "garden-a", actor_user_id: "owner-a", action: "membership.role_changed", target_type: "membership", target_id: "membership-1", feature_id: null, result: "success", created_at: "2026-12-15T02:00:00.000Z" },
   ],
 };
 
@@ -56,7 +56,15 @@ test("運営画面の応答は決まった形だけ受け取り、本文やほ�
   ]) {
     assert.equal(isOpsOverview({ ...OVERVIEW, organizations: [{ ...organization, feature_suspensions }] }), false, JSON.stringify(feature_suspensions));
   }
-  assert.equal(isOpsOverview({ ...OVERVIEW, audit_logs: [{ ...OVERVIEW.audit_logs[0], action: "ops.organization_feature.suspend", target_type: "organization", target_id: "garden-a" }] }), true);
+  const featureAudit = { ...OVERVIEW.audit_logs[0], action: "ops.organization_feature.suspend", target_type: "organization_feature", target_id: "garden-a", feature_id: "mail" };
+  assert.equal(isOpsOverview({ ...OVERVIEW, audit_logs: [featureAudit] }), true);
+  for (const audit of [
+    { ...featureAudit, feature_id: null },
+    { ...featureAudit, feature_id: "chat" },
+    { ...featureAudit, target_type: "organization" },
+    { ...OVERVIEW.audit_logs[0], feature_id: "mail" },
+    { ...OVERVIEW.audit_logs[1], feature_id: "mail" },
+  ]) assert.equal(isOpsOverview({ ...OVERVIEW, audit_logs: [audit] }), false, JSON.stringify(audit));
 });
 
 test("AI App の停止・再開は理由を本文で送り、決まった形の応答だけを受け取る", async () => {

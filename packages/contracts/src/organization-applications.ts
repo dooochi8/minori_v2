@@ -1,5 +1,5 @@
 import { codePointLength, INVISIBLE_OR_CONTROL, validateReasonBody, type ReasonBodyValidation } from "./reason-text.js";
-import { isRecord } from "./record.js";
+import { hasExactKeys, isRecord } from "./record.js";
 import { isApiIdentifier, isUtcTimestamp } from "./wire.js";
 
 export const ORGANIZATION_APPLICATIONS_PATH = "/api/v1/organization-applications";
@@ -78,10 +78,6 @@ export interface OpsOrganizationApplications {
   readonly truncated: boolean;
 }
 
-export interface OrganizationApplicationRejectionInput {
-  readonly reason: string;
-}
-
 export type OrganizationApplicationInputError =
   | "invalid_shape"
   | "invalid_organization_name"
@@ -93,17 +89,11 @@ export type OrganizationApplicationValidation =
   | { readonly ok: true; readonly value: OrganizationApplicationInput }
   | { readonly ok: false; readonly reason: OrganizationApplicationInputError };
 
-export type RejectionReasonValidation = ReasonBodyValidation;
-
 type UnknownRecord = Readonly<Record<string, unknown>>;
 
 const EMAIL_SHAPE = /^[^@\s.]+(?:\.[^@\s.]+)*@[^@\s.]+(?:\.[^@\s.]+)+$/u;
 const PREFECTURES: ReadonlySet<string> = new Set(JAPANESE_PREFECTURES);
 const INPUT_KEYS = ["organization_name", "prefecture", "applicant_role", "contact_email"] as const;
-
-function hasExactKeys(value: UnknownRecord, keys: readonly string[]): boolean {
-  return Object.keys(value).sort().join(",") === [...keys].sort().join(",");
-}
 
 export function isJapanesePrefecture(value: unknown): value is JapanesePrefecture {
   return typeof value === "string" && PREFECTURES.has(value);
@@ -143,7 +133,7 @@ export function validateOrganizationApplicationInput(value: unknown): Organizati
   };
 }
 
-export function validateRejectionReason(value: unknown): RejectionReasonValidation {
+export function validateRejectionReason(value: unknown): ReasonBodyValidation {
   return validateReasonBody(value, ORGANIZATION_APPLICATION_REJECTION_REASON_MAX_LENGTH);
 }
 

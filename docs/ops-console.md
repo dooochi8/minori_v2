@@ -53,10 +53,11 @@ pnpm --filter @minori/api exec wrangler d1 execute minori-v2-dev --config wrangl
 - 区域「園」の各行で AI App を選び、理由（1〜500文字）を入れて「この園で止める」を押すと、その園のその App だけが止まる。止めている App を選ぶとボタンが「使えるように戻す」になる。理由なしは 400 `INVALID_OPS_CHANGE_REASON`。
 - 止めた App は、その園の新しい受付（再生成を含む）を 403 `AI_FEATURE_SUSPENDED` で拒む。拒んだ受付は利用枠を予約しない。ほかの園・ほかの App は変わらない。受付と停止の判定は D1 の同じ batch で行い、止めた後に受付が入ることはない。
 - 止める前に受け付けた Run は止めない。配信・完了・同じ Idempotency-Key の再送はそのまま進む。
-- 職員の画面：`GET /api/v1/organizations` の各園に `suspendedFeatureIds` が付く。ホームのカードは「一時停止中」になり入力画面へのリンクを出さず、告知に App 名を出す。URL で作成画面を開いても生成ボタンは押せない（文言は「準備中」と同じ）。
+- 職員の画面：`GET /api/v1/organizations` の各園に `suspendedFeatureIds` が付く。ホームのカードは「一時停止中」になり入力画面へのリンクを出さず、告知に App 名を出す。URL で作成画面を開いても生成ボタンは押せず、「この園では、このAI Appを一時的に止めています。」と出る（ボタンは「〇〇を生成（一時停止中）」）。作成画面を開いた後に止められたときは、受付の 403 を入力と編集内容を残す拒否として扱い、同じ文を出す（権限の拒否とは区別する）。
 - 同じ状態への変更は 409 `FEATURE_SUSPENSION_UNCHANGED`、知らない園は 404 `ORGANIZATION_NOT_FOUND`、Core 6 以外の App は 404 `FEATURE_NOT_FOUND`。どれも状態と監査を変えない。
-- 変更は `operator_audit_logs` に `ops.organization_feature.suspend`／`resume`、対象 `organization`（園 ID）、`feature_id`、理由つきで残る。状態の変更・監査・運営者であることの確認は1つの batch で、運営者から外れた後の変更は書き込まない（503）。
-- 状態は D1 の `organization_feature_suspensions`（園×App、行があれば停止中。migration 0030）。園を消すと行も消える。
+- 変更は `operator_audit_logs` に `ops.organization_feature.suspend`／`resume`、対象 `organization_feature`（園 ID）、`feature_id`、理由つきで残る。区域「監査ログ」の対象の欄には App 名も出す（理由は DB の監査にだけ残し、画面では今止めている App の理由だけを出す）。状態の変更・監査・運営者であることの確認は1つの batch で、運営者から外れた後の変更は書き込まない（503）。
+- 状態は D1 の `organization_feature_suspensions`（園×App、行があれば停止中。migration 0030）。園を消すと行も消える。App は Core 6 の ID、理由は前後に空白のない1〜500文字だけを DB の CHECK で受ける（運営監査の行も同じ）。
+- 止め・戻しの入口は区域「園」の行なので、表に出ない園（新しい順で200件を超えた分）は画面から操作できない。
 
 ## API 契約
 

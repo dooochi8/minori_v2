@@ -1285,7 +1285,7 @@ export const operatorAuditLogs = sqliteTable("operator_audit_logs", {
   check("operator_audit_logs_operator_user_id_nonempty", sql`length(trim(${table.operatorUserId})) > 0`),
   check(
     "operator_audit_logs_action_target",
-    sql`(${table.action} IN ('ops.overview.view', 'ops.organization_application.list') AND ${table.targetType} IS NULL AND ${table.targetId} IS NULL AND ${table.featureId} IS NULL AND ${table.reason} IS NULL) OR (${table.action} IN ('ops.organization_application.approve', 'ops.organization_application.reject') AND ${table.targetType} = 'organization_application' AND length(trim(${table.targetId})) > 0 AND ${table.featureId} IS NULL AND ${table.reason} IS NULL) OR (${table.action} IN ('ops.organization_feature.suspend', 'ops.organization_feature.resume') AND ${table.targetType} = 'organization' AND length(trim(${table.targetId})) > 0 AND length(trim(${table.featureId})) > 0 AND length(trim(${table.reason})) > 0)`,
+    sql`(${table.action} IN ('ops.overview.view', 'ops.organization_application.list') AND ${table.targetType} IS NULL AND ${table.targetId} IS NULL AND ${table.featureId} IS NULL AND ${table.reason} IS NULL) OR (${table.action} IN ('ops.organization_application.approve', 'ops.organization_application.reject') AND ${table.targetType} = 'organization_application' AND length(trim(${table.targetId})) > 0 AND ${table.featureId} IS NULL AND ${table.reason} IS NULL) OR (${table.action} IN ('ops.organization_feature.suspend', 'ops.organization_feature.resume') AND ${table.targetType} = 'organization_feature' AND ${table.targetId} IS NOT NULL AND length(trim(${table.targetId})) > 0 AND ${table.featureId} IS NOT NULL AND ${table.reason} IS NOT NULL AND ${table.featureId} IN ('mail', 'seisaku', 'nurie', 'illust', 'unlimited', 'youroku', 'geki') AND length(trim(${table.reason})) > 0)`,
   ),
   check("operator_audit_logs_created_at_ms", sql`typeof(${table.createdAtMs}) = 'integer' AND ${table.createdAtMs} >= 0`),
 ]);
@@ -1337,6 +1337,8 @@ export const organizationFeatureSuspensions = sqliteTable("organization_feature_
   suspendedAtMs: integer("suspended_at_ms").notNull(),
 }, (table) => [
   primaryKey({ columns: [table.organizationId, table.featureId] }),
-  check("organization_feature_suspensions_text_nonempty", sql`length(trim(${table.featureId})) > 0 AND length(trim(${table.reason})) > 0 AND length(trim(${table.suspendedByUserId})) > 0`),
+  check("organization_feature_suspensions_feature", sql`${table.featureId} IN ('mail', 'seisaku', 'nurie', 'illust', 'unlimited', 'youroku', 'geki')`),
+  check("organization_feature_suspensions_reason", sql`length(trim(${table.reason})) > 0 AND ${table.reason} = trim(${table.reason}) AND length(${table.reason}) <= 500`),
+  check("organization_feature_suspensions_suspended_by_nonempty", sql`length(trim(${table.suspendedByUserId})) > 0`),
   check("organization_feature_suspensions_suspended_at_ms", sql`typeof(${table.suspendedAtMs}) = 'integer' AND ${table.suspendedAtMs} >= 0`),
 ]);

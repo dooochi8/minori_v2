@@ -20,7 +20,7 @@ export default async function opsFeatureSuspensions({ page, context, step, login
   const row = page.getByRole("region", { name: "園" }).getByRole("row").filter({ hasText: owner.garden.organizationId });
   await row.getByText("止めている AI App はありません。").waitFor();
   await row.getByRole("button", { name: "この園で止める" }).click();
-  await row.getByRole("alert").filter({ hasText: "理由を500文字以内で入力してください。" }).waitFor();
+  await row.getByRole("alert").filter({ hasText: "理由を入力してください（500文字以内）。" }).waitFor();
   await step("ops › 理由が空のまま「この園で止める」を押すと、理由の入力を求める", { screen: "ops" });
 
   await row.getByLabel("AI App").selectOption({ label: "メール返信" });
@@ -44,10 +44,11 @@ export default async function opsFeatureSuspensions({ page, context, step, login
   await step("home › 止めた「メール返信」は札もボタンも「一時停止中」で、入力画面へのリンクを出さない", { screen: "home", fullPage: false });
 
   await page.goto("/ai/mail");
-  const generate = page.getByRole("button", { name: "返信文面を生成（準備中）" });
+  const generate = page.getByRole("button", { name: "返信文面を生成（一時停止中）" });
   await generate.waitFor();
   expect(await generate.isDisabled(), "止めた App の作成画面は生成ボタンを押せないはず");
-  await step("mail › URL で開いても、止めた「メール返信」は生成ボタンを押せない", { screen: "mail" });
+  await page.getByText("この園では、このAI Appを一時的に止めています。", { exact: false }).first().waitFor();
+  await step("mail › URL で開いても、止めた「メール返信」は生成ボタン「（一時停止中）」を押せず、止めていると出る", { screen: "mail" });
 
   await context.clearCookies();
   expect(await login(operator) === 200, "運営者の再ログインに失敗した");

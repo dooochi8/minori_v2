@@ -168,6 +168,11 @@
 | 2026-12-15 | #412 | floating-rejection | 同時実行の drive が Promise.all を await しないまま待ちを回し、途中の reject が unhandledRejection になって seed と反例が出なかった（thermos のバグ担当と Opus のレビュー）。Promise.allSettled で集めて最後に投げ直し、例外の単体試験を足した | 記録 |
 | 2026-12-15 | #412 | hang-without-timeout | 同時実行の「全員が待ちに着いた」判定が、1リクエストが D1 を同時に2つ呼ぶと永久に成り立たず、timeout もないので止まり続けうる（thermos 2本と Opus のレビュー）。同じリクエストの2つ目の待ちを例外にし、test に timeout を付け、単体試験を足した | 記録 |
 | 2026-12-15 | #412 | untested-branch | 同時実行の受け入れが最初のリンクだけを使い、再送後の最新リンクでの受け入れと競合の経路を試していなかった（Opus のレビュー）。最新リンクでの受け入れを操作に足した | ルール化待ち HIRANO-717 |
+| 2026-12-16 | #417 | untested-branch | 止めた App の再生成の拒否と、止める前に受け付けた Run が完了・精算まで進むことを試していなかった（Opus のレビュー）。両方を1つの API 試験に足した | ルール化待ち HIRANO-717 |
+| 2026-12-16 | #417 | status-only-error-mapping | 受付の 403 を本文の code を見ずに権限の拒否にまとめたため、作成中に App を止められると入力と下書きを消していた（thermos のバグ担当と Opus のレビュー）。code が AI_FEATURE_SUSPENDED の 403 を入力を残す拒否に分け、文章系と画像系に試験を足した | 記録 |
+| 2026-12-16 | #417 | db-domain-unchecked | 停止表の feature_id と理由を DB で制約せず、手作業の行1つで園一覧が全員分失敗しうる形だった（thermos 2本と Opus のレビュー）。Core 6 の ID と理由の形を CHECK にし、migration の試験で拒否を確かめた | 記録 |
+| 2026-12-16 | #417 | nullable-check-branch | 運営監査の CHECK の OR 分岐で、理由が NULL だと比較が NULL になり行が通っていた（自分の migration 試験で発見）。分岐に IS NOT NULL を足した | 記録 |
+| 2026-12-16 | #417 | copy-assumes-context | 止めた App の作成画面に「まだ公開されていません／準備中」と出ていた（Opus のレビュー）。利用状態を available・unpublished・suspended の3つにし、一時停止中の文を出した | 文章のみ: 文言が成り立つ状態かは判断が要り機械化できない。状態を型の3値にして文言を分けた |
 
 ## 集計できていない範囲
 

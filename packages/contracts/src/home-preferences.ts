@@ -1,4 +1,4 @@
-import { CORE6_FEATURE_IDS } from "./feature-manifest.js";
+import { isCore6FeatureId } from "./feature-manifest.js";
 import type { Core6FeatureId } from "./features.js";
 import { isRecord } from "./record.js";
 
@@ -18,12 +18,6 @@ export type HomeAppPreferencesRejection = "invalid_shape" | "unknown_app" | "dup
 export type HomeAppPreferencesValidation =
   | { readonly ok: true; readonly value: HomeAppPreferencesInput }
   | { readonly ok: false; readonly reason: HomeAppPreferencesRejection };
-
-const CORE6_IDS: ReadonlySet<string> = new Set(CORE6_FEATURE_IDS);
-
-export function isCore6FeatureId(value: unknown): value is Core6FeatureId {
-  return typeof value === "string" && CORE6_IDS.has(value);
-}
 
 function validateFavoriteAppIds(value: unknown): HomeAppPreferencesValidation {
   if (!Array.isArray(value)) return { ok: false, reason: "invalid_shape" };

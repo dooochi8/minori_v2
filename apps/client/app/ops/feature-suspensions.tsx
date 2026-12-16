@@ -1,5 +1,6 @@
 import {
   CORE6_FEATURE_IDS,
+  CORE6_FEATURES,
   OPS_CHANGE_REASON_MAX_LENGTH,
   OPS_CHANGE_REASON_MESSAGE,
   validateOpsChangeReason,
@@ -14,12 +15,13 @@ import { formatJstDateTime } from "../jst-time";
 import { changeFeatureSuspension, type FeatureSuspensionChangeResult } from "./model";
 
 const CHANGE_UNAVAILABLE: FeatureSuspensionChangeResult = { kind: "unavailable" };
+const FIRST_FEATURE_ID = CORE6_FEATURES[0].id;
 
 export function FeatureSuspensionControls({ organization, onChanged }: {
   organization: OpsOrganization;
   onChanged: (organization: OpsOrganizationFeatureSuspensions) => void;
 }) {
-  const [featureId, setFeatureId] = useState<Core6FeatureId>("mail");
+  const [featureId, setFeatureId] = useState<Core6FeatureId>(FIRST_FEATURE_ID);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<Readonly<{ kind: "error" | "done"; text: string }> | null>(null);

@@ -5,6 +5,7 @@ import {
   OPS_FEATURE_SUSPENSION_RESPONSE_MAX_BYTES,
   OPS_RESPONSE_MAX_BYTES,
   type Core6FeatureId,
+  type OpsFeatureSuspensionChange,
   type OpsOrganizationFeatureSuspensions,
   type OpsOverview,
 } from "@minori/contracts";
@@ -45,7 +46,6 @@ export function formatOpsPeriod(period: string): string {
   return `${Number(year)}年${Number(month)}月`;
 }
 
-export type FeatureSuspensionChange = "suspend" | "resume";
 
 export type FeatureSuspensionChangeResult =
   | Readonly<{ kind: "changed"; organization: OpsOrganizationFeatureSuspensions }>
@@ -69,7 +69,7 @@ function refusalMessage(body: unknown): string | null {
 export async function changeFeatureSuspension(
   organizationId: string,
   featureId: Core6FeatureId,
-  change: FeatureSuspensionChange,
+  change: OpsFeatureSuspensionChange,
   reason: string,
   request: OpsRequest = fetch,
 ): Promise<FeatureSuspensionChangeResult> {

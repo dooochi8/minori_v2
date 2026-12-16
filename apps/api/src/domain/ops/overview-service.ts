@@ -16,7 +16,6 @@ import {
   USAGE_PROVIDER_COST_UNIT,
   type OpsAuditLog,
   type OpsErrorGroup,
-  type OpsFeatureSuspension,
   type OpsOrganization,
   type OpsOverview,
   type OpsUser,
@@ -24,7 +23,7 @@ import {
 
 import { SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from "../session-deadlines.js";
 import { currentJstMonthlyPeriod, type JstMonthlyPeriod } from "../usage/index.js";
-import { decodeFeatureSuspensions } from "./feature-suspensions.js";
+import { FEATURE_SUSPENSIONS_JSON_COLUMN, parseFeatureSuspensionsJson } from "../feature-suspensions/store.js";
 import { OPERATOR_AUDIT_ACTIONS, recordOperatorAudit } from "./operator-audit.js";
 
 const IDENTIFIER_MAX_LENGTH = 128;
@@ -81,6 +80,7 @@ interface AuditRow {
   readonly action: string;
   readonly target_type: string | null;
   readonly target_id: string | null;
+  readonly feature_id: string | null;
   readonly result: string | null;
   readonly created_at_ms: number;
 }
@@ -149,9 +149,7 @@ async function readOrganizations(database: D1Database, periodKey: string): Promi
             (SELECT SUM(quota_balances.held_amount) FROM quota_balances
               WHERE quota_balances.organization_id = organization.id
                 AND quota_balances.period_key = ?1 AND quota_balances.unit = ?2) AS unsettled_reservation_jpy_micros,
-            (SELECT json_group_array(json_object('feature_id', feature_id, 'reason', reason, 'suspended_at_ms', suspended_at_ms))
-               FROM organization_feature_suspensions
-              WHERE organization_feature_suspensions.organization_id = organization.id) AS feature_suspensions
+            ${FEATURE_SUSPENSIONS_JSON_COLUMN} AS feature_suspensions
        FROM organization
        LEFT JOIN organization_states ON organization_states.organization_id = organization.id
       ORDER BY organization.rowid DESC
@@ -165,19 +163,9 @@ async function readOrganizations(database: D1Database, periodKey: string): Promi
     active_member_count: row.active_member_count,
     estimated_cost_jpy_micros: row.estimated_cost_jpy_micros,
     unsettled_reservation_jpy_micros: row.unsettled_reservation_jpy_micros,
-    feature_suspensions: parseFeatureSuspensions(row.feature_suspensions),
+    feature_suspensions: parseFeatureSuspensionsJson(row.feature_suspensions),
   }));
   return { ...keepValid(candidates, isOpsOrganization), truncated: result.results.length > OPS_ORGANIZATIONS_MAX_ITEMS };
-}
-
-function parseFeatureSuspensions(json: string): OpsFeatureSuspension[] | null {
-  let rows: unknown;
-  try {
-    rows = JSON.parse(json);
-  } catch {
-    return null;
-  }
-  return Array.isArray(rows) ? decodeFeatureSuspensions(rows) : null;
 }
 
 function membershipCandidate(row: UserMembershipRow) {
@@ -257,7 +245,7 @@ async function readErrorGroups(database: D1Database, period: JstMonthlyPeriod): 
 
 async function readAuditLogs(database: D1Database): Promise<Section<OpsAuditLog>> {
   const result = await database.prepare(
-    `SELECT id, scope, organization_id, actor_user_id, action, target_type, target_id, result, created_at_ms
+    `SELECT id, scope, organization_id, actor_user_id, action, target_type, target_id, feature_id, result, created_at_ms
        FROM (
          SELECT * FROM (
            SELECT substr(id, 1, ${IDENTIFIER_MAX_LENGTH + 1}) AS id,
@@ -267,6 +255,7 @@ async function readAuditLogs(database: D1Database): Promise<Section<OpsAuditLog>
                   substr(action, 1, ${IDENTIFIER_MAX_LENGTH + 1}) AS action,
                   substr(target_type, 1, ${IDENTIFIER_MAX_LENGTH + 1}) AS target_type,
                   substr(target_id, 1, ${IDENTIFIER_MAX_LENGTH + 1}) AS target_id,
+                  NULL AS feature_id,
                   substr(CASE WHEN json_valid(result) THEN json_extract(result, '$.status') ELSE result END,
                          1, ${IDENTIFIER_MAX_LENGTH + 1}) AS result,
                   created_at_ms
@@ -282,6 +271,7 @@ async function readAuditLogs(database: D1Database): Promise<Section<OpsAuditLog>
                   substr(action, 1, ${IDENTIFIER_MAX_LENGTH + 1}),
                   substr(target_type, 1, ${IDENTIFIER_MAX_LENGTH + 1}),
                   substr(target_id, 1, ${IDENTIFIER_MAX_LENGTH + 1}),
+                  substr(feature_id, 1, ${IDENTIFIER_MAX_LENGTH + 1}),
                   NULL,
                   created_at_ms
              FROM operator_audit_logs
@@ -300,6 +290,7 @@ async function readAuditLogs(database: D1Database): Promise<Section<OpsAuditLog>
     action: row.action,
     target_type: row.target_type,
     target_id: row.target_id,
+    feature_id: row.feature_id,
     result: row.result,
     created_at: validTimestamp(row.created_at_ms) ? new Date(row.created_at_ms).toISOString() : null,
   }));

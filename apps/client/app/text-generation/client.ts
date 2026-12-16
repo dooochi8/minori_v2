@@ -3,20 +3,21 @@ import { parseAiRunResponse, type AiRunRecord, type AiRunRequest } from "../ai-r
 import { createOrganizationHttp, isOrganizationIdentifier as identifier, parseOrganizationShare, pathSegment, TextClientError } from "../organization-http.js";
 
 export { TextAcceptanceRejectedError, TextClientError } from "../organization-http.js";
+export type TextFeatureAvailability = "available" | "unpublished" | "suspended";
 export interface TextScope<F extends TextRunFeatureId = TextRunFeatureId> { readonly featureId: F; readonly organizationId: string; readonly userId: string }
 
 export function createTextRunClient<F extends TextRunFeatureId>(scope: TextScope<F>, request: AiRunRequest = fetch) {
   return textRunMethods(scope, createOrganizationHttp(scope, request));
 }
 
-function textRunMethods<F extends TextRunFeatureId>(scope: TextScope<F>, { authorize, http }: ReturnType<typeof createOrganizationHttp>) {
+function textRunMethods<F extends TextRunFeatureId>(scope: TextScope<F>, { authorize, exchange, http }: ReturnType<typeof createOrganizationHttp>) {
   return {
     scope, authorize,
-    async available(signal?: AbortSignal): Promise<boolean> {
-      if ((await authorize(signal)).suspendedFeatureIds.includes(scope.featureId)) return false;
-      const body = await http("/features", { method: "GET", signal });
+    async available(signal?: AbortSignal): Promise<TextFeatureAvailability> {
+      const { body, garden } = await exchange("/features", { method: "GET", signal });
       if (!Array.isArray(body)) throw new TextClientError("invalid");
-      return body.some((item: unknown) => typeof item === "object" && item !== null && "id" in item && item.id === scope.featureId && "available" in item && item.available === true);
+      if (garden.suspendedFeatureIds.includes(scope.featureId)) return "suspended";
+      return body.some((item: unknown) => typeof item === "object" && item !== null && "id" in item && item.id === scope.featureId && "available" in item && item.available === true) ? "available" : "unpublished";
     },
     async submit(input: Readonly<Record<string, unknown>>, key: string, parentRunId?: string, signal?: AbortSignal): Promise<string> {
       const path = parentRunId ? `/ai-runs/${pathSegment(parentRunId)}/regenerations` : `/organizations/${pathSegment(scope.organizationId)}/ai-runs`;

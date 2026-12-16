@@ -138,7 +138,9 @@ function ErrorsSection({ errors, truncated, period }: { errors: readonly OpsErro
 }
 
 function auditTarget(log: OpsAuditLog): string {
-  return log.target_type === null || log.target_id === null ? "なし" : `${log.target_type}：${log.target_id}`;
+  if (log.target_type === null || log.target_id === null) return "なし";
+  const target = `${log.target_type}：${log.target_id}`;
+  return log.feature_id === null ? target : `${target} / ${featureLabel(log.feature_id)}`;
 }
 
 function AuditSection({ logs, organizationNames }: { logs: readonly OpsAuditLog[]; organizationNames: ReadonlyMap<string, string> }) {

@@ -1,7 +1,7 @@
 import type { Core6FeatureId } from "@minori/contracts";
 
 import type { FeatureAvailability } from "./feature-availability.js";
-import type { GardenState } from "./garden-model.js";
+import { selectedGardenSuspensions, type GardenState } from "./garden-model.js";
 
 export interface HomeApp {
   readonly id: Core6FeatureId;
@@ -34,26 +34,31 @@ export interface HomeAiStatus<A extends HomeApp = HomeApp> {
 
 type HomeAiSituation =
   | Readonly<{ kind: "garden_required" }>
-  | Readonly<{ kind: "status_failed" }>
-  | Readonly<{ kind: "checking" }>
-  | Readonly<{ kind: "ready"; available: ReadonlySet<Core6FeatureId> }>;
+  | Readonly<{ kind: "status_failed" | "checking"; suspended: ReadonlySet<Core6FeatureId> }>
+  | Readonly<{ kind: "ready"; available: ReadonlySet<Core6FeatureId>; suspended: ReadonlySet<Core6FeatureId> }>;
 
-function situationOf(features: FeatureAvailability, garden: GardenState["kind"]): HomeAiSituation {
-  if (garden === "empty" || garden === "unconnected" || garden === "failed") return { kind: "garden_required" };
-  if (features.kind === "failed") return { kind: "status_failed" };
-  if (features.kind === "loading" || garden === "loading") return { kind: "checking" };
-  return { kind: "ready", available: features.available };
+function situationOf(features: FeatureAvailability, garden: GardenState): HomeAiSituation {
+  if (garden.kind === "empty" || garden.kind === "unconnected" || garden.kind === "failed") return { kind: "garden_required" };
+  const suspended = selectedGardenSuspensions(garden);
+  if (features.kind === "failed") return { kind: "status_failed", suspended };
+  if (features.kind === "loading" || garden.kind === "loading") return { kind: "checking", suspended };
+  return { kind: "ready", available: features.available, suspended };
 }
 
-function readinessOf(app: HomeApp, situation: HomeAiSituation, suspended: ReadonlySet<Core6FeatureId>): HomeAppReadiness {
+function readinessOf(app: HomeApp, situation: HomeAiSituation): HomeAppReadiness {
   if (app.href === null) return "coming_soon";
-  if (situation.kind !== "garden_required" && suspended.has(app.id)) return "suspended";
+  if (situation.kind === "garden_required") return "garden_required";
+  if (situation.suspended.has(app.id)) return "suspended";
   switch (situation.kind) {
-    case "garden_required": return "garden_required";
     case "status_failed":
     case "checking": return "input_open";
     case "ready": return situation.available.has(app.id) ? "generatable" : "input_only";
   }
+}
+
+function pendingTitle(statuses: readonly HomeAppStatus[], anySuspended: boolean): string {
+  if (anySuspended) return "この園で一時停止中のAppがあります";
+  return statuses.every((status) => status.readiness !== "generatable") ? "AI Appの生成は準備中です" : "生成の準備中のAppがあります";
 }
 
 function pendingNotice(statuses: readonly HomeAppStatus[]): HomeAiNotice | null {
@@ -67,11 +72,9 @@ function pendingNotice(statuses: readonly HomeAppStatus[]): HomeAiNotice | null 
     ...(inputOnly.length > 0 ? [`${inputOnly.join("、")}は入力画面を開けますが、まだ結果を生成できません。`] : []),
     ...(comingSoon.length > 0 ? [`${comingSoon.join("、")}は準備中で、まだ開けません。`] : []),
   ];
-  const noneGeneratable = statuses.every((status) => status.readiness !== "generatable");
-  const onlySuspended = inputOnly.length === 0 && comingSoon.length === 0;
   return {
     kind: "generation_pending",
-    title: onlySuspended ? "この園で一時停止中のAppがあります" : noneGeneratable ? "AI Appの生成は準備中です" : "生成の準備中のAppがあります",
+    title: pendingTitle(statuses, suspended.length > 0),
     body: sentences.join(""),
   };
 }
@@ -85,13 +88,8 @@ function noticeOf(situation: HomeAiSituation, statuses: readonly HomeAppStatus[]
   }
 }
 
-export function homeAiStatus<A extends HomeApp>(
-  apps: readonly A[],
-  features: FeatureAvailability,
-  garden: GardenState["kind"],
-  suspended: ReadonlySet<Core6FeatureId>,
-): HomeAiStatus<A> {
+export function homeAiStatus<A extends HomeApp>(apps: readonly A[], features: FeatureAvailability, garden: GardenState): HomeAiStatus<A> {
   const situation = situationOf(features, garden);
-  const statuses = apps.map((app) => ({ app, readiness: readinessOf(app, situation, suspended) }));
+  const statuses = apps.map((app) => ({ app, readiness: readinessOf(app, situation) }));
   return { apps: statuses, notice: noticeOf(situation, statuses) };
 }

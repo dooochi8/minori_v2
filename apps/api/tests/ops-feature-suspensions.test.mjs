@@ -135,6 +135,19 @@ async function createFixture(t) {
         body: JSON.stringify({ feature_id: featureId, input: { subject: "お知らせ" } }),
       }), undefined, bindings);
     },
+    async regenerate(runId, userId = "user-a") {
+      keySequence += 1;
+      return acceptance.request(new Request(`${ORIGIN}/ai-runs/${runId}/regenerations`, {
+        method: "POST",
+        headers: {
+          origin: ORIGIN,
+          "content-type": "application/json",
+          "idempotency-key": `request-key-${String(keySequence).padStart(6, "0")}`,
+          "x-test-user": userId,
+        },
+        body: JSON.stringify({}),
+      }), undefined, bindings);
+    },
     async operatorAudits() {
       return (await database.prepare(
         "SELECT operator_user_id, action, target_type, target_id, feature_id, reason FROM operator_audit_logs ORDER BY created_at_ms, rowid",
@@ -172,12 +185,27 @@ test("運営者が園の AI App を止めるとその園の新しい受付だけ
   assert.equal((await fixture.accept()).status, 202);
 
   assert.deepEqual(await fixture.operatorAudits(), [
-    { operator_user_id: "operator-a", action: "ops.organization_feature.suspend", target_type: "organization", target_id: "garden-a", feature_id: "mail", reason: REASON },
-    { operator_user_id: "operator-a", action: "ops.organization_feature.resume", target_type: "organization", target_id: "garden-a", feature_id: "mail", reason: "復旧を確認した" },
+    { operator_user_id: "operator-a", action: "ops.organization_feature.suspend", target_type: "organization_feature", target_id: "garden-a", feature_id: "mail", reason: REASON },
+    { operator_user_id: "operator-a", action: "ops.organization_feature.resume", target_type: "organization_feature", target_id: "garden-a", feature_id: "mail", reason: "復旧を確認した" },
   ]);
 });
 
-test("止める前に受け付けた Run は、止めた後も配信・同じキーの再送ができる", async (t) => {
+function providerCost() {
+  return {
+    providerId: "provider-test",
+    modelId: "model-test",
+    currency: "JPY",
+    pricingVersion: "test-v1",
+    fxVersion: "test-fx",
+    fxNumeratorJpyMicros: 1,
+    fxDenominatorNativeMicros: 1,
+    usageLines: [{ unitType: "output_token", quantity: 1, rateNumeratorNativeMicros: 100, rateDenominatorUnits: 1 }],
+    nativeCostMicros: 100,
+    jpyCostMicros: 100,
+  };
+}
+
+test("止める前に受け付けた Run は、止めた後も同じキーの再送・配信・完了と精算まで進み、その再生成は 403 で枠を予約しない", async (t) => {
   const fixture = await createFixture(t);
   const accepted = await fixture.accept({ key: "request-key-before-stop" });
   assert.equal(accepted.status, 202);
@@ -188,14 +216,43 @@ test("止める前に受け付けた Run は、止めた後も配信・同じキ
   assert.equal(replay.status, 202);
   assert.equal((await replay.json()).run_id, runId);
 
-  const claim = await createDurableAiRepository(fixture.database, { now: () => new Date(NOW).toISOString() }).claimDispatch({
-    dispatchKey: `${runId}:attempt:1`,
-    now: new Date(NOW).toISOString(),
-    leaseDurationMs: 60_000,
-  });
+  const repository = createDurableAiRepository(fixture.database, { now: () => new Date(NOW).toISOString() });
+  const dispatchKey = `${runId}:attempt:1`;
+  const claim = await repository.claimDispatch({ dispatchKey, now: new Date(NOW).toISOString(), leaseDurationMs: 60_000 });
   assert.notEqual(claim, null, "止めた後も受付済みの Run は配信できる");
-  const run = await fixture.database.prepare("SELECT status FROM ai_runs WHERE id = ?").bind(runId).first();
-  assert.notEqual(run.status, "failed");
+  const attempt = await fixture.database.prepare("SELECT id FROM ai_attempts WHERE run_id = ?").bind(runId).first();
+  const finishedAt = new Date(NOW + 1_000).toISOString();
+  assert.equal(await repository.finalizeDispatch({
+    dispatchKey,
+    claimToken: claim.claimToken,
+    now: finishedAt,
+    outcome: { kind: "completed", code: null },
+    providerRequestId: "provider-request-1",
+    result: { reference: `result-${runId}`, content: "生成結果", retentionExpiresAt: new Date(NOW + 30 * 24 * HOUR).toISOString() },
+    usageEvent: {
+      type: "settle",
+      organizationId: "garden-a",
+      userId: "user-a",
+      featureId: "mail",
+      runId,
+      attemptId: attempt.id,
+      providerRequestId: "provider-request-1",
+      sourceEventKey: `reservation:${runId}:settle:${attempt.id}`,
+      occurredAt: finishedAt,
+      consumedUserCredits: 1,
+      providerUsage: { status: "known", cost: providerCost() },
+    },
+  }), true);
+  const finished = await repository.getRun(runId);
+  assert.deepEqual([finished.status, finished.settlementStatus], ["succeeded", "settled"]);
+
+  const reservations = async () => (await fixture.database.prepare("SELECT COUNT(*) AS count FROM quota_reservations").first()).count;
+  const before = await reservations();
+  const regeneration = await fixture.regenerate(runId);
+  assert.equal(regeneration.status, 403);
+  assert.deepEqual(await regeneration.json(), { code: "AI_FEATURE_SUSPENDED", message: "この園では、このAI Appを一時的に止めています。" });
+  assert.equal(await reservations(), before, "拒んだ再生成は枠を予約しない");
+  assert.equal((await fixture.database.prepare("SELECT COUNT(*) AS count FROM ai_runs").first()).count, 1);
 });
 
 test("職員の園一覧と運営の概要に、止めている App と理由が出る", async (t) => {
@@ -220,7 +277,7 @@ test("理由が空・長すぎる・形が違う変更は 400 で、状態も監
   for (const body of [{}, { reason: "" }, { reason: "   " }, { reason: "あ".repeat(501) }, { reason: "止める​" }, { reason: REASON, extra: true }, { reason: 1 }]) {
     const response = await fixture.change("suspend", { body });
     assert.equal(response.status, 400, JSON.stringify(body));
-    assert.deepEqual(await response.json(), { code: "INVALID_OPS_CHANGE_REASON", message: "理由を500文字以内で入力してください。" });
+    assert.deepEqual(await response.json(), { code: "INVALID_OPS_CHANGE_REASON", message: "理由を入力してください（500文字以内）。" });
   }
   assert.equal((await fixture.change("suspend", { body: { reason: "あ".repeat(500) } })).status, 200, "500文字ちょうどは受け付ける");
   assert.equal(await fixture.suspensionCount(), 1);

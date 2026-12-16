@@ -37,7 +37,7 @@ export function IllustComposeForm({
   const confirmedTitleRef = useRef<HTMLHeadingElement>(null);
   const generation = useImageGeneration({
     featureId: "illust", organizationId: gardenState.selectedGardenId, userId,
-    suspended: selectedGardenSuspensions(gardenState).has("illust"),
+    suspendedFeatureIds: selectedGardenSuspensions(gardenState),
     ...(onUnauthorized ? { onUnauthorized } : {}),
   });
   const canRegenerate = generation.action === "regenerate";

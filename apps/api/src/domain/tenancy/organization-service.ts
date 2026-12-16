@@ -1,5 +1,6 @@
-import { isCore6FeatureId, type Core6FeatureId } from "@minori/contracts";
+import type { Core6FeatureId } from "@minori/contracts";
 
+import { parseSuspendedFeatureIdsJson, SUSPENDED_FEATURE_IDS_JSON_COLUMN } from "../feature-suspensions/store.js";
 import { SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from "../session-deadlines.js";
 import { type TenantRole, TENANT_ROLES } from "./policy.js";
 import { systemClock } from "../../platform/clock.js";
@@ -76,18 +77,6 @@ interface OrganizationMembershipRow {
   readonly suspended_feature_ids: string;
 }
 
-function parseSuspendedFeatureIds(json: string): Core6FeatureId[] | null {
-  let value: unknown;
-  try {
-    value = JSON.parse(json);
-  } catch {
-    return null;
-  }
-  if (!Array.isArray(value)) return null;
-  const entries: readonly unknown[] = value;
-  if (!entries.every(isCore6FeatureId)) return null;
-  return [...new Set(entries)].sort();
-}
 
 function validIdentifier(value: unknown, maxLength = ORGANIZATION_IDENTIFIER_MAX_LENGTH): value is string {
   return typeof value === "string" &&
@@ -224,7 +213,7 @@ function readOrganizationSummary(
     return null;
   }
 
-  const suspendedFeatureIds = parseSuspendedFeatureIds(row.suspended_feature_ids);
+  const suspendedFeatureIds = parseSuspendedFeatureIdsJson(row.suspended_feature_ids);
   if (suspendedFeatureIds === null) return null;
 
   return {
@@ -293,9 +282,7 @@ export async function listUserOrganizations(
                   WHERE duplicate_state.member_id = member.id
                   LIMIT 2
               )) AS membership_state_count,
-              (SELECT json_group_array(feature_id)
-                 FROM organization_feature_suspensions
-                WHERE organization_feature_suspensions.organization_id = organization.id) AS suspended_feature_ids
+              ${SUSPENDED_FEATURE_IDS_JSON_COLUMN} AS suspended_feature_ids
        FROM member
        JOIN organization ON organization.id = member.organization_id
        LEFT JOIN organization_states

@@ -83,6 +83,8 @@ test("利用状態の通知は、公開中と最初の確認中には出さな�
   assert.equal(imageAvailabilityNotice("nurie", "available"), null);
   assert.equal(imageAvailabilityNotice("illust", "loading"), null);
   assert.equal(imageAvailabilityNotice("illust", "unavailable").title, "イラストはまだ生成できません。");
+  assert.equal(imageAvailabilityNotice("nurie", "suspended").title, "この園では、このAI Appを一時的に止めています。");
+  assert.equal(imageGenerationGuide("illust", imageGenerationSituation({ busy: false, runCheck: false, availability: "suspended", canRegenerate: false })).button, "イラストを生成（一時停止中）");
 });
 
 test("POSTはrequestを関数として呼び、same-origin・固定key・再生成の親Runを渡す", async () => {
@@ -111,6 +113,8 @@ test("送信後の通信不明・不正receiptはunknown、確定拒否はreject
     assert.deepEqual(await submitImageRun({ ...base, request }), { kind: "unknown" });
   }
   assert.equal((await submitImageRun({ ...base, request: async () => new Response("", { status: 403 }) })).kind, "rejected");
+  assert.deepEqual(await submitImageRun({ ...base, request: async () => Response.json({ code: "AI_FEATURE_SUSPENDED", message: "x" }, { status: 403 }) }), { kind: "rejected", message: "この園では、このAI Appを一時的に止めています。" });
+  assert.deepEqual(await submitImageRun({ ...base, request: async () => new Response("", { status: 403 }) }), { kind: "rejected", message: "この園では画像を生成できません。所属と権限を確認してください。" });
   assert.equal((await submitImageRun({ ...base, request: async () => new Response("", { status: 401 }) })).kind, "unauthorized");
 });
 

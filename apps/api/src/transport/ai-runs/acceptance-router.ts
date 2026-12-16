@@ -1,4 +1,4 @@
-import { isRecord } from "@minori/contracts";
+import { AI_FEATURE_SUSPENDED_CODE, AI_FEATURE_SUSPENDED_MESSAGE, isRecord } from "@minori/contracts";
 import { Hono, type Context } from "hono";
 
 import {
@@ -535,7 +535,7 @@ export function createAiAcceptanceRouter(
         if (error.code === "FEATURE_SUSPENDED") {
           return response(
             context,
-            errorBody("AI_FEATURE_SUSPENDED", "この園では、このAI Appを一時的に止めています。"),
+            errorBody(AI_FEATURE_SUSPENDED_CODE, AI_FEATURE_SUSPENDED_MESSAGE),
             403,
           );
         }

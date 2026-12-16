@@ -33,7 +33,7 @@ export function NurieComposeForm({
   const [targetAge, setTargetAge] = useState("");
   const [check, setCheck] = useState(createNurieCheckState);
   const generation = useImageGeneration({ featureId: "nurie", organizationId: gardenState.selectedGardenId, userId,
-    suspended: selectedGardenSuspensions(gardenState).has("nurie"),
+    suspendedFeatureIds: selectedGardenSuspensions(gardenState),
     ...(onUnauthorized ? { onUnauthorized } : {}) });
   const canRegenerate = generation.action === "regenerate";
   const needsRefresh = generation.state.kind === "failed" && generation.runId !== null;

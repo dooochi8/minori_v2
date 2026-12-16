@@ -11,7 +11,7 @@ export type OperatorAuditAction = (typeof OPERATOR_AUDIT_ACTIONS)[keyof typeof O
 
 export type OperatorAuditTarget =
   | Readonly<{ type: "organization_application"; id: string }>
-  | Readonly<{ type: "organization"; id: string; featureId: string; reason: string }>;
+  | Readonly<{ type: "organization_feature"; id: string; featureId: string; reason: string }>;
 
 export interface OperatorAuditEntry {
   readonly operatorUserId: string;
@@ -20,15 +20,19 @@ export interface OperatorAuditEntry {
   readonly nowEpochMs: number;
 }
 
+function featureDetails(target: OperatorAuditTarget | null): readonly [string | null, string | null] {
+  return target?.type === "organization_feature" ? [target.featureId, target.reason] : [null, null];
+}
+
 export function operatorAuditStatement(database: D1Database, entry: OperatorAuditEntry): D1PreparedStatement {
+  const [featureId, reason] = featureDetails(entry.target);
   return database.prepare(
     `INSERT INTO operator_audit_logs (id, operator_user_id, action, target_type, target_id, feature_id, reason, created_at_ms)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
   ).bind(
     crypto.randomUUID(), entry.operatorUserId, entry.action,
     entry.target?.type ?? null, entry.target?.id ?? null,
-    entry.target?.type === "organization" ? entry.target.featureId : null,
-    entry.target?.type === "organization" ? entry.target.reason : null,
+    featureId, reason,
     entry.nowEpochMs,
   );
 }

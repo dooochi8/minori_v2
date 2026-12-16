@@ -15,7 +15,7 @@ import type {
   UsageReservation,
 } from "../usage/index.js";
 import type { AiAuthorizationSnapshot } from "./authorization.js";
-import { featureAvailableGuardStatement, isFeatureSuspended } from "./feature-suspension.js";
+import { featureAvailableGuardStatement, isFeatureSuspended } from "../feature-suspensions/store.js";
 import { liveConversationRow, retentionDaysStillEffective } from "../retention/visibility.js";
 import {
   DurableAiRepositoryError,

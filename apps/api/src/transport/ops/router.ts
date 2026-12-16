@@ -4,6 +4,8 @@ import {
   REJECTION_REASON_MESSAGE,
   validateOpsChangeReason,
   validateRejectionReason,
+  type OpsFeatureSuspensionChange,
+  type ReasonBodyValidation,
 } from "@minori/contracts";
 import { Hono, type Context } from "hono";
 
@@ -13,7 +15,7 @@ import {
   rejectOrganizationApplication,
   type DecideOrganizationApplicationResult,
 } from "../../domain/organization-applications/service.js";
-import { changeFeatureSuspension, type FeatureSuspensionChange } from "../../domain/ops/feature-suspensions.js";
+import { changeFeatureSuspension } from "../../domain/ops/feature-suspensions.js";
 import {
   buildOpsOverview,
   isCurrentOperator,
@@ -92,7 +94,7 @@ async function confirmedWritingOperator(
 async function readReason(
   options: OpsRouterOptions,
   request: Request,
-  validate: (body: unknown) => Readonly<{ ok: true; value: Readonly<{ reason: string }> }> | Readonly<{ ok: false }>,
+  validate: (body: unknown) => ReasonBodyValidation,
 ): Promise<string | null> {
   const body = await options.readJson(request).catch(() => null);
   const validation = validate(body);
@@ -150,7 +152,7 @@ export function createOpsRouter(options: OpsRouterOptions) {
   router.post("/ops/organization-applications/:applicationId/approve", decide("approve"));
   router.post("/ops/organization-applications/:applicationId/reject", decide("reject"));
 
-  const changeFeature = (change: FeatureSuspensionChange) => async (context: Context<AppEnvironment>) => {
+  const changeFeature = (change: OpsFeatureSuspensionChange) => async (context: Context<AppEnvironment>) => {
     const nowEpochMs = now();
     const operator = await confirmedWritingOperator(context, options, nowEpochMs);
     if (operator === null) return notFound(context);

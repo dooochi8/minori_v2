@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "e9947fc4-5535-49a6-9a75-a1be69e4f3dd",
+  "id": "70dc7282-4861-4c24-b87e-a0374e4299d2",
   "prevId": "7b9affb7-7376-4c8b-8546-cc1fb45608f0",
   "tables": {
     "ai_attempts": {
@@ -2690,7 +2690,7 @@
         },
         "operator_audit_logs_action_target": {
           "name": "operator_audit_logs_action_target",
-          "value": "(\"operator_audit_logs\".\"action\" IN ('ops.overview.view', 'ops.organization_application.list') AND \"operator_audit_logs\".\"target_type\" IS NULL AND \"operator_audit_logs\".\"target_id\" IS NULL AND \"operator_audit_logs\".\"feature_id\" IS NULL AND \"operator_audit_logs\".\"reason\" IS NULL) OR (\"operator_audit_logs\".\"action\" IN ('ops.organization_application.approve', 'ops.organization_application.reject') AND \"operator_audit_logs\".\"target_type\" = 'organization_application' AND length(trim(\"operator_audit_logs\".\"target_id\")) > 0 AND \"operator_audit_logs\".\"feature_id\" IS NULL AND \"operator_audit_logs\".\"reason\" IS NULL) OR (\"operator_audit_logs\".\"action\" IN ('ops.organization_feature.suspend', 'ops.organization_feature.resume') AND \"operator_audit_logs\".\"target_type\" = 'organization' AND length(trim(\"operator_audit_logs\".\"target_id\")) > 0 AND length(trim(\"operator_audit_logs\".\"feature_id\")) > 0 AND length(trim(\"operator_audit_logs\".\"reason\")) > 0)"
+          "value": "(\"operator_audit_logs\".\"action\" IN ('ops.overview.view', 'ops.organization_application.list') AND \"operator_audit_logs\".\"target_type\" IS NULL AND \"operator_audit_logs\".\"target_id\" IS NULL AND \"operator_audit_logs\".\"feature_id\" IS NULL AND \"operator_audit_logs\".\"reason\" IS NULL) OR (\"operator_audit_logs\".\"action\" IN ('ops.organization_application.approve', 'ops.organization_application.reject') AND \"operator_audit_logs\".\"target_type\" = 'organization_application' AND length(trim(\"operator_audit_logs\".\"target_id\")) > 0 AND \"operator_audit_logs\".\"feature_id\" IS NULL AND \"operator_audit_logs\".\"reason\" IS NULL) OR (\"operator_audit_logs\".\"action\" IN ('ops.organization_feature.suspend', 'ops.organization_feature.resume') AND \"operator_audit_logs\".\"target_type\" = 'organization_feature' AND \"operator_audit_logs\".\"target_id\" IS NOT NULL AND length(trim(\"operator_audit_logs\".\"target_id\")) > 0 AND \"operator_audit_logs\".\"feature_id\" IS NOT NULL AND \"operator_audit_logs\".\"reason\" IS NOT NULL AND \"operator_audit_logs\".\"feature_id\" IN ('mail', 'seisaku', 'nurie', 'illust', 'unlimited', 'youroku', 'geki') AND length(trim(\"operator_audit_logs\".\"reason\")) > 0)"
         },
         "operator_audit_logs_created_at_ms": {
           "name": "operator_audit_logs_created_at_ms",
@@ -2945,9 +2945,17 @@
       },
       "uniqueConstraints": {},
       "checkConstraints": {
-        "organization_feature_suspensions_text_nonempty": {
-          "name": "organization_feature_suspensions_text_nonempty",
-          "value": "length(trim(\"organization_feature_suspensions\".\"feature_id\")) > 0 AND length(trim(\"organization_feature_suspensions\".\"reason\")) > 0 AND length(trim(\"organization_feature_suspensions\".\"suspended_by_user_id\")) > 0"
+        "organization_feature_suspensions_feature": {
+          "name": "organization_feature_suspensions_feature",
+          "value": "\"organization_feature_suspensions\".\"feature_id\" IN ('mail', 'seisaku', 'nurie', 'illust', 'unlimited', 'youroku', 'geki')"
+        },
+        "organization_feature_suspensions_reason": {
+          "name": "organization_feature_suspensions_reason",
+          "value": "length(trim(\"organization_feature_suspensions\".\"reason\")) > 0 AND \"organization_feature_suspensions\".\"reason\" = trim(\"organization_feature_suspensions\".\"reason\") AND length(\"organization_feature_suspensions\".\"reason\") <= 500"
+        },
+        "organization_feature_suspensions_suspended_by_nonempty": {
+          "name": "organization_feature_suspensions_suspended_by_nonempty",
+          "value": "length(trim(\"organization_feature_suspensions\".\"suspended_by_user_id\")) > 0"
         },
         "organization_feature_suspensions_suspended_at_ms": {
           "name": "organization_feature_suspensions_suspended_at_ms",
