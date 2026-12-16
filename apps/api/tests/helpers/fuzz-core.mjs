@@ -39,7 +39,7 @@ export function fingerprint({ prefix, target, token, input }) {
 export function parseFingerprint(text) {
   const parts = typeof text === "string" ? text.split(";") : [];
   const head = parts.length === 3 ? /^([a-z]+) (\S.*)$/u.exec(parts[0]) : null;
-  if (head === null || parts[2].trim() === "") throw new Error(`${FINGERPRINT_SHAPE}: ${JSON.stringify(text)}`);
+  if (head === null || !/^\S(?:.*\S)?$/u.test(parts[2])) throw new Error(`${FINGERPRINT_SHAPE}: ${JSON.stringify(text)}`);
   const parsed = { prefix: head[1], target: head[2], token: parts[1], input: parts[2] };
   fingerprint(parsed);
   return parsed;
@@ -55,7 +55,7 @@ export function parseKnownFailures(entries) {
     try {
       parseFingerprint(entry?.fingerprint);
     } catch (error) {
-      throw new Error(`既知の失敗の${error.message}: ${JSON.stringify(entry)}`);
+      throw new Error(`既知の失敗 ${JSON.stringify(entry)}: ${error.message}`);
     }
     if (typeof entry.detail !== "string" || entry.detail === "") throw new Error(`既知の失敗 ${entry.fingerprint} に detail がない`);
     if (typeof entry.issue !== "string" || !/^HIRANO-\d+$/u.test(entry.issue)) {

@@ -170,7 +170,7 @@ test("fingerprint は fuzzing.md の区分で入力形を正規化し、表に�
   assert.throws(() => fingerprint({ prefix: "web", target: "GET /", token: "5xx", input: "-" }), /接頭辞は api・prop・ui/u);
   assert.deepEqual(parseFingerprint("ui home;off-map;-"), { prefix: "ui", target: "home", token: "off-map", input: "-" });
   assert.deepEqual(parseFingerprint("prop tests/ai-run-property.test.mjs;invariant;-").target, "tests/ai-run-property.test.mjs");
-  for (const broken of ["api GET /;5xx", "api GET /;5xx; ", "apiGET;5xx;-", "api GET /;5xx;-;extra", 3]) {
+  for (const broken of ["api GET /;5xx", "api GET /;5xx; ", "api GET /;5xx;a\nb", "apiGET;5xx;-", "api GET /;5xx;-;extra", 3]) {
     assert.throws(() => parseFingerprint(broken), /<接頭辞> <対象>;<トークン>;<入力形>/u, String(broken));
   }
 });

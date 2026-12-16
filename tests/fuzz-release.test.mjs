@@ -164,9 +164,11 @@ async function repository(t) {
     "  assert.equal(add(1, 2), 3);",
     "  fc.assert(first, { numRuns: 100 });",
     "  fc.assert(second, { numRuns: 50 });",
+    "  fc.assert(third, fuzzOptions({ numRuns: 2_000 }));",
     "});",
     "",
   ].join("\n"));
+  await write("tests/b.test.mjs", "test(\"c\", () => assert.equal(status, 400));\n");
   await write("tests/日本 語.test.mjs", "test(\"b\", () => assert.ok(ready()));\n");
   await write("apps/api/tests/api-fuzz-known.json", JSON.stringify([{ fingerprint: "api GET /k;5xx;-", detail: "d", issue: "HIRANO-9" }]));
   await write("test-floor.json", JSON.stringify({ root: 10 }));
@@ -189,6 +191,7 @@ test("製品コードを直してテストを足すだけの修正、テスト�
     "  assert.equal(add(1, 2), 3);",
     "  fc.assert(first, { numRuns: 200 });",
     "  fc.assert(second, { numRuns: 50 });",
+    "  fc.assert(third, fuzzOptions({ numRuns: 2_000 }));",
     "});",
     "test(\"reproduction\", () => assert.equal(add(-1, 1), 0));",
     "",
@@ -207,9 +210,12 @@ test("行の削除・変更、numRuns の削減、既知の失敗の追加、下
     "test(\"a\", () => {",
     "  fc.assert(first, { numRuns: 10 });",
     "  fc.assert(second, { numRuns: 150 });",
+    "  fc.assert(third, { numRuns: 2_000 });",
     "});",
+    "test(\"moved\", () => assert.equal(status, 400));",
     "",
   ].join("\n"));
+  await write("tests/b.test.mjs", "");
   await write("tests/日本 語.test.mjs", "test(\"b\", () => assert.ok(true));\n");
   await write("docs/note.md", "  assert.equal(add(1, 2), 3);\n");
   await write("apps/api/tests/api-fuzz-known.json", JSON.stringify([
@@ -220,18 +226,23 @@ test("行の削除・変更、numRuns の削減、既知の失敗の追加、下
   await write("harness.config.json", "{}\n");
   commit("weaken");
   assert.deepEqual(checkWeakening({ cwd: directory, base: "main" }), [
-    "tests/a.test.mjs: numRuns を減らした。",
     "tests/a.test.mjs: 既存の行を消した・変えた（assert.equal(add(1, 2), 3);）。",
+    "tests/a.test.mjs: numRuns を減らした（fc.assert(first, { numRuns: 100 }); → fc.assert(first, { numRuns: 10 });）。",
+    "tests/a.test.mjs: 既存の行を消した・変えた（fc.assert(third, fuzzOptions({ numRuns: 2_000 }));）。",
+    "tests/b.test.mjs: 既存の行を消した・変えた（test(\"c\", () => assert.equal(status, 400));）。",
     "tests/日本 語.test.mjs: 既存の行を消した・変えた（test(\"b\", () => assert.ok(ready()));）。",
     "apps/api/tests/api-fuzz-known.json: 既知の失敗を足した（api GET /new;5xx;-、d）。失敗を既知にせず直す。",
     "test-floor.json: root のテスト件数の下限を 10 から 9 に下げた。",
     "harness.config.json: 検査の範囲を決めるファイルを変えた。",
   ]);
-  git("rm", "-q", "tests/a.test.mjs");
+  git("rm", "-q", "tests/a.test.mjs", "test-floor.json");
+  git("mv", "tests/日本 語.test.mjs", "archive.mjs");
   commit("delete");
   const { code, err } = capture(["weaken", "--base", "main"], { cwd: directory });
   assert.equal(code, EXIT.stop);
-  assert.match(err, /✖ tests\/a\.test\.mjs: テストのファイルを削除した。/u);
+  assert.match(err, /✖ tests\/a\.test\.mjs: テストのファイルを削除した、またはテストの外へ移した。/u);
+  assert.match(err, /✖ tests\/日本 語\.test\.mjs: テストのファイルを削除した、またはテストの外へ移した。/u);
+  assert.match(err, /✖ test-floor\.json: テスト件数の下限のファイルを削除した。/u);
   assert.match(err, /各行がなぜ弱めていないかを PR に書き、マージせずに人の判断を待つ/u);
 });
 

@@ -15,9 +15,9 @@ const MATCH_STATES = Object.freeze(["open", "done", "canceled"]);
 const ORIGIN = /^(?:gate-\S+|起点なし main [0-9a-f]{7,40})$/u;
 const KNOWN_FAILURES = "apps/api/tests/api-fuzz-known.json";
 const TEST_FLOOR = "test-floor.json";
-const TEST_CODE = [/(?:^|\/)tests?\/.*\.[cm]?[jt]sx?$/u, /\.(?:test|spec)\.[cm]?[jt]sx?$/u, globToRegExp(".agents/skills/verify/scenarios/**")];
-const GUARD_FILES = ["docs/harness/feature-map.json", "harness.config.json", "harness-baseline.json"];
-const NUM_RUNS = /\bnumRuns\s*:\s*([\d_]+)/u;
+const TEST_CODE = [/(?:^|\/)tests?\//u, /\.(?:test|spec)\.[cm]?[jt]sx?$/u, globToRegExp(".agents/skills/verify/scenarios/**")];
+const GUARD_FILES = ["docs/harness/feature-map.json", "harness.config.json", "harness-baseline.json", "package.json"];
+const NUM_RUNS = /\bnumRuns\s*:\s*([\d_]+)(?![\w.])/u;
 
 function isText(value) {
   return typeof value === "string" && value.trim() !== "";
@@ -240,33 +240,38 @@ function runsOf(text) {
   return match === null ? null : Number(match[1].replaceAll("_", ""));
 }
 
-function fewerRuns(removed, added) {
-  const descending = (lines) => lines.map(runsOf).filter((runs) => runs !== null).sort((a, b) => b - a);
-  const after = descending(added);
-  return descending(removed).some((runs, index) => (after[index] ?? 0) < runs);
+function lineKey(line) {
+  return line.trim().replace(NUM_RUNS, "numRuns: N");
 }
 
 function isTestCode(file) {
-  return TEST_CODE.some((pattern) => pattern.test(file));
+  return file !== KNOWN_FAILURES && TEST_CODE.some((pattern) => pattern.test(file));
+}
+
+function lineProblems(file, removed, added) {
+  const pending = new Map();
+  for (const line of added) pending.set(lineKey(line), [...(pending.get(lineKey(line)) ?? []), line]);
+  const problems = [];
+  for (const line of removed) {
+    const counterpart = pending.get(lineKey(line))?.shift();
+    if (counterpart === undefined) {
+      if (line.trim() !== "") problems.push(`${file}: 既存の行を消した・変えた（${line.trim()}）。`);
+    } else if (runsOf(counterpart) < runsOf(line)) {
+      problems.push(`${file}: numRuns を減らした（${line.trim()} → ${counterpart.trim()}）。`);
+    }
+  }
+  return problems;
 }
 
 function testCodeProblems(git, from, to, files) {
-  const changes = files.filter((file) => isTestCode(file.before) || isTestCode(file.after)).map((file) => ({ file, ...changedLines(git, from, to, file) }));
-  const unmatched = new Map();
-  for (const { added } of changes) for (const line of added) unmatched.set(line.trim(), (unmatched.get(line.trim()) ?? 0) + 1);
   const problems = [];
-  for (const { file, removed, added } of changes) {
-    if (file.status === "D") {
-      problems.push(`${file.before}: テストのファイルを削除した。`);
+  for (const file of files.filter((entry) => isTestCode(entry.before) || isTestCode(entry.after))) {
+    if (file.status === "D" || !isTestCode(file.after)) {
+      problems.push(`${file.before}: テストのファイルを削除した、またはテストの外へ移した。`);
       continue;
     }
-    if (fewerRuns(removed, added)) problems.push(`${file.after}: numRuns を減らした。`);
-    for (const line of removed) {
-      const trimmed = line.trim();
-      const count = unmatched.get(trimmed) ?? 0;
-      if (count > 0) unmatched.set(trimmed, count - 1);
-      else if (trimmed !== "" && runsOf(line) === null) problems.push(`${file.after}: 既存の行を消した・変えた（${trimmed}）。`);
-    }
+    const { removed, added } = changedLines(git, from, to, file);
+    problems.push(...lineProblems(file.after, removed, added));
   }
   return problems;
 }
@@ -280,7 +285,8 @@ function knownProblems(before, after) {
 }
 
 function floorProblems(before, after) {
-  if (before === null || after === null) return [];
+  if (before === null) return [];
+  if (after === null) return [`${TEST_FLOOR}: テスト件数の下限のファイルを削除した。`];
   const previous = JSON.parse(before);
   const next = JSON.parse(after);
   return Object.keys(previous).filter((key) => (next[key] ?? 0) < previous[key]).map((key) => `${TEST_FLOOR}: ${key} のテスト件数の下限を ${previous[key]} から ${next[key] ?? 0} に下げた。`);
