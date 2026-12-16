@@ -32,6 +32,19 @@ export function fingerprint({ prefix, target, token, input }) {
   return `${prefix} ${target};${token};${input}`;
 }
 
+const FUZZ_PREFIXES = new Set(["api", "prop", "ui"]);
+
+export function parseFingerprint(text) {
+  const parts = typeof text === "string" ? text.split(";") : [];
+  const head = parts.length === 3 ? /^([a-z]+) (\S.*)$/u.exec(parts[0]) : null;
+  if (head === null || parts[2] === "" || !FUZZ_PREFIXES.has(head[1])) {
+    throw new Error(`fingerprint は「<api|prop|ui> <対象>;<トークン>;<入力形>」にする: ${JSON.stringify(text)}`);
+  }
+  const parsed = { prefix: head[1], target: head[2], token: parts[1], input: parts[2] };
+  fingerprint(parsed);
+  return parsed;
+}
+
 function knownKey(failure) {
   return `${failure.fingerprint}\n${failure.detail}`;
 }

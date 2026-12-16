@@ -1,6 +1,6 @@
 # minori_v2の開発支援スキル
 
-通常の開発は `poteto-mode` を標準入口にします。pstack69本（2026-12-16に0.9.188へ更新）と既存34本を合わせて計103本です（`tdd` はpstack入口へ切替）。グローバル環境へのインストールやアプリへの依存追加は不要です。Codexは[退役済み](codex.md)です。
+通常の開発は `poteto-mode` を標準入口にします。pstack69本（2026-12-16に0.9.188へ更新）と既存35本を合わせて計104本です（`tdd` はpstack入口へ切替）。グローバル環境へのインストールやアプリへの依存追加は不要です。Codexは[退役済み](codex.md)です。
 
 ## 使い分け
 
@@ -15,6 +15,7 @@
 | `write-a-prd` | 問題・範囲・受け入れ条件をPRDへ整理 |
 | `prd-to-issues` | PRDを成果単位のIssue案へ分解 |
 | `github-workflow` | PR・CI・レビュー・マージを GitHub で扱う。実装イシューは `docs/linear.md` |
+| `fuzz-release` | ファジングの反例を、重複確認・起票・再現テスト・修正の Draft PR まで進める。扱いと止める条件は `scripts/fuzz-release.mjs` が判定する |
 | `handoff-brief` | 別のクラウドセッションへイシューを渡す最初の依頼文を、`scripts/handoff-brief.mjs` で検査して作る |
 | `mistake-to-rule` | 同じレビュー指摘・繰り返すミスを、型・lint・`harness.config.json` のルールと試験へ変え、悪例で失敗することを示す |
 | `plan-handoff` | 別担当へ作業を渡す場合の実行指示書 |
