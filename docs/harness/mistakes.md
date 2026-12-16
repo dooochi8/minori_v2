@@ -198,13 +198,14 @@
 | 2026-12-16 | HIRANO-620 | stale-intent-flag | 劇脚本の保存できない編集の印を真偽値で持ち、本文と結び付けなかったため、版を戻している間の編集で印が残ったまま古い本文を自動保存した（thermos の2本と Opus のレビュー）。印を「どの本文の上で保存できなくなったか」に替え、保存できない間は自動保存しない試験を足した | ルール化待ち HIRANO-708 |
 | 2026-12-16 | HIRANO-620 | conflated-state-kinds | 劇脚本の画面が下書きの ready のときだけ未保存を見たため、保存に失敗した下書き（unavailable）を保存済みと同じに扱い、離脱確認と再生成の止めが外れた（thermos のバグ担当のレビュー）。製作計画と同じく未保存の下書きの対象を ready と loading でだけ更新する。conflated-state-kinds の3回目 | ルール化待ち HIRANO-728 |
 | 2026-12-16 | HIRANO-620 | duplicated-ast-helpers | 下書きの全文コピーで、劇脚本の見出しつき全文を contracts の gekiScriptText と別に組み立てた（thermos の保守性担当のレビュー）。contracts の textResultCopyText に1つにした。duplicated-ast-helpers の3回目 | ルール化待ち HIRANO-729 |
-| 2026-12-16 | #424 | theme-variant-untested | 生成待ちの光に、ダークで上書きのない --color-accent-glow を使い、暗い面で文字のコントラストが約 1.9:1 に落ちた（thermos のバグ担当と Opus のレビュー）。ダーク用の --color-busy-glow を足し、光の濃さを下げた | ルール化待ち HIRANO-734 |
+| 2026-12-16 | #424 | theme-variant-untested | 生成待ちの光に、ダークで上書きのない --color-accent-glow を使い、暗い面で文字のコントラストが約 1.9:1 に落ちた（thermos のバグ担当と Opus のレビュー）。ダーク用の --color-busy-glow を足し、光の濃さを下げた | ルール化 HIRANO-734 |
 | 2026-12-16 | #424 | stale-intent-flag | 共有フォームの「コピーしました」を本文と結び付けず、編集や版の復元の後も表示が残った（thermos のバグ担当と Opus のレビュー）。コピーした本文と今の本文が同じときだけ見せる | ルール化待ち HIRANO-708 |
 | 2026-12-16 | #424 | unloaded-component-style | CopyLabel の CSS を作成画面の CSS に置いたため、それを読まない /ai/shared-form で SVG が既定の大きさで描かれた（Opus と thermos の保守性担当のレビュー）。部品が自分の CSS を import する形にした | 記録 |
 | 2026-12-16 | #424 | reduced-motion-transform-jump | motion の MotionConfig reducedMotion="user" は位置・大きさを動かさないのではなく終わりの値へ飛ばすため、reduced-motion でも離脱確認が 8px 沈んで縮んだ（Opus のレビュー）。useReducedMotion で exit を透明度だけにし、drive で transform を確かめた | 記録 |
 | 2026-12-16 | #424 | stagger-on-late-insert | 下書きの段落を時間差で出す規則を子要素すべてに当て、あとから出る通知や版の一覧まで遅れて現れた（Opus のレビュー）。最初に描く段落だけに絞り、通知に動きがないことを drive で確かめた | 記録 |
 | 2026-12-16 | #424 | layout-owner-split | 2列の外側の余白を form に置いたため、form を列の中に入れた nurie と illust で右の列が 1.25rem 上にずれた（thermos の2本と Opus のレビュー）。余白と幅を .compose-layout に集めた | 記録 |
 | 2026-12-16 | #424 | rename-drops-old-path | 作成画面のクラス名を共通化したとき、手で回す受入の補助スクリプト（tests/helpers）の古いセレクタを残した（thermos の保守性担当と Opus のレビュー）。新しいクラスに置き換えた | 文章のみ: 補助スクリプトは CI で動かず、どのクラス名が過去の記録として残るべきかは判断が要る |
+| 2026-12-16 | HIRANO-734 | guard-misses-equivalent-forms | ダークの色トークンの網羅検査が、2つ目の dark・system ブロック、@media の外の system、コメントにした宣言、ダークの上書きからの var() 参照、例外のトークンと上書きのない別名を決めた場所の外で使うこと、dark と system の値の違いを見逃した（thermos と Opus のレビュー）。検査と悪い例に足した | ルール化 HIRANO-734 |
 
 ## 集計できていない範囲
 
