@@ -50,7 +50,7 @@ async function waitUntil(condition) {
   return condition();
 }
 
-export async function renderGardenRoute(Screen, url, organizations) {
+export async function renderSignedInRoute(Screen, url, organizations, isReady) {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = signedInFetch(organizations);
   const container = document.createElement("div");
@@ -64,7 +64,12 @@ export async function renderGardenRoute(Screen, url, organizations) {
     globalThis.fetch = originalFetch;
   };
   await act(async () => { root.render(createElement(RouterProvider, { router })); });
-  if (!await waitUntil(() => shownGardenId(container) !== null)) {
+  return { container, router, unmount, ready: await waitUntil(() => isReady(container)) };
+}
+
+export async function renderGardenRoute(Screen, url, organizations) {
+  const { container, router, unmount, ready } = await renderSignedInRoute(Screen, url, organizations, (node) => shownGardenId(node) !== null);
+  if (!ready) {
     const text = container.textContent.slice(0, 300);
     unmount();
     throw new Error(`園の選択欄が表示されない: ${text}`);
