@@ -24,21 +24,22 @@ function render({ childrenCount = 6, copyDisabled = false } = {}) {
   const root = createRoot(container);
   const emitted = [];
   const copied = [];
-  const control = {};
-  function Host() {
-    const [text, setText] = useState(savedText);
-    control.replace = setText;
+  function Host({ restored }) {
+    const [state, setState] = useState({ restored, text: savedText });
+    const current = state.restored === restored ? state : { restored, text: restored };
+    if (current !== state) setState(current);
     return createElement(GekiChildrenCountContext, { value: childrenCount },
       createElement(GekiDraftBody, {
-        text,
+        text: current.text,
         disabled: false,
         copyDisabled,
-        onText: (next) => { emitted.push(next); if (next !== null) setText(next); },
+        onText: (next) => { emitted.push(next); if (next !== null) setState((previous) => ({ ...previous, text: next })); },
         onCopy: (field) => { copied.push(field); },
       }));
   }
-  act(() => { root.render(createElement(Host)); });
-  return { container, emitted, copied, control, unmount: () => act(() => { root.unmount(); container.remove(); }) };
+  act(() => { root.render(createElement(Host, { restored: null })); });
+  const restore = (text) => act(() => { root.render(createElement(Host, { restored: text })); });
+  return { container, emitted, copied, restore, unmount: () => act(() => { root.unmount(); container.remove(); }) };
 }
 
 const titleInput = (container) => findAll(container, (node) => node.getAttribute("id") === "geki-title")[0];
@@ -78,7 +79,7 @@ test("版の復元など外から本文が替わると、画面の台本を新�
   try {
     type(titleInput(view.container), "");
     assert.equal(view.emitted.at(-1), null);
-    act(() => { view.control.replace(JSON.stringify({ ...fixture.draft, title: "復元した題名" })); });
+    view.restore(JSON.stringify({ ...fixture.draft, title: "復元した題名" }));
     assert.equal(titleInput(view.container).value, "復元した題名");
     assert.deepEqual(notices(view.container), []);
   } finally {
