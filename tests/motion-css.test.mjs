@@ -13,6 +13,8 @@ const ANIMATED_SURFACES = [
   ["motion.css", ".app-main"],
   ["motion.css", "dialog[open]"],
   ["motion.css", "dialog[open]::backdrop"],
+  ["styles.css", ".app-nav a[data-nav-slide]::before"],
+  ["parts.css", ".skeleton::after"],
   ["ai-results/results.css", ".ai-results-history"],
   ["shared-form/styles.css", ".text-draft-editor-frame"],
 ];
@@ -44,7 +46,7 @@ function motionUses() {
     .flatMap((rule) => rule.selectors.map((selector) => ({ file, selector, rule, name: animationName(rule) }))));
 }
 
-test("motion.css のキーフレームを使うのは、決めた5か所だけ", () => {
+test("motion.css のキーフレームを使うのは、決めた7か所だけ", () => {
   const surfaces = motionUses().filter(({ rule }) => rule.conditions.length === 0).map(({ file, selector }) => [file, selector]);
   assert.deepEqual(surfaces.sort(), [...ANIMATED_SURFACES].sort());
 });
@@ -82,11 +84,12 @@ test("動きの時間とイージングはトークンだけで指定する", ()
   }
 });
 
-test("動きの時間のトークンは UI の上限 300ms を超えず、--ease-out を持つ", () => {
+test("操作の動きの時間のトークンは上限 300ms を超えず、待ちを表すスケルトンの光だけ 1.4 秒で、--ease-out を持つ", () => {
   const root = motionSheet.rules.find(({ selectors, conditions }) => selectors.includes(":root") && conditions.length === 0);
   assert.ok(root, "motion.css に :root がない");
-  const tokens = declarations(root.body).filter(([property]) => property.startsWith("--motion-"));
+  const tokens = declarations(root.body).filter(([property]) => property.startsWith("--motion-") && property !== "--motion-shimmer");
   assert.deepEqual(tokens.map(([property]) => property).sort(), ["--motion-base", "--motion-fast", "--motion-slow"]);
+  assert.equal(new Map(declarations(root.body)).get("--motion-shimmer"), "1.4s");
   for (const [property, value] of tokens) {
     const milliseconds = Number(/^(\d+)ms$/u.exec(value)?.[1]);
     assert.ok(milliseconds > 0 && milliseconds <= 300, `${property}: ${value}`);

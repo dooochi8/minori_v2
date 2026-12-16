@@ -1,11 +1,18 @@
-import { useState, type MouseEvent, type ReactNode } from "react";
-import { Link } from "react-router";
+import { useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
+import { Link, useLocation, useNavigationType, type LinkProps } from "react-router";
 
 import {
   GARDEN_STATUS_COPY,
   type SessionActivityResult,
   type SessionState,
 } from "./app-shell-model";
+import {
+  navItems,
+  navOriginState,
+  navPillOffset,
+  readNavOrigin,
+  type NavItem,
+} from "./app-navigation";
 import { ConsentGate } from "./consent/components";
 import { shellGardenStatus, type GardenState } from "./garden-model";
 import { showsManagementNavigation } from "./management-navigation";
@@ -13,6 +20,7 @@ import {
   getSharedOfflineDraftLifecycle,
   type OfflineDraftLifecycleTicket,
 } from "./offline-lifecycle";
+import { NavIcon } from "./nav-icon";
 import { PhraseText } from "./phrase-text";
 import { postAuth } from "./platform/api-client.js";
 
@@ -123,19 +131,12 @@ const SHELL_TITLE = {
   "garden-application": "園の新設申請",
 } as const;
 
-type SessionActivityLinkProps = {
-  to: string;
+type SessionActivityLinkProps = Omit<LinkProps, "onClick"> & {
   onUserAction?: (() => Promise<SessionActivityResult>) | undefined;
-  children: ReactNode;
-  className?: string;
-  "aria-label"?: string;
-  "aria-current"?: "page" | undefined;
 };
 
 function SessionActivityLink({
-  to,
   onUserAction,
-  children,
   ...props
 }: SessionActivityLinkProps) {
   function handleClick(event: MouseEvent<HTMLAnchorElement>) {
@@ -151,7 +152,44 @@ function SessionActivityLink({
     }
   }
 
-  return <Link to={to} onClick={handleClick} {...props}>{children}</Link>;
+  return <Link onClick={handleClick} {...props} />;
+}
+
+type PillSlideStyle = CSSProperties & { "--nav-pill-from": number };
+
+function NavigationLinks({
+  items,
+  active,
+  pillOffset,
+  labelClassName,
+  onUserAction,
+}: {
+  items: readonly NavItem[];
+  active: AppFrameProps["active"];
+  pillOffset: number;
+  labelClassName?: string;
+  onUserAction?: (() => Promise<SessionActivityResult>) | undefined;
+}) {
+  const currentItem = items.find((item) => item.id === active);
+  const origin = currentItem ? navOriginState(currentItem.id) : undefined;
+  return items.map((item) => {
+    const current = item.id === active;
+    const slide: PillSlideStyle | undefined = current && pillOffset !== 0 ? { "--nav-pill-from": pillOffset } : undefined;
+    return (
+      <SessionActivityLink
+        key={item.id}
+        to={item.to}
+        state={origin}
+        aria-current={current ? "page" : undefined}
+        data-nav-slide={slide ? "" : undefined}
+        style={slide}
+        onUserAction={onUserAction}
+      >
+        <NavIcon name={item.id} />
+        <span className={labelClassName}>{item.label}</span>
+      </SessionActivityLink>
+    );
+  });
 }
 
 export function AppFrame({
@@ -163,11 +201,14 @@ export function AppFrame({
 }: AppFrameProps) {
   const gardenStatus = shellGardenStatus(gardenState);
   const garden = GARDEN_STATUS_COPY[gardenStatus];
-  const canManageGarden = showsManagementNavigation(user.id, gardenState);
+  const items = navItems(showsManagementNavigation(user.id, gardenState));
+  const origin = readNavOrigin(useLocation().state);
+  const navigationType = useNavigationType();
+  const pillOffset = navPillOffset({ items, active, origin, navigationType });
   return (
     <div className="app-shell">
       <a className="skip-link" href="#main-content">本文へ移動</a>
-      <aside className="app-sidebar">
+      <aside className="app-masthead">
         <SessionActivityLink className="app-brand touch-target" to="/" aria-label="minori ホーム" onUserAction={onUserAction}>minori</SessionActivityLink>
         <div className={`garden-status garden-status--${gardenStatus}`}>
           <span className="garden-status__mark" aria-hidden="true" />
@@ -176,24 +217,8 @@ export function AppFrame({
             <span>{garden.description}</span>
           </div>
         </div>
-        <nav className="app-navigation" aria-label="メインナビゲーション">
-          <SessionActivityLink to="/" aria-current={active === "home" ? "page" : undefined} onUserAction={onUserAction}>
-            <span aria-hidden="true">⌂</span>ホーム
-          </SessionActivityLink>
-          {canManageGarden ? (
-            <SessionActivityLink to="/members" aria-current={active === "members" ? "page" : undefined} onUserAction={onUserAction}>
-              <span aria-hidden="true">♧</span>園の管理
-            </SessionActivityLink>
-          ) : null}
-          <SessionActivityLink to="/runs" aria-current={active === "runs" ? "page" : undefined} onUserAction={onUserAction}>
-            <span aria-hidden="true">▤</span>AI結果
-          </SessionActivityLink>
-          <SessionActivityLink to="/shared" aria-current={active === "shared" ? "page" : undefined} onUserAction={onUserAction}>
-            <span aria-hidden="true">✦</span>園の共有
-          </SessionActivityLink>
-          <SessionActivityLink to="/settings" aria-current={active === "settings" ? "page" : undefined} onUserAction={onUserAction}>
-            <span aria-hidden="true">⚙</span>設定
-          </SessionActivityLink>
+        <nav className="app-navigation app-nav" aria-label="メインナビゲーション">
+          <NavigationLinks items={items} active={active} pillOffset={pillOffset} onUserAction={onUserAction} />
         </nav>
         <div className="app-user">
           <span className="app-user__avatar" aria-hidden="true">{user.name.slice(0, 1) || "M"}</span>
@@ -204,17 +229,11 @@ export function AppFrame({
         <header className="app-topbar">
           <SessionActivityLink className="app-brand app-brand--mobile touch-target" to="/" onUserAction={onUserAction}>minori</SessionActivityLink>
           <p>{SHELL_TITLE[active]}</p>
-          <SessionActivityLink className="topbar-settings" to="/settings" aria-label="設定を開く" onUserAction={onUserAction}>⚙</SessionActivityLink>
+          <SessionActivityLink className="topbar-settings" to="/settings" aria-label="設定を開く" onUserAction={onUserAction}><NavIcon name="settings" /></SessionActivityLink>
         </header>
         <main id="main-content" className="app-main">{children}</main>
-        <nav className="bottom-navigation" aria-label="モバイルナビゲーション">
-          <SessionActivityLink to="/" aria-current={active === "home" ? "page" : undefined} onUserAction={onUserAction}><span aria-hidden="true">⌂</span><span className="bottom-navigation__label">ホーム</span></SessionActivityLink>
-          {canManageGarden ? (
-            <SessionActivityLink to="/members" aria-current={active === "members" ? "page" : undefined} onUserAction={onUserAction}><span aria-hidden="true">♧</span><span className="bottom-navigation__label">園の管理</span></SessionActivityLink>
-          ) : null}
-          <SessionActivityLink to="/runs" aria-current={active === "runs" ? "page" : undefined} onUserAction={onUserAction}><span aria-hidden="true">▤</span><span className="bottom-navigation__label">AI結果</span></SessionActivityLink>
-          <SessionActivityLink to="/shared" aria-current={active === "shared" ? "page" : undefined} onUserAction={onUserAction}><span aria-hidden="true">✦</span><span className="bottom-navigation__label">園の共有</span></SessionActivityLink>
-          <SessionActivityLink to="/settings" aria-current={active === "settings" ? "page" : undefined} onUserAction={onUserAction}><span aria-hidden="true">⚙</span><span className="bottom-navigation__label">設定</span></SessionActivityLink>
+        <nav className="bottom-navigation app-nav" aria-label="モバイルナビゲーション">
+          <NavigationLinks items={items} active={active} pillOffset={pillOffset} labelClassName="bottom-navigation__label" onUserAction={onUserAction} />
         </nav>
       </div>
     </div>

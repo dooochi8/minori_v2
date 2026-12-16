@@ -277,16 +277,13 @@
   overflow: auto;
   padding: clamp(1rem, 4vw, 1.5rem);
   border: 1px solid var(--app-line);
-  border-radius: 1.1rem;
+  border-radius: var(--radius-card);
   color: var(--app-ink);
   background: var(--app-surface);
   box-shadow: var(--app-shadow);
   overflow-wrap: anywhere;
 }
 
-.youroku-leave-dialog::backdrop {
-  background: rgb(0 0 0 / 45%);
-}
 
 .youroku-leave-dialog h2 {
   margin: 0;
