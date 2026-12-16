@@ -14,7 +14,7 @@ const origin = "http://minori.test";
 const organizationId = "garden-log";
 const sessionCookieName = "better-auth.session_token";
 const challengeCookieName = "better-auth.two_factor";
-const sources = ["console", "request-url", "error-response", "sse", "audit-log", "ops-response"];
+const sources = ["console", "request-url", "error-response", "sse", "audit-log", "ops-response", "usage-event"];
 const syntheticR2Bindings = {
   FILE_UPLOAD_ACCOUNT_ID: "a".repeat(32),
   FILE_UPLOAD_BUCKET_NAME: "synthetic-local-files",
@@ -160,9 +160,11 @@ async function createObservedFixture(t) {
   async function observations() {
     const audit = await database.prepare("SELECT * FROM audit_logs").all();
     const operatorAudit = await database.prepare("SELECT * FROM operator_audit_logs").all();
+    const usageEvents = await database.prepare("SELECT * FROM artifact_usage_events").all();
     return [
       ...log.entries,
       ...[...audit.results, ...operatorAudit.results].map((row) => ({ source: "audit-log", label: String(row.action), text: JSON.stringify(row) })),
+      ...usageEvents.results.map((row) => ({ source: "usage-event", label: String(row.event), text: JSON.stringify(row) })),
     ];
   }
   return { database, call, readEvents, register, observations, log, invitationDeliveries };
@@ -267,6 +269,13 @@ async function runAiWithRejections(fixture, owner, member, marker) {
   return completedRunId;
 }
 
+async function copyResultWithRejections(fixture, owner, runId, marker, filename) {
+  const headers = { "x-minori-organization-id": organizationId };
+  const artifactId = `result-${runId}`;
+  await expectRejected(fixture, 400, "/api/v1/usage-events", { cookie: owner.cookie, headers, body: { event: "copy", artifact_id: artifactId, text: marker, filename } });
+  assert.equal((await fixture.call("/api/v1/usage-events", { cookie: owner.cookie, headers, body: { event: "copy", artifact_id: artifactId } })).status, 204);
+}
+
 async function viewOpsOverview(fixture, member, operatorPassword) {
   const operator = await fixture.register("t-log-01-operator@example.test", operatorPassword);
   await fixture.database.prepare("INSERT INTO platform_operators (user_id, created_at_ms) VALUES (?, ?)").bind(operator.userId, Date.now()).run();
@@ -330,6 +339,7 @@ async function runObservedFlow(t) {
   const { invitationToken, membershipId } = await inviteAndAccept(fixture, owner, member, marker);
   await uploadWithRejections(fixture, member, filename);
   const runId = await runAiWithRejections(fixture, owner, member, marker);
+  await copyResultWithRejections(fixture, owner, runId, marker, filename);
   const operator = await viewOpsOverview(fixture, member, operatorPassword);
   assert.equal((await fixture.call(`/api/v1/organizations/${organizationId}/members/${membershipId}`, {
     method: "DELETE", cookie: member.cookie, body: { operationId: "t-log-01-flow-leave" },
@@ -376,18 +386,22 @@ async function injectLeak(fixture, source, value) {
     await fixture.log.observeEvents("/api/synthetic/events", new Response(`id: 9\nevent: failed\ndata: ${JSON.stringify({ value })}\n\n`, { headers: { "content-type": "text/event-stream" } }));
   } else if (source === "ops-response") {
     await fixture.log.observeOpsResponse("/api/synthetic/ops", new Response(JSON.stringify({ organizations: [{ name: value }] })));
+  } else if (source === "usage-event") {
+    await fixture.database.prepare("INSERT INTO artifact_usage_events (organization_id, artifact_id, event, feature_id, occurred_at_ms) VALUES (?, ?, 'copy', 'mail', ?)")
+      .bind(organizationId, value, Date.now()).run();
   } else {
     await fixture.database.prepare("INSERT INTO audit_logs (id, organization_id, actor_user_id, action, target_type, target_id, result, created_at_ms) VALUES (?, ?, NULL, 'synthetic.leak', 'synthetic', ?, 'success', ?)")
       .bind(crypto.randomUUID(), organizationId, value, Date.now()).run();
   }
 }
 
-async function removeInjectedLeak(fixture, observedCount) {
+async function removeInjectedLeak(fixture, observedCount, value) {
   fixture.log.entries.length = observedCount;
   await fixture.database.prepare("DELETE FROM audit_logs WHERE action = 'synthetic.leak'").run();
+  await fixture.database.prepare("DELETE FROM artifact_usage_events WHERE artifact_id = ?").bind(value).run();
 }
 
-test("T-LOG-01 登録から AI 実行・失敗要求・2段階認証までのログ・要求 URL・エラー応答・SSE・監査ログに本文・ファイル名・Token・パスワード・2段階認証の秘密と回復コードが出ず、出せば検出する", async (t) => {
+test("T-LOG-01 登録から AI 実行・コピーの記録・失敗要求・2段階認証までのログ・要求 URL・エラー応答・SSE・監査ログ・利用イベントに本文・ファイル名・Token・パスワード・2段階認証の秘密と回復コードが出ず、出せば検出する", async (t) => {
   const { fixture, secrets } = await runObservedFlow(t);
   const observations = await fixture.observations();
   assert.deepEqual(
@@ -408,6 +422,7 @@ test("T-LOG-01 登録から AI 実行・失敗要求・2段階認証までのロ
       "429 /api/v1/organizations/garden-log/ai-runs",
       "403 /api/v1/ai-runs/:id",
       "403 /api/v1/ai-runs/:id/events",
+      "400 /api/v1/usage-events",
       "404 /api/v1/ops/overview",
       "401 /api/v1/ai-runs/:id",
       "401 /api/auth/two-factor/confirm",
@@ -421,6 +436,7 @@ test("T-LOG-01 登録から AI 実行・失敗要求・2段階認証までのロ
   const auditActions = new Set(observations.filter((entry) => entry.source === "audit-log").map((entry) => entry.label));
   assert.ok(auditActions.has("membership.role_changed") && auditActions.has("membership.left") && auditActions.has("ops.overview.view"), [...auditActions].join(","));
   assert.equal(observations.filter((entry) => entry.source === "ops-response").length, 1);
+  assert.deepEqual(observations.filter((entry) => entry.source === "usage-event").map((entry) => entry.label).sort(), ["copy", "generated"]);
   assert.deepEqual(findLeaks(observations, secrets), []);
 
   const observedCount = fixture.log.entries.length;
@@ -429,7 +445,7 @@ test("T-LOG-01 登録から AI 実行・失敗要求・2段階認証までのロ
       await t.test(`${source} に ${name} を1か所出すと検出する`, async () => {
         await injectLeak(fixture, source, value);
         const leaks = findLeaks(await fixture.observations(), secrets);
-        await removeInjectedLeak(fixture, observedCount);
+        await removeInjectedLeak(fixture, observedCount, value);
         assert.ok(leaks.some((leak) => leak.secret === name), JSON.stringify(leaks));
         assert.deepEqual([...new Set(leaks.map((leak) => leak.source))], [source]);
       });

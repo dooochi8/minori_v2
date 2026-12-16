@@ -6,21 +6,18 @@ import path from "node:path";
 import test from "node:test";
 
 import { BOOTSTRAP_OWNER_REASONS } from "../apps/api/dist/domain/tenancy/owner-bootstrap-service.js";
+import { REASON_MESSAGES, main, parseArgs, renderOutcome } from "../scripts/bootstrap-owner.mjs";
 import {
   OperatorError,
-  REASON_MESSAGES,
   UsageError,
   assertRemoteConfirmed,
   assertServiceBuilt,
   describeTarget,
-  main,
   migrationHint,
-  parseArgs,
   proxyConfig,
   readWranglerConfig,
-  renderOutcome,
   resolveTarget,
-} from "../scripts/bootstrap-owner.mjs";
+} from "../scripts/d1-operator.mjs";
 import { configPath as defaultConfigPath, repositoryRoot } from "../scripts/cloudflare-dev.mjs";
 import { wranglerCommand } from "../scripts/verify-app.mjs";
 

@@ -12,6 +12,7 @@ import {
 
 import { readAiAuthorizationSnapshot, type AiAuthorizationSnapshot } from "../ai/authorization.js";
 import { authorizationGuardStatement } from "../ai/persistence-private.js";
+import { artifactReuseStatement, ownedLiveTextArtifactStatement, type ArtifactReuseEvent, type OwnedArtifact } from "../kpi/artifact-usage.js";
 import { settledRun, textFeatureRun } from "../ai/readable-run.js";
 import { advanceDueConversationRetentionThenRead } from "../retention/conversation-retention.js";
 import { liveConversationRow, retentionDaysStillEffective } from "../retention/visibility.js";
@@ -222,6 +223,20 @@ export class TextDocumentsRepository {
       LIMIT 2`).bind(artifactId, userId, this.selectedOrganizationId, this.now, this.nowEpochMs);
   }
 
+  private ownedArtifact(artifactId: string): OwnedArtifact {
+    return { artifactId, organizationId: this.selectedOrganizationId, userId: this.principal.userId };
+  }
+
+  private reuse(artifactId: string, event: ArtifactReuseEvent): D1PreparedStatement {
+    return artifactReuseStatement(this.database, this.ownedArtifact(artifactId), event, this.nowEpochMs, this.now);
+  }
+
+  async recordCopy(artifactId: string): Promise<void> {
+    if (await ownedLiveTextArtifactStatement(this.database, this.ownedArtifact(artifactId), this.now).first() === null) fail(404, "CONTENT_NOT_FOUND");
+    const auth = await this.authorization(this.selectedOrganizationId);
+    await this.protectedBatch(auth, [this.reuse(artifactId, "copy")]);
+  }
+
   async getArtifact(artifactId: string): Promise<Artifact> {
     const located = await this.ownedArtifactStatement(artifactId, this.principal.userId).all();
     const [candidate] = located.results;
@@ -302,6 +317,7 @@ export class TextDocumentsRepository {
           .bind(this.now, draftId));
         statements.push(this.database.prepare("DELETE FROM artifact_versions WHERE draft_id = ? AND version NOT IN (SELECT version FROM artifact_versions WHERE draft_id = ? ORDER BY version DESC LIMIT 20)")
           .bind(draftId, draftId));
+        statements.push(this.reuse(draft.artifact_id, "save"));
       }
       return { statements, reply: { status: 200, body: document(row) } };
     });
@@ -368,7 +384,8 @@ export class TextDocumentsRepository {
       this.database.prepare(`INSERT INTO shared_artifacts
         (id, organization_id, author_user_id, author_member_id, feature_id, visibility, status, text, created_at, retention_expires_at)
         SELECT ?, organization_id, user_id, ?, feature_id, ?, 'active', text, ?, ? FROM drafts WHERE id = ? AND revision = ?`)
-        .bind(row.id, auth.memberId, visibility, this.now, row.retention_expires_at, draft.id, draftRevision)];
+        .bind(row.id, auth.memberId, visibility, this.now, row.retention_expires_at, draft.id, draftRevision),
+      this.reuse(artifactId, "share")];
       return { statements, reply: { status: 201, body: share(row, auth) } };
     });
   }

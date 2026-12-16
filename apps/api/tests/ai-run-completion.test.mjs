@@ -60,6 +60,7 @@ async function createFixture(t) {
     "0026_platform-operators.sql",
     "0029_organization-applications.sql",
     "0030_organization-feature-suspensions.sql",
+    "0035_artifact-usage-events.sql",
   ]) {
     const migration = await readFile(
       new URL(`../../../packages/db/drizzle/${file}`, import.meta.url),
@@ -289,6 +290,11 @@ test("durable completion commits provider result, Usage settlement, and GET/SSE 
   assert.equal((await database.prepare("SELECT status, consumed_user_credits FROM quota_reservations").first()).status, "settled");
   assert.equal((await database.prepare("SELECT COUNT(*) AS count FROM usage_event_receipts WHERE source_event_key LIKE '%:settle:%'").first()).count, 1);
   assert.equal((await database.prepare("SELECT COUNT(*) AS count FROM ai_run_results").first()).count, 1);
+  assert.deepEqual(
+    (await database.prepare("SELECT organization_id, artifact_id, event, feature_id, occurred_at_ms FROM artifact_usage_events").all()).results,
+    [{ organization_id: "org-completion", artifact_id: `result-${accepted.run.id}`, event: "generated", feature_id: "mail", occurred_at_ms: Date.parse(LATER) }],
+    "成功した成果物は本文なしの生成イベントを1件だけ残す",
+  );
 
   const readRepository = createDurableAiRunReadRepository({
     database,
@@ -444,6 +450,7 @@ test("failed completion releases known Usage and does not create a result", asyn
   assert.equal(run.resultReference, null);
   assert.equal((await database.prepare("SELECT status, held_user_credits FROM quota_reservations").first()).status, "released");
   assert.equal((await database.prepare("SELECT COUNT(*) AS count FROM ai_run_results").first()).count, 0);
+  assert.equal((await database.prepare("SELECT COUNT(*) AS count FROM artifact_usage_events").first()).count, 0, "失敗した Run は生成イベントを残さない");
 });
 
 test("stored outcome rejects partial and a mismatched kind and code", async (t) => {
@@ -542,6 +549,7 @@ test("refusal and empty output stay failed, release the user credit, and keep SS
     );
   }
   assert.equal((await database.prepare("SELECT COUNT(*) AS count FROM ai_run_results").first()).count, 0);
+  assert.equal((await database.prepare("SELECT COUNT(*) AS count FROM artifact_usage_events").first()).count, 0, "失敗した Run は生成イベントを残さない");
 });
 
 test("unknown Usage commits the result without redispatch; reconciliation settles the same Run once", async (t) => {
@@ -610,6 +618,34 @@ test("unknown Usage commits the result without redispatch; reconciliation settle
   }), false);
 });
 
+test("照合で初めて成功になった Run は、照合の時刻で生成イベントを1件だけ残す", async (t) => {
+  const { database, repository } = await createFixture(t);
+  const accepted = await repository.acceptRun(acceptance());
+  const claim = await claimDispatch(repository, accepted);
+  assert.equal(await repository.finalizeDispatch({
+    dispatchKey: accepted.dispatch.dispatchKey,
+    claimToken: claim.claimToken,
+    now: LATER,
+    outcome: { kind: "completed", code: null },
+    providerRequestId: "provider-request-reconcile-first",
+    result: { reference: `result-${accepted.run.id}`, content: "照合で確定する結果", retentionExpiresAt: RETENTION },
+    usageEvent: settleEvent(accepted, "provider-request-reconcile-first", { status: "unknown" }),
+  }), true);
+  await database.batch([
+    database.prepare("DELETE FROM artifact_usage_events WHERE artifact_id = ?1").bind(`result-${accepted.run.id}`),
+    database.prepare("UPDATE ai_runs SET status = 'running' WHERE id = ?1").bind(accepted.run.id),
+  ]);
+  const reconciledAt = new Date(Date.parse(LATER) + 3_600_000).toISOString();
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    await repository.reconcileRun({ runId: accepted.run.id, now: reconciledAt, event: reconcileEvent(accepted, "provider-request-reconcile-first") });
+  }
+  assert.equal((await repository.getRun(accepted.run.id)).status, "succeeded");
+  assert.deepEqual(
+    (await database.prepare("SELECT event, occurred_at_ms FROM artifact_usage_events").all()).results,
+    [{ event: "generated", occurred_at_ms: Date.parse(reconciledAt) }],
+  );
+});
+
 test("expired result stays nullable while reconciliation settles Usage after retention", async (t) => {
   const { database, repository } = await createFixture(t);
   const accepted = await repository.acceptRun(acceptance());
@@ -645,6 +681,11 @@ test("expired result stays nullable while reconciliation settles Usage after ret
   const settled = await repository.getRun(accepted.run.id);
   assert.equal(settled.status, "succeeded");
   assert.equal(settled.settlementStatus, "settled");
+  assert.deepEqual(
+    (await database.prepare("SELECT event, occurred_at_ms FROM artifact_usage_events").all()).results,
+    [{ event: "generated", occurred_at_ms: Date.parse(LATER) }],
+    "照合で settled になっても生成イベントは確定時の1件のまま",
+  );
 
   const readRepository = createDurableAiRunReadRepository({
     database,

@@ -14,6 +14,7 @@ import type {
 import { SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from "../session-deadlines.js";
 import type { AiAuthorizationSnapshot } from "./authorization.js";
 import { liveConversationRow } from "../retention/visibility.js";
+import { artifactGeneratedStatement } from "../kpi/artifact-usage.js";
 import type {
   AiRunResultInput,
   DispatchLeaseInput,
@@ -904,6 +905,7 @@ export function finalizeDispatchStatements(
         input.run.id,
         input.preserveCancelled ? 1 : 0,
       ),
+    artifactGeneratedStatement(database, input.run.id, input.now),
   );
   const eventType = input.preserveCancelled
     ? "cancelled"
@@ -970,6 +972,9 @@ export function reconcileRunStatements(
       )
       .bind(targetStatus, input.now, input.run.id),
   );
+  if (isSettled) {
+    statements.push(artifactGeneratedStatement(database, input.run.id, input.now));
+  }
   if (input.run.status !== targetStatus) {
     const eventType = targetStatus === "succeeded"
       ? "completed"

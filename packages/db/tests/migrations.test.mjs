@@ -62,6 +62,7 @@ const migrationNames = [
   "0032_feedback-submissions.sql",
   "0033_account-deletion.sql",
   "0034_external-ai-consent.sql",
+  "0035_artifact-usage-events.sql",
 ];
 
 function run(command, args, options = {}) {
@@ -925,4 +926,57 @@ test("deletion jobs allow one pending account deletion per user and outlive the 
   assert.equal(query(scenario, "SELECT COUNT(*) AS count FROM deletion_jobs;")[0].results[0].count, 3);
   const removeJob = executeSql(scenario, "DELETE FROM deletion_jobs WHERE id = 'purged-1';", { allowFailure: true });
   assert.notEqual(removeJob.status, 0, "tombstone の元の依頼は消せない");
+});
+
+test("organization states survive the test-garden flag migration and usage events keep one row per artifact and kind", (t) => {
+  const beforeFlag = migrationNames.indexOf("0035_artifact-usage-events.sql");
+  const scenario = createScenario(t, migrationNames.slice(0, beforeFlag));
+  applyMigrations(scenario);
+  executeSql(scenario, [
+    "INSERT INTO organization (id, name, slug, created_at) VALUES ('org-1', 'One', 'one', 1), ('org-2', 'Two', 'two', 1);",
+    "INSERT INTO organization_states (organization_id, status, version, created_at_ms, updated_at_ms) VALUES ('org-1', 'active', 3, 1, 2), ('org-2', 'suspended', 1, 1, 1);",
+    "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('user-1', 'One', 'one@example.test', 1, 1, 1);",
+    "INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES ('member-1', 'org-1', 'user-1', 'owner', 1);",
+    "INSERT INTO membership_states (member_id, organization_id, user_id, status, version, created_at_ms, updated_at_ms) VALUES ('member-1', 'org-1', 'user-1', 'active', 1, 1, 1);",
+  ].join(" "));
+
+  copyFileSync(path.join(trackedMigrations, migrationNames[beforeFlag]), path.join(scenario.migrations, migrationNames[beforeFlag]));
+  applyMigrations(scenario);
+
+  const kept = query(scenario, "SELECT organization_id, status, is_test, version FROM organization_states ORDER BY organization_id; SELECT COUNT(*) AS count FROM membership_states;");
+  assert.deepEqual(kept[0].results, [
+    { organization_id: "org-1", status: "active", is_test: 0, version: 3 },
+    { organization_id: "org-2", status: "suspended", is_test: 0, version: 1 },
+  ]);
+  assert.equal(kept[1].results[0].count, 1);
+
+  const event = (artifactId, kind, occurredAtMs = 10) => `INSERT INTO artifact_usage_events (organization_id, artifact_id, event, feature_id, occurred_at_ms) VALUES ('org-1', '${artifactId}', '${kind}', 'mail', ${occurredAtMs});`;
+  executeSql(scenario, [
+    "UPDATE organization_states SET is_test = 1 WHERE organization_id = 'org-2';",
+    event("result-1", "generated"),
+    event("result-1", "copy"),
+    event("result-1", "save"),
+    event("result-1", "share"),
+    "INSERT INTO artifact_usage_events (organization_id, artifact_id, event, feature_id, occurred_at_ms) VALUES ('org-1', 'result-1', 'copy', 'mail', 20) ON CONFLICT DO NOTHING;",
+  ].join(" "));
+  for (const statement of [
+    "UPDATE organization_states SET is_test = 2 WHERE organization_id = 'org-1';",
+    event("result-1", "copy", 30),
+    event("result-2", "download"),
+    event("", "generated"),
+    event("result-3", "generated", -1),
+    "INSERT INTO artifact_usage_events (organization_id, artifact_id, event, feature_id, occurred_at_ms) VALUES ('org-1', 'result-4', 'generated', ' ', 10);",
+  ]) {
+    const rejected = executeSql(scenario, statement, { allowFailure: true });
+    assert.notEqual(rejected.status, 0, statement);
+    assert.match(`${rejected.stdout}\n${rejected.stderr}`, /constraint failed/u);
+  }
+  const events = query(scenario, "SELECT event, occurred_at_ms FROM artifact_usage_events ORDER BY event; SELECT organization_id, is_test FROM organization_states ORDER BY organization_id;");
+  assert.deepEqual(events[0].results, [
+    { event: "copy", occurred_at_ms: 10 },
+    { event: "generated", occurred_at_ms: 10 },
+    { event: "save", occurred_at_ms: 10 },
+    { event: "share", occurred_at_ms: 10 },
+  ]);
+  assert.deepEqual(events[1].results, [{ organization_id: "org-1", is_test: 0 }, { organization_id: "org-2", is_test: 1 }]);
 });
