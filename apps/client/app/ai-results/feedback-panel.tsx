@@ -6,14 +6,16 @@ import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import { TextResultBody } from "../text-result/components";
 import {
   FEEDBACK_FAILURE_MESSAGES,
+  findProvidedConsent,
   provideRunResult,
-  readProvidedConsentId,
   sendRunFeedback,
   withdrawProvidedResult,
   type FeedbackFailure,
 } from "./feedback";
 import type { AiRunRequest } from "./model";
 import "./feedback.css";
+
+type Outcome = Readonly<{ step?: FeedbackStep; failure?: FeedbackFailure }>;
 
 type FeedbackStep =
   | Readonly<{ kind: "unrated" }>
@@ -40,7 +42,7 @@ function statusOf(step: FeedbackStep): string {
     case "provided":
       return step.justNow
         ? "評価と本文を提供しました。ご協力ありがとうございます。"
-        : "この結果の本文は、改善のために提供しています。";
+        : "この結果の本文の提供に同意しています。";
     case "withdrawn":
       return "提供を取り消しました。提供した本文の写しは削除しました。";
   }
@@ -62,6 +64,7 @@ export function RunFeedback({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [actionCount, setActionCount] = useState(0);
+  const [lookupFailed, setLookupFailed] = useState(false);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const provideRef = useRef<HTMLButtonElement>(null);
   const withdrawRef = useRef<HTMLButtonElement>(null);
@@ -70,12 +73,16 @@ export function RunFeedback({
 
   useKeyedSubscription(`run-feedback:${runId}`, (signal) => {
     if (textContent === null) return;
-    readProvidedConsentId(signal, request, runId)
-      .then((consentId) => {
-        if (signal.aborted || consentId === null) return;
-        setStep((previous) => previous.kind === "unrated" ? { kind: "provided", consentId, justNow: false } : previous);
-      })
-      .catch(() => undefined);
+    void findProvidedConsent(signal, request, runId).then((lookup) => {
+      if (signal.aborted) return;
+      if (lookup.kind === "unknown") {
+        setLookupFailed(true);
+        return;
+      }
+      const { consentId } = lookup;
+      if (consentId === null) return;
+      setStep((previous) => previous.kind === "unrated" ? { kind: "provided", consentId, justNow: false } : previous);
+    });
   });
 
   useFocusOnChange(actionCount, () => {
@@ -84,32 +91,38 @@ export function RunFeedback({
     return offersSnapshot ? provideRef.current : titleRef.current;
   });
 
-  const perform = async (action: () => Promise<FeedbackStep | FeedbackFailure>) => {
+  const perform = async (action: () => Promise<Outcome>) => {
     setPending(true);
     setError(null);
-    const next = await action();
-    setPending(false);
-    if (typeof next === "string") {
-      setError(FEEDBACK_FAILURE_MESSAGES[next]);
-      return;
+    try {
+      const { step: next, failure } = await action();
+      if (failure !== undefined) setError(FEEDBACK_FAILURE_MESSAGES[failure]);
+      if (next === undefined) return;
+      setStep(next);
+      setLookupFailed(false);
+      setActionCount((count) => count + 1);
+    } finally {
+      setPending(false);
     }
-    setStep(next);
-    setActionCount((count) => count + 1);
   };
 
   const rate = (rating: FeedbackRating) => perform(async () => {
     const sent = await sendRunFeedback(request, runId, rating);
-    return sent.kind === "sent" ? { kind: "rated", rating } : sent.kind;
+    return sent.kind === "sent" ? { step: { kind: "rated", rating } } : { failure: sent.kind };
   });
 
   const provide = () => perform(async () => {
     const provided = await provideRunResult(request, runId);
-    return provided.kind === "provided" ? { kind: "provided", consentId: provided.consentId, justNow: true } : provided.kind;
+    if (provided.kind === "provided") return { step: { kind: "provided", consentId: provided.consentId, justNow: true } };
+    if (provided.kind === "consent_left") {
+      return { step: { kind: "provided", consentId: provided.consentId, justNow: false }, failure: provided.failure };
+    }
+    return { failure: provided.kind };
   });
 
   const withdraw = (consentId: string) => perform(async () => {
     const result = await withdrawProvidedResult(request, consentId);
-    return result === "withdrawn" ? { kind: "withdrawn" } : result;
+    return result === "withdrawn" ? { step: { kind: "withdrawn" } } : { failure: result };
   });
 
   return (
@@ -133,6 +146,9 @@ export function RunFeedback({
         </div>
       )}
       <p className="ai-results-feedback__status" role="status">{statusOf(step)}</p>
+      {lookupFailed ? (
+        <p className="ai-results-feedback__note">前に本文を提供したかどうかを確認できませんでした。時間をおいて開き直してください。</p>
+      ) : null}
       {offersSnapshot ? (
         <div className="ai-results-feedback__offer">
           <h3>改善のために本文を提供しますか（任意）</h3>

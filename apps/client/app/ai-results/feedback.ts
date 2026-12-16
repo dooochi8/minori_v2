@@ -18,6 +18,7 @@ const FEEDBACK_RESPONSE_LIMITS = {
 
 export type FeedbackFailure =
   | "unauthorized"
+  | "consent_required"
   | "not_found"
   | "not_rateable"
   | "snapshot_unavailable"
@@ -32,10 +33,16 @@ export type FeedbackResult =
 
 export type ProvideResult =
   | Readonly<{ kind: "provided"; consentId: string }>
+  | Readonly<{ kind: "consent_left"; consentId: string; failure: FeedbackFailure }>
   | Readonly<{ kind: FeedbackFailure }>;
+
+export type ProvidedConsentLookup =
+  | Readonly<{ kind: "found"; consentId: string | null }>
+  | Readonly<{ kind: "unknown" }>;
 
 export const FEEDBACK_FAILURE_MESSAGES: Readonly<Record<FeedbackFailure, string>> = {
   unauthorized: "ログインの有効期限が切れています。もう一度ログインしてからお試しください。",
+  consent_required: "利用規約とプライバシーポリシーへの同意を確認できません。画面を開き直して同意してから、もう一度お試しください。",
   not_found: "このAI結果は評価できません。一覧から開き直してください。",
   not_rateable: "完了したAI結果だけを評価できます。",
   snapshot_unavailable: "この結果の本文は提供できません。保持期限を過ぎた可能性があります。",
@@ -48,9 +55,10 @@ export const FEEDBACK_FAILURE_MESSAGES: Readonly<Record<FeedbackFailure, string>
 async function failureOf(response: Response): Promise<FeedbackFailure> {
   if (response.status === 401) return "unauthorized";
   if (response.status === 404) return "not_found";
-  if (response.status !== 409) return "unavailable";
+  if (response.status !== 409 && response.status !== 403) return "unavailable";
   const body: unknown = await readBoundedJson(response, FEEDBACK_RESPONSE_LIMITS).catch(() => null);
   if (!isPublicApiError(body)) return "unavailable";
+  if (response.status === 403) return body.code === "CONSENT_REQUIRED" ? "consent_required" : "unavailable";
   if (body.code === "FEEDBACK_RUN_NOT_RATEABLE") return "not_rateable";
   if (body.code === "FEEDBACK_SNAPSHOT_UNAVAILABLE") return "snapshot_unavailable";
   if (body.code === "FEEDBACK_CONSENT_INVALID") return "consent_invalid";
@@ -80,6 +88,7 @@ export async function sendRunFeedback(
 
 const CONSENT_FAILURES = {
   signed_out: "unauthorized",
+  terms_required: "consent_required",
   not_found: "not_found",
   not_providable: "snapshot_unavailable",
   stale: "consent_outdated",
@@ -92,8 +101,8 @@ export async function provideRunResult(request: AiRunRequest, runId: string): Pr
     if (consent.kind !== "recorded") return { kind: CONSENT_FAILURES[consent.kind] };
     const sent = await sendRunFeedback(request, runId, FEEDBACK_RATINGS.unhelpful, consent.consentId);
     if (sent.kind === "sent") return { kind: "provided", consentId: consent.consentId };
-    await withdrawConsentRecord(consent.consentId, request).catch(() => "failed");
-    return sent;
+    const cleanup = await withdrawConsentRecord(consent.consentId, request).catch(() => "failed" as const);
+    return cleanup === "withdrawn" ? sent : { kind: "consent_left", consentId: consent.consentId, failure: sent.kind };
   } catch {
     return { kind: "unavailable" };
   }
@@ -109,7 +118,13 @@ export async function withdrawProvidedResult(request: AiRunRequest, consentId: s
   }
 }
 
-export async function readProvidedConsentId(signal: AbortSignal, request: AiRunRequest, runId: string): Promise<string | null> {
-  const listed = await fetchConsents(signal, request);
-  return listed.kind === "ready" ? activeQualityImprovementConsent(listed.consents, runId)?.id ?? null : null;
+export async function findProvidedConsent(signal: AbortSignal, request: AiRunRequest, runId: string): Promise<ProvidedConsentLookup> {
+  try {
+    const listed = await fetchConsents(signal, request);
+    return listed.kind === "ready"
+      ? { kind: "found", consentId: activeQualityImprovementConsent(listed.consents, runId)?.id ?? null }
+      : { kind: "unknown" };
+  } catch {
+    return { kind: "unknown" };
+  }
 }

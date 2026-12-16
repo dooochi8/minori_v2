@@ -214,6 +214,9 @@
 | 2026-12-16 | HIRANO-629 | status-only-error-mapping | 品質改善の同意の 403・409 を本文の code を見ずに「送れませんでした」にまとめた（Opus のレビュー）。code ごとに分け、版が古いときは開き直しを案内する | 文章のみ: どの code を利用者向けに分けるかは API と画面ごとの判断が要り、機械では決められない |
 | 2026-12-16 | HIRANO-629 | duplicated-ast-helpers | Run ID と同意 ID の形式検査、文章機能の SQL、POST の要求の組み立てを既存と別に書いた（thermos の保守性担当と Opus のレビュー）。contracts の isRunIdentifier・isConsentIdentifier、textFeatureRun、jsonMutationInit に集めた | ルール化待ち HIRANO-729 |
 | 2026-12-16 | HIRANO-629 | untested-branch | 結果の行がある画像の Run と、規約の同意 ID を consent_id に渡したときの拒否を試していなかった（thermos のバグ担当のレビュー）。feedback.test.mjs に足した | ルール化待ち HIRANO-717 |
+| 2026-12-16 | HIRANO-629 | batch-step-ignores-guard | D1 の batch で、評価の書き込みが条件で断られても次の文（ほかの同意の撤回）が無条件に動き、409 の送信でも有効な同意を撤回した（Opus の再レビュー）。撤回の文にも書き込みと同じ条件を付け、断った送信で同意が残る試験を足した | 記録 |
+| 2026-12-16 | HIRANO-629 | orphan-consent | 写しを90日で消したあとと、提供の失敗後の後始末にも失敗したときに、写しのない有効な同意が残り「提供中」と出た（Opus の再レビュー）。期限の削除で同意も撤回し、後始末に失敗したら取り消しを出す | 文章のみ: どの操作が同意と写しを食い違わせるかは操作ごとの判断が要り、表の制約だけでは表せない |
+| 2026-12-16 | HIRANO-629 | status-only-error-mapping | 403 の CONSENT_REQUIRED を接続の失敗の文言にしていた（Opus の再レビュー）。規約への同意を案内する失敗に分けた | 文章のみ: どの code を利用者向けに分けるかは API と画面ごとの判断が要り、機械では決められない |
 
 ## 集計できていない範囲
 

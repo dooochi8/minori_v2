@@ -1859,7 +1859,7 @@ paths:
     post:
       operationId: submitFeedback
       summary: 評価と提供同意を送る
-      description: 本人のAI結果（run_id）への評価。評価だけでは本文を送らない。本文を提供するときは、先にcreateConsent（purpose quality_improvement、resource_scopeはrun_id）で同意を記録し、そのconsent_idを付ける。提供は低評価（-1）の文章の結果だけで、提供した時点の本文の写しをfeedback_submissionsへ残す。写しは提供から90日で消し、同意を撤回すると即時に消す。同じ結果への評価は1件にまとめ、最後の送信で置き換える。置き換えたときは、その結果へのほかの有効な品質改善の同意を撤回する。他人の結果・現在所属していない園の結果は404。Idempotency-Keyは形式だけを確かめ、同じ送信の繰り返しは最後の送信で置き換わる（CR-021）。
+      description: 本人のAI結果（run_id）への評価。評価だけでは本文を送らない。本文を提供するときは、先にcreateConsent（purpose quality_improvement、resource_scopeはrun_id）で同意を記録し、そのconsent_idを付ける。提供は低評価（-1）の文章の結果だけで、提供した時点の本文の写しをfeedback_submissionsへ残す。写しは提供から90日で消して同意も撤回し（同じ同意で送り直しても延ばさない）、同意を撤回すると即時に消す。同じ結果への評価は1件にまとめ、最後の送信で置き換える。置き換えたときは、その結果へのほかの有効な品質改善の同意を撤回する。他人の結果・現在所属していない園の結果は404。Idempotency-Keyは形式だけを確かめ、同じ送信の繰り返しは最後の送信で置き換わる（CR-021）。
       responses:
         '201':
           description: 成功

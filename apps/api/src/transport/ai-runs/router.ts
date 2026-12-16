@@ -171,7 +171,6 @@ export interface AiRunHistoryRouterDependencies {
   ) => Promise<boolean>;
 }
 
-export const isValidRunId: (runId: string) => boolean = isRunIdentifier;
 
 interface HistoryQuery {
   readonly limit: number;
@@ -217,10 +216,10 @@ export function isHistoryItem(value: unknown): value is AiRunHistoryItem {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   const item = value as Partial<AiRunHistoryItem>;
   return (
-    typeof item.runId === "string" && isValidRunId(item.runId) &&
-    typeof item.organizationId === "string" && isValidRunId(item.organizationId) &&
-    typeof item.userId === "string" && isValidRunId(item.userId) &&
-    typeof item.featureId === "string" && isValidRunId(item.featureId) &&
+    typeof item.runId === "string" && isRunIdentifier(item.runId) &&
+    typeof item.organizationId === "string" && isRunIdentifier(item.organizationId) &&
+    typeof item.userId === "string" && isRunIdentifier(item.userId) &&
+    typeof item.featureId === "string" && isRunIdentifier(item.featureId) &&
     typeof item.status === "string" && RUN_STATUSES.includes(item.status) &&
     typeof item.settlementStatus === "string" && SETTLEMENT_STATUSES.includes(item.settlementStatus) &&
     (item.resultReference === null || (
@@ -472,7 +471,7 @@ function canonicalEvents(
 }
 
 function isPublicImageResult(result: PublicImageResult): boolean {
-  return isValidRunId(result.file_id) && result.content_type === "image/png" && result.width === 1024 && result.height === 1024 && Number.isSafeInteger(result.byte_length) && result.byte_length > 0 && result.byte_length <= 5242880;
+  return isRunIdentifier(result.file_id) && result.content_type === "image/png" && result.width === 1024 && result.height === 1024 && Number.isSafeInteger(result.byte_length) && result.byte_length > 0 && result.byte_length <= 5242880;
 }
 
 function projectResult(record: StoredAiRun):
@@ -555,7 +554,7 @@ export function createAiRunRouter(dependencies: AiRunRouterDependencies): Hono<A
   app.get("/:runId/events", async (context) => {
     const repository = openAiRunRepository(dependencies, context.env);
     const runId = context.req.param("runId");
-    if (!isValidRunId(runId)) {
+    if (!isRunIdentifier(runId)) {
       return errorResponse("INVALID_RUN_ID", 400);
     }
     const cursor = parseCursor(context.req.raw);
@@ -678,7 +677,7 @@ export function createAiRunRouter(dependencies: AiRunRouterDependencies): Hono<A
   app.get("/:runId", async (context) => {
     const repository = openAiRunRepository(dependencies, context.env);
     const runId = context.req.param("runId");
-    if (!isValidRunId(runId)) {
+    if (!isRunIdentifier(runId)) {
       return errorResponse("INVALID_RUN_ID", 400);
     }
 
@@ -782,7 +781,7 @@ export function createAiRunCancelRouter(
 
   app.post("/:runId/cancel", async (context) => {
     const runId = context.req.param("runId");
-    if (!isValidRunId(runId)) {
+    if (!isRunIdentifier(runId)) {
       return errorResponse("INVALID_RUN_ID", 400);
     }
     const request = context.req.raw;
@@ -863,7 +862,7 @@ export function createAiRunHistoryRouter(
 
   app.get("/organizations/:organizationId/ai-runs", async (context) => {
     const organizationId = context.req.param("organizationId");
-    if (!isValidRunId(organizationId)) {
+    if (!isRunIdentifier(organizationId)) {
       return jsonResponse({ code: "invalid_organization_id" }, 400);
     }
     const query = parseHistoryQuery(context.req.raw);

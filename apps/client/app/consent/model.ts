@@ -25,7 +25,7 @@ export type WithdrawResult = "signed_out" | "withdrawn" | "failed";
 
 export type QualityImprovementConsentResult =
   | Readonly<{ kind: "recorded"; consentId: string }>
-  | Readonly<{ kind: "signed_out" | "not_found" | "not_providable" | "stale" | "failed" }>;
+  | Readonly<{ kind: "signed_out" | "terms_required" | "not_found" | "not_providable" | "stale" | "failed" }>;
 
 export interface CurrentConsentRow {
   readonly document: ConsentDocument;
@@ -131,6 +131,7 @@ export async function recordQualityImprovementConsent(
   }));
   if (response.status === 401) return { kind: "signed_out" };
   if (response.status === 404) return { kind: "not_found" };
+  if (response.status === 403) return { kind: (await rejectionCode(response)) === "CONSENT_REQUIRED" ? "terms_required" : "failed" };
   if (response.status === 409) {
     const code = await rejectionCode(response);
     if (code === "CONSENT_VERSION_OUTDATED") return { kind: "stale" };

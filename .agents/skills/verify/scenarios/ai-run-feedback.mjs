@@ -73,7 +73,7 @@ export default async function aiRunFeedback({ page, run, step, login, signedInHo
 
   await page.reload();
   await page.getByRole("heading", { name: "結果本文", exact: true }).waitFor({ timeout: 60_000 });
-  await panel.getByRole("status").filter({ hasText: "この結果の本文は、改善のために提供しています。" }).waitFor();
+  await panel.getByRole("status").filter({ hasText: "この結果の本文の提供に同意しています。" }).waitFor();
   expect(await panel.getByRole("button", { name: "よくなかった", exact: true }).count() === 0, "提供中は評価を変えさせないはず");
   await step("run › 開き直しても提供中と分かり、「提供を取り消す」を選べる", { screen: "run" });
 

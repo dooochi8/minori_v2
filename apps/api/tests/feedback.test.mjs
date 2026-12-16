@@ -88,7 +88,7 @@ async function seed(t) {
   return database;
 }
 
-function apps(database, { userId = "user-a", gardens = ["garden-a"], session = true, trusted = true } = {}) {
+function apps(database, { userId = "user-a", gardens = ["garden-a"], session = true, trusted = true, now = () => NOW_MS } = {}) {
   const shared = {
     getVerifiedSession: async () => (session ? { sessionId: `session-${userId}`, userId } : null),
     isTrustedOrigin: () => trusted,
@@ -96,7 +96,7 @@ function apps(database, { userId = "user-a", gardens = ["garden-a"], session = t
   const bindings = { DB: database };
   const authorizeOrganizationAccess = async ({ organizationId, userId: authorizedUser }) =>
     authorizedUser === userId && gardens.includes(organizationId);
-  const feedback = createFeedbackRouter({ ...shared, authorizeOrganizationAccess, now: () => NOW_MS });
+  const feedback = createFeedbackRouter({ ...shared, authorizeOrganizationAccess, now });
   const endedSessions = [];
   const consents = createConsentRouter({
     ...shared,
@@ -106,7 +106,7 @@ function apps(database, { userId = "user-a", gardens = ["garden-a"], session = t
       return new Headers();
     },
     qualityImprovement: createQualityImprovementConsentHooks(authorizeOrganizationAccess),
-    now: () => NOW_MS,
+    now,
   });
   let sequence = 0;
   const post = (app, path, body, { idempotencyKey } = {}) => {
@@ -223,7 +223,7 @@ test("提供のあとに評価だけを送り直すと、写した本文を残�
   assert.equal((await submissions(database))[0].snapshot_content, RESULT_TEXT);
 });
 
-test("写しは提供から90日で消し、評価と同意の記録は残す", async (t) => {
+test("写しは提供から90日で消し、評価は残して同意を撤回する", async (t) => {
   const database = await seed(t);
   const { sendFeedback, agree } = apps(database);
   const record = await (await agree("run-a")).json();
@@ -237,6 +237,17 @@ test("写しは提供から90日で消し、評価と同意の記録は残す", 
   assert.deepEqual(await submissions(database), [
     { user_id: "user-a", run_id: "run-a", rating: -1, consent_id: record.id, snapshot_content: null },
   ]);
+  assert.deepEqual(await activeQualityConsents(database), [], "写しを消したら、提供中と見えないよう同意も撤回する");
+});
+
+test("同じ同意で送り直しても、写しの期限は最初の提供から数える", async (t) => {
+  const database = await seed(t);
+  const record = await (await apps(database).agree("run-a")).json();
+  assert.equal((await apps(database).sendFeedback({ run_id: "run-a", rating: -1, consent_id: record.id })).status, 201);
+  const later = apps(database, { now: () => NOW_MS + 10 * DAY_MS });
+  assert.equal((await later.sendFeedback({ run_id: "run-a", rating: -1, consent_id: record.id })).status, 201);
+  const row = await database.prepare("SELECT snapshot_expires_at_ms, snapshot_content FROM feedback_submissions").first();
+  assert.deepEqual(row, { snapshot_expires_at_ms: NOW_MS + 90 * DAY_MS, snapshot_content: RESULT_TEXT });
 });
 
 test("他人の結果・他園の結果・他人の同意では評価も提供もできない", async (t) => {
@@ -256,6 +267,11 @@ test("他人の結果・他園の結果・他人の同意では評価も提供�
 
   const aConsent = await (await userA.agree("run-a")).json();
   assert.deepEqual(await errorCode(await userB.sendFeedback({ run_id: "run-b", rating: -1, consent_id: aConsent.id })), [409, "FEEDBACK_CONSENT_INVALID"], "他人の同意IDは使えない");
+  assert.deepEqual(
+    [...await activeQualityConsents(database), ...await activeQualityConsents(database, "user-b")].map(({ id }) => id).sort(),
+    [aConsent.id, bConsent.id].sort(),
+    "断った送信では、ほかの有効な同意を撤回しない",
+  );
   assert.deepEqual(await errorCode(await userB.withdraw(aConsent.id)), [404, "CONSENT_NOT_FOUND"], "他人の同意は撤回できない");
   assert.deepEqual(await submissions(database), []);
 });

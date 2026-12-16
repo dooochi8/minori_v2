@@ -31,25 +31,27 @@ function consentRecord(id, runId, withdrawnAt = null) {
 
 const CONSENT_REJECTIONS = { 404: "RUN_NOT_FOUND", 409: "CONSENT_VERSION_OUTDATED", 403: "CONSENT_REQUIRED" };
 
-function fakeServer({ feedbackStatus = 201, consentStatus = 201, listed = [] } = {}) {
+function fakeServer({ feedbackStatus = 201, consentStatus = 201, listed = [], withdrawStatus = 200, listStatus = 200, provideStatus = feedbackStatus } = {}) {
   const all = [];
   const request = async (input, init = {}) => {
     const path = String(input);
     const body = init.body === undefined ? undefined : JSON.parse(init.body);
     all.push({ path, method: init.method, headers: init.headers, body });
-    if (path === "/api/v1/consents" && init.method === "GET") return json({ consents: listed }, 200);
+    if (path === "/api/v1/consents" && init.method === "GET") return json({ consents: listed }, listStatus);
     if (path === "/api/v1/consents") {
       return consentStatus === 201
         ? json(consentRecord("consent-1", body.resource_scope), 201)
         : json({ code: CONSENT_REJECTIONS[consentStatus] ?? "X", message: "x" }, consentStatus);
     }
     if (path === "/api/v1/consents/consent-1/withdraw") {
+      if (withdrawStatus !== 200) return json({ code: "X", message: "x" }, withdrawStatus);
       return json(consentRecord("consent-1", "run-1", "2026-12-16T01:00:00.000Z"), 200);
     }
     if (path === "/api/v1/feedback") {
-      return feedbackStatus === 201
+      const status = body.consent_id === undefined ? feedbackStatus : provideStatus;
+      return status === 201
         ? json({ feedback_id: "feedback-1", consent_id: body.consent_id ?? null }, 201)
-        : json({ code: feedbackStatus === 409 ? "FEEDBACK_SNAPSHOT_UNAVAILABLE" : "X", message: "x" }, feedbackStatus);
+        : json({ code: status === 409 ? "FEEDBACK_SNAPSHOT_UNAVAILABLE" : "X", message: "x" }, status);
     }
     return json({}, 404);
   };
@@ -89,7 +91,15 @@ test("失敗はログイン切れ・見つからない・提供できない・�
   assert.deepEqual(await provideRunResult(refused.request, "run-1"), { kind: "not_found" });
   assert.equal(refused.calls.length, 1, "同意が記録できなければ評価を送らない");
   assert.deepEqual(await provideRunResult(fakeServer({ consentStatus: 409 }).request, "run-1"), { kind: "consent_outdated" });
-  assert.deepEqual(await provideRunResult(fakeServer({ consentStatus: 403 }).request, "run-1"), { kind: "unavailable" });
+  assert.deepEqual(await provideRunResult(fakeServer({ consentStatus: 403 }).request, "run-1"), { kind: "consent_required" });
+  assert.deepEqual(
+    await sendRunFeedback(async () => json({ code: "CONSENT_REQUIRED", message: "x" }, 403), "run-1", 1),
+    { kind: "consent_required" },
+  );
+  assert.deepEqual(
+    await sendRunFeedback(async () => json({ code: "UNTRUSTED_ORIGIN", message: "x" }, 403), "run-1", 1),
+    { kind: "unavailable" },
+  );
   assert.deepEqual(await sendRunFeedback(async () => { throw new TypeError("offline"); }, "run-1", 1), { kind: "unavailable" });
 });
 
@@ -163,12 +173,39 @@ test("よくなかったと評価したときだけ提供する本文を見せ�
   }
 });
 
+test("同意を取り消せなかったときは、残った同意を提供中として出し、取り消しを選べるようにする", async () => {
+  const server = fakeServer({ provideStatus: 503, withdrawStatus: 503 });
+  assert.deepEqual(await provideRunResult(server.request, "run-1"), { kind: "consent_left", consentId: "consent-1", failure: "unavailable" });
+  const view = await mount({ runId: "run-1", featureId: "mail", textContent: RESULT_TEXT, request: server.request });
+  try {
+    await view.click("よくなかった");
+    await view.click("この本文を提供する");
+    assert.match(view.text(), /送れませんでした/u);
+    assert.match(view.text(), /この結果の本文の提供に同意しています。/u);
+    assert.deepEqual(view.buttons(), ["提供を取り消す"]);
+  } finally {
+    await view.unmount();
+  }
+});
+
+test("提供の状態を読めないときは、そのことを出して評価は選べるままにする", async () => {
+  const server = fakeServer({ listStatus: 503 });
+  const view = await mount({ runId: "run-1", featureId: "mail", textContent: RESULT_TEXT, request: server.request });
+  try {
+    await act(async () => {});
+    assert.match(view.text(), /前に本文を提供したかどうかを確認できませんでした。/u);
+    assert.deepEqual(view.buttons(), ["役に立った", "よくなかった"]);
+  } finally {
+    await view.unmount();
+  }
+});
+
 test("前に提供した結果を開き直すと、提供中と表示して取り消せる", async () => {
   const server = fakeServer({ listed: [consentRecord("consent-0", "run-1", "2026-12-15T00:00:00.000Z"), consentRecord("consent-1", "run-1"), consentRecord("consent-9", "run-9")] });
   const view = await mount({ runId: "run-1", featureId: "mail", textContent: RESULT_TEXT, request: server.request });
   try {
     await act(async () => {});
-    assert.match(view.text(), /この結果の本文は、改善のために提供しています。/u);
+    assert.match(view.text(), /この結果の本文の提供に同意しています。/u);
     assert.deepEqual(view.buttons(), ["提供を取り消す"]);
     await view.click("提供を取り消す");
     assert.equal(server.calls.at(-1).path, "/api/v1/consents/consent-1/withdraw");
