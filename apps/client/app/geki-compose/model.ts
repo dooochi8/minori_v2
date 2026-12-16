@@ -1,6 +1,5 @@
 import { parseGekiOutput, type GekiDraft } from "@minori/contracts";
 import { textRunAccessDenied, type TextRunState } from "../text-generation/hooks.js";
-import { gekiEditorFromDraft, type GekiEditor } from "./script.js";
 import type { GekiInputDraft } from "./phases.js";
 
 export type GekiRunView =
@@ -39,10 +38,6 @@ export function gekiRunView(state: TextRunState<"geki">): GekiRunView {
   return { kind: "pending", message: "劇脚本を生成しています…" };
 }
 
-export function gekiEditorFor(view: GekiRunView, edits: GekiEditor | null): GekiEditor | null {
-  return view.kind === "draft" && edits?.runId !== view.runId ? gekiEditorFromDraft(view.runId, view.draft) : edits;
-}
-
-export function gekiHasUnsavedWork(input: GekiInputDraft, editor: GekiEditor | null, launching: boolean): boolean {
-  return launching || editor?.edited === true || Object.values(input).some((value) => value.length > 0);
+export function gekiHasUnsavedWork(input: GekiInputDraft, editorDirty: boolean, launching: boolean): boolean {
+  return launching || editorDirty || Object.values(input).some((value) => value.length > 0);
 }

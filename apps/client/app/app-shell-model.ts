@@ -329,7 +329,7 @@ const AI_APP_PRESENTATION = {
   geki: {
     description: "人数と学年に合わせた劇の台本を作ります。",
     mark: "◎",
-    href: null,
+    href: "/ai/geki",
   },
 } as const satisfies Record<
   Core6FeatureId,

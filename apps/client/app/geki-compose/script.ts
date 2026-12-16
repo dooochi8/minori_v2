@@ -1,7 +1,9 @@
 import {
+  decodeTextDraft,
   gekiCastingIssues,
   parseGekiHeadcount,
   type GekiCastingIssue,
+  type GekiCastRole,
   type GekiDraft,
   type GekiStagingField,
   type GekiStagingNotes,
@@ -35,9 +37,7 @@ export interface GekiScript {
 }
 
 export interface GekiEditor {
-  readonly runId: string;
   readonly script: GekiScript;
-  readonly edited: boolean;
   readonly nextRowId: number;
 }
 
@@ -57,7 +57,7 @@ export type GekiEdit =
   | { readonly type: "remove_scene"; readonly scene: number }
   | { readonly type: "staging"; readonly field: GekiStagingField; readonly value: string };
 
-export function gekiScriptFromDraft(draft: GekiDraft): { readonly script: GekiScript; readonly nextRowId: number } {
+function gekiScriptFromDraft(draft: GekiDraft): { readonly script: GekiScript; readonly nextRowId: number } {
   let nextRowId = 0;
   const id = () => `row-${nextRowId++}`;
   const script: GekiScript = {
@@ -70,9 +70,26 @@ export function gekiScriptFromDraft(draft: GekiDraft): { readonly script: GekiSc
   return { script, nextRowId };
 }
 
-export function gekiEditorFromDraft(runId: string, draft: GekiDraft): GekiEditor {
+export function gekiEditorFromDraft(draft: GekiDraft): GekiEditor {
   const { script, nextRowId } = gekiScriptFromDraft(draft);
-  return { runId, script, edited: false, nextRowId };
+  return { script, nextRowId };
+}
+
+export function gekiDraftText(script: GekiScript): string | null {
+  const cast: GekiCastRole[] = [];
+  for (const row of script.cast) {
+    const count = parseGekiHeadcount(row.count);
+    if (count === null) return null;
+    cast.push({ role: row.role, count, description: row.description });
+  }
+  const text = JSON.stringify({
+    title: script.title,
+    synopsis: script.synopsis,
+    cast,
+    scenes: script.scenes.map((scene) => ({ narration: scene.narration, lines: scene.lines.map((line) => ({ role: line.role, text: line.text })) })),
+    staging_notes: script.staging_notes,
+  });
+  return decodeTextDraft("geki", text) === null ? null : text;
 }
 
 function replaceAt<T>(items: readonly T[], index: number, update: (item: T) => T): readonly T[] {
@@ -114,7 +131,7 @@ function editScript(script: GekiScript, edit: GekiEdit, rowId: string): GekiScri
 
 export function editGeki(editor: GekiEditor, edit: GekiEdit): GekiEditor {
   const script = editScript(editor.script, edit, `row-${editor.nextRowId}`);
-  return script === editor.script ? editor : { ...editor, script, edited: true, nextRowId: editor.nextRowId + 1 };
+  return script === editor.script ? editor : { script, nextRowId: editor.nextRowId + 1 };
 }
 
 const CASTING_NOTICES: Readonly<Record<GekiCastingIssue, (total: number, childrenCount: number) => string>> = {

@@ -2,30 +2,29 @@ import { GEKI_SECTION_LABELS, GEKI_STAGING_FIELDS, GEKI_STAGING_LABELS, type Gek
 
 import type { GekiEdit, GekiScript } from "./script";
 
-export type GekiCopyTarget = GekiOutputField | "all";
-
 type Edit = (change: GekiEdit) => void;
-type Copy = (target: GekiCopyTarget) => void;
+type Copy = (section: GekiOutputField) => void;
 
-function GekiSectionHeading({ section, labelFor, headingId, onCopy }: {
+function GekiSectionHeading({ section, labelFor, headingId, copyDisabled, onCopy }: {
   readonly section: GekiOutputField;
   readonly labelFor?: string;
   readonly headingId?: string;
+  readonly copyDisabled: boolean;
   readonly onCopy: Copy;
 }) {
   const label = GEKI_SECTION_LABELS[section];
   return (
     <div className="geki-compose-section__heading">
       {labelFor === undefined ? <h3 id={headingId}>{label}</h3> : <label htmlFor={labelFor}>{label}</label>}
-      <button className="geki-compose-secondary" type="button" onClick={() => onCopy(section)}>{label}をコピー</button>
+      <button className="geki-compose-secondary" type="button" disabled={copyDisabled} onClick={() => onCopy(section)}>{label}をコピー</button>
     </div>
   );
 }
 
-function GekiCastRows({ script, onEdit, onCopy }: { readonly script: GekiScript; readonly onEdit: Edit; readonly onCopy: Copy }) {
+function GekiCastRows({ script, copyDisabled, onEdit, onCopy }: { readonly script: GekiScript; readonly copyDisabled: boolean; readonly onEdit: Edit; readonly onCopy: Copy }) {
   return (
     <section className="geki-compose-section" aria-labelledby="geki-cast-title">
-      <GekiSectionHeading section="cast" headingId="geki-cast-title" onCopy={onCopy} />
+      <GekiSectionHeading section="cast" headingId="geki-cast-title" copyDisabled={copyDisabled} onCopy={onCopy} />
       <ol className="geki-compose-rows">
         {script.cast.map((row, index) => (
           <li className="geki-compose-row" key={row.id}>
@@ -52,11 +51,11 @@ function GekiCastRows({ script, onEdit, onCopy }: { readonly script: GekiScript;
   );
 }
 
-function GekiSceneRows({ script, onEdit, onCopy }: { readonly script: GekiScript; readonly onEdit: Edit; readonly onCopy: Copy }) {
+function GekiSceneRows({ script, copyDisabled, onEdit, onCopy }: { readonly script: GekiScript; readonly copyDisabled: boolean; readonly onEdit: Edit; readonly onCopy: Copy }) {
   const roleOptions = [...new Set(script.cast.map((row) => row.role.trim()).filter((name) => name.length > 0))];
   return (
     <section className="geki-compose-section" aria-labelledby="geki-scenes-title">
-      <GekiSectionHeading section="scenes" headingId="geki-scenes-title" onCopy={onCopy} />
+      <GekiSectionHeading section="scenes" headingId="geki-scenes-title" copyDisabled={copyDisabled} onCopy={onCopy} />
       <datalist id="geki-role-options">
         {roleOptions.map((name) => <option key={name} value={name} />)}
       </datalist>
@@ -95,36 +94,33 @@ function GekiSceneRows({ script, onEdit, onCopy }: { readonly script: GekiScript
   );
 }
 
-export function GekiScriptEditor({ script, disabled, notices, copyStatus, onEdit, onCopy }: {
+export function GekiScriptEditor({ script, disabled, copyDisabled, notices, onEdit, onCopy }: {
   readonly script: GekiScript;
   readonly disabled: boolean;
+  readonly copyDisabled: boolean;
   readonly notices: readonly string[];
-  readonly copyStatus: string | null;
   readonly onEdit: Edit;
   readonly onCopy: Copy;
 }) {
   return (
-    <fieldset className="geki-compose-card geki-compose-editor" disabled={disabled} aria-labelledby="geki-edit-title">
-      <div className="geki-compose-card__heading">
-        <h2 id="geki-edit-title">台本を編集</h2>
-        <button className="geki-compose-secondary" type="button" onClick={() => onCopy("all")}>台本全体をコピー</button>
-      </div>
+    <fieldset className="geki-compose-editor" disabled={disabled} aria-labelledby="geki-edit-title">
+      <legend id="geki-edit-title">台本を編集</legend>
 
       <div className="geki-compose-section">
-        <GekiSectionHeading section="title" labelFor="geki-title" onCopy={onCopy} />
+        <GekiSectionHeading section="title" labelFor="geki-title" copyDisabled={copyDisabled} onCopy={onCopy} />
         <input id="geki-title" type="text" value={script.title} onChange={(event) => onEdit({ type: "title", value: event.currentTarget.value })} />
       </div>
 
       <div className="geki-compose-section">
-        <GekiSectionHeading section="synopsis" labelFor="geki-synopsis" onCopy={onCopy} />
+        <GekiSectionHeading section="synopsis" labelFor="geki-synopsis" copyDisabled={copyDisabled} onCopy={onCopy} />
         <textarea id="geki-synopsis" value={script.synopsis} onChange={(event) => onEdit({ type: "synopsis", value: event.currentTarget.value })} spellCheck="false" />
       </div>
 
-      <GekiCastRows script={script} onEdit={onEdit} onCopy={onCopy} />
-      <GekiSceneRows script={script} onEdit={onEdit} onCopy={onCopy} />
+      <GekiCastRows script={script} copyDisabled={copyDisabled} onEdit={onEdit} onCopy={onCopy} />
+      <GekiSceneRows script={script} copyDisabled={copyDisabled} onEdit={onEdit} onCopy={onCopy} />
 
       <section className="geki-compose-section" aria-labelledby="geki-staging-title">
-        <GekiSectionHeading section="staging_notes" headingId="geki-staging-title" onCopy={onCopy} />
+        <GekiSectionHeading section="staging_notes" headingId="geki-staging-title" copyDisabled={copyDisabled} onCopy={onCopy} />
         {GEKI_STAGING_FIELDS.map((field) => (
           <label className="geki-compose-mini" key={field}>
             <span>{GEKI_STAGING_LABELS[field]}</span>
@@ -139,8 +135,6 @@ export function GekiScriptEditor({ script, disabled, notices, copyStatus, onEdit
           <ul>{notices.map((notice) => <li key={notice}>{notice}</li>)}</ul>
         </div>
       ) : null}
-      <p className="geki-compose-privacy">編集内容はこの画面にだけあり、まだ保存されません。再読み込みや画面移動で失われます。</p>
-      {copyStatus !== null ? <p className="geki-compose-copy-status" role="status" aria-live="polite">{copyStatus}</p> : null}
     </fieldset>
   );
 }

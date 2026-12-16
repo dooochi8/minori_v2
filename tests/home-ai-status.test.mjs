@@ -29,11 +29,11 @@ test("どのAppも生成できないときは、入力だけ開けるAppと準�
   assert.deepEqual(status.notice, {
     kind: "generation_pending",
     title: "AI Appの生成は準備中です",
-    body: "メール返信、製作レシピ、ぬりえ、イラスト、指導要録は入力画面を開けますが、まだ結果を生成できません。minori AI、劇脚本メーカーは準備中で、まだ開けません。",
+    body: "メール返信、製作レシピ、ぬりえ、イラスト、指導要録、劇脚本メーカーは入力画面を開けますが、まだ結果を生成できません。minori AIは準備中で、まだ開けません。",
   });
   assert.deepEqual(readinessOf(status), [
     ["mail", "input_only"], ["seisaku", "input_only"], ["nurie", "input_only"],
-    ["illust", "input_only"], ["unlimited", "coming_soon"], ["youroku", "input_only"], ["geki", "coming_soon"],
+    ["illust", "input_only"], ["unlimited", "coming_soon"], ["youroku", "input_only"], ["geki", "input_only"],
   ]);
 });
 
@@ -68,8 +68,8 @@ test("一部だけ生成できるときは、生成できないAppだけを挙�
 test("入力画面のないAppは、サーバーが生成できると返しても準備中として扱う", () => {
   const status = homeAiStatus(AI_APPS, ready(...ALL_RUNNABLE), garden());
   assert.equal(status.apps.find(({ app }) => app.id === "unlimited").readiness, "coming_soon");
-  assert.equal(status.apps.find(({ app }) => app.id === "geki").readiness, "coming_soon");
-  assert.equal(status.notice.body, "minori AI、劇脚本メーカーは準備中で、まだ開けません。");
+  assert.equal(status.apps.find(({ app }) => app.id === "geki").readiness, "generatable");
+  assert.equal(status.notice.body, "minori AIは準備中で、まだ開けません。");
 });
 
 test("園がない・未接続・取得失敗のときは、機能の公開状態によらず全カードを園の確認待ちにし、実行できないと伝える", () => {
@@ -87,14 +87,14 @@ test("状態の取得に失敗したときは、生成の可否が分からな�
   const status = homeAiStatus(AI_APPS, { kind: "failed" }, garden());
   assert.equal(status.notice.kind, "status_failed");
   assert.match(status.notice.body, /入力画面のあるAppは開けます/u);
-  assert.deepEqual(readinessOf(status).map(([, readiness]) => readiness), ["input_open", "input_open", "input_open", "input_open", "coming_soon", "input_open", "coming_soon"]);
+  assert.deepEqual(readinessOf(status).map(([, readiness]) => readiness), ["input_open", "input_open", "input_open", "input_open", "coming_soon", "input_open", "input_open"]);
 });
 
 test("確認中は告知を出さず、矛盾する表示を一瞬も出さない", () => {
   assert.equal(homeAiStatus(AI_APPS, { kind: "loading" }, garden()).notice, null);
   assert.equal(homeAiStatus(AI_APPS, ready(), { kind: "loading" }).notice, null);
   assert.deepEqual(readinessOf(homeAiStatus(AI_APPS, { kind: "loading" }, garden())).map(([, readiness]) => readiness),
-    ["input_open", "input_open", "input_open", "input_open", "coming_soon", "input_open", "coming_soon"]);
+    ["input_open", "input_open", "input_open", "input_open", "coming_soon", "input_open", "input_open"]);
   assert.deepEqual(readinessOf(homeAiStatus(appsWithInput, ready(...ALL_RUNNABLE), { kind: "loading" })).map(([, readiness]) => readiness),
     ["input_open", "input_open", "input_open", "input_open", "input_open", "input_open", "input_open"]);
 });

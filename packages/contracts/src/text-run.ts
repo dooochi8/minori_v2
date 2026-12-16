@@ -1,20 +1,5 @@
-import { GEKI_OUTPUT_FIELDS, GEKI_SECTION_LABELS, gekiSectionText, parseGekiOutput } from "./geki.js";
-import { decodeTextDraft, isTextFeatureId, TEXT_FEATURE_IDS, TEXT_FIELD_LABELS, TEXT_FIELDS, type TextFeatureId } from "./text-generation.js";
-
-export const TEXT_RUN_FEATURE_IDS = [...TEXT_FEATURE_IDS, "geki"] as const;
-export type TextRunFeatureId = (typeof TEXT_RUN_FEATURE_IDS)[number];
-
-export function isTextRunFeatureId(value: unknown): value is TextRunFeatureId {
-  return typeof value === "string" && TEXT_RUN_FEATURE_IDS.some((id) => id === value);
-}
-
-const RUN_ONLY_RESULT_CHECKS: Readonly<Record<Exclude<TextRunFeatureId, TextFeatureId>, (text: string) => boolean>> = {
-  geki: (text) => parseGekiOutput(text).kind === "draft",
-};
-
-export function isTextRunResult(featureId: TextRunFeatureId, text: string): boolean {
-  return isTextFeatureId(featureId) ? decodeTextDraft(featureId, text) !== null : RUN_ONLY_RESULT_CHECKS[featureId](text);
-}
+import { GEKI_OUTPUT_FIELDS, GEKI_SECTION_LABELS, gekiScriptText, gekiSectionText } from "./geki.js";
+import { decodeTextDraft, isTextFeatureId, TEXT_FIELD_LABELS, TEXT_FIELDS } from "./text-generation.js";
 
 export interface TextResultSection {
   readonly field: string;
@@ -38,18 +23,26 @@ function textResultSections<Field extends string>(
 }
 
 function gekiResultView(content: string): TextResultView {
-  const output = parseGekiOutput(content);
-  if (output.kind !== "draft") return UNREADABLE_TEXT_RESULT;
-  const { draft } = output;
+  const draft = decodeTextDraft("geki", content);
+  if (draft === null) return UNREADABLE_TEXT_RESULT;
   return { kind: "sections", sections: GEKI_OUTPUT_FIELDS.map((field) => ({ field, label: GEKI_SECTION_LABELS[field], value: gekiSectionText(draft, field) })) };
 }
 
 export function textResultView(featureId: string, content: string): TextResultView {
-  if (featureId === "geki") return gekiResultView(content);
   if (!isTextFeatureId(featureId)) return UNREADABLE_TEXT_RESULT;
   switch (featureId) {
     case "mail": return textResultSections(TEXT_FIELDS.mail, TEXT_FIELD_LABELS.mail, decodeTextDraft("mail", content));
     case "seisaku": return textResultSections(TEXT_FIELDS.seisaku, TEXT_FIELD_LABELS.seisaku, decodeTextDraft("seisaku", content));
     case "youroku": return textResultSections(TEXT_FIELDS.youroku, TEXT_FIELD_LABELS.youroku, decodeTextDraft("youroku", content));
+    case "geki": return gekiResultView(content);
   }
+}
+
+export function textResultCopyText(featureId: string, content: string): string | null {
+  if (featureId === "geki") {
+    const draft = decodeTextDraft("geki", content);
+    return draft === null ? null : gekiScriptText(draft);
+  }
+  const view = textResultView(featureId, content);
+  return view.kind === "sections" ? view.sections.map((section) => section.value).join("\n\n") : null;
 }

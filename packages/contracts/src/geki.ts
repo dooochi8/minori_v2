@@ -1,5 +1,5 @@
 import { isRecord } from "./record.js";
-import { parseTextDraftJson } from "./text-generation.js";
+import { parseTextDraftJson } from "./text-json.js";
 
 export const GEKI_TEXT_MAX_LENGTH = 4096;
 

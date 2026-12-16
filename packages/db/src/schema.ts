@@ -1132,7 +1132,7 @@ export const drafts = sqliteTable("drafts", {
 }, (table) => [
   uniqueIndex("drafts_run_unique").on(table.runId),
   uniqueIndex("drafts_owner_artifact_unique").on(table.organizationId, table.userId, table.artifactId),
-  check("drafts_feature", sql`${table.featureId} IN ('mail', 'seisaku', 'youroku')`),
+  check("drafts_feature", sql`${table.featureId} IN ('mail', 'seisaku', 'youroku', 'geki')`),
   check("drafts_revision", sql`typeof(${table.revision}) = 'integer' AND ${table.revision} >= 1 AND typeof(${table.lastVersion}) = 'integer' AND ${table.lastVersion} >= 0`),
   check("drafts_text_size", sql`length(CAST(${table.text} AS BLOB)) <= 262144`),
   check("drafts_retention", sql`${table.retentionExpiresAt} > ${table.createdAt} AND ${table.updatedAt} >= ${table.createdAt}`),
@@ -1166,7 +1166,7 @@ export const sharedArtifacts = sqliteTable("shared_artifacts", {
 }, (table) => [
   index("shared_artifacts_organization_created_idx").on(table.organizationId, table.createdAt, table.id),
   index("shared_artifacts_retention_idx").on(table.retentionExpiresAt, table.id),
-  check("shared_artifacts_feature", sql`${table.featureId} IN ('mail', 'seisaku', 'youroku')`),
+  check("shared_artifacts_feature", sql`${table.featureId} IN ('mail', 'seisaku', 'youroku', 'geki')`),
   check("shared_artifacts_visibility", sql`${table.visibility} IN ('organization', 'administrators')`),
   check("shared_artifacts_status", sql`${table.status} IN ('active', 'revoked', 'deleted')`),
   check("shared_artifacts_text_size", sql`length(CAST(${table.text} AS BLOB)) <= 262144`),

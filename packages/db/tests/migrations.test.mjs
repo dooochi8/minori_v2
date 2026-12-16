@@ -58,6 +58,7 @@ const migrationNames = [
   "0028_ai-run-history-preferences.sql",
   "0029_organization-applications.sql",
   "0030_organization-feature-suspensions.sql",
+  "0031_geki-drafts.sql",
 ];
 
 function run(command, args, options = {}) {
@@ -754,4 +755,47 @@ test("operator audit rows survive the feature suspension migration and both tabl
   const counts = query(scenario, "SELECT COUNT(*) AS count FROM organization_feature_suspensions; SELECT COUNT(*) AS count FROM operator_audit_logs;");
   assert.equal(counts[0].results[0].count, 1);
   assert.equal(counts[1].results[0].count, 4);
+});
+
+test("drafts, saved versions and shares survive the geki migration and geki becomes a draft feature", (t) => {
+  const beforeGeki = migrationNames.indexOf("0031_geki-drafts.sql");
+  const scenario = createScenario(t, migrationNames.slice(0, beforeGeki));
+  applyMigrations(scenario);
+  const created = "2026-12-16T00:00:00.000Z";
+  const expires = "2027-12-16T00:00:00.000Z";
+  const run = (id, featureId) => `INSERT INTO ai_runs (id, organization_id, user_id, feature_id, parent_run_id, operation, idempotency_key, payload_fingerprint, status, settlement_status, result_reference, created_at, updated_at, version) VALUES ('${id}', 'org-1', 'user-1', '${featureId}', NULL, 'generate', 'key-${id}', 'fingerprint-${id}', 'succeeded', 'not_started', 'result-${id}', '${created}', '${created}', 1);`;
+  const draft = (id, runId, featureId) => `INSERT INTO drafts (id, run_id, organization_id, user_id, artifact_id, feature_id, revision, last_version, text, retention_expires_at, created_at, updated_at) VALUES ('${id}', '${runId}', 'org-1', 'user-1', 'result-${runId}', '${featureId}', 2, 1, '{}', '${expires}', '${created}', '${created}');`;
+  const share = (id, featureId) => `INSERT INTO shared_artifacts (id, organization_id, author_user_id, author_member_id, feature_id, visibility, status, text, created_at, retention_expires_at) VALUES ('${id}', 'org-1', NULL, 'member-1', '${featureId}', 'organization', 'active', '{}', '${created}', '${expires}');`;
+  executeSql(scenario, [
+    run("run-mail", "mail"),
+    draft("draft-mail", "run-mail", "mail"),
+    "INSERT INTO artifact_versions (draft_id, version, text, saved_by, saved_at) VALUES ('draft-mail', 1, '{}', 'user-1', '2026-12-16T00:00:00.000Z');",
+    share("share-mail", "mail"),
+  ].join(" "));
+  const rejectedBefore = executeSql(scenario, `${run("run-geki-old", "geki")} ${draft("draft-geki-old", "run-geki-old", "geki")}`, { allowFailure: true });
+  assert.notEqual(rejectedBefore.status, 0);
+  assert.match(`${rejectedBefore.stdout}\n${rejectedBefore.stderr}`, /constraint failed/u);
+
+  copyFileSync(path.join(trackedMigrations, migrationNames[beforeGeki]), path.join(scenario.migrations, migrationNames[beforeGeki]));
+  applyMigrations(scenario);
+
+  const kept = query(scenario, "SELECT id, feature_id, revision, last_version FROM drafts; SELECT draft_id, version FROM artifact_versions; SELECT id, feature_id, status FROM shared_artifacts;");
+  assert.deepEqual(kept[0].results, [{ id: "draft-mail", feature_id: "mail", revision: 2, last_version: 1 }]);
+  assert.deepEqual(kept[1].results, [{ draft_id: "draft-mail", version: 1 }]);
+  assert.deepEqual(kept[2].results, [{ id: "share-mail", feature_id: "mail", status: "active" }]);
+
+  executeSql(scenario, `${run("run-geki", "geki")} ${draft("draft-geki", "run-geki", "geki")} ${share("share-geki", "geki")}`);
+  for (const statement of [
+    `${run("run-nurie", "nurie")} ${draft("draft-nurie", "run-nurie", "nurie")}`,
+    share("share-nurie", "nurie"),
+  ]) {
+    const rejected = executeSql(scenario, statement, { allowFailure: true });
+    assert.notEqual(rejected.status, 0, statement);
+    assert.match(`${rejected.stdout}\n${rejected.stderr}`, /constraint failed/u);
+  }
+  executeSql(scenario, "DELETE FROM drafts WHERE id = 'draft-mail';");
+  const cascaded = query(scenario, "SELECT COUNT(*) AS count FROM artifact_versions; SELECT COUNT(*) AS count FROM drafts; SELECT COUNT(*) AS count FROM shared_artifacts;");
+  assert.equal(cascaded[0].results[0].count, 0);
+  assert.equal(cascaded[1].results[0].count, 1);
+  assert.equal(cascaded[2].results[0].count, 2);
 });

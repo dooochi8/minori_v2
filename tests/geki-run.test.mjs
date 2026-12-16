@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { GEKI_FIXTURES, featureAccess, gekiInputToWire, isTextRunFeatureId, renderGekiPrompt } from "../packages/contracts/dist/index.js";
+import { GEKI_FIXTURES, featureAccess, gekiInputToWire, isTextFeatureId, renderGekiPrompt } from "../packages/contracts/dist/index.js";
 
 const ai = await import("../apps/api/dist/domain/ai/index.js");
 const { executeTextFeature } = await import("../apps/api/dist/domain/ai/text-executor.js");
@@ -117,8 +117,8 @@ test("実行関数：Providerの失敗は秘密を漏らさず失敗か受付不
 });
 
 test("ディスパッチの実行口：gekiをテキストRunとして扱い、配役の不一致は失敗（constraint_violation）、中断済みのsignalではProviderを呼ばない", async () => {
-  assert.equal(isTextRunFeatureId("geki"), true);
-  assert.equal(isTextRunFeatureId("nurie"), false);
+  assert.equal(isTextFeatureId("geki"), true);
+  assert.equal(isTextFeatureId("nurie"), false);
   const watched = spy(ai.createCiMockAdapter({ results: [{ ...succeeded(fixture.draft), providerRequestId: "geki-request-1" }] }));
   const completed = await executeTextFeature({ featureId: "geki", runId: "run-geki-dispatch", body, provider: watched.provider, attemptNumber: 2 });
   assert.equal(completed.kind, "succeeded");
