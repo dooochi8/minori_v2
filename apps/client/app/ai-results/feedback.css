@@ -57,12 +57,6 @@
   margin-top: 0.8rem;
 }
 
-@media (max-width: 30rem) {
-  .ai-results-feedback__choices button {
-    flex: 1 1 auto;
-  }
-}
-
 .ai-results-feedback__snapshot {
   margin-top: 0.8rem;
   max-height: 18rem;
@@ -78,4 +72,18 @@
 
 .ai-results-feedback__status {
   color: var(--app-success-ink);
+}
+
+.ai-results-feedback__status:empty {
+  display: none;
+}
+
+.ai-results-feedback h2:focus {
+  outline: none;
+}
+
+@media (max-width: 30rem) {
+  .ai-results-feedback__choices button {
+    flex: 1 1 auto;
+  }
 }

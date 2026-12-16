@@ -1,13 +1,13 @@
-import {
-  FEEDBACK_RATINGS,
-  QUALITY_IMPROVEMENT_CONSENT_VERSION,
-  isConsentRecord,
-  isFeedbackResponse,
-  isPublicApiError,
-  type FeedbackRating,
-} from "@minori/contracts";
+import { FEEDBACK_RATINGS, isFeedbackResponse, isPublicApiError, type FeedbackRating } from "@minori/contracts";
 
 import { readBoundedJson } from "../bounded-json.js";
+import {
+  activeQualityImprovementConsent,
+  fetchConsents,
+  jsonMutationInit,
+  recordQualityImprovementConsent,
+  withdrawConsentRecord,
+} from "../consent/model";
 import type { AiRunRequest } from "./model";
 
 const FEEDBACK_RESPONSE_LIMITS = {
@@ -16,7 +16,15 @@ const FEEDBACK_RESPONSE_LIMITS = {
   missingBodyError: "FEEDBACK_RESPONSE_BODY_MISSING",
 };
 
-export type FeedbackFailure = "unauthorized" | "not_found" | "not_rateable" | "snapshot_unavailable" | "consent_invalid" | "unavailable";
+export type FeedbackFailure =
+  | "unauthorized"
+  | "not_found"
+  | "not_rateable"
+  | "snapshot_unavailable"
+  | "consent_invalid"
+  | "consent_outdated"
+  | "withdraw_failed"
+  | "unavailable";
 
 export type FeedbackResult =
   | Readonly<{ kind: "sent"; consentId: string | null }>
@@ -32,18 +40,10 @@ export const FEEDBACK_FAILURE_MESSAGES: Readonly<Record<FeedbackFailure, string>
   not_rateable: "完了したAI結果だけを評価できます。",
   snapshot_unavailable: "この結果の本文は提供できません。保持期限を過ぎた可能性があります。",
   consent_invalid: "本文の提供への同意を確認できませんでした。もう一度お試しください。",
+  consent_outdated: "提供の説明が更新されました。画面を開き直してから、もう一度お試しください。",
+  withdraw_failed: "提供を取り消せませんでした。時間をおいて、もう一度お試しください。",
   unavailable: "送れませんでした。接続を確認して、もう一度お試しください。",
 };
-
-function mutationInit(body: unknown): RequestInit {
-  return {
-    method: "POST",
-    credentials: "same-origin",
-    cache: "no-store",
-    headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
-    body: JSON.stringify(body),
-  };
-}
 
 async function failureOf(response: Response): Promise<FeedbackFailure> {
   if (response.status === 401) return "unauthorized";
@@ -66,7 +66,7 @@ export async function sendRunFeedback(
   try {
     const response = await request(
       "/api/v1/feedback",
-      mutationInit(consentId === null ? { run_id: runId, rating } : { run_id: runId, rating, consent_id: consentId }),
+      jsonMutationInit(consentId === null ? { run_id: runId, rating } : { run_id: runId, rating, consent_id: consentId }),
     );
     if (response.status !== 201) return { kind: await failureOf(response) };
     const body = await readBoundedJson(response, FEEDBACK_RESPONSE_LIMITS);
@@ -78,21 +78,38 @@ export async function sendRunFeedback(
   }
 }
 
+const CONSENT_FAILURES = {
+  signed_out: "unauthorized",
+  not_found: "not_found",
+  not_providable: "snapshot_unavailable",
+  stale: "consent_outdated",
+  failed: "unavailable",
+} as const satisfies Record<string, FeedbackFailure>;
+
 export async function provideRunResult(request: AiRunRequest, runId: string): Promise<ProvideResult> {
   try {
-    const response = await request("/api/v1/consents", mutationInit({
-      purpose: "quality_improvement",
-      resource_scope: runId,
-      consent_version: QUALITY_IMPROVEMENT_CONSENT_VERSION,
-    }));
-    if (response.status !== 201) return { kind: await failureOf(response) };
-    const record = await readBoundedJson(response, FEEDBACK_RESPONSE_LIMITS);
-    if (!isConsentRecord(record) || record.purpose !== "quality_improvement" || record.resource_scope !== runId) {
-      return { kind: "unavailable" };
-    }
-    const sent = await sendRunFeedback(request, runId, FEEDBACK_RATINGS.unhelpful, record.id);
-    return sent.kind === "sent" ? { kind: "provided", consentId: record.id } : sent;
+    const consent = await recordQualityImprovementConsent(runId, request);
+    if (consent.kind !== "recorded") return { kind: CONSENT_FAILURES[consent.kind] };
+    const sent = await sendRunFeedback(request, runId, FEEDBACK_RATINGS.unhelpful, consent.consentId);
+    if (sent.kind === "sent") return { kind: "provided", consentId: consent.consentId };
+    await withdrawConsentRecord(consent.consentId, request).catch(() => "failed");
+    return sent;
   } catch {
     return { kind: "unavailable" };
   }
+}
+
+export async function withdrawProvidedResult(request: AiRunRequest, consentId: string): Promise<"withdrawn" | FeedbackFailure> {
+  try {
+    const result = await withdrawConsentRecord(consentId, request);
+    if (result === "withdrawn") return "withdrawn";
+    return result === "signed_out" ? "unauthorized" : "withdraw_failed";
+  } catch {
+    return "withdraw_failed";
+  }
+}
+
+export async function readProvidedConsentId(signal: AbortSignal, request: AiRunRequest, runId: string): Promise<string | null> {
+  const listed = await fetchConsents(signal, request);
+  return listed.kind === "ready" ? activeQualityImprovementConsent(listed.consents, runId)?.id ?? null : null;
 }

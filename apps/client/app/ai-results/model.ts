@@ -759,3 +759,9 @@ export async function observeAiRunEvents(
   }
   return { kind: "aborted", lastSequence: cursor };
 }
+
+export function isRateableRun(run: AiRunRecord): boolean {
+  return run.status === "succeeded"
+    && (run.settlementStatus === "settled" || run.settlementStatus === "reconciliation_pending")
+    && run.result !== null;
+}

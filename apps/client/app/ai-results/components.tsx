@@ -13,7 +13,7 @@ import type {
   AiRunRecord,
   AiRunStatus,
 } from "./model";
-import { formatAiRunDetailUpdatedAt, formatAiRunUpdatedAt } from "./model";
+import { formatAiRunDetailUpdatedAt, formatAiRunUpdatedAt, isRateableRun } from "./model";
 import { aiComposeRunPath, aiMailSourcePath, aiRunDetailPath } from "./paths";
 import { BackLink } from "../back-link";
 import { RunFeedback } from "./feedback-panel";
@@ -274,7 +274,7 @@ function runFollowUp(run: AiRunRecord): RunFollowUp | null {
 }
 
 function feedbackTarget(run: AiRunRecord): { readonly textContent: string | null } | null {
-  if (run.status !== "succeeded" || run.settlementStatus === "not_started" || run.result === null) return null;
+  if (!isRateableRun(run) || run.result === null) return null;
   return { textContent: run.result.kind === "image" || !isTextFeatureId(run.featureId) ? null : run.result.content };
 }
 

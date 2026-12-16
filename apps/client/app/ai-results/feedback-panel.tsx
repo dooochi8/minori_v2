@@ -1,16 +1,24 @@
-import { FEEDBACK_RATINGS, type FeedbackRating } from "@minori/contracts";
-import { useId, useState } from "react";
+import { FEEDBACK_RATINGS, FEEDBACK_SNAPSHOT_RETENTION_DAYS, type FeedbackRating } from "@minori/contracts";
+import { useId, useRef, useState } from "react";
 
-import { withdrawConsentRecord } from "../consent/model";
+import { useFocusOnChange } from "../platform/use-focus-on-change.js";
+import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import { TextResultBody } from "../text-result/components";
-import { FEEDBACK_FAILURE_MESSAGES, provideRunResult, sendRunFeedback, type FeedbackFailure } from "./feedback";
+import {
+  FEEDBACK_FAILURE_MESSAGES,
+  provideRunResult,
+  readProvidedConsentId,
+  sendRunFeedback,
+  withdrawProvidedResult,
+  type FeedbackFailure,
+} from "./feedback";
 import type { AiRunRequest } from "./model";
 import "./feedback.css";
 
 type FeedbackStep =
   | Readonly<{ kind: "unrated" }>
   | Readonly<{ kind: "rated"; rating: FeedbackRating }>
-  | Readonly<{ kind: "provided"; consentId: string }>
+  | Readonly<{ kind: "provided"; consentId: string; justNow: boolean }>
   | Readonly<{ kind: "withdrawn" }>;
 
 const RATING_CHOICES: readonly { readonly rating: FeedbackRating; readonly label: string }[] = [
@@ -18,11 +26,24 @@ const RATING_CHOICES: readonly { readonly rating: FeedbackRating; readonly label
   { rating: FEEDBACK_RATINGS.unhelpful, label: "よくなかった" },
 ];
 
-const WITHDRAW_FAILED_MESSAGE = "提供を取り消せませんでした。時間をおいて、もう一度お試しください。";
-
 function ratedAs(step: FeedbackStep): FeedbackRating | null {
   if (step.kind === "rated") return step.rating;
   return step.kind === "unrated" ? null : FEEDBACK_RATINGS.unhelpful;
+}
+
+function statusOf(step: FeedbackStep): string {
+  switch (step.kind) {
+    case "unrated":
+      return "";
+    case "rated":
+      return "評価を送りました。ありがとうございます。";
+    case "provided":
+      return step.justNow
+        ? "評価と本文を提供しました。ご協力ありがとうございます。"
+        : "この結果の本文は、改善のために提供しています。";
+    case "withdrawn":
+      return "提供を取り消しました。提供した本文の写しは削除しました。";
+  }
 }
 
 export function RunFeedback({
@@ -40,36 +61,60 @@ export function RunFeedback({
   const [step, setStep] = useState<FeedbackStep>({ kind: "unrated" });
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [actionCount, setActionCount] = useState(0);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const provideRef = useRef<HTMLButtonElement>(null);
+  const withdrawRef = useRef<HTMLButtonElement>(null);
   const current = ratedAs(step);
+  const offersSnapshot = textContent !== null && step.kind === "rated" && step.rating === FEEDBACK_RATINGS.unhelpful;
 
-  const run = async (action: () => Promise<FeedbackStep | FeedbackFailure | "withdraw_failed">) => {
+  useKeyedSubscription(`run-feedback:${runId}`, (signal) => {
+    if (textContent === null) return;
+    readProvidedConsentId(signal, request, runId)
+      .then((consentId) => {
+        if (signal.aborted || consentId === null) return;
+        setStep((previous) => previous.kind === "unrated" ? { kind: "provided", consentId, justNow: false } : previous);
+      })
+      .catch(() => undefined);
+  });
+
+  useFocusOnChange(actionCount, () => {
+    if (actionCount === 0) return null;
+    if (step.kind === "provided") return withdrawRef.current;
+    return offersSnapshot ? provideRef.current : titleRef.current;
+  });
+
+  const perform = async (action: () => Promise<FeedbackStep | FeedbackFailure>) => {
     setPending(true);
     setError(null);
     const next = await action();
     setPending(false);
-    if (next === "withdraw_failed") setError(WITHDRAW_FAILED_MESSAGE);
-    else if (typeof next === "string") setError(FEEDBACK_FAILURE_MESSAGES[next]);
-    else setStep(next);
+    if (typeof next === "string") {
+      setError(FEEDBACK_FAILURE_MESSAGES[next]);
+      return;
+    }
+    setStep(next);
+    setActionCount((count) => count + 1);
   };
 
-  const rate = (rating: FeedbackRating) => run(async () => {
+  const rate = (rating: FeedbackRating) => perform(async () => {
     const sent = await sendRunFeedback(request, runId, rating);
     return sent.kind === "sent" ? { kind: "rated", rating } : sent.kind;
   });
 
-  const provide = () => run(async () => {
+  const provide = () => perform(async () => {
     const provided = await provideRunResult(request, runId);
-    return provided.kind === "provided" ? { kind: "provided", consentId: provided.consentId } : provided.kind;
+    return provided.kind === "provided" ? { kind: "provided", consentId: provided.consentId, justNow: true } : provided.kind;
   });
 
-  const withdraw = (consentId: string) => run(async () => {
-    const result = await withdrawConsentRecord(consentId, request);
-    return result === "withdrawn" ? { kind: "withdrawn" } : result === "signed_out" ? "unauthorized" : "withdraw_failed";
+  const withdraw = (consentId: string) => perform(async () => {
+    const result = await withdrawProvidedResult(request, consentId);
+    return result === "withdrawn" ? { kind: "withdrawn" } : result;
   });
 
   return (
     <section className="ai-results-feedback" aria-labelledby={titleId}>
-      <h2 id={titleId}>この結果の評価</h2>
+      <h2 id={titleId} ref={titleRef} tabIndex={-1}>この結果の評価</h2>
       <p className="ai-results-feedback__note">評価だけでは、結果の本文は送りません。</p>
       {step.kind === "provided" ? null : (
         <div className="ai-results-feedback__choices" role="group" aria-label="評価">
@@ -87,38 +132,36 @@ export function RunFeedback({
           ))}
         </div>
       )}
-      {step.kind === "rated" && step.rating === FEEDBACK_RATINGS.helpful ? (
-        <p className="ai-results-feedback__status" role="status">評価を送りました。ありがとうございます。</p>
-      ) : null}
-      {step.kind === "rated" && step.rating === FEEDBACK_RATINGS.unhelpful ? (
+      <p className="ai-results-feedback__status" role="status">{statusOf(step)}</p>
+      {offersSnapshot ? (
         <div className="ai-results-feedback__offer">
-          <p role="status">評価を送りました。ありがとうございます。</p>
-          {textContent === null ? null : (
-            <>
-              <h3>改善のために本文を提供しますか（任意）</h3>
-              <p>提供すると、下の本文の写しを AI の品質改善のために保存します。提供しなくても評価は届いています。提供はあとから取り消せて、取り消すと写しを削除します。</p>
-              <div className="ai-results-feedback__snapshot" role="region" aria-label="提供する本文" tabIndex={0}>
-                <TextResultBody featureId={featureId} content={textContent} />
-              </div>
-              <div className="ai-results-feedback__choices">
-                <button type="button" disabled={pending} onClick={() => void provide()}>
-                  {pending ? "送っています…" : "この本文を提供する"}
-                </button>
-              </div>
-            </>
-          )}
+          <h3>改善のために本文を提供しますか（任意）</h3>
+          <p>
+            提供すると、下の本文の写しを AI の品質改善のために保存します。提供しなくても評価は届いています。写しは提供から{FEEDBACK_SNAPSHOT_RETENTION_DAYS}日で自動で削除し、それより前でも取り消すとすぐに削除します。
+          </p>
+          <div className="ai-results-feedback__snapshot" role="region" aria-label="提供する本文" tabIndex={0}>
+            <TextResultBody featureId={featureId} content={textContent} />
+          </div>
+          <div className="ai-results-feedback__choices">
+            <button ref={provideRef} type="button" disabled={pending} onClick={() => void provide()}>
+              {pending ? "送っています…" : "この本文を提供する"}
+            </button>
+          </div>
         </div>
       ) : null}
       {step.kind === "provided" ? (
         <div className="ai-results-feedback__offer">
-          <p role="status">評価と本文を提供しました。ご協力ありがとうございます。</p>
-          <button className="secondary-button" type="button" disabled={pending} onClick={() => void withdraw(step.consentId)}>
+          <p>写しは提供から{FEEDBACK_SNAPSHOT_RETENTION_DAYS}日で自動で削除します。</p>
+          <button
+            ref={withdrawRef}
+            className="secondary-button"
+            type="button"
+            disabled={pending}
+            onClick={() => void withdraw(step.consentId)}
+          >
             {pending ? "取り消しています…" : "提供を取り消す"}
           </button>
         </div>
-      ) : null}
-      {step.kind === "withdrawn" ? (
-        <p className="ai-results-feedback__status" role="status">提供を取り消しました。提供した本文の写しは削除しました。</p>
       ) : null}
       {error === null ? null : <p className="form-message form-message--error" role="alert">{error}</p>}
     </section>

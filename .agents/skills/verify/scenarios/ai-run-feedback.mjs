@@ -71,6 +71,12 @@ export default async function aiRunFeedback({ page, run, step, login, signedInHo
   expect(helpful?.rating === 1 && helpful.has_snapshot === 0, `高評価の結果に写しは無いはず: ${JSON.stringify(helpful)}`);
   await step("run › 「この本文を提供する」で同意を記録し、その結果の写しだけが残る", { screen: "run" });
 
+  await page.reload();
+  await page.getByRole("heading", { name: "結果本文", exact: true }).waitFor({ timeout: 60_000 });
+  await panel.getByRole("status").filter({ hasText: "この結果の本文は、改善のために提供しています。" }).waitFor();
+  expect(await panel.getByRole("button", { name: "よくなかった", exact: true }).count() === 0, "提供中は評価を変えさせないはず");
+  await step("run › 開き直しても提供中と分かり、「提供を取り消す」を選べる", { screen: "run" });
+
   await panel.getByRole("button", { name: "提供を取り消す", exact: true }).click();
   await panel.getByRole("status").filter({ hasText: "提供を取り消しました。" }).waitFor();
   const withdrawn = feedbackRows(author).find((row) => row.run_id === providedRunId);
