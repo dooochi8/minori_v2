@@ -194,7 +194,7 @@ UI で着いた画面は、owner と admin が home・nurie・mail・illust・se
 - UI: `launch` 直後の依存の最適化による読み込み直しを避ける。`apps/client/vite.config.ts` の `optimizeDeps.include` に `motion/react` を足すか、ランダムウォークの前に `motion/react` を使う画面を一度開く。
 - UI: 役割ごとに seed を変える（例：owner は seed、admin は seed+1、member は seed+2）。同じ seed では owner と admin が同じ経路をたどる。
 - UI: 30歩では9画面までだった。歩数を60に増やすか、seed を変えて複数回回すと範囲が広がる。画面サイズを変えると候補のリンクも変わるので、`--viewport 390x844` も候補にする。
-- プロパティテストの増量: 招待だけが約50分かかる。招待は別の background で回し、所要時間の目安（[property-testing.md](property-testing.md#節目の増量実行) の約1時間）は今回の実測（約50分）を加えて更新する。今回の seed では HIRANO-679（`expire` が重なって Session が切れる）の反例は出なかった。679 を直すまでは seed によってその失敗が出る。679 の本文には fingerprint（`prop apps/api/tests/invitation-property.test.mjs;invariant;-`）がなく、完全一致の検索では見つからない。反例が「`expire` の連続のあとの `resend` が 401」なら 679 と同じとみなし、「起票」の手順2に従って 679 にコメントし、新しく起票しない。
+- プロパティテストの増量: 招待だけが約50分かかる。招待は別の background で回し、所要時間の目安（[property-testing.md](property-testing.md#節目の増量実行) の約1時間）は今回の実測（約50分）を加えて更新する。今回の seed では HIRANO-679（`expire` が重なって Session が切れる）の反例は出なかった。この失敗は HIRANO-679 で試験の Session の扱いを直して解消した。
 - API: 1,000 run で約41秒と軽く、新しい反例は出なかった。次回は `--runs` を増やすか seed を変える。増やしたときの所要時間は未計測。
 - 止める条件の上限（1回の実行で新しく作るイシュー10件）: 今回は0件で、上限が妥当かを判断する材料はまだない。
 - 証跡: プロパティテストのログには、コマンドと環境変数が残らない。次回は API と同じようにログの先頭へコマンドを書き出す。
