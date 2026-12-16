@@ -42,10 +42,12 @@ node scripts/verify-app.mjs seed-user --verified --garden 検証ひまわり園 
 ## Drive
 
 ```bash
-node scripts/verify-app.mjs run <シナリオ名|ファイル.mjs> [--viewport 320x640] [--as <email>] [--record]
+node scripts/verify-app.mjs run <シナリオ名|ファイル.mjs> [--viewport 320x640] [--as <email>] [--record] [--axe]
 ```
 
 `--record` は Playwright の trace（`trace.zip`）と、開いたページごとの動画（`video.webm`、2枚目から `video-2.webm`）を証跡に足す。trace は https://trace.playwright.dev に落とすか `npx playwright show-trace <証跡>/trace.zip` で開く。trace と動画は入力値・Cookie・確認 Token を伏せずに含むので、合成モードの使い捨ての利用者以外で撮った証跡は共有しない。
+
+`--axe` は各 `step` で axe-core（`scripts/drive-axe.mjs`）の a11y 検査を走らせ、違反の規則・影響・対象の selector・理由を `NN.axe.json` に保存し、`summary.md` に step ごとの件数と規則ごとの表を出す。違反があってもシナリオは失敗にしない。既定はオフで、CI の drive では走らせない（HIRANO-557。失敗にするのは別イシュー）。`suite --axe` で全シナリオに付け、`node scripts/verify-app.mjs axe [--run-id ID | --evidence DIR[,DIR]]` で規則と画面（機能マップの画面ID）ごとの一覧を Markdown で出す。
 
 シナリオは `.agents/skills/verify/scenarios/` の ES module。既定の export は次を受け取る非同期関数で、`feature` と `screens` を名前付きで export する。
 

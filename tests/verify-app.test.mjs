@@ -160,6 +160,54 @@ test("summary は操作・画面・スクリーンショット・エラー・失
   assert.match(summary, /## たどった経路\n\n- seed: 7\n\n## 失敗/u);
 });
 
+function axeResult() {
+  return {
+    scenario: "s",
+    status: "passed",
+    runId: "r1",
+    git: { head: "abc", dirty: false },
+    viewport: { width: 1280, height: 800 },
+    startedAt: "t0",
+    finishedAt: "t1",
+    steps: [
+      { name: "開く", screen: "home", url: "/", screenshot: "01.png", axe: { file: "01.axe.json", counts: { critical: 0, serious: 1, moderate: 1, minor: 0, unknown: 0 }, rules: [{ id: "color-contrast", impact: "serious", help: "色", nodes: 2 }, { id: "region", impact: "moderate", help: "領域", nodes: 1 }] } },
+      { name: "設定", screen: "settings", url: "/settings", screenshot: "02.png", axe: { file: "02.axe.json", counts: { critical: 0, serious: 0, moderate: 0, minor: 0, unknown: 0 }, rules: [] } },
+    ],
+    retakeOf: null,
+    recording: null,
+    axe: { version: "4.14.1" },
+    consoleErrors: [],
+    serverErrors: [],
+    notes: [],
+    error: null,
+  };
+}
+
+test("--axe で回した summary は step ごとの違反件数と axe.json へのリンク、規則ごとの節を出す", () => {
+  const lines = renderSummary(axeResult()).split("\n");
+  assert.ok(lines.includes("- a11y 違反（axe-core 4.14.1、step ごとの規則の延べ数）: serious 1・moderate 1"));
+  assert.ok(lines.includes("| # | 操作 | 画面 | URL | スクリーンショット | a11y 違反 |"));
+  assert.ok(lines.includes("| 1 | 開く | home | `/` | [01.png](01.png) | [serious 1・moderate 1](01.axe.json) |"));
+  assert.ok(lines.includes("| 2 | 設定 | settings | `/settings` | [02.png](02.png) | [0](02.axe.json) |"));
+  assert.ok(lines.includes("## a11y 違反（axe-core 4.14.1）"));
+  assert.ok(lines.includes("| serious | `color-contrast` | 2 | 1 | 色 |"));
+});
+
+test("--axe なしの summary と report は a11y の列も行も出さない", () => {
+  const checked = axeResult();
+  const plain = { ...checked, axe: null, steps: checked.steps.map((step) => ({ ...step, axe: null })) };
+  const summary = renderSummary(plain);
+  assert.doesNotMatch(summary, /a11y/u);
+  assert.ok(summary.split("\n").includes("| # | 操作 | 画面 | URL | スクリーンショット |"));
+  const report = renderReport({ run: reportRun(), scenarios: [{ directory: "/repo/.artifacts/verify-app/r/evidence/x-s", result: plain }], verify: null, root: "/repo" });
+  assert.doesNotMatch(report, /a11y/u);
+});
+
+test("report は --axe で回したシナリオの違反件数と一覧の出し方を示す", () => {
+  const report = renderReport({ run: reportRun(), scenarios: [{ directory: "/repo/.artifacts/verify-app/r/evidence/x-s", result: axeResult() }], verify: null, root: "/repo" });
+  assert.ok(report.split("\n").includes("- a11y 違反（axe-core 4.14.1、step ごとの規則の延べ数）: serious 1・moderate 1。一覧は `pnpm drive axe`"));
+});
+
 test("Playwright が見つからないときは場所の指定方法を示す", () => {
   const missing = () => { throw new Error("Cannot find module"); };
   assert.throws(() => loadPlaywright(missing), /MINORI_PLAYWRIGHT_MODULE/u);
