@@ -57,7 +57,7 @@ export type GekiEdit =
   | { readonly type: "remove_scene"; readonly scene: number }
   | { readonly type: "staging"; readonly field: GekiStagingField; readonly value: string };
 
-export function gekiScriptFromDraft(draft: GekiDraft): { readonly script: GekiScript; readonly nextRowId: number } {
+function gekiScriptFromDraft(draft: GekiDraft): { readonly script: GekiScript; readonly nextRowId: number } {
   let nextRowId = 0;
   const id = () => `row-${nextRowId++}`;
   const script: GekiScript = {

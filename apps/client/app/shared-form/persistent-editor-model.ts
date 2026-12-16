@@ -1,4 +1,4 @@
-import { decodeTextDraft, decodeTextDraftFields, isTextFieldFeatureId, textResultView, TEXT_FIELDS, type GekiOutputField, type TextDraftByFeature, type TextFeatureId, type TextFieldFeatureId, type TextDocument } from "@minori/contracts";
+import { decodeTextDraft, decodeTextDraftFields, isTextFieldFeatureId, textResultCopyText, textResultView, TEXT_FIELDS, type GekiOutputField, type TextDraftByFeature, type TextFeatureId, type TextFieldFeatureId, type TextDocument } from "@minori/contracts";
 import { TextClientError, type TextClient } from "../text-generation/client.js";
 
 type TextFieldsByFeature = { readonly [F in TextFieldFeatureId]: (typeof TEXT_FIELDS)[F][number] } & { readonly geki: GekiOutputField };
@@ -51,7 +51,7 @@ export function textEditorCopy(featureId: TextFeatureId, text: string, field?: s
     if (section === undefined) throw new TextClientError("invalid");
     return section.value;
   }
-  return featureId === "geki"
-    ? view.sections.map(section => `■${section.label}\n${section.value}`).join("\n\n")
-    : view.sections.map(section => section.value).join("\n\n");
+  const whole = textResultCopyText(featureId, text);
+  if (whole === null) throw new TextClientError("invalid");
+  return whole;
 }

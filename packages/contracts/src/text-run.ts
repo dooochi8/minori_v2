@@ -1,4 +1,4 @@
-import { GEKI_OUTPUT_FIELDS, GEKI_SECTION_LABELS, gekiSectionText } from "./geki.js";
+import { GEKI_OUTPUT_FIELDS, GEKI_SECTION_LABELS, gekiScriptText, gekiSectionText } from "./geki.js";
 import { decodeTextDraft, isTextFeatureId, TEXT_FIELD_LABELS, TEXT_FIELDS } from "./text-generation.js";
 
 export interface TextResultSection {
@@ -36,4 +36,13 @@ export function textResultView(featureId: string, content: string): TextResultVi
     case "youroku": return textResultSections(TEXT_FIELDS.youroku, TEXT_FIELD_LABELS.youroku, decodeTextDraft("youroku", content));
     case "geki": return gekiResultView(content);
   }
+}
+
+export function textResultCopyText(featureId: string, content: string): string | null {
+  if (featureId === "geki") {
+    const draft = decodeTextDraft("geki", content);
+    return draft === null ? null : gekiScriptText(draft);
+  }
+  const view = textResultView(featureId, content);
+  return view.kind === "sections" ? view.sections.map((section) => section.value).join("\n\n") : null;
 }

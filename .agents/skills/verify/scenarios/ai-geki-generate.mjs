@@ -68,7 +68,7 @@ export default async function aiGekiGenerate({ page, run, step, login, signedInH
   await notices.waitFor();
   const blocked = await notices.textContent();
   expect(blocked.includes("直すまで保存しません"), `役の説明が空の間は保存しないと知らせるはず: ${blocked}`);
-  await draftEditor.getByText("入力されていない項目があるため、まだ保存していません。", { exact: true }).waitFor();
+  await draftEditor.getByText("保存できない内容があるため、まだ保存していません。", { exact: true }).waitFor();
   expect(await draftEditor.getByRole("button", { name: "園内に共有", exact: true }).isDisabled(), "保存できない間は共有できないはず");
   expect(await page.getByRole("button", { name: "劇脚本を再生成", exact: true }).isDisabled(), "保存していない編集がある間は再生成で置き換えないはず");
   await step("geki › 「役を足す」で役「かぶ」を足す → 説明が空の間は保存せず、共有と再生成も止める", { screen: "geki" });

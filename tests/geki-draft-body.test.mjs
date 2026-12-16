@@ -14,6 +14,8 @@ const { act, createElement, useState } = await import("../apps/client/node_modul
 const { createRoot } = await import("../apps/client/node_modules/react-dom/client.js");
 const { decodeTextDraft, GEKI_FIXTURES } = await import("../packages/contracts/dist/index.js");
 const { GekiChildrenCountContext, GekiDraftBody } = await import("../apps/client/dist/types/app/geki-compose/draft-body.js");
+const { PersistentTextEditor } = await import("../apps/client/dist/types/app/shared-form/persistent-editor.js");
+const { createTextEditorTarget } = await import("../apps/client/dist/types/app/shared-form/persistent-editor-model.js");
 
 const fixture = GEKI_FIXTURES.find((item) => item.id === "nensho-kabu");
 const savedText = JSON.stringify(fixture.draft);
@@ -104,5 +106,61 @@ test("配役の合計が子どもの人数と合わないと知らせ、コピ�
     assert.ok(copyButtons.every((button) => button.disabled === true || button.getAttribute("disabled") !== null));
   } finally {
     locked.unmount();
+  }
+});
+
+function fakeGekiClient() {
+  const scope = { featureId: "geki", organizationId: "org-1", userId: "user-1" };
+  const base = { id: "draft-1", artifact_id: "artifact-1", organization_id: "org-1", user_id: "user-1", feature_id: "geki" };
+  const restoredText = JSON.stringify({ ...fixture.draft, title: "版1の題名" });
+  const saved = [];
+  const restoring = Promise.withResolvers();
+  const client = {
+    scope,
+    async createDraft() { return { ...base, revision: 1, text: savedText }; },
+    async versions() { return [{ version: 1, text: restoredText, saved_at: "2026-12-16T00:00:00.000Z" }]; },
+    async restore(document) { await restoring.promise; return { ...base, revision: document.revision + 1, text: restoredText }; },
+    async save(document, text) { saved.push(text); return { ...base, revision: document.revision + 1, text }; },
+    async draft() { return { ...base, revision: 1, text: savedText }; },
+  };
+  return { client, saved, restoring };
+}
+
+const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+const statusTexts = (container) => findAll(container, (node) => node.getAttribute("role") === "status").map((node) => node.textContent);
+const buttonNamed = (container, name) => findAll(container, (node) => node.tagName === "BUTTON" && node.textContent === name)[0];
+
+test("版を戻している間に保存できない編集をしても、戻した後に画面の入力を残し、保存できない表示のまま自動保存しない", async () => {
+  const fake = fakeGekiClient();
+  const target = createTextEditorTarget(fake.client, "artifact-1");
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  try {
+    act(() => {
+      root.render(createElement(GekiChildrenCountContext, { value: 6 },
+        createElement(PersistentTextEditor, { target, body: GekiDraftBody })));
+    });
+    await settle();
+    assert.equal(titleInput(container).value, fixture.draft.title);
+    act(() => { buttonNamed(container, "この版に戻す").dispatchEvent(new MinEvent("click", { bubbles: true })); });
+    type(titleInput(container), "");
+    fake.restoring.resolve();
+    await settle();
+    assert.equal(titleInput(container).value, "", "戻している間に打った内容を、戻した本文で消さない");
+    assert.ok(statusTexts(container).includes("保存できない内容があるため、まだ保存していません。"));
+    const saveButton = buttonNamed(container, "版を保存");
+    assert.ok(saveButton.disabled === true || saveButton.getAttribute("disabled") !== null);
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 600)); });
+    assert.deepEqual(fake.saved, [], "保存できない間は自動保存しない");
+
+    type(titleInput(container), "直した題名");
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 600)); });
+    assert.equal(fake.saved.length, 1);
+    assert.equal(decodeTextDraft("geki", fake.saved[0]).title, "直した題名");
+    assert.ok(statusTexts(container).includes("下書きを保存しました。"));
+  } finally {
+    act(() => { root.unmount(); });
+    container.remove();
   }
 });
