@@ -248,6 +248,10 @@
 | 2026-12-16 | HIRANO-630 | floor-not-raised | 試験を約18件足したのに test-floor.json の api・db・root の下限を上げていなかった（thermos の最終レビュー）。verify の後に --raise で上げた | 文章のみ: 下限の上げ忘れは試験を消したときの検出が遅れるだけで、足した試験は動いている。PR ごとに下限を自動で上げるか main で上げるかは CI 運用の判断が要り、この PR の範囲で決められない |
 | 2026-12-16 | HIRANO-630 | merge-marker-committed | main を取り込んだ merge で、mistakes.md の競合マーカーを消さずにコミットした（thermos と Opus の最終レビュー）。マーカーを消し、両側の行を残した | 記録 |
 | 2026-12-16 | HIRANO-630 | docs-claims-unverified-behavior | 文書が「元の書き込みが成功して記録だけ抜けることはない」と書いたが、記録の文は条件つきで、結果が読めないときは0行になる（thermos と Opus の最終レビュー）。条件を書き直した | ルール化待ち HIRANO-724 |
+| 2026-12-16 | HIRANO-656 | copy-change-missed-references | 規約・ポリシーを差し替えたのに、検証手順書 auth.md に「（仮の文書と版）」が残った（thermos の自己レビュー） | ルール化待ち HIRANO-747 |
+| 2026-12-16 | HIRANO-656 | unfocusable-scroll-region | 横にスクロールする表の囲みがキーボードでフォーカスできず名前もなかった（Opus のレビュー）。role=region・aria-label・tabIndex を付けた | 記録 |
+| 2026-12-16 | HIRANO-656 | selector-specificity-override | 文書の前文と施行日がカード直下の p を薄くする既存の規則に負け、各条の本文と色がそろわなかった（Opus と thermos のレビュー）。前文を囲みに入れて既存の規則から外した | 記録 |
+| 2026-12-16 | HIRANO-656 | borrowed-label-constant | 役割の呼び名に共有範囲の表示名（SHARE_VISIBILITY_LABELS.administrators）を借りていた（thermos の自己レビュー）。役割の箇所は MANAGER_ROLES_LABEL にした | 一回限り |
 
 ## 集計できていない範囲
 
