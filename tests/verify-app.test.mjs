@@ -44,6 +44,7 @@ import {
   aiEnvVars,
 } from "../scripts/verify-app.mjs";
 import { smokeTargets } from "../.agents/skills/verify/scenarios/screens-smoke.mjs";
+import { HOME_RESTART, createRandom, distinctProblems, fingerprint, parseWalkOptions, pickLink, randomWalk, renderWalk, screenMatcher, uiProblem } from "../.agents/skills/verify/scenarios/support/random-walk.mjs";
 
 test("引数はコマンド・位置引数・値つき・真偽のオプションに分ける", () => {
   assert.deepEqual(parseArgs(["run", "home-signed-in", "--viewport", "320x640", "--verified", "--as=a@example.invalid"]), {
@@ -146,6 +147,7 @@ test("summary は操作・画面・スクリーンショット・エラー・失
     recording: { trace: "trace.zip", videos: ["video.webm", "video-2.webm"] },
     consoleErrors: ["boom"],
     serverErrors: [],
+    notes: [{ heading: "たどった経路", lines: ["- seed: 7"] }],
     error: "Error: x",
   });
   assert.match(summary, /結果: 失敗/u);
@@ -155,7 +157,7 @@ test("summary は操作・画面・スクリーンショット・エラー・失
   assert.match(summary, /未コミットの変更あり/u);
   assert.match(summary, /\| 1 \| 開く \| home \| `\/` \| \[01\.png\]\(01\.png\) \|/u);
   assert.match(summary, /- `boom`/u);
-  assert.match(summary, /## 失敗/u);
+  assert.match(summary, /## たどった経路\n\n- seed: 7\n\n## 失敗/u);
 });
 
 test("Playwright が見つからないときは場所の指定方法を示す", () => {
@@ -163,20 +165,151 @@ test("Playwright が見つからないときは場所の指定方法を示す", 
   assert.throws(() => loadPlaywright(missing), /MINORI_PLAYWRIGHT_MODULE/u);
 });
 
+async function readFeatureMap() {
+  return JSON.parse(await readFile(path.join(repositoryRoot, "docs/harness/feature-map.json"), "utf8"));
+}
+
+const EXPLORE_DIRECTORY = "explore";
+
+async function scenarioFiles(directory) {
+  return (await readdir(path.join(repositoryRoot, scenariosDirectory, directory))).filter((name) => name.endsWith(".mjs")).map((name) => path.posix.join(directory, name));
+}
+
 test("シナリオは機能マップの画面とレシピに対応し、既定の関数を持つ", async () => {
-  const map = JSON.parse(await readFile(path.join(repositoryRoot, "docs/harness/feature-map.json"), "utf8"));
+  const map = await readFeatureMap();
   const screenIds = new Set(map.screens.map((screen) => screen.id));
   const recipeFeatures = new Set(map.recipes.map((recipe) => recipe.feature));
   const readme = await readFile(path.join(repositoryRoot, ".agents/skills/verify/features/README.md"), "utf8");
-  const names = (await readdir(path.join(repositoryRoot, scenariosDirectory))).filter((name) => name.endsWith(".mjs"));
-  assert.ok(names.length >= 3);
-  for (const name of names) {
+  const fuzzing = await readFile(path.join(repositoryRoot, "docs/harness/fuzzing.md"), "utf8");
+  const suiteNames = await scenarioFiles("");
+  const exploreNames = await scenarioFiles(EXPLORE_DIRECTORY);
+  assert.ok(suiteNames.length >= 3);
+  assert.ok(exploreNames.length >= 1);
+  for (const name of [...suiteNames, ...exploreNames]) {
     const scenario = await import(pathToFileURL(path.join(repositoryRoot, scenariosDirectory, name)).href);
     assert.equal(typeof scenario.default, "function", name);
     for (const screen of scenario.screens) assert.ok(screenIds.has(screen), `${name}: ${screen}`);
     if (scenario.feature !== "screens") assert.ok(recipeFeatures.has(scenario.feature), `${name}: ${scenario.feature}`);
-    assert.match(readme, new RegExp(`\\| \`${name.replace(/\.mjs$/u, "")}\` \\|`, "u"), `${name} が README のシナリオ表にない`);
+    const listing = exploreNames.includes(name) ? { text: fuzzing, where: "docs/harness/fuzzing.md の表" } : { text: readme, where: "README のシナリオ表" };
+    assert.match(listing.text, new RegExp(`\\| \`${name.replace(/\.mjs$/u, "")}\` \\|`, "u"), `${name} が ${listing.where}にない`);
   }
+});
+
+test("探索シナリオは suite と CI の drive に入らず、run で名前を指定して回す", async () => {
+  const names = await listScenarioNames();
+  assert.equal(names.some((name) => name.startsWith(EXPLORE_DIRECTORY)), false);
+  assert.ok(!names.includes("ui-random-walk"));
+  const walk = await import(pathToFileURL(path.join(repositoryRoot, scenariosDirectory, EXPLORE_DIRECTORY, "ui-random-walk.mjs")).href);
+  await assert.rejects(
+    walk.default({ run: { synthetic: false }, options: {}, expect: (condition, message) => { if (!condition) throw new Error(message); } }),
+    /launch --synthetic/u,
+  );
+});
+
+function featureMapGraph(map, extraLinks = {}) {
+  const shell = map.navigation.flatMap((navigation) => navigation.items.map((item) => item.to));
+  const links = new Map(map.screens.map((screen) => [screen.path, [...new Set([...shell, ...screen.ui.links, ...(extraLinks[screen.path] ?? [])])]]));
+  return (pathname) => (links.get(pathname) ?? []).map((href) => ({ href, name: href }));
+}
+
+async function walkGraph({ seed, steps, linksOf, matcher, shuffle = false }) {
+  let current = "/";
+  return randomWalk({
+    seed,
+    steps,
+    look: async () => {
+      const candidates = linksOf(current);
+      return { path: current, screen: matcher(current), candidates: shuffle ? [...candidates].reverse() : candidates };
+    },
+    follow: async (link) => {
+      current = link.href;
+      const screen = matcher(current);
+      return { to: current, screen, problems: screen === null ? [uiProblem("off-map", current)] : [] };
+    },
+  });
+}
+
+test("ランダムウォークは同じ seed なら機能マップの上で同じ経路をたどり、リンクの並び順に左右されない", async () => {
+  const map = await readFeatureMap();
+  const linksOf = featureMapGraph(map);
+  const matcher = screenMatcher(map.screens);
+  const route = (entries) => entries.map((entry) => `${entry.from}→${entry.to}`);
+  const first = await walkGraph({ seed: 20261216, steps: 40, linksOf, matcher });
+  const second = await walkGraph({ seed: 20261216, steps: 40, linksOf, matcher, shuffle: true });
+  const other = await walkGraph({ seed: 20261217, steps: 40, linksOf, matcher });
+  assert.equal(first.length, 40);
+  assert.deepEqual(route(second), route(first));
+  assert.notDeepEqual(route(other), route(first));
+  assert.ok(new Set(first.map((entry) => entry.screen)).size >= 4, "40 歩で4画面以上を訪れる");
+  assert.deepEqual(first.flatMap((entry) => entry.problems), []);
+});
+
+test("ランダムウォークは機能マップにない画面への到達を問題にし、リンクのない画面からはホームへ戻る", async () => {
+  const map = await readFeatureMap();
+  const matcher = screenMatcher(map.screens);
+  const broken = await walkGraph({ seed: 1, steps: 30, linksOf: () => [{ href: "/no-such-screen", name: "壊れたリンク" }], matcher });
+  assert.deepEqual(broken[0].problems, [{ token: "off-map", detail: "/no-such-screen" }]);
+  assert.equal(fingerprint(broken[0].screen ?? broken[0].fromScreen, broken[0].problems[0]), "ui home;off-map;-");
+  assert.throws(() => uiProblem("timeout", "x"), /UI の失敗のトークンではない: timeout/u);
+  assert.deepEqual(distinctProblems([uiProblem("console-error", "a"), uiProblem("console-error", "a"), uiProblem("no-alert", "a")]), [uiProblem("console-error", "a"), uiProblem("no-alert", "a")]);
+  const stranded = await walkGraph({ seed: 1, steps: 2, linksOf: () => [], matcher });
+  assert.deepEqual(stranded.map((entry) => entry.link), [HOME_RESTART, HOME_RESTART]);
+  assert.deepEqual(stranded.map((entry) => entry.screen), ["home", "home"]);
+});
+
+test("画面の照合は固定の区切りを引数より優先し、該当がなければ null（/* の画面には当てない）", () => {
+  const matcher = screenMatcher([
+    { id: "home", path: "/" },
+    { id: "run", path: "/runs/:runId" },
+    { id: "runs", path: "/runs" },
+    { id: "shared-form", path: "/ai/shared-form" },
+    { id: "feature", path: "/ai/:featureId" },
+    { id: "not-found", path: "/*" },
+  ]);
+  assert.equal(matcher("/"), "home");
+  assert.equal(matcher("/runs/"), "runs");
+  assert.equal(matcher("/runs/abc"), "run");
+  assert.equal(matcher("/ai/shared-form"), "shared-form");
+  assert.equal(matcher("/ai/mail"), "feature");
+  assert.equal(matcher("/runs/abc/extra"), null);
+  assert.equal(matcher("/x.y"), null);
+});
+
+test("乱数は seed で決まり、リンクは名前と行き先で重複を除いてから選ぶ", () => {
+  const draw = (seed) => Array.from({ length: 5 }, createRandom(seed));
+  assert.deepEqual(draw(42), draw(42));
+  assert.notDeepEqual(draw(42), draw(43));
+  assert.ok(draw(7).every((value) => value >= 0 && value < 1));
+  const fixed = () => 0.99;
+  const picked = pickLink(fixed, [{ href: "/b", name: "B" }, { href: "/a", name: "A" }, { href: "/b", name: "B", index: 3 }]);
+  assert.deepEqual(picked, { href: "/b", name: "B", index: 3 });
+  assert.equal(pickLink(fixed, []), null);
+});
+
+test("ランダムウォークの引数は seed・歩数・役割を検査し、seed を省くと時刻から作る", () => {
+  assert.deepEqual(parseWalkOptions({}, { now: () => 2 ** 32 + 5 }), { seed: 5, steps: 30, role: "owner" });
+  assert.deepEqual(parseWalkOptions({ seed: "0", steps: "500", role: "member" }), { seed: 0, steps: 500, role: "member" });
+  for (const [options, message] of [
+    [{ seed: true }, /--seed/u],
+    [{ seed: "-1" }, /--seed/u],
+    [{ seed: String(2 ** 32) }, /--seed/u],
+    [{ steps: "0" }, /--steps/u],
+    [{ steps: "501" }, /--steps/u],
+    [{ role: "operator" }, /--role/u],
+  ]) assert.throws(() => parseWalkOptions(options), message, JSON.stringify(options));
+});
+
+test("ランダムウォークの記録は seed・再実行のコマンド・画面 ID の列と、歩ごとの経路と fingerprint を表にする", () => {
+  const lines = renderWalk({ seed: 9, steps: 2, role: "admin" }, [
+    { index: 1, from: "/", fromScreen: "home", link: { href: "/runs", name: "AI結果" }, to: "/runs", screen: "runs", problems: [] },
+    { index: 2, from: "/runs", fromScreen: "runs", link: { href: "/x|y", name: "壊れた" }, to: "/x|y", screen: null, problems: [uiProblem("off-map", "/x|y"), uiProblem("console-error", "boom")] },
+  ]);
+  assert.equal(lines[0], "- seed: `9` / 役割: admin / 歩数: 2");
+  assert.equal(lines[1], "- 再実行: `node scripts/verify-app.mjs run explore/ui-random-walk --seed 9 --steps 2 --role admin`");
+  assert.equal(lines[2], "- 画面 ID の列: home → runs → ?");
+  assert.equal(lines[3], "- 問題のあった歩: 1 / 2");
+  assert.equal(lines.at(-2), "| 1 | `/` | AI結果（`/runs`） | `/runs` | runs | — |");
+  assert.equal(lines.at(-1), "| 2 | `/runs` | 壊れた（`/x\\|y`） | `/x\\|y` | — | `ui runs;off-map;-` /x\\|y<br>`ui runs;console-error;-` boom |");
 });
 
 test("スモークはパラメータ付きの画面を開かない", async () => {
@@ -633,6 +766,7 @@ test("summary は撮っていない run に trace と動画の行を出さない
     recording: null,
     consoleErrors: [],
     serverErrors: [],
+    notes: [],
     error: null,
   });
   assert.doesNotMatch(summary, /trace|動画|撮り直し/u);
