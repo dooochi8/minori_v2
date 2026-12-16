@@ -227,6 +227,11 @@
 | 2026-12-16 | #430 | duplicated-ast-helpers | POST の組み立てと拒否コードの読み取りを consent から借りて写した（thermos の保守性担当のレビュー）。api-mutation.ts に移し、consent・feedback・削除で共有した | ルール化待ち HIRANO-729 |
 | 2026-12-16 | #430 | docs-claims-unverified-behavior | PR 本文が「メンバー一覧を返さない」「同じ key の再送で同じ依頼を返す」と書いたが、/organizations/{id}/members は除外しておらず、再送は実際の経路では 401 だった（Opus のレビュー）。一覧の除外と、取消用のログインからの再送で同じ依頼を返す実装と試験を足した | ルール化待ち HIRANO-724 |
 | 2026-12-16 | #430 | conflated-state-kinds | 取消画面の状態が任意の failed フラグと request を持たない cancelling を混ぜ、取り消し中に期限の文が消えた（thermos の保守性担当のレビュー）。request を持つ状態を pending・cancelling・cancel_failed に分けた | ルール化待ち HIRANO-728 |
+| 2026-12-16 | HIRANO-630 | duplicated-ast-helpers | KPI の運用 CLI が、bootstrap-owner の引数の解析・wrangler の設定読み・remote の確認・D1 の開き方を写した（thermos の保守性担当のレビュー）。scripts/d1-operator.mjs に移し、2つの CLI で共有した | ルール化待ち HIRANO-729 |
+| 2026-12-16 | HIRANO-630 | untested-branch | クリップボードへの書き込みに失敗したとき、画像の成果物のコピー、7日の窓が閉じる時刻ちょうどの分岐を試していなかった（Opus のレビュー）。geki-draft-body と artifact-usage-kpi の試験に足した | ルール化待ち HIRANO-717 |
+| 2026-12-16 | HIRANO-630 | metric-denominator-mismatch | 再利用率の分母に、コピー・保存・共有の操作がない画像の成果物を入れ、率が実際より低く出た（thermos のバグ担当と Opus のレビュー）。再利用率は文章の App だけで数え、画像は利用園数だけに入れた | 記録 |
+| 2026-12-16 | HIRANO-630 | audit-result-overloaded | テスト園の印の監査で result 列に test・production を入れ、成功・失敗の列の意味を変えた（thermos の保守性担当のレビュー）。result は success にし、印を付ける・外すを action で分けた | 記録 |
+| 2026-12-16 | HIRANO-630 | unrelated-version-bump | テスト園の印で organization_states.version を進め、園の状態を読む画面や処理の楽観ロックを無関係に失敗させうる形だった（Opus のレビュー）。印は is_test だけを条件つきで書き、version は進めない | 記録 |
 
 ## 集計できていない範囲
 

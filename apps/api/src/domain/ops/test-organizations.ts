@@ -1,4 +1,11 @@
-export const TEST_ORGANIZATION_AUDIT_ACTION = "organization.test_flag.changed";
+export const TEST_ORGANIZATION_AUDIT_ACTIONS = {
+  marked: "organization.test_flag.set",
+  cleared: "organization.test_flag.cleared",
+} as const;
+
+export const TEST_ORGANIZATION_REASONS = ["invalid_input", "organization_not_found", "concurrent_change"] as const;
+
+export type TestOrganizationRejection = (typeof TEST_ORGANIZATION_REASONS)[number];
 
 const ORGANIZATION_ID_MAX_LENGTH = 128;
 
@@ -10,14 +17,10 @@ export interface TestOrganizationRequest {
 
 export type TestOrganizationResult =
   | Readonly<{ ok: true; organizationId: string; isTest: boolean; changed: boolean }>
-  | Readonly<{ ok: false; reason: "invalid_input" | "organization_not_found" | "concurrent_change" }>;
-
-export const TEST_ORGANIZATION_REASONS = ["invalid_input", "organization_not_found", "concurrent_change"] as const;
+  | Readonly<{ ok: false; reason: TestOrganizationRejection }>;
 
 interface StateRow {
   readonly is_test: number;
-  readonly version: number;
-  readonly created_at_ms: number;
 }
 
 function validRequest(request: TestOrganizationRequest): boolean {
@@ -28,24 +31,20 @@ function validRequest(request: TestOrganizationRequest): boolean {
 
 export async function setTestOrganization(database: D1Database, request: TestOrganizationRequest): Promise<TestOrganizationResult> {
   if (!validRequest(request)) return { ok: false, reason: "invalid_input" };
-  const state = await database.prepare("SELECT is_test, version, created_at_ms FROM organization_states WHERE organization_id = ?")
+  const state = await database.prepare("SELECT is_test FROM organization_states WHERE organization_id = ?")
     .bind(request.organizationId).first<StateRow>();
   if (state === null) return { ok: false, reason: "organization_not_found" };
   const isTest = request.isTest ? 1 : 0;
   if (state.is_test === isTest) return { ok: true, organizationId: request.organizationId, isTest: request.isTest, changed: false };
-  const updatedAtMs = Math.max(request.nowEpochMs, state.created_at_ms);
+  const action = request.isTest ? TEST_ORGANIZATION_AUDIT_ACTIONS.marked : TEST_ORGANIZATION_AUDIT_ACTIONS.cleared;
   const [, updated] = await database.batch([
     database.prepare(
       `INSERT INTO audit_logs (id, organization_id, actor_user_id, action, target_type, target_id, result, created_at_ms)
-       SELECT ?, ?, NULL, ?, 'organization', ?, ?, ?
-        WHERE EXISTS (SELECT 1 FROM organization_states WHERE organization_id = ? AND version = ? AND is_test = ?)`,
-    ).bind(
-      crypto.randomUUID(), request.organizationId, TEST_ORGANIZATION_AUDIT_ACTION, request.organizationId,
-      request.isTest ? "test" : "production", request.nowEpochMs,
-      request.organizationId, state.version, state.is_test,
-    ),
-    database.prepare("UPDATE organization_states SET is_test = ?, version = version + 1, updated_at_ms = ? WHERE organization_id = ? AND version = ? AND is_test = ?")
-      .bind(isTest, updatedAtMs, request.organizationId, state.version, state.is_test),
+       SELECT ?1, ?2, NULL, ?3, 'organization', ?2, 'success', ?4
+        WHERE EXISTS (SELECT 1 FROM organization_states WHERE organization_id = ?2 AND is_test = ?5)`,
+    ).bind(crypto.randomUUID(), request.organizationId, action, request.nowEpochMs, state.is_test),
+    database.prepare("UPDATE organization_states SET is_test = ?1, updated_at_ms = max(updated_at_ms, ?2) WHERE organization_id = ?3 AND is_test = ?4")
+      .bind(isTest, request.nowEpochMs, request.organizationId, state.is_test),
   ]);
   if (updated?.meta.changes !== 1) return { ok: false, reason: "concurrent_change" };
   return { ok: true, organizationId: request.organizationId, isTest: request.isTest, changed: true };

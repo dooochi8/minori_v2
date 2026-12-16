@@ -1,3 +1,6 @@
+import { textFeatureRun } from "../ai/readable-run.js";
+import { ARTIFACT_REUSE_EVENTS_SQL } from "./artifact-usage.js";
+
 const DAY_MS = 86_400_000;
 const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
 const WEEK_DAYS = 7;
@@ -6,31 +9,35 @@ export const ARTIFACT_REUSE_WINDOW_MS = 7 * DAY_MS;
 
 export interface JstWeek {
   readonly startDate: string;
+  readonly endDate: string;
   readonly startsAtMs: number;
   readonly endsAtMs: number;
 }
 
 export interface FeatureReuse {
-  readonly feature_id: string;
+  readonly featureId: string;
   readonly generated: number;
   readonly reused: number;
 }
 
 export interface WeeklyKpi {
-  readonly week_start: string;
-  readonly week_end: string;
-  readonly active_organizations: number;
-  readonly artifacts_generated: number;
-  readonly artifacts_reused: number;
-  readonly reuse_rate: number | null;
-  readonly reuse_window_closed: boolean;
-  readonly by_feature: readonly FeatureReuse[];
+  readonly week: JstWeek;
+  readonly activeOrganizations: number;
+  readonly artifactsGenerated: number;
+  readonly artifactsReused: number;
+  readonly reuseRate: number | null;
+  readonly reuseWindowClosed: boolean;
+  readonly byFeature: readonly FeatureReuse[];
+  readonly measuredSinceMs: number | null;
 }
+
+const isoDate = (epochDay: number): string => new Date(epochDay * DAY_MS).toISOString().slice(0, 10);
 
 function weekFromEpochDay(startDay: number): JstWeek {
   const startsAtMs = startDay * DAY_MS - JST_OFFSET_MS;
   return {
-    startDate: new Date(startDay * DAY_MS).toISOString().slice(0, 10),
+    startDate: isoDate(startDay),
+    endDate: isoDate(startDay + WEEK_DAYS - 1),
     startsAtMs,
     endsAtMs: startsAtMs + WEEK_DAYS * DAY_MS,
   };
@@ -54,7 +61,7 @@ export function previousJstWeek(week: JstWeek): JstWeek {
   return jstWeekContaining(week.startsAtMs - DAY_MS);
 }
 
-const COHORT = `SELECT generated.organization_id, generated.artifact_id, generated.feature_id, generated.occurred_at_ms
+const GENERATED_IN_WEEK = `SELECT generated.organization_id, generated.artifact_id, generated.feature_id, generated.occurred_at_ms
   FROM artifact_usage_events AS generated
  WHERE generated.event = 'generated' AND generated.occurred_at_ms >= ?1 AND generated.occurred_at_ms < ?2
    AND NOT EXISTS (SELECT 1 FROM organization_states AS state
@@ -62,34 +69,30 @@ const COHORT = `SELECT generated.organization_id, generated.artifact_id, generat
 
 const REUSED_WITHIN_WINDOW = `EXISTS (SELECT 1 FROM artifact_usage_events AS reuse
   WHERE reuse.organization_id = cohort.organization_id AND reuse.artifact_id = cohort.artifact_id
-    AND reuse.event IN ('copy', 'save', 'share')
+    AND reuse.event IN (${ARTIFACT_REUSE_EVENTS_SQL})
     AND reuse.occurred_at_ms >= cohort.occurred_at_ms AND reuse.occurred_at_ms <= cohort.occurred_at_ms + ?3)`;
 
-interface FeatureRow {
-  readonly feature_id: string;
-  readonly generated: number;
-  readonly reused: number;
-}
-
 export async function readWeeklyKpi(database: D1Database, week: JstWeek, nowEpochMs: number): Promise<WeeklyKpi> {
-  const organizations = await database.prepare(`SELECT COUNT(DISTINCT cohort.organization_id) AS count FROM (${COHORT}) AS cohort`)
+  const organizations = await database.prepare(`SELECT COUNT(DISTINCT cohort.organization_id) AS count FROM (${GENERATED_IN_WEEK}) AS cohort`)
     .bind(week.startsAtMs, week.endsAtMs).first<{ count: number }>();
-  const features = await database.prepare(`SELECT cohort.feature_id, COUNT(*) AS generated,
+  const features = await database.prepare(`SELECT cohort.feature_id AS featureId, COUNT(*) AS generated,
       SUM(CASE WHEN ${REUSED_WITHIN_WINDOW} THEN 1 ELSE 0 END) AS reused
-      FROM (${COHORT}) AS cohort GROUP BY cohort.feature_id ORDER BY cohort.feature_id`)
-    .bind(week.startsAtMs, week.endsAtMs, ARTIFACT_REUSE_WINDOW_MS).all<FeatureRow>();
-  const activeOrganizations = organizations?.count ?? 0;
+      FROM (${GENERATED_IN_WEEK}) AS cohort WHERE ${textFeatureRun("cohort")}
+      GROUP BY cohort.feature_id ORDER BY cohort.feature_id`)
+    .bind(week.startsAtMs, week.endsAtMs, ARTIFACT_REUSE_WINDOW_MS).all<FeatureReuse>();
+  const measuredSince = await database.prepare("SELECT MIN(occurred_at_ms) AS since FROM artifact_usage_events WHERE event = 'generated'")
+    .first<{ since: number | null }>();
   const byFeature = features.results;
   const generated = byFeature.reduce((sum, row) => sum + row.generated, 0);
   const reused = byFeature.reduce((sum, row) => sum + row.reused, 0);
   return {
-    week_start: week.startDate,
-    week_end: new Date(week.endsAtMs + JST_OFFSET_MS - DAY_MS).toISOString().slice(0, 10),
-    active_organizations: activeOrganizations,
-    artifacts_generated: generated,
-    artifacts_reused: reused,
-    reuse_rate: generated === 0 ? null : reused / generated,
-    reuse_window_closed: nowEpochMs > week.endsAtMs + ARTIFACT_REUSE_WINDOW_MS,
-    by_feature: byFeature.map((row) => ({ feature_id: row.feature_id, generated: row.generated, reused: row.reused })),
+    week,
+    activeOrganizations: organizations?.count ?? 0,
+    artifactsGenerated: generated,
+    artifactsReused: reused,
+    reuseRate: generated === 0 ? null : reused / generated,
+    reuseWindowClosed: nowEpochMs >= week.endsAtMs + ARTIFACT_REUSE_WINDOW_MS,
+    byFeature,
+    measuredSinceMs: measuredSince?.since ?? null,
   };
 }

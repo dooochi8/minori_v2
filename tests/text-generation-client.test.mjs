@@ -261,16 +261,18 @@ test("コピーの記録は選んだ園と成果物 ID だけを送り、本文�
     sent.push({ path, init });
     return new Response(null, { status: 204 });
   });
-  assert.equal(await client.recordCopy("result-1"), true);
+  await client.recordCopy("result-1");
   assert.equal(sent.length, 1, "記録のためにログインや所属を取り直さない");
   assert.equal(sent[0].path, "/api/v1/usage-events");
   assert.equal(sent[0].init.method, "POST");
+  assert.equal(sent[0].init.keepalive, true);
   assert.equal(sent[0].init.headers["X-Minori-Organization-Id"], scope.organizationId);
   assert.deepEqual(JSON.parse(sent[0].init.body), { event: "copy", artifact_id: "result-1" });
 
-  assert.equal(await createTextClient(scope, async () => new Response(null, { status: 404 })).recordCopy("result-1"), false);
-  assert.equal(await createTextClient(scope, async () => { throw new TypeError("offline"); }).recordCopy("result-1"), false);
+  await createTextClient(scope, async () => new Response(null, { status: 404 })).recordCopy("result-1");
+  await createTextClient(scope, async () => { throw new TypeError("offline"); }).recordCopy("result-1");
+  await createTextClient(scope, () => { throw new TypeError("sync failure"); }).recordCopy("result-1");
   const untouched = [];
-  assert.equal(await createTextClient(scope, async (path) => { untouched.push(path); return new Response(null, { status: 204 }); }).recordCopy("../result"), false);
+  await createTextClient(scope, async (path) => { untouched.push(path); return new Response(null, { status: 204 }); }).recordCopy("../result");
   assert.deepEqual(untouched, [], "形の合わない ID は送らない");
 });

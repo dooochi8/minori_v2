@@ -905,7 +905,7 @@ export function finalizeDispatchStatements(
         input.run.id,
         input.preserveCancelled ? 1 : 0,
       ),
-    artifactGeneratedStatement(database, input.run.id, Date.parse(input.now)),
+    artifactGeneratedStatement(database, input.run.id, input.now),
   );
   const eventType = input.preserveCancelled
     ? "cancelled"
@@ -972,7 +972,9 @@ export function reconcileRunStatements(
       )
       .bind(targetStatus, input.now, input.run.id),
   );
-  if (isSettled) statements.push(artifactGeneratedStatement(database, input.run.id, Date.parse(input.now)));
+  if (isSettled) {
+    statements.push(artifactGeneratedStatement(database, input.run.id, input.now));
+  }
   if (input.run.status !== targetStatus) {
     const eventType = targetStatus === "succeeded"
       ? "completed"

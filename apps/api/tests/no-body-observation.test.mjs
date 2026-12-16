@@ -393,10 +393,10 @@ async function injectLeak(fixture, source, value) {
   }
 }
 
-async function removeInjectedLeak(fixture, observedCount) {
+async function removeInjectedLeak(fixture, observedCount, value) {
   fixture.log.entries.length = observedCount;
   await fixture.database.prepare("DELETE FROM audit_logs WHERE action = 'synthetic.leak'").run();
-  await fixture.database.prepare("DELETE FROM artifact_usage_events WHERE artifact_id NOT LIKE 'result-%'").run();
+  await fixture.database.prepare("DELETE FROM artifact_usage_events WHERE artifact_id = ?").bind(value).run();
 }
 
 test("T-LOG-01 登録から AI 実行・コピーの記録・失敗要求・2段階認証までのログ・要求 URL・エラー応答・SSE・監査ログ・利用イベントに本文・ファイル名・Token・パスワード・2段階認証の秘密と回復コードが出ず、出せば検出する", async (t) => {
@@ -443,7 +443,7 @@ test("T-LOG-01 登録から AI 実行・コピーの記録・失敗要求・2段
       await t.test(`${source} に ${name} を1か所出すと検出する`, async () => {
         await injectLeak(fixture, source, value);
         const leaks = findLeaks(await fixture.observations(), secrets);
-        await removeInjectedLeak(fixture, observedCount);
+        await removeInjectedLeak(fixture, observedCount, value);
         assert.ok(leaks.some((leak) => leak.secret === name), JSON.stringify(leaks));
         assert.deepEqual([...new Set(leaks.map((leak) => leak.source))], [source]);
       });

@@ -1,33 +1,37 @@
 #!/usr/bin/env node
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { repositoryRoot } from "./cloudflare-dev.mjs";
 import {
+  OPERATOR_TARGET_OPTIONS,
   OperatorError,
   UsageError,
   assertRemoteConfirmed,
   assertServiceBuilt,
   describeTarget,
   migrationHint,
-  openDatabase,
-  proxyConfig,
+  parseOperatorFlags,
   readWranglerConfig,
   resolveTarget,
-} from "./bootstrap-owner.mjs";
-import { configPath as defaultConfigPath, developmentContract, repositoryRoot } from "./cloudflare-dev.mjs";
+  withOperatorDatabase,
+} from "./d1-operator.mjs";
 
 const apiDirectory = path.join(repositoryRoot, "apps/api");
-const serviceModules = ["artifact-usage", "weekly-kpi", "test-organizations"].map((name) => ({
-  source: path.join(apiDirectory, `src/domain/kpi/${name}.ts`),
-  built: path.join(apiDirectory, `dist/domain/kpi/${name}.js`),
-}));
+const serviceModule = (directory, name) => ({
+  source: path.join(apiDirectory, `src/domain/${directory}/${name}.ts`),
+  built: path.join(apiDirectory, `dist/domain/${directory}/${name}.js`),
+});
+const services = {
+  weeklyKpi: serviceModule("kpi", "weekly-kpi"),
+  artifactUsage: serviceModule("kpi", "artifact-usage"),
+  testOrganizations: serviceModule("ops", "test-organizations"),
+};
 
 export const REASON_MESSAGES = Object.freeze({
   invalid_input: "園 ID の形式が正しくない。",
   organization_not_found: "この ID の園がない。",
-  concurrent_change: "読んだ後に園の状態が変わった。もう一度実行する。",
+  concurrent_change: "読んだ後に印が変わった。もう一度実行する。",
 });
 
 const usage = `使い方:
@@ -35,69 +39,30 @@ const usage = `使い方:
   node scripts/ops-kpi.mjs mark-test --organization-id 園ID --test true|false [オプション]
 
 weekly: 日本時間の週（月曜 0:00〜日曜 24:00）の週次利用園数と成果物の再利用率を JSON で出す。
-        --week を省くと、直前に終わった週を出す。テスト用の園は数えない。
+        --week を省くと、直前に終わった週を出す。テスト用の園は数えない。読むだけ。
 mark-test: 園をテスト用にする（true）か、テスト用から外す（false）。監査ログに残す。
 
 オプション:
-  --remote                  Cloudflare 上の D1 を使う。付けなければローカル D1。
   --confirm-database DB名   mark-test を remote で行うとき必須。表示された対象の DB 名と一致しなければ書き込まない。
-  --config パス             Wrangler の設定ファイル（既定: apps/api/wrangler.dev.jsonc）
-  --env 名前                Wrangler の環境名（既定: ${developmentContract.environment}）
-  --persist-to パス         ローカル D1 の保存先（既定: apps/api/.wrangler/state）
-  --help                    この説明を出す`;
+${OPERATOR_TARGET_OPTIONS}`;
 
 const commandOptions = new Map([
   ["weekly", new Map([["--week", "week"]])],
   ["mark-test", new Map([["--organization-id", "organizationId"], ["--test", "test"]])],
 ]);
-const sharedOptions = new Map([
-  ["--confirm-database", "confirmDatabase"],
-  ["--config", "config"],
-  ["--env", "environment"],
-  ["--persist-to", "persistTo"],
-]);
 
 export function parseArgs(argv) {
   const [command, ...rest] = argv;
-  if (command === "--help" || command === undefined) return { help: true };
+  if (command === undefined || command === "--help") return { help: true };
   const ownOptions = commandOptions.get(command);
   if (ownOptions === undefined) throw new UsageError(`知らないコマンド: ${command}`);
-  const options = {
-    command,
-    help: false,
-    remote: false,
-    config: defaultConfigPath,
-    environment: developmentContract.environment,
-    persistTo: null,
-    confirmDatabase: null,
-    week: null,
-    organizationId: null,
-    test: null,
-  };
-  const seen = new Set();
-  for (let index = 0; index < rest.length; index += 1) {
-    const flag = rest[index];
-    if (flag === "--remote") {
-      options.remote = true;
-      continue;
-    }
-    if (flag === "--help") return { help: true };
-    const key = ownOptions.get(flag) ?? sharedOptions.get(flag);
-    if (key === undefined) throw new UsageError(`知らない引数: ${flag}`);
-    if (seen.has(key)) throw new UsageError(`${flag} が2回ある`);
-    const value = rest[index + 1];
-    if (value === undefined || value.startsWith("--")) throw new UsageError(`${flag} に値がない`);
-    seen.add(key);
-    options[key] = value;
-    index += 1;
-  }
+  const options = { week: null, organizationId: null, test: null, ...parseOperatorFlags(rest, ownOptions), command };
+  if (options.help) return options;
   if (command === "mark-test") {
     if (options.organizationId === null) throw new UsageError("--organization-id は必須");
     if (options.test !== "true" && options.test !== "false") throw new UsageError("--test は true か false");
   }
   if (command === "weekly" && options.confirmDatabase !== null) throw new UsageError("--confirm-database は mark-test だけで使う");
-  if (options.remote && options.persistTo !== null) throw new UsageError("--persist-to はローカル D1 だけで使う");
-  if (!options.remote && options.confirmDatabase !== null) throw new UsageError("--confirm-database は --remote と一緒に使う");
   return options;
 }
 
@@ -106,6 +71,21 @@ export function resolveWeek(kpi, week, nowEpochMs) {
   const resolved = kpi.jstWeekStartingOn(week);
   if (resolved === null) throw new UsageError(`--week は月曜の日付（YYYY-MM-DD）: ${week}`);
   return resolved;
+}
+
+export function weeklyReport(kpi) {
+  return {
+    week_start: kpi.week.startDate,
+    week_end: kpi.week.endDate,
+    active_organizations: kpi.activeOrganizations,
+    artifacts_generated: kpi.artifactsGenerated,
+    artifacts_reused: kpi.artifactsReused,
+    reuse_rate: kpi.reuseRate,
+    reuse_window_closed: kpi.reuseWindowClosed,
+    measured_since: kpi.measuredSinceMs === null ? null : new Date(kpi.measuredSinceMs).toISOString(),
+    complete_week: kpi.measuredSinceMs !== null && kpi.measuredSinceMs <= kpi.week.startsAtMs,
+    by_feature: kpi.byFeature.map((row) => ({ feature_id: row.featureId, generated: row.generated, reused: row.reused })),
+  };
 }
 
 export function renderMarkOutcome(result) {
@@ -118,6 +98,8 @@ export function renderMarkOutcome(result) {
   const body = JSON.stringify({ organization_id: result.organizationId, is_test: result.isTest, changed: result.changed }, null, 2);
   return { exitCode: 0, stream: "stdout", text: `${header}\n${body}` };
 }
+
+const load = (service) => import(pathToFileURL(service.built).href);
 
 export async function main(argv = process.argv.slice(2), io = { stdout: process.stdout, stderr: process.stderr }, now = () => Date.now()) {
   let options;
@@ -138,60 +120,51 @@ export async function main(argv = process.argv.slice(2), io = { stdout: process.
     target = resolveTarget(readWranglerConfig(options.config), options);
     io.stdout.write(`${describeTarget(target)}\n`);
     if (options.command === "mark-test") assertRemoteConfirmed(target, options);
-    await assertServiceBuilt(serviceModules);
+    await assertServiceBuilt(Object.values(services));
   } catch (error) {
     if (!(error instanceof OperatorError)) throw error;
     io.stderr.write(`${error.message}\n`);
     return 1;
   }
-  const [weeklyKpi, testOrganizations] = await Promise.all([
-    import(pathToFileURL(serviceModules[1].built).href),
-    import(pathToFileURL(serviceModules[2].built).href),
-  ]);
-  let week = null;
+
   if (options.command === "weekly") {
+    const kpi = await load(services.weeklyKpi);
+    let week;
     try {
-      week = resolveWeek(weeklyKpi, options.week, now());
+      week = resolveWeek(kpi, options.week, now());
     } catch (error) {
       if (!(error instanceof UsageError)) throw error;
       io.stderr.write(`${error.message}\n`);
       return 1;
     }
+    return withOperatorDatabase(target, io, async (database) => {
+      try {
+        io.stdout.write(`${JSON.stringify(weeklyReport(await kpi.readWeeklyKpi(database, week, now())), null, 2)}\n`);
+        return 0;
+      } catch (error) {
+        io.stderr.write(`D1 を読めなかった: ${error.message}${migrationHint(target, options)}\n`);
+        return 1;
+      }
+    });
   }
 
-  const directory = await mkdtemp(path.join(os.tmpdir(), "minori-ops-kpi-"));
-  let proxy;
-  try {
-    const configFile = path.join(directory, "wrangler.json");
-    await writeFile(configFile, JSON.stringify(proxyConfig(target)));
+  const testOrganizations = await load(services.testOrganizations);
+  return withOperatorDatabase(target, io, async (database) => {
+    let result;
     try {
-      proxy = await openDatabase(target, configFile);
-    } catch (error) {
-      io.stderr.write(`D1 に接続できない。何も書いていない: ${error.message}\n`);
-      return 1;
-    }
-    const database = proxy.env[developmentContract.databaseBinding];
-    try {
-      if (week !== null) {
-        const report = await weeklyKpi.readWeeklyKpi(database, week, now());
-        io.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
-        return 0;
-      }
-      const outcome = renderMarkOutcome(await testOrganizations.setTestOrganization(database, {
+      result = await testOrganizations.setTestOrganization(database, {
         organizationId: options.organizationId,
         isTest: options.test === "true",
         nowEpochMs: now(),
-      }));
-      io[outcome.stream].write(`${outcome.text}\n`);
-      return outcome.exitCode;
+      });
     } catch (error) {
-      io.stderr.write(`D1 の処理が失敗した。もう一度実行して確かめる: ${error.message}${migrationHint(target, options)}\n`);
+      io.stderr.write(`D1 の処理が失敗し、結果が分からない。もう一度実行して確かめる: ${error.message}${migrationHint(target, options)}\n`);
       return 1;
     }
-  } finally {
-    await proxy?.dispose();
-    await rm(directory, { recursive: true, force: true });
-  }
+    const outcome = renderMarkOutcome(result);
+    io[outcome.stream].write(`${outcome.text}\n`);
+    return outcome.exitCode;
+  });
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

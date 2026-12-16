@@ -37,6 +37,16 @@ export function parseOrganizationShare(value: unknown, organizationId: string): 
 }
 
 export function createOrganizationHttp(scope: OrganizationScope, request: OrganizationRequest = fetch) {
+  function organizationHeaders(body: unknown): Record<string, string> {
+    return { "X-Minori-Organization-Id": scope.organizationId, ...(body === undefined ? {} : { "Content-Type": "application/json" }) };
+  }
+  async function notify(path: string, body: unknown): Promise<void> {
+    if (!isOrganizationIdentifier(scope.organizationId)) return;
+    try {
+      await request(`/api/v1${path}`, { method: "POST", credentials: "same-origin", cache: "no-store", keepalive: true,
+        headers: organizationHeaders(body), body: JSON.stringify(body) });
+    } catch { return; }
+  }
   async function authorize(signal?: AbortSignal): Promise<GardenSummary> {
     if (!isOrganizationIdentifier(scope.userId) || !isOrganizationIdentifier(scope.organizationId)) throw new TextClientError("unauthorized");
     const session = await restoreSession(request, signal);
@@ -54,7 +64,7 @@ export function createOrganizationHttp(scope: OrganizationScope, request: Organi
     let response: Response;
     try {
       response = await request(`/api/v1${path}`, { method, credentials: "same-origin", ...(signal ? { signal } : {}),
-        headers: { "X-Minori-Organization-Id": scope.organizationId, ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...(key ? { "Idempotency-Key": key } : {}) },
+        headers: { ...organizationHeaders(body), ...(key ? { "Idempotency-Key": key } : {}) },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     } catch { throw new TextClientError(method === "GET" ? "unavailable" : "unknown"); }
     const expectedRejection = expectedStatus === 202 ? ACCEPTANCE_REJECTIONS.find((candidate) => candidate.status === response.status) : undefined;
@@ -82,5 +92,5 @@ export function createOrganizationHttp(scope: OrganizationScope, request: Organi
   async function http(path: string, options: OrganizationHttpOptions): Promise<unknown> {
     return (await exchange(path, options)).body;
   }
-  return { authorize, exchange, http };
+  return { authorize, exchange, http, notify };
 }

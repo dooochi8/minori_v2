@@ -8,9 +8,11 @@ import {
 } from "../../domain/content/text-documents.js";
 import type { RequestBody } from "../request-body.js";
 import { systemClock } from "../../platform/clock.js";
+import { isArtifactCopyEvent } from "../../domain/kpi/artifact-usage.js";
 
 type Environment = { Bindings: CloudflareBindings };
-type HttpStatus = 200 | 201 | 204 | 400 | 401 | 403 | 404 | 409 | 503;
+type RouteReply = Readonly<{ body: unknown; status: HttpStatus }> | Readonly<{ noContent: true }>;
+type HttpStatus = 200 | 201 | 400 | 401 | 403 | 404 | 409 | 503;
 
 export interface TextDocumentsRouterOptions {
   readonly getVerifiedSession: (request: Request, bindings: CloudflareBindings) => Promise<TextPrincipal | null>;
@@ -63,7 +65,7 @@ export function createTextDocumentsRouter(options: TextDocumentsRouterOptions) {
   });
 
   async function handle(context: Context<Environment>, mutation: boolean,
-    operation: (repository: TextDocumentsRepository) => Promise<{ body: unknown; status: HttpStatus }>): Promise<Response> {
+    operation: (repository: TextDocumentsRepository) => Promise<RouteReply>): Promise<Response> {
     try {
       if ((mutation || context.req.header("origin")) && !options.isTrustedOrigin(context.req.raw, context.env)) {
         return context.json({ code: "UNTRUSTED_ORIGIN", message: "この送信元からは操作できません。" }, 403);
@@ -76,7 +78,7 @@ export function createTextDocumentsRouter(options: TextDocumentsRouterOptions) {
       if (!identifier(organizationId)) invalid();
       const repository = new TextDocumentsRepository(context.env.DB, session, options.now?.() ?? systemClock.epochMs(), organizationId);
       const result = await operation(repository);
-      if (result.status === 204) return context.body(null, 204);
+      if ("noContent" in result) return context.body(null, 204);
       return context.json(result.body, result.status);
     } catch (error) {
       if (error instanceof TextDocumentsError) {
@@ -150,9 +152,9 @@ export function createTextDocumentsRouter(options: TextDocumentsRouterOptions) {
   router.post("/usage-events", (context) => handle(context, true, async (repository) => {
     noQuery(context);
     const input = await body(context);
-    if (!keys(input, ["event", "artifact_id"]) || input.event !== "copy" || !identifier(input.artifact_id)) invalid();
+    if (!keys(input, ["event", "artifact_id"]) || !isArtifactCopyEvent(input.event) || !identifier(input.artifact_id)) invalid();
     await repository.recordCopy(input.artifact_id);
-    return { body: null, status: 204 };
+    return { noContent: true };
   }));
   router.get("/shared-artifacts/:shareId", (context) => handle(context, false, async (repository) => {
     noQuery(context);

@@ -7,7 +7,7 @@ export type TextFeatureAvailability = "available" | "unpublished" | "suspended";
 export interface TextScope<F extends TextFeatureId = TextFeatureId> { readonly featureId: F; readonly organizationId: string; readonly userId: string }
 
 export function createTextClient<F extends TextFeatureId>(scope: TextScope<F>, request: AiRunRequest = fetch) {
-  const { authorize, exchange, http } = createOrganizationHttp(scope, request);
+  const { authorize, exchange, http, notify } = createOrganizationHttp(scope, request);
   function document(value: unknown, expectedArtifact?: string): TextDocument {
     if (typeof value !== "object" || value === null) throw new TextClientError("invalid");
     const d = value as Partial<TextDocument>;
@@ -55,16 +55,8 @@ export function createTextClient<F extends TextFeatureId>(scope: TextScope<F>, r
       return snapshot(value);
     },
     async snapshot(shareId: string, signal?: AbortSignal) { return snapshot(await http(`/shared-artifacts/${pathSegment(shareId)}`, { method: "GET", signal })); },
-    async recordCopy(artifactId: string): Promise<boolean> {
-      if (!identifier(artifactId) || !identifier(scope.organizationId)) return false;
-      try {
-        const response = await request("/api/v1/usage-events", {
-          method: "POST", credentials: "same-origin", cache: "no-store", keepalive: true,
-          headers: { "X-Minori-Organization-Id": scope.organizationId, "Content-Type": "application/json" },
-          body: JSON.stringify({ event: "copy", artifact_id: artifactId }),
-        });
-        return response.status === 204;
-      } catch { return false; }
+    async recordCopy(artifactId: string): Promise<void> {
+      if (identifier(artifactId)) await notify("/usage-events", { event: "copy", artifact_id: artifactId });
     },
     async revoke(shareId: string, key: string, reason?: string, signal?: AbortSignal) { return snapshot(await http(`/shared-artifacts/${pathSegment(shareId)}`, { method: "DELETE", body: reason ? { reason } : {}, idempotencyKey: key, signal })); },
   };

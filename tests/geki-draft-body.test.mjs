@@ -122,7 +122,7 @@ function fakeGekiClient() {
     async restore(document) { await restoring.promise; return { ...base, revision: document.revision + 1, text: restoredText }; },
     async save(document, text) { saved.push(text); return { ...base, revision: document.revision + 1, text }; },
     async draft() { return { ...base, revision: 1, text: savedText }; },
-    async recordCopy(artifactId) { copies.push(artifactId); return true; },
+    async recordCopy(artifactId) { copies.push(artifactId); },
   };
   return { client, saved, copies, restoring };
 }
@@ -193,6 +193,30 @@ test("項目をコピーすると、そのボタンだけ「コピーしまし�
 
     type(titleInput(container), "直した題名");
     assert.equal(shownCopied(copyButtonNamed(container, "題名をコピー")), false, "編集した後はコピー済みと見せない");
+  } finally {
+    act(() => { root.unmount(); });
+    container.remove();
+    delete globalThis.navigator.clipboard;
+  }
+});
+
+test("クリップボードへ書けなかったコピーは記録に送らない", async () => {
+  const fake = fakeGekiClient();
+  const target = createTextEditorTarget(fake.client, "artifact-1");
+  Object.defineProperty(globalThis.navigator, "clipboard", { configurable: true, value: { writeText: async () => { throw new Error("denied"); } } });
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  try {
+    act(() => {
+      root.render(createElement(GekiChildrenCountContext, { value: 6 },
+        createElement(PersistentTextEditor, { target, body: GekiDraftBody })));
+    });
+    await settle();
+    act(() => { copyButtonNamed(container, "題名をコピー").dispatchEvent(new MinEvent("click", { bubbles: true })); });
+    await settle();
+    assert.deepEqual(fake.copies, []);
+    assert.equal(shownCopied(copyButtonNamed(container, "題名をコピー")), false);
   } finally {
     act(() => { root.unmount(); });
     container.remove();
