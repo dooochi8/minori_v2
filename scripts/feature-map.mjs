@@ -6,6 +6,7 @@ export const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.met
 export const clientAppDirectory = "apps/client/app";
 export const routesFile = `${clientAppDirectory}/routes.ts`;
 export const shellFile = `${clientAppDirectory}/app-shell.tsx`;
+export const navigationFile = `${clientAppDirectory}/app-navigation.ts`;
 export const backLinkFile = `${clientAppDirectory}/back-link.tsx`;
 export const recipesDirectory = ".agents/skills/verify/features";
 export const outputJson = "docs/harness/feature-map.json";
@@ -272,21 +273,19 @@ export function mergeUi(parts) {
   return merged;
 }
 
-export function parseNavigation(source) {
-  const navigations = [];
-  const pattern = /<nav\b[^>]*aria-label="([^"]+)"[^>]*>([\s\S]*?)<\/nav>/gu;
-  for (const [, name, body] of source.matchAll(pattern)) {
-    const items = [];
-    let previousEnd = 0;
-    for (const link of body.matchAll(/to="([^"]+)"[\s\S]*?>([\s\S]*?)<\/SessionActivityLink>/gu)) {
-      const label = collapse(link[2].replace(/<span aria-hidden="true">[^<]*<\/span>/gu, "").replace(/<[^>]+>/gu, ""));
-      const managersOnly = body.slice(previousEnd, link.index).replace(/<SessionActivityLink\s*$/u, "").trimEnd().endsWith("{canManageGarden ? (");
-      items.push(managersOnly ? { label, to: link[1], audience: "園長・副管理者のみ" } : { label, to: link[1] });
-      previousEnd = link.index + link[0].length;
-    }
-    navigations.push({ name, items });
-  }
-  return navigations;
+export function parseNavigation(shellSource, navigationSource) {
+  const items = new Map([...navigationSource.matchAll(/const (\w+): NavItem = \{ id: "[^"]+", to: "([^"]+)", label: "([^"]+)" \};/gu)]
+    .map(([, name, to, label]) => [name, { label, to }]));
+  const lists = /return canManageGarden \? \[([^\]]+)\] : \[([^\]]+)\];/u.exec(navigationSource);
+  if (lists === null) throw new Error(`${navigationFile} の navItems から項目の並びを読めない`);
+  const [managers, everyone] = [lists[1], lists[2]].map((list) => list.split(",").map((name) => name.trim()));
+  const ordered = managers.map((name) => {
+    const item = items.get(name);
+    if (item === undefined) throw new Error(`${navigationFile} に ${name} の定義がない`);
+    return everyone.includes(name) ? item : { ...item, audience: "園長・副管理者のみ" };
+  });
+  return [...shellSource.matchAll(/<nav\b[^>]*aria-label="([^"]+)"[^>]*>([\s\S]*?)<\/nav>/gu)]
+    .map(([, name, body]) => ({ name, items: body.includes("<NavigationLinks") ? ordered : [] }));
 }
 
 export function parseRecipe(file, text) {
@@ -352,6 +351,7 @@ async function loadRecipes(root) {
 export async function buildFeatureMap(root = repositoryRoot) {
   const routes = parseRoutes(await readFile(path.join(root, routesFile), "utf8"));
   const shellSource = await readFile(path.join(root, shellFile), "utf8");
+  const navigationSource = await readFile(path.join(root, navigationFile), "utf8");
   const backLinkPaths = parseBackLinkPaths(await readFile(path.join(root, backLinkFile), "utf8"));
   const manifest = await loadManifest(root);
   const recipes = await loadRecipes(root);
@@ -410,9 +410,9 @@ export async function buildFeatureMap(root = repositoryRoot) {
     .map((entry) => `Feature Manifest の ${entry.featureId}（${entry.route}）に対応する画面がない`);
 
   return {
-    sources: [routesFile, shellFile, "packages/contracts/src/feature-manifest.ts", `${recipesDirectory}/*.md`],
+    sources: [routesFile, shellFile, navigationFile, "packages/contracts/src/feature-manifest.ts", `${recipesDirectory}/*.md`],
     screens,
-    navigation: parseNavigation(shellSource),
+    navigation: parseNavigation(shellSource, navigationSource),
     shared,
     manifest: manifestEntries,
     recipes: recipes.map(({ file, feature, title, screens: covered }) => ({ file, feature, title, screens: covered })),

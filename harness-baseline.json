@@ -402,13 +402,7 @@
     }
   },
   "raw-css-color": {
-    "apps/client/app/geki-compose/styles.css": 1,
-    "apps/client/app/illust-compose/styles.css": 1,
-    "apps/client/app/image-generation/styles.css": 1,
-    "apps/client/app/mail-compose/styles.css": 1,
-    "apps/client/app/nurie-compose/styles.css": 1,
-    "apps/client/app/seisaku-compose/styles.css": 1,
-    "apps/client/app/youroku-compose/styles.css": 1
+    "apps/client/app/image-generation/styles.css": 1
   },
   "raw-css-radius": {
     "apps/client/app/ai-results/feature-carousel.css": 3,
@@ -421,21 +415,21 @@
     "apps/client/app/file-upload/styles.css": 4,
     "apps/client/app/garden-applications/styles.css": 3,
     "apps/client/app/garden.css": 6,
-    "apps/client/app/geki-compose/styles.css": 9,
+    "apps/client/app/geki-compose/styles.css": 7,
     "apps/client/app/home-favorites/styles.css": 1,
-    "apps/client/app/illust-compose/styles.css": 8,
+    "apps/client/app/illust-compose/styles.css": 6,
     "apps/client/app/image-generation/styles.css": 5,
     "apps/client/app/invitations/styles.css": 8,
     "apps/client/app/launch-intro/launch-intro.css": 4,
-    "apps/client/app/mail-compose/styles.css": 8,
-    "apps/client/app/nurie-compose/styles.css": 8,
+    "apps/client/app/mail-compose/styles.css": 6,
+    "apps/client/app/nurie-compose/styles.css": 6,
     "apps/client/app/ops/styles.css": 3,
-    "apps/client/app/seisaku-compose/styles.css": 7,
+    "apps/client/app/seisaku-compose/styles.css": 5,
     "apps/client/app/shared-artifacts/styles.css": 2,
     "apps/client/app/shared-form/styles.css": 6,
     "apps/client/app/two-factor/styles.css": 2,
     "apps/client/app/usage/styles.css": 3,
-    "apps/client/app/youroku-compose/styles.css": 7
+    "apps/client/app/youroku-compose/styles.css": 5
   },
   "raw-css-shadow": {
     "apps/client/app/ai-results/feature-carousel.css": 1

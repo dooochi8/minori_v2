@@ -38,6 +38,13 @@
   --color-app-youroku: #8A3552;
   --color-app-geki: #5B4A8A;
   --color-app-all: #74604F;
+  --color-input-bg: #FFFAF4;
+  --color-nav-bg: #3B2A20;
+  --color-nav-ink: #F1DCC6;
+  --color-nav-pill: #FFE3CC;
+  --color-nav-pill-ink: #3B2A20;
+  --color-nav-focus: #FFC79A;
+  --color-scrim: rgb(59 42 32 / 40%);
   --gradient-entry: linear-gradient(160deg, #FFD9B3 0%, #FFEFD6 55%, #FFF3E6 100%);
 
   --font-body: "Noto Sans JP", "Hiragino Sans", "Yu Gothic", sans-serif;
@@ -56,6 +63,7 @@
   --shadow-card: 0 1.125rem 2.5rem rgb(184 85 31 / 9%);
   --shadow-raised: 0 1.5rem 3.75rem rgb(59 42 32 / 16%);
   --shadow-button: 0 0.8rem 1.8rem rgb(184 85 31 / 18%);
+  --shadow-nav: 0 0.875rem 1.875rem rgb(59 42 32 / 25%);
   --ring-accent: 0 0 0 0.22rem color-mix(in srgb, var(--color-accent) 24%, transparent);
   --ring-warn: 0 0 0 0.22rem color-mix(in srgb, var(--color-warn) 20%, transparent);
   --ring-focus: 0 0 0 0.1rem var(--color-focus);
@@ -102,7 +110,6 @@
   --app-surface: var(--color-surface);
   --app-surface-soft: var(--color-surface-soft);
   --app-highlight: var(--color-warn-bg);
-  --app-header: var(--color-accent-weak);
   --app-ink: var(--color-ink);
   --app-heading: var(--color-ink);
   --app-muted: var(--color-ink-muted);
@@ -160,6 +167,13 @@ html[data-theme="dark"] {
   --color-app-youroku: #EBA9BF;
   --color-app-geki: #C4B5EA;
   --color-app-all: #D5CAC2;
+  --color-input-bg: #2B2420;
+  --color-nav-bg: #41342D;
+  --color-nav-ink: #F1DCC6;
+  --color-nav-pill: #F5C9A8;
+  --color-nav-pill-ink: #2C211D;
+  --color-nav-focus: #F5C9A8;
+  --color-scrim: rgb(0 0 0 / 55%);
   --color-accent-ink: #F5C9A8;
   --color-accent-weak: #4A372B;
   --color-ok-ink: #B7DEB7;
@@ -178,6 +192,7 @@ html[data-theme="dark"] {
   --color-disabled-line: #A89890;
   --shadow-card: 0 1.125rem 2.5rem rgb(0 0 0 / 18%);
   --shadow-raised: 0 1.5rem 3.75rem rgb(0 0 0 / 24%);
+  --shadow-nav: 0 0.875rem 1.875rem rgb(0 0 0 / 40%);
   --app-heading: var(--color-accent-ink);
   color-scheme: dark;
 }
@@ -206,6 +221,13 @@ html[data-theme="dark"] {
     --color-app-youroku: #EBA9BF;
     --color-app-geki: #C4B5EA;
     --color-app-all: #D5CAC2;
+    --color-input-bg: #2B2420;
+    --color-nav-bg: #41342D;
+    --color-nav-ink: #F1DCC6;
+    --color-nav-pill: #F5C9A8;
+    --color-nav-pill-ink: #2C211D;
+    --color-nav-focus: #F5C9A8;
+    --color-scrim: rgb(0 0 0 / 55%);
     --color-accent-ink: #F5C9A8;
     --color-accent-weak: #4A372B;
     --color-ok-ink: #B7DEB7;
@@ -224,6 +246,7 @@ html[data-theme="dark"] {
     --color-disabled-line: #A89890;
     --shadow-card: 0 1.125rem 2.5rem rgb(0 0 0 / 18%);
     --shadow-raised: 0 1.5rem 3.75rem rgb(0 0 0 / 24%);
+    --shadow-nav: 0 0.875rem 1.875rem rgb(0 0 0 / 40%);
     --app-heading: var(--color-accent-ink);
     color-scheme: dark;
   }

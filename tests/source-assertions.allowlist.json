@@ -2,9 +2,8 @@
   "files": {
     "tests/ai-results-ui.test.mjs": 30,
     "tests/app-shell-state.test.mjs": 3,
-    "tests/app-shell-ui.test.mjs": 60,
+    "tests/app-shell-ui.test.mjs": 58,
     "tests/bounded-json.test.mjs": 1,
-    "tests/enlarged-text-layout.test.mjs": 5,
     "tests/garden-model.test.mjs": 6,
     "tests/garden-ui.test.mjs": 22,
     "tests/helpers/hirano473-mail-acceptance-recovery.mjs": 1,
@@ -20,7 +19,7 @@
     "tests/route-fallback.test.mjs": 1,
     "tests/safe-area.test.mjs": 2,
     "tests/seisaku-compose-ui.test.mjs": 47,
-    "tests/shared-artifacts.test.mjs": 8,
+    "tests/shared-artifacts.test.mjs": 7,
     "tests/shared-form.test.mjs": 17,
     "tests/text-result-view.test.mjs": 9,
     "tests/youroku-compose-ui.test.mjs": 39

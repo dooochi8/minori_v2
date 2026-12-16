@@ -3,7 +3,7 @@ import { PRESSED, expectPress } from "./support/press.mjs";
 export const feature = "home-shell";
 export const screens = ["not-found", "login", "home"];
 
-const PRESS_TRANSITION = "transform 0.12s cubic-bezier(0.23, 1, 0.32, 1)";
+const PRESS_TRANSITION = "transform 0.1s cubic-bezier(0.23, 1, 0.32, 1)";
 
 async function transitionOf(locator) {
   return locator.evaluate((element) => {
@@ -52,7 +52,7 @@ export default async function buttonPress({ page, step, login, signedInHome, acc
   await submit.waitFor();
   const submitTransition = await transitionOf(submit);
   expect(submitTransition === PRESS_TRANSITION, `login › ボタン「ログイン」の transform の動きがナビと違う: ${submitTransition}`);
-  await expectPress(tools, submit, "login › ボタン「ログイン」", { expected: PRESSED, active: true }, { label: "login › ボタン「ログイン」を押している間 → scale(0.97)、transform 120ms cubic-bezier(0.23, 1, 0.32, 1)", screen: "login" });
+  await expectPress(tools, submit, "login › ボタン「ログイン」", { expected: PRESSED, active: true }, { label: "login › ボタン「ログイン」を押している間 → scale(0.97)、transform 100ms cubic-bezier(0.23, 1, 0.32, 1)", screen: "login" });
 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.reload();

@@ -20,7 +20,7 @@ const { light, darkOverrides, systemOverrides } = themeBlocks(tokens);
 const themes = [["light", light], ["dark", `${light}\n${darkOverrides}`], ["system", `${light}\n${systemOverrides}`]];
 
 const TEXT = ["--color-ink", "--color-ink-muted", "--color-accent-ink"];
-const SURFACES = ["--color-bg", "--color-surface", "--color-surface-soft", "--color-accent-weak", "--color-warn-bg"];
+const SURFACES = ["--color-bg", "--color-surface", "--color-surface-soft", "--color-accent-weak", "--color-warn-bg", "--color-input-bg"];
 const STATUS_TEXT = [
   ["--color-ok-ink", "--color-ok-bg"], ["--color-ok-ink", "--color-surface"],
   ["--color-warn-ink", "--color-warn-bg"], ["--color-warn-ink", "--color-surface"],
@@ -32,6 +32,8 @@ const FILLS = [
   ["--color-on-accent", "--color-ok"], ["--color-on-accent", "--color-warn"],
   ["--color-on-danger", "--color-danger"], ["--color-on-danger", "--color-danger-hover"], ["--color-on-danger", "--color-danger-active"],
 ];
+const NAV_TEXT = [["--color-nav-ink", "--color-nav-bg"], ["--color-nav-pill-ink", "--color-nav-pill"]];
+const NAV_PARTS = [["--color-nav-pill", "--color-nav-bg"], ["--color-nav-focus", "--color-nav-bg"], ["--color-control-line", "--color-input-bg"]];
 const APPS = ["mail", "seisaku", "nurie", "illust", "youroku", "geki", "all"];
 const PARTS = ["--color-control-line", "--color-focus", "--color-disabled-line", "--color-err-line", "--color-accent", "--color-ok", "--color-warn", "--color-danger"];
 const LEGACY = [
@@ -39,7 +41,7 @@ const LEGACY = [
   "--neutral-white", "--neutral-black", "--neutral-gray-dark", "--neutral-gray-medium", "--neutral-gray-light", "--neutral-gray-bg",
   "--status-success", "--status-warning", "--status-error", "--chart-bar-primary", "--chart-bar-light", "--chart-bar-secondary", "--chart-bar-accent",
   "--font-primary", "--font-english", "--font-number", "--compose-card-radius",
-  "--app-bg", "--app-surface", "--app-surface-soft", "--app-highlight", "--app-header", "--app-ink", "--app-heading", "--app-muted", "--app-label",
+  "--app-bg", "--app-surface", "--app-surface-soft", "--app-highlight", "--app-ink", "--app-heading", "--app-muted", "--app-label",
   "--app-on-accent", "--app-line", "--app-control-line", "--app-accent", "--app-accent-strong", "--app-focus", "--app-link", "--app-warm",
   "--app-danger", "--app-danger-ink", "--app-success-ink", "--app-success-bg", "--app-error-ink", "--app-error-bg", "--app-status-pending",
   "--app-status-success", "--app-status-error", "--app-error-surface", "--app-error-border", "--app-danger-hover", "--app-danger-active",
@@ -69,6 +71,12 @@ test("本文は 4.5:1、大きな文字と部品は 3:1 を light・dark・syste
     }
     for (const [foreground, background] of [...STATUS_TEXT, ...FILLS]) {
       assert.ok(ratio(theme, foreground, background) >= 4.5, `${name}: ${foreground} on ${background}`);
+    }
+    for (const [foreground, background] of NAV_TEXT) {
+      assert.ok(ratio(theme, foreground, background) >= 4.5, `${name}: ${foreground} on ${background}`);
+    }
+    for (const [foreground, background] of NAV_PARTS) {
+      assert.ok(ratio(theme, foreground, background) >= 3, `${name}: ${foreground} on ${background}`);
     }
     for (const app of APPS) assert.ok(ratio(theme, "--color-on-accent", `--color-app-${app}`) >= 4.5, `${name}: on ${app}`);
     for (const part of PARTS) {

@@ -2,6 +2,7 @@
   "sources": [
     "apps/client/app/routes.ts",
     "apps/client/app/app-shell.tsx",
+    "apps/client/app/app-navigation.ts",
     "packages/contracts/src/feature-manifest.ts",
     ".agents/skills/verify/features/*.md"
   ],
@@ -26,6 +27,7 @@
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-applications/components.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx"
       ],
       "ui": {
@@ -61,6 +63,7 @@
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
+        "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/two-factor/components.tsx"
       ],
@@ -147,6 +150,7 @@
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
+        "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/two-factor/components.tsx"
       ],
@@ -192,6 +196,7 @@
         "apps/client/app/back-link.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx"
       ],
       "ui": {
@@ -231,6 +236,7 @@
         "apps/client/app/consent/components.tsx",
         "apps/client/app/exports/export-panel.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx"
       ],
       "ui": {
@@ -324,6 +330,7 @@
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-applications/components.tsx",
+        "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx"
       ],
       "ui": {
@@ -353,6 +360,7 @@
       "sharedComponents": [
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
+        "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx"
       ],
       "ui": {
@@ -400,6 +408,7 @@
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx",
         "apps/client/app/text-result/components.tsx"
@@ -481,6 +490,7 @@
         "apps/client/app/compose-leave-guard.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx",
         "apps/client/app/text-result/components.tsx"
@@ -544,6 +554,7 @@
         "apps/client/app/image-generation/availability-notice.tsx",
         "apps/client/app/image-generation/components.tsx",
         "apps/client/app/image-generation/copy.ts",
+        "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
@@ -599,6 +610,7 @@
         "apps/client/app/image-generation/availability-notice.tsx",
         "apps/client/app/image-generation/components.tsx",
         "apps/client/app/image-generation/copy.ts",
+        "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
@@ -651,6 +663,7 @@
         "apps/client/app/compose-leave-guard.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/shared-form/persistent-editor.tsx",
         "apps/client/app/text-result/components.tsx"
@@ -713,6 +726,7 @@
         "apps/client/app/compose-leave-guard.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx"
       ],
       "ui": {
@@ -781,6 +795,7 @@
         "apps/client/app/back-link.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
+        "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx"
       ],
       "ui": {
@@ -822,6 +837,7 @@
         "apps/client/app/exports/export-panel.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
@@ -870,6 +886,7 @@
         "apps/client/app/back-link.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
@@ -905,6 +922,7 @@
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/shared-artifacts/components.tsx",
         "apps/client/app/text-result/components.tsx"
@@ -940,6 +958,7 @@
         "apps/client/app/back-link.tsx",
         "apps/client/app/consent/components.tsx",
         "apps/client/app/image-generation/components.tsx",
+        "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/shared-artifacts/components.tsx",
         "apps/client/app/text-result/components.tsx"
@@ -1212,11 +1231,8 @@
         "links": [
           "/",
           "/login",
-          "/members",
           "/register",
-          "/runs",
-          "/settings",
-          "/shared"
+          "/settings"
         ]
       }
     },
@@ -1457,6 +1473,36 @@
           "別のぬりえを生成",
           "利用状態を再確認"
         ],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/nav-icon.tsx",
+      "usedBy": [
+        "garden-application",
+        "geki",
+        "home",
+        "illust",
+        "image-prep",
+        "invitation",
+        "login",
+        "mail",
+        "members",
+        "nurie",
+        "run",
+        "runs",
+        "seisaku",
+        "settings",
+        "shared",
+        "shared-artifact",
+        "usage",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
         "labels": [],
         "ariaLabels": [],
         "links": []

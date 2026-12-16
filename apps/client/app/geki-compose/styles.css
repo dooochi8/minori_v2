@@ -330,21 +330,8 @@
 }
 
 .geki-leave-dialog {
-  width: min(30rem, var(--app-dialog-max-width));
-  max-height: var(--app-dialog-max-height);
   box-sizing: border-box;
   overflow: auto;
-  padding: clamp(1rem, 4vw, 1.5rem);
-  border: 1px solid var(--app-line);
-  border-radius: 1.1rem;
-  color: var(--app-ink);
-  background: var(--app-surface);
-  box-shadow: var(--app-shadow);
-  overflow-wrap: anywhere;
-}
-
-.geki-leave-dialog::backdrop {
-  background: rgb(0 0 0 / 45%);
 }
 
 .geki-leave-dialog h2 {
@@ -373,13 +360,13 @@
   margin: 0;
   padding: 0.7rem 0.8rem;
   border: 1px solid var(--app-control-line);
-  border-radius: 0.7rem;
+  border-radius: var(--radius-pill);
   font: inherit;
   font-weight: 700;
   line-height: 1.5;
   box-shadow: none;
   transform: none;
-  transition: background-color 140ms ease, border-color 140ms ease;
+  transition: background-color var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out);
 }
 
 .geki-leave-dialog__stay {

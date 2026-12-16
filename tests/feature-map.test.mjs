@@ -156,9 +156,15 @@ test("戻るリンクは行き先の名前を back-link.tsx の表でパスに�
   assert.throws(() => parseBackLinkPaths("export function BackLink() {}"), /FIXED_BACK_LINK_PATHS/u);
 });
 
-test("ナビゲーションのラベルは装飾記号を除いて読む", () => {
-  const navigation = parseNavigation(`<nav className="x" aria-label="下"><SessionActivityLink to="/" onUserAction={f}><span aria-hidden="true">⌂</span><span className="l">ホーム</span></SessionActivityLink></nav>`);
-  assert.deepEqual(navigation, [{ name: "下", items: [{ label: "ホーム", to: "/" }] }]);
+test("ナビゲーションの項目は navItems の並びから読み、園長・副管理者だけの項目に印を付ける", () => {
+  const navigationSource = `const A: NavItem = { id: "a", to: "/", label: "ホーム" };\nconst B: NavItem = { id: "b", to: "/b", label: "管理" };\nreturn canManageGarden ? [A, B] : [A];`;
+  const navigation = parseNavigation(`<nav className="x" aria-label="下"><NavigationLinks items={items} /></nav><nav aria-label="空"></nav>`, navigationSource);
+  assert.deepEqual(navigation, [
+    { name: "下", items: [{ label: "ホーム", to: "/" }, { label: "管理", to: "/b", audience: "園長・副管理者のみ" }] },
+    { name: "空", items: [] },
+  ]);
+  assert.throws(() => parseNavigation("<nav aria-label=\"下\"></nav>", "export const x = 1;"), /navItems/u);
+  assert.throws(() => parseNavigation("<nav aria-label=\"下\"></nav>", "return canManageGarden ? [A] : [A];"), /A の定義がない/u);
 });
 
 test("検証レシピは決められた4つのH2をこの順に持つ", async () => {

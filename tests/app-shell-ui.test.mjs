@@ -26,11 +26,7 @@ test("既存認証routeを維持してホームと設定を分離する", () => 
   assert.match(settings, /SignOutButton/u);
 });
 
-test("園の管理とAI結果へdesktop/mobile両方から移動できる", () => {
-  for (const path of ["members", "runs"]) {
-    assert.equal((shell.match(new RegExp(`to="/${path}"`, "gu")) ?? []).length, 2);
-    assert.match(shell, new RegExp(`active === "${path}"`, "u"));
-  }
+test("園の管理とAI結果の画面名を持ち、下部ナビは列幅を等分する", () => {
   assert.match(shell, /members: "園の管理"/u);
   assert.match(shell, /runs: "AI結果"/u);
   assert.match(styles, /\.bottom-navigation\s*\{[^}]*grid-auto-columns:\s*minmax\(0, 1fr\)/u);

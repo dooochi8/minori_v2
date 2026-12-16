@@ -2,7 +2,9 @@
   --motion-fast: 100ms;
   --motion-base: 200ms;
   --motion-slow: 250ms;
+  --motion-shimmer: 1.4s;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
 }
 
 @keyframes motion-rise {
@@ -15,6 +17,20 @@
 
 @keyframes motion-fade {
   from { opacity: 0; }
+}
+
+@keyframes motion-slide {
+  from { opacity: 0.6; transform: translateX(calc(var(--nav-pill-from) * 100%)); }
+}
+
+@keyframes motion-shimmer {
+  from { opacity: 0; transform: translateX(-100%); }
+  50% { opacity: 1; }
+  to { opacity: 0; transform: translateX(100%); }
+}
+
+@keyframes motion-breathe {
+  50% { opacity: 0.55; }
 }
 
 .app-main {
