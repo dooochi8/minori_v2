@@ -2,7 +2,8 @@
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-import { openSnapshot } from "./recovery-reapply.mjs";
+import { openSnapshot, parseZonedTime } from "./recovery-reapply.mjs";
+import { insertSql, sql } from "./sql-literal.mjs";
 
 const DAY_MS = 86_400_000;
 const SHA = "a".repeat(64);
@@ -12,157 +13,176 @@ export const DRILL_IDS = Object.freeze({
   organization: `${PREFIX}-garden`,
   owner: `${PREFIX}-owner`,
   leaver: `${PREFIX}-leaver`,
-  suspended: `${PREFIX}-suspended`,
+  admin: `${PREFIX}-admin`,
   consenter: `${PREFIX}-consenter`,
   ownerMember: `${PREFIX}-member-owner`,
   leaverMember: `${PREFIX}-member-leaver`,
-  suspendedMember: `${PREFIX}-member-suspended`,
+  adminMember: `${PREFIX}-member-admin`,
   session: `${PREFIX}-session`,
   revokedShare: `${PREFIX}-share-revoked`,
   incidentShare: `${PREFIX}-share-incident`,
+  oldShare: `${PREFIX}-share-old`,
   consent: `${PREFIX}-consent`,
   invitation: `${PREFIX}-invitation`,
   photo: `${PREFIX}-photo`,
   upload: `${PREFIX}-upload`,
   leftEvent: `${PREFIX}-event-left`,
+  roleEvent: `${PREFIX}-event-role`,
   leftAudit: `${PREFIX}-audit-left`,
   shareAudit: `${PREFIX}-audit-share`,
   receipt: `${PREFIX}-receipt`,
+  twoFactor: `${PREFIX}-two-factor`,
 });
 
-const ids = DRILL_IDS;
-
 export function drillObjectKey(fileId) {
-  return `private/${encodeURIComponent(ids.organization)}/${encodeURIComponent(ids.owner)}/${fileId}.png`;
+  return `private/${encodeURIComponent(DRILL_IDS.organization)}/${encodeURIComponent(DRILL_IDS.owner)}/${fileId}.png`;
 }
 
-function literal(value) {
-  if (value === null) return "NULL";
-  if (typeof value === "number" && Number.isSafeInteger(value)) return String(value);
-  if (typeof value === "string") return `'${value.replaceAll("'", "''")}'`;
-  throw new TypeError(`unsupported SQL value: ${typeof value}`);
-}
-
-function insert(table, row) {
-  const columns = Object.keys(row);
-  return `INSERT INTO "${table}" (${columns.map((column) => `"${column}"`).join(", ")}) VALUES (${columns.map((column) => literal(row[column])).join(", ")});`;
-}
+const isoDays = (atMs, days) => new Date(atMs + days * DAY_MS).toISOString();
 
 function file(id, status, atMs) {
-  const verified = status === "ready"
-    ? { object_version: "drill", object_etag: "drill", size_bytes: 68, sha256: SHA }
-    : {};
-  return insert("private_files", {
-    id, object_key: drillObjectKey(id), organization_id: ids.organization, owner_user_id: ids.owner, status,
+  const verified = status === "ready" ? { object_version: "drill", object_etag: "drill", size_bytes: 68, sha256: SHA } : {};
+  return insertSql("private_files", {
+    id, object_key: drillObjectKey(id), organization_id: DRILL_IDS.organization, owner_user_id: DRILL_IDS.owner, status,
     extension: "png", content_type: "image/png", max_bytes: 5_242_880, upload_expires_at_ms: atMs + 600_000,
     retention_expires_at_ms: atMs + 90 * DAY_MS, ...verified, revision: 1, created_at_ms: atMs, updated_at_ms: atMs,
   });
 }
 
+function share(id, createdAtMs) {
+  return insertSql("shared_artifacts", {
+    id, organization_id: DRILL_IDS.organization, author_user_id: DRILL_IDS.leaver, author_member_id: DRILL_IDS.leaverMember, feature_id: "mail",
+    visibility: "organization", status: "active", text: "復旧演習の共有", created_at: isoDays(createdAtMs, 0), retention_expires_at: isoDays(createdAtMs, 90),
+  });
+}
+
 function seed(atMs) {
-  const at = new Date(atMs).toISOString();
-  const members = [[ids.ownerMember, ids.owner, "owner"], [ids.leaverMember, ids.leaver, "member"], [ids.suspendedMember, ids.suspended, "member"]];
+  const members = [[DRILL_IDS.ownerMember, DRILL_IDS.owner, "owner"], [DRILL_IDS.leaverMember, DRILL_IDS.leaver, "member"], [DRILL_IDS.adminMember, DRILL_IDS.admin, "admin"]];
   return [
-    ...[ids.owner, ids.leaver, ids.suspended, ids.consenter].map((id) => insert("user", {
+    ...[DRILL_IDS.owner, DRILL_IDS.leaver, DRILL_IDS.admin, DRILL_IDS.consenter].map((id) => insertSql("user", {
       id, name: id, email: `${id}@recovery-drill.invalid`, email_verified: 1, created_at: atMs, updated_at: atMs,
     })),
-    insert("organization", { id: ids.organization, name: "復旧演習園", slug: ids.organization, created_at: atMs }),
+    insertSql("organization", { id: DRILL_IDS.organization, name: "復旧演習園", slug: DRILL_IDS.organization, created_at: atMs }),
     ...members.flatMap(([memberId, userId, role]) => [
-      insert("member", { id: memberId, organization_id: ids.organization, user_id: userId, role, created_at: atMs }),
-      insert("membership_states", { member_id: memberId, organization_id: ids.organization, user_id: userId, status: "active", version: 1, created_at_ms: atMs, updated_at_ms: atMs }),
+      insertSql("member", { id: memberId, organization_id: DRILL_IDS.organization, user_id: userId, role, created_at: atMs }),
+      insertSql("membership_states", { member_id: memberId, organization_id: DRILL_IDS.organization, user_id: userId, status: "active", version: 1, created_at_ms: atMs, updated_at_ms: atMs }),
     ]),
-    insert("session", { id: ids.session, expires_at: atMs + 30 * DAY_MS, token: `${ids.session}-token`, created_at: atMs, updated_at: atMs, user_id: ids.leaver }),
-    ...[ids.revokedShare, ids.incidentShare].map((id) => insert("shared_artifacts", {
-      id, organization_id: ids.organization, author_user_id: ids.leaver, author_member_id: ids.leaverMember, feature_id: "mail",
-      visibility: "organization", status: "active", text: "復旧演習の共有", created_at: at, retention_expires_at: new Date(atMs + 90 * DAY_MS).toISOString(),
-    })),
-    insert("organization_retention_policies", { organization_id: ids.organization, conversation_days: 90, version: 1, updated_at: at }),
-    insert("consent_records", { id: ids.consent, user_id: ids.consenter, purpose: "child_photo", resource_scope: ids.organization, consent_version: "drill", recorded_at_ms: atMs }),
-    insert("tenant_invitations", {
-      id: ids.invitation, organization_id: ids.organization, recipient_email: "invitee@recovery-drill.invalid", role: "member", status: "pending",
-      token_hash: SHA, token_version: 1, expires_at_ms: atMs + 7 * DAY_MS, created_at_ms: atMs, updated_at_ms: atMs, inviter_id: ids.owner,
+    insertSql("session", { id: DRILL_IDS.session, expires_at: atMs + 30 * DAY_MS, token: `${DRILL_IDS.session}-token`, created_at: atMs, updated_at: atMs, user_id: DRILL_IDS.leaver }),
+    share(DRILL_IDS.revokedShare, atMs),
+    share(DRILL_IDS.incidentShare, atMs),
+    share(DRILL_IDS.oldShare, atMs - 60 * DAY_MS),
+    insertSql("organization_retention_policies", { organization_id: DRILL_IDS.organization, conversation_days: 90, version: 1, updated_at: isoDays(atMs, 0) }),
+    insertSql("consent_records", { id: DRILL_IDS.consent, user_id: DRILL_IDS.consenter, purpose: "child_photo", resource_scope: DRILL_IDS.organization, consent_version: "drill", recorded_at_ms: atMs }),
+    insertSql("tenant_invitations", {
+      id: DRILL_IDS.invitation, organization_id: DRILL_IDS.organization, recipient_email: "invitee@recovery-drill.invalid", role: "member", status: "pending",
+      token_hash: SHA, token_version: 1, expires_at_ms: atMs + 7 * DAY_MS, created_at_ms: atMs, updated_at_ms: atMs, inviter_id: DRILL_IDS.owner,
     }),
-    file(ids.photo, "ready", atMs),
+    file(DRILL_IDS.photo, "ready", atMs),
   ];
 }
 
-function revocations(atMs) {
-  const at = new Date(atMs).toISOString();
+function membershipEvent(id, userId, memberId, eventType, roles, atMs) {
+  return insertSql("membership_events", {
+    id, operation_id: id, payload_hash: "drill", organization_id: DRILL_IDS.organization, subject_user_id: userId, actor_user_id: DRILL_IDS.owner,
+    member_id_snapshot: memberId, event_type: eventType, previous_status: "active", next_status: eventType === "left" ? "left" : "active",
+    previous_role: roles[0], next_role: roles[1], occurred_at_ms: atMs, recorded_at_ms: atMs,
+  });
+}
+
+function revokeShare(id, atMs) {
+  return sql`UPDATE shared_artifacts SET status = 'revoked', revoked_at = ${isoDays(atMs, 0)}, delete_after = ${isoDays(atMs, 30)} WHERE id = ${id} AND status = 'active'`;
+}
+
+function revoke(atMs) {
   return [
-    `DELETE FROM member WHERE id = ${literal(ids.leaverMember)};`,
-    insert("membership_events", {
-      id: ids.leftEvent, operation_id: ids.leftEvent, payload_hash: "drill", organization_id: ids.organization, subject_user_id: ids.leaver,
-      actor_user_id: ids.leaver, member_id_snapshot: ids.leaverMember, event_type: "left", previous_status: "active", next_status: "left",
-      previous_role: "member", next_role: "member", occurred_at_ms: atMs, recorded_at_ms: atMs,
-    }),
-    insert("audit_logs", { id: ids.leftAudit, organization_id: ids.organization, actor_user_id: ids.leaver, action: "membership.left", target_type: "membership", target_id: ids.leaverMember, result: "success", created_at_ms: atMs }),
-    `UPDATE membership_states SET status = 'suspended', version = version + 1, updated_at_ms = ${atMs} WHERE member_id = ${literal(ids.suspendedMember)};`,
-    `UPDATE shared_artifacts SET status = 'revoked', revoked_at = ${literal(at)}, delete_after = ${literal(new Date(atMs + 30 * DAY_MS).toISOString())} WHERE id = ${literal(ids.revokedShare)};`,
-    insert("audit_logs", { id: ids.shareAudit, organization_id: ids.organization, actor_user_id: ids.owner, action: "shared_artifact.revoked", target_type: "shared_artifact", target_id: ids.revokedShare, result: "{}", created_at_ms: atMs }),
-    `UPDATE organization_retention_policies SET conversation_days = 30, version = 2, updated_at = ${literal(at)} WHERE organization_id = ${literal(ids.organization)};`,
-    `UPDATE consent_records SET withdrawn_at_ms = ${atMs} WHERE id = ${literal(ids.consent)};`,
-    `UPDATE tenant_invitations SET status = 'revoked', revoked_at_ms = ${atMs}, updated_at_ms = ${atMs} WHERE id = ${literal(ids.invitation)};`,
-    insert("private_file_deletion_receipts", {
-      id: ids.receipt, file_id: ids.photo, organization_id: ids.organization, owner_user_id: ids.owner, object_key: drillObjectKey(ids.photo),
+    sql`DELETE FROM member WHERE id = ${DRILL_IDS.leaverMember}`,
+    membershipEvent(DRILL_IDS.leftEvent, DRILL_IDS.leaver, DRILL_IDS.leaverMember, "left", ["member", "member"], atMs),
+    insertSql("audit_logs", { id: DRILL_IDS.leftAudit, organization_id: DRILL_IDS.organization, actor_user_id: DRILL_IDS.leaver, action: "membership.left", target_type: "membership", target_id: DRILL_IDS.leaverMember, result: "success", created_at_ms: atMs }),
+    sql`UPDATE member SET role = 'member' WHERE id = ${DRILL_IDS.adminMember}`,
+    membershipEvent(DRILL_IDS.roleEvent, DRILL_IDS.admin, DRILL_IDS.adminMember, "role_changed", ["admin", "member"], atMs),
+    revokeShare(DRILL_IDS.revokedShare, atMs),
+    insertSql("audit_logs", { id: DRILL_IDS.shareAudit, organization_id: DRILL_IDS.organization, actor_user_id: DRILL_IDS.owner, action: "shared_artifact.revoked", target_type: "shared_artifact", target_id: DRILL_IDS.revokedShare, result: "{}", created_at_ms: atMs }),
+    sql`UPDATE shared_artifacts SET retention_expires_at = strftime('%Y-%m-%dT%H:%M:%fZ', created_at, '+30 days') WHERE organization_id = ${DRILL_IDS.organization}`,
+    sql`UPDATE organization_retention_policies SET conversation_days = 30, pending_days = NULL, pending_effective_at = NULL, pending_requested_at = NULL, pending_requested_by_user_id = NULL, version = version + 1, updated_at = ${isoDays(atMs, 0)} WHERE organization_id = ${DRILL_IDS.organization}`,
+    sql`UPDATE consent_records SET withdrawn_at_ms = ${atMs} WHERE id = ${DRILL_IDS.consent}`,
+    sql`UPDATE tenant_invitations SET status = 'revoked', revoked_at_ms = ${atMs}, updated_at_ms = ${atMs} WHERE id = ${DRILL_IDS.invitation}`,
+    insertSql("private_file_deletion_receipts", {
+      id: DRILL_IDS.receipt, file_id: DRILL_IDS.photo, organization_id: DRILL_IDS.organization, owner_user_id: DRILL_IDS.owner, object_key: drillObjectKey(DRILL_IDS.photo),
       retention_expires_at_ms: atMs + 89 * DAY_MS, file_revision: 2, status: "requested", requested_at_ms: atMs, purge_at_ms: atMs + DAY_MS, updated_at_ms: atMs,
     }),
-    `UPDATE private_files SET status = 'deleted', deleted_at_ms = ${atMs}, revision = 2, updated_at_ms = ${atMs} WHERE id = ${literal(ids.photo)};`,
-    file(ids.upload, "pending", atMs),
+    sql`UPDATE private_files SET status = 'deleted', deleted_at_ms = ${atMs}, revision = 2, updated_at_ms = ${atMs} WHERE id = ${DRILL_IDS.photo}`,
+    file(DRILL_IDS.upload, "pending", atMs),
+    insertSql("organization_feature_suspensions", { organization_id: DRILL_IDS.organization, feature_id: "mail", reason: "復旧演習", suspended_by_user_id: DRILL_IDS.owner, suspended_at_ms: atMs }),
+    insertSql("two_factor", { id: DRILL_IDS.twoFactor, secret: "drill-secret", backup_codes: "drill-codes", user_id: DRILL_IDS.consenter, verified: 1, failed_verification_count: 0 }),
+    sql`UPDATE user SET two_factor_enabled = 1, updated_at = ${atMs} WHERE id = ${DRILL_IDS.consenter}`,
   ];
 }
 
 function incident(atMs) {
-  const at = new Date(atMs).toISOString();
-  return [
-    `UPDATE shared_artifacts SET status = 'revoked', revoked_at = ${literal(at)}, delete_after = ${literal(new Date(atMs + 30 * DAY_MS).toISOString())} WHERE id = ${literal(ids.incidentShare)} AND status = 'active';`,
-  ];
+  return [revokeShare(DRILL_IDS.incidentShare, atMs)];
 }
 
 function cleanup() {
-  const organization = literal(ids.organization);
-  const users = [ids.owner, ids.leaver, ids.suspended, ids.consenter].map(literal).join(", ");
   return [
-    `DELETE FROM private_file_deletion_receipts WHERE organization_id = ${organization};`,
-    `DELETE FROM private_files WHERE organization_id = ${organization};`,
-    `DELETE FROM tenant_invitations WHERE organization_id = ${organization};`,
-    `DELETE FROM shared_artifacts WHERE organization_id = ${organization};`,
-    `DELETE FROM organization_retention_policies WHERE organization_id = ${organization};`,
-    `DELETE FROM membership_events WHERE organization_id = ${organization};`,
-    `DELETE FROM audit_logs WHERE organization_id = ${organization};`,
-    `DELETE FROM member WHERE organization_id = ${organization};`,
-    `DELETE FROM organization WHERE id = ${organization};`,
-    `DELETE FROM user WHERE id IN (${users});`,
+    ...["private_file_deletion_receipts", "private_files", "tenant_invitations", "shared_artifacts", "membership_events", "audit_logs", "member"]
+      .map((table) => `DELETE FROM "${table}" WHERE organization_id = ${sql`${DRILL_IDS.organization}`}`),
+    sql`DELETE FROM organization WHERE id = ${DRILL_IDS.organization}`,
+    `DELETE FROM user WHERE id IN (${[DRILL_IDS.owner, DRILL_IDS.leaver, DRILL_IDS.admin, DRILL_IDS.consenter].map((id) => sql`${id}`).join(", ")})`,
   ];
 }
 
-export const DRILL_PHASES = Object.freeze({ seed, window: revocations, incident, cleanup });
+const PHASES = Object.freeze({ seed, revoke, incident });
 
 export function drillSql(phase, atMs) {
-  const build = DRILL_PHASES[phase];
+  const build = phase === "cleanup" ? cleanup : PHASES[phase];
   if (build === undefined) throw new RangeError(`unknown drill phase: ${phase}`);
   if (!Number.isSafeInteger(atMs) || atMs < 0) throw new RangeError("drill time must be epoch milliseconds");
-  return `${build(atMs).join("\n")}\n`;
+  return build(atMs).map((statement) => `${statement};\n`).join("");
 }
 
-const EXPECTED_AFTER_REAPPLY = Object.freeze([
-  ["退園した利用者の所属が戻らない", "SELECT COUNT(*) AS value FROM member WHERE id = ?", [ids.leaverMember], 0],
-  ["退園の記録が残る", "SELECT COUNT(*) AS value FROM membership_events WHERE id = ?", [ids.leftEvent], 1],
-  ["停止した所属が停止のまま", "SELECT status AS value FROM membership_states WHERE member_id = ?", [ids.suspendedMember], "suspended"],
-  ["ログイン中のセッションが残らない", "SELECT COUNT(*) AS value FROM session WHERE id = ?", [ids.session], 0],
-  ["解除した共有が戻らない", "SELECT status AS value FROM shared_artifacts WHERE id = ?", [ids.revokedShare], "revoked"],
-  ["事故の後の変更は再適用しない", "SELECT status AS value FROM shared_artifacts WHERE id = ?", [ids.incidentShare], "active"],
-  ["短くした保持期間が戻らない", "SELECT conversation_days AS value FROM organization_retention_policies WHERE organization_id = ?", [ids.organization], 30],
-  ["撤回した同意が戻らない", "SELECT COUNT(*) AS value FROM consent_records WHERE id = ? AND withdrawn_at_ms IS NOT NULL", [ids.consent], 1],
-  ["取り消した招待が戻らない", "SELECT status AS value FROM tenant_invitations WHERE id = ?", [ids.invitation], "revoked"],
-  ["削除したファイルが戻らない", "SELECT status AS value FROM private_files WHERE id = ?", [ids.photo], "deleted"],
+const DRILL_CHECKS = Object.freeze([
+  { label: "退園した利用者の所属が戻らない", sql: "SELECT COUNT(*) AS value FROM member WHERE id = ?", params: [DRILL_IDS.leaverMember], expected: 0 },
+  { label: "退園の記録が残る", sql: "SELECT COUNT(*) AS value FROM membership_events WHERE id = ?", params: [DRILL_IDS.leftEvent], expected: 1 },
+  { label: "下げた役割が戻らない", sql: "SELECT role AS value FROM member WHERE id = ?", params: [DRILL_IDS.adminMember], expected: "member" },
+  { label: "事故より前のセッションが残らない", sql: "SELECT COUNT(*) AS value FROM session WHERE id = ?", params: [DRILL_IDS.session], expected: 0 },
+  { label: "解除した共有が戻らない", sql: "SELECT status AS value FROM shared_artifacts WHERE id = ?", params: [DRILL_IDS.revokedShare], expected: "revoked" },
+  { label: "事故の後の変更は確認なしに再適用しない", sql: "SELECT status AS value FROM shared_artifacts WHERE id = ?", params: [DRILL_IDS.incidentShare], expected: "active" },
+  {
+    label: "短くした保持期間がいま効いている",
+    sql: `SELECT CASE WHEN pending_days IS NOT NULL AND pending_effective_at <= strftime('%Y-%m-%dT%H:%M:%fZ', 'now') THEN MIN(pending_days, conversation_days) ELSE conversation_days END AS value
+      FROM organization_retention_policies WHERE organization_id = ?`,
+    params: [DRILL_IDS.organization],
+    expected: 30,
+  },
+  { label: "撤回した同意が戻らない", sql: "SELECT COUNT(*) AS value FROM consent_records WHERE id = ? AND withdrawn_at_ms IS NOT NULL", params: [DRILL_IDS.consent], expected: 1 },
+  { label: "取り消した招待が戻らない", sql: "SELECT status AS value FROM tenant_invitations WHERE id = ?", params: [DRILL_IDS.invitation], expected: "revoked" },
+  { label: "削除したファイルが戻らない", sql: "SELECT status AS value FROM private_files WHERE id = ?", params: [DRILL_IDS.photo], expected: "deleted" },
+  { label: "止めた機能が止まったまま", sql: "SELECT COUNT(*) AS value FROM organization_feature_suspensions WHERE organization_id = ? AND feature_id = 'mail'", params: [DRILL_IDS.organization], expected: 1 },
+  { label: "有効にした2段階認証が外れない", sql: "SELECT two_factor_enabled AS value FROM user WHERE id = ?", params: [DRILL_IDS.consenter], expected: 1 },
 ]);
 
 export function checkDrill(database) {
-  return EXPECTED_AFTER_REAPPLY.map(([label, sql, params, expected]) => {
-    const actual = database.prepare(sql).get(...params)?.value ?? null;
-    return Object.freeze({ label, expected, actual, ok: actual === expected });
+  return DRILL_CHECKS.map((check) => {
+    const actual = database.prepare(check.sql).get(...check.params)?.value ?? null;
+    return Object.freeze({ label: check.label, expected: check.expected, actual, ok: actual === check.expected });
   });
 }
+
+const COMMANDS = Object.freeze({
+  check(values) {
+    if (values.snapshot === undefined) throw new Error("--snapshot is required");
+    const results = checkDrill(openSnapshot(values.snapshot));
+    for (const result of results) console.log(`${result.ok ? "ok" : "NG"}\t${result.label}\t期待 ${result.expected}\t実際 ${result.actual}`);
+    if (results.some((result) => !result.ok)) process.exitCode = 1;
+  },
+  keys() {
+    console.log([drillObjectKey(DRILL_IDS.photo), drillObjectKey(DRILL_IDS.upload)].join("\n"));
+  },
+  cleanup() {
+    process.stdout.write(drillSql("cleanup", 0));
+  },
+  ...Object.fromEntries(Object.keys(PHASES).map((phase) => [phase, (values) => process.stdout.write(drillSql(phase, parseZonedTime("at", values.at)))])),
+});
 
 function main() {
   const { positionals, values } = parseArgs({
@@ -170,20 +190,9 @@ function main() {
     options: { at: { type: "string" }, snapshot: { type: "string" } },
     strict: true,
   });
-  const [command] = positionals;
-  if (command === "check") {
-    if (values.snapshot === undefined) throw new Error("--snapshot is required");
-    const results = checkDrill(openSnapshot(values.snapshot));
-    for (const result of results) console.log(`${result.ok ? "ok" : "NG"}\t${result.label}\t期待 ${result.expected}\t実際 ${result.actual}`);
-    if (results.some((result) => !result.ok)) process.exitCode = 1;
-    return;
-  }
-  if (command === "keys") {
-    console.log([drillObjectKey(ids.photo), drillObjectKey(ids.upload)].join("\n"));
-    return;
-  }
-  const atMs = command === "cleanup" ? 0 : Date.parse(values.at ?? "");
-  process.stdout.write(drillSql(command ?? "", atMs));
+  const command = COMMANDS[positionals[0] ?? ""];
+  if (command === undefined) throw new Error(`usage: recovery-drill.mjs ${Object.keys(COMMANDS).join("|")} [--at <ISO>] [--snapshot <file>]`);
+  command(values);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
