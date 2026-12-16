@@ -26,7 +26,7 @@
   gap: 1rem;
 }
 
-.compose-layout__result > .ai-results-message {
+.compose-layout__result > :is(.ai-results-message, .image-generation-result) {
   margin: 0;
 }
 
