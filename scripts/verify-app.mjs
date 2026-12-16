@@ -588,6 +588,7 @@ export function renderSummary(result) {
   if (result.consoleErrors.length > 0 || result.serverErrors.length > 0) {
     lines.push("", "## コンソールエラーと5xx応答", "", ...[...result.consoleErrors, ...result.serverErrors].map((entry) => `- \`${entry}\``));
   }
+  for (const note of result.notes) lines.push("", `## ${note.heading}`, "", ...note.lines);
   if (result.error) lines.push("", "## 失敗", "", "```text", result.error, "```");
   return `${lines.join("\n")}\n`;
 }
@@ -632,6 +633,7 @@ async function runScenario(name, options) {
     recording: null,
     consoleErrors: [],
     serverErrors: [],
+    notes: [],
     status: "passed",
     error: null,
     durationMs: null,
@@ -679,6 +681,7 @@ async function runScenario(name, options) {
     if (status !== 200) throw new Error(`登録した利用者のログインが ${status} を返した`);
     await signedInHome();
   };
+  const note = (heading, lines) => { result.notes.push({ heading, lines: [...lines] }); };
   const account = (selector) => {
     const found = run.seeded.filter((record) => selector === undefined || selector === true || record.email === normalizeEmail(selector));
     if (found.length === 0) throw new Error("seed-user で作った利用者がいない");
@@ -694,7 +697,7 @@ async function runScenario(name, options) {
     const grantOperator = (user) => executeD1(run, `INSERT INTO platform_operators (user_id, created_at_ms) SELECT id, ${Date.now()} FROM user WHERE email = ${sqlString(user.email)};`);
     await playScenario(page, {
       capture,
-      run: (checks) => scenario.default({ page, context, run, login, signedInHome, logout, registerVerified, account, outbox, seed, joinGarden, addMember, grantOperator, options, ...checks }),
+      run: (checks) => scenario.default({ page, context, run, login, signedInHome, logout, registerVerified, account, outbox, seed, joinGarden, addMember, grantOperator, note, options, ...checks }),
     });
   } catch (error) {
     result.status = "failed";

@@ -174,6 +174,10 @@
 | 2026-12-16 | #415 | alias-changes-meaning | 旧名を別名で残したが `--primary-light` が淡い色から濃いホバー色に変わり、起動演出の光が逆転した（thermos・Opus のレビュー）。起動演出を専用の `--color-accent-glow` に移した | 記録 |
 | 2026-12-16 | #415 | guard-misses-equivalent-forms | raw-css-* の正規表現が大文字・色名・`color()`・`drop-shadow()`・2つ目以降の値を見逃し、セレクタの `#abc` を誤検出した（thermos のレビュー）。正規表現と自己検査の例に足した | ルール化 #415 |
 | 2026-12-16 | #415 | derived-record-unverified | 書体の試験が文字の一覧のテキストだけを見て woff2 を見ず、一覧だけ直しても通った（thermos・Opus のレビュー）。manifest.json に woff2 の sha256 を記録して試験で照合した | 記録 |
+| 2026-12-16 | #418 | untested-branch | UI ランダムウォークのリンク候補の絞り込みと、role=alert のない失敗表示の判定をブラウザ側に閉じ、試験がなかった（thermos 2本と Opus のレビュー）。属性の配列を受け取る関数に分け、除外の条件ごとに試験した | ルール化待ち HIRANO-717 |
+| 2026-12-16 | #418 | late-event-misattributed | 歩のあとに届いたコンソールエラーを次の歩の着いた画面に付け、fingerprint の画面を取り違えた（thermos と Opus のレビュー）。起きた時点の URL の画面で記録し、遅れた分は前の歩に足す | 記録 |
+| 2026-12-16 | #418 | repro-input-missing | ランダムウォークの再実行のコマンドに、候補のリンクを左右する画面サイズがなかった（thermos と Opus のレビュー） | 記録 |
+| 2026-12-16 | #418 | spec-exclusion-ignored | fuzzing.md が失敗に数えない 4xx を、ブラウザの「Failed to load resource」の console-error として数えていた（thermos と Opus のレビュー）。除いて試験した | 記録 |
 
 ## 集計できていない範囲
 
