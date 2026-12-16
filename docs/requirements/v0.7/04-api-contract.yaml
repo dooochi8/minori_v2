@@ -1921,6 +1921,46 @@ paths:
               required:
               - run_id
               - rating
+  /usage-events:
+    post:
+      operationId: recordUsageEvent
+      summary: 成果物のコピーを本文なしで記録
+      description: 週次KPI（T-KPI-01、REQ-MEASURE-01）のため、本人の文章のAI結果をクリップボードへ書けたことを記録する。eventはcopyだけ。保存（createVersionつきの明示保存）と共有はそれぞれのAPIの中で記録し、このAPIでは送れない。本文・ファイル名・ほかの欄は受け付けず400。artifact_idは本人の、選択中の園の、保持期限内の文章の結果（result_reference）だけを受け付け、他人・他園・画像・期限切れ・存在しないものは区別せず404。同じ成果物のコピーは最初の1件だけを残し、再送も204。記録には利用者IDを残さない（CR-024）。
+      parameters:
+      - $ref: '#/components/parameters/TextOrganizationScope'
+      responses:
+        '204':
+          description: 記録した（または記録済み）
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                event:
+                  type: string
+                  enum:
+                  - copy
+                artifact_id:
+                  type: string
+                  minLength: 1
+                  maxLength: 256
+                  description: AI結果の成果物ID（result_reference）。
+              additionalProperties: false
+              required:
+              - event
+              - artifact_id
   /support-access-grants:
     post:
       operationId: createSupportGrant
