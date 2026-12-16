@@ -12,6 +12,8 @@ import { THEME_DATASET_SCRIPT } from "./app-shell-model";
 import { LaunchIntroBoundary } from "./launch-intro/launch-intro-boundary";
 import { StoredDatasetScript } from "./platform/stored-dataset-script";
 import { RenderErrorScreen } from "./render-error";
+import "./fonts.css";
+import "./tokens.css";
 import "./styles.css";
 import "./motion.css";
 

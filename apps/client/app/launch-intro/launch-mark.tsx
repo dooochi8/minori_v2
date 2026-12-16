@@ -6,7 +6,7 @@ export function LaunchMark() {
     <svg className="launch-mark" viewBox="0 0 120 120" aria-hidden="true" focusable="false">
       <defs>
         <radialGradient id={gradientId} cx="38%" cy="32%" r="72%">
-          <stop offset="0%" stopColor="var(--primary-light)" />
+          <stop offset="0%" stopColor="var(--color-accent-glow)" />
           <stop offset="58%" stopColor="var(--primary-main)" />
           <stop offset="100%" stopColor="var(--primary-dark)" />
         </radialGradient>

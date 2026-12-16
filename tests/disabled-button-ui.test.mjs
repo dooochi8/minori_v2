@@ -17,7 +17,7 @@ const isDisabledButtonSelector = (selector) =>
 const globalDisabledRule = () => cssRules(styles).find((rule) => rule.selectors.length === 1 && rule.selectors[0] === "button:disabled");
 
 const themes = () => {
-  const { light, darkOverrides, systemOverrides } = themeBlocks(styles);
+  const { light, darkOverrides, systemOverrides } = themeBlocks(cssSources.get("tokens.css"));
   return [["light", light], ["dark", `${light}\n${darkOverrides}`], ["system", `${light}\n${systemOverrides}`]];
 };
 
