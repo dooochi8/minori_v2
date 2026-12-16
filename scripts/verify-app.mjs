@@ -7,6 +7,7 @@ import net from "node:net";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { loadDevelopmentConfig, repositoryRoot, validateDevelopmentConfig } from "./cloudflare-dev.mjs";
+import { axeRequested, axeStepCell, axeTotalLine, createAxeChecker, renderAxeInventory, renderAxeSection } from "./drive-axe.mjs";
 import { playScenario } from "./drive-checks.mjs";
 import { parseShard, partitionScenarios, updatedDurations } from "./drive-shards.mjs";
 import { RETAKE_BUDGET_MS, RETAKE_LIMIT, TRACE_FILE, createRecorder, recordingRequested, retakeFailures } from "./drive-recording.mjs";
@@ -564,6 +565,19 @@ export function evidenceUrl(href) {
   return url.pathname + url.search;
 }
 
+function markdownRow(cells) {
+  return `| ${cells.join(" | ")} |`;
+}
+
+function renderStepTable(result) {
+  const headings = ["#", "操作", "画面", "URL", "スクリーンショット", ...(result.axe ? ["a11y 違反"] : [])];
+  return [
+    markdownRow(headings),
+    markdownRow(headings.map(() => "---")),
+    ...result.steps.map((step, index) => markdownRow([index + 1, step.name, step.screen ?? "—", `\`${step.url}\``, `[${step.screenshot}](${step.screenshot})`, ...(result.axe ? [axeStepCell(step)] : [])])),
+  ];
+}
+
 export function renderSummary(result) {
   const lines = [
     `# 検証結果: ${result.scenario}`,
@@ -573,6 +587,7 @@ export function renderSummary(result) {
     `- 画面サイズ: ${result.viewport.width}x${result.viewport.height}`,
     `- 開始: ${result.startedAt} / 終了: ${result.finishedAt}`,
     `- コンソールエラー: ${result.consoleErrors.length} 件 / 5xx 応答: ${result.serverErrors.length} 件`,
+    ...(result.axe ? [`- ${axeTotalLine(result)}`] : []),
     ...(result.retakeOf ? [`- 撮り直し: 判定に使わない。判定した実行は \`../${result.retakeOf}/summary.md\``] : []),
     ...(result.recording ? [
       `- trace: [${result.recording.trace}](${result.recording.trace})（https://trace.playwright.dev に落とすか、\`npx playwright show-trace ${result.recording.trace}\` で開く）`,
@@ -581,9 +596,8 @@ export function renderSummary(result) {
     "",
     "## 操作と結果",
     "",
-    "| # | 操作 | 画面 | URL | スクリーンショット |",
-    "|---|---|---|---|---|",
-    ...result.steps.map((step, index) => `| ${index + 1} | ${step.name} | ${step.screen ?? "—"} | \`${step.url}\` | [${step.screenshot}](${step.screenshot}) |`),
+    ...renderStepTable(result),
+    ...renderAxeSection(result),
   ];
   if (result.consoleErrors.length > 0 || result.serverErrors.length > 0) {
     lines.push("", "## コンソールエラーと5xx応答", "", ...[...result.consoleErrors, ...result.serverErrors].map((entry) => `- \`${entry}\``));
@@ -618,6 +632,7 @@ async function runScenario(name, options) {
   const { chromium } = loadPlaywright();
   const browser = await chromium.launch();
   const recorder = createRecorder({ record, directory, viewport });
+  const axeChecker = createAxeChecker({ enabled: axeRequested(options.axe), directory });
   const context = await browser.newContext({ baseURL: run.webOrigin, viewport, locale: "ja-JP", timezoneId: "Asia/Tokyo", ...recorder.contextOptions });
   await recorder.start(context);
   await context.addInitScript(seedSessionStorage, scenario.initialSessionStorage ?? DEFAULT_INITIAL_SESSION_STORAGE);
@@ -631,6 +646,7 @@ async function runScenario(name, options) {
     steps: [],
     retakeOf: options.retakeOf ?? null,
     recording: null,
+    axe: axeChecker.enabled ? { version: axeChecker.version } : null,
     consoleErrors: [],
     serverErrors: [],
     notes: [],
@@ -647,7 +663,8 @@ async function runScenario(name, options) {
     await page.screenshot({ path: path.join(directory, screenshot), fullPage });
     const aria = await page.locator("body").ariaSnapshot();
     await writeFile(path.join(directory, `${index}.aria.yml`), `${aria}\n`);
-    result.steps.push({ name: stepName, screen, checks, url: evidenceUrl(page.url()), screenshot, aria: `${index}.aria.yml` });
+    const axe = await axeChecker.check(page, index);
+    result.steps.push({ name: stepName, screen, checks, url: evidenceUrl(page.url()), screenshot, aria: `${index}.aria.yml`, ...(axe ? { axe } : {}) });
   };
   const login = async (account) => {
     await page.goto("/login");
@@ -729,6 +746,7 @@ export const SUITE_OWNER = Object.freeze({ verified: true, garden: "検証ひま
 async function suite(options) {
   const runId = options["run-id"] ?? newRunId();
   const shard = parseShard(options.shard);
+  axeRequested(options.axe);
   const all = await listScenarioNames();
   if (all.length === 0) throw new Error(`${scenariosDirectory}/ にシナリオがない`);
   const names = shard === null ? all : partitionScenarios(all, shard.total)[shard.index - 1].names;
@@ -739,7 +757,7 @@ async function suite(options) {
   const results = [];
   try {
     await seedUser({ "run-id": runId, ...SUITE_OWNER });
-    for (const name of names) results.push({ name, ...await runScenario(name, { "run-id": runId }) });
+    for (const name of names) results.push({ name, ...await runScenario(name, { "run-id": runId, axe: options.axe }) });
     const failed = results.filter((result) => result.status !== "passed");
     console.log(`シナリオ ${results.length} 本: 成功 ${results.length - failed.length} / 失敗 ${failed.length}${failed.length > 0 ? `（${failed.map((result) => result.name).join("、")}）` : ""}`);
     if (failed.length > 0 || results.length !== names.length) process.exitCode = 1;
@@ -890,6 +908,7 @@ function renderScenario(entry, root) {
     ...(result.retakeOf ? [`- 撮り直し: 判定に使わない（判定した実行は \`${result.retakeOf}\`）`] : []),
     ...(result.recording ? [`- trace と動画: \`${[result.recording.trace, ...result.recording.videos].join("`・`")}\`（summary.md と同じ場所）`] : []),
     `- コンソールエラー: ${result.consoleErrors.length} 件 / 5xx 応答: ${result.serverErrors.length} 件`,
+    ...(result.axe ? [`- ${axeTotalLine(result)}。一覧は \`pnpm drive axe\``] : []),
     "",
     "| # | 操作 | 画面 | URL | スクリーンショット |",
     "|---|---|---|---|---|",
@@ -944,12 +963,24 @@ export function renderReport({ run, scenarios, verify, verifyLog = null, changed
   return `${lines.join("\n")}\n`;
 }
 
-async function durations(options) {
-  const directories = options.evidence === undefined ? [(await readRun(options["run-id"])).evidenceDirectory] : String(options.evidence).split(",");
+async function evidenceDirectories(options) {
+  return options.evidence === undefined ? [(await readRun(options["run-id"])).evidenceDirectory] : String(options.evidence).split(",");
+}
+
+async function readResultsFrom(options) {
+  const directories = await evidenceDirectories(options);
   const results = [];
   for (const directory of directories) results.push(...(await readEvidenceResults(path.resolve(directory))).map(({ result }) => result));
   if (results.length === 0) throw new Error(`証跡に result.json がない: ${directories.join("、")}`);
-  console.log(JSON.stringify(updatedDurations(await listScenarioNames(), results), null, 2));
+  return results;
+}
+
+async function durations(options) {
+  console.log(JSON.stringify(updatedDurations(await listScenarioNames(), await readResultsFrom(options)), null, 2));
+}
+
+async function printAxeInventory(options) {
+  process.stdout.write(renderAxeInventory(await readResultsFrom(options)));
 }
 
 async function readScenarioResults(run) {
@@ -1056,16 +1087,18 @@ const HELP = `使い方: node scripts/verify-app.mjs <command> [options]
   launch     [--run-id ID] [--api-port 18787] [--web-port 15173] [--synthetic | --ai-env]
   doctor     [--run-id ID]
   seed-user  [--run-id ID] [--email E] [--password P] [--name N] [--verified] [--garden 園名] [--role owner|admin|member]
-  run        <scenario> [--run-id ID] [--viewport 320x640] [--as EMAIL] [--record]
+  run        <scenario> [--run-id ID] [--viewport 320x640] [--as EMAIL] [--record] [--axe]
   report     [--run-id ID] [--verify-log FILE] [--verify-exit N] [--base origin/main]
-  suite      [--run-id ID] [--api-port 18787] [--web-port 15173] [--shard N/M]
+  suite      [--run-id ID] [--api-port 18787] [--web-port 15173] [--shard N/M] [--axe]
   cleanup    [--run-id ID]
   durations  [--run-id ID | --evidence DIR[,DIR]]
+  axe        [--run-id ID | --evidence DIR[,DIR]]
   list
 
 --synthetic は確認メールと招待をrun専用のローカル受信箱へ書き、${SYNTHETIC_FEATURES.join("・")} を合成Providerで実行できるようにする。
 --ai-env は deploy と同じ入口のまま、呼び出し元の環境変数 ${AI_ENV_NAMES.join("・")} をAPIへ渡してAI生成を受け付ける。
 --record は Playwright の trace（${TRACE_FILE}）と動画（video.webm）を証跡に足す。https://trace.playwright.dev に落とすか npx playwright show-trace <証跡>/${TRACE_FILE} で開く。trace と動画は入力値・Cookie・確認 Token を伏せずに含むので、合成モードの使い捨ての利用者以外で撮った証跡は共有しない。
+--axe は各 step で axe-core の a11y 検査を走らせ、違反を <step>.axe.json に保存して summary.md に件数を出す。違反があっても失敗にしない。既定はオフで、CI の drive では走らせない。axe は run の証跡（撮り直しを除く）から規則と画面ごとの違反の一覧を Markdown で出す。
 suite は合成モードで起動し、owner を seed して全シナリオを順に回し、必ず cleanup する。1本でも失敗したら終了コード 1。判定を出したあと、失敗したシナリオを ${RETAKE_LIMIT} 本まで --record で撮り直す（判定に使わない。撮り直しの目安が suite の開始から ${RETAKE_BUDGET_MS / 60000} 分の枠に収まらなければ省く）。--shard N/M は scripts/drive-durations.json の所要時間で全シナリオを M 組に均等に分け、N 組目だけを回す。durations は run（または CI の artifact を展開した evidence。カンマで複数）の成功したシナリオの所要時間で表を置き換えた JSON を出す（scripts/drive-durations.json へリダイレクトして更新する）。CI の Drive scenarios (N/M) はこれを使い、証跡を artifact に残す（docs/verification.md）。
 report は run の証跡と pnpm verify のログから PR 本文の「検証成果物」を Markdown で標準出力へ出す。追加・変更したテストは --base（既定は origin/main）との merge-base からの差分で出す。verify は実行しない。
 --run-id を省略すると最新の run を使う。証跡は ${runsDirectory}/<run>/evidence/ に残り、cleanup では消さない。`;
@@ -1083,6 +1116,7 @@ async function main(argv) {
   if (command === "suite") return suite(options);
   if (command === "cleanup") return cleanup(options);
   if (command === "durations") return durations(options);
+  if (command === "axe") return printAxeInventory(options);
   if (command === "list") return listRuns();
   console.log(HELP);
   if (command !== "help") process.exitCode = 64;

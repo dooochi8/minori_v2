@@ -37,6 +37,7 @@
     "verify": "pnpm check:history && pnpm lint && pnpm check:boundaries && pnpm check:harness && pnpm check:copy-orphans && pnpm typecheck && pnpm test && pnpm build"
   },
   "devDependencies": {
+    "axe-core": "4.14.1",
     "fake-indexeddb": "6.2.5",
     "fast-check": "4.10.2",
     "oxlint": "^1.83.0",
