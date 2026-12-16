@@ -1,40 +1,86 @@
-import {
-  AI_RESULT_DISCLAIMER,
-  CONSENT_DOCUMENTS,
-  EXTERNAL_AI_EXPLANATION,
-  isConsentDocumentKind,
-  type ConsentDocumentKind,
-} from "@minori/contracts";
+import { CONSENT_DOCUMENTS, isConsentDocumentKind, type ConsentDocumentKind } from "@minori/contracts";
+import { Fragment } from "react";
 import { useParams } from "react-router";
 
+import { LEGAL_DOCUMENT_BODIES, type LegalBlock, type LegalInline, type LegalSection } from "../legal/documents";
 import { PhraseText } from "../phrase-text";
 import "../consent/styles.css";
+import "../legal/styles.css";
 
 const TITLE_PHRASES: Record<ConsentDocumentKind, readonly string[]> = {
   terms: ["利用規約"],
   privacy: ["プライバシー", "ポリシー"],
 };
 
-const DRAFT_SECTIONS: Record<ConsentDocumentKind, readonly string[]> = {
-  terms: [
-    "この利用規約は仮の文書です。正式な文面は公開前に差し替えます。",
-    "minoriは、保育の文章とアイデアづくりを支援するサービスです。",
-    AI_RESULT_DISCLAIMER,
-    "同意を撤回すると、ログアウトし、再び同意するまでサービスを使えません。アカウントとデータは残ります。",
-  ],
-  privacy: [
-    "このプライバシーポリシーは仮の文書です。正式な文面は公開前に差し替えます。",
-    "同意の記録には、文書の種類、版、同意した日時だけを残します。文書の本文やIPアドレスは記録しません。",
-    `${EXTERNAL_AI_EXPLANATION}初めてAIを使う前に、この送信の許可を別に確認します。送り先が変わったときは、もう一度確認します。許可は設定画面から取り消せます。`,
-    "同意は設定画面からいつでも撤回できます。",
-  ],
-};
-
 export function meta() {
   return [
     { title: "利用規約とプライバシーポリシー | minori" },
-    { name: "description", content: "minoriの利用規約とプライバシーポリシー（仮の文書）" },
+    { name: "description", content: "minoriの利用規約とプライバシーポリシー" },
   ];
+}
+
+function headingPhrases(heading: string): readonly string[] {
+  return heading.split(/(?=（)/u);
+}
+
+function sectionTitle(heading: string): string {
+  return heading.replace(/^\d+\.\s*/u, "");
+}
+
+function InlineContent({ content }: { content: readonly LegalInline[] }) {
+  return content.map((part, index) => {
+    if (part.kind === "line-break") return <br key={index} />;
+    if (part.kind === "mail") return <a key={index} href={`mailto:${part.address}`}>{part.label}</a>;
+    return <Fragment key={index}>{part.text}</Fragment>;
+  });
+}
+
+function Block({ block, label }: { block: LegalBlock; label: string }) {
+  switch (block.kind) {
+    case "paragraph":
+      return <p><InlineContent content={block.content} /></p>;
+    case "ordered-list":
+      return <ol>{block.items.map((item, index) => <li key={index}><InlineContent content={item} /></li>)}</ol>;
+    case "bullet-list":
+      return <ul>{block.items.map((item, index) => <li key={index}><InlineContent content={item} /></li>)}</ul>;
+    case "table":
+      return (
+        <div className="legal-table" role="region" aria-label={label} tabIndex={0}>
+          <table>
+            <thead><tr>{block.columns.map((column) => <th key={column} scope="col">{column}</th>)}</tr></thead>
+            <tbody>
+              {block.rows.map((row) => (
+                <tr key={row[0]}>{row.map((cell, index) => (index === 0 ? <th key={index} scope="row">{cell}</th> : <td key={index} data-label={block.columns[index]}>{cell}</td>))}</tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
+  }
+}
+
+function Section({ section }: { section: LegalSection }) {
+  return (
+    <section>
+      <h2><PhraseText phrases={headingPhrases(section.heading)} /></h2>
+      {section.blocks.map((block, index) => <Block key={index} block={block} label={sectionTitle(section.heading)} />)}
+    </section>
+  );
+}
+
+function DocumentBody({ kind }: { kind: ConsentDocumentKind }) {
+  const body = LEGAL_DOCUMENT_BODIES[kind];
+  return (
+    <>
+      <p className="step-label">{CONSENT_DOCUMENTS[kind].version} 版</p>
+      <h1 id="legal-title"><PhraseText phrases={TITLE_PHRASES[kind]} /></h1>
+      <div className="legal-document__lead">
+        <p className="legal-document__effective">施行日：{body.effectiveDate}</p>
+        {body.lead.map((block, index) => <Block key={index} block={block} label={CONSENT_DOCUMENTS[kind].title} />)}
+      </div>
+      {body.sections.map((section) => <Section key={section.heading} section={section} />)}
+    </>
+  );
 }
 
 export default function Legal() {
@@ -45,11 +91,7 @@ export default function Legal() {
       <article className="session-entry__card legal-document">
         <a className="brand brand--compact touch-target" href="/">minori</a>
         {isConsentDocumentKind(kind) ? (
-          <>
-            <p className="step-label">{CONSENT_DOCUMENTS[kind].version} 版</p>
-            <h1 id="legal-title"><PhraseText phrases={TITLE_PHRASES[kind]} /></h1>
-            {DRAFT_SECTIONS[kind].map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
-          </>
+          <DocumentBody kind={kind} />
         ) : (
           <>
             <h1 id="legal-title"><PhraseText phrases={["文書が", "見つかりません"]} /></h1>

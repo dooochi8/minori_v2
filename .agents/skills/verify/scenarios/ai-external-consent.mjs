@@ -10,6 +10,8 @@ const COMPOSE_SCREENS = [
   ["geki", "/ai/geki", null],
 ];
 const EXPLANATION = "AIで結果をつくるため、入力した内容を外部のAI事業者（Google・Anthropic）へ送ります。送るのは結果づくりに必要な入力だけです。";
+const POLICY_AI_PROVIDERS = ["Google LLC（Gemini API）", "Anthropic, PBC（Claude API）"];
+const POLICY_AI_TERMS = "運営者は、外部の AI 事業者の有料の API を使い、入力を AI の学習に使わない条件で利用します。";
 const DISCLAIMER = "AIの結果は下書きです。使う前に内容を確かめてください。医療の診断、法的な判断、緊急時の対応の代わりにはなりません。";
 
 export default async function aiExternalConsent({ page, step, login, signedInHome, seed, expect }) {
@@ -67,6 +69,8 @@ export default async function aiExternalConsent({ page, step, login, signedInHom
   await step("mail › 取り消した後 → もう一度許可を求める", { screen: "mail" });
 
   await page.goto("/legal/privacy");
-  await page.getByText(EXPLANATION, { exact: false }).first().waitFor();
-  await step("legal › プライバシーポリシーに画面と同じ送り先の説明がある", { screen: "legal" });
+  const providers = page.getByRole("region", { name: "外部の事業者に送る情報" });
+  for (const provider of POLICY_AI_PROVIDERS) await providers.getByRole("rowheader", { name: provider, exact: true }).waitFor();
+  await page.getByText(POLICY_AI_TERMS, { exact: false }).waitFor();
+  await step("legal › プライバシーポリシーに外部のAI事業者（Google・Anthropic）へ送ることの説明がある", { screen: "legal" });
 }

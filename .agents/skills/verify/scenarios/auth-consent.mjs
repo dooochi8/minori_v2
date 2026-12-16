@@ -4,6 +4,10 @@ export const feature = "auth";
 export const screens = ["register", "legal", "verify-email", "login", "settings", "home"];
 
 const CONSENT_LABEL = "利用規約とプライバシーポリシーに同意します";
+const LEGAL_DOCUMENTS = Object.freeze([
+  { link: "利用規約", title: "利用規約", path: "/legal/terms", firstSection: "第1条（この規約について）" },
+  { link: "プライバシーポリシー", title: "プライバシーポリシー", path: "/legal/privacy", firstSection: "1. 運営者" },
+]);
 
 export default async function authConsent({ page, context, run, step, login, signedInHome, outbox, expect }) {
   expect(run.synthetic, "`launch --synthetic` で起動した run が必要");
@@ -17,10 +21,18 @@ export default async function authConsent({ page, context, run, step, login, sig
   expect(!(await consentBox.isChecked()), "同意のチェックは既定で外れているはず");
   await step("register › 同意のチェックは既定で未選択", { screen: "register" });
 
-  const termsPage = await context.newPage();
-  await termsPage.goto("/legal/terms");
-  await termsPage.getByRole("heading", { name: "利用規約", exact: true }).waitFor();
-  await termsPage.close();
+  for (const document of LEGAL_DOCUMENTS) {
+    const opened = context.waitForEvent("page");
+    await page.getByRole("group", { name: "利用規約とプライバシーポリシー" }).getByRole("link", { name: document.link, exact: true }).click();
+    const legalPage = await opened;
+    await legalPage.getByRole("heading", { level: 1, name: document.title, exact: true }).waitFor();
+    expect(new URL(legalPage.url()).pathname === document.path, `同意リンクは ${document.path} を開くはず: ${legalPage.url()}`);
+    const shown = await legalPage.locator("article").innerText();
+    expect(!shown.includes("仮の文書"), `${document.path} に「仮の文書」が残っている`);
+    expect(shown.includes(document.firstSection), `${document.path} に「${document.firstSection}」が無い`);
+    await legalPage.close();
+  }
+  await step("register › 同意欄の「利用規約」「プライバシーポリシー」→ 別タブで差し替え後の本文", { screen: "register" });
 
   await consentBox.check();
   const registration = page.waitForResponse((response) => response.url().endsWith("/api/auth/sign-up/email") && response.request().method() === "POST");
@@ -32,7 +44,7 @@ export default async function authConsent({ page, context, run, step, login, sig
 
   await page.goto("/legal/privacy");
   await page.getByRole("heading", { name: "プライバシーポリシー", exact: true }).waitFor();
-  await step("legal › プライバシーポリシー（仮の文書と版）", { screen: "legal" });
+  await step("legal › プライバシーポリシー（施行日と版、本文）", { screen: "legal" });
 
   await page.goto(await outbox("verification", user.email));
   const verification = page.waitForResponse((response) => response.url().endsWith("/api/auth/verify-email") && response.request().method() === "POST");

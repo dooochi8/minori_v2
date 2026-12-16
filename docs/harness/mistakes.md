@@ -240,6 +240,10 @@
 | 2026-12-16 | #432 | dual-option-spelling | verify-app の seed が externalAi と external-ai の2つの綴りを受け、判定用の SQL 関数を不要に export していた（thermos の保守性担当のレビュー）。CLI は --without-external-ai だけにし、export をやめた | 記録 |
 | 2026-12-16 | #432 | untested-branch | 再生成の経路で許可がないときの 403 を試験しておらず、受付の試験も1つに詰め込んでいた（Opus のレビュー）。再生成の試験を足し、受付の試験を場合ごとに分けた | ルール化待ち HIRANO-717 |
 | 2026-12-16 | #432 | undocumented-check-order | 許可の判定と機能停止・同じキーの再送の判定の順番が契約に書かれていなかった（Opus のレビュー）。04 の createFormRun に順番と dispatch 前の再確認を書いた | 記録 |
+| 2026-12-16 | HIRANO-656 | copy-change-missed-references | 規約・ポリシーを差し替えたのに、検証手順書 auth.md に「（仮の文書と版）」が残った（thermos の自己レビュー） | ルール化待ち HIRANO-747 |
+| 2026-12-16 | HIRANO-656 | unfocusable-scroll-region | 横にスクロールする表の囲みがキーボードでフォーカスできず名前もなかった（Opus のレビュー）。role=region・aria-label・tabIndex を付けた | 記録 |
+| 2026-12-16 | HIRANO-656 | selector-specificity-override | 文書の前文と施行日がカード直下の p を薄くする既存の規則に負け、各条の本文と色がそろわなかった（Opus と thermos のレビュー）。前文を囲みに入れて既存の規則から外した | 記録 |
+| 2026-12-16 | HIRANO-656 | borrowed-label-constant | 役割の呼び名に共有範囲の表示名（SHARE_VISIBILITY_LABELS.administrators）を借りていた（thermos の自己レビュー）。役割の箇所は MANAGER_ROLES_LABEL にした | 一回限り |
 
 ## 集計できていない範囲
 
