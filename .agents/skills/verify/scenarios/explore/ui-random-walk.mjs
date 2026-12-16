@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { setTimeout as sleep } from "node:timers/promises";
 import {
   WALK_ROLE_NAMES,
   consoleProblem,
@@ -18,6 +19,7 @@ export const screens = [];
 const GARDEN = "検証さんぽ園";
 const FEATURE_MAP = new URL("../../../../../docs/harness/feature-map.json", import.meta.url);
 const QUIET_LIMIT_MS = 10_000;
+const QUIET_WINDOW_MS = 500;
 
 function within(milliseconds, promise, message) {
   let timer;
@@ -25,13 +27,10 @@ function within(milliseconds, promise, message) {
   return Promise.race([promise, deadline]).finally(() => clearTimeout(timer));
 }
 
-function nextFrames(page) {
-  return page.evaluate(() => new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)); }));
-}
-
 function trackRequests(page) {
   const pending = new Set();
   const waiters = [];
+  let started = 0;
   const finish = (request) => {
     pending.delete(request);
     if (pending.size === 0) for (const resolve of waiters.splice(0)) resolve();
@@ -40,6 +39,7 @@ function trackRequests(page) {
   page.on("request", (request) => {
     if (startsNewDocument(request)) pending.clear();
     pending.add(request);
+    started += 1;
   });
   page.on("requestfinished", finish);
   page.on("requestfailed", finish);
@@ -48,11 +48,14 @@ function trackRequests(page) {
   return async function quiet() {
     const startedAt = Date.now();
     const remaining = () => Math.max(1, QUIET_LIMIT_MS - (Date.now() - startedAt));
-    do {
+    for (;;) {
       await within(remaining(), idle(), `通信が ${QUIET_LIMIT_MS / 1000} 秒以内に終わらない: ${pendingPaths()}`);
+      const startedBefore = started;
+      await sleep(QUIET_WINDOW_MS);
       await page.waitForFunction(() => document.querySelector('[aria-busy="true"]') === null, null, { timeout: remaining() });
-      await nextFrames(page);
-    } while (pending.size > 0);
+      if (pending.size === 0 && started === startedBefore) return;
+      if (remaining() <= 1) throw new Error(`通信が ${QUIET_LIMIT_MS / 1000} 秒以内に落ち着かない: ${pendingPaths()}`);
+    }
   };
 }
 

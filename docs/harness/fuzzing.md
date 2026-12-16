@@ -36,7 +36,7 @@ node scripts/verify-app.mjs cleanup
 - `off-map` は `docs/harness/feature-map.json` の画面のパス（`/*` を除く）のどれにも当たらない URL に着いたときで、fingerprint の画面 ID はリンクを持っていた元の画面とする。`no-alert` は、class が `-error`・`--error`・`__error` で終わる表示中の要素が `role=alert` の中にも外側にもないとき。`console-error` から、ブラウザが 4xx 応答に出す「Failed to load resource: … status of 4xx」は除く（4xx は失敗に数えない）。ほかの問題は、起きた時点の URL の画面 ID で記録する。
 - コンソールエラーと 5xx は `pnpm drive` 本体も数えるので、`summary.md` の「コンソールエラーと5xx応答」とランダムウォークの表の両方に出る。
 - `--seed` を省くと時刻から作る。証跡の `summary.md` の「ランダムウォーク」に seed・画面サイズ・再実行のコマンド・画面 ID の列・歩ごとの表（fingerprint つき）が出て、問題のあった歩はスクリーンショットを残す。1つでも問題があれば終了コード 1。
-- 1歩ごとに、通信と `aria-busy` が終わるのを最大10秒待つ。超えたとき、押す前にリンクが入れ替わったとき、押しても URL が10秒変わらないときは、その歩で止めて失敗にする（表はそこまでの歩だけになる）。
+- 1歩ごとに、通信が終わって 500ms 新しい要求がなく、`aria-busy` もない状態（Playwright の `networkidle` と同じ 500ms）を最大10秒待つ。SPA のリンクでは `networkidle` が待たないため、シナリオが要求を数える。超えたとき、押す前にリンクが入れ替わったとき、押しても URL が10秒変わらないときは、その歩で止めて失敗にする（表はそこまでの歩だけになる）。
 - `scenarios/explore/` のシナリオは suite と CI の `pnpm drive:ci` に入らない。
 
 ## 起点
