@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { contrastRatio, tokenBlock, tokenValue } from "./helpers/css-tokens.mjs";
+import { contrastRatio, themeBlocks, tokenValue } from "./helpers/css-tokens.mjs";
 
 const [styles, tokens, invitation, results] = await Promise.all([
   readFile(new URL("../apps/client/app/styles.css", import.meta.url), "utf8"),
@@ -11,9 +11,7 @@ const [styles, tokens, invitation, results] = await Promise.all([
 ]);
 
 test("招待管理・AI結果の状態tokenはlight/dark/systemで4.5:1を保つ", () => {
-  const light = tokenBlock(tokens, ":root");
-  const darkOverrides = tokenBlock(tokens, 'html\\[data-theme="dark"\\]');
-  const systemOverrides = tokenBlock(tokens, 'html\\[data-theme="system"\\]');
+  const { light, darkOverrides, systemOverrides } = themeBlocks(tokens);
   assert.ok(light.length > 0);
   assert.ok(darkOverrides.length > 0);
   assert.equal(systemOverrides.replace(/\s/gu, ""), darkOverrides.replace(/\s/gu, ""));
