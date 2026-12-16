@@ -66,7 +66,7 @@
 - 専用部品: `apps/client/app/home-favorites/components.tsx`
 - 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-applications/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/phrase-text.tsx`
 - 見出し: `おかえりなさい。`、`画像の準備`、`使いたいサポートを選ぶ`
-- ボタン: `お気に入り`、`準備中`
+- ボタン: `お気に入り`、`一時停止中`、`準備中`
 - ラベル: —
 - aria-label: —
 - リンク先: `/image-prep`
@@ -141,11 +141,11 @@
 - パス: `/ops`
 - 説明: —
 - モジュール: `apps/client/app/routes/ops.tsx`
-- 専用部品: `apps/client/app/ops/applications.tsx`、`apps/client/app/ops/overview.tsx`
+- 専用部品: `apps/client/app/ops/applications.tsx`、`apps/client/app/ops/feature-suspensions.tsx`、`apps/client/app/ops/overview.tsx`
 - 共通部品: `apps/client/app/ai-results/components.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/image-generation/components.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/route-fallback.tsx`、`apps/client/app/text-result/components.tsx`
 - 見出し: `エラー分類（ ）`、`ユーザーと所属`、`運営`、`運営画面の情報を取得できません`、`園`、`園の新設申請`、`監査ログ`
 - ボタン: `もう一度取得する`、`やめる`、`却下する`、`最新の情報を取得`、`承認して園を作る`、`承認を確定する`
-- ラベル: `却下するときの理由（申請者に表示します）`
+- ラベル: `AI App`、`却下するときの理由（申請者に表示します）`、`理由（監査ログに残ります）`
 - aria-label: `承認の確認`
 - リンク先: `/`
 
@@ -234,7 +234,7 @@
 - モジュール: `apps/client/app/routes/youroku.tsx`
 - 専用部品: `apps/client/app/youroku-compose/components.tsx`
 - 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/compose-heading.tsx`、`apps/client/app/compose-leave-guard.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/shared-form/persistent-editor.tsx`、`apps/client/app/text-result/components.tsx`
-- 見出し: `この機能はまだ公開されていません`、`元AI出力`、`個人情報の確認`、`指導要録の材料を入力`、`指導要録の生成`、`文案と校正を編集`
+- 見出し: `元AI出力`、`個人情報の確認`、`指導要録の材料を入力`、`指導要録の生成`、`文案と校正を編集`
 - ボタン: `をコピー`、`確認して続ける`、`確認へ進む`、`実行結果を再確認`、`受付情報を解除`、`同じ内容で受付を確認`、`入力に戻る`
 - ラベル: `学年 必須 年少以前、年少、年中、年長から選びます。`、`現在の3欄を次の生成に引き継ぐ`、`今年のエピソード 必須 見た事実だけを書きます。足りないときは、あとで不足として残します。`、`重複実行の可能性を理解しました`、`前年度記録 任意 空欄のときは、昨年との違いを作りません。`
 - aria-label: `受付情報の解除`、`受付不明の確認`
@@ -476,7 +476,7 @@
 
 - 使う画面: `illust`、`nurie`
 - 見出し: —
-- ボタン: `イラストを生成`、`イラストを生成（準備中）`、`ぬりえを生成`、`ぬりえを生成（準備中）`、`実行状態の確認が必要です`、`状態の再確認が必要です`、`生成しています…`、`生成できるか確認中…`、`生成結果を確認中…`、`別のイラストを生成`、`別のぬりえを生成`、`利用状態を再確認`
+- ボタン: `イラストを生成`、`イラストを生成（一時停止中）`、`イラストを生成（準備中）`、`ぬりえを生成`、`ぬりえを生成（一時停止中）`、`ぬりえを生成（準備中）`、`実行状態の確認が必要です`、`状態の再確認が必要です`、`生成しています…`、`生成できるか確認中…`、`生成結果を確認中…`、`別のイラストを生成`、`別のぬりえを生成`、`利用状態を再確認`
 - ラベル: —
 - aria-label: —
 - リンク先: —

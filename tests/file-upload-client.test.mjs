@@ -12,7 +12,7 @@ const now = 1_800_000_000_000;
 const fileId = "file-123";
 const url = `https://${"a".repeat(32)}.r2.cloudflarestorage.com/test-bucket/private/org-1/user-1/${fileId}.png?X-Amz-Signature=${"b".repeat(64)}`;
 const grant = { file_id: fileId, upload_url: url, expires_at: new Date(now + 60_000).toISOString() };
-const garden = { userId: "user-1", organizations: [{ id: "org-1", name: "合成園", slug: "garden", role: "member" }] };
+const garden = { userId: "user-1", organizations: [{ id: "org-1", name: "合成園", slug: "garden", role: "member", suspendedFeatureIds: [] }] };
 
 test("画像送信は明示実行だけで開始し、現在主体確認・PUT・complete後だけreadyになる", async () => {
   const calls = [];

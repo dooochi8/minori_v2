@@ -5,13 +5,14 @@ import { decodeTextDraft, encodeTextDraft, TEXT_FIELDS } from "../packages/contr
 
 const scope = { featureId: "mail", userId: "text-user", organizationId: "garden-second" };
 const text = JSON.stringify({ subject: "編集件名", body: "未明示保存の本文\n空白も保持  " });
-function fixture() {
+function fixture({ suspendedFeatureIds = [] } = {}) {
   let userId = scope.userId;
   const paths = [];
   const request = async (path, init) => {
     paths.push({ path, init });
     if (path === "/api/auth/get-session") return Response.json({ status: "authenticated", user: { id: userId, name: "合成", email: "text@example.test" } });
-    if (path === "/api/v1/organizations") return Response.json({ userId, organizations: [{ id: "garden-first", name: "先頭園", slug: "first", role: "member" }, { id: "garden-second", name: "二番目園", slug: "second", role: "member" }] });
+    if (path === "/api/v1/organizations") return Response.json({ userId, organizations: [{ id: "garden-first", name: "先頭園", slug: "first", role: "member", suspendedFeatureIds: [] }, { id: "garden-second", name: "二番目園", slug: "second", role: "member", suspendedFeatureIds }] });
+    if (path === "/api/v1/features") return Response.json([{ id: "mail", name: "メール返信", available: true, ui_type: "form" }]);
     return Response.json({ id: "draft-1", artifact_id: "result-1", organization_id: scope.organizationId, user_id: scope.userId, feature_id: scope.featureId, revision: 1, text });
   };
   return { request, paths, changeUser: (next) => { userId = next; } };
@@ -26,6 +27,17 @@ test("全テキスト項目の上限とescapingをロスレスに保存できる
     assert.equal(decodeTextDraft(feature, JSON.stringify({ ...draft, [TEXT_FIELDS[feature][0]]: "a".repeat(4097) })), null);
   }
   assert.deepEqual(decodeTextDraft("mail", text), JSON.parse(text));
+});
+
+test("選んだ園で運営が止めた App は、機能一覧で使えると返っても生成できない扱いにする", async () => {
+  const open = fixture();
+  assert.equal(await createTextClient(scope, open.request).available(), "available");
+  const stopped = fixture({ suspendedFeatureIds: ["mail"] });
+  assert.equal(await createTextClient(scope, stopped.request).available(), "suspended");
+  const unpublished = fixture();
+  const client = createTextClient(scope, (path, init) => path === "/api/v1/features" ? Response.json([{ id: "mail", name: "メール返信", available: false, ui_type: "form" }]) : unpublished.request(path, init));
+  assert.equal(await client.available(), "unpublished");
+  assert.equal(stopped.paths.filter((entry) => entry.path === "/api/v1/organizations").length, 2, "前後の確認だけで、園一覧を余分に取りに行かない");
 });
 
 test("非先頭園のSessionと所属を前後確認し、actorを送らずdraftを取得する", async () => {
@@ -161,6 +173,29 @@ test("正規quota拒否だけを受付専用型で返し、初回と再生成の
     await assert.rejects(client.submit({}, "quota-confirmed-0001", parent), error => error.reason === "quota_exceeded" && !(error instanceof TextClientError));
     assert.equal(posts, 1);
     assert.deepEqual(f.paths.map(entry => entry.path), ["/api/auth/get-session", "/api/v1/organizations", "/api/auth/get-session", "/api/v1/organizations"]);
+  }
+});
+
+const suspendedBody = { code: "AI_FEATURE_SUSPENDED", message: "この園では、このAI Appを一時的に止めています。" };
+test("運営が止めた App の 403 は、入力を残す受付拒否として返し、ほかの 403 は権限の拒否のまま", async () => {
+  for (const parent of [undefined, "parent-run"]) {
+    const f = fixture(); let posts = 0;
+    const client = createTextClient(scope, (path, init) => {
+      if (init?.method === "POST") { posts++; return Response.json(suspendedBody, { status: 403 }); }
+      return f.request(path, init);
+    });
+    await assert.rejects(client.submit({}, "suspended-0001", parent), (error) => error.reason === "feature_suspended" && !(error instanceof TextClientError));
+    assert.equal(posts, 1);
+  }
+  for (const response of [
+    () => Response.json({ ...suspendedBody, code: "FORBIDDEN" }, { status: 403 }),
+    () => Response.json({ ...suspendedBody, extra: true }, { status: 403 }),
+    () => new Response('{"code":', { status: 403 }),
+    () => new Response(null, { status: 403 }),
+  ]) {
+    const f = fixture();
+    const client = createTextClient(scope, (path, init) => init?.method === "POST" ? response() : f.request(path, init));
+    await assert.rejects(client.submit({}, "forbidden-0001"), { code: "forbidden" });
   }
 });
 

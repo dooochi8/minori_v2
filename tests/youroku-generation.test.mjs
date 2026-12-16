@@ -58,8 +58,8 @@ test("成功名義でも壊れたJSON・空の原文・画像を指導要録に�
 
 test("Run URLは所属する非先頭園を選び、非所属園へは切り替えない", () => {
   const state = { kind: "ready", selectedGardenId: "garden-first", gardens: [
-    { id: "garden-first", name: "先頭園", slug: "first", role: "owner" },
-    { id: "garden-second", name: "二番目園", slug: "second", role: "owner" },
+    { id: "garden-first", name: "先頭園", slug: "first", role: "owner", suspendedFeatureIds: [] },
+    { id: "garden-second", name: "二番目園", slug: "second", role: "owner", suspendedFeatureIds: [] },
   ] };
   assert.equal(selectTextRunGarden(state, new URLSearchParams("runId=youroku-first&organizationId=garden-second")).selectedGardenId, "garden-second");
   assert.equal(selectTextRunGarden(state, new URLSearchParams("runId=youroku-first&organizationId=not-member")).selectedGardenId, "garden-first");

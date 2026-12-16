@@ -6,13 +6,13 @@ import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
 import { useUnmount } from "../platform/use-unmount.js";
 import { useLocation } from "react-router";
 
-import { TEXT_FIELD_LABELS, TEXT_SINGLE_LINE_INPUT_FIELDS, parseSeisakuInput, seisakuInputToWire, SEISAKU_OUTPUT_FIELDS, type SeisakuOutputField } from "@minori/contracts";
+import { AI_FEATURE_SUSPENDED_MESSAGE, TEXT_FIELD_LABELS, TEXT_SINGLE_LINE_INPUT_FIELDS, parseSeisakuInput, seisakuInputToWire, SEISAKU_OUTPUT_FIELDS, type SeisakuOutputField } from "@minori/contracts";
 
 import { ComposeLeaveDialog } from "../compose-leave-guard";
 import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
 import { createSeisakuCopyController } from "./model";
-import { useTextGeneration, type TextRunReceipt, type TextSubmissionResult } from "../text-generation/hooks";
+import { textSuspensionMessage, useTextGeneration, type TextRunReceipt, type TextSubmissionResult } from "../text-generation/hooks";
 import { PersistentTextEditor, useTextEditorTarget, type TextEditorState, type TextEditorTarget } from "../shared-form/persistent-editor";
 import { useGeneratedMaterials } from "../shared-form/generated-materials";
 import { createSeisakuEditor, editSeisakuField, seisakuDraftError, seisakuAccessDenied, seisakuAccessDeniedReason, seisakuAwaitsPlannedPush, seisakuRunView, reconcileSeisakuHandoff, reduceSeisakuHandoff, seisakuHandoffSeed, seisakuPlannedRunPush, type SeisakuHandoff, type SeisakuHandoffEvent } from "./generation-model";
@@ -393,7 +393,7 @@ export function SeisakuComposeForm({
         {check.phase === "confirmed" ? (
           <section className="seisaku-compose-card" role="status" aria-labelledby="seisaku-confirmed-title">
             <h2 id="seisaku-confirmed-title">入力を確認しました</h2>
-            <p className="seisaku-compose-privacy">{generation.available ? "生成ボタンから下書きを作れます。内容の確認や修正は人が行います。" : "この機能はまだ公開されていません。生成は始まりません。"}</p>
+            <p className="seisaku-compose-privacy">{generation.available ? "生成ボタンから下書きを作れます。内容の確認や修正は人が行います。" : generation.suspended ? `${AI_FEATURE_SUSPENDED_MESSAGE}生成は始まりません。` : "この機能はまだ公開されていません。生成は始まりません。"}</p>
             <button className="seisaku-compose-copy" type="button" disabled={generation.busy} onClick={() => setCheck((current) => reduceSeisakuCheck(current, { type: "back" }))}>
               入力に戻る
             </button>
@@ -488,6 +488,7 @@ export function SeisakuComposeForm({
           {submission?.kind === "quota_rejected" ? <p className="form-message form-message--error" role="alert">{submission.retry === "explicit"
             ? "利用枠を超えています。入力と編集内容は保持しています。利用枠を確認してから、生成ボタンで再試行してください。"
             : "利用枠を超えています。送信情報を消去できないため、再送を止めています。入力と編集内容は保持しています。"}</p> : null}
+          {submission?.kind === "suspended_rejected" ? <p className="form-message form-message--error" role="alert">{textSuspensionMessage(submission)}</p> : null}
           {submissionError !== null ? <p className="form-message form-message--error" role="alert">{submissionError}</p> : null}
           <button className="seisaku-compose-generate form-primary-button" type="submit" disabled={!canGenerate} aria-disabled={!canGenerate} aria-describedby="seisaku-generation-note">
             {generation.busy ? "生成状況を確認中…" : generation.runId === null ? "製作レシピを生成" : "製作レシピを再生成"}

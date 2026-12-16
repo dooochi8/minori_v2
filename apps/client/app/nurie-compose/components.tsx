@@ -11,7 +11,7 @@ import { imageGenerationSituation } from "../image-generation/model";
 import { NURIE_AGES, NURIE_TEXT_MAX_LENGTH } from "@minori/contracts";
 
 import { GardenSelector } from "../garden-selector";
-import type { GardenState } from "../garden-model";
+import { selectedGardenSuspensions, type GardenState } from "../garden-model";
 import { ComposeLeaveDialog, useComposeLeaveGuard } from "../compose-leave-guard";
 import { nurieNavigationDiscardsInput } from "./model";
 import { createNurieCheckState, reduceNurieCheck } from "./phases";
@@ -33,6 +33,7 @@ export function NurieComposeForm({
   const [targetAge, setTargetAge] = useState("");
   const [check, setCheck] = useState(createNurieCheckState);
   const generation = useImageGeneration({ featureId: "nurie", organizationId: gardenState.selectedGardenId, userId,
+    suspendedFeatureIds: selectedGardenSuspensions(gardenState),
     ...(onUnauthorized ? { onUnauthorized } : {}) });
   const canRegenerate = generation.action === "regenerate";
   const needsRefresh = generation.state.kind === "failed" && generation.runId !== null;

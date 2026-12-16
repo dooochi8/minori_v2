@@ -178,6 +178,11 @@
 | 2026-12-16 | #418 | late-event-misattributed | 歩のあとに届いたコンソールエラーを次の歩の着いた画面に付け、fingerprint の画面を取り違えた（thermos と Opus のレビュー）。起きた時点の URL の画面で記録し、遅れた分は前の歩に足す | 記録 |
 | 2026-12-16 | #418 | repro-input-missing | ランダムウォークの再実行のコマンドに、候補のリンクを左右する画面サイズがなかった（thermos と Opus のレビュー） | 記録 |
 | 2026-12-16 | #418 | spec-exclusion-ignored | fuzzing.md が失敗に数えない 4xx を、ブラウザの「Failed to load resource」の console-error として数えていた（thermos と Opus のレビュー）。除いて試験した | 記録 |
+| 2026-12-16 | #417 | untested-branch | 止めた App の再生成の拒否と、止める前に受け付けた Run が完了・精算まで進むことを試していなかった（Opus のレビュー）。両方を1つの API 試験に足した | ルール化待ち HIRANO-717 |
+| 2026-12-16 | #417 | status-only-error-mapping | 受付の 403 を本文の code を見ずに権限の拒否にまとめたため、作成中に App を止められると入力と下書きを消していた（thermos のバグ担当と Opus のレビュー）。code が AI_FEATURE_SUSPENDED の 403 を入力を残す拒否に分け、文章系と画像系に試験を足した | 記録 |
+| 2026-12-16 | #417 | db-domain-unchecked | 停止表の feature_id と理由を DB で制約せず、手作業の行1つで園一覧が全員分失敗しうる形だった（thermos 2本と Opus のレビュー）。Core 6 の ID と理由の形を CHECK にし、migration の試験で拒否を確かめた | 記録 |
+| 2026-12-16 | #417 | nullable-check-branch | 運営監査の CHECK の OR 分岐で、理由が NULL だと比較が NULL になり行が通っていた（自分の migration 試験で発見）。分岐に IS NOT NULL を足した | 記録 |
+| 2026-12-16 | #417 | copy-assumes-context | 止めた App の作成画面に「まだ公開されていません／準備中」と出ていた（Opus のレビュー）。利用状態を available・unpublished・suspended の3つにし、一時停止中の文を出した | 文章のみ: 文言が成り立つ状態かは判断が要り機械化できない。状態を型の3値にして文言を分けた |
 | 2026-12-16 | HIRANO-547 | exit-code-conflation | fuzz-release.mjs が読めない JSON・知らない引数・存在しない base を未捕捉の例外にし、止める条件や「テストを弱めた」と同じ終了コード 1 で終えていた（thermos の2本） | 記録 |
 | 2026-12-16 | HIRANO-547 | unvalidated-config-shape | triage の入力で、一致の ID の重なり・seed の型・起点の形を確かめず、同じ ID の二重数えで再発 2 回目と誤って止めた（thermos と Opus のレビュー）。validateRun で断るようにした | 文章のみ: 入力ファイルごとに形が違い、共通の型で一律に検査できない。境界で解析する原則（principle-boundary-discipline）で扱う |
 | 2026-12-16 | HIRANO-547 | guard-misses-equivalent-forms | weaken の diff 解析が git の表示設定（mnemonicPrefix・noprefix）、日本語や空白を含むパス、別のファイルへの同じ行の追加、numRuns の上げ下げの組み合わせを見逃した（thermos と Opus のレビュー）。name-status -z とファイルごとの diff、多重集合の照合にして試験に足した | ルール化 HIRANO-547 |

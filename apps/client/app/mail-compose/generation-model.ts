@@ -45,6 +45,7 @@ export function mailSubmissionChangesNotice(result: TextSubmissionResult<"mail">
     case "rejected":
       return !REJECTIONS_BEFORE_REQUEST.has(result.reason);
     case "quota_rejected":
+    case "suspended_rejected":
     case "request_rejected":
     case "superseded":
       return false;

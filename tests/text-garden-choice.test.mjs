@@ -22,7 +22,7 @@ const screens = [
 ];
 
 function organizations(ids) {
-  return { userId: USER, organizations: ids.map((id) => ({ id, name: id, slug: id, role: "member" })) };
+  return { userId: USER, organizations: ids.map((id) => ({ id, name: id, slug: id, role: "member", suspendedFeatureIds: [] })) };
 }
 function installFetch(body) {
   globalThis.fetch = async (input) => {
