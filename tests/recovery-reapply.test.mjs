@@ -10,7 +10,7 @@ import { promisify } from "node:util";
 
 import { liveConversationRow } from "../apps/api/dist/domain/retention/visibility.js";
 import { DRILL_IDS, checkDrill, drillObjectKey, drillSql } from "../scripts/recovery-drill.mjs";
-import { REAPPLY_RULES, RESTORED_AS_IS, planReapply, renderSql, retainedObjectKeys, summarize } from "../scripts/recovery-reapply.mjs";
+import { REAPPLY_RULES, RESTORED_AS_IS, planReapply, renderReview, renderSql, retainedObjectKeys, summarize } from "../scripts/recovery-reapply.mjs";
 import { insertSql, sql, sqlValue } from "../scripts/sql-literal.mjs";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -132,6 +132,45 @@ test("a shortening already pending at the restore point is left to the app inste
   assert.ok(!visibleShares(restored, IN_WINDOW).includes(DRILL_IDS.oldShare));
 });
 
+test("a due shortening in the restored D1 is never overwritten by a later one; the later one goes to review", async (t) => {
+  const duePending = sql`UPDATE organization_retention_policies SET pending_days = 90, pending_effective_at = ${iso(RESTORE_POINT - 60_000)}, pending_requested_at = ${iso(SEEDED + 1)}, pending_requested_by_user_id = ${DRILL_IDS.owner}, conversation_days = 365, version = 2 WHERE organization_id = ${DRILL_IDS.organization}`;
+  const laterShortening = sql`UPDATE organization_retention_policies SET conversation_days = 90, pending_days = 30, pending_effective_at = ${iso(INCIDENT + 7 * 86_400_000)}, pending_requested_at = ${iso(IN_WINDOW + 1)}, pending_requested_by_user_id = ${DRILL_IDS.owner}, version = version + 1, updated_at = ${iso(IN_WINDOW + 1)} WHERE organization_id = ${DRILL_IDS.organization}`;
+  const { before, restored } = await drill(t, { beforeRestorePoint: [duePending], inWindow: [laterShortening] });
+  const plan = planReapply(before, restored, WINDOW);
+  assert.equal(summarize(plan).actions["retention-shortened"], 0);
+  assert.equal(summarize(plan).manual["retention-shortened"], 1);
+  apply(restored, plan.actions);
+  assert.deepEqual({ ...value(restored, "SELECT conversation_days, pending_days FROM organization_retention_policies WHERE organization_id = ?", DRILL_IDS.organization) }, { conversation_days: 365, pending_days: 90 });
+});
+
+test("two-factor rows left half-enabled in the restored D1 are replaced by the confirmed ones", async (t) => {
+  const started = insertSql("two_factor", { id: DRILL_IDS.twoFactor, secret: "old-secret", backup_codes: "old-codes", user_id: DRILL_IDS.consenter, verified: 0, failed_verification_count: 0 });
+  const directory = await scratch(t);
+  const live = await migratedDatabase();
+  live.exec(drillSql("seed", SEEDED));
+  live.exec(started);
+  const restoredPath = path.join(directory, "restored.sqlite");
+  live.exec(`VACUUM INTO '${restoredPath}'`);
+  live.exec(sql`UPDATE two_factor SET secret = 'new-secret', backup_codes = 'new-codes', verified = 1 WHERE id = ${DRILL_IDS.twoFactor}`);
+  live.exec(sql`UPDATE user SET two_factor_enabled = 1, updated_at = ${IN_WINDOW} WHERE id = ${DRILL_IDS.consenter}`);
+  const restored = new DatabaseSync(restoredPath);
+  apply(restored, planReapply(live, restored, WINDOW).actions);
+  assert.deepEqual({ ...value(restored, "SELECT secret, verified FROM two_factor WHERE user_id = ?", DRILL_IDS.consenter) }, { secret: "new-secret", verified: 1 });
+});
+
+test("a downgrade that was undone before the incident is not reapplied", async (t) => {
+  const regranted = [
+    sql`UPDATE member SET role = 'admin' WHERE id = ${DRILL_IDS.adminMember}`,
+    insertSql("membership_events", {
+      id: "regrant", operation_id: "regrant", payload_hash: "drill", organization_id: DRILL_IDS.organization, subject_user_id: DRILL_IDS.admin, actor_user_id: DRILL_IDS.owner,
+      member_id_snapshot: DRILL_IDS.adminMember, event_type: "role_changed", previous_status: "active", next_status: "active", previous_role: "member", next_role: "admin",
+      occurred_at_ms: IN_WINDOW + 60_000, recorded_at_ms: IN_WINDOW + 60_000,
+    }),
+  ];
+  const { before, restored } = await drill(t, { inWindow: regranted });
+  assert.equal(summarize(planReapply(before, restored, WINDOW)).actions["role-downgraded"], 0);
+});
+
 test("a second plan after reapplying is empty, so the step can be rerun safely", async (t) => {
   const { before, restored } = await drill(t);
   apply(restored, planReapply(before, restored, WINDOW).actions);
@@ -171,20 +210,35 @@ test("a file deleted again after a cancelled deletion ends with a requested rece
   assert.deepEqual([file.status, file.revision, receipt.status, receipt.file_revision], ["deleted", 4, "requested", 4]);
 });
 
-test("removing the last owner is left for a person to decide instead of being written", async (t) => {
-  const ownerLeaves = [
-    sql`DELETE FROM member WHERE id = ${DRILL_IDS.ownerMember}`,
+function ownerLeaves(memberId, userId, atMs) {
+  return [
+    sql`DELETE FROM member WHERE id = ${memberId}`,
     insertSql("membership_events", {
-      id: "owner-left", operation_id: "owner-left", payload_hash: "drill", organization_id: DRILL_IDS.organization, subject_user_id: DRILL_IDS.owner,
-      actor_user_id: DRILL_IDS.owner, member_id_snapshot: DRILL_IDS.ownerMember, event_type: "left", previous_status: "active", next_status: "left",
-      previous_role: "owner", next_role: "owner", occurred_at_ms: IN_WINDOW, recorded_at_ms: IN_WINDOW,
+      id: `${memberId}-left`, operation_id: `${memberId}-left`, payload_hash: "drill", organization_id: DRILL_IDS.organization, subject_user_id: userId,
+      actor_user_id: userId, member_id_snapshot: memberId, event_type: "left", previous_status: "active", next_status: "left",
+      previous_role: "owner", next_role: "owner", occurred_at_ms: atMs, recorded_at_ms: atMs,
     }),
   ];
-  const { before, restored } = await drill(t, { inWindow: ownerLeaves });
+}
+
+test("removing the last owner is left for a person to decide instead of being written", async (t) => {
+  const { before, restored } = await drill(t, { inWindow: ownerLeaves(DRILL_IDS.ownerMember, DRILL_IDS.owner, IN_WINDOW) });
   const plan = planReapply(before, restored, WINDOW);
   assert.deepEqual(plan.manual.map((item) => item.subject), [DRILL_IDS.ownerMember]);
   apply(restored, plan.actions);
   assert.equal(value(restored, "SELECT role FROM member WHERE id = ?", DRILL_IDS.ownerMember).role, "owner");
+  assert.match(renderReview(plan), new RegExp(`^-- DELETE FROM member WHERE id = '${DRILL_IDS.ownerMember}'`, "mu"));
+  assert.ok(renderReview(plan).split("\n").filter(Boolean).every((line) => line.startsWith("-- ")));
+});
+
+test("two owners leaving together keep one of them, so the garden never loses every owner", async (t) => {
+  const promoteAdmin = sql`UPDATE member SET role = 'owner' WHERE id = ${DRILL_IDS.adminMember}`;
+  const bothLeave = [...ownerLeaves(DRILL_IDS.ownerMember, DRILL_IDS.owner, IN_WINDOW), ...ownerLeaves(DRILL_IDS.adminMember, DRILL_IDS.admin, IN_WINDOW + 1)];
+  const { before, restored } = await drill(t, { beforeRestorePoint: [promoteAdmin], inWindow: bothLeave });
+  const plan = planReapply(before, restored, WINDOW);
+  apply(restored, plan.actions);
+  assert.equal(value(restored, "SELECT COUNT(*) AS count FROM member WHERE organization_id = ? AND role = 'owner'", DRILL_IDS.organization).count, 1);
+  assert.equal(plan.manual.length, 1);
 });
 
 test("an invalid window is rejected before anything is planned", async (t) => {

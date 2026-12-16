@@ -18,7 +18,7 @@ export const RESTORED_AS_IS = Object.freeze({
   ai_generated_image_staging: "T より後の画像は戻さない。R2 は r2-orphans で消す",
   ai_idempotency_records: "T より後の実行は戻さない（RPO の範囲で失う）",
   ai_run_events: "T より後の実行は戻さない（RPO の範囲で失う）",
-  ai_run_history_preferences: "題名・ピン留めは足す向きの操作",
+  ai_run_history_preferences: "期限切れの題名は毎時の定時処理がまた消す。ピン留めは足す向きの操作",
   ai_run_inputs: "保持期限切れは読み取り時に隠れる",
   ai_run_results: "保持期限切れは読み取り時に隠れる",
   ai_runs: "T より後の実行は戻さない（RPO の範囲で失う）",
@@ -49,7 +49,7 @@ export const RESTORED_AS_IS = Object.freeze({
   usage_transaction_guards: "一時的な検査用の行",
   user_account_states: "利用者の状態を書き換える経路がない",
   user_preferences: "ホームの並びは足す向きの操作",
-  verification: "Better Auth の確認トークンは使っていない",
+  verification: "2段階認証のサインイン途中の行で、数分で期限が切れる",
 });
 
 const rows = (database, text, ...params) => database.prepare(text).all(...params);
@@ -63,16 +63,22 @@ function missingRows(before, restored, table, keyColumn, sourceSql, ...params) {
     .map((source) => insertSql(table, source));
 }
 
-function copyLedger(before, restored, { eventId, auditAction, targetId, since }) {
+function copyLedger(before, restored, { eventType, auditAction, memberId, since, until }) {
   return [
-    ...missingRows(before, restored, "membership_events", "id", "SELECT * FROM membership_events WHERE id = ?", eventId),
+    ...missingRows(before, restored, "membership_events", "id",
+      "SELECT * FROM membership_events WHERE event_type = ? AND member_id_snapshot = ? AND occurred_at_ms > ? AND occurred_at_ms <= ? ORDER BY occurred_at_ms, id", eventType, memberId, since, until),
     ...missingRows(before, restored, "audit_logs", "id",
-      "SELECT * FROM audit_logs WHERE action = ? AND target_id = ? AND created_at_ms > ? ORDER BY created_at_ms, id", auditAction, targetId, since),
+      "SELECT * FROM audit_logs WHERE action = ? AND target_id = ? AND created_at_ms > ? AND created_at_ms <= ? ORDER BY created_at_ms, id", auditAction, memberId, since, until),
   ];
 }
 
-function otherOwners(restored, organizationId, memberId) {
-  return row(restored, "SELECT COUNT(*) AS count FROM member WHERE organization_id = ? AND role = 'owner' AND id <> ?", organizationId, memberId).count;
+function removesLastOwner(restored, plan, organizationId, memberId) {
+  const removed = plan.removedOwners.get(organizationId) ?? new Set();
+  const remaining = rows(restored, "SELECT id FROM member WHERE organization_id = ? AND role = 'owner'", organizationId)
+    .filter((owner) => owner.id !== memberId && !removed.has(owner.id)).length;
+  if (remaining === 0) return true;
+  plan.removedOwners.set(organizationId, removed.add(memberId));
+  return false;
 }
 
 const RULES = Object.freeze([
@@ -88,7 +94,7 @@ const RULES = Object.freeze([
   {
     name: "member-left",
     tables: ["member", "membership_states", "membership_events", "audit_logs"],
-    collect(before, restored, window) {
+    collect(before, restored, window, plan) {
       return rows(before, "SELECT * FROM membership_events WHERE event_type = 'left' AND occurred_at_ms > ? ORDER BY occurred_at_ms, id", window.sinceMs)
         .flatMap((event) => {
           const member = row(restored, "SELECT role FROM member WHERE id = ? AND organization_id = ? AND user_id = ?", event.member_id_snapshot, event.organization_id, event.subject_user_id);
@@ -96,10 +102,10 @@ const RULES = Object.freeze([
           return [{
             subject: event.member_id_snapshot,
             at: event.occurred_at_ms,
-            manual: member.role === "owner" && otherOwners(restored, event.organization_id, event.member_id_snapshot) === 0,
+            manual: member.role === "owner" && removesLastOwner(restored, plan, event.organization_id, event.member_id_snapshot),
             statements: [
               sql`DELETE FROM member WHERE id = ${event.member_id_snapshot} AND organization_id = ${event.organization_id} AND user_id = ${event.subject_user_id}`,
-              ...copyLedger(before, restored, { eventId: event.id, auditAction: "membership.left", targetId: event.member_id_snapshot, since: window.sinceMs }),
+              ...copyLedger(before, restored, { eventType: "left", auditAction: "membership.left", memberId: event.member_id_snapshot, since: window.sinceMs, until: event.occurred_at_ms }),
             ],
           }];
         });
@@ -107,20 +113,23 @@ const RULES = Object.freeze([
   },
   {
     name: "role-downgraded",
-    tables: ["member", "membership_events", "audit_logs"],
-    collect(before, restored, window) {
-      return rows(before, "SELECT * FROM membership_events WHERE event_type = 'role_changed' AND occurred_at_ms > ? ORDER BY occurred_at_ms, id", window.sinceMs)
-        .filter((event) => ROLE_RANK[event.next_role] < ROLE_RANK[event.previous_role])
-        .flatMap((event) => {
-          const member = row(restored, "SELECT role FROM member WHERE id = ?", event.member_id_snapshot);
-          if (member === undefined || ROLE_RANK[member.role] <= ROLE_RANK[event.next_role]) return [];
+    tables: ["member", "membership_states", "membership_events", "audit_logs"],
+    collect(before, restored, window, plan) {
+      return rows(before, `SELECT member.id, member.organization_id, member.role, MAX(event.occurred_at_ms) AS at
+          FROM membership_events AS event JOIN member ON member.id = event.member_id_snapshot
+          WHERE event.event_type = 'role_changed' AND event.occurred_at_ms > ?
+          GROUP BY member.id ORDER BY at, member.id`, window.sinceMs)
+        .flatMap((current) => {
+          const member = row(restored, "SELECT role FROM member WHERE id = ?", current.id);
+          if (member === undefined || ROLE_RANK[member.role] <= ROLE_RANK[current.role]) return [];
           return [{
-            subject: event.member_id_snapshot,
-            at: event.occurred_at_ms,
-            manual: member.role === "owner" && otherOwners(restored, event.organization_id, event.member_id_snapshot) === 0,
+            subject: current.id,
+            at: current.at,
+            manual: member.role === "owner" && removesLastOwner(restored, plan, current.organization_id, current.id),
             statements: [
-              sql`UPDATE member SET role = ${event.next_role} WHERE id = ${event.member_id_snapshot} AND role = ${member.role}`,
-              ...copyLedger(before, restored, { eventId: event.id, auditAction: "membership.role_changed", targetId: event.member_id_snapshot, since: window.sinceMs }),
+              sql`UPDATE member SET role = ${current.role} WHERE id = ${current.id} AND role = ${member.role}`,
+              sql`UPDATE membership_states SET version = version + 1, updated_at_ms = MAX(updated_at_ms, ${current.at}) WHERE member_id = ${current.id}`,
+              ...copyLedger(before, restored, { eventType: "role_changed", auditAction: "membership.role_changed", memberId: current.id, since: window.sinceMs, until: current.at }),
             ],
           }];
         });
@@ -148,23 +157,29 @@ const RULES = Object.freeze([
     tables: ["organization_retention_policies"],
     collect(before, restored, window) {
       return rows(before, "SELECT * FROM organization_retention_policies ORDER BY organization_id").flatMap((policy) => {
-        const pendingShorter = policy.pending_days !== null && policy.pending_days < policy.conversation_days;
-        const target = pendingShorter
-          ? { days: policy.pending_days, effectiveAt: policy.pending_effective_at, requestedAt: policy.pending_requested_at, requestedBy: policy.pending_requested_by_user_id }
-          : { days: policy.conversation_days, effectiveAt: policy.updated_at, requestedAt: iso(Date.parse(policy.updated_at) - 1), requestedBy: "recovery-reapply" };
-        const at = Date.parse(target.requestedAt);
-        if (at <= window.sinceMs || !has(restored, "SELECT 1 FROM organization WHERE id = ?", policy.organization_id)) return [];
+        if (!has(restored, "SELECT 1 FROM organization WHERE id = ?", policy.organization_id)) return [];
         const current = row(restored, "SELECT conversation_days, pending_days, version FROM organization_retention_policies WHERE organization_id = ?", policy.organization_id)
           ?? { conversation_days: DEFAULT_CONVERSATION_RETENTION_DAYS, pending_days: null, version: 0 };
-        if (target.days >= Math.min(current.conversation_days, current.pending_days ?? current.conversation_days)) return [];
-        const statement = current.version === 0
-          ? insertSql("organization_retention_policies", {
-            organization_id: policy.organization_id, conversation_days: DEFAULT_CONVERSATION_RETENTION_DAYS, pending_days: target.days,
-            pending_effective_at: target.effectiveAt, pending_requested_at: target.requestedAt, pending_requested_by_user_id: target.requestedBy,
-            version: 1, updated_at: policy.updated_at,
-          })
-          : sql`UPDATE organization_retention_policies SET pending_days = ${target.days}, pending_effective_at = ${target.effectiveAt}, pending_requested_at = ${target.requestedAt}, pending_requested_by_user_id = ${target.requestedBy}, version = version + 1, updated_at = ${policy.updated_at} WHERE organization_id = ${policy.organization_id} AND version = ${current.version}`;
-        return [{ subject: policy.organization_id, at, statements: [statement] }];
+        const targets = [
+          policy.conversation_days < current.conversation_days && Date.parse(policy.updated_at) > window.sinceMs
+            ? { days: policy.conversation_days, effectiveAt: policy.updated_at, requestedAt: iso(Date.parse(policy.updated_at) - 1), requestedBy: "recovery-reapply" }
+            : null,
+          policy.pending_days !== null && policy.pending_days < Math.min(policy.conversation_days, current.conversation_days) && Date.parse(policy.pending_requested_at) > window.sinceMs
+            ? { days: policy.pending_days, effectiveAt: policy.pending_effective_at, requestedAt: policy.pending_requested_at, requestedBy: policy.pending_requested_by_user_id }
+            : null,
+        ].filter((target) => target !== null && target.days < Math.min(current.conversation_days, current.pending_days ?? current.conversation_days));
+        return targets.map((target, index) => ({
+          subject: policy.organization_id,
+          at: Date.parse(target.requestedAt),
+          manual: index > 0 || current.pending_days !== null,
+          statements: [current.version === 0
+            ? insertSql("organization_retention_policies", {
+              organization_id: policy.organization_id, conversation_days: DEFAULT_CONVERSATION_RETENTION_DAYS, pending_days: target.days,
+              pending_effective_at: target.effectiveAt, pending_requested_at: target.requestedAt, pending_requested_by_user_id: target.requestedBy,
+              version: 1, updated_at: policy.updated_at,
+            })
+            : sql`UPDATE organization_retention_policies SET pending_days = ${target.days}, pending_effective_at = ${target.effectiveAt}, pending_requested_at = ${target.requestedAt}, pending_requested_by_user_id = ${target.requestedBy}, version = version + 1, updated_at = ${policy.updated_at} WHERE organization_id = ${policy.organization_id} AND version = ${current.version}`],
+        }));
       });
     },
   },
@@ -241,7 +256,8 @@ const RULES = Object.freeze([
           subject: user.id,
           at: user.updated_at,
           statements: [
-            ...missingRows(before, restored, "two_factor", "id", "SELECT * FROM two_factor WHERE user_id = ?", user.id),
+            sql`DELETE FROM two_factor WHERE user_id = ${user.id}`,
+            ...rows(before, "SELECT * FROM two_factor WHERE user_id = ? ORDER BY id", user.id).map((factor) => insertSql("two_factor", factor)),
             sql`UPDATE user SET two_factor_enabled = 1, updated_at = MAX(updated_at, ${user.updated_at}) WHERE id = ${user.id}`,
           ],
         }));
@@ -274,7 +290,8 @@ export function retainedObjectKeys(database) {
 
 export function planReapply(before, restored, window) {
   const checked = validateWindow(window);
-  const items = RULES.flatMap((rule) => rule.collect(before, restored, checked).map((item) => Object.freeze({ rule: rule.name, manual: false, ...item })));
+  const context = { removedOwners: new Map() };
+  const items = RULES.flatMap((rule) => rule.collect(before, restored, checked, context).map((item) => Object.freeze({ rule: rule.name, manual: false, ...item })));
   const restoredKeys = objectKeys(restored);
   return Object.freeze({
     window: checked,
@@ -308,6 +325,14 @@ export function renderSql(items) {
   return items.flatMap((item) => [`-- ${item.rule}: ${commentSafe(item.subject)}`, ...item.statements.map((statement) => `${statement};`)])
     .map((line) => `${line}\n`)
     .join("");
+}
+
+export function renderReview(plan) {
+  const section = (title, items) => [`-- ${title}`, ...renderSql(items).split("\n").filter((line) => line !== "").map((line) => (line.startsWith("-- ") ? line : `-- ${line}`))];
+  return [
+    ...section("after-incident: 事故時刻より後の取り消し。通常の操作と確かめた文だけを別ファイルに写して当てる", plan.afterIncident),
+    ...section("manual: そのまま当てると園のオーナーがいなくなる、または保持期間の予約が重なる。園と相談して決める", plan.manual),
+  ].map((line) => `${line}\n`).join("");
 }
 
 export function openSnapshot(path) {
@@ -344,7 +369,7 @@ function runPlan(values) {
   const plan = planReapply(openSnapshot(values.before), openSnapshot(values.restored), window);
   const includeAfterIncident = values["include-after-incident"] === true;
   writeFileSync(values.out, renderSql(includeAfterIncident ? [...plan.actions, ...plan.afterIncident] : plan.actions));
-  if (values.review !== undefined) writeFileSync(values.review, renderSql([...plan.afterIncident, ...plan.manual]));
+  if (values.review !== undefined) writeFileSync(values.review, renderReview(plan));
   if (values["r2-orphans"] !== undefined) writeFileSync(values["r2-orphans"], lines(plan.r2Orphans));
   console.log(JSON.stringify({ ...summarize(plan), includeAfterIncident }, null, 2));
 }
