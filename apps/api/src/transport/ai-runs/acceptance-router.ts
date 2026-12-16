@@ -532,6 +532,13 @@ export function createAiAcceptanceRouter(
             403,
           );
         }
+        if (error.code === "FEATURE_SUSPENDED") {
+          return response(
+            context,
+            errorBody("AI_FEATURE_SUSPENDED", "この園では、このAI Appを一時的に止めています。"),
+            403,
+          );
+        }
         if (error.code === "INVALID_INPUT") {
           return response(
             context,

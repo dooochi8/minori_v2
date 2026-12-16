@@ -57,6 +57,7 @@ const migrationNames = [
   "0027_user-preferences.sql",
   "0028_ai-run-history-preferences.sql",
   "0029_organization-applications.sql",
+  "0030_organization-feature-suspensions.sql",
 ];
 
 function run(command, args, options = {}) {

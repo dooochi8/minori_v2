@@ -160,8 +160,8 @@ test("新規受付の確定拒否は再試行でき、受付不明は親Runの�
 
 test("保存Runの園は現在本人の取得済み所属にある場合だけ復元する", () => {
   const gardens = [
-    { id: "garden-a", name: "ひかり園", slug: "hikari", role: "owner" },
-    { id: "garden-b", name: "こもれび園", slug: "komorebi", role: "member" },
+    { id: "garden-a", name: "ひかり園", slug: "hikari", role: "owner", suspendedFeatureIds: [] },
+    { id: "garden-b", name: "こもれび園", slug: "komorebi", role: "member", suspendedFeatureIds: [] },
   ];
   const state = { kind: "ready", gardens, selectedGardenId: "garden-a" };
   assert.equal(selectImageRunGarden(state, new URLSearchParams("runId=run1&organizationId=garden-b")).selectedGardenId, "garden-b");

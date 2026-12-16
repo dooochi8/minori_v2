@@ -10,7 +10,7 @@ import { imageGenerationSituation } from "../image-generation/model";
 
 import { GardenSelector } from "../garden-selector";
 import { useFocusOnChange } from "../platform/use-focus-on-change.js";
-import type { GardenState } from "../garden-model";
+import { selectedGardenSuspensions, type GardenState } from "../garden-model";
 import { ComposeLeaveDialog, useComposeLeaveGuard } from "../compose-leave-guard";
 import { illustNavigationDiscardsInput } from "./model";
 import { createIllustCheckState, reduceIllustCheck } from "./phases";
@@ -37,6 +37,7 @@ export function IllustComposeForm({
   const confirmedTitleRef = useRef<HTMLHeadingElement>(null);
   const generation = useImageGeneration({
     featureId: "illust", organizationId: gardenState.selectedGardenId, userId,
+    suspended: selectedGardenSuspensions(gardenState).has("illust"),
     ...(onUnauthorized ? { onUnauthorized } : {}),
   });
   const canRegenerate = generation.action === "regenerate";

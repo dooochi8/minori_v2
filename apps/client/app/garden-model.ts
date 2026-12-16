@@ -1,3 +1,5 @@
+import { isCore6FeatureId, type Core6FeatureId } from "@minori/contracts";
+
 import { readBoundedJson } from "./bounded-json.js";
 
 export const GARDENS_PATH = "/api/v1/organizations";
@@ -16,6 +18,7 @@ export interface GardenSummary {
   readonly name: string;
   readonly slug: string;
   readonly role: GardenRole;
+  readonly suspendedFeatureIds: readonly Core6FeatureId[];
 }
 
 export interface ParsedGardenResponse {
@@ -100,8 +103,20 @@ export function isGardenSummary(value: unknown): value is GardenSummary {
     isNonEmptyIdentifier(candidate.id) &&
     isNonEmptyIdentifier(candidate.name, GARDEN_NAME_MAX_LENGTH) &&
     isNonEmptyIdentifier(candidate.slug, GARDEN_SLUG_MAX_LENGTH) &&
-    isGardenRole(candidate.role)
+    isGardenRole(candidate.role) &&
+    isSuspendedFeatureIds(candidate.suspendedFeatureIds)
   );
+}
+
+function isSuspendedFeatureIds(value: unknown): value is readonly Core6FeatureId[] {
+  if (!Array.isArray(value)) return false;
+  const entries: readonly unknown[] = value;
+  return entries.every(isCore6FeatureId) && new Set(entries).size === entries.length;
+}
+
+export function selectedGardenSuspensions(state: GardenState): ReadonlySet<Core6FeatureId> {
+  if (state.kind !== "ready") return new Set();
+  return new Set(state.gardens.find((garden) => garden.id === state.selectedGardenId)?.suspendedFeatureIds);
 }
 
 export function parseGardenResponse(value: unknown): ParsedGardenResponse | null {

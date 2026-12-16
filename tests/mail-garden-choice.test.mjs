@@ -27,7 +27,7 @@ const MAIL_LOCATION = Object.freeze({
 function organizations(ids) {
   return {
     userId: USER,
-    organizations: ids.map((id) => ({ id, name: id, slug: id, role: "member" })),
+    organizations: ids.map((id) => ({ id, name: id, slug: id, role: "member", suspendedFeatureIds: [] })),
   };
 }
 

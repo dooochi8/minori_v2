@@ -36,6 +36,7 @@
         ],
         "buttons": [
           "お気に入り",
+          "一時停止中",
           "準備中"
         ],
         "labels": [],
@@ -265,6 +266,7 @@
       ],
       "components": [
         "apps/client/app/ops/applications.tsx",
+        "apps/client/app/ops/feature-suspensions.tsx",
         "apps/client/app/ops/overview.tsx"
       ],
       "sharedComponents": [
@@ -294,7 +296,9 @@
           "承認を確定する"
         ],
         "labels": [
-          "却下するときの理由（申請者に表示します）"
+          "AI App",
+          "却下するときの理由（申請者に表示します）",
+          "理由（監査ログに残ります）"
         ],
         "ariaLabels": [
           "承認の確認"

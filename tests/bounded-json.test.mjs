@@ -237,7 +237,7 @@ test("画像送信の初期化はcontent-lengthが上限を1バイト超えた�
     userId: "user-1",
     organizationId: "org-1",
     request: async (path) => path === "/api/v1/organizations"
-      ? Response.json({ userId: "user-1", organizations: [{ id: "org-1", name: "合成園", slug: "garden", role: "member" }] })
+      ? Response.json({ userId: "user-1", organizations: [{ id: "org-1", name: "合成園", slug: "garden", role: "member", suspendedFeatureIds: [] }] })
       : respond(201, UPLOAD_RESPONSE_MAX_BYTES),
   });
   assert.deepEqual(await upload.run(new AbortController().signal), { kind: "failed" });

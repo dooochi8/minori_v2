@@ -2,7 +2,7 @@ import { decodeTextShare, TEXT_HTTP_MAX_BYTES, type TextShare } from "@minori/co
 
 import { restoreSession } from "./app-shell-model.js";
 import { readBoundedJson } from "./bounded-json.js";
-import { fetchGardens } from "./garden-model.js";
+import { fetchGardens, type GardenSummary } from "./garden-model.js";
 
 export type OrganizationRequest = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 export interface OrganizationScope { readonly organizationId: string; readonly userId: string }
@@ -32,15 +32,17 @@ export function parseOrganizationShare(value: unknown, organizationId: string): 
 }
 
 export function createOrganizationHttp(scope: OrganizationScope, request: OrganizationRequest = fetch) {
-  async function authorize(signal?: AbortSignal) {
+  async function authorize(signal?: AbortSignal): Promise<GardenSummary> {
     if (!isOrganizationIdentifier(scope.userId) || !isOrganizationIdentifier(scope.organizationId)) throw new TextClientError("unauthorized");
     const session = await restoreSession(request, signal);
     if (session.kind === "error" || session.kind === "consent_required") throw new TextClientError("unavailable");
     if (session.kind !== "authenticated" || session.session.user.id !== scope.userId) throw new TextClientError("unauthorized");
     const gardens = await fetchGardens(request, signal, scope.userId);
     if (gardens.kind === "failed" || gardens.kind === "unconnected" || gardens.kind === "identity_unavailable") throw new TextClientError("unavailable");
-    if (gardens.kind !== "ready" || !gardens.gardens.some((garden) => garden.id === scope.organizationId)) throw new TextClientError(gardens.kind === "unauthorized" || gardens.kind === "identity_mismatch" ? "unauthorized" : "forbidden");
+    const garden = gardens.kind === "ready" ? gardens.gardens.find((candidate) => candidate.id === scope.organizationId) : undefined;
+    if (garden === undefined) throw new TextClientError(gardens.kind === "unauthorized" || gardens.kind === "identity_mismatch" ? "unauthorized" : "forbidden");
     if (signal?.aborted) throw new TextClientError("unauthorized");
+    return garden;
   }
   async function http(path: string, { method, body, idempotencyKey: key, signal, maxBytes = TEXT_HTTP_MAX_BYTES, expectedStatus }: OrganizationHttpOptions): Promise<unknown> {
     await authorize(signal);

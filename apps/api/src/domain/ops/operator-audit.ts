@@ -3,11 +3,15 @@ export const OPERATOR_AUDIT_ACTIONS = {
   applicationsList: "ops.organization_application.list",
   applicationApprove: "ops.organization_application.approve",
   applicationReject: "ops.organization_application.reject",
+  featureSuspend: "ops.organization_feature.suspend",
+  featureResume: "ops.organization_feature.resume",
 } as const;
 
 export type OperatorAuditAction = (typeof OPERATOR_AUDIT_ACTIONS)[keyof typeof OPERATOR_AUDIT_ACTIONS];
 
-export type OperatorAuditTarget = Readonly<{ type: "organization_application"; id: string }>;
+export type OperatorAuditTarget =
+  | Readonly<{ type: "organization_application"; id: string }>
+  | Readonly<{ type: "organization"; id: string; featureId: string; reason: string }>;
 
 export interface OperatorAuditEntry {
   readonly operatorUserId: string;
@@ -18,11 +22,14 @@ export interface OperatorAuditEntry {
 
 export function operatorAuditStatement(database: D1Database, entry: OperatorAuditEntry): D1PreparedStatement {
   return database.prepare(
-    `INSERT INTO operator_audit_logs (id, operator_user_id, action, target_type, target_id, created_at_ms)
-     VALUES (?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO operator_audit_logs (id, operator_user_id, action, target_type, target_id, feature_id, reason, created_at_ms)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
   ).bind(
     crypto.randomUUID(), entry.operatorUserId, entry.action,
-    entry.target?.type ?? null, entry.target?.id ?? null, entry.nowEpochMs,
+    entry.target?.type ?? null, entry.target?.id ?? null,
+    entry.target?.type === "organization" ? entry.target.featureId : null,
+    entry.target?.type === "organization" ? entry.target.reason : null,
+    entry.nowEpochMs,
   );
 }
 

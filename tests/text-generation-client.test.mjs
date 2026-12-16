@@ -5,13 +5,14 @@ import { decodeTextDraft, encodeTextDraft, TEXT_FIELDS } from "../packages/contr
 
 const scope = { featureId: "mail", userId: "text-user", organizationId: "garden-second" };
 const text = JSON.stringify({ subject: "編集件名", body: "未明示保存の本文\n空白も保持  " });
-function fixture() {
+function fixture({ suspendedFeatureIds = [] } = {}) {
   let userId = scope.userId;
   const paths = [];
   const request = async (path, init) => {
     paths.push({ path, init });
     if (path === "/api/auth/get-session") return Response.json({ status: "authenticated", user: { id: userId, name: "合成", email: "text@example.test" } });
-    if (path === "/api/v1/organizations") return Response.json({ userId, organizations: [{ id: "garden-first", name: "先頭園", slug: "first", role: "member" }, { id: "garden-second", name: "二番目園", slug: "second", role: "member" }] });
+    if (path === "/api/v1/organizations") return Response.json({ userId, organizations: [{ id: "garden-first", name: "先頭園", slug: "first", role: "member", suspendedFeatureIds: [] }, { id: "garden-second", name: "二番目園", slug: "second", role: "member", suspendedFeatureIds }] });
+    if (path === "/api/v1/features") return Response.json([{ id: "mail", name: "メール返信", available: true, ui_type: "form" }]);
     return Response.json({ id: "draft-1", artifact_id: "result-1", organization_id: scope.organizationId, user_id: scope.userId, feature_id: scope.featureId, revision: 1, text });
   };
   return { request, paths, changeUser: (next) => { userId = next; } };
@@ -26,6 +27,13 @@ test("全テキスト項目の上限とescapingをロスレスに保存できる
     assert.equal(decodeTextDraft(feature, JSON.stringify({ ...draft, [TEXT_FIELDS[feature][0]]: "a".repeat(4097) })), null);
   }
   assert.deepEqual(decodeTextDraft("mail", text), JSON.parse(text));
+});
+
+test("選んだ園で運営が止めた App は、機能一覧で使えると返っても生成できない扱いにする", async () => {
+  assert.equal(await createTextClient(scope, fixture().request).available(), true);
+  const stopped = fixture({ suspendedFeatureIds: ["mail"] });
+  assert.equal(await createTextClient(scope, stopped.request).available(), false);
+  assert.ok(!stopped.paths.some((entry) => entry.path === "/api/v1/features"), "止めた App は機能一覧を取りに行かない");
 });
 
 test("非先頭園のSessionと所属を前後確認し、actorを送らずdraftを取得する", async () => {

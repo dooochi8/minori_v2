@@ -13,6 +13,7 @@ function textRunMethods<F extends TextRunFeatureId>(scope: TextScope<F>, { autho
   return {
     scope, authorize,
     async available(signal?: AbortSignal): Promise<boolean> {
+      if ((await authorize(signal)).suspendedFeatureIds.includes(scope.featureId)) return false;
       const body = await http("/features", { method: "GET", signal });
       if (!Array.isArray(body)) throw new TextClientError("invalid");
       return body.some((item: unknown) => typeof item === "object" && item !== null && "id" in item && item.id === scope.featureId && "available" in item && item.available === true);

@@ -66,7 +66,7 @@
 - 専用部品: `apps/client/app/home-favorites/components.tsx`
 - 共通部品: `apps/client/app/app-shell.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-applications/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/phrase-text.tsx`
 - 見出し: `おかえりなさい。`、`画像の準備`、`使いたいサポートを選ぶ`
-- ボタン: `お気に入り`、`準備中`
+- ボタン: `お気に入り`、`一時停止中`、`準備中`
 - ラベル: —
 - aria-label: —
 - リンク先: `/image-prep`
@@ -141,11 +141,11 @@
 - パス: `/ops`
 - 説明: —
 - モジュール: `apps/client/app/routes/ops.tsx`
-- 専用部品: `apps/client/app/ops/applications.tsx`、`apps/client/app/ops/overview.tsx`
+- 専用部品: `apps/client/app/ops/applications.tsx`、`apps/client/app/ops/feature-suspensions.tsx`、`apps/client/app/ops/overview.tsx`
 - 共通部品: `apps/client/app/ai-results/components.tsx`、`apps/client/app/back-link.tsx`、`apps/client/app/image-generation/components.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/route-fallback.tsx`、`apps/client/app/text-result/components.tsx`
 - 見出し: `エラー分類（ ）`、`ユーザーと所属`、`運営`、`運営画面の情報を取得できません`、`園`、`園の新設申請`、`監査ログ`
 - ボタン: `もう一度取得する`、`やめる`、`却下する`、`最新の情報を取得`、`承認して園を作る`、`承認を確定する`
-- ラベル: `却下するときの理由（申請者に表示します）`
+- ラベル: `AI App`、`却下するときの理由（申請者に表示します）`、`理由（監査ログに残ります）`
 - aria-label: `承認の確認`
 - リンク先: `/`
 

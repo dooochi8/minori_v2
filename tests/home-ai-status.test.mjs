@@ -12,18 +12,18 @@ const readinessOf = (status) => status.apps.map(({ app, readiness }) => [app.id,
 
 test("カードの札は状態ごとに利用者向けの言葉で出す", () => {
   assert.deepEqual(HOME_APP_READINESS_LABEL, {
-    generatable: "生成できます", input_only: "入力のみ", input_open: "入力画面あり", garden_required: "園の確認が必要", coming_soon: "準備中",
+    generatable: "生成できます", input_only: "入力のみ", input_open: "入力画面あり", suspended: "一時停止中", garden_required: "園の確認が必要", coming_soon: "準備中",
   });
 });
 
 test("全Appが入力画面を持ち、生成でき、園が選ばれているときは告知を出さない", () => {
-  const status = homeAiStatus(appsWithInput, ready(...ALL_RUNNABLE), "ready");
+  const status = homeAiStatus(appsWithInput, ready(...ALL_RUNNABLE), "ready", new Set());
   assert.equal(status.notice, null);
   assert.ok(status.apps.every(({ readiness }) => readiness === "generatable"));
 });
 
 test("どのAppも生成できないときは、入力だけ開けるAppと準備中のAppを名前で分けて伝える", () => {
-  const status = homeAiStatus(AI_APPS, ready(), "ready");
+  const status = homeAiStatus(AI_APPS, ready(), "ready", new Set());
   assert.deepEqual(status.notice, {
     kind: "generation_pending",
     title: "AI Appの生成は準備中です",
@@ -35,8 +35,20 @@ test("どのAppも生成できないときは、入力だけ開けるAppと準�
   ]);
 });
 
+test("選んだ園で運営が止めたAppは、生成できると返っても一時停止中として名前を挙げる", () => {
+  const status = homeAiStatus(appsWithInput, ready(...ALL_RUNNABLE), "ready", new Set(["mail", "nurie"]));
+  assert.deepEqual(status.notice, {
+    kind: "generation_pending",
+    title: "この園で一時停止中のAppがあります",
+    body: "メール返信、ぬりえは、この園では一時的に止めています。",
+  });
+  assert.deepEqual(readinessOf(status).filter(([, readiness]) => readiness !== "generatable"), [["mail", "suspended"], ["nurie", "suspended"]]);
+  assert.equal(homeAiStatus(appsWithInput, { kind: "failed" }, "ready", new Set(["mail"])).apps[0].readiness, "suspended", "状態を取れなくても止めた App は止めたまま");
+  assert.equal(homeAiStatus(appsWithInput, ready(...ALL_RUNNABLE), "empty", new Set(["mail"])).apps[0].readiness, "garden_required");
+});
+
 test("一部だけ生成できるときは、生成できないAppだけを挙げる", () => {
-  const status = homeAiStatus(appsWithInput, ready("mail", "seisaku", "nurie", "illust", "unlimited", "geki"), "ready");
+  const status = homeAiStatus(appsWithInput, ready("mail", "seisaku", "nurie", "illust", "unlimited", "geki"), "ready", new Set());
   assert.deepEqual(status.notice, {
     kind: "generation_pending",
     title: "生成の準備中のAppがあります",
@@ -45,7 +57,7 @@ test("一部だけ生成できるときは、生成できないAppだけを挙�
 });
 
 test("入力画面のないAppは、サーバーが生成できると返しても準備中として扱う", () => {
-  const status = homeAiStatus(AI_APPS, ready(...ALL_RUNNABLE), "ready");
+  const status = homeAiStatus(AI_APPS, ready(...ALL_RUNNABLE), "ready", new Set());
   assert.equal(status.apps.find(({ app }) => app.id === "unlimited").readiness, "coming_soon");
   assert.equal(status.apps.find(({ app }) => app.id === "geki").readiness, "coming_soon");
   assert.equal(status.notice.body, "minori AI、劇脚本メーカーは準備中で、まだ開けません。");
@@ -54,7 +66,7 @@ test("入力画面のないAppは、サーバーが生成できると返して�
 test("園がない・未接続・取得失敗のときは、機能の公開状態によらず全カードを園の確認待ちにし、実行できないと伝える", () => {
   for (const garden of ["empty", "unconnected", "failed"]) {
     for (const features of [ready(...ALL_RUNNABLE), ready("mail"), ready(), { kind: "failed" }, { kind: "loading" }]) {
-      const status = homeAiStatus(appsWithInput, features, garden);
+      const status = homeAiStatus(appsWithInput, features, garden, new Set());
       assert.equal(status.notice.kind, "garden_required");
       assert.match(status.notice.body, /所属する園/u);
       assert.ok(status.apps.every(({ readiness }) => readiness === "garden_required"));
@@ -63,18 +75,18 @@ test("園がない・未接続・取得失敗のときは、機能の公開状�
 });
 
 test("状態の取得に失敗したときは、生成の可否が分からないことと入力はできることを伝える", () => {
-  const status = homeAiStatus(AI_APPS, { kind: "failed" }, "ready");
+  const status = homeAiStatus(AI_APPS, { kind: "failed" }, "ready", new Set());
   assert.equal(status.notice.kind, "status_failed");
   assert.match(status.notice.body, /入力画面のあるAppは開けます/u);
   assert.deepEqual(readinessOf(status).map(([, readiness]) => readiness), ["input_open", "input_open", "input_open", "input_open", "coming_soon", "input_open", "coming_soon"]);
 });
 
 test("確認中は告知を出さず、矛盾する表示を一瞬も出さない", () => {
-  assert.equal(homeAiStatus(AI_APPS, { kind: "loading" }, "ready").notice, null);
-  assert.equal(homeAiStatus(AI_APPS, ready(), "loading").notice, null);
-  assert.deepEqual(readinessOf(homeAiStatus(AI_APPS, { kind: "loading" }, "ready")).map(([, readiness]) => readiness),
+  assert.equal(homeAiStatus(AI_APPS, { kind: "loading" }, "ready", new Set()).notice, null);
+  assert.equal(homeAiStatus(AI_APPS, ready(), "loading", new Set()).notice, null);
+  assert.deepEqual(readinessOf(homeAiStatus(AI_APPS, { kind: "loading" }, "ready", new Set())).map(([, readiness]) => readiness),
     ["input_open", "input_open", "input_open", "input_open", "coming_soon", "input_open", "coming_soon"]);
-  assert.deepEqual(readinessOf(homeAiStatus(appsWithInput, ready(...ALL_RUNNABLE), "loading")).map(([, readiness]) => readiness),
+  assert.deepEqual(readinessOf(homeAiStatus(appsWithInput, ready(...ALL_RUNNABLE), "loading", new Set())).map(([, readiness]) => readiness),
     ["input_open", "input_open", "input_open", "input_open", "input_open", "input_open", "input_open"]);
 });
 

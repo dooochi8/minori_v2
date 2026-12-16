@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { isOpsOverview, OPS_RESPONSE_MAX_BYTES } from "../packages/contracts/dist/index.js";
-import { fetchOpsOverview } from "../apps/client/dist/types/app/ops/model.js";
+import { changeFeatureSuspension, fetchOpsOverview } from "../apps/client/dist/types/app/ops/model.js";
 
 const OVERVIEW = {
   operator_user_id: "operator-a",
   as_of: "2026-12-15T03:00:00.000Z",
   period: "2026-12",
-  organizations: [{ id: "garden-a", name: "ひかり園", status: "active", active_member_count: 3, estimated_cost_jpy_micros: 120000, unsettled_reservation_jpy_micros: null }],
+  organizations: [{ id: "garden-a", name: "ひかり園", status: "active", active_member_count: 3, estimated_cost_jpy_micros: 120000, unsettled_reservation_jpy_micros: null, feature_suspensions: [{ feature_id: "mail", reason: "障害のため停止", suspended_at: "2026-12-15T02:30:00.000Z" }] }],
   organizations_truncated: false,
   users: [{ id: "owner-a", email: "owner@example.test", email_verified: true, account_status: "active", memberships: [{ organization_id: "garden-a", role: "owner", status: "active" }] }],
   users_truncated: false,
@@ -43,6 +43,40 @@ test("運営画面の応答は決まった形だけ受け取り、本文やほ�
   assert.equal(isOpsOverview({ ...OVERVIEW, period: "2026-13" }), false);
   assert.equal(isOpsOverview({ ...OVERVIEW, skipped_rows: -1 }), false);
   assert.equal(isOpsOverview({ ...OVERVIEW, audit_logs: [{ ...OVERVIEW.audit_logs[1], result: JSON.stringify({ status: "success", reason: "理由" }) }] }), false);
+  const organization = OVERVIEW.organizations[0];
+  const suspension = organization.feature_suspensions[0];
+  for (const feature_suspensions of [
+    undefined,
+    [{ ...suspension, feature_id: "chat" }],
+    [{ ...suspension, reason: "" }],
+    [{ ...suspension, reason: " 前後に空白 " }],
+    [{ ...suspension, suspended_at: "2026-12-15" }],
+    [{ ...suspension, suspended_by: "operator-a" }],
+    [suspension, suspension],
+  ]) {
+    assert.equal(isOpsOverview({ ...OVERVIEW, organizations: [{ ...organization, feature_suspensions }] }), false, JSON.stringify(feature_suspensions));
+  }
+  assert.equal(isOpsOverview({ ...OVERVIEW, audit_logs: [{ ...OVERVIEW.audit_logs[0], action: "ops.organization_feature.suspend", target_type: "organization", target_id: "garden-a" }] }), true);
+});
+
+test("AI App の停止・再開は理由を本文で送り、決まった形の応答だけを受け取る", async () => {
+  const changed = { organization_id: "garden-a", feature_suspensions: [] };
+  const ok = respond(() => Response.json(changed));
+  assert.deepEqual(await changeFeatureSuspension("garden-a", "mail", "resume", "復旧した", ok.request), { kind: "changed", organization: changed });
+  assert.equal(ok.calls[0].path, "/api/v1/ops/organizations/garden-a/features/mail/resume");
+  assert.equal(ok.calls[0].init.method, "POST");
+  assert.deepEqual(JSON.parse(ok.calls[0].init.body), { reason: "復旧した" });
+
+  const otherGarden = respond(() => Response.json({ ...changed, organization_id: "garden-b" }));
+  assert.deepEqual(await changeFeatureSuspension("garden-a", "mail", "resume", "復旧した", otherGarden.request), { kind: "unavailable" });
+
+  const unchanged = respond(() => Response.json({ code: "FEATURE_SUSPENSION_UNCHANGED", message: "この AI App はすでに止まっています。" }, { status: 409 }));
+  assert.deepEqual(await changeFeatureSuspension("garden-a", "mail", "suspend", "障害", unchanged.request), { kind: "refused", message: "この AI App はすでに止まっています。" });
+
+  const unknownCode = respond(() => Response.json({ code: "SOMETHING_ELSE", message: "内部の説明" }, { status: 409 }));
+  assert.deepEqual(await changeFeatureSuspension("garden-a", "mail", "suspend", "障害", unknownCode.request), { kind: "unavailable" });
+  const hidden = respond(() => Response.json({ code: "NOT_FOUND", message: "ページが見つかりません。" }, { status: 404 }));
+  assert.deepEqual(await changeFeatureSuspension("garden-a", "mail", "suspend", "障害", hidden.request), { kind: "unavailable" });
 });
 
 test("運営画面は 404 を画面の 404 にし、ほかの失敗・別人の応答・大きすぎる応答は取得できない扱いにする", async () => {

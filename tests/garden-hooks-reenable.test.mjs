@@ -14,7 +14,7 @@ const { gardenSelection } = await import("../apps/client/dist/types/app/garden-s
 const USER = "user-1";
 const body = {
   userId: USER,
-  organizations: [{ id: "garden-a", name: "garden-a", slug: "garden-a", role: "member" }],
+  organizations: [{ id: "garden-a", name: "garden-a", slug: "garden-a", role: "member", suspendedFeatureIds: [] }],
 };
 
 test("一時的に無効にした後、同じ本人・世代で再び有効にしても、新しい取得が終わるまで前回のreadyを見せない", async () => {

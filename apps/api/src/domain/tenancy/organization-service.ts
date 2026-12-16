@@ -1,3 +1,5 @@
+import { isCore6FeatureId, type Core6FeatureId } from "@minori/contracts";
+
 import { SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from "../session-deadlines.js";
 import { type TenantRole, TENANT_ROLES } from "./policy.js";
 import { systemClock } from "../../platform/clock.js";
@@ -20,6 +22,7 @@ export interface OrganizationSummary {
   readonly name: string;
   readonly slug: string;
   readonly role: TenantRole;
+  readonly suspendedFeatureIds: readonly Core6FeatureId[];
 }
 
 export type ListOrganizationsResult =
@@ -70,6 +73,20 @@ interface OrganizationMembershipRow {
   readonly membership_state_version: number | null;
   readonly member_count: number;
   readonly membership_state_count: number;
+  readonly suspended_feature_ids: string;
+}
+
+function parseSuspendedFeatureIds(json: string): Core6FeatureId[] | null {
+  let value: unknown;
+  try {
+    value = JSON.parse(json);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(value)) return null;
+  const entries: readonly unknown[] = value;
+  if (!entries.every(isCore6FeatureId)) return null;
+  return [...new Set(entries)].sort();
 }
 
 function validIdentifier(value: unknown, maxLength = ORGANIZATION_IDENTIFIER_MAX_LENGTH): value is string {
@@ -207,11 +224,15 @@ function readOrganizationSummary(
     return null;
   }
 
+  const suspendedFeatureIds = parseSuspendedFeatureIds(row.suspended_feature_ids);
+  if (suspendedFeatureIds === null) return null;
+
   return {
     id: row.organization_id,
     name: row.organization_name,
     slug: row.organization_slug,
     role: row.member_role as TenantRole,
+    suspendedFeatureIds,
   };
 }
 
@@ -271,7 +292,10 @@ export async function listUserOrganizations(
                    FROM membership_states AS duplicate_state
                   WHERE duplicate_state.member_id = member.id
                   LIMIT 2
-              )) AS membership_state_count
+              )) AS membership_state_count,
+              (SELECT json_group_array(feature_id)
+                 FROM organization_feature_suspensions
+                WHERE organization_feature_suspensions.organization_id = organization.id) AS suspended_feature_ids
        FROM member
        JOIN organization ON organization.id = member.organization_id
        LEFT JOIN organization_states

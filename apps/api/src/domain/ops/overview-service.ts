@@ -16,6 +16,7 @@ import {
   USAGE_PROVIDER_COST_UNIT,
   type OpsAuditLog,
   type OpsErrorGroup,
+  type OpsFeatureSuspension,
   type OpsOrganization,
   type OpsOverview,
   type OpsUser,
@@ -23,6 +24,7 @@ import {
 
 import { SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from "../session-deadlines.js";
 import { currentJstMonthlyPeriod, type JstMonthlyPeriod } from "../usage/index.js";
+import { decodeFeatureSuspensions } from "./feature-suspensions.js";
 import { OPERATOR_AUDIT_ACTIONS, recordOperatorAudit } from "./operator-audit.js";
 
 const IDENTIFIER_MAX_LENGTH = 128;
@@ -51,6 +53,7 @@ interface OrganizationRow {
   readonly active_member_count: number;
   readonly estimated_cost_jpy_micros: number | null;
   readonly unsettled_reservation_jpy_micros: number | null;
+  readonly feature_suspensions: string;
 }
 
 export interface UserMembershipRow {
@@ -145,7 +148,10 @@ async function readOrganizations(database: D1Database, periodKey: string): Promi
                 AND quota_balances.period_key = ?1 AND quota_balances.unit = ?2) AS estimated_cost_jpy_micros,
             (SELECT SUM(quota_balances.held_amount) FROM quota_balances
               WHERE quota_balances.organization_id = organization.id
-                AND quota_balances.period_key = ?1 AND quota_balances.unit = ?2) AS unsettled_reservation_jpy_micros
+                AND quota_balances.period_key = ?1 AND quota_balances.unit = ?2) AS unsettled_reservation_jpy_micros,
+            (SELECT json_group_array(json_object('feature_id', feature_id, 'reason', reason, 'suspended_at_ms', suspended_at_ms))
+               FROM organization_feature_suspensions
+              WHERE organization_feature_suspensions.organization_id = organization.id) AS feature_suspensions
        FROM organization
        LEFT JOIN organization_states ON organization_states.organization_id = organization.id
       ORDER BY organization.rowid DESC
@@ -159,8 +165,19 @@ async function readOrganizations(database: D1Database, periodKey: string): Promi
     active_member_count: row.active_member_count,
     estimated_cost_jpy_micros: row.estimated_cost_jpy_micros,
     unsettled_reservation_jpy_micros: row.unsettled_reservation_jpy_micros,
+    feature_suspensions: parseFeatureSuspensions(row.feature_suspensions),
   }));
   return { ...keepValid(candidates, isOpsOrganization), truncated: result.results.length > OPS_ORGANIZATIONS_MAX_ITEMS };
+}
+
+function parseFeatureSuspensions(json: string): OpsFeatureSuspension[] | null {
+  let rows: unknown;
+  try {
+    rows = JSON.parse(json);
+  } catch {
+    return null;
+  }
+  return Array.isArray(rows) ? decodeFeatureSuspensions(rows) : null;
 }
 
 function membershipCandidate(row: UserMembershipRow) {

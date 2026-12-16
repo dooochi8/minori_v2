@@ -4,6 +4,7 @@ import { AI_APPS } from "../app-shell-model";
 import { HOME_APP_READINESS_LABEL, homeAiStatus } from "../home-ai-status";
 import { useFeatureAvailability } from "../feature-availability-hooks";
 import { useGardens } from "../garden-hooks";
+import { selectedGardenSuspensions } from "../garden-model";
 import { GardenApplicationEntry } from "../garden-applications/components";
 import { GardenSelector } from "../garden-selector";
 import { usePlainGardenChoice } from "../plain-garden-choice";
@@ -39,7 +40,7 @@ export default function Home() {
   const location = useLocation();
   const plainGarden = usePlainGardenChoice(gardens, location);
   const favorites = useHomeFavorites(identity);
-  const aiStatus = homeAiStatus(orderHomeApps(AI_APPS, favorites.favorites), features.state, gardens.state.kind);
+  const aiStatus = homeAiStatus(orderHomeApps(AI_APPS, favorites.favorites), features.state, gardens.state.kind, selectedGardenSuspensions(gardens.state));
   const focusAfterReorder = useRef<{ id: Core6FeatureId; control: FavoriteControl } | null>(null);
   const favoritesSaving = favorites.state.kind === "ready" && favorites.state.saving;
   useFocusOnChange(`${favorites.favorites.join(",")}|${String(favoritesSaving)}`, () => {
@@ -122,6 +123,8 @@ export default function Home() {
               <p>{app.description}</p>
               {app.href === null ? (
                 <button type="button" disabled aria-disabled="true">準備中</button>
+              ) : readiness === "suspended" ? (
+                <button type="button" disabled aria-disabled="true">一時停止中</button>
               ) : (
                 <Link className="ai-app-card__action" to={app.href}>入力画面を開く</Link>
               )}

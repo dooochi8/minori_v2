@@ -36,12 +36,19 @@ async function createFixture(t) {
   t.after(() => miniflare.dispose());
   const database = await miniflare.getD1Database("DB");
   for (const file of [
+    "0000_audit-logs-base.sql",
+    "0001_audit-log-targets.sql",
+    "0002_audit-log-constraints.sql",
+    "0003_better-auth-organization.sql",
     "0006_rich_nehzno.sql",
     "0009_magenta_adam_destine.sql",
     "0011_goofy_wrecker.sql",
     "0014_easy_ted_forrester.sql",
     "0018_fair_dexter_bennett.sql",
     "0023_organization-retention-policies.sql",
+    "0026_platform-operators.sql",
+    "0029_organization-applications.sql",
+    "0030_organization-feature-suspensions.sql",
   ]) {
     const migration = await readFile(
       new URL(`../../../packages/db/drizzle/${file}`, import.meta.url),

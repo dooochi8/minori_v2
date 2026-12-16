@@ -21,6 +21,7 @@ export function useImageGeneration(options: {
   readonly featureId: ImageFeatureId;
   readonly organizationId: string;
   readonly userId: string;
+  readonly suspended: boolean;
   readonly onUnauthorized?: () => void;
 }) {
   const [params, setParams] = useSearchParams();
@@ -33,7 +34,7 @@ export function useImageGeneration(options: {
     identityKey: options.userId,
     onUnauthorized: () => onUnauthorized.current?.(),
   });
-  const availability = imageAvailability(features.state, features.retrying, options.featureId);
+  const availability = options.suspended ? "unavailable" : imageAvailability(features.state, features.retrying, options.featureId);
   const [submission, setSubmission] = useState<{ scope: string; state: ImageGenerationState }>({ scope, state: { kind: "idle" } });
   const [trackedScope, setTrackedScope] = useState(scope);
   if (trackedScope !== scope) {

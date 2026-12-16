@@ -187,7 +187,7 @@ test("テキスト実行の結果：geki は台本の構造で検査し、ほか
   const response = (content) => ({ run_id: "run-1", organization_id: scope.organizationId, user_id: scope.userId, feature_id: "geki", status: "succeeded", settlement_status: "settled", outcome: { kind: "completed", code: null }, result: { kind: "text", reference: "artifact-1", content }, artifact_ids: [] });
   const request = (content) => async (path) => {
     if (path === "/api/auth/get-session") return Response.json({ status: "authenticated", user: { id: scope.userId, name: "合成", email: "geki@example.test" } });
-    if (path === "/api/v1/organizations") return Response.json({ userId: scope.userId, organizations: [{ id: scope.organizationId, name: "園", slug: "garden", role: "member" }] });
+    if (path === "/api/v1/organizations") return Response.json({ userId: scope.userId, organizations: [{ id: scope.organizationId, name: "園", slug: "garden", role: "member", suspendedFeatureIds: [] }] });
     return Response.json(response(content));
   };
   const client = createTextRunClient(scope, request(JSON.stringify(fixture.draft)));

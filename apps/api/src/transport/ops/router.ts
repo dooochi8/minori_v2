@@ -1,4 +1,10 @@
-import { REJECTION_REASON_MESSAGE, validateRejectionReason } from "@minori/contracts";
+import {
+  isCore6FeatureId,
+  OPS_CHANGE_REASON_MESSAGE,
+  REJECTION_REASON_MESSAGE,
+  validateOpsChangeReason,
+  validateRejectionReason,
+} from "@minori/contracts";
 import { Hono, type Context } from "hono";
 
 import {
@@ -7,6 +13,7 @@ import {
   rejectOrganizationApplication,
   type DecideOrganizationApplicationResult,
 } from "../../domain/organization-applications/service.js";
+import { changeFeatureSuspension, type FeatureSuspensionChange } from "../../domain/ops/feature-suspensions.js";
 import {
   buildOpsOverview,
   isCurrentOperator,
@@ -82,9 +89,13 @@ async function confirmedWritingOperator(
   return confirmedOperator(context, options, nowEpochMs);
 }
 
-async function readRejectionReason(options: OpsRouterOptions, request: Request): Promise<string | null> {
+async function readReason(
+  options: OpsRouterOptions,
+  request: Request,
+  validate: (body: unknown) => Readonly<{ ok: true; value: Readonly<{ reason: string }> }> | Readonly<{ ok: false }>,
+): Promise<string | null> {
   const body = await options.readJson(request).catch(() => null);
-  const validation = validateRejectionReason(body);
+  const validation = validate(body);
   return validation.ok ? validation.value.reason : null;
 }
 
@@ -127,7 +138,7 @@ export function createOpsRouter(options: OpsRouterOptions) {
       if (action === "approve") {
         return decisionResponse(context, await approveOrganizationApplication(context.env.DB, operator.userId, applicationId, nowEpochMs));
       }
-      const reason = await readRejectionReason(options, context.req.raw);
+      const reason = await readReason(options, context.req.raw, validateRejectionReason);
       if (reason === null) {
         return context.json({ code: "INVALID_REJECTION_REASON", message: REJECTION_REASON_MESSAGE }, 400, NO_STORE);
       }
@@ -138,6 +149,38 @@ export function createOpsRouter(options: OpsRouterOptions) {
   };
   router.post("/ops/organization-applications/:applicationId/approve", decide("approve"));
   router.post("/ops/organization-applications/:applicationId/reject", decide("reject"));
+
+  const changeFeature = (change: FeatureSuspensionChange) => async (context: Context<AppEnvironment>) => {
+    const nowEpochMs = now();
+    const operator = await confirmedWritingOperator(context, options, nowEpochMs);
+    if (operator === null) return notFound(context);
+    const organizationId = context.req.param("organizationId") ?? "";
+    const featureId = context.req.param("featureId");
+    if (!isCore6FeatureId(featureId)) {
+      return context.json({ code: "FEATURE_NOT_FOUND", message: "AI App が見つかりません。" }, 404, NO_STORE);
+    }
+    try {
+      const reason = await readReason(options, context.req.raw, validateOpsChangeReason);
+      if (reason === null) {
+        return context.json({ code: "INVALID_OPS_CHANGE_REASON", message: OPS_CHANGE_REASON_MESSAGE }, 400, NO_STORE);
+      }
+      const result = await changeFeatureSuspension(context.env.DB, {
+        operatorUserId: operator.userId, organizationId, featureId, change, reason, nowEpochMs,
+      });
+      if (result.kind === "changed") return context.json(result.organization, 200, NO_STORE);
+      if (result.kind === "organization_not_found") {
+        return context.json({ code: "ORGANIZATION_NOT_FOUND", message: "園が見つかりません。" }, 404, NO_STORE);
+      }
+      return context.json({
+        code: "FEATURE_SUSPENSION_UNCHANGED",
+        message: change === "suspend" ? "この AI App はすでに止まっています。" : "この AI App はすでに使える状態です。",
+      }, 409, NO_STORE);
+    } catch {
+      return unavailable(context);
+    }
+  };
+  router.post("/ops/organizations/:organizationId/features/:featureId/suspend", changeFeature("suspend"));
+  router.post("/ops/organizations/:organizationId/features/:featureId/resume", changeFeature("resume"));
 
   return router;
 }
