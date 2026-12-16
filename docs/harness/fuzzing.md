@@ -2,7 +2,7 @@
 
 ファジングの起点、失敗の定義、反例の記録と起票、止める条件を定める運用の正本。段階3の柱 A（[factory.md](factory.md#a-リリースごとのファジングと修正pr)）の設計を、実行できる手順にしたもので、factory.md と食い違うときはこの文書を優先する。追跡は Linear の親イシュー HIRANO-542 とその子イシュー。
 
-状態（2026-12-15 JST）: API の外部境界のファザー（`pnpm fuzz:api`、HIRANO-544）と、プロパティテストの増量（`FUZZ_RUNS`、HIRANO-545、手順は [property-testing.md](property-testing.md#節目の増量実行)）がある。UI ランダムウォークはまだなく、親イシューの子イシューで具体的なコマンドに置き換える。
+状態（2026-12-16 JST）: API の外部境界のファザー（`pnpm fuzz:api`、HIRANO-544）と、プロパティテストの増量（`FUZZ_RUNS`、HIRANO-545、手順は [property-testing.md](property-testing.md#節目の増量実行)）と、UI ランダムウォーク（`explore/ui-random-walk`、HIRANO-546）がある。
 
 ## API のファザーの実行
 
@@ -19,6 +19,26 @@ pnpm fuzz:api --target http://127.0.0.1:8787  # 起動済みのローカル API 
 - 起票済みの失敗は `apps/api/tests/api-fuzz-known.json` に、fingerprint・detail（出力の `detail`）・イシュー ID で1行ずつ書く。両方が完全に一致した失敗だけを「既知」と表示し、終了コードに数えない。直したイシューの PR でその行を消す。本文読み取りの既知の行が smoke で出なくなると、試験が行の削除を求める。
 - `pnpm verify` には固定 seed・少回数の smoke（`apps/api/tests/api-fuzz.test.mjs`）だけが入る。
 
+## UI ランダムウォークの実行
+
+```bash
+node scripts/verify-app.mjs launch --synthetic
+node scripts/verify-app.mjs run explore/ui-random-walk --seed 42 --steps 30 --role admin
+node scripts/verify-app.mjs cleanup
+```
+
+| シナリオ | 役割 | 確かめること |
+|---|---|---|
+| `explore/ui-random-walk` | owner・admin・member（`--role`、既定は owner） | 自分の園の利用者でログインし、画面に見えている同じオリジンのリンクを seed つきの乱数で1つ選んで押すことを `--steps` 回（既定30）くり返す。各歩で `5xx`・`uncaught`・`console-error`・`off-map`・`no-alert` を記録する |
+
+- `launch --synthetic` の run だけで回る。シナリオが園の owner と、`--role` が owner でなければその役割の職員を作る。ボタンは押さず、AI の生成・送信・書き出しは行わない。
+- 候補のリンクは行き先と名前で重複を除き、並べ替えてから選ぶ。今いる画面へのリンク（設定画面の「設定」など）も候補に入れる。リンクのない画面ではホームを開き直す。候補は見えているリンクだけなので、同じ経路になるのは seed・役割・歩数・画面サイズ（`--viewport`）が同じときに限る。
+- `off-map` は `docs/harness/feature-map.json` の画面のパス（`/*` を除く）のどれにも当たらない URL に着いたときで、fingerprint の画面 ID はリンクを持っていた元の画面とする。`no-alert` は、class が `-error`・`--error`・`__error` で終わる表示中の要素が `role=alert` の中にも外側にもないとき。`console-error` から、ブラウザが 4xx 応答に出す「Failed to load resource: … status of 4xx」は除く（4xx は失敗に数えない）。ほかの問題は、起きた時点の URL の画面 ID で記録する。
+- コンソールエラーと 5xx は `pnpm drive` 本体も数えるので、`summary.md` の「コンソールエラーと5xx応答」とランダムウォークの表の両方に出る。
+- `--seed` を省くと時刻から作る。証跡の `summary.md` の「ランダムウォーク」に seed・画面サイズ・再実行のコマンド・画面 ID の列・歩ごとの表（fingerprint つき）が出て、問題のあった歩はスクリーンショットを残す。1つでも問題があれば終了コード 1。
+- 1歩ごとに、通信が終わって 500ms 新しい要求がなく、`aria-busy` もない状態（Playwright の `networkidle` と同じ 500ms）を最大10秒待つ。SPA のリンクでは `networkidle` が待たないため、シナリオが要求を数える。超えたとき、押す前にリンクが入れ替わったとき、押しても URL が10秒変わらないときは、その歩で止めて失敗にする（表はそこまでの歩だけになる）。
+- `scenarios/explore/` のシナリオは suite と CI の `pnpm drive:ci` に入らない。
+
 ## 起点
 
 - 起動するのは人だけとする。人がクラウドセッションに依頼したときに1回実行する。定期実行やタグの push での自動起動はしない。factory.md の流れ1のうち、現時点では人の手動起動だけを採る。
@@ -33,7 +53,7 @@ pnpm fuzz:api --target http://127.0.0.1:8787  # 起動済みのローカル API 
 |---|---|---|
 | API の外部境界 | `api` | fast-check で不正な JSON・巨大値・境界値・ヘッダの組合せを作り、ローカルの Miniflare のルーターへ送る |
 | プロパティテストの増量 | `prop` | 既存のプロパティテスト（[property-testing.md](property-testing.md)）の実行回数を、ファジングの実行時だけ増やす（通常の `pnpm test` では増やさない） |
-| UI ランダムウォーク | `ui` | 機能マップ（[feature-map.md](feature-map.md)）のナビとリンクを辺としてたどる `pnpm drive` のシナリオ |
+| UI ランダムウォーク | `ui` | 画面に見えているリンク（ナビを含む）をたどり、着いた画面を機能マップ（[feature-map.md](feature-map.md)）で照合する `pnpm drive` のシナリオ |
 
 ## 失敗の定義
 
@@ -42,12 +62,12 @@ pnpm fuzz:api --target http://127.0.0.1:8787  # 起動済みのローカル API 
 | トークン | 失敗 | いまの検出 |
 |---|---|---|
 | `5xx` | API が 5xx を返す | `pnpm drive` が UI の操作中の 5xx 応答を記録する。API 境界は `pnpm fuzz:api` |
-| `uncaught` | 未捕捉の例外が出る（Worker のログ、Node の `uncaughtException`・`unhandledRejection`、ブラウザの `pageerror`）。本文読み取り関数が決めたエラー以外を投げる | `pnpm fuzz:api`（`waitUntil` の reject と、本文読み取り関数の例外） |
+| `uncaught` | 未捕捉の例外が出る（Worker のログ、Node の `uncaughtException`・`unhandledRejection`、ブラウザの `pageerror`）。本文読み取り関数が決めたエラー以外を投げる | `pnpm fuzz:api`（`waitUntil` の reject と、本文読み取り関数の例外）。ブラウザの `pageerror` は UI ランダムウォーク |
 | `secret-leak` | 応答・画面・ログに秘密値（Token、Cookie の値、API キー、パスワード）やスタックトレース・SQL が出る | `pnpm fuzz:api`（秘密値は応答の本文と Set-Cookie 以外のヘッダ、スタックと SQL は本文。SQL は利用者の入力を返す 2xx での誤検出を避けるためエラー応答だけ） |
 | `error-shape` | 4xx・5xx の本文が契約（`04-api-contract.yaml` の `Error`：UPPER_SNAKE の `code`、`message`、任意の `request_id` だけ）と違う | `pnpm fuzz:api` |
-| `console-error` | ブラウザのコンソールにエラーが出る | `pnpm drive` が記録する |
-| `off-map` | 機能マップにない画面へ着く | 未実装 |
-| `no-alert` | 失敗を表す表示に `role=alert` がない | 未実装 |
+| `console-error` | ブラウザのコンソールにエラーが出る | `pnpm drive` が記録する。失敗として数えるのは UI ランダムウォーク |
+| `off-map` | 機能マップにない画面へ着く | UI ランダムウォーク |
+| `no-alert` | 失敗を表す表示に `role=alert` がない | UI ランダムウォーク |
 | `invariant` | プロパティテストの不変条件が破れる | 既存のプロパティテストが検出する。本文読み取り関数が期待と違う値・エラーを返すときも `pnpm fuzz:api` が使う |
 
 4xx は、入力の誤りを正しく断った結果なので失敗に数えない。ただし応答に秘密値やスタックが含まれれば `secret-leak`、本文の形が契約と違えば `error-shape` とする。
