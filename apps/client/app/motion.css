@@ -34,8 +34,8 @@
 }
 
 @keyframes motion-glow {
-  from { opacity: 0.25; }
-  to { opacity: 0.85; }
+  from { opacity: 0.2; }
+  to { opacity: 0.5; }
 }
 
 @keyframes motion-slide {

@@ -9,7 +9,7 @@ import { useLocation } from "react-router";
 import { AI_FEATURE_SUSPENDED_MESSAGE, TEXT_FIELD_LABELS, TEXT_SINGLE_LINE_INPUT_FIELDS, parseSeisakuInput, seisakuInputToWire, SEISAKU_OUTPUT_FIELDS, type SeisakuOutputField } from "@minori/contracts";
 
 import { ComposeLeaveDialog } from "../compose-leave-guard";
-import { CopyLabel } from "../copy-label";
+import { CopyLabel } from "../copy-label.js";
 import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
 import { createSeisakuCopyController } from "./model";
@@ -299,7 +299,7 @@ export function SeisakuComposeForm({
     <>
       <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />
       <form className="compose-form compose-layout" onSubmit={(event) => { event.preventDefault(); void generate(); }} noValidate>
-        <section className="compose-card compose-card--inputs" aria-labelledby="seisaku-input-title">
+        <section className="compose-card" aria-labelledby="seisaku-input-title">
           <div className="compose-card__heading">
             <div>
               <h2 id="seisaku-input-title">製作の材料を入力</h2>
@@ -401,7 +401,7 @@ export function SeisakuComposeForm({
           </section>
         ) : null}
 
-        <div className="compose-form__result" data-busy={generation.busy || undefined}>
+        <div className="compose-layout__result" data-busy={generation.busy || undefined}>
           {view.kind !== "idle" ? (
             <section className={`compose-source compose-source--notice${view.kind === "error" || view.kind === "failed" ? " compose-source--error" : ""}`} aria-labelledby="seisaku-result-title" aria-busy={generation.busy}>
               <h2 id="seisaku-result-title">生成結果</h2>
@@ -487,7 +487,7 @@ export function SeisakuComposeForm({
         <section className="compose-submit-card" aria-labelledby="seisaku-generate-title">
           <div>
             <h2 id="seisaku-generate-title">製作レシピの生成</h2>
-            <p id="seisaku-generation-note">確認した素材・対象年齢・季節を送信します。再生成時は現在の編集内容を新しい下書きへ引き継ぎます。AIの原文は別に確認できます。</p>
+            <p id="seisaku-generation-note" className="compose-submit-card__note">確認した素材・対象年齢・季節を送信します。再生成時は現在の編集内容を新しい下書きへ引き継ぎます。AIの原文は別に確認できます。</p>
             {view.kind === "draft" && !editorIdle ? <p role="status">保存済みの編集を確認してから再生成できます。下書きを取得できない場合は「保存内容を再読込」を押してください。</p> : null}
           </div>
           {submission?.kind === "quota_rejected" ? <p className="form-message form-message--error" role="alert">{submission.retry === "explicit"

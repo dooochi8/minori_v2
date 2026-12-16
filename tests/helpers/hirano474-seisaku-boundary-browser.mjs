@@ -164,7 +164,7 @@ try {
       });
       const accepted = page.waitForResponse((response) => response.request().method() === "POST" && (regenerate ? /\/ai-runs\/[^/]+\/regenerations$/u : /\/organizations\/[^/]+\/ai-runs$/u).test(new URL(response.url()).pathname)).then((response) => ({ status: response.status(), body: bufferedJson(response) }));
       void accepted.catch(() => undefined);
-      const generate = page.locator(".seisaku-compose-generate");
+      const generate = page.locator(".compose-generate");
       await generate.click();
       const receipt = await accepted; assert.equal(receipt.status, 202);
       const retry = page.getByRole("button", { name: "実行状況を再確認", exact: true });
@@ -210,9 +210,9 @@ try {
     try {
       await panel.getByRole("button", { name: "この版に戻す", exact: true }).click(); await held;
       const before = posts.length;
-      const generate = page.locator(".seisaku-compose-generate");
+      const generate = page.locator(".compose-generate");
       assert.equal(await generate.isDisabled(), true);
-      await page.locator("form.seisaku-compose-form").evaluate((form) => form.requestSubmit());
+      await page.locator("form.compose-form").evaluate((form) => form.requestSubmit());
       await page.waitForTimeout(200); assert.equal(posts.length, before);
       const runURL = page.url();
       await page.evaluate(() => history.back());
@@ -257,8 +257,8 @@ try {
         else await panel.getByRole("button", { name: { save: "版を保存", restore: "この版に戻す", copy: "コピー", share: "園内に共有", revoke: "共有を解除" }[operation], exact: true }).last().click();
         await Promise.race([entered, page.waitForTimeout(10000).then(() => { throw new Error(`${operation} actual response was not reached`); })]);
         const before = runPosts(); const runURL = page.url();
-        assert.equal(await page.locator(".seisaku-compose-generate").isDisabled(), true, operation);
-        await page.locator("form.seisaku-compose-form").evaluate((form) => form.requestSubmit()); await page.waitForTimeout(100); assert.equal(runPosts(), before, operation);
+        assert.equal(await page.locator(".compose-generate").isDisabled(), true, operation);
+        await page.locator("form.compose-form").evaluate((form) => form.requestSubmit()); await page.waitForTimeout(100); assert.equal(runPosts(), before, operation);
         await page.evaluate(() => history.back()); const dialog = page.getByRole("dialog"); await dialog.waitFor();
         const discard = dialog.getByRole("button", { name: "破棄して移動", exact: true }); assert.equal(await discard.isDisabled(), true, operation);
         await discard.evaluate((button) => { button.disabled = false; button.click(); }); assert.equal(page.url(), runURL, operation);
@@ -269,7 +269,7 @@ try {
     }
     const labels = { title: "タイトル", materials: "材料", preparation: "準備", steps: "手順", duration: "時間", aim: "ねらい", safety_notes: "安全注意", how_to_play: "遊び方", arrangement: "アレンジ" };
     const expected = Object.fromEntries(await Promise.all(SEISAKU_OUTPUT_FIELDS.map(async (field) => [field, await panel.getByRole("textbox", { name: labels[field], exact: true }).inputValue()])));
-    await page.locator(".seisaku-compose-generate").click(); await page.waitForURL((url) => url.searchParams.get("runId") !== runId); await panel.getByText("下書きを保存しました。", { exact: true }).waitFor();
+    await page.locator(".compose-generate").click(); await page.waitForURL((url) => url.searchParams.get("runId") !== runId); await panel.getByText("下書きを保存しました。", { exact: true }).waitFor();
     for (const field of SEISAKU_OUTPUT_FIELDS) assert.equal(await panel.getByRole("textbox", { name: labels[field], exact: true }).inputValue(), expected[field], field);
     value.actualHeldStatuses = statuses; value.extraRunPostsWhileOperating = 0; value.parentRunId = runId; value.runId = new URL(page.url()).searchParams.get("runId"); value.gardenId = garden; value.draftId = draft.id; value.finalInheritedFields = expected;
   });
@@ -296,7 +296,7 @@ try {
       await page.waitForTimeout(150); assert.equal(runPosts(), before + 1); assert.equal(await button.isEnabled(), true);
     }
     const runURL = page.url();
-    const regenerate = page.locator(".seisaku-compose-generate");
+    const regenerate = page.locator(".compose-generate");
     await reject(regenerate); await reject(regenerate);
     assert.equal(page.url(), runURL);
     for (const field of SEISAKU_OUTPUT_FIELDS) assert.equal(await panel.getByRole("textbox", { name: labels[field], exact: true }).inputValue(), expected[field], `regen quota ${field}`);
@@ -307,7 +307,7 @@ try {
     const manual = { ...expected, title: "  初回quotaの手動題  " };
     for (const field of SEISAKU_OUTPUT_FIELDS) await page.locator(`#seisaku-${field}`).fill(manual[field]);
     await input();
-    const generate = page.locator(".seisaku-compose-generate");
+    const generate = page.locator(".compose-generate");
     await reject(generate); await reject(generate);
     assert.equal(new URL(page.url()).searchParams.get("runId"), null);
     for (const field of SEISAKU_OUTPUT_FIELDS) assert.equal(await page.locator(`#seisaku-${field}`).inputValue(), manual[field], `initial quota ${field}`);
@@ -329,7 +329,7 @@ try {
     await generate.click(); assert.equal((await blockedResponse).status(), 429);
     await page.getByRole("alert").filter({ hasText: "送信情報を消去できないため、再送を止めています。" }).waitFor();
     assert.equal(await generate.isDisabled(), true);
-    const blockedPosts = runPosts(); await page.locator("form.seisaku-compose-form").evaluate((form) => form.requestSubmit()); await page.waitForTimeout(200); assert.equal(runPosts(), blockedPosts);
+    const blockedPosts = runPosts(); await page.locator("form.compose-form").evaluate((form) => form.requestSubmit()); await page.waitForTimeout(200); assert.equal(runPosts(), blockedPosts);
     assert.equal((await page.evaluate(() => Object.entries(sessionStorage).filter(([key]) => key.includes("text-pending")))).length, 1);
     value.baseline = { runId, draftId: draft.id, gardenId: garden }; value.regenerationQuotaRequests = 2; value.initialQuotaRequests = 4; value.postBeforeStorageFailure = 0; value.storageRecoveredExplicitRetry = true; value.cleanupFailureKeepsLock = true; value.existingDraftFields = expected; value.initialManualFields = manual;
   });
@@ -384,7 +384,7 @@ try {
   await one("saved-handoff-read-failure-does-not-create-unsaved-confirmation", async ({ page, context, panel, login, input, value }) => {
     await login(); await page.goto(`${origin}/ai/seisaku`); await page.locator("#seisaku-title").fill("保存済みとして解放する手動題"); await input();
     const created = page.waitForResponse((response) => response.request().method() === "POST" && /\/artifacts\/[^/]+\/drafts$/u.test(new URL(response.url()).pathname)).then(bufferedJson); void created.catch(() => undefined);
-    await page.locator(".seisaku-compose-generate").click(); const draft = await created; await panel.getByText("下書きを保存しました。", { exact: true }).waitFor();
+    await page.locator(".compose-generate").click(); const draft = await created; await panel.getByText("下書きを保存しました。", { exact: true }).waitFor();
     assert.equal(await panel.getByRole("textbox", { name: "タイトル", exact: true }).inputValue(), "保存済みとして解放する手動題");
     for (const id of ["source-materials", "target-age", "season"]) await page.locator(`#seisaku-${id}`).fill("");
     let actualGetStatus;
@@ -571,9 +571,9 @@ try {
       const expected = "受付を拒否されても残す手順\n ";
       await panel.getByRole("textbox", { name: "手順", exact: true }).fill(expected); await held;
       const before = posts.length;
-      const generate = page.locator(".seisaku-compose-generate");
+      const generate = page.locator(".compose-generate");
       assert.equal(await generate.isDisabled(), true);
-      await page.locator("form.seisaku-compose-form").evaluate((form) => form.requestSubmit());
+      await page.locator("form.compose-form").evaluate((form) => form.requestSubmit());
       await page.waitForTimeout(200); assert.equal(posts.length, before);
       releaseSave(); await panel.getByText("下書きを保存しました。", { exact: true }).waitFor();
       const rejected = page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname.endsWith("/regenerations")); void rejected.catch(() => undefined);

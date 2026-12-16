@@ -60,7 +60,7 @@
 }
 
 .geki-compose-editor {
-  container-type: inline-size;
+  container: geki-editor / inline-size;
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -175,13 +175,19 @@
   }
 }
 
-@media (max-width: 40rem) {
+@container compose-page (max-width: 40rem) {
   .geki-compose-options {
     grid-template-columns: 1fr;
   }
 }
 
-@container (max-width: 36rem) {
+@container compose-page (min-width: 60rem) {
+  .geki-compose-options {
+    grid-template-columns: 1fr;
+  }
+}
+
+@container geki-editor (max-width: 36rem) {
   .geki-compose-line {
     grid-template-columns: minmax(0, 1fr);
     align-items: stretch;
@@ -194,7 +200,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .geki-compose-remove {
-    transition-duration: 0.01ms;
+    transition: none;
   }
 
   .geki-compose-remove:active:not(:disabled):not([aria-disabled="true"]) {

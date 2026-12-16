@@ -216,7 +216,7 @@ export function GekiComposeForm({
   return (
     <>
       <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />
-      <form className="compose-form compose-layout geki-compose-form" onSubmit={(event) => { event.preventDefault(); void generate(); }} noValidate>
+      <form className="compose-form compose-layout" onSubmit={(event) => { event.preventDefault(); void generate(); }} noValidate>
         <GekiInputCard input={input} check={check} disabled={busy} onEdit={editInput} onCheck={(action) => setCheck((current) => reduceGekiCheck(current, action))} />
 
         {check.phase === "privacy" ? (
@@ -244,7 +244,7 @@ export function GekiComposeForm({
           </section>
         ) : null}
 
-        <div className="compose-form__result" data-busy={busy || undefined}>
+        <div className="compose-layout__result" data-busy={busy || undefined}>
           {view.kind !== "idle" ? (
             <section className={`compose-source compose-source--notice${failedView ? " compose-source--error" : ""}`} aria-labelledby="geki-result-title" aria-busy={busy}>
               <h2 id="geki-result-title">生成結果</h2>
@@ -278,7 +278,7 @@ export function GekiComposeForm({
         <section className="compose-submit-card" aria-labelledby="geki-generate-title">
           <div>
             <h2 id="geki-generate-title">劇脚本の生成</h2>
-            <p id="geki-generation-note">確認した条件を送信します。再生成すると新しい台本の下書きを作ります。前の下書きは実行結果の一覧から開けます。</p>
+            <p id="geki-generation-note" className="compose-submit-card__note">確認した条件を送信します。再生成すると新しい台本の下書きを作ります。前の下書きは実行結果の一覧から開けます。</p>
           </div>
           {submission?.kind === "quota_rejected" ? <p className="form-message form-message--error" role="alert">{submission.retry === "explicit"
             ? "利用枠を超えています。入力と編集内容は保持しています。利用枠を確認してから、生成ボタンで再試行してください。"

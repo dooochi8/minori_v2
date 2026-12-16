@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createRequire, register } from "node:module";
 import test from "node:test";
 
+register(new URL("./helpers/ignore-css.mjs", import.meta.url));
 register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
 const { ComposeLeaveDialog } = await import("../apps/client/dist/types/app/compose-leave-guard.js");
 const { imageLeaveDialogCopy } = await import("../apps/client/dist/types/app/image-generation/copy.js");
@@ -63,13 +64,13 @@ const render = ({ copy, lockedNotice }, destination, locked) => renderToStaticMa
 }));
 
 const expectedDialog = ({ prefix, discarded, after }, lead, discardLabel, lockedNotice) =>
-  `<dialog class="compose-leave-dialog" aria-labelledby="${prefix}-leave-title" aria-describedby="${prefix}-leave-description">`
+  `<dialog class="compose-dialog" aria-labelledby="${prefix}-leave-title" aria-describedby="${prefix}-leave-description" style="opacity:1;transform:none">`
   + `<h2 id="${prefix}-leave-title">入力内容を破棄しますか？</h2>`
   + `<p id="${prefix}-leave-description">${lead}、${discarded}が失われます。${after}</p>`
   + (lockedNotice === null ? "" : `<p role="status">${lockedNotice}</p>`)
-  + `<div class="compose-leave-dialog__actions">`
-  + `<button class="compose-leave-dialog__stay" type="button">編集を続ける</button>`
-  + `<button class="compose-leave-dialog__discard" type="button"${lockedNotice === null ? "" : " disabled=\"\""}>${discardLabel}</button>`
+  + `<div class="compose-dialog__actions">`
+  + `<button class="compose-dialog__stay" type="button">編集を続ける</button>`
+  + `<button class="compose-dialog__discard" type="button"${lockedNotice === null ? "" : " disabled=\"\""}>${discardLabel}</button>`
   + "</div></dialog>";
 
 for (const dialog of dialogs) {

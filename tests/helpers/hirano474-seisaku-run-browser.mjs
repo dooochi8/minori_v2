@@ -135,7 +135,7 @@ try {
       assert.ok((await Promise.all(fields())).every((value) => value === ""));
     }
     if (kind === "unknown") {
-      assert.equal(await page.locator(".seisaku-compose-generate").isDisabled(), true);
+      assert.equal(await page.locator(".compose-generate").isDisabled(), true);
       await page.waitForTimeout(1100);
     }
     assert.equal(posts.length, count + 1);

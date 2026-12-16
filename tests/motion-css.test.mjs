@@ -17,13 +17,13 @@ const ANIMATED_SURFACES = [
   ["parts.css", ".skeleton::after"],
   ["ai-results/results.css", ".ai-results-history"],
   ["shared-form/styles.css", ".text-draft-editor-frame"],
-  ["compose-screen.css", ".compose-form__result[data-busy]::before"],
-  ["compose-screen.css", ".compose-form__result > :not(.text-draft-editor-frame)"],
-  ["compose-screen.css", ".compose-form__result .text-draft-editor > *"],
-  ["compose-screen.css", ".compose-form__result .text-result__section"],
+  ["compose-screen.css", ".compose-layout__result[data-busy]::before"],
+  ["compose-screen.css", ".compose-layout__result > :not(.text-draft-editor-frame)"],
+  ["compose-screen.css", ".compose-layout__result .text-draft-editor > :where(h2, p:not([role]), fieldset, .text-draft-editor__field, .text-draft-editor__actions)"],
+  ["compose-screen.css", ".compose-layout__result .text-result__section"],
   ["compose-screen.css", ".compose-privacy-hints"],
-  ["compose-screen.css", ".copy-label__stroke"],
-  ["compose-screen.css", ".compose-leave-dialog[data-closing]::backdrop"],
+  ["copy-label.css", ".copy-label[data-copied] .copy-label__stroke"],
+  ["compose-dialog.css", ".compose-dialog[data-closing]::backdrop"],
 ];
 
 const files = (await readdir(appDirectory, { recursive: true })).filter((file) => file.endsWith(".css")).sort();

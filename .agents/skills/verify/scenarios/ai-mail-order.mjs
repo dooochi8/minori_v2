@@ -1,3 +1,5 @@
+import { composeColumns } from "./support/compose-layout.mjs";
+
 export const feature = "ai-compose";
 export const screens = ["mail"];
 
@@ -83,9 +85,10 @@ export default async function aiMailOrder({ page, run, step, login, signedInHome
   await resultHeading.waitFor({ timeout: 60_000 });
   const editor = page.getByRole("region", { name: "下書きの編集と保存" });
   await editor.getByText("下書きを保存しました。", { exact: true }).waitFor({ timeout: 30_000 });
-  const left = async (locator) => (await locator.boundingBox())?.x ?? Number.NaN;
-  const sideBySide = await left(resultHeading) > await left(generateHeading) + 100;
+  const sideBySide = await composeColumns(page) === "two";
   if (sideBySide) {
+    const [inputBox, resultBox] = [await inputHeading.boundingBox(), await resultHeading.boundingBox()];
+    expect(resultBox.x >= inputBox.x + inputBox.width, `広い画面では結果が入力の右の列に出るはず: 入力 ${Math.round(inputBox.x)}〜${Math.round(inputBox.x + inputBox.width)}px / 結果 ${Math.round(resultBox.x)}px`);
     await expectOrder([
       ["返信の材料を入力", inputHeading],
       ["返信文面の生成", generateHeading],

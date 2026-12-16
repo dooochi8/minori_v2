@@ -34,9 +34,8 @@ function render({ childrenCount = 6, copyDisabled = false } = {}) {
       createElement(GekiDraftBody, {
         text: current.text,
         disabled: false,
-        copyDisabled,
         onText: (next) => { emitted.push(next); if (next !== null) setState((previous) => ({ ...previous, text: next })); },
-        onCopy: (field) => { copied.push(field); },
+        copyButton: (field, label) => createElement("button", { type: "button", disabled: copyDisabled, onClick: () => { copied.push(field); } }, `${label}をコピー`),
       }));
   }
   act(() => { root.render(createElement(Host, { restored: null })); });
@@ -162,5 +161,38 @@ test("版を戻している間に保存できない編集をしても、戻し�
   } finally {
     act(() => { root.unmount(); });
     container.remove();
+  }
+});
+
+const copyButtonNamed = (container, name) => findAll(container, (node) => node.tagName === "BUTTON" && node.textContent.startsWith(name))[0];
+const shownCopied = (button) => findAll(button, (node) => node.getAttribute("data-copied") !== null).length > 0;
+
+test("項目をコピーすると、そのボタンだけ「コピーしました」になり、本文を編集すると元の表示に戻る", async () => {
+  const fake = fakeGekiClient();
+  const target = createTextEditorTarget(fake.client, "artifact-1");
+  const writes = [];
+  Object.defineProperty(globalThis.navigator, "clipboard", { configurable: true, value: { writeText: async (text) => { writes.push(text); } } });
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  try {
+    act(() => {
+      root.render(createElement(GekiChildrenCountContext, { value: 6 },
+        createElement(PersistentTextEditor, { target, body: GekiDraftBody })));
+    });
+    await settle();
+    act(() => { copyButtonNamed(container, "題名をコピー").dispatchEvent(new MinEvent("click", { bubbles: true })); });
+    await settle();
+    assert.deepEqual(writes, [fixture.draft.title]);
+    assert.equal(shownCopied(copyButtonNamed(container, "題名をコピー")), true);
+    assert.equal(shownCopied(copyButtonNamed(container, "あらすじをコピー")), false);
+    assert.equal(shownCopied(copyButtonNamed(container, "コピー")), false, "本文全体のコピーは押していない");
+
+    type(titleInput(container), "直した題名");
+    assert.equal(shownCopied(copyButtonNamed(container, "題名をコピー")), false, "編集した後はコピー済みと見せない");
+  } finally {
+    act(() => { root.unmount(); });
+    container.remove();
+    delete globalThis.navigator.clipboard;
   }
 });

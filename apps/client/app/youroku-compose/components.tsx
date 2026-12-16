@@ -5,7 +5,7 @@ import { useUnmount } from "../platform/use-unmount.js";
 import { TEXT_FIELD_LABELS, YOUROKU_GRADES, YOUROKU_OUTPUT_FIELDS, parseYourokuInput, yourokuInputToWire, YOUROKU_TEXT_MAX_LENGTH, type YourokuOutputField } from "@minori/contracts";
 
 import { ComposeLeaveDialog } from "../compose-leave-guard";
-import { CopyLabel } from "../copy-label";
+import { CopyLabel } from "../copy-label.js";
 import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
 import { createYourokuCopyController, createYourokuEditorState, presentYourokuRun, reduceYourokuEditor, yourokuEditingDraft, yourokuOversizedField } from "./model";
@@ -191,7 +191,7 @@ export function YourokuComposeForm({
     <>
       <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />
       <form className="compose-form compose-layout" onSubmit={(event) => event.preventDefault()} noValidate>
-        <section className="compose-card compose-card--inputs" aria-labelledby="youroku-input-title">
+        <section className="compose-card" aria-labelledby="youroku-input-title">
           <div className="compose-card__heading">
             <div>
               <h2 id="youroku-input-title">指導要録の材料を入力</h2>
@@ -298,7 +298,7 @@ export function YourokuComposeForm({
           </section>
         ) : null}
 
-        <div className="compose-form__result" data-busy={generation.busy || undefined}>
+        <div className="compose-layout__result" data-busy={generation.busy || undefined}>
           {result.kind !== "idle" && result.kind !== "completed" ? (
             <p className={result.kind === "failed" || result.kind === "error" ? "form-message form-message--error" : "form-message"} role={result.kind === "failed" || result.kind === "error" ? "alert" : "status"} data-outcome={result.kind}>{result.message}</p>
           ) : null}
@@ -374,7 +374,7 @@ export function YourokuComposeForm({
         <section className="compose-submit-card" aria-labelledby="youroku-generate-title">
           <div>
             <h2 id="youroku-generate-title">指導要録の生成</h2>
-            <p id="youroku-generation-note">文案・注意点・修正候補を一度に生成します。人の確認前は下書きです。現在の3欄を引き継ぐと、保存済みの編集内容も次の下書きに保持します。</p>
+            <p id="youroku-generation-note" className="compose-submit-card__note">文案・注意点・修正候補を一度に生成します。人の確認前は下書きです。現在の3欄を引き継ぐと、保存済みの編集内容も次の下書きに保持します。</p>
             <label className="youroku-inherit-choice"><input type="checkbox" checked={keepEditing} disabled={generation.busy || generation.state.kind === "observation_failed"} onChange={(event) => { setKeepEditing(event.target.checked); setOversizedField(null); }} />現在の3欄を次の生成に引き継ぐ</label>
             {check.phase !== "input" ? <button className="compose-copy" type="button" onClick={() => setCheck((current) => reduceYourokuCheck(current, { type: "back" }))}>入力に戻る</button> : null}
           </div>

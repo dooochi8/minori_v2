@@ -1,0 +1,84 @@
+.compose-dialog {
+  box-sizing: border-box;
+  overflow: auto;
+}
+
+.compose-dialog h2 {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 1.2rem;
+  font-weight: var(--font-weight-heading);
+  line-height: 1.5;
+}
+
+.compose-dialog p {
+  margin: 0.8rem 0 1.25rem;
+  color: var(--color-ink-muted);
+  font-size: 1rem;
+  line-height: 1.7;
+}
+
+.compose-dialog[data-closing] {
+  pointer-events: none;
+}
+
+.compose-dialog[data-closing]::backdrop {
+  animation: motion-fade-out var(--motion-close) var(--ease-out) forwards;
+}
+
+.compose-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.compose-dialog__actions button {
+  flex: 1 1 11rem;
+  min-width: 0;
+  min-height: var(--app-touch-target-min);
+  margin: 0;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--color-control-line);
+  border-radius: var(--radius-pill);
+  font: inherit;
+  font-weight: 700;
+  line-height: 1.5;
+  box-shadow: none;
+  transform: none;
+  transition: background-color var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out);
+}
+
+.compose-dialog__actions .compose-dialog__stay {
+  border-color: transparent;
+  color: var(--color-on-accent);
+  background: var(--color-accent);
+}
+
+.compose-dialog__actions .compose-dialog__discard {
+  color: var(--color-ink);
+  background: var(--color-surface-soft);
+}
+
+.compose-dialog__actions button:focus-visible {
+  outline: 0.2rem solid var(--color-focus);
+  outline-offset: 0.2rem;
+}
+
+.compose-dialog__actions button:active {
+  color: var(--color-on-accent);
+  background: var(--color-accent-active);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .compose-dialog__actions button:hover:not(:active):not(:disabled) {
+    border-color: var(--color-accent);
+    color: var(--color-on-accent);
+    background: var(--color-accent-hover);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .compose-dialog__actions button {
+    transition: none;
+  }
+}

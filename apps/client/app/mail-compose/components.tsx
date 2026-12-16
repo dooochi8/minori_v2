@@ -25,7 +25,7 @@ import { findPrivacyHints, privacyHintLine, PRIVACY_CHECK_DOES_NOT_GENERATE, PRI
 import { createMailCopyController } from "./model";
 import { mailLeaveDialogCopy, useMailNavigationGuard } from "./navigation-guard";
 import { ComposeLeaveDialog } from "../compose-leave-guard";
-import { CopyLabel } from "../copy-label";
+import { CopyLabel } from "../copy-label.js";
 import { createMailCheckState, mailWire, reduceMailCheck } from "./phases";
 
 const MAIL_PRIVACY_HINTS_ID = "mail-privacy-hints";
@@ -425,7 +425,7 @@ export function MailComposeForm({
 
   const form = (
     <form className="compose-form compose-layout" onSubmit={(event) => { event.preventDefault(); requestGeneration(); }} noValidate>
-      <section className="compose-card compose-card--inputs" aria-labelledby="mail-input-title">
+      <section className="compose-card" aria-labelledby="mail-input-title">
         <div className="compose-card__heading">
           <div>
             <h2 id="mail-input-title">返信の材料を入力</h2>
@@ -548,14 +548,14 @@ export function MailComposeForm({
       <section className="compose-submit-card" aria-labelledby="mail-generate-title">
         <div>
           <h2 id="mail-generate-title">返信文面の生成</h2>
-          <p id="mail-generation-note">{generation.available ? "確認後に下書きを作成します。再生成しても前の結果の下書きは残ります。生成後の下書きでは、版の保存・復元と共有ができます。" : generation.suspended ? `${AI_FEATURE_SUSPENDED_MESSAGE}${manualHint}` : `この環境ではまだ生成できません（準備中）。${manualHint}`}</p>
+          <p id="mail-generation-note" className="compose-submit-card__note">{generation.available ? "確認後に下書きを作成します。再生成しても前の結果の下書きは残ります。生成後の下書きでは、版の保存・復元と共有ができます。" : generation.suspended ? `${AI_FEATURE_SUSPENDED_MESSAGE}${manualHint}` : `この環境ではまだ生成できません（準備中）。${manualHint}`}</p>
         </div>
         <button className="compose-generate form-primary-button" type="submit" disabled={!canGenerate} aria-disabled={!canGenerate} aria-describedby="mail-generation-note">
           {generation.suspended ? "返信文面を生成（一時停止中）" : !generation.available ? "返信文面を生成（準備中）" : generation.runId ? "返信文面を再生成" : "返信文面を生成"}
         </button>
       </section>
 
-      <div className="compose-form__result" data-busy={generation.busy || undefined}>
+      <div className="compose-layout__result" data-busy={generation.busy || undefined}>
         {observation.kind === "completed" ? <MailGeneratedSource original={observation.original} settlementPending={observation.settlementPending} />
           : <MailRunNotice observation={observation} noticeRef={noticeRegion} onRetryObservation={generation.retryObservation}
             unknownRecovery={generation.unknownRecovery} recoveryPending={recoveryPending}
@@ -650,11 +650,11 @@ export function MailComposeForm({
 
 function MailInheritanceDialog({ onCancel, onChoose, canInherit }: { readonly onCancel: () => void; readonly onChoose: (preserve: boolean) => void; readonly canInherit: boolean }) {
   const { dialogRef: ref, initialFocusRef: cancel } = useModalDialog();
-  return <dialog ref={ref} className="compose-leave-dialog" aria-labelledby="mail-inherit-title" onCancel={(event) => { event.preventDefault(); onCancel(); }}>
+  return <dialog ref={ref} className="compose-dialog" aria-labelledby="mail-inherit-title" onCancel={(event) => { event.preventDefault(); onCancel(); }}>
     <h2 id="mail-inherit-title">編集内容を引き継ぎますか？</h2>
     <p>引き継ぐ場合、新しく生成する文面の下書きには現在の件名と本文を使います。AIの元出力は別に残ります。</p>
     {!canInherit ? <p role="status">編集内容が引継ぎ上限を超えています。戻って短くするか、新しい生成結果を使ってください。</p> : null}
-    <div className="compose-leave-dialog__actions">
+    <div className="compose-dialog__actions">
       <button ref={cancel} type="button" onClick={onCancel}>戻る</button>
       <button type="button" onClick={() => onChoose(false)}>新しい生成結果を使う</button>
       <button type="button" disabled={!canInherit} onClick={() => onChoose(true)}>編集を引き継いで生成</button>
