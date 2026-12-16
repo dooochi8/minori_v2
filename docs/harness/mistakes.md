@@ -178,6 +178,11 @@
 | 2026-12-16 | #418 | late-event-misattributed | 歩のあとに届いたコンソールエラーを次の歩の着いた画面に付け、fingerprint の画面を取り違えた（thermos と Opus のレビュー）。起きた時点の URL の画面で記録し、遅れた分は前の歩に足す | 記録 |
 | 2026-12-16 | #418 | repro-input-missing | ランダムウォークの再実行のコマンドに、候補のリンクを左右する画面サイズがなかった（thermos と Opus のレビュー） | 記録 |
 | 2026-12-16 | #418 | spec-exclusion-ignored | fuzzing.md が失敗に数えない 4xx を、ブラウザの「Failed to load resource」の console-error として数えていた（thermos と Opus のレビュー）。除いて試験した | 記録 |
+| 2026-12-16 | HIRANO-547 | exit-code-conflation | fuzz-release.mjs が読めない JSON・知らない引数・存在しない base を未捕捉の例外にし、止める条件や「テストを弱めた」と同じ終了コード 1 で終えていた（thermos の2本） | 記録 |
+| 2026-12-16 | HIRANO-547 | unvalidated-config-shape | triage の入力で、一致の ID の重なり・seed の型・起点の形を確かめず、同じ ID の二重数えで再発 2 回目と誤って止めた（thermos と Opus のレビュー）。validateRun で断るようにした | 文章のみ: 入力ファイルごとに形が違い、共通の型で一律に検査できない。境界で解析する原則（principle-boundary-discipline）で扱う |
+| 2026-12-16 | HIRANO-547 | guard-misses-equivalent-forms | weaken の diff 解析が git の表示設定（mnemonicPrefix・noprefix）、日本語や空白を含むパス、別のファイルへの同じ行の追加、numRuns の上げ下げの組み合わせを見逃した（thermos と Opus のレビュー）。name-status -z とファイルごとの diff、多重集合の照合にして試験に足した | ルール化 HIRANO-547 |
+| 2026-12-16 | HIRANO-547 | docs-contradicts-check | fuzz-release の SKILL.md が FUZZ_RUNS=10 のコマンドを写して property-testing.md と食い違い、判定の止める範囲も fuzzing.md の「その回の実行と起票を止め」と食い違った（thermos と Opus のレビュー） | ルール化待ち HIRANO-727 |
+| 2026-12-16 | HIRANO-547 | duplicated-ast-helpers | 既知の失敗のキーと fingerprint の書式の検査を fuzz-core と別に書き直した（thermos のレビュー）。fuzz-core の knownKey・parseKnownFailures・parseFingerprint に1つにした | 文章のみ: どの関数を共有すべきかは責務の判断が要り、名前照合の検査では同じ判定の別名を拾えない |
 
 ## 集計できていない範囲
 
