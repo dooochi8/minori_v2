@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repository": "https://github.com/michael-denyer/pstack-claude",
-  "commit": "9f54600a9446925935fd23ce4454272769a2b9d2",
-  "version": "0.9.185",
+  "commit": "843f044e93e711ab78a4dbbf617570ca0873f676",
+  "version": "0.9.188",
   "skills": {
     "architect": "型・呼び出し方・責務の異なる設計案を比較し、採用した設計を実装と照合する。設計依頼や構造を決める必要がある変更に使う。",
     "arena": "同じ課題の独立した複数案を比較し、一案を土台に有効な部分を統合する。設計や実装の候補を競わせたい時に使う。",
@@ -453,12 +453,17 @@
     {
       "source": "plugins/pstack/skills/poteto-mode/references/omp-tools.md",
       "path": "poteto-mode/references/omp-tools.md",
-      "sha256": "c0e22015ff38e3b0f0dfbbffa21c3aaf4783e4088946599114ca2018446b6b0b"
+      "sha256": "aad3e037ae23213194fe323e5568de037e01eb6ffbfc64cc67d42c4698bb4eba"
     },
     {
       "source": "plugins/pstack/skills/poteto-mode/references/opencode-tools.md",
       "path": "poteto-mode/references/opencode-tools.md",
       "sha256": "359f9d9919ce568e52a8d6432d3389cb9561ed1a4a0ad9a54df787c6525933d5"
+    },
+    {
+      "source": "plugins/pstack/skills/poteto-mode/references/orca-seats.md",
+      "path": "poteto-mode/references/orca-seats.md",
+      "sha256": "36c4f7d8e85a98c4b2212005375302cbcdb022d927e6c1a6bf37d86a6e7ba71b"
     },
     {
       "source": "plugins/pstack/skills/poteto-mode/references/pi-tools.md",
@@ -1213,7 +1218,7 @@
     {
       "source": "plugins/pstack/skills/statechart/scripts/lean/ir.ts",
       "path": "statechart/scripts/lean/ir.ts",
-      "sha256": "98cd1b1ee803e6ff91610e630dd371330571664ae2053c64cf932b6dd84a0503"
+      "sha256": "8b568f74f2674a4ed5fe1ba214c5d386263578d6dbfcc8ec86ba6f4c249710a3"
     },
     {
       "source": "plugins/pstack/skills/statechart/scripts/lean/passes/attribute.ts",
@@ -1278,12 +1283,12 @@
     {
       "source": "plugins/pstack/skills/statechart/scripts/lean/run.ts",
       "path": "statechart/scripts/lean/run.ts",
-      "sha256": "6d3622745e93a53e9bf817719d4f8258b5376e0081aadfafec7b76337e5990db"
+      "sha256": "dfc03bd9f6b181c35201c8deb34cdcf4e603b689c4fa0c536deef3f29c23e08c"
     },
     {
       "source": "plugins/pstack/skills/statechart/scripts/lean/toolchain.ts",
       "path": "statechart/scripts/lean/toolchain.ts",
-      "sha256": "765eb8738cd597b8b07618d121677e96729ccfdb7b9b8e182f0caacfc9add65d"
+      "sha256": "3aea2288d5667861373f8868b3f7844a4e6473bbcc6e46e40776a2ab06e14daa"
     },
     {
       "source": "plugins/pstack/skills/statechart/scripts/package.json",
@@ -3216,9 +3221,14 @@
       "sha256": "1d47b3c4e09f66a98548466b91dfda90540b278d65ed2563943e6fef0969b74c"
     },
     {
+      "source": "plugins/pstack/skills/statechart/scripts/test/lean-case-tag-port.test.ts",
+      "path": "statechart/scripts/test/lean-case-tag-port.test.ts",
+      "sha256": "fa7eda6be3f2244176d6a2823a3e5c3d9ad559edc8163a353ef7cf4b82cd1652"
+    },
+    {
       "source": "plugins/pstack/skills/statechart/scripts/test/lean-cli.test.ts",
       "path": "statechart/scripts/test/lean-cli.test.ts",
-      "sha256": "3ea546481dc98c7bed6e1e5f7f1463c5329bd7f27113370972b0e50ac3515ecb"
+      "sha256": "693c64326bc24c26ec4e8af1165ce9368021eecd3e233813dc894f33427e71b8"
     },
     {
       "source": "plugins/pstack/skills/statechart/scripts/test/lean-corpus/BranchFold/BranchFold.lean",
@@ -3538,7 +3548,7 @@
     {
       "source": "plugins/pstack/skills/statechart/scripts/test/lean-toolchain-port.test.ts",
       "path": "statechart/scripts/test/lean-toolchain-port.test.ts",
-      "sha256": "e87ecac7fba4a8c130ee0549faddedc963d664e6cea88487fd59ccc1e4a96fd0"
+      "sha256": "0f347fbe623d45c56fa99518c85c94c9f07d476d9b8035a216a8683d40d23609"
     },
     {
       "source": "plugins/pstack/skills/statechart/scripts/test/lean-view.test.ts",

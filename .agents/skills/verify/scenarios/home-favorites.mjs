@@ -31,7 +31,8 @@ export default async function homeFavorites({ page, step, login, signedInHome, a
 
   await page.getByRole("button", { name: "指導要録を前へ移動" }).focus();
   await page.keyboard.press("Enter");
-  await page.getByRole("button", { name: "指導要録を前へ移動" }).and(page.locator('[aria-disabled="true"]')).waitFor();
+  await page.getByRole("button", { name: "劇脚本メーカーを前へ移動" }).and(page.locator('[aria-disabled="false"]')).waitFor();
+  expect(await page.getByRole("button", { name: "指導要録を前へ移動" }).getAttribute("aria-disabled") === "true", "先頭に来た指導要録は前へ移動できない");
   const focused = await page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
   expect(focused === "指導要録を前へ移動", `並べ替えたあともフォーカスが同じボタンに残るはず: ${focused}`);
   const reordered = await cardNames(page);

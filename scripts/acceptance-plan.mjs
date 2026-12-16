@@ -252,7 +252,7 @@ export function renderPlan({ head, mergeBase, base, plan, criteria }) {
     "",
     "## 全シナリオと必須検査",
     "",
-    `対象コミット \`${head}\` の check run \`CI result\` が成功していることを確かめる（\`pnpm verify\` 相当の検査と、Drive scenarios ジョブの全シナリオを含む）。`,
+    `対象コミット \`${head}\` の check run \`CI result\` が成功していることを確かめる（\`pnpm verify\` 相当の検査と、Drive scenarios (1〜2/2) ジョブの全シナリオを含む）。`,
     "",
     "## 手元で回すシナリオ",
     "",

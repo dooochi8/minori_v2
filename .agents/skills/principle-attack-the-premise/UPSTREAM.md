@@ -1,8 +1,8 @@
 # pstack-claudeの出典
 
 - Repository: https://github.com/michael-denyer/pstack-claude
-- Commit: `9f54600a9446925935fd23ce4454272769a2b9d2`
-- Version: `0.9.185`
+- Commit: `843f044e93e711ab78a4dbbf617570ca0873f676`
+- Version: `0.9.188`
 - Source: `plugins/pstack/skills/principle-attack-the-premise/`
 - License: [MIT](LICENSE-pstack)。cursor-team-kit由来部分は[同梱ライセンス](LICENSE-cursor-team-kit)。
 
