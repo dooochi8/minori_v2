@@ -183,6 +183,11 @@
 | 2026-12-16 | #417 | db-domain-unchecked | 停止表の feature_id と理由を DB で制約せず、手作業の行1つで園一覧が全員分失敗しうる形だった（thermos 2本と Opus のレビュー）。Core 6 の ID と理由の形を CHECK にし、migration の試験で拒否を確かめた | 記録 |
 | 2026-12-16 | #417 | nullable-check-branch | 運営監査の CHECK の OR 分岐で、理由が NULL だと比較が NULL になり行が通っていた（自分の migration 試験で発見）。分岐に IS NOT NULL を足した | 記録 |
 | 2026-12-16 | #417 | copy-assumes-context | 止めた App の作成画面に「まだ公開されていません／準備中」と出ていた（Opus のレビュー）。利用状態を available・unpublished・suspended の3つにし、一時停止中の文を出した | 文章のみ: 文言が成り立つ状態かは判断が要り機械化できない。状態を型の3値にして文言を分けた |
+| 2026-12-16 | HIRANO-547 | exit-code-conflation | fuzz-release.mjs が読めない JSON・知らない引数・存在しない base を未捕捉の例外にし、止める条件や「テストを弱めた」と同じ終了コード 1 で終えていた（thermos の2本） | 記録 |
+| 2026-12-16 | HIRANO-547 | unvalidated-config-shape | triage の入力で、一致の ID の重なり・seed の型・起点の形を確かめず、同じ ID の二重数えで再発 2 回目と誤って止めた（thermos と Opus のレビュー）。validateRun で断るようにした | 文章のみ: 入力ファイルごとに形が違い、共通の型で一律に検査できない。境界で解析する原則（principle-boundary-discipline）で扱う |
+| 2026-12-16 | HIRANO-547 | guard-misses-equivalent-forms | weaken の diff 解析が git の表示設定（mnemonicPrefix・noprefix）、日本語や空白を含むパス、別のファイルへの同じ行の追加、numRuns の上げ下げの組み合わせを見逃した（thermos と Opus のレビュー）。name-status -z とファイルごとの diff、多重集合の照合にして試験に足した | ルール化 HIRANO-547 |
+| 2026-12-16 | HIRANO-547 | docs-contradicts-check | fuzz-release の SKILL.md が FUZZ_RUNS=10 のコマンドを写して property-testing.md と食い違い、判定の止める範囲も fuzzing.md の「その回の実行と起票を止め」と食い違った（thermos と Opus のレビュー） | ルール化待ち HIRANO-727 |
+| 2026-12-16 | HIRANO-547 | duplicated-ast-helpers | 既知の失敗のキーと fingerprint の書式の検査を fuzz-core と別に書き直した（thermos のレビュー）。fuzz-core の knownKey・parseKnownFailures・parseFingerprint に1つにした | 文章のみ: どの関数を共有すべきかは責務の判断が要り、名前照合の検査では同じ判定の別名を拾えない |
 
 ## 集計できていない範囲
 

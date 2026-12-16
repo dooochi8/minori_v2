@@ -10,7 +10,7 @@ import { Hono } from "hono";
 
 import { createFuzzFixture, loadApiKnownFailures, routeCatalog, runApiFuzz } from "./helpers/api-fuzz.mjs";
 import { productionReaders, runBodyReaderFuzz } from "./helpers/body-reader-fuzz.mjs";
-import { fingerprint, loadKnownFailures, valueShape } from "./helpers/fuzz-core.mjs";
+import { fingerprint, loadKnownFailures, parseFingerprint, valueShape } from "./helpers/fuzz-core.mjs";
 import { assertLocalTarget } from "./helpers/fuzz-target.mjs";
 
 const SMOKE_SEED = 20_261_215;
@@ -167,6 +167,12 @@ test("fingerprint は fuzzing.md の区分で入力形を正規化し、表に�
   assert.equal(valueShape("あ".repeat(64)), "string(short)");
   assert.equal(fingerprint({ prefix: "api", target: "POST /api/v1/consents", token: "5xx", input: "body(missing)" }), "api POST /api/v1/consents;5xx;body(missing)");
   assert.throws(() => fingerprint({ prefix: "api", target: "GET /", token: "crash", input: "-" }), /表にないトークン/u);
+  assert.throws(() => fingerprint({ prefix: "web", target: "GET /", token: "5xx", input: "-" }), /接頭辞は api・prop・ui/u);
+  assert.deepEqual(parseFingerprint("ui home;off-map;-"), { prefix: "ui", target: "home", token: "off-map", input: "-" });
+  assert.deepEqual(parseFingerprint("prop tests/ai-run-property.test.mjs;invariant;-").target, "tests/ai-run-property.test.mjs");
+  for (const broken of ["api GET /;5xx", "api GET /;5xx; ", "api GET /;5xx;a\nb", "apiGET;5xx;-", "api GET /;5xx;-;extra", 3]) {
+    assert.throws(() => parseFingerprint(broken), /<接頭辞> <対象>;<トークン>;<入力形>/u, String(broken));
+  }
 });
 
 test("ルートの一覧は本番の createApp から作り、範囲の9ルーターを含む", () => {

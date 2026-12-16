@@ -2,7 +2,7 @@
 
 ファジングの起点、失敗の定義、反例の記録と起票、止める条件を定める運用の正本。段階3の柱 A（[factory.md](factory.md#a-リリースごとのファジングと修正pr)）の設計を、実行できる手順にしたもので、factory.md と食い違うときはこの文書を優先する。追跡は Linear の親イシュー HIRANO-542 とその子イシュー。
 
-状態（2026-12-16 JST）: API の外部境界のファザー（`pnpm fuzz:api`、HIRANO-544）と、プロパティテストの増量（`FUZZ_RUNS`、HIRANO-545、手順は [property-testing.md](property-testing.md#節目の増量実行)）と、UI ランダムウォーク（`explore/ui-random-walk`、HIRANO-546）がある。
+状態（2026-12-16 JST）: API の外部境界のファザー（`pnpm fuzz:api`、HIRANO-544）と、プロパティテストの増量（`FUZZ_RUNS`、HIRANO-545、手順は [property-testing.md](property-testing.md#節目の増量実行)）と、UI ランダムウォーク（`explore/ui-random-walk`、HIRANO-546）がある。反例から修正 PR までの順番は `fuzz-release` スキル（[SKILL.md](../../.agents/skills/fuzz-release/SKILL.md)、HIRANO-547）で、下の「起票」の判定と「止める条件」は `node scripts/fuzz-release.mjs triage`・`weaken` が行う。
 
 ## API のファザーの実行
 
@@ -158,7 +158,7 @@ fingerprint は `<対象>;<失敗のトークン>;<正規化した入力形>` �
 - 再発の起票で n が2以上になる（同じ反例を2回直しても再発した）。その起票は行い、修正には進まない。
 - 修正 PR が既存のテストを弱める（削除、skip、期待値の緩和、実行回数の削減）。その PR はマージしない。
 
-止めたときは、理由と起点・fingerprint を親の HIRANO-542 にコメントする。
+1回の実行は、3つの対象で出た反例をまとめて数える。止めたあとの反例は、起票もコメントもしない。止めたときは、理由と起点・fingerprint を親の HIRANO-542 にコメントする。
 
 ## 人間が決めること
 

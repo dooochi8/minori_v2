@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const existingSkillNames = [
   "animate", "animate-expo", "animation-vocabulary", "apple-design", "ask-sonner", "find-animation-opportunities", "improve-animations", "mobile-native", "pick-ui-library", "prototype", "review-animations", "write-swift",
-  "debug", "dev-base", "emil-design-eng", "empirical-prompt-tuning",
+  "debug", "dev-base", "emil-design-eng", "empirical-prompt-tuning", "fuzz-release",
   "grill-me", "grilling", "handoff-brief", "improve-codebase-architecture", "github-workflow", "mistake-to-rule",
   "orient", "plan-design-review", "plan-eng-review", "plan-handoff",
   "prd-to-issues", "review-diff", "search-first", "security-review", "show-me", "smart-docs", "tdd", "verify",
@@ -53,9 +53,9 @@ async function fixture(t, withSkill = true) {
 }
 
 test("existing and pinned pstack skill packages resolve from both clients", async () => {
-  assert.equal(existingSkillNames.length, 35);
+  assert.equal(existingSkillNames.length, 36);
   assert.equal(Object.keys(pstackManifest.skills).length, 69);
-  assert.equal(skillNames.length, 103);
+  assert.equal(skillNames.length, 104);
   assert.deepEqual((await readdir(path.join(root, ".agents/skills"))).sort(), skillNames);
   assert.deepEqual((await readdir(path.join(root, ".claude/skills"))).sort(), [...skillNames, ...cursorOnlySkillNames].sort());
   for (const name of skillNames) {

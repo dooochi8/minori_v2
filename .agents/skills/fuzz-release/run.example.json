@@ -1,0 +1,15 @@
+{
+  "origin": "起点なし main cf61764",
+  "findings": [
+    {
+      "fingerprint": "api readBoundedJson;uncaught;body(missing)",
+      "seed": 42,
+      "path": "2:1",
+      "input": "{\"reader\":\"readBoundedJson\",\"payload\":{\"kind\":\"none\"},\"declared\":\"0\",\"maxBytes\":163840}",
+      "observed": "決めたエラー以外を投げた: SyntaxError（A2 の試験が JSON の誤りを SyntaxError に変える壊れた reader を差し込んだ悪例。本番の reader では出ない）",
+      "replay": "pnpm fuzz:api --only reader --runs 300 --seed 42 --path 2:1",
+      "scope": "apps/api/src/transport/request-body.ts の readBoundedJson",
+      "matches": []
+    }
+  ]
+}

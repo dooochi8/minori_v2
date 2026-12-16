@@ -52,7 +52,7 @@ workspaceは `apps/client`、`apps/api`、`apps/ios`、`packages/contracts`、`p
 
 ## Documents
 
-- [pstack標準入口と開発支援スキル103本](./docs/skills.md)
+- [pstack標準入口と開発支援スキル104本](./docs/skills.md)
 - [pstackの採用範囲・検証・既知の制限](./docs/pstack-adoption.md)
 - [ECCの採用範囲と出典](./docs/ecc-adoption.md)
 - [スキルの組み合わせ](./docs/workflows.md)
