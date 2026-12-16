@@ -5,7 +5,7 @@ import test from "node:test";
 import fc from "fast-check";
 import { Miniflare } from "miniflare";
 
-import { SESSION_ABSOLUTE_SECONDS } from "../dist/auth.js";
+import { SESSION_ABSOLUTE_MS } from "../dist/domain/session-deadlines.js";
 import { createInvitationRouter } from "../dist/transport/tenancy/invitation-router.js";
 import { fuzzOptions } from "../../../tests/helpers/fuzz-runs.mjs";
 import { createSerializedInterleaving } from "../../../tests/helpers/serialized-interleaving.mjs";
@@ -15,7 +15,6 @@ const ORIGIN = "http://minori.test";
 const START = 1_800_000_000_000;
 const RESEND_WAIT_MS = 60_001;
 const TTL_MS = 7 * 24 * 60 * 60 * 1_000;
-const SESSION_ABSOLUTE_MS = SESSION_ABSOLUTE_SECONDS * 1_000;
 const MIGRATION_DIRECTORY = new URL("../../../packages/db/drizzle/", import.meta.url);
 const CHART_URL = new URL("../../../docs/harness/state-charts/invitation.md", import.meta.url);
 const TERMINAL = new Set(["accepted", "revoked"]);
@@ -90,14 +89,14 @@ async function createScenario(environment, index) {
   return ids;
 }
 
-async function signInAgain(database, userId, now) {
+async function startFreshSession(database, userId, now) {
   await database.prepare("UPDATE session SET created_at = ?, updated_at = ?, expires_at = ? WHERE user_id = ?")
     .bind(now, now, now + SESSION_ABSOLUTE_MS, userId).run();
 }
 
 async function call(environment, userId, path, { method = "POST", body, database = environment.database } = {}) {
   const { router, clock } = environment;
-  await signInAgain(environment.database, userId, clock.now);
+  await startFreshSession(environment.database, userId, clock.now);
   const headers = new Headers({ origin: ORIGIN, "idempotency-key": `operation-${crypto.randomUUID()}`, [ACTOR_HEADER]: userId });
   if (body !== undefined) headers.set("content-type", "application/json");
   const response = await router.request(new Request(`${ORIGIN}${path}`, {
