@@ -19,6 +19,6 @@
 .ops-decision__actions button { width: auto; margin: 0; padding: 0.5rem 0.9rem; }
 .ops-decision textarea { width: 100%; min-height: 4.5rem; padding: 0.7rem 0.9rem; border: 1px solid var(--app-control-line); border-radius: 0.8rem; color: var(--app-ink); background: var(--app-surface); font-size: 1rem; resize: vertical; }
 .ops-reason { white-space: pre-wrap; }
-.ops-decision select { width: 100%; padding: 0.6rem 0.9rem; border: 1px solid var(--app-control-line); border-radius: 0.8rem; color: var(--app-ink); background: var(--app-surface); font-size: 1rem; }
+.ops-decision select { width: 100%; padding: 0.6rem 0.9rem; border: 1px solid var(--app-control-line); border-radius: var(--radius-control); color: var(--app-ink); background: var(--app-surface); font-size: 1rem; }
 .ops-suspensions { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.5rem; }
 .ops-suspensions .ops-reason { display: block; }
