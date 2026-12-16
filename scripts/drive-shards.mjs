@@ -38,7 +38,7 @@ export function partitionScenarios(names, total, seconds = DRIVE_SECONDS) {
 
 export function updatedDurations(names, results, seconds = DRIVE_SECONDS) {
   const measured = new Map(results
-    .filter((result) => result.status === "passed" && result.retakeOf === null && Number.isInteger(result.durationMs))
+    .filter((result) => result.status === "passed" && result.retakeOf === null && !result.axe && Number.isInteger(result.durationMs))
     .map((result) => [result.scenario, Math.max(1, Math.round(result.durationMs / 1000))]));
   return Object.fromEntries([...names].sort()
     .filter((name) => measured.has(name) || seconds[name] !== undefined)

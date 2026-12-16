@@ -52,7 +52,7 @@ test("組の数がシナリオより多いと、余った組は空になる", ()
   assert.deepEqual(partitionScenarios(["a"], 3, { a: 1 }), [{ names: ["a"], seconds: 1 }, { names: [], seconds: 0 }, { names: [], seconds: 0 }]);
 });
 
-test("表の更新は、成功した判定の実行の秒で置き換え、撮り直し・失敗・消えたシナリオを使わない", () => {
+test("表の更新は、成功した判定の実行の秒で置き換え、撮り直し・失敗・--axe 付き・消えたシナリオを使わない", () => {
   const result = (scenario, durationMs, extra = {}) => ({ scenario, durationMs, status: "passed", retakeOf: null, ...extra });
   const results = [
     result("a", 12_400),
@@ -61,6 +61,7 @@ test("表の更新は、成功した判定の実行の秒で置き換え、撮�
     result("gone", 5_000),
     result("d", 200),
     result("e", null),
+    result("f", 80_000, { axe: { version: "4.14.1" } }),
   ];
-  assert.deepEqual(updatedDurations(["a", "b", "c", "d", "e", "new"], results, { a: 5, b: 6, c: 7, e: 9, gone: 3 }), { a: 12, b: 6, c: 7, d: 1, e: 9 });
+  assert.deepEqual(updatedDurations(["a", "b", "c", "d", "e", "f", "new"], results, { a: 5, b: 6, c: 7, e: 9, f: 4, gone: 3 }), { a: 12, b: 6, c: 7, d: 1, e: 9, f: 4 });
 });

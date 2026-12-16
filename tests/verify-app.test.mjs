@@ -185,7 +185,7 @@ function axeResult() {
 
 test("--axe で回した summary は step ごとの違反件数と axe.json へのリンク、規則ごとの節を出す", () => {
   const lines = renderSummary(axeResult()).split("\n");
-  assert.ok(lines.includes("- a11y 違反（axe-core 4.14.1、step ごとの規則の延べ数）: serious 1・moderate 1"));
+  assert.ok(lines.includes("- a11y 違反（axe-core 4.14.1、検査 2 step、step ごとの規則の延べ数）: serious 1・moderate 1"));
   assert.ok(lines.includes("| # | 操作 | 画面 | URL | スクリーンショット | a11y 違反 |"));
   assert.ok(lines.includes("| 1 | 開く | home | `/` | [01.png](01.png) | [serious 1・moderate 1](01.axe.json) |"));
   assert.ok(lines.includes("| 2 | 設定 | settings | `/settings` | [02.png](02.png) | [0](02.axe.json) |"));
@@ -195,7 +195,7 @@ test("--axe で回した summary は step ごとの違反件数と axe.json へ�
 
 test("--axe なしの summary と report は a11y の列も行も出さない", () => {
   const checked = axeResult();
-  const plain = { ...checked, axe: null, steps: checked.steps.map((step) => ({ ...step, axe: null })) };
+  const plain = { ...checked, axe: null, steps: checked.steps.map((step) => ({ name: step.name, screen: step.screen, url: step.url, screenshot: step.screenshot })) };
   const summary = renderSummary(plain);
   assert.doesNotMatch(summary, /a11y/u);
   assert.ok(summary.split("\n").includes("| # | 操作 | 画面 | URL | スクリーンショット |"));
@@ -205,7 +205,7 @@ test("--axe なしの summary と report は a11y の列も行も出さない", 
 
 test("report は --axe で回したシナリオの違反件数と一覧の出し方を示す", () => {
   const report = renderReport({ run: reportRun(), scenarios: [{ directory: "/repo/.artifacts/verify-app/r/evidence/x-s", result: axeResult() }], verify: null, root: "/repo" });
-  assert.ok(report.split("\n").includes("- a11y 違反（axe-core 4.14.1、step ごとの規則の延べ数）: serious 1・moderate 1。一覧は `pnpm drive axe`"));
+  assert.ok(report.split("\n").includes("- a11y 違反（axe-core 4.14.1、検査 2 step、step ごとの規則の延べ数）: serious 1・moderate 1。一覧は `pnpm drive axe`"));
 });
 
 test("Playwright が見つからないときは場所の指定方法を示す", () => {

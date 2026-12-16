@@ -7,7 +7,7 @@ import net from "node:net";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { loadDevelopmentConfig, repositoryRoot, validateDevelopmentConfig } from "./cloudflare-dev.mjs";
-import { axeRequested, createAxeChecker, formatImpactCounts, renderAxeInventory, renderAxeSection, totalImpactCounts } from "./drive-axe.mjs";
+import { axeRequested, axeStepCell, axeTotalLine, createAxeChecker, renderAxeInventory, renderAxeSection } from "./drive-axe.mjs";
 import { playScenario } from "./drive-checks.mjs";
 import { parseShard, partitionScenarios, updatedDurations } from "./drive-shards.mjs";
 import { RETAKE_BUDGET_MS, RETAKE_LIMIT, TRACE_FILE, createRecorder, recordingRequested, retakeFailures } from "./drive-recording.mjs";
@@ -565,18 +565,16 @@ export function evidenceUrl(href) {
   return url.pathname + url.search;
 }
 
+function markdownRow(cells) {
+  return `| ${cells.join(" | ")} |`;
+}
+
 function renderStepTable(result) {
-  if (!result.axe) {
-    return [
-      "| # | 操作 | 画面 | URL | スクリーンショット |",
-      "|---|---|---|---|---|",
-      ...result.steps.map((step, index) => `| ${index + 1} | ${step.name} | ${step.screen ?? "—"} | \`${step.url}\` | [${step.screenshot}](${step.screenshot}) |`),
-    ];
-  }
+  const headings = ["#", "操作", "画面", "URL", "スクリーンショット", ...(result.axe ? ["a11y 違反"] : [])];
   return [
-    "| # | 操作 | 画面 | URL | スクリーンショット | a11y 違反 |",
-    "|---|---|---|---|---|---|",
-    ...result.steps.map((step, index) => `| ${index + 1} | ${step.name} | ${step.screen ?? "—"} | \`${step.url}\` | [${step.screenshot}](${step.screenshot}) | [${formatImpactCounts(step.axe.counts)}](${step.axe.file}) |`),
+    markdownRow(headings),
+    markdownRow(headings.map(() => "---")),
+    ...result.steps.map((step, index) => markdownRow([index + 1, step.name, step.screen ?? "—", `\`${step.url}\``, `[${step.screenshot}](${step.screenshot})`, ...(result.axe ? [axeStepCell(step)] : [])])),
   ];
 }
 
@@ -589,7 +587,7 @@ export function renderSummary(result) {
     `- 画面サイズ: ${result.viewport.width}x${result.viewport.height}`,
     `- 開始: ${result.startedAt} / 終了: ${result.finishedAt}`,
     `- コンソールエラー: ${result.consoleErrors.length} 件 / 5xx 応答: ${result.serverErrors.length} 件`,
-    ...(result.axe ? [`- a11y 違反（axe-core ${result.axe.version}、step ごとの規則の延べ数）: ${formatImpactCounts(totalImpactCounts(result.steps))}`] : []),
+    ...(result.axe ? [`- ${axeTotalLine(result)}`] : []),
     ...(result.retakeOf ? [`- 撮り直し: 判定に使わない。判定した実行は \`../${result.retakeOf}/summary.md\``] : []),
     ...(result.recording ? [
       `- trace: [${result.recording.trace}](${result.recording.trace})（https://trace.playwright.dev に落とすか、\`npx playwright show-trace ${result.recording.trace}\` で開く）`,
@@ -627,7 +625,6 @@ async function runScenario(name, options) {
   const scenario = await import(pathToFileURL(scenarioFile).href);
   const viewport = parseViewport(options.viewport);
   const record = recordingRequested(options.record);
-  const axeEnabled = axeRequested(options.axe);
   const scenarioName = path.basename(scenarioFile, ".mjs");
   const directory = path.join(run.evidenceDirectory, `${newRunId()}-${scenarioName}`);
   await mkdir(directory, { recursive: true });
@@ -635,7 +632,7 @@ async function runScenario(name, options) {
   const { chromium } = loadPlaywright();
   const browser = await chromium.launch();
   const recorder = createRecorder({ record, directory, viewport });
-  const a11yChecker = createAxeChecker({ enabled: axeEnabled, directory });
+  const axeChecker = createAxeChecker({ enabled: axeRequested(options.axe), directory });
   const context = await browser.newContext({ baseURL: run.webOrigin, viewport, locale: "ja-JP", timezoneId: "Asia/Tokyo", ...recorder.contextOptions });
   await recorder.start(context);
   await context.addInitScript(seedSessionStorage, scenario.initialSessionStorage ?? DEFAULT_INITIAL_SESSION_STORAGE);
@@ -649,7 +646,7 @@ async function runScenario(name, options) {
     steps: [],
     retakeOf: options.retakeOf ?? null,
     recording: null,
-    axe: a11yChecker.version === null ? null : { version: a11yChecker.version },
+    axe: axeChecker.enabled ? { version: axeChecker.version } : null,
     consoleErrors: [],
     serverErrors: [],
     notes: [],
@@ -666,8 +663,8 @@ async function runScenario(name, options) {
     await page.screenshot({ path: path.join(directory, screenshot), fullPage });
     const aria = await page.locator("body").ariaSnapshot();
     await writeFile(path.join(directory, `${index}.aria.yml`), `${aria}\n`);
-    const a11y = await a11yChecker.check(page, index);
-    result.steps.push({ name: stepName, screen, checks, url: evidenceUrl(page.url()), screenshot, aria: `${index}.aria.yml`, axe: a11y });
+    const axe = await axeChecker.check(page, index);
+    result.steps.push({ name: stepName, screen, checks, url: evidenceUrl(page.url()), screenshot, aria: `${index}.aria.yml`, ...(axe ? { axe } : {}) });
   };
   const login = async (account) => {
     await page.goto("/login");
@@ -749,7 +746,7 @@ export const SUITE_OWNER = Object.freeze({ verified: true, garden: "検証ひま
 async function suite(options) {
   const runId = options["run-id"] ?? newRunId();
   const shard = parseShard(options.shard);
-  const axeOption = axeRequested(options.axe) || undefined;
+  axeRequested(options.axe);
   const all = await listScenarioNames();
   if (all.length === 0) throw new Error(`${scenariosDirectory}/ にシナリオがない`);
   const names = shard === null ? all : partitionScenarios(all, shard.total)[shard.index - 1].names;
@@ -760,7 +757,7 @@ async function suite(options) {
   const results = [];
   try {
     await seedUser({ "run-id": runId, ...SUITE_OWNER });
-    for (const name of names) results.push({ name, ...await runScenario(name, { "run-id": runId, axe: axeOption }) });
+    for (const name of names) results.push({ name, ...await runScenario(name, { "run-id": runId, axe: options.axe }) });
     const failed = results.filter((result) => result.status !== "passed");
     console.log(`シナリオ ${results.length} 本: 成功 ${results.length - failed.length} / 失敗 ${failed.length}${failed.length > 0 ? `（${failed.map((result) => result.name).join("、")}）` : ""}`);
     if (failed.length > 0 || results.length !== names.length) process.exitCode = 1;
@@ -911,7 +908,7 @@ function renderScenario(entry, root) {
     ...(result.retakeOf ? [`- 撮り直し: 判定に使わない（判定した実行は \`${result.retakeOf}\`）`] : []),
     ...(result.recording ? [`- trace と動画: \`${[result.recording.trace, ...result.recording.videos].join("`・`")}\`（summary.md と同じ場所）`] : []),
     `- コンソールエラー: ${result.consoleErrors.length} 件 / 5xx 応答: ${result.serverErrors.length} 件`,
-    ...(result.axe ? [`- a11y 違反（axe-core ${result.axe.version}、step ごとの規則の延べ数）: ${formatImpactCounts(totalImpactCounts(result.steps))}。一覧は \`pnpm drive axe\``] : []),
+    ...(result.axe ? [`- ${axeTotalLine(result)}。一覧は \`pnpm drive axe\``] : []),
     "",
     "| # | 操作 | 画面 | URL | スクリーンショット |",
     "|---|---|---|---|---|",
@@ -970,18 +967,20 @@ async function evidenceDirectories(options) {
   return options.evidence === undefined ? [(await readRun(options["run-id"])).evidenceDirectory] : String(options.evidence).split(",");
 }
 
-async function durations(options) {
+async function readResultsFrom(options) {
   const directories = await evidenceDirectories(options);
   const results = [];
   for (const directory of directories) results.push(...(await readEvidenceResults(path.resolve(directory))).map(({ result }) => result));
   if (results.length === 0) throw new Error(`証跡に result.json がない: ${directories.join("、")}`);
-  console.log(JSON.stringify(updatedDurations(await listScenarioNames(), results), null, 2));
+  return results;
+}
+
+async function durations(options) {
+  console.log(JSON.stringify(updatedDurations(await listScenarioNames(), await readResultsFrom(options)), null, 2));
 }
 
 async function printAxeInventory(options) {
-  const results = [];
-  for (const directory of await evidenceDirectories(options)) results.push(...(await readEvidenceResults(path.resolve(directory))).map(({ result }) => result).filter((result) => !result.retakeOf));
-  process.stdout.write(renderAxeInventory(results));
+  process.stdout.write(renderAxeInventory(await readResultsFrom(options)));
 }
 
 async function readScenarioResults(run) {
