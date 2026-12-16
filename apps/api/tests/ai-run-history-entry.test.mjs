@@ -20,7 +20,9 @@ const MIGRATIONS = [
   "0016_classy_shotgun.sql",
   "0017_image_artifacts.sql",
   "0023_organization-retention-policies.sql",
+  "0022_consent-records.sql",
   "0028_ai-run-history-preferences.sql",
+  "0032_feedback-submissions.sql",
 ];
 const NO_FILTER = { feature: null, from: null, to: null, archived: false };
 const ARCHIVED = { ...NO_FILTER, archived: true };
@@ -479,5 +481,5 @@ test("毎時の定期処理は保持期間の適用に失敗してもタイト�
   });
   logs.length = 0;
   await assert.rejects(runScheduledRetention({ DB: failing }, Date.parse("2026-12-20T00:00:00.000Z")), /policy store down/u);
-  assert.deepEqual(logs.map((entry) => entry.event), ["retention.scheduled", "retention.history_titles"]);
+  assert.deepEqual(logs.map((entry) => entry.event), ["retention.scheduled", "retention.history_titles", "retention.feedback_snapshots"]);
 });

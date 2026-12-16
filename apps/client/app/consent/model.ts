@@ -6,6 +6,7 @@ import {
   isConsentListResponse,
   isConsentRecord,
   isPublicApiError,
+  QUALITY_IMPROVEMENT_CONSENT_VERSION,
   type ConsentDocument,
   type ConsentRecord,
 } from "@minori/contracts";
@@ -21,6 +22,10 @@ export type ConsentListResult =
 export type ConsentMutationResult = "recorded" | "signed_out" | "stale" | "failed";
 
 export type WithdrawResult = "signed_out" | "withdrawn" | "failed";
+
+export type QualityImprovementConsentResult =
+  | Readonly<{ kind: "recorded"; consentId: string }>
+  | Readonly<{ kind: "signed_out" | "terms_required" | "not_found" | "not_providable" | "stale" | "failed" }>;
 
 export interface CurrentConsentRow {
   readonly document: ConsentDocument;
@@ -47,20 +52,23 @@ const CONSENT_RECORD_RESPONSE_LIMITS = {
   missingBodyError: "CONSENT_RECORD_RESPONSE_MISSING",
 };
 
-function mutationInit(body: string): RequestInit {
+export function jsonMutationInit(body: unknown): RequestInit {
   return {
     method: "POST",
     credentials: "same-origin",
     cache: "no-store",
     headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
-    body,
+    body: JSON.stringify(body),
   };
 }
 
-async function isStaleVersionRejection(response: Response): Promise<boolean> {
-  if (response.status !== 409) return false;
+async function rejectionCode(response: Response): Promise<string | null> {
   const body: unknown = await readBoundedJson(response, CONSENT_RECORD_RESPONSE_LIMITS).catch(() => null);
-  return isPublicApiError(body) && body.code === "CONSENT_VERSION_OUTDATED";
+  return isPublicApiError(body) ? body.code : null;
+}
+
+async function isStaleVersionRejection(response: Response): Promise<boolean> {
+  return response.status === 409 && (await rejectionCode(response)) === "CONSENT_VERSION_OUTDATED";
 }
 
 export async function fetchConsents(
@@ -85,11 +93,11 @@ export async function agreeToCurrentDocuments(
   for (const kind of CONSENT_DOCUMENT_KINDS) {
     const response = await request(
       "/api/v1/consents",
-      mutationInit(JSON.stringify({
+      jsonMutationInit({
         purpose: "terms_privacy",
         resource_scope: kind,
         consent_version: CURRENT_CONSENT_VERSIONS[kind],
-      })),
+      }),
     );
     if (response.status === 401) return "signed_out";
     if (await isStaleVersionRejection(response)) return "stale";
@@ -104,12 +112,41 @@ export async function withdrawConsentRecord(
 ): Promise<WithdrawResult> {
   const response = await request(
     `/api/v1/consents/${encodeURIComponent(consentId)}/withdraw`,
-    mutationInit("{}"),
+    jsonMutationInit({}),
   );
   if (response.status === 401) return "signed_out";
   if (!response.ok) return "failed";
   const body = await readBoundedJson(response, CONSENT_RECORD_RESPONSE_LIMITS);
   return isConsentRecord(body) && body.withdrawn_at !== null ? "withdrawn" : "failed";
+}
+
+export async function recordQualityImprovementConsent(
+  runId: string,
+  request: ConsentRequest = fetch,
+): Promise<QualityImprovementConsentResult> {
+  const response = await request("/api/v1/consents", jsonMutationInit({
+    purpose: "quality_improvement",
+    resource_scope: runId,
+    consent_version: QUALITY_IMPROVEMENT_CONSENT_VERSION,
+  }));
+  if (response.status === 401) return { kind: "signed_out" };
+  if (response.status === 404) return { kind: "not_found" };
+  if (response.status === 403) return { kind: (await rejectionCode(response)) === "CONSENT_REQUIRED" ? "terms_required" : "failed" };
+  if (response.status === 409) {
+    const code = await rejectionCode(response);
+    if (code === "CONSENT_VERSION_OUTDATED") return { kind: "stale" };
+    return { kind: code === "FEEDBACK_SNAPSHOT_UNAVAILABLE" ? "not_providable" : "failed" };
+  }
+  if (response.status !== 201) return { kind: "failed" };
+  const record = await readBoundedJson(response, CONSENT_RECORD_RESPONSE_LIMITS);
+  return isConsentRecord(record) && record.purpose === "quality_improvement" && record.resource_scope === runId
+    ? { kind: "recorded", consentId: record.id }
+    : { kind: "failed" };
+}
+
+export function activeQualityImprovementConsent(consents: readonly ConsentRecord[], runId: string): ConsentRecord | null {
+  return consents.find((record) =>
+    record.purpose === "quality_improvement" && record.resource_scope === runId && record.withdrawn_at === null) ?? null;
 }
 
 export function currentConsentRows(consents: readonly ConsentRecord[]): readonly CurrentConsentRow[] {

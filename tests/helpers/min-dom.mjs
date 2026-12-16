@@ -169,7 +169,9 @@ class Element extends NodeBase {
     return findAll(this, (node) => node.tagName === "OPTION");
   }
 
-  focus() {}
+  focus() {
+    if (this.ownerDocument !== null) this.ownerDocument.activeElement = this;
+  }
 
   remove() {
     this.parentNode?.removeChild(this);

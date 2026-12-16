@@ -59,6 +59,7 @@ const migrationNames = [
   "0029_organization-applications.sql",
   "0030_organization-feature-suspensions.sql",
   "0031_geki-drafts.sql",
+  "0032_feedback-submissions.sql",
 ];
 
 function run(command, args, options = {}) {
@@ -798,4 +799,39 @@ test("drafts, saved versions and shares survive the geki migration and geki beco
   assert.equal(cascaded[0].results[0].count, 0);
   assert.equal(cascaded[1].results[0].count, 1);
   assert.equal(cascaded[2].results[0].count, 2);
+});
+
+test("feedback submissions keep the rating apart from the provided snapshot and drop with the user", (t) => {
+  const scenario = createScenario(t, migrationNames);
+  applyMigrations(scenario);
+  const insert = (id, runId, rating, consentId, snapshot, expiresAtMs = snapshot === null ? null : 10) =>
+    `INSERT INTO feedback_submissions (id, user_id, organization_id, run_id, rating, consent_id, snapshot_content, snapshot_expires_at_ms, created_at_ms, updated_at_ms) VALUES ('${id}', 'user-1', 'org-1', '${runId}', ${rating}, ${consentId === null ? "NULL" : `'${consentId}'`}, ${snapshot === null ? "NULL" : `'${snapshot}'`}, ${expiresAtMs ?? "NULL"}, 1, 2);`;
+  executeSql(scenario, [
+    "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('user-1', 'One', 'one@example.test', 1, 1, 1);",
+    "INSERT INTO consent_records (id, user_id, purpose, resource_scope, consent_version, recorded_at_ms, withdrawn_at_ms) VALUES ('consent-1', 'user-1', 'quality_improvement', 'run-low', '2026-12-16', 1, NULL);",
+    insert("rating-only", "run-high", 1, null, null),
+    insert("provided", "run-low", -1, "consent-1", "{}"),
+    insert("withdrawn", "run-low-2", -1, "consent-1", null),
+  ].join(" "));
+  for (const statement of [
+    insert("zero", "run-a", 0, null, null),
+    insert("five", "run-b", 5, null, null),
+    insert("high-with-consent", "run-c", 1, "consent-1", null),
+    insert("snapshot-without-consent", "run-d", -1, null, "{}"),
+    insert("empty-snapshot", "run-e", -1, "consent-1", ""),
+    insert("duplicate-run", "run-high", -1, null, null),
+    insert("blank-run", "", 1, null, null),
+    insert("unknown-consent", "run-f", -1, "consent-missing", "{}"),
+    insert("snapshot-without-expiry", "run-i", -1, "consent-1", "{}", null),
+    insert("expiry-without-snapshot", "run-j", -1, "consent-1", null, 10),
+    insert("expiry-before-update", "run-k", -1, "consent-1", "{}", 2),
+    "INSERT INTO feedback_submissions (id, user_id, organization_id, run_id, rating, created_at_ms, updated_at_ms) VALUES ('backwards', 'user-1', 'org-1', 'run-h', 1, 2, 1);",
+  ]) {
+    const rejected = executeSql(scenario, statement, { allowFailure: true });
+    assert.notEqual(rejected.status, 0, statement);
+    assert.match(`${rejected.stdout}\n${rejected.stderr}`, /constraint failed/u);
+  }
+  assert.equal(query(scenario, "SELECT COUNT(*) AS count FROM feedback_submissions;")[0].results[0].count, 3);
+  executeSql(scenario, "DELETE FROM user WHERE id = 'user-1';");
+  assert.equal(query(scenario, "SELECT COUNT(*) AS count FROM feedback_submissions;")[0].results[0].count, 0);
 });

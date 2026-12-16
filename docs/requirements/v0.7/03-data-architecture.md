@@ -44,7 +44,7 @@
 | shared_artifact_files | snapshotとR2保持参照。元の個人履歴削除と独立 | P1 |
 | consent_records | purpose、actor、resource scope、文面版、時刻、withdrawal | P0基盤／P1 |
 | support_access_grants | 誰に何をいつまで許可するか、承認者、同意ID、reason、失効 | P1 |
-| feedback_submissions | ratingと任意の提供snapshotを分離、同意ID、撤回状態 | P1 |
+| feedback_submissions | ratingと任意の提供snapshotを分離、同意ID。snapshotは提供から90日で消し、同意の撤回で即時に消す（CR-021） | P1 |
 | export_jobs | 所有範囲、承認状態、job status、file、expiry | P1 |
 | deletion_jobs／deletion_tombstones | 対象、起因（利用者削除／保持期限満了／保持短縮／退園・退会）、要求日、取消期限、purge期限、媒体別完了、Backup失効予定。復元時は全起因のtombstoneを再適用する | P1 |
 | audit_logs | 操作者、操作種別、対象ID、時刻、結果。本文なし | P0 |

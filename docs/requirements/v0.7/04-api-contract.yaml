@@ -1622,7 +1622,7 @@ paths:
     post:
       operationId: createConsent
       summary: 同意を記録する
-      description: 同意者と時刻はサーバーが記録する。purposeは06の記録対象（規約・プライバシー、児童写真、録音、品質改善、サポート一時閲覧）に限る。consent_recordsへ保存する。
+      description: 同意者と時刻はサーバーが記録する。purposeは06の記録対象（規約・プライバシー、児童写真、録音、品質改善、サポート一時閲覧）に限る。consent_recordsへ保存する。品質改善（quality_improvement）はresource_scopeに本人のAI結果のRun IDを入れる。本人の結果で現在所属している園のものでなければ404、本文を提供できる結果（完了した文章の結果で、保持期限内）でなければ409 FEEDBACK_SNAPSHOT_UNAVAILABLE（CR-021）。
       responses:
         '201':
           description: 成功
@@ -1706,7 +1706,7 @@ paths:
     post:
       operationId: withdrawConsent
       summary: 同意を撤回する
-      description: 撤回をconsent_recordsへ追記する。撤回でサポート許可は即時失効する。
+      description: 撤回をconsent_recordsへ追記する。撤回でサポート許可は即時失効する。品質改善の同意の撤回では、その同意で提供した本文の写しを消し、ログアウトはしない（CR-021）。
       responses:
         '200':
           description: 成功
@@ -1859,7 +1859,7 @@ paths:
     post:
       operationId: submitFeedback
       summary: 評価と提供同意を送る
-      description: ratingと、提供するsnapshotの同意ID。評価だけでは本文を送らない。
+      description: 本人のAI結果（run_id）への評価。評価だけでは本文を送らない。本文を提供するときは、先にcreateConsent（purpose quality_improvement、resource_scopeはrun_id）で同意を記録し、そのconsent_idを付ける。提供は低評価（-1）の文章の結果だけで、提供した時点の本文の写しをfeedback_submissionsへ残す。写しは提供から90日で消して同意も撤回し（同じ同意で送り直しても延ばさない）、同意を撤回すると即時に消す。同じ結果への評価は1件にまとめ、最後の送信で置き換える。置き換えたときは、その結果へのほかの有効な品質改善の同意を撤回する。他人の結果・現在所属していない園の結果は404。Idempotency-Keyは形式だけを確かめ、同じ送信の繰り返しは最後の送信で置き換わる（CR-021）。
       responses:
         '201':
           description: 成功
@@ -1871,7 +1871,10 @@ paths:
                   feedback_id:
                     type: string
                   consent_id:
-                    type: string
+                    type:
+                    - string
+                    - 'null'
+                    description: 本文を提供したときの同意ID。評価だけのときはnull。
                 additionalProperties: false
                 required:
                 - feedback_id
@@ -1899,16 +1902,24 @@ paths:
             schema:
               type: object
               properties:
+                run_id:
+                  type: string
+                  description: 評価する本人のAI結果のRun ID。
                 rating:
                   type: integer
-                  description: 評価の値。尺度は本書では固定しない。
+                  enum:
+                  - 1
+                  - -1
+                  description: 評価の値。1は役に立った、-1はよくなかった（CR-021）。
                 consent_id:
-                  type: string
-                  description: 提供するsnapshotの同意ID。
+                  type:
+                  - string
+                  - 'null'
+                  description: 提供するsnapshotの同意ID（purpose quality_improvement、resource_scopeはrun_id）。省略またはnullなら評価だけ。ratingが-1のときだけ付けられる。
               additionalProperties: false
               required:
+              - run_id
               - rating
-              - consent_id
   /support-access-grants:
     post:
       operationId: createSupportGrant

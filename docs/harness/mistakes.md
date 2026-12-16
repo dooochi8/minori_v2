@@ -206,6 +206,18 @@
 | 2026-12-16 | #424 | layout-owner-split | 2列の外側の余白を form に置いたため、form を列の中に入れた nurie と illust で右の列が 1.25rem 上にずれた（thermos の2本と Opus のレビュー）。余白と幅を .compose-layout に集めた | 記録 |
 | 2026-12-16 | #424 | rename-drops-old-path | 作成画面のクラス名を共通化したとき、手で回す受入の補助スクリプト（tests/helpers）の古いセレクタを残した（thermos の保守性担当と Opus のレビュー）。新しいクラスに置き換えた | 文章のみ: 補助スクリプトは CI で動かず、どのクラス名が過去の記録として残るべきかは判断が要る |
 | 2026-12-16 | HIRANO-734 | guard-misses-equivalent-forms | ダークの色トークンの網羅検査が、2つ目の dark・system ブロック、@media の外の system、コメントにした宣言、ダークの上書きからの var() 参照、例外のトークンと上書きのない別名を決めた場所の外で使うこと、dark と system の値の違いを見逃した（thermos と Opus のレビュー）。検査と悪い例に足した | ルール化 HIRANO-734 |
+| 2026-12-16 | HIRANO-629 | retention-gap | 品質改善のために提供された本文の写しに保持期限がなく、06 の保持期間の表にも載っていなかった（thermos のバグ担当と Opus のレビュー）。提供から90日の期限の列と定期削除、06 の行を足した | 記録 |
+| 2026-12-16 | HIRANO-629 | orphan-consent | 本文の提供で同意を記録したあと評価の送信に失敗したときと、評価を送り直したときに、写しのない有効な同意が残った（thermos のバグ担当のレビュー）。画面は失敗時に同意を取り消し、API は送り直しでその結果のほかの同意を撤回する | 記録 |
+| 2026-12-16 | HIRANO-629 | domain-reaches-sibling-table | 同意の撤回の処理が feedback_submissions を直接書き、同意の router が品質改善の分岐を持った（thermos の保守性担当のレビュー）。撤回に追加の文を渡す形にし、品質改善の判断は feedback 側の hooks へ移した | 記録 |
+| 2026-12-16 | HIRANO-629 | one-shot-undo | 本文の提供の取り消しを提供した直後の画面でしか出さず、開き直すと取り消せなかった（Opus のレビュー）。開いたときに同意の一覧を読み、提供中なら取り消しを出す。drive で再読み込み後の取り消しを確かめた | 記録 |
+| 2026-12-16 | HIRANO-629 | live-region-remount | 評価のあとの role=status を毎回新しく差し込み、焦点もボタンの消滅で失われた（Opus のレビュー）。status は常に置いて文言だけ変え、操作のあと次のボタンへ焦点を移す | 記録 |
+| 2026-12-16 | HIRANO-629 | purpose-blind-side-effect | 同意の撤回で、品質改善の同意でも規約の同意がなければセッションを終えていた（Opus のレビュー）。撤回した記録が規約・プライバシーのときだけ終える | 記録 |
+| 2026-12-16 | HIRANO-629 | status-only-error-mapping | 品質改善の同意の 403・409 を本文の code を見ずに「送れませんでした」にまとめた（Opus のレビュー）。code ごとに分け、版が古いときは開き直しを案内する | 文章のみ: どの code を利用者向けに分けるかは API と画面ごとの判断が要り、機械では決められない |
+| 2026-12-16 | HIRANO-629 | duplicated-ast-helpers | Run ID と同意 ID の形式検査、文章機能の SQL、POST の要求の組み立てを既存と別に書いた（thermos の保守性担当と Opus のレビュー）。contracts の isRunIdentifier・isConsentIdentifier、textFeatureRun、jsonMutationInit に集めた | ルール化待ち HIRANO-729 |
+| 2026-12-16 | HIRANO-629 | untested-branch | 結果の行がある画像の Run と、規約の同意 ID を consent_id に渡したときの拒否を試していなかった（thermos のバグ担当のレビュー）。feedback.test.mjs に足した | ルール化待ち HIRANO-717 |
+| 2026-12-16 | HIRANO-629 | batch-step-ignores-guard | D1 の batch で、評価の書き込みが条件で断られても次の文（ほかの同意の撤回）が無条件に動き、409 の送信でも有効な同意を撤回した（Opus の再レビュー）。撤回の文にも書き込みと同じ条件を付け、断った送信で同意が残る試験を足した | 記録 |
+| 2026-12-16 | HIRANO-629 | orphan-consent | 写しを90日で消したあとと、提供の失敗後の後始末にも失敗したときに、写しのない有効な同意が残り「提供中」と出た（Opus の再レビュー）。期限の削除で同意も撤回し、後始末に失敗したら取り消しを出す | 文章のみ: どの操作が同意と写しを食い違わせるかは操作ごとの判断が要り、表の制約だけでは表せない |
+| 2026-12-16 | HIRANO-629 | status-only-error-mapping | 403 の CONSENT_REQUIRED を接続の失敗の文言にしていた（Opus の再レビュー）。規約への同意を案内する失敗に分けた | 文章のみ: どの code を利用者向けに分けるかは API と画面ごとの判断が要り、機械では決められない |
 
 ## 集計できていない範囲
 

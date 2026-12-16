@@ -3,8 +3,8 @@ import {
   hasCurrentTermsPrivacyConsent,
   type ConsentPurpose,
   type ConsentRecord,
+  type ConsentInput,
   type ConsentVersions,
-  type TermsPrivacyConsentInput,
 } from "@minori/contracts";
 
 interface ConsentRow {
@@ -36,20 +36,20 @@ function toConsentRecord(row: ConsentRow): ConsentRecord {
   };
 }
 
-function insertTermsPrivacyStatement(
+function insertConsentStatement(
   database: D1Database,
   userId: string,
-  input: TermsPrivacyConsentInput,
+  input: ConsentInput,
   nowMs: number,
 ): D1PreparedStatement {
   return database
     .prepare(
       `INSERT INTO consent_records
          (id, user_id, purpose, resource_scope, consent_version, recorded_at_ms, withdrawn_at_ms)
-       VALUES (?, ?, 'terms_privacy', ?, ?, ?, NULL)
+       VALUES (?, ?, ?, ?, ?, ?, NULL)
        ON CONFLICT DO NOTHING`,
     )
-    .bind(crypto.randomUUID(), userId, input.resource_scope, input.consent_version, nowMs);
+    .bind(crypto.randomUUID(), userId, input.purpose, input.resource_scope, input.consent_version, nowMs);
 }
 
 export async function recordRegistrationConsents(
@@ -60,7 +60,7 @@ export async function recordRegistrationConsents(
 ): Promise<void> {
   await database.batch(
     CONSENT_DOCUMENT_KINDS.map((kind) =>
-      insertTermsPrivacyStatement(
+      insertConsentStatement(
         database,
         userId,
         { purpose: "terms_privacy", resource_scope: kind, consent_version: versions[kind] },
@@ -101,22 +101,22 @@ export async function listConsents(
   return result.results.map(toConsentRecord);
 }
 
-export async function createTermsPrivacyConsent(
+export async function createConsent(
   database: D1Database,
   userId: string,
-  input: TermsPrivacyConsentInput,
+  input: ConsentInput,
   nowMs: number,
 ): Promise<ConsentRecord> {
   const [, selected] = await database.batch<ConsentRow>([
-    insertTermsPrivacyStatement(database, userId, input, nowMs),
+    insertConsentStatement(database, userId, input, nowMs),
     database
       .prepare(
         `SELECT ${SELECT_COLUMNS}
          FROM consent_records
-         WHERE user_id = ? AND purpose = 'terms_privacy' AND resource_scope = ?
+         WHERE user_id = ? AND purpose = ? AND resource_scope = ?
            AND consent_version = ? AND withdrawn_at_ms IS NULL`,
       )
-      .bind(userId, input.resource_scope, input.consent_version),
+      .bind(userId, input.purpose, input.resource_scope, input.consent_version),
   ]);
   const row = selected?.results[0];
   if (row === undefined) throw new Error("CONSENT_RECORD_UNAVAILABLE");
@@ -128,8 +128,9 @@ export async function withdrawConsent(
   userId: string,
   consentId: string,
   nowMs: number,
+  effects: readonly D1PreparedStatement[] = [],
 ): Promise<WithdrawConsentResult> {
-  const [, selected] = await database.batch<ConsentRow>([
+  const results = await database.batch<ConsentRow>([
     database
       .prepare(
         `UPDATE consent_records
@@ -137,10 +138,11 @@ export async function withdrawConsent(
          WHERE id = ? AND user_id = ? AND withdrawn_at_ms IS NULL`,
       )
       .bind(nowMs, consentId, userId),
+    ...effects,
     database
       .prepare(`SELECT ${SELECT_COLUMNS} FROM consent_records WHERE id = ? AND user_id = ?`)
       .bind(consentId, userId),
   ]);
-  const row = selected?.results[0];
+  const row = results.at(-1)?.results[0];
   return row === undefined ? { kind: "not_found" } : { kind: "withdrawn", record: toConsentRecord(row) };
 }

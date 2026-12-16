@@ -277,6 +277,7 @@
       ],
       "sharedComponents": [
         "apps/client/app/ai-results/components.tsx",
+        "apps/client/app/ai-results/feedback-panel.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/image-generation/components.tsx",
         "apps/client/app/phrase-text.tsx",
@@ -546,6 +547,7 @@
       ],
       "sharedComponents": [
         "apps/client/app/ai-results/components.tsx",
+        "apps/client/app/ai-results/feedback-panel.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/compose-heading.tsx",
@@ -602,6 +604,7 @@
       ],
       "sharedComponents": [
         "apps/client/app/ai-results/components.tsx",
+        "apps/client/app/ai-results/feedback-panel.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/compose-heading.tsx",
@@ -835,6 +838,7 @@
       ],
       "sharedComponents": [
         "apps/client/app/ai-results/components.tsx",
+        "apps/client/app/ai-results/feedback-panel.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/consent/components.tsx",
@@ -886,6 +890,7 @@
       "components": [],
       "sharedComponents": [
         "apps/client/app/ai-results/components.tsx",
+        "apps/client/app/ai-results/feedback-panel.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/consent/components.tsx",
@@ -921,6 +926,7 @@
       "components": [],
       "sharedComponents": [
         "apps/client/app/ai-results/components.tsx",
+        "apps/client/app/ai-results/feedback-panel.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/consent/components.tsx",
@@ -958,6 +964,7 @@
       "components": [],
       "sharedComponents": [
         "apps/client/app/ai-results/components.tsx",
+        "apps/client/app/ai-results/feedback-panel.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/back-link.tsx",
         "apps/client/app/consent/components.tsx",
@@ -1192,6 +1199,31 @@
           "/",
           "/runs"
         ]
+      }
+    },
+    {
+      "module": "apps/client/app/ai-results/feedback-panel.tsx",
+      "usedBy": [
+        "illust",
+        "nurie",
+        "ops",
+        "run",
+        "runs",
+        "shared",
+        "shared-artifact"
+      ],
+      "ui": {
+        "headings": [
+          "この結果の評価",
+          "改善のために本文を提供しますか（任意）"
+        ],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [
+          "提供する本文",
+          "評価"
+        ],
+        "links": []
       }
     },
     {
