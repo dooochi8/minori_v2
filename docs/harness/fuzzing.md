@@ -168,20 +168,22 @@ fingerprint は `<対象>;<失敗のトークン>;<正規化した入力形>` �
 
 ## 初回試走の記録（2026-12-16 JST、HIRANO-548）
 
-起点は「起点なし」（`gate-*` タグがまだない）で、main の `163157f` をクラウドセッションのローカルで回した。seed は3種とも `20261216` に固定した。
+この節は、設定の妥当性を確かめた初回の記録だけを残す。2回目以降の実行の数値は、その回の Linear イシューに書き、この文書には規則や設定の変更だけを足す。
+
+起点：なし（`gate-*` タグがまだないため、main の `163157f` をクラウドセッションのローカルで回した）。seed は3種とも `20261216` に固定した。
 
 | 対象 | コマンド | 回数・範囲 | 所要時間 | 反例 |
 |---|---|---|---|---|
 | API | `pnpm fuzz:api --runs 1000 --seed 20261216` | reader 1,000 run と http 1,000 run | 約41秒（`typegen` と `tsc -b` を含む） | 新しい反例なし。既知の HIRANO-721（2件）と HIRANO-722（401・400 の2件）を「既知」と表示した |
-| プロパティテストの増量 | `FUZZ_RUNS=100 FUZZ_SEED=20261216 node --test <3ファイル>` | AI実行・オフライン下書きの9テストと、招待の3テスト | AI実行・オフライン下書きは約1秒。招待は約50分（順次の操作列 約41分、同時実行 約10分） | なし |
-| UI ランダムウォーク | `run explore/ui-random-walk --seed 20261216 --steps 30 --role <役割>` | owner・admin・member を各30歩、画面サイズ 1280x800 | 各約37秒 | なし（3役割とも問題のあった歩 0 / 30）。偽陽性1件（下記） |
+| プロパティテストの増量 | `FUZZ_RUNS=100 FUZZ_SEED=20261216 node --test tests/ai-run-property.test.mjs tests/offline-draft-property.test.mjs` と、同じ環境変数で `node --test apps/api/tests/invitation-property.test.mjs`（2回に分けて実行） | AI実行・オフライン下書きの9テストと、招待の3テスト | AI実行・オフライン下書きは約1秒。招待は約50分（順次の操作列 約41分、同時実行 約10分） | なし |
+| UI ランダムウォーク | `node scripts/verify-app.mjs run explore/ui-random-walk --seed 20261216 --steps 30 --role <役割>` | owner・admin・member を各30歩、画面サイズ 1280x800 | 1役割あたり33〜37秒（`launch --synthetic` の約27秒を除く） | なし（3役割とも問題のあった歩 0 / 30）。偽陽性1件（下記） |
 
-UI で着いた画面は home・nurie・mail・illust・seisaku・runs・settings・members・shared の9つで、usage・youroku・geki・image-prep・run・shared-artifact などには届かなかった。
+UI で着いた画面は、owner と admin が home・nurie・mail・illust・seisaku・runs・settings・members・shared の9つ、member がそこから seisaku と members を除いた7つだった。owner と admin は見えるリンクが同じなので、同じ seed では30歩の経路が完全に同じになり、違う経路は実質2本だった。usage・youroku・geki・image-prep・run・shared-artifact などには届かなかった。
 
 ### 偽陽性
 
-- owner の1回目は、1歩目（`/` から `/ai/nurie`）で「通信が 10 秒以内に終わらない」で止まった（約19秒）。同じ時刻に Vite が `motion/react` の依存を最適化し、ページを読み込み直していた（`launch --synthetic` のログの「optimized dependencies changed. reloading」）。
-- 同じ再実行コマンドでは30歩とも問題なく、再現しなかった。「反例の記録」の規則に従い、反例として記録も起票もしていない。起きたのは、`launch` の直後に `motion/react` を使う画面へ最初に着いたときの1回だけである。
+- owner の1回目は、1歩目（`/` から `/ai/nurie`）で「通信が 10 秒以内に終わらない」で止まった（約18秒）。同じ時刻に Vite が `motion/react` の依存を最適化し、ページを読み込み直していた（`launch --synthetic` のログの「optimized dependencies changed. reloading」）。原因はこの読み込み直しと見ている。`launch` 直後と同じ条件では再実行していない。
+- 同じ再実行コマンド（admin・member を回したあと）では30歩とも問題なく、再現しなかった。「反例の記録」の規則に従い、反例として記録も起票もしていない。
 
 ### 起票
 
@@ -190,7 +192,9 @@ UI で着いた画面は home・nurie・mail・illust・seisaku・runs・setting
 ### 設定の見直し案
 
 - UI: `launch` 直後の依存の最適化による読み込み直しを避ける。`apps/client/vite.config.ts` の `optimizeDeps.include` に `motion/react` を足すか、ランダムウォークの前に `motion/react` を使う画面を一度開く。
-- UI: 30歩では3役割とも9画面にとどまった。歩数を60に増やすか、seed を変えて複数回回すと範囲が広がる。画面サイズを変えると候補のリンクも変わるので、`--viewport 390x844` も候補にする。
-- プロパティテストの増量: 招待だけが約50分かかる。今回の seed では HIRANO-679（`expire` が重なって Session が切れる）の反例は出なかった。679 を直すまでは、seed によって既知の 679 の失敗が出る。
+- UI: 役割ごとに seed を変える（例：owner は seed、admin は seed+1、member は seed+2）。同じ seed では owner と admin が同じ経路をたどる。
+- UI: 30歩では9画面までだった。歩数を60に増やすか、seed を変えて複数回回すと範囲が広がる。画面サイズを変えると候補のリンクも変わるので、`--viewport 390x844` も候補にする。
+- プロパティテストの増量: 招待だけが約50分かかる。招待は別の background で回し、所要時間の目安（[property-testing.md](property-testing.md#節目の増量実行) の約1時間）は今回の実測（約50分）を加えて更新する。今回の seed では HIRANO-679（`expire` が重なって Session が切れる）の反例は出なかった。679 を直すまでは seed によってその失敗が出る。679 の本文には fingerprint（`prop apps/api/tests/invitation-property.test.mjs;invariant;-`）がなく、完全一致の検索では見つからない。反例が「`expire` の連続のあとの `resend` が 401」なら 679 と同じとみなし、「起票」の手順2に従って 679 にコメントし、新しく起票しない。
 - API: 1,000 run で約41秒と軽く、新しい反例は出なかった。次回は `--runs` を増やすか seed を変える。増やしたときの所要時間は未計測。
-- 上限の10件: 今回は0件で、上限が妥当かを判断する材料はまだない。
+- 止める条件の上限（1回の実行で新しく作るイシュー10件）: 今回は0件で、上限が妥当かを判断する材料はまだない。
+- 証跡: プロパティテストのログには、コマンドと環境変数が残らない。次回は API と同じようにログの先頭へコマンドを書き出す。
