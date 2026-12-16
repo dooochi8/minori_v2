@@ -9,6 +9,7 @@ import {
   runLocalAiDispatchWorker,
 } from "../dist/domain/ai/index.js";
 import { createJstMonthlyPeriod } from "../dist/domain/usage/index.js";
+import { externalAiConsentStatement } from "./helpers/external-ai-consent.mjs";
 
 const NOW = "2026-09-28T00:10:00.000Z";
 const T1 = "2026-09-28T00:10:01.000Z";
@@ -68,6 +69,7 @@ async function createPrincipal(database, {
     )
     .bind(userId, `${userId}@example.test`)
     .run();
+  await externalAiConsentStatement(database, userId).run();
   await database
     .prepare(
       "INSERT INTO organization (id, name, slug, created_at) VALUES (?1, 'Dispatch Org', ?2, 1)",

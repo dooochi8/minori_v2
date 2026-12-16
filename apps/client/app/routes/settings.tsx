@@ -2,6 +2,7 @@ import { Link } from "react-router";
 import { AppFrame, SessionEntry, SignOutButton } from "../app-shell";
 import { AccountDeletionCard } from "../account-deletion/components";
 import { ConsentSettingsCard } from "../consent/components";
+import { ExternalAiConsentSettingsCard } from "../consent/external-ai";
 import { RetentionSettingsCard } from "../retention/components";
 import { TwoFactorSettingsCard } from "../two-factor/components";
 import { useSession, useThemePreference } from "../app-shell-hooks";
@@ -101,6 +102,8 @@ export default function Settings() {
         <TwoFactorSettingsCard key={session.state.session.user.id} onUnauthorized={session.refresh} />
 
         <ConsentSettingsCard userId={session.state.session.user.id} onSignedOut={session.markSignedOut} />
+
+        <ExternalAiConsentSettingsCard userId={session.state.session.user.id} onUnauthorized={session.refresh} />
 
         <section className="settings-card settings-card--danger" aria-labelledby="session-settings-title">
           <div>

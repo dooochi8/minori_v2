@@ -9,6 +9,7 @@ import { createDurableAiRepository } from "../dist/domain/ai/persistence.js";
 import { listUserOrganizations } from "../dist/domain/tenancy/organization-service.js";
 import { createAiAcceptanceRouter } from "../dist/transport/ai-runs/acceptance-router.js";
 import { createOpsRouter } from "../dist/transport/ops/router.js";
+import { externalAiConsentStatement } from "./helpers/external-ai-consent.mjs";
 
 const ORIGIN = "http://minori.test";
 const NOW = Date.UTC(2026, 11, 15, 3, 0, 0);
@@ -46,6 +47,7 @@ async function seed(database) {
       statements.push(
         database.prepare("INSERT INTO member (id,organization_id,user_id,role,created_at) VALUES (?,?,?,?,?)").bind(`membership-${id}`, organizationId, id, role, NOW),
         database.prepare("INSERT INTO membership_states (member_id,organization_id,user_id,status,version,created_at_ms,updated_at_ms) VALUES (?,?,?,'active',1,?,?)").bind(`membership-${id}`, organizationId, id, NOW, NOW),
+        externalAiConsentStatement(database, id, NOW),
       );
     }
   }
