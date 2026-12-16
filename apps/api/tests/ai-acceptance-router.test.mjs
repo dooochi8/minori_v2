@@ -13,6 +13,8 @@ import {
 } from "../dist/domain/ai/persistence.js";
 import { readAiAuthorizationSnapshot } from "../dist/domain/ai/authorization.js";
 import { createJstMonthlyPeriod } from "../dist/domain/usage/index.js";
+import { EXTERNAL_AI_CONSENT_SCOPE, EXTERNAL_AI_CONSENT_VERSION } from "@minori/contracts";
+import { externalAiConsentStatement } from "./helpers/external-ai-consent.mjs";
 
 const ORIGIN = "http://minori.test";
 const NOW = 1_800_000_000_000;
@@ -32,11 +34,14 @@ const MIGRATIONS = [
   "0011_goofy_wrecker.sql",
   "0014_easy_ted_forrester.sql",
   "0018_fair_dexter_bennett.sql",
+  "0022_consent-records.sql",
   "0023_organization-retention-policies.sql",
   "0025_two-factor.sql",
   "0026_platform-operators.sql",
   "0029_organization-applications.sql",
   "0030_organization-feature-suspensions.sql",
+  "0032_feedback-submissions.sql",
+  "0034_external-ai-consent.sql",
 ];
 
 async function applyMigrations(database) {
@@ -129,6 +134,7 @@ async function createFixture(t, options = {}) {
       )
       .bind(NOW, NOW),
   ]);
+  if (options.externalAiConsent !== false) await externalAiConsentStatement(database, "user-a", NOW).run();
 
   const bindings = { DB: database };
   const routeOptions = {
@@ -553,4 +559,48 @@ test("期限切れSessionと停止所属は受付を拒否する", async (t) => 
   const response = await call(suspended, validBody);
   assert.equal(response.status, 403);
   assert.equal((await response.json()).code, "ORGANIZATION_ACCESS_DENIED");
+});
+
+test("外部AI送信の許可がない・取り消した・送り先の版が古い本人の受付は403で止め、Runも予約も作らない", async (t) => {
+  async function rowCounts(database) {
+    const [runs, reservations] = await database.batch([
+      database.prepare("SELECT COUNT(*) AS count FROM ai_runs"),
+      database.prepare("SELECT COUNT(*) AS count FROM quota_reservations"),
+    ]);
+    return [runs.results[0].count, reservations.results[0].count];
+  }
+  async function assertBlocked(fixture, label) {
+    const response = await call(fixture, validBody, { key: `consent-blocked-${label}` });
+    assert.equal(response.status, 403, label);
+    assert.deepEqual(await response.json(), { code: "EXTERNAL_AI_CONSENT_REQUIRED", message: "外部のAI事業者へ入力を送る許可が必要です。" }, label);
+    assert.deepEqual(await rowCounts(fixture.database), [0, 0], label);
+  }
+
+  const missing = await createFixture(t, { externalAiConsent: false });
+  await assertBlocked(missing, "missing");
+
+  const outsider = await createFixture(t, { externalAiConsent: false });
+  await outsider.database.prepare("UPDATE membership_states SET status = 'suspended', version = version + 1 WHERE member_id = 'membership-a'").run();
+  const denied = await call(outsider, validBody);
+  assert.equal(denied.status, 403);
+  assert.equal((await denied.json()).code, "ORGANIZATION_ACCESS_DENIED");
+
+  const stale = await createFixture(t, { externalAiConsent: false });
+  await stale.database
+    .prepare("INSERT INTO consent_records (id, user_id, purpose, resource_scope, consent_version, recorded_at_ms) VALUES ('external-old', 'user-a', 'external_ai', ?, '2026-12-16.google', ?)")
+    .bind(EXTERNAL_AI_CONSENT_SCOPE, NOW)
+    .run();
+  await assertBlocked(stale, "stale-recipients");
+
+  const withdrawn = await createFixture(t);
+  await withdrawn.database.prepare("UPDATE consent_records SET withdrawn_at_ms = ? WHERE id = 'external-ai-user-a'").bind(NOW).run();
+  await assertBlocked(withdrawn, "withdrawn");
+
+  await withdrawn.database
+    .prepare("INSERT INTO consent_records (id, user_id, purpose, resource_scope, consent_version, recorded_at_ms) VALUES ('external-again', 'user-a', 'external_ai', ?, ?, ?)")
+    .bind(EXTERNAL_AI_CONSENT_SCOPE, EXTERNAL_AI_CONSENT_VERSION, NOW)
+    .run();
+  const accepted = await call(withdrawn, validBody, { key: "consent-granted-again" });
+  assert.equal(accepted.status, 202);
+  assert.deepEqual(await rowCounts(withdrawn.database), [1, 1]);
 });

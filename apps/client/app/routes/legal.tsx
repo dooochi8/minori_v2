@@ -1,4 +1,10 @@
-import { CONSENT_DOCUMENTS, isConsentDocumentKind, type ConsentDocumentKind } from "@minori/contracts";
+import {
+  AI_RESULT_DISCLAIMER,
+  CONSENT_DOCUMENTS,
+  EXTERNAL_AI_EXPLANATION,
+  isConsentDocumentKind,
+  type ConsentDocumentKind,
+} from "@minori/contracts";
 import { useParams } from "react-router";
 
 import { PhraseText } from "../phrase-text";
@@ -12,12 +18,14 @@ const TITLE_PHRASES: Record<ConsentDocumentKind, readonly string[]> = {
 const DRAFT_SECTIONS: Record<ConsentDocumentKind, readonly string[]> = {
   terms: [
     "この利用規約は仮の文書です。正式な文面は公開前に差し替えます。",
-    "minoriは、保育の文章とアイデアづくりを支援するサービスです。AIの出力は下書きであり、使う前に内容を確認してください。",
+    "minoriは、保育の文章とアイデアづくりを支援するサービスです。",
+    AI_RESULT_DISCLAIMER,
     "同意を撤回すると、ログアウトし、再び同意するまでサービスを使えません。アカウントとデータは残ります。",
   ],
   privacy: [
     "このプライバシーポリシーは仮の文書です。正式な文面は公開前に差し替えます。",
     "同意の記録には、文書の種類、版、同意した日時だけを残します。文書の本文やIPアドレスは記録しません。",
+    `${EXTERNAL_AI_EXPLANATION}初めてAIを使う前に、この送信の許可を別に確認します。送り先が変わったときは、もう一度確認します。許可は設定画面から取り消せます。`,
     "同意は設定画面からいつでも撤回できます。",
   ],
 };

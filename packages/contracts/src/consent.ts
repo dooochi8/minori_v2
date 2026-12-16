@@ -7,11 +7,35 @@ export const CONSENT_PURPOSES = [
   "recording",
   "quality_improvement",
   "support_view",
+  "external_ai",
 ] as const;
 
 export type ConsentPurpose = (typeof CONSENT_PURPOSES)[number];
 
 export const QUALITY_IMPROVEMENT_CONSENT_VERSION = "2026-12-16";
+
+export const EXTERNAL_AI_RECIPIENTS = [
+  { id: "google", name: "Google" },
+  { id: "anthropic", name: "Anthropic" },
+] as const;
+
+export const EXTERNAL_AI_CONSENT_SCOPE = "ai_providers";
+
+const EXTERNAL_AI_EXPLANATION_REVISION = "2026-12-16";
+
+export const EXTERNAL_AI_CONSENT_VERSION =
+  `${EXTERNAL_AI_EXPLANATION_REVISION}.${EXTERNAL_AI_RECIPIENTS.map((recipient) => recipient.id).join("+")}`;
+
+const EXTERNAL_AI_RECIPIENT_LABEL =
+  `外部のAI事業者（${EXTERNAL_AI_RECIPIENTS.map((recipient) => recipient.name).join("・")}）`;
+
+export const EXTERNAL_AI_EXPLANATION =
+  `AIで結果をつくるため、入力した内容を${EXTERNAL_AI_RECIPIENT_LABEL}へ送ります。送るのは結果づくりに必要な入力だけです。`;
+
+export const AI_RESULT_DISCLAIMER =
+  "AIの結果は下書きです。使う前に内容を確かめてください。医療の診断、法的な判断、緊急時の対応の代わりにはなりません。";
+
+export const EXTERNAL_AI_CONSENT_REQUIRED_CODE = "EXTERNAL_AI_CONSENT_REQUIRED";
 
 const CONSENT_ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/u;
 
@@ -80,7 +104,13 @@ export interface QualityImprovementConsentInput {
   consent_version: typeof QUALITY_IMPROVEMENT_CONSENT_VERSION;
 }
 
-export type ConsentInput = TermsPrivacyConsentInput | QualityImprovementConsentInput;
+export interface ExternalAiConsentInput {
+  purpose: "external_ai";
+  resource_scope: typeof EXTERNAL_AI_CONSENT_SCOPE;
+  consent_version: typeof EXTERNAL_AI_CONSENT_VERSION;
+}
+
+export type ConsentInput = TermsPrivacyConsentInput | QualityImprovementConsentInput | ExternalAiConsentInput;
 
 export const CONSENT_REQUIRED_CODE = "CONSENT_REQUIRED";
 
@@ -114,6 +144,14 @@ export function validateConsentInput(
         resource_scope: candidate.resource_scope,
         consent_version: QUALITY_IMPROVEMENT_CONSENT_VERSION,
       },
+    };
+  }
+  if (candidate.purpose === "external_ai") {
+    if (candidate.resource_scope !== EXTERNAL_AI_CONSENT_SCOPE) return { ok: false, reason: "invalid" };
+    if (candidate.consent_version !== EXTERNAL_AI_CONSENT_VERSION) return { ok: false, reason: "stale_version" };
+    return {
+      ok: true,
+      value: { purpose: "external_ai", resource_scope: EXTERNAL_AI_CONSENT_SCOPE, consent_version: EXTERNAL_AI_CONSENT_VERSION },
     };
   }
   if (candidate.purpose !== "terms_privacy") return { ok: false, reason: "unsupported_purpose" };
@@ -171,4 +209,13 @@ export function hasCurrentTermsPrivacyConsent(
 ): boolean {
   const current = currentTermsPrivacyConsents(records, versions);
   return CONSENT_DOCUMENT_KINDS.every((kind) => current[kind] !== null);
+}
+
+export function currentExternalAiConsent(records: readonly ConsentRecord[]): ConsentRecord | null {
+  return records.find((record) =>
+    record.purpose === "external_ai" &&
+    record.resource_scope === EXTERNAL_AI_CONSENT_SCOPE &&
+    record.consent_version === EXTERNAL_AI_CONSENT_VERSION &&
+    record.withdrawn_at === null
+  ) ?? null;
 }

@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { IDBFactory } from "fake-indexeddb";
 
+import { EXTERNAL_AI_CONSENT_SCOPE, EXTERNAL_AI_CONSENT_VERSION } from "../../packages/contracts/dist/index.js";
 import { MinEvent, findAll } from "./min-dom.mjs";
 
 const reactRouterPackage = new URL("../../apps/client/node_modules/react-router/package.json", import.meta.url);
@@ -24,6 +25,12 @@ function signedInFetch(organizations) {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     if (url.includes("/api/auth/get-session")) return json({ status: "authenticated", user });
     if (url.includes("/api/v1/organizations")) return json(organizations);
+    if (url.includes("/api/v1/consents")) {
+      return json({ consents: [{
+        id: "external-ai-consent", purpose: "external_ai", actor_user_id: user.id, resource_scope: EXTERNAL_AI_CONSENT_SCOPE,
+        consent_version: EXTERNAL_AI_CONSENT_VERSION, recorded_at: "2026-12-16T00:00:00.000Z", withdrawn_at: null,
+      }] });
+    }
     return new Response("missing", { status: 404 });
   };
 }

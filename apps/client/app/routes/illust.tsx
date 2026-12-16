@@ -4,6 +4,7 @@ import "../ai-results/results.css";
 
 import { AppFrame, SessionEntry } from "../app-shell";
 import { ComposeHeading } from "../compose-heading";
+import { ExternalAiConsentGate } from "../consent/external-ai";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
@@ -77,14 +78,16 @@ export default function Illust() {
         />
 
         {gardenState.kind === "ready" ? (
-          <IllustComposeForm
-            key={scopeKey}
-            gardenState={gardenState}
-            userId={user.id}
-            onUnauthorized={session.refresh}
-            onSelectGarden={chooseGarden}
-            onRefreshGardens={gardens.refresh}
-          />
+          <ExternalAiConsentGate userId={user.id} onUnauthorized={session.refresh}>
+            <IllustComposeForm
+              key={scopeKey}
+              gardenState={gardenState}
+              userId={user.id}
+              onUnauthorized={session.refresh}
+              onSelectGarden={chooseGarden}
+              onRefreshGardens={gardens.refresh}
+            />
+          </ExternalAiConsentGate>
         ) : (
           <>
             <GardenSelector state={gardenState} onSelect={chooseGarden} onRetry={gardens.refresh} />

@@ -19,6 +19,7 @@ import {
 import worker, { createApp } from "../dist/index.js";
 import { readAiWorkerRuntime } from "../dist/transport/ai-runs/worker-runtime.js";
 import { syntheticGeminiImageFetch } from "../dist/domain/ai/synthetic-gemini-image.js";
+import { externalAiConsentStatement } from "./helpers/external-ai-consent.mjs";
 import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
 
 const origin = "http://minori.test";
@@ -137,6 +138,7 @@ async function createWorkerFixture(t, aiVars) {
       database.prepare("INSERT OR IGNORE INTO organization_states (organization_id, status, version, created_at_ms, updated_at_ms) VALUES (?, 'active', 1, ?, ?)").bind(organizationId, now, now),
       database.prepare("INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES (?, ?, ?, 'owner', ?)").bind(memberId, organizationId, user.id, now),
       database.prepare("INSERT INTO membership_states (member_id, organization_id, user_id, status, version, created_at_ms, updated_at_ms) VALUES (?, ?, ?, 'active', 1, ?, ?)").bind(memberId, organizationId, user.id, now, now),
+      externalAiConsentStatement(database, user.id, now),
     ]);
     return signedIn.headers.getSetCookie()[0].split(";")[0];
   }

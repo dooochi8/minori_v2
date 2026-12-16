@@ -1,4 +1,9 @@
-import { AI_FEATURE_SUSPENDED_CODE, AI_FEATURE_SUSPENDED_MESSAGE, isRecord } from "@minori/contracts";
+import {
+  AI_FEATURE_SUSPENDED_CODE,
+  AI_FEATURE_SUSPENDED_MESSAGE,
+  EXTERNAL_AI_CONSENT_REQUIRED_CODE,
+  isRecord,
+} from "@minori/contracts";
 import { Hono, type Context } from "hono";
 
 import {
@@ -8,6 +13,7 @@ import {
   DurableAiRepositoryError,
 } from "../../domain/ai/index.js";
 import { isAiFeatureId, type AiFeatureId } from "../../domain/ai/feature.js";
+import { userHasCurrentExternalAiConsent } from "../../domain/consent/records.js";
 import { advanceDueConversationRetentionThenRead, type ConversationRetentionStamp } from "../../domain/retention/conversation-retention.js";
 import { UsageRepositoryError } from "../../domain/usage/repository.js";
 import { createJstMonthlyPeriod } from "../../domain/usage/index.js";
@@ -457,6 +463,13 @@ export function createAiAcceptanceRouter(
       });
       if (!checked.ok) return authorizationResponse(context, checked.reason);
       authorization = checked.snapshot;
+      if (!(await userHasCurrentExternalAiConsent(context.env.DB, verifiedSession.userId))) {
+        return response(
+          context,
+          errorBody(EXTERNAL_AI_CONSENT_REQUIRED_CODE, "外部のAI事業者へ入力を送る許可が必要です。"),
+          403,
+        );
+      }
     } catch {
       return response(
         context,

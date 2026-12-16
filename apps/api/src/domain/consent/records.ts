@@ -1,5 +1,7 @@
 import {
   CONSENT_DOCUMENT_KINDS,
+  EXTERNAL_AI_CONSENT_SCOPE,
+  EXTERNAL_AI_CONSENT_VERSION,
   hasCurrentTermsPrivacyConsent,
   type ConsentPurpose,
   type ConsentRecord,
@@ -83,6 +85,23 @@ export async function userHasCurrentTermsPrivacyConsent(
     .bind(userId)
     .all<ConsentRow>();
   return hasCurrentTermsPrivacyConsent(result.results.map(toConsentRecord));
+}
+
+export async function userHasCurrentExternalAiConsent(
+  database: D1Database,
+  userId: string,
+): Promise<boolean> {
+  const row = await database
+    .prepare(
+      `SELECT 1 AS present
+       FROM consent_records
+       WHERE user_id = ? AND purpose = 'external_ai' AND resource_scope = ?
+         AND consent_version = ? AND withdrawn_at_ms IS NULL
+       LIMIT 1`,
+    )
+    .bind(userId, EXTERNAL_AI_CONSENT_SCOPE, EXTERNAL_AI_CONSENT_VERSION)
+    .first<{ present: number }>();
+  return row !== null;
 }
 
 export async function listConsents(

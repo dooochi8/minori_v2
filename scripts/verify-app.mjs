@@ -495,9 +495,21 @@ function addMembership(run, email, { organizationId, name, role = "member" }) {
   return { organizationId, name, role };
 }
 
+async function loadContracts() {
+  return import(pathToFileURL(path.join(repositoryRoot, "packages/contracts/dist/index.js")).href);
+}
+
 async function currentConsentVersions() {
-  const contracts = await import(pathToFileURL(path.join(repositoryRoot, "packages/contracts/dist/index.js")).href);
-  return contracts.CURRENT_CONSENT_VERSIONS;
+  return (await loadContracts()).CURRENT_CONSENT_VERSIONS;
+}
+
+export function externalAiConsentStatement({ email, scope, version, now }) {
+  return `INSERT OR IGNORE INTO consent_records (id, user_id, purpose, resource_scope, consent_version, recorded_at_ms) SELECT ${sqlString(randomUUID())}, id, 'external_ai', ${sqlString(scope)}, ${sqlString(version)}, ${now} FROM user WHERE email = ${sqlString(email)};`;
+}
+
+async function grantExternalAi(run, email) {
+  const { EXTERNAL_AI_CONSENT_SCOPE, EXTERNAL_AI_CONSENT_VERSION } = await loadContracts();
+  executeD1(run, externalAiConsentStatement({ email, scope: EXTERNAL_AI_CONSENT_SCOPE, version: EXTERNAL_AI_CONSENT_VERSION, now: Date.now() }));
 }
 
 function countAccounts(run, statements) {
@@ -531,6 +543,7 @@ async function createAccount(run, options) {
     throw new Error(`登録APIが ${response.status} を返したが ${email} が作られていない。登録APIは回数制限の超過や入力の拒否でも 202 を返す。API のログを見る。`);
   }
   const garden = typeof options.garden === "string" ? addGarden(run, email, { garden: options.garden, role: options.role ?? "owner" }) : null;
+  if (options.externalAi !== false && options["external-ai"] !== "false") await grantExternalAi(run, email);
   return { email, password, name, verified, garden };
 }
 
@@ -683,7 +696,7 @@ async function runScenario(name, options) {
     await page.getByRole("button", { name: "この端末からログアウト", exact: true }).click();
     await page.getByRole("button", { name: "ログイン", exact: true }).waitFor();
   };
-  const registerVerified = async ({ name, email, password }) => {
+  const registerVerified = async ({ name, email, password, externalAi = true }) => {
     await page.goto("/register");
     await page.getByLabel("お名前", { exact: true }).fill(name);
     await page.getByLabel("メールアドレス", { exact: true }).fill(email);
@@ -697,6 +710,7 @@ async function runScenario(name, options) {
     const status = await login({ email, password });
     if (status !== 200) throw new Error(`登録した利用者のログインが ${status} を返した`);
     await signedInHome();
+    if (externalAi) await grantExternalAi(run, email);
   };
   const note = (heading, lines) => { result.notes.push({ heading, lines: [...lines] }); };
   const account = (selector) => {

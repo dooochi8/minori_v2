@@ -153,6 +153,7 @@
         "apps/client/app/account-deletion/components.tsx",
         "apps/client/app/app-shell.tsx",
         "apps/client/app/consent/components.tsx",
+        "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/two-factor/components.tsx"
@@ -417,6 +418,7 @@
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
         "apps/client/app/consent/components.tsx",
+        "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/copy-label.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/nav-icon.tsx",
@@ -499,6 +501,7 @@
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
         "apps/client/app/consent/components.tsx",
+        "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/copy-label.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/nav-icon.tsx",
@@ -563,6 +566,7 @@
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
         "apps/client/app/consent/components.tsx",
+        "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/image-generation/availability-notice.tsx",
         "apps/client/app/image-generation/components.tsx",
@@ -621,6 +625,7 @@
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
         "apps/client/app/consent/components.tsx",
+        "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/image-generation/availability-notice.tsx",
         "apps/client/app/image-generation/components.tsx",
@@ -678,6 +683,7 @@
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
         "apps/client/app/consent/components.tsx",
+        "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/copy-label.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/nav-icon.tsx",
@@ -744,6 +750,7 @@
         "apps/client/app/compose-heading.tsx",
         "apps/client/app/compose-leave-guard.tsx",
         "apps/client/app/consent/components.tsx",
+        "apps/client/app/consent/external-ai.tsx",
         "apps/client/app/copy-label.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/nav-icon.tsx",
@@ -1434,6 +1441,30 @@
         "links": [
           "/"
         ]
+      }
+    },
+    {
+      "module": "apps/client/app/consent/external-ai.tsx",
+      "usedBy": [
+        "geki",
+        "illust",
+        "mail",
+        "nurie",
+        "seisaku",
+        "settings",
+        "youroku"
+      ],
+      "ui": {
+        "headings": [
+          "外部のAI事業者へ送る許可"
+        ],
+        "buttons": [
+          "やめる",
+          "許可を取り消す"
+        ],
+        "labels": [],
+        "ariaLabels": [],
+        "links": []
       }
     },
     {

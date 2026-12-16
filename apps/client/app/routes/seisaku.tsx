@@ -3,6 +3,7 @@ import "../shared-form/styles.css";
 
 import { AppFrame, SessionEntry } from "../app-shell";
 import { ComposeHeading } from "../compose-heading";
+import { ExternalAiConsentGate } from "../consent/external-ai";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
 import { GardenSelector } from "../garden-selector";
@@ -74,14 +75,16 @@ export default function Seisaku() {
         />
 
         {gardenState.kind === "ready" ? (
-          <SeisakuComposeForm
-            key={scopeKey}
-            gardenState={gardenState}
-            userId={user.id}
-            onUnauthorized={session.refresh}
-            onSelectGarden={chooseGarden}
-            onRefreshGardens={gardens.refresh}
-          />
+          <ExternalAiConsentGate userId={user.id} onUnauthorized={session.refresh}>
+            <SeisakuComposeForm
+              key={scopeKey}
+              gardenState={gardenState}
+              userId={user.id}
+              onUnauthorized={session.refresh}
+              onSelectGarden={chooseGarden}
+              onRefreshGardens={gardens.refresh}
+            />
+          </ExternalAiConsentGate>
         ) : (
           <>
             <GardenSelector state={gardenState} onSelect={chooseGarden} onRetry={gardens.refresh} />

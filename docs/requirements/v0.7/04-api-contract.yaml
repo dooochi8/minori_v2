@@ -399,7 +399,7 @@ paths:
     post:
       operationId: createFormRun
       summary: フォーム実行を永続受理
-      description: Feature別の入力Schemaで追加検証し、永続受付・予約後だけ202。フォーム以外のunlimitedはこの経路では実行しない。
+      description: Feature別の入力Schemaで追加検証し、永続受付・予約後だけ202。フォーム以外のunlimitedはこの経路では実行しない。本人に外部AI送信の有効な許可（createConsentのpurpose external_ai、resource_scope ai_providers、現在の送り先の版）が無ければ、園の認可の後・受付の保存前に403 EXTERNAL_AI_CONSENT_REQUIRED（CR-023）。
       responses:
         '202':
           description: 成功
@@ -615,7 +615,7 @@ paths:
     post:
       operationId: regenerateRun
       summary: 新Runとして再生成
-      description: 元Runを上書きせずparent_run_idを設定。内部FallbackはこのAPIを呼ばない。
+      description: 元Runを上書きせずparent_run_idを設定。内部FallbackはこのAPIを呼ばない。外部AI送信の許可が無ければcreateFormRunと同じく403 EXTERNAL_AI_CONSENT_REQUIRED（CR-023）。
       responses:
         '202':
           description: 成功
@@ -1622,7 +1622,7 @@ paths:
     post:
       operationId: createConsent
       summary: 同意を記録する
-      description: 同意者と時刻はサーバーが記録する。purposeは06の記録対象（規約・プライバシー、児童写真、録音、品質改善、サポート一時閲覧）に限る。consent_recordsへ保存する。品質改善（quality_improvement）はresource_scopeに本人のAI結果のRun IDを入れる。本人の結果で現在所属している園のものでなければ404、本文を提供できる結果（完了した文章の結果で、保持期限内）でなければ409 FEEDBACK_SNAPSHOT_UNAVAILABLE（CR-021）。
+      description: 同意者と時刻はサーバーが記録する。purposeは06の記録対象（規約・プライバシー、児童写真、録音、品質改善、サポート一時閲覧、外部AI送信）に限る。consent_recordsへ保存する。品質改善（quality_improvement）はresource_scopeに本人のAI結果のRun IDを入れる。外部AI送信（external_ai）はresource_scopeをai_providers、consent_versionを説明の改訂日と送り先の組（例 2026-12-16.google+anthropic）にし、送り先が変わると版が変わって許可を取り直す。規約・プライバシー以外の同意は、規約・プライバシーへの現在の同意が無ければ403 CONSENT_REQUIRED（CR-023）。本人の結果で現在所属している園のものでなければ404、本文を提供できる結果（完了した文章の結果で、保持期限内）でなければ409 FEEDBACK_SNAPSHOT_UNAVAILABLE（CR-021）。
       responses:
         '201':
           description: 成功
@@ -1660,6 +1660,7 @@ paths:
                   - recording
                   - quality_improvement
                   - support_view
+                  - external_ai
                 resource_scope:
                   type: string
                 consent_version:
@@ -2941,6 +2942,7 @@ components:
           - recording
           - quality_improvement
           - support_view
+          - external_ai
         actor_user_id:
           type: string
         resource_scope:

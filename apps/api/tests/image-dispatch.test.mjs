@@ -89,6 +89,7 @@ async function createFixture(t, options = {}) {
         "INSERT INTO consent_records (id, user_id, purpose, resource_scope, consent_version, recorded_at_ms) VALUES ('consent-a-terms', 'user-a', 'terms_privacy', 'terms', ?, ?), ('consent-a-privacy', 'user-a', 'terms_privacy', 'privacy', ?, ?)",
       )
       .bind(CURRENT_CONSENT_VERSIONS.terms, NOW, CURRENT_CONSENT_VERSIONS.privacy, NOW),
+    externalAiConsentStatement(database, "user-a", NOW),
     database
       .prepare(
         "INSERT INTO organization (id, name, slug, created_at) VALUES ('garden-a', 'ひかり園', 'hikari', ?)",
@@ -402,6 +403,7 @@ import { createServer } from "node:http";
 
 import { createFileMaintenanceService } from "../dist/domain/files/maintenance.js";
 import { CORE6_MANIFEST, parseNurieInput, parseIllustInput } from "@minori/contracts";
+import { externalAiConsentStatement } from "./helpers/external-ai-consent.mjs";
 
 const cleanupNow = new Date(NOW + 86400_001).toISOString();
 function maintenance(f, overrides = {}) { return createFileMaintenanceService({ database: f.database, bucket: f.bucket, ...overrides }); }

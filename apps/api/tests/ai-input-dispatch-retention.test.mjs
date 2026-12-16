@@ -12,6 +12,7 @@ import {
   runLocalAiDispatchWorker,
 } from "../dist/domain/ai/index.js";
 import { createJstMonthlyPeriod } from "../dist/domain/usage/index.js";
+import { externalAiConsentStatement } from "./helpers/external-ai-consent.mjs";
 
 const NOW = "2026-09-28T00:10:00.000Z";
 const T1 = "2026-09-28T00:10:01.000Z";
@@ -91,6 +92,7 @@ async function createPrincipal(database, {
         "INSERT INTO membership_states (member_id, organization_id, user_id, status, version, created_at_ms, updated_at_ms) VALUES ('member-dispatch-retention', ?1, ?2, ?3, 1, 1, 1)",
       )
       .bind(ORGANIZATION_ID, USER_ID, membershipStatus),
+    externalAiConsentStatement(database, USER_ID, 1),
   ]);
   if (userStatus !== "active") {
     await database
