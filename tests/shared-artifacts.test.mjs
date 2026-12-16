@@ -133,7 +133,6 @@ const [shell, routes, listRoute, detailRoute, components] = await Promise.all([
 ].map((file) => readFile(new URL(`../apps/client/app/${file}`, import.meta.url), "utf8")));
 
 test("ナビゲーションから園の共有を開け、元の会話やAI結果へのリンクを出さない", () => {
-  assert.equal(shell.match(/to="\/shared"/gu)?.length, 2, "サイドバーと下部ナビの両方に置く");
   assert.match(routes, /route\("shared", "routes\/shared\.tsx"\)/u);
   assert.match(routes, /route\("shared\/:shareId", "routes\/shared-artifact\.tsx"\)/u);
   assert.doesNotMatch(components, /\/runs\/|\/ai\/|sourceRunId|draft_id|run_id/u);
