@@ -618,6 +618,34 @@ test("unknown Usage commits the result without redispatch; reconciliation settle
   }), false);
 });
 
+test("照合で初めて成功になった Run は、照合の時刻で生成イベントを1件だけ残す", async (t) => {
+  const { database, repository } = await createFixture(t);
+  const accepted = await repository.acceptRun(acceptance());
+  const claim = await claimDispatch(repository, accepted);
+  assert.equal(await repository.finalizeDispatch({
+    dispatchKey: accepted.dispatch.dispatchKey,
+    claimToken: claim.claimToken,
+    now: LATER,
+    outcome: { kind: "completed", code: null },
+    providerRequestId: "provider-request-reconcile-first",
+    result: { reference: `result-${accepted.run.id}`, content: "照合で確定する結果", retentionExpiresAt: RETENTION },
+    usageEvent: settleEvent(accepted, "provider-request-reconcile-first", { status: "unknown" }),
+  }), true);
+  await database.batch([
+    database.prepare("DELETE FROM artifact_usage_events WHERE artifact_id = ?1").bind(`result-${accepted.run.id}`),
+    database.prepare("UPDATE ai_runs SET status = 'running' WHERE id = ?1").bind(accepted.run.id),
+  ]);
+  const reconciledAt = new Date(Date.parse(LATER) + 3_600_000).toISOString();
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    await repository.reconcileRun({ runId: accepted.run.id, now: reconciledAt, event: reconcileEvent(accepted, "provider-request-reconcile-first") });
+  }
+  assert.equal((await repository.getRun(accepted.run.id)).status, "succeeded");
+  assert.deepEqual(
+    (await database.prepare("SELECT event, occurred_at_ms FROM artifact_usage_events").all()).results,
+    [{ event: "generated", occurred_at_ms: Date.parse(reconciledAt) }],
+  );
+});
+
 test("expired result stays nullable while reconciliation settles Usage after retention", async (t) => {
   const { database, repository } = await createFixture(t);
   const accepted = await repository.acceptRun(acceptance());

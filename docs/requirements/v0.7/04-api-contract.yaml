@@ -1925,7 +1925,7 @@ paths:
     post:
       operationId: recordUsageEvent
       summary: 成果物のコピーを本文なしで記録
-      description: 週次KPI（T-KPI-01、REQ-MEASURE-01）のため、本人の文章のAI結果をクリップボードへ書けたことを記録する。eventはcopyだけ。保存（createVersionつきの明示保存）と共有はそれぞれのAPIの中で記録し、このAPIでは送れない。本文・ファイル名・ほかの欄は受け付けず400。artifact_idは本人の、選択中の園の、保持期限内の文章の結果（result_reference）だけを受け付け、他人・他園・画像・期限切れ・存在しないものは区別せず404。同じ成果物のコピーは最初の1件だけを残し、再送も204。記録には利用者IDを残さない（CR-024）。
+      description: 週次KPI（T-KPI-01、REQ-MEASURE-01）のため、本人の文章のAI結果をクリップボードへ書けたことを記録する。eventはcopyだけ。保存（createVersionつきの明示保存）と共有はそれぞれのAPIの中で記録し、このAPIでは送れない。本文・ファイル名・ほかの欄は受け付けず400。artifact_idは本人の、選択中の園の、保持期限内の文章の結果（result_reference）だけを受け付け、他人・他園・画像・期限切れ・存在しないものは区別せず404。同じ成果物のコピーは最初の1件だけを残し、再送も204。確かめた後に所属や権限が変わったら409 AUTHORIZATION_CHANGED。記録には利用者IDを残さない（CR-024）。
       parameters:
       - $ref: '#/components/parameters/TextOrganizationScope'
       responses:
@@ -1939,6 +1939,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '503':
           $ref: '#/components/responses/Unavailable'
       requestBody:

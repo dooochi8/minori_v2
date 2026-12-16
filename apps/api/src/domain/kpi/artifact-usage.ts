@@ -7,8 +7,10 @@ export type ArtifactReuseEvent = (typeof ARTIFACT_REUSE_EVENTS)[number];
 
 export const ARTIFACT_REUSE_EVENTS_SQL = ARTIFACT_REUSE_EVENTS.map((event) => `'${event}'`).join(", ");
 
-export function isArtifactCopyEvent(value: unknown): value is "copy" {
-  return value === ARTIFACT_REUSE_EVENTS[0];
+const ARTIFACT_COPY_EVENT = "copy" satisfies ArtifactReuseEvent;
+
+export function isArtifactCopyEvent(value: unknown): value is typeof ARTIFACT_COPY_EVENT {
+  return value === ARTIFACT_COPY_EVENT;
 }
 
 export interface OwnedArtifact {
@@ -28,12 +30,12 @@ export function ownedLiveTextArtifactStatement(database: D1Database, artifact: O
     .bind(artifact.artifactId, artifact.organizationId, artifact.userId, now);
 }
 
-export function artifactReuseStatement(database: D1Database, artifact: OwnedArtifact, event: ArtifactReuseEvent, nowEpochMs: number): D1PreparedStatement {
+export function artifactReuseStatement(database: D1Database, artifact: OwnedArtifact, event: ArtifactReuseEvent, nowEpochMs: number, now: string): D1PreparedStatement {
   return database.prepare(
     `INSERT INTO artifact_usage_events (organization_id, artifact_id, event, feature_id, occurred_at_ms)
      SELECT result.organization_id, result.result_reference, ?5, run.feature_id, ?6 ${OWNED_LIVE_TEXT_RESULT}
      ON CONFLICT DO NOTHING`,
-  ).bind(artifact.artifactId, artifact.organizationId, artifact.userId, new Date(nowEpochMs).toISOString(), event, nowEpochMs);
+  ).bind(artifact.artifactId, artifact.organizationId, artifact.userId, now, event, nowEpochMs);
 }
 
 export function artifactGeneratedStatement(database: D1Database, runId: string, now: string): D1PreparedStatement {

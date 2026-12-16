@@ -12,7 +12,7 @@ import {
 
 import { readAiAuthorizationSnapshot, type AiAuthorizationSnapshot } from "../ai/authorization.js";
 import { authorizationGuardStatement } from "../ai/persistence-private.js";
-import { artifactReuseStatement, ownedLiveTextArtifactStatement, type ArtifactReuseEvent } from "../kpi/artifact-usage.js";
+import { artifactReuseStatement, ownedLiveTextArtifactStatement, type ArtifactReuseEvent, type OwnedArtifact } from "../kpi/artifact-usage.js";
 import { settledRun, textFeatureRun } from "../ai/readable-run.js";
 import { advanceDueConversationRetentionThenRead } from "../retention/conversation-retention.js";
 import { liveConversationRow, retentionDaysStillEffective } from "../retention/visibility.js";
@@ -223,13 +223,16 @@ export class TextDocumentsRepository {
       LIMIT 2`).bind(artifactId, userId, this.selectedOrganizationId, this.now, this.nowEpochMs);
   }
 
+  private ownedArtifact(artifactId: string): OwnedArtifact {
+    return { artifactId, organizationId: this.selectedOrganizationId, userId: this.principal.userId };
+  }
+
   private reuse(artifactId: string, event: ArtifactReuseEvent): D1PreparedStatement {
-    return artifactReuseStatement(this.database, { artifactId, organizationId: this.selectedOrganizationId, userId: this.principal.userId }, event, this.nowEpochMs);
+    return artifactReuseStatement(this.database, this.ownedArtifact(artifactId), event, this.nowEpochMs, this.now);
   }
 
   async recordCopy(artifactId: string): Promise<void> {
-    const artifact = { artifactId, organizationId: this.selectedOrganizationId, userId: this.principal.userId };
-    if (await ownedLiveTextArtifactStatement(this.database, artifact, this.now).first() === null) fail(404, "CONTENT_NOT_FOUND");
+    if (await ownedLiveTextArtifactStatement(this.database, this.ownedArtifact(artifactId), this.now).first() === null) fail(404, "CONTENT_NOT_FOUND");
     const auth = await this.authorization(this.selectedOrganizationId);
     await this.protectedBatch(auth, [this.reuse(artifactId, "copy")]);
   }

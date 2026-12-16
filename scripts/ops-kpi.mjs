@@ -25,6 +25,7 @@ const serviceModule = (directory, name) => ({
 const services = {
   weeklyKpi: serviceModule("kpi", "weekly-kpi"),
   artifactUsage: serviceModule("kpi", "artifact-usage"),
+  readableRun: serviceModule("ai", "readable-run"),
   testOrganizations: serviceModule("ops", "test-organizations"),
 };
 
@@ -83,7 +84,7 @@ export function weeklyReport(kpi) {
     reuse_rate: kpi.reuseRate,
     reuse_window_closed: kpi.reuseWindowClosed,
     measured_since: kpi.measuredSinceMs === null ? null : new Date(kpi.measuredSinceMs).toISOString(),
-    complete_week: kpi.measuredSinceMs !== null && kpi.measuredSinceMs <= kpi.week.startsAtMs,
+    complete_week: kpi.completeWeek,
     by_feature: kpi.byFeature.map((row) => ({ feature_id: row.featureId, generated: row.generated, reused: row.reused })),
   };
 }

@@ -61,13 +61,17 @@ test("週の指定：省けば直前に終わった JST の週、月曜以外は
   assert.throws(() => resolveWeek(weeklyKpi, "2026-12-15", NOW), UsageError);
 });
 
-test("報告は記録を始めた時刻を出し、その週の初めより前から記録していれば完全な週とする", () => {
+test("報告は記録を始めた時刻と完全な週かどうかを snake_case で出す", () => {
   const week = weeklyKpi.jstWeekStartingOn("2026-12-14");
   const base = { week, activeOrganizations: 1, artifactsGenerated: 0, artifactsReused: 0, reuseRate: null, reuseWindowClosed: false, byFeature: [] };
-  assert.equal(weeklyReport({ ...base, measuredSinceMs: null }).complete_week, false);
-  assert.equal(weeklyReport({ ...base, measuredSinceMs: week.startsAtMs }).complete_week, true);
-  assert.equal(weeklyReport({ ...base, measuredSinceMs: week.startsAtMs + 1 }).complete_week, false);
-  assert.equal(weeklyReport({ ...base, measuredSinceMs: week.startsAtMs }).measured_since, "2026-12-13T15:00:00.000Z");
+  assert.deepEqual(
+    pick(weeklyReport({ ...base, measuredSinceMs: week.startsAtMs, completeWeek: true }), ["measured_since", "complete_week"]),
+    { measured_since: "2026-12-13T15:00:00.000Z", complete_week: true },
+  );
+  assert.deepEqual(
+    pick(weeklyReport({ ...base, measuredSinceMs: null, completeWeek: false }), ["measured_since", "complete_week"]),
+    { measured_since: null, complete_week: false },
+  );
 });
 
 test("拒否の理由はすべて日本語の説明と終了コード1になる", () => {

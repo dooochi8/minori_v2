@@ -67,7 +67,7 @@ async function fixture(t) {
   return { database, call, events, setActor: (id) => { actor = id; }, setNow: (value) => { now = value; } };
 }
 
-const reuse = (database, artifact, event, at) => artifactReuseStatement(database, artifact, event, at).run();
+const reuse = (database, artifact, event, at) => artifactReuseStatement(database, artifact, event, at, new Date(at).toISOString()).run();
 const eventsOf = async (f, artifactId) => (await f.events()).filter((row) => row.artifact_id === artifactId);
 
 test("JST の週は月曜 0 時（UTC の日曜 15 時）で切り替わり、月曜以外の日付は週の始まりにしない", () => {
@@ -186,10 +186,12 @@ test("週次利用園数は JST の週内に成功した園を重複なく数え
       { featureId: "seisaku", generated: 1, reused: 0 },
     ],
     measuredSinceMs: MONDAY_JST - 1,
+    completeWeek: true,
   }, "画像は利用園数に入るが再利用率には入らず、生成からちょうど7日の操作は数え、7日と1ミリ秒後は数えない");
 
   const empty = await readWeeklyKpi(f.database, jstWeekStartingOn("2026-11-30"), NOW);
-  assert.deepEqual([empty.activeOrganizations, empty.reuseRate], [0, null], "成果物が0件の週は割合を出さない");
+  assert.deepEqual([empty.activeOrganizations, empty.reuseRate, empty.byFeature], [0, null, []], "成果物が0件の週は割合を出さない");
+  assert.equal(empty.completeWeek, false, "記録を始める前の週は完全な週にしない");
 });
 
 test("再利用率は週末から7日たった時点で確定する", async (t) => {
@@ -219,6 +221,8 @@ test("テスト用の園は監査つきの印で分母からも分子からも�
   assert.deepEqual(await setTestOrganization(f.database, { organizationId: "garden-test", isTest: true, nowEpochMs: NOW + 1 }),
     { ok: true, organizationId: "garden-test", isTest: true, changed: false }, "同じ値への再実行は書き込まない");
   assert.deepEqual(await counts(), [1, 1, 1]);
+  await seedSucceededRun(f.database, { runId: "run-synthetic-early", organizationId: "garden-test", userId: "author", generatedAtMs: MONDAY_JST - 30 * DAY_MS });
+  assert.equal((await readWeeklyKpi(f.database, week, NOW)).measuredSinceMs, MONDAY_JST + DAY_MS, "テスト園の生成は記録の開始時刻にも入れない");
 
   assert.deepEqual(await setTestOrganization(f.database, { organizationId: "garden-test", isTest: false, nowEpochMs: NOW + 2 }),
     { ok: true, organizationId: "garden-test", isTest: false, changed: true });
