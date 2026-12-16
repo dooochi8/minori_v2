@@ -1,4 +1,4 @@
-import { TEXT_CONTENT_MAX_BYTES, type TextRunFeatureId } from "@minori/contracts";
+import { TEXT_CONTENT_MAX_BYTES, type TextFeatureId } from "@minori/contracts";
 import { executeGeki } from "./geki-run.js";
 import { executeMailReply } from "./mail-run.js";
 import { executeSeisaku } from "./seisaku-run.js";
@@ -13,9 +13,9 @@ type TextRunResult =
   | { readonly kind: "failed"; readonly code: FailedOutcomeCode }
   | { readonly kind: "acceptance_unknown"; readonly code: ProviderAcceptanceUnknownCode };
 type TextRunExecutor = (input: { readonly runId: string; readonly body: unknown; readonly provider: ProviderAdapter }) => Promise<TextRunResult>;
-const TEXT_RUN_EXECUTORS: Readonly<Record<TextRunFeatureId, TextRunExecutor>> = { mail: executeMailReply, seisaku: executeSeisaku, youroku: executeYouroku, geki: executeGeki };
+const TEXT_RUN_EXECUTORS: Readonly<Record<TextFeatureId, TextRunExecutor>> = { mail: executeMailReply, seisaku: executeSeisaku, youroku: executeYouroku, geki: executeGeki };
 export async function executeTextFeature(options: {
-  readonly featureId: TextRunFeatureId; readonly runId: string; readonly body: unknown;
+  readonly featureId: TextFeatureId; readonly runId: string; readonly body: unknown;
   readonly provider: ProviderAdapter; readonly attemptNumber: 1 | 2; readonly signal?: AbortSignal;
 }): Promise<ProviderResult> {
   let observed: ProviderResult | undefined;

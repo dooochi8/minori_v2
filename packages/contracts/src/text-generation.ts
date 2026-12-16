@@ -1,21 +1,26 @@
+import { parseGekiOutput, type GekiDraft } from "./geki.js";
 import type { MailReplyDraft } from "./mail-reply.js";
 import type { SeisakuDraft } from "./seisaku.js";
+import { parseTextDraftJson } from "./text-json.js";
 import type { YourokuDraft } from "./youroku.js";
 
-export const TEXT_FEATURE_IDS = ["mail", "seisaku", "youroku"] as const;
+export { TEXT_CONTENT_MAX_BYTES, parseTextDraftJson } from "./text-json.js";
+
+export const TEXT_FIELD_FEATURE_IDS = ["mail", "seisaku", "youroku"] as const;
+export type TextFieldFeatureId = (typeof TEXT_FIELD_FEATURE_IDS)[number];
+export const TEXT_FEATURE_IDS = [...TEXT_FIELD_FEATURE_IDS, "geki"] as const;
 export type TextFeatureId = (typeof TEXT_FEATURE_IDS)[number];
-export interface TextDraftByFeature { mail: MailReplyDraft; seisaku: SeisakuDraft; youroku: YourokuDraft }
+export interface TextDraftByFeature { mail: MailReplyDraft; seisaku: SeisakuDraft; youroku: YourokuDraft; geki: GekiDraft }
 export type TextDraft = TextDraftByFeature[TextFeatureId];
-export const TEXT_CONTENT_MAX_BYTES = 256 * 1024;
 export const TEXT_HTTP_MAX_BYTES = 512 * 1024;
 export const TEXT_FIELDS = {
   mail: ["subject", "body"],
   seisaku: ["title", "materials", "preparation", "steps", "duration", "aim", "safety_notes", "how_to_play", "arrangement"],
   youroku: ["draft", "cautions", "revision_candidates"],
 } as const;
-type FieldLabels<F extends TextFeatureId> = { readonly [Field in (typeof TEXT_FIELDS)[F][number]]: string };
+type FieldLabels<F extends TextFieldFeatureId> = { readonly [Field in (typeof TEXT_FIELDS)[F][number]]: string };
 
-export const TEXT_FIELD_LABELS: { readonly [F in TextFeatureId]: FieldLabels<F> } = {
+export const TEXT_FIELD_LABELS: { readonly [F in TextFieldFeatureId]: FieldLabels<F> } = {
   mail: { subject: "件名", body: "本文" },
   seisaku: {
     title: "タイトル",
@@ -31,7 +36,7 @@ export const TEXT_FIELD_LABELS: { readonly [F in TextFeatureId]: FieldLabels<F> 
   youroku: { draft: "文案", cautions: "注意点", revision_candidates: "修正候補" },
 };
 
-export const TEXT_SINGLE_LINE_INPUT_FIELDS: { readonly [F in TextFeatureId]: readonly (typeof TEXT_FIELDS)[F][number][] } = {
+export const TEXT_SINGLE_LINE_INPUT_FIELDS: { readonly [F in TextFieldFeatureId]: readonly (typeof TEXT_FIELDS)[F][number][] } = {
   mail: ["subject"],
   seisaku: ["title", "duration"],
   youroku: [],
@@ -41,13 +46,13 @@ export function isTextFeatureId(value: unknown): value is TextFeatureId {
   return typeof value === "string" && TEXT_FEATURE_IDS.some((id) => id === value);
 }
 
+export function isTextFieldFeatureId(value: unknown): value is TextFieldFeatureId {
+  return typeof value === "string" && TEXT_FIELD_FEATURE_IDS.some((id) => id === value);
+}
+
 export type TextDraftFields = Readonly<Record<string, string>>;
 const TEXT_DRAFT_FIELD_MAX_CHARACTERS = 4096;
-export function parseTextDraftJson(text: string): unknown {
-  if (new TextEncoder().encode(text).byteLength > TEXT_CONTENT_MAX_BYTES) return null;
-  try { return JSON.parse(text); } catch { return null; }
-}
-function textDraftFieldsOf(featureId: TextFeatureId, value: unknown): TextDraftFields | null {
+function textDraftFieldsOf(featureId: TextFieldFeatureId, value: unknown): TextDraftFields | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   const fields = TEXT_FIELDS[featureId];
   if (Object.keys(value).length !== fields.length) return null;
@@ -59,14 +64,29 @@ function textDraftFieldsOf(featureId: TextFeatureId, value: unknown): TextDraftF
   }
   return parsed;
 }
-function isTextDraft<F extends TextFeatureId>(featureId: F, value: unknown): value is TextDraftByFeature[F] {
+function isTextFieldDraft<F extends TextFieldFeatureId>(featureId: F, value: unknown): value is TextDraftByFeature[F] {
   return textDraftFieldsOf(featureId, value) !== null;
 }
-export function decodeTextDraft<F extends TextFeatureId>(featureId: F, text: string): TextDraftByFeature[F] | null {
+function decodeTextFieldDraft<F extends TextFieldFeatureId>(featureId: F, text: string): TextDraftByFeature[F] | null {
   const value = parseTextDraftJson(text);
-  return isTextDraft(featureId, value) ? value : null;
+  return isTextFieldDraft(featureId, value) ? value : null;
 }
-export function decodeTextDraftFields(featureId: TextFeatureId, text: string): TextDraftFields | null {
+function decodeGekiDraft(text: string): GekiDraft | null {
+  const output = parseGekiOutput(text);
+  return output.kind === "draft" ? output.draft : null;
+}
+type TextDraftDecoders = { readonly [F in TextFeatureId]: (text: string) => TextDraftByFeature[F] | null };
+const TEXT_DRAFT_DECODERS: TextDraftDecoders = {
+  mail: (text) => decodeTextFieldDraft("mail", text),
+  seisaku: (text) => decodeTextFieldDraft("seisaku", text),
+  youroku: (text) => decodeTextFieldDraft("youroku", text),
+  geki: decodeGekiDraft,
+};
+export function decodeTextDraft<F extends TextFeatureId>(featureId: F, text: string): TextDraftByFeature[F] | null {
+  const decode: (text: string) => TextDraftByFeature[F] | null = TEXT_DRAFT_DECODERS[featureId];
+  return decode(text);
+}
+export function decodeTextDraftFields(featureId: TextFieldFeatureId, text: string): TextDraftFields | null {
   return textDraftFieldsOf(featureId, parseTextDraftJson(text));
 }
 export function encodeTextDraft<F extends TextFeatureId>(featureId: F, draft: TextDraftByFeature[F]): string {

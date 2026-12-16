@@ -1,4 +1,4 @@
-import { isTextRunFeatureId, runInputView, type RunInputView, type TextRunFeatureId } from "@minori/contracts";
+import { isTextFeatureId, runInputView, type RunInputView, type TextFeatureId } from "@minori/contracts";
 import { Link } from "react-router";
 import type { ReactNode } from "react";
 
@@ -247,14 +247,14 @@ interface RunFollowUp {
   readonly to: (runId: string, organizationId: string) => string;
 }
 
-function composeRunPath(featureId: TextRunFeatureId): RunFollowUp["to"] {
+function composeRunPath(featureId: TextFeatureId): RunFollowUp["to"] {
   return (runId, organizationId) => aiComposeRunPath(featureId, runId, organizationId);
 }
 
 const DRAFT_AND_SHARE_LABEL = "下書きの編集・共有へ進む";
 const EDIT_RESULT_LABEL = "この結果を編集する";
 
-const RUN_FOLLOW_UPS: Readonly<Record<TextRunFeatureId, RunFollowUp>> = {
+const RUN_FOLLOW_UPS: Readonly<Record<TextFeatureId, RunFollowUp>> = {
   mail: { label: EDIT_RESULT_LABEL, to: aiMailSourcePath },
   seisaku: { label: DRAFT_AND_SHARE_LABEL, to: composeRunPath("seisaku") },
   youroku: { label: DRAFT_AND_SHARE_LABEL, to: composeRunPath("youroku") },
@@ -269,7 +269,7 @@ const RUN_INPUT_NOTICES: Readonly<Record<Exclude<RunInputView["kind"], "sections
 
 function runFollowUp(run: AiRunRecord): RunFollowUp | null {
   if (run.status !== "succeeded" || run.settlementStatus !== "settled" || run.result === null) return null;
-  return isTextRunFeatureId(run.featureId) ? RUN_FOLLOW_UPS[run.featureId] : null;
+  return isTextFeatureId(run.featureId) ? RUN_FOLLOW_UPS[run.featureId] : null;
 }
 
 function RunInput({ featureId, input }: { readonly featureId: string; readonly input: AiRunDetail["input"] }) {

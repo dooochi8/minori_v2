@@ -51,7 +51,7 @@ test('離脱時の保存失敗はcatchで印を付け、開くときに一度だ
   assert.match(source.slice(effectStart, loadCall), /takeLeaveSaveFailed\(client\.scope, artifactId\)/);
   const notice = '前回、画面を離れる直前の編集を保存できなかった可能性があります。内容を確認してください。';
   const noticeAt = source.indexOf(`role="status">${notice}`);
-  assert.equal(noticeAt > 0 && noticeAt < source.indexOf('<textarea'), true);
+  assert.equal(noticeAt > 0 && noticeAt < source.indexOf('<TextFieldsBody featureId'), true);
   assert.equal(source.indexOf(notice, noticeAt + notice.length), -1);
 });
 

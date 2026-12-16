@@ -95,7 +95,6 @@ test("T-APP-02: 準備中の機能のURLは404ではなく準備中と表示す�
     assert.deepEqual(unmatchedPage(pathname), { kind: "coming_soon", featureName: "minori AI" });
     assert.deepEqual(notFoundMeta({ location: { pathname } }), [{ title: "minori AIは準備中です | minori" }]);
   }
-  assert.deepEqual(unmatchedPage("/ai/geki"), { kind: "coming_soon", featureName: "劇脚本メーカー" });
   const html = renderToStaticMarkup(createElement(UnmatchedScreen, { page: unmatchedPage("/ai/unlimited") }));
   assert.equal(headingText(html, "fallback-title"), "minori AIは準備中です");
   assert.match(html, /href="\/">ホームへ戻る/u);
@@ -112,7 +111,7 @@ test("タブのタイトルは画面の見出しと同じ文言にする", () =>
 });
 
 test("入力画面のある機能のURLは準備中扱いにしない", () => {
-  for (const pathname of ["/ai/mail", "/ai/seisaku", "/ai/nurie", "/ai/illust", "/ai/youroku"]) {
+  for (const pathname of ["/ai/mail", "/ai/seisaku", "/ai/nurie", "/ai/illust", "/ai/youroku", "/ai/geki"]) {
     assert.deepEqual(unmatchedPage(pathname), { kind: "not_found" });
   }
 });

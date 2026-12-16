@@ -342,7 +342,7 @@ test("AI Appの入口はカタログのhrefだけで、未接続の機能はhref
       ["illust", "/ai/illust"],
       ["unlimited", null],
       ["youroku", "/ai/youroku"],
-      ["geki", null],
+      ["geki", "/ai/geki"],
     ],
   );
 });

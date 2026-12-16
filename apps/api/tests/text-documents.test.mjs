@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import test from 'node:test';
 import { Miniflare } from 'miniflare';
-import { TEXT_FIELDS } from '@minori/contracts';
+import { GEKI_FIXTURES, TEXT_FIELDS } from '@minori/contracts';
 import { readBoundedBody } from '../dist/transport/request-body.js';
 import { createTextDocumentsRouter } from '../dist/transport/content/router.js';
 
@@ -331,4 +331,27 @@ test('D1: getArtifact は実行未完了・保持期限切れ・画像ファイ�
   for(const id of ['image-ready','text-broken'])assert.equal((await call(`/artifacts/${id}`)).status,404,`退園後は ${id} を読めず、本文の状態も知らせない`);
   await db.prepare("UPDATE session SET expires_at=? WHERE id='session-author'").bind(NOW).run();
   assert.equal((await call('/artifacts/image-ready')).status,401);
+});
+
+test('D1: 劇脚本は台本の構造で下書き・版・共有を通し、構造の違う本文は400にする', async (t) => {
+  const f=await fixture(t);const {db,call}=f;
+  const [first,second]=GEKI_FIXTURES;
+  const iso=new Date(NOW).toISOString();
+  await db.prepare("INSERT INTO ai_runs (id,organization_id,user_id,feature_id,operation,idempotency_key,payload_fingerprint,status,settlement_status,result_reference,created_at,updated_at) VALUES ('run-geki','garden-a','author','geki','run','run-geki-key','fingerprint-geki','succeeded','settled','result-geki',?,?)").bind(iso,iso).run();
+  await db.prepare("INSERT INTO ai_run_results (run_id,organization_id,user_id,result_reference,content,retention_expires_at,created_at) VALUES ('run-geki','garden-a','author','result-geki',?,?,?)").bind(JSON.stringify(first.draft),new Date(NOW+86400000).toISOString(),iso).run();
+  assert.equal((await call('/artifacts/result-geki/drafts',{method:'POST',key:'geki-seed-key-00001',body:{initial_text:text(1)}})).status,400,'メールの形の本文では作らない');
+  const created=await call('/artifacts/result-geki/drafts',{method:'POST',key:'geki-draft-key-00001'});
+  assert.equal(created.status,201);assert.equal(created.body.feature_id,'geki');assert.deepEqual(JSON.parse(created.body.text),first.draft);
+  const path=`/drafts/${created.body.id}`;
+  for (const [n,bad] of [[1,text(2)],[2,JSON.stringify({...second.draft,title:' '})],[3,JSON.stringify({...second.draft,cast:[{...second.draft.cast[0],count:0}]})]]) {
+    assert.equal((await call(path,{method:'PUT',key:`geki-bad-save-${String(n).padStart(4,'0')}`,body:{expected_revision:1,text:bad}})).status,400,bad);
+  }
+  const saved=await call(path,{method:'PUT',key:'geki-save-key-000001',body:{expected_revision:1,text:JSON.stringify(second.draft),create_version:true}});
+  assert.equal(saved.status,200);assert.equal(saved.body.revision,2);
+  assert.deepEqual((await call(`${path}/versions`)).body.items.map(item=>[item.version,JSON.parse(item.text).title]),[[1,second.draft.title]]);
+  const shared=await call('/artifacts/result-geki/shares',{method:'POST',key:'geki-share-key-00001',body:{visibility:'organization',draft_revision:2,draft_id:created.body.id}});
+  assert.equal(shared.status,201);assert.equal(shared.body.feature_id,'geki');assert.deepEqual(JSON.parse(shared.body.content),second.draft);
+  f.setActor('viewer');
+  const viewed=await call(`/shared-artifacts/${shared.body.id}`);
+  assert.equal(viewed.status,200);assert.deepEqual(JSON.parse(viewed.body.content),second.draft);
 });

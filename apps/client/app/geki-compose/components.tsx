@@ -1,41 +1,20 @@
 import { useCallback, useMemo, useRef, useState } from "react";
-import { AI_FEATURE_SUSPENDED_MESSAGE, GEKI_GRADES, GEKI_SCRIPT_LENGTHS, GEKI_SECTION_LABELS, gekiInputToWire, gekiScriptText, gekiSectionText } from "@minori/contracts";
+import { AI_FEATURE_SUSPENDED_MESSAGE, GEKI_GRADES, GEKI_SCRIPT_LENGTHS, gekiInputToWire, gekiScriptText } from "@minori/contracts";
 
 import { ComposeLeaveDialog } from "../compose-leave-guard";
 import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
 import { useIsMounted } from "../platform/use-is-mounted.js";
 import { useLatest } from "../platform/use-latest.js";
-import { useUnmount } from "../platform/use-unmount.js";
-import { textRunAccessDenied, textSuspensionMessage, useGekiGeneration, type TextRunReceipt, type TextSubmissionResult } from "../text-generation/hooks";
+import { PersistentTextEditor, useTextEditorTarget, type TextEditorState } from "../shared-form/persistent-editor";
+import { textRunAccessDenied, textSuspensionMessage, useTextGeneration, type TextRunReceipt, type TextSubmissionResult } from "../text-generation/hooks";
 import { textRunAcceptedPush, type TextRunLocation } from "../text-generation/navigation";
-import { gekiEditorFor, gekiHasUnsavedWork, gekiRunView } from "./model";
+import { GekiChildrenCountContext, GekiDraftBody } from "./draft-body";
+import { gekiHasUnsavedWork, gekiRunView } from "./model";
 import { gekiLeaveDialogCopy, useGekiNavigationGuard } from "./navigation-guard";
 import { checkGekiInput, createGekiCheckState, createGekiInputDraft, reduceGekiCheck, type GekiCheckAction, type GekiCheckState, type GekiInputDraft } from "./phases";
 import { GekiRecoveryDialog } from "./recovery-dialog";
-import { editGeki, gekiScriptFromDraft, gekiScriptNotices, type GekiEdit, type GekiEditor } from "./script";
-import { GekiScriptEditor, type GekiCopyTarget } from "./script-editor";
-
-type CopyOutcome = "success" | "empty" | "unsupported" | "failed";
-
-function copyMessage(target: GekiCopyTarget, outcome: CopyOutcome): string {
-  const label = target === "all" ? "台本全体" : GEKI_SECTION_LABELS[target];
-  if (outcome === "success") return `${label}をコピーしました。`;
-  if (outcome === "empty") return `${label}にコピーする内容がありません。`;
-  if (outcome === "unsupported") return "このブラウザではコピー機能を利用できません。内容を選択してコピーしてください。";
-  return "コピーできませんでした。ブラウザの権限を確認してください。";
-}
-
-async function writeClipboard(text: string): Promise<CopyOutcome> {
-  if (text.trim().length === 0) return "empty";
-  if (typeof navigator === "undefined" || !navigator.clipboard || typeof navigator.clipboard.writeText !== "function") return "unsupported";
-  try {
-    await navigator.clipboard.writeText(text);
-    return "success";
-  } catch {
-    return "failed";
-  }
-}
+import { gekiScriptFromDraft } from "./script";
 
 function GekiInputCard({ input, check, disabled, onEdit, onCheck }: {
   readonly input: GekiInputDraft;
@@ -87,7 +66,7 @@ function GekiInputCard({ input, check, disabled, onEdit, onCheck }: {
         <textarea id="geki-notes" disabled={disabled} value={input.notes} onChange={(event) => onEdit("notes", event.currentTarget.value)} placeholder="例：最後にみんなで歌いたい" spellCheck="false" />
       </label>
 
-      <p className="geki-compose-privacy">生成ボタンを押すと入力内容を送信します。劇脚本の下書きはまだ保存されないため、画面移動・園切替の前に必要な内容をコピーしてください。子どもの名前など個人情報は書かないでください。</p>
+      <p className="geki-compose-privacy">生成ボタンを押すと入力内容を送信します。生成した台本の下書きは自動で保存されますが、入力した条件は保存されません。子どもの名前など個人情報は書かないでください。</p>
       {check.error !== null ? <p className="form-message form-message--error" role="alert">{check.error}</p> : null}
       {check.phase === "input" ? (
         <div className="geki-compose-actions">
@@ -115,28 +94,24 @@ export function GekiComposeForm({
 }) {
   const [input, setInput] = useState<GekiInputDraft>(createGekiInputDraft);
   const [check, setCheck] = useState(createGekiCheckState);
-  const [edits, setEdits] = useState<GekiEditor | null>(null);
   const [launching, setLaunching] = useState(false);
   const [submissionError, setSubmissionError] = useState<string | null>(null);
   const [discardRecoveryOpen, setDiscardRecoveryOpen] = useState(false);
-  const [copyStatus, setCopyStatus] = useState<string | null>(null);
-  const copyAttempt = useRef(0);
+  const [editorState, setEditorState] = useState<TextEditorState<"geki"> | null>(null);
   const acceptedRunId = useRef<string | null>(null);
   const isMounted = useIsMounted();
 
   function resetAll() {
-    copyAttempt.current += 1;
     acceptedRunId.current = null;
     setInput(createGekiInputDraft());
     setCheck(createGekiCheckState());
-    setEdits(null);
+    setEditorState(null);
     setLaunching(false);
     setSubmissionError(null);
     setDiscardRecoveryOpen(false);
-    setCopyStatus(null);
   }
 
-  const generation = useGekiGeneration({
+  const generation = useTextGeneration({
     featureId: "geki",
     organizationId: gardenState.selectedGardenId,
     userId,
@@ -144,25 +119,27 @@ export function GekiComposeForm({
     onRunError: (reason) => { if (textRunAccessDenied(reason)) resetAll(); },
   });
   const view = useMemo(() => gekiRunView(generation.state), [generation.state]);
-  const editor = useMemo(() => gekiEditorFor(view, edits), [view, edits]);
   const generatedScript = useMemo(() => (view.kind === "draft" ? gekiScriptFromDraft(view.draft).script : null), [view]);
-  const live = useLatest({ runId: generation.runId });
+  const artifactId = view.kind === "draft" && generation.state.kind === "ready" ? generation.state.run.result?.reference ?? null : null;
+  const editorTarget = useTextEditorTarget(generation.client, artifactId);
+  const editor = editorState?.target === editorTarget && editorState.kind === "ready" ? editorState : null;
+  const editorOperating = editor !== null && editor.operation !== null;
+  const live = useLatest({ runId: generation.runId, editorOperating });
 
   const isPlannedRunPush = useCallback((current: TextRunLocation, next: TextRunLocation) => textRunAcceptedPush(acceptedRunId.current, current, next), []);
   const navigation = useGekiNavigationGuard({
-    hasInput: view.kind !== "access_denied" && gekiHasUnsavedWork(input, editor, launching),
+    hasInput: view.kind !== "access_denied" && gekiHasUnsavedWork(input, editor?.dirty === true, launching),
+    isNavigationLocked: () => live.current.editorOperating,
     selectedGardenId: gardenState.selectedGardenId,
     onSelectGarden,
     isPlannedRunPush,
     onDiscard: resetAll,
   });
 
-  useUnmount(() => { copyAttempt.current += 1; });
-
   const checkedInput = checkGekiInput(input);
   const childrenCount = checkedInput.kind === "accepted" ? checkedInput.value.childrenCount : null;
   const busy = generation.busy || launching;
-  const canGenerate = generation.available && check.phase === "confirmed" && !busy
+  const canGenerate = generation.available && check.phase === "confirmed" && !busy && !editorOperating && editor?.dirty !== true
     && (generation.state.kind === "idle" || (generation.state.kind === "ready" && view.kind !== "error" && view.kind !== "unknown"
       && ["succeeded", "failed", "cancelled"].includes(generation.state.run.status) && generation.state.run.outcome !== null));
 
@@ -215,22 +192,6 @@ export function GekiComposeForm({
   function editInput(field: keyof GekiInputDraft, value: string) {
     setInput((current) => ({ ...current, [field]: value }));
     setCheck((current) => reduceGekiCheck(current, { type: "edit" }));
-  }
-
-  function edit(change: GekiEdit) {
-    if (editor === null) return;
-    copyAttempt.current += 1;
-    setCopyStatus(null);
-    setEdits(editGeki(editor, change));
-  }
-
-  async function copy(target: GekiCopyTarget) {
-    if (editor === null) return;
-    const attempt = copyAttempt.current + 1;
-    copyAttempt.current = attempt;
-    setCopyStatus(null);
-    const outcome = await writeClipboard(target === "all" ? gekiScriptText(editor.script) : gekiSectionText(editor.script, target));
-    if (copyAttempt.current === attempt) setCopyStatus(copyMessage(target, outcome));
   }
 
   const submission = generation.state.kind === "idle" || generation.state.kind === "ready" ? generation.state.submission : undefined;
@@ -300,14 +261,18 @@ export function GekiComposeForm({
           </section>
         ) : null}
 
-        {editor !== null ? (
-          <GekiScriptEditor script={editor.script} disabled={busy} notices={gekiScriptNotices(editor.script, childrenCount)} copyStatus={copyStatus} onEdit={edit} onCopy={(target) => { void copy(target); }} />
+        {editorTarget !== null ? (
+          <fieldset className="text-draft-editor-frame" disabled={busy}>
+            <GekiChildrenCountContext value={childrenCount}>
+              <PersistentTextEditor target={editorTarget} onChange={setEditorState} onUnauthorized={onUnauthorized} body={GekiDraftBody} />
+            </GekiChildrenCountContext>
+          </fieldset>
         ) : null}
 
         <section className="geki-compose-submit" aria-labelledby="geki-generate-title">
           <div>
             <h2 id="geki-generate-title">劇脚本の生成</h2>
-            <p id="geki-generation-note">確認した条件を送信します。再生成すると、新しい下書きで台本の編集内容を置き換えます。</p>
+            <p id="geki-generation-note">確認した条件を送信します。再生成すると新しい台本の下書きを作ります。前の下書きは実行結果の一覧から開けます。</p>
           </div>
           {submission?.kind === "quota_rejected" ? <p className="form-message form-message--error" role="alert">{submission.retry === "explicit"
             ? "利用枠を超えています。入力と編集内容は保持しています。利用枠を確認してから、生成ボタンで再試行してください。"
@@ -320,7 +285,7 @@ export function GekiComposeForm({
         </section>
       </form>
       {discardRecoveryOpen && generation.unknownRecovery === "discard" ? <GekiRecoveryDialog onStay={() => setDiscardRecoveryOpen(false)} onDiscard={discardUnknown} error={submissionError} /> : null}
-      {navigation.pending !== null ? <ComposeLeaveDialog {...gekiLeaveDialogCopy} destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} /> : null}
+      {navigation.pending !== null ? <ComposeLeaveDialog {...gekiLeaveDialogCopy} destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} locked={editorOperating} /> : null}
     </>
   );
 }

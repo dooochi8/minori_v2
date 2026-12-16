@@ -83,7 +83,7 @@ test("各機能の項目名の対応は契約の項目と過不足なく一致�
     ...["mail", "seisaku", "youroku"].map((name) => readFile(new URL(`../apps/client/app/${name}-compose/components.tsx`, import.meta.url), "utf8")),
     readFile(new URL("../apps/client/app/shared-form/persistent-editor.tsx", import.meta.url), "utf8"),
   ]);
-  assert.match(editor, /TEXT_FIELD_LABELS\[client\.scope\.featureId\]/u);
+  assert.match(editor, /TEXT_FIELD_LABELS\[featureId\]/u);
   assert.doesNotMatch(editor, /\?\? field\b/u);
   assert.match(seisaku, /TEXT_FIELD_LABELS\.seisaku\[/u);
   assert.match(youroku, /TEXT_FIELD_LABELS\.youroku\[/u);

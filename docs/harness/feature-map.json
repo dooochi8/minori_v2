@@ -716,6 +716,7 @@
       ],
       "components": [
         "apps/client/app/geki-compose/components.tsx",
+        "apps/client/app/geki-compose/draft-body.tsx",
         "apps/client/app/geki-compose/recovery-dialog.tsx",
         "apps/client/app/geki-compose/script-editor.tsx"
       ],
@@ -727,7 +728,9 @@
         "apps/client/app/consent/components.tsx",
         "apps/client/app/garden-selector.tsx",
         "apps/client/app/nav-icon.tsx",
-        "apps/client/app/phrase-text.tsx"
+        "apps/client/app/phrase-text.tsx",
+        "apps/client/app/shared-form/persistent-editor.tsx",
+        "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
         "headings": [
@@ -736,7 +739,6 @@
           "個人情報の確認",
           "受付不明を解除しますか？",
           "生成結果",
-          "台本を編集",
           "入力を確認しました"
         ],
         "buttons": [
@@ -753,7 +755,6 @@
           "受付状況を確認",
           "受付不明を解除",
           "場面を足す",
-          "台本全体をコピー",
           "入力に戻る",
           "役を足す"
         ],
@@ -764,6 +765,7 @@
           "子どもの人数 必須 1〜40人。配役の合計をこの人数に合わせます。",
           "人数",
           "台本の長さ 必須",
+          "台本を編集",
           "配役の希望 任意",
           "物語のテーマ 必須 作品名を書いても、原作のセリフや歌詞は写さず独自の展開にします。",
           "補足 任意",
@@ -1590,6 +1592,7 @@
     {
       "module": "apps/client/app/shared-form/persistent-editor.tsx",
       "usedBy": [
+        "geki",
         "mail",
         "seisaku",
         "youroku"
@@ -1622,6 +1625,7 @@
     {
       "module": "apps/client/app/text-result/components.tsx",
       "usedBy": [
+        "geki",
         "illust",
         "mail",
         "nurie",

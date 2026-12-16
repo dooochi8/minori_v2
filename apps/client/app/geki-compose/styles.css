@@ -239,6 +239,15 @@
 
 .geki-compose-editor {
   min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.geki-compose-editor legend {
+  padding: 0;
+  color: var(--app-ink);
+  font-weight: 700;
 }
 
 .geki-compose-section {
@@ -310,14 +319,6 @@
 
 .geki-compose-notices ul {
   padding-left: 1.25rem;
-}
-
-.geki-compose-copy-status {
-  margin: 0.9rem 0 0;
-  color: var(--app-link);
-  font-size: 0.8125rem;
-  font-weight: 700;
-  line-height: 1.55;
 }
 
 .geki-compose-submit {
