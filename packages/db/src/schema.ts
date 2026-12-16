@@ -1342,3 +1342,23 @@ export const organizationFeatureSuspensions = sqliteTable("organization_feature_
   check("organization_feature_suspensions_suspended_by_nonempty", sql`length(trim(${table.suspendedByUserId})) > 0`),
   check("organization_feature_suspensions_suspended_at_ms", sql`typeof(${table.suspendedAtMs}) = 'integer' AND ${table.suspendedAtMs} >= 0`),
 ]);
+
+export const feedbackSubmissions = sqliteTable("feedback_submissions", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  organizationId: text("organization_id").notNull(),
+  runId: text("run_id").notNull(),
+  rating: integer("rating").notNull(),
+  consentId: text("consent_id").references(() => consentRecords.id, { onDelete: "cascade" }),
+  snapshotContent: text("snapshot_content"),
+  createdAtMs: integer("created_at_ms").notNull(),
+  updatedAtMs: integer("updated_at_ms").notNull(),
+}, (table) => [
+  uniqueIndex("feedback_submissions_user_run_unique").on(table.userId, table.runId),
+  index("feedback_submissions_consent_idx").on(table.consentId),
+  check("feedback_submissions_identifiers", sql`length(trim(${table.id})) > 0 AND length(trim(${table.organizationId})) > 0 AND length(${table.runId}) BETWEEN 1 AND 128`),
+  check("feedback_submissions_rating", sql`typeof(${table.rating}) = 'integer' AND ${table.rating} IN (-1, 1)`),
+  check("feedback_submissions_consent", sql`(${table.consentId} IS NULL OR ${table.rating} = -1) AND (${table.snapshotContent} IS NULL OR ${table.consentId} IS NOT NULL)`),
+  check("feedback_submissions_snapshot_size", sql`${table.snapshotContent} IS NULL OR length(CAST(${table.snapshotContent} AS BLOB)) BETWEEN 1 AND 262144`),
+  check("feedback_submissions_timestamps", sql`typeof(${table.createdAtMs}) = 'integer' AND ${table.createdAtMs} >= 0 AND typeof(${table.updatedAtMs}) = 'integer' AND ${table.updatedAtMs} >= ${table.createdAtMs}`),
+]);

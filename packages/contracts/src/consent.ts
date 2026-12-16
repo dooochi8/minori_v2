@@ -1,3 +1,4 @@
+import { isRunIdentifier, QUALITY_IMPROVEMENT_CONSENT_VERSION } from "./feedback.js";
 import { isRecord } from "./record.js";
 
 export const CONSENT_PURPOSES = [
@@ -65,16 +66,24 @@ export interface TermsPrivacyConsentInput {
   consent_version: string;
 }
 
+export interface QualityImprovementConsentInput {
+  purpose: "quality_improvement";
+  resource_scope: string;
+  consent_version: typeof QUALITY_IMPROVEMENT_CONSENT_VERSION;
+}
+
+export type ConsentInput = TermsPrivacyConsentInput | QualityImprovementConsentInput;
+
 export const CONSENT_REQUIRED_CODE = "CONSENT_REQUIRED";
 
-export type TermsPrivacyConsentValidation =
-  | { ok: true; value: TermsPrivacyConsentInput }
+export type ConsentInputValidation =
+  | { ok: true; value: ConsentInput }
   | { ok: false; reason: "invalid" | "unsupported_purpose" | "stale_version" };
 
-export function validateTermsPrivacyConsentInput(
+export function validateConsentInput(
   input: unknown,
   versions: ConsentVersions = CURRENT_CONSENT_VERSIONS,
-): TermsPrivacyConsentValidation {
+): ConsentInputValidation {
   if (!isRecord(input)) return { ok: false, reason: "invalid" };
   const keys = Object.keys(input);
   const candidate = input;
@@ -86,6 +95,18 @@ export function validateTermsPrivacyConsentInput(
     typeof candidate.consent_version !== "string"
   ) {
     return { ok: false, reason: "invalid" };
+  }
+  if (candidate.purpose === "quality_improvement") {
+    if (!isRunIdentifier(candidate.resource_scope)) return { ok: false, reason: "invalid" };
+    if (candidate.consent_version !== QUALITY_IMPROVEMENT_CONSENT_VERSION) return { ok: false, reason: "stale_version" };
+    return {
+      ok: true,
+      value: {
+        purpose: "quality_improvement",
+        resource_scope: candidate.resource_scope,
+        consent_version: QUALITY_IMPROVEMENT_CONSENT_VERSION,
+      },
+    };
   }
   if (candidate.purpose !== "terms_privacy") return { ok: false, reason: "unsupported_purpose" };
   if (!isConsentDocumentKind(candidate.resource_scope)) return { ok: false, reason: "invalid" };

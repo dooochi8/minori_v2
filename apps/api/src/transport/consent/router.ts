@@ -1,15 +1,17 @@
-import { validateTermsPrivacyConsentInput, type ConsentListResponse } from "@minori/contracts";
+import { CONSENT_REQUIRED_CODE, validateConsentInput, type ConsentListResponse } from "@minori/contracts";
 import { Hono, type Context } from "hono";
 
 import {
-  createTermsPrivacyConsent,
+  createConsent,
   listConsents,
   userHasCurrentTermsPrivacyConsent,
   withdrawConsent,
 } from "../../domain/consent/records.js";
+import { findOwnedRun } from "../../domain/feedback/submissions.js";
 import type { VerifiedSession, VerifiedSessionResolver } from "../../session-state.js";
 import { hasIdempotencyKeyShape } from "../request-body.js";
 import { systemClock } from "../../platform/clock.js";
+import { CONSENT_REQUIRED_MESSAGE } from "./gate.js";
 
 type AppEnvironment = { Bindings: CloudflareBindings };
 
@@ -95,7 +97,7 @@ export function createConsentRouter(options: ConsentRouterOptions) {
       } catch {
         return errorResponse(context, 400, "INVALID_REQUEST", "入力内容を確認してください。");
       }
-      const validation = validateTermsPrivacyConsentInput(input);
+      const validation = validateConsentInput(input);
       if (!validation.ok) {
         if (validation.reason === "stale_version") {
           return errorResponse(context, 409, "CONSENT_VERSION_OUTDATED", "文書の版が新しくなりました。画面を再読み込みしてから同意してください。");
@@ -107,7 +109,15 @@ export function createConsentRouter(options: ConsentRouterOptions) {
           validation.reason === "unsupported_purpose" ? "この同意は現在記録できません。" : "入力内容を確認してください。",
         );
       }
-      const record = await createTermsPrivacyConsent(context.env.DB, session.userId, validation.value, systemClock.epochMs());
+      if (validation.value.purpose === "quality_improvement") {
+        if (!(await userHasCurrentTermsPrivacyConsent(context.env.DB, session.userId))) {
+          return errorResponse(context, 403, CONSENT_REQUIRED_CODE, CONSENT_REQUIRED_MESSAGE);
+        }
+        if ((await findOwnedRun(context.env.DB, session.userId, validation.value.resource_scope)) === null) {
+          return errorResponse(context, 404, "RUN_NOT_FOUND", "AI結果が見つかりません。");
+        }
+      }
+      const record = await createConsent(context.env.DB, session.userId, validation.value, systemClock.epochMs());
       return context.json(record, 201, NO_STORE);
     } catch {
       return unavailable(context);

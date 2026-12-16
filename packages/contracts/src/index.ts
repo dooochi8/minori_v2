@@ -10,6 +10,7 @@ export * from "./youroku.js";
 export * from "./geki.js";
 export * from "./usage.js";
 export * from "./consent.js";
+export * from "./feedback.js";
 export * from "./retention.js";
 export * from "./export.js";
 export * from "./ops.js";

@@ -16,6 +16,7 @@ import type {
 import { formatAiRunDetailUpdatedAt, formatAiRunUpdatedAt } from "./model";
 import { aiComposeRunPath, aiMailSourcePath, aiRunDetailPath } from "./paths";
 import { BackLink } from "../back-link";
+import { RunFeedback } from "./feedback-panel";
 
 export const FEATURE_LABELS: Record<string, string> = Object.fromEntries(
   AI_APPS.map((app) => [app.id, app.name]),
@@ -272,6 +273,11 @@ function runFollowUp(run: AiRunRecord): RunFollowUp | null {
   return isTextFeatureId(run.featureId) ? RUN_FOLLOW_UPS[run.featureId] : null;
 }
 
+function feedbackTarget(run: AiRunRecord): { readonly textContent: string | null } | null {
+  if (run.status !== "succeeded" || run.settlementStatus === "not_started" || run.result === null) return null;
+  return { textContent: run.result.kind === "image" || !isTextFeatureId(run.featureId) ? null : run.result.content };
+}
+
 function RunInput({ featureId, input }: { readonly featureId: string; readonly input: AiRunDetail["input"] }) {
   const view = runInputView(featureId, input);
   return (
@@ -307,6 +313,7 @@ export function RunDetailView({
       : statusLabel(run.status)
   );
   const followUp = runFollowUp(run);
+  const feedback = feedbackTarget(run);
   return (
     <>
       <RunDetailHeading title={featureLabel(run.featureId)}>
@@ -326,6 +333,9 @@ export function RunDetailView({
         <Link className="ai-results-edit-link" to={followUp.to(run.runId, run.organizationId)}>
           {followUp.label}
         </Link>
+      )}
+      {feedback === null ? null : (
+        <RunFeedback key={run.runId} runId={run.runId} featureId={run.featureId} textContent={feedback.textContent} />
       )}
       <RunInput featureId={run.featureId} input={detail.input} />
     </>

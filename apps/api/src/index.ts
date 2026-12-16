@@ -45,6 +45,7 @@ import {
 } from "./session-state.js";
 import { CONSENT_REQUIRED_MESSAGE, createConsentGate } from "./transport/consent/gate.js";
 import { createConsentRouter } from "./transport/consent/router.js";
+import { createFeedbackRouter } from "./transport/feedback/router.js";
 import { createTextDocumentsRouter } from "./transport/content/router.js";
 import { createPreferencesRouter } from "./transport/preferences/router.js";
 import { readBoundedBody } from "./transport/request-body.js";
@@ -668,6 +669,10 @@ export function createApp(options: AuthRuntimeOptions = {}, services: AppService
   app.route("/api/v1", createOpsRouter(serviceBoundary));
   app.route("/api/v1", createPreferencesRouter(serviceBoundary));
   app.route("/api/v1", createOrganizationApplicationsRouter(serviceBoundary));
+  app.route("/api/v1", createFeedbackRouter({
+    ...serviceBoundary,
+    authorizeOrganizationAccess: authorizeAiOrganizationAccess("FEEDBACK_STATE_UNAVAILABLE"),
+  }));
   app.route("/api/v1", createInvitationRouter({
     ...services.invitations,
     ...serviceBoundary,
