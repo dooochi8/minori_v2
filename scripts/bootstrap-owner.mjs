@@ -200,7 +200,7 @@ export async function assertServiceBuilt(modules = serviceModules) {
   }
 }
 
-async function openDatabase(target, configFile) {
+export async function openDatabase(target, configFile) {
   const { getPlatformProxy } = requireFromApi("wrangler");
   return getPlatformProxy({
     configPath: configFile,

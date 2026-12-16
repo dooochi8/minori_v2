@@ -169,6 +169,7 @@ export function PersistentTextEditor<F extends TextFeatureId>({ target, initialD
           if (currentOperation()) setCopyError({ target, message: "コピーできませんでした。本文を選択してコピーしてください。" });
           return;
         }
+        void client.recordCopy(document.artifact_id);
         if (currentOperation()) setCopied({ target, mark: action.field === undefined ? { kind: "document" } : { kind: "field", field: action.field } });
       }
       const now = latest.current;

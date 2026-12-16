@@ -113,6 +113,7 @@ function fakeGekiClient() {
   const base = { id: "draft-1", artifact_id: "artifact-1", organization_id: "org-1", user_id: "user-1", feature_id: "geki" };
   const restoredText = JSON.stringify({ ...fixture.draft, title: "版1の題名" });
   const saved = [];
+  const copies = [];
   const restoring = Promise.withResolvers();
   const client = {
     scope,
@@ -121,8 +122,9 @@ function fakeGekiClient() {
     async restore(document) { await restoring.promise; return { ...base, revision: document.revision + 1, text: restoredText }; },
     async save(document, text) { saved.push(text); return { ...base, revision: document.revision + 1, text }; },
     async draft() { return { ...base, revision: 1, text: savedText }; },
+    async recordCopy(artifactId) { copies.push(artifactId); return true; },
   };
-  return { client, saved, restoring };
+  return { client, saved, copies, restoring };
 }
 
 const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
@@ -184,6 +186,7 @@ test("項目をコピーすると、そのボタンだけ「コピーしまし�
     act(() => { copyButtonNamed(container, "題名をコピー").dispatchEvent(new MinEvent("click", { bubbles: true })); });
     await settle();
     assert.deepEqual(writes, [fixture.draft.title]);
+    assert.deepEqual(fake.copies, ["artifact-1"], "コピーできたら成果物 ID だけを記録に送る");
     assert.equal(shownCopied(copyButtonNamed(container, "題名をコピー")), true);
     assert.equal(shownCopied(copyButtonNamed(container, "あらすじをコピー")), false);
     assert.equal(shownCopied(copyButtonNamed(container, "コピー")), false, "本文全体のコピーは押していない");

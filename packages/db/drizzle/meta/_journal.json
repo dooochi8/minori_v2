@@ -239,6 +239,13 @@
       "when": 1797413291168,
       "tag": "0033_account-deletion",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "6",
+      "when": 1797422964383,
+      "tag": "0034_artifact-usage-events",
+      "breakpoints": true
     }
   ]
 }

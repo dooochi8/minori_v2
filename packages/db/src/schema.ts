@@ -162,6 +162,7 @@ export const organizationStates = sqliteTable(
       .primaryKey()
       .references(() => organization.id, { onDelete: "cascade" }),
     status: text("status").notNull(),
+    isTest: integer("is_test").default(0).notNull(),
     version: integer("version").default(1).notNull(),
     createdAtMs: integer("created_at_ms").notNull(),
     updatedAtMs: integer("updated_at_ms").notNull(),
@@ -170,6 +171,10 @@ export const organizationStates = sqliteTable(
     check(
       "organization_states_status",
       sql`${table.status} IN ('active', 'suspended', 'deleted')`,
+    ),
+    check(
+      "organization_states_is_test",
+      sql`typeof(${table.isTest}) = 'integer' AND ${table.isTest} IN (0, 1)`,
     ),
     check(
       "organization_states_version",
@@ -1413,4 +1418,18 @@ export const deletionTombstones = sqliteTable("deletion_tombstones", {
     AND ${table.organizationId} IS NOT NULL AND ${table.jobId} IS NULL AND ${table.cancellationDeadline} IS NULL
   )`),
   check("deletion_tombstones_identity", sql`length(trim(${table.id})) > 0 AND length(trim(${table.userId})) > 0 AND length(trim(${table.resourceId})) > 0`),
+]);
+
+export const artifactUsageEvents = sqliteTable("artifact_usage_events", {
+  organizationId: text("organization_id").notNull(),
+  artifactId: text("artifact_id").notNull(),
+  event: text("event").notNull(),
+  featureId: text("feature_id").notNull(),
+  occurredAtMs: integer("occurred_at_ms").notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.organizationId, table.artifactId, table.event] }),
+  index("artifact_usage_events_event_occurred_idx").on(table.event, table.occurredAtMs),
+  check("artifact_usage_events_event", sql`${table.event} IN ('generated', 'copy', 'save', 'share')`),
+  check("artifact_usage_events_identifiers", sql`length(trim(${table.organizationId})) > 0 AND length(${table.artifactId}) BETWEEN 1 AND 256 AND length(trim(${table.featureId})) > 0`),
+  check("artifact_usage_events_occurred_at_ms", sql`typeof(${table.occurredAtMs}) = 'integer' AND ${table.occurredAtMs} >= 0`),
 ]);

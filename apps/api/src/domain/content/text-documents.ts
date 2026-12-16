@@ -12,6 +12,7 @@ import {
 
 import { readAiAuthorizationSnapshot, type AiAuthorizationSnapshot } from "../ai/authorization.js";
 import { authorizationGuardStatement } from "../ai/persistence-private.js";
+import { artifactReuseStatement, type ArtifactReuseEvent } from "../kpi/artifact-usage.js";
 import { settledRun, textFeatureRun } from "../ai/readable-run.js";
 import { advanceDueConversationRetentionThenRead } from "../retention/conversation-retention.js";
 import { liveConversationRow, retentionDaysStillEffective } from "../retention/visibility.js";
@@ -63,6 +64,12 @@ function textVersionFromRow(row: unknown): TextVersion | null {
 function artifactOrganizationFromRow(row: unknown): string | null {
   if (typeof row !== "object" || row === null || !("organization_id" in row) || typeof row.organization_id !== "string") return null;
   return row.organization_id;
+}
+function copiedArtifactFromRow(row: unknown): { organizationId: string; featureId: string } | null {
+  if (typeof row !== "object" || row === null || !("organization_id" in row) || !("feature_id" in row)) return null;
+  const { organization_id: organizationId, feature_id: featureId } = row;
+  if (typeof organizationId !== "string" || typeof featureId !== "string") return null;
+  return { organizationId, featureId };
 }
 function artifactFromRow(row: unknown): Artifact | null {
   if (typeof row !== "object" || row === null || !("id" in row) || !("organization_id" in row) || !("kind" in row) ||
@@ -222,6 +229,20 @@ export class TextDocumentsRepository {
       LIMIT 2`).bind(artifactId, userId, this.selectedOrganizationId, this.now, this.nowEpochMs);
   }
 
+  private reuse(organizationId: string, artifactId: string, featureId: string, event: ArtifactReuseEvent): D1PreparedStatement {
+    return artifactReuseStatement(this.database, { organizationId, artifactId, featureId, event, nowEpochMs: this.nowEpochMs });
+  }
+
+  async recordCopy(artifactId: string): Promise<void> {
+    const located = await this.ownedArtifactStatement(artifactId, this.principal.userId).all();
+    const [candidate] = located.results;
+    if (located.results.length !== 1) fail(404, "CONTENT_NOT_FOUND");
+    const artifact = copiedArtifactFromRow(candidate);
+    if (artifact === null) fail(503, "CONTENT_UNAVAILABLE");
+    const auth = await this.authorization(artifact.organizationId);
+    await this.protectedBatch(auth, [this.reuse(auth.organizationId, artifactId, artifact.featureId, "copy")]);
+  }
+
   async getArtifact(artifactId: string): Promise<Artifact> {
     const located = await this.ownedArtifactStatement(artifactId, this.principal.userId).all();
     const [candidate] = located.results;
@@ -301,7 +322,7 @@ export class TextDocumentsRepository {
         statements.push(this.database.prepare("INSERT INTO artifact_versions (draft_id, version, text, saved_by, saved_at) SELECT id, last_version, text, user_id, ? FROM drafts WHERE id = ?")
           .bind(this.now, draftId));
         statements.push(this.database.prepare("DELETE FROM artifact_versions WHERE draft_id = ? AND version NOT IN (SELECT version FROM artifact_versions WHERE draft_id = ? ORDER BY version DESC LIMIT 20)")
-          .bind(draftId, draftId));
+          .bind(draftId, draftId));        statements.push(this.reuse(draft.organization_id, draft.artifact_id, draft.feature_id, "save"));
       }
       return { statements, reply: { status: 200, body: document(row) } };
     });
@@ -368,7 +389,8 @@ export class TextDocumentsRepository {
       this.database.prepare(`INSERT INTO shared_artifacts
         (id, organization_id, author_user_id, author_member_id, feature_id, visibility, status, text, created_at, retention_expires_at)
         SELECT ?, organization_id, user_id, ?, feature_id, ?, 'active', text, ?, ? FROM drafts WHERE id = ? AND revision = ?`)
-        .bind(row.id, auth.memberId, visibility, this.now, row.retention_expires_at, draft.id, draftRevision)];
+        .bind(row.id, auth.memberId, visibility, this.now, row.retention_expires_at, draft.id, draftRevision),
+      this.reuse(auth.organizationId, artifactId, source.feature_id, "share")];
       return { statements, reply: { status: 201, body: share(row, auth) } };
     });
   }

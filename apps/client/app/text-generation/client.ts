@@ -55,6 +55,17 @@ export function createTextClient<F extends TextFeatureId>(scope: TextScope<F>, r
       return snapshot(value);
     },
     async snapshot(shareId: string, signal?: AbortSignal) { return snapshot(await http(`/shared-artifacts/${pathSegment(shareId)}`, { method: "GET", signal })); },
+    async recordCopy(artifactId: string): Promise<boolean> {
+      if (!identifier(artifactId) || !identifier(scope.organizationId)) return false;
+      try {
+        const response = await request("/api/v1/usage-events", {
+          method: "POST", credentials: "same-origin", cache: "no-store", keepalive: true,
+          headers: { "X-Minori-Organization-Id": scope.organizationId, "Content-Type": "application/json" },
+          body: JSON.stringify({ event: "copy", artifact_id: artifactId }),
+        });
+        return response.status === 204;
+      } catch { return false; }
+    },
     async revoke(shareId: string, key: string, reason?: string, signal?: AbortSignal) { return snapshot(await http(`/shared-artifacts/${pathSegment(shareId)}`, { method: "DELETE", body: reason ? { reason } : {}, idempotencyKey: key, signal })); },
   };
   function snapshot(value: unknown): TextShare {
