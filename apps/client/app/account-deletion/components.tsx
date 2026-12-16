@@ -70,7 +70,6 @@ export function AccountDeletionCard({
 
   return (
     <section className="settings-card settings-card--danger" aria-labelledby="account-deletion-title">
-      <p className="settings-card__icon" aria-hidden="true">消</p>
       <div>
         <h2 id="account-deletion-title">アカウントの削除</h2>
         <p>{ACCOUNT_DELETION_SUMMARY}</p>

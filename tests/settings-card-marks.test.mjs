@@ -15,7 +15,7 @@ const OWNER_GARDENS = {
   userId: "user-1",
   organizations: [{ id: "garden-1", name: "ひまわり園", slug: "himawari", role: "owner", suspendedFeatureIds: [] }],
 };
-const CARD_HEADINGS = ["園の利用状況", "会話の保持期間", "プロフィール", "表示テーマ", "2段階認証", "利用規約とプライバシー", "ログアウト"];
+const CARD_HEADINGS = ["園の利用状況", "会話の保持期間", "プロフィール", "表示テーマ", "2段階認証", "利用規約とプライバシー", "ログアウト", "アカウントの削除"];
 
 function settingsCards(container) {
   return findAll(container, (node) => node.tagName === "SECTION" && node.getAttribute("class")?.split(" ").includes("settings-card"));
