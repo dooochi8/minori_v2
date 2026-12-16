@@ -1,4 +1,5 @@
 import { isRecord } from "./record.js";
+import { isRunIdentifier } from "./run-history.js";
 
 export const CONSENT_PURPOSES = [
   "terms_privacy",
@@ -9,6 +10,14 @@ export const CONSENT_PURPOSES = [
 ] as const;
 
 export type ConsentPurpose = (typeof CONSENT_PURPOSES)[number];
+
+export const QUALITY_IMPROVEMENT_CONSENT_VERSION = "2026-12-16";
+
+const CONSENT_ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/u;
+
+export function isConsentIdentifier(value: unknown): value is string {
+  return typeof value === "string" && CONSENT_ID_PATTERN.test(value);
+}
 
 export const CONSENT_DOCUMENT_KINDS = ["terms", "privacy"] as const;
 
@@ -65,16 +74,24 @@ export interface TermsPrivacyConsentInput {
   consent_version: string;
 }
 
+export interface QualityImprovementConsentInput {
+  purpose: "quality_improvement";
+  resource_scope: string;
+  consent_version: typeof QUALITY_IMPROVEMENT_CONSENT_VERSION;
+}
+
+export type ConsentInput = TermsPrivacyConsentInput | QualityImprovementConsentInput;
+
 export const CONSENT_REQUIRED_CODE = "CONSENT_REQUIRED";
 
-export type TermsPrivacyConsentValidation =
-  | { ok: true; value: TermsPrivacyConsentInput }
+export type ConsentInputValidation =
+  | { ok: true; value: ConsentInput }
   | { ok: false; reason: "invalid" | "unsupported_purpose" | "stale_version" };
 
-export function validateTermsPrivacyConsentInput(
+export function validateConsentInput(
   input: unknown,
   versions: ConsentVersions = CURRENT_CONSENT_VERSIONS,
-): TermsPrivacyConsentValidation {
+): ConsentInputValidation {
   if (!isRecord(input)) return { ok: false, reason: "invalid" };
   const keys = Object.keys(input);
   const candidate = input;
@@ -86,6 +103,18 @@ export function validateTermsPrivacyConsentInput(
     typeof candidate.consent_version !== "string"
   ) {
     return { ok: false, reason: "invalid" };
+  }
+  if (candidate.purpose === "quality_improvement") {
+    if (!isRunIdentifier(candidate.resource_scope)) return { ok: false, reason: "invalid" };
+    if (candidate.consent_version !== QUALITY_IMPROVEMENT_CONSENT_VERSION) return { ok: false, reason: "stale_version" };
+    return {
+      ok: true,
+      value: {
+        purpose: "quality_improvement",
+        resource_scope: candidate.resource_scope,
+        consent_version: QUALITY_IMPROVEMENT_CONSENT_VERSION,
+      },
+    };
   }
   if (candidate.purpose !== "terms_privacy") return { ok: false, reason: "unsupported_purpose" };
   if (!isConsentDocumentKind(candidate.resource_scope)) return { ok: false, reason: "invalid" };

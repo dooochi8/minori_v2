@@ -6,7 +6,8 @@ import {
   CURRENT_CONSENT_VERSIONS,
   hasCurrentTermsPrivacyConsent,
   validateRegistrationInput,
-  validateTermsPrivacyConsentInput,
+  validateConsentInput,
+  QUALITY_IMPROVEMENT_CONSENT_VERSION,
 } from "../packages/contracts/dist/index.js";
 import { restoreSession } from "../apps/client/dist/types/app/app-shell-model.js";
 import {
@@ -43,20 +44,32 @@ test("登録は両文書の最新版への同意がないと受け付けない",
   }
 });
 
-test("同意APIの入力は規約・プライバシーの最新版だけを受け付ける", () => {
+test("同意APIの入力は規約・プライバシーの最新版と、AI結果1件への品質改善の同意だけを受け付ける", () => {
   assert.deepEqual(
-    validateTermsPrivacyConsentInput({ purpose: "terms_privacy", resource_scope: "privacy", consent_version: CURRENT_CONSENT_VERSIONS.privacy }),
+    validateConsentInput({ purpose: "terms_privacy", resource_scope: "privacy", consent_version: CURRENT_CONSENT_VERSIONS.privacy }),
     { ok: true, value: { purpose: "terms_privacy", resource_scope: "privacy", consent_version: CURRENT_CONSENT_VERSIONS.privacy } },
   );
   assert.deepEqual(
-    validateTermsPrivacyConsentInput({ purpose: "terms_privacy", resource_scope: "terms", consent_version: "2000-01-01" }),
+    validateConsentInput({ purpose: "terms_privacy", resource_scope: "terms", consent_version: "2000-01-01" }),
     { ok: false, reason: "stale_version" },
   );
   assert.deepEqual(
-    validateTermsPrivacyConsentInput({ purpose: "recording", resource_scope: "terms", consent_version: "1" }),
+    validateConsentInput({ purpose: "recording", resource_scope: "terms", consent_version: "1" }),
     { ok: false, reason: "unsupported_purpose" },
   );
+  assert.deepEqual(
+    validateConsentInput({ purpose: "quality_improvement", resource_scope: "run-1", consent_version: QUALITY_IMPROVEMENT_CONSENT_VERSION }),
+    { ok: true, value: { purpose: "quality_improvement", resource_scope: "run-1", consent_version: QUALITY_IMPROVEMENT_CONSENT_VERSION } },
+  );
+  assert.deepEqual(
+    validateConsentInput({ purpose: "quality_improvement", resource_scope: "run-1", consent_version: "2000-01-01" }),
+    { ok: false, reason: "stale_version" },
+  );
   for (const input of [
+    { purpose: "quality_improvement", resource_scope: "run 1", consent_version: QUALITY_IMPROVEMENT_CONSENT_VERSION },
+    { purpose: "quality_improvement", resource_scope: "", consent_version: QUALITY_IMPROVEMENT_CONSENT_VERSION },
+    { purpose: "quality_improvement", resource_scope: "r".repeat(129), consent_version: QUALITY_IMPROVEMENT_CONSENT_VERSION },
+
     null,
     [],
     { purpose: "terms_privacy", resource_scope: "cookies", consent_version: "1" },
@@ -64,7 +77,7 @@ test("同意APIの入力は規約・プライバシーの最新版だけを受�
     { purpose: "terms_privacy", resource_scope: "terms", consent_version: CURRENT_CONSENT_VERSIONS.terms, text: "本文" },
     { purpose: "terms_privacy", resource_scope: "terms" },
   ]) {
-    assert.deepEqual(validateTermsPrivacyConsentInput(input), { ok: false, reason: "invalid" });
+    assert.deepEqual(validateConsentInput(input), { ok: false, reason: "invalid" });
   }
 });
 

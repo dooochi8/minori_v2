@@ -1,5 +1,4 @@
 import {
-  TEXT_FEATURE_IDS,
   decodeTextDraft,
   isTextFeatureId,
   type TextDocument,
@@ -13,7 +12,7 @@ import {
 
 import { readAiAuthorizationSnapshot, type AiAuthorizationSnapshot } from "../ai/authorization.js";
 import { authorizationGuardStatement } from "../ai/persistence-private.js";
-import { settledRun } from "../ai/readable-run.js";
+import { settledRun, textFeatureRun } from "../ai/readable-run.js";
 import { advanceDueConversationRetentionThenRead } from "../retention/conversation-retention.js";
 import { liveConversationRow, retentionDaysStillEffective } from "../retention/visibility.js";
 
@@ -61,7 +60,6 @@ function textVersionFromRow(row: unknown): TextVersion | null {
   if (typeof version !== "number" || typeof text !== "string" || typeof savedAt !== "string") return null;
   return { version, text, saved_at: savedAt };
 }
-const TEXT_FEATURE_SQL = TEXT_FEATURE_IDS.map((id) => `'${id}'`).join(", ");
 function artifactOrganizationFromRow(row: unknown): string | null {
   if (typeof row !== "object" || row === null || !("organization_id" in row) || typeof row.organization_id !== "string") return null;
   return row.organization_id;
@@ -212,7 +210,7 @@ export class TextDocumentsRepository {
       FROM ai_run_results rr JOIN ai_runs r ON r.id = rr.run_id
       WHERE rr.result_reference = ?1 AND rr.user_id = ?2 AND rr.organization_id = ?3 AND r.user_id = rr.user_id
         AND r.organization_id = rr.organization_id AND r.result_reference = rr.result_reference
-        AND r.feature_id IN (${TEXT_FEATURE_SQL}) AND ${settledRun("r")} AND ${liveConversationRow("rr", "?4")}
+        AND ${textFeatureRun("r")} AND ${settledRun("r")} AND ${liveConversationRow("rr", "?4")}
       UNION ALL
       SELECT ar.id, ar.organization_id, 'image' AS kind, NULL AS content, ar.file_id, r.feature_id
       FROM artifacts ar JOIN ai_runs r ON r.id = ar.run_id

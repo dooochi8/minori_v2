@@ -159,6 +159,16 @@ export interface VerifiedSession {
   readonly userId: string;
 }
 
+export interface OrganizationAccessInput {
+  readonly request: Request;
+  readonly bindings: CloudflareBindings;
+  readonly sessionId: string;
+  readonly userId: string;
+  readonly organizationId: string;
+}
+
+export type OrganizationAccessCheck = (input: OrganizationAccessInput) => Promise<boolean>;
+
 export type VerifiedSessionResolver = (
   request: Request,
   bindings: CloudflareBindings,

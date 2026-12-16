@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import {
   AI_RUN_HISTORY_TITLE_UNAVAILABLE_MESSAGE,
   aiRunHistoryTitleRule,
+  isRunIdentifier,
   parseAiRunHistoryEntryChange,
   type AiRunHistoryEntryChange,
 } from "@minori/contracts";
@@ -10,7 +11,6 @@ import {
 import { readBoundedJson } from "../request-body.js";
 import {
   isHistoryItem,
-  isValidRunId,
   type AiRunHistoryAuthorizationInput,
   type AiRunHistoryItem,
 } from "./router.js";
@@ -111,7 +111,7 @@ export function createAiRunHistoryEntryRouter(
 
   app.patch("/:runId", async (context) => {
     const runId = context.req.param("runId");
-    if (!isValidRunId(runId)) return errorResponse("INVALID_RUN_ID", 400);
+    if (!isRunIdentifier(runId)) return errorResponse("INVALID_RUN_ID", 400);
     const request = context.req.raw;
     if (dependencies.isTrustedOrigin(request, context.env) !== true) {
       return errorResponse("UNTRUSTED_ORIGIN", 403);
