@@ -8,11 +8,11 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 
 test("pstack source pin and full manifest coverage remain explicit", async () => {
   const manifest = JSON.parse(await readFile(new URL("../docs/pstack-manifest.json", import.meta.url), "utf8"));
-  assert.equal(manifest.version, "0.9.185");
-  assert.equal(manifest.commit, "9f54600a9446925935fd23ce4454272769a2b9d2");
+  assert.equal(manifest.version, "0.9.188");
+  assert.equal(manifest.commit, "843f044e93e711ab78a4dbbf617570ca0873f676");
   assert.equal(manifest.importedFrom.commit, manifest.commit);
   assert.equal(Object.keys(manifest.skills).length, 69);
-  assert.equal(manifest.files.length, 714);
+  assert.equal(manifest.files.length, 716);
   assert.equal(manifest.licenseFiles.length, 146);
   const result = spawnSync("python3", ["scripts/check_pstack.py"], {
     cwd: root, encoding: "utf8", timeout: 30_000,

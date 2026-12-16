@@ -8,7 +8,8 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { loadDevelopmentConfig, repositoryRoot, validateDevelopmentConfig } from "./cloudflare-dev.mjs";
 import { playScenario } from "./drive-checks.mjs";
-import { RETAKE_LIMIT, TRACE_FILE, createRecorder, recordingRequested, retakeFailures } from "./drive-recording.mjs";
+import { parseShard, partitionScenarios, updatedDurations } from "./drive-shards.mjs";
+import { RETAKE_BUDGET_MS, RETAKE_LIMIT, TRACE_FILE, createRecorder, recordingRequested, retakeFailures } from "./drive-recording.mjs";
 
 export { repositoryRoot };
 
@@ -602,6 +603,7 @@ export function seedSessionStorage(entries) {
 }
 
 async function runScenario(name, options) {
+  const began = Date.now();
   const run = await readRun(options["run-id"]);
   if (run.cleanedAt) throw new Error(`run ${run.runId} は cleanup 済み`);
   const scenarioFile = await resolveScenario(name);
@@ -632,6 +634,7 @@ async function runScenario(name, options) {
     serverErrors: [],
     status: "passed",
     error: null,
+    durationMs: null,
   };
   page.on("console", (message) => { if (message.type() === "error") result.consoleErrors.push(message.text()); });
   page.on("response", (response) => { if (response.status() >= 500) result.serverErrors.push(`${response.status()} ${response.url()}`); });
@@ -703,6 +706,7 @@ async function runScenario(name, options) {
       result.recording = await recorder.finish(context);
     } finally {
       await browser.close();
+      result.durationMs = Date.now() - began;
       await writeFile(path.join(directory, "result.json"), `${JSON.stringify(result, null, 2)}\n`);
       await writeFile(path.join(directory, "summary.md"), renderSummary(result));
     }
@@ -710,7 +714,7 @@ async function runScenario(name, options) {
   console.log(`${result.retakeOf ? "撮り直し " : ""}${result.status === "passed" ? "成功" : "失敗"}: ${path.relative(repositoryRoot, directory)}/summary.md`);
   if (result.status !== "passed") console.error(result.error);
   if (result.status !== "passed" && !result.retakeOf) process.exitCode = 1;
-  return { status: result.status, directory };
+  return { status: result.status, directory, durationMs: result.durationMs };
 }
 
 export async function listScenarioNames(root = repositoryRoot) {
@@ -721,8 +725,12 @@ export const SUITE_OWNER = Object.freeze({ verified: true, garden: "検証ひま
 
 async function suite(options) {
   const runId = options["run-id"] ?? newRunId();
-  const names = await listScenarioNames();
-  if (names.length === 0) throw new Error(`${scenariosDirectory}/ にシナリオがない`);
+  const shard = parseShard(options.shard);
+  const all = await listScenarioNames();
+  if (all.length === 0) throw new Error(`${scenariosDirectory}/ にシナリオがない`);
+  const names = shard === null ? all : partitionScenarios(all, shard.total)[shard.index - 1].names;
+  if (names.length === 0) throw new Error(`shard ${options.shard} に割り当てたシナリオがない（全 ${all.length} 本）`);
+  if (shard !== null) console.log(`shard ${shard.index}/${shard.total}: 全 ${all.length} 本のうち ${names.length} 本`);
   const startedAt = Date.now();
   await launch({ ...options, "run-id": runId, synthetic: true });
   const results = [];
@@ -933,12 +941,24 @@ export function renderReport({ run, scenarios, verify, verifyLog = null, changed
   return `${lines.join("\n")}\n`;
 }
 
+async function durations(options) {
+  const directories = options.evidence === undefined ? [(await readRun(options["run-id"])).evidenceDirectory] : String(options.evidence).split(",");
+  const results = [];
+  for (const directory of directories) results.push(...(await readEvidenceResults(path.resolve(directory))).map(({ result }) => result));
+  if (results.length === 0) throw new Error(`証跡に result.json がない: ${directories.join("、")}`);
+  console.log(JSON.stringify(updatedDurations(await listScenarioNames(), results), null, 2));
+}
+
 async function readScenarioResults(run) {
-  if (!await exists(run.evidenceDirectory)) return [];
-  const names = (await readdir(run.evidenceDirectory)).sort();
+  return readEvidenceResults(run.evidenceDirectory);
+}
+
+async function readEvidenceResults(evidenceDirectory) {
+  if (!await exists(evidenceDirectory)) return [];
+  const names = (await readdir(evidenceDirectory)).sort();
   const entries = [];
   for (const name of names) {
-    const directory = path.join(run.evidenceDirectory, name);
+    const directory = path.join(evidenceDirectory, name);
     const file = path.join(directory, "result.json");
     if (await exists(file)) entries.push({ directory, result: JSON.parse(await readFile(file, "utf8")) });
   }
@@ -1035,14 +1055,15 @@ const HELP = `使い方: node scripts/verify-app.mjs <command> [options]
   seed-user  [--run-id ID] [--email E] [--password P] [--name N] [--verified] [--garden 園名] [--role owner|admin|member]
   run        <scenario> [--run-id ID] [--viewport 320x640] [--as EMAIL] [--record]
   report     [--run-id ID] [--verify-log FILE] [--verify-exit N] [--base origin/main]
-  suite      [--run-id ID] [--api-port 18787] [--web-port 15173]
+  suite      [--run-id ID] [--api-port 18787] [--web-port 15173] [--shard N/M]
   cleanup    [--run-id ID]
+  durations  [--run-id ID | --evidence DIR[,DIR]]
   list
 
 --synthetic は確認メールと招待をrun専用のローカル受信箱へ書き、${SYNTHETIC_FEATURES.join("・")} を合成Providerで実行できるようにする。
 --ai-env は deploy と同じ入口のまま、呼び出し元の環境変数 ${AI_ENV_NAMES.join("・")} をAPIへ渡してAI生成を受け付ける。
 --record は Playwright の trace（${TRACE_FILE}）と動画（video.webm）を証跡に足す。https://trace.playwright.dev に落とすか npx playwright show-trace <証跡>/${TRACE_FILE} で開く。trace と動画は入力値・Cookie・確認 Token を伏せずに含むので、合成モードの使い捨ての利用者以外で撮った証跡は共有しない。
-suite は合成モードで起動し、owner を seed して全シナリオを順に回し、必ず cleanup する。1本でも失敗したら終了コード 1。判定を出したあと、失敗したシナリオを ${RETAKE_LIMIT} 本まで --record で撮り直す（判定に使わない。開始から10分を過ぎたら省く）。CI の Drive scenarios はこれを使い、証跡を artifact に残す（docs/verification.md）。
+suite は合成モードで起動し、owner を seed して全シナリオを順に回し、必ず cleanup する。1本でも失敗したら終了コード 1。判定を出したあと、失敗したシナリオを ${RETAKE_LIMIT} 本まで --record で撮り直す（判定に使わない。撮り直しの目安が suite の開始から ${RETAKE_BUDGET_MS / 60000} 分の枠に収まらなければ省く）。--shard N/M は scripts/drive-durations.json の所要時間で全シナリオを M 組に均等に分け、N 組目だけを回す。durations は run（または CI の artifact を展開した evidence。カンマで複数）の成功したシナリオの所要時間で表を置き換えた JSON を出す（scripts/drive-durations.json へリダイレクトして更新する）。CI の Drive scenarios (N/M) はこれを使い、証跡を artifact に残す（docs/verification.md）。
 report は run の証跡と pnpm verify のログから PR 本文の「検証成果物」を Markdown で標準出力へ出す。追加・変更したテストは --base（既定は origin/main）との merge-base からの差分で出す。verify は実行しない。
 --run-id を省略すると最新の run を使う。証跡は ${runsDirectory}/<run>/evidence/ に残り、cleanup では消さない。`;
 
@@ -1058,6 +1079,7 @@ async function main(argv) {
   if (command === "report") return report(options);
   if (command === "suite") return suite(options);
   if (command === "cleanup") return cleanup(options);
+  if (command === "durations") return durations(options);
   if (command === "list") return listRuns();
   console.log(HELP);
   if (command !== "help") process.exitCode = 64;
