@@ -1,138 +1,189 @@
 import { readFile } from "node:fs/promises";
-import path from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
-import { distinctProblems, parseWalkOptions, randomWalk, renderWalk, screenMatcher, uiProblem } from "../support/random-walk.mjs";
+import {
+  WALK_ROLE_NAMES,
+  consoleProblem,
+  distinctProblems,
+  failureDisplayTexts,
+  linkTargets,
+  parseWalkOptions,
+  randomWalk,
+  renderWalk,
+  screenMatcher,
+  uiProblem,
+} from "../support/random-walk.mjs";
 
 export const feature = "home-shell";
 export const screens = [];
 
 const GARDEN = "検証さんぽ園";
+const FEATURE_MAP = new URL("../../../../../docs/harness/feature-map.json", import.meta.url);
 const QUIET_LIMIT_MS = 10_000;
-const QUIET_ROUNDS = 50;
-const ROLE_NAMES = Object.freeze({ owner: "園長", admin: "主任", member: "保育士" });
+
+function within(milliseconds, promise, message) {
+  let timer;
+  const deadline = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(message)), milliseconds); });
+  return Promise.race([promise, deadline]).finally(() => clearTimeout(timer));
+}
+
+function nextFrames(page) {
+  return page.evaluate(() => new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)); }));
+}
 
 function trackRequests(page) {
   const pending = new Set();
   const waiters = [];
-  const wake = () => { if (pending.size === 0) for (const resolve of waiters.splice(0)) resolve(); };
-  const finish = (request) => { pending.delete(request); wake(); };
+  const finish = (request) => {
+    pending.delete(request);
+    if (pending.size === 0) for (const resolve of waiters.splice(0)) resolve();
+  };
+  const startsNewDocument = (request) => request.isNavigationRequest() && request.frame() === page.mainFrame();
   page.on("request", (request) => {
-    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) pending.clear();
+    if (startsNewDocument(request)) pending.clear();
     pending.add(request);
   });
   page.on("requestfinished", finish);
   page.on("requestfailed", finish);
   const idle = () => (pending.size === 0 ? Promise.resolve() : new Promise((resolve) => { waiters.push(resolve); }));
-  const busyElements = () => page.evaluate(() => document.querySelectorAll('[aria-busy="true"]').length);
-  return {
-    async quiet() {
-      for (let round = 0; round < QUIET_ROUNDS; round += 1) {
-        const deadline = new AbortController();
-        const outcome = await Promise.race([idle().then(() => "idle"), delay(QUIET_LIMIT_MS, "busy", { signal: deadline.signal }).catch(() => "idle")]);
-        deadline.abort();
-        if (outcome === "busy") throw new Error(`通信が ${QUIET_LIMIT_MS / 1000} 秒以内に終わらない: ${[...pending].map((request) => new URL(request.url()).pathname).join("、")}`);
-        await page.evaluate(() => new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)); }));
-        if (pending.size === 0 && await busyElements() === 0) return;
-      }
-      throw new Error(`描画のたびに通信か aria-busy が続き、${QUIET_ROUNDS} 回待っても終わらない`);
-    },
+  const pendingPaths = () => [...pending].map((request) => new URL(request.url()).pathname).join("、");
+  return async function quiet() {
+    const startedAt = Date.now();
+    const remaining = () => Math.max(1, QUIET_LIMIT_MS - (Date.now() - startedAt));
+    do {
+      await within(remaining(), idle(), `通信が ${QUIET_LIMIT_MS / 1000} 秒以内に終わらない: ${pendingPaths()}`);
+      await page.waitForFunction(() => document.querySelector('[aria-busy="true"]') === null, null, { timeout: remaining() });
+      await nextFrames(page);
+    } while (pending.size > 0);
   };
 }
 
-function collectSince(page) {
+function collectProblems(page, screenOf) {
   const problems = [];
-  page.on("console", (message) => { if (message.type() === "error") problems.push(uiProblem("console-error", message.text())); });
-  page.on("pageerror", (error) => { problems.push(uiProblem("uncaught", error.message)); });
-  page.on("response", (response) => { if (response.status() >= 500) problems.push(uiProblem("5xx", `${response.status()} ${new URL(response.url()).pathname}`)); });
-  return () => problems.splice(0);
+  const screenNow = () => screenOf(new URL(page.url()).pathname);
+  page.on("console", (message) => {
+    const problem = consoleProblem(message.type(), message.text(), screenNow());
+    if (problem !== null) problems.push(problem);
+  });
+  page.on("pageerror", (error) => { problems.push(uiProblem("uncaught", screenNow(), error.message)); });
+  page.on("response", (response) => {
+    if (response.status() >= 500) problems.push(uiProblem("5xx", screenNow(), `${response.status()} ${new URL(response.url()).pathname}`));
+  });
+  return function drainProblems() {
+    return problems.splice(0);
+  };
 }
 
 function visibleLinks(page) {
   return page.getByRole("link").filter({ visible: true });
 }
 
-async function linkCandidates(page) {
-  const here = new URL(page.url());
-  const anchors = await visibleLinks(page).evaluateAll((elements) => elements.map((element, index) => ({
+function describeAnchors(anchors) {
+  const approximateName = (anchor) => {
+    const label = anchor.getAttribute("aria-label");
+    if (label !== null) return label;
+    const copy = anchor.cloneNode(true);
+    for (const hidden of copy.querySelectorAll('[aria-hidden="true"]')) hidden.remove();
+    return copy.textContent ?? "";
+  };
+  return anchors.map((anchor, index) => ({
     index,
-    url: element.href,
-    name: (element.getAttribute("aria-label") ?? (() => {
-      const copy = element.cloneNode(true);
-      for (const hidden of copy.querySelectorAll('[aria-hidden="true"]')) hidden.remove();
-      return copy.textContent ?? "";
-    })()).trim().replace(/\s+/gu, " "),
-    newWindow: element.target !== "" && element.target !== "_self",
-    download: element.hasAttribute("download"),
-  })));
-  return anchors.flatMap((anchor) => {
-    if (anchor.url === "" || anchor.newWindow || anchor.download) return [];
-    const target = new URL(anchor.url);
-    if (target.origin !== here.origin) return [];
-    const href = target.pathname + target.search;
-    if (target.hash !== "" && href === here.pathname + here.search) return [];
-    return [{ href, name: anchor.name, index: anchor.index }];
-  });
+    url: anchor.href,
+    name: approximateName(anchor).trim().replace(/\s+/gu, " "),
+    newWindow: anchor.target !== "" && anchor.target !== "_self",
+    download: anchor.hasAttribute("download"),
+  }));
 }
 
-function failureDisplays(page) {
-  return page.evaluate(() => {
-    const errorClass = /(?:--|__|-)error$/u;
-    return [...document.querySelectorAll("[class]")]
-      .filter((element) => [...element.classList].some((token) => errorClass.test(token)))
-      .filter((element) => element.checkVisibility() && (element.textContent ?? "").trim() !== "")
-      .filter((element) => element.closest('[role="alert"]') === null && element.querySelector('[role="alert"]') === null)
-      .map((element) => (element.textContent ?? "").trim().replace(/\s+/gu, " ").slice(0, 80));
-  });
+async function linkCandidates(page) {
+  return linkTargets(await visibleLinks(page).evaluateAll(describeAnchors), new URL(page.url()));
+}
+
+async function failureDisplays(page) {
+  const elements = await page.evaluate(() => [...document.querySelectorAll("[class]")].map((element) => ({
+    classes: [...element.classList],
+    visible: element.checkVisibility(),
+    text: (element.textContent ?? "").trim().replace(/\s+/gu, " ").slice(0, 80),
+    insideAlert: element.closest('[role="alert"]') !== null,
+    containsAlert: element.querySelector('[role="alert"]') !== null,
+  })));
+  return failureDisplayTexts(elements);
 }
 
 async function signInAs({ page, seed, addMember, login, signedInHome, expect }, role) {
-  const owner = await seed({ verified: true, garden: GARDEN, role: "owner", name: `検証 ${ROLE_NAMES.owner}` });
-  const walker = role === "owner" ? owner : await seed({ verified: true, name: `検証 ${ROLE_NAMES[role]}` });
-  if (walker !== owner) addMember(walker, owner.garden, role);
-  expect(await login(walker) === 200, `${role} のログインに失敗した`);
+  const owner = await seed({ verified: true, garden: GARDEN, role: "owner", name: `検証 ${WALK_ROLE_NAMES.owner}` });
+  const user = role === "owner" ? owner : await seed({ verified: true, name: `検証 ${WALK_ROLE_NAMES[role]}` });
+  if (user !== owner) addMember(user, owner.garden, role);
+  expect(await login(user) === 200, `${role} のログインに失敗した`);
   await signedInHome();
   await page.getByRole("region", { name: "所属する園" }).getByText(GARDEN).waitFor();
 }
 
-async function lookAround(page, screenOf) {
-  const here = new URL(page.url());
-  return { path: here.pathname + here.search, screen: screenOf(here.pathname), candidates: await linkCandidates(page) };
+function problemLines(problems) {
+  return problems.map((problem) => `${problem.token}: ${problem.detail}`);
 }
 
-async function followLink({ page, step, expectNoProblems, requests, problemsSince, screenOf }, link, index) {
-  const before = page.url();
-  if (link.restart) await page.goto(link.href);
-  else await visibleLinks(page).nth(link.index).click();
-  await page.waitForURL((url) => url.href !== before || url.pathname + url.search === link.href);
-  await requests.quiet();
+async function lookAround({ page, expectNoProblems, drainProblems }, index) {
+  const late = drainProblems();
+  expectNoProblems(`${index - 1} 歩目のあとに届いた問題`, problemLines(late));
+  const here = new URL(page.url());
+  return { path: here.pathname + here.search, late, candidates: await linkCandidates(page) };
+}
+
+async function pressLink(page, link) {
+  const current = (await linkCandidates(page)).find((candidate) => candidate.index === link.index);
+  if (current?.href !== link.href || current?.name !== link.name) {
+    throw new Error(`押す前にリンクが入れ替わった: ${link.name}（${link.href}）のはずが ${current ? `${current.name}（${current.href}）` : "なし"}`);
+  }
+  await visibleLinks(page).nth(link.index).click();
+}
+
+async function followLink(walk, link, index) {
+  const { page, step, expectNoProblems, quiet, drainProblems, screenOf } = walk;
+  const before = new URL(page.url());
+  const fromScreen = screenOf(before.pathname);
+  if (link.kind === "restart") await page.goto(link.href);
+  else await pressLink(page, link);
+  await page.waitForURL((url) => url.href !== before.href || url.pathname + url.search === link.href, { timeout: QUIET_LIMIT_MS });
+  await quiet();
   const arrived = new URL(page.url());
   const screen = screenOf(arrived.pathname);
   const problems = distinctProblems([
-    ...problemsSince(),
-    ...(screen === null ? [uiProblem("off-map", arrived.pathname)] : []),
-    ...(await failureDisplays(page)).map((text) => uiProblem("no-alert", text)),
+    ...drainProblems(),
+    ...(screen === null ? [uiProblem("off-map", fromScreen, arrived.pathname)] : []),
+    ...(await failureDisplays(page)).map((text) => uiProblem("no-alert", screen, text)),
   ]);
-  expectNoProblems(`${index} 歩目 ${link.name}（${link.href}）`, problems.map((problem) => `${problem.token}: ${problem.detail}`));
+  expectNoProblems(`${index} 歩目 ${link.name}（${link.href}）`, problemLines(problems));
   if (problems.length > 0) await step(`${index} 歩目で問題: ${link.name}`, { screen });
   return { to: arrived.pathname + arrived.search, screen, problems };
 }
 
 export default async function uiRandomWalk(scenario) {
-  const { page, run, step, note, options, expect } = scenario;
+  const { page, run, step, note, options, expect, expectNoProblems } = scenario;
   expect(run.synthetic === true, "このシナリオは `launch --synthetic` で起動した run で回す");
-  const walk = parseWalkOptions(options);
-  const map = JSON.parse(await readFile(path.join(process.cwd(), "docs/harness/feature-map.json"), "utf8"));
-  const walker = { ...scenario, requests: trackRequests(page), problemsSince: collectSince(page), screenOf: screenMatcher(map.screens) };
-  await signInAs(scenario, walk.role);
-  await walker.requests.quiet();
-  scenario.expectNoProblems(`${walk.role} でログインしてホームを開くまで`, walker.problemsSince().map((problem) => `${problem.token}: ${problem.detail}`));
+  const settings = parseWalkOptions(options);
+  const screenOf = screenMatcher(JSON.parse(await readFile(FEATURE_MAP, "utf8")).screens);
+  const walk = { page, step, expectNoProblems, screenOf, quiet: trackRequests(page), drainProblems: collectProblems(page, screenOf) };
+  await signInAs(scenario, settings.role);
+  await walk.quiet();
+  expectNoProblems(`${settings.role} でログインしてホームを開くまで`, problemLines(walk.drainProblems()));
 
   const route = [];
+  const record = { ...settings, viewport: page.viewportSize(), startScreen: screenOf(new URL(page.url()).pathname) };
   try {
-    await randomWalk({ seed: walk.seed, steps: walk.steps, route, look: () => lookAround(page, walker.screenOf), follow: (link, index) => followLink(walker, link, index) });
+    await randomWalk({
+      seed: settings.seed,
+      steps: settings.steps,
+      route,
+      look: () => lookAround(walk, route.length + 1),
+      follow: (link, index) => followLink(walk, link, index),
+    });
+    const final = route.at(-1);
+    const late = walk.drainProblems();
+    final.problems = distinctProblems([...final.problems, ...late]);
+    expectNoProblems(`${settings.steps} 歩目のあとに届いた問題`, problemLines(late));
   } finally {
-    note("ランダムウォーク", renderWalk(walk, route));
+    note("ランダムウォーク", renderWalk(record, route));
   }
-  expect(route.length === walk.steps, `${walk.steps} 歩のうち ${route.length} 歩しか記録していない`);
-  await step(`${walk.steps} 歩たどった最後の画面`, { screen: route.at(-1).screen });
+  const last = route.at(-1);
+  await page.waitForURL((url) => url.pathname + url.search === last.to);
+  await step(`${settings.steps} 歩たどった最後の画面`, { screen: last.screen });
 }

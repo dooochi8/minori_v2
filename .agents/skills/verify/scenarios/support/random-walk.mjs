@@ -1,9 +1,13 @@
-const WALK_ROLES = Object.freeze(["owner", "admin", "member"]);
+export const WALK_ROLE_NAMES = Object.freeze({ owner: "園長", admin: "主任", member: "保育士" });
+const WALK_ROLES = Object.freeze(Object.keys(WALK_ROLE_NAMES));
 const DEFAULT_WALK_STEPS = 30;
 const MAX_WALK_STEPS = 500;
-export const HOME_RESTART = Object.freeze({ href: "/", name: "（リンクがないのでホームを開き直す）", restart: true });
-
 const SEED_LIMIT = 2 ** 32;
+const UI_FAILURE_TOKENS = new Set(["5xx", "uncaught", "console-error", "off-map", "no-alert"]);
+const BROWSER_CLIENT_ERROR = /^Failed to load resource: the server responded with a status of 4\d\d\b/u;
+const ERROR_CLASS = /(?:--|__|-)error$/u;
+
+export const HOME_RESTART = Object.freeze({ kind: "restart", href: "/", name: "（リンクがないのでホームを開き直す）" });
 
 export function createRandom(seed) {
   let state = seed >>> 0;
@@ -41,12 +45,48 @@ export function screenMatcher(screens) {
     .filter((screen) => screen.path !== "/*")
     .map((screen) => {
       const segments = screen.path.split("/").filter((segment) => segment !== "");
-      const parameters = segments.filter((segment) => segment.startsWith(":")).length;
+      const shape = segments.map((segment) => (segment.startsWith(":") ? "1" : "0")).join("");
       const body = segments.map((segment) => `/${segment.startsWith(":") ? "[^/]+" : escapeRegExp(segment)}`).join("");
-      return { id: screen.id, parameters, pattern: new RegExp(`^${body}/?$`, "u") };
+      return { id: screen.id, shape, pattern: new RegExp(`^${body}/?$`, "u") };
     })
-    .sort((left, right) => left.parameters - right.parameters || left.id.localeCompare(right.id));
+    .sort((left, right) => left.shape.localeCompare(right.shape) || left.id.localeCompare(right.id));
   return (pathname) => patterns.find((candidate) => candidate.pattern.test(pathname))?.id ?? null;
+}
+
+export function linkTargets(anchors, here) {
+  return anchors.flatMap((anchor) => {
+    if (anchor.url === "" || anchor.newWindow || anchor.download) return [];
+    const target = new URL(anchor.url);
+    if (target.origin !== here.origin) return [];
+    const href = target.pathname + target.search;
+    if (target.hash !== "" && href === here.pathname + here.search) return [];
+    return [{ kind: "click", href, name: anchor.name, index: anchor.index }];
+  });
+}
+
+export function failureDisplayTexts(elements) {
+  return elements
+    .filter((element) => element.classes.some((token) => ERROR_CLASS.test(token)))
+    .filter((element) => element.visible && element.text !== "" && !element.insideAlert && !element.containsAlert)
+    .map((element) => element.text);
+}
+
+export function uiProblem(token, screen, detail) {
+  if (!UI_FAILURE_TOKENS.has(token)) throw new Error(`UI の失敗のトークンではない: ${token}`);
+  return { token, screen, detail };
+}
+
+export function consoleProblem(type, text, screen) {
+  if (type !== "error" || BROWSER_CLIENT_ERROR.test(text)) return null;
+  return uiProblem("console-error", screen, text);
+}
+
+export function fingerprint(problem) {
+  return `ui ${problem.screen ?? "-"};${problem.token};-`;
+}
+
+export function distinctProblems(problems) {
+  return [...new Map(problems.map((problem) => [`${fingerprint(problem)}\u0000${problem.detail}`, problem])).values()];
 }
 
 function linkKey(link) {
@@ -54,41 +94,22 @@ function linkKey(link) {
 }
 
 export function pickLink(random, candidates) {
-  const unique = [...new Map(candidates.map((link) => [linkKey(link), link])).values()]
-    .sort((left, right) => (linkKey(left) < linkKey(right) ? -1 : linkKey(left) > linkKey(right) ? 1 : 0));
-  if (unique.length === 0) return null;
-  return unique[Math.floor(random() * unique.length)];
+  const unique = new Map();
+  for (const link of candidates) if (!unique.has(linkKey(link))) unique.set(linkKey(link), link);
+  const keys = [...unique.keys()].sort();
+  if (keys.length === 0) return null;
+  return unique.get(keys[Math.floor(random() * keys.length)]);
 }
 
-const UI_FAILURES = Object.freeze({
-  "5xx": "5xx 応答",
-  uncaught: "未捕捉の例外",
-  "console-error": "コンソールエラー",
-  "off-map": "機能マップにない画面",
-  "no-alert": "role=alert のない失敗表示",
-});
-
-export function uiProblem(token, detail) {
-  if (!Object.hasOwn(UI_FAILURES, token)) throw new Error(`UI の失敗のトークンではない: ${token}`);
-  return { token, detail };
-}
-
-export function distinctProblems(problems) {
-  return [...new Map(problems.map((problem) => [`${problem.token}\u0000${problem.detail}`, problem])).values()];
-}
-
-export function fingerprint(screen, problem) {
-  return `ui ${screen ?? "-"};${problem.token};-`;
-}
-
-export async function randomWalk({ seed, steps, look, follow, route = [] }) {
+export async function randomWalk({ seed, steps, route, look, follow }) {
   const random = createRandom(seed);
   for (let index = 1; index <= steps; index += 1) {
     const here = await look();
+    const previous = route.at(-1);
+    if (previous !== undefined) previous.problems = distinctProblems([...previous.problems, ...here.late]);
     const link = pickLink(random, here.candidates) ?? HOME_RESTART;
-    route.push({ index, from: here.path, fromScreen: here.screen, link, ...await follow(link, index) });
+    route.push({ index, from: here.path, link, ...await follow(link, index) });
   }
-  return route;
 }
 
 function cell(value) {
@@ -97,15 +118,16 @@ function cell(value) {
 
 function problemCell(entry) {
   if (entry.problems.length === 0) return "—";
-  return entry.problems.map((problem) => `\`${cell(fingerprint(entry.screen ?? entry.fromScreen, problem))}\` ${cell(problem.detail)}`).join("<br>");
+  return entry.problems.map((problem) => `\`${cell(fingerprint(problem))}\` ${cell(problem.detail)}`).join("<br>");
 }
 
-export function renderWalk({ seed, steps, role }, route) {
+export function renderWalk({ seed, steps, role, viewport, startScreen }, route) {
   const failed = route.filter((entry) => entry.problems.length > 0);
+  const size = `${viewport.width}x${viewport.height}`;
   return [
-    `- seed: \`${seed}\` / 役割: ${role} / 歩数: ${steps}`,
-    `- 再実行: \`node scripts/verify-app.mjs run explore/ui-random-walk --seed ${seed} --steps ${steps} --role ${role}\``,
-    `- 画面 ID の列: ${[route[0]?.fromScreen, ...route.map((entry) => entry.screen)].map((screen) => screen ?? "?").join(" → ")}`,
+    `- seed: \`${seed}\` / 役割: ${role} / 歩数: ${steps} / 画面サイズ: ${size}`,
+    `- 再実行: \`node scripts/verify-app.mjs run explore/ui-random-walk --seed ${seed} --steps ${steps} --role ${role} --viewport ${size}\``,
+    `- 画面 ID の列: ${[startScreen, ...route.map((entry) => entry.screen)].map((screen) => screen ?? "?").join(" → ")}`,
     `- 問題のあった歩: ${failed.length} / ${route.length}`,
     "",
     "| 歩 | 元の URL | たどったリンク | 着いた URL | 画面 | 問題（fingerprint と内容） |",

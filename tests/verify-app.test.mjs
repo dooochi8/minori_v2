@@ -44,7 +44,7 @@ import {
   aiEnvVars,
 } from "../scripts/verify-app.mjs";
 import { smokeTargets } from "../.agents/skills/verify/scenarios/screens-smoke.mjs";
-import { HOME_RESTART, createRandom, distinctProblems, fingerprint, parseWalkOptions, pickLink, randomWalk, renderWalk, screenMatcher, uiProblem } from "../.agents/skills/verify/scenarios/support/random-walk.mjs";
+import { HOME_RESTART, consoleProblem, createRandom, distinctProblems, failureDisplayTexts, fingerprint, linkTargets, parseWalkOptions, pickLink, randomWalk, renderWalk, screenMatcher, uiProblem } from "../.agents/skills/verify/scenarios/support/random-walk.mjs";
 
 test("引数はコマンド・位置引数・値つき・真偽のオプションに分ける", () => {
   assert.deepEqual(parseArgs(["run", "home-signed-in", "--viewport", "320x640", "--verified", "--as=a@example.invalid"]), {
@@ -214,19 +214,23 @@ function featureMapGraph(map, extraLinks = {}) {
 
 async function walkGraph({ seed, steps, linksOf, matcher, shuffle = false }) {
   let current = "/";
-  return randomWalk({
+  const route = [];
+  await randomWalk({
     seed,
     steps,
+    route,
     look: async () => {
       const candidates = linksOf(current);
-      return { path: current, screen: matcher(current), candidates: shuffle ? [...candidates].reverse() : candidates };
+      return { path: current, late: [], candidates: shuffle ? [...candidates].reverse() : candidates };
     },
     follow: async (link) => {
+      const from = matcher(current);
       current = link.href;
       const screen = matcher(current);
-      return { to: current, screen, problems: screen === null ? [uiProblem("off-map", current)] : [] };
+      return { to: current, screen, problems: screen === null ? [uiProblem("off-map", from, current)] : [] };
     },
   });
+  return route;
 }
 
 test("ランダムウォークは同じ seed なら機能マップの上で同じ経路をたどり、リンクの並び順に左右されない", async () => {
@@ -244,17 +248,71 @@ test("ランダムウォークは同じ seed なら機能マップの上で同�
   assert.deepEqual(first.flatMap((entry) => entry.problems), []);
 });
 
-test("ランダムウォークは機能マップにない画面への到達を問題にし、リンクのない画面からはホームへ戻る", async () => {
+test("ランダムウォークは機能マップにない画面への到達を元の画面の問題にし、リンクのない画面からはホームへ戻る", async () => {
   const map = await readFeatureMap();
   const matcher = screenMatcher(map.screens);
-  const broken = await walkGraph({ seed: 1, steps: 30, linksOf: () => [{ href: "/no-such-screen", name: "壊れたリンク" }], matcher });
-  assert.deepEqual(broken[0].problems, [{ token: "off-map", detail: "/no-such-screen" }]);
-  assert.equal(fingerprint(broken[0].screen ?? broken[0].fromScreen, broken[0].problems[0]), "ui home;off-map;-");
-  assert.throws(() => uiProblem("timeout", "x"), /UI の失敗のトークンではない: timeout/u);
-  assert.deepEqual(distinctProblems([uiProblem("console-error", "a"), uiProblem("console-error", "a"), uiProblem("no-alert", "a")]), [uiProblem("console-error", "a"), uiProblem("no-alert", "a")]);
+  const broken = await walkGraph({ seed: 1, steps: 30, linksOf: () => [{ kind: "click", href: "/no-such-screen", name: "壊れたリンク" }], matcher });
+  assert.deepEqual(broken[0].problems, [{ token: "off-map", screen: "home", detail: "/no-such-screen" }]);
+  assert.equal(fingerprint(broken[0].problems[0]), "ui home;off-map;-");
+  assert.equal(fingerprint(broken[1].problems[0]), "ui -;off-map;-");
+  assert.throws(() => uiProblem("timeout", "home", "x"), /UI の失敗のトークンではない: timeout/u);
+  assert.deepEqual(distinctProblems([uiProblem("console-error", "home", "a"), uiProblem("console-error", "home", "a"), uiProblem("console-error", "runs", "a")]), [uiProblem("console-error", "home", "a"), uiProblem("console-error", "runs", "a")]);
   const stranded = await walkGraph({ seed: 1, steps: 2, linksOf: () => [], matcher });
   assert.deepEqual(stranded.map((entry) => entry.link), [HOME_RESTART, HOME_RESTART]);
   assert.deepEqual(stranded.map((entry) => entry.screen), ["home", "home"]);
+});
+
+test("歩いたあとに届いた問題は、その前の歩に足す", async () => {
+  const route = [];
+  const late = [[], [uiProblem("console-error", "home", "遅れたエラー")]];
+  let looks = 0;
+  await randomWalk({
+    seed: 3,
+    steps: 2,
+    route,
+    look: async () => ({ path: "/", late: late[looks++], candidates: [] }),
+    follow: async () => ({ to: "/", screen: "home", problems: [] }),
+  });
+  assert.deepEqual(route.map((entry) => entry.problems.map((problem) => problem.detail)), [["遅れたエラー"], []]);
+});
+
+test("候補のリンクは同じオリジンで、別ウィンドウ・ダウンロード・同じページの見出しへのリンクを除く", () => {
+  const here = new URL("http://localhost:15173/settings?tab=a");
+  const anchor = (index, url, extra = {}) => ({ index, url, name: `L${index}`, newWindow: false, download: false, ...extra });
+  assert.deepEqual(linkTargets([
+    anchor(0, "http://localhost:15173/runs?x=1#top"),
+    anchor(1, "https://example.com/"),
+    anchor(2, "http://localhost:15173/legal/terms", { newWindow: true }),
+    anchor(3, "http://localhost:15173/export", { download: true }),
+    anchor(4, "http://localhost:15173/settings?tab=a#main"),
+    anchor(5, "http://localhost:15173/settings?tab=b#main"),
+    anchor(6, ""),
+  ], here), [
+    { kind: "click", href: "/runs?x=1", name: "L0", index: 0 },
+    { kind: "click", href: "/settings?tab=b", name: "L5", index: 5 },
+  ]);
+});
+
+test("失敗表示は error で終わる class の見えている要素のうち、role=alert の内にも外にもないもの", () => {
+  const element = (text, extra = {}) => ({ classes: ["form-message", "form-message--error"], visible: true, text, insideAlert: false, containsAlert: false, ...extra });
+  assert.deepEqual(failureDisplayTexts([
+    element("知らせない失敗"),
+    element("alert の中", { insideAlert: true }),
+    element("alert を含む", { containsAlert: true }),
+    element("隠れている", { visible: false }),
+    element(""),
+    element("区切りが違う", { classes: ["errors-list"] }),
+    element("ブロック要素", { classes: ["ai-history-entry__error"] }),
+    element("単語の終わり", { classes: ["shared-artifacts-inline-error"] }),
+    element("危険ボタン", { classes: ["danger-button"] }),
+  ]), ["知らせない失敗", "ブロック要素", "単語の終わり"]);
+});
+
+test("コンソールのエラーは数え、ブラウザが出す 4xx の読み込み失敗と error 以外は数えない", () => {
+  assert.deepEqual(consoleProblem("error", "boom", "home"), uiProblem("console-error", "home", "boom"));
+  assert.equal(consoleProblem("error", "Failed to load resource: the server responded with a status of 403 (Forbidden)", "members"), null);
+  assert.deepEqual(consoleProblem("error", "Failed to load resource: the server responded with a status of 500 (Internal Server Error)", "runs")?.token, "console-error");
+  assert.equal(consoleProblem("warning", "boom", "home"), null);
 });
 
 test("画面の照合は固定の区切りを引数より優先し、該当がなければ null（/* の画面には当てない）", () => {
@@ -273,16 +331,18 @@ test("画面の照合は固定の区切りを引数より優先し、該当が�
   assert.equal(matcher("/ai/mail"), "feature");
   assert.equal(matcher("/runs/abc/extra"), null);
   assert.equal(matcher("/x.y"), null);
+  const tie = screenMatcher([{ id: "a", path: "/:kind/new" }, { id: "b", path: "/runs/:runId" }]);
+  assert.equal(tie("/runs/new"), "b");
 });
 
-test("乱数は seed で決まり、リンクは名前と行き先で重複を除いてから選ぶ", () => {
+test("乱数は seed で決まり、リンクは名前と行き先で重複を除いて（先に出たものを残して）から選ぶ", () => {
   const draw = (seed) => Array.from({ length: 5 }, createRandom(seed));
   assert.deepEqual(draw(42), draw(42));
   assert.notDeepEqual(draw(42), draw(43));
   assert.ok(draw(7).every((value) => value >= 0 && value < 1));
   const fixed = () => 0.99;
-  const picked = pickLink(fixed, [{ href: "/b", name: "B" }, { href: "/a", name: "A" }, { href: "/b", name: "B", index: 3 }]);
-  assert.deepEqual(picked, { href: "/b", name: "B", index: 3 });
+  const picked = pickLink(fixed, [{ href: "/b", name: "B", index: 0 }, { href: "/a", name: "A", index: 1 }, { href: "/b", name: "B", index: 3 }]);
+  assert.deepEqual(picked, { href: "/b", name: "B", index: 0 });
   assert.equal(pickLink(fixed, []), null);
 });
 
@@ -299,17 +359,17 @@ test("ランダムウォークの引数は seed・歩数・役割を検査し、
   ]) assert.throws(() => parseWalkOptions(options), message, JSON.stringify(options));
 });
 
-test("ランダムウォークの記録は seed・再実行のコマンド・画面 ID の列と、歩ごとの経路と fingerprint を表にする", () => {
-  const lines = renderWalk({ seed: 9, steps: 2, role: "admin" }, [
-    { index: 1, from: "/", fromScreen: "home", link: { href: "/runs", name: "AI結果" }, to: "/runs", screen: "runs", problems: [] },
-    { index: 2, from: "/runs", fromScreen: "runs", link: { href: "/x|y", name: "壊れた" }, to: "/x|y", screen: null, problems: [uiProblem("off-map", "/x|y"), uiProblem("console-error", "boom")] },
+test("ランダムウォークの記録は seed・画面サイズ・再実行のコマンド・画面 ID の列と、歩ごとの経路と fingerprint を表にする", () => {
+  const lines = renderWalk({ seed: 9, steps: 2, role: "admin", viewport: { width: 320, height: 640 }, startScreen: "home" }, [
+    { index: 1, from: "/", link: { href: "/runs", name: "AI結果" }, to: "/runs", screen: "runs", problems: [] },
+    { index: 2, from: "/runs", link: { href: "/x|y", name: "壊れた" }, to: "/x|y", screen: null, problems: [uiProblem("off-map", "runs", "/x|y"), uiProblem("console-error", null, "boom")] },
   ]);
-  assert.equal(lines[0], "- seed: `9` / 役割: admin / 歩数: 2");
-  assert.equal(lines[1], "- 再実行: `node scripts/verify-app.mjs run explore/ui-random-walk --seed 9 --steps 2 --role admin`");
+  assert.equal(lines[0], "- seed: `9` / 役割: admin / 歩数: 2 / 画面サイズ: 320x640");
+  assert.equal(lines[1], "- 再実行: `node scripts/verify-app.mjs run explore/ui-random-walk --seed 9 --steps 2 --role admin --viewport 320x640`");
   assert.equal(lines[2], "- 画面 ID の列: home → runs → ?");
   assert.equal(lines[3], "- 問題のあった歩: 1 / 2");
   assert.equal(lines.at(-2), "| 1 | `/` | AI結果（`/runs`） | `/runs` | runs | — |");
-  assert.equal(lines.at(-1), "| 2 | `/runs` | 壊れた（`/x\\|y`） | `/x\\|y` | — | `ui runs;off-map;-` /x\\|y<br>`ui runs;console-error;-` boom |");
+  assert.equal(lines.at(-1), "| 2 | `/runs` | 壊れた（`/x\\|y`） | `/x\\|y` | — | `ui runs;off-map;-` /x\\|y<br>`ui -;console-error;-` boom |");
 });
 
 test("スモークはパラメータ付きの画面を開かない", async () => {

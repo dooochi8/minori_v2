@@ -2,7 +2,7 @@
 
 ファジングの起点、失敗の定義、反例の記録と起票、止める条件を定める運用の正本。段階3の柱 A（[factory.md](factory.md#a-リリースごとのファジングと修正pr)）の設計を、実行できる手順にしたもので、factory.md と食い違うときはこの文書を優先する。追跡は Linear の親イシュー HIRANO-542 とその子イシュー。
 
-状態（2026-12-16 JST）: API の外部境界のファザー（`pnpm fuzz:api`、HIRANO-544）と、プロパティテストの増量（`FUZZ_RUNS`、HIRANO-545、手順は [property-testing.md](property-testing.md#節目の増量実行)）がある。2026-12-16 から UI ランダムウォーク（`explore/ui-random-walk`、HIRANO-546）がある。
+状態（2026-12-16 JST）: API の外部境界のファザー（`pnpm fuzz:api`、HIRANO-544）と、プロパティテストの増量（`FUZZ_RUNS`、HIRANO-545、手順は [property-testing.md](property-testing.md#節目の増量実行)）と、UI ランダムウォーク（`explore/ui-random-walk`、HIRANO-546）がある。
 
 ## API のファザーの実行
 
@@ -32,9 +32,11 @@ node scripts/verify-app.mjs cleanup
 | `explore/ui-random-walk` | owner・admin・member（`--role`、既定は owner） | 自分の園の利用者でログインし、画面に見えている同じオリジンのリンクを seed つきの乱数で1つ選んで押すことを `--steps` 回（既定30）くり返す。各歩で `5xx`・`uncaught`・`console-error`・`off-map`・`no-alert` を記録する |
 
 - `launch --synthetic` の run だけで回る。シナリオが園の owner と、`--role` が owner でなければその役割の職員を作る。ボタンは押さず、AI の生成・送信・書き出しは行わない。
-- 候補のリンクは行き先と名前で重複を除き、並べ替えてから選ぶ。同じ seed・役割・歩数なら同じ経路になる。リンクのない画面ではホームを開き直す。
-- `off-map` は `docs/harness/feature-map.json` の画面のパス（`/*` を除く）のどれにも当たらない URL に着いたとき。`no-alert` は、class が `-error`・`--error`・`__error` で終わる表示中の要素が `role=alert` の中にも外側にもないとき。
-- `--seed` を省くと時刻から作る。証跡の `summary.md` の「ランダムウォーク」に seed・再実行のコマンド・画面 ID の列・歩ごとの表（fingerprint つき）が出て、問題のあった歩はスクリーンショットを残す。1つでも問題があれば終了コード 1。
+- 候補のリンクは行き先と名前で重複を除き、並べ替えてから選ぶ。今いる画面へのリンク（設定画面の「設定」など）も候補に入れる。リンクのない画面ではホームを開き直す。候補は見えているリンクだけなので、同じ経路になるのは seed・役割・歩数・画面サイズ（`--viewport`）が同じときに限る。
+- `off-map` は `docs/harness/feature-map.json` の画面のパス（`/*` を除く）のどれにも当たらない URL に着いたときで、fingerprint の画面 ID はリンクを持っていた元の画面とする。`no-alert` は、class が `-error`・`--error`・`__error` で終わる表示中の要素が `role=alert` の中にも外側にもないとき。`console-error` から、ブラウザが 4xx 応答に出す「Failed to load resource: … status of 4xx」は除く（4xx は失敗に数えない）。ほかの問題は、起きた時点の URL の画面 ID で記録する。
+- コンソールエラーと 5xx は `pnpm drive` 本体も数えるので、`summary.md` の「コンソールエラーと5xx応答」とランダムウォークの表の両方に出る。
+- `--seed` を省くと時刻から作る。証跡の `summary.md` の「ランダムウォーク」に seed・画面サイズ・再実行のコマンド・画面 ID の列・歩ごとの表（fingerprint つき）が出て、問題のあった歩はスクリーンショットを残す。1つでも問題があれば終了コード 1。
+- 1歩ごとに、通信と `aria-busy` が終わるのを最大10秒待つ。超えたとき、押す前にリンクが入れ替わったとき、押しても URL が10秒変わらないときは、その歩で止めて失敗にする（表はそこまでの歩だけになる）。
 - `scenarios/explore/` のシナリオは suite と CI の `pnpm drive:ci` に入らない。
 
 ## 起点
@@ -51,7 +53,7 @@ node scripts/verify-app.mjs cleanup
 |---|---|---|
 | API の外部境界 | `api` | fast-check で不正な JSON・巨大値・境界値・ヘッダの組合せを作り、ローカルの Miniflare のルーターへ送る |
 | プロパティテストの増量 | `prop` | 既存のプロパティテスト（[property-testing.md](property-testing.md)）の実行回数を、ファジングの実行時だけ増やす（通常の `pnpm test` では増やさない） |
-| UI ランダムウォーク | `ui` | 機能マップ（[feature-map.md](feature-map.md)）のナビとリンクを辺としてたどる `pnpm drive` のシナリオ |
+| UI ランダムウォーク | `ui` | 画面に見えているリンク（ナビを含む）をたどり、着いた画面を機能マップ（[feature-map.md](feature-map.md)）で照合する `pnpm drive` のシナリオ |
 
 ## 失敗の定義
 
