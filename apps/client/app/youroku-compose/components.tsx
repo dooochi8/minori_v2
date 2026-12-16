@@ -5,6 +5,7 @@ import { useUnmount } from "../platform/use-unmount.js";
 import { TEXT_FIELD_LABELS, YOUROKU_GRADES, YOUROKU_OUTPUT_FIELDS, parseYourokuInput, yourokuInputToWire, YOUROKU_TEXT_MAX_LENGTH, type YourokuOutputField } from "@minori/contracts";
 
 import { ComposeLeaveDialog } from "../compose-leave-guard";
+import { CopyLabel } from "../copy-label.js";
 import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
 import { createYourokuCopyController, createYourokuEditorState, presentYourokuRun, reduceYourokuEditor, yourokuEditingDraft, yourokuOversizedField } from "./model";
@@ -189,16 +190,16 @@ export function YourokuComposeForm({
   return (
     <>
       <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />
-      <form className="youroku-compose-form" onSubmit={(event) => event.preventDefault()} noValidate>
-        <section className="youroku-compose-card youroku-compose-card--inputs" aria-labelledby="youroku-input-title">
-          <div className="youroku-compose-card__heading">
+      <form className="compose-form compose-layout" onSubmit={(event) => event.preventDefault()} noValidate>
+        <section className="compose-card" aria-labelledby="youroku-input-title">
+          <div className="compose-card__heading">
             <div>
               <h2 id="youroku-input-title">指導要録の材料を入力</h2>
             </div>
-            <span className="youroku-compose-badge">下書き</span>
+            <span className="compose-badge">下書き</span>
           </div>
 
-          <label className="youroku-compose-field" htmlFor="youroku-grade">
+          <label className="compose-field" htmlFor="youroku-grade">
             <span>学年 <small>必須</small></span>
             <em>年少以前、年少、年中、年長から選びます。</em>
             <select
@@ -215,7 +216,7 @@ export function YourokuComposeForm({
             </select>
           </label>
 
-          <label className="youroku-compose-field" htmlFor="youroku-episode">
+          <label className="compose-field" htmlFor="youroku-episode">
             <span>今年のエピソード <small>必須</small></span>
             <em>見た事実だけを書きます。足りないときは、あとで不足として残します。</em>
             <textarea
@@ -229,7 +230,7 @@ export function YourokuComposeForm({
             />
           </label>
 
-          <label className="youroku-compose-field" htmlFor="youroku-prior-record">
+          <label className="compose-field" htmlFor="youroku-prior-record">
             <span>前年度記録 <small>任意</small></span>
             <em>空欄のときは、昨年との違いを作りません。</em>
             <textarea
@@ -242,14 +243,14 @@ export function YourokuComposeForm({
             />
           </label>
 
-          <p className="youroku-compose-privacy" id="youroku-privacy-note">
+          <p className="compose-privacy" id="youroku-privacy-note">
             生成前に個人情報と事実を確認してください。生成後の文案と校正は自動保存されます。保存した版は明示的に残せます。入力した材料と生成前の手動編集は、この画面を離れると失われます。ログインが切れたときは安全のため表示を閉じます。個人情報は必要最小限にしてください。人の確認前は下書きです。完成や提出済みにはしません。
           </p>
           {check.error !== null ? <p className="form-message form-message--error" role="alert">{check.error}</p> : null}
           {check.phase === "input" ? (
-            <div className="youroku-compose-check-actions">
+            <div className="compose-check-actions">
               <button
-                className="youroku-compose-secondary form-primary-button"
+                className="compose-secondary form-primary-button"
                 type="button"
                 onClick={() => setCheck((current) => reduceYourokuCheck(current, {
                   type: "continue",
@@ -263,18 +264,18 @@ export function YourokuComposeForm({
         </section>
 
         {check.phase === "privacy" ? (
-          <section className="youroku-compose-card" aria-labelledby="youroku-privacy-title">
-            <div className="youroku-compose-card__heading">
+          <section className="compose-card" aria-labelledby="youroku-privacy-title">
+            <div className="compose-card__heading">
               <div>
                 <h2 id="youroku-privacy-title">個人情報の確認</h2>
               </div>
             </div>
-            <p className="youroku-compose-privacy">入力に個人情報が含まれるときは、必要な範囲か確認してください。確認後に生成ボタンを押すと、選択した園の実行として材料を送信します。</p>
-            <div className="youroku-compose-check-actions">
-              <button className="youroku-compose-secondary form-primary-button" type="button" onClick={() => setCheck((current) => reduceYourokuCheck(current, { type: "confirm" }))}>
+            <p className="compose-privacy">入力に個人情報が含まれるときは、必要な範囲か確認してください。確認後に生成ボタンを押すと、選択した園の実行として材料を送信します。</p>
+            <div className="compose-check-actions">
+              <button className="compose-secondary form-primary-button" type="button" onClick={() => setCheck((current) => reduceYourokuCheck(current, { type: "confirm" }))}>
                 確認して続ける
               </button>
-              <button className="youroku-compose-copy" type="button" onClick={() => setCheck((current) => reduceYourokuCheck(current, { type: "back" }))}>
+              <button className="compose-copy" type="button" onClick={() => setCheck((current) => reduceYourokuCheck(current, { type: "back" }))}>
                 入力に戻る
               </button>
             </div>
@@ -282,71 +283,75 @@ export function YourokuComposeForm({
         ) : null}
 
         {check.phase === "confirmed" && !generation.available && !generation.busy ? (
-          <section className="youroku-compose-card" role="status" aria-labelledby="youroku-unpublished-title">
-            <div className="youroku-compose-card__heading">
+          <section className="compose-card" role="status" aria-labelledby="youroku-unpublished-title">
+            <div className="compose-card__heading">
               <div>
                 <h2 id="youroku-unpublished-title">{generation.suspended ? "この園では一時停止中です" : "この機能はまだ公開されていません"}</h2>
               </div>
             </div>
-            <p className="youroku-compose-privacy">現在は生成を開始できません。入力と手動編集を保持しています。人の確認前は下書きです。完成や提出済みにはしません。</p>
-            <div className="youroku-compose-check-actions">
-              <button className="youroku-compose-copy" type="button" onClick={() => setCheck((current) => reduceYourokuCheck(current, { type: "back" }))}>
+            <p className="compose-privacy">現在は生成を開始できません。入力と手動編集を保持しています。人の確認前は下書きです。完成や提出済みにはしません。</p>
+            <div className="compose-check-actions">
+              <button className="compose-copy" type="button" onClick={() => setCheck((current) => reduceYourokuCheck(current, { type: "back" }))}>
                 入力に戻る
               </button>
             </div>
           </section>
         ) : null}
 
-        {result.kind !== "idle" && result.kind !== "completed" ? (
-          <p className={result.kind === "failed" || result.kind === "error" ? "form-message form-message--error" : "form-message"} role={result.kind === "failed" || result.kind === "error" ? "alert" : "status"} data-outcome={result.kind}>{result.message}</p>
-        ) : null}
+        <div className="compose-layout__result" data-busy={generation.busy || undefined}>
+          {result.kind !== "idle" && result.kind !== "completed" ? (
+            <p className={result.kind === "failed" || result.kind === "error" ? "form-message form-message--error" : "form-message"} role={result.kind === "failed" || result.kind === "error" ? "alert" : "status"} data-outcome={result.kind}>{result.message}</p>
+          ) : null}
 
-        {generation.unknownRecovery === "confirm" ? <section className="youroku-compose-card" aria-label="受付不明の確認">
-          <p>同じ内容で受付を確認します。新しい生成は開始せず、元の入力と編集内容を保持します。</p>
-          <button className="youroku-compose-secondary" type="button" disabled={recovering || !persistent.ready} onClick={() => void confirmUnknown()}>同じ内容で受付を確認</button>
-        </section> : null}
-        {generation.unknownRecovery === "discard" ? <section className="youroku-compose-card" aria-label="受付情報の解除">
-          <p role="alert">送信した本文がこの画面に残っていないため、受付を確認できません。解除はサーバーの実行を取り消しません。前回が受付済みの場合、もう一度生成すると重複実行になる可能性があります。</p>
-          <label className="youroku-discard-choice"><input type="checkbox" checked={discardAcknowledged} disabled={recovering} onChange={(event) => setDiscardAcknowledged(event.target.checked)} />重複実行の可能性を理解しました</label>
-          <button className="youroku-compose-secondary" type="button" disabled={recovering || !discardAcknowledged || !persistent.ready} onClick={discardUnknown}>受付情報を解除</button>
-          {discardFailed ? <p role="alert">端末の受付情報を解除できません。端末の保存状態を確認してください。</p> : null}
-        </section> : null}
-        {generation.state.kind === "observation_failed" ? <button className="youroku-compose-secondary" type="button" disabled={!persistent.ready} onClick={retryObservation}>実行結果を再確認</button> : null}
-        {submission?.kind === "quota_rejected" ? <p className="form-message" role="status">利用枠を超えています。現在の3欄を保持しています。{submission.retry === "explicit" ? "利用枠を確認してから、生成ボタンで再試行してください。" : "端末の受付情報を解除できません。編集内容を回収し、端末の保存状態を確認してください。"}</p> : null}
-        {submission?.kind === "suspended_rejected" ? <p className="form-message" role="status">{textSuspensionMessage(submission)}</p> : null}
-        {storageUnavailable ? <p className="form-message" role="alert">端末に受付情報を保存できず、生成を開始していません。端末の保存状態を確認してから、生成ボタンで再試行してください。</p> : null}
+          {generation.unknownRecovery === "confirm" ? <section className="compose-card" aria-label="受付不明の確認">
+            <p>同じ内容で受付を確認します。新しい生成は開始せず、元の入力と編集内容を保持します。</p>
+            <button className="compose-secondary" type="button" disabled={recovering || !persistent.ready} onClick={() => void confirmUnknown()}>同じ内容で受付を確認</button>
+          </section> : null}
+          {generation.unknownRecovery === "discard" ? <section className="compose-card" aria-label="受付情報の解除">
+            <p role="alert">送信した本文がこの画面に残っていないため、受付を確認できません。解除はサーバーの実行を取り消しません。前回が受付済みの場合、もう一度生成すると重複実行になる可能性があります。</p>
+            <label className="youroku-discard-choice"><input type="checkbox" checked={discardAcknowledged} disabled={recovering} onChange={(event) => setDiscardAcknowledged(event.target.checked)} />重複実行の可能性を理解しました</label>
+            <button className="compose-secondary" type="button" disabled={recovering || !discardAcknowledged || !persistent.ready} onClick={discardUnknown}>受付情報を解除</button>
+            {discardFailed ? <p role="alert">端末の受付情報を解除できません。端末の保存状態を確認してください。</p> : null}
+          </section> : null}
+          {generation.state.kind === "observation_failed" ? <button className="compose-secondary" type="button" disabled={!persistent.ready} onClick={retryObservation}>実行結果を再確認</button> : null}
+          {submission?.kind === "quota_rejected" ? <p className="form-message" role="status">利用枠を超えています。現在の3欄を保持しています。{submission.retry === "explicit" ? "利用枠を確認してから、生成ボタンで再試行してください。" : "端末の受付情報を解除できません。編集内容を回収し、端末の保存状態を確認してください。"}</p> : null}
+          {submission?.kind === "suspended_rejected" ? <p className="form-message" role="status">{textSuspensionMessage(submission)}</p> : null}
+          {storageUnavailable ? <p className="form-message" role="alert">端末に受付情報を保存できず、生成を開始していません。端末の保存状態を確認してから、生成ボタンで再試行してください。</p> : null}
 
-        {persistent.source !== null ? (
-          <section className="youroku-compose-source" aria-labelledby="youroku-source-title" data-run-id={persistent.source.runId}>
-            <div className="youroku-compose-source__heading">
-              <h2 id="youroku-source-title">元AI出力</h2>
-              <span>下書き・未確認</span>
-            </div>
-            <p className="youroku-compose-source__note">入力にない成長や診断がないか確認してください。再生成時は、現在の3欄を引き継ぐか選べます。</p>
-            {result.kind === "completed" && result.settlementPending ? <p className="form-message" role="status">利用量を確認中です。結果は下書きとして確認できます。</p> : null}
-            {YOUROKU_OUTPUT_FIELDS.map((field) => <div key={field}><h3>{TEXT_FIELD_LABELS.youroku[field]}</h3><pre>{persistent.source?.draft[field]}</pre></div>)}
-          </section>
-        ) : null}
+          {persistent.source !== null ? (
+            <section className="compose-source" aria-labelledby="youroku-source-title" data-run-id={persistent.source.runId}>
+              <div className="compose-source__heading">
+                <h2 id="youroku-source-title">元AI出力</h2>
+                <span>下書き・未確認</span>
+              </div>
+              <p className="compose-source__note">入力にない成長や診断がないか確認してください。再生成時は、現在の3欄を引き継ぐか選べます。</p>
+              {result.kind === "completed" && result.settlementPending ? <p className="form-message" role="status">利用量を確認中です。結果は下書きとして確認できます。</p> : null}
+              {YOUROKU_OUTPUT_FIELDS.map((field) => <div key={field}><h3>{TEXT_FIELD_LABELS.youroku[field]}</h3><pre>{persistent.source?.draft[field]}</pre></div>)}
+            </section>
+          ) : null}
 
-        {persistent.target ? (
-          <fieldset className="text-draft-editor-frame" disabled={generation.busy && generation.state.kind !== "acceptance_unknown" && submission?.kind !== "quota_rejected" && submission?.kind !== "suspended_rejected"}>
-            <PersistentTextEditor target={persistent.target} {...(persistent.initialDraft ? { initialDraft: persistent.initialDraft } : {})} onChange={persistent.onChange} copyFields={YOUROKU_OUTPUT_FIELDS}
-              onUnauthorized={() => { setAccessLost(true); copyControllerRef.current?.invalidate(); onUnauthorized(); }} />
-          </fieldset>
-        ) : <section className="youroku-compose-card" aria-labelledby="youroku-edit-title">
-          <div className="youroku-compose-card__heading">
+          {persistent.target ? (
+            <fieldset className="text-draft-editor-frame" disabled={generation.busy && generation.state.kind !== "acceptance_unknown" && submission?.kind !== "quota_rejected" && submission?.kind !== "suspended_rejected"}>
+              <PersistentTextEditor target={persistent.target} {...(persistent.initialDraft ? { initialDraft: persistent.initialDraft } : {})} onChange={persistent.onChange} copyFields={YOUROKU_OUTPUT_FIELDS}
+                onUnauthorized={() => { setAccessLost(true); copyControllerRef.current?.invalidate(); onUnauthorized(); }} />
+            </fieldset>
+          ) : null}
+        </div>
+
+        {persistent.target ? null : <section className="compose-card" aria-labelledby="youroku-edit-title">
+          <div className="compose-card__heading">
             <div>
               <h2 id="youroku-edit-title">文案と校正を編集</h2>
             </div>
-            <span className="youroku-compose-badge">未確認</span>
+            <span className="compose-badge">未確認</span>
           </div>
 
           {YOUROKU_OUTPUT_FIELDS.map((field) => (
-            <div className="youroku-compose-edit-field" key={field}>
-              <div className="youroku-compose-field__label">
+            <div className="compose-edit-field" key={field}>
+              <div className="compose-field__label">
                 <label htmlFor={`youroku-${field}`}>{TEXT_FIELD_LABELS.youroku[field]}</label>
-                <button className="youroku-compose-copy" type="button" onClick={() => void copyField(field)}>
-                  {TEXT_FIELD_LABELS.youroku[field]}をコピー
+                <button className="compose-copy" type="button" onClick={() => void copyField(field)}>
+                  <CopyLabel copied={copyState?.kind === "success" && copyState.field === field}>{TEXT_FIELD_LABELS.youroku[field]}をコピー</CopyLabel>
                 </button>
               </div>
               <textarea
@@ -363,24 +368,22 @@ export function YourokuComposeForm({
             </div>
           ))}
 
-          {copyState ? <p className="youroku-compose-copy-status" role="status" aria-live="polite">{copyStateMessage(copyState)}</p> : null}
+          {copyState ? <p className="compose-copy-status" role="status" aria-live="polite">{copyStateMessage(copyState)}</p> : null}
         </section>}
 
-        <section className="youroku-compose-submit-card" aria-labelledby="youroku-generate-title">
+        <section className="compose-submit-card" aria-labelledby="youroku-generate-title">
           <div>
             <h2 id="youroku-generate-title">指導要録の生成</h2>
-            <p id="youroku-generation-note">文案・注意点・修正候補を一度に生成します。人の確認前は下書きです。現在の3欄を引き継ぐと、保存済みの編集内容も次の下書きに保持します。</p>
+            <p id="youroku-generation-note" className="compose-submit-card__note">文案・注意点・修正候補を一度に生成します。人の確認前は下書きです。現在の3欄を引き継ぐと、保存済みの編集内容も次の下書きに保持します。</p>
             <label className="youroku-inherit-choice"><input type="checkbox" checked={keepEditing} disabled={generation.busy || generation.state.kind === "observation_failed"} onChange={(event) => { setKeepEditing(event.target.checked); setOversizedField(null); }} />現在の3欄を次の生成に引き継ぐ</label>
-            {check.phase !== "input" ? <button className="youroku-compose-copy" type="button" onClick={() => setCheck((current) => reduceYourokuCheck(current, { type: "back" }))}>入力に戻る</button> : null}
+            {check.phase !== "input" ? <button className="compose-copy" type="button" onClick={() => setCheck((current) => reduceYourokuCheck(current, { type: "back" }))}>入力に戻る</button> : null}
           </div>
-          <button className="youroku-compose-generate form-primary-button" type="button" onClick={() => void generate()} disabled={check.phase !== "confirmed" || !canGenerate} aria-describedby="youroku-generation-note">
+          <button className="compose-generate form-primary-button" type="button" onClick={() => void generate()} disabled={check.phase !== "confirmed" || !canGenerate} aria-describedby="youroku-generation-note">
             {generation.busy ? "実行結果を確認中…" : generation.runId === null ? "指導要録を生成" : "指導要録を再生成"}
           </button>
         </section>
       </form>
-      {navigation.pending !== null ? (
-        <ComposeLeaveDialog {...yourokuLeaveDialogCopy} locked={navigationLocked} destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} />
-      ) : null}
+      <ComposeLeaveDialog {...yourokuLeaveDialogCopy} locked={navigationLocked} destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} />
     </>
   );
 }

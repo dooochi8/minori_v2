@@ -46,13 +46,13 @@ export function SeisakuRecoveryDialog({ onStay, onDiscard, locked, error }: {
   readonly error: string | null;
 }) {
   const { dialogRef, initialFocusRef: stayRef } = useModalDialog();
-  return <dialog ref={dialogRef} className="seisaku-leave-dialog" aria-labelledby="seisaku-recovery-title" aria-describedby="seisaku-recovery-description" onCancel={(event) => { event.preventDefault(); onStay(); }}>
+  return <dialog ref={dialogRef} className="compose-dialog" aria-labelledby="seisaku-recovery-title" aria-describedby="seisaku-recovery-description" onCancel={(event) => { event.preventDefault(); onStay(); }}>
     <h2 id="seisaku-recovery-title">受付不明を解除しますか？</h2>
     <p id="seisaku-recovery-description">前回の生成が受付済みだった場合、次の生成で重複して実行されることがあります。解除は前回の生成の取消ではありません。受付不明の情報だけを解除し、次の生成は生成ボタンを押したときに始めます。</p>
     {error !== null ? <p role="alert">{error}</p> : null}
-    <div className="seisaku-leave-dialog__actions">
-      <button ref={stayRef} className="seisaku-leave-dialog__stay" type="button" onClick={onStay}>解除せず戻る</button>
-      <button className="seisaku-leave-dialog__discard" type="button" disabled={locked} onClick={onDiscard}>解除する</button>
+    <div className="compose-dialog__actions">
+      <button ref={stayRef} className="compose-dialog__stay" type="button" onClick={onStay}>解除せず戻る</button>
+      <button className="compose-dialog__discard" type="button" disabled={locked} onClick={onDiscard}>解除する</button>
     </div>
   </dialog>;
 }

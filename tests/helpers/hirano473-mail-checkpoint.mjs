@@ -79,7 +79,7 @@ try {
       await page.getByText(/^利用枠を超えています。入力と現在の下書きは保持しています。/).waitFor(); assert.deepEqual(await capture(), before); assert.equal(await generate().isEnabled(), true); assert.equal(posts().length, count + 1);
       assert.equal(await page.getByRole("button", { name: "実行結果を再確認", exact: true }).count(), 0);
       const retry = posts().length; await generate().click(); await page.getByRole("button", { name: "編集を引き継いで生成", exact: true }).evaluate(button => { button.click(); button.click(); });
-      await page.waitForFunction(() => !document.querySelector('.mail-compose-generate').disabled); await page.getByText(/^利用枠を超えています。入力と現在の下書きは保持しています。/).waitFor();
+      await page.waitForFunction(() => !document.querySelector('.compose-generate').disabled); await page.getByText(/^利用枠を超えています。入力と現在の下書きは保持しています。/).waitFor();
       assert.deepEqual(await capture(), before); assert.equal(posts().length, retry + 1);
       note(`real-quota-${phase}-preserves-all-values-and-explicit-retry-posts-once`, { before, rejectedStatus: 429 });
     }
@@ -100,7 +100,7 @@ try {
     await editor().getByRole("button", { name: "版を保存", exact: true }).click(); await saved();
     const changed = { subject: "復元前の合成件名", body: "復元前の合成本文" }; await field("件名").fill(changed.subject); await field("本文").fill(changed.body); await saveValue(parent.id, changed);
     openHold = await hold(`**/api/v1/drafts/${parent.id}/versions/1/restore`, "POST", 200); await editor().getByRole("button", { name: "この版に戻す", exact: true }).click(); await openHold.ready();
-    const restoreCount = posts().length; assert.equal(await generate().isDisabled(), true); await page.locator(".mail-compose-form").evaluate(form => form.requestSubmit()); assert.equal(posts().length, restoreCount); assert.equal(await page.getByRole("heading", { name: "編集内容を引き継ぎますか？", exact: true }).count(), 0);
+    const restoreCount = posts().length; assert.equal(await generate().isDisabled(), true); await page.locator(".compose-form").evaluate(form => form.requestSubmit()); assert.equal(posts().length, restoreCount); assert.equal(await page.getByRole("heading", { name: "編集内容を引き継ぎますか？", exact: true }).count(), 0);
     await page.evaluate(() => history.back()); await page.getByRole("dialog").waitFor(); assert.equal(await page.getByRole("button", { name: "破棄して移動", exact: true }).isDisabled(), true); await page.getByRole("button", { name: "編集を続ける", exact: true }).click(); assert.equal(new URL(page.url()).searchParams.get("runId"), first);
     openHold.release(); await openHold.close(); openHold = null; await values(initial); await saved(); assert.equal(await generate().isEnabled(), true); note("real-restore-200-pending-blocks-button-handler-and-history-until-latest-value", { runId: first, value: initial, posts: restoreCount });
     const draftPattern = `**/api/v1/drafts/${parent.id}`;

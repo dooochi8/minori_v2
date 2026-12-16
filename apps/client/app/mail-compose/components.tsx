@@ -23,7 +23,9 @@ import { GardenSelector } from "../garden-selector";
 import type { GardenState } from "../garden-model";
 import { findPrivacyHints, privacyHintLine, PRIVACY_CHECK_DOES_NOT_GENERATE, PRIVACY_HINTS_LEAD, type PrivacyHint } from "../privacy-hints";
 import { createMailCopyController } from "./model";
-import { MailLeaveDialog, useMailNavigationGuard } from "./navigation-guard";
+import { mailLeaveDialogCopy, useMailNavigationGuard } from "./navigation-guard";
+import { ComposeLeaveDialog } from "../compose-leave-guard";
+import { CopyLabel } from "../copy-label.js";
 import { createMailCheckState, mailWire, reduceMailCheck } from "./phases";
 
 const MAIL_PRIVACY_HINTS_ID = "mail-privacy-hints";
@@ -31,7 +33,7 @@ const MAIL_DRAFT_FIELDS: readonly ("subject" | "body")[] = ["subject", "body"];
 
 function MailPrivacyHints({ hints }: { readonly hints: readonly PrivacyHint[] }) {
   return (
-    <div className="mail-compose-privacy-hints" id={MAIL_PRIVACY_HINTS_ID}>
+    <div className="compose-privacy-hints" id={MAIL_PRIVACY_HINTS_ID}>
       <p>{PRIVACY_HINTS_LEAD}</p>
       <ul>
         {hints.map((hint) => {
@@ -123,7 +125,7 @@ function MailSourcePanel({
 
   if (!enabled) {
     return (
-      <section className="mail-compose-source mail-compose-source--notice" aria-live="polite">
+      <section className="compose-source compose-source--notice" aria-live="polite">
         <h2>元の結果は現在の園では表示しません</h2>
         <p>元の園を上の「所属する園」から選ぶと、本人の確認済み結果だけを再取得します。園を切り替えた本文はこの画面へ持ち込みません。</p>
       </section>
@@ -132,7 +134,7 @@ function MailSourcePanel({
 
   if (detail.state.kind === "loading") {
     return (
-      <section className="mail-compose-source mail-compose-source--notice" role="status" aria-live="polite">
+      <section className="compose-source compose-source--notice" role="status" aria-live="polite">
         <h2>元のAI結果を確認しています…</h2>
       </section>
     );
@@ -140,11 +142,11 @@ function MailSourcePanel({
 
   if (detail.state.kind === "error") {
     return (
-      <section className="mail-compose-source mail-compose-source--notice mail-compose-source--error" role="alert">
+      <section className="compose-source compose-source--notice compose-source--error" role="alert">
         <h2>元のAI結果を表示できません</h2>
         <p>{sourceErrorMessage(detail.state.reason)}</p>
         {detail.state.reason !== "not_found" ? (
-          <button className="mail-compose-secondary" type="button" onClick={detail.refresh}>
+          <button className="compose-secondary" type="button" onClick={detail.refresh}>
             元の結果を再取得する
           </button>
         ) : null}
@@ -158,7 +160,7 @@ function MailSourcePanel({
   const confirmed = structured !== null ? run.outcome?.kind === "completed" && ["settled", "reconciliation_pending"].includes(run.settlementStatus) : run.settlementStatus === "settled";
   if (run.featureId !== "mail" || run.status !== "succeeded" || !confirmed || source === null || source.kind === "image") {
     return (
-      <section className="mail-compose-source mail-compose-source--notice mail-compose-source--error" role="alert">
+      <section className="compose-source compose-source--notice compose-source--error" role="alert">
         <h2>編集できる確定メール結果ではありません</h2>
         <p>本人・現在の園に紐づく、確定したメール結果だけを編集元として扱います。</p>
       </section>
@@ -166,22 +168,22 @@ function MailSourcePanel({
   }
 
   return (
-    <section className="mail-compose-source" aria-labelledby="mail-source-title">
-      <div className="mail-compose-source__heading">
+    <section className="compose-source" aria-labelledby="mail-source-title">
+      <div className="compose-source__heading">
         <div>
           <h2 id="mail-source-title">確認済みの元出力</h2>
         </div>
         <span>{source.reference}</span>
       </div>
       {structured !== null ? <>
-        <p className="mail-compose-source__note">件名と本文が分かれた結果です。本人と園を再確認して、保存した下書きを開きます。</p>
+        <p className="compose-source__note">件名と本文が分かれた結果です。本人と園を再確認して、保存した下書きを開きます。</p>
         <h3>件名</h3><pre>{structured.subject}</pre><h3>本文</h3><pre>{structured.body}</pre>
-        <Link className="mail-compose-secondary" to={mailSourceLocation(sourceParams.toString(), runId, organizationId)}>件名と本文の下書きを開く</Link>
+        <Link className="compose-secondary" to={mailSourceLocation(sourceParams.toString(), runId, organizationId)}>件名と本文の下書きを開く</Link>
       </> : <>
-        <p className="mail-compose-source__note">元出力は変更せず、本文全体を明示操作で編集欄へ入れられます。件名と本文の分割は行いません。</p>
+        <p className="compose-source__note">元出力は変更せず、本文全体を明示操作で編集欄へ入れられます。件名と本文の分割は行いません。</p>
         <pre>{source.content}</pre>
-        {!canUseSource ? <p className="mail-compose-source__warning" role="status">本文に編集内容があるため、元出力で上書きしません。本文を空にすると入れられます。</p> : null}
-        <button className="mail-compose-secondary" type="button" disabled={!canUseSource} onClick={() => onUseSource(source.content)}>元出力を本文欄へ入れる</button>
+        {!canUseSource ? <p className="compose-source__warning" role="status">本文に編集内容があるため、元出力で上書きしません。本文を空にすると入れられます。</p> : null}
+        <button className="compose-secondary" type="button" disabled={!canUseSource} onClick={() => onUseSource(source.content)}>元出力を本文欄へ入れる</button>
       </>}
     </section>
   );
@@ -418,19 +420,20 @@ export function MailComposeForm({
 
   if (accessRevoked) return <section role="alert"><h2>利用権限を確認できません</h2><p>入力と編集を破棄しました。園情報を再確認してください。</p><button type="button" onClick={onRefreshGardens}>園情報を再確認する</button></section>;
 
+  const copiedField = copyState?.scope === copyScope && copyState.value.kind === "success" ? copyState.value.field : null;
   const privacyHints = check.phase === "privacy" ? findPrivacyHints([originalEmail, replyPoints]) : [];
 
   const form = (
-    <form className="mail-compose-form" onSubmit={(event) => { event.preventDefault(); requestGeneration(); }} noValidate>
-      <section className="mail-compose-card mail-compose-card--inputs" aria-labelledby="mail-input-title">
-        <div className="mail-compose-card__heading">
+    <form className="compose-form compose-layout" onSubmit={(event) => { event.preventDefault(); requestGeneration(); }} noValidate>
+      <section className="compose-card" aria-labelledby="mail-input-title">
+        <div className="compose-card__heading">
           <div>
             <h2 id="mail-input-title">返信の材料を入力</h2>
           </div>
-          <span className="mail-compose-badge">下書き</span>
+          <span className="compose-badge">下書き</span>
         </div>
 
-        <label className="mail-compose-field" htmlFor="mail-original-email">
+        <label className="compose-field" htmlFor="mail-original-email">
           <span>受信したメール <small>必須</small></span>
           <em>相手から届いたメール本文を貼り付けます。</em>
           <textarea
@@ -446,7 +449,7 @@ export function MailComposeForm({
           />
         </label>
 
-        <label className="mail-compose-field" htmlFor="mail-reply-points">
+        <label className="compose-field" htmlFor="mail-reply-points">
           <span>返信で伝える要点 <small>必須</small></span>
           <em>「日程OK」「資料は明日送る」など、伝えたい内容を入力します。</em>
           <textarea
@@ -462,8 +465,8 @@ export function MailComposeForm({
           />
         </label>
 
-        <div className="mail-compose-options">
-          <label className="mail-compose-field" htmlFor="mail-tone">
+        <div className="compose-options">
+          <label className="compose-field" htmlFor="mail-tone">
             <span>文体・トーン</span>
             <em>相手との関係や状況に合わせます。</em>
             <select id="mail-tone" value={tone} onChange={(event) => {
@@ -473,7 +476,7 @@ export function MailComposeForm({
               {MAIL_TONE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
             </select>
           </label>
-          <label className="mail-compose-field" htmlFor="mail-language">
+          <label className="compose-field" htmlFor="mail-language">
             <span>言語</span>
             <em>作成したい言語を選択します。</em>
             <select id="mail-language" value={language} onChange={(event) => {
@@ -485,14 +488,14 @@ export function MailComposeForm({
           </label>
         </div>
 
-        <p className="mail-compose-privacy" id="mail-privacy-note">
+        <p className="compose-privacy" id="mail-privacy-note">
           生成を実行すると、入力した材料を処理に送信します。入力材料と生成前の手動編集は再読み込みで失われます。生成後の下書きは自動保存し、同じ結果から再取得できます。画面移動・園切替は確認し、ログインが切れたときは安全のため画面の内容を破棄します。個人情報は必要最小限にしてください。
         </p>
         {check.error !== null ? <p className="form-message form-message--error" role="alert">{check.error}</p> : null}
         {check.phase === "input" ? (
-          <div className="mail-compose-check-actions">
+          <div className="compose-check-actions">
             <button
-              className="mail-compose-secondary form-primary-button"
+              className="compose-secondary form-primary-button"
               type="button"
               onClick={() => setCheck((current) => reduceMailCheck(current, {
                 type: "continue",
@@ -506,20 +509,20 @@ export function MailComposeForm({
       </section>
 
       {check.phase === "privacy" ? (
-        <section className="mail-compose-card" aria-labelledby="mail-privacy-title">
-          <div className="mail-compose-card__heading">
+        <section className="compose-card" aria-labelledby="mail-privacy-title">
+          <div className="compose-card__heading">
             <div>
               <h2 id="mail-privacy-title">個人情報の確認</h2>
             </div>
           </div>
           {privacyHints.length === 0 ? (
-            <p className="mail-compose-privacy">入力に個人情報が含まれるときは、実行前に確認します。{PRIVACY_CHECK_DOES_NOT_GENERATE}</p>
+            <p className="compose-privacy">入力に個人情報が含まれるときは、実行前に確認します。{PRIVACY_CHECK_DOES_NOT_GENERATE}</p>
           ) : <MailPrivacyHints hints={privacyHints} />}
-          <div className="mail-compose-check-actions">
-            <button className="mail-compose-secondary form-primary-button" type="button" aria-describedby={privacyHints.length > 0 ? MAIL_PRIVACY_HINTS_ID : undefined} onClick={() => setCheck((current) => reduceMailCheck(current, { type: "confirm" }))}>
+          <div className="compose-check-actions">
+            <button className="compose-secondary form-primary-button" type="button" aria-describedby={privacyHints.length > 0 ? MAIL_PRIVACY_HINTS_ID : undefined} onClick={() => setCheck((current) => reduceMailCheck(current, { type: "confirm" }))}>
               確認して続ける
             </button>
-            <button className="mail-compose-copy" type="button" onClick={() => setCheck((current) => reduceMailCheck(current, { type: "back" }))}>
+            <button className="compose-copy" type="button" onClick={() => setCheck((current) => reduceMailCheck(current, { type: "back" }))}>
               入力に戻る
             </button>
           </div>
@@ -527,108 +530,110 @@ export function MailComposeForm({
       ) : null}
 
       {check.phase === "confirmed" ? (
-        <section className="mail-compose-card" role="status" aria-labelledby="mail-unpublished-title">
-          <div className="mail-compose-card__heading">
+        <section className="compose-card" role="status" aria-labelledby="mail-unpublished-title">
+          <div className="compose-card__heading">
             <div>
               <h2 id="mail-unpublished-title">{generation.available ? "入力内容を確認しました" : generation.suspended ? "この園では一時停止中です" : "この機能はまだ公開されていません"}</h2>
             </div>
           </div>
-          <p className="mail-compose-privacy">{generation.available ? "下の生成ボタンで返信文面の下書きを作成します。メールは送信しません。" : `生成は始まりません。${manualHint}メールは送信しません。`}</p>
-          <div className="mail-compose-check-actions">
-            <button className="mail-compose-copy" type="button" onClick={() => setCheck((current) => reduceMailCheck(current, { type: "back" }))}>
+          <p className="compose-privacy">{generation.available ? "下の生成ボタンで返信文面の下書きを作成します。メールは送信しません。" : `生成は始まりません。${manualHint}メールは送信しません。`}</p>
+          <div className="compose-check-actions">
+            <button className="compose-copy" type="button" onClick={() => setCheck((current) => reduceMailCheck(current, { type: "back" }))}>
               入力に戻る
             </button>
           </div>
         </section>
       ) : null}
 
-      <section className="mail-compose-submit-card" aria-labelledby="mail-generate-title">
+      <section className="compose-submit-card" aria-labelledby="mail-generate-title">
         <div>
           <h2 id="mail-generate-title">返信文面の生成</h2>
-          <p id="mail-generation-note">{generation.available ? "確認後に下書きを作成します。再生成しても前の結果の下書きは残ります。生成後の下書きでは、版の保存・復元と共有ができます。" : generation.suspended ? `${AI_FEATURE_SUSPENDED_MESSAGE}${manualHint}` : `この環境ではまだ生成できません（準備中）。${manualHint}`}</p>
+          <p id="mail-generation-note" className="compose-submit-card__note">{generation.available ? "確認後に下書きを作成します。再生成しても前の結果の下書きは残ります。生成後の下書きでは、版の保存・復元と共有ができます。" : generation.suspended ? `${AI_FEATURE_SUSPENDED_MESSAGE}${manualHint}` : `この環境ではまだ生成できません（準備中）。${manualHint}`}</p>
         </div>
-        <button className="mail-compose-generate form-primary-button" type="submit" disabled={!canGenerate} aria-disabled={!canGenerate} aria-describedby="mail-generation-note">
+        <button className="compose-generate form-primary-button" type="submit" disabled={!canGenerate} aria-disabled={!canGenerate} aria-describedby="mail-generation-note">
           {generation.suspended ? "返信文面を生成（一時停止中）" : !generation.available ? "返信文面を生成（準備中）" : generation.runId ? "返信文面を再生成" : "返信文面を生成"}
         </button>
       </section>
 
-      {observation.kind === "completed" ? <MailGeneratedSource original={observation.original} settlementPending={observation.settlementPending} />
-        : <MailRunNotice observation={observation} noticeRef={noticeRegion} onRetryObservation={generation.retryObservation}
-          unknownRecovery={generation.unknownRecovery} recoveryPending={recoveryPending}
-          onConfirmUnknown={() => { void confirmUnknown(); }} onDiscardUnknown={discardUnknown} />}
-      {submission?.kind === "quota_rejected" ? <p role="alert">利用枠を超えています。入力と現在の下書きは保持しています。{submission.retry === "explicit" ? "利用枠を確認した後、生成ボタンから明示的に再試行できます。" : MAIL_RETRY_STORAGE_BLOCKED}</p> : null}
-      {submission?.kind === "suspended_rejected" ? <p role="alert">{textSuspensionMessage(submission)}</p> : null}
-      {requestRejection !== null ? <MailRequestRejection notice={requestRejection} noticeRef={rejectionRegion} /> : null}
-      {submissionMessage ? <p role="alert">{submissionMessage}</p> : null}
+      <div className="compose-layout__result" data-busy={generation.busy || undefined}>
+        {observation.kind === "completed" ? <MailGeneratedSource original={observation.original} settlementPending={observation.settlementPending} />
+          : <MailRunNotice observation={observation} noticeRef={noticeRegion} onRetryObservation={generation.retryObservation}
+            unknownRecovery={generation.unknownRecovery} recoveryPending={recoveryPending}
+            onConfirmUnknown={() => { void confirmUnknown(); }} onDiscardUnknown={discardUnknown} />}
+        {submission?.kind === "quota_rejected" ? <p role="alert">利用枠を超えています。入力と現在の下書きは保持しています。{submission.retry === "explicit" ? "利用枠を確認した後、生成ボタンから明示的に再試行できます。" : MAIL_RETRY_STORAGE_BLOCKED}</p> : null}
+        {submission?.kind === "suspended_rejected" ? <p role="alert">{textSuspensionMessage(submission)}</p> : null}
+        {requestRejection !== null ? <MailRequestRejection notice={requestRejection} noticeRef={rejectionRegion} /> : null}
+        {submissionMessage ? <p role="alert">{submissionMessage}</p> : null}
 
-      {editorNeedsSave && readyEditor !== null && !readyEditor.dirty ? <p role="status">編集を元に戻した場合は「版を保存」で確定してから、別の結果へ移動・再生成してください。</p> : null}
-      {editorTarget !== null ? <fieldset className="text-draft-editor-frame" disabled={generation.busy}>
-        <PersistentTextEditor target={editorTarget} {...(seed ? { initialDraft: seed } : {})} copyFields={["subject", "body"]} onUnauthorized={revoke} onChange={(state) => {
-          if (state.target !== editorTarget) return;
-          const needsSave = mailEditorNeedsSave(editorStateRef.current, state, editorNeedsSaveRef.current);
-          editorNeedsSaveRef.current = needsSave; setEditorNeedsSave(needsSave);
-          editorStateRef.current = state; setEditorState(state);
-        }} />
-      </fieldset> : null}
+        {editorNeedsSave && readyEditor !== null && !readyEditor.dirty ? <p role="status">編集を元に戻した場合は「版を保存」で確定してから、別の結果へ移動・再生成してください。</p> : null}
+        {editorTarget !== null ? <fieldset className="text-draft-editor-frame" disabled={generation.busy}>
+          <PersistentTextEditor target={editorTarget} {...(seed ? { initialDraft: seed } : {})} copyFields={["subject", "body"]} onUnauthorized={revoke} onChange={(state) => {
+            if (state.target !== editorTarget) return;
+            const needsSave = mailEditorNeedsSave(editorStateRef.current, state, editorNeedsSaveRef.current);
+            editorNeedsSaveRef.current = needsSave; setEditorNeedsSave(needsSave);
+            editorStateRef.current = state; setEditorState(state);
+          }} />
+        </fieldset> : null}
 
-      {!generation.busy && editorCanSwitch && (otherArtifacts.length > 0 || (!manualActive && manualHasContent)) ? <nav className="mail-compose-source" aria-label="この画面で保持している編集"><p>以前の結果の下書きと生成前の手動編集へ戻れます。</p>{otherArtifacts.map(({ runId }) => <p key={runId}><Link to={mailRunLocation(searchParams.toString(), runId)}>以前の結果の編集へ戻る（{runId}）</Link></p>)}{!manualActive && manualHasContent ? <p><Link to={mailRunLocation(searchParams.toString(), null)}>生成前の手動編集へ戻る</Link></p> : null}</nav> : null}
+        {!generation.busy && editorCanSwitch && (otherArtifacts.length > 0 || (!manualActive && manualHasContent)) ? <nav className="compose-source" aria-label="この画面で保持している編集"><p>以前の結果の下書きと生成前の手動編集へ戻れます。</p>{otherArtifacts.map(({ runId }) => <p key={runId}><Link to={mailRunLocation(searchParams.toString(), runId)}>以前の結果の編集へ戻る（{runId}）</Link></p>)}{!manualActive && manualHasContent ? <p><Link to={mailRunLocation(searchParams.toString(), null)}>生成前の手動編集へ戻る</Link></p> : null}</nav> : null}
 
-      {hasSource && manualActive ? (
-        <MailSourcePanel
-          enabled={sourceScopeReady}
-          runId={sourceRunId}
-          organizationId={sourceOrganizationId}
-          userId={userId}
-          canUseSource={body.length === 0 && !generation.busy}
-          onUnauthorized={revoke}
-          onUseSource={(content) => {
-            invalidateCopy();
-            setManualOpen(true);
-            setManualEdit((current) => attachMailSource(current, content));
-          }}
-        />
-      ) : null}
+        {hasSource && manualActive ? (
+          <MailSourcePanel
+            enabled={sourceScopeReady}
+            runId={sourceRunId}
+            organizationId={sourceOrganizationId}
+            userId={userId}
+            canUseSource={body.length === 0 && !generation.busy}
+            onUnauthorized={revoke}
+            onUseSource={(content) => {
+              invalidateCopy();
+              setManualOpen(true);
+              setManualEdit((current) => attachMailSource(current, content));
+            }}
+          />
+        ) : null}
+      </div>
 
       {manualEditor.toggle !== "hidden" ? (
-        <div className="mail-compose-check-actions">
-          <button className="mail-compose-secondary" type="button" aria-expanded={manualEditor.visible} aria-controls={manualEditor.visible ? "mail-manual-edit" : undefined}
+        <div className="compose-check-actions">
+          <button className="compose-secondary" type="button" aria-expanded={manualEditor.visible} aria-controls={manualEditor.visible ? "mail-manual-edit" : undefined}
             aria-describedby={manualEditor.toggle === "locked" ? "mail-manual-locked" : undefined}
             disabled={generation.busy || manualEditor.toggle === "locked"} onClick={() => setManualOpen((open) => !open)}>
             件名と本文を自分で書く
           </button>
-          {manualEditor.toggle === "locked" ? <p className="mail-compose-privacy" id="mail-manual-locked">入力した内容があるため、編集欄は閉じられません。</p> : null}
+          {manualEditor.toggle === "locked" ? <p className="compose-privacy" id="mail-manual-locked">入力した内容があるため、編集欄は閉じられません。</p> : null}
         </div>
       ) : null}
-      {manualEditor.visible ? <fieldset id="mail-manual-edit" className="mail-compose-card" aria-labelledby="mail-edit-title" disabled={generation.busy}>
-        <div className="mail-compose-card__heading">
+      {manualEditor.visible ? <fieldset id="mail-manual-edit" className="compose-card" aria-labelledby="mail-edit-title" disabled={generation.busy}>
+        <div className="compose-card__heading">
           <div>
             <h2 id="mail-edit-title">件名と本文を編集</h2>
           </div>
-          <span className="mail-compose-badge">手動</span>
+          <span className="compose-badge">手動</span>
         </div>
 
-        <div className="mail-compose-edit-field">
-          <div className="mail-compose-field__label">
+        <div className="compose-edit-field">
+          <div className="compose-field__label">
             <label htmlFor="mail-subject">件名</label>
-            <button className="mail-compose-copy" type="button" onClick={() => void copyField("subject", subject)}>
-              件名をコピー
+            <button className="compose-copy" type="button" onClick={() => void copyField("subject", subject)}>
+              <CopyLabel copied={copiedField === "subject"}>件名をコピー</CopyLabel>
             </button>
           </div>
           <input id="mail-subject" type="text" value={subject} onChange={(event) => editField("subject", event.currentTarget.value)} placeholder="件名を入力" />
         </div>
 
-        <div className="mail-compose-edit-field">
-          <div className="mail-compose-field__label">
+        <div className="compose-edit-field">
+          <div className="compose-field__label">
             <label htmlFor="mail-body">本文</label>
-            <button className="mail-compose-copy" type="button" onClick={() => void copyField("body", body)}>
-              本文をコピー
+            <button className="compose-copy" type="button" onClick={() => void copyField("body", body)}>
+              <CopyLabel copied={copiedField === "body"}>本文をコピー</CopyLabel>
             </button>
           </div>
           <textarea id="mail-body" value={body} onChange={(event) => editField("body", event.currentTarget.value)} placeholder="本文を入力、または確認済みの元出力を明示操作で入れます。" spellCheck="false" />
         </div>
 
         {[...subject].length > 4096 || [...body].length > 4096 ? <p role="alert">件名と本文はそれぞれ4096文字以内にしてください。内容は切り詰めていません。</p> : null}
-        {copyState?.scope === copyScope ? <p className="mail-compose-copy-status" role="status" aria-live="polite">{copyStateMessage(copyState.value)}</p> : null}
+        {copyState?.scope === copyScope ? <p className="compose-copy-status" role="status" aria-live="polite">{copyStateMessage(copyState.value)}</p> : null}
       </fieldset> : null}
     </form>
   );
@@ -638,20 +643,18 @@ export function MailComposeForm({
       <GardenSelector state={gardenState} onSelect={navigation.chooseGarden} onRetry={onRefreshGardens} />
       {form}
       {chooseInheritance ? <MailInheritanceDialog onCancel={() => setChooseInheritance(false)} canInherit={decodeTextDraft("mail", JSON.stringify(manualActive ? manualEdit.draft : readyEditor?.value)) !== null} onChoose={(preserve) => { void generate(preserve); }} /> : null}
-      {navigation.pending !== null ? (
-        <MailLeaveDialog destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} operationPending={editorOperationPending || recoveryPending} />
-      ) : null}
+      <ComposeLeaveDialog {...mailLeaveDialogCopy} locked={editorOperationPending || recoveryPending} destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} />
     </>
   );
 }
 
 function MailInheritanceDialog({ onCancel, onChoose, canInherit }: { readonly onCancel: () => void; readonly onChoose: (preserve: boolean) => void; readonly canInherit: boolean }) {
   const { dialogRef: ref, initialFocusRef: cancel } = useModalDialog();
-  return <dialog ref={ref} className="mail-leave-dialog" aria-labelledby="mail-inherit-title" onCancel={(event) => { event.preventDefault(); onCancel(); }}>
+  return <dialog ref={ref} className="compose-dialog" aria-labelledby="mail-inherit-title" onCancel={(event) => { event.preventDefault(); onCancel(); }}>
     <h2 id="mail-inherit-title">編集内容を引き継ぎますか？</h2>
     <p>引き継ぐ場合、新しく生成する文面の下書きには現在の件名と本文を使います。AIの元出力は別に残ります。</p>
     {!canInherit ? <p role="status">編集内容が引継ぎ上限を超えています。戻って短くするか、新しい生成結果を使ってください。</p> : null}
-    <div className="mail-leave-dialog__actions">
+    <div className="compose-dialog__actions">
       <button ref={cancel} type="button" onClick={onCancel}>戻る</button>
       <button type="button" onClick={() => onChoose(false)}>新しい生成結果を使う</button>
       <button type="button" disabled={!canInherit} onClick={() => onChoose(true)}>編集を引き継いで生成</button>

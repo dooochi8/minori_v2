@@ -1,4 +1,5 @@
 import { settleMotion } from "./support/motion.mjs";
+import { composeColumns } from "./support/compose-layout.mjs";
 
 export const feature = "ai-compose";
 export const screens = ["mail", "seisaku", "youroku"];
@@ -71,7 +72,12 @@ async function layoutProblems(name, entry, editor, card) {
   const problems = [];
   await settleMotion(editor.page());
   const [editorBox, cardBox] = await Promise.all([frame(editor), frame(card)]);
-  if (Math.abs(editorBox.left - cardBox.left) > 1 || Math.abs(editorBox.right - cardBox.right) > 1) {
+  const sideBySide = await composeColumns(editor.page()) === "two";
+  if (sideBySide) {
+    if (editorBox.left < cardBox.right) problems.push(`${name}: 広い画面なのに下書きカード（${Math.round(editorBox.left)}px〜）が「${entry.card}」（〜${Math.round(cardBox.right)}px）の右の列にない`);
+    const [editorWidth, cardWidth] = [editorBox.right - editorBox.left, cardBox.right - cardBox.left];
+    if (Math.abs(editorWidth - cardWidth) > 1) problems.push(`${name}: 右の列の下書きカードの幅 ${Math.round(editorWidth)}px が左の列の「${entry.card}」${Math.round(cardWidth)}px と揃わない`);
+  } else if (Math.abs(editorBox.left - cardBox.left) > 1 || Math.abs(editorBox.right - cardBox.right) > 1) {
     problems.push(`${name}: 下書きカードの左右（${Math.round(editorBox.left)}〜${Math.round(editorBox.right)}px）が「${entry.card}」（${Math.round(cardBox.left)}〜${Math.round(cardBox.right)}px）と揃わない`);
   }
   if (editorBox.paddingLeft !== cardBox.paddingLeft) problems.push(`${name}: 下書きカードの余白 ${editorBox.paddingLeft} が「${entry.card}」の ${cardBox.paddingLeft} と違う`);

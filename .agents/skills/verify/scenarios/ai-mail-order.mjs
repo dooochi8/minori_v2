@@ -1,3 +1,5 @@
+import { composeColumns } from "./support/compose-layout.mjs";
+
 export const feature = "ai-compose";
 export const screens = ["mail"];
 
@@ -83,12 +85,28 @@ export default async function aiMailOrder({ page, run, step, login, signedInHome
   await resultHeading.waitFor({ timeout: 60_000 });
   const editor = page.getByRole("region", { name: "下書きの編集と保存" });
   await editor.getByText("下書きを保存しました。", { exact: true }).waitFor({ timeout: 30_000 });
-  await expectOrder([
-    ["返信の材料を入力", inputHeading],
-    ["返信文面の生成", generateHeading],
-    ["生成した返信文面", resultHeading],
-    ["下書きの編集と保存", editor],
-  ]);
+  const sideBySide = await composeColumns(page) === "two";
+  if (sideBySide) {
+    const [inputBox, resultBox] = [await inputHeading.boundingBox(), await resultHeading.boundingBox()];
+    expect(resultBox.x >= inputBox.x + inputBox.width, `広い画面では結果が入力の右の列に出るはず: 入力 ${Math.round(inputBox.x)}〜${Math.round(inputBox.x + inputBox.width)}px / 結果 ${Math.round(resultBox.x)}px`);
+    await expectOrder([
+      ["返信の材料を入力", inputHeading],
+      ["返信文面の生成", generateHeading],
+    ]);
+    await expectOrder([
+      ["生成した返信文面", resultHeading],
+      ["下書きの編集と保存", editor],
+    ]);
+    const [inputTop, resultTop] = [await top(inputHeading), await top(resultHeading)];
+    expect(Math.abs(inputTop - resultTop) <= 2, `広い画面では結果の列が入力の列と同じ高さから始まるはず: 入力 ${inputTop} / 結果 ${resultTop}`);
+  } else {
+    await expectOrder([
+      ["返信の材料を入力", inputHeading],
+      ["返信文面の生成", generateHeading],
+      ["生成した返信文面", resultHeading],
+      ["下書きの編集と保存", editor],
+    ]);
+  }
   expect(await page.getByRole("button", { name: "件名と本文を自分で書く", exact: true }).count() === 0, "生成結果があるときは手動で書く入口を出さないはず");
-  await step("mail › ボタン「返信文面を生成」→ 生成の下に結果、その下に結果の編集", { screen: "mail", fullPage: true });
+  await step(sideBySide ? "mail › ボタン「返信文面を生成」→ 右の列の上に結果、その下に結果の編集" : "mail › ボタン「返信文面を生成」→ 生成の下に結果、その下に結果の編集", { screen: "mail", fullPage: true });
 }

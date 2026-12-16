@@ -17,13 +17,13 @@ export function MailRunNotice({ observation, noticeRef, onRetryObservation, unkn
   if (notice === null) return null;
   const action = mailNoticeAction(observation, unknownRecovery);
   return (
-    <section ref={noticeRef} tabIndex={-1} className={`mail-compose-source mail-compose-source--notice${notice.needsAttention ? " mail-compose-source--error" : ""}`} role={notice.needsAttention ? "alert" : "status"}
+    <section ref={noticeRef} tabIndex={-1} className={`compose-source compose-source--notice${notice.needsAttention ? " compose-source--error" : ""}`} role={notice.needsAttention ? "alert" : "status"}
       aria-live={notice.needsAttention ? undefined : "polite"}>
       <h2>{notice.title}</h2><p>{notice.message}</p>
-      {action?.kind === "retry_observation" ? <button className="mail-compose-secondary" type="button" onClick={onRetryObservation}>{action.button}</button> : null}
+      {action?.kind === "retry_observation" ? <button className="compose-secondary" type="button" onClick={onRetryObservation}>{action.button}</button> : null}
       {action?.kind === "unknown_recovery" ? <Fragment key={action.recovery}>
         <p>{action.guide}</p>
-        <button className="mail-compose-secondary" type="button" disabled={recoveryPending} onClick={action.recovery === "confirm" ? onConfirmUnknown : onDiscardUnknown}>{action.button}</button>
+        <button className="compose-secondary" type="button" disabled={recoveryPending} onClick={action.recovery === "confirm" ? onConfirmUnknown : onDiscardUnknown}>{action.button}</button>
       </Fragment> : null}
     </section>
   );
@@ -34,7 +34,7 @@ export function MailRequestRejection({ notice, noticeRef }: {
   readonly noticeRef: Ref<HTMLElement>;
 }) {
   return (
-    <section ref={noticeRef} tabIndex={-1} className="mail-compose-source mail-compose-source--notice mail-compose-source--error" role="alert">
+    <section ref={noticeRef} tabIndex={-1} className="compose-source compose-source--notice compose-source--error" role="alert">
       <h2>{notice.title}</h2><p>{notice.message}</p>
     </section>
   );

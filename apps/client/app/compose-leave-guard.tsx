@@ -1,8 +1,11 @@
+import { AnimatePresence, MotionConfig, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { useRef, useState } from "react";
 import { useBlocker, type Location, type NavigationType } from "react-router";
 
 import { useBeforeUnloadPrompt } from "./platform/use-before-unload-prompt.js";
 import { useModalDialog } from "./platform/use-modal-dialog.js";
+import { EASE_OUT, MOTION_CLOSE_SECONDS } from "./motion-tokens.js";
+import "./compose-dialog.css";
 
 import type { ComposeLeaveDestination, ComposeLeaveDialogCopy, LockableComposeLeaveDialogCopy } from "./compose-leave";
 
@@ -81,12 +84,27 @@ type ComposeLeaveDialogLock =
   | { readonly lockedNotice: LockableComposeLeaveDialogCopy["lockedNotice"]; readonly locked: boolean };
 
 type ComposeLeaveDialogProps = ComposeLeaveDialogCopy & ComposeLeaveDialogLock & {
-  readonly destination: ComposeLeaveDestination;
+  readonly destination: ComposeLeaveDestination | null;
   readonly onStay: () => void;
   readonly onLeave: () => void;
 };
 
-export function ComposeLeaveDialog({
+const CLOSE_TRANSITION = { duration: MOTION_CLOSE_SECONDS, ease: EASE_OUT };
+const OPEN = { opacity: 1, y: 0, scale: 1 };
+const SINKING = { opacity: 0, y: 8, scale: 0.98 };
+const FADING = { opacity: 0 };
+
+export function ComposeLeaveDialog({ destination, ...props }: ComposeLeaveDialogProps) {
+  return (
+    <MotionConfig reducedMotion="user" transition={CLOSE_TRANSITION}>
+      <AnimatePresence>
+        {destination !== null ? <OpenComposeLeaveDialog key="leave" destination={destination} {...props} /> : null}
+      </AnimatePresence>
+    </MotionConfig>
+  );
+}
+
+function OpenComposeLeaveDialog({
   prefix,
   navigationLead,
   discardedInput,
@@ -96,20 +114,29 @@ export function ComposeLeaveDialog({
   destination,
   onStay,
   onLeave,
-}: ComposeLeaveDialogProps) {
+}: ComposeLeaveDialogProps & { readonly destination: ComposeLeaveDestination }) {
   const { dialogRef, initialFocusRef: stayRef } = useModalDialog();
+  const present = useIsPresent();
+  const reducedMotion = useReducedMotion();
+  const whilePresent = (action: () => void) => () => {
+    if (present) action();
+  };
   const titleId = `${prefix}-leave-title`;
   const descriptionId = `${prefix}-leave-description`;
 
   return (
-    <dialog
+    <motion.dialog
       ref={dialogRef}
-      className={`${prefix}-leave-dialog`}
+      className="compose-dialog"
+      data-closing={present ? undefined : ""}
+      initial={false}
+      animate={OPEN}
+      exit={reducedMotion ? FADING : SINKING}
       aria-labelledby={titleId}
       aria-describedby={descriptionId}
       onCancel={(event) => {
         event.preventDefault();
-        onStay();
+        whilePresent(onStay)();
       }}
     >
       <h2 id={titleId}>入力内容を破棄しますか？</h2>
@@ -117,14 +144,14 @@ export function ComposeLeaveDialog({
         {destination === "garden" ? "園を切り替えると" : navigationLead}、{discardedInput}が失われます。{afterDiscard}
       </p>
       {locked ? <p role="status">{lockedNotice}</p> : null}
-      <div className={`${prefix}-leave-dialog__actions`}>
-        <button ref={stayRef} className={`${prefix}-leave-dialog__stay`} type="button" onClick={onStay}>
+      <div className="compose-dialog__actions">
+        <button ref={stayRef} className="compose-dialog__stay" type="button" onClick={whilePresent(onStay)}>
           編集を続ける
         </button>
-        <button className={`${prefix}-leave-dialog__discard`} type="button" disabled={locked} onClick={onLeave}>
+        <button className="compose-dialog__discard" type="button" disabled={locked} onClick={whilePresent(onLeave)}>
           {destination === "garden" ? "破棄して園を切り替える" : "破棄して移動"}
         </button>
       </div>
-    </dialog>
+    </motion.dialog>
   );
 }
